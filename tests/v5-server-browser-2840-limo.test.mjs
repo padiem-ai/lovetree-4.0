@@ -241,114 +241,93 @@ test('#3063 리모네 글자 대비 4.5 이상: 두 밝기 × 일곱 친구', { 
   assert.deepEqual(low, []); assert.deepEqual(dev.errors, []);
 });
 
-// ---------- 안내 친구(/v51/guide.js) ----------
-const guideUp = (p) => p.locator('#guide:not([hidden])').waitFor({ timeout: 8000 });
+// ---------- 처음 안내와 화면 안내(guide.js · tips.js · pal.js) ----------
+const fresh = (p) => p.evaluate(() => { for (const k of Object.keys(localStorage)) if (/^lt72\.(how|tip|pal2|walk)\./.test(k)) localStorage.removeItem(k); localStorage.setItem('lt72.how.all', '0'); localStorage.setItem('lt72.brandHintSeen', '1'); });      // 아직 아무것도 안 본 사람
 const shapes = ['blossom', 'starry', 'love', 'bloom', 'vine', 'list', 'mind', 'index', 'cells', 'board', 'calendar', 'lp', 'book', 'shelf', 'statue', 'wall', 'path'];
+const palUp = (p) => p.waitForFunction(() => !!globalThis.Pal51?.layer?.isConnected && !Pal51.layer.hidden, null, { timeout: 15000 });
 
-test('#3063 안내 친구: 처음 한 번만 저절로 나오고 초점을 빼앗지 않으며, 내 메뉴와 리모네 창에서 다시 보고, Esc 로 연 자리에 돌아온다', { skip: REQUIRE ? false : skip, timeout: 90000 }, async (t) => {
+test('#3215 처음 한 번의 말풍선과 손가락: 트리를 열 때마다 하나씩, 초점을 빼앗지 않고 다시 나오지 않는다 · 화면 안내는 내 메뉴와 AI 창에서 열고 Esc 로 연 자리에 돌아온다', { skip: REQUIRE ? false : skip, timeout: 90000 }, async (t) => {
   const server = await start(), browser = await launchBrowser();
   t.after(async () => { await browser.close(); await server.close(); });
-  const dev = await device(browser, server.origin, { width: 1366 }), { p } = dev, key = await mine(p, '내 바다', [['파도 하나'], ['파도 둘'], ['파도 셋']]);
-  await p.evaluate(() => localStorage.setItem('lt72.guide51', ''));      // 아직 안 본 사람
-  await up(dev, '/v51/'); await p.waitForTimeout(2600); assert.equal(await p.evaluate(() => Guide51.on), false, '트리를 열기 전에는 나오지 않는다');
-  await up(dev, '/v51/tree?t=' + key); await p.locator('#guide:not([hidden])').waitFor({ timeout: 20000 }); assert.deepEqual(await p.evaluate(() => ['limoBall', 'brandHint'].filter((id) => document.getElementById(id)?.getClientRects().length)), [], '안내하는 동안 구석의 친구와 말풍선은 없다');
-  assert.equal(await p.evaluate(() => document.getElementById('guide').contains(document.activeElement)), false, '저절로 나올 때 초점을 가져가지 않는다');
-  assert.equal(await p.locator('#guide p').textContent(), '카드를 누르면 그 순간이 재생돼요');
-  await p.locator('.gdQuit').click(); assert.equal(await p.evaluate(() => Guide51.on), false); await p.evaluate(() => localStorage.setItem('lt72.brandHintSeen', '1'));
-  await up(dev, '/v51/tree?t=' + key); await p.waitForTimeout(3600); assert.equal(await p.evaluate(() => Guide51.on), false, '두 번째부터는 저절로 나오지 않는다');
-  // 내 메뉴 → 사용법
-  await p.locator('#meGo').click(); await p.locator('#mine [data-to=use]').click(); await p.locator('#mine .mnGuide').click(); await guideUp(p);
-  assert.equal(await p.evaluate(() => document.activeElement.classList.contains('gdNext')), true, '불러서 열면 초점이 안으로');
-  await p.keyboard.press('Enter'); assert.match(await p.locator('#guide small').textContent(), /^2 \/ \d+$/);
-  await p.keyboard.press('Escape'); await p.waitForFunction(() => !Guide51.on && document.activeElement !== document.body && !document.getElementById('guide').contains(document.activeElement), null, { timeout: 3000 });
-  // 홈에서 열면 '눌러서 친구 바꾸기' 말풍선도 비킨다 — 한 번에 하나만 말한다.
-  await p.evaluate(() => localStorage.removeItem('lt72.brandHintSeen')); await up(dev, '/v51/'); await p.locator('#brandHint').waitFor({ timeout: 5000 }); await p.evaluate(() => Guide51.open());
-  assert.deepEqual(await p.evaluate(() => ['limoBall', 'brandHint'].filter((id) => document.getElementById(id)?.getClientRects().length)), []);
-  // 손님은 내 메뉴가 없어 리모네 창에서 연다.
-  const g = await page(browser, server.origin, { width: 390 }); await up(g, '/v51/tree?g=s2'); await ballUp(g.p); await g.p.locator('#limoBall').click(); await g.p.locator('.hbFoot button', { hasText: '이 화면 안내' }).click(); await guideUp(g.p);
+  const dev = await device(browser, server.origin, { width: 1366 }), { p } = dev, key = await mine(p, '내 바다', [['파도 하나'], ['파도 둘'], ['파도 셋']]), tip = p.locator('.tipOnce'), hint = p.locator('.hwTip.on .hwSay');
+  await fresh(p); await up(dev, '/v51/tree?t=' + key); await tip.waitFor({ timeout: 15000 }); assert.equal(await tip.innerText(), '이 순간의 느낌이에요. 누르면 바꿀 수 있어요.'); assert.equal(await p.evaluate(() => document.activeElement === document.body), true, '초점을 가져가지 않는다');
+  await p.mouse.click(700, 5); await tip.waitFor({ state: 'detached' }); await hint.waitFor({ timeout: 15000 }); assert.equal(await hint.innerText(), '모양'); assert.equal(await p.locator('.hwTip').evaluate((e) => getComputedStyle(e).pointerEvents), 'none', '아래 화면은 그대로 눌린다');
+  await up(dev, '/v51/tree?t=' + key); await tip.waitFor({ timeout: 15000 }); assert.equal(await tip.innerText(), '보는 순서를 고를 수 있어요.', '다음에 열면 다음 것');
+  await up(dev, '/v51/tree?t=' + key); await p.waitForTimeout(2500); assert.equal(await tip.count(), 0, '다 본 것은 다시 나오지 않는다');
+  // 내 메뉴 → 사용법. 말풍선과 화면 안내는 함께 나오지 않는다.
+  await p.evaluate(() => { localStorage.setItem('lt72.how.all', '1'); localStorage.removeItem('lt72.brandHintSeen'); }); await up(dev, '/v51/'); await p.locator('#brandHint').waitFor({ timeout: 5000 });
+  await p.locator('#meGo').click(); await p.locator('#mine [data-to=use]').click(); await p.locator('#mine .mnGuide').click(); await p.locator('#tutor').waitFor({ timeout: 8000 });
+  assert.deepEqual(await p.evaluate(() => [document.activeElement.classList.contains('ttGo'), !!document.getElementById('brandHint')?.getClientRects().length]), [true, false], '불러서 열면 초점이 안으로');
+  const at = p.locator('#tutor .ttBar b'); await p.locator('#tutor .ttBar button', { hasText: '›' }).click(); assert.match(await at.textContent(), /^2 \/ \d+$/);
+  await p.keyboard.press('Escape'); await p.waitForFunction(() => !Guide51.on && !document.getElementById('tutor') && document.activeElement !== document.body, null, { timeout: 3000 });
+  // 손님은 내 메뉴가 없어 AI 창에서 연다.
+  const g = await page(browser, server.origin, { width: 390 }); await up(g, '/v51/tree?g=s2'); await ballUp(g.p); await g.p.locator('#limoBall').click(); await g.p.locator('.hbFoot button', { hasText: '이 화면 안내' }).click(); await g.p.locator('#tutor').waitFor({ timeout: 8000 });
   assert.deepEqual([dev.errors, g.errors], [[], []]);
 });
 
-test('#3063 안내 친구: 열일곱 모양과 모든 화면에서 있는 단추만 짚고, 대신 누르지 않으며, 남의 트리에서는 고치는 말을 하지 않는다', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
+test('#3215 안내: 열일곱 모양의 친구와 모든 화면에서 있는 단추만 짚고, 대신 누르지 않는다', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
   const server = await start(), browser = await launchBrowser();
   t.after(async () => { await browser.close(); await server.close(); });
   const dev = await device(browser, server.origin, { width: 1366 }), { p } = dev, key = await mine(p, '내 바다', [['파도 하나'], ['파도 둘'], ['파도 셋'], ['파도 넷'], ['파도 다섯'], ['파도 여섯']]);
-  // 한 바퀴 돌며 짚은 곳을 적는다. 테는 늘 보이는 단추 위에 있고, 다 볼 때까지 화면과 순간은 그대로다.
-  const tour = () => p.evaluate(() => {
-    const out = [], was = LT.here() + ' ' + (TreePage.tree ? TreePage.at : ''), box = document.getElementById('guide'), ring = document.getElementById('guideRing'); let clicks = 0;
-    const count = (e) => { if (!e.composedPath().includes(box)) clicks++; }; document.addEventListener('click', count, true);
-    Guide51.open();
-    for (let i = 0; i < 40 && Guide51.on; i++) {
-      const r = ring.getBoundingClientRect(), x = Math.max(1, Math.min(innerWidth - 2, (r.left + r.right) / 2)), y = Math.max(1, Math.min(innerHeight - 2, (r.top + r.bottom) / 2)); let e = document.elementFromPoint(x, y); while (e?.shadowRoot?.elementFromPoint(x, y)) { const n = e.shadowRoot.elementFromPoint(x, y); if (n === e) break; e = n; }
-      out.push({ say: box.querySelector('p').textContent, ok: !ring.hidden && r.width > 8 && !!e && !box.contains(e) });
-      box.querySelector('.gdNext').click();
-    }
-    document.removeEventListener('click', count, true);
-    return { out, clicks, same: was === LT.here() + ' ' + (TreePage.tree ? TreePage.at : ''), on: Guide51.on };
-  });
-  const later = { book: ['.pbTurn', '.pbPic', '.pbSpines button'], calendar: ['.untear'] };      // 책을 펼치거나 한 장 뜯은 뒤에 생기는 단추
   const wear = async (id) => { await p.evaluate(async ([k, s]) => { await account.look(k, s); await Store.load(); LT.go('/tree?t=' + k); }, [key, id]); await p.waitForFunction((s) => document.getElementById('treeShape').dataset.shape === s, id, { timeout: 8000 }); await p.waitForTimeout(350); };
-  await up(dev, '/v51/tree?t=' + key);
+  await up(dev, '/v51/tree?t=' + key); await palUp(p);
   for (const id of shapes) {
-    await wear(id);
-    const want = await p.evaluate(([s, skip]) => { const said = T('pal_' + s).split('|'); return { shape: document.getElementById('treeShape').dataset.shape, lines: Guide51.SHAPE[s].map(([q], i) => (skip.includes(q) ? '' : said[i])).filter(Boolean), n: said.length === Guide51.SHAPE[s].length }; }, [id, later[id] || []]);
-    assert.deepEqual([want.shape, want.n], [id, true], id + ': 말과 짚을 곳의 수가 같다');
-    const got = await tour();
-    assert.deepEqual(got.out.slice(0, want.lines.length).map((x) => x.say), want.lines, id + ': 모양의 말이 빠짐없이 나온다');
-    assert.deepEqual([got.out.filter((x) => !x.ok), got.clicks, got.same, got.on], [[], 0, true, false], id);
+    await wear(id); await palUp(p);
+    const got = await p.evaluate(async (id) => {
+      const G = Pal51.GUIDE, kinds = Object.keys(G).filter((k) => k === id || id === 'love' && /^love/.test(k)), same = kinds.every((k) => T('gp_' + k).split('|').length === G[k][2].filter((x) => !x[0]).length), say = Pal51.layer.querySelector('.palTalk'), host = document.getElementById('treeShape').getBoundingClientRect(), was = TreePage.at, seen = [], out = [];
+      let clicks = 0; const count = (e) => { if (!e.composedPath().includes(Pal51.layer)) clicks++; }; document.addEventListener('click', count, true);
+      for (let i = 0; i < 16; i++) { Pal51.poke(); for (let n = 0; n < 40 && say.hidden; n++) await new Promise((ok) => setTimeout(ok, 25)); const s = say.querySelector('span')?.textContent; if (seen.includes(s)) break; seen.push(s); const r = say.getBoundingClientRect(); if (r.left < host.left - 1 || r.right > host.right + 1 || r.top < host.top - 1 || r.bottom > host.bottom + 1) out.push(s); Pal51.poke(); }
+      document.removeEventListener('click', count, true); const old = document.querySelector('#treeShape .limeBox')?.shadowRoot; const extra = old ? [...old.querySelectorAll('.resident,.stuck,.figure,.wtPal')].filter((e) => e.getClientRects().length).length : 0;
+      return { same, n: seen.length, share: seen.some((s) => s.startsWith('[공유]')), out, clicks, still: TreePage.at === was, extra };
+    }, id);
+    assert.ok(got.n >= 4, id + ' ' + got.n); assert.deepEqual([got.same, got.share, got.out, got.clicks, got.still, got.extra], [true, true, [], 0, true, 0], id);
   }
-  await wear('book');
-  await p.evaluate(() => document.querySelector('#treeShape .limeBox').shadowRoot.querySelector('.jacket').click()); await p.waitForTimeout(900);
-  assert.equal((await tour()).out.filter((x) => (x.ok ? /표지|옆으로 밀면|사진을|책등/.test(x.say) : false)).length, 4, '펼친 그림책의 네 줄');
-  // 남의 트리: 더 담기 같은 주인만의 말은 없다.
-  await dev.p.evaluate((k) => account.look(k, 'love'), key); await server.publish({ subjectId: 'subject-a', treeId: key, shareId: share('A') });
-  const b = await device(browser, server.origin, { width: 1366, as: 'subject-b' }); await up(b, '/v51/tree?t=' + share('A')); await b.p.waitForTimeout(400); await b.p.evaluate(() => Guide51.open());
-  const seen = []; while (await b.p.evaluate(() => Guide51.on)) { seen.push(await b.p.locator('#guide p').textContent()); await b.p.locator('.gdNext').click(); }
-  assert.ok(seen.length >= 4); const [order, tried] = await b.p.evaluate(() => [typeof Order51 !== 'undefined', T('triedNote')]);
-  // 보는 순서(order.js)가 있으면 남의 트리에서도 옮겨 볼 수 있고, 그때는 저장되지 않는다는 말이 꼭 함께 나온다.
-  assert.deepEqual([seen.some((x) => /더 담/.test(x)), seen.some((x) => /끌어/.test(x)), seen.includes(tried)], [false, order, order], seen.join(' / ')); await b.ctx.close();
-  // 다른 화면: 적어 둔 것이 모두 실제로 있다.
+  // 남의 트리: 내 화면에서만 바뀐다고 말하고, 주인만의 말은 하지 않는다.
+  await p.evaluate((k) => account.look(k, 'mind'), key); await server.publish({ subjectId: 'subject-a', treeId: key, shareId: share('A') });
+  const b = await device(browser, server.origin, { width: 1366, as: 'subject-b' }); await up(b, '/v51/tree?t=' + share('A')); await palUp(b.p); await b.p.evaluate(() => Pal51.poke()); await b.p.locator('.palTalk:visible').waitFor(); assert.match(await b.p.locator('.palTalk').innerText(), /남의 트리도 마음껏 만져 봐/);
+  await b.p.emulateMedia({ reducedMotion: 'no-preference' }); const rev = await b.p.evaluate(async () => { const before = TreePage.tree.moments.map((m) => m.momentKey).join(), end = Pal51.demo(); await new Promise((ok) => setTimeout(ok, 2600)); const ghosts = document.querySelectorAll('.palGhost').length; await end; return [ghosts, TreePage.tree.moments.map((m) => m.momentKey).join() === before, document.querySelectorAll('.palGhost,.palNote').length, document.querySelector('.palTalk').innerText.split('\n')[0]]; });
+  assert.deepEqual(rev, [2, true, 0, '이제 네가 해 봐. 남의 트리라 네 화면에서만 바뀌어'], '시범은 그림만 움직인다'); await b.ctx.close();
+  // 다른 화면: 짚는 곳이 모두 있고, 한 바퀴 돌아도 화면은 그대로다.
   await mockLists(dev.ctx, listData({ trees: 12 }));
-  for (const [path, k] of [['', 'home'], ['moments', 'moments'], ['trees', 'trees'], ['lovees', 'lovees'], ['rank', 'rank'], ['space', 'space']]) {
+  const tour = () => p.evaluate(async () => {
+    const out = [], was = LT.here() + ' ' + (TreePage.tree ? TreePage.at : ''); let clicks = 0; Guide51.open(); const box = document.getElementById('tutor'), count = (e) => { if (!e.composedPath().includes(box)) clicks++; }; document.addEventListener('click', count, true); const nums = box.querySelector('.ttBar b'), n = +nums.textContent.split('/')[1];
+    for (let i = 0; i < n; i++) {
+      const r = box.querySelector('.ttSpot').getBoundingClientRect(), s = box.querySelector('.ttSay').getBoundingClientRect(), bar = box.querySelector('.ttBar').getBoundingClientRect(), e = document.elementFromPoint(Math.max(1, Math.min(innerWidth - 2, (r.left + r.right) / 2)), Math.max(1, Math.min(innerHeight - 2, (r.top + r.bottom) / 2)));
+      out.push([box.querySelector('.ttSay').textContent, r.width > 8 && !!e && !box.contains(e), s.left >= 0 && s.right <= innerWidth && s.top >= 0 && s.bottom <= innerHeight, bar.left >= 0 && bar.right <= innerWidth]); if (i < n - 1) box.querySelectorAll('.ttBar>button')[2].click();
+    }
+    const small = [...box.querySelectorAll('button')].filter((b) => { const r = b.getBoundingClientRect(), a = getComputedStyle(b, '::after'); return Math.max(r.width, parseFloat(a.width) || 0) < 43.5 || Math.max(r.height, parseFloat(a.height) || 0) < 43.5; }).map((b) => b.textContent || b.title);
+    document.removeEventListener('click', count, true); Guide51.close(); return { out, clicks, small, same: was === LT.here() + ' ' + (TreePage.tree ? TreePage.at : '') };
+  });
+  for (const [path, k] of [['', 'home'], ['moments', 'moments'], ['trees', 'trees'], ['lovees', 'lovees'], ['rank', 'rank'], ['space', 'space'], ['tree?t=' + key, 'tree']]) {
     await up(dev, '/v51/' + path); await p.waitForTimeout(1100);
-    const [want, got] = [await p.evaluate((s) => Guide51.SCREEN[s].map(([, w]) => T(w)), k), await tour()];
-    assert.deepEqual(got.out.map((x) => x.say), want, k); assert.deepEqual([got.out.filter((x) => !x.ok), got.clicks, got.same], [[], 0, true], k);
+    const [want, got] = [await p.evaluate((s) => T('tt_' + s).split('|'), k), await tour()];
+    assert.equal(want.length, await p.evaluate((s) => Guide51.SCREEN[s].length, k), k + ': 말과 짚을 곳의 수가 같다'); assert.deepEqual(got.out.map((x) => x[0]), want, k); assert.deepEqual([got.out.filter((x) => x.includes(false)), got.clicks, got.small, got.same], [[], 0, [], true], k);
   }
-  await p.evaluate(() => Guide51.open()); await p.locator('.gdTabs [data-k=menu]').click(); assert.equal(await p.locator('#guide small').textContent(), '1 / 9', '메뉴 아홉 줄');
+  await p.evaluate(() => Guide51.open()); await p.locator('#tutor .ttTabs [data-k=menu]').click(); assert.equal(await p.locator('#tutor .ttBar b').textContent(), '1 / 8', '메뉴 여덟 줄'); await p.setViewportSize({ width: 390, height: 844 }); await p.waitForTimeout(700); await p.evaluate(() => Guide51.close()); assert.deepEqual((await tour()).small, [], '390 의 누름 칸');
   assert.deepEqual(dev.errors, []);
 });
 
-test('#3063 안내 친구: 가만히 두면 돌아다니고, 영상이 나오거나 움직임을 줄이면 서 있으며, 말 카드와 친구는 재생기를 덮지 않는다', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
+test('#3215 안내: 가만히 두면 돌아다니고, 영상이 나오거나 움직임을 줄이면 서 있으며, 재생기를 덮지 않는다', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
   const server = await start(), browser = await launchBrowser();
   t.after(async () => { await browser.close(); await server.close(); });
   const seed = await device(browser, server.origin, { width: 1366 }), key = await mine(seed.p, '내 바다', [['파도 하나'], ['파도 둘'], ['파도 셋']]); await seed.ctx.close();
   const walk = async (motion, play) => {
-    const d = await device(browser, server.origin, { width: 1366 }), q = d.p; await q.emulateMedia({ reducedMotion: motion }); await up(d, '/v51/tree?t=' + key); await q.waitForTimeout(500);
-    if (play) { await q.locator('#seePlay').click(); await q.waitForFunction(() => TreePage.playing, null, { timeout: 8000 }); }
-    await q.evaluate(() => Guide51.open()); await q.waitForTimeout(1500);
-    const places = new Set(); for (let i = 0; i < 16; i++) { places.add(await q.evaluate(() => document.getElementById('guidePal').style.transform)); await q.waitForTimeout(500); }
+    const d = await device(browser, server.origin, { width: 1366 }), q = d.p; await q.emulateMedia({ reducedMotion: motion }); await up(d, '/v51/tree?t=' + key); await palUp(q); await q.waitForTimeout(700);
+    if (play) { await q.locator('#seePlay').click(); await q.waitForFunction(() => TreePage.playing, null, { timeout: 8000 }); await q.waitForTimeout(1600); }
+    const places = new Set(); for (let i = 0; i < 34; i++) { places.add(await q.evaluate(() => Pal51.at.slice(0, 2).map(Math.round).join())); await q.waitForTimeout(500); }
     assert.deepEqual(d.errors, []); await d.ctx.close(); return places.size;
   };
   const [free, film, still] = await Promise.all([walk('no-preference', false), walk('no-preference', true), walk('reduce', false)]);
   assert.ok(free >= 2, '가만히 두면 자리를 옮긴다 ' + free); assert.equal(film, 1, '영상이 나올 때는 서 있는다'); assert.equal(still, 1, '움직임을 줄이면 서 있는다');
-  for (const [w, h] of [[360, 740], [390, 844], [768, 1024], [1366, 768], [844, 390]]) {
-    const d = await device(browser, server.origin, { width: w }), q = d.p; await q.setViewportSize({ width: w, height: h }); await up(d, '/v51/tree?t=' + key); await q.waitForTimeout(500);
-    await q.evaluate(() => document.getElementById('seePlay').click()); await q.waitForFunction(() => !!document.querySelector('#seeStage iframe'), null, { timeout: 8000 });
-    await q.evaluate(() => Guide51.open());
-    for (let i = 0; i < 14 && await q.evaluate(() => Guide51.on); i++) {
-      const bad = await q.evaluate(() => {
-        const box = document.getElementById('guide'), pal = document.getElementById('guidePal'), b = box.getBoundingClientRect(), out = [], hit = (x, y) => x.left < y.right - 1 && x.right > y.left + 1 && x.top < y.bottom - 1 && x.bottom > y.top + 1;
-        const films = [...document.querySelectorAll('iframe')].filter((e) => e.getClientRects().length).map((e) => e.getBoundingClientRect());
-        if (b.left < 0 || b.right > innerWidth || b.top < 0 || b.bottom > innerHeight) out.push('카드 화면 밖'); if (films.some((f) => hit(f, b))) out.push('카드가 재생기를 덮음'); if (hit(b, document.getElementById('guideRing').getBoundingClientRect())) out.push('카드가 짚은 곳을 덮음');
-        if (!pal.hidden) { const p = pal.getBoundingClientRect(); if (films.some((f) => hit(f, p))) out.push('친구가 재생기를 덮음'); if (hit(p, b)) out.push('친구가 카드를 덮음'); for (const e of document.querySelectorAll('#homeTop button,#treeTop button,#seeFoot button,#say button,#say input,#seeTop button,#seeMore button,#menu button')) { const r = e.getBoundingClientRect(); if (r.width && getComputedStyle(e).visibility !== 'hidden' && hit(p, r) && document.elementFromPoint((Math.max(p.left, r.left) + Math.min(p.right, r.right)) / 2, (Math.max(p.top, r.top) + Math.min(p.bottom, r.bottom)) / 2)?.closest('button,input') === e) out.push('친구가 단추를 가림 ' + (e.id || e.textContent)); } if (getComputedStyle(pal).pointerEvents !== 'none') out.push('친구가 누름을 받음'); }
-        for (const e of box.querySelectorAll('button')) { if (!e.getClientRects().length) continue; const r = e.getBoundingClientRect(); if (r.width < 43.6 || r.height < 43.6) out.push('작음 ' + e.textContent); }
-        if (box.scrollWidth > box.clientWidth + 1 || document.documentElement.scrollWidth > innerWidth) out.push('넘침'); if (!document.getElementById('limoBall').hidden) out.push('구석의 친구가 함께 나옴');
-        return out;
-      });
-      assert.deepEqual(bad, [], w + '×' + h + ' ' + (i + 1) + ' ' + await q.locator('#guide p').textContent()); await q.locator('.gdNext').click(); await q.waitForTimeout(60);
-    }
-    assert.deepEqual(d.errors, [], w + '×' + h); await d.ctx.close();
+  // 화면 안내의 어두운 막은 재생기도 덮는다. 여는 동안 영상을 쉬게 했다가 닫으면 잇는다.
+  const d = await device(browser, server.origin, { width: 1366 }), q = d.p; await up(d, '/v51/tree?t=' + key); await palUp(q); await q.locator('#seePlay').click(); await q.waitForFunction(() => TreePage.playing, null, { timeout: 8000 });
+  await q.evaluate(() => Guide51.open()); await q.waitForFunction(() => !TreePage.playing, null, { timeout: 4000 }); await q.keyboard.press('Escape'); await q.waitForFunction(() => TreePage.playing, null, { timeout: 6000 });
+  // 재생기가 모양 안으로 들어오는 보기에서는 친구가 숨는다.
+  for (const s of ['wall', 'index', 'book']) {
+    await q.evaluate(async ([k, s]) => { await account.look(k, s); await Store.load(); LT.go('/tree?t=' + k); }, [key, s]); await q.waitForFunction((s) => document.getElementById('treeShape').dataset.shape === s, s, { timeout: 8000 }); await q.waitForTimeout(400); await q.locator('#seeBig').click(); await q.waitForTimeout(900);
+    const bad = await q.evaluate(() => { const l = Pal51.layer; if (!l?.isConnected || l.hidden) return []; const hit = (a, b) => a.left < b.right - 1 && a.right > b.left + 1 && a.top < b.bottom - 1 && a.bottom > b.top + 1, frames = Limo51.films(); return [...l.querySelectorAll('.palMe,.palTalk:not([hidden])')].filter((e) => frames.some((f) => hit(e.getBoundingClientRect(), f))).map((e) => e.className); }); assert.deepEqual(bad, [], s); await q.locator('#seeBig').click(); await q.waitForTimeout(300);
   }
+  assert.deepEqual(d.errors, []); await d.ctx.close();
 });
 
 test('#3063 리모네 찾기는 앞 찾기가 늦게 와도 섞이지 않고, 찾은 말을 주소·기록에 남기지 않는다', { skip: REQUIRE ? false : skip, timeout: 60000 }, async (t) => {
