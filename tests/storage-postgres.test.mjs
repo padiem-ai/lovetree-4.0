@@ -1,10 +1,29 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
 import { addMoment, createTree, linkMoments, validateState, MAX_UNKNOWN_PREFS } from '../src/domain.js';
 import { createApiHandler } from '../server/http.js';
 import { createWorkspaceService } from '../server/workspace-service.js';
 import { applySchema, createPool, createWorkspaceRepo } from '../server/db/postgres.js';
 import { createRateLimitRepo } from '../server/db/rate-limit-postgres.js';
+import { createRateLimiter, REQUEST_RATE_LIMITS } from '../server/rate-limit.js';
+import { createShareVisitsRepo } from '../server/db/share-visits-postgres.js';
+import { createShareFlowRepo } from '../server/db/share-flow-postgres.js';
+import { createUsageDailyRepo } from '../server/db/usage-daily-postgres.js';
+import { createV5PlayCountsRepo } from '../server/db/v5-play-counts-postgres.js';
+import { createV5PlaysRepo } from '../server/db/v5-plays-postgres.js';
+import { createV5TreeExtrasRepo } from '../server/db/v5-tree-extras-postgres.js';
+import { createV5ConsentsRepo } from '../server/db/v5-consents-postgres.js';
+import { createShareRepo } from '../server/db/shares-postgres.js';
+import { createCommunityRepo } from '../server/db/community-postgres.js';
+import { createMomentCommunityRepo } from '../server/db/moment-community-postgres.js';
+import { createMyNewsRepo } from '../server/db/my-news-postgres.js';
+import { createTreeVisibilityRepo } from '../server/db/tree-visibility-postgres.js';
+import { createAgreementsRepo } from '../server/db/agreements-postgres.js';
+import { createAccountRepo } from '../server/db/account-postgres.js';
+import { createAccountSeenRepo } from '../server/db/account-seen-postgres.js';
+import { createHandleRepo } from '../server/db/handles-postgres.js';
+import { createPersonaKeyRepo } from '../server/db/persona-keys-postgres.js';
 import { assertIsolatedTestDatabase } from '../server/testing/isolated-test-database.js';
 
 /**
@@ -265,6 +284,113 @@ test('PostgreSQL request counters enforce the window and recover after it expire
     at += 1;
     await store.rate({key, limit:2, windowMs:100, message:'잠시 뒤 다시 시도해 주세요.'});
   } finally {
+    await pool.end();
+  }
+});
+
+// ---- #3135: 횟수 세기는 디스크를 기다리지 않지만 정확히 세고, 회원의 것은 확실히 저장한다 ----
+test('#3135 같은 자리에서 동시에 100번 와도 정확히 세고, 넘으면 429 와 Retry-After 로 알린다', { skip }, async () => {
+  assertIsolatedTestDatabase(DATABASE_URL);
+  const pool = await createPool(DATABASE_URL, { max: 10 });
+  const productId = `rate-${suffix()}`, at = Date.parse('2026-12-24T12:00:03.000Z');
+  try {
+    await applySchema(pool);
+    const store = createRateLimitRepo(pool, { productId, now: () => at });
+    const all = await Promise.allSettled(Array.from({ length: 100 }, () => store.rate({ key: 'same', limit: 60, windowMs: 10_000, message: '잠시 뒤' })));
+    const { rows } = await pool.query('SELECT count FROM lovetree_rate_limits WHERE product_id = $1', [productId]);
+    assert.deepEqual(rows.map(row => Number(row.count)), [100], '한 줄에 정확히 100');
+    assert.equal(all.filter(one => one.status === 'fulfilled').length, 60, '한도까지만 지나간다');
+    assert.ok(all.filter(one => one.status === 'rejected').every(one => one.reason.status === 429 && one.reason.details.retryAfterSeconds === 7));
+
+    const principal = { productId, subjectId: 'member' };
+    const handle = createApiHandler({ authenticate: async () => principal, service: {}, productId, usageCounter: { recordViews: () => ({}) }, rateLimiter: createRateLimiter({ store }) });
+    const answers = await Promise.all(Array.from({ length: 35 }, () => handle({ method: 'POST', path: '/api/usage/views', headers: {}, body: '{"views":{}}' })));
+    assert.equal(answers.filter(one => one.status === 200).length, REQUEST_RATE_LIMITS.selfWrite.account[0].limit);
+    const blocked = answers.filter(one => one.status === 429);
+    assert.equal(blocked.length, 5);
+    assert.ok(blocked.every(one => one.body.error.code === 'rate_limited' && one.headers['retry-after'] === '7'));
+  } finally {
+    await pool.query('DELETE FROM lovetree_rate_limits WHERE product_id = $1', [productId]);
+    await pool.end();
+  }
+});
+
+test('#3135 세기만 디스크를 기다리지 않고, 회원의 것은 같은 연결에서도 확실히 저장한다', { skip }, async () => {
+  assertIsolatedTestDatabase(DATABASE_URL);
+  // 연결을 하나만 두어 세기와 저장이 늘 같은 연결을 돌려쓰게 한다.
+  const pool = await createPool(DATABASE_URL, { max: 1 });
+  const productId = `commit-${suffix()}`, me = 'me', owner = 'owner', shareId = suffix().padEnd(24, 's'), at = new Date();
+  const later = new Date(at.getTime() + 60_000), day = at.toISOString().slice(0, 10), hash = 'a'.repeat(64);
+  const probe = 'DROP TABLE IF EXISTS lt_commit_probe; DROP FUNCTION IF EXISTS lt_commit_probe_note() CASCADE;';
+  try {
+    await applySchema(pool);
+    // 거래가 끝나는 바로 그때의 설정을 표마다 적는다. 미룬 트리거라 그 거래의 마지막 문장 뒤에 돈다.
+    await pool.query(probe + `CREATE TABLE lt_commit_probe (name text, mode text);
+      CREATE FUNCTION lt_commit_probe_note() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN INSERT INTO lt_commit_probe VALUES (TG_TABLE_NAME, current_setting('synchronous_commit')); RETURN NULL; END $$;
+      DO $$ DECLARE t regclass; BEGIN
+        FOR t IN SELECT c.oid FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = current_schema() AND c.relkind = 'r' AND c.relname LIKE 'lovetree%'
+        LOOP EXECUTE format('CREATE CONSTRAINT TRIGGER lt_commit_probe AFTER INSERT OR UPDATE OR DELETE ON %s DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION lt_commit_probe_note()', t); END LOOP;
+      END $$;`);
+    const mode = async () => (await pool.query('SHOW synchronous_commit')).rows[0].synchronous_commit;
+    assert.equal(await mode(), 'on');
+
+    const rates = createRateLimitRepo(pool, { productId }), visits = createShareVisitsRepo(pool), flow = createShareFlowRepo(pool);
+    const usage = createUsageDailyRepo(pool), plays = createV5PlayCountsRepo(pool);
+    let turn = 0;
+    const counters = {
+      lovetree_rate_limits: () => rates.rate({ key: 'k', limit: 1000, windowMs: 60_000, message: '' }),
+      lovetree_share_visits: () => visits.record({ productId, shareId, hashes: [String(turn).padStart(64, '0')], now: at, expiresAt: later }),
+      lovetree_share_flow: () => flow.add({ productId, day, surface: 'v51', step: 'open', audience: 'guest', shareId }),
+      lovetree_usage_daily: () => usage.incrementDaily([{ productId, day, metric: 'view_tree', count: 1 }]),
+      lovetree_v5_play_counts: () => plays.record({ productId, gameId: 'g', subjectId: 's' + turn, day })
+    };
+    const community = createMyNewsRepo(createMomentCommunityRepo(createCommunityRepo(pool), pool), pool);
+    const accounts = createAccountRepo(pool), keys = createPersonaKeyRepo(pool), shares = createShareRepo(pool);
+    const extras = { memoOpen: false, extra: { moments: { 'moment-1': { memo: '나만 보는 메모' } } } };
+    const sure = {
+      lovetree_workspaces: () => createWorkspaceRepo(pool).commit({ productId, subjectId: owner, doc: { version: 1, trees: [] }, expectedRevision: 0, clientKey: 'c', requestHash: hash }),
+      lovetree_shares: () => shares.create({ productId, shareId, subjectId: owner, treeId: 'tree-1', entryMomentId: 'moment-1', view: 'book', momentCount: 3 }),
+      lovetree_tree_visibility: () => createTreeVisibilityRepo(pool).set({ productId, subjectId: owner, treeId: 'tree-1', visibility: 'public' }),
+      lovetree_v5_tree_extras: () => createV5TreeExtrasRepo(pool).save({ productId, subjectId: owner, treeId: 'tree-1', extras }),
+      lovetree_community_comments: async () => {
+        await community.createComment({ productId, commentId: suffix(), shareId, subjectId: me, body: '트리 댓글', clientKey: 'a' });
+        await community.createMomentComment({ productId, commentId: suffix(), shareId, momentId: 'moment-1', subjectId: me, body: '순간 댓글', clientKey: 'b' });
+      },
+      lovetree_community_reactions: () => community.setMomentReaction({ productId, shareId, momentId: 'moment-1', subjectId: me, enabled: true }),
+      lovetree_community_favorites: () => community.setFavorite({ productId, shareId, subjectId: me, enabled: true }),
+      lovetree_community_votes: () => community.recordVote({ productId, targetKind: 'tree', targetId: shareId, subjectId: me }),
+      lovetree_community_reports: () => community.createReport({ productId, reportId: suffix(), shareId, subjectId: me, reason: 'spam', clientKey: 'r' }),
+      lovetree_community_blocks: () => community.blockOwner({ productId, blockerSubjectId: me, blockedSubjectId: 'someone' }),
+      lovetree_community_my_news_reads: () => community.markNewsRead({ productId, subjectId: me, at }),
+      lovetree_agreements: () => createAgreementsRepo(pool).add({ productId, subjectId: me, terms: '1', privacy: '1', news: false }),
+      lovetree_v5_country_consents: () => createV5ConsentsRepo(pool).setCountryConsent({ productId, subjectId: owner, on: true }),
+      lovetree_v5_plays: () => createV5PlaysRepo(pool).save({ productId, subjectId: me, play: { playId: suffix(), clientKey: 'p', game: 'g', version: 1, result: 'r' } }),
+      lovetree_account_emails: () => accounts.upsertEmail({ productId, subjectId: me, email: 'me@example.invalid' }),
+      lovetree_account_handles: () => createHandleRepo(pool).create({ productId, subjectId: me, handle: 'h' + suffix(), source: 'random' }),
+      lovetree_account_seen: () => createAccountSeenRepo(pool).recordSeen({ productId, subjectId: me, seenAt: at }),
+      lovetree_persona_sessions: async () => {
+        const keyId = 'pk_' + randomBytes(8).toString('hex');
+        await keys.insertKey({ keyId, productId, subjectId: me, keyHash: randomBytes(32).toString('hex'), keyPrefix: 'pk_0', at });
+        await keys.createSession({ sessionHash: randomBytes(32).toString('hex'), productId, subjectId: me, keyId, expiresAt: later, at });
+      }
+    };
+    for (const [name, save] of Object.entries(sure)) {
+      if (name !== 'lovetree_workspaces' && name !== 'lovetree_shares') for (const count of Object.values(counters)) { turn += 1; await count(); assert.equal(await mode(), 'on', '세고 나면 연결의 설정이 돌아온다'); }
+      await save();
+    }
+    // 실패해 되돌린 세기도 설정을 남기지 않는다.
+    await assert.rejects(usage.incrementDaily([{ productId, day: '날짜 아님', metric: 'view_tree', count: 1 }]));
+    assert.equal(await mode(), 'on');
+
+    const { rows } = await pool.query('SELECT name, array_agg(DISTINCT mode) AS modes FROM lt_commit_probe GROUP BY name');
+    const seen = Object.fromEntries(rows.map(row => [row.name, row.modes]));
+    const quick = [...Object.keys(counters), 'lovetree_share_visit_dedup'];
+    for (const name of quick) assert.deepEqual(seen[name], ['off'], name + ' 은 기다리지 않는다');
+    for (const name of Object.keys(sure)) assert.deepEqual(seen[name], ['on'], name + ' 은 확실히 저장한다');
+    assert.deepEqual(Object.keys(seen).filter(name => !quick.includes(name) && seen[name].join() !== 'on'), [], '그 밖의 표에도 새지 않는다');
+  } finally {
+    await pool.query(probe);
     await pool.end();
   }
 });

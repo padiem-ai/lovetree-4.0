@@ -1463,7 +1463,7 @@ test('#3063 M1 5.1 홈: 손님 첫 화면 골격·잠금, 로그인 홈 이유 �
   // ---------- 1) 손님 첫 화면은 골격만: hero · 러브트리 추천 다섯 놀이 · 손님 잠금(#3070) · 대문 ----------
   const g = await page(browser, server.origin, { width: 1366, lang: 'ko' });
   await g.go('/v51/');
-  await g.p.waitForFunction(() => document.documentElement.classList.contains('up') && typeof Store === 'object' && Store.nick === '' && !!document.getElementById('door').shadowRoot?.querySelector('#playGrid .playCard'), null, { timeout: 20000 });
+  await g.p.waitForFunction(() => document.documentElement.classList.contains('up') && typeof Store === 'object' && Store.nick === '' && !!document.getElementById('door').shadowRoot?.querySelector('#piles .pile'), null, { timeout: 20000 });
   const guestVis = (p) => p.evaluate(() => {
     const vis = (el) => !!el && el.getClientRects().length > 0 && getComputedStyle(el).display !== 'none' && getComputedStyle(el).visibility !== 'hidden';
     // #3063: 5.1 의 손님 첫 화면은 대문(그림자 안)이다. 배너 홈은 로그인했지만 트리가 없는 사람에게 선다.
@@ -1471,7 +1471,7 @@ test('#3063 M1 5.1 홈: 손님 첫 화면 골격·잠금, 로그인 홈 이유 �
     return {
       path: location.pathname, nick: Store.nick, front: vis(door) && door.classList.contains('front'), hero: vis(document.getElementById('todayHero')), pick: root.querySelector('#trees h2')?.textContent.trim() || '',
       homeMode: vis(document.getElementById('homeMode')), personal: vis(document.getElementById('personalVideos')),
-      resume: vis(document.getElementById('resume')), plays: root.querySelectorAll('#playGrid .playCard').length, mast: vis(root.querySelector('#mast')),
+      resume: vis(document.getElementById('resume')), plays: root.querySelectorAll('#piles .pile').length, mast: vis(root.querySelector('#mast')),
       laneHot: vis(document.getElementById('laneHot')), 
       ver: document.querySelectorAll('#homeTop .verSwitch,#homeTop [data-to41]').length,
       to41: root.querySelector('#styles footer [data-to41]')?.getAttribute('href') || '',
@@ -1484,11 +1484,11 @@ test('#3063 M1 5.1 홈: 손님 첫 화면 골격·잠금, 로그인 홈 이유 �
   assert.equal(gWide.path, '/v51/', '손님 첫 화면은 /v51/');
   assert.equal(gWide.nick, '', '손님');
   assert.deepEqual([gWide.front, gWide.hero, gWide.mast], [true, false, false], '손님 첫 화면은 사이트 머리줄 아래의 대문이다');
-  assert.match(gWide.pick, /^러브트리 추천/, '추천 트리라고 보인다');
+  assert.match(gWide.pick, /^EVERY\s*MOMENT\s*MOVES/, '추천 칸의 제목');
   assert.equal(gWide.homeMode, false, '손님 첫 화면에는 [둘러보기·내 영상] 이 없다');
   assert.equal(gWide.personal, false, '손님에게 내 영상 칸 없음');
   assert.equal(gWide.resume, false, '손님 첫 화면에 바로 재생 없음');
-  assert.equal(gWide.plays, 6, '같이 놀아요: 분류마다 놀이 하나');
+  assert.equal(gWide.plays, 46, '누군가의 트리: 추천 트리 마흔여섯');
   assert.equal(gWide.laneHot, false, '손님에게 인기(hot) 줄 없음');
   assert.equal(gWide.ver, 0, '확정 디자인(v7.12)의 머리줄에는 판 고르기가 없다');
   assert.match(gWide.to41, /^\/v41\/\?lang=ko$/, '손님이 4.1 로 가는 글은 대문 맨 끝 줄에 있다');
@@ -1498,7 +1498,7 @@ test('#3063 M1 5.1 홈: 손님 첫 화면 골격·잠금, 로그인 홈 이유 �
   await g.p.setViewportSize({ width: 390, height: 844 }); await g.p.waitForTimeout(200);
   const gNarrow = await guestVis(g.p);
   assert.equal(gNarrow.front, true, '손님 390 대문 보임');
-  assert.equal(gNarrow.homeMode, false); assert.equal(gNarrow.personal, false); assert.equal(gNarrow.plays, 6);
+  assert.equal(gNarrow.homeMode, false); assert.equal(gNarrow.personal, false); assert.equal(gNarrow.plays, 46);
   assert.ok(gNarrow.overflow <= 1 && gNarrow.flowOverflow <= 1 && gNarrow.headerOverflow <= 1, '손님 390 넘침 0 — ' + JSON.stringify([gNarrow.overflow, gNarrow.flowOverflow, gNarrow.headerOverflow]));
   const gTightNarrow = (await g.p.evaluate(auditHitOwners, { within: '#homeTop' })).small;      // 휴대폰 머리줄은 옆 단추와 가운데에서 나눈 칸만 너비가 좁다
   assert.deepEqual(gTightNarrow, [], '손님 390 누름 칸 44px: ' + JSON.stringify(gTightNarrow));
@@ -1635,10 +1635,11 @@ test('#3063 M1 5.1 홈: 손님 첫 화면 골격·잠금, 로그인 홈 이유 �
   await p.waitForFunction(() => !document.getElementById('quickOut').hidden, null, { timeout: 5000 });
   await p.locator('#quickOutGo').click();
   await p.waitForFunction(() => typeof Store === 'object' && Store.nick === '' && location.pathname === '/v51/' && document.documentElement.classList.contains('up') && getComputedStyle(document.getElementById('homeLogin')).display !== 'none', null, { timeout: 20000 });
-  await p.waitForFunction(() => { const d = document.getElementById('door'); return !d.hidden && d.classList.contains('front') && !!d.shadowRoot?.querySelector('#playGrid .playCard'); }, null, { timeout: 20000 });
+  await p.waitForFunction(() => { const d = document.getElementById('door'); return !d.hidden && d.classList.contains('front') && !!d.shadowRoot?.querySelector('#piles .pile'); }, null, { timeout: 20000 });
   const gone = await p.evaluate(() => ({ path: location.pathname, nick: Store.nick, front: document.getElementById('door').classList.contains('front'), pick: document.getElementById('door').shadowRoot.querySelector('#trees h2').textContent.trim(), quickHidden: document.getElementById('quickOut').hidden, meDisplay: getComputedStyle(document.getElementById('meGo')).display }));
   assert.equal(gone.path, '/v51/', '로그아웃 뒤 /v51/ 손님 첫 화면');
-  assert.equal(gone.nick, ''); assert.equal(gone.front, true); assert.match(gone.pick, /^러브트리 추천/);
+  assert.equal(gone.nick, ''); assert.equal(gone.front, true); assert.match(gone.pick, /^EVERY/);
+  assert.equal(gone.quickHidden, true); assert.equal(gone.meDisplay, 'none');
   assert.equal(server.calls.filter((c) => c.path === '/auth/logout').length, out0 + 1, '[나가기]는 POST /auth/logout');
   assert.equal(await p.evaluate(() => fetch('/api/account').then((r) => r.status)), 401, '로그아웃 뒤 서버 로그인 완료');
   assert.deepEqual(errors, [], '로그인 홈·내 영상 콘솔 오류 0: ' + errors.join(' / '));

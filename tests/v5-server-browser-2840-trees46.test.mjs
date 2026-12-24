@@ -24,7 +24,7 @@ test('#3194 화면: 추천 트리 46 — 옛 11 의 이름·주인·캐릭터 �
     const neu = SITE.trees.slice(11).map((tr) => [!!tr.boardId, tr.n >= 3, tr.rich >= 1 && tr.rich <= tr.n, tr.moments.length === 3, tr.moments.every((m, i) => m.momentKey === keys(tr.boardId, i) && m.note !== undefined && m.videoTitle !== undefined), LEMONS.includes(tr.characterId) || tr.characterId === 'rewind', !!tr.name && !!tr.who]);
     return { n: SITE.trees.length, old, neu, rewind: SITE.trees.slice(11).filter((tr) => tr.characterId === 'rewind').length };
   });
-  assert.equal(got.n, 46, '추천 트리 46 — 옛 11 + 새 35');
+  assert.equal(got.n, 55, '추천 트리 55 — 옛 11 + 새 35 + 한 그루 칸의 예시 9');
   assert.deepEqual(got.old.map((o) => [o[0], o[1], o[2]]), [
     ['입덕까지 딱 10초', 'CORTIS', 'wave'], ['그래 인정. 30년 늦었다', '레오나르도 디카프리오', 'heart'], ['웃는 순간 끝났다', '리센느 원이', 'heart'],
     ['이 장면 때문에 밤샜다', '재혼 황후', 'sleep'], ['어제까지 이름도 몰랐는데', '에이티즈 여상', 'glasses'], ['웃으면 짐', '방탄소년단', 'laugh'],
@@ -33,7 +33,7 @@ test('#3194 화면: 추천 트리 46 — 옛 11 의 이름·주인·캐릭터 �
   ], '옛 11 의 이름·주인·캐릭터가 한 칸씩 밀리지 않는다');
   assert.ok(got.old.every((o) => o[3] === o[4] && o[5] && !o[6] && o[7]), '옛 11 은 순간이 이미 가득 차 있고 n 이 그 수와 같다');
   assert.ok(got.neu.every((x) => x.every(Boolean)), '새 35: 보드 · 순간 수 · 영상 수 · 미리보기 세 순간 · momentKey · 레몬 친구 — ' + JSON.stringify(got.neu.find((x) => !x.every(Boolean))));
-  assert.equal(got.rewind, 4, '토리(rewind) 자리 새 트리 4개: p2_atz4 · p2_sport · p2_bts6 · sc_flw');
+  assert.equal(got.rewind, 5, '토리(rewind) 자리 새 트리 5개: p2_atz4 · p2_sport · p2_bts6 · sc_flw · sc_lp');
   assert.deepEqual(g.errors, []);
   await g.ctx.close();
 });
@@ -96,29 +96,31 @@ test('#3194 화면: 첫 화면은 data51 만 받고 boards51 은 트리를 열 �
 });
 
 // ⑤ 추천 트리 46 을 차례로 열고 튼다: 살아 있는 재생기는 언제나 하나까지이고, 나가면 하나도 남지 않는다(#3181 미리 준비와 함께).
-test('#3194·#3181 화면: 추천 트리 46 을 모두 열고 틀어도 재생기는 하나, 나가면 0', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
+test('#3194·#3181 화면: 추천 트리 55 를 모두 열고 틀어도 재생기는 하나, 나가면 0. 틱톡은 눌러야 튼다', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
   const g = await fresh(t), { p } = g;
   await up(g, '/v51/tree?g=s0');
   const count = () => p.evaluate(() => {
     const seat = document.getElementById('ltWarm')?.shadowRoot, slot = document.getElementById('seeSlot');
     return { live: window.__yt.players.filter((x) => !x.destroyed && x.iframe?.isConnected).length, warm: seat?.querySelectorAll('iframe').length || 0, slot: slot.querySelectorAll('iframe').length };
   });
-  const bad = []; let warmed = 0;
-  for (let i = 0; i < 46; i++) {
+  const bad = [], outside = []; let warmed = 0, tiks = 0; p.on('request', (r) => { if (/tiktok/.test(new URL(r.url()).host)) outside.push(r.url()); });
+  for (let i = 0; i < 55; i++) {
     await p.evaluate((k) => LT.go('/tree?g=' + k), 's' + i);
     await p.waitForFunction((k) => TreePage.tree?.given === k && !document.getElementById('treePage').hidden, 's' + i, { timeout: 10000 });
     await p.waitForFunction(() => makePlayer.hot.ready && makePlayer.hot.id === TreePage.now.id, null, { timeout: 1500 }).catch(() => {});      // 정면에서 트는 모양은 미리 준비하지 않는다
     const open = await count(); if (open.warm) { warmed++; if (await p.evaluate(() => makePlayer.hot.id !== TreePage.now.id)) bad.push(['앞 트리의 재생기', i]); }
     if (open.live > 1 || open.warm + open.slot > 1) bad.push(['열기', i, open]);
     await p.evaluate(() => TreePage.play(TreePage.now.momentKey));
+    // 틱톡 순간은 확정 디자인대로 그림과 [▶] 를 먼저 보이고 누르기 전에는 틱톡을 부르지 않는다
+    if (await p.evaluate(() => TikTok51.is(TreePage.now))) { tiks++; await p.locator('#seeSlot .ttGo').waitFor({ timeout: 8000 }); const gate = await count(); if (gate.live || gate.slot) bad.push(['틱톡', i, gate]); continue; }
     await p.waitForFunction((k) => TreePage.playing && document.getElementById('treeName').textContent === SITE.trees[k].name, i, { timeout: 8000 });
     const play = await count(); if (play.live !== 1 || play.warm + play.slot > 1) bad.push(['틀기', i, play]);
-    if (i % 5 === 0 || i === 45) {
+    if (i % 5 === 0 || i === 54) {
       await p.evaluate(() => LT.go('/')); await p.waitForFunction(() => document.getElementById('treePage').hidden); await p.waitForTimeout(500);
       const left = await count(), hot = await p.evaluate(() => makePlayer.hot.id); if (left.live || left.warm || left.slot || hot) bad.push(['나가기', i, left, hot]);
     }
   }
-  assert.deepEqual(bad, []);
+  assert.deepEqual(bad, []); assert.deepEqual([tiks, outside], [3, []], '첫 순간이 틱톡인 트리 셋, 틱톡으로 나간 요청 없음');
   assert.ok(warmed >= 20, '미리 준비가 실제로 돈 트리: ' + warmed);
   assert.deepEqual(g.errors, []);
   await g.ctx.close();

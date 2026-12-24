@@ -1,3 +1,4 @@
+import { QUICK_COMMIT } from './quick-commit-sql.js';
 import { publicUnhiddenShareSql } from './social-visibility-sql.js';
 
 // 같은 방문자만 잠그고, 누적 수는 원자적인 증가로 지킨다. 공유 행 전체를 잠그지 않는다.
@@ -40,7 +41,7 @@ export function createShareVisitsRepo(pool) {
         await query('BEGIN');
         // 날짜 경계의 두 해시도 같은 순서로 잠근다. 다른 방문자의 판정은 서로 기다리지 않는다.
         await query(
-          `SELECT pg_advisory_xact_lock(lock_id)
+          `SELECT ${QUICK_COMMIT}, pg_advisory_xact_lock(lock_id)
              FROM (SELECT DISTINCT hashtextextended(h,0) AS lock_id
                    FROM unnest($1::text[]) AS hashes(h) ORDER BY lock_id) AS locks`, [hashes]);
         // 읽기에서 확인한 공유를 넘겨받는다. 응답 뒤 회수·숨김·비공개가 된 경우에는

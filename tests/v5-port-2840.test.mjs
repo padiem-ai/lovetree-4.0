@@ -31,7 +31,7 @@ test('/v5/index.html 이 부르는 파일은 모두 public 안에 있다', async
 
 test('#3063 M0 배포 규칙: /v51/ 미리 보기도 /v5/ 와 같은 방식으로 한 쪽에 모으고 검색에서 뺀다', async () => {
   const rules = (await readFile(new URL('_redirects', root), 'utf8')).split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#')).map((l) => l.split(/\s+/));
-  for (const page of [...PAGES, 'reel', 'trees', 'lovees']) {
+  for (const page of [...PAGES, 'reel', 'trees', 'lovees', 'play']) {
     assert.ok(rules.some(([from, to, code]) => from === '/v51/' + page && to === '/v51/' && code === '200'), '/v51/' + page + ' 다시 쓰기');
   }
   assert.ok(rules.some(([from, to, code]) => from === '/v51/p/*' && to === '/v51/' && code === '200'), '/v51/p/* 다시 쓰기');

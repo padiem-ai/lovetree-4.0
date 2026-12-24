@@ -106,7 +106,7 @@ for (const width of [390, 768, 1366]) {
     await box.getByRole('button', { name: '잘못 골랐어요' }).click(); await p.locator('#agGo').waitFor();
     await box.getByRole('button', { name: '만 14세 미만이에요' }).click();
     await box.getByRole('button', { name: '놀이하러 가기' }).click();
-    await p.waitForFunction(() => location.pathname === '/v51/door' && !Composer.on && !document.getElementById('door').hidden);
+    await p.waitForFunction(() => location.pathname === '/v51/play' && !Composer.on && !document.getElementById('plays').hidden);
     await p.evaluate(() => Arcade.open('cup')); await p.waitForFunction(() => Arcade.on);
     assert.equal(await p.locator('#agree[open]').count(), 0);
     assert.deepEqual([(await treesOf(server)).length, sent(server), server.agreementsRepo.all().length], [0, 0, 0], '서버에 아무것도 남지 않는다');
