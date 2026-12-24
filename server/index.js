@@ -427,7 +427,8 @@ const shareFlowHandler = createShareFlowHandler({
   }),
   productId: LOVETREE_PRODUCT_ID,
   clientIpTrusted: proxyProofTrusted,
-  admin
+  admin,
+  answerFirst: true
 });
 const storageHandler = createApiHandler({
   authenticate: guardedAuthenticate,
@@ -803,6 +804,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     await nodeHandler.closeAfterResponse();
     await workspaceAfterCommit.waitForIdle();
     await closed;
+    await shareFlowHandler.waitForIdle();
     await stopMediaTrashCleanup?.();
     await pool.end();
   }

@@ -49,7 +49,7 @@ import { createAgreementService, createAgreementHandler } from '../../server/agr
 const PRODUCT = 'lovetree';
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.jpg': 'image/jpeg' };
 // #3063 M0: 5.1 미리 보기(/v51/)도 /v5/ 와 같은 쪽(index.html)과 화면 주소 규칙을 쓴다.
-const V5_PAGES = /^\/(?:v5|v51)\/(door|space|tree|new|result|room|mix|moments|reel|trees|lovees|rank|find|lovee|story)\/?$|^\/(?:v5|v51)\/p\/[A-Za-z0-9_-]{1,24}\/?$/;
+const V5_PAGES = /^\/(?:v5|v51)\/(door|space|tree|new|result|room|mix|moments|reel|trees|lovees|rank|find|play|lovee|story)\/?$|^\/(?:v5|v51)\/p\/[A-Za-z0-9_-]{1,24}\/?$/;
 // 시험 서버 주소는 Chromium 이 막는 포트(6000·6665~6669·10080 등)를 피해 연다 — Windows 동적 포트가 그 사이에 걸리면 ERR_UNSAFE_PORT 가 난다.
 const SAFE_PORT_MIN = 41000;
 const SAFE_PORT_MAX = 49999;
@@ -512,7 +512,7 @@ export async function heroGuest(browser, origin, width, path = '/v5/') {
   const p = await ctx.newPage(); const errors = []; p.on('pageerror', (e) => errors.push(String(e)));
   await p.goto(origin + path, { waitUntil: 'load' });
   // #3063: 5.1 의 손님 첫 화면은 배너 홈이 아니라 대문이다.
-  if (path.startsWith('/v51/')) await p.waitForFunction(() => { const d = document.getElementById('door'); return !d.hidden && d.classList.contains('front') && !!d.shadowRoot?.querySelector('#playGrid .playCard'); }, null, { timeout: 25000 });
+  if (path.startsWith('/v51/')) await p.waitForFunction(() => { const d = document.getElementById('door'); return !d.hidden && d.classList.contains('front') && !!d.shadowRoot?.querySelector('#piles .pile'); }, null, { timeout: 25000 });
   else await p.waitForFunction(() => { const h = document.querySelector('#todayHero h1'); return h && h.textContent.trim().length > 0 && !document.getElementById('heroSlot').hidden && !document.getElementById('todayHero').hidden; }, null, { timeout: 25000 });
   await p.waitForTimeout(250);
   return { ctx, p, errors };

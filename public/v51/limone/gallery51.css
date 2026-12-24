@@ -1,21 +1,38 @@
-/* 한 그루, 여러 모습: 컴퓨터 4×4 · 휴대폰 2×8. 그림 칸은 4:3 */
-:host{display:block;position:relative!important;inset:auto!important;width:100%;height:auto!important;min-width:0;color:var(--ink);letter-spacing:-.04em;word-break:var(--wrap,keep-all)}
-*{box-sizing:border-box}
-ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(18px,2vw,30px) clamp(12px,1.5vw,26px)}
-li{position:relative;min-width:0}
-.pic{--scale:.4;position:relative;aspect-ratio:4/3;border-radius:22px;overflow:hidden;background:color-mix(in srgb,var(--ink) 8%,transparent);transition:transform .28s cubic-bezier(.2,.8,.2,1),box-shadow .28s}
-li:hover .pic{transform:translateY(-4px);box-shadow:0 12px 28px #0003}
-.shrink{position:absolute;left:0;top:0;width:640px;height:480px;transform:scale(var(--scale));transform-origin:0 0;opacity:0;transition:opacity .3s;overflow:hidden}
-.ready .shrink{opacity:1}.flat,.flat .frame,.flat img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-.shrink>canvas{display:block;width:640px;height:480px}
-.shrink>.seat{position:relative;width:640px;height:480px}.shrink .shape,.shrink .canvas{height:100%!important;min-height:0!important;max-height:none!important}.shrink .canvas{border-radius:0!important}
-.shrink :is(.sb-back,.hot-zone,.shelfFoot,.bar,.zoom,.variant,.flip,.tear,.turn,.turns,.bud,.tools,.growTop,.mapLine){display:none!important}
-.pal{position:absolute;right:8px;bottom:6px;width:clamp(26px,2.6vw,40px);height:auto;filter:drop-shadow(0 3px 4px #0004)}
-li>button{position:absolute;inset:0;z-index:2;width:100%;height:100%;border:0;padding:0;background:none;border-radius:22px;cursor:pointer;-webkit-tap-highlight-color:transparent}
-li>button:focus-visible{outline:3px solid #70a0ff;outline-offset:3px}
-li>b{display:block;padding:9px 4px 0;font-size:clamp(15px,1.2vw,19px);font-weight:760;line-height:1.3}
-@media(max-width:600px){ul{grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 12px}.pic,li>button{border-radius:16px}}
+/* 한 그루, 여러 모습 · 내 순간 담기의 빈 칸: 확정 디자인(v7.12) limone/branches.css 의 값 그대로. 맨 아래 묶음만 5.1 의 보기에 맞춘 것이다. */
+*{box-sizing:border-box}:host{display:block;position:relative;inset:auto;min-width:0;color:var(--ink);font-family:'Pretendard Variable',Pretendard,sans-serif;letter-spacing:-.04em;word-break:var(--wrap,keep-all)}
+button{font:inherit;color:inherit;letter-spacing:inherit;border:0;padding:0;background:none;cursor:pointer;min-width:0;-webkit-tap-highlight-color:transparent}button:focus-visible{outline:3px solid var(--lemon);outline-offset:3px}[hidden]{display:none!important}h4{margin:0}
+.lemon{display:block;aspect-ratio:1;width:100%;background-image:url(/v5/limone/assets/limone.webp);background-repeat:no-repeat;background-size:300% 200%;background-position:var(--x) var(--y);pointer-events:none}.lemon.rewind{background:center/contain no-repeat url(/v5/lemon/rewind.png)}
+/* 보기 모양: 한 화면에 다 보이는 격자 */
+.views{--scale:.5;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(8px,1.5vh,16px) clamp(10px,1.2vw,20px)}.views>button,.view>button:first-child{text-align:left;display:block;width:100%}.view{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;min-width:0}.view>button:first-child{grid-column:1/-1}.view b{overflow:hidden;text-overflow:ellipsis}.peek{height:30px;margin-top:4px;padding:0 12px;border-radius:16px;font-size:13.5px;font-weight:680;background:color-mix(in srgb,var(--ink) 9%,transparent)}.peek:hover{background:color-mix(in srgb,var(--ink) 17%,transparent)}
+.pic{position:relative;display:block;height:var(--pic,clamp(108px,calc((100svh - 322px)/3),232px));border-radius:20px;overflow:hidden;background:color-mix(in srgb,var(--ink) 8%,transparent);transition:transform .28s cubic-bezier(.2,.8,.2,1),box-shadow .28s}
+.shrink{position:absolute;inset:0 auto auto 0;width:calc(100%/var(--scale));height:calc(100%/var(--scale));transform:scale(var(--scale));transform-origin:0 0;display:block}.shrink .shape{height:100%}.shrink .canvas{border-radius:0!important;height:100%!important;min-height:0!important;pointer-events:none}
+.shrink :is(.bar,.zoom,.variant,.flip,.tear,.turn,.turns,.bud,.tools,.growTop){display:none!important}
+:is(.views>button,.view>button:first-child):hover .pic{transform:translateY(-4px);box-shadow:0 12px 28px #0003}.views b{display:flex;align-items:center;gap:5px;padding:6px 4px 0;font-size:clamp(14.5px,1.15vw,18px);font-weight:740;white-space:nowrap}
+.more .pic{display:grid;place-items:center;background:color-mix(in srgb,var(--lemon) 16%,transparent);border:2px dashed #e9bd22}.more i{width:64px;height:64px;border-radius:50%;display:grid;place-items:center;background:var(--lemon);color:#191a11}.more svg{width:30px;height:30px;display:block}
+@media(max-width:760px){
+ .views{--scale:.36;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px 8px}.pic{--pic:clamp(84px,calc((100svh - 330px)/4),128px);border-radius:14px}.views b{font-size:13px;padding:4px 2px 0;gap:2px;letter-spacing:-.06em}.more i{width:46px;height:46px}.more svg{width:22px;height:22px}.peek{height:26px;margin-top:2px;padding:0 8px;font-size:12px}.thirty{grid-template-columns:repeat(5,1fr);grid-template-rows:repeat(6,1fr);padding:18px;gap:7px}
+}
+.shrink .mind .canvas{scale:1.06}.shrink .love .canvas{scale:1.24;translate:0 -3%}
+.start{grid-template-columns:repeat(auto-fit,minmax(0,min(440px,44vw)));justify-content:center}.start .pic{--pic:clamp(190px,36svh,320px)}
+@media(max-width:760px){.start{grid-template-columns:minmax(0,1fr)}.start .pic{--pic:clamp(150px,24svh,220px)}}
+.views.gallery{--pic:clamp(118px,13.5vw,210px)}
+@media(max-width:760px){.views.gallery{--scale:.36;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 10px;--pic:106px}}
+.views.gallery{grid-template-columns:repeat(var(--cols,4),minmax(0,1fr))}
+.gallery .view{opacity:0}.gallery .view.ready{opacity:1;transition:opacity .28s}
+.gallery .pal{position:absolute;right:7px;bottom:7px;z-index:2;width:36px;height:36px;object-fit:contain;filter:drop-shadow(0 2px 5px #0005);pointer-events:none}
+@media(max-width:760px){.views.gallery{grid-template-columns:repeat(2,minmax(0,1fr))}.gallery .pal{width:28px;height:28px;right:5px;bottom:5px}}
+.views.gallery{width:100%;grid-template-columns:repeat(var(--cols,4),minmax(0,1fr))}
+.views.gallery .pic{height:auto;aspect-ratio:4/3}
+.gallery .pal{width:24px;height:24px;right:5px;bottom:5px}
+@media(max-width:760px){.views.gallery{grid-template-columns:repeat(var(--cols,3),minmax(0,1fr))}.views.gallery .pic{aspect-ratio:4/3}.gallery .pal{width:19px;height:19px;right:4px;bottom:4px}}
+.views.gallery{grid-template-columns:repeat(var(--cols,4),minmax(0,1fr))!important}
+.views.gallery .pic{height:auto!important;aspect-ratio:4/3}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+/* ---------- 5.1 ---------- */
+:host{position:relative!important;inset:auto!important;width:100%;height:auto!important}
+.shrink>canvas{display:block;width:640px;height:480px}.shrink>.seat{position:relative;width:640px;height:480px}.shrink .shape,.shrink .canvas{max-height:none!important}
+.shrink :is(.sb-back,.hot-zone,.shelfFoot,.mapLine){display:none!important}
+.flat,.flat .frame,.flat img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 /* 기억조각상: 공용 보기가 작품 크기를 정하지 않아 빈 전시장이 되던 것 */
 .statue .film{width:320px;height:285px;top:108px;border-radius:50% 50% 6px 6px/37.5% 37.5% 6px 6px;box-shadow:0 26px 30px -18px #0007}.statue :is(.figure,.plinth,.stop span){display:none!important}.statue .note{top:408px;left:50%;translate:-50% 0;width:max-content;max-width:320px}.statue .note b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.statue .scene:not(.active) .note{display:none}
-/* 움직임 줄이기에서 가지 선이 안 그려지던 것 */
-@media(prefers-reduced-motion:reduce){:is(.bloom,.vine) .field .br{stroke-dashoffset:0!important}*{transition:none!important;animation:none!important}}
+@media(prefers-reduced-motion:reduce){:is(.bloom,.vine) .field .br{stroke-dashoffset:0!important}}
