@@ -49,7 +49,7 @@ import { createAgreementService, createAgreementHandler } from '../../server/agr
 const PRODUCT = 'lovetree';
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.jpg': 'image/jpeg' };
 // #3063 M0: 5.1 미리 보기(/v51/)도 /v5/ 와 같은 쪽(index.html)과 화면 주소 규칙을 쓴다.
-const V5_PAGES = /^\/(?:v5|v51)\/(door|space|tree|new|result|room|mix|moments|reel|trees|lovees|rank|lovee|story)\/?$|^\/(?:v5|v51)\/p\/[A-Za-z0-9_-]{1,24}\/?$/;
+const V5_PAGES = /^\/(?:v5|v51)\/(door|space|tree|new|result|room|mix|moments|reel|trees|lovees|rank|find|lovee|story)\/?$|^\/(?:v5|v51)\/p\/[A-Za-z0-9_-]{1,24}\/?$/;
 // 시험 서버 주소는 Chromium 이 막는 포트(6000·6665~6669·10080 등)를 피해 연다 — Windows 동적 포트가 그 사이에 걸리면 ERR_UNSAFE_PORT 가 난다.
 const SAFE_PORT_MIN = 41000;
 const SAFE_PORT_MAX = 49999;
@@ -852,7 +852,7 @@ export function auditHitOwners({ only = '', within = '' } = {}) {
       }
       rows.push({
         name: (el.id ? '#' + el.id : '') + (nameOf(el) ? ' ' + nameOf(el) : ''),
-        tag: el.tagName.toLowerCase(), root: root === document ? 'doc' : (root.host ? describe(root.host).split(' ')[0] : 'shadow'),
+        head: !!el.closest('#homeTop'), tag: el.tagName.toLowerCase(), root: root === document ? 'doc' : (root.host ? describe(root.host).split(' ')[0] : 'shadow'),
         rect: [r.left, r.top, r.width, r.height].map((v) => Math.round(v * 10) / 10),
         hit: [L, T, hit[2], hit[3]].map((v) => Math.round(v * 10) / 10),
         clipBox: [Math.max(L, clip.L), Math.max(T, clip.T), Math.min(L + hit[2], clip.R), Math.min(T + hit[3], clip.B)],
@@ -876,7 +876,10 @@ export function auditHitOwners({ only = '', within = '' } = {}) {
       if (!aInB && !bInA) overlaps.push({ a: a.name, b: b.name, w: Math.round(ox * 10) / 10, h: Math.round(oy * 10) / 10 });
     }
   }
-  const small = rows.filter((r) => r.hitW < 43.5 || r.hitH < 43.5).map((r) => r.name + ' ' + r.hitW.toFixed(1) + '×' + r.hitH.toFixed(1));
+  // 머리줄(확정 디자인 v7.12): 보이는 크기는 디자인 그대로다. 높이는 44 를 지키고, 너비는 양옆 단추와 맞닿아 가운데에서 나눈 칸만 44 보다 좁을 수 있다.
+  const meets = (r, gap) => rows.some((o) => o !== r && o.head && Math.abs(gap(o.hit)) <= 1.25);
+  const split = (r) => r.head && r.hitH >= 43.5 && meets(r, (o) => r.hit[0] - o[0] - o[2]) && meets(r, (o) => o[0] - r.hit[0] - r.hit[2]);
+  const small = rows.filter((r) => (r.hitW < 43.5 || r.hitH < 43.5) && !split(r)).map((r) => r.name + ' ' + r.hitW.toFixed(1) + '×' + r.hitH.toFixed(1));
   const misses = rows.filter((r) => r.miss.length).map((r) => ({ name: r.name, miss: r.miss }));
   return { count: rows.length, misses, small, overlaps, overflowX: document.documentElement.scrollWidth - innerWidth, rows };
 }
@@ -1021,7 +1024,7 @@ export function auditOverlapOwners({ within = '' } = {}) {
   const hasControlInside = (node) => { if (!node || !node.querySelectorAll) return false; if (node.querySelector(SEL)) return true; for (const el of node.querySelectorAll('*')) if (el.shadowRoot && el.shadowRoot.querySelector(SEL)) return true; return false; };
   for (const c of controls) {
     const { el, r } = c; const hit = hitOf(el, r);
-    c.hitW = Math.round(hit[2] * 10) / 10; c.hitH = Math.round(hit[3] * 10) / 10;
+    c.hit = hit; c.hitW = Math.round(hit[2] * 10) / 10; c.hitH = Math.round(hit[3] * 10) / 10;
     const cols = Math.max(3, Math.min(7, Math.round(r.width / 12))), rowz = Math.max(3, Math.min(7, Math.round(r.height / 12)));
     const insetX = Math.min(2.5, r.width / 6), insetY = Math.min(2.5, r.height / 6);
     const x0 = r.left + insetX, x1 = r.right - insetX, y0 = r.top + insetY, y1 = r.bottom - insetY;
@@ -1052,6 +1055,9 @@ export function auditOverlapOwners({ within = '' } = {}) {
     }
     c.front = c.covered === 0;
   }
+  // 머리줄에서 양옆 단추와 맞닿아 나눈 칸(auditHitOwners 와 같은 규칙)
+  const line = controls.filter((c) => c.el.closest('#homeTop')), meets = (c, gap) => line.some((o) => o !== c && Math.abs(gap(o.hit)) <= 1.25);
+  const split = (c) => line.includes(c) && c.hitH >= 43.5 && meets(c, (o) => c.hit[0] - o[0] - o[2]) && meets(c, (o) => o[0] - c.hit[0] - c.hit[2]);
   const rows = controls.map((c) => ({ name: c.name, owned: c.owned, covered: c.covered, padSteal: c.padSteal.length, blocked: c.blocked.length, front: c.front, hitW: c.hitW, hitH: c.hitH, visW: Math.round(c.rect[2] * 10) / 10, visH: Math.round(c.rect[3] * 10) / 10, rect: c.rect.map((v) => Math.round(v * 10) / 10) }));
   return {
     count: controls.length,
@@ -1059,7 +1065,7 @@ export function auditOverlapOwners({ within = '' } = {}) {
     padSteal: controls.filter((c) => c.padSteal.length).map((c) => ({ name: c.name, by: [...new Set(c.padSteal.map((s) => s.by))].slice(0, 3), n: c.padSteal.length })),
     blocked: controls.filter((c) => c.blocked.length).map((c) => ({ name: c.name, by: [...new Set(c.blocked.map((s) => s.by))].slice(0, 3), n: c.blocked.length })),
     unreachable: controls.filter((c) => c.owned === 0).map((c) => c.name + (c.coveredBy.size ? ' ← 가림: ' + [...c.coveredBy].slice(0, 2).join(',') : '')),
-    smallFront: controls.filter((c) => c.front && (c.hitW < 43.5 || c.hitH < 43.5)).map((c) => c.name + ' ' + c.hitW.toFixed(1) + '×' + c.hitH.toFixed(1))
+    smallFront: controls.filter((c) => c.front && (c.hitW < 43.5 || c.hitH < 43.5) && !split(c)).map((c) => c.name + ' ' + c.hitW.toFixed(1) + '×' + c.hitH.toFixed(1))
   };
 }
 
@@ -1252,9 +1258,11 @@ export const layBad = (p, where) => p.evaluate((where) => {
   const root = where === 'door' ? document.getElementById('door').shadowRoot.getElementById('mast') : document.querySelector(where), bad = [];
   const slides = (e) => { for (let n = e.parentElement; n; n = n.parentElement) if (/auto|scroll/.test(getComputedStyle(n).overflowX) && n.scrollWidth > n.clientWidth + 1) return true; return false; };
   const list = [...root.querySelectorAll('button,a,input')].filter((e) => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden' && !slides(e)).map((e) => ({ e, n: e.id || e.dataset.do || e.dataset.go || e.dataset.ver || e.className || e.textContent.trim(), r: e.getBoundingClientRect() }));
+  // 누름 칸을 보이지 않게 넓힌 단추는 scrollWidth 에 그 칸이 들어간다 — 글이 단추 밖으로 나갔는지를 바로 잰다.
+  const cut = (e, r) => { if (getComputedStyle(e, '::after').position !== 'absolute') return e.scrollWidth > e.clientWidth + 1; const g = document.createRange(); g.selectNodeContents(e); const t = g.getBoundingClientRect(); return t.width > 0 && (t.left < r.left - 1 || t.right > r.right + 1); };
   list.forEach((a, i) => {
     if (a.r.left < -0.5 || a.r.right > innerWidth + 0.5) bad.push('밖 ' + a.n + ' ' + a.r.left.toFixed(0) + '~' + a.r.right.toFixed(0));
-    if (where !== 'door' && a.e.tagName !== 'INPUT' && a.e.textContent.trim() && parseFloat(getComputedStyle(a.e).fontSize) > 0 && a.e.scrollWidth > a.e.clientWidth + 1) bad.push('잘림 ' + a.n + ' ' + a.e.scrollWidth + '>' + a.e.clientWidth);
+    if (where !== 'door' && a.e.tagName !== 'INPUT' && a.e.textContent.trim() && parseFloat(getComputedStyle(a.e).fontSize) > 0 && cut(a.e, a.r)) bad.push('잘림 ' + a.n + ' ' + a.e.scrollWidth + '>' + a.e.clientWidth);
     for (const b of list.slice(i + 1)) {
       if (a.e.id === 'seeStill' || b.e.id === 'seeStill' || a.e.contains(b.e) || b.e.contains(a.e)) continue;      // 영상 위에 뜨는 보기 단추는 뜻한 겹침
       const x = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left), y = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top);

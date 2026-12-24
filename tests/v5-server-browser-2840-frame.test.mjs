@@ -1,0 +1,112 @@
+// #3213 5.1 의 머리줄 · 휴대폰 아래 메뉴 · 함께 쓰는 것이 확정 디자인(v7.12)과 같은지 본다. 크기와 글은 디자인 실행본을 같은 화면에서 잰 값이다.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { startV5Server, SITE, VIDEO, REQUIRE, page, device, auditHitOwners } from './helpers/v5-server-2840.mjs';
+import { skip, launchBrowser } from './helpers/v5-server-2840-browser.mjs';
+
+const OPT = { skip: REQUIRE ? false : skip, timeout: 120000 };
+const SIZES = [[390, 844], [768, 1024], [1366, 768]];
+const ready = (p, nick) => p.waitForFunction((nick) => document.documentElement.classList.contains('up') && typeof Store === 'object' && Store.nick === nick && !!document.getElementById('aiGo'), nick, { timeout: 20000 });
+const start = async (t, opt = {}) => { const server = await startV5Server({ root: SITE, ...opt }), browser = await launchBrowser(); t.after(async () => { await browser.close(); await server.close(); }); return { server, browser }; };
+// 보이는 단추를 왼쪽부터: [이름, 글, 너비, 높이]
+const line = (p, sel) => p.evaluate((sel) => [...document.querySelectorAll(sel)].filter((e) => e.getClientRects().length).map((e) => [e, e.getBoundingClientRect()]).sort((a, b) => a[1].left - b[1].left).map(([e, r]) => [e.id || e.dataset.do, e.innerText.trim(), Math.round(r.width), Math.round(r.height)]), sel);
+
+test('#3213 01·02 머리줄과 아래 메뉴: 390·768·1366 에서 단추의 차례·글·크기가 디자인과 같고, 누름 칸은 겹치지 않으며 높이 44, 넘침 0', OPT, async (t) => {
+  const { server, browser } = await start(t);
+  const guest = await page(browser, server.origin, { width: 390 }), me = await device(browser, server.origin, { width: 390 });
+  await guest.go('/v51/'); await ready(guest.p, ''); await me.go('/v51/trees'); await ready(me.p, 'tester_a');
+  const HEAD = '#homeTop>button:not(#brandHint)', fails = [];
+  for (const [width, height] of SIZES) {
+    const phone = width === 390, ai = phone ? [42, 36] : [44, 38], round = phone ? [37, 38] : [40, 40];
+    for (const [p, who] of [[guest.p, '손님'], [me.p, '회원']]) {
+      await p.setViewportSize({ width, height }); await p.evaluate(() => { document.getElementById('brandHint')?.remove(); Calm.fit(); }); await p.waitForTimeout(150);
+      const tag = who + ' ' + width;
+      assert.deepEqual(await line(p, HEAD), who === '손님'
+        ? [['aiGo', 'AI', ...ai], ...(phone ? [] : [['findGo', '', ...round]]), ['langGo', 'KO', ...round], ['light', '', ...round], ['homeLogin', '로그인', width === 768 ? 55 : 79, 42]]
+        : [['aiGo', 'AI', ...ai], ['findGo', '', ...round], ['bell', '', ...round], ['light', '', ...round], ['meGo', '', ...round]], tag + ': 머리줄 단추');
+      const menu = await line(p, '#menu button');
+      assert.deepEqual(menu.map((x) => x[1]), phone ? ['홈', '트리', '담기', '놀이', '나의 공간'] : ['홈', '순간', '트리', '놀이', '러비', '순위', '담기', '나의 공간'], tag + ': 메뉴의 차례와 글');
+      assert.ok(menu.every((x) => x[3] === (phone ? 56 : 42)), tag + ': 메뉴 높이 ' + JSON.stringify(menu));
+      const look = await p.evaluate(() => { const s = (q, k) => getComputedStyle(document.querySelector(q))[k], a = document.querySelector('#homeTop .logo>a'); return { logo: a.getClientRects().length ? a.textContent + ' ' + s('#homeTop .logo>a', 'fontSize') : '', menu: s('#menu button', 'fontSize'), old: document.querySelectorAll('#homeTop .verSwitch,#homeTop [data-to41]').length, me: [document.querySelectorAll('#meGo svg').length, document.querySelectorAll('#meGo img').length], tight: document.getElementById('homeTop').dataset.tight || '' }; });
+      assert.deepEqual(look, { logo: phone ? 'LoveTree 22px' : width === 768 ? '' : 'LoveTree 26px', menu: phone ? '12px' : '16px', old: 0, me: [1, 0], tight: '' }, tag + ': 글자 로고 · 메뉴 글자 · 판 고르기 없음 · 사람 그림');
+      for (const within of ['#homeTop', '#menu']) {
+        const a = await p.evaluate(auditHitOwners, { within });
+        if (a.misses.length + a.small.length + a.overlaps.length || a.overflowX > 0) fails.push([tag, within, a.misses, a.small, a.overlaps, a.overflowX]);
+        const over = await p.evaluate((w) => { const b = document.querySelector(w); return b.scrollWidth - b.clientWidth; }, within);
+        if (over > 0) fails.push([tag, within, '넘침', over]);
+      }
+    }
+  }
+  assert.deepEqual(fails, [], '누름 칸 걸림·작음·겹침·넘침 0');
+
+  // 휴대폰: 담기 50×36, 지금 화면의 밑줄 없음, 큰 글씨 탭 22px 와 옅기 30%, 알림말은 아래에서 92px
+  const { p } = me; await p.setViewportSize({ width: 390, height: 844 }); await p.waitForTimeout(150);
+  const low = await p.evaluate(() => {
+    const box = (q) => { const r = document.querySelector(q).getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; }, css = (q, k) => getComputedStyle(document.querySelector(q))[k], alpha = (c) => +(/\/ ([\d.]+)\)/.exec(c)?.[1] || 1);
+    LT.toast('알림말'); const t = document.getElementById('toast').getBoundingClientRect();
+    return { add: box('#menu .add i'), now: css('#menu [aria-current=page] span', 'boxShadow'), tab: css('#lookTabs [aria-current=page]', 'boxShadow'), size: css('#lookTabs button', 'fontSize'), tabs: box('#lookTabs')[1],
+      pale: alpha(css('#lookTabs button:not([aria-current])', 'color')), rest: alpha(css('#menu [data-do=space]', 'color')), addInk: css('#menu .add', 'color') === css('body', 'color'), toast: Math.round(innerHeight - t.bottom) };
+  });
+  assert.deepEqual(low, { add: [50, 36], now: 'none', tab: 'none', size: '22px', tabs: 54, pale: 0.3, rest: 0.62, addInk: true, toast: 92 });
+  assert.deepEqual([guest.errors, me.errors], [[], []], '화면 오류 0');
+});
+
+test('#3213 01-2 예전 판: 손님은 대문 맨 끝 줄, 회원은 내 메뉴에서 4.1 로 가고, 보던 트리가 이어지며 고른 판을 기억한다', OPT, async (t) => {
+  const SHARE = 'share' + 'F'.repeat(20), at = '2026-12-18T00:00:00.000Z';
+  const { server, browser } = await start(t, { shares: { [SHARE]: { tree: { title: '공개 트리', createdAt: at, moments: [{ id: 'b-m-1', url: 'https://www.youtube.com/watch?v=' + VIDEO, title: '순간', startSeconds: 2, endSeconds: 8, createdAt: at }] }, share: { owner: { handle: 'tester_b' } } } } });
+  const guest = await page(browser, server.origin, { width: 390 }), me = await device(browser, server.origin, { width: 390 });
+  for (const d of [guest, me]) await d.p.route((u) => u.pathname === '/v41/', (r) => r.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: '<!doctype html><title>41</title>' }));
+  const where = (p) => p.evaluate(() => [location.pathname + location.search + location.hash, localStorage.getItem('lt72.ver')]);
+  const leave = async (p, act) => { await p.evaluate(() => localStorage.removeItem('lt72.ver')); await Promise.all([p.waitForURL(/\/v41\//, { timeout: 15000 }), act()]); return where(p); };
+  // 손님: 대문 맨 끝 줄에 글 하나
+  await guest.go('/v51/'); await ready(guest.p, '');
+  const old = guest.p.locator('#door #styles footer [data-to41]');
+  assert.equal(await old.count(), 1); assert.equal(await guest.p.locator('#door #styles .verSwitch').count(), 0, '글 하나뿐이다'); await old.scrollIntoViewIfNeeded();
+  assert.deepEqual(await old.evaluate((e) => [e.textContent, e.getAttribute('aria-label'), e.getBoundingClientRect().height >= 44, e.closest('footer').scrollWidth <= e.closest('footer').clientWidth]), ['러브트리 4.1', '러브트리 4.1 화면으로 가기', true, true]);
+  assert.deepEqual(await leave(guest.p, () => old.click()), ['/v41/?lang=ko', '41']);
+  // 손님이 보던 공개 트리는 4.1 의 방문 책으로 이어진다
+  await guest.go('/v51/tree?t=' + SHARE); await guest.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
+  assert.deepEqual(await leave(guest.p, () => guest.p.evaluate(() => document.querySelector('#treeTop [data-to41]').click())), ['/v41/?lang=ko#visit/' + SHARE + '/book?moment=b-m-1', '41']);
+  // 회원: 내 트리를 보다가 사람 단추 → 내 메뉴의 줄
+  const key = await me.p.evaluate(async (id) => (await account.save({ name: '이어 볼 트리', skin: 'mind', moments: [{ momentKey: 'frame-moment-01', id, start: 1, hit: 2, end: 5, whole: false, out: false, note: '순간', memo: '', shape: '하트', vertical: false, videoTitle: '영상' }] })).key, VIDEO);
+  await me.p.setViewportSize({ width: 1366, height: 768 });
+  await me.go('/v51/tree?t=' + key); await ready(me.p, 'tester_a'); await me.p.waitForFunction(() => !!TreePage.tree, null, { timeout: 20000 });
+  await me.p.locator('#meGo').click(); await me.p.locator('#mine[open]').waitFor();
+  assert.deepEqual(await leave(me.p, () => me.p.locator('#mine [data-to41]').click()), ['/v41/?account=1&lang=ko#my/tree?tree=' + key + '&moment=frame-moment-01', '41']);
+  assert.deepEqual([guest.errors, me.errors], [[], []], '화면 오류 0');
+});
+
+test('#3213 가 더함 1 불러오는 화면: 스크립트보다 먼저 보이고, 다 열리면 사라지고, 불러오지 못하면 다시 시도 화면으로 이어진다', OPT, async (t) => {
+  const { server, browser } = await start(t);
+  const boot = (p) => p.evaluate(() => { const b = document.getElementById('boot'), r = b.querySelector('b').getBoundingClientRect(); return { shown: b.getClientRects().length > 0, text: b.textContent.trim(), middle: r.width > 0 && Math.abs(r.left + r.width / 2 - innerWidth / 2) < 2, script: typeof T, img: b.querySelector('img').getAttribute('src') }; });
+  for (const width of [390, 1366]) {
+    const { p, ctx, errors } = await page(browser, server.origin, { width }), held = [];
+    let hold = true; await p.route((u) => /\.m?js$/.test(u.pathname), (r) => (hold ? new Promise((go) => held.push(() => go(r.continue()))) : r.continue()));
+    await p.goto(server.origin + '/v51/', { waitUntil: 'commit' }); await p.waitForFunction(() => document.getElementById('boot')?.getClientRects().length > 0, null, { timeout: 15000 });
+    assert.deepEqual(await boot(p), { shown: true, text: '불러오는 중이에요', middle: true, script: 'undefined', img: '/v5/lemon/wave.png' }, width + ': 받은 스크립트가 하나도 없을 때');
+    hold = false; held.splice(0).forEach((f) => f());
+    await ready(p, ''); assert.equal((await boot(p)).shown, false, width + ': 다 열리면 사라진다');
+    await p.route('**/api/account', (r) => r.fulfill({ status: 502, json: { error: { code: 'upstream_invalid_response' } } }));
+    await p.goto(server.origin + '/v51/', { waitUntil: 'load' }); await p.locator('#loadFail:not([hidden])').waitFor({ timeout: 20000 });
+    assert.equal((await boot(p)).shown, false, width + ': 실패 화면과 겹치지 않는다'); assert.equal(await p.locator('#loadFail h1').textContent(), '화면을 불러오지 못했어요');
+    assert.deepEqual(errors, [], '화면 오류 0'); await ctx.close();
+  }
+});
+
+test('#3213 09-1·12-2 --ring 은 디자인의 옅은 테두리이고, 자판으로 옮긴 초점에는 뚜렷한 테두리가 보인다', OPT, async (t) => {
+  const { server, browser } = await start(t);
+  for (const [theme, ring, focus] of [['dark', '#ffffff12', 'rgb(255, 224, 77)'], ['light', '#29173514', 'rgb(21, 22, 15)']]) for (const width of [390, 1366]) {
+    const { p, ctx, errors } = await page(browser, server.origin, { width, theme }), tag = theme + ' ' + width;
+    await p.goto(server.origin + '/v51/'); await ready(p, ''); await p.evaluate(() => Brand.fix('wave'));
+    assert.equal(await p.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--ring').trim()), ring, tag + ': --ring');
+    for (const id of ['aiGo', 'homeLogin']) {
+      await p.evaluate((id) => { const all = [...document.querySelectorAll('#homeTop button,#homeTop a')].filter((e) => e.getClientRects().length); all[all.findIndex((e) => e.id === id) - 1].focus(); }, id);
+      await p.keyboard.press('Tab');
+      assert.deepEqual(await p.evaluate(() => { const e = document.activeElement, c = getComputedStyle(e); return [e.id, c.outlineStyle, parseFloat(c.outlineWidth) >= 2, c.outlineColor]; }), [id, 'solid', true, focus], tag + ': 초점 테두리');
+    }
+    await p.keyboard.press('Enter'); await p.locator('#join[open]').waitFor();
+    const edge = await p.evaluate(() => { const c = getComputedStyle(document.getElementById('join')); return [c.borderTopWidth, +(/, ([\d.]+)\)$/.exec(c.borderTopColor)?.[1] || 1) < 0.1]; });
+    assert.deepEqual(edge, ['1px', true], tag + ': 로그인 창의 테두리는 거의 보이지 않는다');
+    assert.deepEqual(errors, [], tag + ': 화면 오류 0'); await ctx.close();
+  }
+});

@@ -1211,7 +1211,28 @@ function commentHeadFor(r){
  $('seeCount').onclick=()=>{if(!tree||!tree.mine||tree.mix||cleanOn()||tree.draft)return;if(typeof Cheer!=='undefined')Cheer.open(tree)};
  $('treePlant').onclick=()=>LT.plant(tree);
  // 둘러보기에 보이기. 링크를 받은 사람은 어느 쪽이든 열 수 있다.
- $('treeOpen').onclick=async()=>{const t=tree,on=!t.open;try{await account.open(t.key,on);t.open=on;if(tree===t)frame();LT.toast(on?T('itShowsInExplore'):T('onlyYouCanSeeThis'))}catch(e){if(!isSanctionError(e))LT.toast(T('pleaseTryAgain'))}};
+ // 공개와 소개는 서버에 차례로 남는다. 가운데서 실패하면 서버를 다시 읽고, 반만 켜졌으면 나만 보기로 되돌린다(#3222).
+ let opening='';
+ async function settleOpen(t,on){
+   const all=got=>!!got&&(got.visibility==='public')===on&&(got.discover===true)===on;
+   const got=await Share.syncOpen(t);
+   if(all(got))return true;                      // 답만 잃었고 실제로는 다 됐다
+   if(on&&!(got&&got.visibility==='private'&&got.discover!==true)){
+     try{await account.open(t.key,false)}catch{}
+     await Share.syncOpen(t)
+   }
+   return false
+ }
+ $('treeOpen').onclick=async()=>{
+   const t=tree,on=!t.open;if(opening===t.key)return;
+   opening=t.key;
+   try{
+     let done=true;
+     try{await account.open(t.key,on);t.open=on}
+     catch(e){done=await settleOpen(t,on);if(!done){if(!isSanctionError(e))LT.toast(T('pleaseTryAgain'));return}}
+     if(tree===t)frame();LT.toast(on?T('itShowsInExplore'):T('onlyYouCanSeeThis'))
+   }finally{opening=''}
+ };
  $('treeOwn').onclick=()=>Arcade.own(tree);
  $('treeAgain').onclick=()=>{screen.pause();if(tree.mine)Limone.replay(tree);else Limone.dare(tree)};
  // #3034 2): 도전 링크는 공유 번호로. 이미 공개(공유 있음)와 놀이 공개면 그대로 복사하고,

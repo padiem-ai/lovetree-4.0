@@ -4,7 +4,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { coverModeOf, normalizeCountry, normalizeCoverDesign } from '../public/v41/domain.mjs';
 import { normalizeTreeOpenView } from '../public/v41/tree-open-view.mjs';
 import { safePublicThumbnail } from '../public/v41/public-thumbnail.mjs';
-import { isPrivateMediaUrl, isPrivateMoment, loadAutoTagsForMoments, projectPublicStats, projectPublicTree, projectPublicVisitPrefs, stripVideoOwnerText } from './public-projection.js';
+import { isPrivateMediaUrl, isPrivateMoment, loadAutoTagsForMoments, projectPublicStats, projectPublicTree, projectPublicVisitPrefs, stripVideoOwnerText, withAutoTags } from './public-projection.js';
 import { youtubeIdFrom, youtubeStageThumbUrl } from '../public/v41/youtube-id.mjs';
 import { ApiError } from './errors.js';
 import { PUBLIC_TREE_RESPONSE_LIMIT_BYTES, PUBLIC_TREE_SIZE_ERROR } from './response-limits.js';
@@ -148,7 +148,7 @@ function shelfItem(tree, shareId) {
   };
 }
 
-export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = null, discoverRepo = null, communityRepo = null, admin = null, stageIndex = null, pendingShowSync = null, visitCounts = null, productId, makeId = () => randomBytes(18).toString('base64url'), rateLimiter = null, now = () => Date.now(), handleRepo = null, followRepo = null, discoverProjection = null, videoAutoTagsRepo = null, autoModeration = null, aiReactionSettings = null, onVisibilityPublic = null, exploreListed = null, playForShare = null, shareStateRepo = null }) {
+export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = null, discoverRepo = null, communityRepo = null, admin = null, stageIndex = null, pendingShowSync = null, visitCounts = null, productId, makeId = () => randomBytes(18).toString('base64url'), rateLimiter = null, now = () => Date.now(), handleRepo = null, followRepo = null, discoverProjection = null, videoAutoTagsRepo = null, autoModeration = null, aiReactionSettings = null, onVisibilityPublic = null, exploreListed = null, playForShare = null, shareStateRepo = null, openTrees = null }) {
   // #2249: 담긴 횟수에 AI 고객 몫을 셀지 정하는 판정(주인의 AI 반응 받기 설정). 설정 읽기는 다른 서비스와 나눠 쓴다.
   const aiGuard = createAiReactionGuard({
     reader: aiReactionSettings || createAiReactionSettingsReader({ communityRepo, productId, now }),
@@ -367,6 +367,15 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
     const aiTester = await aiTesterFor({ admin, productId, subjectId: row.subjectId }) === true;
     return { tree, omittedPrivateMedia, aiTester, stored, scan };
   }
+  // #3135: 공유 링크 하나에 몰려도 주인의 기록이 그대로면 문서를 다시 읽지 않는다. 볼 수 있는지는 publicShareRow 가 매번 확인한다.
+  // 읽을 수 없는 트리는 전과 같은 오류를 내도록 문서를 읽는 길로 넘긴다.
+  async function openTree(row) {
+    const entry = openTrees && await openTrees.one(row, await hiddenMomentIds(communityRepo, { productId, subjectId: row.subjectId, treeId: row.treeId }));
+    if (!entry) return sharedTree(row);
+    if (!entry.tree.moments.length) throw new ApiError(422, 'share_empty', '공유할 순간이 아직 없어요.');
+    const tree = withAutoTags(entry.tree, await loadAutoTagsForMoments(videoAutoTagsRepo, entry.tree.moments));
+    return { tree, omittedPrivateMedia: entry.omittedPrivateMedia, aiTester: await aiTesterFor({ admin, productId, subjectId: row.subjectId }) === true };
+  }
   async function ownTree(subjectId, treeId) {
     if (!TREE_ID.test(treeId || '')) throw new ApiError(404, 'tree_not_found', '트리를 찾을 수 없어요.');
     const stored = await workspaceRepo.load({ productId, subjectId });
@@ -535,7 +544,7 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
     },
     async read(shareId, visitor = {}) {
       const row = await publicShareRow(shareId, visitor);
-      const { tree, omittedPrivateMedia, aiTester } = await sharedTree(row);
+      const { tree, omittedPrivateMedia, aiTester } = await openTree(row);
       const owner = await ownerFor(row.subjectId, { followerCount: true, viewerSubjectId: visitor?.subjectId || null });
       // 담긴 횟수는 공개자의 자기 목록(공유 목록)과 둘러보기 카드에서만 나온다 — 공개 읽기 응답에는 넣지 않는다(#1323).
       const shared = { share: { ...publicShareSummary(row),

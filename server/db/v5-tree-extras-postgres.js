@@ -1,6 +1,6 @@
 // #3000 묶음 C: 러브트리 5(/v5/) 트리 전용 값 저장소(표 lovetree_v5_tree_extras).
 import { ApiError } from '../errors.js';
-import { readClosedMemos } from './closed-memos-postgres.js';
+import { readClosedMemos, readMemoMarks } from './closed-memos-postgres.js';
 import { planMomentValueMoves } from '../moment-extras-move.js';
 import { EXTRA_ROOM, orderedLooks, storedBytes } from '../kept-values.js';
 // 표는 5 전용이다(4.1 은 읽지 않는다). 주인(subject_id)만 쓰고, 공개 읽기는 서비스가 4.x 공개 규칙으로 거른다.
@@ -50,6 +50,10 @@ export function createV5TreeExtrasRepo(pool) {
   return {
     async closedMemos(input) {
       try { return await readClosedMemos(pool, input); }
+      catch (error) { if (missingTable(error)) return new Map(); throw error; }
+    },
+    async memoMarks(input) {
+      try { return await readMemoMarks(pool, input); }
       catch (error) { if (missingTable(error)) return new Map(); throw error; }
     },
     // 한 트리 전용 값(주인 기준). 없으면 null.

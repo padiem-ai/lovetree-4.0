@@ -37,7 +37,7 @@ const Share=(()=>{
   const done=f?Cheer.marks(tree).at(-1):null,line=done?T('inNDays2',{n:done.k,d:done.days}):'',name=line||tree.name;
   // 메모와 보드에 적은 글은 트리의 메모를 공개했을 때만 함께 간다(#3192). 서버도 그 밖에는 뺀다.
   if(bare==null)bare=!tree.memoOpen;
-  $('shareOpenNote').textContent=T('shareOpenNote');$('shareOpenNote').hidden=!(tree.key&&tree.mine);
+  $('shareOpenNote').textContent=T('shareOpenNote');if(!(box.open&&now?.tree?.key===tree.key))$('shareOpenNote').hidden=true;
   hideFail();hideLink();
   $('shareName').textContent=name;$('sharePic').removeAttribute('src');
   $('shareForms').hidden=!canShape;$('formPick').hidden=!canShape;
@@ -49,7 +49,7 @@ const Share=(()=>{
   const st={template:drawSkin,skin:drawSkin,bare:!!bare,looks:bare?plainLooks(tree.looks):withoutDayNotes(tree.looks)};
   if(f&&done){st.form=f;st.n=done.k;st.days=done.days}
   if(at)st.at=at;
-  now={tree,skin,at,form:f,name,line,bare,url:'',pic:null,st,saved:false,sid:'',half:false,making:null};shareId='';
+  now={tree,skin,at,form:f,name,line,bare,url:'',pic:null,st,saved:false,sid:'',half:false,making:null};shareId='';void readOpen(tree);
   try{
    const cv=f?await Cheer.picture(tree,f,done?done.k:items.length,line||T('momentsN',items.length),1200,630):card(tree,name);
    if(id!==mark)return;
@@ -76,17 +76,30 @@ const Share=(()=>{
    box.classList.remove('busy')
   }catch(e){if(id===mark){box.classList.remove('busy');box.close();if(sanctionErr(e))return;LT.toast(T('pleaseTryAgain'))}}
  }
+ // 공개 상태는 서버의 답만 믿는다(#3222). 안내는 '나만 보기'라는 답을 받은 내 트리에서만 보인다.
+ // 답을 기다리는 사이 상태가 바뀌었으면 늦은 답은 버린다. 못 읽었으면 아무 말도 하지 않는다.
+ const turns=new Map(),turn=key=>turns.get(key)||0;
+ const sayOpen=on=>{$('shareOpenNote').hidden=!(on===false&&now?.tree?.key&&now.tree.mine)};
+ async function readOpen(tree,force=false){
+  if(!tree?.key||!tree.mine||typeof account.treeVisibility!=='function')return null;
+  const at=turn(tree.key);let got=null;
+  try{got=await account.treeVisibility(tree.key)}catch{}
+  if(!['public','private'].includes(got?.visibility))return null;
+  if(at!==turn(tree.key))return got;
+  const on=got.visibility==='public';
+  if(force||!!tree.open!==on)markOpen(tree,on);
+  else if(now?.tree?.key===tree.key)sayOpen(on);
+  return got
+ }
  // 서버의 공개 상태를 화면에 맞춘다. 창을 닫았거나 다른 트리의 공유를 열었어도 그 트리를 보여 주는 곳은 모두 고친다.
  function markOpen(tree,on){
-  tree.open=on;
+  tree.open=on;turns.set(tree.key,turn(tree.key)+1);if(now?.tree?.key===tree.key)sayOpen(on);
   if(typeof Store==='object')for(const t of Store.trees||[])if(t&&t.key===tree.key)t.open=on;
   const seen=typeof TreePage==='object'?TreePage?.tree:null;
   if(seen&&seen.key===tree.key){seen.open=on;const b=$('treeOpen');if(b){b.textContent=T(on?'public':'onlyMe');b.setAttribute('aria-pressed',String(on))}}
  }
  // 만들기가 실패로 끝나면 공개 상태를 짐작하지 않고 서버에서 읽는다(대답만 잃었을 수 있다).
- async function syncOpen(tree){
-  try{const got=await account.treeVisibility(tree.key);if(got?.visibility)markOpen(tree,got.visibility==='public')}catch{}
- }
+ const syncOpen=tree=>readOpen(tree,true);
  // 링크는 생겼는데 보던 모양을 못 남긴 것: 링크와 [공유 취소]를 그대로 두고, 저장만 다시 한다.
  function halfDone(w){
   const again=LT.el('button','',T('loadFailedRetry'));again.type='button';
@@ -118,7 +131,7 @@ const Share=(()=>{
   return w.making||(w.making=makeShare(w,t).finally(()=>{w.making=null}))
  }
  async function makeShare(w,t){
-  hideFail();hideLink();
+  hideFail();hideLink();turns.set(t.key,turn(t.key)+1);if(w===now)sayOpen(null);      // 만드는 동안에는 어느 쪽이라고 말하지 않는다
   let sid='';
   try{
    sid=await account.shareTree(t.key);
