@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {createRateLimiter,rateRequest,REQUEST_RATE_LIMITS,retryAfterHeaders,trustedClientIp} from '../server/rate-limit.js';
 import {ApiError} from '../server/errors.js';
 import {createCrowd,isOpenRead,keepRoomForOwners} from '../server/crowd.js';
+import {createTurns} from '../server/together.js';
 
 const START=Date.parse('2026-11-22T12:00:00.000Z');
 
@@ -94,30 +95,37 @@ test('#3135 공개 읽기만 뒤로 미룰 수 있고 저장 · 쓰기 · 내 �
  ])assert.equal(isOpenRead(ask(method,path,query)),false,method+' '+path);
 });
 
-test('#3135 안에 든 공개 읽기가 넘치면 새 것은 시작하지 않고 바로 알리고, 저장은 그대로 받는다',async()=>{
- const admit=createCrowd({limit:2}),started=[];let open;const gate=new Promise(resolve=>{open=resolve;});
- const slow=async request=>{started.push(request.path);await gate;return {status:200};};
- const inside=[admit(ask('GET','/api/public/moments'),slow),admit(ask('GET','/api/community/ranks'),slow)];
- const refused=await admit(ask('GET','/api/community/shares'),slow);
- assert.deepEqual([refused.status,refused.body.error.code,refused.headers['retry-after']],[503,'server_busy','3']);
- assert.equal((await admit(ask('PATCH','/api/workspace'),async()=>({status:200}))).status,200);
- assert.deepEqual(started,['/api/public/moments','/api/community/ranks'],'거절한 것은 일을 시작하지 않는다');
- open();await Promise.all(inside);
- await assert.rejects(admit(ask('GET','/api/public/moments'),async()=>{throw new Error('끊김');}));
- for(let i=0;i<3;i++)assert.equal((await admit(ask('GET','/api/public/moments'),async()=>({status:200}))).status,200,'끝나거나 실패한 자리는 돌아온다');
+test('#3135 무거운 계산은 온 차례대로 하고, 일한 시간이 차면 다른 일을 끼워 준다',async()=>{
+ let at=0;const turn=createTurns({sliceMs:40,now:()=>at}),seen=[];
+ const work=(name,ms)=>turn(async()=>{at+=ms;seen.push(name);if(name==='c')throw new Error('실패');return name;});
+ const all=Promise.allSettled([work('a',30),work('b',30),work('c',10),work('d',30)]);
+ await new Promise(resolve=>setImmediate(resolve));seen.push('저장');
+ const done=await all;
+ assert.deepEqual(seen,['a','b','저장','c','d'],'40ms 를 넘기면 멈추고 다른 일을 받는다');
+ assert.deepEqual(done.map(row=>row.value??row.reason.message),['a','b','실패','d'],'하나가 실패해도 다음 차례는 온다');
+ assert.equal(await work('e',1),'e');
 });
 
-test('#3135 여럿이 밀렸을 때만 돌려보내고, 느린 것 하나로는 막지 않으며, 밀린 것이 풀리면 다시 받는다',async()=>{
- let at=0;const admit=createCrowd({limit:100,lateMs:3000,lateCount:3,now:()=>at}),open=[],read=ask('GET','/api/public/moments');
- const slow=()=>admit(read,()=>new Promise(resolve=>open.push(()=>resolve({status:200})))),quick=async()=>(await admit(read,async()=>({status:200}))).status;
- const first=slow();at=10_000;
- const rest=[slow(),slow(),slow()];
- assert.equal(await quick(),200,'오래된 것 하나만 있으면 받는다');
- at=13_001;
- assert.equal(await quick(),503,'셋이 3초를 넘겼다');
- open[1]();open[2]();await Promise.all(rest.slice(0,2));
- assert.equal(await quick(),200);
- open[0]();open[3]();await Promise.all([first,rest[2]]);
+test('#3135 공개 읽기는 정한 수만 돌고 온 차례대로 기다리며, 줄이 밀리면 새 것은 시작하지 않고 바로 알리고 저장은 그대로 받는다',async()=>{
+ let at=0;const admit=createCrowd({atOnce:2,waitMs:3000,longest:3,now:()=>at}),started=[],ends=new Map();
+ const read=name=>admit(ask('GET','/api/public/moments'),()=>{started.push(name);return new Promise(resolve=>ends.set(name,()=>resolve({status:200,name})));});
+ const settle=()=>new Promise(resolve=>setImmediate(resolve));
+ const a=read('a'),b=read('b'),c=read('c');
+ await settle();assert.deepEqual(started,['a','b'],'둘만 돈다');
+ at=2_900;const d=read('d');
+ at=3_100;
+ const refused=await read('e');
+ assert.deepEqual([refused.status,refused.body.error.code,refused.headers['retry-after']],[503,'server_busy','3'],'맨 앞이 3초를 넘겨 기다렸다');
+ assert.equal((await admit(ask('PATCH','/api/workspace'),async()=>({status:200}))).status,200,'저장은 줄을 서지 않는다');
+ ends.get('b')();await b;await settle();
+ assert.deepEqual(started,['a','b','c'],'온 차례대로 들어간다');
+ const f=read('f'),g=read('g');
+ assert.equal((await read('h')).status,503,'줄이 가득 찼다');
+ for(const name of ['a','c','d','f','g']){ends.get(name)();await settle();}
+ assert.deepEqual((await Promise.all([a,c,d,f,g])).map(answer=>answer.name),['a','c','d','f','g'],'줄에 선 것은 모두 답을 받는다');
+ assert.deepEqual(started,['a','b','c','d','f','g'],'돌려보낸 것은 일을 시작하지 않았다');
+ for(let i=0;i<3;i++)await assert.rejects(admit(ask('GET','/api/public/moments'),async()=>{throw new Error('끊김');}));
+ for(let i=0;i<3;i++)assert.equal((await admit(ask('GET','/api/public/moments'),async()=>({status:200}))).status,200,'끝나거나 실패한 자리는 돌아온다');
 });
 
 test('#3135 공개 읽기가 몰려도 DB 연결을 남겨 두고, 받은 연결은 꼭 돌려준다',async()=>{

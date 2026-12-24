@@ -465,7 +465,7 @@ test('#3135 나눠 쓰던 계산이 실패하면 함께 탄 물음만 실패하�
 });
 
 test('#3135 공개 트리 보관은 정한 양을 넘지 않고, 밀려난 것도 다시 읽어 같은 답을 준다',async()=>{
- const reads=[],trees=createPublicTrees({productId:'p',maxMoments:9,readDocument:doc=>doc,project:doc=>({moments:doc.moments}),workspaceRepo:{
+ const reads=[],trees=createPublicTrees({productId:'p',maxMoments:9,readTree:doc=>doc,project:doc=>({moments:doc.moments}),workspaceRepo:{
   publicMarks:async({subjectIds})=>new Map(subjectIds.map(id=>[id,{mark:'1',size:1}])),
   loadMany:async({subjectIds})=>{reads.push(...subjectIds);return new Map(subjectIds.map(id=>[id,{doc:{moments:[id+'1',id+'2',id+'3']}}]));}}});
  const share=id=>({subjectId:id,treeId:'t',shareId:'s-'+id});

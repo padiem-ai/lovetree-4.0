@@ -3,12 +3,15 @@
 // 여기 두는 것은 누구에게나 같은 공개 투영뿐이다. 볼 수 있는 트리인지(나만 보기 · 거둔 공유 · 차단 · 운영 숨김)와
 // 보는 사람의 가림 · 마음은 부르는 쪽이 매번 새로 고른 목록으로 가린다.
 import { readStoredDocument } from './workspace-service.js';
+import { readStoredTree } from './workspace-stored.js';
 import { projectSharedTreeFromScan } from './share-service.js';
 import { isVerticalMoment, youtubeIdFrom } from '../public/v41/youtube-id.mjs';
 import { isChannelLikeArtist, parseTag, tagKey } from '../public/v41/tags.mjs';
 
 const MAX_MOMENTS = 120_000;
-const BATCH_BYTES = 400_000, BATCH_OWNERS = 25; // 눌러 담은 크기로 센다. 한 묶음을 푸는 동안만 다른 요청이 기다린다.
+const BATCH_BYTES = 400_000, BATCH_OWNERS = 25; // 한 질의로 읽는 양. 눌러 담은 크기로 센다.
+const SLICE_MS = 40;
+const clock = () => performance.now();
 const breathe = () => new Promise(resolve => setImmediate(resolve));
 
 // 순간의 가수 꼬리표를 [키, 이름]으로 돌려준다(순간마다 한 번, 채널 같은 이름은 뺀다).
@@ -54,15 +57,21 @@ export function publicEntry(scan, share, hidden) {
   return { tree, treeTitle: String(tree.title || ''), omittedPrivateMedia, moments, has: id => ids.has(id) };
 }
 
+// 볼 트리 하나만 검사한다. 바로 읽지 못하는 드문 트리는 같은 번호의 뒤쪽 사본까지 보는 전체 읽기로 넘긴다(공개 읽기와 같은 규칙).
+function scanOfTree(doc, treeId) {
+  const found = readStoredTree(doc, treeId);
+  return found.status === 'ok' ? { state: { trees: [found.tree] } } : readStoredDocument(doc);
+}
+
 // 표식을 읽을 수 없는 저장소(시험용 메모리)에서는 null 이다. 부르는 쪽은 전처럼 문서를 읽는다.
-export function createOpenTrees({ workspaceRepo, productId, readDocument = readStoredDocument }) {
+export function createOpenTrees({ workspaceRepo, productId }) {
   if (typeof workspaceRepo?.publicMarks !== 'function' || typeof workspaceRepo?.loadMany !== 'function') return null;
-  return createPublicTrees({ workspaceRepo, productId, readDocument, project: publicEntry });
+  return createPublicTrees({ workspaceRepo, productId, readTree: scanOfTree, project: publicEntry });
 }
 
 export const publicTreeKey = share => share.subjectId + '\0' + share.treeId;
 
-export function createPublicTrees({ workspaceRepo, productId, readDocument, project, maxMoments = MAX_MOMENTS, pause = breathe }) {
+export function createPublicTrees({ workspaceRepo, productId, readTree, project, maxMoments = MAX_MOMENTS, pause = breathe }) {
   const owners = new Map(); // subjectId -> { mark, weight, trees: Map(자리 -> { version, value, ready }) }
   let total = 0;
 
@@ -84,25 +93,33 @@ export function createPublicTrees({ workspaceRepo, productId, readDocument, proj
       owners.delete(oldest); total -= old.weight;
     }
   }
+  const fetchDocs = batch => workspaceRepo.loadMany({ productId, subjectIds: batch.map(job => job.subjectId) });
   async function load(jobs) {
-    const list = [...jobs.values()];
+    const list = [...jobs.values()], batches = [];
+    for (let at = 0; at < list.length;) {
+      const batch = [];
+      for (let bytes = 0; at < list.length && batch.length < BATCH_OWNERS && (!batch.length || bytes + list[at].size <= BATCH_BYTES); at += 1) { bytes += list[at].size; batch.push(list[at]); }
+      batches.push(batch);
+    }
     try {
-      for (let at = 0; at < list.length;) {
-        const batch = [];
-        for (let bytes = 0; at < list.length && batch.length < BATCH_OWNERS && (!batch.length || bytes + list[at].size <= BATCH_BYTES); at += 1) { bytes += list[at].size; batch.push(list[at]); }
-        const docs = await workspaceRepo.loadMany({ productId, subjectIds: batch.map(job => job.subjectId) });
-        for (const job of batch) {
-          const stored = docs.get(job.subjectId), scan = stored ? readDocument(stored.doc) : null;
+      let started = clock(), ahead = fetchDocs(batches[0]);
+      for (let at = 0; at < batches.length; at += 1) {
+        const docs = await ahead;
+        // 이 묶음을 푸는 동안 다음 묶음을 읽어 둔다.
+        if (batches[at + 1]) { ahead = fetchDocs(batches[at + 1]); ahead.catch(() => {}); }
+        for (const job of batches[at]) {
+          const stored = docs.get(job.subjectId);
           for (const want of job.wants) {
             let value = null;
-            if (scan) try { value = project(scan, want.share, want.hidden); } catch { value = null; } // 문서에서 사라진 트리는 없는 것으로 본다.
+            if (stored) try { value = project(readTree(stored.doc, want.share.treeId), want.share, want.hidden); } catch { value = null; } // 문서에서 사라진 트리는 없는 것으로 본다.
             want.slot.value = value; want.slot.ready = null;
             const weight = 1 + (value?.moments.length || 0);
             want.slot.weight = weight;
             if (job.owner.trees.get(want.place) === want.slot) weigh(job.subjectId, job.owner, weight);
             want.done();
           }
-          await pause();
+          // 사람마다 비켜 주면 바쁠 때 돌아오는 데 더 걸린다. 일한 시간이 찼을 때만 다른 요청을 받는다.
+          if (clock() - started > SLICE_MS) { await pause(); started = clock(); }
         }
       }
     } catch (error) {

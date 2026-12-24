@@ -33,3 +33,26 @@ export function createTogether() {
     return car.result;
   };
 }
+
+// #3135: 무거운 계산은 차례로 하고, 일한 시간이 찰 때마다 저장 같은 다른 요청을 받는다.
+// 같은 답을 기다리던 여럿이 한꺼번에 깨어나 계산을 이어 하면 그동안 서버가 아무것도 시작하지 못한다.
+export function createTurns({ sliceMs = 40, now = () => performance.now() } = {}) {
+  const line = [];
+  let running = false;
+  async function run() {
+    running = true;
+    while (line.length) {
+      await new Promise(resolve => setImmediate(resolve));
+      const started = now();
+      do {
+        const { work, resolve, reject } = line.shift();
+        try { resolve(await work()); } catch (error) { reject(error); }
+      } while (line.length && now() - started < sliceMs);
+    }
+    running = false;
+  }
+  return work => new Promise((resolve, reject) => {
+    line.push({ work, resolve, reject });
+    if (!running) void run();
+  });
+}

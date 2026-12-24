@@ -1,12 +1,14 @@
 // #3135: 한꺼번에 몰릴 때 내 기록을 열고 저장하는 일을 먼저 지킨다.
 // 1. 공개 읽기(둘러보기 · 순위 · 찾기 · 공유 링크)는 DB 연결을 모두 차지하지 못한다. 남은 자리는 내 기록 · 쓰기 · 나만 보기 전환이 쓴다.
-// 2. 공개 읽기가 밀려 있으면(안에 든 것 여럿이 3초를 넘겼거나, 안에 든 수가 너무 많으면) 새로 온 것은 일을 시작하기 전에
-//    '잠시 뒤 다시'로 바로 답한다. 유난히 느린 것 하나 때문에 모두를 막지는 않는다. 도중에 끊지 않으므로 반만 읽은 답이 나가지 않는다. 쓰기는 여기서 거절하지 않는다.
+// 2. 공개 읽기는 한 번에 정한 수만 돌고 나머지는 온 차례대로 기다린다. 다 받아 조금씩 번갈아 하면 모두가 늦게 끝난다.
+// 3. 맨 앞이 3초 넘게 기다렸으면 새로 온 것은 일을 시작하기 전에 '잠시 뒤 다시'로 바로 답한다. 줄에 선 것은 차례가 온다.
+//    도중에 끊지 않으므로 반만 읽은 답이 나가지 않는다. 쓰기는 여기서 거절하지 않는다.
 import { AsyncLocalStorage } from 'node:async_hooks';
 
 export const OPEN_READ_CONNECTIONS = 8;
-export const OPEN_READ_LIMIT = 800;
-const LATE_MS = 3_000, LATE_COUNT = 20;
+export const OPEN_READS_AT_ONCE = 200;
+export const OPEN_READ_WAIT_MS = 3_000;
+export const OPEN_READ_LINE = 1_000;
 const RETRY_SECONDS = 3;
 const lane = new AsyncLocalStorage();
 
@@ -55,26 +57,27 @@ export function keepRoomForOwners(pool, { openReads = OPEN_READ_CONNECTIONS } = 
   return pool;
 }
 
-export function createCrowd({ limit = OPEN_READ_LIMIT, lateMs = LATE_MS, lateCount = LATE_COUNT, now = () => performance.now() } = {}) {
-  const inside = new Map(); // 들어온 차례대로: 번호 -> 들어온 때
-  let serial = 0;
-  function behind() {
-    if (inside.size >= limit) return true;
-    if (inside.size < lateCount) return false;
-    let seen = 0;
-    for (const entered of inside.values()) { seen += 1; if (seen === lateCount) return now() - entered > lateMs; }
-    return false;
+export function createCrowd({ atOnce = OPEN_READS_AT_ONCE, waitMs = OPEN_READ_WAIT_MS, longest = OPEN_READ_LINE, now = () => performance.now() } = {}) {
+  const line = new Set(); // 온 차례대로 선 줄
+  let running = 0;
+  const busy = () => ({
+    status: 503,
+    body: { error: { code: 'server_busy', message: '지금 찾는 사람이 많아요. 잠시 뒤 다시 시도해 주세요.', retryAfterSeconds: RETRY_SECONDS } },
+    headers: { 'cache-control': 'no-store', 'retry-after': String(RETRY_SECONDS) }
+  });
+  function leave() {
+    const [first] = line;
+    if (first) { line.delete(first); first.start(); } else running -= 1;
   }
   return async function admit(request, next) {
     if (!isOpenRead(request)) return next(request);
-    if (behind()) return {
-      status: 503,
-      body: { error: { code: 'server_busy', message: '지금 찾는 사람이 많아요. 잠시 뒤 다시 시도해 주세요.', retryAfterSeconds: RETRY_SECONDS } },
-      headers: { 'cache-control': 'no-store', 'retry-after': String(RETRY_SECONDS) }
-    };
-    const ticket = serial += 1;
-    inside.set(ticket, now());
+    if (running < atOnce) running += 1;
+    else {
+      const [first] = line;
+      if (line.size >= longest || (first && now() - first.since > waitMs)) return busy();
+      await new Promise(resolve => { line.add({ since: now(), start: resolve }); });
+    }
     try { return await lane.run({ open: true }, () => next(request)); }
-    finally { inside.delete(ticket); }
+    finally { leave(); }
   };
 }

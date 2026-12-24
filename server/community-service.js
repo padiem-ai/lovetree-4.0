@@ -10,7 +10,7 @@ import {projectSharedTree,projectSharedTreeFromScan} from './share-service.js';
 import {projectPublicStats,PUBLIC_REACTION_KINDS,loadAutoTagsForMoments} from './public-projection.js';
 import {readStoredDocument} from './workspace-service.js';
 import {artistTagsOf,createOpenTrees,publicEntry,publicTreeKey,searchField,searchLow} from './public-trees.js';
-import {createTogether} from './together.js';
+import {createTogether,createTurns} from './together.js';
 import {HANDLE_PATTERN,RESERVED_HANDLES,normalizeHandle} from './handles.js';
 import {refreshStageIndex} from './stage-index-refresh.js';
 import {sameMomentResult,sameMomentTrees} from './same-moment-service.js';
@@ -414,7 +414,7 @@ export function createCommunityService({communityRepo,shareRepo,workspaceRepo,vi
   return hiddenMomentIdsForTrees(communityRepo,{productId,trees:shares.map(share=>({subjectId:share.subjectId,treeId:share.treeId}))});
  }
  // #3135: 기록이 바뀐 사람만 다시 읽는다. 표식을 읽을 수 없는 저장소(시험용 메모리)는 전처럼 매번 문서를 읽는다.
- const publicTrees=openTrees||createOpenTrees({workspaceRepo,productId,readDocument:validateDocument});
+ const publicTrees=openTrees||createOpenTrees({workspaceRepo,productId});
  async function publicTreesFor(shares,hiddenByTree){
   if(publicTrees)return publicTrees.read(shares,hiddenByTree);
   const docs=new Map(),revisions=new Map(),out=new Map();
@@ -434,7 +434,7 @@ export function createCommunityService({communityRepo,shareRepo,workspaceRepo,vi
  }
  // #3135: 공개 후보 목록과 거기에 딸린 역할 · 공개 아이디 · 트리. 같은 사람이 같은 범위를 동시에 물으면 한 번만 읽는다.
  // 보는 사람이 키에 들어가므로 차단 · 가림이 다른 사람과 섞이지 않는다. 손님끼리만 한 답을 나눠 쓴다.
- const together=createTogether();
+ const together=createTogether(),turn=createTurns();
  const once=work=>{let result=null;return ()=>result||(result=work());};
  function publicScope({viewerSubjectId=null,treeShareId=null,ownerSubjectId=null,followOnly=false,countryCode='',asVideo=false}={}){
   const key=JSON.stringify(['scope',viewerSubjectId,treeShareId,ownerSubjectId,followOnly===true,countryCode||'',asVideo]);
@@ -442,8 +442,10 @@ export function createCommunityService({communityRepo,shareRepo,workspaceRepo,vi
    const listed=await communityRepo.listPublicTagShares({productId,viewerSubjectId,limit:PUBLIC_SHARE_SCAN,treeShareId,ownerSubjectId,followOnly,countryCode});
    const shares=asVideo?listed.map(share=>({...share,mode:'video'})):listed,roles=new Map();
    await primeRoles(shares,roles);
+   // 이 목록에 함께 탄 물음끼리, 내용까지 같은 계산은 한 번만 한다.
+   const done=new Map(),same=(name,work)=>{if(!done.has(name))done.set(name,turn(work));return done.get(name);};
    return {
-    shares,roles,
+    shares,roles,same,
     handles:once(async()=>{const handles=new Map();await primeHandles(ownerIds(shares),handles);return handles;}),
     trees:once(async()=>publicTreesFor(shares,await hiddenByTreeFor(shares))),
     pending:once(()=>pendingOwners(ownerIds(shares)))
@@ -522,6 +524,7 @@ export function createCommunityService({communityRepo,shareRepo,workspaceRepo,vi
     else if(row?.kind==='owner'&&row.id)hiddenOwners.add(String(row.id).toLowerCase());
    }
   }
+  return scope.same(JSON.stringify(['find',words]),async()=>{
   // #3063: 화면과 같이 낱말 하나라도 맞으면 찾는다(일부만 맞아도 보여 주고 많이 맞은 것이 위로).
   const found=[],matchers=words.map(searchMatcher),phrase=words.join('').replace(/\s+/g,'');
   for(const share of shares){
@@ -547,6 +550,7 @@ export function createCommunityService({communityRepo,shareRepo,workspaceRepo,vi
     row.entry.moment,{title:row.treeTitle},row.shareId,row.aiTester,row.entry.videoId,row.owner
    ))
   };
+  });
  }
  // 목록·집계·명예회원 표시는 같은 요청 내 역할 판정을 재사용한다.
  function hiddenOwnerLookup(roleCache=new Map()){
@@ -657,6 +661,7 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
   // 마음 수와 표 수는 누가 보아도 같다.
   const rows=await together('hearts\0'+span,()=>communityRepo.rankMomentHearts({productId,...rankBounds(span)}));
   rankTimings.momentHearts=rankClock()-started;
+  return scope.same('hearts '+span,async()=>{
   const items=[];
   for(const row of rows){
    if(!(row.hearts>0))continue;
@@ -667,6 +672,7 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
   }
   items.sort((a,b)=>b.hearts-a.hearts||rankText(a.shareId,b.shareId)||rankText(a.momentId,b.momentId));
   return {items:items.slice(0,RANK_LIMIT)};
+  });
  }
  async function rankTrees({viewerSubjectId,span}){
   let started=rankClock();
@@ -708,6 +714,8 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
  const memoShareIds=async subjectId=>typeof shareStateRepo?.memoShareIds==='function'?shareStateRepo.memoShareIds({productId,subjectId}):new Set();
  const service={
   rankTimings,
+  // #3135: 서버가 뜨면 공개 트리를 미리 읽어 둔다. 처음 온 사람들이 함께 기다리지 않게 한다.
+  async warmUp(){if(publicTrees)await (await publicScope()).trees();},
   // #3063 리모네 순간 찾기 — 공개 순간의 한마디·영상 제목·꼬리표·트리 이름에서 낱말을 찾는다.
   async searchMoments(input={}){
    return runMomentSearch(input);
@@ -1447,9 +1455,10 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
     ?await shareRepo.load({productId,shareId:String(shareId)}).catch(()=>null):null;
    const scopedVideo=namedShare?.mode==='video';
    const scope=await publicScope({viewerSubjectId,treeShareId:shareId,ownerSubjectId,followOnly,countryCode:selectedCountry,asVideo:scopedVideo});
-   const {shares,roles}=scope,found=[],groupCounts=new Map();
+   const {shares,roles}=scope,trees=await scope.trees(),handleCache=await scope.handles();
+   const pick=async()=>{
+   const found=[],groupCounts=new Map();
    let regionShareCount=0;
-   const trees=await scope.trees(),handleCache=await scope.handles();
    for(const share of shares){
     const listed=trees.get(publicTreeKey(share));
     if(!listed)continue;
@@ -1480,9 +1489,15 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
      found.push({moment,videoId,share,aiTester,tree:listed.tree});
     }
    }
+   const groups=[...groupCounts.values()].sort((a,b)=>b.count-a.count||String(a.value).localeCompare(String(b.value),'ko')).slice(0,6);
+   return {found,groups,regionShareCount};
+   };
+   // 이미 본 것을 뺄 일이 없으면 고르는 일은 함께 탄 물음끼리 한 번만 한다. 섞기는 물음마다 따로 한다.
+   const {found:picked,groups,regionShareCount}=shareId!==null?await pick():seen.size?await turn(pick)
+    :await scope.same(JSON.stringify(['moments',orientation,parsedTag?.kindId??null,tagValue]),pick);
+   const found=[...picked];
    // Fisher-Yates — 무작위 순서지만 같은 배열 안에서 중복은 없다. random 은 시험에서 고정할 수 있다.
    if(shareId===null)for(let i=found.length-1;i>0;i--){const j=Math.floor(random()*(i+1));[found[i],found[j]]=[found[j],found[i]];}
-   const groups=[...groupCounts.values()].sort((a,b)=>b.count-a.count||String(a.value).localeCompare(String(b.value),'ko')).slice(0,6);
    // 답에 싣는 것만 줄 모양으로 만든다.
    const items=found.slice(0,want).map(row=>({...feedMomentItem(row.moment,row.tree,scopedVideo?String(shareId):row.share.shareId,row.aiTester,row.videoId,ownerOf(row.share.subjectId,handleCache)),createdAt:String(row.moment.createdAt||'')}));
    return {items,total:found.length,groups,...(selectedCountry?{regionFew:regionShareCount<REGION_FEW_MIN_TREES}:{})};

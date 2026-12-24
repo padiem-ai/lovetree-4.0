@@ -813,6 +813,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     // 서버를 다시 띄울 때도 남은 줄을 한 번 확인한다.
     void feedbackOutboxDispatcher.drain();
     if (opsNotify.enabled) checkMail();
+    void communityService.warmUp().catch(() => console.warn('[lovetree-community] 공개 트리를 미리 읽지 못했어요. 처음 물을 때 읽어요.'));
     console.log(`lovetree storage api ${host}:${port}`);
   });
 }
