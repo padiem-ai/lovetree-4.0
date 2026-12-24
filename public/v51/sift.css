@@ -19,7 +19,7 @@
 .siftDrops{display:flex;gap:20px;min-width:0;margin-block:-5px;padding-block:5px}
 .siftDrop{position:relative;display:inline-flex;align-items:center;gap:6px;height:34px;padding:0;font-size:15.5px;font-weight:680;letter-spacing:-.03em;color:color-mix(in srgb,var(--ink) 66%,transparent);background:none;white-space:nowrap}
 .siftDrop::after{content:"";width:7px;height:7px;margin:-4px 2px 0 1px;border:solid currentColor;border-width:0 1.8px 1.8px 0;transform:rotate(45deg)}
-.siftDrop::before,.siftLooks button::before{content:"";position:absolute;inset:-5px -8px}
+.siftDrop::before,.siftLooks button::before{content:"";position:absolute;inset:-5px -8px}.siftLooks button::before{inset-inline:-9px}.siftLooks button:first-child::before{left:-20px}
 .siftDrop:hover,.siftDrop[aria-expanded=true]{color:var(--ink)}
 .siftDrop.on{color:var(--ink);font-weight:800}.siftDrop.on span{box-shadow:0 3px var(--brand,#ffe04d)}
 .siftLooks{display:flex;gap:18px;margin-left:auto}
@@ -115,21 +115,21 @@ div.wheel img{display:block;width:100%;height:100%;object-fit:cover;border-radiu
 .ringGo{position:absolute;z-index:60;top:42%;width:54px;height:54px;border-radius:50%;background:var(--card);border:1px solid var(--line);font-size:30px;line-height:1}.ringGo.prev{left:0}.ringGo.next{right:0}
 /* ---------- 러비: 그 러비가 멈춘 장면 네 컷. 상자도 꼬리표도 없다 ---------- */
 #loveesPage #lvBody{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,400px),1fr));gap:40px 32px;padding:0}
-#loveesPage .lvOne{min-width:0;display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:start;gap:3px 12px;align-content:start}
-#loveesPage .lvStrip{grid-column:1/-1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px;margin-bottom:10px;border-radius:6px;overflow:hidden}
+:is(#loveesPage,#browse) .lvOne{min-width:0;display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:start;gap:3px 12px;align-content:start}
+:is(#loveesPage,#browse) .lvStrip{grid-column:1/-1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px;margin-bottom:10px;border-radius:6px;overflow:hidden}
 .lvStrip button{position:relative;padding:0;min-width:0;min-height:44px;aspect-ratio:3/4;overflow:hidden;border-radius:0;background:#1d1d22;outline-offset:-4px}
 .lvStrip.lvStrip button img{position:absolute;inset:0;width:100%;height:100%;aspect-ratio:auto;object-fit:cover;border-radius:0;display:block;transition:scale .35s}.lvStrip.lvStrip .up img{scale:1.36}
 .lvStrip.lvStrip button:hover img{scale:1.06}.lvStrip.lvStrip .up:hover img{scale:1.43}
-#loveesPage .lvStrip[data-n="3"]{grid-template-columns:2fr 1fr 1fr}.lvStrip[data-n="3"] button:first-child{aspect-ratio:auto}#loveesPage .lvStrip[data-n="2"]{grid-template-columns:repeat(2,minmax(0,1fr))}.lvStrip[data-n="2"] button{aspect-ratio:3/2}#loveesPage .lvStrip[data-n="1"]{grid-template-columns:minmax(0,1fr)}.lvStrip[data-n="1"] button{aspect-ratio:3/1}
+:is(#loveesPage,#browse) .lvStrip[data-n="3"]{grid-template-columns:2fr 1fr 1fr}.lvStrip[data-n="3"] button:first-child{aspect-ratio:auto}:is(#loveesPage,#browse) .lvStrip[data-n="2"]{grid-template-columns:repeat(2,minmax(0,1fr))}.lvStrip[data-n="2"] button{aspect-ratio:3/2}:is(#loveesPage,#browse) .lvStrip[data-n="1"]{grid-template-columns:minmax(0,1fr)}.lvStrip[data-n="1"] button{aspect-ratio:3/1}
 .lvStrip.lvStrip:is([data-n="2"],[data-n="1"]) .up img{scale:1}
 .lvName{position:relative;min-width:0;padding:0;text-align:left;font-size:19px;font-weight:800;letter-spacing:-.045em;line-height:1.3;overflow-x:clip;text-overflow:ellipsis;white-space:nowrap;background:none;color:var(--ink);border-radius:0}.lvName:hover{text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:1.5px}
 .lvName::after{content:"";position:absolute;inset:-13px 0 -7px}
-#lvBody .lvOne .cardFollow{position:relative;padding:0;min-width:0;height:26px;font-size:15.5px;font-weight:780;background:none;color:var(--ink);white-space:nowrap;border:0;border-radius:0;box-shadow:inset 0 -7px color-mix(in srgb,var(--brand,#ffe04d) 75%,transparent)}#lvBody .lvOne .cardFollow[aria-pressed=true]{box-shadow:none;font-weight:620;color:var(--soft)}
-#lvBody .lvOne .cardFollow::after{inset:-11px -6px -7px}
-#loveesPage .lvOne>.lvDots{margin:-9px -10px -9px -12px}
-#loveesPage .lvOne p{grid-column:1/-1;margin:0;font-size:15px;line-height:1.5;color:color-mix(in srgb,var(--ink) 68%,transparent);overflow-x:clip;text-overflow:ellipsis;white-space:nowrap}
-#loveesPage .lvOne p button{position:relative;padding:0;font:inherit;font-weight:700;color:var(--ink);background:none;border-radius:0}#loveesPage .lvOne p button:hover{text-decoration:underline;text-underline-offset:3px}
-#loveesPage .lvOne p button::after{content:"";position:absolute;inset:4px -4px -26px}
+:is(#lvBody,#browse) .lvOne .cardFollow{position:relative;padding:0;min-width:0;height:26px;font-size:15.5px;font-weight:780;background:none;color:var(--ink);white-space:nowrap;border:0;border-radius:0;box-shadow:inset 0 -7px color-mix(in srgb,var(--brand,#ffe04d) 75%,transparent)}:is(#lvBody,#browse) .lvOne .cardFollow[aria-pressed=true]{box-shadow:none;font-weight:620;color:var(--soft)}
+:is(#lvBody,#browse) .lvOne .cardFollow::after{inset:-13px 0 -5px -6px}
+:is(#loveesPage,#browse) .lvOne>.lvDots{position:relative;margin:-13px -10px -5px -12px}:is(#loveesPage,#browse) .lvOne>.lvDots svg{translate:0 4px}
+:is(#loveesPage,#browse) .lvOne p{grid-column:1/-1;margin:0;font-size:15px;line-height:1.5;color:color-mix(in srgb,var(--ink) 68%,transparent);overflow-x:clip;text-overflow:ellipsis;white-space:nowrap}
+:is(#loveesPage,#browse) .lvOne p button{position:relative;padding:0;font:inherit;line-height:1;font-weight:700;color:var(--ink);background:none;border-radius:0}:is(#loveesPage,#browse) .lvOne p button:hover{text-decoration:underline;text-underline-offset:3px}
+:is(#loveesPage,#browse) .lvOne p button::after{content:"";position:absolute;inset:0 -3px -30px}:is(#loveesPage,#browse) .lvOne p button:first-of-type::after{left:-26px}:is(#loveesPage,#browse) .lvOne p button:last-child::after{right:-28px}
 #loveesPage #lvFollowing{margin:0 0 40px;min-width:0}#loveesPage #lvFollowing[hidden]{display:none}
 #loveesPage #lvFollowing h2{margin:0 0 10px;font-size:15.5px;font-weight:700;letter-spacing:-.04em;color:color-mix(in srgb,var(--ink) 62%,transparent)}
 #loveesPage #lvFollowing .rail{display:flex;gap:18px;overflow-x:auto;margin:0;padding:2px 2px 8px;scrollbar-width:thin}
@@ -141,14 +141,14 @@ div.wheel img{display:block;width:100%;height:100%;object-fit:cover;border-radiu
 @media(min-width:1000px){#homeTop #menu{justify-content:safe center}#homeTop #menu::before{content:"";flex:0 1 var(--menuPad,176px);min-width:0}.guest #homeTop #menu::before{flex-basis:var(--menuPad,206px)}}
 @media(min-width:1700px){
  #moments #mmGrid.cardGrid,#treesPage #trBody.cover{grid-template-columns:repeat(auto-fill,minmax(270px,1fr))}
- /* 홈과 순위: 읽는 글줄이 너무 길어지지 않게 줄을 1560 까지로 두고, 홈 카드는 여섯 칸으로 나눠 그림이 커지지 않게 한다 */
- #flow>*,#rankPage .rkPage{max-width:1560px;margin-inline:auto}
+ /* 홈: 읽는 글줄이 너무 길어지지 않게 줄을 1560 까지로 두고, 홈 카드는 여섯 칸으로 나눠 그림이 커지지 않게 한다 */
+ #flow>*{max-width:1560px;margin-inline:auto}
  #flow #laneForYou .cardGrid{grid-template-columns:repeat(6,minmax(0,1fr))}
  #flow .rail>:is(.treeCard,.momentCard,.unplantedCard){width:calc((1560px - 130px)/6)}
 }
 @media(min-width:2300px){
  #moments #mmGrid.cardGrid,#treesPage #trBody.cover{grid-template-columns:repeat(auto-fill,minmax(320px,1fr))}
- #flow>*,#rankPage .rkPage{max-width:2080px}
+ #flow>*{max-width:2080px}
  #flow #laneForYou .cardGrid{grid-template-columns:repeat(7,minmax(0,1fr))}
  #flow .rail>:is(.treeCard,.momentCard,.unplantedCard){width:calc((2080px - 156px)/7)}
 }
