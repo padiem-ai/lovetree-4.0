@@ -74,13 +74,14 @@ const News=(()=>{
    try{
      const r=await fetch('/api/community/shares?scope=follow&sort=latest&limit=20',{credentials:'same-origin',headers:{accept:'application/json'}});if(!r.ok)throw Error('follow '+r.status);
      const got=await r.json();await Safe.ready?.();if(id!==treeJob)return;
-     trees=(got?.items||[]).map(x=>({key:String(x.shareId||''),who:String(x.owner?.handle||''),title:x.title||x.subject||T('lovetree'),at:Date.parse(x.createdAt||x.lastActivityAt)||Date.now(),thumb:x.cover?.thumbnailUrl||''})).filter(x=>x.key&&x.who&&Safe.shows(x));
+     trees=(got?.items||[]).map(x=>({key:String(x.shareId||''),who:String(x.owner?.handle||''),title:x.title||x.subject||T('lovetree'),thumb:x.cover?.thumbnailUrl||''})).filter(x=>x.key&&x.who&&Safe.shows(x));
    }catch{if(id!==treeJob)return;treesBad=true}
    if(!pop.hidden&&tab==='fol')draw()
  }
+ // 심은 때는 적지 않는다: 이 길이 주는 때는 마지막 활동(댓글 등)이라 심은 때가 아니다.
  function story(x){
    const b=LT.button('story','',()=>{hide();LT.go('/tree?t='+x.key,{play:true})}),t=LT.el('span');
-   t.append(LT.el('small','',LT.list(x.who,LT.ago(x.at))),LT.el('b','','‘'+x.title+'’ '+T('plantedANewTree')));b.append(Lovee.avatar(x.who),t);
+   t.append(LT.el('small','',x.who),LT.el('b','','‘'+x.title+'’ '+T('plantedANewTree')));b.append(Lovee.avatar(x.who),t);
    const id=/\/vi\/([\w-]{11})\//.exec(x.thumb)?.[1];if(id||x.thumb){const i=id?LT.pic(LT.el('img','storyPic'),{id}):Object.assign(LT.el('img','storyPic'),{src:x.thumb,referrerPolicy:'no-referrer'});i.alt='';b.append(i)}
    return b
  }

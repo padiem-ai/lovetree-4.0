@@ -49,6 +49,9 @@ a.mnLi{text-decoration:none}a.mnLi em:after{content:"›";margin-left:8px;font-s
 #mine :is(.mnX,.mnBack),.mnSeg button,.mnChips button,.sfLine .small,#bellPop :is(.bellTabs button,footer button,.plain){position:relative}
 #mine :is(.mnX,.mnBack):after,.mnSeg button:after,.mnChips button:after,.sfLine .small:after,#bellPop :is(footer button,.plain):after{content:"";position:absolute;inset:min(0px,calc(50% - 22px))}
 #bellPop .bellTabs button:before{content:"";position:absolute;left:0;right:0;top:-3px;bottom:-1px}
+/* 종의 [팔로우] 줄: 디자인의 social.css */
+.story{display:flex;align-items:center;gap:13px;width:100%;padding:12px 16px;border-radius:20px;background:var(--card);text-align:left;white-space:normal}.story .avatar.avatar{width:44px;height:44px;font-size:19px;flex:none}.story span{flex:1;min-width:0}.story b{display:block;font-size:17px;font-weight:720;line-height:1.35;overflow-wrap:anywhere}.story small{display:block;font-size:14px;color:var(--soft)}.storyPic{width:104px;aspect-ratio:16/9;object-fit:cover;border-radius:10px;flex:none}
+@media(max-width:760px){.storyPic{width:76px}.story b{font-size:15.5px}}
 /* 종 안의 [나에게 · 팔로우 · 공지사항]: 디자인의 social.css */
 .bellTabs{display:flex;gap:4px;margin:0 0 8px;border-bottom:1px solid var(--rule)}.bellTabs button{height:40px;padding:0 13px;font-size:15.500px;font-weight:700;color:var(--soft);background:none}.bellTabs [aria-pressed=true]{color:var(--ink)}.bellTabs [aria-pressed=true]:after{content:"";position:absolute;left:10px;right:10px;bottom:-1px;height:3px;border-radius:3px;background:var(--lemon)}[data-theme=light] .bellTabs [aria-pressed=true]:after{background:var(--ink)}
 .bellTabs .dot{background:radial-gradient(circle 3.500px at calc(100% - 7.500px) 12.500px,#ff75a2 96%,transparent)}
