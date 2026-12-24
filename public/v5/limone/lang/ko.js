@@ -3169,5 +3169,15 @@ globalThis.LANG={
  "hm_whyHot":"지금까지 마음을 많이 받은 순간",
  "hm_forYou":"내 취향({x})에 맞는 순간 여섯에 새로운 순간 넷을 섞었어요",
  "hm_likeMoments":"{x} · 다른 러비가 담은 순간",
- "hm_likeTrees":"{x} · 다른 러비가 담은 트리"
+ "hm_likeTrees":"{x} · 다른 러비가 담은 트리",
+ "sp_fell":"내가 빠진 사람",
+ "sp_days":"{n}일",
+ "sp_folders":"폴더",
+ "sp_folderCut":"폴더 삭제",
+ "hb_fellQ":"{x}에게 빠진 {n}일",
+ "hb_fell":"{d}에 처음 멈췄고, {s}모두 {n}번 멈췄어.",
+ "hb_fellSpan":"{n}일 동안",
+ "hb_fellPeak":"{d}에는 하루에 {n}번이나!",
+ "hb_fellMemo":"남긴 메모는 {n}개.",
+ "hb_fellNone":"{x} 아직 느낌을 안 골랐어."
 };
