@@ -269,6 +269,7 @@ async function loadShare(account) {
       saveShareState: async () => ({}), saveTreeExtras: async () => ({}), shareState: async () => null,
       revokeShare: async (id) => { revoked.push(id); return true; }
     },
+    LEMONS: ['wave'],
     ServerApi: { notifySanction() {} },
     Cheer: { sends: () => false, marks: () => [], picture: async () => ({ toDataURL: () => 'data:image/jpeg,x' }) },
     ShareArt: { draw: async () => ({ toDataURL: () => 'data:image/jpeg,x' }) },

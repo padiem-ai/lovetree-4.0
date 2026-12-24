@@ -3169,5 +3169,6 @@ globalThis.LANG={
  "hm_whyHot":"지금까지 마음을 많이 받은 순간",
  "hm_forYou":"내 취향({x})에 맞는 순간 여섯에 새로운 순간 넷을 섞었어요",
  "hm_likeMoments":"{x} · 다른 러비가 담은 순간",
- "hm_likeTrees":"{x} · 다른 러비가 담은 트리"
+ "hm_likeTrees":"{x} · 다른 러비가 담은 트리",
+ "memoOf":"{x}의 메모"
 };
