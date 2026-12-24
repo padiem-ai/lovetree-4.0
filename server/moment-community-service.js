@@ -4,7 +4,9 @@ import {ApiError} from './errors.js';
 import {parsePrincipal} from './principal.js';
 import {createSocialAccess} from './social-access.js';
 import {projectPublicMomentStats} from './public-projection.js';
-import {createRateLimiter,retryAfterHeaders} from './rate-limit.js';
+import {REQUEST_RATE_LIMITS,createRateLimiter,rateRequest,retryAfterHeaders,trustedClientIp} from './rate-limit.js';
+import {publicTreeKey} from './public-trees.js';
+import {readShareIds} from './share-batch.js';
 import {isAiTesterRole} from './admin-roles.js';
 import {createAiReactionGuard,createAiReactionSettingsReader} from './ai-reaction-settings.js';
 import {replyParentComment} from './comment-reply.js';
@@ -52,6 +54,24 @@ export function createMomentCommunityService({communityRepo,shareRepo,workspaceR
  const aiGuard=createAiReactionGuard({reader:aiReactionSettings||createAiReactionSettingsReader({communityRepo,productId,now}),roleFor:roleOf});
  const assertAiReactionsAllowed=(ownerSubjectId,actorSubjectId,kind)=>aiGuard.assert(ownerSubjectId,actorSubjectId,kind);
  const hideAiFor=ownerSubjectId=>aiGuard.hideFor(ownerSubjectId);
+ async function viewableTrees(shareIds,viewer){
+  if(!shareIds.length)return [];
+  if(!openTrees||typeof communityRepo.listViewableShares!=='function'){
+   // 묶어 읽지 못하는 저장소(시험용 메모리)는 하나씩 볼 때의 판정을 그대로 부른다.
+   const found=await Promise.all(shareIds.map(id=>publicTree(id,viewer).catch(error=>{if(error instanceof ApiError&&error.status<500)return null;throw error;})));
+   return found.filter(Boolean);
+  }
+  const rows=await communityRepo.listViewableShares({productId,shareIds,viewerSubjectId:viewer}),out=[];
+  // 같은 트리의 공유가 둘이면(메모와 영상만) 투영이 다르므로 나누어 읽는다.
+  for(let rest=rows;rest.length;){
+   const now=new Map(),later=[];
+   for(const share of rest)if(now.has(publicTreeKey(share)))later.push(share);else now.set(publicTreeKey(share),share);
+   const found=await openTrees.read([...now.values()],new Map([...now].map(([key,share])=>[key,new Set(share.hiddenMomentIds)])));
+   for(const [key,share] of now){const entry=found.get(key);if(entry)out.push({share,tree:entry.tree});}
+   rest=later;
+  }
+  return out;
+ }
  return {
   // 순간 ♡·댓글 공개 숫자(읽기) — 시험 계정 몫은 빠져 있고, AI 명예회원 몫은 aiHearts로 구분된다.
   async stats({viewerSubjectId=null,shareId,momentId}){
@@ -65,6 +85,20 @@ export function createMomentCommunityService({communityRepo,shareRepo,workspaceR
    const hideAi=await hideAiFor(share.subjectId);
    const stats=await communityRepo.momentStatsForIds({productId,shareId,momentIds,viewerSubjectId,hideAi});
    return momentIds.map(momentId=>({momentId,...projectPublicMomentStats(stats.get(momentId))}));
+  },
+  // #3135: 트리 여럿의 숫자를 한 번에. 트리마다 statsForShare 로 물은 답과 같고, 볼 수 없는 트리는 까닭 없이 빠진다.
+  async statsForShares({viewerSubjectId=null,shareIds}){
+   const trees=await viewableTrees(shareIds,viewerSubjectId),groups=new Map(),shares={};
+   for(const {share,tree} of trees){
+    const hideAi=await hideAiFor(share.subjectId),key=JSON.stringify(hideAi);
+    if(!groups.has(key))groups.set(key,{hideAi,shares:[]});
+    groups.get(key).shares.push({shareId:share.shareId,momentIds:tree.moments.map(moment=>moment.id).filter(id=>ITEM_ID.test(id))});
+   }
+   for(const {hideAi,shares:rows} of groups.values()){
+    const stats=await communityRepo.momentStatsForShares({productId,shares:rows,viewerSubjectId,hideAi});
+    for(const {shareId,momentIds} of rows)shares[shareId]=momentIds.map(momentId=>({momentId,...projectPublicMomentStats(stats.get(shareId).get(momentId))}));
+   }
+   return shares;
   },
   async react(subjectId,shareId,momentId,enabled,kind='heart'){
    // 순간 반응 종류는 ♡ 하나 — 다른 종은 트리 반응(7종)과 달리 받지 않는다.
@@ -126,13 +160,20 @@ export function createMomentCommunityService({communityRepo,shareRepo,workspaceR
 
 // 순간 경로만 맡는 핸들러. 나머지 경로는 null로 돌려 기존 커뮤니티 핸들러(fallback)가 그대로 판정한다 —
 // 기존 커뮤니티 서비스·핸들러는 이 파일을 모른다(최소 결합).
-export function createMomentCommunityHandler({authenticate,service,productId,fallback=null}){
+export function createMomentCommunityHandler({authenticate,service,productId,fallback=null,rateLimiter=null,clientIpTrusted=false}){
  async function principal(request,required=true){
   try{return parsePrincipal(await authenticate(request),productId);}
   catch(error){if(!required&&error instanceof ApiError&&error.status===401)return null;if(error instanceof ApiError)throw error;throw new ApiError(503,'auth_unavailable','로그인 연결에 문제가 생겼어요.');}
  }
  async function handle(request){
   const path=String(request?.path||''),method=request?.method||'GET';
+  if(path==='/api/community/moment-stats'){
+   if(method!=='GET')throw new ApiError(405,'method_not_allowed','이 요청을 지원하지 않아요.');
+   const {asked,shareIds}=readShareIds(request?.query?.get?.('shareIds')),who=await principal(request,false);
+   await rateRequest(rateLimiter,{productId,scope:'moment-stats',subjectId:who?.subjectId??null,clientIp:trustedClientIp(request,typeof clientIpTrusted==='function'?clientIpTrusted(request)===true:clientIpTrusted===true),
+    accountWindows:REQUEST_RATE_LIMITS.publicRead.account,ipWindows:REQUEST_RATE_LIMITS.publicRead.ip,cost:asked});
+   return {status:200,body:{shares:await service.statsForShares({viewerSubjectId:who?.subjectId??null,shareIds})},headers:NO_STORE};
+  }
   const list=path.match(/^\/api\/community\/shares\/([A-Za-z0-9_-]{20,64})\/moments$/);
   if(list){
    if(method!=='GET')throw new ApiError(405,'method_not_allowed','이 요청을 지원하지 않아요.');

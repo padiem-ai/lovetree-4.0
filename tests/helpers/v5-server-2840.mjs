@@ -265,9 +265,10 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
       if (path === '/api/public/moments' && !realFeed) {
         // 4.x 처럼 shareId 를 주면 그 공개 트리의 순간만 준다.
         const only = url.searchParams.get('shareId');
-        const items = only ? moments.filter((m) => m.shareId === only) : moments.filter((m) => !m.feedHidden);
-        calls.push({ path, shareId: only || '' });
-        return send(res, 200, { items, total: items.length, groups: [] });
+        const many = url.searchParams.get('shareIds')?.split(',');
+        const items = many ? many.flatMap((id) => moments.filter((m) => m.shareId === id)) : only ? moments.filter((m) => m.shareId === only) : moments.filter((m) => !m.feedHidden);
+        calls.push({ path, shareId: only || '', ...(many ? { shareIds: many } : {}) });
+        return send(res, 200, many ? { items, each: Number(url.searchParams.get('each')) } : { items, total: items.length, groups: [] });
       }
       // #2828 사람 목록: 넘긴 고정 목록을 그대로 준다(null 이면 이 길이 없는 옛 서버처럼 404).
       if (path === '/api/community/people' && !realFeed) return people ? send(res, 200, { items: people, nextCursor: null, counts: { people: people.length } }) : send(res, 404, { error: { code: 'not_found' } });

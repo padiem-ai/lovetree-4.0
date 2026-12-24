@@ -195,3 +195,5 @@ body>#shapeMenu{position:fixed!important;z-index:9800!important;overflow:auto;ov
 #paperSlot .notes:not(.sub) li.none-row{color:#6b5c2b}
 #paperSlot .notes:not(.sub) #noteForm .at{color:#6b5c2b}
 [data-theme=light] #paperSlot #memoBar button:not([aria-pressed=true]){color:#5f5d67}
+/* #3135: 댓글을 아직 받지 못한 띠는 없다고 말하지 않는다 */
+#band.none.unread:after{content:none}

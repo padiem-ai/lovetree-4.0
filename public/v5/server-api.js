@@ -56,13 +56,25 @@ const ServerApi=(()=>{
   refreshing??=fetch('/auth/refresh',{method:'POST',credentials:'same-origin'}).then(r=>r.ok).catch(()=>false).finally(()=>{refreshing=null});
   return refreshing;
  }
+ // #3135: 5.1 의 읽기가 '지금 붐빈다'(503 server_busy)는 답을 받으면, 서버가 알려 준 만큼(조금씩 다르게) 기다렸다가 저절로 한 번만 다시 묻는다.
+ // 쓰기에는 쓰지 않는다. 기다리는 동안 다른 화면으로 갔으면 다시 묻지 않는다.
+ const spot=()=>String(location.pathname||'').replace(/\/+$/,'')+(String(location.search||'').match(/[?&](?:t|g|n|b|play)=[^&]*/g)||[]).join('');
+ async function patient(send){
+  const from=spot(),res=await send();
+  if(!FIVE_ONE()||res.status!==503||typeof res.clone!=='function')return res;
+  const error=(await res.clone().json().catch(()=>null))?.error;
+  if(error?.code!=='server_busy')return res;
+  const seconds=Math.min(10,Math.max(1,Number(res.headers.get('retry-after'))||Number(error.retryAfterSeconds)||3));
+  await new Promise(done=>setTimeout(done,seconds*1000*(1+Math.random()*.5)));
+  return spot()===from?send():res;
+ }
  async function http(path,{method='GET',body,retry=true,headers={},silent=false}={}){
   // #3182: 5.1 은 처음 담거나 쓰기 전에 약관 동의를 한 번 묻는다(/v51/agree.js). 5 에는 Agree 가 없어 그대로 지나간다.
   if(globalThis.Agree&&!await globalThis.Agree.gate(path,{method,body,silent}))throw Object.assign(fail(503),{code:'agreement_needed'});
   const init={method,credentials:'same-origin',headers:{accept:'application/json',...headers}};
   if(body!==undefined){init.headers['content-type']='application/json';init.body=JSON.stringify(body)}
   let res;
-  try{res=await fetch(path,init)}catch{throw fail(503)}
+  try{res=method==='GET'?await patient(()=>fetch(path,init)):await fetch(path,init)}catch{throw fail(503)}
   // 4.1 과 같이: 접속 열쇠가 끝났으면 한 번만 새로 받아 다시 묻는다.
   if(res.status===401&&retry&&path.startsWith('/api/')&&await refresh())return http(path,{method,body,retry:false,headers,silent});
   const type=res.headers.get('content-type')||'';
@@ -359,11 +371,55 @@ const ServerApi=(()=>{
   if((doc?.trees||[]).some(t=>t.id===treeKey))return '';  // 공유하지 않은 내 트리 — 공개 주소가 없다
   return SHARE.test(treeKey)?treeKey:'';                   // 남의 공개 트리는 트리 번호가 곧 공개 주소다
  }
+ // #3135: 5.1 은 같은 순간에 나온 트리마다의 물음을 모아 한 번에 묻는다(스물넷까지). 트리가 하나면 지금 길로 묻는다.
+ // 이 길이 없는 서버거나 실패하면 하나씩 묻는다. 서버가 바쁘다고 하면(server_busy) 더 묻지 않는다.
+ function gather(once,one,giveUp=()=>false){
+  let line=new Map(),missing=false;
+  async function send(rows){
+   if(rows.length>1&&!missing){
+    try{
+     const got=await once(rows.map(r=>r.id));
+     if(got)return rows.forEach(r=>{try{r.done(got(r.id))}catch(e){r.fail(e)}});
+     missing=true;
+    }catch(e){
+     if(e?.code==='server_busy'||giveUp(e))return rows.forEach(r=>r.fail(e));
+     if(e?.status===404)missing=true;
+    }
+   }
+   let i=0;
+   await Promise.all(Array.from({length:Math.min(6,rows.length)},async()=>{while(i<rows.length){const r=rows[i++];await one(r.id).then(r.done,r.fail)}}))
+  }
+  return id=>{
+   if(!line.size)Promise.resolve().then(()=>{const all=[...line.values()];line=new Map();for(let i=0;i<all.length;i+=24)void send(all.slice(i,i+24))});
+   let row=line.get(id);
+   if(!row){row={id};row.answer=new Promise((done,fail)=>{row.done=done;row.fail=fail});line.set(id,row)}
+   return row.answer;
+  }
+ }
+ const listOf=ids=>ids.map(encodeURIComponent).join(',');
+ const statsAsk=id=>http('/api/community/shares/'+encodeURIComponent(id)+'/moments');
+ const statsTogether=gather(async ids=>{
+  const got=(await http('/api/community/moment-stats?shareIds='+listOf(ids)))?.shares;
+  return got&&typeof got==='object'?id=>{if(!Array.isArray(got[id]))throw fail(404);return {stats:got[id]}}:null;
+ },statsAsk);
+ const momentStats=id=>FIVE_ONE()?statsTogether(id):statsAsk(id);
+ const momentLines=new Map();
+ function treeMoments(id,{limit=12,orientation=''}={}){
+  const look=orientation?'orientation='+orientation+'&':'',one=x=>http('/api/public/moments?'+look+'limit='+limit+'&shareId='+encodeURIComponent(x));
+  if(!FIVE_ONE())return one(id);
+  const key=look+limit;
+  if(!momentLines.has(key))momentLines.set(key,gather(async ids=>{
+   const got=await http('/api/public/moments?'+look+'each='+limit+'&shareIds='+listOf(ids));
+   // 옛 서버는 shareIds 를 모르고 아무 순간이나 준다. each 를 되돌려 준 답만 이 길의 답이다.
+   return Number.isInteger(got?.each)&&Array.isArray(got.items)?x=>({items:got.items.filter(it=>it?.shareId===x)}):null;
+  },one,e=>e?.status===429));   // 하나씩 물어도 같은 한도에 걸린다
+  return momentLines.get(key)(id);
+ }
  // 순간마다의 4.1 공개 숫자(마음·댓글 수, 내가 마음을 눌렀는지)를 5 모양에 붙인다.
  async function withStats(tree,shareId){
   if(!tree||!shareId||!tree.moments.length)return tree;
   try{
-   const got=await http('/api/community/shares/'+encodeURIComponent(shareId)+'/moments');
+   const got=await momentStats(shareId);
    const by=new Map((Array.isArray(got?.stats)?got.stats:[]).map(s=>[s.momentId,s]));
    tree.moments=tree.moments.map(m=>{
     const s=by.get(m.momentKey);
@@ -762,7 +818,7 @@ const ServerApi=(()=>{
    out.push(...trees.values());
   }else{
    // 사람 카드의 트리가 공개 순간 목록에 아직 없으면 그 트리의 순간만 따로 묻는다.
-   await Promise.all(cards.filter(p=>!trees.has(p.card.shareId)).map(p=>http('/api/public/moments?limit=12&shareId='+encodeURIComponent(p.card.shareId)).then(take,()=>null)));
+   await Promise.all(cards.filter(p=>!trees.has(p.card.shareId)).map(p=>treeMoments(p.card.shareId).then(take,()=>null)));
    for(const p of cards){
     const tree=trees.get(p.card.shareId);
     if(!tree||!tree.moments.length)continue;
@@ -832,6 +888,8 @@ const ServerApi=(()=>{
  async function comments(p){
   if(me)await ready();
   const shareId=await shareFor(p.treeKey);
+  // 내 공개 주소를 읽지 못한 것이면 댓글이 없는 것이 아니다(#3135).
+  if(!shareId&&!shares&&FIVE_ONE()&&(doc?.trees||[]).some(t=>t.id===p.treeKey))throw fail(503);
   if(!shareId)return [];
   const q=p.includeDeleted===true?'?includeDeleted=1':'';
   const got=await http('/api/community/shares/'+encodeURIComponent(shareId)+'/moments/'+encodeURIComponent(p.momentKey)+'/comments'+q);
@@ -1719,7 +1777,7 @@ const ServerApi=(()=>{
   for(const [k,m] of Object.entries(e?.moments||{}))if(out&&Number.isFinite(m?.put)){out.moments??={};out.moments[k]={...out.moments[k],put:m.put}}
   return out
  }
- return Object.freeze({call,probe,agreement,agree,tasteNow,changeTaste,shelfOrder,saveShelfOrder,back,mode:()=>mode,subject:()=>doc?.subject||'',record,editRecord,removeRecord,trashList,trashAction,sweepTrash,treeTies,extrasNow,cachedExtras,trouble:()=>trouble,notifySanction,readTreeExtras,saveTreeExtras,importLocalExtras,readExtras,saveExtras,saveExtrasStrict,
+ return Object.freeze({call,probe,patient,momentStats,treeMoments,agreement,agree,tasteNow,changeTaste,shelfOrder,saveShelfOrder,back,mode:()=>mode,subject:()=>doc?.subject||'',record,editRecord,removeRecord,trashList,trashAction,sweepTrash,treeTies,extrasNow,cachedExtras,trouble:()=>trouble,notifySanction,readTreeExtras,saveTreeExtras,importLocalExtras,readExtras,saveExtras,saveExtrasStrict,
   savePlayFull,playCounts,countPlay,room,roomPeek,shareState,saveShareState,shareTree,shareOf,savePlayVisibility,revokeShare,listMyShares,treeVisibilityAll,getTreeVisibility,setTreeVisibility,
 discoverList,discoverRead,discoverCreate,discoverUpdate,discoverRemove,discoverReact,handleInfo,setHandle,
   discoveries,discovery,saveDiscovery,removeDiscovery,reactDiscovery,discoveryCountries,
