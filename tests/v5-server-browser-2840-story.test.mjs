@@ -326,7 +326,7 @@ test('#3094 5.1 묻기 창 개인정보: 회원 A 의 글이 B 의 화면·저�
   await p.locator('#askInput').fill('적는 중'); await p.locator('#askSee').click(); await ask(p, '노을 하나'); assert.deepEqual(keys(), PLAIN, '켜도 공개하지 않은 트리는 보내지 않는다');
   const { shareId } = await server.publish({ subjectId: 'subject-a', treeId: key });
   await p.evaluate(async (key) => { await account.saveTreeExtrasStrict(key, { looks: { dayNotes: { '2026-12-05': [{ t: '날짜메모지비밀', c: 0 }] } } }); }, key);
-  await dev.go('/v51/tree?t=' + encodeURIComponent(key)); await up(p, 'tester_a'); await see(); await p.waitForFunction(() => Ask51.engine); await p.locator('#askInput').fill('적는 중'); await p.locator('#askSee').click();      // 켠 것은 화면을 새로 열면 다시 꺼진다
+  await dev.go('/v51/tree?t=' + encodeURIComponent(key)); await up(p, 'tester_a'); await see(); await p.waitForFunction(() => Ask51.engine); await p.locator('#askInput').fill('적는 중'); await p.waitForFunction(() => document.getElementById('askSee').getAttribute('aria-pressed') === 'true', null, { timeout: 6000 });      // #3213 켠 것은 이 기기에 회원마다 기억한다
   await ask(p, '노을 둘');
   const wire = A.asked.at(-1).body;
   assert.deepEqual([wire.screen_context.screen, wire.screen_context.items[0].title, wire.screen_refs[0].shareId], ['tree', '공개할 트리', shareId], '켜면 공개한 트리의 이름');

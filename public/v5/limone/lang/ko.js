@@ -2333,7 +2333,7 @@ globalThis.LANG={
  "triedNote":"바꿔 본 순서와 꾸밈은 나만 보이고 저장되지 않아요.",
  "limo_find":"순간 찾기",
  "limo_tabs":"무엇을 할까요",
- "lm_talk":"{x}{j} 톡",
+ "lm_talk":"{x|과|와} 톡",
  "tip_ball":"꾹 잡고 끌면 자리를 옮길 수 있어요.",
  "setPal":"구석에 AI 친구 두기",
  "in_plant":"들어오면 트리로 남겨 둘 수 있어요",

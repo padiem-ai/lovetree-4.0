@@ -18,8 +18,8 @@ const out = () => root.toggleAttribute('data-limo-in', read('limoOut') === '0');
 // #3181 아래에서 쉬기(안내 친구의 단추): 화면 맨 아래에 머리만 내밀고 있다. 누르면 이 화면의 사용법을 한 줄 알려 주고 다시 내려간다(guide.js 의 peek). 이 브라우저가 기억한다.
 const resting = () => read('limoRest') === '1';
 function sit(v, x = null) { store('limoRest', v ? '1' : '0'); if (v && x !== null) store('limoRestX', String(Math.max(0, Math.min(1, x / innerWidth)))); dress(); settle(); }
-const withName = (k) => { const n = friend(), c = n.charCodeAt(n.length - 1) - 44032; return T(k, { x: n, j: c >= 0 && c < 11172 && c % 28 ? '과' : '와' }); };
-function dress() { face.src = LT.lemon(Brand.now); tip.textContent = withName('lm_talk'); ball.ariaLabel = resting() ? T('gd_wake', { x: friend() }) : tip.textContent; }
+function dress() { face.src = LT.lemon(Brand.now); const talk = T('lm_talk', { x: friend() }); if (tip.textContent) tip.textContent = talk; ball.ariaLabel = resting() ? T('gd_wake', { x: friend() }) : talk; }
+for (const k of ['pointerenter', 'focus']) ball.addEventListener(k, () => { tip.textContent = T('lm_talk', { x: friend() }); });      // 한마디는 올려 두거나 초점이 왔을 때 채운다
 new MutationObserver(dress).observe(root, { attributes: true, attributeFilter: ['data-brand'] });
 
 // ---------- 통통: 친구마다 다른 것이 소리와 함께 오른다 ----------

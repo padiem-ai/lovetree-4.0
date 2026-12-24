@@ -747,7 +747,7 @@ export function auditHitOwners({ only = '', within = '' } = {}) {
     return false;
   };
   const innermostAt = (x, y) => {
-    let top = document.elementFromPoint(x, y);
+    let top = document.elementsFromPoint(x, y).find((e) => !e.closest('#limoBall')) || null;      // #3213 구석의 친구는 디자인대로 늘 같은 자리에 떠 있고 끌어 옮길 수 있다 — 그 밑의 누름 칸을 본다
     while (top && top.shadowRoot) {
       const sr = top.shadowRoot;
       const inner = typeof sr.elementFromPoint === 'function' ? sr.elementFromPoint(x, y) : null;
@@ -977,7 +977,7 @@ export function auditOverlapOwners({ within = '' } = {}) {
     return [L, T, R - L, B - T];
   };
   const stackAt = (x, y) => {
-    let st = document.elementsFromPoint(x, y);
+    let st = document.elementsFromPoint(x, y).filter((e) => !e.closest('#limoBall'));      // #3213 위와 같다
     for (let guard = 0; guard < 8 && st[0] && st[0].shadowRoot; guard += 1) {
       const inner = st[0].shadowRoot.elementsFromPoint(x, y);
       if (!inner || !inner.length) break;
