@@ -83,7 +83,7 @@
 .plmErr{margin:0}
 /* ---------- 확정 디자인 v7.12 의 재생목록 창(hub.css 의 #maker): 주소 칸 · 방법 네 줄 · 친구 줄 · 그림 칸 ---------- */
 #playlistImport{width:min(620px,94vw);height:auto;max-height:min(860px,93dvh);border-radius:26px;background:var(--sheet,var(--card));letter-spacing:-.04em}#playlistImport,#playlistImport[open]{height:fit-content;gap:0}
-.pliHead{padding:16px 14px 6px 24px}.pliHead h2{font-size:23px;font-weight:860;letter-spacing:-.055em}.pliX{position:relative;width:42px;height:42px;border-radius:0;font-size:17px}.pliX:after{content:"";position:absolute;inset:-1px}
+.pliHead{padding:16px 14px 6px 24px}.pliHead h2{font-size:23px;font-weight:860;letter-spacing:-.055em}.pliX{width:44px;height:44px;margin:-1px;border-radius:0;font-size:17px}
 .pliBody{display:block;padding:4px 24px 20px;scrollbar-width:thin}.pliBody.pliCenter,.pliBody.pliMulti{display:flex}
 .pliForm{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}#playlistImport .wcSeek{width:100%;height:50px;min-height:0;margin:0;padding:0 18px;border:0;border-radius:25px;background:color-mix(in srgb,var(--ink) 8%,transparent);color:var(--ink);font:inherit;font-size:16.5px;letter-spacing:inherit}
 :is(.pliForm,.pliMake) .pliPrimary{width:auto;min-height:0;height:50px;padding:0 20px;border-radius:25px;font-size:16px;font-weight:800;letter-spacing:inherit;white-space:nowrap;color:#24211c}:is(.pliForm,.pliMake) .pliPrimary:disabled{background:var(--brand);color:#24211c;opacity:.45}

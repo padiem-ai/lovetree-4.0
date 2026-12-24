@@ -72,6 +72,7 @@ const audit = async (p, tag, within = '#composer') => {
   const over = await p.evaluate(() => ({ doc: document.documentElement.scrollWidth - innerWidth, comp: document.getElementById('composer').scrollWidth - document.getElementById('composer').clientWidth }));
   assert.ok(over.doc <= 1 && over.comp <= 1, tag + ' 가로 넘침: ' + JSON.stringify(over));
   const free = await p.evaluate(() => {
+    if (document.getElementById('screen').classList.contains('blank')) return [];      // 링크를 넣기 전에는 재생기가 없다
     const screen = document.getElementById('screen').getBoundingClientRect();
     const bad = [...document.querySelectorAll('#findAddPanel:not([hidden]),#findAddScenes:not([hidden]),#findAddNote:not([hidden])')].filter((el) => {
       const r = el.getBoundingClientRect();
@@ -110,8 +111,9 @@ test('#3115 5.1 찾아서 담기: 360·390·768·1366에서 찾기·고르기·�
     const treeName = '찾아 담는 트리 ' + width;
     await seedTree(p, treeName);
     await openComposer(p);
-    await p.locator('#capInto button', { hasText: treeName }).click();
-    assert.equal(await p.locator('#capInto button', { hasText: treeName }).getAttribute('aria-pressed'), 'true', width + ': 담을 트리를 고른다');
+    // 담을 트리는 위의 이름 칸에서 고른다: 이름을 쓰면 있는 트리가 나온다
+    assert.ok(await p.locator('#treeNames option').evaluateAll((list, name) => list.some((o) => o.value === name), treeName), width + ': 이름 칸에 내 트리가 나온다');
+    await p.locator('#person').fill(treeName);
     await p.locator('#findAdd').waitFor({ state: 'visible' });
     assert.equal(await p.locator('#findAdd').innerText(), '찾아서 담기', width + ': 담기 창에 [찾아서 담기]');
     await audit(p, width + ' 담기 처음');
@@ -171,10 +173,10 @@ test('#3115 5.1 찾아서 담기: 360·390·768·1366에서 찾기·고르기·�
     const cutText = await p.locator('#cutText').innerText();
     assert.ok(cutText.includes(expectStart === 0 ? '0:00' : (expectStart < 60 ? '0:' + expectStart : '1:00')), width + ': 시작 시각 ' + cutText);
     assert.ok(cutText.includes(expectEnd === 60 ? '1:00' : '0:' + expectEnd), width + ': 끝 시각 ' + cutText);
-    assert.equal(await p.evaluate(() => !!document.activeElement?.closest('#pick')), true, width + ': 구간을 넣으면 느낌 고르기로 초점이 간다');
+    assert.equal(await p.evaluate(() => !!document.activeElement?.closest('#capFeel')), true, width + ': 구간을 넣으면 느낌 고르기로 초점이 간다');
     // 느낌 · 한 줄 · 담을 트리(미리 고름) → 담기
-    await p.locator('#pick button').nth(1).click();
-    await p.locator('#sentence').fill('찾아서 담은 한 줄');
+    await p.locator('#capFeel button').nth(1).click();
+    await p.locator('#memo').fill('찾아서 담은 한 줄');
     await audit(p, width + ' 구간·느낌');
     await p.locator('#save').click();
     await p.locator('#detail').waitFor({ state: 'hidden', timeout: 15000 });
@@ -183,7 +185,8 @@ test('#3115 5.1 찾아서 담기: 360·390·768·1366에서 찾기·고르기·�
     assert.ok(tree, width + ': 내 트리에 담겼다');
     const moment = (tree.moments || []).find((m) => m.url === 'https://www.youtube.com/watch?v=findAdd0001');
     assert.ok(moment, width + ': 고른 영상 주소로 담겼다');
-    assert.equal(moment.note, '찾아서 담은 한 줄', width + ': 한 줄');
+    assert.equal(moment.note, '', width + ': 한 줄은 메모로 남는다');
+    assert.equal(await p.evaluate((name) => Store.trees.find((x) => x.name === name).moments.at(-1).memo, treeName), '찾아서 담은 한 줄', width + ': 메모');
     assert.equal(moment.startSeconds, expectStart, width + ': 저장된 시작');
     assert.equal(moment.endSeconds, expectEnd, width + ': 저장된 끝');
     await audit(p, width + ' 담은 뒤', '#inputs');
@@ -202,8 +205,7 @@ test('#3115 5.1 찾아서 담기: 360·390·768·1366에서 찾기·고르기·�
   await seedTree(dev.p, '고를 트리 하나');
   await seedTree(dev.p, '고를 트리 둘');
   await openComposer(dev.p);
-  await dev.p.locator('#capInto button', { hasText: '고를 트리 둘' }).click();
-  assert.equal(await dev.p.locator('#capInto button', { hasText: '고를 트리 둘' }).getAttribute('aria-pressed'), 'true', '담을 트리를 고른다');
+  assert.deepEqual(await dev.p.locator('#treeNames option').evaluateAll((list) => list.map((o) => o.value).filter((v) => v.startsWith('고를 트리')).sort()), ['고를 트리 둘', '고를 트리 하나'], '이름 칸에서 담을 트리를 고른다');
   await dev.ctx.close();
 });
 
@@ -317,17 +319,18 @@ test('#3115·#3183 찾아서 담기는 고른 이어 담기 트리에 담기고,
   wire(dev, state); await go51(dev); await seedTree(p, '이어 담기 트리');
   await p.evaluate(() => Taste.put((v) => ({ ...v, on: ['f:nature'] })));
   await openComposer(p);
-  await p.locator('#capInto button', { hasText: '이어 담기 트리' }).click();
+  await p.locator('#person').fill('이어 담기 트리');
   await p.locator('#findAdd').click(); state.items = [{ ...ITEM_A, title: '카리나 직캠' }];
   await p.locator('#findAddQ').fill('카리나'); await p.locator('#findAddGo').click();
   await p.locator('.faResult').first().waitFor({ state: 'visible' });
   await p.locator('.faResult').first().click(); await p.locator('#findAddScenes').waitFor({ state: 'visible' });
   await p.locator('.faScene[data-kind=fan]').click(); await p.locator('#detail').waitFor({ state: 'visible' });
-  await p.locator('#sentence').fill('카리나 직캠'); await p.locator('#save').click(); await p.locator('#detail').waitFor({ state: 'hidden' });
+  await p.locator('#memo').fill('나만 보는 한 줄'); await p.locator('#save').click(); await p.locator('#detail').waitFor({ state: 'hidden' });
   await p.locator('#close').click(); await p.locator('#composer').waitFor({ state: 'hidden' });
   const trees = (await serverState(server)).trees || [], tree = trees.filter((x) => x.title === '이어 담기 트리');
   assert.equal(tree.length, 1, '새 트리를 만들지 않고 고른 트리에 담는다');
-  assert.ok(tree[0].moments.some((m) => m.url === 'https://www.youtube.com/watch?v=findAdd0001' && m.note === '카리나 직캠'));
+  assert.ok(tree[0].moments.some((m) => m.url === 'https://www.youtube.com/watch?v=findAdd0001' && !m.note && !JSON.stringify(m).includes('나만 보는 한 줄')), '적은 한 줄은 메모로만 남는다');
+  await p.evaluate(async () => { const t = Store.trees.find((x) => x.name === '이어 담기 트리'), m = t.moments.at(-1); if (m.memo !== '나만 보는 한 줄') throw Error(m.memo); await account.change(t.key, m.momentKey, { note: '카리나 직캠' }); await Store.load(); });
   await dev.go('/v51/'); await ready(p); await p.waitForFunction(() => !document.getElementById('likesBar').hidden);
   assert.ok((await p.evaluate(() => Taste.keys())).includes('p:karina'), '찾아 담은 순간의 사람이 취향에 들어온다');
   await p.locator('#likes [data-k="p:karina"]').click(); await p.locator('.tasteForget').click();
@@ -402,4 +405,82 @@ test('#3115 5.1 찾아서 담기: 손님은 가입 창으로 잇고 서버를 �
     assert.deepEqual(dev.errors, [], width + ': 화면 오류 0');
     await dev.ctx.close();
   }
+});
+
+// ---------- 담기 창(확정 디자인 v7.12) ----------
+const until = (p, f, a) => p.waitForFunction(f, a, { timeout: 15000 });
+const typed = async (p, url) => { await p.locator('#address').fill(url); await until(p, () => !document.getElementById('whole').disabled && !document.getElementById('tap').disabled); };
+const film = (id) => 'https://www.youtube.com/watch?v=' + id;
+const box = (p, sel) => p.locator(sel).evaluate((e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; });
+
+test('#3213 담기 창: 빈 화면 가운데의 링크 칸 → 나란한 두 단추 → 느낌과 한 줄, 새 트리와 있던 트리에 담고 새로 고쳐도 남는다', opts, async (t) => {
+  const { server, browser } = await start(t);
+  for (const width of [390, 1366]) {
+    const dev = await device(browser, server.origin, { width }), p = dev.p, state = freshState(), name = '새로 담는 트리 ' + width; wire(dev, state); await go51(dev);
+    await openComposer(p);
+    assert.equal(await p.evaluate(() => document.getElementById('composer').classList.contains('empty')), true);
+    const card = await box(p, '#urlBox'), room = await box(p, '#scene'); assert.ok(Math.abs(card.x + card.w / 2 - width / 2) < 3 && card.y > room.y + room.h * 0.25 && card.y < room.y + room.h * 0.6, width + ' 링크 칸은 가운데 ' + JSON.stringify(card));
+    assert.deepEqual(await p.locator('#findRow > *').evaluateAll((l) => l.map((e) => e.innerText.trim())), ['유튜브에서 찾기', '틱톡에서 찾기', '북마크 가져오기', '유튜브 재생목록 가져오기']);
+    await p.locator('#person').fill(name); await typed(p, film('newTree' + width + (width < 1000 ? '1' : '')));
+    const a = await box(p, '#tap'), b = await box(p, '#whole'); assert.ok(Math.abs(a.y - b.y) < 1 && Math.abs(a.w - b.w) < 5 && b.x > a.x + a.w, width + ' 두 단추는 나란히 같은 크기'); assert.deepEqual([await p.locator('#tap').innerText(), await p.locator('#whole').innerText()], ['이 부분만', '영상 전체']);
+    assert.deepEqual([state.sceneCalls, state.searches], [[], []], '주소를 붙인 것만으로는 유튜브 찾기도 장면 후보도 부르지 않는다');
+    await p.locator('#tap').click(); await p.locator('#capFeel button').nth(2).click(); await p.locator('#memo').fill('첫 줄'); await audit(p, width + ' 느낌과 한 줄');
+    // 언제: 어제로 고쳐 담는다
+    await p.locator('#capRec').click(); await p.locator('#record[open]').waitFor(); await p.locator('#record .rcDays button').nth(1).click(); await p.locator('#record footer .yes').click(); await until(p, () => !document.getElementById('record').open); assert.match(await p.locator('#capRec').innerText(), /어제/);
+    await p.locator('#save').click(); await until(p, () => document.getElementById('detail').hidden && /담겼어요/.test(document.getElementById('toast').textContent)); assert.match(await p.locator('#doneText').innerText(), /트리 보기 1/);
+    // 같은 영상 전체는 한 번만. 창을 다시 열고 이름으로 고른 트리에서도 그렇다
+    await p.locator('#whole:not([disabled])').click(); await until(p, () => !document.getElementById('detail').hidden); await p.locator('#save').click(); await until(p, () => document.getElementById('detail').hidden);
+    await p.locator('#close').click(); await p.locator('#composer').waitFor({ state: 'hidden' }); await openComposer(p); await p.locator('#person').fill(name); await typed(p, film('newTree' + width + (width < 1000 ? '1' : '')));
+    await p.evaluate(() => { document.getElementById('toast').textContent = ''; }); await p.locator('#whole').click(); await until(p, () => /이미/.test(document.getElementById('toast').textContent));
+    await p.reload({ waitUntil: 'load' }); await ready(p);
+    const kept = await p.evaluate((name) => Store.trees.filter((x) => x.name === name).map((x) => x.moments.map((m) => [m.memo || '', m.shape || '', !!m.whole, m.at ? new Date(m.at).toDateString() === new Date(Date.now() - 864e5).toDateString() : null])), name);
+    assert.deepEqual(kept, [[['첫 줄', '물방울', false, true], ['', '', true, kept[0]?.[1]?.[3]]]], width + ' 새 트리 하나에 둘');
+    const doc = (await serverState(server)).trees.find((x) => x.title === name); assert.equal(JSON.stringify(doc).includes('첫 줄'), false, '적은 한 줄은 나만 보는 메모다'); assert.equal((await p.evaluate(async (id) => (await (await fetch('/api/trees/' + encodeURIComponent(id) + '/visibility')).json()).visibility, doc.id)), 'private', '처음 값은 나만 보기');
+    assert.deepEqual(dev.errors, []); await dev.ctx.close();
+  }
+});
+
+test('#3213 담기 창: 쇼츠는 세로 틀이고, 끌어다 놓은 영상이 담기며, 다른 창이 떠 있을 때와 재생기가 보일 때는 판을 띄우지 않는다', opts, async (t) => {
+  const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev; wire(dev, freshState()); await go51(dev);
+  const drag = (type, data, at = 'body') => p.evaluate(([type, data, at]) => { const d = new DataTransfer(); for (const k in data) d.setData(k, data[k]); const e = new DragEvent(type, { dataTransfer: d, bubbles: true, cancelable: true }); document.querySelector(at).dispatchEvent(e); return [document.documentElement.classList.contains('ltDrop'), e.defaultPrevented]; }, [type, data, at]);
+  const link = { 'text/uri-list': 'https://www.youtube.com/shorts/dropShort01' }, pic = { 'text/html': '<img src="https://i.ytimg.com/vi/dropPict001/hqdefault.jpg">' };
+  assert.deepEqual(await drag('dragover', { 'text/plain': '그냥 글' }), [false, false]); assert.deepEqual(await drag('dragover', link), [true, true]);
+  assert.match(await p.evaluate(() => getComputedStyle(document.body, '::after').content), /여기에 놓으면 영상이 담겨요/);
+  assert.deepEqual(await drag('drop', link), [false, true]); await until(p, () => Composer.on && document.getElementById('screen').dataset.tall === '1' && !!document.querySelector('#screen iframe'));
+  const tall = await box(p, '#screen'); assert.ok(tall.h > tall.w * 1.7 && tall.w >= 200, JSON.stringify(tall));
+  await until(p, () => !document.getElementById('whole').disabled); assert.deepEqual(await drag('dragover', pic), [false, true], '재생기 위에는 판을 올리지 않는다'); await drag('drop', pic); await until(p, () => document.querySelector('#screen iframe')?.src.includes('dropPict001') || decks[0].id === 'dropPict001');
+  await p.locator('#close').click(); await p.locator('#composer').waitFor({ state: 'hidden' }); await p.evaluate(() => Bring.open()); assert.deepEqual(await drag('dragover', link), [false, false], '다른 창이 떠 있으면 받지 않는다'); await drag('drop', link); assert.equal(await p.evaluate(() => Composer.on), false);
+  assert.deepEqual(dev.errors, []);
+});
+
+test('#3213 손님이 담다가 로그인하고 돌아와도 담은 구간 · 느낌 · 한 줄이 그대로이고 두 번 담기지 않는다', opts, async (t) => {
+  const { server, browser } = await start(t), g = await page(browser, server.origin, { width: 390, lang: 'ko' }), { p } = g;
+  await g.go('/v51/'); await p.waitForFunction(() => document.documentElement.classList.contains('up')); await p.evaluate(() => Composer.open()); await typed(p, film('guestFilm01'));
+  await p.locator('#tap').click(); await p.locator('#capFeel button').first().click(); await p.locator('#memo').fill('손님의 한 줄'); const cut = await p.evaluate(() => [draft.start, draft.hit, draft.end]); await p.locator('#save').click(); await until(p, () => document.getElementById('detail').hidden);
+  assert.equal(await p.evaluate(() => Store.draft().moments.length), 1); await p.locator('#done').click(); await until(p, () => location.pathname === '/v51/new' && !!TreePage.tree);
+  await p.evaluate(() => LT.login()); await p.locator('#join [data-who]').first().click(); await ready(p); await until(p, () => Store.trees.length === 1);
+  const rows = () => p.evaluate(async () => { await Store.load(); return Store.trees.map((x) => x.moments.map((m) => [m.start, m.hit, m.end, m.shape, m.memo])); }); assert.deepEqual(await rows(), [[[...cut, '하트', '손님의 한 줄']]]);
+  await p.reload({ waitUntil: 'load' }); await ready(p); assert.deepEqual(await rows(), [[[...cut, '하트', '손님의 한 줄']]]); assert.deepEqual(g.errors || [], []); await g.ctx.close();
+});
+
+test('#3213 대문의 안내: 친구를 누른 뒤 링크 칸 [여기 붙여넣기] → [눌러서 담기] → 담으면 다시 나오지 않는다', opts, async (t) => {
+  const { server, browser } = await start(t), g = await page(browser, server.origin, { width: 1366, lang: 'ko' }), { p } = g, say = () => p.evaluate(() => { const e = document.querySelector('.hwTip.on .hwSay'); return e && e.style.visibility !== 'hidden' ? e.textContent : ''; });
+  await g.go('/v51/'); await p.waitForFunction(() => document.documentElement.classList.contains('up')); const door = (sel) => p.locator('#door').locator(sel); await door('.buddy').first().waitFor(); await p.waitForTimeout(700); assert.equal(await say(), '');
+  await door('.buddy').first().click(); await until(p, () => location.pathname === '/v51/play'); assert.equal(await say(), ''); await p.evaluate(() => LT.go('/')); await until(p, () => document.querySelector('.hwTip.on .hwSay')?.textContent === '여기 붙여넣기');
+  const near = await p.evaluate(() => { const a = document.querySelector('.hwSay').getBoundingClientRect(), b = document.getElementById('door').shadowRoot.querySelector('#first input').getBoundingClientRect(); return Math.abs(a.x + a.width / 2 - b.x - b.width / 2) < 40 && (Math.abs(a.bottom - b.top) < 14 || Math.abs(a.top - b.bottom) < 14); }); assert.equal(near, true);
+  await door('#first input').fill(film('doorStep001')); await until(p, () => document.querySelector('.hwTip.on .hwSay')?.textContent === '눌러서 담기');
+  await door('#first button').first().click(); await until(p, () => Composer.on && !document.querySelector('.hwTip.on')); await p.locator('#close').click(); await until(p, () => !Composer.on); await p.waitForTimeout(800); assert.equal(await say(), '', '한 번 끝내면 다시 나오지 않는다');
+  await door('.buddy').first().click(); await until(p, () => location.pathname === '/v51/play'); await p.evaluate(() => LT.go('/')); await p.waitForTimeout(900); assert.equal(await say(), ''); await g.ctx.close();
+});
+
+test('#3213 심기: 느낌 다섯 색과 두 단추. 처음은 나만 보기이고 [모두에게 공개]를 누른 때만 공개되며, 같은 것을 두 번 심지 않는다', opts, async (t) => {
+  const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 390 }), { p } = dev; await go51(dev);
+  const plant = (name) => p.evaluate((name) => { const tree = { name, kind: 'basic', skin: 'love', characterId: 'laugh', moments: ['하트', '별', '물방울', '멋짐', '귀여움', ''].map((shape, i) => ({ momentKey: newKey(), id: 'plantFilm0' + i, start: 3, hit: 5, end: 9, note: '', memo: '', shape, whole: false, out: false, videoTitle: '순간 ' + i })) }; Planting.start(tree, async () => { const { key } = await account.save({ name, kind: 'basic', skin: 'love', moments: tree.moments }); await Store.load(); return key; }); }, name);
+  const seen = (name) => p.evaluate(async (name) => { await Store.load(); const l = Store.trees.filter((x) => x.name === name); return [l.length, l.length ? (await (await fetch('/api/trees/' + encodeURIComponent(l[0].key) + '/visibility')).json()).visibility : '']; }, name), acts = p.locator('#plantActs button');
+  await plant('나만 심기'); await acts.nth(1).waitFor(); assert.deepEqual(await acts.allTextContents(), ['나의 공간으로', '모두에게 공개']);
+  assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('#carrier svg:not(.roots) path')].map((e) => e.getAttribute('stroke'))), ['#ff98be', '#ffb454', '#8aceff', '#c3a3ff', '#7fd69a', '#8fbf78']);
+  await p.waitForTimeout(2300); await acts.first().click(); await until(p, () => document.getElementById('planting').hidden); assert.deepEqual(await seen('나만 심기'), [1, 'private']);
+  await plant('나만 심기'); await until(p, () => location.pathname === '/v51/tree' && !!TreePage.tree); assert.deepEqual(await seen('나만 심기'), [1, 'private'], '이미 심은 것은 그 트리로 간다');
+  await dev.go('/v51/'); await ready(p); await plant('모두 심기'); await acts.nth(1).waitFor(); await p.waitForTimeout(2300); await acts.nth(1).click(); await until(p, () => /둘러보기에 보여요/.test(document.getElementById('toast').textContent)); assert.deepEqual(await seen('모두 심기'), [1, 'public']);
+  assert.deepEqual(dev.errors, []);
 });

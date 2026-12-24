@@ -1724,7 +1724,7 @@ test('#3113 4.1 가지·긴 한마디·소수 구간을 5 에서 고쳐도 고�
     lineNotes: [lineBy.get('line-a').note, lineBy.get('line-b').note],
     lineShown: lineEx?.looks?.shown,
     lineMemo: lineEx?.moments?.['line-b']?.memo,
-    limits: [sentence(html), memoBox(html), sentence(html51), memoBox(html51), !compose.includes('.slice(0,44)') && !compose.includes('.slice(0,160)'), !paper.includes('maxLength=160')]
+    limits: [sentence(html), memoBox(html), memoBox(html51), !compose.includes('.slice(0,44)') && !compose.includes('.slice(0,160)'), !paper.includes('maxLength=160')]
   }, {
     note300, note500: edited, noteShort: '셋째',
     parents: [['keep-root', null], ['keep-a', 'keep-root'], ['keep-c', 'keep-root'], ['keep-vimeo', 'keep-root'], ['keep-new11', 'keep-root']],
@@ -1746,7 +1746,7 @@ test('#3113 4.1 가지·긴 한마디·소수 구간을 5 에서 고쳐도 고�
     lineNotes: ['앞자리', '뒷자리'],
     lineShown: undefined,
     lineMemo: memoEdited,
-    limits: [true, true, true, true, true, true]
+    limits: [true, true, true, true, true]
   });
 });
 

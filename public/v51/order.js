@@ -59,15 +59,16 @@ const Order51=(()=>{
  }
  // 담은 날은 비스듬한 빨간 도장으로 찍힌다. 막 담은 순간이면 한 번 쿵(확정 디자인 v7.12 stamp.js).
  const inked=new Set(),short=ms=>{const d=new Date(ms),z=n=>String(n).padStart(2,'0');return String(d.getFullYear()).slice(2)+'.'+z(d.getMonth()+1)+'.'+z(d.getDate())};
- function stamp(m){
-  when.hidden=!m.at;if(when.hidden)return;
-  when.replaceChildren(el('b','',T('thatDay')),el('span','',short(m.at)));when.setAttribute('role','img');when.title=when.ariaLabel=T('thatDay')+' · '+day(m.at);
-  if(Date.now()-Math.max(m.at,m.put||0)<20000&&!inked.has(m.momentKey)&&!reduced()){when.classList.remove('thud');void when.offsetWidth;when.classList.add('thud')}inked.add(m.momentKey)
+ // 날짜를 고르지 않고 오늘 더 담은 순간은 서버가 적어 둔 담은 때(put)로 찍는다. 이 때는 주인에게만 온다.
+ function stamp(t,m){
+  const at=m.at||(typeof Newly==='object'&&Newly.of(t).includes(t.moments.indexOf(m))?m.put:0);when.hidden=!at;if(when.hidden)return;
+  when.replaceChildren(el('b','',T('thatDay')),el('span','',short(at)));when.setAttribute('role','img');when.title=when.ariaLabel=T('thatDay')+' · '+day(at);
+  if(Date.now()-Math.max(at,m.put||0)<20000&&!inked.has(m.momentKey)&&!reduced()){when.classList.remove('thud');void when.offsetWidth;when.classList.add('thud')}inked.add(m.momentKey)
  }
  function paint(t,m,tried){
   const k=mood(m),mine=own(t),w=way(t),some=able(t);
   if(from&&!menu?.isConnected)shut();
-  stamp(m);
+  stamp(t,m);
   feel.hidden=!mine&&k===NONE;feel.disabled=!mine;feel.classList.toggle('none',k===NONE);
   feel.replaceChildren(...(k<NONE?[dot(k),feelName(k)]:[T('feelPick')]));feel.ariaLabel=mine?LT.list(T('feelPick'),k<NONE?feelName(k):''):feelName(k);
   if(mine)feel.setAttribute('aria-expanded',String(from===feel));else feel.removeAttribute('aria-expanded');
