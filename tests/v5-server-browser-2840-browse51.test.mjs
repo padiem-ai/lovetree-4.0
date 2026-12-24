@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { startV5Server, SITE, REQUIRE, device, launchV5BrowserWithYouTubeFake } from './helpers/v5-server-2840.mjs';
+import { startV5Server, SITE, REQUIRE, device, launchV5BrowserWithYouTubeFake, auditHitOwners } from './helpers/v5-server-2840.mjs';
 import { listData, mockLists } from './helpers/v51-lists.mjs';
 
 let chromium, skip = false;
@@ -135,5 +135,72 @@ test('#3213 24-1 · 30 순간 목록의 모든 기간 · 이번 주 · 오늘 1 
   await dev.ctx.route('**/api/community/ranks*', (r) => r.fulfill({ status: 500, json: { error: { code: 'test_failure' } } }));
   await dev.go('/v51/moments'); await p.locator('#mmGrid .mCard').nth(3).waitFor({ timeout: 20000 });
   assert.equal(await p.locator('#mmGrid .rkN').count(), 0, '못 읽은 순위를 지어내지 않는다');
+  assert.deepEqual(dev.errors, []);
+});
+
+// ---------- #3213 25 · 29: 릴과 사람 화면 ----------
+test('#3213 25 릴: 어떤 판도 재생기를 덮지 않고, 재생기는 200×200 이상이며 위에 아무것도 없고, 넘겨도 영상 칸이 그대로다(320 · 360 · 390 · 768 · 844 · 1024 · 1366)', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  const data = listData({ trees: 12 }); data.forEach((x, i) => x.moments.forEach((m, j) => { m.tall = (i + j) % 2 === 1; }));
+  Object.assign(data[4].moments[4], { hearts: 100 });      // 둘러보기 자료에는 없고 순위에만 있는 순간
+  const dev = await device(browser, server.origin, { width: 1366 }), { p } = dev; await mockLists(dev.ctx, data);
+  await dev.ctx.route(/\/moments\/[^/]+\/comments/, (r) => r.fulfill({ json: { comments: [] } }));
+  const box = (q) => p.evaluate((q) => { const r = document.querySelector(q).getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height, b: r.bottom, r: r.right }; }, q);
+  const bare = () => p.evaluate(() => { const r = document.getElementById('rlSlot').getBoundingClientRect(), slot = document.getElementById('rlSlot'); return [[.02, .02], [.5, .02], [.98, .02], [.02, .5], [.5, .5], [.98, .5], [.02, .98], [.5, .98], [.98, .98]].map(([x, y]) => document.elementFromPoint(r.x + r.width * x, r.y + r.height * y)).filter((e) => !slot.contains(e)).map((e) => e ? e.id || e.className || e.tagName : '화면 밖'); });
+  for (const [w, h] of [[320, 640], [360, 740], [390, 844], [768, 1024], [844, 390], [1024, 768], [1366, 900]]) {
+    await p.setViewportSize({ width: w, height: h });
+    await dev.go('/v51/moments'); await p.locator('#mmGrid .mCard').nth(3).waitFor({ timeout: 20000 });
+    await p.locator('#mmGrid .mCard').first().click(); await p.locator('#rlSlot iframe').waitFor({ timeout: 15000 });
+    assert.equal(await p.evaluate(() => Reel.now.m.momentKey), 'mo-4-4', w + ': 순위에서만 온 순간도 릴에서 이어 본다');
+    assert.ok(await p.evaluate(() => Reel.list.length) > 10);
+    const stages = [];
+    for (const step of [0, 1]) {
+      if (step) { await p.waitForTimeout(450); const was = await p.evaluate(() => document.getElementById('rlCard').classList.contains('tall')); for (let i = 0; i < 6 && await p.evaluate((was) => document.getElementById('rlCard').classList.contains('tall') === was, was); i++) { await p.evaluate(() => document.getElementById('rlDown').click()); await p.waitForTimeout(450); } }
+      const tag = w + '×' + h + (await p.evaluate(() => document.getElementById('rlCard').classList.contains('tall')) ? ' 세로' : ' 가로'), slot = await box('#rlSlot'); stages.push(await box('#rlStage'));
+      assert.ok(slot.w >= 199.5 && slot.h >= 199.5, tag + ': 재생기 ' + JSON.stringify(slot)); assert.deepEqual(await bare(), [], tag + ': 재생기 위에 아무것도 없다');
+      const hits = await p.evaluate(auditHitOwners, { within: '#reel' }); assert.deepEqual([hits.small, hits.misses, hits.overlaps.filter((x) => !/신고 · 차단/.test(x.a + x.b))], [[], [], []], tag + ': 누름 칸');
+      if (w === 1366) { await p.locator('#rlInfo').hover(); assert.deepEqual((await p.evaluate(auditHitOwners, { within: '#rlTop' })).misses, [], tag + ': 마우스를 올려도 누름 칸이 그대로다'); await p.mouse.move(0, 0); }
+      for (const [b, name] of [['rl_talk', '댓글'], ['rl_add', '담기'], ['rlWho', '이름'], ['rlRange', '범위'], ['rlInfo', '정보']]) {
+        await p.evaluate((b) => document.getElementById(b).click(), b); await p.waitForFunction(() => !document.getElementById('rlPanel').hidden);
+        const s = await box('#rlSlot'), n = await box('#rlPanel');
+        assert.ok(s.w >= 199.5 && s.h >= 199.5, tag + ' ' + name + ': 재생기 ' + JSON.stringify(s));
+        assert.ok(n.y >= s.b - 1 || n.x >= s.r - 1, tag + ' ' + name + ': 판이 재생기를 덮지 않는다 ' + JSON.stringify([s, n])); assert.deepEqual(await bare(), [], tag + ' ' + name + ': 재생기 위');
+        assert.ok(n.h >= 180 && n.b <= h + 1, tag + ' ' + name + ': 판 ' + JSON.stringify(n));
+        await p.evaluate(() => document.querySelector('#rlPanel header button').click());
+      }
+    }
+    if (w === 390 || w >= 1024) assert.deepEqual(stages[0], stages[1], w + ': 가로와 세로의 영상 칸이 같다');
+  }
+  // 남의 트리도 공유 창에서 연다. 여는 것만으로는 링크를 만들지 않는다
+  const made = []; p.on('request', (r) => { if (r.method() !== 'GET' && /shares|visibility/.test(r.url())) made.push(r.url()); });
+  await p.locator('#rl_share').click(); await p.waitForFunction(() => document.getElementById('share').open, null, { timeout: 8000 });
+  assert.equal(await p.locator('#shareName').textContent(), await p.evaluate(() => Reel.now.t.name)); assert.deepEqual(made, []);
+  assert.equal(await p.evaluate(() => Reel.film.playing()), false, '공유 창이 떠 있는 동안 쉰다');
+  assert.deepEqual(dev.errors, []);
+});
+
+test('#3213 28 · 29 러비 한 사람과 사람 화면: 카드 · 차례 · 넘기는 단추가 디자인과 같고 320~1366 에서 넘치지 않으며, 빠진 사람이 없으면 수를 적지 않는다', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  const data = listData({ trees: 12 }), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev; await mockLists(dev.ctx, data);
+  data[9].moments.push({ ...data[4].moments[4], id: 'mo-9-same', at: '2026-12-01T00:00:00.000Z', note: '카리나 다시 담은 순간' });      // 같은 영상의 같은 자리를 둘이 담았다
+  let falls = 0; await dev.ctx.route(/\/api\/v5\/people\?/, (r) => r.fulfill({ json: { person: 'karina', on: false, fallsToday: falls, collectors: [] } }));
+  const ready = () => p.waitForFunction(() => document.querySelectorAll('#pnRail .pnCard').length > 1 && document.getElementById('pnCollect').hasAttribute('aria-pressed'), null, { timeout: 20000 });
+  for (const [w, h] of [[320, 640], [390, 844], [768, 1024], [1366, 900]]) {
+    await p.setViewportSize({ width: w, height: h }); await dev.go('/v51/p/karina'); await ready();
+    const got = await p.evaluate(() => { const b = (id) => document.getElementById(id).getBoundingClientRect(), e = document.getElementById('personPage'); return { over: e.scrollWidth - e.clientWidth, gap: b('pnCollect').left - b('pnName').right, stage: [b('pnStage').left, innerWidth - b('pnStage').right], falls: document.getElementById('pnFalls').textContent, bars: document.querySelectorAll('#pnRail .mBar').length, cards: document.querySelectorAll('#pnRail .pnCard').length, pile: document.querySelectorAll('#pnTrees .vCard.pile').length }; });
+    assert.ok(got.over <= 0, w + ': 넘침 ' + got.over); assert.ok(got.gap >= 0 && got.gap < 14, w + ': 모으기는 이름 바로 옆 ' + got.gap); assert.equal(got.falls, '', w + ': 0 명이면 적지 않는다');
+    if (w <= 760) assert.deepEqual(got.stage, [0, 0], w + ': 영상이 화면 폭을 채운다'); assert.equal(got.bars, got.cards); assert.ok(got.pile > 0);
+    const hits = await p.evaluate(auditHitOwners, { within: '#personPage' }); assert.deepEqual(hits.small, [], w + ': 누름 칸 44');
+  }
+  assert.deepEqual(await p.locator('#pnSort button').allTextContents(), ['최신', '많이 담긴']);
+  const at = Object.fromEntries(data.flatMap((x) => x.moments.map((m) => [m.id, m.at]))), keys = () => p.locator('#pnRail .pnCard').evaluateAll((l) => l.map((e) => e.dataset.k)), was = await keys();
+  assert.deepEqual(was, was.slice().sort((a, b) => (at[a] < at[b] ? 1 : -1)), '처음은 최신');
+  await p.locator('#pnTrees .railGo.next').click(); await p.waitForFunction(() => document.querySelector('#pnTrees .rail').scrollLeft > 100 && !document.querySelector('#pnTrees .railGo.prev').hidden, null, { timeout: 5000 });
+  await p.locator('#pnSort button').nth(1).click(); assert.equal(await p.locator('#pnSort button').nth(1).getAttribute('aria-pressed'), 'true'); assert.ok(['mo-4-4', 'mo-9-same'].includes((await keys())[0]), '둘이 담은 자리가 맨 앞');
+  falls = 2; await p.locator('#pnFall').click(); await p.waitForFunction(() => document.getElementById('pnFalls').textContent === '오늘 빠진 사람 2', null, { timeout: 8000 });
   assert.deepEqual(dev.errors, []);
 });
