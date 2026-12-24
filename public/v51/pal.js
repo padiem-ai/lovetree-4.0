@@ -115,7 +115,8 @@ export const Pal=(()=>{
  const flash=n=>{const c=getComputedStyle(n).borderRadius;n.animate([{boxShadow:'0 0 0 0 #ffd21f00'},{boxShadow:'0 0 0 7px #ffd21fcc',borderRadius:c},{boxShadow:'0 0 0 0 #ffd21f00'}],{duration:760,iterations:3})};
  let turn=0;
  function poke(){
-  if(drag||!host||!TreePage.tree)return;if(undo){stop();shut();return}
+  if(drag||!host||!TreePage.tree||me.style.opacity==='0')return;      // 자리를 잡기 전에는 말하지 않는다
+  if(undo){stop();shut();return}
   if(!bub.hidden&&!bub.classList.contains('wink')){shut();turn++;return}      // 말하고 있을 때 누르면 말이 사라진다
   const all=lines(),mine0=++turn;step=(step+1)%all.length;if(all[step][4])invited=idOf();seen(id,true);dress();shut();
   {const r=btn.getBoundingClientRect();Sound.pop(step+2,r.left+r.width/2)}
@@ -187,7 +188,7 @@ export const Pal=(()=>{
   if(undo&&!held[0].n.isConnected)stop();
   if(!layer)make();strip(h.lime?.box);host=h;id=sid;mode=m;if(layer.parentNode!==h)h.append(layer);else if(h.lastElementChild!==layer)h.append(layer);
   const w=layer.clientWidth+'x'+layer.clientHeight,t=TreePage.tree,k=[sid,m,t.key||t.given||t.name,w].join('|');
-  if(k!==mark){const fresh=mark.split('|').slice(0,3).join()!==k.split('|').slice(0,3).join();mark=k;if(undo)stop();if(fresh){step=-1;pin=null;shut();me.style.opacity=0;born=performance.now()+6500}size();clearTimeout(hiding);hiding=setTimeout(()=>{if(!layer.isConnected)return;dress();go(bub.hidden&&home()||free(fresh?[layer.clientWidth*.12,layer.clientHeight*.9]:[x+S/2,y+S/2]),true);me.style.opacity=1;walk=performance.now()+9000;if(fresh)setTimeout(hi,700)},fresh?480:60)}
+  if(k!==mark){const fresh=mark.split('|').slice(0,3).join()!==k.split('|').slice(0,3).join();mark=k;if(undo)stop();if(fresh){step=-1;pin=null;shut();me.style.opacity=0;born=performance.now()+6500}size();clearTimeout(hiding);hiding=setTimeout(()=>{if(!layer.isConnected)return;dress();shut();go(bub.hidden&&home()||free(fresh?[layer.clientWidth*.12,layer.clientHeight*.9]:[x+S/2,y+S/2]),true);me.style.opacity=1;walk=performance.now()+9000;if(fresh)setTimeout(hi,700)},fresh?480:60)}
  }
  // 화면을 밀었을 때 글자를 가리지 않는 가까운 빈 곳으로
  const dodge=()=>{if(layer?.isConnected&&!home()&&over(x,y,rects())>S*S*.1){shut();go(free([x+S/2,y+S/2]))}};
