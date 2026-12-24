@@ -799,7 +799,7 @@ test('#3063 v6.26 덜 열렸을 때 누른 메뉴: 마지막 하나만 다 열�
   for (const width of [390, 1366]) {
     const me = await device(browser, server.origin, { width }), tag = width + ': ';
     let r = await early(me, press('games'));
-    assert.deepEqual([r.mid.path, r.end.path], ['/v51/', '/v51/door'], tag + '[놀이]는 다 열린 뒤');
+    assert.deepEqual([r.mid.path, r.end.path], ['/v51/', '/v51/play'], tag + '[놀이]는 다 열린 뒤');
     r = await early(me, press('games', 'add', 'space'));
     assert.deepEqual([r.end.path, r.end.opened], ['/v51/space', 0], tag + '여러 개면 마지막 [나의 공간]만');
     r = await early(me, press('add', 'add'));

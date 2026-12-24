@@ -194,43 +194,44 @@ export function createRateLimiter({now=()=>Date.now(),windowMs=60_000,message='�
       else{hits.delete(key);windows.delete(key);}
     }
   }
-  function memoryRate(key,limit,customMessage,span){
+  function memoryRate(key,limit,customMessage,span,cost){
     prune();
     const at=now(),start=Math.floor(at/span)*span;
     let list=hits.get(key);
     if(!list||windows.get(key)!==span||!list.length||list[0]<start){
       list=[];hits.set(key,list);windows.set(key,span);
     }
-    if(list.length>=limit){
+    if(list.length+cost>limit){
       const retryAfterSeconds=Math.max(1,Math.ceil((start+span-at)/1000));
       throw new ApiError(429,'rate_limited',customMessage,{retryAfterSeconds});
     }
-    list.push(at);
+    for(let n=0;n<cost;n+=1)list.push(at);
   }
-  function rate(key,limit,customMessage=message,span=windowMs){
+  // cost: 한 번의 요청이 여러 개를 물으면 그 수만큼 센다(#3135).
+  function rate(key,limit,customMessage=message,span=windowMs,cost=1){
     const scopedKey=span===windowMs?key:`${key}\0${span}`;
     if(store?.rate){
-      return Promise.resolve(store.rate({key:scopedKey.replaceAll('\0','|'),limit,windowMs:span,message:customMessage})).catch(error=>{
+      return Promise.resolve(store.rate({key:scopedKey.replaceAll('\0','|'),limit,windowMs:span,message:customMessage,cost})).catch(error=>{
         if(error instanceof ApiError)throw error;
         throw new ApiError(503,'rate_limit_unavailable','요청 수 확인을 잠시 할 수 없어요.');
       });
     }
-    memoryRate(scopedKey,limit,customMessage,span);
+    memoryRate(scopedKey,limit,customMessage,span,cost);
   }
-  async function rateWindows(key,specs,customMessage=message){
-    for(const spec of specs)await rate(key,spec.limit,customMessage,spec.windowMs);
+  async function rateWindows(key,specs,customMessage=message,cost=1){
+    for(const spec of specs)await rate(key,spec.limit,customMessage,spec.windowMs,cost);
   }
   return {rate,rateWindows,prune,hits};
 }
 
-export async function rateRequest(limiter,{productId,scope,subjectId,clientIp=null,account,ip=[],accountWindows=account,ipWindows=ip,message}={}){
+export async function rateRequest(limiter,{productId,scope,subjectId,clientIp=null,account,ip=[],accountWindows=account,ipWindows=ip,message,cost=1}={}){
   if(!limiter)return;
   const base=`${productId}\0${scope}`;
   // 로그인한 쓰기는 계정별로 센다. 같은 네트워크의 다른 계정까지 묶지 않는다.
   if(typeof subjectId==='string'&&subjectId){
-    await limiter.rateWindows(`${base}\0account\0${subjectId}`,accountWindows,message);
+    await limiter.rateWindows(`${base}\0account\0${subjectId}`,accountWindows,message,cost);
   }else if(clientIp){
     // 계정 확인 전 요청만 프록시가 확인한 IP로 센다.
-    await limiter.rateWindows(`${base}\0ip\0${clientIp}`,ipWindows,message);
+    await limiter.rateWindows(`${base}\0ip\0${clientIp}`,ipWindows,message,cost);
   }
 }

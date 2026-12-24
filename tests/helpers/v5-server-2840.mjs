@@ -49,7 +49,7 @@ import { createAgreementService, createAgreementHandler } from '../../server/agr
 const PRODUCT = 'lovetree';
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.jpg': 'image/jpeg' };
 // #3063 M0: 5.1 미리 보기(/v51/)도 /v5/ 와 같은 쪽(index.html)과 화면 주소 규칙을 쓴다.
-const V5_PAGES = /^\/(?:v5|v51)\/(door|space|tree|new|result|room|mix|moments|reel|trees|lovees|rank|find|lovee|story)\/?$|^\/(?:v5|v51)\/p\/[A-Za-z0-9_-]{1,24}\/?$/;
+const V5_PAGES = /^\/(?:v5|v51)\/(door|space|tree|new|result|room|mix|moments|reel|trees|lovees|rank|find|play|lovee|story)\/?$|^\/(?:v5|v51)\/p\/[A-Za-z0-9_-]{1,24}\/?$/;
 // 시험 서버 주소는 Chromium 이 막는 포트(6000·6665~6669·10080 등)를 피해 연다 — Windows 동적 포트가 그 사이에 걸리면 ERR_UNSAFE_PORT 가 난다.
 const SAFE_PORT_MIN = 41000;
 const SAFE_PORT_MAX = 49999;
@@ -265,9 +265,10 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
       if (path === '/api/public/moments' && !realFeed) {
         // 4.x 처럼 shareId 를 주면 그 공개 트리의 순간만 준다.
         const only = url.searchParams.get('shareId');
-        const items = only ? moments.filter((m) => m.shareId === only) : moments.filter((m) => !m.feedHidden);
-        calls.push({ path, shareId: only || '' });
-        return send(res, 200, { items, total: items.length, groups: [] });
+        const many = url.searchParams.get('shareIds')?.split(',');
+        const items = many ? many.flatMap((id) => moments.filter((m) => m.shareId === id)) : only ? moments.filter((m) => m.shareId === only) : moments.filter((m) => !m.feedHidden);
+        calls.push({ path, shareId: only || '', ...(many ? { shareIds: many } : {}) });
+        return send(res, 200, many ? { items, each: Number(url.searchParams.get('each')) } : { items, total: items.length, groups: [] });
       }
       // #2828 사람 목록: 넘긴 고정 목록을 그대로 준다(null 이면 이 길이 없는 옛 서버처럼 404).
       if (path === '/api/community/people' && !realFeed) return people ? send(res, 200, { items: people, nextCursor: null, counts: { people: people.length } }) : send(res, 404, { error: { code: 'not_found' } });
@@ -512,7 +513,7 @@ export async function heroGuest(browser, origin, width, path = '/v5/') {
   const p = await ctx.newPage(); const errors = []; p.on('pageerror', (e) => errors.push(String(e)));
   await p.goto(origin + path, { waitUntil: 'load' });
   // #3063: 5.1 의 손님 첫 화면은 배너 홈이 아니라 대문이다.
-  if (path.startsWith('/v51/')) await p.waitForFunction(() => { const d = document.getElementById('door'); return !d.hidden && d.classList.contains('front') && !!d.shadowRoot?.querySelector('#playGrid .playCard'); }, null, { timeout: 25000 });
+  if (path.startsWith('/v51/')) await p.waitForFunction(() => { const d = document.getElementById('door'); return !d.hidden && d.classList.contains('front') && !!d.shadowRoot?.querySelector('#piles .pile'); }, null, { timeout: 25000 });
   else await p.waitForFunction(() => { const h = document.querySelector('#todayHero h1'); return h && h.textContent.trim().length > 0 && !document.getElementById('heroSlot').hidden && !document.getElementById('todayHero').hidden; }, null, { timeout: 25000 });
   await p.waitForTimeout(250);
   return { ctx, p, errors };
@@ -1235,7 +1236,7 @@ export async function bringPage(browser, server, { width = 1366 } = {}) {
   await dev.p.waitForFunction(() => Store.nick && !document.getElementById('space').hidden);
   return dev;
 }
-export const giveFile = async (p, f) => { await p.locator('#bringGo').click(); await p.locator('#bring input[type=file]').setInputFiles(f); await p.locator('#bring :is(.brGo,.brWhy:not([hidden]))').first().waitFor(); };
+export const giveFile = async (p, f) => { await p.locator('#spMore').click(); await p.locator('#bringGo').click(); await p.locator('#bring input[type=file]').setInputFiles(f); await p.locator('#bring :is(.brGo,.brWhy:not([hidden]))').first().waitFor(); };
 export const bringText = (p) => p.evaluate(() => document.getElementById('bring').innerText);
 export const serverTrees = async (server) => (await (await fetch(server.origin + '/api/workspace?features=bound-writes,delta-writes', { headers: { cookie: 'lt5test=subject-a' } })).json()).state?.trees || [];
 

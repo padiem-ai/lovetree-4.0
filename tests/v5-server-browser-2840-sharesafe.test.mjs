@@ -256,7 +256,7 @@ test('#3135 차단된 공유 링크 화면: 양쪽 모두 한 가지 말, 못 �
         tree: typeof TreePage === 'object' && TreePage.tree ? TreePage.tree.key : null
       };
     });
-    assert.equal(retry.title, '볼 수 없는 트리예요. 잠시 뒤 다시 시도해 주세요.', width + ': 못 읽으면 열지 않는다');
+    assert.equal(retry.title, '트리를 열 수 없어요', width + ': 못 읽은 것은 볼 수 없는 트리라고 하지 않는다');
     assert.equal(retry.hidden, false, width + ': [다시 시도]를 보인다');
     assert.equal(retry.text, '다시 시도');
     assert.ok(retry.h >= 43.6 && retry.w >= 43.6, width + ': 다시 시도 칸 44px ' + retry.w + 'x' + retry.h);
@@ -295,36 +295,28 @@ test('#3135 5.1 나의 공간: 내 트리마다 공개·나만 보기, 못 읽�
     const writes = [];
     server.visibilityRepo.set = async (...args) => { writes.push(args); return baseSet(...args); };
     await dev.go('/v51/space');
-    await p.waitForFunction(() => !document.getElementById('space').hidden && document.querySelectorAll('#plots .plot[data-key] .spVis').length >= 2, null, { timeout: 20000 });
+    await p.waitForFunction(() => !document.getElementById('space').hidden && document.querySelectorAll('#plots .plot[data-key][data-vis]').length >= 2, null, { timeout: 20000 });
     const badges = await p.evaluate(({ priv, pub }) => {
-      const read = (key) => { const b = document.querySelector('#plots .plot[data-key="' + key + '"] .spVis'); return b ? { text: b.textContent, vis: b.dataset.vis } : null; };
+      const read = (key) => { const b = document.querySelector('#plots .plot[data-key="' + key + '"]'); return b ? { lock: b.querySelector('strong > .lockMark')?.getAttribute('aria-label') || '', text: b.querySelector('.spVis')?.textContent || '', vis: b.dataset.vis } : null; };
       return { priv: read(priv), pub: read(pub), overflow: document.documentElement.scrollWidth - innerWidth };
     }, { priv, pub });
-    assert.deepEqual(badges.priv, { text: '나만 보기', vis: 'private' }, width + ': 나만 보기 표시');
-    assert.deepEqual(badges.pub, { text: '모두에게 공개', vis: 'public' }, width + ': 공개 표시');
+    assert.deepEqual(badges.priv, { lock: '나만 보기', text: '', vis: 'private' }, width + ': 나만 보는 트리는 이름 앞에 자물쇠');
+    assert.deepEqual(badges.pub, { lock: '', text: '', vis: 'public' }, width + ': 공개인 트리에는 표시가 없다');
     assert.ok(badges.overflow <= 1, width + ': 나의 공간 넘침 0 ' + badges.overflow);
     assert.deepEqual(writes, [], width + ': 나의 공간은 공개 상태를 바꾸지 않는다');
     assert.equal((await server.visibilityRepo.get({ productId: 'lovetree', subjectId: 'subject-a', treeId: priv })).visibility, 'private');
     assert.equal((await server.visibilityRepo.get({ productId: 'lovetree', subjectId: 'subject-a', treeId: pub })).visibility, 'public');
-    // 책장 보기에도 같은 표시가 붙는다.
-    await p.locator('#spBar button', { hasText: '책장' }).click();
-    await p.waitForFunction(() => document.querySelectorAll('#spShelf .spBook[data-key] .spVis').length >= 2, null, { timeout: 10000 });
-    const shelf = await p.evaluate(({ priv, pub }) => {
-      const read = (key) => { const b = document.querySelector('#spShelf .spBook[data-key="' + key + '"] .spVis'); return b ? { text: b.textContent, vis: b.dataset.vis } : null; };
-      return { priv: read(priv), pub: read(pub) };
-    }, { priv, pub });
-    assert.deepEqual(shelf, { priv: { text: '나만 보기', vis: 'private' }, pub: { text: '모두에게 공개', vis: 'public' } }, width + ': 책장에도 표시');
     // 공개 상태를 읽지 못하면 나만 보기라고 하지 않고 '모른다'고 한다.
     const down = (route) => route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: { code: 'unavailable', message: '잠시 뒤 다시 시도해 주세요.' } }) });
     const matchesVisibility = (url) => url.pathname === '/api/trees/visibility';
     await p.route(matchesVisibility, down);
     await dev.go('/v51/space');
-    await p.waitForFunction(() => !document.getElementById('space').hidden && document.querySelectorAll('#plots .plot[data-key] .spVis').length >= 2, null, { timeout: 20000 });
+    await p.waitForFunction(() => !document.getElementById('space').hidden && document.querySelectorAll('#plots .plot[data-key][data-vis]').length >= 2, null, { timeout: 20000 });
     const unknown = await p.evaluate(({ priv, pub }) => {
-      const read = (key) => { const b = document.querySelector('#plots .plot[data-key="' + key + '"] .spVis'); return b ? { text: b.textContent, vis: b.dataset.vis } : null; };
+      const read = (key) => { const b = document.querySelector('#plots .plot[data-key="' + key + '"]'); return b ? { lock: b.querySelector('strong > .lockMark')?.getAttribute('aria-label') || '', text: b.querySelector('.spVis')?.textContent || '', vis: b.dataset.vis } : null; };
       return { priv: read(priv), pub: read(pub) };
     }, { priv, pub });
-    assert.deepEqual(unknown, { priv: { text: '공개 상태 모른다', vis: 'unknown' }, pub: { text: '공개 상태 모른다', vis: 'unknown' } }, width + ': 못 읽으면 모른다');
+    assert.deepEqual(unknown, { priv: { lock: '', text: '공개 상태 모른다', vis: 'unknown' }, pub: { lock: '', text: '공개 상태 모른다', vis: 'unknown' } }, width + ': 못 읽으면 모른다');
     await p.unroute(matchesVisibility, down);
     assert.deepEqual(writes, [], width + ': 못 읽어도 공개 상태를 바꾸지 않는다');
     assert.deepEqual(dev.errors, [], width + ': 화면 오류 0');
@@ -437,12 +429,12 @@ test('#3135 만드는 사이 창을 닫거나 다른 트리의 공유를 열어�
     await p.locator('#share [data-share=link]').click();
     await p.locator('#share [data-shut]').click();
     await p.evaluate(() => LT.go('/space'));
-    const badge = (k, text) => p.waitForFunction(([key, want]) => document.querySelector('#plots .plot[data-key="' + key + '"] .spVis')?.textContent === want, [k, text], { timeout: 15000 });
-    await badge(other, '나만 보기');
+    const badge = (k, text) => p.waitForFunction(([key, want]) => document.querySelector('#plots .plot[data-key="' + key + '"]')?.dataset.vis === want, [k, text], { timeout: 15000 });
+    await badge(other, 'private');
     release();
     await waitState(p, other, { visibility: 'public', active: 1 });
-    await badge(other, '모두에게 공개');
-    await badge(first, '모두에게 공개');
+    await badge(other, 'public');
+    await badge(first, 'public');
     await p.unroute(isShares, slow);
     // 3) 링크는 만들었는데 공개로 바꾸지 못하면 링크도 거둔다.
     const third = await saveTree(dev, { name: '공개 못 한 트리' });
@@ -536,5 +528,56 @@ test('#3192 메모를 담은 링크: 담지 못하면 주소를 보이지 않고
     await p.waitForFunction(() => !document.getElementById('share').classList.contains('busy') && !document.getElementById('shareBare').hidden && document.getElementById('shareMemoOff').hidden, null, { timeout: 15000 });
     assert.equal((await server.extrasRepo.get({ productId: 'lovetree', subjectId: 'subject-a', treeId: key })).memoOpen, false, width + ': 끄면 꺼진다');
     await dev.ctx.close();
+  }
+});
+
+test('#3135 바쁠 때의 공유 링크: 저절로 한 번 다시 묻고, 그래도 안 되면 볼 수 없는 트리라고 하지 않고 [다시 시도]를 보인다. 댓글을 못 받으면 없다고 하지 않는다(390·1366)', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  const owner = await device(browser, server.origin, { width: 1366 });
+  const key = await saveTree(owner, { name: '바쁜 날의 트리' });
+  await owner.ctx.close();
+  const { shareId } = await server.publish({ subjectId: 'subject-a', treeId: key });
+  const busy = (route) => route.fulfill({ status: 503, contentType: 'application/json', headers: { 'retry-after': '1' }, body: JSON.stringify({ error: { code: 'server_busy', message: '지금 찾는 사람이 많아요.' } }) });
+  const dead = (p) => p.evaluate(() => ({ open: document.getElementById('shareDead').open, title: document.querySelector('#shareDead b').textContent, retry: !document.getElementById('shareDeadRetry').hidden, note: !document.querySelector('#shareDead p').hidden }));
+  const NOW = { open: true, title: '트리를 열 수 없어요', retry: true, note: false };
+  const opened = (p) => p.waitForFunction(() => !document.getElementById('shareDead').open && typeof TreePage === 'object' && !!TreePage.tree, null, { timeout: 20000 });
+  for (const width of [390, 1366]) {
+    const guest = await page(browser, server.origin, { width }), { p } = guest;
+    const target = '**/api/public/shares/' + shareId;
+    let asked = 0, mode = 'once';
+    await p.route(target, (route) => { asked += 1; return mode === 'once' && asked === 1 || mode === 'busy' ? busy(route) : mode === 'cut' ? route.abort() : mode === 'gone' ? route.fulfill({ status: 410, contentType: 'application/json', body: JSON.stringify({ error: { code: 'share_revoked' } }) }) : route.fallback(); });
+    // 한 번 바빴다가 풀리면 아무 말 없이 열린다
+    await guest.go('/v51/tree?t=' + shareId); await opened(p);
+    assert.equal(asked, 2, width + ': 한 번 다시 묻는다');
+    // 계속 바쁘거나 연결이 끊기면 [다시 시도], 풀린 뒤 누르면 열린다
+    for (const [way, times] of [['busy', 2], ['cut', 1]]) {
+      mode = way; asked = 0;
+      await guest.go('/v51/tree?t=' + shareId);
+      await p.waitForFunction(() => document.getElementById('shareDead').open, null, { timeout: 20000 });
+      assert.deepEqual([await dead(p), asked], [NOW, times], width + ' ' + way);
+      mode = ''; await p.locator('#shareDeadRetry').click(); await opened(p);
+    }
+    mode = 'gone'; await guest.go('/v51/tree?t=' + shareId);
+    await p.waitForFunction(() => document.getElementById('shareDead').open, null, { timeout: 20000 });
+    assert.deepEqual(await dead(p), { open: true, title: '이 공유는 취소됐어요', retry: false, note: true }, width + ': 취소한 공유의 글은 그대로다');
+
+    // 댓글: 못 받으면 띠에도 판에도 '아직 댓글이 없어요'가 없다. 받으면 전과 같이 보인다.
+    const band = () => p.evaluate(() => getComputedStyle(document.getElementById('band'), '::after').content);
+    mode = ''; await p.route('**/moments/*/comments*', (route) => route.fulfill({ status: 500, contentType: 'application/json', body: '{}' }));
+    await guest.go('/v51/tree?t=' + shareId); await opened(p);
+    await p.waitForTimeout(600);
+    assert.equal(await p.locator('#band').getAttribute('class').then((c) => /none/.test(c)), true);
+    assert.equal(/아직 댓글/.test(await band()), false, width + ': 못 받은 띠');
+    await p.locator('#seeTalk').evaluate((b) => b.click());
+    await p.locator('#sidePanel .nothing').first().waitFor();
+    assert.match(await p.locator('#sidePanel').innerText(), /목록을 불러오지 못했어요/);
+    assert.equal(/아직 댓글이 없어요/.test(await p.locator('#sidePanel').innerText()), false);
+    await p.unroute('**/moments/*/comments*');
+    await p.locator('#sidePanel .nothing button').click();
+    await p.waitForFunction(() => /아직 댓글이 없어요/.test(document.getElementById('sidePanel').innerText), null, { timeout: 10000 });
+    assert.match(await band(), /아직 댓글이 없어요/, width + ': 받고 보니 없으면 그렇게 말한다');
+    await guest.ctx.close();
   }
 });

@@ -494,6 +494,7 @@ const communityHandler = createMyNewsHandler({
    productId: LOVETREE_PRODUCT_ID, admin, opsNotify, autoModeration
   }),
   productId: LOVETREE_PRODUCT_ID,
+  rateLimiter, clientIpTrusted: proxyProofTrusted,
   fallback: createCommunityHandler({
    rateLimiter, clientIpTrusted: proxyProofTrusted, onUsage: recordUsage,
    authenticate: guardedAuthenticate,
