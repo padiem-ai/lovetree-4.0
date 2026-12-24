@@ -3,6 +3,7 @@
 //   node tools/load/run.mjs --db postgres://postgres@127.0.0.1:55439 --members 1000 --scenario mixed --people 10,50,200,500 --times 3 --out <폴더> [--code <다른 작업 폴더>]
 import http from 'node:http';
 import net from 'node:net';
+import os from 'node:os';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -20,6 +21,22 @@ export function summary(rows, seconds) {
   const sorted = rows.map(row => row.ms).sort((a, b) => a - b), at = p => round(sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * p))]);
   const count = kind => rows.filter(row => row.kind === kind).length;
   return { count: rows.length, p50: at(0.5), p95: at(0.95), p99: at(0.99), failed: count('failed') + count('late'), late: count('late'), busy: count('busy'), limited: count('limited'), odd: count('odd'), perSecond: round(count('ok') / seconds, 1) };
+}
+// 이 컴퓨터 전체가 바쁜 정도(%). 다른 창의 일이 섞인 값인지 알아보려고 함께 적는다.
+function machineLoad() {
+  const read = () => os.cpus().reduce((sum, { times }) => { const all = Object.values(times).reduce((a, b) => a + b); return { idle: sum.idle + times.idle, all: sum.all + all }; }, { idle: 0, all: 0 });
+  const from = read();
+  return () => { const to = read(); return round(100 - (to.idle - from.idle) / Math.max(1, to.all - from.all) * 100); };
+}
+export async function waitForQuiet(limit, log = console.log) {
+  for (let turn = 0; ; turn += 1) {
+    const load = machineLoad();
+    await sleep(5000);
+    const busy = load();
+    if (busy <= limit) return busy;
+    if (turn % 12 === 0) log('컴퓨터가 ' + busy + '% 바빠서 기다려요.');
+    if (turn >= 720) throw new Error('한 시간을 기다려도 조용해지지 않았어요.');
+  }
 }
 async function freePort() {
   const server = net.createServer();
@@ -41,10 +58,10 @@ async function signer() {
   };
 }
 
-async function startServer({ db, jwk, secret, port, extraEnv }) {
+async function startServer({ db, jwk, secret, port, extraEnv, profile = '' }) {
   // 지금 창의 환경값(운영 주소나 키가 있을 수 있다)은 넘기지 않는다.
   const keep = Object.fromEntries(['PATH', 'Path', 'SystemRoot', 'TEMP', 'TMP', 'HOME'].filter(key => process.env[key]).map(key => [key, process.env[key]]));
-  const child = spawn(process.execPath, [fileURLToPath(new URL('./server.mjs', import.meta.url))], {
+  const child = spawn(process.execPath, [...(profile ? ['--cpu-prof', '--cpu-prof-dir=' + profile] : []), fileURLToPath(new URL('./server.mjs', import.meta.url))], {
     stdio: ['ignore', 'pipe', 'pipe', 'ipc'], windowsHide: true,
     env: { ...keep, LOVETREE_DATABASE_URL: db, LOVETREE_PRODUCT_ID: PRODUCT_ID, LOVETREE_PROXY_SECRET: secret, LOVETREE_PROXY_ENFORCE: '1', PORT: String(port), LT_LOAD_PUBLIC_KEY: JSON.stringify(jwk), ...extraEnv }
   });
@@ -60,7 +77,7 @@ async function startServer({ db, jwk, secret, port, extraEnv }) {
   });
   await answer('ready');
   return { child, log: () => text, ask: async (message, kind = message) => { const wait = answer(kind); child.send(message); return wait; },
-    async stop() { if (child.exitCode !== null) return; const gone = new Promise(resolve => child.once('exit', resolve)); child.kill(); await gone; } };
+    async stop() { if (child.exitCode !== null) return; const gone = new Promise(resolve => child.once('exit', resolve)); if (profile) child.send('stop'); else child.kill(); await gone; } };
 }
 
 async function worldOf(pool, { members, seed, baseDate, big }) {
@@ -72,7 +89,7 @@ async function worldOf(pool, { members, seed, baseDate, big }) {
   return { hot: hot.shareId, hotMoment: owner.trees[0].moments[0].id, targets: rows.map(row => ({ shareId: row.share_id, momentId: row.moment_id })), pack: Object.keys(V5_PLAY_PACKS)[0], members };
 }
 
-export async function runOnce({ base, members, scenario, people, seconds = 15, drain = 20, seed = 'lovetree', baseDate, extraEnv = {} }) {
+export async function runOnce({ base, members, scenario, people, seconds = 15, drain = 20, seed = 'lovetree', baseDate, extraEnv = {}, profile = '', idle = 0 }) {
   const plan = SCENARIOS[scenario];
   if (!plan) throw new Error('없는 흐름이에요: ' + scenario);
   if (seconds + drain > 50) throw new Error('한 번은 60초 안쪽으로 재요.');
@@ -87,7 +104,7 @@ export async function runOnce({ base, members, scenario, people, seconds = 15, d
     pool = await createPool(db, { max: 1 });
     pool.on('error', () => {});
     const world = await worldOf(pool, { members, seed, baseDate, big: plan.big });
-    server = await startServer({ db, jwk: keys.jwk, secret, port, extraEnv });
+    server = await startServer({ db, jwk: keys.jwk, secret, port, extraEnv, profile });
     const who = new Map();
     // 0~2번(가장 큰 회원 · 링크 주인 · 관리자)은 빼고 골고루 고른다. 사람 수가 회원보다 많으면 같은 회원이 여러 기기로 들어온 셈이다.
     for (let i = 0; i < people; i += 1) {
@@ -140,15 +157,17 @@ export async function runOnce({ base, members, scenario, people, seconds = 15, d
       req.end(text ?? undefined); };
       send();
     });
+    // 서버가 뜨고 나서 사람들이 들어오기까지의 시간. 0 이면 막 뜬 서버에 바로 몰린다.
+    await sleep(idle * 1000);
     const crowd = Array.from({ length: people }, (_, i) => person(i, { scenario, request, world, memberFor: at => who.get(at), stopped: () => ended, sleep, seed, wrong: strange }));
     await sleep(3000); // 모두 들어올 때까지는 세지 않는다.
     await pool.query('SELECT pg_stat_statements_reset()');
     await server.ask('reset');
     measuring = true;
-    const from = performance.now();
+    const from = performance.now(), load = machineLoad();
     await sleep(seconds * 1000);
     ended = true; measuring = false;
-    const wall = (performance.now() - from) / 1000, inside = await server.ask('report');
+    const wall = (performance.now() - from) / 1000, machine = load(), inside = await server.ask('report');
     const until = performance.now() + drain * 1000;
     while (open.size && performance.now() < until) await sleep(100);
     for (const entry of [...open]) entry.late();
@@ -157,7 +176,7 @@ export async function runOnce({ base, members, scenario, people, seconds = 15, d
       FROM pg_stat_statements WHERE dbid=(SELECT oid FROM pg_database WHERE datname=current_database()) AND query NOT LIKE '%pg_stat_statements%' ORDER BY total_exec_time DESC LIMIT 10`);
     agent.destroy();
     const labels = [...new Set(rows.map(row => row.label))].sort();
-    return { scenario, members, people, seconds: round(wall, 1), all: summary(rows, wall), server: { ...Object.fromEntries(Object.entries(inside).filter(([key]) => key !== 'kind').map(([key, value]) => [key, round(value, 2)])), dbCores: round(slow.rows.reduce((sum, row) => sum + row.total, 0) / wall / 1000, 2) },
+    return { scenario, members, people, seconds: round(wall, 1), machine, all: summary(rows, wall), server: { ...Object.fromEntries(Object.entries(inside).filter(([key]) => key !== 'kind').map(([key, value]) => [key, round(value, 2)])), dbCores: round(slow.rows.reduce((sum, row) => sum + row.total, 0) / wall / 1000, 2) },
       steps: Object.fromEntries(labels.map(label => [label, summary(rows.filter(row => row.label === label), wall)])),
       odd: Object.fromEntries(odd), slow: slow.rows.map(row => ({ ...row, total: round(row.total), mean: round(row.mean, 1), max: round(row.max) })), log: server.log().split('\n').slice(-3).join(' ').slice(0, 300) };
   } finally {
@@ -171,12 +190,14 @@ export async function runOnce({ base, members, scenario, people, seconds = 15, d
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   lockToThisComputer();
   const arg = (name, fallback) => { const at = process.argv.indexOf('--' + name); return at > 0 ? process.argv[at + 1] : fallback; };
-  const out = arg('out', ''), times = Number(arg('times', 3));
+  const quiet = Number(arg('quiet', 0)), out = arg('out', ''), times = Number(arg('times', 3));
   if (out) mkdirSync(out, { recursive: true });
   for (const scenario of arg('scenario', 'mixed').split(',')) for (const people of arg('people', '10,50,200,500').split(',').map(Number)) for (let turn = 1; turn <= times; turn += 1) {
-    const one = await runOnce({ base: arg('db', ''), members: Number(arg('members', 1000)), scenario, people, seconds: Number(arg('seconds', 15)), drain: Number(arg('drain', 20)), seed: arg('seed', 'lovetree'), baseDate: arg('base', new Date().toISOString().slice(0, 10)), extraEnv: arg('code', '') ? { LT_LOAD_CODE: arg('code') } : {} });
+    const before = quiet ? await waitForQuiet(quiet) : null;
+    const one = await runOnce({ base: arg('db', ''), members: Number(arg('members', 1000)), scenario, people, seconds: Number(arg('seconds', 15)), drain: Number(arg('drain', 20)), seed: arg('seed', 'lovetree'), baseDate: arg('base', new Date().toISOString().slice(0, 10)), extraEnv: arg('code', '') ? { LT_LOAD_CODE: arg('code') } : {}, profile: arg('profile', ''), idle: Number(arg('idle', 0)) });
+    one.quietBefore = before;
     if (out) writeFileSync(`${out}/${one.members}-${scenario}-${people}-${turn}.json`, JSON.stringify(one, null, 1));
     const { all, server } = one;
-    console.log(`${one.members}명 ${scenario} 동시 ${people} #${turn} | ${all.p50}/${all.p95}/${all.p99}ms 실패 ${all.failed} 바쁨 ${all.busy} 제한 ${all.limited} 기타 ${all.odd} · ${all.perSecond}/초 | CPU ${server.cpuCores} DB ${server.dbCores} 메모리 ${round(server.rssMb)}MB 루프 ${round(server.lagP99)}/${round(server.lagMax)}ms 연결 ${server.connections} 줄 ${server.waiting} 대기 ${round(server.waitP95)}ms ${Object.keys(one.odd).length ? JSON.stringify(one.odd) : ''}`);
+    console.log(`${one.members}명 ${scenario} 동시 ${people} #${turn} | ${all.p50}/${all.p95}/${all.p99}ms 실패 ${all.failed} 바쁨 ${all.busy} 제한 ${all.limited} 기타 ${all.odd} · ${all.perSecond}/초 | CPU ${server.cpuCores} DB ${server.dbCores} 메모리 ${round(server.rssMb)}MB 루프 ${round(server.lagP99)}/${round(server.lagMax)}ms 연결 ${server.connections} 줄 ${server.waiting} 대기 ${round(server.waitP95)}ms 컴퓨터 ${one.machine}% ${Object.keys(one.odd).length ? JSON.stringify(one.odd) : ''}`);
   }
 }

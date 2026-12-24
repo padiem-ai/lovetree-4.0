@@ -49,7 +49,7 @@ process.on('message', message => {
     process.send({ kind: 'report', cpuCores: (used.user + used.system) / wall, rssMb: peak.rss / 1048576, heapMb: peak.heap / 1048576,
       lagP50: lag.percentile(50) / 1e6, lagP99: lag.percentile(99) / 1e6, lagMax: lag.max / 1e6,
       connections: peak.open, waiting: peak.waiting, waitP95: at95(waits), queries: waits.length });
-  } else if (message === 'stop') process.exit(0);
+  } else if (message === 'stop') process.exit(0); // 정상으로 끝나야 --profile 의 기록이 남는다.
 });
 process.on('disconnect', () => process.exit(0));
 
