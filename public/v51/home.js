@@ -31,10 +31,9 @@ const Home=(()=>{
    if(who)return T('fromTreeOf',{x:who});
    return name?T('fromTakenTreeTitle',{x:name}):'';
  }
- // 카드(card.js): 다른 러비의 트리에는 담은 러비 이름을 작게 적는다.
- function treeCard(t,{m=null,act=null}={}){
-   const b=Card.tree(t,{m,act:act||(()=>go(t))}),by=t.mine||t.shelf||!t.key?'':t.who||'';if(by)b.querySelector('small').append(el('span','byLovee',by));return b
- }
+ // 카드(card.js)에 담은 러비 이름을 작게 적는다. 디자인처럼 내 트리에는 내 이름이 붙고, [내 트리] 줄에서만 뺀다. 추천 트리의 who 는 나오는 사람이라 적지 않는다.
+ function signed(b,t){const by=t.shelf||t.given||!t.key?'':(t.mine?Store.nick:t.who)||'';if(by)b.querySelector('small').append(el('span','byLovee',by));return b}
+ const treeCard=(t,{m=null,act=null,bare=false}={})=>{const b=Card.tree(t,{m,act:act||(()=>go(t))});return bare?b:signed(b,t)};
  const momentCard=(t,m)=>Card.moment(m,t,()=>go(t,m),{line:LT.line(m)});
  function lane(id,nodes,why=''){
    const s=$(id);s.hidden=!nodes.length;s.querySelector('.rail').replaceChildren(...nodes);
@@ -112,7 +111,14 @@ const Home=(()=>{
    const keys=new Set(own.map(t=>t.key)),others=(Array.isArray(data.trees)?data.trees:[]).filter(t=>t&&Array.isArray(t.moments)&&shown(t).length&&t.who!==Store.nick&&!keys.has(t.key));
    const who=new Set((Array.isArray(data.follows)?data.follows:[]).map(f=>f.who)),pool=[...shelf(),...others],every=[...own,...Store.got(),...pool];
    lane('laneFresh',others.filter(t=>who.has(t.who)).sort((a,b)=>latest(b)-latest(a)).slice(0,15).map(t=>treeCard(t)),T('whyFollowedTrees'));
-   keep(every);near(every,pool);hot(rank,every);forYou(own,pool);Taste.paint(pool);Taste.ask()
+   keep(every);near(every,pool);hot(rank,every);forYou(own,pool);Taste.paint(pool);Taste.ask();
+   if(own.length)void deepen(browseSeq,others)
+ }
+ // 추천 트리는 처음에 앞 세 순간만 와 있다. 홈을 다 그린 뒤 나머지(정적 파일 하나)를 받아 취향 줄만 다시 센다. 그 사이 줄을 만졌으면 그대로 둔다.
+ async function deepen(mark,others){
+   if(Lang.now!=='ko'||typeof Data51!=='object'||SITE.trees.every(t=>!t.boardId||t.full))return;
+   try{await Data51.all()}catch{return}
+   const row=$('laneLike');if(mark===browseSeq&&!flow.hidden&&Store.nick&&!row.contains(document.activeElement)&&!row.querySelector('.rail').scrollLeft&&!$('likes').contains(document.activeElement))Taste.paint([...shelf(),...others])
  }
  async function draw(){
    const mark=++browseSeq,me=!!Store.nick,own=Store.trees;
@@ -123,8 +129,8 @@ const Home=(()=>{
      // 손님의 첫 화면은 대문이다(app.js). 여기서는 나간 사람의 줄이 남지 않게 비우기만 한다.
      Taste.hide();Hero.clear();$('heroSlot').hidden=true;for(const id of ['laneKeep','laneTrees','laneFresh','laneNear','laneHot','laneGot'])lane(id,[]);hideForYou();flow.scrollTop=0;return
    }
-   lane('laneTrees',own.slice(0,20).map(t=>treeCard(t)),T('hm_whyTrees'));lane('laneGot',Store.got().map(t=>treeCard(t)),T('whyGotTrees'));
-   if(own.length){Hero.clear();$('heroSlot').hidden=true}else Hero.place($('heroSlot'));
+   lane('laneTrees',own.slice(0,20).map(t=>treeCard(t,{bare:true})),T('hm_whyTrees'));lane('laneGot',Store.got().map(t=>treeCard(t)),T('whyGotTrees'));
+   if(own.length){Hero.clear();$('heroSlot').hidden=true}else void Hero.place($('heroSlot'));
    flow.scrollTop=0;
    // 다른 기기에서 끝낸 판도 서버 기록에서 다시 읽는다. 처음 열 때는 방금 읽은 것을 쓰고, 1분이 지난 뒤 홈에 오면 다시 묻는다.
    if(Date.now()-playsAt>60000){playsAt=Date.now();const m=++playsSeq;Store.refreshPlays().then(()=>{if(m===playsSeq&&!$('myhome').hidden&&!flow.hidden)pending()})}
@@ -137,5 +143,5 @@ const Home=(()=>{
    const s=$('laneFresh'),box=el('div','brNone lvTrouble');s.hidden=false;box.id='homeFail';box.style.cssText='flex-direction:column;gap:10px;min-height:0;padding:12px 0;flex:none';box.setAttribute('role','status');
    box.append(el('span','',T('listLoadFailed')),button('line small',T('loadFailedRetry'),()=>Home.draw()));s.querySelector('.rail').replaceChildren(box)
  }
- return {draw,treeCard,momentCard,playedAt,fromText,top(){flow.scrollTo({top:0,behavior:'smooth'})}}
+ return {draw,treeCard,signed,momentCard,playedAt,fromText,top(){flow.scrollTo({top:0,behavior:'smooth'})}}
 })();

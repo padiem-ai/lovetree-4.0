@@ -1,13 +1,14 @@
 'use strict';
 // 러브트리 5.1 나의 공간. 모양 · 자리 · 쓰는 법은 확정 디자인 v7.12 의 space.js · days.js · card.js(Loader) · library.js 그대로다(#3213 #3215).
 //   머리 한 줄(얼굴 · 이름 · 팔로워 · 팔로우 · 트리 수 · 프로필 고치기) → 칸 셋(내 트리 · 담은 순간 · 최근 본) → 나무 · 서재 · 카드.
+//   그 아래에 그날 다시 → 내가 빠진 사람 → 모으는 사람. 폴더는 이 기기에 회원마다 따로 두는 이름표이고 트리는 그대로다.
 //   디자인에 없는 기능(한꺼번에 정리 · 내 재생목록 · 최근 삭제 · 보낸 이야기책 · 북마크 가져오기 · 러브트리 4.1)은 [⋯] 하나에 모아 둔다. 디자인을 받을 때까지의 임시 자리다.
 //   메모 찾기는 이 화면 안에서만 한다. 메모는 어떤 요청에도 넣지 않는다.
 const Space51=(()=>{
  const {el,button}=LT,page=$('space'),plots=$('plots'),days=$('byDays'),bar=$('spaceBar'),mates=$('mates'),menu=$('spMenu'),more=$('spMore'),{mood,tints,feelName}=Feel51;
  const TONES=['#a84f5d','#4265a8','#906b5a','#6f8a76','#58728e','#8c6d83','#a06d59','#68748c'],BARE='#8fbf78';
  const pick=(k,list,d)=>list.includes(readLocal(k))?readLocal(k):d,own=()=>ServerApi.mode()==='server';
- let tab=pick('spaceTab',['recent','trees','moments'],'trees'),msort=pick('spaceMoments',['day','recent','name'],'day'),rack=readLocal('plotSort')==='shelf',sort=pick('spaceSort',['recent','name','many'],'recent'),term='',notes=false,turn=0,heads=0,who='';
+ let fold='',tab=pick('spaceTab',['recent','trees','moments'],'trees'),msort=pick('spaceMoments',['day','recent','name'],'day'),rack=readLocal('plotSort')==='shelf',sort=pick('spaceSort',['recent','name','many'],'recent'),term='',notes=false,turn=0,heads=0,who='';
  const shown=t=>t.moments.filter(m=>!m.out),when=m=>m.at||m.put||0,latest=t=>Math.max(0,...t.moments.map(when)),go=(t,m)=>LT.go('/tree?t='+encodeURIComponent(t.key),m?{at:m.momentKey,play:true}:{play:true});
  const pic=m=>{const i=LT.pic(el('img'),{...m,thumb:true});i.alt='';i.loading='lazy';return i};
  // ---------- 머리 ----------
@@ -21,6 +22,7 @@ const Space51=(()=>{
    if(who!==Store.nick){who=Store.nick;fans.textContent=T('followersN','·');mine.textContent=T('sp_follow','·');term='';notes=false}
    fans.hidden=!named();
    account.follows().then(rows=>{if(live()){mine.textContent=T('sp_follow',rows.length);mates.hidden=true;mates.replaceChildren()}}).catch(()=>{if(live()){mine.textContent=T('sp_follow','–');lost()}});
+   void collected(mark);
    if(named())Lovee.person(Store.nick).then(d=>{if(!live())return;const n=d?.person.followerCount;fans.hidden=!Number.isFinite(n);if(!fans.hidden)fans.textContent=T('followersN',n)}).catch(()=>{if(live())fans.textContent=T('followersN','–')})
  }
  // 실패했을 때의 줄은 지금 것을 그대로 둔다(08-4).
@@ -48,7 +50,8 @@ const Space51=(()=>{
  }
  // ---------- [⋯]: 디자인에 자리가 없는 기능을 모아 둔다 ----------
  const books=button('','',()=>Storybook.sent()),lists=button('','',()=>void Playlist.open()),forget=button('','',()=>{const was=Recent.list();Recent.keep([]);draw();LT.toast(T('sp_recentGone'),[T('undo'),()=>{Recent.keep(was);draw()}])});
- books.id='spStory';lists.id='spLists';forget.id='spForget';menu.prepend(Tidy.go,lists,books);menu.append(forget);
+ const folder=button('','',()=>newFolder());      // 디자인은 폴더를 만드는 창만 있고 여는 단추가 없다
+ books.id='spStory';lists.id='spLists';forget.id='spForget';folder.id='spFolder';menu.prepend(folder,Tidy.go,lists,books);menu.append(forget);
  const shut=()=>{if(menu.hidden)return;menu.hidden=true;Reach.gone(menu)};
  more.onclick=e=>{
    e.stopPropagation();if(!menu.hidden){shut();return}
@@ -151,13 +154,69 @@ const Space51=(()=>{
  async function move(a,b,ts,focus=false){
    if(a===b)return;
    const ids=ts.map(t=>t.key),[k]=ids.splice(a,1);ids.splice(b,0,k);
-   try{await account.saveShelfOrder([...ids,...Store.trees.map(t=>t.key).filter(x=>!ids.includes(x))]);if(sort!=='mine')pickSort('mine')}catch{LT.toast(T('pleaseTryAgain'))}
+   // 폴더 안에서 옮기면 폴더의 책끼리만 자리를 바꾸고 다른 책의 자리는 그대로다
+   let i=0;const next=fold?order(Store.trees.slice()).map(t=>ids.includes(t.key)?ids[i++]:t.key):[...ids,...Store.trees.map(t=>t.key).filter(x=>!ids.includes(x))];
+   try{await account.saveShelfOrder(next);if(sort!=='mine')pickSort('mine')}catch{LT.toast(T('pleaseTryAgain'))}
    if(tab!=='trees'||!rack||page.hidden)return;draw();if(focus)[...plots.querySelectorAll('.spBook[data-key]')].find(x=>x.dataset.key===k)?.focus()
  }
  let read=false;Store.ready().then(()=>{if(!read&&own()&&Taste.mine?.shelf==='mine'){read=true;sort='mine';if(!page.hidden)draw()}});
  function order(ts){
    if(sort==='mine'){const at=new Map(account.shelfOrder().map((id,i)=>[id,i]));return ts.sort((a,b)=>(at.get(a.key)??1e9)-(at.get(b.key)??1e9))}
    return sort==='name'?ts.sort((a,b)=>a.name.localeCompare(b.name,Lang.now)):sort==='many'?ts.sort((a,b)=>shown(b).length-shown(a).length):ts.sort((a,b)=>latest(b)-latest(a))
+ }
+ // ---------- 폴더 ----------
+ const nest=()=>'folders.'+(ServerApi.subject()||Store.nick),folders=()=>{const v=readJson(nest(),[]);return Array.isArray(v)?v.filter(f=>f&&f.id&&typeof f.name==='string'&&Array.isArray(f.keys)):[]},keepFolders=v=>storeLocal(nest(),v.length?JSON.stringify(v):null);
+ function sheet(title,...kids){
+   const s=el('dialog','spAsk'),h=el('h2','',title),home=Reach.mark(()=>more);h.id='spAskTitle';s.setAttribute('aria-labelledby',h.id);s.append(h,...kids);s.onclick=e=>{if(e.target===s)s.close()};
+   s.addEventListener('close',()=>{s.remove();Reach.back(home,true)});document.body.append(s);s.showModal();return s
+ }
+ function newFolder(){
+   const i=el('input'),make=button('yes wide',T('make'),()=>{const n=i.value.trim().slice(0,20);if(!n)return;const id='f'+Date.now().toString(36);keepFolders([...folders(),{id,name:n,keys:[]}]);tab='trees';fold=id;s.close();draw()});
+   i.maxLength=20;i.placeholder=i.ariaLabel=T('folderName');i.autocomplete='off';i.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();make.click()}};const s=sheet(T('newFolder'),i,make);i.focus()
+ }
+ function fillFolder(){
+   const f=folders().find(f=>f.id===fold);if(!f)return;const on=new Set(f.keys),list=el('div','spPick');
+   list.append(...Store.trees.map(t=>{const b=button('mineRow','',()=>{on.has(t.key)?on.delete(t.key):on.add(t.key);b.setAttribute('aria-pressed',String(on.has(t.key)))}),s=el('span');s.append(el('b','',t.name),el('small','',T('momentsN',shown(t).length)));b.setAttribute('aria-pressed',String(on.has(t.key)));b.append(pic(shown(t)[0]||t.moments[0]),s);return b}));
+   const s=sheet(f.name,list,button('yes wide',T('doneChoosing'),()=>s.close()));s.addEventListener('close',()=>{keepFolders(folders().map(x=>x.id===f.id?{...x,keys:[...on]}:x));if(!page.hidden)draw()})
+ }
+ // ---------- 그날 다시(디자인 stamp.js): 다른 해의 오늘 → 없으면 앞뒤 사흘 → 없으면 서른 날 넘게 안 본 트리의 첫 순간. 셋까지, 없으면 줄도 없다 ----------
+ const againRow=el('section','lane'),againBody=el('div'),fellHead=el('h2','jnHead'),fellGo=button('line small jnAll','',()=>void Ask51.look()),fellRow=el('div'),pals=el('div'),DAY=864e5,againTitle=el('h2');
+ againRow.id='againRow';againBody.id='againBody';fellRow.id='jnRow';pals.id='pals';{const h=el('header');h.append(againTitle);againRow.append(h,againBody)}days.after(againRow,fellHead,fellRow,pals);againRow.hidden=fellHead.hidden=fellRow.hidden=pals.hidden=true;
+ const say=m=>String(m.memo||'').split('\n')[0].trim()||m.note||'',p2=n=>String(n).padStart(2,'0');
+ function stamp(m){
+   const i=el('i','dayStamp'),d=new Date(m.at),date=String(d.getFullYear()).slice(2)+'.'+p2(d.getMonth()+1)+'.'+p2(d.getDate());
+   i.append(el('b','',T('thatDay')),el('span','',date));i.title=i.ariaLabel=LT.list(T('thatDay'),date);i.setAttribute('role','img');return i
+ }
+ function sameDay(ts){
+   const now=new Date(),y=now.getFullYear(),t0=new Date(y,now.getMonth(),now.getDate()).getTime(),rows=[];
+   for(const t of ts)for(const m of shown(t)){if(!m.at)continue;const d=new Date(m.at);if(d.getFullYear()>=y)continue;rows.push({t,m,gap:Math.round((new Date(y,d.getMonth(),d.getDate()).getTime()-t0)/DAY),day:d.getFullYear()*10000+d.getMonth()*100+d.getDate()})}
+   // 같은 트리의 같은 날은 카드 하나: 그날 적은 말이 있는 순간이 먼저
+   const one=list=>{const seen=new Map;for(const r of list){const k=r.t.key+' '+r.day,had=seen.get(k);if(!had||!say(had.m)&&say(r.m))seen.set(k,r)}return [...seen.values()]};
+   let got=one(rows.filter(r=>r.gap===0)).sort((a,b)=>b.day-a.day);
+   if(!got.length)got=one(rows.filter(r=>Math.abs(r.gap)<=3)).sort((a,b)=>Math.abs(a.gap)-Math.abs(b.gap)||b.day-a.day);
+   if(!got.length){
+     const seen=new Map(Recent.list().map(r=>[r.k,r.when||0])),old=Date.now()-30*DAY,at=t=>seen.get('t='+t.key)||0;
+     got=ts.filter(t=>shown(t).length&&Math.max(...t.moments.map(m=>m.at||0))<old&&at(t)<old).map(t=>({t,m:shown(t)[0]})).filter(r=>r.m.at).sort((a,b)=>at(a.t)-at(b.t))
+   }
+   againTitle.textContent=T('thatDayAgain');againRow.hidden=!got.length;
+   againBody.replaceChildren(...got.slice(0,3).map(({t,m})=>{const c=Card.moment(m,t,()=>go(t,m),{line:say(m)||m.videoTitle||''});c.classList.add('stamped');c.append(stamp(m));return c}))
+ }
+ // ---------- 내가 빠진 사람: 내가 담은 순간에서 센다. 누르면 AI 창의 통계가 그 사람으로 열린다 ----------
+ const atOf=m=>when(m)||Date.now(),day0=t=>new Date(t).setHours(0,0,0,0);
+ function kept(ts=Store.trees){const seen=new Set();return ts.flatMap(t=>t.moments.filter(m=>!m.out||m.memo).map(m=>({m,t,at:atOf(m),mine:true}))).filter(x=>{const k=x.m.id+' '+x.m.start;return !seen.has(k)&&seen.add(k)}).sort((a,b)=>a.at-b.at)}
+ const span=l=>l.length?Math.round((day0(l.at(-1).at)-day0(l[0].at))/DAY)+1:0;
+ const fell=id=>{const list=kept().filter(x=>Folks.hit(id,People.wide(x.m,x.t)));return {list,days:span(list)}};
+ function people(){
+   const by=new Map();for(const x of kept())for(const p of People.wide(x.m,x.t))by.set(p,[...(by.get(p)||[]),x]);
+   const top=[...by].sort((a,b)=>b[1].length-a[1].length).slice(0,12);fellHead.replaceChildren(T('sp_fell'),fellGo);fellGo.textContent=T('hb_look');fellHead.hidden=fellRow.hidden=!top.length;
+   fellRow.replaceChildren(...top.map(([p])=>{const {list,days}=fell(p),b=button('jnFace','',()=>void Ask51.look(p));b.append(pic(list.at(-1).m),el('b','',People.call(p)),el('small','',T('sp_days',days)));return b}))
+ }
+ // ---------- 모으는 사람: 누르면 그 사람 화면. 못 읽으면 줄을 두지 않는다 ----------
+ async function collected(mark){
+   if(!own()||!Store.nick){pals.hidden=true;return}
+   let ids=[];try{ids=(await account.collects()).filter(id=>People.has(id))}catch{return}
+   if(mark!==heads)return;const all=[...SITE.trees.map(t=>({...t,shelf:true})),...Store.trees].flatMap(t=>shown(t).map(m=>({m,t})));pals.hidden=!ids.length;
+   pals.replaceChildren(el('b','',T('peopleICollect')),...ids.map(id=>{const b=button('pal','',()=>LT.go('/p/'+id)),x=all.find(x=>People.wide(x.m,x.t).includes(id));if(x)b.append(pic(x.m));b.append(People.name(id));return b}))
  }
  // ---------- 담은 순간: 날짜별(디자인 days.js) · 최근 · 이름 ----------
  const tongue={ko:'ko-KR',en:'en-US',es:'es-ES',pt:'pt-BR',ja:'ja-JP',th:'th-TH'}[Lang.now]||Lang.now;
@@ -186,7 +245,7 @@ const Space51=(()=>{
    plots.classList.remove('bare');plots.classList.add('cards');if(far.length){plots.replaceChildren(loading());let bad=0;await Pool.each(far,async r=>{try{const t=await Pool.whole(r.k.slice(2));if(t)got.set(r.k,t)}catch{bad++}});if(mark!==turn)return;
      if(bad===rows.length){const f=el('div','brNone lvTrouble');f.style.cssText='grid-column:1/-1;flex-direction:column;gap:10px';f.setAttribute('role','status');f.append(el('span','',T('listLoadFailed')),button('line small',T('loadFailedRetry'),()=>draw()));plots.replaceChildren(f);return}}
    const find=k=>k.startsWith('t=')?Store.trees.find(t=>'t='+t.key===k)||got.get(k):Store.given(k.slice(2));
-   put(rows.map(r=>{const t=find(r.k),ms=t?shown(t):[];if(!ms.length)return null;const m=ms.find(m=>m.momentKey===r.at)||ms[0];return Card.tree(t,{m,act:()=>LT.go('/tree?'+r.k[0]+'='+encodeURIComponent(r.k.slice(2)),{at:m.momentKey,play:true})})}).filter(Boolean))
+   put(rows.map(r=>{const t=find(r.k),ms=t?shown(t):[];if(!ms.length)return null;const m=ms.find(m=>m.momentKey===r.at)||ms[0];return Home.signed(Card.tree(t,{m,act:()=>LT.go('/tree?'+r.k[0]+'='+encodeURIComponent(r.k.slice(2)),{at:m.momentKey,play:true})}),t)}).filter(Boolean))
  }
  // ---------- 칸 셋과 그 줄 ----------
  const swap=(list,now,set,label)=>{const s=el('span','swap');s.setAttribute('role','group');s.ariaLabel=label;s.append(...list.map(([k,t])=>{const b=button('',t,()=>set(k));b.setAttribute('aria-pressed',String(k===now));return b}));return s};
@@ -201,21 +260,26 @@ const Space51=(()=>{
      const f=el('label','reviewSearch spFind'),i=el('input'),only=button('line small',T('note'),()=>{notes=!notes;only.setAttribute('aria-pressed',String(notes));moments(Store.trees)}),line=el('div','spFindRow');
      i.type='search';i.autocomplete='off';i.value=term;i.maxLength=100;Topic.field(f,i);i.placeholder=i.ariaLabel=T('sp_find');f.append(i);only.setAttribute('aria-pressed',String(notes));i.oninput=()=>{term=i.value;moments(Store.trees)};line.append(f,only);rows.push(line)
    }
+   const fs=folders();if(tab==='trees'&&fs.length){
+     const nav=el('nav','spFolders'),chip=(id,n)=>{const b=button('',n,()=>{fold=id;draw()});b.setAttribute('aria-pressed',String(fold===id));return b};nav.ariaLabel=T('sp_folders');nav.append(chip('',T('all')),...fs.map(f=>chip(f.id,f.name)));rows.push(nav);
+     if(fold){const acts=el('div','spActs');acts.append(button('line',T('putTrees'),fillFolder),button('line',T('sp_folderCut'),()=>{keepFolders(folders().filter(f=>f.id!==fold));fold='';draw()}));rows.push(acts)}
+   }
    return rows
  }
  function draw(land=''){
-   ++turn;const ts=Store.trees;$('mixGo').hidden=$('spGather').hidden=!ts.length;Tidy.go.textContent=T('td_title');Tidy.go.hidden=!Tidy.on()||!ts.length;books.textContent=T('sb_sentGo');lists.textContent=T('pl_title');forget.textContent=T('sp_recentCut');
+   ++turn;const ts=Store.trees;$('mixGo').hidden=$('spGather').hidden=!ts.length;Tidy.go.textContent=T('td_title');Tidy.go.hidden=!Tidy.on()||!ts.length;books.textContent=T('sb_sentGo');lists.textContent=T('pl_title');forget.textContent=T('sp_recentCut');folder.textContent=T('newFolder');folder.hidden=!ts.length;sameDay(ts);people();
+   const f=folders().find(f=>f.id===fold);if(!f||land)fold='';
    if(land){tab='trees';rack=false}
    plots.hidden=false;days.hidden=true;days.replaceChildren();
    if(!ts.length&&!Recent.list().length){bar.hidden=true;plots.classList.remove('cards');plots.classList.add('bare');plots.replaceChildren(first());return}
    if(!ts.length)tab='recent';
    bar.hidden=false;Reach.hold(bar,()=>bar.replaceChildren(...bars()));
    if(tab==='recent')return void recent();if(tab==='moments')return moments(ts);
-   plots.classList.remove('bare','cards');const rows=order(ts.slice());
+   plots.classList.remove('bare','cards');const rows=order(ts.filter(t=>!fold||f.keys.includes(t.key)));if(!rows.length){put([]);return}
    if(rack)plots.replaceChildren(shelf(rows.filter(t=>shown(t).length)));else garden(rows,land)
  }
  Space.draw=land=>{shut();head();draw(land)};
  // 공유로 공개 상태가 바뀌면 나의 공간이 떠 있을 때 표시를 다시 읽는다.
  const seen=()=>{if(!page.hidden&&tab==='trees'&&!rack)void locks()};
- return {draw:Space.draw,seen}
+ return {draw:Space.draw,seen,fell}
 })();

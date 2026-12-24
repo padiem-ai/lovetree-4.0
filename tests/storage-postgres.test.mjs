@@ -288,6 +288,36 @@ test('PostgreSQL request counters enforce the window and recover after it expire
   }
 });
 
+test('#3135 한 시간에 6번 한도는 도중에 줄을 정리해도 지켜지고, 창이 끝난 줄은 삭제된다', { skip }, async () => {
+  assertIsolatedTestDatabase(DATABASE_URL);
+  const pool = await createPool(DATABASE_URL, { max: 2 });
+  const productId = `rate-${suffix()}`, spec = REQUEST_RATE_LIMITS.v5StorySend.account[0];
+  let at = Date.parse('2020-01-01T00:00:00.000Z');
+  const rows = async () => (await pool.query('SELECT count FROM lovetree_rate_limits WHERE product_id = $1', [productId])).rowCount;
+  try {
+    await applySchema(pool);
+    assert.deepEqual({ ...spec }, { limit: 6, windowMs: 3_600_000 });
+    const store = createRateLimitRepo(pool, { productId, now: () => at });
+    const limiter = createRateLimiter({ store });
+    const send = () => limiter.rate('story', spec.limit, '잠시 뒤', spec.windowMs);
+    for (let turn = 0; turn < 6; turn += 1) { await send(); at += 9 * 60_000; await store.prune(); }
+    await assert.rejects(send, error => error.status === 429 && error.details.retryAfterSeconds === 6 * 60);
+    at = Date.parse('2020-01-01T01:00:00.000Z');
+    await send();
+    assert.equal(await rows(), 2);
+    await store.prune();
+    assert.equal(await rows(), 2, '막 끝난 창까지는 남는다');
+    at += 1;
+    await store.prune();
+    assert.equal(await rows(), 1, '끝난 창의 줄만 삭제된다');
+    // 남겨 두는 시간보다 긴 창은 한도가 지켜지지 않으므로 처음부터 받지 않는다.
+    await assert.rejects(() => limiter.rate('day', 1, '', 86_400_000), error => error.status === 503);
+  } finally {
+    await pool.query('DELETE FROM lovetree_rate_limits WHERE product_id = $1', [productId]);
+    await pool.end();
+  }
+});
+
 // ---- #3135: 횟수 세기는 디스크를 기다리지 않지만 정확히 세고, 회원의 것은 확실히 저장한다 ----
 test('#3135 같은 자리에서 동시에 100번 와도 정확히 세고, 넘으면 429 와 Retry-After 로 알린다', { skip }, async () => {
   assertIsolatedTestDatabase(DATABASE_URL);
