@@ -133,24 +133,15 @@ async function five(id) {
   const all = once(mix(known([...own(), ...(await shelf())]).filter((r) => hit(r, id)))), out = []; for (const k of [2, 1, 4, 0, 3]) { const r = all.find((x) => mood(x.m) === k && !out.includes(x)); if (r) out.push(r); } for (const r of all) if (out.length < 5 && !out.includes(r)) out.push(r);
   const rows = out.slice(0, 5), n = People.name(id); api.put(n, say('pitch'), rows.map((r) => row(r, feelName(mood(r.m)) || r.t.name)), [planted(rows, T('hb_pitchTree', { x: n }), T('hb_pitchSend'), true), [T('hb_pitchAgain'), () => void five(id)]]);
 }
-// 한 사람으로 볼 때(나의 공간의 [내가 빠진 사람]): 같은 통계를 그 사람의 순간만으로 센다. 막대 · 처음 · 날 수가 모두 내가 담은 것에서 나온다.
 const barsOf = (n) => {
   const w = el('div', 'hbBars'), most = Math.max(...n);
   n.forEach((c, k) => { if (!c) return; const r = el('div'), b = el('i'); b.style.setProperty('--c', tints[k]); b.style.setProperty('--w', Math.max(6, c / most * 100) + '%'); r.append(el('span', '', feelName(k)), b, el('em', '', String(c))); w.append(r); });
   return w;
 };
-function fell(id) {
-  const { list, days } = Space51.fell(id), x = call(id); if (!list.length) return look();
-  const n = [0, 0, 0, 0, 0], by = new Map(); for (const r of list) { const k = mood(r.m); if (k < 5) n[k]++; const d = day(r.at); by.set(d, (by.get(d) || 0) + 1); }
-  const [peak, most] = [...by].sort((a, b) => b[1] - a[1])[0], memos = list.filter((r) => r.m.memo).length, some = n.some(Boolean);
-  const line = [T('hb_fell', { d: day(list[0].at), s: days > 1 ? T('hb_fellSpan', { n: days }) + ' ' : '', n: list.length }), most > 2 && T('hb_fellPeak', { d: peak, n: most }), memos && T('hb_fellMemo', { n: memos }), !some && T('hb_fellNone', { x: end(end(x, '이', ''), '은', '는') })].filter(Boolean).join(' ');
-  api.put(T('hb_fellQ', { x: end(x, '이', ''), n: days }), line, list.slice(-6).reverse().map((r) => row(r, day(r.at))), [[T('hb_look'), () => look()]], some ? barsOf(n) : null, true);
-}
-export function look(id = '') {
-  if (id) return fell(id);
+export function look() {
   const ms = Limo51.own(); if (ms.length < 3) { api.put(T('hb_look'), T('hb_lookFew', { n: ms.length }), [], [[T('hb_lookAdd'), () => { if (innerWidth <= 760) Ask51.close(); if (Store.nick) Composer.open(); else LT.login(); }]]); return; }
-  const n = [0, 0, 0, 0, 0], who = new Map(); for (const r of ms) { const k = mood(r.m); if (k < 5) n[k]++; for (const p of of(r)) who.set(p, (who.get(p) || 0) + 1); }
-  const sum = n.reduce((a, b) => a + b, 0), most = Math.max(...n), top = n.indexOf(most), best = [...who].sort((a, b) => b[1] - a[1])[0], first = ms.slice().sort((a, b) => (a.m.at || 0) - (b.m.at || 0))[0], w = barsOf(n);
+  const n = [0, 0, 0, 0, 0]; for (const r of ms) { const k = mood(r.m); if (k < 5) n[k]++; }
+  const sum = n.reduce((a, b) => a + b, 0), most = Math.max(...n), top = n.indexOf(most), best = Space51.crowd()[0], first = ms.slice().sort((a, b) => (a.m.at || 0) - (b.m.at || 0))[0], w = barsOf(n);
   const line = [sum ? T('hb_lookN', { n: ms.length, x: end(feelName(top), '이', '가') }) : T('hb_lookN0', { n: ms.length }), best && T('hb_lookWho', { x: People.name(best[0]), n: best[1] }), T('hb_lookFirst', { x: String(first.m.note || first.m.memo || first.m.videoTitle || '').slice(0, 24) })].filter(Boolean).join(' ');
   api.put(T('hb_look'), line, [], [], w, true);
 }

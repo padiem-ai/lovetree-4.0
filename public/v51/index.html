@@ -50,6 +50,7 @@
 <link rel="stylesheet" href="/v51/tiktok.css">
 <link rel="stylesheet" href="/v51/find.css">
 <link rel="stylesheet" href="/v51/compose.css">
+<link rel="stylesheet" href="/v51/reel51.css">
 <script>try{const t=localStorage.getItem('lt72.theme');if(t)document.documentElement.dataset.theme=t}catch{}</script>
 
 </head>
@@ -116,10 +117,10 @@
     <p id="mmNone" role="status" hidden></p><div id="mmGrid" class="cardGrid"></div><i id="mmMore"></i></main>
   <!-- #3063 M2: 넘겨 보는 화면(reel.js) — 주소 /reel. 카드 목록에서 고른 차례만 이어 본다 -->
   <main id="reel" hidden><div id="rlCard">
-    <header id="rlTop"><button id="rlGrid" class="line" data-tl="goBack" data-t="listView">목록</button><span class="grow"></span><button class="line" id="rlEnd"></button><button class="line" id="rlInfo" data-t="info">순간 정보</button><button class="line" id="rlRange"></button><a class="to41" data-to41 href="/v41/" aria-label="러브트리 4.1 화면으로 가기" data-tl="to41goLabel" data-t="to41go">러브트리 4.1</a></header>
+    <header id="rlTop"><button id="rlGrid" data-tl="goBack" data-t="listView">목록</button><span class="grow"></span><span id="rlTools"><button class="line" id="rlEnd"></button><button class="line" id="rlInfo" data-t="info">순간 정보</button><button class="line" id="rlRange"></button></span><a class="to41" data-to41 href="/v41/" aria-label="러브트리 4.1 화면으로 가기" data-tl="to41goLabel" data-t="to41go">러브트리 4.1</a></header>
     <div id="rlStage"><div id="rlSlot"></div><div id="rlBar"><i></i></div></div>
     <div id="rlFoot"><button id="rlWho"><img id="rlFace" alt=""><span><b id="rlPerson"></b><small id="rlTree"></small></span></button><h2 id="rlLine"></h2></div>
-    <div id="rlActs"><button id="rl_play"></button><button id="rl_like"></button><button id="rl_talk"></button><button id="rl_add"></button><button id="rl_tree"></button><button id="rl_share"></button><button id="rl_sound"></button></div>
+    <div id="rlActs"><button id="rl_like"></button><button id="rl_talk"></button><button id="rl_add"></button><button id="rl_tree"></button><button id="rl_share"></button><button id="rl_sound"></button><button id="rl_play"></button></div>
     <div id="rlDone" hidden></div><section id="rlPanel" hidden></section></div>
     <div id="rlSteps"><button id="rlUp" aria-label="앞 순간" data-tl="previousMoment"></button><button id="rlDown" aria-label="다음 순간" data-tl="nextMoment"></button></div></main>
   <main id="treePage" hidden>
@@ -176,7 +177,7 @@
     <section id="pnHero" hidden><div id="pnStage"><img id="pnPic" alt=""><div id="pnSlot"></div></div>
       <div id="pnNow"><h2 id="pnLine"></h2><p id="pnFrom"></p><div id="pnPlay"><button class="yes" id="pnKeep" data-t="saveHere">내 트리에 담기</button><button class="line" id="pnSound"></button><button class="line" id="pnTree" data-t="openTree">트리 열기</button></div></div></section>
     <p class="brNone" id="pnEmpty" data-t="personNoMoments" hidden>아직 이 사람이 나오는 순간이 없어요.</p>
-    <section class="lane" id="pnMoments" hidden><header><h2 data-t="moments">순간</h2><button class="line small" id="pnMany" data-t="mostSaved" hidden>많이 담긴</button></header><div class="rail" id="pnRail"></div></section>
+    <section class="lane" id="pnMoments" hidden><header><h2 data-t="moments">순간</h2><span class="swap" id="pnSort" role="group" data-tl="sortLabel"></span></header><div class="rail" id="pnRail"></div></section>
     <section class="lane" id="pnWith" hidden><header><h2 data-t="seenTogether">같이 나온 사람</h2></header><div class="rail"></div></section>
     <section class="lane" id="pnTrees" hidden><header><h2 data-t="treesWithThem">이 사람이 담긴 트리</h2></header><div class="rail"></div></section>
     <section class="lane" id="pnLovees" hidden><header><h2 data-t="loveesCollecting">이 사람을 모으는 러비</h2></header><div class="rail"></div></section>
