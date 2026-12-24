@@ -7,7 +7,7 @@ import {readStoredDocument} from './workspace-service.js';
 
 const missingMoment = () => new ApiError(404, 'moment_not_found', '공개 순간을 찾을 수 없어요.');
 
-export function createSocialAccess({shareRepo, communityRepo, visibilityRepo, workspaceRepo, productId}) {
+export function createSocialAccess({shareRepo, communityRepo, visibilityRepo, workspaceRepo, productId, openTrees = null}) {
   // 읽기(blockedCode 없음): 차단한 사이면 공유 읽기와 같은 답(404 share_unviewable), 판정 불가면 503.
   // 쓰기(blockedCode 지정): 기존 쓰기 거절 코드(403 comment_blocked·reaction_blocked·community_blocked 등)를 유지한다.
   async function activeShare(shareId, viewer = null, blockedCode = null) {
@@ -20,6 +20,11 @@ export function createSocialAccess({shareRepo, communityRepo, visibilityRepo, wo
 
   async function publicTree(shareId, viewer, blockedCode = null) {
     const share = await activeShare(shareId, viewer, blockedCode);
+    // #3135: 볼 수 있는지는 위에서 매번 확인했다. 기록이 그대로면 주인의 문서를 다시 읽지 않는다.
+    if (openTrees) {
+      const entry = await openTrees.one(share, await hiddenMomentIds(communityRepo, {productId, subjectId:share.subjectId, treeId:share.treeId}));
+      if (entry) return {share, tree:entry.tree};
+    }
     const stored = await workspaceRepo.load({productId, subjectId:share.subjectId});
     if (!stored) throw missingMoment();
     // #2351: 숨긴 순간은 공개 사본에서 빠지므로 공감·댓글·담기 복사가 그 순간을 찾지 못한다.

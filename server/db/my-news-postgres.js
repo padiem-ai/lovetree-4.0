@@ -23,12 +23,14 @@ const AI_ROLE_EXISTS = (column, subjectColumn = 'subject_id') => `EXISTS (
     SELECT 1 FROM lovetree_product_roles ar
      WHERE ar.product_id = ${column}.product_id AND ar.subject_id = ${column}.${subjectColumn}
        AND ar.role = '${ROLE_AI_CUSTOMER}')`;
+// #3135: 모든 회원의 마음 · 댓글을 만든 뒤 거르지 않고, 원본 표에서 나($2)에게 오는 것만 읽는다. 아래 거름은 그대로 다시 본다.
+const MY_SHARES = '(SELECT mine.share_id FROM lovetree_shares mine WHERE mine.product_id = $1 AND mine.subject_id = $2)';
 const NEWS_SOURCES = `
   SELECT r.share_id, r.subject_id AS actor, 'heart'::text AS kind, r.target_kind, r.moment_id,
          NULL::text AS body, r.created_at, ${AI_ROLE_EXISTS('r')} AS is_ai, NULL::text AS reply_to,
          NULL::text AS followee_id, NULL::text AS comment_id
     FROM lovetree_community_reactions r
-   WHERE r.product_id = $1 AND r.kind = 'heart'
+   WHERE r.product_id = $1 AND r.kind = 'heart' AND r.share_id IN ${MY_SHARES}
   UNION ALL
   SELECT c.share_id, c.subject_id AS actor, 'comment'::text AS kind, c.target_kind, c.moment_id,
          c.body, c.created_at, ${AI_ROLE_EXISTS('c')} AS is_ai, parent.subject_id AS reply_to,
@@ -36,14 +38,14 @@ const NEWS_SOURCES = `
     FROM lovetree_community_comments c
     LEFT JOIN lovetree_community_comments parent
       ON parent.product_id=c.product_id AND parent.comment_id=c.parent_id
-   WHERE c.product_id = $1 AND c.status = 'visible'
+   WHERE c.product_id = $1 AND c.status = 'visible' AND c.share_id IN ${MY_SHARES}
      AND (c.parent_id IS NULL OR parent.status IN ('visible','deleted'))
   UNION ALL
   SELECT f.share_id, f.subject_id AS actor, 'favorite'::text AS kind, 'tree'::text AS target_kind,
          ''::text AS moment_id, NULL::text AS body, f.created_at, ${AI_ROLE_EXISTS('f')} AS is_ai,
          NULL::text AS reply_to, NULL::text AS followee_id, NULL::text AS comment_id
     FROM lovetree_community_favorites f
-   WHERE f.product_id = $1
+   WHERE f.product_id = $1 AND f.share_id IN ${MY_SHARES}
   UNION ALL
   SELECT c.share_id, c.subject_id AS actor, 'reply'::text AS kind, c.target_kind, c.moment_id,
          c.body, c.created_at, ${AI_ROLE_EXISTS('c')} AS is_ai, parent.subject_id AS reply_to,
@@ -51,21 +53,21 @@ const NEWS_SOURCES = `
     FROM lovetree_community_comments c
     JOIN lovetree_community_comments parent
       ON parent.product_id=c.product_id AND parent.comment_id=c.parent_id
-   WHERE c.product_id = $1 AND c.status = 'visible'
+   WHERE c.product_id = $1 AND c.status = 'visible' AND parent.subject_id = $2
      AND parent.status IN ('visible','deleted') AND parent.parent_id IS NULL
   UNION ALL
   SELECT ''::text AS share_id, f.follower_subject_id AS actor, 'follow'::text AS kind, 'member'::text AS target_kind,
          ''::text AS moment_id, NULL::text AS body, f.created_at, ${AI_ROLE_EXISTS('f', 'follower_subject_id')} AS is_ai,
          NULL::text AS reply_to, f.followee_subject_id AS followee_id, NULL::text AS comment_id
     FROM lovetree_community_follows f
-   WHERE f.product_id = $1
+   WHERE f.product_id = $1 AND f.followee_subject_id = $2
   UNION ALL
   SELECT ''::text AS share_id, r.subject_id AS actor, 'discovery'::text AS kind, 'discovery'::text AS target_kind,
          ''::text AS moment_id, NULL::text AS body, r.created_at, ${AI_ROLE_EXISTS('r')} AS is_ai,
          NULL::text AS reply_to, d.subject_id AS followee_id, NULL::text AS comment_id
     FROM lovetree_v5_discovery_reactions r
     JOIN lovetree_v5_discoveries d ON d.product_id = r.product_id AND d.discovery_id = r.discovery_id
-   WHERE r.product_id = $1 AND r.kind = 'fell'`;
+   WHERE r.product_id = $1 AND r.kind = 'fell' AND d.subject_id = $2`;
 const NEWS_FILTER_BASE = `
   LEFT JOIN lovetree_shares s ON s.product_id = $1 AND s.share_id = n.share_id
  WHERE n.actor <> $2

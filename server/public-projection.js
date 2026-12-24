@@ -154,6 +154,15 @@ export function projectPublicMoment(moment, momentIds, autoTags = null) {
   return out;
 }
 
+// #3135: 이미 만든 공개 트리에 자동 태그만 붙인 새 사본. 받은 트리는 고치지 않는다.
+export function withAutoTags(tree, autoTagsByVideoId) {
+  if (!autoTagsByVideoId?.size) return tree;
+  return { ...tree, moments: tree.moments.map(moment => {
+    const autoTags = cleanPublicAutoTags(autoTagsByVideoId.get(youtubeIdFrom(moment.url || '')));
+    return autoTags.length ? { ...moment, autoTags } : moment;
+  }) };
+}
+
 // #2351 1단계: 관리자가 숨긴 순간도 공개 투영에서 뺀다. 판정 표(lovetree_community_hidden_moments)를
 // 읽는 쪽이 id 집합으로 넘긴다 — 이 함수는 동기 그대로 둔다. 집합이 없으면 아무것도 숨기지 않는다.
 export function isHiddenMoment(moment, hiddenIds) {
