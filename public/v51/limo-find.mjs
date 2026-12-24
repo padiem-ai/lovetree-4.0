@@ -36,6 +36,18 @@ export function split(text, { people = () => [], nameOf = (id) => id } = {}) {
   return { words: words.slice(0, 8), phrase: raw.join('').slice(0, 40) };
 }
 
+// 적은 말의 갈 곳(#3184). 'write' = 읽고 써야 하는 부탁이라 AI 대화로 · 'find' = 순간 찾기 · 'both' = 헷갈리니 먼저 찾고 [AI에게 물어보기]를 함께 둔다.
+const WRITE = /(설명|요약|분석|비교|번역|정리|해석)\s*(좀\s*)?해\s*(줘|주세요|주라|줄래|봐|줄 수)|(글|문장|편지|시|가사|답장|댓글|문구|이야기|제목|이름|한마디)[^.!?\n]{0,16}?(써|지어|적어|다듬어|고쳐)\s*(줘|주세요|주라|줄래|봐)|\b(explain|summari[sz]e|translate|rewrite)\b|\bwrite (me |a |an |my )/i;
+const SEEK = /(찾아|보여|틀어)\s*(줘|주세요|주라|줄래|봐)|찾기|찾을래/;
+const ASKING = /[?？]\s*$|어때|어떻게|어떡|왜|뭐야|뭔가요|무슨 뜻|알려\s*(줘|주세요)|추천|할까|인가요|나요|까요|방법/;
+export function kindOf(text, lang = 'ko') {
+  const s = String(text || '').trim();
+  if (WRITE.test(s)) return 'write';
+  if (SEEK.test(s)) return 'find';
+  if (ASKING.test(s) || s.length > 30) return 'both';
+  return s.split(/\s+/).length > (lang === 'ko' ? 5 : 3) ? 'both' : 'find';
+}
+
 // 순간 하나의 점수. fields = { memo, note, title, tree }. 어디에서 맞았는지(why)와 그 글을 함께 돌려준다. 하나도 안 맞으면 null.
 export function score(q, fields, { people = () => [], also = () => false } = {}) {
   let hit = 0, n = 0, why = '', best = 0;

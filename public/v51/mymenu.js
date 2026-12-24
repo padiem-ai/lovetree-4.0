@@ -121,13 +121,16 @@ const Mine=(()=>{
  function draw(k,from='',scroll=null){
    const ext=typeof Me51==='object'?Me51:null,page=PAGES[k]||(ext&&ext.pages?ext.pages[k]:null);
    const head=el('header'),h=el('h2','',T(NAMES[k]||(ext&&ext.names?ext.names[k]:''))),x=press('mnX','',shut,T('close'));h.id='mineTitle';x.innerHTML=icon('close');
-   const back=k!=='main'&&press('mnBack','‹',()=>draw(PARENT[k]||'main',k),T('goBack'));if(back)head.append(back);head.append(h,x);
+   const back=k!=='main'&&(Store.nick||PARENT[k])&&press('mnBack','‹',()=>draw(PARENT[k]||'main',k),T('goBack'));if(back)head.append(back);head.append(h,x);
    const body=el('div','mnBody');body.append(...(page?page():[]));d.replaceChildren(head,body);d.scrollTop=scroll||0;
    if(d.open)(from&&body.querySelector('[data-to='+from+']')||back||x).focus()
  }
- function open(){
-   if(!Store.nick)return LT.login();
-   LT.quiet();quick.hidden=false;draw('main');go.setAttribute('aria-expanded','true');if(!d.open)d.showModal()
+ // #3184: AI 창의 아래 줄에서 사용법 · 새 소식을 바로 연다. 이 둘은 손님도 본다.
+ const GUEST=['use','notice'];
+ function open(k){
+   const page=typeof k==='string'?k:'main';
+   if(!Store.nick&&!GUEST.includes(page))return LT.login();
+   LT.quiet();quick.hidden=page!=='main';draw(page);go.setAttribute('aria-expanded','true');if(!d.open)d.showModal()
  }
  // 언어를 바꿔 화면이 다시 열리면, 적어 둔 자리로 내 메뉴를 다시 연다.
  try{

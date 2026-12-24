@@ -1084,7 +1084,7 @@ test('#3094 5.1 머리줄·아래 메뉴 다섯·내 메뉴: 여섯 말 × 360·
       }
       await p.locator('#mine .mnX').click(); await p.locator('#mine[open]').waitFor({ state: 'detached' });
       // [AI]: 한 번에 묻기 창. 휴대폰에서는 아래 메뉴 바로 위에 서서 서로 가리지 않는다.
-      await p.locator('#aiGo').click(); await p.locator('#askSee').waitFor({ timeout: 8000 });
+      await p.locator('#aiGo').click(); await p.locator('.hub').waitFor({ timeout: 8000 }); await p.waitForFunction(() => Ask51.engine); await p.locator('#askInput').fill('ㅎ'); await p.locator('#askSee').waitFor({ timeout: 8000 });
       for (const on of [false, true]) { await wide(p, on); await sound(p, '#askBox', lang + ' ' + width + ' 묻기 창' + (on ? ' 넓은 글꼴' : '')); if (width < 761) await sound(p, '#menu', lang + ' ' + width + ' 묻기 창 아래 메뉴'); }
       await p.locator('#askClose').click();
     }

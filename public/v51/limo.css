@@ -1,7 +1,7 @@
-/* #3063 리모네: 구석의 내 친구 · 말풍선 창 · 옆 칸(디자인 v7.3 의 limo.css). 색은 5.1 의 변수만 쓴다. */
+/* #3063 리모네: 구석의 내 친구 · 찾은 줄 · 창의 자리(디자인 v7.3 의 limo.css). 색은 5.1 의 변수만 쓴다. 창은 #askBox 하나다(#3184). */
 #limo button{font:inherit;letter-spacing:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer}
 #limoBall{position:fixed;z-index:46;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;filter:drop-shadow(0 6px 8px #0004)}
-#limoBall[hidden],#limoBox[hidden]{display:none}
+#limoBall[hidden]{display:none}
 /* 덮는 창이 열리면 셈을 기다리지 않고 같은 순간에 숨는다. */
 body:has(#composer:not([hidden]),#planting:not([hidden]),#mapAll:not([hidden]),#reel:not([hidden]),#askBox:not([hidden]),dialog[open]) #limoBall{display:none}
 #limoBall img{display:block;width:100%;height:100%;pointer-events:none;transform-origin:50% 90%;animation:lmHop 4s ease-in-out infinite}
@@ -14,62 +14,41 @@ body:has(#composer:not([hidden]),#planting:not([hidden]),#mapAll:not([hidden]),#
 .lmBit{position:fixed;z-index:300;pointer-events:none;font-style:normal;font-size:22px;line-height:1;translate:-50% -50%;opacity:0;animation:lmFly 1.05s cubic-bezier(.2,.8,.3,1)}
 @keyframes lmFly{0%{opacity:0;transform:none}20%{opacity:1}100%{opacity:0;transform:translate(var(--dx),var(--dy))}}
 
-#limoBox{position:fixed;z-index:58;display:flex;flex-direction:column;overflow:hidden;background:var(--sheet);color:var(--ink);letter-spacing:-.035em}
-[data-theme=light] #limoBox{background:#fff}
-#limoBox svg{width:20px;height:20px;display:block}
-#limoBox header{flex:none;display:flex;align-items:center;min-height:60px;padding:0 8px 0 14px}
-#limoBox header img{flex:none;width:38px;height:38px}#limoBox header b{flex:1;min-width:0;margin-left:8px;font-size:18px;font-weight:830;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#limo header button{flex:none;width:44px;height:44px;border-radius:13px;display:grid;place-items:center;color:var(--soft)}#limo header button[hidden]{display:none}#limo header button:hover{background:var(--surface);color:var(--ink)}
-/* 두 창에 같은 갈래 줄 */
-.lmTabs{flex:none;display:grid;grid-template-columns:1fr 1fr;gap:4px;margin:0 12px 6px;padding:4px;border-radius:18px;background:var(--surface)}
-#limo .lmTabs button,#askBox .lmTabs button{min-height:44px;padding:4px 8px;min-width:0;border-radius:14px;font-size:15px;font-weight:740;line-height:1.2;color:var(--ink);white-space:normal;overflow-wrap:anywhere}
-#limo .lmTabs [aria-pressed=true],#askBox .lmTabs [aria-pressed=true]{background:var(--brand,#ffe04d);color:#1c1a10}
-.lmLog{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;display:flex;flex-direction:column;gap:14px;padding:8px 14px 14px}.lmLog>*{flex:none}
-.lmHi{margin:auto 0;display:grid;justify-items:center;gap:6px;text-align:center}.lmHi img{width:76px;height:76px;cursor:pointer}.lmHi b{font-size:20px;font-weight:840;letter-spacing:-.05em}.lmHi p{margin:0;font-size:15px;line-height:1.5;color:var(--soft);word-break:keep-all}
-.lmIdeas{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:8px}
-#limo :is(.lmIdeas,.lmWhere) button,#limo .lmFail button{min-height:44px;max-width:100%;padding:6px 16px;border-radius:16px;background:var(--surface);border:1px solid var(--line);font-size:15px;font-weight:720;overflow-wrap:anywhere}
-#limo :is(.lmIdeas,.lmWhere,.lmFail) button:hover{background:var(--line)}
+#askBox :is(.lmWhere,.lmFail) button{min-height:44px;max-width:100%;padding:6px 16px;border-radius:16px;background:var(--surface);border:1px solid var(--line);font-size:15px;font-weight:720;overflow-wrap:anywhere}#askBox :is(.lmWhere,.lmFail) button:hover{background:var(--line)}
 .lmMe{align-self:flex-end;max-width:86%;margin:0;padding:10px 15px;border-radius:18px 18px 5px 18px;background:var(--brand,#ffe04d);color:#1c1a10;font-size:16px;font-weight:680;line-height:1.45;overflow-wrap:anywhere}
 .lmSay{display:grid;gap:9px;min-width:0}.lmSay>p{margin:0;font-size:16px;font-weight:700;line-height:1.45;word-break:keep-all;overflow-wrap:anywhere}
 .lmList{display:grid;gap:8px;min-width:0}.lmRow{display:flex;align-items:center;min-width:0;border-radius:17px;background:var(--surface);overflow:hidden}
-#limo .lmGo{flex:1;min-width:0;display:flex;align-items:center;gap:12px;padding:8px;text-align:left;white-space:normal;outline-offset:-3px}.lmGo img{flex:none;width:96px;height:58px;border-radius:11px;object-fit:cover;background:var(--line)}
+#askBox .lmGo{flex:1;min-width:0;display:flex;align-items:center;gap:12px;padding:8px;text-align:left;white-space:normal;outline-offset:-3px}.lmGo img{flex:none;width:96px;height:58px;border-radius:11px;object-fit:cover;background:var(--line)}
 .lmGo span{min-width:0}.lmGo b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:15px;font-weight:720;line-height:1.35;overflow-wrap:anywhere}.lmGo mark{background:var(--brand,#ffe04d);color:#1c1a10;border-radius:5px;padding:0 2px}
 .lmGo small{display:block;margin-top:3px;font-size:13px;line-height:1.35;color:var(--soft);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.lmGo small i{font-style:normal;font-weight:760;color:var(--ink)}
-#limo .lmAdd{flex:none;width:44px;height:44px;margin-right:8px;border-radius:50%;display:grid;place-items:center;background:var(--sheet);outline-offset:-3px}[data-theme=light] #limo .lmAdd{background:#fff}#limo .lmAdd:hover{background:var(--brand,#ffe04d);color:#1c1a10}
+.lmGo .lmTell,.lmGo .lmWhy{white-space:normal;color:var(--ink)}.lmGo .lmWhy{font-weight:680}.lmGo img[data-none]{object-fit:contain;padding:8px}
+#askBox .lmAdd{flex:none;width:44px;height:44px;margin-right:8px;border-radius:50%;display:grid;place-items:center;background:var(--sheet);outline-offset:-3px}[data-theme=light] #askBox .lmAdd{background:#fff}#askBox .lmAdd:hover{background:var(--brand,#ffe04d);color:#1c1a10}
 .lmWhere{display:flex;flex-wrap:wrap;gap:8px;padding:2px 4px 6px}.lmWhere small{flex:1 0 100%;font-size:14px;font-weight:700;color:var(--soft)}
-#limo .lmMore{min-height:44px;border-radius:14px;font-size:15px;font-weight:720}#limo .lmMore:hover{background:var(--surface)}
+#askBox .lmMore{min-height:44px;border-radius:14px;font-size:15px;font-weight:720}#askBox .lmMore:hover{background:var(--surface)}
 .lmFail{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:12px 14px;border-radius:16px;border:1px solid var(--line);font-size:15px;line-height:1.5;word-break:keep-all}.lmFail span{flex:1 1 180px}
-.lmOut,#limo .lmOut{align-self:flex-start;justify-self:start;display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:16px;background:var(--surface);color:var(--ink);font-size:15px;font-weight:720;text-align:left;text-decoration:none}
-#limo .lmOut:hover{background:var(--line)}
-#limo .lmOutSmall{min-height:44px;padding:0 12px;border-radius:12px;background:none;color:var(--soft);font-size:13.5px;font-weight:660}
-#limo .lmOutSmall:hover{background:var(--surface);color:var(--ink)}
-.lmForm{flex:none;display:flex;align-items:center;gap:6px;margin:0 12px;padding:5px 5px 5px 16px;border-radius:28px;background:var(--surface);border:1px solid var(--line)}.lmForm:focus-within{box-shadow:0 0 0 2px var(--lemon)}
-.lmForm input{flex:1;min-width:0;height:44px;border:0;outline:0;background:none;color:var(--ink);font:inherit;font-size:16px;letter-spacing:inherit}.lmForm input::placeholder{color:var(--soft);opacity:1}
-#limo .lmForm button{flex:none;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:var(--lemon);color:var(--on)}
-.lmNote{flex:none;margin:8px 16px 12px;font-size:13px;line-height:1.45;color:var(--soft);text-align:center;word-break:keep-all}
-
-/* 말풍선 창: 묻기 창도 리모네에서 열면 같은 자리에 앉는다 */
-:is(#limoBox,#askBox)[data-seat=bub]{top:auto;left:auto;right:var(--lm-x,18px);bottom:var(--lm-b,18px);width:var(--lm-w,372px);height:var(--lm-h,560px);max-height:none;border:1px solid var(--line);border-radius:28px;box-shadow:0 26px 70px #0006;overflow:hidden}
-:is(#limoBox,#askBox)[data-seat=bub][data-left=true]{right:auto;left:var(--lm-x,18px)}
+#askBox .lmOut{align-self:flex-start;justify-self:start;display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:16px;background:var(--surface);color:var(--ink);font-size:15px;font-weight:720;text-align:left;text-decoration:none}
+#askBox .lmOut:hover{background:var(--line)}
+#askBox .lmOutSmall{min-height:44px;padding:0 12px;border-radius:12px;background:none;color:var(--soft);font-size:13.5px;font-weight:660}
+#askBox .lmOutSmall:hover{background:var(--surface);color:var(--ink)}
+/* 작은 창과, 옆에 붙을 자리가 없을 때의 큰 창 */
+#askBox[data-seat=bub]{top:auto;left:auto;right:var(--lm-x,18px);bottom:var(--lm-b,18px);width:var(--lm-w,372px);height:var(--lm-h,560px);max-height:none;border:1px solid var(--line);border-radius:28px;box-shadow:0 26px 70px #0006;overflow:hidden}
+#askBox[data-seat=bub][data-left=true]{right:auto;left:var(--lm-x,18px)}
 /* 옆 칸: 러브트리가 비켜선다 */
-:is(#limoBox,#askBox):is([data-seat=left],[data-seat=right]){top:0;bottom:0;width:380px;height:auto;border-radius:0;box-shadow:none}
-:is(#limoBox,#askBox)[data-seat=right]{right:0;left:auto;border-left:1px solid var(--line)}:is(#limoBox,#askBox)[data-seat=left]{left:0;right:auto;border-right:1px solid var(--line)}
+#askBox:is([data-seat=left],[data-seat=right]){top:0;bottom:0;width:380px;height:auto;border-radius:0;box-shadow:none}
+#askBox[data-seat=right]{right:0;left:auto;border-left:1px solid var(--line)}#askBox[data-seat=left]{left:0;right:auto;border-right:1px solid var(--line)}
 [data-limo-side=right] :is(#myhome,#homeTop){right:380px}[data-limo-side=left] :is(#myhome,#homeTop){left:380px}
 /* 메뉴를 창 한가운데에 세우는 앞 여백(sift.css)은 창 전체 폭으로 잰 것이라, 비켜선 동안에는 두지 않는다. */
 [data-limo-side] #homeTop #menu::before{width:0;flex-basis:0}
 [data-limo-side] #treePage:not(.wide,.held,.solo,.folded) #see{width:min(calc((100vw - 380px)*.54),calc((100dvh - 326px)*16/9));min-width:0}
 [data-limo-side] :is(#seeFoot,#seeActs){flex-wrap:wrap}[data-limo-side] #seeWords{flex:1 1 180px}
 @media(max-width:760px) and (orientation:portrait){
-  :is(#limoBox,#askBox)[data-seat=bub]{left:0;right:0;width:auto;bottom:var(--foot,0px);border-width:1px 0 0;border-radius:26px 26px 0 0;box-shadow:0 -16px 50px #0007}
-  .typing :is(#limoBox,#askBox)[data-seat=bub],body:has(#menu[hidden]) :is(#limoBox,#askBox)[data-seat=bub]{bottom:0}
+  #askBox[data-seat=bub]{left:0;right:0;width:auto;bottom:calc(var(--foot,0px) + var(--ak-kb,0px));max-height:calc(var(--ak-vh,100dvh) - var(--foot,0px) - 10px);border-width:1px 0 0;border-radius:26px 26px 0 0;box-shadow:0 -16px 50px #0007}
+  .typing #askBox[data-seat=bub],body:has(#menu[hidden]) #askBox[data-seat=bub]{bottom:0}
   [data-limo-open] #toast{top:10px;bottom:auto}
 }
-/* 창이 낮을 때(낮은 가로 화면, 재생기를 피해 낮아진 휴대폰 창): 갈래 줄과 단추를 한 줄에 두어 찾은 것이 보일 자리를 남긴다. */
-:is(#limoBox,#askBox)[data-low]:not([hidden]){display:grid;grid-template:"tabs head" auto "log log" minmax(0,1fr) "see see" auto "form form" auto "note note" auto/minmax(0,1fr) auto}
-:is(#limoBox,#askBox)[data-low]>header{grid-area:head;min-height:52px;padding:0 6px 0 0}:is(#limoBox,#askBox)[data-low]>header>:is(img,b){display:none}
-:is(#limoBox,#askBox)[data-low]>.lmTabs{grid-area:tabs;margin:4px 0 4px 6px;padding:0}#limo [data-low] .lmTabs button,#askBox[data-low] .lmTabs button{font-size:14px}
-:is(#limoBox,#askBox)[data-low]>:is(.lmLog,.akLog){grid-area:log}#askBox[data-low]>.akSee{grid-area:see}:is(#limoBox,#askBox)[data-low]>:is(.lmForm,.akForm){grid-area:form}:is(#limoBox,#askBox)[data-low]>:is(.lmNote,.akNote){grid-area:note;margin:4px 12px 6px;font-size:12px;line-height:1.35}
-[data-low] .lmHi img{display:none}
+/* 창이 낮을 때(낮은 가로 화면, 재생기를 피해 낮아진 휴대폰 창): 위아래 줄을 줄여 볼 자리를 남긴다. */
+#askBox[data-low]>header{min-height:48px;padding:0 6px 0 10px}#askBox[data-low]>.akNote{margin:4px 12px 6px;font-size:12px;line-height:1.35}#askBox[data-low]>.akLog{padding-top:2px}
+#askBox[data-low] .akWith{margin-bottom:4px}
 @media(prefers-reduced-motion:reduce){#limoBall img,.lmBit{animation:none}}
 /* #3181 아래에서 쉬는 친구: 바닥(단추가 늘어섰으면 그 위 턱)에 머리만 내민다. 누름 칸은 56×44 그대로다. */
 #limoBall.rest{overflow:hidden;filter:none;border-bottom:3px solid var(--brand,#ffe04d);border-radius:0 0 6px 6px;box-sizing:border-box}#limoBall.rest img{height:auto;aspect-ratio:1;animation:none;translate:0 11px;transition:translate .25s}#limoBall.rest:is(:hover,:focus-visible) img{translate:0 3px;scale:1}

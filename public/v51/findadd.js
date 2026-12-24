@@ -13,7 +13,7 @@
   const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
   const YTIMG_HOST = /^(?:img\.youtube\.com|(?:[a-z0-9-]+\.)*ytimg\.com)$/i;
   const MAX_QUERY = 200;
-  const MAX_ITEMS = 8;
+  const MAX_ITEMS = 25;
   const MAX_FAN_SCENES = 5;
   const MAX_CHAPTERS = 30;
   const MAX_TITLE = 200;
@@ -253,6 +253,20 @@
     results.hidden = false;
   }
 
+  // 유튜브 찾기 한 번. 부른 때에만 나간다. { state: ok · empty · limit · login · fail, items }
+  async function askYoutube(query) {
+    let res = null, data = null;
+    try {
+      res = await fetch('/api/youtube/search?q=' + encodeURIComponent(String(query || '').trim().replace(/\s+/g, ' ').slice(0, MAX_QUERY)), { headers: { accept: 'application/json' }, credentials: 'same-origin' });
+      try { data = await res.json(); } catch { data = null; }
+    } catch { return { state: 'fail', items: [] }; }
+    if (res.status === 401) return { state: 'login', items: [] };
+    if (res.status === 429 && data?.error?.code === 'youtube_search_limit') return { state: 'limit', items: [] };
+    if (!res.ok || !data || typeof data !== 'object' || !Array.isArray(data.items)) return { state: 'fail', items: [] };
+    const items = cleanSearch(data);
+    return { state: items.length ? 'ok' : data.items.length ? 'fail' : 'empty', items };
+  }
+
   async function runSearch() {
     if (!signedIn()) { if (panelOpen) closePanel(); LT.login(); return; }
     const query = String(q.value ?? '').trim().replace(/\s+/g, ' ').slice(0, MAX_QUERY);
@@ -268,33 +282,12 @@
     showActs('');
     clearNote();
     setStatus(T('fa_searching'), 'searching');
-    let res = null, data = null;
-    try {
-      res = await fetch('/api/youtube/search?q=' + encodeURIComponent(query), { headers: { accept: 'application/json' }, credentials: 'same-origin' });
-      try { data = await res.json(); } catch { data = null; }
-    } catch {
-      if (mine === searchSeq) showFailure(T('fa_fail'));
-      return;
-    }
+    const { state, items } = await askYoutube(query);
     if (mine !== searchSeq) return;
-    if (res.status === 401) { showFailure(T('pleaseLogInAgain')); return; }
-    const code = data?.error?.code;
-    if (res.status === 429 && code === 'youtube_search_limit') {
-      clearResults();
-      setStatus(T('fa_limit'), 'limit');
-      showActs('limit');
-      return;
-    }
-    if (!res.ok) { showFailure(T('fa_fail')); return; }
-    if (!data || typeof data !== 'object' || !Array.isArray(data.items)) { showFailure(T('fa_fail')); return; }
-    const items = cleanSearch(data);
-    if (!items.length) {
-      if (data.items.length) { showFailure(T('fa_fail')); return; }
-      clearResults();
-      showActs('');
-      setStatus(T('fa_empty'), 'empty');
-      return;
-    }
+    if (state === 'login') { showFailure(T('pleaseLogInAgain')); return; }
+    if (state === 'limit') { clearResults(); setStatus(T('fa_limit'), 'limit'); showActs('limit'); return; }
+    if (state === 'fail') { showFailure(T('fa_fail')); return; }
+    if (state === 'empty') { clearResults(); showActs(''); setStatus(T('fa_empty'), 'empty'); return; }
     setStatus('');
     showActs('');
     renderResults(items);
@@ -582,5 +575,5 @@
     } else show();
     return true;
   }
-  globalThis.FindAdd = { close: () => closePanel(), open: openWith, get on() { return panelOpen; } };
+  globalThis.FindAdd = { close: () => closePanel(), open: openWith, ask: askYoutube, get on() { return panelOpen; } };
 })();
