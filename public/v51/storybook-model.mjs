@@ -1,5 +1,6 @@
 // #3063 이야기책: 보내기 전에 받는 사람이 볼 책을 그대로 만들어 보는 셈.
 // server/v5-story-book-service.js 의 momentSnapshot 과 같은 규칙이다. 시험(storybook)이 서버가 돌려준 책과 견준다.
+import {closedMemos,memoHeadFields} from '../v41/memo-heads.mjs';
 export const LIMITS={bookBytes:60000,moments:200,memo:2000,note:500,title:100,momentTitle:80,link:500,links:8,perAccount:30,endMax:12*60*60};
 const UNPRINTABLE=/[\p{Cc}\p{Cf}\p{Co}\p{Cn}\p{Cs}\p{Zl}\p{Zp}]|(?! )\p{Zs}/u;
 const VIDEO=/^[A-Za-z0-9_-]{6,20}$/;
@@ -31,6 +32,7 @@ const seconds=v=>{const n=Number(v);return !Number.isFinite(n)||n<0||n>LIMITS.en
 // order: 책에 넣을 순간 번호를 넣을 차례대로. 없으면 트리 차례로 모두. cover: 표지 순간 번호(책에 담긴 영상 순간만).
 // 탈락으로 표시한 순간(out)은 어느 쪽이든 담지 않고 outs 로 센다. left 는 영상도 링크도 없어 담기지 않은 수다.
 export function snapshot(tree,extras,chosen=[],{order=null,cover=''}={}){
+ const shut=closedMemos(extras);
  const pick=new Set(chosen),tr=Array.isArray(tree?.moments)?tree.moments:[],more=plain(extras?.moments)?extras.moments:{},moments=[];
  const all=order?order.map(id=>tr.find(m=>m&&m.id===id)):tr;let outs=0;
  for(const m of all){
@@ -46,7 +48,8 @@ export function snapshot(tree,extras,chosen=[],{order=null,cover=''}={}){
    const start=seconds(x.start??m.startSeconds??0),end=Math.max(start,seconds(x.end??m.endSeconds??start));
    Object.assign(item,{videoId,start,end});if(x.whole===true)item.whole=true
   }
-  const title=tidy(m.title||'',LIMITS.momentTitle);if(title)item.title=title;
+  // #3192: 고르지 않은 순간의 제목이 메모에서 옮겨 간 것이면 싣지 않는다(서버와 같은 규칙).
+  const title=!pick.has(m.id)&&memoHeadFields(m,shut.get(m.id)).includes('title')?'':tidy(m.title||'',LIMITS.momentTitle);if(title)item.title=title;
   item.links=links;
   if(pick.has(m.id)){
    const memo=tidy(x.memo,LIMITS.memo),note=noteOf(m.note);

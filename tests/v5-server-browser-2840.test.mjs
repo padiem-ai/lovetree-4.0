@@ -2160,7 +2160,7 @@ test('#3063 5.1 내 메뉴와 담기 창: 낮은 화면에서 끝까지 구르�
       return { bad, ids: ids.filter(Boolean), over: m.scrollWidth - m.clientWidth, end: last.bottom <= innerHeight };
     });
     assert.deepEqual([got.bad, got.over, got.end], [[], 0, true], tag + ' 내 메뉴');
-    assert.deepEqual(got.ids, ['quickMe', 'quickOutGo', 'lang', 'blocks', 'notice', 'use', 'to41', 'to5', 'mdFeedbackBtn', 'mdExport', 'mdImport', 'opNoticeBtn', 'opMyPostsBtn', 'opHandleBtn', 'opProfileBtn', 'rtMenuSanction', 'rtMenuAi', 'rtMenuHides', 'mdPrivacy', 'mdTerms', 'mdWithdrawGo'], tag + ' 자주 쓰는 것부터, 약관과 탈퇴는 맨 아래');
+    assert.deepEqual(got.ids, ['quickMe', 'quickOutGo', 'lang', 'sent', 'blocks', 'notice', 'use', 'to41', 'to5', 'mdFeedbackBtn', 'mdExport', 'mdImport', 'opNoticeBtn', 'opMyPostsBtn', 'opHandleBtn', 'opProfileBtn', 'rtMenuSanction', 'rtMenuAi', 'rtMenuHides', 'mdPrivacy', 'mdTerms', 'mdWithdrawGo'], tag + ' 자주 쓰는 것부터, 약관과 탈퇴는 맨 아래');
   }
   for (const height of [844, 640]) {
     await home(390, height); await p.locator('#menu [data-do=add]').click(); await p.locator('#bringAdd').waitFor();

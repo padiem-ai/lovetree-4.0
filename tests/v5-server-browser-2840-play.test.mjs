@@ -333,7 +333,14 @@ test('#3000 묶음 F 화면: 감정의 길 축하(네 단계) · 축하 모양 �
 
     // 2) 공유 창: 축하 모양 고르기·미리보기·주소 복사
     await dev.p.locator('#cheerSend').click();
-    await dev.p.waitForFunction(() => document.getElementById('share').open && !document.getElementById('share').classList.contains('busy'), null, { timeout: 20000 });
+    await dev.p.waitForFunction(() => document.getElementById('share').open && !document.getElementById('share').classList.contains('busy') && document.getElementById('sharePic').src.startsWith('data:'), null, { timeout: 20000 });
+    const lazyShare = await dev.p.evaluate(() => ({ url: Share.url, id: Share.shareId, note: !document.getElementById('shareOpenNote').hidden, noteText: document.getElementById('shareOpenNote').innerText }));
+    assert.equal(lazyShare.url, '', width + ': 창을 여는 것만으로는 링크를 만들지 않는다');
+    assert.equal(lazyShare.id, '', width + ': 창을 여는 것만으로는 공유 번호가 없다');
+    assert.equal(lazyShare.note, true, width + ': 누르기 전에 공개된다는 것을 알린다');
+    assert.match(lazyShare.noteText, /이 트리가 모두에게 보여요/);
+    await dev.p.locator('#share [data-share=link]').click();
+    await dev.p.waitForFunction(() => !!Share.shareId && !!Share.url, null, { timeout: 15000 });
     const share = await dev.p.evaluate(() => {
       const box = document.getElementById('share');
       const btns = [...box.querySelectorAll('button')].filter((b) => b.getClientRects().length && !b.hidden);
@@ -438,8 +445,17 @@ test('#3000 묶음 F 화면: 감정의 길 축하(네 단계) · 축하 모양 �
     assert.match(url2, /\/v5\/tree\?t=[\w-]{20,64}$/, width + ': 다시 연 공유 창에도 주소');
     await dev.p.locator('#share [data-share=more]').click();
     await dev.p.locator('#share [data-share=revoke]').click();
-    await dev.p.waitForFunction(() => !document.getElementById('share').open, null, { timeout: 10000 });
+    await dev.p.waitForFunction(() => document.getElementById('ask').open, null, { timeout: 10000 });
+    const revertAsk = await dev.p.evaluate(() => ({ text: document.getElementById('askText').textContent, active: document.activeElement && document.activeElement.id, yes: document.getElementById('askYes').textContent, no: document.getElementById('askNo').textContent }));
+    assert.equal(revertAsk.text, '나만 보기로 되돌릴까요?', width + ': 취소할 때 되돌릴지 묻는다');
+    assert.equal(revertAsk.active, 'askYes', width + ': 처음 고른 것은 되돌리기');
+    assert.equal(revertAsk.yes, '나만 보기로 되돌리기');
+    assert.equal(revertAsk.no, '공개로 두기');
+    await dev.p.locator('#askYes').click();
+    await dev.p.waitForFunction(() => !document.getElementById('ask').open && !document.getElementById('share').open, null, { timeout: 10000 });
+    await dev.p.waitForFunction(() => document.getElementById('toast').textContent === '이 공유는 취소됐어요', null, { timeout: 8000 });
     assert.equal(await dev.p.evaluate(() => document.getElementById('toast').textContent), '이 공유는 취소됐어요', width + ': 공유 취소 안내');
+    assert.equal(await dev.p.evaluate(() => document.getElementById('treeOpen').textContent), '나만 보기', width + ': 되돌리기를 고르면 나만 보기로 돌아온다');
     const goneGuest = await fGuest(browser, server.origin, width, url2);
     await goneGuest.p.waitForFunction(() => document.getElementById('shareDead').open, null, { timeout: 20000 });
     assert.equal(await goneGuest.p.evaluate(() => document.querySelector('#shareDead b').textContent), '이 공유는 취소됐어요', width + ': 취소된 공유 안내');

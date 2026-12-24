@@ -66,17 +66,31 @@ test('#3135 처음 온 사람: 유튜브가 아닌 글 · 빈 내 영상 · 공�
     assert.equal(await why(), '', width + ': 맞는 주소');
     await p.locator('#tap:not([disabled])').waitFor({ timeout: 8000 });
     await p.locator('#close').click();
-    // 공유 창을 열면 서버가 트리를 공개로 바꾼다. 창이 그 사실을 알리고 트리 화면의 단추도 같다.
+    // #3135: 공유 창을 여는 것만으로는 공개로 바꾸지도 링크를 만들지도 않는다. 누르기 전에 공개된다는 것을 알린다.
     const key = await saveTree(dev, { skin: 'calendar', name: '공유 시험' });
     await dev.go('/v51/tree?t=' + encodeURIComponent(key));
     await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
     assert.equal(await p.evaluate(() => getComputedStyle(document.querySelector('#homeTop .verOpen')).visibility), 'visible', width + ': 말풍선이 없는 화면은 판 단추를 감추지 않는다');
     assert.equal(await p.locator('#treeOpen').textContent(), '나만 보기');
+    const shareState = () => p.evaluate(async (k) => ({
+      open: document.getElementById('treeOpen').textContent,
+      pressed: document.getElementById('treeOpen').getAttribute('aria-pressed'),
+      visibility: (await (await fetch('/api/trees/' + encodeURIComponent(k) + '/visibility')).json()).visibility,
+      shares: ((await (await fetch('/api/shares')).json()).shares || []).filter((s) => s.treeId === k && s.status === 'active').length
+    }), key);
     await p.locator('#treeSend').click();
-    await p.waitForFunction(() => !!Share.url, null, { timeout: 8000 });
-    assert.match(await p.locator('#shareOpenNote').innerText(), /링크를 아는 사람은 누구나 볼 수 있어요/);
+    await p.waitForFunction(() => document.getElementById('share').open && !document.getElementById('share').classList.contains('busy') && document.getElementById('sharePic').src.startsWith('data:'), null, { timeout: 20000 });
+    assert.match(await p.locator('#shareOpenNote').innerText(), /이 트리가 모두에게 보여요/);
     await p.locator('#share [data-shut]').click();
-    assert.deepEqual(await p.evaluate(async (k) => [document.getElementById('treeOpen').textContent, document.getElementById('treeOpen').getAttribute('aria-pressed'), (await (await fetch('/api/trees/' + encodeURIComponent(k) + '/visibility')).json()).visibility], key), ['모두에게 공개', 'true', 'public'], width + ': 화면과 서버가 같다');
+    await p.waitForFunction(() => !document.getElementById('share').open, null, { timeout: 8000 });
+    assert.deepEqual(await shareState(), { open: '나만 보기', pressed: 'false', visibility: 'private', shares: 0 }, width + ': 창만 열고 닫으면 여전히 나만 보기이고 링크가 없다');
+    await p.locator('#treeSend').click();
+    await p.waitForFunction(() => document.getElementById('share').open && !document.getElementById('share').classList.contains('busy'), null, { timeout: 20000 });
+    await p.locator('#share [data-share=link]').click();
+    await p.waitForFunction(() => !!Share.shareId, null, { timeout: 10000 });
+    await p.locator('#share [data-shut]').click();
+    await p.waitForFunction(() => !document.getElementById('share').open, null, { timeout: 8000 });
+    assert.deepEqual(await shareState(), { open: '모두에게 공개', pressed: 'true', visibility: 'public', shares: 1 }, width + ': [링크 복사]를 누르면 공개로 바뀌고 링크가 생긴다');
     // 날짜 메모지: 쓰는 동안 [메모지 붙이기]를 다시 눌러 쓰던 글을 잃지 않는다.
     await p.locator('#seeBig').click();
     await p.locator('#treeShape .dmAdd').click();
@@ -90,11 +104,11 @@ test('#3135 처음 온 사람: 유튜브가 아닌 글 · 빈 내 영상 · 공�
   }
 });
 
-test('#3135 탈퇴 대기 중에 다시 로그인하면 되살리는 창이 바로 열린다(390·1366)', { skip: REQUIRE ? false : skip, timeout: 90000 }, async (t) => {
+test('#3135 탈퇴 대기 중에 다시 로그인하면 되살리는 창이 바로 열린다(390·1366, /v51/ 과 /v5/)', { skip: REQUIRE ? false : skip, timeout: 150000 }, async (t) => {
   const server = await startV5Server({ root: SITE });
   const browser = await launchBrowser();
   t.after(async () => { await browser.close(); await server.close(); });
-  for (const width of [390, 1366]) {
+  for (const [width, next] of [[390, '%2Fv51%2F'], [1366, '%2Fv51%2F'], [390, '%2Fv5%2F'], [1366, '%2Fv5%2F']]) {
     const { ctx, p, errors, go } = await page(browser, server.origin, { width });
     const json = (status, body) => ({ status, contentType: 'application/json', body: JSON.stringify(body) });
     let pending = true, restored = 0;
@@ -106,8 +120,9 @@ test('#3135 탈퇴 대기 중에 다시 로그인하면 되살리는 창이 바�
       if (path === '/api/account') return route.fulfill(json(200, { ok: true, confirmKind: 'email', email: 'tester-a@example.test', deleted: false, pendingDeletion: true }));
       return route.fulfill(json(403, { error: { code: 'account_delete_pending', message: '탈퇴 대기 중이에요.' } }));
     });
-    await go('/auth/login?next=%2Fv51%2F');
+    await go('/auth/login?next=' + next);
     await p.locator('#myWithdraw[open] #wdRestore').waitFor({ timeout: 15000 });
+    assert.equal(new URL(p.url()).pathname, '/v51/', width + ' ' + next + ': 5.1 의 되살리기 화면으로 보낸다');
     assert.match(await p.locator('#myWithdraw').innerText(), /\[되살리기\]를 누르면 기록을 그대로 다시 쓸 수 있어요/);
     assert.equal(restored, 0, width + ': 누르기 전에는 되살리지 않는다');
     await p.locator('#wdRestore').click();

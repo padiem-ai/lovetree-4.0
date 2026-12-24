@@ -110,7 +110,7 @@ test('#1323 공개 응답의 트리 출처에는 원본 공유 주소를 싣지 
   const shares=createMemoryShareRepo();
   await shares.create({productId,subjectId:'copy-owner',shareId:copyShare,treeId:copied.id,
     entryMomentId:copied.moments[0].id,view:'book',momentCount:copied.moments.length});
-  const service=createShareService({productId,shareRepo:shares,workspaceRepo:repo});
+  const service=createShareService({productId,shareRepo:shares,workspaceRepo:repo,communityRepo:{isBlocked:async()=>false}});
   const handler=createShareHandler({authenticate:async()=>{throw new Error('no');},service,workspace,productId});
   const res=await handler({method:'GET',path:'/api/public/shares/'+copyShare});
   assert.equal(res.status,200);
@@ -133,7 +133,7 @@ test('#1323 서버 담기 한 요청·한 번 저장, 같은 키 재요청과 �
   await workspace.write(owner,{state:{version:1,trees:[source]},expectedRevision:0,clientKey:'seed-owner'});
   const shares=createMemoryShareRepo();
   await shares.create({productId,subjectId:'owner',shareId,treeId:source.id,entryMomentId:source.moments[0].id,view:'book'});
-  const service=createShareService({shareRepo:shares,workspaceRepo:repo,productId});
+  const service=createShareService({shareRepo:shares,workspaceRepo:repo,productId,communityRepo:{isBlocked:async()=>false}});
   const handler=createShareHandler({authenticate:async()=>reader,service,workspace,productId});
   const data={expectedSubject:'reader',expectedRevision:0,order:'original'};
   const save=(key,changes={})=>handler({method:'POST',path:'/api/visits/'+shareId+'/tree/save',
@@ -222,7 +222,7 @@ test('#1323 \uacf5\uac1c \uce74\ub4dc\uc5d0\ub294 \ub2f4\uae34 \ud69f\uc218\ub9c
   const discover=createCommunityService({productId,shareRepo:shares,communityRepo:community,workspaceRepo:countedRepo});
   const before=await discover.discover({});
   assert.equal(before.items[0].saveCount,0);
-  const service=createShareService({productId,shareRepo:shares,workspaceRepo:repo});
+  const service=createShareService({productId,shareRepo:shares,workspaceRepo:repo,communityRepo:{isBlocked:async()=>false}});
   const handler=createShareHandler({authenticate:async()=>visitor,service,workspace,productId});
   const body={expectedSubject:visitor.subjectId,expectedRevision:0};
   const send=key=>handler({method:'POST',path:'/api/visits/'+shareId+'/tree/save',
@@ -255,7 +255,7 @@ test('#1323 둘러보기에서 담기 끝까지: 담은 트리가 서재·트리
   // 둘러보기 카드에서 공개 트리를 고른다.
   const card=(await discover.discover({})).items[0];
   assert.equal(card.shareId,shareId);
-  const service=createShareService({productId,shareRepo:shares,workspaceRepo:repo});
+  const service=createShareService({productId,shareRepo:shares,workspaceRepo:repo,communityRepo:{isBlocked:async()=>false}});
   const handler=createShareHandler({authenticate:async()=>reader,service,workspace,productId});
   const send=(key,changes={})=>handler({method:'POST',path:'/api/visits/'+shareId+'/tree/save',
     headers:{'content-type':'application/json','idempotency-key':key},
@@ -316,7 +316,7 @@ test('#1323 기존 트리에 이어 담기: 이미 있는 순간은 건너뛰고
     moments:[{id:'m0',parentId:null,title:'이미 있는 순간',note:'',emotion:'기쁨',relation:'',
       date:'2026-12-01',url:'https://example.org/a',links:[],createdAt:stamp}]};
   await workspace.write(reader,{state:{version:1,trees:[mine]},expectedRevision:0,clientKey:'reader-append-seed'});
-  const service=createShareService({productId,shareRepo:shares,workspaceRepo:repo});
+  const service=createShareService({productId,shareRepo:shares,workspaceRepo:repo,communityRepo:{isBlocked:async()=>false}});
   const handler=createShareHandler({authenticate:async()=>reader,service,workspace,productId});
   const send=(key,changes={})=>handler({method:'POST',path:'/api/visits/'+shareId+'/tree/save',
     headers:{'content-type':'application/json','idempotency-key':key},
@@ -355,7 +355,7 @@ test('#1323 기존 트리에 이어 담기: 이미 있는 순간은 건너뛰고
   community.seedShares([{...row,productId,momentCount:3}]);
   const discover=createCommunityService({productId,shareRepo:shares,communityRepo:community,workspaceRepo:repo});
   assert.equal((await discover.discover({})).items[0].saveCount,2);
-  const service2=createShareService({productId,shareRepo:shares,workspaceRepo:repo});
+  const service2=createShareService({productId,shareRepo:shares,workspaceRepo:repo,communityRepo:{isBlocked:async()=>false}});
   const ownerShares=await service2.listPage('owner');
   assert.equal(ownerShares.shares[0].saveCount,2);
   assert.equal(JSON.stringify(ownerShares).includes('reader'),false);

@@ -319,11 +319,17 @@ const TreePage=(()=>{
    if(mark!==turn)return;
    if(!found?.moments.length){
     // #3000 묶음 F: 공유가 취소(410)·비공개(403)·없음(404)이면 일반 안내 대신 '취소된 공유' 안내를 보여 준다.
+    // #3135: 차단한 사이는 '볼 수 없는 트리예요' 하나로, 차단 여부를 못 읽으면 열지 않고 [다시 시도]를 보인다.
     const k0=new URLSearchParams(next.split('?')[1]||'').get('t')||'';
-    if(k0&&/^[A-Za-z0-9_-]{20,64}$/.test(k0)&&['403','404','410'].includes(String(readErr&&readErr.message||''))){
-     if(typeof Share!=='undefined')Share.notice(T('shareRevoked'),T('shareRevokedNote'));
-     if(!/^\/v51?\/$/.test(location.pathname))LT.swap('/');
-     return
+    const code=String(readErr?.code||''),status=String(readErr?.status??readErr?.message??'');
+    if(k0&&/^[A-Za-z0-9_-]{20,64}$/.test(k0)){
+     if(code==='share_unviewable'){if(typeof Share!=='undefined')Share.unviewable();if(!/^\/v51?\/$/.test(location.pathname))LT.swap('/');return}
+     if(code==='share_unavailable'||status==='503'){if(typeof Share!=='undefined')Share.unavailable(()=>LT.go(next));if(!/^\/v51?\/$/.test(location.pathname))LT.swap('/');return}
+     if(['403','404','410'].includes(status)){
+      if(typeof Share!=='undefined')Share.notice(T('shareRevoked'),T('shareRevokedNote'));
+      if(!/^\/v51?\/$/.test(location.pathname))LT.swap('/');
+      return
+     }
     }
     LT.toast(T('cantOpenThisTree'));LT.swap('/');return
    }

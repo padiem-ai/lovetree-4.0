@@ -136,6 +136,8 @@ const ALLOWED = new Map([
   ['/api/workspace', new Set(['GET', 'PUT', 'PATCH'])],
   ['/api/shares', new Set(['GET', 'POST'])],
   ['/api/shares/preview', new Set(['POST'])],
+  // 나의 공간의 트리별 공개 상태(본인 것만, GET만).
+  ['/api/trees/visibility', new Set(['GET'])],
   ['/api/community/shares', new Set(['GET'])],
   // #3063: 공개 순위(순간 마음·트리 표·러비 팔로워) — GET만 넘긴다.
   ['/api/community/ranks', new Set(['GET'])],
@@ -269,7 +271,7 @@ const ALLOWED = new Map([
 ]);
 const LOOPBACK = new Set(['127.0.0.1', 'localhost', '::1', '[::1]']);
 // #1922 11: 올린 파일 이름(x-lovetree-file-name)도 서버까지 넘긴다 — 화면은 예전부터 보내고 있었다.
-const REQUEST_HEADERS = ['cookie', 'content-type', 'accept', 'accept-language', 'authorization', 'origin', 'idempotency-key', 'x-lovetree-subject', 'x-lovetree-upload-id', 'x-lovetree-file-name', 'x-lt-assist', 'if-none-match'];
+const REQUEST_HEADERS = ['cookie', 'content-type', 'accept', 'accept-language', 'authorization', 'origin', 'idempotency-key', 'x-lovetree-subject', 'x-lovetree-upload-id', 'x-lovetree-file-name', 'x-lt-assist', 'x-lt-memo-key', 'if-none-match'];
 const RESPONSE_HEADERS = ['content-type', 'location', 'cache-control', 'x-content-type-options', 'www-authenticate', 'content-security-policy', 'etag', 'retry-after', 'x-accel-buffering'];
 
 // 기존 도구와 시험이 쓰는 상수 이름은 같은 기준을 다시 내보낸다.

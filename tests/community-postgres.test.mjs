@@ -995,7 +995,7 @@ for(const [kind,batch] of [['기존',false],['묶음',true]]){
    await visibilityRepo.set({...visibility,visibility:'public'});
    await communityRepo.blockOwner({productId,blockerSubjectId:'viewer',blockedSubjectId:'owner'});
    await communityRepo.blockOwner({productId,blockerSubjectId:'owner',blockedSubjectId:'blocked'});
-   for(const account of ['viewer','blocked'])assert.equal((await read(account)).body.error.code,'community_blocked');
+   for(const account of ['viewer','blocked'])assert.equal((await read(account)).body.error.code,'share_unviewable');
    assert.deepEqual((await read()).body,guest.body);
    await communityRepo.upsertViewerHide({...scope,subjectId:'visitor',kind:'tree',itemId:shareId,title:'시험 트리',hiddenAt:new Date().toISOString()});
    assert.equal((await communityRepo.listViewerHides({productId,subjectId:'visitor'}))[0].id,shareId);

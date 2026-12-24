@@ -17,6 +17,7 @@ const preferDiscoverShare = (prev, row) => {
   const prevVideo = prev.mode === 'video';
   const rowVideo = row.mode === 'video';
   if (prevVideo !== rowVideo) return rowVideo ? prev : row;
+  if ((prev.withMemo === true) !== (row.withMemo === true)) return row.withMemo === true ? prev : row;      // #3192: 운영 share-mode-sql 과 같은 차례
   return newestShareFirst(row, prev) < 0 ? row : prev;
 };
 
@@ -380,7 +381,7 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
     if(isDiscoverOn&&!await isDiscoverOn(productId,row.subjectId,row.treeId))continue;
     const pk=key(row.subjectId,row.treeId);
     const prev=picked.get(pk);
-    if(!prev||(prev.mode==='video'&&row.mode!=='video'))picked.set(pk,row);
+    if(!prev||(prev.mode==='video'&&row.mode!=='video')||((prev.mode==='video')===(row.mode==='video')&&prev.withMemo===true&&row.withMemo!==true))picked.set(pk,row);
    }
    const owners=[...picked.values()].sort((a,b)=>b.createdAt.localeCompare(a.createdAt));
    // #3115: 보는 사람이 가린 트리·순간·사람은 서버 조회 한 번에 함께 내려 서비스가 따로 묻지 않게 한다.

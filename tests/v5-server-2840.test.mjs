@@ -767,11 +767,11 @@ test('#3000 트리 전용 값 공개 읽기: 4.x 공개 규칙으로 막고 메�
   assert.ok((await (await getOwn()).json()).extras.moments.aaaaaaaaaaa);
   await server.communityRepo.setMomentHidden({ productId: 'lovetree', subjectId: 'subject-a', treeId: key, momentId: 'aaaaaaaaaaa', hidden: false, actorSubjectId: 'subject-admin' });
 
-  // 차단: b 가 a 를 차단하면 b 의 공개 읽기는 403, 손님은 그대로 200.
+  // 차단: b 가 a 를 차단하면 b 의 공개 읽기는 404 share_unviewable(공유 링크 읽기와 같은 답), 손님은 그대로 200.
   await server.communityRepo.blockOwner({ productId: 'lovetree', blockerSubjectId: 'subject-b', blockedSubjectId: 'subject-a' });
   res = await getShare(b);
-  assert.equal(res.status, 403);
-  assert.equal((await res.json()).error.code, 'tree_extras_blocked');
+  assert.equal(res.status, 404);
+  assert.equal((await res.json()).error.code, 'share_unviewable');
   assert.equal((await getShare(guest)).status, 200);
   await server.communityRepo.unblockOwner({ productId: 'lovetree', blockerSubjectId: 'subject-b', blockedSubjectId: 'subject-a' });
 
@@ -1386,7 +1386,12 @@ test('#3000 묶음 F 축하 공유 상태: 주인만 쓰고, 공개 읽기는 �
   await assert.rejects(() => a.api.saveShareState(shareId, { form: 'diamond', n: 1, days: 1 }), (error) => String(error.message) === '400');
   // 주인이 바꾸면 같은 공유 주소가 새 값으로 보인다(만들기·바꾸기 같은 길).
   const changed = await a.api.saveShareState(shareId, { form: 'star', n: 100, days: 13, template: 'mind', skin: 'mind', bare: false, looks: { fold: { a: 'o' } } });
-  assert.deepEqual([changed.form, changed.n, changed.days, 'fold' in changed.looks], ['star', 100, 13, true]);
+  // #3192: 접기·보드 글 같은 메모성 값은 bare 를 끄더라도 트리의 메모를 공개했을 때만 남는다.
+  assert.deepEqual([changed.form, changed.n, changed.days, 'fold' in changed.looks], ['star', 100, 13, false]);
+  await a.call('current');
+  await a.api.saveExtras(one.key, { memoOpen: true });
+  const opened = await a.api.saveShareState(shareId, { form: 'star', n: 100, days: 13, template: 'mind', skin: 'mind', bare: false, looks: { fold: { a: 'o' } } });
+  assert.equal('fold' in opened.looks, true, '메모를 공개한 트리에서는 남는다');
   // 비공개로 바꾸면 공유 상태를 볼 수 없다.
   await a.call('open', { treeKey: one.key, on: false });
   await assert.rejects(() => guest.api.shareState(shareId), (error) => ['403', '404'].includes(String(error.message)));

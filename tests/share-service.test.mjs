@@ -362,7 +362,7 @@ test('방문 읽기는 허용 목록과 서재 범위를 지키고 ETag 재검�
  communityRepo.seedShares(shares);
  const response=await request(handle,'GET','/api/public/visits/'+shares[0].shareId);
  assert.equal(response.status,200);
- assert.equal(response.headers['cache-control'],'private, no-cache');
+ assert.equal(response.headers['cache-control'],'no-store, max-age=0');
  assert.match(response.headers.etag,/^"[A-Za-z0-9_-]+"$/);
  assert.deepEqual(Object.keys(response.body).sort(),['shelf','stats','tree','visit']);
  assert.deepEqual(Object.keys(response.body.stats).sort(),['comments','favored','favorites','hearted','hearts','mine','reactions']);
@@ -646,7 +646,7 @@ test('visit requests share a quota across addresses',async()=>{
 
 test('공유·방문 열람은 같은 IP와 계정의 짧은 창과 분당 한도를 함께 쓴다', async () => {
   let at = Date.parse(CLOCK);
-  const { service, shareRepo } = await setup(state, null, { rateLimiter: createRateLimiter({ now: () => at }) });
+  const { service, shareRepo } = await setup(state, null, { rateLimiter: createRateLimiter({ now: () => at }), communityRepo: createMemoryCommunityRepo() });
   const ids = ['a'.repeat(24), 'b'.repeat(24)];
   for (const shareId of ids) {
     await shareRepo.create({ productId: PRODUCT, subjectId: 'alice', shareId, treeId: first.id,
@@ -657,7 +657,7 @@ test('공유·방문 열람은 같은 IP와 계정의 짧은 창과 분당 한�
     productId: PRODUCT, service,
     visitProxyTrusted: request => request.headers['x-lovetree-proxy-proof'] === env.LOVETREE_PROXY_SECRET,
     authenticate: async ({ headers }) => {
-      if (headers.cookie === '__Host-lovetree-access=reader') return principal('reader');
+      if (String(headers.cookie || '').split(';').map(value => value.trim()).includes('__Host-lovetree-access=reader')) return principal('reader');
       if (headers.authorization === 'Bearer other') return principal('other');
       throw new ApiError(401, 'unauthenticated', 'Sign in');
     }
@@ -728,7 +728,7 @@ test('공유·방문 열람은 같은 IP와 계정의 짧은 창과 분당 한�
 test('#1443 public read states agree for shares and visits: hidden 404, private with active link 200, revoked 410, missing 404',async()=>{
  let isPrivate=false, hidden=false;
  const visibilityRepo={get:async()=>({visibility:isPrivate?'private':'public'})};
- const communityRepo={isHiddenShare:async()=>hidden};
+ const communityRepo={isHiddenShare:async()=>hidden,isBlocked:async()=>false};
  const {handle,shareRepo}=await setup(state,null,{visibilityRepo,communityRepo});
  const missing='z'.repeat(24);
  const read=(kind,share)=>request(handle,'GET','/api/public/'+kind+'/'+share);
@@ -795,7 +795,7 @@ test('#1443 hidden discoverable aliases cannot enter the visit shelf through fal
   await shareRepo.create({productId:PRODUCT,subjectId:'alice',shareId:id,treeId:tree.id,entryMomentId:tree.moments[0].id,view:'book',momentCount:tree.moments.length});
   await discoverRepo.set({productId:PRODUCT,subjectId:'alice',treeId:tree.id,discover:true});
  }
- const communityRepo={isHiddenShare:async({shareId})=>shareId===hiddenId};
+ const communityRepo={isHiddenShare:async({shareId})=>shareId===hiddenId,isBlocked:async()=>false};
  const service=createShareService({shareRepo,workspaceRepo,discoverRepo,communityRepo,productId:PRODUCT});
  const reply=await service.readVisit(rootId);
  assert.deepEqual(reply.body.shelf.map(item=>item.shareId),[rootId]);
@@ -813,7 +813,7 @@ async function visitSaveFixture({ rateLimiter = null } = {}) {
  Object.assign(clip, {keywords:['공연'],relation:'앞 장면',links:[first.moments[0].id],x:18,
    privateNote:'owner-only-marker',mediaMetadata:{title:'공개 영상',thumbnail:'https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg',poster:'https://front.test/api/media/private.jpg'}});
  const { workspaceRepo, workspace, shareRepo, service } = await setup(state, null, {
-   rateLimiter, now:()=>at, visibilityRepo:{get:async()=>({visibility})}, communityRepo:{isHiddenShare:async()=>hidden}
+   rateLimiter, now:()=>at, visibilityRepo:{get:async()=>({visibility})}, communityRepo:{isHiddenShare:async()=>hidden,isBlocked:async()=>false}
  });
  await workspaceRepo.commit({ productId:PRODUCT,subjectId:'alice',doc:{version:1,trees:[sourceTree]},expectedRevision:1,clientKey:'raw',requestHash:'fixture' });
  const own = createTree({subject:'내 트리',title:'첫 순간',date:'2026-09-01'},CLOCK);

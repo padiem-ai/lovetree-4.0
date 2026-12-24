@@ -30,7 +30,7 @@ export async function fixture(repo = createMemoryShareVisitsRepo()) {
   await workspace.write({productId,subjectId},{state:{version:1,trees:[tree]},expectedRevision:0,clientKey:'seed'});
   await shareRepo.create({...scope,subjectId,treeId:tree.id,entryMomentId:tree.moments[0].id,view:'book'});
   const visibilityRepo = {get:async()=>({visibility:privateTree?'private':'public'})};
-  const communityRepo = {isHiddenShare:async()=>hidden};
+  const communityRepo = {isHiddenShare:async()=>hidden,isBlocked:async()=>false};
   const visits = createShareVisitsService({repo,shareRepo,visibilityRepo,communityRepo,productId,secret:randomBytes(32).toString('hex'),now:()=>at});
   const service = createShareService({shareRepo,workspaceRepo,visibilityRepo,communityRepo,productId,visitCounts:visits});
   const handle = createShareHandler({service,productId,visitProxyTrusted:()=>true,authenticate:async request=>{
@@ -148,7 +148,7 @@ test('#2875 방문 응답은 로그인한 방문자의 내 공감·즐겨찾기 
   const personal={favorites:2,hearts:2,comments:1,favored:true,hearted:true,mine:['heart'],reactions:{heart:2,like:0,love:0,laugh:0,wow:0,sad:0,angry:0}};
   const calls=[];
   // 목록·집계 모두 방문자 id를 받는지 기록하고, 로그인한 방문자에게는 personal을, 익명에게도 같은 값을 돌려주어 응답에서 개인 상태를 지우는지 본다.
-  const communityRepo={isHiddenShare:async()=>false,
+  const communityRepo={isHiddenShare:async()=>false,isBlocked:async()=>false,
     listDiscoverableSummaries:async({viewerSubjectId})=>{calls.push(['list',viewerSubjectId]);return [{share,stats:personal}];},
     stats:async({viewerSubjectId})=>{calls.push(['stats',viewerSubjectId]);return personal;}};
   const visibilityRepo={get:async()=>({visibility:'public'})};
@@ -261,7 +261,7 @@ test('서재 공개 여부 일괄 확인과 응답 뒤 집계의 질의 수 상�
   }});
   const discoverRepo={get:async()=>hit('소개 확인',{discover:true})};
   const summaries=shares.map(share=>({share}));
-  const communityRepo={isHiddenShare:async()=>hit('숨김 확인',false),
+  const communityRepo={isHiddenShare:async()=>hit('숨김 확인',false),isBlocked:async()=>false,
     listDiscoverableSummaries:async()=>hit('후보 조회',summaries),
     stats:async()=>{hit('반응 집계 1');hit('반응 집계 2');return {};}};
   const admin={roleFor:async()=>hit('역할 조회',null)};
@@ -481,7 +481,7 @@ test('#1924 42번 서재 24권 방문 읽기도 주인 문서 검증은 한 번�
     workspaceRepo:{load:async()=>({doc,revision:1})},
     visibilityRepo:{get:async()=>({visibility:'public'}),publicTreeIds:async({treeIds})=>new Set(treeIds)},
     discoverRepo:{get:async()=>({discover:true})},
-    communityRepo:{isHiddenShare:async()=>false,listDiscoverableSummaries:async()=>shares.map(share=>({share})),stats:async()=>({})}});
+    communityRepo:{isHiddenShare:async()=>false,isBlocked:async()=>false,listDiscoverableSummaries:async()=>shares.map(share=>({share})),stats:async()=>({})}});
   const response=await service.readVisit(shareId,visitor);
   assert.equal(response.body.shelf.length,24,'서재 24권');
   assert.equal(reads,once,`주인 문서 검증 1번(순간 목록 읽기 ${reads}회, 한 번 검증은 ${once}회)`);

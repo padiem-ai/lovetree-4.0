@@ -15,6 +15,7 @@ import { parsePrincipal } from './principal.js';
 import { rateRequest, retryAfterHeaders, REQUEST_RATE_LIMITS } from './rate-limit.js';
 import { publicSanctionHidden } from './member-sanctions.js';
 import { packOf } from './v5-play-packs.js';
+import { isAnyMemoHead } from './memo-heads.js';
 
 // /v5/ 놀이 32판 가운데 혼자·내 순간·단계·멈춰 봐·퀴즈 등 29판(방 전용 duo·duel·talk 제외).
 // #3000 묶음 E: 2판 새 놀이 7종(past·person·whothis·first·faces·cup·kin)을 더했다.
@@ -203,7 +204,23 @@ function echoOf(rows) {
   return out;
 }
 
-export function createV5PlayService({ repo, productId, workspaceRepo = null, shareRepo = null, communityRepo = null, handleRepo = null, admin = null, now = () => Date.now(), makeId = () => randomBytes(12).toString('base64url') }) {
+export function createV5PlayService({ repo, productId, workspaceRepo = null, shareRepo = null, communityRepo = null, handleRepo = null, admin = null, extrasRepo = null, now = () => Date.now(), makeId = () => randomBytes(12).toString('base64url') }) {
+  // #3192: 내 순간으로 한 놀이의 한마디·결과에 나만 보는 메모가 옮겨 와 있으면 그 글을 빼고 저장한다. 놀이 기록은 공개할 수 있다.
+  async function withoutMemos(subjectId, play) {
+    if (typeof extrasRepo?.closedMemos !== 'function') return play;
+    const trees = (await extrasRepo.closedMemos({ productId, subjectIds: [subjectId] })).get(subjectId);
+    const memos = trees ? [...trees.values()].flatMap(tree => [...tree.values()].flat()) : [];
+    if (!memos.length) return play;
+    const clean = value => {
+      if (typeof value === 'string') return isAnyMemoHead(value, memos) ? '' : value;
+      if (Array.isArray(value)) return value.map(clean);
+      return value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([key, item]) => [key, clean(item)])) : value;
+    };
+    return { ...play, turns: play.turns.map(turn => {
+      const { note, label, ...rest } = turn, said = clean(note), named = clean(label);
+      return { ...rest, ...(said ? { note: said } : {}), ...(named ? { label: named } : {}) };
+    }), result: clean(play.result) || play.game, say: clean(play.say), data: clean(play.data) };
+  }
   // 살아 있는 트리에 붙은 판인가. 최근 삭제에 있거나 확인하지 못하면 공개하지 않는다.
   async function onLiveTree(row, seen) {
     if (!row.treeId || !workspaceRepo || typeof workspaceRepo.load !== 'function') return true;
@@ -237,7 +254,7 @@ export function createV5PlayService({ repo, productId, workspaceRepo = null, sha
   }
   return {
     async save({ subjectId, body }) {
-      const input = cleanPlayInput(body);
+      const input = await withoutMemos(subjectId, cleanPlayInput(body));
       const saved = await repo.save({ productId, subjectId, play: { playId: makeId(), ...input } });
       if (saved.missing) throw new ApiError(503, 'v5_plays_unavailable', '놀이 기록을 잠시 저장할 수 없어요.');
       // 새로 저장한 판만 안 심은 줄 상한을 맞춘다(계정당 최근 100개).

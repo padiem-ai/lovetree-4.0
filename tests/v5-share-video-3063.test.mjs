@@ -100,7 +100,7 @@ async function boot() {
     repo: extrasRepo, workspaceRepo, shareRepo, visibilityRepo, communityRepo, productId: PRODUCT
   });
   const shareState = createV5ShareStateService({
-    repo: createMemoryV5ShareStateRepo(), workspaceRepo, shareRepo, visibilityRepo, communityRepo, productId: PRODUCT
+    repo: createMemoryV5ShareStateRepo(), workspaceRepo, shareRepo, visibilityRepo, communityRepo, extrasRepo, productId: PRODUCT
   });
   const social = createSocialAccess({ shareRepo, communityRepo, visibilityRepo, workspaceRepo, productId: PRODUCT });
   const community = createCommunityService({
@@ -368,13 +368,19 @@ test('#3063 메모 링크는 여러 개, 영상만은 있는 링크를 돌려주
   }
   await ctx.visibilityRepo.set({ productId: PRODUCT, subjectId: 'alice', treeId: tree.id, visibility: 'public' });
 
-  await ctx.communityRepo.blockOwner({ productId: PRODUCT, blockerSubjectId: 'bob', blockedSubjectId: 'alice' });
-  for (const id of [memoId, videoId]) {
-    assert.equal((await service.read(id, { subjectId: 'bob' })).tree.moments.length > 0, true);
-    await assert.rejects(() => extras.readPublic({ shareId: id, viewerSubjectId: 'bob' }), isCode(403, 'tree_extras_blocked'));
-    await assert.rejects(() => ctx.shareState.readPublic({ shareId: id, viewerSubjectId: 'bob' }), isCode(403, 'share_state_blocked'));
+  // 차단한 사이에는 트리·설정·공유 상태 모두 공유 링크와 같은 404 share_unviewable(양방향), 손님은 그대로 200.
+  for (const [blocker, blocked] of [['bob', 'alice'], ['alice', 'bob']]) {
+    await ctx.communityRepo.blockOwner({ productId: PRODUCT, blockerSubjectId: blocker, blockedSubjectId: blocked });
+    for (const id of [memoId, videoId]) {
+      await assert.rejects(() => service.read(id, { subjectId: 'bob' }), isCode(404, 'share_unviewable'));
+      await assert.rejects(() => extras.readPublic({ shareId: id, viewerSubjectId: 'bob' }), isCode(404, 'share_unviewable'));
+      await assert.rejects(() => ctx.shareState.readPublic({ shareId: id, viewerSubjectId: 'bob' }), isCode(404, 'share_unviewable'));
+      await assert.rejects(() => ctx.social.publicTree(id, 'bob'), isCode(404, 'share_unviewable'));
+      assert.equal((await service.read(id, {})).tree.moments.length > 0, true);
+      assert.equal((await request(handle, 'GET', '/api/public/shares/' + id)).status, 200);
+    }
+    await ctx.communityRepo.unblockOwner({ productId: PRODUCT, blockerSubjectId: blocker, blockedSubjectId: blocked });
   }
-  await ctx.communityRepo.unblockOwner({ productId: PRODUCT, blockerSubjectId: 'bob', blockedSubjectId: 'alice' });
 
   await ctx.communityRepo.applySanction({ productId: PRODUCT, subjectId: 'alice', kind: 'suspend', reason: '시험', endsAt: null, actorSubjectId: 'admin' });
   for (const id of [memoId, videoId, histId]) {

@@ -495,7 +495,7 @@ test('#1924 트리와 순간의 공감·댓글 집계, 중복 요청, 공개 거
   assert.deepEqual(result.momentCommentIds, ['moment-comment-ai-actor', 'moment-comment-reader']);
   assert.deepEqual(result.listed, ['alpha', 'beta', 'zeta'].map(shareKey).sort());
   assert.deepEqual(result.errors, [
-    [403, 'community_blocked'], [403, 'community_blocked'], [404, 'share_not_found'], [403, 'share_private'],
+    [404, 'share_unviewable'], [404, 'share_unviewable'], [404, 'share_not_found'], [403, 'share_private'],
     [410, 'share_revoked'], [404, 'share_not_found'], [400, 'reaction_kind_invalid'], [409, 'idempotency_conflict']
   ]);
 });
