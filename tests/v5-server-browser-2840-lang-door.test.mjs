@@ -1151,7 +1151,7 @@ test('#3094 5.1 머리줄·아래 메뉴 다섯·내 메뉴: 여섯 말 × 360·
   assert.equal(await p.evaluate(() => document.activeElement.id), 'meGo', '닫으면 초점이 얼굴로 돌아온다');
 
   // 만지는 소리: 얼굴 → 줄, 두 번 안에 바뀌고 기억한다. 내 러비 창에는 같은 것이 또 있지 않다.
-  await p.locator('#meGo').click(); const snd = p.locator('#mine .mnSw'), was = await snd.getAttribute('aria-pressed');
+  await p.locator('#meGo').click(); const snd = p.locator('#mine .mnSw', { hasText: await p.evaluate(() => T('setTouch')) }), was = await snd.getAttribute('aria-pressed');
   await snd.click(); assert.notEqual(await snd.getAttribute('aria-pressed'), was); assert.equal(await p.evaluate(() => String(Sound.on)), await snd.getAttribute('aria-pressed'), '소리 켜고 끄기');
   await p.locator('#mine .mnX').click(); assert.equal(await p.locator('#me #touchFx, #me #safeBlocks').count(), 0);
 
