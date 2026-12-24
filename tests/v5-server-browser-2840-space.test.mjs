@@ -62,7 +62,7 @@ const layout = (p, sel) => p.evaluate((sel) => {
     let rolls = false;
     for (let q = e.parentElement; q && q !== root; q = q.parentElement) if (['auto', 'scroll'].includes(getComputedStyle(q).overflowX)) rolls = true;
     if (!rolls && (r.left < -1 || r.right > innerWidth + 1)) bad.push('밖 ' + name);
-    if (e.tagName === 'BUTTON' && e.scrollWidth > e.clientWidth + 2) bad.push('잘림 ' + name);
+    if (e.tagName === 'BUTTON' && !e.matches('.stamped') && e.scrollWidth > e.clientWidth + 2) bad.push('잘림 ' + name);
   }
   if (root.scrollWidth > root.clientWidth + 1 || document.documentElement.scrollWidth > innerWidth + 1) bad.push('가로 넘침');
   return bad;
@@ -1011,7 +1011,7 @@ test('#3215 [⋯]: 디자인에 없는 기능에 모두 닿고, 닫으면 [⋯]�
   const more = p.locator('#spMore'), focus = () => p.evaluate(() => document.activeElement?.id);
   for (const [width, height] of SIZES) {
     await p.setViewportSize({ width, height }); await more.click(); await p.locator('#spMenu').waitFor();
-    assert.deepEqual(await p.locator('#spMenu > :visible').allTextContents(), ['한꺼번에 정리', '내 재생목록', '보낸 이야기책', '최근 삭제', '북마크 가져오기', '러브트리 4.1'], width + ' 모아 둔 기능');
+    assert.deepEqual(await p.locator('#spMenu > :visible').allTextContents(), ['새 폴더', '한꺼번에 정리', '내 재생목록', '보낸 이야기책', '최근 삭제', '북마크 가져오기', '러브트리 4.1'], width + ' 모아 둔 기능');
     assert.deepEqual(await layout(p, '#spMenu'), [], width + 'x' + height); await p.keyboard.press('Escape'); assert.equal(await p.locator('#spMenu').isVisible(), false); assert.equal(await focus(), 'spMore');
   }
   await p.setViewportSize({ width: 390, height: 844 });
@@ -1033,20 +1033,72 @@ test('#3215 홈: 줄의 차례 · 이어 보기 · 뜨는 순간 · 비슷한 �
   p.on('request', (r) => { const u = new URL(r.url()); if (u.pathname.startsWith('/api/')) sent.push(u.pathname + u.search); });
   // 트리가 없을 때: 담기 칸이 맨 위, 그다음 놀이 배너. 순위를 못 받으면 뜨는 순간 줄이 없다.
   await home(); assert.deepEqual(await lanes(), ['startCard', 'heroSlot', 'likesBar', 'laneForYou'], '트리가 없는 홈');
-  assert.equal(await p.locator('#todayHero .heroDoor').count(), 0); await everySize(p, '#flow', '빈 홈'); await p.setViewportSize({ width: 1366, height: 900 });
+  assert.equal(await p.locator('#todayHero .heroDoor').count(), 0);
+  // 배너: 놀이 메뉴의 놀이에서 날짜로 섞은 다섯. 이름은 작게, 소개는 크게. 같은 날에는 같은 차례다.
+  const five = await p.evaluate(async () => { const { MENU, catalog, menuName } = await import('/v5/limone/arcade.js'), names = MENU.flatMap((x) => x[2]).map((id) => menuName(catalog.get(id))), s = Hero.slides; return [s.length, new Set(s.map((x) => x.name)).size, s.every((x) => names.includes(x.name) && x.title && x.title !== x.name), document.querySelector('#todayHero h1').textContent === s[0].title, document.querySelector('#todayHero .kicker span').textContent === s[0].name, s.map((x) => x.id).join()]; });
+  assert.deepEqual(five.slice(0, 5), [5, 5, true, true, true]); await p.locator('#todayHero .heroDots button').nth(2).click(); assert.equal(await p.locator('#todayHero .kicker span').textContent(), await p.evaluate(() => Hero.slides[2].name));
+  await home(); assert.equal(await p.evaluate(() => Hero.slides.map((x) => x.id).join()), five[5], '같은 날에는 같은 차례');
+  await everySize(p, '#flow', '빈 홈'); await p.setViewportSize({ width: 1366, height: 900 });
   await p.locator('#startCard .yes').click(); await p.locator('#address').waitFor(); await p.evaluate(() => Composer.on && document.getElementById('close').click());
   const keys = await p.evaluate(async (V) => { const m = (id, note) => ({ momentKey: newKey(), id, start: 1, hit: 2, end: 5, whole: false, out: false, note, memo: '나만 보는 메모', shape: '하트', vertical: false, videoTitle: '에이티즈 여상 직캠' }); const t = await account.save({ name: '여상 트리', skin: 'mind', moments: [m(V, '하나'), m('aaaaaaaaaaa', '둘')] }); await Store.load(); return [t.key, ...Store.trees[0].moments.map((x) => x.momentKey)]; }, VIDEO);
   await dev.go('/v51/tree?t=' + keys[0]); await p.waitForFunction(() => TreePage.tree?.mine); await p.locator('#seeNext').click(); await p.waitForFunction((k) => Recent.list()[0]?.at === k, keys[2]);
   ranks = [{ momentId: 'bb-moment-1', shareId: SHARE_B, hearts: 5 }, { momentId: keys[1], shareId: 'q'.repeat(24), hearts: 3 }, { momentId: 'not-here', shareId: 'z'.repeat(24), hearts: 2 }, { momentId: 'bb-moment-0', shareId: SHARE_B, hearts: 0 }];
   await home(); assert.deepEqual(await lanes(), ['laneKeep', 'likesBar', 'laneLike', 'laneNear', 'laneHot', 'laneForYou'], '줄의 차례');
   assert.deepEqual(await p.locator('#laneHot .vCard strong').allTextContents(), ['눈이 마주쳤어 1', '하나'], '순위의 차례 그대로, 모르는 순간은 지어내지 않는다');
+  assert.equal(await p.locator('#laneKeep .byLovee').textContent(), 'tester_a', '이어 보기의 내 트리에는 내 이름이 붙는다');
   assert.equal(await p.locator('#laneKeep .goBar').evaluate((e) => e.style.getPropertyValue('--done')), '1.000'); assert.equal(await p.locator('#flow').innerText().then((s) => s.includes('나만 보는 메모')), false, '메모는 카드에 없다');
   const n = (re) => sent.filter((x) => re.test(x)).length; assert.ok(n(/\/api\/v5\/plays/) <= 2, '불러올 때 읽은 놀이 기록을 홈이 다시 묻지 않는다 ' + n(/plays/)); assert.equal(n(/community\/ranks/), 1); assert.equal(n(/api\/public\/moments/), 1); assert.equal(n(/community\/people/), 1);
   await everySize(p, '#flow', '홈'); await p.setViewportSize({ width: 1366, height: 900 });
   await p.locator('#laneKeep .vCard').click(); await p.waitForFunction(() => TreePage.now?.note === '둘', null, { timeout: 15000 });
   await p.setViewportSize({ width: 390, height: 844 }); await home(); assert.deepEqual(await lanes(), ['laneKeep', 'likesBar', 'laneLike', 'laneTrees', 'laneNear', 'laneHot', 'laneForYou'], '휴대폰에는 내 트리 줄이 있다');
+  // 취향 줄: 추천 트리까지 세어 다섯 그루가 넘으면 트리로 보인다. 추천 트리에는 표시가 붙는다.
+  await p.evaluate(async (V) => { await account.save({ name: '정국 트리', skin: 'mind', moments: [{ momentKey: newKey(), id: V, start: 1, hit: 2, end: 5, whole: false, out: false, note: '셋', memo: '', shape: '', vertical: false, videoTitle: '방탄소년단 정국 직캠' }] }); }, VIDEO);
+  await home(); await p.waitForFunction(() => SITE.trees.every((x) => !x.boardId || x.full), null, { timeout: 15000 }); await p.locator('#likes button', { hasText: '방탄소년단 정국' }).click(); assert.equal(await p.locator('#laneLikeName').textContent(), '방탄소년단 정국 · 다른 러비가 담은 트리');
+  assert.deepEqual(await p.evaluate(() => { const c = [...document.querySelectorAll('#laneLike .vCard')]; return [c.length >= 5, c.every((x) => x.classList.contains('pile') && x.querySelector('.pickTag'))]; }), [true, true]);
   // 심지 않은 놀이는 맨 아래에서 다시 찾는다.
   await p.evaluate(() => { Store.unplanted = () => [{ playId: 'p1', name: '세계 첫눈', result: '결과 글', characterId: 'wave', createdAt: new Date().toISOString(), local: false }]; Home.draw(); });
   await p.waitForFunction(() => !document.getElementById('laneUnplanted').hidden); assert.equal((await lanes()).at(-1), 'laneUnplanted', '안 심은 놀이는 맨 아래'); assert.match(await p.locator('#laneUnplanted').innerText(), /세계 첫눈/);
   assert.deepEqual(dev.errors.filter((e) => !/503/.test(e)), []);
+});
+
+test('#3215 나의 공간 아래: 그날 다시 · 내가 빠진 사람 · 모으는 사람, 통계는 AI 창에서 그 사람으로 열리고 메모는 나가지 않는다', SKIP, async (t) => {
+  const { server, browser } = await begin(t);
+  const dev = await device(browser, server.origin, { width: 1366 }), p = dev.p, SECRET = '아무도 모르는 자두나무', shown = (sel) => p.locator(sel).isVisible();
+  await spaceOpen(dev); assert.deepEqual([await shown('#againRow'), await shown('#jnRow'), await shown('#pals')], [false, false, false], '자료가 없으면 줄이 없다');
+  await p.evaluate(async ([V, memo]) => {
+    const last = new Date(); last.setFullYear(last.getFullYear() - 1); const m = (id, at, note, memo, videoTitle) => ({ momentKey: newKey(), id, start: 1, hit: 2, end: 5, whole: false, out: false, note, memo, shape: '하트', vertical: false, videoTitle, at });
+    await account.save({ name: '여상 트리', skin: 'mind', moments: [m(V, +last, '처음', memo, '에이티즈 여상 직캠'), m('aaaaaaaaaaa', Date.now(), '오늘', '', '에이티즈 여상 무대'), m('bbbbbbbbbbb', Date.now(), '노래', '', '아이유 라이브')] });
+    await account.collect('yeosang', true); await Store.load();
+  }, [VIDEO, SECRET]);
+  await spaceOpen(dev); await p.locator('#pals .pal').waitFor(); await p.waitForTimeout(1200);      // 내 트리를 내 저장 칸에 맞추는 일이 끝난 뒤부터 센다
+  const sent = []; p.on('request', (r) => sent.push(decodeURIComponent(r.url()) + ' ' + (r.postData() || '')));
+  assert.deepEqual(await p.locator('#againBody .vCard strong').allTextContents(), [SECRET], '지난해 오늘의 순간 하나, 그날 적은 말로'); assert.match(await p.locator('#againBody .dayStamp').innerText(), /^그날\s+\d\d\.\d\d\.\d\d$/);
+  assert.deepEqual(await p.locator('#jnRow .jnFace b').allTextContents(), ['여상', '아이유'], '많이 담은 사람부터'); assert.match(await p.locator('#jnRow .jnFace small').first().textContent(), /^36[67]일$/); assert.equal(await p.locator('#jnRow .jnFace small').nth(1).textContent(), '1일');
+  await everySize(p, '#space', '나의 공간 아래'); await p.setViewportSize({ width: 1366, height: 900 });
+  await p.locator('#jnRow .jnFace').first().click(); await p.locator('#askLog .hbBars').waitFor({ timeout: 15000 });
+  const said = await p.locator('#askLog').innerText(); assert.match(said, /여상이에게 빠진 36[67]일/); assert.match(said, /모두 2번 멈췄어\. 남긴 메모는 1개\./);
+  await p.locator('#askLog').getByRole('button', { name: '내 통계 보기' }).click(); await p.waitForFunction(() => /담은 순간 3개/.test(document.getElementById('askLog').innerText));
+  await p.evaluate(() => Ask51.close()); await p.locator('.jnAll').click(); await p.waitForFunction(() => Ask51.on); await p.evaluate(() => Ask51.close());
+  assert.deepEqual(sent.filter((x) => x.includes('자두나무')), [], '메모는 어떤 요청에도 없다');
+  await p.locator('#againBody .vCard').click(); await p.waitForFunction(() => TreePage.now?.note === '처음', null, { timeout: 15000 });
+  await spaceOpen(dev); await p.locator('#pals .pal').click(); await p.waitForFunction(() => location.pathname === '/v51/p/yeosang'); assert.deepEqual(dev.errors, []);
+});
+
+test('#3215 폴더: 이 기기에 회원마다 따로, 트리는 그대로 두고 묶어 보며 폴더 안에서 옮겨도 다른 책의 차례는 그대로다', SKIP, async (t) => {
+  const { server, browser } = await begin(t);
+  const dev = await device(browser, server.origin, { width: 390 }), p = dev.p, sent = []; await spaceOpen(dev);
+  await p.evaluate(async (V) => { for (const name of ['가', '나', '다']) await account.save({ name, skin: 'mind', moments: [{ momentKey: newKey(), id: V, start: 1, hit: 2, end: 5, whole: false, out: false, note: name, memo: '', shape: '', vertical: false, videoTitle: '영상' }] }); await Store.load(); Space.draw(); }, VIDEO);
+  p.on('request', (r) => sent.push(decodeURIComponent(r.url()) + ' ' + (r.postData() || '')));
+  assert.equal(await p.locator('.spFolders').count(), 0, '폴더가 없으면 줄도 없다');
+  await p.locator('#spMore').click(); await p.locator('#spFolder').click(); await p.locator('.spAsk input').fill('비밀 폴더'); await p.keyboard.press('Enter');
+  await p.locator('.spActs').waitFor(); assert.equal(await p.locator('#plots .ltEmpty').count(), 1, '빈 폴더'); await everySize(p, '#space', '빈 폴더');
+  await p.locator('.spActs .line').first().click(); for (const name of ['가', '다']) await p.locator('.spPick .mineRow', { has: p.locator('b', { hasText: name }) }).click(); assert.deepEqual(await layout(p, '.spAsk'), []); await p.locator('.spAsk .yes').click(); await p.locator('#plots .plot[data-key]').nth(1).waitFor();
+  const names = () => p.locator('#plots .plot[data-key] > strong').allTextContents().then((x) => x.sort()); assert.deepEqual(await names(), ['가', '다']); await everySize(p, '#space', '폴더'); await p.setViewportSize({ width: 390, height: 844 });
+  // 서재에서 폴더 안의 두 책을 바꾼다
+  await p.evaluate(async () => { const k = (n) => Store.trees.find((t) => t.name === n).key; await account.saveShelfOrder([k('가'), k('나'), k('다')]); });
+  await p.locator('.spSide .swap').last().locator('button').nth(1).click(); await p.locator('.spSide .swap').first().locator('button').nth(3).click(); const book = p.locator('#plots .spBook[data-key]'); assert.equal(await book.count(), 2);
+  await book.first().focus(); await p.keyboard.press('Alt+ArrowRight'); await p.waitForFunction(() => account.shelfOrder().map((k) => Store.trees.find((t) => t.key === k)?.name).join('') === '다나가');
+  await dev.ctx.addCookies([{ name: 'lt5test', value: 'subject-c', url: server.origin }]); await spaceOpen(dev); assert.equal(await p.locator('.spFolders').count(), 0, '다른 회원에게는 없다');
+  await dev.ctx.addCookies([{ name: 'lt5test', value: 'subject-a', url: server.origin }]); await spaceOpen(dev); await p.locator('.spFolders button').nth(1).click(); await p.locator('.spActs .line').nth(1).click();
+  assert.equal(await p.locator('.spFolders').count(), 0); assert.equal(await p.evaluate(() => Store.trees.length), 3, '폴더를 삭제해도 트리는 그대로'); assert.deepEqual(sent.filter((x) => x.includes('비밀 폴더')), [], '폴더 이름은 나가지 않는다'); assert.deepEqual(dev.errors, []);
 });

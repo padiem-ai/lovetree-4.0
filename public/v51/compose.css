@@ -65,7 +65,5 @@ textarea#memo,textarea#memo.tall{width:100%;height:calc(2.7em + 30px);min-height
 /* 그림을 끌고 들어올 때 보이는 판(누르기를 막지 않음) */
 html.ltDrop body::after{content:attr(data-drop);position:fixed;inset:14px;display:grid;place-items:center;border:3px dashed #9abb39;border-radius:24px;background:rgba(255,255,255,.84);color:#354711;font:800 24px/1.4 'Pretendard Variable',Pretendard,sans-serif;z-index:2147483000;pointer-events:none}
 html[data-theme=dark].ltDrop body::after{background:rgba(20,24,18,.86);color:#ddefa1}
-/* 처음 한 번 짚어 주는 말풍선(steps.js) */
-.hwTip{position:fixed;inset:0;width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:none;color:inherit;overflow:visible;pointer-events:none;opacity:0;transition:opacity .18s}.hwTip.on{opacity:1}
-.hwSay{position:absolute;left:0;top:0;display:flex;align-items:center;gap:7px;height:34px;margin:0;padding:0 14px;border-radius:17px;background:#fff;color:#16170f;font-weight:520;font-size:16px;line-height:1.35;letter-spacing:-.03em;white-space:nowrap;box-shadow:0 6px 22px #0006,0 0 0 1px #0002}
+/* 대문의 안내(steps.js). 말풍선의 모양은 guide.css 의 .hwTip · .hwSay 를 함께 쓴다 */
 @media(prefers-reduced-motion:reduce){#tap.wait:after,#done.got #doneTree,#done.got .newLeaf{animation:none}}

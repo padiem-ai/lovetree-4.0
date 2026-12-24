@@ -18,7 +18,7 @@ const Steps51=(()=>{
  function off(){if(tip?.matches('.on')){tip.classList.remove('on');try{tip.hidePopover()}catch{}}}
  function tick(){
    const s=flow();if(!s||!vis(s.node)){off();return}
-   if(!tip){tip=LT.el('div','hwTip');tip.setAttribute('popover','manual');say=LT.el('p','hwSay');say.setAttribute('role','status');tip.append(say);document.body.append(tip)}
+   if(!tip){tip=LT.el('div','hwTip');tip.id='doorTip';tip.setAttribute('popover','manual');say=LT.el('p','hwSay');say.setAttribute('role','status');tip.append(say);document.body.append(tip)}
    if(!tip.matches('.on'))try{tip.showPopover()}catch{}
    if(say.textContent!==s.word)say.textContent=s.word;
    const r=s.node.getBoundingClientRect(),w=say.offsetWidth,h=say.offsetHeight,x=clamp(r.left+r.width/2-w/2,6,innerWidth-w-6),fs=films(),fits=y=>y>=4&&y+h<=innerHeight-4&&!fs.some(f=>hit({left:x,right:x+w,top:y,bottom:y+h},f)),y=[r.top-h-2,r.bottom+8,r.top-h-8].find(fits);

@@ -464,14 +464,14 @@ test('#3213 손님이 담다가 로그인하고 돌아와도 담은 구간 · �
 });
 
 test('#3213 대문의 안내: 친구를 누른 뒤 링크 칸 [여기 붙여넣기] → [눌러서 담기] → 담으면 다시 나오지 않는다', opts, async (t) => {
-  const { server, browser } = await start(t), g = await page(browser, server.origin, { width: 1366, lang: 'ko' }), { p } = g, say = () => p.evaluate(() => { const e = document.querySelector('.hwTip.on .hwSay'); return e && e.style.visibility !== 'hidden' ? e.textContent : ''; });
+  const { server, browser } = await start(t), g = await page(browser, server.origin, { width: 1366, lang: 'ko' }), { p } = g, say = () => p.evaluate(() => { const e = document.querySelector('#doorTip.on .hwSay'); return e && e.style.visibility !== 'hidden' ? e.textContent : ''; });
   await g.go('/v51/'); await p.waitForFunction(() => document.documentElement.classList.contains('up')); const door = (sel) => p.locator('#door').locator(sel); await door('.buddy').first().waitFor(); await p.waitForTimeout(700); assert.equal(await say(), '');
-  await door('.buddy').first().click(); await until(p, () => location.pathname === '/v51/play'); assert.equal(await say(), ''); await p.evaluate(() => LT.go('/')); await until(p, () => document.querySelector('.hwTip.on .hwSay')?.textContent === '여기 붙여넣기');
-  const near = await p.evaluate(() => { const a = document.querySelector('.hwSay').getBoundingClientRect(), b = document.getElementById('door').shadowRoot.querySelector('#first input').getBoundingClientRect(); return Math.abs(a.x + a.width / 2 - b.x - b.width / 2) < 40 && (Math.abs(a.bottom - b.top) < 14 || Math.abs(a.top - b.bottom) < 14); }); assert.equal(near, true);
+  await door('.buddy').first().click(); await until(p, () => location.pathname === '/v51/play'); assert.equal(await say(), ''); await p.evaluate(() => LT.go('/')); await until(p, () => document.querySelector('#doorTip.on .hwSay')?.textContent === '여기 붙여넣기');
+  const near = await p.evaluate(() => { const a = document.querySelector('#doorTip .hwSay').getBoundingClientRect(), b = document.getElementById('door').shadowRoot.querySelector('#first input').getBoundingClientRect(); return Math.abs(a.x + a.width / 2 - b.x - b.width / 2) < 40 && (Math.abs(a.bottom - b.top) < 14 || Math.abs(a.top - b.bottom) < 14); }); assert.equal(near, true);
   // 맞는 주소를 넣으면 담기 창이 바로 열린다. 누를 수 없는 동안에는 숨어 있다가 담기 창의 [담기]를 가리킨다
   await door('#first input').fill(film('doorStep001')); await until(p, () => Composer.on && !document.getElementById('tap').disabled); await p.waitForTimeout(500); assert.equal(await say(), '');
-  await p.locator('#tap').click(); await until(p, () => document.querySelector('.hwTip.on .hwSay')?.textContent === '눌러서 담기');
-  await p.locator('#save').click(); await until(p, () => document.getElementById('detail').hidden && !document.querySelector('.hwTip.on')); await p.locator('#close').click(); await until(p, () => !Composer.on); await p.waitForTimeout(800); assert.equal(await say(), '', '한 번 끝내면 다시 나오지 않는다');
+  await p.locator('#tap').click(); await until(p, () => document.querySelector('#doorTip.on .hwSay')?.textContent === '눌러서 담기');
+  await p.locator('#save').click(); await until(p, () => document.getElementById('detail').hidden && !document.querySelector('#doorTip.on')); await p.locator('#close').click(); await until(p, () => !Composer.on); await p.waitForTimeout(800); assert.equal(await say(), '', '한 번 끝내면 다시 나오지 않는다');
   await door('.buddy').first().click(); await until(p, () => location.pathname === '/v51/play'); await p.evaluate(() => LT.go('/')); await p.waitForTimeout(900); assert.equal(await say(), ''); await g.ctx.close();
 });
 

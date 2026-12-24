@@ -1,8 +1,9 @@
 // #3180 놀이를 직접 만들기: 하던 편의 장면이 그대로 놓이고, 하나를 누르면 바꾸기 · 자르기 · 빼기 · 한마디 · 차례가 나온다.
 //   만든 것은 내 공간의 새 놀이 트리가 되고 원래 편은 그대로다. 보내면 지금 있는 공유 카드 주소로 가고, 받은 사람은 [이 놀이로 도전하기]로 한다.
 //   손님도 만들고 해 볼 수 있다. 보내려면 들어와야 하고, 들어온 뒤 만들던 것이 이어진다.
-import {hooks} from '/v5/limone/arcade.js';
-import {esc,lemon} from '/v5/limone/views/kit.js';
+import {hooks} from './arcade.js';
+import {esc} from '/v5/limone/views/kit.js';
+import {lemon} from './pals51.js';
 const CUP=[4,8,16],MAX={laugh:8,cup:16,past:8,stop:1,first:1,yeo:6,v:10,binge:10},MIN={laugh:3,cup:4,past:2,stop:1,first:1,yeo:2,v:1,binge:2},DRAFT='lt72.remake',SHORT=3,LONG=60;
 const clock=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0'),tenth=t=>Math.round(t*10)/10;
 let st=null,tool=null,film=null;
