@@ -32,15 +32,21 @@ const busyIn = (room) => { const p = el('p', 'hbWait', T('limo_wait')); room.app
 // ---------- 고른 순간으로 트리 만들기: 단추를 누른 때에만 저장한다 ----------
 // 메모는 옮기지 않는다. 메모의 첫머리가 옮겨 간 한마디도 비운다(새 트리에는 견줄 메모가 없어 나중에 가려지지 않는다).
 const bare = (m) => ({ id: m.id, momentKey: newKey(), start: m.start || 0, hit: m.hit ?? m.start ?? 0, end: m.end || 0, whole: !!m.whole, out: false, note: openNote(m), memo: '', shape: m.shape || '', vertical: !!m.vertical, videoTitle: m.videoTitle || '' });
-// 내 순간과 추천 순간은 한 번에, 남의 공개 순간은 지금의 [담기]와 같은 길로 하나씩 담는다(어느 트리에서 왔는지가 그 길의 규칙대로 남는다).
+// 내 순간과 추천 순간은 한 번에, 남의 공개 순간은 지금의 [담기]와 같은 길로 트리마다 한 번씩 담는다(어느 트리에서 왔는지가 그 길의 규칙대로 남는다).
+// 담기는 10초에 다섯 번까지라, 한도에 걸리면 조금 기다렸다가 이어 담는다.
 async function grow(rows, name) {
   const mine = rows.filter((r) => r.mine || r.t.shelf), others = rows.filter((r) => !r.mine && !r.t.shelf); let key = '', left = 0;
   if (mine.length) key = (await account.save({ name, kind: 'basic', skin: 'mind', moments: mine.map((r) => bare(r.m)) })).key;
-  for (const r of others) {
+  const by = new Map(); for (const r of others) by.set(r.t.key, [...(by.get(r.t.key) || []), r.m.momentKey]);
+  for (const [from, momentKeys] of by) for (let turn = 0; ; turn++) {
     try {
-      const got = await account.take(r.t.key, { momentKey: r.m.momentKey, ...(key ? { into: key } : {}) });
+      const got = await account.take(from, { momentKeys, ...(key ? { into: key } : {}) });
       if (!key) { key = got.key; await account.rename(key, name).catch(() => {}); }
-    } catch (e) { left++; if (!key && left === others.length) throw e; }
+      break;
+    } catch (e) {
+      if (e?.status === 429 && turn < 3) { await new Promise((r) => setTimeout(r, 10500)); continue; }
+      left += momentKeys.length; if (!key && left === others.length) throw e; break;
+    }
   }
   await Store.load(); return { key, left };
 }
@@ -48,13 +54,13 @@ let growing = false;
 async function plant(rows, name, send, b) {
   if (growing) return;
   if (!Store.nick) { later(rows, name, send); LT.login(); return; }
-  growing = true; if (b) b.disabled = true;
+  growing = true; const was = b?.textContent; if (b) { b.disabled = true; b.textContent = T('hb_growing'); }
   try {
     const { key, left } = await grow(rows.slice(0, 30), name.slice(0, 40));
     if (innerWidth <= 760 || innerHeight <= 500) Ask51.close();
     LT.go('/tree?t=' + encodeURIComponent(key)); if (left) LT.toast(T('hb_left', { n: left }));
     if (send) for (let i = 0; i < 60; i++) { if (TreePage.tree?.key === key) { Share.open(TreePage.tree); break; } await new Promise((r) => setTimeout(r, 150)); }
-  } catch { LT.toast(T('pleaseTryAgain')); if (b) b.disabled = false; } finally { growing = false; }
+  } catch { LT.toast(T('pleaseTryAgain')); if (b) { b.disabled = false; b.textContent = was; } } finally { growing = false; }
 }
 const planted = (rows, name, text = T('hb_plant'), send = false) => { let b = null; const w = acts([[text, () => plant(rows, name, send, b), true]]); b = w.firstChild; return w; };
 // 손님이 고른 것은 이 탭에만 적어 두었다가, 로그인하고 돌아오면 그대로 다시 보인다. 손님에게는 메모가 없다.

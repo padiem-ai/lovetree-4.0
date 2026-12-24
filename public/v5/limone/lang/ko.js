@@ -1727,6 +1727,7 @@ globalThis.LANG={
  "hb_saidNone":"아직 여기에 쓴 말이 없어",
  "hb_back":"아까 대화 이어서",
  "hb_plant":"이대로 트리 만들기",
+ "hb_growing":"트리로 만드는 중",
  "hb_left":"{n}개는 담지 못했어요",
  "hb_resume":"고르던 것이 그대로 있어. 누르면 트리로 만들어",
  "hb_foot":"도움과 소식",

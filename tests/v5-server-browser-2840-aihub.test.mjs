@@ -145,6 +145,18 @@ test('#3184 보는 순간에서: 같은 마음과 내가 쓴 말이 먼저 나�
   }
 });
 
+test('#3184 남의 공개 순간으로 트리 만들기: 한 트리의 것은 한 번에 담아 한도에 걸리지 않고, 걸리면 기다렸다 이어 담으며, 메모는 없고 나만 보기다', opts(), async (t) => {
+  const { server, browser } = await start(t); server.assist.enabled = false;
+  await publish(browser, server, 'subject-b', 'B 공개', IDS.slice(0, 5).map((_, i) => ['반짝노을 ' + i, '남의비밀 ' + i, 0, i, '노을 영상 ' + i]), share('B')); await publish(browser, server, 'subject-c', 'C 공개', [['반짝노을 여섯', '남의비밀', 0, 5, '노을 영상 6'], ['다른 말', '', 1, 0]], share('C'));
+  const dev = await device(browser, server.origin, { width: 1366 }), { p } = dev; const key = await save(p, '내 바다', [['반짝노을 내 것', '', 0, 0, '내 영상']]); await up(dev, '/v51/tree?t=' + key); await openHub(p, 'big');
+  let stopped = 0; await p.route('**/api/visits/*/tree/save', (r) => (stopped++ ? r.continue() : r.fulfill({ status: 429, contentType: 'application/json', body: JSON.stringify({ error: { code: 'rate_limited' } }) })));
+  const sent = spy(p); await p.locator('.hbHere [data-k=alike]').click(); await settled(p); assert.equal(await p.evaluate(() => { document.querySelectorAll('.akLocal .lmMore').forEach((b) => b.click()); return document.querySelectorAll('.akLocal .lmRow').length; }), 5, '시작한 영상은 빼고 다섯');
+  await last(p).locator('.akYes').click(); await p.waitForFunction((k) => TreePage.tree && TreePage.tree.key !== k && TreePage.tree.moments.length === 5, key, { timeout: 40000 });
+  assert.equal(sent.filter((r) => /\/api\/visits\//.test(r.path)).length, 3, '트리마다 한 번, 한도에 걸린 것만 다시');
+  const made = (await server.workspace('subject-a')).doc.trees.find((x) => x.id !== key); assert.equal(JSON.stringify([made, await server.extrasRepo.get({ productId: 'lovetree', subjectId: 'subject-a', treeId: made.id })]).includes('남의비밀'), false);
+  assert.notEqual((await server.visibilityRepo.get({ productId: 'lovetree', subjectId: 'subject-a', treeId: made.id }))?.visibility, 'public'); assert.equal(made.title, '반짝노을 내 것'); assert.deepEqual(dev.errors.filter((e) => !/429/.test(e)), []);
+});
+
 test('#3184 손님: 여섯이 되고, 고른 것을 저장하려 하면 가입으로 이어지며, 로그인하고 돌아오면 그대로 남아 누른 때에만 저장한다', opts(), async (t) => {
   const { server, browser } = await start(t), g = await page(browser, server.origin, { width: 390 }), { p } = g; await up(g, '/v51/'); const sent = spy(p); await openHub(p);
   let room = await card(p, 'look'); assert.match(await room.innerText(), /지금 0개 있어/); room = await card(p, 'today'); assert.equal(await room.locator('.lmRow').count(), 3);
