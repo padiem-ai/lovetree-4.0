@@ -60,7 +60,7 @@ section:not(#hello){min-height:0}
 #starter .kept .stack{width:86%;aspect-ratio:4/3;margin-bottom:10px}#starter .kept small{display:block;font-size:14px;color:var(--muted)}
 .oneTree{flex:0 0 100%;width:100%;max-width:1480px;min-width:0;margin-top:clamp(40px,7vh,76px)}:host(:not(.front)) .oneTree{margin-top:0}
 .oneTree .say{margin:-6px 0 24px;text-align:center;font-size:16px;line-height:1.5;color:var(--muted)}
-#styles footer{position:static;margin-top:34px;padding:16px 0}#styles footer button{min-height:44px}
+#styles footer{position:static;margin-top:34px;padding:16px 0}#styles footer button{min-height:44px}#styles footer .old41{display:inline-flex;align-items:center;min-height:44px;font-weight:600;font-size:15px;color:inherit}
 ::slotted(footer){color:var(--muted)}
 @media(max-width:600px){
  #feature .screen{min-height:0;aspect-ratio:16/9}#moment{padding-bottom:28px}

@@ -15,7 +15,7 @@ Object.assign(iconPaths,{
 });
 // 머리줄 메뉴의 그림(2판과 같은 열쇠: 집 · 눈 · 나무 · 놀이 · 사람 · 더하기 · 잎)
 Object.assign(iconPaths,{
- tree:'<path d="M12 21v-7M12 14c-3.3 0-6-2.3-6-5.3C6 5.6 8.7 3 12 3s6 2.6 6 5.7c0 3-2.7 5.3-6 5.3ZM8.5 21h7"/>',
+ tree:'<path d="M12 21v-8.5M7.2 16.5C4.7 16.5 3 14.9 3 12.7c0-1.9 1.2-3.3 3-3.7C6.1 5.7 8.6 3.5 12 3.5S17.9 5.700 18 9c1.800.4 3 1.800 3 3.700 0 2.200-1.700 3.800-4.200 3.800-1.900 0-3.600-.7-4.800-2-1.200 1.300-2.900 2-4.800 2Z"/>',
  home:'<path d="M4 11.5 12 4.5l8 7V20h-5.5v-5h-5v5H4Z"/>',
  eyes:'<path d="M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 1 0 0-17M15.5 8.5l-2 5-5 2 2-5Z"/>',
  game:'<path d="M7.5 7.5h9a5 5 0 0 1 4.8 6.2l-.6 2.5a2.3 2.3 0 0 1-4 .9L15 15H9l-1.7 2.1a2.3 2.3 0 0 1-4-.9l-.6-2.5A5 5 0 0 1 7.5 7.5ZM8 9.8v3M6.5 11.3h3M15.5 10.5v.1M17.5 12.5v.1"/>',
@@ -25,7 +25,7 @@ Object.assign(iconPaths,{
  people:'<path d="M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 1 0 0 7M2.5 20c.5-3.8 3.1-6 6.5-6s6 2.2 6.5 6M16 4.3a3.3 3.3 0 0 1 0 6.4M18 14.3c2 .8 3.2 2.8 3.5 5.7"/>'
 });
 const LEMONS=['wave','heart','sleep','laugh','glasses','phones'];
-// 머리줄 계정 단추(#meGo)의 작은 얼굴: 레몬 이름 → limone/assets 의 친구 파일 이름
+// 친구의 작은 얼굴(words.js): 레몬 이름 → limone/assets 의 친구 파일 이름
 const FACE_FILE={wave:'remi',heart:'rosie',sleep:'luna',laugh:'pangi',glasses:'lime',phones:'moni',rewind:'tori'};
 const faceSmall=id=>'/v5/limone/assets/'+(FACE_FILE[id]||'remi')+'_'+(devicePixelRatio>1.2?96:64)+'.png';
 const LT=(()=>{
@@ -124,11 +124,9 @@ const LT=(()=>{
  const joinTo=path=>join({next:path,run:async()=>({path})});
  function go(path,opt){history.pushState({inside:true,...(opt?.from?{from:opt.from}:{})},'',at(path));show(opt)}
  function swap(path,opt){history.replaceState({inside:true,...(opt?.from?{from:opt.from}:{})},'',at(path));show(opt)}
- // 머리줄 계정 단추의 얼굴을 내 레몬으로 바꾼다(로그인했을 때만 보인다)
+ // 머리줄의 회원 단추는 사람 모양 선 그림이다(디자인 v7.12). 로그인했을 때만 보인다
  function meFace(){
-   const b=$('meGo');if(!b)return;const k=Store.nick?Store.me.characterId:'';if(b.dataset.k===k)return;b.dataset.k=k;
-   if(!k){b.replaceChildren();return}
-   const img=el('img');img.src=faceSmall(k);img.alt='';b.replaceChildren(img)
+   const b=$('meGo');if(b&&!b.firstElementChild)b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4.1"/><path d="M4.3 20.5a7.7 7.7 0 0 1 15.4 0"/></svg>'
  }
  // #3060 A-6: 프로필(#meGo)을 누르면 [내 러비] · [나가기] 두 칸 메뉴가 뜬다.
  const shutQuick=()=>{if(typeof Mine==='object')Mine.shut()};
@@ -423,7 +421,7 @@ const LT=(()=>{
  // #3115: 주소 짓기와 누르기는 판 고르기(lang.js 의 Ver) 한 곳이 맡는다.
  const to41=()=>Ver.href('41');
  window.addEventListener('hashchange',()=>{if(location.hash)location.reload()});
- // #3063 M0: 앱 머리줄(#homeTop)의 4.1 단추 옆에 판 고르기(4.1 · 5 · 5.1)를 붙인다.
+ // 4.1 로 가는 글(내 메뉴 · 대문 맨 끝 줄 · 화면 안의 단추)을 누르면 보던 트리를 이어 열고 고른 판을 기억하게 듣는다. 머리줄에는 4.1 글이 없어 판 고르기는 붙지 않는다.
  if(typeof Ver==='object'&&Ver&&document.getElementById('homeTop'))Ver.mount(document.getElementById('homeTop'));
  return {el,button,pic,stack,lemon,line,time,count,talks,list:join2,days,ago,toast,light,join,login,plant,take,show,go,swap,leave,quiet,copy,send,treeLink,to41,begin,here,me,ask}
 })();

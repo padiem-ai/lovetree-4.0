@@ -25,7 +25,9 @@ const Calm=(()=>{
    menu.querySelectorAll('button').forEach(b=>{if(b.dataset.do===shown)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});
    tabs.querySelectorAll('button').forEach(b=>{if(b.dataset.k===look)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')})
  }
- // 넓은 머리줄: 말이 길거나 글꼴이 넓어 메뉴가 넘치면 여백 → 판 알약 → 글자 크기 순으로 한 단씩 좁힌다(글자는 14px 아래로 줄이지 않는다).
+ // 손님의 언어 단추: 지금 말 두 글자(디자인 v7.12). 읽는 이름에는 그 말의 이름을 함께 둔다.
+ const lang=$('langGo');lang.textContent=Lang.code;lang.ariaLabel=T('language')+' · '+(Lang.rows().find(b=>b.lang===Lang.now)?.ariaLabel||Lang.code);lang.onclick=()=>Lang.open(lang);
+ // 넓은 머리줄: 말이 길거나 글꼴이 넓어 메뉴가 넘치면 여백 → 글자 로고 → 글자 크기 순으로 한 단씩 좁힌다(글자는 14px 아래로 줄이지 않는다).
  const bar=$('homeTop');
  // 넓은 화면: 메뉴 글자 묶음을 화면 한가운데에 세운다. 앞 빈자리(sift.css 의 ::before)를 실제 위치에서 한 번에 맞춘다.
  // 오른쪽 단추 글자 폭이 말·글꼴마다 다르므로 폭을 재서 맞춘다(맞출 때마다 다시 재지 않는다).
@@ -37,16 +39,20 @@ const Calm=(()=>{
    const want=Math.max(0,Math.round(cur+innerWidth-a.left-z.right));
    if(want!==pad){pad=want;bar.style.setProperty('--menuPad',want+'px')}
  }
+ // 휴대폰 머리줄이 오른쪽으로 넘치는지: 줄 안에 선 것 가운데 맨 끝이 오른쪽 여백을 넘었는가.
+ const spill=()=>Math.max(...[...bar.children].filter(e=>e.getClientRects().length&&!['absolute','fixed'].includes(getComputedStyle(e).position)).map(e=>e.getBoundingClientRect().right))>bar.getBoundingClientRect().right-parseFloat(getComputedStyle(bar).paddingRight)+.5;
  function fit(){
    delete bar.dataset.tight;delete tabs.dataset.tight;
    const [box,over]=phone.matches?[tabs,tabs]:[bar,menu];
    for(let n=1;n<7&&over.scrollWidth>over.clientWidth;n++)box.dataset.tight=n;
+   if(phone.matches)for(let n=1;n<3&&spill();n++)bar.dataset.tight=n;
    seat()
  }
  // 휴대폰의 큰 글씨 탭은 [트리]에 들어올 때 비로소 보이므로 함께 지켜본다.
  const sizes=new ResizeObserver(fit);sizes.observe(bar);sizes.observe(tabs);
  // 글꼴이 늦게 오거나(글자 폭이 바뀜) 오른쪽 단추(AI · 알림)가 뒤늦게 붙어도 다시 맞춘다 — 머리줄 폭은 그대로여서 bar 만 봐서는 모른다.
  sizes.observe(menu);menu.querySelectorAll('button').forEach(b=>sizes.observe(b));document.fonts?.addEventListener?.('loadingdone',fit);
+ new MutationObserver(fit).observe(bar,{childList:true,subtree:true,attributes:true,attributeFilter:['hidden']});
  new MutationObserver(fit).observe(mine,{attributes:true,attributeFilter:['class','hidden']});document.fonts?.ready.then(fit);
  const watch=new MutationObserver(paint);
  watch.observe(menu,{subtree:true,attributes:true,attributeFilter:['class']});for(const e of [door,mine])watch.observe(e,{attributes:true,attributeFilter:['hidden']});
