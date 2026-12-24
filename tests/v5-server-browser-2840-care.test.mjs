@@ -165,8 +165,9 @@ test('#3115 순간 고치기: 제목 · 한마디 · 날짜 · 꼬리표만 바�
   await open(); await put41(p, [t41]); await input('제목').fill('둘째로 고친 제목'); await save(); await saved();
   Object.assign(m3, { title: '둘째로 고친 제목', emotion: '그리움', relation: '4.1 이 고친 까닭', keywords: ['노래:바다', '겨울', '밤', '4.1 꼬리표'] }); want.moments.find((m) => m.id === ID(1)).note = '4.1 한마디'; want.coverMomentId = ID(4);
   assert.deepEqual(still(await treeOf(p)), still(want), '4.1 이 그사이 고친 칸이 남는다');
-  // 5.1 에서 메모와 느낌을 고쳐도 4.1 칸이 그대로고, 4.1 이 고쳐도 5.1 값이 그대로다.
+  // 5.1 에서 느낌을 바꾸면 4.1 감정도 같은 뜻(별→즐거움)으로 바뀌고, 나머지 4.1 칸은 그대로다. 4.1 이 고쳐도 5.1 값은 그대로다.
   await p.evaluate(({ k, m }) => account.change(k, m, { shape: '별', memo: '새 메모' }), { k: KEY, m: ID(3) });
+  m3.emotion = '즐거움';
   const byId = (x) => ({ ...still(x), moments: [...x.moments].sort((a, b) => a.id.localeCompare(b.id)) }); assert.deepEqual(byId(await treeOf(p)), byId(want));      // 5.1 의 저장은 본래 문서의 줄 순서를 보는 차례로 적는다
   const mid = await extras(p); assert.equal(mid.moments[ID(3)].memo, '새 메모'); assert.deepEqual(mid.looks, was.extras.looks);
   const again = await treeOf(p); again.moments.find((m) => m.id === ID(3)).note = '4.1 이 마지막에'; await put41(p, [again]); assert.deepEqual(await extras(p), mid);
@@ -232,5 +233,51 @@ test('#3115 4.1 에서 되살려도: 5.1 에서 삭제한 기기로 메모 · �
   await up(dev, TREE_PATH); await p.locator('#treeCare').click(); await care(p).getByRole('button', { name: '이 트리 삭제' }).click(); await p.locator('.careBad').click(); await toast(p).getByText('최근 삭제로 옮겼어요').waitFor();
   await restore41(); assert.deepEqual(plain(await extras(p)), plain(was.extras));
   await up(dev, '/v51/space'); await p.waitForFunction(() => !Object.keys(Care51.kept().trees).length, null, { timeout: 15000 }); const now = await extras(p); assert.deepEqual(now.moments, was.extras.moments); assert.deepEqual(now.looks.dayNotes, was.extras.looks.dayNotes);
+  assert.deepEqual(dev.errors, []);
+});
+
+test('#3115 순간 고치기 제목: 비우면 한마디가 아니라 영상 제목, 직접 적은 제목은 그대로다', opt, async (t) => {
+  const { dev, p, end } = await start(390); t.after(end);
+  await seed(p); await up(dev, TREE_PATH + '&m=' + ID(3));
+  const open = async () => { await p.locator('#seeMenu').click(); await p.locator('#momentMenu').getByRole('button', { name: '순간 고치기' }).click(); await p.locator('.careForm').waitFor(); };
+  const input = (name) => p.locator('.careField', { hasText: name }).locator('input,textarea'), save = () => p.locator('.careForm button[type=submit]').click(), saved = () => p.waitForFunction(() => !document.getElementById('care').open, null, { timeout: 15000 });
+  await open();
+  await input('제목').fill(''); await input('한마디').fill('한마디가 제목이 되면 안 돼'); await save(); await saved();
+  let m = (await treeOf(p)).moments.find((x) => x.id === ID(3));
+  assert.equal(m.title, '영상 제목 3', '제목을 비우면 영상 제목');
+  assert.equal(m.note, '한마디가 제목이 되면 안 돼');
+  await open(); await input('제목').fill('내가 적은 제목'); await input('한마디').fill('또 바뀐 한마디'); await save(); await saved();
+  m = (await treeOf(p)).moments.find((x) => x.id === ID(3));
+  assert.equal(m.title, '내가 적은 제목', '사람이 적은 제목은 그대로');
+  assert.equal(m.note, '또 바뀐 한마디');
+  assert.deepEqual(dev.errors, []);
+});
+
+test('#3115 담아 온 트리: 내 트리 이름과 남겨 둔 출처가 홈 · 나의 공간에 작게 보인다', opt, async (t) => {
+  const { dev, p, end } = await start(390); t.after(end);
+  await seed(p);
+  const t41 = await treeOf(p); t41.visitSource = { shareId: 'share' + 'V'.repeat(20), handle: 'tester_b', title: '봄 트리' }; await put41(p, [t41]);
+  await up(dev, '/v51/');
+  await p.waitForFunction(() => !!document.querySelector('#laneTrees .treeCard .treeFrom'), null, { timeout: 15000 });
+  const home = await p.evaluate(() => ({
+    why: document.querySelector('#laneTrees .laneWhy')?.textContent || '',
+    from: document.querySelector('#laneTrees .treeCard .treeFrom')?.textContent || '',
+    shown: !!document.querySelector('#laneTrees .treeCard .treeFrom')?.getClientRects().length,
+    overflow: document.documentElement.scrollWidth - innerWidth
+  }));
+  assert.equal(home.why, '내 트리');
+  assert.ok(home.from.includes('tester_b') && home.from.includes('봄 트리'), '홈 카드에 남겨 둔 출처: ' + home.from);
+  assert.equal(home.shown, true);
+  assert.ok(home.overflow <= 1, '390 홈 넘침 ' + home.overflow);
+  await up(dev, '/v51/space');
+  await p.waitForFunction(() => !!document.querySelector('.plot[data-key] .spFrom'), null, { timeout: 15000 });
+  const plots = await p.evaluate(() => ({ from: document.querySelector('.plot[data-key] .spFrom')?.textContent || '', overflow: document.documentElement.scrollWidth - innerWidth }));
+  assert.ok(plots.from.includes('tester_b') && plots.from.includes('봄 트리'), '나무 칸에 남겨 둔 출처: ' + plots.from);
+  assert.ok(plots.overflow <= 1, '390 나의 공간 넘침 ' + plots.overflow);
+  await p.getByRole('button', { name: '책장' }).click();
+  await p.waitForFunction(() => !!document.querySelector('.spBook .spFrom'), null, { timeout: 15000 });
+  const books = await p.evaluate(() => ({ from: document.querySelector('.spBook .spFrom')?.textContent || '', overflow: document.documentElement.scrollWidth - innerWidth }));
+  assert.ok(books.from.includes('tester_b') && books.from.includes('봄 트리'), '책장에 남겨 둔 출처: ' + books.from);
+  assert.ok(books.overflow <= 1, '390 책장 넘침 ' + books.overflow);
   assert.deepEqual(dev.errors, []);
 });

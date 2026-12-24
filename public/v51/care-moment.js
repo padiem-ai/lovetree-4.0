@@ -5,7 +5,7 @@
   const one=(t,id)=>t.moments.find(m=>m.id===id),read=id=>t=>{const m=one(t,id);if(!m)throw Object.assign(Error('404'),{status:404});return {title:m.title||'',note:m.note||'',date:m.date||'',keywords:Array.isArray(m.keywords)?m.keywords:[]}};
   const set=id=>(t,want,domain)=>{
     const m=one(t,id);Object.assign(m,want);
-    if('title' in want||'note' in want)m.title=domain.suggestMomentTitle({title:m.title,note:m.note,url:m.url,mediaMetadata:m.mediaMetadata});      // 제목을 비우면 4.1 과 같은 규칙으로 채운다
+    if('title' in want||'note' in want)m.title=domain.suggestMomentTitle({title:m.title,note:'',url:m.url,mediaMetadata:m.mediaMetadata});      // #3115: 제목을 비우면 한마디가 아니라 영상 제목(없으면 주소 자동 제목)으로 채운다
     if(!m.keywords?.length)delete m.keywords;
     return t
   };

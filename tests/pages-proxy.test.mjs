@@ -663,7 +663,8 @@ const AUDITED_FUNCTION_FETCHES = [
   { file: 'functions/_lib/shared-auth.mjs', fn: 'shared', callee: 'fetcher', kind: 'identity' },
   { file: 'functions/_lib/padiem-access-verify.mjs', fn: 'keys', callee: 'fetcher', kind: 'identity' },
   { file: 'functions/index.js', fn: 'onRequest', callee: 'env.ASSETS.fetch', kind: 'asset' },
-  { file: 'functions/v41/index.js', fn: 'onRequest', callee: 'env.ASSETS.fetch', kind: 'asset' }
+  { file: 'functions/v41/index.js', fn: 'onRequest', callee: 'env.ASSETS.fetch', kind: 'asset' },
+  { file: 'functions/_lib/play-preview.mjs', fn: 'serveApp', callee: 'env.ASSETS.fetch', kind: 'asset' }
 ];
 
 function walkAst(node, fn, visit) {

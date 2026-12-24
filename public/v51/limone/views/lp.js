@@ -61,30 +61,54 @@ function flow(host,row,covers,at,{pitch,place,pick,hold}){
 }
 export function draw(host,tree,o){
  const key=tree.key||tree.title,sign=JSON.stringify([key,tree.title,o.mode,!!o.onOrder,tree.items.map(m=>[m.momentKey,m.id,m.label])]);
- host.leave=()=>{host.lpSign='';host.lpSort=false};
+ host.leave=()=>{host.lpStop?.();host.lpSign='';host.lpSort=false};
  if(host.lpSign===sign&&host.querySelector('.lpKeys')){host.lpGo(o.selected||0,o,!!tree.items[o.selected||0]?.out);return}
+ host.lpStop?.();
  const had=focused(host);host.lpSign=sign;host.nook=host.esc=null;
  (o.mode==='full'?wide:small)(host,tree,o,had)
 }
 // ---------- 작은 화면: 판 받침 ----------
 function small(host,tree,o,had){
  host.lpSort=false;
- mount(host,tree,{...o,from:0},'lpd',({items,selected,mascot})=>'<div class="lpRoom"><div class="lpStand"><div class="deck"><div class="plate"><i></i><button type="button" class="disc">'+wax+'<span class="lpArt">'+photo(items[selected])+'</span><b></b></button></div>'+ARM+'<div class="stuck">'+mascot+'</div></div></div>'+keys+'<div class="lpRow">'+items.map((m,i)=>'<button type="button" class="lpCov" data-i="'+i+'">'+photo(m)+'</button>').join('')+'</div></div>',
+ mount(host,tree,{...o,from:0},'lpd',({items,selected,mascot})=>'<div class="lpRoom"><div class="lpStand"><div class="deck"><div class="plate"><i></i><button type="button" class="disc">'+wax+'<span class="lpArt">'+photo(items[selected])+'</span><b></b></button></div>'+ARM+'<div class="stuck">'+mascot+'</div></div></div>'+keys+'<div class="lpRow"></div></div>',
  ({items,selected,n})=>{
-  let at=selected,opt=o;const disc=host.querySelector('.disc'),plate=host.querySelector('.plate'),row=host.querySelector('.lpRow'),covers=[...row.children],start=()=>opt.onPick(at);
-  const pick=(i,go)=>{if(i<0||i>=n)return;if(i!==at){if(TreePage.tree)show(items[i]);else opt.onPick(i)}else if(go)toggle(start)};      // 대문의 오늘의 트리에는 열린 트리가 없다
+  let at=selected,opt=o,fillRaf=0,stopped=false;const sign=host.lpSign,disc=host.querySelector('.disc'),plate=host.querySelector('.plate'),row=host.querySelector('.lpRow'),covers=new Array(n),start=()=>opt.onPick(at);
+  host.lpStop=()=>{cancelAnimationFrame(fillRaf);fillRaf=0;stopped=true};
+  const pick=(i,go)=>{if(i<0||i>=n)return;ensure(i);if(i!==at){if(TreePage.tree)show(items[i]);else opt.onPick(i)}else if(go)toggle(start)};      // 대문의 오늘의 트리에는 열린 트리가 없다
   const near=d=>opt.nextOf?.(at,d)??at+d,step=buttons(host,n,d=>pick(near(d)),start);
-  const reel=flow(host,row,covers,at,{hold:opt.hold,pick,pitch:()=>Math.max(48,covers[0].offsetWidth*.8),place(el,d){
+  const reel=flow(host,row,covers,at,{hold:opt.hold,pick,pitch:()=>Math.max(48,(covers[at]?.offsetWidth||covers.find(Boolean)?.offsetWidth||60)*.8),place(el,d){
    const a=Math.abs(d),w=el.offsetWidth||60;el.style.visibility=a>6.5||a*Math.max(48,w*.8)>row.clientWidth/2+w/2?'hidden':'';el.style.zIndex=90-Math.round(a*9);
    el.style.transform='translateX('+(d*Math.max(48,w*.8)+Math.sign(d)*Math.min(1,a)*w*.2)+'px) scale('+(1-Math.min(1,a)*.16)+')'}});
-  const marks=()=>{step(at,opt.nextOf?.(at,1)!=null);disc.ariaLabel=T('play2')+' · '+nameOf(items[at],at);covers.forEach((c,i)=>{c.ariaLabel=(i+1)+' · '+nameOf(items[i],i);c.setAttribute('aria-pressed',i===at);c.tabIndex=i===at?0:-1})};
-  covers.forEach((c,i)=>c.onclick=()=>pick(i,true));disc.onclick=()=>{if(disc.dataset.swiped)return;toggle(start)};
+  const markCover=(c,i)=>{c.ariaLabel=(i+1)+' · '+nameOf(items[i],i);c.setAttribute('aria-pressed',String(i===at));c.tabIndex=i===at?0:-1};
+  const marks=()=>{step(at,opt.nextOf?.(at,1)!=null);disc.ariaLabel=T('play2')+' · '+nameOf(items[at],at);covers.forEach((c,i)=>markCover(c,i))};
+  const addCover=i=>{
+   if(covers[i])return;const c=document.createElement('button');c.type='button';c.className='lpCov';c.dataset.i=String(i);c.innerHTML=photo(items[i]);c.onclick=()=>pick(i,true);
+   let j=i+1;while(j<n&&!covers[j])j++;if(j<n)row.insertBefore(c,covers[j]);else row.append(c);
+   covers[i]=c;markCover(c,i);return c
+  };
+  function ensure(i){if(i<0||i>=n)return;if(!covers[i]){addCover(i);reel.paint()}}
+  const addInitial=()=>{
+   const lo=Math.max(0,at-8),hi=Math.min(n-1,at+8);
+   if(n<=120){for(let i=0;i<n;i++)addCover(i);return}
+   for(let i=lo;i<=hi;i++)addCover(i);
+   let a=lo-1,b=hi+1;
+   const batch=()=>{
+    fillRaf=0;if(stopped||host.lpSign!==sign||!row.isConnected)return;
+    for(let k=0;k<24&&a>=0;k--)addCover(a--);
+    for(let k=0;k<24&&b<n;k++)addCover(b++);
+    reel.paint();
+    if(a>=0||b<n)fillRaf=requestAnimationFrame(batch)
+   };
+   if(a>=0||b<n)fillRaf=requestAnimationFrame(batch)
+  };
+  addInitial();reel.paint();
+  disc.onclick=()=>{if(disc.dataset.swiped)return;toggle(start)};
   // 판을 옆으로 밀면 앞뒤 순간
   plate.onpointerdown=e=>{if(e.button)return;const x0=e.clientX,up=ev=>{removeEventListener('pointerup',up,true);removeEventListener('pointercancel',up,true);const dx=ev.clientX-x0;if(ev.type!=='pointerup'||Math.abs(dx)<48)return;disc.dataset.swiped='1';setTimeout(()=>delete disc.dataset.swiped,80);pick(near(dx<0?1:-1))};addEventListener('pointerup',up,true);addEventListener('pointercancel',up,true)};
   host.onkeydown=e=>arrows(e,d=>{const f=covers.includes(host.getRootNode().activeElement);pick(near(d));if(f)put(covers[at])});
   // 지금 판이 위로 날아가고 다음 판이 아래에서 올라온다.
   host.lpGo=(i,o2)=>{
-   opt=o2;if(i===at)return;const old=calm()?null:disc.cloneNode(true);at=i;disc.querySelector('.lpArt').innerHTML=photo(items[i]);marks();reel.slide(i);if(!old)return;
+   if(i<0||i>=n)return;opt=o2;ensure(i);if(i===at)return;const old=calm()?null:disc.cloneNode(true);at=i;disc.querySelector('.lpArt').innerHTML=photo(items[i]);marks();reel.slide(i);if(!old)return;
    plate.querySelector('.old')?.remove();old.classList.add('old');old.tabIndex=-1;old.setAttribute('aria-hidden','true');disc.before(old);plate.classList.add('change');
    old.animate([{translate:'0 0',rotate:'0deg'},{translate:'0 -190%',rotate:'-16deg'}],{duration:510,easing:'cubic-bezier(.5,0,.8,.4)',fill:'forwards'}).onfinish=()=>old.remove();
    disc.animate([{translate:'0 200%'},{translate:'0 0'}],{duration:790,delay:200,easing:'cubic-bezier(.18,.78,.18,1)',fill:'backwards'}).onfinish=()=>plate.classList.remove('change')
@@ -95,34 +119,59 @@ function arrows(e,step){const d={ArrowLeft:-1,ArrowRight:1}[e.key];if(!d||busyKe
 // ---------- 전체 화면: 커버 넘겨 보기 → 판 → 순서 바꾸기 ----------
 function wide(host,tree,o,had){
  mount(host,tree,{...o,from:0},'lpd',({items,n})=>'<div class="lpWide"><div class="lpTop"><span class="lpSide"><button type="button" class="lpCoverGo">‹ '+esc(T('shpLpCovers'))+'</button>'+(o.onOrder&&n>1?'<button type="button" class="lpSortGo"></button>':'')+'</span><p class="lpHead" aria-live="polite"><small></small><b></b></p><span class="lpSide end"><button type="button" class="lpTone" aria-label="'+esc(T('shpLight'))+'">◐</button></span></div>'
-  +'<div class="lpMid"><div class="lpFlow">'+items.map((m,i)=>'<button type="button" class="lpCover" data-i="'+i+'"><i></i><span>'+photo(m,true).replace('<img ','<img loading="lazy" ')+'<b>'+esc(nameOf(m,i))+'</b></span></button>').join('')+'</div>'
+  +'<div class="lpMid"><div class="lpFlow"></div>'
   +'<div class="lpDeck"><button type="button" class="lpDisc">'+wax+'<span class="lpArt"></span><b></b></button><div class="lpSeat"><button type="button" class="lpShow"></button><span class="lpSlot" hidden></span></div></div><div class="lpGrid"></div></div>'
-  +keys+'<div class="lpDots"'+(n>24||n<2?' hidden':'')+'>'+items.map((_,i)=>'<button type="button" data-i="'+i+'" aria-label="'+esc(T('momentNo',i+1))+'"></button>').join('')+'</div></div>',
+  +keys+'<div class="lpDots"'+(n>24||n<2?' hidden':'')+'>'+(n<=24&&n>=2?items.map((_,i)=>'<button type="button" data-i="'+i+'" aria-label="'+esc(T('momentNo',i+1))+'"></button>').join(''):'')+'</div></div>',
  ({items,selected,n})=>{
-  const q=s=>host.querySelector(s),box=q('.lpWide'),mid=q('.lpMid'),row=q('.lpFlow'),covers=[...row.children],slot=q('.lpSlot'),face=q('.lpShow'),disc=q('.lpDisc'),grid=q('.lpGrid'),sort=q('.lpSortGo');
-  let at=selected,opt=o,deck=false,held=-1,size=200;
+  const q=s=>host.querySelector(s),box=q('.lpWide'),mid=q('.lpMid'),row=q('.lpFlow'),covers=new Array(n),slot=q('.lpSlot'),face=q('.lpShow'),disc=q('.lpDisc'),grid=q('.lpGrid'),sort=q('.lpSortGo');
+  let at=selected,opt=o,deck=false,held=-1,size=200,fillRaf=0,stopped=false;const sign=host.lpSign;
+  host.lpStop=()=>{cancelAnimationFrame(fillRaf);fillRaf=0;stopped=true};
   const start=()=>{turnTo(true);if(!items[at].out)seat(true);opt.onPick(at)};
   const seat=v=>{host.nook=v?slot:null;slot.hidden=!v;face.hidden=v};
-  const pick=(i,go)=>{if(i<0||i>=n)return;if(i===at){if(go)start();return}seat(false);show(items[i])};
+  const pick=(i,go)=>{if(i<0||i>=n)return;ensure(i);if(i===at){if(go)start();return}seat(false);show(items[i])};
   const near=d=>opt.nextOf?.(at,d)??at+d,step=buttons(host,n,d=>pick(near(d)),start);  // 자리와 각도는 원본 그대로(330 짜리 커버에서 한 칸 205 · 깊이 128 · 31도), 칸에 맞춰 함께 줄인다.
   const measure=()=>{const w=mid.clientWidth,h=mid.clientHeight;size=Math.max(96,Math.min(330,h*.8,w*(w<560?.6:.31)));box.style.setProperty('--cv',size.toFixed(1)+'px')};
   const reel=flow(host,row,covers,at,{hold:opt.hold,pick,pitch:()=>size*.62,place(el,d){
    const a=Math.abs(d),k=size/330,s=el.style;if(!d||el===covers[0])measure();s.visibility=a>(size<130?2.6:3.6)?'hidden':'';s.zIndex=20-Math.round(a*3);s.opacity=Math.max(.08,1-a*.23);
    s.transform='translate(-50%,-50%) translate3d('+(d*205*k).toFixed(1)+'px,'+(a*7).toFixed(1)+'px,'+(-a*128*k).toFixed(1)+'px) rotateY('+(-clamp(d,-2.4,2.4)*31).toFixed(1)+'deg) scale('+(1-Math.min(.28,a*.085)).toFixed(3)+')';el.classList.toggle('on',a<.48)}});
+  const markCover=(c,i)=>{c.ariaLabel=(i+1)+' · '+nameOf(items[i],i);c.setAttribute('aria-pressed',String(i===at));c.tabIndex=i===at?0:-1};
+  const addCover=i=>{
+   if(covers[i])return;const c=document.createElement('button');c.type='button';c.className='lpCover';c.dataset.i=String(i);
+   c.innerHTML='<i></i><span>'+photo(items[i],true).replace('<img ','<img loading="lazy" ')+'<b>'+esc(nameOf(items[i],i))+'</b></span>';
+   c.onclick=()=>pick(i,true);
+   let j=i+1;while(j<n&&!covers[j])j++;if(j<n)row.insertBefore(c,covers[j]);else row.append(c);
+   covers[i]=c;markCover(c,i);return c
+  };
+  function ensure(i){if(i<0||i>=n)return;if(!covers[i]){addCover(i);reel.paint()}}
   const fill=()=>{
    const m=items[at];q('.lpHead small').textContent=host.lpSort?T('shpSort'):LT.list(tree.title,(at+1)+' / '+n);q('.lpHead b').textContent=host.lpSort?T('shpSortHint'):nameOf(m,at);
-   step(at,opt.nextOf?.(at,1)!=null);covers.forEach((c,i)=>{c.ariaLabel=(i+1)+' · '+nameOf(items[i],i);c.setAttribute('aria-pressed',i===at);c.tabIndex=i===at?0:-1});
-   host.querySelectorAll('.lpDots button').forEach((b,i)=>b.setAttribute('aria-pressed',i===at));
+   step(at,opt.nextOf?.(at,1)!=null);covers.forEach((c,i)=>markCover(c,i));
+   host.querySelectorAll('.lpDots button').forEach((b,i)=>b.setAttribute('aria-pressed',String(i===at)));
    disc.querySelector('.lpArt').innerHTML=photo(m);disc.ariaLabel=face.ariaLabel=T('play2')+' · '+nameOf(m,at);face.innerHTML=photo(m,true)+'<i>'+PLAY+'</i>';q('.lpSeat').classList.toggle('tall',!!m.vertical)
   };
+  const addInitial=()=>{
+   const lo=Math.max(0,at-8),hi=Math.min(n-1,at+8);
+   if(n<=120){for(let i=0;i<n;i++)addCover(i);return}
+   for(let i=lo;i<=hi;i++)addCover(i);
+   let a=lo-1,b=hi+1;
+   const batch=()=>{
+    fillRaf=0;if(stopped||host.lpSign!==sign||!row.isConnected)return;
+    for(let k=0;k<24&&a>=0;k--)addCover(a--);
+    for(let k=0;k<24&&b<n;k++)addCover(b++);
+    reel.paint();
+    if(a>=0||b<n)fillRaf=requestAnimationFrame(batch)
+   };
+   if(a>=0||b<n)fillRaf=requestAnimationFrame(batch)
+  };
+  measure();addInitial();reel.paint();
   function modes(){
    box.classList.toggle('decked',deck&&!host.lpSort);box.classList.toggle('sorting',!!host.lpSort);row.inert=deck||!!host.lpSort;q('.lpDeck').inert=!deck||!!host.lpSort;grid.hidden=!host.lpSort;
    q('.lpCoverGo').hidden=!deck||!!host.lpSort;if(sort){sort.hidden=deck;sort.textContent=T(host.lpSort?'shpSortDone':'shpSort');sort.setAttribute('aria-pressed',!!host.lpSort)}q('.lpKeys').inert=!!host.lpSort;fill()
   }
   function turnTo(v){if(deck===v)return;const f=focused(host);deck=v;modes();if(v&&f)put(q('.lpMain'))}
   // [‹ 커버] · Esc: 판을 멈추고 커버로 돌아가 가운데 커버에 선다.
-  const back=()=>{seat(false);turnTo(false);show(items[at]);put(covers[at]);return true};
-  q('.lpCoverGo').onclick=back;disc.onclick=()=>toggle(start);face.onclick=start;covers.forEach((c,i)=>c.onclick=()=>pick(i,true));
+  const back=()=>{seat(false);turnTo(false);ensure(at);show(items[at]);put(covers[at]);return true};
+  q('.lpCoverGo').onclick=back;disc.onclick=()=>toggle(start);face.onclick=start;
   host.querySelectorAll('.lpDots button').forEach(b=>b.onclick=()=>pick(+b.dataset.i));
   // 순서 바꾸기: 끌어서 다른 커버 위에 놓거나, 두 개를 차례로 누르거나, 글쇠 ← → 로 옮긴다.
   const trade=(a,b)=>{if(a===b||b<0||b>=n)return;const keys=items.map(m=>m.momentKey);[keys[a],keys[b]]=[keys[b],keys[a]];const top=grid.scrollTop;opt.onOrder(keys);const g=host.querySelector('.lpGrid');g.scrollTop=top;put(g.children[b])};
@@ -137,7 +186,7 @@ function wide(host,tree,o,had){
   const light=()=>readLocal('lpLight')!=='0',tone=()=>{box.classList.toggle('light',light());q('.lpTone').setAttribute('aria-pressed',light())};
   q('.lpTone').onclick=()=>{storeLocal('lpLight',light()?'0':'1');tone()};
   host.lpGo=(i,o2,out)=>{
-   opt=o2;if(out)seat(false);if(i===at)return;const d=i>at?1:-1;at=i;fill();reel.slide(i);
+   if(i<0||i>=n)return;opt=o2;if(out)seat(false);ensure(i);if(i===at)return;const d=i>at?1:-1;at=i;fill();reel.slide(i);
    if(deck&&!calm())disc.animate([{translate:'0 '+d*160+'%',opacity:0},{translate:'0 0',opacity:1}],{duration:620,easing:'cubic-bezier(.18,.78,.18,1)'})
   };
   tone();if(host.lpSort)tiles();modes();reel.paint();host.lit(false,TreePage.playing);if(had&&!host.lpSort)put(covers[at])
