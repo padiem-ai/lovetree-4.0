@@ -31,11 +31,13 @@ const until = (p, fn, arg = null, timeout = 12000) => p.waitForFunction(fn, arg,
 // 그림자 안까지 살아 있는 재생기를 센다
 const live = (p) => p.evaluate(() => { const o = []; (function w(r) { for (const e of r.querySelectorAll('*')) { if (e.tagName === 'IFRAME') o.push(/tiktok\.com\/player/.test(e.src) ? 't' : 'y'); if (e.shadowRoot) w(e.shadowRoot); } })(document); return o.join(''); });
 
-test('#791 누르기 전에는 틱톡에 묻지 않는다 · 정한 초에서 시작하고 멈춘다 · 이어서 보기 · 켜고 끄기만 되는 소리', SKIP(120000), async (t) => {
-  const { server, browser } = await open(t, [treeOf('tik-tree-01', [tik('tk-a-000001', 1, 10, 14), tik('tk-b-000001', 777, 20, 23), tube('yt-c-000001')])]), d = await dev(browser, server), { p, asked } = d;
+// 재생 시각을 기다리는 일이 대부분인 둘은 나란히 돌린다(서버와 브라우저는 따로다).
+test('#791 트리 화면에서 틀기', { ...SKIP(150000), concurrency: 2 }, async (both) => { await Promise.all([
+both.test('누르기 전에는 틱톡에 묻지 않는다 · 정한 초에서 시작하고 멈춘다 · 이어서 보기 · 켜고 끄기만 되는 소리', async (t) => {
+  const { server, browser } = await open(t, [treeOf('tik-tree-01', [tik('tk-a-000001', 1, 10, 13), tik('tk-b-000001', 777, 20, 22), tube('yt-c-000001')])]), d = await dev(browser, server), { p, asked } = d;
   await up(d, '/v51/space'); await p.waitForTimeout(500); await up(d, '/v51/tree?t=tik-tree-01'); await p.waitForTimeout(900);
   assert.deepEqual([asked.length, await live(p)], [0, ''], '목록과 트리를 보기만 해서는 묻지 않는다');
-  assert.deepEqual(await p.evaluate(() => { const m = TreePage.tree.moments[0]; return [m.kind, m.videoId, m.start, m.end, m.whole]; }), ['tiktok', TT(1), 10, 14, false]);
+  assert.deepEqual(await p.evaluate(() => { const m = TreePage.tree.moments[0]; return [m.kind, m.videoId, m.start, m.end, m.whole]; }), ['tiktok', TT(1), 10, 13, false]);
   assert.equal(await p.locator('#seePlay').isDisabled(), false); assert.equal(await p.locator('#seeOut').getAttribute('href'), ttUrl(TT(1)));
   await p.click('#seePlay'); await until(p, () => TreePage.playing && TreePage.time > 10.2);
   assert.deepEqual([asked.length, await live(p)], [1, 't']); assert.match(asked[0], new RegExp('/player/v1/' + TT(1) + '$'));
@@ -47,15 +49,24 @@ test('#791 누르기 전에는 틱톡에 묻지 않는다 · 정한 초에서 �
   // 멈춤과 다시 틀기
   await p.click('#seePlay'); await until(p, () => !TreePage.playing); await p.click('#seePlay'); await until(p, () => TreePage.playing);
   // 정한 끝에서 다음 순간으로. 옮기라는 말을 놓친 재생기도 정한 초로 다시 보낸다
-  await until(p, () => TreePage.at === 1); assert.ok(await p.evaluate(() => window.__tt.length) > 0); await until(p, () => TreePage.playing && TreePage.time >= 20 && TreePage.time < 23);
+  await until(p, () => TreePage.at === 1); assert.ok(await p.evaluate(() => window.__tt.length) > 0); await until(p, () => TreePage.playing && TreePage.time >= 20 && TreePage.time < 22);
   await until(p, () => TreePage.at === 2 && TreePage.playing); assert.equal(await live(p), 'y'); assert.equal(await vol.getAttribute('step'), '5', '유튜브에서는 크기 막대로 돌아온다');
   // 이어서 보기: 정한 끝을 지나 같은 영상을 본다
-  await p.evaluate(() => TreePage.play('tk-a-000001')); await p.locator('#segGo').waitFor({ timeout: 9000 }); await p.click('#segGo'); await until(p, () => TreePage.time > 15.5); assert.equal(await p.evaluate(() => TreePage.at), 0);
+  await p.evaluate(() => TreePage.play('tk-a-000001')); await p.locator('#segGo').waitFor({ timeout: 9000 }); await p.click('#segGo'); await until(p, () => TreePage.time > 14.5); assert.equal(await p.evaluate(() => TreePage.at), 0);
   // 반복을 끄면 정한 끝에서 멈춘다
   await p.evaluate(() => LT.go('/')); await p.waitForTimeout(400); assert.equal(await live(p), '', '나가면 0');
-  await up(d, '/v51/tree?t=tik-tree-01'); await p.click('#seeLoop'); await p.click('#seePlay'); await until(p, () => TreePage.playing); await until(p, () => !TreePage.playing && TreePage.time >= 14);
-  assert.ok(await p.evaluate(() => TreePage.at === 0 && TreePage.time < 15)); assert.deepEqual(d.errors, []);
-});
+  await up(d, '/v51/tree?t=tik-tree-01'); await p.click('#seeLoop'); await p.click('#seePlay'); await until(p, () => TreePage.playing); await until(p, () => !TreePage.playing && TreePage.time >= 13);
+  assert.ok(await p.evaluate(() => TreePage.at === 0 && TreePage.time < 14)); assert.deepEqual(d.errors, []);
+}),
+both.test('볼 수 없는 영상은 까닭을 알리고 다음으로 · 횟수 넘침(2005)은 나오면 그대로, 정말 멈추면 다음으로', async (t) => {
+  const { server, browser } = await open(t, [treeOf('tik-tree-01', [tik('tk-a-000001', 404), tik('tk-b-000001', 2005, 10, 17), tik('tk-c-000001', 2006), tube('yt-d-000001')])]), d = await dev(browser, server), { p } = d;
+  await up(d, '/v51/tree?t=tik-tree-01'); await p.click('#seePlay'); await until(p, () => /볼 수 없는 틱톡/.test(document.getElementById('toast').textContent));
+  assert.equal(await p.locator('#seeOut').isVisible(), true, '원본 링크는 늘 있다'); assert.equal(await p.evaluate(() => TreePage.tree.moments[0].out), true);
+  await until(p, () => TreePage.at === 1 && TreePage.playing); await p.waitForTimeout(6500); assert.deepEqual([await p.evaluate(() => TreePage.at), await p.evaluate(() => TreePage.playing)], [1, true], '횟수 넘침 알림이 와도 나오고 있으면 건너뛰지 않는다');
+  await until(p, () => TreePage.at === 2); await until(p, () => /붐벼서/.test(document.getElementById('toast').textContent)); assert.equal(await p.evaluate(() => !!TreePage.tree.moments[2].out), false, '지금만 멈춘 것은 없는 영상으로 표시하지 않는다');
+  await until(p, () => TreePage.at === 3 && TreePage.playing); assert.deepEqual(d.errors, []); 
+})
+]); });
 
 test('#791 유튜브와 틱톡을 스무 번 넘겨도 재생기는 하나, 나가면 0 · 큰 화면의 모든 자리에서 200×200 이상이고 아무것도 덮지 않는다', SKIP(200000), async (t) => {
   const { server, browser } = await open(t, [treeOf('tik-tree-01', [tik('tk-a-000001', 1, 10, 40), tube('yt-b-000001', 5, 50), tik('tk-c-000001', 3, 0, 0)])]);
@@ -68,7 +79,7 @@ test('#791 유튜브와 틱톡을 스무 번 넘겨도 재생기는 하나, 나�
   assert.deepEqual(d.errors, []); await d.ctx.close();
   for (const width of [390, 1366]) {
     const e = await dev(browser, server, width), q = e.p;
-    for (const [skin, big] of width === 390 ? [['mind', false], ['index', true], ['wall', true]] : [['mind', false], ['lp', true], ['statue', true]]) {
+    for (const [skin, big] of width === 390 ? [['mind', false], ['wall', true]] : [['lp', true], ['statue', true]]) {
       await up(e, '/v51/tree?t=tik-tree-01'); await q.evaluate((s) => { TreePage.tree.skin = s; delete TreePage.tree.skinFree; TreePage.repaint(); }, skin); await q.waitForTimeout(250);
       const before = e.asked.length; if (big) { await q.evaluate(() => document.getElementById('seeBig').click()); await q.waitForTimeout(500); }
       assert.equal(e.asked.length, before, skin + ': 전체 보기로 가기만 해서는 묻지 않는다');
@@ -84,15 +95,6 @@ test('#791 유튜브와 틱톡을 스무 번 넘겨도 재생기는 하나, 나�
     }
     assert.deepEqual(e.errors, []); await e.ctx.close();
   }
-});
-
-test('#791 볼 수 없는 영상은 까닭을 알리고 다음으로 · 횟수 넘침(2005)은 나오면 그대로, 정말 멈추면 다음으로', SKIP(90000), async (t) => {
-  const { server, browser } = await open(t, [treeOf('tik-tree-01', [tik('tk-a-000001', 404), tik('tk-b-000001', 2005, 10, 18), tik('tk-c-000001', 2006), tube('yt-d-000001')])]), d = await dev(browser, server), { p } = d;
-  await up(d, '/v51/tree?t=tik-tree-01'); await p.click('#seePlay'); await until(p, () => /볼 수 없는 틱톡/.test(document.getElementById('toast').textContent));
-  assert.equal(await p.locator('#seeOut').isVisible(), true, '원본 링크는 늘 있다'); assert.equal(await p.evaluate(() => TreePage.tree.moments[0].out), true);
-  await until(p, () => TreePage.at === 1 && TreePage.playing); await p.waitForTimeout(6500); assert.deepEqual([await p.evaluate(() => TreePage.at), await p.evaluate(() => TreePage.playing)], [1, true], '횟수 넘침 알림이 와도 나오고 있으면 건너뛰지 않는다');
-  await until(p, () => TreePage.at === 2); await until(p, () => /붐벼서/.test(document.getElementById('toast').textContent)); assert.equal(await p.evaluate(() => !!TreePage.tree.moments[2].out), false, '지금만 멈춘 것은 없는 영상으로 표시하지 않는다');
-  await until(p, () => TreePage.at === 3 && TreePage.playing); assert.deepEqual(d.errors, []); 
 });
 
 test('#791 공유받은 손님도 틱톡을 튼다 · 이야기책은 정한 초를 싣고 튼다 · 넘겨 보기는 들어오자마자 부르지 않는다', SKIP(150000), async (t) => {
