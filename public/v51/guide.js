@@ -18,7 +18,7 @@ const SHAPE = {
 };
 // 화면마다: [짚을 곳, 할 말의 열쇠]
 const SCREEN = {
-  home: [['#laneTaste .tasteEdit', 'gd_taste'], ['#laneForYou .cardGrid button', 'gd_play'], ['#laneTrees .treeCard', 'gd_mine'], ['#homeMode [data-view=mine]', 'gd_videos'], ['#menu [data-do=add]', 'gd_add']],
+  home: [['#likesEdit', 'gd_taste'], ['#laneForYou .cardGrid button', 'gd_play'], ['#menu [data-do=space]', 'gd_videos'], ['#menu [data-do=add]', 'gd_add']],
   moments: [['#moments .siftSort', 'gd_sort'], ['#mmWho', 'gd_who'], ['#mmFind', 'gd_find'], ['#mmGrid .mCard', 'gd_play'], ['#mmRandom', 'gd_random']],
   trees: [['#treesPage .siftSort', 'gd_sort'], ['#trWho', 'gd_who'], ['#treesPage .siftLooks', 'gd_looks'], ['#trBody .trStar', 'gd_star'], ['#trBody .vCard', 'gd_open2']],
   lovees: [['#lvWords', 'gd_lvFind'], ['.loveeCovers button', 'gd_play'], ['.loveeTop .cardFollow', 'gd_follow']],

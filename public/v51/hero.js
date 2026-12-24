@@ -4,7 +4,7 @@
 //   글꼴 판: 주소 ?font=a → 큰 제목 한 덩어리(700). ?font=b 이거나 없음 → 한 구절만 친구 색으로 강조(320) — 2판 기본값은 b.
 //   장 다섯은 실제 자료만 쓴다: 놀이 이름은 게임 32판(Arcade.name), 예시 순간은 그 놀이의 판(data.js boards) 첫 줄(Arcade.examples).
 //   예시이므로 모두 '러브트리 추천'(lovetreePick) 표시 — 지어낸 회원·숫자는 없다(#3021 8번).
-//   영상은 소리 없이 잠깐만(움직임 줄이기면 그림만). [바로 해 보기] 로 그 놀이를 열고, [대문 구경하기] 로 대문(#door)에 간다.
+//   영상은 소리 없이 잠깐만(움직임 줄이기면 그림만). [바로 해 보기] 로 그 놀이를 연다.
 const Hero=(()=>{
  let box=null,hostEl=null,slides=[],index=0,fontB=true,timer=0,wait=0,film=null,seen=false;
  const fontB_=()=>new URLSearchParams(location.search).get('font')!=='a';
@@ -64,8 +64,7 @@ const Hero=(()=>{
   const s=slides[index];
   q('.kicker span').textContent=s.title;headline(s);
   const go=LT.el('button','primary','▶ \u00a0'+T('tryNow'));go.type='button';go.onclick=e=>{e.stopPropagation();if(typeof Arcade==='object')Arcade.open(s.id)};
-  const door=LT.el('a','heroLink heroDoor',T('heroDoor'));door.href='/v51/door';door.onclick=e=>{e.preventDefault();e.stopPropagation();if(typeof LT.go==='function')LT.go('/door');else location.href='/v51/door'};
-  q('.heroBtns').replaceChildren(go,door);
+  q('.heroBtns').replaceChildren(go);
   q('.heroDots').replaceChildren(...slides.map((x,i)=>{
    const d=LT.el('button');d.type='button';d.setAttribute('role','tab');d.setAttribute('aria-selected',String(i===index));d.classList.toggle('done',i<index);d.ariaLabel=x.title;d.append(LT.el('i'));
    d.onclick=e=>{e.stopPropagation();index=i;paint()};return d

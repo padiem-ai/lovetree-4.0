@@ -1472,7 +1472,7 @@ test('#3063 M1 5.1 홈: 손님 첫 화면 골격·잠금, 로그인 홈 이유 �
       path: location.pathname, nick: Store.nick, front: vis(door) && door.classList.contains('front'), hero: vis(document.getElementById('todayHero')), pick: root.querySelector('#trees h2')?.textContent.trim() || '',
       homeMode: vis(document.getElementById('homeMode')), personal: vis(document.getElementById('personalVideos')),
       resume: vis(document.getElementById('resume')), plays: root.querySelectorAll('#playGrid .playCard').length, mast: vis(root.querySelector('#mast')),
-      laneHot: !!document.getElementById('laneHot'), 
+      laneHot: vis(document.getElementById('laneHot')), 
       ver: document.querySelectorAll('#homeTop .verSwitch,#homeTop [data-to41]').length,
       to41: root.querySelector('#styles footer [data-to41]')?.getAttribute('href') || '',
       overflow: document.documentElement.scrollWidth - innerWidth,
@@ -1553,11 +1553,9 @@ test('#3063 M1 5.1 홈: 손님 첫 화면 골격·잠금, 로그인 홈 이유 �
     return {
       path: location.pathname, nick: Store.nick, trees: Store.trees.length,
       resumeHidden: el('resume').hidden, resumeDisplay: getComputedStyle(el('resume')).display,
-      homeModeShown: vis(el('homeMode')), homeModeHidden: el('homeMode').hidden,
-      homeModeBtns: [...el('homeMode').querySelectorAll('button')].map((b) => ({ t: b.textContent.trim(), pressed: b.getAttribute('aria-pressed'), h: b.getBoundingClientRect().height })),
-      lanes, treeNames: [...document.querySelectorAll('#laneTrees .treeCard strong')].map((x) => x.textContent.trim()),
-      freshNames: [...document.querySelectorAll('#laneFresh .treeCard strong')].map((x) => x.textContent.trim()),
-      forYouLines: [...document.querySelectorAll('#laneForYou .momentCard strong')].map((x) => x.textContent.trim()),
+      lanes, treeNames: [...document.querySelectorAll('#laneTrees .vCard strong')].map((x) => x.textContent.trim()),
+      freshNames: [...document.querySelectorAll('#laneFresh .vCard strong')].map((x) => x.textContent.trim()),
+      forYouLines: [...document.querySelectorAll('#laneForYou .vCard strong')].map((x) => x.textContent.trim()),
       forYouCols: getComputedStyle(document.querySelector('#laneForYou .cardGrid')).gridTemplateColumns.split(' ').filter(Boolean).length,
       laneHot: !!el('laneHot'),
       overflow: document.documentElement.scrollWidth - innerWidth, flowOverflow: el('flow').scrollWidth - el('flow').clientWidth, headerOverflow: el('homeTop').scrollWidth - el('homeTop').clientWidth
@@ -1566,31 +1564,22 @@ test('#3063 M1 5.1 홈: 손님 첫 화면 골격·잠금, 로그인 홈 이유 �
   assert.deepEqual([home.path, home.nick, home.trees], ['/v51/', 'tester_a', 1], '로그인 홈');
   assert.equal(home.resumeHidden, true, '맨 위 바로 재생 없음(hidden)');
   assert.equal(home.resumeDisplay, 'none', '맨 위 바로 재생 없음(display none)');
-  assert.equal(home.homeModeShown, true, '로그인 홈 [둘러보기·내 영상] 보임');
-  assert.equal(home.homeModeHidden, false);
-  assert.deepEqual(home.homeModeBtns.map((b) => b.t), ['둘러보기', '내 영상'], '홈 모드 두 칸');
-  assert.deepEqual(home.homeModeBtns.map((b) => b.pressed), ['true', 'false'], '기본은 둘러보기');
-  for (const b of home.homeModeBtns) assert.ok(b.h >= 44, '홈 모드 누름 칸 44px: ' + b.t + ' ' + b.h.toFixed(1));
-  assert.equal(home.laneHot, false, '서버에 없는 인기(hot) 줄 없음');
   const shownLanes = home.lanes.filter((l) => l.shown);
-  assert.deepEqual(shownLanes.map((l) => l.id), ['laneTaste', 'laneTrees', 'laneRecent', 'laneFresh', 'laneForYou', 'lanePlay'], '보여 줄 자료가 있는 줄만 순서대로');
+  assert.deepEqual(shownLanes.map((l) => l.id), ['laneLike', 'laneFresh', 'laneForYou'], '보여 줄 자료가 있는 줄만 순서대로');
   for (const l of shownLanes) {
-    // 취향에 맞는 남의 순간이 아직 없으면 '내 취향' 줄에는 고치는 단추와 안내 한 줄만 있다.
-    if (l.id !== 'laneTaste') assert.ok(l.cards > 0, l.id + ' 자료 카드 있음');
+    assert.ok(l.cards > 0, l.id + ' 자료 카드 있음');
     assert.ok(l.why.length > 0, l.id + ' 이유 한 줄');
     assert.equal(l.whyShown, true, l.id + ' 이유 줄 보임');
   }
   const whyOf = Object.fromEntries(home.lanes.map((l) => [l.id, l]));
-  assert.equal(whyOf.laneTaste.why, '내 취향에 맞는 다른 러비의 순간이 아직 없어요');
-  assert.equal(whyOf.laneTrees.why, '내 트리');
-  assert.equal(whyOf.laneRecent.why, '내가 최근에 담은 순간');
+  assert.equal(whyOf.laneLike.why, '내 트리에 1번 담아서 골랐어요');
+  assert.equal(whyOf.laneTrees.why, '내가 만든 트리');
   assert.equal(whyOf.laneFresh.why, '팔로우한 러비가 새로 담은 트리');
-  assert.equal(whyOf.laneForYou.why, '에스파 카리나 순간을 많이 담아서, 비슷한 순간 6 · 새로운 순간 4 로 섞었어요', '나를 위한 순간 이유(사람 이름)');
-  assert.equal(whyOf.lanePlay.why, '처음 해 보기 좋은 러브트리 추천 다섯 놀이');
-  for (const id of ['laneGot', 'laneUnplanted']) assert.equal(whyOf[id].shown, false, id + ' 자료 없으면 숨김');
+  assert.equal(whyOf.laneForYou.why, '내 취향(에스파 카리나)에 맞는 순간 여섯에 새로운 순간 넷을 섞었어요', '나를 위한 순간 이유(사람 이름)');
+  for (const id of ['laneKeep', 'laneNear', 'laneHot', 'laneGot', 'laneUnplanted']) assert.equal(whyOf[id].shown, false, id + ' 자료 없으면 숨김');
   assert.deepEqual(home.treeNames, ['Mine tree'], '내 트리 실제 자료');
   assert.deepEqual(home.freshNames, ['Public tree'], '팔로우한 공개 트리 실제 자료');
-  assert.deepEqual(home.forYouLines, ['live clip'], '나를 위한 순간 실제 공개 순간');
+  assert.ok(home.forYouLines.length > 0, '나를 위한 순간 카드');
   assert.equal(home.forYouCols, 4, '나를 위한 순간 1366 넷 칸');
   assert.ok(home.overflow <= 1 && home.flowOverflow <= 1 && home.headerOverflow <= 1, '로그인 1366 넘침 0 — ' + JSON.stringify([home.overflow, home.flowOverflow, home.headerOverflow]));
   const homeTight = [...await pressables(p, '#homeTop'), ...await pressables(p, '#flow')];
@@ -1624,81 +1613,22 @@ test('#3063 M1 5.1 홈: 손님 첫 화면 골격·잠금, 로그인 홈 이유 �
     const lanes = [...document.querySelectorAll('#flow .lane')].filter(vis).map((x) => ({ id: x.id, cards: x.querySelectorAll('.rail > *, .cardGrid > *, .plays > *').length, why: (x.querySelector('.laneWhy')?.textContent || '').trim(), whyShown: vis(x.querySelector('.laneWhy')) }));
     return {
       overflow: document.documentElement.scrollWidth - innerWidth, flowOverflow: el('flow').scrollWidth - el('flow').clientWidth, headerOverflow: el('homeTop').scrollWidth - el('homeTop').clientWidth,
-      homeMode: el('homeMode').hidden === false && vis(el('homeMode')), btns: [...el('homeMode').querySelectorAll('button')].map((b) => b.getBoundingClientRect().height),
       cols: getComputedStyle(document.querySelector('#laneForYou .cardGrid')).gridTemplateColumns.split(' ').filter(Boolean).length, lanes,
       laneHot: !!el('laneHot'), overflowX: document.querySelector('#laneForYou .cardGrid').scrollWidth - document.querySelector('#laneForYou .cardGrid').clientWidth
     };
   });
   assert.ok(narrow.overflow <= 1 && narrow.flowOverflow <= 1 && narrow.headerOverflow <= 1, '로그인 390 넘침 0 — ' + JSON.stringify([narrow.overflow, narrow.flowOverflow, narrow.headerOverflow]));
-  assert.equal(narrow.homeMode, true, '390 홈 모드 보임');
-  assert.ok(narrow.btns.every((h) => h >= 44), '390 홈 모드 44px: ' + JSON.stringify(narrow.btns));
   assert.equal(narrow.cols, 2, '나를 위한 순간 390 두 칸');
   assert.ok(narrow.overflowX <= 1, '나를 위한 순간 칸 넘침 0: ' + narrow.overflowX);
-  assert.deepEqual(narrow.lanes.map((l) => l.id), ['laneTaste', 'laneTrees', 'laneRecent', 'laneFresh', 'laneForYou', 'lanePlay']);
-  for (const l of narrow.lanes) assert.ok((l.cards > 0 || l.id === 'laneTaste') && l.why.length > 0 && l.whyShown, '390 줄 이유·카드: ' + JSON.stringify(l));
+  assert.deepEqual(narrow.lanes.map((l) => l.id), ['laneLike', 'laneTrees', 'laneFresh', 'laneForYou']);
+  for (const l of narrow.lanes) assert.ok(l.cards > 0 && l.why.length > 0 && l.whyShown, '390 줄 이유·카드: ' + JSON.stringify(l));
   assert.deepEqual(await pressables(p, '#flow'), [], '로그인 390 누름 칸 44px');
   await p.setViewportSize({ width: 1366, height: 900 }); await p.waitForTimeout(200);
-  // ---------- 3) [내 영상]: 기본 트리 묶음 → 순간 전부 → 트리별 → 둘러보기 ----------
-  await p.locator('#homeMode button[data-view="mine"]').click();
-  await p.waitForFunction(() => !document.getElementById('personalVideos').hidden && !!document.querySelector('#personalVideos .libraryGrid.trees .treeCard'), null, { timeout: 5000 });
-  const libTrees = await p.evaluate(() => {
-    const vis = (e) => !!e && e.getClientRects().length > 0 && getComputedStyle(e).display !== 'none';
-    const grid = document.querySelector('.libraryGrid');
-    return {
-      personal: document.getElementById('flow').classList.contains('personal'),
-      flowChildren: [...document.getElementById('flow').children].filter(vis).map((e) => e.id),
-      count: document.querySelector('.libraryCount')?.textContent.trim(), gridTrees: grid?.classList.contains('trees'),
-      cards: [...document.querySelectorAll('.libraryGrid .treeCard strong')].map((x) => x.textContent.trim()), branches: document.querySelectorAll('.libraryGrid .branch').length,
-      mode: document.querySelector('.libraryTools button')?.textContent.trim(), homeModePressed: [...document.querySelectorAll('#homeMode button')].map((b) => b.getAttribute('aria-pressed')),
-      overflow: document.documentElement.scrollWidth - innerWidth, flowOverflow: document.getElementById('flow').scrollWidth - document.getElementById('flow').clientWidth,
-      cols: getComputedStyle(grid).gridTemplateColumns.split(' ').filter(Boolean).length
-    };
-  });
-  assert.equal(libTrees.personal, true, '내 영상 모드');
-  assert.deepEqual(libTrees.flowChildren, ['homeMode', 'personalVideos'], '내 영상에서는 홈 모드와 내 영상만 보임');
-  assert.equal(libTrees.count, '내 트리 1 · 누르면 그 트리가 열려요', '기본은 트리 묶음 안내');
-  assert.equal(libTrees.gridTrees, true, '기본 트리 묶음 격자');
-  assert.deepEqual(libTrees.cards, ['Mine tree'], '내 트리 묶음 실제 자료');
-  assert.equal(libTrees.branches, 0, '내 영상 트리 묶음에는 담기 + 없음');
-  assert.equal(libTrees.mode, '순간 전부', '트리 묶음에서 순간 전부로 바꾸는 단추');
-  assert.deepEqual(libTrees.homeModePressed, ['false', 'true']);
-  assert.equal(libTrees.cols, 4, '내 영상 트리 묶음 1366 넷 칸');
-  assert.ok(libTrees.overflow <= 1 && libTrees.flowOverflow <= 1, '내 영상 1366 넘침 0 — ' + JSON.stringify([libTrees.overflow, libTrees.flowOverflow]));
-  assert.deepEqual(await pressables(p, '#flow'), [], '내 영상 트리 묶음 누름 칸 44px');
-  await p.locator('.libraryTools button').click();
-  await p.waitForFunction(() => document.querySelectorAll('#personalVideos .libraryItem').length === 2, null, { timeout: 5000 });
-  const libFlat = await p.evaluate(() => {
-    const grid = document.querySelector('.libraryGrid'), vis = (e) => !!e && e.getClientRects().length > 0 && getComputedStyle(e).display !== 'none';
-    return {
-      count: document.querySelector('.libraryCount')?.textContent.trim(), gridTrees: grid.classList.contains('trees'), items: document.querySelectorAll('#personalVideos .libraryItem').length,
-      text: [...document.querySelectorAll('#personalVideos .libraryItem')].map((x) => x.innerText.replace(/\s+/g, ' ').trim()).join(' | '),
-      mode: document.querySelector('.libraryTools button')?.textContent.trim(), cols: getComputedStyle(grid).gridTemplateColumns.split(' ').filter(Boolean).length,
-      overflow: document.documentElement.scrollWidth - innerWidth, flowOverflow: document.getElementById('flow').scrollWidth - document.getElementById('flow').clientWidth,
-      emptyShown: vis(document.querySelector('#personalVideos .libraryCount'))
-    };
-  });
-  assert.equal(libFlat.count, '보관한 순간 2', '순간 전부 개수');
-  assert.equal(libFlat.gridTrees, false, '순간 전부는 트리 묶음 격자 아님');
-  assert.equal(libFlat.items, 2, '내 순간 둘');
-  assert.match(libFlat.text, /Mine tree/, '순간 카드에 트리 이름');
-  assert.match(libFlat.text, /clip one/); assert.match(libFlat.text, /clip two/); assert.match(libFlat.text, /note one/, '메모 표시');
-  assert.equal(libFlat.mode, '트리별', '순간 전부에서 트리별로 되돌리는 단추');
-  assert.equal(libFlat.cols, 2, '순간 전부 1366 두 칸');
-  assert.ok(libFlat.overflow <= 1 && libFlat.flowOverflow <= 1, '순간 전부 1366 넘침 0 — ' + JSON.stringify([libFlat.overflow, libFlat.flowOverflow]));
-  assert.deepEqual(await pressables(p, '#flow'), [], '순간 전부 누름 칸 44px');
-  await p.setViewportSize({ width: 390, height: 844 }); await p.waitForTimeout(200);
-  const libNarrow = await p.evaluate(() => { const grid = document.querySelector('.libraryGrid'); return { overflow: document.documentElement.scrollWidth - innerWidth, flowOverflow: document.getElementById('flow').scrollWidth - document.getElementById('flow').clientWidth, cols: getComputedStyle(grid).gridTemplateColumns.split(' ').filter(Boolean).length }; });
-  assert.ok(libNarrow.overflow <= 1 && libNarrow.flowOverflow <= 1, '순간 전부 390 넘침 0 — ' + JSON.stringify(libNarrow));
-  assert.equal(libNarrow.cols, 1, '순간 전부 390 한 칸');
-  assert.deepEqual(await pressables(p, '#flow'), [], '내 영상 390 누름 칸 44px');
-  await p.setViewportSize({ width: 1366, height: 900 }); await p.waitForTimeout(200);
-  await p.locator('.libraryTools button').click();
-  await p.waitForFunction(() => document.querySelector('.libraryGrid')?.classList.contains('trees') && !!document.querySelector('#personalVideos .libraryGrid.trees .treeCard'), null, { timeout: 5000 });
-  assert.equal(await p.locator('.libraryTools button').textContent(), '순간 전부', '다시 트리 묶음');
-  await p.locator('#homeMode button[data-view="browse"]').click();
-  await p.waitForFunction(() => !document.getElementById('flow').classList.contains('personal') && document.getElementById('personalVideos').hidden && !document.getElementById('laneTrees').hidden, null, { timeout: 5000 });
-  const backBrowse = await p.evaluate(() => ({ hostHidden: document.getElementById('personalVideos').hidden, personal: document.getElementById('flow').classList.contains('personal'), laneTrees: !document.getElementById('laneTrees').hidden, pressed: [...document.querySelectorAll('#homeMode button')].map((b) => b.getAttribute('aria-pressed')) }));
-  assert.deepEqual(backBrowse, { hostHidden: true, personal: false, laneTrees: true, pressed: ['true', 'false'] }, '둘러보기로 돌아오면 로그인 홈');
+  // ---------- 3) [내 영상]과 [최근 담은 순간]은 나의 공간의 [담은 순간]으로 옮겼다 ----------
+  assert.deepEqual(await p.evaluate(() => ['homeMode', 'personalVideos', 'laneRecent', 'lanePlay'].filter((id) => document.getElementById(id))), [], '홈에서 뺀 칸');
+  await p.locator('#menu [data-do=space]').click(); await p.locator('#spaceBar .swap').first().locator('button', { hasText: '담은 순간' }).click();
+  await p.waitForFunction(() => document.querySelectorAll('.dayShot').length === 2, null, { timeout: 10000 });
+  await dev.go('/v51/'); await p.waitForFunction(() => Store.nick === 'tester_a' && !document.getElementById('laneForYou').hidden, null, { timeout: 20000 });
   // ---------- 4) [나가기]: POST /auth/logout 뒤 /v51/ 손님 첫 화면으로 ----------
   const out0 = server.calls.filter((c) => c.path === '/auth/logout').length;
   await p.locator('#meGo').click();
@@ -1706,10 +1636,9 @@ test('#3063 M1 5.1 홈: 손님 첫 화면 골격·잠금, 로그인 홈 이유 �
   await p.locator('#quickOutGo').click();
   await p.waitForFunction(() => typeof Store === 'object' && Store.nick === '' && location.pathname === '/v51/' && document.documentElement.classList.contains('up') && getComputedStyle(document.getElementById('homeLogin')).display !== 'none', null, { timeout: 20000 });
   await p.waitForFunction(() => { const d = document.getElementById('door'); return !d.hidden && d.classList.contains('front') && !!d.shadowRoot?.querySelector('#playGrid .playCard'); }, null, { timeout: 20000 });
-  const gone = await p.evaluate(() => ({ path: location.pathname, nick: Store.nick, front: document.getElementById('door').classList.contains('front'), pick: document.getElementById('door').shadowRoot.querySelector('#trees h2').textContent.trim(), homeMode: getComputedStyle(document.getElementById('homeMode')).display, quickHidden: document.getElementById('quickOut').hidden, meDisplay: getComputedStyle(document.getElementById('meGo')).display }));
+  const gone = await p.evaluate(() => ({ path: location.pathname, nick: Store.nick, front: document.getElementById('door').classList.contains('front'), pick: document.getElementById('door').shadowRoot.querySelector('#trees h2').textContent.trim(), quickHidden: document.getElementById('quickOut').hidden, meDisplay: getComputedStyle(document.getElementById('meGo')).display }));
   assert.equal(gone.path, '/v51/', '로그아웃 뒤 /v51/ 손님 첫 화면');
   assert.equal(gone.nick, ''); assert.equal(gone.front, true); assert.match(gone.pick, /^러브트리 추천/);
-  assert.equal(gone.homeMode, 'none'); assert.equal(gone.quickHidden, true); assert.equal(gone.meDisplay, 'none');
   assert.equal(server.calls.filter((c) => c.path === '/auth/logout').length, out0 + 1, '[나가기]는 POST /auth/logout');
   assert.equal(await p.evaluate(() => fetch('/api/account').then((r) => r.status)), 401, '로그아웃 뒤 서버 로그인 완료');
   assert.deepEqual(errors, [], '로그인 홈·내 영상 콘솔 오류 0: ' + errors.join(' / '));
@@ -1729,7 +1658,7 @@ test('#3063 M1 5.1 홈: 손님 첫 화면 골격·잠금, 로그인 홈 이유 �
       return {
         lang: document.documentElement.lang, path: location.pathname,
         overflow: document.documentElement.scrollWidth - innerWidth, flowOverflow: el('flow').scrollWidth - el('flow').clientWidth, headerOverflow: el('homeTop').scrollWidth - el('homeTop').clientWidth,
-        resume: getComputedStyle(el('resume')).display, homeMode: vis(el('homeMode')), homeModeBtns: [...el('homeMode').querySelectorAll('button')].map((b) => b.getBoundingClientRect().height),
+        resume: getComputedStyle(el('resume')).display,
         lanes, laneHot: !!el('laneHot'), forYouCols: getComputedStyle(document.querySelector('#laneForYou .cardGrid')).gridTemplateColumns.split(' ').filter(Boolean).length,
         forYouWhy: (document.querySelector('#laneForYou .laneWhy')?.textContent || '').trim(), forYouCards: document.querySelectorAll('#laneForYou .cardGrid > *').length
       };
@@ -1738,13 +1667,10 @@ test('#3063 M1 5.1 홈: 손님 첫 화면 골격·잠금, 로그인 홈 이유 �
     assert.equal(wide.lang, lang === 'pt' ? 'pt-BR' : lang, tag + ': 화면 말');
     assert.equal(wide.path, '/v51/', tag + ': /v51/');
     assert.equal(wide.resume, 'none', tag + ': 바로 재생 없음');
-    assert.equal(wide.homeMode, true, tag + ': 홈 모드 보임');
-    assert.ok(wide.homeModeBtns.every((h) => h >= 44), tag + ': 홈 모드 44px');
-    assert.equal(wide.laneHot, false, tag + ': 인기 줄 없음');
     assert.ok(wide.overflow <= 1 && wide.flowOverflow <= 1 && wide.headerOverflow <= 1, tag + ' 넘침 0 — ' + JSON.stringify([wide.overflow, wide.flowOverflow, wide.headerOverflow]));
     const shown = wide.lanes.filter((l) => l.shown);
-    assert.deepEqual(shown.map((l) => l.id), ['laneTaste', 'laneTrees', 'laneRecent', 'laneForYou', 'lanePlay'], tag + ': 자료 있는 줄만(팔로우 없음 → laneFresh 숨김)');
-    for (const l of shown) assert.ok((l.cards > 0 || l.id === 'laneTaste') && l.why.length > 0 && l.whyShown, tag + ' 줄 이유 한 줄: ' + JSON.stringify(l));
+    assert.deepEqual(shown.map((l) => l.id), ['laneForYou'], tag + ': 자료 있는 줄만(팔로우 없음 → laneFresh 숨김)');
+    for (const l of shown) assert.ok(l.cards > 0 && l.why.length > 0 && l.whyShown, tag + ' 줄 이유 한 줄: ' + JSON.stringify(l));
     assert.ok(wide.forYouCards > 0 && wide.forYouWhy.length > 0, tag + ': 나를 위한 순간 이유·카드');
     assert.equal(wide.forYouCols, 4, tag + ': 나를 위한 순간 넷 칸');
     if (lang !== 'ko') {
@@ -1758,31 +1684,17 @@ test('#3063 M1 5.1 홈: 손님 첫 화면 골격·잠금, 로그인 홈 이유 �
       const el = (id) => document.getElementById(id);
       return {
         overflow: document.documentElement.scrollWidth - innerWidth, flowOverflow: el('flow').scrollWidth - el('flow').clientWidth, headerOverflow: el('homeTop').scrollWidth - el('homeTop').clientWidth,
-        homeMode: el('homeMode').hidden === false && vis(el('homeMode')), homeModeBtns: [...el('homeMode').querySelectorAll('button')].map((b) => b.getBoundingClientRect().height),
         forYouCols: getComputedStyle(document.querySelector('#laneForYou .cardGrid')).gridTemplateColumns.split(' ').filter(Boolean).length,
         lanes: [...document.querySelectorAll('#flow .lane')].filter(vis).map((x) => ({ id: x.id, why: (x.querySelector('.laneWhy')?.textContent || '').trim(), whyShown: vis(x.querySelector('.laneWhy')), cards: x.querySelectorAll('.rail > *, .cardGrid > *, .plays > *').length }))
       };
     });
     const tagN = lang + ' 390';
     assert.ok(narrow.overflow <= 1 && narrow.flowOverflow <= 1 && narrow.headerOverflow <= 1, tagN + ' 넘침 0 — ' + JSON.stringify([narrow.overflow, narrow.flowOverflow, narrow.headerOverflow]));
-    assert.equal(narrow.homeMode, true, tagN + ': 홈 모드 보임');
-    assert.ok(narrow.homeModeBtns.every((h) => h >= 44), tagN + ': 홈 모드 44px: ' + JSON.stringify(narrow.homeModeBtns));
     assert.equal(narrow.forYouCols, 2, tagN + ': 나를 위한 순간 두 칸');
-    assert.deepEqual(narrow.lanes.map((l) => l.id), ['laneTaste', 'laneTrees', 'laneRecent', 'laneForYou', 'lanePlay'], tagN + ': 줄');
-    // 취향이 아직 없는 사람의 '내 취향' 줄에는 고르는 단추와 안내 한 줄만 있다.
-    for (const l of narrow.lanes) assert.ok((l.cards > 0 || l.id === 'laneTaste') && l.why.length > 0 && l.whyShown, tagN + ' 줄 이유: ' + JSON.stringify(l));
+    assert.deepEqual(narrow.lanes.map((l) => l.id), ['laneTrees', 'laneForYou'], tagN + ': 줄');
+    for (const l of narrow.lanes) assert.ok(l.cards > 0 && l.why.length > 0 && l.whyShown, tagN + ' 줄 이유: ' + JSON.stringify(l));
     assert.deepEqual(await pressables(pB, '#flow'), [], tagN + ' 누름 칸 44px');
-    // 내 영상도 이 말 화면에서 넘침 0·44px (새 문구는 ko 에만 있어 한국어로 대신 보이는 것은 번역 대기)
-    await pB.locator('#homeMode button[data-view="mine"]').click();
-    await pB.waitForFunction(() => !document.getElementById('personalVideos').hidden && !!document.querySelector('#personalVideos .libraryGrid.trees .treeCard'), null, { timeout: 5000 });
-    const lib = await pB.evaluate(() => ({ text: document.getElementById('personalVideos').innerText || '', overflow: document.documentElement.scrollWidth - innerWidth, flowOverflow: document.getElementById('flow').scrollWidth - document.getElementById('flow').clientWidth, cards: document.querySelectorAll('#personalVideos .libraryGrid.trees .treeCard').length, hasRawKey: /libraryMyTrees|libraryAllMoments|myVideos/.test(document.getElementById('personalVideos').innerText || '') }));
-    assert.ok(lib.cards >= 1, tagN + ': 내 영상 트리 묶음');
-    assert.equal(lib.hasRawKey, false, tagN + ': 사전 열쇠 이름이 그대로 나오지 않는다');
-    assert.ok(lib.overflow <= 1 && lib.flowOverflow <= 1, tagN + ' 내 영상 넘침 0 — ' + JSON.stringify([lib.overflow, lib.flowOverflow]));
-    assert.deepEqual(await pressables(pB, '#flow'), [], tagN + ' 내 영상 누름 칸 44px');
     await pB.setViewportSize({ width: 1366, height: 900 }); await pB.waitForTimeout(150);
-    await pB.locator('#homeMode button[data-view="browse"]').click();
-    await pB.waitForFunction(() => !document.getElementById('flow').classList.contains('personal') && !document.getElementById('laneTrees').hidden, null, { timeout: 5000 });
   }
   assert.deepEqual(devB.errors, [], '여섯 말 화면 콘솔 오류 0: ' + devB.errors.join(' / '));
   await devB.ctx.close();

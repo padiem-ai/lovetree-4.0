@@ -1015,3 +1015,31 @@ test('#3215 [⋯]: 디자인에 없는 기능에 모두 닿고, 닫으면 [⋯]�
   await more.click(); assert.match(await p.locator('#spMenu .to41').getAttribute('href'), /\/v41\//); await p.mouse.click(20, 700); assert.equal(await p.locator('#spMenu').isVisible(), false, '밖을 누르면 닫힌다');
   await p.locator('#mixGo').click(); await p.waitForFunction(() => location.pathname === '/v51/mix'); assert.deepEqual(dev.errors, []);
 });
+
+test('#3215 홈: 줄의 차례 · 이어 보기 · 뜨는 순간 · 비슷한 순간, 자료가 없으면 줄이 없고 서버 요청이 늘지 않는다', SKIP, async (t) => {
+  let ranks = null;
+  const { server, browser } = await begin(t, { moments: FEED.map((m) => ({ ...m, title: '에이티즈 여상 직캠' })) }); await seedB(server);
+  const dev = await device(browser, server.origin, { width: 1366 }), p = dev.p, sent = [];
+  await dev.ctx.route('**/api/community/ranks**', (r) => (ranks ? r.fulfill({ json: { items: ranks } }) : r.fulfill({ status: 503, json: {} })));
+  const home = async () => { sent.length = 0; await dev.go('/v51/'); await up(p); await p.waitForFunction(() => !document.getElementById('likesBar').hidden, null, { timeout: 15000 }); await p.waitForTimeout(300); };
+  const lanes = () => p.evaluate(() => [...document.getElementById('flow').children].filter((e) => e.getClientRects().length).map((e) => e.id));
+  p.on('request', (r) => { const u = new URL(r.url()); if (u.pathname.startsWith('/api/')) sent.push(u.pathname + u.search); });
+  // 트리가 없을 때: 담기 칸이 맨 위, 그다음 놀이 배너. 순위를 못 받으면 뜨는 순간 줄이 없다.
+  await home(); assert.deepEqual(await lanes(), ['startCard', 'heroSlot', 'likesBar', 'laneForYou'], '트리가 없는 홈');
+  assert.equal(await p.locator('#todayHero .heroDoor').count(), 0); await everySize(p, '#flow', '빈 홈'); await p.setViewportSize({ width: 1366, height: 900 });
+  await p.locator('#startCard .yes').click(); await p.locator('#address').waitFor(); await p.evaluate(() => Composer.on && document.getElementById('close').click());
+  const keys = await p.evaluate(async (V) => { const m = (id, note) => ({ momentKey: newKey(), id, start: 1, hit: 2, end: 5, whole: false, out: false, note, memo: '나만 보는 메모', shape: '하트', vertical: false, videoTitle: '에이티즈 여상 직캠' }); const t = await account.save({ name: '여상 트리', skin: 'mind', moments: [m(V, '하나'), m('aaaaaaaaaaa', '둘')] }); await Store.load(); return [t.key, ...Store.trees[0].moments.map((x) => x.momentKey)]; }, VIDEO);
+  await dev.go('/v51/tree?t=' + keys[0]); await p.waitForFunction(() => TreePage.tree?.mine); await p.locator('#seeNext').click(); await p.waitForFunction((k) => Recent.list()[0]?.at === k, keys[2]);
+  ranks = [{ momentId: 'bb-moment-1', shareId: SHARE_B, hearts: 5 }, { momentId: keys[1], shareId: 'q'.repeat(24), hearts: 3 }, { momentId: 'not-here', shareId: 'z'.repeat(24), hearts: 2 }, { momentId: 'bb-moment-0', shareId: SHARE_B, hearts: 0 }];
+  await home(); assert.deepEqual(await lanes(), ['laneKeep', 'likesBar', 'laneLike', 'laneNear', 'laneHot', 'laneForYou'], '줄의 차례');
+  assert.deepEqual(await p.locator('#laneHot .vCard strong').allTextContents(), ['눈이 마주쳤어 1', '하나'], '순위의 차례 그대로, 모르는 순간은 지어내지 않는다');
+  assert.equal(await p.locator('#laneKeep .goBar').evaluate((e) => e.style.getPropertyValue('--done')), '1.000'); assert.equal(await p.locator('#flow').innerText().then((s) => s.includes('나만 보는 메모')), false, '메모는 카드에 없다');
+  const n = (re) => sent.filter((x) => re.test(x)).length; assert.ok(n(/\/api\/v5\/plays/) <= 2, '불러올 때 읽은 놀이 기록을 홈이 다시 묻지 않는다 ' + n(/plays/)); assert.equal(n(/community\/ranks/), 1); assert.equal(n(/api\/public\/moments/), 1); assert.equal(n(/community\/people/), 1);
+  await everySize(p, '#flow', '홈'); await p.setViewportSize({ width: 1366, height: 900 });
+  await p.locator('#laneKeep .vCard').click(); await p.waitForFunction(() => TreePage.now?.note === '둘', null, { timeout: 15000 });
+  await p.setViewportSize({ width: 390, height: 844 }); await home(); assert.deepEqual(await lanes(), ['laneKeep', 'likesBar', 'laneLike', 'laneTrees', 'laneNear', 'laneHot', 'laneForYou'], '휴대폰에는 내 트리 줄이 있다');
+  // 심지 않은 놀이는 맨 아래에서 다시 찾는다.
+  await p.evaluate(() => { Store.unplanted = () => [{ playId: 'p1', name: '세계 첫눈', result: '결과 글', characterId: 'wave', createdAt: new Date().toISOString(), local: false }]; Home.draw(); });
+  await p.waitForFunction(() => !document.getElementById('laneUnplanted').hidden); assert.equal((await lanes()).at(-1), 'laneUnplanted', '안 심은 놀이는 맨 아래'); assert.match(await p.locator('#laneUnplanted').innerText(), /세계 첫눈/);
+  assert.deepEqual(dev.errors.filter((e) => !/503/.test(e)), []);
+});

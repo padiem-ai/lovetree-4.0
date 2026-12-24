@@ -253,21 +253,17 @@ test('#3115 순간 고치기 제목: 비우면 한마디가 아니라 영상 제
   assert.deepEqual(dev.errors, []);
 });
 
-test('#3115 담아 온 트리: 내 트리 이름과 남겨 둔 출처가 홈 · 나의 공간에 작게 보인다', opt, async (t) => {
+test('#3115 담아 온 트리: 내 트리 이름과 남겨 둔 출처가 나의 공간에 작게 보인다', opt, async (t) => {
   const { dev, p, end } = await start(390); t.after(end);
   await seed(p);
   const t41 = await treeOf(p); t41.visitSource = { shareId: 'share' + 'V'.repeat(20), handle: 'tester_b', title: '봄 트리' }; await put41(p, [t41]);
   await up(dev, '/v51/');
-  await p.waitForFunction(() => !!document.querySelector('#laneTrees .treeCard .treeFrom'), null, { timeout: 15000 });
+  await p.waitForFunction(() => !!document.querySelector('#laneTrees .vCard'), null, { timeout: 15000 });
   const home = await p.evaluate(() => ({
     why: document.querySelector('#laneTrees .laneWhy')?.textContent || '',
-    from: document.querySelector('#laneTrees .treeCard .treeFrom')?.textContent || '',
-    shown: !!document.querySelector('#laneTrees .treeCard .treeFrom')?.getClientRects().length,
     overflow: document.documentElement.scrollWidth - innerWidth
   }));
-  assert.equal(home.why, '내 트리');
-  assert.ok(home.from.includes('tester_b') && home.from.includes('봄 트리'), '홈 카드에 남겨 둔 출처: ' + home.from);
-  assert.equal(home.shown, true);
+  assert.equal(home.why, '내가 만든 트리');
   assert.ok(home.overflow <= 1, '390 홈 넘침 ' + home.overflow);
   await up(dev, '/v51/space');
   await p.waitForFunction(() => !!document.querySelector('.plot[data-key] .spFrom'), null, { timeout: 15000 });

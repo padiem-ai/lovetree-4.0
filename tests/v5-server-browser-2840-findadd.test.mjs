@@ -328,9 +328,9 @@ test('#3115·#3183 찾아서 담기는 고른 이어 담기 트리에 담기고,
   const trees = (await serverState(server)).trees || [], tree = trees.filter((x) => x.title === '이어 담기 트리');
   assert.equal(tree.length, 1, '새 트리를 만들지 않고 고른 트리에 담는다');
   assert.ok(tree[0].moments.some((m) => m.url === 'https://www.youtube.com/watch?v=findAdd0001' && m.note === '카리나 직캠'));
-  await dev.go('/v51/'); await ready(p); await p.waitForFunction(() => !document.getElementById('laneTaste').hidden);
+  await dev.go('/v51/'); await ready(p); await p.waitForFunction(() => !document.getElementById('likesBar').hidden);
   assert.ok((await p.evaluate(() => Taste.keys())).includes('p:karina'), '찾아 담은 순간의 사람이 취향에 들어온다');
-  await p.locator('#laneTaste [data-k="p:karina"]').click(); await p.locator('.tasteForget').click();
+  await p.locator('#likes [data-k="p:karina"]').click(); await p.locator('.tasteForget').click();
   await p.waitForFunction(() => !document.getElementById('laneForYou').innerText.includes('카리나 직캠'));
   assert.deepEqual((await server.workspace('subject-a')).doc.prefs.taste.forget, ['p:karina']);
   assert.equal((await p.evaluate(() => Taste.keys())).includes('p:karina'), false);
