@@ -5,6 +5,8 @@ import {buildDiscoverSummary,buildDiscoverViews,discoverPreview} from '../server
 import {createTree,addMoment} from '../public/v41/domain.mjs';
 import {createDiscoverListing} from '../server/db/discover-postgres.js';
 import {readStoredDocument} from '../server/workspace-service.js';
+import {openWorkspaceRepo} from '../server/memo-heads.js';
+import {createPublicTrees,publicTreeKey} from '../server/public-trees.js';
 import {parseSelectionRoute} from '../public/v41/selection-location.mjs';
 import {createModelAdminRoleStore} from '../server/testing/model-admin-role-store.js';
 import {createMemoryCommunityRepo} from '../server/testing/memory-community-repo.js';
@@ -370,4 +372,104 @@ test('#2543 후속 지도: 일자로 이어진 트리는 가로로 펼치고 점
  for(let i=1;i<preview.points.length;i++)assert.ok(preview.points[i].x-preview.points[i-1].x>=0.15,'점 사이 간격 '+(i));
  assert.ok(preview.points[0].x<=0.1&&preview.points.at(-1).x>=0.9,'칸 폭 대부분 사용');
  assert.deepEqual(preview.edges,[{from:0,to:1},{from:1,to:2},{from:2,to:3}]);
+});
+
+// ---- #3135: 한꺼번에 몰릴 때 공개 목록을 나눠 쓰는 규칙 ----
+async function crowdFixture({data=ownerFixture(6)}={}){
+ const productId='crowd-test',docs=createMemoryWorkspaceRepo(),store=createModelAdminRoleStore(),memos=new Map();
+ for(const [subjectId,doc] of data.docs)await docs.commit({productId,subjectId,doc,expectedRevision:0,clientKey:'fixture',requestHash:'fixture'});
+ for(const row of data.roles)await store.assign({productId,...row,grantedBy:'fixture'});
+ const state=new Map(data.shares.map(s=>[JSON.stringify([s.subjectId,s.treeId]),{private:s.private===true,discover:s.discover!==false}]));
+ const base=createMemoryCommunityRepo({isPrivateTree:(_p,s,t)=>state.get(JSON.stringify([s,t]))?.private===true,isDiscoverOn:(_p,s,t)=>state.get(JSON.stringify([s,t]))?.discover===true,now:()=>clock});
+ base.seedShares(data.shares.map(s=>({productId,...s})));
+ const seen={lists:0,loads:[]},hold={list:null,load:null};
+ const communityRepo={...base,async listPublicTagShares(input){seen.lists++;const rows=await base.listPublicTagShares(input);await hold.list?.();return rows;}};
+ const repo={...docs,
+  async publicMarks({subjectIds}){const out=new Map();for(const id of subjectIds){const stored=await docs.load({productId,subjectId:id});if(stored)out.set(id,{mark:String(stored.revision),size:100});}return out;},
+  async loadMany(input){seen.loads.push(...input.subjectIds);await hold.load?.();return docs.loadMany(input);}};
+ const extras={async closedMemos({subjectIds}){return new Map(subjectIds.filter(id=>memos.has(id)).map(id=>[id,memos.get(id).value]));},async memoMarks({subjectIds}){return new Map(subjectIds.filter(id=>memos.has(id)).map(id=>[id,memos.get(id).mark]));}};
+ return {productId,docs,base,state,memos,seen,hold,extras,repo,communityRepo,ask:makePublicHandler({productId,workspaceRepo:openWorkspaceRepo(repo,extras),roleStore:store,communityRepo})};
+}
+const all={orientation:'all',limit:'30'};
+const treesIn=answer=>[...new Set(answer.body.items.map(item=>item.shareId))].sort();
+
+test('#3135 같은 것을 동시에 물으면 계산은 한 번이고, 다음 물음은 바뀐 사람의 기록만 다시 읽는다',async()=>{
+ const {productId,docs,ask,seen}=await crowdFixture();
+ const answers=await Promise.all(Array.from({length:20},()=>ask(paths.moments,all)));
+ for(const answer of answers)assert.deepEqual(answer,answers[0]);
+ assert.equal(answers[0].body.items.length,18);
+ assert.deepEqual([seen.lists,seen.loads.length],[1,6]);
+ await ask(paths.moments,all);await ask(paths.tags,{tag:'가수:검증그룹'});
+ assert.equal(seen.loads.length,6,'바뀐 것이 없으면 문서를 읽지 않는다');
+ const stored=await docs.load({productId,subjectId:owner(2)}),doc=structuredClone(stored.doc);
+ doc.trees[0].moments[0].title='방금 바꾼 제목';
+ await docs.commit({productId,subjectId:owner(2),doc,expectedRevision:stored.revision,clientKey:'change',requestHash:'change'});
+ assert.ok((await ask(paths.moments,all)).body.items.some(item=>item.title==='방금 바꾼 제목'));
+ assert.deepEqual(seen.loads.slice(6),[owner(2)]);
+});
+
+test('#3135 함께 물어도 보는 사람마다 다른 답이 섞이지 않는다(손님 · 주인 · 차단한 사람 · 차단당한 사람 · 가린 사람)',async()=>{
+ const {productId,base,ask}=await crowdFixture();
+ await base.blockOwner({productId,blockerSubjectId:'blocker',blockedSubjectId:owner(1)});
+ await base.blockOwner({productId,blockerSubjectId:owner(2),blockedSubjectId:'blocked'});
+ await base.upsertViewerHide({productId,subjectId:'hider',kind:'tree',itemId:shareId(3),title:'',at:null});
+ const without=(...gone)=>[1,2,3,4,5,6].filter(i=>!gone.includes(i)).map(shareId);
+ const who=[null,owner(5),'blocker','blocked','hider'];
+ const lists=[without(),without(5),without(1),without(2),without()];
+ for(let round=0;round<3;round++){
+  const got=await Promise.all([...who,...who].map(id=>ask(paths.moments,all,id)));
+  assert.deepEqual(got.map(treesIn),[...lists,...lists]);
+ }
+ const tags=await Promise.all(who.map(id=>ask(paths.tags,{tag:'가수:검증그룹'},id)));
+ assert.deepEqual(tags.map(treesIn),[without(),without(5),without(1),without(2),without(3)]);
+});
+
+test('#3135 나만 보기 · 차단 · 순간 숨김은 다음 물음에서 바로 막히고, 먼저 돌던 계산에 태우지 않는다',async()=>{
+ const {productId,base,state,ask,hold,seen}=await crowdFixture();
+ assert.equal((await ask(paths.moments,all)).body.items.length,18);
+ // 첫 물음이 목록을 읽은 뒤 멈춘 사이에 1번 트리를 나만 보기로 바꾼다. 그 뒤의 물음은 바뀐 것을 본다.
+ let release,arrived;const stop=new Promise(resolve=>{release=resolve;}),reached=new Promise(resolve=>{arrived=resolve;});
+ hold.list=()=>{arrived();return stop;};
+ const before=seen.lists,early=ask(paths.moments,all);
+ await reached;hold.list=null;
+ state.get(JSON.stringify([owner(1),'tree-1'])).private=true;
+ const late=[ask(paths.moments,all),ask(paths.moments,all)];
+ await new Promise(resolve=>setImmediate(resolve));release();await early;
+ for(const answer of await Promise.all(late))assert.equal(treesIn(answer).includes(shareId(1)),false);
+ assert.equal(seen.lists-before,2,'늦게 온 둘은 다음 계산 하나를 나눠 쓴다');
+ await base.blockOwner({productId,blockerSubjectId:'reader',blockedSubjectId:owner(2)});
+ assert.equal(treesIn(await ask(paths.moments,all,'reader')).includes(shareId(2)),false);
+ await base.setMomentHidden({productId,subjectId:owner(3),treeId:'tree-3',momentId:'m-3-1',hidden:true,actorSubjectId:'admin',shareId:shareId(3)});
+ assert.equal((await ask(paths.moments,all)).body.items.some(item=>item.id==='m-3-1'),false);
+});
+
+test('#3135 기록의 판이 그대로여도 메모가 바뀌면 옮겨 간 한마디를 바로 비운다',async()=>{
+ const {ask,memos,extras,repo,docs}=await crowdFixture();
+ const notes=async()=>(await ask(paths.moments,all)).body.items.filter(item=>item.shareId===shareId(1)).map(item=>item.note);
+ assert.deepEqual(await notes(),['시험 기록','시험 기록','시험 기록']);
+ memos.set(owner(1),{mark:'1',value:new Map([['tree-1',new Map([['m-1-0',['시험 기록\n나만 보는 글']]])]])});
+ assert.deepEqual((await notes()).sort(),['','시험 기록','시험 기록']);
+ // 메모의 표식을 읽을 수 없으면 기록의 표식만 믿고 나눠 쓰지 않는다.
+ assert.equal(openWorkspaceRepo(repo,{closedMemos:extras.closedMemos}).publicMarks,undefined);
+ assert.equal(openWorkspaceRepo(docs,extras).publicMarks,undefined);
+});
+
+test('#3135 나눠 쓰던 계산이 실패하면 함께 탄 물음만 실패하고 다음 물음은 새로 한다',async()=>{
+ const {ask,hold,seen}=await crowdFixture();
+ hold.load=async()=>{throw new Error('끊김');};
+ const failed=await Promise.all(Array.from({length:5},()=>ask(paths.moments,all)));
+ assert.deepEqual(failed.map(answer=>answer.status),[500,500,500,500,500]);
+ hold.load=null;
+ assert.equal((await ask(paths.moments,all)).body.items.length,18);
+ assert.equal(seen.lists,2);
+});
+
+test('#3135 공개 트리 보관은 정한 양을 넘지 않고, 밀려난 것도 다시 읽어 같은 답을 준다',async()=>{
+ const reads=[],trees=createPublicTrees({productId:'p',maxMoments:9,readDocument:doc=>doc,project:doc=>({moments:doc.moments}),workspaceRepo:{
+  publicMarks:async({subjectIds})=>new Map(subjectIds.map(id=>[id,{mark:'1',size:1}])),
+  loadMany:async({subjectIds})=>{reads.push(...subjectIds);return new Map(subjectIds.map(id=>[id,{doc:{moments:[id+'1',id+'2',id+'3']}}]));}}});
+ const share=id=>({subjectId:id,treeId:'t',shareId:'s-'+id});
+ for(const id of ['a','b','c','a'])assert.deepEqual((await trees.read([share(id)])).get(publicTreeKey(share(id))).moments,[id+'1',id+'2',id+'3']);
+ assert.ok(trees.stats().moments<=9);
+ assert.deepEqual(reads,['a','b','c','a']);
 });

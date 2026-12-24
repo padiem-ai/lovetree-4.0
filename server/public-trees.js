@@ -1,0 +1,93 @@
+// #3135: 공개 순위 · 순간 찾기 · 공개 순간이 함께 쓰는 공개 트리. 바뀐 사람의 기록만 다시 읽는다.
+// 매 물음마다 사람별 표식(기록과 메모가 바뀌면 달라진다)을 새로 읽어 견주고, 표식이 같을 때만 전에 만든 것을 쓴다.
+// 여기 두는 것은 누구에게나 같은 공개 투영뿐이다. 볼 수 있는 트리인지(나만 보기 · 거둔 공유 · 차단 · 운영 숨김)와
+// 보는 사람의 가림 · 마음은 부르는 쪽이 매번 새로 고른 목록으로 가린다.
+const MAX_MOMENTS = 120_000;
+const BATCH_BYTES = 400_000, BATCH_OWNERS = 25; // 눌러 담은 크기로 센다. 한 묶음을 푸는 동안만 다른 요청이 기다린다.
+const breathe = () => new Promise(resolve => setImmediate(resolve));
+
+export const publicTreeKey = share => share.subjectId + '\0' + share.treeId;
+
+export function createPublicTrees({ workspaceRepo, productId, readDocument, project, maxMoments = MAX_MOMENTS, pause = breathe }) {
+  const owners = new Map(); // subjectId -> { mark, weight, trees: Map(자리 -> { version, value, ready }) }
+  let total = 0;
+
+  function ownerOf(subjectId, mark) {
+    let owner = owners.get(subjectId);
+    if (owner?.mark === mark) owners.delete(subjectId); // 가장 최근에 쓴 것으로 옮긴다.
+    else {
+      if (owner) total -= owner.weight;
+      owner = { mark, weight: 0, trees: new Map() };
+    }
+    owners.set(subjectId, owner);
+    return owner;
+  }
+  function weigh(subjectId, owner, change) {
+    if (owners.get(subjectId) !== owner) return;
+    owner.weight += change; total += change;
+    for (const [oldest, old] of owners) {
+      if (total <= maxMoments || oldest === subjectId) break;
+      owners.delete(oldest); total -= old.weight;
+    }
+  }
+  async function load(jobs) {
+    const list = [...jobs.values()];
+    try {
+      for (let at = 0; at < list.length;) {
+        const batch = [];
+        for (let bytes = 0; at < list.length && batch.length < BATCH_OWNERS && (!batch.length || bytes + list[at].size <= BATCH_BYTES); at += 1) { bytes += list[at].size; batch.push(list[at]); }
+        const docs = await workspaceRepo.loadMany({ productId, subjectIds: batch.map(job => job.subjectId) });
+        for (const job of batch) {
+          const stored = docs.get(job.subjectId), scan = stored ? readDocument(stored.doc) : null;
+          for (const want of job.wants) {
+            let value = null;
+            if (scan) try { value = project(scan, want.share, want.hidden); } catch { value = null; } // 문서에서 사라진 트리는 없는 것으로 본다.
+            want.slot.value = value; want.slot.ready = null;
+            const weight = 1 + (value?.moments.length || 0);
+            want.slot.weight = weight;
+            if (job.owner.trees.get(want.place) === want.slot) weigh(job.subjectId, job.owner, weight);
+            want.done();
+          }
+          await pause();
+        }
+      }
+    } catch (error) {
+      for (const job of list) for (const want of job.wants) if (want.slot.ready) {
+        if (job.owner.trees.get(want.place) === want.slot) job.owner.trees.delete(want.place);
+        want.fail(error);
+      }
+    }
+  }
+
+  // shares 의 공개 투영을 publicTreeKey 로 찾는 Map 으로 돌려준다. 읽을 수 없는 트리는 null 이다.
+  async function read(shares, hiddenByTree) {
+    const out = new Map(), waits = [], jobs = new Map();
+    if (!shares.length) return out;
+    const marks = await workspaceRepo.publicMarks({ productId, subjectIds: [...new Set(shares.map(share => share.subjectId))] });
+    for (const share of shares) {
+      const found = marks.get(share.subjectId), key = publicTreeKey(share);
+      if (!found) { out.set(key, null); continue; }
+      const owner = ownerOf(share.subjectId, found.mark), hidden = hiddenByTree?.get(key) || null;
+      const place = share.treeId + '\0' + share.shareId + '\0' + (share.mode === 'video' ? 'video' : 'memo');
+      const version = hidden?.size ? JSON.stringify([...hidden].map(String).sort()) : '';
+      let slot = owner.trees.get(place);
+      if (slot?.version !== version) {
+        if (slot?.weight) weigh(share.subjectId, owner, -slot.weight);
+        slot = { version, value: null, ready: null, weight: 0 };
+        const want = { share, hidden, place, slot };
+        slot.ready = new Promise((resolve, reject) => { want.done = resolve; want.fail = reject; });
+        slot.ready.catch(() => {});
+        owner.trees.set(place, slot);
+        const job = jobs.get(share.subjectId) || { subjectId: share.subjectId, owner, size: found.size, wants: [] };
+        job.wants.push(want); jobs.set(share.subjectId, job);
+      }
+      if (slot.ready) waits.push(slot.ready);
+      out.set(key, slot);
+    }
+    if (jobs.size) void load(jobs);
+    await Promise.all(waits);
+    for (const [key, slot] of out) out.set(key, slot?.value ?? null);
+    return out;
+  }
+  return { read, stats: () => ({ owners: owners.size, moments: total }) };
+}

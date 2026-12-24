@@ -112,6 +112,17 @@ export function createWorkspaceRepo(pool) {
       return new Map(rows.map(row => [row.subject_id, { revision: Number(row.revision), savedAt: iso(row.saved_at), doc: row.doc }]));
     },
 
+    // #3135: 사람마다 기록이 바뀌었는지 알아보는 표식과 눌러 담은 크기. 문서는 읽지 않는다.
+    // xmin 은 그 줄을 마지막으로 쓴 거래 번호라 판 번호를 올리지 않는 쓰기도 놓치지 않는다.
+    async publicMarks({ productId, subjectIds }) {
+      const { rows } = await pool.query(
+        `SELECT subject_id, xmin::text || '.' || revision AS mark, pg_column_size(doc) AS size
+           FROM lovetree_workspaces WHERE product_id = $1 AND subject_id = ANY($2::text[])`,
+        [productId, [...new Set(subjectIds)]]
+      );
+      return new Map(rows.map(row => [row.subject_id, { mark: row.mark, size: Number(row.size) || 0 }]));
+    },
+
     async getTreeSaveCount({ productId, subjectId, treeId }) {
       try {
         const { rows } = await pool.query(

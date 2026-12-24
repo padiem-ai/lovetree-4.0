@@ -8,6 +8,8 @@ import { createTreeVisibilityRepo } from '../server/db/tree-visibility-postgres.
 import { createHandleRepo } from '../server/db/handles-postgres.js';
 import { createCommunityService } from '../server/community-service.js';
 import { assertIsolatedTestDatabase } from '../server/testing/isolated-test-database.js';
+import { createV5TreeExtrasRepo } from '../server/db/v5-tree-extras-postgres.js';
+import { openWorkspaceRepo } from '../server/memo-heads.js';
 import { createTree, addMoment } from '../src/domain.js';
 
 const url = process.env.LOVETREE_TEST_DATABASE_URL || '';
@@ -86,6 +88,66 @@ test('#3063 PostgreSQL 공개 순간 글자 찾기는 공개 목록·문서 투�
     assert.equal(text.includes('subjectId'), false);
     assert.equal(text.includes('why'), false);
     assert.equal(text.includes('score'), false);
+  } finally {
+    await pool.end();
+  }
+});
+
+test('#3135 PostgreSQL 공개 순간은 바뀐 사람의 기록만 다시 읽고, 공개 · 공유 · 차단 · 숨김 · 메모가 바뀌면 다음 물음부터 바로 따른다', { skip }, async () => {
+  assertIsolatedTestDatabase(url);
+  const pool = await createPool(url, { max: 4 });
+  const productId = 'lt-crowd-' + TAG;
+  try {
+    await applySchema(pool);
+    const people = ['ann', 'ben', 'cat', 'dan'].map(name => name + '-' + TAG), trees = new Map(), shares = {};
+    const shareRepo = createShareRepo(pool), visibility = createTreeVisibilityRepo(pool), workspace = createWorkspaceRepo(pool), extras = createV5TreeExtrasRepo(pool);
+    for (const [index, subject] of people.entries()) {
+      const tree = treeOf(subject, '나무 ' + index, ['첫 순간 ' + index, '둘째 순간 ' + index]);
+      tree.moments.forEach((moment, i) => { moment.url = shorts(100 + index * 10 + i); }); // 같은 영상은 목록에 한 번만 나온다.
+      trees.set(subject, tree); shares[subject] = 'abcd'[index].repeat(24);
+      await pool.query('INSERT INTO lovetree_workspaces(product_id,subject_id,doc) VALUES($1,$2,$3)', [productId, subject, { version: 1, trees: [tree] }]);
+      await shareRepo.create({ productId, subjectId: subject, shareId: shares[subject], treeId: tree.id, entryMomentId: tree.moments[0].id, view: 'book', momentCount: 2 });
+      await visibility.set({ productId, subjectId: subject, treeId: tree.id, visibility: 'public' });
+      await pool.query('INSERT INTO lovetree_tree_discover(product_id,subject_id,tree_id,discover) VALUES($1,$2,$3,true)', [productId, subject, tree.id]);
+    }
+    const [ann, ben, cat, dan] = people, loads = [];
+    const counted = { ...workspace, loadMany: input => { loads.push(...input.subjectIds); return workspace.loadMany(input); } };
+    const community = createCommunityRepo(pool, { hasRealCustomers: false });
+    const service = createCommunityService({ productId, communityRepo: community, shareRepo, workspaceRepo: openWorkspaceRepo(counted, extras), visibilityRepo: visibility, admin: { roleFor: async () => null }, now: () => FIXED });
+    const look = async (viewerSubjectId = null) => (await service.moments({ orientation: 'all', viewerSubjectId })).items;
+    const owners = items => people.filter(subject => items.some(item => item.shareId === shares[subject]));
+    const crowd = await Promise.all([look(), look(), look(), look(ann)]);
+    assert.deepEqual(crowd.map(owners), [people, people, people, [ben, cat, dan]]);
+    assert.deepEqual([...loads].sort(), people, '네 사람이 물어도 기록은 한 번씩만 읽는다');
+    loads.length = 0;
+
+    // 판 번호를 올리지 않고 고쳐도 알아챈다.
+    await pool.query(`UPDATE lovetree_workspaces SET doc=jsonb_set(doc,'{trees,0,moments,0,note}','"고친 글"') WHERE product_id=$1 AND subject_id=$2`, [productId, ben]);
+    assert.ok((await look()).some(item => item.note === '고친 글'));
+    assert.deepEqual(loads.splice(0), [ben]);
+
+    // 메모를 닫으면 메모에서 옮겨 간 한마디가 빈다. 기록은 그대로다.
+    const first = trees.get(cat).moments[0];
+    assert.equal((await look()).find(item => item.id === first.id).note, '첫 순간 2');
+    await pool.query('INSERT INTO lovetree_v5_tree_extras(product_id,subject_id,tree_id,memo_open,extra) VALUES($1,$2,$3,false,$4)', [productId, cat, trees.get(cat).id, { moments: { [first.id]: { memo: '첫 순간 2\n나만 보는 글' } } }]);
+    assert.equal((await look()).find(item => item.id === first.id).note, '');
+    assert.deepEqual(loads.splice(0), [cat]);
+
+    await community.blockOwner({ productId, blockerSubjectId: ann, blockedSubjectId: ben });
+    assert.deepEqual(owners(await look(ann)), [cat, dan]);
+    assert.deepEqual(owners(await look(ben)), [cat, dan], '차단당한 쪽도 보지 못한다');
+    assert.deepEqual(owners(await look()), people, '손님의 답에는 남의 차단이 섞이지 않는다');
+    await visibility.set({ productId, subjectId: dan, treeId: trees.get(dan).id, visibility: 'private' });
+    assert.deepEqual(owners(await look()), [ann, ben, cat]);
+    await shareRepo.revoke({ productId, subjectId: cat, shareId: shares[cat] });
+    assert.deepEqual(owners(await look()), [ann, ben]);
+    await pool.query('INSERT INTO lovetree_community_hidden_shares(product_id,share_id,hidden_by) VALUES($1,$2,$3)', [productId, shares[ann], 'admin']);
+    assert.deepEqual(owners(await look()), [ben]);
+    assert.deepEqual(owners((await service.moments({ orientation: 'all', shareId: shares[ann] })).items), [], '트리 하나를 골라도 숨긴 트리는 나오지 않는다');
+    await pool.query('INSERT INTO lovetree_account_delete_pending(product_id,subject_id,subject_hash) VALUES($1,$2,$3)', [productId, ben, 'a'.repeat(64)]);
+    assert.deepEqual(owners(await look()), []);
+    assert.deepEqual([...await community.pendingDeletions({ productId, subjectIds: people })], [ben]);
+    assert.deepEqual(loads, [], '공개 판정은 기록을 다시 읽지 않고 바로 바뀐다');
   } finally {
     await pool.end();
   }

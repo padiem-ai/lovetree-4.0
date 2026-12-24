@@ -9,6 +9,8 @@ import {createRateLimiter,retryAfterHeaders,rateRequest,trustedClientIp,REQUEST_
 import {projectSharedTree,projectSharedTreeFromScan} from './share-service.js';
 import {projectPublicStats,PUBLIC_REACTION_KINDS,loadAutoTagsForMoments} from './public-projection.js';
 import {readStoredDocument} from './workspace-service.js';
+import {createPublicTrees,publicTreeKey} from './public-trees.js';
+import {createTogether} from './together.js';
 import {HANDLE_PATTERN,RESERVED_HANDLES,normalizeHandle} from './handles.js';
 import {refreshStageIndex} from './stage-index-refresh.js';
 import {sameMomentResult,sameMomentTrees} from './same-moment-service.js';
@@ -70,7 +72,7 @@ const MOMENT_SEARCH_TOTAL_CHARS=160;
 const MOMENT_SEARCH_RESULTS_MAX=24;
 // #3063: 순위 응답 상한과 허용 기간 — 요청으로 늘리지 않는다.
 const RANK_LIMIT=100;
-const RANK_SHARE_SCAN=400;
+const PUBLIC_SHARE_SCAN=400;
 const RANK_SPANS={moments:new Set(['all','today','week']),trees:new Set(['today']),lovees:new Set(['today','week'])};
 const rankText=(a,b)=>a<b?-1:a>b?1:0;
 const rankClock=()=>typeof performance!=='undefined'&&typeof performance.now==='function'?performance.now():Date.now();
@@ -175,18 +177,23 @@ function feedMomentItem(moment,tree,shareId,aiTester,videoId,owner=null){
  };
 }
 // 2단계 칩: 세로 순간에서 가수 꼬리표를 센다(순간당 한 번, 채널성 이름 제외) — discover의 같은 규칙.
-function countArtistTags(keywords,groupCounts){
- const counted=new Set();
+function artistTagsOf(keywords){
+ const found=new Map();
  for(const raw of (Array.isArray(keywords)?keywords:[])){
   const parsed=parseTag(raw);
   if(!parsed||parsed.kindId!=='artist'||isChannelLikeArtist(parsed.value))continue;
   const key=tagKey(parsed.value);
-  if(counted.has(key))continue;
-  counted.add(key);
+  if(!found.has(key))found.set(key,parsed.value);
+ }
+ return [...found];
+}
+function countArtists(artists,groupCounts){
+ for(const [key,value] of artists){
   const rec=groupCounts.get(key);
-  if(rec)rec.count+=1;else groupCounts.set(key,{value:parsed.value,count:1});
+  if(rec)rec.count+=1;else groupCounts.set(key,{value,count:1});
  }
 }
+const countArtistTags=(keywords,groupCounts)=>countArtists(artistTagsOf(keywords),groupCounts);
 function jsonBody(request){
  if(!String(request?.headers?.['content-type']||'').toLowerCase().startsWith('application/json'))throw new ApiError(415,'unsupported_media_type','JSON 요청만 사용할 수 있어요.');
  try{return JSON.parse(typeof request.body==='string'?request.body:String(request.body||''));}
@@ -416,6 +423,66 @@ export function createCommunityService({communityRepo,shareRepo,workspaceRepo,vi
   }
   return hiddenMomentIdsForTrees(communityRepo,{productId,trees:shares.map(share=>({subjectId:share.subjectId,treeId:share.treeId}))});
  }
+ // 공개 트리 하나의 투영과 순간마다 되풀이해 쓰는 값. 보는 사람과 상관없는 값만 담는다. 여럿이 나눠 쓰므로 받은 쪽은 고치지 않는다.
+ function publicEntry(scan,share,hiddenSet){
+  const tree=projectSharedTreeFromScan(scan,share.treeId,share.shareId,hiddenSet&&hiddenSet.size?hiddenSet:null,null,share.mode==='video').tree;
+  const moments=tree.moments.map(moment=>({
+   moment,
+   videoId:youtubeIdFrom(moment.url||moment.externalUrl||''),
+   vertical:isVerticalMoment(moment),
+   note:String(moment.note||''),
+   title:String(moment.title||''),
+   videoTitle:String(moment.mediaMetadata?.title||''),
+   keywords:Array.isArray(moment.keywords)?moment.keywords.filter(value=>typeof value==='string'):[],
+   artists:artistTagsOf(moment.keywords)
+  }));
+  return {tree,treeTitle:String(tree.title||''),moments};
+ }
+ // #3135: 기록이 바뀐 사람만 다시 읽는다. 표식을 읽을 수 없는 저장소(시험용 메모리)는 전처럼 매번 문서를 읽는다.
+ const publicTrees=typeof workspaceRepo?.publicMarks==='function'&&typeof workspaceRepo?.loadMany==='function'
+  ?createPublicTrees({workspaceRepo,productId,readDocument:validateDocument,project:publicEntry}):null;
+ async function publicTreesFor(shares,hiddenByTree){
+  if(publicTrees)return publicTrees.read(shares,hiddenByTree);
+  const docs=new Map(),revisions=new Map(),out=new Map();
+  await primeDiscoverDocuments(shares,docs,revisions);
+  for(const share of shares){
+   let scan=docs.get(share.subjectId);
+   if(scan===undefined){
+    scan=scanForStored(share.subjectId,await workspaceRepo.load({productId,subjectId:share.subjectId}),revisions);
+    docs.set(share.subjectId,scan);
+   }
+   const key=publicTreeKey(share);
+   let entry=null;
+   if(scan)try{entry=publicTreeFor(scan,share,hiddenByTree.get(key)||null,hiddenIdsKey(share,hiddenByTree));}catch{entry=null;} // 문서에서 사라진 트리는 건너뛴다
+   out.set(key,entry);
+  }
+  return out;
+ }
+ // #3135: 공개 후보 목록과 거기에 딸린 역할 · 공개 아이디 · 트리. 같은 사람이 같은 범위를 동시에 물으면 한 번만 읽는다.
+ // 보는 사람이 키에 들어가므로 차단 · 가림이 다른 사람과 섞이지 않는다. 손님끼리만 한 답을 나눠 쓴다.
+ const together=createTogether();
+ const once=work=>{let result=null;return ()=>result||(result=work());};
+ function publicScope({viewerSubjectId=null,treeShareId=null,ownerSubjectId=null,followOnly=false,countryCode='',asVideo=false}={}){
+  const key=JSON.stringify(['scope',viewerSubjectId,treeShareId,ownerSubjectId,followOnly===true,countryCode||'',asVideo]);
+  return together(key,async()=>{
+   const listed=await communityRepo.listPublicTagShares({productId,viewerSubjectId,limit:PUBLIC_SHARE_SCAN,treeShareId,ownerSubjectId,followOnly,countryCode});
+   const shares=asVideo?listed.map(share=>({...share,mode:'video'})):listed,roles=new Map();
+   await primeRoles(shares,roles);
+   return {
+    shares,roles,
+    handles:once(async()=>{const handles=new Map();await primeHandles(ownerIds(shares),handles);return handles;}),
+    trees:once(async()=>publicTreesFor(shares,await hiddenByTreeFor(shares))),
+    pending:once(()=>pendingOwners(ownerIds(shares)))
+   };
+  });
+ }
+ async function pendingOwners(subjectIds){
+  if(!subjectIds.length)return new Set();
+  if(typeof communityRepo.pendingDeletions==='function')return communityRepo.pendingDeletions({productId,subjectIds});
+  const out=new Set();
+  for(const subjectId of subjectIds)if(await rankOwnerPending(subjectId))out.add(subjectId);
+  return out;
+ }
  // #3063: 공개 순위와 순간 찾기가 함께 쓰는 공개 투영 캐시 — 문서 판(scan)마다 30초 보관한다.
  // 저장하는 것은 공개 순간의 칸과 투영 순간뿐이고, 보는 사람에 따라 달라지는 차단·가림·역할·공개 아이디는 매 요청 새로 고른다.
  function publicTreeFor(scan,share,hiddenSet,hiddenKey){
@@ -428,16 +495,7 @@ export function createCommunityService({communityRepo,shareRepo,workspaceRepo,vi
     byKey.delete(key);
    }
   }
-  const tree=projectSharedTreeFromScan(scan,share.treeId,share.shareId,hiddenSet&&hiddenSet.size?hiddenSet:null,null,share.mode==='video').tree;
-  const moments=tree.moments.map(moment=>({
-   moment,
-   videoId:youtubeIdFrom(moment.url||moment.externalUrl||''),
-   note:String(moment.note||''),
-   title:String(moment.title||''),
-   videoTitle:String(moment.mediaMetadata?.title||''),
-   keywords:Array.isArray(moment.keywords)?moment.keywords.filter(value=>typeof value==='string'):[]
-  }));
-  const value={treeTitle:String(tree.title||''),moments};
+  const value=publicEntry(scan,share,hiddenSet);
   if(!byKey){byKey=new Map();publicTreeCache.set(scan,byKey);}
   if(byKey.size>=DISCOVER_SUMMARY_MAX)byKey.delete(byKey.keys().next().value);
   byKey.set(key,{value,until:now()+DISCOVER_DERIVED_TTL_MS});
@@ -485,13 +543,9 @@ export function createCommunityService({communityRepo,shareRepo,workspaceRepo,vi
  }
  async function runMomentSearch({words:input,viewerSubjectId=null}){
   const words=searchWordsOf(input);
-  const shares=await rankPublicShares(viewerSubjectId);
+  const scope=await publicScope({viewerSubjectId}),shares=await rankShares(scope,viewerSubjectId);
   if(!shares.length)return {items:[]};
-  const hiddenByTree=await hiddenByTreeFor(shares);
-  const docs=new Map(),revisions=new Map(),handles=new Map(),roles=new Map();
-  await primeDiscoverDocuments(shares,docs,revisions);
-  await primeRoles(shares,roles);
-  await primeHandles(shares.map(share=>share.subjectId),handles);
+  const trees=await scope.trees(),handles=await scope.handles(),roles=scope.roles;
   const hiddenTrees=new Set(),hiddenMoments=new Set(),hiddenOwners=new Set();
   if(viewerSubjectId&&typeof communityRepo.listViewerHides==='function'){
    for(const row of await communityRepo.listViewerHides({productId,subjectId:viewerSubjectId})||[]){
@@ -506,16 +560,8 @@ export function createCommunityService({communityRepo,shareRepo,workspaceRepo,vi
    if(hiddenTrees.has(String(share.shareId)))continue;
    const handle=handles.get(share.subjectId)||'';
    if(handle&&hiddenOwners.has(handle.toLowerCase()))continue;
-   let scan=docs.get(share.subjectId);
-   if(scan===undefined){
-    const stored=await workspaceRepo.load({productId,subjectId:share.subjectId});
-    scan=scanForStored(share.subjectId,stored,revisions);
-    docs.set(share.subjectId,scan);
-   }
-   if(!scan)continue;
-   const hiddenSet=hiddenByTree.get(`${share.subjectId}\0${share.treeId}`)||null;
-   let cached;
-   try{cached=publicTreeFor(scan,share,hiddenSet,hiddenIdsKey(share,hiddenByTree));}catch{continue;}
+   const cached=trees.get(publicTreeKey(share));
+   if(!cached)continue;
    const role=admin?await listedRole(share.subjectId,roles):null;
    const aiTester=isAiTesterRole(role);
    const owner=ownerOf(share.subjectId,handles);
@@ -616,49 +662,38 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
   return !!(await value);
  }
  // 공개 순위가 훑는 트리 — 공개 목록(listPublicTagShares)과 같은 조건에 탈퇴 대기·역할 거름을 더한다.
- async function rankPublicShares(viewerSubjectId){
-  const shares=await communityRepo.listPublicTagShares({productId,viewerSubjectId,limit:RANK_SHARE_SCAN});
-  const roles=new Map();
-  await primeRoles(shares,roles);
-  const out=[];
-  for(const share of shares){
+ async function rankShares(scope,viewerSubjectId){
+  const pending=await scope.pending(),out=[];
+  for(const share of scope.shares){
    if(viewerSubjectId&&share.subjectId===viewerSubjectId)continue;
-   if(await rankOwnerPending(share.subjectId))continue;
-   const role=admin?await listedRole(share.subjectId,roles):null;
+   if(pending.has(share.subjectId))continue;
+   const role=admin?await listedRole(share.subjectId,scope.roles):null;
    if(role===ROLE_TESTER||role===ROLE_UNKNOWN)continue;
    if(hasRealCustomers&&role===ROLE_AI_CUSTOMER)continue;
    out.push(share);
   }
   return out;
  }
+ const rankPublicShares=async viewerSubjectId=>rankShares(await publicScope({viewerSubjectId}),viewerSubjectId);
  function rankBounds(span){
   if(span==='all')return {since:null,until:null};
   return span==='today'?koreaDay(now()):koreaWeek(now());
  }
  async function rankMoments({viewerSubjectId,span}){
   let started=rankClock();
-  const shares=await rankPublicShares(viewerSubjectId);
-  const hiddenByTree=await hiddenByTreeFor(shares);
-  const docs=new Map(),handles=new Map(),revisions=new Map();
-  await primeDiscoverDocuments(shares,docs,revisions);
-  await primeHandles(shares.map(share=>share.subjectId),handles);
+  const scope=await publicScope({viewerSubjectId}),shares=await rankShares(scope,viewerSubjectId);
+  const trees=await scope.trees(),handles=await scope.handles();
   const index=new Map();
   for(const share of shares){
-   let scan=docs.get(share.subjectId);
-   if(scan===undefined){
-    const stored=await workspaceRepo.load({productId,subjectId:share.subjectId});
-    scan=scanForStored(share.subjectId,stored,revisions);
-    docs.set(share.subjectId,scan);
-   }
-   if(!scan)continue;
-   const hiddenSet=hiddenByTree.get(`${share.subjectId}\0${share.treeId}`)||null;
-   const cached=publicTreeFor(scan,share,hiddenSet,hiddenIdsKey(share,hiddenByTree));
+   const cached=trees.get(publicTreeKey(share));
+   if(!cached)continue;
    const handle=handles.get(share.subjectId)||'';
    for(const entry of cached.moments)index.set(`${share.shareId}\0${entry.moment.id}`,{shareId:share.shareId,momentId:entry.moment.id,handle});
   }
   rankTimings.momentShares=rankClock()-started;
   started=rankClock();
-  const rows=await communityRepo.rankMomentHearts({productId,...rankBounds(span)});
+  // 마음 수와 표 수는 누가 보아도 같다.
+  const rows=await together('hearts\0'+span,()=>communityRepo.rankMomentHearts({productId,...rankBounds(span)}));
   rankTimings.momentHearts=rankClock()-started;
   const items=[];
   for(const row of rows){
@@ -674,7 +709,7 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
   let started=rankClock();
   const shares=await rankPublicShares(viewerSubjectId);
   const allowed=new Set(shares.map(share=>share.shareId));
-  const rows=await communityRepo.rankTreeVotes({productId,...rankBounds(span)});
+  const rows=await together('votes\0'+span,()=>communityRepo.rankTreeVotes({productId,...rankBounds(span)}));
   rankTimings.treeVotes=rankClock()-started;
   const items=[];
   for(const row of rows)if(row.votes>0&&allowed.has(row.shareId))items.push({shareId:row.shareId,votes:row.votes});
@@ -1093,7 +1128,7 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    const matches=(raw)=>{const p=parseTag(raw);return !!p&&p.kindId===parsed.kindId&&tagKey(p.value)===valueKey;};
    // 공개 공유 행을 스캔한 뒤(최근 것부터 상한 400행) 문서에서 순간을 걸러 낸다 — 지금 규모(수십~수백 트리)에서
    // 충분하다. 공개 트리가 수천 개가 되면 파생 꼬리표 표(moments_tags)+색인으로 SQL에서 바로 걸러 내야 한다.
-   const shares=await communityRepo.listPublicTagShares({productId,viewerSubjectId,limit:400});
+   const scope=await publicScope({viewerSubjectId}),shares=scope.shares;
    // #3115: 보는 사람이 안 보기로 가린 트리·순간·사람도 다른 러비 목록에서 뺀다(차단은 listPublicTagShares 가 이미 뺀다).
    // 저장소가 공개 후보 조회 한 번에 가림 정보를 함께 주면 그대로 쓰고, 없을 때만 따로 읽는다.
    const hiddenTrees=new Set(),hiddenMoments=new Set(),hiddenOwners=new Set(),ownerHideItems=new Set();
@@ -1123,19 +1158,12 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
      for(const [subjectId,handle] of handleCache)if(ownerHideItems.has(String(handle||'').toLowerCase()))hiddenOwners.add(String(subjectId).toLowerCase());
     }
    }
-   const docs=new Map(),roles=new Map(),items=[];
-   await primeDocuments(shares,docs);
-   await primeRoles(shares,roles);
-   // #2351: 숨긴 순간은 한 번의 조회로 묶어 넘긴다(트리마다 조회하지 않는다).
-   const hiddenByTree=await hiddenByTreeFor(shares);
+   const roles=scope.roles,trees=await scope.trees(),items=[];
    for(const share of shares){
     if(hiddenTrees.has(String(share.shareId))||share.viewerHiddenTree)continue;
     if(hiddenOwners.has(String(share.subjectId).toLowerCase())||share.viewerHiddenOwner)continue;
-    let stored=docs.get(share.subjectId);
-    if(stored===undefined){stored=await workspaceRepo.load({productId,subjectId:share.subjectId});docs.set(share.subjectId,stored);}
-    if(!stored)continue;
-    let tree;
-    try{tree=sharedTreeFrom(stored.doc,share,hiddenByTree.get(`${share.subjectId}\0${share.treeId}`));}catch{continue;} // 문서에서 사라진 트리는 건너뛴다
+    const tree=trees.get(publicTreeKey(share))?.tree;
+    if(!tree)continue; // 문서에서 사라진 트리는 건너뛴다
     if(!tree.moments.length)continue;
     // #678 후속: 역할을 주인당 한 번만 물어 두고, 시험 계정(tester 역할) 트리는 '다른 팬 보기' 목록에서
     // 뺀다(공유 링크 직접 열기 /t/<id>는 그대로). AI 명예회원 배지는 같은 판정으로 한 비트만 내린다.
@@ -1184,38 +1212,24 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    // 기준 순간을 찾는다(shareId+momentId가 있으면 그 순간, 없으면 videoId·tag로 바로 묶는다).
    let baseKey=wantKey, baseVideo=wantVideo;
    if((momentId||shareId)&&!wantKey&&!wantVideo){
-    const shares=await communityRepo.listPublicTagShares({productId,viewerSubjectId,limit:400});
-    const docs=new Map();
-    await primeDocuments(shares,docs);
-    // #2351: 기준 순간을 찾는 단계도 숨긴 순간을 빼고 찾는다.
-    const baseHidden=await hiddenByTreeFor(shares);
+    // #2351: 기준 순간을 찾는 단계도 숨긴 순간을 빼고 찾는다(트리 투영이 이미 뺐다).
+    const scope=await publicScope({viewerSubjectId}),trees=await scope.trees();
     outer:
-    for(const share of shares){
+    for(const share of scope.shares){
      if(shareId&&share.shareId!==shareId)continue;
-     let stored=docs.get(share.subjectId);
-     if(stored===undefined){stored=await workspaceRepo.load({productId,subjectId:share.subjectId});docs.set(share.subjectId,stored);}
-     if(!stored)continue;
-     let tree;
-     try{tree=sharedTreeFrom(stored.doc,share,baseHidden.get(`${share.subjectId}\0${share.treeId}`));}catch{continue;}
+     const tree=trees.get(publicTreeKey(share))?.tree;
+     if(!tree)continue;
      const found=tree.moments.find(m=>m.id===momentId);
      if(found){baseKey=keyOf(found);baseVideo=videoOf(found);break outer;}
     }
    }
    if(!baseKey&&!baseVideo)return {items:[]};
-   const shares=await communityRepo.listPublicTagShares({productId,viewerSubjectId,limit:400});
-   const docs=new Map(),roles=new Map();
-   await primeDocuments(shares,docs);
-   await primeRoles(shares,roles);
-   // #2351: 숨긴 순간은 한 번의 조회로 묶어 넘긴다.
-   const hiddenByTree=await hiddenByTreeFor(shares);
+   const scope=await publicScope({viewerSubjectId}),{shares,roles}=scope,trees=await scope.trees();
    // 영상별: 담긴 사람 수(사람만)·AI 명예회원 담긴 수·대표 순간.
    const byVideo=new Map();
    for(const share of shares){
-    let stored=docs.get(share.subjectId);
-    if(stored===undefined){stored=await workspaceRepo.load({productId,subjectId:share.subjectId});docs.set(share.subjectId,stored);}
-    if(!stored)continue;
-    let tree;
-    try{tree=sharedTreeFrom(stored.doc,share,hiddenByTree.get(`${share.subjectId}\0${share.treeId}`));}catch{continue;}
+    const tree=trees.get(publicTreeKey(share))?.tree;
+    if(!tree)continue;
     if(!tree.moments.length)continue;
     const role=admin?await listedRole(share.subjectId,roles):null;
     if(role===ROLE_TESTER||role===ROLE_UNKNOWN)continue;
@@ -1323,22 +1337,15 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
   async sceneFanPicks({videoId='',viewerSubjectId=null,includeAi=false,durationSeconds=null}={}){
    const vid=String(videoId||'').trim();
    if(!/^[A-Za-z0-9_-]{11}$/.test(vid))return {items:[]};
-   const shares=await communityRepo.listPublicTagShares({productId,viewerSubjectId,limit:400});
-   const docs=new Map(),roles=new Map();
-   await primeDocuments(shares,docs);
-   await primeRoles(shares,roles);
-   const hiddenByTree=await hiddenByTreeFor(shares);
+   const scope=await publicScope({viewerSubjectId}),{shares,roles}=scope,trees=await scope.trees();
    const entries=[];
    for(const share of shares){
     if(viewerSubjectId&&share.subjectId===viewerSubjectId)continue;
     const role=admin?await listedRole(share.subjectId,roles):null;
     if(role===ROLE_TESTER||role===ROLE_UNKNOWN)continue;
     if(isAiTesterRole(role)&&includeAi!==true)continue;
-    let stored=docs.get(share.subjectId);
-    if(stored===undefined){stored=await workspaceRepo.load({productId,subjectId:share.subjectId});docs.set(share.subjectId,stored);}
-    if(!stored)continue;
-    let tree;
-    try{tree=sharedTreeFrom(stored.doc,share,hiddenByTree.get(`${share.subjectId}\0${share.treeId}`));}catch{continue;}
+    const tree=trees.get(publicTreeKey(share))?.tree;
+    if(!tree)continue;
     for(const moment of tree.moments){
      if((youtubeIdFrom(moment.url||'')||'')!==vid)continue;
      const startSeconds=momentStartSeconds(moment);
@@ -1473,24 +1480,16 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
     try{target=await shareRepo.load({productId,shareId:String(shareId)});}catch{throw shareBlockUnavailable();}
     if(target)await assertViewerAllowed({communityRepo,productId},target.subjectId,viewerSubjectId);
    }
-   const shares=await communityRepo.listPublicTagShares({productId,viewerSubjectId,limit:400,treeShareId:shareId,ownerSubjectId,followOnly,countryCode:selectedCountry});
    const namedShare=shareId!==null&&shareRepo&&typeof shareRepo.load==='function'
     ?await shareRepo.load({productId,shareId:String(shareId)}).catch(()=>null):null;
    const scopedVideo=namedShare?.mode==='video';
-   const docs=new Map(),roles=new Map(),found=[],groupCounts=new Map(),handleCache=new Map();
+   const scope=await publicScope({viewerSubjectId,treeShareId:shareId,ownerSubjectId,followOnly,countryCode:selectedCountry,asVideo:scopedVideo});
+   const {shares,roles}=scope,found=[],groupCounts=new Map();
    let regionShareCount=0;
-   await primeDocuments(shares,docs);
-   await primeRoles(shares,roles);
-   await primeHandles(shares.map(share=>share.subjectId),handleCache);
-   // #2351: 숨긴 순간은 한 번의 조회로 묶어 넘긴다.
-   const hiddenByTree=await hiddenByTreeFor(shares);
+   const trees=await scope.trees(),handleCache=await scope.handles();
    for(const share of shares){
-    let stored=docs.get(share.subjectId);
-    if(stored===undefined){stored=await workspaceRepo.load({productId,subjectId:share.subjectId});docs.set(share.subjectId,stored);}
-    if(!stored)continue;
-    let tree;
-    const viewed=scopedVideo?{...share,mode:'video'}:share;
-    try{tree=sharedTreeFrom(stored.doc,viewed,hiddenByTree.get(`${share.subjectId}\0${share.treeId}`));}catch{continue;}
+    const listed=trees.get(publicTreeKey(share));
+    if(!listed)continue;
     const role=admin?await listedRole(share.subjectId,roles):null;
     if(role===ROLE_TESTER||role===ROLE_UNKNOWN)continue;
     if(selectedCountry&&share.ownerCountryCode!==selectedCountry)continue;
@@ -1498,13 +1497,12 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
     const aiTester=isAiTesterRole(role);
     // #1918 36번: '이 트리 순간만 보기'(shareId)는 화면과 같은 트리 길 순서(orderTreeMoments)로 준다 — 섞으면 묶음마다
      // 순서가 달라져 화면이 이미 본 순간 사이에 새 순간을 끼워 넣었다. 전체·주인·팔로우 범위는 그대로 무작위다.
-     for(const moment of shareId!==null?orderTreeMoments(tree.moments):tree.moments){
+    const byId=shareId===null?null:new Map(listed.moments.map(entry=>[entry.moment,entry]));
+    for(const entry of byId?orderTreeMoments(listed.tree.moments).map(moment=>byId.get(moment)):listed.moments){
+     const {moment,vertical,videoId}=entry;
      // 비율 고르기(#2271): portrait(기본 — 매개가 없으면 지금까지와 같이 세로만)·landscape(가로 영상만)·all(세로·가로 모두).
      // 사진·글 순간은 세 판정에서 모두 지금까지와 같이 내보내지 않는다.
-     const vertical=isVerticalMoment(moment);
-     const momentVideoId=youtubeIdFrom(moment.url||moment.externalUrl||'');
-     if(orientation==='portrait'?!vertical:(orientation==='landscape'?!!(momentVideoId&&!vertical):!(vertical||momentVideoId)))continue;
-     const videoId=momentVideoId;
+     if(orientation==='portrait'?!vertical:(orientation==='landscape'?!!(videoId&&!vertical):!(vertical||videoId)))continue;
      // #2627: 트리 범위에서는 같은 영상이어도 순간마다 한 장면이다 — 중복 키를 순간 아이디로 본다. 전체·주인·팔로우 피드는 영상 기준을 그대로 둔다.
      if(shareId!==null){
       if(seen.has(moment.id))continue;
@@ -1514,15 +1512,17 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
       if(seen.has(id)||seen.has(moment.id))continue;
       seen.add(id);seen.add(moment.id);
      }
-     countArtistTags(moment.keywords,groupCounts);
+     countArtists(entry.artists,groupCounts);
      if(!matchesTag(moment))continue;
-     found.push({...feedMomentItem(moment,tree,scopedVideo?String(shareId):share.shareId,aiTester,videoId,ownerOf(share.subjectId,handleCache)),createdAt:String(moment.createdAt||'')});
+     found.push({moment,videoId,share,aiTester,tree:listed.tree});
     }
    }
    // Fisher-Yates — 무작위 순서지만 같은 배열 안에서 중복은 없다. random 은 시험에서 고정할 수 있다.
    if(shareId===null)for(let i=found.length-1;i>0;i--){const j=Math.floor(random()*(i+1));[found[i],found[j]]=[found[j],found[i]];}
    const groups=[...groupCounts.values()].sort((a,b)=>b.count-a.count||String(a.value).localeCompare(String(b.value),'ko')).slice(0,6);
-   return {items:found.slice(0,want),total:found.length,groups,...(selectedCountry?{regionFew:regionShareCount<REGION_FEW_MIN_TREES}:{})};
+   // 답에 싣는 것만 줄 모양으로 만든다.
+   const items=found.slice(0,want).map(row=>({...feedMomentItem(row.moment,row.tree,scopedVideo?String(shareId):row.share.shareId,row.aiTester,row.videoId,ownerOf(row.share.subjectId,handleCache)),createdAt:String(row.moment.createdAt||'')}));
+   return {items,total:found.length,groups,...(selectedCountry?{regionFew:regionShareCount<REGION_FEW_MIN_TREES}:{})};
   },
   // #1356 2단계 '내 순간': 로그인한 본인 작업공간의 세로 영상 순간만 최신순으로 준다.
   // 비공개 트리의 순간도 본인 것이면 넣는다. 공개 조건·숨김·차단은 적용하지 않는다. 타인 지정 인자는 받지 않는다.
