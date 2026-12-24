@@ -9,6 +9,9 @@ import { youtubeIdFrom } from '../public/v41/thumb-fallback.mjs';
 import { onRequest as prodRoot } from '../functions/index.js';
 import { onRequest as v41Root } from '../functions/v41/index.js';
 import { createPersonLink } from '../functions/_lib/person-link.mjs';
+import { createPlayPreview } from '../functions/_lib/play-preview.mjs';
+import { PACKS, WHO } from '../public/v51/limone/packs-index.mjs';
+import { ROWS } from '../public/v51/limone/packs-data.mjs';
 
 const UPSTREAM = 'https://api.lovetree.example';
 const ENV = { LOVETREE_API_ORIGIN: UPSTREAM };
@@ -441,4 +444,73 @@ test('#3063 링크 미리보기 카드와 초대 카드에 날짜 메모지 표�
   }
   const card = shareCardFromRead(read, 'ko');
   assert.equal(JSON.stringify(card).includes(secret), false, '초대 카드 값에 날짜 메모지 표시 글 0');
+});
+
+// #3135 /v51/door 미리보기 카드: 편(?p=) · 놀이(?g=) · 그룹(?who=)의 제목과 첫 장면 그림. 사람에게는 앱 문서만 준다.
+test('#3135 /v51/door 미리보기: 편·놀이·그룹 제목과 첫 장면 그림을 정적 자료로 만들고 모르는 번호는 기본 카드다', async () => {
+  const routes = JSON.parse(await readFile(new URL('../public/_routes.json', import.meta.url), 'utf8'));
+  assert.ok(routes.include.includes('/v51/door'), '/v51/door 가 함수 include 에 있어야 한다');
+  const door = createPlayPreview();
+  const bot = 'kakaotalk 10.0';
+  const go = (url, { method = 'GET', ua = bot, env = ENV, headers = {} } = {}) => door({ request: new Request(url, { method, headers: { 'user-agent': ua, ...headers } }), env, next: () => new Response('next') });
+  const scene = (pack) => { const row = ROWS[pack][0]; return `https://i.ytimg.com/vi/${row.id}/${Number.isInteger(row.still) && row.still >= 1 && row.still <= 3 ? `mq${row.still}` : 'hqdefault'}.jpg`; };
+
+  const pack = await go(`${DEV}/v51/door?p=laugh-jk&lang=ko`);
+  assert.equal(pack.status, 200);
+  const packHtml = await pack.text();
+  assert.match(packHtml, /<meta property="og:title" content="정국 · 어디까지 버텨\?">/);
+  assert.match(packHtml, new RegExp(`<meta property="og:image" content="${scene('laugh-jk').replace(/[.?]/g, '\\$&')}">`));
+  assert.match(packHtml, new RegExp(`<meta property="og:url" content="${PROD}/v51/door\\?p=laugh-jk">`));
+  assert.match(packHtml, /<meta name="robots" content="noindex">/);
+  assert.ok(packHtml.includes(`location.replace(location.origin+"/v51/door?p=laugh-jk")`));
+  assert.ok(packHtml.includes(`href="${DEV}/v51/door?p=laugh-jk"`));
+  const packEn = await (await go(`${DEV}/v51/door?p=laugh-jk&lang=en`)).text();
+  assert.match(packEn, /<meta property="og:title" content="정국 · Can you hold it in\?">/);
+
+  const game = await go(`${DEV}/v51/door?g=laugh&lang=ko`);
+  const gameHtml = await game.text();
+  assert.match(gameHtml, /<meta property="og:title" content="어디까지 버텨\?">/);
+  assert.match(gameHtml, new RegExp(`<meta property="og:image" content="${scene(PACKS.find((item) => item.g === 'laugh').p).replace(/[.?]/g, '\\$&')}">`));
+  assert.match(gameHtml, new RegExp(`<meta property="og:url" content="${PROD}/v51/door\\?g=laugh">`));
+  assert.match(await (await go(`${DEV}/v51/door?g=laugh&lang=en`)).text(), /<meta property="og:title" content="Can you hold it in\?">/);
+
+  const who = await go(`${DEV}/v51/door?who=bts&lang=ko`);
+  const whoHtml = await who.text();
+  assert.match(whoHtml, /<meta property="og:title" content="방탄소년단">/);
+  assert.match(whoHtml, new RegExp(`<meta property="og:image" content="https://i\\.ytimg\\.com/vi/${WHO.bts.face}/hqdefault\\.jpg">`));
+  assert.match(whoHtml, new RegExp(`<meta property="og:url" content="${PROD}/v51/door\\?who=bts">`));
+
+  for (const bad of [`?p=${encodeURIComponent('<script>alert(1)</script>')}`, '?g=notgame', '?who=constructor', '?who=__proto__', '?p=nope&g=nope&who=nope']) {
+    const response = await go(`${DEV}/v51/door${bad}&lang=ko`);
+    assert.equal(response.status, 200, bad);
+    const html = await response.text();
+    assert.match(html, /<meta property="og:title" content="러브트리">/, bad);
+    assert.match(html, new RegExp(`<meta property="og:image" content="${CARD_IMAGE_URL.replace(/[.?]/g, '\\$&')}">`), bad);
+    assert.match(html, /<meta name="robots" content="noindex">/, bad);
+    assert.equal(/alert\(1\)|<script>alert|notgame|constructor|nope/i.test(html), false, '주소 글자를 카드에 그대로 넣지 않는다: ' + bad);
+  }
+});
+
+test('#3135 /v51/door 사람·HEAD·다른 방법: 사람에게는 카드 없이 /v51/ 앱 문서만 주고 서버를 부르지 않는다', async () => {
+  const door = createPlayPreview();
+  const seen = [];
+  const env = { ASSETS: { fetch: async (request) => { seen.push(new URL(request.url).pathname); return new Response('<!doctype html><title>app</title>', { status: 200, headers: { 'content-type': 'text/html', 'cache-control': 'public, max-age=0' } }); } } };
+  const human = await door({ request: new Request(`${DEV}/v51/door?p=laugh-jk`, { headers: { 'user-agent': 'Mozilla/5.0 Chrome/126.0' } }), env, next: () => { throw new Error('next 를 부르면 안 된다'); } });
+  assert.equal(human.status, 200);
+  const humanHtml = await human.text();
+  assert.equal(humanHtml, '<!doctype html><title>app</title>');
+  assert.deepEqual(seen, ['/v51/']);
+  assert.equal(human.headers.get('cache-control'), 'no-store');
+  assert.equal(human.headers.get('x-robots-tag'), 'noindex');
+  assert.equal(/og:title|어디까지 버텨/.test(humanHtml), false, '사람 응답에는 카드가 없다');
+
+  const bot = 'FacebookExternalHit/1.1';
+  const head = await door({ request: new Request(`${DEV}/v51/door?p=laugh-jk`, { method: 'HEAD', headers: { 'user-agent': bot } }), env: ENV });
+  assert.equal(head.status, 200);
+  assert.match(head.headers.get('content-type') || '', /text\/html/);
+  assert.equal(await head.text(), '');
+  assert.equal(seen.length, 1, '봇 요청은 앱 문서를 부르지 않는다');
+
+  const post = await door({ request: new Request(`${DEV}/v51/door?p=laugh-jk`, { method: 'POST', headers: { 'user-agent': bot } }), env: ENV });
+  assert.equal(post.status, 405);
 });
