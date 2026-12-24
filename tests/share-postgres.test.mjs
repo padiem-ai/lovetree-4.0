@@ -98,7 +98,7 @@ test('방문 담기는 PostgreSQL 워크스페이스와 요청 영수증을 함�
   for(const [principal,tree] of [[owner,source],[reader,target]])
     await workspace.write(principal,{state:{version:1,trees:[tree]},expectedRevision:0,clientKey:'seed'});
   await shares.create({productId,subjectId:owner.subjectId,shareId,treeId:source.id,entryMomentId:source.moments[0].id,view:'book'});
-  const service=createShareService({productId,workspaceRepo:repo,shareRepo:shares});
+  const service=createShareService({productId,workspaceRepo:repo,shareRepo:shares,communityRepo:{isBlocked:async()=>false}});
   const handle=createShareHandler({productId,workspace,service,authenticate:async()=>reader});
   const input={treeId:target.id,expectedRevision:1,expectedSubject:reader.subjectId};
   const save=(key,changes={})=>handle({method:'POST',path:'/api/visits/'+shareId+'/moments/'+source.moments[0].id+'/save',
@@ -135,7 +135,7 @@ test('#1323 PostgreSQL 공개 트리 한 번 담기: 동일 요청은 한 번만
   await workspace.write(owner,{state:{version:1,trees:[tree]},expectedRevision:0,clientKey:'owner-seed'});
   const shareId=('s'+suffix()).padEnd(24,'x').slice(0,24);
   await shares.create({productId,shareId,subjectId:owner.subjectId,treeId:tree.id,entryMomentId:tree.moments[0].id,view:'book'});
-  const service=createShareService({shareRepo:shares,workspaceRepo:repo,productId});
+  const service=createShareService({shareRepo:shares,workspaceRepo:repo,productId,communityRepo:{isBlocked:async()=>false}});
   const handler=createShareHandler({productId,workspace,service,authenticate:async()=>visitor});
   const input={expectedSubject:visitor.subjectId,expectedRevision:0,order:'original'};
   const send=()=>handler({method:'POST',path:'/api/visits/'+shareId+'/tree/save',

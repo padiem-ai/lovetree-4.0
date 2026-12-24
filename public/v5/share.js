@@ -37,7 +37,7 @@ const Share=(()=>{
   const done=f?Cheer.marks(tree).at(-1):null,line=done?T('inNDays2',{n:done.k,d:done.days}):'',name=line||tree.name;
   // 메모와 보드에 적은 글은 트리의 메모를 공개했을 때만 함께 간다(#3192). 서버도 그 밖에는 뺀다.
   if(bare==null)bare=!tree.memoOpen;
-  $('shareOpenNote').hidden=!(tree.key&&tree.mine);
+  $('shareOpenNote').textContent=T('shareOpenNote');$('shareOpenNote').hidden=!(tree.key&&tree.mine);
   hideFail();hideLink();
   $('shareName').textContent=name;$('sharePic').removeAttribute('src');
   $('shareForms').hidden=!canShape;$('formPick').hidden=!canShape;
