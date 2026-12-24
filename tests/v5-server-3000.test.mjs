@@ -153,3 +153,58 @@ test('#3034 공유 주소의 놀이 결과: public·link 일 때만 싣고 priva
   assert.equal((await setPlay(a, play.playId, 'private')).status, 200);
   pub = await readShare(); assert.equal('play' in pub, false);
 });
+
+// ---- #3135: 5.1 은 트리마다의 물음을 모아 한 번에 묻는다 ----
+const idOf = (i) => 'tree' + String(i).padStart(20, '0');
+// 사람 카드 count 장과 그 트리의 순간 · 마음 수를 답하는 서버. old: 한 번에 묻는 길을 모르는 서버.
+async function feedOf(pathname, { count = 12, old = false, busy = false, gone = [] } = {}) {
+  const b = await boot('http://127.0.0.1:9'), asked = [];
+  const item = (id) => ({ shareId: id, id: 'm-' + id, videoId: 'dQw4w9WgXcQ', treeTitle: id, title: '영상', note: '', owner: { handle: 'fan' } });
+  const stat = (id) => [{ momentId: 'm-' + id, hearts: Number(id.slice(4)) + 1, comments: 2, hearted: false }];
+  const all = Array.from({ length: count }, (_, i) => idOf(i));
+  b.context.location.pathname = pathname;
+  b.context.fetch = async (path) => {
+    const url = new URL(path, 'http://lovetree.test'), many = url.searchParams.get('shareIds')?.split(','), one = url.searchParams.get('shareId');
+    asked.push(url.pathname + (many ? '?' + many.length : one ? '?one' : ''));
+    const send = (status, body) => ({ ok: status === 200, status, headers: { get: () => 'application/json' }, json: async () => body });
+    const single = /shares\/([^/]+)\/moments$/.exec(url.pathname)?.[1];
+    if (url.pathname === '/api/community/people') return send(200, { items: all.map((id) => ({ owner: { handle: 'fan' }, card: { shareId: id, title: id } })) });
+    if (busy && (many || single || one)) return send(503, { error: { code: 'server_busy' } });
+    if (url.pathname === '/api/public/moments') {
+      if (many && !old) return send(200, { items: many.filter((id) => !gone.includes(id)).map(item), each: Number(url.searchParams.get('each')) });
+      return send(200, { items: one ? (gone.includes(one) ? [] : [item(one)]) : [] });
+    }
+    if (url.pathname === '/api/community/moment-stats') return old ? send(404, { error: { code: 'not_found' } }) : send(200, { shares: Object.fromEntries(many.filter((id) => !gone.includes(id)).map((id) => [id, stat(id)])) });
+    if (single) return gone.includes(single) ? send(404, { error: { code: 'share_unviewable' } }) : send(200, { stats: stat(single) });
+    return send(404, {});
+  };
+  const got = await b.call('browse');
+  return { b, asked, got, times: (name) => asked.filter((x) => x === name).length };
+}
+
+test('#3135 5.1 의 둘러보기는 공개 순간과 마음 수를 한 번씩만 묻고, /v5/ 는 전처럼 하나씩 묻는다. 받는 자료는 같다', async () => {
+  const five = await feedOf('/v5/trees', { gone: [idOf(3)] }), next = await feedOf('/v51/trees', { gone: [idOf(3)] });
+  assert.equal(five.times('/api/public/moments?one'), 12);
+  assert.equal(five.asked.filter((x) => /shares\/.*\/moments$/.test(x)).length, 11);
+  assert.deepEqual(next.asked, ['/api/community/people', '/api/public/moments', '/api/public/moments?12', '/api/community/moment-stats?11']);
+  assert.deepEqual(next.got, five.got);
+  assert.equal(next.got.trees.length, 11, '볼 수 없는 트리는 빠진다');
+  assert.equal(next.got.trees[4].moments[0].likes, 6);
+});
+
+test('#3135 한 번에 묻는 길이 없는 서버면 하나씩 묻고, 그 뒤로는 다시 시도하지 않는다', async () => {
+  const want = (await feedOf('/v5/trees')).got, { b, asked, got, times } = await feedOf('/v51/trees', { old: true });
+  assert.deepEqual(got, want);
+  assert.equal(times('/api/public/moments?one'), 12);
+  asked.length = 0;
+  assert.deepEqual(await b.call('browse'), want);
+  assert.equal(asked.some((x) => /\?\d+$/.test(x)), false);
+  // 트리가 많으면 스물넷씩 나눈다
+  assert.deepEqual((await feedOf('/v51/trees', { count: 30 })).asked.filter((x) => /\?\d+$/.test(x)).sort(), ['/api/community/moment-stats?24', '/api/community/moment-stats?6', '/api/public/moments?24', '/api/public/moments?6']);
+});
+
+test('#3135 서버가 바쁘다고 하면 하나씩 풀어서 더 묻지 않는다', async () => {
+  const { asked, got } = await feedOf('/v51/trees', { busy: true });
+  assert.deepEqual(got.trees, []);
+  assert.equal(asked.some((x) => /one$|\/shares\//.test(x)), false);
+});

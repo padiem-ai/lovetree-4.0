@@ -147,6 +147,8 @@ const ALLOWED = new Map([
   ['/api/community/stats', new Set(['GET'])],
   // #2440 2단계: 나라별 트리 수 목록(코드·개수만) — 로그인 없이 읽는 공개 집계. GET만 넘긴다.
   ['/api/community/regions', new Set(['GET'])],
+  // #3135: 순간의 마음 · 댓글 수를 트리 여럿으로 한 번에(GET만, 로그인 없이 읽는다).
+  ['/api/community/moment-stats', new Set(['GET'])],
   ['/api/community/me/favorites', new Set(['GET'])],
   ['/api/community/me/follows', new Set(['GET'])],
   // #2824 C: 내 프로필(한마디·대표 트리) — 본인 것만 읽고 저장한다.
