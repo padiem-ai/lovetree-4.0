@@ -112,7 +112,7 @@ test('#3135 PostgreSQL 공개 순간은 바뀐 사람의 기록만 다시 읽고
       await pool.query('INSERT INTO lovetree_tree_discover(product_id,subject_id,tree_id,discover) VALUES($1,$2,$3,true)', [productId, subject, tree.id]);
     }
     const [ann, ben, cat, dan] = people, loads = [];
-    const counted = { ...workspace, loadMany: input => { loads.push(...input.subjectIds); return workspace.loadMany(input); } };
+    const counted = { ...workspace, loadMarked: input => { loads.push(...input.subjectIds); return workspace.loadMarked(input); } };
     const community = createCommunityRepo(pool, { hasRealCustomers: false });
     const service = createCommunityService({ productId, communityRepo: community, shareRepo, workspaceRepo: openWorkspaceRepo(counted, extras), visibilityRepo: visibility, admin: { roleFor: async () => null }, now: () => FIXED });
     const look = async (viewerSubjectId = null) => (await service.moments({ orientation: 'all', viewerSubjectId })).items;

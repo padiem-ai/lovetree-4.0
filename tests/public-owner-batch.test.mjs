@@ -385,8 +385,11 @@ async function crowdFixture({data=ownerFixture(6)}={}){
  const seen={lists:0,loads:[]},hold={list:null,load:null};
  const communityRepo={...base,async listPublicTagShares(input){seen.lists++;const rows=await base.listPublicTagShares(input);await hold.list?.();return rows;}};
  const repo={...docs,
-  async publicMarks({subjectIds}){const out=new Map();for(const id of subjectIds){const stored=await docs.load({productId,subjectId:id});if(stored)out.set(id,{mark:String(stored.revision),size:100});}return out;},
-  async loadMany(input){seen.loads.push(...input.subjectIds);await hold.load?.();return docs.loadMany(input);}};
+  async publicMarks({subjectIds}){const out=new Map();for(const id of subjectIds){const stored=await docs.load({productId,subjectId:id});if(stored)out.set(id,String(stored.revision));}return out;},
+  async loadMarked(input){
+   seen.loads.push(...input.subjectIds);await hold.load?.();
+   return new Map([...await docs.loadMany(input)].map(([id,stored])=>[id,{doc:stored.doc,mark:String(stored.revision)}]));
+  }};
  const extras={async closedMemos({subjectIds}){return new Map(subjectIds.filter(id=>memos.has(id)).map(id=>[id,memos.get(id).value]));},async memoMarks({subjectIds}){return new Map(subjectIds.filter(id=>memos.has(id)).map(id=>[id,memos.get(id).mark]));}};
  return {productId,docs,base,state,memos,seen,hold,extras,repo,communityRepo,ask:makePublicHandler({productId,workspaceRepo:openWorkspaceRepo(repo,extras),roleStore:store,communityRepo})};
 }
@@ -466,10 +469,23 @@ test('#3135 나눠 쓰던 계산이 실패하면 함께 탄 물음만 실패하�
 
 test('#3135 공개 트리 보관은 정한 양을 넘지 않고, 밀려난 것도 다시 읽어 같은 답을 준다',async()=>{
  const reads=[],trees=createPublicTrees({productId:'p',maxMoments:9,readTree:doc=>doc,project:doc=>({moments:doc.moments}),workspaceRepo:{
-  publicMarks:async({subjectIds})=>new Map(subjectIds.map(id=>[id,{mark:'1',size:1}])),
-  loadMany:async({subjectIds})=>{reads.push(...subjectIds);return new Map(subjectIds.map(id=>[id,{doc:{moments:[id+'1',id+'2',id+'3']}}]));}}});
+  publicMarks:async({subjectIds})=>new Map(subjectIds.map(id=>[id,'1'])),
+  loadMarked:async({subjectIds})=>{reads.push(...subjectIds);return new Map(subjectIds.map(id=>[id,{mark:'1',doc:{moments:[id+'1',id+'2',id+'3']}}]));}}});
  const share=id=>({subjectId:id,treeId:'t',shareId:'s-'+id});
  for(const id of ['a','b','c','a'])assert.deepEqual((await trees.read([share(id)])).get(publicTreeKey(share(id))).moments,[id+'1',id+'2',id+'3']);
  assert.ok(trees.stats().moments<=9);
  assert.deepEqual(reads,['a','b','c','a']);
+});
+
+test('#3135 남이 읽고 있던 기록을 함께 기다려도, 그사이 바뀌었으면 옛것을 쓰지 않고 다시 읽는다',async()=>{
+ let text='옛 글',mark='1',reads=0,release;const gate=new Promise(resolve=>{release=resolve;});
+ const trees=createPublicTrees({productId:'p',readTree:doc=>doc,project:doc=>({moments:[doc]}),workspaceRepo:{
+  publicMarks:async({subjectIds})=>new Map(subjectIds.map(id=>[id,mark])),
+  loadMarked:async({subjectIds})=>{const found=[text,mark];if(++reads===1)await gate;return new Map(subjectIds.map(id=>[id,{doc:found[0],mark:found[1]}]));}}});
+ const share={subjectId:'a',treeId:'t',shareId:'s'},key=publicTreeKey(share);
+ const early=trees.read([share]);await new Promise(resolve=>setImmediate(resolve));
+ text='새 글';mark='2';
+ const late=[trees.read([share]),trees.read([share])];await new Promise(resolve=>setImmediate(resolve));release();
+ assert.deepEqual((await early).get(key).moments,['옛 글']);
+ for(const got of await Promise.all(late))assert.deepEqual(got.get(key).moments,['새 글']);
 });
