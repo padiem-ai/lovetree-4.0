@@ -247,8 +247,7 @@ const Places=(()=>{
  function play(x,sound=null){
   if(sound!=null)loud=sound;
   if(cur!==x)LT.pic($id('pnPic'),x.m,true);cur=x;
-  if(TikTok51.is(x.m)&&sound==null&&!film?.on){film?.drop();paintPlay();return}      // #791: 틱톡은 누르거나 이어 볼 때만 부른다
-  film??=makePlayer($id('pnSlot'),{quiet:()=>!loud,end(){film?.pause()},fail(code){if(TikTok51.mine(code))LT.toast(TikTok51.why(code));const i=list.indexOf(cur);if(i>=0&&i+1<list.length)play(list[i+1]);else film?.drop()}});
+  film??=makePlayer($id('pnSlot'),{quiet:()=>!loud,end(){film?.pause()},fail(){const i=list.indexOf(cur);if(i>=0&&i+1<list.length)play(list[i+1]);else film?.drop()}});
   film.sound(loud);film.play(x.m);paintPlay()
  }
  function paintPlay(){
@@ -344,7 +343,7 @@ const Places=(()=>{
   $id('pnCollect').onclick=onCollect;$id('pnFall').onclick=onFall;
   $id('pnKeep').onclick=()=>{if(cur)keep(cur.m)};
   $id('pnTree').onclick=()=>{if(cur)LT.go('/tree?t='+encodeURIComponent(cur.t.key),{at:cur.m.momentKey,play:true})};
-  $id('pnSound').onclick=()=>{if(!cur)return;loud=!loud;if(film?.on){film.sound(loud);paintPlay()}else play(cur,loud)};
+  $id('pnSound').onclick=()=>{if(!cur)return;loud=!loud;if(film?.on){film.sound(loud);paintPlay()}else play(cur)};
   $id('pnMany').onclick=()=>{many=!many;drawMoments()};
   $id('lvWords').oninput=e=>{lvWords=e.target.value;lvDraw()};
   $id('lvFind').onsubmit=e=>e.preventDefault()

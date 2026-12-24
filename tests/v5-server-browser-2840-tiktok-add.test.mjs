@@ -43,7 +43,10 @@ const row = (id, parentId, more) => ({ id, parentId, title: '제목 ' + id, note
 test('#791 담기: 틱톡 주소를 알아보고, 구간과 통째로가 4.1 이 담은 것과 같은 모양으로 남는다', SKIP(180000), async (t) => {
   for (const width of [1366, 768, 390]) await t.test(String(width), async (t2) => {
     const { server, d, p } = await open(t2, width);
-    await up(d, '/v51/space'); await p.evaluate(() => Composer.open()); assert.equal(await p.locator('#address').getAttribute('placeholder'), '유튜브나 틱톡 링크 붙여넣기');
+    await up(d, '/v51/space'); await p.evaluate(() => Composer.open()); assert.equal(await p.locator('#address').getAttribute('placeholder'), '링크 붙여넣기 · 썸네일 끌어다 놓기');
+    // [틱톡에서 찾기]: 디자인의 자리(유튜브에서 찾기 바로 옆)와 크기. 새 창으로 여는 링크일 뿐이고 우리 서버에 묻지 않는다
+    const find = await p.evaluate(() => { const a = document.getElementById('findVideo').getBoundingClientRect(), b = document.getElementById('findTok'), r = b.getBoundingClientRect(); return [b.textContent.trim(), b.href, b.target, b.rel, Math.round(r.left - a.right), Math.round(r.top - a.top), Math.round(r.width), Math.round(r.height)]; }); assert.deepEqual(find, ['틱톡에서 찾기', 'https://www.tiktok.com/', '_blank', 'noopener noreferrer', 8, 0, 107, 44]);
+    const calls = []; p.on('request', (r) => { if (/\/api\//.test(r.url())) calls.push(r.url()); }); const [tab] = await Promise.all([d.ctx.waitForEvent('page'), p.click('#findTok')]); await tab.close(); await p.bringToFront(); assert.deepEqual(calls, []); assert.equal(d.tt.length, 1); d.tt.length = 0; await p.evaluate(() => dispatchEvent(new Event('focus'))); assert.equal(await p.evaluate(() => document.activeElement.id), 'address', '돌아오면 주소 칸이 기다린다');
     await paste(p, 'https://example.com/a'); assert.match(await p.locator('#videoWhy').textContent(), /유튜브나 틱톡 영상 주소가 아니에요/); assert.equal(d.tt.length, 0);
     // 짧은 주소: 못 푸는 것은 까닭을 말하고, 푸는 것은 튼다
     await paste(p, 'https://vm.tiktok.com/nope/'); await until(p, () => /짧은 주소에서/.test(document.getElementById('videoWhy').textContent)); assert.equal(d.tt.length, 0);
@@ -62,7 +65,7 @@ test('#791 담기: 틱톡 주소를 알아보고, 구간과 통째로가 4.1 이
     const keys = ['url', 'title', 'platform', 'videoId', 'mediaMetadata', 'startSeconds', 'endSeconds'], pick = (m) => Object.fromEntries(keys.map((k) => [k, m[k]]));
     assert.deepEqual(pick(tree.moments[0]), pick(want(1, { startSeconds: Math.floor(cut[0]), endSeconds: Math.ceil(cut[1]) }))); assert.deepEqual(pick(tree.moments[1]), pick(want(2))); assert.equal(typeof tree.moments[1].videoId, 'string');
     // 담은 자리에서 바로 튼다
-    await p.click('#done'); await until(p, () => !!TreePage.tree && document.getElementById('composer').hidden); await p.evaluate(() => TreePage.play(TreePage.tree.moments[0].momentKey)); await until(p, (s) => TreePage.playing && TreePage.time >= s, Math.floor(cut[0]));
+    await p.click('#done'); await until(p, () => !!TreePage.tree && document.getElementById('composer').hidden); await p.evaluate(() => TreePage.play(TreePage.tree.moments[0].momentKey)); await p.locator('.ttGo:visible').click(); await until(p, (s) => TreePage.playing && TreePage.time >= s, Math.floor(cut[0]));
     assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true); assert.deepEqual(d.errors, []);
   });
 });
@@ -104,17 +107,17 @@ test('#791 둘러보기와 러비 화면: 틱톡만 있는 트리도 빠지지 �
   await up(d, '/v51/trees'); await p.getByText('틱톡만 있는 트리').first().waitFor({ timeout: 15000 }); const e = await device(browser, server.origin, { width: 390, as: 'subject-b' }); await installTikTokFake(e.ctx, PNG); await up(e, '/v51/lovee?n=tester_a'); await until(e.p, (u) => [...document.querySelectorAll('#loveePage img')].some((i) => i.src.startsWith(u)), THUMB);
   // 운영과 같은 공개 순간 목록에서도 빠지지 않고, 넘겨 보기는 그림에서 기다리다 누르면 정한 초부터 튼다
   await up(e, '/v51/moments'); await until(e.p, (u) => [...document.querySelectorAll('#momentsPage img, #moments img, main img')].some((i) => i.src.startsWith(u)), THUMB, 15000);
-  const asked = await installTikTokFake(e.ctx, PNG); await up(e, '/v51/reel'); await e.p.locator('#rlSlot .bpStill').waitFor({ timeout: 15000 }); assert.equal(asked.length, 0); await e.p.locator('#rlSlot .bpStill').click(); await until(e.p, () => Reel.film.playing() && Reel.film.time >= 10); assert.equal(asked.length, 1);
+  const asked = await installTikTokFake(e.ctx, PNG); await up(e, '/v51/reel'); await e.p.locator('#rlSlot .ttGo').waitFor({ timeout: 15000 }); assert.equal(asked.length, 0); await e.p.locator('#rlSlot .ttGo').click(); await until(e.p, () => Reel.film.playing() && Reel.film.time >= 10); assert.equal(asked.length, 1);
   assert.deepEqual([bad, d.tt.length, d.errors, e.errors], [[], 0, [], []]);
 });
 
-test('#791 그림: 끊긴 것만 하나씩 다시 묻고, 못 받으면 대신할 그림을 두며, 카드 구석에 작은 표시가 있다', SKIP(60000), async (t) => {
+test('#791 그림: 끊긴 것만 하나씩 다시 묻고, 못 받으면 대신할 그림을 두며, 카드에 디자인에 없는 표시를 달지 않는다', SKIP(60000), async (t) => {
   const moments = [1, 2].map((n, i) => row('tk-' + n + '-000001', i ? 'tk-1-000001' : null, { url: ttUrl(TT(n)), platform: 'tiktok', videoId: TT(n), mediaMetadata: { title: '틱톡 ' + n, vertical: true, thumbnail: THUMB + 'old-' + n + '.jpg' } }));
   const { d, p } = await open(t, 1366, [{ id: 'tik-tree-01', subject: '틱톡', title: '틱톡 트리', openView: 'book', coverMomentId: '', coverDesign: '', inbox: false, createdAt: stamp, updatedAt: stamp, moments }]);
   await d.ctx.route(/tiktokcdn-us\.com\/(old-|730000000000000)/, (route) => (/old-|0002\.jpg/.test(route.request().url()) ? route.fulfill({ status: 403, body: '' }) : route.fulfill({ status: 200, contentType: 'image/png', body: PNG })));
   await up(d, '/v51/tree?t=tik-tree-01'); await until(p, (u) => document.querySelector('#seeStill img').src === u, THUMB + TT(1) + '.jpg'); await p.evaluate(() => TreePage.show('tk-2-000001')); await until(p, () => document.querySelector('#seeStill img').src.startsWith('data:image/svg')); await p.waitForTimeout(700);
   assert.deepEqual([d.info.most, new Set(d.info.asks).size, d.info.asks.length], [1, 2, 2], '같은 그림은 한 번만, 하나씩 묻는다'); assert.equal(d.tt.length, 0, '그림을 물을 때 재생기를 부르지 않는다');
   await p.evaluate(() => { TreePage.tree.skin = 'mind'; delete TreePage.tree.skinFree; TreePage.repaint(); }); await p.waitForTimeout(400);
-  const mark = await p.evaluate(() => { let n = 0; (function w(r) { for (const e of r.querySelectorAll('*')) { if (getComputedStyle(e, '::after').content === '"TikTok"') n += 1; if (e.shadowRoot) w(e.shadowRoot); } })(document); return { n, stage: getComputedStyle(document.getElementById('seeStage'), '::after').content }; }); assert.ok(mark.n >= 2, JSON.stringify(mark)); assert.equal(mark.stage, 'none');
+  const mark = await p.evaluate(() => { let n = 0; (function w(r) { for (const e of r.querySelectorAll('*')) { if (getComputedStyle(e, '::after').content === '"TikTok"') n += 1; if (e.shadowRoot) w(e.shadowRoot); } })(document); return { n, stage: getComputedStyle(document.getElementById('seeStage'), '::after').content }; }); assert.deepEqual(mark, { n: 0, stage: 'none' });
   assert.deepEqual(d.errors, []);
 });

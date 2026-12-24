@@ -140,8 +140,8 @@ const Composer=(()=>{
  }
  function tell(kind){
    $('videoError').hidden=!kind;
-   $('videoWhy').textContent=kind.startsWith?.('tiktok')?Tik51().why(kind):kind==='link'?Tik51()&&!give?Tik51().say('tt_notLink','notYoutubeLink'):T('notYoutubeLink'):kind==='tt_short'||kind==='tt_finding'?T(kind):kind==='out'?T('thisVideoCantPlayHere'):T('thisVideoIsntAvailable');
-   $('original').hidden=kind!=='out'&&kind!=='tiktok';if(film)$('original').href=isTik(film)?film.url:'https://www.youtube.com/watch?v='+film.id;
+   $('videoWhy').textContent=kind==='tiktok-blocked'?T('tt_blocked').replace('\n',' '):kind==='link'?Tik51()&&!give?Tik51().say('tt_notLink','notYoutubeLink'):T('notYoutubeLink'):kind==='tt_short'||kind==='tt_finding'?T(kind):kind==='out'?T('thisVideoCantPlayHere'):T('thisVideoIsntAvailable');
+   $('original').hidden=kind!=='out'&&kind!=='tiktok-blocked';if(film)$('original').href=isTik(film)?film.url:'https://www.youtube.com/watch?v='+film.id;
    if(kind&&kind!=='tt_finding')$('address').setAttribute('aria-invalid','true');else $('address').removeAttribute('aria-invalid')
  }
  // 유튜브 주소가 아닌 글을 붙이거나 Enter 로 넘기면 까닭을 말한다. 손으로 치는 동안에는 말하지 않는다.
@@ -169,7 +169,7 @@ const Composer=(()=>{
    film=isTik(v)?{...v,vertical:true,from:v.url}:{id:v.id,vertical:!!v.vertical};watch();updateComposePlay();
    if(isTik(v)&&!await tikReady(film))return;
    $('screen').classList.remove('blank');
-   if(isTik(v)){const f=film;deck.cue(f.id,from,(el,on)=>Tik51().make(el,{...f,start:from},on))}else deck.cue(v.id,from);visible(deck);
+   if(isTik(v)){const f=film;deck.cue(f.id,from,(el,on)=>Tik51().make(el,{...f,start:from},{...on,direct:true}))}else deck.cue(v.id,from);visible(deck);
    const serial=deck.rev,mine=()=>on&&deck.rev===serial;
    const ok=await deck.waitFor(()=>deck.ready,10000,serial);
    if(!mine())return;
@@ -199,12 +199,11 @@ const Composer=(()=>{
  const extra=f=>isTik(f)?Tik51().fields(f):{};
  // 틀 수 없는 영상: 고른 순간과 쓰던 글은 그대로 두고 주소만 바꾸게 한다.
  function failed(){
-   const tik=isTik(film)?deck.error||'tiktok-slow':'',out=deck.error==='YouTube 101'||deck.error==='YouTube 150'||tik==='tiktok',videoTitle=title(),was=film;
+   const tik=isTik(film)?deck.error==='tiktok-gone'?'lost':'tiktok-blocked':'',out=deck.error==='YouTube 101'||deck.error==='YouTube 150',videoTitle=title(),was=film;
    if(editing>=0)unedit();
    resetCut();deck.remove();
    film=out?{...was,out:true,videoTitle}:null;
-   watch();tell(tik||(out?'out':'lost'));updateComposePlay();
-   if(out&&tik){$('screen').classList.add('blank');$('cover').hidden=true;aim();return}
+   watch();tell(tik||(out?'out':'lost'));if(tik)$('original').href=was.url;updateComposePlay();
    if(out&&!videoTitle){const f=film;ask(f.id).then(t=>{f.videoTitle=t})}
    if(out)showCover(film);else{$('screen').classList.add('blank');$('cover').hidden=true}
    aim()
@@ -359,7 +358,7 @@ const Composer=(()=>{
  $('person').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();aim()}};
  // 유튜브에서 찾다가 돌아오면 주소 칸이 기다린다.
  let searching=false;
- $('findVideo').onclick=()=>{searching=true};
+ for(const id of ['findVideo','findTok'])if($(id))$(id).onclick=()=>{searching=true};
  const home=()=>{if(searching&&!document.hidden&&document.hasFocus()){searching=false;aim()}};
  window.addEventListener('focus',home);document.addEventListener('visibilitychange',home);
  return {open,shut,step,get on(){return on}}

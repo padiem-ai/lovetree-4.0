@@ -1,2 +1,0 @@
-/* #791 틱톡 순간의 그림 구석에 두는 작은 표시. 재생기 위에는 두지 않는다. */
-.media-tiktok::after{content:'TikTok';position:absolute;left:5px;top:5px;z-index:1;padding:2px 6px;border-radius:7px;background:#000000d9;color:#fff;font:700 11px/1.35 sans-serif;letter-spacing:0;pointer-events:none}

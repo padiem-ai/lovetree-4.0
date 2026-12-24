@@ -60,7 +60,7 @@ const HotPlayer=(()=>{
  }
  return {warm,cool,take,get id(){return hot?.id||''},get ready(){return !!hot?.ready}}
 })();
-const makePlayer=(slot,{end,state,tick,fail,quiet=()=>false,focusBack=null})=>{
+const makePlayer=(slot,{end,state,tick,fail,quiet=()=>false,focusBack=null,press=null})=>{
  let engine=null,player=null,ready=false,turn=0,last=0,clip=null,loaded='',since=0,over=false,media=null,mediaKind='';
  // #3075: 바깥 출처(유튜브) 재생기는 Tab 순서에서 뺀다. 마우스로 재생기를 눌러 초점이 그 안으로 들어가도
  // 다음 차례에 우리 화면(초점 돌아갈 단추)으로 데려온다 — 바깥 문서 안의 Esc 는 우리가 받을 수 없기 때문이다.
@@ -110,13 +110,13 @@ const makePlayer=(slot,{end,state,tick,fail,quiet=()=>false,focusBack=null})=>{
    ++turn;ready=false;clip=null;loaded='';over=false;
    unguardFrames();clearPlayer();clearMedia();slot.replaceChildren();state?.()
  }
- // #791 꽂아 둔 다른 공식 재생기(makePlayer.engines)로 튼다. 앞의 재생기를 먼저 거두므로 언제나 하나다. 같은 영상이면 그 재생기에서 자리만 옮긴다.
+ // #791 꽂아 둔 다른 공식 재생기(makePlayer.engines)로 튼다. 앞의 재생기를 먼저 거두므로 언제나 하나다. 같은 순간을 다시 틀 때만 그 재생기에서 자리를 옮긴다.
  function engage(m,eng){
    HotPlayer.cool();makePlayer.last=me;last=0;over=false;since=performance.now();
-   if(engine===eng&&ready&&player.holds(m)){clip=m;loaded=m.id;if(quiet())player.mute();else player.unMute();player.loadVideoById({startSeconds:m.start});state?.();return}
+   if(engine===eng&&ready&&clip?.momentKey===m.momentKey&&player.holds(m)){clip=m;loaded=m.id;if(quiet())player.mute();else player.unMute();player.loadVideoById({startSeconds:m.start});state?.();return}
    const mark=++turn;clearPlayer();clearMedia();unguardFrames();slot.replaceChildren();
    clip=m;engine=eng;guardFrames();
-   player=eng.make(slot,m,{quiet:quiet(),ready(){if(mark!==turn)return;ready=true;loaded=m.id;since=performance.now();lockFrames();level();state?.()},
+   player=eng.make(slot,m,{quiet:quiet(),press:()=>!!press?.(),ready(){if(mark!==turn)return;ready=true;loaded=m.id;since=performance.now();lockFrames();level();state?.()},
      state(e){if(mark!==turn)return;state?.();if(e.data===0&&clip&&last>0)finish()},error(code){if(mark===turn)fail?.(code)}});
    state?.()
  }
@@ -178,6 +178,8 @@ const makePlayer=(slot,{end,state,tick,fail,quiet=()=>false,focusBack=null})=>{
    resume(){if(media){if(media.tagName==='VIDEO')media.play?.().catch(()=>{});return}if(ready&&player){if(over&&clip){load();return}player.playVideo()}},
    // 끝나는 자리를 풀어 그 영상을 끊지 않고 이어 본다. 이미 끝에서 멈췄으면 그 자리에서 다시 움직인다.
    loosen(){if(!clip)return;clip={...clip,end:0};if(!over)return;over=false;if(media){if(media.tagName==='VIDEO')media.play?.().catch(()=>{})}else if(ready&&player)player.playVideo()},
+   // 누르기를 기다리는 재생기(틱톡의 ▶)를 사람이 우리 단추로 눌렀을 때. 기다리는 중이 아니면 거짓이다.
+   press(){return !!player?.press?.()},get waiting(){return !!player?.waiting},
    volume(){level()},
    sound(v){if(media){if(media.tagName==='VIDEO')media.muted=!v;return}if(ready&&player){if(v)player.unMute();else player.mute()}},
    get clip(){return clip},get on(){return !!clip},get ready(){return ready},get iframe(){return slot.querySelector('iframe')}};

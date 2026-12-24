@@ -10,14 +10,14 @@ const Reel=(()=>{
  });
  const names=[T('remi'),T('rosie'),T('luna'),T('pangi'),T('lime'),T('moni')],page=$('reel'),card=$('rlCard'),panel=$('rlPanel');
  function updatePlay(){const b=$('rl_play');if(!b)return;const playing=film.playing();b.innerHTML=icon(playing?'pause':'play');const label=playing?T('pause'):T('play2');b.ariaLabel=b.title=label;b.setAttribute('aria-pressed',String(playing));}
- let trees=[],follows=[],all=[],list=[],real=false,at=0,range={kind:'all'},again=false,loud=true,bad=0,turn=0,open='',locked=0,rolling=false;
+ let trees=[],follows=[],all=[],list=[],real=false,at=0,range={kind:'all'},again=false,loud=true,bad=0,turn=0,open='',locked=0;
  $('rlGrid').onclick=()=>{if(range.fromGrid&&history.state?.inside)history.back();else LT.swap('/moments')};
  const now=()=>list[at],lemonKey=t=>'lemon:'+t.characterId;
  // #3075: 재생기는 Tab 순서에서 빼고, 재생·멈춤은 우리 단추(#rl_play)로 다룬다(이전·다음 rlUp·rlDown, 닫기는 판 닫기 단추·Esc).
- const film=makePlayer($('rlSlot'),{quiet:()=>!loud,focusBack:()=>$('rl_play'),state(){if(film.playing())rolling=true;updatePlay()},
+ const film=makePlayer($('rlSlot'),{quiet:()=>!loud,focusBack:()=>$('rl_play'),state(){updatePlay()},
    tick(t){bad=0;updatePlay();const m=now()?.clip;if(m)$('rlBar').firstElementChild.style.width=clamp((t-m.start)/(m.end-m.start),0,1)*100+'%'},
    end(){if(open==='talk'&&$('rlSay')?.value.trim()||again)film.play(now().clip);else next()},
-   fail(code){film.drop();if(TikTok51.mine(code))LT.toast(TikTok51.why(code));const x=now();if(x)x.out=true;if(++bad<12)setTimeout(()=>{if(now()===x&&!page.hidden)step(1,true)},350)}});
+   fail(){film.drop();const x=now();if(x)x.out=true;if(++bad<12)setTimeout(()=>{if(now()===x&&!page.hidden)step(1,true)},350)}});
 
  // ---------- 자료 ----------
  async function load(){
@@ -72,12 +72,7 @@ const Reel=(()=>{
  function show(i,way=0){
    at=i;shut();paint();const x=now();if(!x)return;
    if(way&&!reduced())for(const n of [$('rlStage'),$('rlFoot')])n.animate([{transform:'translateY('+way*46+'%)',opacity:0},{transform:'none',opacity:1}],{duration:340,easing:'cubic-bezier(.2,.8,.2,1)'});
-   roll(x);const near=list[at+1];if(near)LT.pic(new Image(),near.m)
- }
- // #791: 틱톡은 이어 보는 중에만 저절로 나온다. 막 들어온 화면에서는 그림과 ▶ 만 두고, 누르면 부른다.
- function roll(x){
-   if(!TikTok51.is(x.m)||rolling){film.play(x.clip);return}
-   film.drop();const b=LT.button('bpStill','',()=>film.play(x.clip),T('play2')),img=LT.pic(LT.el('img'),x.m,true);img.alt='';b.append(img,LT.el('b','','▶'));$('rlSlot').replaceChildren(b)
+   film.play(x.clip);const near=list[at+1];if(near)LT.pic(new Image(),near.m)
  }
  function step(d,skip=false){
    if(!skip&&performance.now()<locked)return;locked=performance.now()+420;
@@ -350,7 +345,7 @@ const Reel=(()=>{
    if(!Store.nick){enter();return}
    const x=now(),on=!x.m.liked;try{x.m.likes=(await account.like(x.t.key,x.m.momentKey,on)).likes;x.m.liked=on;act('like',x.m.likes||'',T('heart2'),on);if(on)$('rl_like').firstElementChild.animate([{scale:1},{scale:1.5},{scale:1}],{duration:340})}catch(err){if(!['member_write_restricted','account_suspended'].includes(String(err?.code||'')))LT.toast(T('pleaseTryAgain'))}
  }
- $('rl_play').onclick=()=>{const x=now();if(!x)return;if(film.playing())film.pause();else if(film.on)film.resume();else film.play(x.clip);updatePlay()};
+ $('rl_play').onclick=()=>{const x=now();if(!x)return;if(film.playing())film.pause();else if(film.press());else if(film.on)film.resume();else film.play(x.clip);updatePlay()};
  $('rl_like').onclick=like;$('rl_talk').onclick=talk;$('rl_add').onclick=add;$('rl_tree').onclick=visit;$('rlWho').onclick=who;$('rlInfo').onclick=info;$('rlRange').onclick=ranges;
  $('rl_share').onclick=()=>{const {m,t}=now();LT.copy(location.origin+'/v51/tree?'+(t.shelf?'g=':'t=')+t.key+'&m='+m.momentKey)};
  $('rl_sound').onclick=()=>{loud=!loud;film.sound(loud);paint()};
@@ -390,5 +385,5 @@ const Reel=(()=>{
    },
    person(owner){const label=owner.startsWith('lemon:')?names[LEMONS.indexOf(owner.slice(6))]:owner;LT.go('/reel',{range:{kind:'who',key:owner,label}})},
    name:owner=>owner.startsWith('lemon:')?names[LEMONS.indexOf(owner.slice(6))]:owner,
-   drop(){++turn;rolling=false;open='';panel.hidden=true;card.classList.remove('talking');film.drop()},rest(){film.pause()},get on(){return !page.hidden},get now(){return now()},get list(){return list},get film(){return film}}
+   drop(){++turn;open='';panel.hidden=true;card.classList.remove('talking');film.drop()},rest(){film.pause()},get on(){return !page.hidden},get now(){return now()},get list(){return list},get film(){return film}}
 })();

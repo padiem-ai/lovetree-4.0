@@ -295,7 +295,7 @@ const Storybook=(()=>{
   go(0);body.querySelector('button').focus({preventScroll:true})
  }
  function paintHold(){
-  if(!run)return;const one=page().k==='one',going=one&&!run.held&&!run.ended&&!run.failed;
+  if(!run)return;const one=page().k==='one',going=one&&!run.held&&!run.ended&&!run.failed&&!player?.waiting;
   run.hold.innerHTML='<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="'+(going?'M7 5h4v14H7zM13 5h4v14h-4z':'M8 5v14l11-7z')+'"/></svg>';
   run.hold.ariaLabel=run.hold.title=T(going?'sb_hold':run.ended?'sb_replay':'sb_resume');run.hold.disabled=!one||run.failed
  }
@@ -342,7 +342,7 @@ const Storybook=(()=>{
   if(!m.videoId&&!m.tiktok){if(auto())timer=setTimeout(ended,lib.readSeconds(m)*1000);paintHold();return}
   const at=run.at,r=run;clearTimeout(watch);
   watch=setTimeout(()=>{if(run===r&&run.at===at&&!run.started&&!run.held&&!run.failed)aid(T('sb_slow'),true)},12000);
-  player.play(lib.clipOf(m,quick()));paintHold()
+  player.play(lib.clipOf(m,quick()));if(m.tiktok)clearTimeout(watch);paintHold()
  }
  // 도움말 자리: 멈춘 까닭과 할 수 있는 일을 영상 밖에 적는다.
  function aid(text='',again=false){
@@ -360,7 +360,7 @@ const Storybook=(()=>{
  }
  function broke(code){
   if(!onVideo())return;clearTimeout(watch);player.drop();run.failed=true;run.ended=false;
-  aid(TikTok51.mine(code)?TikTok51.why(code):T(code===100?'sb_videoGone':code===101||code===150?'sb_videoOnly':'sb_videoFail'),true);paintHold()
+  aid(T(code===100?'sb_videoGone':code===101||code===150?'sb_videoOnly':'sb_videoFail'),true);paintHold()
  }
  function follow(){
   if(!run||!player||!onVideo()||run.failed)return;const s=player.state;
@@ -375,6 +375,7 @@ const Storybook=(()=>{
   paintHold()
  }
  function toggle(){
+  if(player?.press()){run.held=false;paintHold();return}      // #791 누르기를 기다리던 틱톡
   if(run.ended){run.held=false;clearTimeout(timer);start();return}
   if(run.held){run.held=false;aid();if(onVideo()&&player.ready)player.resume();else start()}
   else{run.held=true;clearTimeout(timer);clearTimeout(watch);if(onVideo())player.pause()}

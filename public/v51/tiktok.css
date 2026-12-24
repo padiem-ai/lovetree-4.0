@@ -1,18 +1,31 @@
-/* #791 틱톡: 공식 재생기는 200×200 보다 작아지지 않고, 그 위에는 아무것도 두지 않는다. */
-.tikFrame{display:block;width:100%;height:100%;min-width:200px;min-height:200px;border:0;background:#000}
-/* 트리 화면: 보기 단추 줄을 재생기 위쪽 제 칸으로 뺀다. 세로 영상이라 좁은 틀은 조금 높인다. */
-#seeStage.tik{min-height:340px}
-#seeStage.tik :is(#seeStill,#seeSlot){top:58px;bottom:auto;height:calc(100% - 58px)}
-@media(max-width:760px){#seeStage.tik{aspect-ratio:auto;height:clamp(300px,48dvh,460px)}}
-/* 가운데 작은 창: 닫기와 앞뒤 단추가 재생기 밖에 선다. */
+/* #791 틱톡. 크기와 자리는 확정 디자인 v7.12 의 세로 영상과 같다(film.css · pan4.css · pan5.css · feel.css · bring.css). 재생기가 뜨면 그 위에는 아무것도 두지 않는다. */
+#seeStage.tik{background:#0e0e11}
+#seeStage.tik :is(#seeStill,#seeSlot){left:50%;right:auto;width:auto;height:100%;aspect-ratio:9/16;translate:-50% 0}
+/* 200×200 이 안 되는 폭: 보기 단추 줄을 위쪽 제 칸으로 빼고 틀을 가득 쓴다 */
+@media(min-width:761px) and (max-width:1179px){#seeStage.tik{min-height:340px}#seeStage.tik :is(#seeStill,#seeSlot){left:0;top:58px;bottom:auto;width:100%;height:calc(100% - 58px);aspect-ratio:auto;translate:none}}
+/* 휴대폰: 재생 칸의 높이는 디자인 그대로(--tk), 보기 단추 줄만 그 위의 제 칸 */
+@media(max-width:760px){
+ #seeStage.tikAll{--tk:clamp(358px,calc(100dvh - 400px),70.5dvh)}#seeStage.tikMix{--tk:clamp(358px,42.5dvh,430px)}
+ #seeStage:is(.tikAll,.tikMix){min-height:0;aspect-ratio:auto;height:calc(58px + var(--tk))}
+ #seeStage:is(.tikAll,.tikMix) :is(#seeStill,#seeSlot){top:58px;bottom:auto;height:var(--tk)}
+ #seeStage.tikMix:not(.tik) :is(#seeStill,#seeSlot){top:calc(58px + var(--tk)/2);height:auto;aspect-ratio:16/9;translate:0 -50%}
+}
+/* 가운데 작은 창: 닫기와 앞뒤 단추가 재생기 밖에 선다 */
 .bigPop.tik .bpX{width:44px;height:44px;right:-54px;top:0}
 @media(max-width:760px){.bigPop.tik .bpX{right:0;top:-52px}.bigPop.tik .bpGo{bottom:max(8px,env(safe-area-inset-bottom,0px))}}
 .bigPop.tik :is(.bpX,.bpGo){background:#fff!important;color:#111!important}
 .srStage.srTik{min-height:200px}
-/* 켜고 끄기만 되는 소리 막대 */
-.volBar.onoff input{width:52px}
-/* 카드 구석의 작은 표시 */
-:is(.momentCard,.shot,#stacked button,.examples button):has(>img[data-tik]){position:relative}
-:is(.momentCard,.shot,#stacked button,.examples button):has(>img[data-tik])::after{content:'TikTok';position:absolute;left:5px;top:5px;padding:2px 6px;border-radius:7px;background:#000000d9;color:#fff;font:700 11px/1.35 sans-serif;letter-spacing:0;pointer-events:none}
-/* 담기 창: 유튜브만 되는 것(찾아서 담기 · 장면 후보)은 틱톡을 고르는 동안 보이지 않는다 */
-#inputs[data-film=tiktok] :is(#findVideo,#findAdd,#findAddPanel,#findAddScenes){display:none!important}
+/* 사라진 영상 */
+#seeGone{position:absolute;inset:0;z-index:3;display:grid;place-content:center;justify-items:center;gap:8px;padding:18px 22px;text-align:center;background:var(--card);color:var(--ink)}
+#seeGone[hidden]{display:none}
+#seeGone svg{width:64px;height:64px;fill:none;stroke:var(--lemon);stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;margin-bottom:4px}
+[data-theme=light] #seeGone svg{stroke:#c79a00}
+#seeGone b{font-size:19px;font-weight:780;letter-spacing:-.03em;word-break:keep-all}
+#seeGone small{font-size:15px;color:var(--soft)}#seeGone small:empty,#seeGone p:empty{display:none}
+#seeGone p{font-size:16px;line-height:1.45;max-width:520px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;word-break:keep-all}
+@media(max-width:760px){#seeGone svg{width:48px;height:48px}#seeGone b{font-size:17px}#seeGone small{font-size:14px}#seeGone p{font-size:15px;-webkit-line-clamp:2}}
+.bpGone{position:absolute;left:0;right:0;top:0;aspect-ratio:16/9;z-index:2;display:grid;place-content:center;justify-items:center;gap:10px;padding:20px 26px;border-radius:18px 18px 0 0;background:#1b1c22;color:#f5f5f5;text-align:center;letter-spacing:-.04em}.bpBox.tall .bpGone{aspect-ratio:9/16}.bpGone[hidden]{display:none}.bpGone img{width:96px;height:96px;object-fit:contain}.bpGone b{font-size:20px;font-weight:800;word-break:keep-all}.bpGone p{margin:0;font-size:16px;color:#b9bac2;word-break:keep-all}.bpGone .yes{margin-top:8px;display:inline-grid;place-items:center;height:46px;padding:0 22px;border-radius:16px;font-weight:780;text-decoration:none}.bpBox .bpX{z-index:3}
+/* 담기 창의 찾기 줄 */
+#inputs .faRow>:is(#findVideo,#findTok){margin:0;height:44px;min-height:44px;display:inline-flex;align-items:center;gap:8px;padding:0 15px;border-radius:15px;border:0;background:color-mix(in srgb,var(--ink) 6%,transparent);color:var(--ink);font-size:15px;font-weight:700;letter-spacing:-.04em;text-decoration:none;white-space:nowrap}
+#inputs .faRow{gap:8px}
+#inputs[data-film=tiktok] :is(#findAddPanel,#findAddScenes){display:none!important}

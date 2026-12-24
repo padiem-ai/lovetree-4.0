@@ -6,7 +6,7 @@ const makeSeatPlayer=(slot,opts)=>{
  let at=slot,cur=makePlayer(slot,opts);
  return {
   play:m=>cur.play(m),drop:()=>cur.drop(),playing:()=>cur.playing(),get time(){return cur.time},get state(){return cur.state},length:()=>cur.length(),
-  seek:t=>cur.seek(t),pause:()=>cur.pause(),resume:()=>cur.resume(),sound:v=>cur.sound(v),loosen:()=>cur.loosen(),volume:()=>cur.volume(),
+  seek:t=>cur.seek(t),pause:()=>cur.pause(),resume:()=>cur.resume(),sound:v=>cur.sound(v),loosen:()=>cur.loosen(),volume:()=>cur.volume(),press:()=>cur.press(),get waiting(){return cur.waiting},
   get clip(){return cur.clip},get on(){return cur.on},get ready(){return cur.ready},
   move(to){if(to===at)return;cur.drop();at=to;cur=makePlayer(to,opts)},get slot(){return at}
  }
@@ -146,13 +146,15 @@ const TreePage=(()=>{
  const screen=makeSeatPlayer($('seeSlot'),{
    quiet:still,
    focusBack:()=>$('seePlay'),
-   state(){$('seeStill').hidden=screen.on;$('treeShape').classList.toggle('playing',screen.on);$('treeShape').classList.toggle('spin',screen.playing());$('treeShape').lime?.el.lit?.(screen.on,screen.playing());$('seeSound').hidden=!still()||!screen.on;paintPlay();restill();if(!screen.on){$('segGo').hidden=true;drawSeg(0,0);cast()?.lit(false)}},
+   // #791: 누르기를 기다리는 틱톡. 모양 안의 자리가 200×200 보다 작으면 가운데 작은 창으로 옮겨 튼다.
+   press(){if(popped||!tight())return false;popUp(true);loud=true;screen.press();return true},
+   state(){$('seeStill').hidden=screen.on;if(screen.waiting)cast()?.lit(true);$('treeShape').classList.toggle('playing',screen.on);$('treeShape').classList.toggle('spin',screen.playing());$('treeShape').lime?.el.lit?.(screen.on,screen.playing());$('seeSound').hidden=!still()||!screen.on;paintPlay();restill();if(!screen.on){$('segGo').hidden=true;drawSeg(0,0);cast()?.lit(false)}},
    tick(t,d){const c=cast();if(c&&!c.on&&screen.playing()&&$('shapeMenu').hidden)c.lit(true);drawSeg(t,d);goOn(t,d);const m=now(),end=m.end>0?m.end:d;stripTick?.();$('treeShape').style.setProperty('--groove',clamp((t-m.start)/Math.max(1,end-m.start),0,1).toFixed(3))},
    // 댓글을 쓰는 동안에는 다음 순간으로 넘기지 않는다.
    end(){if((auto||popped||Detail.open||$('treePage').classList.contains('bigStage'))&&!writing()){if(Detail.open||nook())queueMicrotask(ahead);else ahead()}else screen.pause()},      // #3063 M4a-2: 지도의 [차례로] 는 넘길 때 재생기가 다음 카드로 옮겨 앉으므로, 공용 재생기의 시계가 이번 차례를 끝낸 뒤에 넘긴다
    fail(code){
      if(code==='video'||code==='photo'||code==='link'||code==='text'){screen.drop();LT.toast(T('mediaFailed'));return}
-     if(TikTok51.mine(code)){screen.drop();if(!TikTok51.passing(code))now().out=true;paint();LT.toast(TikTok51.why(code));pass();return}      // #791: 지금만 안 되는 것은 없는 영상으로 표시하지 않는다
+     if(TikTok51.is(now())){screen.drop();const m=now();m.out=true;m.gone=code||1;paint();pass();return}      // #791 디자인 v7.12: 검은 오류 대신 남아 있는 것(담은 날 · 구간 · 한마디)을 보여 준다
      screen.drop();now().out=true;paint();
      LT.toast(code===101||code===150?T('thisVideoCantPlayHere'):T('thisVideoIsntAvailable'));pass()
    }
@@ -205,7 +207,7 @@ const TreePage=(()=>{
      popBox.querySelector('.bpDim').onclick=()=>popUp(false,true);document.body.append(popBox);
      // 창 양옆 ‹ › (← → 키도 같다). 끝에서 넘기면 처음으로 돌아간다(#2951).
      popBox.append(LT.button('round bpGo bpPrev','‹',()=>turnBy(-1),T('previousMoment2')),LT.button('round bpGo bpNext','›',()=>turnBy(1),T('nextMoment')));
-     const pp=LT.button('round bpPlay','⏯',()=>{if(screen.playing())screen.pause();else if(screen.on)screen.resume();else if(!now().out)pick(at)},T('pause'));popBox.querySelector('.bpWords').prepend(pp);popBox.querySelector('.bpWords').append(Volume.bar('',hear))
+     const pp=LT.button('round bpPlay','⏯',()=>{if(screen.playing())screen.pause();else if(screen.press());else if(screen.on)screen.resume();else if(!now().out)pick(at)},T('pause'));popBox.querySelector('.bpWords').prepend(pp);popBox.querySelector('.bpWords').append(Volume.bar('',hear))
    }
    if(!popBox||popped===v&&popBox.hidden===!v)return;
    popped=v;popBox.hidden=!v;document.documentElement.classList.toggle('popOn',v);
@@ -231,17 +233,17 @@ const TreePage=(()=>{
  const seat=()=>{const to=(popped&&popBox?popBox.querySelector('.bpSlot'):null)||cast()?.slot||(Detail.open?Detail.slot():null)||nook()||$('seeSlot');if(screen.slot===to)return false;screen.move(to);return true};
  // [전체 보기] 에 들어가면 회전 카드 안에서 지금 순간이 소리 없이 돈다. 기억조각상은 누를 때만, 움직임 줄이기 · 데이터 절약에서는 저절로 틀지 않는다.
  const autoOff=()=>{try{return (typeof reduced==='function'&&reduced())||!!navigator.connection?.saveData||matchMedia('(prefers-reduced-data: reduce)').matches}catch{return false}};
- function glide(){if(!tree||popped||now().out||TikTok51.is(now()))return;if(skin()==='statue'||(skin()==='wall'&&autoOff()))return;hush=true;loud=false;pick(at,true,true)}
+ function glide(){if(!tree||popped||now().out||tight())return;if(skin()==='statue'||(skin()==='wall'&&autoOff()))return;hush=true;loud=false;pick(at,true,true)}
   // #3063 M4a-2: 마인드맵의 가운데 하트를 누르면 화면 가득한 전체 지도(detail.js). 지금 순간이 지도 옆 작은 칸에서 소리 없이 돌고, 닫으면 왼쪽 칸에서 같은 자리부터 이어 돈다.
   const mapped=()=>!!tree&&skin()==='mind'&&!cleanOn();
   function full(v){
-    if(v){if(Detail.open||!mapped())return;history.pushState({inside:true,map:true},'',location.pathname+location.search);Detail.show(true);hush=true;loud=false;paint();if(!screen.on&&!now().out&&!TikTok51.is(now()))pick(at,true,true)}      // #791: 틱톡은 사람이 ▶ 를 누를 때만 부른다
+    if(v){if(Detail.open||!mapped())return;history.pushState({inside:true,map:true},'',location.pathname+location.search);Detail.show(true);hush=true;loud=false;paint();if(!screen.on&&!now().out&&!tight())pick(at,true,true)}
     else if(history.state?.map)history.back();else{Detail.show(false);paint()}
   }
  // 모양이 화면 가득한 [전체 보기]. 영상 칸은 숨고 💬 ✎ 로 댓글 · 메모 칸만 연다(#2955 의 '넓게 보기' 클래스 wide 와 겹치지 않게 bigStage 라 부른다).
  function stageOn(v){
    const page=$('treePage'),was=page.classList.contains('bigStage');page.classList.toggle('bigStage',v);
-   if(v&&!was&&!popped)screen.pause();
+   if(v&&!was&&!popped){if(screen.waiting)screen.drop();else screen.pause()}
    if(!v&&was&&popped)queueMicrotask(()=>popUp(false));
    if(v&&!wideBar){
      wideBar=LT.el('div','wideBar');
@@ -619,11 +621,28 @@ const TreePage=(()=>{
    const m=tree?now():null,playable=!m||!m.kind||m.kind==='youtube'||m.kind==='video'||TikTok51.is(m);
    b.disabled=!playable||(!on&&(!tree||!m||!!m.out));
  }
+ // #791 디자인 v7.12 의 세로 영상 자리: 틀의 높이는 트리마다 하나라 순간을 넘겨도 바뀌지 않는다. 사라진 영상은 남아 있는 것을 보여 준다.
+ function tikStage(m){
+   const stage=$('seeStage'),ms=tree.moments,tik=ms.some(x=>TikTok51.is(x)),tall=ms.filter(x=>x.vertical).length;
+   stage.classList.toggle('tik',TikTok51.is(m));stage.classList.toggle('tikAll',tik&&tall===ms.length);stage.classList.toggle('tikMix',tik&&tall<ms.length);
+   const gone=TikTok51.is(m)&&!!m.gone;let g=$('seeGone');if(g)g.hidden=!gone;
+   if(gone){
+     if(!g){g=LT.el('div');g.id='seeGone';g.innerHTML='<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 58V30M32 40c-14 0-19-9-19-21 12 0 19 7 19 21ZM32 31c0-13 7-19 19-19 0 13-7 20-19 20M22 58h20"/></svg><b></b><small></small><p></p>';stage.append(g)}
+     g.querySelector('b').textContent=T('videoGoneMomentStays');g.querySelector('small').textContent=LT.list(m.at?new Date(m.at).toLocaleDateString(document.documentElement.lang||undefined,{year:'numeric',month:'long',day:'numeric'}):'',LT.time(m));g.querySelector('p').textContent=m.note||''
+   }
+   if(!popBox)return;let b=popBox.querySelector('.bpGone');if(b)b.hidden=!gone;
+   if(gone){
+     if(!b){b=LT.el('div','bpGone');popBox.querySelector('.bpBox').append(b)}
+     const i=LT.el('img'),a=LT.el('a','yes',T('seeOnSite'));i.alt='';i.src=LT.lemon('sleep');a.href=m.openUrl||m.url;a.target='_blank';a.rel='noopener noreferrer';b.replaceChildren(i,LT.el('b','',T('videoGoneMomentStays')),LT.el('p','',m.note||m.videoTitle||''),a);b.hidden=false
+   }
+ }
+ // 틱톡은 열자마자, 넘겨 오자마자 '누르면 틀어요' 로 기다린다. 틱톡에는 아무것도 보내지 않는다.
+ function rest(){if(!tree||screen.on||popped||painting||!TikTok51.is(now())||now().out||screen.slot!==$('seeSlot')||!$('seeStage').offsetHeight)return;const m=now();queueMicrotask(()=>{if(tree&&!screen.on&&!popped&&now()===m&&!m.out)roll()})}
  function paint(rolls=false){
    const on=screen.on,hold=held(),wasHeld=$('treePage').classList.contains('held');$('treePage').classList.toggle('held',hold);if(hold&&!wasHeld&&!on&&!popped)setTimeout(glide,0);      // 회전 카드 [전체 보기] 에 들어가면 카드 안에서 소리 없이 돈다
    stageOn(big&&!hold);if(popped&&!popWanted())queueMicrotask(()=>{if(popped&&!popWanted())popUp(false)});
    const m=now(),n=tree.moments.length,live=!!spot(m),said=m.comments||0;
-   LT.pic($('seeStill').firstElementChild,m,true);$('seeStage').classList.toggle('tik',TikTok51.is(m));
+   LT.pic($('seeStill').firstElementChild,m,true);tikStage(m);
    const line=LT.line(m),see=$('seeLine');
    see.textContent=line||T('momentsN',at+1);see.classList.toggle('longRead',Array.from(line||'').length>160);
    $('seeSub').textContent=LT.list(tree.mix?m.home.name:'',m.videoTitle!==line?m.videoTitle:'');
@@ -646,7 +665,7 @@ const TreePage=(()=>{
     scenes();
     const keepT=screen.on?{t:screen.time,id:screen.clip?.id}:null;painting=true;shape();painting=false;
    if(seat()&&on&&!rolls)roll(keepT);
-   restill();Order51.paint(tree,m,tried);warmSoon()
+   restill();Order51.paint(tree,m,tried);warmSoon();if(!rolls)rest()
  }
  // 공용 asTree 는 감정(shape)을 넘기지 않는다 — 5.1 의 보드(감정 거르기)와 길에만 붙인다(마인드맵은 감정을 받으면 가지 배치가 달라지므로 지금 그대로 둔다).
  const withFeel=t=>{if(['board','path'].includes(skin()))t.items.forEach((x,i)=>{x.shape=tree.moments[i]?.shape||''});return t};
@@ -954,7 +973,7 @@ function commentHeadFor(r){
    $('momentMenu').hidden=true;
    at=i;say.value='';rows=[];Band.clear();toggleAt(false);paint(true);if(play&&!popped&&!now().out&&tight()){popUp(true);if(!chain)loud=true}talks();
    if(now().out){screen.drop();if(play)pass()}
-   else if(play){jumped=chain?jumped:0;roll()}else{screen.drop();warmSoon()}      // 틀던 중에 틀지 않고 옮겨도 새 순간을 미리 준비한다
+   else if(play){jumped=chain?jumped:0;roll()}else if(popped&&TikTok51.is(now()))roll();else{screen.drop();warmSoon();rest()}      // 틀던 중에 틀지 않고 옮겨도 새 순간을 미리 준비한다
    // 다음 순간은 그림과 댓글만 미리 받는다.
    const next=tree.moments[Order51.way(tree)==='put'?at+1:beside(1)];
    if(next){LT.pic(new Image(),next);if(spot(next))Talk.ready(spot(next),next.momentKey)}
@@ -1162,6 +1181,7 @@ function commentHeadFor(r){
  $('seePlay').onclick=()=>{
    if(!tree||!now())return;
    if(screen.on&&screen.playing()){screen.pause();paintPlay();return}
+   if(screen.press()){paintPlay();return}
    if(screen.on){screen.resume();paintPlay();return}
    if(!now().out)pick(at);
  };
