@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { startV5Server, ROOT, SITE, VIDEO, REQUIRE, page, nick, device, LANGS5, hangulLeft, langPage, MOMENTS, saveTree, openTree, tightOn, PLAY7, arcade, playMe, skipTour, arcadeAudit, F_MOMENTS, fOpenTree, fGuest, heroGuest, heroHead, V4, shapeAudit, V15, shapeAudit15, cupAudit, auditHitOwners, tooSmall , launchV5BrowserWithYouTubeFake } from './helpers/v5-server-2840.mjs';
+import { startV5Server, ROOT, SITE, VIDEO, REQUIRE, page, nick, device, LANGS5, hangulLeft, langPage, MOMENTS, saveTree, openTree, tightOn, PLAY7, arcade, playMe, skipTour, arcadeAudit, F_MOMENTS, fOpenTree, fGuest, heroGuest, heroHead, V4, shapeAudit, V15, shapeAudit15, cupAudit, auditHitOwners , launchV5BrowserWithYouTubeFake } from './helpers/v5-server-2840.mjs';
 import { validateState } from '../public/v41/domain.mjs';
 import { chromium, skip, launchBrowser } from './helpers/v5-server-2840-browser.mjs';
 
@@ -945,8 +945,8 @@ test('#3094 5.1 머리줄·아래 메뉴 다섯·내 메뉴: 여섯 말 × 360·
   const ready = (p, nick) => p.waitForFunction((nick) => typeof Store === 'object' && Store.nick === nick && document.documentElement.classList.contains('up') && !!document.getElementById('aiGo'), nick, { timeout: 20000 });
   const seen = (p, sel) => p.evaluate((sel) => [...document.querySelectorAll(sel)].filter((e) => e.getClientRects().length).sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left).map((e) => e.dataset.do || e.id || e.className), sel);
   const sound = async (p, within, tag) => {
-    const a = await p.evaluate(auditHitOwners, { within }), small = tooSmall(a);      // 옆 단추와 맞닿아 나눈 칸은 너비만 좁다
-    if (a.misses.length + small.length + a.overlaps.length) fails.push([tag, within, '걸림·작음·겹침', a.misses, small, a.overlaps]);
+    const a = await p.evaluate(auditHitOwners, { within });
+    if (a.misses.length + a.small.length + a.overlaps.length) fails.push([tag, within, '걸림·작음·겹침', a.misses, a.small, a.overlaps]);
     const over = await p.evaluate((w) => {
       const box = document.querySelector(w), r = box.getBoundingClientRect();
       return { doc: document.documentElement.scrollWidth - innerWidth, box: box.scrollWidth - box.clientWidth, out: r.left < -0.5 || r.right > innerWidth + 0.5 || r.bottom > innerHeight + 0.5, cut: [...box.querySelectorAll('button,a,span,b')].filter((e) => {

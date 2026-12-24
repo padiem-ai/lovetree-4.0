@@ -56,7 +56,7 @@ html.op-banner-on #door.front{top:calc(64px + var(--op-banner-h))}
   html.op-banner-on body:has(#treePage:not([hidden])) #opNoticeBanner{display:none}
   html.op-banner-on #treePage:not(.bigStage):not(.wide){top:0}
   html.op-banner-on [data-looks] #lookTabs{top:calc(56px + var(--op-banner-h))}
-  html.op-banner-on [data-looks] :is(#treesPage,#loveesPage,#reel,#moments,#rankPage){top:calc(108px + var(--op-banner-h))}
+  html.op-banner-on [data-looks] :is(#treesPage,#loveesPage,#reel,#moments,#rankPage){top:calc(110px + var(--op-banner-h))}
 }
 /* 전체 화면 재생기·대문 놀이처럼 머리줄을 덮는 화면에서는 띠를 숨긴다. */
 html.op-banner-on body:has(#treePage:is(.bigStage,.wide)) #opNoticeBanner{display:none}
