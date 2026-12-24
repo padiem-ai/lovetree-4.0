@@ -420,7 +420,7 @@ const PlaylistImport=(()=>{
  function renderMulti(){
   dropObservers();
   const body=el('div','pliBody pliMulti');
-  body.append(el('h3','pliListTitle',T('pli_m_title')),el('p','pliSay',T('pli_m_hint')));
+  body.append(el('p','pliSay',T('pli_m_hint')));
   if(state.over){const over=el('p','pliSay',T('pli_m_over'));over.setAttribute('role','status');body.append(over)}
   const items=el('div','plmItems');
   for(const it of state.items){

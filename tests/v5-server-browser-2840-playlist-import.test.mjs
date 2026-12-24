@@ -677,6 +677,25 @@ test('#3193 줄바꿈으로 붙인 여러 주소도 목록마다 카드로 연�
   assert.deepEqual(s.playlistCalls, [L1, L2]);
 });
 
+for (const width of [390, 768, 1366]) {
+  test('#3193 여러 목록 ' + width + ': 카드·이름칸·단추가 44px·대비 4.5·넘침 0', opt, async (t) => {
+    const s = await start(t, { width }), { p, dialog } = s;
+    await s.up('/v51/space');
+    const ids = [1, 2, 3].map(i => 'PLwidth' + String(width).padStart(4, '0') + String(i).padStart(8, '0'));
+    await s.setPlaylist(id => ({ body: { playlistId: id, title: '목록 ' + id.slice(-1), totalResults: 2, skipped: 0, missing: 0, truncated: false, items: [item(1), item(2)] } }));
+    await s.openComposer();
+    await s.paste(ids.map(plUrl).join(' '));
+    await p.waitForFunction(() => PlaylistImport.state().view === 'multi' && PlaylistImport.state().items.length === 3 && PlaylistImport.state().items.every(it => it.status === 'ok'), null, { timeout: 30000 });
+    assert.deepEqual(await audit(p), []);
+    await shot(p, 'multi-' + width);
+    await dialog.getByRole('button', { name: '영상 고르기' }).first().click();
+    await p.waitForFunction(() => document.querySelectorAll('#playlistImport .plmExtra .pliRow').length > 0);
+    assert.deepEqual(await audit(p), []);
+    await shot(p, 'multi-open-' + width);
+    assert.deepEqual(s.dev.errors, []);
+  });
+}
+
 for (const width of [390, 1366]) {
   test('#3193·#3115 ' + width + ': 찾아서 담기 칸과 재생목록 창은 함께 뜨지 않고, 영상과 목록이 함께 든 주소는 한 창만 묻는다', opt, async (t) => {
     const s = await start(t, { width }), { p, dialog } = s;
