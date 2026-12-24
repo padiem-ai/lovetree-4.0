@@ -58,7 +58,7 @@ async function plant(rows, name, send, b) {
   try {
     const { key, left } = await grow(rows.slice(0, 30), name.slice(0, 40));
     if (innerWidth <= 760 || innerHeight <= 500) Ask51.close();
-    LT.go('/tree?t=' + encodeURIComponent(key)); if (left) LT.toast(T('hb_left', { n: left }));
+    if (b) b.textContent = T('hb_grown'); LT.go('/tree?t=' + encodeURIComponent(key)); if (left) LT.toast(T('hb_left', { n: left }));
     if (send) for (let i = 0; i < 60; i++) { if (TreePage.tree?.key === key) { Share.open(TreePage.tree); break; } await new Promise((r) => setTimeout(r, 150)); }
   } catch { LT.toast(T('pleaseTryAgain')); if (b) { b.disabled = false; b.textContent = was; } } finally { growing = false; }
 }

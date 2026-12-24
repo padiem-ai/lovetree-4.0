@@ -149,6 +149,7 @@ test('#3184 남의 공개 순간으로 트리 만들기: 한 트리의 것은 �
   const { server, browser } = await start(t); server.assist.enabled = false;
   await publish(browser, server, 'subject-b', 'B 공개', IDS.slice(0, 5).map((_, i) => ['반짝노을 ' + i, '남의비밀 ' + i, 0, i, '노을 영상 ' + i]), share('B')); await publish(browser, server, 'subject-c', 'C 공개', [['반짝노을 여섯', '남의비밀', 0, 5, '노을 영상 6'], ['다른 말', '', 1, 0]], share('C'));
   const dev = await device(browser, server.origin, { width: 1366 }), { p } = dev; const key = await save(p, '내 바다', [['반짝노을 내 것', '', 0, 0, '내 영상']]); await up(dev, '/v51/tree?t=' + key); await openHub(p, 'big');
+  await p.evaluate(() => { const wait = window.setTimeout; window.setTimeout = (f, ms, ...a) => wait(f, ms === 10500 ? 60 : ms, ...a); });      // 한도에 걸린 뒤 쉬는 시간만 짧게
   let stopped = 0; await p.route('**/api/visits/*/tree/save', (r) => (stopped++ ? r.continue() : r.fulfill({ status: 429, contentType: 'application/json', body: JSON.stringify({ error: { code: 'rate_limited' } }) })));
   const sent = spy(p); await p.locator('.hbHere [data-k=alike]').click(); await settled(p); assert.equal(await p.evaluate(() => { document.querySelectorAll('.akLocal .lmMore').forEach((b) => b.click()); return document.querySelectorAll('.akLocal .lmRow').length; }), 5, '시작한 영상은 빼고 다섯');
   await last(p).locator('.akYes').click(); await p.waitForFunction((k) => TreePage.tree && TreePage.tree.key !== k && TreePage.tree.moments.length === 5, key, { timeout: 40000 });
@@ -168,6 +169,12 @@ test('#3184 손님: 여섯이 되고, 고른 것을 저장하려 하면 가입�
   assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('.akLocal .lmMore')].forEach((b) => b.click()) || [...document.querySelectorAll('.akLocal .lmGo b')].map((x) => x.textContent)), picked, '고르던 것이 그대로다'); assert.equal((await server.workspace('subject-a'))?.doc?.trees?.length || 0, 0, '돌아온 것만으로는 저장하지 않는다');
   await p.locator('.akLocal .akYes').click(); await p.waitForFunction(() => location.pathname.endsWith('/tree') && !!TreePage.tree, null, { timeout: 15000 }); assert.deepEqual((await server.workspace('subject-a')).doc.trees.map((x) => [x.title, x.moments.length]), [['설렘 모음', picked.length]]);
   await up(g, '/v51/'); await p.waitForTimeout(500); assert.equal(await p.evaluate(() => Ask51.on), false, '한 번만 이어진다'); assert.deepEqual(g.errors, []);
+});
+
+test('#3184 휴대폰에서 적는 중에 화면이 낮아지고 재생기가 나와도 창과 쓰던 글은 그대로고, 재생기는 창 밖에 있거나 쉰다', opts(), async (t) => {
+  const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 390 }), { p } = dev; const key = await save(p, '내 바다', [['여상 하나', '', 0, 0]]); await up(dev, '/v51/tree?t=' + key); await openHub(p); await p.locator('#askInput').click(); await p.locator('#askInput').fill('적던 글');
+  await p.setViewportSize({ width: 390, height: 430 }); await p.evaluate(() => { TreePage.play(TreePage.tree.moments[0].momentKey); }); await p.waitForTimeout(1200);
+  assert.deepEqual(await p.evaluate(() => [Ask51.on, document.getElementById('askInput').value, document.activeElement?.id]), [true, '적던 글', 'askInput']); assert.equal(await p.evaluate(() => { const b = document.getElementById('askBox').getBoundingClientRect(), f = document.querySelector('#seeStage iframe'), r = f?.getBoundingClientRect(); return !!r && TreePage.playing && b.left < r.right - 1 && b.right > r.left + 1 && b.top < r.bottom - 1 && b.bottom > r.top + 1; }), false, '도는 재생기를 덮지 않는다'); assert.deepEqual(dev.errors, []);
 });
 
 test('#3184 첫 화면과 답 390·768·1366: 누름 칸 44px · 넘침 0 · 두 밝기 일곱 친구 대비 4.5 · 그림이 없으면 대신할 그림 · 첫 화면을 못 받으면 다시 시도', opts(150000), async (t) => {

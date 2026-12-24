@@ -206,7 +206,8 @@ function seat(first) {
   const ok = lay(askBox, Ask51.size === 'big' ? (canSide() ? side() : 'big') : 'bub');
   if (first) settleSoon();
   if (ok) { over = false; return; }
-  if (first) { over = true; restFilms(); } else if (!over) Ask51.close();
+  // 이 창에서 적는 중이면(휴대폰 자판이 올라와 화면이 낮아진 때) 닫지 않고 영상을 쉬게 한다. 쓰던 글이 사라지지 않는다.
+  if (first || askBox.contains(document.activeElement)) { over = true; restFilms(); } else if (!over) Ask51.close();
 }
 const settleSoon = () => { ball.hidden = true; soon(0); };
 function unseat() { over = false; unlay(askBox); settle(); }
