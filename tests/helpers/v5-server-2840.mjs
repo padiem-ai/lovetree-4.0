@@ -512,7 +512,7 @@ export async function heroGuest(browser, origin, width, path = '/v5/') {
   const p = await ctx.newPage(); const errors = []; p.on('pageerror', (e) => errors.push(String(e)));
   await p.goto(origin + path, { waitUntil: 'load' });
   // #3063: 5.1 의 손님 첫 화면은 배너 홈이 아니라 대문이다.
-  if (path.startsWith('/v51/')) await p.waitForFunction(() => { const d = document.getElementById('door'); return !d.hidden && d.classList.contains('front') && !!d.shadowRoot?.querySelector('#playGrid .playCard'); }, null, { timeout: 25000 });
+  if (path.startsWith('/v51/')) await p.waitForFunction(() => { const d = document.getElementById('door'); return !d.hidden && d.classList.contains('front') && !!d.shadowRoot?.querySelector('#piles .pile'); }, null, { timeout: 25000 });
   else await p.waitForFunction(() => { const h = document.querySelector('#todayHero h1'); return h && h.textContent.trim().length > 0 && !document.getElementById('heroSlot').hidden && !document.getElementById('todayHero').hidden; }, null, { timeout: 25000 });
   await p.waitForTimeout(250);
   return { ctx, p, errors };

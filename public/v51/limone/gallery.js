@@ -1,52 +1,75 @@
-// 한 그루, 여러 모습(대문의 16칸 · 디자인 119 · 120번의 차례). 칸마다 러브트리 추천 트리를 그 모양으로 그려 보이고, 누르면 그 트리가 그 모양으로 열린다.
+// 한 그루, 여러 모습(확정 디자인 v7.12 limone/branches.js 의 gallery)과 대문의 빈 칸(starter). 대문과 놀이 화면이 같은 것을 쓴다.
 // 그림은 새로 그리지 않는다. 트리 화면과 같은 보기(shapes.js)를 640×480 으로 그려 칸에 맞춰 줄인다. 가까이 온 칸만 그린다.
-import {esc,photo} from '/v5/limone/views/kit.js';
+import {esc,photo,icon} from '/v5/limone/views/kit.js';
 import {sheet} from '/v5/limone/shapes.js';
 import {views,look,motion} from './shapes.js';
-const trees=SITE.trees,W=640,H=480;
-const LIST=[['blossom'],['starry'],['love',{variety:0},'door51_lime'],['thirty',null,'door51_thirty'],['bloom'],['vine'],['mind',{way:'ring'},'door51_ring'],['mind',{way:'line'},'door51_line'],['index'],['board'],['calendar'],['lp'],['book'],['shelf'],['statue'],['wall']];
-const PALS=['remi','rosie','luna','pangi','lime','moni','tori'],MANY=['statue','wall','shelf','book','lp','board','calendar'];
-const nameOf=([k,,key])=>key?T(key):SHAPES[k].name;
-// 영상이 많은 추천 트리를 순간이 많이 필요한 모양에 먼저 준다. 모자라면 다시 쓰되 첫 순간을 밀어 같은 그림이 나란히 서지 않게 한다.
-// #3194: 새 35 트리 자료에는 전체 영상 수(t.rich)가 있다 — 미리보기 세 순간으로 세지 않는다.
-const pick=(()=>{
- const rich=trees.map((t,i)=>({t,i,n:t.rich||new Set(t.moments.map(m=>m.id)).size})).sort((a,b)=>b.n-a.n),good=rich.filter(x=>x.n>=5),pool=good.length>3?good:rich,map=new Map();
- [...LIST].sort((a,b)=>MANY.includes(b[0])-MANY.includes(a[0])).forEach((x,j)=>map.set(x,{...pool[j%pool.length],from:Math.floor(j/pool.length)*2}));
- return x=>map.get(x)
-})();
-// 서른 순간 축하는 추천 트리들의 서로 다른 순간 서른 개로 보인다(개수를 지어내지 않는다).
-const thirty=()=>{const had=new Set(),out=[];for(let k=0;out.length<30&&k<40;k++)for(const t of trees){const m=t.moments[k];if(m&&!had.has(m.momentKey)&&out.length<30){had.add(m.momentKey);out.push(m)}}return {name:T('door51_thirty'),moments:out,characterId:LEMONS[0]}};
-function cheer(){
- const send=document.getElementById('cheerSend'),page=document.getElementById('cheer');
- Cheer.open(thirty(),T('door51_thirtySay'));send.hidden=true;      // 예시라 보낼 것이 없다
+import './data51.js';
+// ---------- 추천 트리의 차례(확정 디자인 v7.12 limone/data.js · picks2.js) ----------
+// 5 와 함께 쓰는 site.js 는 그대로 둔다. 값은 SITE.trees 의 번호다. 번호는 나눈 주소와 댓글이 가리키므로 바꾸지 않고, 대문에 서는 차례만 여기서 정한다.
+const at=id=>SITE.trees.findIndex(t=>t.boardId===id),run=(a,b)=>Array.from({length:b-a+1},(_,i)=>a+i);
+const DENY=1,BINGE=3;      // 옛 열하나 가운데 디자인에도 있는 둘
+export const PICKS=[...run(at('p2_intro'),at('p2_atz7')),DENY,BINGE,...['tt_all','mx_bts','tt_girl','tt_boy','sc_shA','sc_shB','sc_lime','sc_sun','sc_flw','sc_blm','sc_vin','sc_mnA','sc_mnB','sc_brd','sc_cal','sc_lp','sc_book','sc_wall'].map(at)];
+// 한 그루, 여러 모습의 칸마다 여는 예시
+const EXAMPLE={blossom:DENY,starry:BINGE,'love:0':at('sc_lime'),'love:1':at('sc_sun'),'love:2':at('sc_flw'),bloom:at('sc_blm'),vine:at('sc_vin'),'mind:ring':at('sc_mnA'),'mind:line':at('sc_mnB'),index:at('sc_shA'),statue:at('sc_shB'),board:at('sc_brd'),calendar:at('sc_cal'),lp:at('sc_lp'),book:at('sc_book'),shelf:at('sc_book'),wall:at('sc_wall'),'love:8':at('sc_shB'),'love:9':at('tt_girl'),list:at('tt_all')};
+// 보드 예시의 실
+const TIES=[[0,1,'같은 날 봤어'],[1,2,'이 표정 이어짐'],[0,3,'여기서 입덕'],[3,4,'다시 보기'],[4,5,'최애 순간']].map(([a,b,why])=>({a:'s-sc_brd00'+a,b:'s-sc_brd00'+b,why}));
+// ---------- 칸 ----------
+const trees=SITE.trees,W=640,H=480,ko=Lang.now==='ko';
+// '모양:갈래' — 나무 0 라임 · 8 해 · 9 꽃 · 1 서른 순간 축하 · 2 서른 순간 별, 마인드맵 ring 가운데 · line 감정별
+const LIST=['blossom','starry','love:0','love:8','love:9','bloom','vine','mind:ring','mind:line','index','board','calendar','lp','book','shelf','statue','wall','list','love:1','love:2'];
+const PALS=['remi','rosie','luna','pangi','lime','moni','tori'];
+// 갈래 이름은 한국어 사전에만 있는 것이 있어 다른 말에서는 모양 이름만 쓴다.
+const WORD={'love:0':'door51_lime','love:8':'door51_sun','love:9':'door51_flower','love:1':'door51_thirtyTree','love:2':'door51_star','mind:ring':'door51_ring','mind:line':'door51_line'},ONLY_KO=['love:8','love:9','love:1','love:2'];
+const nameOf=k=>WORD[k]&&(ko||!ONLY_KO.includes(k))?T(WORD[k]):SHAPES[k.split(':')[0]].name,cheers=k=>k==='love:1'||k==='love:2';
+const lookOf=k=>{const [s,v]=k.split(':');return s==='love'?{variety:({8:1,9:2})[v]??+v}:s==='mind'?{way:v}:s==='board'?{board:{ties:TIES}}:{}};
+const pick=k=>({t:trees[EXAMPLE[k]],i:EXAMPLE[k]});
+const full=i=>Data51.full('s'+i);      // 추천 트리는 처음에 미리보기 세 순간뿐이라, 그리거나 열기 전에 순간 전체를 받는다
+async function cheer(k){
+ const p=pick(k),send=document.getElementById('cheerSend'),page=document.getElementById('cheer');await full(p.i);
+ Cheer.open(p.t,T('n30ThisTreeIsFull'),m=>LT.go('/tree?g=s'+p.i,{at:p.t.moments.indexOf(m),play:true}));send.hidden=true;      // 예시라 보낼 것이 없다
  page.addEventListener('close',()=>{send.hidden=false},{once:true})
 }
 // 칸에서 입힌 갈래(마인드맵 가운데 · 감정별)는 그때만 쓴다.
 export function plain(){for(const t of trees)delete t.looks}
-function open(x){
- if(x[0]==='thirty')return cheer();
- plain();const p=pick(x);if(x[1])trees[p.i].looks={...x[1]};
- LT.go('/tree?g=s'+p.i,{at:0,play:true,wear:x[0]})
+function open(k){
+ if(cheers(k))return void cheer(k);
+ plain();const p=pick(k);trees[p.i].looks=lookOf(k);LT.go('/tree?g=s'+p.i,{at:0,play:true,wear:k.split(':')[0]})
 }
-async function paint(x,room){
- const p=pick(x),el=document.createElement('div');el.className='seat';room.replaceChildren(el);
- if(x[0]!=='thirty')await Data51.full('s'+p.i);   // #3194: 새 35 트리는 미리보기 세 순간뿐 — 칸에 그리기 전에 순간 전체를 받는다
- if(x[0]==='thirty'){el.replaceWith(await Cheer.picture(thirty(),'heart',30,T('n30ThisTreeIsFull'),W,H));return}
- const t={...p.t,moments:[...p.t.moments.slice(p.from),...p.t.moments.slice(0,p.from)]},shown={...asTree(t),skin:x[0],looks:{},...(x[1]||{})},opt={selected:x[0]==='index'?1:0,onPick(){},hold(){},mode:'small',from:0};
- if(views[x[0]])views[x[0]](el,{...shown,characterId:LEMONS.indexOf(t.characterId)},opt);else SHAPES[x[0]].draw(el,shown,opt)
+async function paint(k,room){
+ const p=pick(k),s=k.split(':')[0];await full(p.i);
+ if(cheers(k)){room.replaceChildren(await Cheer.picture(p.t,k==='love:1'?'heart':'star',Math.min(30,p.t.moments.length),T('n30ThisTreeIsFull'),W,H));return}
+ const el=document.createElement('div');room.replaceChildren(el);
+ if(!views[s]){el.className='seat';SHAPES[s].draw(el,{...asTree(p.t),skin:s},{selected:0,onPick(){},mode:'small'});return}
+ views[s](el,{...asTree(p.t),skin:s,characterId:Math.max(0,LEMONS.indexOf(p.t.characterId)),...lookOf(k)},{selected:s==='index'?1:0,onPick(){},hold(){},mode:'small',from:0})
 }
 const css=await sheet('/v5/limone/scene.css','/v51/limone/gallery51.css');
+const dress=(host,inside)=>{const r=host.shadowRoot||host.attachShadow({mode:'open'});r.adoptedStyleSheets=[look,motion,css];r.innerHTML=inside;return r};
+const scale=r=>r.querySelectorAll('.pic').forEach(p=>{if(p.clientWidth)p.style.setProperty('--scale',(p.clientWidth/W).toFixed(4))});
 export function gallery(host,scroller){
- const root=host.attachShadow({mode:'open'});root.adoptedStyleSheets=[look,motion,css];
- root.innerHTML='<ul>'+LIST.map((x,i)=>'<li data-view="'+x[0]+'"><div class="pic" inert aria-hidden="true"><div class="shrink"></div><img class="pal" loading="lazy" src="/v5/limone/assets/'+PALS[i%7]+'_48.png" alt=""></div><button type="button" aria-label="'+esc(T('door51_look',{x:nameOf(x)}))+'"></button><b aria-hidden="true">'+esc(nameOf(x))+'</b></li>').join('')+'</ul>';
- const cells=[...root.querySelectorAll('li')];
+ const r=dress(host,'<div class="views gallery">'+LIST.map((k,i)=>'<div class="view" data-view="'+k+'"><button type="button" aria-label="'+esc(T('door51_look',{x:nameOf(k)}))+'"><span class="pic"><span class="shrink" inert></span><img class="pal" data-src="/v5/limone/assets/'+PALS[i%7]+'_48.png" alt=""></span></button><b aria-hidden="true">'+esc(nameOf(k))+'</b></div>').join('')+'</div>');
+ const grid=r.firstChild,cells=[...grid.children];
  const eye=new IntersectionObserver(list=>list.forEach(async e=>{
   if(!e.isIntersecting)return;eye.unobserve(e.target);
-  const x=LIST[cells.indexOf(e.target)],room=e.target.querySelector('.shrink');
-  try{await paint(x,room)}catch(err){console.warn(err);room.className='flat';room.innerHTML=photo(pick(x).t.moments[0])}
-  e.target.classList.add('ready')
- }),{root:scroller,rootMargin:'250px'});
- const fit=()=>cells.forEach(c=>{const p=c.firstChild;if(p.clientWidth)p.style.setProperty('--scale',(p.clientWidth/W).toFixed(4))});
+  const face=e.target.querySelector('.pal');face.src=face.dataset.src;
+  const k=e.target.dataset.view,room=e.target.querySelector('.shrink'),since=performance.now();
+  try{await paint(k,room)}catch(err){console.warn(err);room.className='flat';room.innerHTML=photo(pick(k).t.moments[0])}
+  // 그림이 다 온 뒤에 카드가 보인다(빈 틀을 보이지 않는다). 오래 걸리면 그대로 보인다.
+  const ready=()=>[...room.querySelectorAll('img')].every(i=>{if(i.loading==='lazy')i.loading='eager';return i.complete});
+  (function wait(){if(ready()||performance.now()-since>6000)e.target.classList.add('ready');else setTimeout(wait,120)})()
+ }),{root:scroller,rootMargin:'300px'});
+ const fit=()=>{const w=host.clientWidth;if(!w)return;grid.style.setProperty('--cols',w>=560?4:2);scale(r)};
  new ResizeObserver(fit).observe(host);fit();
- cells.forEach((c,i)=>{eye.observe(c);c.querySelector('button').onclick=()=>open(LIST[i])})
+ cells.forEach(c=>{eye.observe(c);c.querySelector('button').onclick=()=>open(c.dataset.view)})
+}
+// ---------- 대문의 빈 칸 하나(링크 붙이기). 담아 둔 것이 있으면 그 옆에 내 순간이 달린 나무가 선다 ----------
+export function starter(host){
+ let was='';
+ return ()=>{
+  const d=Store.draft(),n=d?.moments.length||0,sign=n+(d?.name||'');if(was===sign&&host.shadowRoot)return;was=sign;
+  const r=dress(host,'<div class="views start"><button type="button" class="more"><span class="pic">'+'<i>'+icon('plus')+'</i>'+'</span><b>'+esc(T('pasteLink'))+'</b></button>'+(n?'<div class="view"><button type="button" class="kept" aria-label="'+esc(d.name)+'"><span class="pic"><span class="shrink" inert></span></span></button><b aria-hidden="true">'+esc(d.name)+'</b></div>':'')+'</div>');
+  r.querySelector('.more').onclick=()=>Composer.open();
+  if(!n)return;
+  const el=document.createElement('div');r.querySelector('.shrink').append(el);views.love(el,{...asTree(d),skin:'love',characterId:0},{selected:0,onPick(){},hold(){},mode:'small',from:0});
+  r.querySelector('.kept').onclick=()=>LT.go('/new');new ResizeObserver(()=>scale(r)).observe(host);scale(r)
+ }
 }

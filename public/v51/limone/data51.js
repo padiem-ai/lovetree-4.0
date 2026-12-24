@@ -1,4 +1,5 @@
-// #3194: 러브트리 5.1 추천 트리 46 — 옛 11(s0…s10, /v5/limone/data.js 가 채운 자리 그대로) + 새 35(s11…s45).
+// #3194: 러브트리 5.1 추천 트리 55 — 옛 11(s0…s10, /v5/limone/data.js 가 채운 자리 그대로) + 새 35(s11…s45) + 한 그루 칸의 예시 9(s46…s54).
+// 대문에 서는 차례는 picks51.js 가 따로 정한다. 여기의 번호는 나눈 주소(/tree?g=s번호)와 댓글이 가리키므로 바꾸지 않는다.
 // 디자인 v7.9(3ae52a9b) picks2.js 에서 뽑았다 — 손으로 고치지 말고 tools/make-data51.mjs 를 다시 돌린다.
 // 이 파일 = 목록 자료: 이름 · 주인 · 캐릭터 · 순간 수 · 처음 세 순간(미리보기). 첫 화면은 이 자료만 받는다.
 // boards51.js = 트리 열 때 자료: 순간 전체 · 영상 제목 — 트리를 열 때(Data51.full) 또는 넘겨 보는 화면이 전부를 필요로 할 때(Data51.all) 불러 온다.
@@ -95,7 +96,23 @@ const PT51 = {
  "WQItQYw1Reg": "[5화 미방분] “보는 눈이 없네!!!” 송건희 장점 나열하는 김혜윤 앞에서 평정심🔥 잃은 변우석ㅋㅋㅋㅋ #선재업고튀어 EP.5",
  "gXqFUA0ih1k": "BTS Jimin Being The Funniest Comedian",
  "fIOpZO4HWOU": "방탄소년단 정호석 제이홉 웃긴 영상 모음 ( BTS JHOPE FUNNY MOMENTS )",
- "o6X0VES40yU": "ATEEZ HONGJOONG LAUGHING/CUTE MOMENTS"
+ "o6X0VES40yU": "ATEEZ HONGJOONG LAUGHING/CUTE MOMENTS",
+ "demUFcfDp8o": "Don’t touch that #Shorts",
+ "rOPLfaeLyrU": "NINA 님과 해, 쩌는 짓 😎 #Shorts",
+ "2tsTgnWstaU": "사랑하는 우리 둘이 언제나 이대로🍒 #Shorts",
+ "k5ksIjQ3_AM": "나를 부르는 echo🔊 ꒰ 𝐖𝐢𝐭𝐡 ꒱ #리즈 선배님@IVEstarship",
+ "Zoo6GgP7lOU": "오랜만에 돌아온 비지보이 👩‍💻",
+ "whb-pGl6IB4": "나를 부르는 echo🔊 ꒰ 𝐖𝐢𝐭𝐡 ꒱ #KIMCHAEWON 선배님@LESSERAFIM_official",
+ "HJRim5C0L60": "[SUB] 리센느한테 풀 향기 나요~ 교관님은 그냥 발냄새😷 | 돌들의침묵 | 리센느(RESCENE) 'Deja Vu'",
+ "r_w9Fb1WUhw": "Rescene being chaotic and funny 😂 MUST WATCH",
+ "LkGfzIYbtXw": "Ateez: Seonghwa as relatable Mom",
+ "kHue-HaXXzg": "Demi Lovato - Let It Go (from \"Frozen\") (Official Video)",
+ "3d91_RcGGuM": "에이티즈가 쏘아 올린 퇴근 배틀 | ATEEZ(에이티즈)",
+ "eazNXtXuohc": "SPIDER-MAN INTO THE SPIDER VERSE ''Leap Of Faith'' Movie Clip (4K ULTRA HD) 2018",
+ "6mVRSw978io": "[ENG] 둘이서 이미지 세탁하려다 그룹 이미지 다망치고 가는(?) 에이티즈(ATEEZ) 홍중&민기ㅣEP.15",
+ "tWRJB6EIQSU": "mingi and his struggles with hyungs",
+ "47Q2v_pdbqM": "Wooyoung and his full-time job of being sassy",
+ "DymJvK1Dj0s": "Best of Funny Animals 2025 😹🐾"
 };
 // [보드, 이름, 누구, 레몬 친구, 순간 수, 서로 다른 영상 수, 미리보기 세 순간(=[영상 번호, 시작, 끝, 쿵, 한마디, 모양, 세로?])]
 const N51 = [
@@ -133,10 +150,21 @@ const N51 = [
  ["sc_sun","서른 순간 꽉 찬 나무","러브트리 추천",5,30,30,[["WQItQYw1Reg",64.4,72.4,66.4,"눈 마주친 줄","하트"],["gXqFUA0ih1k",235.2,243.2,237.2,"이 리액션 뭐야 ㅋㅋ","별"],["AX0CIHA2f1M",5.1,13.1,7.1,"이 각도 저장","멋짐"]]],
  ["sc_flw","서른 순간 꽃 핀 나무","러브트리 추천",6,30,30,[["-nCkTwOHA8E",302,310,304,"아기 같아","귀여움"],["GZsYumGmavk",384,392,386,"다시 봐도 뭉클","물방울"],["fIOpZO4HWOU",604.8,612.8,606.8,"타이밍 미쳤다 ㅋㅋ","별"]]],
  ["sc_blm","꽃이 다 핀 나무","러브트리 추천",0,16,16,[["fHi9yZNLJVQ",196.5,204.5,198.5,"웃는 거 봐 ㅠㅠ","귀여움"],["dCLsFfxcH74",86.3,94.3,88.3,"아기 같아","귀여움"],["o6X0VES40yU",33.2,41.2,35.2,"볼 콕 하고 싶다","귀여움"]]],
- ["sc_vin","밤새 자란 덩굴","러브트리 추천",1,16,16,[["hxijMy2tXGE",141.9,149.9,143.9,"분위기 미쳤다","멋짐"],["Af4OJgJ55z8",44.9,52.9,46.9,"분위기 미쳤다","멋짐"],["W9H1baYHAmQ",209.1,217.1,211.1,"이 눈빛 반칙","멋짐"]]]
+ ["sc_vin","밤새 자란 덩굴","러브트리 추천",1,16,16,[["hxijMy2tXGE",141.9,149.9,143.9,"분위기 미쳤다","멋짐"],["Af4OJgJ55z8",44.9,52.9,46.9,"분위기 미쳤다","멋짐"],["W9H1baYHAmQ",209.1,217.1,211.1,"이 눈빛 반칙","멋짐"]]],
+ ["sc_shA","쇼츠로 도는 순간","러브트리 추천",0,9,9,[["demUFcfDp8o",10.3,13,12.3,"여기서 심장 멈춤","하트",1],["rOPLfaeLyrU",27.4,31,29.4,"무대 장악 이거지","멋짐",1],["2tsTgnWstaU",20.8,24,22.8,"아기 같아","귀여움",1]]],
+ ["sc_shB","세워 둔 기억 조각","러브트리 추천",1,9,9,[["k5ksIjQ3_AM",5.2,13.2,7.2,"이 각도 저장","멋짐",1],["Zoo6GgP7lOU",17.8,21,19.8,"이 리액션 귀여워","귀여움",1],["whb-pGl6IB4",0,8,0.5,"여기서 못 참음 ㅋㅋ","별",1]]],
+ ["sc_mnA","감정 가득 마인드맵","러브트리 추천",2,10,10,[["HJRim5C0L60",646.5,654.5,648.5,"몇 번을 봐도 웃김","별"],["vn1neuW0D_w",200.5,208.5,202.5,"무대 장악 이거지","멋짐"],["r_w9Fb1WUhw",31.6,39.6,33.6,"표정 봐 ㅋㅋ","별"]]],
+ ["sc_mnB","감정별로 모은 순간","러브트리 추천",3,10,10,[["vbvyNnw8Qjg",34.3,42.3,36.3,"이 눈빛 반칙","멋짐"],["wpQKNdl9iVQ",219.1,227.1,221.1,"웃는 거 봐 ㅠㅠ","귀여움"],["LkGfzIYbtXw",310.3,318.3,312.3,"여기서 빵 터짐 ㅋㅋ","별"]]],
+ ["sc_brd","실로 이은 보드","러브트리 추천",4,6,6,[["kHue-HaXXzg",143.5,151.5,145.5,"여기 소름","멋짐"],["3d91_RcGGuM",440.9,448.9,442.9,"여기서 빵 터짐 ㅋㅋ","별"],["eazNXtXuohc",46.6,54.6,48.6,"분위기 미쳤다","멋짐"]]],
+ ["sc_cal","한 달의 순간","러브트리 추천",5,8,8,[["6mVRSw978io",818.5,826.5,820.5,"몇 번을 봐도 웃김","별"],["tWRJB6EIQSU",79.8,87.8,81.8,"표정 봐 ㅋㅋ","별"],["47Q2v_pdbqM",95.6,103.6,97.6,"타이밍 미쳤다 ㅋㅋ","별"]]],
+ ["sc_lp","돌려 듣는 순간","러브트리 추천",6,8,8,[["w5XxXWJrARU",193.2,201.2,195.2,"무대 장악 이거지","멋짐"],["ZbWufTiEUx8",66.4,74.4,68.4,"손끝까지 완벽","멋짐"],["hEzuW0jH6gs",298.3,306.3,300.3,"볼 콕 하고 싶다","귀여움"]]],
+ ["sc_book","한 장씩 넘기는 순간","러브트리 추천",0,6,6,[["w5XxXWJrARU",193.2,201.2,195.2,"무대 장악 이거지","멋짐"],["ZbWufTiEUx8",66.4,74.4,68.4,"손끝까지 완벽","멋짐"],["hEzuW0jH6gs",298.3,306.3,300.3,"볼 콕 하고 싶다","귀여움"]]],
+ ["sc_wall","빙글빙글 영상 벽","러브트리 추천",1,24,24,[["I-ovzUNno7g",154.6,162.6,156.6,"몇 번을 봐도 웃김","별"],["DymJvK1Dj0s",473.2,481.2,475.2,"여기서 못 참음 ㅋㅋ","별"],["w5XxXWJrARU",193.2,201.2,195.2,"무대 장악 이거지","멋짐"]]]
 ];
 const GL = (typeof Feel51 === 'object' && Feel51.glyphs) || glyphs;
-const mk51 = (id, r, i, ti) => ({ id: r[0], start: r[1], end: r[2], hit: r[3], note: r[4], shape: GL.includes(r[5]) ? r[5] : GL[0], vertical: !!r[6], memo: '', whole: false, out: false, momentKey: 's-' + (id + '0000000').slice(0, 7) + String(i).padStart(2, '0'), videoTitle: ti[r[0]] || '' });
+// 틱톡 순간은 5.1 의 틱톡 재생기(tiktok.js)가 알아보는 칸을 함께 적는다.
+const tik51 = (id) => { const v = /^tt(\d{19})$/.exec(id)?.[1]; if (!v) return {}; const url = 'https://www.tiktok.com/@x/video/' + v; return { kind: 'tiktok', platform: 'tiktok', videoId: v, url, openUrl: url, site: 'TikTok', poster: '' } };
+const mk51 = (id, r, i, ti) => ({ id: r[0], start: r[1], end: r[2], hit: r[3], note: r[4], shape: GL.includes(r[5]) ? r[5] : GL[0], vertical: !!r[6], memo: '', whole: false, out: false, momentKey: 's-' + (id + '0000000').slice(0, 7) + String(i).padStart(2, '0'), videoTitle: ti[r[0]] || '', ...tik51(r[0]) });
 const fillOne = (t, B) => { const rows = B.B51[t.boardId] || []; t.moments.length = 0; for (let j = 0; j < rows.length; j++) t.moments.push(mk51(t.boardId, rows[j], j, B.TT51)); t.full = true };
 let bp = null;
 const boards51 = () => (bp ??= import('./boards51.js'));

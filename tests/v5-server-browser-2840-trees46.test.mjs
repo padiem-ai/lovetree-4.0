@@ -24,7 +24,7 @@ test('#3194 화면: 추천 트리 46 — 옛 11 의 이름·주인·캐릭터 �
     const neu = SITE.trees.slice(11).map((tr) => [!!tr.boardId, tr.n >= 3, tr.rich >= 1 && tr.rich <= tr.n, tr.moments.length === 3, tr.moments.every((m, i) => m.momentKey === keys(tr.boardId, i) && m.note !== undefined && m.videoTitle !== undefined), LEMONS.includes(tr.characterId) || tr.characterId === 'rewind', !!tr.name && !!tr.who]);
     return { n: SITE.trees.length, old, neu, rewind: SITE.trees.slice(11).filter((tr) => tr.characterId === 'rewind').length };
   });
-  assert.equal(got.n, 46, '추천 트리 46 — 옛 11 + 새 35');
+  assert.equal(got.n, 55, '추천 트리 55 — 옛 11 + 새 35 + 한 그루 칸의 예시 9');
   assert.deepEqual(got.old.map((o) => [o[0], o[1], o[2]]), [
     ['입덕까지 딱 10초', 'CORTIS', 'wave'], ['그래 인정. 30년 늦었다', '레오나르도 디카프리오', 'heart'], ['웃는 순간 끝났다', '리센느 원이', 'heart'],
     ['이 장면 때문에 밤샜다', '재혼 황후', 'sleep'], ['어제까지 이름도 몰랐는데', '에이티즈 여상', 'glasses'], ['웃으면 짐', '방탄소년단', 'laugh'],
@@ -33,7 +33,7 @@ test('#3194 화면: 추천 트리 46 — 옛 11 의 이름·주인·캐릭터 �
   ], '옛 11 의 이름·주인·캐릭터가 한 칸씩 밀리지 않는다');
   assert.ok(got.old.every((o) => o[3] === o[4] && o[5] && !o[6] && o[7]), '옛 11 은 순간이 이미 가득 차 있고 n 이 그 수와 같다');
   assert.ok(got.neu.every((x) => x.every(Boolean)), '새 35: 보드 · 순간 수 · 영상 수 · 미리보기 세 순간 · momentKey · 레몬 친구 — ' + JSON.stringify(got.neu.find((x) => !x.every(Boolean))));
-  assert.equal(got.rewind, 4, '토리(rewind) 자리 새 트리 4개: p2_atz4 · p2_sport · p2_bts6 · sc_flw');
+  assert.equal(got.rewind, 5, '토리(rewind) 자리 새 트리 5개: p2_atz4 · p2_sport · p2_bts6 · sc_flw · sc_lp');
   assert.deepEqual(g.errors, []);
   await g.ctx.close();
 });

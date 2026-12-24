@@ -1,18 +1,22 @@
-// 대문: 여섯 친구, 누군가의 트리(러브트리 추천), 오늘의 트리, 같이 놀아요, 내 순간 담기, 한 그루 여러 모습(gallery.js).
+// 대문(디자인 v7.12 limone/door.js): 일곱 친구, 누군가의 트리(추천), 오늘의 트리, 같이 놀아요, 내 순간 담기, 한 그루 여러 모습(gallery.js).
 // 손님의 첫 화면('/', host 에 front 표)과 놀이 메뉴('/door')가 이 파일 하나를 쓴다. 머리줄(#mast)과 놀이 목록(#friends)은 '/door' 에만 나온다.
 // 링크 칸과 [내 순간 담기] 는 사이트에 하나뿐인 담기 창을, 트리는 트리 페이지를, 놀이는 놀이판을 연다.
-import {buddies,buddyName} from '/v5/limone/data.js';
+import {buddies} from '/v5/limone/data.js';
 import {icon,esc,photo,lemon} from '/v5/limone/views/kit.js';
 import {sheet} from '/v5/limone/shapes.js';
 import {views,look,motion} from './shapes.js';
-import {gallery,plain} from './gallery.js';
+import {gallery,plain,starter as startCell,PICKS} from './gallery.js';
 import {catalog,land,stamp,origin,Arcade,MENU,menuName,descOf} from '/v5/limone/arcade.js';
 const host=document.getElementById('door'),root=host.attachShadow({mode:'open'});
 root.adoptedStyleSheets=[look,land,motion,await sheet('/v51/limone/door.css'),await sheet('/v51/limone/front51.css')];
-// 제목: 앞에 친구, 뒤에 레몬 점(디자인 122번)
-const FRUIT=(c,l)=>'<g transform="rotate(-24 20 22)"><path fill="'+c+'" d="M3 22c1.7-1 2.9-2.3 4.2-4.6C9.9 12.7 14.5 10 20 10s10.100 2.7 12.8 7.4c1.3 2.3 2.5 3.6 4.200 4.600-1.700 1-2.900 2.300-4.200 4.600C30.100 31.300 25.500 34 20 34S9.900 31.300 7.200 26.600C5.900 24.300 4.700 23 3 22Z"/></g><path fill="'+l+'" d="M20 10c.5-5.500 5.500-9 12-7.500C31 8 26 11.500 20 10Z"/>';
-const DOTS={lemon:['#ffd93b','#86bf5a'],sky:['#8fb8ff','#5fb98f'],orange:['#ffab4a','#86bf5a'],mint:['#5fd0bb','#3f9d7f'],lilac:['#b9a8ff','#86bf5a']};
-const ttl=(text,who,dot)=>'<i class="peek" aria-hidden="true">'+lemon(who)+'</i><b class="tx">'+esc(text.replace(/[.\u3002]$/,''))+'</b><i class="ldot" aria-hidden="true"><svg viewBox="0 0 40 40">'+FRUIT(...DOTS[dot])+'</svg></i>';
+// 제목: 앞에 친구, 뒤에 열매 점(디자인 122번)
+const FRUIT=(c,l)=>'<g transform="rotate(-24 20 22)"><path fill="'+c+'" d="M3 22c1.700-1 2.900-2.300 4.200-4.600C9.900 12.700 14.500 10 20 10s10.100 2.700 12.800 7.400c1.300 2.300 2.500 3.600 4.200 4.600-1.700 1-2.900 2.300-4.200 4.600C30.100 31.300 25.500 34 20 34S9.900 31.300 7.200 26.600C5.900 24.300 4.700 23 3 22Z"/><path d="M11 19.500c1.300-2.800 3.700-4.600 6.800-5.200" fill="none" stroke="#fff" stroke-opacity=".8" stroke-width="2.400" stroke-linecap="round"/></g><path fill="'+l+'" d="M20 10c.500-5.500 5.500-9 12-7.500C31 8 26 11.500 20 10Z"/>';
+const SLICE=(c,l)=>'<circle cx="20" cy="21" r="16" fill="'+c+'"/><circle cx="20" cy="21" r="12.800" fill="#fffdf6"/><g fill="'+c+'">'+[0,60,120,180,240,300].map(a=>'<path d="M20 19.400 16.300 12.300Q20 8.400 23.700 12.300Z" transform="rotate('+a+' 20 21)"/>').join('')+'</g><path fill="'+l+'" d="M27 6c1-4.500 5.500-7 11-5-1 4.800-5.500 7-11 5Z"/>';
+const BLOOM=(c,l)=>FRUIT(c,l)+'<g fill="#fff">'+[0,72,144,216,288].map(a=>'<ellipse cx="30" cy="25" rx="2.800" ry="4" transform="rotate('+a+' 30 29)"/>').join('')+'</g><circle cx="30" cy="29" r="2.200" fill="#ffc93c"/>';
+const DOTS={lemon:FRUIT('#ffd93b','#86bf5a'),orange:SLICE('#ffab4a','#86bf5a'),sky:FRUIT('#8fb8ff','#5fb98f'),mint:SLICE('#5fd0bb','#3f9d7f'),lilac:BLOOM('#b9a8ff','#86bf5a'),pink:BLOOM('#ff8fb1','#86bf5a'),lime:SLICE('#b7da4f','#5fa34a')};
+const ldot=k=>'<i class="ldot" aria-hidden="true"><svg viewBox="0 0 40 40">'+DOTS[k]+'</svg></i>',lem=i=>i===6?'<span class="lemon rewind" aria-hidden="true"></span>':lemon(i);      // 일곱째 또리는 그림이 따로 있다
+const ko=Lang.now==='ko',say=(fresh,old)=>T(ko?fresh:old);      // 새 글은 한국어 사전에만 있어 다른 말에서는 전의 글을 쓴다
+const ttl=(text,who,k)=>'<i class="peek" aria-hidden="true">'+lem(who)+'</i><b class="tx">'+esc(text.replace(/[.\u3002]$/,''))+'</b>'+ldot(k);
 // 화면 밖 그림은 가까이 갔을 때 부른다.
 const later=html=>html.replaceAll('<img ','<img loading="lazy" decoding="async" ');
 const home='/v51/';   // #3063 M1: 5.1 대문 로고도 /v51/ 로 돌아온다
@@ -23,40 +27,41 @@ root.innerHTML=`<div class="land">
 <aside id="progress" aria-label="${esc(T('goToScene'))}"></aside>
 <main>
  <section id="hello" class="dark"><div class="sky"></div>
-  <div class="intro"><div id="family"></div><h1>${esc(T('startWithAMomentYou'))}<span>.</span></h1>
+  <div class="intro"><div class="famBox"><div id="family"></div><p id="tapTip" role="status" hidden></p></div><h1>${esc(T('startWithAMomentYou'))}<span>.</span></h1>
    <form id="first"><input type="text" inputmode="url" placeholder="${esc(T('pasteAYoutubeLink'))}" aria-label="${esc(T('pasteAYoutubeLink'))}" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="pill primary">${esc(T('save'))}</button></form>
    <button class="chip" id="draftBack" hidden></button></div>
   <button class="circle" id="motion"></button>
   <button class="down" data-go="trees" aria-label="${esc(T('seeTheTrees'))}">${icon('down')}</button></section>
- <section id="trees" class="paper"><div class="poster"><h2 class="pick">${esc(T('lovetreePick'))}<span>.</span></h2><span class="sticker" aria-hidden="true">${lemon(1)}</span></div>
+ <section id="trees" class="paper"><div class="poster"><h2 lang="en">EVERY<br>MOMENT<br>MOVES${ldot('lemon')}</h2><span class="sticker" aria-hidden="true">${lem(1)}</span></div>
   <div class="shelf"><div class="shelfTop"><h3 class="ttl mid">${ttl(T('someonesTree'),3,'orange')}</h3><div class="arrows"><button class="circle" aria-label="${esc(T('previousTree'))}" data-slide="-1">${icon('left')}</button><button class="circle" aria-label="${esc(T('nextTree'))}" data-slide="1">${icon('right')}</button></div></div><div id="piles"></div></div></section>
- <section id="moment" class="dark"><div class="mHead"><h2 class="ttl">${ttl(T('saveTheMomentsThatMoved'),2,'sky')}</h2><p>${esc(T('andTheyConnectInto'))} <em>${esc(T('aStoryOfYourOwn'))}</em>${['ko','ja'].includes(Lang.now)?esc(T('sign')):''}</p></div><div class="stage"><div id="feature">
+ <section id="moment" class="dark"><div class="mHead"><h2 class="ttl">${ttl(say('door51_feel','saveTheMomentsThatMoved'),6,'sky')}</h2><p>${esc(say('door51_link','andTheyConnectInto'))} <em>${esc(T('aStoryOfYourOwn'))}</em>${['ko','ja'].includes(Lang.now)?esc(say('door51_sign','sign')):''}</p></div><div class="stage"><div id="feature">
    <div class="spread"><h3><button type="button" id="reelName"></button></h3><div class="arrows"><button class="circle" id="prior" aria-label="${esc(T('previousTree'))}">${icon('left')}</button><button class="circle" id="after" aria-label="${esc(T('nextTree2'))}">${icon('right')}</button></div></div>
    <div class="screen"></div><div id="filmFail" role="status" hidden><span></span><button type="button" class="chip"></button></div><div class="spread" id="reelRow"></div><p id="reelLine"></p>
    <div class="tools"><button class="pill primary" data-go="styles">${icon('plant')} ${esc(T('iWantToMakeOne'))}</button></div>
   </div><div id="growing"></div></div></section>
- <section id="plays" class="dark frontOnly"><h2 class="ttl">${ttl(T('door51_plays'),5,'mint')}</h2><div id="playGrid"></div><button type="button" class="pill" id="allPlays">${esc(T('door51_allPlays'))} ${icon('right')}</button></section>
+ <section id="plays" class="dark frontOnly"><h2 class="ttl">${ttl(T('door51_plays'),5,'mint')}</h2><div id="pboxRow"></div><div id="playGrid" class="cats"></div><button type="button" class="pill" id="allPlays">${esc(T('door51_allPlays'))} ${icon('right')}</button></section>
  <section id="friends" class="paper doorOnly"><div class="choose"><h2>${esc(T('doorPickTree'))}<span>?</span></h2></div>
   <button id="bigAdd" data-add-moment><div>${buddies.map((_,i)=>lemon(i)).join('')}</div><b>${esc(T('saveMyMoment'))} ${icon('plus')}</b></button><div id="filters"></div><div id="choices"></div>
   <button id="seeStyles" class="pill" data-go="styles">${esc(T('browseShapes'))} ${icon('down')}</button></section>
- <section id="styles" class="paper"><div class="frontOnly start"><h2 class="ttl">${ttl(T('saveMyMoment'),0,'lemon')}</h2><div id="starter"></div></div>
-  <div class="oneTree"><h2 class="ttl">${ttl(T('oneTreeManyLooks'),2,'lilac')}</h2><p class="say">${esc(T('door51_looksSay'))}</p><div id="shapeGrid"></div></div>
-  <footer><span>LoveTree <small>by Limone</small></span><a class="frontOnly old41" data-to41 href="/v41/" aria-label="${esc(T('to41goLabel'))}">${esc(T('to41go'))}</a><button data-go="hello">${esc(T('backToTop'))} ${icon('up')}</button></footer><slot name="foot"></slot></section>
+ <section id="styles" class="paper"><div class="choose frontOnly"><h2 class="ttl">${ttl(T('saveMyMoment'),0,'lemon')}</h2></div><div id="shelf" class="frontOnly"></div>
+  <div class="oneTree"><h2 class="ttl">${ttl(T('oneTreeManyLooks'),2,'lilac')}</h2><div id="shapeGrid"></div></div>
+  <footer><span>LoveTree <small>by Limone</small></span><a class="frontOnly old41" data-to41 href="/v41/" aria-label="${esc(T('to41goLabel'))}">${esc(T('to41go'))}</a><button type="button" data-notice>${esc(say('door51_notices','notices'))}</button><button data-go="hello">${esc(T('backToTop'))} ${icon('up')}</button></footer><slot name="foot"></slot></section>
 </main></div>`;
 const $=s=>root.querySelector(s),$$=s=>[...root.querySelectorAll(s)];
 // #3063 M0: 대문 머리줄(#mast, 놀이 메뉴 '/door' 에만 나온다)에 판 고르기(4.1 · 5 · 5.1)를 4.1 단추 옆에 붙인다. 맨 끝 줄의 4.1 글에는 붙이지 않는다.
 if(typeof Ver==='object'&&Ver)Ver.mount($('#mast'));
-const world=root.firstElementChild,sections=$$('section'),trees=SITE.trees;
+const world=root.firstElementChild,sections=$$('section'),trees=PICKS.map(i=>SITE.trees[i]);      // trees: 대문에 서는 차례. 여는 번호는 PICKS 에 있다
 const tree=(t,skin)=>({...asTree(t),skin,characterId:LEMONS.indexOf(t.characterId)});
 
 // ---------- 화면 옮기기 · 밝기 ----------
-const go=id=>$('#'+id).scrollIntoView({behavior:reduced()?'instant':'smooth',block:'start'});
+const go=async id=>{if(id==='styles')await showPlays().catch(()=>{});$('#'+id).scrollIntoView({behavior:reduced()?'instant':'smooth',block:'start'})};      // 위 칸이 늦게 차면 자리가 밀리므로 먼저 채운다
 const SPOT={hello:'start',trees:'someonesTree',moment:'todaysTree',plays:'door51_plays',friends:'plays',styles:'treeLooks'};
 // '/' 와 '/door' 는 나오는 장이 하나씩 다르다.
 let shown51=[];
 function dots(){
  shown51=sections.filter(s=>getComputedStyle(s).display!=='none');
- $('#progress').innerHTML=shown51.map(({id})=>'<button data-go="'+id+'" aria-label="'+esc(T(SPOT[id]))+'"></button>').join('');
+ // 디자인의 점은 여섯이고 첫 점은 숨은 칸의 것이라 둘째 점부터 켜진다('/' 에서만)
+ $('#progress').innerHTML=(host.classList.contains('front')?'<button data-go="hello" class="gone" tabindex="-1" aria-hidden="true"></button>':'')+shown51.map(({id})=>'<button data-go="'+id+'" aria-label="'+esc(T(SPOT[id]))+'"></button>').join('');
  $$('#progress button').forEach(b=>b.onclick=()=>go(b.dataset.go))
 }
 const pref=()=>({light:'light',dark:'night'})[readLocal('theme')]||'';
@@ -65,7 +70,7 @@ const lightAt=y=>pref()?pref()==='light':sections.some(s=>{const r=s.getBounding
 function sync(){
  if(host.hidden)return;
  let at=0;shown51.forEach((s,i)=>{if(s.getBoundingClientRect().top<innerHeight*.46)at=i});
- $$('#progress button').forEach((e,i)=>e.setAttribute('aria-current',at===i));
+ $$('#progress button:not(.gone)').forEach((e,i)=>e.setAttribute('aria-current',at===i));
  const day=lightAt(35),label=day?T('dark'):T('light');
  $('#mast').classList.toggle('light',day);$('#progress').classList.toggle('light',lightAt(innerHeight/2));
  if($('#mode').ariaLabel!==label){$('#mode').ariaLabel=label;$('#mode').innerHTML=icon(day?'moon':'sun')}
@@ -78,13 +83,20 @@ host.addEventListener('scroll',sync,{passive:true});addEventListener('resize',sy
 let still=reduced();
 function pause(v){still=v;world.classList.toggle('paused',v);world.classList.toggle('play',!v);$('#motion').innerHTML=icon(v?'play':'pause');$('#motion').ariaLabel=v?T('move'):T('pause')}
 $('#motion').onclick=()=>pause(!still);pause(still);
-$('#family').innerHTML=buddies.map(([name,color],i)=>'<button class="buddy" aria-label="'+esc(buddyName(i))+'" data-guide="'+i+'" style="--d:-'+i*.28+'s;--c:'+color+'">'+lemon(i)+'</button>').join('');
+// 화면에 서는 차례 · 색 · 입버릇 · 누르면 여는 놀이 분야는 디자인 자료(limone/friends.js)의 값이다.
+const FAMILY=[[3,'pangi','iSawThatSmile','#ffdbad','laugh'],[6,'tori','ohThisIsWhereI','#cedffd','back'],[2,'luna','justOneMoreForReal','#e3dbff','scene'],[4,'lime','waitTheLeftEyebrow','#ddefa1','quiz'],[5,'moni','myReplyIsThisScene','#bfece7','together'],[0,'remi','iPickThisYou','#ffeb97','together'],[1,'rosie','didItHitYouRight','#ffd4d7','crush']],HEX=new Map(FAMILY.map(f=>[f[0],f[3]]));
+$('#family').innerHTML=FAMILY.map(([i,name,line,hex,cat],n)=>'<button class="buddy" aria-label="'+esc(T(name)+' · '+T(line))+'" data-guide="'+i+'" data-cat="'+cat+'" style="--d:-'+n*.28+'s;--c:'+hex+'"><em aria-hidden="true"><b>'+esc(T(name))+'</b>'+esc(T(line))+'</em>'+lem(i)+'</button>').join('');
 $$('[data-guide]').forEach(b=>b.onclick=()=>{
- // 누르면 이름을 말하며 폴짝 뛰고, 그다음에 놀이 상자가 열린다.
- if(b.classList.contains('hi'))return;b.classList.add('hi');
+ // 누르면 이름과 입버릇을 말하며 폴짝 뛰고, 그다음에 그 친구의 놀이가 열린다.
+ if(b.classList.contains('hi'))return;b.classList.add('hi');$('#tapTip').hidden=true;
  const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;if(!calm)b.animate([{transform:'none'},{transform:'translateY(5px) scale(1.12,.86)',offset:.18},{transform:'translateY(-30px) scale(.95,1.08) rotate(-9deg)',offset:.48},{transform:'translateY(0) scale(1.1,.9)',offset:.76},{transform:'none'}],{duration:640,easing:'ease-out'});
- setTimeout(()=>{b.classList.remove('hi');Arcade.guide(+b.dataset.guide)},calm?400:820)
+ setTimeout(()=>{b.classList.remove('hi');if(!host.hidden&&!document.querySelector('dialog[open]'))LT.go('/play?c='+b.dataset.cat)},calm?700:1150)
 });
+// [눌러 보세요]: 이 브라우저에서 한 번 본 사람에게는 다시 뜨지 않는다.
+function hint(){
+ const p=$('#tapTip');if(!host.classList.contains('front')||readLocal('how.door')||!p.hidden)return;
+ const img=LT.el('img');img.alt='';img.src='/v5/lemon/'+(Brand.now||'wave')+'.png';p.replaceChildren(img,T('doorTap'));p.hidden=false;storeLocal('how.door','1')
+}
 // 배경의 카드: 천천히 흐른다. 손으로 끌 수 있고, 놓으면 그 자리에서 다시 흐른다. 누르면 그 트리로 간다.
 const sky=$('.sky'),tilt=[-8,9,12,5,-7,11,4,-10,7,-5,10,-9];
 const first=[[4,14],[74,8],[11,72],[73,70],[90,41],[-9,43],[46,86],[31,-7],[57,22],[22,40],[84,88],[63,-6]];
@@ -92,7 +104,7 @@ const first=[[4,14],[74,8],[11,72],[73,70],[90,41],[-9,43],[46,86],[31,-7],[57,2
 const small=matchMedia('(max-width:600px)');
 let cards=[];const float=()=>first.map(([x,y],i)=>{
  const t=trees[i%trees.length],el=LT.el('figure');
- el.innerHTML='<button aria-label="'+esc(LT.list(T('lovetreePick'),t.name))+'">'+photo(t.moments[Math.floor(i/trees.length)%t.moments.length],!small.matches)+'</button><figcaption aria-hidden="true"><b>'+esc(T('door51_pick'))+'</b>'+esc(t.name)+'</figcaption>';el.style.setProperty('--r',tilt[i]+'deg');sky.append(el);
+ el.innerHTML='<button aria-label="'+esc(LT.list(T('lovetreePick'),t.name))+'">'+photo(t.moments[0],!small.matches)+'</button>';el.style.setProperty('--r',tilt[i]+'deg');sky.append(el);
  const c={el,x:x/100,y:y/100,vx:0,vy:0,speed:.0062+(i%3)*.0024,phase:i*1.7,t:i,hold:false};
  el.onpointerdown=e=>{
    if(e.button)return;
@@ -126,7 +138,7 @@ function drift(now){
  }
  requestAnimationFrame(drift)
 }
-const openTree=(i,at=0)=>{plain();LT.go('/tree?g=s'+i,{at,play:true})};
+const openTree=(i,at=0)=>{plain();LT.go('/tree?g=s'+PICKS[i],{at,play:true})};      // i: 대문에 선 차례
 const field=$('#first input'),add=()=>{const url=field.value.trim();field.value='';Composer.open({url})};
 TikTok51.label(field);field.oninput=()=>{if(parseVideo(field.value)||TikTok51.parse(field.value))add()};
 $('#first').onsubmit=e=>{e.preventDefault();add()};
@@ -138,21 +150,22 @@ $('.logo').onclick=e=>{e.preventDefault();go('hello')};
 
 // ---------- 누군가의 트리 ----------
 const stack=t=>{const n=t.moments.length;return '<span class="stack">'+[2,1,0].map(i=>photo(t.moments[i%n],true)).join('')+'</span>'};
-const piles=()=>{$('#piles').innerHTML=trees.map((t,i)=>{const n=Math.max(0,LEMONS.indexOf(t.characterId));return '<button data-tree="'+i+'" class="pile" data-example="1">'+later(stack(t))+'<em class="rec" style="--c:'+buddies[n][1]+'">'+lemon(n)+esc(T('door51_pick'))+'</em><b>'+esc(t.name)+'</b><small>'+esc(LT.list(t.who,T('treeCount',t.n||t.moments.length)))+'</small></button>'}).join('');
+const piles=()=>{$('#piles').innerHTML=trees.map((t,i)=>{const n=t.characterId==='rewind'?6:Math.max(0,LEMONS.indexOf(t.characterId));return '<button data-tree="'+i+'" class="pile" data-example="1">'+later(stack(t))+'<em class="rec" style="--c:'+HEX.get(n)+'">'+lem(n)+'<span>'+esc(T('door51_pick'))+'</span></em><b>'+esc(t.name)+'</b><small>'+esc(t.who)+'<i>'+(t.who?' · ':'')+esc(T('momentsN',t.n||t.moments.length))+'</i></small></button>'}).join('');
 $$('[data-tree]').forEach(b=>b.onclick=()=>openTree(+b.dataset.tree))};
 $$('[data-slide]').forEach(b=>b.onclick=()=>$('#piles').scrollBy({left:+b.dataset.slide*$('#piles').clientWidth*.79,behavior:'smooth'}));
 
-// ---------- 오늘의 트리: 재생기가 다 보일 때만 튼다(소리 없이, 하나만) ----------
+// ---------- 오늘의 트리: 재생기가 다 보일 때만 저절로 튼다(소리 없이, 하나만). 자료 아끼기나 움직임 줄이기를 켠 사람에게는 저절로 틀지 않고, 그림이나 [소리 켜기]를 누르면 튼다 ----------
+let asked=false;const thrift=()=>reduced()||navigator.connection?.saveData===true||matchMedia('(prefers-reduced-data:reduce)').matches,may=()=>asked||!thrift();
 // 친구가 서로 다른 추천 트리 다섯이 차례로 나오고, 트리가 바뀌면 모양도 바뀐다.
 const five=(()=>{const had=new Set(),out=[];trees.forEach((t,i)=>{if(out.length<5&&!had.has(t.characterId)){had.add(t.characterId);out.push(i)}});return out})(),LOOKS=['bloom','mind','lp','index'];
 let slow=0,cur=0,at=0,seen=false,film=null,awake=false,sound=false,bad=0;
 const slot=$('#feature .screen'),today=()=>trees[five[cur]];
 function reel(i,n=0,play=true){
  cur=(i+five.length)%five.length;at=n;
- const t=today(),m=t.moments[at];slot.style.backgroundImage='url("https://i.ytimg.com/vi/'+encodeURIComponent(m.id)+'/hqdefault.jpg")';
- $('#reelName').innerHTML='<em class="rec">'+esc(T('door51_pick'))+'</em><span>'+esc(t.name)+'</span>'+icon('out');$('#reelName').ariaLabel=T('door51_open',{x:t.name});$('#reelLine').textContent=LT.line(m);
+ const t=today(),m=t.moments[at];slot.style.backgroundImage=TikTok51.is(m)?'':'url("https://i.ytimg.com/vi/'+encodeURIComponent(m.id)+'/hqdefault.jpg")';
+ $('#reelName').textContent=t.name;$('#reelName').ariaLabel=T('door51_open',{x:t.name});$('#reelLine').textContent=LT.line(m);
  $('#reelRow').innerHTML='<span>'+stamp(m.start)+' – '+stamp(m.end)+'</span><button class="chip" id="sound">'+(sound?T('mute'):T('soundOn'))+'</button>'+origin(m);
- $('#sound').onclick=()=>{sound=!sound;film?.sound(sound);$('#sound').textContent=sound?T('mute'):T('soundOn')};
+ $('#sound').onclick=()=>{sound=!sound;if(sound&&!may()){asked=true;wake()}film?.sound(sound);$('#sound').textContent=sound?T('mute'):T('soundOn')};
  grow();if(awake&&play)start()
 }
 // 큰 나무 자리: 트리마다 새 칸에 그린다(앞 모양의 자국이 남지 않게). 마인드맵은 제 칸의 크기를 재서 그리므로 높이가 정해진 칸을 준다.
@@ -164,20 +177,21 @@ function grow(){
  wide=room.clientWidth;grown.el.classList.toggle('calm',same);
  views[skin](grown.el,Object.assign(grown.tree,tree(t,skin)),{selected:at,onPick:k=>reel(cur,k),hold(){}})
 }
-new IntersectionObserver((entries,me)=>{if(entries.some(e=>e.isIntersecting)&&!near){near=true;me.disconnect();grow()}},{root:host,rootMargin:'400px'}).observe($('#growing'));
+new IntersectionObserver((entries,me)=>{if(entries.some(e=>e.isIntersecting)&&!near){near=true;me.disconnect();void Promise.all(five.map(i=>Data51.full('s'+PICKS[i]))).catch(()=>{}).then(()=>grow())}},{root:host,rootMargin:'400px'}).observe($('#growing'));
 new ResizeObserver(()=>{const w=$('#growing').clientWidth;if(near&&w&&Math.abs(w-wide)>8){grown=null;grow()}}).observe($('#growing'));
 function start(){
  film??=makePlayer(slot,{quiet:()=>!sound,state(){},tick(){bad=0},end:next,fail(){film.drop();if(++bad<5&&awake)next();else stuck(true)}});
  stuck(false);film.play(today().moments[at]);
  // 재생기 자체를 못 받아 왔을 때도 검은 칸만 두지 않는다.
- clearTimeout(slow);if(!window.YT?.Player)slow=setTimeout(()=>{if(awake&&!window.YT?.Player){film.drop();stuck(true)}},8000)
+ clearTimeout(slow);if(!window.YT?.Player&&!TikTok51.is(today().moments[at]))slow=setTimeout(()=>{if(awake&&!window.YT?.Player){film.drop();stuck(true)}},8000)
 }
 // 여러 편이 잇따라 안 나오면 그대로 알리고 다시 틀 수 있게 한다.
 function stuck(v){$('#filmFail').hidden=!v;if(v){$('#filmFail span').textContent=T('door51_film');const b=$('#filmFail button');b.textContent=T('loadFailedRetry');b.onclick=()=>{bad=0;if(!window.YT?.Player){const s=LT.el('script');s.src='https://www.youtube.com/iframe_api';document.head.append(s)}start()}}}
 function next(){if(at+1<today().moments.length)reel(cur,at+1);else reel(cur+1)}
 $('#prior').onclick=()=>reel(cur-1);$('#after').onclick=()=>reel(cur+1);$('#reelName').onclick=()=>openTree(five[cur],at);
 const free=()=>!host.hidden&&!Composer.on&&!Arcade.on&&!document.hidden&&!document.querySelector('dialog[open]');
-function wake(){if(awake||!seen||!free())return;awake=true;if(film?.on&&film.ready)film.resume();else start()}
+slot.onclick=()=>{if(!awake&&!may()){asked=true;wake()}};
+function wake(){if(awake||!seen||!free()||!may())return;awake=true;if(film?.on&&film.ready)film.resume();else start()}
 function rest(){awake=false;film?.pause()}
 // 위쪽 메뉴에 가려지지 않고 다 보일 때만 튼다. 기록 여러 개가 한 콜백에 묶여 올 수 있으니 마지막(지금) 기록으로 본다.
 new IntersectionObserver(entries=>{seen=entries[entries.length-1].intersectionRatio>=.9;if(seen)wake();else rest()},{root:host,rootMargin:'-66px 0px 0px 0px',threshold:[0,.5,.9,1]}).observe(slot);
@@ -203,28 +217,22 @@ function filter(id='전체'){
  $$('#choices button.choice').forEach(b=>b.onclick=()=>Arcade.open(b.dataset.game));
  $$('#choices .makePlus').forEach(b=>b.onclick=e=>{e.stopPropagation();Arcade.make(b.dataset.make)})
 }
-// 같이 놀아요(대문): 분류마다 놀이 하나. 누르면 지금 있는 놀이판이 바로 열린다. 그림은 그 놀이의 예시 장면이다.
-function playCards(){
- const clips=new Map(Arcade.examples().map(x=>[x.id,x.clip]));
- $('#playGrid').innerHTML=MENU.map(([k,key,ids])=>{
-  const g=catalog.get(ids.find(id=>catalog.has(id)));if(!g)return '';const c=clips.get(g.id);
-  return '<button type="button" class="playCard" data-game="'+g.id+'" style="--c:'+g.color+'"><span class="pic">'+(c?later(photo(c,true)):'')+lemon(g.characterId)+'</span><small class="kind">'+esc(catName(k,key))+'</small><b>'+esc(menuName(g))+'</b><small>'+esc(descOf(g))+'</small>'+(played[g.id]?'<small class="played">'+esc(T('playedN',{n:played[g.id]}))+'</small>':'')+'</button>'}).join('');
- $$('.playCard').forEach(b=>b.onclick=()=>Arcade.open(b.dataset.game))
-}
+// 같이 놀아요(대문): 놀이 상자 일곱과 분류마다 놀이 하나. 놀이 화면과 같은 부품(playcard.js)이고, 가까이 갔을 때 받는다.
+let playsUp=null;
+const showPlays=()=>host.classList.contains('front')?playsUp??=import('./playcard.js').then(m=>{
+ const g=$('#playGrid'),tone=()=>{g.dataset.theme=$('#pboxRow').dataset.theme=document.documentElement.dataset.theme==='light'?'light':'dark'};tone();new MutationObserver(tone).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+ $('#pboxRow').replaceChildren(m.boxes());g.replaceChildren(...m.cards(m.cats.map(c=>c.ids[0])).map(c=>{const s=LT.el('section');s.append(c);return s}))
+},e=>{playsUp=null;throw e}):Promise.resolve();
+new IntersectionObserver(l=>{if(l.some(e=>e.isIntersecting))showPlays().catch(()=>{})},{root:host,rootMargin:'700px'}).observe($('#plays'));
 $('#allPlays').onclick=()=>LT.go('/play');
-function loadPlayed(){Promise.resolve(typeof account==='object'&&account.playCounts?account.playCounts():null).then(got=>{const next={};for(const row of (got&&got.games)||[])if(row&&row.game)next[row.game]=row.total;played=next;if(!host.hidden){filter(shown);playCards()}}).catch(()=>{})}
+function loadPlayed(){Promise.resolve(typeof account==='object'&&account.playCounts?account.playCounts():null).then(got=>{const next={};for(const row of (got&&got.games)||[])if(row&&row.game)next[row.game]=row.total;played=next;if(!host.hidden)filter(shown)}).catch(()=>{})}
 $$('[data-add-moment]').forEach(b=>b.onclick=()=>Composer.open());
-$$('[data-go]').forEach(b=>b.onclick=()=>go(b.dataset.go));
+$$('[data-go]').forEach(b=>b.onclick=()=>void go(b.dataset.go));$('[data-notice]').onclick=()=>Mine.open('notice');
 
-// ---------- 내 순간 담기: 빈 칸 하나에서 시작한다. 담아 둔 것이 있으면 그 옆에 선다 ----------
-function starter(){
- const t=Store.draft();
- $('#starter').innerHTML='<button type="button" class="blank"><i>'+icon('plus')+'</i><b>'+esc(T('pasteLink'))+'</b></button>'+(t?'<button type="button" class="kept">'+later(stack(t))+'<b>'+esc(t.name)+'</b><small>'+esc(T('savedMoments')+' '+t.moments.length)+'</small></button>':'');
- $('#starter .blank').onclick=()=>Composer.open();if(t)$('#starter .kept').onclick=()=>LT.go('/new')
-}
 // 처음 열릴 때 한 번 짓는다. 다른 화면으로 바로 들어온 사람은 대문의 그림을 받지 않는다.
 let built=false;
-function build(){if(built)return;built=true;cards=float();piles();filter();playCards();gallery($('#shapeGrid'),host);loadPlayed()}
+let cell=null;
+function build(){if(built)return;built=true;cards=float();piles();filter();gallery($('#shapeGrid'),host);cell=startCell($('#shelf'))}
 
 requestAnimationFrame(drift);
 // #3000: 대문(그림자 안)의 언어 단추와 4.1 링크 주소를 이어 준다.
@@ -235,8 +243,7 @@ globalThis.Door={go,rest,wake,
  news(n){const b=$('#bell');b.hidden=!Store.nick;b.lastChild.hidden=!n;b.lastChild.textContent=n>99?'99+':n},
  show(id,tab){if(tab)filter(tab);requestAnimationFrame(()=>$('#'+id).scrollIntoView({block:'start'}))},
  draw(){
-   if(built)loadPlayed();
-   build();dots();plain();starter();
+   build();dots();plain();cell();hint();if(!host.classList.contains('front'))loadPlayed();      // 놀이 수는 놀이 목록이 있는 '/door' 에서만 읽는다
    const foot=document.getElementById('myDataFoot');if(foot&&!Store.nick&&foot.parentNode!==host){foot.slot='foot';host.append(foot)}      // 약관 · 처리방침 · 의견: 손님 첫 화면의 맨 아래
    const t=Store.draft();$('#draftBack').hidden=!t;if(t)$('#draftBack').textContent=T('savedMoments')+' '+t.moments.length+' ›';
    // #3073: 좁은 머리줄에서는 로그인(내 공간) 단추를 사람 그림만으로 보인다(여섯 말이 같은 모양) — 글은 읽기 이름으로 남긴다. #3076 /v5/ 고침을 5.1 에 맞춤.
