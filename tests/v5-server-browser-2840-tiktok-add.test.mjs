@@ -28,8 +28,8 @@ async function info(ctx, plan = {}) {
   });
   return log;
 }
-async function open(t, width = 1366, trees = null, plan) {
-  const server = await startV5Server({ root: SITE }), browser = await launchV5BrowserWithYouTubeFake(() => chromium.launch({ headless: true }));
+async function open(t, width = 1366, trees = null, plan, more = {}) {
+  const server = await startV5Server({ root: SITE, ...more }), browser = await launchV5BrowserWithYouTubeFake(() => chromium.launch({ headless: true }));
   t.after(async () => { await browser.close(); await server.close(); });
   if (trees) assert.equal((await server.repo.commit({ productId: 'lovetree', subjectId: 'subject-a', doc: { version: 1, prefs: {}, trees }, expectedRevision: 0, clientKey: 'tik-seed', requestHash: 'tik-seed' })).status, 'saved');
   const d = await device(browser, server.origin, { width }); d.tt = await installTikTokFake(d.ctx, PNG); d.info = await info(d.ctx, plan); return { server, browser, d, p: d.p };
@@ -98,10 +98,13 @@ test('#791 북마크: 틱톡도 하나씩 차례로 물어 담고, 횟수에 걸
 
 test('#791 둘러보기와 러비 화면: 틱톡만 있는 트리도 빠지지 않고 유튜브 그림 주소로 깨지지 않는다', SKIP(60000), async (t) => {
   const moments = [1, 2].map((n, i) => row('tk-' + n + '-000001', i ? 'tk-1-000001' : null, { url: ttUrl(TT(n)), platform: 'tiktok', videoId: TT(n), mediaMetadata: { title: '틱톡 ' + n, vertical: true, thumbnail: THUMB + n + '.jpg' } }));
-  const { server, browser, d, p } = await open(t, 1366, [{ id: 'tik-tree-01', subject: '틱톡', title: '틱톡만 있는 트리', openView: 'book', coverMomentId: 'tk-1-000001', coverDesign: '', inbox: false, createdAt: stamp, updatedAt: stamp, moments }]);
+  const { server, browser, d, p } = await open(t, 1366, [{ id: 'tik-tree-01', subject: '틱톡', title: '틱톡만 있는 트리', openView: 'book', coverMomentId: 'tk-1-000001', coverDesign: '', inbox: false, createdAt: stamp, updatedAt: stamp, moments: moments.map((m) => ({ ...m, startSeconds: 10, endSeconds: 40 })) }], undefined, { realFeed: true });
   await server.publish({ treeId: 'tik-tree-01' }); const bad = []; p.on('request', (r) => { if (/ytimg\.com\/vi\/(n0|undefined|\/)/.test(r.url())) bad.push(r.url()); });
   await up(d, '/v51/space'); const got = await p.evaluate(async () => { await Safe.ready(); const r = await Pool.shares({ sort: 'latest' }); return r.rows.map((x) => [x.name, x.moments[0].kind, x.moments[0].poster]); }); assert.deepEqual(got, [['틱톡만 있는 트리', 'tiktok', THUMB + '1.jpg']]);
   await up(d, '/v51/trees'); await p.getByText('틱톡만 있는 트리').first().waitFor({ timeout: 15000 }); const e = await device(browser, server.origin, { width: 390, as: 'subject-b' }); await installTikTokFake(e.ctx, PNG); await up(e, '/v51/lovee?n=tester_a'); await until(e.p, (u) => [...document.querySelectorAll('#loveePage img')].some((i) => i.src.startsWith(u)), THUMB);
+  // 운영과 같은 공개 순간 목록에서도 빠지지 않고, 넘겨 보기는 그림에서 기다리다 누르면 정한 초부터 튼다
+  await up(e, '/v51/moments'); await until(e.p, (u) => [...document.querySelectorAll('#momentsPage img, #moments img, main img')].some((i) => i.src.startsWith(u)), THUMB, 15000);
+  const asked = await installTikTokFake(e.ctx, PNG); await up(e, '/v51/reel'); await e.p.locator('#rlSlot .bpStill').waitFor({ timeout: 15000 }); assert.equal(asked.length, 0); await e.p.locator('#rlSlot .bpStill').click(); await until(e.p, () => Reel.film.playing() && Reel.film.time >= 10); assert.equal(asked.length, 1);
   assert.deepEqual([bad, d.tt.length, d.errors, e.errors], [[], 0, [], []]);
 });
 

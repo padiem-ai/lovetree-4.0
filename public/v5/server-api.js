@@ -715,7 +715,9 @@ const ServerApi=(()=>{
    for(const it of Array.isArray(got?.items)?got.items:[]){
     if(!SHARE.test(it?.shareId||''))continue;
     const videoId=typeof it.videoId==='string'&&/^[\w-]{11}$/.test(it.videoId)?it.videoId:'';
-    if(!videoId&&!it.kind)continue;
+    // #791: 공개 순간 목록은 종류를 적지 않는다. 5.1 은 주소가 틱톡이면 틱톡 순간으로 알아본다.
+    const type=it.kind||(!videoId&&FIVE_ONE()&&isTik(it)?'tiktok':'');
+    if(!videoId&&!type)continue;
     const s=Number.isInteger(it.startSeconds)?it.startSeconds:null,en=Number.isInteger(it.endSeconds)?it.endSeconds:null;
     const whole=s===null&&en===null,start=whole?0:s??0,end=whole?0:(en!==null&&en>start?en:start+60);
     if(!trees.has(it.shareId))trees.set(it.shareId,{key:it.shareId,name:cut(it.treeTitle,64)||T('lovetree'),kind:'basic',skin:'mind',who:it.owner?.handle||'',mine:false,characterId:LEMONS[0],loose:[],moments:[]});
@@ -726,7 +728,7 @@ const ServerApi=(()=>{
      // #3115: 공개 목록에 유튜브가 아닌 순간이 오면 종류·주소·그림을 그대로 살려 카드에 싣는다(주소가 비면 글 순간으로).
      const raw=typeof it.url==='string'?it.url.trim():'';
      const safe=raw&&/^https?:\/\//i.test(raw)&&new URL(raw,'https://lovetree.invalid').pathname.startsWith('/api/media/')===false?raw:'';
-     const kind=String(it.kind||'text'),thumb=typeof it.thumbnail==='string'&&/^https?:\/\//i.test(it.thumbnail)?it.thumbnail:'';
+     const kind=String(type||'text'),thumb=typeof it.thumbnail==='string'&&/^https?:\/\//i.test(it.thumbnail)?it.thumbnail:'';
      tree.moments.push({momentKey:String(it.id),id:syntheticId(String(it.id)),kind,url:safe,openUrl:safe,site:(()=>{try{return new URL(safe).hostname.replace(/^www\./,'')}catch{return ''}})(),poster:thumb,start:0,hit:0,end:0,whole:true,out:false,note:cut(it.note,160),memo:'',shape:'',vertical:false,videoTitle:cut(it.title,64),comments:0,likes:0,liked:false,keywords,
       ...(kind==='tiktok'&&FIVE_ONE()?{...rangeOf(it,{}),videoId:tiktokIdOf(it),vertical:true}:{})})
     }
