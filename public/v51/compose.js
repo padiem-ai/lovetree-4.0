@@ -477,7 +477,8 @@ function layout(){
    box($('writer'),bx,H*.015,W-bx-(land?14:gap),H*.97)
  }
 }
-window.addEventListener('resize',()=>layout());
+// 자판이 올라와 화면이 줄면 쓰던 칸이 보이게 굴린다(아래에 붙어 있는 [담기]에 가리지 않게).
+window.addEventListener('resize',()=>{layout();const a=document.activeElement;if(mode==='write'&&a&&$('writer').contains(a)&&a.matches('input,textarea'))requestAnimationFrame(()=>a.scrollIntoView({block:'nearest'}))});
 new MutationObserver(()=>layout()).observe($('screen'),{attributes:true,attributeFilter:['class']});
 // 쇼츠는 고르는 동안 화면 높이의 7할, 적는 동안에는 쓰는 칸에 자리를 내준다.
 new MutationObserver(()=>layout()).observe($('detail'),{attributes:true,attributeFilter:['hidden']});
