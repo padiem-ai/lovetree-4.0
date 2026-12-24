@@ -152,7 +152,7 @@ test('#3063 v51 배치 2: 좁은 트리 — 댓글 칸 120px 이상 · 반복·�
   const own = await device(browser, server.origin, { width: 390 }), { p } = own;
   await layOpen(own, key);
   await p.locator('#seeMenu').click();
-  assert.deepEqual(await items(p), ['순간 고치기', '다른 트리로 옮기기', '지우기', '반복:true:✓', '섞기:false:'], '주인의 [더보기]');
+  assert.deepEqual(await items(p), ['언제 · 누구', '순간 고치기', '다른 트리로 옮기기', '지우기', '반복:true:✓', '섞기:false:'], '주인의 [더보기]');
   await p.locator('#momentMenu button', { hasText: '섞기' }).click();
   await p.locator('#seeMenu').click();
   assert.ok((await items(p)).includes('섞기:true:✓'), '켜진 것이 메뉴 안에서 보이고 읽힌다');
