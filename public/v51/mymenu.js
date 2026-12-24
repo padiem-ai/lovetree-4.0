@@ -102,6 +102,8 @@ const Mine=(()=>{
    };
    void fill();return [c,el('p','sfHint',T('sentLinksSay'))]
   },
+  // #3213 약관과 정책: 쪽의 모양은 디자인 v7.12 의 policy.js 그대로다. 글은 지금 쓰는 이용약관과 개인정보 처리방침으로 이어 준다(디자인의 글은 초안이라 옮기지 않았다).
+  policy(){const go=(key,href)=>{const a=el('a','mnLi');a.append(el('span','',T(key)));a.href=href;a.target='_blank';a.rel='noopener';return a};return [card(go('md_terms',MyData.links.terms),go('md_privacy',MyData.links.privacy))]},
   notice(){const c=card();Notices.fill(c);return [c]},
   use(){const count=rows=>T('useCount',{n:rows.flatMap(g=>g.ids).length});return [card(press('mnLi mnGuide',T('gd_open'),()=>{shut();Guide51.open()})),el('h3','mnG',T('useBasic')),card(...['useSave','useBring','useSee','useLook','useFeel','useShare','useAsk','useSafe','useMe'].map((said,i)=>{const k=said+'T';const x=el('details','mnFold'),s=el('summary'),ol=el('ol');s.append(el('b','',T(k)));ol.append(...T(said).split('|').map(t=>el('li','',t)));x.name='mnUse';x.open=!i;x.append(s,ol);return x})),el('h3','mnG',T('useMore')),card(li(T('plays'),count(plays()),'usePlay'),li(T('useShapeT'),count(shapes()),'useShape'))]},
   // 놀이는 읽는 것보다 해 보는 것이 빠르다: 이름과 한 줄, 누르면 바로 열린다.
@@ -114,7 +116,7 @@ const Mine=(()=>{
       if(on)return;b.setAttribute('aria-expanded','true');o.replaceChildren(...how(id).split('|').map(t=>el('li','',t)));o.hidden=false;o.scrollIntoView({block:'nearest'})});b.dataset.shape=id;b.setAttribute('aria-expanded','false');b.setAttribute('aria-controls',o.id);return b}));
     c.append(w,o);return [el('h3','mnG',GROUP_NAME[g.k]),c]})}
  };
- const NAMES={main:'myMenu',lang:'language',blocks:'sfBlockedTitle',sent:'sentLinks',notice:'notices',use:'howTo',usePlay:'plays',useShape:'useShapeT'};
+ const NAMES={main:'myMenu',lang:'language',blocks:'sfBlockedTitle',sent:'sentLinks',notice:'notices',use:'howTo',usePlay:'plays',useShape:'useShapeT',policy:'hb_policy'};
  // #3063: 언어를 바꿔 화면을 다시 그린 뒤에도 내 메뉴를 열어 둔 채 그 자리로 돌아온다.
  const KEEP='lt51.mine';
  const keep=k=>{try{sessionStorage.setItem(KEEP,JSON.stringify({page:k,scroll:d.scrollTop}))}catch{}};
@@ -125,8 +127,8 @@ const Mine=(()=>{
    const body=el('div','mnBody');body.append(...(page?page():[]));d.replaceChildren(head,body);d.scrollTop=scroll||0;
    if(d.open)(from&&body.querySelector('[data-to='+from+']')||back||x).focus()
  }
- // #3184: AI 창의 아래 줄에서 사용법 · 새 소식을 바로 연다. 이 둘은 손님도 본다.
- const GUEST=['use','notice'];
+ // #3184: AI 창의 아래 줄에서 사용법 · 새 소식을 바로 연다. 사용법 · 새 소식 · 약관과 정책은 손님도 본다.
+ const GUEST=['use','notice','policy'];
  function open(k){
    const page=typeof k==='string'?k:'main';
    if(!Store.nick&&!GUEST.includes(page))return LT.login();
