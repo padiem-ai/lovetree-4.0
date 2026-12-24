@@ -34,7 +34,7 @@ const Find=(()=>{
        if(Store.nick!==nick||globalThis.Ask51?.stale){wipe();return}      // 다른 탭에서 회원이 바뀌었다
        const own=new Set((await Promise.all(Store.trees.map(t=>account.treeShare(t.key).catch(()=>'')))).filter(Boolean)),keys=new Set(Store.trees.flatMap(t=>t.moments.map(m=>m.momentKey)));
        if(!here())return;
-       const res=await fetch('/api/public/moment-search',{method:'POST',credentials:'same-origin',signal:c.signal,headers:{accept:'application/json','content-type':'application/json'},body:JSON.stringify({words:[...new Set(said.split(/\s+/))].slice(0,8)})});
+       const res=await ServerApi.patient(()=>fetch('/api/public/moment-search',{method:'POST',credentials:'same-origin',signal:c.signal,headers:{accept:'application/json','content-type':'application/json'},body:JSON.stringify({words:[...new Set(said.split(/\s+/))].slice(0,8)})}));      // 찾기는 POST 지만 읽기다
        if(!res.ok)throw new Error('search');const data=await res.json();if(!Array.isArray(data?.items))throw new Error('search');
        if(!here())return;far.rows=data.items.map(row).filter(x=>x&&!own.has(x.t.key)&&!keys.has(x.m.momentKey));seek();
        // 이름이 맞은 공개 트리는 둘러보기 자료에 없을 수 있다(사람마다 한 그루만 온다). 그 트리의 공개 순간을 읽어 [트리] 칸에도 보인다.

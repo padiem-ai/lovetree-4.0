@@ -56,13 +56,25 @@ const ServerApi=(()=>{
   refreshing??=fetch('/auth/refresh',{method:'POST',credentials:'same-origin'}).then(r=>r.ok).catch(()=>false).finally(()=>{refreshing=null});
   return refreshing;
  }
+ // #3135: 5.1 의 읽기가 '지금 붐빈다'(503 server_busy)는 답을 받으면, 서버가 알려 준 만큼(조금씩 다르게) 기다렸다가 저절로 한 번만 다시 묻는다.
+ // 쓰기에는 쓰지 않는다. 기다리는 동안 다른 화면으로 갔으면 다시 묻지 않는다.
+ const spot=()=>String(location.pathname||'').replace(/\/+$/,'')+(String(location.search||'').match(/[?&](?:t|g|n|b|play)=[^&]*/g)||[]).join('');
+ async function patient(send){
+  const from=spot(),res=await send();
+  if(!FIVE_ONE()||res.status!==503||typeof res.clone!=='function')return res;
+  const error=(await res.clone().json().catch(()=>null))?.error;
+  if(error?.code!=='server_busy')return res;
+  const seconds=Math.min(10,Math.max(1,Number(res.headers.get('retry-after'))||Number(error.retryAfterSeconds)||3));
+  await new Promise(done=>setTimeout(done,seconds*1000*(1+Math.random()*.5)));
+  return spot()===from?send():res;
+ }
  async function http(path,{method='GET',body,retry=true,headers={},silent=false}={}){
   // #3182: 5.1 은 처음 담거나 쓰기 전에 약관 동의를 한 번 묻는다(/v51/agree.js). 5 에는 Agree 가 없어 그대로 지나간다.
   if(globalThis.Agree&&!await globalThis.Agree.gate(path,{method,body,silent}))throw Object.assign(fail(503),{code:'agreement_needed'});
   const init={method,credentials:'same-origin',headers:{accept:'application/json',...headers}};
   if(body!==undefined){init.headers['content-type']='application/json';init.body=JSON.stringify(body)}
   let res;
-  try{res=await fetch(path,init)}catch{throw fail(503)}
+  try{res=method==='GET'?await patient(()=>fetch(path,init)):await fetch(path,init)}catch{throw fail(503)}
   // 4.1 과 같이: 접속 열쇠가 끝났으면 한 번만 새로 받아 다시 묻는다.
   if(res.status===401&&retry&&path.startsWith('/api/')&&await refresh())return http(path,{method,body,retry:false,headers,silent});
   const type=res.headers.get('content-type')||'';
@@ -876,6 +888,8 @@ const ServerApi=(()=>{
  async function comments(p){
   if(me)await ready();
   const shareId=await shareFor(p.treeKey);
+  // 내 공개 주소를 읽지 못한 것이면 댓글이 없는 것이 아니다(#3135).
+  if(!shareId&&!shares&&FIVE_ONE()&&(doc?.trees||[]).some(t=>t.id===p.treeKey))throw fail(503);
   if(!shareId)return [];
   const q=p.includeDeleted===true?'?includeDeleted=1':'';
   const got=await http('/api/community/shares/'+encodeURIComponent(shareId)+'/moments/'+encodeURIComponent(p.momentKey)+'/comments'+q);
@@ -1763,7 +1777,7 @@ const ServerApi=(()=>{
   for(const [k,m] of Object.entries(e?.moments||{}))if(out&&Number.isFinite(m?.put)){out.moments??={};out.moments[k]={...out.moments[k],put:m.put}}
   return out
  }
- return Object.freeze({call,probe,momentStats,treeMoments,agreement,agree,tasteNow,changeTaste,shelfOrder,saveShelfOrder,back,mode:()=>mode,subject:()=>doc?.subject||'',record,editRecord,removeRecord,trashList,trashAction,sweepTrash,treeTies,extrasNow,cachedExtras,trouble:()=>trouble,notifySanction,readTreeExtras,saveTreeExtras,importLocalExtras,readExtras,saveExtras,saveExtrasStrict,
+ return Object.freeze({call,probe,patient,momentStats,treeMoments,agreement,agree,tasteNow,changeTaste,shelfOrder,saveShelfOrder,back,mode:()=>mode,subject:()=>doc?.subject||'',record,editRecord,removeRecord,trashList,trashAction,sweepTrash,treeTies,extrasNow,cachedExtras,trouble:()=>trouble,notifySanction,readTreeExtras,saveTreeExtras,importLocalExtras,readExtras,saveExtras,saveExtrasStrict,
   savePlayFull,playCounts,countPlay,room,roomPeek,shareState,saveShareState,shareTree,shareOf,savePlayVisibility,revokeShare,listMyShares,treeVisibilityAll,getTreeVisibility,setTreeVisibility,
 discoverList,discoverRead,discoverCreate,discoverUpdate,discoverRemove,discoverReact,handleInfo,setHandle,
   discoveries,discovery,saveDiscovery,removeDiscovery,reactDiscovery,discoveryCountries,

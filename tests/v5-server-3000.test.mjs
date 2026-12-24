@@ -163,10 +163,11 @@ async function feedOf(pathname, { count = 12, old = false, busy = false, gone = 
   const stat = (id) => [{ momentId: 'm-' + id, hearts: Number(id.slice(4)) + 1, comments: 2, hearted: false }];
   const all = Array.from({ length: count }, (_, i) => idOf(i));
   b.context.location.pathname = pathname;
+  b.context.setTimeout = (done) => { queueMicrotask(done); };
   b.context.fetch = async (path) => {
     const url = new URL(path, 'http://lovetree.test'), many = url.searchParams.get('shareIds')?.split(','), one = url.searchParams.get('shareId');
     asked.push(url.pathname + (many ? '?' + many.length : one ? '?one' : ''));
-    const send = (status, body) => ({ ok: status === 200, status, headers: { get: () => 'application/json' }, json: async () => body });
+    const send = (status, body) => ({ ok: status === 200, status, headers: { get: (name) => name === 'retry-after' ? '2' : 'application/json' }, json: async () => body, clone() { return this; } });
     const single = /shares\/([^/]+)\/moments$/.exec(url.pathname)?.[1];
     if (url.pathname === '/api/community/people') return send(200, { items: all.map((id) => ({ owner: { handle: 'fan' }, card: { shareId: id, title: id } })) });
     if (busy && (many || single || one)) return send(503, { error: { code: 'server_busy' } });
@@ -204,7 +205,51 @@ test('#3135 한 번에 묻는 길이 없는 서버면 하나씩 묻고, 그 뒤�
 });
 
 test('#3135 서버가 바쁘다고 하면 하나씩 풀어서 더 묻지 않는다', async () => {
-  const { asked, got } = await feedOf('/v51/trees', { busy: true });
+  const { asked, got, times } = await feedOf('/v51/trees', { busy: true });
   assert.deepEqual(got.trees, []);
+  assert.equal(times('/api/public/moments?12'), 2, '한 번만 다시 묻는다');
   assert.equal(asked.some((x) => /one$|\/shares\//.test(x)), false);
+});
+
+// ---- #3135: '지금 붐빈다'(503 server_busy)를 받은 읽기 ----
+test('#3135 5.1 의 읽기는 알려 준 만큼 기다렸다가 한 번만 다시 묻고, 쓰기 · 다른 503 · 떠난 화면 · /v5/ 는 다시 묻지 않는다', async (t) => {
+  const server = await startV5Server({ root: ROOT + 'public' }); t.after(() => server.close());
+  const b = await boot(server.origin), waits = []; await b.login(); await b.call('current');
+  let answers = [], asked = [], leave = false, writing = false;
+  b.context.setTimeout = (done, ms) => { waits.push(ms); if (leave) b.context.location.pathname = '/v51/rank'; queueMicrotask(done); };
+  b.context.fetch = async (path, init) => {
+    if (writing && init.method === 'GET') return { ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => ({ state: { trees: [] } }) };
+    asked.push(init.method);
+    const [status, code] = answers.shift() || [200, ''], body = code ? { error: { code } } : { shareState: { form: 'heart' } };
+    return { ok: status === 200, status, headers: { get: (name) => name === 'retry-after' ? '4' : 'application/json' }, json: async () => body, clone() { return this; } };
+  };
+  const BUSY = [503, 'server_busy'];
+  const run = async (path, list, work) => { b.context.location.pathname = path; answers = list; asked = []; waits.length = 0; let error = 0; try { await work(); } catch (e) { error = e.status; } return [asked.length, waits.length, error]; };
+  const read = () => b.api.shareState('s'.repeat(24)), write = () => b.api.saveShareState('s'.repeat(24), { form: 'heart' });
+  for (let i = 0; i < 20; i += 1) {
+    assert.deepEqual(await run('/v51/tree', [BUSY], read), [2, 1, 0], '기다렸다가 받는다');
+    assert.ok(waits[0] >= 4000 && waits[0] <= 6000, '알려 준 4초보다 먼저 묻지 않는다: ' + waits[0]);
+  }
+  assert.deepEqual(await run('/v51/tree', [BUSY, BUSY, BUSY], read), [2, 1, 503], '한 번만 다시 묻는다');
+  assert.deepEqual(await run('/v51/tree', [[503, 'share_unavailable']], read), [1, 0, 503], '까닭이 다른 503');
+  writing = true;
+  assert.deepEqual([await run('/v51/tree', [BUSY], write), asked], [[1, 0, 503], ['PUT']], '쓰기는 다시 보내지 않는다');
+  writing = false;
+  assert.deepEqual(await run('/v5/tree', [BUSY], read), [1, 0, 503], '/v5/ 는 전과 같다');
+  leave = true;
+  assert.deepEqual(await run('/v51/tree', [BUSY], read), [1, 1, 503], '화면을 떠나면 그만둔다');
+});
+
+test('#3135 5.1 은 내 공개 주소를 읽지 못했을 때 댓글이 없다고 하지 않는다', async (t) => {
+  let broken = false;
+  const server = await startV5Server({ root: ROOT + 'public', fail: (path) => broken && path === '/api/community/me/public-trees' ? 500 : 0 }); t.after(() => server.close());
+  const b = await boot(server.origin); b.context.location.pathname = '/v51/tree'; await b.login(); await b.call('current');
+  const { key } = await b.call('save', { tree: { name: '댓글 트리', moments: [moment('aaaaaaaaaaa')] } });
+  const read = () => b.call('comments', { treeKey: key, momentKey: 'aaaaaaaaaaa' });
+  assert.deepEqual(await read(), [], '공개하지 않은 내 트리에는 댓글이 없다');
+  broken = true;
+  const later = await boot(server.origin, b); later.context.location.pathname = '/v51/tree'; await later.login(); await later.call('current');
+  await assert.rejects(() => later.call('comments', { treeKey: key, momentKey: 'aaaaaaaaaaa' }), (error) => error.status === 503);
+  later.context.location.pathname = '/v5/tree';
+  assert.deepEqual(await later.call('comments', { treeKey: key, momentKey: 'aaaaaaaaaaa' }), [], '/v5/ 는 전과 같다');
 });

@@ -7,7 +7,7 @@ const Pool=(()=>{
  const vid=url=>/(?:[?&]v=|shorts\/|embed\/|live\/|youtu\.be\/)([\w-]{11})(?![\w-])/.exec(String(url||''))?.[1]||'';
  let held=new Map(),owner='';
  async function send(path,method='GET'){
-   const res=await fetch(path,{method,credentials:'same-origin',headers:{accept:'application/json'}}),data=await res.json().catch(()=>null);
+   const ask=()=>fetch(path,{method,credentials:'same-origin',headers:{accept:'application/json'}}),res=await(method==='GET'?ServerApi.patient(ask):ask()),data=await res.json().catch(()=>null);
    if(!res.ok){const e=new Error('pool');e.status=res.status;e.code=data?.error?.code||'';if(method!=='GET')ServerApi.notifySanction(e.code,res.status);throw e}
    return data
  }

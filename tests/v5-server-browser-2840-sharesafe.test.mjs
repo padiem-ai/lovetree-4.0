@@ -256,7 +256,7 @@ test('#3135 차단된 공유 링크 화면: 양쪽 모두 한 가지 말, 못 �
         tree: typeof TreePage === 'object' && TreePage.tree ? TreePage.tree.key : null
       };
     });
-    assert.equal(retry.title, '볼 수 없는 트리예요. 잠시 뒤 다시 시도해 주세요.', width + ': 못 읽으면 열지 않는다');
+    assert.equal(retry.title, '트리를 열 수 없어요', width + ': 못 읽은 것은 볼 수 없는 트리라고 하지 않는다');
     assert.equal(retry.hidden, false, width + ': [다시 시도]를 보인다');
     assert.equal(retry.text, '다시 시도');
     assert.ok(retry.h >= 43.6 && retry.w >= 43.6, width + ': 다시 시도 칸 44px ' + retry.w + 'x' + retry.h);
@@ -536,5 +536,56 @@ test('#3192 메모를 담은 링크: 담지 못하면 주소를 보이지 않고
     await p.waitForFunction(() => !document.getElementById('share').classList.contains('busy') && !document.getElementById('shareBare').hidden && document.getElementById('shareMemoOff').hidden, null, { timeout: 15000 });
     assert.equal((await server.extrasRepo.get({ productId: 'lovetree', subjectId: 'subject-a', treeId: key })).memoOpen, false, width + ': 끄면 꺼진다');
     await dev.ctx.close();
+  }
+});
+
+test('#3135 바쁠 때의 공유 링크: 저절로 한 번 다시 묻고, 그래도 안 되면 볼 수 없는 트리라고 하지 않고 [다시 시도]를 보인다. 댓글을 못 받으면 없다고 하지 않는다(390·1366)', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  const owner = await device(browser, server.origin, { width: 1366 });
+  const key = await saveTree(owner, { name: '바쁜 날의 트리' });
+  await owner.ctx.close();
+  const { shareId } = await server.publish({ subjectId: 'subject-a', treeId: key });
+  const busy = (route) => route.fulfill({ status: 503, contentType: 'application/json', headers: { 'retry-after': '1' }, body: JSON.stringify({ error: { code: 'server_busy', message: '지금 찾는 사람이 많아요.' } }) });
+  const dead = (p) => p.evaluate(() => ({ open: document.getElementById('shareDead').open, title: document.querySelector('#shareDead b').textContent, retry: !document.getElementById('shareDeadRetry').hidden, note: !document.querySelector('#shareDead p').hidden }));
+  const NOW = { open: true, title: '트리를 열 수 없어요', retry: true, note: false };
+  const opened = (p) => p.waitForFunction(() => !document.getElementById('shareDead').open && typeof TreePage === 'object' && !!TreePage.tree, null, { timeout: 20000 });
+  for (const width of [390, 1366]) {
+    const guest = await page(browser, server.origin, { width }), { p } = guest;
+    const target = '**/api/public/shares/' + shareId;
+    let asked = 0, mode = 'once';
+    await p.route(target, (route) => { asked += 1; return mode === 'once' && asked === 1 || mode === 'busy' ? busy(route) : mode === 'cut' ? route.abort() : mode === 'gone' ? route.fulfill({ status: 410, contentType: 'application/json', body: JSON.stringify({ error: { code: 'share_revoked' } }) }) : route.fallback(); });
+    // 한 번 바빴다가 풀리면 아무 말 없이 열린다
+    await guest.go('/v51/tree?t=' + shareId); await opened(p);
+    assert.equal(asked, 2, width + ': 한 번 다시 묻는다');
+    // 계속 바쁘거나 연결이 끊기면 [다시 시도], 풀린 뒤 누르면 열린다
+    for (const [way, times] of [['busy', 2], ['cut', 1]]) {
+      mode = way; asked = 0;
+      await guest.go('/v51/tree?t=' + shareId);
+      await p.waitForFunction(() => document.getElementById('shareDead').open, null, { timeout: 20000 });
+      assert.deepEqual([await dead(p), asked], [NOW, times], width + ' ' + way);
+      mode = ''; await p.locator('#shareDeadRetry').click(); await opened(p);
+    }
+    mode = 'gone'; await guest.go('/v51/tree?t=' + shareId);
+    await p.waitForFunction(() => document.getElementById('shareDead').open, null, { timeout: 20000 });
+    assert.deepEqual(await dead(p), { open: true, title: '이 공유는 취소됐어요', retry: false, note: true }, width + ': 취소한 공유의 글은 그대로다');
+
+    // 댓글: 못 받으면 띠에도 판에도 '아직 댓글이 없어요'가 없다. 받으면 전과 같이 보인다.
+    const band = () => p.evaluate(() => getComputedStyle(document.getElementById('band'), '::after').content);
+    mode = ''; await p.route('**/moments/*/comments*', (route) => route.fulfill({ status: 500, contentType: 'application/json', body: '{}' }));
+    await guest.go('/v51/tree?t=' + shareId); await opened(p);
+    await p.waitForTimeout(600);
+    assert.equal(await p.locator('#band').getAttribute('class').then((c) => /none/.test(c)), true);
+    assert.equal(/아직 댓글/.test(await band()), false, width + ': 못 받은 띠');
+    await p.locator('#seeTalk').evaluate((b) => b.click());
+    await p.locator('#sidePanel .nothing').first().waitFor();
+    assert.match(await p.locator('#sidePanel').innerText(), /목록을 불러오지 못했어요/);
+    assert.equal(/아직 댓글이 없어요/.test(await p.locator('#sidePanel').innerText()), false);
+    await p.unroute('**/moments/*/comments*');
+    await p.locator('#sidePanel .nothing button').click();
+    await p.waitForFunction(() => /아직 댓글이 없어요/.test(document.getElementById('sidePanel').innerText), null, { timeout: 10000 });
+    assert.match(await band(), /아직 댓글이 없어요/, width + ': 받고 보니 없으면 그렇게 말한다');
+    await guest.ctx.close();
   }
 });
