@@ -77,7 +77,7 @@ export async function runOnce({ base, members, scenario, people, seconds = 15, d
   if (!plan) throw new Error('없는 흐름이에요: ' + scenario);
   if (seconds + drain > 50) throw new Error('한 번은 60초 안쪽으로 재요.');
   // 잴 때마다 씨앗 자료의 새 사본을 쓴다. 앞에 잰 저장과 횟수 제한이 섞이지 않는다.
-  const source = 'lt_load_' + members, copy = source + '_run';
+  const source = 'lt_load_' + members, copy = source + '_run' + process.pid;
   const admin = await createPool(databaseUrl(base, 'lt_load_admin'));
   let server = null, pool = null;
   try {

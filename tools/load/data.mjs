@@ -75,6 +75,7 @@ export function memberOf(index, { seed = 'lovetree', baseDate }) {
       const memos = {};
       for (let k = 0; k < Math.min(10, count); k += 1) {
         const moment = moments[rng.int(0, count - 1)];
+        if (memos[moment.id]) continue; // 한 순간에 메모는 하나다. 겹쳐 쓰면 앞 메모의 첫머리만 한마디에 남는다.
         const memo = '비밀메모 ' + index + '-' + t + '-' + k + ' 아무에게도 보이지 않는 글이에요. 나만 읽어요.';
         memos[moment.id] = { memo };
         if (rng.chance(0.5)) moment.note = memo.slice(0, 30) + '…';
