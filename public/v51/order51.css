@@ -1,7 +1,11 @@
 /* #3063 보는 순서 · 날짜와 느낌(order.js). 영상 아래 한 줄과 그 단추에서 나오는 작은 목록. */
 #orderRow{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;flex:1 0 100%;min-width:0}#orderRow[hidden],#orderRow [hidden]{display:none}
 #treePage #seeFoot{flex-wrap:wrap}#orderRow{order:4}#seeWords{min-width:120px}
-#orderRow .odDay{font-size:14.5px;font-weight:640;color:var(--soft);white-space:nowrap}
+/* 담은 날 도장(확정 디자인 v7.12 pan5.css · feel.css) */
+.dayStamp{flex:none;display:inline-grid;place-items:center;align-content:center;gap:2px;width:62px;height:62px;border:2px solid #e5484d;border-radius:50%;color:#e5484d;rotate:-12deg;font-style:normal;text-align:center;box-shadow:inset 0 0 0 2px var(--bg),inset 0 0 0 3px #e5484d66;-webkit-user-select:none;user-select:none}.dayStamp b{font-size:13px;line-height:1;font-weight:800;letter-spacing:.02em}.dayStamp span{font-size:13px;line-height:1;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.06em}
+@media(min-width:761px){#orderRow .dayStamp{width:46px;height:46px;margin:-6px 0}#orderRow .dayStamp :is(b,span){font-size:11px}}
+.dayStamp.thud{animation:stampThud .3s cubic-bezier(.2,1.6,.4,1)}@keyframes stampThud{from{scale:1.9;opacity:0}60%{scale:.94;opacity:1}to{scale:1}}@media(prefers-reduced-motion:reduce){.dayStamp.thud{animation:none}}
+#orderRow .putToday{flex:none;margin:0;padding:4px 10px;border-radius:11px;font-size:13.5px;font-weight:800;letter-spacing:-.04em;white-space:nowrap}
 #orderRow .odChip{display:inline-flex;align-items:center;gap:7px;height:44px;min-width:44px;padding:0 13px;border-radius:14px;background:color-mix(in srgb,var(--ink) 7%,transparent);color:var(--ink);font-size:14.5px;font-weight:740;letter-spacing:-.04em;white-space:nowrap}
 #orderRow .odChip:hover:not(:disabled),#orderRow .odChip[aria-expanded=true]{background:color-mix(in srgb,var(--ink) 13%,transparent)}
 #orderRow #feelNow:disabled{padding:0;min-width:44px;background:none;opacity:1;cursor:default}#orderRow #feelNow.none{color:var(--soft)}

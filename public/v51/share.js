@@ -211,9 +211,20 @@ const Share=(()=>{
    return true
   }catch(e){if(!sanctionErr(e))LT.toast(T('pleaseTryAgain'));return false}
  }
+ // 거두기 전에 먼저 묻는다(#3209). 그만두면 링크도 소개도 그대로다. 마지막 링크를 거두면 서버가 둘러보기 소개도 끄므로(#2990) 그때는 함께 알린다.
+ let asking=false;
  async function revoke(){
-  if(!shareId)return;clearTimeout(wait);
-  const w=now,tree=w?.tree;
+  if(!shareId||asking)return;clearTimeout(wait);
+  const w=now,tree=w?.tree,sid=shareId;asking=true;
+  let sure=false;
+  try{
+   const own=!!(tree?.key&&tree.mine),[seen,rows]=await Promise.all([own&&typeof account.treeVisibility==='function'?account.treeVisibility(tree.key).catch(()=>null):null,own&&typeof account.listMyShares==='function'?account.listMyShares().catch(()=>null):null]);
+   if(w!==now||shareId!==sid||!box.open)return;
+   const more=(Array.isArray(rows)?rows:[]).some(r=>r&&r.treeId===tree.key&&r.status==='active'&&String(r.id)!==sid);
+   const ask=LT.ask(T(seen?.discover===true&&!more?'revokeAskShown':'revokeAsk'),{okLabel:T('shareRevoke'),cancelLabel:T('revokeStay')});$('askNo')?.focus();
+   sure=await ask
+  }finally{asking=false}
+  if(!sure||w!==now||shareId!==sid)return;
   try{
    await account.revokeShare(shareId);if(w){w.sid='';w.half=false}
    if(w===now){shareId='';told='';if(w)w.url=''}

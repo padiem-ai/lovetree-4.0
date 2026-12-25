@@ -2,7 +2,7 @@
 // #3063 M2: /v51/moments — 순간 카드 목록 · 검색 · 거르기.
 // v6.17 moments.js 의 카드 목록·검색·팔로우만 거르기를 5 의 공개 자료(account.browse)로 옮긴다.
 // 거르는 줄은 sift.js 하나를 트리 · 러비와 함께 쓴다. 차례 · 기간 · 글은 확정 디자인 v7.12 의 moments.js 그대로다(#3213). 하루 · 한 주의 공감 수는 서버의 순위 길에서 읽는다.
-// 카드를 누르면 /v51/reel 로 이어 본다. 나라를 골라 온 순간은 릴의 자료에 없으므로 그 트리의 그 순간을 연다.
+// 카드를 누르면 /v51/reel 로 이어 본다. 나라나 순위에서 온 순간도 함께 넘겨 이어 본다.
 // #2840·#3021: 실제 공개 순간이 있으면 예시 트리(레몬 친구들)는 섞지 않는다. 없을 때만 예시를 보인다.
 const Moments=(()=>{
  const page=$('moments'),grid=$('mmGrid'),{el,button}=LT;
@@ -53,7 +53,7 @@ const Moments=(()=>{
    const m=new Map(rows.map(r=>[r.shareId+' '+r.momentId,Number(r.hearts)||0])),have=new Set([...all,...extra].map(keyOf));
    // 순위에는 있는데 둘러보기 목록에 없는 순간은 그 트리에서 가져온다
    const miss=[...new Set(rows.filter(r=>!have.has(r.shareId+' '+r.momentId)).map(r=>String(r.shareId)))].slice(0,12),more=[];
-   await Pool.each(miss,async key=>{const t=await Pool.whole(key).catch(()=>null);if(!t)return;await Pool.hearts(t).catch(()=>t);for(const x of t.moments)if(!have.has(key+' '+x.momentKey)&&m.has(key+' '+x.momentKey))more.push({m:x,t,who:People.of(x),likes:x.likes||0,away:true})});
+   await Pool.each(miss,async key=>{const t=await Pool.whole(key).catch(()=>null);if(!t)return;await Pool.hearts(t).catch(()=>t);for(const x of t.moments)if(!have.has(key+' '+x.momentKey)&&m.has(key+' '+x.momentKey))more.push({m:x,t,who:People.of(x),likes:x.likes||0})});
    extra.push(...more);ranks.set(k,m)
  }
  const rankOf=()=>sort==='again'?'week':sort==='hot'?span:'all',liked=x=>bare?x.likes:rankOf()==='all'?ranks.get('all')?.get(keyOf(x))??x.likes:ranks.get(rankOf())?.get(keyOf(x))||0;
@@ -80,10 +80,8 @@ const Moments=(()=>{
  // 선택은 현재 순서대로, 랜덤은 검색과 필터를 통과한 순간만 섞는다.
  function watch(x){
    if(!list.length)return;
-   // 나라나 순위에서 온 순간은 릴의 자료에 없으므로 그 트리의 그 순간을 연다
-   const reel=land?[]:list.filter(y=>!y.away);
-   if(x?x.away||land:!reel.length){const to=x||list[Math.floor(Math.random()*list.length)];LT.go(Card.way(to.t),{at:to.m.momentKey,play:true});return}
-   const keys=reel.map(keyOf);
+   // 나라나 순위에서 온 순간은 릴의 자료에 없으므로 함께 넘긴다
+   Reel.take(list);const keys=list.map(keyOf);
    if(!x){
      for(let i=keys.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[keys[i],keys[j]]=[keys[j],keys[i]]}
      if(keys.length>1&&keys[0]===lastRandom)keys.push(keys.shift());

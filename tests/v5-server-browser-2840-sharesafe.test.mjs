@@ -34,6 +34,9 @@ async function waitState(p, key, want) {
   assert.fail('서버 상태가 기대와 다르다: ' + JSON.stringify(last) + ' want ' + JSON.stringify(want));
 }
 
+// 5.1 의 [공유 취소]: 먼저 묻고, 그러겠다고 한 뒤에 거둔다(#3209)
+const cutShare = async (p) => { await p.locator('#shareMore [data-share=revoke]').click(); await p.waitForFunction(() => document.getElementById('ask').open && /공유를 취소할까요/.test(document.getElementById('askText').textContent), null, { timeout: 10000 }); await p.locator('#askYes').click(); };
+
 const openShare = async (p) => {
   await p.locator('#treeSend').click();
   await p.waitForFunction(() => {
@@ -81,8 +84,8 @@ test('#3135 공유 창: 열고 닫기만 하면 나만 보기 그대로, 복사�
     const sharedUrl = await p.evaluate(() => Share.url);
 
     // 3) 공유 취소: 되돌릴지 묻고 처음 고른 것은 되돌리기다.
-    await p.locator('#shareMore [data-share=revoke]').click();
-    await p.waitForFunction(() => document.getElementById('ask').open, null, { timeout: 10000 });
+    await cutShare(p);
+    await p.waitForFunction(() => document.getElementById('ask').open && !/취소할까요/.test(document.getElementById('askText').textContent), null, { timeout: 10000 });
     const ask = await p.evaluate(() => ({
       text: document.getElementById('askText').textContent,
       active: document.activeElement && document.activeElement.id,
@@ -383,8 +386,8 @@ for (const app of ['v51', 'v5']) {
       const listDown = failWrite('GET');
       await p.route(isShares, listDown);
       if (app === 'v5') await p.locator('#share [data-share=more]').click();
-      await p.locator('#shareMore [data-share=revoke]').click();
-      await p.waitForFunction(() => document.getElementById('ask').open, null, { timeout: 10000 });
+      if (app === 'v5') await p.locator('#shareMore [data-share=revoke]').click(); else await cutShare(p);
+      await p.waitForFunction(() => document.getElementById('ask').open && !/취소할까요/.test(document.getElementById('askText').textContent), null, { timeout: 10000 });
       const ask = await p.evaluate(() => ({ text: document.getElementById('askText').textContent, active: document.activeElement && document.activeElement.id }));
       assert.match(ask.text, /다른 링크가 있을 수 있어요/, width + ': 못 읽었다고 알린다');
       assert.notEqual(ask.active, 'askYes', width + ': 되돌리기를 권하지 않는다');
@@ -608,4 +611,26 @@ test('#3213 공유 창과 받은 링크: 차례는 그림 · 글 · 메모 한 �
     await p.emulateMedia({ reducedMotion: 'no-preference' }); await a.go('/v51/tree?t=' + encodeURIComponent(key)); await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree, null, { timeout: 20000 }); await p.waitForTimeout(500); assert.equal(await p.evaluate(() => TreePage.playing), false, width + ' 내 트리');
     assert.deepEqual([a.errors, b.errors], [[], []]); await a.ctx.close(); await b.ctx.close();
   }
+});
+
+test('#3209 공유 창을 열고 고르고 닫는 동안 공개와 소개를 바꾸는 요청이 없고, [공유 취소]는 확인한 뒤에만 거두며 그만두면 그대로다', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
+  const server = await startV5Server({ root: SITE }), browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  const dev = await device(browser, server.origin, { width: 1366 }), { p } = dev, key = await saveTree(dev, { name: '소개를 끈 트리', memo: '메모' }), sent = [];
+  const state = () => p.evaluate(async (k) => { const v = await fetch('/api/trees/' + encodeURIComponent(k) + '/visibility').then((r) => r.json()), l = await fetch('/api/shares').then((r) => r.json()); return [v.visibility, v.discover === true, (l.shares || []).filter((s) => s.treeId === k && s.status === 'active').length]; }, key);
+  const go = async () => { await dev.go('/v51/tree?t=' + encodeURIComponent(key)); await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree, null, { timeout: 20000 }); await installStubs(p); };
+  p.on('request', (r) => { const path = new URL(r.url()).pathname; if (r.method() !== 'GET' && /^\/api\//.test(path)) sent.push(r.method() + ' ' + path); });
+  const wrote = () => sent.filter((x) => /shares|visibility|discover/.test(x));
+  // 공개했지만 소개는 끈 트리: 링크를 복사해도, 창을 열고 고르고 닫아도 소개가 켜지지 않는다
+  await go(); await openShare(p); await p.locator('#share [data-share=link]').click(); await p.waitForFunction(() => !!Share.shareId && !!window.__copy, null, { timeout: 15000 }); assert.deepEqual(await state(), ['public', false, 1]);
+  await go(); sent.length = 0; await openShare(p); await p.locator('#shareTurn').click(); await p.locator('#shareBare [value=memo]').click(); await p.waitForFunction(() => !document.getElementById('share').classList.contains('busy'), null, { timeout: 15000 }); await p.locator('#shareBare [value=bare]').click(); await p.waitForFunction(() => !document.getElementById('share').classList.contains('busy'), null, { timeout: 15000 }); await p.keyboard.press('Escape'); await p.waitForTimeout(1500);
+  assert.deepEqual([wrote(), await state()], [[], ['public', false, 1]], '여는 동안 나간 쓰기: ' + sent.join(', '));
+  // 소개까지 켠 트리에서 [공유 취소]
+  await p.evaluate((k) => fetch('/api/trees/' + encodeURIComponent(k) + '/discover', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ discover: true }) }), key); assert.deepEqual(await state(), ['public', true, 1]);
+  await openShare(p); sent.length = 0; const cut = p.locator('#shareMore [data-share=revoke]');
+  for (const stop of [() => p.locator('#askNo').click(), () => p.keyboard.press('Escape')]) {
+    await cut.click(); await p.waitForFunction(() => document.getElementById('ask').open, null, { timeout: 10000 }); assert.equal(await p.locator('#askText').textContent(), '공유를 취소할까요? 보낸 링크로는 더 열 수 없고, 둘러보기 소개도 함께 꺼져요.'); assert.equal(await p.evaluate(() => document.activeElement.id), 'askNo');
+    await stop(); await p.waitForFunction(() => !document.getElementById('ask').open); await p.waitForTimeout(300); assert.deepEqual([wrote(), await state(), await p.evaluate(() => document.getElementById('share').open)], [[], ['public', true, 1], true], '그만두면 아무것도 바뀌지 않는다');
+  }
+  await cutShare(p); await p.waitForFunction(() => document.getElementById('ask').open && /되돌릴까요/.test(document.getElementById('askText').textContent), null, { timeout: 10000 }); await p.locator('#askNo').click(); assert.deepEqual(await state(), ['public', false, 0]); assert.deepEqual(dev.errors, []);
 });
