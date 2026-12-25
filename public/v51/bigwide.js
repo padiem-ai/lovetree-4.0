@@ -40,14 +40,14 @@ const BigWide=(()=>{
  const save=()=>{if(ta&&cur){const v=ta.value;ta=null;return keep(cur.t,cur.m,v)}};
  d.addEventListener('click',e=>{if(e.target===d)d.close()});d.addEventListener('close',()=>{void save();cur=null;d.replaceChildren()});
  function read(k,choosing=false){
-  const t=TreePage.tree,m=t&&TreePage.find(k);if(!m||!on())return;void save();cur={t,m};const w=canWrite(t),ownT=own(t),list=w?t.moments.filter(x=>x.memo||x===m):[m],i=list.indexOf(m),f=mood(m),head=el('header'),foot=el('footer'),box=sheet(t);box.hidden=!choosing;
+  const t=TreePage.tree,m=t&&TreePage.find(k);if(!m||!on())return;void save();cur={t,m};const w=canWrite(t),ownT=own(t),list=t.moments.filter(x=>x.memo||x===m),i=list.indexOf(m),f=mood(m),head=el('header'),foot=el('footer'),box=sheet(t);box.hidden=!choosing;
   const go=n=>{const b=button('ppGo',n<0?'‹':'›',()=>{const x=list[i+n];TreePage.show(x.momentKey);read(x.momentKey);(d.querySelectorAll('.ppGo')[n<0?0:1]).focus()},T(n<0?'bw_prev':'bw_next'));b.type='button';b.disabled=!list[i+n];return b};
   const at=Order51.when(t,m);head.append(el('span','ppWhen',at?new Date(at).toLocaleDateString(document.documentElement.lang||undefined,{...(new Date(at).getFullYear()===new Date().getFullYear()?{}:{year:'numeric'}),month:'long',day:'numeric'}):''));
   if(f<5){const s=el('span','ppFeel',feelName(f));s.style.setProperty('--c',tints[f]);head.append(s)}head.append(el('i'));
   if(ownT){const b=button('ppTool',T('bw_change'),()=>{box.hidden=!box.hidden;b.setAttribute('aria-expanded',String(!box.hidden))});b.type='button';b.setAttribute('aria-expanded',String(choosing));head.append(b)}
   const x=button('mnX','✕',()=>d.close(),T('close'));x.type='button';head.append(x);
   if(w){ta=el('textarea','ppText');ta.maxLength=MOST;ta.value=m.memo||'';ta.placeholder=T('bw_memo');ta.ariaLabel=T('note');ta.spellcheck=false;ta.onkeydown=e=>{if(e.key!=='Escape')e.stopPropagation()}}else ta=null;
-  foot.append(go(-1),el('small','',ownT&&list.length>1?i+1+' / '+list.length:''),go(1));
+  foot.append(go(-1),el('small','',list.length>1?i+1+' / '+list.length:''),go(1));
   d.replaceChildren(head,box,ta||el('div','ppText',m.memo||T('nw_none')),el('p','ppTitle',LT.line(m)),foot);d.ariaLabel=T('bw_bigSay');if(!d.open)d.showModal();if(w&&!m.memo&&!choosing)ta.focus()
  }
  // ---------- 순간 단추 줄(39): [⇄ 영상 바꾸기] · [가위 편집] · [언제 · 누구] · [지우기]. 영상 바꾸기는 ease51.js 가 받는 순간(유튜브 영상인 내 순간)에만 보인다 ----------
