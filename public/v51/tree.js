@@ -290,13 +290,24 @@ const TreePage=(()=>{
    statue:r(8,3,8,9)+l('M6 21h12M8 21l1.500-6h5L16 21M7 15h10'),love:l('M12 21v-7M12 15c-5 0-8-3-8-6.500S6.500 3 9 4c1.500.600 2.500 1.500 3 2.500.500-1 1.500-1.900 3-2.500 2.500-1 5 1 5 4.500S17 15 12 15Z'),wall:r(3,4,8,7)+r(13,4,8,7)+r(3,13,5,7)+r(10,13,11,7),
    bloom:l('M12 21v-8M12 13c-3-1-5-3-6-6M12 13c3-1 5-3 6-6')+c(6,6,2.4)+c(18,6,2.4)+c(12,9,1.2),vine:l('M12 21c-3-3 3-5 0-8s3-5 0-9')+l('M18 4a3 3 0 1 0 2.500 4.500 2.400 2.400 0 0 1-2.500-4.500Z')}})();
  const iconOf=id=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.800" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">'+(TINY[id]||TINY.cells)+'</svg>';
+ function segA11y(track,total,at){
+   // 안에 누를 수 있는 것(넓은 화면의 구간 손잡이 · 쿵 단추)이 있으면 바깥은 slider 역할과 초점을 뺀다(화면 낭독기가 안의 것을 읽게).
+   const inner=!!track.querySelector('button,a[href],input,select,textarea,[tabindex]:not([tabindex="-1"]),[role=button],[role=slider],[role=link]');
+   if(inner){
+     track.removeAttribute('role');track.removeAttribute('tabindex');
+     for(const a of ['aria-valuemin','aria-valuemax','aria-valuenow','aria-valuetext'])track.removeAttribute(a);
+     return;
+   }
+   track.setAttribute('role','slider');
+   if(total>0)track.setAttribute('tabindex','0');else track.removeAttribute('tabindex');
+   track.setAttribute('aria-valuemin','0');track.setAttribute('aria-valuemax',String(total));track.setAttribute('aria-valuenow',String(at));
+   track.setAttribute('aria-valuetext',total?cutTime(at)+' / '+cutTime(total):'');
+ }
  function drawSeg(t,d){
    const m=tree&&now();
    if(!m)return;
    const track=$('segTrack'),total=Math.max(0,Math.round(d||0)),at=Math.min(total,Math.max(0,Math.round(t||0)));
-   // 값은 분:초로 읽히게 둔다(화면 낭독기). 길이가 없으면 비워 둔다.
-   track.setAttribute('aria-valuemax',String(total));track.setAttribute('aria-valuenow',String(at));track.setAttribute('aria-valuetext',total?cutTime(at)+' / '+cutTime(total):'');
-   if(wide()){TreeWide.seg(track,{m,tree,t,d,seek:x=>screen.seek(x),trim,free:longer||span==='whole'});return}
+   if(wide()){TreeWide.seg(track,{m,tree,t,d,seek:x=>screen.seek(x),trim,free:longer||span==='whole'});segA11y(track,total,at);return}
    const part=(a,b,cls)=>{const i=LT.el('i',cls);i.style.left=a/d*100+'%';i.style.width=Math.max(.6,(b-a)/d*100)+'%';return i};
    const key=m.momentKey+' '+Math.round(d);
    if(track.dataset.k!==key){
@@ -306,7 +317,8 @@ const TreePage=(()=>{
        part(m.start,m.end>0?Math.min(m.end,d):d,'sel'),LT.el('i','head')]:[]));
      $('segText').textContent=LT.list(LT.time(m)||T('whole'),d?T('wholeLen',{t:cutTime(Math.floor(d))}):'')
    }
-   if(d)track.lastChild.style.left=clamp(t/d,0,1)*100+'%'
+   if(d)track.lastChild.style.left=clamp(t/d,0,1)*100+'%';
+   segA11y(track,total,at);
  }
  $('segTrack').onclick=e=>{
    const r=$('segTrack').getBoundingClientRect(),d=screen.length();
@@ -314,6 +326,7 @@ const TreePage=(()=>{
  };
  // 자판: 왼쪽 · 오른쪽 5초, Home · End. 화면의 다른 글쇠 길(← → 로 순간 넘기기)은 [role=slider] 를 건너뛴다.
  $('segTrack').onkeydown=e=>{
+   if(e.target!==e.currentTarget)return;      // 안의 손잡이·단추 글쇠는 그쪽이 받는다
    if(e.defaultPrevented||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey)return;
    const len=screen.length();if(!len)return;
    const cur=clamp(screen.time||0,0,len);
@@ -330,7 +343,7 @@ const TreePage=(()=>{
    m=t.moments.find(x=>x.momentKey===from);if(!m)return;const next={...m,...part};if(!mine){if(!tried)LT.toast(T('tw_rangeHere'));tried=true}
    t.moments=t.moments.map(x=>x===m?next:x);
    if(now()===next&&span==='cut'&&!longer&&screen.on&&screen.time<m.end-.4){screen.loosen();bound=next.end}
-   $('segTrack').dataset.k='';paint()
+   $('segTrack').dataset.k='';paint();
  }
  function wholeFilm(){
    const m=now();if(!m||m.out)return;longer=false;bound=0;$('segTrack').dataset.k='';span=span==='whole'?'cut':'whole';
@@ -731,7 +744,7 @@ const TreePage=(()=>{
    soundKey();paintPlay();paintFlow(said);
    TreeWide.paint(tree,m,{side,auto,span,out:!m.kind||m.kind==='youtube'?'https://www.youtube.com/watch?v='+encodeURIComponent(m.id)+(m.whole||!(m.start>0)?'':'&t='+Math.floor(m.start)+'s'):outUrl});
    $('seeSays').textContent=live&&!tree.mix?LT.talks(Store.total(tree)):'';
-   $('segTrack').dataset.k='';if(!screen.on)drawSeg(0,0);
+   $('segTrack').dataset.k='';drawSeg(screen.on?screen.time:0,screen.on?screen.length():0);
    BigWide.buttons(tree);BigWide.draw(tree,m,$('treePage').classList.contains('bigStage'));TalkWide.draw(tree);drawStrip();drawSide();if(typeof Safe==='object'){Safe.tree(tree);Safe.moment(tree,m)}
    if(!Memo.carrying)Detail.draw(tree,at,{pick:choose,order:orderWay(),...(Detail.wide&&ownTree()?{cut(i){pick(i,false);void cutMoment()},memo:true,feel}:{cut:null,memo:false}),route:()=>Order51.sort(tree,route()),whole:big&&mapped(),full,shape:()=>menu(),step:turnBy,seat(){if(popped||!tree)return;const k=screen.on?{t:screen.time,id:screen.clip?.id}:null;if(seat()&&k)roll(k)}});      // #3063 M4a-2: 전체 지도
     scenes();
@@ -1295,7 +1308,7 @@ function commentHeadFor(r){
  // ← → 로 한 순간씩(넓은 화면). 글 쓰는 칸 · 창 · 작은 목록 안에서는 그쪽이 쓴다.
  document.addEventListener('keydown',e=>{
    const d={ArrowRight:1,ArrowLeft:-1}[e.key];if(!d||!wide()||!tree||$('treePage').hidden||e.defaultPrevented||e.ctrlKey||e.metaKey||e.altKey||e.shiftKey||Composer.on||Planting.on||globalThis.Arcade?.on||document.querySelector('dialog[open]')||Detail.open)return;
-   if(e.composedPath().some(x=>x instanceof Element&&x.matches('input,textarea,select,[contenteditable=true],[role=slider],[role=radiogroup],[role=tablist],.odMenu,#shapeMenu,#momentMenu,#atMenu,#film,#treeShape')))return;      // 모양 안에서는 그 모양의 글쇠가 넘긴다
+   if(e.composedPath().some(x=>x instanceof Element&&x.matches('input,textarea,select,[contenteditable=true],[role=slider],[role=radiogroup],[role=tablist],.odMenu,#shapeMenu,#momentMenu,#atMenu,#film,#treeShape,#segTrack')))return;      // 모양 안에서는 그 모양의 글쇠가 넘긴다
    e.preventDefault();turnBy(d)
  });
  slim.addEventListener('change',()=>{if(!tree)return;$('seeMenu').hidden=!(ownTree()||slim.matches||wide());$('momentMenu').hidden=true});

@@ -153,9 +153,9 @@ test('#3213 32 머리줄: 트리 화면에서는 들어온 칸이 켜진 채로 
 });
 
 // 구간 막대(#segTrack)를 자판으로: 이름 · slider 역할 · 지금 값(분:초) · ← → 5초 · Home · End. 다른 글쇠 길(← → 로 순간 넘기기)과 부딪히지 않는다.
-test('5.1 구간 막대 자판: 이름과 slider 역할, 지금 값은 분:초, ← → 5초 · Home · End 로 간다(390·1366)', SKIP(120000), async (t) => {
+test('5.1 구간 막대 자판: 좁은 화면(390)에서 이름과 slider 역할, 지금 값은 분:초, ← → 5초 · Home · End 로 간다', SKIP(120000), async (t) => {
   const { server, browser } = await start(t);
-  for (const width of [390, 1366]) {
+  for (const width of [390]) {
     const dev = await device(browser, server.origin, { width }), { p } = dev;
     await dev.go('/v51/'); const key = await save(dev); await open51(dev, key);
     await tapPlay(p); await until(p, () => TreePage.playing && TreePage.time > 9); await p.waitForTimeout(400);
@@ -190,4 +190,77 @@ test('5.1 구간 막대 자판: 이름과 slider 역할, 지금 값은 분:초, 
     assert.ok(await p.evaluate(() => TreePage.time) > 20, width + ': 마우스로 누르면 그 자리로 간다');
     assert.deepEqual(dev.errors, []); await dev.ctx.close();
   }
+});
+
+// 영상 길이를 아직 모를 때(틀기 전)에는 구간 막대에 초점이 가지 않는다. 길이를 안 뒤에만 tabindex 를 넣는다.
+test('5.1 구간 막대 초점: 영상 길이를 알기 전에는 초점이 가지 않고, 길이를 안 뒤에 들어간다(390·1366)', SKIP(120000), async (t) => {
+  const { server, browser } = await start(t);
+  for (const width of [390, 1366]) {
+    const dev = await device(browser, server.origin, { width }), { p } = dev;
+    await dev.go('/v51/'); const key = await save(dev); await open51(dev, key);
+    const tab = () => p.evaluate(() => { const e = document.getElementById('segTrack'); return { attr: e.getAttribute('tabindex'), tab: e.tabIndex, role: e.getAttribute('role'), max: e.getAttribute('aria-valuemax'), text: e.getAttribute('aria-valuetext') }; });
+    let got = await tab();
+    assert.equal(got.attr, null, width + ': 틀기 전에는 tabindex 가 없다');
+    assert.equal(await p.evaluate(() => { const e = document.getElementById('segTrack'); e.focus(); return document.activeElement === e; }), false, width + ': 틀기 전에는 초점이 가지 않는다');
+    await tapPlay(p); await until(p, () => TreePage.playing && document.getElementById('segTrack').getAttribute('aria-valuemax') !== '0'); await p.waitForTimeout(300);
+    got = await tab();
+    if (width === 390) {
+      assert.equal(got.role, 'slider', width + ': 좁은 화면은 slider');
+      assert.equal(got.attr, '0', width + ': 길이를 안 뒤에 tabindex 가 들어간다');
+      assert.equal(await p.evaluate(() => { const e = document.getElementById('segTrack'); e.focus(); return document.activeElement === e; }), true, width + ': 길이를 안 뒤에는 초점이 간다');
+      assert.match(got.text, /^\d+:\d\d \/ \d+:\d\d$/, width + ': 값이 채워진다 — ' + got.text);
+    } else {
+      assert.equal(got.role, null, width + ': 넓은 화면은 안의 손잡이·단추 때문에 바깥이 slider 가 아니다');
+      assert.equal(got.attr, null, width + ': 넓은 화면 바깥에는 tabindex 가 없다');
+      assert.equal(await p.locator('#segTrack .grab').count(), 2, width + ': 손잡이 둘이 있다');
+    }
+    assert.deepEqual(dev.errors, []); await dev.ctx.close();
+  }
+});
+
+// 넓은 화면 TreeWide.seg: #segTrack 안에 누를 수 있는 것(쿵 단추 · 구간 손잡이)이 있으면 바깥 slider 역할과 초점을 뺀다.
+// 쿵 단추에 초점이 있을 때 ← → · Home · End 는 재생 자리나 순간을 움직이지 않는다. 손잡이 글쇠는 손잡이 값만 움직인다.
+test('5.1 넓은 화면 구간 막대: 안에 누를 수 있는 것이 있으면 바깥 slider 역할과 초점을 빼고, 손잡이 글쇠는 손잡이만 움직인다(1366)', SKIP(120000), async (t) => {
+  const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev;
+  await dev.go('/v51/'); const key = await save(dev); await open51(dev, key);
+  await tapPlay(p); await until(p, () => TreePage.playing && document.querySelector('#segTrack .grab.end')); await p.waitForTimeout(300);
+  const outer = () => p.evaluate(() => { const e = document.getElementById('segTrack'); return { role: e.getAttribute('role'), tab: e.getAttribute('tabindex'), tabIndex: e.tabIndex, now: e.getAttribute('aria-valuenow') }; });
+  assert.deepEqual(await outer(), { role: null, tab: null, tabIndex: -1, now: null }, '안에 누를 수 있는 것이 있으면 바깥은 slider 역할도 초점도 없다');
+  const pin = p.locator('#segTrack .hitPin');
+  assert.equal(await pin.evaluate((e) => e.tagName), 'BUTTON', '쿵 단추가 안에 있다');
+  assert.match(await pin.getAttribute('aria-label'), /부터 재생$/, '쿵 단추에 읽을 이름이 있다');
+  await p.evaluate(() => TreePage.rest()); await p.waitForTimeout(200);
+  const state = () => p.evaluate(() => ({ time: TreePage.time, at: TreePage.at, start: TreePage.now.start, end: TreePage.now.end }));
+  const beforePin = await state();
+  await pin.focus();
+  for (const k of ['ArrowRight', 'ArrowLeft', 'Home', 'End']) { await p.keyboard.press(k); await p.waitForTimeout(120); }
+  assert.deepEqual(await state(), beforePin, '쿵 단추에 초점이 있을 때 ← → · Home · End 는 재생 자리도 순간도 움직이지 않는다');
+  assert.equal(await p.evaluate(() => document.activeElement.classList.contains('hitPin')), true, '쿵 단추에 초점이 남는다');
+  for (const side of ['start', 'end']) {
+    const g = await p.locator('#segTrack .grab.' + side).evaluate((e) => ({ tag: e.tagName, role: e.getAttribute('role'), tab: e.tabIndex, name: e.getAttribute('aria-label'), min: e.getAttribute('aria-valuemin'), max: e.getAttribute('aria-valuemax'), now: e.getAttribute('aria-valuenow'), text: e.getAttribute('aria-valuetext') }));
+    assert.deepEqual([g.role, g.tab, g.name, g.text], ['slider', 0, side === 'start' ? '시작' : '끝', side === 'start' ? '0:10' : '0:22'], side + ': 손잡이는 이름과 값이 있는 slider 이고 초점이 간다');
+    assert.equal(+(g.min), side === 'start' ? 0 : 15, side + ': 최솟값');
+    assert.equal(+(g.max), side === 'start' ? 14 : 60, side + ': 최댓값');
+  }
+  const gStart = p.locator('#segTrack .grab.start');
+  const at0 = await state(), len = +(await p.locator('#segTrack .grab.end').getAttribute('aria-valuemax'));
+  await gStart.focus();
+  await p.keyboard.press('ArrowRight'); await until(p, () => TreePage.now.start === 11);
+  assert.deepEqual(await state(), { ...at0, start: 11 }, '시작 손잡이 → 는 시작 값만 1초 옮기고 재생 자리와 순간은 그대로다');
+  assert.equal(await p.evaluate(() => document.activeElement.classList.contains('grab') && document.activeElement.classList.contains('start')), true, '옮긴 뒤에도 초점이 그 손잡이에 남는다');
+  assert.equal(await p.locator('#segTrack .grab.start').getAttribute('aria-valuenow'), '11', '손잡이의 지금 값이 바뀐다');
+  await p.keyboard.press('Home'); await until(p, () => TreePage.now.start === 0);
+  assert.equal((await state()).time, at0.time, 'Home 도 재생 자리를 움직이지 않는다');
+  await p.keyboard.press('End'); await until(p, () => TreePage.now.start === 14);
+  await p.keyboard.press('ArrowLeft'); await until(p, () => TreePage.now.start === 13);
+  assert.deepEqual([(await state()).time, (await state()).at], [at0.time, at0.at], '← 도 손잡이만 움직인다');
+  const gEnd = p.locator('#segTrack .grab.end');
+  await gEnd.focus();
+  await p.keyboard.press('ArrowLeft'); await until(p, () => TreePage.now.end === 21);
+  await p.keyboard.press('Home'); await until(p, () => TreePage.now.end === 15);
+  assert.equal((await state()).time, at0.time, '끝 손잡이 Home 도 재생 자리를 움직이지 않는다');
+  await p.keyboard.press('End'); await until(p, (n) => TreePage.now.end === n, len);
+  await p.keyboard.press('ArrowRight'); await p.waitForTimeout(200);
+  assert.deepEqual([(await state()).time, (await state()).at, await p.evaluate(() => TreePage.now.end)], [at0.time, at0.at, len], '끝 손잡이 → 는 끝을 넘지 않고 재생 자리도 그대로다');
+  assert.deepEqual(dev.errors, []); await dev.ctx.close();
 });
