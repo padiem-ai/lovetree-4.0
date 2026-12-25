@@ -1054,7 +1054,7 @@ function commentHeadFor(r){
        if(all&&replies)top.append(i<0?LT.el('small','talkWhere',T('thisTree')):(()=>{const b=LT.button('spot',T('momentNth',i+1),()=>{if(i!==at)pick(i,screen.playing())});b.type='button';return b})());
        box.append(top,p);li.append(TalkWide.face(r),box);
        if(xlateOn===true&&!r.mine&&r.id&&r.shareId&&offersTranslation?.(r.text,Lang.now))box.append(translateButton(r,p));
-       if(r.canDelete===true||(r.mine&&r.canDelete!==false)){const b=LT.button('plain talkCut',T('delete'),()=>erase(r));b.type='button';li.append(b)}
+       if(r.mine&&r.canDelete!==false){const b=LT.button('plain talkCut',T('delete'),()=>erase(r));b.type='button';li.append(b)}
        else if(typeof Safe==='object'){
          const again=()=>typeof tree.who==='string'&&tree.who&&!tree.mine&&Safe.hidesWho(tree.who)?LT.go('/'):talks();
          if(r.momentId)Safe.comment(li,{...r,shareId:r.shareId||tree.key},again);
@@ -1065,6 +1065,7 @@ function commentHeadFor(r){
      if(replies?.length){const b=talkActButton(T('repliesN',replies.length),()=>{replyOpen.has(r.id)?replyOpen.delete(r.id):replyOpen.add(r.id);drawSide();$('sidePanel').querySelector('[data-comment-id="'+CSS.escape(r.id)+'"] .talkMoreBtn')?.focus({preventScroll:true})},'talkMoreBtn');b.setAttribute('aria-expanded',String(replyOpen.has(r.id)));foot.append(b)}
      if(replies&&!r.deleted){const b=talkActButton(T('replyAction'),()=>toggleReply(li,r),'talkAct talkReplyOpen');b.setAttribute('aria-expanded','false');foot.append(b)}
      if(!r.deleted&&(r.canEdit===true||(r.mine&&r.canEdit!==false)))foot.append(talkActButton(T('editWord'),()=>startEdit(li,r),'talkAct talkEdit'));
+     if(!r.deleted&&!r.mine&&r.canDelete===true)foot.append(talkActButton(T('delete'),()=>erase(r),'talkAct talkCutOther'));      // 주인은 내 트리에 달린 남의 댓글도 삭제할 수 있다
      if(foot.firstChild)li.querySelector(':scope>div').append(foot);return li
    };
    for(const {parent,replies} of threads){list.append(one(parent,replies));if(replyOpen.has(parent.id))list.append(...replies.map(r=>one(r)))}
