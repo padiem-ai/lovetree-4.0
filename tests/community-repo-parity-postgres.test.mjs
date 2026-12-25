@@ -729,7 +729,7 @@ test('#3135 탈퇴 대기인 회원이 남에게 남긴 소식 줄 · 팔로우 
   assert.deepEqual(during.counts, before.counts, '마음과 댓글의 수는 그대로다');
 });
 
-test('#3135 정지 · 영구 정지 · 강제 탈퇴 중인 회원은 내 팔로우 목록에서 빠지고 풀리면 돌아오며, 팔로워 수는 팔로워 목록과 같은 사람을 센다(메모리와 PostgreSQL이 같다)', { skip }, async t => {
+test('#3135 정지 · 영구 정지 · 강제 탈퇴 중인 회원은 내 팔로우 목록에서 빠지고 풀리면 돌아오며, 팔로워 수는 총계도 순위도 팔로워 목록과 같은 사람을 센다(메모리와 PostgreSQL이 같다)', { skip }, async t => {
   t.after(async () => {
     const pool = await createPool(url, { max: 1 });
     try {
@@ -751,6 +751,8 @@ test('#3135 정지 · 영구 정지 · 강제 탈퇴 중인 회원은 내 팔로
         mine: (await service.myFollows('reader')).items.map(row => row.handle).sort(),
         followers: [...listed.handles].sort(), listCount: listed.count,
         totalCount: (await followRepo.countsByFollowee({ productId })).get('alpha') || 0,
+        // 순위와 기록 창이 쓰는 수(전체 기간)도 같은 사람을 센다.
+        rankCount: (await communityRepo.rankFollowCounts({ productId })).find(row => row.subjectId === 'alpha')?.followers || 0,
         // 행은 그대로다 — 가려져 있어도 팔로우 상태는 남아 있다.
         still: await followRepo.isFollowing(follow('beta'))
       };
@@ -765,8 +767,8 @@ test('#3135 정지 · 영구 정지 · 강제 탈퇴 중인 회원은 내 팔로
     await setPending('beta', false); out.push(['탈퇴 취소', await look()]);
     return out;
   }, [...shares, share('testfan')]);
-  const shown = { mine: ['fan_alpha', 'fan_beta', 'fan_zeta'], followers: ['fan_beta', 'fan_reader', 'fan_zeta'], listCount: 3, totalCount: 3, still: true };
-  const hidden = { mine: ['fan_alpha', 'fan_zeta'], followers: ['fan_reader', 'fan_zeta'], listCount: 2, totalCount: 2, still: true };
+  const shown = { mine: ['fan_alpha', 'fan_beta', 'fan_zeta'], followers: ['fan_beta', 'fan_reader', 'fan_zeta'], listCount: 3, totalCount: 3, rankCount: 3, still: true };
+  const hidden = { mine: ['fan_alpha', 'fan_zeta'], followers: ['fan_reader', 'fan_zeta'], listCount: 2, totalCount: 2, rankCount: 2, still: true };
   assert.deepEqual(result.map(([label]) => label), ['처음', '경고', '쓰기 제한', '정지', '영구 정지', '강제 탈퇴', '기간 지난 정지', '풀림', '탈퇴 대기', '탈퇴 취소']);
   for (const [label, seen] of result) assert.deepEqual(seen, ['정지', '영구 정지', '강제 탈퇴', '탈퇴 대기'].includes(label) ? hidden : shown, label);
 });
