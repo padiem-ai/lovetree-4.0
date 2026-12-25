@@ -1,7 +1,9 @@
 // 러브트리 5.1 의 놀이판. 겉모습과 쓰는 법은 디자인 v7.12 의 limone/arcade.js 그대로이고(화면을 다 쓰는 판 · 그림판 · 아래 단추 줄),
 // 저장 · 로그인 · 편(packs.js) · 발견은 /v5/limone/arcade.js 의 것을 이어 붙였다. 5 의 놀이판은 그대로 두고 5.1 만 이 파일을 쓴다.
 // 5.1 의 index.html 이 '/v5/limone/arcade.js' 를 이 파일로 잇는다(importmap). 그래서 대문 등 다른 파일의 import 는 고치지 않는다.
-import {boards,moments,buddyName} from '/v5/limone/data.js';
+import {boards,moments as filled,buddyName} from '/v5/limone/data.js';
+// 자료에 느낌이 적혀 있지 않은 순간은 비워 둔다(함께 쓰는 자료는 빈 느낌을 설렘으로 채운다).
+const moments=a=>filled(a).map((m,i)=>({...m,shape:a[i].shape||''}));
 import {icon,esc,photo as plain} from '/v5/limone/views/kit.js';
 import {sheet} from '/v5/limone/shapes.js';
 import '/v5/limone/games/face.js';
@@ -232,7 +234,7 @@ function record(r,result,at=r.big??r.at,stay=false){
  if(pack)r.data={...(r.data||{}),...(pack.p?{rows:rows.map(m=>m.k).filter(Number.isInteger)}:{}),...(pack.quiz?{quiz:pack.quiz}:{})};      // #3180: 편의 몇 번째 장면이었는지
  // 그림판이 쓰던 값은 빼고 서버가 받는 것만 남긴다.
  const kept=Object.fromEntries(Object.entries(r.data||{}).filter(([k])=>KEPT.includes(k))),data=Object.keys(kept).length?kept:null;
- Store.setResult({kind:'play',name:named,skin:g.skin,characterId:LEMONS[g.characterId],moments:rows,
+ Store.setResult({kind:'play',name:named,skin:'play',characterId:LEMONS[g.characterId],moments:rows,
    play:{id:g.id,name:named,...(pack?.p?{pack:pack.p}:{}),...(pack?.byHand?{byHand:true,...(pack.from?{from:pack.from}:{})}:{}),version:g.version,mode,turns:log.map(({at,choice,correct,note,label})=>({at,choice,correct,note,label})),score,result,big,custom:!!r.custom||!!pack?.byHand,
      made:true,genre:r.genre||'',who:r.who||'',say:r.word||'',...(data?{data}:{}),...(versus?{versus}:{})},
    dare:incoming?.key||'',versus,sourceShareId,sourceKind:incoming?'dare':''});
@@ -646,7 +648,7 @@ function restore(play){
   if(typeof t.note==='string'&&t.note)m.note=t.note;
  }
  const big=Number.isInteger(play.big)&&play.big>=0&&play.big<rows.length?play.big:null;
- return {kind:'play',name:g.title,skin:g.skin,characterId:LEMONS[g.characterId],moments:rows,looks:{},loose:[],
+ return {kind:'play',name:g.title,skin:'play',characterId:LEMONS[g.characterId],moments:rows,looks:{},loose:[],
   play:{id:g.id,name:g.title,version:Number.isInteger(play.version)?play.version:g.version,mode:play.mode||'중계',turns:Array.isArray(play.turns)?play.turns:[],score:Number.isInteger(play.score)?play.score:0,result:play.result||'',big,custom:false},
   dare:'',versus:'',clientKey:play.clientKey,playId:typeof play.playId==='string'?play.playId:'',createdAt:typeof play.createdAt==='string'?play.createdAt:'',
   draft:true,made:true,mine:true,key:'',who:''};
