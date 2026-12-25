@@ -332,7 +332,10 @@ export function createPanels(deps) {
   }
   // #2626 12: 감정은 드롭메뉴 한 벌(emotion-select.mjs) — 값은 히든 칸 emotion에 둔다.
   // 사용자 감정은 계정 설정(prefs.customEmotions)에 저장돼 다음부터 함께 보인다.
+  // #3209: 느낌을 고르지 않은 순간을 고칠 때만 '아직 고르지 않음'이 한 줄 보인다. 추가 창은 지금 그대로다.
+  let emotionUnpicked = false;
   const emotionMenu = mountEmotionSelect({
+    emptyLabel: () => emotionUnpicked ? t('emotion.unpicked') : '',
     select: $('emotion-select'),
     getCustomEmotions: () => { try { return memberPrefs(getMember())?.customEmotions || []; } catch { return []; } },
     addCustomEmotion: (name) => {
@@ -605,6 +608,7 @@ export function createPanels(deps) {
     $('relation-hint').hidden = mode !== 'add';
     $('delete-moment').hidden = mode !== 'edit';
     for (const name of ['title', 'note', 'emotion', 'date', 'url', 'relation']) form.elements[name].value = mode === 'edit' ? m[name] || '' : name === 'emotion' ? '설렘' : name === 'date' ? localDateOnly() : ''; // #547: 기기의 오늘
+    emotionUnpicked = mode === 'edit' && !m.emotion;
     syncEmotionSelect();
     // #792: 시작·끝 구간 칸 — 고치기는 저장된 초를 시간 표기로 되돌려 채우고, 추가는 빈 칸(주소의 t=는 미리보기에서 채운다).
     if (form.elements.startSeconds) form.elements.startSeconds.value = mode === 'edit' && m.startSeconds !== undefined && m.startSeconds !== null ? formatTimecode(m.startSeconds) : '';

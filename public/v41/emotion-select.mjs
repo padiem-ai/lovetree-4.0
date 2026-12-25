@@ -223,12 +223,13 @@ export function mountEmotionSelect({select, doc = globalThis.document, getCustom
     const customs = customList();
     const known = [...EMOTIONS, ...customs];
     const values = [];
-    if (emptyLabel) values.push({value: '', label: emptyLabel});
+    const unpicked = typeof emptyLabel === 'function' ? emptyLabel() : emptyLabel;
+    if (unpicked) values.push({value: '', label: unpicked});
     for (const name of known) values.push({value: name, label: emotionText(name)});
     // 목록에 없는 값이 이미 골라져 있으면(AI 제안 등) 그 값도 한 줄로 보인다.
     if (current && !known.includes(current)) values.push({value: current, label: emotionText(current)});
     values.push({value: EMOTION_ADD_VALUE, label: addLabel()});
-    if (valueText) valueText.textContent = current ? emotionText(current) : emptyLabel;
+    if (valueText) valueText.textContent = current ? emotionText(current) : unpicked;
     closeList();
     rows = values.map((entry, index) => {
       const el = doc.createElement('div');

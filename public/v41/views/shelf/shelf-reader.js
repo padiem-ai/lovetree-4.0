@@ -65,7 +65,7 @@ export function createReader(deps) {
         $('#chapterList').innerHTML=book.chapters.map(function(chapter,index){
           var nodeValue = index%2?book.accent:book.color;
           var nodeMatch = String(nodeValue||'').match(/--lt-cover-(\d)/);
-          return '<button class="chapter-item '+(index===state.chapterIndex?'active':'')+(nodeMatch?' chapter-node-'+nodeMatch[1]:'')+'" type="button" data-index="'+index+'"><span class="num">'+String(index+1).padStart(2,'0')+'</span><span><strong>'+esc(chapter.title)+'</strong><small>'+esc(chapter.mood)+'</small></span><span class="arrow">›</span></button>';
+          return '<button class="chapter-item '+(index===state.chapterIndex?'active':'')+(nodeMatch?' chapter-node-'+nodeMatch[1]:'')+'" type="button" data-index="'+index+'"><span class="num">'+String(index+1).padStart(2,'0')+'</span><span><strong>'+esc(chapter.title)+'</strong><small>'+esc(chapter.mood||t('emotion.unpicked'))+'</small></span><span class="arrow">›</span></button>';
         }).join('');
         $$('#chapterList [data-index]').forEach(function(item){item.addEventListener('click',function(){var index=Number(item.dataset.index);if(state.open){turnPage(index>state.chapterIndex?1:-1,index);}else if(shelfBookDisplay()==='list'&&openBookInShell(book,index)){state.chapterIndex=index;save();}else{state.chapterIndex=index;save();renderChapterList(book);showToast(t('shelf.chapterPicked', { index: String(index+1).padStart(2,'0') }));}});});
       }

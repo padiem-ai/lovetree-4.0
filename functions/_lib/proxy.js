@@ -183,6 +183,7 @@ const ALLOWED = new Map([
   ['/api/v5/country-consent', new Set(['GET', 'PUT'])],
   ['/api/v5/match-prefs', new Set(['GET', 'PUT'])],
   ['/api/v5/character', new Set(['GET', 'PUT'])],
+  ['/api/v5/kin', new Set(['GET'])],
   ['/api/community/me/moments', new Set(['GET'])],
   // #1865 3단계: 내 트리의 공개 주소(로그인 전용 읽기).
   ['/api/community/me/public-trees', new Set(['GET'])],

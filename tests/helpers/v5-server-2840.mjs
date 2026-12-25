@@ -45,6 +45,8 @@ import { createMemoryV5ConsentsRepo } from '../../server/testing/memory-v5-conse
 import { createV5ConsentService, createV5ConsentHandler } from '../../server/v5-consent-service.js';
 import { createV5CharacterService, createV5CharacterHandler } from '../../server/v5-character-service.js';
 import { characterField } from '../../server/handles.js';
+import { createV5KinService } from '../../server/v5-kin-service.js';
+import { createMemoryV5KinRepo } from '../../server/testing/memory-v5-kin-repo.js';
 import { createMemoryAgreementsRepo } from '../../server/testing/memory-agreements-repo.js';
 import { createAgreementService, createAgreementHandler } from '../../server/agreement-service.js';
 
@@ -148,7 +150,8 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
   const consentsRepo = createMemoryV5ConsentsRepo({ now });
   const consentService = createV5ConsentService({ repo: consentsRepo, workspaceRepo: repo, visibilityRepo, productId: PRODUCT });
   const characterHandler = createV5CharacterHandler({ authenticate, service: createV5CharacterService({ handleRepo, communityRepo, productId: PRODUCT }), productId: PRODUCT, rateLimiter, allowedOrigins });      // #3213
-  const consentHandler = createV5ConsentHandler({ authenticate, service: consentService, productId: PRODUCT, rateLimiter, allowedOrigins });
+  const kinService = createV5KinService({ repo: createMemoryV5KinRepo({ consentsRepo, shareRepo, workspaceRepo: repo, extrasRepo, communityRepo }), consentsRepo, communityRepo, handleRepo, admin, productId: PRODUCT });      // #3213
+  const consentHandler = createV5ConsentHandler({ authenticate, service: consentService, kinService, productId: PRODUCT, rateLimiter, allowedOrigins });
   // #3182: 약관 동의. 시험이 지금 판({ terms, privacy })을 넘길 때만 켜진다. 기본은 운영과 같이 꺼짐이다.
   const agreementsRepo = createMemoryAgreementsRepo({ now });
   const agreementHandler = (request) => createAgreementHandler({ authenticate, productId: PRODUCT, rateLimiter, allowedOrigins,

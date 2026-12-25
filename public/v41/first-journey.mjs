@@ -80,7 +80,7 @@ export function normalizeJourneyDraft(value = {}, {clock = new Date()} = {}) {
   draft.visibility = normalizeJourneyVisibility(source.visibility);
   draft.url = text(trimmed(source.url), 2048);
   draft.note = text(source.note, LIMIT.note);
-  draft.emotion = normalizeEmotion(source.emotion);
+  draft.emotion = normalizeEmotion(source.emotion) || '설렘';
   draft.date = validDay(source.date) ? source.date : draft.date;
   draft.reason = text(source.reason, LIMIT.reason);
   draft.nextUrl = text(trimmed(source.nextUrl), 2048);
@@ -238,7 +238,7 @@ export function journeySavePlan(draft = {}) {
       subject: trimmed(value.subject),
       url: journeyUrl(value.url),
       note: trimmed(value.reason) || value.note,
-      emotion: normalizeEmotion(value.emotion),
+      emotion: normalizeEmotion(value.emotion) || '설렘',
       date: validDay(value.date) ? value.date : isoDay(new Date()),
       ...(value.mediaTitle ? {mediaMetadata: {title: value.mediaTitle}} : {}),
     };
@@ -248,7 +248,7 @@ export function journeySavePlan(draft = {}) {
     second = {
       url: journeyUrl(value.nextUrl),
       relation: trimmed(value.nextReason).slice(0, LIMIT.nextReason),
-      emotion: normalizeEmotion(value.emotion),
+      emotion: normalizeEmotion(value.emotion) || '설렘',
       date: validDay(value.date) ? value.date : isoDay(new Date()),
       note: value.nextNote,
       ...(value.nextMediaTitle ? {mediaMetadata: {title: value.nextMediaTitle}} : {}),

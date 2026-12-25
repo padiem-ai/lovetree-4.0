@@ -365,7 +365,7 @@ export function rightPageMarkup(book, index, esc = escapeShelf) {
         var fallbackAttrs=chapter.image?thumbFallbackAttrs(momentShape,{candidates:chapter.thumbCandidates&&chapter.thumbCandidates.length?chapter.thumbCandidates:[chapter.image],writable:writable,variant:'shelf-page',momentId:chapter.id,treeId:book.id}):'';
         var art=chapter.image?'<img src="'+esc(chapter.image)+'"'+fallbackAttrs+' alt="" loading="lazy" referrerpolicy="no-referrer" />':(chapter.url?fallbackCardMarkup(momentShape,{writable:writable,variant:'shelf-page',momentId:chapter.id,treeId:book.id}):'<span class="poster-caption">'+esc(t('shelf.posterNote'))+'</span>');
         var info=(type==='video'&&!chapter.youtubeThumb&&!chapter.url)?'<span class="poster-caption">'+esc(t('shelf.posterExample'))+'</span>':'';
-        return '<div class="page-video"><span class="page-label">'+esc(t('shelf.momentIndex', { index: String(index+1).padStart(2,'0'), mood: chapter.mood || '' }))+'</span><div class="video-holder"><div class="video-poster" data-lt-thumb-host>'+art+info+'</div></div><h3>'+esc(chapter.title)+'</h3><p>'+esc(chapter.note)+'</p><span class="poster-caption">'+esc(t('shelf.myRecord', { label }))+'</span></div>';
+        return '<div class="page-video"><span class="page-label">'+esc(t('shelf.momentIndex', { index: String(index+1).padStart(2,'0'), mood: chapter.mood || t('emotion.unpicked') }))+'</span><div class="video-holder"><div class="video-poster" data-lt-thumb-host>'+art+info+'</div></div><h3>'+esc(chapter.title)+'</h3><p>'+esc(chapter.note)+'</p><span class="poster-caption">'+esc(t('shelf.myRecord', { label }))+'</span></div>';
       }
 
 // ── 이어 읽기 칸(#256-1, 2026-11-09) ────────────────────────────────────────
