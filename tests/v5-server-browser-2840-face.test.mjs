@@ -70,9 +70,76 @@ test('#3213 다른 러비의 얼굴: 서버가 별명과 함께 알려 준 캐�
   assert.deepEqual(dev.errors, []);
 });
 
+test('#3213 고르는 화면은 디자인과 같이 일곱이고, 일곱째도 서버에 저장되어 내 트리의 친구가 되며, /v5/ 는 여섯 그대로다', opts, async (t) => {
+  const { server, browser } = await begin(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev; await up(dev);
+  await p.evaluate(() => LT.me()); await p.locator('#me[open] #meLemons button').nth(6).waitFor();
+  assert.deepEqual(await p.locator('#meLemons button').evaluateAll((l) => l.map((b) => b.getAttribute('aria-label'))), ['wave', 'heart', 'sleep', 'laugh', 'glasses', 'phones', 'rewind']);
+  for (const [width, height, cols] of [[390, 844, 4], [760, 1024, 4], [768, 1024, 7], [1366, 900, 7]]) { await p.setViewportSize({ width, height }); assert.equal(await p.evaluate(() => getComputedStyle(document.getElementById('meLemons')).gridTemplateColumns.split(' ').length), cols, '한 줄의 수 ' + width); }
+  await p.locator('#meLemons button').nth(6).click(); await until(() => server.characters['subject-a'], 'rewind');
+  await p.waitForFunction(() => document.querySelector('#meLemons button[aria-pressed=true]')?.getAttribute('aria-label') === 'rewind'); assert.deepEqual(await mine(p), ['rewind', 'rewind']); assert.match(await p.locator('#mePic').getAttribute('src'), /rewind\.png$/);
+  const other = await device(browser, server.origin, { width: 390 }); await up(other); assert.deepEqual(await mine(other.p), ['rewind', 'rewind'], '다른 기기');
+  assert.deepEqual(await p.evaluate(async () => { const { lemon } = await import('/v51/limone/pals51.js'), tree = { name: '내 트리', characterId: Store.me.characterId, moments: [] }; return [asTree(tree).who, /rewind/.test(lemon(asTree(tree).who))]; }), [6, true], '내 트리의 친구가 다른 얼굴로 바뀌지 않는다');
+  // /v5/: 일곱째를 받지 않고, 고르는 화면도 여섯이다
+  await dev.go('/v5/'); await p.waitForFunction(() => typeof Store === 'object' && !!Store.nick); await p.evaluate(() => LT.me()); await p.locator('#me[open] #meLemons button').first().waitFor();
+  assert.deepEqual([await p.locator('#meLemons button').count(), await p.evaluate(() => Store.me.characterId), await p.evaluate(() => Store.lemon('rewind').then(() => 'ok', () => 'no')), server.characters['subject-a']], [6, 'wave', 'no', 'rewind']);
+  assert.deepEqual([dev.errors, other.errors], [[], []]);
+});
+
+test('#3213 러비의 얼굴이 나오는 자리: 고른 러비는 그 얼굴, 고르지 않은 러비는 첫 글자이고, 러비 한 명의 머리와 [팔로우 중]은 늘 첫 글자다', opts, async (t) => {
+  const { server, browser } = await begin(t, { realFeed: true, characters: { 'subject-c': 'rewind', 'subject-d': 'heart' } });
+  const ask = async (who, path, method, body, ok = 200) => { const res = await fetch(server.origin + path, { method, headers: { cookie: 'lt5test=subject-' + who, origin: server.origin, 'idempotency-key': ('face-' + who + path).replace(/\W/g, '-').slice(0, 60), ...(body ? { 'content-type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) }); assert.equal(res.status, ok, who + ' ' + path); };
+  for (const x of 'abcde') {
+    const id = 'subject-' + x, moments = Array.from({ length: { b: 5, c: 4 }[x] || 3 }, (_, i) => ({ id: x + 'm' + i, url: 'https://www.youtube.com/watch?v=' + (['dQw4w9WgXcQ', 'abcdef12345', 'zyxwv987654'][i] || ('v' + x + i).padEnd(11, 'a')), title: '에이티즈 여상 직캠', startSeconds: 10 * (i + 1), endSeconds: 10 * (i + 1) + 8, note: '', emotion: '', date: '2026-12-20', relation: '', links: [], createdAt: '2026-12-20T00:00:00.000Z', parentId: i ? x + 'm0' : null }));
+    await ask(x, '/api/workspace', 'PATCH', { expectedRevision: 0, clientKey: 'seed-' + x, expectedSubject: id, trees: { upsert: [{ id: 'tree-' + x, subject: '에이티즈', title: x + ' 트리', openView: 'book', coverMomentId: '', coverDesign: '', inbox: false, createdAt: '2026-12-20T00:00:00.000Z', updatedAt: '2026-12-20T00:00:00.000Z', moments }], remove: [] } });
+    await server.publish({ subjectId: id, treeId: 'tree-' + x, shareId: 'share' + x.repeat(20) }); await server.consentsRepo.saveMatchPrefs({ productId: P, subjectId: id, matchOn: true, treeIds: ['tree-' + x] });
+  }
+  for (const x of 'bcd') { await ask('a', '/api/community/follows/tester_' + x, 'PUT'); await ask(x, '/api/community/follows/tester_a', 'PUT'); await ask(x, '/api/v5/collects', 'PUT', { person: 'yeosang', on: true }); }
+  for (const x of 'bc') await ask(x, '/api/community/shares/share' + 'a'.repeat(20) + '/moments/am0/comments', 'POST', { body: x + ' 의 댓글' }, 201);
+  const dev = await device(browser, server.origin, { width: 1366 }), { p } = dev; await p.addInitScript(() => { localStorage.setItem('lt72.how.tpl.kin', '1'); localStorage.setItem('lt72.how.all', '1'); });
+  // 보이는 얼굴마다 [별명, 캐릭터(없으면 첫 글자)]
+  const faces = async (sel, n) => {
+    const read = () => p.evaluate((sel) => [document, document.getElementById('arcade')?.shadowRoot].filter(Boolean).flatMap((r) => [...r.querySelectorAll(sel)]).filter((e) => e.offsetWidth).map((e) => { const c = getComputedStyle(e), pic = /\/lemon\/(\w+)\.png/.exec(c.backgroundImage)?.[1]; return [/tester_\w/.exec(e.parentElement.innerText)?.[0], pic && c.fontSize === '0px' && c.backgroundSize.startsWith('86%') ? pic : parseFloat(c.fontSize) > 8 ? e.textContent : '빈칸']; }), sel);
+    for (let i = 0; i < 80 && (await read()).length < n; i += 1) await p.waitForTimeout(100);
+    return Object.fromEntries((await read()).sort());
+  };
+  const BCD = { tester_b: 'T', tester_c: 'rewind', tester_d: 'heart' };
+  await up(dev, '/v51/space'); await p.evaluate(() => document.getElementById('bell').click()); assert.deepEqual(await faces('#bellPop .news .avatar', 3), BCD, '종의 [나에게] 팔로우 소식');
+  await up(dev, '/v51/space'); await p.evaluate(() => document.getElementById('bell').click()); await p.locator('#bellPop .bellTabs button').nth(1).click(); assert.deepEqual(await faces('#bellPop .story .avatar', 3), BCD, '종의 [팔로우]');
+  await up(dev, '/v51/space'); await p.evaluate(() => Mine.open('fans')); assert.deepEqual(await faces('.sfLine .avatar', 3), BCD, '나를 팔로우한 러비');
+  await up(dev, '/v51/space'); await p.evaluate(() => Mine.open('follow')); assert.deepEqual(await faces('.mnRow .avatar', 3), BCD, '내가 팔로우한 러비');
+  await up(dev, '/v51/space'); await p.locator('#jnRow .jnFace').first().click(); assert.deepEqual(await faces('#journey .rvTop .avatar', 4), { ...BCD, tester_e: 'T' }, '기록 창의 넷');
+  await up(dev, '/v51/trees'); assert.deepEqual(await faces('#treesPage .coverFoot .avatar', 5), { tester_a: 'T', ...BCD, tester_e: 'T' }, '트리 카드의 주인');
+  await up(dev, '/v51/p/yeosang'); assert.deepEqual(await faces('.pnLovee .avatar', 3), BCD, '사람을 모으는 러비');
+  await up(dev); await p.evaluate(() => Arcade.open('kin', { plain: true })); assert.deepEqual(await faces('.lovees .avatar', 4), { ...BCD, tester_e: 'T' }, '닮은 러비');
+  // 넘겨 보기: 트리마다의 주인과 댓글
+  await up(dev, '/v51/reel'); const met = {};
+  for (const x of 'abcde') { await p.evaluate((who) => LT.go('/reel', { range: { kind: 'who', key: who, label: who } }), 'tester_' + x); await p.waitForFunction((who) => document.getElementById('rlPerson').textContent === who, 'tester_' + x); Object.assign(met, await faces('#rlFace', 1)); }
+  assert.deepEqual(met, { tester_a: 'T', ...BCD, tester_e: 'T' }, '넘겨 보기의 트리 주인');
+  await p.evaluate(() => LT.go('/reel', { range: { kind: 'who', key: 'tester_a', label: 'tester_a' } })); await p.waitForFunction(() => document.getElementById('rlPerson').textContent === 'tester_a');
+  for (let i = 0; i < 6 && !(await p.evaluate(() => Number(document.querySelector('#rl_talk small')?.textContent) > 0)); i += 1) { await p.locator('#rlDown').click(); await p.waitForTimeout(60); }
+  await p.locator('#rl_talk').click(); await p.locator('#rlPanel .talks li').nth(1).waitFor();
+  assert.deepEqual(await p.locator('#rlPanel .talks li').evaluateAll((l) => l.map((x) => [/tester_\w/.exec(x.innerText)[0], /(\w+)\.png/.exec(x.querySelector('.face').src || '')?.[1] || x.querySelector('.face').className]).sort()), [['tester_b', 'face dotFace'], ['tester_c', 'rewind']], '댓글: 고르지 않은 러비는 전처럼 빛깔 동그라미');
+  // 늘 첫 글자인 두 자리: 앞에서 캐릭터를 기억했어도 같다. [팔로우 중]은 멈춘 장면을 못 읽을 때만 첫 글자가 나온다.
+  await p.route('**/api/public/moments**', (r) => r.fulfill({ json: { items: [] } })); await up(dev, '/v51/lovees'); await p.evaluate(() => account.follows());
+  assert.equal(await p.evaluate(() => ServerApi.face('tester_c')), 'rewind'); assert.deepEqual(await faces('#lvFollowing .lfDot .avatar', 3), { tester_b: 'T', tester_c: 'T', tester_d: 'T' }, '[팔로우 중]'); await p.unroute('**/api/public/moments**');
+  await p.evaluate(() => LT.go('/lovee?n=tester_c')); assert.deepEqual(await faces('#loveePage .lvTop .avatar', 1), { tester_c: 't' }, '러비 한 명의 머리'); assert.equal(await p.evaluate(() => ServerApi.face('tester_c')), 'rewind');
+  assert.deepEqual(dev.errors, []);
+});
+
 test('#3213 저장할 칸이 아직 없는 서버: 고르면 전처럼 이 기기에 남고 오류가 없다', opts, async (t) => {
   const { server, browser } = await begin(t, { characterColumn: false }), dev = await device(browser, server.origin, { width: 390 }), { p } = dev, sent = puts(p); await up(dev);
   await p.evaluate(() => LT.me()); await p.locator('#me[open] #meLemons button').nth(2).click();
   await p.waitForFunction(() => document.querySelector('#meLemons button[aria-pressed=true]')?.getAttribute('aria-label') === 'sleep');
   assert.deepEqual([await mine(p), sent.length, server.characters], [['sleep', 'sleep'], 1, {}]); await up(dev); assert.deepEqual([(await mine(p))[0], dev.errors], ['sleep', []]);
+});
+
+test('#3213 차단한 러비: 고른 러비는 그 얼굴, 고르지 않은 러비와 캐릭터를 주지 않는 서버에서는 첫 글자다', opts, async (t) => {
+  const { server, browser } = await begin(t, { characters: { 'subject-c': 'heart' } });
+  for (const x of 'bc') await server.communityRepo.blockOwner({ productId: P, blockerSubjectId: 'subject-a', blockedSubjectId: 'subject-' + x });
+  const dev = await device(browser, server.origin, { width: 390 }), { p } = dev;
+  const list = async () => { await up(dev, '/v51/space'); await p.evaluate(() => Mine.open('blocks')); await p.locator('#safeBlocks .sfLine').nth(1).waitFor(); return p.locator('#safeBlocks .sfLine').evaluateAll((l) => l.map((x) => [x.querySelector('b').textContent, x.querySelector('.avatar').dataset.face || x.querySelector('.avatar').textContent]).sort()); };
+  assert.deepEqual(await list(), [['tester_b', 'T'], ['tester_c', 'heart']]);
+  // 앞서 배포된 서버: 별명만 온다
+  await p.route('**/api/community/me/blocks', (r) => r.fulfill({ json: { items: [{ handle: 'tester_b' }, { handle: 'tester_c' }] } }));
+  assert.deepEqual(await list(), [['tester_b', 'T'], ['tester_c', 'T']]); assert.deepEqual(dev.errors, []);
 });

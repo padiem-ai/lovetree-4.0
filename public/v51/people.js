@@ -145,8 +145,6 @@ const Places=(()=>{
  }
  // ---------- 러비 목록 ----------
  // 열자마자 '불러오는 중'을 보이고 러비 · 팔로우 · 공개 트리를 함께 부른다. 러비가 오면 바로 그리고, 트리가 오면 표지와 좋아하는 사람을 채운다.
- const HUES=7,hue=who=>{let n=0;for(const c of who)n=(n*31+c.codePointAt(0))>>>0;return n%HUES};
- const avatar=who=>LT.el('i','avatar lvHue'+hue(who),(who[0]||'?').toUpperCase());
  let lvRows=[],lvKnown=false,lvDraw=()=>{};
  function chips(){
   if(!lvUi){
@@ -207,7 +205,7 @@ const Places=(()=>{
   box.hidden=!mine.length;box.querySelector('h2').textContent=T('following');
   row.replaceChildren(...mine.map(x=>{
    const b=LT.button('lfDot','',()=>LT.go('/lovee?n='+encodeURIComponent(x.who))),m=cuts([...x.ts,...(scenes.get(x.who)||[])])[0]?.m;
-   if(m){const i=LT.pic(LT.el('img','scene'),{...m,thumb:true});i.alt='';b.append(i)}else b.append(avatar(x.who));
+   if(m){const i=LT.pic(LT.el('img','scene'),{...m,thumb:true});i.alt='';b.append(i)}else b.append(Lovee.letter(x.who));      // 디자인대로 이 줄은 캐릭터를 쓰지 않는다
    b.append(LT.el('span','',x.who));return b
   }))
  }
@@ -297,7 +295,7 @@ const Places=(()=>{
   $id('pnFalls').textContent=info?.fallsToday>0?T('fellToday')+' '+info.fallsToday:'';
   const box=$id('pnLovees'),rows=(info?.collectors||[]).map(c=>c.who).filter(Boolean);
   box.hidden=!rows.length;
-  const cards=rows.map(h=>{const s=LT.button('pnLovee','',()=>LT.go(h===Store.nick?'/space':'/lovee?n='+encodeURIComponent(h))),t=LT.el('span');t.append(LT.el('b','',h));s.append(avatar(h),t);return s});
+  const cards=rows.map(h=>{const s=LT.button('pnLovee','',()=>LT.go(h===Store.nick?'/space':'/lovee?n='+encodeURIComponent(h))),t=LT.el('span');t.append(LT.el('b','',h));s.append(Lovee.avatar(h),t);return s});
   box.querySelector('.rail').replaceChildren(...cards);
   // 팔로워와 트리의 수는 러비 목록이 준 것만 적는다. 목록에 없는 러비와 못 읽은 때는 이름만 둔다
   if(rows.length)(loveeNums??=account.lovees()).then(l=>cards.forEach((s,i)=>{const x=l.find(y=>y.who===rows[i]);if(x)s.lastChild.append(LT.el('small','',LT.list(T('followersN',x.followers),T('treesN',x.trees))))}),()=>{loveeNums=null});

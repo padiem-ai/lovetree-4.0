@@ -9,6 +9,7 @@ const Lovee=(()=>{
  async function ask(path){
    const res=await ServerApi.patient(()=>fetch(path,{credentials:'same-origin',headers:{accept:'application/json'}})),data=await res.json().catch(()=>null);
    if(!res.ok){const e=new Error('lovee');e.status=res.status;throw e}
+   ServerApi.learnFaces(data);      // #3213 별명과 함께 온 캐릭터
    return data
  }
  // 한 사람의 공개 이름표(공개 트리 · 팔로워). 없는 사람이면 null.
@@ -56,7 +57,10 @@ const Lovee=(()=>{
  }
  const HUES=7,hue=who=>{let n=0;for(const c of who)n=(n*31+c.codePointAt(0))>>>0;return n%HUES};
  // 러비의 얼굴: 그 러비가 캐릭터를 골랐고 서버가 별명과 함께 알려 주었으면 그 캐릭터, 아니면 이름 첫 글자다(#3213). 지어내지 않는다.
- const avatar=who=>{const i=el('i','avatar lvHue'+hue(who),(who[0]||'?').toUpperCase()),id=ServerApi.face(who);if(id){i.classList.add('faced');i.dataset.face=id;i.style.backgroundImage='url('+LT.lemon(id)+')'}return i};
+ // letter 는 늘 첫 글자다: 디자인이 친구 그림을 쓰지 않는 자리(러비 한 명의 머리 · 러비 목록의 [팔로우 중])에 쓴다.
+ // 이름이 늘 곁에 있어 화면 낭독기에는 읽히지 않게 한다.
+ const letter=who=>{const i=el('i','avatar lvHue'+hue(who),(who[0]||'?').toUpperCase());i.setAttribute('aria-hidden','true');return i};
+ const avatar=who=>{const i=letter(who),id=ServerApi.face(who);if(id){i.classList.add('faced');i.dataset.face=id;i.style.backgroundImage='url('+LT.lemon(id)+')'}return i};
  const go=who=>LT.go(who===Store.nick?'/space':'/lovee?n='+encodeURIComponent(who));
  LT.lovee=go;
  const trouble=(again,text=T('listLoadFailed'))=>{const d=el('div','loTrouble');d.setAttribute('role','status');d.append(el('span','',text),button('line small',T('loadFailedRetry'),again));return d};
@@ -91,7 +95,7 @@ const Lovee=(()=>{
    if(face){const img=LT.pic(el('img'),{id:face},true);img.alt='';banner.append(img)}
    const paintFans=()=>{counts.textContent=LT.list(Number.isFinite(x.fans)?T('followersN',x.fans):'',Number.isFinite(x.count)?T('treesN',x.count):'')};paintFans();
    names.append(el('h1','',x.who),counts);if(x.bio)names.append(el('p','loBio',x.bio));
-   const who1=avatar(x.who);who1.textContent=[...x.who][0]||'?';      // 첫 글자는 적힌 그대로
+   const who1=letter(x.who);who1.textContent=[...x.who][0]||'?';      // 첫 글자는 적힌 그대로
    head.append(who1,names,follow(x.who,x,paintFans));
    if(typeof Safe==='object')Safe.lovee(head,{who:x.who,ts:x.trees});
    const tabs=el('div','lvTabs'),body=el('div','lvBody');tabs.setAttribute('role','group');tabs.ariaLabel=x.who;Reach.row(tabs);
@@ -137,5 +141,5 @@ const Lovee=(()=>{
    if(!who||t.mix||t.shelf||!SHARE.test(t.key||'')||!NICK.test(who))return;
    const b=button('whoGo',who,()=>go(who));b.title=T('loOpen');box.replaceChildren(b)
  }
- return {draw,name,person,avatar,go,show(on){page.hidden=!on;if(!on){turn++;shown='';page.replaceChildren()}}}
+ return {draw,name,person,avatar,letter,go,show(on){page.hidden=!on;if(!on){turn++;shown='';page.replaceChildren()}}}
 })();

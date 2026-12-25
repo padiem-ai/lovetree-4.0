@@ -2,7 +2,7 @@
 // 장면은 scene.js, 창과 재생기는 arcade.js(k) 의 것을 쓴다. 나라와 수는 서버에 진짜로 있는 것만 쓴다.
 import {esc} from '/v5/limone/views/kit.js';
 import {landOptions} from './world.js';
-import {keeper,mood,lemon} from './pals51.js';
+import {keeper,mood} from './pals51.js';
 import {DISCOVER_MIN_MOMENTS as ENOUGH} from '/v41/first-tree-guide.mjs';
 const clock=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');
 const mixed=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
@@ -121,7 +121,7 @@ export function rounds(k){
   if(!got.people.length)return rest(T('kn_none'),setting,again);
   // 목록과 함께 첫 러비와 겹친 첫 순간이 위에서 돈다.
   const p0=got.people[0];deal(r,p0);r.opening=null;const m=r.rows[0];      // 규칙 한 줄은 찾는 동안이 아니라 이 장면에 나온다
-  show(r,m,{at:0,say:LT.list(T('me')+' '+clock(m.hit),p0.handle+' '+clock(m.theirs)),label:T('peopleN',got.people.length),tail:'<div class="lovees">'+got.people.map((p,i)=>'<button data-p="'+i+'">'+lemon(0)+'<span><b>'+esc(p.handle)+'</b><small>'+esc(T('overlapN',p.count))+'</small></span></button>').join('')+'</div>'});
+  show(r,m,{at:0,say:LT.list(T('me')+' '+clock(m.hit),p0.handle+' '+clock(m.theirs)),label:T('peopleN',got.people.length),tail:'<div class="lovees">'+got.people.map((p,i)=>'<button data-p="'+i+'">'+Lovee.avatar(p.handle).outerHTML+'<span><b>'+esc(p.handle)+'</b><small>'+esc(T('overlapN',p.count))+'</small></span></button>').join('')+'</div>'});
   $$('[data-p]').forEach((b,i)=>b.onclick=()=>meet(r,got.people[i]))
  }
  // 겹친 곳은 내 순간으로 튼다. 그사이 지웠으면 그 초의 앞뒤만 튼다.

@@ -19,7 +19,7 @@ export const Tip = (() => {
     const r = node.getBoundingClientRect(); if (!inside(r)) return false;
     const i = el('img'), b = el('div', 'tipOnce'); i.alt = ''; i.src = LT.lemon(Brand.now); b.append(i, el('span', '', text)); b.setAttribute('role', 'status'); document.body.append(b);
     const w = b.offsetWidth, h = b.offsetHeight, up = r.bottom + h + 16 > innerHeight, mid = r.left + r.width / 2, y = up ? r.top - h - 11 : r.bottom + 11; let x = Math.max(10, Math.min(innerWidth - w - 10, mid - w / 2));
-    const side = films().find((f) => f.right <= r.left && cross({ left: x, right: x + w, top: y, bottom: y + h }, f)); if (side && side.right + 6 + w <= innerWidth) x = side.right + 6;      // 재생기 오른쪽의 단추면 재생기에 닿지 않게 옆으로 민다
+    const side = films().find((f) => f.right <= r.left && cross({ left: x, right: x + w, top: y, bottom: y + h }, f)); if (innerHeight > 550 && side && side.right + 6 + w <= innerWidth) x = side.right + 6;      // 재생기 오른쪽의 단추면 재생기에 닿지 않게 옆으로 민다
     if (films().some((f) => cross({ left: x, right: x + w, top: y, bottom: y + h }, f))) { b.remove(); return false; }      // 재생기를 덮지 않는다
     shut(); box = b; b.classList.toggle('up', up); b.style.left = x + 'px'; b.style.top = y + 'px'; b.style.setProperty('--at', Math.max(18, Math.min(w - 18, mid - x)) + 'px'); timer = setTimeout(shut, long); return true;
   }

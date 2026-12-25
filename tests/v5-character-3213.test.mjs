@@ -125,6 +125,16 @@ test('#3213 캐릭터 읽기: 별명을 주는 공개 응답에만 별명과 나
   Object.values(shut).forEach(facesIn);
 });
 
+test('#3213 내 차단 목록: 본인에게만, 고른 회원만 별명 곁에 캐릭터가 있고, 별명이 없는 회원은 캐릭터도 없다', async (t) => {
+  const { server, ask, json, pick } = await begin(t, { handles: { 'subject-a': 'tester_a', 'subject-b': 'tester_b', 'subject-c': 'tester_c' } });
+  for (const x of 'bcd') await server.communityRepo.blockOwner({ productId: P, blockerSubjectId: 'subject-a', blockedSubjectId: 'subject-' + x });
+  const list = async (who) => (await json(who, '/api/community/me/blocks')).items.sort((x, y) => (String(x.handle) < String(y.handle) ? -1 : 1)), before = await list('a');
+  assert.deepEqual([before.length, before.slice(0, 2)], [3, [{ handle: 'tester_b' }, { handle: 'tester_c' }]]); assert.deepEqual(Object.keys(before[2]).sort(), ['ref', 'unnamed']);
+  assert.equal((await pick('c', 'rewind')).status, 200);
+  assert.deepEqual(await list('a'), [{ handle: 'tester_b' }, { handle: 'tester_c', characterId: 'rewind' }, before[2]], '고른 c 만 칸이 있고 나머지는 전과 같다');
+  assert.deepEqual(await list('b'), [], '남의 차단 목록은 보이지 않는다'); assert.equal((await ask('', '/api/community/me/blocks')).status, 401);
+});
+
 test('#3213 칸이 아직 없는 서버(마이그레이션 전): 읽기는 전과 같고 쓰기는 저장할 수 없다고 답한다', async (t) => {
   const { ask, json, pick, plant } = await begin(t, { realFeed: true, characterColumn: false, characters: { 'subject-a': 'wave' } });
   await plant('a'); await plant('b');

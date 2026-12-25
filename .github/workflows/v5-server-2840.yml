@@ -87,8 +87,10 @@ on:
       - 'tests/v5-server-browser-2840-find.test.mjs'
       - 'tests/v5-server-browser-2840-plays.test.mjs'
       - 'tests/v5-server-browser-2840-treewide.test.mjs'
+      - 'tests/v5-server-browser-2840-notewide.test.mjs'
       - 'tests/v5-server-browser-2840-sharesafe.test.mjs'
       - 'tests/v5-server-browser-2840-menu.test.mjs'
+      - 'tests/v5-server-browser-2840-mv.test.mjs'
       - 'tests/v5-server-browser-2840-face.test.mjs'
       - 'tests/v5-server-browser-2840-acts.test.mjs'
       - 'tests/v5-server-browser-2840-cut.test.mjs'
@@ -229,7 +231,7 @@ jobs:
           LT_2840_REQUIRE: '1'
         run: |
           start=$(date +%s)
-          node --test --test-timeout=240000 --test-concurrency=1 tests/v5-server-browser-2840-lang-door.test.mjs tests/v5-server-browser-2840-acts.test.mjs tests/v5-server-browser-2840-treewide.test.mjs
+          node --test --test-timeout=240000 --test-concurrency=1 tests/v5-server-browser-2840-lang-door.test.mjs tests/v5-server-browser-2840-mv.test.mjs tests/v5-server-browser-2840-acts.test.mjs tests/v5-server-browser-2840-treewide.test.mjs
           echo "러브트리 5 서버 연결 화면 3 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
 
   v5-server-2840-d:
@@ -691,7 +693,7 @@ jobs:
           LT_2840_REQUIRE: '1'
         run: |
           start=$(date +%s)
-          node --test --test-timeout=240000 --test-concurrency=1 tests/v5-server-browser-2840-story.test.mjs tests/v5-server-browser-2840-playlist-import.test.mjs tests/v5-server-browser-2840-folks.test.mjs tests/v5-server-browser-2840-face.test.mjs
+          node --test --test-timeout=240000 --test-concurrency=1 tests/v5-server-browser-2840-story.test.mjs tests/v5-server-browser-2840-playlist-import.test.mjs tests/v5-server-browser-2840-folks.test.mjs tests/v5-server-browser-2840-face.test.mjs tests/v5-server-browser-2840-notewide.test.mjs
           echo "러브트리 5 서버 연결 화면 14 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
 
   v5-server-2840-o:
