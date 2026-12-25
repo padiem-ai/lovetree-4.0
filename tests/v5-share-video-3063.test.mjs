@@ -401,9 +401,10 @@ test('#3063 메모 링크는 여러 개, 영상만은 있는 링크를 돌려주
 
   ctx.communityRepo.setPendingDeletion({ productId: PRODUCT, subjectId: 'alice', pending: true });
   for (const id of [memoId, videoId]) {
-    assert.equal((await request(handle, 'GET', '/api/public/shares/' + id)).status, 200, id);
+    assert.equal((await request(handle, 'GET', '/api/public/shares/' + id)).status, 404, '#3135 탈퇴 대기 ' + id);
   }
   ctx.communityRepo.setPendingDeletion({ productId: PRODUCT, subjectId: 'alice', pending: false });
+  for (const id of [memoId, videoId]) assert.equal((await request(handle, 'GET', '/api/public/shares/' + id)).status, 200, '취소 뒤 ' + id);
 
   await service.revoke('alice', videoId);
   assert.equal((await request(handle, 'GET', '/api/public/shares/' + videoId)).status, 410);

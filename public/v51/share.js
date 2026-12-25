@@ -65,7 +65,7 @@ const Share=(()=>{
   try{
    // #3180: 끝난 편은 그 순간의 썸네일이 든 결과 그림으로. 못 그리면 전처럼 놀이 그림.
    const won=!f&&play&&globalThis.Packs51?await Packs51.art(tree).then(async s=>s&&(await import('/v51/limone/art/results.js')).resultArt(s,1200,630)).catch(()=>null):null;
-   const cv=won||f&&await Cheer.picture(tree,f,done?done.k:items.length,line||T('momentsN',items.length),1200,630)||await ShareArt.draw({play,template:drawSkin,title:name,items:bareItems(tree,await import('/v41/memo-heads.mjs').then(x=>x.openNote,()=>()=>'')),at:Math.max(0,items.findIndex(m=>m.momentKey===at))},1200,630);
+   const cv=won||f&&await Cheer.picture(tree,f,done?done.k:items.length,line||T('momentsN',items.length),1200,630)||await ShareArt.draw({play,template:drawSkin,title:name,items:bareItems(tree,await import('/v41/memo-heads.mjs').then(x=>x.openNote,()=>()=>'')),at:Math.max(0,items.findIndex(m=>m.momentKey===at)),who:LEMONS.indexOf(tree.characterId),looks:plainLooks(tree.looks)},1200,630);
    if(id!==mark)return;
    now.pic=cv;$('sharePic').src=cv.toDataURL('image/jpeg',.86);
    // 심지 않은 놀이는 그 놀이로, 받은 트리는 받은 주소 그대로 보낸다(내 공유를 새로 만들지 않는다).
@@ -211,9 +211,20 @@ const Share=(()=>{
    return true
   }catch(e){if(!sanctionErr(e))LT.toast(T('pleaseTryAgain'));return false}
  }
+ // 거두기 전에 먼저 묻는다(#3209). 그만두면 링크도 소개도 그대로다. 마지막 링크를 거두면 서버가 둘러보기 소개도 끄므로(#2990) 그때는 함께 알린다.
+ let asking=false;
  async function revoke(){
-  if(!shareId)return;clearTimeout(wait);
-  const w=now,tree=w?.tree;
+  if(!shareId||asking)return;clearTimeout(wait);
+  const w=now,tree=w?.tree,sid=shareId;asking=true;
+  let sure=false;
+  try{
+   const own=!!(tree?.key&&tree.mine),[seen,rows]=await Promise.all([own&&typeof account.treeVisibility==='function'?account.treeVisibility(tree.key).catch(()=>null):null,own&&typeof account.listMyShares==='function'?account.listMyShares().catch(()=>null):null]);
+   if(w!==now||shareId!==sid||!box.open)return;
+   const more=(Array.isArray(rows)?rows:[]).some(r=>r&&r.treeId===tree.key&&r.status==='active'&&String(r.id)!==sid);
+   const ask=LT.ask(T(seen?.discover===true&&!more?'revokeAskShown':'revokeAsk'),{okLabel:T('shareRevoke'),cancelLabel:T('revokeStay')});$('askNo')?.focus();
+   sure=await ask
+  }finally{asking=false}
+  if(!sure||w!==now||shareId!==sid)return;
   try{
    await account.revokeShare(shareId);if(w){w.sid='';w.half=false}
    if(w===now){shareId='';told='';if(w)w.url=''}

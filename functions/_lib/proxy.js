@@ -141,6 +141,7 @@ const ALLOWED = new Map([
   ['/api/community/shares', new Set(['GET'])],
   // #3063: 공개 순위(순간 마음·트리 표·러비 팔로워) — GET만 넘긴다.
   ['/api/community/ranks', new Set(['GET'])],
+  ['/api/community/person-fans', new Set(['GET'])],
   // #2824: 사람 단위 둘러보기 목록 — 로그인 없이 읽는 공개 목록(scope=follow만 서버가 로그인을 요구). GET만 넘긴다.
   ['/api/community/people', new Set(['GET'])],
   // 첫 화면 둘러보기 숫자(261116 PR 2) — 로그인 없이 읽는 공개 집계. GET만 넘긴다.

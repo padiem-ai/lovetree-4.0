@@ -94,7 +94,7 @@ function stage(r,{m=null,at=r.at,label='',say,tail='',answers='',extra='',fixed=
   +'<div class="moods" hidden>'+[['',T('asItWas')],...GENRES].map(([k,t])=>'<button class="chip" data-mood="'+k+'" aria-pressed="'+((r.genre||'')===k)+'">'+esc(t)+'</button>').join('')+'</div>';
  if($('.backTo'))$('.backTo').onclick=()=>{if(r.pack&&globalThis.Packs51){Packs51.lobby(g.id);return}leave()};
  Astra84.bindGuide($('.bar .guide'),b);
- if($('#alter'))$('#alter').onclick=()=>{if(r.pack)hooks.remakeFrom(r);else make(g.id)};
+ if($('#alter'))$('#alter').onclick=()=>{if(r.pack)hooks.remakeFrom(r);else make(g.id,r.rows)};
  const how=$('.howTo');if(how)how.onclick=()=>openGuide(r.id);
  if($('#mood'))$('#mood').onclick=()=>{const v=$('.moods').hidden;$('.moods').hidden=!v;$('#mood').setAttribute('aria-expanded',String(v));if(v)clearFilm($('.moods'))};
  $$('[data-mood]').forEach(e=>e.onclick=()=>{r.genre=e.dataset.mood;sc.set({genre:r.genre});shade();$$('[data-mood]').forEach(x=>x.setAttribute('aria-pressed',String(x===e)))});
@@ -198,7 +198,8 @@ function open(id,{incoming=null,own=null,plain=false}={}){
  renderRound({g,id,incoming,custom:!!chosen,rows,at:0,log:[],score:0,mode:incoming?.play.mode||'중계',big:null})
 }
 // #3060 A-3: 놀이 카드의 작은 + — 내 영상으로 만들기. 손님은 여기서만 로그인 창이 뜨고, 들어온 사람은 내 트리를 골라 그 놀이를 내 순간으로 한다.
-function make(id){
+function make(id,from=null){
+ if(hooks.make?.(id,from))return;      // #3213 네 걸음 창(make51.js)
  const g=catalog.get(id);if(!g)return LT.toast(T('playNotFound'));
  if(!Store.nick)return LT.login();
  // 러비톡(둘이서 방)·영상 퀴즈(문제 만들기)는 5 에 내 순간으로 하는 판이 없다 — 그 놀이를 그대로 연다.
