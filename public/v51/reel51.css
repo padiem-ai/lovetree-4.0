@@ -53,6 +53,11 @@
 @media(max-width:356px){#reel#reel#reel #rlCard:not(.tall) #rlSlot{height:200px;aspect-ratio:auto}}
 @media(max-height:600px) and (orientation:landscape) and (min-width:560px){#reel#reel>#rlCard.tall>#rlStage>#rlSlot{min-width:200px;min-height:200px}#reel#reel>#rlCard>#rlStage>#rlSlot{min-height:200px}}
 @media(max-width:360px){#rlActs #rl_add{margin-inline:2px!important}#reel#reel#reel #rlTop .line{padding:0 6px;font-size:12px}#reel#reel#reel #rlActs{padding-inline:4px}}
+/* 릴 댓글의 얼굴과 지난 시간(social.css · film.css) */
+#rlPanel .talks li:is(.talkTop,.talkReply){display:flex;gap:11px}#rlPanel .talks li.talkDeleted{display:block}
+#rlPanel .talkBody,#rlPanel .talkEditForm{flex:1;min-width:0}#rlPanel .talkBody p{margin:0;white-space:pre-line}
+#rlPanel .talkHead{display:flex;align-items:center;flex-wrap:wrap;gap:8px}#rlPanel .talkHead b{color:var(--ink);font-size:14.5px}#rlPanel .talkHead small{min-height:0;margin:0;font-size:13.5px;font-weight:inherit}
+#rlPanel .talks .face{flex:none;width:38px;height:38px;object-fit:contain}#rlPanel .talks .dotFace{display:block;width:30px;height:30px;margin:3px 4px 0;border-radius:50%}#rlPanel .talkReply .face{width:22px;height:22px}
 /* ---------- 러비 한 사람 ---------- */
 #loveePage{padding:0 max(26px,3vw) 28px;scrollbar-gutter:stable}
 .lvBanner{height:clamp(130px,25vh,230px);margin-top:12px;border-radius:24px;overflow:hidden;background:radial-gradient(ellipse at 30% 20%,var(--glow,transparent),transparent 60%),var(--card)}.lvBanner img{display:block;width:100%;height:100%;object-fit:cover;object-position:50% 34%}
@@ -73,7 +78,10 @@
  .lvTabs button{flex:1;padding:0}.lvBody{grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 10px}#loveePage .vCard small{font-size:13px}
 }
 /* ---------- 사람 화면 ---------- */
-#personPage #pnTop{min-height:62px;padding-top:4px;flex-wrap:nowrap}#personPage #pnTop .to41{margin-left:auto}
+#personPage #pnTop{min-height:62px;padding-top:4px;flex-wrap:nowrap}#personPage #pnBack{position:relative;width:40px;height:40px}#personPage #pnBack::after{content:"";position:absolute;inset:-3px}
+#personPage #pnHero{margin-top:0}#personPage #pnLine{font-size:28px}#personPage #pnFrom{font-size:17px}#personPage #pnPlay{margin-top:20px}#personPage #pnPlay button{height:46px;padding:0 22px;border-radius:24px;font-size:17px}
+@media(min-width:761px) and (max-width:1000px){#personPage #pnHero{align-items:start}}
+#pnPlay #pnActs{display:contents}#pnPlay #pnFalls{align-self:center}
 #personPage #pnName{flex:0 1 auto;font-size:30px;font-weight:840;letter-spacing:-.055em}
 #personPage #pnCollect{position:relative;height:40px;padding:0 18px;border-radius:22px;font-size:16px;font-weight:740;white-space:nowrap}#personPage #pnCollect::after{content:"";position:absolute;inset:-3px 0}
 #personPage #pnSort button{position:relative;min-width:44px}#personPage #pnSort button::after{content:"";position:absolute;inset:-8px 0}
@@ -86,6 +94,7 @@
 #personPage .rail.dragging{scroll-snap-type:none;cursor:grabbing;user-select:none;-webkit-user-select:none}#personPage .rail.dragging *{pointer-events:none}
 @media(max-width:760px){
  #personPage #pnTop{min-height:52px;gap:8px}#personPage #pnName{flex:1;font-size:22px}#personPage #pnCollect{height:38px;padding:0 14px;font-size:14.5px}
+ #personPage #pnLine{font-size:20px}#personPage #pnFrom{font-size:14.5px}#personPage #pnPlay{margin-top:12px}#personPage #pnPlay button{height:44px;padding:0 15px;font-size:15.5px}
  #personPage #pnStage{width:auto;margin:0 -16px;border-radius:0}
  #personPage .pnCard{width:152px}#personPage .rail>.vCard{width:44vw}
  #personPage .railGo{width:36px;height:36px;margin-top:-18px;font-size:22px}#personPage .railGo.next{right:-10px}#personPage .railGo.prev{left:-10px}#personPage .railGo::after{content:"";position:absolute;inset:-4px}
