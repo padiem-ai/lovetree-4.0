@@ -8,3 +8,5 @@
 #sceneSky.own>*{opacity:0}
 /* 5.1: 보이지 않는 누름 칸 44px */
 :is(.dbReset,.dbShut,.dbBg){position:relative}.dbReset::after{content:"";position:absolute;inset:-6px 0}.dbShut::after{content:"";position:absolute;inset:-6px}#dressBox .dbRow input{position:relative;z-index:1;height:44px;margin:-10px 0}.dbBg::after{content:"";position:absolute;inset:-4px 0}
+/* 트리 화면의 단추 최소 높이가 이기지 않게: 보이는 크기는 디자인 그대로 */
+#treePage #dressBox button{min-width:0;min-height:0}

@@ -59,6 +59,7 @@ test('#3213 감정길과 축하 화면: 컴퓨터 화면은 확정 디자인대�
     const look = (p) => p.evaluate(() => { const v = document.querySelector('#treeShape>.roadView'); return [document.querySelector('.roadOne').offsetWidth, v.classList.contains('own'), v.classList.contains('night'), /rgb\(74, 74, 146\)/.test(getComputedStyle(v).backgroundImage)]; });
     await full(p); const was = await look(p); assert.deepEqual(was.slice(1), [false, false, false]); await p.locator('#seeDress').click();
     assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('#dressBox .dbRow span')].map((e) => e.textContent)), ['사진 크기']);
+    assert.deepEqual(await p.evaluate(() => ['.dbReset', '.dbShut', '.dbBg'].map((q) => { const b = document.querySelector('#dressBox ' + q), s = getComputedStyle(b, '::after'); return [b.offsetHeight, Math.round(b.offsetHeight - parseFloat(s.top) - parseFloat(s.bottom))]; })), [[32, 44], [32, 44], [36, 44]], '보이는 크기는 디자인 그대로, 누름 칸은 44px');
     await p.evaluate(() => { const r = document.querySelector('#dressBox input'); r.value = 72; r.dispatchEvent(new Event('input', { bubbles: true })); }); await p.locator('#dressBox [data-bg=dusk]').click(); await p.waitForTimeout(700);
     const now = await look(p); assert.ok(now[0] < was[0] * .8, '순간이 작아진다 ' + was[0] + ' → ' + now[0]); assert.deepEqual(now.slice(1), [true, true, true], '배경이 바뀐다');
     await p.waitForFunction(async (key) => (await (await fetch('/api/v5/tree-extras?treeId=' + encodeURIComponent(key))).json()).extras?.looks?.dress?.path?.bg === 'dusk', key, { timeout: 8000 });
