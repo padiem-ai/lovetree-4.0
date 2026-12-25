@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { startV5Server, SITE, REQUIRE, device, launchV5BrowserWithYouTubeFake, auditHitOwners } from './helpers/v5-server-2840.mjs';
+import { startV5Server, SITE, REQUIRE, device, page, launchV5BrowserWithYouTubeFake, auditHitOwners } from './helpers/v5-server-2840.mjs';
 import { listData, mockLists } from './helpers/v51-lists.mjs';
 
 let chromium, skip = false;
@@ -193,6 +193,7 @@ test('#3213 28 · 29 러비 한 사람과 사람 화면: 카드 · 차례 · 넘
     await p.setViewportSize({ width: w, height: h }); await dev.go('/v51/p/karina'); await ready();
     const got = await p.evaluate(() => { const b = (id) => document.getElementById(id).getBoundingClientRect(), e = document.getElementById('personPage'); return { over: e.scrollWidth - e.clientWidth, gap: b('pnCollect').left - b('pnName').right, stage: [b('pnStage').left, innerWidth - b('pnStage').right], falls: document.getElementById('pnFalls').textContent, bars: document.querySelectorAll('#pnRail .mBar').length, cards: document.querySelectorAll('#pnRail .pnCard').length, pile: document.querySelectorAll('#pnTrees .vCard.pile').length }; });
     assert.ok(got.over <= 0, w + ': 넘침 ' + got.over); assert.ok(got.gap >= 0 && got.gap < 14, w + ': 모으기는 이름 바로 옆 ' + got.gap); assert.equal(got.falls, '', w + ': 0 명이면 적지 않는다');
+    assert.equal(await p.evaluate(() => document.getElementById('pnStage').getBoundingClientRect().top), w <= 760 ? 108 : 126, w + ': 영상의 자리가 디자인과 같다'); assert.equal(await p.locator('#pnPlay button').last().getAttribute('id'), 'pnFall', w + ': 빠졌어는 단추 줄의 끝'); assert.equal(await p.locator('#personPage [data-to41]').count(), 0);
     if (w <= 760) assert.deepEqual(got.stage, [0, 0], w + ': 영상이 화면 폭을 채운다'); assert.equal(got.bars, got.cards); assert.ok(got.pile > 0);
     const hits = await p.evaluate(auditHitOwners, { within: '#personPage' }); assert.deepEqual(hits.small, [], w + ': 누름 칸 44');
   }
@@ -203,4 +204,39 @@ test('#3213 28 · 29 러비 한 사람과 사람 화면: 카드 · 차례 · 넘
   await p.locator('#pnSort button').nth(1).click(); assert.equal(await p.locator('#pnSort button').nth(1).getAttribute('aria-pressed'), 'true'); assert.ok(['mo-4-4', 'mo-9-same'].includes((await keys())[0]), '둘이 담은 자리가 맨 앞');
   falls = 2; await p.locator('#pnFall').click(); await p.waitForFunction(() => document.getElementById('pnFalls').textContent === '오늘 빠진 사람 2', null, { timeout: 8000 });
   assert.deepEqual(dev.errors, []);
+});
+
+test('#3213 손님의 사람 화면: 로그인 창 없이 열리고, 담기 · 모으기 · 빠졌어를 누를 때만 로그인 창이 뜬다. 다른 잠긴 화면은 그대로다(390 · 1366)', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  for (const width of [390, 1366]) {
+    const g = await page(browser, server.origin, { width }), { p } = g, wrote = []; await mockLists(g.ctx, listData({ trees: 12 }));
+    p.on('request', (r) => { if (r.method() !== 'GET' && new URL(r.url()).pathname.startsWith('/api/')) wrote.push(r.method() + ' ' + new URL(r.url()).pathname); });
+    await g.go('/v51/p/karina'); await p.waitForFunction(() => document.querySelectorAll('#pnRail .pnCard').length > 0, null, { timeout: 20000 });
+    assert.deepEqual(await p.evaluate(() => [location.pathname, document.getElementById('join').open, document.getElementById('door').hidden, document.getElementById('personPage').hidden, Store.nick]), ['/v51/p/karina', false, true, false, '']);
+    const empty = await p.evaluate(() => [...document.querySelectorAll('#personPage .lane')].filter((s) => !s.hidden && !s.querySelector('.rail').children.length).map((s) => s.id)); assert.deepEqual(empty, [], width + ': 빈 줄은 숨는다');
+    const hits = await p.evaluate(auditHitOwners, { within: '#personPage' }); assert.deepEqual([hits.small, hits.overflowX], [[], 0], width + ': 누름 칸과 넘침');
+    for (const q of ['#pnKeep', '#pnCollect', '#pnFall', '#pnRail .pnSave']) {
+      await p.locator(q).first().click(); await p.locator('#join[open]').waitFor({ timeout: 8000 });
+      assert.equal(await p.locator('#composer').isVisible(), false, q); await p.keyboard.press('Escape'); await p.locator('#join[open]').waitFor({ state: 'detached', timeout: 5000 });
+    }
+    assert.deepEqual(wrote.filter((x) => /people|collects|falls|crush/.test(x)), [], width + ': 로그인하기 전에는 아무것도 남기지 않는다');
+    await Promise.all([p.waitForRequest((r) => r.url().includes('/api/public/shares/'), { timeout: 15000 }), p.locator('#pnTree').click()]);      // 트리 열기는 손님도 된다(공유 링크와 같은 길)
+    for (const path of ['/v51/lovee?n=tester_b', '/v51/moments', '/v51/trees']) { await g.go(path); await p.locator('#join[open]').waitFor({ timeout: 20000 }); assert.equal(await p.evaluate(() => document.getElementById('door').hidden), false, path + ': 지금처럼 잠긴다'); }
+    assert.deepEqual(g.errors, []); await g.ctx.close();
+  }
+});
+
+test('#3213 릴 댓글의 얼굴과 지난 시간: 시간은 서버가 준 때로만 적고, 때가 없으면 적지 않으며, 답글 · 신고 단추는 그대로다', { skip: REQUIRE ? false : skip, timeout: 60000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  const dev = await device(browser, server.origin, { width: 390 }), { p } = dev; await mockLists(dev.ctx, listData({ trees: 8 }));
+  const say = (id, body, h, more = {}) => ({ id, body, authorHandle: 'lovee_06', authorLabel: 'lovee_06', ...(h ? { createdAt: new Date(Date.now() - h * 3600e3 - 60000).toISOString() } : {}), ...more });
+  await dev.ctx.route(/\/moments\/[^/]+\/comments/, (r) => r.fulfill({ json: { comments: [say('c1', '첫 댓글', 50), say('c2', '답글', 2, { parentId: 'c1' }), say('c3', '때를 모르는 댓글', 0)] } }));
+  await dev.go('/v51/reel'); await p.waitForFunction(() => !!Reel.now, null, { timeout: 15000 }); await p.locator('#rl_talk').click(); await p.locator('#rlPanel .talkBody').nth(2).waitFor({ timeout: 8000 });
+  const rows = await p.locator('#rlPanel .talks li').evaluateAll((l) => l.map((e) => [e.querySelector('p').textContent, e.querySelector('.talkAgo')?.textContent || '', e.querySelectorAll('.dotFace').length, e.querySelectorAll('.sfDots').length, !!e.querySelector('.talkReplyOpen')]));
+  assert.deepEqual(rows, [['첫 댓글', '2일 전', 1, 1, true], ['답글', '2시간 전', 1, 1, false], ['때를 모르는 댓글', '', 1, 1, true]]);
+  assert.deepEqual((await p.evaluate(auditHitOwners, { within: '#rlPanel' })).small, []); assert.deepEqual(dev.errors, []);
 });
