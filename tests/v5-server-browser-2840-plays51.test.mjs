@@ -127,3 +127,49 @@ test('#3213 친구가 보낸 놀이: 첫 화면에서 친구의 결과를 말하
   await p.locator('#packEnd .pkBack').click(); await until(p, () => document.getElementById('share').open);
   assert.deepEqual([a.errors, b.errors], [[], []]);
 });
+
+test('#3213 취향 닮은 러비: 손님과 켜지 않은 사람에게는 한 줄과 단추만 있고, 켜면 공개한 내 트리로 견주며, 겹친 러비를 넷까지 지어내지 않고 보여 준다', opts, async (t) => {
+  const HANDLES = { 'subject-a': 'tester_a', 'subject-b': 'tester_b', 'subject-c': 'tester_c', 'subject-d': 'tester_d', 'subject-e': 'tester_e', 'subject-f': 'tester_f' };
+  const server = await startV5Server({ root: SITE, handles: HANDLES }), browser = await launchBrowser(); t.after(async () => { await browser.close(); await server.close(); });
+  const V = ['dQw4w9WgXcQ', 'abcdef12345', 'zyxwv987654'], prefs = (id) => server.consentsRepo.getMatchPrefs({ productId: 'lovetree', subjectId: id });
+  const plant = async (id, stops, { open = true, on = true } = {}) => {
+    const trees = { upsert: [{ id: 'tree-' + id, subject: '나', title: id + ' 트리', openView: 'book', coverMomentId: '', coverDesign: '', inbox: false, createdAt: '2026-12-20T00:00:00.000Z', updatedAt: '2026-12-20T00:00:00.000Z', moments: stops.map(([v, at], i) => ({ id: id + '-m' + i, url: 'https://www.youtube.com/watch?v=' + V[v], title: '영상', startSeconds: at, endSeconds: at + 8, note: '비밀한마디', emotion: '설렘', date: '2026-12-20', relation: '', links: [], createdAt: '2026-12-20T00:00:00.000Z', parentId: i ? id + '-m0' : null })) }], remove: [] };
+    const res = await fetch(server.origin + '/api/workspace', { method: 'PATCH', headers: { cookie: 'lt5test=' + id, origin: server.origin, 'content-type': 'application/json' }, body: JSON.stringify({ expectedRevision: 0, clientKey: 'seed-' + id, expectedSubject: id, trees }) });
+    assert.equal(res.status, 200); if (open) await server.publish({ subjectId: id, treeId: 'tree-' + id, shareId: 'share' + id.replace(/\W/g, '').padEnd(20, 'x') });
+    if (on) await server.consentsRepo.saveMatchPrefs({ productId: 'lovetree', subjectId: id, matchOn: true, treeIds: ['tree-' + id] });
+  };
+  const known = (p) => p.addInitScript(() => { localStorage.setItem('lt72.how.tpl.kin', '1'); localStorage.setItem('lt72.how.all', '1'); });
+  const say = (p, re) => until(p, (s) => new RegExp(s).test(document.getElementById('arcade').shadowRoot.querySelector('.sc-line')?.textContent || ''), re.source);
+  const open = async (p) => { await until(p, () => typeof Arcade === 'object' && document.documentElement.classList.contains('up')); await p.evaluate(() => Arcade.open('kin', { plain: true })); };
+  const guest = await page(browser, server.origin, { width: 390 }); await known(guest.p); let asked = 0; guest.p.on('request', (r) => { if (/\/api\/v5\/kin/.test(r.url())) asked += 1; });
+  await guest.go('/v51/'); await open(guest.p); await say(guest.p, /견줘요/); assert.deepEqual(await board(guest.p).locator('.answers button').allTextContents(), ['로그인']); assert.equal(asked, 0, '손님은 묻지 않는다'); await guest.ctx.close();
+
+  await plant('subject-a', [[0, 10], [1, 20], [2, 30]], { open: false, on: false });
+  const dev = await device(browser, server.origin, { width: 1366 }), { p } = dev; await known(p);
+  await dev.go('/v51/'); await until(p, () => Store.nick === 'tester_a'); await open(p); await say(p, /견줘요/);
+  assert.deepEqual([await board(p).locator('.answers button').allTextContents(), (await prefs('subject-a')).matchOn], [['트리 고르기', '켜고 찾기'], false], '처음은 꺼짐');
+  // 공개한 트리가 없으면 저절로 공개하지 않고, 하나를 골라 [이 트리 공개]를 눌러야 견준다.
+  await board(p).locator('.answers .main').click(); await say(p, /공개한 트리가 있어야/); assert.deepEqual(await prefs('subject-a'), { matchOn: true, treeIds: [] });
+  assert.equal((await server.visibilityRepo.get({ productId: 'lovetree', subjectId: 'subject-a', treeId: 'tree-subject-a' })).visibility === 'public', false);
+  await board(p).locator('[data-open]').click();
+  for (let i = 0; i < 80 && !(await prefs('subject-a')).treeIds.length; i += 1) await p.waitForTimeout(100);
+  assert.equal((await server.visibilityRepo.get({ productId: 'lovetree', subjectId: 'subject-a', treeId: 'tree-subject-a' })).visibility, 'public');
+  await server.publish({ subjectId: 'subject-a', treeId: 'tree-subject-a', shareId: 'share' + 'a'.repeat(20) });      // 시험 서버의 공개 목록은 여기서 채운다
+  await p.evaluate(() => Arcade.shut()); await open(p); await say(p, /멈춘 러비가 없어요/);
+  assert.deepEqual(await prefs('subject-a'), { matchOn: true, treeIds: ['tree-subject-a'] }); assert.equal(await board(p).locator('.lovees button').count(), 0, '예시 러비가 없다');
+  for (const [id, stops] of [['subject-b', [[0, 11], [1, 20], [2, 32]]], ['subject-c', [[0, 10], [1, 22], [2, 90]]], ['subject-d', [[0, 13], [1, 90], [2, 90]]], ['subject-e', [[0, 9], [1, 90], [2, 90]]], ['subject-f', [[0, 8], [1, 90], [2, 90]]]]) await plant(id, stops);
+  await board(p).locator('.answers .main').click(); await board(p).locator('.lovees button').first().waitFor();
+  assert.deepEqual(await board(p).locator('.lovees button').evaluateAll((l) => l.map((b) => [b.querySelector('b').textContent, b.querySelector('small').textContent])), [['tester_b', '3개 겹침'], ['tester_c', '2개 겹침'], ['tester_d', '1개 겹침'], ['tester_e', '1개 겹침']]);
+  assert.equal(await board(p).locator('.sc-line').innerText(), '나 0:20 · tester_b 0:20');
+  for (const [width, height] of [[390, 844], [768, 1024], [1366, 900]]) { await p.setViewportSize({ width, height }); await p.waitForTimeout(80); assert.deepEqual(await look(p), CLEAN, '목록 ' + width); }
+  await board(p).locator('.lovees button').first().click();
+  for (const line of ['나 0:20 · tester_b 0:20', '나 0:10 · tester_b 0:11', '나 0:30 · tester_b 0:32']) { await say(p, new RegExp(line)); await board(p).locator('.answers .main').click(); await p.waitForTimeout(60); }
+  await until(p, () => /\/result/.test(location.pathname)); await until(p, () => /tester_b님과 3개 겹침/.test(document.body.innerText));
+  for (let i = 0; i < 40 && !(await rows(server)).length; i += 1) await p.waitForTimeout(100);
+  const saved = (await rows(server))[0]; assert.equal(saved.game ?? saved.gameId ?? 'kin', 'kin'); assert.doesNotMatch(JSON.stringify(await (await fetch(server.origin + '/api/v5/kin', { headers: { cookie: 'lt5test=subject-a' } })).json()), /비밀한마디|설렘|subject-/);
+  // 못 읽으면 지어내지 않고 다시 시도를 준다. 끄면 다음에 열 때 바로 켜기 전으로 돌아간다.
+  await p.route('**/api/v5/kin', (r) => r.fulfill({ status: 500, json: { error: { code: 'x' } } })); await dev.go('/v51/'); await until(p, () => Store.nick === 'tester_a'); await open(p); await say(p, /불러오지 못했어요/);
+  await p.unroute('**/api/v5/kin'); await server.consentsRepo.saveMatchPrefs({ productId: 'lovetree', subjectId: 'subject-a', matchOn: false, treeIds: ['tree-subject-a'] });
+  await board(p).locator('.answers .main').click(); await say(p, /켜면 공개한/);
+  await board(p).locator('.answers button').first().click(); await p.locator('#meMatchConsent').waitFor(); assert.deepEqual(dev.errors, []); await dev.ctx.close();
+});

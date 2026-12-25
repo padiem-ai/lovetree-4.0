@@ -3,6 +3,7 @@
 import {esc} from '/v5/limone/views/kit.js';
 import {landOptions} from './world.js';
 import {keeper,mood,lemon} from './pals51.js';
+import {DISCOVER_MIN_MOMENTS as ENOUGH} from '/v41/first-tree-guide.mjs';
 const clock=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');
 const mixed=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
 // 고른 나라. '내 나라 보이기' 동의를 켠 사람의 것만 계정에 남기고(sent), 그 밖에는 이 창을 닫을 때까지 이 화면에만 둔다.
@@ -102,22 +103,25 @@ export function rounds(k){
   rest(T('kn_wait'));const live=alive();
   let got;try{got=await account.kin()}catch{if(live())rest(T('listLoadFailed'),[T('loadFailedRetry'),()=>kin(r),true]);return}
   if(!live())return;
-  const mine=Store.trees.filter(t=>!t.play&&t.moments.some(m=>!m.out)),open=mine.filter(t=>t.open===true);
-  // 처음은 꺼짐이다. 켜면 전에 고른 트리를 쓰고, 고른 것이 없으면 공개한 내 트리로 시작한다(트리 고르기에서 바꾼다).
+  const mine=Store.trees.filter(t=>!t.play&&t.moments.some(m=>!m.out));
+  // 처음은 꺼짐이다. 켜면 전에 고른 트리를 쓰고, 고른 것이 없으면 공개한 내 트리로 시작한다(서버가 나만 보기를 뺀다. 트리 고르기에서 바꾼다).
   if(!got.on)return rest(T('kn_ask'),setting,[T('kn_on'),async b=>{
-   b.disabled=true;
-   try{const old=await account.matchPrefs(),keep=old.treeIds.length?old.treeIds:(open.length?open:mine).slice(0,50).map(t=>t.key);if(!(await account.saveMatchPrefs({matchOn:true,treeIds:keep})).matchOn)throw Error('off')}
-   catch(e){if(live()&&!k.sanctionErr(e)){b.disabled=false;LT.toast(T('pleaseTryAgain'))}return}
-   if(live())kin(r)},true]);
+   const here=alive();b.disabled=true;
+   try{const old=await account.matchPrefs(),keep=old.treeIds.length?old.treeIds:[...mine].sort((a,b)=>(b.open===true)-(a.open===true)).slice(0,80).map(t=>t.key);if(!(await account.saveMatchPrefs({matchOn:true,treeIds:keep})).matchOn)throw Error('off')}
+   catch(e){if(here()&&!k.sanctionErr(e)){b.disabled=false;LT.toast(T('pleaseTryAgain'))}return}
+   if(here())kin(r)},true]);
   if(!got.trees){
-   if(!mine.length)return rest(T('youNeedAPublicTree'),[T('saveMyMoment'),()=>{k.shut();setTimeout(()=>Composer.open(),160)},true]);
-   if(open.length)return rest(T('kn_pick'),[T('kn_trees'),setting[1],true]);
-   return openOne(r,mine)
+   const full=mine.filter(t=>t.moments.length>=ENOUGH);let ready;
+   if(!full.length)return rest(T('youNeedAPublicTree'),[T('saveMyMoment'),()=>{k.shut();setTimeout(()=>Composer.open(),160)},true]);
+   // 공개했지만 아직 고르지 않은 트리가 있으면 고르게 하고, 없으면 하나를 골라 공개한다.
+   try{const [old,list]=await Promise.all([account.matchPrefs(),account.matchTrees()]);ready=list.some(t=>t.open&&!old.treeIds.includes(t.id)&&full.some(x=>x.key===t.id))}catch{ready=false}
+   if(!live())return;
+   return ready?rest(T('kn_pick'),[T('kn_trees'),setting[1],true]):openOne(r,full)
   }
   if(!got.people.length)return rest(T('kn_none'),setting,again);
   // 목록과 함께 첫 러비와 겹친 첫 순간이 위에서 돈다.
-  const p0=got.people[0];deal(r,p0);const m=r.rows[0];
-  show(r,m,{at:0,fixed:true,say:LT.list(T('me')+' '+clock(m.hit),p0.handle+' '+clock(m.theirs)),label:T('peopleN',got.people.length),tail:'<div class="lovees">'+got.people.map((p,i)=>'<button data-p="'+i+'">'+lemon(0)+'<span><b>'+esc(p.handle)+'</b><small>'+esc(T('overlapN',p.count))+'</small></span></button>').join('')+'</div>'});
+  const p0=got.people[0];deal(r,p0);r.opening=null;const m=r.rows[0];      // 규칙 한 줄은 찾는 동안이 아니라 이 장면에 나온다
+  show(r,m,{at:0,say:LT.list(T('me')+' '+clock(m.hit),p0.handle+' '+clock(m.theirs)),label:T('peopleN',got.people.length),tail:'<div class="lovees">'+got.people.map((p,i)=>'<button data-p="'+i+'">'+lemon(0)+'<span><b>'+esc(p.handle)+'</b><small>'+esc(T('overlapN',p.count))+'</small></span></button>').join('')+'</div>'});
   $$('[data-p]').forEach((b,i)=>b.onclick=()=>meet(r,got.people[i]))
  }
  // 겹친 곳은 내 순간으로 튼다. 그사이 지웠으면 그 초의 앞뒤만 튼다.
@@ -135,8 +139,8 @@ export function rounds(k){
  }
  // 내 트리가 있는데 공개한 것이 없을 때: 하나를 골라 공개하고 그 트리로 견준다.
  function openOne(r,own){
-  let at=0;stage(r,{say:T('youNeedAPublicTree'),tail:'<div class="picker open">'+own.slice(0,12).map((t,i)=>'<button data-t="'+i+'" aria-pressed="'+!i+'">'+k.photo(t.moments.find(m=>!m.out))+'<b>'+esc(t.name)+'</b></button>').join('')+'</div>',answers:'<button class="main" data-open>'+esc(T('openThis'))+'</button>'});
-  $$('[data-t]').forEach((b,i)=>b.onclick=()=>{at=i;$$('[data-t]').forEach((x,n)=>x.setAttribute('aria-pressed',String(n===i)))});
+  let at=0;stage(r,{say:T('youNeedAPublicTree'),tail:'<div class="picker open">'+own.slice(0,12).map((t,i)=>'<button data-tree-at="'+i+'" aria-pressed="'+!i+'">'+k.photo(t.moments.find(m=>!m.out))+'<b>'+esc(t.name)+'</b></button>').join('')+'</div>',answers:'<button class="main" data-open>'+esc(T('openThis'))+'</button>'});
+  $$('[data-tree-at]').forEach((b,i)=>b.onclick=()=>{at=i;$$('[data-tree-at]').forEach((x,n)=>x.setAttribute('aria-pressed',String(n===i)))});
   const live=alive();$('[data-open]').onclick=async e=>{const b=e.currentTarget;b.disabled=true;
    try{await account.open(own[at].key,true);const old=await account.matchPrefs();await account.saveMatchPrefs({treeIds:[...new Set([...old.treeIds,own[at].key])].slice(-50)});await Store.load();LT.toast(T('itShowsInExplore'))}
    catch(err){if(live()&&!k.sanctionErr(err)){b.disabled=false;LT.toast(T('pleaseTryAgain'))}return}
