@@ -15,9 +15,15 @@ const PASS_MOMENTS = (n) => [1, 2].map((i) => ({ momentKey: n + '-pass-000' + i,
 const PASS_BASE = { 41: '/v41/', 5: '/v5/', 51: '/v51/' };
 // 지금 판에서 다른 판으로 간다. 두 번 안에 닿아야 하고, 마지막으로 누르는 칸은 44px 이상이어야 한다.
 async function passTo(p, ver, tag) {
-  // 5.1 의 머리줄에는 판 고르기가 없다(확정 디자인 v7.12). 4.1 은 트리 안의 단추, 5 는 회원의 내 메뉴로 간다. 손님이 5 로 가는 단추는 없어 주소로 간다.
+  // 5.1 의 머리줄에는 판 고르기가 없다(확정 디자인 v7.12). 4.1 은 트리 안의 단추(좁은 화면), 5 는 회원의 내 메뉴로 간다. 손님이 5 로 가는 단추는 없어 주소로 간다.
   if (new URL(p.url()).pathname.startsWith('/v51/')) {
     const go = (act) => Promise.all([p.waitForURL((u) => u.pathname.startsWith(PASS_BASE[ver]), { timeout: 20000 }), act()]);
+    // 넓은 화면의 트리에는 4.1 단추가 없다. 회원은 내 메뉴의 설정, 손님은 순간의 ⋯ 안에서 간다.
+    if (ver === '41' && await p.evaluate(() => innerWidth > 760)) {
+      const nick = await p.evaluate(() => !!Store.nick); await p.locator(nick ? '#meGo' : '#seeMenu').click();
+      if (nick) { await p.locator('#mine[open]').waitFor({ timeout: 5000 }); await p.locator('#mine [data-to=set]').click(); }
+      const a = p.locator(nick ? '#mine a[data-to41]' : '#momentMenu [data-go41]'); await a.waitFor({ timeout: 10000 }); await a.scrollIntoViewIfNeeded(); const r = await a.boundingBox(); assert.ok(r.width >= 44 && r.height >= 43.5, tag + ' 누름 칸 ' + JSON.stringify(r)); await go(() => a.click()); return;
+    }
     if (ver === '41') { const a = p.locator('#treeTop a[data-to41]'); await a.waitFor({ timeout: 10000 }); const r = await a.boundingBox(); assert.ok(r.width >= 44 && r.height >= 43.5, tag + ' 누름 칸 ' + JSON.stringify(r)); await go(() => a.click()); return; }
     if (!await p.evaluate(() => !!Store.nick)) { await go(async () => p.goto(new URL(await p.evaluate((v) => Ver.href(v), ver), p.url()).href)); return; }
     await p.locator('#meGo').click(); await p.locator('#mine[open]').waitFor({ timeout: 5000 }); await p.locator('#mine [data-to=set]').click(); await go(() => p.locator('#mine a[data-ver="' + ver + '"]').click()); return;

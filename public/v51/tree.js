@@ -590,7 +590,9 @@ const TreePage=(()=>{
        if(screen.on)row(T('soundOn'),!still(),toggleSound)
      }
      box.append(Volume.bar('menuItem',hear));
-     const flag=$('safeMoment');if(wide()&&flag&&!flag.hidden)box.append(LT.button('menuItem',T('sfReport_moment'),()=>{box.hidden=true;box.dataset.mode='';flag.click()}))
+     const flag=$('safeMoment');if(wide()&&flag&&!flag.hidden)box.append(LT.button('menuItem',T('sfReport_moment'),()=>{box.hidden=true;box.dataset.mode='';flag.click()}));
+     // 러브트리 4.1 로 가는 줄은 내 메뉴의 설정에 있다. 손님은 설정을 열 수 없어 여기에 둔다(같은 트리와 순간으로 이어진다).
+     if(wide()&&!Store.nick){const b=LT.button('menuItem',T('to41go'),()=>{box.hidden=true;box.dataset.mode='';$('treeTop').querySelector('a[data-to41]').click()},T('to41goLabel'));b.dataset.go41='';box.append(b)}
    }
    // 전체 화면에서는 그 안의 것만 보인다 — 메뉴도 함께 들어가야 단추가 살아 있다.
    (fs?$('see'):$('myhome')).append(box);
