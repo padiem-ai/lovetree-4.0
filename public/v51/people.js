@@ -274,7 +274,7 @@ const Places=(()=>{
   $id('pnRail').querySelectorAll('.pnCard').forEach(c=>c.classList.toggle('on',c.dataset.k===cur.m.momentKey))
  }
  // 내 트리에 담기: 담기 창이 그 영상을 그 순간 자리에서 연다(담는 길은 어디서나 하나)
- const keep=m=>{const at=Math.max(0,Math.floor(m.hit>m.start?m.hit-4:m.start));Composer.open({url:TikTok51.is(m)?m.url:m.vertical?'https://www.youtube.com/shorts/'+m.id+'?t='+at:'https://www.youtube.com/watch?v='+m.id+'&t='+at})};
+ const keep=m=>{if(!Store.nick){LT.join({run:async()=>null});return}const at=Math.max(0,Math.floor(m.hit>m.start?m.hit-4:m.start));Composer.open({url:TikTok51.is(m)?m.url:m.vertical?'https://www.youtube.com/shorts/'+m.id+'?t='+at:'https://www.youtube.com/watch?v='+m.id+'&t='+at})};
  function drawMoments(){
   const rows=list.slice().sort((a,b)=>pnSort==='many'?b.n-a.n:(b.m.at||0)-(a.m.at||0)),box=$id('pnSort');
   box.replaceChildren(...[['new',T('new')],['many',T('mostSaved')]].map(([k,text])=>{const b=LT.button('',text,()=>{pnSort=k;Reach.hold(box,drawMoments)});b.setAttribute('aria-pressed',String(k===pnSort));return b}));      // 많이 담긴: 같은 영상의 같은 자리를 담은 수
@@ -313,7 +313,7 @@ const Places=(()=>{
  }
  async function personPage(id){
   const mark=++turn,next=String(id||'').toLowerCase();
-  if(!People.has(next)){LT.toast(T('personNotFound'));LT.swap('/lovees');return}
+  if(!People.has(next)){LT.toast(T('personNotFound'));LT.swap(Store.nick?'/lovees':'/');return}
   if(next!==personId||!list.length){personId=next;clearPerson()}      // 담기 창을 닫고 돌아온 때는 보던 것을 그대로 둔다
   $id('pnName').textContent=People.name(next);document.title=People.name(next)+' · LoveTree';
   refreshPerson(next);
@@ -327,6 +327,8 @@ const Places=(()=>{
   const was=cur?.m.momentKey;
   list=People.momentsOf(next,all);
   $id('pnEmpty').hidden=list.length>0;$id('pnHero').hidden=$id('pnMoments').hidden=!list.length;
+  // [빠졌어]는 단추 줄의 끝. 나오는 순간이 없어 그 줄이 없으면 안내 글 앞에 둔다
+  const acts=$id('pnActs');if(list.length)$id('pnPlay').append(acts);else $id('pnEmpty').before(acts);
   const same=list.find(x=>x.m.momentKey===was);
   drawMoments();
   if(same){cur=same;if(film?.on)film.resume();else play(same);paintPlay()}else if(list.length)play(list[0]);else{film?.drop();film=null;cur=null}
@@ -376,7 +378,7 @@ const Places=(()=>{
   r.addEventListener('dragstart',e=>e.preventDefault())
  }
  function mount(){
-  $id('pnBack').onclick=()=>history.state?.inside?history.back():LT.go('/lovees');
+  $id('pnBack').onclick=()=>history.state?.inside?history.back():LT.go(Store.nick?'/lovees':'/');
   $id('pnCollect').onclick=onCollect;$id('pnFall').onclick=onFall;
   $id('pnKeep').onclick=()=>{if(cur)keep(cur.m)};
   $id('pnTree').onclick=()=>{if(cur)LT.go('/tree?t='+encodeURIComponent(cur.t.key),{at:cur.m.momentKey,play:true})};
