@@ -716,6 +716,8 @@ test('#3063 묶음 2: 누름 칸 44px와 글자 대비 4.5:1 — 담기 트리 �
   // 느낌 점(18px)은 확정 디자인의 크기와 자리 그대로 두기로 정했다 — 하트와 순간에 바짝 붙어 있어 누름 칸(44)이 이웃과 겹친다. 느낌 점이 낀 겹침만 빼고, 나머지 누름 칸끼리는 겹치지 않아야 한다. 이웃의 보이는 곳을 덮지 않는지는 clean51 이 본다.
   const mindHit = await p768.evaluate(auditHitOwners, { skip: '.hub:not(.wide)' }), dots = await p768.evaluate(() => document.getElementById('treeShape').querySelector('.limeBox').shadowRoot.querySelectorAll('.hub:not(.wide)').length);
   assert.deepEqual([dots > 0, mindHit.small, apart(mindHit)], [true, [], []], '768 마인드맵 누름 칸 44px · 느낌 점을 뺀 겹침 0 — ' + JSON.stringify(apart(mindHit)));
+  // 가림은 화면 친구가 평소처럼 돌아다닐 때로 본다(스스로 단추를 피해 앉는다). 위에서 쉬게 한 자리는 사람이 끌어다 놓는 자리라 왼쪽 아래의 [가운데] 단추 위다
+  await p768.evaluate(() => Pal.rest(false)); await p768.waitForTimeout(1600);
   await clean51(d768, '768 마인드맵');
   assert.deepEqual(d768.errors, [], '768 화면 오류 0');
   await d768.ctx.close();

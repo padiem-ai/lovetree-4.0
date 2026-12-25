@@ -27,7 +27,7 @@ export const look=await sheet('/v5/limone/shape.css','/v5/limone/mind.css','/v5/
 const PC=new Set(['love','bloom','vine','statue','calendar','lp','index','book','shelf','board','list','wall']),WIDE=matchMedia('(min-width:761px) and (min-height:551px)');let pc=null,lpBig=null,room=null,pcViews={},getting=null;
 const fetchPc=()=>getting??=Promise.all([sheet(...['shape','motion','mind','clean','shelf'].map(k=>'/v51/limone/pc-'+k+'.css'),'/v51/limone/pc51.css'),sheet('/v51/limone/pc-lpbig.css'),sheet('/v51/limone/pc-shelfroom.css'),import('./views/pc/index.js')]).then(([a,b,c,d])=>{pc=a;lpBig=b;room=c;pcViews=d});
 if(WIDE.matches)await fetchPc();
-WIDE.addEventListener('change',()=>(WIDE.matches?fetchPc():Promise.resolve()).then(()=>setTimeout(()=>TreePage.repaint())));      // 한 박자 뒤에: 트리 화면이 쓰던 글을 새 폭의 칸으로 옮긴 다음에 다시 그린다
+WIDE.addEventListener('change',()=>{if(WIDE.matches)void fetchPc().then(()=>TreePage.repaint())});      // 좁아질 때는 트리 화면이 스스로 다시 그린다(tree.js 의 TreeWide.watch). 여기서 한 번 더 그리면 막 옮겨 놓은 쓰던 메모가 지워진다
 export const pcOn=id=>!!pc&&WIDE.matches&&PC.has(id),viewOf=id=>pcOn(id)&&pcViews[id]||views[id],sheetsOf=id=>id==='shelf'?[look,motion,room]:[pc];      // 컴퓨터 화면에만 따로 있는 보기는 views/pc 에 있다
 function wear(root,id,mode){const to=!pcOn(id)?[look,motion]:id==='lp'&&mode==='full'?[look,motion,lpBig]:sheetsOf(id),mine=[look,motion,pc,lpBig,room],on=root.adoptedStyleSheets,now=on.filter(s=>mine.includes(s));if(now.length===to.length&&to.every(s=>now.includes(s)))return;root.adoptedStyleSheets=[...to,...on.filter(s=>!mine.includes(s))]}
 const bags=new Map();       // 트리마다 하나: 확대한 자리, 나무의 빛깔처럼 보는 동안 남는 것
