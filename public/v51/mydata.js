@@ -545,10 +545,6 @@ const MyData=(()=>{
   else if(typeof Store==='object'&&Store.nick){const go=document.getElementById('meGo');if(go&&go.getClientRects().length)go.focus()}
  });
  // ---------- 내 메뉴의 '내 자료와 도움' ----------
- function extLink(href,text,id){
-  const a=el('a','mnLi');a.href=href;a.target='_blank';a.rel='noopener';a.id=id;
-  a.append(el('span','',text),el('em'));return a
- }
  function menu(){
   const card=el('div','mnCard');
   const fb=button('mnLi','',()=>{if(typeof Mine==='object'&&Mine.on)Mine.shut();openFeedback(fb)});
@@ -562,14 +558,12 @@ const MyData=(()=>{
   card.append(fb,exp,imp,info);
   return [el('h3','mnG',T('md_title')),card]
  }
- // 약관과 탈퇴는 내 메뉴 맨 아래에 따로 선다.
+ // 탈퇴는 설정 맨 아래 줄이다. 약관은 [도움말]의 [약관과 정책]에 있다.
  function legal(){
-  const card=el('div','mnCard');card.append(extLink(PRIVACY,T('md_privacy'),'mdPrivacy'),extLink(TERMS,T('md_terms'),'mdTerms'));
-  const box=el('div','mnCard mdWithdraw');
-  const go=button('mdWLink',T('md_wd_go'),()=>{if(typeof Mine==='object'&&Mine.on)Mine.shut();openWithdraw(go)});
-  go.id='mdWithdrawGo';
-  box.append(el('p','mdNote',T('md_wd_note')),go);
-  return [card,box]
+  const card=el('div','mnCard'),text=el('span');
+  const go=button('mnLi mnPlay','',()=>{if(typeof Mine==='object'&&Mine.on)Mine.shut();openWithdraw(go)});
+  go.id='mdWithdrawGo';go.type='button';text.append(el('b','',T('md_wd_go')),el('small','',T('md_wd_note')));go.append(text,el('em'));
+  card.append(go);return [card]
  }
 
  // ---------- 손님 첫 화면 아래 ----------

@@ -873,7 +873,7 @@ test('#3115 5.1 앱으로 설치: 매니페스트·서비스 워커가 /v51/이�
     e.userChoice = Promise.resolve({ outcome: 'accepted' });
     window.dispatchEvent(e);
   });
-  await p.locator('#meGo').click(); await p.locator('#mine[open]').waitFor();
+  await p.locator('#meGo').click(); await p.locator('#mine[open]').waitFor(); await p.locator('#mine [data-to=set]').click();
   await p.locator('#installApp').waitFor({ state: 'visible', timeout: 5000 });
   assert.match(await p.locator('#installApp').innerText(), /앱으로 설치/);
   await p.locator('#installApp').click();
