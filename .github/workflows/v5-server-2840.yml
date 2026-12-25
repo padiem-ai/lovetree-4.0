@@ -7,7 +7,8 @@ on:
     # #2840 (2 연결): 러브트리 5(/v5/)가 4.x 로그인·워크스페이스에 붙어 도는지 headless Chromium 으로 본다.
     # 시험은 빌드 없이 public/ 을 띄우고, 워크스페이스는 server/ 의 진짜 코드를 메모리 저장소 위에 올려 쓴다
     # (tests/helpers/v5-server-2840.mjs). 러브트리 5 화면·시험 파일과 공용 파일이 바뀐 PR에서만 돈다.
-    # 시험 파일이 새 보조 파일을 들여오면 여기에도 더한다(tests/ci-test-coverage.test.mjs 가 빠진 경로를 잡는다).
+    # 시험 파일은 이름 무늬 한 줄로 본다. 시험이 이 목록 밖의 파일을 새로 들여오면 여기에 더한다
+    # (tests/ci-test-coverage.test.mjs 가 모든 5 화면 시험 파일에 대해 빠진 경로를 잡는다).
     # 4.1 화면 파일만 바뀐 PR에서는 돌지 않는다. 워크플로 자체가 바뀌어도 돌고, 수동 실행(workflow_dispatch)으로도 확인한다.
     paths:
       - '.github/workflows/**'
@@ -18,12 +19,15 @@ on:
       - 'public/v41/community-moments-order.mjs'
       - 'public/v41/domain.mjs'
       - 'public/v41/first-tree-guide.mjs'
+      - 'public/v41/html-escape.mjs'
       - 'public/v41/i18n/**'
       - 'public/v41/local-date.js'
       - 'public/v41/local-date.mjs'
       - 'public/v41/memo-heads.mjs'
       - 'public/v41/public-thumbnail.mjs'
+      - 'public/v41/same-stage.mjs'
       - 'public/v41/moment-source.mjs'
+      - 'public/v41/tag-model.mjs'
       - 'public/v41/tags.mjs'
       - 'public/v41/theme-registry.js'
       - 'public/v41/tiktok-player.mjs'
@@ -31,64 +35,23 @@ on:
       - 'public/v41/tree-open-view.mjs'
       - 'public/v41/video-auto-tags.mjs'
       - 'public/v41/video-title.mjs'
+      - 'public/v41/workspace-guard.mjs'
       - 'public/v41/youtube-id.js'
       - 'public/v41/youtube-id.mjs'
       - 'server/**'
       - 'src/*.js'
       - 'functions/_lib/**'
-      - 'tests/v5-server-browser-2840.test.mjs'
-      - 'tests/v5-server-browser-2840-lang-door.test.mjs'
-      - 'tests/v5-server-browser-2840-tree.test.mjs'
-      - 'tests/v5-server-browser-2840-view.test.mjs'
-      - 'tests/v5-server-browser-2840-play.test.mjs'
-      - 'tests/v5-server-browser-2840-discover-cup.test.mjs'
-      - 'tests/v5-server-browser-2840-door.test.mjs'
-      - 'tests/v5-server-browser-2840-playlist.test.mjs'
-      - 'tests/v5-server-browser-2840-rank.test.mjs'
-      - 'tests/v5-server-browser-2840-browse51.test.mjs'
-      - 'tests/v5-server-browser-2840-order.test.mjs'
-      - 'tests/v5-server-browser-2840-tidy.test.mjs'
-      - 'tests/v5-server-browser-2840-care.test.mjs'
-      - 'tests/v5-server-browser-2840-space.test.mjs'
-      - 'tests/v5-server-browser-2840-shape.test.mjs'
-      - 'tests/v5-server-browser-2840-packs.test.mjs'
-      - 'tests/v5-server-browser-2840-make51.test.mjs'
-      - 'tests/v5-server-browser-2840-story.test.mjs'
-      - 'tests/v5-server-browser-2840-v73.test.mjs'
-      - 'tests/v5-server-browser-2840-agree.test.mjs'
-      - 'tests/v5-server-browser-2840-taste.test.mjs'
-      - 'tests/v5-server-browser-2840-folks.test.mjs'
-      - 'tests/v5-server-browser-2840-findadd.test.mjs'
-      - 'tests/v5-server-browser-2840-limo.test.mjs'
-      - 'tests/v5-server-browser-2840-limofind.test.mjs'
-      - 'tests/v5-server-browser-2840-storybook.test.mjs'
-      - 'tests/v5-server-browser-2840-import.test.mjs'
-      - 'tests/v5-server-browser-2840-tree-b.test.mjs'
-      - 'tests/v5-server-browser-2840-play-b.test.mjs'
-      - 'tests/v5-server-browser-2840-lang-door-b.test.mjs'
-      - 'tests/v5-server-browser-2840-discover-cup-b.test.mjs'
-      - 'tests/v5-server-browser-2840-sound.test.mjs'
-      - 'tests/v5-server-browser-2840-playlist-import.test.mjs'
-      - 'tests/v5-server-browser-2840-words.test.mjs'
-      - 'tests/v5-server-browser-2840-trees46.test.mjs'
-      - 'tests/v5-server-browser-2840-tiktok.test.mjs'
-      - 'tests/v5-server-browser-2840-tiktok-add.test.mjs'
+      - 'functions/index.js'
+      # 시험 파일은 이름 무늬로 본다 — 새 시험 파일을 더하는 PR 은 이 목록을 고치지 않는다.
+      - 'tests/v5-server-browser-2840*.test.mjs'
+      # 시험이 들여오는 도우미. 러브트리 5 · 5.1 도우미는 이름을 v5- · v51- 로 시작하면 여기에 걸린다.
+      - 'tests/helpers/v5-*.mjs'
+      - 'tests/helpers/v51-*.mjs'
       - 'tests/helpers/tiktok-fake-791.mjs'
-      - 'tests/helpers/v5-server-2840.mjs'
-      - 'tests/helpers/v5-server-2840-browser.mjs'
-      - 'tests/helpers/v5-server-2840-tree.mjs'
-      - 'tests/helpers/v5-aihub-3184.mjs'
-      - 'tests/v5-server-browser-2840-aihub.test.mjs'
-      - 'tests/v5-server-browser-2840-aihub-b.test.mjs'
-      - 'tests/v5-server-browser-2840-maker.test.mjs'
-      - 'tests/v5-server-browser-2840-plays51.test.mjs'
-      - 'tests/v5-server-browser-2840-frame.test.mjs'
-      - 'tests/v5-server-browser-2840-find.test.mjs'
-      - 'tests/v5-server-browser-2840-plays.test.mjs'
-      - 'tests/v5-server-browser-2840-sharesafe.test.mjs'
-      - 'tests/v5-server-browser-2840-menu.test.mjs'
-      - 'tests/v5-server-browser-2840-acts.test.mjs'
-      - 'tests/v5-server-browser-2840-cut.test.mjs'
+      - 'tests/helpers/tree-2237.mjs'
+      # 묶음을 정하는 도구와 표.
+      - 'tools/ci/v5-batches.mjs'
+      - 'tools/ci/v5-batches.json'
       - 'package.json'
       - 'package-lock.json'
   workflow_dispatch:
@@ -100,8 +63,10 @@ concurrency:
 permissions:
   contents: read
 
-# 묶음 스물: 시험 파일을 겹치지 않게 나눠 돈다. CI 에서 잰 시험별 시간의 큰 값을 더해, 준비 시간을 넣어도 묶음마다 240초 안쪽이 되게 했다. 새 시험은 짧은 묶음(3 · 9 · 17)에 둔다.
-# 묶음마다 5분 한도 안에 든다(tests/ci-test-coverage.test.mjs 가 빠짐과 겹침, 시험 명령과 echo 가 한 줄로 붙는 것을 잡는다).
+# 묶음 스물: 시험 파일을 겹치지 않게 나눠 돈다. 이 파일에는 시험 파일 이름을 적지 않는다 — 묶음 번호만 넘기고,
+# 어느 파일이 어느 묶음에서 도는지는 tools/ci/v5-batches.mjs 가 표(tools/ci/v5-batches.json)로 정한다.
+# 표에 없는 새 시험 파일은 그 도구가 가장 가벼운 묶음에 넣는다. 그래서 새 시험 파일을 더하는 PR 은 이 파일을 고치지 않는다.
+# 묶음마다 5분 한도 안에 든다. 4분을 넘으면 검사 요약에 알린다(tests/ci-test-coverage.test.mjs 가 빠짐과 겹침, 묶음 번호를 잡는다).
 jobs:
   v5-server-2840:
     name: 러브트리 5 서버 연결 화면
@@ -142,8 +107,9 @@ jobs:
           LT_2840_REQUIRE: '1'
         run: |
           start=$(date +%s)
-          node --test --test-timeout=240000 --test-concurrency=1 tests/v5-server-browser-2840.test.mjs tests/v5-server-browser-2840-taste.test.mjs
-          echo "러브트리 5 서버 연결 화면 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
+          files=$(node tools/ci/v5-batches.mjs 1)
+          node --test --test-timeout=240000 --test-concurrency=1 $files
+          node tools/ci/v5-batches.mjs took 1 $(( $(date +%s) - start ))
 
   v5-server-2840-b:
     name: 러브트리 5 서버 연결 화면 2
@@ -184,8 +150,9 @@ jobs:
           LT_2840_REQUIRE: '1'
         run: |
           start=$(date +%s)
-          node --test --test-timeout=240000 --test-concurrency=1 tests/v5-server-browser-2840-limo.test.mjs
-          echo "러브트리 5 서버 연결 화면 2 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
+          files=$(node tools/ci/v5-batches.mjs 2)
+          node --test --test-timeout=240000 --test-concurrency=1 $files
+          node tools/ci/v5-batches.mjs took 2 $(( $(date +%s) - start ))
 
   v5-server-2840-c:
     name: 러브트리 5 서버 연결 화면 3
@@ -226,8 +193,9 @@ jobs:
           LT_2840_REQUIRE: '1'
         run: |
           start=$(date +%s)
-          node --test --test-timeout=240000 --test-concurrency=1 tests/v5-server-browser-2840-lang-door.test.mjs tests/v5-server-browser-2840-acts.test.mjs
-          echo "러브트리 5 서버 연결 화면 3 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
+          files=$(node tools/ci/v5-batches.mjs 3)
+          node --test --test-timeout=240000 --test-concurrency=1 $files
+          node tools/ci/v5-batches.mjs took 3 $(( $(date +%s) - start ))
 
   v5-server-2840-d:
     name: 러브트리 5 서버 연결 화면 4
@@ -268,8 +236,9 @@ jobs:
           LT_2840_REQUIRE: '1'
         run: |
           start=$(date +%s)
-          node --test --test-timeout=240000 --test-concurrency=1 tests/v5-server-browser-2840-shape.test.mjs tests/v5-server-browser-2840-maker.test.mjs
-          echo "러브트리 5 서버 연결 화면 4 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
+          files=$(node tools/ci/v5-batches.mjs 4)
+          node --test --test-timeout=240000 --test-concurrency=1 $files
+          node tools/ci/v5-batches.mjs took 4 $(( $(date +%s) - start ))
 
   v5-server-2840-e:
     name: 러브트리 5 서버 연결 화면 5
@@ -310,8 +279,9 @@ jobs:
           LT_2840_REQUIRE: '1'
         run: |
           start=$(date +%s)
-          node --test --test-timeout=240000 --test-concurrency=1 tests/v5-server-browser-2840-discover-cup-b.test.mjs tests/v5-server-browser-2840-agree.test.mjs
-          echo "러브트리 5 서버 연결 화면 5 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
+          files=$(node tools/ci/v5-batches.mjs 5)
+          node --test --test-timeout=240000 --test-concurrency=1 $files
+          node tools/ci/v5-batches.mjs took 5 $(( $(date +%s) - start ))
 
   v5-server-2840-f:
     name: 러브트리 5 서버 연결 화면 6
@@ -352,8 +322,9 @@ jobs:
           LT_2840_REQUIRE: '1'
         run: |
           start=$(date +%s)
-          node --test --test-timeout=240000 --test-concurrency=1 tests/v5-server-browser-2840-view.test.mjs tests/v5-server-browser-2840-aihub-b.test.mjs
-          echo "러브트리 5 서버 연결 화면 6 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
+          files=$(node tools/ci/v5-batches.mjs 6)
+          node --test --test-timeout=240000 --test-concurrency=1 $files
+          node tools/ci/v5-batches.mjs took 6 $(( $(date +%s) - start ))
 
   v5-server-2840-g:
     name: 러브트리 5 서버 연결 화면 7
@@ -394,8 +365,9 @@ jobs:
           LT_2840_REQUIRE: '1'
         run: |
           start=$(date +%s)
-          node --test --test-timeout=240000 --test-concurrency=1 tests/v5-server-browser-2840-space.test.mjs tests/v5-server-browser-2840-playlist.test.mjs
-          echo "러브트리 5 서버 연결 화면 7 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
+          files=$(node tools/ci/v5-batches.mjs 7)
+          node --test --test-timeout=240000 --test-concurrency=1 $files
+          node tools/ci/v5-batches.mjs took 7 $(( $(date +%s) - start ))
 
   v5-server-2840-h:
     name: 러브트리 5 서버 연결 화면 8
@@ -436,8 +408,9 @@ jobs:
           LT_2840_REQUIRE: '1'
         run: |
           start=$(date +%s)
-          node --test --test-timeout=240000 --test-concurrency=1 tests/v5-server-browser-2840-tree-b.test.mjs tests/v5-server-browser-2840-trees46.test.mjs
-          echo "러브트리 5 서버 연결 화면 8 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
+          files=$(node tools/ci/v5-batches.mjs 8)
+          node --test --test-timeout=240000 --test-concurrency=1 $files
+          node tools/ci/v5-batches.mjs took 8 $(( $(date +%s) - start ))
 
   v5-server-2840-i:
     name: 러브트리 5 서버 연결 화면 9
@@ -478,8 +451,9 @@ jobs:
           LT_2840_REQUIRE: '1'
         run: |
           start=$(date +%s)
-          node --test --test-timeout=240000 --test-concurrency=1 tests/v5-server-browser-2840-play.test.mjs tests/v5-server-browser-2840-care.test.mjs
-          echo "러브트리 5 서버 연결 화면 9 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
+          files=$(node tools/ci/v5-batches.mjs 9)
+          node --test --test-timeout=240000 --test-concurrency=1 $files
+          node tools/ci/v5-batches.mjs took 9 $(( $(date +%s) - start ))
 
   v5-server-2840-j:
     name: 러브트리 5 서버 연결 화면 10
@@ -520,8 +494,9 @@ jobs:
           LT_2840_REQUIRE: '1'
         run: |
           start=$(date +%s)
-          node --test --test-timeout=240000 --test-concurrency=1 tests/v5-server-browser-2840-v73.test.mjs tests/v5-server-browser-2840-browse51.test.mjs tests/v5-server-browser-2840-plays.test.mjs
-          echo "러브트리 5 서버 연결 화면 10 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
+          files=$(node tools/ci/v5-batches.mjs 10)
+          node --test --test-timeout=240000 --test-concurrency=1 $files
+          node tools/ci/v5-batches.mjs took 10 $(( $(date +%s) - start ))
 
   v5-server-2840-k:
     name: 러브트리 5 서버 연결 화면 11
@@ -562,8 +537,9 @@ jobs:
           LT_2840_REQUIRE: '1'
         run: |
           start=$(date +%s)
-          node --test --test-timeout=240000 --test-concurrency=1 tests/v5-server-browser-2840-door.test.mjs tests/v5-server-browser-2840-findadd.test.mjs tests/v5-server-browser-2840-find.test.mjs
-          echo "러브트리 5 서버 연결 화면 11 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
+          files=$(node tools/ci/v5-batches.mjs 11)
+          node --test --test-timeout=240000 --test-concurrency=1 $files
+          node tools/ci/v5-batches.mjs took 11 $(( $(date +%s) - start ))
 
   v5-server-2840-l:
     name: 러브트리 5 서버 연결 화면 12
@@ -604,8 +580,9 @@ jobs:
           LT_2840_REQUIRE: '1'
         run: |
           start=$(date +%s)
-          node --test --test-timeout=240000 --test-concurrency=1 tests/v5-server-browser-2840-order.test.mjs tests/v5-server-browser-2840-tiktok-add.test.mjs tests/v5-server-browser-2840-frame.test.mjs
-          echo "러브트리 5 서버 연결 화면 12 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
+          files=$(node tools/ci/v5-batches.mjs 12)
+          node --test --test-timeout=240000 --test-concurrency=1 $files
+          node tools/ci/v5-batches.mjs took 12 $(( $(date +%s) - start ))
 
   v5-server-2840-m:
     name: 러브트리 5 서버 연결 화면 13
@@ -646,8 +623,9 @@ jobs:
           LT_2840_REQUIRE: '1'
         run: |
           start=$(date +%s)
-          node --test --test-timeout=240000 --test-concurrency=1 tests/v5-server-browser-2840-import.test.mjs tests/v5-server-browser-2840-tidy.test.mjs tests/v5-server-browser-2840-aihub.test.mjs
-          echo "러브트리 5 서버 연결 화면 13 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
+          files=$(node tools/ci/v5-batches.mjs 13)
+          node --test --test-timeout=240000 --test-concurrency=1 $files
+          node tools/ci/v5-batches.mjs took 13 $(( $(date +%s) - start ))
 
   v5-server-2840-n:
     name: 러브트리 5 서버 연결 화면 14
@@ -688,8 +666,9 @@ jobs:
           LT_2840_REQUIRE: '1'
         run: |
           start=$(date +%s)
-          node --test --test-timeout=240000 --test-concurrency=1 tests/v5-server-browser-2840-story.test.mjs tests/v5-server-browser-2840-playlist-import.test.mjs tests/v5-server-browser-2840-folks.test.mjs
-          echo "러브트리 5 서버 연결 화면 14 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
+          files=$(node tools/ci/v5-batches.mjs 14)
+          node --test --test-timeout=240000 --test-concurrency=1 $files
+          node tools/ci/v5-batches.mjs took 14 $(( $(date +%s) - start ))
 
   v5-server-2840-o:
     name: 러브트리 5 서버 연결 화면 15
@@ -730,8 +709,9 @@ jobs:
           LT_2840_REQUIRE: '1'
         run: |
           start=$(date +%s)
-          node --test --test-timeout=240000 --test-concurrency=1 tests/v5-server-browser-2840-tree.test.mjs tests/v5-server-browser-2840-sharesafe.test.mjs tests/v5-server-browser-2840-limofind.test.mjs
-          echo "러브트리 5 서버 연결 화면 15 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
+          files=$(node tools/ci/v5-batches.mjs 15)
+          node --test --test-timeout=240000 --test-concurrency=1 $files
+          node tools/ci/v5-batches.mjs took 15 $(( $(date +%s) - start ))
 
   v5-server-2840-p:
     name: 러브트리 5 서버 연결 화면 16
@@ -772,8 +752,9 @@ jobs:
           LT_2840_REQUIRE: '1'
         run: |
           start=$(date +%s)
-          node --test --test-timeout=240000 --test-concurrency=1 tests/v5-server-browser-2840-rank.test.mjs tests/v5-server-browser-2840-tiktok.test.mjs tests/v5-server-browser-2840-words.test.mjs tests/v5-server-browser-2840-make51.test.mjs
-          echo "러브트리 5 서버 연결 화면 16 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
+          files=$(node tools/ci/v5-batches.mjs 16)
+          node --test --test-timeout=240000 --test-concurrency=1 $files
+          node tools/ci/v5-batches.mjs took 16 $(( $(date +%s) - start ))
 
   v5-server-2840-q:
     name: 러브트리 5 서버 연결 화면 17
@@ -814,8 +795,9 @@ jobs:
           LT_2840_REQUIRE: '1'
         run: |
           start=$(date +%s)
-          node --test --test-timeout=240000 --test-concurrency=1 tests/v5-server-browser-2840-play-b.test.mjs tests/v5-server-browser-2840-storybook.test.mjs
-          echo "러브트리 5 서버 연결 화면 17 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
+          files=$(node tools/ci/v5-batches.mjs 17)
+          node --test --test-timeout=240000 --test-concurrency=1 $files
+          node tools/ci/v5-batches.mjs took 17 $(( $(date +%s) - start ))
 
   v5-server-2840-r:
     name: 러브트리 5 서버 연결 화면 18
@@ -856,8 +838,9 @@ jobs:
           LT_2840_REQUIRE: '1'
         run: |
           start=$(date +%s)
-          node --test --test-timeout=240000 --test-concurrency=1 tests/v5-server-browser-2840-packs.test.mjs tests/v5-server-browser-2840-plays51.test.mjs
-          echo "러브트리 5 서버 연결 화면 18 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
+          files=$(node tools/ci/v5-batches.mjs 18)
+          node --test --test-timeout=240000 --test-concurrency=1 $files
+          node tools/ci/v5-batches.mjs took 18 $(( $(date +%s) - start ))
 
   v5-server-2840-s:
     name: 러브트리 5 서버 연결 화면 19
@@ -898,8 +881,9 @@ jobs:
           LT_2840_REQUIRE: '1'
         run: |
           start=$(date +%s)
-          node --test --test-timeout=240000 --test-concurrency=1 tests/v5-server-browser-2840-sound.test.mjs tests/v5-server-browser-2840-discover-cup.test.mjs
-          echo "러브트리 5 서버 연결 화면 19 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
+          files=$(node tools/ci/v5-batches.mjs 19)
+          node --test --test-timeout=240000 --test-concurrency=1 $files
+          node tools/ci/v5-batches.mjs took 19 $(( $(date +%s) - start ))
 
   v5-server-2840-t:
     name: 러브트리 5 서버 연결 화면 20
@@ -940,5 +924,6 @@ jobs:
           LT_2840_REQUIRE: '1'
         run: |
           start=$(date +%s)
-          node --test --test-timeout=240000 --test-concurrency=1 tests/v5-server-browser-2840-menu.test.mjs tests/v5-server-browser-2840-lang-door-b.test.mjs tests/v5-server-browser-2840-cut.test.mjs
-          echo "러브트리 5 서버 연결 화면 20 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
+          files=$(node tools/ci/v5-batches.mjs 20)
+          node --test --test-timeout=240000 --test-concurrency=1 $files
+          node tools/ci/v5-batches.mjs took 20 $(( $(date +%s) - start ))

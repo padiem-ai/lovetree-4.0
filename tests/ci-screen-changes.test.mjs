@@ -1307,3 +1307,44 @@ test('일반 도구(tools/)는 그 파일을 불러 쓰는 화면 시험이 든 
     assert.equal(pickJobs(['tools/alone.mjs'], fakeJobs, whole), 'screen-common-a', code.trim());
   }
 });
+
+test('5 화면 시험의 묶음 도구와 표(tools/ci/v5-batches.*)만은 4.1 화면 시험을 일으키지 않고, 4.1 화면 시험이나 판정 도구가 쓰게 되면 전부 돌린다', () => {
+  const tool = 'tools/ci/v5-batches.mjs', table = 'tools/ci/v5-batches.json', bundle = '.github/workflows/v5-server-2840.yml';
+  // 안 도는 경우: 묶음 도구 · 표 · 묶음 워크플로와 5 · 5.1 전용 파일만 바뀐 PR.
+  for (const files of [[tool], [table], [tool, table, bundle], [tool, table, bundle, 'tests/ci-test-coverage.test.mjs', 'public/v51/tree.js', 'tests/v5-extra.test.mjs']]) {
+    assert.equal(pickJobs(files), 'none', files.join(' + '));
+    assert.equal(classify(files).changed, false, files.join(' + '));
+  }
+  assert.equal(requiresPreview([tool, table, bundle]), false);
+  // 근거: 4.1 화면 시험이 읽지 않고, 화면 워크플로가 적지 않으며, 화면 워크플로가 돌리는 판정 도구가 불러 쓰지 않는다.
+  assert.deepEqual([dependentScreenTests(tool), dependentScreenTests(table)], [[], []]);
+  const read = rel => readFileSync(new URL('../' + rel, import.meta.url), 'utf8');
+  assert.equal(read('.github/workflows/preview-check.yml').includes('v5-batches'), false);
+  for (const control of ['tools/ci/screen-changes.mjs', 'tools/ci/screen-results.mjs', 'tools/ci/screen-owners.mjs', 'tools/ci/test-coverage.mjs', 'tools/ci/main-alert.mjs'])
+    assert.equal(/\bimport\b[^\n]*v5-batches/.test(read(control)), false, control + ' 는 묶음 도구를 불러 쓰지 않는다');
+  // 돌아야 하는 경우: tools/ci 의 나머지와 이름이 비슷한 파일은 전처럼 전부다. 섞이면 다른 파일의 규칙 그대로다.
+  for (const file of ['tools/ci/screen-owners.mjs', 'tools/ci/test-coverage.mjs', 'tools/ci/pick-runners.mjs', 'tools/ci/v5-batches.txt', 'tools/ci/v5-batches.mjs.bak', 'tools/v5-batches.mjs']) {
+    assert.equal(pickJobs([file]), 'all', file);
+    assert.equal(pickJobs([tool, table, file]), 'all', '묶음 도구 + ' + file);
+  }
+  for (const other of ['server/http.js', 'public/v41/backup-file.mjs', 'public/v41/shell.css'])
+    assert.equal(pickJobs([tool, table, other]), pickJobs([other]), other);
+  // 안전장치: 작은 가짜 저장소에서 쓰는 곳이 생기면 전부 돈다.
+  const fake = ({ test = "import test from 'node:test';\n", workflow = 'jobs: {}\n', judge = "export const x = 1;\n" } = {}) => {
+    const root = mkdtempSync(join(tmpdir(), 'lt-screen-batches-repo-'));
+    const files = {
+      [tool]: "export const TABLE_PATH = 'tools/ci/v5-batches.json';\n", [table]: '{"batches":1,"files":{}}\n',
+      'tools/ci/screen-changes.mjs': judge, '.github/workflows/preview-check.yml': workflow,
+      'tests/v41-home-screen-952.test.mjs': test, 'tests/admin-view.test.mjs': ''
+    };
+    for (const [path, text] of Object.entries(files)) { mkdirSync(join(root, path, '..'), { recursive: true }); writeFileSync(join(root, path), text); }
+    const jobs = { 'screen-home': new Set(['tests/v41-home-screen-952.test.mjs']), 'screen-common-a': new Set(['tests/admin-view.test.mjs']) };
+    return [pickJobs([tool], jobs, root), pickJobs([table], jobs, root)];
+  };
+  assert.deepEqual(fake(), ['none', 'none'], '쓰는 곳이 없으면 일으키지 않는다');
+  assert.deepEqual(fake({ test: "import '../tools/ci/v5-batches.mjs';\n" }), ['all', 'all'], '묶음 도구를 불러 쓰는 4.1 화면 시험');
+  assert.deepEqual(fake({ workflow: 'jobs:\n  a:\n    steps:\n      - run: node tools/ci/v5-batches.mjs 1\n' }), ['all', 'all'], '화면 워크플로가 묶음 도구를 돌린다');
+  assert.deepEqual(fake({ workflow: 'jobs:\n  a:\n    steps:\n      - run: node tools/ci/screen-changes.mjs x\n', judge: "import './v5-batches.mjs';\n" }), ['all', 'all'], '판정 도구가 묶음 도구를 불러 쓴다');
+  // 주석 줄에 적힌 도구 이름은 돌리는 것이 아니다.
+  assert.deepEqual(fake({ workflow: 'jobs:\n  a:\n    steps:\n      # node tools/ci/screen-changes.mjs\n      - run: echo ok\n', judge: "import './v5-batches.mjs';\n" }), ['none', 'none']);
+});

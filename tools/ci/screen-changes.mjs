@@ -17,7 +17,7 @@
 //   · 일반 도구(tools/ 아래, 있는 파일) → 그 파일을 불러 쓰는 화면 시험이 든 잡만. 없으면 0개. 화면 잡이 직접 부르는 도구·빌드 설정이 쓰는 도구는 전부.
 //   · 화면 파일은 지금 규칙 그대로다. 모르는 파일·없는 파일·규칙에 없는 파일은 전부 돌린다.
 //   · .github/·tools/ci/·package.json·package-lock.json 이 바뀌면 전부 돌린다. main push·예약·수동 실행도 전부다.
-//     단 5 화면 시험의 묶음 파일(V5_ONLY_WORKFLOWS) 하나는 4.1 화면 잡이 쓰지 않으므로 예외다 — 아래 isV5OnlyWorkflow.
+//     단 5 화면 시험의 묶음을 정하는 파일 셋(V5_ONLY_WORKFLOWS: 묶음 워크플로 · 묶음 도구 · 표)은 4.1 화면 잡이 쓰지 않으므로 예외다 — 아래 isV5OnlyWorkflow.
 // 화면 영역이나 브라우저가 받는 화면 소스로 잡을 고르면 공통 잡은 모두 함께 돈다(모음 잡 계약 — screen-results.mjs).
 // 서버·Pages 함수·시험 도우미·일반 도구·문서처럼 시험 쪽에서만 읽는 파일로 고른 때에는 공통 잡도 그 파일을 불러 쓰는 시험이 들었을 때만 돈다(commonScope).
 // 불러 쓰는 관계로 잡을 고른 때에는 공통 잡 안의 화면 검사기 범위(screens)를 좁히지 않는다(전부).
@@ -351,13 +351,39 @@ export const V5_ONLY_PATTERNS = [
   // 시험이 직접 불러 쓸 때만 닿는다. 4.1 화면 시험이 이 파일을 불러 쓰게 되면 아래 isV5OnlyAllowed 의 확인에 걸려 예외가 풀린다.
   /^functions\/v51\//
 ];
-// 5 서버 연결 화면 시험의 묶음 파일. 5·5.1 PR 이 새 시험을 이 묶음에 올릴 때마다 .github/ 규칙에 걸려 4.1 화면 잡이 전부 돌았다.
-// 4.1 화면 잡은 이 파일을 쓰지 않는다 — 이 파일만의 예외이고, 다른 워크플로와 .github/ 의 나머지는 전처럼 전부 돌린다.
-export const V5_ONLY_WORKFLOWS = ['.github/workflows/v5-server-2840.yml'];
+// 5 서버 연결 화면 시험의 묶음을 정하는 파일들: 묶음 워크플로와, 묶음마다 돌릴 파일을 내는 도구 · 표(tools/ci/v5-batches.*).
+// 4.1 화면 잡은 이 파일들을 쓰지 않는다 — 이 셋만의 예외이고, 다른 워크플로와 .github/ · tools/ci/ 의 나머지는 전처럼 전부 돌린다.
+export const V5_ONLY_WORKFLOWS = ['.github/workflows/v5-server-2840.yml', 'tools/ci/v5-batches.mjs', 'tools/ci/v5-batches.json'];
+// 화면 워크플로의 단계가 직접 돌리는 tools/ci 도구(주석 줄은 뺀다)와, 그 도구가 import 로 불러 쓰는 파일.
+const screenControlCache = new Map();
+function screenControlFiles(root) {
+  if (screenControlCache.has(root)) return screenControlCache.get(root);
+  let workflow = '';
+  try { workflow = readFileSync(resolve(root, '.github/workflows/preview-check.yml'), 'utf8'); } catch { /* 화면 워크플로가 없으면 돌리는 도구도 없다 */ }
+  const files = new Set();
+  const visit = file => {
+    if (files.has(file)) return;
+    files.add(file);
+    let source = '';
+    try { source = readFileSync(resolve(root, file), 'utf8'); } catch { return; }
+    for (const spec of localImports(source)) {
+      const next = relative(root, resolve(root, dirname(file), spec)).replaceAll('\\', '/');
+      if (next && !next.startsWith('..')) visit(next);
+    }
+  };
+  for (const line of workflow.replace(/\r\n/g, '\n').split('\n')) {
+    if (/^\s*#/.test(line)) continue;
+    for (const match of line.matchAll(/tools\/ci\/[A-Za-z0-9_.-]+\.mjs/g)) visit(match[0]);
+  }
+  screenControlCache.set(root, files);
+  return files;
+}
 // 안전장치: 4.1 화면 시험이 이 파일(이나 그 폴더)을 읽게 되거나, 4.1 화면 워크플로가 이 파일을 부르게 되면 예외가 풀려 전부 돈다.
+// 묶음 도구와 표는 화면 워크플로가 돌리는 판정 도구(화면 바뀜 판정 · 모음 잡)가 불러 쓰게 되어도 예외가 풀린다.
 function isV5OnlyWorkflow(file, jobTests, root) {
   if (!V5_ONLY_WORKFLOWS.includes(file)) return false;
   if (dependentScreenTests(file, jobTests, root).length) return false;
+  if (file.startsWith('tools/ci/') && V5_ONLY_WORKFLOWS.some(tool => tool.startsWith('tools/ci/') && screenControlFiles(root).has(tool))) return false;
   let screenWorkflow = '';
   try { screenWorkflow = readFileSync(resolve(root, '.github/workflows/preview-check.yml'), 'utf8'); } catch { /* 화면 워크플로가 없으면 부르는 곳도 없다 */ }
   return !screenWorkflow.includes(file.split('/').pop());
