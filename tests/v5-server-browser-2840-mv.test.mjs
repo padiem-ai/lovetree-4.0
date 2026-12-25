@@ -44,6 +44,8 @@ test('#3213 74 뮤비: 내 순간에서 골라 날짜 차례로 잇고, 재생�
   await p.evaluate(() => { window.__yt.fail = true; window.__mv.go(4); }); await p.waitForFunction(() => window.__mv.now().i > 1, null, { timeout: 6000 }); await p.evaluate(() => { window.__yt.fail = null; });
   // 끝 → 자랑하기
   await jump(p, 13); assert.match(await text(p, '.mvEnd'), /96일\s*빠진 날\s*6번\s*멈춘 순간/); await p.locator('.mvEnd .mvGo').click(); await p.locator('#brag canvas').waitFor(); assert.equal(await p.evaluate(() => document.getElementById('movie').open), false); await p.keyboard.press('Escape');
+  // 기록 창의 [자랑하기]도 열린다
+  await p.locator('#jnRow .jnFace').first().click(); await p.locator('#journey').getByRole('button', { name: '자랑하기' }).click(); await p.locator('#brag canvas').waitFor(); await p.keyboard.press('Escape'); await p.waitForFunction(() => !document.getElementById('brag').open); if (await p.evaluate(() => document.getElementById('journey').open)) await p.keyboard.press('Escape');
   await movie(p, id); await jump(p, 2); await p.locator('.mvShot iframe').waitFor({ state: 'attached' }); await p.keyboard.press('Escape'); await p.waitForFunction(() => !document.getElementById('movie').open && !window.__yt.players.some((x) => !x.destroyed), null, { timeout: 5000 });
   assert.deepEqual(sent, [], '아무것도 보내지 않는다'); assert.deepEqual(dev.errors, []);
 });
