@@ -2,7 +2,7 @@
 //   트리 화면(tree.js)은 고치지 않았다. 쓸 때 받아서 부른다: import('/v51/ease51.js').then((f) => f.feelAll(tree))
 //   feelAll(tree)         느낌 한꺼번에 고르기. 느낌을 하나 고르고 영상을 콕콕 누른다. 고른 것은 모아서 한 번에 남긴다.
 //   feelLeft(tree)        아직 느낌을 안 고른 순간의 수([느낌 고르기] 단추 옆의 숫자).
-//   swapFilm(tree, 순간)   영상 바꾸기. 담기 창에서 고른 영상으로 이 순간의 영상만 바꾼다. 순간의 번호가 그대로라 한마디 · 메모 · 느낌 · 날짜 · 사람 · 댓글이 남는다.
+//   swapFilm(tree, 순간)   영상 바꾸기. 담기 창에서 고른 영상으로 새 순간을 만들어 그 자리에 갈아 끼운다. 자리와 차례만 그대로이고, 옛 순간의 것은 넘어가지 않는다.
 //   셋 다 내 트리에서만 된다. 남의 트리 · 손님 · 모아 보기에서는 아무것도 하지 않고 false(수는 0)를 돌려준다.
 const { el, button } = LT, { glyphs, tints, feelName } = Feel51, NONE = 5;
 export const ready = new Promise((ok) => { const l = el('link'); l.rel = 'stylesheet'; l.href = '/v51/ease51.css'; l.onload = l.onerror = ok; document.head.append(l); });
@@ -72,18 +72,14 @@ export async function feelAll(t = TreePage.tree) {
 }
 
 // ---------- 영상 바꾸기 ----------
-// 저장은 영상 가위(cut51.js)와 같은 길이다: 지금 순간을 고치는 길(ServerApi.editRecord)로 문서의 그 칸만 바꾸고, 소수점 초와 쿵한 자리는 5 의 값에 둔다.
-const KEPT = ['startSeconds', 'endSeconds', 'url', 'title', 'mediaMetadata', 'platform', 'videoId'];
-const cell = (doc, key) => { const m = doc.moments.find((x) => x.id === key); if (!m) throw Object.assign(Error('404'), { status: 404 }); return m; };
-const spanOf = (m) => ({ start: +m.start || 0, hit: +m.hit || 0, end: +m.end || 0, whole: !!m.whole, vertical: !!m.vertical, out: !!m.out });
-function film(x, m, domain) {
-  const st = Math.floor(+m.start || 0), old = x.mediaMetadata?.title || '', own = !!old && !!x.title && x.title.slice(0, 60) !== old.slice(0, 60);      // 사람이 따로 적은 제목은 둔다
-  delete x.startSeconds; delete x.endSeconds;      // 영상 전체로 담은 순간은 문서에 구간을 적지 않는다(server-api.js 의 구간 규칙)
-  if (!m.whole) { x.startSeconds = st; x.endSeconds = Math.max(st + 1, Math.ceil(+m.end || 0)); }
-  x.url = (m.vertical ? 'https://www.youtube.com/shorts/' : 'https://www.youtube.com/watch?v=') + m.id; delete x.platform; delete x.videoId;
-  if (m.videoTitle || m.vertical) { x.mediaMetadata = {}; if (m.videoTitle) x.mediaMetadata.title = m.videoTitle; if (m.vertical) x.mediaMetadata.vertical = true; } else delete x.mediaMetadata;
-  if (!own) x.title = m.videoTitle || domain.suggestMomentTitle({ url: x.url });
-}
+// 확정 디자인 v7.12 의 tree.js(swapFilm)가 하는 그대로다: 담기 창에서 고른 영상으로 새 순간을 만들어 그 자리에 갈아 끼운다. 자리와 차례만 그대로다.
+//   새 순간에는 담기 창이 준 것만 있다(영상 · 구간 · 영상 제목 · 담기 창에서 적은 한마디). 담은 날은 바꾼 때가 되고, 사람은 새 영상의 제목에서 알아본다.
+//   옛 순간의 한마디 · 메모 · 느낌 · 날짜 · 사람 · 댓글 · 마음은 넘어가지 않는다. 옛 순간은 순간을 삭제할 때와 같은 길로 빼므로 [최근 삭제]에 남는다.
+//   알림의 [되돌리기]를 누르면 옛 순간이 같은 번호로 제자리에 돌아오고(댓글 · 마음도 그대로) 새 순간이 빠진다. 바꾸기 전에 다시 묻지 않는다(디자인과 같다).
+const care = () => typeof Care51 === 'object' && Care51.on();
+// 순간 하나를 뺀다: 트리 화면의 순간 삭제와 같은 차례다(사본을 남기고 → 빼고 → 뺐다고 적는다)
+async function drop(t, key) { const c = care(); if (c && !await Care51.before(t.key, key)) return false; await account.remove(t.key, key); if (c) Care51.gone(key); return true; }
+const seen = (t) => (TreePage.tree?.key === t.key ? TreePage.tree : null);      // 지금 그 트리를 보고 있을 때만
 // 유튜브 영상인 내 순간만 바꾼다(담기 창이 이 길에서는 유튜브만 받는다)
 export const canSwap = (t, m) => mine(t) && ServerApi.mode() === 'server' && !!m && !m.kind && t.moments.some((x) => x.momentKey === m.momentKey);
 export function swapFilm(t = TreePage.tree, old = TreePage.now) {
@@ -91,15 +87,20 @@ export function swapFilm(t = TreePage.tree, old = TreePage.now) {
   TreePage.rest(); Composer.open({ one: (m) => setTimeout(() => void put(t, old, m), 360) }); return true;
 }
 export async function put(t, old, m) {
-  if (!canSwap(t, old) || !m?.id || m.kind) return false; const key = old.momentKey; let was = null;
-  try { await ServerApi.editRecord(t.key, (doc, domain) => { const x = cell(doc, key); was = JSON.parse(JSON.stringify(Object.fromEntries(KEPT.filter((k) => x[k] !== undefined).map((k) => [k, x[k]])))); film(x, m, domain); return doc; }); }
-  catch { LT.toast(T('pleaseTryAgain')); return false; }
-  await account.saveTreeExtras(t.key, { moments: { [key]: { ...spanOf(m), out: false } } }).catch(() => {});      // 못 보내면 이 기기에 남았다가 다음에 간다
-  await fresh(t); LT.toast(T('videoChanged'), [T('undo'), () => void undo(t, old, was)], 5000); return true;
+  const live = seen(t), i = live ? live.moments.findIndex((x) => x.momentKey === old.momentKey) : -1;
+  if (!canSwap(t, old) || i < 0 || !m?.id || m.kind) return false;
+  const next = { ...m, momentKey: newKey(), at: m.at || Date.now() };      // 디자인의 담기 창은 새 순간에 담은 때를 적어서 준다
+  try { if (care() && !await Care51.before(t.key, old.momentKey)) return false; await account.restore(t.key, next, i); await account.remove(t.key, old.momentKey); if (care()) Care51.gone(old.momentKey); }
+  catch { LT.toast(T('pleaseTryAgain')); await fresh(t); return false; }
+  await fresh(t); if (seen(t)) TreePage.play(next.momentKey);
+  LT.toast(T('videoChanged'), [T('undo'), () => void undo(t, old, next, i)], 5000); return true;
 }
-async function undo(t, old, was) {
-  try { await ServerApi.editRecord(t.key, (doc) => { const x = cell(doc, old.momentKey); for (const k of KEPT) if (k in was) x[k] = was[k]; else delete x[k]; return doc; }); }
-  catch { LT.toast(T('couldntUndo')); return; }
-  await account.saveTreeExtras(t.key, { moments: { [old.momentKey]: spanOf(old) } }).catch(() => {});
-  await fresh(t); LT.toast(T('ct_undone'));
+async function undo(t, old, next, i) {
+  if (!seen(t)) return;
+  try {
+    if (care()) { if (!await Care51.undoMoment(t.key, old.momentKey)) return; }
+    else { const { home, comments, likes, liked, ...plain } = old; await account.restore(t.key, plain, i); }
+    await drop(t, next.momentKey);
+  } catch { LT.toast(T('couldntUndo')); }
+  await fresh(t); if (seen(t)) TreePage.play(old.momentKey);
 }
