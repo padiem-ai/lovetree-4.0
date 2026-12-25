@@ -345,7 +345,8 @@ const LT=(()=>{
    shutQuick();quiet();$('meName').textContent=Store.nick;$('mePic').src=lemon(Store.me.characterId);
    meFace();
    $('meLemons').replaceChildren(...LEMONS.map(k=>{
-     const b=button('','',async()=>{try{await Store.lemon(k);me();show()}catch{toast(T('pleaseTryAgain'))}},k),img=el('img');
+     // #3311: 저장이 끝났을 때 아직 그 메뉴를 보고 있으면 새로 그리고, 닫았거나 다른 화면·다른 회원이면 다시 열지 않는다. 그때도 show 로 머리줄과 화면에 고른 얼굴을 반영한다.
+     const b=button('','',async()=>{const who=Store.nick,screen=here();try{await Store.lemon(k);if(Store.nick!==who)return;if($('me').open&&here()===screen)me();show()}catch{toast(T('pleaseTryAgain'))}},k),img=el('img');
      img.src=lemon(k);img.alt='';b.append(img);b.setAttribute('aria-pressed',k===Store.me.characterId);return b
    }));
    if(!$('meFaceSay')){const say=el('p','meHint',T('meFaceSay'));say.id='meFaceSay';$('meLemons').after(say)}      // #3213 고른 얼굴은 서버에 두고 남에게도 보인다
