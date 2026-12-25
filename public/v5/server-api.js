@@ -1278,8 +1278,9 @@ async function http(path,{method='GET',body,retry=true,headers={},silent=false}=
    if(method==='enter')return enter();
    if(method==='leave')return leave();
    if(method==='lemon'){if(!me)throw fail(401);if(!LEMONS.includes(p.characterId))throw fail(400);
-    // #3213: 5.1 은 서버에 저장한다. 저장할 칸이 아직 없는 서버면(503) 전처럼 이 기기에만 두고 다음 로그인 때 올린다. 제재로 막히면 바꾸지 않는다.
-    if(FIVE_ONE()&&mode==='server'){try{await http('/api/v5/character',{method:'PUT',body:{characterId:p.characterId}});if(myHandle)keepFace(myHandle,p.characterId)}catch(e){if(SANCTION_CODES.has(e?.code)||e?.status===429||e?.status===401)throw e;myFace=p.characterId}}
+    // #3213: 5.1 은 서버에 저장한다. 저장할 길이나 칸이 아직 없는 서버면 전처럼 이 기기에만 두고 다음 로그인 때 올린다.
+    //   그 밖의 실패(제재 · 횟수 · 연결)는 바꾸지 않고 올려 화면이 알린다: 저장되지 않은 얼굴을 저장된 것처럼 보이지 않는다.
+    if(FIVE_ONE()&&mode==='server'){try{await http('/api/v5/character',{method:'PUT',body:{characterId:p.characterId}});if(myHandle)keepFace(myHandle,p.characterId)}catch(e){if(e?.code!=='v5_character_unavailable'&&e?.status!==404)throw e;myFace=p.characterId}}
     try{localStorage.setItem('lt5.lemon',p.characterId)}catch{}return true}
    if(method==='list')return me?mineList():[];
    if(method==='tree')return oneTree(p.treeKey);

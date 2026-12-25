@@ -25,6 +25,10 @@ test('#3213 고른 캐릭터는 서버에 저장되어 기기를 바꿔도 같�
     await p.setViewportSize({ width, height }); await p.waitForTimeout(60);
     assert.deepEqual(await p.evaluate(() => { const d = document.getElementById('me').getBoundingClientRect(), s = document.getElementById('meFaceSay').getBoundingClientRect(); return [s.left >= d.left - 1 && s.right <= d.right + 1, s.height > 10, document.documentElement.scrollWidth - innerWidth <= 0]; }), [true, true, true], '한 줄이 창 안에 있다 ' + width);
   }
+  // 저장하지 못하면 바꾸지 않고 알린다
+  await p.setViewportSize({ width: 1366, height: 900 }); await p.route('**/api/v5/character', (r) => r.fulfill({ status: 500, json: { error: { code: 'internal_error' } } }));
+  await p.locator('#meLemons button').nth(4).click(); await p.waitForFunction(() => /다시/.test(document.getElementById('toast')?.textContent || ''));
+  assert.deepEqual([await mine(p), server.characters['subject-a']], [['heart', 'heart'], 'heart']); await p.unroute('**/api/v5/character');
   // 다른 기기(빈 저장소)에서 들어오면 서버의 것이 온다. 올리는 일은 없다.
   const other = await device(browser, server.origin, { width: 390 }), sent2 = puts(other.p); await up(other);
   assert.deepEqual([await mine(other.p), sent2], [['heart', 'heart'], []]);
