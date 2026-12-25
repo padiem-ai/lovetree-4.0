@@ -4,6 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { startV5Server, SITE, REQUIRE, VIDEO, device, launchV5BrowserWithYouTubeFake } from './helpers/v5-server-2840.mjs';
+import { pickMore } from './helpers/v5-server-2840-tree.mjs';
 
 let chromium, skip = false;
 try {
@@ -85,7 +86,7 @@ test('#3115 순간 삭제의 되돌리기: 감정 · 날짜 · 꼬리표 · 이�
   const { dev, p, end } = await start(); t.after(end);
   const was = await seed(p); await up(dev, TREE_PATH + '&m=' + ID(3));
   const shown = await p.evaluate(() => TreePage.tree.moments.map((m) => m.momentKey));
-  await p.locator('#seeMenu').click(); await p.locator('#momentMenu').getByRole('button', { name: '지우기', exact: true }).click();
+  await pickMore(p, '지우기');
   await toast(p).getByRole('button', { name: '되돌리기' }).waitFor();
   assert.equal((await treeOf(p)).moments.length, 3); assert.equal((await extras(p)).moments[ID(3)], undefined, '삭제한 동안에는 읽히지 않는다');
   await toast(p).getByRole('button', { name: '되돌리기' }).click();
@@ -116,7 +117,7 @@ test('#3115 최근 삭제: 남은 날을 보이고, 순간을 되살리면 트�
   let down = false;
   const { server, browser, dev, p, end } = await start(390, { fail: (path, method) => (down && path === '/api/workspace' && method === 'PATCH' ? 500 : 0) }); t.after(end);
   const was = await seed(p); await up(dev, TREE_PATH + '&m=' + ID(3));
-  await p.locator('#seeMenu').click(); await p.locator('#momentMenu').getByRole('button', { name: '지우기', exact: true }).click(); await toast(p).getByRole('button', { name: '되돌리기' }).waitFor();
+  await pickMore(p, '지우기'); await toast(p).getByRole('button', { name: '되돌리기' }).waitFor();
   const less = await treeOf(p);
   await p.locator('#treeCare').click(); await care(p).getByRole('button', { name: '이 트리 삭제' }).click(); await p.locator('.careBad').click(); await toast(p).getByText('최근 삭제로 옮겼어요').waitFor();
   await p.locator('#spMore').click(); await p.locator('#careGo').click(); const rows = p.locator('.careTrash>li'); await rows.nth(1).waitFor();
@@ -227,7 +228,7 @@ test('#3115 4.1 에서 되살려도: 5.1 에서 삭제한 기기로 메모 · �
   const { dev, p, end } = await start(768); t.after(end);
   const was = await seed(p); await up(dev, TREE_PATH + '&m=' + ID(3));
   const restore41 = async () => { const w = await doc(p); const r = await call(p, 'PATCH', '/api/workspace', { expectedRevision: w.revision, clientKey: 'care-back-' + w.revision, expectedSubject: w.subject, trashAction: { kind: 'restore', id: w.state.trash[0].id } }); assert.equal(r.status, 200); };
-  await p.locator('#seeMenu').click(); await p.locator('#momentMenu').getByRole('button', { name: '지우기', exact: true }).click(); await toast(p).getByRole('button', { name: '되돌리기' }).waitFor();
+  await pickMore(p, '지우기'); await toast(p).getByRole('button', { name: '되돌리기' }).waitFor();
   await restore41(); const plain = ({ looks: { shownFrom, ...looks }, ...x }) => ({ ...x, looks }); assert.deepEqual(plain(await extras(p)), plain(was.extras), '4.1 에서 되살려도 서버가 지킨 값과 보는 차례가 돌아온다');
   await up(dev, '/v51/space'); await p.waitForFunction(() => !Object.keys(Care51.kept().moments).length, null, { timeout: 15000 }); assert.deepEqual((await extras(p)).moments, was.extras.moments);
   await up(dev, TREE_PATH); await p.locator('#treeCare').click(); await care(p).getByRole('button', { name: '이 트리 삭제' }).click(); await p.locator('.careBad').click(); await toast(p).getByText('최근 삭제로 옮겼어요').waitFor();

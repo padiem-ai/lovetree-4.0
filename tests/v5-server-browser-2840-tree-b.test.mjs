@@ -220,9 +220,10 @@ test('#3063 v51 배치 9: 전체 보기의 떠 있는 댓글·메모 줄이 모�
         await p.waitForFunction(() => Detail.open, null, { timeout: 5000 }); await p.keyboard.press('Escape'); await p.waitForFunction(() => !Detail.open, null, { timeout: 5000 });
         continue;
       }
-      await p.waitForFunction(() => document.querySelector('.wideBar')?.getClientRects().length, null, { timeout: 5000 });
+      // 넓은 화면은 떠 있는 단추 대신 아래의 한 줄(#bigBar)이다
+      const low = w > 760 ? '#bigBar' : '.wideBar'; await p.waitForFunction((q) => document.querySelector(q)?.getClientRects().length, low, { timeout: 5000 });
       await p.waitForTimeout(300);
-      const gap = await p.evaluate(() => document.querySelector('.wideBar').getBoundingClientRect().top - document.getElementById('treeShape').getBoundingClientRect().bottom);
+      const gap = await p.evaluate((q) => document.querySelector(q).getBoundingClientRect().top - document.getElementById('treeShape').getBoundingClientRect().bottom, low);
       assert.ok(gap >= 0, skin + ' ' + w + ': 모양 아래 끝과 떠 있는 줄 사이 ' + gap);
     }
   }
