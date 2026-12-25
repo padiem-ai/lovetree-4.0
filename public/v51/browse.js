@@ -32,12 +32,11 @@ const Browse=(()=>{
  const row=(cls,...nodes)=>{const d=el('div',cls);d.append(...nodes);return d};
  const person=who=>LT.go(who===Store.nick?'/space':'/lovee?n='+encodeURIComponent(who));
  const meta=t=>LT.list(likesOf(t)&&T('heartsN',likesOf(t)),saysOf(t)&&T('commentsN',saysOf(t)));
- // 남의 트리의 친구는 서버가 주지 않는다. 누구라고 지어내지 않고 손 흔드는 친구를 둔다.
+ // 주인의 얼굴: 고른 캐릭터나 이름 첫 글자(#3213). 별명이 없으면 얼굴도 없다.
  function card(t,i=0){
-   const d=el('div','cover '+(i%2?'odd':'')),b=button('vCard','',()=>Card.openTree(t)),img=LT.pic(el('img'),Card.shown(t)[0]||{}),face=el('img','face');img.alt='';
+   const d=el('div','cover '+(i%2?'odd':'')),b=button('vCard','',()=>Card.openTree(t)),img=LT.pic(el('img'),Card.shown(t)[0]||{});img.alt='';
    b.append(img,el('strong','',t.name));b.title=t.name;d.style.setProperty('--k',i);
-   face.src=LT.lemon('wave');face.alt='';
-   const who=t.who?button('by','',()=>person(t.who)):el('span','by');who.append(face,el('span','',t.who===Store.nick?t.who:t.who?Sift.say('treeOf','',t.who)||t.who:''));if(t.who)who.title=t.who;
+   const who=t.who?button('by','',()=>person(t.who)):el('span','by');who.append(...(t.who?[Lovee.avatar(t.who)]:[]),el('span','',t.who===Store.nick?t.who:t.who?Sift.say('treeOf','',t.who)||t.who:''));if(t.who)who.title=t.who;
    d.append(b,row('coverFoot',who,...(t.who&&t.who!==Store.nick&&Pool.live()?[star(t)]:[])));
    const say=meta(t);if(say)d.append(row('coverInfo',el('small','',say)));
    return d

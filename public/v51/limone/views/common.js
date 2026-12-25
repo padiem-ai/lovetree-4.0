@@ -1,4 +1,5 @@
-import {lemon,icon,esc,photo} from '/v5/limone/views/kit.js';
+import {icon,esc,photo} from '/v5/limone/views/kit.js';
+import {lemon} from '../pals51.js';
 // #3063 M4a-2: 디자인 v6.17 의 보기 공통(나무 loveDraw · 끌어 바꾸기 swap · dragOrder). 접근성 이름은 /v5/ 처럼 esc() 로 감싼다.
 import {grown,marks} from './mind.js';
 export function mount(host,tree,options,kind,html,init=()=>{}){
