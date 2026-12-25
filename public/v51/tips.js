@@ -1,7 +1,7 @@
 // 처음 한 번의 짧은 안내 셋(확정 디자인 v7.12). 모두 화면을 막지 않고, 한 번 본 것은 이 브라우저가 기억한다. 한 번에 하나만 말한다.
 //   Tip  = 단추 옆의 검은 말풍선(feel.js 의 Tip · calm.js 의 tips). 트리를 여는 동안 하나만, 다음에 열면 다음 것이 나온다.
 //   Hint = 손가락이 단추 하나를 가리키고 한 낱말만 말한다(how.js 의 HINTS). 누르거나 6초가 지나면 사라진다.
-//   Walk = 친구가 단추 옆에서 한 줄씩 말한다(walk.js). 지금은 놀이를 막 끝낸 화면에서만 쓴다.
+//   Walk = 친구가 단추 옆에서 한 줄씩 말한다(walk.js). 놀이를 막 끝낸 화면과, 창 안(into)에서는 가위 편집(cut51.js)이 쓴다.
 // 담기 창과 대문의 걸음 안내는 여기에 없다. 5.1 에 단추가 없는 것(느낌별 줄 · 퍼가기 · 낭독 …)의 안내도 뺐다.
 const { el } = LT, voice = (k) => T(k), all = () => readLocal('how.all') === '1';      // how.all: 시험에서 모두 본 것으로 치는 표시
 const seen = (e) => !!e?.isConnected && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden';
@@ -86,14 +86,14 @@ export const Walk = (() => {
   +'.b{padding:13px 15px 11px;border-radius:20px 20px 20px 6px;background:#fffdf8;color:#23211c;box-shadow:0 10px 30px #0005}p{font-size:16.5px;font-weight:720;line-height:1.42;letter-spacing:-.04em;word-break:keep-all}.f{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-top:9px}'
   +'button{position:relative;height:36px;border:0;font:inherit;letter-spacing:-.04em;cursor:pointer;pointer-events:auto}.sk{background:none;color:#7b7668;font-size:14.5px;font-weight:700;padding:0 4px}.nx{padding:0 16px;border-radius:18px;background:#ffe04d;color:#1c1a10;font-size:15.5px;font-weight:830}'
   +'button::after{content:"";position:absolute;inset:-4px 0}@media(prefers-reduced-motion:reduce){.ring,.say,img{animation:none;transition:none}}@media(max-width:600px){img{width:50px;height:50px}p{font-size:15.5px}}';
-  let host = null, ring, say, rows = [], at = 0, timer = 0, off = null, path = '';
+  let host = null, ring, say, rows = [], at = 0, timer = 0, off = null, path = '', home = null, mine = null;
   function stop() { clearInterval(timer); off?.(); off = null; host?.remove(); host = null; }
   function put() {
-    if (!host?.isConnected || LT.here() !== path || Ask51.on || document.querySelector('dialog[open]')) { stop(); return; }
+    if (!host?.isConnected || LT.here() !== path || Ask51.on || [...document.querySelectorAll('dialog[open]')].some((d) => d !== home) || (home && !home.open)) { stop(); return; }
     const n = rows[at]?.[0](); if (!seen(n)) { step(1); return; }
     const r = n.getBoundingClientRect(), W = innerWidth, H = innerHeight, s = ring.style; if (r.bottom < 0 || r.top > H) { n.scrollIntoView({ block: 'center' }); return; }
     s.left = r.left - 5 + 'px'; s.top = r.top - 5 + 'px'; s.width = r.width + 10 + 'px'; s.height = r.height + 10 + 'px'; s.borderRadius = Math.min(30, parseFloat(getComputedStyle(n).borderRadius) || 14) + 5 + 'px';
-    const w = say.offsetWidth, h = say.offsetHeight, x = Math.max(8, Math.min(W - w - 8, r.left + r.width / 2 - w * 0.45)), free = [r.bottom + 14, r.top - h - 14].find((y) => y >= 8 && y + h < H && !films().some((f) => cross({ left: x, right: x + w, top: y, bottom: y + h }, f)));
+    const w = say.offsetWidth, h = say.offsetHeight, x = Math.max(8, Math.min(W - w - 8, r.left + r.width / 2 - w * 0.45)), free = [r.bottom + 14, r.top - h - 14].find((y) => y >= 8 && y + h < H && !(mine || films)().some((f) => cross({ left: x, right: x + w, top: y, bottom: y + h }, f)));
     say.style.visibility = free == null ? 'hidden' : ''; say.style.left = x + 'px'; say.style.top = (free ?? 8) + 'px';
   }
   function step(d) {
@@ -101,12 +101,12 @@ export const Walk = (() => {
     off?.(); const n = rows[at][0](), gone = () => stop(); n.addEventListener('click', gone, { once: true }); off = () => n.removeEventListener('click', gone);
     say.querySelector('p').textContent = rows[at][1]; say.querySelector('.nx').textContent = T(at < rows.length - 1 ? 'gd_next1' : 'gp_ok'); say.querySelector('.sk').hidden = at === rows.length - 1; put();
   }
-  function run(key, list) {
+  function run(key, list, { who = '', into = null, films: seats = null } = {}) {
     if (all() || readLocal('walk.' + key) === '1') return false; const ok = list.filter(([f]) => seen(f())); if (!ok.length) return false;
-    stop(); storeLocal('walk.' + key, '1'); rows = ok; at = 0; path = LT.here(); host = el('div', 'ltWalk'); const r = host.attachShadow({ mode: 'open' });
+    stop(); storeLocal('walk.' + key, '1'); rows = ok; at = 0; path = LT.here(); home = into; mine = seats; host = el('div', 'ltWalk'); const r = host.attachShadow({ mode: 'open' });
     r.innerHTML = '<style>' + CSS + '</style><i class="ring"></i><div class="say" role="status"><img alt=""><div class="b"><p></p><div class="f"><button type="button" class="sk"></button><button type="button" class="nx"></button></div></div></div>';
-    ring = r.querySelector('.ring'); say = r.querySelector('.say'); r.querySelector('img').src = LT.lemon(Brand.now); r.querySelector('.sk').textContent = T('gd_skip'); for (const e of ['pointerdown', 'click']) r.addEventListener(e, (v) => v.stopPropagation()); r.querySelector('.sk').onclick = stop; r.querySelector('.nx').onclick = () => step(1);
-    document.body.append(host); step(0); timer = setInterval(put, 250); return true;
+    ring = r.querySelector('.ring'); say = r.querySelector('.say'); r.querySelector('img').src = LT.lemon(who || Brand.now); r.querySelector('.sk').textContent = T('gd_skip'); for (const e of ['pointerdown', 'click']) r.addEventListener(e, (v) => v.stopPropagation()); r.querySelector('.sk').onclick = stop; r.querySelector('.nx').onclick = () => step(1);
+    (into || document.body).append(host); step(0); timer = setInterval(put, 250); return true;
   }
   return { run, stop, get on() { return !!host; } };
 })();
