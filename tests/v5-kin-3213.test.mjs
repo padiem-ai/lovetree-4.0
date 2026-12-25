@@ -35,6 +35,13 @@ test('#3213 닮은 러비: 켠 사람끼리만 넷까지, 끄거나 나만 보�
   assert.deepEqual(got.people.map((p) => [p.handle, p.count]), [['tester_b', 3], ['tester_c', 2], ['tester_d', 1], ['tester_e', 1]], '겹친 수가 많은 차례로 넷까지');
   assert.deepEqual(Object.keys(got), ['on', 'trees', 'people']);
   assert.doesNotMatch(JSON.stringify(got), /subject-|한마디|설렘|tree-/, '내부 번호 · 한마디 · 느낌이 없다');
+  // 고른 캐릭터는 별명 곁에만 나가고, 고르지 않은 러비는 칸이 없다. 나머지는 전과 같다.
+  assert.equal(JSON.stringify(got).includes('characterId'), false, '아무도 고르지 않았으면 칸이 없다');
+  for (const [subject, characterId] of [['subject-b', 'heart'], ['subject-d', 'rewind'], ['subject-f', 'wave']]) assert.equal((await as(subject, '/api/v5/character', { method: 'PUT', body: JSON.stringify({ characterId }) })).status, 200);
+  const faced = await kin('subject-a');
+  assert.deepEqual(faced.people.map((p) => [p.handle, p.characterId]), [['tester_b', 'heart'], ['tester_c', undefined], ['tester_d', 'rewind'], ['tester_e', undefined]]);
+  assert.deepEqual(faced.people.map((p) => 'characterId' in p), [true, false, true, false]);
+  assert.deepEqual(faced.people.map(({ characterId, ...rest }) => rest), got.people);
   await server.visibilityRepo.set({ productId: 'lovetree', subjectId: 'subject-b', treeId: 'tree-subject-b', visibility: 'private' });
   await set('subject-c', { matchOn: false });
   assert.deepEqual((await kin('subject-a')).people.map((p) => p.handle), ['tester_d', 'tester_e', 'tester_f'], '나만 보기와 참여 끄기가 바로 듣는다');

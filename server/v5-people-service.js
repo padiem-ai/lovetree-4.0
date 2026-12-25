@@ -9,6 +9,7 @@ import { parsePrincipal } from './principal.js';
 import { rateRequest, retryAfterHeaders, REQUEST_RATE_LIMITS, trustedClientIp } from './rate-limit.js';
 import { ROLE_TESTER, ROLE_UNKNOWN, isAiTesterRole } from './admin-roles.js';
 import { publicSanctionHidden } from './member-sanctions.js';
+import { characterField } from './handles.js';
 
 // 화면의 고정 인물 이름표(2판 people.js LIST 와 같은 21명). 없는 이름표는 받지 않는다.
 export const V5_PEOPLE_IDS = Object.freeze([
@@ -66,15 +67,17 @@ export function createV5PeopleService({
   };
 
   // 사람 한 명을 볼 수 있는지: 공개 아이디가 있고, 차단·그만 보기·제재·시험 계정이 아닌가.
-  async function visibleHandle(subjectId, viewerSubjectId) {
+  // faces 를 주면 같은 물음에서 읽은 캐릭터를 거기에 적는다(#3213).
+  async function visibleHandle(subjectId, viewerSubjectId, faces = null) {
     if (!handleRepo?.handlesFor) return '';
-    let handle = '';
-    try { handle = String((await handleRepo.handlesFor({ productId, subjectIds: [subjectId] }))?.get?.(subjectId)?.handle || ''); } catch { handle = ''; }
+    let handle = '', row = null;
+    try { row = (await handleRepo.handlesFor({ productId, subjectIds: [subjectId] }))?.get?.(subjectId) || null; handle = String(row?.handle || ''); } catch { handle = ''; }
     if (!handle) return '';
     if (await blockedWith(viewerSubjectId, subjectId)) return '';
     if (await hiddenByViewer(viewerSubjectId, subjectId)) return '';
     if (await publicSanctionHidden(communityRepo, { productId, subjectId, at: now() })) return '';
     if (await testerRole(subjectId)) return '';
+    faces?.set(subjectId, characterField(row?.characterId));
     return handle;
   }
 
@@ -94,12 +97,12 @@ export function createV5PeopleService({
       if (followRepo?.countsByFollowee) {
         try { counts = await followRepo.countsByFollowee({ productId }); } catch { counts = new Map(); }
       }
-      const out = [];
+      const out = [], faces = new Map();
       for (const [subjectId, treeCount] of trees) {
         if (out.length >= V5_PEOPLE_LIMITS.loveesList) break;
-        const handle = await visibleHandle(subjectId, viewerSubjectId);
+        const handle = await visibleHandle(subjectId, viewerSubjectId, faces);
         if (!handle) continue;
-        out.push({ handle, followers: Number(counts.get(subjectId) || 0), trees: treeCount });
+        out.push({ handle, followers: Number(counts.get(subjectId) || 0), trees: treeCount, ...faces.get(subjectId) });
       }
       out.sort((a, b) => b.followers - a.followers || b.trees - a.trees || a.handle.localeCompare(b.handle));
       return { lovees: out };
@@ -122,7 +125,7 @@ export function createV5PeopleService({
         if (await hiddenByViewer(viewerSubjectId, row.subjectId)) continue;
         if (await publicSanctionHidden(communityRepo, { productId, subjectId: row.subjectId, at: now() })) continue;
         if (await testerRole(row.subjectId)) continue;
-        collectors.push({ handle });
+        collectors.push({ handle, ...characterField(handles?.get?.(row.subjectId)?.characterId) });
       }
       let on = false;
       if (viewerSubjectId) {

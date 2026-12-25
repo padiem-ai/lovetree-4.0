@@ -2792,6 +2792,15 @@ jobs:
           cat /tmp/map-relations.log || true
           [ $r1 -eq 0 ] && [ $r2 -eq 0 ] || exit 1
           echo "지도 도구 줄·책 이동 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
+      # 위 단계는 두 시험 묶음을 나란히 돌리고 둘 다 끝난 뒤에야 출력을 보인다. 시간 한도에 걸려 끊기면 출력이 남지 않아
+      # 어느 시험에서 멈췄는지 알 수 없었다. 실패했을 때 그때까지 적힌 출력의 끝을 보인다(시험은 건드리지 않는다).
+      - name: 지도 도구 줄·책 이동 시험이 끊겼을 때 그때까지의 출력
+        if: failure() && needs.screen-changes.outputs.changed == 'true'
+        run: |
+          echo '— 지도 도구 줄·책 이동 시험 출력의 끝 —'
+          tail -n 120 /tmp/map-517.log 2>/dev/null || echo '(출력 파일 없음)'
+          echo '— 지도 관계 시험(#601) 출력의 끝 —'
+          tail -n 120 /tmp/map-relations.log 2>/dev/null || echo '(출력 파일 없음)'
       # 지도 판 흐름(설정·저장 복원·두 보기·누르기·유휴 0)은 지도 대비 잡에서 여기로 옮겼다(지도 잡 시간 단축).
       # 브라우저 준비·한글 글꼴은 같은 잡의 앞 단계에서 이미 끝난 것을 쓴다.
       - name: 지도 판 흐름 시험(건너뜀=실패)

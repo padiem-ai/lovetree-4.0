@@ -126,6 +126,13 @@ export const REQUEST_RATE_LIMITS = Object.freeze({
   v5ConsentRead: Object.freeze({
     account: Object.freeze([{limit:120,windowMs:60_000}])
   }),
+  // #3213: 내가 고른 캐릭터 읽기·쓰기 — 동의와 같은 한도.
+  v5CharacterRead: Object.freeze({
+    account: Object.freeze([{limit:120,windowMs:60_000}])
+  }),
+  v5CharacterWrite: Object.freeze({
+    account: Object.freeze([{limit:10,windowMs:10_000},{limit:30,windowMs:60_000}])
+  }),
   // #3213: 닮은 러비 찾기 — 견주는 일이 무거워 계정당 10초 10번·분 30번.
   v5KinRead: Object.freeze({
     account: Object.freeze([{limit:10,windowMs:10_000},{limit:30,windowMs:60_000}])

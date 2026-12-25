@@ -44,6 +44,8 @@ import { createMemoryV5StoryBooksRepo } from '../../server/testing/memory-v5-sto
 import { createV5StoryBookService, createV5StoryBookHandler } from '../../server/v5-story-book-service.js';
 import { createMemoryV5ConsentsRepo } from '../../server/testing/memory-v5-consents-repo.js';
 import { createV5ConsentService, createV5ConsentHandler } from '../../server/v5-consent-service.js';
+import { createV5CharacterService, createV5CharacterHandler } from '../../server/v5-character-service.js';
+import { characterField } from '../../server/handles.js';
 import { createV5KinService } from '../../server/v5-kin-service.js';
 import { createMemoryV5KinRepo } from '../../server/testing/memory-v5-kin-repo.js';
 import { createMemoryAgreementsRepo } from '../../server/testing/memory-agreements-repo.js';
@@ -75,7 +77,7 @@ async function listenSafe(server) {
   throw new Error('no free port in safe range');
 }
 
-export async function startV5Server({ root, loginAs = 'subject-a', handles = { 'subject-a': 'tester_a', 'subject-b': 'tester_b' }, moments = [], shares = {}, people = null, roles = {}, delay = null, fail = null, now = () => new Date(), oembed = null, agreement = null, realFeed = false } = {}) {
+export async function startV5Server({ root, loginAs = 'subject-a', handles = { 'subject-a': 'tester_a', 'subject-b': 'tester_b' }, moments = [], shares = {}, people = null, roles = {}, delay = null, fail = null, now = () => new Date(), oembed = null, agreement = null, realFeed = false, characters = {}, characterColumn = true } = {}) {
   const repo = createMemoryWorkspaceRepo();
   // #2884 ①: 5 놀이 기록(메모리 저장소) — 워크스페이스 트리를 지우면 그 트리의 판도 지운다(onCommit 훅).
   const playRepo = createMemoryV5PlaysRepo();
@@ -106,8 +108,10 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
   const discoverRepo = createMemoryTreeDiscoverRepo();
   const handleToSubject = new Map(Object.entries(handles).map(([subject, handle]) => [handle, subject]));
   const handleRepo = {
-    get: async ({ subjectId }) => handles[subjectId] ? { handle: handles[subjectId], source: 'auto', changedAt: null } : null,
-    handlesFor: async ({ subjectIds }) => new Map(subjectIds.filter((id) => handles[id]).map((id) => [id, { handle: handles[id], source: 'auto', changedAt: null }])),
+    // #3213: 고른 캐릭터(characters). characterColumn 이 false 면 칸이 아직 없는 구간(마이그레이션 전)을 흉내 낸다.
+    get: async ({ subjectId }) => handles[subjectId] ? { handle: handles[subjectId], source: 'auto', changedAt: null, ...characterField(characterColumn && characters[subjectId]) } : null,
+    handlesFor: async ({ subjectIds }) => new Map(subjectIds.filter((id) => handles[id]).map((id) => [id, { handle: handles[id], source: 'auto', changedAt: null, ...characterField(characterColumn && characters[id]) }])),
+    setCharacter: async ({ subjectId, characterId }) => { if (!characterColumn) return { missing: true, found: false }; if (!handles[subjectId]) return { missing: false, found: false }; characters[subjectId] = characterId; return { missing: false, found: true, characterId }; },
     subjectForHandle: async ({ handle }) => handleToSubject.get(String(handle || '').toLowerCase()) || null
   };
   // #2953: 시험이 역할(ai_customer 등)을 정해 줄 수 있다 — 기본은 역할 없음.
@@ -146,6 +150,7 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
   // #3021: 발견 게시물·반응(메모리 저장소) + 계정별 동의(나라 공개·닮은 러비 매칭).
   const consentsRepo = createMemoryV5ConsentsRepo({ now });
   const consentService = createV5ConsentService({ repo: consentsRepo, workspaceRepo: repo, visibilityRepo, productId: PRODUCT });
+  const characterHandler = createV5CharacterHandler({ authenticate, service: createV5CharacterService({ handleRepo, communityRepo, productId: PRODUCT }), productId: PRODUCT, rateLimiter, allowedOrigins });      // #3213
   const kinService = createV5KinService({ repo: createMemoryV5KinRepo({ consentsRepo, shareRepo, workspaceRepo: repo, extrasRepo, communityRepo }), consentsRepo, communityRepo, handleRepo, admin, productId: PRODUCT });      // #3213
   const consentHandler = createV5ConsentHandler({ authenticate, service: consentService, kinService, productId: PRODUCT, rateLimiter, allowedOrigins });
   // #3182: 약관 동의. 시험이 지금 판({ terms, privacy })을 넘길 때만 켜진다. 기본은 운영과 같이 꺼짐이다.
@@ -214,7 +219,7 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
         handles[subject] = handle; handleToSubject.set(handle, subject);
         return send(res, 200, { handle, source: 'chosen', changedAt: new Date().toISOString() });
       }
-      if (path === '/api/account/handle') return subject ? send(res, 200, { handle: handles[subject] || '', source: 'auto', changedAt: null }) : send(res, 401, { error: { code: 'unauthenticated' } });
+      if (path === '/api/account/handle') return subject ? send(res, 200, { handle: handles[subject] || '', source: 'auto', changedAt: null, ...characterField(characterColumn && characters[subject]) }) : send(res, 401, { error: { code: 'unauthenticated' } });
       // #3115: 5.1 내 메뉴의 운영 공지·내 의견·프로필 기본 대역(빈 목록·빈 프로필). 개별 시험은 페이지 경로에서 직접 흉내 낸다.
       if (path === '/api/notices' && req.method === 'GET') return send(res, 200, { items: [], unreadCount: 0 });
       if (path === '/api/notices/active' && req.method === 'GET') return send(res, 200, { items: [] });
@@ -297,7 +302,7 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
         calls.push({ path, method: req.method });
         const request = { method: req.method, path, query: url.searchParams, headers: req.headers, body };
         const kind = handlerForPath(path);
-        const out = kind === 'share' ? await shareHandler(request) : kind === 'community' ? await communityHandler(request) : kind === 'v5Play' ? await playHandler(request) : kind === 'v5Extras' ? await v5TreeExtrasHandler(request) : kind === 'v5People' ? await peopleHandler(request) : kind === 'v5Count' ? await v5PlayCountHandler(request) : kind === 'v5Room' ? await v5RoomHandler(request) : kind === 'v5ShareState' ? await v5ShareStateHandler(request) : kind === 'v5Discovery' ? await discoveryHandler(request) : kind === 'v5Cup' ? await cupHandler(request) : kind === 'v5Consent' ? await consentHandler(request) : kind === 'agreement' ? await agreementHandler(request) : kind === 'v5Story' ? await storyHandler(request) : await api(request);
+        const out = kind === 'share' ? await shareHandler(request) : kind === 'community' ? await communityHandler(request) : kind === 'v5Play' ? await playHandler(request) : kind === 'v5Extras' ? await v5TreeExtrasHandler(request) : kind === 'v5People' ? await peopleHandler(request) : kind === 'v5Count' ? await v5PlayCountHandler(request) : kind === 'v5Room' ? await v5RoomHandler(request) : kind === 'v5ShareState' ? await v5ShareStateHandler(request) : kind === 'v5Discovery' ? await discoveryHandler(request) : kind === 'v5Cup' ? await cupHandler(request) : kind === 'v5Consent' ? await consentHandler(request) : kind === 'v5Character' ? await characterHandler(request) : kind === 'agreement' ? await agreementHandler(request) : kind === 'v5Story' ? await storyHandler(request) : await api(request);
         return send(res, out.status, out.body, out.headers || {});
       }
       // #3063 M0: 정적 경로는 먼저 풀어 본 뒤 '..'·NUL·루트 밖을 막는다(경로 이탈 403).
@@ -335,7 +340,7 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
   return { origin, openRepo, handleRepo, admin, calls, assist, feedback, rateLimiter, repo, playRepo, playService, shareService, extrasRepo, extrasService: v5TreeExtrasService, peopleRepo, peopleService,
     playCountRepo, playCountService, roomRepo, roomService, shareStateRepo, shareStateService,
     agreementsRepo, discoveriesRepo, discoveryService, consentsRepo, consentService, cupRepo, cupService, storyRepo,
-    workspace, shareRepo, visibilityRepo, discoverRepo, communityRepo, followRepo, publish, close: () => new Promise((resolve) => { server.closeAllConnections?.(); server.close(() => resolve()); }) };
+    workspace, shareRepo, visibilityRepo, discoverRepo, communityRepo, followRepo, characters, publish, close: () => new Promise((resolve) => { server.closeAllConnections?.(); server.close(() => resolve()); }) };
 }
 
 
@@ -1265,10 +1270,34 @@ export const layBad = (p, where) => p.evaluate((where) => {
   const slides = (e) => { for (let n = e.parentElement; n; n = n.parentElement) if (/auto|scroll/.test(getComputedStyle(n).overflowX) && n.scrollWidth > n.clientWidth + 1) return true; return false; };
   const list = [...root.querySelectorAll('button,a,input')].filter((e) => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden' && !slides(e)).map((e) => ({ e, n: e.id || e.dataset.do || e.dataset.go || e.dataset.ver || e.className || e.textContent.trim(), r: e.getBoundingClientRect() }));
   // 누름 칸을 보이지 않게 넓힌 단추는 scrollWidth 에 그 칸이 들어간다 — 글이 단추 밖으로 나갔는지를 바로 잰다.
-  const cut = (e, r) => { if (getComputedStyle(e, '::after').position !== 'absolute') return e.scrollWidth > e.clientWidth + 1; const g = document.createRange(); g.selectNodeContents(e); const t = g.getBoundingClientRect(); return t.width > 0 && (t.left < r.left - 1 || t.right > r.right + 1); };
+  // 다만 단추 안의 칸이 말줄임(…)으로 가린 글은 그려지지 않으므로 그 칸의 테두리까지만 센다. 글의 범위를 통째로 재면 가려진 부분까지 들어가,
+  // 이름이 길어 말줄임이 된 실행만 '잘림'으로 떨어졌다. 그 밖은 전과 같다 — 말줄임 없이 가리기만 한 글, 단추 자신이 가린 글, 단추 밖으로 나온 칸은 잘림이다.
+  const dots = (a) => { const s = getComputedStyle(a); return s.textOverflow === 'ellipsis' && s.overflowX !== 'visible'; };
+  const outside = (r, left, right) => right > left && (left < r.left - 1 || right > r.right + 1);
+  // 잘렸으면 실제로 견준 값을 돌려준다(아니면 빈 글).
+  const cut = (e, r) => {
+    if (getComputedStyle(e, '::after').position !== 'absolute') return e.scrollWidth > e.clientWidth + 1 ? e.scrollWidth + '>' + e.clientWidth : '';
+    const whole = document.createRange(); whole.selectNodeContents(e);
+    const t = whole.getBoundingClientRect();
+    if (!outside(r, t.left, t.right)) return '';
+    // 넘친 것으로 나왔을 때만 다시 잰다. 범위가 재는 것과 같은 것을 하나씩 더한다: 단추 바로 안의 칸은 테두리째, 글은 조각마다 —
+    // 말줄임 칸 안의 글만 그 칸의 테두리까지로 줄인다.
+    let left = Infinity, right = -Infinity;
+    const add = (l, r2) => { if (r2 > l) { left = Math.min(left, l); right = Math.max(right, r2); } };
+    for (const k of e.children) { const c = k.getBoundingClientRect(); add(c.left, c.right); }
+    const walk = document.createTreeWalker(e, NodeFilter.SHOW_TEXT);
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+      const g = document.createRange(); g.selectNodeContents(n);
+      let { left: l, right: r2 } = g.getBoundingClientRect();
+      for (let a = n.parentElement; a && a !== e; a = a.parentElement) if (dots(a)) { const c = a.getBoundingClientRect(); l = Math.max(l, c.left); r2 = Math.min(r2, c.right); }
+      add(l, r2);
+    }
+    return outside(r, left, right) ? '글 ' + left.toFixed(1) + '~' + right.toFixed(1) + ' 단추 ' + r.left.toFixed(1) + '~' + r.right.toFixed(1) : '';
+  };
   list.forEach((a, i) => {
     if (a.r.left < -0.5 || a.r.right > innerWidth + 0.5) bad.push('밖 ' + a.n + ' ' + a.r.left.toFixed(0) + '~' + a.r.right.toFixed(0));
-    if (where !== 'door' && a.e.tagName !== 'INPUT' && a.e.textContent.trim() && parseFloat(getComputedStyle(a.e).fontSize) > 0 && cut(a.e, a.r)) bad.push('잘림 ' + a.n + ' ' + a.e.scrollWidth + '>' + a.e.clientWidth);
+    const over = where !== 'door' && a.e.tagName !== 'INPUT' && a.e.textContent.trim() && parseFloat(getComputedStyle(a.e).fontSize) > 0 ? cut(a.e, a.r) : '';
+    if (over) bad.push('잘림 ' + a.n + ' ' + over);
     for (const b of list.slice(i + 1)) {
       if (a.e.id === 'seeStill' || b.e.id === 'seeStill' || a.e.contains(b.e) || b.e.contains(a.e)) continue;      // 영상 위에 뜨는 보기 단추는 뜻한 겹침
       const x = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left), y = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top);

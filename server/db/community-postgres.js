@@ -6,7 +6,7 @@ import { reportTargetKind } from '../report-target-kind.js';
 import { DELETED_COMMENT_SUBJECT } from './account-postgres.js';
 import { deletedCommentVisibleSql } from './comment-restore-sql.js';
 import {lockFollowPair} from './follows-postgres.js';
-import { countedActorSql, countedVoterSql, rankingOwnerSql } from './ranking-policy-sql.js';
+import { countedActorSql, countedVoterSql, listedFollowerSql, rankingOwnerSql } from './ranking-policy-sql.js';
 import { createDiscoverProjectionRepo } from './discover-projection-postgres.js';
 import { ApiError } from '../errors.js';
 import { createWorkspaceRepo } from './postgres.js';
@@ -369,6 +369,8 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
    );
    return rows.map(row=>({shareId:row.target_id,votes:Number(row.n)||0}));
   },
+  // #3135: 팔로워 수는 팔로워 목록과 같은 사람을 센다 — 공개 아이디가 없는 팔로워와 시험 계정은 세지 않는다(listedFollowerSql).
+  // 기간으로 자르는 것과 운영 플래그가 켜졌을 때 명예회원 몫을 빼는 것은 순위 정책 그대로다.
   async rankFollowCounts({productId,since=null,until=null,viewerSubjectId=null}){
    const {rows}=await pool.query(
     `SELECT f.followee_subject_id, count(*)::int AS n
@@ -380,6 +382,7 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
         AND NOT ${suspendedOwnerSql('f.product_id', 'f.follower_subject_id')}
         AND NOT ${pendingDeletionOwnerSql('f.product_id', 'f.follower_subject_id')}
         AND ($4::text IS NULL OR NOT ${blockedPairSql('f.product_id', '$4', 'f.follower_subject_id')})
+        AND ${listedFollowerSql('f', 'follower_subject_id')}
         AND ${countedActorSql(hasRealCustomers, 'f', 'follower_subject_id')}
       GROUP BY f.followee_subject_id`,
     [productId,since,until,viewerSubjectId||null]
