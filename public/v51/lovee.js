@@ -58,7 +58,8 @@ const Lovee=(()=>{
  const HUES=7,hue=who=>{let n=0;for(const c of who)n=(n*31+c.codePointAt(0))>>>0;return n%HUES};
  // 러비의 얼굴: 그 러비가 캐릭터를 골랐고 서버가 별명과 함께 알려 주었으면 그 캐릭터, 아니면 이름 첫 글자다(#3213). 지어내지 않는다.
  // letter 는 늘 첫 글자다: 디자인이 친구 그림을 쓰지 않는 자리(러비 한 명의 머리 · 러비 목록의 [팔로우 중])에 쓴다.
- const letter=who=>el('i','avatar lvHue'+hue(who),(who[0]||'?').toUpperCase());
+ // 이름이 늘 곁에 있어 화면 낭독기에는 읽히지 않게 한다.
+ const letter=who=>{const i=el('i','avatar lvHue'+hue(who),(who[0]||'?').toUpperCase());i.setAttribute('aria-hidden','true');return i};
  const avatar=who=>{const i=letter(who),id=ServerApi.face(who);if(id){i.classList.add('faced');i.dataset.face=id;i.style.backgroundImage='url('+LT.lemon(id)+')'}return i};
  const go=who=>LT.go(who===Store.nick?'/space':'/lovee?n='+encodeURIComponent(who));
  LT.lovee=go;
