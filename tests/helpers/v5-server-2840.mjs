@@ -1261,21 +1261,29 @@ export const layBad = (p, where) => p.evaluate((where) => {
   const slides = (e) => { for (let n = e.parentElement; n; n = n.parentElement) if (/auto|scroll/.test(getComputedStyle(n).overflowX) && n.scrollWidth > n.clientWidth + 1) return true; return false; };
   const list = [...root.querySelectorAll('button,a,input')].filter((e) => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden' && !slides(e)).map((e) => ({ e, n: e.id || e.dataset.do || e.dataset.go || e.dataset.ver || e.className || e.textContent.trim(), r: e.getBoundingClientRect() }));
   // 누름 칸을 보이지 않게 넓힌 단추는 scrollWidth 에 그 칸이 들어간다 — 글이 단추 밖으로 나갔는지를 바로 잰다.
-  // 단추 안의 칸이 말줄임으로 가린 글은 보이지 않으므로 그 칸의 테두리까지만 잰다(넓히지 않은 단추의 scrollWidth 판정과 같은 뜻이다).
-  // 글의 범위를 통째로 재면 가려진 부분까지 들어가, 이름이 긴 카드가 나온 날만 '잘림'으로 떨어졌다. 단추 자신은 가리는 칸으로 치지 않는다.
-  const shown = (e) => {
-    let left = Infinity, right = -Infinity;
-    const add = (n, l, r) => { for (let a = n; a && a !== e; a = a.parentElement) if (getComputedStyle(a).overflowX !== 'visible') { const c = a.getBoundingClientRect(); l = Math.max(l, c.left); r = Math.min(r, c.right); } if (r > l) { left = Math.min(left, l); right = Math.max(right, r); } };
-    const walk = document.createTreeWalker(e, NodeFilter.SHOW_TEXT);
-    for (let n = walk.nextNode(); n; n = walk.nextNode()) { if (!n.data.trim()) continue; const g = document.createRange(); g.selectNodeContents(n); const t = g.getBoundingClientRect(); if (t.width > 0) add(n.parentElement, t.left, t.right); }
-    for (const k of e.querySelectorAll('img,svg,canvas,video')) { const t = k.getBoundingClientRect(); if (t.width > 0) add(k.parentElement, t.left, t.right); }
-    return [left, right];
-  };
-  // 잘렸으면 실제로 견준 값을 돌려준다(없으면 빈 글).
+  // 다만 단추 안의 칸이 말줄임(…)으로 가린 글은 그려지지 않으므로 그 칸의 테두리까지만 센다. 글의 범위를 통째로 재면 가려진 부분까지 들어가,
+  // 이름이 길어 말줄임이 된 실행만 '잘림'으로 떨어졌다. 그 밖은 전과 같다 — 말줄임 없이 가리기만 한 글, 단추 자신이 가린 글, 단추 밖으로 나온 칸은 잘림이다.
+  const dots = (a) => { const s = getComputedStyle(a); return s.textOverflow === 'ellipsis' && s.overflowX !== 'visible'; };
+  const outside = (r, left, right) => right > left && (left < r.left - 1 || right > r.right + 1);
+  // 잘렸으면 실제로 견준 값을 돌려준다(아니면 빈 글).
   const cut = (e, r) => {
     if (getComputedStyle(e, '::after').position !== 'absolute') return e.scrollWidth > e.clientWidth + 1 ? e.scrollWidth + '>' + e.clientWidth : '';
-    const [left, right] = shown(e);
-    return right > left && (left < r.left - 1 || right > r.right + 1) ? '글 ' + left.toFixed(1) + '~' + right.toFixed(1) + ' 단추 ' + r.left.toFixed(1) + '~' + r.right.toFixed(1) : '';
+    const whole = document.createRange(); whole.selectNodeContents(e);
+    const t = whole.getBoundingClientRect();
+    if (!outside(r, t.left, t.right)) return '';
+    // 넘친 것으로 나왔을 때만 다시 잰다. 범위가 재는 것과 같은 것을 하나씩 더한다: 단추 바로 안의 칸은 테두리째, 글은 조각마다 —
+    // 말줄임 칸 안의 글만 그 칸의 테두리까지로 줄인다.
+    let left = Infinity, right = -Infinity;
+    const add = (l, r2) => { if (r2 > l) { left = Math.min(left, l); right = Math.max(right, r2); } };
+    for (const k of e.children) { const c = k.getBoundingClientRect(); add(c.left, c.right); }
+    const walk = document.createTreeWalker(e, NodeFilter.SHOW_TEXT);
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+      const g = document.createRange(); g.selectNodeContents(n);
+      let { left: l, right: r2 } = g.getBoundingClientRect();
+      for (let a = n.parentElement; a && a !== e; a = a.parentElement) if (dots(a)) { const c = a.getBoundingClientRect(); l = Math.max(l, c.left); r2 = Math.min(r2, c.right); }
+      add(l, r2);
+    }
+    return outside(r, left, right) ? '글 ' + left.toFixed(1) + '~' + right.toFixed(1) + ' 단추 ' + r.left.toFixed(1) + '~' + r.right.toFixed(1) : '';
   };
   list.forEach((a, i) => {
     if (a.r.left < -0.5 || a.r.right > innerWidth + 0.5) bad.push('밖 ' + a.n + ' ' + a.r.left.toFixed(0) + '~' + a.r.right.toFixed(0));
