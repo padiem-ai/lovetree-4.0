@@ -272,6 +272,12 @@ function place(W,H,K,tall,end,m,foot,solo){
  }
  // 고른 순간이 아직 없는 때(지도, 러비 고르기): 그림이 판을 넓게 쓴다.
  if(!m){const lh=clamp(H*.13,40,90);return {film:[p,8,200,112],line:[p,4,W-2*p,lh],art:[p,lh+8,W-2*p,H-lh-16]}}
+ // 5.1: 가로로 눕힌 폰처럼 낮은 판. 재생기를 먼저 200×200 이상으로 앉히고, 남은 옆이 좁으면 그림은 쉰다(arcade51.css 가 고르는 단추를 옆으로 옮긴다).
+ if(innerHeight<=430&&W>H){
+  const fw=Math.min(W-2*p,Math.max(200,200*r,Math.min((H-12-(fit==='under'?56:0))*r,W*.62))),fh=r<1?Math.max(200,H-12):Math.max(200,fw/r),y=Math.max(6,(H-fh-(fit==='under'?50:0))/2),ax=p*2+fw,aw=W-ax-p;
+  if(fit==='under')return {film:[(W-fw)/2,0,fw,fh],line:null,cap:null,notes:null,art:[0,fh+2,W,Math.max(44,H-fh-4)]};
+  const roomy=aw>=150;return {film:[roomy?p:(W-fw)/2,y,fw,fh],line:null,cap:null,when:null,under:null,art:roomy?[ax,8,aw,H-16]:[p,8,200,H-16],rest:!roomy}
+ }
  // 끝 장면에서도 재생기는 그대로 있고, 한마디 자리에 끝의 말이 온다.
  const turn=R=>end?{...R,cap:R.line,line:null}:R;
  // 영상이 주인공인 판: 재생기가 가운데에 크게, 그 아래에 한마디 한 줄.
@@ -316,7 +322,7 @@ export function scene(spec){
  function draw(fresh=false){
   const W=el.clientWidth,H=el.clientHeight;if(!W||!H)return;fill();
   const n=s.rows.length,idx=n?clamp(end?n-1:at,0,n-1):-1,tall=W<600||W<H*1.04,R=place(W,H,K,tall,end,s.rows[idx],s.foot,s.solo);
-  el.classList.toggle('ended',end);el.classList.toggle('tall',tall);el.classList.toggle('empty',!n);
+  el.classList.toggle('ended',end);el.classList.toggle('tall',tall);el.classList.toggle('empty',!n);el.classList.toggle('rest51',!!R.rest);
   if(size!==W+'x'+H){size=W+'x'+H;pr.setAttribute('viewBox','0 0 '+W+' '+H);pr.innerHTML=(props[s.genre]||props[KIND[s.id]]||(()=>''))(W,H)+(KIND[s.id]==='night'&&!s.genre?'<g class="sc-moon">'+moon(W-34,30,16)+'</g>':'')}
   box(film,R.film);box(q('line'),R.line);box(q('when'),K.when&&(R.when||R.line&&[R.line[0],R.line[1],R.line[2],26]));box(q('under'),R.under);box(q('side'),R.side);box(q('cap'),R.cap);notes.forEach((x,i)=>box(x,R.notes?.[i]));
   const [x0,y0,w,h]=R.art;ink.setAttribute('viewBox','0 0 '+W+' '+H);

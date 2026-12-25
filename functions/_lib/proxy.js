@@ -152,6 +152,11 @@ const ALLOWED = new Map([
   ['/api/community/moment-stats', new Set(['GET'])],
   ['/api/community/me/favorites', new Set(['GET'])],
   ['/api/community/me/follows', new Set(['GET'])],
+  // #3213: 내가 누른 마음 · 쓴 댓글과 팔로우한 러비가 심은 트리 — 본인 것만 읽는다.
+  ['/api/community/me/acts', new Set(['GET'])],
+  ['/api/community/me/acts/liked', new Set(['GET'])],
+  ['/api/community/me/acts/said', new Set(['GET'])],
+  ['/api/community/me/planted', new Set(['GET'])],
   // #2824 C: 내 프로필(한마디·대표 트리) — 본인 것만 읽고 저장한다.
   ['/api/community/me/profile', new Set(['GET','PUT'])],
   // #2884 ①단계: 러브트리 5(/v5/) 혼자 놀이 기록 — 로그인한 본인 것만 읽고(GET) 쓴다(POST).
@@ -182,6 +187,7 @@ const ALLOWED = new Map([
   // #3021 5·7번: 계정별 동의 — 나라 공개 동의와 닮은 러비 매칭 참여 동의(본인 것만).
   ['/api/v5/country-consent', new Set(['GET', 'PUT'])],
   ['/api/v5/match-prefs', new Set(['GET', 'PUT'])],
+  ['/api/v5/kin', new Set(['GET'])],
   ['/api/community/me/moments', new Set(['GET'])],
   // #1865 3단계: 내 트리의 공개 주소(로그인 전용 읽기).
   ['/api/community/me/public-trees', new Set(['GET'])],

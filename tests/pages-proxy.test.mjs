@@ -93,6 +93,11 @@ test('#1426 quiet follow handle API passes only scoped methods and keeps credent
  const base='https://lovetree.example';
  const allowed=[
   ['/api/community/me/follows','GET'],
+  ['/api/community/me/acts','GET'],
+  ['/api/community/me/acts/liked?cursor=abc','GET'],
+  ['/api/community/me/acts/said','GET'],
+  ['/api/community/me/planted','GET'],
+  ['/api/community/my-news/unread-count?kinds=1','GET'],
   ['/api/community/follows/quiet_123','GET'],
   ['/api/community/follows/quiet_123','PUT'],
   ['/api/community/follows/quiet_123','DELETE'],

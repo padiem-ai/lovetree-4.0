@@ -30,7 +30,7 @@
   // 감정은 순간에 저장된 값(도메인 6감정 + 가져온 기록의 커스텀 감정)이고, 색도 6벌이라 묶음도 최대 6개 —
   // 남는 감정은 여섯 번째 묶음에 합친다('여러 감정'). 순서는 데이터에 처음 나온 순서(같은 데이터면 같은 묶음).
   function emotionGroups(moments) {
-    const nameOf = m => String(m?.emotion ?? '').trim() || '감정 없음';
+    const nameOf = m => String(m?.emotion ?? '').trim() || '아직 고르지 않음';
     const names = [], indexOf = {};
     for (const m of moments || []) if (!(nameOf(m) in indexOf)) { indexOf[nameOf(m)] = names.length; names.push(nameOf(m)); }
     const groups = names.map(name => ({ name, ids: [] }));

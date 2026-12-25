@@ -20,7 +20,7 @@ const isOn = async (p, name) => (await sw(p, name).getAttribute('aria-pressed'))
 test('#3213 19 · 20 내 메뉴와 설정: 디자인의 차례, 화면 친구는 로고와 같은 값, 고른 것은 새로 고쳐도 남고 실제로 바뀐다', OPT, async (t) => {
   const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 390 }), { p } = dev;
   await go(dev); await open(p);
-  assert.deepEqual(await p.locator('#mine .mnLi span').allTextContents(), ['나를 팔로우한 러비', '내가 팔로우한 러비', '내 친구와 취향', '설정', '도움말', '나가기']);
+  assert.deepEqual(await p.locator('#mine .mnLi span').allTextContents(), ['나를 팔로우한 러비', '내가 팔로우한 러비', '마음 누른 순간', '내가 쓴 댓글', '내 친구와 취향', '설정', '도움말', '나가기']);
   assert.equal(await p.locator('#mine', { hasText: /포인트|출석/ }).count(), 0, '포인트는 숨긴 채로 둔다');
   await p.locator('#mine .mnPals [data-id=laugh]').click();
   assert.deepEqual(await p.evaluate(() => [Brand.pin, Brand.now, localStorage.getItem('lt72.brandPin'), document.querySelector('#brandChoices [data-friend=laugh]').getAttribute('aria-pressed')]), ['laugh', 'laugh', 'laugh', 'true'], '로고 옆 고르기와 같은 값');
@@ -68,7 +68,7 @@ test('#3213 05 · 06 종: 나에게 · 팔로우 · 공지사항, 팔로우 소�
   await p.evaluate(() => News.look()); await p.waitForTimeout(300); assert.equal(await pop.locator('.news.new').count(), 2, '열어 둔 동안 다시 읽어도 남는다');
   await pop.locator('.bellTabs button').nth(1).click(); await pop.locator('.story').waitFor();
   assert.deepEqual([await pop.locator('.story b').textContent(), await pop.locator('.story b b').count(), await pop.locator('footer').count()], ['‘<b>친구의</b> 새 트리’ 새 트리를 심었어요', 0, 0], '회원이 쓴 글은 글로만, 바로 · 하루 한 번은 나에게 칸에만');
-  assert.deepEqual(await pop.evaluate((d) => { const row = d.querySelector('.story').getBoundingClientRect(), pic = d.querySelector('.storyPic').getBoundingClientRect(); return [d.scrollWidth - d.clientWidth, Math.round(pic.width), row.height < 110, d.querySelector('.story small').textContent]; }), [0, 76, true, 'tester_b'], '그림은 줄 안에 작게');
+  assert.deepEqual(await pop.evaluate((d) => { const row = d.querySelector('.story').getBoundingClientRect(), pic = d.querySelector('.storyPic').getBoundingClientRect(); return [d.scrollWidth - d.clientWidth, Math.round(pic.width), row.height < 110, d.querySelector('.story small').textContent.split(' · ')[0]]; }), [0, 76, true, 'tester_b'], '그림은 줄 안에 작게');
   await pop.locator('.bellTabs button').nth(2).click(); assert.ok(await pop.locator('.mnRow').count() > 5); await p.keyboard.press('Escape'); await bell.click(); await until(p, () => document.querySelectorAll('#bellPop .news').length === 2); assert.deepEqual([await pop.locator('.news.new').count(), await pop.locator('.plain').count(), await pop.locator('.bellTabs .dot').count()], [0, 0, 0], '닫으면 읽은 것이 되고, 본 공지의 점도 사라진다');
   // 같은 순간의 마음은 한 줄(서버는 날마다 한 줄을 준다)
   await p.keyboard.press('Escape');

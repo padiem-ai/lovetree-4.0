@@ -83,7 +83,7 @@ test('quickAdd: inbox 트리가 없으면 만들고 그 순간이 시작 순간�
     const moment = inbox.moments[0];
     assert.equal(moment.parentId, null, '시작 순간');
     assert.equal(moment.title, 'example.com에서 간직한 순간', '주소로 자동 제목');
-    assert.equal(moment.emotion, '설렘', '기본 감정');
+    assert.equal(moment.emotion, '', '#3209: 고르지 않은 감정은 비워 둔다');
     assert.equal(moment.url, URL);
     assert.deepEqual({ treeId: result.treeId, momentId: result.momentId }, { treeId: inbox.id, momentId: moment.id });
     assert.doesNotThrow(() => validate(d)(result.state), '결과는 검증을 통과한다');
