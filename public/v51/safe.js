@@ -278,7 +278,7 @@ const Safe=(()=>{
   if(!Store.nick)return [];
   const card=el('div','mnCard');card.id='safeBlocks';card.append(el('p','mnNone',T('loadingDots')));
   send('/api/community/me/blocks','GET').then(got=>{
-   takeBlocks(got);
+   takeBlocks(got);ServerApi.learnFaces(got);      // #3213 별명과 함께 온 캐릭터(없으면 첫 글자)
    const rows=got?.items||[];
    card.replaceChildren(...(rows.length?rows.map(r=>{
     // 별명이 없는 사람은 서버가 준 열쇠(ref)로 푼다. 열쇠는 화면에 보이지 않는다.

@@ -9,6 +9,8 @@ import { createHandleRepo } from '../server/db/handles-postgres.js';
 import { createFollowRepo } from '../server/db/follows-postgres.js';
 import { createAccountRepo } from '../server/db/account-postgres.js';
 import { createHandleService, CHARACTER_IDS } from '../server/handles.js';
+import { createCommunityRepo } from '../server/db/community-postgres.js';
+import { createCommunityService } from '../server/community-service.js';
 import { createV5CharacterService } from '../server/v5-character-service.js';
 import { subjectHash } from '../server/account-service.js';
 import { assertIsolatedTestDatabase } from '../server/testing/isolated-test-database.js';
@@ -82,4 +84,19 @@ test('#3213 PostgreSQL 칸이 아직 없는 구간: 별명 읽기와 팔로우 �
   assert.equal(await handles.get({ productId: P, subjectId: b }), null);
   assert.equal((await pool.query("SELECT count(*)::int AS n FROM lovetree_account_handles WHERE product_id=$1 AND character_id='heart'", [P])).rows[0].n, 0, '탈퇴한 회원의 캐릭터가 남지 않는다');
   assert.deepEqual(await service.mine({ subjectId: c }), { characterId: 'rewind' }, '다른 회원의 것은 그대로다');
+}));
+
+test('#3213 PostgreSQL 내 차단 목록: 칸이 없는 구간에서는 전과 같고, 적용한 뒤에는 고른 회원만 별명 곁에 캐릭터가 있다', { skip }, async () => inSchema(async (pool) => {
+  await applySchema(pool);
+  const P = 'face', [a, b, c, d] = [sub(1), sub(2), sub(3), sub(4)], handles = createHandleRepo(pool), communityRepo = createCommunityRepo(pool);
+  const service = createCommunityService({ communityRepo, handleRepo: handles, shareRepo: {}, workspaceRepo: {}, productId: P });
+  for (const [id, handle] of [[b, 'face_b'], [c, 'face_c']]) await handles.create({ productId: P, subjectId: id, handle, source: 'chosen' });
+  for (const id of [b, c, d]) await communityRepo.blockOwner({ productId: P, blockerSubjectId: a, blockedSubjectId: id });
+  const list = async () => (await service.blockedOwners(a)).items.sort((x, y) => (String(x.handle) < String(y.handle) ? -1 : 1));
+  await pool.query(await sql(ROLLBACK)); const before = await list();
+  assert.deepEqual(before.map((x) => Object.keys(x).sort()), [['handle'], ['handle'], ['ref', 'unnamed']]);
+  await pool.query(await sql(MIGRATION)); assert.deepEqual(await list(), before, '아무도 고르지 않았으면 같다');
+  await handles.setCharacter({ productId: P, subjectId: c, characterId: 'rewind' });
+  assert.deepEqual(await list(), [{ handle: 'face_b' }, { handle: 'face_c', characterId: 'rewind' }, before[2]]);
+  assert.deepEqual((await service.blockedOwners(b)).items, []); assert.doesNotMatch(JSON.stringify(await list()), /sub_/, '내부 번호가 없다');
 }));

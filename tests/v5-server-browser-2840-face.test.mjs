@@ -76,3 +76,14 @@ test('#3213 저장할 칸이 아직 없는 서버: 고르면 전처럼 이 기�
   await p.waitForFunction(() => document.querySelector('#meLemons button[aria-pressed=true]')?.getAttribute('aria-label') === 'sleep');
   assert.deepEqual([await mine(p), sent.length, server.characters], [['sleep', 'sleep'], 1, {}]); await up(dev); assert.deepEqual([(await mine(p))[0], dev.errors], ['sleep', []]);
 });
+
+test('#3213 차단한 러비: 고른 러비는 그 얼굴, 고르지 않은 러비와 캐릭터를 주지 않는 서버에서는 첫 글자다', opts, async (t) => {
+  const { server, browser } = await begin(t, { characters: { 'subject-c': 'heart' } });
+  for (const x of 'bc') await server.communityRepo.blockOwner({ productId: P, blockerSubjectId: 'subject-a', blockedSubjectId: 'subject-' + x });
+  const dev = await device(browser, server.origin, { width: 390 }), { p } = dev;
+  const list = async () => { await up(dev, '/v51/space'); await p.evaluate(() => Mine.open('blocks')); await p.locator('#safeBlocks .sfLine').nth(1).waitFor(); return p.locator('#safeBlocks .sfLine').evaluateAll((l) => l.map((x) => [x.querySelector('b').textContent, x.querySelector('.avatar').dataset.face || x.querySelector('.avatar').textContent]).sort()); };
+  assert.deepEqual(await list(), [['tester_b', 'T'], ['tester_c', 'heart']]);
+  // 앞서 배포된 서버: 별명만 온다
+  await p.route('**/api/community/me/blocks', (r) => r.fulfill({ json: { items: [{ handle: 'tester_b' }, { handle: 'tester_c' }] } }));
+  assert.deepEqual(await list(), [['tester_b', 'T'], ['tester_c', 'T']]); assert.deepEqual(dev.errors, []);
+});
