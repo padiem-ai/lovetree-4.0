@@ -1,0 +1,22 @@
+/* #3213 내 영상으로 만들기 · 직접 만들기. 모양은 arcade-play.css(확정 디자인 play.css)에 있고, 여기에는 보이지 않는 누름 칸과 5.1 에만 있는 것만 둔다 */
+.makeWarn:empty{display:none}#panel:focus{outline:0}.makeWarn{margin:4px 0 6px;font-size:14.5px;font-weight:700;text-align:right;color:var(--ink)}
+.makeBody input[type=text].slotNote{height:44px;margin:4px 0 0;border:3px solid transparent;background-clip:padding-box;box-shadow:inset 0 0 0 1.5px var(--line)}
+.makeSlot .years{height:44px;margin-top:3px}.makeSizes .chip,.bingeTags .chip{position:relative}.makeSizes .chip::after,.bingeTags .chip::after{content:"";position:absolute;inset:-7px 0}.bingeTags{row-gap:14px}
+.rmHide{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.rmNote{margin:0;padding:0 4px;font-size:13px;font-weight:700;line-height:1.35;color:var(--ink);text-align:left}
+.rmGrid,.rmBar{position:relative}:is(.remake,.makery) .exit::after{content:"";position:absolute;inset:-3px}.rmTile{position:relative}.rmTile:not(.rmAdd) button{cursor:grab}.rmTile.lifted{opacity:.25}
+/* 글쇠로 차례를 바꾸는 단추: 초점이 왔을 때만 보인다 */
+.rmMove{position:absolute;left:14px;top:14px;display:flex;gap:8px;opacity:0;pointer-events:none}.rmMove:focus-within{position:static;opacity:1;pointer-events:auto}
+.rmMove button{min-width:44px;padding:0 12px;background:none;color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--line)}
+.remake .rmBox{position:relative}.rmUndo{position:absolute;z-index:2;left:50%;bottom:70px;translate:-50%;white-space:nowrap;display:flex;align-items:center;gap:14px;min-height:44px;margin:0;padding:0 20px;border-radius:30px;background:var(--ink);color:var(--bg,#fff);font-size:16px;font-weight:680}
+.rmUndo button{min-width:44px;min-height:44px;padding:0 4px;border:0;background:none;color:inherit;font-weight:800;text-decoration:underline;text-underline-offset:3px}
+.rmCut{display:grid;gap:10px}.rmFilm{width:min(420px,100%);min-height:200px;aspect-ratio:16/9;margin:0 auto;border-radius:14px;overflow:hidden;background:#000}.rmFilm:empty{display:none}.rmFilm iframe{display:block;width:100%;height:100%;border:0}
+.rmStep{display:flex;align-items:center;gap:8px}.rmStep>span{flex:0 0 42px;font-size:15px;font-weight:700}.rmStep b{flex:1;text-align:center;font-size:19px;font-variant-numeric:tabular-nums}.rmStep button{min-width:44px;min-height:44px;padding:0 14px;border:0;border-radius:22px;background:color-mix(in srgb,var(--ink) 14%,transparent);color:var(--ink);font-size:15.5px;font-weight:760}
+@media(max-width:600px){.rmStep{gap:5px}.rmStep button{padding:0 10px}}
+@media(max-height:480px){.remake .rmBox{gap:8px;max-height:92svh}.remake .rmSteps{display:none}.remake .rmGo button{height:44px}}
+/* 담기 창의 걸음 넷(pan3.css · pan4.css) */
+.makeDots{display:flex;gap:10px;list-style:none;margin:0 auto;padding:0;counter-reset:s;min-width:0}
+.makeDots li{counter-increment:s;display:flex;align-items:center;gap:6px;font-size:14px;font-weight:700;color:var(--soft);white-space:nowrap}
+.makeDots li::before{content:counter(s);display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:color-mix(in srgb,var(--ink) 14%,transparent);font-size:13px;font-weight:800}
+.makeDots li[aria-current]{color:var(--ink)}.makeDots li[aria-current]::before{background:var(--lemon);color:#191a11}.makeDots li.did::before{background:var(--ink);color:var(--bg)}
+@media(max-width:760px){.makeDots{flex:none;margin:0;gap:5px}.makeDots li{font-size:0;gap:0}.makeDots li[aria-current]{font-size:13px;gap:5px}.makeDots li::before{width:20px;height:20px}#composerTop:has(.makeDots) :is(#person,#existingName){flex:1 1 0;min-width:44px;padding-inline:10px}}
