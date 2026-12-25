@@ -1,9 +1,9 @@
 'use strict';
 // 확정 디자인 v7.12 의 dress.js: [전체 보기] 꾸미기. 작은 화면은 늘 가지런한 기본이고, 전체 화면에서만 크기 · 줄기 · 꽃 · 배경을 손으로 고른다.
-//   내 트리면 그 트리에 남고(looks.dress — 있는 저장 길 그대로), 남의 트리에서는 내 화면에서만 바뀐다. 폭 761px 이상에서만 나온다.
+//   단추는 내 트리에서만 나오고 고른 값은 그 트리에 남는다(looks.dress — 있는 저장 길 그대로). 남의 트리에서는 주인이 고른 대로 보이기만 한다. 폭 761px 이상에서만 나온다.
 const Dress=(()=>{
  const {el,button}=LT,wide=matchMedia('(min-width:761px) and (min-height:551px)');
- const PARTS={blossom:['size','stem','deco'],starry:['size','stem','deco'],love:['size','stem'],bloom:['size','stem','deco'],vine:['size','stem']};
+ const PARTS={blossom:['size','stem','deco'],starry:['size','stem','deco'],love:['size','stem'],bloom:['size','stem','deco'],vine:['size','stem'],path:['size']};
  const NAME={size:'dressSize',stem:'dressStem',deco:'dressFlower'},ONLY={starry:{stem:'dressBeam',deco:'dressStar'},vine:{stem:'dressVine'}},RANGE={size:[70,140],stem:[40,220],deco:[0,220]},MOST={blossom:112,starry:112};      // 벚꽃 · 별밤은 처음부터 칸을 꽉 채우므로 조금만 더 커진다
  // 배경: [이름, 그림, 어두운가]
  const BG={night:['bgNight','radial-gradient(ellipse at 50% 18%,#2b3568,#0e1230 75%)',1],plum:['bgPlum','radial-gradient(ellipse at 50% 20%,#5a3152,#22121f 78%)',1],forest:['dressForest','radial-gradient(ellipse at 50% 20%,#1f5148,#0a2220 78%)',1],dusk:['dressDusk','linear-gradient(#4a4a92,#c97fa0 62%,#ffc08a)',1],
@@ -32,11 +32,12 @@ const Dress=(()=>{
  }
  // 그림이 놓일 때마다(limone/shapes.js) 부른다
  function seat(host,id,mode,tree,look){
-   if(host.id!=='treeShape')return;const on=wide.matches&&mode==='full'&&!!PARTS[id];btn.hidden=!on;now=on?{host,id,tree:TreePage.tree||tree,look}:null;
-   if(!on)$('treePage').classList.remove('bgLight');if(!on||box&&box.dataset.id!==id)shut();if(on)back(host,id)
+   if(host.id!=='treeShape')return;const on=wide.matches&&mode==='full'&&!!PARTS[id];const mine=on&&!!TreePage.tree?.mine&&!TreePage.tree.mix;btn.hidden=!mine;now=on?{host,id,tree:TreePage.tree||tree,look}:null;
+   if(!on)$('treePage').classList.remove('bgLight');if(!mine||box&&box.dataset.id!==id)shut();if(on)back(host,id)
  }
  function back(host,id){
-   const v=get(now.tree,id,'full').bg,c=host.lime?.el.querySelector('.canvas'),sky=$('sceneSky');
+   const v=get(now.tree,id,'full').bg,c=host.lime?.el.querySelector('.canvas'),sky=$('sceneSky'),road=host.querySelector(':scope>.roadView');
+   if(road){road.style.background=v?v[1]:'';road.classList.toggle('own',!!v);road.classList.toggle('night',!!v?.[2])}
    if(c&&v)c.style.setProperty('background',v[1],'important');
    if(['blossom','starry'].includes(id)){if(v)sky.style.setProperty('background',v[1],'important');else sky.style.removeProperty('background');sky.classList.toggle('own',!!v);const sc=host.scene?.sc.el;if(sc){if(v)sc.style.setProperty('--sc-ink',v[2]?'#fffdf5':'#33262b');else sc.style.removeProperty('--sc-ink')}if(v)$('treePage').classList.add('dark');$('treePage').classList.toggle('bgLight',!!v&&!v[2])}else $('treePage').classList.remove('bgLight');
    if(host.lime&&!host.dressEye){host.dressEye=new MutationObserver(()=>{if(now&&now.host===host&&host.lime)back(host,now.id)});host.dressEye.observe(host.lime.el,{childList:true})}

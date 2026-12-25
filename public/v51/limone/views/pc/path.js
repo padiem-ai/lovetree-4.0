@@ -57,7 +57,7 @@ export function draw(host,tree,o){
  const own=!!o.onFeel,more=wide&&!!o.onAdd,dated=!!TreePage.tree&&Order51.way(TreePage.tree)==='day',extra=dated?18:0,cnt=n+(more?1:0),id='rp'+(++drawn)+'-';
  // 전체 화면: 칸을 가장 크게 채우는 줄 수를 고른다. 작은 화면은 전처럼 가지런히
  let size=58,per=clamp(Math.floor((W-24)/(size*1.5)),3,9);
- if(wide){let best=0;for(let p=4;p<=9;p++){const s=Math.min((W-24)/p/1.62,(H-70-30)/Math.ceil(cnt/p)-88,158);if(s>best){best=s;per=p}}if(best<78){best=92;per=clamp(Math.floor((W-24)/(best*1.62)),3,9)}size=best}
+ if(wide){let best=0;for(let p=4;p<=9;p++){const s=Math.min((W-24)/p/1.62,(H-70-30)/Math.ceil(cnt/p)-88,158);if(s>best){best=s;per=p}}if(best<78){best=92;per=clamp(Math.floor((W-24)/(best*1.62)),3,9)}size=best*(typeof Dress==='object'?Dress.get(tree,'path',o.mode).size:1)}
  const cell=(W-24)/per,rowH=(wide?Math.max(size+104,0):size+46)+extra,rows=Math.ceil(cnt/per),top0=size/2+(wide?50:32),bare=top0+(rows-1)*rowH+size/2+(wide?64:44),room=wide?Math.max(0,H-72-bare):0,rowG=rowH+(rows>1?Math.min(size*.7,room/(rows+.6)):0),top=top0+Math.max(0,(H-72-(bare+(rows-1)*(rowG-rowH)))/2)*(wide?1:0),full=top+(rows-1)*rowG+size/2+(wide?64:44);
  const spot=i=>{const r=Math.floor(i/per),c=i%per,x=r%2?per-1-c:c;return [12+cell*(x+.5),top+r*rowG+(c%2?1:-1)*(wide?11:7)]};
  const pts=Array.from({length:cnt},(_,i)=>spot(i)),box=el('div','roadView roadPc'),roll=el('div','roadRoll'),land=el('div','roadLand');land.style.height=full+'px';

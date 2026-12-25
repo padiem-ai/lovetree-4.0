@@ -98,7 +98,7 @@ const Cheer=(()=>{
  function open(t,text='',go=null){
   if(!t?.moments?.length||t.moments.length<30&&!pcNow())return;
   const last=marks(t).filter(x=>!text||x.text===text).at(-1);
-  text=last?last.text+(fresh(t)?'':'\n'+(pcNow()?first(T('inNDays',last.days)):T('inNDays',last.days))):text;
+  text=last?last.text+(fresh(t)||pcNow()&&!filled(t,last.k)?'':'\n'+(pcNow()?first(T('inNDays',last.days)):T('inNDays',last.days))):text;
   reset();went=go||way(t);tree=t;party=text;top=level(t.moments.length);
   $('cheerSteps').replaceChildren(...STEPS.map((s,i)=>{const b=LT.button('',s,()=>{clearTimeout(timer);form(i)});b.type='button';b.disabled=i>top;return b}));
   $('cheerSend').textContent=sends(t)?T('asShape'):T('send');
@@ -125,8 +125,10 @@ const Cheer=(()=>{
   return cv
  }
  const midnight=ms=>{const d=new Date(ms);d.setHours(0,0,0,0);return +d};
- // 며칠 만에: 첫 순간을 담은 날부터 오늘까지(첫날이 1일째)
- function days(t,upto=0){if(!t?.firstSavedAt)return 1;return Math.max(1,Math.round((midnight(Date.now())-midnight(t.firstSavedAt))/864e5)+1)}
+ // 며칠 만에: 첫 순간을 담은 날부터 오늘까지(첫날이 1일째).
+ // #3213: 넓은 화면은 디자인처럼 그 수를 채운 날까지 센다. 채운 날은 서버가 적은 '담은 때'(moment.put)로만 알고, 모르면 날을 말하지 않는다.
+ const filled=(t,k)=>{const put=t.moments.map(m=>m.put).filter(x=>x>0).sort((a,b)=>a-b);return k&&put.length>=k&&t.firstSavedAt?Math.max(put[k-1],t.firstSavedAt):0};
+ function days(t,upto=0){if(!t?.firstSavedAt)return 1;return Math.max(1,Math.round((midnight(pcNow()&&filled(t,upto)||Date.now())-midnight(t.firstSavedAt))/864e5)+1)}
  const marks=t=>MARKS.filter(([k])=>t.moments.length>=k).map(([k,text])=>({k,text,days:days(t,k)})).reverse();
  // 서른 개를 채운 내 트리만 축하 모양으로 보낸다(깔끔하게에서는 보내지 않는다).
  const sends=t=>!!t?.mine&&!t.mix&&!t.play&&t.moments.length>=30&&!(typeof Clean!=='undefined'&&Clean.on());

@@ -28,3 +28,5 @@
 .roadSay.roadLong{max-width:min(360px,74vw);font-weight:640}.roadSay.quiet{font-weight:560;color:#fffdf8b8}.roadSay u{display:block;margin-top:5px;font-size:13.5px;font-weight:760;text-underline-offset:3px;color:#ffe04d}
 #treeShape.walkOn .palLayer{opacity:0;pointer-events:none;visibility:hidden}
 @media(prefers-reduced-motion:reduce){.roadPal,.roadSay{animation:none;transition:none}}
+/* [꾸미기]에서 고른 배경: 밝은 배경에는 짙은 글씨, 어두운 배경에는 밝은 글씨(dress.js) */
+.roadView.own{--ink:#33262b;--card:#fffdf9;--bg:#fffdf9;color:var(--ink)}.roadView.own.night{--ink:#fffdf5;--card:#2b2438;--bg:#1a1622}.roadView.own .roadEdge{stroke:#ffffff70}

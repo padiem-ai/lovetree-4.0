@@ -10,13 +10,13 @@ const make = (n, prefix) => Array.from({ length: n }, (_, i) => ({
   note: '순간 ' + (i + 1), memo: i === 0 ? '처음 본 날의 메모' : '', shape: SHAPES[i % 6], vertical: false, videoTitle: '영상 ' + (i + 1)
 }));
 
-async function device(browser, origin, { width, height = 900, reducedMotion = 'no-preference' }) {
+async function device(browser, origin, { width, height = 900, reducedMotion = 'no-preference', as = 'a' }) {
   const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion });
-  await ctx.addInitScript(() => { try { localStorage.setItem('lt72.theme', 'light'); localStorage.setItem('lt72.lang', 'ko'); localStorage.setItem('lt72.how.all', '1'); localStorage.setItem('lt72.taste51', JSON.stringify({ tester_a: { asked: true } })); } catch { } });
+  await ctx.addInitScript(() => { try { localStorage.setItem('lt72.theme', 'light'); localStorage.setItem('lt72.lang', 'ko'); localStorage.setItem('lt72.how.all', '1'); localStorage.setItem('lt72.taste51', JSON.stringify({ tester_a: { asked: true }, tester_b: { asked: true } })); } catch { } });
   const p = await ctx.newPage(), errors = [];
   p.on('pageerror', (e) => errors.push(String(e)));
-  await p.goto(origin + '/auth/login?next=%2Fv5%2F', { waitUntil: 'load' });
-  await p.waitForFunction(() => typeof Store === 'object' && Store.nick === 'tester_a', null, { timeout: 20000 });
+  await p.goto(origin + '/auth/login?next=%2Fv5%2F' + (as === 'a' ? '' : '&as=subject-' + as), { waitUntil: 'load' });
+  await p.waitForFunction((nick) => typeof Store === 'object' && Store.nick === nick, 'tester_' + as, { timeout: 20000 });
   const save = (name, moments) => p.evaluate(async ({ name, moments }) => (await account.save({ name, skin: 'path', moments })).key, { name, moments });
   const open = async (key) => {
     await p.goto(origin + '/v51/tree?t=' + encodeURIComponent(key), { waitUntil: 'load' });
@@ -52,6 +52,22 @@ test('#3213 감정길과 축하 화면: 컴퓨터 화면은 확정 디자인대�
     assert.deepEqual(d.errors, []); await d.ctx.close();
   });
 
+  await t.test('감정길 꾸미기: 크기와 배경을 고르면 바로 바뀌고 트리에 남으며, 남의 트리에는 단추 없이 그대로 보인다', async () => {
+    const d = await device(browser, server.origin, { width: 1366, reducedMotion: 'reduce' }), { p } = d;
+    const key = await d.save('꾸밀 감정길', make(6, 'dressroad')); await d.open(key); assert.equal(await p.locator('#seeDress').isVisible(), false, '작은 판에는 없다');
+    const full = async (p) => { await p.locator('#seeBig').click(); await p.waitForFunction(() => document.getElementById('treePage').classList.contains('bigStage') && !!document.querySelector('.roadName')); };
+    const look = (p) => p.evaluate(() => { const v = document.querySelector('#treeShape>.roadView'); return [document.querySelector('.roadOne').offsetWidth, v.classList.contains('own'), v.classList.contains('night'), /rgb\(74, 74, 146\)/.test(getComputedStyle(v).backgroundImage)]; });
+    await full(p); const was = await look(p); assert.deepEqual(was.slice(1), [false, false, false]); await p.locator('#seeDress').click();
+    assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('#dressBox .dbRow span')].map((e) => e.textContent)), ['사진 크기']);
+    await p.evaluate(() => { const r = document.querySelector('#dressBox input'); r.value = 72; r.dispatchEvent(new Event('input', { bubbles: true })); }); await p.locator('#dressBox [data-bg=dusk]').click(); await p.waitForTimeout(700);
+    const now = await look(p); assert.ok(now[0] < was[0] * .8, '순간이 작아진다 ' + was[0] + ' → ' + now[0]); assert.deepEqual(now.slice(1), [true, true, true], '배경이 바뀐다');
+    await p.waitForFunction(async (key) => (await (await fetch('/api/v5/tree-extras?treeId=' + encodeURIComponent(key))).json()).extras?.looks?.dress?.path?.bg === 'dusk', key, { timeout: 8000 });
+    await d.open(key); await full(p); assert.deepEqual(await look(p), now, '다시 열어도 그대로다');
+    const { shareId } = await server.publish({ subjectId: 'subject-a', treeId: key }), o = await device(browser, server.origin, { width: 1366, reducedMotion: 'reduce', as: 'b' });
+    await o.open(shareId); await full(o.p); assert.deepEqual([await o.p.evaluate(() => TreePage.tree.mine), await o.p.locator('#seeDress').isVisible(), await look(o.p)], [false, false, now], '남의 트리: 단추 없이 주인이 고른 대로');
+    assert.deepEqual([...d.errors, ...o.errors], []); await d.ctx.close(); await o.ctx.close();
+  });
+
   await t.test('축하 화면: 여섯 순간에도 열리고, 소리는 처음에 꺼져 있으며 켜면 기억한다', async () => {
     const d = await device(browser, server.origin, { width: 1366 }), { p } = d;
     const key = await d.save('축하 여섯', make(6, 'cheer6')); await d.open(key); await p.locator('#seeCount').click();
@@ -74,6 +90,18 @@ test('#3213 감정길과 축하 화면: 컴퓨터 화면은 확정 디자인대�
     const shot = () => p.evaluate(() => document.getElementById('cheerSky').getContext('2d') && (() => { try { return document.getElementById('cheerSky').toDataURL().length; } catch { return 'tainted'; } })());
     const a = await shot(); await p.waitForTimeout(400); assert.equal(await shot(), a, '멈춘 그림이다');
     await p.keyboard.press('Escape'); await p.waitForFunction(() => !document.getElementById('cheer').open && Cheer.balls === 0);
+    assert.deepEqual(d.errors, []); await d.ctx.close();
+  });
+
+  await t.test('축하의 며칠 만에: 서른을 채운 날까지 세고, 담은 때를 모르면 말하지 않는다', async () => {
+    const d = await device(browser, server.origin, { width: 1366, reducedMotion: 'reduce' }), { p } = d;
+    await d.open(await d.save('스무 날', make(31, 'cheer31')));
+    assert.ok(await p.evaluate(() => TreePage.tree.moments.every((m) => m.put > 0)), '담은 때는 서버가 준다');
+    const line = (known) => p.evaluate((known) => {
+      const t = TreePage.tree, born = Date.now() - 40 * 864e5, moments = t.moments.map((m, i) => ({ ...m, put: known ? i < 30 ? born + i * 19 / 29 * 864e5 : Date.now() : undefined }));
+      Cheer.open({ ...t, firstSavedAt: born, moments }); document.querySelector('#cheerSteps button:last-child').click(); const text = document.getElementById('cheerLine').textContent; document.getElementById('cheer').close(); return text;
+    }, known);
+    assert.match(await line(true), /\n20일 만에$/); assert.doesNotMatch(await line(false), /만에/);
     assert.deepEqual(d.errors, []); await d.ctx.close();
   });
 
