@@ -79,6 +79,8 @@
   "limone/packs-index.mjs": "v51-only",
   "limone/packs.js": "v51-only",
   "limone/packs51.css": "v51-only",
+  "limone/result51.js": "v51-only",
+  "result51.css": "v51-only",
   "limone/pals51.js": "v51-only",
   "limone/playcard.js": "v51-only",
   "limone/playcard51.css": "v51-only",
