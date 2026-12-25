@@ -34,6 +34,7 @@ import { createV5StoryBooksRepo } from './db/v5-story-books-postgres.js';
 import { createV5StoryBookService, createV5StoryBookHandler } from './v5-story-book-service.js';
 import { createV5ConsentsRepo } from './db/v5-consents-postgres.js';
 import { createV5ConsentService, createV5ConsentHandler } from './v5-consent-service.js';
+import { createV5CharacterService, createV5CharacterHandler } from './v5-character-service.js';
 import { createV5KinRepo } from './db/v5-kin-postgres.js';
 import { createV5KinService } from './v5-kin-service.js';
 import { createAgreementsRepo } from './db/agreements-postgres.js';
@@ -272,6 +273,8 @@ const v5StoryBookService = createV5StoryBookService({
 const v5ConsentService = createV5ConsentService({
   repo: v5ConsentsRepo, workspaceRepo: repo, visibilityRepo, productId: LOVETREE_PRODUCT_ID
 });
+// #3213: 회원이 고른 캐릭터. 공개 아이디 줄의 칸 하나를 쓴다.
+const v5CharacterService = createV5CharacterService({ handleRepo, handleService, communityRepo, productId: LOVETREE_PRODUCT_ID });
 // #3213: 닮은 러비 찾기. 새 표 없이 참여 동의와 공개 순간 색인을 읽는다.
 const v5KinService = createV5KinService({
   repo: createV5KinRepo(pool), consentsRepo: v5ConsentsRepo, communityRepo, handleRepo, admin, productId: LOVETREE_PRODUCT_ID
@@ -558,6 +561,10 @@ const v5ConsentHandler = createV5ConsentHandler({
   authenticate: guardedAuthenticate, service: v5ConsentService, kinService: v5KinService, productId: LOVETREE_PRODUCT_ID,
   rateLimiter, allowedOrigins: publicOrigins, clientIpTrusted: proxyProofTrusted
 });
+const v5CharacterHandler = createV5CharacterHandler({
+  authenticate: guardedAuthenticate, service: v5CharacterService, productId: LOVETREE_PRODUCT_ID,
+  rateLimiter, allowedOrigins: publicOrigins, clientIpTrusted: proxyProofTrusted
+});
 const agreementHandler = createAgreementHandler({
   authenticate: guardedAuthenticate, service: agreementService, productId: LOVETREE_PRODUCT_ID,
   rateLimiter, allowedOrigins: publicOrigins, clientIpTrusted: proxyProofTrusted
@@ -758,6 +765,7 @@ const handlers = {
   v5Cup: (request) => v5CupHandler(request),
   v5Story: (request) => v5StoryBookHandler(request),
   v5Consent: (request) => v5ConsentHandler(request),
+  v5Character: (request) => v5CharacterHandler(request),
   agreement: (request) => agreementHandler(request),
   feedback: (request) => feedbackHandler(request),
   adminCustomers: (request) => adminCustomersHandler(request),

@@ -1,5 +1,6 @@
 import { blockedPairSql, discoverOptInSql, discoverShareCandidateSql, pendingDeletionOwnerSql, publicUnhiddenTreeSql, suspendedOwnerSql } from './social-visibility-sql.js';
 import { ROLE_AI_CUSTOMER, ROLE_TESTER } from '../admin-roles.js';
+import { characterField } from '../handles.js';
 
 // #3001(#1426 변경): 팔로워 수·목록은 공개 아이디만 내보인다. 차단(양쪽)·제재·탈퇴 대기·공개 아이디 없는 회원은 거른다.
 // #2824 결정 6: 한 사람이 팔로우할 수 있는 수는 모두 5000명, 최근 24시간 동안 새로 팔로우하는 수는 200명까지다.
@@ -102,16 +103,16 @@ export function createFollowRepo(pool){
   },
   async list({productId,followerSubjectId}){
    // #3135: 정지·영구 정지·강제 탈퇴 중이거나 탈퇴 대기인 회원은 내 팔로우 목록에서 빠진다. 행은 그대로라 풀리거나 취소하면 다시 보인다.
-   const {rows}=await readLiveMembers(live=>pool.query(`SELECT h.handle,f.created_at FROM lovetree_community_follows f
+   const {rows}=await readLiveMembers(live=>pool.query(`SELECT h.handle,f.created_at,to_jsonb(h)->>'character_id' AS character_id FROM lovetree_community_follows f
      JOIN lovetree_account_handles h ON h.product_id=f.product_id AND h.subject_id=f.followee_subject_id
      WHERE f.product_id=$1 AND f.follower_subject_id=$2
        AND NOT ${blockedPairSql('f.product_id', 'f.follower_subject_id', 'f.followee_subject_id')}${liveMemberSql('f.followee_subject_id', live)}
      ORDER BY f.created_at DESC,h.handle ASC LIMIT $3`,[productId,followerSubjectId,FOLLOW_LIST_MAX]));
-   return rows.map(row=>({handle:row.handle,createdAt:iso(row.created_at)}));
+   return rows.map(row=>({handle:row.handle,createdAt:iso(row.created_at),...characterField(row.character_id)}));
   },
   async followers({productId,followeeSubjectId,viewerSubjectId=null,limit=FOLLOW_LIST_MAX}){
    const take=Math.max(1,Math.min(FOLLOW_LIST_MAX,Math.trunc(Number(limit))||FOLLOW_LIST_MAX));
-   const {rows}=await pool.query(`SELECT f.follower_subject_id,h.handle,f.created_at FROM lovetree_community_follows f
+   const {rows}=await pool.query(`SELECT f.follower_subject_id,h.handle,f.created_at,to_jsonb(h)->>'character_id' AS character_id FROM lovetree_community_follows f
      JOIN lovetree_account_handles h ON h.product_id=f.product_id AND h.subject_id=f.follower_subject_id
      WHERE f.product_id=$1 AND f.followee_subject_id=$2
        AND NOT ${blockedPairSql('f.product_id', 'f.follower_subject_id', 'f.followee_subject_id')}
@@ -119,7 +120,7 @@ export function createFollowRepo(pool){
        AND NOT ${pendingDeletionOwnerSql('f.product_id', 'f.follower_subject_id')}
        AND NOT ${blockedPairSql('f.product_id', '$3', 'f.follower_subject_id')}
      ORDER BY f.created_at DESC,h.handle ASC LIMIT $4`,[productId,followeeSubjectId,viewerSubjectId||'',take]);
-   return rows.map(row=>({subjectId:row.follower_subject_id,handle:row.handle,createdAt:iso(row.created_at)}));
+   return rows.map(row=>({subjectId:row.follower_subject_id,handle:row.handle,createdAt:iso(row.created_at),...characterField(row.character_id)}));
   },
   async isFollowing({productId,followerSubjectId,followeeSubjectId}){
    const {rows}=await pool.query(`SELECT EXISTS(

@@ -1,4 +1,5 @@
 import { ROLE_TESTER, ROLE_UNKNOWN } from './admin-roles.js';
+import { characterOf } from './handles.js';
 
 // #3001: 팔로워 수·목록은 공개 아이디만 내보낸다. 내부 계정 ID는 응답에 넣지 않는다.
 // 차단(양쪽)·제재·탈퇴 대기·공개 아이디 없음은 저장소가 먼저 거르고, 여기서는
@@ -39,7 +40,7 @@ export async function publicFollowers({
     const handle = typeof row?.handle === 'string' ? row.handle.trim() : '';
     const subjectId = typeof row?.subjectId === 'string' ? row.subjectId : '';
     if (!handle || !subjectId || hiddenOwners.has(handle.toLowerCase())) continue;
-    candidates.push({ subjectId, handle });
+    candidates.push({ subjectId, handle, characterId: characterOf(row.characterId) });
   }
   if (!candidates.length) return { count: 0, handles: [] };
 
@@ -67,7 +68,8 @@ export async function publicFollowers({
     for (const id of ids) roles.set(id, found.get(id));
   }
 
-  const handles = [];
+  // #3213: faces 는 목록에 실은 별명의 캐릭터(별명 → 캐릭터)다. 고른 사람만 들어간다.
+  const handles = [], faces = {};
   const seen = new Set();
   let count = 0;
   for (const row of candidates) {
@@ -77,7 +79,7 @@ export async function publicFollowers({
     if (seen.has(key)) continue;
     seen.add(key);
     count += 1;
-    if (handles.length < limit) handles.push(row.handle);
+    if (handles.length < limit) { handles.push(row.handle); if (row.characterId) faces[row.handle] = row.characterId; }
   }
-  return { count, handles };
+  return { count, handles, faces };
 }

@@ -6,6 +6,7 @@
 import { ApiError } from './errors.js';
 import { ROLE_AI_CUSTOMER, ROLE_TESTER, ROLE_UNKNOWN } from './admin-roles.js';
 import { publicTreeKey as keyOf } from './public-trees.js';
+import { characterField } from './handles.js';
 import { youtubeIdFrom } from '../public/v41/youtube-id.mjs';
 
 export const V5_KIN_LIMITS = Object.freeze({ people: 4, within: 3, shown: 8, spots: 1000, owners: 16, trees: 40, perTree: 200, rows: 20000, myTrees: 50 });
@@ -69,7 +70,7 @@ export function createV5KinService({ repo, consentsRepo, communityRepo, handleRe
       const away = new Set(shares.flatMap(share => share.viewerHiddenOwnerItems || []).map(item => String(item).toLowerCase()));      // 시험용 저장소는 가린 사람을 별명으로 준다
       const byVideo = new Map();
       for (const spot of mine.values()) { if (!byVideo.has(spot.videoId)) byVideo.set(spot.videoId, []); byVideo.get(spot.videoId).push(spot.second); }
-      const people = new Map();
+      const people = new Map(), faces = new Map();      // 고른 캐릭터는 별명 곁에만, 고르지 않았으면 칸이 없다
       for (const share of shares) {
         const handle = handles.get(share.subjectId)?.handle || '';
         if (!handle || !real.has(share.subjectId) || away.has(handle.toLowerCase()) || away.has(share.subjectId.toLowerCase())) continue;
@@ -77,13 +78,13 @@ export function createV5KinService({ repo, consentsRepo, communityRepo, handleRe
           const gap = Math.abs(at - second);
           if (gap > limits.within) continue;
           // 내 순간 하나는 한 번만 센다. 그 러비가 가까이에 여럿 멈췄으면 가장 가까운 초를 보인다.
-          if (!people.has(handle)) people.set(handle, new Map());
+          if (!people.has(handle)) { people.set(handle, new Map()); faces.set(handle, characterField(handles.get(share.subjectId)?.characterId)); }
           const met = people.get(handle), key = videoId + ' ' + at, old = met.get(key);
           if (!old || gap < old.gap) met.set(key, { gap, moment: { videoId, mine: at, theirs: second, shareId: share.shareId } });
         }
       }
       return { on: true, trees: own.length, people: [...people]
-        .map(([handle, met]) => ({ handle, count: met.size, moments: [...met.values()].sort((a, b) => a.gap - b.gap).slice(0, limits.shown).map(x => x.moment) }))
+        .map(([handle, met]) => ({ handle, ...faces.get(handle), count: met.size, moments: [...met.values()].sort((a, b) => a.gap - b.gap).slice(0, limits.shown).map(x => x.moment) }))
         .sort((a, b) => b.count - a.count || (a.handle < b.handle ? -1 : 1)).slice(0, limits.people) };
     }
   };
