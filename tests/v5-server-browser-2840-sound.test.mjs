@@ -231,7 +231,7 @@ test('#3181 이야기책 빨리 열고 닫기: Escape · ✕ · 뒤로 가기 ·
   await p.waitForFunction(() => /1 \/ 8/.test(document.getElementById('arcade').shadowRoot.querySelector('.bar .count')?.textContent || ''), null, { timeout: 10000 });
   await p.evaluate(() => { const s = document.getElementById('arcade').shadowRoot.querySelector('.gtour .gskip'); if (s) s.click(); });
   await p.evaluate(() => document.getElementById('arcade').shadowRoot.querySelector('#alter').click());
-  await p.waitForFunction(() => !!document.getElementById('arcade').shadowRoot.querySelector('.rmTile[data-i]'), null, { timeout: 8000 });
+  await p.waitForFunction(() => !!document.getElementById('arcade').shadowRoot.querySelector('.rmTile [data-i]'), null, { timeout: 8000 });
   await p.evaluate(() => { const r = document.getElementById('arcade').shadowRoot; r.querySelector('[data-i="0"]').click(); [...r.querySelectorAll('.rmBar button')].find((b) => b.textContent === '자르기').click(); });
   await p.evaluate(() => document.getElementById('arcade').shadowRoot.querySelector('[data-c=play]').click());
   await p.waitForFunction(() => !!document.getElementById('arcade').shadowRoot.querySelector('.rmFilm iframe'), null, { timeout: 8000 });
