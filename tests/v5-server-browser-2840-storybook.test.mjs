@@ -131,6 +131,8 @@ const weave = async (p) => { await tapBook(p); await cover(p); };
 const toSend = async (p) => { await read(p, '.stLine').first().click(); await read(p, '.stPhotos button').first().waitFor(); };
 const sentLink = async (p) => { await read(p, '.stGot').waitFor({ timeout: 15000 }); return new URL(await read(p, '.sbLink').inputValue()).searchParams.get('b'); };
 const jump = (p, n) => p.evaluate((n) => { while (Storybook.at < n) document.querySelector('.srArrow:last-child').click(); }, n);
+// 초점이 있는 것의 끝 클래스와 검은 테두리의 굵기(그리지 않으면 0)
+const ring = (p) => p.evaluate(() => { const a = document.activeElement, s = getComputedStyle(a); return [String(a.className).split(' ').pop(), s.outlineStyle === 'none' ? 0 : parseFloat(s.outlineWidth)]; });
 
 test('#3213 72 이야기 엮기: 메모는 나에게만 보이고, 처음 값은 영상만이며, 고르지 않으면 요청과 책에 메모가 없다. 뺀 쪽은 순간도 메모도 가지 않는다', opts, async (t) => {
   const { server, browser } = await start(t);
@@ -138,11 +140,14 @@ test('#3213 72 이야기 엮기: 메모는 나에게만 보이고, 처음 값은
   p.on('request', (r) => { if (r.method() !== 'GET') wires.push(r.url() + ' ' + (r.postData() || '')); });
   const key = await plant(dev); await openTree(dev, key); wires.length = 0;
   await p.locator('#treeCare').focus(); await p.keyboard.press('Enter'); await p.locator('#care .careRow', { hasText: /^이야기책$/ }).focus(); await p.keyboard.press('Enter'); await cover(p);
+  assert.equal((await ring(p))[1], 3, '자판으로 열면 초점이 간 단추에 검은 테두리가 보인다');
   for (let i = 0; i < 9; i += 1) { await p.keyboard.press(i % 5 === 4 ? 'Shift+Tab' : 'Tab'); assert.equal(await p.evaluate(() => document.getElementById('storyRead').contains(document.activeElement)), true, 'Tab ' + i); }
   await p.keyboard.press('Escape'); await p.waitForFunction(() => !document.getElementById('storyRead').open && document.activeElement?.id === 'treeCare', null, { timeout: 5000 });
 
   // 책 안에서는 내 메모가 쓴 그대로 보이고, 메모가 없으면 없다고 한다. 여러 번 적은 말은 이 화면에서만 센다
-  await weave(p); await read(p, '.srGo').click(); assert.equal(await p.locator('#storyRead .st-part').count(), 0, '날짜를 모르면 장을 나누지 않는다'); assert.equal(await text(p, '#storyRead .stSay blockquote'), '첫째 메모-비밀');
+  // 마우스로 열고 펼치면 초점은 옮겨 가도 검은 테두리는 그리지 않는다
+  await weave(p); assert.equal((await ring(p))[1], 0, '마우스로 열면 테두리가 없다'); await read(p, '.srGo').click(); assert.deepEqual(await ring(p), ['srArrow', 0], '마우스로 펼쳐도 테두리가 없다');
+  assert.equal(await p.locator('#storyRead .st-part').count(), 0, '날짜를 모르면 장을 나누지 않는다'); assert.equal(await text(p, '#storyRead .stSay blockquote'), '첫째 메모-비밀');
   await read(p, '.stWord').click(); assert.equal(await text(p, '#storyRead .stSay blockquote'), '둘째 메모-비밀'); assert.match(await text(p, '#storyRead .stWord'), /‘메모’ 2번째|‘비밀’ 2번째/);
   await p.evaluate(() => document.querySelector('.srArrow:last-child').click()); assert.equal(await text(p, '#storyRead .stSay blockquote'), '메모 없이 담은 순간');
   assert.deepEqual(wires, [], '책을 넘겨 보는 동안 아무것도 보내지 않는다');
@@ -483,6 +488,12 @@ test('#3213 73 받은 책: 엮은 제목 · 기간 줄 · 쪽마다 느낌과 �
   assert.doesNotMatch(JSON.stringify(row), /메모|한마디/); assert.equal(await trees(), 2, '보낼 때 트리가 생기지 않는다');
 
   // 2) 받은 사람(손님): 엮은 제목, 첫 날 ~ 끝 날, 카드 부채와 캐릭터, 장 넷, 쪽마다 느낌과 날짜. 메모는 고르지 않았으므로 영상 제목만
+  await open(id);
+  // 검은 테두리는 자판을 쓰는 동안에만 보인다. 링크로 막 열었을 때와 손가락으로 펼치고 넘길 때는 초점만 옮기고 테두리는 그리지 않는다
+  assert.deepEqual(await ring(g), ['srGo', 0], '링크로 막 연 첫 장'); await g.locator('#storyRead .srGo').tap(); assert.deepEqual(await ring(g), ['srArrow', 0], '손가락으로 펼친 뒤');
+  await g.locator('#storyRead .srArrow:last-child').tap(); assert.deepEqual(await ring(g), ['srArrow', 0], '손가락으로 넘긴 뒤');
+  await g.keyboard.press('Tab'); assert.equal((await ring(g))[1], 3, '자판으로 옮기면 테두리가 보인다'); await g.keyboard.press('Shift+Tab'); assert.deepEqual(await ring(g), ['srArrow', 3]);
+  await g.locator('#storyRead .srArrow:last-child').tap(); assert.deepEqual(await ring(g), ['srArrow', 0], '다시 손가락으로 누르면 사라진다');
   await open(id);
   assert.deepEqual([await text(g, '#storyRead h1'), await text(g, '#storyRead .stTitle p >> nth=0'), await g.locator('#storyRead .stTitle button').count()], ['내가 사랑한 6일', '2026. 10. 1 ~ 2026. 10. 6', 1]);
   assert.deepEqual([await g.locator('.stFan img:not(.stFace)').count(), await g.locator('.stFan .stFace').count(), await g.locator('#storyRead canvas').count()], [5, 1, 0], '첫 장은 카드 부채와 캐릭터다. 표지 그림은 그리지 않는다');

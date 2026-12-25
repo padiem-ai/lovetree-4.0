@@ -51,6 +51,9 @@ const Storybook=(()=>{
   return d
  }
  const make=sheet('storyMake','smTitle'),read=sheet('storyRead','srTitle'),tell=sheet('storyTell','stTitle');
+ // 책 안의 검은 테두리는 자판을 쓰는 동안에만 보인다(storybook.css 의 [data-keys]). 링크로 막 열었거나 손가락 · 마우스로 넘길 때는
+ // 초점은 그대로 옮기되 테두리를 그리지 않는다. 글을 적는 칸의 테두리는 늘 보인다.
+ addEventListener('keydown',()=>read.setAttribute('data-keys',''),true);addEventListener('pointerdown',()=>read.removeAttribute('data-keys'),true);
  function head(d,id,title,back=null){
   const h=el('header'),t=el('h2','',title);t.id=id;t.tabIndex=-1;
   if(back)h.append(button('sbIcon','‹',back,T('goBack')));
