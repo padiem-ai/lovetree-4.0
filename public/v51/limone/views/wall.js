@@ -1,4 +1,5 @@
 import {lemon,photo,esc} from '/v5/limone/views/kit.js';
+import {wide} from './common.js';
 // 영상 벽(디자인 v7.3 144번 · 7차 100번 3-7): 원본 261125선택/12-3 리빙미디어스피어 버전3-84개.html 의 둥근 구 — 떠다니는 카드, 끌어서 돌리기.
 // 움직임 숫자는 원본 그대로: 끌기 yaw += dx*.008 · pitch -= dy*.006(±1.2) · 놓은 뒤 관성 dx*.0017/dy*.0013 에 *.94 감쇠 · 따라가기 .075 ·
 // 가만히 돌기 .00003*24 · 자리 vector(황금각 + i*.031) · 반지름 흔들림 .82+((i*17)%9)*.035 · 카메라 2.25r · 깊이 투명 72 · 흐림 (1-d)*1.45-.25 · 기울기 ((i*29)%24-12)+sin(frame*.004+i)*1.8 · 고른 카드 1.16배.
@@ -14,7 +15,7 @@ const keepSet=()=>{try{localStorage.setItem('lt.wallSet',JSON.stringify(SET))}ca
 export function draw(host,tree,o){
  const items=tree.items,n=items.length,sel=Math.max(0,Math.min(n-1,o.selected||0)),cast=!!o.cast;
  const start=n>MOST?Math.min(n-MOST,Math.floor(sel/MOST)*MOST):0,full=o.mode==='full',base=Math.min(MOST,n),count=full?Math.max(base,Math.min(MOST,SET.count)):base;
- const sign=[tree.key||tree.title,n,items.map(m=>m.momentKey).join(),o.mode,cast,start,count].join('|');
+ const pcw=wide(),sign=[tree.key||tree.title,n,items.map(m=>m.momentKey).join(),o.mode,cast,start,count,pcw].join('|');      // pcw: 폭 761px 이상(디자인 v7.12) — [배경 · 모양] · [한눈에 보기] · [화면 가득]
  const live=host._wall;if(live&&live.sign===sign&&live.alive()){live.opt=o;live.pick(sel);return}
  live?.stop();
  host.className='shape wall sphereWall '+(o.mode||'small')+(cast?' cast':'')+(o.onLook?' can':'');
@@ -22,15 +23,21 @@ export function draw(host,tree,o){
  const area=host.querySelector('.canvas'),stage=host.querySelector('.stage'),nodes=[...host.querySelectorAll('.node')].map((el,k)=>({el,k,i:start+k%base,depth:0}));
  const vector=(i,c)=>{const golden=Math.PI*(3-Math.sqrt(5)),y=1-(i/Math.max(1,c-1))*2,ring=Math.sqrt(Math.max(0,1-y*y)),theta=golden*i+i*.031;return {x:Math.cos(theta)*ring,y,z:Math.sin(theta)*ring}};
  const keep=tree.wallSphere||={yaw:-.15,pitch:.04};
- let yaw=keep.yaw,pitch=keep.pitch,targetYaw=yaw,targetPitch=pitch,idle=0,selected=-1,hovered=false,dragging=false,moved=false,pid=null,sx0=0,sy0=0,lx=0,ly=0,vX=0,vY=0,down=-1,frame=0,raf=0,dead=false,settle=0,pausedByMe=false,boxOpen=false,fallback=false,shiftCx=null,tuneDirty=true;
+ let yaw=keep.yaw,pitch=keep.pitch,flatK=0,targetYaw=yaw,targetPitch=pitch,idle=0,selected=-1,hovered=false,dragging=false,moved=false,pid=null,sx0=0,sy0=0,lx=0,ly=0,vX=0,vY=0,down=-1,frame=0,raf=0,dead=false,settle=0,pausedByMe=false,boxOpen=false,fallback=false,shiftCx=null,tuneDirty=true;
  const slot=document.createElement('div');slot.className='slot';
  // 조절 칸(처음엔 닫힘): ⚙ 를 누르면 열린다
- const tune=document.createElement('div');tune.className='wallTune';tune.innerHTML='<button type="button" class="wtOpen" aria-label="'+T('wallTune')+'">⚙</button><button type="button" class="wtPal">'+lemon(tree.characterId||0)+'<b>'+T('wallTry')+'</b></button><div class="wtBox" hidden><div class="wtBgs">'+BGS.map(([k,bg],i)=>'<button type="button" data-bg="'+i+'" aria-label="'+nameBg(k)+'" title="'+nameBg(k)+'" style="--sw:'+bg+'"></button>').join('')+'</div>'
+ const tune=document.createElement('div');tune.className='wallTune';tune.innerHTML=(pcw?'<span class="wtRow"><button type="button" class="wtOpen">'+T('wallLook')+'</button><button type="button" class="wtFlat"></button>'+(full&&document.fullscreenEnabled?'<button type="button" class="wtFill">'+T('wallFill')+'</button>':'')+'</span>':'<button type="button" class="wtOpen" aria-label="'+T('wallTune')+'">⚙</button>')+'<button type="button" class="wtPal">'+lemon(tree.characterId||0)+'<b>'+T('wallTry')+'</b></button><div class="wtBox" hidden><div class="wtBgs">'+BGS.map(([k,bg],i)=>'<button type="button" data-bg="'+i+'" aria-label="'+nameBg(k)+'" title="'+nameBg(k)+'" style="--sw:'+bg+'"></button>').join('')+'</div>'
   +[['size',T('wallGap'),60,140],['speed',T('wallSpeed'),0,100],['spread',T('wallSpread'),70,130]].map(([k,l,a,b])=>'<label><span>'+l+'</span><input type="range" data-k="'+k+'" min="'+a+'" max="'+b+'" value="'+SET[k]+'"></label>').join('').replace(/^/,'<div class="wtFull" style="display:'+(full?'grid':'none')+';gap:8px">')+[['count',T('wallCount'),Math.min(base,16),MOST],['corner',T('wallCorner'),0,60],['lit',T('wallLit'),60,130]].map(([k,l,a,b])=>'<label><span>'+l+'</span><input type="range" data-k="'+k+'" min="'+a+'" max="'+b+'" value="'+SET[k]+'"></label>').join('')+'<div class="wtShapes">'+[T('wallShapeLand'),T('wallShapeSquare'),T('wallShapeTall')].map((t,i)=>'<button type="button" data-shape="'+i+'">'+t+'</button>').join('')+'</div></div></div>';
  const openBtn=tune.querySelector('.wtOpen'),palEl=tune.querySelector('.wtPal'),boxEl=tune.querySelector('.wtBox');
  area.append(tune);const bgKey=full?'bg':'sbg';const paintBg=()=>{area.style.background=BGS[SET[bgKey]]?.[1]||'';area.classList.toggle('wallLight',!DARK.includes(SET[bgKey]));area.style.setProperty('--corner',(full?SET.corner:7)+'px');area.style.setProperty('--lit',full?SET.lit/100:1);tune.querySelectorAll('[data-shape]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.shape===SET.shape));tune.querySelectorAll('[data-bg]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.bg===SET[bgKey]))};paintBg();
  tune.addEventListener('pointerdown',e=>e.stopPropagation());tune.addEventListener('wheel',e=>e.stopPropagation());
- {const pal=palEl,say=t=>{pal.lastElementChild.textContent=t;if(typeof Pal!=='undefined')Pal.say(t)},told=()=>{try{return localStorage.getItem('lt.wallTold')==='1'}catch{return false}},flip=e=>{e.stopPropagation();boxEl.hidden=!boxEl.hidden;boxOpen=!boxEl.hidden;if(boxOpen){try{localStorage.setItem('lt.wallTold','1')}catch{}say(T('wallColor'))}tuneDirty=true;placeTune()};const lines=String(T('wallLines')).split('|');let k=0;pal.onclick=e=>{if(!told()&&boxEl.hidden){flip(e);return}e.stopPropagation();say(lines[k++%lines.length])};openBtn.onclick=flip;tune.querySelectorAll('input').forEach(r=>r.addEventListener('input',()=>{const q={size:'wallSayGap',speed:'wallSaySpeed',spread:'wallSaySpread'}[r.dataset.k];if(q)say(T(q))}));tune.querySelectorAll('[data-bg]').forEach(b=>b.addEventListener('click',()=>say(T('wallSayDrag'))))}
+ {const pal=palEl,say=t=>{pal.lastElementChild.textContent=t;if(typeof Pal!=='undefined')Pal.say(t)},told=()=>{try{return localStorage.getItem('lt.wallTold')==='1'}catch{return false}},flip=e=>{e.stopPropagation();boxEl.hidden=!boxEl.hidden;boxOpen=!boxEl.hidden;if(boxOpen){try{localStorage.setItem('lt.wallTold','1')}catch{}say(T('wallColor'))}tuneDirty=true;placeTune()};const lines=String(T('wallLines')).split('|');let k=0;pal.onclick=e=>{if(!told()&&boxEl.hidden){flip(e);return}e.stopPropagation();say(lines[k++%lines.length])};openBtn.onclick=pcw?e=>{tune.classList.remove('hint');flip(e)}:flip;
+  if(pcw){
+   if(!told()){tune.classList.add('hint');setTimeout(()=>{if(area.isConnected&&!told()&&full&&typeof Pal!=='undefined')Pal.say(T('wallHint'))},1800)}
+   const b=tune.querySelector('.wtFlat'),mark=()=>{b.textContent=T(host.wallFlat?'wallRound':'seeItAll');b.setAttribute('aria-pressed',!!host.wallFlat)};b.onclick=e=>{e.stopPropagation();host.wallFlat=!host.wallFlat;mark()};mark();
+   const f=tune.querySelector('.wtFill');if(f)f.onclick=e=>{e.stopPropagation();if(document.fullscreenElement)document.exitFullscreen();else area.requestFullscreen().catch(()=>{})}
+  }
+  tune.querySelectorAll('input').forEach(r=>r.addEventListener('input',()=>{const q={size:'wallSayGap',speed:'wallSaySpeed',spread:'wallSaySpread'}[r.dataset.k];if(q)say(T(q))}));tune.querySelectorAll('[data-bg]').forEach(b=>b.addEventListener('click',()=>say(T('wallSayDrag'))))}
  tune.querySelectorAll('[data-bg]').forEach(b=>b.onclick=e=>{e.stopPropagation();SET[bgKey]=+b.dataset.bg;keepSet();paintBg()});
  tune.querySelectorAll('[data-shape]').forEach(b=>b.onclick=e=>{e.stopPropagation();SET.shape=+b.dataset.shape;keepSet();paintBg();tuneDirty=true});
  tune.querySelectorAll('input').forEach(r=>r.oninput=()=>{SET[r.dataset.k]=+r.value;keepSet();paintBg();if(r.dataset.k==='count'){clearTimeout(host.wallLater);const wasOpen=!boxEl.hidden;host.wallLater=setTimeout(()=>{if(wasOpen)host.wallOpen=true;if(typeof TreePage==='object'&&TreePage&&TreePage.tree&&TreePage.repaint)TreePage.repaint();else draw(host,tree,me.opt)},260)}});
@@ -55,13 +62,19 @@ export function draw(host,tree,o){
   // ⚙ 단추: 재생기와 겹치지 않는 모서리
   const gs=44,gc=[[10,10],[W-10-gs,10],[10,H-10-gs],[W-10-gs,H-10-gs],[10,H/2-gs/2],[W-10-gs,H/2-gs/2]];let gp=gc[0];
   for(const [x,y] of gc){if(x<0||y<0)continue;const r={l:x,t:y,r:x+gs,b:y+gs};if(!hit(r,sel)){gp=[x,y];break}}
-  openBtn.style.left=gp[0]+'px';openBtn.style.top=gp[1]+'px';const gr={l:gp[0],t:gp[1],r:gp[0]+gs,b:gp[1]+gs};
+  if(!pcw){openBtn.style.left=gp[0]+'px';openBtn.style.top=gp[1]+'px'}const gr=pcw?rel(tune.querySelector('.wtRow')):{l:gp[0],t:gp[1],r:gp[0]+gs,b:gp[1]+gs};
   // 안내 친구: 설정이 열려 있거나 낮은 전체 보기면 접고, 아니면 재생기를 피해 놓는다.
   if(boxOpen||isTight||selEl?.closest('.canvas')?.classList.contains('tight')){palEl.hidden=true}
   else{
    palEl.hidden=false;const pw=palEl.offsetWidth||203,ph=palEl.offsetHeight||54,pc=[[gr.l,gr.b+6],[10,H-10-ph],[W-10-pw,H-10-ph],[W-10-pw,10],[10,10]];let pp=null;
    for(const [x,y] of pc){if(x<0||y<0||x+pw>W+.5||y+ph>H+.5)continue;const r={l:x,t:y,r:x+pw,b:y+ph};if(hit(r,sel)||hit(r,gr))continue;pp=[x,y];break}
    if(pp){palEl.hidden=false;palEl.style.left=pp[0]+'px';palEl.style.top=pp[1]+'px'}else palEl.hidden=true
+  }
+  if(pcw){      // 고르는 칸은 단추 줄 아래에 열리고, 재생기와 겹치는 크기에서만 비켜 앉는다
+   boxEl.style.cssText='';area.classList.remove('tuning');if(!boxOpen||!cast||!hit(rel(boxEl),sel))return;
+   const bw=boxEl.offsetWidth,bh=boxEl.offsetHeight,at=[[10,H-10-bh],[W-10-bw,10],[W-10-bw,H-10-bh],[W-10-bw,(H-bh)/2]].find(([x,y])=>{const r={l:x,t:y,r:x+bw,b:y+bh};return y>=0&&!hit(r,sel)&&!hit(r,gr)});
+   if(at)boxEl.style.cssText='position:absolute;left:'+(at[0]-10)+'px;top:'+(at[1]-10)+'px';else{area.classList.add('tuning');if(TreePage.playing)TreePage.rest()}
+   return
   }
   if(!boxOpen){area.classList.remove('tuning','shift');fallback=false;shiftCx=null;boxEl.style.width='';boxEl.style.left='';boxEl.style.top='';return}
   // 설정 판: 재생기·⚙ 를 피하는 자리를 먼저 찾고, 없으면 한 번만(닫을 때까지) 그림 모드로 간다.
@@ -108,16 +121,21 @@ export function draw(host,tree,o){
   if(dead||!area.isConnected){dead=true;return}raf=requestAnimationFrame(render);frame++;
   if(frame%8===0)watch();
   const W=area.clientWidth,H=area.clientHeight;if(!W||!H)return;const tight=full&&cast&&H<480;area.classList.toggle('tight',tight);
-  if(!dragging){targetYaw+=vX;targetPitch-=vY;vX*=.94;vY*=.94;if(!hovered&&!(host.cast?.on))idle+=.00003*SET.speed}
+  if(!dragging){targetYaw+=vX;targetPitch-=vY;vX*=.94;vY*=.94;if(!hovered&&!(host.cast?.on)&&!(pcw&&host.wallFlat))idle+=.00003*SET.speed}
   yaw+=(targetYaw+idle-yaw)*.075;pitch+=(targetPitch-pitch)*.075;keep.yaw=yaw;keep.pitch=pitch;
   if(settle&&performance.now()>settle&&Math.hypot(vX,vY)<.002){settle=0;const f=front();if(f&&f.i!==selected){if(autoOff())nav(f.i);else me.opt.onPick?.(f.i)}}
-  const phone=W<760,radius=Math.min(W,H)*(phone?.7:.64)*.62*(full?SET.spread:100)/100,camera=radius*2.25,cx=shiftCx??W*.5,cy=tight?H*.6:H*.5,cyaw=Math.cos(yaw),syaw=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch),fit=Math.max(.42,Math.min(1,Math.min(W,H)/620))*(full?SET.size:100)/100;
+  const live=!!host.cast?.on,flatTo=pcw&&host.wallFlat?1:0;flatK+=(flatTo-flatK)*.12;if(Math.abs(flatTo-flatK)<.002)flatK=flatTo;
+  // 한눈에 보기: 가장 크게 들어가는 줄 수를 고른다
+  let row=1,cw=0,rh=0;const all=Math.min(count,base);if(flatK>0){const iw=W-32,ih=H-96;let best=0;for(let c=2;c<=Math.min(16,all);c++){const w=Math.min(iw/c,ih/Math.ceil(all/c)*1.55);if(w>best){best=w;row=c}}cw=best;rh=best/1.55}
+  const rows=Math.ceil(all/row),phone=W<760,radius=Math.min(W,H)*(phone?.7:.64)*.62*(full?SET.spread:100)/100,camera=radius*2.25,cx=shiftCx??W*.5,cy=tight?H*.6:H*.5,cyaw=Math.cos(yaw),syaw=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch),fit=Math.max(.42,Math.min(1,Math.min(W,H)/620))*(full?SET.size:100)/100;
   nodes.forEach((nd,k)=>{
-   const v=vector(k,count),radial=radius*(.82+((k*17)%9)*.035),x=v.x*radial,y=v.y*radial,z=v.z*radial,x1=x*cyaw-z*syaw,z1=x*syaw+z*cyaw,y1=y*cp-z1*sp,z2=y*sp+z1*cp,per=camera/Math.max(80,camera-z2),px=cx+x1*per*(full?Math.max(1,Math.min(1.75,W/H*.78)):1),py=cy+y1*per,depth=Math.max(0,Math.min(1,(z2/radius+1)*.5));
-   const on=k===selected-start,big=on&&cast,tall=nd.el.classList.contains('tall');
-   const shape=full?SET.shape:0;let bw=(phone?112:156)*fit*[1,.82,.68][shape],bh=bw/[1.55,1,.68][shape];if(!full){bw*=1;bh*=1}if(big){if(tight){bh=Math.min(tall?356:200,H-76);bw=tall?bh*9/16:bh*16/9}else if(tall){bw=200;bh=356}else{bw=356;bh=200}}else{bw=Math.max(44,bw);bh=Math.max(44,bh)}
-   const scale=big?1:Math.max(.3,per*(.76+depth*.24))*(on?1.16:1),minO=(100-DEPTH)/100,opacity=big?1:minO+depth*(1-minO),blur=big?0:Math.max(0,(1-depth)*1.45-.25),tilt=big?0:((k*29)%24-12)+Math.sin(frame*.004+k)*1.8;
-   nd.depth=depth;const s=nd.el.style;s.width=bw+'px';s.height=bh+'px';s.transform='translate3d('+(px-bw/2).toFixed(1)+'px,'+(py-bh/2).toFixed(1)+'px,0) scale('+scale.toFixed(3)+') rotate('+tilt.toFixed(2)+'deg)';s.opacity=opacity.toFixed(3);s.filter=blur>.01?'blur('+blur.toFixed(2)+'px)':'none';s.zIndex=big?2000:String(Math.round(depth*1000));s.pointerEvents=depth>.5||big?'auto':'none'
+   const v=vector(k,count),radial=radius*(.82+((k*17)%9)*.035),x=v.x*radial,y=v.y*radial,z=v.z*radial,x1=x*cyaw-z*syaw,z1=x*syaw+z*cyaw,y1=y*cp-z1*sp,z2=y*sp+z1*cp,per=camera/Math.max(80,camera-z2),depth=Math.max(0,Math.min(1,(z2/radius+1)*.5));
+   let px=cx+x1*per*(full?Math.max(1,Math.min(1.75,W/H*.78)):1),py=cy+y1*per;
+   const on=k===selected-start,big=on&&cast&&!(flatK>.5&&!live),tall=nd.el.classList.contains('tall');
+   const shape=full?SET.shape:0;let bw=(phone?112:156)*fit*[1,.82,.68][shape],bh=bw/[1.55,1,.68][shape];if(!full){bw*=1;bh*=1}if(big){if(tight){bh=Math.min(tall?356:200,H-76);bw=tall?bh*9/16:bh*16/9}else if(tall){bw=200;bh=356}else{bw=356;bh=200}}else if(!pcw){bw=Math.max(44,bw);bh=Math.max(44,bh)}
+   let scale=big?1:Math.max(.3,per*(.76+depth*.24))*(on?1.16:1),minO=(100-DEPTH)/100,opacity=big?1:minO+depth*(1-minO),blur=big?0:Math.max(0,(1-depth)*1.45-.25),tilt=big?0:((k*29)%24-12)+Math.sin(frame*.004+k)*1.8;
+   if(flatK>0){const r=Math.floor(k/row),c=k%row,last=r===rows-1?all-r*row:row,gx=W/2+(c-(last-1)/2)*cw,gy=64+(H-96-rows*rh)/2+(r+.5)*rh,s2=big?1:Math.min(cw*.92/bw,rh*.92/bh),q=flatK;if(k<all){if(!big){px+=(gx-px)*q;py+=(gy-py)*q;scale+=(s2-scale)*q;tilt*=1-q;opacity+=(1-opacity)*q}}else opacity*=1-q;if(q>.1)blur=0}
+   nd.depth=depth;const s=nd.el.style;s.width=bw+'px';s.height=bh+'px';s.transform='translate3d('+(px-bw/2).toFixed(1)+'px,'+(py-bh/2).toFixed(1)+'px,0) scale('+scale.toFixed(3)+') rotate('+tilt.toFixed(2)+'deg)';s.opacity=opacity.toFixed(3);s.filter=blur>.01?'blur('+blur.toFixed(2)+'px)':'none';s.zIndex=big?2000:String(Math.round(depth*1000));s.pointerEvents=(depth>.5||big||flatK>.5)&&opacity>.1?'auto':'none'
   })
   if(tuneDirty||frame%8===1){tuneDirty=false;placeTune()}
  }

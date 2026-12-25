@@ -24,7 +24,7 @@ const LEAFS=['book','shelf','lp'];
 // 보기 겉모양은 /v5/ 것에 회전 카드(정면 재생) 규칙을 한 장 더 얹는다.
 export const look=await sheet('/v5/limone/shape.css','/v5/limone/mind.css','/v5/limone/clean-shape.css','/v5/limone/shelf.css','/v51/limone/views51.css'),motion=await sheet('/v5/limone/motion.css','/v51/limone/index51.css','/v51/limone/board51.css','/v51/limone/calendar51.css','/v51/limone/books51.css','/v51/limone/lp51.css','/v51/limone/daynotes51.css','/v51/limone/statue51.css','/v51/limone/wall51.css','/v51/limone/astratree51.css');
 // 폭 761px 이상에서는 확정 디자인 v7.12 의 겉모양을 그대로 읽는다. 760px 이하는 위의 것 그대로다. 디자인과 맞춘 모양만 PC 에 적는다.
-const PC=new Set(['love','bloom','vine','statue','calendar','lp','index','book','shelf']),WIDE=matchMedia('(min-width:761px) and (min-height:551px)');let pc=null,lpBig=null,room=null,pcViews={},getting=null;
+const PC=new Set(['love','bloom','vine','statue','calendar','lp','index','book','shelf','board','list','wall']),WIDE=matchMedia('(min-width:761px) and (min-height:551px)');let pc=null,lpBig=null,room=null,pcViews={},getting=null;
 const fetchPc=()=>getting??=Promise.all([sheet(...['shape','motion','mind','clean','shelf'].map(k=>'/v51/limone/pc-'+k+'.css'),'/v51/limone/pc51.css'),sheet('/v51/limone/pc-lpbig.css'),sheet('/v51/limone/pc-shelfroom.css'),import('./views/pc/index.js')]).then(([a,b,c,d])=>{pc=a;lpBig=b;room=c;pcViews=d});
 if(WIDE.matches)await fetchPc();
 WIDE.addEventListener('change',()=>(WIDE.matches?fetchPc():Promise.resolve()).then(()=>TreePage.repaint()));

@@ -10,6 +10,8 @@
  /* 어두운 모양의 전체 보기: 위 글자와 단추가 흰색이다(디자인 pan5.css) */
  #treePage.bigStage.dark:has(>#sceneSky:not([hidden])){--ink:#fffaf2;--soft:#bdbab8;--rule:#ffffff2e;--card:#ffffff14;--surface:#ffffff14;--line:#ffffff30;--sheet:#1b1a22;color:var(--ink)}
 }
+/* 가운데 영상 창의 닫기 · 앞 · 뒤: 공용 단추 색에 가려져 어둡게 보이던 것 */
+@media(min-width:761px) and (min-height:551px){.bigPop .bpX{background:#fff}.bigPop .bpGo{background:#ffffffe8}}
 /* 서른 순간: 칸 사이도 디자인 그대로 */
 @media(min-width:761px) and (max-width:900px) and (min-height:551px){
  #treeShape .cells{gap:5px}#treeShape .cell{overflow:visible}#treeShape .cell img{border-radius:inherit}#treeShape .cell .slip{border-bottom-right-radius:inherit}

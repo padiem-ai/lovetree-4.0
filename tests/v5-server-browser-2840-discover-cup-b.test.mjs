@@ -83,13 +83,17 @@ test('#3063 M4b /v51/ 보드 · 달력 · 길(1366): 도구 · 끌어 차례 바
   await tool('feel').click(); await shape.locator('.fit [data-feel="0"]').click();
   assert.equal(await shape.locator('.card.filteredOut').count(), 5, '설렘이 아닌 카드 다섯이 흐려진다');
   await shape.locator('.fit [data-feel="-1"]').click(); await tool('feel').click();
-  // 카드의 번호를 다른 카드의 번호에 놓으면 차례가 바뀐다 → 알림의 되돌리기
+  // 넓은 화면: 사진을 끌면 자리만 바뀌고, 차례는 [자리대로 차례]로 바뀐다 → 알림의 되돌리기
   const nums = shape.locator('.card[data-key] .node u');
   const hidden4b = () => shape.locator('.pinboard').evaluate((b) => [...b.querySelectorAll('.card[data-key] .node u')].filter((u) => { const r = u.getBoundingClientRect(); return b.getRootNode().elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) !== u; }).length);
   assert.equal(await hidden4b(), 0, '번호(차례 손잡이)가 다른 카드에 가려지지 않는다');
   await drag4b(dev, await mid4b(nums.nth(0)), await mid4b(nums.nth(3)));
-  assert.equal(await order4b(dev), 'M4M2M3M1M5M6', '1번과 4번이 바뀐다');
-  await until4b(() => serverOrder4b(server, key), (v) => v === 'M4M2M3M1M5M6', '서버 차례');
+  assert.equal(await order4b(dev), 'M1M2M3M4M5M6', '다른 사진의 번호 위에 놓아도 차례는 그대로다');
+  await until4b(() => saved4b(dev, key), (v) => !!v.looks?.board?.spots?.['m4b-moment-0001'], '놓은 자리가 남는다');
+  await tool('order').click();
+  const byPlace = await order4b(dev);
+  assert.notEqual(byPlace, 'M1M2M3M4M5M6', '놓은 자리대로 차례가 바뀐다');
+  await until4b(() => serverOrder4b(server, key), (v) => v === byPlace, '서버 차례');
   await undo4b(dev);
   assert.equal(await order4b(dev), 'M1M2M3M4M5M6', '되돌리기');
   await until4b(() => serverOrder4b(server, key), (v) => v === 'M1M2M3M4M5M6', '서버 차례 되돌림');
@@ -903,7 +907,7 @@ test('#3063 v51 배치 12: 회전 카드의 제목이 잘리지 않고 넘기는
 
 test('#3063 v51 배치 14: 전체 지도 카드의 제목이 잘리지 않는다', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
   const { server, browser } = await layBrowser(t);
-  for (const lang of ['ko']) {
+  for (const lang of ['ko']) {      // 넓은 화면의 카드 제목은 확정 디자인대로 두 줄이고, 누르면 큰 창에 다 나온다
     const dev = await langPage(browser, server.origin, lang), { p } = dev;
     await layOpen(dev, await layTree(p), lang);
     await p.evaluate(() => document.getElementById('treeShape').lime.el.querySelector('.heart,.core,[data-full]').click());
@@ -912,7 +916,7 @@ test('#3063 v51 배치 14: 전체 지도 카드의 제목이 잘리지 않는다
       await laySize(p, w, h);
       await p.locator('.mapKinds [data-kind=' + kind + ']').click();
       await p.waitForTimeout(150);
-      assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('.dc .wd b')].filter((b) => b.getClientRects().length && b.getBoundingClientRect().left < innerWidth && b.scrollHeight > b.clientHeight + 2).map((b) => b.textContent + ' ' + b.scrollHeight + '>' + b.clientHeight)), [], lang + ' ' + w + ' ' + kind);
+      assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('.dc .wd b')].filter((b) => innerWidth <= 760 && b.getClientRects().length && b.getBoundingClientRect().left < innerWidth && b.scrollHeight > b.clientHeight + 2).map((b) => b.textContent + ' ' + b.scrollHeight + '>' + b.clientHeight)), [], lang + ' ' + w + ' ' + kind);
     }
     assert.deepEqual(dev.errors, []);
     await dev.ctx.close();
