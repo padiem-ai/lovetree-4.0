@@ -244,7 +244,7 @@ test('#3063 받은 이야기책: 손님도 열고, 신고할 수 있고, 삭제�
   o.on('request', (r) => { if (r.url().endsWith('/reports')) bodies.push(JSON.parse(r.postData())); });
   await other.go('/v51/story?b=' + id); await o.locator('.srTell').click({ timeout: 20000 });
   assert.equal(await o.locator('#storyTell .sbFoot .yes').isDisabled(), true, '이유를 고르기 전에는 보낼 수 없다');
-  await o.locator('.sbWhy button', { hasText: '스팸' }).click(); await o.locator('#storyTell .sbFoot .yes').click();
+  await o.locator('.sbWhy button', { hasText: '광고 · 도배' }).click(); await o.locator('#storyTell .sbFoot .yes').click();
   await o.waitForFunction(() => /신고를 보냈어요/.test(document.getElementById('storyTell').textContent)); assert.deepEqual(bodies, [{ reason: 'spam' }]);
   // 보낸 책 목록: 물러서면 그대로, 삭제하면 링크가 열리지 않는다
   await server.storyRepo.setHidden({ productId: 'lovetree', bookId: hidden, hidden: true, at: CLOCK });

@@ -6,6 +6,7 @@ import {hooks} from './arcade.js';
 import {esc} from '/v5/limone/views/kit.js';
 import {lemon} from './pals51.js';
 import {bring as pick,dressed} from './make51.js';
+import {Walk} from '/v51/tips.js';
 const CUP=[4,8,16],MAX={laugh:8,cup:16,past:8,stop:1,first:1,yeo:6,v:10,binge:10},MIN={laugh:3,cup:4,past:2,stop:1,first:1,yeo:2,v:1,binge:2},DRAFT='lt72.remake',SHORT=3,LONG=60;
 const clock=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0'),tenth=t=>Math.round(t*10)/10;
 let st=null,tool=null,film=null;
@@ -22,8 +23,10 @@ export function open(from,t){
   st={g:from.g,base:from.base,name:from.name,first:from.name,rows:from.rows.slice(0,MAX[from.g]||16).map(m=>copy(m,from.g)),at:-1,cut:false,touched:false,said:'',past:[]};
  }
  if(st.g==='cup'&&!CUP.includes(st.rows.length)&&!st.touched)st.rows=st.rows.slice(0,CUP.filter(n=>n<=st.rows.length).at(-1)||4);
- draw()
+ draw();show()
 }
+// 처음 열 때 한 번: 놀이의 친구가 장면 · 해 보기 · 보내기를 차례로 짚는다(디자인 remake.js). [사용법 다시 보기]를 누르면 다시 나온다
+function show(){setTimeout(()=>{const {$}=hooks.kit,at=q=>()=>$(q);if(!st||!$('.rmTile'))return;const said=T('rm_walk').split('|');Walk.run('remake',['.rmTile button','#rmTry','#rmSend'].map((q,i)=>[at(q),said[i]]),{who:tool.pal[1],into:$('#modal')})},700)}
 // 가입하고 돌아왔을 때: 이 탭에 둔 것을 다시 연다
 export function resume(t){
  tool=t;let d=null;try{d=JSON.parse(sessionStorage.getItem(DRAFT)||'null');sessionStorage.removeItem(DRAFT)}catch{}

@@ -59,7 +59,7 @@
  .typing :is(#flow,#space,#treesPage,#loveesPage,#personPage,#treePage,#reel,#moments,#door){bottom:0}
  /* 메뉴가 화면 끝을 가리지 않게(대문 · 손님이 연 트리) */
  #door{bottom:var(--foot)}.guest :is(#treePage,#reel){bottom:var(--foot)}.guest #memoTray{bottom:var(--foot)}
- #toast{max-width:calc(100vw - 24px);white-space:normal;text-align:center}
+ #toast{width:max-content;max-width:calc(100vw - 24px);white-space:normal;text-align:center}
  /* ---------- [트리] 안의 큰 글씨 탭 ---------- */
  [data-looks] #lookTabs{position:absolute;z-index:3;inset:56px 0 auto;height:54px;display:flex;align-items:center;gap:4px;padding:0 10px;background:var(--bg)}
  #lookTabs button{flex:none;height:44px;min-width:44px;padding:0 9px;font-size:22px;font-weight:840;letter-spacing:-.06em;color:color-mix(in srgb,var(--ink) 30%,transparent);outline-offset:-3px}
