@@ -345,6 +345,7 @@ const LT=(()=>{
      const b=button('','',async()=>{try{await Store.lemon(k);me();show()}catch{toast(T('pleaseTryAgain'))}},k),img=el('img');
      img.src=lemon(k);img.alt='';b.append(img);b.setAttribute('aria-pressed',k===Store.me.characterId);return b
    }));
+   if(!$('meFaceSay')){const say=el('p','meHint',T('meFaceSay'));say.id='meFaceSay';$('meLemons').after(say)}      // #3213 고른 얼굴은 서버에 두고 남에게도 보인다
    void paintMeSettings(opt);
    if(!$('me').open)$('me').showModal()
  }

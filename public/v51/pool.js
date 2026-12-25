@@ -9,6 +9,7 @@ const Pool=(()=>{
  async function send(path,method='GET'){
    const ask=()=>fetch(path,{method,credentials:'same-origin',headers:{accept:'application/json'}}),res=await(method==='GET'?ServerApi.patient(ask):ask()),data=await res.json().catch(()=>null);
    if(!res.ok){const e=new Error('pool');e.status=res.status;e.code=data?.error?.code||'';if(method!=='GET')ServerApi.notifySanction(e.code,res.status);throw e}
+   ServerApi.learnFaces(data);      // #3213 별명과 함께 온 캐릭터
    return data
  }
  // 같은 물음은 1분 동안 한 번만 보낸다. 실패는 남기지 않는다. 사람이 바뀌거나 가림이 바뀌면 처음부터.

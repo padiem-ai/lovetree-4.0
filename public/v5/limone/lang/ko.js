@@ -3387,6 +3387,7 @@ globalThis.LANG={
  "jr_foot":"다른 러비는 공개한 순간만 세었어",
  "toMe":"나에게",
  "meEdit":"프로필 고치기",
+ "meFaceSay":"고른 얼굴은 다른 러비에게도 보여요",
  "mnNothing":"아직 없어요",
  "mnPals":"화면 친구 · 다시 누르면 계속 바뀌어요",
  "mnLight":"밝게",

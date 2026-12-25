@@ -1,5 +1,6 @@
 import { FOLLOW_DAILY_LIMIT, FOLLOW_LIMIT, FOLLOW_LIST_MAX } from '../db/follows-postgres.js';
 import { ROLE_AI_CUSTOMER } from '../admin-roles.js';
+import { characterField } from '../handles.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -89,7 +90,7 @@ export function createMemoryFollowRepo({ communityRepo, handleRepo, now = () => 
       const items = [];
       for (const [followeeSubjectId, createdAt] of rows) {
         const handle = handles.get(followeeSubjectId)?.handle;
-        if (handle && !await blocked(productId, followerSubjectId, followeeSubjectId)) items.push({ handle, createdAt });
+        if (handle && !await blocked(productId, followerSubjectId, followeeSubjectId)) items.push({ handle, createdAt, ...characterField(handles.get(followeeSubjectId)?.characterId) });
       }
       return items.sort((a, b) => compareText(b.createdAt, a.createdAt) || compareText(a.handle, b.handle)).slice(0, FOLLOW_LIST_MAX);
     },
@@ -110,7 +111,7 @@ export function createMemoryFollowRepo({ communityRepo, handleRepo, now = () => 
       const items = [];
       for (const row of found) {
         const handle = handles?.get?.(row.subjectId)?.handle;
-        if (handle) items.push({ subjectId: row.subjectId, handle, createdAt: row.createdAt });
+        if (handle) items.push({ subjectId: row.subjectId, handle, createdAt: row.createdAt, ...characterField(handles.get(row.subjectId)?.characterId) });
       }
       const take = Math.max(1, Math.min(FOLLOW_LIST_MAX, Math.trunc(Number(limit)) || FOLLOW_LIST_MAX));
       return items.sort((a, b) => compareText(b.createdAt, a.createdAt) || compareText(a.handle, b.handle)).slice(0, take);

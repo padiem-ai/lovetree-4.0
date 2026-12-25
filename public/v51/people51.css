@@ -15,6 +15,8 @@
 .lfDot span{width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center;font-size:13px;font-weight:650}
 /* 첫 글자 동그라미 */
 .avatar[class*=lvHue],.loveeHead .avatar[class*=lvHue]{display:grid;place-items:center;flex:none;width:52px;height:52px;border-radius:50%;color:#2b2613;font-size:22px;font-weight:820;font-style:normal;line-height:1}
+/* 캐릭터를 고른 러비: 첫 글자 대신 그 얼굴. 자리와 크기는 그대로다 */
+.avatar.avatar.faced{background-size:86% auto;background-position:50% 60%;background-repeat:no-repeat;font-size:0!important;color:transparent}
 .avatar.avatar.lvHue0{background:#ffd4d7}.avatar.avatar.lvHue1{background:#e3dbff}.avatar.avatar.lvHue2{background:#ffdbad}.avatar.avatar.lvHue3{background:#ddefa1}.avatar.avatar.lvHue4{background:#bfece7}.avatar.avatar.lvHue5{background:#cedffd}.avatar.avatar.lvHue6{background:#ffeb97}
 /* 좋아하는 사람: 보이는 칩 28px, 누름 칸 44px */
 .loveeTags{display:flex;gap:6px;min-width:0;margin:-8px 0}

@@ -5,7 +5,7 @@ import {sanctionNoticeText, sanctionNewsEvents} from './member-sanctions.js';
 import {ApiError} from './errors.js';
 import {parsePrincipal} from './principal.js';
 import {aiHideMaskFor,normalizeHideAi} from './ai-reaction-settings.js';
-import {loadPublicHandles} from './public-comment.js';
+import {loadPublicHandles, publicFace, publicFaces} from './public-comment.js';
 
 // #1098 3단계 — 내 소식 서버 규칙(이번엔 서버만 — 상단 계정 단추 점·목록 창 화면은 다른 작업이 맡는다).
 //  · 내 트리(공유 행)와 그 순간에 새로 남겨진 ♡·댓글·담기를 하루(KST) 단위로 묶어 한 줄로 내려준다.
@@ -22,9 +22,11 @@ const NO_STORE = {'cache-control': 'no-store, max-age=0', pragma: 'no-cache', 'x
 const NEWS_LINE_LIMIT = 50;
 const NEWS_ACTOR_LIMIT = 3;
 
-function publicLine(line, owner, handles) {
+function publicLine(line, owner, handles, ownerId = null) {
   const actors = line.actorSubjectIds || [];
-  const actorHandles = actors.map(id => handles.get(id)).filter(Boolean).slice(0, NEWS_ACTOR_LIMIT);
+  const shown = actors.filter(id => handles.get(id)).slice(0, NEWS_ACTOR_LIMIT), actorHandles = shown.map(id => handles.get(id));
+  // #3213: 줄에 나온 별명의 캐릭터만 곁들인다(별명 → 캐릭터). 고른 사람이 없으면 칸이 없다.
+  const faces = line.kind !== 'sanction' ? publicFaces(handles, shown) : {};
   return {
     id: line.id,
     day: line.day,
@@ -40,8 +42,9 @@ function publicLine(line, owner, handles) {
     ...((line.kind === 'comment' || line.kind === 'reply') ? {commentId: line.commentId || ''} : {}),
     // #2351 3단계 보완: 제재 줄은 화면 사전이 문구를 만들 재료를 함께 준다(lastBody는 옛 화면용 한국어 한 줄).
     ...(line.kind === 'sanction' && line.sanction ? {sanction: line.sanction} : {}),
-    ...(owner ? {owner: {handle: owner}} : {}),
-    ...(line.kind !== 'sanction' ? {actorHandles, otherActorCount: actors.length - actorHandles.length} : {})
+    ...(owner ? {owner: {handle: owner, ...publicFace(handles, ownerId)}} : {}),
+    ...(line.kind !== 'sanction' ? {actorHandles, otherActorCount: actors.length - actorHandles.length} : {}),
+    ...(Object.keys(faces).length ? {faces} : {})
   };
 }
 
@@ -123,7 +126,7 @@ export function createMyNewsService({communityRepo, workspaceRepo, productId, no
         .slice(0, NEWS_LINE_LIMIT);
       const owners = await replyOwnerIds(subjectId, lines);
       const handles = await loadPublicHandles(handleRepo, productId, [...owners.values(), ...lines.flatMap(line => line.actorSubjectIds || [])]);
-      return {lines: lines.map(line => publicLine(line, line.kind === 'reply' ? handles.get(owners.get(line.shareId)) : null, handles)), lastReadAt: lastReadAt ?? at};
+      return {lines: lines.map(line => publicLine(line, line.kind === 'reply' ? handles.get(owners.get(line.shareId)) : null, handles, owners.get(line.shareId))), lastReadAt: lastReadAt ?? at};
     },
     // #2711: 서재 책 아래 새 반응 — 트리별·종류별 사건 수를 한 번에 센다(책마다 따로 묻지 않는다).
     // 기준 시각은 트리마다 고른다: 전역 읽음(lovetree_community_my_news_reads.last_read_at)과
