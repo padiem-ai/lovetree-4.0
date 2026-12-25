@@ -18,6 +18,13 @@
 /* 캐릭터를 고른 러비: 첫 글자 대신 그 얼굴. 자리와 크기는 그대로다 */
 .avatar.avatar.avatar.faced{background-size:86% auto;background-position:50% 60%;background-repeat:no-repeat;font-size:0!important;color:transparent}
 .avatar.avatar.lvHue0{background:#ffd4d7}.avatar.avatar.lvHue1{background:#e3dbff}.avatar.avatar.lvHue2{background:#ffdbad}.avatar.avatar.lvHue3{background:#ddefa1}.avatar.avatar.lvHue4{background:#bfece7}.avatar.avatar.lvHue5{background:#cedffd}.avatar.avatar.lvHue6{background:#ffeb97}
+/* 자리마다의 크기(디자인의 얼굴 크기 그대로) */
+.news .avatar.avatar{width:44px;height:44px;font-size:19px}
+#treesPage .coverFoot .by .avatar.avatar{width:26px;height:26px;font-size:13px}
+#journey .rvTop .avatar.avatar{width:32px;height:32px;font-size:15px}
+#reel #rlFace.avatar{display:inline-grid;font-size:18px}#reel #rlFace[hidden]{display:none}
+@media(max-width:760px){#treesPage div.cover .coverFoot .by .avatar.avatar{width:20px;height:20px;font-size:11px}}
+@media(max-width:360px){#treesPage .coverFoot .by .avatar:has(+span){display:none}}
 /* 좋아하는 사람: 보이는 칩 28px, 누름 칸 44px */
 .loveeTags{display:flex;gap:6px;min-width:0;margin:-8px 0}
 .loveeTags button{flex:0 1 auto;min-width:44px;height:44px;padding:0;display:grid;align-items:center}

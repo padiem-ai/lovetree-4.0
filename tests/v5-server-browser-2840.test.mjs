@@ -1850,7 +1850,7 @@ test('#3063 M2 5.1 목록·릴·트리: 손님 잠금, 순간 카드 목록(검�
     return {
       path: location.pathname, count: cards.length,
       names: cards.map((c) => c.querySelector('strong')?.textContent || ''),
-      subs: cards.map((c) => c.querySelector('.coverFoot .by')?.textContent || ''),
+      subs: cards.map((c) => c.querySelector('.coverFoot .by > span')?.textContent || ''),
       piles: cards.filter((c) => !!c.querySelector('.pile')).length,
       pics: cards.filter((c) => (c.querySelector('button > img')?.getAttribute('src') || '').includes('i.ytimg.com')).length,
       sorts: [...document.querySelectorAll('#trSort button')].map((b) => ({ t: b.textContent, pressed: b.getAttribute('aria-pressed') })),

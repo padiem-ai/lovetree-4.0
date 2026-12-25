@@ -58,3 +58,7 @@
  .staged:has(>.host .k-cup:not(.nofilm)) .answers button.rival{flex:none;flex-direction:row;gap:9px;min-height:66px;padding:5px 9px 5px 5px;text-align:left}.staged:has(>.host .k-cup:not(.nofilm)) .rival .frame{width:96px}.staged:has(>.host .k-cup:not(.nofilm)) .rival b{font-size:15px;line-height:1.2}
  .staged:has(>.host .k-cup:not(.nofilm)) .answers em{font-size:12px;line-height:1;text-align:center}
 }
+/* #3213 닮은 러비의 얼굴(lovee.js 의 avatar). 이 창은 바깥 글꼴표를 받지 않아 모양을 여기에 둔다 */
+.lovees .avatar{display:grid;place-items:center;flex:none;width:46px;height:46px;border-radius:50%;color:#2b2613;font-size:20px;font-weight:820;font-style:normal;line-height:1}
+.lovees .lvHue0{background-color:#ffd4d7}.lovees .lvHue1{background-color:#e3dbff}.lovees .lvHue2{background-color:#ffdbad}.lovees .lvHue3{background-color:#ddefa1}.lovees .lvHue4{background-color:#bfece7}.lovees .lvHue5{background-color:#cedffd}.lovees .lvHue6{background-color:#ffeb97}
+.lovees .avatar.faced{background-size:86% auto;background-position:50% 60%;background-repeat:no-repeat;font-size:0;color:transparent}

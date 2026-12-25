@@ -14,7 +14,7 @@ const Calm=(()=>{
  }
  function paint(){
    const route=LT.here().split('?')[0],inDoor=!door.hidden&&mine.hidden;      // 손님 첫 화면의 대문은 [홈]이다
-   item('games').classList.toggle('now',inDoor||route==='/play');
+   item('games').classList.toggle('now',inDoor||route==='/play'||['plays','door'].includes(LT.lit));      // 놀이에서 들어간 트리 · 사람 · 러비 화면에서도 켜진 채로 남는다(app.js 의 lit)
    // 릴(/reel)도 순간의 큰 글씨 탭에 둔다. 목록에서 이어 보는 동안 아래 메뉴의 [트리] 안 [순간]이 켜져 있다.
    const lookRoute=route==='/reel'?'/moments':route;
    const now=menu.querySelector('.now')?.dataset.do||'',look=['/trees','/moments','/lovees','/rank'].includes(lookRoute)&&KEYS.some(([k])=>k===now)?now:'';

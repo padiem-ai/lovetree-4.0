@@ -33,7 +33,7 @@ export function draw(host,tree,o){
   let opt=o,at=selected,base=selected,dir=0,to=0,p=0,moved=false,next=0,fast=false,strips=[],wide=0,face='L';
   const soft=t=>1-(1-t)**4,even=t=>t*t*(3-2*t);
   const run=(from,goal,ms,f,done,e=even)=>{const t0=performance.now(),step=now=>{if(!vol.isConnected)return;const t=Math.min(1,(now-t0)/(quick?1:ms));f(from+(goal-from)*e(t));if(t<1)requestAnimationFrame(step);else done()};requestAnimationFrame(step)};
-  const hop=d=>opt.nextOf?.(at,d)??(at+d+n)%n,single=()=>host.clientWidth<=(innerWidth>760?380:430);      // 넓은 화면의 트리 칸은 1366 에서 394 다. 디자인처럼 두 쪽으로 편다
+  const hop=d=>opt.nextOf?.(at,d)??(at+d+n)%n,single=()=>host.clientWidth<=(innerWidth>760&&innerHeight>550?380:430);      // 넓은 화면의 트리 칸은 1366 에서 394 다. 디자인처럼 두 쪽으로 편다
   const lit=()=>row.querySelectorAll('[data-pick]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.pick===at));
   const near=()=>{const b=row.children[at];if(b)row.scrollTo({left:b.offsetLeft-row.clientWidth/2+b.offsetWidth/2,behavior:quick?'auto':'smooth'})};
   const settle=()=>{lit();near();if(at!==base){base=at;show(items[at])}};

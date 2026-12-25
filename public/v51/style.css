@@ -228,7 +228,7 @@ dialog>strong{font-size:25px;font-weight:820;letter-spacing:-.055em;line-height:
 #nickName:focus{border-color:var(--lemon)}[data-theme=light] #nickName:focus{border-color:var(--ink)}
 #me .line{margin-top:10px}
 #me>*{flex-shrink:0}
-#meLemons{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;width:100%}
+#meLemons{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;width:100%}
 #meLemons button{padding:6px;border-radius:16px;border:2px solid transparent}#meLemons button[aria-pressed=true]{border-color:var(--lemon)}[data-theme=light] #meLemons button[aria-pressed=true]{border-color:var(--ink)}
 #meLemons img{width:100%;height:auto}
 #me .x{width:44px;height:44px}

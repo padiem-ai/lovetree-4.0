@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { startV5Server, SITE, REQUIRE, VIDEO, device, page, launchV5BrowserWithYouTubeFake } from './helpers/v5-server-2840.mjs';
-import { tapTalk } from './helpers/v5-server-2840-tree.mjs';
+import { openReplies, reach, tapTalk } from './helpers/v5-server-2840-tree.mjs';
 
 let chromium, skip = false;
 try {
@@ -604,7 +604,7 @@ test('#1846 5.1 댓글 답글·고치기·삭제 되돌리기·차단·신고 �
   const b = await device(browser, server.origin, { width: 1280, as: 'subject-b' });
   await b.go('/v51/tree?t=' + SHARE + '&m=' + MOM);
   await b.p.waitForFunction(() => typeof TreePage === 'object' && TreePage.tree && TreePage.now?.momentKey === 'treeb-m1', null, { timeout: 20000 });
-  await tapTalk(b.p);
+  await tapTalk(b.p); await b.p.locator('#sidePanel', { hasText: '차단할 댓글' }).waitFor({ timeout: 15000 }); await openReplies(b.p);
   await b.p.waitForFunction(() => {
     const side = document.getElementById('sidePanel');
     return side && side.textContent.includes('가릴 부모') && side.textContent.includes('함께 가릴 답글') && side.textContent.includes('차단할 댓글');
@@ -740,7 +740,7 @@ const heldBy = (p, said) => p.waitForFunction((s) => document.getElementById('tr
 const shownTree = (p, note) => p.waitForFunction((s) => typeof TreePage === 'object' && TreePage.tree && !document.getElementById('treeHold') && document.getElementById('seeLine').textContent === s, note, { timeout: 15000 });
 const openTalks = async (p, tag) => {
   await tapTalk(p);
-  await p.waitForFunction(() => document.getElementById('sidePanel')?.textContent.includes('고친 댓글'), null, { timeout: 15000 });
+  await p.waitForFunction(() => document.getElementById('sidePanel')?.textContent.includes('고친 댓글'), null, { timeout: 15000 }); await openReplies(p);
   const rows = await p.locator('#sidePanel .talks>li').evaluateAll((l) => l.map((e) => [e.classList.contains('talkReply') ? '답글' : '댓글', e.classList.contains('talkDeleted') ? '삭제' : '', e.querySelector('p')?.textContent, /수정됨/.test(e.textContent)]));
   assert.deepEqual(rows, [['댓글', '', '고친 댓글', true], ['댓글', '삭제', '삭제된 댓글이에요.', false], ['답글', '', '삭제된 댓글 아래 답글', false], ['댓글', '', '보이는 부모', false], ['답글', '', '보이는 답글', false]], tag + ': 볼 수 있는 댓글과 답글만');
 };
@@ -821,16 +821,16 @@ test('#3115 댓글에서 차단하면 새 목록이 오기 전에도 그 사람�
   const { server, shareOf, enter } = await safeStage(t);
   await server.communityRepo.unblockOwner({ productId: 'lovetree', blockerSubjectId: 'subject-a', blockedSubjectId: 'subject-c' });
   const dev = await enter(), { p } = dev;
-  await dev.go('/v51/tree?t=' + shareOf('B')); await shownTree(p, '보이는 순간'); await tapTalk(p);
+  await dev.go('/v51/tree?t=' + shareOf('B')); await shownTree(p, '보이는 순간'); await tapTalk(p); await openReplies(p);
   await p.locator('#sidePanel .talks li', { hasText: '막은 답글' }).waitFor({ timeout: 15000 });
   // 좁은 칸에서도 글이 한 줄을 다 쓰고, 단추는 44px 로 글과 겹치지 않는다.
   for (const width of [360, 768, 1366]) {
     await p.setViewportSize({ width, height: 900 }); await p.waitForTimeout(200);
-    const bad = await p.evaluate(() => [...document.querySelectorAll('#sidePanel .talks li:is(.talkTop,.talkReply):not(.talkDeleted)')].flatMap((li) => {
+    const bad = await p.evaluate((f) => { const reach = new Function('return ' + f)(); return [...document.querySelectorAll('#sidePanel .talks li:is(.talkTop,.talkReply):not(.talkDeleted)')].flatMap((li) => {
       const row = li.getBoundingClientRect(), says = li.querySelector('p').getBoundingClientRect(), out = []; if (says.width < row.width * 0.6) out.push('글이 좁다 ' + Math.round(says.width) + '/' + Math.round(row.width));
-      for (const b of li.querySelectorAll('button')) { const r = b.getBoundingClientRect(); if (r.width < 43.6 || r.height < 43.6) out.push('작다 ' + b.textContent); if (r.left < says.right - 1 && r.right > says.left + 1 && r.top < says.bottom - 1 && r.bottom > says.top + 1) out.push('글과 겹친다 ' + b.textContent); if (r.right > row.right + 1) out.push('넘친다 ' + b.textContent); }
+      for (const b of li.querySelectorAll('button')) { const r = b.getBoundingClientRect(), [w, h] = reach(b); if (w < 43.6 || h < 43.6) out.push('작다 ' + b.textContent); if (r.left < says.right - 1 && r.right > says.left + 1 && r.top < says.bottom - 1 && r.bottom > says.top + 1) out.push('글과 겹친다 ' + b.textContent); if (r.right > row.right + 1) out.push('넘친다 ' + b.textContent); }
       return out;
-    }));
+    }); }, String(reach));
     assert.deepEqual(bad, [], width + ': 댓글 줄');
   }
   await p.route('**/moments/safeb-m1/comments?*', async (r) => { await new Promise((z) => setTimeout(z, 2500)); await r.continue(); });
@@ -1069,7 +1069,7 @@ test('#3215 나의 공간 아래: 그날 다시 · 내가 빠진 사람 · 모�
   const box = p.locator('#journey'), title = () => p.locator('#journeyTitle').textContent();
   await p.locator('#jnRow .jnFace').first().click(); await box.waitFor(); assert.match(await title(), /^여상이에게 빠진 36[67]일$/); assert.match(await p.locator('.jnTell').innerText(), /모두 2번 멈췄어\. 남긴 메모는 1개\./);
   assert.deepEqual(await p.locator('.jnStrip i').evaluateAll((l) => l.map((e) => [e.parentNode.offsetHeight, getComputedStyle(e).fontStyle])), [[40, 'normal']], '느낌 띠'); assert.equal(await p.evaluate(() => [...document.querySelectorAll('.jnCol em')].reduce((n, e) => n + (+e.textContent || 0), 0)), 2, '달마다 막대의 합');
-  assert.deepEqual(await p.locator('.jnActs button').allTextContents(), ['이야기로 보기', '이 사람 순간 모으기', '내 최애끼리 비교'], '갈 곳이 없는 단추는 없다');
+  assert.deepEqual(await p.locator('.jnActs button').allTextContents(), ['이야기로 보기', '자랑하기', '이 사람 순간 모으기', '내 최애끼리 비교'], '갈 곳이 없는 단추는 없다');
   await p.locator('.jnActs button', { hasText: '내 최애끼리' }).click(); await p.locator('.jnWho .jnFace').click(); assert.equal(await title(), '여상 · 아이유'); assert.equal(await p.locator('.jnTwo > section').count(), 2);
   await p.locator('.jnBack').click(); await p.locator('.jnBack').click(); assert.match(await title(), /빠진 36/); await p.keyboard.press('Escape'); await box.waitFor({ state: 'hidden' }); assert.equal(await p.evaluate(() => document.activeElement.classList.contains('jnFace')), true, '연 얼굴로 돌아온다');
   await p.locator('.jnAll').click(); assert.equal(await title(), '내 통계'); assert.deepEqual(await p.locator('.jnWho .jnFace small').allTextContents(), ['2개', '1개']);
@@ -1143,7 +1143,7 @@ test('#3213 기록 창의 러비들 사이에서 나는: 공개한 순간으로 
   await p.reload(); await spaceOpen(dev); await open(0); await box.waitFor();
   assert.equal(await box.locator('.rvSay').innerText(), '4명 가운데 글을 가장 많이 남긴 러비야!');
   assert.deepEqual((await box.locator('.rvRow').allInnerTexts()).map((x) => x.replace(/\s+/g, ' ')), ['빠진 지 3일째 3등', '30개를 모으기까지 아직 27개 남았어', '담은 순간 3개 2등', '남긴 글 1개 1등', '받은 마음 0개 아직', '팔로워 1명 2등']);
-  assert.equal(await box.locator('.rvAim').innerText(), '순간 3개만 더 담으면 한 계단 올라가'); assert.deepEqual(await box.locator('.rvTop button').allInnerTexts().then((l) => l.map((x) => x.replace(/\s+/g, ' '))), ['tester_b 5개', 'tester_c 2개']);
+  assert.equal(await box.locator('.rvAim').innerText(), '순간 3개만 더 담으면 한 계단 올라가'); assert.deepEqual(await box.locator('.rvTop button').evaluateAll((l) => l.map((b) => [...b.querySelectorAll('span,small')].map((x) => x.textContent).join(' '))), ['tester_b 5개', 'tester_c 2개']);
   for (const [width, height] of SIZES) { await p.setViewportSize({ width, height }); await box.scrollIntoViewIfNeeded(); assert.deepEqual(await layout(p, '#journey'), [], '순위 ' + width); } await p.setViewportSize({ width: 1366, height: 900 }); await shut();
   const before = sent.filter((x) => x.includes('person-fans')).length; await open(0); await box.waitFor(); await shut(); assert.equal(sent.filter((x) => x.includes('person-fans')).length, before, '1분 안에 다시 열면 묻지 않는다');
   await open(1); await p.locator('.jnFacts').waitFor(); await p.waitForTimeout(300); assert.equal(await box.count(), 0); assert.deepEqual([...new Set(sent.filter((x) => x.includes('person-fans')).map((x) => x.split('/api/')[1]))], ['community/person-fans?person=yeosang '], '번호 하나만 보낸다');

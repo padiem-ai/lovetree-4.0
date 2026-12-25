@@ -1,5 +1,6 @@
 // #3063 M4a: v6.17 회전 카드(정면에 온 순간이 카드 안에서 재생된다). 그림 조각은 /v5/ 것을 그대로 쓴다.
-import {photo,lemon,icon} from '/v5/limone/views/kit.js';
+import {photo,icon} from '/v5/limone/views/kit.js';
+import {lemon} from '../pals51.js';
 import {front,wide,head,title,wheel,esc} from './front.js';
 // 회전 카드. 원본: 261125선택/14_러브트리_로테이팅메모리인덱스_V1/최종본.html
 // 자리 계산은 sync(118), 손을 따라 도는 것은 preview(135), 놓기는 endDrag(138), 굴리기는 140 의 숫자를 그대로 옮겼다.
