@@ -3,7 +3,7 @@
 // 서버에는 번호만 보낸다(server/v5-story-book-service.js): 트리, 넣을 순간(차례대로), 고른 메모, 표지. 책의 글과 영상은 서버가 저장된 트리에서 만든다.
 const Storybook=(()=>{
  const {el,button}=LT,BASE='/api/v5/story-books',ID=/^sb\.[A-Za-z0-9_-]{43}$/;
- const WHY=[['copyright','sfCopyright'],['hate','sfHate'],['sexual','sfSexual'],['spam','sfSpam'],['privacy','sfPrivacy'],['other','sfOther']];
+ const WHY=[['hate','sfHate'],['sexual','sfSexual'],['privacy','sfPrivacy'],['spam','sfSpam'],['copyright','sfCopyright'],['other','sfOther']];
  const still=matchMedia('(prefers-reduced-motion: reduce)');
  const model=()=>import('/v51/storybook-model.mjs');
  const urlOf=id=>location.origin+'/v51/story?b='+encodeURIComponent(id);

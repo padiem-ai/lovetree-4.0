@@ -1242,6 +1242,8 @@ function commentHeadFor(r){
  function toggleLoop(){auto=!auto;storeLocal('auto',auto?'1':'0');if(!auto)clearTimeout(jump);paint()}
  function toggleMix(){shuffled=!shuffled;storeLocal('shuffle',shuffled?'1':'0');deal=null;paint()}
  function toggleSound(){const on=still();if(wide())storeLocal('voice',on?'1':'0');hush=!on&&!wide();loud=on;screen.sound(on);paint()}
+ // 설정의 [영상 소리]나 소리 크기를 올리면, 여기서 꺼 둔 소리도 함께 켠다
+ document.addEventListener('ltvolume',()=>{if(!voiceOff()||!(Volume.now>0))return;storeLocal('voice','1');if(tree){screen.sound(true);paint()}});
  $('seeLoop').onclick=toggleLoop;
  $('seeMix').onclick=toggleMix;
  // #2972: 켜진 칸을 다시 누르면 끈다(흐르는 댓글 ↔ 메모). 고른 값은 이 기기에 기억한다.

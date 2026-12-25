@@ -243,6 +243,29 @@ test('#3094 공유창: 여덟 곳·영상만 기본·비공개 메모는 응답�
   await narrow.ctx.close();
 });
 
+// #3215 77-1·77-3: 보이는 까닭은 디자인의 말이고 서버로 가는 값은 전과 같다. 차단은 한 번 더 묻고, 되돌리면 차단만 풀린다.
+test('#3215 신고의 여섯 까닭은 서버가 받는 값과 하나씩 짝이 맞고, 차단 풀기는 차단만 되돌린다', { skip: REQUIRE ? false : skip, timeout: 90000 }, async (t) => {
+  const server = await startV5Server({ root: SITE }), browser = await launchBrowser(); t.after(async () => { await browser.close(); await server.close(); });
+  const dev = await device(browser, server.origin, { width: 390 }), { p } = dev, sent = [], share = 'shareC' + 'c'.repeat(18);
+  await dev.ctx.route('**/api/community/shares/*/report', (r) => { sent.push(r.request().postDataJSON().reason); return r.fulfill({ status: 201, json: { id: 'r1', status: 'open' } }); });
+  await dev.ctx.route('**/api/community/me/viewer-hides/**', (r) => r.fulfill({ json: {} }));
+  await dev.go('/v51/'); await p.waitForFunction(() => document.documentElement.classList.contains('up') && !!Store.nick);
+  const pairs = [['욕설 · 괴롭힘', 'hate'], ['성적인 내용', 'sexual'], ['남의 개인정보', 'privacy'], ['광고 · 도배', 'spam'], ['남의 것을 베낌', 'copyright'], ['그 밖의 이유', '직접 적은 까닭']];
+  for (const [word] of pairs) {
+    await p.evaluate((share) => Safe.open({ kind: 'tree', shareId: share, who: 'tester_c', text: '남의 트리' }), share); await p.locator('#safe .sfRow').first().click(); const b = p.locator('#safe .sfWhy button', { hasText: word }); await b.click();
+    assert.equal(await b.evaluate((e) => getComputedStyle(e).backgroundColor !== getComputedStyle([...e.parentNode.children].find((x) => x !== e)).backgroundColor), true, word + ': 고른 것이 보인다');
+    if (word === '그 밖의 이유') { assert.equal(await p.locator('#safe .sfGo').isDisabled(), true); await p.locator('#safe .sfDetail').fill('직접 적은 까닭'); }
+    await p.locator('#safe .sfGo').click(); await p.locator('#safe').waitFor({ state: 'hidden' });
+  }
+  assert.deepEqual(sent, pairs.map((x) => x[1]), '보이는 말과 서버로 가는 값'); assert.match(await p.locator('#toast').innerText(), /이제 안 보여요\. 다시 봐도 신고는 취소되지 않아요/); assert.equal(await p.locator('#toast button').textContent(), '다시 보기');
+  // 차단: 한 번 더 묻고, [차단 풀기]는 그 사람의 차단만 푼다
+  const way = []; await dev.ctx.route('**/api/community/people/tester_c/block', (r) => { way.push(r.request().method() + ' block'); return r.fulfill({ json: {} }); }); await dev.ctx.route('**/api/community/me/blocks/tester_c', (r) => { way.push(r.request().method() + ' blocks'); return r.fulfill({ json: {} }); });
+  await p.evaluate(() => Safe.open({ kind: 'lovee', shareId: '', who: 'tester_c', text: 'tester_c' })); assert.equal(await p.locator('#safe .sfRow.stop b').textContent(), '‘tester_c’ 차단하기'); await p.locator('#safe .sfRow.stop').click(); assert.deepEqual(way, [], '묻기 전에는 차단하지 않는다'); await p.locator('#askYes').click();
+  await p.waitForFunction(() => /‘tester_c’ 차단했어요\. 차단을 풀어도 팔로우는 돌아오지 않아요/.test(document.getElementById('toast').textContent)); assert.equal(await p.evaluate(() => Safe.hidesWho('tester_c')), true);
+  const box = await p.locator('#toast').boundingBox(); assert.ok(box.x >= 0 && box.x + box.width <= 390 && box.width > 300, '긴 알림말이 반쪽 너비로 꺾이지 않는다 ' + JSON.stringify(box));
+  await p.locator('#toast button').click(); await p.waitForFunction(() => !Safe.hidesWho('tester_c')); assert.deepEqual(way, ['POST block', 'DELETE blocks']); assert.deepEqual(dev.errors, []);
+});
+
 // #3094 묶음 ㄹ: 신고·차단. 다시 보기는 가림만 풀고 신고는 남는다. 공개 트리가 없으면 그 길을 못 쓴다고 말한다.
 test('#3094 신고·차단: 트리·댓글·순간·러비, 여섯 이유, 가림과 신고가 다르고, 차단은 팔로우를 풀며 손님은 로그인(1366·390)', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
   const share = (c) => 'share' + c.repeat(20);
@@ -299,8 +322,8 @@ test('#3094 신고·차단: 트리·댓글·순간·러비, 여섯 이유, 가�
   await a.p.locator('#safe .sfRow').first().click();
   await a.p.locator('#safe .sfWhy button').nth(5).waitFor({ timeout: 5000 });
   assert.equal(await a.p.locator('#safe .sfWhy button').count(), 6, '이유 여섯');
-  assert.deepEqual(await a.p.locator('#safe .sfWhy button').allTextContents(), ['저작권', '혐오', '음란', '스팸', '사생활', '기타']);
-  await a.p.locator('#safe .sfWhy button').first().click();
+  assert.deepEqual(await a.p.locator('#safe .sfWhy button').allTextContents(), ['욕설 · 괴롭힘', '성적인 내용', '남의 개인정보', '광고 · 도배', '남의 것을 베낌', '그 밖의 이유']);
+  await a.p.locator('#safe .sfWhy button', { hasText: '남의 것을 베낌' }).click();
   await a.p.locator('#safe .sfGo').click();
   await a.p.waitForFunction(() => document.getElementById('toast').textContent.includes('취소되지 않아요'), null, { timeout: 10000 });
   assert.equal(reports().length, 1, '운영 신고 목록에 들어온다');
@@ -323,7 +346,7 @@ test('#3094 신고·차단: 트리·댓글·순간·러비, 여섯 이유, 가�
   await b.p.locator('.talks .sfDots').waitFor({ timeout: 10000 });
   await b.p.locator('.talks .sfDots').click();
   await b.p.locator('#safe .sfRow').first().click();
-  await b.p.locator('#safe .sfWhy button', { hasText: '스팸' }).click();
+  await b.p.locator('#safe .sfWhy button', { hasText: '광고 · 도배' }).click();
   await b.p.locator('#safe .sfGo').click();
   await b.p.waitForFunction(() => !document.body.innerText.includes('secret-note') && document.getElementById('toast').textContent.includes('취소되지 않아요'), null, { timeout: 10000 });
   await b.p.locator('#toast button').click();
@@ -332,11 +355,11 @@ test('#3094 신고·차단: 트리·댓글·순간·러비, 여섯 이유, 가�
   await a.go('/v51/tree?t=' + share('B'));
   await a.p.locator('#safeMoment').click();
   await a.p.locator('#safe .sfRow').first().click();
-  await a.p.locator('#safe .sfWhy button', { hasText: '혐오' }).click();
+  await a.p.locator('#safe .sfWhy button', { hasText: '욕설 · 괴롭힘' }).click();
   await a.p.locator('#safe .sfGo').click();
   await a.p.waitForFunction(() => document.getElementById('toast').textContent.includes('취소되지 않아요'), null, { timeout: 10000 });
   assert.ok(reports().some((r) => String(r.reason || '').includes('hate')), '순간 신고');
-  await a.p.locator('#meGo').click(); await a.p.locator('#rtMenuHides').click();
+  await a.p.locator('#meGo').click(); await a.p.locator('#mine [data-to=set]').click(); await a.p.locator('#rtMenuHides').click();
   await a.p.waitForFunction(() => document.getElementById('rightsDialog')?.dataset.view === 'hides' && document.querySelectorAll('#rightsDialog .rtHideRow').length === 1, null, { timeout: 8000 });
   assert.equal(await a.p.locator('#rightsDialog .rtHideRow b').first().textContent(), 'one b', '안 보기 목록에 순간 제목이 보인다(제목 없음이 아니다)');
   await a.p.keyboard.press('Escape');
@@ -378,7 +401,7 @@ test('#3094 신고·차단: 트리·댓글·순간·러비, 여섯 이유, 가�
   assert.equal((await api(a.p, '/api/community/follows/tester_b', 'GET')).data.following, true, '취소하면 팔로우가 그대로다');
   await a.p.locator('#safe .sfRow.stop').click();
   await a.p.locator('#askYes').click();
-  await a.p.waitForFunction(() => document.getElementById('toast').textContent.includes('알리지 않아요'), null, { timeout: 10000 });
+  await a.p.waitForFunction(() => document.getElementById('toast').textContent.includes('‘tester_b’ 차단했어요. 차단을 풀어도 팔로우는 돌아오지 않아요'), null, { timeout: 10000 });
   const follows = await api(a.p, '/api/community/me/follows', 'GET');
   assert.equal((follows.data.items || []).some((it) => it.handle === 'tester_b'), false, '차단하면 팔로우가 풀린다');
   const blocks = await api(a.p, '/api/community/me/blocks', 'GET');
@@ -394,7 +417,7 @@ test('#3094 신고·차단: 트리·댓글·순간·러비, 여섯 이유, 가�
   const back = await api(b.p, '/api/public/people/tester_a', 'GET');
   assert.equal(back.status, 404, '상대도 나를 사람 화면에서 못 본다');
   // 차단한 러비: 얼굴 → 차단한 러비, 두 번 안에 닿는다.
-  await a.p.locator('#meGo').click(); await a.p.locator('#mine [data-to=blocks]').click();
+  await a.p.locator('#meGo').click(); await a.p.locator('#mine [data-to=set]').click(); await a.p.locator('#mine [data-to=blocks]').click();
   await a.p.waitForFunction(() => document.getElementById('safeBlocks') && document.getElementById('safeBlocks').innerText.includes('tester_b'), null, { timeout: 10000 });
   await a.p.locator('#safeBlocks .line').click();
   await a.p.waitForFunction(() => document.getElementById('safeBlocks').innerText.includes('차단한 러비가 없어요'), null, { timeout: 10000 });
@@ -428,7 +451,7 @@ test('#3094 신고·차단: 트리·댓글·순간·러비, 여섯 이유, 가�
     await a.p.waitForFunction(() => document.getElementById('safe').open, null, { timeout: 10000 });
     await a.p.locator('#safe .sfRow').first().click();
     await a.p.locator('#safe .sfWhy button').nth(5).waitFor({ timeout: 5000 });
-    if (lang === 'ko') assert.deepEqual(await a.p.locator('#safe .sfWhy button').allTextContents(), ['저작권', '혐오', '음란', '스팸', '사생활', '기타'], 'ko 이유 여섯');
+    if (lang === 'ko') assert.deepEqual(await a.p.locator('#safe .sfWhy button').allTextContents(), ['욕설 · 괴롭힘', '성적인 내용', '남의 개인정보', '광고 · 도배', '남의 것을 베낌', '그 밖의 이유'], 'ko 이유 여섯');
     else assert.deepEqual(await dialogHangul(a.p), [], lang + ' 창에 박힌 한글 0');
     await a.p.locator('#safe .mnX').click();
   }
@@ -458,7 +481,7 @@ test('#3094 신고·차단 2: 순간 목록 카드·릴의 ⋯(내 것에는 없
   const yes = async () => { await p.evaluate(() => { document.getElementById('toast').textContent = ''; }); await p.locator('#safe .sfRow.stop').click(); await p.locator('#askYes').click(); await p.waitForFunction(() => document.getElementById('toast').textContent.includes('차단했어요'), null, { timeout: 8000 }); };
   const cards = () => p.locator('#mmGrid .mCard small').allTextContents(), grid = (n) => p.waitForFunction((n) => !document.getElementById('moments').hidden && document.querySelectorAll('#mmGrid .mCard').length === n, n, { timeout: 15000 });
   const cell = (name) => p.locator('#mmGrid .mmCell', { hasText: name });
-  const list = async () => { await p.locator('#meGo').click(); await p.locator('#mine [data-to=blocks]').click(); await p.locator('#safeBlocks .sfLine').first().waitFor({ timeout: 8000 }); };
+  const list = async () => { await p.locator('#meGo').click(); await p.locator('#mine [data-to=set]').click(); await p.locator('#mine [data-to=blocks]').click(); await p.locator('#safeBlocks .sfLine').first().waitFor({ timeout: 8000 }); };
 
   // 1) 순간 목록: 남의 것에만 ⋯. 별명 없는 D 를 차단하면 그 카드만 바로 빠진다.
   await dev.go('/v51/moments'); await grid(4);
@@ -893,7 +916,7 @@ test('#3135 신고한 댓글은 서버 안 보기 기록으로 남아 다른 탭
   const reportSpam = async (dev) => {
     await dev.p.locator('#sidePanel .talks li', { hasText: 'secret-note' }).locator('.sfDots').click();
     await dev.p.locator('#safe .sfRow').first().click();
-    await dev.p.locator('#safe .sfWhy button', { hasText: '스팸' }).click();
+    await dev.p.locator('#safe .sfWhy button', { hasText: '광고 · 도배' }).click();
     await dev.p.locator('#safe .sfGo').click();
     await dev.p.waitForFunction(() => !document.getElementById('sidePanel').innerText.includes('secret-note') && document.getElementById('toast').textContent.includes('취소되지 않아요'), null, { timeout: 15000 });
   };
@@ -939,7 +962,7 @@ test('#3135 신고한 댓글은 서버 안 보기 기록으로 남아 다른 탭
   assert.ok((await talkText(author)).includes('secret-note'), '댓글을 쓴 사람에게는 그대로 보인다');
   // 안 보기 목록에서도 풀 수 있고 무엇을 가렸는지 보인다.
   await otherDevice.p.locator('#meGo').click();
-  await otherDevice.p.locator('#rtMenuHides').click();
+  await otherDevice.p.locator('#mine [data-to=set]').click(); await otherDevice.p.locator('#rtMenuHides').click();
   await otherDevice.p.waitForFunction(() => document.getElementById('rightsDialog')?.dataset.view === 'hides' && document.querySelectorAll('#rightsDialog li[data-kind="comment"]').length === 1, null, { timeout: 10000 });
   const rowTitle = await otherDevice.p.locator('#rightsDialog li[data-kind="comment"] b').innerText();
   assert.match(rowTitle, /secret-note/, '안 보기 목록에 가린 댓글이 보인다');
@@ -991,7 +1014,7 @@ test('#3135 댓글 가림 제약이 옛 상태여도 신고는 성공하고 지�
   await a.p.waitForFunction(() => document.getElementById('sidePanel')?.innerText.includes('old-rule-note'), null, { timeout: 15000 });
   await a.p.locator('#sidePanel .talks li', { hasText: 'old-rule-note' }).locator('.sfDots').click();
   await a.p.locator('#safe .sfRow').first().click();
-  await a.p.locator('#safe .sfWhy button', { hasText: '스팸' }).click();
+  await a.p.locator('#safe .sfWhy button', { hasText: '광고 · 도배' }).click();
   await a.p.locator('#safe .sfGo').click();
   await a.p.waitForFunction(() => !document.getElementById('sidePanel').innerText.includes('old-rule-note') && document.getElementById('toast').textContent.includes('취소되지 않아요'), null, { timeout: 15000 });
   assert.equal(server.communityRepo.inspect().reports.filter((r) => r.commentId === commentId && r.status === 'open').length, 1, '옛 제약에서도 신고는 성공한다');
@@ -1022,20 +1045,20 @@ test('#3094 5.1 내 메뉴 유지: 사용법을 다녀와도 보던 자리와 �
   await p.locator('#meGo').click(); await p.locator('#mine[open]').waitFor({ timeout: 5000 });
   // 사용법: 눌러도 창이 남고, 뒤로 오면 누른 줄이 보이고 초점도 그 줄로
   await p.evaluate(() => { document.getElementById('mine').scrollTop = 320; });
-  await p.locator('#mine [data-to=use]').click();
+  await p.locator('#mine [data-to=follow]').click(); await p.locator('#mine .mnHow').waitFor(); assert.match(await p.locator('#mine .mnHow').textContent(), /새 트리를 심으면 내 홈에 떠요/, '팔로우를 처음 보는 사람도 알게 풀어 쓴다'); await p.locator('#mine .mnBack').click();
+  await p.locator('#mine [data-to=help]').click(); await p.locator('#mine [data-to=use]').click();
   await p.waitForFunction(() => document.querySelector('#mine h2')?.textContent === '사용법');
   assert.equal(await p.evaluate(() => document.getElementById('mine').open), true, '사용법을 눌러도 창이 남는다');
   const useText = await p.locator('#mine .mnBody').textContent();
-  assert.match(useText, /팔로우는 그 러비를 내가 계속 보기로/, '팔로우를 처음 보는 사람도 알게 풀어 쓴다');
   assert.doesNotMatch(useText, /undefined|\{[a-z]\}/, '빈 값 글자 0');
   await p.locator('#mine .mnBack').click();
-  await p.waitForFunction(() => document.querySelector('#mine h2')?.textContent === '내 메뉴');
+  await p.waitForFunction(() => document.querySelector('#mine h2')?.textContent === '도움말');
   const back = await p.evaluate(() => { const d = document.getElementById('mine'), f = document.activeElement, r = f?.getBoundingClientRect(), b = d.getBoundingClientRect(); return { open: d.open, focus: f?.dataset?.to, seen: !!r && r.top >= b.top - 0.5 && r.bottom <= b.bottom + 0.5 }; });
   assert.equal(back.open, true, '뒤로 와도 창이 남는다');
   assert.equal(back.focus, 'use', '누른 줄로 돌아온다');
   assert.equal(back.seen, true, '누른 줄이 창 안에 보인다 — ' + JSON.stringify(back));
   // 언어: 바꿔 화면을 다시 그려도 창이 남고, 고르던 화면과 자리로
-  await p.locator('#mine [data-to=lang]').click();
+  await p.locator('#mine .mnBack').click(); await p.locator('#mine [data-to=set]').click(); await p.locator('#mine [data-to=lang]').click();
   await p.waitForFunction(() => document.querySelector('#mine h2')?.textContent === '언어');
   await p.locator('#mine button[lang=en]').click();
   // 언어를 고르면 화면을 다시 그린다 — 다시 그린 뒤 창이 다시 열릴 때까지 기다린다.

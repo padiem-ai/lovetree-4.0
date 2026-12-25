@@ -371,7 +371,7 @@ test('#3063 묶음 3: 화살표·Home·End · 한글 조합 Esc·Enter · 겹친
   await go(dev); await p.waitForFunction(() => !!K.find('.core'));
 
   // 화살표 · Home · End: 종 · 친구 · 지도의 보기 단추와 순간 카드
-  for (const [by, box, n] of [['#homeTop #bell', '#bellPop', 4], ['#brandToggle', '#brandChoices', 8]]) {
+  for (const [by, box, n] of [['#homeTop #bell', '#bellPop', 5], ['#brandToggle', '#brandChoices', 8]]) {
     await p.evaluate(() => document.querySelector('#brandHint')?.remove()); await p.locator(by).focus(); await press('Enter');
     await press('Home'); assert.equal(await spot(box), 0, box + ' Home'); await press('ArrowRight'); assert.equal(await spot(box), 1, box + ' →'); await press('ArrowLeft'); assert.equal(await spot(box), 0, box + ' ←');
     await press('End'); assert.equal(await spot(box), n - 1, box + ' End');

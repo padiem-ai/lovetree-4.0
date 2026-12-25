@@ -509,24 +509,24 @@ test('#3063 M0 5.1 껍데기: 머리줄에 판 고르기가 없고 /v5/ 에서 �
     const sep = login.aiHit.right <= login.meRect.left || login.aiHit.left >= login.meRect.right || login.aiHit.bottom <= login.meRect.top || login.aiHit.top >= login.meRect.bottom;
     assert.ok(sep, width + ' [AI] 와 프로필 단추 누름 칸이 겹치지 않는다 — ' + JSON.stringify([login.aiHit, login.meRect]));
     await dev.p.locator('#meGo').click();
-    await dev.p.waitForFunction(() => document.getElementById('quickOut') && !document.getElementById('quickOut').hidden, null, { timeout: 5000 });
+    await dev.p.locator('#mine[open]').waitFor({ timeout: 5000 }); await dev.p.evaluate(() => Promise.all(document.getElementById('mine').getAnimations().map((a) => a.finished)));
     const menu = await dev.p.evaluate(() => {
-      const q = document.getElementById('quickOut').getBoundingClientRect();
+      const q = document.getElementById('mine').getBoundingClientRect();
       const v = document.getElementById('aiGo').getBoundingClientRect();
       return {
         q: { left: q.left, right: q.right, top: q.top, bottom: q.bottom, width: q.width, height: q.height },
         v: { left: v.left, right: v.right, top: v.top, bottom: v.bottom },
         overlapX: Math.min(q.right, v.right) - Math.max(q.left, v.left),
         overlapY: Math.min(q.bottom, v.bottom) - Math.max(q.top, v.top),
-        buttons: [...document.querySelectorAll('#quickOut button')].map(b => ({ text: b.textContent, w: b.getBoundingClientRect().width, h: b.getBoundingClientRect().height }))
+        buttons: [document.querySelector('#mine .mnMe'), [...document.querySelectorAll('#mine button.mnLi')].at(-1)].map(b => ({ text: b.innerText.replace(/\s+/g, ' ').trim(), w: b.getBoundingClientRect().width, h: b.getBoundingClientRect().height }))
       };
     });
-    assert.equal(menu.buttons.map(b => b.text).join('|'), '내 러비|나가기', width + ' 프로필 두 칸 메뉴');
+    assert.equal(menu.buttons.map(b => b.text).join('|'), 'tester_a 프로필 고치기 ›|나가기', width + ' 내 메뉴의 맨 위와 맨 아래');
     assert.ok(menu.buttons.every(b => b.h >= 44 && b.w >= 120), width + ' 프로필 메뉴 칸 44px 높이·넓이');
     assert.ok(menu.q.left >= 0 && menu.q.right <= width, width + ' 프로필 메뉴가 화면 안');
-    assert.ok(!(menu.overlapX > 0 && menu.overlapY > 0), width + ' 프로필 메뉴가 [AI] 와 겹치지 않는다 — ' + JSON.stringify(menu));
+    if (width > 760) assert.ok(!(menu.overlapX > 0 && menu.overlapY > 0), width + ' 내 메뉴가 [AI] 와 겹치지 않는다 — ' + JSON.stringify(menu));
     await dev.p.keyboard.press('Escape');
-    await dev.p.waitForFunction(() => document.getElementById('quickOut').hidden, null, { timeout: 5000 });
+    await dev.p.waitForFunction(() => !document.getElementById('mine').open, null, { timeout: 5000 });
     assert.deepEqual(dev.errors, [], width + ' 오류 0: ' + dev.errors.join(' / '));
   }
   await dev.ctx.close();
@@ -982,16 +982,14 @@ test('#3094 5.1 머리줄·아래 메뉴 다섯·내 메뉴: 여섯 말 × 360·
         const small = await p.evaluate(() => [...document.querySelectorAll('#lookTabs button')].map((b) => [b.textContent, b.offsetWidth, b.offsetHeight, parseFloat(getComputedStyle(b).fontSize), getComputedStyle(b).textOverflow]).filter(([, w, h, f, o]) => w < 44 || h < 44 || f < 16 || o === 'ellipsis'));
         if (small.length) fails.push([lang, width, on, '탭 누름 칸·글자', small]);
       }
-      // 내 메뉴 네 화면
+      // 내 메뉴의 화면들(공지사항 · 보낸 링크 · 차단 · 팔로우 두 목록 · 정책은 menu 시험이, 사용법은 view 시험이 본다)
       await p.locator('#meGo').click(); await p.locator('#mine[open]').waitFor();
       await p.evaluate(() => Promise.all(document.getElementById('mine').getAnimations().map((a) => a.finished)));
-      for (const at of ['main', 'lang', 'blocks', 'notice', 'use']) {
-        if (at !== 'main') await p.locator('#mine [data-to=' + at + ']').click();
-        if (at === 'blocks') await p.waitForFunction(() => document.querySelectorAll('#safeBlocks .sfHint').length === 2 && !document.getElementById('safeBlocks').textContent.includes('…'), null, { timeout: 10000 });
-        if (at === 'notice') await p.locator('#mine .mnFold').first().waitFor({ timeout: 10000 });
+      for (const [at, ...by] of [['main'], ['set'], ['lang', 'set'], ['help']]) {
+        for (const k of at === 'main' ? [] : [...by, at]) await p.locator('#mine [data-to=' + k + ']').click();
         for (const on of [false, true]) { await wide(p, on); await sound(p, '#mine', lang + ' ' + width + ' 내 메뉴 ' + at + (on ? ' 넓은 글꼴' : '')); }
         await p.evaluate(() => { document.getElementById('mine').scrollTop = 0; });
-        if (at !== 'main') { await p.locator('#mine .mnBack').click(); assert.equal(await p.evaluate(() => document.activeElement.dataset.to), at, '뒤로 가면 누른 줄로 초점이 돌아온다'); }
+        if (at !== 'main') { await p.locator('#mine .mnBack').click(); assert.equal(await p.evaluate(() => document.activeElement.dataset.to), at, '뒤로 가면 누른 줄로 초점이 돌아온다'); if (by.length) await p.locator('#mine .mnBack').click(); }
       }
       await p.locator('#mine .mnX').click(); await p.locator('#mine[open]').waitFor({ state: 'detached' });
       // [AI]: 한 번에 묻기 창. 휴대폰에서는 아래 메뉴 바로 위에 서서 서로 가리지 않는다.
@@ -1057,12 +1055,12 @@ test('#3094 5.1 머리줄·아래 메뉴 다섯·내 메뉴: 여섯 말 × 360·
   await p.locator('#meGo').focus(); await p.keyboard.press('Enter'); await p.locator('#mine[open]').waitFor();
   assert.equal(await p.evaluate(() => document.getElementById('mine').contains(document.activeElement)), true, '열면 초점이 내 메뉴 안');
   await p.locator('#mine .mnSeg button').first().click(); assert.equal(await p.evaluate(() => document.documentElement.dataset.theme), 'light', '밝게');
-  await p.locator('#mine .mnCard > button.mnLi').first().click(); assert.deepEqual(await p.locator('#mine .mnPick').evaluateAll((l) => l.map((b) => b.lang)), LANGS5, '두 번 눌러 언어 여섯');
+  await p.locator('#mine [data-to=set]').click(); await p.locator('#mine [data-to=lang]').click(); assert.deepEqual(await p.locator('#mine .mnLang button').evaluateAll((l) => l.map((b) => b.lang)), ['ko', 'en', 'es', 'pt', 'ja', 'th'], '언어는 디자인의 다섯 뒤에 태국어');
   await p.keyboard.press('Escape'); await p.locator('#mine[open]').waitFor({ state: 'detached' });
   assert.equal(await p.evaluate(() => document.activeElement.id), 'meGo', '닫으면 초점이 사람 단추로 돌아온다');
 
   // 만지는 소리: 얼굴 → 줄, 두 번 안에 바뀌고 기억한다. 내 러비 창에는 같은 것이 또 있지 않다.
-  await p.locator('#meGo').click(); const snd = p.locator('#mine .mnSw', { hasText: await p.evaluate(() => T('setTouch')) }), was = await snd.getAttribute('aria-pressed');
+  await p.locator('#meGo').click(); await p.locator('#mine [data-to=set]').click(); const snd = p.locator('#mine .mnSw', { hasText: await p.evaluate(() => T('setTouch')) }), was = await snd.getAttribute('aria-pressed');
   await snd.click(); assert.notEqual(await snd.getAttribute('aria-pressed'), was); assert.equal(await p.evaluate(() => String(Sound.on)), await snd.getAttribute('aria-pressed'), '소리 켜고 끄기');
   await p.locator('#mine .mnX').click(); assert.equal(await p.locator('#me #touchFx, #me #safeBlocks').count(), 0);
 
@@ -1074,11 +1072,11 @@ test('#3094 5.1 머리줄·아래 메뉴 다섯·내 메뉴: 여섯 말 × 360·
     await p.locator('#lookTabs [data-k=' + k + ']').click(); await p.waitForFunction((k) => document.querySelector('#lookTabs [aria-current]')?.dataset.k === k, k, { timeout: 5000 });
     assert.deepEqual(await now(), ['trees', k], '[트리] 안 ' + k); await sound(p, '#lookTabs', k);
   }
-  // 알림 줄은 아래 메뉴와 겹치지 않고, 종 안의 [공지]는 4.1 새 소식 자료다.
+  // 알림 줄은 아래 메뉴와 겹치지 않고, 종 안의 [공지사항]은 5.1 의 소식이다.
   assert.ok(await p.evaluate(() => { LT.toast('가'.repeat(60)); return document.getElementById('toast').getBoundingClientRect().bottom <= document.getElementById('menu').getBoundingClientRect().top; }), '알림 줄이 메뉴 위');
-  await p.locator('#homeTop #bell').click(); await p.locator('#bellPop .bellTabs button').nth(1).click(); await p.locator('#bellPop .mnFold').first().waitFor({ timeout: 10000 });
-  const latest = await p.evaluate(async () => { const v = (await (await fetch('/v41/updates.json')).json()).map((x) => x.version.split('.').map(Number)).sort((a, b) => b[0] - a[0] || b[1] - a[1] || b[2] - a[2])[0].join('.'); return [v, document.querySelector('#bellPop .mnFold b').textContent, localStorage.getItem('lt41.updatesSeen')]; });
-  assert.deepEqual(latest, [latest[0], latest[0], latest[0]], '최신 판이 맨 위, 본 판을 4.1 과 같은 자리에 적는다');
+  await p.evaluate(() => { document.getElementById('toast').hidden = true; });      // 위에서 일부러 띄운 알림을 걷는다
+  await p.locator('#homeTop #bell').click(); assert.deepEqual(await p.locator('#bellPop .bellTabs button').allTextContents(), ['나에게', '팔로우', '공지사항']); await p.locator('#bellPop .bellTabs button').nth(2).click(); await p.locator('#bellPop .mnRow').first().waitFor({ timeout: 10000 });
+  assert.deepEqual(await p.evaluate(() => [document.querySelectorAll('#bellPop .mnRow').length > 5, JSON.parse(localStorage.getItem('lt72.noticeRead')).length === document.querySelectorAll('#bellPop .mnRow').length, localStorage.getItem('lt41.updatesSeen')]), [true, true, null], '소식을 보면 읽은 것이 되고, 4.1 이 본 판은 건드리지 않는다');
   await sound(p, '#bellPop', '종'); await p.keyboard.press('Escape');
 
   // 자판: 글 쓰는 칸에 들어가 화면이 줄면 메뉴를 치우고, 끝나면 돌아온다.

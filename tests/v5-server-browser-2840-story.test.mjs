@@ -680,7 +680,7 @@ test('#3115 5.1 계정 탈퇴: 확인 전 요청 0·두 확인 단계·실패는
   await p.locator('#meGo').focus();
   await p.keyboard.press('Enter');
   await p.locator('#mine[open]').waitFor({ timeout: 5000 });
-  await p.locator('#mdWithdrawGo').focus();
+  await p.locator('#mine [data-to=set]').click(); await p.locator('#mdWithdrawGo').focus();
   await p.keyboard.press('Enter');
   await p.locator('#myWithdraw[open]').waitFor({ timeout: 5000 });
   await p.waitForFunction(() => document.getElementById('wdConfirm') && !document.getElementById('wdConfirm').disabled, null, { timeout: 10000 });
@@ -764,7 +764,7 @@ test('#3115 5.1 계정 탈퇴: 확인 전 요청 0·두 확인 단계·실패는
     await q.locator('#meGo').focus();
     await q.keyboard.press('Enter');
     await q.locator('#mine[open]').waitFor({ timeout: 5000 });
-    await q.locator('#mdWithdrawGo').focus();
+    await q.locator('#mine [data-to=set]').click(); await q.locator('#mdWithdrawGo').focus();
     await q.keyboard.press('Enter');
     await q.locator('#myWithdraw[open]').waitFor({ timeout: 5000 });
     await q.waitForFunction(() => document.getElementById('wdConfirm') && !document.getElementById('wdConfirm').disabled, null, { timeout: 10000 });
@@ -827,7 +827,7 @@ test('#3115 5.1 기록 가져오기: 잘못된 파일 요청 0·미리보기 수
   const openImport = async () => {
     await p.locator('#meGo').click();
     await p.locator('#mine[open]').waitFor({ timeout: 5000 });
-    await p.locator('#mdImport').click();
+    await p.locator('#mine [data-to=set]').click(); await p.locator('#mdImport').click();
     await p.locator('#myImport[open]').waitFor({ timeout: 5000 });
   };
   const closeReload = async () => {
@@ -937,7 +937,7 @@ test('#3115 5.1 기록 가져오기: 잘못된 파일 요청 0·미리보기 수
     await q.locator('#meGo').focus();
     await q.keyboard.press('Enter');
     await q.locator('#mine[open]').waitFor({ timeout: 5000 });
-    await q.locator('#mdImport').focus();
+    await q.locator('#mine [data-to=set]').click(); await q.locator('#mdImport').focus();
     await q.keyboard.press('Enter');
     await q.locator('#myImport[open]').waitFor({ timeout: 5000 });
     await q.locator('#mdImportFile').setInputFiles({ name: 'lovetree-backup.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file1)) });

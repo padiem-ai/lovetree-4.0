@@ -1189,7 +1189,7 @@ test('#3075 공개 트리 마음: AI 회원·사람 회원 트리·순간 여럿
 // /v51/ 의 트리 화면은 /v5/tree.js 를 뼈대로 쓴다. 우리 고침(#2951 #2953 #2954 #2955 #2972 #2978 · 재생 실패 안내 …)이 한 줄도 빠지지 않았는지,
 // 새로 얹은 보기 메뉴 · 전체 보기 · 가운데 작은 창 · 회전 카드 안 재생이 1366·390 에서 눌리는지 본다.
 // #3063 M4a-2: 벚꽃 나무 · 별밤 두 칸을 디자인 v6.17 처럼 맨 앞에 더했다(17가지).
-const V51_NAMES17 = ['벚꽃 나무', '별밤', '나무', '꽃 나무', '밤 덩굴', '재생목록', '마인드맵', '회전 카드', '서른 칸', '보드', '달력', 'LP', '그림책', '서재', '기억조각상', '영상 벽', '길'];
+const V51_NAMES17 = ['벚꽃 나무', '별밤', '나무', '꽃 나무', '밤 덩굴', '재생목록', '마인드맵', '회전 카드', '서른 칸', '보드', '달력', 'LP', '그림책', '서재', '기억조각상', '영상 벽', '감정길'];
 const pickCard51 = (dev, i) => dev.p.evaluate((i) => { document.querySelector('#treeShape .limeBox').shadowRoot.querySelectorAll('[data-pick]')[i].click(); }, i);
 const state51 = (dev) => dev.p.evaluate(() => {
   const page = document.getElementById('treePage'), root = document.querySelector('#treeShape .limeBox')?.shadowRoot, live = root && root.querySelector('.live');
