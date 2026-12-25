@@ -1106,7 +1106,7 @@ test('#3094 5.1 북마크 가져오기: 담다가 끊기면 어디까지 담겼�
   const server = await startV5Server({ root: SITE });
   const browser = await launchBrowser();
   t.after(async () => { await browser.close(); await server.close(); });
-  const { p, ctx } = await bringPage(browser, server, { width: 390 }), plan = ['ok', 'limit', 'ok', 'cut', 'cut', 'cut', 'cut'];
+  const { p, ctx } = await bringPage(browser, server, { width: 390 }), plan = ['ok', 'limit', 'cut', 'cut', 'cut', 'cut'];
   await ctx.route('**/api/workspace', async (route) => {
     if (route.request().method() !== 'PATCH') return route.continue();
     const next = plan.shift();
@@ -1118,14 +1118,17 @@ test('#3094 5.1 북마크 가져오기: 담다가 끊기면 어디까지 담겼�
   await p.waitForFunction(() => /이 파일|골라|트리로 담기|선택/.test(document.getElementById('bring').innerText));
   if (await p.locator('#bring .brList').count()) await p.locator('#bring .brGo').click();
   await p.waitForFunction(() => /잠깐 쉬었다가/.test(document.getElementById('bring').innerText), null, { timeout: 20000 });
-  await p.waitForFunction(() => /1,300개 중 1,000개까지 담겼어요/.test(document.getElementById('bring').innerText), null, { timeout: 40000 });
+  await p.waitForFunction(() => /1,000개 중 500개까지 담겼어요/.test(document.getElementById('bring').innerText), null, { timeout: 40000 });
   assert.deepEqual(await bringAudit(p), []);
-  assert.equal((await serverTrees(server))[0].moments.length, 1000);
+  assert.equal((await serverTrees(server))[0].moments.length, 500);
   await p.keyboard.press('Escape');
   await p.locator('#spMore').click(); await p.locator('#bringGo').click();
   await p.locator('#bring .brGo').click();   // 닫았다 열어도 이어서 담을 수 있다
   await p.locator('#bring .brDone').waitFor({ timeout: 30000 });
   const trees = await serverTrees(server);
-  assert.deepEqual([trees.length, trees[0].moments.length, new Set(trees[0].moments.map((m) => m.url)).size], [1, 1300, 1300]);
+  assert.deepEqual([trees.length, trees[0].moments.length, new Set(trees[0].moments.map((m) => m.url)).size], [1, 1000, 1000], '한 번에 1,000개까지');
+  // 같은 파일을 다시 넣으면 남은 300개만 골라진다
+  await p.keyboard.press('Escape'); await giveFile(p, bookmarkFile('chrome', [[['긴 모음'], ...span(1, 1300)]])); await p.locator('#bring .brGo').click();
+  await p.waitForFunction(() => /300개 선택/.test(document.querySelector('#bring .brInfo')?.innerText || ''), null, { timeout: 20000 });
   await ctx.close();
 });

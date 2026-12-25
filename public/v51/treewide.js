@@ -11,7 +11,7 @@ const TreeWide=(()=>{
  $('nameGo').before(role);$('treeOpen').before(like);$('treePlant').after(make);
  const whole=put('segWhole',button('line',T('allOfVideo'),()=>api.whole?.())),aside=put('segSay',el('p'));$('segGo').before(whole);$('seg').append(aside);
  const auto=put('seeAuto',button('line','',()=>api.auto?.()));$('seeTalk').after(auto);
- const stamp=put('dayStamp',button('dayStamp','',()=>api.jot?.()));$('seeWords').after(stamp);
+ const stamp=put('dayStamp',button('twStamp','',()=>api.jot?.()));$('seeWords').after(stamp);
  const ghosts=put('ghostActs',el('span'));$('seeMenu').before(ghosts);
  const row=el('div'),gauge=put('seeGauge',button('','',()=>api.days?.())),bar=el('nav','feelBar');row.id='seeRow';bar.hidden=true;bar.ariaLabel=T('ordName');
  gauge.innerHTML='<i id="gaugeMark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.700s-7.700-4.700-9.400-9.600C1.400 7.600 3.500 4.300 7 4.300c2 0 3.600 1 5 2.900 1.400-1.900 3-2.900 5-2.900 3.500 0 5.600 3.300 4.400 6.800-1.700 4.900-9.400 9.600-9.400 9.600z"/></svg></i><span id="gaugeBar"><i></i></span><b id="gaugeText"></b>';
@@ -19,12 +19,14 @@ const TreeWide=(()=>{
  let api={};
  const strips=()=>{const s=$('say').querySelector('.swap');return [s,s.querySelector('[data-strip=memo]'),s.querySelector('[data-strip=flow]')]};
  // 재생바 → 댓글 · 메모 → 이름과 단추(넓은 화면) / 재생바 → 단추 → 댓글 · 메모(좁은 화면)
+ // [오늘 담은 순간] 표(newly.js): 넓은 화면은 이름 앞, 좁은 화면은 날짜와 느낌 줄의 맨 앞
+ const today=v=>{const n=$('seeFoot').querySelector('.putToday');if(!n)return;if(v){if(n.nextSibling!==$('seeWords'))$('seeWords').before(n)}else if(n.parentNode!==$('orderRow'))$('orderRow').prepend(n)};
  function fit(){
   const v=on(),[box,memo,flow]=strips(),name=(b,k)=>{b.dataset.t=k;b.textContent=T(k)};
   if(v)$('say').after($('seeFoot'));else $('seg').after($('seeFoot'));
   if(v)box.append(memo);else{box.prepend(memo);memo.hidden=false}
   name(flow,v?'comment':'flowComments');name(memo,'note');name($('seeShape'),v?'changeView':'shapeSwitch');
-  Order51.fit(v,bar);if(!v){shutSay();k=-1}
+  today(v);Order51.fit(v,bar);if(!v){shutSay();k=-1}
  }
 
  // ---------- 날 수: 순간의 담은 날만 센다(order.js 의 when). 담은 날이 하나도 없으면 게이지를 두지 않는다 ----------
@@ -212,7 +214,7 @@ const TreeWide=(()=>{
  }
  // 순간을 고르거나 다시 그릴 때
  function paint(t,m,{side,auto:go,out,span}){
-  const v=on();drawGauge(t,side==='days');drawBar(t);drawStamp(t,m);if(!v)return;
+  const v=on();drawGauge(t,side==='days');drawBar(t);drawStamp(t,m);if(!v)return;today(true);
   $('treeDays').hidden=!gauge.hidden;$('seeCount').classList.toggle('away',!gauge.hidden);
   auto.hidden=false;auto.replaceChildren(el('span','long',T('autoLong')),el('span','brief',T('autoShort')),' '+T(go?'on':'off'));auto.setAttribute('aria-pressed',String(go));
   whole.hidden=!!m.whole||!!m.out||!!m.kind&&m.kind!=='youtube'&&!TikTok51.is(m);whole.setAttribute('aria-pressed',String(span==='whole'));

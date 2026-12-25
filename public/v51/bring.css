@@ -2,10 +2,6 @@
 #bringGo{height:44px;padding:0 16px;font-size:15px}
 /* 휴대폰: 제목과 단추가 한 줄에 다 못 들어가면(글꼴이 없어 글자가 넓은 기기 등) 단추 글이 줄을 바꾼다. 글은 자르지 않는다. */
 @media(max-width:760px){#space header .head-acts button{height:auto;min-height:44px;padding-block:4px;white-space:normal;word-break:var(--wrap,keep-all);overflow-wrap:break-word}}
-#inputs #findVideo{min-height:44px}
-/* 담기 창의 북마크 가져오기: 아직 영상을 고르지 않았고, 정해진 트리 · 놀이에 담는 중이 아닐 때만 보인다 */
-#bringAdd{align-self:center;min-height:44px;margin:10px auto 0;padding:6px 18px;border-radius:16px;background:color-mix(in srgb,var(--ink) 7%,transparent);color:var(--ink);font-size:15px;font-weight:680;white-space:normal}
-#inputs:not([data-has=""]) #bringAdd,#composer:has(#existingName:not([hidden])) #bringAdd{display:none}
 #bring{width:min(900px,calc(100vw - 32px));height:min(780px,calc(100dvh - 40px));max-width:none;max-height:none;padding:0;border:0;border-radius:28px;background:var(--bg);color:var(--ink);box-shadow:0 24px 80px #0005;overflow:hidden}
 #bring[open]{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;text-align:left}#bring::backdrop{background:#1a140c66}
 #bring header{flex:none;display:flex;align-items:center;gap:10px;min-height:0;padding:14px 16px 6px 20px;margin:0}#bring h2{flex:1;margin:0;font-size:22px;font-weight:840;letter-spacing:-.05em;outline:none}#bring .round{width:44px;height:44px;border-color:transparent;background:none;font-size:20px}
@@ -33,7 +29,7 @@
 .brFacts{flex:none;margin:16px 24px 12px;text-align:center;font-size:15.5px;color:var(--soft);word-break:var(--wrap,keep-all);overflow-wrap:anywhere}.brLeft{flex:none;margin:0 24px 10px;text-align:center;font-size:14px;color:var(--soft);word-break:var(--wrap,keep-all);overflow-wrap:anywhere}
 #bring .brGo{min-height:52px;height:auto;padding:8px 34px;border-radius:19px;background:var(--brand,#ffe04d);color:#1c1a10;font-size:17.5px;font-weight:820;letter-spacing:-.05em;white-space:normal}#bring .brGo:disabled{opacity:.42}#bring>.brGo{flex:none;align-self:center;margin:0 0 26px;min-width:240px}
 .brFind,.brName{flex:none;height:50px;padding:0 18px;border-radius:16px;background:var(--card);color:var(--ink);font-size:17px;font-weight:680;letter-spacing:-.04em}.brFind{margin:0 24px 12px}
-.brInfo{flex:none;margin:0 28px 9px;font-size:15px;font-weight:780}
+.brInfo{flex:none;display:flex;justify-content:space-between;margin:0 28px 9px;font-size:15px;color:var(--soft)}.brInfo b{color:var(--ink);font-weight:780}.brBy[hidden]{display:none}
 .brList{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;padding:4px 24px 14px;display:flex;flex-direction:column;gap:9px}.brItem{flex:none;border-radius:20px;background:var(--card)}.brHead{display:flex;align-items:center;padding-left:12px}
 .brChk{flex:none;width:44px;height:64px;display:grid;place-items:center}.brChk:before{content:"";width:27px;height:27px;border-radius:10px;background:color-mix(in srgb,var(--ink) 16%,transparent);display:grid;place-items:center;color:#1c1a10;font-size:16px;font-weight:900}.brChk:is([aria-pressed=true],[aria-pressed=mixed]):before{content:"✓";background:var(--brand,#ffe04d)}.brChk[aria-pressed=mixed]:before{content:"–"}
 .brOpen{flex:1;min-width:0;display:flex;align-items:center;gap:15px;min-height:74px;padding:9px 16px 9px 8px;text-align:left}.brStack{flex:none;display:flex;width:112px}.brStack img{width:78px;aspect-ratio:16/11;object-fit:cover;border-radius:11px;border:2px solid var(--card);background:var(--rule)}.brStack img+img{margin-left:-61px}.brTxt{flex:1;min-width:0;display:grid;gap:3px}.brTxt b,.brTxt small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.brTxt b{font-size:17px;font-weight:780;letter-spacing:-.045em}.brTxt small,.brRight small{font-size:14px;color:var(--soft)}.brRight{flex:none;display:flex;align-items:center;gap:13px}.brNew{padding:4px 10px;border-radius:10px;background:var(--brand,#ffe04d);color:#1c1a10;font-style:normal;font-size:13.5px;font-weight:780;white-space:nowrap}.brRight i{font-style:normal;font-size:19px;color:var(--soft);width:18px;text-align:center}
@@ -54,3 +50,11 @@
  #bring footer{flex-direction:column;align-items:stretch;padding:10px 16px calc(14px + env(safe-area-inset-bottom,0px))}#bring footer>span{text-align:center}#bring footer>span:empty{display:none}#bring>.brGo{align-self:stretch;margin:0 16px calc(18px + env(safe-area-inset-bottom,0px))}}
 @media(max-height:700px){.brDrop{min-height:110px;gap:8px;padding:10px}.brDrop svg{width:38px;height:38px}.brDrop b{font-size:18px}}
 @media(max-height:520px){#bring{height:100dvh}.brTop{padding-block:0 6px}.brTop h3{font-size:22px}.brHow{display:none}.brDrop{min-height:0;gap:6px}.brDrop svg{display:none}#bring header{padding-block:2px}#bring footer{padding-block:6px}.brWait .sprout{width:min(130px,26vw);margin-top:0}.brWait .brBar{margin-top:6px}}
+/* ---------- 확정 디자인 v7.12 와 크기 · 자리를 맞춘다. 단추는 디자인 크기로 보이고 누름 칸만 44 로 넓힌다 ---------- */
+#bring[open]{gap:0}#bring header{padding:16px 18px 8px 24px}#bring .round{width:44px;height:44px;margin:-2px;font-size:16px}
+.brTabs button,.brBy button{min-height:0;height:44px;margin-block:-2px;padding:0 15px;border:2px solid transparent;border-radius:22px;background-clip:padding-box}.brMany{min-height:44px;margin-block:-2px;font-size:15.5px;padding:0 12px}
+.brBy{flex:none;margin:0 24px 12px;padding:0;justify-content:flex-start}.brFind{width:100%;max-width:560px;margin:0 24px 14px}.brItem{padding:10px 0}
+.brStack img{background:none}.brChk:before{background:color-mix(in srgb,var(--ink) 12%,transparent)}.brChk:is([aria-pressed=true],[aria-pressed=mixed]):before{background:var(--brand,#ffe04d)}
+.brWords:before{background:radial-gradient(circle at 12px 12px,#fff 8.5px,transparent 9px),color-mix(in srgb,var(--ink) 22%,transparent)}.brWords[aria-pressed=true]:before{background:radial-gradient(circle at 28px 12px,#fff 8.5px,transparent 9px),#4bb37b}
+#bring footer .brGo{padding:0 26px;border-radius:17px;box-shadow:none}#bring footer .brGo:disabled{opacity:.4}
+@media(max-width:760px){#bring header{padding:12px 10px 6px 16px}.brFind{width:auto;max-width:none;margin-inline:16px}.brBy{margin-inline:16px}#bring footer{padding:14px 16px calc(18px + env(safe-area-inset-bottom,0px))}.brTabs button,.brBy button{padding:0 12px}}

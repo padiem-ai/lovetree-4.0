@@ -81,30 +81,25 @@ for (const width of [390, 768, 1366]) {
     await dialog.waitFor({ timeout: 10000 });
     await p.waitForFunction(() => PlaylistImport.state().view === 'preview');
     const text = await dialog.innerText();
-    assert.match(text, /내 재생목록/);
-    assert.match(text, /영상 4개를 찾았어요\./);
-    assert.match(text, /읽지 못한 영상 3개는 건너뛰었어요\./);
+    assert.match(text, /재생목록에서 4개 가져왔어 · 볼 수 없는 3개는 뺐어/);
+    assert.match(text, /다 엮었어\. 이미 담은 1개는 꺼 뒀어/);
     assert.equal(await dialog.locator('.pliRow').count(), 4);
     assert.equal(await dialog.locator('.pliRow input:checked').count(), 3, '새 영상 셋만 골라 둔다');
     assert.equal(await dialog.locator('.pliRow input:disabled').count(), 1, '이미 담은 영상은 꺼 둔다');
-    assert.match(await dialog.locator('.pliRow.is-existing').innerText(), /담은 적 있어요 · 기존 트리/);
+    assert.match(await dialog.locator('.pliRow.is-existing').getAttribute('title'), /담은 적 있어요 · 기존 트리/);
     assert.equal(await dialog.locator('.pliName').inputValue(), '내 재생목록', '트리 이름은 목록 이름으로 채운다');
-    assert.match(await dialog.locator('.pliRow').first().innerText(), /2024\.01\.02/, '올라온 날을 보여 준다');
-    assert.equal(await dialog.locator('#pliAll').isChecked(), true);
+    assert.deepEqual(await dialog.locator('.pliRow').evaluateAll((list) => list.map((e) => [e.classList.contains('off'), !!e.querySelector('img').getClientRects().length])), [[true, true], [false, true], [false, true], [false, true]], '그림 칸으로 놓이고 꺼 둔 것은 흐리다');
     assert.deepEqual(await audit(p), []);
     await shot(p, 'list-' + width);
-    // 하나씩 끄고 켜기 · 모두 끄고 켜기
-    await dialog.locator('.pliRow').nth(1).locator('input').click();
-    assert.equal(await dialog.locator('.pliCount').innerText(), '2개 고름');
-    assert.equal(await dialog.locator('#pliAll').evaluate(el => el.indeterminate), true);
-    await dialog.locator('.pliRow').nth(1).locator('input').click();
-    assert.equal(await dialog.locator('#pliAll').isChecked(), true);
-    await dialog.locator('#pliAll').click();
+    // 그림을 누르면 빠지고 다시 누르면 들어온다
+    await dialog.locator('.pliRow').nth(1).click();
+    assert.equal(await dialog.locator('#pliSave').innerText(), '2개로 트리 만들기');
+    for (const n of [2, 3]) await dialog.locator('.pliRow').nth(n).click();
     assert.equal(await dialog.locator('.pliRow input:checked').count(), 0);
     assert.equal(await dialog.locator('#pliSave').isDisabled(), true, '고른 것이 없으면 담지 않는다');
-    await dialog.locator('#pliAll').click();
+    for (const n of [1, 2, 3]) await dialog.locator('.pliRow').nth(n).click();
     assert.equal(await dialog.locator('.pliRow input:checked').count(), 3);
-    assert.equal(await dialog.locator('#pliSave').innerText(), '3개 담기');
+    assert.equal(await dialog.locator('#pliSave').innerText(), '3개로 트리 만들기');
     if (width === 1366) {
       await p.evaluate(() => LT.light('light')); assert.deepEqual(await audit(p), []); await shot(p, 'list-light'); await p.evaluate(() => LT.light('dark'));
     }
@@ -189,17 +184,13 @@ test('#3193 1,200개 목록: 앞의 1,000개만 보여 주고 나머지 200개�
   await s.paste(plUrl(LIST));
   await p.waitForFunction(() => PlaylistImport.state().view === 'preview');
   await p.waitForFunction(() => { const l = document.querySelector('#playlistImport .pliList'); return l && l.dataset.drawn === '1' && l.querySelectorAll('.pliRow').length === 1000; }, null, { timeout: 30000 });
-  assert.match(await dialog.innerText(), /한 트리에 1,000개까지 담을 수 있어요\. 앞의 1,000개만 보여 주고 나머지 200개는 담을 수 없어요\./);
+  assert.match(await dialog.innerText(), /재생목록에서 1000개 가져왔어 · 뒤의 200개는 아직 못 가져왔어/);
   assert.equal(await dialog.locator('.pliRow').count(), 1000, '1,000개까지');
   assert.equal(await dialog.locator('.pliRow input:checked').count(), 1000);
-  assert.equal(await dialog.locator('.pliCount').innerText(), '1000개 고름');
-  await dialog.locator('#pliAll').click();
-  assert.equal(await dialog.locator('.pliRow input:checked').count(), 0);
-  assert.equal(await dialog.locator('.pliCount').innerText(), '0개 고름');
-  await dialog.locator('#pliAll').click();
-  assert.equal(await dialog.locator('.pliRow input:checked').count(), 1000);
-  assert.equal(await dialog.locator('.pliCount').innerText(), '1000개 고름');
-  assert.equal(await dialog.locator('#pliSave').innerText(), '1000개 담기');
+  assert.equal(await dialog.locator('#pliSave').innerText(), '1000개로 트리 만들기');
+  await dialog.locator('.pliRow').first().click();
+  assert.equal(await dialog.locator('#pliSave').innerText(), '999개로 트리 만들기');
+  await dialog.locator('.pliRow').first().click();
   assert.equal(s.patches(), 0, '누르기 전에는 저장하지 않는다');
   await shot(p, 'limit-1000-1366');
   assert.deepEqual(await audit(p), []);
@@ -284,7 +275,7 @@ test('#3193 서로 다른 안내: 비공개·믹스·빈 목록·하루 한도 �
   });
   await s.openComposer();
   const seen = [];
-  for (const [id, want] of [['PLprivate00000000001', /비공개이거나 없는 유튜브 재생목록이에요\. 비공개 목록이라면 유튜브에서 '일부 공개'로 바꾼 뒤 다시 붙여 주세요\./], ['RDmix000000000000001', /믹스 목록은 담을 수 없어요\. 유튜브 재생목록 주소를 붙여 주세요\./], ['PLequota000000000001', /오늘은 유튜브 재생목록을 더 불러올 수 없어요/], ['PLEmpty0000000000001', /유튜브 재생목록에는 담을 영상이 없어요/], ['PLnone00000000000001', /유튜브 재생목록에 영상 2개가 있지만 지금은 읽을 수 없어요/]]) {
+  for (const [id, want] of [['PLprivate00000000001', /비공개 목록이야\. 유튜브에서 ‘일부 공개’로 바꾸면 돼/], ['RDmix000000000000001', /믹스 목록은 담을 수 없어요\. 유튜브 재생목록 주소를 붙여 주세요\./], ['PLequota000000000001', /오늘은 유튜브 재생목록을 더 불러올 수 없어요/], ['PLEmpty0000000000001', /유튜브 재생목록에는 담을 영상이 없어요/], ['PLnone00000000000001', /유튜브 재생목록에 영상 2개가 있지만 지금은 읽을 수 없어요/]]) {
     await p.locator('#address').fill(plUrl(id));
     await p.waitForFunction(() => ['fail', 'preview'].includes(PlaylistImport.state().view), null, { timeout: 10000 });
     const text = await dialog.innerText();
@@ -302,7 +293,7 @@ test('#3193 서로 다른 안내: 비공개·믹스·빈 목록·하루 한도 �
   // 읽지 못한 영상 수는 목록이 있을 때도 따로 알린다.
   await p.locator('#address').fill(plUrl('PLmixedcount00000001'));
   await p.waitForFunction(() => PlaylistImport.state().view === 'preview', null, { timeout: 10000 });
-  assert.match(await dialog.innerText(), /읽지 못한 영상 5개는 건너뛰었어요\./);
+  assert.match(await dialog.innerText(), /재생목록에서 1개 가져왔어 · 볼 수 없는 5개는 뺐어/);
   await shot(p, 'mixed-390');
   assert.deepEqual(await audit(p), []);
 });
@@ -318,11 +309,11 @@ test('#3193 있던 트리에 더하기: 고른 트리에 담고 되돌리면 원
   await s.openComposer();
   await s.paste(plUrl(LIST));
   await p.waitForFunction(() => PlaylistImport.state().view === 'preview');
-  const sel = dialog.locator('#pliTree');
-  assert.equal(await sel.locator('option').count(), 2, '새 트리 + 있던 트리');
-  const key = (await serverTrees(server))[0].id;
-  await sel.selectOption(key);
-  assert.equal(await dialog.locator('.pliName').isVisible(), false, '있던 트리는 이름을 묻지 않는다');
+  // 이름 칸에 있는 트리의 이름을 쓰면 거기에 이어 담는다. 단추 글이 바뀐다
+  assert.deepEqual(await dialog.locator('#pliTrees option').evaluateAll((list) => list.map((o) => o.value)), ['있던 트리']);
+  assert.equal(await dialog.locator('#pliSave').innerText(), '2개로 트리 만들기');
+  await dialog.locator('.pliName').fill('있던 트리');
+  assert.equal(await dialog.locator('#pliSave').innerText(), '2개 담기');
   await dialog.locator('#pliSave').click();
   await p.waitForFunction(() => PlaylistImport.state().view === 'done', null, { timeout: 20000 });
   let trees = (await server.workspace('subject-a')).doc.trees;
@@ -362,7 +353,7 @@ test('#3193 두 번 눌러도, 새로 고침 뒤에 다시 해도 같은 영상�
   assert.equal(await dlg.locator('.pliRow input:disabled').count(), 6, '이미 담은 영상은 꺼 둔다');
   assert.equal(await dlg.locator('.pliRow input:checked').count(), 0);
   assert.equal(await dlg.locator('#pliSave').isDisabled(), true);
-  assert.match(await dlg.innerText(), /담은 적 있어요/);
+  assert.match(await dlg.innerText(), /이미 담은 6개는 꺼 뒀어/);
   trees = (await server.workspace('subject-a')).doc.trees;
   assert.equal(trees.length, 1);
   assert.equal(new Set(trees[0].moments.map(m => m.id)).size, 6);
@@ -386,10 +377,9 @@ test('#3193 700개 있는 트리에 담기: 순간과 합쳐 1,000개까지만 �
   await s.paste(plUrl(LIST));
   await p.waitForFunction(() => PlaylistImport.state().view === 'preview');
   await p.waitForFunction(() => { const l = document.querySelector('#playlistImport .pliList'); return l && l.dataset.drawn === '1' && l.querySelectorAll('.pliRow').length === 350; }, null, { timeout: 30000 });
-  await dialog.locator('#pliTree').selectOption(key);
+  await dialog.locator('.pliName').fill('원래 트리');
   assert.match(await dialog.locator('.pliCap').innerText(), /이 트리에는 순간이 이미 700개 있어요\. 트리와 합쳐 1,000개까지라 300개까지 더 담을 수 있어요\./);
   assert.equal(await dialog.locator('.pliRow input:checked').count(), 300);
-  assert.equal(await dialog.locator('.pliCount').innerText(), '300개 고름');
   assert.equal(await dialog.locator('#pliSave').innerText(), '300개 담기');
   assert.deepEqual(await audit(p), []);
   await dialog.locator('#pliSave').click();
@@ -430,7 +420,7 @@ test('#3193 손님: 가입 창으로 잇고 붙인 주소가 남는다', opt, as
   await p.locator('#playlistImport[open]').waitFor({ timeout: 10000 });
   await p.waitForFunction(() => PlaylistImport.state().view === 'preview', null, { timeout: 10000 });
   assert.equal(await p.locator('#address').inputValue(), url);
-  assert.match(await p.locator('#playlistImport').innerText(), /손님 목록/);
+  assert.match(await p.locator('#playlistImport .pliName').inputValue(), /손님 목록/);
   assert.equal(called, 1);
   assert.deepEqual(g.errors, []);
 });

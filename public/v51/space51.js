@@ -180,7 +180,7 @@ const Space51=(()=>{
    const s=sheet(f.name,list,button('yes wide',T('doneChoosing'),()=>s.close()));s.addEventListener('close',()=>{keepFolders(folders().map(x=>x.id===f.id?{...x,keys:[...on]}:x));if(!page.hidden)draw()})
  }
  // ---------- 그날 다시(디자인 stamp.js): 다른 해의 오늘 → 없으면 앞뒤 사흘 → 없으면 서른 날 넘게 안 본 트리의 첫 순간. 셋까지, 없으면 줄도 없다 ----------
- const againRow=el('section','lane'),againBody=el('div'),fellHead=el('h2','jnHead'),fellGo=button('line small jnAll','',()=>void Ask51.look()),fellRow=el('div'),pals=el('div'),DAY=864e5,againTitle=el('h2');
+ const againRow=el('section','lane'),againBody=el('div'),fellHead=el('h2','jnHead'),fellGo=button('line small jnAll','',()=>record()),fellRow=el('div'),pals=el('div'),DAY=864e5,againTitle=el('h2');
  againRow.id='againRow';againBody.id='againBody';fellRow.id='jnRow';pals.id='pals';{const h=el('header');h.append(againTitle);againRow.append(h,againBody)}days.after(againRow,fellHead,fellRow,pals);againRow.hidden=fellHead.hidden=fellRow.hidden=pals.hidden=true;
  const say=m=>String(m.memo||'').split('\n')[0].trim()||m.note||'',p2=n=>String(n).padStart(2,'0');
  function stamp(m){
@@ -201,15 +201,20 @@ const Space51=(()=>{
    againTitle.textContent=T('thatDayAgain');againRow.hidden=!got.length;
    againBody.replaceChildren(...got.slice(0,3).map(({t,m})=>{const c=Card.moment(m,t,()=>go(t,m),{line:say(m)||m.videoTitle||''});c.classList.add('stamped');c.append(stamp(m));return c}))
  }
- // ---------- 내가 빠진 사람: 내가 담은 순간에서 센다. 누르면 AI 창의 통계가 그 사람으로 열린다 ----------
+ // ---------- 내가 빠진 사람: 내가 담은 순간에서 센다. 누르면 그 사람의 기록 창(journey.js)이 열린다. AI 창의 통계도 사람은 여기서 센 것을 쓴다 ----------
+ const record=(id='')=>void import('/v51/journey.js').then(async j=>{await j.ready;j.open(id)},()=>LT.toast(T('listLoadFailed'),[T('loadFailedRetry'),()=>record(id)]));
  const atOf=m=>when(m)||Date.now(),day0=t=>new Date(t).setHours(0,0,0,0);
  function kept(ts=Store.trees){const seen=new Set();return ts.flatMap(t=>t.moments.filter(m=>!m.out||m.memo).map(m=>({m,t,at:atOf(m),mine:true}))).filter(x=>{const k=x.m.id+' '+x.m.start;return !seen.has(k)&&seen.add(k)}).sort((a,b)=>a.at-b.at)}
  const span=l=>l.length?Math.round((day0(l.at(-1).at)-day0(l[0].at))/DAY)+1:0;
- const fell=id=>{const list=kept().filter(x=>Folks.hit(id,People.wide(x.m,x.t)));return {list,days:span(list)}};
+ const crowd=()=>{const by=new Map();for(const x of kept())for(const p of People.wide(x.m,x.t))by.set(p,(by.get(p)||0)+1);return [...by].sort((a,b)=>b[1]-a[1])};      // [[사람, 순간 수]] 많은 차례
+ function fell(id){
+   const list=kept().filter(x=>Folks.hit(id,People.wide(x.m,x.t))),feels=[0,0,0,0,0],by=new Map();
+   for(const x of list){const k=mood(x.m),d=day0(x.at);if(k<5)feels[k]++;by.set(d,[...(by.get(d)||[]),x])}
+   return {id,list,days:span(list),feels,by,peak:[...by].sort((a,b)=>b[1].length-a[1].length)[0],memos:list.filter(x=>x.m.memo).length}
+ }
  function people(){
-   const by=new Map();for(const x of kept())for(const p of People.wide(x.m,x.t))by.set(p,[...(by.get(p)||[]),x]);
-   const top=[...by].sort((a,b)=>b[1].length-a[1].length).slice(0,12);fellHead.replaceChildren(T('sp_fell'),fellGo);fellGo.textContent=T('hb_look');fellHead.hidden=fellRow.hidden=!top.length;
-   fellRow.replaceChildren(...top.map(([p])=>{const {list,days}=fell(p),b=button('jnFace','',()=>void Ask51.look(p));b.append(pic(list.at(-1).m),el('b','',People.call(p)),el('small','',T('sp_days',days)));return b}))
+   const top=crowd().slice(0,12);fellHead.replaceChildren(T('sp_fell'),fellGo);fellGo.textContent=T('hb_look');fellHead.hidden=fellRow.hidden=!top.length;
+   fellRow.replaceChildren(...top.map(([p])=>{const {list,days}=fell(p),b=button('jnFace','',()=>record(p));b.append(pic(list.at(-1).m),el('b','',People.call(p)),el('small','',T('sp_days',days)));return b}))
  }
  // ---------- 모으는 사람: 누르면 그 사람 화면. 못 읽으면 줄을 두지 않는다 ----------
  async function collected(mark){
@@ -281,5 +286,5 @@ const Space51=(()=>{
  Space.draw=land=>{shut();head();draw(land)};
  // 공유로 공개 상태가 바뀌면 나의 공간이 떠 있을 때 표시를 다시 읽는다.
  const seen=()=>{if(!page.hidden&&tab==='trees'&&!rack)void locks()};
- return {draw:Space.draw,seen,fell}
+ return {draw:Space.draw,seen,fell,crowd}
 })();

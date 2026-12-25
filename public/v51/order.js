@@ -29,7 +29,7 @@ const Order51=(()=>{
  const dot=k=>{const i=el('i');i.style.background=tints[k];return i};
 
  // ---------- 지금 순간의 날짜와 느낌, 보는 순서 단추(영상 아래 한 줄) ----------
- const row=el('div'),when=el('span','odDay'),feel=button('odChip','',()=>feels()),go=button('odChip','',()=>ways()),note=el('small','odNote');
+ const row=el('div'),when=el('i','odDay dayStamp'),feel=button('odChip','',()=>feels()),go=button('odChip','',()=>ways()),note=el('small','odNote');
  row.id='orderRow';feel.id='feelNow';go.id='orderGo';feel.type=go.type='button';note.setAttribute('role','status');row.append(when,feel,go,note);$('seeWords').after(row);
  let menu=null,from=null;
  function shut(back=false){if(!menu)return;const a=from;menu.remove();menu=null;from=null;a.setAttribute('aria-expanded','false');if(back)a.focus({preventScroll:true})}
@@ -81,10 +81,18 @@ const Order51=(()=>{
   const t=TreePage.tree,m=TreePage.now;if(!own(t)||!m)return;const cur=mood(m);
   pop(feel,T('feelPick'),glyphs.map((g,k)=>choice(feelName(k),k===cur,()=>TreePage.feel(m.momentKey,k===cur?'':g),k)))
  }
+ // 담은 날은 비스듬한 빨간 도장으로 찍힌다. 막 담은 순간이면 한 번 쿵(확정 디자인 v7.12 stamp.js).
+ const inked=new Set(),short=ms=>{const d=new Date(ms),z=n=>String(n).padStart(2,'0');return String(d.getFullYear()).slice(2)+'.'+z(d.getMonth()+1)+'.'+z(d.getDate())};
+ // 날짜를 고르지 않고 오늘 더 담은 순간은 서버가 적어 둔 담은 때(put)로 찍는다. 이 때는 주인에게만 온다.
+ function stamp(t,m){
+  const at=m.at||(typeof Newly==='object'&&Newly.of(t).includes(t.moments.indexOf(m))?m.put:0);when.hidden=!at;if(when.hidden)return;
+  when.replaceChildren(el('b','',T('thatDay')),el('span','',short(at)));when.setAttribute('role','img');when.title=when.ariaLabel=T('thatDay')+' · '+day(at);
+  if(Date.now()-Math.max(at,m.put||0)<20000&&!inked.has(m.momentKey)&&!reduced()){when.classList.remove('thud');void when.offsetWidth;when.classList.add('thud')}inked.add(m.momentKey)
+ }
  function paint(t,m,tried){
   const k=mood(m),mine=own(t),w=way(t),some=able(t);
   if(from&&!menu?.isConnected)shut();
-  when.textContent=day(m.at);when.hidden=!m.at;
+  stamp(t,m);
   feel.hidden=!mine&&k===NONE;feel.disabled=!mine;feel.classList.toggle('none',k===NONE);
   feel.replaceChildren(...(k<NONE?[dot(k),feelName(k)]:[T('feelPick')]));feel.ariaLabel=mine?LT.list(T('feelPick'),k<NONE?feelName(k):''):feelName(k);
   if(mine&&wide())feel.insertAdjacentHTML('beforeend',TreeWide.DOWN);
