@@ -35,6 +35,6 @@ const Sound=(()=>{
  }
  const wave=e=>{if(!armed||reduced())return;if(e.movementX||e.movementY)api.drop(Math.hypot(e.movementX||0,e.movementY||0),e.clientX)};
  $('treePage')?.addEventListener('pointermove',wave,{passive:true});
- $('cheerSky')?.addEventListener('pointermove',wave,{passive:true});
+ $('cheerSky')?.addEventListener('pointermove',e=>{if(typeof Cheer==='undefined'||!Cheer.wide)wave(e)},{passive:true});      // 넓은 화면의 축하는 제 소리 단추를 따른다(cheer.js)
  return api
 })();

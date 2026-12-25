@@ -53,6 +53,8 @@
 <link rel="stylesheet" href="/v51/reel51.css">
 <link rel="stylesheet" href="/v51/shapes51.css">
 <link rel="stylesheet" href="/v51/pages.css">
+<link rel="stylesheet" href="/v51/road51.css" media="(min-width:761px) and (min-height:551px)">
+<link rel="stylesheet" href="/v51/cheer51.css" media="(min-width:761px)">
 <script>try{const t=localStorage.getItem('lt72.theme');if(t)document.documentElement.dataset.theme=t}catch{}</script>
 
 </head>
@@ -222,7 +224,7 @@
   <i id="punch" hidden></i><i id="pause" hidden></i>
 </div>
 
-<dialog id="cheer"><button class="x" data-shut aria-label="닫기" data-tl="close"></button><nav id="cheerSteps" aria-label="감정의 길" data-tl="cheerStepsLabel"></nav><canvas id="cheerSky" tabindex="-1"></canvas><strong id="cheerLine"></strong><button class="yes big" id="cheerSend" data-t="send">보내기</button></dialog>
+<dialog id="cheer"><button class="x" data-shut aria-label="닫기" data-tl="close"></button><button type="button" id="cheerFx" hidden></button><nav id="cheerSteps" aria-label="감정의 길" data-tl="cheerStepsLabel"></nav><canvas id="cheerSky" tabindex="-1"></canvas><strong id="cheerLine"></strong><p id="cheerTip" data-t="cheerTip" hidden>동그라미를 누르면 그 순간이 나와요</p><button class="yes big" id="cheerSend" data-t="send">보내기</button></dialog>
 
 <dialog id="share"><button class="x" data-shut aria-label="닫기" data-tl="close"></button><strong id="shareName"></strong>
   <div id="shareView"><img id="sharePic" alt=""></div>

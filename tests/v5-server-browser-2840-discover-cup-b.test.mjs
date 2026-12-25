@@ -225,9 +225,13 @@ test('#3063 M4b /v51/ 비공개: 메모를 공개하지 않은 트리를 남·�
     // #3063 남의 트리에서도 해 본다: 보드 도구는 보이지만, 날 정하기 · 느낌 고르기 · 메모 쓰기는 주인만이다.
     assert.deepEqual([seen.board.tools > 0, seen.board.own, seen.calendar.own, seen.path.own], [true, 0, 0, 0], who + ': 보드 도구는 있고 주인만의 칸은 없다');
     assert.deepEqual([seen.board.bg, seen.board.ties], ['rgb(216, 232, 246)', 1], who + ': 바탕과 실은 보인다(까닭만 없음)');
-    assert.match(seen.calendar.dday, v.p.viewportSize().width > 760 ? /사랑에 빠진 지 \d+일/ : /^D\+\d+$/); assert.equal(seen.path.walk, '이 길 따라 걷기');
-    await v.p.locator('.roadWalk').click(); await v.p.waitForTimeout(150);
-    assert.deepEqual([await v.p.evaluate(() => TreePage.at), await v.p.locator('.roadWalk').textContent()], [0, '이어 걷기'], who + ': 따라 걷기');
+    assert.match(seen.calendar.dday, v.p.viewportSize().width > 760 ? /사랑에 빠진 지 \d+일/ : /^D\+\d+$/); if (v.p.viewportSize().width > 760) {      // #3213 컴퓨터 화면: [감정길 걷기] 하나. 전체 보기로 커져 걷고, 어디까지 걸었는지 이 기기에만 남는다
+      await v.p.locator('.roadGo').click(); await v.p.waitForFunction(() => document.getElementById('treePage').classList.contains('bigStage') && !!document.querySelector('.roadPal'), null, { timeout: 6000 });
+      assert.deepEqual(await v.p.evaluate(() => [TreePage.playing, Object.values(JSON.parse(localStorage.getItem('lt72.walks') || '{}'))]), [false, [1]], who + ': 감정길 걷기'); await v.p.locator('.roadGo').click(); await v.p.locator('#seeBig').click(); await v.p.waitForTimeout(150);
+    } else {
+      assert.equal(seen.path.walk, '이 길 따라 걷기'); await v.p.locator('.roadWalk').click(); await v.p.waitForTimeout(150);
+      assert.deepEqual([await v.p.evaluate(() => TreePage.at), await v.p.locator('.roadWalk').textContent()], [0, '이어 걷기'], who + ': 따라 걷기');
+    }
     // 해 보기: 나만 보이고 저장되지 않는다고 적혀 있고, 저장 요청이 없으며, 도구를 하나씩 열어도 주인이 가린 것이 드러나지 않고, 다시 열면 원래대로다.
     const wrote = [], shape = v.p.locator('#treeShape'), all = () => v.p.evaluate(() => { const text = (r) => r.innerHTML + [...r.querySelectorAll('textarea,input')].map((e) => e.value).join(' ') + [...r.querySelectorAll('*')].map((e) => e.shadowRoot ? text(e.shadowRoot) : '').join(''); return text(document.body) + JSON.stringify(TreePage.tree); });
     v.p.on('request', (r) => { if (!['GET', 'HEAD'].includes(r.method()) && new URL(r.url()).origin === server.origin) wrote.push(r.method() + ' ' + new URL(r.url()).pathname); });

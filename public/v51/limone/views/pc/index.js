@@ -2,3 +2,4 @@
 export {draw as calendar} from './calendar.js';
 export {draw as lp} from './lp.js';
 export {draw as book} from './book.js';
+export {draw as path} from './path.js';

@@ -559,7 +559,8 @@ test('#3063 5.1 달력·메모 한 줄·서른 순간: 일째와 그날 첫 영�
   await p.waitForTimeout(200);
   await p.locator('#seeCount').click();
   await p.waitForTimeout(250);
-  assert.equal(await p.evaluate(() => document.getElementById('cheer').open), false, '두 순간 트리: 눌러도 축하가 열리지 않는다');
+  assert.deepEqual(await p.evaluate(() => [document.getElementById('cheer').open, [...document.querySelectorAll('#cheerSteps button')].map((b) => b.disabled)]), [true, [false, false, true, true]], '두 순간 트리: 컴퓨터 화면에서는 그 수만큼의 단계까지 열린다(#3213)');
+  await p.keyboard.press('Escape');
   const thirtyKey = await p.evaluate(async (VIDEO) => {
     const ms = Array.from({ length: 31 }, (_, i) => ({ momentKey: 'thirty-m-' + String(i + 1).padStart(2, '0'), id: VIDEO, start: 1 + i, hit: 2 + i, end: 5 + i, whole: false, out: false, note: '순간 ' + (i + 1), memo: '', shape: '하트', vertical: false, videoTitle: '영상 ' + (i + 1) }));
     return (await account.save({ name: '서른 하나', skin: 'mind', moments: ms })).key;

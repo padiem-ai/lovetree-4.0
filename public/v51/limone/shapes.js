@@ -63,6 +63,7 @@ for(const [id,name] of Object.entries(NAMES))SHAPES[id]={name,stage:STAGES.inclu
  at.was=was
 }};
 registerPath();      // #3063 M4b: 감정이 변해 가는 길(/v5/ 의 길을 덮는다)
+{const road=SHAPES.path,small=road.draw;road.draw=(host,tree,o)=>(pc&&WIDE.matches?pcViews.path:small)(host,tree,o)}      // #3213: 넓은 화면의 감정길은 views/pc/path.js
 // [모양 바꾸기] 차례: 디자인 v6.17 처럼 벚꽃 나무 · 별밤을 맨 앞에. 새 트리의 기본 모양은 그대로다(shapeOf 기본값 love).
 {const first=['blossom','starry'],all=Object.entries(SHAPES);for(const [k] of all)delete SHAPES[k];for(const [k,v] of [...all.filter(([k])=>first.includes(k)),...all.filter(([k])=>!first.includes(k))])SHAPES[k]=v}
 TreePage.repaint();
