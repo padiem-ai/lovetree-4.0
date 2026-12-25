@@ -96,6 +96,7 @@ test('#1611 화면별 선택 수는 줄이고 공통 잡(A~E)만 모든 화면�
     // #2817: 긴 잡 넷을 나눠 새 잡 넷이 늘었다 — 공통 E가 모든 화면 선택에 +1,
     // shell-b(트리 드롭다운·인증: board·book·shelf·map·shell 소유)가 보드·책·서재·지도에 +1,
     // book-b(책 한 장 보기: book·shelf 소유)가 책·서재에 +1. 첫 화면은 +1(공통 E)만 는다.
+    // 지도 도구 줄 잡을 둘로 나눠 screen-map-c가 늘었다 — 옮긴 시험이 모두 지도 소유라 지도 선택만 +1(18→19)이다.
     ['src/views/orbit.js',11],
     ['public/v41/views/board/board.js',20],
     // #2608: 영어 화면 한글 잔존 시험(책·서재 소유)이 서재 잡에 들어가 책 파일 변경에도 서재 잡이 따라 선택된다(+1).
@@ -103,13 +104,13 @@ test('#1611 화면별 선택 수는 줄이고 공통 잡(A~E)만 모든 화면�
     // #2562: 영어 넘침 시험은 보드 잡에서 서재까지 재므로 서재 파일 변경에도 보드 잡이 따라 선택된다(+1). 소유표 등록과 함께 맞춘다.
     // 2026-12-12: 첫 화면 952 시험에서 나눈 순간 목록·상세 시험(서재 소유 포함)이 screen-home-detail에 있어 서재 변경에도 그 잡이 따라 선택된다(+1, 나누기 전 screen-home이 하던 일).
     ['public/v41/views/shelf/shelf-views.mjs',17],
-    ['public/v41/views/network/network.js',18],
-    ['public/v41/views/network/network-render.js',18],
-    ['public/v41/views/network/network-layout.js',18],
-    ['public/v41/views/network/network-detail.js',18],
-    ['public/v41/views/network/network-selection.js',18],
-    ['public/v41/views/network/network-input.js',18],
-    ['public/v41/views/network/network-playback.js',18],
+    ['public/v41/views/network/network.js',19],
+    ['public/v41/views/network/network-render.js',19],
+    ['public/v41/views/network/network-layout.js',19],
+    ['public/v41/views/network/network-detail.js',19],
+    ['public/v41/views/network/network-selection.js',19],
+    ['public/v41/views/network/network-input.js',19],
+    ['public/v41/views/network/network-playback.js',19],
     ['public/v41/shell.css',SELECTABLE_JOBS.length],
     ['docs/a.md',0]
   ];

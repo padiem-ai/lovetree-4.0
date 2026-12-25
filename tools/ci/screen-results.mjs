@@ -37,7 +37,9 @@ export function checkScreenResults(needs = {}, { readyPr = false, eventName = ''
       (changed === 'true' && !selected.length) ||
       selected.some(j => !SELECTABLE_JOBS.includes(j))) failures.push('invalid screen selection');
   // A changed screen cannot silently skip either dedicated common owner job.
-  if (changed === 'true' && jobs !== 'all')
+  // 판정이 'tests'(서버·함수·도우미·도구·문서처럼 시험 쪽에서만 읽는 파일로 고름)일 때만 공통 잡이 빠져도 된다 — 고른 공통 잡은 아래에서 성공을 본다.
+  // 값이 없거나 다른 값이면 전처럼 공통 잡이 모두 있어야 한다.
+  if (changed === 'true' && jobs !== 'all' && gate?.outputs?.common !== 'tests')
     for (const name of SELECTABLE_JOBS.filter(j => j.startsWith('screen-common-')))
       if (!selected.includes(name)) failures.push(name + ': common job missing from selection');
   // Fail closed on any unknown job, even success/skipped: a stale renamed job
