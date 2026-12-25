@@ -1,6 +1,6 @@
 // 러브트리 5 서버 연결 화면 시험(tests/v5-server-browser-2840*.test.mjs)을 묶음으로 나눈다.
 // 워크플로(.github/workflows/v5-server-2840.yml)는 시험 파일 이름을 적지 않고 묶음 번호만 넘긴다.
-// 그래서 새 시험 파일을 더하는 PR 은 워크플로도 아래 표도 고치지 않는다(여러 PR 이 같은 줄을 고쳐 겹치던 것을 없앤다).
+// 그래서 새 시험 파일을 더하는 PR 은 워크플로도 아래 표도 고치지 않는다(여러 PR 이 같은 줄을 고쳐 겹치지 않게 한다).
 //   node tools/ci/v5-batches.mjs <번호>            그 묶음이 돌릴 시험 파일(한 줄, 띄어 적음)
 //   node tools/ci/v5-batches.mjs took <번호> <초>   걸린 시간을 검사 요약에 적는다. 4분을 넘으면 알린다(한도 5분은 워크플로에 그대로 있다)
 //   node tools/ci/v5-batches.mjs list              묶음마다 파일과 어림 초(표를 손볼 때 본다)
