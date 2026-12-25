@@ -183,7 +183,7 @@ function cutView(E, sid) {
       side.appendChild(ur); side.appendChild(res); }
     var sr = el('div', 'saverow'); sr.appendChild(saveBtn); sr.appendChild(mark); sr.appendChild(go); side.appendChild(sr); paint(); }
 
-  saveBtn.onclick = function () { saveBtn.disabled = true; hooks.save(E).then(function (j) { mark.hidden = false; mark.className = 'mark ' + (j.ok ? 'ok' : 'no'); mark.textContent = j.ok ? '✓' : '✕'; mark.setAttribute('aria-label', T(j.ok ? 'cr_saved' : 'ct_failed')); if (j.ok) setDirty(false); else saveBtn.disabled = false; })
+  saveBtn.onclick = function () { saveBtn.disabled = true; hooks.save(E).then(function (j) { mark.hidden = false; mark.className = 'mark ' + (j.ok ? 'ok' : 'no'); mark.textContent = j.ok ? '✓' : '✕'; mark.setAttribute('aria-label', T(j.ok ? 'cr_saved' : 'ct_failed')); if (j.ok) setDirty(false); saveBtn.disabled = !DIRTY; })
     .catch(function () { mark.hidden = false; mark.className = 'mark no'; mark.textContent = '✕'; saveBtn.disabled = false; }); };
   tlr.appendChild(mkBar('full')); tlr.appendChild(tlen); tl.appendChild(tlr); tl.appendChild(mkBar('zoom'));
   bars.full.el.title = T('ct_full'); bars.zoom.el.title = T('ct_zoom');
