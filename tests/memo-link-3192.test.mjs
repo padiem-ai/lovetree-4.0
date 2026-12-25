@@ -31,8 +31,8 @@ function plant() {
   return { ...tree, title: '공개 트리' };
 }
 
-async function setUp(t) {
-  const handles = { 'subject-a': 'tester_a', 'subject-b': 'tester_b', 'subject-c': 'tester_c' };
+async function setUp(t, moreHandles = {}) {
+  const handles = { 'subject-a': 'tester_a', 'subject-b': 'tester_b', 'subject-c': 'tester_c', ...moreHandles };
   const server = await startV5Server({ root: ROOT + 'public', handles, realFeed: true });
   t.after(() => server.close());
   const tree = plant(), ids = tree.moments.map((m) => m.id), writer = createWorkspaceService({ repo: server.repo, productId: P });
@@ -362,4 +362,36 @@ test('#3135 탈퇴 대기인 회원이 남에게 남긴 것: 내 소식의 줄 �
   assert.deepEqual(backA.map((line) => [line[0], line[1], line[2]]), [['comment', 3, 'tester_b'], ['follow', 1, 'tester_b'], ['heart', 1, 'tester_b']], '댓글 줄은 댓글 둘과 답글 하나');
   assert.deepEqual(backD, [['reply', 1, 'tester_b', '떠나는 사람의 답글']]);
   assert.deepEqual({ talks: await talks(), counts: await counts(), follows: await follows() }, { talks: before.talks, counts: before.counts, follows: before.follows }, '취소하면 처음과 같다');
+});
+
+test('#3135 정지 · 영구 정지 · 강제 탈퇴 중인 회원은 내 팔로우 목록에서 빠지고 풀리면 돌아오며, 러비 목록의 팔로워 수는 사람 화면의 팔로워 수와 같다', async (t) => {
+  const ctx = await setUp(t, { 'subject-d': 'tester_d', 'subject-e': 'tester_e' }), { server, ask } = ctx;
+  await seedCreations(ctx);   // b 가 a 를 팔로우한다
+  // e 도 a 를 팔로우하고, a 는 b 를 맞팔로우한다. g 는 공개 아이디가 없는 팔로워다(목록에 나오지 않으니 수에도 세지 않는다).
+  for (const [who, handle] of [['subject-e', 'tester_a'], ['subject-a', 'tester_b']]) assert.ok((await ask(who, '/api/community/follows/' + handle, { method: 'PUT' })).status < 300, who);
+  server.followRepo.seed({ productId: P, followerSubjectId: 'subject-g', followeeSubjectId: 'subject-a' });
+  const read = async (who, path) => { const got = await ask(who, path); assert.equal(got.status, 200, path + ' ' + got.text.slice(0, 120)); assert.equal(got.text.includes('subject-'), false, path + ': 내부 번호는 싣지 않는다'); return got.json; };
+  const look = async () => {
+    const out = { mine: (await read('subject-a', '/api/community/me/follows')).items.map((item) => item.handle).sort(), page: {}, list: {} };
+    // 사람 화면의 팔로워 수와 목록: 손님 · 다른 회원 · 팔로우한 회원
+    for (const who of [null, 'subject-d', 'subject-e']) { const person = (await read(who, '/api/public/people/tester_a')).person; out.page[who || '손님'] = [person.followerCount, [...person.followers].sort()]; }
+    // 러비 목록의 팔로워 수(회원에게만 준다)
+    for (const who of ['subject-d', 'subject-e']) out.list[who] = (await read(who, '/api/v5/lovees')).lovees.find((row) => row.handle === 'tester_a')?.followers;
+    // 차단한 사이(a 가 c 를 차단했다): 사람 화면도 러비 목록도 a 를 주지 않는다.
+    out.blocked = [(await ask('subject-c', '/api/public/people/tester_a')).status, (await read('subject-c', '/api/v5/lovees')).lovees.some((row) => row.handle === 'tester_a')];
+    return out;
+  };
+  const both = [2, ['tester_b', 'tester_e']], one = [1, ['tester_e']];
+  const shown = { mine: ['tester_b'], page: { 손님: both, 'subject-d': both, 'subject-e': both }, list: { 'subject-d': 2, 'subject-e': 2 }, blocked: [404, false] };
+  const hidden = { mine: [], page: { 손님: one, 'subject-d': one, 'subject-e': one }, list: { 'subject-d': 1, 'subject-e': 1 }, blocked: [404, false] };
+  const apply = (kind, endsAt = null) => server.communityRepo.applySanction({ productId: P, subjectId: 'subject-b', kind, reason: '시험', endsAt, actorSubjectId: 'admin', at: new Date().toISOString() });
+  const soon = () => new Date(Date.now() + 86400000).toISOString();
+  assert.deepEqual(await look(), shown, '처음: 공개 아이디가 없는 팔로워는 어느 수에도 세지 않는다');
+  await apply('warn'); assert.deepEqual(await look(), shown, '경고는 가리지 않는다');
+  for (const [kind, endsAt] of [['suspend', soon()], ['suspend_permanent', null], ['force_withdraw', null]]) {
+    await apply('lift'); await apply(kind, endsAt);
+    assert.deepEqual(await look(), hidden, kind);
+  }
+  await apply('lift');
+  assert.deepEqual(await look(), shown, '풀리면 처음과 같다');
 });
