@@ -60,17 +60,18 @@ async function rootDocument() {
 }
 
 // 루트 문서에 심긴 판 고르기 스크립트를 그대로 돌린다. 어디로 보냈는지(보내지 않았으면 빈 배열)를 돌려준다.
-async function rootSwitch({ hash = '', search = '', ver = '', login41 = '' } = {}) {
+async function rootSwitch({ hash = '', search = '', ver = '', login41 = '', lang = 'ko-KR', saved = '' } = {}) {
   const html = await rootDocument();
   assert.ok(html.includes('lt72.ver'), '루트 문서에 판 고르기 스크립트가 있다');
   const script = /<script>(\(function\(\)\{try\{[\s\S]*?)<\/script>/.exec(html)?.[1];
   assert.ok(script, '판 고르기 스크립트를 꺼낸다');
   const moved = [];
-  const local = new Map(ver ? [['lt72.ver', ver]] : []);
+  const local = new Map([...(ver ? [['lt72.ver', ver]] : []), ...(saved ? [['lt72.lang', saved]] : [])]);
   const session = new Map(login41 ? [['lt72.login41', login41]] : []);
   vm.runInNewContext(script, {
     location: { hash, search, replace: (to) => moved.push(to) },
     URLSearchParams,
+    navigator: { language: lang },
     localStorage: { getItem: (key) => (local.has(key) ? local.get(key) : null) },
     sessionStorage: {
       getItem: (key) => (session.has(key) ? session.get(key) : null),
@@ -87,6 +88,21 @@ test('루트(/)는 4.1 문서를 열고, 판을 고른 기억이 있고 해시 �
   assert.deepEqual(await rootSwitch({ ver: '51', search: '?lang=en' }), ['/v51/?lang=en'], 'lang 만 있으면 판을 고른다');
   assert.deepEqual(await rootSwitch({ ver: '51', search: '?p=pack1' }), [], 'lang 말고 다른 값이 있으면 옮기지 않는다');
   assert.deepEqual(await rootSwitch({ ver: '51', login41: '1' }), [], '4.1 에서 로그인하고 돌아온 길은 이어 간다');
+});
+
+test('고른 판이 없으면 첫 주소는 5.1 을 연다. 한국어가 아니면 4.1 에 두고, 옛 주소와 4.1 을 고른 사람은 그대로다', async () => {
+  assert.deepEqual(await rootSwitch(), ['/v51/'], '고른 적 없는 한국어 브라우저는 5.1');
+  assert.deepEqual(await rootSwitch({ search: '?lang=ko', lang: 'en-US' }), ['/v51/?lang=ko'], '주소의 언어가 먼저다');
+  assert.deepEqual(await rootSwitch({ saved: 'ko', lang: 'en-US' }), ['/v51/'], '저장한 언어가 브라우저 언어보다 먼저다');
+  assert.deepEqual(await rootSwitch({ lang: 'en-US' }), [], '영어 브라우저는 4.1');
+  assert.deepEqual(await rootSwitch({ saved: 'ja' }), [], '일본어를 고른 사람은 4.1');
+  assert.deepEqual(await rootSwitch({ search: '?lang=th' }), [], '태국어 주소는 4.1');
+  assert.deepEqual(await rootSwitch({ ver: '51', lang: 'en-US' }), ['/v51/'], '직접 5.1 을 고른 사람은 언어와 상관없이 5.1');
+  assert.deepEqual(await rootSwitch({ ver: '41' }), [], '4.1 을 고른 사람은 4.1');
+  assert.deepEqual(await rootSwitch({ login41: '1' }), [], '4.1 에서 로그인하고 돌아온 길은 4.1');
+  assert.deepEqual(await rootSwitch({ search: '?p=pack1' }), [], 'lang 말고 다른 값이 있으면 옮기지 않는다');
+  for (const hash of ['#share/LtShareId1234567890ab/book', '#visit/LtShareId1234567890ab/tree', '#u/tree_keeper', '#my/tree?tree=t1&moment=m1'])
+    assert.deepEqual(await rootSwitch({ hash }), [], hash + ' 는 4.1 에서 열린다');
 });
 
 test('이미 나눈 4.1 공유·방문·사람 주소는 루트에 판 기억이 있어도 4.1 에서 열린다', async () => {
