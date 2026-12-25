@@ -5,6 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { startV5Server, SITE, REQUIRE, VIDEO, device, page, serverTrees } from './helpers/v5-server-2840.mjs';
 import { launchBrowser, skip } from './helpers/v5-server-2840-browser.mjs';
+import { tapPlay } from './helpers/v5-server-2840-tree.mjs';
 
 const opt = { skip: REQUIRE ? false : skip, timeout: 120000 };
 const SHOTS = process.env.LT_PL_SHOTS || '';
@@ -727,7 +728,7 @@ test('#3193·#3181 재생목록으로 담은 트리: 재생기 하나를 미리 
   await p.waitForFunction(() => TreePage.tree?.moments.length === 3 && makePlayer.hot.ready, null, { timeout: 20000 });
   const live = () => p.evaluate(() => { const on = window.__yt.players.filter(x => !x.destroyed); return { live: on.length, made: window.__yt.players.length, slot: on.filter(x => document.getElementById('seeSlot').contains(x.iframe)).length }; });
   const before = await live(); assert.deepEqual([before.live, before.slot], [1, 0], '트는 자리 밖에 하나만 준비한다');
-  await p.click('#seePlay'); await p.waitForFunction(() => TreePage.playing);
+  await tapPlay(p); await p.waitForFunction(() => TreePage.playing);
   assert.deepEqual(await live(), { live: 1, made: before.made, slot: 1 }, '새로 만들지 않고 준비한 재생기로 나온다');
   await p.evaluate(() => LT.go('/space')); await p.waitForFunction(() => document.getElementById('treePage').hidden && window.__yt.players.every(x => x.destroyed || !x.iframe?.isConnected));
   assert.equal(await p.evaluate(() => makePlayer.hot.id + document.getElementById('seeSlot').childElementCount), '0');
