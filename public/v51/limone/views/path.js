@@ -8,7 +8,7 @@ export function register(){
  const short=k=>k?k.slice(2).replaceAll('-','.'):'';
  const rest=(a,b)=>{const [y1,m1,d1]=a.split('-').map(Number),[y2,m2,d2]=b.split('-').map(Number),all=(y2-y1)*12+m2-m1-(d2<d1?1:0),y=Math.floor(all/12),m=all%12;return y&&m?T('restYM',{y,m}):y?T('restY',y):T('restM',Math.max(1,m))};
  const {mood,tints,glyphs,feelName,theme}=Feel51,n1=v=>v.toFixed(1);
- SHAPES.path={name:T('pathView'),draw(host,tree,o){
+ SHAPES.path={name:T(Lang.now==='ko'?'path51':'pathView'),draw(host,tree,o){
   if(host.lifting)return;      // 들고 있는 동안에는 다시 그리지 않는다
   const items=tree.items,n=items.length,wide=o.mode==='full',W=host.clientWidth,sign=[tree.key,n].join(' ');
   if(host.pathSign!==sign){host.pathSign=sign;host.pathTop=null}

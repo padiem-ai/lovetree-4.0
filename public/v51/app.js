@@ -119,7 +119,7 @@ const LT=(()=>{
  // 대문 · 놀이 해 보기 · 예시 트리(러브트리 추천) · 받은 공유 링크(/tree)는 손님도 열린다.
  // #3063 M2: 5.1 은 /moments(검색 포함) · /reel · /trees 도 같은 잠금을 탄다. 검색(/find)·순위·쇼츠도 미리 적어 둔다.
  const LOCK=['/moments','/reel','/shorts','/rank','/trees','/lovees','/find','/lovee','/space'];
- const locked=()=>!Store.nick&&(LOCK.includes(route())||route().startsWith('/p/'));
+ const locked=()=>!Store.nick&&LOCK.includes(route());      // 사람 화면(/p/이름)은 디자인대로 손님도 본다(#3213)
  // #3063: 손님이 나의 공간이나 러비 한 명을 누르면 가입 창을 띄우고, 들어온 뒤 그 화면을 연다.
  const joinTo=path=>join({next:path,run:async()=>({path})});
  function go(path,opt){history.pushState({inside:true,...(opt?.from?{from:opt.from}:{})},'',at(path));show(opt)}
@@ -145,7 +145,7 @@ const LT=(()=>{
    if(route()==='/new'&&!Store.draft()||route()==='/result'&&!Store.result()&&!playView||!Store.nick&&!open()&&route()!=='/'||route()==='/mix'&&!Store.trees.length)
      history.replaceState(null,'',base()+'/');
    // #3063 대문: 5.1 의 손님 첫 화면('/')은 대문이다. 머리줄(#homeTop)은 그대로 두고 그 아래에 앉힌다(front.css).
-   const now=place(),front=now==='home'&&!Store.nick,door=front||now==='door'||!Store.nick&&now!=='tree'&&now!=='reel'&&now!=='story'&&now!=='plays';
+   const now=place(),front=now==='home'&&!Store.nick,door=front||now==='door'||!Store.nick&&now!=='tree'&&now!=='reel'&&now!=='story'&&now!=='plays'&&now!=='person';
    document.title='LoveTree';
    $('door').hidden=!door;$('door').classList.toggle('front',front);$('myhome').hidden=door&&!front;$('myhome').classList.toggle('guest',!Store.nick);
    $('flow').hidden=now!=='home'||front;$('space').hidden=now!=='space';$('treePage').hidden=now!=='tree';$('reel').hidden=now!=='reel';$('moments').hidden=now!=='moments';
