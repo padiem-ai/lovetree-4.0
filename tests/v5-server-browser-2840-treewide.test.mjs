@@ -114,7 +114,7 @@ test('#3213 40 · 폭: 모양 고르기 창은 단추 아래 오른쪽에 붙고
     assert.deepEqual(m, { n: 17, last: '감정길', film: false, right: true, below: true, inside: true }, w + ' 모양 고르기'); await p.keyboard.press('Escape');
     if (h > 500) for (const q of ['#treeTop', '#see', '#seeTop', '.feelBar']) await clean51(dev, w + ' ' + q, q);
   }
-  const old = async () => p.evaluate(() => ({ order: [...document.getElementById('see').children].map((e) => e.id).filter((x) => ['seeStage', 'seg', 'strip', 'say', 'seeFoot'].includes(x)), row: [...document.getElementById('orderRow').children].map((e) => e.id || e.className).slice(0, 3), tabs: [...document.querySelectorAll('#say .swap button')].map((b) => b.textContent), shape: document.getElementById('seeShape').textContent }));
+  const old = async () => p.evaluate(() => ({ order: [...document.getElementById('see').children].map((e) => e.id).filter((x) => ['seeStage', 'seg', 'strip', 'say', 'seeFoot'].includes(x)), row: [...document.getElementById('orderRow').children].map((e) => e.id || e.classList[0]).filter((x) => x !== 'putToday').slice(0, 3), tabs: [...document.querySelectorAll('#say .swap button')].map((b) => b.textContent), shape: document.getElementById('seeShape').textContent }));
   for (const w of [390, 760]) {
     await p.setViewportSize({ width: w, height: 844 }); await p.waitForTimeout(150);
     assert.deepEqual(await old(), { order: ['seeStage', 'seg', 'seeFoot', 'strip', 'say'], row: ['odDay', 'feelNow', 'orderGo'], tabs: ['메모', '댓글 흘려보내기'], shape: '보기 바꾸기' }, w + ' 폭이 바뀌면 제자리로');

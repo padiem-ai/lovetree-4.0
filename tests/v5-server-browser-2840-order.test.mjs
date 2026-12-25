@@ -73,7 +73,7 @@ test('#3063 보는 순서: 날짜순 · 느낌끼리로 넘겨도 저장된 차�
     await choose(p, '느낌끼리'); await p.evaluate((k) => TreePage.show(k), id(1)); assert.deepEqual(await walk(p, 5), BY_FEEL, width + ' 느낌끼리, 고르지 않은 순간은 맨 뒤');
     if (SHOTS) await p.screenshot({ path: SHOTS + '/order-' + width + '.png' });
     const hits = await p.evaluate(auditHitOwners, { within: width > 760 ? '#seeFoot' : '#orderRow' }); assert.deepEqual([hits.count > 0, hits.small, hits.misses], [true, [], []], width + ' 누름 칸');
-    assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.getElementById('seeLine').getBoundingClientRect().width > 60), width + ' 넘침과 이름 칸');
+    assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth && (() => { const n = document.getElementById('seeLine'); return innerWidth > 760 ? document.getElementById('seeWords').getBoundingClientRect().width > 200 && n.scrollWidth <= n.clientWidth + 1 : n.getBoundingClientRect().width > 60; })()), width + ' 넘침과 이름 칸');
   }
   assert.deepEqual(await saved(server), base, '보는 순서만으로는 저장된 차례가 바뀌지 않는다');
   // 고른 보는 순서는 다시 열어도 남는다
