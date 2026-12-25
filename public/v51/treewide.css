@@ -14,10 +14,10 @@
 #treePage #treeTop :is(#treeBack,#nameGo,#treeCare,.sfTree,.small),#treePage #treeTop #treeWho button{position:relative;min-width:0;min-height:0}
 #treePage:not(.held,.bigStage,.scened) #treeTop:not(:has(#treePlant:not([hidden]))) #treeBack{width:34px;height:34px}
 #treePage #treeTop #nameGo{width:32px;height:40px}
-#treePage #treeTop #treeCare{width:32px;height:40px;background:none;color:var(--soft);font-size:18px}#treePage #treeTop #treeCare:hover{color:var(--ink)}
+#treePage #treeTop #treeCare{width:32px;height:40px;margin-left:4px;background:none;color:var(--soft);font-size:18px}#treePage #treeTop #treeCare:hover{color:var(--ink)}
 #treePage #treeTop .sfTree{width:36px;height:36px}
 #treePage:not(.held,.bigStage,.scened) #treeTop .small{height:42px;padding:0 20px;font-size:15px}
-#treePage #treeTop #treeBack::after{content:"";position:absolute;inset:-5px}#treePage #treeTop #nameGo::after{content:"";position:absolute;inset:-2px -5px -2px -7px}#treePage #treeTop #treeCare::after{content:"";position:absolute;inset:-3px -8px -3px -6px}#treePage #treeTop .sfTree::after{content:"";position:absolute;inset:-4px}#treePage #treeTop .small::after{content:"";position:absolute;inset:-2px -1px}
+#treePage #treeTop #treeBack::after{content:"";position:absolute;inset:-5px}#treePage #treeTop #nameGo::after{content:"";position:absolute;inset:-2px -5px -2px -7px}#treePage #treeTop #treeCare::after{content:"";position:absolute;inset:-3px -7px}#treePage #treeTop .sfTree::after{content:"";position:absolute;inset:-4px}#treePage #treeTop .small::after{content:"";position:absolute;inset:-2px -1px}
 #treeRole{flex:none;display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 11px;border-radius:14px;font-size:13.5px;font-weight:780;letter-spacing:-.04em;white-space:nowrap}#treeRole[hidden]{display:none}#treeRole svg{width:17px;height:17px}
 #treeRole.look{background:#23211c;color:#fffdf8}[data-theme=dark] #treeRole.look{background:#fffdf8;color:#23211c}#treeRole.mine{background:color-mix(in srgb,var(--brand,#ffe04d) 46%,transparent)}
 #treePage #treeTop #treeLike:not([hidden]){display:inline-flex;align-items:center;gap:7px}#treeLike .icon{width:17px;height:17px}#treeLike[aria-pressed=true] .icon{fill:currentColor}
@@ -110,7 +110,7 @@ body>#shapeMenu,#myhome #shapeMenu{overflow-y:auto;grid-template-columns:repeat(
 @media(min-width:761px) and (max-width:1130px){#treePage:not(.held,.bigStage,.scened) #seeTop{gap:8px 4px}#treePage:not(.held,.bigStage,.scened) #seeTop .line{padding-inline:9px}#treePage:not(.held,.bigStage,.scened) #treeTop{gap:7px}}
 @media(min-width:761px) and (max-width:830px){#treePage:not(.held,.bigStage,.scened) #seeTop:has(#seeOrder:not([hidden])) .line{padding-inline:5px}}
 /* 768 쯤: 달력과 영상 벽은 디자인의 트리 칸(194px)에 단추가 다 들어가지 않아, 이 둘에서만 영상을 전처럼 조금 좁혀 자리를 준다 */
-@media(min-width:761px) and (max-width:900px){#treePage:not(.wide,.solo,.folded,.held,.bigStage):has(#treeShape:is([data-shape=calendar],[data-shape=wall])) #see{width:min(57vw,calc((100dvh - var(--under))*16/9))}#treePage:not(.held,.bigStage,.scened) #treeShape[data-shape=wall]{min-height:440px}}
+@media(min-width:761px) and (max-width:900px){#treePage:not(.wide,.solo,.folded,.held,.bigStage):has(#treeShape:is([data-shape=calendar],[data-shape=wall],[data-shape=cells])) #see{width:min(57vw,calc((100dvh - var(--under))*16/9))}#treePage:not(.held,.bigStage,.scened) #treeShape[data-shape=wall]{min-height:440px}}
 @media(min-width:1600px){#treePage:not(.wide,.solo,.folded,.held,.bigStage) #see{width:min(62vw,calc((100dvh - 424px)*16/9))}}
 @media(min-width:761px) and (orientation:landscape) and (max-height:550px){#treePage:not(.wide,.solo,.folded,.held,.bigStage) #see{width:min(54vw,calc((100dvh - 40px)*16/9))}}
 @media(prefers-reduced-motion:reduce){#segTrack.inside :is(.sel,.mate),.hitPin.strike svg,#dayStamp.thud{animation:none}}

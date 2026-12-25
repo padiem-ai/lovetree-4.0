@@ -59,21 +59,20 @@ test('#3094 공유창: 여덟 곳·영상만 기본·비공개 메모는 응답�
     const labels = [...box.querySelectorAll('#shareActs [data-share], #shareMore [data-share]')].map((b) => b.dataset.share);
     const bare = [...document.querySelectorAll('#shareBare button')].map((b) => ({ value: b.value, pressed: b.getAttribute('aria-pressed'), h: b.getBoundingClientRect().height }));
     const send = document.getElementById('treeSend').getBoundingClientRect();
-    const hits = [...box.querySelectorAll('button')].filter((b) => b.getClientRects().length && getComputedStyle(b).display !== 'none').map((b) => { const r = b.getBoundingClientRect(); return { id: b.dataset.share || b.id || b.textContent.trim(), w: r.width, h: r.height }; });
     return {
       labels, bare, sendH: send.height, sendW: send.width,
-      small: hits.filter((b) => b.w < 43.6 || b.h < 43.6),
       overflow: document.documentElement.scrollWidth - innerWidth,
       texts: window.__texts, secretInText: window.__texts.some((t) => t.includes(secret)),
       bodyHas: document.body.innerText.includes(secret),
       shareId: Share.shareId
     };
   }, secret);
-  assert.deepEqual(wide.labels, ['link', 'kakao', 'x', 'telegram', 'facebook', 'threads', 'line', 'email', 'revoke'], '공유 차례');
+  assert.deepEqual(wide.labels, ['link', 'kakao', 'x', 'telegram', 'facebook', 'threads', 'line', 'email', 'image', 'revoke'], '공유 차례');
   assert.equal(wide.bare.find((b) => b.value === 'bare').pressed, 'true', '처음 값은 영상만');
   assert.equal(wide.secretInText, false, '미리보기 글에 메모가 없다');
   assert.equal(wide.bodyHas, false, '공유 창 글에 메모가 없다');
-  assert.deepEqual(wide.small, [], '1366 공유 누름 칸 44px — ' + JSON.stringify(wide.small));
+  const shareHits = await dev.p.evaluate(auditHitOwners, { within: '#share' });
+  assert.deepEqual(shareHits.small, [], '1366 공유 누름 칸 44px — ' + JSON.stringify(shareHits.small));
   assert.ok(wide.overflow <= 0, '1366 넘침 ' + wide.overflow);
   const extrasText = await fetch(server.origin + '/api/v5/tree-extras?shareId=' + encodeURIComponent(wide.shareId)).then((r) => r.text());
   const stateBody = await fetch(server.origin + '/api/v5/share-state?shareId=' + encodeURIComponent(wide.shareId)).then((r) => r.json());
@@ -180,7 +179,7 @@ test('#3094 공유창: 여덟 곳·영상만 기본·비공개 메모는 응답�
     }
     return names;
   });
-  assert.deepEqual(shapes, ['blossom:1200x630', 'starry:1200x630', 'bloom:1200x630', 'vine:1200x630', 'shelf:1200x630'], '공유 그림 다섯');
+  for (const name of ['mind', 'love', 'index', 'list', 'cells', 'board', 'calendar', 'lp', 'book', 'statue', 'wall', 'blossom', 'starry', 'bloom', 'vine', 'shelf']) assert.ok(shapes.includes(name + ':1200x630'), '공유 그림: ' + name);
   const sound = await dev.p.evaluate(() => {
     const before = Sound.made;
     Sound.pop(1, 10); Sound.hit(4, 10); Sound.drop(8, 10);
@@ -208,8 +207,8 @@ test('#3094 공유창: 여덟 곳·영상만 기본·비공개 메모는 응답�
   assert.ok(phone.overflow <= 0, '390 넘침 ' + phone.overflow);
   await narrow.p.locator('#treeSend').click();
   await narrow.p.waitForFunction(() => document.getElementById('share').open && !document.getElementById('share').classList.contains('busy'), null, { timeout: 20000 });
-  const phoneHits = await narrow.p.evaluate(() => [...document.querySelectorAll('#share button')].filter((b) => b.getClientRects().length).map((b) => { const r = b.getBoundingClientRect(); return (b.dataset.share || b.id) + ' ' + r.width.toFixed(0) + 'x' + r.height.toFixed(0); }).filter((s) => { const [w, h] = s.split(' ')[1].split('x').map(Number); return w < 43.6 || h < 43.6; }));
-  assert.deepEqual(phoneHits, [], '390 공유 누름 칸 44px — ' + phoneHits.join(','));
+  const phoneHits = (await narrow.p.evaluate(auditHitOwners, { within: '#share' })).small;
+  assert.deepEqual(phoneHits, [], '390 공유 누름 칸 44px — ' + JSON.stringify(phoneHits));
   const langs = [];
   for (const lang of LANGS5) {
     await narrow.go('/v51/tree?t=' + encodeURIComponent(key) + '&lang=' + lang);
@@ -312,7 +311,8 @@ test('#3094 신고·차단: 트리·댓글·순간·러비, 여섯 이유, 가�
   const b = await device(browser, server.origin, { width: 1366, as: 'subject-b' });
   await a.go('/v51/tree?t=' + share('B'));
   await a.p.waitForFunction(() => document.getElementById('safeTree') && !document.getElementById('safeTree').hidden && document.getElementById('safeMoment') && !document.getElementById('safeMoment').hidden, null, { timeout: 20000 });
-  assert.equal(await a.p.locator('#seeMenu').isHidden(), true, '남의 트리에는 주인 모양 메뉴가 없다');
+  // 넓은 화면의 ⋯ 는 누구에게나 있지만(반복 · 넓게 · 신고) 주인의 것은 없다
+  await a.p.locator('#seeMenu').click(); assert.deepEqual((await a.p.locator('#momentMenu button').allInnerTexts()).filter((x) => /지우기|순간 고치기|다른 트리로 옮기기|언제 · 누구/.test(x)), [], '남의 트리에는 주인 모양 메뉴가 없다'); await a.p.locator('#seeMenu').click();
   await a.p.locator('#safeTree').click();
   await a.p.locator('#safe .sfRow').first().waitFor({ timeout: 10000 });
   const wide = await a.p.evaluate(auditHitOwners, { within: '#safe' });
@@ -353,7 +353,7 @@ test('#3094 신고·차단: 트리·댓글·순간·러비, 여섯 이유, 가�
   await b.p.waitForFunction(() => document.body.innerText.includes('secret-note'), null, { timeout: 10000 });
   assert.ok(reports().some((r) => r.reason === 'spam' && r.commentId), '댓글 신고가 남고 다시 보기와 따로다');
   await a.go('/v51/tree?t=' + share('B'));
-  await a.p.locator('#safeMoment').click();
+  await a.p.locator('#seeMenu').click(); await a.p.locator('#momentMenu button', { hasText: '이 순간 신고' }).click();
   await a.p.locator('#safe .sfRow').first().click();
   await a.p.locator('#safe .sfWhy button', { hasText: '욕설 · 괴롭힘' }).click();
   await a.p.locator('#safe .sfGo').click();
@@ -686,6 +686,9 @@ test('#3063 묶음 2: 누름 칸 44px와 글자 대비 4.5:1 — 담기 트리 �
   assert.deepEqual(th.errors, [], '태국어 화면 오류 0');
   await th.ctx.close();
 
+  // 재생바의 [영상 전체]와 그 아래 [달기]는 확정 디자인의 간격이 10px 이라 누름 칸 끝이 6px 겹친다. 재생기 위로는 넓히지 않는다. 그 한 쌍만 뺀다.
+  // 화면 친구는 돌아다니며, 단추와 몸의 10% 까지 닿는 자리에 앉을 수 있다(pal.js 의 free).
+  const apart = (hit) => hit.overlaps.filter((o) => !(/^#segWhole /.test(o.a) && / 달기$/.test(o.b) && o.h <= 7) && !(/안내 리모네/.test(o.a + o.b) && o.w * o.h <= 640));
   // 768: 서른 칸 · 달력 · 마인드맵 빈 가지(5)
   const d768 = await deviceAt(768, 1024);
   const p768 = d768.p;
@@ -696,17 +699,17 @@ test('#3063 묶음 2: 누름 칸 44px와 글자 대비 4.5:1 — 담기 트리 �
   const cells = await p768.evaluate(() => [...document.querySelectorAll('#treeShape .cells button.cell')].map((e) => { const r = e.getBoundingClientRect(); return { w: r.width, h: r.height }; }));
   assert.ok(cells.length >= 1 && cells.every((c) => c.w >= 43.5 && c.h >= 43.5), '768 서른 칸 단추 44px: ' + JSON.stringify(cells.slice(0, 2)));
   const cellsHit = await p768.evaluate(auditHitOwners, {});
-  assert.deepEqual([cellsHit.small, cellsHit.overlaps], [[], []], '768 서른 칸 누름 칸 44px·겹침 0 — ' + JSON.stringify(cellsHit.small));
+  assert.deepEqual([cellsHit.small, apart(cellsHit)], [[], []], '768 서른 칸 누름 칸 44px·겹침 0 — ' + JSON.stringify(cellsHit.small));
   await pickShape(p768, '달력');
   const cal = await p768.evaluate(() => { const root = document.getElementById('treeShape').querySelector('.limeBox').shadowRoot; return [...root.querySelectorAll('.calendar .leafday .node')].map((e) => { const r = e.getBoundingClientRect(); return { w: r.width, h: r.height }; }); });
   assert.ok(cal.length >= 1 && cal.every((c) => c.w >= 43.5 && c.h >= 43.5), '768 달력 순간 단추 44px: ' + JSON.stringify(cal));
   const calHit = await p768.evaluate(auditHitOwners, {});
-  assert.deepEqual([calHit.small, calHit.overlaps], [[], []], '768 달력 누름 칸 44px·겹침 0 — ' + JSON.stringify(calHit.small));
+  assert.deepEqual([calHit.small, apart(calHit)], [[], []], '768 달력 누름 칸 44px·겹침 0 — ' + JSON.stringify(calHit.small));
   await pickShape(p768, '마인드맵');
   const mind = await p768.evaluate(() => { const root = document.getElementById('treeShape').querySelector('.limeBox').shadowRoot; const b = root.querySelector('.mmap .bud'); const r = b.getBoundingClientRect(); const at = root.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return { w: r.width, h: r.height, hit: at === b || b.contains(at) }; });
   assert.ok(mind.w >= 43.5 && mind.h >= 43.5 && mind.hit, '768 마인드맵 빈 가지 담기 44px: ' + JSON.stringify(mind));
   const mindHit = await p768.evaluate(auditHitOwners, {});
-  assert.deepEqual([mindHit.small, mindHit.overlaps], [[], []], '768 마인드맵 누름 칸 44px·겹침 0 — ' + JSON.stringify(mindHit.small));
+  assert.deepEqual([mindHit.small, apart(mindHit)], [[], []], '768 마인드맵 누름 칸 44px·겹침 0 — ' + JSON.stringify(mindHit.small));
   assert.deepEqual(d768.errors, [], '768 화면 오류 0');
   await d768.ctx.close();
 

@@ -2112,6 +2112,8 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
  async function personWithoutTrees({handle,ownerSubjectId,viewerSubjectId}){
   const ownerRole=admin?await listedRole(ownerSubjectId):null;
   if(ownerRole===ROLE_TESTER||ownerRole===ROLE_UNKNOWN)throw personNotFound();
+  // #3135: 탈퇴 대기인 사람은 팔로우로 이어진 사람에게도 없는 사람과 같다. 취소하면 다시 보인다.
+  if(await rankOwnerPending(ownerSubjectId))throw personNotFound();
   const bot=isAiTesterRole(ownerRole);
   if(bot){
    if(viewerSubjectId&&viewerSubjectId!==ownerSubjectId&&await communityRepo.isBlocked({productId,blockerSubjectId:viewerSubjectId,blockedSubjectId:ownerSubjectId}))throw personNotFound();

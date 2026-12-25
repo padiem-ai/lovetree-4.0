@@ -93,12 +93,13 @@ const TreeWide=(()=>{
   ghosts.hidden=!ghost;if(ghost&&!ghosts.firstChild)ghosts.append(...SAY.map(([name,text])=>{const b=button('vLock','',e=>tell(text,e.currentTarget));b.type='button';b.innerHTML=LOCK;b.append(name);return b}));
   if(!on())return;
   // 남의 트리의 [메모]: 주인이 공개한 메모가 있을 때만, 누구의 메모인지 적는다
-  const who=typeof t.who==='string'&&!t.who.startsWith('lemon:')?t.who:'';memo.hidden=noMemo(t);memo.textContent=ghost&&who&&!memo.hidden?T('tw_memoOf',who.length>7?who.slice(0,6)+'…':who):T('note')
+  const who=typeof t.who==='string'&&!t.who.startsWith('lemon:')?t.who:'';memo.hidden=noMemo(t);memo.textContent=ghost&&who&&!memo.hidden?T('memoOf',who.length>7?who.slice(0,6)+'…':who):T('note')
  }
 
  // ---------- 트리 전체의 마음: 서버에 자리가 있는 트리(공개된 것)에만 ----------
  let love={key:''},busy=false;
  async function ask(path,init={}){
+  if(globalThis.Agree&&!await Agree.gate(path,{method:init.method||'GET',body:init.body?JSON.parse(init.body):undefined}))throw Object.assign(Error('503'),{status:503,code:'agreement_needed'});      // 처음 쓰기 전의 약관 동의(server-api.js 의 http 와 같다)
   const send=()=>fetch(path,{credentials:'same-origin',headers:{accept:'application/json',...(init.body?{'content-type':'application/json'}:{})},...init});
   let r=await send();if(r.status===401&&Store.nick&&await fetch('/auth/refresh',{method:'POST',credentials:'same-origin'}).then(x=>x.ok,()=>false))r=await send();
   const d=await r.json().catch(()=>null);if(r.ok)return d;const code=String(d?.error?.code||'');ServerApi.notifySanction?.(code,r.status);throw Object.assign(Error(String(r.status)),{status:r.status,code})
@@ -119,7 +120,7 @@ const TreeWide=(()=>{
   if(busy||!love.share)return;busy=true;const was=love,v=!was.mine;love={...was,mine:v,n:Math.max(0,was.n+(v?1:-1))};drawLike();
   if(v&&!reduced())like.firstElementChild?.animate([{scale:1},{scale:1.5},{scale:1}],{duration:340});
   try{const got=await ask(spot(was.share)+'/reaction',v?{method:'PUT',body:JSON.stringify({kind:'heart'})}:{method:'DELETE'});if(love.key===was.key){love={...was,...counts(got?.stats)};drawLike()}}
-  catch(e){if(love.key===was.key){love=was;drawLike()}if(!['member_write_restricted','account_suspended'].includes(e.code))LT.toast(T(e.status===429?'likeTooFast':'likeFailed'))}finally{busy=false}
+  catch(e){if(love.key===was.key){love=was;drawLike()}if(!['member_write_restricted','account_suspended','agreement_needed'].includes(e.code))LT.toast(T(e.status===429?'likeTooFast':'likeFailed'))}finally{busy=false}
  }
 
  // ---------- 재생바: 쿵 앞의 4초는 빗금, 쿵한 자리에 느낌 모양, 양 끝을 끌어 구간을 바꾼다 ----------

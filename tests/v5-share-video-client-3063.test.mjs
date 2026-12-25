@@ -244,7 +244,7 @@ function element() {
 }
 
 async function loadShare(account) {
-  const revoked = [];
+  const revoked = [], asked = [];
   const nodes = new Map();
   const $ = (id) => { if (!nodes.has(id)) nodes.set(id, element()); return nodes.get(id); };
   const toasts = [];
@@ -258,7 +258,7 @@ async function loadShare(account) {
     console, setTimeout, clearTimeout, encodeURIComponent, URL, JSON, Promise, Error, Object, Array, String, Math,
     matchMedia: () => ({ matches: false }), navigator: { clipboard: { writeText: async (text) => { copies.push(text); } } }, location: { origin: 'http://localhost' },
     $ , T: (key) => key,
-    LT: { toast: (message) => { toasts.push(message); }, ask: async () => false, el: element, copy() {} },
+    LT: { toast: (message) => { toasts.push(message); }, ask: async (text) => { asked.push(text); return account.sure === true; }, el: element, copy() {} },
     account: {
       shareTree: async (...args) => {
         calls.push(args);
@@ -269,6 +269,7 @@ async function loadShare(account) {
       saveShareState: async () => ({}), saveTreeExtras: async () => ({}), shareState: async () => null,
       revokeShare: async (id) => { revoked.push(id); return true; }
     },
+    LEMONS: ['wave'],
     ServerApi: { notifySanction() {} },
     Cheer: { sends: () => false, marks: () => [], picture: async () => ({ toDataURL: () => 'data:image/jpeg,x' }) },
     ShareArt: { draw: async () => ({ toDataURL: () => 'data:image/jpeg,x' }) },
@@ -324,14 +325,20 @@ test('#3063 5.1 공유창: 여는 것만으로는 링크를 만들지 않고, [�
 
   const videoId = 'videovideovideovideovideo1';
   const memoId = 'memomemomemomemomemomemo1';
-  const videoUi = await loadShare({ videoId, memoId });
+  const stay = await loadShare({ videoId, memoId });
+  await stay.Share.open(treeOf());
+  await stay.click('link');
+  await stay.click('revoke');
+  assert.deepEqual([stay.revoked, stay.Share.shareId], [[], videoId], '확인을 그만두면 거두지 않는다(#3209)');
+
+  const videoUi = await loadShare({ videoId, memoId, sure: true });
   await videoUi.Share.open(treeOf());
   await videoUi.click('link');
   assert.equal(videoUi.Share.shareId, videoId);
   await videoUi.click('revoke');
   assert.deepEqual(videoUi.revoked, [videoId], '영상만을 보고 있으면 그 링크만 취소한다');
 
-  const memoUi = await loadShare({ videoId, memoId });
+  const memoUi = await loadShare({ videoId, memoId, sure: true });
   await memoUi.Share.open(treeOf({ memoOpen: true }));
   await memoUi.click('link');
   assert.equal(memoUi.Share.shareId, memoId);

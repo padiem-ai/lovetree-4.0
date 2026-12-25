@@ -1,35 +1,44 @@
-/* #3094 묶음 ㄱ: 공유창 두 줄과 그 아래 이미지 저장. 휴대폰 내 트리의 공유는 머리줄에 둔다. */
-#shareMemo{display:block;clear:both;margin-top:14px}
+/* #3094 묶음 ㄱ: 공유창. 값은 디자인 v7.12(style.css · pan4.css), 누름 칸 44 는 보이지 않게만 넓힌다. 휴대폰 내 트리의 공유는 머리줄에 둔다. */
+/* 메모: 글과 [영상만 · 메모도 함께]가 한 줄. 긴 안내(메모도 함께)는 그 아래 줄로 간다 */
+#shareMemo{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 10px;margin-top:12px;font-size:15.5px;font-weight:660}
 #shareMemo[hidden]{display:none}
-#shareMemoOpen{margin:0 0 8px;line-height:1.45}
+#shareMemoOpen{flex:1 1 100%;margin:0;line-height:1.45}
 #shareMemoOpen[hidden],#shareMemoOff[hidden],#shareBare[hidden]{display:none}
-#shareMemoOff{width:100%;min-height:44px;margin-bottom:8px}
-#shareMemoSay{margin:8px 2px 0;font-size:14.5px;line-height:1.45;color:var(--ink);word-break:keep-all}
+#shareMemoOff{width:100%;min-height:44px}
+#shareMemoSay{flex:0 1 auto;order:-1;margin:0;line-height:1.35;color:var(--ink);word-break:keep-all}
 #shareMemoSay[hidden]{display:none}
-#shareBare{display:flex;width:100%;gap:8px}
-#shareBare button{flex:1;min-height:44px;border-radius:14px;font-weight:750}
-#shareBare button[aria-pressed=true]{background:var(--lemon);color:var(--on)}
-#shareActs,#shareMore{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:8px}
-#shareMore[hidden]{display:none}
-#shareActs button,#shareMore button,#shareSave{min-height:44px}
-#share.busy #shareSave{opacity:.35;pointer-events:none}
-#shareSave{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:44px;margin-top:8px;border-radius:16px;font-weight:750}
-#shareSave svg{width:20px;height:20px}
+#shareMemo:has([value=memo][aria-pressed=true]) #shareMemoSay{flex:1 1 100%;order:1;font-size:14.5px;line-height:1.45}
+#shareBare{display:inline-flex;flex:none;width:auto;min-height:0;margin-left:auto;padding:3px;border-radius:999px;background:var(--surface)}
+#shareBare button{position:relative;flex:none;min-height:0;padding:7px 13px;border-radius:999px;font-size:14px;font-weight:720;line-height:19px;letter-spacing:-.04em;color:var(--ink);opacity:.6}
+#shareBare button[aria-pressed=true]{background:var(--ink);color:var(--bg);opacity:1}
+#shareBare button:after{content:'';position:absolute;inset:-6px 0}
+#share.busy #shareBare{opacity:.35;pointer-events:none}
+/* 앱 여덟: 네 칸 두 줄, 둥근 바탕 46 */
+#shareActs{grid-template-columns:repeat(4,minmax(0,1fr));row-gap:2px;margin-top:16px}
+#shareActs button{font-size:13px}
+/* 맨 아래: 한 줄에 하나씩 */
+#shareMore{grid-template-columns:1fr;gap:6px;margin-top:6px}
+#shareMore button{flex-direction:row;justify-content:center;gap:10px;min-height:0;padding:8px 0;font-size:14px;letter-spacing:-.05em;color:var(--ink)}
+#shareMore button[hidden]{display:none}
+#shareMore i{width:36px;height:36px}
+#share.busy #shareMore{opacity:.4;pointer-events:none}
 @media(max-width:760px){
  #treePage:not(.theirs) #treeTop #treeSend{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:0 12px;flex:none}
- #share{width:min(100vw - 16px,520px);max-height:calc(100dvh - 24px);overflow:auto}
- #shareActs i,#shareMore i{width:32px;height:32px}
+ #share{max-height:calc(100dvh - 24px);overflow:auto}
+ /* 받은 트리는 소리 없이 저절로 돌므로 [소리 켜기]를 밖에 둔다(내 트리에서는 ⋯ 안) */
+ #treePage #seeActs #seeSound.given:not([hidden]){display:inline-flex}
 }
 /* #3063: 함께 보낼 글 */
-#shareLine{display:flex;align-items:center;gap:8px;margin-top:12px;padding:6px 6px 6px 14px;border-radius:16px;background:color-mix(in srgb,var(--ink) 7%,transparent)}
+#shareLine{display:flex;align-items:center;gap:8px;margin-top:12px;padding:6px 6px 6px 16px;border-radius:16px;background:color-mix(in srgb,var(--ink) 7%,transparent)}
 #shareLine[hidden]{display:none}
-#shareLine:focus-within{box-shadow:0 0 0 2px var(--lemon)}
-#shareText{flex:1;min-width:0;height:52px;padding:1px 0;border:0;background:none;color:var(--ink);font-family:inherit;font-size:16px;font-weight:680;line-height:25px;letter-spacing:-.04em;resize:none;outline:0}
-#shareTurn{flex:none;min-width:44px;min-height:44px;padding:0 13px;border:0;border-radius:12px;background:var(--bg);color:var(--ink);font-size:14.5px;font-weight:740;letter-spacing:-.04em}
+#shareLine:focus-within{box-shadow:0 0 0 2px var(--brand,#ffe04d)}
+#shareText{flex:1;min-width:0;height:50px;padding:0;border:0;background:none;color:var(--ink);font-family:inherit;font-size:16px;font-weight:520;line-height:1.35;letter-spacing:-.04em;resize:none;outline:0;align-content:center}
+#shareTurn{position:relative;flex:none;height:40px;padding:0 14px;border:0;border-radius:12px;background:var(--bg);color:var(--ink);font-size:16px;letter-spacing:-.04em}
+#shareTurn:after{content:'';position:absolute;inset:-2px 0}
 #shareFail{margin:8px 2px 0;font-size:14.5px;line-height:1.4;color:var(--ink)}
 #shareFail button{min-width:44px;min-height:44px;padding:0 13px;border:1px solid currentColor;border-radius:12px;background:none;color:inherit;font-size:14.5px;font-weight:740}
 @media(max-height:480px){#share #shareView{width:225px;margin-inline:auto}}
 /* 링크를 만들면 트리가 공개로 바뀐다는 것을 보내기 전에 알린다. */
 #shareOpenNote{margin:10px 2px 0;font-size:13.5px;line-height:1.45;color:var(--ink)}
 #shareOpenNote[hidden]{display:none}
-@media(min-width:761px) and (min-height:481px) and (max-height:940px){#share #shareView{width:min(100%,440px);margin-inline:auto}}
+@media(min-width:761px) and (min-height:481px) and (max-height:800px){#share #shareView{width:min(100%,440px);margin-inline:auto}}

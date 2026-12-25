@@ -140,21 +140,6 @@ async function ownerHidden(communityRepo, productId, subjectId) {
   return publicSanctionHidden(communityRepo, { productId, subjectId });
 }
 
-async function ownerPending(communityRepo, productId, subjectId) {
-  if (!communityRepo || typeof communityRepo.isPendingDeletion !== 'function') return false;
-  try {
-    const fn = communityRepo.isPendingDeletion;
-    const pending = fn.length >= 2
-      ? await fn(productId, subjectId)
-      : await fn({ productId, subjectId });
-    return pending === true;
-  } catch (error) {
-    if (error && (error.code === '42P01' || error.code === '42703')) return false;
-    throw error;
-  }
-}
-
-
 export function createV5StoryBookService({
   repo, workspaceRepo, extrasRepo = null, communityRepo = null, productId,
   now = () => Date.now(), makeId = () => 'sb.' + randomBytes(32).toString('base64url')
@@ -274,7 +259,6 @@ export function createV5StoryBookService({
     const row = await repo.find({ productId, bookId });
     if (!row || row.hiddenAt) throw notFound();
     if (await ownerHidden(communityRepo, productId, row.subjectId)) throw notFound();
-    if (await ownerPending(communityRepo, productId, row.subjectId)) throw notFound();
     // 차단한 사이면 공유 링크와 같은 답(404 share_unviewable), 차단 여부를 못 읽으면 로그인한 사람에게 열지 않는다(503).
     await assertViewerAllowed({ communityRepo, productId }, row.subjectId, viewerSubjectId);
     return row;
