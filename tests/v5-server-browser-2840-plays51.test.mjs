@@ -207,6 +207,8 @@ test('#3213 취향 닮은 러비: 손님과 켜지 않은 사람에게는 한 �
   await board(p).locator('.lovees button').first().click();
   for (const line of ['나 0:20 · tester_b 0:20', '나 0:10 · tester_b 0:11', '나 0:30 · tester_b 0:32']) { await say(p, new RegExp(line)); await board(p).locator('.answers .main').click(); await p.waitForTimeout(60); }
   await until(p, () => /\/result/.test(location.pathname)); await until(p, () => /닮은 러비와 3곳 겹쳤어/.test(document.body.innerText));
+  // 끝 그림(그림자 뿌리 안)에도 상대 별명이 없다
+  assert.doesNotMatch(await p.evaluate(() => { let s = ''; const walk = (root) => { for (const e of root.querySelectorAll('*')) if (e.shadowRoot) { s += ' ' + e.shadowRoot.textContent; walk(e.shadowRoot); } }; walk(document.getElementById('treePage')); return s; }), /tester_[b-f]/, '끝 그림');
   for (let i = 0; i < 40 && !(await rows(server)).length; i += 1) await p.waitForTimeout(100);
   // 상대 별명은 견주는 화면에만 있다: 끝 화면 · 이 기기에 둔 결과 · 서버의 놀이 기록 · 내 공간에 심은 트리 · 공유로 나가는 값 어디에도 없다.
   const saved = (await rows(server))[0]; assert.equal(saved.game ?? saved.gameId ?? 'kin', 'kin'); assert.equal(saved.result, '닮은 러비와 3곳 겹쳤어'); assert.deepEqual(saved.data, { met: [1, 1, 1] });
