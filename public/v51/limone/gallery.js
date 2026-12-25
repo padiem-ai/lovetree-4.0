@@ -2,7 +2,7 @@
 // 그림은 새로 그리지 않는다. 트리 화면과 같은 보기(shapes.js)를 640×480 으로 그려 칸에 맞춰 줄인다. 가까이 온 칸만 그린다.
 import {esc,photo,icon} from '/v5/limone/views/kit.js';
 import {sheet} from '/v5/limone/shapes.js';
-import {views,look,motion} from './shapes.js';
+import {views,look,motion,pcOn,viewOf,sheetsOf} from './shapes.js';
 import './data51.js';
 // ---------- 추천 트리의 차례(확정 디자인 v7.12 limone/data.js · picks2.js) ----------
 // 5 와 함께 쓰는 site.js 는 그대로 둔다. 값은 SITE.trees 의 번호다. 번호는 나눈 주소와 댓글이 가리키므로 바꾸지 않고, 대문에 서는 차례만 여기서 정한다.
@@ -38,11 +38,14 @@ function open(k){
 async function paint(k,room){
  const p=pick(k),s=k.split(':')[0];await full(p.i);
  if(cheers(k)){room.replaceChildren(await Cheer.picture(p.t,k==='love:1'?'heart':'star',Math.min(30,p.t.moments.length),T('n30ThisTreeIsFull'),W,H));return}
- const el=document.createElement('div');room.replaceChildren(el);
+ const el=document.createElement('div');
+ if(views[s]&&pcOn(s)){      // 컴퓨터 화면: 디자인 v7.12 의 겉모양을 칸마다 따로 입힌다
+  const inner=room.shadowRoot||room.attachShadow({mode:'open'}),box=document.createElement('div');inner.adoptedStyleSheets=[...sheetsOf(s),cell];box.className='shrink';box.append(el);inner.replaceChildren(box)
+ }else room.replaceChildren(el);
  if(!views[s]){el.className='seat';SHAPES[s].draw(el,{...asTree(p.t),skin:s},{selected:0,onPick(){},mode:'small'});return}
- views[s](el,{...asTree(p.t),skin:s,characterId:Math.max(0,LEMONS.indexOf(p.t.characterId)),...lookOf(k)},{selected:s==='index'?1:0,onPick(){},hold(){},mode:'small',from:0})
+ viewOf(s)(el,{...asTree(p.t),skin:s,characterId:Math.max(0,LEMONS.indexOf(p.t.characterId)),...lookOf(k)},{selected:s==='index'?1:0,onPick(){},hold(){},mode:'small',from:0,...(s==='shelf'?{books:trees.slice(0,5)}:{})})
 }
-const css=await sheet('/v5/limone/scene.css','/v51/limone/gallery51.css');
+const css=await sheet('/v5/limone/scene.css','/v51/limone/gallery51.css'),cell=await sheet('/v51/limone/gallery-cell51.css');
 const dress=(host,inside)=>{const r=host.shadowRoot||host.attachShadow({mode:'open'});r.adoptedStyleSheets=[look,motion,css];r.innerHTML=inside;return r};
 const scale=r=>r.querySelectorAll('.pic').forEach(p=>{if(p.clientWidth)p.style.setProperty('--scale',(p.clientWidth/W).toFixed(4))});
 export function gallery(host,scroller){
@@ -54,7 +57,7 @@ export function gallery(host,scroller){
   const k=e.target.dataset.view,room=e.target.querySelector('.shrink'),since=performance.now();
   try{await paint(k,room)}catch(err){console.warn(err);room.className='flat';room.innerHTML=photo(pick(k).t.moments[0])}
   // 그림이 다 온 뒤에 카드가 보인다(빈 틀을 보이지 않는다). 오래 걸리면 그대로 보인다.
-  const ready=()=>[...room.querySelectorAll('img')].every(i=>{if(i.loading==='lazy')i.loading='eager';return i.complete});
+  const ready=()=>[...(room.shadowRoot||room).querySelectorAll('img')].every(i=>{if(i.loading==='lazy')i.loading='eager';return i.complete});
   (function wait(){if(ready()||performance.now()-since>6000)e.target.classList.add('ready');else setTimeout(wait,120)})()
  }),{root:scroller,rootMargin:'300px'});
  const fit=()=>{const w=host.clientWidth;if(!w)return;grid.style.setProperty('--cols',w>=560?4:2);scale(r)};

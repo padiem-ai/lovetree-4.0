@@ -5,3 +5,28 @@
 /* 디자인은 작은 판의 폭이 400px 아래(창 너비 1384px 까지)면 칩을 작게 하고 [− 맞춤 +]를 두지 않는다. 5.1 의 판은 그보다 조금 넓어서 창 너비로 같은 때에 맞춘다. */
 @media(max-width:1384px){.small .zoom{display:none}.small .variant{left:8px;top:8px;padding:3px}.small .variant button{padding:5px 9px}}
 :focus-visible{outline-color:var(--focus,#70a0ff)}
+/* 달력: 나만 본다는 알림과 다섯 장 한도(5.1) */
+.dmOnly{flex:none;margin-left:8px;padding:3px 7px;border-radius:999px;background:#ffe3e8;color:#8a3a4a;font-size:12px;font-weight:760;line-height:1.25;white-space:nowrap}.dmCount{flex:none;margin:0 auto 0 6px;font-size:12px;font-weight:700;color:#6b5b4a;font-variant-numeric:tabular-nums}
+.calSwap,.dmAdd,.cmNav button,.setLove,button.dday,.lpKeys button{position:relative}
+:is(.tear,.untear,.calSwap,.dmAdd,.cmNav button,.setLove,button.dday,.lpKeys button)::before{content:"";position:absolute;inset:min(0px,calc((46px - 100%) / -2))}
+/* 그림책: 재생기는 사진 자리에 기울이지 않고 앉고, 단추는 재생기 밖에 있다 */
+.bkSeat{position:absolute;z-index:12}.bkSeat[hidden],.bkDim[hidden]{display:none}.bkSlot{position:absolute;inset:0;border-radius:10px;overflow:hidden;background:#000;box-shadow:0 10px 26px #0005}.bkSlot>*{position:absolute;inset:0;width:100%;height:100%}.bkSlot iframe{border:0}
+.bkTools{position:absolute;right:0;bottom:calc(100% + 8px);display:flex;gap:8px}.bkTools button{position:relative;height:34px;padding:0 14px;border-radius:17px;background:#23211c;color:#fffdf8;font-size:14px;font-weight:760;letter-spacing:-.03em;white-space:nowrap;box-shadow:0 4px 12px #0004}.bkTools button:first-child{background:#fffdf8;color:#23211c}.bkTools button::before{content:"";position:absolute;inset:-5px 0}
+.bkDim{position:absolute;inset:0;z-index:11;background:#0b0b0ecc;border-radius:0}.bkSeat.large{left:50%!important;top:calc(50% + 20px)!important;translate:-50% -50%;height:var(--big,300px)!important;width:calc(var(--big,300px)*16/9)!important}
+.pad.writing>:not(.bkWrite,.when){visibility:hidden}.bkWrite{position:absolute;inset:var(--lh,34px) 0 0;width:100%;height:calc(100% - var(--lh,34px));resize:none;border:0;outline:0;background:none;color:inherit;font:inherit;font-size:clamp(14px,2cqw,17px);line-height:var(--lh,34px);padding:0;user-select:text}
+.book .reads button,.pad .pen,.volume .go,.volume .turn{position:relative}.volume .turn,.book .reads,.pad .pen{position:absolute}.book .reads button::before,.volume :is(.go,.turn)::before{content:"";position:absolute;inset:min(0px,calc((46px - 100%) / -2))}
+/* 전체 보기에도 모양 안의 작은 친구는 두지 않는다 */
+.index.full .words .lemon,.statue.full .figure{display:none}
+@media(min-width:1000px){.bkSeat.byPhoto:not(.large) .bkTools{right:auto;left:calc(100% + 10px);top:0;bottom:auto;flex-direction:column-reverse}.bkSeat.byPhoto:not(.large) .bkTools button{padding:0 11px;font-size:13.5px}}
+/* LP: 바늘과 소리 단추의 누름 칸 44px 와 자판 초점 */
+.lpHit{fill:none;stroke:transparent;stroke-width:44px;stroke-linecap:round;vector-effect:non-scaling-stroke;pointer-events:stroke}.swing,.lpVol{outline:0;touch-action:none}.swing .lpHit{cursor:grab}.lpVol .lpHit{cursor:ns-resize}.arm.hand .lpHit{cursor:grabbing}.swing:focus-visible circle{stroke:#1d1817;stroke-width:2}
+/* 닫힌 표지 뒤의 두 면은 여는 동안에만 나온다(자판이 덮인 단추로 들어가지 않게) */
+.volume.closed:not(.opening)>:is(.left,.right),.volume.closed:not(.opening) .inner{visibility:hidden}
+/* 줄지은 책등과 연필: 보이는 크기는 그대로, 누름 칸만 44px. 이웃의 보이는 곳은 덮지 않는다 */
+.books.spines button{overflow:visible}.books.spines button::before{content:"";position:absolute;z-index:-1;inset:min(0px,calc((44px - 100%) / -2))}.pad .pen::before{content:"";position:absolute;inset:min(0px,calc((44px - 100%) / -2))}
+/* 메모지의 작은 단추 · 알림 */
+.stk [data-off]::before{content:"";position:absolute;inset:-14px -20px -8px -2px}.stk [data-tint]::before{content:"";position:absolute;inset:-14px -2px -8px -20px}.stk:focus-visible{outline:3px solid var(--focus,#70a0ff);outline-offset:2px}
+.dmMsg{margin:4px 0 0;font-size:13px;line-height:1.35;font-weight:700;color:#a83248}.dmMsg:empty{display:none}
+.cmNav .cmNext::before{translate:-6px 0}
+/* 회전 카드의 앞 · 뒤 단추: 보이는 크기는 그대로, 누름 칸만 44px */
+.turns button{position:relative}.turns button::before{content:"";position:absolute;inset:-1px}@container(max-width:560px){.index .turns button::before{inset:-6px 0 -6px -11px}.index .turns button:last-child::before{inset:-6px -11px -6px 0}}

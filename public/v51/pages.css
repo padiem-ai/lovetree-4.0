@@ -1,0 +1,35 @@
+/* 확정 디자인 v7.12 의 메모만 읽기(pan5.css · feel.css 의 값 그대로) */
+dialog.memoPages{--hand:Pretendard,system-ui,sans-serif;border:0;border-radius:0;padding:0;margin:0;width:100vw;height:100dvh;max-width:none;max-height:none;background:#0d0d0f;color:#fff;display:none;flex-direction:column;align-items:stretch;text-align:left;overflow:hidden;box-shadow:none}
+dialog.memoPages[open]{display:flex}
+dialog.memoPages::backdrop{background:#000}
+dialog.memoPages>header{flex:none;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px}
+dialog.memoPages>header .swap button{font-size:14.5px;height:36px;padding:0 14px}
+dialog.memoPages>header .round{width:44px;height:44px;flex:none}
+.mpBody{flex:1;min-height:0;overflow:auto;display:flex;justify-content:center;padding:8px 16px 28px}
+.memoPages[data-kind=read] .mpBody{padding:0;overflow:hidden}
+.mpRead{position:relative;flex:1;width:100%;display:grid;place-content:center;justify-items:center;gap:14px;padding:24px 24px 110px;overflow:hidden;background:#000;text-align:center}
+.mpRead img{position:absolute;inset:-8%;width:116%;height:116%;object-fit:cover;filter:blur(22px) brightness(.34);pointer-events:none}
+.mpRead small{position:relative;font:600 14px/1 inherit;color:#ffffffa6;font-variant-numeric:tabular-nums}
+.mpRead p{position:relative;margin:0;max-width:min(880px,92vw);font:700 clamp(26px,4.6vw,54px)/1.32 var(--hand);letter-spacing:-.03em;overflow-wrap:anywhere;color:#fff}
+.mpRead p.in{animation:readLine 2.6s ease both}
+.mpRead p.held{animation:none}
+@keyframes readLine{from{opacity:0;translate:0 10px}14%{opacity:1;translate:0 0}86%{opacity:1}to{opacity:0}}
+.mpRead .mpPause{position:absolute;left:50%;bottom:34px;translate:-50% 0;width:56px;height:56px;font-size:18px;background:#ffffff1f;color:#fff;border:0}
+.mpFlow{--lh:38px;align-self:flex-start;width:min(680px,100%);min-height:calc(var(--lh)*12);padding:calc(var(--lh) + 4px) 34px var(--lh);border-radius:6px;background:#fbf5e2 repeating-linear-gradient(#0000 0 calc(var(--lh) - 1px),#e2d7b6 calc(var(--lh) - 1px) var(--lh));background-position:0 6px;color:#27241c;font-family:var(--hand);box-shadow:0 20px 50px #0008}
+.mpFlow>p{margin:0;font:500 18px/var(--lh) var(--hand)}
+.mpFlow .mpTo{font-weight:700;margin-bottom:var(--lh)}
+.mpFlow .mpFrom{text-align:right;margin-top:var(--lh);color:#5d5645}
+.mpPiece{display:block;width:calc(100% + 20px);margin:0 -10px;padding:0 10px;border:0;border-radius:6px;background:none;color:inherit;text-align:left;cursor:pointer;font:500 18px/var(--lh) var(--hand)}
+.mpPiece:hover,.mpPiece:focus-visible{background:#f3e7bf99;outline:0}
+.mpPiece small{display:inline-block;margin-right:10px;padding:0 8px;height:24px;line-height:24px;border-radius:999px;background:#27241c12;color:#7b735b;font:700 12.5px/24px Pretendard,system-ui,sans-serif;vertical-align:2px;font-variant-numeric:tabular-nums}
+.mpPiece span{overflow-wrap:anywhere}
+.mpPiece span+span::before{content:" "}
+/* 4: 낭독 넘기기 */
+.mpRead{touch-action:pan-y;user-select:none}
+.mpRead :is(.mpPrev,.mpNext){position:absolute;top:50%;translate:0 -50%;width:56px;height:56px;font-size:30px;line-height:1;background:#ffffff1a;color:#fff;border:0;z-index:2}
+.mpRead .mpPrev{left:24px}.mpRead .mpNext{right:24px}
+.mpRead :is(.mpPrev,.mpNext):disabled{opacity:.25}
+.mpRead .mpCount{position:absolute;left:50%;bottom:100px;translate:-50% 0;font:600 13px/1 inherit;color:#ffffff8c;font-variant-numeric:tabular-nums}
+.memoPages .swap button{color:#ffffffb8!important;font-size:16px}.memoPages .swap button[aria-pressed=true]{background:#ffffff24!important;color:#fff!important}
+@media(prefers-reduced-motion:reduce){.mpRead p.in{animation:none}}
+dialog.memoPages>header .swap{background:none}dialog.memoPages>header .swap button{position:relative;border:0;border-radius:18px;background:none}dialog.memoPages>header .swap button::after{content:"";position:absolute;inset:-4px 0}

@@ -24,7 +24,7 @@ function trim(img){
  }catch{}bars.set(key,v);put(v)};
  im.src=key
 }
-export function draw(host,tree,o){front(host,tree,o,'statue',me=>'<div class="ring"></div><i class="station"></i><div class="rail">'+me.items.map((m,i)=>'<button class="stop" data-i="'+i+'" aria-label="'+esc(short(m.label)||String(i+1))+'"><i style="--c:'+(typeof Feel51!=='undefined'?Feel51.theme(m):'#cfc6b4')+'"></i></button>').join('')+'</div><div class="world"></div>'+(o.cast?'<div class="live"><div class="slot"></div></div>'+head:'')+'<div class="ground">'+[4,3,2,1].map(k=>'<i class="t'+k+'"></i>').join('')+'</div>',me=>{
+export function draw(host,tree,o){const made=front(host,tree,o,'statue',me=>'<div class="ring"></div><i class="station"></i><div class="rail">'+me.items.map((m,i)=>'<button class="stop" data-i="'+i+'" aria-label="'+esc(short(m.label)||String(i+1))+'"><i style="--c:'+(typeof Feel51!=='undefined'?Feel51.theme(m):'#cfc6b4')+'"></i></button>').join('')+'</div><div class="world"></div>'+(o.cast?'<div class="live"><div class="slot"></div></div>'+head:'')+'<div class="ground">'+[4,3,2,1].map(k=>'<i class="t'+k+'"></i>').join('')+'</div>',me=>{
  const {area,items,n,live}=me,max=n-1,world=area.querySelector('.world'),ring=area.querySelector('.ring'),station=area.querySelector('.station'),stops=[...area.querySelectorAll('.stop')],lands=[...area.querySelectorAll('.ground i')],scenes=new Map(),calm=matchMedia('(prefers-reduced-motion:reduce)').matches,cast=()=>host.cast;
  let phase=me.at,target=me.at,velocity=0,cur=me.at,drag=null,last=0,raf=0,snap=0,M={};
  // 넘기기만 한다: 순간만 옮기고 재생기는 틀지 않는다(장면을 누르면 재생).
@@ -100,4 +100,7 @@ export function draw(host,tree,o){front(host,tree,o,'statue',me=>'<div class="ri
   drop(){cancelAnimationFrame(raf);clearTimeout(snap)},
   seat(el){if(!el)return;const m=items[cur],s=cast()?.grown?wide(area,m):size(m);el.style.cssText='left:'+(M.W-s.w)/2+'px;top:'+s.top+'px;width:'+s.w+'px;height:'+s.h+'px'}
  }
-})}
+});
+ // 디자인 v7.12: 전체 보기를 열면 가운데 그림에서 바로 소리 없이 돈다. 움직임 줄이기 · 데이터 절약에서는 누를 때까지 기다린다.
+ if(made&&o.cast&&pc()&&TreePage.tree&&!matchMedia('(prefers-reduced-motion:reduce)').matches&&!navigator.connection?.saveData&&!matchMedia('(prefers-reduced-data: reduce)').matches)setTimeout(()=>{const m=TreePage.tree&&TreePage.now;if(m&&made.area.isConnected&&host.cast&&!TreePage.playing&&!m.out)TreePage.play(m.momentKey)},420)
+}

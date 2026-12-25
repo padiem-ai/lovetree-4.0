@@ -1,5 +1,5 @@
 /* 트리 모양의 바깥(그림자 밖)에서 확정 디자인 v7.12 와 맞추는 것. 폭 761px 이상에서만 쓴다. */
-@media(min-width:761px){
+@media(min-width:761px) and (min-height:551px){
  /* 벚꽃 나무 · 별밤: 작은 판에는 이름과 번호가 없다(디자인 feel.css) */
  #treePage:not(.bigStage) #treeShape .sc-bud:after,#treePage:not(.bigStage) #treeShape .sc-cap{display:none}
  /* 작은 판의 칸은 디자인의 크기 그대로 보이고, 보이지 않는 누름 칸만 44px 다. 이웃 칸의 보이는 곳은 덮지 않는다. */
@@ -11,7 +11,26 @@
  #treePage.bigStage.dark:has(>#sceneSky:not([hidden])){--ink:#fffaf2;--soft:#bdbab8;--rule:#ffffff2e;--card:#ffffff14;--surface:#ffffff14;--line:#ffffff30;--sheet:#1b1a22;color:var(--ink)}
 }
 /* 서른 순간: 칸 사이도 디자인 그대로 */
-@media(min-width:761px) and (max-width:900px){
+@media(min-width:761px) and (max-width:900px) and (min-height:551px){
  #treeShape .cells{gap:5px}#treeShape .cell{overflow:visible}#treeShape .cell img{border-radius:inherit}#treeShape .cell .slip{border-bottom-right-radius:inherit}
  #treeShape .cell:before{content:"";position:absolute;z-index:-1;inset:0 -2px}
+}
+/* LP 의 전체 보기는 머리줄까지 덮는 온 화면이다(디자인 pan5.css 의 lpFull). 닫기는 화면 안에 있다. */
+@media(min-width:761px) and (min-height:551px){
+ html:has(#treePage.bigStage:not([hidden]) #treeShape[data-shape=lp]){overflow:hidden}
+ html:has(#treePage.bigStage:not([hidden]) #treeShape[data-shape=lp]) :is(#homeTop,#limoBall){display:none}
+ #treePage.bigStage:has(#treeShape[data-shape=lp]) :is(#treeTop,#seeTop,.wideBar){visibility:hidden}
+ #treePage.bigStage:has(#treeShape[data-shape=lp]) #seeTree{backdrop-filter:none;filter:none;transform:none}
+ #treePage.bigStage #treeShape:is([data-lp=large],[data-lp=sorting]) .palLayer{visibility:hidden}
+ #treePage.bigStage #treeShape[data-shape=lp]{position:fixed;inset:0;width:auto;height:auto;max-height:none;margin:0;border-radius:0;z-index:30}
+}
+/* 회전 카드 · 기억조각상 · 영상 벽의 전체 보기: 머리줄은 이름과 [모양 바꾸기] · 닫기 · 더 담기 한 줄이다(디자인 palguide.css). 나머지 단추는 닫으면 그대로 있다. */
+@media(min-width:761px) and (min-height:551px){
+ #treePage.held:not(.big){grid-template-rows:48px minmax(0,1fr);overflow:hidden}
+ #treePage.held #treeTop{height:48px;min-height:48px;padding:0 0 0 14px;position:relative;z-index:3;pointer-events:none;flex-wrap:nowrap}#treePage.held #treeTop>*{pointer-events:auto}
+ #treePage.held #treeTop>:not(#treeBack,#treeName,#nameGo,#nameEdit,#treeMake){display:none}#treePage.held #treeMake{margin-left:auto;margin-right:340px}
+ #treePage.held #seeTree{position:relative;margin:-48px 0 0;padding:0 10px;border:0;background:none;box-shadow:none;min-height:0}
+ #treePage.held #seeTop{height:48px;min-height:48px;margin:0;padding:0 92px 0 0;justify-content:flex-end;gap:8px;flex-wrap:nowrap}#treePage.held #seeTop :is(#seeCount,#seeSays){display:none}
+ #treePage.held #seeTop .line{flex:none;width:auto;height:36px;min-height:0;padding:0 14px;position:relative;z-index:4}#treePage.held #seeTop .line::after{content:"";position:absolute;inset:-5px 0}
+ #treePage.held #seeMore{position:absolute;right:10px;top:6px;z-index:4;margin:0;padding:0;width:auto}#treePage.held #seeAdd{flex:none;width:auto;min-width:0;height:36px;min-height:0;padding:0 14px;font-size:14px}#treePage.held #seeAdd::after{content:"";position:absolute;inset:-5px 0}#treePage.held #treeOwn{display:none}
 }
