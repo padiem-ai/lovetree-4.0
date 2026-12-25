@@ -258,7 +258,7 @@ const Places=(()=>{
   }}
  }
  // ---------- 사람 화면 ----------
- let personId='',personOn=false,personKnown=false,list=[],cur=null,film=null,loud=false,asking=false,pnSort='new';
+ let personId='',personOn=false,personKnown=false,list=[],cur=null,film=null,loud=false,asking=false,pnSort='new',loveeNums=null;
  const lineOf=x=>LT.line(x.m)||x.t?.name||'';
  // 재생: 소리 없이 시작한다. 못 트는 영상은 다음 순간으로, 다 못 틀면 그림만 남는다.
  function play(x,sound=null){
@@ -297,7 +297,10 @@ const Places=(()=>{
   $id('pnFalls').textContent=info?.fallsToday>0?T('fellToday')+' '+info.fallsToday:'';
   const box=$id('pnLovees'),rows=(info?.collectors||[]).map(c=>c.who).filter(Boolean);
   box.hidden=!rows.length;
-  box.querySelector('.rail').replaceChildren(...rows.map(h=>{const s=LT.el('span','pnLovee');s.append(avatar(h),LT.el('b','',h));return s}));
+  const cards=rows.map(h=>{const s=LT.button('pnLovee','',()=>LT.go(h===Store.nick?'/space':'/lovee?n='+encodeURIComponent(h))),t=LT.el('span');t.append(LT.el('b','',h));s.append(avatar(h),t);return s});
+  box.querySelector('.rail').replaceChildren(...cards);
+  // 팔로워와 트리의 수는 러비 목록이 준 것만 적는다. 목록에 없는 러비와 못 읽은 때는 이름만 둔다
+  if(rows.length)(loveeNums??=account.lovees()).then(l=>cards.forEach((s,i)=>{const x=l.find(y=>y.who===rows[i]);if(x)s.lastChild.append(LT.el('small','',LT.list(T('followersN',x.followers),T('treesN',x.trees))))}),()=>{loveeNums=null});
   return personKnown
  }
  const personTrouble=again=>{
@@ -306,7 +309,7 @@ const Places=(()=>{
   box.replaceChildren(LT.el('span','',T('listLoadFailed')),LT.button('line small',T('loadFailedRetry'),again));box.hidden=false
  };
  function clearPerson(){
-  film?.drop();film=null;cur=null;loud=false;pnSort='new';list=[];personKnown=personOn=false;
+  film?.drop();film=null;cur=null;loud=false;pnSort='new';loveeNums=null;list=[];personKnown=personOn=false;
   ['pnHero','pnMoments','pnWith','pnTrees','pnLovees','pnEmpty'].forEach(k=>$id(k).hidden=true);
   const tr=$id('pnTrouble');if(tr)tr.hidden=true;
   $id('pnFalls').textContent='';$id('pnWait').hidden=false;$id('personPage').scrollTop=0;paintCollect()
