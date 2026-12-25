@@ -52,6 +52,7 @@ export default {
   "emotion.errorChars": "มีตัวอักษรที่ใช้อารมณ์นี้ไม่ได้",
   "emotion.errorDup": "มีอารมณ์นี้อยู่แล้ว",
   "emotion.saveFailed": "บันทึกอารมณ์ไม่สำเร็จ",
+  "emotion.unpicked": "ยังไม่ได้เลือก",
   "emotion.cannotSave": "ตอนนี้บันทึกอารมณ์ไม่ได้",
   "momentForm.titleEdit": "แก้ไขโมเมนต์",
   "momentForm.eyebrowEdit": "โมเมนต์ของฉัน",

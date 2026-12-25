@@ -130,7 +130,7 @@ function momentButton(card,selected) {
     node.append(make('span','lt-xmas-star-halo'));
   }
   node.append(fixture,make('span','lt-xmas-caption',title.title));
-  const emotion=m.emotion?t(m.emotion):'';
+  const emotion=t(m.emotion||'emotion.unpicked');
   node.setAttribute('aria-label',[
     card.isStar?t('tree.ornamentStar'):card.root?t('tree.firstMoment'):t('tree.ornamentMoment'),
     title.date,emotion,title.full

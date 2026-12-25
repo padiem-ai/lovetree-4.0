@@ -5,7 +5,7 @@ function createLT56Detail({ $,state,canvas,dateText,byId,resize,draw,startPlayba
   const escHtml = globalThis.LTEscapeHtml; // A-15: 글자 막기 정본(html-escape.js) 한 벌
   const tr = (key, vars, fallback) => { const text = globalThis.LT41_I18N?.t?.(key, vars); return text && text !== key ? text : fallback; };
   // #2809: 감정 값은 저장 값(한국어 이름)을 그대로 두고 보일 때만 사전으로 옮긴다. 사전에 없는 사용자 감정은 이름 그대로다.
-  const emotionText = value => { const raw = String(value ?? '').trim(); return raw ? tr(raw, {}, raw) : ''; };
+  const emotionText = value => { const raw = String(value ?? '').trim(); return raw ? tr(raw, {}, raw) : tr('emotion.unpicked', {}, '아직 고르지 않음'); };
   function autoTitleOf(n) {
     const raw = LTDEMO.moments.find(x => x.id === n.id);
     const view = window.LTTitle?.displayMoment?.(raw || n) || {};
