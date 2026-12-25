@@ -4,8 +4,10 @@
 
 ## 1. 화면만 되돌리기
 
-- 이 근거 문서들은 서버(API) 자동 설치와 DB 되돌리기만 다룬다.
-- 화면 파일만 앞 버전으로 되돌리는 배포 위치·절차·명령은 근거에 없다. **확인 필요**.
+- 화면은 Cloudflare Pages가 `main`을 받아 자동으로 올린다. 병합하면 1~2분 안에 바뀐다.
+- 되돌리는 길 하나: 문제가 된 병합 커밋을 `git revert`로 되돌리는 PR을 만들어 `main`에 넣는다. 기록이 남아 이 길을 먼저 쓴다.
+- 급할 때: Cloudflare 대시보드의 이 Pages 프로젝트 배포 목록에서 앞의 배포를 골라 되돌린다. 대시보드에 들어갈 수 있는 사람만 할 수 있고, 다음 병합이 들어가면 다시 `main`의 화면이 올라간다. 메뉴 이름은 **확인 필요**로 둔다.
+- 서버와 함께 바뀐 PR은 화면과 서버의 되돌리는 차례를 정해야 한다. 새 화면이 새 서버의 값을 쓰면 화면을 먼저 되돌린다.
 
 ## 2. 서버를 앞 버전으로 되돌리기
 
@@ -20,7 +22,7 @@ systemctl disable --now lovetree-api-autodeploy.timer
 1. `state.json`의 `installed_sha`를 이전 버전 SHA로 되돌리고 `install.sh --apply`로 설치한다.
 2. `/var/lib/lovetree-api-autodeploy/backups/`의 백업 tar를 풀고 `npm ci --omit=dev` 후 서비스를 재기동한다.
 
-참고로 자동 배포는 확인 실패 시 그 실행의 백업 tar로 자동 되돌리고 서비스를 다시 켠다. 같은 SHA로는 다시 시도하지 않는다. 백업은 최근 5개만 남고, 수동 백업(`/opt/padiem/lovetree-api/backups/`)은 지우지 않는다.
+참고로 자동 배포는 확인 실패 시 그 실행의 백업 tar로 자동 되돌리고 서비스를 다시 켠다. 같은 SHA로는 다시 시도하지 않는다. 백업은 최근 5개만 남고, 수동 백업(`/opt/padiem/lovetree-api/backups/`)은 삭제하지 않는다.
 
 ## 3. 마이그레이션 되돌리기
 
