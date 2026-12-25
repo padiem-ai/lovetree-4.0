@@ -120,7 +120,7 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
    // 숨김도 (계정, 트리) 범위로만 판정한다 — 한 계정의 숨김이 같은 tree_id의 다른 계정에 번지지 않게(B-08).
    if(hiddenShares.size)for(const other of (this.shares||[]))if(other.productId===productId&&other.subjectId===row.subjectId&&other.treeId===row.treeId&&hiddenShares.has(key(productId,other.shareId))){hiddenAny=true;break;}
    if(hiddenAny)continue;
-   if(isPublicSuspendedOwner(productId,row.subjectId))continue;
+   if(isPublicSuspendedOwner(productId,row.subjectId)||pendingDeletions.has(key(productId,row.subjectId)))continue;
    if(isPrivateTree&&await isPrivateTree(productId,row.subjectId,row.treeId))continue;
    if(blocks.has(key(productId,viewerSubjectId,row.subjectId))||blocks.has(key(productId,row.subjectId,viewerSubjectId)))continue;
    yield row;
@@ -210,7 +210,7 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
   // #1544: 운영 숨김 판정 — 둘러보기 후보 판정(candidates)과 같은 (제품, 주인, 트리) 기준이다.
   async isHiddenShare({productId,shareId,subjectId,treeId}){
    if(hiddenShares.has(key(productId,shareId)))return true;
-   if(isPublicSuspendedOwner(productId,subjectId))return true;
+   if(isPublicSuspendedOwner(productId,subjectId)||pendingDeletions.has(key(productId,subjectId)))return true;
    return (this.shares||[]).some(row=>row.productId===productId&&row.subjectId===subjectId&&row.treeId===treeId&&hiddenShares.has(key(productId,row.shareId)));
   },
   // #2351 1단계: 순간 숨김 판정 — PostgreSQL 저장소와 같은 모양(트리 목록 한 번 조회).
@@ -399,7 +399,7 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
     // 숨김도 (계정, 트리) 범위로만 판정한다 — 한 계정의 숨김이 같은 tree_id의 다른 계정에 번지지 않게(B-08).
     for(const other of (this.shares||[]))if(other.productId===productId&&other.subjectId===row.subjectId&&other.treeId===row.treeId&&hiddenShares.has(key(productId,other.shareId))){hiddenAny=true;break;}
     if(hiddenAny)continue;
-    if(isPublicSuspendedOwner(productId,row.subjectId))continue;
+    if(isPublicSuspendedOwner(productId,row.subjectId)||pendingDeletions.has(key(productId,row.subjectId)))continue;
     if(isPrivateTree&&await isPrivateTree(productId,row.subjectId,row.treeId))continue;
     // #2614: 한 트리를 골라 보는 범위(treeShareId 지정)에서는 주인 본인도 그 트리를 본다 — 전체 피드에서 본인 트리를 거르는 규칙은 범위를 고르지 않을 때만 적용한다.
     if(viewerSubjectId&&row.subjectId===viewerSubjectId&&!target)continue;
