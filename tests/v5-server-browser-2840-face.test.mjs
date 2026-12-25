@@ -57,7 +57,7 @@ test('#3213 다른 러비의 얼굴: 서버가 별명과 함께 알려 준 캐�
   const dev = await device(browser, server.origin, { width: 390 }), { p } = dev; await up(dev, '/v51/space');
   assert.equal(await p.evaluate(() => Lovee.avatar('tester_e').className.includes('faced')), false, '모르는 러비는 첫 글자');
   await p.evaluate(() => account.follows());
-  const look = () => p.evaluate(() => ['tester_b', 'tester_c'].map((who) => { const i = Lovee.avatar(who); document.body.append(i); const c = getComputedStyle(i), out = [i.textContent, i.dataset.face || '', /\/v5\/lemon\/(\w+)\.png/.exec(c.backgroundImage)?.[1] || '', c.fontSize === '0px']; i.remove(); return out; }));
+  const look = () => p.evaluate(() => ['tester_b', 'tester_c'].map((who) => { const i = Lovee.avatar(who); document.body.append(i); const c = getComputedStyle(i), out = [i.textContent, i.dataset.face || '', /\/v5\/lemon\/(\w+)\.png/.exec(c.backgroundImage)?.[1] || '', c.fontSize === '0px' && c.backgroundSize.startsWith('86%') && c.backgroundRepeat === 'no-repeat']; i.remove(); return out; }));
   assert.deepEqual(await look(), [['T', '', '', false], ['T', 'sleep', 'sleep', true]], '고른 c 만 얼굴이고, 고르지 않은 b 는 첫 글자다');
   // b 가 고른 뒤 다시 읽으면 바뀐다. 서버에 없는 값은 받지 않는다.
   server.characters['subject-b'] = 'rewind'; await p.evaluate(() => { ServerApi.learnFaces({ handle: 'tester_e', characterId: 'tori' }); ServerApi.learnFaces({ handle: 'tester_e' }); });
