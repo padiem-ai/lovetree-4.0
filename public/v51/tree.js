@@ -293,8 +293,11 @@ const TreePage=(()=>{
  function drawSeg(t,d){
    const m=tree&&now();
    if(!m)return;
-   if(wide()){TreeWide.seg($('segTrack'),{m,tree,t,d,seek:x=>screen.seek(x),trim,free:longer||span==='whole'});return}
-   const track=$('segTrack'),part=(a,b,cls)=>{const i=LT.el('i',cls);i.style.left=a/d*100+'%';i.style.width=Math.max(.6,(b-a)/d*100)+'%';return i};
+   const track=$('segTrack'),total=Math.max(0,Math.round(d||0)),at=Math.min(total,Math.max(0,Math.round(t||0)));
+   // 값은 분:초로 읽히게 둔다(화면 낭독기). 길이가 없으면 비워 둔다.
+   track.setAttribute('aria-valuemax',String(total));track.setAttribute('aria-valuenow',String(at));track.setAttribute('aria-valuetext',total?cutTime(at)+' / '+cutTime(total):'');
+   if(wide()){TreeWide.seg(track,{m,tree,t,d,seek:x=>screen.seek(x),trim,free:longer||span==='whole'});return}
+   const part=(a,b,cls)=>{const i=LT.el('i',cls);i.style.left=a/d*100+'%';i.style.width=Math.max(.6,(b-a)/d*100)+'%';return i};
    const key=m.momentKey+' '+Math.round(d);
    if(track.dataset.k!==key){
      track.dataset.k=key;
@@ -308,6 +311,16 @@ const TreePage=(()=>{
  $('segTrack').onclick=e=>{
    const r=$('segTrack').getBoundingClientRect(),d=screen.length();
    if(d)screen.seek(clamp((e.clientX-r.left)/r.width,0,1)*d)
+ };
+ // 자판: 왼쪽 · 오른쪽 5초, Home · End. 화면의 다른 글쇠 길(← → 로 순간 넘기기)은 [role=slider] 를 건너뛴다.
+ $('segTrack').onkeydown=e=>{
+   if(e.defaultPrevented||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey)return;
+   const len=screen.length();if(!len)return;
+   const cur=clamp(screen.time||0,0,len);
+   const to=e.key==='Home'?0:e.key==='End'?len:e.key==='ArrowLeft'?cur-5:e.key==='ArrowRight'?cur+5:null;
+   if(to===null)return;
+   e.preventDefault();e.stopPropagation();
+   const at=clamp(to,0,len);screen.seek(at);drawSeg(at,len);
  };
 
  // 띠의 끝을 끌어 구간을 바꾼다. 내 트리는 저장하고, 남의 트리는 이 화면에서만 바뀐다.

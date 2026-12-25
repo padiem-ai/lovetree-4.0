@@ -151,3 +151,43 @@ test('#3213 32 머리줄: 트리 화면에서는 들어온 칸이 켜진 채로 
     assert.deepEqual(dev.errors, []); await dev.ctx.close();
   }
 });
+
+// 구간 막대(#segTrack)를 자판으로: 이름 · slider 역할 · 지금 값(분:초) · ← → 5초 · Home · End. 다른 글쇠 길(← → 로 순간 넘기기)과 부딪히지 않는다.
+test('5.1 구간 막대 자판: 이름과 slider 역할, 지금 값은 분:초, ← → 5초 · Home · End 로 간다(390·1366)', SKIP(120000), async (t) => {
+  const { server, browser } = await start(t);
+  for (const width of [390, 1366]) {
+    const dev = await device(browser, server.origin, { width }), { p } = dev;
+    await dev.go('/v51/'); const key = await save(dev); await open51(dev, key);
+    await tapPlay(p); await until(p, () => TreePage.playing && TreePage.time > 9); await p.waitForTimeout(400);
+    const ax = () => p.evaluate(() => { const e = document.getElementById('segTrack'); return { role: e.getAttribute('role'), name: e.getAttribute('aria-label'), min: e.getAttribute('aria-valuemin'), max: e.getAttribute('aria-valuemax'), now: e.getAttribute('aria-valuenow'), text: e.getAttribute('aria-valuetext'), tab: e.tabIndex }; });
+    let got = await ax();
+    assert.deepEqual([got.role, got.name, got.min, got.tab], ['slider', '순간 위치', '0', 0], width + ': slider 역할 · 이름 · 자판으로 갈 수 있다');
+    assert.match(got.text, /^\d+:\d\d \/ \d+:\d\d$/, width + ': 값은 분:초로 읽힌다 — ' + got.text);
+    assert.ok(+got.max > 10 && +got.now <= +got.max, width + ': 최대와 지금 값');
+    const at = await p.evaluate(() => TreePage.at), seekTo = (to) => p.evaluate((to) => TreePage.seek(to), to);
+    await seekTo(12); await p.waitForTimeout(300);
+    await p.locator('#segTrack').focus();
+    // 오른쪽 5초
+    const before = await p.evaluate(() => TreePage.time);
+    await p.keyboard.press('ArrowRight'); await p.waitForTimeout(200);
+    const right = await p.evaluate(() => TreePage.time);
+    assert.ok(right - before > 4 && right - before < 6.5, width + ': 오른쪽 5초 (' + (right - before).toFixed(1) + ')');
+    await p.keyboard.press('ArrowLeft'); await p.waitForTimeout(200);
+    const left = await p.evaluate(() => TreePage.time);
+    assert.ok(right - left < 6.5 && right - left > 3, width + ': 왼쪽 5초 (' + (right - left).toFixed(1) + ')');
+    await p.keyboard.press('End'); await p.waitForTimeout(200);
+    const end = await p.evaluate(() => TreePage.time), len = await p.evaluate(() => TreePage.time + 0 && document.getElementById('segTrack').getAttribute('aria-valuemax'));
+    assert.ok(end > 50, width + ': End 는 끝으로 (' + end.toFixed(1) + ')');
+    await p.keyboard.press('Home'); await p.waitForTimeout(200);
+    assert.ok(await p.evaluate(() => TreePage.time) < 1, width + ': Home 은 처음으로');
+    assert.equal(await p.evaluate(() => TreePage.at), at, width + ': 화면의 다른 글쇠 길(순간 넘기기)과 부딪히지 않는다');
+    got = await ax(); assert.match(got.text, /^\d+:\d\d \/ \d+:\d\d$/, width + ': 값은 늘 분:초 — ' + got.text);
+    // 초점 테두리는 자판으로 왔을 때만
+    assert.notEqual(await p.locator('#segTrack').evaluate((e) => getComputedStyle(e).outlineStyle), 'none', width + ': 자판으로 온 초점에는 테두리가 보인다');
+    await p.locator('#segTrack').blur();
+    const b = await p.locator('#segTrack').boundingBox(); await p.mouse.click(b.x + b.width / 2, b.y + b.height / 2); await p.waitForTimeout(200);
+    assert.equal(await p.locator('#segTrack').evaluate((e) => getComputedStyle(e).outlineStyle), 'none', width + ': 마우스로 누른 때는 초점 테두리가 없다');
+    assert.ok(await p.evaluate(() => TreePage.time) > 20, width + ': 마우스로 누르면 그 자리로 간다');
+    assert.deepEqual(dev.errors, []); await dev.ctx.close();
+  }
+});
