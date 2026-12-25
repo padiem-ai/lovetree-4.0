@@ -557,6 +557,7 @@ async function two(g,key='',mine=[]){
      if(state==='expired')return roomNotice(T('roomExpired'));
      return loginGate(g?.id||null);
    }
+   if(!g)return roomNotice(T('cantOpenTheRoom'));      // #3311: 코드 없이 연 방 주소 — 손님도 '방을 열 수 없어요'와 [홈으로]
    return pairExample(g);
  }}
  if(!key){raise('round staged')}
