@@ -66,6 +66,8 @@ test('#3213 60 영상 벽: [배경 · 모양]은 재생기를 덮지 않고, [�
     await wall.locator('.wtOpen').click(); await p.waitForTimeout(400);
     const lap = await p.evaluate(() => { const r = document.querySelector('#treeShape .limeBox').shadowRoot, a = r.querySelector('.wtBox').getBoundingClientRect(), b = r.querySelector('.node.selected .media').getBoundingClientRect(); const away = r.querySelector('.canvas').classList.contains('tuning') && getComputedStyle(r.querySelector('.slot')).display === 'none' && !TreePage.playing; return [a.width > 100, b.width >= 200 && b.height >= 200, !away && Math.min(a.right, b.right) > Math.max(a.left, b.left) && Math.min(a.bottom, b.bottom) > Math.max(a.top, b.top)]; });
     assert.deepEqual(lap, [true, true, false], width + ': 고르는 칸이 재생기를 덮지 않는다(비켜 앉을 자리가 없으면 재생기를 거두고 그림만 남긴다)');
+    const dots = await p.evaluate(() => [...document.querySelector('#treeShape .limeBox').shadowRoot.querySelectorAll('.wtBgs button')].map((b) => getComputedStyle(b).backgroundImage));
+    assert.deepEqual([dots.length, new Set(dots).size, dots.every((x) => /gradient/.test(x))], [8, 8, true], width + ': 바탕색 여덟이 저마다 보인다');
     await wall.locator('.wtOpen').click();
     const sway = () => p.evaluate(() => [...document.querySelector('#treeShape .limeBox').shadowRoot.querySelectorAll('.node:not(.selected)')].filter((n) => +n.style.opacity > .9 && !/rotate\(-?0(\.0+)?deg\)/.test(n.style.transform)).length);
     await wall.locator('.wtFlat').click(); assert.equal(await wall.locator('.wtFlat').getAttribute('aria-pressed'), 'true');

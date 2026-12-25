@@ -45,7 +45,7 @@ const Detail=(()=>{
  function card(m,i,at){
    const key=m.momentKey;let c=cards.get(key);
    if(!c){c=LT.el('article','dc');c.innerHTML='<div class="pic"><img alt=""><img class="fl" alt=""><img class="fl" alt=""><div class="seatIn"></div></div><div class="wd"><b></b><small></small></div><div class="dn"></div>';LT.pic(c.querySelector('img'),m,true);cards.set(key,c);canvas.append(c);c.onclick=e=>{if(!e.target.closest('button,.dn'))now.api.pick(+c.dataset.pick)};c.tabIndex=0;c.setAttribute('role','group');c.onkeydown=e=>{if(e.target===c&&(e.key==='Enter'||e.key===' ')){e.preventDefault();now.api.pick(+c.dataset.pick)}}}
-   c.dataset.pick=i;c.classList.toggle('on',i===at);c.classList.toggle('tall',!!m.vertical);c.setAttribute('aria-current',i===at);c.ariaLabel=name(m,i);c.style.setProperty('--mc',theme(m));c.querySelector('.wd b').textContent=name(m,i);
+   c.dataset.pick=i;c.classList.toggle('on',i===at);c.classList.toggle('tall',!!m.vertical);c.setAttribute('aria-current',i===at);c.ariaLabel=name(m,i);c.style.setProperty('--mc',theme(m));{const b=c.querySelector('.wd b');b.textContent=b.title=name(m,i)}
    const s=c.querySelector('.wd small');s.replaceChildren(...(now.api.feel&&mood(m)>4?[dots(m)]:[LT.el('span','',LT.time(m)||T('whole')),dot(m)]));if(now.api.cut&&now.t.moments.length>1){const x=LT.button('dx','×',()=>now.api.cut(+c.dataset.pick),T('deleteThisMoment'));s.append(x)}
    // 쪽지: 한 줄로 접혀 있다가 [펴기] 로 펴진다. 글을 누르면 고쳐 쓰고, 끌거나 [떼기] 를 누르면 서랍으로 간다.
    const n=c.querySelector('.dn'),can=now.api.memo;n.hidden=!m.memo;n.classList.toggle('open',wide.has(key));

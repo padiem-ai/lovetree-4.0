@@ -27,7 +27,7 @@ export function draw(host,tree,o){front(host,tree,o,'index',me=>'<div class="boo
  const measure=()=>{const w=area.clientWidth,h=area.clientHeight,same=box.w===w&&box.h===h;box={w,h,phone:w<=560,low:!pc()&&w<=560&&h<330};area.classList.toggle('low',box.low);return !same};
  const face=(m,i)=>{
   const el=document.createElement('div');el.className='page'+(m.vertical?' tall':'');el.style.cssText=place(m);el.dataset.pick=i;el.style.setProperty('--c',tones[i%tones.length]);el.classList.toggle('deep',i%tones.length===3);
-  el.innerHTML='<div class="side"><div class="film">'+photo(m,true)+'</div><div class="words">'+lemon(tree.characterId||0)+'<b>'+esc(m.label||'')+'</b><span>'+(i+1)+'</span></div></div>'+(m.memo?'<em class="slip" data-slip="'+m.momentKey+'">'+esc(m.memo)+'</em>':'');
+  el.innerHTML='<div class="side"><div class="film">'+photo(m,true)+'</div><div class="words">'+lemon(tree.characterId||0)+'<b title="'+esc(m.label||'')+'">'+esc(m.label||'')+'</b><span>'+(i+1)+'</span></div></div>'+(m.memo?'<em class="slip" data-slip="'+m.momentKey+'">'+esc(m.memo)+'</em>':'');
   return el
  };
  measure();

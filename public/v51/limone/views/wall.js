@@ -129,7 +129,8 @@ export function draw(host,tree,o){
   if(settle&&performance.now()>settle&&Math.hypot(vX,vY)<.002){settle=0;const f=front();if(f&&f.i!==selected){if(autoOff())nav(f.i);else me.opt.onPick?.(f.i)}}
   const live=!!host.cast?.on,flatTo=pcw&&host.wallFlat?1:0;flatK+=(flatTo-flatK)*.12;if(Math.abs(flatTo-flatK)<.002)flatK=flatTo;
   // 한눈에 보기: 가장 크게 들어가는 줄 수를 고른다
-  let row=1,cw=0,rh=0;const all=Math.min(count,base);if(flatK>0){const iw=W-32,ih=H-96;let best=0;for(let c=2;c<=Math.min(16,all);c++){const w=Math.min(iw/c,ih/Math.ceil(all/c)*1.55);if(w>best){best=w;row=c}}cw=best;rh=best/1.55}
+  let row=1,cw=0,rh=0;const all=Math.min(count,base);if(flatK>0){const iw=W-32,ih=(full&&!document.fullscreenElement?Math.min(H,innerHeight-235):H)-96;let best=0;      // 235: 디자인의 전체 보기에서 판 밖(머리줄 · 게이지 · 아래 줄)이 쓰는 높이. 아래 줄이 없어 판이 더 높아도 칸 수와 크기는 디자인과 같다
+   for(let c=2;c<=Math.min(16,all);c++){const w=Math.min(iw/c,ih/Math.ceil(all/c)*1.55);if(w>best){best=w;row=c}}cw=best;rh=best/1.55}
   const rows=Math.ceil(all/row),phone=W<760,radius=Math.min(W,H)*(phone?.7:.64)*.62*(full?SET.spread:100)/100,camera=radius*2.25,cx=shiftCx??W*.5,cy=tight?H*.6:H*.5,cyaw=Math.cos(yaw),syaw=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch),fit=Math.max(.42,Math.min(1,Math.min(W,H)/620))*(full?SET.size:100)/100;
   nodes.forEach((nd,k)=>{
    const v=vector(k,count),radial=radius*(.82+((k*17)%9)*.035),x=v.x*radial,y=v.y*radial,z=v.z*radial,x1=x*cyaw-z*syaw,z1=x*syaw+z*cyaw,y1=y*cp-z1*sp,z2=y*sp+z1*cp,per=camera/Math.max(80,camera-z2),depth=Math.max(0,Math.min(1,(z2/radius+1)*.5));
