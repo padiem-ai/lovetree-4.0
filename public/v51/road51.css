@@ -15,7 +15,7 @@
 .roadPal{position:absolute;z-index:8;width:64px;translate:-50% -86%;pointer-events:none;transition:left .75s ease-in-out,top .75s ease-in-out;animation:roadHop .75s ease-in-out infinite alternate;filter:drop-shadow(0 6px 5px #0004)}
 @keyframes roadHop{to{transform:translateY(-7px) rotate(3deg)}}
 .roadPlus{position:absolute;translate:-50% -50%;display:grid;place-items:center;padding:0;border:3px dashed color-mix(in srgb,var(--ink) 38%,transparent);border-radius:50%;background:var(--card,#fff);color:var(--ink);font-size:30px;font-weight:300;cursor:pointer}
-#treePage .roadGo{position:relative;display:inline-flex;align-items:center;height:36px;min-height:0;padding:0 16px;border:0;border-radius:18px;background:var(--brand,#ffe04d);color:#1c1a10;font-size:15px;font-weight:780;letter-spacing:-.04em;cursor:pointer}
+#treePage .roadPc .roadGo{position:relative;display:inline-flex;align-items:center;height:36px;min-height:0;padding:0 16px;border:0;border-radius:18px;background:var(--brand,#ffe04d);color:#1c1a10;font-size:15px;font-weight:780;letter-spacing:-.04em;cursor:pointer}
 /* 누름 칸은 보이지 않게 44px */
 .roadPc :is(button.roadFeel,.roadGo)::after{content:"";position:absolute;inset:calc((100% - 44px) / 2) 0}
 .roadDate{position:absolute;left:50%;top:calc(100% + 19px);translate:-50% 0;font-size:12px;font-weight:740;font-style:normal;letter-spacing:-.03em;white-space:nowrap;color:#c2417a}[data-theme=dark] .roadDate{color:#ff9cc4}
