@@ -91,3 +91,41 @@ test('#3213 뮤비 · 자랑하기 화면: 360·390·768·1366 에서 누름 칸
   }
   assert.deepEqual(dev.errors, []);
 });
+
+test('#3297 뮤비: 그림이 한 장에 300ms 늦게 와도 다음 그림을 미리 받고 제시간에 움직이며 빈 배경이 없다', opts, async (t) => {
+  const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev;
+  await plant(dev); const id = await who(p);
+  const asked = []; let queue = Promise.resolve();
+  await p.route(/\/v51\/mv\/bloom\d+\.webp$/, async (route) => {
+    asked.push(route.request().url());
+    const wait = new Promise((resolve) => setTimeout(resolve, 300));
+    queue = queue.then(() => wait); await queue; await route.continue();
+  });
+  await p.evaluate(() => {
+    window.__mvDraws = [];
+    const orig = CanvasRenderingContext2D.prototype.drawImage;
+    CanvasRenderingContext2D.prototype.drawImage = function (img, ...args) {
+      if (this.canvas?.classList?.contains('mvFlower')) window.__mvDraws.push({ t: performance.now(), src: String(img.src || '') });
+      return orig.call(this, img, ...args);
+    };
+  });
+  await movie(p, id); await p.locator('#movie .mvGo').waitFor({ timeout: 15000 }); await p.waitForTimeout(500);
+  assert.equal(asked.length, 1, '처음 열 때는 그림 한 장만 받는다');
+  await p.evaluate(() => { window.__mvDraws = []; window.__t0 = performance.now(); });
+  await p.keyboard.press('Enter'); await p.locator('.mvBridge').waitFor();
+  await p.waitForTimeout(600);
+  const early = await p.evaluate(() => {
+    const c = document.querySelector('.mvFlower'), g = c.getContext('2d');
+    return { first: window.__mvDraws[0] ? window.__mvDraws[0].t - window.__t0 : null, draws: window.__mvDraws.length,
+      px: [...g.getImageData(Math.floor(c.width / 2), Math.floor(c.height / 2), 1, 1).data] };
+  });
+  assert.ok(early.first !== null && early.first < 250, '그림을 기다리지 않고 제시간에 움직임을 시작한다: ' + early.first);
+  assert.ok(early.draws > 1, '움직이는 동안 그림을 계속 그린다: ' + early.draws);
+  assert.notDeepEqual(early.px.slice(0, 3), [3, 2, 8], '빈 배경이 보이지 않는다');
+  await p.waitForTimeout(2000);
+  const target = await p.evaluate(() => { const hit = window.__mvDraws.find((row) => /bloom06\.webp$/.test(row.src)); return hit ? hit.t - window.__t0 : null; });
+  assert.ok(target !== null && target < 2600, '목표 그림이 제때 그려진다: ' + target);
+  const before = asked.length; await p.evaluate(() => window.__mv.close()); await p.waitForTimeout(500);
+  assert.equal(asked.length, before, '닫은 뒤에는 그림을 더 받지 않는다');
+  assert.deepEqual(dev.errors, []);
+});

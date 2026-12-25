@@ -42,6 +42,7 @@ const size = (m) => room(m, innerWidth, innerHeight, skin === 'spring');
 
 // ---------- 바탕 ----------
 const NS = 'http://www.w3.org/2000/svg', line = (d, stroke, width, dash) => { const p = document.createElementNS(NS, 'path'); p.setAttribute('d', d); p.setAttribute('stroke', stroke); p.setAttribute('stroke-width', width); if (dash) p.setAttribute('stroke-dasharray', dash); return p; };
+const frameOf = (g) => g.k === 'open' ? 0 : g.k === 'end' ? 47 : ((g.i + 1) / (S.items.length + 1)) * 47;
 const BG = {
   night: {
     on() { const c = el('canvas', 'mvFlower'); bg.append(c); S.f = 0; S.fr ??= new Map(); this.c = c; },
@@ -54,8 +55,7 @@ const BG = {
     to(v, ms) {
       const a = S.f, b = v * 47, t0 = performance.now(), mark = ++S.ft, lo = Math.min(a, b), hi = Math.max(a, b);
       const step = () => { if (!S || mark !== S.ft || !this.c.isConnected) return; const k = calm() || !ms ? 1 : Math.min(1, (performance.now() - t0) / ms), e = k < 0.5 ? 2 * k * k : 1 - (2 - 2 * k) ** 2 / 2; S.f = a + (b - a) * e; this.draw(); if (k < 1) requestAnimationFrame(step); };
-      if (lo === hi && S.fr?.get(Math.round(b))?.complete) { step(); return; }
-      void this.load(lo, hi).then(() => { if (!S || mark !== S.ft || !this.c.isConnected) return; if (!ms || calm()) { S.f = b; this.draw(); return; } step(); });
+      void this.load(lo, hi); step();
     },
     draw() {
       const c = this.c, g = c.getContext('2d'), r = Math.min(2, devicePixelRatio || 1), W = innerWidth, H = innerHeight; if (c.width !== Math.round(W * r) || c.height !== Math.round(H * r)) { c.width = Math.round(W * r); c.height = Math.round(H * r); } g.setTransform(r, 0, 0, r, 0, 0);
@@ -119,7 +119,7 @@ const VIEW = {
 export function go(i, quick) {
   if (!S) return; clearTimeout(timer); player?.drop(); at = Math.max(0, Math.min(S.list.length - 1, i)); const g = S.list[at], v = el('div', 'mvPage mv-' + g.k), had = page.contains(document.activeElement);
   page.replaceChildren(v); box.dataset.k = g.k; bar.style.setProperty('--in', 0); [...bar.children].forEach((b, k) => { b.className = g.k === 'open' ? '' : g.k === 'end' || k < g.i ? 'was' : k === g.i && g.k === 'shot' ? 'now' : ''; if (g.k === 'shot' && k === g.i) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); });
-  const focus = VIEW[g.k](v, g); scene(g, quick); if (focus) focus.focus({ preventScroll: true }); else if (had) box.focus({ preventScroll: true });
+  const focus = VIEW[g.k](v, g); scene(g, quick); if (skin === 'night' && g.k !== 'open' && S.list[at + 1]) { const a = frameOf(g), b = frameOf(S.list[at + 1]); void BG.night.load(Math.min(a, b), Math.max(a, b)); } if (focus) focus.focus({ preventScroll: true }); else if (had) box.focus({ preventScroll: true });
 }
 
 // 지워진 영상은 뺀다(그림이 없는 것으로 안다). 같은 때의 다른 순간이 있으면 그것으로 바꾼다.
@@ -143,7 +143,7 @@ export async function open(id = '', n = 8) {
   if (skin === 'night') { S.fr ??= new Map(); await BG.night.load(0, 0); if (mark !== turn || box.open) return false; }
   box.replaceChildren(bg, page, top, bar, el('small', 'mvBy', T('mv_ai'))); box.tabIndex = -1; LT.quiet?.(); box.showModal(); dress(); go(0, true); return true;
 }
-function rest() { clearTimeout(timer); ++turn; S = null; player?.drop(); makePlayer.cool(); box.replaceChildren(); bg = page = bar = mute = null; }
+function rest() { clearTimeout(timer); ++turn; if (S?.fr) { for (const im of S.fr.values()) if (!im.complete) im.src = 'data:,'; S.fr.clear(); } S = null; player?.drop(); makePlayer.cool(); box.replaceChildren(); bg = page = bar = mute = null; }
 export function close() { if (box.open) box.close(); rest(); }
 box.addEventListener('close', () => { if (!box.open && S) rest(); }); addEventListener('popstate', () => { if (box.open) close(); });
 box.addEventListener('keydown', (e) => { if (!S || e.altKey || e.ctrlKey || e.metaKey) return; if (e.key === 'ArrowRight') next(); else if (e.key === 'ArrowLeft') go(at - (S.list[at].k === 'shot' ? 3 : 2)); else return; e.preventDefault(); e.stopPropagation(); });
