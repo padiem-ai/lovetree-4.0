@@ -822,7 +822,9 @@ test('#3063 v6.26 덜 열렸을 때 누른 메뉴: 마지막 하나만 다 열�
       await me.p.evaluate(() => document.getElementById('seeBig').click()); await me.p.waitForTimeout(600);
       if (skin === 'book') assert.equal(await me.p.locator('#treeShape button[aria-label="책 펼치기"]').count(), 0, tag + '그림책의 전체 보기는 펼친 책이다');
       const over = await me.p.evaluate((words) => { const box = (e) => e.getBoundingClientRect(), floats = [...document.querySelectorAll(innerWidth > 760 ? '#bigBar' : '#treePage button.round.wTalk,#treePage button.round.wMemo')].filter((e) => e.getClientRects().length).map(box), rows = [...document.querySelector('#treeShape .limeBox').shadowRoot.querySelectorAll('button')].filter((e) => e.getClientRects().length && new RegExp(words).test((e.textContent + (e.ariaLabel || '')).trim())); return { floats: floats.length, rows: rows.length, hit: rows.filter((e) => { const a = box(e); return floats.some((b) => a.left < b.right - 1 && a.right > b.left + 1 && a.top < b.bottom - 1 && a.bottom > b.top + 1); }).length }; }, sel.source);
-      assert.equal(over.floats, await me.p.evaluate(() => innerWidth > 760 ? 1 : 2), tag + skin + ' 떠 있는 단추 둘(넓은 화면은 아래의 한 줄)'); assert.ok(over.rows >= 3, tag + skin + ' ' + over.rows); assert.equal(over.hit, 0, tag + skin + ': 단추에 가린 것 0');
+      const wantFloats = await me.p.evaluate((sk) => innerWidth > 760 ? (sk === 'lp' && innerHeight > 550 ? 0 : 1) : 2, skin);
+      if (skin === 'lp' && wantFloats === 0) assert.equal(await me.p.locator('#bigBar').isVisible(), false, tag + ' LP 온 화면에서는 아래의 한 줄이 보이지 않는다');
+      assert.equal(over.floats, wantFloats, tag + skin + ' 떠 있는 단추 둘(넓은 화면은 아래의 한 줄, LP 온 화면은 숨김)'); assert.ok(over.rows >= 3, tag + skin + ' ' + over.rows); assert.equal(over.hit, 0, tag + skin + ': 단추에 가린 것 0');
     }
     assert.deepEqual(me.errors, [], tag + '오류 0'); await me.ctx.close();
     const guest = await page(browser, server.origin, { width });

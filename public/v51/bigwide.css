@@ -10,6 +10,7 @@
 [data-theme=light] #toast button{color:var(--lemon,#ffe04d);text-decoration:none}      /* 어두운 화면은 알림 바탕이 밝아 노란 글자가 읽히지 않는다. 전의 글자색을 둔다 */
 /* ---------- 전체 보기: 아래 한 줄 ---------- */
 #treePage.bigStage:not(.held) #treeShape:not([data-shape=board]){margin-bottom:0}
+#treePage.bigStage:has(#treeShape[data-shape=lp]) #bigBar{display:none!important}
 #bigBar{--pp:#fff3b0;--pi:#2b2718;--ps:#857a4c;position:relative;z-index:2;flex:none;display:flex;align-items:center;gap:10px;margin-top:8px;padding:7px 9px 7px 17px;min-height:42px;border-radius:17px;background:var(--card);box-shadow:0 0 0 1px var(--line)}#bigBar[hidden]{display:none}
 #bigBar>b{flex:0 1 auto;max-width:34%;font-size:15.5px;font-weight:760;letter-spacing:-.04em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #bigBar textarea{flex:1;min-width:0;height:auto;min-height:44px;max-height:88px;field-sizing:content;box-sizing:border-box;resize:none;border:0;border-radius:12px;padding:8px 13px;background-color:var(--pp);background-image:var(--pg,none);background-size:var(--pz,auto);color:var(--pi);font:inherit;font-size:16px;line-height:1.35;letter-spacing:-.03em;outline-color:var(--brand,#ffe04d);overflow:hidden}#bigBar textarea:focus{overflow:auto}#bigBar textarea::placeholder{color:var(--ps);opacity:1}#bigBar textarea[hidden]{display:none}
