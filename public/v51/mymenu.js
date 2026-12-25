@@ -5,6 +5,7 @@
 const Notices=(()=>{
  // 소식은 디자인 v7.12 의 글이다. 새 글은 맨 위에 한 줄 더한다(글은 ko.js 의 nt51_번호). 5.1 에 아직 없는 기능의 소식은 넣지 않는다.
  const {el,button}=LT,LIST=[
+  ['20261224e','new','phones',''],['20261224d','new','heart',''],
   ['20261224b','new','glasses','use'],['20261223c','new','heart','use'],['20261223e','new','phones','use'],['20261223a','new','laugh','use'],
   ['20261222i','new','wave','use'],['20261222h','new','glasses','use'],['20261222g','new','heart','use'],['20261222e','new','laugh','use'],
   ['20261222d','new','glasses','use'],['20261222c','new','wave',''],['20261222b','new','heart','']
