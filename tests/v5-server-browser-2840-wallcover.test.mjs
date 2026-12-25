@@ -25,7 +25,7 @@ const watchFrames = () => {
     for (let n = e; n; n = n.parentElement || n.getRootNode()?.host) if (+getComputedStyle(n).opacity < 0.02) return false;
     return true;
   };
-  const seen = window.__cover = { step: '', frames: 0, player: 0, moving: 0, covers: [], gears: 0, still: 0, off: null };
+  const seen = window.__cover = { step: '', frames: 0, player: 0, moving: 0, run: 0, covers: [], gears: 0, still: 0, off: null };
   let last = null, card = null, gear = '';
   const look = () => {
     const root = wall(), area = root?.querySelector('.canvas'), sel = root?.querySelector('.node.selected .media');
@@ -36,6 +36,7 @@ const watchFrames = () => {
     const x = (s.l + s.r) / 2 - (c.l + c.r) / 2, y = (s.t + s.b) / 2 - (c.t + h * (tight ? 0.6 : 0.5));
     seen.off = [Math.round(x), Math.round(y)];
     seen.still = card && Math.hypot(card[0] - x, card[1] - y) < 0.5 && Math.hypot(x, y) < (shown(root.querySelector('.slot iframe')) ? 6 : 40) ? seen.still + 1 : 0;
+    if (card && Math.hypot(card[0] - x, card[1] - y) > 1) seen.run += 1;
     card = [x, y];
     const open = root.querySelector('.wtOpen'), at = open.style.left + ',' + open.style.top;
     if (gear && at !== gear) seen.gears += 1;
@@ -107,22 +108,27 @@ for (const [width, height, panel] of [[360, 740, false], [390, 844, false], [740
     for (const slow of [1, 12]) {
       await cdp.send('Emulation.setCPUThrottlingRate', { rate: slow });
       const speed = slow === 1 ? '보통 속도' : '1/' + slow + ' 속도';
-      await p.evaluate(() => { Object.assign(window.__cover, { frames: 0, player: 0, moving: 0, covers: [], gears: 0 }); });
+      await p.evaluate(() => { Object.assign(window.__cover, { frames: 0, player: 0, moving: 0, run: 0, covers: [], gears: 0 }); });
       for (const i of [5, 2, 4, 0, 3, 6]) {
         if (panel) { await gear(); await wait(() => !document.getElementById('treeShape').querySelector('.limeBox').shadowRoot.querySelector('.wtBox').hidden, '설정 열림'); }
         await p.evaluate(({ i, step }) => window.__flip(i, step), { i, step: speed + ' ' + (i + 1) + '번째' });
         await wait('TreePage.at === ' + i, speed + ' 넘김');
         await rest(speed + ' ' + (i + 1) + '번째');
         assert.equal(await p.evaluate(() => getComputedStyle(document.getElementById('treeShape').querySelector('.limeBox').shadowRoot.querySelector('.wtOpen')).visibility), 'visible', what + ' ' + speed + ' ' + (i + 1) + '번째: 멈추면 설정 단추가 보인다');
+        // 설정을 연 채로는 판을 둘 자리가 없으면 재생기를 거두고 그림만 둔다: 재생기가 판과 함께 보이거나, 거두었으면 그림이 보인다.
+        if (panel) {
+          const end = await p.evaluate(() => { const r = document.getElementById('treeShape').querySelector('.limeBox').shadowRoot, shows = (q) => !!r.querySelector(q)?.getClientRects().length; return { away: r.querySelector('.canvas').classList.contains('tuning'), player: shows('.slot iframe'), picture: shows('.node.selected .media img'), box: shows('.wtBox') }; });
+          assert.ok(end.box && (end.away ? !end.player && end.picture : end.player), what + ' ' + speed + ' ' + (i + 1) + '번째: 판이 열려 있고 재생기나 그림이 보인다 ' + JSON.stringify(end));
+        }
         if (panel) { await gear(); await wait(() => document.getElementById('treeShape').querySelector('.limeBox').shadowRoot.querySelector('.wtBox').hidden, '설정 닫힘'); }
       }
       const seen = await p.evaluate(() => window.__cover);
-      console.log('COVER', JSON.stringify({ what, speed, frames: seen.frames, player: seen.player, moving: seen.moving, gears: seen.gears, covers: seen.covers.length }));
+      console.log('COVER', JSON.stringify({ what, speed, frames: seen.frames, player: seen.player, moving: seen.moving, run: seen.run, gears: seen.gears, covers: seen.covers.length }));
       runs.push([speed, seen]);
     }
     for (const [speed, seen] of runs) {
-      if (!panel) assert.ok(seen.moving > 0, what + ' ' + speed + ': 재생기가 보인 채 움직인 장을 쟀다 ' + seen.moving);
-      assert.ok(seen.player > 0, what + ' ' + speed + ': 재생기가 보인 장을 쟀다');
+      assert.ok(seen.run > 0, what + ' ' + speed + ': 카드가 움직인 장을 쟀다');
+      if (!panel) assert.ok(seen.moving > 0, what + ' ' + speed + ': 재생기가 보인 채 움직인 장을 쟀다');
       assert.deepEqual([...new Set(seen.covers)], [], what + ' ' + speed + ': 재생기를 덮은 장 0');
     }
     assert.deepEqual(errors, [], what + ': 오류 0');
