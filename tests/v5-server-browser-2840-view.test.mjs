@@ -810,7 +810,8 @@ test('#3063 v6.26 덜 열렸을 때 누른 메뉴: 마지막 하나만 다 열�
     // 전체 보기: 긴 이름이 [순간 n/m] 과 겹치지 않고, 끌어도 글자가 골라지지 않는다.
     const key = await saveTree(me, { name: '오래 두고 보는 우리 트리 이름이 아주 길어요', skin: 'love' }); await me.go('/v51/tree?t=' + key);
     await me.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree); await me.p.evaluate(() => document.getElementById('seeBig').click()); await me.p.waitForTimeout(500);
-    const [a, b, s] = await me.p.evaluate(() => ['#treeName', '#seeCount', '#treeShape'].map((q) => { const x = document.querySelector(q).getBoundingClientRect(); return { l: x.left, t: x.top, r: x.right, b: x.bottom }; }));
+    // 넓은 화면의 전체 보기에는 순간 수가 없다(41-2). 이름은 오른쪽 단추 줄의 첫 단추와 견준다
+    const [a, b, s] = await me.p.evaluate(() => ['#treeName', [...document.getElementById('seeTop').children].find((e) => e.getClientRects().length), '#treeShape'].map((q) => typeof q === 'string' ? document.querySelector(q) : q).map((q) => { const x = q.getBoundingClientRect(); return { l: x.left, t: x.top, r: x.right, b: x.bottom }; }));
     assert.ok(a.r <= b.l || a.b <= b.t, tag + '이름과 순간 수가 겹치지 않는다 ' + JSON.stringify([a, b])); assert.ok(a.r - a.l > 200, tag + '이름 자리가 넉넉하다 ' + (a.r - a.l));
     await me.p.mouse.move(s.l + (s.r - s.l) * 0.4, s.t + 30); await me.p.mouse.down(); await me.p.mouse.move(s.l + (s.r - s.l) * 0.6, s.b - 80, { steps: 6 }); await me.p.mouse.up();
     assert.equal((await me.p.evaluate(() => getSelection().toString())).trim(), '', tag + '끌어도 글자가 골라지지 않는다');
@@ -819,8 +820,8 @@ test('#3063 v6.26 덜 열렸을 때 누른 메뉴: 마지막 하나만 다 열�
       await me.go('/v51/tree?t=' + await saveTree(me, { name: '책등 ' + skin, skin })); await me.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree);
       await me.p.evaluate(() => document.getElementById('seeBig').click()); await me.p.waitForTimeout(600);
       if (skin === 'book') assert.equal(await me.p.locator('#treeShape button[aria-label="책 펼치기"]').count(), 0, tag + '그림책의 전체 보기는 펼친 책이다');
-      const over = await me.p.evaluate((words) => { const box = (e) => e.getBoundingClientRect(), floats = [...document.querySelectorAll('#treePage button.round.wTalk,#treePage button.round.wMemo')].filter((e) => e.getClientRects().length).map(box), rows = [...document.querySelector('#treeShape .limeBox').shadowRoot.querySelectorAll('button')].filter((e) => e.getClientRects().length && new RegExp(words).test((e.textContent + (e.ariaLabel || '')).trim())); return { floats: floats.length, rows: rows.length, hit: rows.filter((e) => { const a = box(e); return floats.some((b) => a.left < b.right - 1 && a.right > b.left + 1 && a.top < b.bottom - 1 && a.bottom > b.top + 1); }).length }; }, sel.source);
-      assert.equal(over.floats, 2, tag + skin + ' 떠 있는 단추 둘'); assert.ok(over.rows >= 3, tag + skin + ' ' + over.rows); assert.equal(over.hit, 0, tag + skin + ': 단추에 가린 것 0');
+      const over = await me.p.evaluate((words) => { const box = (e) => e.getBoundingClientRect(), floats = [...document.querySelectorAll(innerWidth > 760 ? '#bigBar' : '#treePage button.round.wTalk,#treePage button.round.wMemo')].filter((e) => e.getClientRects().length).map(box), rows = [...document.querySelector('#treeShape .limeBox').shadowRoot.querySelectorAll('button')].filter((e) => e.getClientRects().length && new RegExp(words).test((e.textContent + (e.ariaLabel || '')).trim())); return { floats: floats.length, rows: rows.length, hit: rows.filter((e) => { const a = box(e); return floats.some((b) => a.left < b.right - 1 && a.right > b.left + 1 && a.top < b.bottom - 1 && a.bottom > b.top + 1); }).length }; }, sel.source);
+      assert.equal(over.floats, await me.p.evaluate(() => innerWidth > 760 ? 1 : 2), tag + skin + ' 떠 있는 단추 둘(넓은 화면은 아래의 한 줄)'); assert.ok(over.rows >= 3, tag + skin + ' ' + over.rows); assert.equal(over.hit, 0, tag + skin + ': 단추에 가린 것 0');
     }
     assert.deepEqual(me.errors, [], tag + '오류 0'); await me.ctx.close();
     const guest = await page(browser, server.origin, { width });

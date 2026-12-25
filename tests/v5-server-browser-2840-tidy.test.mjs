@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { startV5Server, SITE, REQUIRE, device, saveTree, auditHitOwners, launchV5BrowserWithYouTubeFake } from './helpers/v5-server-2840.mjs';
+import { pickMore } from './helpers/v5-server-2840-tree.mjs';
 import * as d from '../src/domain.js';
 import * as tm from '../public/v41/tag-model.mjs';
 import { videoKey } from '../public/v41/same-stage.mjs';
@@ -171,7 +172,7 @@ test('#3115 트리 메뉴에서 정리를 열고, 하나씩 삭제와 같은 말
   await dev.go('/v51/tree?t=tidyTreeA'); await until(p, () => !!TreePage.tree?.key && typeof Care51 === 'object');
   await p.evaluate((l) => account.changePlaylists(() => [l]), lists(['tidy-a2', 'tidy-b2', 'tidy-a3', 'tidy-a5'])); assert.deepEqual((await seenIn(p)).slice(0, 3), [A2, B2, A3]);
   // 하나씩 삭제
-  const count = () => p.evaluate(() => TreePage.tree.moments.length), one = async (id) => { await p.evaluate((id) => { document.getElementById('toast').textContent = ''; TreePage.show(id); }, id); await p.locator('#seeMenu').click(); await p.locator('#momentMenu button', { hasText: '지우기' }).click(); await until(p, () => /순간 1개를 삭제했어요/.test(document.getElementById('toast').textContent)); };
+  const count = () => p.evaluate(() => TreePage.tree.moments.length), one = async (id) => { await p.evaluate((id) => { document.getElementById('toast').textContent = ''; TreePage.show(id); }, id); await pickMore(p, '지우기'); await until(p, () => /순간 1개를 삭제했어요/.test(document.getElementById('toast').textContent)); };
   await one('tidy-a2'); assert.deepEqual((await seenIn(p)).slice(0, 2), [B2, A3], '삭제한 순간은 목록에서 빠진다'); await p.locator('#toast button').click(); await until(p, () => TreePage.tree.moments.length === 5); assert.deepEqual((await seenIn(p)).slice(0, 3), [A2, B2, A3], '되돌리면 있던 자리로'); assert.deepEqual(await bin(server), []);
   await one('tidy-a5'); assert.equal((await trees(server))[0].moments.some((m) => m.id === 'tidy-a5'), false, '유튜브가 아닌 순간도 삭제된다'); assert.equal((await seenIn(p)).length, 3); await p.locator('#toast button').click(); await until(p, () => TreePage.tree.moments.length === 5); assert.equal((await trees(server))[0].moments.find((m) => m.id === 'tidy-a5').url, 'https://example.com/photo.jpg');
   // 트리 메뉴 → 한꺼번에 정리: 그 트리가 펼쳐진 채 열리고, 닫으면 메뉴 단추로 돌아온다
