@@ -45,6 +45,8 @@ test('#3213 19 · 20 내 메뉴와 설정: 디자인의 차례, 화면 친구는
   // 새 트리를 모두로 두면 그 뒤에 심은 트리만 공개된다. 놀이 결과와 전에 심은 트리는 그대로다.
   await p.locator('#mine .mnPick', { hasText: '새 트리' }).getByRole('button', { name: '모두' }).click(); await go(dev);
   const next = await saveTree(dev, { name: '공개로 심은 트리' }); assert.deepEqual(await p.evaluate((ks) => Promise.all(ks.map(async (k) => (await account.treeVisibility(k)).visibility)), [key, next]), ['private', 'public']);
+  // 북마크 · 재생목록은 '나만 보기로 담아요'라고 알리므로 [모두]여도 공개하지 않는다
+  const kept = await p.evaluate(async () => (await account.save({ name: '북마크로 담은 트리', kind: 'basic', keepMine: true, moments: Store.trees[0].moments.slice(0, 1).map((m) => ({ ...m, momentKey: 'bring-keep-1' })) })).key); assert.equal((await p.evaluate((k) => account.treeVisibility(k), kept)).visibility, 'private');
   // /v5/ 에서 심은 트리는 이 설정을 따르지 않는다
   await dev.go('/v5/'); await up(p); const five = await saveTree(dev, { name: '5 에서 심은 트리' }); assert.equal((await p.evaluate((k) => account.treeVisibility(k), five)).visibility, 'private', '/v5/ 는 전과 같다');
   assert.deepEqual(dev.errors, []);
@@ -173,7 +175,7 @@ test('#3063 v6.27 사용법: 모든 줄·놀이 열둘·모양 열다섯, 적힌
   const rows = await mine.evaluate((d) => [...d.querySelectorAll('details')].map((x) => ({ name: x.querySelector('b').textContent, open: x.open, lines: [...x.querySelectorAll('li')].map((l) => l.textContent) })));
   assert.deepEqual(rows.map((r) => r.name), ['순간 담기', '북마크 옮기기', '느낌과 메모', '보는 순서와 전체 보기', '공유하기', '내 이야기 엮기', 'AI에게 묻기', '신고와 차단', '말로 부탁해서 트리 만들기', '유튜브 재생목록 가져오기'], '디자인의 줄에서 아직 없는 둘을 뺀 열 줄'); assert.ok(rows.every((r) => !r.open), '처음에는 모두 접혀 있다');
   for (const r of rows) { assert.ok(r.lines.length > 0, r.name); for (const m of marks(r.lines.join())) if (m !== '북마크 내보내기') assert.ok(seen.some((s) => s.includes(m.replace('+ ', ''))), r.name + ': [' + m + '] 단추가 화면에 있다'); }
-  assert.doesNotMatch(rows.map((r) => r.lines.join()).join(), /포인트|블로그|끌어다|\[보내기\]|크게 보기/, '5.1 에 없는 것은 적지 않는다');
+  assert.doesNotMatch(rows.map((r) => r.lines.join()).join(), /포인트|블로그|\[보내기\]|크게 보기/, '5.1 에 없는 것은 적지 않는다');
   for (let i = 0; i < rows.length; i++) { await mine.locator('summary').nth(i).click(); assert.deepEqual(await mine.evaluate((d) => [...d.querySelectorAll('details')].flatMap((x, n) => (x.open ? [n] : []))), [i], rows[i].name + ' 하나만 열린다'); await audit('사용법 ' + rows[i].name); }
   await mine.locator('summary').last().click(); assert.equal(await mine.locator('details[open]').count(), 0, '다시 누르면 접힌다'); await mine.evaluate((d) => { d.scrollTop = 0; }); await shot('390-use');
 

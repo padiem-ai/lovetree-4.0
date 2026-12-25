@@ -200,9 +200,9 @@ const Mine=(()=>{
  d.addEventListener('close',off);
  let down=false;const outside=e=>{const r=d.getBoundingClientRect();return e.target===d&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)};
  d.addEventListener('pointerdown',e=>{down=outside(e)});d.addEventListener('click',e=>{if(down&&outside(e))shut();down=false});
-  // 러비가 새 트리를 심었을 때(account.js 의 save): [새 트리]를 [모두]로 둔 사람의 것은 바로 공개한다. 놀이 결과는 디자인처럼 그대로 둔다.
+  // 러비가 새 트리를 심었을 때(account.js 의 save): [새 트리]를 [모두]로 둔 사람의 것은 바로 공개한다. 놀이 결과는 디자인처럼 그대로 두고, '나만 보기로 담아요'라고 알리는 북마크 · 재생목록(keepMine)은 공개하지 않는다.
  globalThis.NewTree51=async(key,tree)=>{
-   if(!key||tree?.play||readLocal('newOpen')!=='1')return;
+   if(!key||tree?.play||tree?.keepMine||readLocal('newOpen')!=='1')return;
    try{await account.open(key,true)}catch(e){if(!['member_write_restricted','account_suspended'].includes(String(e?.code||'')))LT.toast(T('mine51_openFail'))}
  };
  return {open,shut,off:k=>offs().includes(k==='reply'?'comment':k),plays(f){plays=f},go(k,from=''){draw(k,from)},get on(){return d.open}}
