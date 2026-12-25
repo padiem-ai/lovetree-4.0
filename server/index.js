@@ -66,6 +66,8 @@ import { createMomentCommunityService, createMomentCommunityHandler } from './mo
 import { createMomentCommunityRepo } from './db/moment-community-postgres.js';
 import { createMyNewsService, createMyNewsHandler } from './my-news-service.js';
 import { createMyNewsRepo } from './db/my-news-postgres.js';
+import { createMyActsRepo } from './db/my-acts-postgres.js';
+import { createMyActsService, createMyActsHandler } from './my-acts-service.js';
 import { createFeedbackRepo } from './db/feedback-postgres.js';
 import { createFeedbackOutboxRepo } from './db/feedback-outbox-postgres.js';
 import { createFeedbackOutboxDispatcher } from './feedback-outbox-dispatcher.js';
@@ -200,7 +202,7 @@ const unlimited = createUnlimitedResolver({ admin, tierRepo: memberTierRepo, pad
 // 서비스는 숫자만 다듬는다. 이 자리는 운영센터 화면만 부르며 권한은 storageHandler 가 판정한다.
 // #2407: YouTube 하루 사용량은 youtubeDataClient(아래 선언)의 메모리 집계만 읽으며,
 // 인스턴스는 새로 만들지 않는다. 생성이 섦으므로 adminStats 선언은 클라이언트 선언 뒤에 둔다.
-const communityRepo = createMyNewsRepo(createMomentCommunityRepo(createCommunityRepo(pool, { ...rankingPolicy, discoverProjection }), pool), pool);
+const communityRepo = createMyActsRepo(createMyNewsRepo(createMomentCommunityRepo(createCommunityRepo(pool, { ...rankingPolicy, discoverProjection }), pool), pool), pool);
 // #2249: AI 반응 받기 설정 읽기(만료 포함) 한 벌 — 트리·순간·담기 서비스가 나눠 쓰고, 저장하면 한 번에 비운다.
 const aiReactionSettings = createAiReactionSettingsReader({ communityRepo, productId: LOVETREE_PRODUCT_ID });
 const followRepo = createFollowRepo(pool);
@@ -488,17 +490,24 @@ const communityService = createCommunityService({
   // 가입일(첫 로그인 시각) — 담기 투표의 7일 게이트(#824 대표 결정)가 쓴다.
   signupAtFor: ({productId: p, subjectId: s}) => accountRepo.createdAtFor({productId: p, subjectId: s})
 });
-const communityHandler = createMyNewsHandler({
+const momentCommunityService = createMomentCommunityService({
+ rateLimiter, communityRepo, aiReactionSettings, handleRepo, openTrees,
+ shareRepo, workspaceRepo: openRepo, visibilityRepo,
+ productId: LOVETREE_PRODUCT_ID, admin, opsNotify, autoModeration
+});
+// 내 메뉴의 마음 · 댓글과 팔로우한 러비의 새 트리(#3213) → 내 소식 → 순간 → 트리 차례로 받는다.
+const communityHandler = createMyActsHandler({
+ authenticate: guardedAuthenticate, productId: LOVETREE_PRODUCT_ID, rateLimiter,
+ service: createMyActsService({ communityRepo, viewableTrees: momentCommunityService.viewableTrees, handleRepo, productId: LOVETREE_PRODUCT_ID }),
+ fallback: request => myNewsHandler(request)
+});
+const myNewsHandler = createMyNewsHandler({
  authenticate: guardedAuthenticate,
  service: createMyNewsService({communityRepo, workspaceRepo:openRepo, productId: LOVETREE_PRODUCT_ID, shareRepo, handleRepo}),
  productId: LOVETREE_PRODUCT_ID,
  fallback: createMomentCommunityHandler({
   authenticate: guardedAuthenticate,
-  service: createMomentCommunityService({
-   rateLimiter, communityRepo, aiReactionSettings, handleRepo, openTrees,
-   shareRepo, workspaceRepo: openRepo, visibilityRepo,
-   productId: LOVETREE_PRODUCT_ID, admin, opsNotify, autoModeration
-  }),
+  service: momentCommunityService,
   productId: LOVETREE_PRODUCT_ID,
   rateLimiter, clientIpTrusted: proxyProofTrusted,
   fallback: createCommunityHandler({

@@ -19,6 +19,7 @@ import { createShareHandler, createShareService } from '../../server/share-servi
 import { createCommunityHandler, createCommunityService } from '../../server/community-service.js';
 import { createMomentCommunityHandler, createMomentCommunityService } from '../../server/moment-community-service.js';
 import { createMyNewsHandler, createMyNewsService } from '../../server/my-news-service.js';
+import { createMyActsHandler, createMyActsService } from '../../server/my-acts-service.js';
 import { createRateLimiter } from '../../server/rate-limit.js';
 import { handlerForPath } from '../../server/route-handler.mjs';
 import { createMemoryV5PlaysRepo } from '../../server/testing/memory-v5-play-repo.js';
@@ -167,7 +168,7 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
   // 내 소식 → 순간 → 트리 커뮤니티 순서의 처리기 사슬(운영 server/index.js 와 같은 차례).
   const newsService = createMyNewsService({ communityRepo, workspaceRepo: openRepo, productId: PRODUCT, shareRepo, handleRepo });
   const shareHandler = createShareHandler({ authenticate, service: shareService, workspace: service, productId: PRODUCT, visitProxyTrusted: () => true, proxyProofTrusted: () => true });
-  const communityHandler = createMyNewsHandler({ authenticate, service: newsService, productId: PRODUCT, fallback: createMomentCommunityHandler({ authenticate, service: momentService, productId: PRODUCT, fallback: createCommunityHandler({ authenticate, service: treeService, productId: PRODUCT, rateLimiter }) }) });
+  const communityHandler = createMyActsHandler({ authenticate, productId: PRODUCT, rateLimiter, service: createMyActsService({ communityRepo, viewableTrees: momentService.viewableTrees, handleRepo, productId: PRODUCT }), fallback: createMyNewsHandler({ authenticate, service: newsService, productId: PRODUCT, fallback: createMomentCommunityHandler({ authenticate, service: momentService, productId: PRODUCT, fallback: createCommunityHandler({ authenticate, service: treeService, productId: PRODUCT, rateLimiter }) }) }) });
   // #3000 묶음 D: 5 사람 모으기·빠졌다·러비 목록(메모리 저장소). Origin 검사는 이 시험 서버 주소만 허용한다.
   const peopleRepo = createMemoryV5PeopleRepo();
   const peopleService = createV5PeopleService({ repo: peopleRepo, followRepo, communityRepo, handleRepo, admin, productId: PRODUCT });
