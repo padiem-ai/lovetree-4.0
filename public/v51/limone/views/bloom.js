@@ -32,13 +32,13 @@ function make(kind){
  const LIST=kind==='vine'?VINE:BLOOM,key=kind+'Tone';
  return function draw(host,t,o){
   mount(host,t,o,kind,({rows,start,mascot,plus,tree,tile})=>{
-   const count=rows.length,extra=!!plus&&count<30,k=count+Number(extra),roomy=o.mode==='full'&&k>3&&wide(),far=roomy&&host.clientHeight?Math.max(1,Math.min(1.75,host.clientWidth/host.clientHeight/(1040/840)*.94)):1,size=(k>13?92:k>7?126:150)*(roomy?k>20?1.08:1.25:1),at=Math.min(LIST.length-1,Math.max(0,+(tree[key]??0)||0)),c=LIST[at][1],cx=520,cy=700,ps=spots(k).map(p=>({...p,x:520+(p.x-520)*far}));
+   const count=rows.length,extra=!!plus&&count<30,k=count+Number(extra),D=globalThis.Dress?.get(tree,kind,o.mode)||{size:1,stem:1},roomy=o.mode==='full'&&k>3&&wide(),far=roomy&&host.clientHeight?Math.max(1,Math.min(1.75,host.clientWidth/host.clientHeight/(1040/840)*.94)):1,size=(k>13?92:k>7?126:150)*D.size*(roomy?k>20?1.08:1.25:1),at=Math.min(LIST.length-1,Math.max(0,+(tree[key]??0)||0)),c=LIST[at][1],cx=520,cy=700,ps=spots(k).map(p=>({...p,x:520+(p.x-520)*far}));
    let back='',ink='',nodes='';
    if(kind==='bloom'){
     back='<path class="trunk" d="M520 812C516 760 512 730 520 '+cy+'" stroke="'+c.stem+'" stroke-width="30" fill="none" stroke-linecap="round"/>';
     ps.forEach((p,i)=>{
      const mx=(cx+p.x)/2+(p.x<cx?-30:30),my=(cy+p.y)/2+40;
-     ink+='<path class="br" d="M'+cx+' '+cy+'Q'+mx.toFixed(0)+' '+my.toFixed(0)+' '+p.x.toFixed(0)+' '+p.y.toFixed(0)+'" stroke="'+c.stem+'" stroke-width="'+(k>13?7:9)+'" fill="none" stroke-linecap="round" style="--d:'+(i*.02).toFixed(2)+'s"/>';
+     ink+='<path class="br" d="M'+cx+' '+cy+'Q'+mx.toFixed(0)+' '+my.toFixed(0)+' '+p.x.toFixed(0)+' '+p.y.toFixed(0)+'" stroke="'+c.stem+'" stroke-width="'+(k>13?7:9)*D.stem+'" fill="none" stroke-linecap="round" style="--d:'+(i*.02).toFixed(2)+'s"/>';
      // 가지 중간에 잎 둘
      const q=(u)=>({x:(1-u)*(1-u)*cx+2*(1-u)*u*mx+u*u*p.x,y:(1-u)*(1-u)*cy+2*(1-u)*u*my+u*u*p.y});
      const a=q(.42),b=q(.66);ink+=leaf(a.x,a.y,i%2?-35:35,c.leaf,k>13?.8:1)+leaf(b.x,b.y,i%2?40:-40,c.leaf,k>13?.7:.9)
@@ -54,7 +54,7 @@ function make(kind){
     for(let r=rowsN-1,f=0;r>=0;r--,f++){const row=ps.map((p,i)=>({...p,i})).filter(p=>Math.floor(p.i/cols)===r).sort((a,b)=>a.x-b.x);order.push(...(f%2?row.reverse():row))}
     let d='M520 812',prev={x:520,y:812};
     for(const p of order){const up=Math.abs(p.y-prev.y)>60,mx=up?(prev.x+p.x)/2+(p.x<520?-90:90):(prev.x+p.x)/2,my=up?(prev.y+p.y)/2:(prev.y+p.y)/2+(p.i%2?-46:46);d+='Q'+mx.toFixed(0)+' '+my.toFixed(0)+' '+p.x.toFixed(0)+' '+p.y.toFixed(0);prev=p}
-    ink+='<path class="br vn" d="'+d+'" stroke="'+c.stem+'" stroke-width="'+(k>13?4:5)+'" fill="none" stroke-linecap="round"/>';
+    ink+='<path class="br vn" d="'+d+'" stroke="'+c.stem+'" stroke-width="'+(k>13?4:5)*D.stem+'" fill="none" stroke-linecap="round"/>';
     order.forEach((p,j)=>{ink+=leaf(p.x+(j%2?-size*.55:size*.55),p.y+size*.38,j%2?-40:40,c.leaf,.9)});
     ps.slice(0,count).forEach((p,i)=>{if(i%2===0)ink+=star(p.x+(i%4?-1:1)*(size*.62),p.y-size*.42,k>13?6:8,c.star)});
    }

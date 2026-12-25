@@ -3387,6 +3387,8 @@ globalThis.LANG={
  "notice_new":"새 기능",
  "notice_info":"안내",
  "path51":"감정길",
+ "dressGo":"꾸미기","dressReset":"처음대로","dressNone":"원래 배경","dressSize":"사진 크기","dressStem":"줄기 굵기","dressDeco":"꽃 크기","dressRay":"빛줄기 굵기","dressStar":"별 크기","dressVine":"덩굴 굵기",
+ "bgForest":"깊은 숲","bgDusk":"노을","bgSpring":"봄","bgLime":"연두","bgPaper":"종이",
  "roadGo":"감정길 걷기",
  "roadStop":"그만 걷기",
  "roadStart":"출발 · {n}",

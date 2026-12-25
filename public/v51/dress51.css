@@ -1,0 +1,24 @@
+/* #3213(41-4): 전체 보기의 [꾸미기]. 확정 디자인 v7.12 의 full.css 그대로다(index.html 이 넓은 화면에서만 읽는다). */
+#treePage #seeTop #seeDress[hidden],#dressBox[hidden]{display:none}
+#treePage #seeTop #seeDress{flex:none;margin-left:auto}
+#seeDress:before{content:"";width:15px;height:15px;margin-right:6px;background:conic-gradient(#ff7f9e 0 25%,#ffc64a 0 50%,#7fce7a 0 75%,#7aa8ff 0);border-radius:50%;display:inline-block;vertical-align:-2px}
+#treePage #seeTop #seeDress[aria-expanded=true]{background:var(--brand,#ffe04d);color:#1c1a10}
+#dressBox{position:fixed;z-index:60;right:16px;top:124px;width:300px;box-sizing:border-box;display:grid;gap:12px;padding:16px;border-radius:20px;--ink:#fffaf2;--soft:#b9b6b2;background:#1f2128;color:var(--ink);box-shadow:0 16px 44px #00000040;border:1px solid #ffffff1f}
+[data-theme=light] #dressBox{--ink:#2b2622;--soft:#8a8179;background:#fffdf8;border-color:#0000001a}
+#treePage #dressBox .dbTop{display:flex;align-items:center;gap:6px}#treePage #dressBox .dbTop b{margin-right:auto;font-size:18px;font-weight:800;letter-spacing:-.04em}
+#treePage #dressBox .dbReset{position:relative;height:32px;min-height:0;padding:0 11px;border-radius:16px;background:color-mix(in srgb,var(--ink) 8%,transparent);color:var(--ink);font-size:14px;font-weight:700}
+#treePage #dressBox .dbShut{position:relative;width:32px;height:32px;min-height:0;padding:0;border-radius:50%;background:none;color:var(--ink);font-size:15px}
+#treePage #dressBox .dbRow{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:4px 8px;font-size:15px;font-weight:720;letter-spacing:-.03em}
+#treePage #dressBox .dbRow output{text-align:right;color:var(--soft);font-size:13.5px;font-variant-numeric:tabular-nums;grid-row:1;grid-column:2}
+#treePage #dressBox .dbRow input{grid-column:1/-1;width:100%;height:44px;margin:-10px 0;accent-color:var(--brand,#ffd21f)}
+#treePage #dressBox .dbName{font-size:15px;font-weight:720;letter-spacing:-.03em;margin-bottom:-4px}
+#treePage #dressBox .dbBgs{display:flex;flex-wrap:wrap;gap:9px}
+#treePage #dressBox .dbBg{position:relative;width:44px;height:36px;min-height:0;padding:0;border-radius:12px;box-shadow:inset 0 0 0 1px #00000024}
+#treePage #dressBox .dbBg.none{background:linear-gradient(135deg,transparent 47%,#e4567c 47% 53%,transparent 53%),color-mix(in srgb,var(--ink) 6%,transparent)}
+#treePage #dressBox .dbBg[aria-pressed=true]{outline:3px solid var(--ink);outline-offset:2px}
+/* 누름 칸은 보이지 않게 44px */
+#treePage #dressBox .dbReset::after{content:"";position:absolute;inset:-6px 0}#treePage #dressBox .dbShut::after{content:"";position:absolute;inset:-6px -12px -6px 0}#treePage #dressBox .dbBg::after{content:"";position:absolute;inset:-4px 0}
+/* 밝은 배경을 고른 벚꽃 · 별밤: 위 글자와 단추가 어두워진다 */
+#treePage.bigStage.dark.bgLight:has(>#sceneSky:not([hidden])){--ink:#33262b;--soft:#75656a;--rule:#33262b26;--card:#ffffffc2;--surface:#ffffffc2;--line:#33262b22;--sheet:#fffdf8;color:var(--ink)}
+#sceneSky.own>*{opacity:0}
+.roadView.own{--ink:#33262b;--card:#fffdf9;--bg:#fffdf9;color:var(--ink)}.roadView.own.night{--ink:#fffdf5;--card:#2b2438;--bg:#1a1622}.roadView.own .roadEdge{stroke:#ffffff70}
