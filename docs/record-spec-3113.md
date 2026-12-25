@@ -174,8 +174,8 @@
 | `story.moment.start` | 구간 시작 | story-books | 초. 0 이상 | 없음 / 읽음 / 같음 | 링크를 아는 사람 | `server/v5-story-book-service.js` `start` |
 | `story.moment.end` | 구간 끝 | story-books | 초. 시작보다 작으면 시작과 같게 둔다 | 없음 / 읽음 / 같음 | 링크를 아는 사람 | `server/v5-story-book-service.js` `end` |
 | `story.moment.links` | 함께 보낸 링크 | story-books | http 주소. 그림·영상 파일 주소와 data 주소는 빼 둔다 | 없음 / 읽음 / 같음 | 링크를 아는 사람 | `server/v5-story-book-service.js` `links` |
-| `story.moment.note` | 고른 한마디 | story-books | 글. 500 UTF-16. 작업 기록의 note. 고른 순간만. 메모와 같으면 한마디만 남긴다 | 없음 / 읽음 / 같음 | 고른 것만 책에 남는다 | `server/v5-story-book-service.js` `note` |
-| `story.moment.memo` | 고른 메모 | story-books | 글. 2000자. 보내는 사람이 고른 순간만. 한마디와 같으면 두지 않는다 | 없음 / 읽음 / 같음 | 고른 것만 책에 남는다 | `server/v5-story-book-service.js` `memo` |
+| `story.moment.note` | 고른 한마디 | story-books | 글. 500 UTF-16. 작업 기록의 note. 고른 순간 가운데 메모가 없는 순간만. 메모가 있는 순간은 메모만 싣는다. 메모와 같은 글이면 한마디 한 칸에만 남긴다 | 없음 / 읽음 / 같음 | 고른 것만 책에 남는다 | `server/v5-story-book-service.js` `note` |
+| `story.moment.memo` | 고른 메모 | story-books | 글. 2000자. 보내는 사람이 고른 순간만. 메모를 실은 순간에는 한마디를 싣지 않는다. 한마디와 같은 글이면 두지 않는다(한마디 칸에 남는다) | 없음 / 읽음 / 같음 | 고른 것만 책에 남는다 | `server/v5-story-book-service.js` `memo` |
 | `story.moment.shape` | 순간의 느낌 | story-books | 하트, 별, 물방울, 멋짐, 귀여움 가운데 하나. (트리 번호, 순간 번호) 짝으로 만든 책에만 둔다(트리 번호 하나로 보내는 전의 요청의 책에는 없다). 보낸 사람의 트리 전용 값에서 읽는다(요청으로는 받지 않는다). 없으면 칸을 두지 않는다 | 없음 / 읽음 / 같음 | 링크를 아는 사람. 메모를 고르지 않아도 들어간다 | `server/v5-story-book-service.js` `item.shape` |
 | `story.moment.vertical` | 세로 영상 | story-books | 참일 때만 둔다. (트리 번호, 순간 번호) 짝으로 만든 책에만 둔다. 틱톡은 늘 참, 그 밖에는 5 에서 정한 값이 먼저이고 없으면 영상 정보의 세로와 쇼츠 주소. 요청으로는 받지 않는다 | 없음 / 읽음 / 같음 | 링크를 아는 사람. 메모를 고르지 않아도 들어간다 | `server/v5-story-book-service.js` `item.vertical` |
 | `story.moment.at` | 담은 날 | story-books | 밀리초 정수. (트리 번호, 순간 번호) 짝으로 만든 책에만 둔다. 보낸 사람의 트리 전용 값(담은 시각)을 그대로. 적어 둔 것이 없으면 칸을 두지 않고 지어내지 않는다. 요청으로는 받지 않는다 | 없음 / 읽음 / 같음 | 링크를 아는 사람. 메모를 고르지 않아도 들어간다 | `server/v5-story-book-service.js` `item.at` |

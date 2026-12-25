@@ -1,6 +1,6 @@
 // #3063 이야기책 보내기. 보낸 때의 책을 표 lovetree_v5_story_books 에 그대로 보관한다.
 // 그 뒤 원래 트리를 고쳐도 책은 바뀌지 않는다. 주소는 sb. 와 43자의 임의 값이라 짐작할 수 없다.
-// 책에는 유튜브와 틱톡 구간(번호와 초), http 링크, 보내는 사람이 고른 순간의 한마디(note)와 메모, 표지 순간 번호(cover)만 담는다.
+// 책에는 유튜브와 틱톡 구간(번호와 초), http 링크, 보내는 사람이 고른 순간의 메모(메모가 없는 순간이면 한마디 note), 표지 순간 번호(cover)만 담는다.
 // 보내는 사람이 순간과 차례를 고르면(momentIds) 그 순간만 그 차례로 담는다. 고르지 않으면 트리 차례다.
 // 탈락으로 표시한 순간(tree-extras 의 out)은 어느 쪽이든 담지 않는다.
 // 영상 파일·그림 파일·회원 번호·이메일은 넣지 않는다. 새 길은 /api/v5/story-books 뿐이다.
@@ -219,7 +219,7 @@ export function createV5StoryBookService({
   }
 
   // 순간 하나의 사본(번호는 부르는 쪽이 붙인다). 탈락으로 표시했거나 영상도 링크도 없으면 null.
-  // chosen: 이 순간의 한마디와 메모를 함께 보내기로 골랐는가. memos: 이 순간의 나만 보는 글(메모에서 옮겨 간 제목을 가린다).
+  // chosen: 이 순간의 글(메모, 메모가 없으면 한마디)을 함께 보내기로 골랐는가. memos: 이 순간의 나만 보는 글(메모에서 옮겨 간 제목을 가린다).
   // woven: 짝으로 만드는 책인가. 그 책에만 느낌 · 세로 · 담은 날을 넣는다.
   function momentItem(moment, extra, memos, chosen, woven) {
     if (extra.out === true) return null;
@@ -262,13 +262,13 @@ export function createV5StoryBookService({
     if (title) item.title = title;
     item.links = links;
     if (chosen) {
+      // #3213: 받은 책의 쪽은 메모가 있으면 메모만 적는다. 그 쪽이 보여 주지 않는 한마디는 사본에도 넣지 않는다.
+      // 메모가 없는 순간의 한마디는 그 자리에 보이므로 싣는다. 둘이 같은 글이면 전처럼 한마디 한 칸에만 둔다.
       const memo = tidy(typeof extra.memo === 'string' ? extra.memo : '', STORY_LIMITS.memoChars);
       const note = storyNoteOf(moment.note);
       if (note && memo && note === memo) item.note = note;
-      else {
-        if (note) item.note = note;
-        if (memo) item.memo = memo;
-      }
+      else if (memo) item.memo = memo;
+      else if (note) item.note = note;
     }
     if (!woven) return item;
     // 느낌 · 세로 · 담은 날. 메모를 고르지 않은 순간에도 넣는다. 보낸 사람의 책이 쓰는 값과 같다(public/v5/server-api.js 의 toV5Moment):
@@ -355,7 +355,7 @@ export function createV5StoryBookService({
     return { treeId: tree.id, book };
   }
 
-  // 엮은 책: (트리 번호, 순간 번호) 짝을 보낸 차례대로 담는다. memo 가 참인 짝만 한마디와 메모를 함께 보낸다.
+  // 엮은 책: (트리 번호, 순간 번호) 짝을 보낸 차례대로 담는다. memo 가 참인 짝만 글(메모, 메모가 없으면 한마디)을 함께 보낸다.
   async function buildWoven(subjectId, body) {
     checkKeys(body, ['moments', 'title', 'who', 'art']);
     const pairs = body.moments;
