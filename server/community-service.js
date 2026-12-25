@@ -905,6 +905,37 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    const result=await stageVoteRepo.setVote({...scope,subjectId,enabled,votedAt:new Date(requestedAt).toISOString()});
    if(enabled)return publicStage(result);
   },
+  // #3135: 사이트맵이 받는 공개 트리 번호와 고친 때. 들어가고 빠지는 조건은 둘러보기 목록의 손님 조건과 같다.
+  // 감정·가수 묶음과 전체 개수는 세지 않는다. 색인 목록(discoverListing)을 쓰고, 못 쓰면 discover 의 손님 길과
+  // 같은 후보 질의·역할 거름·요약 검증을 거친다.
+  async sitemapShares({limit=1000,cursor=''}={}){
+   const size=Math.max(1,Math.min(5000,Math.trunc(Number(limit))||1000));
+   const key=typeof cursor==='string'&&cursor.length<=64&&!cursor.includes('\0')&&cursor.isWellFormed()?cursor:'';
+   if(typeof discoverListing?.sitemap==='function'){
+    const found=await discoverListing.sitemap({productId,limit:size,cursor:key});
+    if(found)return found;
+   }
+   const scope={productId,viewerSubjectId:null,ownerSubjectId:null,followOnly:false,countryCode:''};
+   const candidates=typeof communityRepo.listDiscoverableSummaries==='function'
+    ?await communityRepo.listDiscoverableSummaries({...scope,limit:5000,sort:'latest',weekSince:null,weekUntil:null})
+    :(await communityRepo.listDiscoverable({productId,viewerSubjectId:null,limit:5000,ownerSubjectId:null,followOnly:false,countryCode:''})).map(entry=>entry?.share?entry:{share:entry});
+   const roleCache=new Map(),docScanCache=new Map(),revisions=new Map(),hidden=hiddenOwnerLookup(roleCache);
+   const shares=candidates.map(entry=>entry?.share).filter(Boolean);
+   const hiddenByTree=await hiddenByTreeFor(shares);
+   const list=[];
+   for(const share of shares){
+    if(await hidden(share.subjectId))continue;
+    const hiddenMomentIds=hiddenByTree.get(share.subjectId+String.fromCharCode(0)+share.treeId)||null;
+    const summary=await readDiscoverSummary(share,docScanCache,{view:null,includeSearch:false,deferCard:true,hiddenMomentIds},revisions);
+    if(!summary)continue;
+    list.push({shareId:share.shareId,createdAt:String(share.createdAt||'')});
+   }
+   list.sort((a,b)=>b.createdAt.localeCompare(a.createdAt)||b.shareId.localeCompare(a.shareId));
+   let rest=list;
+   if(key){const at=list.findIndex(item=>item.shareId===key);rest=at<0?[]:list.slice(at+1);}
+   const page=rest.slice(0,size);
+   return {items:page.map(item=>({shareId:item.shareId,updatedAt:item.createdAt})),nextCursor:rest.length>size?page.at(-1).shareId:null};
+  },
   // 첫 화면 둘러보기 숫자(261116 PR 2) — 공개 집계(로그인 없이 읽는다). 서버에서 1분 메모리 캐시를 두고,
   // 응답 헤더에도 cache-control: max-age=60을 실어 브라우저·중간 단계가 같은 한도로 재활용하게 한다.
   async discoverTotals(){
@@ -2571,6 +2602,11 @@ export function createCommunityHandler({authenticate,service,productId,rateLimit
   if(path==='/api/community/ranks'&&method==='GET'){const who=await principal(request,false);await publicRead(who,request,'community-ranks');return {status:200,body:await service.ranks({viewerSubjectId:who?.subjectId??null,kind:String(query.get('kind')||'moments'),span:String(query.get('span')||'all')}),headers:NO_STORE};}
   if(path==='/api/community/person-fans'&&method==='GET'){const who=await principal(request);await publicRead(who,request,'community-person-fans');return {status:200,body:await service.personFans({viewerSubjectId:who.subjectId,person:String(query.get('person')||'').slice(0,40)}),headers:NO_STORE};}
   if(path==='/api/community/stats'&&method==='GET'){const who=await principal(request,false);await publicRead(who,request,'community-stats');return {status:200,body:await service.discoverTotals(),headers:{...NO_STORE,'cache-control':'public, max-age=60'}};}
+  // #3135: 사이트맵용 공개 트리 번호와 고친 때(손님 읽기). 들어가고 빠지는 조건은 둘러보기 목록과 같다.
+  if(path==='/api/community/sitemap-shares'&&method==='GET'){
+   const who=await principal(request,false);await publicRead(who,request,'community-sitemap-shares');
+   return {status:200,body:await service.sitemapShares({limit:query.get('limit')??undefined,cursor:query.get('cursor')||''}),headers:NO_STORE};
+  }
   if(path==='/api/community/shares'&&method==='GET'){const who=await principal(request,false);await publicRead(who,request,'community-shares');const body=await service.discover({query:query.get('q')||'',emotion:query.get('emotion')||'',artistGroup:query.get('artist')||'',cursor:query.get('cursor')||'',limit:query.get('limit')||12,viewerSubjectId:who?.subjectId||null,sort:query.get('sort')||'latest',ownerHandle:query.get('owner')||'',followOnly:query.get('scope')==='follow',view:query.get('view'),viewBundle:query.get('viewBundle')==='1',region:query.get('region')||''});
    // #2407 3단계: 검색은 q가 있을 때만, 결과 없음은 커서 없는 첫 페이지의 빈 목록에서만 센다.
    if(String(query.get('q')||'').trim()){emitUsage('explore_search');if(!(query.get('cursor')||'')&&Array.isArray(body?.items)&&body.items.length===0)emitUsage('explore_search_empty');}
