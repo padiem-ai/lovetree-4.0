@@ -2,10 +2,10 @@
 // #3094 묶음 ㅂ: 북마크 가져오기 화면(디자인 v6.24 의 새 흐름). 계산과 저장은 bring-model.mjs 가 4.1 엔진을 불러 한다.
 // 파일 고르기 → (좋아한 해) → 담을 순간 고르기 → 어떻게 담을까 → 다 담았어요. 새 묶음이 하나면 바로 만든다.
 const Bring=(()=>{
- const {el,button}=LT,SHOW=120,THUMBS=60,PER=[30,50,100],num=n=>n.toLocaleString();
+ const {el,button}=LT,SHOW=120,THUMBS=60,CAP=1000,PER=[30,50,100],num=n=>n.toLocaleString();
  const box=el('dialog','');box.id='bring';document.body.append(box);
  let M=null,file=null,groups=[],index=new Map,job=null,turn=0;
- let way='folder',asked=false,per=50,oneName='',wrote=false,words=true,query='',split='folder';   // asked · wrote: 담는 법 · 트리 이름을 직접 골랐거나 적었다(#3063 v6.25)
+ let few=false,way='folder',asked=false,per=50,oneName='',wrote=false,words=true,query='',split='folder';   // asked · wrote: 담는 법 · 트리 이름을 직접 골랐거나 적었다(#3063 v6.25)
  const sel=new Map,kin=new Map,apart=new Set,opened=new Set,names=new Map;
  const who=text=>People.of({videoTitle:text});
  const model=async()=>M??=await import('/v51/bring-model.mjs');
@@ -71,16 +71,18 @@ const Bring=(()=>{
  const joinOf=g=>apart.has(g.key)?null:kinOf(g);
  const had=r=>index.has(r.id),freshOf=g=>apart.has(g.key)?g.rows:g.rows.filter(r=>!had(r));
  const count=()=>{const all=new Set;for(const s of sel.values())for(const id of s)all.add(id);return all.size};
+ // 한 번에 1,000개까지 고른다. 넘으면 앞에서부터 담고, 나머지는 다음에 이어 담는다(이미 담은 것은 꺼진 채로 나온다).
+ const put=(s,rows)=>{let n=count();for(const r of rows){if(s.has(r.id))continue;if(n>=CAP)break;s.add(r.id);n++}};
  const picked=()=>[...groups,...asks.values()].filter(g=>sel.get(g.key)?.size),asks=new Map;
  function reset(){for(const m of [sel,kin,apart,opened,names,asks])m.clear();way='folder';asked=false;oneName='';wrote=false;query='';split='folder';index=M.indexTrees(Store.trees)}
  function found(){
    reset();groups=file.groups;
    // 이미 만든 트리에 이어지는 묶음은 새 영상이 골라진 채로 나온다. 묶음이 하나뿐이면 그것도.
-   for(const g of groups)if(kinOf(g)||groups.length===1)for(const r of freshOf(g))pickOf(g).add(r.id);
+   for(const g of groups)if(kinOf(g)||groups.length===1)put(pickOf(g),freshOf(g));
    const by=new Map,all=file.rows;let first=Infinity;
    for(const r of all)if(r.at){const y=new Date(r.at).getFullYear();if(!by.has(y))by.set(y,[]);by.get(y).push(r);first=Math.min(first,r.at)}
    const ys=[...by].sort((a,b)=>a[0]-b[0]).slice(-5);
-   if(ys.length<2||all.length<12){pickPage();return}
+   few=ys.length<2||all.length<12;if(few){pickPage();return}      // 적으면 나눠 보기를 숨긴다
    const most=Math.max(...ys.map(y=>y[1].length)),d=new Date(first),t=el('div','brTop'),h=el('h3',''),chart=el('div','brYears');
    h.append(el('mark','',T('br_since',{y:d.getFullYear(),m:d.getMonth()+1})),el('br',''),T('br_loved',{n:num(all.length)}));t.append(h);
    chart.append(...ys.map(([y,rs])=>{const c=el('div',''),st=el('span','');st.append(...rs.slice(-(1+Math.ceil(4*rs.length/most))).map(pic));c.append(st,el('i',''),el('b','',String(y)),el('small','',T('br_n',{n:num(rs.length)})));return c}));
@@ -100,16 +102,16 @@ const Bring=(()=>{
  }
  function pickPage(){
    const find=el('input','brFind'),list=el('div','brList'),info=el('p','brInfo'),by=el('div','brBy'),go=button('yes brGo','',next),keep=button('brWords',T('br_words'),()=>{words=!words;sum()});let wait=0;
-   by.setAttribute('role','group');by.ariaLabel=T('br_split');
+   by.hidden=few;by.setAttribute('role','group');by.ariaLabel=T('br_split');
    by.append(...SPLITS.map(([k,key])=>{const b=button('',T(key),()=>regroup(k));b.setAttribute('aria-pressed',String(split===k));return b}));
    find.type='search';find.placeholder=find.ariaLabel=T('br_find');find.value=query;
    find.oninput=()=>{query=find.value;clearTimeout(wait);wait=setTimeout(fill,120)};find.onkeydown=e=>e.stopPropagation();info.setAttribute('role','status');
    const sum=()=>{
-     const n=count(),on=picked(),news=on.filter(g=>!joinOf(g)).length;info.textContent=T('br_sel',{n:num(n)});go.disabled=!n;
+     const n=count(),on=picked(),news=on.filter(g=>!joinOf(g)).length;info.replaceChildren(el('b','',T('br_sel',{n:num(n)})),el('span','',T('br_cap',{n:num(CAP)})));go.disabled=!n;
      go.textContent=!n?T('br_pickSome'):!news?T('br_more',{n:num(n)}):news===1?T('br_make1'):T('br_where',{n:num(n)});keep.setAttribute('aria-pressed',words)
    };
    const line=g=>{
-     const w=el('section','brItem'),s=pickOf(g),same=kinOf(g),chk=button('brChk','',()=>{const pool=freshOf(g).length?freshOf(g):g.rows.filter(free);if(pool.every(r=>s.has(r.id)))s.clear();else for(const r of pool)s.add(r.id);redo()},g.text),open=button('brOpen','',()=>{opened.has(g.key)?opened.delete(g.key):opened.add(g.key);redo();list.querySelector('[data-now] .brOpen')?.focus()});
+     const w=el('section','brItem'),s=pickOf(g),same=kinOf(g),chk=button('brChk','',()=>{const pool=freshOf(g).length?freshOf(g):g.rows.filter(free);if(pool.every(r=>s.has(r.id)))s.clear();else put(s,pool);redo()},g.text),open=button('brOpen','',()=>{opened.has(g.key)?opened.delete(g.key):opened.add(g.key);redo();list.querySelector('[data-now] .brOpen')?.focus()});
      const free=r=>!joinOf(g)?.moments.some(m=>M.videoKey(m)===r.id),redo=()=>{const n=line(g);for(const x of list.querySelectorAll('[data-now]'))delete x.dataset.now;n.dataset.now='';w.replaceWith(n);sum()};
      const hd=el('div','brHead'),pics=el('span','brStack'),txt=el('span','brTxt'),r=el('span','brRight'),k=el('p','brKin'),small=el('small','');
      const paint=()=>{
@@ -121,15 +123,15 @@ const Bring=(()=>{
      if(same)r.append(el('em','brNew',apart.has(g.key)?T('br_apartOn'):fresh?T('br_newN',{n:num(fresh)}):T('br_noNew')));else if(fresh<g.rows.length)r.append(el('small','',T('br_had',{n:num(g.rows.length-fresh)})));
      r.append(el('i','',opened.has(g.key)?'✕':'›'));open.setAttribute('aria-expanded',opened.has(g.key));open.append(pics,txt,r);hd.append(chk,open);w.append(hd,k);
      if(same)k.append(el('span','',apart.has(g.key)?T('br_apartSay'):T('br_sameTo',{x:same.name})),button('',T(apart.has(g.key)?'br_join':'br_apart'),()=>{
-       apart.has(g.key)?apart.delete(g.key):apart.add(g.key);s.clear();for(const x of freshOf(g))s.add(x.id);redo()}));
+       apart.has(g.key)?apart.delete(g.key):apart.add(g.key);s.clear();put(s,freshOf(g));redo()}));
      if(opened.has(g.key)){
        const parts=el('div','brParts');
        parts.append(...g.parts.map(c=>{
-         const x=el('section',''),row=el('div','brRow'),h=button('brPart','',()=>{const can=c.rows.filter(free),live=can.some(r=>s.has(r.id));for(const r of can)live?s.delete(r.id):s.add(r.id);marks();paint();sum()}),tiles=[];
+         const x=el('section',''),row=el('div','brRow'),h=button('brPart','',()=>{const can=c.rows.filter(free),live=can.some(r=>s.has(r.id));if(live)for(const r of can)s.delete(r.id);else put(s,can);marks();paint();sum()}),tiles=[];
          const marks=()=>{h.setAttribute('aria-pressed',c.rows.some(r=>s.has(r.id)));for(const [b,r] of tiles)b.setAttribute('aria-pressed',s.has(r.id))};
          const more=()=>{
            row.querySelector('.brTiles')?.remove();
-           for(const r of c.rows.slice(tiles.length,tiles.length+THUMBS)){const b=button('','',()=>{s.has(r.id)?s.delete(r.id):s.add(r.id);marks();paint();sum()},r.title||T('video'));b.title=r.title;b.append(pic(r));if(had(r))b.append(el('u','',T('br_hadOne')));b.disabled=!free(r);tiles.push([b,r]);row.append(b)}
+           for(const r of c.rows.slice(tiles.length,tiles.length+THUMBS)){const b=button('','',()=>{s.has(r.id)?s.delete(r.id):put(s,[r]);marks();paint();sum()},r.title||T('video'));b.title=r.title;b.append(pic(r));if(had(r))b.append(el('u','',T('br_hadOne')));b.disabled=!free(r);tiles.push([b,r]);row.append(b)}
            if(tiles.length<c.rows.length)row.append(button('brTiles',T('showMore')+' '+num(c.rows.length-tiles.length),()=>{const at=tiles.length;more();marks();tiles[at]?.[0].focus()}));
          };
          h.append(el('i',''),el('b','',c.text),el('small','',LT.list(c.at||c.rows[0].at?day(c.at||c.rows[0].at):'',T('br_n',{n:num(c.rows.length)}))));more();marks();x.append(h,row);return x}));
@@ -140,7 +142,7 @@ const Bring=(()=>{
      const more=()=>{list.querySelector('.brMoreRows')?.remove();list.append(...rows.slice(at,at+SHOW).map(line));at+=SHOW;if(at<rows.length)list.append(button('line brMoreRows',T('showMore')+' '+num(rows.length-at),more))};
      list.replaceChildren();more();if(!rows.length)list.append(el('p','brWhy',T('br_noHit')));sum()
    }
-   page('',()=>start(),top(T('br_pick'),T('br_pickSay')),left(),find,by,info,list,foot(keep,go));fill()
+   page('',()=>start(),top(T('br_pick'),T('br_pickSay')),left(),by,find,info,list,foot(keep,go));fill()
  }
  // 나눠 보기: 폴더별 · 분야별 · 낱말별 · 해마다. 나누는 셈은 bring-model 에 있다.
  function regroup(k){
@@ -148,7 +150,7 @@ const Bring=(()=>{
    split=k;query='';
    for(const m of [sel,kin,apart,opened,names,asks])m.clear();
    groups=k==='folder'?file.groups:M.splitGroups(file.rows,{by:k,rest:T('br_rest'),labels:fieldLabels(),year:y=>T('br_year',{y}),noName:T('br_noName'),noFolder:T('br_noFolder')});
-   for(const g of groups)if(kinOf(g)||groups.length===1)for(const r of freshOf(g))pickOf(g).add(r.id);
+   for(const g of groups)if(kinOf(g)||groups.length===1)put(pickOf(g),freshOf(g));
    pickPage();
    box.querySelector('.brBy [aria-pressed=true]')?.focus()
  }
@@ -241,7 +243,7 @@ const Bring=(()=>{
  // 서버가 없는 미리 보기(샘플 층)에서는 5 의 저장 약속을 그대로 쓴다.
  function sample(jobs,onStep){
    let j=0,i=0,a=0,halt=false;const shape=x=>({...(x.row.tik?TikTok51.fields({kind:'tiktok',...x.row.tik,poster:x.row.tik.media?.thumbnail}):{}),momentKey:newKey(),id:x.row.tik?TikTok51.parse(x.row.tik.url)?.id||newKey():x.row.id,start:0,hit:0,end:0,whole:true,out:false,note:'',memo:Array.from(String(x.memo||'')).slice(0,2000).join(''),ticks:[],shape:'',vertical:x.row.short,videoTitle:x.row.title.slice(0,64),at:x.at||Date.now()});
-   return {unnoted:0,stop(){halt=true},get halted(){return halt},async run(){halt=false;for(;j<jobs.length&&!halt;j++,i=0)while(i<jobs[j].items.length&&!halt){const it=jobs[j],part=it.items.slice(i,i+250).map(shape),to=it.key||it.more?.key;const got=to?await account.add(to,part):await account.save({name:it.name,kind:'basic',moments:part});it.key=to||got.key;i+=part.length;a+=part.length;onStep(a)}}}
+   return {unnoted:0,stop(){halt=true},get halted(){return halt},async run(){halt=false;for(;j<jobs.length&&!halt;j++,i=0)while(i<jobs[j].items.length&&!halt){const it=jobs[j],part=it.items.slice(i,i+250).map(shape),to=it.key||it.more?.key;const got=to?await account.add(to,part):await account.save({name:it.name,kind:'basic',moments:part,keepMine:true});it.key=to||got.key;i+=part.length;a+=part.length;onStep(a)}}}
  }
  function bar(){
    const w=box.querySelector('.brWait');if(!w||!job)return;

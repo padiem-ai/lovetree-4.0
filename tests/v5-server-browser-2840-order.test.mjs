@@ -113,7 +113,7 @@ test('#3063 날짜와 느낌 표시: 모든 모양의 제 순간에만 붙고, �
   // 남의 트리: 서버가 준 날짜와 느낌만. 주인만 보는 담은 때(만든 시각)는 날짜로 쓰지 않는다
   let extras = { skin: 'love', moments: { [id(0)]: { shape: '별', at: at(0) }, [id(1)]: { shape: '' } } };
   await p.route('**/api/v5/tree-extras?shareId=*', (r) => r.fulfill({ json: { extras } }));
-  await open(dev, SHARE); assert.equal(await p.locator('#feelNow').isDisabled(), true); assert.match(await p.locator('#orderRow').innerText(), /2026년 6월 13일\s+웃음/);
+  await open(dev, SHARE); assert.equal(await p.locator('#feelNow').isDisabled(), true); assert.match(await p.locator('#orderRow').innerText(), /그날\s+26\.06\.13\s+웃음/);
   await p.evaluate((k) => TreePage.show(k), id(1)); assert.deepEqual([await p.locator('#feelNow').isVisible(), await p.locator('.odDay').isVisible()], [false, false], '주지 않은 값은 나오지 않는다');
   await choose(p, '담은 날짜순'); await until(p, () => !!document.getElementById('treeShape').lime.el.querySelector('.odMark')); assert.deepEqual(await tags(p), [[0, days[0]]]);
   extras = { skin: 'love', moments: {} }; await open(dev, SHARE); assert.equal(await p.locator('#orderRow').isVisible(), false, '날짜도 느낌도 주지 않으면 줄이 없다');

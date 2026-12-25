@@ -86,20 +86,12 @@
   }
 
   // ---------- 화면 ----------
-  const row = el('div', 'faRow');
-  const findVideo = byId('findVideo');
-  if (findVideo) {
-    findVideo.before(row);
-    row.append(findVideo, ...(byId('findTok') ? [byId('findTok')] : []));
-  } else {
-    videoSource.append(row);
-  }
   const trigger = el('button', 'faTrigger', T('fa_open'));
   trigger.type = 'button';
   trigger.id = 'findAdd';
   trigger.setAttribute('aria-expanded', 'false');
   trigger.setAttribute('aria-controls', 'findAddPanel');
-  row.append(trigger);
+  inputs.append(trigger);      // 디자인에 없는 단추다. 디자인의 단추 넷은 그대로 두고 카드 바로 아래에 둔다
 
   const panel = el('section', 'faPanel');
   panel.id = 'findAddPanel';
@@ -303,6 +295,7 @@
       note.textContent = T('fa_already');
       note.hidden = false;
     }
+    picked = id;
     address.value = `https://www.youtube.com/watch?v=${id}`;
     address.dispatchEvent(new Event('input', { bubbles: true }));
     address.focus({ preventScroll: true });
@@ -311,6 +304,7 @@
   // ---------- 장면 후보 ----------
   let sceneSeq = 0;
   let sceneFor = '';
+  let picked = '';      // 찾아서 담기에서 고른 영상. 주소를 붙인 영상에는 장면 후보를 묻지도 보이지도 않는다(디자인에 없는 칸이다)
   let sceneData = null;
   let sceneLoaded = false;
   let applySeq = 0;
@@ -389,7 +383,7 @@
     if (composer.hidden) return;
     if (inputs.dataset.has !== 'video') { hideScenes(); return; }
     const video = currentVideo();
-    if (!video || !VIDEO_ID.test(video.id) || video.vertical) { hideScenes(); return; }
+    if (!video || !VIDEO_ID.test(video.id) || video.vertical || video.id !== picked) { hideScenes(); return; }
     if (panelOpen) closePanel();
     if (sceneFor === video.id) {
       if (sceneData) renderScenes(); else hideScenes();
@@ -444,15 +438,12 @@
       d.player?.pauseVideo?.();
       d.player?.seekTo?.(start, true);
     } catch { /* 재생기 준비 전이면 구간만 넣는다 */ }
-    const none = typeof CapFeel === 'object' && CapFeel && typeof CapFeel.none === 'number' ? CapFeel.none : 0;
     try {
       // range.js·compose.js 가 읽는 같은 이름(전역 어휘)을 그대로 쓴다.
       draft = { ...(draft || { id: videoId, vertical: false }), duration, whole: false, start, hit, end };
-      showCut(none);
+      showCut(noFeel);
     } catch { return; }
-    const firstPick = document.querySelector('#pick button');
-    if (typeof Reach === 'object' && Reach?.put) Reach.put(firstPick || byId('sentence'));
-    else (firstPick || byId('sentence'))?.focus?.({ preventScroll: true });
+    Reach.put(document.querySelector('#capFeel button') || byId('memo'));
   }
 
   // ---------- 이벤트 ----------
@@ -533,6 +524,7 @@
     applySeq += 1;
     sceneSeq += 1;
     sceneFor = '';
+    picked = '';
     sceneData = null;
     sceneLoaded = false;
     hideScenes();
