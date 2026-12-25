@@ -24,7 +24,7 @@ const LEAFS=['book','shelf','lp'];
 // 보기 겉모양은 /v5/ 것에 회전 카드(정면 재생) 규칙을 한 장 더 얹는다.
 export const look=await sheet('/v5/limone/shape.css','/v5/limone/mind.css','/v5/limone/clean-shape.css','/v5/limone/shelf.css','/v51/limone/views51.css'),motion=await sheet('/v5/limone/motion.css','/v51/limone/index51.css','/v51/limone/board51.css','/v51/limone/calendar51.css','/v51/limone/books51.css','/v51/limone/lp51.css','/v51/limone/daynotes51.css','/v51/limone/statue51.css','/v51/limone/wall51.css','/v51/limone/astratree51.css');
 // 폭 761px 이상에서는 확정 디자인 v7.12 의 겉모양을 그대로 읽는다. 760px 이하는 위의 것 그대로다. 디자인과 맞춘 모양만 PC 에 적는다.
-const PC=new Set(['love','bloom','vine','statue','calendar','lp','index','book','shelf']),WIDE=matchMedia('(min-width:761px) and (min-height:551px)');let pc=null,lpBig=null,room=null,pcViews={},getting=null;
+const PC=new Set(['love','bloom','vine','statue','calendar','lp','index','book','shelf','board','list','wall']),WIDE=matchMedia('(min-width:761px) and (min-height:551px)');let pc=null,lpBig=null,room=null,pcViews={},getting=null;
 const fetchPc=()=>getting??=Promise.all([sheet(...['shape','motion','mind','clean','shelf'].map(k=>'/v51/limone/pc-'+k+'.css'),'/v51/limone/pc51.css'),sheet('/v51/limone/pc-lpbig.css'),sheet('/v51/limone/pc-shelfroom.css'),import('./views/pc/index.js')]).then(([a,b,c,d])=>{pc=a;lpBig=b;room=c;pcViews=d});
 if(WIDE.matches)await fetchPc();
 WIDE.addEventListener('change',()=>(WIDE.matches?fetchPc():Promise.resolve()).then(()=>TreePage.repaint()));
@@ -64,6 +64,8 @@ for(const [id,name] of Object.entries(NAMES))SHAPES[id]={name,stage:STAGES.inclu
 }};
 registerPath();      // #3063 M4b: 감정이 변해 가는 길(/v5/ 의 길을 덮는다)
 {const road=SHAPES.path,small=road.draw;road.draw=(host,tree,o)=>(pc&&WIDE.matches?pcViews.path:small)(host,tree,o)}      // #3213: 넓은 화면의 감정길은 views/pc/path.js
+// 전체 보기의 꾸미기(dress.js): 그릴 때마다 지금 모양을 알려 준다. 꾸밀 수 없는 모양이면 단추가 숨는다.
+if(typeof Dress==='object')for(const [id,s] of Object.entries(SHAPES))if(s){const plain=s.draw;s.draw=(host,tree,o)=>{plain(host,tree,o);Dress.seat(host,id,o.mode,tree,o.onLook)}}
 // [모양 바꾸기] 차례: 디자인 v6.17 처럼 벚꽃 나무 · 별밤을 맨 앞에. 새 트리의 기본 모양은 그대로다(shapeOf 기본값 love).
 {const first=['blossom','starry'],all=Object.entries(SHAPES);for(const [k] of all)delete SHAPES[k];for(const [k,v] of [...all.filter(([k])=>first.includes(k)),...all.filter(([k])=>!first.includes(k))])SHAPES[k]=v}
 TreePage.repaint();

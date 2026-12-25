@@ -213,7 +213,7 @@ const TreePage=(()=>{
    if(!popBox||popped===v&&popBox.hidden===!v)return;
    popped=v;popBox.hidden=!v;document.documentElement.classList.toggle('popOn',v);
    if(v){const m=now();hush=false;popBox.classList.toggle('tik',TikTok51.is(m));popBox.querySelector('.bpBox').classList.toggle('tall',!!m?.vertical);popBox.querySelector('.bpWords b').textContent=m?(m.note||m.videoTitle||''):'';popBox.querySelector('.bpWords small').textContent=m?(at+1)+' / '+tree.moments.length:''}
-   else if(user&&tree){screen.drop();if(cast()||Detail.open)setTimeout(glide,0)}      // 사람이 닫으면 모양만 남는다(저절로 재생 없음). 회전 카드처럼 모양 안에서 도는 것과 전체 지도(#3063 M4a-2)만 다시 소리 없이 돈다
+   else if(user&&tree){screen.drop();if(cast()||Detail.open&&!Detail.wide)setTimeout(glide,0)}      // 사람이 닫으면 모양만 남는다(저절로 재생 없음). 회전 카드처럼 모양 안에서 도는 것과 전체 지도(#3063 M4a-2)만 다시 소리 없이 돈다
    else{screen.pause()}
    if(tree)paint()
  }
@@ -238,7 +238,7 @@ const TreePage=(()=>{
   // #3063 M4a-2: 마인드맵의 가운데 하트를 누르면 화면 가득한 전체 지도(detail.js). 지금 순간이 지도 옆 작은 칸에서 소리 없이 돌고, 닫으면 왼쪽 칸에서 같은 자리부터 이어 돈다.
   const mapped=()=>!!tree&&skin()==='mind'&&!cleanOn();
   function full(v){
-    if(v){if(Detail.open||!mapped())return;history.pushState({inside:true,map:true},'',location.pathname+location.search);Detail.show(true);hush=true;loud=false;paint();if(!screen.on&&!now().out&&!tight())pick(at,true,true)}
+    if(v){if(Detail.open||!mapped())return;history.pushState({inside:true,map:true},'',location.pathname+location.search);Detail.show(true);if(Detail.wide){if(!popped)screen.pause();paint();return}hush=true;loud=false;paint();if(!screen.on&&!now().out&&!tight())pick(at,true,true)}
     else if(history.state?.map)history.back();else{Detail.show(false);paint()}
   }
  // 모양이 화면 가득한 [전체 보기]. 영상 칸은 숨고 💬 ✎ 로 댓글 · 메모 칸만 연다(#2955 의 '넓게 보기' 클래스 wide 와 겹치지 않게 bigStage 라 부른다).
@@ -669,7 +669,7 @@ const TreePage=(()=>{
    $('seeSays').textContent=live&&!tree.mix?LT.talks(Store.total(tree)):'';
    $('segTrack').dataset.k='';if(!screen.on)drawSeg(0,0);
    drawStrip();drawSide();if(typeof Safe==='object'){Safe.tree(tree);Safe.moment(tree,m)}
-   if(!Memo.carrying)Detail.draw(tree,at,{pick:choose,order:orderWay(),cut:null,memo:false,full,shape:()=>menu(),step:turnBy,seat(){if(popped||!tree)return;const k=screen.on?{t:screen.time,id:screen.clip?.id}:null;if(seat()&&k)roll(k)}});      // #3063 M4a-2: 전체 지도
+   if(!Memo.carrying)Detail.draw(tree,at,{pick:choose,order:orderWay(),...(Detail.wide&&ownTree()?{cut(i){pick(i,false);void cutMoment()},memo:true,feel}:{cut:null,memo:false}),route:()=>Order51.sort(tree,route()),full,shape:()=>menu(),step:turnBy,seat(){if(popped||!tree)return;const k=screen.on?{t:screen.time,id:screen.clip?.id}:null;if(seat()&&k)roll(k)}});      // #3063 M4a-2: 전체 지도
     scenes();
     const keepT=screen.on?{t:screen.time,id:screen.clip?.id}:null;painting=true;shape();painting=false;
    if(seat()&&on&&!rolls)roll(keepT);
@@ -1061,6 +1061,7 @@ function commentHeadFor(r){
  }
  function toggleBig(){
    if(big){if(history.state?.big)history.back();else{setBig(false);paint()}return}
+   if(Detail.wide&&mapped())return full(true);      // 폭 761px 이상: 마인드맵의 [전체 보기]는 바로 큰 지도다(디자인 v7.12)
    history.pushState({inside:true,big:true},'',location.pathname+location.search);setBig(true);paint()
  }
  function choose(i){if(!Memo.carrying){if(hush&&!screen.on)hush=false;pick(i)}}

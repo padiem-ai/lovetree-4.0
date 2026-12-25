@@ -3,6 +3,7 @@
 import {esc,photo,icon} from '/v5/limone/views/kit.js';
 import {sheet} from '/v5/limone/shapes.js';
 import {views,look,motion,pcOn,viewOf,sheetsOf} from './shapes.js';
+import {wide} from './views/common.js';
 import './data51.js';
 // ---------- 추천 트리의 차례(확정 디자인 v7.12 limone/data.js · picks2.js) ----------
 // 5 와 함께 쓰는 site.js 는 그대로 둔다. 값은 SITE.trees 의 번호다. 번호는 나눈 주소와 댓글이 가리키므로 바꾸지 않고, 대문에 서는 차례만 여기서 정한다.
@@ -35,6 +36,8 @@ function open(k){
  if(cheers(k))return void cheer(k);
  plain();const p=pick(k);trees[p.i].looks=lookOf(k);LT.go('/tree?g=s'+p.i,{at:0,play:true,wear:k.split(':')[0]})
 }
+// 컴퓨터 화면의 칸에는 느낌 값도 넘긴다(마인드맵의 가지 · 조각상의 점 색)
+export const felt=t=>{const a=asTree(t);if(wide())a.items.forEach((m,i)=>{m.shape=t.moments[i]?.shape||''});return a};
 async function paint(k,room){
  const p=pick(k),s=k.split(':')[0];await full(p.i);
  if(cheers(k)){room.replaceChildren(await Cheer.picture(p.t,k==='love:1'?'heart':'star',Math.min(30,p.t.moments.length),T('n30ThisTreeIsFull'),W,H));return}
@@ -43,7 +46,7 @@ async function paint(k,room){
   const inner=room.shadowRoot||room.attachShadow({mode:'open'}),box=document.createElement('div');inner.adoptedStyleSheets=[...sheetsOf(s),cell];box.className='shrink';box.append(el);inner.replaceChildren(box)
  }else room.replaceChildren(el);
  if(!views[s]){el.className='seat';SHAPES[s].draw(el,{...asTree(p.t),skin:s},{selected:0,onPick(){},mode:'small'});return}
- viewOf(s)(el,{...asTree(p.t),skin:s,characterId:Math.max(0,LEMONS.indexOf(p.t.characterId)),...lookOf(k)},{selected:s==='index'?1:0,onPick(){},hold(){},mode:'small',from:0,...(s==='shelf'?{books:trees.slice(0,5)}:{})})
+ viewOf(s)(el,{...felt(p.t),skin:s,characterId:Math.max(0,LEMONS.indexOf(p.t.characterId)),...lookOf(k)},{selected:s==='index'?1:0,onPick(){},hold(){},mode:'small',from:0,...(s==='shelf'?{books:trees.slice(0,5)}:{})})
 }
 const css=await sheet('/v5/limone/scene.css','/v51/limone/gallery51.css'),cell=await sheet('/v51/limone/gallery-cell51.css');
 const dress=(host,inside)=>{const r=host.shadowRoot||host.attachShadow({mode:'open'});r.adoptedStyleSheets=[look,motion,css];r.innerHTML=inside;return r};

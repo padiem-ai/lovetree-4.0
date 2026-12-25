@@ -261,7 +261,7 @@ test('#3063 v7.3 5.1 영상 벽: 저절로 재생(소리 없이·하나)·⚙ �
     assert.ok(s.shape.includes('shape wall') && s.shape.includes('small'), width + ': 작은 화면 영상 벽 ' + s.shape);
     assert.equal(s.nodes, 7, width + ': 카드 7장');
     assert.equal(s.players, 0, width + ': 작은 화면에서는 틀지 않는다');
-    const tune = await rootEval(dev.p, (root) => { const b = root.querySelector('.wtOpen'); const r = b.getBoundingClientRect(); const box = root.querySelector('.wtBox'); return { w: Math.round(r.width), h: Math.round(r.height), hidden: box.hidden }; });
+    const tune = await rootEval(dev.p, (root) => { const hit = (x) => { const r = x.getBoundingClientRect(), a = getComputedStyle(x, '::after'), o = (v) => a.content === 'none' ? 0 : Math.max(0, -parseFloat(v) || 0); return [Math.round(r.width + o(a.left) + o(a.right)), Math.round(r.height + o(a.top) + o(a.bottom))]; }; const [w, h] = hit(root.querySelector('.wtOpen')); return { w, h, hidden: root.querySelector('.wtBox').hidden }; });      // 보이지 않는 누름 칸까지
     assert.deepEqual([tune.w >= 44, tune.h >= 44, tune.hidden], [true, true, true], width + ': ⚙ 단추 44px, 설정 칸은 닫혀 있다');
     // 전체 보기: 저절로 소리 없이 하나만, 재생기 위에 아무것도 없다.
     await dev.p.locator('#seeBig').click();
@@ -285,8 +285,9 @@ test('#3063 v7.3 5.1 영상 벽: 저절로 재생(소리 없이·하나)·⚙ �
     await rootEval(dev.p, (root) => root.querySelector('.wtOpen').click());
     await dev.p.waitForTimeout(120);
     const box = await rootEval(dev.p, (root) => {
+      const hit = (x) => { const r = x.getBoundingClientRect(), a = getComputedStyle(x, '::after'), o = (v) => a.content === 'none' ? 0 : Math.max(0, -parseFloat(v) || 0); return [Math.round(r.width + o(a.left) + o(a.right)), Math.round(r.height + o(a.top) + o(a.bottom))]; };
       const b = root.querySelector('.wtBox'), bg = root.querySelectorAll('.wtBgs button'), sh = root.querySelectorAll('[data-shape]');
-      return { hidden: b.hidden, bgs: [...bg].map((x) => { const r = x.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; }), shapes: [...sh].map((x) => { const r = x.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; }), before: root.querySelector('.canvas').style.background };
+      return { hidden: b.hidden, bgs: [...bg].map(hit), shapes: [...sh].map(hit), before: root.querySelector('.canvas').style.background };
     });
     assert.equal(box.hidden, false, width + ': ⚙ 를 누르면 설정이 열린다');
     assert.ok(box.bgs.length >= 4 && box.bgs.every(([w, h]) => w >= 44 && h >= 44), width + ': 바탕색 단추 44px ' + JSON.stringify(box.bgs.slice(0, 4)));

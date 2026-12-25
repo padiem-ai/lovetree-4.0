@@ -607,9 +607,9 @@ test('#3063 날짜 메모지: 달력에서 붙이기·고치기·삭제, 실패 
   await dev.go('/v51/tree?t=' + encodeURIComponent(key));
   await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
   await p.waitForTimeout(200);
+  await wear(p, 'calendar');      // 넓은 화면의 마인드맵은 [전체 보기]가 큰 지도라, 모양을 먼저 바꾼다
   await p.click('#seeBig');
   await p.waitForFunction(() => document.getElementById('treePage').classList.contains('bigStage'));
-  await wear(p, 'calendar');
   const shape = p.locator('#treeShape');
   await shape.locator('.dayMemo').waitFor({ timeout: 5000 });
   assert.equal(await shape.locator('.dmOnly').textContent(), '나만 봐요', '날짜 메모지에는 나만 봐요라고 적는다');
@@ -700,9 +700,9 @@ test('#3063 날짜 메모지: 달력에서 붙이기·고치기·삭제, 실패 
   await dev.go('/v51/tree?t=' + encodeURIComponent(key));
   await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
   await p.waitForTimeout(200);
+  await wear(p, 'calendar');      // 넓은 화면의 마인드맵은 [전체 보기]가 큰 지도라, 모양을 먼저 바꾼다
   await p.click('#seeBig');
   await p.waitForFunction(() => document.getElementById('treePage').classList.contains('bigStage'));
-  await wear(p, 'calendar');
   await shape.locator('.dayMemo').waitFor({ timeout: 5000 });
   await shape.locator('.dmAdd').click();
   await p.waitForFunction(() => /400장/.test(document.querySelector('#treeShape').querySelector('.limeBox').shadowRoot.querySelector('.dmMsg')?.textContent || ''), null, { timeout: 5000 });
@@ -751,9 +751,9 @@ test('#3063 날짜 메모지: 다른 기기 꾸미기 저장과 날짜 메모지
     await v.go('/v51/tree?t=' + encodeURIComponent(key));
     await v.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && TreePage.tree.key, null, { timeout: 20000 });
     await v.p.waitForTimeout(200);
-    if (await v.p.locator('#treePage').evaluate((el) => !el.classList.contains('bigStage'))) await v.p.click('#seeBig');
     await v.p.evaluate(() => { document.getElementById('seeShape').click(); [...document.querySelectorAll('#shapeMenu button')].find((b) => b.textContent === SHAPES.calendar.name).click(); });
     await v.p.waitForFunction(() => document.getElementById('treeShape').dataset.shape === 'calendar', null, { timeout: 5000 });
+    if (await v.p.locator('#treePage').evaluate((el) => !el.classList.contains('bigStage'))) await v.p.click('#seeBig');
     await v.p.locator('.dayMemo').waitFor({ timeout: 5000 });
   };
 

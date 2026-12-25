@@ -5,7 +5,7 @@ import {buddies} from '/v5/limone/data.js';
 import {icon,esc,photo,lemon} from '/v5/limone/views/kit.js';
 import {sheet} from '/v5/limone/shapes.js';
 import {look,motion,pcOn,viewOf,sheetsOf} from './shapes.js';
-import {gallery,plain,starter as startCell,PICKS} from './gallery.js';
+import {gallery,plain,felt,starter as startCell,PICKS} from './gallery.js';
 import {catalog,land,stamp,origin,Arcade,MENU,menuName,descOf} from '/v5/limone/arcade.js';
 const host=document.getElementById('door'),root=host.attachShadow({mode:'open'});
 root.adoptedStyleSheets=[look,land,motion,await sheet('/v51/limone/door.css'),await sheet('/v51/limone/front51.css')];
@@ -51,7 +51,7 @@ const $=s=>root.querySelector(s),$$=s=>[...root.querySelectorAll(s)];
 // #3063 M0: 대문 머리줄(#mast, 놀이 메뉴 '/door' 에만 나온다)에 판 고르기(4.1 · 5 · 5.1)를 4.1 단추 옆에 붙인다. 맨 끝 줄의 4.1 글에는 붙이지 않는다.
 if(typeof Ver==='object'&&Ver)Ver.mount($('#mast'));
 const world=root.firstElementChild,sections=$$('section'),trees=PICKS.map(i=>SITE.trees[i]);      // trees: 대문에 서는 차례. 여는 번호는 PICKS 에 있다
-const tree=(t,skin)=>({...asTree(t),skin,characterId:LEMONS.indexOf(t.characterId)});
+const tree=(t,skin)=>({...felt(t),skin,characterId:LEMONS.indexOf(t.characterId)});
 
 // ---------- 화면 옮기기 · 밝기 ----------
 const go=async id=>{if(id==='styles')await showPlays().catch(()=>{});$('#'+id).scrollIntoView({behavior:reduced()?'instant':'smooth',block:'start'})};      // 위 칸이 늦게 차면 자리가 밀리므로 먼저 채운다

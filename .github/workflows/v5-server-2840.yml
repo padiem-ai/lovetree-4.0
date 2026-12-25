@@ -89,6 +89,7 @@ on:
       - 'tests/v5-server-browser-2840-menu.test.mjs'
       - 'tests/v5-server-browser-2840-road.test.mjs'
       - 'tests/v5-server-browser-2840-cut.test.mjs'
+      - 'tests/v5-server-browser-2840-map.test.mjs'
       - 'package.json'
       - 'package-lock.json'
   workflow_dispatch:
@@ -688,7 +689,7 @@ jobs:
           LT_2840_REQUIRE: '1'
         run: |
           start=$(date +%s)
-          node --test --test-timeout=240000 --test-concurrency=1 tests/v5-server-browser-2840-story.test.mjs tests/v5-server-browser-2840-playlist-import.test.mjs tests/v5-server-browser-2840-folks.test.mjs
+          node --test --test-timeout=240000 --test-concurrency=1 tests/v5-server-browser-2840-story.test.mjs tests/v5-server-browser-2840-playlist-import.test.mjs tests/v5-server-browser-2840-folks.test.mjs tests/v5-server-browser-2840-map.test.mjs
           echo "러브트리 5 서버 연결 화면 14 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
 
   v5-server-2840-o:

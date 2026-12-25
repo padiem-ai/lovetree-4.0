@@ -551,6 +551,9 @@ const DeepMap=(()=>{
       cards = o.cards; whys = o.whys; opened = o.opened; view.fold = o.fold ? { [o.key]: o.fold } : {}; treeId = o.key; z = o.zoom || 1; mobileNow = !!o.phone;
       if (o.kind === 'story') return layoutStory(S, rows.length, o.W, o.H, rem, pm || rows[0]);
       if (o.phone) { if (pm) pm.size = 'l'; var L = o.kind === 'bundle' ? layoutBundleMobile(S, rows.length, o.W, rem) : layoutMobile(S, rows.length, o.W, rem); return L; }
+      if (o.spread && o.kind === 'bundle' && !drag) {      /* 화면에 다 안 들어가면 묶음을 접는 대신 판을 넓게 잡고 통째로 줄인다. 반보다 작아지면 그때만 접는다(디자인 v7.12) */
+        for (var q = 1; q >= 0.5; q -= 0.05) { var B = layoutBundle(S, rows.length, o.W / q, o.H / q, rem, pm); if (B.fits && (o.fold || !autoFold.set.size)) return B; }
+      }
       return o.kind === 'bundle' ? layoutBundle(S, rows.length, o.W, o.H, rem, pm) : layoutDesktop(S, rows.length, o.W, o.H, rem, whys.size > 0, pm);
     },
     folded: function (key) { return autoFold.tree === key ? Array.from(autoFold.set) : []; } };
