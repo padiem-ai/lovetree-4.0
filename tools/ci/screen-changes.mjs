@@ -14,10 +14,12 @@
 //   · 서버(server/ 아래, 있는 파일)  → 그 파일을 불러 쓰는 화면 시험이 든 잡만. 없으면 0개.
 //   · 시험 쪽(tests/ 아래, 있는 파일) → 그 파일을 불러 쓰는 화면 시험이 든 잡만. 화면 잡이 돌리지도 불러 쓰지도
 //     않는 시험 파일(서버 시험·단위 시험 — Check 잡이 돌린다)과, 그런 시험만 불러 쓰는 도우미는 0개.
+//   · 일반 도구(tools/ 아래, 있는 파일) → 그 파일을 불러 쓰는 화면 시험이 든 잡만. 없으면 0개. 화면 잡이 직접 부르는 도구·빌드 설정이 쓰는 도구는 전부.
 //   · 화면 파일은 지금 규칙 그대로다. 모르는 파일·없는 파일·규칙에 없는 파일은 전부 돌린다.
 //   · .github/·tools/ci/·package.json·package-lock.json 이 바뀌면 전부 돌린다. main push·예약·수동 실행도 전부다.
-//     단 5 화면 시험의 묶음 파일(V5_ONLY_WORKFLOWS) 하나는 4.1 화면 잡이 쓰지 않으므로 예외다 — 아래 isV5OnlyWorkflow.
-// 어느 잡이든 하나라도 고르면 공통 잡 넷은 함께 돈다(모음 잡 계약 — screen-results.mjs).
+//     단 5 화면 시험의 묶음을 정하는 파일 셋(V5_ONLY_WORKFLOWS: 묶음 워크플로 · 묶음 도구 · 표)은 4.1 화면 잡이 쓰지 않으므로 예외다 — 아래 isV5OnlyWorkflow.
+// 화면 영역이나 브라우저가 받는 화면 소스로 잡을 고르면 공통 잡은 모두 함께 돈다(모음 잡 계약 — screen-results.mjs).
+// 서버·Pages 함수·시험 도우미·일반 도구·문서처럼 시험 쪽에서만 읽는 파일로 고른 때에는 공통 잡도 그 파일을 불러 쓰는 시험이 들었을 때만 돈다(commonScope).
 // 불러 쓰는 관계로 잡을 고른 때에는 공통 잡 안의 화면 검사기 범위(screens)를 좁히지 않는다(전부).
 import { readFileSync, existsSync, appendFileSync, statSync, readdirSync } from 'node:fs';
 import { dirname, resolve, relative } from 'node:path';
@@ -335,7 +337,7 @@ function usedByAnyTest(file, root) {
 // 좁히는 쪽보다 먼저 본다 — 이 경로가 하나라도 바뀌면 전부 돌린다.
 const ALWAYS_ALL = [/^\.github\//, /^tools\/ci\//, /^package(?:-lock)?\.json$/];
 // 5·5.1 전용 파일만 바뀐 PR 은 4.1 화면 시험을 돌리지 않는다.
-// 4.1 이 함께 쓰는 파일은 이 목록에 들지 않는다 — public/v41/**, 핵심 서버 파일, functions/** 등.
+// 4.1 이 함께 쓰는 파일은 이 목록에 들지 않는다 — public/v41/**, 핵심 서버 파일, functions/ 의 4.1 주소와 함께 쓰는 _lib 등.
 // 4.1 화면 시험이나 4.1 소스가 public/v5·public/v51 파일을 실제로 불러 쓰면 그 파일은 목록에서 뺀다.
 export const V5_ONLY_PATTERNS = [
   /^server\/v5-[^/]*\.js$/,
@@ -344,18 +346,98 @@ export const V5_ONLY_PATTERNS = [
   /^public\/v5\//,
   /^public\/v51\//,
   /^tests\/v5-[^/]*\.test\.mjs$/,
-  /^docs\//
+  /^docs\//,
+  // Pages 함수는 파일 자리가 곧 주소다 — functions/v51/ 아래는 /v51/ 주소만 받는다. 화면 시험은 Pages 함수를 띄우지 않으므로
+  // 시험이 직접 불러 쓸 때만 닿는다. 4.1 화면 시험이 이 파일을 불러 쓰게 되면 아래 isV5OnlyAllowed 의 확인에 걸려 예외가 풀린다.
+  /^functions\/v51\//
 ];
-// 5 서버 연결 화면 시험의 묶음 파일. 5·5.1 PR 이 새 시험을 이 묶음에 올릴 때마다 .github/ 규칙에 걸려 4.1 화면 잡이 전부 돌았다.
-// 4.1 화면 잡은 이 파일을 쓰지 않는다 — 이 파일만의 예외이고, 다른 워크플로와 .github/ 의 나머지는 전처럼 전부 돌린다.
-export const V5_ONLY_WORKFLOWS = ['.github/workflows/v5-server-2840.yml'];
+// 5 서버 연결 화면 시험의 묶음을 정하는 파일들: 묶음 워크플로와, 묶음마다 돌릴 파일을 내는 도구 · 표(tools/ci/v5-batches.*).
+// 4.1 화면 잡은 이 파일들을 쓰지 않는다 — 이 셋만의 예외이고, 다른 워크플로와 .github/ · tools/ci/ 의 나머지는 전처럼 전부 돌린다.
+export const V5_ONLY_WORKFLOWS = ['.github/workflows/v5-server-2840.yml', 'tools/ci/v5-batches.mjs', 'tools/ci/v5-batches.json'];
+// 화면 워크플로의 단계가 직접 돌리는 tools/ci 도구(주석 줄은 뺀다)와, 그 도구가 import 로 불러 쓰는 파일.
+const screenControlCache = new Map();
+function screenControlFiles(root) {
+  if (screenControlCache.has(root)) return screenControlCache.get(root);
+  let workflow = '';
+  try { workflow = readFileSync(resolve(root, '.github/workflows/preview-check.yml'), 'utf8'); } catch { /* 화면 워크플로가 없으면 돌리는 도구도 없다 */ }
+  const files = new Set();
+  const visit = file => {
+    if (files.has(file)) return;
+    files.add(file);
+    let source = '';
+    try { source = readFileSync(resolve(root, file), 'utf8'); } catch { return; }
+    for (const spec of localImports(source)) {
+      const next = relative(root, resolve(root, dirname(file), spec)).replaceAll('\\', '/');
+      if (next && !next.startsWith('..')) visit(next);
+    }
+  };
+  for (const line of workflow.replace(/\r\n/g, '\n').split('\n')) {
+    if (/^\s*#/.test(line)) continue;
+    for (const match of line.matchAll(/tools\/ci\/[A-Za-z0-9_.-]+\.mjs/g)) visit(match[0]);
+  }
+  screenControlCache.set(root, files);
+  return files;
+}
 // 안전장치: 4.1 화면 시험이 이 파일(이나 그 폴더)을 읽게 되거나, 4.1 화면 워크플로가 이 파일을 부르게 되면 예외가 풀려 전부 돈다.
+// 묶음 도구와 표는 화면 워크플로가 돌리는 판정 도구(화면 바뀜 판정 · 모음 잡)가 불러 쓰게 되어도 예외가 풀린다.
 function isV5OnlyWorkflow(file, jobTests, root) {
   if (!V5_ONLY_WORKFLOWS.includes(file)) return false;
   if (dependentScreenTests(file, jobTests, root).length) return false;
+  if (file.startsWith('tools/ci/') && V5_ONLY_WORKFLOWS.some(tool => tool.startsWith('tools/ci/') && screenControlFiles(root).has(tool))) return false;
   let screenWorkflow = '';
   try { screenWorkflow = readFileSync(resolve(root, '.github/workflows/preview-check.yml'), 'utf8'); } catch { /* 화면 워크플로가 없으면 부르는 곳도 없다 */ }
   return !screenWorkflow.includes(file.split('/').pop());
+}
+// ---- 일반 도구(tools/)를 쓰는 화면 시험 ----
+// 도구는 경로를 조각으로 이어 부르는 곳이 있다(path.join(root, 'tools', 'x.mjs')) — import 나 경로 글자로는 잡히지 않는다.
+// 그래서 화면 시험이 불러 쓰거나 읽는 시험 쪽 파일(tests·tools·server·functions·deploy)의 코드에 ① 그 도구의 파일 이름이 적혀 있거나
+// ② 'tools' 라는 조각 뒤에 파일 이름 글자가 바로 오지 않으면(폴더를 통째로 짚거나 이름을 변수로 잇는 꼴) 그 시험도 쓰는 것으로 친다(넓히는 쪽).
+const BARE_TOOLS = /(['"])tools\1(\s*,\s*(['"])[^'"\n]*\.[A-Za-z0-9]+\3)?/g;
+const toolMentionCache = new Map();
+function toolMentions(file, root) {
+  const key = root + '\u0000' + file;
+  if (toolMentionCache.has(key)) return toolMentionCache.get(key);
+  const found = { names: new Set(), folder: false };
+  toolMentionCache.set(key, found);
+  let code = '';
+  try { code = withoutCommentLines(readFileSync(resolve(root, file), 'utf8')); } catch { return found; }
+  for (const match of code.matchAll(FILE_NAME)) found.names.add(match[0]);
+  for (const match of code.matchAll(BARE_TOOLS)) if (!match[2]) found.folder = true;
+  return found;
+}
+/** 이 도구 파일을 불러 쓰거나 읽거나, 이름·폴더로 짚는 화면 시험 파일들. */
+export function toolDependentScreenTests(file, jobTests = jobTestFiles(), root = ROOT) {
+  const name = file.split('/').pop();
+  const users = new Set(dependentScreenTests(file, jobTests, root));
+  for (const [test, deps] of screenTestDependencies(jobTests, root)) {
+    if (users.has(test)) continue;
+    for (const loaded of deps.files) {
+      if (loaded === file || !READS_FILES.test(loaded) || !/\.(?:mjs|js)$/.test(loaded)) continue;
+      const mentions = toolMentions(loaded, root);
+      if (mentions.folder || mentions.names.has(name)) { users.add(test); break; }
+    }
+  }
+  return [...users];
+}
+
+// 도구 파일이 시험 밖에서 화면 잡에 닿는 길: 화면 워크플로의 단계가 직접 부르거나(경로를 적는다), package.json 의 명령이 부르거나,
+// 빌드 설정이 불러 쓴다. 워크플로·package.json 에 적힌 경로는 앞부분만 맞아도(폴더·이름 앞머리) 닿는 것으로 친다(넓히는 쪽).
+const outsideUseCache = new Map();
+function usedOutsideTests(file, root) {
+  if (!outsideUseCache.has(root)) {
+    const mentions = new Set();
+    for (const source of ['.github/workflows/preview-check.yml', 'package.json']) {
+      let text = '';
+      try { text = readFileSync(resolve(root, source), 'utf8'); } catch { /* 없으면 적힌 것도 없다 */ }
+      for (const match of text.matchAll(/tools\/[A-Za-z0-9_./-]*/g)) mentions.add(match[0]);
+    }
+    // 적힌 도구와 빌드 설정이 다시 불러 쓰거나 읽는 파일·폴더까지 따라간다. tools/ci/ 는 따라가지 않는다 — 그 폴더는 바뀌면 늘 전부이고,
+    // 고르는 도구 자신이 저장소 폴더 이름을 두루 적고 있어 따라가면 모든 도구가 닿는 것으로 나온다.
+    const reached = loadedFiles(['vite.config.js', ...[...mentions].filter(mention => !mention.startsWith('tools/ci') && exists(mention, root))], root);
+    outsideUseCache.set(root, { mentions: [...mentions], reached });
+  }
+  const { mentions, reached } = outsideUseCache.get(root);
+  return reached.files.has(file) || [...reached.dirs].some(dir => file.startsWith(dir + '/')) || mentions.some(mention => file.startsWith(mention));
 }
 // 문서: 어디에 있든 .md, 그리고 docs/ 아래. 앱 소스(public·src·v41)와 시험 폴더 안의 것은 문서로 치지 않는다.
 const isDocument = file => !/^(?:public|src|v41|tests)\//.test(file) && (/\.md$/i.test(file) || file.startsWith('docs/'));
@@ -416,13 +498,41 @@ export function v5FilesUsedBy41(jobTests = jobTestFiles(), root = ROOT) {
   return used;
 }
 
+// functions/_lib 의 파일을 불러 쓰는 곳(functions/·server/)이 모두 5 전용 함수(functions/v51/)뿐이면 그 파일도 5 전용이다.
+// 손으로 적지 않고 실제 import 로 가린다 — 다른 함수나 서버가 불러 쓰게 되면 예외가 풀린다. 쓰는 곳이 하나도 없으면 모르는 파일이다.
+const functionUserCache = new Map();
+function usedOnlyByV51Functions(file, root) {
+  if (!functionUserCache.has(root)) {
+    const users = new Map();
+    const walk = folder => {
+      let entries = [];
+      try { entries = readdirSync(resolve(root, folder), { withFileTypes: true }); } catch { return; }
+      for (const entry of entries) {
+        const path = folder + '/' + entry.name;
+        if (entry.isDirectory()) walk(path);
+        else if (/\.(?:mjs|js)$/.test(entry.name)) for (const target of referencesOf(path, root).files) {
+          if (target === path) continue;
+          if (!users.has(target)) users.set(target, new Set());
+          users.get(target).add(path);
+        }
+      }
+    };
+    walk('functions'); walk('server');
+    functionUserCache.set(root, users);
+  }
+  const users = [...(functionUserCache.get(root).get(file) ?? [])];
+  return users.length > 0 && users.every(user => user.startsWith('functions/v51/'));
+}
+
 function isV5OnlyAllowed(file, jobTests, root) {
   if (isV5OnlyWorkflow(file, jobTests, root)) return true;
-  if (!V5_ONLY_PATTERNS.some(pattern => pattern.test(file))) return false;
+  const v51Library = file.startsWith('functions/_lib/') && usedOnlyByV51Functions(file, root);
+  if (!v51Library && !V5_ONLY_PATTERNS.some(pattern => pattern.test(file))) return false;
   // 4.1 화면 시험이 실제로 읽는 문서는 기존 관계 규칙으로 그 시험 잡만 돌린다.
   if (file.startsWith('docs/')) return dependentScreenTests(file, jobTests, root).length === 0;
   if (file.startsWith('public/v5/') || file.startsWith('public/v51/')) return !v5FilesUsedBy41(jobTests, root).has(file);
-  return true;
+  // 서버·함수·시험 쪽 5 전용 파일도 4.1 화면 시험이 불러 쓰게 되면 5 전용이 아니다 — 아래의 불러 쓰는 관계 규칙으로 넘긴다.
+  return dependentScreenTests(file, jobTests, root).length === 0;
 }
 /** 바뀐 파일이 모두 5·5.1 전용 목록에 들면 4.1 화면 시험을 돌리지 않는다. */
 export function isV5OnlyChange(changedFiles, jobTests = jobTestFiles(), root = ROOT) {
@@ -434,6 +544,8 @@ export function isV5OnlyChange(changedFiles, jobTests = jobTestFiles(), root = R
  */
 function analyze(changedFiles, jobTests, root) {
   const areas = new Set(), tests = new Set();
+  // 브라우저가 받는 화면 소스(public/v41·src)를 불러 쓰는 관계로 고른 적이 있는가 — 공통 잡을 줄여도 되는지 가릴 때 쓴다(아래 commonScope).
+  let screenSource = false;
   if (!changedFiles.length) return { all: true, areas, tests };
   for (const f of changedFiles) {
     if (!f) return { all: true, areas, tests };
@@ -473,6 +585,13 @@ function analyze(changedFiles, jobTests, root) {
       if (/^tests\/[^/]+\.test\.mjs$/.test(f) || usedByAnyTest(f, root)) continue;
       return { all: true, areas, tests };
     }
+    // 일반 도구(tools/ 아래, 있는 파일): 서버 파일과 같이 가린다 — 그 파일을 불러 쓰거나 읽는 화면 시험이 든 잡만 고르고, 없으면 화면 잡을 일으키지 않는다.
+    // 도구는 node 로만 돌고 브라우저에는 가지 않는다. 다만 화면 잡이 직접 부르는 도구(SCREEN_TOOLS), 화면 워크플로나 package.json 이 이름을 적은 도구,
+    // 빌드 설정(vite.config.js)이 불러 쓰는 도구는 시험 밖에서 화면 잡에 닿으므로 아래로 내려가 전부 돌린다. tools/ci/ 는 위에서 이미 전부다.
+    if (f.startsWith('tools/') && exists(f, root) && !isScreenTool(f) && !usedOutsideTests(f, root)) {
+      toolDependentScreenTests(f, jobTests, root).forEach(x => tests.add(x));
+      continue;
+    }
     // public/v41·functions·src 소스: 이 파일을 정말 불러 쓰는 화면 시험의 잡만 고른다.
     // import 를 끝까지 따라가고 주소 글자로 부르는 곳도 센다. 여러 화면 영역이 함께 쓰는 뼈대·공용 모듈,
     // 쓰는 곳을 찾지 못한 파일, 없는 파일은 전부 돌린다.
@@ -480,14 +599,24 @@ function analyze(changedFiles, jobTests, root) {
       if (!exists(f, root)) return { all: true, areas, tests };
       if (sharedAcrossAreas(f, root) || indexScriptFiles(root).has(f)) return { all: true, areas, tests };
       const users = sourceDependentScreenTests(f, jobTests, root);
-      if (users.length) { users.forEach(x => tests.add(x)); continue; }
+      if (users.length) { users.forEach(x => tests.add(x)); if (!f.startsWith('functions/')) screenSource = true; continue; }
       return { all: true, areas, tests };
     }
     // public/v41/ 미분류 파일은 안전하게 전체 화면을 실행한다.
     // 다른 미분류 소스·모르는 파일·없는 파일도 전체로 보낸다.
     return { all: true, areas, tests };
   }
-  return { all: false, areas, tests };
+  return { all: false, areas, tests, screenSource };
+}
+
+// 공통 잡 다섯을 언제 모두 돌리는가.
+//   'all'   — 화면 영역이 바뀌었거나 브라우저가 받는 화면 소스(public/v41·src)가 바뀌었다. 공통 검사기는 모든 화면을 훑으므로 전부 돈다(모음 잡 계약).
+//   'tests' — 서버(server/)·Pages 함수(functions/)·시험 도우미(tests/)·일반 도구(tools/)·문서로만 고른 때. 이 파일들은 시험을 돌리는 쪽(node)에서만
+//             읽고 브라우저에는 가지 않는다. 그래서 그 파일을 불러 쓰는 시험이 든 잡만 영향을 받는다 — 공통 잡도 그런 시험이 들었을 때만 돈다.
+//             (공통 잡의 시험이 그 파일을 불러 쓰면 그 공통 잡은 고른다 — tests/ci-screen-changes.test.mjs 가 모든 화면 시험의 의존 관계로 확인한다.)
+const commonScopeOf = ({ all, areas, tests, screenSource }) => (!all && !areas.size && tests.size && !screenSource ? 'tests' : 'all');
+export function commonScope(changedFiles, jobTests = jobTestFiles(), root = ROOT) {
+  return commonScopeOf(analyze(changedFiles, jobTests, root));
 }
 
 // 이 값은 공통 잡의 화면 공통 검사기(LT_SCREEN_AUDIT_SCREENS)와 겉모습 비교(SELECTED_SCREENS)가 받는다.
@@ -519,16 +648,19 @@ export function jobTestFiles(workflowText = readFileSync(WORKFLOW, 'utf8')) {
 }
 
 export function selectJobs(changedFiles, jobTests = jobTestFiles(), root = ROOT) {
-  const { all, areas, tests } = analyze(changedFiles, jobTests, typeof root === 'string' ? root : ROOT);
+  const found = analyze(changedFiles, jobTests, typeof root === 'string' ? root : ROOT);
+  const { all, areas, tests } = found;
   if (all) return 'all';
   if (!areas.size && !tests.size) return 'none';
+  const everyCommon = commonScopeOf(found) === 'all';
   const picked = [];
   for (const [job, files] of Object.entries(jobTests)) {
     if (!files.size) return 'all';
     for (const file of files) if (!TEST_OWNERS[file]) return 'all';
     // Common jobs always run on a screen change; area jobs only run for their owner areas.
     // #2025: 바뀐 파일을 불러 쓰거나 읽는 시험이 든 잡도 고른다.
-    if (job.startsWith('screen-common-') || [...files].some(f =>
+    // 시험 쪽에서만 읽는 파일로 고른 때(commonScope 'tests')에는 공통 잡도 그 파일을 불러 쓰는 시험이 들었을 때만 고른다.
+    if ((everyCommon && job.startsWith('screen-common-')) || [...files].some(f =>
       tests.has(f) || TEST_OWNERS[f].some(x => areas.has(x)))) picked.push(job);
   }
   // 모든 잡이 골라졌으면 '전부'와 같다(도우미 하나를 모든 잡이 불러 쓰는 경우).
@@ -557,9 +689,11 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const map = jobs === 'all' || (jobs !== 'none' && mapChanged(changed));
   const screenChanged = jobs !== 'none';
   const previewRequired = requiresPreview(changed);
-  console.log(JSON.stringify({ changed: screenChanged, jobs, screens, previewRequired, files: changed }));
+  // 모음 잡이 공통 잡 빠짐을 가릴 때 쓴다. 전부·0개일 때는 'all'(공통 잡을 빼지 않는다).
+  const common = jobs === 'all' || jobs === 'none' ? 'all' : commonScope(changed);
+  console.log(JSON.stringify({ changed: screenChanged, jobs, screens, common, previewRequired, files: changed }));
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT,
-    `changed=${screenChanged}\nmap_changed=${map}\njobs=${jobs}\nscreens=${screens}\npreview_required=${previewRequired}\n`);
+    `changed=${screenChanged}\nmap_changed=${map}\njobs=${jobs}\nscreens=${screens}\ncommon=${common}\npreview_required=${previewRequired}\n`);
 }
 
 export function visualScenes(selection) {

@@ -20,7 +20,8 @@ export const AVG_SECONDS = Object.freeze({
   'screen-book-screen': 288,
   'screen-board-b': 284,
   'screen-reload': 346,
-  'screen-map-b': 257,
+  'screen-map-b': 325,
+  'screen-map-c': 290,
   'screen-common-b': 288,
   'screen-home-followup': 246,
   'screen-shell': 228,
@@ -48,6 +49,8 @@ export const AVG_SECONDS = Object.freeze({
 // 첫 단계(셸·설정·테마, 단계 평균 368초 + 준비 ≈ 384초)만 남기고 나머지 열 단계(약 298초 + 준비·빌드 ≈ 330초)는
 // screen-shell-extra-b에서 돈다. 첫 화면 459초·첫 화면 자세히 443초(+ #2520 북마크 마무리 49초 → 492초)는 실행 48980228367의 실측이다.
 // #2520: 북마크 마무리 시험 47초(48960128059)를 첫 화면 자세히 잡으로 옮겨 237초에 더했다.
+// 지도 도구 줄 잡을 둘로 나눴다 — 나누기 전 잡은 통과한 34회 중앙값이 598초였다(단계: 도구 줄·책 이동 310초, 판 흐름 127초, 날아가며 보기 125초, 나머지와 준비 36초).
+// 첫 단계만 남긴 screen-map-b는 310초 + 준비 ≈ 325초, 뒤 네 단계를 받은 screen-map-c는 약 275초 + 준비 ≈ 290초로 둔다.
 export const MEASURED_SECONDS = Object.freeze({
   'screen-common-c': 479,
   'screen-common-a': 478,
@@ -71,7 +74,8 @@ export const MEASURED_SECONDS = Object.freeze({
   'screen-shell-b': 220,
   'screen-assist': 305,
   'screen-moments': 274,
-  'screen-map-b': 266,
+  'screen-map-b': 325,
+  'screen-map-c': 290,
   'screen-shelf': 245,
   'screen-map-a': 232
 });

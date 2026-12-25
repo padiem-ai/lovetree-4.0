@@ -66,7 +66,10 @@ test('서버 파일이 바뀌면 그 파일을 불러 쓰는 시험이 든 잡�
   const file = 'server/community-service.js';
   const plan = buildScreenPlan([file], baseline);
   assert.equal(plan.all, false);
-  assert.deepEqual(jobsOf(plan.entries).sort(), [...dependentJobs(file), ...COMMON_JOBS].sort());
+  // 공통 잡도 그 파일을 불러 쓰는 시험이 들었을 때만 고른다(dependentJobs 가 공통 잡까지 센다).
+  // 화면 파일이 바뀐 때에는 위 시험처럼 공통 잡 다섯이 모두 든다.
+  assert.deepEqual(jobsOf(plan.entries).sort(), [...dependentJobs(file)].sort());
+  assert.ok(COMMON_JOBS.some(job => !jobsOf(plan.entries).includes(job)), '서버 파일을 불러 쓰지 않는 공통 잡은 계획에 없다');
   assert.ok(!jobsOf(plan.entries).includes('screen-board-b'), '그 파일을 쓰지 않는 잡은 없다');
 });
 
