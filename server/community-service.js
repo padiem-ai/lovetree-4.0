@@ -210,7 +210,9 @@ async function attachStoryReports(repo,productId,rows){
   if(!book){out.push({...row,story:{missing:true}});continue;}
   const operatorHidden=!!book.hiddenAt;
   const moments=Array.isArray(book.book?.moments)?book.book.moments:[];
-  out.push({...row,hidden:operatorHidden,story:{missing:false,title:book.book?.title||'',moments,operatorHidden}});
+  // 누구의 이야기인지(who)는 보낸 사람이 적어 보낸 글이라 운영자도 함께 본다. 적지 않은 책에는 칸이 없다.
+  const who=typeof book.book?.who==='string'?book.book.who:'';
+  out.push({...row,hidden:operatorHidden,story:{missing:false,title:book.book?.title||'',...(who?{who}:{}),moments,operatorHidden}});
  }
  return out;
 }
