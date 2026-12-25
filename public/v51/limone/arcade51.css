@@ -35,3 +35,10 @@
 @media(min-width:761px) and (max-width:1000px) and (max-height:699px){.staged .bar{flex:0 0 auto}.stTools{flex:1 1 0;flex-wrap:nowrap;justify-content:safe flex-end;overflow-x:auto;scrollbar-width:none;padding-block:5px}.stTools>*{flex:none}}
 /* 낮은 폰(가로로 눕힌 740×360 같은 화면): 규칙 한 줄과 여백을 접어 재생기를 200 이상으로 둔다 */
 @media(max-width:760px) and (max-height:430px){.staged .stRule:not(.pkMissed){display:none}.after{padding-block:2px;min-height:0}}
+/* 창을 열 때 초점을 받는 칸에는 테두리를 그리지 않는다(단추의 초점 테두리는 그대로) */
+#panel:focus{outline:none}
+/* 편 고르기와 첫 화면: 한 줄로 미는 칩의 누름 칸 · 낮은 화면 */
+.pkOther{position:relative}.pkOther:after{content:"";position:absolute;inset:-4px 0}
+@media(max-width:600px){.packs .fbKinds{padding-block:2px;margin-block:-2px}}
+@media(max-height:480px){.pkHello{gap:8px}.pkHello .friend,.pkHello .pkPile{display:none}}
+@media(prefers-reduced-motion:reduce){.pkPic img{transition:none}.pk:hover .pkPic img{scale:none}}
