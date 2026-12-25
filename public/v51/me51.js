@@ -523,6 +523,7 @@ const Me51 = (() => {
   // ---------- 메뉴와 표시 점 ----------
   function paintDots() {
     noticeUnread = noticeItems.filter((item) => !isNoticeSeen(item)).length;
+    for (const i of document.querySelectorAll('[data-me51-any]')) i.hidden = noticeUnread + replyUnread <= 0;
     for (const dot of document.querySelectorAll('[data-me51-dot="notices"]')) {
       dot.hidden = noticeUnread <= 0;
       const btn = dot.closest('button');
@@ -534,6 +535,8 @@ const Me51 = (() => {
       if (btn) btn.ariaLabel = T('me51_op_posts') + (replyUnread > 0 ? ' · ' + T('me51_unread_replies', { n: replyUnread }) : '');
     }
   }
+  // 내 메뉴 첫 화면의 [설정] 줄에 서는 점: 안 읽은 운영 공지나 답변이 설정 안에 있을 때만 보인다.
+  function dot() { const i = el('i', 'mnDot'); i.dataset.me51Any = ''; i.hidden = noticeUnread + replyUnread <= 0; void loadNotices(); if (owned()) void loadPosts({ markSeen: false }); return i; }
   function menuItem(id, labelKey, page, dotKey) {
     const b = button('mnLi', '', () => { if (typeof Mine === 'object' && typeof Mine.go === 'function') Mine.go(page); });
     b.id = id; b.dataset.to = page; b.dataset.me51 = page;
@@ -568,6 +571,6 @@ const Me51 = (() => {
   Promise.resolve(typeof Store === 'object' && Store && typeof Store.ready === 'function' ? Store.ready() : null)
     .catch(() => {}).then(() => refreshAll());
 
-  return { menu, names, pages, refreshDots: paintDots, refreshAll };
+  return { menu, dot, names, pages, refreshDots: paintDots, refreshAll };
 })();
 globalThis.Me51 = Me51;

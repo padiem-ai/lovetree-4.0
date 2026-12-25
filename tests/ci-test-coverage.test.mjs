@@ -285,12 +285,12 @@ test('#1961 paths 로 거른 작은 워크플로: 시험과 시험이 들여오�
   }
 });
 
-test('v5 화면 시험 묶음 열넷: 있는 시험 파일이 모두 한 번씩만 돌고, 묶음마다 건너뜀 금지와 5분 한도를 지킨다', () => {
+test('v5 화면 시험 묶음 스물: 있는 시험 파일이 모두 한 번씩만 돌고, 묶음마다 건너뜀 금지와 5분 한도를 지킨다', () => {
   const read = rel => readFileSync(new URL('../' + rel, import.meta.url), 'utf8');
   const text = read('.github/workflows/v5-server-2840.yml').replace(/\r\n/g, '\n');
   const jobs = text.slice(text.indexOf('\njobs:\n')).split(/\n(?=  [\w-]+:\n)/).slice(1);
-  assert.equal(jobs.length, 14, '묶음 열넷');
-  assert.deepEqual(jobs.map(job => job.match(/\n    name: (.+)\n/)[1]), ['', ' 2', ' 3', ' 4', ' 5', ' 6', ' 7', ' 8', ' 9', ' 10', ' 11', ' 12', ' 13', ' 14'].map(n => '러브트리 5 서버 연결 화면' + n), '쓰던 검사 이름을 지킨다');
+  assert.equal(jobs.length, 20, '묶음 스물');
+  assert.deepEqual(jobs.map(job => job.match(/\n    name: (.+)\n/)[1]), jobs.map((_, i) => i ? ' ' + (i + 1) : '').map(n => '러브트리 5 서버 연결 화면' + n), '쓰던 검사 이름을 지킨다');
   const run = jobs.flatMap(job => (job.match(/^ +node --test .*$/m)?.[0] || '').match(/tests\/\S+\.test\.mjs/g) || []);
   const files = readdirSync(new URL('.', import.meta.url)).filter(name => /^v5-server-browser-2840.*\.test\.mjs$/.test(name)).map(name => 'tests/' + name);
   assert.ok(files.length >= 6);
@@ -299,7 +299,18 @@ test('v5 화면 시험 묶음 열넷: 있는 시험 파일이 모두 한 번씩�
     assert.ok(job.includes('LT_2840_' + "REQUIRE: '1'"));
     assert.match(job, /\n        timeout-minutes: 5\n/);
     assert.doesNotMatch(job, /continue-on-error|\|\| true/, '실패를 삼키지 않는다');
+    // 시험 명령에는 시험 파일만 있고, 걸린 시간을 적는 echo 는 바로 다음 줄이다.
+    assert.match(job, /\n {10}node --test --test-timeout=240000 --test-concurrency=1(?: tests\/\S+\.test\.mjs)+\n {10}echo "[^\n]*GITHUB_STEP_SUMMARY"(?:\n|$)/, '시험 명령과 echo 는 두 줄이다');
   }
+});
+
+// 두 줄이 한 줄로 붙으면 echo 와 그 글이 시험 파일 이름으로 넘어가고, 걸린 시간도 적히지 않는다.
+const gluedLines = text => text.split(/\r?\n/).filter(line => /\bnode --test\b/.test(line) && !/^\s*#/.test(line) && /\.test\.m?js['"]?\s+echo\b/.test(line));
+test('시험 명령 뒤에 echo 가 한 줄로 붙은 곳이 어느 워크플로에도 없다', () => {
+  assert.equal(gluedLines('  node --test tests/a.test.mjs          echo "a" >> "$S"').length, 1, '붙은 줄을 잡는다');
+  assert.deepEqual(gluedLines('  node --test tests/a.test.mjs\n  echo "a" >> "$S"\n  # node --test tests/a.test.mjs echo'), [], '두 줄과 주석은 잡지 않는다');
+  const dir = new URL('../.github/workflows/', import.meta.url);
+  for (const name of readdirSync(dir).filter(n => /\.ya?ml$/.test(n))) assert.deepEqual(gluedLines(readFileSync(new URL(name, dir), 'utf8')), [], name);
 });
 
 test('#1961 paths 판정은 빠진 보조 파일을 잡고 폴더 경계를 지킨다', () => {

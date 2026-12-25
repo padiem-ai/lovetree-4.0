@@ -506,7 +506,7 @@ const PlaylistImport=(()=>{
    if(!chunk.length)continue;
    const moments=chunk.map(momentOf);
    if(!key){
-    const got=await account.save({name:it.treeName||name,moments});
+    const got=await account.save({name:it.treeName||name,moments,keepMine:true});
     key=String(got?.key||'');if(!key)throw new Error('no_key');
     it.treeKey=key;
    }else{
@@ -753,7 +753,7 @@ const PlaylistImport=(()=>{
      state.progress={done:state.addedIds.size,total,title:chunk[0].title,wait:0};renderSaving();await tick();
      const moments=chunk.map(momentOf);
      if(!key){
-      const got=await account.save({name:state.treeName||name,moments});
+      const got=await account.save({name:state.treeName||name,moments,keepMine:true});
       key=String(got?.key||'');if(!key)throw new Error('no_key');
       state.lockedKey=key;state.createdNew=true;
      }else{
