@@ -12,7 +12,7 @@ import {projectPublicStats,PUBLIC_REACTION_KINDS,loadAutoTagsForMoments} from '.
 import {readStoredDocument} from './workspace-service.js';
 import {artistTagsOf,createOpenTrees,publicEntry,publicTreeKey,searchField,searchLow} from './public-trees.js';
 import {createTogether,createTurns} from './together.js';
-import {HANDLE_PATTERN,RESERVED_HANDLES,characterOf,normalizeHandle} from './handles.js';
+import {HANDLE_PATTERN,RESERVED_HANDLES,characterField,characterOf,normalizeHandle} from './handles.js';
 import {refreshStageIndex} from './stage-index-refresh.js';
 import {sameMomentResult,sameMomentTrees} from './same-moment-service.js';
 import {createPersonFans} from './person-fans.js';
@@ -1775,8 +1775,8 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    const subjectIds=await communityRepo.listBlockedSubjects({productId,blockerSubjectId:subjectId});
    const found=handleRepo?.handlesFor?await handleRepo.handlesFor({productId,subjectIds}):new Map();
    const items=subjectIds.map(id=>{
-    const handle=(found instanceof Map?found.get(id):found?.[id])?.handle||'';
-    if(handle)return {handle};
+    const row=found instanceof Map?found.get(id):found?.[id],handle=row?.handle||'';
+    if(handle)return {handle,...characterField(row.characterId)};      // #3213 고른 회원만 별명 곁에 캐릭터를 더한다
     return {unnamed:true,ref:blockRef(subjectId,id)};
    });
    return {items};
