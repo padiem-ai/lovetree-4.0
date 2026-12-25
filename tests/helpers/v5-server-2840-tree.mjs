@@ -33,3 +33,7 @@ export const tapBook = async (p) => {
 };
 // 순간 단추 줄의 ⋯ 안에서 고른다
 export const pickMore = async (p, name) => { await p.locator('#seeMenu').click(); await p.locator('#momentMenu button', { hasText: name }).first().click(); };
+// 넓은 화면의 댓글 목록은 답글이 [답글 n] 안에 접혀 있다(37). 모두 편다
+export const openReplies = async (p) => { if (!await p.evaluate(() => innerWidth > 760)) return; await p.locator('#sidePanel .talks > li').first().waitFor({ timeout: 15000 }); const shut = p.locator('#sidePanel .talkMoreBtn[aria-expanded=false]'); while (await shut.count()) await shut.first().click(); };
+// 보이는 크기는 작고 누름 칸만 ::after 로 넓힌 단추의 누름 칸 [너비, 높이]. page.evaluate 안에서 쓰도록 글로도 넘길 수 있다
+export const reach = (b) => { const r = b.getBoundingClientRect(), a = getComputedStyle(b, '::after'), k = getComputedStyle(b), on = a.content !== 'none' && a.position === 'absolute', out = (v, e) => on ? Math.max(0, -(parseFloat(v) || 0) - (parseFloat(e) || 0)) : 0; return [r.width + out(a.left, k.borderLeftWidth) + out(a.right, k.borderRightWidth), r.height + out(a.top, k.borderTopWidth) + out(a.bottom, k.borderBottomWidth)]; };
