@@ -1,3 +1,4 @@
+import { createHmac } from 'node:crypto';
 import { ApiError } from './errors.js';
 
 export const REQUEST_RATE_LIMITS = Object.freeze({
@@ -193,7 +194,15 @@ export function retryAfterHeaders(headers, error) {
   return Number.isSafeInteger(seconds) && seconds > 0 ? {...headers, 'retry-after': String(seconds)} : headers;
 }
 
-export function createRateLimiter({now=()=>Date.now(),windowMs=60_000,message='잠시 뒤 다시 시도해 주세요.',store=null}={}){
+export function rateIpDigest(secret, productId, clientIp) {
+  const key = typeof secret === 'string' ? secret.trim() : '';
+  if (key.length < 32 || typeof productId !== 'string' || !productId || typeof clientIp !== 'string' || !clientIp) return '';
+  return createHmac('sha256', createHmac('sha256', key).update('lovetree:rate-ip').digest())
+    .update(JSON.stringify([productId, clientIp])).digest('hex');
+}
+
+export function createRateLimiter({now=()=>Date.now(),windowMs=60_000,message='잠시 뒤 다시 시도해 주세요.',store=null,secret=''}={}){
+  const ipSecret = typeof secret === 'string' ? secret.trim() : '';
   const hits=new Map(), windows=new Map();
   function prune(){
     const at=now();
@@ -232,7 +241,7 @@ export function createRateLimiter({now=()=>Date.now(),windowMs=60_000,message='�
   async function rateWindows(key,specs,customMessage=message,cost=1){
     for(const spec of specs)await rate(key,spec.limit,customMessage,spec.windowMs,cost);
   }
-  return {rate,rateWindows,prune,hits};
+  return {rate,rateWindows,prune,hits,digestIp:(productId,clientIp)=>ipSecret?rateIpDigest(ipSecret,productId,clientIp):''};
 }
 
 export async function rateRequest(limiter,{productId,scope,subjectId,clientIp=null,account,ip=[],accountWindows=account,ipWindows=ip,message,cost=1}={}){
@@ -242,7 +251,8 @@ export async function rateRequest(limiter,{productId,scope,subjectId,clientIp=nu
   if(typeof subjectId==='string'&&subjectId){
     await limiter.rateWindows(`${base}\0account\0${subjectId}`,accountWindows,message,cost);
   }else if(clientIp){
-    // 계정 확인 전 요청만 프록시가 확인한 IP로 센다.
-    await limiter.rateWindows(`${base}\0ip\0${clientIp}`,ipWindows,message,cost);
+    // 계정 확인 전 요청만 프록시가 확인한 IP로 센다. 비밀 값을 섞은 요약값으로만 남긴다.
+    const ip=limiter.digestIp?.(productId,clientIp)||clientIp;
+    await limiter.rateWindows(`${base}\0ip\0${ip}`,ipWindows,message,cost);
   }
 }

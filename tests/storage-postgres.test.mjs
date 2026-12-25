@@ -6,7 +6,7 @@ import { createApiHandler } from '../server/http.js';
 import { createWorkspaceService } from '../server/workspace-service.js';
 import { applySchema, createPool, createWorkspaceRepo } from '../server/db/postgres.js';
 import { createRateLimitRepo } from '../server/db/rate-limit-postgres.js';
-import { createRateLimiter, REQUEST_RATE_LIMITS } from '../server/rate-limit.js';
+import { createRateLimiter, rateRequest, REQUEST_RATE_LIMITS } from '../server/rate-limit.js';
 import { createShareVisitsRepo } from '../server/db/share-visits-postgres.js';
 import { createShareFlowRepo } from '../server/db/share-flow-postgres.js';
 import { createUsageDailyRepo } from '../server/db/usage-daily-postgres.js';
@@ -284,6 +284,50 @@ test('PostgreSQL request counters enforce the window and recover after it expire
     at += 1;
     await store.rate({key, limit:2, windowMs:100, message:'잠시 뒤 다시 시도해 주세요.'});
   } finally {
+    await pool.end();
+  }
+});
+
+test('#3135 PostgreSQL 횟수 제한 표에 IP 원문이 없고 같은 IP 는 같은 요약 열쇠로 센다', { skip }, async () => {
+  assertIsolatedTestDatabase(DATABASE_URL);
+  const pool = await createPool(DATABASE_URL, { max: 2 });
+  const productId = `rate-ip-${suffix()}`, secret = 'v'.repeat(32);
+  let at = Date.parse('2026-12-24T23:59:58.000Z');
+  const rows = async () => (await pool.query('SELECT scope,count FROM lovetree_rate_limits WHERE product_id=$1 ORDER BY window_start,scope', [productId])).rows;
+  try {
+    await applySchema(pool);
+    const store = createRateLimitRepo(pool, { productId, now: () => at });
+    const limiter = createRateLimiter({ store, secret, now: () => at, windowMs: 10_000 });
+    const windows = [{ limit: 10, windowMs: 10_000 }];
+    const hit = (ip, scope = 'public') => rateRequest(limiter, { productId, scope, clientIp: ip, ipWindows: windows });
+    await hit('203.0.113.1');
+    let out = await rows();
+    assert.equal(out.length, 1);
+    assert.equal(out[0].scope.includes('203.0.113.1'), false, '표에 IP 원문이 없다');
+    const firstScope = out[0].scope;
+    assert.match(firstScope, /\|public\|ip\|[0-9a-f]{64}$/);
+    await hit('203.0.113.1');
+    out = await rows();
+    assert.equal(out.length, 1);
+    assert.equal(Number(out[0].count), 2);
+    await hit('203.0.113.2');
+    out = await rows();
+    assert.equal(out.length, 2);
+    assert.equal(out.some((row) => row.scope.includes('203.0.113.2')), false);
+    await hit('203.0.113.1', 'other');
+    assert.equal((await rows()).length, 3, '요청 종류마다 따로 센다');
+    await rateRequest(limiter, { productId, scope: 'public', subjectId: 'member', clientIp: '203.0.113.1', accountWindows: windows });
+    out = await rows();
+    assert.ok(out.some((row) => row.scope === `${productId}|public|account|member`), '로그인한 회원은 전과 같다');
+    assert.equal(out.some((row) => row.scope.includes('203.0.113.1')), false);
+    at = Date.parse('2026-12-25T00:00:08.000Z');
+    await hit('203.0.113.1');
+    out = await rows();
+    assert.equal(out.filter((row) => row.scope === firstScope).length, 2, '새 창이어도 같은 IP 는 같은 열쇠');
+    const all = (await pool.query('SELECT scope FROM lovetree_rate_limits WHERE product_id=$1', [productId])).rows;
+    assert.ok(all.every((row) => !row.scope.includes('203.0.113.')));
+  } finally {
+    await pool.query('DELETE FROM lovetree_rate_limits WHERE product_id = $1', [productId]);
     await pool.end();
   }
 });
