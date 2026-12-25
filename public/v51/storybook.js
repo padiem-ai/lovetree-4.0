@@ -131,7 +131,7 @@ const Storybook=(()=>{
  }
 
  // ---------- 보내기: 표지를 고르고, 메모도 함께 보낼지 한 번 묻는다. 처음 값은 영상만이다 ----------
- // 표지 그림은 올리지도 내려받지도 않는다. 서버에는 표지 모양과 사진 자리만 가고, 받은 책이 같은 함수(storyart.mjs)로 다시 그린다.
+ // 표지 그림은 이 화면에서 보기만 한다(어디에도 올리거나 내려받지 않는다). 서버에는 표지 모양과 사진 자리만 가고, 첫 번째로 고른 사진의 순간이 받은 책의 부채 맨 앞에 선다.
  async function send(){
   const r=run,items=r.items.filter(x=>!x.off);if(items.length<2){LT.toast(T('st_few'));return}
   const art=await import('/v51/storyart.mjs').then(x=>x.StoryArt,()=>null);if(run!==r||layer)return;
@@ -319,13 +319,7 @@ const Storybook=(()=>{
    if(still.matches)t.append(say('stSoft',T('sb_stillNote')));
    // 받은 책은 보낸 사람이 고른 표지가 가운데 맨 앞. 고르지 않은 책은 앞쪽 영상 다섯
    const five=mineNow?films.filter((x,i,a)=>i%Math.max(1,Math.floor(a.length/5))===0).slice(0,5):lead?films.filter(x=>x!==lead).slice(0,4):films.slice(0,5);if(lead)five.splice(2,0,lead);
-   fan.append(...five.map(x=>pic1(x.m,x===lead?'stFront':'')),face1());
-   // 표지를 골라 보낸 책(받은 책 · 내가 보낸 책)은 부채 자리에 그 표지를 다시 그린다. 그리지 못하면 부채를 보인다
-   if(!run.art){v.append(t,fan);return}
-   const r=run,box=el('div','stArt'),blank=el('canvas');blank.width=1200;blank.height=630;box.setAttribute('aria-hidden','true');box.append(blank);v.append(t,box);
-   // 그림을 낼 수 있는 것은 유튜브 순간뿐이다. 그 밖의 순간은 보낸 사람의 책에서처럼 그림 없는 순간으로 넘긴다(자리는 그대로라 사진으로 고른 순간이 밀리지 않는다)
-   const items=r.items.map(x=>x.film&&!x.m.kind?x:{...x,m:{...x.m,kind:x.m.kind||'link'}});
-   import('/v51/storyart.mjs').then(x=>x.StoryArt.draw({title:r.title,items,cover:r.art.cover,photos:r.art.photos})).then(cv=>{if(box.isConnected)blank.replaceWith(cv)},()=>{if(box.isConnected)box.replaceWith(fan)})
+   fan.append(...five.map(x=>pic1(x.m,x===lead?'stFront':'')),face1());v.append(t,fan)
   },
   part(v,g){
    const t=el('div','stPart'),rowOf=el('div','stRow');rowOf.append(...g.items.filter(x=>x.film).slice(0,5).map(x=>pic1(x.m)));t.append(el('small','',T('st_part',g.p+1)),el('h2','',T(`st_c${g.p+1}`)),rowOf);v.append(t);
@@ -334,8 +328,8 @@ const Storybook=(()=>{
   one(v,{x,i}){
    const m=x.m,text=el('div','stSay srText'),meta=el('p','stMeta'),help=el('div','stHelp srHelp'),mineNow=run.kind==='own';help.setAttribute('role','status');
    if(x.feel<5){const d=el('i','');d.style.background=Feel51.tints[x.feel];meta.append(d,Feel51.feelName(x.feel)+(x.at?' · ':''))}if(x.at)meta.append(dot(x.at));if(meta.childNodes.length)text.append(meta);
-   // 받은 책에는 메모가 없는 까닭을 모르므로 영상 제목만 적는다
-   if(x.note&&!mineNow)text.append(el('blockquote','',x.note));if(x.memo)text.append(el('blockquote','',x.memo));
+   // 받은 책에는 메모가 없는 까닭을 모르므로 영상 제목만 적는다. 메모가 있는 쪽에는 메모만 적는다(한마디는 메모가 없는 옛 책에서만 그 자리에 선다)
+   if(x.note&&!x.memo&&!mineNow)text.append(el('blockquote','',x.note));if(x.memo)text.append(el('blockquote','',x.memo));
    if(!x.memo&&(mineNow||!x.note))text.append(el('blockquote','none',mineNow&&x.film?T('st_noMemo'):m.videoTitle||T('sb_noTitle')));
    const w=run.word;if(w&&w.at.length>1&&w.at.includes(i)){const n=w.at.indexOf(i),next=w.at[(n+1)%w.at.length];text.append(button('stWord',T('st_word',{word:w.word,n:n+1}),()=>go(run.pages.findIndex(p=>p.i===next)),T('st_wordNext',w.word)))}
    if(x.links?.length){const box=el('div','stLinks srLinks');box.append(...x.links.map(u=>link('',u,u)));text.append(box)}
@@ -433,12 +427,11 @@ const Storybook=(()=>{
  });
  // 서버가 준 책을 화면의 쪽으로(확정 디자인 v7.12 의 story.js received). 느낌 · 세로 · 담은 날은 보낸 사람의 값이고, 없는 것은 지어내지 않는다.
  //   담은 날을 모르는 순간이 섞인 책과 날짜가 생기기 전의 책은 전처럼 기간을 적지 않고 장도 나누지 않는다(story-weave 의 parts · ends).
- //   표지(art)는 모양과 사진으로 고른 순간뿐이다. 그림은 첫 장에서 보낸 사람과 같은 함수로 다시 그린다.
+ //   첫 장은 카드 부채다. 보낸 사람이 첫 번째로 고른 사진의 순간(cover)이 맨 앞에 선다. 표지 그림은 오가지 않는다.
  function received(b,kind,id){
   const items=web.parts(b.moments.map(v=>({at:v.at>0?v.at:0,feel:Feel51.mood(v),note:v.note||'',memo:v.memo||'',links:v.links||[],film:!!(v.videoId||v.tiktok),
    m:{key:v.id,id:v.videoId||v.id,...(v.tiktok?{kind:'tiktok',videoId:v.tiktok}:{}),vertical:!!v.tiktok||v.vertical===true,start:v.start||0,hit:v.start||0,end:v.end||0,whole:v.whole===true||!(v.end>v.start),videoTitle:v.title||''}})));
-  const spot=k=>b.moments.findIndex(v=>v.id===k),art=b.art&&Number.isInteger(b.art.cover)?{cover:b.art.cover,photos:(Array.isArray(b.art.photos)?b.art.photos:[]).map(spot).filter(i=>i>=0)}:null;
-  return {kind,id,title:b.title||T('sb_book'),who:typeof b.who==='string'?b.who:'',cover:b.cover||'',art,sentAt:b.sentAt,items}
+  return {kind,id,title:b.title||T('sb_book'),who:typeof b.who==='string'?b.who:'',cover:b.cover||'',sentAt:b.sentAt,items}
  }
 
  // 책 하나를 서버에서 읽어 연다. 없는 책 · 삭제된 책 · 볼 수 없는 책을 서버는 모두 같은 404 로 답하므로 더 짐작해 적지 않는다.
