@@ -16,6 +16,7 @@
 //     않는 시험 파일(서버 시험·단위 시험 — Check 잡이 돌린다)과, 그런 시험만 불러 쓰는 도우미는 0개.
 //   · 화면 파일은 지금 규칙 그대로다. 모르는 파일·없는 파일·규칙에 없는 파일은 전부 돌린다.
 //   · .github/·tools/ci/·package.json·package-lock.json 이 바뀌면 전부 돌린다. main push·예약·수동 실행도 전부다.
+//     단 5 화면 시험의 묶음 파일(V5_ONLY_WORKFLOWS) 하나는 4.1 화면 잡이 쓰지 않으므로 예외다 — 아래 isV5OnlyWorkflow.
 // 어느 잡이든 하나라도 고르면 공통 잡 넷은 함께 돈다(모음 잡 계약 — screen-results.mjs).
 // 불러 쓰는 관계로 잡을 고른 때에는 공통 잡 안의 화면 검사기 범위(screens)를 좁히지 않는다(전부).
 import { readFileSync, existsSync, appendFileSync, statSync, readdirSync } from 'node:fs';
@@ -345,6 +346,17 @@ export const V5_ONLY_PATTERNS = [
   /^tests\/v5-[^/]*\.test\.mjs$/,
   /^docs\//
 ];
+// 5 서버 연결 화면 시험의 묶음 파일. 5·5.1 PR 이 새 시험을 이 묶음에 올릴 때마다 .github/ 규칙에 걸려 4.1 화면 잡이 전부 돌았다.
+// 4.1 화면 잡은 이 파일을 쓰지 않는다 — 이 파일만의 예외이고, 다른 워크플로와 .github/ 의 나머지는 전처럼 전부 돌린다.
+export const V5_ONLY_WORKFLOWS = ['.github/workflows/v5-server-2840.yml'];
+// 안전장치: 4.1 화면 시험이 이 파일(이나 그 폴더)을 읽게 되거나, 4.1 화면 워크플로가 이 파일을 부르게 되면 예외가 풀려 전부 돈다.
+function isV5OnlyWorkflow(file, jobTests, root) {
+  if (!V5_ONLY_WORKFLOWS.includes(file)) return false;
+  if (dependentScreenTests(file, jobTests, root).length) return false;
+  let screenWorkflow = '';
+  try { screenWorkflow = readFileSync(resolve(root, '.github/workflows/preview-check.yml'), 'utf8'); } catch { /* 화면 워크플로가 없으면 부르는 곳도 없다 */ }
+  return !screenWorkflow.includes(file.split('/').pop());
+}
 // 문서: 어디에 있든 .md, 그리고 docs/ 아래. 앱 소스(public·src·v41)와 시험 폴더 안의 것은 문서로 치지 않는다.
 const isDocument = file => !/^(?:public|src|v41|tests)\//.test(file) && (/\.md$/i.test(file) || file.startsWith('docs/'));
 
@@ -405,6 +417,7 @@ export function v5FilesUsedBy41(jobTests = jobTestFiles(), root = ROOT) {
 }
 
 function isV5OnlyAllowed(file, jobTests, root) {
+  if (isV5OnlyWorkflow(file, jobTests, root)) return true;
   if (!V5_ONLY_PATTERNS.some(pattern => pattern.test(file))) return false;
   // 4.1 화면 시험이 실제로 읽는 문서는 기존 관계 규칙으로 그 시험 잡만 돌린다.
   if (file.startsWith('docs/')) return dependentScreenTests(file, jobTests, root).length === 0;
@@ -424,6 +437,8 @@ function analyze(changedFiles, jobTests, root) {
   if (!changedFiles.length) return { all: true, areas, tests };
   for (const f of changedFiles) {
     if (!f) return { all: true, areas, tests };
+    // 5 화면 시험의 묶음 파일만은 .github/ 규칙보다 먼저 본다(4.1 화면 시험이 읽지 않을 때만 예외).
+    if (isV5OnlyWorkflow(f, jobTests, root)) continue;
     if (ALWAYS_ALL.some(pattern => pattern.test(f))) return { all: true, areas, tests };
     // 보관한 4.0은 운영 화면·화면 시험 대상이 아니다.
     if (f.startsWith('legacy-4.0/')) continue;
