@@ -183,7 +183,7 @@ async function leafOpen(dev, key, shape) {
   await leafWear(dev.p, shape);
 }
 async function leafWear(p, shape) {
-  await p.evaluate((id) => { document.getElementById('seeShape').click(); [...document.querySelectorAll('#shapeMenu button')].find((b) => b.textContent === SHAPES[id].name).click(); }, shape);
+  await p.evaluate((id) => { document.getElementById('seeShape').click(); [...document.querySelectorAll('#shapeMenu button')].find((b) => b.textContent === SHAPES[id].name || id === 'path' && b.textContent === '감정길').click(); }, shape);
   await leafIn(p, { book: '.volume', shelf: '.sh-stage', lp: '.lpMain' }[shape]).waitFor();
 }
 const leafNow = (p) => p.evaluate(() => {
@@ -430,7 +430,7 @@ test('#3063 5.1 달력·메모 한 줄·서른 순간: 일째와 그날 첫 영�
   const dev = await device(browser, server.origin, { width: 1366 });
   const { p, errors } = dev;
   const wear = async (id) => {
-    await p.evaluate((id) => { document.getElementById('seeShape').click(); [...document.querySelectorAll('#shapeMenu button')].find((b) => b.textContent === SHAPES[id].name).click(); }, id);
+    await p.evaluate((id) => { document.getElementById('seeShape').click(); [...document.querySelectorAll('#shapeMenu button')].find((b) => b.textContent === SHAPES[id].name || id === 'path' && b.textContent === '감정길').click(); }, id);
     await p.waitForFunction((id) => document.getElementById('treeShape').dataset.shape === id, id, { timeout: 5000 });
     await p.waitForTimeout(150);
   };
@@ -557,7 +557,11 @@ test('#3063 5.1 달력·메모 한 줄·서른 순간: 일째와 그날 첫 영�
   await dev.go('/v51/tree?t=' + encodeURIComponent(twoKey));
   await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree, null, { timeout: 20000 });
   await p.waitForTimeout(200);
-  await p.locator('#seeCount').click();
+  await p.locator('#seeGauge').click();      // 넓은 화면은 게이지의 날짜 목록에서 연다(#3213 의 32-6)
+  assert.equal(await p.locator('.dayTools button').count(), 0, '두 순간 트리: 축하를 여는 단추가 없다');
+  assert.equal(await p.evaluate(() => document.getElementById('cheer').open), false);
+  // 디자인의 다른 길: 전체 보기의 큰 지도 가운데를 누르면 몇 개든 열린다(#3213 의 42-3 · 42-6)
+  await p.locator('.dayList').waitFor(); await p.locator('#seeGauge').click(); await p.locator('#seeBig').click(); await p.locator('#mapAll .mapHeart').click();
   await p.waitForTimeout(250);
   assert.deepEqual(await p.evaluate(() => [document.getElementById('cheer').open, [...document.querySelectorAll('#cheerSteps button')].map((b) => b.disabled)]), [true, [false, false, true, true]], '두 순간 트리: 컴퓨터 화면에서는 그 수만큼의 단계까지 열린다(#3213)');
   await p.keyboard.press('Escape');
@@ -568,7 +572,7 @@ test('#3063 5.1 달력·메모 한 줄·서른 순간: 일째와 그날 첫 영�
   await dev.go('/v51/tree?t=' + encodeURIComponent(thirtyKey));
   await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree, null, { timeout: 20000 });
   await p.waitForTimeout(250);
-  await p.locator('#seeCount').click();
+  await p.locator('#seeGauge').click(); await p.locator('.dayTools button', { hasText: '30' }).click();
   await p.waitForFunction(() => document.getElementById('cheer').open, null, { timeout: 8000 });
   await p.waitForFunction(() => document.getElementById('cheer').classList.contains('ready'), null, { timeout: 5000 });
   const box = await p.locator('#cheerSky').boundingBox();
@@ -600,7 +604,7 @@ test('#3063 날짜 메모지: 달력에서 붙이기·고치기·삭제, 실패 
   const saved = async () => p.evaluate(async (k) => (await (await fetch('/api/v5/tree-extras?treeId=' + encodeURIComponent(k))).json()).extras, key);
   const until = async (ok, label) => { let v; for (let i = 0; i < 80; i += 1) { v = await saved(); if (ok(v)) return v; await new Promise((r) => setTimeout(r, 100)); } assert.fail(label + ': ' + JSON.stringify(v)); };
   const wear = async (target, id) => {
-    await target.evaluate((id) => { document.getElementById('seeShape').click(); [...document.querySelectorAll('#shapeMenu button')].find((b) => b.textContent === SHAPES[id].name).click(); }, id);
+    await target.evaluate((id) => { document.getElementById('seeShape').click(); [...document.querySelectorAll('#shapeMenu button')].find((b) => b.textContent === SHAPES[id].name || id === 'path' && b.textContent === '감정길').click(); }, id);
     await target.waitForFunction((id) => document.getElementById('treeShape').dataset.shape === id, id, { timeout: 5000 });
     await target.waitForTimeout(150);
   };

@@ -328,8 +328,12 @@ test('#1871 고리 검사: 한 줄로 길게 이어진 트리도 순간 수에 �
       domain.validateState(tree);
       return nowUs() - started;
     };
-    domain.validateState(smallTree);
-    domain.validateState(largeTree);
+    // 충분히 예열한 뒤 잰다. 한 번씩만 돌리고 재면 처음 몇 번의 측정에 실행기의 준비(코드 최적화) 비용이 섞인다 —
+    // 같은 함수를 두 번 재는데 CI 에서 먼저 잰 쪽만 비율이 5.6배(가끔 8~10배)로 흔들렸고 나중 쪽은 늘 4.2배 안팎이었다.
+    for (let warm = 0; warm < 12; warm += 1) {
+      domain.validateState(smallTree);
+      domain.validateState(largeTree);
+    }
 
     // 같은 차례에 잰 두 크기의 비율을 구하고, 먼저 재는 크기를 번갈아 바꾼다.
     const pairs = [];

@@ -1,9 +1,14 @@
+import { characterField } from '../handles.js';
+
+// #3213: 캐릭터 칸(character_id)은 마이그레이션 전에는 없다. 줄을 통째로 읽어 그 칸만 꺼내면 칸이 없을 때 NULL 이라 질의가 실패하지 않는다.
+const CHARACTER = "to_jsonb(h)->>'character_id' AS character_id";
 const iso = value => value instanceof Date ? value.toISOString() : value ? String(value) : null;
 const row = value => value && ({
   handle: value.handle,
   source: value.source,
   createdAt: iso(value.created_at),
-  changedAt: iso(value.changed_at)
+  changedAt: iso(value.changed_at),
+  ...characterField(value.character_id)
 });
 const UNIQUE_VIOLATION = '23505';
 
@@ -14,8 +19,8 @@ export function createHandleRepo(pool) {
     async get({ productId, subjectId }) {
       if (typeof productId !== 'string' || !productId || typeof subjectId !== 'string' || !subjectId) return null;
       const result = await pool.query(
-        `SELECT handle, source, created_at, changed_at
-           FROM lovetree_account_handles
+        `SELECT handle, source, created_at, changed_at, ${CHARACTER}
+           FROM lovetree_account_handles h
           WHERE product_id = $1 AND subject_id = $2`,
         [productId, subjectId]
       );
@@ -28,12 +33,12 @@ export function createHandleRepo(pool) {
       const map = new Map();
       if (!productId || !ids.length) return map;
       const result = await pool.query(
-        `SELECT subject_id, handle
-           FROM lovetree_account_handles
+        `SELECT subject_id, handle, ${CHARACTER}
+           FROM lovetree_account_handles h
           WHERE product_id = $1 AND subject_id = ANY($2::text[])`,
         [productId, ids]
       );
-      for (const value of result.rows) map.set(value.subject_id, { handle: value.handle });
+      for (const value of result.rows) map.set(value.subject_id, { handle: value.handle, ...characterField(value.character_id) });
       return map;
     },
 
@@ -77,6 +82,22 @@ export function createHandleRepo(pool) {
         return result.rowCount ? row(result.rows[0]) : null;
       } catch (error) {
         if (error?.code === UNIQUE_VIOLATION) return { conflict: true };
+        throw error;
+      }
+    },
+
+    // #3213: 고른 캐릭터를 내 공개 아이디 줄에 적는다. 칸이 아직 없으면(마이그레이션 전) missing, 줄이 없으면 found:false 로 알린다.
+    async setCharacter({ productId, subjectId, characterId }) {
+      try {
+        const result = await pool.query(
+          `UPDATE lovetree_account_handles SET character_id = $3
+            WHERE product_id = $1 AND subject_id = $2
+            RETURNING character_id`,
+          [productId, subjectId, characterId]
+        );
+        return { missing: false, found: result.rowCount > 0, ...characterField(result.rows[0]?.character_id) };
+      } catch (error) {
+        if (error?.code === '42703') return { missing: true, found: false };
         throw error;
       }
     },

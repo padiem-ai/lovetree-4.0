@@ -14,7 +14,7 @@ function chips(c){
   const b=button('',x.name,()=>{const to=x.id?'/play?c='+x.id:'/play';if(LT.here()!==to)LT.go(to)});b.dataset.c=x.id;b.setAttribute('aria-pressed',String(x.id===(c?.id||'')));return b}))
 }
 // ---------- 카드 줄: 화면보다 길면 [‹] [›] 가 나온다. 마우스로 끌어도 넘어간다(디자인 card.js 의 rail) ----------
-function rail(r){
+export function rail(r){
  const box=el('div','railBox');r.before(box);box.append(r);
  const go=d=>button('railGo '+(d<0?'prev':'next'),d<0?'‹':'›',()=>r.scrollBy({left:d*Math.max(200,r.clientWidth*.8),behavior:reduced()?'auto':'smooth'}),T(d<0?'back':'next')),prev=go(-1),next=go(1);box.append(prev,next);
  const fit=()=>{

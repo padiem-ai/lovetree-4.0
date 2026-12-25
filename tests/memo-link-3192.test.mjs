@@ -12,6 +12,7 @@ import { buildDiscoverSummary, buildDiscoverViews } from '../server/discover-car
 import { readStoredDocument } from '../server/workspace-service.js';
 import { isMemoHead } from '../server/memo-heads.js';
 import { createTree, addMoment } from '../src/domain.js';
+import { koreaWeek } from '../server/rank-spans.js';
 import { startV5Server, ROOT, VIDEO } from './helpers/v5-server-2840.mjs';
 
 const P = 'lovetree', CLOCK = '2026-12-01T00:00:00.000Z', URL_OF = 'https://www.youtube.com/watch?v=' + VIDEO;
@@ -31,9 +32,9 @@ function plant() {
   return { ...tree, title: '공개 트리' };
 }
 
-async function setUp(t) {
-  const handles = { 'subject-a': 'tester_a', 'subject-b': 'tester_b', 'subject-c': 'tester_c' };
-  const server = await startV5Server({ root: ROOT + 'public', handles, realFeed: true });
+async function setUp(t, moreHandles = {}, roles = {}) {
+  const handles = { 'subject-a': 'tester_a', 'subject-b': 'tester_b', 'subject-c': 'tester_c', ...moreHandles };
+  const server = await startV5Server({ root: ROOT + 'public', handles, realFeed: true, roles });
   t.after(() => server.close());
   const tree = plant(), ids = tree.moments.map((m) => m.id), writer = createWorkspaceService({ repo: server.repo, productId: P });
   await writer.write({ productId: P, subjectId: 'subject-a' }, { state: { version: 1, trees: [tree] }, expectedRevision: 0, clientKey: 'seed-a' });
@@ -98,7 +99,7 @@ const READS = ({ plain, video, memo, ids, bookId, discoveryId, cupId, stage }) =
     '/api/v5/play-counts': ['/api/v5/play-counts'], '/api/v5/rooms': ['/api/v5/rooms'],
     '/api/v5/discoveries': ['/api/v5/discoveries'], '/api/v5/discoveries/countries': ['/api/v5/discoveries/countries'],
     '/api/v5/cups': ['/api/v5/cups'], '/api/v5/story-books': ['/api/v5/story-books'],
-    '/api/v5/country-consent': ['/api/v5/country-consent'], '/api/v5/match-prefs': ['/api/v5/match-prefs'], '/api/v5/kin': ['/api/v5/kin'],
+    '/api/v5/country-consent': ['/api/v5/country-consent'], '/api/v5/match-prefs': ['/api/v5/match-prefs'], '/api/v5/kin': ['/api/v5/kin'], '/api/v5/character': ['/api/v5/character'],
     TREE_VISIBILITY: 'own', TREE_DISCOVER: 'own',
     PUBLIC_SHARE_ITEM: each('/api/public/shares/{share}'), PUBLIC_VISIT_ITEM: each('/api/public/visits/{share}'),
     PUBLIC_PERSON_ITEM: ['/api/public/people/tester_a', '/api/public/people/tester_a/visit', '/api/public/people/tester_a/moments'],
@@ -363,4 +364,41 @@ test('#3135 탈퇴 대기인 회원이 남에게 남긴 것: 내 소식의 줄 �
   assert.deepEqual(backA.map((line) => [line[0], line[1], line[2]]), [['comment', 3, 'tester_b'], ['follow', 1, 'tester_b'], ['heart', 1, 'tester_b']], '댓글 줄은 댓글 둘과 답글 하나');
   assert.deepEqual(backD, [['reply', 1, 'tester_b', '떠나는 사람의 답글']]);
   assert.deepEqual({ talks: await talks(), counts: await counts(), follows: await follows() }, { talks: before.talks, counts: before.counts, follows: before.follows }, '취소하면 처음과 같다');
+});
+
+test('#3135 정지 · 영구 정지 · 강제 탈퇴 중인 회원은 내 팔로우 목록에서 빠지고 풀리면 돌아오며, 팔로워 수는 사람 화면 · 러비 목록 · 순위에서 같다', async (t) => {
+  const ctx = await setUp(t, { 'subject-d': 'tester_d', 'subject-e': 'tester_e', 'subject-t': 'tester_t' }, { 'subject-t': 'tester' }), { server, ask } = ctx;
+  await seedCreations(ctx);   // b 가 a 를 팔로우한다
+  // e 도 a 를 팔로우하고, a 는 b 를 맞팔로우한다. 세지 않을 팔로워도 둔다: g 는 공개 아이디가 없고, t 는 시험 계정이다(목록에 나오지 않으니 수에도 세지 않는다).
+  for (const [who, handle] of [['subject-e', 'tester_a'], ['subject-a', 'tester_b']]) assert.ok((await ask(who, '/api/community/follows/' + handle, { method: 'PUT' })).status < 300, who);
+  for (const who of ['subject-g', 'subject-t']) server.followRepo.seed({ productId: P, followerSubjectId: who, followeeSubjectId: 'subject-a' });
+  // 순위는 이번 주에 생긴 팔로우만 센다. 모두 방금 팔로우했으니 이번 주의 수가 전체와 같다 — 시험 도중에 주가 바뀌면(월요일 0시) 그 칸은 견주지 않는다.
+  const week = () => koreaWeek(Date.now()).since, born = week();
+  const read = async (who, path) => { const got = await ask(who, path); assert.equal(got.status, 200, path + ' ' + got.text.slice(0, 120)); assert.equal(got.text.includes('subject-'), false, path + ': 내부 번호는 싣지 않는다'); return got.json; };
+  const look = async () => {
+    const out = { mine: (await read('subject-a', '/api/community/me/follows')).items.map((item) => item.handle).sort(), page: {}, list: {}, rank: {} };
+    // 사람 화면의 팔로워 수와 목록: 손님 · 다른 회원 · 팔로우한 회원
+    for (const who of [null, 'subject-d', 'subject-e']) { const person = (await read(who, '/api/public/people/tester_a')).person; out.page[who || '손님'] = [person.followerCount, [...person.followers].sort()]; }
+    // 러비 목록의 팔로워 수(회원에게만 준다)
+    for (const who of ['subject-d', 'subject-e']) out.list[who] = (await read(who, '/api/v5/lovees')).lovees.find((row) => row.handle === 'tester_a')?.followers;
+    // 순위의 팔로워 수(회원에게만 준다)
+    for (const who of ['subject-d', 'subject-e']) out.rank[who] = (await read(who, '/api/community/ranks?kind=lovees&span=week')).items.find((row) => row.handle === 'tester_a')?.followers;
+    // 차단한 사이(a 가 c 를 차단했다): 사람 화면도 러비 목록도 a 를 주지 않는다.
+    out.blocked = [(await ask('subject-c', '/api/public/people/tester_a')).status, (await read('subject-c', '/api/v5/lovees')).lovees.some((row) => row.handle === 'tester_a')];
+    return out;
+  };
+  const both = [2, ['tester_b', 'tester_e']], one = [1, ['tester_e']];
+  const shown = { mine: ['tester_b'], page: { 손님: both, 'subject-d': both, 'subject-e': both }, list: { 'subject-d': 2, 'subject-e': 2 }, rank: { 'subject-d': 2, 'subject-e': 2 }, blocked: [404, false] };
+  const hidden = { mine: [], page: { 손님: one, 'subject-d': one, 'subject-e': one }, list: { 'subject-d': 1, 'subject-e': 1 }, rank: { 'subject-d': 1, 'subject-e': 1 }, blocked: [404, false] };
+  const same = async (want, label) => { const got = await look(), kept = week() === born; assert.deepEqual(kept ? got : { ...got, rank: null }, kept ? want : { ...want, rank: null }, label); };
+  const apply = (kind, endsAt = null) => server.communityRepo.applySanction({ productId: P, subjectId: 'subject-b', kind, reason: '시험', endsAt, actorSubjectId: 'admin', at: new Date().toISOString() });
+  const soon = () => new Date(Date.now() + 86400000).toISOString();
+  await same(shown, '처음: 공개 아이디가 없는 팔로워와 시험 계정은 어느 수에도 세지 않는다');
+  await apply('warn'); await same(shown, '경고는 가리지 않는다');
+  for (const [kind, endsAt] of [['suspend', soon()], ['suspend_permanent', null], ['force_withdraw', null]]) {
+    await apply('lift'); await apply(kind, endsAt);
+    await same(hidden, kind);
+  }
+  await apply('lift');
+  await same(shown, '풀리면 처음과 같다');
 });

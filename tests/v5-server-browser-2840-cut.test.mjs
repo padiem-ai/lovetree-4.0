@@ -41,6 +41,8 @@ test('#3213 44 가위 편집: 구간과 한마디를 고쳐 저장하고, 되돌
   // 한 번에 셋을 고친다: 첫 순간 구간(쿵이 밖으로 나가 다시 정해진다) · 둘째 한마디 · 통째로 담은 셋째의 구간
   await type(p, 0, '3.5'); await cut(p, '.sb').nth(1).click(); await cut(p, '.ctl .inp').fill('  둘째 한마디 ');
   await cut(p, '.sb').nth(2).click(); await type(p, 1, '0:04.5');
+  // 저장하는 사이에 창 크기 알림(resize)이 와도, 저장이 끝나면 [저장]은 꺼져 있다(창을 연 지 0.9초 되는 때와 겹치면 켜진 채 남던 것)
+  await cut(p, '.save').evaluate((b) => b.addEventListener('click', () => window.dispatchEvent(new Event('resize')), { once: true }));
   await cut(p, '.save').click(); await saved(p);
   assert.deepEqual(await doc(server), [[3, 9, '첫 한마디', VIDEO], [12, 20, '둘째 한마디', VIDEO], [0, 5, '통째로', VIDEO]]);
   assert.deepEqual(await spans(p, key), [[3.5, 6.3, 9, false, '나만 보는 메모', '하트'], [12, 14, 20, false, '', '하트'], [0, 0, 4.5, false, '', '하트']]);
