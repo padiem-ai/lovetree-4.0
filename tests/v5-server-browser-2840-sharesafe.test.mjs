@@ -2,7 +2,7 @@
 //  공유 취소 뒤 [나만 보기] 되돌리기 묻기 · 차단된 공유 링크는 한 가지 말 · 5.1 나의 공간 공개 상태.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { startV5Server, ROOT, SITE, REQUIRE, page, device, saveTree, VIDEO } from './helpers/v5-server-2840.mjs';
+import { startV5Server, ROOT, SITE, REQUIRE, page, device, saveTree, VIDEO, auditHitOwners } from './helpers/v5-server-2840.mjs';
 import { skip, launchBrowser } from './helpers/v5-server-2840-browser.mjs';
 
 const installStubs = (p) => p.evaluate(() => {
@@ -33,6 +33,9 @@ async function waitState(p, key, want) {
   }
   assert.fail('서버 상태가 기대와 다르다: ' + JSON.stringify(last) + ' want ' + JSON.stringify(want));
 }
+
+// 5.1 의 [공유 취소]: 먼저 묻고, 그러겠다고 한 뒤에 거둔다(#3209)
+const cutShare = async (p) => { await p.locator('#shareMore [data-share=revoke]').click(); await p.waitForFunction(() => document.getElementById('ask').open && /공유를 취소할까요/.test(document.getElementById('askText').textContent), null, { timeout: 10000 }); await p.locator('#askYes').click(); };
 
 const openShare = async (p) => {
   await p.locator('#treeSend').click();
@@ -81,8 +84,8 @@ test('#3135 공유 창: 열고 닫기만 하면 나만 보기 그대로, 복사�
     const sharedUrl = await p.evaluate(() => Share.url);
 
     // 3) 공유 취소: 되돌릴지 묻고 처음 고른 것은 되돌리기다.
-    await p.locator('#shareMore [data-share=revoke]').click();
-    await p.waitForFunction(() => document.getElementById('ask').open, null, { timeout: 10000 });
+    await cutShare(p);
+    await p.waitForFunction(() => document.getElementById('ask').open && !/취소할까요/.test(document.getElementById('askText').textContent), null, { timeout: 10000 });
     const ask = await p.evaluate(() => ({
       text: document.getElementById('askText').textContent,
       active: document.activeElement && document.activeElement.id,
@@ -383,8 +386,8 @@ for (const app of ['v51', 'v5']) {
       const listDown = failWrite('GET');
       await p.route(isShares, listDown);
       if (app === 'v5') await p.locator('#share [data-share=more]').click();
-      await p.locator('#shareMore [data-share=revoke]').click();
-      await p.waitForFunction(() => document.getElementById('ask').open, null, { timeout: 10000 });
+      if (app === 'v5') await p.locator('#shareMore [data-share=revoke]').click(); else await cutShare(p);
+      await p.waitForFunction(() => document.getElementById('ask').open && !/취소할까요/.test(document.getElementById('askText').textContent), null, { timeout: 10000 });
       const ask = await p.evaluate(() => ({ text: document.getElementById('askText').textContent, active: document.activeElement && document.activeElement.id }));
       assert.match(ask.text, /다른 링크가 있을 수 있어요/, width + ': 못 읽었다고 알린다');
       assert.notEqual(ask.active, 'askYes', width + ': 되돌리기를 권하지 않는다');
@@ -474,9 +477,9 @@ test('#3192 메모를 담은 링크: 담지 못하면 주소를 보이지 않고
       const rgb = (v) => (v.match(/[\d.]+/g) || []).slice(0, 3).map(Number), lum = (c) => { const [x, y, z] = c.map((n) => { n /= 255; return n <= 0.03928 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4; }); return 0.2126 * x + 0.7152 * y + 0.0722 * z; };
       let bg = document.getElementById('share'); while (bg && /rgba\(0, 0, 0, 0\)|transparent/.test(getComputedStyle(bg).backgroundColor)) bg = bg.parentElement;
       const a = lum(rgb(s.color)), z = lum(rgb(getComputedStyle(bg || document.body).backgroundColor));
-      return { size: parseFloat(s.fontSize), shown: r.width > 0 && r.height > 0, ratio: (Math.max(a, z) + 0.05) / (Math.min(a, z) + 0.05), h: b.height, over: document.documentElement.scrollWidth - innerWidth };
+      return { size: parseFloat(s.fontSize), shown: r.width > 0 && r.height > 0, ratio: (Math.max(a, z) + 0.05) / (Math.min(a, z) + 0.05), under: r.top >= b.bottom, over: document.documentElement.scrollWidth - innerWidth };
     });
-    assert.ok(look.shown && look.size >= 12 && look.ratio >= 4.5 && look.h >= 43.6 && look.over <= 1, width + ': 안내 글과 누름 칸 ' + JSON.stringify(look));
+    assert.ok(look.shown && look.size >= 12 && look.ratio >= 4.5 && look.under && look.over <= 1 && !(await p.evaluate(auditHitOwners, { within: '#share' })).small.length, width + ': 안내 글과 누름 칸 ' + JSON.stringify(look));
     // 링크는 생겼는데 메모를 못 담았다: 메모 없는 주소를 메모 링크처럼 보이지 않는다.
     const stateDown = failWrite('PUT');
     await p.route(isState, stateDown);
@@ -580,4 +583,54 @@ test('#3135 바쁠 때의 공유 링크: 저절로 한 번 다시 묻고, 그래
     assert.match(await band(), /아직 댓글이 없어요/, width + ': 받고 보니 없으면 그렇게 말한다');
     await guest.ctx.close();
   }
+});
+
+test('#3213 공유 창과 받은 링크: 차례는 그림 · 글 · 메모 한 줄 · 앱이고, 그림은 영상 사진과 보드 글 없이 모양대로 그리며, 받은 트리는 소리 없이 돌고 누구의 메모인지 적는다(390·1366)', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
+  const server = await startV5Server({ root: SITE }), browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  for (const width of [390, 1366]) {
+    const a = await device(browser, server.origin, { width }), { p } = a, key = await saveTree(a, { name: '받는 트리 ' + width, memo: '함께 보낼 메모' }), asked = [];
+    await a.go('/v51/tree?t=' + encodeURIComponent(key)); await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree, null, { timeout: 20000 });
+    await installStubs(p); await openShare(p);
+    const look = await p.evaluate(() => { const at = (s) => document.querySelector(s).getBoundingClientRect(), y = ['#shareView', '#shareLine', '#shareMemo', '#shareOpenNote', '#shareActs', '#shareSave'].map((s) => at(s).top), say = at('#shareMemoSay'), seg = at('#shareBare'), i = at('#shareActs i'); return { order: y.every((v, k) => !k || v > y[k - 1]), line: Math.abs(say.top + say.height / 2 - seg.top - seg.height / 2) < 4, round: [i.width, i.height], rows: new Set([...document.querySelectorAll('#shareActs button')].map((b) => b.getBoundingClientRect().top)).size, over: document.documentElement.scrollWidth - innerWidth }; });
+    assert.deepEqual(look, { order: true, line: true, round: [46, 46], rows: 2, over: 0 }, width + ' 공유 창');
+    // 그림: 모양마다 다르고, 유튜브의 사진을 부르지 않으며, 보드에 쓴 글은 넘겨도 그리지 않는다
+    p.on('request', (r) => { if (/ytimg/.test(r.url())) asked.push(r.url()); });
+    const art = await p.evaluate(async () => { const one = async (template, looks) => (await ShareArt.draw({ template, title: '이름', items: TreePage.tree.moments, looks })).toDataURL(), all = []; for (const n of ShareArt.names) all.push(await one(n)); for (const n of ShareArt.names) for (const count of [0, 1, 2]) await ShareArt.draw({ template: n, title: '이름', items: TreePage.tree.moments.slice(0, count) }, ...(count ? [1080, 1920] : [])); return { kinds: new Set(all).size === ShareArt.names.length, board: await one('board') === await one('board', { board: { words: [{ text: '보드 비밀', x: 50, y: 50 }] } }) }; });
+    assert.deepEqual([art, asked], [{ kinds: true, board: true }, []], width + ' 공유 그림');
+    const copied = async () => { await p.locator('#share [data-share=link]').click(); await p.waitForFunction(() => /\/t\//.test(window.__copy), null, { timeout: 15000 }); const [, id, hash] = /\/t\/([\w-]+)[^#\s]*(#\S*)?/.exec(await p.evaluate(() => window.__copy)); return '/v51/tree?t=' + id + (hash || ''); };
+    const plain = await copied(); await p.evaluate(() => { window.__copy = ''; });
+    await p.locator('#shareBare button[value=memo]').click(); await p.waitForFunction(() => !document.getElementById('share').classList.contains('busy') && document.querySelector('#shareBare [value=memo]').getAttribute('aria-pressed') === 'true', null, { timeout: 15000 });
+    const memo = await copied();
+    // 받은 사람: 처음부터 소리 없이 돌고 [소리 켜기]가 있다. 움직임 줄이기와 내 트리에서는 멈춘 그림이다
+    const b = await device(browser, server.origin, { width, as: 'subject-b' }), q = b.p, up = () => q.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree, null, { timeout: 20000 }), tab = () => q.locator('#say [data-strip=memo]').innerText();
+    await b.go(plain); await up(); await q.waitForTimeout(500); assert.equal(await q.evaluate(() => TreePage.playing), false, width + ' 움직임 줄이기'); assert.equal(await tab(), '메모');
+    await q.emulateMedia({ reducedMotion: 'no-preference' }); await b.go('/v51/'); await b.go(memo); await up(); await q.waitForFunction(() => TreePage.playing, null, { timeout: 10000 });
+    assert.equal(await q.locator('#seeSound').innerText(), '소리 켜기'); assert.equal(await tab(), 'tester…의 메모'); await q.locator('#seeSound').click(); assert.deepEqual([await q.locator('#seeSound').isVisible(), await q.evaluate(() => TreePage.playing)], [false, true]);
+    await q.addInitScript(() => Object.defineProperty(navigator, 'connection', { configurable: true, value: { saveData: true } })); await b.go('/v51/'); await b.go(plain); await up(); await q.waitForTimeout(500); assert.equal(await q.evaluate(() => TreePage.playing), false, width + ' 자료 아끼기');
+    await p.emulateMedia({ reducedMotion: 'no-preference' }); await a.go('/v51/tree?t=' + encodeURIComponent(key)); await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree, null, { timeout: 20000 }); await p.waitForTimeout(500); assert.equal(await p.evaluate(() => TreePage.playing), false, width + ' 내 트리');
+    assert.deepEqual([a.errors, b.errors], [[], []]); await a.ctx.close(); await b.ctx.close();
+  }
+});
+
+test('#3209 공유 창을 열고 고르고 닫는 동안 공개와 소개를 바꾸는 요청이 없고, [공유 취소]는 확인한 뒤에만 거두며 그만두면 그대로다', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
+  const server = await startV5Server({ root: SITE }), browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  const dev = await device(browser, server.origin, { width: 1366 }), { p } = dev, key = await saveTree(dev, { name: '소개를 끈 트리', memo: '메모' }), sent = [];
+  const state = () => p.evaluate(async (k) => { const v = await fetch('/api/trees/' + encodeURIComponent(k) + '/visibility').then((r) => r.json()), l = await fetch('/api/shares').then((r) => r.json()); return [v.visibility, v.discover === true, (l.shares || []).filter((s) => s.treeId === k && s.status === 'active').length]; }, key);
+  const go = async () => { await dev.go('/v51/tree?t=' + encodeURIComponent(key)); await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree, null, { timeout: 20000 }); await installStubs(p); };
+  p.on('request', (r) => { const path = new URL(r.url()).pathname; if (r.method() !== 'GET' && /^\/api\//.test(path)) sent.push(r.method() + ' ' + path); });
+  const wrote = () => sent.filter((x) => /shares|visibility|discover/.test(x));
+  // 공개했지만 소개는 끈 트리: 링크를 복사해도, 창을 열고 고르고 닫아도 소개가 켜지지 않는다
+  await go(); await openShare(p); await p.locator('#share [data-share=link]').click(); await p.waitForFunction(() => !!Share.shareId && !!window.__copy, null, { timeout: 15000 }); assert.deepEqual(await state(), ['public', false, 1]);
+  await go(); sent.length = 0; await openShare(p); await p.locator('#shareTurn').click(); await p.locator('#shareBare [value=memo]').click(); await p.waitForFunction(() => !document.getElementById('share').classList.contains('busy'), null, { timeout: 15000 }); await p.locator('#shareBare [value=bare]').click(); await p.waitForFunction(() => !document.getElementById('share').classList.contains('busy'), null, { timeout: 15000 }); await p.keyboard.press('Escape'); await p.waitForTimeout(1500);
+  assert.deepEqual([wrote(), await state()], [[], ['public', false, 1]], '여는 동안 나간 쓰기: ' + sent.join(', '));
+  // 소개까지 켠 트리에서 [공유 취소]
+  await p.evaluate((k) => fetch('/api/trees/' + encodeURIComponent(k) + '/discover', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ discover: true }) }), key); assert.deepEqual(await state(), ['public', true, 1]);
+  await openShare(p); sent.length = 0; const cut = p.locator('#shareMore [data-share=revoke]');
+  for (const stop of [() => p.locator('#askNo').click(), () => p.keyboard.press('Escape')]) {
+    await cut.click(); await p.waitForFunction(() => document.getElementById('ask').open, null, { timeout: 10000 }); assert.equal(await p.locator('#askText').textContent(), '공유를 취소할까요? 보낸 링크로는 더 열 수 없고, 둘러보기 소개도 함께 꺼져요.'); assert.equal(await p.evaluate(() => document.activeElement.id), 'askNo');
+    await stop(); await p.waitForFunction(() => !document.getElementById('ask').open); await p.waitForTimeout(300); assert.deepEqual([wrote(), await state(), await p.evaluate(() => document.getElementById('share').open)], [[], ['public', true, 1], true], '그만두면 아무것도 바뀌지 않는다');
+  }
+  await cutShare(p); await p.waitForFunction(() => document.getElementById('ask').open && /되돌릴까요/.test(document.getElementById('askText').textContent), null, { timeout: 10000 }); await p.locator('#askNo').click(); assert.deepEqual(await state(), ['public', false, 0]); assert.deepEqual(dev.errors, []);
 });
