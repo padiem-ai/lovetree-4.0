@@ -134,6 +134,7 @@ const LT=(()=>{
    if(!Store.nick)return me();
    Mine.open()   // #3094 묶음 ㄴ: 두 칸은 내 메뉴(mymenu.js) 안에 있다
  }
+ let part='';
  function show(opt={}){
    shutQuick();
    if(typeof Ver==='object'&&Ver&&Ver.sync)Ver.sync();   // #3063 M0: 주소가 바뀐 뒤 현재 판 표시를 맞춘다
@@ -149,10 +150,12 @@ const LT=(()=>{
    document.title='LoveTree';
    $('door').hidden=!door;$('door').classList.toggle('front',front);$('myhome').hidden=door&&!front;$('myhome').classList.toggle('guest',!Store.nick);
    $('flow').hidden=now!=='home'||front;$('space').hidden=now!=='space';$('treePage').hidden=now!=='tree';$('reel').hidden=now!=='reel';$('moments').hidden=now!=='moments';
-   $('treesPage').hidden=now!=='trees';$('loveesPage').hidden=now!=='lovees';$('personPage').hidden=now!=='person';Lovee.show(now==='lovee');$('rankPage').hidden=now!=='rank';$('browse').hidden=now!=='find';$('plays').hidden=now!=='plays';$('findGo').classList.toggle('now',now==='find');$('menu').querySelector('[data-do=rank]').classList.toggle('now',now==='rank');
-   $('menu').querySelector('[data-do=top]').classList.toggle('now',now==='home');
-   $('menu').querySelector('[data-do=space]').classList.toggle('now',now==='space');$('menu').querySelector('[data-do=browse]').classList.toggle('now',now==='reel'||now==='moments');
-   $('menu').querySelector('[data-do=trees]').classList.toggle('now',now==='trees');$('menu').querySelector('[data-do=lovees]').classList.toggle('now',now==='lovees'||now==='person'||now==='lovee');
+   // 머리줄의 표시: 사람 · 러비 한 사람은 들어온 칸이 켜진 채로 남고, 주소로 바로 열면 어느 칸도 켜지 않는다(디자인 app.js 의 mark)
+   if(!['person','lovee','tree'].includes(now))part=now;const spot=now==='person'||now==='lovee'?part:now;
+   $('treesPage').hidden=now!=='trees';$('loveesPage').hidden=now!=='lovees';$('personPage').hidden=now!=='person';Lovee.show(now==='lovee');$('rankPage').hidden=now!=='rank';$('browse').hidden=now!=='find';$('plays').hidden=now!=='plays';$('findGo').classList.toggle('now',spot==='find');$('menu').querySelector('[data-do=rank]').classList.toggle('now',spot==='rank');
+   $('menu').querySelector('[data-do=top]').classList.toggle('now',spot==='home');
+   $('menu').querySelector('[data-do=space]').classList.toggle('now',spot==='space');$('menu').querySelector('[data-do=browse]').classList.toggle('now',spot==='reel'||spot==='moments');
+   $('menu').querySelector('[data-do=trees]').classList.toggle('now',spot==='trees');$('menu').querySelector('[data-do=lovees]').classList.toggle('now',spot==='lovees');
    if(now!=='reel')Reel.drop();if(now!=='moments')Moments.drop();if(now!=='trees')Browse.drop();if(now!=='rank')Ranks.drop();if(now!=='find')Find.drop();
    if(now!=='tree')TreePage.drop();
    if(now!=='person')Places.drop();
