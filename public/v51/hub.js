@@ -143,7 +143,9 @@ export function look() {
   const n = [0, 0, 0, 0, 0]; for (const r of ms) { const k = mood(r.m); if (k < 5) n[k]++; }
   const sum = n.reduce((a, b) => a + b, 0), most = Math.max(...n), top = n.indexOf(most), best = Space51.crowd()[0], first = ms.slice().sort((a, b) => (a.m.at || 0) - (b.m.at || 0))[0], w = barsOf(n);
   const line = [sum ? T('hb_lookN', { n: ms.length, x: end(feelName(top), '이', '가') }) : T('hb_lookN0', { n: ms.length }), best && T('hb_lookWho', { x: People.name(best[0]), n: best[1] }), T('hb_lookFirst', { x: String(first.m.note || first.m.memo || first.m.videoTitle || '').slice(0, 24) })].filter(Boolean).join(' ');
-  api.put(T('hb_look'), line, [], [], w, true);
+  // #3213 74 · 75
+  const open = (file) => void import('/v51/' + file + '.mjs').then((m) => m.open(best[0]), () => LT.toast(T('listLoadFailed')));
+  api.put(T('hb_look'), line, [], [...(best?.[1] > 2 ? [[T('mv_open'), () => { if (innerWidth <= 760) Ask51.close(); open('movie'); }]] : []), ...(best ? [[T('bg_open'), () => open('brag')]] : [])], w, true);
 }
 // 보기로 내놓는 말은 정말 찾아지는 것만
 async function words() {
