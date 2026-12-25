@@ -63,7 +63,7 @@ concurrency:
 permissions:
   contents: read
 
-# 묶음 스물: 시험 파일을 겹치지 않게 나눠 돈다. 이 파일에는 시험 파일 이름을 적지 않는다 — 묶음 번호만 넘기고,
+# 묶음 열넷: 시험 파일을 겹치지 않게 나눠, 묶음마다 파일 둘을 동시에 돌린다(--test-concurrency=2). 이 파일에는 시험 파일 이름을 적지 않는다 — 묶음 번호만 넘기고,
 # 어느 파일이 어느 묶음에서 도는지는 tools/ci/v5-batches.mjs 가 표(tools/ci/v5-batches.json)로 정한다.
 # 표에 없는 새 시험 파일은 그 도구가 가장 가벼운 묶음에 넣는다. 그래서 새 시험 파일을 더하는 PR 은 이 파일을 고치지 않는다.
 # 묶음마다 5분 한도 안에 든다. 4분을 넘으면 검사 요약에 알린다(tests/ci-test-coverage.test.mjs 가 빠짐과 겹침, 묶음 번호를 잡는다).
@@ -108,7 +108,7 @@ jobs:
         run: |
           start=$(date +%s)
           files=$(node tools/ci/v5-batches.mjs 1)
-          node --test --test-timeout=240000 --test-concurrency=1 $files
+          node --test --test-timeout=240000 --test-concurrency=2 $files
           node tools/ci/v5-batches.mjs took 1 $(( $(date +%s) - start ))
 
   v5-server-2840-b:
@@ -151,7 +151,7 @@ jobs:
         run: |
           start=$(date +%s)
           files=$(node tools/ci/v5-batches.mjs 2)
-          node --test --test-timeout=240000 --test-concurrency=1 $files
+          node --test --test-timeout=240000 --test-concurrency=2 $files
           node tools/ci/v5-batches.mjs took 2 $(( $(date +%s) - start ))
 
   v5-server-2840-c:
@@ -194,7 +194,7 @@ jobs:
         run: |
           start=$(date +%s)
           files=$(node tools/ci/v5-batches.mjs 3)
-          node --test --test-timeout=240000 --test-concurrency=1 $files
+          node --test --test-timeout=240000 --test-concurrency=2 $files
           node tools/ci/v5-batches.mjs took 3 $(( $(date +%s) - start ))
 
   v5-server-2840-d:
@@ -237,7 +237,7 @@ jobs:
         run: |
           start=$(date +%s)
           files=$(node tools/ci/v5-batches.mjs 4)
-          node --test --test-timeout=240000 --test-concurrency=1 $files
+          node --test --test-timeout=240000 --test-concurrency=2 $files
           node tools/ci/v5-batches.mjs took 4 $(( $(date +%s) - start ))
 
   v5-server-2840-e:
@@ -280,7 +280,7 @@ jobs:
         run: |
           start=$(date +%s)
           files=$(node tools/ci/v5-batches.mjs 5)
-          node --test --test-timeout=240000 --test-concurrency=1 $files
+          node --test --test-timeout=240000 --test-concurrency=2 $files
           node tools/ci/v5-batches.mjs took 5 $(( $(date +%s) - start ))
 
   v5-server-2840-f:
@@ -323,7 +323,7 @@ jobs:
         run: |
           start=$(date +%s)
           files=$(node tools/ci/v5-batches.mjs 6)
-          node --test --test-timeout=240000 --test-concurrency=1 $files
+          node --test --test-timeout=240000 --test-concurrency=2 $files
           node tools/ci/v5-batches.mjs took 6 $(( $(date +%s) - start ))
 
   v5-server-2840-g:
@@ -366,7 +366,7 @@ jobs:
         run: |
           start=$(date +%s)
           files=$(node tools/ci/v5-batches.mjs 7)
-          node --test --test-timeout=240000 --test-concurrency=1 $files
+          node --test --test-timeout=240000 --test-concurrency=2 $files
           node tools/ci/v5-batches.mjs took 7 $(( $(date +%s) - start ))
 
   v5-server-2840-h:
@@ -409,7 +409,7 @@ jobs:
         run: |
           start=$(date +%s)
           files=$(node tools/ci/v5-batches.mjs 8)
-          node --test --test-timeout=240000 --test-concurrency=1 $files
+          node --test --test-timeout=240000 --test-concurrency=2 $files
           node tools/ci/v5-batches.mjs took 8 $(( $(date +%s) - start ))
 
   v5-server-2840-i:
@@ -452,7 +452,7 @@ jobs:
         run: |
           start=$(date +%s)
           files=$(node tools/ci/v5-batches.mjs 9)
-          node --test --test-timeout=240000 --test-concurrency=1 $files
+          node --test --test-timeout=240000 --test-concurrency=2 $files
           node tools/ci/v5-batches.mjs took 9 $(( $(date +%s) - start ))
 
   v5-server-2840-j:
@@ -495,7 +495,7 @@ jobs:
         run: |
           start=$(date +%s)
           files=$(node tools/ci/v5-batches.mjs 10)
-          node --test --test-timeout=240000 --test-concurrency=1 $files
+          node --test --test-timeout=240000 --test-concurrency=2 $files
           node tools/ci/v5-batches.mjs took 10 $(( $(date +%s) - start ))
 
   v5-server-2840-k:
@@ -538,7 +538,7 @@ jobs:
         run: |
           start=$(date +%s)
           files=$(node tools/ci/v5-batches.mjs 11)
-          node --test --test-timeout=240000 --test-concurrency=1 $files
+          node --test --test-timeout=240000 --test-concurrency=2 $files
           node tools/ci/v5-batches.mjs took 11 $(( $(date +%s) - start ))
 
   v5-server-2840-l:
@@ -581,7 +581,7 @@ jobs:
         run: |
           start=$(date +%s)
           files=$(node tools/ci/v5-batches.mjs 12)
-          node --test --test-timeout=240000 --test-concurrency=1 $files
+          node --test --test-timeout=240000 --test-concurrency=2 $files
           node tools/ci/v5-batches.mjs took 12 $(( $(date +%s) - start ))
 
   v5-server-2840-m:
@@ -624,7 +624,7 @@ jobs:
         run: |
           start=$(date +%s)
           files=$(node tools/ci/v5-batches.mjs 13)
-          node --test --test-timeout=240000 --test-concurrency=1 $files
+          node --test --test-timeout=240000 --test-concurrency=2 $files
           node tools/ci/v5-batches.mjs took 13 $(( $(date +%s) - start ))
 
   v5-server-2840-n:
@@ -667,263 +667,5 @@ jobs:
         run: |
           start=$(date +%s)
           files=$(node tools/ci/v5-batches.mjs 14)
-          node --test --test-timeout=240000 --test-concurrency=1 $files
+          node --test --test-timeout=240000 --test-concurrency=2 $files
           node tools/ci/v5-batches.mjs took 14 $(( $(date +%s) - start ))
-
-  v5-server-2840-o:
-    name: 러브트리 5 서버 연결 화면 15
-    if: github.event_name == 'workflow_dispatch' || (github.event.action != 'closed' && github.event.pull_request.draft == false)
-    runs-on: ubuntu-latest
-    timeout-minutes: 11
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - uses: actions/cache@v4
-        with:
-          path: ~/.cache/ms-playwright
-          key: ms-playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
-      - name: Install dependencies
-        run: npm ci
-      - name: Install headless Chromium
-        run: |
-          if ls "$HOME/.cache/ms-playwright" 2>/dev/null | grep -q chromium; then
-            echo "캐시된 Chromium 사용"
-          else
-            attempt=1
-            until npx playwright install --with-deps chromium; do
-              if [ "$attempt" -ge 3 ]; then
-                echo "Playwright 브라우저 설치 3번 모두 실패" >&2
-                exit 1
-              fi
-              attempt=$((attempt + 1))
-              echo "설치 실패 — 15초 뒤 재시도 ($attempt/3)"
-              sleep 15
-            done
-          fi
-      - name: Run LoveTree 5 server connection screen tests 15
-        timeout-minutes: 5
-        env:
-          LT_2840_REQUIRE: '1'
-        run: |
-          start=$(date +%s)
-          files=$(node tools/ci/v5-batches.mjs 15)
-          node --test --test-timeout=240000 --test-concurrency=1 $files
-          node tools/ci/v5-batches.mjs took 15 $(( $(date +%s) - start ))
-
-  v5-server-2840-p:
-    name: 러브트리 5 서버 연결 화면 16
-    if: github.event_name == 'workflow_dispatch' || (github.event.action != 'closed' && github.event.pull_request.draft == false)
-    runs-on: ubuntu-latest
-    timeout-minutes: 11
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - uses: actions/cache@v4
-        with:
-          path: ~/.cache/ms-playwright
-          key: ms-playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
-      - name: Install dependencies
-        run: npm ci
-      - name: Install headless Chromium
-        run: |
-          if ls "$HOME/.cache/ms-playwright" 2>/dev/null | grep -q chromium; then
-            echo "캐시된 Chromium 사용"
-          else
-            attempt=1
-            until npx playwright install --with-deps chromium; do
-              if [ "$attempt" -ge 3 ]; then
-                echo "Playwright 브라우저 설치 3번 모두 실패" >&2
-                exit 1
-              fi
-              attempt=$((attempt + 1))
-              echo "설치 실패 — 15초 뒤 재시도 ($attempt/3)"
-              sleep 15
-            done
-          fi
-      - name: Run LoveTree 5 server connection screen tests 16
-        timeout-minutes: 5
-        env:
-          LT_2840_REQUIRE: '1'
-        run: |
-          start=$(date +%s)
-          files=$(node tools/ci/v5-batches.mjs 16)
-          node --test --test-timeout=240000 --test-concurrency=1 $files
-          node tools/ci/v5-batches.mjs took 16 $(( $(date +%s) - start ))
-
-  v5-server-2840-q:
-    name: 러브트리 5 서버 연결 화면 17
-    if: github.event_name == 'workflow_dispatch' || (github.event.action != 'closed' && github.event.pull_request.draft == false)
-    runs-on: ubuntu-latest
-    timeout-minutes: 11
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - uses: actions/cache@v4
-        with:
-          path: ~/.cache/ms-playwright
-          key: ms-playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
-      - name: Install dependencies
-        run: npm ci
-      - name: Install headless Chromium
-        run: |
-          if ls "$HOME/.cache/ms-playwright" 2>/dev/null | grep -q chromium; then
-            echo "캐시된 Chromium 사용"
-          else
-            attempt=1
-            until npx playwright install --with-deps chromium; do
-              if [ "$attempt" -ge 3 ]; then
-                echo "Playwright 브라우저 설치 3번 모두 실패" >&2
-                exit 1
-              fi
-              attempt=$((attempt + 1))
-              echo "설치 실패 — 15초 뒤 재시도 ($attempt/3)"
-              sleep 15
-            done
-          fi
-      - name: Run LoveTree 5 server connection screen tests 17
-        timeout-minutes: 5
-        env:
-          LT_2840_REQUIRE: '1'
-        run: |
-          start=$(date +%s)
-          files=$(node tools/ci/v5-batches.mjs 17)
-          node --test --test-timeout=240000 --test-concurrency=1 $files
-          node tools/ci/v5-batches.mjs took 17 $(( $(date +%s) - start ))
-
-  v5-server-2840-r:
-    name: 러브트리 5 서버 연결 화면 18
-    if: github.event_name == 'workflow_dispatch' || (github.event.action != 'closed' && github.event.pull_request.draft == false)
-    runs-on: ubuntu-latest
-    timeout-minutes: 11
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - uses: actions/cache@v4
-        with:
-          path: ~/.cache/ms-playwright
-          key: ms-playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
-      - name: Install dependencies
-        run: npm ci
-      - name: Install headless Chromium
-        run: |
-          if ls "$HOME/.cache/ms-playwright" 2>/dev/null | grep -q chromium; then
-            echo "캐시된 Chromium 사용"
-          else
-            attempt=1
-            until npx playwright install --with-deps chromium; do
-              if [ "$attempt" -ge 3 ]; then
-                echo "Playwright 브라우저 설치 3번 모두 실패" >&2
-                exit 1
-              fi
-              attempt=$((attempt + 1))
-              echo "설치 실패 — 15초 뒤 재시도 ($attempt/3)"
-              sleep 15
-            done
-          fi
-      - name: Run LoveTree 5 server connection screen tests 18
-        timeout-minutes: 5
-        env:
-          LT_2840_REQUIRE: '1'
-        run: |
-          start=$(date +%s)
-          files=$(node tools/ci/v5-batches.mjs 18)
-          node --test --test-timeout=240000 --test-concurrency=1 $files
-          node tools/ci/v5-batches.mjs took 18 $(( $(date +%s) - start ))
-
-  v5-server-2840-s:
-    name: 러브트리 5 서버 연결 화면 19
-    if: github.event_name == 'workflow_dispatch' || (github.event.action != 'closed' && github.event.pull_request.draft == false)
-    runs-on: ubuntu-latest
-    timeout-minutes: 11
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - uses: actions/cache@v4
-        with:
-          path: ~/.cache/ms-playwright
-          key: ms-playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
-      - name: Install dependencies
-        run: npm ci
-      - name: Install headless Chromium
-        run: |
-          if ls "$HOME/.cache/ms-playwright" 2>/dev/null | grep -q chromium; then
-            echo "캐시된 Chromium 사용"
-          else
-            attempt=1
-            until npx playwright install --with-deps chromium; do
-              if [ "$attempt" -ge 3 ]; then
-                echo "Playwright 브라우저 설치 3번 모두 실패" >&2
-                exit 1
-              fi
-              attempt=$((attempt + 1))
-              echo "설치 실패 — 15초 뒤 재시도 ($attempt/3)"
-              sleep 15
-            done
-          fi
-      - name: Run LoveTree 5 server connection screen tests 19
-        timeout-minutes: 5
-        env:
-          LT_2840_REQUIRE: '1'
-        run: |
-          start=$(date +%s)
-          files=$(node tools/ci/v5-batches.mjs 19)
-          node --test --test-timeout=240000 --test-concurrency=1 $files
-          node tools/ci/v5-batches.mjs took 19 $(( $(date +%s) - start ))
-
-  v5-server-2840-t:
-    name: 러브트리 5 서버 연결 화면 20
-    if: github.event_name == 'workflow_dispatch' || (github.event.action != 'closed' && github.event.pull_request.draft == false)
-    runs-on: ubuntu-latest
-    timeout-minutes: 11
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - uses: actions/cache@v4
-        with:
-          path: ~/.cache/ms-playwright
-          key: ms-playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
-      - name: Install dependencies
-        run: npm ci
-      - name: Install headless Chromium
-        run: |
-          if ls "$HOME/.cache/ms-playwright" 2>/dev/null | grep -q chromium; then
-            echo "캐시된 Chromium 사용"
-          else
-            attempt=1
-            until npx playwright install --with-deps chromium; do
-              if [ "$attempt" -ge 3 ]; then
-                echo "Playwright 브라우저 설치 3번 모두 실패" >&2
-                exit 1
-              fi
-              attempt=$((attempt + 1))
-              echo "설치 실패 — 15초 뒤 재시도 ($attempt/3)"
-              sleep 15
-            done
-          fi
-      - name: Run LoveTree 5 server connection screen tests 20
-        timeout-minutes: 5
-        env:
-          LT_2840_REQUIRE: '1'
-        run: |
-          start=$(date +%s)
-          files=$(node tools/ci/v5-batches.mjs 20)
-          node --test --test-timeout=240000 --test-concurrency=1 $files
-          node tools/ci/v5-batches.mjs took 20 $(( $(date +%s) - start ))
