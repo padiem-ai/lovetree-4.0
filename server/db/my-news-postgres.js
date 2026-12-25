@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import {blockedPairSql, suspendedOwnerSql, visibleSocialShareSql} from './social-visibility-sql.js';
+import {blockedPairSql, pendingDeletionOwnerSql, suspendedOwnerSql, visibleSocialShareSql} from './social-visibility-sql.js';
 import { ROLE_AI_CUSTOMER, ROLE_TESTER } from '../admin-roles.js';
 import { anyHidden, normalizeHideAi } from '../ai-reaction-settings.js';
 
@@ -74,6 +74,9 @@ const NEWS_FILTER_BASE = `
    AND NOT ${blockedPairSql('$1','$2','n.actor')}
    -- #2351 3단계(대표 결정 12-10): 정지·영구 정지·강제 탈퇴 중인 회원이 남긴 ♡·댓글·담기는 소식에도 세지 않는다(풀리면 다시 보인다).
    AND NOT ${suspendedOwnerSql('$1', 'n.actor')}
+   -- #3135: 탈퇴 대기(30일 복구 기간)인 회원이 남긴 것도 같다. 행은 그대로라 취소하면 다시 보인다.
+   -- 줄·안 읽은 수·트리별 수가 이 조건을 함께 쓴다. 탈퇴 대기 표는 아래 공개 판정(visibleSocialShareSql)이 이미 읽는다.
+   AND NOT ${pendingDeletionOwnerSql('$1', 'n.actor')}
    AND (
      -- #2840: 팔로우 줄은 공유 행이 없다 — 내(팔로우 받은 사람)가 대상이고, 끊으면 행이 사라진다.
      (n.kind = 'follow' AND n.target_kind = 'member' AND n.share_id = '' AND n.moment_id = '' AND n.followee_id = $2)

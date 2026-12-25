@@ -1,11 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { applySchema, createPool } from '../server/db/postgres.js';
 import { createCommunityRepo } from '../server/db/community-postgres.js';
 import { createMomentCommunityRepo } from '../server/db/moment-community-postgres.js';
 import { createFollowRepo, FOLLOW_DAILY_LIMIT, FOLLOW_LIMIT } from '../server/db/follows-postgres.js';
+import { createMyNewsRepo } from '../server/db/my-news-postgres.js';
 import { createHandleRepo } from '../server/db/handles-postgres.js';
 import { createCommunityService } from '../server/community-service.js';
 import { createMemoryCommunityRepo } from '../server/testing/memory-community-repo.js';
@@ -104,7 +105,7 @@ async function fixture(pool, rows = shares) {
   let communityRepo;
   let handleRepo;
   if (pool) {
-    communityRepo = createMomentCommunityRepo(createCommunityRepo(pool), pool);
+    communityRepo = createMyNewsRepo(createMomentCommunityRepo(createCommunityRepo(pool), pool), pool);
     handleRepo = createHandleRepo(pool);
     followRepo = createFollowRepo(pool);
     for (const [subjectId, handle] of handles) await handleRepo.create({ productId, subjectId, handle, source: 'chosen' });
@@ -190,7 +191,13 @@ async function fixture(pool, rows = shares) {
       [productId, input.commentId, createdAt]
     );
   };
-  return { productId, communityRepo, followRepo, service, follow, block, seedFollow, seedSlots, seedComment };
+  // #3135: 탈퇴 대기(30일 복구 기간)를 걸고 푼다 — 운영에서는 계정 탈퇴 대기 표의 한 줄이다.
+  const setPending = async (subjectId, pending) => {
+    if (!pool) return communityRepo.setPendingDeletion({ productId, subjectId, pending });
+    if (pending) await pool.query('INSERT INTO lovetree_account_delete_pending(product_id, subject_id, subject_hash) VALUES ($1,$2,$3)', [productId, subjectId, createHash('sha256').update(productId + subjectId).digest('hex')]);
+    else await pool.query('DELETE FROM lovetree_account_delete_pending WHERE product_id=$1 AND subject_id=$2', [productId, subjectId]);
+  };
+  return { productId, communityRepo, followRepo, service, follow, block, seedFollow, seedSlots, seedComment, setPending };
 }
 
 async function runPair(t, run, rows = shares) {
@@ -649,4 +656,91 @@ test('#2824 팔로우 저장은 하루 200명 상한을 같은 오류 코드로 
     return [allowed, await errorResult(() => service.followHandle('reader', 'fan_zeta'))];
   });
   assert.deepEqual(result, [true, [429, 'follow_daily_limit_reached']]);
+});
+
+test('#3135 탈퇴 대기인 회원이 남에게 남긴 소식 줄 · 팔로우 목록의 아이디 · 댓글은 가리고 수는 그대로 두며, 취소하면 처음과 같다(메모리와 PostgreSQL이 같다)', { skip }, async t => {
+  const result = await runPair(t, async ({ productId, communityRepo, service, follow, seedFollow, block, setPending }) => {
+    const shareId = shareKey('alpha'), moment = { productId, shareId, momentId: 'root' }, targets = { 'same-local-tree': ['root'] };
+    // beta 가 alpha 의 트리에 마음 · 담기 · 댓글 · 답글을 남기고 alpha 를 팔로우한다. zeta 도 댓글과 답글을 남긴다.
+    await service.react('beta', shareId, true);
+    await service.favorite('beta', shareId, true);
+    const leaving = await service.comment('beta', shareId, '떠나는 사람의 댓글', 'beta-comment');
+    const staying = await service.comment('zeta', shareId, '남는 사람의 댓글', 'zeta-comment');
+    await service.comment('zeta', shareId, '떠나는 사람 아래 답글', 'zeta-reply', leaving.id);
+    await service.comment('beta', shareId, '떠나는 사람의 답글', 'beta-reply', staying.id);
+    for (const subjectId of ['beta', 'zeta']) {
+      await communityRepo.setMomentReaction({ ...moment, subjectId, enabled: true });
+      await communityRepo.createMomentComment({ ...moment, subjectId, commentId: 'moment-' + subjectId, body: subjectId + ' 의 순간 댓글', clientKey: 'moment-' + subjectId });
+    }
+    // alpha 와 reader 는 beta 를 팔로우한다. reverse 는 beta 를 차단했다.
+    for (const row of [follow('alpha', 'beta'), follow('beta', 'alpha'), follow('beta'), follow('zeta')]) await seedFollow(row);
+    await block('reverse', 'beta');
+    const news = async subjectId => {
+      const input = { productId, subjectId, targets, hideAi: false };
+      const lines = await communityRepo.listMyNewsLines({ ...input, limit: 50 });
+      const events = {};
+      for (const line of lines) events[line.kind + ' ' + line.targetKind] = (events[line.kind + ' ' + line.targetKind] || 0) + line.count;
+      return {
+        events, fromLeaving: lines.some(line => line.actorSubjectIds.includes('beta') || /떠나는 사람의|beta 의/.test(line.lastBody || '')),
+        // 하루(KST) 묶음이 달라져도 줄 수와 안 읽은 수는 같은 묶음을 센다.
+        unreadMatches: await communityRepo.unreadNewsCount({ ...input, after: null }) === lines.length,
+        trees: await communityRepo.treeNewsCounts({ ...input, afterByTree: null })
+      };
+    };
+    const talks = async () => {
+      const out = {};
+      // 손님 · 다른 회원 · 팔로우한 회원 · 차단한 회원
+      for (const viewerSubjectId of [null, 'zeta', 'reader', 'reverse']) out[viewerSubjectId || 'guest'] = [
+        (await communityRepo.listComments({ productId, shareId, limit: 50, viewerSubjectId })).map(row => row.body).sort(),
+        (await communityRepo.listMomentComments({ ...moment, viewerSubjectId })).map(row => row.body).sort()
+      ];
+      return out;
+    };
+    const look = async () => ({
+      alpha: await news('alpha'), zeta: await news('zeta'), talks: await talks(),
+      // 고치지 않은 댓글은 만든 때와 고친 때가 같다(다르면 화면이 "수정됨"을 붙인다).
+      untouched: [...await communityRepo.listComments({ productId, shareId, limit: 50, viewerSubjectId: null }), ...await communityRepo.listMomentComments({ ...moment, viewerSubjectId: null })].every(row => row.createdAt === row.updatedAt),
+      follows: [(await service.myFollows('alpha')).items.map(row => row.handle), (await service.myFollows('reader')).items.map(row => row.handle).sort()],
+      counts: [(await service.socialStats(shareId, 'reader')).comments, (await service.socialStats(shareId, 'reader')).hearts, (await communityRepo.momentStats({ ...moment, viewerSubjectId: 'reader' })).comments, (await communityRepo.momentStats({ ...moment, viewerSubjectId: 'reader' })).hearts]
+    });
+    const before = await look();
+    await setPending('beta', true);
+    const during = await look();
+    await setPending('beta', false);
+    return { before, during, after: await look() };
+  });
+  const { before, during, after } = result;
+  assert.deepEqual(after, before, '취소하면 처음과 같다');
+  assert.deepEqual(before.alpha.events, { 'comment tree': 4, 'comment moment': 2, 'heart tree': 2 - 1, 'heart moment': 2, 'favorite tree': 1, 'follow member': 1 });
+  assert.deepEqual(before.zeta.events, { 'reply tree': 1, 'follow member': 1 }, '떠나는 사람의 답글과 reader 의 팔로우');
+  assert.deepEqual(before.follows, [['fan_beta'], ['fan_beta', 'fan_zeta']]);
+  assert.equal(before.untouched, true, '흐르는 시계에서도 새 댓글의 두 시각이 같다');
+  for (const viewer of ['guest', 'zeta', 'reader']) assert.deepEqual(before.talks[viewer], [['남는 사람의 댓글', '떠나는 사람 아래 답글', '떠나는 사람의 답글', '떠나는 사람의 댓글'], ['beta 의 순간 댓글', 'zeta 의 순간 댓글']], viewer);
+  assert.deepEqual(before.talks.reverse, [['남는 사람의 댓글'], ['zeta 의 순간 댓글']], '차단한 회원은 처음부터 그 사람의 댓글을 보지 않는다');
+  // 대기 중: 그 회원의 줄과 아이디와 댓글이 빠진다. 그 댓글 아래에 달린 남의 답글도 부모와 함께 빠진다(정지 회원과 같은 규칙).
+  assert.deepEqual(during.alpha.events, { 'comment tree': 2, 'comment moment': 1, 'heart moment': 1 });
+  assert.deepEqual(during.zeta.events, { 'follow member': 1 });
+  assert.deepEqual([during.alpha.fromLeaving, during.zeta.fromLeaving, before.alpha.fromLeaving, before.zeta.fromLeaving], [false, false, true, true]);
+  for (const phase of [before, during]) assert.deepEqual([phase.alpha.unreadMatches, phase.zeta.unreadMatches], [true, true], '안 읽은 수는 보이는 줄 수와 같다');
+  assert.deepEqual(during.alpha.trees, { 'same-local-tree': { heart: 1, comment: 3, favorite: 0 } });
+  assert.deepEqual(during.follows, [[], ['fan_zeta']]);
+  for (const viewer of ['guest', 'zeta', 'reader', 'reverse']) assert.deepEqual(during.talks[viewer], [['남는 사람의 댓글'], ['zeta 의 순간 댓글']], viewer);
+  assert.deepEqual(during.counts, before.counts, '마음과 댓글의 수는 그대로다');
+});
+
+test('#3135 탈퇴 대기 표가 아직 없는 구간에서는 그 조건만 빼고 팔로우 목록을 전처럼 읽는다', async () => {
+  // 탈퇴 대기 표를 읽는 질의만 실패하는 DB. 팔로우 목록은 지금까지 이 표를 읽지 않았다(내 소식은 공개 판정에서 이미 읽는다).
+  const asked = [];
+  const pool = { connect: async () => ({}), query: async (sql) => {
+    asked.push(sql.includes('lovetree_account_delete_pending'));
+    if (asked.at(-1)) throw Object.assign(new Error('relation does not exist'), { code: '42P01' });
+    return { rows: [{ handle: 'fan_kept', created_at: new Date(date(2)) }] };
+  } };
+  assert.deepEqual(await createFollowRepo(pool).list({ productId: 'p', followerSubjectId: 'me' }), [{ handle: 'fan_kept', createdAt: date(2) }]);
+  assert.deepEqual(asked, [true, false], '먼저 조건을 넣어 묻고, 표가 없을 때만 빼고 다시 묻는다');
+  // 다른 까닭의 실패와 다른 표가 없는 실패는 그대로 난다
+  for (const code of ['08006', '42P01']) {
+    const broken = { connect: async () => ({}), query: async () => { throw Object.assign(new Error('down'), { code }); } };
+    await assert.rejects(() => createFollowRepo(broken).list({ productId: 'p', followerSubjectId: 'me' }), error => error.code === code);
+  }
 });
