@@ -1,6 +1,6 @@
 import { ApiError } from './errors.js';
 import { parsePrincipal } from './principal.js';
-import { loadPublicHandles } from './public-comment.js';
+import { loadPublicHandles, publicFace } from './public-comment.js';
 import { rateRequest, REQUEST_RATE_LIMITS } from './rate-limit.js';
 import { safePublicThumbnail } from '../public/v41/public-thumbnail.mjs';
 import { isVerticalMoment, youtubeIdFrom } from '../public/v41/youtube-id.mjs';
@@ -79,7 +79,7 @@ export function createMyActsService({ communityRepo, viewableTrees, handleRepo =
       const { found, next } = await collect(input => communityRepo.listPlantedByFollows(input), subjectId, { before: decodeActsCursor(cursor), want: ACTS_PAGE,
         keep: (row, { tree }) => ({ ownerId: row.ownerId, item: { shareId: row.shareId, title: titleOf(tree), plantedAt: row.at, ...pictureOf(tree.moments.find(item => item.id === tree.coverMomentId) || tree.moments[0]) } }) });
       const handles = await loadPublicHandles(handleRepo, productId, found.map(entry => entry.item.ownerId));
-      return { items: found.flatMap(({ item: { ownerId, item } }) => handles.has(ownerId) ? [{ ...item, owner: { handle: handles.get(ownerId) } }] : []), nextCursor: next ? encodeActsCursor(next) : null };
+      return { items: found.flatMap(({ item: { ownerId, item } }) => handles.has(ownerId) ? [{ ...item, owner: { handle: handles.get(ownerId), ...publicFace(handles, ownerId) } }] : []), nextCursor: next ? encodeActsCursor(next) : null };
     }
   };
 }

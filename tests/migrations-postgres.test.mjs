@@ -56,11 +56,13 @@ test('핸들 표: 마이그레이션 재실행에 같고, 같은 핸들은 겹�
     const rollback = await readFile(new URL('../server/db/rollbacks/account-handles-261130-rollback.sql', import.meta.url), 'utf8');
     await pool.query(migration);
     await pool.query(migration);
+    // #3213: 그 뒤의 마이그레이션이 캐릭터 칸을 더한다. 빈 DB 든 schema.sql 을 적용한 DB 든 같은 모양이 되게 여기서도 적용한다.
+    await pool.query(await readFile(new URL('../server/db/migrations/account-handles-character-261225.sql', import.meta.url), 'utf8'));
     const columns = await pool.query(
       `SELECT column_name, data_type, is_nullable FROM information_schema.columns
         WHERE table_schema = 'public' AND table_name = 'lovetree_account_handles' ORDER BY ordinal_position`
     );
-    assert.deepEqual(columns.rows.map(value => value.column_name), ['product_id', 'subject_id', 'handle', 'source', 'created_at', 'changed_at']);
+    assert.deepEqual(columns.rows.map(value => value.column_name), ['product_id', 'subject_id', 'handle', 'source', 'created_at', 'changed_at', 'character_id']);
     const index = await pool.query(`SELECT indexdef FROM pg_indexes WHERE tablename = 'lovetree_account_handles' AND indexname = 'lovetree_account_handles_handle_key'`);
     assert.match(String(index.rows[0]?.indexdef), /lower\(handle\)/, '대소문자 무시 unique 색인이 있어야 한다');
 

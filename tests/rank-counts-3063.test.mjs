@@ -169,8 +169,11 @@ async function build(hasRealCustomers) {
   await vote('tester', 'subjv6', TODAY);
   await vote('stop', 'subjv7', TODAY);
 
+  // 팔로워도 공개 아이디가 있어야 센다(#3135). subjbare 만 공개 아이디가 없다.
   const handles = {
-    subja: 'alice_fan', subjb: 'bob_fan', subjai: 'ai_fan', subjblock: 'blocked_fan'
+    subja: 'alice_fan', subjb: 'bob_fan', subjai: 'ai_fan', subjblock: 'blocked_fan',
+    subjf1: 'fan_one', subjf2: 'fan_two', subjf3: 'fan_three', subjf4: 'fan_four', subjf5: 'fan_five', subjf6: 'fan_six', subjf7: 'fan_seven',
+    subjtestfan: 'fan_test', subjaifan: 'fan_ai', subjweekfan: 'fan_week', subjoldfan: 'fan_old', subjstopfan: 'fan_stop', subjpendfan: 'fan_pend', subjmean: 'fan_mean'
   };
   const handleRepo = {
     async handlesFor({ subjectIds }) {
@@ -186,6 +189,7 @@ async function build(hasRealCustomers) {
   follow('subjf1', 'subja', TODAY);
   follow('subjf2', 'subja', TODAY);
   follow('subjtestfan', 'subja', TODAY);
+  follow('subjbare', 'subja', TODAY);
   follow('subjaifan', 'subja', TODAY);
   follow('subjweekfan', 'subja', WEEK);
   follow('subjoldfan', 'subja', OLD);
@@ -276,7 +280,7 @@ test('#3063 영상만 있는 마음이 아니라 공개 순간의 마음 순위�
   assert.ok(flaggedToday.body.items.every(row => row.shareId !== flagged.idOf.ai));
 });
 
-test('#3063 트리의 오늘 표와 러비의 기간 순위는 같은 제외로 세고 같은 값이면 같은 차례다', async () => {
+test('#3063 트리의 오늘 표와 러비의 기간 순위는 정지 · 탈퇴 대기 · 운영 플래그를 같이 지키고 같은 값이면 같은 차례이며, 러비의 팔로워는 팔로워 목록과 같은 사람만 센다(#3135)', async () => {
   const box = await build(false);
   const { handle, service, idOf } = box;
   const trees = await ranks(handle, 'trees', 'today');
@@ -302,9 +306,10 @@ test('#3063 트리의 오늘 표와 러비의 기간 순위는 같은 제외로 
     { shareId: idOf.block, votes: 1 }
   ]);
 
+  // alice 를 오늘 팔로우한 일곱 가운데 셋만 센다: 시험 계정(subjtestfan) · 공개 아이디 없는 사람(subjbare) · 정지 중 · 차단한 사이는 뺀다.
   const lovees = await ranks(handle, 'lovees', 'today', 'subjview');
   assert.deepEqual(lovees.body.items, [
-    { handle: 'alice_fan', followers: 4, trees: 1 },
+    { handle: 'alice_fan', followers: 3, trees: 1 },
     { handle: 'ai_fan', followers: 1, trees: 1 },
     { handle: 'bob_fan', followers: 1, trees: 1 }
   ]);
@@ -313,7 +318,7 @@ test('#3063 트리의 오늘 표와 러비의 기간 순위는 같은 제외로 
   assert.equal(Number.isFinite(service.rankTimings.loveeShares), true);
   const looker = await ranks(handle, 'lovees', 'today', 'subjlook');
   assert.deepEqual(looker.body.items, [
-    { handle: 'alice_fan', followers: 4, trees: 1 },
+    { handle: 'alice_fan', followers: 3, trees: 1 },
     { handle: 'ai_fan', followers: 1, trees: 1 },
     { handle: 'blocked_fan', followers: 1, trees: 1 },
     { handle: 'bob_fan', followers: 1, trees: 1 }
@@ -321,13 +326,13 @@ test('#3063 트리의 오늘 표와 러비의 기간 순위는 같은 제외로 
   const guest = await ranks(handle, 'lovees', 'today');
   assert.deepEqual(guest.body, { items: [] });
   const week = await ranks(handle, 'lovees', 'week', 'subjlook');
-  assert.equal(week.body.items[0].followers, 5);
+  assert.equal(week.body.items[0].followers, 4);
   assert.equal(week.body.items[0].handle, 'alice_fan');
 
   const flagged = await build(true);
   const flaggedLovees = await ranks(flagged.handle, 'lovees', 'today', 'subjlook');
   assert.deepEqual(flaggedLovees.body.items, [
-    { handle: 'alice_fan', followers: 3, trees: 1 },
+    { handle: 'alice_fan', followers: 2, trees: 1 },
     { handle: 'blocked_fan', followers: 1, trees: 1 },
     { handle: 'bob_fan', followers: 1, trees: 1 }
   ]);

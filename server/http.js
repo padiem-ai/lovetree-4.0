@@ -151,7 +151,8 @@ export function createApiHandler({ authenticate, service, productId, admin = nul
       if (!handleService) throw new ApiError(503, 'handle_unavailable', '공개 아이디를 아직 켜지 않았어요.');
       if (method === 'GET') {
         const row = await handleService.get(principal.subjectId);
-        return { status: 200, body: { handle: row?.handle ?? null, source: row?.source ?? null, changedAt: row?.changedAt ?? null }, headers: ACCOUNT_NO_STORE };
+        // #3213: 캐릭터를 고른 회원에게만 그 칸을 더한다(같은 줄에서 읽어 물음이 늘지 않는다).
+        return { status: 200, body: { handle: row?.handle ?? null, source: row?.source ?? null, changedAt: row?.changedAt ?? null, ...(row?.characterId ? { characterId: row.characterId } : {}) }, headers: ACCOUNT_NO_STORE };
       }
       if (method !== 'PUT') throw new ApiError(405, 'method_not_allowed', '이 요청은 지원하지 않아요.');
       let payload;

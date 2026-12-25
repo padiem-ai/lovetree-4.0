@@ -82,6 +82,8 @@ async function http(path,{method='GET',body,retry=true,headers={},silent=false}=
   const type=res.headers.get('content-type')||'';
   const data=type.includes('application/json')?await res.json().catch(()=>null):null;
   if(!res.ok){const e=fail(res.status);e.code=data?.error?.code||'';e.detail=data?.error||null;if(!silent&&SANCTION_CODES.has(e.code)){e.signaled=true;notifySanction(e.code,res.status)}throw e}
+  // #3213: 남의 별명이 오는 공개 응답에서 함께 온 캐릭터를 기억한다(5.1). 내 기록처럼 큰 답은 훑지 않는다.
+  if(data&&FIVE_ONE()&&/^\/api\/(?:community|public|v5\/(?:lovees|people|kin))(?:[/?]|$)/.test(path))learn(data);
   return data;
  }
 
@@ -109,16 +111,42 @@ async function http(path,{method='GET',body,retry=true,headers={},silent=false}=
   return false;
  }
  async function person(){
-  let handle='';
-  try{handle=(await http('/api/account/handle'))?.handle||''}catch{}
+  let handle='',got=null;
+  try{got=await http('/api/account/handle');handle=got?.handle||''}catch{}
+  myHandle=handle;if(got&&FIVE_ONE())syncFace(handle,got.characterId);
   return {name:handle||T('me'),characterId:lemon()};
+ }
+ // ---------- #3213 캐릭터(5.1): 고른 것은 서버에 두고, 남의 것은 서버가 별명과 나란히 준 것만 쓴다 ----------
+ // faces: 별명 → 캐릭터. 서버가 준 것만 기억하고, 고르지 않은 러비는 여기에 없다(화면은 이름 첫 글자를 보인다).
+ const FACES=[...LEMONS,'rewind'],faces=new Map(),FACE_OWNER='lt72.faceOwner';
+ let myFace='',myHandle='';
+ const localFace=()=>{try{const v=localStorage.getItem('lt5.lemon');return LEMONS.includes(v)?v:''}catch{return ''}};
+ const keepFace=(handle,id)=>{myFace=id;try{localStorage.setItem('lt5.lemon',id);localStorage.setItem(FACE_OWNER,handle)}catch{}faces.set(handle.toLowerCase(),id)};
+ function learn(v,depth=0){
+  if(!v||typeof v!=='object'||depth>7)return;
+  if(Array.isArray(v)){for(const x of v)learn(x,depth+1);return}
+  const note=(h,c)=>{if(typeof h==='string'&&h&&FACES.includes(c))faces.set(h.toLowerCase(),c)};
+  note(v.handle,v.characterId);note(v.authorHandle,v.authorCharacterId);
+  if(v.faces&&typeof v.faces==='object'&&!Array.isArray(v.faces))for(const h of Object.keys(v.faces))note(h,v.faces[h]);
+  for(const k of Object.keys(v))if(v[k]&&typeof v[k]==='object')learn(v[k],depth+1)
+ }
+ // 로그인하면 서버의 것을 받는다. 이 기기에만 있던 전의 고른 값은 한 번 올린다. 이 기기의 값이 다른 회원이 고른 것이면 올리지도 보이지도 않는다.
+ function syncFace(handle,face){
+  if(!handle)return;
+  if(LEMONS.includes(face))return keepFace(handle,face);
+  if(FACES.includes(face)){myFace=LEMONS[0];return}      // 이 화면이 아직 그리지 못하는 캐릭터
+  let owner='';try{owner=localStorage.getItem(FACE_OWNER)||''}catch{}
+  const mine=localFace();
+  if(owner&&owner!==handle){myFace=LEMONS[0];return}
+  myFace=mine;
+  if(mine&&!owner)http('/api/v5/character',{method:'PUT',body:{characterId:mine},silent:true}).then(()=>keepFace(handle,mine),()=>{})
  }
 
  // ---------- 이 기기에만 두는 5 전용 값 ----------
  const extraKey=()=>'lt5.extra.'+(doc?.subject||'');
  function extras(key=extraKey()){try{const v=JSON.parse(localStorage.getItem(key)||'null');return v&&typeof v==='object'&&v.trees?v:{trees:{}}}catch{return {trees:{}}}}
  function setExtras(v,key=extraKey()){try{localStorage.setItem(key,JSON.stringify(v));return true}catch{return false}}
- function lemon(){try{const v=localStorage.getItem('lt5.lemon');return LEMONS.includes(v)?v:LEMONS[0]}catch{return LEMONS[0]}}
+ function lemon(){if(FIVE_ONE()&&myFace)return myFace;try{const v=localStorage.getItem('lt5.lemon');return LEMONS.includes(v)?v:LEMONS[0]}catch{return LEMONS[0]}}
 
  // ---------- #3000 묶음 C: 트리 전용 값(표 lovetree_v5_tree_extras)과 주고받기 ----------
  // 기기 캐시(extras())는 그대로 두고, 서버가 답하면 서버 값으로 캐시를 채운다(서버 우선). 쓰기는 보낸 뒤 서버에도 알린다.
@@ -1262,7 +1290,11 @@ async function http(path,{method='GET',body,retry=true,headers={},silent=false}=
    if(method==='current'){await probe();if(me&&!me.name)me=await person();return me?{...me,characterId:lemon()}:null}
    if(method==='enter')return enter();
    if(method==='leave')return leave();
-   if(method==='lemon'){if(!me)throw fail(401);if(!LEMONS.includes(p.characterId))throw fail(400);try{localStorage.setItem('lt5.lemon',p.characterId)}catch{}return true}
+   if(method==='lemon'){if(!me)throw fail(401);if(!LEMONS.includes(p.characterId))throw fail(400);
+    // #3213: 5.1 은 서버에 저장한다. 저장할 길이나 칸이 아직 없는 서버면 전처럼 이 기기에만 두고 다음 로그인 때 올린다.
+    //   그 밖의 실패(제재 · 횟수 · 연결)는 바꾸지 않고 올려 화면이 알린다: 저장되지 않은 얼굴을 저장된 것처럼 보이지 않는다.
+    if(FIVE_ONE()&&mode==='server'){try{await http('/api/v5/character',{method:'PUT',body:{characterId:p.characterId}});if(myHandle)keepFace(myHandle,p.characterId)}catch(e){if(e?.code!=='v5_character_unavailable'&&e?.status!==404)throw e;myFace=p.characterId}}
+    try{localStorage.setItem('lt5.lemon',p.characterId)}catch{}return true}
    if(method==='list')return me?mineList():[];
    if(method==='tree')return oneTree(p.treeKey);
    if(method==='browse')return browse();
@@ -1811,6 +1843,6 @@ async function http(path,{method='GET',body,retry=true,headers={},silent=false}=
   savePlayFull,playCounts,countPlay,room,roomPeek,shareState,saveShareState,shareTree,shareOf,savePlayVisibility,revokeShare,listMyShares,treeVisibilityAll,getTreeVisibility,setTreeVisibility,
 discoverList,discoverRead,discoverCreate,discoverUpdate,discoverRemove,discoverReact,handleInfo,setHandle,
   discoveries,discovery,saveDiscovery,removeDiscovery,reactDiscovery,discoveryCountries,
-  cups,cup,saveCup,removeCup,playCup,countryConsent,saveCountryConsent,matchPrefs,saveMatchPrefs,kin,
+  cups,cup,saveCup,removeCup,playCup,countryConsent,saveCountryConsent,matchPrefs,saveMatchPrefs,kin,learnFaces:learn,face:handle=>faces.get(String(handle||'').toLowerCase())||'',
   myCountry,saveMyCountry,matchTrees,playlists,changePlaylists,records,tidy});
 })();

@@ -44,6 +44,8 @@ import { createMemoryV5StoryBooksRepo } from '../../server/testing/memory-v5-sto
 import { createV5StoryBookService, createV5StoryBookHandler } from '../../server/v5-story-book-service.js';
 import { createMemoryV5ConsentsRepo } from '../../server/testing/memory-v5-consents-repo.js';
 import { createV5ConsentService, createV5ConsentHandler } from '../../server/v5-consent-service.js';
+import { createV5CharacterService, createV5CharacterHandler } from '../../server/v5-character-service.js';
+import { characterField } from '../../server/handles.js';
 import { createV5KinService } from '../../server/v5-kin-service.js';
 import { createMemoryV5KinRepo } from '../../server/testing/memory-v5-kin-repo.js';
 import { createMemoryAgreementsRepo } from '../../server/testing/memory-agreements-repo.js';
@@ -75,7 +77,7 @@ async function listenSafe(server) {
   throw new Error('no free port in safe range');
 }
 
-export async function startV5Server({ root, loginAs = 'subject-a', handles = { 'subject-a': 'tester_a', 'subject-b': 'tester_b' }, moments = [], shares = {}, people = null, roles = {}, delay = null, fail = null, now = () => new Date(), oembed = null, agreement = null, realFeed = false } = {}) {
+export async function startV5Server({ root, loginAs = 'subject-a', handles = { 'subject-a': 'tester_a', 'subject-b': 'tester_b' }, moments = [], shares = {}, people = null, roles = {}, delay = null, fail = null, now = () => new Date(), oembed = null, agreement = null, realFeed = false, characters = {}, characterColumn = true } = {}) {
   const repo = createMemoryWorkspaceRepo();
   // #2884 ①: 5 놀이 기록(메모리 저장소) — 워크스페이스 트리를 지우면 그 트리의 판도 지운다(onCommit 훅).
   const playRepo = createMemoryV5PlaysRepo();
@@ -106,8 +108,10 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
   const discoverRepo = createMemoryTreeDiscoverRepo();
   const handleToSubject = new Map(Object.entries(handles).map(([subject, handle]) => [handle, subject]));
   const handleRepo = {
-    get: async ({ subjectId }) => handles[subjectId] ? { handle: handles[subjectId], source: 'auto', changedAt: null } : null,
-    handlesFor: async ({ subjectIds }) => new Map(subjectIds.filter((id) => handles[id]).map((id) => [id, { handle: handles[id], source: 'auto', changedAt: null }])),
+    // #3213: 고른 캐릭터(characters). characterColumn 이 false 면 칸이 아직 없는 구간(마이그레이션 전)을 흉내 낸다.
+    get: async ({ subjectId }) => handles[subjectId] ? { handle: handles[subjectId], source: 'auto', changedAt: null, ...characterField(characterColumn && characters[subjectId]) } : null,
+    handlesFor: async ({ subjectIds }) => new Map(subjectIds.filter((id) => handles[id]).map((id) => [id, { handle: handles[id], source: 'auto', changedAt: null, ...characterField(characterColumn && characters[id]) }])),
+    setCharacter: async ({ subjectId, characterId }) => { if (!characterColumn) return { missing: true, found: false }; if (!handles[subjectId]) return { missing: false, found: false }; characters[subjectId] = characterId; return { missing: false, found: true, characterId }; },
     subjectForHandle: async ({ handle }) => handleToSubject.get(String(handle || '').toLowerCase()) || null
   };
   // #2953: 시험이 역할(ai_customer 등)을 정해 줄 수 있다 — 기본은 역할 없음.
@@ -146,6 +150,7 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
   // #3021: 발견 게시물·반응(메모리 저장소) + 계정별 동의(나라 공개·닮은 러비 매칭).
   const consentsRepo = createMemoryV5ConsentsRepo({ now });
   const consentService = createV5ConsentService({ repo: consentsRepo, workspaceRepo: repo, visibilityRepo, productId: PRODUCT });
+  const characterHandler = createV5CharacterHandler({ authenticate, service: createV5CharacterService({ handleRepo, communityRepo, productId: PRODUCT }), productId: PRODUCT, rateLimiter, allowedOrigins });      // #3213
   const kinService = createV5KinService({ repo: createMemoryV5KinRepo({ consentsRepo, shareRepo, workspaceRepo: repo, extrasRepo, communityRepo }), consentsRepo, communityRepo, handleRepo, admin, productId: PRODUCT });      // #3213
   const consentHandler = createV5ConsentHandler({ authenticate, service: consentService, kinService, productId: PRODUCT, rateLimiter, allowedOrigins });
   // #3182: 약관 동의. 시험이 지금 판({ terms, privacy })을 넘길 때만 켜진다. 기본은 운영과 같이 꺼짐이다.
@@ -214,7 +219,7 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
         handles[subject] = handle; handleToSubject.set(handle, subject);
         return send(res, 200, { handle, source: 'chosen', changedAt: new Date().toISOString() });
       }
-      if (path === '/api/account/handle') return subject ? send(res, 200, { handle: handles[subject] || '', source: 'auto', changedAt: null }) : send(res, 401, { error: { code: 'unauthenticated' } });
+      if (path === '/api/account/handle') return subject ? send(res, 200, { handle: handles[subject] || '', source: 'auto', changedAt: null, ...characterField(characterColumn && characters[subject]) }) : send(res, 401, { error: { code: 'unauthenticated' } });
       // #3115: 5.1 내 메뉴의 운영 공지·내 의견·프로필 기본 대역(빈 목록·빈 프로필). 개별 시험은 페이지 경로에서 직접 흉내 낸다.
       if (path === '/api/notices' && req.method === 'GET') return send(res, 200, { items: [], unreadCount: 0 });
       if (path === '/api/notices/active' && req.method === 'GET') return send(res, 200, { items: [] });
@@ -297,7 +302,7 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
         calls.push({ path, method: req.method });
         const request = { method: req.method, path, query: url.searchParams, headers: req.headers, body };
         const kind = handlerForPath(path);
-        const out = kind === 'share' ? await shareHandler(request) : kind === 'community' ? await communityHandler(request) : kind === 'v5Play' ? await playHandler(request) : kind === 'v5Extras' ? await v5TreeExtrasHandler(request) : kind === 'v5People' ? await peopleHandler(request) : kind === 'v5Count' ? await v5PlayCountHandler(request) : kind === 'v5Room' ? await v5RoomHandler(request) : kind === 'v5ShareState' ? await v5ShareStateHandler(request) : kind === 'v5Discovery' ? await discoveryHandler(request) : kind === 'v5Cup' ? await cupHandler(request) : kind === 'v5Consent' ? await consentHandler(request) : kind === 'agreement' ? await agreementHandler(request) : kind === 'v5Story' ? await storyHandler(request) : await api(request);
+        const out = kind === 'share' ? await shareHandler(request) : kind === 'community' ? await communityHandler(request) : kind === 'v5Play' ? await playHandler(request) : kind === 'v5Extras' ? await v5TreeExtrasHandler(request) : kind === 'v5People' ? await peopleHandler(request) : kind === 'v5Count' ? await v5PlayCountHandler(request) : kind === 'v5Room' ? await v5RoomHandler(request) : kind === 'v5ShareState' ? await v5ShareStateHandler(request) : kind === 'v5Discovery' ? await discoveryHandler(request) : kind === 'v5Cup' ? await cupHandler(request) : kind === 'v5Consent' ? await consentHandler(request) : kind === 'v5Character' ? await characterHandler(request) : kind === 'agreement' ? await agreementHandler(request) : kind === 'v5Story' ? await storyHandler(request) : await api(request);
         return send(res, out.status, out.body, out.headers || {});
       }
       // #3063 M0: 정적 경로는 먼저 풀어 본 뒤 '..'·NUL·루트 밖을 막는다(경로 이탈 403).
@@ -335,7 +340,7 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
   return { origin, openRepo, handleRepo, admin, calls, assist, feedback, rateLimiter, repo, playRepo, playService, shareService, extrasRepo, extrasService: v5TreeExtrasService, peopleRepo, peopleService,
     playCountRepo, playCountService, roomRepo, roomService, shareStateRepo, shareStateService,
     agreementsRepo, discoveriesRepo, discoveryService, consentsRepo, consentService, cupRepo, cupService, storyRepo,
-    workspace, shareRepo, visibilityRepo, discoverRepo, communityRepo, followRepo, publish, close: () => new Promise((resolve) => { server.closeAllConnections?.(); server.close(() => resolve()); }) };
+    workspace, shareRepo, visibilityRepo, discoverRepo, communityRepo, followRepo, characters, publish, close: () => new Promise((resolve) => { server.closeAllConnections?.(); server.close(() => resolve()); }) };
 }
 
 
