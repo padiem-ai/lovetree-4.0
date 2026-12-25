@@ -29,4 +29,4 @@
 .dmMsg{margin:4px 0 0;font-size:13px;line-height:1.35;font-weight:700;color:#a83248}.dmMsg:empty{display:none}
 .cmNav .cmNext::before{translate:-6px 0}
 /* 회전 카드의 앞 · 뒤 단추: 보이는 크기는 그대로, 누름 칸만 44px */
-.turns button{position:relative}.turns button::before{content:"";position:absolute;inset:-1px}@container(max-width:560px){.index .turns button::before{inset:-6px 0 -6px -11px}.index .turns button:last-child::before{inset:-6px -11px -6px 0}}
+.turns button{position:relative}.turns button::before{content:"";position:absolute;inset:-2px}@container(max-width:560px){.index .turns button::before{inset:-6px 0 -6px -11px}.index .turns button:last-child::before{inset:-6px -11px -6px 0}}
