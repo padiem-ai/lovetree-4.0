@@ -1,6 +1,6 @@
 'use strict';
 // #3063 M2: /v51/reel — 넘겨 보는 화면. 5 의 reel.js 를 갈라 쓴다.
-// /v51/moments 카드 목록에서 고른 차례(keys·first)만 이어서 본다. 예시·공개 자료 규칙(#2840·#3021)과 담기·댓글·마음은 5 와 같다.
+// 크기 · 자리 · 단추는 확정 디자인 v7.12 의 reel.js · film.css 그대로다(#3213, reel51.css). /v51/moments 카드 목록에서 고른 차례(keys·first)만 이어서 본다. 예시·공개 자료 규칙(#2840·#3021)과 담기·댓글·마음은 5 와 같다.
 // 움직임은 4.1 사이트의 쇼츠를 따랐다: 끝나면 저절로 다음, 막힌 영상은 건너뜀, 끝 값이 없으면 30초, 위아래로 밀거나 글쇠로 다음.
 const Reel=(()=>{
  Object.assign(iconPaths,{
@@ -10,7 +10,7 @@ const Reel=(()=>{
  });
  const names=[T('remi'),T('rosie'),T('luna'),T('pangi'),T('lime'),T('moni')],page=$('reel'),card=$('rlCard'),panel=$('rlPanel');
  function updatePlay(){const b=$('rl_play');if(!b)return;const playing=film.playing();b.innerHTML=icon(playing?'pause':'play');const label=playing?T('pause'):T('play2');b.ariaLabel=b.title=label;b.setAttribute('aria-pressed',String(playing));}
- let trees=[],follows=[],all=[],list=[],real=false,at=0,range={kind:'all'},again=false,loud=true,bad=0,turn=0,open='',locked=0;
+ let trees=[],follows=[],all=[],list=[],real=false,at=0,range={kind:'all'},again=false,loud=true,bad=0,turn=0,open='',locked=0,guests=[];
  $('rlGrid').onclick=()=>{if(range.fromGrid&&history.state?.inside)history.back();else LT.swap('/moments')};
  const now=()=>list[at],lemonKey=t=>'lemon:'+t.characterId;
  // #3075: 재생기는 Tab 순서에서 빼고, 재생·멈춤은 우리 단추(#rl_play)로 다룬다(이전·다음 rlUp·rlDown, 닫기는 판 닫기 단추·Esc).
@@ -31,6 +31,16 @@ const Reel=(()=>{
    real=got.trees.some(t=>t.moments.some(m=>!m.out));
    all=trees.flatMap(t=>t.moments.filter(m=>!m.out).map(m=>({m,t,clip:{...m,end:m.end>m.start?m.end:m.start+30}})));
    for(let i=all.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[all[i],all[j]]=[all[j],all[i]]}
+ }
+ // 카드 목록 · 러비 한 사람에서 넘겨받은 순간 가운데 둘러보기 자료에 없는 것을 그 차례에 넣는다. 세로인지와 받은 수는 공개 길에서 읽고, 못 읽으면 받은 그대로 둔다.
+ async function join(){
+   if(range.kind!=='cat'||!guests.length)return;
+   const id=x=>x.t.key+' '+x.m.momentKey,want=new Set(range.keys||[]),have=new Set(all.map(id)),more=guests.filter(x=>want.has(id(x))&&!have.has(id(x)));
+   await Promise.all([...new Set(more.map(x=>x.t.key))].map(async key=>{
+     const [got,stat]=await Promise.all([ServerApi.treeMoments(key,{limit:30,orientation:'all'}),ServerApi.momentStats(key)].map(p=>p.catch(()=>null))),raw=new Map((got?.items||[]).map(it=>[String(it.id),it])),by=new Map((stat?.stats||[]).map(s=>[String(s.momentId),s]));
+     for(const x of more)if(x.t.key===key){const it=raw.get(x.m.momentKey),s=by.get(x.m.momentKey);if(it&&(/\/shorts\//.test(it.url||'')||/\/oar[^/]*$/.test(it.thumbnail||'')))x.m.vertical=true;if(s)Object.assign(x.m,{likes:s.hearts||0,comments:s.comments||0,liked:!!s.hearted})}
+   }));
+   all.push(...more.map(({m,t})=>({m,t:{...t,owner:t.who,person:t.who,artist:''},clip:{...m,end:m.end>m.start?m.end:m.start+30}})))
  }
  const isMine=x=>x.t.mine,followed=x=>follows.some(f=>f.who===x.t.owner);
  const tests={all:()=>true,follow:followed,tree:x=>x.t.key===range.key,who:x=>x.t.owner===range.key,cat:x=>range.order.has(x.t.key+' '+x.m.momentKey),artist:x=>range.key.includes(x.t.artist)&&!!x.t.artist};
@@ -103,7 +113,7 @@ const Reel=(()=>{
  }
  // 낮은 가로 화면에서는 판이 영상 옆 칸을 다 쓴다(calm.css).
  const side=matchMedia('(max-height:600px) and (orientation:landscape) and (min-width:560px)');
- function fit(){if(!panel.hidden){const r=card.getBoundingClientRect(),below=r.bottom-$('rlSlot').getBoundingClientRect().bottom-10;panel.style.height=side.matches?'':Math.min(r.height-16,Math.max(open==='talk'?340:0,below))+'px'}}
+ function fit(){if(!panel.hidden)panel.style.height=side.matches?'':Math.max(0,card.getBoundingClientRect().bottom-$('rlStage').getBoundingClientRect().bottom-10)+'px'}      // 영상 칸 아래까지만 올라온다
  addEventListener('resize',fit);
  const row=(text,f,small='',cls='')=>{const b=LT.button('row '+cls,'',f);b.append(LT.el('b','',text));if(small)b.append(LT.el('small','',small));return b};
  async function talk(){
@@ -347,7 +357,7 @@ const Reel=(()=>{
  }
  $('rl_play').onclick=()=>{const x=now();if(!x)return;if(film.playing())film.pause();else if(film.press());else if(film.on)film.resume();else film.play(x.clip);updatePlay()};
  $('rl_like').onclick=like;$('rl_talk').onclick=talk;$('rl_add').onclick=add;$('rl_tree').onclick=visit;$('rlWho').onclick=who;$('rlInfo').onclick=info;$('rlRange').onclick=ranges;
- $('rl_share').onclick=()=>{const {m,t}=now();LT.copy(location.origin+'/v51/tree?'+(t.shelf?'g=':'t=')+t.key+'&m='+m.momentKey)};
+ $('rl_share').onclick=()=>{const {m,t}=now();if(!t.shelf){film.pause();Share.open(t,{at:m.momentKey});return}LT.copy(location.origin+'/v51/tree?g='+t.key+'&m='+m.momentKey)};
  $('rl_sound').onclick=()=>{loud=!loud;film.sound(loud);paint()};
  $('rlEnd').onclick=()=>{again=!again;paint()};
  for(const [id,k] of [['rlUp','up'],['rlDown','down']])$(id).innerHTML=icon(k);
@@ -378,6 +388,7 @@ const Reel=(()=>{
      if(mark!==turn||page.hidden)return;
      clearReelFail();
      if(to)range=to;else if(!keep)range={kind:'all'};
+     await join();if(mark!==turn||page.hidden)return;
      pour();if(keep){const i=list.findIndex(x=>x.m.momentKey===keep.m.momentKey);if(i>=0){if(range.kind==='all'){const [x]=list.splice(i,1);list.unshift(x);at=0}else at=i}}
      const pend=typeof Safe==='object'&&typeof Safe.pending==='function'?Safe.pending():null;
      const want=pend&&(pend.kind==='moment'||pend.kind==='comment')&&pend.shareId&&pend.momentId?list.findIndex(x=>x.t.key===pend.shareId&&x.m.momentKey===pend.momentId):-1;
@@ -385,5 +396,6 @@ const Reel=(()=>{
    },
    person(owner){const label=owner.startsWith('lemon:')?names[LEMONS.indexOf(owner.slice(6))]:owner;LT.go('/reel',{range:{kind:'who',key:owner,label}})},
    name:owner=>owner.startsWith('lemon:')?names[LEMONS.indexOf(owner.slice(6))]:owner,
+   take(rows){guests=rows.map(({m,t})=>({m,t}))},
    drop(){++turn;open='';panel.hidden=true;card.classList.remove('talking');film.drop()},rest(){film.pause()},get on(){return !page.hidden},get now(){return now()},get list(){return list},get film(){return film}}
 })();

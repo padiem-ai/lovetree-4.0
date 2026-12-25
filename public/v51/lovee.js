@@ -28,7 +28,7 @@ const Lovee=(()=>{
    const id=String(it?.momentId||''),shareId=String(it?.shareId||'');
    if(!id||!SHARE.test(shareId))return null;
    const thumb=String(it?.thumbnail||''),vid=/\/vi\/([\w-]{11})(?:[/?]|$)/.exec(thumb)?.[1]||(VIDEO.test(String(it?.videoId||''))?String(it.videoId):'');
-   return {t:{key:shareId,name:String(it.treeTitle||''),who},m:{...moment({...it,id,videoId:vid}),thumb,comments:0,likes:0,liked:false}}
+   return {t:{key:shareId,name:String(it.treeTitle||''),who},m:{...moment({...it,id,videoId:vid}),thumb,vertical:it.vertical===true,out:false,comments:0,likes:0,liked:false}}
  }
  async function read(who){
    if(!live()){      // 서버 없는 미리 보기: 견본 자료로 같은 모양을 만든다
@@ -41,17 +41,18 @@ const Lovee=(()=>{
    if(!p)return null;
    const page=feed?.moments?feed:(Array.isArray(p.moments)?{moments:p.moments,nextCursor:p.momentsCursor||'',momentCount:p.person?.momentCount}:null);
    const moments=(page?.moments||[]).map(it=>fromPerson(it,who)).filter(Boolean);
+   await fill(moments);
    const trees=(p.trees||[]).filter(t=>SHARE.test(t?.shareId||'')).map(t=>({key:t.shareId,name:t.title||t.subject||T('lovetree'),n:Number(t.momentCount)||0,poster:/^https:\/\/[^/]*tiktokcdn/.test(t.cover?.thumbnailUrl||'')?t.cover.thumbnailUrl:'',id:idOf(t.cover?.thumbnailUrl)||moments.find(x=>x.t.key===t.shareId)?.m.id||''}));
    return {who:p.person.handle||who,fans:p.person.followerCount,count:p.person.treeCount,bio:p.person.bio||'',trees,moments,cursor:String(page?.nextCursor||''),total:Number(page?.momentCount)||moments.length,cut:!page}
  }
- // 공개한 메모: 트리 주인이 메모를 연 트리의 순간만 서버가 준다. 하나라도 읽지 못했으면 없다고 하지 않는다.
- async function memos(trees){
-   const out=new Map(),rows=trees.slice(0,24);let bad=0,i=0;
-   await Promise.all([0,1,2,3].map(async()=>{while(i<rows.length){const t=rows[i++];
-     try{const ex=(await ask('/api/v5/tree-extras?shareId='+encodeURIComponent(t.key)))?.extras;
-       if(ex?.memoOpen===true)for(const [k,m] of Object.entries(ex.moments||{}))if(typeof m?.memo==='string'&&m.memo.trim())out.set(t.key+' '+k,m.memo.trim())}
-     catch(e){if(e.status!==404)bad++}}}));
-   return {out,bad}
+ // 사람의 공개 순간 길은 한마디와 구간을 적지 않는다. 트리마다의 공개 순간 길에서 읽어 붙이고, 못 읽으면 영상 제목을 그대로 둔다.
+ async function fill(rows){
+   await Promise.all([...new Set(rows.map(q=>q.t.key))].map(async key=>{
+     const got=await ServerApi.treeMoments(key,{limit:30,orientation:'all'}).catch(()=>null),by=new Map((got?.items||[]).map(it=>[String(it.id),it])),left=rows.filter(q=>q.t.key===key&&!by.has(q.m.momentKey));
+     // 그 길은 트리마다 서른까지만 준다. 넘치는 트리는 공개 트리를 한 번 읽어 채운다
+     if(got&&left.length){const whole=await account.tree(key).catch(()=>null);for(const {m} of left){const x=whole?.moments?.find(y=>y.momentKey===m.momentKey);if(x)Object.assign(m,{note:x.note,start:x.start,hit:x.hit,end:x.end,whole:x.whole})}}
+     for(const {t,m} of rows){const it=t.key===key&&by.get(m.momentKey);if(!it)continue;m.note=String(it.note||'').trim();if(m.id&&VIDEO.test(it.videoId||'')){const {start,hit,end,whole}=moment(it);Object.assign(m,{start,hit,end,whole})}}
+   }))
  }
  const HUES=7,hue=who=>{let n=0;for(const c of who)n=(n*31+c.codePointAt(0))>>>0;return n%HUES};
  const avatar=who=>el('i','avatar lvHue'+hue(who),(who[0]||'?').toUpperCase());
@@ -59,10 +60,6 @@ const Lovee=(()=>{
  LT.lovee=go;
  const trouble=(again,text=T('listLoadFailed'))=>{const d=el('div','loTrouble');d.setAttribute('role','status');d.append(el('span','',text),button('line small',T('loadFailedRetry'),again));return d};
  const alone=(text,...more)=>{const d=el('div','loAlone');d.setAttribute('role','status');d.append(el('p','',text),...more);return d};
- function top(){
-   const h=el('header','loTop');
-   h.append(button('loBack','‹',()=>{if(history.state?.inside)history.back();else LT.swap('/lovees')},T('goBack')),el('b','',T('menuLovees')));return h
- }
  function follow(who,x,paintFans){
    const box=el('span','loFollow'),b=button('','',null);let on=null,busy=false;box.append(b);b.hidden=true;b.dataset.who=who;
    const paint=()=>{b.hidden=on===null;b.textContent=on?T('following'):T('follow');b.className=on?'line':'yes';b.setAttribute('aria-pressed',String(!!on))};
@@ -77,33 +74,30 @@ const Lovee=(()=>{
  }
  const hidden=(t,m)=>typeof Safe==='object'&&!Safe.shows({...t,who:shown},m);
  async function draw(){
-   const mark=++turn,who=new URLSearchParams(location.search).get('n')||'',same=shown===who&&page.querySelector('.loveeTop');shown=who;
+   const mark=++turn,who=new URLSearchParams(location.search).get('n')||'',same=shown===who&&page.querySelector('.lvTop');shown=who;
    document.title=(who||T('lovees'))+' · LoveTree';
-   if(!same){page.replaceChildren(top(),alone(T('loadingDots')));page.scrollTop=0;tab='trees'}
-   if(!NICK.test(who)){page.replaceChildren(top(),alone(T('loNone')));return}
+   if(!same){page.replaceChildren(alone(T('loadingDots')));page.scrollTop=0;tab='trees'}
+   if(!NICK.test(who)){page.replaceChildren(alone(T('loNone')));return}
    if(who===Store.nick){LT.swap('/space');return}
    if(typeof Safe==='object'){await Safe.ready();if(mark!==turn)return;
-     if(Safe.hidesWho(who)){page.replaceChildren(top(),alone(T('loShut'),el('small','',T('loShutHow')),button('line',T('loMenu'),()=>Mine.open())));return}}
+     if(Safe.hidesWho(who)){page.replaceChildren(alone(T('loShut'),el('small','',T('loShutHow')),button('line',T('loMenu'),()=>Mine.open())));return}}
    let x=null;
-   try{x=await read(who)}catch{if(mark!==turn)return;const f=trouble(draw);if(same){page.querySelector(':scope>.loTrouble')?.remove();page.querySelector('.loTop').after(f)}else page.replaceChildren(top(),f);return}
+   try{x=await read(who)}catch{if(mark!==turn)return;const f=trouble(draw);if(same){page.querySelector(':scope>.loTrouble')?.remove();page.prepend(f)}else page.replaceChildren(f);return}
    if(mark!==turn)return;
-   if(!x){page.replaceChildren(top(),alone(T('loNone')));return}
+   if(!x){page.replaceChildren(alone(T('loNone')));return}
    x.trees=x.trees.filter(t=>!hidden(t));x.moments=x.moments.filter(q=>!hidden(q.t,q.m));
-   const face=x.moments[0]?.m.id||x.trees.find(t=>t.id)?.id||'',banner=el('div','loBanner'),head=el('div','loveeTop'),names=el('div','loNames'),counts=el('p','loCounts'),memo=el('p','loMemo',T('loadingDots'));
-   if(face){const img=LT.pic(el('img'),{id:face},true);img.alt='';banner.append(img)}else banner.classList.add('bare');
+   const face=x.moments[0]?.m.id||x.trees.find(t=>t.id)?.id||'',banner=el('div','lvBanner'),head=el('div','lvTop'),names=el('div','lvId'),counts=el('p','loCounts');
+   if(face){const img=LT.pic(el('img'),{id:face},true);img.alt='';banner.append(img)}
    const paintFans=()=>{counts.textContent=LT.list(Number.isFinite(x.fans)?T('followersN',x.fans):'',Number.isFinite(x.count)?T('treesN',x.count):'')};paintFans();
    names.append(el('h1','',x.who),counts);if(x.bio)names.append(el('p','loBio',x.bio));
-   head.append(avatar(x.who),names,follow(x.who,x,paintFans));
+   const who1=avatar(x.who);who1.textContent=[...x.who][0]||'?';      // 첫 글자는 적힌 그대로
+   head.append(who1,names,follow(x.who,x,paintFans));
    if(typeof Safe==='object')Safe.lovee(head,{who:x.who,ts:x.trees});
-   const tabs=el('div','swap loTabs'),body=el('div','loBody');tabs.setAttribute('role','group');tabs.ariaLabel=x.who;Reach.row(tabs);
-   let notes=null;
-   const treeCard=t=>{const b=button('loCard','',()=>LT.go('/tree?t='+encodeURIComponent(t.key))),pic=el('span','loPic');if(t.id||t.poster){const img=LT.pic(el('img'),t.poster?{kind:'tiktok',poster:t.poster}:{id:t.id});img.alt='';pic.append(img)}b.append(pic,el('strong','',t.name),el('small','',T('momentsN',t.n)));return b};
-   const sceneCard=({t,m})=>{
-     const d=el('div','loScene'),line=LT.line(m)||T('moments'),b=button('loCard','',()=>LT.go('/tree?t='+encodeURIComponent(t.key),{at:m.momentKey,play:true})),pic=el('span','loPic'),img=el('img'),said=notes?.get(t.key+' '+m.momentKey);
-     if(m.id||m.kind)LT.pic(img,m);else if(m.thumb)img.src=m.thumb;
-     img.alt='';pic.append(img);if(!m.whole)pic.append(el('em','',cutTime(m.start)));b.append(pic,el('strong','',line),el('small','',t.name));if(said)b.append(el('p','loNote',said));d.append(b);
-     const dots=typeof Safe==='object'?Safe.spot({...t,who:x.who},m,draw,draw):null;if(dots)d.append(dots);return d
-   };
+   const tabs=el('div','lvTabs'),body=el('div','lvBody');tabs.setAttribute('role','group');tabs.ariaLabel=x.who;Reach.row(tabs);
+   const treeCard=t=>{const m=t.poster?{kind:'tiktok',poster:t.poster}:{id:t.id},b=Card.tree({key:t.key,name:t.name,moments:[m]},{m}),low=b.querySelector('small');low.replaceChildren(T('momentsN',t.n),el('span','byLovee',x.who));return b};
+   // 누르면 이 러비의 순간을 그 자리부터 이어 본다
+   const keyOf=q=>q.t.key+' '+q.m.momentKey,watch=q=>{Reel.take(x.moments);LT.go('/reel',{range:{kind:'cat',label:x.who,keys:x.moments.map(keyOf),first:keyOf(q),fromGrid:true}})};
+   const sceneCard=q=>{const {t,m}=q,d=el('div','mmCell'),dots=typeof Safe==='object'?Safe.spot({...t,who:x.who},m,draw,draw):null;d.append(Card.moment(m,t,()=>watch(q),{line:LT.line(m)||T('moments')}));if(dots)d.append(dots);return d};
    let moreLoading=false,moreFailed=false;
    async function loadMore(){
      if(moreLoading||!x.cursor)return;
@@ -112,7 +106,8 @@ const Lovee=(()=>{
        const got=await ask('/api/public/people/'+encodeURIComponent(who)+'/moments?limit=24&cursor='+encodeURIComponent(x.cursor));
        if(mark!==turn)return;
        const have=new Set(x.moments.map(q=>q.t.key+' '+q.m.momentKey));
-       for(const q of (Array.isArray(got?.moments)?got.moments:[]).map(it=>fromPerson(it,who)).filter(Boolean)){
+       const rows=(Array.isArray(got?.moments)?got.moments:[]).map(it=>fromPerson(it,who)).filter(Boolean);await fill(rows);if(mark!==turn)return;
+       for(const q of rows){
          if(hidden(q.t,q.m))continue;
          const key=q.t.key+' '+q.m.momentKey;if(have.has(key))continue;have.add(key);x.moments.push(q)
        }
@@ -124,7 +119,7 @@ const Lovee=(()=>{
      }
    }
    const paint=()=>{
-     tabs.replaceChildren(...[['trees',T('trees')],['moments',T('loScenes')]].map(([k,text])=>{const b=button('',text,()=>{tab=k;Reach.hold(tabs,paint)});b.setAttribute('aria-pressed',String(tab===k));return b}));
+     tabs.replaceChildren(...[['trees',T('trees')],['moments',T('moments')]].map(([k,text])=>{const b=button('',text,()=>{tab=k;Reach.hold(tabs,paint)});b.setAttribute('aria-pressed',String(tab===k));return b}));
      const rows=tab==='trees'?x.trees.map(treeCard):x.moments.map(sceneCard);
      if(tab==='moments'&&x.cut)body.replaceChildren(trouble(draw));
      else if(tab==='moments'&&rows.length){
@@ -133,13 +128,7 @@ const Lovee=(()=>{
        body.replaceChildren(...rows,...(more?[more]:[]))
      }else body.replaceChildren(...rows.length?rows:[alone(T(tab==='trees'?'noPublicTreesYet':'loNoScenes'))])
    };
-   const tellMemo=async()=>{
-     memo.className='loMemo';memo.replaceChildren(T('loadingDots'));const got=await memos(x.trees);if(mark!==turn)return;
-     notes=got.out;
-     if(got.bad){memo.replaceChildren(trouble(tellMemo,T('loMemoFail')))}else memo.textContent=notes.size?T('loMemoN',notes.size):T('loNoMemo');
-     if(notes.size&&tab==='moments')Reach.hold(body,paint)
-   };
-   paint();page.replaceChildren(top(),banner,head,memo,tabs,body);void tellMemo()
+   paint();page.replaceChildren(banner,head,tabs,body)
  }
  // 트리 머리줄의 주인 이름: 러비면 누를 수 있게 한다(글은 그대로다)
  function name(box,t,mine){
