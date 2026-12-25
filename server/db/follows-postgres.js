@@ -11,8 +11,16 @@ const iso=value=>value instanceof Date?value.toISOString():String(value);
 
 // 정지·영구 정지·강제 탈퇴 중인 회원(suspendedOwnerSql)과 탈퇴 대기인 회원(pendingDeletionOwnerSql)을 빼는 조건.
 // 행은 그대로 두므로 풀리거나 취소하면 다시 보인다.
-const liveMemberSql=(subject,{suspended,pending})=>
- (suspended?`\n       AND NOT ${suspendedOwnerSql('f.product_id', subject)}`:'')
+//  · each: 줄이 적은 질의(한 사람의 목록)는 줄마다 규칙을 건다.
+//  · once: 모든 팔로우를 훑는 질의는 줄마다 제재 표를 다시 읽지 않게, 지금 정지 중인 회원을 질의마다 한 번만 고른다.
+//    같은 규칙을 제재 표의 줄에 걸므로 고르는 사람은 같다(팔로우 6만 줄에서 줄마다 읽으면 약 0.8초가 더 든다).
+const suspendedMemberSql={
+ each:subject=>suspendedOwnerSql('f.product_id', subject),
+ once:subject=>`${subject} IN (SELECT sm.subject_id FROM lovetree_community_member_sanctions sm
+         WHERE sm.product_id=$1 AND ${suspendedOwnerSql('sm.product_id', 'sm.subject_id')})`
+};
+const liveMemberSql=(subject,{suspended,pending},how='each')=>
+ (suspended?`\n       AND NOT ${suspendedMemberSql[how](subject)}`:'')
  +(pending?`\n       AND NOT ${pendingDeletionOwnerSql('f.product_id', subject)}`:'');
 // 제재 표와 탈퇴 대기 표는 나중에 생겼다. 표가 아직 없는 구간(42P01·42703)에서는 없는 표의 조건만 빼고 전처럼 읽는다:
 // 둘 다 넣어 묻고, 안 되면 제재만 · 탈퇴 대기만 · 둘 다 없이 차례로 묻는다. 다른 까닭의 실패는 그대로 난다.
@@ -84,7 +92,7 @@ export function createFollowRepo(pool){
      WHERE f.product_id=$1
        AND NOT ${blockedPairSql('f.product_id', 'f.follower_subject_id', 'f.followee_subject_id')}
        AND EXISTS (SELECT 1 FROM lovetree_account_handles h WHERE h.product_id=f.product_id AND h.subject_id=f.follower_subject_id)
-       AND NOT EXISTS (SELECT 1 FROM lovetree_product_roles r WHERE r.product_id=f.product_id AND r.subject_id=f.follower_subject_id AND r.role='${ROLE_TESTER}')${liveMemberSql('f.follower_subject_id', live)}
+       AND NOT EXISTS (SELECT 1 FROM lovetree_product_roles r WHERE r.product_id=f.product_id AND r.subject_id=f.follower_subject_id AND r.role='${ROLE_TESTER}')${liveMemberSql('f.follower_subject_id', live, 'once')}
      GROUP BY f.followee_subject_id`,[productId]));
    const out=new Map();for(const row of rows)out.set(row.followee_subject_id,Number(row.n)||0);return out;
   },
