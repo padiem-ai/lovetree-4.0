@@ -509,10 +509,10 @@ test('#3192 메모를 담은 링크: 담지 못하면 주소를 보이지 않고
     const row = p.locator('#mnSent .mnSentLine[data-share="' + sent.id + '"]');
     await row.waitFor({ timeout: 10000 });
     assert.equal(await row.getAttribute('data-memo'), 'true'); assert.match(await row.innerText(), /메모를 담은 링크/);
-    const hit = await row.locator('button').boundingBox();
-    assert.ok(hit.width >= 43.6 && hit.height >= 43.6, width + ': 거두기 44px'); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth - innerWidth) <= 1);
-    await row.locator('button').click();
-    await p.waitForFunction((id) => document.querySelector('.mnSentLine[data-share="' + id + '"] button').textContent === '거뒀어요', sent.id, { timeout: 10000 });
+    const hit = await row.locator('button.line').evaluate((b) => { const a = getComputedStyle(b, '::after'); return [parseFloat(a.width), parseFloat(a.height)]; });
+    assert.ok(hit[0] >= 43.6 && hit[1] >= 43.6, width + ': 링크 없애기 44px'); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth - innerWidth) <= 1);
+    await row.locator('button.line').click();
+    await p.waitForFunction((id) => document.querySelector('.mnSentLine[data-share="' + id + '"] button.line').textContent === '없앴어요', sent.id, { timeout: 10000 });
     await got.p.reload({ waitUntil: 'load' });
     await got.p.waitForFunction(() => document.getElementById('shareDead').open, null, { timeout: 20000 });
     assert.equal(await got.p.evaluate((word) => document.body.innerText.includes(word), secret), false, width + ': 거두면 받은 사람도 못 본다');

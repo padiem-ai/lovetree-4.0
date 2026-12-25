@@ -62,7 +62,7 @@ export const Pal=(()=>{
  let layer=null,me=null,btn=null,img=null,bub=null,host=null,id='',mode='',mark='',step=-1,x=0,y=0,S=80,walk=0,born=0,shutAt=0,invited='',timer=0,hiding=0,drag=false,pin=null,restX=.03;
  // rest: 아래에서 머리만 내밀고 쉰다(누르면 뿅 올라와 한 줄 알려 주고 다시 내려간다). 이 브라우저에 기억한다. pin: 끌어다 놓은 자리(이 트리를 보는 동안)
  let rest=readLocal('pal2.rest')==='1';
- const setRest=v=>{if(v!==rest)Limo51.sit(v,v?layer.getBoundingClientRect().left+x:null);rest=v;try{if(v)localStorage.setItem('lt72.pal2.rest','1');else localStorage.removeItem('lt72.pal2.rest')}catch{}},home=()=>rest?[Math.max(6,Math.min(layer.clientWidth-S-6,layer.clientWidth*restX)),layer.clientHeight-S*.62]:pin;
+ const setRest=v=>{if(v!==rest)Limo51.sit(v,v&&layer?layer.getBoundingClientRect().left+x:null);rest=v;try{if(v)localStorage.setItem('lt72.pal2.rest','1');else localStorage.removeItem('lt72.pal2.rest')}catch{}},home=()=>rest?[Math.max(6,Math.min(layer.clientWidth-S-6,layer.clientWidth*restX)),layer.clientHeight-S*.62]:pin;
  const near=([a,b])=>Math.hypot(a-x,b-y)<4;
  const calm=()=>typeof reduced==='function'&&reduced(),root=()=>host?.lime?.box?.isConnected?host.lime.el:host,kind=()=>{if(id!=='love')return id;const r=root();return r?.querySelector('.field.k1')?'love1':r?.querySelector('.field.k2')?'love2':'love'},guide=()=>GUIDE[kind()];
  const mine=()=>{const t=TreePage.tree;return !!t&&(t.mine||t.mix)};
