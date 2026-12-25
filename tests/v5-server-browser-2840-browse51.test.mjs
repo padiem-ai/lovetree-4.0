@@ -160,7 +160,7 @@ test('#3213 25 릴: 어떤 판도 재생기를 덮지 않고, 재생기는 200×
       if (step) { await p.waitForTimeout(450); const was = await p.evaluate(() => document.getElementById('rlCard').classList.contains('tall')); for (let i = 0; i < 6 && await p.evaluate((was) => document.getElementById('rlCard').classList.contains('tall') === was, was); i++) { await p.evaluate(() => document.getElementById('rlDown').click()); await p.waitForTimeout(450); } }
       const tag = w + '×' + h + (await p.evaluate(() => document.getElementById('rlCard').classList.contains('tall')) ? ' 세로' : ' 가로'), slot = await box('#rlSlot'); stages.push(await box('#rlStage'));
       assert.ok(slot.w >= 199.5 && slot.h >= 199.5, tag + ': 재생기 ' + JSON.stringify(slot)); assert.deepEqual(await bare(), [], tag + ': 재생기 위에 아무것도 없다');
-      const hits = await p.evaluate(auditHitOwners, { within: '#reel' }); assert.deepEqual([hits.small, hits.misses, hits.overlaps.filter((x) => !/신고·차단/.test(x.a + x.b))], [[], [], []], tag + ': 누름 칸');
+      const hits = await p.evaluate(auditHitOwners, { within: '#reel' }); assert.deepEqual([hits.small, hits.misses, hits.overlaps.filter((x) => !/신고 · 차단/.test(x.a + x.b))], [[], [], []], tag + ': 누름 칸');
       if (w === 1366) { await p.locator('#rlInfo').hover(); assert.deepEqual((await p.evaluate(auditHitOwners, { within: '#rlTop' })).misses, [], tag + ': 마우스를 올려도 누름 칸이 그대로다'); await p.mouse.move(0, 0); }
       for (const [b, name] of [['rl_talk', '댓글'], ['rl_add', '담기'], ['rlWho', '이름'], ['rlRange', '범위'], ['rlInfo', '정보']]) {
         await p.evaluate((b) => document.getElementById(b).click(), b); await p.waitForFunction(() => !document.getElementById('rlPanel').hidden);
