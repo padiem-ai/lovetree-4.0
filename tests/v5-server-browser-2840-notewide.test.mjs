@@ -60,7 +60,8 @@ test('#3213 36: 메모장 — 쓰는 대로 저장하고 초 표시가 제 줄�
   assert.deepEqual(await p.evaluate(() => [TreePage.playing, document.getElementById('treeShape').getClientRects().length, document.querySelectorAll('#memoPad .tDot').length]), [true, 0, 1], '영상은 멈추지 않고 트리 자리에 펼쳐진다'); await clean51(dev, '메모장', '#memoPad');
   await ta.press('Control+Home'); await ta.type('맨 앞\n'); await until(p, () => document.querySelector('.padSaved').textContent === '저장됨'); assert.deepEqual(await p.evaluate(() => [TreePage.now.memo, TreePage.now.ticks]), ['맨 앞\n하나\n둘', [{ line: 2, t: 20 }]]);
   await ta.press('Control+Home'); await p.locator('.padTick').click(); assert.equal(await p.locator('.padTick').innerText(), '표시 지우기'); await p.locator('.padDone').click(); await p.locator('#memoPad').waitFor({ state: 'detached' });
-  assert.equal(await p.evaluate(() => document.activeElement.className), 'ltBig'); await open51(dev, key); const got = await p.evaluate(() => TreePage.now.ticks); assert.deepEqual([got.length, got.at(-1)], [2, { line: 2, t: 20 }]);
+  await until(p, () => document.activeElement.className === 'ltBig');      // 저장을 마친 뒤 연 단추로 초점이 돌아온다
+  await open51(dev, key); const got = await p.evaluate(() => TreePage.now.ticks); assert.deepEqual([got.length, got.at(-1)], [2, { line: 2, t: 20 }]);
   assert.deepEqual(dev.errors, []);
 });
 
