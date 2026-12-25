@@ -2170,6 +2170,7 @@ globalThis.LANG={
  "kn_wait":"같은 초에 멈춘 러비를 찾고 있어요",
  "kn_none":"아직 같은 초에 멈춘 러비가 없어요",
  "kn_again":"다시 찾기",
+ "kn_result":"닮은 러비와 {n}곳 겹쳤어",
  "playRule.binge":"한 편 더 볼지, 여기서 잘지 고르세요",
  "playRule.yeo":"모르던 사람에게 빠지는 {n} 장면이에요",
  "playRule.laugh":"웃으면 져요. {n} 장면만 참아 보세요",

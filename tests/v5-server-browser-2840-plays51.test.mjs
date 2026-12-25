@@ -164,9 +164,13 @@ test('#3213 취향 닮은 러비: 손님과 켜지 않은 사람에게는 한 �
   for (const [width, height] of [[390, 844], [768, 1024], [1366, 900]]) { await p.setViewportSize({ width, height }); await p.waitForTimeout(80); assert.deepEqual(await look(p), CLEAN, '목록 ' + width); }
   await board(p).locator('.lovees button').first().click();
   for (const line of ['나 0:20 · tester_b 0:20', '나 0:10 · tester_b 0:11', '나 0:30 · tester_b 0:32']) { await say(p, new RegExp(line)); await board(p).locator('.answers .main').click(); await p.waitForTimeout(60); }
-  await until(p, () => /\/result/.test(location.pathname)); await until(p, () => /tester_b님과 3개 겹침/.test(document.body.innerText));
+  await until(p, () => /\/result/.test(location.pathname)); await until(p, () => /닮은 러비와 3곳 겹쳤어/.test(document.body.innerText));
   for (let i = 0; i < 40 && !(await rows(server)).length; i += 1) await p.waitForTimeout(100);
-  const saved = (await rows(server))[0]; assert.equal(saved.game ?? saved.gameId ?? 'kin', 'kin'); assert.doesNotMatch(JSON.stringify(await (await fetch(server.origin + '/api/v5/kin', { headers: { cookie: 'lt5test=subject-a' } })).json()), /비밀한마디|설렘|subject-/);
+  // 상대 별명은 견주는 화면에만 있다: 끝 화면 · 이 기기에 둔 결과 · 서버의 놀이 기록 · 내 공간에 심은 트리 · 공유로 나가는 값 어디에도 없다.
+  const saved = (await rows(server))[0]; assert.equal(saved.game ?? saved.gameId ?? 'kin', 'kin'); assert.equal(saved.result, '닮은 러비와 3곳 겹쳤어'); assert.deepEqual(saved.data, { met: [1, 1, 1] });
+  const kept = await p.evaluate(async () => { const local = JSON.stringify(Store.result()) + localStorage.getItem('lt72.result') + document.body.innerText; const key = (await Store.plantResult(Store.result())).path.split('t=')[1]; await Store.load(); return local + JSON.stringify(Store.trees.find((t) => t.key === key)) + JSON.stringify(await account.plays({})); });
+  assert.match(kept, /닮은 러비와 3곳 겹쳤어/); assert.doesNotMatch(kept, /tester_[b-f]/, '이 기기와 심은 트리');
+  assert.doesNotMatch(JSON.stringify([await rows(server), await server.workspace('subject-a'), await server.extrasRepo.get({ productId: 'lovetree', subjectId: 'subject-a', treeId: (await rows(server))[0].treeId || 'x' })]), /tester_[b-f]/, '서버에 남은 것'); assert.doesNotMatch(JSON.stringify(await (await fetch(server.origin + '/api/v5/kin', { headers: { cookie: 'lt5test=subject-a' } })).json()), /비밀한마디|설렘|subject-/);
   // 못 읽으면 지어내지 않고 다시 시도를 준다. 끄면 다음에 열 때 바로 켜기 전으로 돌아간다.
   await p.route('**/api/v5/kin', (r) => r.fulfill({ status: 500, json: { error: { code: 'x' } } })); await dev.go('/v51/'); await until(p, () => Store.nick === 'tester_a'); await open(p); await say(p, /불러오지 못했어요/);
   await p.unroute('**/api/v5/kin'); await server.consentsRepo.saveMatchPrefs({ productId: 'lovetree', subjectId: 'subject-a', matchOn: false, treeIds: ['tree-subject-a'] });

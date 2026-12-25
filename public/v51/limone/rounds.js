@@ -129,11 +129,11 @@ export function rounds(k){
   const own=Store.trees.flatMap(t=>t.play?[]:t.moments).filter(m=>!m.out&&!m.whole);
   r.rows=p.moments.map(x=>{const near=own.filter(m=>m.id===x.videoId).sort((a,b)=>Math.abs(a.hit-x.mine)-Math.abs(b.hit-x.mine))[0],m=near&&Math.abs(near.hit-x.mine)<1?near:{id:x.videoId,start:Math.max(0,x.mine-2),end:x.mine+6,whole:false,note:'',videoTitle:'',vertical:false};
    return {...m,hit:x.mine,theirs:x.theirs,momentKey:newKey(),memo:''}});
-  r.data={met:r.rows.map(()=>1),with:p.handle}
+  r.data={met:r.rows.map(()=>1)}      // 상대 별명은 이 화면에만 있다. 저장되는 값에는 넣지 않는다
  }
  function meet(r,p,i=0){
   if(!i)deal(r,p);
-  const n=r.rows.length,m=r.rows[i],next=()=>i<n-1?meet(r,p,i+1):k.finish({...r,custom:true},T('overlapWith',{x:p.handle,n:p.count}),n-1);
+  const n=r.rows.length,m=r.rows[i],next=()=>i<n-1?meet(r,p,i+1):k.finish({...r,custom:true},T('kn_result',{n:p.count}),n-1);
   show(r,m,{at:i,label:p.handle,say:LT.list(T('me')+' '+clock(m.hit),p.handle+' '+clock(m.theirs))},[[T('loveeSpace'),()=>{k.shut();LT.swap('/lovee?n='+encodeURIComponent(p.handle))}],[i<n-1?T('nextMoment'):T('results2'),next,true]]);
   const live=alive();k.hook={end(){if(live()&&i<n-1)next()}}
  }

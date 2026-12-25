@@ -220,7 +220,7 @@ function finish(r,result,at=r.big??r.at){
  if(r.lost||!e||reduced())return record(r,result,at);
  $$('.answers button').forEach(b=>b.disabled=true);mood(e,keeper(r.id).idx,'joy');const mark=scene;setTimeout(()=>{if(scene===mark)record(r,result,at)},640)
 }
-const KEPT=['quiz','lands','n','top','most','mine','of','order','wins','met','with','rows'];
+const KEPT=['quiz','lands','n','top','most','mine','of','order','wins','met','rows'];      // 닮은 러비의 상대 별명(with)은 남기지 않는다
 // 끝난 판은 심기 전의 트리가 된다.
 // stay: 화면은 그대로 두고 기록만 남긴다(뭐야, 이 사람? 의 [나도 빠졌어]).
 function record(r,result,at=r.big??r.at,stay=false){
