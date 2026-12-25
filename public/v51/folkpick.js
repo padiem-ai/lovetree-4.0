@@ -48,6 +48,7 @@ export async function record({ at = Date.now(), people = [], near = [] }, done) 
 }
 // 지금 보는 내 순간의 언제 · 누구. 트리에서의 차례는 그대로다
 export function jot(t, m) {
+  if (!t?.key || !t.mine || t.mix || !Store.nick || !m) return false;      // 내 트리에서만 연다
   const mates = [...new Set(t.moments.flatMap((x) => People.wide(x, t)))];
   void record({ at: m.at || Date.now(), people: People.wide(m, t), near: mates }, async (v) => {
     const save = v.people.filter((id) => !Folks.only(id)), here = v.people.filter((id) => Folks.only(id));
