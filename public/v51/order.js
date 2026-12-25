@@ -11,7 +11,7 @@ const Order51=(()=>{
  const skin=t=>t?.skinFree?(t.moments.length>15?'love':'blossom'):t?.skin||'mind';
  const kinds=t=>new Set(t.moments.map(mood).filter(k=>k<NONE)).size;
  // 날짜도 느낌도 없는 트리에는 고를 것이 없다. 서버가 주지 않은 값은 짐작하지 않는다.
- const able=t=>WAYS.filter(w=>w==='put'||(w==='day'?t.moments.some(m=>m.at):kinds(t)>0));
+ const able=t=>WAYS.filter(w=>w==='put'||(w==='day'?t.moments.some(m=>when2(t,m)):kinds(t)>0));
  const way=t=>{if(!t)return 'put';const w=here.get(idOf(t))||t.looks?.seeOrder;return able(t).includes(w)?w:'put'};
  // 느낌의 차례: 고른 것(looks.feelOrder)이 없으면 다섯 느낌의 차례. 느낌이 없는 순간은 맨 뒤
  const seqOf=t=>[...new Set([...(Array.isArray(t?.looks?.feelOrder)?t.looks.feelOrder.filter(k=>[0,1,2,3,4].includes(k)):[]),0,1,2,3,4])];
@@ -19,10 +19,12 @@ const Order51=(()=>{
  // route: 담은 차례(또는 이은 차례)의 순번들. 날짜나 느낌이 없는 순간은 맨 뒤에, 같은 것끼리는 원래 차례로.
  function sort(t,route){
   const w=way(t),ms=t.moments;if(w==='put')return route;
-  const seq=seqOf(t),rank=w==='day'?i=>ms[i].at||Infinity:i=>{const k=seq.indexOf(mood(ms[i]));return k<0?NONE:k};
+  const seq=seqOf(t),rank=w==='day'?i=>when2(t,ms[i])||Infinity:i=>{const k=seq.indexOf(mood(ms[i]));return k<0?NONE:k};
   return [...route].sort((a,b)=>{const x=rank(a),y=rank(b);return x===y?0:x<y?-1:1})
  }
  const day=ms=>ms?new Date(ms).toLocaleDateString(lang(),{year:'numeric',month:'long',day:'numeric'}):'';
+ // 담은 날: 적어 둔 날(at)이 먼저, 없으면 내 트리에서만 담은 때(put). 남의 트리에는 서버가 담은 때를 주지 않으므로 비워 둔다(넓은 화면).
+ const when2=(t,m)=>m?.at||(typeof TreeWide==='object'&&TreeWide.on()&&own(t)&&m?.put)||0;
  const small=ms=>{const d=new Date(ms),y=d.getFullYear();return (y===new Date().getFullYear()?'':String(y).slice(2)+'.')+(d.getMonth()+1)+'.'+String(d.getDate()).padStart(2,'0')};
  const dot=k=>{const i=el('i');i.style.background=tints[k];return i};
 
@@ -126,16 +128,16 @@ const Order51=(()=>{
    const by=new Map();t.moments.forEach((m,i)=>by.set(m.id,[...(by.get(m.id)||[]),i]));
    for(const r of roots)for(const im of r.querySelectorAll('img')){
     const i=whose(im,t,by);if(i<0)continue;
-    const m=t.moments[i],k=mood(m),text=w==='day'?m.at?small(m.at):'':k<NONE?feelName(k):'';if(!text)continue;
+    const m=t.moments[i],k=mood(m),text=w==='day'?when2(t,m)?small(when2(t,m)):'':k<NONE?feelName(k):'';if(!text)continue;
     // 자리를 차지하지 않는 감싸개(display:contents)면 그 바깥 칸에 붙인다. 접혀 있어 보이지 않는 그림은 건너뛴다.
     let box=im.closest('.frame,.thumb,.film')||im.closest('button,[data-pick]')||im.parentElement;while(box&&!box.offsetWidth&&box!==r&&!box.matches('button,[data-pick]'))box=box.parentElement;
     if(!box?.offsetWidth||box===r||keep.has(box))continue;keep.add(box);
     const tight=box.offsetWidth<72,big=wide(),sign=w+text+tight+big,had=box.querySelector(':scope>.odMark');if(had?.dataset.s===sign)continue;had?.remove();
     if(getComputedStyle(box).position==='static')box.style.position='relative';
     const b=el('i','odMark');b.dataset.s=sign;b.title=text;b.setAttribute('aria-hidden','true');b.style.cssText='position:absolute;left:50%;bottom:'+(tight?1:5)+'px;translate:-50% 0;z-index:7;display:flex;align-items:center;gap:4px;width:auto;height:auto;margin:0;padding:'+(tight?'1px 5px':'3px 8px')+';border:0;border-radius:10px;background:#fffdf8;color:#23211c;font-size:'+(tight?11:12.5)+'px;font-weight:780;font-style:normal;line-height:1.25;letter-spacing:-.03em;white-space:nowrap;pointer-events:none;text-shadow:none;box-shadow:0 1px 5px #0005';
+    if(big&&host.dataset.shape==='path'){keep.delete(box);continue}      // 감정길에는 날짜와 느낌이 이미 적혀 있다
     if(big&&w==='day')b.style.cssText+=';padding:'+(tight?'1px 5px':'3px 9px')+';border-radius:11px;font-size:'+(tight?11:13)+'px;font-weight:800;bottom:'+(tight?-3:6)+'px;box-shadow:0 2px 8px #0004';
     if(big&&w==='feel'){      // 넓은 화면(디자인 v7.12 의 Marks): 느낌 색 테두리와 점
-     if(host.dataset.shape==='path'){keep.delete(box);had?.remove();continue}
      const dot=el('i');b.style.cssText='position:absolute;inset:0;z-index:5;margin:0;width:auto;height:auto;box-sizing:border-box;border:'+(tight?3:5)+'px solid '+tints[k]+';border-radius:inherit;background:none;pointer-events:none';
      dot.style.cssText='position:absolute;box-sizing:border-box;margin:0;border-radius:50%;box-shadow:0 1px 5px #0005;background:'+tints[k]+';'+(tight?'right:-3px;top:-3px;width:13px;height:13px;border:2px solid #fff':'right:1px;top:1px;width:18px;height:18px;border:3px solid #fff');b.append(dot)
     }else if(w==='feel'){const d=el('i');d.style.cssText='flex:none;position:static;width:9px;height:9px;margin:0;border:0;border-radius:50%;background:'+tints[k];b.append(d);if(tight){b.style.padding='3px';b.style.borderRadius='50%'}else b.append(text)}else b.textContent=text;
@@ -145,5 +147,5 @@ const Order51=(()=>{
   for(const r of roots)r.querySelectorAll('.odMark').forEach(b=>{if(!keep.has(b.parentElement))b.remove()});
   dim(t,roots)
  }
- return {skin,way,sort,able,paint,shut,fit,get busy(){return !!menu}}
+ return {skin,way,sort,able,paint,shut,fit,when:when2,get busy(){return !!menu}}
 })();

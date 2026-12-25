@@ -7,7 +7,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { startV5Server, ROOT, SITE, VIDEO, REQUIRE, page, nick, device, LANGS5, hangulLeft, langPage, MOMENTS, saveTree, openTree, tightOn, PLAY7, arcade, playMe, skipTour, arcadeAudit, F_MOMENTS, fOpenTree, fGuest, heroGuest, heroHead, V4, shapeAudit, V15, shapeAudit15, cupAudit, launchV5BrowserWithYouTubeFake, auditHitOwners, auditOverlapOwners, layTree, layOpen, laySize, layBad } from './helpers/v5-server-2840.mjs';
 import { validateState } from '../public/v41/domain.mjs';
 import { chromium, skip, launchBrowser } from './helpers/v5-server-2840-browser.mjs';
-import { save51, open51, clean51 } from './helpers/v5-server-2840-tree.mjs';
+import { save51, open51, clean51, tapTalk } from './helpers/v5-server-2840-tree.mjs';
 
 // ---------- #3063 M4a-2: 전체 지도 · v6.17 보기(마인드맵 · 나무 · 꽃 나무 · 재생목록) · 벚꽃 나무 · 별밤 ----------
 const inSlot51 = (sel) => (window.__yt?.players || []).some((p) => !p.destroyed && !!document.querySelector(sel)?.contains(p.iframe));
@@ -165,7 +165,7 @@ test('#3063 v51 배치 2: 좁은 트리 — 댓글 칸 120px 이상 · 반복·�
   for (const [w, h] of [[844, 390], [390, 844], [768, 1024], [390, 844]]) {
     await laySize(p, w, h);
     const s = await p.evaluate(() => ({ loads: window.__yt.loads.length, time: TreePage.time, on: TreePage.playing, text: document.getElementById('sayText').value, loop: document.getElementById('seeLoop').getClientRects().length > 0 }));
-    assert.deepEqual([s.loads, s.on, s.text, s.loop], [before.loads, true, '쓰던 댓글', w > 760], w + ': 재생 · 쓰던 글 · 밖의 반복 단추');
+    assert.deepEqual([s.loads, s.on, s.text, s.loop], [before.loads, true, '쓰던 댓글', false], w + ': 재생 · 쓰던 글 · 반복은 ⋯ 안에');
     assert.ok(s.time >= before.time, w + ': 처음으로 돌아가지 않는다');
   }
   await p.locator('#seeMenu').click();
@@ -175,7 +175,7 @@ test('#3063 v51 배치 2: 좁은 트리 — 댓글 칸 120px 이상 · 반복·�
   assert.ok((await items(p)).includes('소리 켜기:false:'), '소리를 껐다');
   assert.equal(await p.evaluate(() => TreePage.playing), true, '소리를 꺼도 재생은 이어진다');
   assert.deepEqual(own.errors, []);
-  // 주인이 아닌 사람과 손님: 주인만 쓰는 항목이 없다. 넓은 화면에는 [더보기] 자체가 없다.
+  // 주인이 아닌 사람과 손님: 주인만 쓰는 항목이 없다. 넓은 화면의 [더보기]에는 보기와 신고만 있다.
   const other = await device(browser, server.origin, { width: 390, as: 'subject-b' });
   await layOpen(other, SHARE);
   const guest = await fGuest(browser, server.origin, 390, server.origin + '/v51/tree?t=' + SHARE + '&lang=ko');
@@ -184,7 +184,8 @@ test('#3063 v51 배치 2: 좁은 트리 — 댓글 칸 120px 이상 · 반복·�
     await who.p.locator('#seeMenu').click();
     assert.deepEqual(await items(who.p), ['반복:true:✓', '섞기:false:'], '주인이 아니면 보기 단추만');
     await laySize(who.p, 1280, 900);
-    assert.deepEqual(await who.p.evaluate(() => ['seeMenu', 'momentMenu', 'seeLoop', 'seeMix'].map((id) => document.getElementById(id).getClientRects().length > 0)), [false, false, true, true], '넓은 화면은 단추가 제자리에');
+    assert.deepEqual(await who.p.evaluate(() => ['seeMenu', 'momentMenu', 'seeLoop', 'seeMix'].map((id) => document.getElementById(id).getClientRects().length > 0)), [true, false, false, false], '넓은 화면은 ⋯ 하나에 모은다');
+    await who.p.locator('#seeMenu').click(); assert.deepEqual(await items(who.p), ['반복:false:', '섞기:false:', '넓게:false:', '영상만:false:', '전체 화면:false:', '이 순간 신고'], '넓은 화면의 ⋯ 에도 주인의 것이 없다'); await who.p.locator('#seeMenu').click();
     assert.deepEqual(who.errors, []);
   }
 });
@@ -528,7 +529,7 @@ test('#3135 댓글 삭제 되돌리기: 트리·릴에서 [되돌리기], 되돌
   await dev.go('/v51/tree?t=' + SHARE_B);
   await p.waitForFunction(() => typeof TreePage === 'object' && TreePage.tree && TreePage.tree.moments.some((m) => m.momentKey === 'treeb-m1'), null, { timeout: 20000 });
   await p.evaluate(() => TreePage.play('treeb-m1'));
-  await p.locator('#seeTalk').click();
+  await tapTalk(p);
   await p.locator('#sayText').fill('트리 되돌릴 댓글');
   await p.locator('#say button.yes').click();
   await p.waitForFunction(() => document.getElementById('sidePanel')?.textContent.includes('트리 되돌릴 댓글'), null, { timeout: 10000 });

@@ -27,10 +27,10 @@ const TreeWide=(()=>{
   Order51.fit(v,bar);if(!v){shutSay();k=-1}
  }
 
- // ---------- 날 수: 순간의 담은 날(at)만 센다. 담은 날이 하나도 없으면 게이지를 두지 않는다 ----------
- const midnight=ms=>{const d=new Date(ms);d.setHours(0,0,0,0);return +d},dated=t=>t.moments.filter(m=>m.at).sort((a,b)=>a.at-b.at);
- const days=(t,upto=Date.now())=>{const l=dated(t);return l.length?Math.max(1,Math.round((midnight(upto)-midnight(l[0].at))/DAY)+1):0};
- const hasGauge=t=>on()&&!t.mix&&t.moments.some(m=>m.at);
+ // ---------- 날 수: 순간의 담은 날만 센다(order.js 의 when). 담은 날이 하나도 없으면 게이지를 두지 않는다 ----------
+ const midnight=ms=>{const d=new Date(ms);d.setHours(0,0,0,0);return +d},when=(t,m)=>Order51.when(t,m),dated=t=>t.moments.map(m=>when(t,m)).filter(Boolean).sort((a,b)=>a-b);
+ const days=(t,upto=Date.now())=>{const l=dated(t);return l.length?Math.max(1,Math.round((midnight(upto)-midnight(l[0]))/DAY)+1):0};
+ const hasGauge=t=>on()&&!t.mix&&t.moments.some(m=>when(t,m));
  function drawGauge(t,open){
   gauge.hidden=!hasGauge(t);if(gauge.hidden)return;
   const n=t.moments.length;$('gaugeBar').firstChild.style.width=(n%30||30)/30*100+'%';$('gaugeText').textContent=T('daysN',days(t));gauge.ariaLabel=$('gaugeText').textContent;gauge.setAttribute('aria-pressed',String(open))
@@ -42,11 +42,11 @@ const TreeWide=(()=>{
  function daysPanel(box,t,at,{pick,shut,calendar}){
   const head=el('header'),tools=el('div','dayTools'),list=el('div','dayList'),line=dated(t),by=new Map();
   head.append(el('h3','',T('daysN',days(t))));if(calendar)head.append(button('line small',T('calendar'),calendar));head.append(button('plain',T('close'),shut));
-  if(own(t))for(const [n,key] of MARKS)if(t.moments.length>=n){const b=button('line small','',()=>Cheer.open(t,T(key)));b.append(el('b','',String(n)));if(line[n-1])b.append(' '+T('inNDays',days(t,line[n-1].at)));tools.append(b)}
-  t.moments.forEach((m,i)=>{if(!m.at)return;const day=new Date(m.at).toDateString();by.set(day,[...(by.get(day)||[]),{m,i}])});
-  for(const rows of [...by.values()].map(l=>l.sort((a,b)=>b.m.at-a.m.at)).sort((a,b)=>b[0].m.at-a[0].m.at)){
-   const h=el('h4','',dayName(rows[0].m.at)),r=el('div','dayRow');h.append(el('small','',String(rows.length)));
-   r.append(...rows.map(({m,i})=>{const b=button('dayShot','',()=>pick(i),LT.line(m)||T('momentNo',i+1)),img=LT.pic(el('img'),m);img.alt='';b.append(img,el('small','',clock(m.at)));b.setAttribute('aria-pressed',String(i===at));return b}));list.append(h,r)
+  if(own(t))for(const [n,key] of MARKS)if(t.moments.length>=n){const b=button('line small','',()=>Cheer.open(t,T(key)));b.append(el('b','',String(n)));if(line[n-1])b.append(' '+T('inNDays',days(t,line[n-1])));tools.append(b)}
+  t.moments.forEach((m,i)=>{const ms=when(t,m);if(!ms)return;const day=new Date(ms).toDateString();by.set(day,[...(by.get(day)||[]),{m,i,ms}])});
+  for(const rows of [...by.values()].map(l=>l.sort((a,b)=>b.ms-a.ms)).sort((a,b)=>b[0].ms-a[0].ms)){
+   const h=el('h4','',dayName(rows[0].ms)),r=el('div','dayRow');h.append(el('small','',String(rows.length)));
+   r.append(...rows.map(({m,i,ms})=>{const b=button('dayShot','',()=>pick(i),LT.line(m)||T('momentNo',i+1)),img=LT.pic(el('img'),m);img.alt='';b.append(img,el('small','',clock(ms)));b.setAttribute('aria-pressed',String(i===at));return b}));list.append(h,r)
   }
   box.replaceChildren(head,...(tools.firstChild?[tools]:[]),list)
  }
@@ -68,9 +68,9 @@ const TreeWide=(()=>{
  // ---------- 그날 도장: 담은 날. 막 담은 순간이면 한 번 쿵 ----------
  const done=new Set(),two=n=>String(n).padStart(2,'0'),short=ms=>{const d=new Date(ms);return String(d.getFullYear()).slice(2)+'.'+two(d.getMonth()+1)+'.'+two(d.getDate())};
  function drawStamp(t,m){
-  stamp.hidden=!(on()&&own(t)&&m.at);if(stamp.hidden)return;
-  const text=LT.list(T('thatDay'),short(m.at)),can=!!t.key;stamp.replaceChildren(el('b','',T('thatDay')),el('span','',short(m.at)));stamp.disabled=!can;stamp.ariaLabel=can?LT.list(text,T('rc_menu')):text;stamp.title=text;
-  if(Date.now()-(m.put||m.at)<20000&&!done.has(m.momentKey)){done.add(m.momentKey);if(!reduced()){stamp.classList.remove('thud');void stamp.offsetWidth;stamp.classList.add('thud')}}
+  const ms=when(t,m);stamp.hidden=!(on()&&own(t)&&ms);if(stamp.hidden)return;
+  const text=LT.list(T('thatDay'),short(ms)),can=!!t.key;{const ink=el('i');ink.append(el('b','',T('thatDay')),el('span','',short(ms)));stamp.replaceChildren(ink)}stamp.disabled=!can;stamp.ariaLabel=can?LT.list(text,T('rc_menu')):text;stamp.title=text;
+  if(Date.now()-(m.put||ms)<20000&&!done.has(m.momentKey)){done.add(m.momentKey);if(!reduced()){stamp.classList.remove('thud');void stamp.offsetWidth;stamp.classList.add('thud')}}
  }
 
  // ---------- 내 트리 · 구경 중, 남의 트리에서 못 하는 일 ----------
@@ -189,16 +189,21 @@ const TreeWide=(()=>{
  }
 
  // ---------- 단추에서 나오는 작은 창의 자리: 단추 아래, 모자라면 위. 재생기는 덮지 않는다 ----------
+ // 자리가 모자라면 단추 여럿인 창은 가로로 눕힌다(flat). 그래도 모자라면 창 안에서 굴린다
  function seat(node,at,middle=false){
-  const r=at.getBoundingClientRect(),s=$('seeStage').getBoundingClientRect(),w=node.offsetWidth,h=node.offsetHeight,gap=8;
+  node.classList.remove('flat');node.style.overflowY='';if(!place(node,at,middle)&&node.id==='momentMenu'){node.classList.add('flat');place(node,at,middle)}
+ }
+ function place(node,at,middle){
+  let whole=true;const r=at.getBoundingClientRect(),s=$('seeStage').getBoundingClientRect(),w=node.offsetWidth,h=node.offsetHeight,gap=8;
   let x=clamp(middle?r.left+r.width/2-w/2:r.left,10,Math.max(10,innerWidth-w-10)),y=r.bottom+gap;node.style.maxHeight='';
   if(y+h>innerHeight-gap){
    const top=s.height&&x<s.right&&r.top>=s.bottom?s.bottom+4:gap,room=r.top-gap-top;
    if(h<=room)y=r.top-gap-h;
-   else if(s.height&&innerWidth-s.right-gap*2>=w){x=Math.max(s.right+gap,Math.min(x,innerWidth-w-gap));y=Math.max(gap,innerHeight-h-gap)}
-   else{const low=innerHeight-r.bottom-gap*2,up=room>=low;node.style.maxHeight=Math.max(88,up?room:low)+'px';node.style.overflowY='auto';y=up?r.top-gap-Math.max(88,room):r.bottom+gap}
+   else if(s.height&&innerWidth-s.right-gap*2>=w){x=Math.max(s.right+gap,Math.min(x,innerWidth-w-gap));y=Math.max(gap,innerHeight-h-gap);if(h>innerHeight-gap*2){node.style.maxHeight=innerHeight-gap*2+'px';node.style.overflowY='auto'}}
+   else{whole=false;const low=innerHeight-r.bottom-gap*2,up=room>=low;node.style.maxHeight=Math.max(88,up?room:low)+'px';node.style.overflowY='auto';y=up?r.top-gap-Math.max(88,room):r.bottom+gap}
   }
-  node.style.left=Math.round(x)+'px';node.style.top=Math.round(y)+'px'
+  if(!node.style.maxHeight&&h>innerHeight-gap*2){node.style.maxHeight=innerHeight-gap*2+'px';node.style.overflowY='auto';y=gap}
+  node.style.left=Math.round(x)+'px';node.style.top=Math.round(y)+'px';return whole
  }
 
  // 트리를 열거나 내용이 바뀔 때

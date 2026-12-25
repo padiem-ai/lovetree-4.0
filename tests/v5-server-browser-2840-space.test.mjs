@@ -4,6 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { startV5Server, SITE, REQUIRE, VIDEO, device, page, launchV5BrowserWithYouTubeFake } from './helpers/v5-server-2840.mjs';
+import { tapTalk } from './helpers/v5-server-2840-tree.mjs';
 
 let chromium, skip = false;
 try {
@@ -263,7 +264,7 @@ test('#3115 유튜브가 아닌 순간: 모든 모양·목록·자세히·공간
     await v.p.waitForTimeout(250);
   };
   const wear = async (v, id) => {
-    await v.p.evaluate((id) => { document.getElementById('seeShape').click(); [...document.querySelectorAll('#shapeMenu button')].find((b) => b.textContent === SHAPES[id].name).click(); }, id);
+    await v.p.evaluate((id) => { document.getElementById('seeShape').click(); [...document.querySelectorAll('#shapeMenu button')].find((b) => b.textContent === SHAPES[id].name || id === 'path' && b.textContent === '감정길').click(); }, id);
     await v.p.waitForFunction((id) => document.getElementById('treeShape').dataset.shape === id, id, { timeout: 6000 });
     await v.p.waitForTimeout(140);
   };
@@ -516,7 +517,7 @@ test('#1846 5.1 댓글 답글·고치기·삭제 되돌리기·차단·신고 �
   const { p } = a;
   await a.go('/v51/tree?t=' + SHARE + '&m=' + MOM);
   await p.waitForFunction(() => typeof TreePage === 'object' && TreePage.tree && TreePage.tree.moments.some((m) => m.momentKey === 'treeb-m1'), null, { timeout: 20000 });
-  await p.locator('#seeTalk').click();
+  await tapTalk(p);
   await p.waitForFunction(() => document.querySelector('#sidePanel .talks') && !document.getElementById('sidePanel').innerText.includes('불러오는 중'), null, { timeout: 15000 });
 
   // 1) 댓글을 쓰고, 답글 쓰기 실패에는 쓰던 글이 남는다.
@@ -606,7 +607,7 @@ test('#1846 5.1 댓글 답글·고치기·삭제 되돌리기·차단·신고 �
   const b = await device(browser, server.origin, { width: 1280, as: 'subject-b' });
   await b.go('/v51/tree?t=' + SHARE + '&m=' + MOM);
   await b.p.waitForFunction(() => typeof TreePage === 'object' && TreePage.tree && TreePage.now?.momentKey === 'treeb-m1', null, { timeout: 20000 });
-  await b.p.locator('#seeTalk').click();
+  await tapTalk(b.p);
   await b.p.waitForFunction(() => {
     const side = document.getElementById('sidePanel');
     return side && side.textContent.includes('가릴 부모') && side.textContent.includes('함께 가릴 답글') && side.textContent.includes('차단할 댓글');
@@ -741,7 +742,7 @@ const safeStage = async (t) => {
 const heldBy = (p, said) => p.waitForFunction((s) => document.getElementById('treeHold')?.textContent.includes(s) && TreePage.tree === null, said, { timeout: 15000 });
 const shownTree = (p, note) => p.waitForFunction((s) => typeof TreePage === 'object' && TreePage.tree && !document.getElementById('treeHold') && document.getElementById('seeLine').textContent === s, note, { timeout: 15000 });
 const openTalks = async (p, tag) => {
-  await p.locator('#seeTalk').click();
+  await tapTalk(p);
   await p.waitForFunction(() => document.getElementById('sidePanel')?.textContent.includes('고친 댓글'), null, { timeout: 15000 });
   const rows = await p.locator('#sidePanel .talks>li').evaluateAll((l) => l.map((e) => [e.classList.contains('talkReply') ? '답글' : '댓글', e.classList.contains('talkDeleted') ? '삭제' : '', e.querySelector('p')?.textContent, /수정됨/.test(e.textContent)]));
   assert.deepEqual(rows, [['댓글', '', '고친 댓글', true], ['댓글', '삭제', '삭제된 댓글이에요.', false], ['답글', '', '삭제된 댓글 아래 답글', false], ['댓글', '', '보이는 부모', false], ['답글', '', '보이는 답글', false]], tag + ': 볼 수 있는 댓글과 답글만');
@@ -823,7 +824,7 @@ test('#3115 댓글에서 차단하면 새 목록이 오기 전에도 그 사람�
   const { server, shareOf, enter } = await safeStage(t);
   await server.communityRepo.unblockOwner({ productId: 'lovetree', blockerSubjectId: 'subject-a', blockedSubjectId: 'subject-c' });
   const dev = await enter(), { p } = dev;
-  await dev.go('/v51/tree?t=' + shareOf('B')); await shownTree(p, '보이는 순간'); await p.locator('#seeTalk').click();
+  await dev.go('/v51/tree?t=' + shareOf('B')); await shownTree(p, '보이는 순간'); await tapTalk(p);
   await p.locator('#sidePanel .talks li', { hasText: '막은 답글' }).waitFor({ timeout: 15000 });
   // 좁은 칸에서도 글이 한 줄을 다 쓰고, 단추는 44px 로 글과 겹치지 않는다.
   for (const width of [360, 768, 1366]) {

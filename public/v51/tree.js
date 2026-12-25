@@ -447,7 +447,7 @@ const TreePage=(()=>{
    $('treeDays').textContent=LT.days(tree.firstSavedAt);if(!mine&&tree.shelf)Words.owner($('treeWho'),tree);else Lovee.name($('treeWho'),tree,mine);   // #3185: 추천 트리 주인은 캐릭터로 — 이름과 얼굴만, 회원 화면으로 이어지지 않는다
    const versus=tree.versus||p?.versus;
    $('treeOutcome').textContent=p?.result?versus?T('friendVsMe',{a:versus,b:p.result}):p.result:'';
-   $('treeSend').hidden=!tree.key&&!(tree.made&&p);$('treeOpen').hidden=!own||!tree.key;if(wide())$('treeOpen').replaceChildren(LT.el('span',tree.open?'':'unseen',T('public')),LT.el('span',tree.open?'unseen':'',T('onlyMe')));else $('treeOpen').textContent=tree.open?T('public'):T('onlyMe');$('treeOpen').setAttribute('aria-pressed',!!tree.open);$('treePlant').hidden=!tree.draft;
+   $('treeSend').hidden=!tree.key&&!(tree.made&&p);$('treeOpen').hidden=!own||!tree.key;$('treeOpen').textContent=tree.open?T('public'):T('onlyMe');$('treeOpen').dataset.other=tree.open?T('onlyMe'):T('public');$('treeOpen').setAttribute('aria-pressed',!!tree.open);$('treePlant').hidden=!tree.draft;
    $('treeAgain').hidden=!Limone.canReplay(p);$('treeAgain').textContent=T(mine?'replayThisPlay':'darePlay');
    // #3034 2)·3): 도전 보내기 단추는 주인에게만(링크는 공유 번호). 공유 번호로 연 놀이 트리는 '이 놀이로 도전하기'.
    $('treeDare').hidden=!Limone.canReplay(p)||!tree.key||!tree.mine;
@@ -1181,7 +1181,7 @@ function commentHeadFor(r){
  // ← → 로 한 순간씩(넓은 화면). 글 쓰는 칸 · 창 · 작은 목록 안에서는 그쪽이 쓴다.
  document.addEventListener('keydown',e=>{
    const d={ArrowRight:1,ArrowLeft:-1}[e.key];if(!d||!wide()||!tree||$('treePage').hidden||e.defaultPrevented||e.ctrlKey||e.metaKey||e.altKey||e.shiftKey||Composer.on||Planting.on||globalThis.Arcade?.on||document.querySelector('dialog[open]')||Detail.open)return;
-   if(e.composedPath().some(x=>x instanceof Element&&x.matches('input,textarea,select,[contenteditable=true],[role=slider],[role=radiogroup],[role=tablist],.odMenu,#shapeMenu,#momentMenu,#atMenu,#film')))return;
+   if(e.composedPath().some(x=>x instanceof Element&&x.matches('input,textarea,select,[contenteditable=true],[role=slider],[role=radiogroup],[role=tablist],.odMenu,#shapeMenu,#momentMenu,#atMenu,#film,#treeShape')))return;      // 모양 안에서는 그 모양의 글쇠가 넘긴다
    e.preventDefault();turnBy(d)
  });
  slim.addEventListener('change',()=>{if(!tree)return;$('seeMenu').hidden=!(ownTree()||slim.matches||wide());$('momentMenu').hidden=true});

@@ -6,6 +6,7 @@ import { startV5Server, SITE, REQUIRE, VIDEO, page, device, launchV5BrowserWithY
 import { listData, mockLists } from './helpers/v51-lists.mjs';
 import { ask, rows, more, audit } from './helpers/v5-aihub-3184.mjs';
 import { split, rank, cut } from '../public/v51/limo-find.mjs';
+import { tapPlay } from './helpers/v5-server-2840-tree.mjs';
 
 let chromium, skip = false;
 try {
@@ -313,14 +314,14 @@ test('#3215 안내: 가만히 두면 돌아다니고, 영상이 나오거나 움
   const seed = await device(browser, server.origin, { width: 1366 }), key = await mine(seed.p, '내 바다', [['파도 하나'], ['파도 둘'], ['파도 셋']]); await seed.ctx.close();
   const walk = async (motion, play) => {
     const d = await device(browser, server.origin, { width: 1366 }), q = d.p; await q.emulateMedia({ reducedMotion: motion }); await up(d, '/v51/tree?t=' + key); await palUp(q); await q.waitForTimeout(700);
-    if (play) { await q.locator('#seePlay').click(); await q.waitForFunction(() => TreePage.playing, null, { timeout: 8000 }); await q.waitForTimeout(1600); }
+    if (play) { await tapPlay(q); await q.waitForFunction(() => TreePage.playing, null, { timeout: 8000 }); await q.waitForTimeout(1600); }
     const places = new Set(); for (let i = 0; i < 34; i++) { places.add(await q.evaluate(() => Pal51.at.slice(0, 2).map(Math.round).join())); await q.waitForTimeout(500); }
     assert.deepEqual(d.errors, []); await d.ctx.close(); return places.size;
   };
   const [free, film, still] = await Promise.all([walk('no-preference', false), walk('no-preference', true), walk('reduce', false)]);
   assert.ok(free >= 2, '가만히 두면 자리를 옮긴다 ' + free); assert.equal(film, 1, '영상이 나올 때는 서 있는다'); assert.equal(still, 1, '움직임을 줄이면 서 있는다');
   // 화면 안내의 어두운 막은 재생기도 덮는다. 여는 동안 영상을 쉬게 했다가 닫으면 잇는다.
-  const d = await device(browser, server.origin, { width: 1366 }), q = d.p; await up(d, '/v51/tree?t=' + key); await palUp(q); await q.locator('#seePlay').click(); await q.waitForFunction(() => TreePage.playing, null, { timeout: 8000 });
+  const d = await device(browser, server.origin, { width: 1366 }), q = d.p; await up(d, '/v51/tree?t=' + key); await palUp(q); await tapPlay(q); await q.waitForFunction(() => TreePage.playing, null, { timeout: 8000 });
   await q.evaluate(() => Guide51.open()); await q.waitForFunction(() => !TreePage.playing, null, { timeout: 4000 }); await q.keyboard.press('Escape'); await q.waitForFunction(() => TreePage.playing, null, { timeout: 6000 });
   // 재생기가 모양 안으로 들어오는 보기에서는 친구가 숨는다.
   for (const s of ['wall', 'index', 'book']) {

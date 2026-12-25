@@ -8,6 +8,7 @@ import { createV5StoryBookService, STORY_LIMITS } from '../server/v5-story-book-
 import { readStoredDocument } from '../server/workspace-service.js';
 import { createMemoryV5StoryBooksRepo } from '../server/testing/memory-v5-story-books-repo.js';
 import { snapshot, clipOf, readSeconds, bytesOf, LIMITS } from '../public/v51/storybook-model.mjs';
+import { tapBook } from './helpers/v5-server-2840-tree.mjs';
 
 let chromium, skip = false;
 try {
@@ -96,7 +97,7 @@ test('#3063 이야기 엮기: 처음에는 메모가 골라져 있지 않고, �
   const { server, browser } = await start(t);
   const dev = await device(browser, server.origin, { width: 1366 }), { p } = dev, sentBodies = posts(p);
   const key = await plant(dev); await openTree(dev, key);
-  await p.locator('#treeBook').focus(); await p.keyboard.press('Enter'); await step(p, '이야기 엮기');
+  await p.locator('#treeCare').focus(); await p.keyboard.press('Enter'); await p.locator('#care .careRow', { hasText: /^이야기책$/ }).focus(); await p.keyboard.press('Enter'); await step(p, '이야기 엮기');
   assert.equal(await p.locator('#storyMake .sbItem').count(), 3);
   assert.equal(await p.locator('#storyMake .sbPick input').count(), 2, '메모가 있는 순간에만 고르는 칸이 있다');
   assert.equal(await p.locator('#storyMake .sbPick input:checked').count(), 0, '처음에는 메모가 하나도 골라져 있지 않다');
@@ -105,10 +106,10 @@ test('#3063 이야기 엮기: 처음에는 메모가 골라져 있지 않고, �
   // Tab 은 창 안에 머문다
   for (let i = 0; i < 14; i += 1) { await p.keyboard.press(i % 5 === 4 ? 'Shift+Tab' : 'Tab'); assert.equal(await p.evaluate(() => document.getElementById('storyMake').contains(document.activeElement)), true, 'Tab ' + i); }
   await p.keyboard.press('Escape');
-  await p.waitForFunction(() => !document.getElementById('storyMake').open && document.activeElement?.id === 'treeBook', null, { timeout: 5000 });
+  await p.waitForFunction(() => !document.getElementById('storyMake').open && document.activeElement?.id === 'treeCare', null, { timeout: 5000 });
 
   // 1) 고르지 않고 보내기
-  await p.locator('#treeBook').click(); await step(p, '이야기 엮기');
+  await tapBook(p); await step(p, '이야기 엮기');
   await foot(p, '미리 보기').click(); await step(p, '받는 사람은 이렇게 봐요');
   let seen = await text(p, '#storyMake');
   assert.match(seen, /링크를 아는 사람은 누구나 볼 수 있어요/); assert.match(seen, /메모는 가지 않아요/); assert.doesNotMatch(seen, /비밀|첫 한마디/);
@@ -123,7 +124,7 @@ test('#3063 이야기 엮기: 처음에는 메모가 골라져 있지 않고, �
   await p.keyboard.press('Escape');
 
   // 2) 하나만 고르기 — 미리 본 것이 그대로 간다
-  await p.locator('#treeBook').click(); await step(p, '이야기 엮기');
+  await tapBook(p); await step(p, '이야기 엮기');
   assert.equal(await p.locator('#storyMake .sbPick input:checked').count(), 0, '다시 열어도 골라져 있지 않다');
   await p.locator('#storyMake .sbPick').nth(1).click();
   assert.match(await text(p, '#storyMake .sbCount'), /메모 1개/);
@@ -154,7 +155,7 @@ test('#3063 이야기 엮기: 순간 · 차례 · 표지를 고르면 미리 본
   const ids = ['aaaaaaaaaa1', 'bbbbbbbbbb2', 'cccccccccc3', 'dddddddddd4', 'eeeeeeeeee5'];
   const moments = ids.map((id, i) => ({ ...base, momentKey: 'story-moment-000' + (i + 1), id, start: 1, hit: 2, end: 30, note: '', memo: '메모-' + (i + 1), videoTitle: '영상 ' + (i + 1), out: i === 4 }));
   const key = await p.evaluate(async (moments) => (await account.save({ name: '고를 트리', skin: 'mind', moments })).key, moments);
-  await openTree(dev, key); await p.locator('#treeBook').click(); await step(p, '이야기 엮기');
+  await openTree(dev, key); await tapBook(p); await step(p, '이야기 엮기');
   const item = (n) => p.locator('#storyMake .sbItem', { hasText: '영상 ' + n }), names = (sel) => p.locator(sel + ' .sbName').allInnerTexts(), count = () => text(p, '#storyMake .sbCount');
   assert.deepEqual(await names('#storyMake .sbItem'), ['영상 1', '영상 2', '영상 3', '영상 4'], '탈락한 순간은 목록에 없다');
   assert.match(await text(p, '#storyMake'), /재생할 수 없다고 표시된 순간 1개는 책에 담기지 않아요/);
@@ -191,7 +192,7 @@ test('#3063 이야기 엮기: 순간 · 차례 · 표지를 고르면 미리 본
   // 표지를 고르기 전에 보낸 책은 전처럼 앞쪽 영상으로 열린다
   const old = await fakeBook(server, 4); await guest.go('/v51/story?b=' + old); await g.locator('#storyRead .srGo').waitFor({ timeout: 20000 });
   assert.deepEqual([await g.locator('#storyRead .srFan img').count(), await g.locator('#storyRead .srFront').count()], [1, 0]);
-  await p.keyboard.press('Escape'); await p.locator('#treeBook').click(); await step(p, '이야기 엮기');
+  await p.keyboard.press('Escape'); await tapBook(p); await step(p, '이야기 엮기');
   await p.locator('#storyMake button', { hasText: '모두 빼기' }).click(); assert.equal(await foot(p, '미리 보기').isDisabled(), true); assert.match(await count(), /하나 이상 골라/);
   await p.locator('#storyMake button', { hasText: '모두 넣기' }).click(); await item(4).locator('.sbMove[aria-label^="맨 앞으로"]').click();
   await p.locator('#storyMake button', { hasText: '트리 차례로' }).click(); assert.deepEqual(await names('#storyMake .sbItem'), ['영상 1', '영상 2', '영상 3', '영상 4']);
@@ -203,7 +204,7 @@ test('#3063 이야기책 보내기: 너무 자주 · 서른 권 · 서버 실패
   const { server, browser } = await start(t, { fail: (path, method) => (method === 'POST' && path === '/api/v5/story-books' ? broken : 0) });
   const dev = await device(browser, server.origin, { width: 390 }), { p } = dev;
   const key = await plant(dev); await openTree(dev, key);
-  const toPreview = async () => { await p.evaluate(() => { document.getElementById('storyMake').close(); }); await p.locator('#treeBook').click(); await step(p, '이야기 엮기'); await foot(p, '미리 보기').click(); await step(p, '받는 사람은 이렇게 봐요'); };
+  const toPreview = async () => { await p.evaluate(() => { document.getElementById('storyMake').close(); }); await tapBook(p); await step(p, '이야기 엮기'); await foot(p, '미리 보기').click(); await step(p, '받는 사람은 이렇게 봐요'); };
   const said = () => text(p, '#storyMake .sbTrouble');
   // 서버 실패 → 다시 시도로 성공
   await toPreview(); broken = 503; await p.locator('#smSend').click(); await p.locator('#storyMake .sbTrouble').waitFor();
@@ -249,7 +250,7 @@ test('#3063 받은 이야기책: 손님도 열고, 신고할 수 있고, 삭제�
   // 보낸 책 목록: 물러서면 그대로, 삭제하면 링크가 열리지 않는다
   await server.storyRepo.setHidden({ productId: 'lovetree', bookId: hidden, hidden: true, at: CLOCK });
   const key = await plant(owner), w = owner.p; await openTree(owner, key);
-  await w.locator('#treeBook').click(); await step(w, '이야기 엮기'); await foot(w, '보낸 이야기책').click(); await w.locator('.sbSent').first().waitFor();
+  await tapBook(w); await step(w, '이야기 엮기'); await foot(w, '보낸 이야기책').click(); await w.locator('.sbSent').first().waitFor();
   const mine = w.locator('.sbSent', { hasText: '받은 책' });
   assert.match(await w.locator('.sbSent', { hasText: '책 8' }).innerText(), /운영센터에서 가린 책/); assert.match(await text(w, '#storyMake'), /삭제하면 이미 보낸 링크도 열리지 않아요/);
   await mine.locator('button', { hasText: '열어 보기' }).click(); await w.locator('#storyRead[data-kind=mine] .srGo').waitFor(); await w.keyboard.press('Escape');
@@ -363,8 +364,8 @@ test('#3063 이야기책 화면: 360·390·768·1366, 밝고 어두운 화면에
     for (const theme of ['dark', 'light']) {
       const tag = width + ' ' + theme; await p.evaluate((theme) => { document.documentElement.dataset.theme = theme; }, theme);
       if (shots) await p.screenshot({ path: shots + '/' + width + '-' + theme + '-tree.png' });
-      const go = await p.locator('#treeBook').boundingBox(); assert.ok(go && go.width >= 44 && go.height >= 44 && go.x >= 0 && go.x + go.width <= width, tag + ' 들어가는 단추 ' + JSON.stringify(go));
-      await p.locator('#treeBook').click(); await step(p, '이야기 엮기'); await look('#storyMake', tag + ' pick');
+      const go = await p.locator(width > 760 ? '#treeCare' : '#treeBook').evaluate((e) => { const r = e.getBoundingClientRect(), s = getComputedStyle(e, '::after'), n = (v) => (s.content === 'none' ? 0 : parseFloat(v) || 0); return { x: r.left + n(s.left), width: r.width - n(s.left) - n(s.right), height: r.height - n(s.top) - n(s.bottom) }; }); assert.ok(go.width >= 44 && go.height >= 44 && go.x >= 0 && go.x + go.width <= width, tag + ' 들어가는 단추 ' + JSON.stringify(go));
+      await tapBook(p); await step(p, '이야기 엮기'); await look('#storyMake', tag + ' pick');
       await p.locator('.sbPick').first().click(); await p.locator('.sbCoverGo').first().click(); await p.locator('.sbUse').last().click(); await look('#storyMake', tag + ' picked'); await foot(p, '미리 보기').click(); await step(p, '받는 사람은 이렇게 봐요'); await look('#storyMake', tag + ' preview');
       await foot(p, '다시 고르기').click(); await step(p, '이야기 엮기'); await foot(p, '보낸 이야기책').click(); await p.locator('.sbSent').first().waitFor(); await look('#storyMake', tag + ' sent');
       await p.keyboard.press('Escape');

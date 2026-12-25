@@ -8,6 +8,7 @@ import vm from 'node:vm';
 import { startV5Server, ROOT, SITE, VIDEO, REQUIRE, page, nick, device, LANGS5, hangulLeft, langPage, MOMENTS, saveTree, openTree, tightOn, PLAY7, arcade, playMe, skipTour, arcadeAudit, F_MOMENTS, fOpenTree, fGuest, heroGuest, heroHead, V4, shapeAudit, V15, shapeAudit15, cupAudit, auditHitOwners , launchV5BrowserWithYouTubeFake } from './helpers/v5-server-2840.mjs';
 import { validateState } from '../public/v41/domain.mjs';
 import { chromium, skip, launchBrowser } from './helpers/v5-server-2840-browser.mjs';
+import { tapTalk } from './helpers/v5-server-2840-tree.mjs';
 
 test('#3000 언어 잇기: 4.1 에서 고른 언어(lt41.lang)를 v5 가 따르고, v5 에서 고르면 4.1 저장값도 바뀌며, 4.1 링크는 ?lang 을 단다', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
   const server = await startV5Server({ root: SITE });
@@ -310,11 +311,11 @@ async function hitAuditScreens(browser, server, width, themes) {
     await run(p, tag + ' shape-menu', { within: '#shapeMenu' });
     await p.locator('#seeShape').click();
     await p.waitForTimeout(200);
-    await p.locator('#seeTalk').click();
+    await tapTalk(p);
     await p.waitForFunction(() => !document.getElementById('sidePanel').hidden, null, { timeout: 8000 });
     await p.waitForTimeout(700);
     await run(p, tag + ' talk-panel', { within: '#sidePanel' });
-    await p.locator('#seeTalk').click();
+    await tapTalk(p);
     await p.waitForTimeout(300);
     await p.locator('#say [data-strip=memo]').click();
     await p.waitForTimeout(500);
