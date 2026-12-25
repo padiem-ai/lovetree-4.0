@@ -121,7 +121,7 @@ hooks.remakeFrom=r=>{const base=r.pack.p||r.pack.from;void remake({base,rows:r.p
 // 다른 기기에서 한 판: 장면 번호(data.rows)로 그때의 순간을 되살린다. 장면 자료가 아직 없으면 이름만 맞춘다.
 hooks.restore=play=>{
  const p=by.get(play.game);if(!p)return null;const kept=rowsOf(p.p),ks=(Array.isArray(play.data?.rows)?play.data.rows:[]).filter(i=>kept[i]),list=ks.length?ks.map(i=>kept[i]):kept.length?kept:[{...p.pic,start:0,hit:0,end:1,note:''}];
- return {kind:'play',name:full(p),skin:'play',characterId:LEMONS[PAL[p.g][0]],moments:list.map(m=>({momentKey:newKey(),id:m.id,start:m.start,hit:m.hit,end:m.end,whole:false,out:false,note:m.note||'',memo:'',shape:m.shape||'하트',vertical:false,videoTitle:m.videoTitle||''})),looks:{},loose:[],
+ return {kind:'play',name:full(p),skin:'play',characterId:LEMONS[PAL[p.g][0]],moments:list.map(m=>({momentKey:newKey(),id:m.id,start:m.start,hit:m.hit,end:m.end,whole:false,out:false,note:m.note||'',memo:'',shape:m.shape||'',vertical:false,videoTitle:m.videoTitle||''})),looks:{},loose:[],
   play:{id:p.g,name:full(p),pack:p.p,version:Number.isInteger(play.version)?play.version:1,mode:play.mode||'solo',turns:Array.isArray(play.turns)?play.turns:[],score:Number.isInteger(play.score)?play.score:0,result:play.result||'',big:Number.isInteger(play.big)&&play.big<list.length?play.big:null,custom:false,...(play.data?{data:play.data}:{})},
   dare:'',versus:'',clientKey:play.clientKey,playId:play.playId||'',createdAt:play.createdAt||'',draft:true,made:true,mine:true,key:'',who:''}
 };
@@ -156,10 +156,10 @@ function chat(p,play){
 async function told(p){
  if(!['laugh','cup','v'].includes(p.g))return '';
  const r=await account.playCounts({pack:p.p});if(!r||!(r.people>=5))return '';const pct=n=>Math.round(n/r.people*100);
- if(p.g==='v')return T('pk_told.v',{n:r.people,a:pct(r.all||0)});
+ if(p.g==='v')return T('pk_told.v',pct(r.all||0));
  const top=r.top;if(top)await data();const m=top&&rowsOf(p.p)[top.row];
- if(p.g==='cup')return m?T('pk_told.cup',{n:r.people,x:m.note,a:pct(top.people)}):'';
- return T('pk_told.laugh',{n:r.people,a:pct(r.held||0)})+(m&&!p.pool?' '+T('pk_told.laughAt',top.row+1):'')
+ if(p.g==='cup')return m?T('pk_told.cup',{x:m.note,a:pct(top.people)}):'';
+ return LT.list(T('pk_told.laugh',pct(r.held||0)),m&&!p.pool?T('pk_told.laughAt',top.row+1):'')
 }
 let turn=0;
 function end(tree){
@@ -168,12 +168,16 @@ function end(tree){
  const sign=[p.p,play.result,tree.key||tree.clientKey||''].join('|');if(box?.dataset.k===sign)return;box?.remove();
  const mark=++turn,{el,button}=LT;box=el('section');box.id='packEnd';box.dataset.k=sign;box.setAttribute('aria-label',T('pk_next'));document.getElementById('treePage').append(box);
  const pal=el('p','pkPal'),face=el('img'),say=el('p','pkTold');face.src=LT.lemon(PAL[p.g][1]);face.alt='';{const won=versus(p,play,tree);pal.append(face,el('b','',T(PAL[p.g][2])),el('span','',won||chat(p,play)));if(won)pal.append(button('pkBack',T('pk_giveBack'),()=>document.getElementById('treeSend').click()))}say.hidden=true;say.setAttribute('role','status');
- // 다음 놀이: 같은 사람의 다른 놀이 셋, 이어서 같은 놀이의 다음 편
- const same=PACKS.filter(x=>x.g!==p.g&&x.by===p.by&&p.by in WHO),list=[...same.slice(0,3),...kin(p).filter(x=>!same.includes(x))].slice(0,8);
- const h=el('header'),rail=el('div','pkRail');h.append(el('h3','',T('pk_next')),button('line small',T('pk_seeAll'),()=>lobby(p.g)));
- const make=button('line pkRemake',T('rm_go2'),()=>{const kept=(play.data?.rows||[]),all=rowsOf(p.p);void remake({base:p.p,rows:(p.g==='cup'||p.pool)&&all.length&&kept.length?kept.map(i=>all[i]).filter(Boolean):null})});
- rail.append(...list.map(x=>{const b=button('pkNext','',()=>hello(x.p)),s=el('span','pkPic'),im=el('img');im.src=src(x.pic);im.alt='';im.loading='lazy';s.append(im);b.dataset.p=x.p;b.append(s,el('b','',titleOf(x)),el('small','',gameName(x.g)));return b}));
- box.append(pal,say,make,h,rail);
+ // 그 무대에 붙는 말 셋: 편의 자료에 적힌 말이고 사람이 쓴 댓글이 아니다. 친구 얼굴과 함께 보인다.
+ const talks=el('div','pkTalk'),no=PACKS.indexOf(p),speak=()=>{
+  const seen=new Set(),all=rowsOf(p.p),said=(p.g==='cup'?tree.moments:all).map(m=>all.find(x=>x.id===m.id&&Math.abs(x.start-m.start)<1)).filter(m=>m?.talk&&!seen.has(m.id)&&seen.add(m.id)).slice(0,3);
+  talks.replaceChildren(...said.map((m,i)=>{const row=el('p'),f=el('img');f.src=LT.lemon(['wave','phones','rewind','glasses','sleep'][(i+no)%5]);f.alt='';row.append(f,el('span','',m.talk),...(p.g==='yeo'?[]:[el('small','',m.note)]));return row}));talks.hidden=!said.length};
+ speak();if(!rows)void data().then(()=>{if(mark===turn)speak()}).catch(()=>{});
+ // 다음 놀이: 같은 사람과 그 멤버의 것 셋, 이어서 같은 놀이의 다음 편
+ const w=who(p),same=PACKS.filter(x=>x.p!==p.p&&(x.by===p.by||who(x)?.of===p.by||w?.of&&(x.by===w.of||who(x)?.of===w.of&&x.g===p.g))),list=[...same.slice(0,3),...PACKS.filter(x=>x.p!==p.p&&x.g===p.g&&!same.includes(x)&&kindOf(x)===kindOf(p)).sort((x,y)=>(PACKS.indexOf(x)<no)-(PACKS.indexOf(y)<no))].slice(0,8);
+ const h=el('header'),rail=el('div','pkRail');h.append(el('h3','',T('pk_next')),button('',T('pk_seeAll')+' ›',()=>lobby(p.g)));
+ rail.append(...list.map(x=>{const b=button('pkNext','',()=>sixteen(x)?hello(x.p):void start(x.p)),s=el('span','pkPic'),im=el('img');im.src=src(x.pic);im.alt='';im.loading='lazy';s.append(im);b.dataset.p=x.p;b.append(s,el('b','',titleOf(x)),el('small','',gameName(x.g)));return b}));
+ box.append(pal,talks,say,h,rail);void import('./plays.js').then(m=>{if(box.isConnected)m.rail(rail)}).catch(()=>{});
  told(p).then(t=>{if(mark===turn&&t){say.textContent=t;say.hidden=false}}).catch(()=>{})      // 못 읽으면 적지 않는다
 }
 // ---------- 친구들이 해 봤어요: 내가 보낸 놀이를 받아서 한 사람들의 수(놀이 메뉴의 줄) ----------
@@ -194,7 +198,13 @@ async function echo(){
 // ---------- 순위의 [놀이] 칸 ----------
 async function ranked(){await count(true);return PACKS.filter(did).sort((a,b)=>did(b)-did(a)||PACKS.indexOf(a)-PACKS.indexOf(b)).map(p=>({play:p.p,name:full(p),sub:size(p),score:did(p),pic:p.pic}))}
 
-globalThis.Packs51={has,route,echo,link,lobby,hello,start,end,ranked,src,prepare:async g=>{if(by.has(g))await data().catch(()=>{})},
+// 끝 화면의 [내가 직접 만들어 보기]: 편으로 한 판과 직접 만든 놀이에서
+const baseOf=t=>by.get(t?.play?.pack)||(t?.play?.byHand?by.get(t.play.from):null),can=t=>ko()&&!!baseOf(t);
+function make(t){
+ if(!can(t))return false;const p=baseOf(t),kept=t.play.data?.rows||[],all=rowsOf(p.p);
+ void remake({base:p.p,name:t.play.byHand?t.name:'',rows:t.play.byHand?t.moments:(p.g==='cup'||p.pool)&&all.length&&kept.length?kept.map(i=>all[i]).filter(Boolean):null});return true
+}
+globalThis.Packs51={has,can,make,rows:id=>rowsOf(id),route,echo,link,lobby,hello,start,end,ranked,src,prepare:async g=>{if(by.has(g))await data().catch(()=>{})},
  // 공유 그림에 쓸 것: 그 순간의 장면(어느 그림이 가까운지)과 이름
  art:async tree=>{const p=by.get(tree?.play?.pack);if(!p||!ko()||!tree.play.result||!['laugh','cup','v'].includes(p.g))return null;await data().catch(()=>{});
   return {game:p.g,by:titleOf(p),play:tree.play,moments:tree.moments.map(m=>({...m,still:rowsOf(p.p).find(x=>x.id===m.id&&Math.abs(x.start-m.start)<1)?.still||0}))}},

@@ -5,6 +5,7 @@ import {MENU,catalog,menuName,descOf} from './arcade.js';
 import './shapes.js';
 import {mountBoxes} from './plays51.js';
 import {mountWho} from './packs.js';
+import './result51.js';      // 놀이의 끝 화면
 import './data51.js';      // #3194: 추천 트리 46 — 대문이 트리를 정하기 전에 data51 이 옛 11 자리에 새 35 를 더한다
 import './door.js';
 // 놀이 화면(/v51/play)의 코드와 모양은 그 화면을 처음 열 때만 받는다. 첫 화면이 받는 파일은 늘지 않는다.

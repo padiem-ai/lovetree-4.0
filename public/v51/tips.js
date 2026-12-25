@@ -101,19 +101,19 @@ export const Walk = (() => {
     off?.(); const n = rows[at][0](), gone = () => stop(); n.addEventListener('click', gone, { once: true }); off = () => n.removeEventListener('click', gone);
     say.querySelector('p').textContent = rows[at][1]; say.querySelector('.nx').textContent = T(at < rows.length - 1 ? 'gd_next1' : 'gp_ok'); say.querySelector('.sk').hidden = at === rows.length - 1; put();
   }
-  function run(key, list) {
+  function run(key, list, who = '') {
     if (all() || readLocal('walk.' + key) === '1') return false; const ok = list.filter(([f]) => seen(f())); if (!ok.length) return false;
     stop(); storeLocal('walk.' + key, '1'); rows = ok; at = 0; path = LT.here(); host = el('div', 'ltWalk'); const r = host.attachShadow({ mode: 'open' });
     r.innerHTML = '<style>' + CSS + '</style><i class="ring"></i><div class="say" role="status"><img alt=""><div class="b"><p></p><div class="f"><button type="button" class="sk"></button><button type="button" class="nx"></button></div></div></div>';
-    ring = r.querySelector('.ring'); say = r.querySelector('.say'); r.querySelector('img').src = LT.lemon(Brand.now); r.querySelector('.sk').textContent = T('gd_skip'); for (const e of ['pointerdown', 'click']) r.addEventListener(e, (v) => v.stopPropagation()); r.querySelector('.sk').onclick = stop; r.querySelector('.nx').onclick = () => step(1);
+    ring = r.querySelector('.ring'); say = r.querySelector('.say'); r.querySelector('img').src = LT.lemon(who || Brand.now); r.querySelector('.sk').textContent = T('gd_skip'); for (const e of ['pointerdown', 'click']) r.addEventListener(e, (v) => v.stopPropagation()); r.querySelector('.sk').onclick = stop; r.querySelector('.nx').onclick = () => step(1);
     document.body.append(host); step(0); timer = setInterval(put, 250); return true;
   }
   return { run, stop, get on() { return !!host; } };
 })();
-// 놀이를 처음 끝냈을 때: 심기 · 보내기 · 다시 하기 셋. 가만히 있을 때 한 번만 나온다.
+// 놀이를 처음 끝냈을 때: 직접 만들기 · 보내기 · 다른 모습 셋(디자인 packs.js 의 playEnd). 그 놀이의 친구가 말한다. 가만히 있을 때 한 번만 나온다.
 let still = 0;
 const first = setInterval(() => {
-  if (all() || readLocal('walk.result') === '1') { clearInterval(first); return; }
+  if (all() || readLocal('walk.playEnd') === '1') { clearInterval(first); return; }
   const a = document.activeElement, calm = LT.here().split('?')[0] === '/result' && on('treePage') && !!TreePage.tree && !talking() && !TreePage.playing && !(a && a.matches('input,textarea,[contenteditable=true]'));
-  still = calm ? still + 1 : 0; if (still >= 4) Walk.run('result', [[() => $('treePlant'), T('gd_rPlant')], [() => $('treeSend'), T('gd_send')], [() => $('treeAgain'), T('gd_rAgain')]]);
+  still = calm ? still + 1 : 0; if (still >= 4) Walk.run('playEnd', Lang.now === 'ko' ? [[() => $('treeMake'), T('re_walkMake')], [() => $('treeSend'), T('re_walkSend')], [() => $('seeShape'), T('re_walkShape')]] : [[() => $('treePlant'), T('gd_rPlant')], [() => $('treeSend'), T('gd_send')], [() => $('treeAgain'), T('gd_rAgain')]], globalThis.Result51?.friend());
 }, 500);
