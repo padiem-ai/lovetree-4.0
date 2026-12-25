@@ -381,17 +381,25 @@ test('v5 화면 시험 묶음 스물: 워크플로는 묶음 번호만 넘기고
   }
   assert.throws(() => batchFiles(0), /묶음 번호/);
   assert.throws(() => batchFiles(jobs.length + 1), /묶음 번호/);
-  // 표: 파일마다 한 줄, 이름순. 저장소에 없는 파일의 줄은 두지 않는다. 표에 적은 파일의 묶음은 적힌 그대로다.
+  // 표: 파일마다 한 줄, 이름순. 저장소에 없는 파일의 줄은 두지 않는다. 표에 적은 파일은 적힌 묶음에서 적힌 차례로 돈다.
   const raw = read(TABLE_PATH).replace(/\r\n/g, '\n').split('\n');
   const listed = Object.keys(table.files);
   assert.deepEqual(listed, listed.slice().sort(), '표는 이름순이다 — 줄은 끝이 아니라 이름순 자리에 넣는다');
   assert.deepEqual(plan.stale, [], '표에만 있고 저장소에 없는 시험 파일 — 그 줄을 삭제한다');
   for (const file of listed) {
     const row = table.files[file];
-    assert.equal(raw.filter(line => /^    "tests\/[^"]+": \{ "batch": \d+, "seconds": \d+ \},?$/.test(line) && line.includes('"' + file + '"')).length, 1, file + ': 한 줄');
+    assert.equal(raw.filter(line => /^    "tests\/[^"]+": \{ "batch": \d+, "order": \d+, "seconds": \d+ \},?$/.test(line) && line.includes('"' + file + '"')).length, 1, file + ': 한 줄');
     assert.ok(Number.isInteger(row.batch) && row.batch >= 1 && row.batch <= table.batches, file + ': 묶음 번호');
+    assert.ok(Number.isInteger(row.order) && row.order >= 1, file + ': 묶음 안의 차례');
     assert.ok(Number.isInteger(row.seconds) && row.seconds > 0, file + ': 잰 초');
     assert.ok(plan.batches[row.batch - 1].includes(file), file + ': 적힌 묶음에서 돈다');
+  }
+  // 묶음 안의 차례는 1부터 빠짐없이 적고, 묶음은 그 차례대로 돈다(표에 없는 새 파일은 그 뒤다).
+  for (let index = 0; index < table.batches; index += 1) {
+    const inBatch = listed.filter(file => table.files[file].batch === index + 1).sort((a, b) => table.files[a].order - table.files[b].order);
+    assert.deepEqual(inBatch.map(file => table.files[file].order), inBatch.map((_, i) => i + 1), '묶음 ' + (index + 1) + ' 의 차례');
+    assert.deepEqual(plan.batches[index].filter(file => table.files[file]), inBatch, '묶음 ' + (index + 1) + ' 은 적힌 차례로 돈다');
+    assert.deepEqual(plan.batches[index].slice(inBatch.length), plan.batches[index].filter(file => !table.files[file]), '묶음 ' + (index + 1) + ': 새 파일은 맨 뒤');
   }
   // 표에 적은 파일만으로는 어느 묶음도 4분을 넘지 않는다(잰 초의 합). 새 파일이 들어와 넘으면 검사 요약이 알린다.
   for (let index = 0; index < table.batches; index += 1) {
@@ -429,6 +437,13 @@ test('v5 화면 시험 묶음: 표에 없는 새 시험 파일은 아무것도 �
   // 받은 차례가 달라도, 같은 이름이 두 번 와도 답이 같다 — 잡마다 따로 셈해도 같은 묶음이 나온다.
   const shuffled = ['tests/new-4.test.mjs', 'tests/c.test.mjs', 'tests/new-2.test.mjs', 'tests/a.test.mjs', 'tests/new-1.test.mjs', 'tests/b.test.mjs', 'tests/new-3.test.mjs', 'tests/new-1.test.mjs'];
   assert.deepEqual(planBatches(table, shuffled), many);
+  // 표에 차례(order)를 적으면 그 차례로 돈다. 새 파일은 그 묶음의 맨 뒤다. 차례가 없는 줄은 차례가 있는 줄 뒤에 이름순으로 온다.
+  const ordered = { batches: 1, files: {
+    'tests/a.test.mjs': { batch: 1, order: 3, seconds: 10 }, 'tests/b.test.mjs': { batch: 1, order: 1, seconds: 10 },
+    'tests/c.test.mjs': { batch: 1, order: 2, seconds: 10 }, 'tests/e.test.mjs': { batch: 1, seconds: 10 }, 'tests/d.test.mjs': { batch: 1, seconds: 10 }
+  } };
+  assert.deepEqual(planBatches(ordered, ['tests/a.test.mjs', 'tests/b.test.mjs', 'tests/c.test.mjs', 'tests/d.test.mjs', 'tests/e.test.mjs', 'tests/0-new.test.mjs']).batches,
+    [['tests/b.test.mjs', 'tests/c.test.mjs', 'tests/a.test.mjs', 'tests/d.test.mjs', 'tests/e.test.mjs', 'tests/0-new.test.mjs']]);
   // 무게가 같으면 번호가 작은 묶음이다.
   const even = { batches: 3, files: { 'tests/a.test.mjs': { batch: 1, seconds: 40 }, 'tests/b.test.mjs': { batch: 2, seconds: 40 }, 'tests/c.test.mjs': { batch: 3, seconds: 40 } } };
   assert.deepEqual(planBatches(even, [...listed, 'tests/new-1.test.mjs']).batches[0], ['tests/a.test.mjs', 'tests/new-1.test.mjs']);
@@ -436,6 +451,7 @@ test('v5 화면 시험 묶음: 표에 없는 새 시험 파일은 아무것도 �
   assert.throws(() => planBatches({ files: {} }, listed), /묶음 수/);
   assert.throws(() => planBatches({ batches: 3, files: { 'tests/a.test.mjs': { batch: 4, seconds: 1 } } }, listed), /표의 줄/);
   assert.throws(() => planBatches({ batches: 3, files: { 'tests/a.test.mjs': { batch: 1 } } }, listed), /표의 줄/);
+  assert.throws(() => planBatches({ batches: 3, files: { 'tests/a.test.mjs': { batch: 1, order: 0, seconds: 1 } } }, listed), /표의 줄/);
 });
 
 test('v5 화면 시험 묶음: 4분을 넘으면 검사 요약에 알리고, 넘지 않으면 걸린 시간만 적는다. 묶음이 비면 시험 명령 전에 멈춘다', () => {

@@ -4,9 +4,9 @@
 //   node tools/ci/v5-batches.mjs <번호>            그 묶음이 돌릴 시험 파일(한 줄, 띄어 적음)
 //   node tools/ci/v5-batches.mjs took <번호> <초>   걸린 시간을 검사 요약에 적는다. 4분을 넘으면 알린다(한도 5분은 워크플로에 그대로 있다)
 //   node tools/ci/v5-batches.mjs list              묶음마다 파일과 어림 초(표를 손볼 때 본다)
-// 표(tools/ci/v5-batches.json): 파일마다 한 줄, 이름순. batch 는 묶음 번호, seconds 는 CI 에서 잰 그 파일의 시험 시간(초).
-//   · 표에 있는 파일은 적힌 묶음에서 돈다.
-//   · 표에 없는 파일(새 시험)은 이름순으로 하나씩, 그때 가장 가벼운 묶음에 넣는다.
+// 표(tools/ci/v5-batches.json): 파일마다 한 줄, 이름순. batch 는 묶음 번호, order 는 그 묶음 안에서 도는 차례, seconds 는 CI 에서 잰 그 파일의 시험 시간(초).
+//   · 표에 있는 파일은 적힌 묶음에서 적힌 차례로 돈다(차례가 없거나 같으면 이름순).
+//   · 표에 없는 파일(새 시험)은 이름순으로 하나씩, 그때 가장 가벼운 묶음의 맨 뒤에 넣는다.
 //     묶음의 무게 = 표의 초를 더한 값 + 이미 넣은 새 파일마다 NEW_FILE_SECONDS. 무게가 같으면 번호가 작은 묶음이다.
 //   · 입력은 표와 시험 폴더의 파일 이름뿐이라, 같은 커밋에서는 어느 잡이 계산해도 같은 답이 나온다.
 import { readFileSync, readdirSync, appendFileSync } from 'node:fs';
@@ -32,7 +32,7 @@ export function testFiles(root = ROOT) {
 
 /**
  * 표와 지금 있는 시험 파일로 묶음을 정한다.
- * batches: 묶음마다의 파일(이름순), loads: 묶음마다의 어림 초, fresh: 표에 없는 파일, stale: 표에만 있고 저장소에 없는 파일.
+ * batches: 묶음마다의 파일(도는 차례), loads: 묶음마다의 어림 초, fresh: 표에 없는 파일, stale: 표에만 있고 저장소에 없는 파일.
  */
 export function planBatches(table, files) {
   const count = table?.batches;
@@ -45,18 +45,22 @@ export function planBatches(table, files) {
   for (const file of present) {
     const row = rows[file];
     if (!row) { fresh.push(file); continue; }
-    if (!Number.isInteger(row.batch) || row.batch < 1 || row.batch > count || !(row.seconds >= 0))
+    if (!Number.isInteger(row.batch) || row.batch < 1 || row.batch > count || !(row.seconds >= 0)
+      || (row.order !== undefined && !(Number.isInteger(row.order) && row.order >= 1)))
       throw new Error('표의 줄을 읽지 못했다: ' + file);
     batches[row.batch - 1].push(file);
     loads[row.batch - 1] += row.seconds;
   }
+  // 표에 있는 파일은 적힌 차례로 돈다. 차례가 없는 줄은 차례가 있는 줄 뒤에 오고, 차례가 같으면 이름순이다(present 가 이름순이라 그대로 남는다).
+  const turn = file => rows[file].order ?? Number.MAX_SAFE_INTEGER;
+  for (const list of batches) list.sort((a, b) => turn(a) - turn(b));
+  // 새 파일은 이름순으로 하나씩, 그때 가장 가벼운 묶음의 맨 뒤에 넣는다.
   for (const file of fresh) {
     let pick = 0;
     for (let index = 1; index < count; index += 1) if (loads[index] < loads[pick]) pick = index;
     batches[pick].push(file);
     loads[pick] += NEW_FILE_SECONDS;
   }
-  for (const list of batches) list.sort();
   const here = new Set(present);
   return { batches, loads, fresh, stale: Object.keys(rows).filter(file => !here.has(file)).sort() };
 }
