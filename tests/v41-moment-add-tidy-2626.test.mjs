@@ -572,7 +572,9 @@ test('#2788 자세한 추가 저장: 모아둔 순간은 이어짐 이유 없이
     const inSaved = await waitStored(() => state.stored.trees.find((tree) => tree.id === inbox.id)?.moments.find((m) => m.title === '모아둔 시험 순간'));
     // 가끔 여기서 떨어졌는데 까닭을 아직 찾지 못했다. 다음에 떨어지면 그 순간이 어디에 저장됐는지(다른 트리인지, 아예 없는지) 실패 글에 남긴다.
     const landed = state.stored.trees.filter((tree) => tree.moments.some((m) => m.title === '모아둔 시험 순간')).map((tree) => (tree.inbox ? '모아둔 순간' : tree.title));
-    assert.ok(inSaved, '모아둔 순간에 저장된다 — 그 순간이 저장된 곳: ' + JSON.stringify(landed) + ', 저장 판 ' + state.revision);
+    // 화면 쪽: 화면이 가진 트리마다의 순간 제목, 계정 확인 표시, 폼의 오류 줄. 서버 쪽: 받은 저장 요청마다의 기대 판과 올린 트리.
+    const seen = inSaved ? null : await page.evaluate(() => ({ trees: (window.LT41?.trees || []).map((tree) => [tree.inbox ? '모아둔 순간' : tree.title, tree.moments.map((m) => m.title)]), synced: document.documentElement.dataset.ltMemberSynced || '', failed: document.documentElement.dataset.ltMemberFailed || '', error: document.getElementById('form-error')?.textContent || '', open: document.getElementById('write-panel')?.open === true })).catch((error) => ({ error: String(error) }));
+    assert.ok(inSaved, '모아둔 순간에 저장된다 — 서버에 저장된 곳: ' + JSON.stringify(landed) + ', 저장 판 ' + state.revision + ', 받은 저장 요청: ' + JSON.stringify(state.puts.map((body) => [body.expectedRevision, (body.trees?.upsert || []).map((tree) => tree.title)])) + ', 화면: ' + JSON.stringify(seen) + ', 화면 오류: ' + JSON.stringify(errors));
     assert.equal(inSaved.parentId, inboxLast, '쉬운 추가처럼 모아둔 순간의 가장 최근 순간 뒤');
     assert.equal(inSaved.relation || '', '', '이어짐 이유 없이 저장된다');
     const before = state.stored.trees.length;
