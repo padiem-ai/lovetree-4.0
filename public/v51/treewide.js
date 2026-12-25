@@ -194,7 +194,13 @@ const TreeWide=(()=>{
  // ---------- 단추에서 나오는 작은 창의 자리: 단추 아래, 모자라면 위. 재생기는 덮지 않는다 ----------
  // 자리가 모자라면 단추 여럿인 창은 가로로 눕힌다(flat). 그래도 모자라면 창 안에서 굴린다
  function seat(node,at,middle=false){
-  node.classList.remove('flat');node.style.overflowY='';if(!place(node,at,middle)&&node.id==='momentMenu'){node.classList.add('flat');place(node,at,middle)}
+  node.classList.remove('flat');node.style.overflowY=node.style.maxWidth='';node.style.removeProperty('--room');if(!place(node,at,middle)&&node.id==='momentMenu'){node.classList.add('flat');place(node,at,middle)}
+  // 재생기 옆 칸의 단추에서 나온 창이 재생기에 걸치면, 모양 고르기 창처럼 그 칸의 폭 안으로 줄여 다시 놓는다
+  const s=$('seeStage').getBoundingClientRect(),r=at.getBoundingClientRect(),n=node.getBoundingClientRect();
+  if(!s.height||r.left<s.right||!(n.left<s.right&&n.right>s.left&&n.top<s.bottom&&n.bottom>s.top))return;
+  const left=s.right+6,room=innerWidth-10-left,c=getComputedStyle(node);
+  node.style.maxWidth=room+'px';node.style.setProperty('--room',room-parseFloat(c.paddingLeft)-parseFloat(c.paddingRight)+'px');place(node,at,middle);
+  node.style.left=Math.round(Math.max(left,Math.min(parseFloat(node.style.left),innerWidth-10-node.offsetWidth)))+'px'
  }
  function place(node,at,middle){
   let whole=true;const r=at.getBoundingClientRect(),s=$('seeStage').getBoundingClientRect(),w=node.offsetWidth,h=node.offsetHeight,gap=8;

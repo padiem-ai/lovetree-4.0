@@ -106,13 +106,19 @@ test('#3213 38: 느낌 하나만 이어 보기 · 느낌의 차례는 저장되�
   await pickMore(p, '목록에 담기'); await p.locator('#plBox[open]').waitFor(); await p.keyboard.press('Escape'); assert.deepEqual(dev.errors, []);
 });
 
-test('#3213 40 · 폭: 모양 고르기 창은 단추 아래 오른쪽에 붙고 재생기를 덮지 않는다 · 760 이하는 그대로 · 폭이 바뀌어도 자리가 돌아온다', SKIP(120000), async (t) => {
+test('#3213 40 · 폭: 모양 고르기 창은 단추 아래 오른쪽에 붙고, 차례 창과 함께 재생기를 덮지 않는다 · 760 이하는 그대로 · 폭이 바뀌어도 자리가 돌아온다', SKIP(120000), async (t) => {
   const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev; await dev.go('/v51/'); const key = await save(dev);
-  for (const [w, h] of [[1366, 900], [1024, 768], [768, 1024], [1920, 1080], [844, 390]]) {
+  // 단추에서 나온 창이 재생기에 걸치는지, 화면 밖으로 나가는지
+  const pop = () => p.evaluate(() => { const a = document.querySelector('.odMenu').getBoundingClientRect(), s = document.getElementById('seeStage').getBoundingClientRect(); return { film: a.left < s.right && a.right > s.left && a.top < s.bottom && a.bottom > s.top, inside: a.left >= 0 && a.top >= 0 && a.right <= innerWidth && a.bottom <= innerHeight }; });
+  for (const [w, h] of [[1366, 900], [1024, 768], [900, 800], [768, 1024], [761, 1000], [1920, 1080], [844, 390]]) {
     await p.setViewportSize({ width: w, height: h }); await open51(dev, key); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), w + ' 가로 넘침');
     await p.locator('#seeShape').click(); const m = await p.evaluate(() => { const r = (q) => document.querySelector(q).getBoundingClientRect(), a = r('#shapeMenu'), s = r('#seeStage'), b = r('#seeTop'); return { n: document.querySelectorAll('#shapeMenu button').length, last: document.querySelector('#shapeMenu button:last-child').textContent, film: a.left < s.right && a.right > s.left && a.top < s.bottom && a.bottom > s.top, right: Math.abs(a.right - b.right) < 2, below: a.top >= b.bottom, inside: a.right <= innerWidth && a.bottom <= innerHeight }; });
     assert.deepEqual(m, { n: 17, last: '감정길', film: false, right: true, below: true, inside: true }, w + ' 모양 고르기'); await p.keyboard.press('Escape');
     if (h > 500) for (const q of ['#treeTop', '#see', '#seeTop', '.feelBar']) await clean51(dev, w + ' ' + q, q);
+    // [차례]와 [느낌끼리 이어서]의 창: 재생기 옆 칸이 좁으면(761 · 768 · 900) 그 칸의 폭 안으로 줄어든다. 재생기 위에는 아무것도 올리지 않는다
+    await p.locator('#orderGo').click(); assert.deepEqual(await pop(), { film: false, inside: true }, w + ' 차례 창');
+    await p.locator('.odMenu button', { hasText: '느낌끼리' }).click(); await p.locator('.feelOrd').waitFor(); assert.deepEqual(await pop(), { film: false, inside: true }, w + ' 느낌끼리 창');
+    assert.equal(await p.locator('.feelOrd .fo').count(), 4); if (h > 500) await clean51(dev, w + ' .odMenu', '.odMenu'); await p.keyboard.press('Escape'); await p.locator('.odMenu').waitFor({ state: 'detached' });
   }
   const old = async () => p.evaluate(() => ({ order: [...document.getElementById('see').children].map((e) => e.id).filter((x) => ['seeStage', 'seg', 'strip', 'say', 'seeFoot'].includes(x)), row: [...document.getElementById('orderRow').children].map((e) => e.id || e.classList[0]).filter((x) => x !== 'putToday').slice(0, 3), tabs: [...document.querySelectorAll('#say .swap button')].map((b) => b.textContent), shape: document.getElementById('seeShape').textContent }));
   for (const w of [390, 760]) {
