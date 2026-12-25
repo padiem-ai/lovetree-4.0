@@ -2,7 +2,7 @@
 // 넓은 화면(761px 이상)의 트리 화면. 모양 · 자리 · 차례 · 글은 확정 디자인 v7.12 의 tree.js · calm.js · ease.js · days.js · stamp.js · feel.js 그대로다(#3213 #3215 의 32 · 33 · 34 · 38 · 40).
 // 760px 이하에서는 여기서 만든 것이 하나도 보이지 않고(treewide.css), 자리를 옮긴 것도 제자리로 돌아간다.
 const TreeWide=(()=>{
- const {el,button}=LT,{tints,mood,feelName}=Feel51,mm=matchMedia('(min-width:761px)'),on=()=>mm.matches,DAY=864e5;
+ const {el,button}=LT,{glyphs,tints,mood,feelName}=Feel51,mm=matchMedia('(min-width:761px)'),on=()=>mm.matches,DAY=864e5;
  const DOWN='<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.500 4.500 6 8l3.500-3.500" fill="none" stroke="currentColor" stroke-width="1.800" stroke-linecap="round" stroke-linejoin="round"/></svg>';
  const own=t=>!!t?.mine&&!t.mix,put=(id,node)=>{node.id=id;node.hidden=true;return node};
 
@@ -17,7 +17,7 @@ const TreeWide=(()=>{
  gauge.innerHTML='<i id="gaugeMark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.700s-7.700-4.700-9.400-9.600C1.400 7.600 3.500 4.300 7 4.300c2 0 3.600 1 5 2.900 1.400-1.900 3-2.900 5-2.900 3.500 0 5.600 3.300 4.400 6.800-1.700 4.900-9.400 9.600-9.400 9.600z"/></svg></i><span id="gaugeBar"><i></i></span><b id="gaugeText"></b>';
  row.append(gauge);$('seeTop').after(row,bar);
  let api={};
- const strips=()=>{const s=$('say').querySelector('.swap');return [s,s.querySelector('[data-strip=memo]'),s.querySelector('[data-strip=flow]')]};
+ const strips=()=>{const s=$('see').querySelector('.swap');return [s,s.querySelector('[data-strip=memo]'),s.querySelector('[data-strip=flow]')]};
  // 재생바 → 댓글 · 메모 → 이름과 단추(넓은 화면) / 재생바 → 단추 → 댓글 · 메모(좁은 화면)
  // [오늘 담은 순간] 표(newly.js): 넓은 화면은 이름 앞, 좁은 화면은 날짜와 느낌 줄의 맨 앞
  const today=v=>{const n=$('seeFoot').querySelector('.putToday');if(!n)return;if(v){if(n.nextSibling!==$('seeWords'))$('seeWords').before(n)}else if(n.parentNode!==$('orderRow'))$('orderRow').prepend(n)};
@@ -59,12 +59,13 @@ const TreeWide=(()=>{
   const id=t.key||t.given||t.name;if(id!==mark){mark=id;k=-1}
   const n=[0,0,0,0,0];for(const m of t.moments){const f=mood(m);if(f<5)n[f]++}
   if(k>=0&&!n[k])k=-1;
-  bar.hidden=!on()||t.moments.length<3;const s=[n,k,id,t.moments.length].join('|');if(sig===s)return;sig=s;
-  const some=n.filter(Boolean).length;bar.querySelectorAll('.feelOne').forEach(b=>b.remove());
+  bar.hidden=!on()||t.moments.length<3;const lack=NoteWide.left(t),s=[n,k,id,t.moments.length,lack,glyphs.map((_,f)=>feelName(f))].join('|');if(sig===s)return;sig=s;
+  const some=n.filter(Boolean).length;bar.querySelectorAll('.feelOne,.feelMany').forEach(b=>b.remove());
   bar.append(...(some<2?[]:[-1,0,1,2,3,4]).filter(f=>f<0||n[f]).map(f=>{
    const b=button('feelOne','',()=>{k=f;api.only?.(f)});b.type='button';if(f>=0){b.style.setProperty('--c',tints[f]);b.append(el('i'))}
    b.append(f<0?T('tw_all'):feelName(f),el('small','',String(f<0?t.moments.length:n[f])));b.setAttribute('aria-pressed',String(f===k));return b
-  }))
+  }));
+  if(lack){const b=button('feelMany','',()=>NoteWide.feelAll(t));b.type='button';b.append(T('feelPick'),el('small','',String(lack)));bar.append(b)}
  }
 
  // ---------- 그날 도장: 담은 날. 막 담은 순간이면 한 번 쿵 ----------
@@ -112,7 +113,7 @@ const TreeWide=(()=>{
   const key=!on()||!t.key||t.mix||ServerApi.mode()!=='server'||own(t)&&!t.open?'':t.key;
   if(love.key===key&&(love.share||love.wait))return drawLike();
   const mineNow=love={key,wait:!!key};drawLike();if(!key)return;
-  try{const share=own(t)?await account.treeShare(key):key;if(!share)return;const got=await ask(spot(share)+'/stats');if(love===mineNow){love={key,share,...counts(got?.stats)};drawLike()}}catch{}finally{mineNow.wait=false}
+  try{const share=own(t)?await account.treeShare(key):key;if(!share)return;const got=await ask(spot(share)+'/stats');if(love===mineNow){love={key,share,...counts(got?.stats)};drawLike();const n=Number(got?.stats?.comments);if(n>0&&!TalkWide.said(t)){TalkWide.said(t,n);api.said?.(t)}}}catch{}finally{mineNow.wait=false}
  }
  async function heart(){
   if(!Store.nick){LT.login();return}
@@ -220,5 +221,5 @@ const TreeWide=(()=>{
   whole.hidden=!!m.whole||!!m.out||!!m.kind&&m.kind!=='youtube'&&!TikTok51.is(m);whole.setAttribute('aria-pressed',String(span==='whole'));
   $('seeOut').hidden=!out;if(out){$('seeOut').href=out;$('seeOut').textContent=T('original')}
  }
- return {on,fit,frame,paint,seg,seat,daysPanel,noMemo,DOWN,watch:f=>mm.addEventListener('change',f),use(a){api=a},get only(){return on()?k:-1},free(){k=-1;sig=''},rest(){aside.hidden=true;lit='';$('segTrack').classList.remove('inside')},drop(){shutSay();k=-1;mark='';love={key:''};like.hidden=true}}
+ return {on,ask,fit,frame,paint,seg,seat,daysPanel,noMemo,DOWN,watch:f=>mm.addEventListener('change',f),use(a){api=a},get only(){return on()?k:-1},free(){k=-1;sig=''},rest(){aside.hidden=true;lit='';$('segTrack').classList.remove('inside')},drop(){shutSay();k=-1;mark='';love={key:''};like.hidden=true}}
 })();
