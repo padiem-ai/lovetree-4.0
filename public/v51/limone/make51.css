@@ -14,9 +14,13 @@
 .rmStep{display:flex;align-items:center;gap:8px}.rmStep>span{flex:0 0 42px;font-size:15px;font-weight:700}.rmStep b{flex:1;text-align:center;font-size:19px;font-variant-numeric:tabular-nums}.rmStep button{min-width:44px;min-height:44px;padding:0 14px;border:0;border-radius:22px;background:color-mix(in srgb,var(--ink) 14%,transparent);color:var(--ink);font-size:15.5px;font-weight:760}
 @media(max-width:600px){.rmStep{gap:5px}.rmStep button{padding:0 10px}}
 @media(max-height:480px){.remake .rmBox{gap:8px;max-height:92svh}.remake .rmSteps{display:none}.remake .rmGo button{height:44px}}
-/* 담기 창의 걸음 넷(pan3.css · pan4.css) */
+/* 담기 창의 걸음 넷(pan3.css · pan4.css). 아주 좁은 폭에서는 번호만 남긴다 */
 .makeDots{display:flex;gap:10px;list-style:none;margin:0 auto;padding:0;counter-reset:s;min-width:0}
 .makeDots li{counter-increment:s;display:flex;align-items:center;gap:6px;font-size:14px;font-weight:700;color:var(--soft);white-space:nowrap}
 .makeDots li::before{content:counter(s);display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:color-mix(in srgb,var(--ink) 14%,transparent);font-size:13px;font-weight:800}
 .makeDots li[aria-current]{color:var(--ink)}.makeDots li[aria-current]::before{background:var(--lemon);color:#191a11}.makeDots li.did::before{background:var(--ink);color:var(--bg)}
-@media(max-width:760px){.makeDots{flex:none;margin:0;gap:5px}.makeDots li{font-size:0;gap:0}.makeDots li[aria-current]{font-size:13px;gap:5px}.makeDots li::before{width:20px;height:20px}#composerTop:has(.makeDots) :is(#person,#existingName){flex:1 1 0;min-width:44px;padding-inline:10px}}
+@media(max-width:760px){.makeDots{flex:none;margin:0;gap:5px}.makeDots li{font-size:0;gap:0}.makeDots li[aria-current]{font-size:13px;gap:5px}.makeDots li::before{width:20px;height:20px}#composerTop:has(.makeDots) :is(#person,#existingName){flex:1 1 0;min-width:0;padding-inline:4px;overflow:hidden}
+ #composerTop:has(.makeDots) .logo{flex:0 1 auto;min-width:30px;overflow:hidden}#composerTop:has(.makeDots) :is(#close,#composePlay){flex:none}}
+@media(max-width:359px){.makeDots li[aria-current]{font-size:0;gap:0}}
+@media(max-width:760px){#composerTop:has(.makeDots) #existingName{display:block;text-overflow:ellipsis;white-space:nowrap}}
+@media(max-width:359px){#composerTop:has(.makeDots) #existingName{display:none}}

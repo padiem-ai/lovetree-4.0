@@ -44,7 +44,7 @@ function open(id,from=null){
  st.base??=Math.min(CAP[id]||30,st.slots.length);
  const hold=()=>{try{sessionStorage.setItem(DRAFT,JSON.stringify({id,st}))}catch{}},drop=()=>{try{sessionStorage.removeItem(DRAFT)}catch{}};
  let gone=null,timer=0;
- const name=()=>lone?title0:st.title||(st.who?(id==='binge'?st.who:T('mk.'+id,st.who)):title0);
+ const name=()=>lone?title0:st.title||(st.who?(id==='binge'?st.who:T(`mk.${id}`,st.who)):title0);
  const need=()=>id==='cup'?size():quiz||lone?1:Math.min(2,size()),ready=()=>kept().length>=need(),years=id==='past';
  // 편으로 하는 놀이(byHand)는 문제 · 해를 차례대로 data.quiz 에 둔다. 직접 만들기(remake.js)와 같은 모양이라 받은 사람도 그대로 한다.
  const tree=()=>{const rows=kept(),hand=!!globalThis.Packs51?.has(id),data=quiz?rows.map(m=>m.quiz):years?rows.map(m=>({y:yearOf(m)||0})):null;
@@ -61,7 +61,7 @@ function open(id,from=null){
   const words=esc(name()),shown=st.who&&words.includes(esc(st.who))&&st.step>1?words.replace(esc(st.who),()=>'<button type="button" class="whoName">'+esc(st.who)+'</button>'):words;
   const last=st.step===3,rows=kept(),free=[...Array(n).keys()].find(i=>!real(st.slots[i])),f=(cls,max,label,value)=>'<input class="'+cls+'" type="text" maxlength="'+max+'" placeholder="'+esc(T(label))+'" aria-label="'+esc(T(label))+'" autocomplete="off" value="'+esc(value)+'">';
   k.pop('<div class="makeTop"><span class="friend">'+lemon(keeper(id).idx)+'</span><div><h2 id="dialogTitle" class="makeTitle'+(st.who||st.title||lone?'':' dim')+'">'+shown+'</h2><ol class="makeSteps'+(lone||quiz?'':' four')+'">'+(lone?['moments','send']:quiz?['whoIs','moments','answerStep']:['stepPaste','stepHere','yourLine','plant']).map((t,i)=>{const at=lone||quiz?st.step-first:st.step===3?3:0;return '<li'+(i===at?' aria-current="step"':i<at?' class="did"':'')+'>'+esc(T(t))+'</li>'}).join('')+'</ol></div></div><div class="makeBody">'
-   +(st.step===1?f('makeWho',16,id==='binge'?'workTitle':'whoIs',st.who)+(id==='binge'?'<div class="bingeTags">'+['drama','movie','study','work','fancam'].map(t=>'<button type="button" class="chip" data-btag="'+t+'">#'+esc(T('btag.'+t))+'</button>').join('')+'<button type="button" class="chip" data-btag="">+ '+esc(T('addMyOwn'))+'</button></div>':'')
+   +(st.step===1?f('makeWho',16,id==='binge'?'workTitle':'whoIs',st.who)+(id==='binge'?'<div class="bingeTags">'+['drama','movie','study','work','fancam'].map(t=>'<button type="button" class="chip" data-btag="'+t+'">#'+esc(T(`btag.${t}`))+'</button>').join('')+'<button type="button" class="chip" data-btag="">+ '+esc(T('addMyOwn'))+'</button></div>':'')
    :st.step===2?(id==='cup'?'<div class="makeSizes">'+[4,8,16].map(v=>'<button type="button" class="chip" data-size="'+v+'" aria-pressed="'+(v===n)+'">'+esc(T('roundOf',v))+'</button>').join('')+'</div>':'')+'<div class="makeSlots" style="--n:'+Math.min(n,n>8?8:n>6?4:n)+'">'+Array.from({length:n},(_,i)=>slot(i)).join('')+'</div><div class="makeOwn"><b>'+esc(T('momentsISaved'))+'</b><div><button type="button" class="pasteLink" data-paste'+(free===undefined?' disabled':'')+'><i>+</i>'+esc(T('pasteLink'))+'</button>'+own().map((m,i)=>'<button type="button" data-own="'+i+'" aria-label="'+esc(m.note||m.videoTitle||T('oneMoment'))+'">'+photo(m)+'</button>').join('')+'</div></div>'
    :quiz?'<div class="quizRows">'+rows.map((m,i)=>'<div class="quizRow">'+photo(m)+[['q','question',60],['right','rightAnswer',24],['wrong','otherChoice',24]].map(([q,t,max])=>'<input type="text" data-quiz="'+q+'" data-i="'+i+'" maxlength="'+max+'" placeholder="'+esc(T(t))+'" aria-label="'+esc(LT.list(T(t),i+1))+'" autocomplete="off" value="'+esc(m.quiz[q]||'')+'">').join('')+'</div>').join('')+'</div>'
    :'<div class="makeView">'+rows.slice(0,5).map(m=>photo(m)).join('')+'</div>'+(lone?f('makeSay',44,'yourLine',st.say)+f('makeEnd',16,'name',st.who):f('makeName',40,'titleWords',name())))
@@ -76,7 +76,7 @@ function open(id,from=null){
    st.step+=d;gone=null;hold();draw()
   });
   const who=$('.makeWho'),title=$('.makeName'),say=$('.makeSay'),end=$('.makeEnd');
-  $$('[data-btag]').forEach(c=>c.onclick=()=>{who.value=c.dataset.btag?T('bingeOf',T('btag.'+c.dataset.btag)):'';who.dispatchEvent(new Event('input'));who.focus()});
+  $$('[data-btag]').forEach(c=>c.onclick=()=>{who.value=c.dataset.btag?T('bingeOf',T(`btag.${c.dataset.btag}`)):'';who.dispatchEvent(new Event('input'));who.focus()});
   if(say)say.oninput=()=>{st.say=say.value.trim();touch()};if(end)end.oninput=()=>{st.who=end.value.trim();touch()};
   if(who)who.oninput=()=>{st.who=who.value.trim();touch();$('.makeTitle').textContent=name();$('.makeTitle').classList.toggle('dim',!st.who);can()};
   if(title)title.oninput=()=>{const v=title.value.trim();st.title='';st.title=v===name()?'':v;$('.makeTitle').textContent=name();touch()};
