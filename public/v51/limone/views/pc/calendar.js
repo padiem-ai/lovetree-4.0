@@ -132,7 +132,7 @@ export function draw(host,tree,o){const own=!!o.onAnniversary;mount(host,tree,o,
  function size(){
   const root=host.getRootNode(),b=root.host||host,W=b.clientWidth,H=b.clientHeight;if(!W||!H||o.mode!=='full')return;
   const rows=Math.ceil((cm.querySelector('.cmGrid').children.length)/7),strip=own||cm.querySelector('.dayMemo')?148:0,tall=H>W*.98,foot=78,rest=66+strip+rows*4,paper=.83;let mw,pw;
-  if(tall){mw=Math.min(W*.9,760);const room=H-foot-34;for(;mw>250;mw-=10){pw=Math.min(W*.86,620,(room-rest-(mw-28)/7*rows)/paper);if(pw>=Math.min(W*.6,mw*.62))break}if(pw<270){host.classList.add('low');mw=W*.92;pw=W*.8;let late=0;host.querySelector('.canvas').onscroll=()=>{clearTimeout(late);late=setTimeout(()=>typeof Pal!=='undefined'&&Pal.dodge(),220)}}}
+  if(tall){mw=Math.min(W*.9,760);const room=H-foot-34;for(;mw>250;mw-=10){pw=Math.min(W*.86,620,(room-rest-(mw-28)/7*rows)/paper);if(pw>=Math.min(W*.6,mw*.62))break}if(pw<230){host.classList.add('low');mw=W*.92;pw=W*.8;let late=0;host.querySelector('.canvas').onscroll=()=>{clearTimeout(late);late=setTimeout(()=>typeof Pal!=='undefined'&&Pal.dodge(),220)}}}
   else{mw=Math.max(250,Math.min(W*.44,680,(H-104-rest)/rows*7+28));pw=Math.min(W*.48,600,(H-foot-40)/paper)}
   host.classList.add('sized');host.classList.toggle('tall',tall);host.style.setProperty('--mw',Math.round(mw)+'px');host.style.setProperty('--pw',Math.round(pw)+'px')
  }

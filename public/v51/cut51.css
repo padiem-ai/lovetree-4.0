@@ -1,0 +1,17 @@
+/* 가위 편집(44). 모양은 /v5/cut.css(확정 디자인 v7.12 의 cut.css 와 같은 파일)가 정한다. 여기에는 창의 틀과 내 메모 한 줄(디자인 그대로), 보이지 않는 누름 칸만 있다. */
+#cutEdit{border-radius:0;outline:0;box-shadow:none;position:fixed;inset:0;width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:#101310;color:#f5f6ed;overflow:hidden}
+#cutEdit::backdrop{background:#101310}
+#cutEdit .cutHost{display:block;width:100%;height:100%}
+.memoSay{margin:0;padding:10px 13px;border-radius:12px;background:#fbf5e2;color:#27241c;font-size:15px;line-height:1.45;white-space:pre-line;word-break:keep-all;max-height:92px;overflow:auto}.memoSay b{font-weight:800}
+
+/* 재생기는 어떤 폭에서도 200 아래로 작아지지 않는다(360 휴대폰) */
+.cpw{min-height:200px}
+/* 누름 칸 44px: 보이는 크기는 그대로 두고 투명한 칸만 넓힌다. 칸이 상자 밖으로 나갈 수 있게 .tb 의 자르기를 풀고 모서리는 단추가 맡는다 */
+.root .tb{overflow:visible}
+.tb .minus{border-radius:13px 0 0 13px}.tb .plus{border-radius:0 13px 13px 0}
+.rb,.tb button,.chip,.sb,.save{position:relative}
+.rb.xb::after,.chip::after,.tb button::after,.save::after{content:'';position:absolute;inset:-6px -2px}
+.tb .minus::after{inset:-1px -1px -1px -4px}.tb .plus::after{inset:-1px -3px -1px -1px}
+.tb .main::after{inset:-1px 0}.tb .tv::after{inset:-1px 0}
+.root[data-v=tall] .tb .main::after{inset:-12px 1px 0}.root[data-v=tall] .tb .tv::after{inset:0 1px -12px}
+.root[data-v=tall] .sb::after{content:'';position:absolute;inset:-3px 0}
