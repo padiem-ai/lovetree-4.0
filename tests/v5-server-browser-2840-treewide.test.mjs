@@ -26,7 +26,7 @@ test('#3213 32 · 34: 내 트리의 머리와 재생바 — 차례 · 재생기 
   const NEW = ['#treeRole', '#treeMine', '#segWhole', '#seeAuto', '#dayStamp', '#seeGauge', '.feelBar', '#ghostActs .vLock', '#seeView', '#treeBook', '#treeTop .to41', '#seeTalk', '#seeLoop', '#treeOwn', '#segText', '#treeLike'];
   assert.deepEqual(await shown(p, NEW), ['#treeRole', '#segWhole', '#seeAuto', '#dayStamp', '#seeGauge', '.feelBar'], '나만 보기 트리에는 저장할 곳이 없는 [마음]을 두지 않는다');
   assert.deepEqual(await p.evaluate(() => [document.getElementById('treeRole').textContent, document.getElementById('gaugeText').textContent, document.getElementById('dayStamp').innerText.replace(/\s+/g, ' '), document.getElementById('seeShape').textContent, [...document.querySelectorAll('.feelBar button')].map((b) => b.innerText.replace(/\s+/g, ' ').trim())]),
-    ['내 트리', await p.evaluate((ms) => { const d = (x) => new Date(x).setHours(0, 0, 0, 0); return Math.round((d(Date.now()) - d(ms)) / 864e5) + 1 + '일'; }, DAY(10)), '그날 26.06.10', '모양 바꾸기', ['놓은 순서', '모두 6', '설렘 2', '웃음 1', '뭉클 1', '귀여움 1']]);
+    ['내 트리', await p.evaluate((ms) => { const d = (x) => new Date(x).setHours(0, 0, 0, 0); return Math.round((d(Date.now()) - d(ms)) / 864e5) + 1 + '일'; }, DAY(10)), '그날 26.06.10', '모양 바꾸기', ['놓은 순서', '모두 6', '설렘 2', '웃음 1', '뭉클 1', '귀여움 1', '느낌 고르기 1']]);
   // 위에서 아래로: 영상 → 재생바 → 댓글과 메모 → 이름과 단추
   assert.deepEqual(await p.evaluate(() => [...document.getElementById('see').children].map((e) => e.id).filter((x) => ['seeStage', 'seg', 'strip', 'say', 'seeFoot'].includes(x))), ['seeStage', 'seg', 'strip', 'say', 'seeFoot']);
   for (const q of ['#treeTop', '#see', '#seeTop', '.feelBar']) await clean51(dev, '1366 내 트리 ' + q, q);
@@ -101,16 +101,16 @@ test('#3213 38: 느낌 하나만 이어 보기 · 느낌의 차례는 저장되�
   assert.equal(await p.locator('#seeNext').isDisabled(), true); await p.waitForTimeout(800); await open51(dev, key); assert.deepEqual(await p.evaluate(() => [Order51.way(TreePage.tree), TreePage.tree.looks.feelOrder.slice(0, 4)]), ['feel', [4, 1, 2, 0]], '새로 고쳐도 남는다');
   assert.deepEqual((await doc(server, key)).moments.map((m) => m.id), base, '저장된 차례는 그대로다');
   // 번호는 글처럼 보이지만 누르면 고를 수 있다. 글 쓰는 칸의 화살표는 순간을 넘기지 않는다
-  await p.locator('#seeAt').click(); await p.locator('#atMenu button').nth(2).click(); assert.equal(await at(), 2); await p.locator('#sayText').fill('가나다'); await p.keyboard.press('ArrowLeft'); assert.equal(await at(), 2);
+  await p.locator('#seeAt').click(); await p.locator('#atMenu button').nth(2).click(); assert.equal(await at(), 2); if (!await p.locator('#sayText').isVisible()) await p.locator('#see [data-strip=flow]').click(); await p.locator('#sayText').fill('가나다'); await p.keyboard.press('ArrowLeft'); assert.equal(await at(), 2);
   // [목록에 담기]는 ⋯ 안
   await pickMore(p, '목록에 담기'); await p.locator('#plBox[open]').waitFor(); await p.keyboard.press('Escape'); assert.deepEqual(dev.errors, []);
 });
 
-test('#3213 40 · 폭: 모양 고르기 창은 단추 아래 오른쪽에 붙고, 차례 창과 함께 재생기를 덮지 않는다 · 760 이하는 그대로 · 폭이 바뀌어도 자리가 돌아온다', SKIP(120000), async (t) => {
+test('#3213 40 · 폭: 모양 고르기 창은 단추 아래 오른쪽에 붙고, 차례 창과 함께 재생기를 덮지 않는다 · 760 이하와 눕힌 휴대폰은 그대로 · 폭이 바뀌어도 자리가 돌아온다', SKIP(120000), async (t) => {
   const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev; await dev.go('/v51/'); const key = await save(dev);
   // 단추에서 나온 창이 재생기에 걸치는지, 화면 밖으로 나가는지
   const pop = () => p.evaluate(() => { const a = document.querySelector('.odMenu').getBoundingClientRect(), s = document.getElementById('seeStage').getBoundingClientRect(); return { film: a.left < s.right && a.right > s.left && a.top < s.bottom && a.bottom > s.top, inside: a.left >= 0 && a.top >= 0 && a.right <= innerWidth && a.bottom <= innerHeight }; });
-  for (const [w, h] of [[1366, 900], [1024, 768], [900, 800], [768, 1024], [761, 1000], [1920, 1080], [844, 390]]) {
+  for (const [w, h] of [[1366, 900], [1024, 768], [900, 800], [768, 1024], [761, 1000], [1920, 1080]]) {
     await p.setViewportSize({ width: w, height: h }); await open51(dev, key); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), w + ' 가로 넘침');
     await p.locator('#seeShape').click(); const m = await p.evaluate(() => { const r = (q) => document.querySelector(q).getBoundingClientRect(), a = r('#shapeMenu'), s = r('#seeStage'), b = r('#seeTop'); return { n: document.querySelectorAll('#shapeMenu button').length, last: document.querySelector('#shapeMenu button:last-child').textContent, film: a.left < s.right && a.right > s.left && a.top < s.bottom && a.bottom > s.top, right: Math.abs(a.right - b.right) < 2, below: a.top >= b.bottom, inside: a.right <= innerWidth && a.bottom <= innerHeight }; });
     assert.deepEqual(m, { n: 17, last: '감정길', film: false, right: true, below: true, inside: true }, w + ' 모양 고르기'); await p.keyboard.press('Escape');
@@ -120,13 +120,31 @@ test('#3213 40 · 폭: 모양 고르기 창은 단추 아래 오른쪽에 붙고
     await p.locator('.odMenu button', { hasText: '느낌끼리' }).click(); await p.locator('.feelOrd').waitFor(); assert.deepEqual(await pop(), { film: false, inside: true }, w + ' 느낌끼리 창');
     assert.equal(await p.locator('.feelOrd .fo').count(), 4); if (h > 500) await clean51(dev, w + ' .odMenu', '.odMenu'); await p.keyboard.press('Escape'); await p.locator('.odMenu').waitFor({ state: 'detached' });
   }
-  const old = async () => p.evaluate(() => ({ order: [...document.getElementById('see').children].map((e) => e.id).filter((x) => ['seeStage', 'seg', 'strip', 'say', 'seeFoot'].includes(x)), row: [...document.getElementById('orderRow').children].map((e) => e.id || e.classList[0]).filter((x) => x !== 'putToday').slice(0, 3), tabs: [...document.querySelectorAll('#say .swap button')].map((b) => b.textContent), shape: document.getElementById('seeShape').textContent }));
-  for (const w of [390, 760]) {
-    await p.setViewportSize({ width: w, height: 844 }); await p.waitForTimeout(150);
-    assert.deepEqual(await old(), { order: ['seeStage', 'seg', 'seeFoot', 'strip', 'say'], row: ['odDay', 'feelNow', 'orderGo'], tabs: ['메모', '댓글 흘려보내기'], shape: '보기 바꾸기' }, w + ' 폭이 바뀌면 제자리로');
+  const old = async () => p.evaluate(() => ({ order: [...document.getElementById('see').children].map((e) => e.id).filter((x) => ['seeStage', 'seg', 'strip', 'say', 'seeFoot'].includes(x)), row: [...document.getElementById('orderRow').children].map((e) => e.id || e.classList[0]).filter((x) => x !== 'putToday').slice(0, 3), tabs: [...document.querySelectorAll('#see .swap button')].map((b) => b.textContent), shape: document.getElementById('seeShape').textContent, say: document.getElementById('sayText').placeholder }));
+  // 눕힌 휴대폰(높이 550 이하)은 폭이 761 을 넘어도 넓은 화면이 아니다
+  for (const [w, h] of [[390, 844], [760, 844], [844, 390], [932, 430], [1000, 550]]) {
+    await p.setViewportSize({ width: w, height: h }); await p.waitForTimeout(150);
+    assert.deepEqual(await old(), { order: ['seeStage', 'seg', 'seeFoot', 'strip', 'say'], row: ['odDay', 'feelNow', 'orderGo'], tabs: ['메모', '댓글 흘려보내기'], shape: '보기 바꾸기', say: '이 순간에 댓글 남기기' }, w + ' 폭이 바뀌면 제자리로');
     assert.deepEqual(await shown(p, ['#treeRole', '#treeLike', '#treeMine', '#segWhole', '#seeAuto', '#dayStamp', '#seeRow', '.feelBar', '#ghostActs']), [], w + ' 넓은 화면의 것이 보이지 않는다');
   }
   await p.setViewportSize({ width: 1366, height: 900 }); await p.waitForTimeout(150); assert.deepEqual((await old()).tabs, ['댓글', '메모']);
   // /v5/ 는 이 파일들을 부르지 않는다
   assert.equal(/treewide/.test(readFileSync(new URL('../public/v5/index.html', import.meta.url), 'utf8')), false); assert.deepEqual(dev.errors, []);
+});
+
+test('#3213 32 머리줄: 트리 화면에서는 들어온 칸이 켜진 채로 남고, 주소로 바로 열면 켜진 칸이 없다(390 · 1366)', SKIP(120000), async (t) => {
+  const { server, browser } = await start(t);
+  for (const width of [1366, 390]) {
+    const dev = await device(browser, server.origin, { width }), { p } = dev; await dev.go('/v51/'); const key = await save(dev);
+    const lit = () => p.evaluate(() => [...document.querySelectorAll('#menu .now')].map((b) => b.dataset.do));
+    await open51(dev, key); assert.deepEqual(await lit(), [], width + ' 주소로 바로 열면 켜진 칸이 없다');
+    for (const [from, want] of [['/', 'top'], ['/trees', 'trees'], ['/space', 'space'], ['/play', 'games']]) {
+      await p.evaluate((from) => LT.go(from), from); await until(p, (want) => document.querySelector('#menu .now')?.dataset.do === want, want);
+      await p.evaluate((key) => LT.go('/tree?t=' + key), key); await until(p, () => !!TreePage.tree && !document.getElementById('treePage').hidden); await p.waitForTimeout(200);
+      assert.deepEqual(await lit(), [want], width + ' 들어온 칸 ' + from);
+    }
+    // 트리에서 나가면 그 화면의 칸으로 바뀐다
+    await p.evaluate(() => LT.go('/')); await until(p, () => document.querySelector('#menu .now')?.dataset.do === 'top'); assert.deepEqual(await lit(), ['top']);
+    assert.deepEqual(dev.errors, []); await dev.ctx.close();
+  }
 });
