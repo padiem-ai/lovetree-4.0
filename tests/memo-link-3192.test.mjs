@@ -281,3 +281,40 @@ test('#3192 메모에서 옮겨 간 글을 알아보는 규칙', () => {
   for (const text of ['', '오늘', '정말 좋았어', '내일도 또 보고 싶다', '전혀 다른 한마디']) assert.equal(isMemoHead(text, memo), false, text);
   assert.equal(isMemoHead('한마디', ''), false);
 });
+
+test('#3135 탈퇴 대기인 회원의 것은 어느 공개 읽기 길에도 나오지 않고, 탈퇴를 취소하면 처음처럼 다시 나온다', async (t) => {
+  const ctx = await setUp(t), { server, ask, plain, video, memo, ids } = ctx;
+  const reads = READS({ ...ctx, ...await seedCreations(ctx) }), sqlOnly = new Set(['MOMENT_STAGE', 'MOMENT_SAME', 'STAGE_DETAIL']);
+  // 이 회원의 것임을 알 수 있는 글과 번호
+  const MARKS = ['tester_a', '공개 트리', '공개 한마디', '공개 월드컵', '공개 발견', '공개 둘째', '공개 다섯째', '공개 댓글', '"hearts"', plain, video, memo, ...ids];
+  const look = async () => {
+    const seen = new Map();
+    for (const who of [null, 'subject-b']) for (const [route, list] of Object.entries(reads)) {
+      if (list === 'own' || sqlOnly.has(route)) continue;
+      for (const one of list) {
+        const { path, method = 'GET', body } = typeof one === 'string' ? { path: one } : one, got = await ask(who, path, { method, body });
+        assert.ok(got.status < 500, path + ' ' + got.text.slice(0, 200));
+        seen.set([route, who || '손님', path, ...(body ? [JSON.stringify(body)] : [])].join(' '), [got.status, MARKS.filter((mark) => got.text.includes(mark))]);
+      }
+    }
+    return seen;
+  };
+  const before = await look();
+  const shown = new Set([...before].filter(([, [, marks]]) => marks.length).map(([key]) => key.split(' ')[0]));
+  for (const route of ['/api/community/shares', '/api/community/ranks', '/api/community/people', '/api/public/moments', '/api/public/moment-search', '/api/v5/plays', '/api/v5/cups', '/api/v5/discoveries', 'PUBLIC_SHARE_ITEM', 'PUBLIC_VISIT_ITEM', 'PUBLIC_PERSON_ITEM', 'V5_CUP_ITEM', 'V5_DISCOVERY_ITEM', 'V5_STORY_ITEM', 'MOMENT_COMMUNITY', 'MOMENT_STATS_LIST'])
+    assert.ok(shown.has(route), route + ' 에 이 회원의 것이 있어야 가려지는지 볼 수 있다');
+  // 내가 팔로우한 사람 목록은 내 기록이라 아이디가 남는다. 누르면 없는 사람으로 열린다.
+  const leaks = async () => [...await look()].filter(([key, [, marks]]) => marks.length && !key.startsWith('/api/community/me/follows '));
+  const set = (pending) => server.communityRepo.setPendingDeletion({ productId: P, subjectId: 'subject-a', pending });
+  set(true);
+  if (process.env.LT_LEAK_LIST) console.log([...new Set((await leaks()).map(([key, [status]]) => 'LEAK ' + key.split(' ')[0] + ' ' + status))].join('\n'));
+  assert.deepEqual((await leaks()).map(([key]) => key), []);
+  for (const path of ['/api/public/shares/' + plain, '/api/community/shares/' + plain + '/moments/' + ids[1], '/api/community/shares/' + plain + '/moments/' + ids[1] + '/comments'])
+    { const got = await ask(null, path); assert.deepEqual([got.status, got.json.error.code], [404, 'share_not_found'], '없는 주소와 같게 답한다: ' + path); }
+  const card = createTreePreview({ fetcher: (url, init) => { server.rateLimiter.hits.clear(); return fetch(url, init); } });
+  const preview = async () => (await card({ request: new Request('https://lovetree-4-0.pages.dev/t/' + plain + '?v=51', { headers: { 'user-agent': 'kakaotalk-scrap/1.0' } }), env: { LOVETREE_API_ORIGIN: server.origin } })).text();
+  assert.doesNotMatch(await preview(), /공개 트리|공개 한마디|tester_a/, '링크 미리보기 카드');
+  set(false);
+  assert.deepEqual([...await look()], [...before], '취소하면 모든 길이 처음과 같다');
+  assert.match(await preview(), /공개 트리/);
+});
