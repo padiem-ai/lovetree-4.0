@@ -24,6 +24,7 @@ on:
       - 'public/v41/local-date.js'
       - 'public/v41/local-date.mjs'
       - 'public/v41/memo-heads.mjs'
+      - 'public/v41/person-route.mjs'
       - 'public/v41/public-thumbnail.mjs'
       - 'public/v41/same-stage.mjs'
       - 'public/v41/moment-source.mjs'
@@ -42,6 +43,10 @@ on:
       - 'src/*.js'
       - 'functions/_lib/**'
       - 'functions/index.js'
+      - 'functions/t/**'
+      - 'functions/u/**'
+      - 'functions/v41/**'
+      - 'functions/v51/**'
       # 시험 파일은 이름 무늬로 본다 — 새 시험 파일을 더하는 PR 은 이 목록을 고치지 않는다.
       - 'tests/v5-server-browser-2840*.test.mjs'
       # 시험이 들여오는 도우미. 러브트리 5 · 5.1 도우미는 이름을 v5- · v51- 로 시작하면 여기에 걸린다.
