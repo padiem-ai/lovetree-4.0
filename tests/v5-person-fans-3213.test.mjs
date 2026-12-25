@@ -23,15 +23,18 @@ test('#3213 센 것은 트리에 묶어 두어 다시 세지 않고, 같은 자�
   assert.equal(fans.sum([{ share: { shareId: 's' }, entry: null }], 'yeosang', is, hearts, NOW), null);
 });
 
+// 한 사람의 순간 n 개를 담은 트리를 심고, open 이면 공개한다. 두 시험이 함께 쓴다.
+const planter = (server) => async (x, n, { open = true, title = '에이티즈 여상 직캠', memo = '' } = {}) => {
+  const id = 'subject-' + x, treeId = 'tree-' + x + (open ? '' : '-shut'), had = (await server.workspace(id))?.revision || 0;
+  const moments = Array.from({ length: n }, (_, i) => ({ id: x + (open ? 'o' : 's') + i, url: 'https://www.youtube.com/watch?v=' + ('v' + x + i).padEnd(11, 'a'), title, startSeconds: 1, endSeconds: 9, note: i ? '' : '한마디' + memo, emotion: '설렘', date: '2026-12-20', relation: '', links: [], createdAt: new Date(NOW - (n - i) * DAY).toISOString(), parentId: i ? x + (open ? 'o' : 's') + 0 : null }));
+  const res = await fetch(server.origin + '/api/workspace', { method: 'PATCH', headers: { cookie: 'lt5test=' + id, origin: server.origin, 'content-type': 'application/json' }, body: JSON.stringify({ expectedRevision: had, clientKey: 'seed-' + treeId, expectedSubject: id, trees: { upsert: [{ id: treeId, subject: '나', title: '트리', openView: 'book', coverMomentId: '', coverDesign: '', inbox: false, createdAt: '2026-12-20T00:00:00.000Z', updatedAt: '2026-12-20T00:00:00.000Z', moments }], remove: [] } }) });
+  assert.equal(res.status, 200, await res.clone().text()); if (open) await server.publish({ subjectId: id, treeId, shareId: 'share' + treeId.replace(/\W/g, '').padEnd(20, 'x') });
+};
+
 test('#3213 러비들 사이에서 나는: 공개한 순간의 수만, 별명은 넷에만, 나만 보기 · 차단 · 제재는 빠지고 둘이 모이기 전에는 수가 없다', async (t) => {
   const ids = 'abcdefgh'.split(''), server = await startV5Server({ root: ROOT, handles: Object.fromEntries(ids.map((x) => ['subject-' + x, 'tester_' + x])) }); t.after(() => server.close());
   const ask = async (who, person = 'yeosang') => { const res = await fetch(server.origin + '/api/community/person-fans?person=' + encodeURIComponent(person), { headers: who ? { cookie: 'lt5test=subject-' + who } : {} }); return { status: res.status, cache: res.headers.get('cache-control'), body: await res.json() }; };
-  const plant = async (x, n, { open = true, title = '에이티즈 여상 직캠', memo = '' } = {}) => {
-    const id = 'subject-' + x, treeId = 'tree-' + x + (open ? '' : '-shut'), had = (await server.workspace(id))?.revision || 0;
-    const moments = Array.from({ length: n }, (_, i) => ({ id: x + (open ? 'o' : 's') + i, url: 'https://www.youtube.com/watch?v=' + ('v' + x + i).padEnd(11, 'a'), title, startSeconds: 1, endSeconds: 9, note: i ? '' : '한마디' + memo, emotion: '설렘', date: '2026-12-20', relation: '', links: [], createdAt: new Date(NOW - (n - i) * DAY).toISOString(), parentId: i ? x + (open ? 'o' : 's') + 0 : null }));
-    const res = await fetch(server.origin + '/api/workspace', { method: 'PATCH', headers: { cookie: 'lt5test=' + id, origin: server.origin, 'content-type': 'application/json' }, body: JSON.stringify({ expectedRevision: had, clientKey: 'seed-' + treeId, expectedSubject: id, trees: { upsert: [{ id: treeId, subject: '나', title: '트리', openView: 'book', coverMomentId: '', coverDesign: '', inbox: false, createdAt: '2026-12-20T00:00:00.000Z', updatedAt: '2026-12-20T00:00:00.000Z', moments }], remove: [] } }) });
-    assert.equal(res.status, 200, await res.clone().text()); if (open) await server.publish({ subjectId: id, treeId, shareId: 'share' + treeId.replace(/\W/g, '').padEnd(20, 'x') });
-  };
+  const plant = planter(server);
   assert.equal((await ask('')).status, 401); assert.equal((await ask('a', 'u:우리 언니')).status, 404, '직접 적은 이름은 세지 않는다');
   assert.deepEqual((await ask('a')).body, { others: 0, rows: null, me: null, top: [] });
   await plant('a', 3); await plant('a', 9, { open: false }); await plant('b', 5); assert.deepEqual((await ask('a')).body, { others: 1, rows: null, me: null, top: [] }, '한 명뿐이면 그 사람의 수를 주지 않는다');
@@ -46,4 +49,18 @@ test('#3213 러비들 사이에서 나는: 공개한 순간의 수만, 별명은
   await server.communityRepo.blockOwner({ productId: 'lovetree', blockerSubjectId: 'subject-e', blockedSubjectId: 'subject-a' });
   await server.communityRepo.applySanction({ productId: 'lovetree', subjectId: 'subject-d', kind: 'suspend_permanent', actorSubjectId: 'mod' });
   assert.deepEqual((await ask('a')).body.rows.n, [5, 4], '나만 보기 · 차단 · 제재는 다음 물음부터 바로 빠진다');
+});
+
+// #3135: 기록 창의 내 팔로워 수는 순위가 쓰는 전체 기간의 수다. 사람 화면 · 러비 목록과 같은 사람을 센다.
+test('#3135 기록 창의 내 팔로워 수는 사람 화면 · 러비 목록의 수와 같다 — 공개 아이디가 없는 팔로워와 시험 계정은 세지 않는다', async (t) => {
+  const server = await startV5Server({ root: ROOT, handles: Object.fromEntries('abct'.split('').map((x) => ['subject-' + x, 'tester_' + x])), roles: { 'subject-t': 'tester' } }); t.after(() => server.close());
+  const get = async (who, path) => { const res = await fetch(server.origin + path, { headers: { cookie: 'lt5test=subject-' + who } }); assert.equal(res.status, 200, path); const text = await res.text(); assert.doesNotMatch(text, /subject-/, path + ': 내부 번호는 싣지 않는다'); return JSON.parse(text); };
+  // a · b · c 가 같은 사람의 순간을 공개한다(둘이 넘게 모여야 수를 준다).
+  const plant = planter(server); for (const x of ['a', 'b', 'c']) await plant(x, 2);
+  // a 를 팔로우하는 사람: b · c, 그리고 세지 않을 둘 — 시험 계정 t 와 공개 아이디가 없는 g.
+  for (const who of ['b', 'c', 't', 'g']) server.followRepo.seed({ productId: 'lovetree', followerSubjectId: 'subject-' + who, followeeSubjectId: 'subject-a' });
+  const fans = (await get('a', '/api/community/person-fans?person=yeosang')).me.fans;
+  const page = (await get('b', '/api/public/people/tester_a')).person.followerCount;
+  const list = (await get('b', '/api/v5/lovees')).lovees.find((row) => row.handle === 'tester_a').followers;
+  assert.deepEqual({ fans, page, list }, { fans: 2, page: 2, list: 2 });
 });

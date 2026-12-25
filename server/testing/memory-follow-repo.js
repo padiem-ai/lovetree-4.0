@@ -135,5 +135,6 @@ export function createMemoryFollowRepo({ communityRepo, handleRepo, now = () => 
     }
   };
   communityRepo?.bindBlockFollowDrop?.(pair => api.dropPair(pair));
+  communityRepo?.bindFollowHandles?.(handleRepo);
   return api;
 }
