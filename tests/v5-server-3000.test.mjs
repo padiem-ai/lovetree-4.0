@@ -24,7 +24,7 @@ async function boot(origin) {
   const store = () => { const m = new Map(); return { getItem: k => m.has(k) ? m.get(k) : null, setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k) }; };
   const assigned = [];
   const context = vm.createContext({
-    console, crypto: globalThis.crypto, btoa, atob, URL, Error, TypeError, RangeError, JSON, Promise, Date, Math, Array, Object, Set, Map, Number, String,
+    console, crypto: globalThis.crypto, btoa, atob, URL, URLSearchParams, Error, TypeError, RangeError, JSON, Promise, Date, Math, Array, Object, Set, Map, Number, String,
     localStorage: store(), sessionStorage: store(),
     location: { pathname: '/v5/space', search: '', assign: (u) => assigned.push(u) },
     fetch: async (url, init = {}) => {
@@ -254,4 +254,18 @@ test('#3135 5.1 은 내 공개 주소를 읽지 못했을 때 댓글이 없다�
   await assert.rejects(() => later.call('comments', { treeKey: key, momentKey: 'aaaaaaaaaaa' }), (error) => error.status === 503);
   later.context.location.pathname = '/v5/tree';
   assert.deepEqual(await later.call('comments', { treeKey: key, momentKey: 'aaaaaaaaaaa' }), [], '/v5/ 는 전과 같다');
+});
+
+test('#3135 5.1 은 화면을 열며 묻는 내 놀이 기록을 한 번만 받아 나눠 쓰고, 무엇이든 쓰면 새로 묻는다', async (t) => {
+  let asked = 0;
+  const server = await startV5Server({ root: ROOT + 'public', fail: (path) => { if (path === '/api/v5/plays') asked += 1; return 0; } }); t.after(() => server.close());
+  const b = await boot(server.origin); b.context.location.pathname = '/v51/space'; await b.login(); await b.call('current');
+  const count = async (work) => { asked = 0; await work(); return asked; };
+  const rows = () => b.call('plays', { limit: 50 });
+  assert.equal(await count(async () => { await Promise.all([rows(), rows()]); await rows(); }), 1);
+  await b.call('savePlay', { clientKey: 'play-key-0001', game: 'laugh', result: '끝까지' });
+  assert.equal(await count(async () => assert.equal((await rows()).length, 1, '방금 끝낸 판이 바로 보인다')), 1);
+  assert.equal(await count(() => b.call('plays', { limit: 20 })), 1, '다른 물음은 나눠 쓰지 않는다');
+  b.context.location.pathname = '/v5/space';
+  assert.equal(await count(async () => { await rows(); await rows(); }), 2, '/v5/ 는 전과 같다');
 });
