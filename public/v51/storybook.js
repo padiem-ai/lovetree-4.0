@@ -154,7 +154,7 @@ const Storybook=(()=>{
  async function keepAs(r,items){
   const sign=items.map(x=>x.m.momentKey).join(' ');if(r.kept?.sign===sign)return r.kept;
   const moments=items.map(({m})=>{const {comments,likes,liked,put,...rest}=m;return {...rest,momentKey:newKey()}});
-  const {key}=await account.save({name:r.title.slice(0,40),kind:'basic',skin:'auto',moments});await Store.load().catch(()=>{});
+  const {key}=await account.save({name:r.title.slice(0,40),kind:'basic',skin:'auto',moments,keepMine:true});await Store.load().catch(()=>{});
   return r.kept={sign,key,ids:moments.map(m=>m.momentKey)}
  }
  async function post({r,items,withMemo,photos,b,out,lay1,again,pic}){
@@ -193,7 +193,7 @@ const Storybook=(()=>{
   if(!Store.nick){LT.login();return}
   const r=run;b.disabled=true;
   try{
-   const {key}=r.kind==='own'?await keepAs(r,r.items):await account.save({name:r.title.slice(0,40),kind:'basic',skin:'auto',moments:r.items.filter(x=>x.film&&!x.m.kind).map(({m})=>({id:m.id,start:m.start,hit:m.start,end:m.end,whole:m.whole,out:false,note:'',memo:'',ticks:[],shape:'',vertical:false,videoTitle:m.videoTitle||'',momentKey:newKey()}))});
+   const {key}=r.kind==='own'?await keepAs(r,r.items):await account.save({name:r.title.slice(0,40),kind:'basic',skin:'auto',keepMine:true,moments:r.items.filter(x=>x.film&&!x.m.kind).map(({m})=>({id:m.id,start:m.start,hit:m.start,end:m.end,whole:m.whole,out:false,note:'',memo:'',ticks:[],shape:'',vertical:false,videoTitle:m.videoTitle||'',momentKey:newKey()}))});
    if(r.kind!=='own')await Store.load().catch(()=>{});if(run!==r)return;
    after=()=>LT.go('/tree?t='+encodeURIComponent(key));read.close()
   }catch{b.disabled=false;LT.toast(T('pleaseTryAgain'))}

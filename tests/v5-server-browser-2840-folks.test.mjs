@@ -86,6 +86,10 @@ test('#3215 느낌 한꺼번에 고르기: 느낌을 하나 고르고 영상을 
   // 남은 것 모두 · 모두 보기 · 다시 누르면 빠진다
   await ease(p, 'feelAll'); await box.locator('h2').waitFor(); assert.equal(await tiles.count(), 2); await brush('뭉클'); await box.locator('.faRest').click(); await p.locator('#toast', { hasText: '2개를 골랐어요' }).waitFor(); assert.equal(await box.locator('.faSay').textContent(), '다 골랐어! 다시 누르면 빠져');
   await box.locator('.faWhich button', { hasText: '모두' }).click(); assert.equal(await tiles.count(), 5); await brush('설렘'); await tiles.nth(0).click(); await done.click(); await box.waitFor({ state: 'hidden', timeout: 15000 }); await up(dev, '/v51/tree?t=' + key); assert.deepEqual([await feels(), await doc()], ['- 별 물방울 별 물방울', '- 즐거움 뭉클 즐거움 뭉클'], '느낌을 빼면 그 느낌에서 온 감정도 비운다');
+  // 보내는 사이에 다시 눌러 뺀 것도 남는다(늦게 가는 요청으로 본다)
+  await p.route('**/api/workspace', async (r) => { if (r.request().method() !== 'GET') await new Promise((ok) => setTimeout(ok, 1500)); await r.fallback(); });
+  await ease(p, 'feelAll'); await box.locator('h2').waitFor(); assert.equal(await tiles.count(), 1); await tiles.nth(0).click(); await p.waitForTimeout(1100); await tiles.nth(0).click(); await done.click(); await box.waitFor({ state: 'hidden', timeout: 20000 }); await p.unroute('**/api/workspace');
+  await up(dev, '/v51/tree?t=' + key); assert.deepEqual([await feels(), await doc()], ['- 별 물방울 별 물방울', '- 즐거움 뭉클 즐거움 뭉클'], '보내는 사이에 뺀 것도 남는다');
   // 내 트리에서만: 모아 보기 · 남의 트리 · 손님
   const NO = 'false,false,0,false,false,true'; assert.deepEqual([await shut(p, { mix: true }), await shut(p, { mine: false }), await shut(p, { key: '' })], [NO, NO, NO]);
   await dev.go('/v51/tree?t=' + share('B')); await p.waitForFunction(() => typeof TreePage === 'object' && TreePage.tree?.name === 'B 공개', null, { timeout: 20000 }); assert.equal(await shut(p, {}), NO, '남의 트리');
@@ -95,12 +99,13 @@ test('#3215 느낌 한꺼번에 고르기: 느낌을 하나 고르고 영상을 
 test('#3213 영상 바꾸기: 담기 창에서 고른 영상으로 그 순간의 영상만 바꾸고, 같은 순간으로 남으며, 되돌릴 수 있다', opts(160000), async (t) => {
   const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev, key = await save(p, '바꿀 트리', [['하나', '첫 메모 #입덕', 1, 0, '처음 영상'], ['둘', '', 0, 1, '다음 영상']]);
   await p.evaluate((k) => account.tree(k).then((x) => account.change(k, x.moments[0].momentKey, { at: Date.UTC(2026, 11, 13, 3), people: ['yeosang'] })), key); await up(dev, '/v51/tree?t=' + key);
-  const snap = () => p.evaluate(() => TreePage.tree.moments.map((m) => [m.momentKey, m.id, m.note, m.memo, m.shape, m.at, (m.people || []).join(), m.start, m.hit, m.end, m.videoTitle])), was = await snap(), row = async () => (await server.workspace('subject-a')).doc.trees.find((x) => x.id === key).moments;
+  const snap = () => p.evaluate(() => TreePage.tree.moments.map((m) => [m.momentKey, m.id, m.note, m.memo, m.shape, m.at, (m.people || []).join(), m.start, m.hit, m.end, m.videoTitle, !!m.whole])), was = await snap(), row = async () => (await server.workspace('subject-a')).doc.trees.find((x) => x.id === key).moments;
   assert.deepEqual(was[0].slice(1, 7), [IDS[0], '하나', '첫 메모 #입덕', '별', Date.UTC(2026, 11, 13, 3), 'yeosang']);
   assert.equal(await ease(p, 'swapFilm', 0), true); await p.locator('#address').fill('https://www.youtube.com/watch?v=' + IDS[3]); await p.waitForFunction(() => !document.getElementById('whole').disabled, null, { timeout: 30000 }); await p.locator('#whole').click();
   await p.locator('#toast', { hasText: '영상을 바꿨어요' }).waitFor({ timeout: 20000 }); const now = await snap(), saved = await row();
   assert.deepEqual([now.length, now[0][0], now[0][1], now[0].slice(2, 7), now[1]], [2, was[0][0], IDS[3], was[0].slice(2, 7), was[1]], '같은 순간 번호에 영상만 바뀌고 한마디 · 메모 · 느낌 · 날짜 · 사람은 그대로다');
   assert.deepEqual([saved.length, saved[0].id, saved[0].url.includes(IDS[3]), saved[0].note], [2, was[0][0], true, '하나']);
+  assert.deepEqual([now[0][11], 'startSeconds' in saved[0], 'endSeconds' in saved[0]], [true, false, false], '영상 전체로 고르면 전체로 남는다');
   await p.locator('#toast button').click(); await p.locator('#toast', { hasText: '고치기 전으로 되돌렸어요' }).waitFor({ timeout: 20000 }); assert.deepEqual(await snap(), was, '되돌리면 전과 같다');
   await up(dev, '/v51/tree?t=' + key); assert.deepEqual(await snap(), was, '다시 열어도 전과 같다'); assert.equal((await row())[0].url.includes(IDS[0]), true); assert.deepEqual(dev.errors, []);
 });

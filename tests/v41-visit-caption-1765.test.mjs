@@ -247,6 +247,8 @@ test('#3043 방문 트리 도구 줄: 단추 누름 칸이 44px 이상이고 이
           try { return !!f?.contentDocument?.querySelector('.lt-screen-toolbar .lt-toolbar-tools'); } catch { return false; }
         }, null, { timeout: 25000 });
         const frame = await (await h.page.$('#view')).contentFrame();
+        // 글꼴이 다 실린 뒤에 잰다(다른 화면 시험과 같다). 싣는 중에 재면 한글 글꼴이 없는 실행기에서 글이 좁게 그려져 단추 폭이 41.6px 로 나왔다.
+        await frame.evaluate(() => document.fonts.ready);
         const boxes = await frame.evaluate(geomHits, ['.lt-toolbar-tools > button', '.lt-toolbar-left .lt-toolbar-tree-label, .lt-toolbar-left .lt-toolbar-tree-choice']);
         const tools = boxes.filter((b) => !/도우미 시험 트리|BTS 시험 트리/.test(b.id) && b.vis[3] <= 45);
         const label = boxes.find((b) => /시험 트리/.test(b.id));
