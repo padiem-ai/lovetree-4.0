@@ -145,13 +145,13 @@ const Storybook=(()=>{
   // 표지 사진은 유튜브 순간만 고를 수 있다(서버가 받는 것과 같다. 그 밖의 순간을 실으면 책 전체를 거절한다). photos 는 책 안의 자리다
   const mark=()=>[...strip.children].forEach(c=>{const n=photos.indexOf(+c.dataset.i);c.dataset.n=n<0?'':n+1;c.setAttribute('aria-pressed',String(n>=0))});
   strip.append(...items.flatMap((x,i)=>{if(x.m.kind)return [];const b=button('','',()=>{const at=photos.indexOf(i);if(at>=0)photos.splice(at,1);else{if(photos.length>2)photos.shift();photos.push(i)}mark();redraw()},T('momentNo',i+1));b.append(pic1(x.m));b.dataset.i=String(i);b.dataset.n='';b.setAttribute('aria-pressed','false');return [b]}));
-  const memos=items.filter(x=>x.memo).length,noted=items.some(x=>x.memo&&x.m.note);
+  const memos=items.filter(x=>x.memo).length;
   const out=el('div');out.setAttribute('role','alert');
   const go2=(withMemo,b)=>{if(lay1.busy)return;storeLocal('storyCover',String(pick));post({r,items,withMemo,cover:pick,photos,b,out,lay1,again:()=>go2(withMemo,b),pic:()=>paint(pick)})};
   const plain=button('stGo',T(memos?'st_noMemoSend':'st_go'),()=>go2(false,plain)),both=memos?button('stLine',T('st_withMemo'),()=>go2(true,both)):null;
   // 담은 날과 느낌은 메모를 함께 보내든 영상만 보내든 책에 들어간다. 누르기 전에 읽도록 단추 위에 늘 적는다
   lay1.w.append(el('h2','',T('st_coverAsk')),grid,...(strip.children.length?[el('p','stPhotoSay',T('st_photos')),strip]:[]),
-   ...(memos?[say('',T('st_askSay',memos)+(noted?' '+T('st_noteToo'):''))]:[]),
+   ...(memos?[say('',T('st_askSay',memos))]:[]),
    say('stDates',T('st_datesToo')),
    out,plain,...(both?[both]:[]),button('stNo',T('st_cancel'),()=>lay1.shut()));
   redraw();plain.focus({preventScroll:true});lay1.w.scrollTop=0

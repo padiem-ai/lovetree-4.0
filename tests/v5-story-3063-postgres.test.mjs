@@ -614,7 +614,8 @@ const weaveDoc = () => ({
     ]),
     weaveTree(WEAVE_B, '둘째 트리', [
       moment('mSame', null, { url: YT, title: 'B 영상', note: 'B 한마디' }),
-      { ...moment('mTall', 'mSame', { url: YT, title: 'B 세로' }), mediaMetadata: { vertical: true } }
+      { ...moment('mTall', 'mSame', { url: YT, title: 'B 세로' }), mediaMetadata: { vertical: true } },
+      moment('mOnlyNote', 'mTall', { url: YT, title: '한마디만', note: '한마디만 있는 순간' })
     ]),
     weaveTree(WEAVE_BIG, '큰 트리', Array.from({ length: 200 }, (_, i) => moment('g' + i, i ? 'g' + (i - 1) : null, { url: YT, title: '가'.repeat(80) }))),
     weaveTree(WEAVE_WIDE, '넓은 트리', Array.from({ length: 200 }, (_, i) => moment('w' + i, i ? 'w' + (i - 1) : null, { url: YT, title: WIDE_TITLE, note: '한마디' }))),
@@ -682,13 +683,30 @@ async function wovenChecks(box) {
 
   // 2) 메모는 고른 짝에만. 같은 번호를 쓰는 다른 트리의 순간에는 붙지 않는다. 메모 글은 늘 서버가 보낸 사람의 값에서 읽는다
   const picked = (await send({ moments: [pair(WEAVE_A, 'mSame', true), pair(WEAVE_B, 'mSame'), { ...pair(WEAVE_A, 'mHead'), memo: true }, { ...pair(WEAVE_A, 'mShort'), memo: false }] })).book;
+  // #3292: 메모를 함께 보낸 순간에는 한마디를 넣지 않는다(받은 책 화면이 그 쪽에 메모만 적는다). 메모는 그대로 간다
   assert.deepEqual(picked.moments.map((item) => [item.id, item.title, item.note, item.memo]), [
-    ['m1', 'A 영상', 'A 한마디', 'A 메모-비밀'], ['m2', 'B 영상', undefined, undefined], ['m3', HEAD, undefined, HEAD + '\n둘째 줄-비밀'], ['m4', '쇼츠', undefined, undefined]
+    ['m1', 'A 영상', undefined, 'A 메모-비밀'], ['m2', 'B 영상', undefined, undefined], ['m3', HEAD, undefined, HEAD + '\n둘째 줄-비밀'], ['m4', '쇼츠', undefined, undefined]
   ]);
   assert.deepEqual(['title' in picked ? picked.title : null, 'who' in picked, 'art' in picked, 'cover' in picked], ['첫 트리', false, false, false], '제목 · 누구의 이야기 · 표지를 보내지 않으면 첫 순간의 트리 제목이고 그 칸들이 없다');
   const other = (await send({ moments: [pair(WEAVE_A, 'mSame'), pair(WEAVE_B, 'mSame', true)], art: { cover: 0 } })).book;
-  assert.deepEqual(other.moments.map((item) => [item.note, item.memo]), [[undefined, undefined], ['B 한마디', 'B 메모-비밀']]);
+  assert.deepEqual(other.moments.map((item) => [item.note, item.memo]), [[undefined, undefined], [undefined, 'B 메모-비밀']]);
   assert.deepEqual([other.art, 'cover' in other], [{ cover: 0, photos: [] }, false]);
+  // #3292: 메모를 함께 보낸 순간에는 저장된 사본에도 한마디가 없다. 메모는 그대로 남는다
+  const storedPicked = (await repo.find({ productId, bookId: picked.bookId })).book;
+  assert.deepEqual(storedPicked.moments.map((item) => [item.id, item.note, item.memo]), picked.moments.map((item) => [item.id, item.note, item.memo]));
+  assert.equal(dumped(storedPicked).includes('A 한마디'), false, '메모를 함께 보낸 순간의 한마디가 사본에 없다');
+  assert.equal(dumped(bare).includes('한마디'), false, '영상만 보낸 책에는 한마디가 없다');
+  // 한마디만 있는 순간(메모는 없는 순간): 메모를 보내지 않으면 지금처럼 넣지 않고, 메모를 함께 보내도 한마디를 넣지 않는다
+  const noteOnlyPlain = (await send({ moments: [pair(WEAVE_B, 'mOnlyNote')] })).book;
+  assert.equal(dumped(noteOnlyPlain).includes('한마디만 있는 순간'), false);
+  const noteOnlyMemo = (await send({ moments: [pair(WEAVE_B, 'mOnlyNote', true)] })).book;
+  assert.deepEqual(noteOnlyMemo.moments, [{ id: 'm1', videoId: VIDEO, start: 0, end: 0, title: '한마디만', links: [] }], '한마디만 있는 순간도 메모를 함께 보내면 한마디가 빠진다');
+  // 이미 만들어진 옛 책(한마디가든 사본)은 바꾸지 않고 전처럼 열린다
+  const oldBookId = 'sb.' + 'oldnote'.padEnd(43, 'o');
+  await repo.insert({ productId, bookId: oldBookId, subjectId: owner, treeId: WEAVE_A, book: { title: '옛 책', moments: [{ id: 'm1', videoId: VIDEO, start: 0, end: 0, title: 'A 영상', links: [], note: 'A 한마디', memo: 'A 메모-비밀' }] } });
+  const openedOld = (await service.open({ bookId: oldBookId, viewerSubjectId: viewer })).book;
+  assert.equal(openedOld.moments[0].note, 'A 한마디', '옛 책의 한마디는 그대로 열린다');
+  assert.equal(openedOld.moments[0].memo, 'A 메모-비밀');
   // 신고된 엮은 책은 운영 목록에 엮은 제목과 누구의 이야기인지까지 넘어간다. 누구의 이야기인지 적지 않은 책에는 그 칸이 없다
   for (const [book, key] of [[bare, 'weave-report-1'], [picked, 'weave-report-2']]) {
     assert.equal((await service.report({ subjectId: viewer, bookId: book.bookId, reason: '이유', clientKey: key })).targetKind, 'story');
@@ -751,17 +769,16 @@ async function wovenChecks(box) {
   assert.equal(STORY_LIMITS.trees, 30, '화면이 한 권에 담는 순간은 서른까지다');
   const longest = Array.from({ length: STORY_LIMITS.moments }, (_, i) => ({ treeId: 'x'.repeat(80), momentId: String(i).padStart(120, 'x'), memo: true }));
   assert.ok(bytes({ moments: longest, title: '가'.repeat(100), who: '가'.repeat(24), art: { cover: 3, photos: [0, 1, 2] } }) <= STORY_LIMITS.bodyBytes, '가장 긴 요청도 본문 한도 안이다');
-  // 가장 촘촘한 책: 순간 200개가 칸 열둘(번호 · 영상 · 시작 · 끝 · 통째 · 제목 · 링크 · 한마디 · 메모 · 느낌 · 세로 · 담은 날)을 모두 가지고, 제목 · 누구의 이야기 · 표지도 가장 길다.
-  // 새 칸을 넣고도 책 한도(60000) 안이고, 표의 제약이 재는 크기(65536)를 넘지 않는다.
+  // 가장 촘촘한 책: 순간 200개가 칸 열하나(번호 · 영상 · 시작 · 끝 · 통째 · 제목 · 링크 · 메모 · 느낌 · 세로 · 담은 날)를 모두 가지고, 제목 · 누구의 이야기 · 표지도 가장 길다.
+  // 메모를 함께 보낸 순간에는 한마디가 없으므로(5.1 엮은 책) 사본에 들어가는 칸은 이만큼이다. 책 한도(60000) 안이고 표의 제약이 재는 크기(65536)를 넘지 않는다.
   const dense = (await send({ moments: wideIds(0, 200).map((id) => pair(WEAVE_WIDE, id, true)), title: '가'.repeat(100), who: '가'.repeat(24), art: { cover: 3, photos: [0, 1, 2] } })).book;
   assert.deepEqual(dense.moments[199], {
-    id: 'm200', videoId: VIDEO, start: 1.25, end: 2.5, whole: true, title: WIDE_TITLE, links: [], note: '한마디', memo: WIDE_MEMO, shape: '귀여움', vertical: true, at: AT1 + 199
+    id: 'm200', videoId: VIDEO, start: 1.25, end: 2.5, whole: true, title: WIDE_TITLE, links: [], memo: WIDE_MEMO, shape: '귀여움', vertical: true, at: AT1 + 199
   });
   assert.deepEqual([dense.moments.length, dense.art, dense.cover], [200, { cover: 3, photos: ['m1', 'm2', 'm3'] }, 'm1']);
   const kept = await fits(dense.bookId, '가장 촘촘한 책');
   const added = jsonbTextBytes(kept.book) - bytes(kept.book);
-  assert.ok(bytes(kept.book) > STORY_LIMITS.bookBytes - 100, '책 한도에 닿을 만큼 크다: ' + bytes(kept.book));
-  assert.equal(added, 200 * 23 + 199 + 14, '칸 열둘인 순간 하나에 빈칸 23개, 순간 사이에 199개, 책의 칸들에 14개가 붙는다');
+  assert.equal(added, 200 * 21 + 199 + 14, '칸 열하나인 순간 하나에 빈칸 21개, 순간 사이에 199개, 책의 칸들에 14개가 붙는다');
   assert.ok(STORY_LIMITS.bookBytes + added <= TABLE_TEXT_BYTES, '책 한도에 꼭 맞는 책도 표의 제약 안이다');
   const old200 = (await send({ treeId: WEAVE_WIDE, memoIds: wideIds(0, 200) })).book;
   assert.deepEqual([old200.moments.length, old200.moments[0].id], [200, 'w0']);

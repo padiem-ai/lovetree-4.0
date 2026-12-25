@@ -512,7 +512,7 @@ test('#3213 73 받은 책: 엮은 제목 · 기간 줄 · 쪽마다 느낌과 �
   await p.keyboard.press('Escape'); await toSend(p); await ask(p, '메모도 함께').click(); const withMemo = await sentLink(p);
   assert.deepEqual([sentBodies[1].moments.every((x) => x.memo === true), sentBodies[1].who, sentBodies[1].art], [true, '나', { cover: 2, photos: [] }]);
   await open(withMemo); assert.deepEqual((await walk()).filter((x) => x.kind === 'one').slice(0, 2).map((x) => [x.meta, x.quote, x.word]), [['설렘 · 2026. 10. 1', 'CC 나비야 메모 0', '‘메모’ 1번째'], ['2026. 10. 2', 'CC 나비야 메모 1', '‘메모’ 2번째']]);
-  assert.equal((await server.storyRepo.find({ productId: 'lovetree', bookId: withMemo })).book.moments[0].note, '숨은 한마디', '한마디는 책에 실려 가지만, 메모가 있는 쪽에는 적지 않는다(위에서 첫 쪽에 적힌 글이 메모 하나뿐이다)');
+  assert.equal((await server.storyRepo.find({ productId: 'lovetree', bookId: withMemo })).book.moments[0].note, undefined, '메모를 함께 보낸 순간의 한마디는 책에 싣지 않는다(받는 쪽에는 메모만 적힌다)');
 
   // 4) 전의 요청(트리 번호 하나)으로 만든 책: 날짜와 느낌이 실리지 않으므로 전처럼 기간 · 장 없이 열리고, 고른 표지 순간이 부채의 맨 앞에 선다
   const [status, old] = await p.evaluate(async (body) => { const r = await fetch('/api/v5/story-books', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }); return [r.status, (await r.json()).book]; }, { treeId: a, momentIds: ['story-CC-0000', 'story-CC-0001', 'story-CC-0002'], coverId: 'story-CC-0002' });

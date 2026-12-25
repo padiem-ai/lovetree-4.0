@@ -12,6 +12,9 @@
 //     who 는 받은 책이 자주 쓴 말을 고를 때 그 이름으로 시작하는 낱말을 빼는 데 쓴다(확정 디자인의 story.who).
 //   · 짝으로 만든 책에는 순간마다 느낌(shape) · 세로(vertical) · 담은 날(at)을 보낸 사람의 트리 전용 값에서 읽어 넣는다. 요청으로는 받지 않는다.
 //     treeId 로 보내는 전의 요청의 책에는 넣지 않는다. 날짜와 느낌을 그리는 화면이 나오기 전에 그 값이 먼저 나가지 않게 하려는 것이다.
+//   · 짝으로 만든 책(5.1)의 사본에는 메모를 함께 보낸 순간의 한마디(note)를 넣지 않는다. 받은 책 화면이 그 쪽에 메모만 적기 때문이다(#3292).
+//     메모는 그대로 넣는다. treeId 로 보내는 전의 요청의 책에는 한마디를 지금처럼 넣는다(그 화면은 한마디를 보여 준다).
+//     이미 만들어진 책은 그대로 둔다 — 열 때는 저장된 사본을 그대로 돌려준다.
 // 한도(까닭은 STORY_LIMITS 주석):
 //   · 책 하나 60000바이트, 순간 200개, 메모 2000자. 글과 번호만 담으므로 그림 파일을 넣을 자리가 없다.
 //   · 계정당 30권. 한 줄이 책 전체의 사본이고, 목록은 개인 서가이며, 탈퇴 때 함께 삭제한다.
@@ -263,7 +266,9 @@ export function createV5StoryBookService({
     item.links = links;
     if (chosen) {
       const memo = tidy(typeof extra.memo === 'string' ? extra.memo : '', STORY_LIMITS.memoChars);
-      const note = storyNoteOf(moment.note);
+      // #3292: 받은 책 화면은 메모가 있는 쪽에 메모만 적는다. 5.1 이 짝으로 엮은 책에는 메모를 함께 보낸 순간의 한마디를 넣지 않는다.
+      // treeId 로 보내는 전의 요청의 책은 화면이 한마디를 보여 주므로 지금처럼 넣는다.
+      const note = woven ? '' : storyNoteOf(moment.note);
       if (note && memo && note === memo) item.note = note;
       else {
         if (note) item.note = note;
