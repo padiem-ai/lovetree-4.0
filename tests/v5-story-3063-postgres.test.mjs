@@ -567,6 +567,253 @@ test('차례와 표지가 생기기 전에 보낸 책은 그대로 열린다', a
   assert.deepEqual(book, { bookId, title: '옛 책', sentAt: book.sentAt, moments });
 });
 
+// ---------- 엮은 책(#3213 73-9): 짝으로 보내는 요청, 엮은 제목 · 누구의 이야기 · 표지, 느낌 · 세로 · 담은 날 ----------
+// 같은 확인을 메모리 저장소와 실제 PostgreSQL 에서 한 번씩 돌린다(아래 wovenChecks).
+const WEAVE_A = 'treeWeaveA1';
+const WEAVE_B = 'treeWeaveB1';
+const WEAVE_BIG = 'treeWeaveBig';
+const WEAVE_WIDE = 'treeWeaveWide';
+const THEIRS = 'treeTheirs1';
+// 한 권에 섞을 수 있는 트리 수보다 하나 많은 작은 트리들.
+const MANY = Array.from({ length: STORY_LIMITS.trees + 1 }, (_, i) => 'treeMany' + String(i).padStart(2, '0'));
+const SHORTS = 'https://www.youtube.com/shorts/' + VIDEO;
+const HEAD = '비밀 일기의 첫 줄이 제목으로 옮겨 간 순간이에요';
+const AT1 = Date.UTC(2026, 9, 1, 3);
+const AT2 = Date.UTC(2026, 9, 3, 3);
+// 넓은 트리: 순간 200개가 저마다 가장 긴 제목 · 한마디 · 메모 · 통째 · 느낌 · 세로 · 담은 날을 모두 가진다. 사본이 가질 수 있는 칸을 다 채운 책이다.
+const WIDE_MEMO = '메모 "따옴" \\ 😀\n둘째 줄!';
+const WIDE_TITLE = 'a'.repeat(80);
+// 표의 제약(lovetree_v5_story_books_book_shape)이 재는 값: PostgreSQL 이 jsonb 를 글로 바꾼 길이. 칸 이름 뒤와 쉼표 뒤에 빈칸이 하나씩 붙는다.
+const TABLE_TEXT_BYTES = 65536;
+function jsonbTextBytes(book) {
+  let spaces = 0;
+  const walk = (value) => {
+    if (Array.isArray(value)) { spaces += Math.max(0, value.length - 1); value.forEach(walk); return; }
+    if (value && typeof value === 'object') {
+      const keys = Object.keys(value);
+      spaces += keys.length + Math.max(0, keys.length - 1);
+      for (const key of keys) walk(value[key]);
+    }
+  };
+  walk(book);
+  return Buffer.byteLength(JSON.stringify(book), 'utf8') + spaces;
+}
+const wideIds = (from, to) => Array.from({ length: to - from }, (_, i) => 'w' + (from + i));
+const weaveTree = (id, title, moments) => ({ id, subject: SECRET_SUBJECT, title, openView: 'tree', coverMomentId: '', createdAt: CLOCK, updatedAt: CLOCK, moments });
+const weaveDoc = () => ({
+  version: 1,
+  prefs: { theme: 'night' },
+  trees: [
+    weaveTree(WEAVE_A, '첫 트리', [
+      moment('mSame', null, { url: YT, title: 'A 영상', note: 'A 한마디' }),
+      moment('mHead', 'mSame', { url: YT, title: HEAD }),
+      moment('mShort', 'mHead', { url: SHORTS, title: '쇼츠' }),
+      moment('mOut', 'mShort', { url: YT, title: '탈락 순간' }),
+      moment('mPage', 'mOut', { url: PAGE, title: '글 순간' }),
+      moment('mFlat', 'mPage', { url: SHORTS, title: '가로로 정한 쇼츠' })
+    ]),
+    weaveTree(WEAVE_B, '둘째 트리', [
+      moment('mSame', null, { url: YT, title: 'B 영상', note: 'B 한마디' }),
+      { ...moment('mTall', 'mSame', { url: YT, title: 'B 세로' }), mediaMetadata: { vertical: true } }
+    ]),
+    weaveTree(WEAVE_BIG, '큰 트리', Array.from({ length: 200 }, (_, i) => moment('g' + i, i ? 'g' + (i - 1) : null, { url: YT, title: '가'.repeat(80) }))),
+    weaveTree(WEAVE_WIDE, '넓은 트리', Array.from({ length: 200 }, (_, i) => moment('w' + i, i ? 'w' + (i - 1) : null, { url: YT, title: WIDE_TITLE, note: '한마디' }))),
+    ...MANY.map((id, i) => weaveTree(id, '작은 트리 ' + i, [moment('k0', null, { url: YT, title: '작은 영상 ' + i })]))
+  ]
+});
+const weaveExtras = {
+  [WEAVE_A]: {
+    mSame: { memo: 'A 메모-비밀', shape: '하트', at: AT1, start: 3, end: 9, put: 1700000000000, ticks: [{ line: 0, t: 1, who: '나' }] },
+    mHead: { memo: HEAD + '\n둘째 줄-비밀', at: AT2 },
+    mOut: { out: true, memo: '탈락 메모-비밀', at: AT1 },
+    mPage: { memo: '글 메모-비밀', shape: '별', vertical: false },
+    mFlat: { vertical: false, shape: '없는 느낌', at: 12.5 }
+  },
+  [WEAVE_B]: { mSame: { memo: 'B 메모-비밀', shape: '멋짐', vertical: true, at: 0 } },
+  [WEAVE_WIDE]: Object.fromEntries(wideIds(0, 200).map((id, i) => [id, { memo: WIDE_MEMO, whole: true, shape: '귀여움', vertical: true, at: AT1 + i, start: 1.25, end: 2.5 }]))
+};
+const bytes = (book) => Buffer.byteLength(JSON.stringify(book), 'utf8');
+
+// box: { workspace, extras, repo, community, service, productId, owner, viewer, stranger, hash(key), pend(on) }
+// box.textBytes(bookId): 실제 PostgreSQL 이 보관한 사본을 글로 바꾼 길이(표의 제약이 재는 값). 메모리 저장소에는 없다.
+async function wovenChecks(box) {
+  const { service, repo, productId, owner, viewer, stranger } = box;
+  const save = async (subjectId, doc, key) => {
+    const saved = await box.workspace.commit({ productId, subjectId, doc, expectedRevision: 0, clientKey: key, requestHash: box.hash(key) });
+    assert.equal(saved.status, 'saved');
+  };
+  await save(owner, weaveDoc(), 'weave-owner');
+  await save(stranger, { version: 1, prefs: { theme: 'night' }, trees: [weaveTree(THEIRS, '남의 트리', [moment('mSame', null, { url: YT, title: '남의 영상' })])] }, 'weave-stranger');
+  for (const [treeId, moments] of Object.entries(weaveExtras)) await box.extras.save({ productId, subjectId: owner, treeId, extras: { extra: { moments } } });
+  const send = (body, subjectId = owner) => service.send({ subjectId, body });
+  const count = async () => (await repo.countByOwner({ productId, subjectId: owner })).n;
+  const pair = (treeId, momentId, memo) => ({ treeId, momentId, ...(memo ? { memo: true } : {}) });
+  const secrets = ['비밀', 'A 한마디', 'B 한마디', '탈락', owner, stranger, SECRET_SUBJECT, WEAVE_A, WEAVE_B];
+  // 보관한 사본이 책 한도와 표의 제약 안인지 본다. 실제 PostgreSQL 에서는 표가 재는 크기가 여기서 센 값과 같은지도 본다.
+  const fits = async (bookId, label) => {
+    const row = await repo.find({ productId, bookId });
+    assert.ok(bytes(row.book) <= STORY_LIMITS.bookBytes && jsonbTextBytes(row.book) <= TABLE_TEXT_BYTES, label);
+    if (box.textBytes) assert.equal(await box.textBytes(bookId), jsonbTextBytes(row.book), label + ': 표의 제약이 재는 크기');
+    return row;
+  };
+
+  // 1) 여러 트리의 순간을 새 트리 없이 한 권으로. 메모를 고르지 않아도 느낌 · 세로 · 담은 날이 들어간다
+  const before = (await box.workspace.load({ productId, subjectId: owner })).doc;
+  const all = [pair(WEAVE_B, 'mSame'), pair(WEAVE_A, 'mSame'), pair(WEAVE_A, 'mHead'), pair(WEAVE_A, 'mOut'), pair(WEAVE_A, 'mShort'), pair(WEAVE_A, 'mPage'), pair(WEAVE_A, 'mFlat'), pair(WEAVE_B, 'mTall')];
+  const bare = (await send({ moments: all, title: '  내가 사랑한\n 9일 ', who: ' 우리 고양이 ', art: { cover: 2, photos: [4, 0, 6] } })).book;
+  assert.equal(BOOK_ID.test(bare.bookId), true);
+  assert.deepEqual({ title: bare.title, who: bare.who, art: bare.art, cover: bare.cover }, { title: '내가 사랑한 9일', who: '우리 고양이', art: { cover: 2, photos: ['m4', 'm1', 'm6'] }, cover: 'm4' }, '사진의 자리는 책 안 번호로 바뀌고, 탈락한 순간은 번호를 차지하지 않는다');
+  assert.deepEqual(bare.moments, [
+    { id: 'm1', videoId: VIDEO, start: 0, end: 0, title: 'B 영상', links: [], shape: '멋짐', vertical: true },
+    { id: 'm2', videoId: VIDEO, start: 3, end: 9, title: 'A 영상', links: [], shape: '하트', at: AT1 },
+    { id: 'm3', videoId: VIDEO, start: 0, end: 0, links: [], at: AT2 },
+    { id: 'm4', videoId: VIDEO, start: 0, end: 0, title: '쇼츠', links: [], vertical: true },
+    { id: 'm5', title: '글 순간', links: [PAGE], shape: '별' },
+    { id: 'm6', videoId: VIDEO, start: 0, end: 0, title: '가로로 정한 쇼츠', links: [] },
+    { id: 'm7', videoId: VIDEO, start: 0, end: 0, title: 'B 세로', links: [], vertical: true }
+  ], '느낌은 다섯 가운데 하나일 때만, 세로는 정한 값이 먼저, 담은 날은 적어 둔 것만');
+  for (const secret of secrets) assert.equal(dumped(bare).includes(secret), false, secret);
+  const row = await fits(bare.bookId, '엮은 책');
+  assert.deepEqual([row.treeId, Object.keys(row.book).sort()], [WEAVE_B, ['art', 'cover', 'moments', 'title', 'who']], '행의 트리 번호는 첫 순간의 트리다');
+  assertNoLeak(row.book, owner);
+  assert.deepEqual((await service.open({ bookId: bare.bookId, viewerSubjectId: viewer })).book, bare, '받는 사람이 여는 책이 보낸 책과 같다');
+  assert.deepEqual((await box.workspace.load({ productId, subjectId: owner })).doc, before, '트리를 새로 만들지 않는다');
+  assert.equal((await service.listMine({ subjectId: owner })).books[0].title, '내가 사랑한 9일');
+
+  // 2) 메모는 고른 짝에만. 같은 번호를 쓰는 다른 트리의 순간에는 붙지 않는다. 메모 글은 늘 서버가 보낸 사람의 값에서 읽는다
+  const picked = (await send({ moments: [pair(WEAVE_A, 'mSame', true), pair(WEAVE_B, 'mSame'), { ...pair(WEAVE_A, 'mHead'), memo: true }, { ...pair(WEAVE_A, 'mShort'), memo: false }] })).book;
+  assert.deepEqual(picked.moments.map((item) => [item.id, item.title, item.note, item.memo]), [
+    ['m1', 'A 영상', 'A 한마디', 'A 메모-비밀'], ['m2', 'B 영상', undefined, undefined], ['m3', HEAD, undefined, HEAD + '\n둘째 줄-비밀'], ['m4', '쇼츠', undefined, undefined]
+  ]);
+  assert.deepEqual(['title' in picked ? picked.title : null, 'who' in picked, 'art' in picked, 'cover' in picked], ['첫 트리', false, false, false], '제목 · 누구의 이야기 · 표지를 보내지 않으면 첫 순간의 트리 제목이고 그 칸들이 없다');
+  const other = (await send({ moments: [pair(WEAVE_A, 'mSame'), pair(WEAVE_B, 'mSame', true)], art: { cover: 0 } })).book;
+  assert.deepEqual(other.moments.map((item) => [item.note, item.memo]), [[undefined, undefined], ['B 한마디', 'B 메모-비밀']]);
+  assert.deepEqual([other.art, 'cover' in other], [{ cover: 0, photos: [] }, false]);
+
+  // 3) 받지 않는 요청. 날짜 · 느낌 · 세로 · 메모 글은 요청으로 받지 않는다
+  const n = await count();
+  const one = pair(WEAVE_A, 'mSame');
+  for (const body of [
+    { moments: [{ ...one, at: AT1 }] }, { moments: [{ ...one, shape: '하트' }] }, { moments: [{ ...one, vertical: true }] }, { moments: [{ ...one, note: '글' }] },
+    { moments: [{ ...one, memo: '메모 글' }] }, { moments: [{ ...one, memo: 1 }] }, { moments: [{ ...one, memo: null }] },
+    { moments: [one], at: AT1 }, { moments: [one], coverId: 'mSame' }, { moments: [one], treeId: WEAVE_A }, { moments: [one], momentIds: ['mSame'] }, { moments: [one], memoIds: ['mSame'] },
+    { moments: [] }, { moments: 'mSame' }, { moments: null }, { moments: [one, one] }, { moments: [one, { ...one, memo: true }] }, { moments: ['mSame'] }, { moments: [null] },
+    { moments: [{ treeId: WEAVE_A }] }, { moments: [{ momentId: 'mSame' }] }, { moments: [pair(WEAVE_B, 'mHead')] }, { moments: [pair(WEAVE_A, 'm없음')] },
+    { moments: Array.from({ length: 201 }, (_, i) => pair(WEAVE_BIG, 'g' + (i % 200))) },
+    { moments: [pair(WEAVE_A, 'mOut')] },
+    ...['', '   ', '가'.repeat(101), '\u200b\u200b', 'data:text/plain,x', 7, null, ['제목']].map((title) => ({ moments: [one], title })),
+    ...['', '   ', '가'.repeat(25), '\u200b\u200b', 'data:text/plain,x', 7, null, ['이름']].map((who) => ({ moments: [one], who })),
+    ...[{}, { cover: 4 }, { cover: -1 }, { cover: '1' }, { cover: 1.5 }, { photos: [0] }, { cover: 0, photos: [1] }, { cover: 0, photos: [-1] }, { cover: 0, photos: [0.5] }, { cover: 0, photos: [0, 0] }, { cover: 0, photos: ['m1'] }, { cover: 0, photos: 0 }, { cover: 0, image: 'data:image/png;base64,aa' }, 'art', null, [0]]
+      .map((art) => ({ moments: [one], art })),
+    // 표지 사진은 coverId 가 받는 것과 같은 조건이다: 책에 담긴 영상 순간만. 탈락한 순간과 링크 순간은 받지 않는다
+    { moments: [one, pair(WEAVE_A, 'mOut'), pair(WEAVE_A, 'mShort')], art: { cover: 0, photos: [1] } },
+    { moments: [one, pair(WEAVE_A, 'mPage')], art: { cover: 0, photos: [1] } },
+    { moments: [one, pair(WEAVE_B, 'mSame'), pair(WEAVE_A, 'mHead'), pair(WEAVE_A, 'mShort')], art: { cover: 0, photos: [0, 1, 2, 3] } },
+    // 전의 요청도 같은 검사를 받는다. coverId 와 art 는 함께 오지 않는다
+    { treeId: WEAVE_A, coverId: 'mSame', art: { cover: 0 } }, { treeId: WEAVE_A, coverId: 'mSame', art: { cover: 0, photos: [0] } },
+    { treeId: WEAVE_A, at: AT1 }, { treeId: WEAVE_A, title: '' }, { treeId: WEAVE_A, who: '가'.repeat(25) }, { treeId: WEAVE_A, art: { cover: 9 } },
+    { treeId: WEAVE_A, momentIds: ['mSame', 'mPage'], art: { cover: 0, photos: [1] } }, { treeId: WEAVE_A, art: { cover: 0, photos: [3] } }
+  ]) await assert.rejects(() => send(body), isCode(400, 'invalid_story'), JSON.stringify(body).slice(0, 80));
+  // 남의 트리 번호와 없는 트리 번호를 섞으면 책 전체를 거절한다(없는 책과 같은 답)
+  for (const treeId of [THEIRS, 'treeNone111']) await assert.rejects(() => send({ moments: [one, pair(treeId, 'mSame')] }), isCode(404, 'story_not_found'), treeId);
+  await assert.rejects(() => send({ moments: [one] }, stranger), isCode(404, 'story_not_found'));
+  assert.equal(await count(), n, '거절한 요청은 책을 남기지 않는다');
+
+  // 4) 트리 수 한도. 트리마다 전용 값을 한 번씩만 읽고, 한도를 넘는 요청은 읽기 전에 거절한다
+  const read = box.extras.get;
+  let reads = 0;
+  box.extras.get = (input) => { reads += 1; return read.call(box.extras, input); };
+  try {
+    await assert.rejects(() => send({ moments: MANY.map((id) => pair(id, 'k0')) }), isCode(400, 'invalid_story'));
+    assert.equal(reads, 0, '트리 수 한도를 넘으면 전용 값을 읽지 않는다');
+    const most = (await send({ moments: MANY.slice(0, STORY_LIMITS.trees).map((id) => pair(id, 'k0')) })).book;
+    assert.deepEqual([most.moments.length, most.title, reads], [STORY_LIMITS.trees, '작은 트리 0', STORY_LIMITS.trees]);
+    reads = 0;
+    const big = Array.from({ length: 200 }, (_, i) => pair(WEAVE_BIG, 'g' + i));
+    // 5) 사본 한도. 200개까지 받되 60000바이트를 넘으면 보내지 않는다
+    await assert.rejects(() => send({ moments: big }), isCode(413, 'story_too_large'));
+    assert.equal(reads, 1, '순간 200개가 한 트리의 것이면 전용 값은 한 번 읽는다');
+    const half = (await send({ moments: big.slice(0, 100).reverse() })).book;
+    assert.deepEqual([half.moments.length, half.moments[0].id, half.moments[99].id, half.title], [100, 'm1', 'm100', '큰 트리']);
+    await fits(half.bookId, '큰 책');
+  } finally { box.extras.get = read; }
+  assert.equal(STORY_LIMITS.trees, 30, '화면이 한 권에 담는 순간은 서른까지다');
+  const longest = Array.from({ length: STORY_LIMITS.moments }, (_, i) => ({ treeId: 'x'.repeat(80), momentId: String(i).padStart(120, 'x'), memo: true }));
+  assert.ok(bytes({ moments: longest, title: '가'.repeat(100), who: '가'.repeat(24), art: { cover: 3, photos: [0, 1, 2] } }) <= STORY_LIMITS.bodyBytes, '가장 긴 요청도 본문 한도 안이다');
+  // 가장 촘촘한 책: 순간 200개가 칸 열둘(번호 · 영상 · 시작 · 끝 · 통째 · 제목 · 링크 · 한마디 · 메모 · 느낌 · 세로 · 담은 날)을 모두 가지고, 제목 · 누구의 이야기 · 표지도 가장 길다.
+  // 새 칸을 넣고도 책 한도(60000) 안이고, 표의 제약이 재는 크기(65536)를 넘지 않는다.
+  const dense = (await send({ moments: wideIds(0, 200).map((id) => pair(WEAVE_WIDE, id, true)), title: '가'.repeat(100), who: '가'.repeat(24), art: { cover: 3, photos: [0, 1, 2] } })).book;
+  assert.deepEqual(dense.moments[199], {
+    id: 'm200', videoId: VIDEO, start: 1.25, end: 2.5, whole: true, title: WIDE_TITLE, links: [], note: '한마디', memo: WIDE_MEMO, shape: '귀여움', vertical: true, at: AT1 + 199
+  });
+  assert.deepEqual([dense.moments.length, dense.art, dense.cover], [200, { cover: 3, photos: ['m1', 'm2', 'm3'] }, 'm1']);
+  const kept = await fits(dense.bookId, '가장 촘촘한 책');
+  const added = jsonbTextBytes(kept.book) - bytes(kept.book);
+  assert.ok(bytes(kept.book) > STORY_LIMITS.bookBytes - 100, '책 한도에 닿을 만큼 크다: ' + bytes(kept.book));
+  assert.equal(added, 200 * 23 + 199 + 14, '칸 열둘인 순간 하나에 빈칸 23개, 순간 사이에 199개, 책의 칸들에 14개가 붙는다');
+  assert.ok(STORY_LIMITS.bookBytes + added <= TABLE_TEXT_BYTES, '책 한도에 꼭 맞는 책도 표의 제약 안이다');
+  const old200 = (await send({ treeId: WEAVE_WIDE, memoIds: wideIds(0, 200) })).book;
+  assert.deepEqual([old200.moments.length, old200.moments[0].id, old200.moments[0].at], [200, 'w0', AT1]);
+  await fits(old200.bookId, '전의 요청으로 만든 가장 촘촘한 책');
+
+  // 6) 전의 요청(지금 화면이 보내는 것)은 그대로 받는다. 번호는 순간 번호이고, 그 책에도 느낌 · 세로 · 담은 날이 들어간다
+  const old = (await send({ treeId: WEAVE_A, momentIds: ['mSame', 'mShort', 'mHead'], memoIds: [], coverId: 'mShort' })).book;
+  assert.deepEqual(old.moments, [
+    { id: 'mSame', videoId: VIDEO, start: 3, end: 9, title: 'A 영상', links: [], shape: '하트', at: AT1 },
+    { id: 'mShort', videoId: VIDEO, start: 0, end: 0, title: '쇼츠', links: [], vertical: true },
+    { id: 'mHead', videoId: VIDEO, start: 0, end: 0, links: [], at: AT2 }
+  ]);
+  assert.deepEqual([old.title, old.cover, 'art' in old, 'who' in old], ['첫 트리', 'mShort', false, false]);
+  // 전의 요청에도 엮은 제목 · 누구의 이야기 · 표지를 붙일 수 있다. 사진의 자리는 고른 차례(고르지 않으면 트리 차례)에서 센다
+  const dressed = (await send({ treeId: WEAVE_A, momentIds: ['mSame', 'mOut', 'mShort'], title: '엮은 제목', who: '고양이', art: { cover: 1, photos: [2] } })).book;
+  assert.deepEqual([dressed.title, dressed.who, dressed.art, dressed.cover, dressed.moments.map((item) => item.id)], ['엮은 제목', '고양이', { cover: 1, photos: ['mShort'] }, 'mShort', ['mSame', 'mShort']]);
+  const inTree = (await send({ treeId: WEAVE_A, art: { cover: 0, photos: [5, 0] } })).book;
+  assert.deepEqual([inTree.art, inTree.cover, inTree.moments.map((item) => item.id)], [{ cover: 0, photos: ['mFlat', 'mSame'] }, 'mFlat', ['mSame', 'mHead', 'mShort', 'mPage', 'mFlat']]);
+
+  // 7) 엮은 책도 차단 · 쓰기 제한 · 정지 · 탈퇴 대기를 따른다
+  const bookId = bare.bookId;
+  const opens = async (viewerSubjectId) => (await service.open({ bookId, viewerSubjectId })).book.bookId === bookId;
+  await box.community.blockOwner({ productId, blockerSubjectId: viewer, blockedSubjectId: owner });
+  await assert.rejects(() => service.open({ bookId, viewerSubjectId: viewer }), isCode(404, 'share_unviewable'));
+  assert.equal(await opens(null), true);
+  await box.community.unblockOwner({ productId, blockerSubjectId: viewer, blockedSubjectId: owner });
+  const apply = (kind, endsAt) => box.community.applySanction({ productId, subjectId: owner, kind, reason: kind, endsAt, actorSubjectId: 'ops', at: CLOCK });
+  await apply('restrict_write', FUTURE);
+  assert.equal(await opens(viewer), true);
+  await assert.rejects(() => send({ moments: [one] }), isCode(403, 'member_write_restricted'));
+  await apply('lift', null);
+  await apply('suspend', FUTURE);
+  for (const who of [viewer, owner, null]) await assert.rejects(() => service.open({ bookId, viewerSubjectId: who }), isCode(404, 'story_not_found'));
+  await apply('lift', null);
+  assert.equal(await opens(viewer), true);
+  await box.pend(true);
+  for (const who of [viewer, owner]) await assert.rejects(() => service.open({ bookId, viewerSubjectId: who }), isCode(404, 'story_not_found'));
+  await box.pend(false);
+  assert.equal(await opens(viewer), true);
+}
+
+test('엮은 책: 여러 트리의 짝 · 엮은 제목과 표지 · 느낌과 세로와 담은 날 · 메모가 새지 않음 · 받지 않는 요청 · 트리 수와 사본 한도 · 전의 요청 · 차단과 제재', async () => {
+  const box = world('lt-story-weave');
+  await wovenChecks({
+    ...box, owner: OWNER, viewer: VIEWER, stranger: 'storyStranger1', hash: (key) => key,
+    pend: async (pending) => box.community.setPendingDeletion({ productId: box.productId, subjectId: OWNER, pending })
+  });
+});
+
+test('날짜와 표지가 생기기 전의 사본은 그대로 열리고, 사본의 표지 값이 책에 없는 순간을 가리키면 내보내지 않는다', async () => {
+  const box = world('lt-story-old-art');
+  const moments = [{ id: 'm1', videoId: VIDEO, start: 0, end: 5, title: '옛 순간', links: [] }, { id: 'm2', videoId: VIDEO, start: 1, end: 2, links: [], shape: '하트', vertical: true, at: AT1 }];
+  const put = async (tail, book) => { const bookId = 'sb.' + tail.repeat(43); await box.repo.insert({ productId: box.productId, bookId, subjectId: OWNER, treeId: TREE, book }); return (await box.service.open({ bookId })).book; };
+  const plain = await put('p', { title: '옛 책', moments: moments.slice(0, 1) });
+  assert.deepEqual(plain, { bookId: plain.bookId, title: '옛 책', sentAt: plain.sentAt, moments: moments.slice(0, 1) });
+  const drawn = await put('q', { title: '엮은 책', who: '고양이', cover: 'm2', art: { cover: 3, photos: ['m2', 'm1'] }, moments });
+  assert.deepEqual(drawn, { bookId: drawn.bookId, title: '엮은 책', sentAt: drawn.sentAt, cover: 'm2', who: '고양이', art: { cover: 3, photos: ['m2', 'm1'] }, moments });
+  for (const [tail, art] of [['r', { cover: 9, photos: [] }], ['s', { cover: 1, photos: ['m9'] }], ['t', { cover: 1, photos: ['m1', 'm2', 'm1', 'm2'] }], ['u', 'art']]) {
+    assert.equal('art' in await put(tail, { title: '틀린 표지', art, moments }), false, tail);
+  }
+  for (const [tail, who] of [['v', 7], ['w', '']]) assert.equal('who' in await put(tail, { title: '틀린 이름', who, moments }), false, tail);
+});
+
 const DATABASE_URL = process.env.LOVETREE_TEST_DATABASE_URL ?? '';
 const skip = DATABASE_URL ? false : 'isolated PostgreSQL unavailable';
 
@@ -745,6 +992,80 @@ test('PostgreSQL: 사본·제재·차단·탈퇴·되살리기·마이그레이�
     await pool.query('DELETE FROM lovetree_account_delete_pending WHERE product_id = $1', [productId]).catch(() => {});
     await pool.query('DELETE FROM lovetree_account_deletions WHERE product_id = $1', [productId]).catch(() => {});
     for (const subjectId of [owner, viewer, leaver]) await leave(subjectId).catch(() => {});
+    await pool.end();
+  }
+});
+
+test('PostgreSQL: 엮은 책 — 여러 트리의 짝 · 엮은 제목과 표지 · 느낌과 세로와 담은 날 · 메모가 새지 않음 · 트리 수와 사본 한도 · 표의 제약 · 전의 요청 · 차단과 제재 · 탈퇴 대기', { skip }, async () => {
+  const { applySchema, createPool, createWorkspaceRepo } = await import('../server/db/postgres.js');
+  const { createV5StoryBooksRepo } = await import('../server/db/v5-story-books-postgres.js');
+  const { createV5TreeExtrasRepo } = await import('../server/db/v5-tree-extras-postgres.js');
+  const { createCommunityRepo } = await import('../server/db/community-postgres.js');
+  const { createMomentCommunityRepo } = await import('../server/db/moment-community-postgres.js');
+  const { createAccountRepo } = await import('../server/db/account-postgres.js');
+  const { subjectHash } = await import('../server/account-service.js');
+  const { assertIsolatedTestDatabase } = await import('../server/testing/isolated-test-database.js');
+  assertIsolatedTestDatabase(DATABASE_URL);
+  const pool = await createPool(DATABASE_URL, { max: 4 });
+  const tag = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  const productId = 'lt-' + tag;
+  const owner = 'wowner' + tag;
+  const viewer = 'wviewer' + tag;
+  const stranger = 'wstranger' + tag;
+  const migration = await readFile(new URL('../server/db/migrations/v5-story-books-261223.sql', import.meta.url), 'utf8');
+  const accounts = createAccountRepo(pool);
+  const leave = (subjectId) => accounts.deleteAll({ productId, subjectId, subjectHash: subjectHash(subjectId) });
+  try {
+    await applySchema(pool);
+    await runSql(pool, migration);
+    const workspace = createWorkspaceRepo(pool);
+    const extras = createV5TreeExtrasRepo(pool);
+    const repo = createV5StoryBooksRepo(pool);
+    const community = createMomentCommunityRepo(createCommunityRepo(pool), pool);
+    const service = createV5StoryBookService({
+      repo, workspaceRepo: workspace, extrasRepo: extras, communityRepo: community, productId
+    });
+    await wovenChecks({
+      workspace, extras, repo, community, service, productId, owner, viewer, stranger,
+      hash: (key) => (key + 'a'.repeat(64)).slice(0, 64),
+      pend: (pending) => (pending
+        ? accounts.requestPendingDeletion({ productId, subjectId: owner, subjectHash: subjectHash(owner) })
+        : accounts.cancelPendingDeletion({ productId, subjectHash: subjectHash(owner) })),
+      textBytes: async (bookId) => (await pool.query(
+        'SELECT octet_length(book::text) AS n FROM lovetree_v5_story_books WHERE product_id = $1 AND book_id = $2', [productId, bookId]
+      )).rows[0].n
+    });
+    // 표의 제약은 그대로이고 살아 있다: 사본은 객체이고 글로 바꾼 길이가 65536 까지다. 넘는 사본과 객체가 아닌 사본은 표가 막는다
+    const shape = await pool.query(
+      `SELECT pg_get_constraintdef(oid) AS def FROM pg_constraint
+        WHERE conname = 'lovetree_v5_story_books_book_shape' AND conrelid = 'lovetree_v5_story_books'::regclass`
+    );
+    assert.match(shape.rows[0].def, /jsonb_typeof\(book\) = 'object'/);
+    assert.match(shape.rows[0].def, /octet_length\(\(book\)::text\) <= 65536/);
+    const raw = (tail, book) => repo.insert({ productId, bookId: 'sb.' + tail.repeat(43), subjectId: owner, treeId: WEAVE_A, book });
+    await assert.rejects(() => raw('y', { title: '큰 사본', moments: [{ id: 'm1', links: [], title: 'a'.repeat(TABLE_TEXT_BYTES) }] }), /lovetree_v5_story_books_book_shape/);
+    await assert.rejects(() => raw('z', [{ title: '객체가 아닌 사본' }]), /lovetree_v5_story_books_book_shape/);
+    // 표와 칸은 그대로다. 새 값은 모두 사본(book) 한 칸 안에 있다
+    const columns = await pool.query(
+      `SELECT column_name FROM information_schema.columns
+        WHERE table_schema = current_schema() AND table_name = 'lovetree_v5_story_books'
+        ORDER BY ordinal_position`
+    );
+    assert.deepEqual(columns.rows.map((row) => row.column_name), ['product_id', 'book_id', 'subject_id', 'tree_id', 'book', 'created_at', 'hidden_at']);
+    const kept = await pool.query(
+      `SELECT tree_id, book FROM lovetree_v5_story_books WHERE product_id = $1 AND subject_id = $2 AND book ? 'art' ORDER BY created_at LIMIT 1`,
+      [productId, owner]
+    );
+    assert.deepEqual([kept.rows[0].tree_id, kept.rows[0].book.title, kept.rows[0].book.who, kept.rows[0].book.art, kept.rows[0].book.moments[1].at], [WEAVE_B, '내가 사랑한 9일', '우리 고양이', { cover: 2, photos: ['m4', 'm1', 'm6'] }, AT1]);
+    // 탈퇴하면 엮은 책도 함께 삭제된다
+    await leave(owner);
+    assert.equal((await repo.countByOwner({ productId, subjectId: owner })).n, 0);
+  } finally {
+    await pool.query('DELETE FROM lovetree_community_member_sanctions WHERE product_id = $1', [productId]).catch(() => {});
+    await pool.query('DELETE FROM lovetree_community_blocks WHERE product_id = $1', [productId]).catch(() => {});
+    await pool.query('DELETE FROM lovetree_account_delete_pending WHERE product_id = $1', [productId]).catch(() => {});
+    await pool.query('DELETE FROM lovetree_account_deletions WHERE product_id = $1', [productId]).catch(() => {});
+    for (const subjectId of [owner, viewer, stranger]) await leave(subjectId).catch(() => {});
     await pool.end();
   }
 });

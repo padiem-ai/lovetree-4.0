@@ -34,6 +34,8 @@ export function tiktokOf(m){
  return m?.platform==='tiktok'&&typeof m.videoId==='string'&&/^\d{19}$/.test(m.videoId)&&TIKTOK_HOST.test(url)?m.videoId:TIKTOK.exec(url)?.[1]||''
 }
 const seconds=v=>{const n=Number(v);return !Number.isFinite(n)||n<0||n>LIMITS.endMax?0:Math.round(n*100)/100};
+// 느낌 다섯(server/v5-tree-extras-service.js 의 V5_MOMENT_SHAPES 와 같다).
+const SHAPES=['하트','별','물방울','멋짐','귀여움'];
 // chosen: 메모를 넣기로 고른 순간 번호들. 고르지 않은 순간에는 글이 실리지 않는다.
 // order: 책에 넣을 순간 번호를 넣을 차례대로. 없으면 트리 차례로 모두. cover: 표지 순간 번호(책에 담긴 영상 순간만).
 // 탈락으로 표시한 순간(out)은 어느 쪽이든 담지 않고 outs 로 센다. left 는 영상도 링크도 없어 담기지 않은 수다.
@@ -67,6 +69,10 @@ export function snapshot(tree,extras,chosen=[],{order=null,cover=''}={}){
    if(note)item.note=note;
    if(memo&&memo!==note)item.memo=memo
   }
+  // 느낌 · 세로 · 담은 날은 메모를 고르지 않아도 책에 들어간다(서버와 같은 규칙). 틱톡은 늘 세로이고, 담은 날을 모르면 지어내지 않는다.
+  if(SHAPES.includes(x.shape))item.shape=x.shape;
+  if(tiktok||(typeof x.vertical==='boolean'?x.vertical:m.mediaMetadata?.vertical===true||/\/shorts\//.test(String(m.url||''))))item.vertical=true;
+  if(Number.isSafeInteger(x.at)&&x.at>0)item.at=x.at;
   moments.push(item)
  }
  return {title:tidy(tree?.title||'',LIMITS.title),...(cover&&moments.some(m=>m.id===cover&&m.videoId)?{cover}:{}),moments,left:all.length-moments.length-outs,outs}

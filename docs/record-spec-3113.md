@@ -164,18 +164,23 @@
 | `moment.at` | 담은 시각 | tree-extras | 밀리초 정수. 1500000000000 보다 크고 4102444800000 이하 | 없음 / 읽고 고침 / 같음 | 공개 트리에서 보임 | `server/v5-tree-extras-service.js` `raw.at` |
 | `moment.put` | 더 담은 때 | tree-extras | 밀리초 정수. 1500000000000 보다 크고 4102444800000 이하. 지금보다 120초를 넘는 미래는 거절한다. 요청에 put 이 없고 저장된 값도 없으면 그 순간 값을 처음 만들 때 작업 기록의 createdAt 을 쓴다. createdAt 이 없거나 허용 범위 밖이면 칸을 두지 않고 지금 시각으로 채우지 않는다. 이미 있는 순간 값은 그대로 둔다. 말이 안 되는 값, 빈 값, 글은 거절하고 그 칸을 비우지 않는다 | 없음 / 읽고 고침 / 같음 | 주인만. 다른 사람이 열면 메모를 열었어도 빼 준다 | `server/v5-tree-extras-service.js` `put` |
 | `story.bookId` | 이야기책 주소 | story-books | sb. 뒤에 43자. 짐작할 수 없는 임의 값 | 없음 / 읽음 / 같음 | 링크를 아는 사람. 회원 번호와 이메일은 없다 | `server/v5-story-book-service.js` `bookId` |
-| `story.title` | 보낸 때의 책 제목 | story-books | 글. 100자. 보낸 뒤에 트리를 고쳐도 바뀌지 않는다 | 없음 / 읽음 / 같음 | 링크를 아는 사람 | `server/v5-story-book-service.js` `title` |
+| `story.title` | 보낸 때의 책 제목 | story-books | 글. 100자. 보내는 사람이 엮은 제목을 함께 보내면 그 제목(트리 제목과 같은 검사), 아니면 트리 제목. 보낸 뒤에 트리를 고쳐도 바뀌지 않는다 | 없음 / 읽음 / 같음 | 링크를 아는 사람 | `server/v5-story-book-service.js` `title` |
+| `story.who` | 누구의 이야기인지 | story-books | 글. 24자. 보내는 사람이 함께 보낸 책에만 있다. 받은 책이 자주 쓴 말을 고를 때 이 이름으로 시작하는 낱말을 뺀다 | 없음 / 읽음 / 같음 | 링크를 아는 사람 | `server/v5-story-book-service.js` `book.who` |
 | `story.sentAt` | 보낸 때 | story-books | 시각 | 없음 / 읽음 / 같음 | 링크를 아는 사람 | `server/v5-story-book-service.js` `sentAt` |
-| `story.cover` | 표지로 고른 순간 | story-books | 책에 담긴 영상 순간의 번호. 고르지 않은 책과 전에 보낸 책에는 없다 | 없음 / 읽음 / 같음 | 링크를 아는 사람 | `server/v5-story-book-service.js` `book.cover` |
-| `story.moments` | 보낸 때의 순간 목록 | story-books | 200개 안. 고른 차례대로, 고르지 않으면 트리 차례. 재생하지 못한다고 표시한 순간은 뺀다. 유튜브 구간과 링크. 그림·영상 파일은 없다 | 없음 / 읽음 / 같음 | 링크를 아는 사람 | `server/v5-story-book-service.js` `moments` |
+| `story.cover` | 표지로 고른 순간 | story-books | 책에 담긴 영상 순간의 번호. 표지(art)에 사진이 있으면 그 첫 순간. 고르지 않은 책과 전에 보낸 책에는 없다 | 없음 / 읽음 / 같음 | 링크를 아는 사람 | `server/v5-story-book-service.js` `book.cover` |
+| `story.art` | 표지 모양과 사진 | story-books | 모양 번호 0 에서 3, 사진으로 고른 순간 번호 3개까지(책에 담긴 영상 순간만). 그림은 두지 않고 받는 기기가 다시 그린다. 보내는 사람이 함께 보낸 책에만 있다 | 없음 / 읽음 / 같음 | 링크를 아는 사람 | `server/v5-story-book-service.js` `book.art` |
+| `story.moments` | 보낸 때의 순간 목록 | story-books | 200개 안. 고른 차례대로, 고르지 않으면 트리 차례. 여러 트리(서른까지)의 순간을 한 권에 담으면 책 안 번호를 m1, m2 로 새로 매긴다. 재생하지 못한다고 표시한 순간은 뺀다. 유튜브 구간과 링크. 그림·영상 파일은 없다 | 없음 / 읽음 / 같음 | 링크를 아는 사람 | `server/v5-story-book-service.js` `moments` |
 | `story.moment.videoId` | 유튜브 영상 번호 | story-books | 번호만. 파일은 없다 | 없음 / 읽음 / 같음 | 링크를 아는 사람 | `server/v5-story-book-service.js` `videoId` |
 | `story.moment.start` | 구간 시작 | story-books | 초. 0 이상 | 없음 / 읽음 / 같음 | 링크를 아는 사람 | `server/v5-story-book-service.js` `start` |
 | `story.moment.end` | 구간 끝 | story-books | 초. 시작보다 작으면 시작과 같게 둔다 | 없음 / 읽음 / 같음 | 링크를 아는 사람 | `server/v5-story-book-service.js` `end` |
 | `story.moment.links` | 함께 보낸 링크 | story-books | http 주소. 그림·영상 파일 주소와 data 주소는 빼 둔다 | 없음 / 읽음 / 같음 | 링크를 아는 사람 | `server/v5-story-book-service.js` `links` |
 | `story.moment.note` | 고른 한마디 | story-books | 글. 500 UTF-16. 작업 기록의 note. 고른 순간만. 메모와 같으면 한마디만 남긴다 | 없음 / 읽음 / 같음 | 고른 것만 책에 남는다 | `server/v5-story-book-service.js` `note` |
 | `story.moment.memo` | 고른 메모 | story-books | 글. 2000자. 보내는 사람이 고른 순간만. 한마디와 같으면 두지 않는다 | 없음 / 읽음 / 같음 | 고른 것만 책에 남는다 | `server/v5-story-book-service.js` `memo` |
+| `story.moment.shape` | 순간의 느낌 | story-books | 하트, 별, 물방울, 멋짐, 귀여움 가운데 하나. 보낸 사람의 트리 전용 값에서 읽는다(요청으로는 받지 않는다). 없으면 칸을 두지 않는다 | 없음 / 읽음 / 같음 | 링크를 아는 사람. 메모를 고르지 않아도 들어간다 | `server/v5-story-book-service.js` `item.shape` |
+| `story.moment.vertical` | 세로 영상 | story-books | 참일 때만 둔다. 틱톡은 늘 참, 그 밖에는 5 에서 정한 값이 먼저이고 없으면 영상 정보의 세로와 쇼츠 주소. 요청으로는 받지 않는다 | 없음 / 읽음 / 같음 | 링크를 아는 사람. 메모를 고르지 않아도 들어간다 | `server/v5-story-book-service.js` `item.vertical` |
+| `story.moment.at` | 담은 날 | story-books | 밀리초 정수. 보낸 사람의 트리 전용 값(담은 시각)을 그대로. 적어 둔 것이 없으면 칸을 두지 않고 지어내지 않는다. 요청으로는 받지 않는다 | 없음 / 읽음 / 같음 | 링크를 아는 사람. 메모를 고르지 않아도 들어간다 | `server/v5-story-book-service.js` `item.at` |
 | `story.operatorHidden` | 운영자가 내린 책 | story-books | 참 또는 거짓. 참이면 링크는 누구에게도 열리지 않는다 | 없음 / 읽음 / 같음 | 보낸 사람의 목록만 | `server/v5-story-book-service.js` `operatorHidden` |
-| `story.treeId` | 어느 트리에서 보냈는지 | story-books | 트리 번호. 책 본문에는 넣지 않는다 | 없음 / 읽음 / 같음 | 보낸 사람의 목록만 | `server/v5-story-book-service.js` `treeId` |
+| `story.treeId` | 어느 트리에서 보냈는지 | story-books | 트리 번호. 여러 트리의 순간을 담은 책은 첫 순간의 트리. 책 본문에는 넣지 않는다 | 없음 / 읽음 / 같음 | 보낸 사람의 목록만 | `server/v5-story-book-service.js` `treeId` |
 | `moment.liked` | 이 기기에서 누른 내 마음 | 기기 | 참 또는 없음. 서버로 보내지 않는다. 다른 칸을 고칠 때 끄지 않는다 | 없음 / 읽고 고침 / 같음 | 기기만 | `public/v5/server-api.js` `liked:!!e.liked` |
 | `tree.open` | 이 기기가 기억하는 공개 | 기기 | 참 또는 거짓. 기준은 공개 상태 | 없음 / 읽고 고침 / 같음 | 기기만 | `public/v5/server-api.js` `open:on` |
 
