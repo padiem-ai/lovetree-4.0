@@ -205,7 +205,7 @@ const NoteWide=(()=>{
  }
  document.addEventListener('pointerdown',e=>{if(on()&&tray.classList.contains('open')&&!tray.contains(e.target))$('trayTab').click()});
 
- return {draw,out,live,fit,tray:drawTray,commit,openPad,near:t=>{if(view==='letter'&&rows.length&&box.isConnected){let best=0;rows.forEach((r,i)=>{if(Math.abs(tOf(r)-t)<Math.abs(tOf(rows[best])-t))best=i});mark(best,true)}},
+ return {draw,out,live,fit,tray:drawTray,commit,openPad,moved:(a,b,ticks)=>Array.isArray(ticks)&&ticks.length?toLine(b,shift(a,b,toAt(a,ticks))):[],near:t=>{if(view==='letter'&&rows.length&&box.isConnected){let best=0;rows.forEach((r,i)=>{if(Math.abs(tOf(r)-t)<Math.abs(tOf(rows[best])-t))best=i});mark(best,true)}},
   get typing(){return box.isConnected&&!!input.value.trim()||!!pad},
   // 쓰던 글: 폭이 넘나들 때 좁은 화면의 칸과 주고받는다. 종이가 보일 때의 것만 건넨다
   word(v){if(v==null)return page.classList.contains('noted2')?input.value:'';input.value=v;froze=v.trim()?time():null},get padKey(){return pad?.key||''},drop(){input.value='';froze=null;if(pad)void closePad(true);if(ask.open)ask.close();out();tree=m=null}}

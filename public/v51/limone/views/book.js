@@ -12,7 +12,7 @@ export function draw(host,tree,o){
  const sign=JSON.stringify([key,tree.title,o.mode,!!o.onOrder,tree.characterId,tree.items.map(m=>[m.momentKey,m.id,m.memo,m.label])]);
  if(host.pbSign===sign&&host.querySelector('.volume')){host.pbGo(o.selected||0,o);return}
  const had=focused(host);host.pbSign=sign;host.nook=null;
- host.leave=()=>{host.pbOpen='';host.pbSign=''};
+ host.leave=()=>{host.pbOpen='';host.pbSign='';delete document.documentElement.dataset.pbOpen};
  mount(host,tree,{...o,from:0},'pb',({items,selected,mascot,n})=>{
   const pic=i=>'<div class="pbBox"><button class="pbPic'+(items[i].vertical?' tall':'')+'" data-go="'+i+'" aria-label="'+esc(T('play2')+' · '+nameOf(items[i],i))+'">'+photo(items[i],true)+'</button></div>';
   const span=m=>m.whole?'':stamp(m.start)+' ~ '+stamp(m.end),go=i=>'<button class="pbGo" data-go="'+i+'">▶ '+esc(T('thisMoment'))+'</button>';
@@ -30,6 +30,7 @@ export function draw(host,tree,o){
    +'</div></div><div class="pbSpines" role="group" aria-label="'+esc(T('shpSort'))+'">'+items.map((m,i)=>'<button data-pick="'+i+'" aria-pressed="'+(i===selected)+'" aria-label="'+esc((i+1)+' · '+nameOf(m,i))+'" style="--h:'+i*49%360+';--tall:'+SPINE[i%10]+'px"><i>'+photo(m)+'</i><b>'+(i+1)+'</b></button>').join('')+'</div><i class="pbLens" hidden></i></div>'
  },({selected,n,items})=>{
   const vol=host.querySelector('.volume'),L=vol.querySelector('.left'),R=vol.querySelector('.right'),sheet=vol.querySelector('.sheet'),row=host.querySelector('.pbSpines'),room=host.querySelector('.pbRoom'),quick=calm();
+  if(closed)delete document.documentElement.dataset.pbOpen;else document.documentElement.dataset.pbOpen='1';      // #3288: 휴대폰 그림책이 펴져 있을 때 알림이 책등 줄을 덮지 않게 한다
   let opt=o,at=selected,base=selected,dir=0,to=0,p=0,moved=false,next=0,fast=false,strips=[],wide=0,face='L';
   const soft=t=>1-(1-t)**4,even=t=>t*t*(3-2*t);
   const run=(from,goal,ms,f,done,e=even)=>{const t0=performance.now(),step=now=>{if(!vol.isConnected)return;const t=Math.min(1,(now-t0)/(quick?1:ms));f(from+(goal-from)*e(t));if(t<1)requestAnimationFrame(step);else done()};requestAnimationFrame(step)};
@@ -133,7 +134,7 @@ export function draw(host,tree,o){
   if(jacket){
    let q=0,slid=false;
    const open=v=>{q=v;jacket.style.transform='translateZ('+Math.sin(Math.PI*v)*28+'px) rotateY('+-180*v+'deg)';vol.style.translate=single()?'':-25*(1-v)+'% 0';if(single())jacket.style.opacity=v>.5?String(2-2*v):'';vol.classList.toggle('opening',v>.004);jacket.classList.toggle('turned',v>.004)};open(0);
-   const finish=go=>run(q,go?1:0,go?980*(1-q*.5):720,open,()=>{opt.hold(false);if(!go)return;const f=focused(host);host.pbOpen=key;vol.classList.remove('closed','opening');vol.style.translate='';jacket.remove();near();if(f)put(R.querySelector('.pbTurn')?.getClientRects().length?R.querySelector('.pbTurn'):L.querySelector('button')||room.querySelector('.pbSide.go'))},soft);
+   const finish=go=>run(q,go?1:0,go?980*(1-q*.5):720,open,()=>{opt.hold(false);if(!go)return;const f=focused(host);host.pbOpen=key;document.documentElement.dataset.pbOpen='1';vol.classList.remove('closed','opening');vol.style.translate='';jacket.remove();near();if(matchMedia('(max-width:760px)').matches)setTimeout(()=>globalThis.Pal?.dodge?.(),0);if(f)put(R.querySelector('.pbTurn')?.getClientRects().length?R.querySelector('.pbTurn'):L.querySelector('button')||room.querySelector('.pbSide.go'))},soft);
    jacket.onpointerdown=e=>{
     if(e.button)return;const x0=e.clientX;slid=false;e.stopPropagation();
     jacket.onpointermove=e=>{const dx=Math.abs(e.clientX-x0);if(!slid){if(dx<6)return;slid=true;opt.hold(true);try{jacket.setPointerCapture(e.pointerId)}catch{}}open(Math.min(1,dx/220))};

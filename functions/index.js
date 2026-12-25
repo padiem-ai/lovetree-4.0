@@ -7,12 +7,19 @@ import { isSearchOpenHost } from './_lib/search-meta.mjs';
 // 저장이 막힌 브라우저(localStorage 오류)에서는 지금처럼 4.1 을 그대로 연다. /v5/ · /v51/ 은 다시 '/'로 보내지 않는다.
 // #, 즉 공유·방문·설정·사람 주소와 lang 말고 다른 ? 값이 있으면 옮기지 않는다(/t/<번호> → /#share/… 가 4.1 에서 열린다).
 // 4.1 에서 로그인하고 '/'로 돌아온 경우(lt72.login41 표식)도 4.1 에서 하던 화면을 이어 간다.
+// 고른 판이 없는 사람이 첫 주소('/')에서 보는 판. 되돌리려면 '41' 로 바꾼다.
+// 5.1 은 한국어만 다 갖춰서, 다른 언어를 쓰는 사람은 4.1 을 그대로 연다.
+const DEFAULT_EDITION = '51';
 const ROOT_VERSION_SCRIPT = '<script>(function(){try{'
  +'if(location.hash)return;'
  +'var q=new URLSearchParams(location.search);for(var k of q.keys())if(k!=="lang")return;'
  +'var back=false;try{back=sessionStorage.getItem("lt72.login41")==="1";if(back)sessionStorage.removeItem("lt72.login41")}catch(e){}'
  +'if(back)return;'
- +'var v=localStorage.getItem("lt72.ver");if(v==="5"||v==="51")location.replace("/v"+v+"/"+location.search)'
+ +'var v=localStorage.getItem("lt72.ver");if(v==="41")return;'
+ +'if(v!=="5"&&v!=="51"){if("'+DEFAULT_EDITION+'"!=="51")return;'
+ +'var l=q.get("lang")||sessionStorage.getItem("lt72.lang")||localStorage.getItem("lt72.lang")||localStorage.getItem("lt41.lang")||navigator.language||"";'
+ +'if(l.slice(0,2).toLowerCase()!=="ko")return;v="51"}'
+ +'location.replace("/v"+v+"/"+location.search)'
  +'}catch(e){}})()</script>';
 
 export async function onRequest({request,next,env}) {

@@ -1132,3 +1132,40 @@ test('#3094 5.1 북마크 가져오기: 담다가 끊기면 어디까지 담겼�
   await p.waitForFunction(() => /300개 선택/.test(document.querySelector('#bring .brInfo')?.innerText || ''), null, { timeout: 20000 });
   await ctx.close();
 });
+
+// #3311 후속: 5.1 방 주소를 초대 코드 없이 열면 손님도 회원처럼 '방을 열 수 없어요' 안내와 [홈으로]가 나오고, 초대 코드가 있는 손님의 로그인 안내는 그대로다.
+test('5.1 방 주소: 초대 코드 없이 열면 손님도 [방을 열 수 없어요]와 [홈으로]가 나오고, 코드가 있는 손님은 로그인 안내, 없는 코드 안내도 그대로다(390·1366)', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
+  const server = await startV5Server({ root: SITE, handles: { 'subject-a': 'tester_a' } });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  const view = (p) => p.evaluate(() => { const r = document.getElementById('arcade')?.shadowRoot; return { path: location.pathname + location.search, title: r?.querySelector('#dialogTitle')?.textContent || '', home: !!r?.querySelector('#roomHome'), login: !!r?.querySelector('#goLogin'), text: (document.body.innerText || '').replace(/\s+/g, ' ') }; });
+  for (const width of [390, 1366]) for (const who of ['guest', 'member']) {
+    const ctx = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, locale: 'ko-KR' });
+    if (who === 'member') await ctx.addCookies([{ name: 'lt5test', value: 'subject-a', url: server.origin }]);
+    await ctx.addInitScript(() => { try { localStorage.setItem('lt72.lang', 'ko'); if (!localStorage.getItem('lt72.taste51')) localStorage.setItem('lt72.taste51', JSON.stringify({ tester_a: { asked: true } })); } catch {} });
+    const p = await ctx.newPage(); const errors = [];
+    p.on('pageerror', (e) => errors.push(String(e)));
+    // 1) 코드 없이
+    await p.goto(server.origin + '/v51/room', { waitUntil: 'domcontentloaded' });
+    if (who === 'guest') {
+      await p.waitForFunction(() => document.getElementById('arcade')?.shadowRoot?.querySelector('#dialogTitle')?.textContent === '방을 열 수 없어요', null, { timeout: 15000 });
+      assert.deepEqual([(await view(p)).title, (await view(p)).home], ['방을 열 수 없어요', true], width + ' 손님 코드 없이 안내');
+      await p.locator('#arcade').locator('#roomHome').click();
+      await p.waitForFunction(() => location.pathname === '/v51/', null, { timeout: 8000 });
+    } else {
+      await p.waitForFunction(() => /방을 열 수 없어요/.test(document.body.innerText), null, { timeout: 15000 });
+    }
+    assert.deepEqual(errors, [], width + ' ' + who + ' 코드 없이 화면 오류 없음');
+    // 2) 코드가 있을 때(없는 코드)
+    await p.goto(server.origin + '/v51/room?k=nope', { waitUntil: 'domcontentloaded' });
+    if (who === 'guest') {
+      await p.waitForFunction(() => document.getElementById('arcade')?.shadowRoot?.querySelector('#dialogTitle')?.textContent === '로그인', null, { timeout: 15000 });
+      assert.equal((await view(p)).login, true, width + ' 손님 코드 있을 때 로그인 안내');
+    } else {
+      await p.waitForFunction(() => document.getElementById('arcade')?.shadowRoot?.querySelector('#dialogTitle')?.textContent === '방을 열 수 없어요', null, { timeout: 15000 });
+      assert.equal((await view(p)).home, true, width + ' 회원 없는 코드 안내');
+    }
+    assert.deepEqual(errors, [], width + ' ' + who + ' 코드 있을 때 화면 오류 없음');
+    await ctx.close();
+  }
+});

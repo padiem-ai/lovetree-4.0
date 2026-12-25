@@ -269,7 +269,7 @@ const TreePage=(()=>{
      wideBar.append(talk,memo);page.append(wideBar)
    }
    if(!v)page.classList.remove('wTalk','wMemo');
-   if(wideBar)wideBar.hidden=!v
+   if(wideBar)wideBar.hidden=!v||wide()      // 넓은 화면은 아래의 한 줄(bigwide.js)이 대신한다
  }
  // 모양 안에서 틀던 영상: 그 자리에서 크게(소리 켬) · 정면을 떠나면 멈춤
  function grow(v){if(v&&!screen.on){pick(at);return}screen.sound(!still());if(v&&!screen.playing())screen.resume();soundKey()}
@@ -564,6 +564,8 @@ const TreePage=(()=>{
    }])
  }
  const ownTree=()=>!!(tree&&tree.mine&&!tree.mix);
+ // 순간 단추 줄에 나와 있는 단추인가. 나와 있지 않을 때(좁은 화면, 넓게 · 전체 보기 · 놀이 그림)는 같은 일을 [⋯] 안에 둔다
+ const laid=id=>{const e=$(id);return !!e&&e.getClientRects().length>0};
  function placeMenu(){
    if(wide()){$('momentMenu').hidden=false;TreeWide.seat($('momentMenu'),$('seeMenu'));return}
    const box=$('momentMenu'),r=$('seeMenu').getBoundingClientRect();
@@ -579,10 +581,10 @@ const TreePage=(()=>{
    box.replaceChildren();
    if(own){
      box.append(LT.el('b','menuHead',T('thisMoment')));
-     if(tree.key&&tree.mine&&!tree.mix)box.append(LT.button('menuItem',T('rc_menu'),()=>{box.hidden=true;box.dataset.mode='';const t=tree,m=now();void import('/v51/folkpick.js').then(f=>f.jot(t,m),()=>LT.toast(T('pleaseTryAgain')))}));      // #3213 언제 · 누구
+     if(!laid('seeJot')&&tree.key&&tree.mine&&!tree.mix)box.append(LT.button('menuItem',T('rc_menu'),()=>{box.hidden=true;box.dataset.mode='';const t=tree,m=now();void import('/v51/folkpick.js').then(f=>f.jot(t,m),()=>LT.toast(T('pleaseTryAgain')))}));      // #3213 언제 · 누구
      if(tree.key&&typeof Care51==='object'&&Care51.on())box.append(LT.button('menuItem',T('cr_editMoment'),()=>{box.hidden=true;box.dataset.mode='';void Care51.moment(tree.key,now().momentKey)}));
      box.append(LT.button('menuItem',T('moveToOtherTree'),()=>{box.dataset.mode='';treeChooser()}));
-     if(tree.moments.length>1)box.append(LT.button('menuItem',T('delete'),()=>{box.hidden=true;box.dataset.mode='';cutMoment()}));
+     if(!laid('seeCut')&&tree.moments.length>1)box.append(LT.button('menuItem',T('delete'),()=>{box.hidden=true;box.dataset.mode='';cutMoment()}));
    }
    // #3063 v51 배치 2: 좁은 화면에서는 반복 · 섞기 · 소리를 이 안에 모은다. 켜졌는지는 ✓ 와 aria-pressed 로 알린다(tree51.css).
    if(more){
@@ -717,7 +719,7 @@ const TreePage=(()=>{
    TreeWide.paint(tree,m,{side,auto,span,out:!m.kind||m.kind==='youtube'?'https://www.youtube.com/watch?v='+encodeURIComponent(m.id)+(m.whole||!(m.start>0)?'':'&t='+Math.floor(m.start)+'s'):outUrl});
    $('seeSays').textContent=live&&!tree.mix?LT.talks(Store.total(tree)):'';
    $('segTrack').dataset.k='';if(!screen.on)drawSeg(0,0);
-   TalkWide.draw(tree);drawStrip();drawSide();if(typeof Safe==='object'){Safe.tree(tree);Safe.moment(tree,m)}
+   BigWide.buttons(tree);BigWide.draw(tree,m,$('treePage').classList.contains('bigStage'));TalkWide.draw(tree);drawStrip();drawSide();if(typeof Safe==='object'){Safe.tree(tree);Safe.moment(tree,m)}
    if(!Memo.carrying)Detail.draw(tree,at,{pick:choose,order:orderWay(),...(Detail.wide&&ownTree()?{cut(i){pick(i,false);void cutMoment()},memo:true,feel}:{cut:null,memo:false}),route:()=>Order51.sort(tree,route()),whole:big&&mapped(),full,shape:()=>menu(),step:turnBy,seat(){if(popped||!tree)return;const k=screen.on?{t:screen.time,id:screen.clip?.id}:null;if(seat()&&k)roll(k)}});      // #3063 M4a-2: 전체 지도
     scenes();
     const keepT=screen.on?{t:screen.time,id:screen.clip?.id}:null;painting=true;shape();painting=false;
@@ -1263,8 +1265,11 @@ function commentHeadFor(r){
  // 넓은 화면과 좁은 화면은 자리가 달라 그것만 다시 놓는다. 쓰던 한마디가 있으면 메모 칸은 그대로 둔다.
  TalkWide.use(()=>{if(tree)paint();say.focus({preventScroll:true})});
  TreeWide.use({said(t){if(tree?.key===t.key)paintTalkCount()},make:()=>more(),whole:wholeFilm,auto:toggleLoop,days(){if(!tree)return;side=side==='days'?'':'days';paint()},
-   jot(){if(ownTree()&&tree.key){const t=tree,m=now();void import('/v51/folkpick.js').then(f=>f.jot(t,m),()=>LT.toast(T('pleaseTryAgain')))}},
+   jot:()=>jotNow(),
    only(k){if(!tree)return;if(k>=0&&Feel51.mood(now())!==k)turnBy(1);else paint()}});
+ // 순간 단추 줄(39)과 전체 보기의 아래 줄: 누르면 하는 일은 지금까지의 길 그대로다. 영상 바꾸기는 ease51.js 의 swapFilm 이다(유튜브 영상인 내 순간만)
+ const jotNow=()=>{if(ownTree()&&tree.key){const t=tree,m=now();void import('/v51/folkpick.js').then(f=>f.jot(t,m),()=>LT.toast(T('pleaseTryAgain')))}};
+ BigWide.use({talk:()=>wideBar?.querySelector('.wTalk').click(),seeJot:jotNow,seeCut:cutMoment,seeSwap:()=>{if(ownTree())TreeWide.ease?.swapFilm(tree,now())},seeScissor:()=>{screen.pause();void Cut51.scissors(tree,at)}});
  // 폭이 넘나들 때: 쓰던 메모 글은 떠나는 쪽의 칸에서 새 칸으로 옮긴다. 쓰던 글이 없으면 댓글 · 메모 고르기는 그 폭의 것으로 돌아간다(넓은 화면이 먼저 골라 준 메모가 좁은 화면에 남지 않는다).
  TreeWide.fit();NoteWide.fit();TreeWide.watch(()=>{
    const word=wide()?$('paperSlot').querySelector('#noteForm input')?.value||'':NoteWide.word(),typed=!!word.trim();
@@ -1438,7 +1443,7 @@ function commentHeadFor(r){
    card?.animate([{filter:'brightness(1)',scale:1},{filter:'brightness(1.7)',scale:1.12},{filter:'brightness(1)',scale:1}],{duration:620,iterations:3,easing:'ease-in-out'})
  },700);
  // 열린 트리를 화면과 기억에서 비운다.
- function wipe(){NoteWide.drop();TalkWide.drop();others.clear();rowsAt='';moreRun++;moreBusy=moreBad=false;tried=false;span='cut';bound=0;TreeWide.drop();Order51.shut();stillGo?.remove();Detail.drop();endScene();flush();Memo.shut();src='';tree=null;rows=[];wants=false;side='';talkFocus='';talkFocused='';talkFocusScrolled=false;replyOpen.clear();if(popped){popped=false;popBox.hidden=true;document.documentElement.classList.remove('popOn')}loud=false;$('treePage').classList.remove('held','bigStage','wTalk','wMemo');setBig(false);toggleAt(false);exitFs();clearTimeout(jump);clearTimeout(heat);makePlayer.cool();screen.drop();Band.clear();$('momentMenu').hidden=true;$('shapeMenu').hidden=true;filmOn=false;$('film').hidden=true}
+ function wipe(){BigWide.drop();NoteWide.drop();TalkWide.drop();others.clear();rowsAt='';moreRun++;moreBusy=moreBad=false;tried=false;span='cut';bound=0;TreeWide.drop();Order51.shut();stillGo?.remove();Detail.drop();endScene();flush();Memo.shut();src='';tree=null;rows=[];wants=false;side='';talkFocus='';talkFocused='';talkFocusScrolled=false;replyOpen.clear();if(popped){popped=false;popBox.hidden=true;document.documentElement.classList.remove('popOn')}loud=false;$('treePage').classList.remove('held','bigStage','wTalk','wMemo');setBig(false);toggleAt(false);exitFs();clearTimeout(jump);clearTimeout(heat);makePlayer.cool();screen.drop();Band.clear();$('momentMenu').hidden=true;$('shapeMenu').hidden=true;filmOn=false;$('film').hidden=true}
  return {open,refresh,can,change,look,feel,twinkle,play:(key,quiet=false)=>{const i=index(key);if(i<0)return;if(quiet){hush=true;loud=false;jumped=0}pick(i,true,quiet)},get quiet(){return !!tree&&screen.on&&still()},repaint:()=>{if(tree)paint()},      // play 의 quiet: 저절로 시작하는 재생 — 앞서 소리를 켰어도 소리 없이, 가운데 창을 띄우지 않고 그 자리에서 튼다. quiet: 지금 소리 없이 도는 중인가(모양 안의 소리 단추가 읽는다)
    rest:()=>screen.pause(),resume(){if(screen.on)screen.resume();return screen.on},show:key=>{const i=index(key);if(i>=0){pick(i,false);rest()}},get tried(){return tried},
    drop(){++turn;hold('');wipe()},

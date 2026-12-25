@@ -234,3 +234,46 @@ test('#3063 날짜 메모지 390: 달력에서 붙이기·고치기·삭제, 실
   assert.equal(await shape.locator('.dmInput').count(), 0, '트리 전체가 400장이면 편집기를 열지 않는다');
   assert.deepEqual(dev.errors, [], '화면 오류 0');
 });
+
+// #3288: 휴대폰 그림책을 펴면 순서 바꾸기 알림과 리모네 친구가 책등 줄을 덮지 않는다. 끌어 놓은 친구 자리는 옮기지 않는다.
+const ovl = (a, b) => { const w = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x), h = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y); return w > 0 && h > 0 ? Math.round(w * h) : 0; };
+test('#3288 휴대폰 그림책: 순서 바꾸기 알림과 리모네 친구가 책등 줄을 덮지 않고, 끌어 놓은 친구 자리는 옮기지 않는다(360·390, 순간 5·8·20)', opts(240000), async (t) => {
+  const { server, browser } = await start(t);
+  for (const width of [360, 390]) for (const n of [5, 8, 20]) {
+    const dev = await device(browser, server.origin, { width }), { p } = dev, L = (s) => leafIn(p, s), drag = await finger(dev);
+    const key = await leafSave(p, '그림책 잼', LEAF_MOMENTS(n));
+    await leafOpen(dev, key);
+    await L('.jacket').focus(); await p.keyboard.press('Enter'); await L('.jacket').waitFor({ state: 'detached' });
+    await p.waitForTimeout(600);
+    const spineBoxes = () => L('.pbSpines [data-pick]').evaluateAll((l) => l.map((b) => { const r = b.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; }));
+    const box = (fn) => p.evaluate(fn);
+    const friendBox = () => box(() => { const r = document.querySelector('.palMe').getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; });
+    let spines = await spineBoxes(), friend = await friendBox();
+    assert.equal(spines.reduce((s, b) => s + ovl(friend, b), 0), 0, width + ' ' + n + ': 친구가 책등을 덮지 않는다');
+    // 재생기를 틀어도 친구가 재생기 위에 오지 않는다
+    await L('.pbSide.go').click(); await p.waitForTimeout(600); await L('.volume .pbGo').click(); await p.waitForTimeout(900);
+    const vids = await box(() => [...document.querySelectorAll('iframe,video')].map((e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; }).filter((r) => r.width > 0 && r.height > 0));
+    if (vids.length) assert.equal(vids.reduce((s, v) => s + ovl(friend, v), 0), 0, width + ' ' + n + ': 친구가 재생기 위에 오지 않는다');
+    // 책등 0 을 2 자리로 길게 끌어 순서를 바꾼다
+    const a = await L('.pbSpines [data-pick="0"]').boundingBox(), b = await L('.pbSpines [data-pick="2"]').boundingBox();
+    await drag({ x: a.x + 22, y: a.y + 24 }, { x: b.x + 24, y: b.y + 24 }, { hold: 550 });
+    await leafUntil(p, () => !TreePage.tree.moments[0].momentKey.endsWith('00001'));
+    await p.waitForTimeout(400);
+    const toast = await box(() => { const t = document.getElementById('toast'); const r = t.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height, text: (t.innerText || '').replace(/\s+/g, ' ') }; });
+    spines = await spineBoxes();
+    assert.match(toast.text, /순서를 바꿨어요/, width + ' ' + n + ': 알림이 떴다');
+    assert.equal(spines.reduce((s, x) => s + ovl(toast, x), 0), 0, width + ' ' + n + ': 알림이 책등 줄을 덮지 않는다');
+    if (vids.length) assert.equal(vids.reduce((s, v) => s + ovl(toast, v), 0), 0, width + ' ' + n + ': 알림이 재생기 위에 오지 않는다');
+    // 회원이 끌어 놓은 친구 자리는 옮기지 않는다: 책등 다섯째 위로 끌어 놓고 표지를 닫았다 다시 연다
+    const f0 = await friendBox();
+    await drag({ x: f0.x + f0.width / 2, y: f0.y + f0.height / 2 }, { x: spines[4].x + 22, y: spines[4].y + 22 }, { hold: 0 });
+    await p.waitForTimeout(500);
+    const pinned = await friendBox();
+    await L('.pbShut').click(); await L('.jacket').waitFor();
+    await L('.jacket').focus(); await p.keyboard.press('Enter'); await L('.jacket').waitFor({ state: 'detached' });
+    await p.waitForTimeout(700);
+    assert.deepEqual(await friendBox(), pinned, width + ' ' + n + ': 끌어 놓은 친구 자리를 옮기지 않는다');
+    assert.deepEqual(dev.errors, []);
+    await dev.ctx.close();
+  }
+});

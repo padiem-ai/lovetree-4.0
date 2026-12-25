@@ -143,3 +143,56 @@ test('#3213 차단한 러비: 고른 러비는 그 얼굴, 고르지 않은 러�
   await p.route('**/api/community/me/blocks', (r) => r.fulfill({ json: { items: [{ handle: 'tester_b' }, { handle: 'tester_c' }] } }));
   assert.deepEqual(await list(), [['tester_b', 'T'], ['tester_c', 'T']]); assert.deepEqual(dev.errors, []);
 });
+
+test('#3213 캐릭터를 저장하는 동안 메뉴를 닫거나 다른 화면으로 가도 메뉴를 다시 열지 않고, 고른 얼굴은 화면에 남는다', opts, async (t) => {
+  const { server, browser } = await begin(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev;
+  await up(dev, '/v51/space');
+  const gates = [];
+  const hold = async (route) => { if (route.request().method() !== 'PUT') return route.continue(); await new Promise((ok) => gates.push(ok)); await route.continue(); };
+  await p.route('**/api/v5/character', hold);
+  const release = () => { const ok = gates.shift(); assert.ok(ok, '붙잡은 저장 요청이 있다'); ok(); };
+  const open = async () => { await p.evaluate(() => LT.me()); await p.locator('#me[open] #meLemons button').first().waitFor(); };
+  const onSpace = () => p.waitForFunction(() => [...document.querySelectorAll('#space img')].some((i) => /heart\.png$/.test(i.src) || /sleep\.png$/.test(i.src) || /laugh\.png$/.test(i.src)));
+
+  // 1) 저장하는 동안 메뉴를 닫는다: 저장이 끝나도 메뉴는 닫힌 채고, 고른 얼굴은 화면에 반영된다
+  await open();
+  await p.locator('#meLemons button').nth(1).click();
+  await until(() => gates.length, 1);
+  await p.evaluate(() => document.getElementById('me').close());
+  release();
+  await p.waitForFunction(() => Store.me.characterId === 'heart');
+  assert.equal(await p.evaluate(() => document.getElementById('me').open), false, '닫은 메뉴는 저장이 끝나도 다시 열지 않는다');
+  await onSpace();
+
+  // 2) 열어 둔 때: 지금처럼 메뉴를 새로 그린다
+  await open();
+  await p.locator('#meLemons button').nth(2).click();
+  await until(() => gates.length, 1);
+  release();
+  await p.waitForFunction(() => document.querySelector('#meLemons button[aria-pressed=true]')?.getAttribute('aria-label') === 'sleep');
+  assert.equal(await p.evaluate(() => document.getElementById('me').open), true, '열어 둔 메뉴는 그대로 새로 그린다');
+  await p.evaluate(() => document.getElementById('me').close());
+
+  // 3) 저장하는 동안 다른 화면으로 간다: 돌아오거나 메뉴를 다시 열지 않는다
+  await open();
+  await p.locator('#meLemons button').nth(3).click();
+  await until(() => gates.length, 1);
+  await p.evaluate(() => { document.getElementById('me').close(); LT.go('/v51/trees'); });
+  release();
+  await p.waitForFunction(() => Store.me.characterId === 'laugh');
+  await p.waitForTimeout(120);
+  assert.equal(await p.evaluate(() => document.getElementById('me').open), false, '다른 화면으로 갔으면 메뉴를 열지 않는다');
+  assert.match(await p.evaluate(() => location.pathname), /\/v51\/trees/, '보던 화면은 그대로다');
+
+  // 4) 저장에 실패: 메뉴를 닫아 둔 채여도 다시 열지 않고, 지금처럼 알리며, 고른 얼굴은 그대로다
+  await p.unroute('**/api/v5/character');
+  await p.route('**/api/v5/character', (route) => route.request().method() === 'PUT' ? route.fulfill({ status: 500, json: { error: { code: 'internal_error' } } }) : route.continue());
+  await open();
+  await p.locator('#meLemons button').nth(4).click();
+  await p.evaluate(() => document.getElementById('me').close());
+  await p.waitForFunction(() => /다시/.test(document.getElementById('toast')?.textContent || ''));
+  assert.equal(await p.evaluate(() => document.getElementById('me').open), false, '실패해도 닫은 메뉴를 열지 않는다');
+  assert.deepEqual(await mine(p), ['laugh', 'laugh'], '실패하면 고른 얼굴은 바뀌지 않는다');
+  await p.unroute('**/api/v5/character');
+  assert.deepEqual(dev.errors, []);
+});
