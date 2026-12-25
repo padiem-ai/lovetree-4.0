@@ -131,10 +131,17 @@ const Taste=(()=>{
   if(friend&&friend!==(Brand.pin||'')){wearing=true;Brand.fix(friend);wearing=false}
  }
  // 처음 한 번만 묻는다: 담은 것이 아직 적은 사람이 홈에 왔고, 다른 창이 떠 있지 않을 때. 답하지 않고 닫아도 다시 묻지 않는다.
+ // busy: 지금 물으면 안 되는가. 이미 무언가 하고 있으면 끼어들지 않고 다음에 묻는다. 창을 받기 전과, 다 받아 열기 바로 전에 두 번 본다.
+ const busy=()=>!!(!Store.nick||Store.trees.length>1||saved().asked||location.pathname.replace(/^\/v51/,'').replace(/\/$/,'')||$('flow').hidden||$('myhome').hidden||!document.getElementById('composer')?.hidden||!document.getElementById('findAddPanel')?.hidden||document.querySelector('dialog[open],#askBox:not([hidden])')||document.activeElement&&document.activeElement!==document.body);
+ let coming=false;
  function ask(){
-  if(!Store.nick||Store.trees.length>1||saved().asked||location.pathname.replace(/^\/v51/,'').replace(/\/$/,'')||$('flow').hidden||$('myhome').hidden||!document.getElementById('composer')?.hidden||!document.getElementById('findAddPanel')?.hidden||document.querySelector('dialog[open],#askBox:not([hidden])')||document.activeElement&&document.activeElement!==document.body)return;      // 이미 무언가 하고 있으면 끼어들지 않고 다음에 묻는다
-  const s=saved();keep({asked:true});if(s.on.length||s.off.length)return;
-  welcome()      // 닫거나 건너뛰어도 계정에 '물어봤다'가 남아 다시 묻지 않는다(welcome.js)
+  if(coming||busy())return;
+  const who=Store.nick,known=()=>{const s=saved();return !!(s.on.length||s.off.length)};if(known()){keep({asked:true});return}
+  coming=true;
+  import('/v51/welcome.js').then(async w=>{
+   await w.ready;coming=false;if(Store.nick!==who||busy())return;      // 받는 동안 다른 일을 시작했으면 열지 않는다. '물어봤다'도 남기지 않아 다음에 묻는다
+   const had=known();keep({asked:true});if(!had)w.open()      // 닫거나 건너뛰어도 계정에 '물어봤다'가 남아 다시 묻지 않는다(welcome.js)
+  }).catch(()=>LT.toast(T('listLoadFailed'),[T('loadFailedRetry'),()=>welcome()]))      // 받지 못하면 coming 을 그대로 두어 이 화면에서는 한 번만 알린다
  }
  // ---------- 홈의 취향 칩 줄과 그 아래 한 줄(확정 디자인 v7.12 home.js 의 likes): 칩을 바꾸면 다른 러비가 담은 것이 바뀐다 ----------
  const bar=$('likesBar'),chips=$('likes'),edit=$('likesEdit'),row=$('laneLike'),title=$('laneLikeName'),why=row.querySelector('.laneWhy'),rail=row.querySelector('.rail'),drop=button('tasteForget',T('taste_forget'),()=>forget(now));
