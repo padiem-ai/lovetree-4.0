@@ -1,4 +1,5 @@
-import {lemon,photo,esc} from '/v5/limone/views/kit.js';
+import {photo,esc} from '/v5/limone/views/kit.js';
+import {lemon} from '../pals51.js';
 import {wide} from './common.js';
 // 영상 벽(디자인 v7.3 144번 · 7차 100번 3-7): 원본 261125선택/12-3 리빙미디어스피어 버전3-84개.html 의 둥근 구 — 떠다니는 카드, 끌어서 돌리기.
 // 움직임 숫자는 원본 그대로: 끌기 yaw += dx*.008 · pitch -= dy*.006(±1.2) · 놓은 뒤 관성 dx*.0017/dy*.0013 에 *.94 감쇠 · 따라가기 .075 ·

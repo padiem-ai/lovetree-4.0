@@ -380,7 +380,7 @@ const SampleApi=(()=>{
   },
   lemon(db,name,p){
    if(!name)throw new Stop(401);
-   if(!LEMONS.includes(p.characterId))throw bad();
+   if(!LEMONS.includes(p.characterId)&&!(p.characterId==='rewind'&&/^\/v51(\/|$)/.test(location.pathname)))throw bad();
    db.people[name]=p.characterId;
    return true;
   },

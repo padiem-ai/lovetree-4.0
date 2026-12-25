@@ -174,7 +174,7 @@ test('#3063 v51 배치 2: 좁은 트리 — 댓글 칸 120px 이상 · 반복·�
   for (const [w, h] of [[844, 390], [390, 844], [768, 1024], [390, 844]]) {
     await laySize(p, w, h);
     const s = await p.evaluate(() => ({ loads: window.__yt.loads.length, time: TreePage.time, on: TreePage.playing, text: document.getElementById('sayText').value, loop: document.getElementById('seeLoop').getClientRects().length > 0 }));
-    assert.deepEqual([s.loads, s.on, s.text, s.loop], [before.loads, true, '쓰던 댓글', false], w + ': 재생 · 쓰던 글 · 반복은 ⋯ 안에');
+    assert.deepEqual([s.loads, s.on, s.text, s.loop], [before.loads, true, '쓰던 댓글', w > 760 && h <= 550], w + ': 재생 · 쓰던 글 · 반복은 ⋯ 안에(눕힌 휴대폰은 밖에)');
     assert.ok(s.time >= before.time, w + ': 처음으로 돌아가지 않는다');
   }
   await p.locator('#seeMenu').click();

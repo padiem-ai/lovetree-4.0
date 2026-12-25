@@ -5,7 +5,10 @@
 const Feel51=(()=>{
  const glyphs=['하트','별','물방울','멋짐','귀여움'],tints=['#ff98be','#ffb454','#8aceff','#c3a3ff','#7fd69a','#cfc6b4'];
  const mood=m=>{const i=glyphs.indexOf(m?.shape);return i<0?5:i};
- const feelName=k=>[T('flutter'),T('joy'),T('touched'),T('feelCool'),T('feelCute')][k]||'';
+ const first=k=>[T('flutter'),T('joy'),T('touched'),T('feelCool'),T('feelCute')][k]||'';
+ // 트리마다 바꾼 이름(looks.feelNames). 넓은 화면에서 그 트리를 보는 동안에만 쓴다. 회원이 쓴 글이라 태그가 될 글자는 뺀다.
+ const given=k=>{if(typeof TreeWide!=='object'||!TreeWide.on()||typeof TreePage!=='object'||$('treePage').hidden)return '';const v=TreePage.tree?.looks?.feelNames?.[k];return typeof v==='string'?v.replace(/[<>&"'\x60\u0000-\u001f]/g,'').replace(/\s+/g,' ').trim().slice(0,8):''};
+ const feelName=k=>given(k)||first(k);
  const theme=m=>tints[mood(m)];
- return Object.freeze({glyphs,tints,mood,feelName,theme})
+ return Object.freeze({glyphs,tints,mood,feelName,first,theme})
 })();

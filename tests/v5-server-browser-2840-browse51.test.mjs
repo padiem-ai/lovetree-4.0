@@ -100,7 +100,7 @@ test('#3213 26 · 27 트리와 러비: 카드 모양 · 차례 셋 · 더 보기
     assert.equal(await p.locator('#mmGrid').evaluate((e) => getComputedStyle(e).gridTemplateColumns.split(' ').length), cols, w + ': 순간 한 줄에 놓는 수');
     await dev.go('/v51/trees'); await p.locator('#trBody div.cover').nth(3).waitFor({ timeout: 20000 }); assert.deepEqual(await over('treesPage'), [0, 0], w + ' 트리');
     const first = p.locator('#trBody div.cover').first();
-    assert.deepEqual([await first.locator('.by').textContent(), await first.locator('.star').count(), await first.locator('.coverInfo').textContent()], ['tester_b의 트리', 1, '공감 79'], w + ': 표지 카드');
+    assert.deepEqual([await first.locator('.by > span').textContent(), await first.locator('.by > .avatar').getAttribute('aria-hidden'), await first.locator('.star').count(), await first.locator('.coverInfo').textContent()], ['tester_b의 트리', 'true', 1, '공감 79'], w + ': 표지 카드');
     const more = p.locator('#trBody .brMore'), was = await p.locator('#trBody div.cover').count();
     assert.equal(was % cols, 0, w + ': 첫 쪽은 줄이 꽉 찬다'); assert.ok(was < 20); await more.click(); assert.ok(await p.locator('#trBody div.cover').count() > was, w + ': 더 보기');
     await dev.go('/v51/lovees'); await p.locator('#lvBody .lvStrip').nth(3).waitFor({ timeout: 20000 }); assert.deepEqual(await over('loveesPage'), [0, 0], w + ' 러비');

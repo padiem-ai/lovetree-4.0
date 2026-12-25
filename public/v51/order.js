@@ -3,7 +3,7 @@
 //   보는 순서: put 담은 차례 · day 담은 날짜순 · feel 느낌끼리. 앞 · 뒤와 이어 보기가 따르는 길만 바뀌고, 저장된 차례(moments)는 그대로다.
 //   내 트리에서 고른 것은 이미 있는 looks 안(seeOrder)에 남고, 남의 트리에서는 보는 동안만이다.
 const Order51=(()=>{
- const {el,button}=LT,{glyphs,tints,mood,feelName}=Feel51,WAYS=['put','day','feel'],here=new Map(),NONE=5;
+ const {el,button}=LT,{glyphs,tints,mood,feelName,first}=Feel51,WAYS=['put','day','feel'],here=new Map(),NONE=5;
  // 문구 열쇠는 통째로 적는다(사전에 있는지 시험이 본다).
  const LONG={put:'ord_put',day:'ord_day',feel:'ord_feel'},SHORT={put:'ordNow_put',day:'ordNow_day',feel:'ordNow_feel'};
  const idOf=t=>t?.key||t?.name||'',own=t=>!!t&&!!t.mine&&!t.mix,lang=()=>document.documentElement.lang||undefined;
@@ -48,7 +48,7 @@ const Order51=(()=>{
  document.addEventListener('keydown',e=>{
   if(!menu)return;
   if(e.key==='Escape'){e.stopPropagation();e.preventDefault();shut(true);return}
-  if(!menu.contains(e.target))return;
+  if(!menu.contains(e.target)||menu.querySelector('form'))return;
   const all=[...menu.querySelectorAll('button')],i=all.indexOf(document.activeElement),to={ArrowDown:i+1,ArrowUp:i-1,Home:0,End:all.length-1}[e.key];
   if(e.key==='Tab'){e.preventDefault();shut(true);return}
   if(to===undefined)return;e.preventDefault();e.stopPropagation();all[(to+all.length)%all.length].focus()
@@ -79,7 +79,20 @@ const Order51=(()=>{
  }
  function feels(){
   const t=TreePage.tree,m=TreePage.now;if(!own(t)||!m)return;const cur=mood(m);
-  pop(feel,T('feelPick'),glyphs.map((g,k)=>choice(feelName(k),k===cur,()=>TreePage.feel(m.momentKey,k===cur?'':g),k)))
+  const rows=glyphs.map((g,k)=>choice(feelName(k),k===cur,()=>TreePage.feel(m.momentKey,k===cur?'':g),k));
+  if(wide()){const b=button('feelEdit',T('nw_rename'),()=>rename(t));b.type='button';rows.push(b)}
+  pop(feel,T('feelPick'),rows)
+ }
+ // 느낌 다섯의 이름을 이 트리에서만 바꾼다(looks.feelNames). 비우면 처음 이름으로 돌아가고, 같은 이름 둘은 두지 않는다.
+ function rename(t){
+  shut();const form=el('form','feelForm'),ins=glyphs.map((_,k)=>{const l=el('label'),i=el('input');i.value=feelName(k);i.maxLength=8;i.autocomplete='off';i.placeholder=i.ariaLabel=first(k);l.append(dot(k),i);return i}),done=button('yes',T('nw_save'));done.type='submit';
+  form.append(...ins.map(i=>i.parentNode),el('small','',T('nw_where')),done);
+  form.onsubmit=e=>{
+   e.preventDefault();const names={},used=new Set;
+   ins.forEach((i,k)=>{const v=i.value.replace(/[<>&"'\x60]/g,'').replace(/\s+/g,' ').trim(),n=v&&!used.has(v)?v:first(k);used.add(n);if(n!==first(k))names[k]=n});
+   shut(true);if(TreePage.tree!==t)return;TreePage.look({feelNames:names});TreePage.repaint()
+  };
+  form.addEventListener('keydown',e=>{if(e.key!=='Escape'&&e.key!=='Tab')e.stopPropagation()});pop(feel,T('nw_rename'),[form]);ins[0].focus({preventScroll:true});ins[0].select()
  }
  // 담은 날은 비스듬한 빨간 도장으로 찍힌다. 막 담은 순간이면 한 번 쿵(확정 디자인 v7.12 stamp.js).
  const inked=new Set(),short=ms=>{const d=new Date(ms),z=n=>String(n).padStart(2,'0');return String(d.getFullYear()).slice(2)+'.'+z(d.getMonth()+1)+'.'+z(d.getDate())};

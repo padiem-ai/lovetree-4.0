@@ -1,7 +1,7 @@
 /* 넓은 화면(761px 이상)의 트리 화면: 확정 디자인 v7.12 의 tree.css · limone76.css · film.css · detail.css · social.css · feel.css · calm.css · hub.css · pan5.css 에서 32 · 33 · 34 · 38 · 40 에 드는 규칙만 옮겼다(#3213 #3215).
    보이는 크기는 디자인 그대로 두고, 누름 칸만 보이지 않게(::after) 44px 로 넓힌다. 760px 이하에서는 여기서 만든 것이 하나도 보이지 않는다. */
-@media(max-width:760px){:is(#treeRole,#treeLike,#treeMine,#segWhole,#segSay,#seeAuto,#dayStamp,#seeRow,.feelBar,#ghostActs){display:none!important}}
-@media(min-width:761px){
+@media(max-width:760px),(max-height:550px){:is(#treeRole,#treeLike,#treeMine,#segWhole,#segSay,#seeAuto,#dayStamp,#seeRow,.feelBar,#ghostActs){display:none!important}}
+@media(min-width:761px) and (min-height:551px){
 /* ---------- 바탕 자리 ---------- */
 #treePage{padding-bottom:8px}
 #see{--under:calc(clamp(46px,calc(100dvh - 734px),126px) + 258px)}
@@ -106,11 +106,10 @@
 #see.fs>:is(#seeStage,#seg,#strip,#say,#seeFoot){width:max(356px,min(100%,calc((100dvh - 330px)*16/9)))!important}#treePage #see.fs{justify-content:safe center;width:100vw}#treePage #see.fs #seeStage{max-height:none;min-height:200px}
 body>#shapeMenu,#myhome #shapeMenu{overflow-y:auto;grid-template-columns:repeat(auto-fit,minmax(76px,1fr))}
 }
-@media(min-width:761px) and (max-width:1500px){#seeAuto .long{display:none}#seeAuto .brief{display:inline}}
-@media(min-width:761px) and (max-width:1130px){#treePage:not(.held,.bigStage,.scened) #seeTop{gap:8px 4px}#treePage:not(.held,.bigStage,.scened) #seeTop .line{padding-inline:9px}#treePage:not(.held,.bigStage,.scened) #treeTop{gap:7px}}
-@media(min-width:761px) and (max-width:830px){#treePage:not(.held,.bigStage,.scened) #seeTop:has(#seeOrder:not([hidden])) .line{padding-inline:5px}}
+@media(min-width:761px) and (min-height:551px) and (max-width:1500px){#seeAuto .long{display:none}#seeAuto .brief{display:inline}}
+@media(min-width:761px) and (min-height:551px) and (max-width:1130px){#treePage:not(.held,.bigStage,.scened) #seeTop{gap:8px 4px}#treePage:not(.held,.bigStage,.scened) #seeTop .line{padding-inline:9px}#treePage:not(.held,.bigStage,.scened) #treeTop{gap:7px}}
+@media(min-width:761px) and (min-height:551px) and (max-width:830px){#treePage:not(.held,.bigStage,.scened) #seeTop:has(#seeOrder:not([hidden])) .line{padding-inline:5px}}
 /* 768 쯤: 달력과 영상 벽은 디자인의 트리 칸(194px)에 단추가 다 들어가지 않아, 이 둘에서만 영상을 전처럼 조금 좁혀 자리를 준다 */
-@media(min-width:761px) and (max-width:900px){#treePage:not(.wide,.solo,.folded,.held,.bigStage):has(#treeShape:is([data-shape=calendar],[data-shape=wall],[data-shape=cells])) #see{width:min(57vw,calc((100dvh - var(--under))*16/9))}#treePage:not(.held,.bigStage,.scened) #treeShape[data-shape=wall]{min-height:440px}}
-@media(min-width:1600px){#treePage:not(.wide,.solo,.folded,.held,.bigStage) #see{width:min(62vw,calc((100dvh - 424px)*16/9))}}
-@media(min-width:761px) and (orientation:landscape) and (max-height:550px){#treePage:not(.wide,.solo,.folded,.held,.bigStage) #see{width:min(54vw,calc((100dvh - 40px)*16/9))}}
+@media(min-width:761px) and (min-height:551px) and (max-width:900px){#treePage:not(.wide,.solo,.folded,.held,.bigStage):has(#treeShape:is([data-shape=calendar],[data-shape=wall],[data-shape=cells])) #see{width:min(57vw,calc((100dvh - var(--under))*16/9))}#treePage:not(.held,.bigStage,.scened) #treeShape[data-shape=wall]{min-height:440px}}
+@media(min-width:1600px) and (min-height:551px){#treePage:not(.wide,.solo,.folded,.held,.bigStage) #see{width:min(62vw,calc((100dvh - 424px)*16/9))}}
 @media(prefers-reduced-motion:reduce){#segTrack.inside :is(.sel,.mate),.hitPin.strike svg,#dayStamp.thud{animation:none}}

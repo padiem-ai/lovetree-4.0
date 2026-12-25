@@ -8,7 +8,7 @@ const Reel=(()=>{
   play:'<path d="M8 5v14l11-7Z" fill="currentColor" stroke="none"/>',pause:'<path d="M7 5h3v14H7Zm7 0h3v14h-3Z" fill="currentColor" stroke="none"/>',
   loud:'<path d="M4 10v4h4l5 4V6L8 10ZM16.500 9a4 4 0 0 1 0 6M19 6.500a8 8 0 0 1 0 11"/>',hush:'<path d="M4 10v4h4l5 4V6L8 10ZM17 9.500l5 5m0-5-5 5"/>',up:'<path d="M6 15l6-6 6 6"/>',down:'<path d="M6 9l6 6 6-6"/>',out:'<path d="M9 5h10v10M19 5 6 18"/>'
  });
- const names=[T('remi'),T('rosie'),T('luna'),T('pangi'),T('lime'),T('moni')],page=$('reel'),card=$('rlCard'),panel=$('rlPanel');
+ const names=[T('remi'),T('rosie'),T('luna'),T('pangi'),T('lime'),T('moni'),T('tori')],page=$('reel'),card=$('rlCard'),panel=$('rlPanel');
  function updatePlay(){const b=$('rl_play');if(!b)return;const playing=film.playing();b.innerHTML=icon(playing?'pause':'play');const label=playing?T('pause'):T('play2');b.ariaLabel=b.title=label;b.setAttribute('aria-pressed',String(playing));}
  let trees=[],follows=[],all=[],list=[],real=false,at=0,range={kind:'all'},again=false,loud=true,bad=0,turn=0,open='',locked=0,guests=[];
  $('rlGrid').onclick=()=>{if(range.fromGrid&&history.state?.inside)history.back();else LT.swap('/moments')};
@@ -58,6 +58,11 @@ const Reel=(()=>{
  // ---------- 화면 ----------
  const labels=()=>({all:T('all'),follow:T('loveesIFollow'),tree:T('thisTreeOnly'),who:range.label,cat:range.label,artist:range.key?.length===1?range.key[0]:T('artistMore',range.key?.length)})[range.kind];
  const act=(k,text,label,on=false)=>{const b=$('rl_'+k);b.innerHTML=icon({like:'heart',talk:'talk',add:'more',tree:'leaf',share:'share',sound:loud?'loud':'hush'}[k]);b.append(LT.el('small','',text));b.ariaLabel=b.title=label;b.setAttribute('aria-pressed',on)};
+ // 트리 주인의 얼굴: 추천 트리는 그 친구, 러비는 고른 캐릭터나 이름 첫 글자(#3213). 별명이 없으면 자리를 비운다.
+ function paintFace(t,pick){
+   const f=pick||!t.who?Object.assign(LT.el('img'),{alt:'',hidden:!pick}):Lovee.avatar(t.who);if(pick)f.src=LT.lemon(t.characterId);
+   f.id='rlFace';$('rlFace').replaceWith(f)
+ }
  function paint(){
    const x=now();$('rlEnd').textContent=T('afterX',{x:again?T('repeat'):T('next2')});$('rlRange').textContent=labels();$('rlDone').hidden=!!x;card.classList.toggle('empty',!x);
    if(!x){film.drop();done();return}
@@ -65,7 +70,7 @@ const Reel=(()=>{
    card.classList.toggle('tall',!!m.vertical);const wash=m.kind&&m.kind!=='youtube'?(m.kind==='photo'?String(m.url||''):(m.kind==='video'?String(m.poster||''):String(m.poster||''))):('https://i.ytimg.com/vi/'+m.id+'/mqdefault.jpg');page.style.setProperty('--wash',wash&&(/^https?:\/\//i.test(wash)||wash.startsWith('/api/media/'))?'url("'+wash.replace(/"/g,'%22')+'")':'none');
    // #3021: 대문의 예시 트리(레몬 친구)는 실제 회원이 아니다 — 사람 이름 자리에 '러브트리 추천' 표시를 단다.
    const pick=!!t.shelf;card.classList.toggle('example',pick);card.dataset.example=pick?'1':'';
-   $('rlFace').src=LT.lemon(t.characterId);$('rlPerson').textContent=pick?T('lovetreePick'):t.person;$('rlTree').textContent=t.name;$('rlLine').textContent=line===t.name?'':line;
+   paintFace(t,pick);$('rlPerson').textContent=pick?T('lovetreePick'):t.person;$('rlTree').textContent=t.name;$('rlLine').textContent=line===t.name?'':line;
    act('like',m.likes||'',T('heart2'),m.liked);act('talk',m.comments||'',T('comment'),open==='talk');act('add','',T('save'),open==='add');act('tree','',T('trees'));act('share','',T('share'));act('sound','',loud?T('mute'):T('soundOn'));
    $('rl_safe')?.remove();const dots=Safe.spot(t,m,gone,back(x));if(dots){dots.id='rl_safe';$('rlWho').after(dots)}
    $('rlUp').disabled=at===0;updatePlay()
@@ -204,7 +209,7 @@ const Reel=(()=>{
        if(r.canRestore===true)li.append(actBtn(T('commentRestore'),()=>restoreRow(r,li.querySelector('.talkRestore')),'line small talkRestore'));
        return li
      }
-     // 얼굴과 지난 시간(디자인 talk.js). 남의 친구는 서버가 주지 않아 디자인의 빛깔 동그라미로, 때는 서버가 준 것만 적는다
+     // 얼굴과 지난 시간(디자인 talk.js). 캐릭터를 고르지 않은 러비는 디자인의 빛깔 동그라미로, 때는 서버가 준 것만 적는다
      const box=LT.el('div','talkBody'),head=LT.el('div','talkHead'),when=Date.parse(r.createdAt||'');
      head.append(LT.el('b','',r.who));if(when)head.append(LT.el('small','talkAgo',LT.ago(when)));
      if(r.edited)head.append(LT.el('small','talkEdited',T('commentEdited')));
@@ -261,6 +266,7 @@ const Reel=(()=>{
  const TINT=['#ffeb97','#ffd4d7','#e3dbff','#cedffd','#ffdbad','#ddefa1','#bfece7'];
  function talkFace(r){
    if(r.mine&&Store.me?.characterId){const i=LT.el('img','face');i.src=LT.lemon(Store.me.characterId);i.alt='';return i}
+   const id=ServerApi.face(r.authorHandle);if(id){const i=LT.el('img','face');i.src=LT.lemon(id);i.alt='';return i}
    let n=0;for(const c of String(r.who||''))n=(n*31+c.codePointAt(0))>>>0;const d=LT.el('i','face dotFace');d.style.background=TINT[n%7];return d
  }
  const spotTree=(t,moments)=>({...t,moments,draft:false,mine:false});

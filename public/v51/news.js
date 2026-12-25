@@ -79,7 +79,7 @@ const News=(()=>{
    const id=++treeJob;treesBad=false;
    try{
      const r=await fetch('/api/community/me/planted',{credentials:'same-origin',headers:{accept:'application/json'}});if(!r.ok)throw Error('follow '+r.status);
-     const got=await r.json();await Safe.ready?.();if(id!==treeJob)return;
+     const got=await r.json();ServerApi.learnFaces(got);await Safe.ready?.();if(id!==treeJob)return;
      trees=(got?.items||[]).map(x=>({key:String(x.shareId||''),who:String(x.owner?.handle||''),title:x.title||T('lovetree'),at:Date.parse(x.plantedAt)||0,video:x.videoId||'',thumb:x.thumbnail||''})).filter(x=>x.key&&x.who&&Safe.shows(x));
    }catch{if(id!==treeJob)return;treesBad=true}
    if(!pop.hidden&&tab==='fol')draw()
@@ -105,7 +105,7 @@ const News=(()=>{
    const rows=grouped(shown).map(n=>{
      const b=LT.button('news'+(fresh(n)?' new':''),'',()=>{hide();read(n.ids);if(n.kind==='follow'){LT.lovee(n.who);return}const opt={};if(n.momentKey)opt.at=n.momentKey;if((n.kind==='comment'||n.kind==='reply')&&n.commentId)opt.comment=n.commentId;LT.go('/tree?t='+n.treeKey,opt);if(n.momentKey)TreePage.twinkle()});
      const t=LT.el('span');t.append(LT.el('b','',what[n.kind](n)),LT.el('small','',LT.ago(n.at)));
-     const img=n.video?LT.pic(LT.el('img'),{id:n.video}):Object.assign(LT.el('img','face'),{src:LT.lemon(n.characterId)});img.alt='';b.append(img,t);return b
+     const img=n.kind==='follow'?Lovee.avatar(n.who):n.video?LT.pic(LT.el('img'),{id:n.video}):Object.assign(LT.el('img','face'),{src:LT.lemon(n.characterId)});img.alt='';b.append(img,t);return b
    });
    const foot=LT.el('footer');
    for(const [v,text] of [['now',T('rightAway')],['daily',T('onceADay')]]){
