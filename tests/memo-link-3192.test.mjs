@@ -304,8 +304,7 @@ test('#3135 탈퇴 대기인 회원의 것은 어느 공개 읽기 길에도 나
   const shown = new Set([...before].filter(([, [, marks]]) => marks.length).map(([key]) => key.split(' ')[0]));
   for (const route of ['/api/community/shares', '/api/community/ranks', '/api/community/people', '/api/public/moments', '/api/public/moment-search', '/api/v5/plays', '/api/v5/cups', '/api/v5/discoveries', 'PUBLIC_SHARE_ITEM', 'PUBLIC_VISIT_ITEM', 'PUBLIC_PERSON_ITEM', 'V5_CUP_ITEM', 'V5_DISCOVERY_ITEM', 'V5_STORY_ITEM', 'MOMENT_COMMUNITY', 'MOMENT_STATS_LIST'])
     assert.ok(shown.has(route), route + ' 에 이 회원의 것이 있어야 가려지는지 볼 수 있다');
-  // 내가 팔로우한 사람 목록은 내 기록이라 아이디가 남는다. 누르면 없는 사람으로 열린다.
-  const leaks = async () => [...await look()].filter(([key, [, marks]]) => marks.length && !key.startsWith('/api/community/me/follows '));
+  const leaks = async () => [...await look()].filter(([, [, marks]]) => marks.length);
   const set = (pending) => server.communityRepo.setPendingDeletion({ productId: P, subjectId: 'subject-a', pending });
   set(true);
   if (process.env.LT_LEAK_LIST) console.log([...new Set((await leaks()).map(([key, [status]]) => 'LEAK ' + key.split(' ')[0] + ' ' + status))].join('\n'));
@@ -318,4 +317,49 @@ test('#3135 탈퇴 대기인 회원의 것은 어느 공개 읽기 길에도 나
   set(false);
   assert.deepEqual([...await look()], [...before], '취소하면 모든 길이 처음과 같다');
   assert.match(await preview(), /공개 트리/);
+});
+
+test('#3135 탈퇴 대기인 회원이 남에게 남긴 것: 내 소식의 줄 · 팔로우 목록의 아이디 · 댓글은 가리고 수는 그대로 두며, 취소하면 처음과 같다', async (t) => {
+  const ctx = await setUp(t), { server, ask, plain, ids } = ctx;
+  // b 가 a 를 팔로우하고 a 의 순간에 마음과 댓글('공개 댓글')을 남긴다.
+  await seedCreations(ctx);
+  const moment = '/api/community/shares/' + plain + '/moments/' + ids[1];
+  const say = async (who, body, parentId) => { const got = await ask(who, moment + '/comments', { method: 'POST', body: { body, ...(parentId ? { parentId } : {}) }, headers: { 'idempotency-key': 'trace-' + who + '-' + body.length } }); assert.ok(got.status < 300, got.text); return got.json.comment.id; };
+  // d 는 지나가던 다른 회원. b 가 d 의 댓글에 답글을 단다. a 는 b 를 맞팔로우한다. e 는 b 를 차단했다.
+  const other = await say('subject-d', '다른 회원 댓글'); await say('subject-b', '떠나는 사람의 답글', other);
+  assert.ok((await ask('subject-a', '/api/community/follows/tester_b', { method: 'PUT' })).status < 300);
+  await server.communityRepo.blockOwner({ productId: P, blockerSubjectId: 'subject-e', blockedSubjectId: 'subject-b' });
+  const read = async (who, path) => { const got = await ask(who, path); assert.equal(got.status, 200, path + ' ' + got.text.slice(0, 120)); assert.equal(got.text.includes('subject-'), false, path + ': 내부 번호는 싣지 않는다'); return got.json; };
+  // 안 읽은 수는 목록을 열기 전에 묻는다(목록을 열면 읽음이 된다).
+  const unread = async () => [(await read('subject-a', '/api/community/my-news/unread-count')).unreadCount, (await read('subject-d', '/api/community/my-news/unread-count')).unreadCount];
+  const news = async (who) => (await read(who, '/api/community/my-news')).lines.map((line) => [line.kind, line.count, (line.actorHandles || []).join(), line.lastBody || '']).sort();
+  const talks = async () => { const out = {}; for (const who of [null, 'subject-d', 'subject-a', 'subject-e']) out[who || '손님'] = (await read(who, moment + '/comments')).comments.map((c) => [c.authorHandle, c.body, c.edited]).sort((x, y) => x[1].localeCompare(y[1])); return out; };
+  const counts = async () => { const s = await read(null, moment); return [s.hearts, s.comments]; };
+  const follows = async () => (await read('subject-a', '/api/community/me/follows')).items.map((item) => item.handle);
+  const set = (pending) => server.communityRepo.setPendingDeletion({ productId: P, subjectId: 'subject-b', pending });
+  const gone = (value) => assert.doesNotMatch(JSON.stringify(value), /tester_b|공개 댓글|떠나는 사람/);
+
+  const before = { unread: await unread(), talks: await talks(), counts: await counts(), follows: await follows() };
+  assert.deepEqual([before.unread, before.follows, before.counts], [[3, 1], ['tester_b'], [1, 3]], '마음 · 댓글 · 팔로우 세 줄과 답글 한 줄');
+  for (const who of ['손님', 'subject-d', 'subject-a']) assert.deepEqual(before.talks[who].map((row) => row[1]), ['공개 댓글', '다른 회원 댓글', '떠나는 사람의 답글'], who);
+  assert.deepEqual(before.talks['subject-e'].map((row) => row[1]), ['다른 회원 댓글'], '차단한 회원은 처음부터 보지 않는다');
+  assert.ok(Object.values(before.talks).flat().every((row) => row[2] === false), '고치지 않은 댓글에 "수정됨"이 붙지 않는다');
+
+  set(true);
+  const during = { unread: await unread(), talks: await talks(), counts: await counts(), follows: await follows() };
+  assert.deepEqual([during.unread, during.follows], [[1, 0], []], 'a 에게는 d 의 댓글 한 줄만 남고, d 의 답글 소식은 없다');
+  assert.deepEqual(during.counts, before.counts, '마음과 댓글의 수는 그대로다');
+  for (const who of Object.keys(during.talks)) assert.deepEqual(during.talks[who].map((row) => row[1]), ['다른 회원 댓글'], who);
+  gone([during.talks, during.follows]);
+  // 가린 줄과 안 읽은 수가 어긋나지 않는다
+  const [linesA, linesD] = [await news('subject-a'), await news('subject-d')];
+  assert.deepEqual([linesA.length, linesD.length], during.unread); gone([linesA, linesD]);
+  assert.deepEqual(linesA, [['comment', 1, '', '다른 회원 댓글']]);
+
+  set(false);
+  const [backA, backD] = [await news('subject-a'), await news('subject-d')];
+  assert.deepEqual([backA.length, backD.length], before.unread, '취소하면 줄이 돌아온다');
+  assert.deepEqual(backA.map((line) => [line[0], line[1], line[2]]), [['comment', 3, 'tester_b'], ['follow', 1, 'tester_b'], ['heart', 1, 'tester_b']], '댓글 줄은 댓글 둘과 답글 하나');
+  assert.deepEqual(backD, [['reply', 1, 'tester_b', '떠나는 사람의 답글']]);
+  assert.deepEqual({ talks: await talks(), counts: await counts(), follows: await follows() }, { talks: before.talks, counts: before.counts, follows: before.follows }, '취소하면 처음과 같다');
 });

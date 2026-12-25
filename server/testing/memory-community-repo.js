@@ -526,15 +526,15 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
    if(normalizeHideAi(hideAi).comments)rows=rows.filter(v=>!v.aiTester);
    const recoverable=v=>v.status==='deleted'&&!!deletedAfter&&v.updatedAt>=deletedAfter&&v.subjectId!==DELETED_COMMENT_SUBJECT&&!!viewerSubjectId&&(v.deletedByRole==='author'?v.subjectId===viewerSubjectId:(v.deletedByRole==null||v.deletedByRole==='tree_owner')&&(this.shares||[]).some(s=>s.productId===productId&&s.shareId===shareId&&s.subjectId===viewerSubjectId));
    const parents=rows.filter(v=>!v.parentId&&(v.status==='visible'||recoverable(v)||(v.status==='deleted'&&rows.some(r=>r.parentId===v.id&&(r.status==='visible'||recoverable(r)))))
-    &&!isPublicSuspendedOwner(productId,v.subjectId))
+    &&!isPublicSuspendedOwner(productId,v.subjectId)&&!pendingDeletions.has(key(productId,v.subjectId)))
     .filter(v=>!before||String(v.createdAt)<String(before)||(String(v.createdAt)===String(before)&&String(v.id)<String(beforeId||'')))
     .sort((a,b)=>compareText(b.createdAt,a.createdAt)||compareText(b.id,a.id)).slice(0,limit);
    const ids=new Set(parents.map(v=>v.id));
-   return [...parents,...rows.filter(v=>v.parentId&&ids.has(v.parentId)&&(v.status==='visible'||recoverable(v))&&!isPublicSuspendedOwner(productId,v.subjectId))].map(copy);
+   return [...parents,...rows.filter(v=>v.parentId&&ids.has(v.parentId)&&(v.status==='visible'||recoverable(v))&&!isPublicSuspendedOwner(productId,v.subjectId)&&!pendingDeletions.has(key(productId,v.subjectId)))].map(copy);
   },
   async getComment({productId,commentId}){const row=comments.get(key(productId,commentId));return row?copy(row):null;},
   async updateComment({productId,commentId,subjectId,body}){const row=comments.get(key(productId,commentId));if(!row||row.status!=='visible'||row.subjectId!==subjectId)return null;row.body=body;row.updatedAt=now();row.editedAt=row.updatedAt;return copy(row);},
-  async createComment(input){const existing=[...comments.values()].find(v=>v.productId===input.productId&&v.subjectId===input.subjectId&&v.clientKey===input.clientKey&&(v.targetKind??'tree')==='tree');if(existing)return copy(existing);const row={id:input.commentId,...input,parentId:input.parentId||'',status:'visible',deletedByRole:null,createdAt:now(),updatedAt:now(),editedAt:null};comments.set(key(input.productId,input.commentId),row);return copy(row);},
+  async createComment(input){const existing=[...comments.values()].find(v=>v.productId===input.productId&&v.subjectId===input.subjectId&&v.clientKey===input.clientKey&&(v.targetKind??'tree')==='tree');if(existing)return copy(existing);const at=now(),row={id:input.commentId,...input,parentId:input.parentId||'',status:'visible',deletedByRole:null,createdAt:at,updatedAt:at,editedAt:null};comments.set(key(input.productId,input.commentId),row);return copy(row);},
   // 지울 수 있는 사람은 PostgreSQL 저장소와 같다 — 작성자, 그 공유 행의 주인(둘 다 'deleted'), admin 표시가 붙은 운영자('hidden'과 감사 기록).
   // 주인은 다른 메서드와 같이 seedShares로 넣은 공유 행의 subjectId로 가린다(운영의 lovetree_shares.subject_id에 해당).
   async deleteComment({productId,commentId,subjectId,admin=false,reason=null}){
@@ -597,7 +597,7 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
     for(const row of ordered){
      if(rows.length>=max)break;
      const role=await roleFor?.({productId,subjectId:row.subjectId});
-     if(role!==ROLE_TESTER&&!isPublicSuspendedOwner(productId,row.subjectId))rows.push({...copy(row),aiTester:role===ROLE_AI_CUSTOMER});
+     if(role!==ROLE_TESTER&&!isPublicSuspendedOwner(productId,row.subjectId)&&!pendingDeletions.has(key(productId,row.subjectId)))rows.push({...copy(row),aiTester:role===ROLE_AI_CUSTOMER});
     }
     return rows;
    };
@@ -613,7 +613,8 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
   async createMomentComment(input){
    const existing=[...comments.values()].find(v=>v.productId===input.productId&&v.subjectId===input.subjectId&&v.clientKey===input.clientKey&&v.targetKind==='moment'&&v.momentId===input.momentId);
    if(existing)return copy(existing);
-   const row={id:input.commentId,...input,parentId:input.parentId||'',targetKind:'moment',status:'visible',deletedByRole:null,createdAt:now(),updatedAt:now(),editedAt:null};
+   // 시각은 한 번만 잰다. 두 번 재면 흐르는 시계에서 만든 때와 고친 때가 달라져, 고치지 않은 댓글에 "수정됨"이 붙는다.
+   const at=now(),row={id:input.commentId,...input,parentId:input.parentId||'',targetKind:'moment',status:'visible',deletedByRole:null,createdAt:at,updatedAt:at,editedAt:null};
    comments.set(key(input.productId,input.commentId),row);
    return copy(row);
   },
@@ -670,7 +671,8 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
    const share=shares.get(row.shareId);
    if(!share||row.actor===subjectId||isBlockedPair(productId,subjectId,row.actor)||!await this.visibleSocialShare(share,row.actor))return;
    // #2351 3단계: 정지 중인 회원이 남긴 ♡·댓글·담기는 소식에 세지 않는다(PostgreSQL과 같은 경계).
-   if(isPublicSuspendedOwner(productId,row.actor))return;
+   // #3135: 탈퇴 대기인 회원이 남긴 것도 같다(취소하면 다시 보인다).
+   if(isPublicSuspendedOwner(productId,row.actor)||pendingDeletions.has(key(productId,row.actor)))return;
    const replyToMe=row.kind==='reply'&&row.replyTo===subjectId;
    const ownNews=share.subjectId===subjectId&&row.kind!=='reply'
     && !(row.kind==='comment'&&row.replyTo===subjectId)
@@ -700,7 +702,7 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
   for(const [value,at] of followNews){
    const [p,follower,followee]=value.split('\0');
    if(p!==productId||followee!==subjectId||follower===subjectId||followeeIsBot)continue;
-   if(isBlockedPair(productId,subjectId,follower)||isPublicSuspendedOwner(productId,follower))continue;
+   if(isBlockedPair(productId,subjectId,follower)||isPublicSuspendedOwner(productId,follower)||pendingDeletions.has(key(productId,follower)))continue;
    const actorRole=await role(follower);
    if(actorRole===ROLE_TESTER)continue;
    events.push({shareId:'',actor:follower,kind:'follow',targetKind:'member',momentId:'',body:null,createdAt:at,treeId:'',ownerId:subjectId,isAi:actorRole===ROLE_AI_CUSTOMER});
@@ -708,7 +710,7 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
   // #3021: 내 발견 게시물에 남은 다른 사람의 '나도 빠졌어' — 자기 글·차단·제재·시험 계정은 뺀다.
   for(const row of discoveryNews.values()){
    if(row.productId!==productId||row.owner!==subjectId||row.actor===subjectId)continue;
-   if(isBlockedPair(productId,subjectId,row.actor)||isPublicSuspendedOwner(productId,row.actor))continue;
+   if(isBlockedPair(productId,subjectId,row.actor)||isPublicSuspendedOwner(productId,row.actor)||pendingDeletions.has(key(productId,row.actor)))continue;
    const actorRole=await role(row.actor);
    if(actorRole===ROLE_TESTER)continue;
    events.push({shareId:'',actor:row.actor,kind:'discovery',targetKind:'discovery',momentId:'',body:null,createdAt:row.createdAt,treeId:'',ownerId:subjectId,isAi:actorRole===ROLE_AI_CUSTOMER});
