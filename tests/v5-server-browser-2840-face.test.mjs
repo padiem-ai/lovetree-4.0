@@ -107,6 +107,7 @@ test('#3213 러비의 얼굴이 나오는 자리: 고른 러비는 그 얼굴, �
   await up(dev, '/v51/space'); await p.evaluate(() => document.getElementById('bell').click()); await p.locator('#bellPop .bellTabs button').nth(1).click(); assert.deepEqual(await faces('#bellPop .story .avatar', 3), BCD, '종의 [팔로우]');
   await up(dev, '/v51/space'); await p.evaluate(() => Mine.open('fans')); assert.deepEqual(await faces('.sfLine .avatar', 3), BCD, '나를 팔로우한 러비');
   await up(dev, '/v51/space'); await p.evaluate(() => Mine.open('follow')); assert.deepEqual(await faces('.mnRow .avatar', 3), BCD, '내가 팔로우한 러비');
+  await up(dev, '/v51/space'); await p.locator('#jnRow .jnFace').first().click(); assert.deepEqual(await faces('#journey .rvTop .avatar', 4), { ...BCD, tester_e: 'T' }, '기록 창의 넷');
   await up(dev, '/v51/trees'); assert.deepEqual(await faces('#treesPage .coverFoot .avatar', 5), { tester_a: 'T', ...BCD, tester_e: 'T' }, '트리 카드의 주인');
   await up(dev, '/v51/p/yeosang'); assert.deepEqual(await faces('.pnLovee .avatar', 3), BCD, '사람을 모으는 러비');
   await up(dev); await p.evaluate(() => Arcade.open('kin', { plain: true })); assert.deepEqual(await faces('.lovees .avatar', 4), { ...BCD, tester_e: 'T' }, '닮은 러비');

@@ -21,6 +21,7 @@
 /* 자리마다의 크기(디자인의 얼굴 크기 그대로) */
 .news .avatar.avatar{width:44px;height:44px;font-size:19px}
 #treesPage .coverFoot .by .avatar.avatar{width:26px;height:26px;font-size:13px}
+#journey .rvTop .avatar.avatar{width:32px;height:32px;font-size:15px}
 #reel #rlFace.avatar{display:inline-grid;font-size:18px}#reel #rlFace[hidden]{display:none}
 @media(max-width:760px){#treesPage div.cover .coverFoot .by .avatar.avatar{width:20px;height:20px;font-size:11px}}
 @media(max-width:360px){#treesPage .coverFoot .by .avatar:has(+span){display:none}}
