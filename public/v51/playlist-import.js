@@ -689,7 +689,7 @@ const PlaylistImport=(()=>{
  }
 
  // ---------- 저장 (나누어 담기) ----------
- const momentOf=v=>({momentKey:'yt'+v.videoId,id:v.videoId,start:0,hit:0,end:Number.isFinite(v.durationSeconds)?v.durationSeconds:0,whole:true,out:false,note:'',memo:'',shape:'',vertical:v.durationSeconds!==null&&v.durationSeconds>0&&v.durationSeconds<=60,videoTitle:cut(v.title,64)});
+ const momentOf=v=>({momentKey:'yt'+v.videoId,id:v.videoId,start:0,hit:0,end:Number.isFinite(v.durationSeconds)?v.durationSeconds:0,whole:true,out:false,note:'',memo:'',shape:'',vertical:v.durationSeconds!==null&&v.durationSeconds>0&&v.durationSeconds<=60,videoTitle:cut(v.title,200)});
  async function repairMeta(key,videos){
   if(!videos.length)return;
   const byId=new Map(videos.map(v=>['yt'+v.videoId,v]));

@@ -29,7 +29,7 @@ const Pool=(()=>{
     return {momentKey:String(it?.id),id:synth(String(it?.id)),kind:kindOf(it)||'text',...(kindOf(it)==='tiktok'?{videoId:TikTok51.parse(safe)?.videoId||''}:{}),url:safe,openUrl:safe,site:(()=>{try{return new URL(safe).hostname.replace(/^www\./,'')}catch{return ''}})(),poster:thumb,start:0,hit:0,end:0,whole:true,out:false,note:cut(it?.note,160),memo:'',shape:'',vertical:kindOf(it)==='tiktok',videoTitle:cut(it?.title,64),comments:0,likes:0,liked:false}
    }
    const s=Number.isInteger(it.startSeconds)?it.startSeconds:null,n=Number.isInteger(it.endSeconds)?it.endSeconds:null,whole=s===null&&n===null,start=whole?0:s??0;
-   return {momentKey:String(it.id),id:it.videoId,start,hit:start,end:whole?0:n!==null&&n>start?n:start+60,whole,out:false,note:cut(it.note,160),memo:'',shape:'',vertical:false,videoTitle:cut(it.title,64),comments:0,likes:0,liked:false,at:Date.parse(it.createdAt||'')||0}      // #3063: 담은 때(공개 사본의 createdAt). 옛 서버면 0
+   return {momentKey:String(it.id),id:it.videoId,start,hit:start,end:whole?0:n!==null&&n>start?n:start+60,whole,out:false,note:cut(it.note,160),memo:'',shape:'',vertical:false,videoTitle:cut(it.title,100),comments:0,likes:0,liked:false,at:Date.parse(it.createdAt||'')||0}      // #3063: 담은 때(공개 사본의 createdAt). 옛 서버면 0
  }
  // 공개 순간 → 트리로 묶는다
  function group(items){

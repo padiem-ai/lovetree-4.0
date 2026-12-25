@@ -9,7 +9,7 @@ export function copyPublicMoment(tree,item,origin=''){
   title:item.title||'',
   url:item.url||'',
   note:'',
-  emotion:item.emotion||'설렘',
+  emotion:item.emotion||'',
   date:item.date||'',
   startSeconds:item.startSeconds,
   endSeconds:item.endSeconds,
