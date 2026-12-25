@@ -158,6 +158,7 @@ test('#3213 72 이야기 엮기: 메모는 나에게만 보이고, 처음 값은
   assert.equal(await p.evaluate(() => document.activeElement.textContent), '영상만 보내기'); assert.match(await text(p, '#storyRead .stAsk'), /메모 2개가 책에 들어 있어요[\s\S]*누구나 볼 수 있어요/);
   assert.doesNotMatch(await text(p, '#storyRead .stAsk'), /트리를 하나 만들어|으로 보여요/, '트리를 만들지 않고, 책 이름은 엮은 제목이다'); assert.deepEqual(sentBodies, []);
   assert.equal(await text(p, '#storyRead .stAsk .stDates'), '담은 날과 느낌도 함께 보여요', '어느 단추를 누르기 전에도 읽을 수 있다');
+  assert.doesNotMatch(await text(p, '#storyRead .stAsk'), /한마디/, '한마디가 함께 간다는 글은 없다. 메모가 있는 순간의 한마디는 책에 싣지 않는다');
   await p.keyboard.press('Enter'); let id = await sentLink(p); const all = TREE.map((m) => m.momentKey), pairOf = (momentId, more = {}) => ({ treeId: key, momentId, ...more }), dress = { title: '내가 사랑한 순간들', who: '나', art: { cover: 0, photos: [] } };
   assert.deepEqual(sentBodies, [{ moments: all.map((k) => pairOf(k)), ...dress }], '트리 하나의 책도 (트리, 순간) 짝으로 가고, 메모 표시가 없으며, 한 번만 간다');
   let row = await server.storyRepo.find({ productId: 'lovetree', bookId: id }); assert.doesNotMatch(JSON.stringify(row.book), /비밀|첫 한마디/, '책에도 메모가 없다');
@@ -512,7 +513,8 @@ test('#3213 73 받은 책: 엮은 제목 · 기간 줄 · 쪽마다 느낌과 �
   await p.keyboard.press('Escape'); await toSend(p); await ask(p, '메모도 함께').click(); const withMemo = await sentLink(p);
   assert.deepEqual([sentBodies[1].moments.every((x) => x.memo === true), sentBodies[1].who, sentBodies[1].art], [true, '나', { cover: 2, photos: [] }]);
   await open(withMemo); assert.deepEqual((await walk()).filter((x) => x.kind === 'one').slice(0, 2).map((x) => [x.meta, x.quote, x.word]), [['설렘 · 2026. 10. 1', 'CC 나비야 메모 0', '‘메모’ 1번째'], ['2026. 10. 2', 'CC 나비야 메모 1', '‘메모’ 2번째']]);
-  assert.equal((await server.storyRepo.find({ productId: 'lovetree', bookId: withMemo })).book.moments[0].note, '숨은 한마디', '한마디는 책에 실려 가지만, 메모가 있는 쪽에는 적지 않는다(위에서 첫 쪽에 적힌 글이 메모 하나뿐이다)');
+  const sentMemo = (await server.storyRepo.find({ productId: 'lovetree', bookId: withMemo })).book;
+  assert.deepEqual([sentMemo.moments[0].memo, 'note' in sentMemo.moments[0], JSON.stringify(sentMemo).includes('숨은 한마디')], ['CC 나비야 메모 0', false, false], '메모를 함께 보낸 순간의 한마디는 책에 싣지 않는다');
 
   // 4) 전의 요청(트리 번호 하나)으로 만든 책: 날짜와 느낌이 실리지 않으므로 전처럼 기간 · 장 없이 열리고, 고른 표지 순간이 부채의 맨 앞에 선다
   const [status, old] = await p.evaluate(async (body) => { const r = await fetch('/api/v5/story-books', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }); return [r.status, (await r.json()).book]; }, { treeId: a, momentIds: ['story-CC-0000', 'story-CC-0001', 'story-CC-0002'], coverId: 'story-CC-0002' });
@@ -522,10 +524,10 @@ test('#3213 73 받은 책: 엮은 제목 · 기간 줄 · 쪽마다 느낌과 �
   assert.match(await g.locator('.stFan .stFront').getAttribute('src'), /CCaaaaaaaa2/); assert.match(await text(g, '#storyRead .stTitle p >> nth=0'), /^순간 3 · .+에 보냄$/);
   assert.deepEqual((await walk()).map((x) => [x.kind, x.meta]), [['one', ''], ['one', ''], ['one', ''], ['end', '']], '날짜를 모르면 장을 나누지 않고 쪽에도 적지 않는다');
 
-  // 5) 날짜와 표지가 생기기 전의 옛 사본, 그리고 날짜를 모르는 순간이 섞인 사본
-  const plainOld = await fakeBook(server, 21, 'subject-a', { title: '옛 책', cover: 'm2', moments: [{ id: 'm1', videoId: VIDEO, start: 1, end: 9, title: '첫 영상', links: [] }, { id: 'm2', videoId: VIDEO, start: 2, end: 9, title: '둘째 영상', links: [], note: '고른 말' }] });
+  // 5) 날짜와 표지가 생기기 전의 옛 사본(한마디와 메모가 함께 든 순간도 있다), 그리고 날짜를 모르는 순간이 섞인 사본
+  const plainOld = await fakeBook(server, 21, 'subject-a', { title: '옛 책', cover: 'm2', moments: [{ id: 'm1', videoId: VIDEO, start: 1, end: 9, title: '첫 영상', links: [] }, { id: 'm2', videoId: VIDEO, start: 2, end: 9, title: '둘째 영상', links: [], note: '고른 말' }, { id: 'm3', videoId: VIDEO, start: 3, end: 9, title: '셋째 영상', links: [], note: '옛 한마디', memo: '옛 메모' }] });
   await open(plainOld); assert.deepEqual([await text(g, '#storyRead h1'), await g.locator('#storyRead canvas').count(), await g.locator('.stFan .stFront').count()], ['옛 책', 0, 1]);
-  assert.deepEqual((await walk()).map((x) => [x.kind, x.meta, x.quote, x.part]), [['one', '', '첫 영상', ''], ['one', '', '고른 말', ''], ['end', '', '', '']]); assert.doesNotMatch(await text(g, '#storyRead'), /\d{4}\. \d|처음 멈춘 날/);
+  assert.deepEqual((await walk()).map((x) => [x.kind, x.meta, x.quote, x.part]), [['one', '', '첫 영상', ''], ['one', '', '고른 말', ''], ['one', '', '옛 메모', ''], ['end', '', '', '']], '한마디와 메모가 함께 든 전의 사본도 그대로 열리고, 그 쪽에는 메모만 적는다'); assert.doesNotMatch(await text(g, '#storyRead'), /\d{4}\. \d|처음 멈춘 날/);
   const mixed = await fakeBook(server, 22, 'subject-a', { title: '섞인 책', art: { cover: 1, photos: ['m2'] }, moments: [1, 2, 3, 4].map((n) => ({ id: 'm' + n, videoId: VIDEO, start: n, end: 9, title: '영상 ' + n, links: [], ...(n < 4 ? { at: AT + n * DAY, shape: '멋짐' } : {}) })) });
   await open(mixed); assert.equal(await g.locator('#storyRead canvas').count(), 0); assert.equal(await text(g, '#storyRead .stTitle p >> nth=0'), '2026. 10. 2 ~ 2026. 10. 4', '아는 날짜만으로 기간을 적는다');
   assert.deepEqual((await walk()).map((x) => [x.kind, x.meta]), [['one', '멋짐 · 2026. 10. 2'], ['one', '멋짐 · 2026. 10. 3'], ['one', '멋짐 · 2026. 10. 4'], ['one', ''], ['end', '']], '날짜를 모르는 순간이 섞이면 장을 나누지 않고, 없는 날짜를 지어내지 않는다');
