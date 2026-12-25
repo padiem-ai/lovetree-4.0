@@ -35,15 +35,18 @@ export async function feelAll(t = TreePage.tree) {
   const todo = new Map(), was = new Map(t.moments.map((m) => [m.momentKey, glyphs.includes(m.shape) ? m.shape : ''])), now = new Map(was), kOf = (m) => { const i = glyphs.indexOf(now.get(m.momentKey)); return i < 0 ? NONE : i; };
   const rows = () => t.moments.filter((m) => !m.out), lack = () => rows().filter((m) => kOf(m) >= NONE); let all = !lack().length;
   const head = el('header'), bar = el('div', 'faBrush'), say = el('p', 'faSay'), grid = el('div', 'faGrid'), foot = el('footer'), only = el('span', 'swap faWhich'), h2 = el('h2', '', T('feelPick'));
-  const rest = button('line faRest', '', () => fill()), done = button('yes', T('fe_done'), async () => { if (await send()) d.close(); });
+  const rest = button('line faRest', '', () => fill()), done = button('yes', T('fe_done'), async () => { if (await flush()) d.close(); });
   h2.id = 'feelAllTitle'; h2.tabIndex = -1; d.setAttribute('aria-labelledby', h2.id); say.setAttribute('role', 'status');
   const set = (m, k) => { const key = m.momentKey, v = k < 0 ? '' : glyphs[k]; now.set(key, v); if (v === was.get(key)) todo.delete(key); else todo.set(key, v); clearTimeout(timer); timer = setTimeout(send, 900); };
-  // 하나하나 보내지 않고 모아서 한 번에 남긴다. 못 남기면 고른 것을 그대로 두고 알린다
+  // 하나하나 보내지 않고 모아서 한 번에 남긴다. 못 남기면 고른 것을 그대로 두고 알린다. 보내는 사이에 다시 누른 것은 이어서 보낸다
+  const owe = (keys) => { for (const k of keys) if (now.get(k) === was.get(k)) todo.delete(k); else todo.set(k, now.get(k)); };
   const send = () => (line = line.then(async () => {
-    clearTimeout(timer); if (!todo.size) return true; const part = Object.fromEntries(todo), old = Object.fromEntries(Object.keys(part).map((k) => [k, was.get(k)])); todo.clear();
-    try { await keep(t.key, part, old); for (const k of Object.keys(part)) was.set(k, part[k]); saved = true; failed = false; if (d.open) count(); return true; }
-    catch { for (const k of Object.keys(part)) if (!todo.has(k) && now.get(k) !== was.get(k)) todo.set(k, now.get(k)); failed = true; if (d.open) count(); LT.toast(T('pleaseTryAgain')); return false; }
+    clearTimeout(timer); if (!todo.size) return true; const part = Object.fromEntries(todo), keys = Object.keys(part), old = Object.fromEntries(keys.map((k) => [k, was.get(k)])); todo.clear();
+    try { await keep(t.key, part, old); for (const k of keys) was.set(k, part[k]); owe(keys); saved = true; failed = false; if (grid.isConnected) count(); return true; }
+    catch { owe(keys); failed = true; if (grid.isConnected) count(); LT.toast(T('pleaseTryAgain')); return false; }
   }));
+  // 가고 있는 것을 기다리고, 남은 것이 없을 때까지 보낸다
+  const flush = async () => { do { if (!await send()) return false; } while (todo.size); return true; };
   const tile = (m, n) => {
     const b = button('', '', () => { const k = kOf(m); set(m, k === brush ? -1 : brush); dress(); count(); }), i = LT.pic(el('img'), { ...m, thumb: true }), g = el('em'), s = el('small', '', LT.line(m) || T('momentNo', n + 1));
     const dress = () => { const k = kOf(m); b.classList.toggle('has', k < NONE); b.style.setProperty('--c', k < NONE ? tints[k] : 'transparent'); g.textContent = k < NONE ? feelName(k) : ''; b.setAttribute('aria-pressed', String(k < NONE)); };
@@ -58,13 +61,13 @@ export async function feelAll(t = TreePage.tree) {
   function paint() { grid.replaceChildren(...t.moments.map((m, n) => [m, n]).filter(([m]) => !m.out && (all || was.get(m.momentKey) === '' || kOf(m) >= NONE)).map(([m, n]) => tile(m, n))); count(); }
   function fill() {
     const l = lack(); for (const m of l) set(m, brush); paint();
-    LT.toast(T('fe_filled', { n: l.length }), [T('undo'), () => { for (const m of l) set(m, -1); if (d.open) paint(); else void send().then((ok) => ok && fresh(t)); }], 5000);
+    LT.toast(T('fe_filled', { n: l.length }), [T('undo'), () => { for (const m of l) set(m, -1); if (grid.isConnected) paint(); else void flush().then((ok) => ok && fresh(t)); }], 5000);
   }
   // 닫기: 남길 것을 먼저 남긴다. 못 남겼으면 닫지 않는다. 그 뒤에 한 번 더 닫으면 못 남긴 것은 두고 닫는다
-  leave = async () => { if (failed && todo.size) { clearTimeout(timer); todo.clear(); d.close(); return; } if (await send()) d.close(); };
+  leave = async () => { if (failed && todo.size) { clearTimeout(timer); todo.clear(); d.close(); return; } if (await flush()) d.close(); };
   head.append(h2, button('mnX', '✕', () => leave(), T('close'))); foot.append(only, rest, done); paint(); d.replaceChildren(head, bar, say, grid, foot);
   const home = Reach.mark(() => document.getElementById('seeMenu')), back = Limo51.hush();
-  d.onclose = () => { clearTimeout(timer); leave = null; d.replaceChildren(); back?.(); Reach.back(home, true); if (saved) void fresh(t); };
+  d.onclose = () => { clearTimeout(timer); leave = null; d.replaceChildren(); back?.(); Reach.back(home, true); void flush().then(() => saved && fresh(t)); };      // 다른 길로 닫혀도 남은 것은 보낸다
   d.showModal(); grid.scrollTop = 0; h2.focus({ preventScroll: true }); return true;
 }
 
@@ -75,7 +78,8 @@ const cell = (doc, key) => { const m = doc.moments.find((x) => x.id === key); if
 const spanOf = (m) => ({ start: +m.start || 0, hit: +m.hit || 0, end: +m.end || 0, whole: !!m.whole, vertical: !!m.vertical, out: !!m.out });
 function film(x, m, domain) {
   const st = Math.floor(+m.start || 0), old = x.mediaMetadata?.title || '', own = !!old && !!x.title && x.title.slice(0, 60) !== old.slice(0, 60);      // 사람이 따로 적은 제목은 둔다
-  x.startSeconds = st; x.endSeconds = Math.max(st + 1, Math.ceil(+m.end || 0));
+  delete x.startSeconds; delete x.endSeconds;      // 영상 전체로 담은 순간은 문서에 구간을 적지 않는다(server-api.js 의 구간 규칙)
+  if (!m.whole) { x.startSeconds = st; x.endSeconds = Math.max(st + 1, Math.ceil(+m.end || 0)); }
   x.url = (m.vertical ? 'https://www.youtube.com/shorts/' : 'https://www.youtube.com/watch?v=') + m.id; delete x.platform; delete x.videoId;
   if (m.videoTitle || m.vertical) { x.mediaMetadata = {}; if (m.videoTitle) x.mediaMetadata.title = m.videoTitle; if (m.vertical) x.mediaMetadata.vertical = true; } else delete x.mediaMetadata;
   if (!own) x.title = m.videoTitle || domain.suggestMomentTitle({ url: x.url });
