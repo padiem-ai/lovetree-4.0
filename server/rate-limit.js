@@ -126,6 +126,10 @@ export const REQUEST_RATE_LIMITS = Object.freeze({
   v5ConsentRead: Object.freeze({
     account: Object.freeze([{limit:120,windowMs:60_000}])
   }),
+  // #3213: 닮은 러비 찾기 — 견주는 일이 무거워 계정당 10초 5번·분 20번.
+  v5KinRead: Object.freeze({
+    account: Object.freeze([{limit:5,windowMs:10_000},{limit:20,windowMs:60_000}])
+  }),
   // #3182: 약관 동의 읽기·쓰기.
   agreementRead: Object.freeze({
     account: Object.freeze([{limit:120,windowMs:60_000}])

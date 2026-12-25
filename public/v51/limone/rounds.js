@@ -1,8 +1,8 @@
-// 디자인 v7.12 의 limone/rounds.js 에서: 세계 첫눈 · 취향 월드컵 · 추억 역주행의 해 고르기.
+// 디자인 v7.12 의 limone/rounds.js 에서: 세계 첫눈 · 취향 월드컵 · 추억 역주행의 해 고르기 · 취향 닮은 러비 찾기.
 // 장면은 scene.js, 창과 재생기는 arcade.js(k) 의 것을 쓴다. 나라와 수는 서버에 진짜로 있는 것만 쓴다.
 import {esc} from '/v5/limone/views/kit.js';
 import {landOptions} from './world.js';
-import {keeper,mood} from './pals51.js';
+import {keeper,mood,lemon} from './pals51.js';
 const clock=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');
 const mixed=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
 // 고른 나라. '내 나라 보이기' 동의를 켠 사람의 것만 계정에 남기고(sent), 그 밖에는 이 창을 닫을 때까지 이 화면에만 둔다.
@@ -92,5 +92,63 @@ export function rounds(k){
   k.pop('<h2 id="dialogTitle">'+esc(Arcade.name(r.id))+'</h2><div class="yearRows">'+r.rows.map((m,i)=>'<div class="yearRow">'+k.photo(m)+'<span>'+esc(m.note||m.videoTitle||clock(m.hit||m.start))+'</span><select class="years" data-y="'+i+'" aria-label="'+esc(T('year'))+'"><option value="">'+esc(T('year'))+'</option>'+years.map(y=>'<option'+(y===m.year?' selected':'')+'>'+y+'</option>').join('')+'</select></div>').join('')+'</div><div class="answers"><button class="main">'+esc(T('rewind'))+'</button></div>','round');
   $('.answers button').onclick=()=>{const none=$$('[data-y]').find(s=>!s.value);if(none){none.focus();return LT.toast(T('pickAYear'))}$$('[data-y]').forEach((s,i)=>r.rows[i]={...r.rows[i],year:+s.value});go()}
  }
- return {first,cup,past,show}
+ // ---------- 취향 닮은 러비 찾기 ----------
+ // 예시 러비는 두지 않는다. 참여를 켠 러비끼리, 서버가 센 겹침만 보인다(/api/v5/kin).
+ async function kin(r){
+  if(r.incoming&&r.custom&&r.rows.length)return taps(r);
+  r.custom=false;r.rows=[];r.data={met:[]};
+  const rest=(say,...list)=>show(r,null,{say},list),setting=[T('kn_trees'),()=>{k.shut();LT.me({focus:'match'})}],again=[T('kn_again'),()=>kin(r),true];
+  if(!Store.nick)return rest(T('kn_ask'),[T('logIn'),()=>LT.login(),true]);
+  rest(T('kn_wait'));const live=alive();
+  let got;try{got=await account.kin()}catch{if(live())rest(T('listLoadFailed'),[T('loadFailedRetry'),()=>kin(r),true]);return}
+  if(!live())return;
+  const mine=Store.trees.filter(t=>!t.play&&t.moments.some(m=>!m.out)),open=mine.filter(t=>t.open===true);
+  // 처음은 꺼짐이다. 켜면 전에 고른 트리를 쓰고, 고른 것이 없으면 공개한 내 트리로 시작한다(트리 고르기에서 바꾼다).
+  if(!got.on)return rest(T('kn_ask'),setting,[T('kn_on'),async b=>{
+   b.disabled=true;
+   try{const old=await account.matchPrefs(),keep=old.treeIds.length?old.treeIds:(open.length?open:mine).slice(0,50).map(t=>t.key);if(!(await account.saveMatchPrefs({matchOn:true,treeIds:keep})).matchOn)throw Error('off')}
+   catch(e){if(live()&&!k.sanctionErr(e)){b.disabled=false;LT.toast(T('pleaseTryAgain'))}return}
+   if(live())kin(r)},true]);
+  if(!got.trees){
+   if(!mine.length)return rest(T('youNeedAPublicTree'),[T('saveMyMoment'),()=>{k.shut();setTimeout(()=>Composer.open(),160)},true]);
+   if(open.length)return rest(T('kn_pick'),[T('kn_trees'),setting[1],true]);
+   return openOne(r,mine)
+  }
+  if(!got.people.length)return rest(T('kn_none'),setting,again);
+  // 목록과 함께 첫 러비와 겹친 첫 순간이 위에서 돈다.
+  const p0=got.people[0];deal(r,p0);const m=r.rows[0];
+  show(r,m,{at:0,fixed:true,say:LT.list(T('me')+' '+clock(m.hit),p0.handle+' '+clock(m.theirs)),label:T('peopleN',got.people.length),tail:'<div class="lovees">'+got.people.map((p,i)=>'<button data-p="'+i+'">'+lemon(0)+'<span><b>'+esc(p.handle)+'</b><small>'+esc(T('overlapN',p.count))+'</small></span></button>').join('')+'</div>'});
+  $$('[data-p]').forEach((b,i)=>b.onclick=()=>meet(r,got.people[i]))
+ }
+ // 겹친 곳은 내 순간으로 튼다. 그사이 지웠으면 그 초의 앞뒤만 튼다.
+ function deal(r,p){
+  const own=Store.trees.flatMap(t=>t.play?[]:t.moments).filter(m=>!m.out&&!m.whole);
+  r.rows=p.moments.map(x=>{const near=own.filter(m=>m.id===x.videoId).sort((a,b)=>Math.abs(a.hit-x.mine)-Math.abs(b.hit-x.mine))[0],m=near&&Math.abs(near.hit-x.mine)<1?near:{id:x.videoId,start:Math.max(0,x.mine-2),end:x.mine+6,whole:false,note:'',videoTitle:'',vertical:false};
+   return {...m,hit:x.mine,theirs:x.theirs,momentKey:newKey(),memo:''}});
+  r.data={met:r.rows.map(()=>1),with:p.handle}
+ }
+ function meet(r,p,i=0){
+  if(!i)deal(r,p);
+  const n=r.rows.length,m=r.rows[i],next=()=>i<n-1?meet(r,p,i+1):k.finish({...r,custom:true},T('overlapWith',{x:p.handle,n:p.count}),n-1);
+  show(r,m,{at:i,label:p.handle,say:LT.list(T('me')+' '+clock(m.hit),p.handle+' '+clock(m.theirs))},[[T('loveeSpace'),()=>{k.shut();LT.swap('/lovee?n='+encodeURIComponent(p.handle))}],[i<n-1?T('nextMoment'):T('results2'),next,true]]);
+  const live=alive();k.hook={end(){if(live()&&i<n-1)next()}}
+ }
+ // 내 트리가 있는데 공개한 것이 없을 때: 하나를 골라 공개하고 그 트리로 견준다.
+ function openOne(r,own){
+  let at=0;stage(r,{say:T('youNeedAPublicTree'),tail:'<div class="picker open">'+own.slice(0,12).map((t,i)=>'<button data-t="'+i+'" aria-pressed="'+!i+'">'+k.photo(t.moments.find(m=>!m.out))+'<b>'+esc(t.name)+'</b></button>').join('')+'</div>',answers:'<button class="main" data-open>'+esc(T('openThis'))+'</button>'});
+  $$('[data-t]').forEach((b,i)=>b.onclick=()=>{at=i;$$('[data-t]').forEach((x,n)=>x.setAttribute('aria-pressed',String(n===i)))});
+  const live=alive();$('[data-open]').onclick=async e=>{const b=e.currentTarget;b.disabled=true;
+   try{await account.open(own[at].key,true);const old=await account.matchPrefs();await account.saveMatchPrefs({treeIds:[...new Set([...old.treeIds,own[at].key])].slice(-50)});await Store.load();LT.toast(T('itShowsInExplore'))}
+   catch(err){if(live()&&!k.sanctionErr(err)){b.disabled=false;LT.toast(T('pleaseTryAgain'))}return}
+   if(live())kin(r)}
+ }
+ // 받은 놀이: 만든 사람이 멈춘 초를 맞힌다. 앞뒤 3초면 겹친 것.
+ function taps(r,i=0){
+  if(!i)r.data={met:[]};const m=r.rows[i],n=r.rows.length;show(r,m,{at:i,label:i+1+' / '+n,say:''},[[T('here'),press,true]]);$('.answers').classList.add('here');const live=alive();
+  const go=met=>{if(!live())return;k.hook=null;r.data.met[i]=met;r.sc.set({data:{...r.data}});feel(r,met?'joy':'miss');r.sc.set({say:'<p>'+esc(met?T('match'):T('itWas',clock(m.hit)))+'</p>'});$('.answers').classList.remove('here');$('.answers').replaceChildren();
+   setTimeout(()=>{if(!live())return;if(i<n-1)taps(r,i+1);else k.finish(r,T('overlapScore',{a:r.data.met.filter(Boolean).length,b:n}),0)},1300)};
+  k.hook={end(){go(0)}};
+  function press(){const film=k.film,t=film?.time;if(!film?.ready||!t||t<m.start-.5)return;film.pause();go(Math.abs(t-m.hit)<=3?1:0)}
+ }
+ return {first,cup,past,kin,show}
 }
