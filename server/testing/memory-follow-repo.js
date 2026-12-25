@@ -90,6 +90,8 @@ export function createMemoryFollowRepo({ communityRepo, handleRepo, now = () => 
       const items = [];
       for (const [followeeSubjectId, createdAt] of rows) {
         const handle = handles.get(followeeSubjectId)?.handle;
+        // #3135: 탈퇴 대기인 회원은 목록에서 빠진다(PostgreSQL 과 같은 경계).
+        if (communityRepo?.isPendingDeletion?.(productId, followeeSubjectId)) continue;
         if (handle && !await blocked(productId, followerSubjectId, followeeSubjectId)) items.push({ handle, createdAt, ...characterField(handles.get(followeeSubjectId)?.characterId) });
       }
       return items.sort((a, b) => compareText(b.createdAt, a.createdAt) || compareText(a.handle, b.handle)).slice(0, FOLLOW_LIST_MAX);

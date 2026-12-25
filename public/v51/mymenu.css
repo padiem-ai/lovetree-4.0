@@ -40,7 +40,7 @@ button.mnRow{width:100%;text-align:left}
 a.mnLi{text-decoration:none}a.mnLi em:after{content:"›";margin-left:8px;font-size:20px;line-height:1}
 /* 설정 맨 아래 한 묶음: 디자인에 없는 우리 기능. 줄 모양은 위와 같다 */
 .mnMore>*+*{border-top:1px solid var(--line)}.mnMore>[hidden]{display:none}.mnMore .mnPlay,#installApp{padding:8px 0}#installApp small{display:block;margin-top:3px;font-size:14.500px;font-weight:500;color:var(--soft)}
-.mnLi>span,.mnLi>span *,.mnUse li,.mnHow,.mnPick>span{overflow-wrap:anywhere;white-space:normal}.mnLi>span{min-width:0}.mnRow{white-space:normal}
+.mnLi>span,.mnLi>span *,.mnUse li,.mnHow,.mnPick>span{overflow-wrap:anywhere;white-space:normal}.mnLi>span{min-width:0}.mnRow{white-space:normal}.mnNext{width:100%;height:44px;margin:8px 0}
 /* 긴 말에서 옆으로 넘치면 아래 줄로 내려간다(한국어는 디자인 그대로 한 줄) */
 .mnPick{flex-wrap:wrap;padding-block:6px}.mnPick .mnSeg{max-width:100%}.mnPick .mnSeg button{min-width:0;height:auto;min-height:34px;white-space:normal}
 /* 360 처럼 더 좁은 화면: 일곱 얼굴이 줄어들지 않게 줄만 6px 씩 넓힌다 */

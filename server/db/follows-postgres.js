@@ -69,11 +69,20 @@ export function createFollowRepo(pool){
      WHERE product_id=$1 AND follower_subject_id=$2 AND followee_subject_id=$3`,[productId,followerSubjectId,followeeSubjectId]);
   },
   async list({productId,followerSubjectId}){
-   const {rows}=await pool.query(`SELECT h.handle,f.created_at,to_jsonb(h)->>'character_id' AS character_id FROM lovetree_community_follows f
+   // #3135: 탈퇴 대기인 회원은 내 팔로우 목록에서도 빠진다. 행은 그대로라 취소하면 다시 보인다.
+   // 탈퇴 대기 표가 아직 없는 구간(42P01·42703)에서는 그 조건만 빼고 전처럼 읽는다.
+   const read=pending=>pool.query(`SELECT h.handle,f.created_at,to_jsonb(h)->>'character_id' AS character_id FROM lovetree_community_follows f
      JOIN lovetree_account_handles h ON h.product_id=f.product_id AND h.subject_id=f.followee_subject_id
      WHERE f.product_id=$1 AND f.follower_subject_id=$2
-       AND NOT ${blockedPairSql('f.product_id', 'f.follower_subject_id', 'f.followee_subject_id')}
+       AND NOT ${blockedPairSql('f.product_id', 'f.follower_subject_id', 'f.followee_subject_id')}${pending?`
+       AND NOT ${pendingDeletionOwnerSql('f.product_id', 'f.followee_subject_id')}`:''}
      ORDER BY f.created_at DESC,h.handle ASC LIMIT $3`,[productId,followerSubjectId,FOLLOW_LIST_MAX]);
+   let rows;
+   try{({rows}=await read(true));}
+   catch(error){
+    if(!(error&&(error.code==='42P01'||error.code==='42703')))throw error;
+    ({rows}=await read(false));
+   }
    return rows.map(row=>({handle:row.handle,createdAt:iso(row.created_at),...characterField(row.character_id)}));
   },
   async followers({productId,followeeSubjectId,viewerSubjectId=null,limit=FOLLOW_LIST_MAX}){

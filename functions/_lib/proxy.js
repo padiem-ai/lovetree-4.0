@@ -152,6 +152,11 @@ const ALLOWED = new Map([
   ['/api/community/moment-stats', new Set(['GET'])],
   ['/api/community/me/favorites', new Set(['GET'])],
   ['/api/community/me/follows', new Set(['GET'])],
+  // #3213: 내가 누른 마음 · 쓴 댓글과 팔로우한 러비가 심은 트리 — 본인 것만 읽는다.
+  ['/api/community/me/acts', new Set(['GET'])],
+  ['/api/community/me/acts/liked', new Set(['GET'])],
+  ['/api/community/me/acts/said', new Set(['GET'])],
+  ['/api/community/me/planted', new Set(['GET'])],
   // #2824 C: 내 프로필(한마디·대표 트리) — 본인 것만 읽고 저장한다.
   ['/api/community/me/profile', new Set(['GET','PUT'])],
   // #2884 ①단계: 러브트리 5(/v5/) 혼자 놀이 기록 — 로그인한 본인 것만 읽고(GET) 쓴다(POST).

@@ -2069,7 +2069,7 @@ test('#3063 5.1 내 메뉴와 담기 창: 낮은 화면에서 끝까지 구르�
       return { bad, ids: ids.filter(Boolean), over: m.scrollWidth - m.clientWidth, end: last.bottom <= innerHeight };
     });
     assert.deepEqual([got.bad, got.over, got.end], [[], 0, true], tag + ' 내 메뉴');
-    assert.deepEqual(got.ids, at === 'main' ? ['fans', 'follow', 'set', 'help'] : ['blocks', 'sent', 'lang', 'to41', 'to5', 'mdFeedbackBtn', 'mdExport', 'mdImport', 'opNoticeBtn', 'opMyPostsBtn', 'opHandleBtn', 'opProfileBtn', 'rtMenuSanction', 'rtMenuAi', 'rtMenuHides', 'mdWithdrawGo'], tag + ' 디자인의 차례, 디자인에 없는 기능은 설정 맨 아래');
+    assert.deepEqual(got.ids, at === 'main' ? ['fans', 'follow', 'liked', 'said', 'set', 'help'] : ['blocks', 'sent', 'lang', 'to41', 'to5', 'mdFeedbackBtn', 'mdExport', 'mdImport', 'opNoticeBtn', 'opMyPostsBtn', 'opHandleBtn', 'opProfileBtn', 'rtMenuSanction', 'rtMenuAi', 'rtMenuHides', 'mdWithdrawGo'], tag + ' 디자인의 차례, 디자인에 없는 기능은 설정 맨 아래');
     }
   }
   for (const height of [844, 640]) {
