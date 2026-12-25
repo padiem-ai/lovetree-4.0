@@ -217,7 +217,7 @@ test('#3063 5.1 러비 한 명: 트리 · 순간 · 팔로우 · 차단, 첫 글
   broken = ''; await p.locator('.loTrouble button').click(); await p.locator('.lvTop').waitFor();
   await dev.go('/v51/lovee?n=nobody_here'); await p.locator('.loAlone').waitFor(); await p.waitForFunction(() => /볼 수 있는 러비가 아니에요/.test(document.querySelector('.loAlone')?.textContent || ''));
   await dev.go('/v51/lovee?n=tester_b'); await p.locator('.lvTop').waitFor();
-  await p.locator('.lvTop .sfDots').click(); await p.locator('#safe').getByRole('button', { name: /^차단/ }).click(); await p.locator('#ask .yes').click();
+  await p.locator('.lvTop .sfDots').click(); await p.locator('#safe').locator('.sfRow.stop').click(); await p.locator('#ask .yes').click();
   await p.waitForFunction(() => /가려 둔 러비예요/.test(document.querySelector('.loAlone')?.textContent || ''));
   assert.equal(await p.locator('#loveePage .vCard').count(), 0, '차단하면 그 러비의 것이 바로 사라진다');
 });
@@ -621,7 +621,7 @@ test('#1846 5.1 댓글 답글·고치기·삭제 되돌리기·차단·신고 �
   }, null, { timeout: 15000 });
   await b.p.locator('#sidePanel .talks li', { hasText: '가릴 부모' }).locator('.sfDots').click();
   await b.p.locator('#safe .sfRow').first().click();
-  await b.p.locator('#safe .sfWhy button', { hasText: '스팸' }).click();
+  await b.p.locator('#safe .sfWhy button', { hasText: '광고 · 도배' }).click();
   await b.p.locator('#safe .sfGo').click();
   await b.p.waitForFunction(() => {
     const side = document.getElementById('sidePanel');
