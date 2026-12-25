@@ -1856,6 +1856,7 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    if(typeof communityRepo.moderateMomentReport==='function'){
     const current=await communityRepo.getReport?.({productId,reportId});
     if(current&&current.momentId&&!current.commentId){
+     if(visibility==='visible')await this.hideMomentDirect(principal,current.shareId,current.momentId,{hidden:false,reason:note||null});
      const momentRow=await communityRepo.moderateMomentReport({productId,reportId,status,visibility,actorSubjectId:principal.subjectId,reason:note||null});
      if(!momentRow)throw new ApiError(404,'report_not_found','신고를 찾을 수 없어요.');
      await refreshStageIndex(stageIndex,{productId,shareId:current.shareId},shareRepo);
@@ -1866,6 +1867,7 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    if(typeof communityRepo.moderateMomentCommentReport==='function'){
     const current=await communityRepo.getReport?.({productId,reportId});
     if(current&&current.commentId){
+     if(visibility==='visible'&&typeof communityRepo.restoreHiddenComment==='function')await communityRepo.restoreHiddenComment({productId,commentId:current.commentId,actorSubjectId:principal.subjectId,reason:note||null});
      const momentRow=await communityRepo.moderateMomentCommentReport({productId,reportId,status,visibility,actorSubjectId:principal.subjectId});
      if(!momentRow)throw new ApiError(404,'report_not_found','신고를 찾을 수 없어요.');
      return {id:momentRow.id,status:momentRow.status,hidden:momentRow.hidden,resolvedAt:momentRow.resolvedAt};
