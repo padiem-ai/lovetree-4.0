@@ -147,13 +147,16 @@ export function createMyNewsService({communityRepo, workspaceRepo, productId, no
       return {trees, lastReadAt: after};
     },
     // 상단 계정 단추의 점 — 목록을 열지 않고도 안 읽은 줄 수를 센다. 읽음 표시는 여기서 하지 않는다.
-    async unread(subjectId) {
+    // kinds 를 물으면 종류별 수를 함께 준다(#3213 끈 종류를 화면이 뺀다). 전체 수는 전과 같다.
+    async unread(subjectId, {kinds = false} = {}) {
       const after = await communityRepo.lastNewsReadAt({productId, subjectId});
       const hideAi = await aiHideFor(subjectId);
-      const base = await communityRepo.unreadNewsCount({productId, subjectId, after, targets: await visibleTargets(subjectId), hideAi});
+      const input = {productId, subjectId, after, targets: await visibleTargets(subjectId), hideAi};
+      const byKind = kinds ? await communityRepo.unreadNewsByKind(input) : null;
+      const base = byKind ? Object.values(byKind).reduce((sum, n) => sum + n, 0) : await communityRepo.unreadNewsCount(input);
       const sanctionUnread = (await sanctionLines(subjectId))
         .filter(line => !after || Date.parse(line.lastAt) > Date.parse(after)).length;
-      return {unreadCount: base + sanctionUnread};
+      return {unreadCount: base + sanctionUnread, ...(byKind ? {kinds: {...byKind, ...(sanctionUnread ? {sanction: sanctionUnread} : {})}} : {})};
     }
   };
 }
@@ -184,7 +187,7 @@ export function createMyNewsHandler({authenticate, service, productId, fallback 
     if (method !== 'GET') return null; // 읽기 전용 — 다른 메서드는 기존 커뮤니티 길로 넘긴다.
     const who = await principal(request);
     if (path === '/api/community/my-news/unread-count') {
-      return {status: 200, body: await service.unread(who.subjectId), headers: NO_STORE};
+      return {status: 200, body: await service.unread(who.subjectId, {kinds: request.query?.get?.('kinds') === '1'}), headers: NO_STORE};
     }
     return {status: 200, body: await service.list(who.subjectId), headers: NO_STORE};
   }

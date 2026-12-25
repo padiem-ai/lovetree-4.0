@@ -5,7 +5,7 @@
 //   · 매칭에 쓸 트리: 내 트리 번호(1~80자 영문·숫자·밑줄·빼기) 목록, 최대 50개. 공개한 내 트리만 남는다 —
 //     비공개 트리와 메모는 매칭에 쓰지 않는다(메모 내용은 저장하지도 않는다).
 // · 쓰기는 로그인+Origin+한도. 읽기·쓰기 모두 본인 것만이며 남의 동의를 읽거나 바꾸는 길은 없다.
-// · 매칭 계산·결과 API 는 구조가 바뀔 수 있어 만들지 않는다 — 저장·읽기만.
+// · 계산은 server/v5-kin-service.js 가 한다(#3213). 결과는 저장하지 않는다.
 // · 표가 아직 없는 구간에는 읽기는 기본값, 쓰기는 503으로 알린다.
 import { ApiError } from './errors.js';
 import { readStoredDocument } from './workspace-service.js';
@@ -123,11 +123,11 @@ function jsonBody(request) {
   catch { throw new ApiError(400, 'invalid_json', '요청 형식을 읽을 수 없어요.'); }
 }
 
-const PATHS = new Set(['/api/v5/country-consent', '/api/v5/match-prefs']);
+const PATHS = new Set(['/api/v5/country-consent', '/api/v5/match-prefs', '/api/v5/kin']);
 
-// /api/v5/country-consent · /api/v5/match-prefs 만 맡는 핸들러. 다른 경로는 null 을 돌려 준다.
+// /api/v5/country-consent · /api/v5/match-prefs · /api/v5/kin 만 맡는 핸들러. 다른 경로는 null 을 돌려 준다.
 export function createV5ConsentHandler({
-  authenticate, service, productId, rateLimiter = null, allowedOrigins = [], clientIpTrusted = false
+  authenticate, service, kinService = null, productId, rateLimiter = null, allowedOrigins = [], clientIpTrusted = false
 }) {
   async function principal(request) {
     try { return parsePrincipal(await authenticate(request), productId); }
@@ -150,6 +150,14 @@ export function createV5ConsentHandler({
     const method = String(request?.method || 'GET').toUpperCase();
     if (!PATHS.has(path)) return null;
 
+    // #3213: 닮은 러비 찾기 — 참여를 켠 본인만 읽는다.
+    if (path === '/api/v5/kin') {
+      if (method !== 'GET') throw new ApiError(405, 'method_not_allowed', '이 요청은 지원하지 않아요.');
+      const who = await principal(request);
+      if (!kinService) throw unavailable();
+      await rateRequest(rateLimiter, { productId, scope: 'v5KinRead', subjectId: who.subjectId, clientIp: ipOf(request), ...REQUEST_RATE_LIMITS.v5KinRead });
+      return { status: 200, body: await kinService.kin({ subjectId: who.subjectId }), headers: NO_STORE };
+    }
     if (path === '/api/v5/country-consent') {
       if (method === 'GET') {
         const who = await principal(request);

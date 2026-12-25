@@ -704,7 +704,7 @@ test('#2351 보완: 강제 탈퇴를 풀면 공개 트리·댓글이 그대로 �
 
 // ─────────────────────────────────────────────────────────────────────────────
 // #3122: 5 전용 기능이 4.1 과 같은 회원 제재 규칙을 따른다 — 공개 목록 숨김·5 전용 쓰기 길.
-const V5_READ_ONLY_PATHS = new Set(['/api/v5/lovees', '/api/v5/people', '/api/v5/discoveries/countries']);
+const V5_READ_ONLY_PATHS = new Set(['/api/v5/lovees', '/api/v5/people', '/api/v5/discoveries/countries', '/api/v5/kin']);
 const V5_WRITE_POLICY = [
   { path: '/api/v5/plays', methods: { POST: 'conditional', PATCH: 'conditional', PUT: 'conditional' } },
   { path: '/api/v5/play-counts', methods: { POST: 'block' } },
