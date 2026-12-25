@@ -78,7 +78,7 @@ test('#3213 캐릭터 읽기: 별명을 주는 공개 응답에만 별명과 나
   const { server, ask, json, pick, plant } = await begin(t, { realFeed: true });      // 공개 순간과 사람 목록도 운영과 같은 처리기가 답한다
   for (const x of ['a', 'b', 'c', 'd']) await plant(x, x === 'b' ? 5 : 3);
   const READS = ['/api/v5/lovees', '/api/community/ranks?kind=lovees&span=week', '/api/community/ranks?kind=moments&span=all', '/api/community/people?limit=12', '/api/public/people/tester_b', '/api/community/me/follows',
-    '/api/community/my-news', '/api/community/person-fans?person=yeosang', '/api/public/moments?limit=30&orientation=all', '/api/community/shares/' + 'share' + 'b'.repeat(20) + '/moments/bm0/comments', '/api/v5/people?person=yeosang'];
+    '/api/community/my-news', '/api/community/person-fans?person=yeosang', '/api/public/moments?limit=30&orientation=all', '/api/community/shares/' + 'share' + 'b'.repeat(20) + '/moments/bm0/comments', '/api/v5/people?person=yeosang', '/api/community/me/planted'];
   const all = async (who) => { const out = {}; for (const path of READS) { const res = await ask(who, path); out[path] = res.status === 200 ? await res.json() : { status: res.status }; } return out; };
   // 사이: a 가 b · c 를 팔로우하고, c · d 가 a 를 팔로우한다. b 의 순간에 a · c 가 마음과 댓글을 남긴다. c · d 가 여상을 모은다.
   const put = (who, path, body) => ask(who, path, { method: body === undefined ? 'PUT' : 'POST', ...(body === undefined ? {} : { body: JSON.stringify(body) }), headers: { 'idempotency-key': 'face-test-' + who + '-' + String(path.length).padStart(4, '0') } });
@@ -101,7 +101,8 @@ test('#3213 캐릭터 읽기: 별명을 주는 공개 응답에만 별명과 나
     '/api/community/person-fans': ['tester_b heart', 'tester_c rewind'],
     '/api/public/moments': ['tester_b heart', 'tester_c rewind'],
     '/api/community/shares/S/comments': ['tester_a wave', 'tester_c rewind'],
-    '/api/v5/people': ['tester_c rewind']
+    '/api/v5/people': ['tester_c rewind'],
+    '/api/community/me/planted': ['tester_b heart', 'tester_c rewind']
   });
   // 캐릭터를 뺀 나머지는 전과 글자까지 같다(고르지 않은 d 는 어디에도 값이 없다)
   // (읽은 때와 섞는 차례처럼 물을 때마다 달라지는 것은 빼고 견준다)
