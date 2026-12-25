@@ -1060,3 +1060,50 @@ test('이름이 바뀐 파일과 삭제된 파일은 경로 규칙으로 가리�
   assert.equal(out.jobs, 'none');
   assert.equal(out.screens, 'none');
 });
+
+test('5 화면 시험의 묶음 파일만은 4.1 화면 시험을 일으키지 않고, 4.1 화면 시험이나 화면 워크플로가 그 파일을 쓰게 되면 전부 돌린다', () => {
+  const bundle = '.github/workflows/v5-server-2840.yml';
+  assert.equal(pickJobs([bundle]), 'none');
+  assert.equal(pickScreens([bundle]), 'none');
+  assert.equal(classify([bundle]).changed, false);
+  assert.equal(mapPicked([bundle]), false);
+  assert.equal(requiresPreview([bundle]), false);
+  // 5.1 PR 이 새 시험을 묶음에 올리는 흔한 꼴
+  const usual = [bundle, 'public/v5/limone/lang/ko.js', 'public/v51/tree.js', 'public/v51/v5-sync.json', 'tests/v5-extra.test.mjs', 'docs/design-51-diff.md'];
+  assert.equal(isV5OnlyChange(usual), true);
+  assert.equal(pickJobs([...usual, 'tests/ci-test-coverage.test.mjs', 'tests/helpers/v5-server-2840.mjs']), 'none');
+  // 섞이면 다른 파일의 규칙 그대로다.
+  for (const other of ['public/v41/backup-file.mjs', 'server/http.js', 'functions/_lib/proxy.js', 'public/v41/shell.css', 'vite.config.js'])
+    assert.equal(pickJobs([bundle, other]), pickJobs([other]), other);
+  // 다른 워크플로, .github 의 나머지, CI 도구는 전처럼 전부다. 이름이 비슷한 파일도 예외가 아니다.
+  for (const file of ['.github/workflows/preview-check.yml', '.github/workflows/ci.yml', '.github/workflows/nightly-screen-perf.yml',
+    '.github/workflows/board-overlay-1365.yml', '.github/workflows/visit-caption-1765.yml', '.github/workflows/v5-server-2840.yaml',
+    '.github/workflows/v5-server-2840.yml.bak', '.github/v5-server-2840.yml', '.github/PULL_REQUEST_TEMPLATE.md', 'tools/ci/screen-changes.mjs', 'package.json']) {
+    assert.equal(pickJobs([file]), 'all', file);
+    assert.equal(pickJobs([bundle, file]), 'all', bundle + ' + ' + file);
+  }
+  // main 에 들어갈 때 · 밤 · 수동 실행은 바뀐 파일과 무관하게 전부다(워크플로가 full 로 부른다).
+  const tool = fileURLToPath(new URL('../tools/ci/screen-changes.mjs', import.meta.url));
+  const dir = mkdtempSync(join(tmpdir(), 'lt-screen-bundle-'));
+  writeFileSync(join(dir, 'changed.txt'), bundle);
+  const run = mode => JSON.parse(execFileSync(process.execPath, [tool, join(dir, 'changed.txt'), mode], { encoding: 'utf8', env: { ...process.env, GITHUB_OUTPUT: '' } }).trim().split('\n').at(-1));
+  assert.deepEqual([run('auto').jobs, run('auto').changed, run('full').jobs, run('full').changed], ['none', false, 'all', true]);
+  // 실제 저장소: 4.1 화면 시험 가운데 이 파일을 읽는 것이 없고, 화면 워크플로도 이 파일을 부르지 않는다.
+  assert.deepEqual(dependentScreenTests(bundle), []);
+  assert.equal(readFileSync(new URL('../.github/workflows/preview-check.yml', import.meta.url), 'utf8').includes('v5-server-2840.yml'), false);
+  // 안전장치: 작은 가짜 저장소에서 4.1 화면 시험이 그 파일을 읽으면(파일로든 폴더로든) 전부 돈다.
+  const fake = (testSource, screenWorkflow = 'jobs: {}\n') => {
+    const root = mkdtempSync(join(tmpdir(), 'lt-screen-bundle-repo-'));
+    mkdirSync(join(root, 'tests'), { recursive: true });
+    mkdirSync(join(root, '.github/workflows'), { recursive: true });
+    writeFileSync(join(root, bundle), 'name: five\n');
+    writeFileSync(join(root, '.github/workflows/preview-check.yml'), screenWorkflow);
+    writeFileSync(join(root, 'tests/v41-home-screen-952.test.mjs'), testSource);
+    writeFileSync(join(root, 'tests/admin-view.test.mjs'), '');
+    return pickJobs([bundle], { 'screen-home': new Set(['tests/v41-home-screen-952.test.mjs']), 'screen-common-a': new Set(['tests/admin-view.test.mjs']) }, root);
+  };
+  assert.equal(fake("import test from 'node:test';\n"), 'none', '읽지 않으면 일으키지 않는다');
+  assert.equal(fake("import { readFileSync } from 'node:fs';\nreadFileSync(new URL('../.github/workflows/v5-server-2840.yml', import.meta.url), 'utf8');\n"), 'all', '파일을 읽는 4.1 화면 시험');
+  assert.equal(fake("import { readdirSync } from 'node:fs';\nreaddirSync(new URL('../.github/workflows/', import.meta.url));\n"), 'all', '폴더를 훑는 4.1 화면 시험');
+  assert.equal(fake("import test from 'node:test';\n", 'jobs:\n  five:\n    uses: ./.github/workflows/v5-server-2840.yml\n'), 'all', '화면 워크플로가 그 파일을 부른다');
+});
