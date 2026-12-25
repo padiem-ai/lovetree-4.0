@@ -26,7 +26,7 @@ test('#3213 32 · 34: 내 트리의 머리와 재생바 — 차례 · 재생기 
   const NEW = ['#treeRole', '#treeMake', '#segWhole', '#seeAuto', '#dayStamp', '#seeGauge', '.feelBar', '#ghostActs .vLock', '#seeView', '#treeBook', '#treeTop .to41', '#seeTalk', '#seeLoop', '#treeOwn', '#segText', '#treeLike'];
   assert.deepEqual(await shown(p, NEW), ['#treeRole', '#segWhole', '#seeAuto', '#dayStamp', '#seeGauge', '.feelBar'], '나만 보기 트리에는 저장할 곳이 없는 [마음]을 두지 않는다');
   assert.deepEqual(await p.evaluate(() => [document.getElementById('treeRole').textContent, document.getElementById('gaugeText').textContent, document.getElementById('dayStamp').innerText.replace(/\s+/g, ' '), document.getElementById('seeShape').textContent, [...document.querySelectorAll('.feelBar button')].map((b) => b.innerText.replace(/\s+/g, ' ').trim())]),
-    ['내 트리', await p.evaluate((ms) => { const d = (x) => new Date(x).setHours(0, 0, 0, 0); return Math.round((d(Date.now()) - d(ms)) / 864e5) + 1 + '일'; }, DAY(10)), '그날 26.06.10', '모양 바꾸기', ['놓은 순서', '모두 6', '설렘 2', '웃음 1', '뭉클 1', '귀여움 1']]);
+    ['내 트리', await p.evaluate((ms) => { const d = (x) => new Date(x).setHours(0, 0, 0, 0); return Math.round((d(Date.now()) - d(ms)) / 864e5) + 1 + '일'; }, DAY(10)), '그날 26.06.10', '모양 바꾸기', ['놓은 순서', '모두 6', '설렘 2', '웃음 1', '뭉클 1', '귀여움 1', '느낌 고르기 1']]);
   // 위에서 아래로: 영상 → 재생바 → 댓글과 메모 → 이름과 단추
   assert.deepEqual(await p.evaluate(() => [...document.getElementById('see').children].map((e) => e.id).filter((x) => ['seeStage', 'seg', 'strip', 'say', 'seeFoot'].includes(x))), ['seeStage', 'seg', 'strip', 'say', 'seeFoot']);
   for (const q of ['#treeTop', '#see', '#seeTop', '.feelBar']) await clean51(dev, '1366 내 트리 ' + q, q);
@@ -101,7 +101,7 @@ test('#3213 38: 느낌 하나만 이어 보기 · 느낌의 차례는 저장되�
   assert.equal(await p.locator('#seeNext').isDisabled(), true); await p.waitForTimeout(800); await open51(dev, key); assert.deepEqual(await p.evaluate(() => [Order51.way(TreePage.tree), TreePage.tree.looks.feelOrder.slice(0, 4)]), ['feel', [4, 1, 2, 0]], '새로 고쳐도 남는다');
   assert.deepEqual((await doc(server, key)).moments.map((m) => m.id), base, '저장된 차례는 그대로다');
   // 번호는 글처럼 보이지만 누르면 고를 수 있다. 글 쓰는 칸의 화살표는 순간을 넘기지 않는다
-  await p.locator('#seeAt').click(); await p.locator('#atMenu button').nth(2).click(); assert.equal(await at(), 2); await p.locator('#sayText').fill('가나다'); await p.keyboard.press('ArrowLeft'); assert.equal(await at(), 2);
+  await p.locator('#seeAt').click(); await p.locator('#atMenu button').nth(2).click(); assert.equal(await at(), 2); if (!await p.locator('#sayText').isVisible()) await p.locator('#see [data-strip=flow]').click(); await p.locator('#sayText').fill('가나다'); await p.keyboard.press('ArrowLeft'); assert.equal(await at(), 2);
   // [목록에 담기]는 ⋯ 안
   await pickMore(p, '목록에 담기'); await p.locator('#plBox[open]').waitFor(); await p.keyboard.press('Escape'); assert.deepEqual(dev.errors, []);
 });
@@ -114,7 +114,7 @@ test('#3213 40 · 폭: 모양 고르기 창은 단추 아래 오른쪽에 붙고
     assert.deepEqual(m, { n: 17, last: '감정길', film: false, right: true, below: true, inside: true }, w + ' 모양 고르기'); await p.keyboard.press('Escape');
     if (h > 500) for (const q of ['#treeTop', '#see', '#seeTop', '.feelBar']) await clean51(dev, w + ' ' + q, q);
   }
-  const old = async () => p.evaluate(() => ({ order: [...document.getElementById('see').children].map((e) => e.id).filter((x) => ['seeStage', 'seg', 'strip', 'say', 'seeFoot'].includes(x)), row: [...document.getElementById('orderRow').children].map((e) => e.id || e.classList[0]).filter((x) => x !== 'putToday').slice(0, 3), tabs: [...document.querySelectorAll('#say .swap button')].map((b) => b.textContent), shape: document.getElementById('seeShape').textContent }));
+  const old = async () => p.evaluate(() => ({ order: [...document.getElementById('see').children].map((e) => e.id).filter((x) => ['seeStage', 'seg', 'strip', 'say', 'seeFoot'].includes(x)), row: [...document.getElementById('orderRow').children].map((e) => e.id || e.classList[0]).filter((x) => x !== 'putToday').slice(0, 3), tabs: [...document.querySelectorAll('#see .swap button')].map((b) => b.textContent), shape: document.getElementById('seeShape').textContent }));
   for (const w of [390, 760]) {
     await p.setViewportSize({ width: w, height: 844 }); await p.waitForTimeout(150);
     assert.deepEqual(await old(), { order: ['seeStage', 'seg', 'seeFoot', 'strip', 'say'], row: ['odDay', 'feelNow', 'orderGo'], tabs: ['메모', '댓글 흘려보내기'], shape: '보기 바꾸기' }, w + ' 폭이 바뀌면 제자리로');
