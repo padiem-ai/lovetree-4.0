@@ -671,8 +671,8 @@ const TreePage=(()=>{
    if(seat()&&on&&!rolls)roll(keepT);
    restill();Order51.paint(tree,m,tried);warmSoon()
  }
- // 공용 asTree 는 감정(shape)을 넘기지 않는다 — 5.1 의 보드(감정 거르기)와 길에만 붙인다(마인드맵은 감정을 받으면 가지 배치가 달라지므로 지금 그대로 둔다).
- const withFeel=t=>{if(['board','path'].includes(skin()))t.items.forEach((x,i)=>{x.shape=tree.moments[i]?.shape||''});return t};
+ // 공용 asTree 는 감정(shape)을 넘기지 않는다 — 폭 761px 이상에서는 모든 모양에 붙이고(디자인 v7.12), 760px 이하에서는 전처럼 보드와 길에만 붙인다.
+ const withFeel=t=>{if(!slim.matches||['board','path'].includes(skin()))t.items.forEach((x,i)=>{x.shape=tree.moments[i]?.shape||''});return t};
  function shape(){
    if(!Memo.carrying)drawShape($('treeShape'),withFeel(asTree({...tree,skin:displaySkin()})),{...ways(big?'full':'small'),seat(){if(painting||!tree)return;const k=screen.on?{t:screen.time,id:screen.clip?.id}:null;if(seat())roll(k)}});
    Memo.tray(tree);paintOrder(now(),tree.moments.length)

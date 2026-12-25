@@ -23,6 +23,12 @@ export const STAGES=['index','statue','wall'];
 const LEAFS=['book','shelf','lp'];
 // 보기 겉모양은 /v5/ 것에 회전 카드(정면 재생) 규칙을 한 장 더 얹는다.
 export const look=await sheet('/v5/limone/shape.css','/v5/limone/mind.css','/v5/limone/clean-shape.css','/v5/limone/shelf.css','/v51/limone/views51.css'),motion=await sheet('/v5/limone/motion.css','/v51/limone/index51.css','/v51/limone/board51.css','/v51/limone/calendar51.css','/v51/limone/books51.css','/v51/limone/lp51.css','/v51/limone/daynotes51.css','/v51/limone/statue51.css','/v51/limone/wall51.css','/v51/limone/astratree51.css');
+// 폭 761px 이상에서는 확정 디자인 v7.12 의 겉모양을 그대로 읽는다. 760px 이하는 위의 것 그대로다. 디자인과 맞춘 모양만 PC 에 적는다.
+const PC=new Set(['love','bloom','vine','statue']),WIDE=matchMedia('(min-width:761px)');let pc=null,getting=null;
+const fetchPc=()=>getting??=sheet(...['shape','motion','mind','clean','shelf'].map(k=>'/v51/limone/pc-'+k+'.css'),'/v51/limone/pc51.css').then(s=>{pc=s});
+if(WIDE.matches)await fetchPc();
+WIDE.addEventListener('change',()=>(WIDE.matches?fetchPc():Promise.resolve()).then(()=>TreePage.repaint()));
+function wear(root,id){const to=pc&&WIDE.matches&&PC.has(id)?[pc]:[look,motion],on=root.adoptedStyleSheets;if(to.every(s=>on.includes(s)))return;root.adoptedStyleSheets=[...to,...on.filter(s=>s!==pc&&s!==look&&s!==motion)]}
 const bags=new Map();       // 트리마다 하나: 확대한 자리, 나무의 빛깔처럼 보는 동안 남는 것
 function stage(host){
  if(host.lime?.box.parentNode===host)return host.lime;
@@ -36,7 +42,7 @@ function stage(host){
  return host.lime=me
 }
 for(const [id,name] of Object.entries(NAMES))SHAPES[id]={name,stage:STAGES.includes(id),draw(host,tree,o){
- const at=stage(host);at.box.classList.toggle('clean',typeof Clean!=='undefined'&&Clean.on());if(at.held){at.late=true;return}
+ const at=stage(host);wear(at.box.shadowRoot,id);at.box.classList.toggle('clean',typeof Clean!=='undefined'&&Clean.on());if(at.held){at.late=true;return}
  // 다른 모양으로 가거나 화면을 떠나면 펼친 책 · 재생기 자리 · 글쇠를 거둔다.
  const el=at.el; if(at.kind!==id){at.kind=id;el._wall?.stop?.();el._wall=null;el.front?.drop?.();el.front=null;el.cast=null;el.leave?.();el.leave=el.nook=el.esc=el.lit=el.onkeydown=null}
  if(!at.gone){at.gone=new ResizeObserver(()=>{if(!el.clientWidth)el.leave?.()});at.gone.observe(el)}

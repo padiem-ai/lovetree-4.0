@@ -1,4 +1,5 @@
 import {photo,lemon} from '/v5/limone/views/kit.js';
+import {wide as pc} from './common.js';
 import {front,wide,head,title,esc} from './front.js';
 // 기억조각상(디자인 v7.3 144번). 원본: 261125선택/62_기억조각상_원형레일전시.html — 자리 계산 render, 감속 tick(88), 굴리기 onWheel(89), 끌기와 놓기의 숫자를 그대로 옮겼다.
 // 굴리면 전시장이 옆으로 흐르고, 원형 레일의 점이 따라 돈다. 멈추면 가장 가까운 순간 앞에 선다.
@@ -33,11 +34,12 @@ export function draw(host,tree,o){front(host,tree,o,'statue',me=>'<div class="ri
   if(small){const h=Math.max(80,Math.min(H-top-56,m.vertical?(W-24)*16/9:(W-24)*9/16));return {h,w:m.vertical?h*9/16:Math.min(W-16,h*16/9),top}}
   // 6판(95-13 ② 추천 A 확인): 아치 액자는 영상 비율과 상관없이 3:4(240×320 비율), 위는 반원. 그림은 틀에 채운다.
   if(M.arch){const h=Math.max(200,Math.min(room,M.phone?(W-40)*4/3:460)),w=h*.75;return {h,w,top}}
-  if(M.round){const g=M.ground??84,d=Math.max(96,Math.min(W*.66,H-top-(M.phone?Math.max(98,g+54):92)));return {h:d,w:d,top}}
+  if(M.round&&pc()){const d=Math.max(110,Math.min(W*.66,H-top-(M.phone?84:92)));return {h:d,w:d,top}}      // 디자인 v7.12
+   if(M.round){const g=M.ground??84,d=Math.max(96,Math.min(W*.66,H-top-(M.phone?Math.max(98,g+54):92)));return {h:d,w:d,top}}
   const h=m.vertical?Math.max(200,Math.min(room,W*16/9)):Math.max(200,Math.min(room,(M.phone?W*.92:W*.56)*9/16));return {h,w:m.vertical?Math.max(200,h*9/16):Math.min(W,h*16/9),top}}
  function measure(){
   area.classList.remove('arch');      // 7차(100번 3-6): [아치 액자] 를 뺐다      // 5판: ② 흑백 아치 액자
-  const W=area.clientWidth,H=area.clientHeight,phone=W<=560,stationY=phone?24:30,R=phone?Math.max(286,W*.76):Math.max(690,W*.62),ground=phone?Math.min(84,Math.max(30,H*.2)):30;
+  const W=area.clientWidth,H=area.clientHeight,phone=W<=560,stationY=phone?24:30,R=phone?Math.max(286,W*.76):Math.max(690,W*.62),ground=phone?pc()?84:Math.min(84,Math.max(30,H*.2)):30;
   M={round:me.opt.mode!=='full',arch:area.classList.contains('arch'),W,H,phone,R,ground,cx:W/2,cy:stationY-R,step:phone?.30:.225,space:me.opt.mode!=='full'?W*.8:phone?W*.72:Math.min(W*.385,720)};area.classList.toggle('round',M.round);
   area.style.setProperty('--ground',ground+'px');
   ring.style.cssText='width:'+R*2+'px;height:'+R*2+'px;left:'+(M.cx-R)+'px;top:'+(M.cy-R)+'px';station.style.cssText='left:'+M.cx+'px;top:'+stationY+'px'

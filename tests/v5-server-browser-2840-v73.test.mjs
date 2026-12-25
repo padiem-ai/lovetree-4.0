@@ -665,3 +665,37 @@ test('#3063 v7.3 5.1 나무 넷: 순간 1개·30개·200개에서도 그려지�
   assert.deepEqual(dev.errors, [], '저장된 나무 화면 오류 0');
   await dev.ctx.close();
 });
+
+test('#3213 폭 761px 이상의 모양은 디자인 v7.12 와 같다: 느낌 색 · 이어진 덩굴 · 벚꽃의 이름과 꽃 · 축하 색, 760px 이하는 전과 같다', { skip: REQUIRE ? false : skip, timeout: 90000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  const dev = await openDev(browser, server.origin, { width: 1366, reducedMotion: 'reduce' }), { p } = dev;
+  const feels = ['하트', '별', '물방울', '멋짐', '귀여움', ''];
+  const make = (n, prefix) => makeMoments(n, { prefix }).map((m, i) => ({ ...m, shape: feels[i % 6] }));
+  const mind = () => p.evaluate(() => { const r = document.querySelector('#treeShape .limeBox').shadowRoot; return { hubs: r.querySelectorAll('.hub').length, colors: [...new Set([...r.querySelectorAll('.leafy')].map((e) => e.dataset.k))].sort().join('') }; });
+  await openTree(dev, await saveTree(dev, '느낌', 'mind', make(6, 'pcfeel')));
+  await until(p, () => !!document.querySelector('#treeShape .limeBox')?.shadowRoot.querySelector('.leafy'), null, '마인드맵', 6000);
+  assert.deepEqual(await mind(), { hubs: 5, colors: '012345' }, '1366: 느낌마다 점과 가지의 색이 있고, 고르지 않은 순간은 따로다');
+  await p.setViewportSize({ width: 760, height: 900 });
+  await until(p, () => !document.querySelector('#treeShape .limeBox').shadowRoot.querySelector('.hub'), null, '760 으로 줄이면 전과 같다', 6000);
+  await p.setViewportSize({ width: 1366, height: 900 });
+  await until(p, () => document.querySelector('#treeShape .limeBox').shadowRoot.querySelectorAll('.hub').length === 5, null, '다시 넓히면 느낌 색이 돌아온다', 6000);
+  await openTree(dev, await saveTree(dev, '덩굴', 'vine', make(6, 'pcvine')));
+  await until(p, () => { const v = document.querySelector('#treeShape .limeBox')?.shadowRoot.querySelector('path.vn'); return !!v && getComputedStyle(v).strokeDasharray === 'none'; }, null, '덩굴이 끝까지 이어진다', 6000);
+  await dev.go('/v51/tree?t=' + encodeURIComponent(await saveTree(dev, '벚꽃', 'blossom', make(12, 'pcblos'))));      // 벚꽃은 그림자 칸을 쓰지 않는다
+  await until(p, () => !!document.querySelector('#treeShape .sc-over')?.querySelector('path'), null, '꽃이 그림보다 앞에 있다', 6000);
+  assert.deepEqual(await p.evaluate(() => [getComputedStyle(document.querySelector('#treeShape .sc-cap')).display, getComputedStyle(document.querySelector('#treeShape .sc-bud'), '::after').display]), ['none', 'none'], '작은 판에는 이름과 번호가 없다');
+  await p.locator('#seeBig').click();
+  await until(p, () => document.getElementById('treePage').classList.contains('dark'), null, '벚꽃 전체 보기', 6000);
+  assert.equal(await p.evaluate(() => getComputedStyle(document.getElementById('treeName')).color), 'rgb(255, 250, 242)', '어두운 전체 보기의 이름은 밝은 글자다');
+  // 축하: 고르지 않은 순간을 설렘 색으로 칠하지 않는다.
+  const has = await p.evaluate(async () => {
+    const c = await Cheer.picture({ moments: [{ shape: '' }, { shape: '멋짐' }] }, 'heart', 2, ''), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, seen = new Set();
+    for (let i = 0; i < d.length; i += 4) seen.add(d[i] + ',' + d[i + 1] + ',' + d[i + 2]);
+    return ['207,198,180', '195,163,255', '255,152,190'].map((k) => seen.has(k));
+  });
+  assert.deepEqual(has, [true, true, false], '고르지 않은 순간과 멋짐은 제 색이고 설렘 색은 없다');
+  assert.deepEqual(dev.errors, [], '화면 오류 0');
+  await dev.ctx.close();
+});

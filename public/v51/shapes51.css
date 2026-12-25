@@ -1,0 +1,17 @@
+/* 트리 모양의 바깥(그림자 밖)에서 확정 디자인 v7.12 와 맞추는 것. 폭 761px 이상에서만 쓴다. */
+@media(min-width:761px){
+ /* 벚꽃 나무 · 별밤: 작은 판에는 이름과 번호가 없다(디자인 feel.css) */
+ #treePage:not(.bigStage) #treeShape .sc-bud:after,#treePage:not(.bigStage) #treeShape .sc-cap{display:none}
+ /* 작은 판의 칸은 디자인의 크기 그대로 보이고, 보이지 않는 누름 칸만 44px 다. 이웃 칸의 보이는 곳은 덮지 않는다. */
+ #treePage:not(.bigStage) #treeShape .sc-bud{min-width:0;min-height:0;overflow:visible}#treePage:not(.bigStage) #treeShape .sc-bud img{border-radius:inherit}
+ #treePage:not(.bigStage) #treeShape .sc-bud:before{content:"";position:absolute;z-index:-1;inset:min(0px,calc((44px - 100%) / -2)) min(0px,calc((44px - 100%) / -2))}
+ /* 꽃은 그림보다 앞에 온다(디자인 scene.css) */
+ #treeShape .sc-over{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:3;overflow:visible}
+ /* 어두운 모양의 전체 보기: 위 글자와 단추가 흰색이다(디자인 pan5.css) */
+ #treePage.bigStage.dark:has(>#sceneSky:not([hidden])){--ink:#fffaf2;--soft:#bdbab8;--rule:#ffffff2e;--card:#ffffff14;--surface:#ffffff14;--line:#ffffff30;--sheet:#1b1a22;color:var(--ink)}
+}
+/* 서른 순간: 칸 사이도 디자인 그대로 */
+@media(min-width:761px) and (max-width:900px){
+ #treeShape .cells{gap:5px}#treeShape .cell{overflow:visible}#treeShape .cell img{border-radius:inherit}#treeShape .cell .slip{border-bottom-right-radius:inherit}
+ #treeShape .cell:before{content:"";position:absolute;z-index:-1;inset:0 -2px}
+}

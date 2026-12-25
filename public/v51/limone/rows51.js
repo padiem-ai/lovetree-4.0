@@ -37,5 +37,6 @@ export function blossomRows({w,h,n},blossom,leaf){
  limbs(cr.pts,cr.th,bx,by,k).forEach(([d,s])=>o+='<path d="'+d+'" stroke="'+bark+'" stroke-width="'+f(s)+'" stroke-linecap="round"/>');
  cr.pts.forEach(([x,y],i)=>{const s=i%2?-1:1,r=clamp(cr.tw*.13,4,20);top+=blossom(x+s*cr.tw*.52,y+cr.th*(i%3?.5:-.46),r*(i%3===1?1.25:.9),i*41,i);if(i%4===0)top+=leaf(x-s*cr.tw*.5,y+cr.th*.5,r*.9,s*60,'#9bc784')});
  for(let j=0;j<12;j++){const a=j*2.4;o+=blossom(bx+Math.cos(a)*w*(.12+j%4*.1),h*(.88+.03*Math.sin(a*1.7)),(5+j%3*2)*k,j*33,j)}
- return {ink:o+top,buds:cr.pts.map(([x,y])=>[x,y,cr.tw,cr.th,'#ffdcaa','soft'])}
+ const buds=cr.pts.map(([x,y])=>[x,y,cr.tw,cr.th,'#ffdcaa','soft']);
+ return matchMedia('(min-width:761px)').matches?{ink:o,over:top,buds}:{ink:o+top,buds}      // 디자인 v7.12: 꽃은 그림보다 앞에 온다
 }

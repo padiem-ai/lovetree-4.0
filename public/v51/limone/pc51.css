@@ -1,0 +1,7 @@
+/* 폭 761px 이상의 모양(pc-*.css)에 5.1 이 보탠 것: 보이지 않는 누름 칸과 초점 테두리만 둔다. 보이는 크기 · 색 · 자리는 디자인 그대로다. */
+.variant button,.zoom button{position:relative}
+.variant button::before,.zoom button::before{content:"";position:absolute;z-index:-1;inset:min(0px,calc((46px - 100%) / -2));border-radius:inherit}
+.statue .stop::before{content:"";position:absolute;inset:min(0px,calc((46px - 100%) / -2))}
+/* 디자인은 작은 판의 폭이 400px 아래(창 너비 1384px 까지)면 칩을 작게 하고 [− 맞춤 +]를 두지 않는다. 5.1 의 판은 그보다 조금 넓어서 창 너비로 같은 때에 맞춘다. */
+@media(max-width:1384px){.small .zoom{display:none}.small .variant{left:8px;top:8px;padding:3px}.small .variant button{padding:5px 9px}}
+:focus-visible{outline-color:var(--focus,#70a0ff)}

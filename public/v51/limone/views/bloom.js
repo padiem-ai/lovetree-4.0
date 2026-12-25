@@ -1,4 +1,4 @@
-import {mount,pan,swap,zoom} from './common.js';
+import {mount,pan,swap,zoom,wide} from './common.js';
 // 6판(그림 4): 새 나무 모양 둘. 지금 나무(love.js · 라임 · 해 · 꽃)는 그대로 두고 [모양 바꾸기] 에 더한다.
 //   bloom = 4-A 꽃 나무: 줄기 살구 · 잎 연두 · 꽃 분홍(가운데 노랑) · 사진 테두리 크림. 순간이 하나 담길 때마다 꽃이 하나 더 핀다.
 //           꽃 모양은 20261214_Astra_참여트리_가입까지/orchard.js 의 blossom()(꽃잎 다섯 · 겹 꽃잎 · 노랑 꽃술) 을 그대로 옮겼다.
@@ -32,7 +32,7 @@ function make(kind){
  const LIST=kind==='vine'?VINE:BLOOM,key=kind+'Tone';
  return function draw(host,t,o){
   mount(host,t,o,kind,({rows,start,mascot,plus,tree,tile})=>{
-   const count=rows.length,extra=!!plus&&count<30,k=count+Number(extra),size=k>13?92:k>7?126:150,at=Math.min(LIST.length-1,Math.max(0,+(tree[key]??0)||0)),c=LIST[at][1],cx=520,cy=700,ps=spots(k);
+   const count=rows.length,extra=!!plus&&count<30,k=count+Number(extra),roomy=o.mode==='full'&&k>3&&wide(),far=roomy&&host.clientHeight?Math.max(1,Math.min(1.75,host.clientWidth/host.clientHeight/(1040/840)*.94)):1,size=(k>13?92:k>7?126:150)*(roomy?k>20?1.08:1.25:1),at=Math.min(LIST.length-1,Math.max(0,+(tree[key]??0)||0)),c=LIST[at][1],cx=520,cy=700,ps=spots(k).map(p=>({...p,x:520+(p.x-520)*far}));
    let back='',ink='',nodes='';
    if(kind==='bloom'){
     back='<path class="trunk" d="M520 812C516 760 512 730 520 '+cy+'" stroke="'+c.stem+'" stroke-width="30" fill="none" stroke-linecap="round"/>';
