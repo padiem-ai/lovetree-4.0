@@ -27,15 +27,15 @@ function follow(){
 }
 function still(){clearInterval(clock);clock=0;if(!me)return;me.walk=false;me.sc.lit(TreePage.at);me.sc.over();says()}
 function walk(){if(!me)return;me.walk=true;if(me.sc.ended)me.sc.go(0);clearInterval(clock);clock=setInterval(follow,200);me.o.onPick(0);says()}
-// 결과 한 줄은 그림 안에 같은 말이 없을 때만 적는다.
-const says=()=>{const r=$('treeOutcome').textContent;page.classList.toggle('told51',!!r&&!!me&&me.sc.el.textContent.includes(r));$('sceneStart')?.toggleAttribute('hidden',!me||me.walk)};
+// 결과 한 줄은 그림 안에 같은 말이 없을 때만 적는다. 세계 첫눈은 내 초가 그림에 글로 나오지 않아 늘 적는다.
+const says=()=>{const r=$('treeOutcome').textContent;page.classList.toggle('told51',!!r&&!!me&&me.id!=='first'&&me.sc.el.textContent.includes(r));$('sceneStart')?.toggleAttribute('hidden',!me||me.walk)};
 function draw(host,t,o){
  const tree=host===stage&&TreePage.tree?.play?TreePage.tree:null;if(!tree)return;
  const p=tree.play,id=Arcade.idOf(p),rows=rowsOf(tree),genre=p.genre||'',sign=[tree.key||tree.clientKey||tree.name,p.result,id,rows.length].join('|');
  if(me?.sign!==sign||me.box.parentNode!==host){
   if(me)stop();host.lime=null;sky.hidden=false;page.classList.add('scened');
   const sc=scene({id,rows,solo:true,frame:$('seeStage'),custom:!!(p.custom||p.pack||p.byHand),name:tree.name,who:p.who||'',result:p.result||'',big:p.big,turns:p.turns||[],genre,data:p.data||null,foot:52,sky:skyIn,pick:i=>me.o.onPick(i)}),box=attach(el('div','endBox'),sc.el);
-  host.replaceChildren(box);me=host.play51={sign,sc,box,o,rows,walk:false};
+  host.replaceChildren(box);me=host.play51={id,sign,sc,box,o,rows,walk:false};
   if(rows.length>1){const b=button('yes small',T('fromTheStart'),walk);b.id='sceneStart';host.append(b)}
   sc.over(true);
   // 편의 장면 자료(연도 등)가 아직 없으면 받은 뒤 다시 그린다.
@@ -64,14 +64,14 @@ document.addEventListener('pointerdown',e=>{if(!moods.hidden&&!moods.contains(e.
 // ---------- 머리줄 단추: 다시 하기 · 직접 만들어 보기 · 공유(심기는 가장 조용한 글 단추로 남는다) ----------
 const make=button('yes small','',()=>{const t=TreePage.tree;if(!t?.play)return;TreePage.rest();if(!globalThis.Packs51?.make(t))Arcade.make(Arcade.idOf(t.play))});
 make.id='treeMake';make.hidden=true;$('treeSend').before(make);
-const small=matchMedia('(max-width:760px)');
-const plant=$('treePlant'),home=plant.nextSibling,top=plant.parentNode;      // 휴대폰에서는 그림판 아래로 내린다
+const small=matchMedia('(max-width:760px)'),tight=matchMedia('(max-width:1000px)');
+const plant=$('treePlant'),home=plant.nextSibling,top=plant.parentNode;      // 좁은 폭에서는 그림판 아래로 내려 단추 줄이 한 줄이 된다
 function frame(tree){
  const over=!!(tree?.made&&tree.draft&&tree.play),can=over&&!!globalThis.Packs51?.can(tree);page.classList.toggle('ended',over);make.hidden=!over;
- if(over&&small.matches){if(plant.parentNode===top)$('seeTree').append(plant)}else if(plant.parentNode!==top)top.insertBefore(plant,home);
+ if(over&&tight.matches){if(plant.parentNode===top)$('seeTree').append(plant)}else if(plant.parentNode!==top)top.insertBefore(plant,home);
  if(!over)return;if(ko())$('treeAgain').textContent=T('re_again');make.textContent=can?T(small.matches?'rm_go':'rm_go2'):'+ '+T('makeWithMyVideo')
 }
-small.addEventListener('change',()=>{if(TreePage.tree)frame(TreePage.tree)});
+for(const m of [small,tight])m.addEventListener('change',()=>{if(TreePage.tree)frame(TreePage.tree)});
 
 // ---------- 고르지 않은 느낌은 비워 둔다 ----------
 // 함께 쓰는 저장(/v5/store.js)은 모르는 느낌을 모두 설렘으로 바꾼다. 5.1 에서는 저장한 뒤 원래 것으로 되돌린다.

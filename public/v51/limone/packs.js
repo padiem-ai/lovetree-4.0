@@ -176,7 +176,7 @@ function end(tree){
  // 다음 놀이: 같은 사람과 그 멤버의 것 셋, 이어서 같은 놀이의 다음 편
  const w=who(p),same=PACKS.filter(x=>x.p!==p.p&&(x.by===p.by||who(x)?.of===p.by||w?.of&&(x.by===w.of||who(x)?.of===w.of&&x.g===p.g))),list=[...same.slice(0,3),...PACKS.filter(x=>x.p!==p.p&&x.g===p.g&&!same.includes(x)&&kindOf(x)===kindOf(p)).sort((x,y)=>(PACKS.indexOf(x)<no)-(PACKS.indexOf(y)<no))].slice(0,8);
  const h=el('header'),rail=el('div','pkRail');h.append(el('h3','',T('pk_next')),button('',T('pk_seeAll')+' ›',()=>lobby(p.g)));
- rail.append(...list.map(x=>{const b=button('pkNext','',()=>sixteen(x)?hello(x.p):void start(x.p)),s=el('span','pkPic'),im=el('img');im.src=src(x.pic);im.alt='';im.loading='lazy';s.append(im);b.dataset.p=x.p;b.append(s,el('b','',titleOf(x)),el('small','',gameName(x.g)));return b}));
+ rail.append(...list.map(x=>{const b=button('pkNext','',()=>hello(x.p)),s=el('span','pkPic'),im=el('img');im.src=src(x.pic);im.alt='';im.loading='lazy';s.append(im);b.dataset.p=x.p;b.append(s,el('b','',titleOf(x)),el('small','',gameName(x.g)));return b}));
  box.append(pal,talks,say,h,rail);void import('./plays.js').then(m=>{if(box.isConnected)m.rail(rail)}).catch(()=>{});
  told(p).then(t=>{if(mark===turn&&t){say.textContent=t;say.hidden=false}}).catch(()=>{})      // 못 읽으면 적지 않는다
 }

@@ -1,7 +1,7 @@
 // #3213 5.1 놀이판: 놀이마다 처음부터 끝까지 · 결과 저장 · 온 화면 · 재생기 위에 아무것도 없음 · 닫으면 멈춤 · 나라 동의. 유튜브는 대역이다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { startV5Server, SITE, REQUIRE, page, device } from './helpers/v5-server-2840.mjs';
+import { startV5Server, SITE, REQUIRE, page, device, auditHitOwners } from './helpers/v5-server-2840.mjs';
 import { skip, launchBrowser } from './helpers/v5-server-2840-browser.mjs';
 
 const opts = { skip: REQUIRE ? false : skip, timeout: 150000 };
@@ -126,4 +126,46 @@ test('#3213 친구가 보낸 놀이: 첫 화면에서 친구의 결과를 말하
   await until(p, () => location.pathname === '/v51/result' && !!document.getElementById('packEnd')); assert.match(await p.locator('#packEnd .pkPal').innerText(), /네가 이겼어! 친구보다 더 버텼어/);
   await p.locator('#packEnd .pkBack').click(); await until(p, () => document.getElementById('share').open);
   assert.deepEqual([a.errors, b.errors], [[], []]);
+});
+
+test('#3213 끝 화면: 놀이의 끝 그림과 바탕이 이어지고, 단추는 셋과 조용한 심기뿐이며, 고르지 않은 느낌은 비고, [처음부터 보기]가 돈다', opts, async (t) => {
+  const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev; await seen(p);
+  const KINDS = { laugh: 'face', cup: 'cup', v: 'quiz', past: 'years', binge: 'night' };
+  const finish = async (g) => { await p.setViewportSize({ width: 1366, height: 900 }); await dev.go('/v51/play'); await until(p, () => typeof Packs51 === 'object' && !!Store.nick); await p.evaluate((id) => Packs51.start(id, { many: 8 }), g + '-bts'); await board(p).locator('.sc-film iframe').waitFor();
+    for (let i = 0; i < 40 && !(await p.evaluate(() => /\/result$/.test(location.pathname))); i += 1) { await board(p).locator('.answers button:not(:disabled)').first().click({ timeout: 3000 }).catch(() => {}); await p.waitForTimeout(60); }
+    await until(p, () => /\/result$/.test(location.pathname) && !Arcade.on && !!document.getElementById('packEnd')); };
+  const look = () => p.evaluate(() => { const q = (s) => document.querySelector(s), on = (e) => !!e && e.getClientRects().length > 0, sc = q('#treeShape .endBox')?.shadowRoot.querySelector('.sc'), film = q('#seeStage').getBoundingClientRect(), end = q('#packEnd').getBoundingClientRect(), tree = q('#seeTree').getBoundingClientRect();
+    return { shape: q('#treeShape').dataset.shape, kind: /k-(\w+)/.exec(sc?.className || '')?.[1], ended: !!sc?.classList.contains('ended'), art: (sc?.querySelectorAll('.sc-bud,.sc-ink *').length || 0) > 2, sky: on(q('#endSky')), gone: ['#treeTop .to41', '#treeAgainNote', '#nameGo', '#strip', '#say', '#seeAdd', '.pkRemake'].filter((s) => on(q(s))), acts: ['#treeAgain', '#treeMake', '#treeSend', '#treePlant'].filter((s) => on(q(s))).map((s) => q(s).textContent), loud: [...document.querySelectorAll('#treePage.ended :is(#treeTop,#seeTree>#treePlant).yes,#treePage.ended #treeTop .yes')].filter((e) => on(e) && getComputedStyle(e).textDecorationLine === 'none').map((e) => e.id), rows: new Set(['#treeBack', '#treeAgain', '#treeMake', '#treeSend'].map((s) => q(s)).map((e) => { const r = e.getBoundingClientRect(); return Math.round((r.top + r.height / 2) / 12); })).size <= (innerWidth > 760 ? 1 : 2), under: end.top >= Math.max(film.bottom, 0) && end.top >= Math.min(tree.bottom, end.top), wide: document.documentElement.scrollWidth - innerWidth, bad: /undefined|\bnull\b|NaN/.test(q('#treePage').innerText + sc?.textContent) }; });
+  for (const g of Object.keys(KINDS)) {
+    await finish(g);
+    for (const [width, height] of [[1366, 900], [768, 1024], [390, 844]]) {
+      await p.setViewportSize({ width, height }); await p.waitForTimeout(150);
+      assert.deepEqual(await look(), { shape: 'play', kind: KINDS[g], ended: true, art: true, sky: true, gone: [], acts: ['다시 하기', width > 760 ? '내가 직접 만들어 보기' : '직접 만들기', '공유', '내 공간에 심기'], loud: ['treeMake'], rows: true, under: true, wide: 0, bad: false }, g + ' ' + width);
+      assert.deepEqual((await p.evaluate(auditHitOwners, { within: '#treeTop' })).small, [], g + ' 누름 칸 ' + width);
+    }
+    // 친구의 말 셋은 자료에 있는 말이고, 얼굴은 모두 리모네 친구다
+    const said = await p.evaluate(() => [...document.querySelectorAll('#packEnd .pkTalk p')].map((e) => [e.querySelector('span').textContent, /\/lemon\//.test(e.querySelector('img').src)])), { ROWS } = await import('../public/v51/limone/packs-data.mjs'), lines = new Set(ROWS[g + '-bts'].map((m) => m.talk).filter(Boolean));
+    assert.ok(said.length <= 3 && said.every(([text, pal]) => lines.has(text) && pal), g + ' ' + JSON.stringify(said)); if (g === 'cup') assert.equal(said.length, 3);
+    // 느낌: 자료에 적힌 것만 있고, 없는 것은 비어 있다
+    const kept = await p.evaluate(() => TreePage.tree.moments.map((m) => [m.id, Math.round(m.start), m.shape])); assert.deepEqual(kept.map(([id, at, shape]) => shape === (ROWS[g + '-bts'].find((m) => m.id === id && Math.round(m.start) === at)?.shape || '')), kept.map(() => true), g + ' 느낌');
+  }
+  // 느낌이 빈 채로 심긴다. 심은 트리도 그 놀이의 그림으로 열린다
+  assert.equal(await p.evaluate(() => TreePage.tree.moments.some((m) => m.shape === '')), true);
+  await p.setViewportSize({ width: 1366, height: 900 }); await p.locator('#sceneStart').click(); await until(p, () => Result51.walking && !document.querySelector('#treeShape .endBox').shadowRoot.querySelector('.sc').classList.contains('ended')); assert.equal(await p.locator('#sceneStart').isVisible(), false);
+  for (let i = 0; i < 12 && await p.evaluate(() => Result51.walking); i += 1) { await p.evaluate(() => { const m = TreePage.now; TreePage.seek(m.end - 0.2); }); await p.waitForTimeout(700); }
+  await until(p, () => !Result51.walking && document.querySelector('#treeShape .endBox').shadowRoot.querySelector('.sc').classList.contains('ended'));
+  await p.locator('#seeGenre').click(); await p.locator('#endMoods button').nth(4).click(); await until(p, () => document.querySelector('#treeShape .endBox').shadowRoot.querySelector('.sc').classList.contains('g-comedy')); assert.equal(await p.evaluate(() => Store.result().play.genre), 'comedy');
+  const before = await p.evaluate(() => TreePage.tree.moments.map((m) => m.shape)); await p.locator('#treePlant').click(); await p.waitForSelector('#plantActs button'); const key = (await rows(server))[0].treeId; assert.ok(key); await dev.go('/v51/tree?t=' + key); await until(p, () => TreePage.tree?.play?.pack === 'binge-bts' && !!document.querySelector('#treeShape .endBox'));
+  assert.deepEqual(await p.evaluate(() => [TreePage.tree.moments.map((m) => m.shape), document.getElementById('treePage').classList.contains('ended')]), [before, false], '느낌이 빈 채로 심긴다');
+  await p.evaluate(() => LT.go('/space')); await until(p, () => document.getElementById('treePage').hidden); assert.equal(await p.evaluate(() => Result51.on), false, '나가면 그림도 멈춘다');
+  assert.deepEqual(dev.errors, []);
+});
+
+test('#3213 가로로 눕힌 휴대폰: 모든 놀이의 재생기가 200×200 이상이고 그 위에 아무것도 없으며, 고르는 단추가 화면 안에 있다', opts, async (t) => {
+  const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev; await seen(p);
+  for (const g of GAMES.concat('relay', 'talk')) {
+    await p.setViewportSize({ width: 740, height: 360 }); await dev.go('/v51/play'); await until(p, () => typeof Packs51 === 'object' && !!Store.nick); await p.evaluate((g) => (g === 'relay' || g === 'talk' ? Arcade.open(g) : Packs51.start(g + '-bts')), g); await board(p).locator('.sc-film iframe').waitFor();
+    for (const [width, height] of [[740, 360], [844, 390], [667, 375], [932, 430]]) { await p.setViewportSize({ width, height }); await p.waitForTimeout(120); assert.deepEqual(await look(p), CLEAN, g + ' ' + width + '×' + height); }
+  }
+  assert.deepEqual(dev.errors, []);
 });
