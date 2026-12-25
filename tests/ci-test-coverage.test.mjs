@@ -8,7 +8,7 @@ import {
   unrunGatedTests, missingGatedTests
 } from '../tools/ci/test-coverage.mjs';
 import { loadedFiles } from '../tools/ci/screen-changes.mjs';
-import { batchFiles, planBatches, readTable, testFiles, tookReport, NEW_FILE_SECONDS, WARN_SECONDS, TABLE_PATH } from '../tools/ci/v5-batches.mjs';
+import { batchFiles, planBatches, readTable, testFiles, tookReport, pairSeconds, NEW_FILE_SECONDS, PAIR_SLOWDOWN, WARN_SECONDS, TABLE_PATH } from '../tools/ci/v5-batches.mjs';
 import { readFileSync, readdirSync, existsSync, mkdtempSync } from 'node:fs';
 import { posix, join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -347,11 +347,11 @@ test('작은 4.1 워크플로 둘은 5 화면 시험 묶음 파일이나 5 전�
   assert.equal(covered(['!server/v5-*.js'], 'server/a.js'), false);
 });
 
-test('v5 화면 시험 묶음 스물: 워크플로는 묶음 번호만 넘기고, 있는 시험 파일이 모두 꼭 한 묶음에서 돈다', () => {
+test('v5 화면 시험 묶음 열넷: 워크플로는 묶음 번호만 넘기고, 있는 시험 파일이 모두 꼭 한 묶음에서 돈다', () => {
   const read = rel => readFileSync(new URL('../' + rel, import.meta.url), 'utf8');
   const text = read('.github/workflows/v5-server-2840.yml').replace(/\r\n/g, '\n');
   const jobs = text.slice(text.indexOf('\njobs:\n')).split(/\n(?=  [\w-]+:\n)/).slice(1);
-  assert.equal(jobs.length, 20, '묶음 스물');
+  assert.equal(jobs.length, 14, '묶음 열넷');
   assert.deepEqual(jobs.map(job => job.match(/\n    name: (.+)\n/)[1]), jobs.map((_, i) => i ? ' ' + (i + 1) : '').map(n => '러브트리 5 서버 연결 화면' + n), '쓰던 검사 이름을 지킨다');
   const table = readTable(), files = testFiles(), plan = planBatches(table, files);
   assert.equal(table.batches, jobs.length, '표의 묶음 수와 워크플로의 잡 수가 같다');
@@ -363,7 +363,7 @@ test('v5 화면 시험 묶음 스물: 워크플로는 묶음 번호만 넘기고
     assert.doesNotMatch(job, /continue-on-error|\|\| true/, '실패를 삼키지 않는다');
     // 파일 목록은 따로 받아 둔다 — 명령 안에서 바로 받으면 도구가 실패해도 node --test 가 인자 없이 돌아 저장소의 모든 시험을 돌린다.
     assert.ok(job.includes('\n          start=$(date +%s)\n          files=$(node tools/ci/v5-batches.mjs ' + number + ')\n'
-      + '          node --test --test-timeout=240000 --test-concurrency=1 $files\n'
+      + '          node --test --test-timeout=240000 --test-concurrency=2 $files\n'
       + '          node tools/ci/v5-batches.mjs took ' + number + ' $(( $(date +%s) - start ))\n'), number + '번 잡은 ' + number + '번 묶음을 돌리고 걸린 시간을 적는다');
     assert.equal(job.split('\n').filter(line => /\bnode --test\b/.test(line)).length, 1, number + '번 잡: 시험 명령은 하나');
   });
@@ -381,30 +381,24 @@ test('v5 화면 시험 묶음 스물: 워크플로는 묶음 번호만 넘기고
   }
   assert.throws(() => batchFiles(0), /묶음 번호/);
   assert.throws(() => batchFiles(jobs.length + 1), /묶음 번호/);
-  // 표: 파일마다 한 줄, 이름순. 저장소에 없는 파일의 줄은 두지 않는다. 표에 적은 파일은 적힌 묶음에서 적힌 차례로 돈다.
+  // 표: 파일마다 한 줄, 이름순. 저장소에 없는 파일의 줄은 두지 않는다. 표에 적은 파일은 적힌 묶음에서 돈다.
   const raw = read(TABLE_PATH).replace(/\r\n/g, '\n').split('\n');
   const listed = Object.keys(table.files);
   assert.deepEqual(listed, listed.slice().sort(), '표는 이름순이다 — 줄은 끝이 아니라 이름순 자리에 넣는다');
   assert.deepEqual(plan.stale, [], '표에만 있고 저장소에 없는 시험 파일 — 그 줄을 삭제한다');
   for (const file of listed) {
     const row = table.files[file];
-    assert.equal(raw.filter(line => /^    "tests\/[^"]+": \{ "batch": \d+, "order": \d+, "seconds": \d+ \},?$/.test(line) && line.includes('"' + file + '"')).length, 1, file + ': 한 줄');
+    assert.equal(raw.filter(line => /^    "tests\/[^"]+": \{ "batch": \d+, "seconds": \d+ \},?$/.test(line) && line.includes('"' + file + '"')).length, 1, file + ': 한 줄');
     assert.ok(Number.isInteger(row.batch) && row.batch >= 1 && row.batch <= table.batches, file + ': 묶음 번호');
-    assert.ok(Number.isInteger(row.order) && row.order >= 1, file + ': 묶음 안의 차례');
     assert.ok(Number.isInteger(row.seconds) && row.seconds > 0, file + ': 잰 초');
     assert.ok(plan.batches[row.batch - 1].includes(file), file + ': 적힌 묶음에서 돈다');
   }
-  // 묶음 안의 차례는 1부터 빠짐없이 적고, 묶음은 그 차례대로 돈다(표에 없는 새 파일은 그 뒤다).
+  // 묶음 안의 차례는 이름순이다 — node --test 가 넘긴 차례와 상관없이 이름순으로 시작하므로, 어림 초도 그 차례로 셈한다.
+  for (const list of plan.batches) assert.deepEqual(list, list.slice().sort());
+  // 표에 적은 파일만으로는 어느 묶음도 4분을 넘지 않는다(파일 둘을 동시에 돌릴 때의 어림 초). 새 파일이 들어와 넘으면 검사 요약이 알린다.
   for (let index = 0; index < table.batches; index += 1) {
-    const inBatch = listed.filter(file => table.files[file].batch === index + 1).sort((a, b) => table.files[a].order - table.files[b].order);
-    assert.deepEqual(inBatch.map(file => table.files[file].order), inBatch.map((_, i) => i + 1), '묶음 ' + (index + 1) + ' 의 차례');
-    assert.deepEqual(plan.batches[index].filter(file => table.files[file]), inBatch, '묶음 ' + (index + 1) + ' 은 적힌 차례로 돈다');
-    assert.deepEqual(plan.batches[index].slice(inBatch.length), plan.batches[index].filter(file => !table.files[file]), '묶음 ' + (index + 1) + ': 새 파일은 맨 뒤');
-  }
-  // 표에 적은 파일만으로는 어느 묶음도 4분을 넘지 않는다(잰 초의 합). 새 파일이 들어와 넘으면 검사 요약이 알린다.
-  for (let index = 0; index < table.batches; index += 1) {
-    const load = listed.filter(file => table.files[file].batch === index + 1).reduce((sum, file) => sum + table.files[file].seconds, 0);
-    assert.ok(load <= WARN_SECONDS, '묶음 ' + (index + 1) + ': 표의 초 합 ' + load);
+    const guess = pairSeconds(listed.filter(file => table.files[file].batch === index + 1).map(file => table.files[file].seconds));
+    assert.ok(guess <= WARN_SECONDS, '묶음 ' + (index + 1) + ': 어림 ' + guess + '초');
   }
 });
 
@@ -437,13 +431,12 @@ test('v5 화면 시험 묶음: 표에 없는 새 시험 파일은 아무것도 �
   // 받은 차례가 달라도, 같은 이름이 두 번 와도 답이 같다 — 잡마다 따로 셈해도 같은 묶음이 나온다.
   const shuffled = ['tests/new-4.test.mjs', 'tests/c.test.mjs', 'tests/new-2.test.mjs', 'tests/a.test.mjs', 'tests/new-1.test.mjs', 'tests/b.test.mjs', 'tests/new-3.test.mjs', 'tests/new-1.test.mjs'];
   assert.deepEqual(planBatches(table, shuffled), many);
-  // 표에 차례(order)를 적으면 그 차례로 돈다. 새 파일은 그 묶음의 맨 뒤다. 차례가 없는 줄은 차례가 있는 줄 뒤에 이름순으로 온다.
-  const ordered = { batches: 1, files: {
-    'tests/a.test.mjs': { batch: 1, order: 3, seconds: 10 }, 'tests/b.test.mjs': { batch: 1, order: 1, seconds: 10 },
-    'tests/c.test.mjs': { batch: 1, order: 2, seconds: 10 }, 'tests/e.test.mjs': { batch: 1, seconds: 10 }, 'tests/d.test.mjs': { batch: 1, seconds: 10 }
-  } };
-  assert.deepEqual(planBatches(ordered, ['tests/a.test.mjs', 'tests/b.test.mjs', 'tests/c.test.mjs', 'tests/d.test.mjs', 'tests/e.test.mjs', 'tests/0-new.test.mjs']).batches,
-    [['tests/b.test.mjs', 'tests/c.test.mjs', 'tests/a.test.mjs', 'tests/d.test.mjs', 'tests/e.test.mjs', 'tests/0-new.test.mjs']]);
+  // 묶음 안은 이름순이다(새 파일도 이름 자리에 선다).
+  assert.deepEqual(planBatches({ batches: 1, files: { 'tests/b.test.mjs': { batch: 1, seconds: 10 }, 'tests/a.test.mjs': { batch: 1, seconds: 10 } } },
+    ['tests/b.test.mjs', 'tests/a.test.mjs', 'tests/0-new.test.mjs']).batches, [['tests/0-new.test.mjs', 'tests/a.test.mjs', 'tests/b.test.mjs']]);
+  // 둘씩 돌릴 때의 어림: 함께 도는 동안은 배수만큼 느리고, 혼자 남으면 제 속도다.
+  assert.equal(PAIR_SLOWDOWN, 1.4, '아래 기대값은 1.4배일 때의 값이다');
+  assert.deepEqual([pairSeconds([]), pairSeconds([100]), pairSeconds([100, 100]), pairSeconds([100, 40]), pairSeconds([50, 50, 100])], [0, 100, 140, 116, 170]);
   // 무게가 같으면 번호가 작은 묶음이다.
   const even = { batches: 3, files: { 'tests/a.test.mjs': { batch: 1, seconds: 40 }, 'tests/b.test.mjs': { batch: 2, seconds: 40 }, 'tests/c.test.mjs': { batch: 3, seconds: 40 } } };
   assert.deepEqual(planBatches(even, [...listed, 'tests/new-1.test.mjs']).batches[0], ['tests/a.test.mjs', 'tests/new-1.test.mjs']);
@@ -451,7 +444,6 @@ test('v5 화면 시험 묶음: 표에 없는 새 시험 파일은 아무것도 �
   assert.throws(() => planBatches({ files: {} }, listed), /묶음 수/);
   assert.throws(() => planBatches({ batches: 3, files: { 'tests/a.test.mjs': { batch: 4, seconds: 1 } } }, listed), /표의 줄/);
   assert.throws(() => planBatches({ batches: 3, files: { 'tests/a.test.mjs': { batch: 1 } } }, listed), /표의 줄/);
-  assert.throws(() => planBatches({ batches: 3, files: { 'tests/a.test.mjs': { batch: 1, order: 0, seconds: 1 } } }, listed), /표의 줄/);
 });
 
 test('v5 화면 시험 묶음: 4분을 넘으면 검사 요약에 알리고, 넘지 않으면 걸린 시간만 적는다. 묶음이 비면 시험 명령 전에 멈춘다', () => {
