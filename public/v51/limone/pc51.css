@@ -37,3 +37,5 @@
 /* 영상 벽: 고르는 칸이 앉을 자리가 없을 만큼 낮으면 재생기를 거두고 그림만 보인다 */
 .wall .canvas.tuning .slot{display:none!important}.wtRow button,.wtBgs button,.wtShapes button{position:relative}.wtBgs button{background:var(--sw)}.wtPal{display:none}.shape.wall.small .wtRow button::after,.wtBgs button::after,.wtShapes button::after{content:"";position:absolute;inset:-4px 0}.wtBgs button::after{inset:-5px}
 .shape.wall.small .wallTune{right:10px}.shape.wall.small .wtBox{box-sizing:border-box;min-width:0!important;max-width:100%}
+/* 움직임을 줄인 설정: 디자인 css 가 모든 것에 0.01ms 바뀜(transition)을 걸어, 다시 그린 뒤 다음 프레임까지 크기를 맞추기 전의 자리가 읽힌다. 달력은 바로 제자리에 놓는다 */
+@media(prefers-reduced-motion:reduce){.calendar,.calendar *,.calendar *::before,.calendar *::after{transition:none!important}}

@@ -113,6 +113,7 @@ const Detail=(()=>{
      const next=fl[c.step%2],old=fl[(c.step+1)%2];next.onload=()=>{if(next.naturalWidth>120){next.classList.add('show');old.classList.remove('show')}};const url='https://i.ytimg.com/vi/'+id+'/hq'+c.step+'.jpg';if(next.src===url)next.onload();else next.src=url}
  },430);
  function show(v){
+   if(v&&!wideMap()&&history.state?.big)v=false;      // 폭 761px 이상에서 [전체 보기]로 연 지도는 기록에 전체 보기(big)로도 남는다. 폭 760px 이하에서는 전처럼 모양의 전체 보기다
    if(open===v)return;open=v;map.hidden=!v;shown=-1;
    // 떼어 둔 쪽지 서랍은 지도 위에서도 쓴다.
    (v?foot:$('seeMore')).append($('memoTray'));
@@ -124,7 +125,8 @@ const Detail=(()=>{
    get open(){return open},get wide(){return wideMap()},show,
    // #3063 M4a-2: 재생기가 앉을 자리 — 둥글게 · 감정별은 지도 옆 작은 칸, 차례로는 가운데 큰 카드 안. 카드를 누르면 가운데 큰 창(소리 켬).
    slot(){if(!open||!now||wideMap())return null;if(kind==='story')return cards.get(now.t.moments[now.at]?.momentKey)?.querySelector('.seatIn')||null;return side.hidden?null:sideSlot},
-     draw(t,at,api){now={t,at,api};if(open)draw(!L||shown<0)},
+     // 폭이 바뀌어 다시 그릴 때: [전체 보기]로 연 지도(기록에 big 과 map 이 함께 있다)는 좁아지면 거두고 다시 넓어지면 편다
+     draw(t,at,api){now={t,at,api};{const whole=!!history.state?.big&&!!history.state.map;if(open&&whole&&!wideMap())show(false);else if(!open&&whole&&api.whole&&wideMap())show(true)}if(open)draw(!L||shown<0)},
    drop(){show(false);now=null;L=null}
  }
 })();

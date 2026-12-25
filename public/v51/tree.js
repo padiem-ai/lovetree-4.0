@@ -669,7 +669,7 @@ const TreePage=(()=>{
    $('seeSays').textContent=live&&!tree.mix?LT.talks(Store.total(tree)):'';
    $('segTrack').dataset.k='';if(!screen.on)drawSeg(0,0);
    drawStrip();drawSide();if(typeof Safe==='object'){Safe.tree(tree);Safe.moment(tree,m)}
-   if(!Memo.carrying)Detail.draw(tree,at,{pick:choose,order:orderWay(),...(Detail.wide&&ownTree()?{cut(i){pick(i,false);void cutMoment()},memo:true,feel}:{cut:null,memo:false}),route:()=>Order51.sort(tree,route()),full,shape:()=>menu(),step:turnBy,seat(){if(popped||!tree)return;const k=screen.on?{t:screen.time,id:screen.clip?.id}:null;if(seat()&&k)roll(k)}});      // #3063 M4a-2: 전체 지도
+   if(!Memo.carrying)Detail.draw(tree,at,{pick:choose,order:orderWay(),...(Detail.wide&&ownTree()?{cut(i){pick(i,false);void cutMoment()},memo:true,feel}:{cut:null,memo:false}),route:()=>Order51.sort(tree,route()),whole:big&&mapped(),full,shape:()=>menu(),step:turnBy,seat(){if(popped||!tree)return;const k=screen.on?{t:screen.time,id:screen.clip?.id}:null;if(seat()&&k)roll(k)}});      // #3063 M4a-2: 전체 지도
     scenes();
     const keepT=screen.on?{t:screen.time,id:screen.clip?.id}:null;painting=true;shape();painting=false;
    if(seat()&&on&&!rolls)roll(keepT);
@@ -1061,7 +1061,7 @@ function commentHeadFor(r){
  }
  function toggleBig(){
    if(big){if(history.state?.big)history.back();else{setBig(false);paint()}return}
-   if(Detail.wide&&mapped())return full(true);      // 폭 761px 이상: 마인드맵의 [전체 보기]는 바로 큰 지도다(디자인 v7.12)
+   if(Detail.wide&&mapped()&&!Detail.open){history.pushState({inside:true,big:true,map:true},'',location.pathname+location.search);setBig(true);Detail.show(true);paint();return}      // 폭 761px 이상: 마인드맵의 [전체 보기]는 바로 큰 지도다(디자인 v7.12). 기록에는 전체 보기(big)로도 남아, 폭 760px 이하와 새로 고침에서는 전과 같다
    history.pushState({inside:true,big:true},'',location.pathname+location.search);setBig(true);paint()
  }
  function choose(i){if(!Memo.carrying){if(hush&&!screen.on)hush=false;pick(i)}}
