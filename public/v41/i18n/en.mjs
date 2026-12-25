@@ -52,6 +52,7 @@ export default {
   'emotion.errorChars': 'This emotion has characters that cannot be used.',
   'emotion.errorDup': 'That emotion already exists.',
   'emotion.saveFailed': 'Could not save the emotion.',
+  'emotion.unpicked': 'Not chosen yet',
   'emotion.cannotSave': 'Emotions cannot be saved right now.',
   'momentForm.titleEdit': 'Edit moment',
   'momentForm.eyebrowEdit': 'My moments',

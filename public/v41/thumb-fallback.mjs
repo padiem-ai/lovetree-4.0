@@ -25,7 +25,7 @@ const PRIVATE_PHOTO_PATH = /^\/api\/media\/[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-
 const EMOTION_TONES = { 설렘: 1, 그리움: 2, 위로: 3, 벅참: 4, 고마움: 5, 즐거움: 6 };
 
 const trimText = (value) => (typeof value === 'string' ? value.trim() : '');
-const emotionDisplay = (value) => { const text = trimText(value); return text ? t(text) : ''; };
+const emotionDisplay = (value) => { const text = trimText(value); return t(text || 'emotion.unpicked'); };
 // A-15: 글자 막기 정본(html-escape.mjs) 한 벌 — 쓰던 이름은 그대로 다시 내보낸다.
 import { escapeHtml } from './html-escape.mjs';
 export { escapeHtml };
@@ -415,7 +415,7 @@ export function fallbackCardData(moment, { writable = false, videoUnavailable = 
   const mine = userTitleText(moment);
   const video = trimText(moment?.mediaMetadata?.title);
   const channel = trimText(moment?.mediaMetadata?.channel || moment?.mediaMetadata?.authorName);
-  const rawEmotion = trimText(moment?.emotion) || '설렘';
+  const rawEmotion = trimText(moment?.emotion);
   const tone = emotionToneOf(rawEmotion);
   const emotion = emotionDisplay(rawEmotion);
   const date = formatDisplayDate(moment?.date || moment?.createdAt || '', dateStyle);

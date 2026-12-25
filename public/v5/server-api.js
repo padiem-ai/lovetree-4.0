@@ -460,7 +460,8 @@ async function http(path,{method='GET',body,retry=true,headers={},silent=false}=
  function urlTitle(url){try{const host=new URL(url).hostname.replace(/^www\./,'');if(host==='youtube.com'||host.endsWith('.youtube.com')||host==='youtu.be')return '유튜브 영상';if(host==='vimeo.com')return '비메오 영상';if(host==='tiktok.com'||host.endsWith('.tiktok.com'))return '틱톡 영상';return host?host+'에서 간직한 순간':''}catch{return ''}}
  function emotionOf(m,base,oldShape){
   const shape=typeof m?.shape==='string'?m.shape.trim():'';
-  if(!shape)return base?.emotion??'';
+  // #3209: 5.1 에서 고른 느낌을 풀면 그 느낌에서 옮겨 적은 감정도 푼다. 4.1 에서 따로 고른 감정은 둔다.
+  if(!shape)return oldShape&&base?.emotion===(FEEL_EMOTION[oldShape]||oldShape)?'':base?.emotion??'';
   // 4.1 에서 사람이 고른 감정은 5.1 에서 느낌을 바꾸지 않은 저장(이름·차례·메모 등)에서 그대로 둔다.
   if(base&&shape===oldShape&&typeof base.emotion==='string')return base.emotion;
   const mapped=FEEL_EMOTION[shape]||shape;
@@ -487,12 +488,21 @@ async function http(path,{method='GET',body,retry=true,headers={},silent=false}=
   return {kind:'link',url:raw,openUrl,site:host};
  }
  function posterOf(m,publicView=false){const src=typeof m?.mediaMetadata?.thumbnail==='string'?m.mediaMetadata.thumbnail.trim():'';if(!src)return '';if(publicView){try{if(new URL(src,'https://lovetree.invalid').pathname.startsWith('/api/media/'))return ''}catch{return ''}}return /^https?:\/\//i.test(src)||src.startsWith('/api/media/')?src:''}
+ // #3209: 유튜브 제목은 100자까지다. 순간 제목은 80자까지라 줄여 저장했으면 온전한 영상 제목으로 보여, 심거나 옮겨 담을 때 제목이 잘리지 않는다.
+ const TITLE_MOST=()=>FIVE_ONE()?100:64;
+ function seenTitle(m,yt){
+  const own=ownTitle(m),film=String(m.mediaMetadata?.title||'').trim(),short=/^(.{40,})…$/s.exec(own)?.[1].trimEnd();
+  const full=FIVE_ONE()&&yt&&short&&film.startsWith(short)?film:own||film||(AUTO_TITLE.test(String(m.title||'').trim())?'':m.title);
+  return cut(full,yt?TITLE_MOST():64)
+ }
+ // 4.1 규칙은 순간 제목 80자, 영상 제목 240자까지 받는다. 넘을 때만 말줄임표를 붙여 맞춘다.
+ function fitTitle(v,most){const t=String(v||'').replace(/\s+/g,' ').trim();if(t.length<=most)return t;let out='';for(const c of t){if(out.length+c.length>=most)break;out+=c}return out+'…'}
  function toV5Moment(m,e={},publicView=false){
   const yt=videoOf(m);
   const tail={out:!!e.out,note:cut(m.note,NOTE_MOST),memo:cut(e.memo,MEMO_MOST),
    keywords:Array.isArray(m.keywords)?m.keywords.filter(x=>typeof x==='string').slice(0,12):[],
    shape:typeof e.shape==='string'&&e.shape?e.shape:'',vertical:typeof e.vertical==='boolean'?e.vertical:(m.mediaMetadata?.vertical===true||/\/shorts\//.test(m.url||'')),
-   videoTitle:cut(ownTitle(m)||m.mediaMetadata?.title||(AUTO_TITLE.test(String(m.title||'').trim())?'':m.title),64),liked:!!e.liked,
+   videoTitle:seenTitle(m,yt),liked:!!e.liked,
    // #3000 묶음 C: 쪽지 줄별 시각 · 사람 · 연도 · 담은 날
    ticks:Array.isArray(e.ticks)?e.ticks:[],...(Array.isArray(e.people)?{people:e.people}:{}),...(Number.isInteger(e.year)?{year:e.year}:{}),...(Number.isFinite(e.at)?{at:e.at}:{}),...(putOf(m,e)?{put:putOf(m,e)}:{})};
   if(!yt){
@@ -627,14 +637,14 @@ async function http(path,{method='GET',body,retry=true,headers={},silent=false}=
    const oldShape=typeof em[m.momentKey]?.shape==='string'?em[m.momentKey].shape.trim():'';
    const rec={...(base||{}),id:m.momentKey,url,
     // #3115: 새 순간의 제목에 한마디를 넣지 않는다 — 영상 제목이 비면 주소에서 만든 자동 제목을 쓴다.
-    title:same&&base?base.title:((tik?tikTitle(m):m.videoTitle)||urlTitle(url)),
+    title:same&&base?base.title:(fitTitle(tik?tikTitle(m):m.videoTitle,80)||urlTitle(url)),
     note:base&&cut(base.note,NOTE_MOST)===cut(m.note,NOTE_MOST)?base.note:cut(m.note,NOTE_MOST),
     emotion:emotionOf(m,base,oldShape),date:base?.date||today,relation:base?.relation??'',
     links:(base?.links||[]).filter(x=>keep.has(x)),createdAt:base?.createdAt||clock,
     parentId};
    if(!same){delete rec.platform;delete rec.videoId;delete rec.mediaMetadata}
    // 같은 영상인데 영상 정보가 없으면 순간 제목으로 새로 만들지 않는다.
-   if(!rec.mediaMetadata&&(m.videoTitle||m.vertical)&&(!base||!same))rec.mediaMetadata={title:m.videoTitle||'',...(m.vertical?{vertical:true}:{})};
+   if(!rec.mediaMetadata&&(m.videoTitle||m.vertical)&&(!base||!same))rec.mediaMetadata={title:fitTitle(m.videoTitle,240),...(m.vertical?{vertical:true}:{})};
    // #791 새로 담은 틱톡은 4.1 의 tiktokSaveFields 와 같은 칸으로 남긴다.
    if(tik){
     if(m.videoId)Object.assign(rec,{platform:'tiktok',videoId:m.videoId});
@@ -802,7 +812,7 @@ async function http(path,{method='GET',body,retry=true,headers={},silent=false}=
     const tree=trees.get(it.shareId);
     if(!tree.moments.some(m=>m.momentKey===String(it.id))){
      const keywords=Array.isArray(it.keywords)?it.keywords.filter(x=>typeof x==='string').slice(0,12):[];
-     if(videoId){tree.moments.push({momentKey:String(it.id),id:videoId,start,hit:start,end,whole,out:false,note:cut(it.note,160),memo:'',shape:'',vertical:!FIVE_ONE()||tallOf(it),videoTitle:cut(it.title,64),comments:0,likes:0,liked:false,keywords,...(FIVE_ONE()?{at:Date.parse(it.createdAt||'')||0}:{})});continue}
+     if(videoId){tree.moments.push({momentKey:String(it.id),id:videoId,start,hit:start,end,whole,out:false,note:cut(it.note,160),memo:'',shape:'',vertical:!FIVE_ONE()||tallOf(it),videoTitle:cut(it.title,TITLE_MOST()),comments:0,likes:0,liked:false,keywords,...(FIVE_ONE()?{at:Date.parse(it.createdAt||'')||0}:{})});continue}
      // #3115: 공개 목록에 유튜브가 아닌 순간이 오면 종류·주소·그림을 그대로 살려 카드에 싣는다(주소가 비면 글 순간으로).
      const raw=typeof it.url==='string'?it.url.trim():'';
      const safe=raw&&/^https?:\/\//i.test(raw)&&new URL(raw,'https://lovetree.invalid').pathname.startsWith('/api/media/')===false?raw:'';
@@ -938,6 +948,8 @@ async function http(path,{method='GET',body,retry=true,headers={},silent=false}=
   await ready();
   const shareId=await shareFor(p.treeKey);
   const on=p.on===true;
+  // #3209: 공개 주소 목록을 못 읽었으면 나만 보기 트리인지 알 수 없다. 기기에만 남기지 않고 실패로 알려 화면이 되돌리게 한다.
+  if(!shareId&&!shares&&FIVE_ONE()&&(doc?.trees||[]).some(t=>t.id===p.treeKey))throw fail(503);
   // #2950: 나만 보기 트리(공개 주소 없음)에서 누른 마음은 4.1 반응 저장소에 넣을 수 없다 — 이 기기에 '내 마음'으로 남긴다.
   if(!shareId){
    const tree=(doc?.trees||[]).find(t=>t.id===p.treeKey);
@@ -1210,8 +1222,9 @@ async function http(path,{method='GET',body,retry=true,headers={},silent=false}=
   }
   return out;
  }
- async function newsUnread(){
+ async function newsUnread(q={}){
   if(!me)return 0;
+  if(q.v51){const got=await http('/api/community/my-news/unread-count?kinds=1');return {total:Number(got?.unreadCount)||0,kinds:got?.kinds||null}}      // #3213 5.1 만 종류별로 묻고, 못 읽으면 0 이라 하지 않고 던진다
   try{const got=await http('/api/community/my-news/unread-count');return Number.isFinite(got?.unreadCount)?got.unreadCount:0}catch{return 0}
  }
  // 가져가기: 남의 공개 트리를 4.1 방문 화면과 같은 저장 길로 내 워크스페이스에 담는다.
@@ -1269,7 +1282,7 @@ async function http(path,{method='GET',body,retry=true,headers={},silent=false}=
    if(method==='savePlay')return await savePlay(p);
    if(method==='plays')return await plays(p);
    if(method==='news')return await news(p);
-   if(method==='newsUnread')return await newsUnread();
+   if(method==='newsUnread')return await newsUnread(p);
    if(method==='take')return await take(p);
   if(method==='lovees')return await loveesList();
   if(method==='person')return await personPage(p);
@@ -1534,7 +1547,7 @@ async function http(path,{method='GET',body,retry=true,headers={},silent=false}=
   const got=await http('/api/v5/country-consent',{method:'PUT',body:{on:on===true}});
   return got?.on===true;
  }
- // 닮은 러비 매칭: 참여 동의와 매칭에 쓸 내 공개 트리 번호 목록. 계산·결과는 아직 없다.
+ // 닮은 러비 매칭: 참여 동의와 매칭에 쓸 내 공개 트리 번호 목록. 견준 결과는 kin 이 읽는다.
  async function matchPrefs(){
   await ready();
   const got=await http('/api/v5/match-prefs');
@@ -1548,6 +1561,12 @@ async function http(path,{method='GET',body,retry=true,headers={},silent=false}=
   if(src.treeIds!==undefined)body.treeIds=Array.isArray(src.treeIds)?src.treeIds.map(String):src.treeIds;
   const got=await http('/api/v5/match-prefs',{method:'PUT',body});
   return {matchOn:got?.matchOn===true,treeIds:Array.isArray(got?.treeIds)?got.treeIds.filter(x=>typeof x==='string'):[]};
+ }
+ // #3213 닮은 러비(5.1): 참여를 켠 러비끼리 겹친 초. 서버가 센 것만 받는다.
+ async function kin(){
+  await ready();
+  const got=await http('/api/v5/kin');
+  return {on:got?.on===true,trees:Number(got?.trees)||0,people:(Array.isArray(got?.people)?got.people:[]).filter(p=>p&&typeof p.handle==='string'&&Array.isArray(p.moments)&&p.moments.length)};
  }
  // 로그인하고 돌아왔을 때, 떠나기 전 자리(이 탭에 적어 둔 것)를 한 번만 돌려준다.
  function back(){try{const v=sessionStorage.getItem(NEXT_KEY);sessionStorage.removeItem(NEXT_KEY);return v&&(v.startsWith('/v5/')||v.startsWith('/v51/'))?v:''}catch{return ''}}
@@ -1792,6 +1811,6 @@ async function http(path,{method='GET',body,retry=true,headers={},silent=false}=
   savePlayFull,playCounts,countPlay,room,roomPeek,shareState,saveShareState,shareTree,shareOf,savePlayVisibility,revokeShare,listMyShares,treeVisibilityAll,getTreeVisibility,setTreeVisibility,
 discoverList,discoverRead,discoverCreate,discoverUpdate,discoverRemove,discoverReact,handleInfo,setHandle,
   discoveries,discovery,saveDiscovery,removeDiscovery,reactDiscovery,discoveryCountries,
-  cups,cup,saveCup,removeCup,playCup,countryConsent,saveCountryConsent,matchPrefs,saveMatchPrefs,
+  cups,cup,saveCup,removeCup,playCup,countryConsent,saveCountryConsent,matchPrefs,saveMatchPrefs,kin,
   myCountry,saveMyCountry,matchTrees,playlists,changePlaylists,records,tidy});
 })();

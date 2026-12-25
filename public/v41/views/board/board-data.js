@@ -105,7 +105,7 @@ function boardPayload() {
         links: relatedOf(m.id),
         title: m.title,
         note: m.memo || '',
-        emotion: m.emotion || '설렘',
+        emotion: m.emotion || '',
         date: domainDateText(m.date),
         url: m.url || '',
         ...(m.mediaMetadata ? { mediaMetadata: m.mediaMetadata } : {}),

@@ -23,7 +23,7 @@ const EXPECTED = new Map([
   ['/api/community/ranks', 'community'], ['/api/community/person-fans', 'community'],
   // #2824 A: 둘러보기 사람 목록도 커뮤니티 핸들러가 받는다.
   ['/api/community/people', 'community'],
-  ['/api/community/me/favorites', 'community'], ['/api/community/me/follows', 'community'], ['/api/community/me/moments', 'community'], ['/api/community/me/public-trees', 'community'], ['/api/community/me/ai-reactions', 'community'], ['/api/community/admin/reports', 'community'], ['/api/community/admin/ai-reviews', 'community'],
+  ['/api/community/me/favorites', 'community'], ['/api/community/me/follows', 'community'], ['/api/community/me/acts', 'community'], ['/api/community/me/acts/liked', 'community'], ['/api/community/me/acts/said', 'community'], ['/api/community/me/planted', 'community'], ['/api/community/me/moments', 'community'], ['/api/community/me/public-trees', 'community'], ['/api/community/me/ai-reactions', 'community'], ['/api/community/admin/reports', 'community'], ['/api/community/admin/ai-reviews', 'community'],
   // #2351 3단계 보완: 제재 탭 목록·내 제재 보기·이의 신청도 커뮤니티 핸들러가 받는다.
   ['/api/community/admin/sanctions', 'community'], ['/api/community/me/sanction', 'community'], ['/api/community/me/sanction/appeal', 'community'],
   // #2824 C: 내 프로필(한마디·대표 트리)도 커뮤니티 핸들러가 받는다.
@@ -46,7 +46,7 @@ const EXPECTED = new Map([
   ['/api/v5/play-counts', 'v5Count'], ['/api/v5/rooms', 'v5Room'], ['/api/v5/share-state', 'v5ShareState'],
   // #3021: 러브트리 5 발견 게시물·나라 집계, 취향 월드컵 작품, 계정별 동의(나라 공개·닮은 러비 매칭).
   ['/api/v5/discoveries', 'v5Discovery'], ['/api/v5/discoveries/countries', 'v5Discovery'], ['/api/v5/cups', 'v5Cup'],
-  ['/api/v5/country-consent', 'v5Consent'], ['/api/v5/match-prefs', 'v5Consent'],
+  ['/api/v5/country-consent', 'v5Consent'], ['/api/v5/match-prefs', 'v5Consent'], ['/api/v5/kin', 'v5Consent'],
   ['/api/agreement', 'agreement'],
   // #3063: 이야기책 보내기·목록.
   ['/api/v5/story-books', 'v5Story'],

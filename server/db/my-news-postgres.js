@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import {blockedPairSql, suspendedOwnerSql, visibleSocialShareSql} from './social-visibility-sql.js';
+import {blockedPairSql, pendingDeletionOwnerSql, suspendedOwnerSql, visibleSocialShareSql} from './social-visibility-sql.js';
 import { ROLE_AI_CUSTOMER, ROLE_TESTER } from '../admin-roles.js';
 import { anyHidden, normalizeHideAi } from '../ai-reaction-settings.js';
 
@@ -74,6 +74,9 @@ const NEWS_FILTER_BASE = `
    AND NOT ${blockedPairSql('$1','$2','n.actor')}
    -- #2351 3단계(대표 결정 12-10): 정지·영구 정지·강제 탈퇴 중인 회원이 남긴 ♡·댓글·담기는 소식에도 세지 않는다(풀리면 다시 보인다).
    AND NOT ${suspendedOwnerSql('$1', 'n.actor')}
+   -- #3135: 탈퇴 대기(30일 복구 기간)인 회원이 남긴 것도 같다. 행은 그대로라 취소하면 다시 보인다.
+   -- 줄·안 읽은 수·트리별 수가 이 조건을 함께 쓴다. 탈퇴 대기 표는 아래 공개 판정(visibleSocialShareSql)이 이미 읽는다.
+   AND NOT ${pendingDeletionOwnerSql('$1', 'n.actor')}
    AND (
      -- #2840: 팔로우 줄은 공유 행이 없다 — 내(팔로우 받은 사람)가 대상이고, 끊으면 행이 사라진다.
      (n.kind = 'follow' AND n.target_kind = 'member' AND n.share_id = '' AND n.moment_id = '' AND n.followee_id = $2)
@@ -140,17 +143,17 @@ SELECT s.tree_id, CASE WHEN n.kind IN ('comment','reply') THEN 'comment' ELSE n.
    AND ($3::jsonb IS NULL OR ($3::jsonb ->> s.tree_id) IS NULL OR n.created_at > (($3::jsonb ->> s.tree_id)::timestamptz))
   GROUP BY 1, 2`;
 }
-function unreadSql(hideAi) {
+function unreadSql(hideAi, byKind = false) {
   return `
 WITH news AS (${NEWS_SOURCES})
-SELECT count(*)::int AS unread_count
-  FROM (SELECT 1
+SELECT ${byKind ? 'lines.kind, ' : ''}count(*)::int AS unread_count
+  FROM (SELECT ${byKind ? 'n.kind' : '1'}
           FROM news n
           ${NEWS_FILTER_BASE}${newsFilterAi(hideAi)}
            AND ($3::timestamptz IS NULL OR n.created_at > $3::timestamptz)
          -- #2840: 팔로우는 사람마다 한 줄이므로 안 읽은 수에서도 팔로워별로 센다.
          GROUP BY (n.created_at AT TIME ZONE 'Asia/Seoul')::date, n.kind, n.target_kind, n.share_id, n.moment_id,
-                  CASE WHEN n.kind = 'follow' THEN n.actor ELSE '' END) lines`;
+                  CASE WHEN n.kind = 'follow' THEN n.actor ELSE '' END) lines${byKind ? ' GROUP BY lines.kind' : ''}`;
 }
 
 export function createMyNewsRepo(base, pool) {
@@ -184,6 +187,11 @@ export function createMyNewsRepo(base, pool) {
     async unreadNewsCount({productId, subjectId, after = null, targets, hideAi = false}) {
       const {rows} = await pool.query(unreadSql(hideAi), [productId, subjectId, after, JSON.stringify(targets)]);
       return Number(rows[0]?.unread_count || 0);
+    },
+    // #3213: 같은 줄을 종류별로 센다 — {heart:2, comment:1}. 더하면 unreadNewsCount 와 같다.
+    async unreadNewsByKind({productId, subjectId, after = null, targets, hideAi = false}) {
+      const {rows} = await pool.query(unreadSql(hideAi, true), [productId, subjectId, after, JSON.stringify(targets)]);
+      return Object.fromEntries(rows.map(row => [row.kind, Number(row.unread_count || 0)]));
     },
     // #2711: 트리별 새 반응 사건 수 — {treeId:{heart,comment,favorite}}. 남의 트리에서 내 댓글에 달린 답글(reply)은 내 책이 아니므로 빼고, 내 책의 답글은 댓글로 센다.
     async treeNewsCounts({productId, subjectId, afterByTree = null, targets, hideAi = false}) {

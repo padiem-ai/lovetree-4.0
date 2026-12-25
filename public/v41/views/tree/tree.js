@@ -10,7 +10,7 @@ import { MSG, isShellMessage } from '/v41/frame-messages.mjs';
 import {readTitleDisplay,normalizeTitleDisplay} from '/v41/book-usability.mjs';
 import {displayMoment} from '/v41/moment-display.mjs';
 import { registerView, createView, frameContext } from '../view-registry.mjs';
-const emotionText = value => { const text = String(value ?? '').trim(); return text ? t(text) : ''; };
+const emotionText = value => { const text = String(value ?? '').trim(); return t(text || 'emotion.unpicked'); };
 
 // #1375 1단계: 여기부터 mountTreeDefault 끝까지가 트리 화면의 기본 보기(나무)다 — 지금 화면 그대로.
 // 파일 끝에서 공용 한 곳(view-registry)에 등록하고 골라 붙인다. 다른 보기는 ctx(순간·트리 데이터와 공용 동작)만 받는다(docs/view-contract.md).

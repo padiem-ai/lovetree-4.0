@@ -221,7 +221,7 @@ function finish(r,result,at=r.big??r.at){
  if(r.lost||!e||reduced())return record(r,result,at);
  $$('.answers button').forEach(b=>b.disabled=true);mood(e,keeper(r.id).idx,'joy');const mark=scene;setTimeout(()=>{if(scene===mark)record(r,result,at)},640)
 }
-const KEPT=['quiz','lands','n','top','most','mine','of','order','wins','met','with','rows'];
+const KEPT=['quiz','lands','n','top','most','mine','of','order','wins','met','rows'];      // 닮은 러비의 상대 별명(with)은 남기지 않는다
 // 끝난 판은 심기 전의 트리가 된다.
 // stay: 화면은 그대로 두고 기록만 남긴다(뭐야, 이 사람? 의 [나도 빠졌어]).
 function record(r,result,at=r.big??r.at,stay=false){
@@ -387,7 +387,7 @@ function newRound(id,{g,incoming,own}){
  if(id==='past')return kinds.past(r);
  if(id==='person'){if(rows.length<2)return LT.toast(T('noSavedMoments'));r.rows=rows.slice(0,rows.length-rows.length%2);return renderRound(r)}
  if(id==='faces')return facesPlay(r);
- if(id==='kin')return kinPlay(r);
+ if(id==='kin')return void kinds.kin(r);
 }
 // ---------- #3021 발견 게시물: 뭐야, 이 사람? / 뭐야, 이거? ----------
 // 올리기(공개 범위 고르기 · 공개로 올릴 때 공개 아이디가 없으면 4.x 공개 아이디 만들기로 먼저) · 보기 · 반응(나도 빠졌어·저장) · 다음 발견.
@@ -497,14 +497,6 @@ async function facesPlay(r){
 }
 // 취향 닮은 러비 찾기 — 매칭 계산은 아직 없다. 지어낸 샘플 매칭(내 판을 겹쳐 보여 주는 것)은 운영에서 끈다.
 // #3021 7번: '준비 중' 안내와 동의 설정(계정 설정)으로 가는 길만 둔다.
-function kinPlay(r){
- now=r;modal.style.setProperty('--tone',r.g.color);
- pop('<h2 id="dialogTitle">'+esc(titleOf(r.g))+'</h2><button class="chip howTo" aria-label="'+esc(T('howTo'))+'">?</button>'
-  +'<p class="faceSay kinSoon">'+esc(T('kinComingSoon'))+'</p><p class="kinHint">'+esc(T('kinConsentHint'))+'</p>'+ruleLine(r,'')
-  +'<div class="answers"><button class="main" id="kinConsentGo">'+esc(T('kinGoConsent'))+'</button></div>','round');
- bindGuide(r.id);autoGuide(r.id,r);
- $('#kinConsentGo').onclick=()=>{shut();if(typeof LT.me==='function')LT.me({focus:'match'})};
-}
 
 // ---------- 멈춰 봐 ----------
 // 영상이 흐르는 동안 [여기] 한 번. 내 빛 → 친구 빛 → 몇 초 차이인지 → 친구의 앞뒤 7초.
