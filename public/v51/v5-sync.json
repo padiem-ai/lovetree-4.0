@@ -80,6 +80,8 @@
   "limone/pc51.css": "v51-only",
   "limone/packs-data.mjs": "v51-only",
   "limone/packs-index.mjs": "v51-only",
+  "limone/make51.css": "v51-only",
+  "limone/make51.js": "v51-only",
   "limone/packs.js": "v51-only",
   "limone/packs51.css": "v51-only",
   "limone/pals51.js": "v51-only",
