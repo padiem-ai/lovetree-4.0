@@ -15,6 +15,8 @@ import {createTogether,createTurns} from './together.js';
 import {HANDLE_PATTERN,RESERVED_HANDLES,normalizeHandle} from './handles.js';
 import {refreshStageIndex} from './stage-index-refresh.js';
 import {sameMomentResult,sameMomentTrees} from './same-moment-service.js';
+import {createPersonFans} from './person-fans.js';
+import {personTest} from './v5-person-names.js';
 import {createSocialAccess} from './social-access.js';
 import {isHiddenShare} from './hidden-share.js';
 import {hiddenMomentIds,hiddenMomentIdsForTrees} from './hidden-moments.js';
@@ -750,6 +752,41 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
   items.sort((a,b)=>b.followers-a.followers||b.trees-a.trees||rankText(a.handle,b.handle));
   return {items:items.slice(0,RANK_LIMIT)};
  }
+ // #3213: 한 사람을 담은 다른 러비들. 누가 몇 등인지가 아니라 수의 모음(큰 것부터)만 주고, 별명은 가장 많이 담은 넷에만 붙인다.
+ // 내 순간의 수는 받지 않는다. 내 것은 공개한 순간이 받은 마음과 팔로워 수만 나에게 알려 준다.
+ // 마음 수와 팔로워 수는 누가 보아도 같은 전체 셈이라 1분 동안 함께 쓴다(볼 수 있는 트리인지는 물을 때마다 새로 고른다).
+ const fans=createPersonFans(),counts=new Map();
+ function counted(name,read){
+  const had=counts.get(name),at=now();
+  if(had&&at-had.at<60_000&&at>=had.at)return had.rows;
+  const rows=read();counts.set(name,{at,rows});
+  rows.catch(()=>{if(counts.get(name)?.rows===rows)counts.delete(name);});
+  return rows;
+ }
+ async function rankPersonFans({viewerSubjectId,person}){
+  const test=personTest(person);
+  if(!test)throw new ApiError(404,'person_not_found','사람을 찾을 수 없어요.');
+  const [scope,own]=await Promise.all([publicScope({viewerSubjectId}),publicScope({ownerSubjectId:viewerSubjectId})]);
+  const away=new Set(scope.shares.flatMap(share=>share.viewerHiddenOwnerItems||[]).map(item=>String(item).toLowerCase()));
+  const shares=(await rankShares(scope,viewerSubjectId)).filter(share=>!share.viewerHiddenTree&&!share.viewerHiddenOwner);
+  const [trees,handles,mine,heartRows,followRows]=await Promise.all([scope.trees(),scope.handles(),own.trees(),
+   counted('hearts',()=>communityRepo.rankMomentHearts({productId,...rankBounds('all')})),counted('follows',()=>communityRepo.rankFollowCounts({productId,...rankBounds('all')}))]);
+  const hearts=new Map(heartRows.map(row=>[row.shareId+'\0'+row.momentId,row.hearts])),follows=new Map(followRows.map(row=>[row.subjectId,row.followers])),byOwner=new Map(),at=now();
+  for(const share of shares){
+   const handle=handles.get(share.subjectId)||'';
+   if(!handle||away.has(handle.toLowerCase()))continue;
+   if(!byOwner.has(share.subjectId))byOwner.set(share.subjectId,{handle,list:[]});
+   byOwner.get(share.subjectId).list.push({share,entry:trees.get(publicTreeKey(share))});
+  }
+  const rows=[];
+  for(const [subjectId,{handle,list}] of byOwner){const got=fans.sum(list,person,test,hearts,at);if(got)rows.push({handle,...got,fans:follows.get(subjectId)||0});}
+  // 둘이 모이기 전에는 수를 주지 않는다(한 사람의 수가 그대로 드러난다).
+  if(rows.length<2)return {others:rows.length,rows:null,me:null,top:[]};
+  const me=fans.sum(own.shares.filter(share=>share.subjectId===viewerSubjectId).map(share=>({share,entry:mine.get(publicTreeKey(share))})),person,test,hearts,at);
+  return {others:rows.length,rows:Object.fromEntries(['days','grow','n','notes','likes','fans'].map(key=>[key,rows.map(row=>row[key]).filter(value=>key!=='grow'||value>0).sort((a,b)=>b-a)])),
+   me:{likes:me?.likes||0,fans:follows.get(viewerSubjectId)||0},
+   top:rows.sort((a,b)=>b.n-a.n||rankText(a.handle,b.handle)).slice(0,4).map(({handle,n})=>({handle,n}))};
+ }
  const memoShareIds=async subjectId=>typeof shareStateRepo?.memoShareIds==='function'?shareStateRepo.memoShareIds({productId,subjectId}):new Set();
  const service={
   rankTimings,
@@ -766,6 +803,8 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    if(kind==='trees')return rankTrees({viewerSubjectId,span});
    return rankLovees({viewerSubjectId,span});
   },
+  // #3213: 5.1 기록 창 — 한 사람을 담은 러비들. 로그인한 사람이 자기 창에서만 묻는다.
+  async personFans({viewerSubjectId,person}={}){return rankPersonFans({viewerSubjectId,person});},
   async momentStage({viewerSubjectId,shareId,momentId}){
    return publicStage(await stageVoteRepo.resolveMoment({productId,viewerSubjectId,shareId,momentId}));
   },
@@ -2518,6 +2557,7 @@ export function createCommunityHandler({authenticate,service,productId,rateLimit
   if(path==='/api/public/moments'&&method==='GET'){const who=await principal(request,false);await publicRead(who,request,'public-moments');return {status:200,body:await service.moments({limit:query.get('limit')||MOMENT_FEED_LIMIT,exclude:String(query.get('exclude')||'').split(',').map(x=>x.trim()).filter(Boolean),tag:String(query.get('tag')||''),viewerSubjectId:who?.subjectId||null,shareId:query.get('shareId'),ownerHandle:query.get('owner'),followOnly:query.get('scope')==='follow',orientation:query.get('orientation')||'portrait',region:query.get('region')||''}),headers:NO_STORE};}
   // #3063: 공개 순위 — 순간 마음·트리 표·러비 팔로워. 공개 읽기와 같은 한도·로그인 없이 읽기.
   if(path==='/api/community/ranks'&&method==='GET'){const who=await principal(request,false);await publicRead(who,request,'community-ranks');return {status:200,body:await service.ranks({viewerSubjectId:who?.subjectId??null,kind:String(query.get('kind')||'moments'),span:String(query.get('span')||'all')}),headers:NO_STORE};}
+  if(path==='/api/community/person-fans'&&method==='GET'){const who=await principal(request);await publicRead(who,request,'community-person-fans');return {status:200,body:await service.personFans({viewerSubjectId:who.subjectId,person:String(query.get('person')||'').slice(0,40)}),headers:NO_STORE};}
   if(path==='/api/community/stats'&&method==='GET'){const who=await principal(request,false);await publicRead(who,request,'community-stats');return {status:200,body:await service.discoverTotals(),headers:{...NO_STORE,'cache-control':'public, max-age=60'}};}
   if(path==='/api/community/shares'&&method==='GET'){const who=await principal(request,false);await publicRead(who,request,'community-shares');const body=await service.discover({query:query.get('q')||'',emotion:query.get('emotion')||'',artistGroup:query.get('artist')||'',cursor:query.get('cursor')||'',limit:query.get('limit')||12,viewerSubjectId:who?.subjectId||null,sort:query.get('sort')||'latest',ownerHandle:query.get('owner')||'',followOnly:query.get('scope')==='follow',view:query.get('view'),viewBundle:query.get('viewBundle')==='1',region:query.get('region')||''});
    // #2407 3단계: 검색은 q가 있을 때만, 결과 없음은 커서 없는 첫 페이지의 빈 목록에서만 센다.

@@ -80,6 +80,8 @@ const Pool=(()=>{
    const got=await ask('/api/community/ranks?kind='+encodeURIComponent(kind)+'&span='+encodeURIComponent(span))
    return Array.isArray(got?.items)?got.items:[]
  }
+ // #3213 한 사람을 담은 다른 러비들(기록 창). 보내는 것은 이름 책의 번호 하나뿐이다. 서버가 공개한 순간만 세고, 화면은 1분 동안 다시 묻지 않는다.
+ const fans=person=>live()?ask('/api/community/person-fans?person='+encodeURIComponent(person)):Promise.resolve(null);
  const feed=q=>live()?ask('/api/public/moments?orientation=all&'+q).then(got=>group(got?.items)):Promise.resolve([]);
  const whole=async key=>live()?group((await ask('/api/public/moments?orientation=all&limit=30&shareId='+encodeURIComponent(key),()=>ServerApi.treeMoments(key,{limit:30,orientation:'all'})))?.items).find(t=>t.key===key)||null:null;
  async function inLand(land){const l=await feed('limit=30&region='+encodeURIComponent(land.toLowerCase()));await each(l,t=>hearts(t).catch(()=>t));return l}
@@ -105,5 +107,5 @@ const Pool=(()=>{
  let stars=new Set();
  async function favorites(){if(!live()||!Store.nick)return stars=new Set();const got=await send('/api/community/me/favorites');return stars=new Set((Array.isArray(got?.shareIds)?got.shareIds:[]).filter(x=>SHARE.test(x)))}
  async function star(key,on){await send('/api/community/shares/'+encodeURIComponent(key)+'/favorite',on?'PUT':'DELETE');on?stars.add(key):stars.delete(key);held.clear()}
- return {shares,lands,hearts,each,whole,inLand,byOwner,loved,ranks,people,favorites,star,starred:key=>stars.has(key),get stars(){return [...stars]},live}
+ return {shares,lands,hearts,each,whole,inLand,byOwner,loved,ranks,fans,people,favorites,star,starred:key=>stars.has(key),get stars(){return [...stars]},live}
 })();
