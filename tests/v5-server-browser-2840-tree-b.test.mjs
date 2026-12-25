@@ -185,7 +185,7 @@ test('#3063 v51 배치 2: 좁은 트리 — 댓글 칸 120px 이상 · 반복·�
     assert.deepEqual(await items(who.p), ['반복:true:✓', '섞기:false:'], '주인이 아니면 보기 단추만');
     await laySize(who.p, 1280, 900);
     assert.deepEqual(await who.p.evaluate(() => ['seeMenu', 'momentMenu', 'seeLoop', 'seeMix'].map((id) => document.getElementById(id).getClientRects().length > 0)), [true, false, false, false], '넓은 화면은 ⋯ 하나에 모은다');
-    await who.p.locator('#seeMenu').click(); assert.deepEqual(await items(who.p), ['반복:false:', '섞기:false:', '넓게:false:', '영상만:false:', '전체 화면:false:', '이 순간 신고'], '넓은 화면의 ⋯ 에도 주인의 것이 없다'); await who.p.locator('#seeMenu').click();
+    await who.p.locator('#seeMenu').click(); assert.deepEqual(await items(who.p), ['반복:false:', '섞기:false:', '넓게:false:', '영상만:false:', '전체 화면:false:', '이 순간 신고하기'], '넓은 화면의 ⋯ 에도 주인의 것이 없다'); await who.p.locator('#seeMenu').click();
     assert.deepEqual(who.errors, []);
   }
 });
