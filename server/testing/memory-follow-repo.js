@@ -1,5 +1,5 @@
 import { FOLLOW_DAILY_LIMIT, FOLLOW_LIMIT, FOLLOW_LIST_MAX } from '../db/follows-postgres.js';
-import { ROLE_AI_CUSTOMER } from '../admin-roles.js';
+import { ROLE_AI_CUSTOMER, ROLE_TESTER } from '../admin-roles.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -64,11 +64,15 @@ export function createMemoryFollowRepo({ communityRepo, handleRepo, now = () => 
       });
     },
     // #3000 묶음 D: 공개 팔로워 총계 — 사람별로 몇 명이 따르는지(차단한 쌍은 빼고).
+    // #3135: 팔로워 목록과 같은 사람을 센다 — 정지·탈퇴 대기 중인 팔로워, 공개 아이디가 없는 팔로워, 시험 계정은 세지 않는다.
     async countsByFollowee({ productId }) {
       const out = new Map();
       for (const [scope, rows] of byFollower) {
         const [pid, follower] = JSON.parse(scope);
         if (pid !== productId) continue;
+        if (communityRepo?.isPublicSuspendedOwner?.(productId, follower) || communityRepo?.isPendingDeletion?.(productId, follower)) continue;
+        if (!(await handleRepo?.handlesFor?.({ productId, subjectIds: [follower] }))?.get?.(follower)?.handle) continue;
+        if (await communityRepo?.roleFor?.({ productId, subjectId: follower }) === ROLE_TESTER) continue;
         for (const followee of rows.keys()) {
           if (await blocked(productId, follower, followee)) continue;
           out.set(followee, (out.get(followee) || 0) + 1);
@@ -89,8 +93,8 @@ export function createMemoryFollowRepo({ communityRepo, handleRepo, now = () => 
       const items = [];
       for (const [followeeSubjectId, createdAt] of rows) {
         const handle = handles.get(followeeSubjectId)?.handle;
-        // #3135: 탈퇴 대기인 회원은 목록에서 빠진다(PostgreSQL 과 같은 경계).
-        if (communityRepo?.isPendingDeletion?.(productId, followeeSubjectId)) continue;
+        // #3135: 정지·영구 정지·강제 탈퇴 중이거나 탈퇴 대기인 회원은 목록에서 빠진다(PostgreSQL 과 같은 경계).
+        if (communityRepo?.isPublicSuspendedOwner?.(productId, followeeSubjectId) || communityRepo?.isPendingDeletion?.(productId, followeeSubjectId)) continue;
         if (handle && !await blocked(productId, followerSubjectId, followeeSubjectId)) items.push({ handle, createdAt });
       }
       return items.sort((a, b) => compareText(b.createdAt, a.createdAt) || compareText(a.handle, b.handle)).slice(0, FOLLOW_LIST_MAX);

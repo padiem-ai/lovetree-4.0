@@ -14,6 +14,7 @@ import { createMemoryFollowRepo } from '../server/testing/memory-follow-repo.js'
 import { createMemoryTreeVisibilityRepo } from '../server/testing/memory-tree-visibility-repo.js';
 import { assertIsolatedTestDatabase } from '../server/testing/isolated-test-database.js';
 import { publicSanctionHidden } from '../server/member-sanctions.js';
+import { publicFollowers } from '../server/public-followers.js';
 
 const url = process.env.LOVETREE_TEST_DATABASE_URL || '';
 const skip = url ? false : '격리 PostgreSQL 시험 주소 없음';
@@ -28,7 +29,7 @@ const shares = [
   share('blocked'), share('reverse'), share('hidden'), share('private', { publicTree: false }),
   share('off', { discover: false }), share('few', { momentCount: 1 }), share('revoked', { status: 'revoked' })
 ];
-const roles = new Map([['test-actor', 'tester'], ['ai-actor', 'ai_customer']]);
+const roles = new Map([['test-actor', 'tester'], ['ai-actor', 'ai_customer'], ['testfan', 'tester']]);
 const roleFor = async ({ subjectId }) => roles.get(subjectId) ?? null;
 
 test('#3122 공개 숨김 제재 판정은 메모리와 PostgreSQL 저장소에서 같다 — 경고·쓰기 제한·기간 지남·해제는 보이고 정지·영구 정지·탈퇴 처리만 숨긴다', { skip }, async t => {
@@ -728,19 +729,70 @@ test('#3135 탈퇴 대기인 회원이 남에게 남긴 소식 줄 · 팔로우 
   assert.deepEqual(during.counts, before.counts, '마음과 댓글의 수는 그대로다');
 });
 
-test('#3135 탈퇴 대기 표가 아직 없는 구간에서는 그 조건만 빼고 팔로우 목록을 전처럼 읽는다', async () => {
-  // 탈퇴 대기 표를 읽는 질의만 실패하는 DB. 팔로우 목록은 지금까지 이 표를 읽지 않았다(내 소식은 공개 판정에서 이미 읽는다).
-  const asked = [];
-  const pool = { connect: async () => ({}), query: async (sql) => {
-    asked.push(sql.includes('lovetree_account_delete_pending'));
-    if (asked.at(-1)) throw Object.assign(new Error('relation does not exist'), { code: '42P01' });
-    return { rows: [{ handle: 'fan_kept', created_at: new Date(date(2)) }] };
-  } };
-  assert.deepEqual(await createFollowRepo(pool).list({ productId: 'p', followerSubjectId: 'me' }), [{ handle: 'fan_kept', createdAt: date(2) }]);
-  assert.deepEqual(asked, [true, false], '먼저 조건을 넣어 묻고, 표가 없을 때만 빼고 다시 묻는다');
+test('#3135 정지 · 영구 정지 · 강제 탈퇴 중인 회원은 내 팔로우 목록에서 빠지고 풀리면 돌아오며, 팔로워 수는 팔로워 목록과 같은 사람을 센다(메모리와 PostgreSQL이 같다)', { skip }, async t => {
+  t.after(async () => {
+    const pool = await createPool(url, { max: 1 });
+    try {
+      await pool.query("DELETE FROM lovetree_community_member_sanctions WHERE product_id LIKE 'repo-parity-%'");
+      await pool.query("DELETE FROM lovetree_community_moderation_audit WHERE product_id LIKE 'repo-parity-%' AND target_type = 'member'");
+    } finally { await pool.end(); }
+  });
+  const FAR = '2099-01-01T00:00:00.000Z', PAST = '2020-01-01T00:00:00.000Z';
+  const result = await runPair(t, async ({ productId, communityRepo, followRepo, service, follow, seedFollow, block, setPending }) => {
+    // reader 가 alpha · beta · zeta 를 팔로우한다.
+    for (const owner of ['alpha', 'beta', 'zeta']) await seedFollow(follow(owner));
+    // alpha 를 팔로우하는 사람: reader · beta · zeta. 세지 않을 사람도 둔다 — 공개 아이디가 없는 사람, 시험 계정, 차단 뒤 남은 옛 행.
+    await block('alpha', 'blocked');
+    for (const who of ['beta', 'zeta', 'nohandle', 'testfan', 'blocked']) await seedFollow(follow('alpha', who));
+    const apply = (kind, endsAt = null) => communityRepo.applySanction({ productId, subjectId: 'beta', kind, reason: '시험', endsAt, actorSubjectId: 'admin' });
+    const look = async () => {
+      const listed = await publicFollowers({ productId, followRepo, communityRepo, admin: { roleFor }, followeeSubjectId: 'alpha', viewerSubjectId: null });
+      return {
+        mine: (await service.myFollows('reader')).items.map(row => row.handle).sort(),
+        followers: [...listed.handles].sort(), listCount: listed.count,
+        totalCount: (await followRepo.countsByFollowee({ productId })).get('alpha') || 0,
+        // 행은 그대로다 — 가려져 있어도 팔로우 상태는 남아 있다.
+        still: await followRepo.isFollowing(follow('beta'))
+      };
+    };
+    const out = [['처음', await look()]];
+    for (const [label, kind, endsAt] of [['경고', 'warn', null], ['쓰기 제한', 'restrict_write', FAR], ['정지', 'suspend', FAR], ['영구 정지', 'suspend_permanent', null], ['강제 탈퇴', 'force_withdraw', null], ['기간 지난 정지', 'suspend', PAST]]) {
+      await apply('lift'); await apply(kind, endsAt);
+      out.push([label, await look()]);
+    }
+    await apply('suspend', FAR); await apply('lift'); out.push(['풀림', await look()]);
+    await setPending('beta', true); out.push(['탈퇴 대기', await look()]);
+    await setPending('beta', false); out.push(['탈퇴 취소', await look()]);
+    return out;
+  }, [...shares, share('testfan')]);
+  const shown = { mine: ['fan_alpha', 'fan_beta', 'fan_zeta'], followers: ['fan_beta', 'fan_reader', 'fan_zeta'], listCount: 3, totalCount: 3, still: true };
+  const hidden = { mine: ['fan_alpha', 'fan_zeta'], followers: ['fan_reader', 'fan_zeta'], listCount: 2, totalCount: 2, still: true };
+  assert.deepEqual(result.map(([label]) => label), ['처음', '경고', '쓰기 제한', '정지', '영구 정지', '강제 탈퇴', '기간 지난 정지', '풀림', '탈퇴 대기', '탈퇴 취소']);
+  for (const [label, seen] of result) assert.deepEqual(seen, ['정지', '영구 정지', '강제 탈퇴', '탈퇴 대기'].includes(label) ? hidden : shown, label);
+});
+
+test('#3135 제재 표나 탈퇴 대기 표가 아직 없는 구간에서는 없는 표의 조건만 빼고 팔로우 목록과 팔로워 수를 전처럼 읽는다', async () => {
+  const SANCTIONS = 'lovetree_community_member_sanctions', PENDING = 'lovetree_account_delete_pending';
+  for (const [label, missing, tries] of [['둘 다 있음', [], 1], ['탈퇴 대기 표 없음', [PENDING], 2], ['제재 표 없음', [SANCTIONS], 3], ['둘 다 없음', [SANCTIONS, PENDING], 4]]) {
+    for (const read of ['list', 'countsByFollowee']) {
+      // 없는 표를 읽는 질의만 실패하는 DB
+      const asked = [];
+      const pool = { connect: async () => ({}), query: async (sql) => {
+        asked.push([sql.includes(SANCTIONS), sql.includes(PENDING)]);
+        if (missing.some(table => sql.includes(table))) throw Object.assign(new Error('relation does not exist'), { code: '42P01' });
+        return { rows: read === 'list' ? [{ handle: 'fan_kept', created_at: new Date(date(2)) }] : [{ followee_subject_id: 'owner', n: 2 }] };
+      } };
+      const repo = createFollowRepo(pool);
+      const got = read === 'list' ? await repo.list({ productId: 'p', followerSubjectId: 'me' }) : [...await repo.countsByFollowee({ productId: 'p' })];
+      assert.deepEqual(got, read === 'list' ? [{ handle: 'fan_kept', createdAt: date(2) }] : [['owner', 2]], label + ' ' + read);
+      assert.equal(asked.length, tries, label + ' ' + read + ': 묻는 횟수');
+      assert.deepEqual(asked.at(-1), [!missing.includes(SANCTIONS), !missing.includes(PENDING)], label + ' ' + read + ': 있는 표의 조건은 남긴다');
+    }
+  }
   // 다른 까닭의 실패와 다른 표가 없는 실패는 그대로 난다
   for (const code of ['08006', '42P01']) {
     const broken = { connect: async () => ({}), query: async () => { throw Object.assign(new Error('down'), { code }); } };
     await assert.rejects(() => createFollowRepo(broken).list({ productId: 'p', followerSubjectId: 'me' }), error => error.code === code);
+    await assert.rejects(() => createFollowRepo(broken).countsByFollowee({ productId: 'p' }), error => error.code === code);
   }
 });
