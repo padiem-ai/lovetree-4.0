@@ -62,16 +62,16 @@ test('#3213 78-3 분야로 거른다: 칩과 상자, 주소, 뒤로 가기, 놀�
   await p.goBack(); await until(p, () => location.search === '?c=back'); assert.deepEqual((await look()).games, ['past'], '뒤로 가면 앞의 분야');
   await p.locator('#plChips [data-c=""]').click(); await until(p, () => location.search === '' && !!document.querySelector('.plCards')); assert.equal(await p.locator('#plChips').isVisible(), false);
   await g.go('/v51/play?c=nope'); await up(p); await onPlay(p); assert.equal(await p.locator('#plays .plCards .gameCard').count(), 12, '모르는 분야면 전체');
-  // 놀이는 지금의 놀이판 그대로 열리고, [+] 는 지금의 만들기로 간다(손님은 그때 로그인)
+  // 놀이는 지금의 놀이판 그대로 열리고, [+] 는 네 걸음 창으로 간다(손님도 만들어 보고, 심을 때 로그인)
   await p.locator('#plays .plCards [data-game=laugh]').click(); await box(p).locator('.pk[data-p]').first().waitFor(); assert.equal(await box(p).locator('#dialogTitle').innerText(), '어디까지 버텨?');
   await shut(p); assert.equal(await p.evaluate(() => document.getElementById('plays').hidden), false, '닫으면 놀이 화면 그대로');
   await p.locator('#plays .pkWho[data-who=bts]').click(); await box(p).locator('.pk[data-p]').first().waitFor(); assert.match(await box(p).locator('#dialogTitle').innerText(), /방탄소년단/); await shut(p);
-  await p.locator('#plays .plCards [data-make=cup]').click(); await until(p, () => document.getElementById('join').open);
+  await p.locator('#plays .plCards [data-make=cup]').click(); await box(p).locator('.makeWho').waitFor(); assert.equal(await p.evaluate(() => document.getElementById('join').open), false);
   const me = await device(browser, server.origin, { width: 1366 });
   await me.p.evaluate(async () => { await account.save({ name: '내 무대', skin: 'mind', moments: [{ momentKey: 'pl-moment-01', id: 'dQw4w9WgXcQ', start: 1, hit: 2, end: 6, whole: false, out: false, note: '앞', memo: '', shape: '하트', vertical: false, videoTitle: '' }] }); });
   await me.go('/v51/play'); await up(me.p); await onPlay(me.p);
   await until(me.p, () => document.querySelectorAll('.plCards image[href*="dQw4w9WgXcQ"]').length > 0);      // 내가 담은 순간은 그림의 빈칸에 들어간다
-  await me.p.locator('#plays .plCards [data-make=laugh]').click(); await box(me.p).locator('[data-own-tree]').first().waitFor(); assert.match(await box(me.p).innerText(), /내 무대/);
+  await me.p.locator('#plays .plCards [data-make=laugh]').click(); await box(me.p).locator('.makeWho').fill('카리나'); await box(me.p).locator('[data-go="1"]').click(); await box(me.p).locator('[data-own]').first().waitFor(); assert.equal(await box(me.p).locator('[data-own]').count(), 1, '내가 담은 순간');
   assert.deepEqual([g.errors, me.errors], [[], []]);
 });
 
