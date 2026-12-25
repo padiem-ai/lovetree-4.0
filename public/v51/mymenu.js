@@ -1,7 +1,6 @@
 'use strict';
 // 러브트리 5.1 내 메뉴 · 설정 · 도움말 · 공지사항 · 사용법: 확정 디자인 v7.12 의 mymenu.js 그대로이고 자료만 우리 서버에 잇는다(#3213).
 // 포인트 칸은 숨겨 둔다. 사진이 움직이게 · AI 에게 내 메모 보여 주기는 5.1 에 기능이 없어 스위치를 두지 않는다.
-// 마음 누른 순간 · 내가 쓴 댓글은 모아 주는 서버 길이 없어 줄을 두지 않는다.
 const Notices=(()=>{
  // 소식은 디자인 v7.12 의 글이다. 새 글은 맨 위에 한 줄 더한다(글은 ko.js 의 nt51_번호). 5.1 에 아직 없는 기능의 소식은 넣지 않는다.
  const {el,button}=LT,LIST=[
@@ -42,6 +41,26 @@ const Mine=(()=>{
  // 안내 리모네: 트리 안의 친구(pal.js, 트리를 처음 열 때 받는다)와 구석의 친구가 같은 값을 쓴다. 아직 받지 않았으면 적어만 둔다.
  const walk=v=>{if(globalThis.Pal51)Pal51.rest(!v);storeLocal('pal2.rest',v?'0':'1');globalThis.Limo51?.sit(!v)};
  const fansOf=async()=>{const r=await fetch('/api/community/me/public-trees',{credentials:'same-origin',headers:{accept:'application/json'}});if(!r.ok)throw Error('fans '+r.status);return (await r.json())?.trees?.length?fansIn():null},fansIn=()=>Lovee.person(Store.nick).then(p=>p?.person&&Array.isArray(p.person.followers)?{n:p.person.followerCount,names:p.person.followers}:null);
+ // 마음 누른 순간 · 내가 쓴 댓글(server/my-acts-service.js): 지금 볼 수 있는 것만 온다. 한도를 넘은 수는 '이상'으로 적는다.
+ const acts=async(path='')=>{const r=await fetch('/api/community/me/acts'+path,{credentials:'same-origin',headers:{accept:'application/json'}});if(!r.ok)throw Object.assign(Error('acts'),{status:r.status});return r.json()};
+ const many=x=>!x.more?String(x.count):Lang.now==='ko'?T('mine51_over',{n:x.count}):x.count+'+';
+ function actRow(x,big,small,opt){
+  const b=press('mnRow','',away(()=>LT.go('/tree?t='+encodeURIComponent(x.treeId||x.shareId),{at:x.momentId||0,play:true,...opt}))),t=el('span'),img=el('img','pic');img.alt='';
+  if(x.videoId)LT.pic(img,{id:x.videoId,thumb:true,vertical:x.vertical});else if(x.thumbnail){img.src=x.thumbnail;img.referrerPolicy='no-referrer'}
+  t.append(el('b','',big),el('small','',small));b.append(img,t);return b
+ }
+ function actPage(kind,row){
+  const c=card(none(T('loadingDots')));c.dataset.acts=kind;let first=true;
+  const load=async cursor=>{
+   const old=c.querySelector('.mnNext');if(old)old.disabled=true;
+   try{
+    const got=await acts('/'+kind+(cursor?'?cursor='+encodeURIComponent(cursor):'')),rows=got.items.map(row);
+    if(first){first=false;c.replaceChildren(...rows)}else{old?.remove();c.append(...rows);rows[0]?.focus()}
+    if(got.nextCursor)c.append(press('line mnNext',T('readMore'),()=>load(got.nextCursor)));else if(!c.children.length)c.append(none(T('mnNothing')))
+   }catch{if(first)c.replaceChildren(failed(()=>{c.replaceChildren(none(T('loadingDots')));void load('')}));else{old.disabled=false;LT.toast(T('pleaseTryAgain'))}}
+  };
+  void load('');return [c]
+ }
  const book=async(path='',method='GET')=>{const r=await fetch('/api/v5/story-books'+path,{method,credentials:'same-origin',headers:{accept:'application/json'}});if(!r.ok)throw Object.assign(Error('books'),{status:r.status});return method==='GET'?r.json():null};
  const sentBooks=()=>book().then(x=>x?.books||[]),dropBook=id=>book('/'+encodeURIComponent(id),'DELETE').catch(e=>{if(e.status!==404)throw e});
  const finger=()=>{const b=li(say('mine51_finger','gd_open'),'',away(()=>Guide51.open()));b.classList.add('mnGuide');return b};
@@ -85,10 +104,12 @@ const Mine=(()=>{
    pals.append(...Brand.ids.map(id=>{const name=T(Brand.nameKey(id)),b=press('','',()=>{Brand.fix(Brand.pin===id?'':id);paint()},name),i=el('img');i.alt='';i.src=LT.lemon(id);b.title=name;b.dataset.id=id;b.style.setProperty('--c',Brand.color(id));b.append(i);return b}));paint();
    const fans=li(T('mine51_fans'),'','fans'),follow=li(T('mine51_follow'),'','follow');
    account.follows().then(r=>{follow.lastChild.textContent=r.length},()=>{});fansOf().then(x=>{if(x)fans.lastChild.textContent=x.n},()=>{});
+   const liked=li(T('mnLiked'),'','liked'),said=li(T('mnSaid'),'','said');
+   acts().then(x=>{liked.lastChild.textContent=many(x.liked);said.lastChild.textContent=many(x.said)},()=>{});      // 못 읽으면 비워 둔다
    const set=li(T('settings'),'','set'),help=li(T('mine51_help'),'','help',!!Notices.left());
    if(typeof Me51==='object'&&Me51.dot)set.lastChild.before(Me51.dot());
    return [me,card(el('p','mnCap',T('mnPals')),pals,seg(T('settings'),[['light',say('mnLight','light')],['dark',say('mnDark','dark')]],document.documentElement.dataset.theme==='light'?'light':'dark',k=>LT.light(k))),
-    card(fans,follow),card(li(T('wc_menu'),'',away(()=>Taste.welcome())),set,help),
+    card(fans,follow),card(liked,said),card(li(T('wc_menu'),'',away(()=>Taste.welcome())),set,help),
     card(li(T('logOut'),'',async()=>{try{await Store.leave();shut();LT.swap('/')}catch{LT.toast(T('pleaseTryAgain'))}}))]
   },
   set(){
@@ -149,6 +170,8 @@ const Mine=(()=>{
    account.follows().then(r=>c.replaceChildren(...(r.length?r.map(f=>{const b=press('mnRow','',away(()=>LT.lovee(f.who))),t=el('span');t.append(el('b','',f.who));b.append(Lovee.avatar(f.who),t);return b}):[none(T('mnNothing'))]))).catch(()=>c.replaceChildren(failed(()=>draw('follow'))));
    return [el('p','mnHow',T('mine51_followSay')),c]
   },
+  liked:()=>actPage('liked',x=>actRow(x,x.title||x.treeTitle||T('lovetree'),x.treeTitle||T('lovetree'))),
+  said:()=>actPage('said',x=>actRow(x,x.text,x.treeTitle||T('lovetree'),{comment:x.commentId})),
   // #3213 약관과 정책: 쪽의 모양은 디자인 v7.12 의 policy.js 그대로다. 글은 지금 쓰는 이용약관과 개인정보 처리방침으로 이어 준다(디자인의 글은 초안이라 옮기지 않았다).
   policy(){const go=(key,href)=>{const a=el('a','mnLi');a.append(el('span','',T(key)));a.href=href;a.target='_blank';a.rel='noopener';return a};return [card(go('md_terms',MyData.links.terms),go('md_privacy',MyData.links.privacy),ask(false))]},
   notice(){const c=card(...Notices.rows());Notices.seen();return [c]},
@@ -168,7 +191,7 @@ const Mine=(()=>{
       if(on)return;b.setAttribute('aria-expanded','true');o.replaceChildren(...how(id).split('|').map(t=>el('li','',t)));o.hidden=false;o.scrollIntoView({block:'nearest'})});b.dataset.shape=id;b.setAttribute('aria-expanded','false');b.setAttribute('aria-controls',o.id);return b}));
     c.append(w,o);return [el('h3','mnG',GROUP_NAME[g.k]),c]})}
  };
- const NAMES={main:'myMenu',set:'settings',help:'mine51_help',fans:'mine51_fans',follow:'mine51_follow',lang:'language',blocks:'sfBlockedTitle',sent:'sentLinks',notice:Lang.now==='ko'?'door51_notices':'notices',use:'howTo',usePlay:'plays',useShape:'useShapeT',policy:'hb_policy'};
+ const NAMES={main:'myMenu',set:'settings',help:'mine51_help',fans:'mine51_fans',follow:'mine51_follow',liked:'mnLiked',said:'mnSaid',lang:'language',blocks:'sfBlockedTitle',sent:'sentLinks',notice:Lang.now==='ko'?'door51_notices':'notices',use:'howTo',usePlay:'plays',useShape:'useShapeT',policy:'hb_policy'};
  // #3063: 언어를 바꿔 화면을 다시 그린 뒤에도 내 메뉴를 열어 둔 채 그 자리로 돌아온다.
  const KEEP='lt51.mine';
  const keep=k=>{try{sessionStorage.setItem(KEEP,JSON.stringify({page:k,scroll:d.scrollTop}))}catch{}};

@@ -1222,8 +1222,9 @@ async function http(path,{method='GET',body,retry=true,headers={},silent=false}=
   }
   return out;
  }
- async function newsUnread(){
+ async function newsUnread(q={}){
   if(!me)return 0;
+  if(q.v51){const got=await http('/api/community/my-news/unread-count?kinds=1');return {total:Number(got?.unreadCount)||0,kinds:got?.kinds||null}}      // #3213 5.1 만 종류별로 묻고, 못 읽으면 0 이라 하지 않고 던진다
   try{const got=await http('/api/community/my-news/unread-count');return Number.isFinite(got?.unreadCount)?got.unreadCount:0}catch{return 0}
  }
  // 가져가기: 남의 공개 트리를 4.1 방문 화면과 같은 저장 길로 내 워크스페이스에 담는다.
@@ -1281,7 +1282,7 @@ async function http(path,{method='GET',body,retry=true,headers={},silent=false}=
    if(method==='savePlay')return await savePlay(p);
    if(method==='plays')return await plays(p);
    if(method==='news')return await news(p);
-   if(method==='newsUnread')return await newsUnread();
+   if(method==='newsUnread')return await newsUnread(p);
    if(method==='take')return await take(p);
   if(method==='lovees')return await loveesList();
   if(method==='person')return await personPage(p);

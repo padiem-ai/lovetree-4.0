@@ -73,6 +73,7 @@ export function createMomentCommunityService({communityRepo,shareRepo,workspaceR
   return out;
  }
  return {
+  viewableTrees, // #3213 내가 누른 마음 · 쓴 댓글도 같은 판정으로 고른다(my-acts-service)
   // 순간 ♡·댓글 공개 숫자(읽기) — 시험 계정 몫은 빠져 있고, AI 명예회원 몫은 aiHearts로 구분된다.
   async stats({viewerSubjectId=null,shareId,momentId}){
    const {share}=await publicMoment(shareId,momentId,viewerSubjectId);
