@@ -7,6 +7,7 @@ import {
   namePatternRuns, skippedTestGaps, testTitles, testEntries, missingSkippedTests, SKIP_EXCEPTIONS,
   unrunGatedTests, missingGatedTests
 } from '../tools/ci/test-coverage.mjs';
+import { loadedFiles } from '../tools/ci/screen-changes.mjs';
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { posix } from 'node:path';
 
@@ -237,11 +238,13 @@ test('#1923 실제 워크플로: 책 시험 11개가 빠져 있던 구멍이 막
 // ---- #1961: 관련 파일이 바뀔 때만 도는 작은 워크플로 ----
 // paths 로 거른 워크플로는 시험이 읽는 파일이 목록에서 빠지면 그 파일을 바꾼 PR에서 조용히 돌지 않는다.
 // 시험 파일과 그것이 (여러 단계로) 들여오는 파일이 모두 pull_request.paths 에 걸리는지 잰다.
+// 넷째 값: 워크플로가 바뀔 때 도는 경로. 작은 4.1 워크플로는 자기 파일만 본다(다른 워크플로 파일은 그 잡이 쓰지 않는다).
 const PATH_GATED = [
-  ['board-overlay-1365.yml', 'tests/v41-board-overlay-1365.test.mjs', 'public/v41/**'],
-  ['visit-caption-1765.yml', 'tests/v41-visit-caption-1765.test.mjs', 'public/v41/**'],
-  ['v5-server-2840.yml', 'tests/v5-server-browser-2840.test.mjs', 'public/v5/**'],
-  ['v5-server-2840.yml', 'tests/v5-server-browser-2840-lang-door.test.mjs', 'public/v5/**']
+  ['board-overlay-1365.yml', 'tests/v41-board-overlay-1365.test.mjs', 'public/v41/**', '.github/workflows/board-overlay-1365.yml'],
+  ['visit-caption-1765.yml', 'tests/v41-visit-caption-1765.test.mjs', 'public/v41/**', '.github/workflows/visit-caption-1765.yml'],
+  ['visit-caption-1765.yml', 'tests/v41-visit-tree-save-1323.test.mjs', 'public/v41/**', '.github/workflows/visit-caption-1765.yml'],
+  ['v5-server-2840.yml', 'tests/v5-server-browser-2840.test.mjs', 'public/v5/**', '.github/workflows/**'],
+  ['v5-server-2840.yml', 'tests/v5-server-browser-2840-lang-door.test.mjs', 'public/v5/**', '.github/workflows/**']
 ];
 const pathsOf = text => {
   const lines = text.replace(/\r\n/g, '\n').split('\n');
@@ -255,7 +258,9 @@ const pathsOf = text => {
 };
 // GitHub 의 경로 무늬: ** 는 폴더 경계를 넘고 * 는 넘지 않는다.
 const globRegex = pattern => new RegExp('^' + pattern.replace(/[.+^$(){}|[\]\\]/g, '\\$&').replace(/\*\*/g, '\u0000').replace(/\*/g, '[^/]*').replace(/\u0000/g, '.*') + '$');
-const covered = (patterns, file) => patterns.some(pattern => globRegex(pattern).test(file));
+// paths 는 위에서부터 본다 — 뒤에 적은 '!' 무늬는 앞에서 걸린 파일 가운데 그 무늬의 것을 빼고, 그 뒤의 무늬가 다시 걸 수 있다.
+const covered = (patterns, file) => patterns.reduce((hit, pattern) => (pattern.startsWith('!')
+  ? (globRegex(pattern.slice(1)).test(file) ? false : hit) : hit || globRegex(pattern).test(file)), false);
 const dependencies = (entry, read, seen = new Set([entry])) => {
   for (const spec of localImports(read(entry))) {
     const next = posix.normalize(posix.join(posix.dirname(entry), spec));
@@ -268,21 +273,63 @@ const dependencies = (entry, read, seen = new Set([entry])) => {
 
 test('#1961 paths 로 거른 작은 워크플로: 시험과 시험이 들여오는 파일이 모두 paths 에 있고 시험을 실제로 돌린다', () => {
   const read = rel => readFileSync(new URL('../' + rel, import.meta.url), 'utf8');
-  for (const [workflow, testFile, publicPath] of PATH_GATED) {
+  for (const [workflow, testFile, publicPath, workflowPath] of PATH_GATED) {
     const text = read('.github/workflows/' + workflow);
     const patterns = pathsOf(text);
     assert.ok(patterns.length >= 4, workflow + ': paths 가 비었다');
     assert.ok(text.includes('node --test') && text.includes(testFile), workflow + ': ' + testFile + ' 를 돌려야 한다');
     // 4.1 시험은 public/v41/**, 5 시험은 public/v5/** 만 본다. public/** 는 두 화면을 가리지 못한다.
     // 브라우저 도구 버전은 package*.json 이 정하고, 워크플로 자체가 바뀌어도 돈다.
-    for (const always of [publicPath, 'package.json', 'package-lock.json', '.github/workflows/**'])
+    for (const always of [publicPath, 'package.json', 'package-lock.json', workflowPath])
       assert.ok(patterns.includes(always), workflow + ': ' + always + ' 가 paths 에 있어야 한다');
+    assert.equal(covered(patterns, '.github/workflows/' + workflow), true, workflow + ': 자기 워크플로 파일이 바뀌면 돈다');
     assert.ok(!patterns.includes('public/**'), workflow + ': public/** 는 4.1·5 를 가리지 못한다');
     assert.ok(!patterns.includes(publicPath === 'public/v41/**' ? 'public/v5/**' : 'public/v41/**'),
       workflow + ': 반대 화면 전체 경로가 paths 에 있으면 가리지 못한다');
     const missing = dependencies(testFile, read).filter(file => !covered(patterns, file));
     assert.deepEqual(missing, [], workflow + ' paths 에서 빠진 시험 파일: ' + missing.join(', '));
   }
+});
+
+test('작은 4.1 워크플로 둘은 5 화면 시험 묶음 파일이나 5 전용 서버 파일만 바뀐 PR 에서 돌지 않고, 자기가 쓰는 파일이 바뀌면 돈다', () => {
+  const read = rel => readFileSync(new URL('../' + rel, import.meta.url), 'utf8');
+  const board = pathsOf(read('.github/workflows/board-overlay-1365.yml')), visit = pathsOf(read('.github/workflows/visit-caption-1765.yml'));
+  const boot = pathsOf(read('.github/workflows/deploy-bundle-boot-test.yml'));
+  const v5Server = ['server/v5-play-service.js', 'server/db/v5-plays-postgres.js', 'server/testing/memory-v5-play-repo.js'];
+  const v5Screen = ['.github/workflows/v5-server-2840.yml', 'public/v51/app.js', 'public/v5/limone/lang/ko.js', 'tests/v5-server-browser-2840-make51.test.mjs'];
+  // 안 도는 경우: 5.1 화면 파일과 5 화면 시험 묶음 파일, 5 전용 서버 파일.
+  for (const file of [...v5Screen, ...v5Server]) {
+    assert.equal(covered(board, file), false, '보드 덮개: ' + file);
+    assert.equal(covered(visit, file), false, '방문 안내: ' + file);
+  }
+  // 근거: 보드 덮개 시험은 서버 파일을 하나도 불러 쓰지 않고, 방문 안내의 두 시험은 5 전용 서버 파일을 불러 쓰지 않는다.
+  assert.deepEqual(dependencies('tests/v41-board-overlay-1365.test.mjs', read).filter(file => file.startsWith('server/')), []);
+  const visitFiles = [...dependencies('tests/v41-visit-caption-1765.test.mjs', read), ...dependencies('tests/v41-visit-tree-save-1323.test.mjs', read)];
+  assert.ok(visitFiles.filter(file => file.startsWith('server/')).length > 20, '방문 안내 시험은 서버의 진짜 코드를 올려 쓴다');
+  assert.deepEqual(visitFiles.filter(file => /^server\/(?:v5-|db\/v5-|testing\/[^/]*v5)/.test(file)), []);
+  // 경로를 조각으로 이어 부르는 곳까지 따라가도 같다(화면 고르기 도구의 의존 관계: import · 경로 글자 · 파일 이름).
+  const reached = loadedFiles(['tests/v41-visit-caption-1765.test.mjs', 'tests/v41-visit-tree-save-1323.test.mjs', 'tests/v41-board-overlay-1365.test.mjs']);
+  assert.deepEqual([...reached.files].filter(file => /^server\/(?:v5-|db\/v5-|testing\/[^/]*v5)/.test(file)), []);
+  assert.deepEqual([...reached.dirs].filter(dir => dir === 'server' || dir.startsWith('server/')), [], '서버 폴더를 통째로 읽지 않는다');
+  assert.deepEqual([...loadedFiles(['tests/v41-board-overlay-1365.test.mjs']).files].filter(file => file.startsWith('server/')), []);
+  // 돌아야 하는 경우: 4.1 화면 파일 · 자기 시험 파일 · 꾸러미 파일은 둘 다, 함께 쓰는 서버 파일은 서버 코드를 올려 쓰는 방문 안내만.
+  for (const file of ['public/v41/views/board/board.js', 'package.json', 'package-lock.json']) {
+    assert.equal(covered(board, file), true, '보드 덮개: ' + file);
+    assert.equal(covered(visit, file), true, '방문 안내: ' + file);
+  }
+  assert.equal(covered(board, 'tests/v41-board-overlay-1365.test.mjs'), true);
+  for (const file of ['server/community-service.js', 'server/db/community-postgres.js', 'server/testing/memory-community-repo.js', 'server/index.js', 'functions/_lib/proxy.js', 'tests/helpers/visit-world-1929.mjs'])
+    assert.equal(covered(visit, file), true, '방문 안내: ' + file);
+  // 5 전용 서버 파일에 함께 쓰는 서버 파일이 섞이면 방문 안내는 돈다(걸린 파일이 하나라도 있으면 돈다).
+  assert.equal([...v5Server, 'server/community-service.js'].some(file => covered(visit, file)), true);
+  // 배포 꾸러미 띄우기 검사는 서버 전체를 설치해 띄우므로 5 전용 서버 파일이 바뀌어도 돈다. 5.1 화면 파일만으로는 돌지 않는다.
+  for (const file of v5Server) assert.equal(covered(boot, file), true, '꾸러미 띄우기: ' + file);
+  for (const file of v5Screen) assert.equal(covered(boot, file), false, '꾸러미 띄우기: ' + file);
+  // '!' 무늬는 적힌 차례대로 본다.
+  assert.equal(covered(['server/**', '!server/v5-*.js'], 'server/v5-a.js'), false);
+  assert.equal(covered(['server/**', '!server/v5-*.js'], 'server/db/v5-a.js'), true, '* 는 폴더를 넘지 않는다');
+  assert.equal(covered(['!server/v5-*.js', 'server/**'], 'server/v5-a.js'), true, '뒤에 온 무늬가 다시 건다');
+  assert.equal(covered(['!server/v5-*.js'], 'server/a.js'), false);
 });
 
 test('v5 화면 시험 묶음 스물: 있는 시험 파일이 모두 한 번씩만 돌고, 묶음마다 건너뜀 금지와 5분 한도를 지킨다', () => {

@@ -7,11 +7,16 @@ on:
     # #1961: 4.1 방문 화면과 공용 파일이 바뀐 PR에서만 돈다. 문서·다른 시험만 바꾼 PR과 러브트리 5 파일만 바꾼 PR에는 실행이 생기지 않는다.
     # 시험은 빌드 없이 public/ 을 띄우고, 공유·커뮤니티·내 소식 처리기는 server/ 의 진짜 코드를 메모리 저장소 위에 올려 쓴다
     # (tests/helpers/visit-world-1929.mjs). 시험 파일이 새 보조 파일을 들여오면 여기에도 더한다
-    # (tests/ci-test-coverage.test.mjs 가 빠진 경로를 잡는다). 워크플로 자체가 바뀌어도 돌고, 수동 실행(workflow_dispatch)으로도 확인한다.
+    # (tests/ci-test-coverage.test.mjs 가 빠진 경로를 잡는다). 이 워크플로 파일이 바뀌어도 돌고, 수동 실행(workflow_dispatch)으로도 확인한다.
+    # 다른 워크플로 파일(러브트리 5 화면 시험 묶음 등)은 이 잡이 쓰지 않으므로 보지 않는다.
     paths:
-      - '.github/workflows/**'
+      - '.github/workflows/visit-caption-1765.yml'
       - 'public/v41/**'
       - 'server/**'
+      # 러브트리 5·5.1 전용 서버 파일은 이 시험이 불러 쓰지 않는다(불러 쓰게 되면 위 시험이 빠진 경로로 잡는다). 뒤에 적은 '!' 줄은 앞의 server/** 에 걸린 파일 가운데 그 무늬의 것을 뺀다.
+      - '!server/v5-*.js'
+      - '!server/db/v5-*.js'
+      - '!server/testing/*v5*'
       - 'src/*.js'
       - 'functions/_lib/**'
       - 'tests/v41-visit-caption-1765.test.mjs'
