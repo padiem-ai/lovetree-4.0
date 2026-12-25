@@ -94,15 +94,21 @@ test('#3213 감정길과 축하 화면: 컴퓨터 화면은 확정 디자인대�
     assert.deepEqual(d.errors, []); await d.ctx.close();
   });
 
-  await t.test('축하의 며칠 만에: 서른을 채운 날까지 세고, 담은 때를 모르면 말하지 않는다', async () => {
+  await t.test('축하의 며칠 만에: 순간에 적힌 담은 날로 서른째 순간의 날까지 세고, 적힌 날이 없으면 저장된 때로 세며, 둘 다 모르면 말하지 않는다', async () => {
     const d = await device(browser, server.origin, { width: 1366, reducedMotion: 'reduce' }), { p } = d;
     await d.open(await d.save('스무 날', make(31, 'cheer31')));
     assert.ok(await p.evaluate(() => TreePage.tree.moments.every((m) => m.put > 0)), '담은 때는 서버가 준다');
-    const line = (known) => p.evaluate((known) => {
-      const t = TreePage.tree, born = Date.now() - 40 * 864e5, moments = t.moments.map((m, i) => ({ ...m, put: known ? i < 30 ? born + i * 19 / 29 * 864e5 : Date.now() : undefined }));
-      Cheer.open({ ...t, firstSavedAt: born, moments }); document.querySelector('#cheerSteps button:last-child').click(); const text = document.getElementById('cheerLine').textContent; document.getElementById('cheer').close(); return text;
-    }, known);
-    assert.match(await line(true), /\n20일 만에$/); assert.doesNotMatch(await line(false), /만에/);
+    // 처음 저장한 날(아흔 날 전)은 세지 않는다. 순간의 차례와 날의 차례가 달라도 이른 날부터 센다
+    const made = (how) => p.evaluate((how) => {
+      const t = TreePage.tree, now = Date.now(), born = now - 40 * 864e5, day = (i) => (i ? born + (30 - i) * 19 / 29 * 864e5 : now);
+      window.dayTree = { ...t, mine: how !== 'other', firstSavedAt: now - 90 * 864e5, moments: t.moments.map((m, i) => ({ ...m, at: how === 'at' ? day(i) : undefined, put: how === 'at' ? now : how === 'none' ? undefined : day(i) })) };
+      return [Cheer.days(window.dayTree), Cheer.marks(window.dayTree).at(-1).days];
+    }, how);
+    const line = async (how) => { await made(how); return p.evaluate(() => {
+      Cheer.open(window.dayTree); document.querySelector('#cheerSteps button:last-child').click(); const text = document.getElementById('cheerLine').textContent; document.getElementById('cheer').close(); return text;
+    }); };
+    assert.deepEqual([await made('at'), await made('put')], [[41, 20], [41, 20]], '오늘까지는 41일째, 서른째 순간까지는 20일');
+    assert.match(await line('at'), /\n20일 만에$/); assert.match(await line('put'), /\n20일 만에$/); assert.doesNotMatch(await line('none'), /만에/); assert.doesNotMatch(await line('other'), /만에/, '남의 트리는 적힌 날로만 센다');
     assert.deepEqual(d.errors, []); await d.ctx.close();
   });
 
@@ -110,6 +116,7 @@ test('#3213 감정길과 축하 화면: 컴퓨터 화면은 확정 디자인대�
     const d = await device(browser, server.origin, { width: 390, height: 844 }), { p } = d;
     const key = await d.save('휴대폰', make(6, 'phone6')); await d.open(key);
     assert.deepEqual(await p.evaluate(() => { Cheer.open(TreePage.tree); return [document.querySelectorAll('.roadPc').length, document.getElementById('cheer').open, document.getElementById('cheerFx').hidden, document.getElementById('cheerTip').hidden]; }), [0, false, true, true]);
+    assert.equal(await p.evaluate(() => Cheer.days({ ...TreePage.tree, firstSavedAt: Date.now() - 4 * 864e5, moments: TreePage.tree.moments.map((m) => ({ ...m, at: Date.now() - 40 * 864e5 })) })), 5, '좁은 화면은 처음 저장한 날부터 오늘까지');
     await p.locator('#seeBig').click(); await p.waitForTimeout(500);
     assert.equal(await p.locator('.roadPlus,.roadName,.roadGo,.roadSide').count(), 0, '새로 더한 것이 없다');
     assert.deepEqual(d.errors, []); await d.ctx.close();
