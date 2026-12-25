@@ -40,7 +40,7 @@ const audit = async (p, scope, at, { overlaps = true } = {}) => {
   assert.ok(hits.count > 3, at + ': 잰 단추 ' + hits.count);
   assert.ok(hits.overflowX <= 0, at + ': 가로 넘침 ' + hits.overflowX);
   assert.deepEqual(hits.small, [], at + ': 누름 칸 44px');
-  if (overlaps) { assert.deepEqual(hits.misses.map((x) => ({ ...x, miss: x.miss.filter((m) => !(m.y >= foot - 1 && /^nav#menu/.test(m.cover))) })).filter((x) => x.miss.length), [], at + ': 누름 칸을 가리는 것 0'); assert.deepEqual(hits.overlaps.filter((x) => !/신고·차단/.test(x.b)), [], at + ': 누름 칸 겹침 0'); }      // 순간 카드 위의 ⋯ 는 원래 카드 모서리에 얹혀 있다
+  if (overlaps) { assert.deepEqual(hits.misses.map((x) => ({ ...x, miss: x.miss.filter((m) => !(m.y >= foot - 1 && /^nav#menu/.test(m.cover))) })).filter((x) => x.miss.length), [], at + ': 누름 칸을 가리는 것 0'); assert.deepEqual(hits.overlaps.filter((x) => !/신고 · 차단/.test(x.b)), [], at + ': 누름 칸 겹침 0'); }      // 순간 카드 위의 ⋯ 는 원래 카드 모서리에 얹혀 있다
   const seen = await p.evaluate((s) => {
     const e = document.querySelector(s), box = e.getBoundingClientRect();
     // 휴대폰의 순위 칸과 거르는 것은 디자인대로 옆으로 밀어서 본다(그 줄 안에서만 넘어간다).

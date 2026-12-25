@@ -71,7 +71,7 @@ test('#3213 01-2 예전 판: 손님은 대문 맨 끝 줄, 회원은 내 메뉴�
   const key = await me.p.evaluate(async (id) => (await account.save({ name: '이어 볼 트리', skin: 'mind', moments: [{ momentKey: 'frame-moment-01', id, start: 1, hit: 2, end: 5, whole: false, out: false, note: '순간', memo: '', shape: '하트', vertical: false, videoTitle: '영상' }] })).key, VIDEO);
   await me.p.setViewportSize({ width: 1366, height: 768 });
   await me.go('/v51/tree?t=' + key); await ready(me.p, 'tester_a'); await me.p.waitForFunction(() => !!TreePage.tree, null, { timeout: 20000 });
-  await me.p.locator('#meGo').click(); await me.p.locator('#mine[open]').waitFor();
+  await me.p.locator('#meGo').click(); await me.p.locator('#mine[open]').waitFor(); await me.p.locator('#mine [data-to=set]').click();
   assert.deepEqual(await leave(me.p, () => me.p.locator('#mine [data-to41]').click()), ['/v41/?account=1&lang=ko#my/tree?tree=' + key + '&moment=frame-moment-01', '41']);
   assert.deepEqual([guest.errors, me.errors], [[], []], '화면 오류 0');
 });

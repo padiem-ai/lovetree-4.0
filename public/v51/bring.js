@@ -243,7 +243,7 @@ const Bring=(()=>{
  // 서버가 없는 미리 보기(샘플 층)에서는 5 의 저장 약속을 그대로 쓴다.
  function sample(jobs,onStep){
    let j=0,i=0,a=0,halt=false;const shape=x=>({...(x.row.tik?TikTok51.fields({kind:'tiktok',...x.row.tik,poster:x.row.tik.media?.thumbnail}):{}),momentKey:newKey(),id:x.row.tik?TikTok51.parse(x.row.tik.url)?.id||newKey():x.row.id,start:0,hit:0,end:0,whole:true,out:false,note:'',memo:Array.from(String(x.memo||'')).slice(0,2000).join(''),ticks:[],shape:'',vertical:x.row.short,videoTitle:x.row.title.slice(0,64),at:x.at||Date.now()});
-   return {unnoted:0,stop(){halt=true},get halted(){return halt},async run(){halt=false;for(;j<jobs.length&&!halt;j++,i=0)while(i<jobs[j].items.length&&!halt){const it=jobs[j],part=it.items.slice(i,i+250).map(shape),to=it.key||it.more?.key;const got=to?await account.add(to,part):await account.save({name:it.name,kind:'basic',moments:part});it.key=to||got.key;i+=part.length;a+=part.length;onStep(a)}}}
+   return {unnoted:0,stop(){halt=true},get halted(){return halt},async run(){halt=false;for(;j<jobs.length&&!halt;j++,i=0)while(i<jobs[j].items.length&&!halt){const it=jobs[j],part=it.items.slice(i,i+250).map(shape),to=it.key||it.more?.key;const got=to?await account.add(to,part):await account.save({name:it.name,kind:'basic',moments:part,keepMine:true});it.key=to||got.key;i+=part.length;a+=part.length;onStep(a)}}}
  }
  function bar(){
    const w=box.querySelector('.brWait');if(!w||!job)return;

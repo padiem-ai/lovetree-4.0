@@ -238,8 +238,8 @@ test('#3063 받은 이야기책: 손님도 열고, [⋯] 안에서 신고할 수
   o.on('request', (r) => { if (r.url().endsWith('/reports')) bodies.push(JSON.parse(r.postData())); });
   await other.go('/v51/story?b=' + id); await o.locator('#storyRead .sfDots').click({ timeout: 20000 }); await o.locator('#storyTell .sfRow').click();
   assert.equal(await o.locator('#storyTell .sbFoot .yes').isDisabled(), true, '이유를 고르기 전에는 보낼 수 없다');
-  await o.locator('.sbWhy button').nth(3).click(); await o.locator('#storyTell .sbFoot .yes').click();
-  await o.waitForFunction(() => /신고를 보냈어요/.test(document.getElementById('storyTell').textContent)); assert.equal(bodies.length, 1); assert.deepEqual(Object.keys(bodies[0]), ['reason']); await o.keyboard.press('Escape');
+  await o.locator('.sbWhy button', { hasText: '광고 · 도배' }).click(); await o.locator('#storyTell .sbFoot .yes').click();
+  await o.waitForFunction(() => /신고를 보냈어요/.test(document.getElementById('storyTell').textContent)); assert.deepEqual(bodies, [{ reason: 'spam' }]); await o.keyboard.press('Escape');
   await o.locator('#storyRead .srGo').click(); await jump(o, 3); await o.locator('.stEnd .stLine').first().click(); await o.waitForFunction(() => location.pathname === '/v51/tree', null, { timeout: 15000 });
   assert.deepEqual(await o.evaluate(() => Store.trees.map((t) => [t.name, t.moments.map((m) => [m.id, m.note, m.memo])])), [['받은 책', [[VIDEO, '', '']]]], '남의 글은 내 순간으로 옮기지 않는다');
   // 보낸 책 목록: 물러서면 그대로, 삭제하면 링크가 열리지 않는다
