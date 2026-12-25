@@ -34,6 +34,8 @@ import { createV5StoryBooksRepo } from './db/v5-story-books-postgres.js';
 import { createV5StoryBookService, createV5StoryBookHandler } from './v5-story-book-service.js';
 import { createV5ConsentsRepo } from './db/v5-consents-postgres.js';
 import { createV5ConsentService, createV5ConsentHandler } from './v5-consent-service.js';
+import { createV5KinRepo } from './db/v5-kin-postgres.js';
+import { createV5KinService } from './v5-kin-service.js';
 import { createAgreementsRepo } from './db/agreements-postgres.js';
 import { agreementSettingsFromEnv, createAgreementService, createAgreementHandler } from './agreement-service.js';
 import { createV5ShareStateRepo } from './db/v5-share-state-postgres.js';
@@ -264,9 +266,13 @@ const v5StoryBooksRepo = createV5StoryBooksRepo(pool);
 const v5StoryBookService = createV5StoryBookService({
   repo: v5StoryBooksRepo, workspaceRepo: repo, extrasRepo: v5TreeExtrasRepo, communityRepo, productId: LOVETREE_PRODUCT_ID
 });
-// #3021 5·7번: 계정별 동의(나라 공개·닮은 러비 매칭 참여와 고른 트리). 저장·읽기만 — 매칭 계산 API 는 없다.
+// #3021 5·7번: 계정별 동의(나라 공개·닮은 러비 매칭 참여와 고른 트리).
 const v5ConsentService = createV5ConsentService({
   repo: v5ConsentsRepo, workspaceRepo: repo, visibilityRepo, productId: LOVETREE_PRODUCT_ID
+});
+// #3213: 닮은 러비 찾기. 새 표 없이 참여 동의와 공개 순간 색인을 읽는다.
+const v5KinService = createV5KinService({
+  repo: createV5KinRepo(pool), consentsRepo: v5ConsentsRepo, communityRepo, handleRepo, admin, productId: LOVETREE_PRODUCT_ID
 });
 // #3182: 약관 동의 기록. 처음 값은 꺼짐이고, 스위치와 지금 두 판이 모두 있어야 켜진다.
 const agreementSettings = agreementSettingsFromEnv(process.env);
@@ -540,7 +546,7 @@ const v5StoryBookHandler = createV5StoryBookHandler({
   rateLimiter, allowedOrigins: publicOrigins, clientIpTrusted: proxyProofTrusted
 });
 const v5ConsentHandler = createV5ConsentHandler({
-  authenticate: guardedAuthenticate, service: v5ConsentService, productId: LOVETREE_PRODUCT_ID,
+  authenticate: guardedAuthenticate, service: v5ConsentService, kinService: v5KinService, productId: LOVETREE_PRODUCT_ID,
   rateLimiter, allowedOrigins: publicOrigins, clientIpTrusted: proxyProofTrusted
 });
 const agreementHandler = createAgreementHandler({

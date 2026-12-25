@@ -1546,7 +1546,7 @@ async function http(path,{method='GET',body,retry=true,headers={},silent=false}=
   const got=await http('/api/v5/country-consent',{method:'PUT',body:{on:on===true}});
   return got?.on===true;
  }
- // 닮은 러비 매칭: 참여 동의와 매칭에 쓸 내 공개 트리 번호 목록. 계산·결과는 아직 없다.
+ // 닮은 러비 매칭: 참여 동의와 매칭에 쓸 내 공개 트리 번호 목록. 견준 결과는 kin 이 읽는다.
  async function matchPrefs(){
   await ready();
   const got=await http('/api/v5/match-prefs');
@@ -1560,6 +1560,12 @@ async function http(path,{method='GET',body,retry=true,headers={},silent=false}=
   if(src.treeIds!==undefined)body.treeIds=Array.isArray(src.treeIds)?src.treeIds.map(String):src.treeIds;
   const got=await http('/api/v5/match-prefs',{method:'PUT',body});
   return {matchOn:got?.matchOn===true,treeIds:Array.isArray(got?.treeIds)?got.treeIds.filter(x=>typeof x==='string'):[]};
+ }
+ // #3213 닮은 러비(5.1): 참여를 켠 러비끼리 겹친 초. 서버가 센 것만 받는다.
+ async function kin(){
+  await ready();
+  const got=await http('/api/v5/kin');
+  return {on:got?.on===true,trees:Number(got?.trees)||0,people:(Array.isArray(got?.people)?got.people:[]).filter(p=>p&&typeof p.handle==='string'&&Array.isArray(p.moments)&&p.moments.length)};
  }
  // 로그인하고 돌아왔을 때, 떠나기 전 자리(이 탭에 적어 둔 것)를 한 번만 돌려준다.
  function back(){try{const v=sessionStorage.getItem(NEXT_KEY);sessionStorage.removeItem(NEXT_KEY);return v&&(v.startsWith('/v5/')||v.startsWith('/v51/'))?v:''}catch{return ''}}
@@ -1804,6 +1810,6 @@ async function http(path,{method='GET',body,retry=true,headers={},silent=false}=
   savePlayFull,playCounts,countPlay,room,roomPeek,shareState,saveShareState,shareTree,shareOf,savePlayVisibility,revokeShare,listMyShares,treeVisibilityAll,getTreeVisibility,setTreeVisibility,
 discoverList,discoverRead,discoverCreate,discoverUpdate,discoverRemove,discoverReact,handleInfo,setHandle,
   discoveries,discovery,saveDiscovery,removeDiscovery,reactDiscovery,discoveryCountries,
-  cups,cup,saveCup,removeCup,playCup,countryConsent,saveCountryConsent,matchPrefs,saveMatchPrefs,
+  cups,cup,saveCup,removeCup,playCup,countryConsent,saveCountryConsent,matchPrefs,saveMatchPrefs,kin,
   myCountry,saveMyCountry,matchTrees,playlists,changePlaylists,records,tidy});
 })();
