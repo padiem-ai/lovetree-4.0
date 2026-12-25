@@ -39,10 +39,16 @@ export function draw(host,tree,o){const own=!!o.onAnniversary;mount(host,tree,o,
  }
 },ctx=>{
  const {move,selected,n,items,can,onLook}=ctx;
- // 전체 보기: 사진 자리에서 바로 튼다(재생기 하나). 순간이 바뀌거나 종이를 뜯으면 거둔다.
+ // 전체 보기: 사진 자리에서 바로 튼다(재생기 하나). 종이를 뜯으면 거둔다.
  const play=photoSeat(host,()=>host.querySelector('.top .node'),()=>host.classList.contains('tearing')),key=items[selected].momentKey;
  host.leave=()=>play.off();host.esc=()=>{if(!play.seat.classList.contains('large'))return false;play.large(false);return true};
- if(o.mode!=='full'||play.key&&play.key!==key)play.off();
+ // 제자리에서 도는 중에 순간이 바뀌면(끝까지 봐서 다음으로 · 다른 날 · 뜯긴 더미) 새 사진 자리로 따라가 그 자리에서 이어 튼다(디자인 v7.12 의 InPlay). 자리를 거두면 재생기가 전체 보기에서 숨은 왼쪽 칸으로 옮겨 가 소리만 난다.
+ if(o.mode!=='full')play.off();else if(play.key&&play.key!==key)play.sit(key);
+ // 재생기가 꺼지면 빈 자리를 사진 위에 두지 않는다(트리가 재생기를 켜고 끌 때마다 host.lit 을 부른다): 틀지 않고 넘겼으면 거두고, 볼 수 없는 영상이면 다음 순간으로 넘어가 이어 틀 때까지 자리만 숨긴다.
+ host.lit=()=>queueMicrotask(()=>{
+  if(!play.key||!host.isConnected)return;const on=!!document.getElementById('treeShape')?.classList.contains('playing'),here=on&&!!play.slot.firstElementChild;      // here: 재생기가 이 자리에서 켜져 있다(가운데 창으로 옮겨 가 도는 것이 아니다)
+  if(here){if(play.seat.hidden){play.seat.hidden=false;play.follow()}}else if(on||TreePage.now?.out)play.seat.hidden=true;else play.off()
+ });if(play.key)host.lit();
  if(o.mode==='full'){const b=host.querySelector('.top .node');b.onclick=()=>{if(!items[selected].out)play.sit(key);o.onPick(selected)}}
  const top=host.querySelector('.top'),mesh=host.querySelector('.mesh'),threads=host.querySelector('.threads'),quick=matchMedia('(prefers-reduced-motion:reduce)').matches;let moved=false,busy=false,p=0;
  const note=()=>items[selected].memo;

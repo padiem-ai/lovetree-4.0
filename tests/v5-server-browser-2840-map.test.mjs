@@ -102,3 +102,46 @@ test('#3213 41-4 꾸미기: 전체 보기에서 고른 크기 · 줄기 · 배�
   const phone = await device(browser, server.origin, { width: 390 }); await open51(phone, key); await phone.p.locator('#seeBig').click(); await phone.p.waitForTimeout(400); assert.equal(await phone.p.locator('#seeDress').isVisible(), false, '휴대폰에는 없다');
   assert.deepEqual([...dev.errors, ...other.errors, ...phone.errors], [], '화면 오류 0');
 });
+
+test('#3213 55 달력(움직임 줄임): 달을 넘긴 바로 그때에도 칸이 제자리에 있다(768·1366)', opts, async (t) => {
+  const { server, browser } = await start(t);
+  for (const width of [768, 1366]) {
+    const dev = await device(browser, server.origin, { width }), { p } = dev, key = await save51(dev, 'calendar', 6); await open51(dev, key);
+    await p.locator('#seeBig').click(); await until(p, () => !!document.querySelector('#treeShape .limeBox').shadowRoot.querySelector('.calendar.sized .cmNext'));
+    // 다시 그린 그 자리에서 잰 칸과 그려진 뒤의 칸이 같아야 한다: 느린 기계에서는 이 사이에 누르거나 끌 수 있다
+    const got = await p.evaluate(async () => { const r = document.querySelector('#treeShape .limeBox').shadowRoot, box = () => { const b = r.querySelector('.cmGrid .cd').getBoundingClientRect(); return [Math.round(b.x), Math.round(b.y), Math.round(b.width)]; }; r.querySelector('.cmNext').click(); const early = box(); await new Promise((f) => requestAnimationFrame(() => requestAnimationFrame(f))); return { early, late: box(), calm: matchMedia('(prefers-reduced-motion:reduce)').matches }; });
+    assert.equal(got.calm, true); assert.deepEqual(got.early, got.late, width + ': 달을 넘긴 바로 뒤와 그려진 뒤의 칸 자리 ' + JSON.stringify(got));
+    assert.deepEqual(dev.errors, [], width + ' 화면 오류 0'); await dev.ctx.close();
+  }
+});
+
+test('#3213 51 큰 지도와 화면 폭: [전체 보기]로 연 지도는 좁히면 모양의 전체 보기, 넓히면 다시 지도이고, 새로 열면 작은 화면이다. 하트로 연 지도와 좁은 화면의 [전체 보기]는 전과 같다', opts, async (t) => {
+  const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev, key = await save51(dev, 'mind', 4);
+  // [기록에 남은 것, 큰 지도가 보이는가, 모양의 전체 보기인가, [전체 보기] 단추가 ✕ 인가]
+  const at = () => p.evaluate(() => [Object.keys(history.state || {}).filter((k) => history.state[k]).sort().join(), Detail.open && !document.getElementById('mapAll').hidden, document.getElementById('treePage').classList.contains('bigStage'), document.getElementById('seeBig').classList.contains('shutX')]);
+  const size = (width, height) => p.setViewportSize({ width, height }), big = () => p.locator('#seeBig').click(), heart = () => p.evaluate(() => document.querySelector('#treeShape .limeBox').shadowRoot.querySelector('.core').click());
+  await open51(dev, key); await big(); await until(p, () => Detail.open);
+  assert.deepEqual(await at(), ['big,inside,map', true, true, true], '넓은 화면: [전체 보기]는 큰 지도이고, 기록에는 전체 보기로도 남는다');
+  assert.equal(await p.evaluate(() => [[innerWidth / 2, innerHeight / 2], [40, innerHeight - 40], [innerWidth - 40, innerHeight - 40], [innerWidth - 40, 200], [40, 200]].every(([x, y]) => !!document.elementFromPoint(x, y)?.closest('#mapAll'))), true, '큰 지도가 그 아래의 화면을 다 덮는다');
+  await size(390, 844); await until(p, () => !Detail.open);
+  assert.deepEqual(await at(), ['big,inside,map', false, true, true], '좁히면 지도를 거두고 전처럼 모양의 전체 보기다');
+  await size(1366, 900); await until(p, () => Detail.open);
+  assert.deepEqual(await at(), ['big,inside,map', true, true, true], '다시 넓히면 큰 지도다');
+  await p.keyboard.press('Escape'); await until(p, () => !Detail.open && !history.state?.big);
+  assert.deepEqual((await at()).slice(1), [false, false, false], '닫으면 작은 화면으로 돌아온다');
+  await big(); await until(p, () => Detail.open); await open51(dev, key);
+  assert.deepEqual(await at(), ['inside', false, false, false], '넓은 화면에서 새로 열면 작은 화면이다');
+  await big(); await until(p, () => Detail.open); await size(390, 844); await open51(dev, key);
+  assert.deepEqual(await at(), ['inside', false, false, false], '좁혀서 새로 열면 전처럼 작은 화면이다');
+  await p.click('#seeMenu'); await p.locator('#momentMenu').waitFor(); await p.keyboard.press('Escape');
+  await big(); await until(p, () => document.getElementById('treePage').classList.contains('bigStage'));
+  assert.deepEqual(await at(), ['big,inside', false, true, true], '좁은 화면의 [전체 보기]는 전처럼 모양의 전체 보기다');
+  await p.keyboard.press('Escape'); await until(p, () => !history.state?.big);
+  // 하트로 연 지도는 기록에 지도로만 남는다. 좁혀도 전처럼 휴대폰의 지도다.
+  await size(1366, 900); await open51(dev, key); await heart(); await until(p, () => Detail.open);
+  assert.deepEqual(await at(), ['inside,map', true, false, false], '넓은 화면: 하트로 연 지도');
+  await size(390, 844); await until(p, () => document.getElementById('mapAll').classList.contains('phone'));
+  assert.deepEqual(await at(), ['inside,map', true, false, false], '하트로 연 지도는 좁혀도 전처럼 남는다');
+  await p.locator('#mapAll .mapShut').click(); await until(p, () => !Detail.open && !history.state?.map);
+  assert.deepEqual(dev.errors, [], '화면 오류 0'); await dev.ctx.close();
+});

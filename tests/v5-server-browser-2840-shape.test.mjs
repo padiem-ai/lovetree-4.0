@@ -203,8 +203,10 @@ const leafBad = (p) => p.evaluate(() => {
   for (const b of el.querySelectorAll('button,[role=button]')) {
     const q = b.getBoundingClientRect(); if (!q.width || getComputedStyle(b).visibility === 'hidden' || b.closest('[inert]')) continue;
     const name = b.className || b.dataset.pick;
+    // 44px 를 보지 않는 것 둘: LP 의 점(줄 전체가 누름 칸이라 아래에서 줄의 높이를 본다)과, 컴퓨터 화면 LP 작은 판의 고르지 않은 커버.
+    // 고르지 않은 커버는 확정 디자인대로 뒤로 갈수록 작아지며 겹쳐 서 있어 44px 보다 좁게 보인다 — 디자인 크기 그대로 두기로 정했다(#3213 56-4). 지금 고른 커버는 44px 를 본다.
     const [hw, hh] = hit(b, q); if (!b.closest('.lpDots') && !(b.closest('.covers') && b.getAttribute('aria-pressed') !== 'true') && (hw < 43.5 || hh < 43.5)) bad.push('작음 ' + name + ' ' + Math.round(hw) + 'x' + Math.round(hh));
-    if (b.closest('.pbSpines,.books,.covers,.cmGrid,.lpDots,.obNums,.shBooks,.lpGrid,.book-rail,.lpFlow,.lpRow')) continue;
+    if (b.closest('.pbSpines,.books,.covers,.lpDots,.obNums,.shBooks,.lpGrid,.book-rail,.lpFlow,.lpRow')) continue;
     if (q.left < c.left - 1 || q.right > c.right + 1 || q.top < c.top - 1 || q.bottom > c.bottom + 1) bad.push('밖 ' + name);
     for (const [n, r] of seen) if (Math.min(q.right, r.right) - Math.max(q.left, r.left) > 3 && Math.min(q.bottom, r.bottom) - Math.max(q.top, r.top) > 3) bad.push('겹침 ' + n + ' × ' + name);
     seen.push([name, q]);

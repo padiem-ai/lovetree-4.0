@@ -101,6 +101,6 @@ export function draw(host,tree,o){const made=front(host,tree,o,'statue',me=>'<di
   seat(el){if(!el)return;const m=items[cur],s=cast()?.grown?wide(area,m):size(m);el.style.cssText='left:'+(M.W-s.w)/2+'px;top:'+s.top+'px;width:'+s.w+'px;height:'+s.h+'px'}
  }
 });
- // 디자인 v7.12: 전체 보기를 열면 가운데 그림에서 바로 소리 없이 돈다. 움직임 줄이기 · 데이터 절약에서는 누를 때까지 기다린다.
- if(made&&o.cast&&pc()&&TreePage.tree&&!matchMedia('(prefers-reduced-motion:reduce)').matches&&!navigator.connection?.saveData&&!matchMedia('(prefers-reduced-data: reduce)').matches)setTimeout(()=>{const m=TreePage.tree&&TreePage.now;if(m&&made.area.isConnected&&host.cast&&!TreePage.playing&&!m.out)TreePage.play(m.momentKey)},420)
+ // 디자인 v7.12: 전체 보기를 열면 가운데 그림에서 바로 소리 없이 돈다(앞서 소리를 켰어도 저절로 시작할 때는 소리 없이: play 의 둘째 값). 움직임 줄이기 · 데이터 절약에서는 누를 때까지 기다린다.
+ if(made&&o.cast&&pc()&&TreePage.tree&&!matchMedia('(prefers-reduced-motion:reduce)').matches&&!navigator.connection?.saveData&&!matchMedia('(prefers-reduced-data: reduce)').matches)setTimeout(()=>{const m=TreePage.tree&&TreePage.now;if(m&&made.area.isConnected&&host.cast&&!TreePage.playing&&!m.out)TreePage.play(m.momentKey,true)},420)
 }
