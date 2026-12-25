@@ -2,6 +2,7 @@
 .makeWarn:empty{display:none}#panel:focus{outline:0}.makeWarn{margin:4px 0 6px;font-size:14.5px;font-weight:700;text-align:right;color:var(--ink)}
 .makeBody input[type=text].slotNote{height:44px;margin:4px 0 0;border:3px solid transparent;background-clip:padding-box;box-shadow:inset 0 0 0 1.5px var(--line)}
 .makeSlot .years{height:44px;margin-top:3px}.makeSizes .chip,.bingeTags .chip{position:relative}.makeSizes .chip::after,.bingeTags .chip::after{content:"";position:absolute;inset:-7px 0}.bingeTags{row-gap:14px}
+.makeCut::after{content:"";position:absolute;inset:-3px}
 .rmHide{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .rmNote{margin:0;padding:0 4px;font-size:13px;font-weight:700;line-height:1.35;color:var(--ink);text-align:left}
 .rmGrid,.rmBar{position:relative}:is(.remake,.makery) .exit::after{content:"";position:absolute;inset:-3px}.rmTile{position:relative}.rmTile:not(.rmAdd) button{cursor:grab}.rmTile.lifted{opacity:.25}
@@ -10,9 +11,6 @@
 .rmMove button{min-width:44px;padding:0 12px;background:none;color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--line)}
 .remake .rmBox{position:relative}.rmUndo{position:absolute;z-index:2;left:50%;bottom:70px;translate:-50%;white-space:nowrap;display:flex;align-items:center;gap:14px;min-height:44px;margin:0;padding:0 20px;border-radius:30px;background:var(--ink);color:var(--bg,#fff);font-size:16px;font-weight:680}
 .rmUndo button{min-width:44px;min-height:44px;padding:0 4px;border:0;background:none;color:inherit;font-weight:800;text-decoration:underline;text-underline-offset:3px}
-.rmCut{display:grid;gap:10px}.rmFilm{width:min(420px,100%);min-height:200px;aspect-ratio:16/9;margin:0 auto;border-radius:14px;overflow:hidden;background:#000}.rmFilm:empty{display:none}.rmFilm iframe{display:block;width:100%;height:100%;border:0}
-.rmStep{display:flex;align-items:center;gap:8px}.rmStep>span{flex:0 0 42px;font-size:15px;font-weight:700}.rmStep b{flex:1;text-align:center;font-size:19px;font-variant-numeric:tabular-nums}.rmStep button{min-width:44px;min-height:44px;padding:0 14px;border:0;border-radius:22px;background:color-mix(in srgb,var(--ink) 14%,transparent);color:var(--ink);font-size:15.5px;font-weight:760}
-@media(max-width:600px){.rmStep{gap:5px}.rmStep button{padding:0 10px}}
 @media(max-height:480px){.land dialog.remake.remake{padding:10px 16px}.remake #panel{padding:0}.remake #panel>.exit{right:0;top:0}.remake .rmBox{gap:8px;max-height:calc(100dvh - 44px)}.remake .rmSteps{display:none}.remake .rmGo button{height:44px}}
 /* 담기 창의 걸음 넷(pan3.css · pan4.css). 아주 좁은 폭에서는 번호만 남긴다 */
 .makeDots{display:flex;gap:10px;list-style:none;margin:0 auto;padding:0;counter-reset:s;min-width:0}

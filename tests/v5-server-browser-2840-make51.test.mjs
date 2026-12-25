@@ -12,7 +12,7 @@ try {
 const OPT = { skip: REQUIRE ? false : skip, timeout: 120000 };
 const start = async (t) => { const server = await startV5Server({ root: SITE, people: [] }), browser = await launchV5BrowserWithYouTubeFake(() => chromium.launch({ headless: true })); t.after(async () => { await browser.close(); await server.close(); }); return { server, browser }; };
 const until = (p, fn, arg) => p.waitForFunction(fn, arg, { timeout: 15000 });
-const box = (p) => p.locator('#arcade #panel'), next = (p) => box(p).locator('[data-go="1"]'), make = async (p, id) => { await until(p, () => !!globalThis.Arcade && document.documentElement.classList.contains('up')); await p.evaluate((id) => Arcade.make(id), id); await box(p).locator('.makeTop').waitFor({ timeout: 10000 }); };
+const cut = (p, sel) => p.locator('#cutEdit .cutHost').locator(sel), box = (p) => p.locator('#arcade #panel'), next = (p) => box(p).locator('[data-go="1"]'), make = async (p, id) => { await until(p, () => !!globalThis.Arcade && document.documentElement.classList.contains('up')); await p.evaluate((id) => Arcade.make(id), id); await box(p).locator('.makeTop').waitFor({ timeout: 10000 }); };
 const MINE = ['내 순간 하나', '내 순간 둘', '내 순간 셋'].map((note, i) => ({ momentKey: 'mk-moment-0' + i, id: 'mineAAAAAA' + i, start: 10 + i, hit: 12 + i, end: 20 + i, whole: false, out: false, note, memo: i ? '' : '비밀 메모', shape: '하트', vertical: false, videoTitle: '' }));
 const seen = (p) => p.addInitScript(() => { for (const g of ['laugh', 'cup', 'v', 'whothis', 'binge']) localStorage.setItem('lt72.how.tpl.' + g, '1'); });
 const drag = async (p, from, to) => { const a = await box(p).locator(from).boundingBox(), b = await box(p).locator(to).boundingBox(); await p.mouse.move(a.x + a.width / 2, a.y + a.height / 2); await p.mouse.down(); await p.mouse.move(a.x + a.width / 2 + 30, a.y + a.height / 2, { steps: 4 }); await p.mouse.move(b.x + b.width / 2 + 8, b.y + b.height / 2, { steps: 12 }); await p.waitForTimeout(150); await p.mouse.move(b.x + b.width / 2 + 10, b.y + b.height / 2 + 1); await p.mouse.up(); };
@@ -24,11 +24,15 @@ test('#3213 93-1 네 걸음: 내 순간과 담기 창으로 채우고, 끌어서
   await dev.go('/v51/play'); await make(p, 'laugh');
   assert.deepEqual(await box(p).locator('.makeSteps li').allInnerTexts(), ['영상 붙이기', '여기 누르기', '한마디', '심기']); assert.equal(await next(p).isDisabled(), true);
   await box(p).locator('.makeWho').fill('카리나'); assert.equal(await box(p).locator('.makeTitle').innerText(), '카리나 보고 웃으면 짐'); await next(p).click();
-  const n = await box(p).locator('.makeSlot').count(); assert.ok(n > 2); assert.equal(await box(p).locator('.makeSlot.was').count(), n, '처음에는 원래 영상이 흐리게 있다');
+  const n = await box(p).locator('.makeSlot').count(); assert.ok(n > 2); assert.equal(await box(p).locator('.makeSlot.was').count(), n, '처음에는 원래 영상이 흐리게 있다'); assert.equal(await box(p).locator('.makeCut').isDisabled(), true, '내가 넣은 것이 없으면 자를 것도 없다');
   for (const i of [0, 1, 2]) await box(p).locator('[data-own="' + i + '"]').click(); assert.match(await next(p).innerText(), new RegExp('^3 / ' + n)); const notes = () => box(p).locator('.slotNote').evaluateAll((l) => l.map((e) => e.value));
   assert.deepEqual(await notes(), ['내 순간 하나', '내 순간 둘', '내 순간 셋']);
   await drag(p, '[data-slot="0"]', '[data-slot="2"]'); assert.deepEqual(await notes(), ['내 순간 둘', '내 순간 셋', '내 순간 하나']);
   await box(p).locator('[data-cut="1"]').click(); assert.deepEqual(await notes(), ['내 순간 둘', '내 순간 하나']); await box(p).locator('.undo').click(); assert.deepEqual(await notes(), ['내 순간 둘', '내 순간 셋', '내 순간 하나']);
+  // 가위: 내가 넣은 셋만 나온다. 저장하면 만드는 중인 칸만 바뀌고, 저장하지 않고 닫으면 그대로다
+  await box(p).locator('.makeCut').click(); await cut(p, '.cph iframe').waitFor(); assert.equal(await cut(p, '.sb').count(), 3);
+  const type = async (n, v) => { await cut(p, '.tb .tv').nth(n).click(); await cut(p, '.tin').fill(v); await cut(p, '.tin').press('Enter'); }; await type(0, '13.5'); await cut(p, '.save').click(); await cut(p, '.mark.ok').waitFor(); await type(0, '15'); await cut(p, '.xb').click(); await cut(p, '.xb').click(); await until(p, () => !document.getElementById('cutEdit').open);
+  assert.deepEqual(await notes(), ['내 순간 둘', '내 순간 셋', '내 순간 하나']); await until(p, () => document.getElementById('arcade').shadowRoot.activeElement?.className === 'makeCut'); const source = async () => (await server.workspace('subject-a')).doc.trees[0].moments.map((m) => m.startSeconds); assert.deepEqual(await source(), [10, 11, 12], '내 트리의 원래 순간은 그대로다');
   // 영상을 붙이는 것은 담기 창 그대로다. 걸음이 거기에서도 켜지고, 닫으면 고르던 것이 그대로다
   await box(p).locator('[data-paste]').click(); await p.locator('#composer').waitFor(); assert.equal(await p.locator('#composerTop .makeDots [aria-current]').innerText(), '영상 붙이기');
   await p.locator('#address').fill('https://youtu.be/pasteAAAAA1?t=30'); await until(p, () => document.querySelector('.makeDots [aria-current]')?.textContent === '여기 누르기' && !document.getElementById('tap').disabled); await p.locator('#tap').click(); await until(p, () => document.querySelector('.makeDots [aria-current]')?.textContent === '한마디'); await p.locator('#save').click();
@@ -39,7 +43,7 @@ test('#3213 93-1 네 걸음: 내 순간과 담기 창으로 채우고, 끌어서
   const count = async () => (await server.workspace('subject-a')).doc.trees.length, was = await count(); let broken = true; await dev.ctx.route('**/api/v5/plays', (r) => broken && r.request().method() === 'POST' ? r.fulfill({ status: 503, json: { error: { code: 'test_failure' } } }) : r.fallback());
   await next(p).click(); await until(p, () => /심지 못했어요/.test(document.getElementById('arcade').shadowRoot.querySelector('.makeWarn')?.textContent || '')); assert.equal(await box(p).locator('.makeName').inputValue(), '내가 만든 웃참'); assert.equal(await count(), was + 1);
   broken = false; await next(p).click(); await until(p, () => location.pathname.endsWith('/tree') && !Arcade.on); assert.equal(await count(), was + 1, '트리를 또 만들지 않는다');
-  const tree = (await server.workspace('subject-a')).doc.trees.at(-1); assert.deepEqual([tree.title, tree.moments.length], ['내가 만든 웃참', n]); assert.equal(JSON.stringify(tree).includes('비밀 메모'), false, '메모는 따라가지 않는다');
+  const tree = (await server.workspace('subject-a')).doc.trees.at(-1); assert.deepEqual([tree.title, tree.moments.length], ['내가 만든 웃참', n]); assert.deepEqual([tree.moments[0].startSeconds, tree.moments[1].startSeconds, await source()], [13, 12, [10, 11, 12]], '자른 것만 새 놀이에 들어간다'); assert.equal(JSON.stringify(tree).includes('비밀 메모'), false, '메모는 따라가지 않는다');
   assert.equal((await server.visibilityRepo.get({ productId: 'lovetree', subjectId: 'subject-a', treeId: tree.id })).visibility, 'private', '처음 값은 나만 보기');
   const [play] = await server.playRepo.list({ productId: 'lovetree', subjectId: 'subject-a' }); assert.deepEqual([play.game, play.sourceKind, play.custom], ['laugh', 'made', true]); assert.equal(await p.evaluate(() => sessionStorage.getItem('lt72.make51')), null); assert.deepEqual(dev.errors, []);
 });
@@ -67,6 +71,13 @@ test('#3213 직접 만들기의 첫 안내: 놀이의 친구가 셋을 차례로
   // 설정의 [사용법 다시 보기]
   await dev.go('/v51/'); await until(p, () => document.documentElement.classList.contains('up')); await p.evaluate(() => Mine.open('set')); await p.locator('#mine .mnAgain').click(); await open(); await shown(true); await press('.sk'); await shown(false);
   await dev.go('/v51/'); await until(p, () => document.documentElement.classList.contains('up')); await p.evaluate(() => Mine.open('set')); await p.locator('#mine .mnAgain').click(); await open(); await shown(true); await p.evaluate(() => Arcade.shut()); await shown(false); assert.deepEqual(dev.errors, []);
+});
+
+test('#3213 직접 만들기에서 연 가위: 가위의 안내가 창이 열려 있는 동안 남고 닫으면 꺼지며, 뒤로 가면 두 창이 함께 닫히고 다시 열리지 않는다', OPT, async (t) => {
+  const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev; await seen(p); await p.addInitScript(() => { localStorage.removeItem('lt72.how.all'); localStorage.setItem('lt72.walk.remake', '1'); });
+  const said = () => p.evaluate(() => document.querySelector('#cutEdit .ltWalk')?.shadowRoot.querySelector('p').textContent.slice(0, 6) || ''), open = async () => { await dev.go('/v51/door?p=laugh-bts'); await box(p).locator('.pkHello .answers .main').click(); await box(p).locator('#alter').click(); await box(p).locator('[data-i="0"]').click(); await box(p).locator('[data-act=cut]').click(); await cut(p, '.cph iframe').waitFor(); };
+  await open(); await until(p, () => !!document.querySelector('#cutEdit .ltWalk')); await p.waitForTimeout(3000); assert.equal(await said(), '가운데 색칠'); await cut(p, '.xb').click(); assert.equal(await p.locator('.ltWalk').count(), 0); assert.equal(await box(p).locator('.rmTile.on').count(), 1, '고르던 장면으로 돌아온다');
+  await open(); await p.goBack(); await until(p, () => !document.getElementById('cutEdit').open && !Arcade.on); await p.waitForTimeout(400); assert.equal(await p.evaluate(() => Arcade.on || Cut51.on || (window.__yt?.players || []).some((x) => !x.destroyed && x.slot?.isConnected)), false); assert.deepEqual(dev.errors, []);
 });
 
 test('#3213 93-1 손님은 만들어 보고 심을 때 로그인하며, 돌아오면 이어진다. 네 크기에서 넘치지 않고 누름 칸이 44다', OPT, async (t) => {
