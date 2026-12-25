@@ -129,3 +129,25 @@ test('#3297 뮤비: 그림이 한 장에 300ms 늦게 와도 다음 그림을 �
   assert.equal(asked.length, before, '닫은 뒤에는 그림을 더 받지 않는다');
   assert.deepEqual(dev.errors, []);
 });
+
+test('#3297 뮤비: 움직임이 끝난 뒤 목표 그림이 도착하면 같은 장면을 한 번 다시 그린다', opts, async (t) => {
+  const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev;
+  await plant(dev); const id = await who(p);
+  let release47; const gate47 = new Promise((resolve) => { release47 = resolve; });
+  await p.route(/\/v51\/mv\/bloom47\.webp$/, async (route) => { await gate47; await route.continue(); });
+  await p.evaluate(() => {
+    window.__mvDraws = [];
+    const orig = CanvasRenderingContext2D.prototype.drawImage;
+    CanvasRenderingContext2D.prototype.drawImage = function (img, ...args) {
+      if (this.canvas?.classList?.contains('mvFlower')) window.__mvDraws.push({ t: performance.now(), src: String(img.src || '') });
+      return orig.call(this, img, ...args);
+    };
+  });
+  await movie(p, id); await p.locator('#movie .mvGo').waitFor({ timeout: 15000 });
+  await p.evaluate(() => window.__mv.go(13)); await p.locator('.mvEnd').waitFor();
+  await p.waitForTimeout(3200);
+  assert.equal(await p.evaluate(() => window.__mvDraws.some((row) => /bloom47\.webp$/.test(row.src))), false, '도착 전에는 목표 그림이 없다');
+  release47(); await p.waitForTimeout(800);
+  assert.equal(await p.evaluate(() => window.__mvDraws.some((row) => /bloom47\.webp$/.test(row.src))), true, '늦게 도착한 목표 그림으로 다시 그린다');
+  assert.deepEqual(dev.errors, []);
+});

@@ -54,7 +54,12 @@ const BG = {
     },
     to(v, ms) {
       const a = S.f, b = v * 47, t0 = performance.now(), mark = ++S.ft, lo = Math.min(a, b), hi = Math.max(a, b);
-      const step = () => { if (!S || mark !== S.ft || !this.c.isConnected) return; const k = calm() || !ms ? 1 : Math.min(1, (performance.now() - t0) / ms), e = k < 0.5 ? 2 * k * k : 1 - (2 - 2 * k) ** 2 / 2; S.f = a + (b - a) * e; this.draw(); if (k < 1) requestAnimationFrame(step); };
+      const watch = () => {
+        if (!S || mark !== S.ft || !this.c.isConnected) return;
+        const at = Math.floor(b), need = new Set([at, b - at > 0.02 ? at + 1 : at]);
+        for (const n of need) { const im = S.fr?.get(n); if (im && !im.complete) im.addEventListener('load', () => { if (!S || mark !== S.ft || !this.c.isConnected) return; this.draw(); }, { once: true }); }
+      };
+      const step = () => { if (!S || mark !== S.ft || !this.c.isConnected) return; const k = calm() || !ms ? 1 : Math.min(1, (performance.now() - t0) / ms), e = k < 0.5 ? 2 * k * k : 1 - (2 - 2 * k) ** 2 / 2; S.f = a + (b - a) * e; this.draw(); if (k < 1) requestAnimationFrame(step); else watch(); };
       void this.load(lo, hi); step();
     },
     draw() {
