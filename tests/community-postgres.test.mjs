@@ -1660,10 +1660,10 @@ test('PostgreSQL: 순간·댓글 신고 되돌리기는 직접 보이기와 같�
     await pool.query('INSERT INTO lovetree_account_delete_pending(product_id,subject_id,subject_hash) VALUES($1,$2,$3)', [productId, 'erin', 'e'.repeat(64)]);
     await service.moderate(adminPrincipal, pendingReport.id, { status: 'dismissed', visibility: 'visible', reason: '되돌림' });
     assert.equal((await listed()).some((row) => row.id === pending.id), false);
-
-    await pool.query('DELETE FROM lovetree_community_member_sanctions WHERE product_id=$1', [productId]);
-    await pool.query('DELETE FROM lovetree_account_delete_pending WHERE product_id=$1', [productId]);
   } finally {
+    await pool.query('DELETE FROM lovetree_community_moderation_audit WHERE product_id=$1', [productId]).catch(() => {});
+    await pool.query('DELETE FROM lovetree_community_member_sanctions WHERE product_id=$1', [productId]).catch(() => {});
+    await pool.query('DELETE FROM lovetree_account_delete_pending WHERE product_id=$1', [productId]).catch(() => {});
     await pool.end();
   }
 });
