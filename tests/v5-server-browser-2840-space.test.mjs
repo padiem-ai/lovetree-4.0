@@ -1074,6 +1074,8 @@ test('#3215 나의 공간 아래: 그날 다시 · 내가 빠진 사람 · 모�
   await p.locator('.jnAll').click(); assert.equal(await title(), '내 통계'); assert.deepEqual(await p.locator('.jnWho .jnFace small').allTextContents(), ['2개', '1개']);
   for (const [width, height] of SIZES) { await p.setViewportSize({ width, height }); await p.locator('.jnWho .jnFace').first().click(); assert.deepEqual(await layout(p, '#journey'), [], '기록 창 ' + width); await p.locator('.jnBack').click(); } await p.setViewportSize({ width: 1366, height: 900 });
   await p.locator('.jnWho .jnFace').first().click(); await p.locator('.jnActs button', { hasText: '이 사람 순간 모으기' }).click(); await p.locator('#gather[open]').waitFor({ timeout: 15000 }); assert.equal(await p.locator('#gather .fpTile[aria-pressed=true]').count(), 1, '그 사람이 골라져 있다'); await p.keyboard.press('Escape'); await p.locator('#gather').waitFor({ state: 'hidden' });
+  // [이야기로 보기]: 그 사람의 순간만으로 엮은 책이 열린다
+  await p.locator('#jnRow .jnFace').first().click(); await p.locator('.jnActs button', { hasText: '이야기로 보기' }).click(); await p.locator('#storyRead .st-cover').waitFor({ timeout: 15000 }); assert.match(await p.locator('#storyRead .stPickGo').innerText(), /여상 · 처음부터 · 2장면/); await p.keyboard.press('Escape'); await p.waitForFunction(() => !document.getElementById('storyRead').open);
   // AI 창의 통계는 사람을 같은 셈에서 읽는다
   await p.evaluate(async () => { Ask51.open('big'); }); await p.locator('#askLog [data-k=look]').click(); await p.waitForFunction(() => /담은 순간 3개/.test(document.getElementById('askLog').innerText) && /여상 앞에서 2번/.test(document.getElementById('askLog').innerText)); await p.evaluate(() => Ask51.close());
   assert.deepEqual(sent.filter((x) => x.includes('자두나무')), [], '메모는 어떤 요청에도 없다');
