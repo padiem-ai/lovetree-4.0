@@ -519,7 +519,7 @@ const door63 = async (dev, path = '/v51/door') => {
 };
 const lobby63 = async (p) => { await p.evaluate(() => { Arcade.shut(); Arcade.open('whothis'); }); await inArcade63(p, '[data-find="0"]').waitFor({ timeout: 10000 }); await p.waitForFunction(() => !/불러오는/.test(document.getElementById('arcade').shadowRoot.querySelector('.fbNote').textContent), null, { timeout: 10000 }); };
 // 놀이판의 단추는 디자인의 크기 그대로 보이고 누름 칸만 44 로 넓다(#3213). 그래서 놀이판은 넓힌 누름 칸으로 잰다.
-const audit63 = async (p, sel) => { const got = await audit63box(p, sel); if (sel === 'arcade') got.small = (await p.evaluate(auditHitOwners, { within: '#modal' })).small; return got; };
+const audit63 = async (p, sel) => { const got = await audit63box(p, sel); if (['arcade', '#share'].includes(sel)) got.small = (await p.evaluate(auditHitOwners, { within: sel === 'arcade' ? '#modal' : '#share' })).small; return got; };
 const audit63box = (p, sel) => p.evaluate((sel) => {
   const m = sel === '#share' ? document.getElementById('share') : document.getElementById('arcade').shadowRoot.querySelector('#modal');
   const seen = [...m.querySelectorAll('button, a, textarea')].filter((e) => e.getClientRects().length), box = m.getBoundingClientRect();

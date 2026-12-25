@@ -124,6 +124,16 @@ test('#3135 PostgreSQL: 여럿을 한 번에 물은 답이 손님 · 주인 · �
       assert.deepEqual(many.body, { shares: one }, String(who));
       assert.deepEqual(Object.keys(many.body.shares).sort(), who === WHO.blocker || who === WHO.blocked ? [ids.second, ids.tester].sort() : OPEN);
     }
+    // 순간 하나의 숫자와 댓글도 목록과 같은 문을 지난다. 탈퇴를 취소하면 다시 보인다.
+    const tail = '/moments/' + (await w.repo.load({ productId, subjectId: WHO.leaving })).doc.trees[0].moments[0].id;
+    const each = async () => { const out = []; for (const path of ['/stats', '/moments', tail, tail + '/comments']) out.push((await ask('/api/community/shares/' + ids.leaving + path, WHO.fan)).status); return out; };
+    assert.deepEqual(await each(), [404, 404, 404, 404]);
+    assert.equal(await w.communityRepo.isHiddenShare({ productId, shareId: ids.second, subjectId: WHO.second, treeId: 'none' }), false);
+    await pool.query('DELETE FROM lovetree_account_delete_pending WHERE product_id=$1', [productId]);
+    assert.deepEqual(await each(), [200, 200, 200, 200], '취소 뒤');
+    assert.ok((await ask('/api/community/moment-stats?shareIds=' + list, WHO.fan)).body.shares[ids.leaving]);
+    await pool.query("INSERT INTO lovetree_account_delete_pending(product_id,subject_id,subject_hash) VALUES($1,$3,$2)", [productId, 'b'.repeat(64), WHO.leaving]);
+
     const mine = (await ask('/api/community/moment-stats?shareIds=' + list, WHO.fan)).body.shares;
     assert.deepEqual(mine[ids.plain][0], { momentId: plain.moments[0].id, hearts: 2, aiHearts: 0, comments: 1, hearted: true });
     assert.equal(mine[ids.plain].length, 3, '숨긴 순간은 빠진다');
