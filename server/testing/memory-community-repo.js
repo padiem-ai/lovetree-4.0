@@ -510,6 +510,42 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
    }
    return ids;
   },
+  // #3213 내가 누른 마음 · 쓴 댓글 · 팔로우한 러비가 심은 트리(my-acts-postgres.js 와 같은 모양). 볼 수 있는지는 서비스가 하나씩 묻는다.
+  async actsPage(rows,{before=null,limit}){
+   const after=(a,b)=>compareTime(b.at,a.at)||compareText(b.id,a.id),mark=before&&{at:before.at,id:before.id};
+   return rows.map(row=>({...row,at:new Date(row.at).toISOString()})).filter(row=>!mark||after(mark,row)<0).sort(after).slice(0,limit).map(row=>({...row,stamp:row.at}));
+  },
+  async openShareTo(share,subjectId){return !!share&&!this.isPendingDeletion(share.productId,share.subjectId)&&!viewerHides.has(key(share.productId,subjectId,'tree',share.shareId))&&await this.visibleSocialShare(share,subjectId);},
+  async listMyHearts({productId,subjectId,...page}){
+   const best=new Map();
+   for(const [value,at] of momentReactionTimes){
+    const [p,shareId,momentId,who,kind]=value.split('\0'),share=(this.shares||[]).find(s=>s.productId===p&&s.shareId===shareId);
+    if(p!==productId||who!==subjectId||(kind||'heart')!=='heart'||!await this.openShareTo(share,subjectId)||viewerHides.has(key(p,subjectId,'moment',momentId)))continue;
+    const same=key(share.subjectId,share.treeId,momentId),row={id:shareId+'|'+momentId,shareId,momentId,treeId:share.treeId,ownerId:share.subjectId,at};
+    if(!best.has(same)||compareTime(at,best.get(same).at)>0)best.set(same,row);
+   }
+   return this.actsPage([...best.values()],page);
+  },
+  async listMyComments({productId,subjectId,...page}){
+   const rows=[];
+   for(const c of comments.values()){
+    if(c.productId!==productId||c.subjectId!==subjectId||c.status!=='visible')continue;
+    const share=(this.shares||[]).find(s=>s.productId===productId&&s.shareId===c.shareId),up=c.parentId?comments.get(key(productId,c.parentId)):null;
+    if(c.parentId&&(!up||!['visible','deleted'].includes(up.status)||isBlockedPair(productId,subjectId,up.subjectId)))continue;
+    if(!await this.openShareTo(share,subjectId)||viewerHides.has(key(productId,subjectId,'moment',c.momentId||'')))continue;
+    rows.push({id:c.id,shareId:c.shareId,momentId:c.momentId||'',treeId:share.treeId,ownerId:share.subjectId,at:c.createdAt,body:c.body});
+   }
+   return this.actsPage(rows,page);
+  },
+  async listPlantedByFollows({productId,subjectId,...page}){
+   const first=new Map(),picked=[];
+   for(const s of this.shares||[]){const tree=key(s.productId,s.subjectId,s.treeId);if(!first.has(tree)||compareTime(s.createdAt,first.get(tree))<0)first.set(tree,s.createdAt);}
+   for await(const s of candidates.call(this,productId,subjectId,false,null,true)){
+    if(!await this.openShareTo(s,subjectId)||await roleFor?.({productId,subjectId:s.subjectId})===ROLE_TESTER)continue;
+    picked.push({id:s.shareId,shareId:s.shareId,momentId:'',treeId:s.treeId,ownerId:s.subjectId,at:first.get(key(s.productId,s.subjectId,s.treeId))});
+   }
+   return this.actsPage(picked,page);
+  },
   async visibleSocialShare(share,actor){
    return share.status==='active' && !await this.isHiddenShare(share)
     && !isPublicSuspendedOwner(share.productId,share.subjectId)
@@ -732,16 +768,18 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
    .sort((a,b)=>String(b.lastAt).localeCompare(String(a.lastAt))||String(b.day).localeCompare(String(a.day))||a.kind.localeCompare(b.kind)||a.targetKind.localeCompare(b.targetKind)||a.shareId.localeCompare(b.shareId)||a.momentId.localeCompare(b.momentId)||a.id.localeCompare(b.id))
    .slice(0,limit).map(line=>copy({...line,actorSubjectIds:[...line.actorSubjectIds]}));
  },
- async unreadNewsCount({productId,subjectId,after=null,targets,hideAi=false}){
+ async unreadNewsCount(input){return Object.values(await this.unreadNewsByKind(input)).reduce((sum,n)=>sum+n,0);},
+ async unreadNewsByKind({productId,subjectId,after=null,targets,hideAi=false}){
   let events=await this.listNewsEvents({productId,subjectId,targets});
   events=events.filter(e=>!hiddenNewsEvent(hideAi,e));
   const cutoff=after?Date.parse(after):null;
-  const ids=new Set();
+  const ids=new Map();
   for(const event of events){
    if(cutoff!==null&&!(Date.parse(event.createdAt)>cutoff))continue;
-   ids.add(newsLineId(event));
+   ids.set(newsLineId(event),event.kind);
   }
-  return ids.size;
+  const byKind={};for(const kind of ids.values())byKind[kind]=(byKind[kind]||0)+1;
+  return byKind;
  },
  // #2711: 트리별 새 반응 사건 수 — PostgreSQL(my-news-postgres.js treeNewsCounts)과 같은 모양.
  async treeNewsCounts({productId,subjectId,afterByTree=null,targets,hideAi=false}){

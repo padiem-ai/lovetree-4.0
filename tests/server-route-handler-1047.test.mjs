@@ -23,7 +23,7 @@ const EXPECTED = new Map([
   ['/api/community/ranks', 'community'],
   // #2824 A: 둘러보기 사람 목록도 커뮤니티 핸들러가 받는다.
   ['/api/community/people', 'community'],
-  ['/api/community/me/favorites', 'community'], ['/api/community/me/follows', 'community'], ['/api/community/me/moments', 'community'], ['/api/community/me/public-trees', 'community'], ['/api/community/me/ai-reactions', 'community'], ['/api/community/admin/reports', 'community'], ['/api/community/admin/ai-reviews', 'community'],
+  ['/api/community/me/favorites', 'community'], ['/api/community/me/follows', 'community'], ['/api/community/me/acts', 'community'], ['/api/community/me/acts/liked', 'community'], ['/api/community/me/acts/said', 'community'], ['/api/community/me/planted', 'community'], ['/api/community/me/moments', 'community'], ['/api/community/me/public-trees', 'community'], ['/api/community/me/ai-reactions', 'community'], ['/api/community/admin/reports', 'community'], ['/api/community/admin/ai-reviews', 'community'],
   // #2351 3단계 보완: 제재 탭 목록·내 제재 보기·이의 신청도 커뮤니티 핸들러가 받는다.
   ['/api/community/admin/sanctions', 'community'], ['/api/community/me/sanction', 'community'], ['/api/community/me/sanction/appeal', 'community'],
   // #2824 C: 내 프로필(한마디·대표 트리)도 커뮤니티 핸들러가 받는다.

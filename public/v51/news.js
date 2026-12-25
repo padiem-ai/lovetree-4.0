@@ -26,6 +26,12 @@ const News=(()=>{
  const fresh=n=>!n.read&&(!daily()||n.at<new Date().setHours(0,0,0,0));
  // 안 읽은 수: 종의 숫자. 서버(4.1)는 unread-count 로만 세고 목록을 열 때 읽음으로 남긴다.
  let unread=0;
+ // 끈 종류는 숫자에서도 뺀다. 서버의 이름을 화면의 이름으로 바꿔 묻는다(설정에 없는 제재 안내 · 발견은 늘 센다).
+ const KIND={heart:'like',favorite:'take'};
+ async function count(){
+   const got=await account.newsUnread({v51:true});if(typeof got==='number')return got;
+   return got.kinds?Object.entries(got.kinds).reduce((n,[k,v])=>n+(Mine.off(KIND[k]||k)?0:Number(v)||0),0):got.total
+ }
  function paint(){
    const n=unread;if(n>had&&!bell.hidden){Reach.say(T('alerts')+' '+n);bell.firstElementChild.animate([0,-16,13,-7,0].map(d=>({transform:'rotate('+d+'deg)'})),{duration:700,easing:'ease-in-out'})}had=n;
    bell.hidden=!Store.nick;$('bellCount').hidden=!n;$('bellCount').textContent=n>99?'99+':n;
@@ -41,13 +47,13 @@ const News=(()=>{
    try{
      if(!pop.hidden){
        // 알림 창을 연 순간: 목록을 읽는다(4.1 은 이 때 서버에 읽음 시각을 남긴다).
-       const ask=first?await account.newsUnread():0,rows=(await account.news({v51:true})).filter(n=>!Mine.off(n.kind));
+       const was=first?await account.newsUnread({v51:true}).catch(()=>0):0,ask=was.total??was,rows=(await account.news({v51:true})).filter(n=>!Mine.off(n.kind));
        if(first&&!pop.hidden){first=false;for(const n of rows)if(n.nth<ask)newly.add(n.id)}
        for(const n of rows)n.read=!newly.has(n.id);
        if(Store.nick&&!pop.hidden){list=rows;unread=0;loading=false;failed=false;paint()}
        else if(Store.nick){list=rows;unread=0;loading=false;failed=false}
      }else{
-       const n=await account.newsUnread();if(Store.nick){unread=Number(n)||0;paint()}
+       const n=await count();if(Store.nick){unread=n;paint()}      // 못 읽으면 보이던 수를 그대로 둔다
      }
    }catch{
      if(!pop.hidden&&Store.nick){loading=false;failed=true;draw();Reach.say(T('listLoadFailed'))}
@@ -56,7 +62,7 @@ const News=(()=>{
  async function read(ids=null){
    for(const n of list)if(!ids||ids.includes(n.id))newly.delete(n.id);
    list=list.map(n=>!ids||ids.includes(n.id)?{...n,read:true}:n);paint();
-   try{await account.read(ids);const n=await account.newsUnread();unread=Number(n)||0;paint()}catch{LT.toast(T('pleaseTryAgain'))}
+   try{await account.read(ids);unread=await count();paint()}catch{LT.toast(T('pleaseTryAgain'))}
  }
  // 같은 순간의 마음은 한 줄로 묶는다
  function grouped(rows){
@@ -67,22 +73,21 @@ const News=(()=>{
      if(was){was.ids.push(n.id);was.many+=n.many||1;was.read&&=n.read}else{const g={...n,ids:[n.id],many:n.many||1};by.set(k,g);out.push(g)}}
    return out
  }
- // [팔로우]: 내가 팔로우한 러비의 공개 트리. 이미 있는 둘러보기 길을 쓴다.
+ // [팔로우]: 내가 팔로우한 러비가 심은 공개 트리. 처음 공개한 차례이고 그때를 적는다.
  let trees=null,treesBad=false,treeJob=0;
  async function follows(){
    const id=++treeJob;treesBad=false;
    try{
-     const r=await fetch('/api/community/shares?scope=follow&sort=latest&limit=20',{credentials:'same-origin',headers:{accept:'application/json'}});if(!r.ok)throw Error('follow '+r.status);
+     const r=await fetch('/api/community/me/planted',{credentials:'same-origin',headers:{accept:'application/json'}});if(!r.ok)throw Error('follow '+r.status);
      const got=await r.json();await Safe.ready?.();if(id!==treeJob)return;
-     trees=(got?.items||[]).map(x=>({key:String(x.shareId||''),who:String(x.owner?.handle||''),title:x.title||x.subject||T('lovetree'),thumb:x.cover?.thumbnailUrl||''})).filter(x=>x.key&&x.who&&Safe.shows(x));
+     trees=(got?.items||[]).map(x=>({key:String(x.shareId||''),who:String(x.owner?.handle||''),title:x.title||T('lovetree'),at:Date.parse(x.plantedAt)||0,video:x.videoId||'',thumb:x.thumbnail||''})).filter(x=>x.key&&x.who&&Safe.shows(x));
    }catch{if(id!==treeJob)return;treesBad=true}
    if(!pop.hidden&&tab==='fol')draw()
  }
- // 심은 때는 적지 않는다: 이 길이 주는 때는 마지막 활동(댓글 등)이라 심은 때가 아니다.
  function story(x){
    const b=LT.button('story','',()=>{hide();LT.go('/tree?t='+x.key,{play:true})}),t=LT.el('span');
-   t.append(LT.el('small','',x.who),LT.el('b','','‘'+x.title+'’ '+T('plantedANewTree')));b.append(Lovee.avatar(x.who),t);
-   const id=/\/vi\/([\w-]{11})\//.exec(x.thumb)?.[1];if(id||x.thumb){const i=id?LT.pic(LT.el('img','storyPic'),{id}):Object.assign(LT.el('img','storyPic'),{src:x.thumb,referrerPolicy:'no-referrer'});i.alt='';b.append(i)}
+   t.append(LT.el('small','',LT.list(x.who,x.at?LT.ago(x.at):'')),LT.el('b','','‘'+x.title+'’ '+T('plantedANewTree')));b.append(Lovee.avatar(x.who),t);
+   const id=x.video;if(id||x.thumb){const i=id?LT.pic(LT.el('img','storyPic'),{id}):Object.assign(LT.el('img','storyPic'),{src:x.thumb,referrerPolicy:'no-referrer'});i.alt='';b.append(i)}
    return b
  }
  const draw=()=>Reach.hold(pop,fill);
