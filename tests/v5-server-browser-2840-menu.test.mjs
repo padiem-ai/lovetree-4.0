@@ -122,7 +122,8 @@ test('#3213 21 · 23 손님도 도움말 · 공지사항 · 사용법 · 약관�
   await go(g); await p.evaluate(() => Mine.open('help'));
   assert.deepEqual(await p.locator('#mine .mnLi span').allTextContents(), ['손가락으로 보기', '사용법', '공지사항', '문의', '약관과 정책']);
   await p.locator('#mine [data-to=notice]').click(); assert.equal(await p.locator('#mine h2').textContent(), '공지사항');
-  assert.doesNotMatch(await p.locator('#mine').innerText(), /뮤비|통계|종이|초안|4\.1\.\d/, '없는 기능의 소식과 4.1 의 소식은 없다');
+  const told = await p.locator('#mine').innerText(); assert.ok(told.indexOf('내 순간이 뮤비가 돼요') > 0 && told.indexOf('내 통계를 그림 한 장으로 자랑해요') > told.indexOf('내 순간이 뮤비가 돼요'), '뮤비와 통계 자랑의 소식이 디자인의 차례로 있다');
+  assert.doesNotMatch(told, /종이|초안|4\.1\.\d/, '없는 기능의 소식과 4.1 의 소식은 없다');
   await p.locator('#mine button.mnRow').first().click(); assert.equal(await p.locator('#mine h2').textContent(), '사용법', '소식을 누르면 그 사용법으로');
   await p.locator('#mine .mnBack').click(); await p.locator('#mine [data-to=policy]').click();
   assert.deepEqual(await p.locator('#mine .mnLi span').allTextContents(), ['이용약관', '개인정보 처리방침', '문의']); assert.doesNotMatch(await p.locator('#mine').innerText(), /초안|14세|저작권/);
