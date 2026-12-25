@@ -52,6 +52,7 @@ on:
       - 'tests/v5-server-browser-2840-space.test.mjs'
       - 'tests/v5-server-browser-2840-shape.test.mjs'
       - 'tests/v5-server-browser-2840-packs.test.mjs'
+      - 'tests/v5-server-browser-2840-make51.test.mjs'
       - 'tests/v5-server-browser-2840-story.test.mjs'
       - 'tests/v5-server-browser-2840-v73.test.mjs'
       - 'tests/v5-server-browser-2840-agree.test.mjs'
@@ -687,7 +688,7 @@ jobs:
           LT_2840_REQUIRE: '1'
         run: |
           start=$(date +%s)
-          node --test --test-timeout=240000 --test-concurrency=1 tests/v5-server-browser-2840-story.test.mjs tests/v5-server-browser-2840-playlist-import.test.mjs tests/v5-server-browser-2840-folks.test.mjs
+          node --test --test-timeout=240000 --test-concurrency=1 tests/v5-server-browser-2840-story.test.mjs tests/v5-server-browser-2840-playlist-import.test.mjs tests/v5-server-browser-2840-folks.test.mjs tests/v5-server-browser-2840-face.test.mjs
           echo "러브트리 5 서버 연결 화면 14 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
 
   v5-server-2840-o:
@@ -771,7 +772,7 @@ jobs:
           LT_2840_REQUIRE: '1'
         run: |
           start=$(date +%s)
-          node --test --test-timeout=240000 --test-concurrency=1 tests/v5-server-browser-2840-rank.test.mjs tests/v5-server-browser-2840-tiktok.test.mjs tests/v5-server-browser-2840-words.test.mjs tests/v5-server-browser-2840-face.test.mjs
+          node --test --test-timeout=240000 --test-concurrency=1 tests/v5-server-browser-2840-rank.test.mjs tests/v5-server-browser-2840-tiktok.test.mjs tests/v5-server-browser-2840-words.test.mjs tests/v5-server-browser-2840-make51.test.mjs
           echo "러브트리 5 서버 연결 화면 16 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
 
   v5-server-2840-q:
