@@ -1,7 +1,7 @@
 // 내 마음의 기록(18-12): 한 사람에게 빠진 날들. 모양 · 자리 · 글은 확정 디자인 v7.12 의 folks.js(Journey) 그대로다. 나의 공간에서 얼굴이나 [내 통계 보기]를 누를 때 받는다.
 //   내 순간의 날짜 · 느낌 · 메모만 읽고 센다. 세는 것이지 짐작하지 않는다. 사람마다 세는 셈은 Space51.fell 한 벌이고 AI 창의 통계와 함께 쓴다.
-//   자주 쓴 말은 메모에서 이 화면 안에서만 센다. 이 창은 서버에 아무것도 묻지 않는다.
-//   디자인과 다른 것: 갈 화면이 아직 없는 [이야기로 보기] · [느낌 고르기]와, 공개 순간을 모두 세어야 하는 러비 순위는 없다
+//   자주 쓴 말은 메모에서 이 화면 안에서만 센다. 이 창이 서버에 묻는 것은 '러비들 사이에서 나는'의 사람 번호 하나뿐이고, 내 순간의 수는 보내지 않는다.
+//   디자인과 다른 것: 갈 화면이 아직 없는 [이야기로 보기] · [느낌 고르기]는 없다
 //   · 남의 느낌은 공개되지 않아 견주는 것은 러브트리가 골라 둔 순간뿐이다.
 import { split } from './limo-find.mjs';
 
@@ -88,10 +88,35 @@ function page(id, back = null) {
   acts.append(button('line', T('jn_gather'), () => away(() => void import('/v51/maker.js').then((m) => m.gather([id]), () => LT.toast(T('listLoadFailed')))))); if (crowd().some(([p]) => p !== id)) acts.append(button('line', T('jn_versus'), () => pick(id, back)));
   const lead = [T('hb_fell', { d: say(g.list[0].at), s: g.days > 1 ? T('hb_fellSpan', { n: g.days }) + ' ' : '', n }), most > 2 && T('hb_fellPeak', { d: say(when), n: most }), g.memos && T('hb_fellMemo', { n: g.memos })].filter(Boolean).join(' ');
   b.append(el('p', 'jnTell', lead), k >= 0 ? sect(T('gt_feel'), strip(g.feels)) : none(id), sect(T(g.days > 62 ? 'jn_months' : 'jn_days'), chart(g)), facts, acts);
+  const slot = el('div'); b.append(slot); void rivals(id, g, slot);
   // 그날그날: 열네 날씩
   const log = el('div', 'jnLog'), all = [...g.by], more = button('jnMore', T('readMore'), () => fill()); let shown = 0;
   function fill() { const part = all.slice(shown, shown + 14); log.append(...part.map(([t, l]) => { const s = el('section', 'jnDay'), no = Math.round((t - day0(g.list[0].at)) / DAY) + 1; s.append(el('h4', '', say(t)), el('small', '', no === 1 ? T('jn_first') : T('jn_nth', no)), ...l.map(mineRow)); return s; })); shown += part.length; more.hidden = shown >= all.length; }
   fill(); b.append(sect(T('jn_log'), log, more)); void others(id, g, b); put(T('hb_fellQ', { x, n: g.days }), back, b);
+}
+// ---------- 같은 사람에게 빠진 러비들 사이에서 나는 ----------
+// 다른 러비의 것은 서버가 공개한 순간만 센 수이고, 내 것은 이 화면에서 센다(내 순간의 수는 보내지 않는다). 받은 마음과 팔로워만 서버의 수다.
+const RV = [['days', 1], ['grow', -1], ['n', 1], ['notes', 1], ['likes', 1], ['fans', 1]], BEST = ['n', 'notes', 'likes', 'grow', 'days', 'fans'];
+async function rivals(id, g, slot) {
+  if (Folks.only(id)) return;      // 직접 적은 이름은 이 기기에만 있다
+  let got = null; try { got = await Pool.fans(id); } catch { /* 못 읽으면 자리를 만들지 않는다 */ } if (!got || !slot.isConnected) return;
+  const x = end(call(id), '이', ''), s = el('section', 'rvBox'), now = Date.now(), gap = (a, b) => Math.round((day0(b) - day0(a)) / DAY) + 1, at = (i) => g.list[i].at; s.append(el('h3', '', T('jr_title', { x })));
+  if (!got.rows) { s.append(el('p', 'rvSay', T(got.others ? 'jr_one' : 'jr_zero', { x }))); slot.replaceWith(s); return; }
+  const mine = { n: g.list.length, days: gap(at(0), now), grow: g.list.length >= 30 ? gap(at(0), at(29)) : 0, notes: g.list.filter((i) => i.m.memo || i.m.note).length, likes: got.me.likes, fans: got.me.fans };
+  const rows = RV.map(([k, way]) => {
+    const o = got.rows[k], me = mine[k], name = T(`jr_${k}`); if (k === 'grow' && !me) return { k, name, none: T('jr_left', { n: 30 - mine.n }) }; if (!me && !o.some(Boolean)) return null;
+    return { k, name, me, o, all: o.length + 1, rank: 1 + o.filter((v) => (way > 0 ? v > me : v < me)).length, up: Math.min(...o.filter((v) => v > me)) };
+  }).filter(Boolean), best = rows.filter((r) => r.rank && r.me).sort((a, b) => a.rank - b.rank || BEST.indexOf(a.k) - BEST.indexOf(b.k))[0];
+  if (best) s.append(el('p', 'rvSay', T(best.rank === 1 ? 'jr_first' : 'jr_nth', { all: best.all, x: T(`jr_best_${best.k}`), n: best.rank })));
+  const w = el('div', 'rvRows'); w.append(...rows.map((r) => {
+    const e = el('div', 'rvRow'); if (r.none) { e.append(el('b', '', r.name), el('span', 'rvNone', r.none)); return e; }
+    const l = el('span', 'rvLine'), v = [...r.o, r.me], lo = Math.min(...v), hi = Math.max(...v), put = (q, c = '') => { const i = el('i', c); i.style.left = (hi === lo ? 50 : 4 + (r.k === 'grow' ? hi - q : q - lo) / (hi - lo) * 92) + '%'; l.append(i); };
+    l.setAttribute('aria-hidden', 'true'); r.o.slice(0, 60).forEach((q) => put(q)); put(r.me, 'me');
+    e.append(el('b', '', r.name), el('strong', '', T(`jr_v_${r.k}`, { n: r.me })), l, el('em', r.rank === 1 && r.me ? 'top' : '', r.me ? T('jr_rank', { n: r.rank }) : T('jr_yet'))); return e;
+  })); s.append(w);
+  const aim = rows.find((r) => r.k === 'n'); if (aim?.rank > 1) s.append(el('p', 'rvAim', T('jr_aim', { n: aim.up - aim.me + 1 })));
+  const top = el('div', 'rvTop'); top.append(...got.top.map((p) => { const b = button('', '', () => away(() => LT.go('/lovee?n=' + encodeURIComponent(p.handle)))), i = el('img'); i.src = LT.lemon(); i.alt = ''; b.append(i, el('span', '', p.handle), el('small', '', T('itemsN', p.n))); return b; }));
+  s.append(el('p', 'rvWho', T('jr_top')), top, el('p', 'rvFoot', T('jr_foot'))); slot.replaceWith(s);
 }
 // 러브트리가 골라 둔 순간과 견준다. 추천 트리의 말은 한국어뿐이라 한국어 화면에서만 나온다.
 async function others(id, g, b) {

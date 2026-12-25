@@ -1127,3 +1127,34 @@ test('#3215 기록 창: 자주 쓴 말은 화면 안에서만 세고, 순간이 
   await p.locator('#journey .jnRow').first().click(); await p.waitForFunction(() => location.pathname === '/v51/tree' && TreePage.now?.videoTitle === '아이유 라이브', null, { timeout: 15000 });
   assert.deepEqual(sent.filter((x) => /자두나무|심쿵/.test(x)), [], '메모와 자주 쓴 말은 어떤 요청에도 없다'); assert.deepEqual(dev.errors, []);
 });
+
+test('#3213 기록 창의 러비들 사이에서 나는: 공개한 순간으로 견주고, 사람 번호 말고는 아무것도 보내지 않으며, 직접 적은 이름은 묻지 않는다', SKIP, async (t) => {
+  const { server, browser } = await begin(t), DAY = 864e5;
+  const plant = async (id, n) => {      // 손님 화면 없이 공개 트리를 심는다
+    const moments = Array.from({ length: n }, (_, i) => ({ id: id + '-m' + i, url: 'https://www.youtube.com/watch?v=' + ('v' + id.at(-1) + i).padEnd(11, 'a'), title: '에이티즈 여상 직캠', startSeconds: 1, endSeconds: 9, note: '', emotion: '', date: '2026-12-20', relation: '', links: [], createdAt: new Date(Date.now() - (n - i) * DAY).toISOString(), parentId: i ? id + '-m0' : null }));
+    const res = await fetch(server.origin + '/api/workspace', { method: 'PATCH', headers: { cookie: 'lt5test=' + id, origin: server.origin, 'content-type': 'application/json' }, body: JSON.stringify({ expectedRevision: 0, clientKey: 'seed-' + id, expectedSubject: id, trees: { upsert: [{ id: 'tree-' + id, subject: '나', title: '트리', openView: 'book', coverMomentId: '', coverDesign: '', inbox: false, createdAt: '2026-12-20T00:00:00.000Z', updatedAt: '2026-12-20T00:00:00.000Z', moments }], remove: [] } }) });
+    assert.equal(res.status, 200); await server.publish({ subjectId: id, treeId: 'tree-' + id, shareId: 'share' + id.replace(/\W/g, '').padEnd(20, 'x') });
+  };
+  const dev = await device(browser, server.origin, { width: 1366 }), p = dev.p, box = p.locator('.rvBox'); await spaceOpen(dev);
+  await p.evaluate(async () => {
+    const m = (n, videoTitle, people) => ({ momentKey: newKey(), id: ('w' + n).padEnd(11, 'a'), start: 1, hit: 2, end: 5, whole: false, out: false, note: '', memo: n ? '' : '아무도 모르는 자두나무', shape: '하트', vertical: false, videoTitle, at: Date.now() - n * 864e5, ...(people ? { people } : {}) });
+    const own = Folks.add('동네 친구'); await account.save({ name: '여상 트리', skin: 'mind', moments: [m(0, '에이티즈 여상'), m(1, '에이티즈 여상'), m(2, '에이티즈 여상'), m(3, '우리끼리', [own])] }); await Store.load();
+  });
+  await spaceOpen(dev); await p.waitForTimeout(1200); const sent = []; p.on('request', (r) => sent.push(decodeURIComponent(r.url()) + ' ' + (r.postData() || '')));
+  const open = (n) => p.locator('#jnRow .jnFace').nth(n).click(), shut = async () => { await p.keyboard.press('Escape'); await p.locator('#journey').waitFor({ state: 'hidden' }); };
+  await open(0); await box.waitFor(); assert.match(await box.innerText(), /여상이 러비들 사이에서 나는\s+공개한 트리가 있는 다른 여상이 러비가 아직 없어\. 둘이 더 모이면 순위가 열려\./); assert.equal(await box.locator('.rvRow,.rvTop').count(), 0, '지어낸 수가 없다'); await shut();
+  await plant('subject-b', 5); await plant('subject-c', 2); await plant('subject-d', 1);
+  await p.reload(); await spaceOpen(dev); await open(0); await box.waitFor();
+  // 별명이 없는 사람(c, d)은 세지 않는다
+  assert.match(await box.innerText(), /아직 한 명이야/); await shut();
+  await p.route('**/api/community/person-fans*', (r) => r.fulfill({ json: { others: 3, rows: { days: [9, 5, 1], grow: [], n: [5, 2, 1], notes: [0, 0, 0], likes: [4, 0, 0], fans: [2, 0, 0] }, me: { likes: 0, fans: 1 }, top: [{ handle: 'tester_b', n: 5 }, { handle: 'tester_c', n: 2 }] } }));
+  await p.reload(); await spaceOpen(dev); await open(0); await box.waitFor();
+  assert.equal(await box.locator('.rvSay').innerText(), '4명 가운데 글을 가장 많이 남긴 러비야!');
+  assert.deepEqual((await box.locator('.rvRow').allInnerTexts()).map((x) => x.replace(/\s+/g, ' ')), ['빠진 지 3일째 3등', '30개를 모으기까지 아직 27개 남았어', '담은 순간 3개 2등', '남긴 글 1개 1등', '받은 마음 0개 아직', '팔로워 1명 2등']);
+  assert.equal(await box.locator('.rvAim').innerText(), '순간 3개만 더 담으면 한 계단 올라가'); assert.deepEqual(await box.locator('.rvTop button').allInnerTexts().then((l) => l.map((x) => x.replace(/\s+/g, ' '))), ['tester_b 5개', 'tester_c 2개']);
+  for (const [width, height] of SIZES) { await p.setViewportSize({ width, height }); await box.scrollIntoViewIfNeeded(); assert.deepEqual(await layout(p, '#journey'), [], '순위 ' + width); } await p.setViewportSize({ width: 1366, height: 900 }); await shut();
+  const before = sent.filter((x) => x.includes('person-fans')).length; await open(0); await box.waitFor(); await shut(); assert.equal(sent.filter((x) => x.includes('person-fans')).length, before, '1분 안에 다시 열면 묻지 않는다');
+  await open(1); await p.locator('.jnFacts').waitFor(); await p.waitForTimeout(300); assert.equal(await box.count(), 0); assert.deepEqual([...new Set(sent.filter((x) => x.includes('person-fans')).map((x) => x.split('/api/')[1]))], ['community/person-fans?person=yeosang '], '번호 하나만 보낸다');
+  assert.deepEqual(sent.filter((x) => /자두나무|동네 친구/.test(x)), [], '메모와 직접 적은 이름은 나가지 않는다'); await shut();
+  await open(0); await box.locator('.rvTop button').first().click(); await p.waitForFunction(() => location.pathname === '/v51/lovee' && /tester_b/.test(location.search)); assert.deepEqual(dev.errors, []);
+});
