@@ -20,10 +20,8 @@
 .mmCell{position:relative;min-width:0}.mmCell>.sfDots{position:absolute;right:-8px;bottom:-3px}.mmCell:has(>.sfDots) .vCard :is(strong,small){padding-right:34px}
 .mmCell>.sfDots:hover{background:var(--hush)}
 .talks li{display:flex;align-items:flex-start;gap:8px}.talks li>p{flex:1;min-width:0}
-.sfLine{display:flex;align-items:center;gap:12px;min-height:44px}.sfLine b{margin-right:auto;font-size:17px;overflow-wrap:anywhere}
-.sfHint{margin:0 6px 8px;font-size:14.5px;line-height:1.5;color:var(--soft);word-break:keep-all}
-#safeBlocks>.sfHint{margin-top:8px}
-#safeBlocks .line{min-height:44px}#safeBlocks .sfLine+.sfLine{margin-top:8px}
+.sfLine{display:flex;align-items:center;gap:12px;min-height:60px}.sfLine .avatar.avatar{width:44px;height:44px;font-size:19px}.sfLine b{margin-right:auto;font-size:17px;overflow-wrap:anywhere}.sfLine.off :is(.avatar,b){opacity:.45}
+.sfHint{margin:0 6px;font-size:14.5px;line-height:1.5;color:var(--soft);word-break:var(--wrap,keep-all)}
 /* #3135 댓글 삭제 되돌리기 띠 — 44px 단추, 두 테마 대비 4.5:1 */
 .community-comment-undo{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:10px 0 2px;padding:10px 12px;border:1px solid var(--line,var(--rule,#e6dfd2));border-radius:16px;background:var(--card,var(--surface,#fff));color:var(--ink);font-size:14px;line-height:1.4}
 .community-comment-undo span{min-width:0;flex:1 1 120px;overflow-wrap:anywhere}
