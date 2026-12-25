@@ -8,6 +8,6 @@
 #treePage.bigStage #seeTop :is(#seeCount,#seeOrder){display:none}
 #treePage.bigStage #treeTop{top:17px}
 #treePage.bigStage:not(.scened) #seeRow:has(>:not([hidden])){display:flex;margin:-4px 0 7px}
-/* 게이지를 누르면 날짜 목록이 열린다 */
-#treePage.bigStage:has(#sidePanel:not([hidden])>.dayList) #sidePanel{display:flex!important;flex-direction:column}
+/* 게이지는 보이기만 한다: 디자인처럼 눌러도 아무것도 열리지 않는다(treewide.js) */
+#treePage.bigStage #seeGauge{cursor:default;opacity:1}#treePage.bigStage #seeGauge #gaugeText{text-decoration:none}
 @media(max-width:1130px){#treePage.bigStage #seeTop{gap:4px}#treePage.bigStage #seeTop .line{padding-inline:9px}}

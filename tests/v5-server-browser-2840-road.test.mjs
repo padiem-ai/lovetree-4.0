@@ -81,6 +81,11 @@ test('#3213 감정길과 축하 화면: 컴퓨터 화면은 확정 디자인대�
     // 소리가 꺼져 있으면 움직여도 소리를 만들지 않는다
     const made = await p.evaluate(() => Sound.made); await p.mouse.move(400, 400); await p.mouse.move(700, 500, { steps: 8 }); assert.equal(await p.evaluate(() => Sound.made), made, '꺼져 있으면 소리 없음');
     await p.locator('#cheerFx').click(); assert.equal((await look()).fx, '소리 끄기');
+    // 축하에서 켜도 앱 전체의 소리는 그대로다. 전체 소리를 꺼 둔 사람도 축하의 소리는 켤 수 있고, 전체는 꺼진 채다
+    assert.equal(await p.evaluate(() => localStorage.getItem('lt72.fx')), null, '전체 소리의 값을 적지 않는다');
+    await p.locator('#cheerFx').click(); await p.evaluate(() => Sound.set(false)); await p.locator('#cheerFx').click(); assert.equal((await look()).fx, '소리 끄기');
+    const quiet = await p.evaluate(() => Sound.made); await p.waitForTimeout(300); await p.mouse.move(420, 420); await p.mouse.move(760, 520, { steps: 8 }); assert.ok(await p.evaluate(() => Sound.made) > quiet, '축하의 소리는 난다');
+    assert.deepEqual(await p.evaluate(() => { const n = Sound.made; Sound.pop(1); Sound.hit(9); Sound.drop(9); return [Sound.on, localStorage.getItem('lt72.fx'), Sound.made - n]; }), [false, 'off', 0], '전체 소리는 꺼진 채다');
     await p.keyboard.press('Escape'); await cheer(); await p.waitForFunction(() => document.getElementById('cheer').open);
     assert.equal((await look()).fx, '소리 끄기', '켠 것을 이 브라우저가 기억한다');
     assert.deepEqual(d.errors, []); await d.ctx.close();
@@ -97,21 +102,31 @@ test('#3213 감정길과 축하 화면: 컴퓨터 화면은 확정 디자인대�
     assert.deepEqual(d.errors, []); await d.ctx.close();
   });
 
-  await t.test('축하의 며칠 만에: 순간에 적힌 담은 날로 서른째 순간의 날까지 세고, 적힌 날이 없으면 저장된 때로 세며, 둘 다 모르면 말하지 않는다', async () => {
+  await t.test('축하의 며칠 만에: 순간에 적힌 담은 날로 서른째 순간의 날까지 세고, 적힌 날이 없으면 저장된 때로 세며, 하나라도 모르면 말하지 않는다', async () => {
     const d = await device(browser, server.origin, { width: 1366, reducedMotion: 'reduce' }), { p } = d;
     await d.open(await d.save('스무 날', make(31, 'cheer31')));
     assert.ok(await p.evaluate(() => TreePage.tree.moments.every((m) => m.put > 0)), '담은 때는 서버가 준다');
     // 처음 저장한 날(아흔 날 전)은 세지 않는다. 순간의 차례와 날의 차례가 달라도 이른 날부터 센다
     const made = (how) => p.evaluate((how) => {
       const t = TreePage.tree, now = Date.now(), born = now - 40 * 864e5, day = (i) => (i ? born + (30 - i) * 19 / 29 * 864e5 : now);
-      window.dayTree = { ...t, mine: how !== 'other', firstSavedAt: now - 90 * 864e5, moments: t.moments.map((m, i) => ({ ...m, at: how === 'at' ? day(i) : undefined, put: how === 'at' ? now : how === 'none' ? undefined : day(i) })) };
+      window.dayTree = { ...t, mine: how !== 'other', firstSavedAt: now - 90 * 864e5, moments: t.moments.map((m, i) => ({ ...m, at: how === 'at' ? day(i) : undefined, put: how === 'at' ? now : how === 'none' || how === 'other' || how === 'one' && i === 30 ? undefined : day(i) })) };
       return [Cheer.days(window.dayTree), Cheer.marks(window.dayTree).at(-1).days];
     }, how);
     const line = async (how) => { await made(how); return p.evaluate(() => {
       Cheer.open(window.dayTree); document.querySelector('#cheerSteps button:last-child').click(); const text = document.getElementById('cheerLine').textContent; document.getElementById('cheer').close(); return text;
     }); };
     assert.deepEqual([await made('at'), await made('put')], [[41, 20], [41, 20]], '오늘까지는 41일째, 서른째 순간까지는 20일');
-    assert.match(await line('at'), /\n20일 만에$/); assert.match(await line('put'), /\n20일 만에$/); assert.doesNotMatch(await line('none'), /만에/); assert.doesNotMatch(await line('other'), /만에/, '남의 트리는 적힌 날로만 센다');
+    assert.match(await line('at'), /\n20일 만에$/); assert.match(await line('put'), /\n20일 만에$/); assert.doesNotMatch(await line('none'), /만에|첫날/); assert.doesNotMatch(await line('other'), /만에|첫날/, '남의 트리는 적힌 날로만 센다'); assert.doesNotMatch(await line('one'), /만에|첫날/, '서른한째 하나만 몰라도 말하지 않는다'); assert.deepEqual(await made('one'), [0, 0]);
+    // 게이지와 그 목록도 같은 기준이다
+    const gauge = () => p.evaluate(() => { TreePage.repaint(); if (document.getElementById('sidePanel').hidden) document.getElementById('seeGauge').click(); return [document.getElementById('gaugeText').textContent, document.querySelector('#sidePanel h3').textContent, document.querySelector('.dayTools button').textContent]; });
+    await p.evaluate(() => { const t = TreePage.tree, was = Date.now() - 40 * 864e5; t.moments.forEach((m, i) => { m.at = was + i * 864e5; }); }); assert.deepEqual(await gauge(), ['41일', '41일', '30 30일 만에']);
+    await p.evaluate(() => { document.querySelector('#sidePanel header .plain').click(); Object.assign(TreePage.tree.moments[30], { at: undefined, put: undefined }); }); assert.deepEqual(await gauge(), ['', '순간 31개', '30']);
+    // 공유: 보내는 창도 받는 화면도 며칠인지 말하지 않는다
+    assert.deepEqual(await p.evaluate(() => { const t = TreePage.tree, say = (s) => { Cheer.receive(t, s, () => {}); const x = document.getElementById('cheerLine').textContent; document.getElementById('cheer').close(); return x; }; return [say({ form: 'heart', n: 30, days: 1, looks: { noDays: true } }), say({ form: 'heart', n: 30, days: 1, looks: {} }), say({ form: 'heart', n: 30, days: 20 })]; }), ['순간 30개', '30개 · 첫날에', '30개 · 20일 만에']);
+    const sent = await p.evaluate(async () => { await Share.open(TreePage.tree, { form: 'heart' }); return document.getElementById('shareName').textContent; }); assert.equal(sent, '순간 30개');
+    await p.waitForFunction(() => !document.getElementById('share').classList.contains('busy'), null, { timeout: 20000 }); await p.locator('#share [data-share=link]').click();
+    for (let i = 0; i < 60 && !server.shareStateRepo.all().some((x) => x.form === 'heart'); i++) await p.waitForTimeout(100);
+    assert.deepEqual(server.shareStateRepo.all().filter((x) => x.form === 'heart').map((x) => [x.n, x.looks.noDays]), [[30, true]]);
     assert.deepEqual(d.errors, []); await d.ctx.close();
   });
 
@@ -124,8 +139,11 @@ test('#3213 감정길과 축하 화면: 컴퓨터 화면은 확정 디자인대�
       await p.setViewportSize({ width: w, height: h }); if (w !== 1366) await d.open(key); await big(p);
       assert.deepEqual(await row(p), { ids: ['treeName', 'seeDress', 'seeShape', 'seeBig'], tall: [36, 36, 36], flat: 1, end: true, tight: true, name: true, gauge: true }, w + ' 위 줄');
       assert.equal(await p.locator('#gaugeText').textContent(), small, w + ' 게이지는 보통 화면의 것 그대로다'); await clean51(d, w + ' 전체 보기의 위 줄', '#seeTop');
+      // 디자인처럼 전체 보기의 게이지는 눌러도 아무것도 열리지 않는다
+      await p.locator('#seeGauge').click({ force: true }); assert.deepEqual(await p.evaluate(() => [document.getElementById('seeGauge').disabled, !!document.querySelector('.dayList')?.getClientRects().length, document.getElementById('cheer').open]), [true, false, false], w + ' 게이지는 보이기만 한다');
     }
-    // 게이지 → 날짜 목록 → 축하: 같은 날수
+    await p.locator('#seeBig').click(); await p.waitForFunction(() => !document.getElementById('treePage').classList.contains('bigStage')); await p.waitForTimeout(300);
+    // 보통 화면의 게이지 → 날짜 목록 → 축하: 같은 날수
     await p.evaluate(() => { TreePage.tree.firstSavedAt = Date.now() - 90 * 864e5; }); await p.locator('#seeGauge').click(); assert.equal(await p.locator('#sidePanel h3').textContent(), '41일'); assert.equal(small, '41일');
     const thirty = p.locator('.dayTools button', { hasText: '30' }); assert.equal(await thirty.textContent(), '30 20일 만에'); await thirty.click(); await p.locator('#cheerSteps button').last().click(); assert.match(await p.locator('#cheerLine').textContent(), /\n20일 만에$/);
     // 남의 트리: [꾸미기]만 없고 나머지는 같다. [내 걸로 만들기]는 전체 보기에 없다(바꿔 본 뒤의 회전 카드는 treewide 시험이 본다)
@@ -139,8 +157,8 @@ test('#3213 감정길과 축하 화면: 컴퓨터 화면은 확정 디자인대�
     assert.deepEqual([...d.errors, ...o.errors], []); await d.ctx.close(); await o.ctx.close();
   });
 
-  await t.test('폭 390: 길과 축하는 앞의 것 그대로다', async () => {
-    const d = await device(browser, server.origin, { width: 390, height: 844 }), { p } = d;
+  for (const [width, height] of [[390, 844], [844, 390]]) await t.test('폭 ' + width + ' 높이 ' + height + ': 길과 축하는 앞의 것 그대로다', async () => {
+    const d = await device(browser, server.origin, { width, height }), { p } = d;
     const key = await d.save('휴대폰', make(6, 'phone6')); await d.open(key);
     assert.deepEqual(await p.evaluate(() => { Cheer.open(TreePage.tree); return [document.querySelectorAll('.roadPc').length, document.getElementById('cheer').open, document.getElementById('cheerFx').hidden, document.getElementById('cheerTip').hidden]; }), [0, false, true, true]);
     assert.equal(await p.evaluate(() => Cheer.days({ ...TreePage.tree, firstSavedAt: Date.now() - 4 * 864e5, moments: TreePage.tree.moments.map((m) => ({ ...m, at: Date.now() - 40 * 864e5 })) })), 5, '좁은 화면은 처음 저장한 날부터 오늘까지');

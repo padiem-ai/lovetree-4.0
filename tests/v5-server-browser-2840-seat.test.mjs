@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { startV5Server, SITE, REQUIRE, device } from './helpers/v5-server-2840.mjs';
 import { skip, launchBrowser } from './helpers/v5-server-2840-browser.mjs';
-import { save51, open51 } from './helpers/v5-server-2840-tree.mjs';
+import { save51, open51, tapPlay } from './helpers/v5-server-2840-tree.mjs';
 
 const opts = { skip: REQUIRE ? false : skip, timeout: 180000 };
 const start = async (t) => { const server = await startV5Server({ root: SITE }), browser = await launchBrowser(); t.after(async () => { await browser.close(); await server.close(); }); return { server, browser }; };
@@ -158,7 +158,7 @@ test('#3213 57-1 · 59-2 저절로 시작하는 재생은 소리 없이 시작�
   const loud = () => { const x = (window.__yt.players || []).filter((y) => !y.destroyed && y.state === 1 && y.iframe.getRootNode().host?.id !== 'ltWarm').at(-1); return !!x && (x.quiet ?? !!x.opts.playerVars?.mute) === false; };      // 도는 재생기의 소리가 켜졌다
   {
     const dev = await lively(browser, server.origin), { p } = dev, key = await plant(dev, 'book', clips(4)); await open51(dev, key); await until(p, () => !!window.YT); await hearing(p);
-    await p.locator('#seePlay').click(); await until(p, () => TreePage.playing); assert.equal((await player(p)).quiet, false, '그림책: 눌러서 튼 영상은 소리가 난다');
+    await tapPlay(p); await until(p, () => TreePage.playing); assert.equal((await player(p)).quiet, false, '그림책: 눌러서 튼 영상은 소리가 난다');
     await p.locator('#seeBig').click(); await until(p, () => TreePage.playing && !!document.querySelector('#treeShape .limeBox').shadowRoot.querySelector('.bkSeat iframe'));
     const vox = () => inShape(p, (r) => r.querySelector('.bkSeat .bkTools button').textContent), say = await p.evaluate(() => [T('soundOn'), T('mute')]);
     let s = await player(p); assert.deepEqual([s.n, s.quiet, s.seen, await vox()], [1, true, true, say[0]], '그림책: 들어오면 사진 자리에서 소리 없이 돌고, 소리 단추는 [' + say[0] + ']다');

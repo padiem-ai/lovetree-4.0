@@ -39,3 +39,5 @@
  #treePage.held #seeTop .line{flex:none;width:auto;height:36px;min-height:0;padding:0 14px;position:relative;z-index:4}#treePage.held #seeTop .line::after{content:"";position:absolute;inset:-5px 0}
  #treePage.held #seeMore{position:absolute;right:10px;top:6px;z-index:4;margin:0;padding:0;width:auto}#treePage.held #seeAdd{flex:none;width:auto;min-width:0;height:36px;min-height:0;padding:0 14px;font-size:14px}#treePage.held #seeAdd::after{content:"";position:absolute;inset:-5px 0}#treePage.held #treeOwn{display:none}
 }
+/* 폭 768 언저리의 달력: 트리 칸을 디자인보다 넓혀 둔 곳(treewide.css)이라 종이도 커져서, 메모가 없는 순간에는 종이의 위가 칸 밖으로 잘린다. 종이와 단추가 다 들어가는 높이를 둔다 */
+@media(min-width:761px) and (min-height:551px) and (max-width:900px){#treePage:not(.held,.bigStage,.scened) #treeShape[data-shape=calendar]{min-height:376px}}

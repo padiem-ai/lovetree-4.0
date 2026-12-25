@@ -10,17 +10,17 @@ const Cheer=(()=>{
  const level=n=>n>=30?3:n>=10?2:n>=2?1:0,word=n=>STEPS[level(n)];
  const page=$('cheer'),canvas=$('cheerSky'),pen=canvas.getContext('2d');
  let w=0,h=0,tree=null,dots=[],rings=[],got=null,went=null,hot=null,live=0,tell=0,step=0,top=0,frame=0,clock=0,party='',timer=0,hand=null,wide=.4;
- // #3213: 폭 761px 이상은 확정 디자인 v7.12 cheer.js 그대로다 — 그림이 든 동그라미, 몇 개든 열림, 소리 단추와 안내, 떨어져 튀는 친구들. 760px 이하는 앞의 것 그대로다.
- let pc=false,balls=[],rung=0,wait=0;const pcNow=()=>matchMedia('(min-width:761px)').matches,first=s=>String(s).replace(/(^|[^0-9])1일 만에/,'$1첫날에');
- // 소리: 처음에는 꺼져 있고, 켜면 이 브라우저가 기억한다.
- const loud=()=>pc&&readLocal('cheerFx')==='1'&&typeof Sound!=='undefined'&&Sound.on;
+ // #3213: 넓은 화면(폭 761px 이상, 높이 551px 이상)은 확정 디자인 v7.12 cheer.js 그대로다 — 그림이 든 동그라미, 몇 개든 열림, 소리 단추와 안내, 떨어져 튀는 친구들. 폭 760px 이하와 눕힌 휴대폰은 앞의 것 그대로다.
+ let pc=false,balls=[],rung=0,wait=0;const pcNow=()=>matchMedia('(min-width:761px) and (min-height:551px)').matches,first=s=>String(s).replace(/(^|[^0-9])1일 만에/,'$1첫날에');
+ // 소리: 처음에는 꺼져 있고, 켜면 이 브라우저가 기억한다. 앱 전체의 소리(sound.js)와는 따로다: 전체를 꺼 두어도 축하의 소리는 나고, 축하에서 켜도 전체는 켜지지 않는다.
+ const fx=()=>typeof Sound!=='undefined'?Sound.cheer:null,loud=()=>pc&&!!fx()&&readLocal('cheerFx')==='1';
  // 모이는 모양 넷: 새싹 없음(0) · 나무(잎) · 하트 · 별 — 한 변 2, 가운데 0
  const heart=new Path2D('M0 .86C-1.5 -.1 -.94 -1.02 -.42 -.9C-.16 -.84 -.04 -.62 0 -.48C.04 -.62 .16 -.84 .42 -.9C.94 -1.02 1.5 -.1 0 .86Z'),star=new Path2D(),leaf=new Path2D();
  for(let i=0;i<10;i++){const r=i%2?.45:1,a=i*Math.PI/5-Math.PI/2;star[i?'lineTo':'moveTo'](Math.cos(a)*r,Math.sin(a)*r+.06)}star.closePath();
  for(const [x,y,r] of [[0,-.5,.48],[-.45,-.2,.4],[.45,-.2,.4],[0,-.05,.46]]){leaf.moveTo(x+r,y);leaf.arc(x,y,r,0,7)}leaf.rect(-.075,.3,.15,.68);
  const FORMS=[null,leaf,heart,star];
  // 5.1: 느낌은 다섯이고 고르지 않은 순간은 제 색이 따로 있다(feel.js). 폭 760px 이하와 눕힌 휴대폰(높이 550px 이하)은 앞의 색 그대로다.
- const colorOf=(m,i)=>{try{return matchMedia('(min-width:761px) and (min-height:551px)').matches?Feel51.theme(m):theme(m)||tints[i%tints.length]}catch{return '#ffd93d'}};
+ const colorOf=(m,i)=>{try{return pcNow()?Feel51.theme(m):theme(m)||tints[i%tints.length]}catch{return '#ffd93d'}};
  // 모양 안에 고르게 앉는 자리 n개
  function seats(path,n){
   const list=[];pen.save();pen.setTransform(1,0,0,1,0,0);let gap=Math.sqrt(2.1/Math.max(1,n));
@@ -54,7 +54,7 @@ const Cheer=(()=>{
  }
  function fall(){
   for(const b of balls){b.vy+=.42;b.x+=b.vx;b.y+=b.vy;b.vx*=.992;b.a+=b.vx/b.r;
-   if(hand&&!reduced()){const dx=b.x-hand.x,dy=b.y-hand.y,far=Math.hypot(dx,dy)||1;if(far<b.r*2.3){if(!b.touched){b.touched=true;if(loud())Sound.hit(Math.hypot(b.vx,b.vy)+3,b.x)}b.vx+=dx/far*2.4;b.vy+=dy/far*2.4-.9}else b.touched=false}
+   if(hand&&!reduced()){const dx=b.x-hand.x,dy=b.y-hand.y,far=Math.hypot(dx,dy)||1;if(far<b.r*2.3){if(!b.touched){b.touched=true;if(loud())fx().hit(Math.hypot(b.vx,b.vy)+3,b.x)}b.vx+=dx/far*2.4;b.vy+=dy/far*2.4-.9}else b.touched=false}
    if(b.x<b.r){b.x=b.r;b.vx=Math.abs(b.vx)*.7}if(b.x>w-b.r){b.x=w-b.r;b.vx=-Math.abs(b.vx)*.7}if(b.y>h-b.r){b.y=h-b.r;b.vy=-Math.abs(b.vy)*.46;b.vx*=.94}}
   for(let i=0;i<balls.length;i++)for(let k=i+1;k<balls.length;k++){const a=balls[i],b=balls[k],dx=b.x-a.x,dy=b.y-a.y,far=Math.hypot(dx,dy)||1,over=(a.r+b.r)*.92-far;if(over>0){const nx=dx/far,ny=dy/far;a.x-=nx*over/2;a.y-=ny*over/2;b.x+=nx*over/2;b.y+=ny*over/2;const push=(a.vx-b.vx)*nx+(a.vy-b.vy)*ny;if(push>0){a.vx-=push*nx*.8;a.vy-=push*ny*.8;b.vx+=push*nx*.8;b.vy+=push*ny*.8}}}
  }
@@ -70,7 +70,7 @@ const Cheer=(()=>{
   if(!still)fall();
   for(const b of balls)if(b.img.ok){pen.save();pen.translate(b.x,b.y);pen.rotate(b.a);const k=b.r*2.1;pen.drawImage(b.img,-k/2,-k/2,k,k);pen.restore()}
  }
- const fxPaint=()=>{const b=$('cheerFx'),on=loud();b.hidden=$('cheerTip').hidden=!pc;if(!pc)return;b.innerHTML='<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500Z"/>'+(on?'<path d="M15.500 9a4.500 4.500 0 0 1 0 6M18.200 6.500a8 8 0 0 1 0 11"/>':'<path d="m16 9.500 5 5M21 9.500l-5 5"/>')+'</svg>';b.ariaLabel=b.title=T(on?'cheerFxOn':'cheerFxOff');b.onclick=()=>{const to=!loud();storeLocal('cheerFx',to?'1':'0');if(to&&!Sound.on)Sound.set(true);else if(to)Sound.pop(4);fxPaint()}};
+ const fxPaint=()=>{const b=$('cheerFx'),on=loud();b.hidden=$('cheerTip').hidden=!pc;if(!pc)return;b.innerHTML='<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500Z"/>'+(on?'<path d="M15.500 9a4.500 4.500 0 0 1 0 6M18.200 6.500a8 8 0 0 1 0 11"/>':'<path d="m16 9.500 5 5M21 9.500l-5 5"/>')+'</svg>';b.ariaLabel=b.title=T(on?'cheerFxOn':'cheerFxOff');b.onclick=()=>{const to=!loud();storeLocal('cheerFx',to?'1':'0');if(to&&fx()){fx().wake();setTimeout(()=>{if(loud())fx().pop(4)},40)}fxPaint()}};
  const dotOf=(m,i)=>pc?{m,color:Feel51.mood(m)<5?Feel51.theme(m):Feel51.tints[i%5],x:w/2,y:h/2,img:i<60?face(m):null}:{m,color:colorOf(m,i),x:w/2,y:h/2,wait:(i%17)*22};
  const fill=()=>{const n=dots.length;if(!n)return;for(let i=n;i<170;i++)dots.push({color:dots[i%n].color,x:w/2,y:h/2})};
  function form(i){
@@ -82,7 +82,7 @@ const Cheer=(()=>{
   dots.forEach((d,k)=>{const p=places[k]||[0,0];d.fx=d.x;d.fy=d.y;d.tx=cx+p[0]*size;d.ty=cy+p[1]*size;d.wait=(k%17)*22});
   $('cheerLine').textContent=i===top&&party?party:i===0?(LT.line(tree.moments[0])||STEPS[0]):i===3?T('momentCount',tree.moments.length):STEPS[i];
   if(!pc)return;
-  if(i===top){dots.filter(d=>d.m).slice(0,30).forEach((d,k)=>setTimeout(()=>{if(page.open&&step===i&&loud())Sound.pop(Math.floor(k/3),d.tx)},260+k*(reduced()?0:62)))}else if(loud())Sound.pop(i*2,w/2);
+  if(i===top){dots.filter(d=>d.m).slice(0,30).forEach((d,k)=>setTimeout(()=>{if(page.open&&step===i&&loud())fx().pop(Math.floor(k/3),d.tx)},260+k*(reduced()?0:62)))}else if(loud())fx().pop(i*2,w/2);
   if(i===top&&party&&!balls.length&&!got)setTimeout(()=>{if(page.open&&pc&&!balls.length&&!got)rain()},reduced()?0:1500)
  }
  function walk(i){clearTimeout(timer);form(i);if(i<top)timer=setTimeout(()=>walk(i+1),pc?reduced()?1200:2100:reduced()?900:1700)}
@@ -98,7 +98,7 @@ const Cheer=(()=>{
  function open(t,text='',go=null){
   if(!t?.moments?.length||t.moments.length<30&&!pcNow())return;
   const last=marks(t).filter(x=>!text||x.text===text).at(-1);
-  text=last?last.text+(fresh(t)||pcNow()&&dated(t).length<last.k?'':'\n'+(pcNow()?first(T('inNDays',last.days)):T('inNDays',last.days))):text;
+  text=last?last.text+(fresh(t)||!last.days?'':'\n'+(pcNow()?first(T('inNDays',last.days)):T('inNDays',last.days))):text;
   reset();went=go||way(t);tree=t;party=text;top=level(t.moments.length);
   $('cheerSteps').replaceChildren(...STEPS.map((s,i)=>{const b=LT.button('',s,()=>{clearTimeout(timer);form(i)});b.type='button';b.disabled=i>top;return b}));
   $('cheerSend').textContent=sends(t)?T('asShape'):T('send');
@@ -107,7 +107,7 @@ const Cheer=(()=>{
  // 모양으로 받은 공유: 흩어진 순간들이 바로 그 모양(하트·별·나무)으로 모이고, 점을 누르면 그 순간이 나온다.
  function receive(t,s,pick){
   const rows=t.moments.slice(0,Math.max(1,Math.min(300,Number(s?.n)||t.moments.length)));if(!rows.length||page.open)return;
-  reset();got={pick,hot:null};tree=t;party=T('inNDays2',{n:rows.length,d:s.days||1});if(pc)party=first(party);top=FORM[s.form]||2;
+  reset();got={pick,hot:null};tree=t;party=s.looks?.noDays||!(s.days>0)?T('momentCount',rows.length):T('inNDays2',{n:rows.length,d:s.days});if(pc)party=first(party);top=FORM[s.form]||2;
   $('cheerSteps').replaceChildren();page.classList.add('got');page.showModal();if(pc)canvas.focus({preventScroll:true});spread();dots=rows.map(dotOf);fill();
   if(!reduced())dots.forEach((d,i)=>{const a=i*2.399,r=Math.max(w,h)*(.3+.35*((i*.618)%1));d.x=w/2+Math.cos(a)*r;d.y=h/2+Math.sin(a)*r});
   form(top);frame=requestAnimationFrame(draw)
@@ -125,13 +125,13 @@ const Cheer=(()=>{
   return cv
  }
  const midnight=ms=>{const d=new Date(ms);d.setHours(0,0,0,0);return +d};
- // #3213: 넓은 화면은 디자인처럼 순간마다 적힌 담은 날(at)로 센다. 적힌 날이 없는 내 순간은 서버에 저장된 때(put)로 본다.
- const dated=t=>(t?.moments||[]).map(m=>m.at||t.mine&&m.put||0).filter(x=>x>0).sort((a,b)=>a-b);
+ // #3213: 넓은 화면은 디자인처럼 순간마다 적힌 담은 날(at)로 센다. 적힌 날이 없는 순간은 서버에 저장된 때(put, 내 트리에만 온다)로 본다. 둘 다 모르는 순간이 하나라도 있으면 날수를 말하지 않는다(0).
+ const dated=t=>{const l=(t?.moments||[]).map(m=>m.at||m.put||0);return l.every(x=>x>0)?l.sort((a,b)=>a-b):[]};
  const span=(from,to)=>Math.max(1,Math.round((midnight(to)-midnight(from))/864e5)+1);
  // 며칠 만에(첫날이 1일째): 가장 이른 날부터 upto 째 순간의 날까지, upto 가 없으면 오늘까지. 좁은 화면은 전처럼 트리를 처음 저장한 날부터 오늘까지.
  function days(t,upto=0){
   if(!pcNow())return t?.firstSavedAt?span(t.firstSavedAt,Date.now()):1;
-  const l=dated(t);return l.length?span(l[0],upto?l[Math.min(upto,l.length)-1]:Date.now()):1
+  const l=dated(t);return l.length?span(l[0],upto?l[Math.min(upto,l.length)-1]:Date.now()):0
  }
  const marks=t=>MARKS.filter(([k])=>t.moments.length>=k).map(([k,text])=>({k,text,days:days(t,k)})).reverse();
  // 서른 개를 채운 내 트리만 축하 모양으로 보낸다(깔끔하게에서는 보내지 않는다).
@@ -158,8 +158,8 @@ const Cheer=(()=>{
  const spot=e=>{const r=canvas.getBoundingClientRect();return {x:e.clientX-r.left,y:e.clientY-r.top}};
  const near=p=>{if(pc&&!step&&dots[0]?.m)return Math.hypot(dots[0].x-p.x,dots[0].y-p.y)<Math.max(40,Math.min(w,h)*.2)?dots[0]:null;const reach=Math.max(40,Math.min(w,h)*.42*wide*1.25);let best=null,far=reach;for(const d of dots)if(d.m){const q=Math.hypot(d.x-p.x,d.y-p.y);if(q<far){far=q;best=d}}return best};
  canvas.onclick=e=>{const d=(got||ready())&&near(spot(e));if(!d)return;const g=got,to=went;page.close();if(g)g.pick(d.m);else to?.(d.m)};
- canvas.onpointermove=e=>{const was=hand;hand=spot(e);if(pc&&!reduced()){const far=was?Math.hypot(hand.x-was.x,hand.y-was.y):0;if(far>3&&loud())Sound.drop(far,e.clientX);if(performance.now()-rung>150){rung=performance.now();rings.push({...hand,at:rung})}}hot=(got||ready())?near(hand):null;if(got)got.hot=hot;canvas.style.cursor=hot?'pointer':''};
- canvas.onpointerdown=e=>{hand=spot(e);if(loud())Sound.drop(30,e.clientX);if(!reduced())rings.push({...hand,at:performance.now()})};
+ canvas.onpointermove=e=>{const was=hand;hand=spot(e);if(pc&&!reduced()){const far=was?Math.hypot(hand.x-was.x,hand.y-was.y):0;if(far>3&&loud())fx().drop(far,e.clientX);if(performance.now()-rung>150){rung=performance.now();rings.push({...hand,at:rung})}}hot=(got||ready())?near(hand):null;if(got)got.hot=hot;canvas.style.cursor=hot?'pointer':''};
+ canvas.onpointerdown=e=>{hand=spot(e);if(loud())fx().drop(30,e.clientX);if(!reduced())rings.push({...hand,at:performance.now()})};
  canvas.onpointerleave=canvas.onpointercancel=()=>{hand=null};
  canvas.onpointerup=e=>{if(pc&&e.pointerType==='touch')hand=null};
  page.onclose=()=>{balls=[];got=null;went=hot=null;live=0;clearTimeout(tell);canvas.style.cursor='';page.classList.remove('got','ready');cancelAnimationFrame(frame);clearTimeout(timer)};

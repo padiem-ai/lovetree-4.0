@@ -31,21 +31,21 @@ const TreeWide=(()=>{
  }
 
  // ---------- 날 수: 순간의 담은 날만 센다(order.js 의 when). 담은 날이 하나도 없으면 게이지를 두지 않는다 ----------
- const when=(t,m)=>Order51.when(t,m),dated=t=>t.moments.map(m=>when(t,m)).filter(Boolean).sort((a,b)=>a-b);
- const days=(t,upto)=>Cheer.days(t,upto);      // 축하의 '며칠 만에'와 같은 셈
+ const when=(t,m)=>Order51.when(t,m);
+ const days=(t,upto)=>Cheer.days(t,upto);      // 축하의 '며칠 만에'와 같은 셈. 날을 모르는 순간이 있으면 0 이고, 날수를 말하지 않는다
  const hasGauge=t=>on()&&!t.mix&&t.moments.some(m=>when(t,m));
  function drawGauge(t,open){
-  gauge.hidden=!hasGauge(t);if(gauge.hidden)return;
-  const n=t.moments.length;$('gaugeBar').firstChild.style.width=(n%30||30)/30*100+'%';$('gaugeText').textContent=T('daysN',days(t));gauge.ariaLabel=$('gaugeText').textContent;gauge.setAttribute('aria-pressed',String(open))
+  gauge.hidden=!hasGauge(t);if(gauge.hidden)return;gauge.disabled=$('treePage').classList.contains('bigStage');      // 전체 보기에서는 눌러도 아무것도 열리지 않는다(확정 디자인)
+  const n=t.moments.length;$('gaugeBar').firstChild.style.width=(n%30||30)/30*100+'%';$('gaugeText').textContent=days(t)?T('daysN',days(t)):'';gauge.ariaLabel=$('gaugeText').textContent||T('momentCount',n);gauge.setAttribute('aria-pressed',String(open))
  }
  const lang=()=>document.documentElement.lang||undefined;
  const dayName=ms=>{const d=new Date(ms);return d.toLocaleDateString(lang(),{...(d.getFullYear()!==new Date().getFullYear()?{year:'numeric'}:{}),month:'long',day:'numeric',weekday:'short'})},clock=ms=>new Date(ms).toLocaleTimeString(lang(),{hour:'numeric',minute:'2-digit'});
  // 트리 자리에 펴는 목록: 담은 날마다. 서른 · 백 · 삼백을 채운 트리는 지난 축하를 여기서 다시 본다
  const MARKS=[[30,'n30ThisTreeIsFull'],[100,'n100AWholeSeasonIn'],[300,'n300HeartsBloomedAsOne']];
  function daysPanel(box,t,at,{pick,shut,calendar}){
-  const head=el('header'),tools=el('div','dayTools'),list=el('div','dayList'),line=dated(t),by=new Map();
-  head.append(el('h3','',T('daysN',days(t))));if(calendar)head.append(button('line small',T('calendar'),calendar));head.append(button('plain',T('close'),shut));
-  if(own(t))for(const [n,key] of MARKS)if(t.moments.length>=n){const b=button('line small','',()=>Cheer.open(t,T(key)));b.append(el('b','',String(n)));if(line[n-1])b.append(' '+T('inNDays',days(t,n)));tools.append(b)}
+  const head=el('header'),tools=el('div','dayTools'),list=el('div','dayList'),all=days(t),by=new Map();
+  head.append(el('h3','',all?T('daysN',all):T('momentCount',t.moments.length)));if(calendar)head.append(button('line small',T('calendar'),calendar));head.append(button('plain',T('close'),shut));
+  if(own(t))for(const [n,key] of MARKS)if(t.moments.length>=n){const b=button('line small','',()=>Cheer.open(t,T(key)));b.append(el('b','',String(n)));if(all)b.append(' '+T('inNDays',days(t,n)));tools.append(b)}
   t.moments.forEach((m,i)=>{const ms=when(t,m);if(!ms)return;const day=new Date(ms).toDateString();by.set(day,[...(by.get(day)||[]),{m,i,ms}])});
   for(const rows of [...by.values()].map(l=>l.sort((a,b)=>b.ms-a.ms)).sort((a,b)=>b[0].ms-a[0].ms)){
    const h=el('h4','',dayName(rows[0].ms)),r=el('div','dayRow');h.append(el('small','',String(rows.length)));

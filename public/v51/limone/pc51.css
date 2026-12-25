@@ -26,6 +26,10 @@
 .volume.closed:not(.opening)>:is(.left,.right),.volume.closed:not(.opening) .inner{visibility:hidden}
 /* 줄지은 책등과 연필: 보이는 크기는 그대로, 누름 칸만 44px. 이웃의 보이는 곳은 덮지 않는다 */
 .books.spines button{overflow:visible}.books.spines button::before{content:"";position:absolute;z-index:-1;inset:min(0px,calc((44px - 100%) / -2))}.pad .pen::before{content:"";position:absolute;inset:min(0px,calc((44px - 100%) / -2))}
+/* 그림책의 작은 판: 달력의 .small .pad 폭이 책의 메모 칸에도 걸려, 칸이 좁으면(폭 768 언저리) 메모 칸이 왼쪽 쪽을 넘고 연필이 오른쪽 쪽 밑에 깔린다. 좁을 때만 왼쪽 쪽 안에 둔다 */
+@container(max-width:340px){.book.small .volume .left .pad{max-width:100%}.book.small .volume .left .pad .pen{right:-6px}}
+/* LP 의 작은 판: 칸이 좁으면 판 가운데 그림(누르면 튼다)이 44px 보다 작아진다. 누름 칸만 넓힌다 */
+.lp.small .disc .node::before{content:"";position:absolute;inset:min(0px,calc((44px - 100%) / -2));border-radius:50%}
 /* 메모지의 작은 단추 · 알림 */
 .stk [data-off]::before{content:"";position:absolute;inset:-14px -20px -8px -2px}.stk [data-tint]::before{content:"";position:absolute;inset:-14px -2px -8px -20px}.stk:focus-visible{outline:3px solid var(--focus,#70a0ff);outline-offset:2px}
 .dmMsg{margin:4px 0 0;font-size:13px;line-height:1.35;font-weight:700;color:#a83248}.dmMsg:empty{display:none}
