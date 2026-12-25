@@ -46,17 +46,38 @@ test('#3213 41: 전체 보기 — 아래 한 줄에서 느낌과 메모를 바�
   await big(p); for (const [width, height] of [[390, 844], [844, 390]]) { await p.setViewportSize({ width, height }); await p.waitForTimeout(300); assert.deepEqual(await p.evaluate(() => [document.getElementById('bigBar').getClientRects().length, document.querySelector('.wideBar').getClientRects().length > 0, document.getElementById('feelNow').parentElement.id]), [0, true, 'orderRow'], width + ''); } assert.deepEqual(dev.errors, []);
 });
 
-test('#3213 36-7: 메모의 종이는 트리에 남아 보는 사람에게도 같고, 크게 읽기는 메모가 있는 순간만 넘기며, 나만 보는 메모는 남에게 없다', SKIP(120000), async (t) => {
+test('#3213 36-7: 메모의 종이는 트리에 남고 보는 사람이 고른 종이는 그 화면에서만 바뀌며, 크게 읽기는 내 메모만 넘기고 나만 보는 메모는 남에게 없다', SKIP(120000), async (t) => {
   const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev; await dev.go('/v51/'); const key = await save(dev, make(5, (i) => i % 2 ? {} : { memo: '메모 ' + i })); await server.publish({ subjectId: 'subject-a', treeId: key, shareId: SHARE }); await open51(dev, key); await big(p);
   await p.locator('#bigBar .ppTools button', { hasText: '종이' }).click(); await p.locator('#paperBig[open] .ppPick').waitFor(); assert.equal(await p.locator('#paperBig .ppPick button').count(), 10); await clean51(dev, '종이', '#paperBig');
   for (const [i, name] of [[8, 'flower'], [9, 'night'], [1, 'pink']]) { await p.locator('#paperBig .ppPick button').nth(i).click(); assert.equal(await p.evaluate(() => document.documentElement.dataset.paper), name); }
   await p.locator('#paperBig .ppGo').nth(1).click(); await until(p, () => document.querySelector('#paperBig .ppText').value === '메모 2'); assert.equal(await p.locator('#paperBig footer small').innerText(), '2 / 3'); await p.locator('#paperBig .ppText').fill('크게 고친 메모'); await p.keyboard.press('Escape'); await until(p, () => TreePage.tree.moments[2].memo === '크게 고친 메모'); await p.waitForTimeout(700);
   await open51(dev, key); assert.deepEqual(await p.evaluate(() => [document.documentElement.dataset.paper, TreePage.tree.moments[2].memo, getComputedStyle(document.getElementById('letter')).getPropertyValue('--pp').trim()]), ['pink', '크게 고친 메모', '#ffe0ea'], '새로 고쳐도 남고 메모 종이도 같은 색이다');
   await dev.go('/v51/'); assert.equal(await p.evaluate(() => document.documentElement.dataset.paper || ''), '', '트리를 나가면 걷는다');
-  const b = await device(browser, server.origin, { as: 'subject-b', width: 1366 }), q = b.p; await b.go('/v51/'); await open51(b, SHARE); await big(q); assert.deepEqual(await q.evaluate(() => [document.documentElement.dataset.paper, document.body.innerText.includes('크게 고친 메모'), [...document.querySelectorAll('#bigBar :is(textarea,.ppTools button)')].filter((e) => e.getClientRects().length).map((e) => e.textContent)]), ['pink', false, ['댓글']], '남에게는 종이만 같고 메모와 고치는 단추가 없다'); assert.deepEqual([...dev.errors, ...b.errors], []);
+  const b = await device(browser, server.origin, { as: 'subject-b', width: 1366 }), q = b.p, writes = []; b.p.on('request', (r) => { if (!['GET', 'HEAD'].includes(r.method()) && new URL(r.url()).origin === server.origin) writes.push(r.method() + ' ' + new URL(r.url()).pathname); }); await b.go('/v51/'); await open51(b, SHARE); await big(q);
+  // 남의 트리: 메모는 없고 [종이] · [크게]는 보인다. 메모 칸은 읽기만 되고 메모가 없으면 숨는다
+  assert.deepEqual(await q.evaluate(() => [document.documentElement.dataset.paper, document.body.innerText.includes('크게 고친 메모'), [...document.querySelectorAll('#bigBar :is(textarea,.ppTools button)')].filter((e) => e.getClientRects().length).map((e) => e.textContent)]), ['pink', false, ['댓글', '종이', '크게']], '남에게는 주인이 고른 종이 그대로, 메모와 고치는 단추는 없고 [종이] · [크게]는 보인다');
+  assert.equal(await q.locator('#bigBar textarea').evaluate((e) => e.getClientRects().length), 0, '남의 트리에서 메모가 없으면 메모 칸은 숨는다');
+  await clean51(b, '남의 아래 줄', '#bigBar');
+  // [종이]를 누르면 열 가지가 열리고, 고르면 지금 화면에서만 바뀐다. 저장 요청은 0번이고 주인의 값은 그대로다
+  writes.length = 0;
+  await q.locator('#bigBar .ppTools button', { hasText: '종이' }).click(); await q.locator('#paperBig[open] .ppPick').waitFor();
+  assert.equal(await q.locator('#paperBig .ppPick button').count(), 10, '남에게도 종이 열 가지가 열린다');
+  assert.equal(await q.locator('#paperBig .ppTool').count(), 0, '머리의 종이 바꾸기는 내 트리에만 있다');
+  await q.locator('#paperBig .ppPick button').nth(9).click(); assert.equal(await q.evaluate(() => document.documentElement.dataset.paper), 'night', '고른 종이가 지금 화면에 적용된다');
+  await q.waitForTimeout(400); assert.deepEqual(writes, [], '남이 종이를 바꿔도 저장 요청이 없다');
+  await q.keyboard.press('Escape'); await q.waitForTimeout(200);
+  // 다시 열면 주인이 고른 종이로 돌아오고, 주인의 트리도 그대로다
+  await b.go('/v51/'); await open51(b, SHARE); await big(q); assert.equal(await q.evaluate(() => document.documentElement.dataset.paper), 'pink', '다시 열면 주인의 종이로 돌아온다');
+  await dev.go('/v51/'); await open51(dev, key); await big(p); assert.equal(await p.evaluate(() => document.documentElement.dataset.paper), 'pink', '주인의 종이는 그대로다'); await dev.go('/v51/');
+  // [크게]는 늘 보이고 읽기만 된다. 앞뒤 넘기기의 개수에도 나만 보는 메모가 드러나지 않는다
+  writes.length = 0;
+  await q.locator('#bigBar .ppTools button', { hasText: '크게' }).click(); await q.locator('#paperBig[open]').waitFor();
+  assert.deepEqual(await q.evaluate(() => [document.querySelector('#paperBig .ppTool') ? 1 : 0, document.querySelectorAll('#paperBig textarea').length, document.querySelector('#paperBig footer small').textContent, [...document.querySelectorAll('#paperBig .ppGo')].map((b) => b.disabled), document.querySelector('#paperBig .ppText').textContent]), [0, 0, '', [true, true], '공개한 메모가 없어요'], '남의 크게 읽기는 읽기만 하고 메모 개수를 드러내지 않는다');
+  await q.keyboard.press('Escape'); await q.waitForTimeout(200);
+  assert.deepEqual(writes, [], '남의 크게 읽기도 저장 요청이 없다'); assert.deepEqual([...dev.errors, ...b.errors], []);
 });
 
-test('#3213 39: 순간 단추 줄 — 언제 누구 · 삭제와 되돌리기 · 가위 편집 · 영상 바꾸기(한마디 · 메모 · 느낌 · 번호는 그대로), 남의 트리에는 없다', SKIP(150000), async (t) => {
+test('#3213 39: 순간 단추 줄 — 언제 누구 · 삭제와 되돌리기 · 가위 편집 · 영상 바꾸기(새 순간으로 갈아 끼움), 남의 트리에는 없다', SKIP(150000), async (t) => {
   const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev; await dev.go('/v51/'); const key = await save(dev, make(3, (i) => i ? {} : { memo: '그대로 남을 메모', ticks: [{ line: 0, t: 12 }] }), 'mind'); await server.publish({ subjectId: 'subject-a', treeId: key, shareId: SHARE }); await open51(dev, key);
   const row = () => p.evaluate(() => [...document.querySelectorAll('#seeActs > *')].flatMap((e) => e.id === 'ghostActs' ? [...e.children] : [e]).filter((e) => e.getClientRects().length).map((e) => e.innerText.replace(/\s+/g, ' ').trim() || e.ariaLabel));
   await until(p, () => !document.getElementById('seeSwap').hidden);      // 영상 바꾸기는 ease51.js 를 받은 뒤에 나온다
@@ -72,10 +93,30 @@ test('#3213 39: 순간 단추 줄 — 언제 누구 · 삭제와 되돌리기 ·
   await p.locator('#seeCut').click(); await until(p, () => TreePage.tree.moments.length === 2);
   assert.deepEqual(await p.locator('#toast button', { hasText: '되돌리기' }).evaluate((b) => { const root = document.documentElement, was = root.dataset.theme, look = () => [getComputedStyle(b).textDecorationLine, getComputedStyle(b).color === getComputedStyle(document.getElementById('toast')).color], out = {}; for (const k of ['dark', 'light']) { root.dataset.theme = k; out[k] = look(); } if (was === undefined) delete root.dataset.theme; else root.dataset.theme = was; return out; }), { dark: ['underline', true], light: ['none', false] });
   await p.locator('#toast button', { hasText: '되돌리기' }).click(); await until(p, () => TreePage.tree.moments.length === 3); assert.deepEqual(await p.evaluate(() => [TreePage.tree.moments[0].momentKey, TreePage.tree.moments[0].memo]), [id(0), '그대로 남을 메모']); await p.evaluate((k) => TreePage.show(k), id(0));
-  // 영상 바꾸기: 담기 창에서 새 영상의 한 부분을 고르면 이 순간의 영상만 바뀐다
-  await until(p, () => !document.getElementById('seeSwap').hidden); await p.locator('#seeSwap').click(); await p.locator('#address').fill('https://youtu.be/swapVideo01?t=5'); await until(p, () => !document.getElementById('whole').disabled); await p.locator('#whole').click(); await until(p, () => document.getElementById('composer').hidden && TreePage.now?.id === 'swapVideo01');
-  const now = () => p.evaluate(() => { const m = TreePage.now; return [m.momentKey, m.id, m.note, m.memo, m.shape, m.ticks?.length || 0]; }); assert.deepEqual(await now(), [id(0), 'swapVideo01', '장면 0', '그대로 남을 메모', '하트', 1]); await open51(dev, key); assert.deepEqual(await now(), [id(0), 'swapVideo01', '장면 0', '그대로 남을 메모', '하트', 1], '새로 고쳐도 남는다'); assert.match((await doc(server, key)).moments[0].url, /swapVideo01/, '4.1 에서도 같은 영상이다');
-  await p.locator('#seeSwap').click(); await p.locator('#address').fill('https://youtu.be/swapVideo02'); await until(p, () => !document.getElementById('whole').disabled); await p.locator('#whole').click(); await until(p, () => TreePage.now?.id === 'swapVideo02'); await p.locator('#toast button', { hasText: '되돌리기' }).click(); await until(p, () => TreePage.now?.id === 'swapVideo01');
+  // 영상 바꾸기: 담기 창에서 고른 영상으로 새 순간을 만들어 그 자리에 갈아 끼운다. 자리와 차례만 그대로이고 옛 순간의 것은 넘어오지 않는다
+  const swap = async (id, note = '') => {
+    await until(p, () => !document.getElementById('seeSwap').hidden); await p.locator('#seeSwap').click(); await p.locator('#address').fill('https://youtu.be/' + id + '?t=5'); await until(p, () => !document.getElementById('whole').disabled);
+    if (note) { await p.locator('#tap:not([disabled])').click({ timeout: 15000 }); await p.locator('#memo').fill(note); await p.locator('#save').click(); } else await p.locator('#whole').click();
+    await until(p, (x) => document.getElementById('composer').hidden && TreePage.now?.id === x, id); await p.locator('#toast', { hasText: '영상을 바꿨어요' }).waitFor({ timeout: 20000 });
+  };
+  const snap = () => p.evaluate(() => { const t = TreePage.tree, m = TreePage.now; return [t.moments.length, t.moments.indexOf(m), m.momentKey, m.id, m.note, m.memo || '', m.shape || '', m.ticks?.length || 0]; });
+  const stored = async () => (await doc(server, key)).moments.map((m) => [(/v=([\w-]{11})/.exec(m.url || '') || [])[1] || m.id, m.note || '']);
+  const beforeKeys = await p.evaluate(() => TreePage.tree.moments.map((m) => m.momentKey));
+  await swap('swapVideo01', '바꾼 영상 한마디');
+  const made = await snap(), madeKey = made[2];
+  assert.ok(madeKey !== id(0) && /^[\w-]{11}$/.test(madeKey), '순간 번호가 새것이다 ' + madeKey);
+  assert.deepEqual([made[0], made[1], ...made.slice(3)], [3, 0, 'swapVideo01', '바꾼 영상 한마디', '', '', 0], '새 순간: 한마디는 담기 창에서 적은 글, 메모 · 느낌 · 초 표시는 비고 자리와 차례는 그대로다');
+  assert.deepEqual(await p.evaluate(() => TreePage.tree.moments.map((m) => m.momentKey)), [madeKey, beforeKeys[1], beforeKeys[2]], '다른 순간의 자리와 번호는 그대로다');
+  assert.deepEqual((await stored())[0], ['swapVideo01', '바꾼 영상 한마디'], '서버에도 새 순간이 그 자리에 있다'); assert.equal((await doc(server, key)).moments.length, 3);
+  // [되돌리기]: 옛 순간이 같은 번호로 제자리에 오고 한마디 · 메모 · 느낌 · 초 표시가 모두 돌아온다
+  await p.locator('#toast button', { hasText: '되돌리기' }).click(); await until(p, (k) => TreePage.tree.moments[0]?.momentKey === k, id(0));
+  assert.deepEqual(await snap(), [3, 0, id(0), 'bigvideo000', '장면 0', '그대로 남을 메모', '하트', 1], '되돌리면 옛 순간이 같은 번호로 제자리에 온다');
+  assert.deepEqual((await stored())[0], ['bigvideo000', '장면 0'], '서버에도 옛 순간이 돌아온다'); assert.deepEqual(await p.evaluate(() => TreePage.tree.moments.map((m) => m.momentKey)), beforeKeys, '되돌리면 차례도 그대로다');
+  // 다시 바꾸고 새로 고쳐도 화면과 서버에 같은 값이 남는다
+  await swap('swapVideo01', '바꾼 영상 한마디'); const again = await snap(); await open51(dev, key);
+  assert.deepEqual(await snap(), again, '새로 고쳐도 바꾼 값이 남는다');
+  assert.deepEqual([again[1], again[3], again[4], again[5], again[6], again[7]], [0, 'swapVideo01', '바꾼 영상 한마디', '', '', 0]);
+  assert.deepEqual((await stored())[0], ['swapVideo01', '바꾼 영상 한마디'], '서버에 저장된 값도 같다');
   // 남의 트리: 못 하는 일은 자물쇠로만
   const b = await device(browser, server.origin, { as: 'subject-b', width: 1366 }); await b.go('/v51/'); await open51(b, SHARE); assert.deepEqual(await b.p.evaluate(() => ['seeSwap', 'seeScissor', 'seeJot', 'seeCut'].filter((i) => document.getElementById(i).getClientRects().length)), []); assert.deepEqual([...dev.errors, ...b.errors], []);
 });
