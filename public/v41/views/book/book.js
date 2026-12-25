@@ -1,6 +1,6 @@
 // #2562 후속: 화면 글은 공용 사전(book.* 등)을 따른다. 사전이 없으면 한국어 문구 그대로.
 const bt=(key,ko,params)=>{try{const api=globalThis.LT41_I18N;const v=api?.t?.(key,params);if(typeof v==='string'&&v&&v!==key)return v;}catch{} let s=ko; if(params)for(const [k,val] of Object.entries(params))s=s.split('{'+k+'}').join(String(val??'')); return s;};
-const emotionText=value=>{const text=String(value??'');return text?bt(text,text):'';};
+const emotionText=value=>{const text=String(value??'');return text?bt(text,text):bt('emotion.unpicked','아직 고르지 않음');};
 const firstMoment=LTDEMO.moments.find(m=>m.first)||LTDEMO.moments[0]||null;
 /* #2811: 마지막 펼침면이 꽉 찬(순간이 짝수인) 내 책에도 '다음 순간 추가' 칸이 늘 보이도록,
    마지막 순간 뒤에 그 칸만 담은 펼침면 하나를 덧붙인다(entry 표시). 왼쪽은 기존 동반 쪽, 오른쪽은 book-extra가 다음 순간 칸으로 그린다.

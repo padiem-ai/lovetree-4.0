@@ -99,7 +99,7 @@ const styledDate=createStyledDate(ltDateStyle);
 const t=v=>String(v??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
 // 영상 카드 단추 글은 공용 사전(media.*)을 따른다. 사전이 없으면 한국어 문구 그대로.
 const mediaText=(key,ko,params)=>{try{const api=globalThis.LT41_I18N;const v=api?.t?.(key,params);if(typeof v==='string'&&v&&v!==key)return v;}catch{} let s=ko; if(params)for(const [k,val] of Object.entries(params))s=s.split('{'+k+'}').join(String(val??'')); return s;};
-const emotionText=value=>{const text=String(value??'');return text?mediaText(text,text):'';};
+const emotionText=value=>{const text=String(value??'');return text?mediaText(text,text):mediaText('emotion.unpicked','아직 고르지 않음');};
 /* 5. 돋보기: 기본 꺼짐. 선택값은 localStorage(실패하면 꺼짐). */
 let lensPref=readLens(window.localStorage);
 try{lensOn=lensPref}catch{}

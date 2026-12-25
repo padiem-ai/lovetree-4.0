@@ -1,7 +1,8 @@
 // 처음 한 번의 짧은 안내 셋(확정 디자인 v7.12). 모두 화면을 막지 않고, 한 번 본 것은 이 브라우저가 기억한다. 한 번에 하나만 말한다.
 //   Tip  = 단추 옆의 검은 말풍선(feel.js 의 Tip · calm.js 의 tips). 트리를 여는 동안 하나만, 다음에 열면 다음 것이 나온다.
 //   Hint = 손가락이 단추 하나를 가리키고 한 낱말만 말한다(how.js 의 HINTS). 누르거나 6초가 지나면 사라진다.
-//   Walk = 친구가 단추 옆에서 한 줄씩 말한다(walk.js). 놀이를 막 끝낸 화면과, 창 안(into)에서는 가위 편집(cut51.js)이 쓴다.
+//   Walk = 친구가 단추 옆에서 한 줄씩 말한다(walk.js). 놀이를 막 끝낸 화면과, 창 안(into)에서는 가위 편집(cut51.js) · 직접 만들기(limone/remake.js)가 쓴다.
+//     who: 말하는 친구(없으면 지금 친구) · into: 말하는 창. 그 창이 열려 있는 동안 있고 닫으면 꺼진다 · films: 가리지 않을 재생기 자리를 스스로 알려 줄 때
 // 담기 창과 대문의 걸음 안내는 여기에 없다. 5.1 에 단추가 없는 것(느낌별 줄 · 퍼가기 · 낭독 …)의 안내도 뺐다.
 const { el } = LT, voice = (k) => T(k), all = () => readLocal('how.all') === '1';      // how.all: 시험에서 모두 본 것으로 치는 표시
 const seen = (e) => !!e?.isConnected && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden';
@@ -93,8 +94,11 @@ export const Walk = (() => {
     const n = rows[at]?.[0](); if (!seen(n)) { step(1); return; }
     const r = n.getBoundingClientRect(), W = innerWidth, H = innerHeight, s = ring.style; if (r.bottom < 0 || r.top > H) { n.scrollIntoView({ block: 'center' }); return; }
     s.left = r.left - 5 + 'px'; s.top = r.top - 5 + 'px'; s.width = r.width + 10 + 'px'; s.height = r.height + 10 + 'px'; s.borderRadius = Math.min(30, parseFloat(getComputedStyle(n).borderRadius) || 14) + 5 + 'px';
-    const w = say.offsetWidth, h = say.offsetHeight, x = Math.max(8, Math.min(W - w - 8, r.left + r.width / 2 - w * 0.45)), free = [r.bottom + 14, r.top - h - 14].find((y) => y >= 8 && y + h < H && !(mine || films)().some((f) => cross({ left: x, right: x + w, top: y, bottom: y + h }, f)));
-    say.style.visibility = free == null ? 'hidden' : ''; say.style.left = x + 'px'; say.style.top = (free ?? 8) + 'px';
+    const w = say.offsetWidth, h = say.offsetHeight, x = Math.max(8, Math.min(W - w - 8, r.left + r.width / 2 - w * 0.45)), mid = Math.max(8, Math.min(H - h - 8, r.top)), wide = home && !mine;
+    // 단추 아래 · 위. 재생기 자리를 따로 알려 주지 않은 창 안에서는 옆까지 찾고 그 창의 단추도 피한다
+    const spots = [[x, r.bottom + 14], [x, r.top - h - 14], ...(wide ? [[r.right + 14, mid], [r.left - w - 14, mid], [x, 8]] : [])], keep = [...(mine || films)(), ...(wide ? [...home.querySelectorAll('.answers button,.exit')].map((b) => b.getBoundingClientRect()) : [])];
+    const free = spots.find(([a, b]) => a >= 0 && (!wide || a + w <= W) && b >= 8 && b + h < H && !keep.some((f) => cross({ left: a, right: a + w, top: b, bottom: b + h }, f)));
+    say.style.visibility = free ? '' : 'hidden'; say.style.left = (free?.[0] ?? x) + 'px'; say.style.top = (free?.[1] ?? 8) + 'px';
   }
   function step(d) {
     at += d; while (at < rows.length && !seen(rows[at][0]())) at++; if (at >= rows.length) { stop(); return; }

@@ -97,7 +97,7 @@ const READS = ({ plain, video, memo, ids, bookId, discoveryId, cupId, stage }) =
     '/api/v5/play-counts': ['/api/v5/play-counts'], '/api/v5/rooms': ['/api/v5/rooms'],
     '/api/v5/discoveries': ['/api/v5/discoveries'], '/api/v5/discoveries/countries': ['/api/v5/discoveries/countries'],
     '/api/v5/cups': ['/api/v5/cups'], '/api/v5/story-books': ['/api/v5/story-books'],
-    '/api/v5/country-consent': ['/api/v5/country-consent'], '/api/v5/match-prefs': ['/api/v5/match-prefs'],
+    '/api/v5/country-consent': ['/api/v5/country-consent'], '/api/v5/match-prefs': ['/api/v5/match-prefs'], '/api/v5/kin': ['/api/v5/kin'],
     TREE_VISIBILITY: 'own', TREE_DISCOVER: 'own',
     PUBLIC_SHARE_ITEM: each('/api/public/shares/{share}'), PUBLIC_VISIT_ITEM: each('/api/public/visits/{share}'),
     PUBLIC_PERSON_ITEM: ['/api/public/people/tester_a', '/api/public/people/tester_a/visit', '/api/public/people/tester_a/moments'],

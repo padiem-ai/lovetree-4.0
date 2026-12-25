@@ -162,7 +162,7 @@ export function mountShelfMomentSearch({ openMoment, getBooks, win = window, doc
     const text = element(doc, 'span', 'shelf-find-text');
     text.append(
       element(doc, 'span', 'shelf-find-title', item.title || t('shelf.untitledMoment')),
-      element(doc, 'span', 'shelf-find-meta', [dateText(item.date), item.emotion, item.treeTitle].filter(Boolean).join(' · '))
+      element(doc, 'span', 'shelf-find-meta', [dateText(item.date), item.emotion || t('emotion.unpicked'), item.treeTitle].filter(Boolean).join(' · '))
     );
     node.append(text);
     node.addEventListener('click', () => { openMoment(item.treeId, item.momentId); });

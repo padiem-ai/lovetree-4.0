@@ -3,7 +3,7 @@
   const composer = (board.composer = board.composer || {});
   const emotionText = value => {
     const text = String(value ?? '').trim();
-    return text ? (window.LT41_I18N?.t(text) ?? text) : '';
+    return window.LT41_I18N?.t(text || 'emotion.unpicked') ?? text;
   };
 
   // #2022: 파일 올리기를 막는 동안에는 로컬 파일을 고르는 유형(사진·영상) 자리에 링크 칸을 둔다.
