@@ -18,7 +18,7 @@
 /* #3063 M4a-2(#3036): 마인드맵 아래 줄 단추(가운데 · 목록 · 감정) 누름 칸 44px — 보이는 크기(28px)는 그대로, 위아래로 8px 씩 넓힌다. */
 .mapLine button{position:relative}.mapLine button::after{content:"";position:absolute;inset:-8px 0}
 /* #3063 M4a-2(#3036): 폰 작은 판의 마인드맵 카드는 39px 높이까지 줄어든다 — 위아래 3px 씩 누름 칸을 넓혀 44px 를 지킨다(카드 사이는 5px 이상 떨어져 있다). */
-.leafy .node{position:relative}.leafy .node::after{content:"";position:absolute;inset:-3px 0}
+.leafy .node{position:relative}.leafy .node::after{content:"";position:absolute;inset:-3px 0}@media(min-width:761px){.leafy .node::after{inset:min(-3px,calc((100% - 46px)/2)) 0}}
 .mmap .bud{position:absolute}.mmap .bud::after{content:"";position:absolute;inset:min(0px,calc(50% - 22px))}
 /* #3063 묶음 3: 초점 테두리는 화면 밝기에 맞춘 색(calm.css 의 --focus)을 쓴다. */
 :focus-visible,.leafy .node:focus-visible{outline-color:var(--focus,#70a0ff)}

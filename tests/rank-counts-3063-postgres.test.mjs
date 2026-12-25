@@ -104,8 +104,15 @@ test('#3063 PostgreSQL 순위 집계는 기간·제재·탈퇴 대기·차단·A
     await follow('week-' + PRODUCT_TAG, alice, WEEK);
     await follow('old-' + PRODUCT_TAG, alice, OLD);
     await follow('f3-' + PRODUCT_TAG, bob, TODAY);
+    // #3135: 팔로워는 팔로워 목록과 같은 사람만 센다 — 공개 아이디가 있어야 하고 시험 계정은 세지 않는다.
+    // 시험 계정(tester-voter)은 공개 아이디가 있어도 빠지고, bare 는 공개 아이디가 없어 빠진다.
+    await follow('tester-voter-' + PRODUCT_TAG, alice, TODAY);
+    await follow('bare-' + PRODUCT_TAG, alice, TODAY);
+    for (const [who, handle] of [['f1', 'fan_one_pg'], ['f2', 'fan_two_pg'], ['f3', 'fan_three_pg'], ['ai-voter', 'fan_ai_pg'], ['tester-voter', 'fan_test_pg'], ['stopper', 'fan_stop_pg'], ['leaver', 'fan_leave_pg'], ['blocked', 'fan_block_pg'], ['week', 'fan_week_pg'], ['old', 'fan_old_pg']]) {
+      await handles.create({ productId, subjectId: who + '-' + PRODUCT_TAG, handle, source: 'chosen' });
+    }
 
-    // 저장소 합계 직접 확인 — AI 고객은 운영 플래그가 켜졌을 때만 뺀다(시험 계정은 표 정책대로 남는다).
+    // 저장소 합계 직접 확인 — AI 고객은 운영 플래그가 켜졌을 때만 뺀다(마음과 표에서 시험 계정은 표 정책대로 남는다).
     const repo = createCommunityRepo(pool, { hasRealCustomers: false });
     const flaggedRepo = createCommunityRepo(pool, { hasRealCustomers: true });
     const today = { since: TODAY, until: EDGE };
@@ -121,7 +128,7 @@ test('#3063 PostgreSQL 순위 집계는 기간·제재·탈퇴 대기·차단·A
     assert.equal(votes.find(row => row.shareId === shareB)?.votes, 1);
     assert.equal((await flaggedRepo.rankTreeVotes({ productId, ...today })).find(row => row.shareId === shareA)?.votes, 2);
     const follows = await repo.rankFollowCounts({ productId, ...today });
-    assert.equal(follows.find(row => row.subjectId === alice)?.followers, 3, '차단·정지·탈퇴 대기 팔로워는 빠진다');
+    assert.equal(follows.find(row => row.subjectId === alice)?.followers, 3, '차단·정지·탈퇴 대기 팔로워와 시험 계정·공개 아이디 없는 팔로워는 빠진다');
     assert.equal(follows.find(row => row.subjectId === bob)?.followers, 1);
     assert.equal((await flaggedRepo.rankFollowCounts({ productId, ...today })).find(row => row.subjectId === alice)?.followers, 2);
     assert.equal((await repo.rankFollowCounts({ productId, since: WEEK, until: '2026-11-29T15:00:00.000Z' })).find(row => row.subjectId === alice)?.followers, 1);
