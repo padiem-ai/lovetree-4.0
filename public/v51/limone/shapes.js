@@ -63,6 +63,8 @@ for(const [id,name] of Object.entries(NAMES))SHAPES[id]={name,stage:STAGES.inclu
  at.was=was
 }};
 registerPath();      // #3063 M4b: 감정이 변해 가는 길(/v5/ 의 길을 덮는다)
+// 전체 보기의 꾸미기(dress.js): 그릴 때마다 지금 모양을 알려 준다. 꾸밀 수 없는 모양이면 단추가 숨는다.
+if(typeof Dress==='object')for(const [id,s] of Object.entries(SHAPES))if(s){const plain=s.draw;s.draw=(host,tree,o)=>{plain(host,tree,o);Dress.seat(host,id,o.mode,tree,o.onLook)}}
 // [모양 바꾸기] 차례: 디자인 v6.17 처럼 벚꽃 나무 · 별밤을 맨 앞에. 새 트리의 기본 모양은 그대로다(shapeOf 기본값 love).
 {const first=['blossom','starry'],all=Object.entries(SHAPES);for(const [k] of all)delete SHAPES[k];for(const [k,v] of [...all.filter(([k])=>first.includes(k)),...all.filter(([k])=>!first.includes(k))])SHAPES[k]=v}
 TreePage.repaint();

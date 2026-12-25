@@ -75,3 +75,28 @@ test('#3213 60 영상 벽: [배경 · 모양]은 재생기를 덮지 않고, [�
     assert.deepEqual(dev.errors, [], width + ' 화면 오류 0'); await dev.ctx.close();
   }
 });
+
+test('#3213 41-4 꾸미기: 전체 보기에서 고른 크기 · 줄기 · 배경이 트리에 남고 작은 판은 그대로이며, 남의 트리에서는 내 화면에서만 바뀌고 휴대폰에는 없다', opts, async (t) => {
+  const { server, browser } = await start(t);
+  const dev = await device(browser, server.origin, { width: 1366 }), { p } = dev, key = await save51(dev, 'love', 6);
+  const node = (p) => p.evaluate(() => { const r = document.querySelector('#treeShape .limeBox').shadowRoot, n = r.querySelector('.twig, .node'); return [n.offsetWidth, r.querySelector('.canvas').style.background]; });
+  const slide = (p, i, v) => p.evaluate(([i, v]) => { const e = document.querySelectorAll('#dressBox input')[i]; e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); }, [i, v]);
+  await open51(dev, key); assert.equal(await p.locator('#seeDress').isVisible(), false, '작은 화면에는 없다'); const small = await node(p);
+  await p.locator('#seeBig').click(); await p.locator('#seeDress').waitFor(); await p.waitForTimeout(300); const plain = await node(p);
+  await p.locator('#seeDress').click(); await clean51(dev, '꾸미기', '#dressBox');
+  await slide(p, 0, 72); await p.locator('#dressBox [data-bg=sky]').click(); await p.waitForTimeout(700);
+  const drest = await node(p); assert.ok(drest[0] < plain[0] * .85, '사진이 작아진다 ' + plain[0] + ' → ' + drest[0]); assert.match(drest[1], /linear-gradient/, '배경이 바뀐다');
+  await until(p, async (key) => (await (await fetch('/api/v5/tree-extras?treeId=' + encodeURIComponent(key))).json()).extras?.looks?.dress?.love?.bg === 'sky', key);
+  await p.locator('#dressBox input').first().press('Escape'); assert.deepEqual(await p.evaluate(() => [document.getElementById('dressBox').hidden, document.activeElement.id, document.getElementById('treePage').classList.contains('bigStage')]), [true, 'seeDress', true], 'Esc 는 꾸미기만 닫는다');
+  await open51(dev, key); assert.deepEqual(await node(p), small, '작은 판은 늘 가지런한 기본이다');
+  await p.locator('#seeBig').click(); await p.locator('#seeDress').waitFor(); await p.waitForTimeout(500); assert.equal((await node(p))[0], drest[0], '다시 열어도 남는다');
+  // 남의 트리: 내 화면에서만
+  const shareId = 'share' + 'D'.repeat(20); await server.publish({ subjectId: 'subject-a', treeId: key, shareId });
+  const other = await device(browser, server.origin, { width: 1366, as: 'subject-b' }), wrote = [];
+  await other.go('/v51/tree?t=' + shareId); await until(other.p, () => !!TreePage.tree && !!document.querySelector('#treeShape .limeBox'));
+  await other.p.locator('#seeBig').click(); await other.p.locator('#seeDress').click();
+  other.p.on('request', (r) => { if (!['GET', 'HEAD'].includes(r.method()) && new URL(r.url()).origin === server.origin) wrote.push(r.method() + ' ' + new URL(r.url()).pathname); });
+  await other.p.locator('#dressBox [data-bg=night]').click(); await other.p.waitForTimeout(900); assert.match((await node(other.p))[1], /radial-gradient/); assert.deepEqual(wrote, [], '저장 요청이 없다');
+  const phone = await device(browser, server.origin, { width: 390 }); await open51(phone, key); await phone.p.locator('#seeBig').click(); await phone.p.waitForTimeout(400); assert.equal(await phone.p.locator('#seeDress').isVisible(), false, '휴대폰에는 없다');
+  assert.deepEqual([...dev.errors, ...other.errors, ...phone.errors], [], '화면 오류 0');
+});

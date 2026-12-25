@@ -16,7 +16,7 @@ function sceneShape(name,game){return {name,draw(host,tree,o){
   // 다른 칸 위에 놓으면 둘의 차례가 바뀐다(나무와 같다)
   swappable(sc.el,{grip:'.sc-bud',card:'.sc-bud',can:()=>!!me.o.onOrder,done(a,b){const keys=me.all.map(m=>m.momentKey),i=start+ +a.dataset.bud,j=start+ +b.dataset.bud;if(!keys[i]||!keys[j])return;[keys[i],keys[j]]=[keys[j],keys[i]];me.o.onOrder(keys)}})
  }
- me.o=o;me.all=all;me.sc.set({rows,name:tree.title||tree.name||'',genre:'',result:'',turns:[],big:null,data:null});me.sc.lit((o.selected||0)-start);numbers(me.sc.el,start);
+ me.o=o;me.all=all;me.sc.set({dress:typeof Dress==='object'?Dress.get(tree,game==='binge'?'starry':'blossom',o.mode):undefined,rows,name:tree.title||tree.name||'',genre:'',result:'',turns:[],big:null,data:null});me.sc.lit((o.selected||0)-start);numbers(me.sc.el,start);
  if(big){$('treePage').classList.toggle('dark',me.sc.dark);const sky=$('sceneSky');if(sky)sky.hidden=false}
 }}}
 // #3063 M4a-2: 이름은 사전 열쇠로(blossomTree · starryNight).
