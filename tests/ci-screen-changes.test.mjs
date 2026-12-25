@@ -1165,7 +1165,7 @@ test('5 화면 시험의 묶음 파일만은 4.1 화면 시험을 일으키지 �
 function commonUsers(files) { return COMMON_JOBS.filter(job => files.some(file => dependentJobs(file).includes(job))); }
 // 공통 잡의 시험 일부만 불러 쓰는 시험 도우미 하나(전부가 쓰는 도우미는 고르기가 '전부'가 되어 견줄 수 없다).
 function helperOfSomeCommonJobs() {
-  return readdirSync(new URL('./helpers/', import.meta.url)).map(name => 'tests/helpers/' + name).find(file => {
+  return readdirSync(new URL('./helpers/', import.meta.url)).sort().map(name => 'tests/helpers/' + name).find(file => {
     const users = commonUsers([file]);
     return Array.isArray(picked([file])) && users.length > 0 && users.length < COMMON_JOBS.length;
   });
