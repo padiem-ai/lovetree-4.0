@@ -36,3 +36,5 @@ button{font:inherit;color:inherit;letter-spacing:inherit;border:0;padding:0;back
 /* 기억조각상: 공용 보기가 작품 크기를 정하지 않아 빈 전시장이 되던 것 */
 .statue .film{width:320px;height:285px;top:108px;border-radius:50% 50% 6px 6px/37.5% 37.5% 6px 6px;box-shadow:0 26px 30px -18px #0007}.statue :is(.figure,.plinth,.stop span){display:none!important}.statue .note{top:408px;left:50%;translate:-50% 0;width:max-content;max-width:320px}.statue .note b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.statue .scene:not(.active) .note{display:none}
 @media(prefers-reduced-motion:reduce){:is(.bloom,.vine) .field .br{stroke-dashoffset:0!important}}
+/* 컴퓨터 화면: 마인드맵 칸 아래의 [가운데 · 목록]과 느낌 이름도 디자인처럼 보인다 */
+@media(min-width:761px) and (min-height:551px){.shrink .mapLine{display:flex!important}}

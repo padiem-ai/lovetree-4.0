@@ -1,7 +1,7 @@
 /* 큰 지도(detail.js)를 확정 디자인 v7.12 와 같게: index.html 이 폭 761px 이상에서만 읽는다. detail51.css 에서 5.1 이 키운 단추를 디자인의 크기로 되돌리고, 누름 칸 44px 는 보이지 않게 넓힌다. */
 #mapAll .line.small{height:38px;min-height:0;position:relative}#mapAll .swap button{min-height:0;position:relative}#mapAll .mapFoot .mapKinds button{height:36px;min-height:0}
 .mapTop .mapShut{width:40px;height:40px;position:relative}.mapGo .round{width:52px!important;height:52px!important}
-#mapAll :is(.line.small,.swap button,.mapTop .mapShut)::after{content:"";position:absolute;inset:-5px 0}#mapAll .mapTop .mapShut::after{inset:-3px}#mapAll .zoomOnly:not(.pct){min-width:0}#mapAll .pct{min-width:68px}
+#mapAll :is(.line.small,.swap button,.mapTop .mapShut)::after{content:"";position:absolute;inset:-5px 0}#mapAll .mapTop .mapShut::after{inset:-3px}#mapAll .line.small.zoomOnly:not(.pct)::after{inset:-5px -3px}#mapAll .zoomOnly:not(.pct){min-width:0}#mapAll .pct{min-width:68px}
 /* 카드: 번호 · 느낌 점 · 삭제(디자인 feel.css · hub.css) */
 .dc .wd{padding:11px 13px 9px}.dc .wd b{-webkit-line-clamp:2}.dc .wd small{line-height:inherit}
 .dc .mapNo{position:absolute;z-index:4;left:7px;top:7px;min-width:25px;height:25px;padding:0 6px;border-radius:13px;background:#fffffff2;color:#1c1a10;font-size:13.500px;font-weight:820;line-height:25px;text-align:center;text-decoration:none;font-variant-numeric:tabular-nums;box-shadow:0 1px 5px #0003}.dc .mapNo.one{background:var(--brand,#ffe04d)}.dc .mapNo[hidden]{display:none}

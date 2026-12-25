@@ -76,7 +76,7 @@ const Detail=(()=>{
    if(fresh)canvas.classList.add('instant');cards.forEach(c=>{c.hidden=false;if(phone&&kind!=='story')c.style.height=''});
    side.hidden=kind==='story'||wideMap();if(kind!=='story'){      // #3063 M4a-2: 지도 옆 작은 칸에서 지금 순간이 소리 없이 돈다(이어 보기는 가운데 큰 카드 안에서)
     const m=t.moments[at];sideName.textContent=name(m,at);sideNo.textContent=(at+1)+' / '+t.moments.length;side.querySelector('.mapSidePrev').disabled=side.querySelector('.mapSideNext').disabled=t.moments.length<2;side.classList.toggle('tall',!!m.vertical)}
-   L=DeepMap.lay(rows,{kind,W,H,playing:kind==='story'?play:null,cards,whys,opened:wide,fold:folds[t.key],zoom:1,phone:phone&&kind!=='story',spread:wideMap(),key:t.key||'-'});hint.textContent=T('mapNoFeel');hint.hidden=!(wideMap()&&kind==='bundle'&&t.moments.every(m=>mood(m)>4));      // #3063 M4a-2: 감정별 안내 문구와 동작은 고치는 중(B)이라 숨긴다
+   L=DeepMap.lay(rows,{kind,W,H,playing:kind==='story'?play:null,cards,whys,opened:wide,fold:folds[t.key],zoom:1,phone:phone&&kind!=='story',spread:wideMap(),key:t.key||'-'});hint.hidden=!(wideMap()&&kind==='bundle'&&t.moments.every(m=>mood(m)>4));hint.textContent=hint.hidden?'':T('mapNoFeel');      // #3063 M4a-2: 감정별 안내 문구와 동작은 고치는 중(B)이라 숨긴다
    cards.forEach((c,k)=>{const r=L.rects.get(k);c.hidden=!r;if(!r)return;c.style.width=r.w+'px';c.style.height=L.mobile?'':r.h+'px';c.style.transform='translate('+r.x.toFixed(1)+'px,'+r.y.toFixed(1)+'px)'});
    whys.forEach((w,k)=>{const b=L.bubbles.get(k);w.hidden=!b;if(b)w.style.transform='translate('+b.x+'px,'+b.y+'px)'});
    const rem=16,colorOf=k=>theme(ms.find(m=>m.momentKey===k.id)||ms.find(m=>feel(m)===k.key)||ms[0]);
