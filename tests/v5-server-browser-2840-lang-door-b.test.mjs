@@ -63,7 +63,7 @@ test('#3094 공유창: 여덟 곳·영상만 기본·비공개 메모는 응답�
       labels, bare, sendH: send.height, sendW: send.width,
       overflow: document.documentElement.scrollWidth - innerWidth,
       texts: window.__texts, secretInText: window.__texts.some((t) => t.includes(secret)),
-      bodyHas: document.body.innerText.includes(secret),
+      bodyHas: box.innerText.includes(secret),      // 주인의 화면에는 창 뒤로 내 메모 종이가 보인다. 창 안만 본다
       shareId: Share.shareId
     };
   }, secret);
