@@ -44,12 +44,23 @@ const size = (m) => room(m, innerWidth, innerHeight, skin === 'spring');
 const NS = 'http://www.w3.org/2000/svg', line = (d, stroke, width, dash) => { const p = document.createElementNS(NS, 'path'); p.setAttribute('d', d); p.setAttribute('stroke', stroke); p.setAttribute('stroke-width', width); if (dash) p.setAttribute('stroke-dasharray', dash); return p; };
 const BG = {
   night: {
-    on() { const c = el('canvas', 'mvFlower'); bg.append(c); S.f = 0; S.fr ??= Array.from({ length: 48 }, (_, i) => { const im = new Image(); im.src = A + 'bloom' + String(i).padStart(2, '0') + '.webp'; return im; }); this.c = c; },
-    to(v, ms) { const a = S.f, b = v * 47, t0 = performance.now(), mark = ++S.ft, step = () => { if (!S || mark !== S.ft || !this.c.isConnected) return; const k = calm() || !ms ? 1 : Math.min(1, (performance.now() - t0) / ms), e = k < 0.5 ? 2 * k * k : 1 - (2 - 2 * k) ** 2 / 2; S.f = a + (b - a) * e; this.draw(); if (k < 1) requestAnimationFrame(step); else if (!S.fr[Math.round(b)].complete) setTimeout(step, 200); }; step(); },
+    on() { const c = el('canvas', 'mvFlower'); bg.append(c); S.f = 0; S.fr ??= new Map(); this.c = c; },
+    load(a, b) {
+      S.fr ??= new Map(); const lo = Math.max(0, Math.floor(a)), hi = Math.min(47, Math.ceil(b)), wait = [];
+      for (let n = lo; n <= hi; n++) if (!S.fr.has(n)) { const im = new Image(); im.src = A + 'bloom' + String(n).padStart(2, '0') + '.webp'; S.fr.set(n, im); }
+      for (let n = lo; n <= hi; n++) { const im = S.fr.get(n); if (!im.complete) wait.push(new Promise((r) => { const done = () => r(); im.addEventListener('load', done, { once: true }); im.addEventListener('error', done, { once: true }); })); }
+      return Promise.all(wait);
+    },
+    to(v, ms) {
+      const a = S.f, b = v * 47, t0 = performance.now(), mark = ++S.ft, lo = Math.min(a, b), hi = Math.max(a, b);
+      const step = () => { if (!S || mark !== S.ft || !this.c.isConnected) return; const k = calm() || !ms ? 1 : Math.min(1, (performance.now() - t0) / ms), e = k < 0.5 ? 2 * k * k : 1 - (2 - 2 * k) ** 2 / 2; S.f = a + (b - a) * e; this.draw(); if (k < 1) requestAnimationFrame(step); };
+      if (lo === hi && S.fr?.get(Math.round(b))?.complete) { step(); return; }
+      void this.load(lo, hi).then(() => { if (!S || mark !== S.ft || !this.c.isConnected) return; if (!ms || calm()) { S.f = b; this.draw(); return; } step(); });
+    },
     draw() {
       const c = this.c, g = c.getContext('2d'), r = Math.min(2, devicePixelRatio || 1), W = innerWidth, H = innerHeight; if (c.width !== Math.round(W * r) || c.height !== Math.round(H * r)) { c.width = Math.round(W * r); c.height = Math.round(H * r); } g.setTransform(r, 0, 0, r, 0, 0);
       const w = Math.max(W, Math.min(H * 16 / 9, W * 1.7)), h = w * 9 / 16, x = (W - w) / 2, y = H - h + (H > h ? 0 : (h - H) * 0.35), i = Math.floor(S.f), k = S.f - i, end = g.createLinearGradient(0, y + h * 0.84, 0, y + h * 0.93); end.addColorStop(0, '#03020800'); end.addColorStop(1, '#030208');
-      const put = (n, o) => { const im = S.fr[n]; if (!im?.complete || !im.naturalWidth) return; g.globalAlpha = o; g.drawImage(im, x, y, w, h); }; g.fillStyle = '#030208'; g.fillRect(0, 0, W, H); put(i, 1); if (k > 0.02) put(i + 1, k); g.globalAlpha = 1; g.fillStyle = end; g.fillRect(0, y + h * 0.84, W, h * 0.16 + 2);
+      const put = (n, o) => { let im = S.fr?.get(n); if (!im?.complete || !im.naturalWidth) { im = null; for (let d = 1; d < 48 && !im; d++) for (const q of [n - d, n + d]) { const c = S.fr?.get(q); if (c?.complete && c.naturalWidth) { im = c; break; } } } if (!im?.complete || !im.naturalWidth) return; g.globalAlpha = o; g.drawImage(im, x, y, w, h); }; g.fillStyle = '#030208'; g.fillRect(0, 0, W, H); put(i, 1); if (k > 0.02) put(i + 1, k); g.globalAlpha = 1; g.fillStyle = end; g.fillRect(0, y + h * 0.84, W, h * 0.16 + 2);
     }
   },
   tape: {
@@ -129,6 +140,7 @@ export async function open(id = '', n = 8) {
   skin = SKINS.includes(readLocal('movieSkin')) ? readLocal('movieSkin') : 'night';
   const top = el('header'), h = el('b', '', S.title); h.id = 'mvTitle'; mute = button('mvBtn', '', () => { if (quiet()) Volume.set(loudest); else { loudest = Volume.now; Volume.set(0); } tone(); }); top.append(h, mute, button('mvBtn mvX', '✕', close, T('close'))); tone();
   bg = el('div', 'mvBg'); page = el('div', 'mvBody'); bar = el('footer'); bar.append(...kept.map((x, i) => { const b = button('', '', () => go(1 + i * 2), T('mv_nth', { n: i + 1 })); b.append(el('i')); return b; }));
+  if (skin === 'night') { S.fr ??= new Map(); await BG.night.load(0, 0); if (mark !== turn || box.open) return false; }
   box.replaceChildren(bg, page, top, bar, el('small', 'mvBy', T('mv_ai'))); box.tabIndex = -1; LT.quiet?.(); box.showModal(); dress(); go(0, true); return true;
 }
 function rest() { clearTimeout(timer); ++turn; S = null; player?.drop(); makePlayer.cool(); box.replaceChildren(); bg = page = bar = mute = null; }
