@@ -528,6 +528,18 @@ test('#3063 v51 배치 3: 릴 머리 단추가 잘리지 않고 재생 단추와
       await laySize(p, w, h);
       assert.deepEqual(await layBad(p, '#rlCard'), [], lang + ' ' + w + (tall ? ' 세로' : ' 가로'));
     }
+    // 첫 카드는 실행마다 달라 트리 이름의 폭도 다르다(태국어 이름은 실행기의 글꼴에 따라 더 넓게 그려진다). 이름이 길어 말줄임이 되는 경우를 늘 본다:
+    // 말줄임으로 가린 글은 잘림이 아니고, 말줄임 없이 가리기만 했거나 가리지 않아 단추 밖으로 나온 글은 잘림이다.
+    await p.evaluate(() => { document.getElementById('rlTree').textContent = '아주 길고 긴 트리 이름 '.repeat(8); });
+    for (const [w, h] of [[320, 640], [768, 1024], [1366, 768]]) {
+      await laySize(p, w, h);
+      assert.equal(await p.evaluate(() => { const name = document.getElementById('rlTree'), s = getComputedStyle(name); return s.textOverflow === 'ellipsis' && s.overflowX === 'hidden' && name.scrollWidth > name.clientWidth; }), true, lang + ' ' + w + ': 긴 이름은 말줄임이 된다');
+      assert.deepEqual(await layBad(p, '#rlCard'), [], lang + ' ' + w + ' 긴 이름');
+    }
+    await p.evaluate(() => { document.getElementById('rlTree').style.textOverflow = 'clip'; });
+    assert.match((await layBad(p, '#rlCard')).join(' | '), /잘림 rlWho 글 /, lang + ': 말줄임 없이 가리기만 한 글은 잡는다');
+    await p.evaluate(() => { const name = document.getElementById('rlTree'); name.style.textOverflow = ''; name.style.overflow = 'visible'; });
+    assert.match((await layBad(p, '#rlCard')).join(' | '), /잘림 rlWho 글 /, lang + ': 가리지 않고 나온 글은 잡는다');
     assert.deepEqual(dev.errors, []);
     await dev.ctx.close();
   }
