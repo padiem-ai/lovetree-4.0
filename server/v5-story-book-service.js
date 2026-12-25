@@ -10,7 +10,8 @@
 //     treeId 로 보내는 전의 요청도 그대로 받고, 그 책의 번호는 전처럼 순간 번호다. 두 가지를 한 요청에 섞을 수 없다.
 //   · 엮은 제목(title) · 누구의 이야기인지(who) · 표지(art: 모양 번호와 사진으로 고른 순간)를 받아 사본에 둔다. 그림은 받지 않고, 받는 기기가 다시 그린다.
 //     who 는 받은 책이 자주 쓴 말을 고를 때 그 이름으로 시작하는 낱말을 빼는 데 쓴다(확정 디자인의 story.who).
-//   · 순간마다 느낌(shape) · 세로(vertical) · 담은 날(at)을 보낸 사람의 트리 전용 값에서 읽어 넣는다. 요청으로는 받지 않는다.
+//   · 짝으로 만든 책에는 순간마다 느낌(shape) · 세로(vertical) · 담은 날(at)을 보낸 사람의 트리 전용 값에서 읽어 넣는다. 요청으로는 받지 않는다.
+//     treeId 로 보내는 전의 요청의 책에는 넣지 않는다. 날짜와 느낌을 그리는 화면이 나오기 전에 그 값이 먼저 나가지 않게 하려는 것이다.
 // 한도(까닭은 STORY_LIMITS 주석):
 //   · 책 하나 60000바이트, 순간 200개, 메모 2000자. 글과 번호만 담으므로 그림 파일을 넣을 자리가 없다.
 //   · 계정당 30권. 한 줄이 책 전체의 사본이고, 목록은 개인 서가이며, 탈퇴 때 함께 삭제한다.
@@ -219,7 +220,8 @@ export function createV5StoryBookService({
 
   // 순간 하나의 사본(번호는 부르는 쪽이 붙인다). 탈락으로 표시했거나 영상도 링크도 없으면 null.
   // chosen: 이 순간의 한마디와 메모를 함께 보내기로 골랐는가. memos: 이 순간의 나만 보는 글(메모에서 옮겨 간 제목을 가린다).
-  function momentItem(moment, extra, memos, chosen) {
+  // woven: 짝으로 만드는 책인가. 그 책에만 느낌 · 세로 · 담은 날을 넣는다.
+  function momentItem(moment, extra, memos, chosen, woven) {
     if (extra.out === true) return null;
     const videoId = youtubeIdOf(moment.url || moment.externalUrl || '');
     const links = [];
@@ -268,6 +270,7 @@ export function createV5StoryBookService({
         if (memo) item.memo = memo;
       }
     }
+    if (!woven) return item;
     // 느낌 · 세로 · 담은 날. 메모를 고르지 않은 순간에도 넣는다. 보낸 사람의 책이 쓰는 값과 같다(public/v5/server-api.js 의 toV5Moment):
     // 느낌은 다섯 가운데 하나일 때만, 세로는 틱톡이면 늘 세로이고 그 밖에는 5 에서 정한 값이 먼저이며 없으면 영상 정보와 쇼츠 주소,
     // 담은 날은 적어 둔 것만(없으면 지어내지 않는다).
@@ -291,7 +294,7 @@ export function createV5StoryBookService({
     const out = [], slots = [];
     for (const moment of moments) {
       const extra = moment && typeof moment.id === 'string' && isPlainObject(extraMoments[moment.id]) ? extraMoments[moment.id] : {};
-      const item = moment && typeof moment.id === 'string' ? momentItem(moment, extra, memos.get(moment.id), chosen.has(moment.id)) : null;
+      const item = moment && typeof moment.id === 'string' ? momentItem(moment, extra, memos.get(moment.id), chosen.has(moment.id), false) : null;
       slots.push(item ? moment.id : '');
       if (!item) continue;
       out.push({ id: moment.id, ...item });
@@ -388,7 +391,7 @@ export function createV5StoryBookService({
     pairs.forEach((pair, index) => {
       const moment = found[index], own = values.get(pair.treeId);
       const extra = isPlainObject(own.moments[moment.id]) ? own.moments[moment.id] : {};
-      const item = momentItem(moment, extra, own.memos.get(moment.id), pair.memo === true);
+      const item = momentItem(moment, extra, own.memos.get(moment.id), pair.memo === true, true);
       if (!item) { slots.push(''); return; }
       const id = 'm' + (moments.length + 1);
       moments.push({ id, ...item });

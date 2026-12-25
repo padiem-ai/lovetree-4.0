@@ -689,6 +689,17 @@ async function wovenChecks(box) {
   const other = (await send({ moments: [pair(WEAVE_A, 'mSame'), pair(WEAVE_B, 'mSame', true)], art: { cover: 0 } })).book;
   assert.deepEqual(other.moments.map((item) => [item.note, item.memo]), [[undefined, undefined], ['B 한마디', 'B 메모-비밀']]);
   assert.deepEqual([other.art, 'cover' in other], [{ cover: 0, photos: [] }, false]);
+  // 신고된 엮은 책은 운영 목록에 엮은 제목과 누구의 이야기인지까지 넘어간다. 누구의 이야기인지 적지 않은 책에는 그 칸이 없다
+  for (const [book, key] of [[bare, 'weave-report-1'], [picked, 'weave-report-2']]) {
+    assert.equal((await service.report({ subjectId: viewer, bookId: book.bookId, reason: '이유', clientKey: key })).targetKind, 'story');
+  }
+  const ops = createCommunityService({
+    communityRepo: box.community, shareRepo: {}, workspaceRepo: box.workspace, productId, storyBooksRepo: repo, admin: { roleFor: async () => 'admin' }
+  });
+  const reported = await ops.reports({ subjectId: 'ops' });
+  const seen = (book) => reported.find((item) => item.targetKind === 'story' && item.shareId === book.bookId).story;
+  assert.deepEqual([seen(bare).title, seen(bare).who, seen(bare).moments.length, seen(bare).operatorHidden], ['내가 사랑한 9일', '우리 고양이', 7, false]);
+  assert.deepEqual([seen(picked).title, 'who' in seen(picked), seen(picked).moments.length], ['첫 트리', false, 4]);
 
   // 3) 받지 않는 요청. 날짜 · 느낌 · 세로 · 메모 글은 요청으로 받지 않는다
   const n = await count();
@@ -753,22 +764,27 @@ async function wovenChecks(box) {
   assert.equal(added, 200 * 23 + 199 + 14, '칸 열둘인 순간 하나에 빈칸 23개, 순간 사이에 199개, 책의 칸들에 14개가 붙는다');
   assert.ok(STORY_LIMITS.bookBytes + added <= TABLE_TEXT_BYTES, '책 한도에 꼭 맞는 책도 표의 제약 안이다');
   const old200 = (await send({ treeId: WEAVE_WIDE, memoIds: wideIds(0, 200) })).book;
-  assert.deepEqual([old200.moments.length, old200.moments[0].id, old200.moments[0].at], [200, 'w0', AT1]);
+  assert.deepEqual([old200.moments.length, old200.moments[0].id], [200, 'w0']);
   await fits(old200.bookId, '전의 요청으로 만든 가장 촘촘한 책');
 
-  // 6) 전의 요청(지금 화면이 보내는 것)은 그대로 받는다. 번호는 순간 번호이고, 그 책에도 느낌 · 세로 · 담은 날이 들어간다
+  // 6) 전의 요청(지금 화면이 보내는 것)은 그대로 받는다. 번호는 순간 번호이고, 그 책에는 느낌 · 세로 · 담은 날을 넣지 않는다.
+  //    날짜와 느낌을 그리는 화면이 나오기 전에 그 값이 먼저 나가지 않게 하려는 것이다. 메모를 고르든, 엮은 제목과 표지를 붙이든 같다
+  const plain = (book) => book.moments.every((item) => !('shape' in item) && !('vertical' in item) && !('at' in item));
   const old = (await send({ treeId: WEAVE_A, momentIds: ['mSame', 'mShort', 'mHead'], memoIds: [], coverId: 'mShort' })).book;
   assert.deepEqual(old.moments, [
-    { id: 'mSame', videoId: VIDEO, start: 3, end: 9, title: 'A 영상', links: [], shape: '하트', at: AT1 },
-    { id: 'mShort', videoId: VIDEO, start: 0, end: 0, title: '쇼츠', links: [], vertical: true },
-    { id: 'mHead', videoId: VIDEO, start: 0, end: 0, links: [], at: AT2 }
+    { id: 'mSame', videoId: VIDEO, start: 3, end: 9, title: 'A 영상', links: [] },
+    { id: 'mShort', videoId: VIDEO, start: 0, end: 0, title: '쇼츠', links: [] },
+    { id: 'mHead', videoId: VIDEO, start: 0, end: 0, links: [] }
   ]);
+  const oldMemo = (await send({ treeId: WEAVE_A, memoIds: ['mSame', 'mPage'] })).book;
+  assert.deepEqual([oldMemo.moments.map((item) => item.memo), plain(oldMemo), plain(old200)], [['A 메모-비밀', undefined, undefined, '글 메모-비밀', undefined], true, true]);
   assert.deepEqual([old.title, old.cover, 'art' in old, 'who' in old], ['첫 트리', 'mShort', false, false]);
   // 전의 요청에도 엮은 제목 · 누구의 이야기 · 표지를 붙일 수 있다. 사진의 자리는 고른 차례(고르지 않으면 트리 차례)에서 센다
   const dressed = (await send({ treeId: WEAVE_A, momentIds: ['mSame', 'mOut', 'mShort'], title: '엮은 제목', who: '고양이', art: { cover: 1, photos: [2] } })).book;
   assert.deepEqual([dressed.title, dressed.who, dressed.art, dressed.cover, dressed.moments.map((item) => item.id)], ['엮은 제목', '고양이', { cover: 1, photos: ['mShort'] }, 'mShort', ['mSame', 'mShort']]);
   const inTree = (await send({ treeId: WEAVE_A, art: { cover: 0, photos: [5, 0] } })).book;
   assert.deepEqual([inTree.art, inTree.cover, inTree.moments.map((item) => item.id)], [{ cover: 0, photos: ['mFlat', 'mSame'] }, 'mFlat', ['mSame', 'mHead', 'mShort', 'mPage', 'mFlat']]);
+  assert.deepEqual([plain(dressed), plain(inTree)], [true, true]);
 
   // 7) 엮은 책도 차단 · 쓰기 제한 · 정지 · 탈퇴 대기를 따른다
   const bookId = bare.bookId;
@@ -1062,6 +1078,9 @@ test('PostgreSQL: 엮은 책 — 여러 트리의 짝 · 엮은 제목과 표지
     assert.equal((await repo.countByOwner({ productId, subjectId: owner })).n, 0);
   } finally {
     await pool.query('DELETE FROM lovetree_community_member_sanctions WHERE product_id = $1', [productId]).catch(() => {});
+    // 제재가 남긴 운영 기록을 치운다. 남으면 같은 DB 에서 다음 시험 파일이 스키마를 다시 적용할 때 운영 기록의 옛 제약에 걸린다
+    await pool.query('DELETE FROM lovetree_community_moderation_audit WHERE product_id = $1', [productId]).catch(() => {});
+    await pool.query('DELETE FROM lovetree_community_reports WHERE product_id = $1', [productId]).catch(() => {});
     await pool.query('DELETE FROM lovetree_community_blocks WHERE product_id = $1', [productId]).catch(() => {});
     await pool.query('DELETE FROM lovetree_account_delete_pending WHERE product_id = $1', [productId]).catch(() => {});
     await pool.query('DELETE FROM lovetree_account_deletions WHERE product_id = $1', [productId]).catch(() => {});

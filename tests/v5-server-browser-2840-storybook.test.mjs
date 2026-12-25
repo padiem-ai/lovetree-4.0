@@ -67,8 +67,8 @@ test('#3063 이야기책 미리보기 셈은 서버가 만드는 책과 같다',
     assert.deepEqual({ title: mine.title, moments: mine.moments }, { title: sent.title, moments: sent.moments }, '고른 메모 ' + memoIds.length + '개');
     assert.deepEqual([mine.left, mine.outs], [1, 1], '담기지 않는 순간 수와 탈락 수');
     if (!memoIds.length) assert.equal(mine.moments.some((x) => 'note' in x || 'memo' in x), false, '고르지 않으면 글이 없다');
-    // #3213 73-9: 느낌 · 세로 · 담은 날은 메모를 고르지 않아도 서버와 같은 규칙으로 들어간다. 없는 값은 지어내지 않는다.
-    assert.deepEqual(sent.moments.map((x) => [x.id, x.shape, x.vertical, x.at]), [['m1', '하트', undefined, AT], ['m2', '별', true, undefined], ['m4', undefined, undefined, undefined], ['m5', undefined, true, undefined], ['m6', undefined, undefined, undefined]]);
+    // #3213 73-9: 트리 번호 하나로 보내는 전의 요청의 책에는 느낌 · 세로 · 담은 날이 없다. 그 값은 (트리, 순간) 짝으로 만든 책에만 들어간다.
+    assert.deepEqual([sent.moments.map((x) => x.id), sent.moments.some((x) => 'shape' in x || 'vertical' in x || 'at' in x)], [['m1', 'm2', 'm4', 'm5', 'm6'], false]);
   }
   // 고른 순간 · 차례 · 표지도 서버와 같다. 탈락(m7)과 담을 것이 없는 순간(m3)은 골라도 빠진다.
   const order = ['m6', 'm7', 'm2', 'm3', 'm1'], memoIds = ['m1', 'm7', 'm4'];
@@ -433,13 +433,11 @@ test('#3213 73-9 서버가 먼저 들어가도 지금 화면은 그대로다: �
     await g.locator('#storyRead .srGo').click(); await jump(g, 4); await g.locator('#storyRead .stEnd').waitFor();
     assert.doesNotMatch(await text(g, '#storyRead'), /\d{4}\. \d|처음 멈춘 날/, '지금 화면은 날짜를 적지 않는다');
   };
-  // 1) 지금 화면은 전의 요청을 보낸다. 서버는 그 책에도 보낸 사람의 느낌 · 세로 · 담은 날을 넣고, 받은 화면은 전처럼 연다
+  // 1) 지금 화면은 전의 요청을 보낸다. 서버는 그 책에 느낌 · 세로 · 담은 날을 넣지 않고(날짜를 그리는 화면보다 값이 먼저 나가지 않게), 받은 화면은 전처럼 연다
   await openTree(dev, a); await weave(p); await toSend(p); await ask(p, '영상만 보내기').click(); const first = await sentLink(p);
   assert.deepEqual([sentBodies.length, sentBodies[0].treeId, Object.keys(sentBodies[0]).filter((k) => !['treeId', 'memoIds', 'momentIds', 'coverId'].includes(k))], [1, a, []]);
   const row = await server.storyRepo.find({ productId: 'lovetree', bookId: first });
-  assert.deepEqual(Object.fromEntries(row.book.moments.map((x) => [x.id, [x.shape, x.vertical, x.at]])), {
-    'story-CC-0000': ['하트', undefined, AT], 'story-CC-0001': [undefined, true, AT + DAY], 'story-CC-0002': ['별', undefined, AT + 2 * DAY]
-  });
+  assert.deepEqual([row.book.moments.map((x) => x.id), row.book.moments.some((x) => 'shape' in x || 'vertical' in x || 'at' in x)], [['story-CC-0000', 'story-CC-0001', 'story-CC-0002'], false]);
   assert.doesNotMatch(JSON.stringify(row.book), /메모/);
   await opens(first, '느낌 트리', null);
   // 2) 새 요청(여러 트리의 짝 · 엮은 제목 · 누구의 이야기 · 표지)으로 만든 책도 지금의 받은 화면이 연다. 새 트리는 생기지 않는다
