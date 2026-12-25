@@ -154,9 +154,8 @@ test('emotions outside the app list survive import and export unchanged', () => 
   assert.equal(merged.trees[0].moments[0].emotion, '행복');
   assert.equal(JSON.parse(JSON.stringify(merged)).trees[0].moments[0].emotion, '행복');
   const withEmotion = emotion => validateState({ version: 1, trees: [{ ...base, moments: [{ ...base.moments[0], emotion }] }] }).trees[0].moments[0].emotion;
-  assert.equal(withEmotion('  '), '설렘');
-  assert.equal(withEmotion('가'.repeat(30)), '설렘');
-  assert.equal(withEmotion(undefined), '설렘');
+  // #3209: 고르지 않은 느낌은 빈 값으로 남긴다. 저장할 때 설렘으로 채우지 않는다.
+  for (const empty of ['  ', '', undefined, '가'.repeat(30)]) assert.equal(withEmotion(empty), '');
 });
 test('stems split the story by the branches that leave the start, in date order', () => {
   let tree = createTree(input());

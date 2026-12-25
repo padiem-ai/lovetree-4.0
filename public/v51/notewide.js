@@ -3,7 +3,7 @@
 //   편지지(기본) · 붙이기 · 자막. 한 줄 = 그 초에 남긴 한마디(ticks 의 {line, t}). 저장하는 길은 지금의 메모와 같다(Memo.put).
 //   유튜브 재생기 위에는 아무것도 얹지 않는다. 테이프와 자막은 재생기 바로 아래의 제자리를 차지한다.
 const NoteWide=(()=>{
- const {el,button}=LT,{glyphs,tints,mood,feelName}=Feel51,on=()=>TreeWide.on(),page=$('treePage');
+ const {el,button}=LT,on=()=>TreeWide.on(),page=$('treePage');
  const VIEWS=['stick','letter','sub'],NAMES={stick:'memoStick',letter:'memoLetter',sub:'memoSub'},TAPE=['#f4ff4f','#ff7eb6','#7dff9b','#ffb257'],SUBSEC=6,MOST=2000;
  const PEN='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1.200-4.300L16.600 4.300l3.100 3.100L8.300 18.800Z"/><path d="M14.500 6.400l3.100 3.100"/></svg>';
  const WIDE='<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></svg>';
@@ -174,31 +174,8 @@ const NoteWide=(()=>{
  }
  document.addEventListener('pointerdown',e=>{if(on()&&tray.classList.contains('open')&&!tray.contains(e.target))$('trayTab').click()});
 
- // ---------- 느낌 한꺼번에 고르기(43) ----------
- const d=el('dialog');d.id='feelAll';document.body.append(d);d.addEventListener('click',e=>{if(e.target===d)d.close()});
- const left=t=>t?.mine&&!t.mix&&t.key?t.moments.filter(x=>!x.out&&mood(x)>4).length:0;
- function feelAll(t=TreePage.tree){
-  if(!t?.mine||t.mix||!t.key)return;let brush=0,all=!left(t),timer=0,chain=Promise.resolve();const todo=new Map(),was=new Map(t.moments.map(x=>[x.momentKey,x.shape||'']));
-  const top=el('header'),bar=el('div','faBrush'),line=el('p','faSay'),grid=el('div','faGrid'),foot=el('footer'),rest=button('line faRest','',()=>fill()),done=button('yes',T('fa_done'),()=>d.close()),only=el('span','swap faWhich');line.setAttribute('role','status');
-  top.append(el('h2','',T('feelPick')),button('mnX','✕',()=>d.close(),T('close')));
-  const set=(x,k)=>{x.shape=k<0?'':glyphs[k];if(x.shape===was.get(x.momentKey))todo.delete(x.momentKey);else todo.set(x.momentKey,x.shape);clearTimeout(timer);timer=setTimeout(push,900)};
-  // 4.1 의 감정까지 함께 바뀌도록 순간마다 같은 길로 저장한다. 차례로 하나씩 보내고, 못 보낸 것은 전 느낌으로 되돌린다.
-  function push(){
-   clearTimeout(timer);const part=[...todo];todo.clear();if(!part.length)return chain;for(const [k,v] of part)part.was={...(part.was||{}),[k]:was.get(k)},was.set(k,v);
-   return chain=chain.then(async()=>{let bad=0;for(const [k,v] of part)try{await account.change(t.key,k,{shape:v})}catch(e){bad++;const x=t.moments.find(y=>y.momentKey===k);if(x&&(x.shape||'')===v)x.shape=part.was[k];if(was.get(k)===v)was.set(k,part.was[k]);if(['member_write_restricted','account_suspended'].includes(String(e?.code||'')))break}
-    if(bad){LT.toast(T('pleaseTryAgain'));if(d.open)paint()}Store.load().catch(()=>{})})
-  }
-  const tile=x=>{const b=button('','',()=>{const k=mood(x);set(x,k===brush?-1:brush);dress();count()}),i=LT.pic(el('img'),x),g=el('em');i.alt='';b.type='button';b.append(i,g,el('small','',LT.line(x)||T('momentNo',t.moments.indexOf(x)+1)));const dress=()=>{const k=mood(x);b.classList.toggle('has',k<5);b.style.setProperty('--c',k<5?tints[k]:'transparent');g.textContent=k<5?feelName(k):'';b.setAttribute('aria-pressed',String(k<5))};dress();return b};
-  const brushes=focus=>{bar.replaceChildren(...glyphs.map((_,k)=>{const b=button('',feelName(k),()=>{brush=k;brushes(true);count()});b.type='button';b.style.setProperty('--c',tints[k]);b.prepend(el('i'));b.setAttribute('aria-pressed',String(k===brush));return b}));if(focus)bar.children[brush].focus({preventScroll:true})};
-  const shown=()=>t.moments.filter(x=>!x.out&&(all||was.get(x.momentKey)===''||mood(x)>4));
-  function count(){const n=left(t);line.textContent=n?T('fa_say',{x:feelName(brush),n}):T('fa_all');rest.hidden=n<2;rest.textContent=T('fa_rest',{n,x:feelName(brush)})}
-  function fill(){const l=t.moments.filter(x=>!x.out&&mood(x)>4);for(const x of l)set(x,brush);paint();LT.toast(T('fa_put',l.length),[T('undo'),()=>{for(const x of l)set(x,-1);if(d.open)paint();else{void push();if(TreePage.tree===t)TreePage.repaint()}}],5000)}
-  function paint(){grid.replaceChildren(...shown().map(tile));only.replaceChildren(...[[false,'fa_left'],[true,'tw_all']].map(([v,k])=>{const b=button('',T(k),()=>{all=v;paint()});b.type='button';b.setAttribute('aria-pressed',String(all===v));return b}));count()}
-  brushes();paint();foot.append(only,rest,done);d.replaceChildren(top,bar,line,grid,foot);TreePage.rest();if(!d.open)d.showModal();
-  d.onclose=async()=>{const sent=push();if(TreePage.tree===t)TreePage.repaint();d.replaceChildren();await sent;if(TreePage.tree===t)TreePage.repaint()}
- }
- return {draw,out,live,fit,tray:drawTray,commit,openPad,feelAll,left,near:t=>{if(view==='letter'&&rows.length&&box.isConnected){let best=0;rows.forEach((r,i)=>{if(Math.abs(tOf(r)-t)<Math.abs(tOf(rows[best])-t))best=i});mark(best,true)}},
+ return {draw,out,live,fit,tray:drawTray,commit,openPad,near:t=>{if(view==='letter'&&rows.length&&box.isConnected){let best=0;rows.forEach((r,i)=>{if(Math.abs(tOf(r)-t)<Math.abs(tOf(rows[best])-t))best=i});mark(best,true)}},
   get typing(){return box.isConnected&&!!input.value.trim()||!!pad},
   // 쓰던 글: 폭이 넘나들 때 좁은 화면의 칸과 주고받는다. 종이가 보일 때의 것만 건넨다
-  word(v){if(v==null)return page.classList.contains('noted2')?input.value:'';input.value=v;froze=v.trim()?time():null},get padKey(){return pad?.m.momentKey||''},drop(){input.value='';froze=null;if(pad)void closePad(true);if(d.open)d.close();if(ask.open)ask.close();out();tree=m=null}}
+  word(v){if(v==null)return page.classList.contains('noted2')?input.value:'';input.value=v;froze=v.trim()?time():null},get padKey(){return pad?.m.momentKey||''},drop(){input.value='';froze=null;if(pad)void closePad(true);if(ask.open)ask.close();out();tree=m=null}}
 })();

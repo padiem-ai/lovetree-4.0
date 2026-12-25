@@ -48,7 +48,7 @@ export function handlerForPath(path) {
  if (p === '/api/v5/story-books' || p.startsWith('/api/v5/story-books/')) return 'v5Story';
  // #3021 5·7번: 계정별 동의 — 나라 공개 동의와 닮은 러비 매칭 참여 동의(5 전용 표).
  if (p === '/api/agreement') return 'agreement';   // #3182
- if (p === '/api/v5/country-consent' || p === '/api/v5/match-prefs') return 'v5Consent';
+ if (p === '/api/v5/country-consent' || p === '/api/v5/match-prefs' || p === '/api/v5/kin') return 'v5Consent';
  if (p === '/api/v5/play-counts') return 'v5Count';
   if (p === '/api/v5/rooms') return 'v5Room';
   if (p === '/api/v5/share-state') return 'v5ShareState';

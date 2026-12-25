@@ -7,7 +7,7 @@ const TreeWide=(()=>{
  const own=t=>!!t?.mine&&!t.mix,put=(id,node)=>{node.id=id;node.hidden=true;return node};
 
  // ---------- 자리 ----------
- const role=put('treeRole',el('span')),like=put('treeLike',button('line small','',()=>void heart(),T('loveThisTree'))),make=put('treeMake',button('yes small',T('makeMine'),()=>api.make?.()));
+ const role=put('treeRole',el('span')),like=put('treeLike',button('line small','',()=>void heart(),T('loveThisTree'))),make=put('treeMine',button('yes small',T('makeMine'),()=>api.make?.()));
  $('nameGo').before(role);$('treeOpen').before(like);$('treePlant').after(make);
  const whole=put('segWhole',button('line',T('allOfVideo'),()=>api.whole?.())),aside=put('segSay',el('p'));$('segGo').before(whole);$('seg').append(aside);
  const auto=put('seeAuto',button('line','',()=>api.auto?.()));$('seeTalk').after(auto);
@@ -54,18 +54,20 @@ const TreeWide=(()=>{
  }
 
  // ---------- 느낌별로 보기: 누른 느낌의 순간만 밝아지고 그것만 이어서 본다 ----------
- let k=-1,mark='',sig='';
+ // [느낌 고르기 n]: 느낌을 한꺼번에 고르는 창과 안 고른 순간의 수는 ease51.js 의 것이다. 넓은 화면에서 처음 그릴 때 받아 두고, 받기 전에는 단추가 없다
+ let k=-1,mark='',sig='',ease=null,asked=false;
  function drawBar(t){
+  if(!asked&&on()){asked=true;import('/v51/ease51.js').then(f=>{ease=f;sig='';if(TreePage.tree)TreePage.repaint()},()=>{asked=false})}
   const id=t.key||t.given||t.name;if(id!==mark){mark=id;k=-1}
   const n=[0,0,0,0,0];for(const m of t.moments){const f=mood(m);if(f<5)n[f]++}
   if(k>=0&&!n[k])k=-1;
-  bar.hidden=!on()||t.moments.length<3;const lack=NoteWide.left(t),s=[n,k,id,t.moments.length,lack,glyphs.map((_,f)=>feelName(f))].join('|');if(sig===s)return;sig=s;
+  bar.hidden=!on()||t.moments.length<3;const lack=ease?ease.feelLeft(t):0,s=[n,k,id,t.moments.length,lack,glyphs.map((_,f)=>feelName(f))].join('|');if(sig===s)return;sig=s;
   const some=n.filter(Boolean).length;bar.querySelectorAll('.feelOne,.feelMany').forEach(b=>b.remove());
   bar.append(...(some<2?[]:[-1,0,1,2,3,4]).filter(f=>f<0||n[f]).map(f=>{
    const b=button('feelOne','',()=>{k=f;api.only?.(f)});b.type='button';if(f>=0){b.style.setProperty('--c',tints[f]);b.append(el('i'))}
    b.append(f<0?T('tw_all'):feelName(f),el('small','',String(f<0?t.moments.length:n[f])));b.setAttribute('aria-pressed',String(f===k));return b
   }));
-  if(lack){const b=button('feelMany','',()=>NoteWide.feelAll(t));b.type='button';b.append(T('feelPick'),el('small','',String(lack)));bar.append(b)}
+  if(lack){const b=button('feelMany','',()=>{TreePage.rest();void ease.feelAll(t)});b.type='button';b.append(T('feelPick'),el('small','',String(lack)));bar.append(b)}
  }
 
  // ---------- 그날 도장: 담은 날. 막 담은 순간이면 한 번 쿵 ----------
@@ -195,7 +197,13 @@ const TreeWide=(()=>{
  // ---------- 단추에서 나오는 작은 창의 자리: 단추 아래, 모자라면 위. 재생기는 덮지 않는다 ----------
  // 자리가 모자라면 단추 여럿인 창은 가로로 눕힌다(flat). 그래도 모자라면 창 안에서 굴린다
  function seat(node,at,middle=false){
-  node.classList.remove('flat');node.style.overflowY='';if(!place(node,at,middle)&&node.id==='momentMenu'){node.classList.add('flat');place(node,at,middle)}
+  node.classList.remove('flat');node.style.overflowY=node.style.maxWidth='';node.style.removeProperty('--room');if(!place(node,at,middle)&&node.id==='momentMenu'){node.classList.add('flat');place(node,at,middle)}
+  // 재생기 옆 칸의 단추에서 나온 창이 재생기에 걸치면, 모양 고르기 창처럼 그 칸의 폭 안으로 줄여 다시 놓는다
+  const s=$('seeStage').getBoundingClientRect(),r=at.getBoundingClientRect(),n=node.getBoundingClientRect();
+  if(!s.height||r.left<s.right||!(n.left<s.right&&n.right>s.left&&n.top<s.bottom&&n.bottom>s.top))return;
+  const left=s.right+6,room=innerWidth-10-left,c=getComputedStyle(node);
+  node.style.maxWidth=room+'px';node.style.setProperty('--room',room-parseFloat(c.paddingLeft)-parseFloat(c.paddingRight)+'px');place(node,at,middle);
+  node.style.left=Math.round(Math.max(left,Math.min(parseFloat(node.style.left),innerWidth-10-node.offsetWidth)))+'px'
  }
  function place(node,at,middle){
   let whole=true;const r=at.getBoundingClientRect(),s=$('seeStage').getBoundingClientRect(),w=node.offsetWidth,h=node.offsetHeight,gap=8;

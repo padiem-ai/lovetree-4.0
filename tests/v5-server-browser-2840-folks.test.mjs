@@ -3,8 +3,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { device } from './helpers/v5-server-2840.mjs';
-import { opts, start, save, up, openHub, home, ask, last, settled, rows, more, spy } from './helpers/v5-aihub-3184.mjs';
+import { device, fGuest } from './helpers/v5-server-2840.mjs';
+import { clean51 } from './helpers/v5-server-2840-tree.mjs';
+import { opts, start, save, up, openHub, home, ask, last, settled, rows, more, spy, publish, share, IDS } from './helpers/v5-aihub-3184.mjs';
 
 const book = (on = []) => {
   const kept = {}, box = { queueMicrotask, readJson: (k, d) => kept[k] ?? d, storeLocal: (k, v) => { kept[k] = JSON.parse(v); }, Store: { nick: 'a' }, Taste: { saved: () => ({ on }) } };
@@ -58,4 +59,48 @@ test('#3213 언제 · 누구 적기: 날짜와 사람을 고쳐 남기고, 직�
   await p.locator('#seeMenu').click(); await p.locator('#momentMenu button', { hasText: '언제 · 누구' }).click(); await box.locator('h2').waitFor(); assert.equal(await box.locator('h2').textContent(), '언제, 누구였어?'); assert.equal(await box.locator('.fpTile').first().textContent(), '에이티즈 여상', '이 트리에 나온 사람이 먼저');
   await box.locator('.rcDays input').fill('2026-12-13'); await box.locator('.fpTile', { hasText: '에이티즈 여상' }).first().click(); await box.locator('.wcSeek').fill('나만아는이름'); await box.locator('.fpAdd').click(); await box.locator('footer .yes').click(); await p.locator('#toast', { hasText: '적어 뒀어요' }).waitFor({ timeout: 8000 });
   await up(dev, '/v51/tree?t=' + key); const m = await p.evaluate(() => { const t = TreePage.tree, m = t.moments[0], d = new Date(m.at); return [d.getMonth() + 1, d.getDate(), People.wide(m, t).sort(), t.moments.map((x) => x.note)]; }); assert.deepEqual(m, [12, 13, ['u:나만아는이름', 'yeosang'], ['하나', '둘']], '날짜와 사람이 남고 차례는 그대로'); assert.deepEqual(sent.filter((r) => /나만아는/.test(r.url + r.body)), []); assert.deepEqual(dev.errors, []);
+});
+
+// #3213 · #3215 쉽게 고르기(/v51/ease51.js): 트리 화면이 부를 함수를 직접 불러 본다.
+const ease = (p, f, at = -1) => p.evaluate(([f, at]) => import('/v51/ease51.js').then((m) => m[f](TreePage.tree, ...(at < 0 ? [] : [TreePage.tree.moments[at]]))), [f, at]);
+// 남의 트리 · 손님 · 모아 보기에서는 아무것도 열리지 않는다: [느낌 고르기 · 영상 바꾸기 · 남은 수 · 언제 누구] 를 차례로 불러 본다
+const shut = (p, how) => p.evaluate(async (how) => { const e = await import('/v51/ease51.js'), f = await import('/v51/folkpick.js'), t = { ...TreePage.tree, ...how }, m = t.moments[0]; return [await e.feelAll(t), e.swapFilm(t, m), e.feelLeft(t), f.jot(t, m), !!document.querySelector('dialog[open]'), document.getElementById('composer').hidden].join(); }, how);
+test('#3215 느낌 한꺼번에 고르기: 느낌을 하나 고르고 영상을 여럿 눌러 한 번에 남기고, 못 남기면 고른 것이 그대로 있으며, 내 트리에서만 열린다', opts(200000), async (t) => {
+  const { server, browser } = await start(t); await publish(browser, server, 'subject-b', 'B 공개', [['남의 순간', '', -1, 1]], share('B'));
+  const dev = await device(browser, server.origin, { width: 1366 }), { p } = dev, key = await save(p, '느낌 모음', [['하나', '', 0, 0], ['둘', '', -1, 1], ['셋', '', -1, 2], ['넷', '', -1, 3], ['다섯', '메모', -1, 4]]); await up(dev, '/v51/tree?t=' + key);
+  const box = p.locator('#feelAll'), tiles = box.locator('.faGrid button'), done = box.locator('footer .yes'), brush = (n) => box.locator('.faBrush button', { hasText: n }).click(), sent = spy(p);
+  const feels = () => p.evaluate(() => TreePage.tree.moments.map((m) => m.shape || '-').join(' ')), doc = async () => (await server.workspace('subject-a')).doc.trees.find((x) => x.id === key).moments.map((m) => m.emotion || '-').join(' ');
+  assert.equal(await ease(p, 'feelLeft'), 4); assert.equal(await ease(p, 'feelAll'), true); await box.locator('h2').waitFor();
+  assert.deepEqual([await box.locator('h2').textContent(), await tiles.count(), await box.locator('.faSay').textContent(), await box.locator('.faRest').textContent(), await box.locator('.faWhich [aria-pressed=true]').textContent()], ['느낌 고르기', 4, '‘설렘’ 느낌인 영상을 눌러 줘 · 아직 4개', '남은 4개 모두 설렘', '안 고른 것']);
+  for (const width of [768, 1366]) {
+    await p.setViewportSize({ width, height: width === 768 ? 1024 : 900 }); await clean51(dev, '느낌 고르기 ' + width, '#feelAll');
+    assert.deepEqual(await box.evaluate((d) => { const b = d.getBoundingClientRect(), g = d.querySelector('.faGrid'); return [b.left >= 0 && b.right <= innerWidth && b.top >= 0 && b.bottom <= innerHeight, g.scrollWidth <= g.clientWidth + 1, [...d.querySelectorAll('button,p,small,em,h2')].filter((e) => e.getClientRects().length && parseFloat(getComputedStyle(e).fontSize) < 12).length, /undefined|null|NaN/.test(d.innerText)]; }), [true, true, 0, false], width + ' 화면 안 · 옆으로 넘치지 않음 · 글자 12px 이상');
+  }
+  // 못 남기면 창이 닫히지 않고 고른 것이 그대로 있다. 다시 누르면 여럿이 한 번에 남는다
+  await p.route('**/api/workspace', (r) => (r.request().method() === 'GET' ? r.fallback() : r.abort()));
+  await brush('웃음'); await tiles.nth(0).click(); await tiles.nth(2).click(); await done.click(); await box.locator('.faSay.faBad').waitFor({ timeout: 15000 });
+  assert.deepEqual([await box.evaluate((d) => d.open), await tiles.evaluateAll((l) => l.map((b) => b.getAttribute('aria-pressed')).join()), await doc()], [true, 'true,false,true,false', '설렘 - - - -'], '문서에도 남지 않았다');
+  await p.unroute('**/api/workspace'); const n = sent.length; await done.click(); await box.waitFor({ state: 'hidden', timeout: 15000 });
+  assert.deepEqual(sent.slice(n).filter((r) => r.method !== 'GET' && /workspace|tree-extras/.test(r.path)).map((r) => r.method + ' ' + r.path), ['PATCH /api/workspace', 'PUT /api/v5/tree-extras'], '순간 둘을 한 번에 남긴다');
+  await p.waitForFunction(() => TreePage.tree.moments[1].shape === '별', null, { timeout: 15000 }); assert.deepEqual([await feels(), await doc()], ['하트 별 - 별 -', '설렘 즐거움 - 즐거움 -']); await up(dev, '/v51/tree?t=' + key); assert.equal(await feels(), '하트 별 - 별 -', '다시 열어도 남아 있다');
+  // 남은 것 모두 · 모두 보기 · 다시 누르면 빠진다
+  await ease(p, 'feelAll'); await box.locator('h2').waitFor(); assert.equal(await tiles.count(), 2); await brush('뭉클'); await box.locator('.faRest').click(); await p.locator('#toast', { hasText: '2개를 골랐어요' }).waitFor(); assert.equal(await box.locator('.faSay').textContent(), '다 골랐어! 다시 누르면 빠져');
+  await box.locator('.faWhich button', { hasText: '모두' }).click(); assert.equal(await tiles.count(), 5); await brush('설렘'); await tiles.nth(0).click(); await done.click(); await box.waitFor({ state: 'hidden', timeout: 15000 }); await up(dev, '/v51/tree?t=' + key); assert.deepEqual([await feels(), await doc()], ['- 별 물방울 별 물방울', '- 즐거움 뭉클 즐거움 뭉클'], '느낌을 빼면 그 느낌에서 온 감정도 비운다');
+  // 내 트리에서만: 모아 보기 · 남의 트리 · 손님
+  const NO = 'false,false,0,false,false,true'; assert.deepEqual([await shut(p, { mix: true }), await shut(p, { mine: false }), await shut(p, { key: '' })], [NO, NO, NO]);
+  await dev.go('/v51/tree?t=' + share('B')); await p.waitForFunction(() => typeof TreePage === 'object' && TreePage.tree?.name === 'B 공개', null, { timeout: 20000 }); assert.equal(await shut(p, {}), NO, '남의 트리');
+  const g = await fGuest(browser, server.origin, 1366, server.origin + '/v51/tree?t=' + share('B')); await g.p.waitForFunction(() => typeof TreePage === 'object' && TreePage.tree?.name === 'B 공개', null, { timeout: 20000 }); assert.equal(await shut(g.p, {}), NO, '손님'); await g.ctx.close(); assert.deepEqual(dev.errors, []);
+});
+
+test('#3213 영상 바꾸기: 담기 창에서 고른 영상으로 그 순간의 영상만 바꾸고, 같은 순간으로 남으며, 되돌릴 수 있다', opts(160000), async (t) => {
+  const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev, key = await save(p, '바꿀 트리', [['하나', '첫 메모 #입덕', 1, 0, '처음 영상'], ['둘', '', 0, 1, '다음 영상']]);
+  await p.evaluate((k) => account.tree(k).then((x) => account.change(k, x.moments[0].momentKey, { at: Date.UTC(2026, 11, 13, 3), people: ['yeosang'] })), key); await up(dev, '/v51/tree?t=' + key);
+  const snap = () => p.evaluate(() => TreePage.tree.moments.map((m) => [m.momentKey, m.id, m.note, m.memo, m.shape, m.at, (m.people || []).join(), m.start, m.hit, m.end, m.videoTitle])), was = await snap(), row = async () => (await server.workspace('subject-a')).doc.trees.find((x) => x.id === key).moments;
+  assert.deepEqual(was[0].slice(1, 7), [IDS[0], '하나', '첫 메모 #입덕', '별', Date.UTC(2026, 11, 13, 3), 'yeosang']);
+  assert.equal(await ease(p, 'swapFilm', 0), true); await p.locator('#address').fill('https://www.youtube.com/watch?v=' + IDS[3]); await p.waitForFunction(() => !document.getElementById('whole').disabled, null, { timeout: 30000 }); await p.locator('#whole').click();
+  await p.locator('#toast', { hasText: '영상을 바꿨어요' }).waitFor({ timeout: 20000 }); const now = await snap(), saved = await row();
+  assert.deepEqual([now.length, now[0][0], now[0][1], now[0].slice(2, 7), now[1]], [2, was[0][0], IDS[3], was[0].slice(2, 7), was[1]], '같은 순간 번호에 영상만 바뀌고 한마디 · 메모 · 느낌 · 날짜 · 사람은 그대로다');
+  assert.deepEqual([saved.length, saved[0].id, saved[0].url.includes(IDS[3]), saved[0].note], [2, was[0][0], true, '하나']);
+  await p.locator('#toast button').click(); await p.locator('#toast', { hasText: '고치기 전으로 되돌렸어요' }).waitFor({ timeout: 20000 }); assert.deepEqual(await snap(), was, '되돌리면 전과 같다');
+  await up(dev, '/v51/tree?t=' + key); assert.deepEqual(await snap(), was, '다시 열어도 전과 같다'); assert.equal((await row())[0].url.includes(IDS[0]), true); assert.deepEqual(dev.errors, []);
 });

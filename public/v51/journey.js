@@ -1,7 +1,7 @@
 // 내 마음의 기록(18-12): 한 사람에게 빠진 날들. 모양 · 자리 · 글은 확정 디자인 v7.12 의 folks.js(Journey) 그대로다. 나의 공간에서 얼굴이나 [내 통계 보기]를 누를 때 받는다.
 //   내 순간의 날짜 · 느낌 · 메모만 읽고 센다. 세는 것이지 짐작하지 않는다. 사람마다 세는 셈은 Space51.fell 한 벌이고 AI 창의 통계와 함께 쓴다.
 //   자주 쓴 말은 메모에서 이 화면 안에서만 센다. 이 창이 서버에 묻는 것은 '러비들 사이에서 나는'의 사람 번호 하나뿐이고, 내 순간의 수는 보내지 않는다.
-//   디자인과 다른 것: 갈 화면이 아직 없는 [뮤비로 보기] · [이야기로 보기] · [자랑하기] · [느낌 고르기]는 없다
+//   디자인과 다른 것: 갈 화면이 아직 없는 [뮤비로 보기] · [자랑하기] · [느낌 고르기]는 없다
 //   · 남의 느낌은 공개되지 않아 견주는 것은 러브트리가 골라 둔 순간뿐이다.
 import { split } from './limo-find.mjs';
 
@@ -83,6 +83,7 @@ function page(id, back = null) {
   const b = el('div', 'jnBody'), k = topOf(g.feels), facts = el('dl', 'jnFacts'), acts = el('div', 'jnActs'), words = wordsOf(g), [when, most] = [g.peak[0], g.peak[1].length];
   const fact = (a, v) => { if (!v) return; const w = el('div'); w.append(el('dt', '', a), el('dd', '', v)); facts.append(w); };
   fact(T('jn_first'), say(g.list[0].at)); fact(T('jn_peak'), most > 1 ? md(when) + ' · ' + T('itemsN', most) : ''); fact(T('jn_feel'), k < 0 ? '' : feelName(k) + ' ' + g.feels[k]); fact(T('jn_words'), words.join(', '));
+  if (n > 1) acts.append(button('line', T('st_see'), () => away(() => void Storybook.mine(id))));
   acts.append(button('line', T('jn_gather'), () => away(() => void import('/v51/maker.js').then((m) => m.gather([id]), () => LT.toast(T('listLoadFailed')))))); if (crowd().some(([p]) => p !== id)) acts.append(button('line', T('jn_versus'), () => pick(id, back)));
   const lead = [T('hb_fell', { d: say(g.list[0].at), s: g.days > 1 ? T('hb_fellSpan', { n: g.days }) + ' ' : '', n }), most > 2 && T('hb_fellPeak', { d: say(when), n: most }), g.memos && T('hb_fellMemo', { n: g.memos })].filter(Boolean).join(' ');
   b.append(el('p', 'jnTell', lead), k >= 0 ? sect(T('gt_feel'), strip(g.feels)) : none(id), sect(T(g.days > 62 ? 'jn_months' : 'jn_days'), chart(g)), facts, acts);

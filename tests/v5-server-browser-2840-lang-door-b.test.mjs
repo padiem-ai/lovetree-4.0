@@ -624,7 +624,7 @@ test('#3063 묶음 2: 누름 칸 44px와 글자 대비 4.5:1 — 담기 트리 �
     assert.ok(b.pinW >= 43.5 && b.pinH >= 43.5 && b.pinHit, '보드 핀 누름 칸 44px·누를 수 있음 ' + JSON.stringify(b));
   }
 
-  // 결과 화면 쪽지 입력칸(한마디 남기기) — 360에서도 44px 이상
+  // 놀이 결과의 쪽지 입력칸(한마디 남기기) — 360에서도 44px 이상. 끝 화면은 디자인대로 메모와 댓글 칸을 접으므로(#3213 92-7), 심은 뒤의 트리에서 잰다
   await dev.go('/v51/');
   await p.waitForFunction(() => typeof Store === 'object' && Store.nick === 'tester_a', null, { timeout: 15000 });
   await p.evaluate(async (V) => {
@@ -634,6 +634,9 @@ test('#3063 묶음 2: 누름 칸 44px와 글자 대비 4.5:1 — 담기 트리 �
   }, VIDEO);
   await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree, null, { timeout: 20000 });
   await p.waitForTimeout(600);
+  assert.equal(await p.evaluate(() => ['strip', 'say'].filter((id) => document.getElementById(id).getClientRects().length).length), 0, '360 끝 화면은 메모와 댓글 칸을 접는다');
+  await p.evaluate(async () => LT.swap((await Store.plantResult()).path));
+  await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree?.key && !!document.querySelector('#say [data-strip=memo]')?.getClientRects().length, null, { timeout: 20000 });
   await p.evaluate(() => document.querySelector('#say [data-strip=memo]')?.click());
   await p.waitForTimeout(400);
   const noteForm = await p.evaluate(() => {
@@ -642,7 +645,7 @@ test('#3063 묶음 2: 누름 칸 44px와 글자 대비 4.5:1 — 담기 트리 �
     const a = inp.getBoundingClientRect(), b = btn.getBoundingClientRect();
     return { iw: a.width, ih: a.height, bw: b.width, bh: b.height };
   });
-  assert.ok(noteForm && noteForm.iw >= 43.5 && noteForm.ih >= 43.5 && noteForm.bw >= 43.5 && noteForm.bh >= 43.5, '360 결과 쪽지 입력칸·남기기 단추 44px: ' + JSON.stringify(noteForm));
+  assert.ok(noteForm && noteForm.iw >= 43.5 && noteForm.ih >= 43.5 && noteForm.bw >= 43.5 && noteForm.bh >= 43.5, '360 놀이 결과를 심은 트리의 쪽지 입력칸·남기기 단추 44px: ' + JSON.stringify(noteForm));
 
   // 토스트 안 단추(10): 두 테마 × 일곱 친구 색 모두 44px·4.5:1 (v51·v5 공용)
   for (const base of ['/v51/', '/v5/']) {

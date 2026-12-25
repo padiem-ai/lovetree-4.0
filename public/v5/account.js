@@ -114,6 +114,8 @@ const account=(()=>{
    // #3021 7번: 취향 닮은 러비 매칭 참여(기본 꺼짐)와 매칭에 쓸 내 공개 트리 고르기(최대 50).
    matchPrefs:async()=>{const a=await engine();if(a===ServerApi&&typeof ServerApi.matchPrefs==='function')return ServerApi.matchPrefs();const v=previewState();return {matchOn:v.matchOn===true,treeIds:previewTreeIds(v)}},
    saveMatchPrefs:async(p={})=>{const a=await engine();if(a===ServerApi&&typeof ServerApi.saveMatchPrefs==='function')return ServerApi.saveMatchPrefs(p);const cur=previewState(),next={matchOn:p&&p.matchOn!==undefined?p.matchOn===true:cur.matchOn===true,treeIds:p&&p.treeIds!==undefined?(Array.isArray(p.treeIds)?p.treeIds.map(String).slice(0,50):[]):previewTreeIds(cur)};previewSave(next);return {matchOn:next.matchOn,treeIds:next.treeIds}},
+   // #3213 닮은 러비(5.1): 서버가 견준 것만 있다. 미리 보기에서는 지어내지 않는다.
+   kin:async()=>{const a=await engine();return a===ServerApi?ServerApi.kin():{on:false,trees:0,people:[]}},
    // #3105 내 재생목록: 서버 저장만 있다. 서버가 없는 미리 보기에서는 쓰지 않는다(기기에만 두지 않는다).
    playlists:async()=>{const a=await engine();return a===ServerApi?ServerApi.playlists():[]},
    changePlaylists:async change=>{const a=await engine();if(a!==ServerApi)throw new Error('no_server');return ServerApi.changePlaylists(change)},
@@ -150,7 +152,7 @@ const account=(()=>{
    follow:(who,on)=>call('follow',{who,on}),
    // 알림: 4.1 처럼 news() 를 부르면(목록을 열면) 서버가 읽음으로 남긴다. newsUnread() 는 안 읽은 수만 센다.
    news:(q={})=>call('news',q),
-   newsUnread:()=>call('newsUnread'),
+   newsUnread:(q={})=>call('newsUnread',q),
    read:(ids=null)=>call('read',{ids}),
    // #3000 묶음 F: 축하 공유 상태(LOVETREE 5 공유 행 하나에 얹는다) · 공유 만들기/취소. 서버가 없으면(샘플 층) null.
    shareState:async shareId=>{if(!ServerApi.mode())await ServerApi.probe();return ServerApi.mode()==='server'?ServerApi.shareState(shareId):null},

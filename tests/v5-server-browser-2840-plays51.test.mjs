@@ -1,7 +1,7 @@
 // #3213 5.1 놀이판: 놀이마다 처음부터 끝까지 · 결과 저장 · 온 화면 · 재생기 위에 아무것도 없음 · 닫으면 멈춤 · 나라 동의. 유튜브는 대역이다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { startV5Server, SITE, REQUIRE, page, device } from './helpers/v5-server-2840.mjs';
+import { startV5Server, SITE, REQUIRE, page, device, auditHitOwners } from './helpers/v5-server-2840.mjs';
 import { skip, launchBrowser } from './helpers/v5-server-2840-browser.mjs';
 
 const opts = { skip: REQUIRE ? false : skip, timeout: 150000 };
@@ -126,4 +126,98 @@ test('#3213 친구가 보낸 놀이: 첫 화면에서 친구의 결과를 말하
   await until(p, () => location.pathname === '/v51/result' && !!document.getElementById('packEnd')); assert.match(await p.locator('#packEnd .pkPal').innerText(), /네가 이겼어! 친구보다 더 버텼어/);
   await p.locator('#packEnd .pkBack').click(); await until(p, () => document.getElementById('share').open);
   assert.deepEqual([a.errors, b.errors], [[], []]);
+});
+
+test('#3213 끝 화면: 놀이의 끝 그림과 바탕이 이어지고, 단추는 셋과 조용한 심기뿐이며, 고르지 않은 느낌은 비고, [처음부터 보기]가 돈다', opts, async (t) => {
+  const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev; await seen(p);
+  const KINDS = { laugh: 'face', cup: 'cup', v: 'quiz', past: 'years', binge: 'night' };
+  const finish = async (g) => { await p.setViewportSize({ width: 1366, height: 900 }); await dev.go('/v51/play'); await until(p, () => typeof Packs51 === 'object' && !!Store.nick); await p.evaluate((id) => Packs51.start(id, { many: 8 }), g + '-bts'); await board(p).locator('.sc-film iframe').waitFor();
+    for (let i = 0; i < 40 && !(await p.evaluate(() => /\/result$/.test(location.pathname))); i += 1) { await board(p).locator('.answers button:not(:disabled)').first().click({ timeout: 3000 }).catch(() => {}); await p.waitForTimeout(60); }
+    await until(p, () => /\/result$/.test(location.pathname) && !Arcade.on && !!document.getElementById('packEnd')); };
+  const look = () => p.evaluate(() => { const q = (s) => document.querySelector(s), on = (e) => !!e && e.getClientRects().length > 0, sc = q('#treeShape .endBox')?.shadowRoot.querySelector('.sc'), film = q('#seeStage').getBoundingClientRect(), end = q('#packEnd').getBoundingClientRect(), tree = q('#seeTree').getBoundingClientRect();
+    return { shape: q('#treeShape').dataset.shape, kind: /k-(\w+)/.exec(sc?.className || '')?.[1], ended: !!sc?.classList.contains('ended'), art: (sc?.querySelectorAll('.sc-bud,.sc-ink *').length || 0) > 2, sky: on(q('#endSky')), gone: ['#treeTop .to41', '#treeAgainNote', '#nameGo', '#strip', '#say', '#seeAdd', '.pkRemake'].filter((s) => on(q(s))), acts: ['#treeAgain', '#treeMake', '#treeSend', '#treePlant'].filter((s) => on(q(s))).map((s) => q(s).textContent), loud: [...document.querySelectorAll('#treePage.ended :is(#treeTop,#seeTree>#treePlant).yes,#treePage.ended #treeTop .yes')].filter((e) => on(e) && getComputedStyle(e).textDecorationLine === 'none').map((e) => e.id), rows: new Set(['#treeBack', '#treeAgain', '#treeMake', '#treeSend'].map((s) => q(s)).map((e) => { const r = e.getBoundingClientRect(); return Math.round((r.top + r.height / 2) / 12); })).size <= (innerWidth > 760 ? 1 : 2), under: end.top >= Math.max(film.bottom, 0) && end.top >= Math.min(tree.bottom, end.top), wide: document.documentElement.scrollWidth - innerWidth, bad: /undefined|\bnull\b|NaN/.test(q('#treePage').innerText + sc?.textContent) }; });
+  for (const g of Object.keys(KINDS)) {
+    await finish(g);
+    for (const [width, height] of [[1366, 900], [768, 1024], [390, 844]]) {
+      await p.setViewportSize({ width, height }); await p.waitForTimeout(150);
+      assert.deepEqual(await look(), { shape: 'play', kind: KINDS[g], ended: true, art: true, sky: true, gone: [], acts: ['다시 하기', width > 760 ? '내가 직접 만들어 보기' : '직접 만들기', '공유', '내 공간에 심기'], loud: ['treeMake'], rows: true, under: true, wide: 0, bad: false }, g + ' ' + width);
+      assert.deepEqual((await p.evaluate(auditHitOwners, { within: '#treeTop' })).small, [], g + ' 누름 칸 ' + width);
+    }
+    // 친구의 말 셋은 자료에 있는 말이고, 얼굴은 모두 리모네 친구다
+    const said = await p.evaluate(() => [...document.querySelectorAll('#packEnd .pkTalk p')].map((e) => [e.querySelector('span').textContent, /\/lemon\//.test(e.querySelector('img').src)])), { ROWS } = await import('../public/v51/limone/packs-data.mjs'), lines = new Set(ROWS[g + '-bts'].map((m) => m.talk).filter(Boolean));
+    assert.ok(said.length <= 3 && said.every(([text, pal]) => lines.has(text) && pal), g + ' ' + JSON.stringify(said)); if (g === 'cup') assert.equal(said.length, 3);
+    // 느낌: 자료에 적힌 것만 있고, 없는 것은 비어 있다
+    const kept = await p.evaluate(() => TreePage.tree.moments.map((m) => [m.id, Math.round(m.start), m.shape])); assert.deepEqual(kept.map(([id, at, shape]) => shape === (ROWS[g + '-bts'].find((m) => m.id === id && Math.round(m.start) === at)?.shape || '')), kept.map(() => true), g + ' 느낌');
+  }
+  // 느낌이 빈 채로 심긴다. 심은 트리도 그 놀이의 그림으로 열린다
+  assert.equal(await p.evaluate(() => TreePage.tree.moments.some((m) => m.shape === '')), true);
+  await p.setViewportSize({ width: 1366, height: 900 }); await p.locator('#sceneStart').click(); await until(p, () => Result51.walking && !document.querySelector('#treeShape .endBox').shadowRoot.querySelector('.sc').classList.contains('ended')); assert.equal(await p.locator('#sceneStart').isVisible(), false);
+  for (let i = 0; i < 12 && await p.evaluate(() => Result51.walking); i += 1) { await p.evaluate(() => { const m = TreePage.now; TreePage.seek(m.end - 0.2); }); await p.waitForTimeout(700); }
+  await until(p, () => !Result51.walking && document.querySelector('#treeShape .endBox').shadowRoot.querySelector('.sc').classList.contains('ended'));
+  await p.locator('#seeGenre').click(); await p.locator('#endMoods button').nth(4).click(); await until(p, () => document.querySelector('#treeShape .endBox').shadowRoot.querySelector('.sc').classList.contains('g-comedy')); assert.equal(await p.evaluate(() => Store.result().play.genre), 'comedy');
+  const before = await p.evaluate(() => TreePage.tree.moments.map((m) => m.shape)); await p.locator('#treePlant').click(); await p.waitForSelector('#plantActs button'); const key = (await rows(server))[0].treeId; assert.ok(key); await dev.go('/v51/tree?t=' + key); await until(p, () => TreePage.tree?.play?.pack === 'binge-bts' && !!document.querySelector('#treeShape .endBox'));
+  assert.deepEqual(await p.evaluate(() => [TreePage.tree.moments.map((m) => m.shape), document.getElementById('treePage').classList.contains('ended')]), [before, false], '느낌이 빈 채로 심긴다');
+  await p.evaluate(() => LT.go('/space')); await until(p, () => document.getElementById('treePage').hidden); assert.equal(await p.evaluate(() => Result51.on), false, '나가면 그림도 멈춘다');
+  assert.deepEqual(dev.errors, []);
+});
+
+test('#3213 가로로 눕힌 휴대폰: 모든 놀이의 재생기가 200×200 이상이고 그 위에 아무것도 없으며, 고르는 단추가 화면 안에 있다', opts, async (t) => {
+  const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev; await seen(p);
+  for (const g of GAMES.concat('relay', 'talk')) {
+    await p.setViewportSize({ width: 740, height: 360 }); await dev.go('/v51/play'); await until(p, () => typeof Packs51 === 'object' && !!Store.nick); await p.evaluate((g) => (g === 'relay' || g === 'talk' ? Arcade.open(g) : Packs51.start(g + '-bts')), g); await board(p).locator('.sc-film iframe').waitFor();
+    for (const [width, height] of [[740, 360], [844, 390], [667, 375], [932, 430]]) { await p.setViewportSize({ width, height }); await p.waitForTimeout(120); assert.deepEqual(await look(p), CLEAN, g + ' ' + width + '×' + height); }
+  }
+  assert.deepEqual(dev.errors, []);
+});
+
+test('#3213 취향 닮은 러비: 손님과 켜지 않은 사람에게는 한 줄과 단추만 있고, 켜면 공개한 내 트리로 견주며, 겹친 러비를 넷까지 지어내지 않고 보여 준다', opts, async (t) => {
+  const HANDLES = { 'subject-a': 'tester_a', 'subject-b': 'tester_b', 'subject-c': 'tester_c', 'subject-d': 'tester_d', 'subject-e': 'tester_e', 'subject-f': 'tester_f' };
+  const server = await startV5Server({ root: SITE, handles: HANDLES }), browser = await launchBrowser(); t.after(async () => { await browser.close(); await server.close(); });
+  const V = ['dQw4w9WgXcQ', 'abcdef12345', 'zyxwv987654'], prefs = (id) => server.consentsRepo.getMatchPrefs({ productId: 'lovetree', subjectId: id });
+  const plant = async (id, stops, { open = true, on = true } = {}) => {
+    const trees = { upsert: [{ id: 'tree-' + id, subject: '나', title: id + ' 트리', openView: 'book', coverMomentId: '', coverDesign: '', inbox: false, createdAt: '2026-12-20T00:00:00.000Z', updatedAt: '2026-12-20T00:00:00.000Z', moments: stops.map(([v, at], i) => ({ id: id + '-m' + i, url: 'https://www.youtube.com/watch?v=' + V[v], title: '영상', startSeconds: at, endSeconds: at + 8, note: '비밀한마디', emotion: '설렘', date: '2026-12-20', relation: '', links: [], createdAt: '2026-12-20T00:00:00.000Z', parentId: i ? id + '-m0' : null })) }], remove: [] };
+    const res = await fetch(server.origin + '/api/workspace', { method: 'PATCH', headers: { cookie: 'lt5test=' + id, origin: server.origin, 'content-type': 'application/json' }, body: JSON.stringify({ expectedRevision: 0, clientKey: 'seed-' + id, expectedSubject: id, trees }) });
+    assert.equal(res.status, 200); if (open) await server.publish({ subjectId: id, treeId: 'tree-' + id, shareId: 'share' + id.replace(/\W/g, '').padEnd(20, 'x') });
+    if (on) await server.consentsRepo.saveMatchPrefs({ productId: 'lovetree', subjectId: id, matchOn: true, treeIds: ['tree-' + id] });
+  };
+  const known = (p) => p.addInitScript(() => { localStorage.setItem('lt72.how.tpl.kin', '1'); localStorage.setItem('lt72.how.all', '1'); });
+  const say = (p, re) => until(p, (s) => new RegExp(s).test(document.getElementById('arcade').shadowRoot.querySelector('.sc-line')?.textContent || ''), re.source);
+  const open = async (p) => { await until(p, () => typeof Arcade === 'object' && document.documentElement.classList.contains('up')); await p.evaluate(() => Arcade.open('kin', { plain: true })); };
+  const guest = await page(browser, server.origin, { width: 390 }); await known(guest.p); let asked = 0; guest.p.on('request', (r) => { if (/\/api\/v5\/kin/.test(r.url())) asked += 1; });
+  await guest.go('/v51/'); await open(guest.p); await say(guest.p, /견줘요/); assert.deepEqual(await board(guest.p).locator('.answers button').allTextContents(), ['로그인']); assert.equal(asked, 0, '손님은 묻지 않는다'); await guest.ctx.close();
+
+  await plant('subject-a', [[0, 10], [1, 20], [2, 30]], { open: false, on: false });
+  const dev = await device(browser, server.origin, { width: 1366 }), { p } = dev; await known(p);
+  await dev.go('/v51/'); await until(p, () => Store.nick === 'tester_a'); await open(p); await say(p, /견줘요/);
+  assert.deepEqual([await board(p).locator('.answers button').allTextContents(), (await prefs('subject-a')).matchOn], [['트리 고르기', '켜고 찾기'], false], '처음은 꺼짐');
+  // 공개한 트리가 없으면 저절로 공개하지 않고, 하나를 골라 [이 트리 공개]를 눌러야 견준다.
+  await board(p).locator('.answers .main').click(); await say(p, /공개한 트리가 있어야/); assert.deepEqual(await prefs('subject-a'), { matchOn: true, treeIds: [] });
+  assert.equal((await server.visibilityRepo.get({ productId: 'lovetree', subjectId: 'subject-a', treeId: 'tree-subject-a' })).visibility === 'public', false);
+  await board(p).locator('[data-open]').click();
+  for (let i = 0; i < 80 && !(await prefs('subject-a')).treeIds.length; i += 1) await p.waitForTimeout(100);
+  assert.equal((await server.visibilityRepo.get({ productId: 'lovetree', subjectId: 'subject-a', treeId: 'tree-subject-a' })).visibility, 'public');
+  await server.publish({ subjectId: 'subject-a', treeId: 'tree-subject-a', shareId: 'share' + 'a'.repeat(20) });      // 시험 서버의 공개 목록은 여기서 채운다
+  await p.evaluate(() => Arcade.shut()); await open(p); await say(p, /멈춘 러비가 없어요/);
+  assert.deepEqual(await prefs('subject-a'), { matchOn: true, treeIds: ['tree-subject-a'] }); assert.equal(await board(p).locator('.lovees button').count(), 0, '예시 러비가 없다');
+  for (const [id, stops] of [['subject-b', [[0, 11], [1, 20], [2, 32]]], ['subject-c', [[0, 10], [1, 22], [2, 90]]], ['subject-d', [[0, 13], [1, 90], [2, 90]]], ['subject-e', [[0, 9], [1, 90], [2, 90]]], ['subject-f', [[0, 8], [1, 90], [2, 90]]]]) await plant(id, stops);
+  await board(p).locator('.answers .main').click(); await board(p).locator('.lovees button').first().waitFor();
+  assert.deepEqual(await board(p).locator('.lovees button').evaluateAll((l) => l.map((b) => [b.querySelector('b').textContent, b.querySelector('small').textContent])), [['tester_b', '3개 겹침'], ['tester_c', '2개 겹침'], ['tester_d', '1개 겹침'], ['tester_e', '1개 겹침']]);
+  assert.equal(await board(p).locator('.sc-line').innerText(), '나 0:20 · tester_b 0:20');
+  for (const [width, height] of [[390, 844], [768, 1024], [1366, 900]]) { await p.setViewportSize({ width, height }); await p.waitForTimeout(80); assert.deepEqual(await look(p), CLEAN, '목록 ' + width); }
+  await board(p).locator('.lovees button').first().click();
+  for (const line of ['나 0:20 · tester_b 0:20', '나 0:10 · tester_b 0:11', '나 0:30 · tester_b 0:32']) { await say(p, new RegExp(line)); await board(p).locator('.answers .main').click(); await p.waitForTimeout(60); }
+  await until(p, () => /\/result/.test(location.pathname)); await until(p, () => /닮은 러비와 3곳 겹쳤어/.test(document.body.innerText));
+  // 끝 그림(그림자 뿌리 안)에도 상대 별명이 없다
+  assert.doesNotMatch(await p.evaluate(() => { let s = ''; const walk = (root) => { for (const e of root.querySelectorAll('*')) if (e.shadowRoot) { s += ' ' + e.shadowRoot.textContent; walk(e.shadowRoot); } }; walk(document.getElementById('treePage')); return s; }), /tester_[b-f]/, '끝 그림');
+  for (let i = 0; i < 40 && !(await rows(server)).length; i += 1) await p.waitForTimeout(100);
+  // 상대 별명은 견주는 화면에만 있다: 끝 화면 · 이 기기에 둔 결과 · 서버의 놀이 기록 · 내 공간에 심은 트리 · 공유로 나가는 값 어디에도 없다.
+  const saved = (await rows(server))[0]; assert.equal(saved.game ?? saved.gameId ?? 'kin', 'kin'); assert.equal(saved.result, '닮은 러비와 3곳 겹쳤어'); assert.deepEqual(saved.data, { met: [1, 1, 1] });
+  const kept = await p.evaluate(async () => { const local = JSON.stringify(Store.result()) + localStorage.getItem('lt72.result') + document.body.innerText; const key = (await Store.plantResult(Store.result())).path.split('t=')[1]; await Store.load(); return local + JSON.stringify(Store.trees.find((t) => t.key === key)) + JSON.stringify(await account.plays({})); });
+  assert.match(kept, /닮은 러비와 3곳 겹쳤어/); assert.doesNotMatch(kept, /tester_[b-f]/, '이 기기와 심은 트리');
+  assert.doesNotMatch(JSON.stringify([await rows(server), await server.workspace('subject-a'), await server.extrasRepo.get({ productId: 'lovetree', subjectId: 'subject-a', treeId: (await rows(server))[0].treeId || 'x' })]), /tester_[b-f]/, '서버에 남은 것'); assert.doesNotMatch(JSON.stringify(await (await fetch(server.origin + '/api/v5/kin', { headers: { cookie: 'lt5test=subject-a' } })).json()), /비밀한마디|설렘|subject-/);
+  // 못 읽으면 지어내지 않고 다시 시도를 준다. 끄면 다음에 열 때 바로 켜기 전으로 돌아간다.
+  await p.route('**/api/v5/kin', (r) => r.fulfill({ status: 500, json: { error: { code: 'x' } } })); await dev.go('/v51/'); await until(p, () => Store.nick === 'tester_a'); await open(p); await say(p, /불러오지 못했어요/);
+  await p.unroute('**/api/v5/kin'); await server.consentsRepo.saveMatchPrefs({ productId: 'lovetree', subjectId: 'subject-a', matchOn: false, treeIds: ['tree-subject-a'] });
+  await board(p).locator('.answers .main').click(); await say(p, /켜면 공개한/);
+  await board(p).locator('.answers button').first().click(); await p.locator('#meMatchConsent').waitFor(); assert.deepEqual(dev.errors, []); await dev.ctx.close();
 });

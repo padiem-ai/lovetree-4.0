@@ -3,7 +3,7 @@
   const selection = (board.selection = board.selection || {});
   const emotionText = value => {
     const text = String(value ?? '').trim();
-    return text ? (window.LT41_I18N?.t(text) ?? text) : '';
+    return window.LT41_I18N?.t(text || 'emotion.unpicked') ?? text;
   };
 
   // #1865: a public board also shows the quiet count line in the card detail panel.
