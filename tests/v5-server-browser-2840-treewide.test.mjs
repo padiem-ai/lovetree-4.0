@@ -130,3 +130,20 @@ test('#3213 40 · 폭: 모양 고르기 창은 단추 아래 오른쪽에 붙고
   // /v5/ 는 이 파일들을 부르지 않는다
   assert.equal(/treewide/.test(readFileSync(new URL('../public/v5/index.html', import.meta.url), 'utf8')), false); assert.deepEqual(dev.errors, []);
 });
+
+test('#3213 32 머리줄: 트리 화면에서는 들어온 칸이 켜진 채로 남고, 주소로 바로 열면 켜진 칸이 없다(390 · 1366)', SKIP(120000), async (t) => {
+  const { server, browser } = await start(t);
+  for (const width of [1366, 390]) {
+    const dev = await device(browser, server.origin, { width }), { p } = dev; await dev.go('/v51/'); const key = await save(dev);
+    const lit = () => p.evaluate(() => [...document.querySelectorAll('#menu .now')].map((b) => b.dataset.do));
+    await open51(dev, key); assert.deepEqual(await lit(), [], width + ' 주소로 바로 열면 켜진 칸이 없다');
+    for (const [from, want] of [['/', 'top'], ['/trees', 'trees'], ['/space', 'space'], ['/play', 'games']]) {
+      await p.evaluate((from) => LT.go(from), from); await until(p, (want) => document.querySelector('#menu .now')?.dataset.do === want, want);
+      await p.evaluate((key) => LT.go('/tree?t=' + key), key); await until(p, () => !!TreePage.tree && !document.getElementById('treePage').hidden); await p.waitForTimeout(200);
+      assert.deepEqual(await lit(), [want], width + ' 들어온 칸 ' + from);
+    }
+    // 트리에서 나가면 그 화면의 칸으로 바뀐다
+    await p.evaluate(() => LT.go('/')); await until(p, () => document.querySelector('#menu .now')?.dataset.do === 'top'); assert.deepEqual(await lit(), ['top']);
+    assert.deepEqual(dev.errors, []); await dev.ctx.close();
+  }
+});
