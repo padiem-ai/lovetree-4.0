@@ -1,6 +1,6 @@
 /* 넓은 화면(761px 이상)의 트리 화면: 확정 디자인 v7.12 의 tree.css · limone76.css · film.css · detail.css · social.css · feel.css · calm.css · hub.css · pan5.css 에서 32 · 33 · 34 · 38 · 40 에 드는 규칙만 옮겼다(#3213 #3215).
    보이는 크기는 디자인 그대로 두고, 누름 칸만 보이지 않게(::after) 44px 로 넓힌다. 760px 이하에서는 여기서 만든 것이 하나도 보이지 않는다. */
-@media(max-width:760px){:is(#treeRole,#treeLike,#treeMake,#segWhole,#segSay,#seeAuto,#dayStamp,#seeRow,.feelBar,#ghostActs){display:none!important}}
+@media(max-width:760px){:is(#treeRole,#treeLike,#treeMine,#segWhole,#segSay,#seeAuto,#dayStamp,#seeRow,.feelBar,#ghostActs){display:none!important}}
 @media(min-width:761px){
 /* ---------- 바탕 자리 ---------- */
 #treePage{padding-bottom:8px}
@@ -11,21 +11,21 @@
 #treePage:not(.held,.bigStage,.scened) #treeTop{min-height:60px;padding-block:4px}:root:lang(ko) #treePage:not(.held,.bigStage,.scened) #treeTop{height:60px;flex-wrap:nowrap;padding-block:0}
 :root:lang(ko) #treePage:not(.held,.bigStage,.scened) #treeTop:has(:is(#treeAgain,#treeDare,#treePlant):not([hidden])){height:max-content;flex-wrap:wrap;padding-block:4px}
 #treePage #treeTop .to41,#treePage #treeTop #treeBook{display:none!important}
-#treePage #treeTop :is(#treeBack,#nameGo,#treeCare,.sfTree,.small),#treePage #treeTop #treeWho button{position:relative;min-width:0;min-height:0}
+#treePage #treeTop :is(#treeBack,#nameGo,#treeCare,.sfTree),#treePage:not(.ended) #treeTop .small,#treePage #treeTop #treeWho button{position:relative;min-width:0;min-height:0}      /* 놀이의 끝 화면(.ended)의 머리줄 단추는 result51.css 가 정한다 */
 #treePage:not(.held,.bigStage,.scened) #treeTop:not(:has(#treePlant:not([hidden]))) #treeBack{width:34px;height:34px}
 #treePage #treeTop #nameGo{width:32px;height:40px}
 #treePage #treeTop #treeCare{width:32px;height:40px;margin-left:4px;background:none;color:var(--soft);font-size:18px}#treePage #treeTop #treeCare:hover{color:var(--ink)}
 #treePage #treeTop .sfTree{width:36px;height:36px}
-#treePage:not(.held,.bigStage,.scened) #treeTop .small{height:42px;padding:0 20px;font-size:15px}
-#treePage #treeTop #treeBack::after{content:"";position:absolute;inset:-5px}#treePage #treeTop #nameGo::after{content:"";position:absolute;inset:-2px -5px -2px -7px}#treePage #treeTop #treeCare::after{content:"";position:absolute;inset:-3px -7px}#treePage #treeTop .sfTree::after{content:"";position:absolute;inset:-4px}#treePage #treeTop .small::after{content:"";position:absolute;inset:-2px -1px}
+#treePage:not(.held,.bigStage,.scened,.ended) #treeTop .small{height:42px;padding:0 20px;font-size:15px}
+#treePage #treeTop #treeBack::after{content:"";position:absolute;inset:-5px}#treePage #treeTop #nameGo::after{content:"";position:absolute;inset:-2px -5px -2px -7px}#treePage #treeTop #treeCare::after{content:"";position:absolute;inset:-3px -7px}#treePage #treeTop .sfTree::after{content:"";position:absolute;inset:-4px}#treePage:not(.ended) #treeTop .small::after{content:"";position:absolute;inset:-2px -1px}
 #treeRole{flex:none;display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 11px;border-radius:14px;font-size:13.5px;font-weight:780;letter-spacing:-.04em;white-space:nowrap}#treeRole[hidden]{display:none}#treeRole svg{width:17px;height:17px}
 #treeRole.look{background:#23211c;color:#fffdf8}[data-theme=dark] #treeRole.look{background:#fffdf8;color:#23211c}#treeRole.mine{background:color-mix(in srgb,var(--brand,#ffe04d) 46%,transparent)}
 #treePage #treeTop #treeLike:not([hidden]){display:inline-flex;align-items:center;gap:7px}#treeLike .icon{width:17px;height:17px}#treeLike[aria-pressed=true] .icon{fill:currentColor}
 #treePage #treeTop #treeLike[aria-pressed=true],#treePage #seeActs #seeLike[aria-pressed=true]{background:color-mix(in srgb,#ff5d8f 17%,var(--bg));border-color:transparent;color:#e0386f}[data-theme=dark] #treePage #treeTop #treeLike[aria-pressed=true],[data-theme=dark] #treePage #seeActs #seeLike[aria-pressed=true]{color:#ff8fb1}
-#treePage :is(#treeMake,#treePlant,#seeAdd){background:var(--brand,#ffe04d);color:#1c1a10;border-color:transparent;box-shadow:none}
+#treePage :is(#treeMine,#treePlant,#seeAdd){background:var(--brand,#ffe04d);color:#1c1a10;border-color:transparent;box-shadow:none}
 #treePage #treeTop #treeWho .whoGo{min-width:0;height:40px;margin:0;padding:0;font-weight:660;text-decoration:none}#treePage #treeTop #treeWho .whoGo:hover{text-decoration:underline;text-underline-offset:4px}#treePage #treeTop #treeWho .whoGo::after{content:"";position:absolute;inset:-2px 0}
 #treePage #treeTop #treeOpen:not([hidden]){align-content:center}#treePage #treeTop #treeOpen::before{content:attr(data-other);height:0;overflow:hidden;visibility:hidden}      /* 글이 바뀌어도 폭은 그대로다 */
-#treeDays[hidden]{display:none}#treePage:is(.held,.bigStage) :is(#treeRole,#treeLike,#treeMake){display:none!important}
+#treeDays[hidden]{display:none}#treePage:is(.held,.bigStage) :is(#treeRole,#treeLike,#treeMine){display:none!important}
 /* ---------- 영상 칸 ---------- 재생기가 뜨는 동안에는 그 순간의 그림을 흐리고 어둡게 뒤에 깐다. 재생기 위에는 아무것도 얹지 않는다 */
 #treePage #seeView{display:none}
 #treePage:not(.held,.bigStage,.scened) #seeStage{background:#0e0e11;border-radius:20px;border:0;box-shadow:none;isolation:isolate}

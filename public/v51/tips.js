@@ -115,10 +115,10 @@ export const Walk = (() => {
   }
   return { run, stop, get on() { return !!host; } };
 })();
-// 놀이를 처음 끝냈을 때: 심기 · 보내기 · 다시 하기 셋. 가만히 있을 때 한 번만 나온다.
+// 놀이를 처음 끝냈을 때: 직접 만들기 · 보내기 · 다른 모습 셋(디자인 packs.js 의 playEnd). 그 놀이의 친구가 말한다. 가만히 있을 때 한 번만 나온다.
 let still = 0;
 const first = setInterval(() => {
-  if (all() || readLocal('walk.result') === '1') { clearInterval(first); return; }
+  if (all() || readLocal('walk.playEnd') === '1') { clearInterval(first); return; }
   const a = document.activeElement, calm = LT.here().split('?')[0] === '/result' && on('treePage') && !!TreePage.tree && !talking() && !TreePage.playing && !(a && a.matches('input,textarea,[contenteditable=true]'));
-  still = calm ? still + 1 : 0; if (still >= 4) Walk.run('result', [[() => $('treePlant'), T('gd_rPlant')], [() => $('treeSend'), T('gd_send')], [() => $('treeAgain'), T('gd_rAgain')]]);
+  still = calm ? still + 1 : 0; if (still >= 4) Walk.run('playEnd', Lang.now === 'ko' ? [[() => $('treeMake'), T('re_walkMake')], [() => $('treeSend'), T('re_walkSend')], [() => $('seeShape'), T('re_walkShape')]] : [[() => $('treePlant'), T('gd_rPlant')], [() => $('treeSend'), T('gd_send')], [() => $('treeAgain'), T('gd_rAgain')]], { who: globalThis.Result51?.friend() });
 }, 500);

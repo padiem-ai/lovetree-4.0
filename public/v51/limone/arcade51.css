@@ -42,3 +42,19 @@
 @media(max-width:600px){.packs .fbKinds{padding-block:2px;margin-block:-2px}}
 @media(max-height:480px){.pkHello{gap:8px}.pkHello .friend,.pkHello .pkPile{display:none}}
 @media(prefers-reduced-motion:reduce){.pkPic img{transition:none}.pk:hover .pkPic img{scale:none}}
+/* 가로로 눕힌 폰: 고르는 단추가 높은 네 놀이(월드컵 · 어디서 멈출래 · 세계 첫눈 · 러비톡)는 단추를 재생기 옆에 두어 재생기를 200×200 이상으로 둔다. 자리가 모자라면 그림은 쉰다 */
+.sc.rest51 :is(.sc-buds,.sc-ink,.sc-board,.sc-plate,.sc-prop,.sc-over){visibility:hidden}
+@media(max-height:430px) and (orientation:landscape){
+ .staged:has(>.host :is(.k-cup,.k-cord,.k-world,.k-chat):not(.nofilm)){display:grid;grid-template:auto minmax(0,1fr) auto/minmax(0,1fr) var(--side,230px)}
+ .staged:has(>.host .k-cord:not(.nofilm)){--side:150px}.staged:has(>.host .k-chat:not(.nofilm)){--side:270px}
+ .staged:has(>.host :is(.k-cup,.k-cord,.k-world,.k-chat):not(.nofilm)) :is(.stTop,.bar,.stTools){grid-column:1/-1;min-width:0}
+ .staged:has(>.host .k-cord:not(.nofilm)) .answers{padding:0 8px 6px 0}.staged:has(>.host .k-cord:not(.nofilm)) .answers button{width:100%;min-width:0;height:120px;margin:0;border-radius:34px}
+ .staged:has(>.host :is(.k-cup,.k-cord,.k-world,.k-chat):not(.nofilm))>.host{grid-column:1;min-height:0}
+ .staged:has(>.host :is(.k-cup,.k-cord,.k-world,.k-chat):not(.nofilm))>.after{grid-column:2;flex-direction:column;flex-wrap:nowrap;align-items:stretch;gap:6px;min-height:0;padding:4px 12px 4px 4px;overflow-y:auto;scrollbar-width:none}
+ .staged:has(>.host :is(.k-cup,.k-cord,.k-world,.k-chat):not(.nofilm))>.after>.stRule:not(.pkMissed){display:none}
+ .staged:has(>.host :is(.k-cup,.k-cord,.k-world,.k-chat):not(.nofilm))>.after>*{flex:none;width:100%;max-width:none;margin:0}
+ .staged:has(>.host :is(.k-world,.k-chat):not(.nofilm)) .answers{display:flex;gap:6px}.staged:has(>.host :is(.k-world,.k-chat):not(.nofilm)) .answers button{flex:1 1 0;min-width:0;min-height:44px;padding:8px 6px}
+ .staged:has(>.host .k-cup:not(.nofilm)) .answers:has(.rival){flex-direction:column;align-items:stretch;gap:6px}
+ .staged:has(>.host .k-cup:not(.nofilm)) .answers button.rival{flex:none;flex-direction:row;gap:9px;min-height:66px;padding:5px 9px 5px 5px;text-align:left}.staged:has(>.host .k-cup:not(.nofilm)) .rival .frame{width:96px}.staged:has(>.host .k-cup:not(.nofilm)) .rival b{font-size:15px;line-height:1.2}
+ .staged:has(>.host .k-cup:not(.nofilm)) .answers em{font-size:12px;line-height:1;text-align:center}
+}

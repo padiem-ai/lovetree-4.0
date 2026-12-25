@@ -467,6 +467,7 @@ const TreePage=(()=>{
    $('seeShape').hidden=!!tree.mix;$('seeMenu').hidden=!(own||slim.matches||wide());if(!$('momentMenu').hidden)$('momentMenu').hidden=true
    if(typeof Storybook==='object')Storybook.entry(tree);
     if(typeof Care51==='object')Care51.entry(tree);
+   globalThis.Result51?.frame(tree);      // 놀이의 끝 화면(limone/result51.js)
    globalThis.Packs51?.end(tree);      // #3180 놀이의 편: 끝 화면 아래의 한마디 · 다른 사람들 · 다음 놀이
    if(typeof Safe==='object'){
     Safe.tree(tree);Safe.moment(tree,now());

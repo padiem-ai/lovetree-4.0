@@ -23,7 +23,7 @@ const doc = async (server, key) => (await server.workspace('subject-a')).doc.tre
 
 test('#3213 32 · 34: 내 트리의 머리와 재생바 — 차례 · 재생기 위에 아무것도 없음 · 구간을 끌면 저장 · 영상 전체 · 이어 보기 · 소리', SKIP(120000), async (t) => {
   const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev; await dev.go('/v51/'); const key = await save(dev); await open51(dev, key);
-  const NEW = ['#treeRole', '#treeMake', '#segWhole', '#seeAuto', '#dayStamp', '#seeGauge', '.feelBar', '#ghostActs .vLock', '#seeView', '#treeBook', '#treeTop .to41', '#seeTalk', '#seeLoop', '#treeOwn', '#segText', '#treeLike'];
+  const NEW = ['#treeRole', '#treeMine', '#segWhole', '#seeAuto', '#dayStamp', '#seeGauge', '.feelBar', '#ghostActs .vLock', '#seeView', '#treeBook', '#treeTop .to41', '#seeTalk', '#seeLoop', '#treeOwn', '#segText', '#treeLike'];
   assert.deepEqual(await shown(p, NEW), ['#treeRole', '#segWhole', '#seeAuto', '#dayStamp', '#seeGauge', '.feelBar'], '나만 보기 트리에는 저장할 곳이 없는 [마음]을 두지 않는다');
   assert.deepEqual(await p.evaluate(() => [document.getElementById('treeRole').textContent, document.getElementById('gaugeText').textContent, document.getElementById('dayStamp').innerText.replace(/\s+/g, ' '), document.getElementById('seeShape').textContent, [...document.querySelectorAll('.feelBar button')].map((b) => b.innerText.replace(/\s+/g, ' ').trim())]),
     ['내 트리', await p.evaluate((ms) => { const d = (x) => new Date(x).setHours(0, 0, 0, 0); return Math.round((d(Date.now()) - d(ms)) / 864e5) + 1 + '일'; }, DAY(10)), '그날 26.06.10', '모양 바꾸기', ['놓은 순서', '모두 6', '설렘 2', '웃음 1', '뭉클 1', '귀여움 1']]);
@@ -67,7 +67,7 @@ test('#3213 33: 남의 트리와 손님 — 구경 중 · 내 걸로 만들기 �
   p.on('response', async (r) => { if (/\/api\//.test(r.url())) got.push(await r.text().catch(() => '')); });
   await open51(seen, SHARE); await p.locator('#treeLike').waitFor();
   assert.equal(got.some((x) => x.includes('나만 보는 메모')), false, '나만 보기 메모는 어떤 답에도 실리지 않는다');
-  assert.deepEqual([await p.locator('#treeRole').innerText(), await p.locator('#treeMake').innerText(), await p.locator('#ghostActs .vLock').allInnerTexts(), await p.locator('#say [data-strip=memo]').isVisible(), await p.locator('#dayStamp').isVisible(), await p.locator('#seeAdd').isVisible()], ['구경 중', '내 걸로 만들기', ['느낌 고르기', '메모 쓰기', '가위 편집', '언제 · 누구'], false, false, false]);
+  assert.deepEqual([await p.locator('#treeRole').innerText(), await p.locator('#treeMine').innerText(), await p.locator('#ghostActs .vLock').allInnerTexts(), await p.locator('#say [data-strip=memo]').isVisible(), await p.locator('#dayStamp').isVisible(), await p.locator('#seeAdd').isVisible()], ['구경 중', '내 걸로 만들기', ['느낌 고르기', '메모 쓰기', '가위 편집', '언제 · 누구'], false, false, false]);
   for (const q of ['#treeTop', '#see', '#seeTop']) await clean51(seen, '1366 남의 트리 ' + q, q);
   await p.locator('#ghostActs .vLock').nth(1).click(); assert.match(await p.locator('#visitSay').innerText(), /메모는 내 트리에만 쓸 수 있어/); assert.equal(await p.locator('#visitSay .yes').innerText(), '내 걸로 만들기'); await p.keyboard.press('Escape'); assert.equal(await p.locator('#visitSay').count(), 0);
   // 구간은 화면에서만 바뀐다
@@ -78,11 +78,11 @@ test('#3213 33: 남의 트리와 손님 — 구경 중 · 내 걸로 만들기 �
   await p.locator('#treeLike').click(); await until(p, () => document.getElementById('treeLike').getAttribute('aria-pressed') === 'true'); await until(p, () => /1/.test(document.getElementById('treeLike').innerText)); await p.waitForTimeout(300); await open51(seen, SHARE); await until(p, () => document.getElementById('treeLike').getAttribute('aria-pressed') === 'true');
   await p.locator('#treeLike').click(); await until(p, () => document.getElementById('treeLike').getAttribute('aria-pressed') === 'false');
   // 내 걸로 만들기: 메모 없이, 출처를 남기고
-  await p.locator('#treeMake').click(); await until(p, () => Planting.on); let mine; for (let i = 0; i < 80 && !mine; i += 1) { await p.waitForTimeout(100); mine = (await server.workspace('subject-b'))?.doc?.trees.at(-1); }
+  await p.locator('#treeMine').click(); await until(p, () => Planting.on); let mine; for (let i = 0; i < 80 && !mine; i += 1) { await p.waitForTimeout(100); mine = (await server.workspace('subject-b'))?.doc?.trees.at(-1); }
   assert.ok(mine, '내 공간에 심긴다'); await open51(seen, mine.id); assert.equal(mine.moments.length, 6); assert.equal(mine.visitSource?.shareId, SHARE, '어디서 왔는지 남는다'); assert.equal(JSON.stringify(mine).includes('나만 보는 메모'), false); assert.deepEqual(await p.evaluate(() => TreePage.tree.moments.map((m) => m.memo).filter(Boolean)), []);
   assert.deepEqual(seen.errors, []);
   // 손님: 같은 화면이고, 마음과 내 걸로 만들기는 로그인으로 이어진다
-  const guest = await page(browser, server.origin, { width: 1366 }); await guest.go('/v51/tree?t=' + SHARE); await until(guest.p, () => typeof TreePage === 'object' && !!TreePage.tree); assert.deepEqual([await guest.p.locator('#treeRole').innerText(), await guest.p.locator('#treeMake').isVisible(), await guest.p.locator('#seeMenu').isVisible()], ['구경 중', true, true]);
+  const guest = await page(browser, server.origin, { width: 1366 }); await guest.go('/v51/tree?t=' + SHARE); await until(guest.p, () => typeof TreePage === 'object' && !!TreePage.tree); assert.deepEqual([await guest.p.locator('#treeRole').innerText(), await guest.p.locator('#treeMine').isVisible(), await guest.p.locator('#seeMenu').isVisible()], ['구경 중', true, true]);
   assert.deepEqual(guest.errors, []);
 });
 
@@ -124,7 +124,7 @@ test('#3213 40 · 폭: 모양 고르기 창은 단추 아래 오른쪽에 붙고
   for (const w of [390, 760]) {
     await p.setViewportSize({ width: w, height: 844 }); await p.waitForTimeout(150);
     assert.deepEqual(await old(), { order: ['seeStage', 'seg', 'seeFoot', 'strip', 'say'], row: ['odDay', 'feelNow', 'orderGo'], tabs: ['메모', '댓글 흘려보내기'], shape: '보기 바꾸기' }, w + ' 폭이 바뀌면 제자리로');
-    assert.deepEqual(await shown(p, ['#treeRole', '#treeLike', '#treeMake', '#segWhole', '#seeAuto', '#dayStamp', '#seeRow', '.feelBar', '#ghostActs']), [], w + ' 넓은 화면의 것이 보이지 않는다');
+    assert.deepEqual(await shown(p, ['#treeRole', '#treeLike', '#treeMine', '#segWhole', '#seeAuto', '#dayStamp', '#seeRow', '.feelBar', '#ghostActs']), [], w + ' 넓은 화면의 것이 보이지 않는다');
   }
   await p.setViewportSize({ width: 1366, height: 900 }); await p.waitForTimeout(150); assert.deepEqual((await old()).tabs, ['댓글', '메모']);
   // /v5/ 는 이 파일들을 부르지 않는다

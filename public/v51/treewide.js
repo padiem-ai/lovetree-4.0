@@ -7,7 +7,7 @@ const TreeWide=(()=>{
  const own=t=>!!t?.mine&&!t.mix,put=(id,node)=>{node.id=id;node.hidden=true;return node};
 
  // ---------- 자리 ----------
- const role=put('treeRole',el('span')),like=put('treeLike',button('line small','',()=>void heart(),T('loveThisTree'))),make=put('treeMake',button('yes small',T('makeMine'),()=>api.make?.()));
+ const role=put('treeRole',el('span')),like=put('treeLike',button('line small','',()=>void heart(),T('loveThisTree'))),make=put('treeMine',button('yes small',T('makeMine'),()=>api.make?.()));
  $('nameGo').before(role);$('treeOpen').before(like);$('treePlant').after(make);
  const whole=put('segWhole',button('line',T('allOfVideo'),()=>api.whole?.())),aside=put('segSay',el('p'));$('segGo').before(whole);$('seg').append(aside);
  const auto=put('seeAuto',button('line','',()=>api.auto?.()));$('seeTalk').after(auto);
