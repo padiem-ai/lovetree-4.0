@@ -245,28 +245,20 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
   // 주어진 주소가 직접 숨겨졌거나, 같은 트리의 다른 주소가 숨겨졌으면 숨김이다.
   async isHiddenShare({productId,shareId,subjectId,treeId}){
    // #2351 3단계: 정지·영구 정지·강제 탈퇴 중인 주인도 숨김과 같이 본다(같은 조회 안에서 판정해 횟수를 늘리지 않는다).
-   const suspended = `EXISTS (SELECT 1 FROM lovetree_community_member_sanctions ms WHERE ms.product_id=$1 AND ms.subject_id=$3 AND ms.id=(SELECT max(id) FROM lovetree_community_member_sanctions WHERE product_id=$1 AND subject_id=$3) AND ms.kind IN ('suspend','suspend_permanent','force_withdraw') AND (ms.ends_at IS NULL OR ms.ends_at>now()))`;
-   try{
-    const {rows}=await pool.query(
-     `SELECT 1 WHERE EXISTS (
-        SELECT 1 FROM lovetree_community_hidden_shares h WHERE h.product_id=$1 AND h.share_id=$2
-      ) OR ${hiddenTreeSql('$1', '$3', '$4')} OR ${suspended}`,
-     [productId,shareId,subjectId,treeId]
-    );
-    return rows.length>0;
-   }catch(error){
-    // 제재 표가 없는(적용 전) 구간에서는 옛 판정만으로 묻는다.
-    if(!(error&&(error.code==='42P01'||error.code==='42703')))throw error;
-    const {rows}=await pool.query(
-     `SELECT 1 WHERE EXISTS (
-        SELECT 1 FROM lovetree_community_hidden_shares h WHERE h.product_id=$1 AND h.share_id=$2
-      ) OR ${hiddenTreeSql('$1', '$3', '$4')}`,
-     [productId,shareId,subjectId,treeId]
-    );
-    return rows.length>0;
+   // #3135: 탈퇴 대기인 주인도 같다. 목록(publicUnhiddenShareSql)과 하나씩 읽는 길의 답이 어긋나지 않게 한다. 대기를 취소하면 다시 보인다.
+   const hidden=`EXISTS (SELECT 1 FROM lovetree_community_hidden_shares h WHERE h.product_id=$1 AND h.share_id=$2) OR ${hiddenTreeSql('$1', '$3', '$4')}`;
+   const suspended=suspendedOwnerSql('$1', '$3'),pending=pendingDeletionOwnerSql('$1', '$3');
+   // 제재 표나 탈퇴 대기 표가 없는(적용 전) 구간에서는 있는 판정만으로 묻는다.
+   const steps=[[hidden,suspended,pending],[hidden,suspended],[hidden]];
+   for(const step of steps){
+    try{
+     const {rows}=await pool.query(`SELECT 1 WHERE ${step.join(' OR ')}`,[productId,shareId,subjectId,treeId]);
+     return rows.length>0;
+    }catch(error){if(!missingTable(error)||step===steps.at(-1))throw error;}
    }
+   return false;
   },
-   async stats({productId,shareId,viewerSubjectId=null,hideAi=false}){
+  async stats({productId,shareId,viewerSubjectId=null,hideAi=false}){
    // #2246·#2249: 주인(받는 쪽)이 막은 종류는 AI 고객 몫을 세지 않는다(공감·담기·댓글을 따로 거른다). 역할 조인으로 거른다.
    const hide=normalizeHideAi(hideAi);
    const aiJoin=(alias,on)=>on?`LEFT JOIN lovetree_product_roles __ar ON __ar.product_id=${alias}.product_id AND __ar.subject_id=${alias}.subject_id`:'';

@@ -68,13 +68,15 @@ const ServerApi=(()=>{
   await new Promise(done=>setTimeout(done,seconds*1000*(1+Math.random()*.5)));
   return spot()===from?send():res;
  }
- async function http(path,{method='GET',body,retry=true,headers={},silent=false}={}){
+ let playsHeld=null;   // #3135: 막 받은 내 놀이 기록 한 벌. 무엇이든 쓰면 버린다.
+async function http(path,{method='GET',body,retry=true,headers={},silent=false}={}){
   // #3182: 5.1 은 처음 담거나 쓰기 전에 약관 동의를 한 번 묻는다(/v51/agree.js). 5 에는 Agree 가 없어 그대로 지나간다.
   if(globalThis.Agree&&!await globalThis.Agree.gate(path,{method,body,silent}))throw Object.assign(fail(503),{code:'agreement_needed'});
   const init={method,credentials:'same-origin',headers:{accept:'application/json',...headers}};
   if(body!==undefined){init.headers['content-type']='application/json';init.body=JSON.stringify(body)}
   let res;
-  try{res=method==='GET'?await patient(()=>fetch(path,init)):await fetch(path,init)}catch{throw fail(503)}
+  if(method!=='GET')playsHeld=null;
+  try{res=method==='GET'?await patient(()=>fetch(path,init)):await fetch(path,init)}catch{throw fail(503)}finally{if(method!=='GET')playsHeld=null}
   // 4.1 과 같이: 접속 열쇠가 끝났으면 한 번만 새로 받아 다시 묻는다.
   if(res.status===401&&retry&&path.startsWith('/api/')&&await refresh())return http(path,{method,body,retry:false,headers,silent});
   const type=res.headers.get('content-type')||'';
@@ -1075,8 +1077,13 @@ const ServerApi=(()=>{
   if(q.treeId)params.set('treeId',String(q.treeId));
   if(q.limit)params.set('limit',String(q.limit));
   const query=params.toString();
-  const got=await http('/api/v5/plays'+(query?'?'+query:''));
-  return Array.isArray(got?.plays)?got.plays:[];
+  const ask=async()=>{const got=await http('/api/v5/plays'+(query?'?'+query:''));return Array.isArray(got?.plays)?got.plays:[]};
+  // #3135: 5.1 은 화면을 열며 같은 목록을 세 곳(트리 목록 · 안 심은 놀이 · 홈)에서 묻는다. 10초 안에 받은 답은 나눠 쓴다. 실패와 다른 사람의 답은 남기지 않는다.
+  if(!FIVE_ONE()||query!=='limit=50')return ask();
+  const who=doc?.subject||'';
+  if(playsHeld?.who===who&&Date.now()-playsHeld.at<10000)return [...await playsHeld.rows];
+  const held={who,at:Date.now(),rows:ask()};playsHeld=held;
+  try{return [...await held.rows]}catch(e){if(playsHeld===held)playsHeld=null;throw e}
  }
  // 목록의 내 트리들에 서버가 기억하는 판 요약을 붙인다(다른 기기에서 심은 트리도 결과가 보이게).
  async function withPlays(rows){
