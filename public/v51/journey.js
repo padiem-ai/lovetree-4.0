@@ -117,7 +117,7 @@ async function rivals(id, g, slot) {
     e.append(el('b', '', r.name), el('strong', '', T(`jr_v_${r.k}`, { n: r.me })), l, el('em', r.rank === 1 && r.me ? 'top' : '', r.me ? T('jr_rank', { n: r.rank }) : T('jr_yet'))); return e;
   })); s.append(w);
   const aim = rows.find((r) => r.k === 'n'); if (aim?.rank > 1) s.append(el('p', 'rvAim', T('jr_aim', { n: aim.up - aim.me + 1 })));
-  const top = el('div', 'rvTop'); top.append(...got.top.map((p) => { const b = button('', '', () => away(() => LT.go('/lovee?n=' + encodeURIComponent(p.handle)))), i = el('img'); i.src = LT.lemon(); i.alt = ''; b.append(i, el('span', '', p.handle), el('small', '', T('itemsN', p.n))); return b; }));
+  const top = el('div', 'rvTop'); top.append(...got.top.map((p) => { const b = button('', '', () => away(() => LT.go('/lovee?n=' + encodeURIComponent(p.handle)))), i = Lovee.avatar(p.handle); b.append(i, el('span', '', p.handle), el('small', '', T('itemsN', p.n))); return b; }));
   s.append(el('p', 'rvWho', T('jr_top')), top, el('p', 'rvFoot', T('jr_foot'))); slot.replaceWith(s);
 }
 // 러브트리가 골라 둔 순간과 견준다. 추천 트리의 말은 한국어뿐이라 한국어 화면에서만 나온다.

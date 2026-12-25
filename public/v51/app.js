@@ -24,7 +24,7 @@ Object.assign(iconPaths,{
  rank:'<path d="M9 20V5h6v15M9 11H3.500v9h17v-6H15"/>',
  people:'<path d="M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 1 0 0 7M2.5 20c.5-3.8 3.1-6 6.5-6s6 2.2 6.5 6M16 4.3a3.3 3.3 0 0 1 0 6.4M18 14.3c2 .8 3.2 2.8 3.5 5.7"/>'
 });
-const LEMONS=['wave','heart','sleep','laugh','glasses','phones'];
+const LEMONS=['wave','heart','sleep','laugh','glasses','phones','rewind'];      // 디자인과 같은 일곱. /v5/ 는 여섯 그대로다
 // 친구의 작은 얼굴(words.js): 레몬 이름 → limone/assets 의 친구 파일 이름
 const FACE_FILE={wave:'remi',heart:'rosie',sleep:'luna',laugh:'pangi',glasses:'lime',phones:'moni',rewind:'tori'};
 const faceSmall=id=>'/v5/limone/assets/'+(FACE_FILE[id]||'remi')+'_'+(devicePixelRatio>1.2?96:64)+'.png';
