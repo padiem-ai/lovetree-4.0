@@ -52,6 +52,7 @@ export default {
   'emotion.errorChars': 'この感情には使えない文字が入っています。',
   'emotion.errorDup': 'その感情はすでにあります。',
   'emotion.saveFailed': '感情を保存できませんでした。',
+  'emotion.unpicked': 'まだ選んでいません',
   'emotion.cannotSave': '今は感情を保存できません。',
   'momentForm.titleEdit': '瞬間を編集',
   'momentForm.eyebrowEdit': 'マイ瞬間',

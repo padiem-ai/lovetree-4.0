@@ -120,7 +120,7 @@ function makeMomentCard(card, selectedId) {
   const caption = element('span', 'ts-cap');
   caption.append(element('span', 'ts-title', text));
   node.append(caption);
-  const emotion = m.emotion ? t(m.emotion) : '';
+  const emotion = t(m.emotion || 'emotion.unpicked');
   node.title = [date, emotion, full].filter(Boolean).join(' · ');
   node.setAttribute('aria-label',
     (card.id === selectedId ? t('tree.selectedPrefix') : '') +

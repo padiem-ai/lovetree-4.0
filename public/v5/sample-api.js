@@ -44,6 +44,8 @@ const SampleApi=(()=>{
   return out;
  }
  function number(v){if(typeof v!=='number'||!Number.isFinite(v))throw bad();return Math.round(v*100)/100}
+ // #3209: 5.1 은 영상 제목을 서버가 받는 240자까지 그대로 넘긴다. 5 는 전과 같다.
+ const titleMost=()=>typeof location!=='undefined'&&/^\/v51(?:\/|$)/.test(location.pathname||'')?240:64;
  function cleanMoment(m,used){
   if(!m||typeof m!=='object'||Array.isArray(m)||!isKey(m.id))throw bad();
   const [start,hit,end]=['start','hit','end'].map(k=>number(m[k]));
@@ -56,7 +58,7 @@ const SampleApi=(()=>{
   used.add(key);
   const memo=tidyMemo(m.memo),note=tidy(m.note,500);
   const outRow={momentKey:key,id:m.id,start,hit,end,whole,out,note,memo,shape:tidy(m.shape,8),
-   vertical:m.vertical===true,videoTitle:tidy(m.videoTitle,64),...cleanTik(m)};
+   vertical:m.vertical===true,videoTitle:tidy(m.videoTitle,titleMost()),...cleanTik(m)};
   // #3000 묶음 C: 쪽지 줄별 시각(ticks) · 담은 날(at) · 사람 · 연도 — 서버 표(lovetree_v5_tree_extras)와 같은 모양.
   const ticks=cleanTicks(m.ticks,memo);if(ticks.length)outRow.ticks=ticks;
   if(Number.isFinite(m.at)&&m.at>1500000000000)outRow.at=Math.round(m.at/1000)*1000;

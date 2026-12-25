@@ -3,7 +3,7 @@
   const feature = (board.cinema = board.cinema || {});
   const emotionText = value => {
     const text = String(value ?? '').trim();
-    return text ? (window.LT41_I18N?.t(text) ?? text) : '';
+    return window.LT41_I18N?.t(text || 'emotion.unpicked') ?? text;
   };
 
   function headerInitial(on) {

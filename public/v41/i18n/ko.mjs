@@ -53,6 +53,7 @@ export default {
   'emotion.errorChars': '감정에 쓸 수 없는 글자가 있어요.',
   'emotion.errorDup': '이미 있는 감정이에요.',
   'emotion.saveFailed': '감정을 저장하지 못했어요.',
+  'emotion.unpicked': '아직 고르지 않음',
   'emotion.cannotSave': '지금은 감정을 저장할 수 없어요.',
   'momentForm.titleEdit': '순간 수정',
   'momentForm.eyebrowEdit': '나의 순간',
