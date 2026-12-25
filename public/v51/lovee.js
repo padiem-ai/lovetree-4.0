@@ -55,7 +55,8 @@ const Lovee=(()=>{
    }))
  }
  const HUES=7,hue=who=>{let n=0;for(const c of who)n=(n*31+c.codePointAt(0))>>>0;return n%HUES};
- const avatar=who=>el('i','avatar lvHue'+hue(who),(who[0]||'?').toUpperCase());
+ // 러비의 얼굴: 그 러비가 캐릭터를 골랐고 서버가 별명과 함께 알려 주었으면 그 캐릭터, 아니면 이름 첫 글자다(#3213). 지어내지 않는다.
+ const avatar=who=>{const i=el('i','avatar lvHue'+hue(who),(who[0]||'?').toUpperCase()),id=ServerApi.face(who);if(id){i.classList.add('faced');i.dataset.face=id;i.style.backgroundImage='url('+LT.lemon(id)+')'}return i};
  const go=who=>LT.go(who===Store.nick?'/space':'/lovee?n='+encodeURIComponent(who));
  LT.lovee=go;
  const trouble=(again,text=T('listLoadFailed'))=>{const d=el('div','loTrouble');d.setAttribute('role','status');d.append(el('span','',text),button('line small',T('loadFailedRetry'),again));return d};

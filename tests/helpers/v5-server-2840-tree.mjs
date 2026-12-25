@@ -16,3 +16,20 @@ export const clean51 = async (dev, label, within = '') => {
   assert.deepEqual(b.small, [], label + ': 누름 칸 44px 미만 0');
   assert.ok(b.overflowX <= 1, label + ': 가로 넘침 0');
 };
+
+// 넓은 화면(761px 이상)의 5.1 트리는 자리가 다르다(#3213 의 32 · 34 · 38). 폭에 맞는 길로 같은 일을 한다.
+// 댓글 목록: 좁은 화면은 [댓글] 단추, 넓은 화면은 [댓글] 칸을 한 번 더
+export const tapTalk = async (p) => {
+  if (await p.locator('#seeTalk').isVisible()) return p.locator('#seeTalk').click();
+  const tab = p.locator('#say [data-strip=flow]'), on = await tab.getAttribute('aria-pressed') === 'true';
+  await tab.click(); if (!on) await tab.click();
+};
+// 재생 · 멈춤 단추는 넓은 화면에서 글쇠로 온 사람에게만 보인다
+export const tapPlay = async (p) => { const b = p.locator('#seePlay'); if (await b.evaluate((e) => getComputedStyle(e).pointerEvents === 'none')) { await b.focus(); await p.keyboard.press('Enter'); } else await b.click(); };
+// 이야기책: 좁은 화면은 머리줄의 단추, 넓은 화면은 이름 옆 ⋯ 안
+export const tapBook = async (p) => {
+  if (await p.locator('#treeBook').isVisible()) return p.locator('#treeBook').click();
+  await p.locator('#treeCare').click(); await p.locator('#care .careRow', { hasText: /^이야기책$/ }).click();
+};
+// 순간 단추 줄의 ⋯ 안에서 고른다
+export const pickMore = async (p, name) => { await p.locator('#seeMenu').click(); await p.locator('#momentMenu button', { hasText: name }).first().click(); };

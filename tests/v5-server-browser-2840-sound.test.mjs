@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { startV5Server, SITE, REQUIRE, VIDEO, device, launchV5BrowserWithYouTubeFake } from './helpers/v5-server-2840.mjs';
+import { tapPlay } from './helpers/v5-server-2840-tree.mjs';
 
 let chromium, skip = false;
 try {
@@ -39,7 +40,7 @@ test('#3181 바로 나오기: 누르기 전에는 소리도 재생도 없이 하
   // 넘기면 앞의 것을 거두고 새 순간 하나만 준비한다.
   await p.click('#seeNext'); await until(p, () => TreePage.at === 1 && makePlayer.hot.ready); await p.waitForTimeout(500); s = await now(p); assert.deepEqual([s.live, s.warm, s.on], [1, 1, false]);
   const made = s.made; await p.evaluate(() => { window.__frame = document.getElementById('ltWarm').shadowRoot.querySelector('iframe'); });
-  await p.click('#seePlay'); await until(p, () => TreePage.playing); s = await now(p);
+  await tapPlay(p); await until(p, () => TreePage.playing); s = await now(p);
   assert.deepEqual([s.made, s.live, s.warm, s.slot], [made, 1, 0, 1], '새로 만들지 않고 옮겨 쓴다');
   assert.equal(await p.evaluate(() => document.getElementById('seeSlot').contains(window.__frame) && window.__frame.getAttribute('tabindex') === '-1'), true, '같은 틀이고 Tab 순서에서 빠진다');
   assert.deepEqual(s.calls.filter((x) => /play|load/i.test(x)), ['playVideo'], '영상을 두 번 부르지 않는다');
@@ -48,11 +49,11 @@ test('#3181 바로 나오기: 누르기 전에는 소리도 재생도 없이 하
   assert.equal(await p.evaluate(() => makePlayer.hot.id + document.getElementById('seeSlot').childElementCount), '0');
   await up(dev, '/v51/tree?t=' + key); await until(p, () => makePlayer.hot.ready); await p.evaluate(() => LT.go('/space')); await p.waitForTimeout(600); assert.equal(await p.evaluate(() => makePlayer.hot.id), '', '틀지 않고 떠나도 거둔다');
   // 준비한 뒤에 막힌 영상이면 까닭을 알린다.
-  await up(dev, '/v51/tree?t=' + key); await until(p, () => makePlayer.hot.ready); await p.evaluate(() => { window.__yt.fail = true; }); await p.click('#seePlay');
+  await up(dev, '/v51/tree?t=' + key); await until(p, () => makePlayer.hot.ready); await p.evaluate(() => { window.__yt.fail = true; }); await tapPlay(p);
   await until(p, () => /재생이 막힌/.test(document.getElementById('toast').textContent)); await p.evaluate(() => { window.__yt.fail = null; });
   // 옮기기를 모르는 브라우저: 준비하지 않고 누르면 그대로 나온다.
   await p.addInitScript(() => { delete Element.prototype.moveBefore; }); await up(dev, '/v51/tree?t=' + key); await p.waitForTimeout(900); s = await now(p); assert.equal(s.live, 0);
-  await p.click('#seePlay'); await until(p, () => TreePage.playing); assert.equal((await now(p)).slot, 1);
+  await tapPlay(p); await until(p, () => TreePage.playing); assert.equal((await now(p)).slot, 1);
   assert.deepEqual(dev.errors, []);
 });
 
@@ -75,13 +76,13 @@ test('#3181 바로 나오기: 유튜브가 아닌 순간은 준비하지 않고 
 });
 
 test('#3181 소리 크기: 막대로 바꾸면 바로 바뀌고 새로 열어도 기억하며, 좁은 화면은 ⋯ 안에 있다', SKIP(90000), async (t) => {
-  const { server, browser } = await open(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev, key = await save(p, 'mind', MS(3)), vol = p.locator('#seeActs .volBar input');
-  await up(dev, '/v51/tree?t=' + key); await until(p, () => !!window.YT); await spy(p);
+  const { server, browser } = await open(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev, key = await save(p, 'mind', MS(3)), vol = p.locator('#momentMenu .volBar input'), menu = async () => { if (!await p.locator('#momentMenu').isVisible()) await p.click('#seeMenu'); };      // 넓은 화면도 ⋯ 안에 있다
+  await up(dev, '/v51/tree?t=' + key); await until(p, () => !!window.YT); await spy(p); await menu();
   assert.deepEqual([await vol.inputValue(), await vol.getAttribute('aria-label'), await vol.evaluate((e) => e.getBoundingClientRect().height)], ['100', '소리 크기', 44]);
-  await p.click('#seePlay'); await until(p, () => TreePage.playing); assert.deepEqual((await now(p)).vol, [100]);
-  await vol.fill('35'); assert.deepEqual((await now(p)).vol, [35]); await vol.press('ArrowRight'); assert.deepEqual([(await now(p)).vol, (await now(p)).at], [[40], 0], '화살표는 소리만 바꾼다');
-  await up(dev, '/v51/tree?t=' + key); await until(p, () => !!window.YT); await spy(p); assert.equal(await vol.inputValue(), '40', '기억한다');
-  await p.click('#seePlay'); await until(p, () => TreePage.playing); assert.deepEqual((await now(p)).vol, [40]);
+  await tapPlay(p); await until(p, () => TreePage.playing); assert.deepEqual((await now(p)).vol, [100]);
+  await menu(); await vol.fill('35'); assert.deepEqual((await now(p)).vol, [35]); await vol.press('ArrowRight'); assert.deepEqual([(await now(p)).vol, (await now(p)).at], [[40], 0], '화살표는 소리만 바꾼다');
+  await up(dev, '/v51/tree?t=' + key); await until(p, () => !!window.YT); await spy(p); await menu(); assert.equal(await vol.inputValue(), '40', '기억한다');
+  await tapPlay(p); await until(p, () => TreePage.playing); assert.deepEqual((await now(p)).vol, [40]);
   // 소리 없이 나오던 영상은 막대를 올리면 소리가 켜진다.
   await p.evaluate(() => { document.getElementById('seeBig').click(); }); await p.waitForTimeout(200);
   await p.setViewportSize({ width: 390, height: 844 }); await up(dev, '/v51/tree?t=' + key); assert.equal(await p.locator('#seeActs .volBar').isVisible(), false);
@@ -94,11 +95,11 @@ test('#3181 이어서 보기: 누르면 정한 초에서 멈추거나 넘어가�
   const { server, browser } = await open(t);
   for (const width of [1366, 390]) {
     const dev = await device(browser, server.origin, { width }), { p } = dev, key = await save(p, 'mind', MS(3).map((m, i) => ({ ...m, end: m.start + 5 }))), go = p.locator('#segGo');
-    await up(dev, '/v51/tree?t=' + key); assert.equal(await go.isVisible(), false); await p.click('#seePlay'); await until(p, () => TreePage.playing);
-    await go.waitFor({ timeout: 6000 }); const hit = await p.evaluate(() => { const g = document.getElementById('segGo'), r = g.getBoundingClientRect(), f = document.getElementById('seeStage').getBoundingClientRect(), over = [...document.querySelectorAll('#seeFoot button,#seeFoot input')].filter((e) => { const q = e.getBoundingClientRect(); return q.width && q.left < r.right && q.right > r.left && q.top < r.bottom - 0.5; }).map((e) => e.id || e.className || e.type); return { h: r.height, w: r.width, film: f.bottom - r.top, over }; });
+    await up(dev, '/v51/tree?t=' + key); assert.equal(await go.isVisible(), false); await tapPlay(p); await until(p, () => TreePage.playing);
+    await go.waitFor({ timeout: 6000 }); const hit = await p.evaluate(() => { const g = document.getElementById('segGo'), r = g.getBoundingClientRect(), f = document.getElementById('seeStage').getBoundingClientRect(), over = [...document.querySelectorAll('#seeFoot button,#seeFoot input')].filter((e) => { const q = e.getBoundingClientRect(); return q.width && q.left < r.right && q.right > r.left && q.top < r.bottom - 0.5; }).map((e) => e.id || e.className || e.type); return { h: r.height + Math.max(0, -parseFloat(getComputedStyle(g, '::after').bottom) || 0), w: r.width, film: f.bottom - r.top, over }; });
     assert.ok(hit.h >= 44 && hit.w >= 44 && hit.film <= 0.5 && !hit.over.length, '누름 칸 44 · 재생기를 덮지 않는다 ' + JSON.stringify(hit));
     await go.click(); await until(p, () => TreePage.time > 9); assert.deepEqual([(await now(p)).at, (await now(p)).on, await go.isVisible()], [0, true, false], width + ': 끝을 지나 같은 영상을 이어 본다');
-    await p.click('#seeNext'); await p.click('#seePlay'); await until(p, () => TreePage.playing && TreePage.at === 1); await until(p, () => TreePage.at === 2); assert.deepEqual(dev.errors, []); await dev.ctx.close();
+    await p.click('#seeNext'); await tapPlay(p); await until(p, () => TreePage.playing && TreePage.at === 1); await until(p, () => TreePage.at === 2); assert.deepEqual(dev.errors, []); await dev.ctx.close();
   }
 });
 
@@ -122,8 +123,8 @@ test('#3181 LP 바늘과 소리 단추: 끌어서 재생 · 멈춤, 자판으로
     await drag([130, 58], [130, 72]); const v = +(await knob.getAttribute('aria-valuenow')); assert.ok(v >= 45 && v <= 55, '가운데쯤 ' + v); assert.equal(await p.evaluate(() => Volume.now), v);
     await knob.focus(); await p.keyboard.press('ArrowDown'); assert.equal(await p.evaluate(() => Volume.now), v - 5); await p.keyboard.press('Home'); await p.keyboard.press('ArrowRight'); assert.deepEqual([await knob.getAttribute('aria-valuenow'), (await now(p)).at], ['5', 0], '글쇠가 순간을 넘기지 않는다');
     // 다른 모양으로 보다가 LP 로
-    const wear = async (id) => { await p.evaluate((id) => { document.getElementById('seeShape').click(); [...document.querySelectorAll('#shapeMenu button')].find((b) => b.textContent === SHAPES[id].name).click(); }, id); await until(p, (id) => document.getElementById('treeShape').dataset.shape === id, id); };
-    await wear('mind'); if (!await p.evaluate(() => TreePage.playing)) await p.click('#seePlay'); await until(p, () => TreePage.playing); await wear('lp');
+    const wear = async (id) => { await p.evaluate((id) => { document.getElementById('seeShape').click(); [...document.querySelectorAll('#shapeMenu button')].find((b) => b.textContent === SHAPES[id].name || id === 'path' && b.textContent === '감정길').click(); }, id); await until(p, (id) => document.getElementById('treeShape').dataset.shape === id, id); };
+    await wear('mind'); if (!await p.evaluate(() => TreePage.playing)) await tapPlay(p); await until(p, () => TreePage.playing); await wear('lp');
     assert.ok(await p.evaluate(() => { const h = document.getElementById('treeShape'); return h.classList.contains('spin') && parseFloat(getComputedStyle(h.lime.el.querySelector('.arm')).getPropertyValue('--arm').replace(/^calc\(/, '')) >= 34 && TreePage.playing; }), '바늘이 내려와 있다');
     assert.deepEqual(dev.errors, []); await dev.ctx.close();
   }

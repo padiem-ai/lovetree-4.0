@@ -205,7 +205,7 @@ const Care51=(()=>{
   function entry(t){go.hidden=!(on()&&t?.mine&&!t.mix&&t.key)}
   function menu(t){
     const row=(text,act,cls='')=>button('careRow '+cls,text,act);
-    page(t.name,[api.tree&&row(T('cr_editTree'),()=>api.tree(t)),typeof Tidy==='object'&&row(T('td_title'),()=>{shut();void Tidy.open(t.key)}),api.trash&&row(T('cr_trash'),()=>api.trash(()=>menu(t))),row(T('cr_delTree'),()=>ask(t),'bad')])
+    page(t.name,[api.tree&&row(T('cr_editTree'),()=>api.tree(t)),...(typeof TreeWide==='object'&&TreeWide.on()?[!$('treeBook').hidden&&row(T('sb_book'),()=>{shut();$('treeBook').click()}),!$('treeOwn').hidden&&row(T('playOwnMoment'),()=>{shut();$('treeOwn').click()})]:[]),typeof Tidy==='object'&&row(T('td_title'),()=>{shut();void Tidy.open(t.key)}),api.trash&&row(T('cr_trash'),()=>api.trash(()=>menu(t))),row(T('cr_delTree'),()=>ask(t),'bad')])
   }
   async function ask(t){
     const back=()=>menu(t);page(T('cr_delTree'),[wait()],{back});

@@ -9,6 +9,7 @@ import { readStoredDocument } from '../server/workspace-service.js';
 import { createMemoryV5StoryBooksRepo } from '../server/testing/memory-v5-story-books-repo.js';
 import { snapshot, clipOf, readSeconds, bytesOf, LIMITS } from '../public/v51/storybook-model.mjs';
 import { gather, volumes, ends, span, often, short } from '../public/v51/story-weave.mjs';
+import { tapBook } from './helpers/v5-server-2840-tree.mjs';
 
 let chromium, skip = false;
 try {
@@ -122,7 +123,7 @@ test('#3213 72 이야기 엮는 셈: 날짜 · 사람 · 느낌으로만 고르�
 
 const read = (p, sel) => p.locator('#storyRead ' + sel), ask = (p, name) => p.locator('#storyRead .stAsk button', { hasText: name });
 const cover = (p) => p.waitForFunction(() => document.querySelector('#storyRead .st-cover'), null, { timeout: 15000 });
-const weave = async (p) => { await p.locator('#treeBook').click(); await cover(p); };
+const weave = async (p) => { await tapBook(p); await cover(p); };
 const toSend = async (p) => { await read(p, '.stLine').first().click(); await read(p, '.stPhotos button').first().waitFor(); };
 const sentLink = async (p) => { await read(p, '.stGot').waitFor({ timeout: 15000 }); return new URL(await read(p, '.sbLink').inputValue()).searchParams.get('b'); };
 const jump = (p, n) => p.evaluate((n) => { while (Storybook.at < n) document.querySelector('.srArrow:last-child').click(); }, n);
@@ -132,9 +133,9 @@ test('#3213 72 이야기 엮기: 메모는 나에게만 보이고, 처음 값은
   const dev = await device(browser, server.origin, { width: 1366 }), { p } = dev, sentBodies = posts(p), wires = [];
   p.on('request', (r) => { if (r.method() !== 'GET') wires.push(r.url() + ' ' + (r.postData() || '')); });
   const key = await plant(dev); await openTree(dev, key); wires.length = 0;
-  await p.locator('#treeBook').focus(); await p.keyboard.press('Enter'); await cover(p);
+  await p.locator('#treeCare').focus(); await p.keyboard.press('Enter'); await p.locator('#care .careRow', { hasText: /^이야기책$/ }).focus(); await p.keyboard.press('Enter'); await cover(p);
   for (let i = 0; i < 9; i += 1) { await p.keyboard.press(i % 5 === 4 ? 'Shift+Tab' : 'Tab'); assert.equal(await p.evaluate(() => document.getElementById('storyRead').contains(document.activeElement)), true, 'Tab ' + i); }
-  await p.keyboard.press('Escape'); await p.waitForFunction(() => !document.getElementById('storyRead').open && document.activeElement?.id === 'treeBook', null, { timeout: 5000 });
+  await p.keyboard.press('Escape'); await p.waitForFunction(() => !document.getElementById('storyRead').open && document.activeElement?.id === 'treeCare', null, { timeout: 5000 });
 
   // 책 안에서는 내 메모가 쓴 그대로 보이고, 메모가 없으면 없다고 한다. 여러 번 적은 말은 이 화면에서만 센다
   await weave(p); await read(p, '.srGo').click(); assert.equal(await p.locator('#storyRead .st-part').count(), 0, '날짜를 모르면 장을 나누지 않는다'); assert.equal(await text(p, '#storyRead .stSay blockquote'), '첫째 메모-비밀');
@@ -195,6 +196,42 @@ test('#3213 72 이야기 엮기: 여러 트리에서 모아 고르고, 다른 �
   await p.keyboard.press('Escape'); await read(p, '.srGo').click(); await p.evaluate(() => { while (!document.querySelector('.stEnd')) document.querySelector('.srArrow:last-child').click(); });
   await read(p, '.stEnd .stLine').first().click(); await p.waitForFunction((k) => location.search.includes(encodeURIComponent(k)), made[0].key, { timeout: 15000 });
   assert.equal(await p.evaluate(() => Store.trees.length), 3, '[트리로 두기]는 보내며 만든 트리를 다시 쓴다'); assert.ok(a); assert.deepEqual([...dev.errors, ...guest.errors], []);
+});
+
+// 이야기책이 만드는 트리는 화면이 '나만 보는 트리'라고 알린다. [새 트리]를 [모두]로 둔 사람의 것도 공개하지 않는다(북마크 · 재생목록과 같다).
+test('#3213 72 이야기책이 만드는 트리는 [새 트리]를 [모두]로 둔 사람의 것도 나만 보기로 남는다: 여러 트리 책 보내기 · 트리로 두기 · 받은 책의 이 영상들 담기', opts, async (t) => {
+  const { server, browser } = await start(t);
+  const dev = await device(browser, server.origin, { width: 390 }), { p } = dev, sentBodies = posts(p);
+  const three = (pre) => Array.from({ length: 3 }, (_, i) => ({ ...base, momentKey: 'keep-' + pre + '-000' + i, id: pre + 'aaaaaaaa' + i, start: 1, hit: 2, end: 9, note: '', memo: pre + ' 메모 ' + i, videoTitle: pre + ' 영상 ' + i, at: Date.UTC(2026, 9, 1 + i * 2 + (pre === 'BB' ? 1 : 0), 3) }));
+  const plain = (d, name, pre) => d.p.evaluate(async ({ name, moments }) => (await account.save({ name, skin: 'mind', moments })).key, { name, moments: three(pre) });
+  // 서버 값 셋: 공개 범위 · 그 트리의 공개 주소 수 · 둘러보기 소개
+  const state = async (d, subjectId, key) => [(await d.p.evaluate((k) => account.treeVisibility(k), key)).visibility, (await d.p.evaluate(() => account.listMyShares())).filter((s) => s.treeId === key).length, (await server.discoverRepo.get({ productId: 'lovetree', subjectId, treeId: key })).discover];
+  // 내 메뉴의 설정에서 [새 트리]를 [모두]로 바꾼다
+  const allOpen = async (d) => {
+    await d.go('/v51/'); await d.p.waitForFunction(() => typeof Store === 'object' && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
+    await d.p.evaluate(() => Mine.open()); await d.p.locator('#mine [data-to=set]').click();
+    await d.p.locator('#mine .mnPick', { hasText: '새 트리' }).getByRole('button', { name: '모두' }).click(); await d.p.locator('#mine .mnX').click();
+  };
+  const toEnd = (q) => q.evaluate(() => { while (!document.querySelector('.stEnd')) document.querySelector('.srArrow:last-child').click(); });
+  const landed = async (q) => { await q.waitForFunction(() => location.pathname === '/v51/tree' && new URLSearchParams(location.search).get('t'), null, { timeout: 15000 }); return new URL(q.url()).searchParams.get('t'); };
+  const a = await plain(dev, '첫 트리', 'AA'); await allOpen(dev); const b = await plain(dev, '둘째 트리', 'BB');
+  assert.deepEqual([await state(dev, 'subject-a', a), await state(dev, 'subject-a', b)], [['private', 0, false], ['public', 1, true]], '설정이 켜져 있다: 그 뒤에 심은 보통 트리는 공개 주소와 둘러보기 소개까지 켜진다');
+  // (가) 여러 트리로 엮은 책을 보낸다: 보내려고 만든 트리
+  await dev.go('/v51/space'); await p.waitForFunction(() => Store.nick && Store.trees.length === 2, null, { timeout: 20000 }); await p.evaluate(() => void Storybook.weave()); await cover(p);
+  await toSend(p); assert.match(await text(p, '#storyRead .stAsk'), /나만 보는 ‘.+’ 트리를 하나 만들어 보내요/); await ask(p, '영상만 보내기').click(); const id = await sentLink(p);
+  const sent = sentBodies.at(-1).treeId; assert.equal([a, b].includes(sent), false, '새로 만든 트리로 보냈다');
+  // (나) [트리로 두기]: 새로 엮은 책이라 트리를 하나 더 만든다
+  await dev.go('/v51/space'); await p.waitForFunction(() => Store.nick && Store.trees.length === 3, null, { timeout: 20000 }); await p.evaluate(() => void Storybook.weave()); await cover(p);
+  await read(p, '.srGo').click(); await toEnd(p); assert.equal(await text(p, '#storyRead .stEnd .stLine >> nth=0'), '트리로 두기'); await read(p, '.stEnd .stLine').first().click(); const kept = await landed(p);
+  assert.equal([a, b, sent].includes(kept), false, '트리를 새로 만들었다');
+  // (다) 받은 책에서 [이 영상들 담기]: 다른 회원도 [새 트리]를 [모두]로 두었다
+  const other = await device(browser, server.origin, { width: 390, as: 'subject-b' }), o = other.p; await allOpen(other);
+  const theirs = await plain(other, '친구가 심은 트리', 'CC'); assert.deepEqual(await state(other, 'subject-b', theirs), ['public', 1, true], '이 회원도 설정이 켜져 있다');
+  await other.go('/v51/story?b=' + id); await o.locator('#storyRead .srGo').click({ timeout: 20000 }); await toEnd(o); assert.equal(await text(o, '#storyRead .stEnd .stLine >> nth=0'), '이 영상들 담기'); await o.locator('#storyRead .stEnd .stLine').first().click(); const taken = await landed(o);
+  assert.notEqual(taken, theirs);
+  assert.deepEqual({ sent: await state(dev, 'subject-a', sent), kept: await state(dev, 'subject-a', kept), taken: await state(other, 'subject-b', taken) }, { sent: ['private', 0, false], kept: ['private', 0, false], taken: ['private', 0, false] }, '세 트리 모두 나만 보기이고, 공개 주소도 둘러보기 소개도 없다');
+  assert.deepEqual([await state(dev, 'subject-a', a), await state(dev, 'subject-a', b)], [['private', 0, false], ['public', 1, true]], '있던 트리의 공개 범위는 그대로다');
+  assert.deepEqual([...dev.errors, ...other.errors], []);
 });
 
 test('#3063 이야기책 보내기: 너무 자주 · 서른 권 · 서버 실패 · 끊김을 사실대로 알리고 다시 시도한다', opts, async (t) => {
@@ -365,7 +402,7 @@ test('#3063 이야기책 화면: 360·390·768·1366, 밝고 어두운 화면에
     await p.setViewportSize({ width, height: width < 768 ? 780 : 900 }); await openTree(dev, key);
     for (const theme of width === 390 || width === 1366 ? ['dark', 'light'] : ['light']) {
       const tag = width + ' ' + theme; await p.evaluate((theme) => { document.documentElement.dataset.theme = theme; }, theme);
-      const go = await p.locator('#treeBook').boundingBox(); assert.ok(go && go.width >= 44 && go.height >= 44 && go.x >= 0 && go.x + go.width <= width, tag + ' 들어가는 단추 ' + JSON.stringify(go));
+      const go = await p.locator(width > 760 ? '#treeCare' : '#treeBook').evaluate((e) => { const r = e.getBoundingClientRect(), s = getComputedStyle(e, '::after'), n = (v) => (s.content === 'none' ? 0 : parseFloat(v) || 0); return { x: r.left + n(s.left), width: r.width - n(s.left) - n(s.right), height: r.height - n(s.top) - n(s.bottom) }; }); assert.ok(go.width >= 44 && go.height >= 44 && go.x >= 0 && go.x + go.width <= width, tag + ' 들어가는 단추 ' + JSON.stringify(go));
       await weave(p); await look('#storyRead', tag + ' own cover'); await read(p, '.stPickGo').click(); await look('#storyRead .stAsk', tag + ' picker'); await p.keyboard.press('Escape');
       await toSend(p); await look('#storyRead .stAsk', tag + ' send'); await p.keyboard.press('Escape'); await read(p, '.srGo').click(); await look('#storyRead', tag + ' part');
       await jump(p, 2); await p.locator('.srSlot iframe').waitFor({ state: 'attached' }); await p.locator('.srHold').click(); await look('#storyRead', tag + ' own page'); await film(tag);

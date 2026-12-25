@@ -4,6 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { startV5Server, SITE, REQUIRE, device, serverTrees, auditHitOwners, launchV5BrowserWithYouTubeFake } from './helpers/v5-server-2840.mjs';
+import { pickMore, tapPlay } from './helpers/v5-server-2840-tree.mjs';
 
 let chromium, skip = false;
 try {
@@ -32,10 +33,12 @@ const open = async (dev, key) => {
   await until(dev.p, () => typeof TreePage === 'object' && !!TreePage.tree && !!document.getElementById('treeShape').firstElementChild);
 };
 const wear = async (p, shape) => {
-  await p.evaluate((name) => { document.getElementById('seeShape').click(); [...document.querySelectorAll('#shapeMenu button')].find((b) => b.textContent === SHAPES[name].name).click(); }, shape);
+  await p.evaluate((name) => { document.getElementById('seeShape').click(); [...document.querySelectorAll('#shapeMenu button')].find((b) => b.textContent === SHAPES[name].name || name === 'path' && b.textContent === '감정길').click(); }, shape);
   await until(p, (name) => document.getElementById('treeShape').dataset.shape === name, shape);
 };
-const choose = async (p, word) => { await p.locator('#orderGo').click(); await p.locator('.odMenu button', { hasText: word }).click(); };
+// 넓은 화면(761px 이상)은 이름이 '놓은 순서'이고, 느낌끼리를 고르면 느낌의 차례를 고르는 창이 이어서 나온다
+const wide = (p) => p.evaluate(() => innerWidth > 760), putWord = async (p) => (await wide(p) ? '놓은 순서대로' : '담은 차례대로');
+const choose = async (p, word) => { await p.locator('#orderGo').click(); await p.locator('.odMenu button', { hasText: word }).click(); if (/느낌끼리/.test(word) && await wide(p)) { await p.locator('.feelOrd').waitFor(); await p.keyboard.press('Escape'); } };
 const walk = async (p, n) => { const out = [await p.evaluate(() => TreePage.at)]; for (let i = 1; i < n; i += 1) { await p.locator('#seeNext').click(); out.push(await p.evaluate(() => TreePage.at)); } return out; };
 const saved = async (server) => (await serverTrees(server)).at(-1).moments.map((m) => m.id);
 // 붙은 표시: [순간 순번, 글]. 순번은 카드의 data-pick · data-bud · data-key · data-i 로 읽는다.
@@ -53,23 +56,31 @@ test('#3063 보는 순서: 날짜순 · 느낌끼리로 넘겨도 저장된 차�
   await dev.go('/v51/'); const key = await save(dev, five, { skin: 'index' }), base = five.map((m) => m.momentKey);
   for (const width of WIDTHS) {
     await p.setViewportSize({ width, height: width < 768 ? 844 : 800 }); await open(dev, key);
-    if (await p.evaluate(() => Order51.way(TreePage.tree) !== 'put')) await choose(p, '담은 차례대로');
+    if (await p.evaluate(() => Order51.way(TreePage.tree) !== 'put')) await choose(p, await putWord(p));
     assert.deepEqual(await walk(p, 5), [0, 1, 2, 3, 4], width + ' 담은 차례');
-    await p.locator('#seeNext').click(); assert.equal(await p.evaluate(() => TreePage.at), 0, '끝에서는 처음으로');
-    await choose(p, '담은 날짜순'); assert.match(await p.locator('#orderGo').innerText(), /^날짜순\s*▾$/);
-    await p.locator('#seePrev').click(); assert.equal(await p.evaluate(() => TreePage.at), 1);
-    await p.locator('#seePrev').click(); assert.deepEqual(await walk(p, 5), BY_DAY, width + ' 날짜순, 날짜 없는 순간은 맨 뒤');
+    if (width > 760) {
+      // 넓은 화면은 끝에서 멈춘다. ⋯ 의 [반복]을 켜면 처음으로 돈다
+      assert.equal(await p.locator('#seeNext').isDisabled(), true, width + ' 끝에서는 › 가 눌리지 않는다');
+      await pickMore(p, '반복'); await p.locator('#seeNext').click(); assert.equal(await p.evaluate(() => TreePage.at), 0, '반복을 켜면 처음으로'); await pickMore(p, '반복');
+      assert.equal(await p.locator('#seePrev').isDisabled(), true, width + ' 첫 순간에서는 ‹ 가 눌리지 않는다');
+      await choose(p, '담은 날짜순'); assert.match(await p.locator('#orderGo').innerText(), /^날짜순\s*$/); await p.evaluate((k) => TreePage.show(k), id(BY_DAY[0]));
+    } else {
+      await p.locator('#seeNext').click(); assert.equal(await p.evaluate(() => TreePage.at), 0, '끝에서는 처음으로');
+      await choose(p, '담은 날짜순'); assert.match(await p.locator('#orderGo').innerText(), /^날짜순\s*▾$/);
+      await p.locator('#seePrev').click(); assert.equal(await p.evaluate(() => TreePage.at), 1); await p.locator('#seePrev').click();
+    }
+    assert.deepEqual(await walk(p, 5), BY_DAY, width + ' 날짜순, 날짜 없는 순간은 맨 뒤');
     await choose(p, '느낌끼리'); await p.evaluate((k) => TreePage.show(k), id(1)); assert.deepEqual(await walk(p, 5), BY_FEEL, width + ' 느낌끼리, 고르지 않은 순간은 맨 뒤');
     if (SHOTS) await p.screenshot({ path: SHOTS + '/order-' + width + '.png' });
-    const hits = await p.evaluate(auditHitOwners, { within: '#orderRow' }); assert.deepEqual([hits.count > 0, hits.small, hits.misses], [true, [], []], width + ' 누름 칸');
-    assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.getElementById('seeLine').getBoundingClientRect().width > 60), width + ' 넘침과 이름 칸');
+    const hits = await p.evaluate(auditHitOwners, { within: width > 760 ? '#seeFoot' : '#orderRow' }); assert.deepEqual([hits.count > 0, hits.small, hits.misses], [true, [], []], width + ' 누름 칸');
+    assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth && (() => { const n = document.getElementById('seeLine'); return innerWidth > 760 ? document.getElementById('seeWords').getBoundingClientRect().width > 200 && n.scrollWidth <= n.clientWidth + 1 : n.getBoundingClientRect().width > 60; })()), width + ' 넘침과 이름 칸');
   }
   assert.deepEqual(await saved(server), base, '보는 순서만으로는 저장된 차례가 바뀌지 않는다');
   // 고른 보는 순서는 다시 열어도 남는다
   await until(p, () => !document.querySelector('.odMenu')); await p.waitForTimeout(700); await open(dev, key); assert.equal(await p.evaluate(() => Order51.way(TreePage.tree)), 'feel');
   // 자판: 열면 지금 것에 초점, 화살표로 옮기고, Escape 로 닫으면 단추로 돌아온다
   await p.locator('#orderGo').focus(); await p.keyboard.press('Enter'); assert.equal(await p.evaluate(() => document.activeElement.getAttribute('aria-pressed')), 'true');
-  await p.keyboard.press('ArrowDown'); assert.equal(await p.evaluate(() => document.activeElement.textContent), '담은 차례대로'); await p.keyboard.press('Escape');
+  await p.keyboard.press('ArrowDown'); assert.equal(await p.evaluate(() => document.activeElement.textContent), '놓은 순서대로'); await p.keyboard.press('Escape');
   assert.deepEqual(await p.evaluate(() => [!document.querySelector('.odMenu'), document.activeElement.id, !!TreePage.tree]), [true, 'orderGo', true]);
   // 순서 바꾸기(띠에서 끌기)는 저장된 차례를 바꾼다
   await p.locator('#seeOrder').click(); await p.locator('#film .shot').first().waitFor();
@@ -87,6 +98,7 @@ test('#3063 날짜와 느낌 표시: 모든 모양의 제 순간에만 붙고, �
   const dev = await device(browser, server.origin, { width: 1366 }), { p } = dev;
   await dev.go('/v51/'); const key = await save(dev, five, { skin: 'love' });
   const days = await p.evaluate((list) => list.map((ms) => { const d = new Date(ms); return ms ? (d.getFullYear() === new Date().getFullYear() ? '' : String(d.getFullYear()).slice(2) + '.') + (d.getMonth() + 1) + '.' + String(d.getDate()).padStart(2, '0') : ''; }), five.map((_, i) => at(i)));
+  const today = await p.evaluate(() => { const d = new Date(); return (d.getMonth() + 1) + '.' + String(d.getDate()).padStart(2, '0'); });      // 넓은 화면의 내 트리: 적은 날이 없으면 담은 때
   const names = await p.evaluate((list) => list.map((shape) => { const k = Feel51.mood({ shape }); return k < 5 ? Feel51.feelName(k) : ''; }), FEELS);
   for (const width of WIDTHS) {
     await p.setViewportSize({ width, height: width < 768 ? 844 : 800 }); await open(dev, key);
@@ -99,13 +111,13 @@ test('#3063 날짜와 느낌 표시: 모든 모양의 제 순간에만 붙고, �
       for (const shape of await p.evaluate(() => Object.keys(SHAPES))) {
         await wear(p, shape); await p.evaluate((k) => TreePage.show(k), id(0));
         if (shape === 'book') await p.evaluate(() => document.getElementById('treeShape').lime.el.querySelector('.jacket')?.click());
-        if (shape !== 'statue') await until(p, () => { const h = document.getElementById('treeShape'); return !!(h.querySelector('.odMark') || h.lime?.box.isConnected && h.lime.el.querySelector('.odMark')); }).catch(() => assert.fail([width, word, shape, '표시가 하나도 없다'].join(' ')));
+        if (shape !== 'statue' && !(shape === 'path' && width > 760)) await until(p, () => { const h = document.getElementById('treeShape'); return !!(h.querySelector('.odMark') || h.lime?.box.isConnected && h.lime.el.querySelector('.odMark')); }).catch(() => assert.fail([width, word, shape, '표시가 하나도 없다'].join(' ')));
         await p.waitForTimeout(60);
-        for (const [i, text] of await tags(p)) if (i !== null) assert.equal(text, want[i], [width, word, shape, i].join(' '));
+        for (const [i, text] of await tags(p)) if (i !== null) assert.equal(text, want[i] || (want === days && width > 760 ? today : ''), [width, word, shape, i].join(' '));
         if (SHOTS && word === '느낌끼리') await p.screenshot({ path: SHOTS + '/mark-' + width + '-' + shape + '.png' });
       }
     }
-    await choose(p, '담은 차례대로'); await until(p, () => { const h = document.getElementById('treeShape'); return !h.querySelector('.odMark') && !h.lime?.el.querySelector('.odMark'); });
+    await choose(p, await putWord(p)); await until(p, () => { const h = document.getElementById('treeShape'); return !h.querySelector('.odMark') && !h.lime?.el.querySelector('.odMark'); });
   }
   // 느낌은 고른 것만 저장되고, 다시 누르면 빈 값으로 돌아간다
   await p.evaluate((k) => TreePage.show(k), id(3)); await p.locator('#feelNow').click(); await p.locator('.odMenu button', { hasText: '멋짐' }).click(); assert.equal(await p.evaluate(() => TreePage.now.shape), '멋짐');
@@ -113,7 +125,7 @@ test('#3063 날짜와 느낌 표시: 모든 모양의 제 순간에만 붙고, �
   // 남의 트리: 서버가 준 날짜와 느낌만. 주인만 보는 담은 때(만든 시각)는 날짜로 쓰지 않는다
   let extras = { skin: 'love', moments: { [id(0)]: { shape: '별', at: at(0) }, [id(1)]: { shape: '' } } };
   await p.route('**/api/v5/tree-extras?shareId=*', (r) => r.fulfill({ json: { extras } }));
-  await open(dev, SHARE); assert.equal(await p.locator('#feelNow').isDisabled(), true); assert.match(await p.locator('#orderRow').innerText(), /그날\s+26\.06\.13\s+웃음/);
+  await open(dev, SHARE); assert.equal(await p.locator('#feelNow').isDisabled(), true); assert.equal(await p.locator('#feelNow').innerText(), '웃음'); assert.equal(await p.locator('#dayStamp').isVisible(), false, '도장은 내 트리에만');
   await p.evaluate((k) => TreePage.show(k), id(1)); assert.deepEqual([await p.locator('#feelNow').isVisible(), await p.locator('.odDay').isVisible()], [false, false], '주지 않은 값은 나오지 않는다');
   await choose(p, '담은 날짜순'); await until(p, () => !!document.getElementById('treeShape').lime.el.querySelector('.odMark')); assert.deepEqual(await tags(p), [[0, days[0]]]);
   extras = { skin: 'love', moments: {} }; await open(dev, SHARE); assert.equal(await p.locator('#orderRow').isVisible(), false, '날짜도 느낌도 주지 않으면 줄이 없다');
@@ -153,12 +165,12 @@ test('#3063 앞·뒤 단추: 모든 모양에서 넘기기만 하고 눌러야 �
   for (const width of WIDTHS) {
     await p.setViewportSize({ width, height: width < 768 ? 844 : 800 }); await open(dev, key);
     for (const shape of await p.evaluate(() => Object.keys(SHAPES))) {
-      await wear(p, shape); await p.locator('#seePlay').click(); await playing(true); const was = await p.evaluate(() => TreePage.at);
+      await wear(p, shape); await p.evaluate((k) => TreePage.show(k), id(0)); await tapPlay(p); await playing(true); const was = await p.evaluate(() => TreePage.at);
       await p.locator('#seeNext').click(); assert.equal(await p.evaluate(() => TreePage.at), (was + 1) % 5, width + ' ' + shape); await playing(false); await p.waitForTimeout(80); assert.equal(await p.evaluate(() => TreePage.playing), false, width + ' ' + shape + ' 넘겨도 틀지 않는다');
       await p.locator('#seePrev').click(); assert.deepEqual(await p.evaluate(() => [TreePage.at, TreePage.playing]), [was, false], width + ' ' + shape);
     }
     // 회전 카드 안의 넘기기 단추
-    await wear(p, 'index'); const from = await p.evaluate(() => TreePage.at);
+    await wear(p, 'index'); await p.evaluate((k) => TreePage.show(k), id(0)); const from = await p.evaluate(() => TreePage.at);
     await p.evaluate(() => document.getElementById('treeShape').lime.el.querySelector('.turns [data-go="1"]').click()); assert.deepEqual(await p.evaluate(() => [TreePage.at, TreePage.playing]), [from + 1, false]);
     // 전체 보기의 가운데 창: 넘기면 그림과 ▶, 누르면 튼다
     await wear(p, 'love'); await p.locator('#seeBig').click(); await until(p, () => document.getElementById('treePage').classList.contains('bigStage'));

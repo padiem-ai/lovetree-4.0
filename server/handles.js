@@ -16,6 +16,13 @@ export const RESERVED_HANDLES = Object.freeze(new Set([
   'remi', 'rosie', 'luna', 'pangi', 'lime', 'moni', 'tori'
 ]));
 
+// #3213: 회원이 고를 수 있는 캐릭터(리모네 친구 일곱). 화면의 얼굴 번호와 같고, DB 제약(lovetree_account_handles_character_check)과 한 벌이다.
+export const CHARACTER_IDS = Object.freeze(['wave', 'heart', 'sleep', 'laugh', 'glasses', 'phones', 'rewind']);
+// 고르지 않았거나 모르는 값이면 null 이다. 공개 응답에는 null 을 싣지 않는다.
+export const characterOf = value => CHARACTER_IDS.includes(value) ? value : null;
+// 공개 응답에 별명과 나란히 싣는 칸. 고르지 않은 회원은 칸 자체가 없다.
+export const characterField = value => characterOf(value) ? { characterId: value } : {};
+
 export function normalizeHandle(value) {
   return typeof value === 'string' ? value.trim().toLowerCase() : '';
 }
