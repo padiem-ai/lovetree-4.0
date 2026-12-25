@@ -135,6 +135,14 @@ test('#3063 v51 사본이 마지막으로 맞춘 v5 해시와 같은지 — v5 �
   const norm = (text) => text.replace(/\r\n/g, '\n');
   const sha = async (rel) => createHash('sha256').update(norm(await readFile(new URL(rel, root), 'utf8'))).digest('hex').slice(0, 16);
   const listed = Object.keys(table).filter((key) => key !== '_note').sort();
+  // 표는 이름순이다(설명 줄 _note 는 맨 위). 새 줄을 끝에 덧붙이면 여러 PR 이 같은 자리를 고쳐 겹친다 — 이름순 자리에 넣는다.
+  const written = Object.keys(table);
+  assert.equal(written[0], '_note', 'public/v51/v5-sync.json 의 설명 줄(_note)은 맨 위에 둡니다');
+  const outOfOrder = written.slice(1).find((key, i) => i > 0 && written[i] > key);
+  assert.equal(outOfOrder, undefined, 'public/v51/v5-sync.json 은 이름순입니다 — "' + outOfOrder + '" 줄을 끝이 아니라 이름순 자리로 옮기세요');
+  // 파일마다 한 줄이다(여러 줄을 한 줄에 적거나 한 줄을 나눠 적지 않는다).
+  const rows = norm(await readFile(new URL('v51/v5-sync.json', root), 'utf8')).split('\n').filter((line) => line.trim() && !/^[{}]$/.test(line.trim()));
+  assert.equal(rows.length, written.length, 'public/v51/v5-sync.json 은 파일마다 한 줄입니다');
   const all = (await readdir(new URL('v51/', root), { recursive: true })).map((p) => String(p).replace(/\\/g, '/'));
   const isFile = await Promise.all(all.map((p) => stat(new URL('v51/' + p, root)).then((s) => s.isFile(), () => false)));
   const v51Files = all.filter((p, i) => isFile[i] && p !== 'v5-sync.json').sort();

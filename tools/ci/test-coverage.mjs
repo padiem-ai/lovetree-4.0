@@ -96,24 +96,29 @@ export function browserTestFiles() {
   return browserTestReasons().map(entry => entry.file).sort();
 }
 
+// 러브트리 5 화면 시험 묶음은 워크플로에 파일 이름 대신 묶음 번호를 적는다(files=$(node tools/ci/v5-batches.mjs <번호>)).
+// batchFilesOf(번호)를 넘기면 그 번호의 묶음이 내는 파일도 돌리는 것으로 친다 — 번호가 워크플로에서 빠지면 그 묶음의 파일이 누락으로 잡힌다.
+// (이 도구는 묶음 도구를 불러 쓰지 않는다. 화면 바뀜 판정이 이 파일을 불러 쓰므로, 묶음 도구를 판정의 길 밖에 둔다.)
+const BATCH_CALL = /\bnode tools\/ci\/v5-batches\.mjs (\d+)\b/g;
 // 주석 줄(YAML 주석·run 안의 셸 주석)에 적힌 경로는 실행이 아니다 — 돌린 것으로 치지 않는다.
-export function referencedTestFiles(workflows) {
+export function referencedTestFiles(workflows, batchFilesOf = null) {
   const texts = workflows instanceof Map ? workflows : new Map(Object.entries(workflows));
   const found = new Set();
   for (const text of texts.values()) {
     for (const line of String(text).replace(/\r\n/g, '\n').split('\n')) {
       if (/^\s*#/.test(line)) continue;
       for (const match of line.matchAll(TEST_PATH)) found.add(match[0]);
+      if (batchFilesOf) for (const match of line.matchAll(BATCH_CALL)) for (const file of batchFilesOf(Number(match[1]))) found.add(file);
     }
   }
   return [...found].sort();
 }
-export function workflowReferencedTestFiles() {
-  return referencedTestFiles(workflowTexts());
+export function workflowReferencedTestFiles(batchFilesOf = null) {
+  return referencedTestFiles(workflowTexts(), batchFilesOf);
 }
 
-export function missingBrowserTests() {
-  const referenced = new Set(workflowReferencedTestFiles());
+export function missingBrowserTests(batchFilesOf = null) {
+  const referenced = new Set(workflowReferencedTestFiles(batchFilesOf));
   return browserTestFiles().filter(path => !referenced.has(path));
 }
 

@@ -43,6 +43,8 @@ jobs:
       # 2026-11-24: 한 화면 안에서만 바뀐 PR은 그 화면 잡만 고른다(all이면 전부). tools/ci/screen-changes.mjs 참고.
       jobs: ${{ steps.diff.outputs.jobs }}
       screens: ${{ steps.diff.outputs.screens }}
+      # 공통 잡을 모두 돌리는가(all), 바뀐 파일을 불러 쓰는 시험이 든 공통 잡만 돌리는가(tests). 모음 잡이 공통 잡 빠짐을 가릴 때 쓴다 — tools/ci/screen-changes.mjs 의 commonScope.
+      common: ${{ steps.diff.outputs.common }}
       mode: ${{ steps.diff.outputs.mode }}
       # 배포 잡과 최종 집계기가 같은 필요 여부를 사용한다.
       preview_required: ${{ steps.diff.outputs.readiness_changed == 'true' && 'true' || steps.diff.outputs.preview_required }}
@@ -2687,7 +2689,7 @@ jobs:
             echo "건너뜀(화면 변경 없음)" | tee -a "$GITHUB_STEP_SUMMARY"
           fi
   screen-map-b:
-    name: 화면 시험 — 지도 도구 줄·판 흐름·책 이동
+    name: 화면 시험 — 지도 도구 줄·책 이동
     runs-on: ubuntu-latest
     timeout-minutes: 25
     needs: [screen-changes]
@@ -2801,6 +2803,99 @@ jobs:
           tail -n 120 /tmp/map-517.log 2>/dev/null || echo '(출력 파일 없음)'
           echo '— 지도 관계 시험(#601) 출력의 끝 —'
           tail -n 120 /tmp/map-relations.log 2>/dev/null || echo '(출력 파일 없음)'
+      - name: 화면 변경 없으면 건너뜀을 남긴다
+        if: ${{ !cancelled() }}
+        run: |
+          if [ "${{ needs.screen-changes.outputs.changed }}" != "true" ]; then
+            echo "건너뜀(화면 변경 없음)" | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+  # 지도 도구 줄 잡을 둘로 나눴다. 나누기 전에는 통과할 때 잡 하나가 약 598초였다(34회 중앙값) — 첫 단계(도구 줄·책 이동과 관계 시험을 나란히) 310초,
+  # 판 흐름 127초, 날아가며 보기 125초, 나머지 둘과 준비 약 36초. 단계마다의 시간 제한은 그대로 두었다.
+  # 첫 단계는 앞 잡(screen-map-b)에 남기고, 뒤 네 단계를 이 잡으로 옮겼다. 준비 단계(브라우저·한글 글꼴)는 두 잡이 같다.
+  screen-map-c:
+    name: 화면 시험 — 지도 판 흐름·날아가며 보기·꼬리표 판
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    needs: [screen-changes]
+    if: ${{ !cancelled() && needs.screen-changes.result == 'success' && needs.screen-changes.outputs.changed == 'true' && (needs.screen-changes.outputs.jobs == 'all' || contains(format(',{0},', needs.screen-changes.outputs.jobs), ',screen-map-c,')) }}
+    concurrency:
+      group: ${{ format('preview-check-{0}-{1}', github.run_id, (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.main_alert == 'run' || inputs.main_alert == 'fail'))) && 'pair-11' || 'screen-map-c') }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ms-playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+      - name: 브라우저 준비(Playwright Chromium, 캐시)
+        id: browser
+        timeout-minutes: 8
+        if: needs.screen-changes.outputs.changed == 'true'
+        run: |
+          # 모듈은 항상 설치한다(캐시는 브라우저 바이너리에만 걸린다). 캐시가 있어도 모듈이 없으면 실행이 안 된다.
+          npm ci --prefer-offline --no-audit --no-fund --fetch-timeout=60000
+          if ls "$HOME/.cache/ms-playwright" 2>/dev/null | grep -q chromium; then
+            echo "캐시된 Chromium 사용"
+          else
+            npx playwright install --with-deps chromium
+          fi
+          node -e "import('playwright-core').then(()=>console.log('playwright-core 확인')).catch(e=>{console.error(e.message);process.exit(1)})"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.fonts
+          key: fonts-noto-cjk-${{ runner.os }}-1
+      # 이슈 947: apt-get이 가끔 10분 넘게 멈춘다(실측 — 지도 도구 줄 잡 10분 단계 초과). 매번 apt로 받지 않고
+      # 글꼴 파일(~/.fonts)을 캐시에 두고, 캐시가 있으면 fc-cache만 한다. 없을 때만 설치해 캐시에 쌓는다.
+      - name: 한글 글꼴 준비(캐시, 없으면 설치)
+        if: needs.screen-changes.outputs.changed == 'true'
+        timeout-minutes: 10
+        run: |
+          start=$(date +%s)
+          # 두 갈래만 둔다(실행기마다 글꼴 구성이 달라 fc-list로 판단하면 캐시를 채울 기회를 놓친다 — 실측).
+          # APT mirror delays must not prevent the same Noto CJK font from being installed.
+          # Pin the upstream font revision; the APT path below remains as fallback.
+          # Upstream pinned revision: SHA-256 checked for both cached and downloaded copies.
+          noto_font="$HOME/.fonts/NotoSansCJK-Regular.ttc"
+          noto_sha256="b76b0433203017ca80401b2ee0dd69350349871c4b19d504c34dbdd80541690a"
+          if [ -f "$noto_font" ] && ! echo "$noto_sha256  $noto_font" | sha256sum --check --status; then
+            rm -f "$noto_font"
+          fi
+          if [ ! -f "$noto_font" ]; then
+            mkdir -p "$HOME/.fonts"
+            if curl -fLsS --retry 2 --connect-timeout 10 --max-time 90 "https://raw.githubusercontent.com/notofonts/noto-cjk/f8d157532fbfaeda587e826d4cd5b21a49186f7c/Sans/OTC/NotoSansCJK-Regular.ttc" -o "$noto_font"; then
+              if ! echo "$noto_sha256  $noto_font" | sha256sum --check --status; then
+                echo "Noto CJK checksum mismatch; falling back to APT"
+                rm -f "$noto_font"
+              fi
+            else
+              rm -f "$noto_font"
+            fi
+          fi
+          if [ -f "$HOME/.fonts/NotoSansCJK-Regular.ttc" ]; then
+            echo "캐시된 한글 글꼴 사용($(ls "$HOME/.fonts" | wc -l)개 파일)"
+          else
+            echo "캐시된 한글 글꼴 없음 — fonts-noto-cjk 설치해 ~/.fonts에 쌓는다"
+            sudo apt-get update -qq || true
+            ok=0
+            for i in 1 2 3; do
+              if sudo timeout 150 apt-get install -y -qq --no-install-recommends fonts-noto-cjk; then ok=1; break; fi
+              echo "apt-get install $i번째 시도 실패/멈춤 — 다시 시도"
+              sleep 5
+            done
+            [ $ok -eq 1 ] || { echo "fonts-noto-cjk 설치 실패"; exit 1; }
+            mkdir -p "$HOME/.fonts"
+            sudo cp /usr/share/fonts/opentype/noto/*.tt* "$HOME/.fonts/" 2>/dev/null || sudo find /usr/share/fonts -name 'Noto*CJK*.ttc' -exec cp {} "$HOME/.fonts/" \; 2>/dev/null || true
+            echo "쌓은 글꼴 파일 $(ls "$HOME/.fonts" | wc -l)개"
+          fi
+          fc-cache -f >/dev/null 2>&1 || true
+          echo "한글 글꼴 $(fc-list :lang=ko | wc -l)개 · 대표 $(fc-match 'sans-serif:lang=ko' | head -1)"
+          echo "한글 글꼴 준비 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
       # 지도 판 흐름(설정·저장 복원·두 보기·누르기·유휴 0)은 지도 대비 잡에서 여기로 옮겼다(지도 잡 시간 단축).
       # 브라우저 준비·한글 글꼴은 같은 잡의 앞 단계에서 이미 끝난 것을 쓴다.
       - name: 지도 판 흐름 시험(건너뜀=실패)
@@ -4033,7 +4128,7 @@ jobs:
     runs-on: ubuntu-latest
     # GitHub이 병합을 막는 초안에서는 건너뛴다. 검토 준비가 되면 같은 필수 검사 이름으로 새 판정을 낸다.
     if: ${{ !cancelled() && github.event.action != 'closed' && (github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || (!github.event.pull_request.draft && github.event.action != 'converted_to_draft')) }}
-    needs: [screen-changes, screen-board, screen-board-b, screen-board-c, screen-home, screen-home-followup, screen-home-detail, screen-book, screen-book-b, screen-reload, screen-reload-b, screen-moments, screen-shell, screen-shell-b, screen-assist, screen-shell-extra, screen-shell-extra-b, screen-map-a, screen-shelf, screen-map-b, screen-book-screen, screen-common-a, screen-common-b, screen-common-c, screen-common-d, screen-common-e, deploy]
+    needs: [screen-changes, screen-board, screen-board-b, screen-board-c, screen-home, screen-home-followup, screen-home-detail, screen-book, screen-book-b, screen-reload, screen-reload-b, screen-moments, screen-shell, screen-shell-b, screen-assist, screen-shell-extra, screen-shell-extra-b, screen-map-a, screen-shelf, screen-map-b, screen-map-c, screen-book-screen, screen-common-a, screen-common-b, screen-common-c, screen-common-d, screen-common-e, deploy]
     steps:
       # The aggregator must read the same merge revision that scheduled its needs.
       - uses: actions/checkout@v4
