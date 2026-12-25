@@ -23,6 +23,13 @@ export const STAGES=['index','statue','wall'];
 const LEAFS=['book','shelf','lp'];
 // 보기 겉모양은 /v5/ 것에 회전 카드(정면 재생) 규칙을 한 장 더 얹는다.
 export const look=await sheet('/v5/limone/shape.css','/v5/limone/mind.css','/v5/limone/clean-shape.css','/v5/limone/shelf.css','/v51/limone/views51.css'),motion=await sheet('/v5/limone/motion.css','/v51/limone/index51.css','/v51/limone/board51.css','/v51/limone/calendar51.css','/v51/limone/books51.css','/v51/limone/lp51.css','/v51/limone/daynotes51.css','/v51/limone/statue51.css','/v51/limone/wall51.css','/v51/limone/astratree51.css');
+// 폭 761px 이상에서는 확정 디자인 v7.12 의 겉모양을 그대로 읽는다. 760px 이하는 위의 것 그대로다. 디자인과 맞춘 모양만 PC 에 적는다.
+const PC=new Set(['love','bloom','vine','statue','calendar','lp','index','book','shelf','board','list','wall']),WIDE=matchMedia('(min-width:761px) and (min-height:551px)');let pc=null,lpBig=null,room=null,pcViews={},getting=null;
+const fetchPc=()=>getting??=Promise.all([sheet(...['shape','motion','mind','clean','shelf'].map(k=>'/v51/limone/pc-'+k+'.css'),'/v51/limone/pc51.css'),sheet('/v51/limone/pc-lpbig.css'),sheet('/v51/limone/pc-shelfroom.css'),import('./views/pc/index.js')]).then(([a,b,c,d])=>{pc=a;lpBig=b;room=c;pcViews=d});
+if(WIDE.matches)await fetchPc();
+WIDE.addEventListener('change',()=>{if(WIDE.matches)void fetchPc().then(()=>TreePage.repaint())});      // 좁아질 때는 트리 화면이 스스로 다시 그린다(tree.js 의 TreeWide.watch). 여기서 한 번 더 그리면 막 옮겨 놓은 쓰던 메모가 지워진다
+export const pcOn=id=>!!pc&&WIDE.matches&&PC.has(id),viewOf=id=>pcOn(id)&&pcViews[id]||views[id],sheetsOf=id=>id==='shelf'?[look,motion,room]:[pc];      // 컴퓨터 화면에만 따로 있는 보기는 views/pc 에 있다
+function wear(root,id,mode){const to=!pcOn(id)?[look,motion]:id==='lp'&&mode==='full'?[look,motion,lpBig]:sheetsOf(id),mine=[look,motion,pc,lpBig,room],on=root.adoptedStyleSheets,now=on.filter(s=>mine.includes(s));if(now.length===to.length&&to.every(s=>now.includes(s)))return;root.adoptedStyleSheets=[...to,...on.filter(s=>!mine.includes(s))]}
 const bags=new Map();       // 트리마다 하나: 확대한 자리, 나무의 빛깔처럼 보는 동안 남는 것
 function stage(host){
  if(host.lime?.box.parentNode===host)return host.lime;
@@ -36,25 +43,29 @@ function stage(host){
  return host.lime=me
 }
 for(const [id,name] of Object.entries(NAMES))SHAPES[id]={name,stage:STAGES.includes(id),draw(host,tree,o){
- const at=stage(host);at.box.classList.toggle('clean',typeof Clean!=='undefined'&&Clean.on());if(at.held){at.late=true;return}
+ const at=stage(host);wear(at.box.shadowRoot,id,o.mode);at.box.classList.toggle('clean',typeof Clean!=='undefined'&&Clean.on());if(at.held){at.late=true;return}
  // 다른 모양으로 가거나 화면을 떠나면 펼친 책 · 재생기 자리 · 글쇠를 거둔다.
- const el=at.el; if(at.kind!==id){at.kind=id;el._wall?.stop?.();el._wall=null;el.front?.drop?.();el.front=null;el.cast=null;el.leave?.();el.leave=el.nook=el.esc=el.lit=el.onkeydown=null}
+ const el=at.el,kind=id+(pcOn(id)?' pc':''); if(at.kind!==kind){at.kind=kind;el._wall?.stop?.();el._wall=null;el.front?.drop?.();el.front=null;el.cast=null;el.leave?.();el.leave=el.nook=el.esc=el.lit=el.onkeydown=null}
  if(!at.gone){at.gone=new ResizeObserver(()=>{if(!el.clientWidth)el.leave?.()});at.gone.observe(el)}
  // 정면에서 트는 보기도 보통 때는 그림만 그린다. [전체 보기] 일 때만 재생기가 정면에 앉는다.
- if(STAGES.includes(id)){at.was=id;at.el.classList.remove('calm');views[id](at.el,{...tree,characterId:tree.who},{...o,cast:o.mode==='full'});o.onSeat?.();return}
+ if(STAGES.includes(id)){at.was=id;at.el.classList.remove('calm');viewOf(id)(at.el,{...tree,characterId:tree.who},{...o,cast:o.mode==='full'});o.onSeat?.();return}
  if(at.el.front){at.el.front.drop?.();at.el.front=at.el.cast=null}
  const {from}=Grove.at(host,tree,o),key=tree.key||tree.title;
  if(!bags.has(key))bags.set(key,{});
  const bag=Object.assign(bags.get(key),{variety:undefined,fold:undefined,pins:undefined},tree.looks,tree,{characterId:tree.who,round:{big:tree.big}});
  const was=[id,key,from,tree.items.length,o.mode].join(' ');
+ if(id==='book'&&!at.was.startsWith([id,key].join(' ')+' '))bag.opened=false;      // 그림책에 들어올 때마다 표지부터
  at.el._ro?.disconnect();
  const pages=Grove.turn(host);if(LEAFS.includes(id))pages.hidden=true;at.pages.replaceWith(pages);at.pages=pages;host.classList.toggle('paged',!pages.hidden);
- views[id](at.el,bag,{...o,from,hold:at.hold});
+ viewOf(id)(at.el,bag,{...o,from,hold:at.hold});
  Pins.draw(host,id,tree);
  if(at.was===was)at.el.classList.add('calm');
  at.was=was
 }};
 registerPath();      // #3063 M4b: 감정이 변해 가는 길(/v5/ 의 길을 덮는다)
+{const road=SHAPES.path,small=road.draw;road.draw=(host,tree,o)=>(pc&&WIDE.matches?pcViews.path:small)(host,tree,o)}      // #3213: 넓은 화면의 감정길은 views/pc/path.js
+// 전체 보기의 꾸미기(dress.js): 그릴 때마다 지금 모양을 알려 준다. 꾸밀 수 없는 모양이면 단추가 숨는다.
+if(typeof Dress==='object')for(const [id,s] of Object.entries(SHAPES))if(s){const plain=s.draw;s.draw=(host,tree,o)=>{plain(host,tree,o);Dress.seat(host,id,o.mode,tree,o.onLook)}}
 // [모양 바꾸기] 차례: 디자인 v6.17 처럼 벚꽃 나무 · 별밤을 맨 앞에. 새 트리의 기본 모양은 그대로다(shapeOf 기본값 love).
 {const first=['blossom','starry'],all=Object.entries(SHAPES);for(const [k] of all)delete SHAPES[k];for(const [k,v] of [...all.filter(([k])=>first.includes(k)),...all.filter(([k])=>!first.includes(k))])SHAPES[k]=v}
 TreePage.repaint();

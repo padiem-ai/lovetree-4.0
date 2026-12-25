@@ -229,7 +229,7 @@ const TreePage=(()=>{
    if(!popBox||popped===v&&popBox.hidden===!v)return;
    popped=v;popBox.hidden=!v;document.documentElement.classList.toggle('popOn',v);
    if(v){const m=now();hush=false;popBox.classList.toggle('tik',TikTok51.is(m));popBox.querySelector('.bpBox').classList.toggle('tall',!!m?.vertical);popBox.querySelector('.bpWords b').textContent=m?(m.note||m.videoTitle||''):'';popBox.querySelector('.bpWords small').textContent=m?(at+1)+' / '+tree.moments.length:''}
-   else if(user&&tree){screen.drop();if(cast()||Detail.open)setTimeout(glide,0)}      // 사람이 닫으면 모양만 남는다(저절로 재생 없음). 회전 카드처럼 모양 안에서 도는 것과 전체 지도(#3063 M4a-2)만 다시 소리 없이 돈다
+   else if(user&&tree){screen.drop();if(cast()||Detail.open&&!Detail.wide)setTimeout(glide,0)}      // 사람이 닫으면 모양만 남는다(저절로 재생 없음). 회전 카드처럼 모양 안에서 도는 것과 전체 지도(#3063 M4a-2)만 다시 소리 없이 돈다
    else{screen.pause()}
    if(tree)paint()
  }
@@ -248,13 +248,13 @@ const TreePage=(()=>{
  const popWanted=()=>!!tree&&(tight()||!cast()&&!nook()&&($('treePage').classList.contains('bigStage')||Detail.open));
  // 재생기가 앉을 자리: 가운데 작은 창 → 회전 카드 안 → 전체 지도의 작은 칸(#3063 M4a-2) → 왼쪽 칸
  const seat=()=>{const to=(popped&&popBox?popBox.querySelector('.bpSlot'):null)||cast()?.slot||(Detail.open?Detail.slot():null)||nook()||$('seeSlot');if(screen.slot===to)return false;screen.move(to);return true};
- // [전체 보기] 에 들어가면 회전 카드 안에서 지금 순간이 소리 없이 돈다. 기억조각상은 누를 때만, 움직임 줄이기 · 데이터 절약에서는 저절로 틀지 않는다.
+ // [전체 보기] 에 들어가면 회전 카드 안에서 지금 순간이 소리 없이 돈다. 영상 벽은 움직임 줄이기 · 데이터 절약에서는 저절로 틀지 않는다. 기억조각상은 여기서 틀지 않는다: 폭 760px 이하에서는 누를 때만 틀고, 컴퓨터 화면에서는 제 보기(views/statue.js)가 TreePage.play(순간, true) 로 소리 없이 튼다(그림책의 전체 보기도 같다: views/pc/book.js).
  const autoOff=()=>{try{return (typeof reduced==='function'&&reduced())||!!navigator.connection?.saveData||matchMedia('(prefers-reduced-data: reduce)').matches}catch{return false}};
  function glide(){if(!tree||popped||now().out||tight())return;if(skin()==='statue'||(skin()==='wall'&&autoOff()))return;hush=true;loud=false;pick(at,true,true)}
   // #3063 M4a-2: 마인드맵의 가운데 하트를 누르면 화면 가득한 전체 지도(detail.js). 지금 순간이 지도 옆 작은 칸에서 소리 없이 돌고, 닫으면 왼쪽 칸에서 같은 자리부터 이어 돈다.
   const mapped=()=>!!tree&&skin()==='mind'&&!cleanOn();
   function full(v){
-    if(v){if(Detail.open||!mapped())return;history.pushState({inside:true,map:true},'',location.pathname+location.search);Detail.show(true);hush=true;loud=false;paint();if(!screen.on&&!now().out&&!tight())pick(at,true,true)}
+    if(v){if(Detail.open||!mapped())return;history.pushState({inside:true,map:true},'',location.pathname+location.search);Detail.show(true);if(Detail.wide){if(!popped)screen.pause();paint();return}hush=true;loud=false;paint();if(!screen.on&&!now().out&&!tight())pick(at,true,true)}
     else if(history.state?.map)history.back();else{Detail.show(false);paint()}
   }
  // 모양이 화면 가득한 [전체 보기]. 영상 칸은 숨고 💬 ✎ 로 댓글 · 메모 칸만 연다(#2955 의 '넓게 보기' 클래스 wide 와 겹치지 않게 bigStage 라 부른다).
@@ -718,14 +718,14 @@ const TreePage=(()=>{
    $('seeSays').textContent=live&&!tree.mix?LT.talks(Store.total(tree)):'';
    $('segTrack').dataset.k='';if(!screen.on)drawSeg(0,0);
    TalkWide.draw(tree);drawStrip();drawSide();if(typeof Safe==='object'){Safe.tree(tree);Safe.moment(tree,m)}
-   if(!Memo.carrying)Detail.draw(tree,at,{pick:choose,order:orderWay(),cut:null,memo:false,full,shape:()=>menu(),step:turnBy,seat(){if(popped||!tree)return;const k=screen.on?{t:screen.time,id:screen.clip?.id}:null;if(seat()&&k)roll(k)}});      // #3063 M4a-2: 전체 지도
+   if(!Memo.carrying)Detail.draw(tree,at,{pick:choose,order:orderWay(),...(Detail.wide&&ownTree()?{cut(i){pick(i,false);void cutMoment()},memo:true,feel}:{cut:null,memo:false}),route:()=>Order51.sort(tree,route()),whole:big&&mapped(),full,shape:()=>menu(),step:turnBy,seat(){if(popped||!tree)return;const k=screen.on?{t:screen.time,id:screen.clip?.id}:null;if(seat()&&k)roll(k)}});      // #3063 M4a-2: 전체 지도
     scenes();
     const keepT=screen.on?{t:screen.time,id:screen.clip?.id}:null;painting=true;shape();painting=false;
    if(seat()&&on&&!rolls)roll(keepT);
    restill();Order51.paint(tree,m,tried);warmSoon()
  }
- // 공용 asTree 는 감정(shape)을 넘기지 않는다 — 5.1 의 보드(감정 거르기)와 길에만 붙인다(마인드맵은 감정을 받으면 가지 배치가 달라지므로 지금 그대로 둔다).
- const withFeel=t=>{if(['board','path'].includes(skin()))t.items.forEach((x,i)=>{x.shape=tree.moments[i]?.shape||''});return t};
+ // 공용 asTree 는 감정(shape)을 넘기지 않는다 — 컴퓨터 화면(폭 761px 이상이고 높이 551px 이상: views/common.js 의 wide 와 같다)에서는 모든 모양에 붙이고(디자인 v7.12), 그 밖(폭 760px 이하 · 눕힌 휴대폰)에서는 전처럼 보드와 길에만 붙인다.
+ const withFeel=t=>{if(Detail.wide||['board','path'].includes(skin()))t.items.forEach((x,i)=>{x.shape=tree.moments[i]?.shape||''});return t};
  function shape(){
    if(!Memo.carrying)drawShape($('treeShape'),withFeel(asTree({...tree,skin:displaySkin()})),{...ways(big?'full':'small'),seat(){if(painting||!tree)return;const k=screen.on?{t:screen.time,id:screen.clip?.id}:null;if(seat())roll(k)}});
    Memo.tray(tree);NoteWide.tray();paintOrder(now(),tree.moments.length)
@@ -1192,6 +1192,7 @@ function commentHeadFor(r){
  }
  function toggleBig(){
    if(big){if(history.state?.big)history.back();else{setBig(false);paint()}return}
+   if(Detail.wide&&mapped()&&!Detail.open){history.pushState({inside:true,big:true,map:true},'',location.pathname+location.search);setBig(true);Detail.show(true);paint();return}      // 폭 761px 이상: 마인드맵의 [전체 보기]는 바로 큰 지도다(디자인 v7.12). 기록에는 전체 보기(big)로도 남아, 폭 760px 이하와 새로 고침에서는 전과 같다
    history.pushState({inside:true,big:true},'',location.pathname+location.search);setBig(true);paint()
  }
  function choose(i){if(!Memo.carrying){if(hush&&!screen.on)hush=false;pick(i)}}
@@ -1438,7 +1439,7 @@ function commentHeadFor(r){
  },700);
  // 열린 트리를 화면과 기억에서 비운다.
  function wipe(){NoteWide.drop();TalkWide.drop();others.clear();rowsAt='';moreRun++;moreBusy=moreBad=false;tried=false;span='cut';bound=0;TreeWide.drop();Order51.shut();stillGo?.remove();Detail.drop();endScene();flush();Memo.shut();src='';tree=null;rows=[];wants=false;side='';talkFocus='';talkFocused='';talkFocusScrolled=false;replyOpen.clear();if(popped){popped=false;popBox.hidden=true;document.documentElement.classList.remove('popOn')}loud=false;$('treePage').classList.remove('held','bigStage','wTalk','wMemo');setBig(false);toggleAt(false);exitFs();clearTimeout(jump);clearTimeout(heat);makePlayer.cool();screen.drop();Band.clear();$('momentMenu').hidden=true;$('shapeMenu').hidden=true;filmOn=false;$('film').hidden=true}
- return {open,refresh,can,change,look,feel,twinkle,play:key=>{const i=index(key);if(i>=0)pick(i)},repaint:()=>{if(tree)paint()},
+ return {open,refresh,can,change,look,feel,twinkle,play:(key,quiet=false)=>{const i=index(key);if(i<0)return;if(quiet){hush=true;loud=false;jumped=0}pick(i,true,quiet)},get quiet(){return !!tree&&screen.on&&still()},repaint:()=>{if(tree)paint()},      // play 의 quiet: 저절로 시작하는 재생 — 앞서 소리를 켰어도 소리 없이, 가운데 창을 띄우지 않고 그 자리에서 튼다. quiet: 지금 소리 없이 도는 중인가(모양 안의 소리 단추가 읽는다)
    rest:()=>screen.pause(),resume(){if(screen.on)screen.resume();return screen.on},show:key=>{const i=index(key);if(i>=0){pick(i,false);rest()}},get tried(){return tried},
    drop(){++turn;hold('');wipe()},
    escape(){if(popped)popUp(false,true);else if(!$('momentMenu').hidden)$('momentMenu').hidden=true;else if(!$('shapeMenu').hidden)fold();else if(Detail.open)full(false);else if(!atBox.hidden)toggleAt(false);else if(fs)toggleFs();else if(cast()?.grown)cast().grow(false);else if($('treeShape').lime?.box.isConnected&&$('treeShape').lime.el.esc?.());else if(big)toggleBig()},

@@ -83,13 +83,17 @@ test('#3063 M4b /v51/ 보드 · 달력 · 길(1366): 도구 · 끌어 차례 바
   await tool('feel').click(); await shape.locator('.fit [data-feel="0"]').click();
   assert.equal(await shape.locator('.card.filteredOut').count(), 5, '설렘이 아닌 카드 다섯이 흐려진다');
   await shape.locator('.fit [data-feel="-1"]').click(); await tool('feel').click();
-  // 카드의 번호를 다른 카드의 번호에 놓으면 차례가 바뀐다 → 알림의 되돌리기
+  // 넓은 화면: 사진을 끌면 자리만 바뀌고, 차례는 [자리대로 차례]로 바뀐다 → 알림의 되돌리기
   const nums = shape.locator('.card[data-key] .node u');
   const hidden4b = () => shape.locator('.pinboard').evaluate((b) => [...b.querySelectorAll('.card[data-key] .node u')].filter((u) => { const r = u.getBoundingClientRect(); return b.getRootNode().elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) !== u; }).length);
   assert.equal(await hidden4b(), 0, '번호(차례 손잡이)가 다른 카드에 가려지지 않는다');
   await drag4b(dev, await mid4b(nums.nth(0)), await mid4b(nums.nth(3)));
-  assert.equal(await order4b(dev), 'M4M2M3M1M5M6', '1번과 4번이 바뀐다');
-  await until4b(() => serverOrder4b(server, key), (v) => v === 'M4M2M3M1M5M6', '서버 차례');
+  assert.equal(await order4b(dev), 'M1M2M3M4M5M6', '다른 사진의 번호 위에 놓아도 차례는 그대로다');
+  await until4b(() => saved4b(dev, key), (v) => !!v.looks?.board?.spots?.['m4b-moment-0001'], '놓은 자리가 남는다');
+  await tool('order').click();
+  // 1번 사진은 4번 사진의 번호 위, 곧 아랫줄 맨 왼쪽에 놓였다(4번보다 4px 쯤 왼쪽). 왼쪽 위에서 오른쪽 아래로 읽으면 윗줄 2 · 3, 아랫줄 1 · 4 · 5 · 6 이다.
+  assert.equal(await order4b(dev), 'M2M3M1M4M5M6', '놓은 자리대로 차례가 바뀐다');
+  await until4b(() => serverOrder4b(server, key), (v) => v === 'M2M3M1M4M5M6', '서버 차례');
   await undo4b(dev);
   assert.equal(await order4b(dev), 'M1M2M3M4M5M6', '되돌리기');
   await until4b(() => serverOrder4b(server, key), (v) => v === 'M1M2M3M4M5M6', '서버 차례 되돌림');
@@ -105,15 +109,15 @@ test('#3063 M4b /v51/ 보드 · 달력 · 길(1366): 도구 · 끌어 차례 바
   // 달력: 달 칸 · 날 정하기 → D+n → 바꾸기 → 지우기 · 다시 붙이기
   await clean4b(dev, '1366 달력(전체 보기)');
   assert.deepEqual([await shape.locator('.cd.has').count(), await shape.locator('.cmNav b').textContent()], [6, '2026.12'], '담은 날 여섯 칸');
-  assert.equal(await shape.locator('.leafday.top .calWhen').count(), 0, '날을 정하기 전에는 세지 않는다');
+  assert.equal(await shape.locator('.leafday.top .calHead').textContent(), await p.evaluate(() => T('calSince', 4)), '날을 정하기 전에는 처음 담은 날(12월 2일)부터 센다');
   await shape.locator('.setLove').click(); await shape.locator('.loveIn').fill('2026-12-02');
   await shape.locator('strong.dday, button.dday').waitFor({ timeout: 4000 });
-  assert.equal(await shape.locator('.leafday.top .calWhen').textContent(), 'D+4', '12월 2일이 D+1 → 12월 5일은 D+4');
-  assert.equal(await shape.locator('.cd.love em').textContent(), '그날');
+  assert.equal(await shape.locator('.leafday.top .calHead').textContent(), await p.evaluate(() => T('calSince', 4)), '12월 2일이 첫날 → 12월 5일은 4일째');
+  assert.deepEqual(await shape.locator('.cd.love em').evaluate((e) => [e.textContent, e.getAttribute('aria-label')]), ['♥', '그날']);
   await until4b(() => saved4b(dev, key), (v) => v.anniversaryDate === '2026-12-02', '날은 이미 있는 기념일 칸에 남는다');
   await shape.locator('.dday').click(); await clean4b(dev, '1366 달력 날 메뉴');
   await shape.locator('[data-love=fix]').click(); await shape.locator('.loveIn').fill('2026-12-01');
-  await p.waitForFunction(() => document.querySelector('#treeShape .limeBox').shadowRoot.querySelector('.leafday.top .calWhen')?.textContent === 'D+5', null, { timeout: 4000 });
+  await p.waitForFunction(() => document.querySelector('#treeShape .limeBox').shadowRoot.querySelector('.leafday.top .calHead')?.textContent === T('calSince', 5), null, { timeout: 4000 });
   await shape.locator('.dday').click(); await shape.locator('[data-love=off]').click(); await shape.locator('.setLove').waitFor({ timeout: 4000 });
   ex = await until4b(() => saved4b(dev, key), (v) => v.anniversaryDate === null, '지우면 비운다');
   assert.ok(!('loveDay' in ex.looks), '날을 looks 에 또 적지 않는다');
@@ -225,9 +229,13 @@ test('#3063 M4b /v51/ 비공개: 메모를 공개하지 않은 트리를 남·�
     // #3063 남의 트리에서도 해 본다: 보드 도구는 보이지만, 날 정하기 · 느낌 고르기 · 메모 쓰기는 주인만이다.
     assert.deepEqual([seen.board.tools > 0, seen.board.own, seen.calendar.own, seen.path.own], [true, 0, 0, 0], who + ': 보드 도구는 있고 주인만의 칸은 없다');
     assert.deepEqual([seen.board.bg, seen.board.ties], ['rgb(216, 232, 246)', 1], who + ': 바탕과 실은 보인다(까닭만 없음)');
-    assert.match(seen.calendar.dday, /^D\+\d+$/); assert.equal(seen.path.walk, '이 길 따라 걷기');
-    await v.p.locator('.roadWalk').click(); await v.p.waitForTimeout(150);
-    assert.deepEqual([await v.p.evaluate(() => TreePage.at), await v.p.locator('.roadWalk').textContent()], [0, '이어 걷기'], who + ': 따라 걷기');
+    assert.match(seen.calendar.dday, v.p.viewportSize().width > 760 ? /사랑에 빠진 지 \d+일/ : /^D\+\d+$/); if (v.p.viewportSize().width > 760) {      // #3213 컴퓨터 화면: [감정길 걷기] 하나. 전체 보기로 커져 걷고, 어디까지 걸었는지 이 기기에만 남는다
+      await v.p.locator('.roadGo').click(); await v.p.waitForFunction(() => document.getElementById('treePage').classList.contains('bigStage') && !!document.querySelector('.roadPal'), null, { timeout: 6000 });
+      assert.deepEqual(await v.p.evaluate(() => [TreePage.playing, Object.values(JSON.parse(localStorage.getItem('lt72.walks') || '{}'))]), [false, [1]], who + ': 감정길 걷기'); await v.p.locator('.roadGo').click(); await v.p.locator('#seeBig').click(); await v.p.waitForTimeout(150);
+    } else {
+      assert.equal(seen.path.walk, '이 길 따라 걷기'); await v.p.locator('.roadWalk').click(); await v.p.waitForTimeout(150);
+      assert.deepEqual([await v.p.evaluate(() => TreePage.at), await v.p.locator('.roadWalk').textContent()], [0, '이어 걷기'], who + ': 따라 걷기');
+    }
     // 해 보기: 나만 보이고 저장되지 않는다고 적혀 있고, 저장 요청이 없으며, 도구를 하나씩 열어도 주인이 가린 것이 드러나지 않고, 다시 열면 원래대로다.
     const wrote = [], shape = v.p.locator('#treeShape'), all = () => v.p.evaluate(() => { const text = (r) => r.innerHTML + [...r.querySelectorAll('textarea,input')].map((e) => e.value).join(' ') + [...r.querySelectorAll('*')].map((e) => e.shadowRoot ? text(e.shadowRoot) : '').join(''); return text(document.body) + JSON.stringify(TreePage.tree); });
     v.p.on('request', (r) => { if (!['GET', 'HEAD'].includes(r.method()) && new URL(r.url()).origin === server.origin) wrote.push(r.method() + ' ' + new URL(r.url()).pathname); });
@@ -896,14 +904,14 @@ test('#3063 제재 거절: 다섯 제재 안내 한 번·쓰던 댓글 유지·�
 
 test('#3063 v51 배치 12: 회전 카드의 제목이 잘리지 않고 넘기는 단추가 카드 안에 다 보인다', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
   const { server, browser } = await layBrowser(t);
-  const dev = await langPage(browser, server.origin, 'ko'), { p } = dev, key = await layTree(p, 'index');
+  const dev = await langPage(browser, server.origin, 'ko'), { p } = dev, key = await layTree(p, 'index');      // 넓은 화면의 제목은 확정 디자인대로 한 줄이다
   for (const [w, h] of [[360, 640], [390, 844], [768, 1024], [1366, 768]]) {
     await p.setViewportSize({ width: w, height: h });
     await layOpen(dev, key);
     await p.waitForFunction(() => document.getElementById('treeShape').lime?.el.querySelector('.index .page.front b'), null, { timeout: 10000 });
     const bad = await p.evaluate(() => {
       const el = document.getElementById('treeShape').lime.el, bad = [], canvas = el.querySelector('.canvas').getBoundingClientRect();
-      for (const b of el.querySelectorAll('.words b')) if (b.scrollHeight > b.clientHeight + 2) bad.push('제목 ' + b.scrollHeight + '>' + b.clientHeight);
+      if (innerWidth <= 760) for (const b of el.querySelectorAll('.words b')) if (b.scrollHeight > b.clientHeight + 2) bad.push('제목 ' + b.scrollHeight + '>' + b.clientHeight);
       const title = el.querySelector('.page.front b').getBoundingClientRect();
       for (const b of el.querySelectorAll('.turns button')) { const r = b.getBoundingClientRect(); if (r.bottom > canvas.bottom + 0.5 || r.right > canvas.right + 0.5) bad.push('단추 밖'); if (r.left < title.right && r.top < title.bottom && r.bottom > title.top) bad.push('단추가 제목을 덮음'); }
       return bad;
@@ -915,7 +923,7 @@ test('#3063 v51 배치 12: 회전 카드의 제목이 잘리지 않고 넘기는
 
 test('#3063 v51 배치 14: 전체 지도 카드의 제목이 잘리지 않는다', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
   const { server, browser } = await layBrowser(t);
-  for (const lang of ['ko']) {
+  for (const lang of ['ko']) {      // 넓은 화면의 카드 제목은 확정 디자인대로 두 줄이고, 누르면 큰 창에 다 나온다
     const dev = await langPage(browser, server.origin, lang), { p } = dev;
     await layOpen(dev, await layTree(p), lang);
     await p.evaluate(() => document.getElementById('treeShape').lime.el.querySelector('.heart,.core,[data-full]').click());
@@ -924,7 +932,7 @@ test('#3063 v51 배치 14: 전체 지도 카드의 제목이 잘리지 않는다
       await laySize(p, w, h);
       await p.locator('.mapKinds [data-kind=' + kind + ']').click();
       await p.waitForTimeout(150);
-      assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('.dc .wd b')].filter((b) => b.getClientRects().length && b.getBoundingClientRect().left < innerWidth && b.scrollHeight > b.clientHeight + 2).map((b) => b.textContent + ' ' + b.scrollHeight + '>' + b.clientHeight)), [], lang + ' ' + w + ' ' + kind);
+      assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('.dc .wd b')].filter((b) => innerWidth <= 760 && b.getClientRects().length && b.getBoundingClientRect().left < innerWidth && b.scrollHeight > b.clientHeight + 2).map((b) => b.textContent + ' ' + b.scrollHeight + '>' + b.clientHeight)), [], lang + ' ' + w + ' ' + kind);
     }
     assert.deepEqual(dev.errors, []);
     await dev.ctx.close();
