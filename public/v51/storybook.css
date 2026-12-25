@@ -34,7 +34,7 @@
    우리가 더한 것: 보이지 않는 누름 칸(::after), 긴 글이 넘치면 굴리기, 멈춤 단추, 알리는 말 자리, 재생기의 네 귀퉁이를 자르지 않는 것 */
 #storyRead{--paper:#fbf6ec;--word:#211d16;--dim:#746b5a;position:fixed;inset:0;width:100vw;max-width:none;height:100dvh;max-height:none;margin:0;padding:0;border-radius:0;display:flex;flex-direction:column;align-items:stretch;gap:0;overflow:hidden;background:var(--paper);color:var(--word);text-align:left;letter-spacing:-.045em;color-scheme:light;--ink:#211d16;--soft:#645c4c;--line:#211d1626;--surface:#211d160d;--hush:#211d160f;--hush2:#211d161c;--warn:#a3203a;--rule:#211d1626}
 #storyRead:not([open]){display:none}
-#storyRead :focus-visible{outline:3px solid #211d16;outline-offset:2px}#storyRead h2:focus-visible{outline:0}
+#storyRead :focus-visible{outline:3px solid #211d16;outline-offset:2px}#storyRead h2:focus-visible,#storyRead:not([data-keys]) :focus-visible:not(input,textarea,select){outline:0}
 #storyRead button{position:relative;border:0;cursor:pointer;color:inherit;letter-spacing:inherit}
 #storyRead header{flex:none;display:flex;align-items:center;gap:0;width:100%;height:62px;min-height:0;padding:0 22px 0 30px}
 #storyRead header h2{flex:0 1 auto;min-width:0;margin:0 auto 0 0;font-size:17px;font-weight:760;letter-spacing:-.045em;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
