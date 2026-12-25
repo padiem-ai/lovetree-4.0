@@ -1005,17 +1005,21 @@ test('#3115 판 기억: 고른 적 없으면 4.1·4.1/5/5.1 각각 고르면 기
     await Promise.all([p.waitForURL((u) => u.pathname.startsWith(path), { timeout: 20000 }), link.click()]);
   };
 
-  // 1) 고른 적 없음: 첫 주소 '/'는 지금처럼 4.1. 다른 판으로 넘기지 않는다.
+  // 1) 고른 적 없음: 첫 주소 '/'는 5.1 을 연다(#3115). 고른 것으로 기억하지는 않고, 한국어가 아니면 4.1 그대로다.
   const a = await newPage();
   await rootRoute(a.ctx, a.hits);
   await a.p.goto(server.origin + '/?lang=ko', { waitUntil: 'load' });
-  await ready41(a.p);
-  assert.equal(new URL(a.p.url()).pathname, '/', '고른 적 없으면 루트에 4.1 이 열린다');
+  await a.p.waitForURL((u) => u.pathname === '/v51/', { timeout: 15000 });
+  await ready51(a.p);
   assert.equal(await a.p.evaluate(() => localStorage.getItem('lt72.ver')), null, '저장값이 없다');
   assert.deepEqual(a.hits.length, 1, '루트는 한 번만');
-  assert.deepEqual(a.docs, ['/?lang=ko'], '다른 판으로 넘기지 않는다');
+  assert.deepEqual(a.docs, ['/?lang=ko', '/v51/?lang=ko'], '루트 다음 바로 /v51/');
   await a.p.waitForTimeout(400);
-  assert.deepEqual(a.docs, ['/?lang=ko'], '핑퐁 없음');
+  assert.deepEqual(a.docs, ['/?lang=ko', '/v51/?lang=ko'], '핑퐁 없음');
+  a.docs.length = 0;
+  await a.p.goto(server.origin + '/?lang=en', { waitUntil: 'load' });
+  await ready41(a.p);
+  assert.deepEqual(a.docs, ['/?lang=en'], '한국어가 아니면 4.1 그대로');
   assert.deepEqual(cleanErrors(a), [], '고른 적 없음 오류 0 ' + JSON.stringify(a.bad));
   await a.ctx.close();
 

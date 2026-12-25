@@ -12,7 +12,7 @@
 
 | 주소 꼴 | 지금 어디로 가는지 | 보는 시험 |
 | --- | --- | --- |
-| `/` (운영 주소 루트) | 4.1 앱 문서(`/v41/` 문서에 `<base href="/v41/">`). 판을 고른 기억(`lt72.ver`)이 5·5.1 이고 해시가 없으며 검색 값이 `lang` 말고 없을 때만 그 판으로 바꾼다 | `tests/domain-routing.test.mjs` 의 `every root serves 4.1 without redirect; pages.dev root no longer shows 4.0`, `tests/links-41-to-51-3115.test.mjs` 의 `루트(/)는 4.1 문서를 열고, 판을 고른 기억이 있고 해시 없는 주소만 그 판으로 보낸다` |
+| `/` (운영 주소 루트) | 4.1 앱 문서(`/v41/` 문서에 `<base href="/v41/">`). 판을 고른 기억(`lt72.ver`)이 5·5.1 이고 해시가 없으며 검색 값이 `lang` 말고 없을 때만 그 판으로 바꾼다. 고른 판이 없으면 한국어를 쓰는 사람은 5.1, 그 밖은 4.1 이다(되돌리기: `functions/index.js` 의 `DEFAULT_EDITION` 을 `41` 로) | `tests/domain-routing.test.mjs` 의 `every root serves 4.1 without redirect; pages.dev root no longer shows 4.0`, `tests/links-41-to-51-3115.test.mjs` 의 `루트(/)는 4.1 문서를 열고, 판을 고른 기억이 있고 해시 없는 주소만 그 판으로 보낸다` |
 | `/v41/` | 4.1 앱 문서(개발 주소에는 `X-Robots-Tag: noindex`) | `tests/pages-search-preview.test.mjs` 의 `검색을 열기 전에는 개발·운영 주소 문서 모두 X-Robots-Tag noindex(#541)` |
 | `/#share/<공유 번호>/<보기>`, `/v41/#share/<공유 번호>/<보기>` | 4.1 안에서 그 보기를 연다(보기: `home`·`shelf`·`tree`·`book`·`board`·`network`·`map`, 모르면 `book`). 공유 링크의 기본 꼴 | `tests/v41-selection-location.test.mjs` 의 `owner routes keep view/tree/moment while public routes stay a separate scope`·`#map은 지도 별칭이다 — #network와 같은 화면을 가리킨다` |
 | `#share/<공유 번호>/<보기>?reel=1` | 4.1 의 릴 | `tests/pages-search-preview.test.mjs` 의 `#2251 릴 공유 주소(?reel=1)는 책 릴 주소로 302 를 보내고 봇 카드에도 릴 표시를 남긴다` |
