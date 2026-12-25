@@ -27,8 +27,8 @@ function follow(){
 }
 function still(){clearInterval(clock);clock=0;if(!me)return;me.walk=false;me.sc.lit(TreePage.at);me.sc.over();says()}
 function walk(){if(!me)return;me.walk=true;if(me.sc.ended)me.sc.go(0);clearInterval(clock);clock=setInterval(follow,200);me.o.onPick(0);says()}
-// 결과 한 줄은 그림 안에 같은 말이 없을 때만 적는다(디자인의 규칙 그대로). 세계 첫눈은 내 초가 그림에 글로 나오지 않아 늘 적는다. 닮은 러비도 겹친 수를 글로 읽을 수 있게 늘 적는다(#3260).
-const says=()=>{const r=$('treeOutcome').textContent;page.classList.toggle('told51',!!r&&!!me&&!['first','kin'].includes(me.id)&&me.sc.el.textContent.includes(r));$('sceneStart')?.toggleAttribute('hidden',!me||me.walk)};
+// 결과 한 줄은 그림 안에 같은 말이 없을 때만 적는다(디자인의 규칙 그대로). 세계 첫눈은 내 초가 그림에 글로 나오지 않아 늘 적는다.
+const says=()=>{const r=$('treeOutcome').textContent;page.classList.toggle('told51',!!r&&!!me&&me.id!=='first'&&me.sc.el.textContent.includes(r));$('sceneStart')?.toggleAttribute('hidden',!me||me.walk)};
 function draw(host,t,o){
  const tree=host===stage&&TreePage.tree?.play?TreePage.tree:null;if(!tree)return;
  const p=tree.play,id=Arcade.idOf(p),rows=rowsOf(tree),genre=p.genre||'',sign=[tree.key||tree.clientKey||tree.name,p.result,id,rows.length].join('|');

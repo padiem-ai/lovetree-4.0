@@ -206,7 +206,9 @@ test('#3213 취향 닮은 러비: 손님과 켜지 않은 사람에게는 한 �
   for (const [width, height] of [[390, 844], [768, 1024], [1366, 900]]) { await p.setViewportSize({ width, height }); await p.waitForTimeout(80); assert.deepEqual(await look(p), CLEAN, '목록 ' + width); }
   await board(p).locator('.lovees button').first().click();
   for (const line of ['나 0:20 · tester_b 0:20', '나 0:10 · tester_b 0:11', '나 0:30 · tester_b 0:32']) { await say(p, new RegExp(line)); await board(p).locator('.answers .main').click(); await p.waitForTimeout(60); }
-  await until(p, () => /\/result/.test(location.pathname)); await until(p, () => /닮은 러비와 3곳 겹쳤어/.test(document.body.innerText));
+  await until(p, () => /\/result/.test(location.pathname)); await until(p, () => document.getElementById('treePage').classList.contains('scened'));
+  // 끝 화면에 그 줄이 보이지 않는다
+  assert.doesNotMatch(await p.evaluate(() => document.body.innerText), /닮은 러비와 3곳 겹쳤어/, '끝 화면에 결과 줄이 보이지 않는다');
   // 끝 그림(그림자 뿌리 안)에도 상대 별명이 없다
   assert.doesNotMatch(await p.evaluate(() => { let s = ''; const walk = (root) => { for (const e of root.querySelectorAll('*')) if (e.shadowRoot) { s += ' ' + e.shadowRoot.textContent; walk(e.shadowRoot); } }; walk(document.getElementById('treePage')); return s; }), /tester_[b-f]/, '끝 그림');
   for (let i = 0; i < 40 && !(await rows(server)).length; i += 1) await p.waitForTimeout(100);

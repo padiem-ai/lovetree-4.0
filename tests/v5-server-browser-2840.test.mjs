@@ -2092,3 +2092,30 @@ test('#3063 5.1 내 메뉴와 담기 창: 낮은 화면에서 끝까지 구르�
   }
   assert.deepEqual(dev.errors, []);
 });
+
+test('#3135 5.1 화면을 열 때 내 놀이 기록은 한 번만 묻고, 저장한 뒤와 다른 회원으로 바뀐 뒤에는 새로 읽는다', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
+  const server = await startV5Server({ root: SITE, handles: { 'subject-a': 'tester_a', 'subject-b': 'tester_b' } });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  const seed = (id, result) => fetch(server.origin + '/api/v5/plays', { method: 'POST', headers: { cookie: 'lt5test=' + id, origin: server.origin, 'content-type': 'application/json' }, body: JSON.stringify({ clientKey: 'seed-' + id, game: 'laugh', version: 1, mode: '', result, score: 1, big: null, custom: false, turns: [] }) });
+  assert.equal((await seed('subject-b', '나의 결과')).status, 201);
+  // 회원의 트리가 있으면 트리 목록과 안 심은 놀이가 같은 목록을 함께 묻는다(#3135).
+  const tree = await fetch(server.origin + '/api/workspace', { method: 'PATCH', headers: { cookie: 'lt5test=subject-a', origin: server.origin, 'content-type': 'application/json' }, body: JSON.stringify({ expectedRevision: 0, clientKey: 'seed-a', expectedSubject: 'subject-a', trees: { upsert: [{ id: 'tree-subject-a', subject: '나', title: '내 트리', openView: 'book', coverMomentId: '', coverDesign: '', inbox: false, createdAt: '2026-12-20T00:00:00.000Z', updatedAt: '2026-12-20T00:00:00.000Z', moments: [{ id: 'a-m0', url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', title: '영상', startSeconds: 10, endSeconds: 18, note: '메모', emotion: '설렘', date: '2026-12-20', relation: '', links: [], createdAt: '2026-12-20T00:00:00.000Z', parentId: null }] }], remove: [] } }) });
+  assert.equal(tree.status, 200);
+  const dev = await device(browser, server.origin, { width: 1366 }), { p } = dev, asked = [];
+  p.on('request', (r) => { if (/\/api\/v5\/plays\?limit=50$/.test(r.url())) asked.push(r.method()); });
+  await p.waitForLoadState('networkidle'); asked.length = 0;
+  // 1) 화면을 열 때 한 번만 묻는다
+  await dev.go('/v51/'); await p.waitForFunction(() => typeof Store === 'object' && Store.nick === 'tester_a', null, { timeout: 20000 }); await p.waitForTimeout(1000);
+  assert.equal(asked.length, 1, '화면을 열 때 한 번만 부른다'); assert.deepEqual(await p.evaluate(() => Store.unplanted().map((x) => x.result)), [], '안 심은 놀이가 없다');
+  // 2) 놀이를 저장한 뒤에는 새로 읽어 새 값이 보인다
+  await p.evaluate(() => account.savePlayFull({ clientKey: 'fresh-a', game: 'laugh', version: 1, mode: '', result: '방금 저장한 결과', score: 2, big: null, custom: false, turns: [] }));
+  await p.evaluate(() => Store.load()); await p.waitForFunction(() => Store.unplanted().some((x) => x.result === '방금 저장한 결과'), null, { timeout: 10000 });
+  assert.equal(asked.length, 2, '저장한 뒤 새로 읽는다');
+  // 3) 로그아웃하고 다른 회원으로 들어오면 앞 사람의 답을 쓰지 않고 다시 읽는다
+  await p.evaluate(() => Store.leave()); await dev.ctx.addCookies([{ name: 'lt5test', value: 'subject-b', url: server.origin }]);
+  asked.length = 0; await dev.go('/v51/'); await p.waitForFunction(() => typeof Store === 'object' && Store.nick === 'tester_b' && Store.unplanted().some((x) => x.result === '나의 결과'), null, { timeout: 20000 }); await p.waitForTimeout(300);
+  assert.equal(asked.length, 1, '다른 회원으로 들어오면 다시 읽는다');
+  assert.deepEqual(await p.evaluate(() => Store.unplanted().map((x) => x.result)), ['나의 결과'], '앞 사람의 값이 아니다');
+  assert.deepEqual(dev.errors, []);
+});
