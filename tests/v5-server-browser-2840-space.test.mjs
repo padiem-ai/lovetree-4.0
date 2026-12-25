@@ -402,24 +402,13 @@ test('#3115 유튜브가 아닌 순간: 모든 모양·목록·자세히·공간
   const spaceBook = await p.evaluate(() => { const b = document.querySelector('.spShelf .spBook[data-key="other-tree-01"]'); return b ? { text: b.textContent, img: b.querySelector('img')?.complete && b.querySelector('img')?.naturalWidth > 0 } : null; });
   assert.ok(spaceBook && spaceBook.img && /여러 순간 트리/.test(spaceBook.text), '나의 공간 책장 표지: ' + JSON.stringify(spaceBook));
 
-  // 이야기책: 외부 링크 순간은 화살표와 글로 보이고 깨진 그림이 없다(올린 파일·글만 있는 순간은 서버 규칙상 책에 담기지 않는다).
+  // 이야기책: 외부 링크 순간은 제목과 원본 링크로 보이고 깨진 그림이 없다(올린 파일·글만 있는 순간은 서버 규칙상 책에 담기지 않는다).
   await p.evaluate(() => Storybook.weave());
-  await p.waitForFunction(() => document.getElementById('storyMake')?.open && document.querySelector('#storyMake .sbTree'), null, { timeout: 10000 });
-  const sbTree = await p.evaluate(() => { const i = document.querySelector('#storyMake .sbTree img'); return i ? { complete: i.complete, w: i.naturalWidth } : null; });
-  assert.ok(sbTree && sbTree.w > 0, '이야기책 트리 고르기 그림: ' + JSON.stringify(sbTree));
-  await p.locator('#storyMake .sbTree').first().click();
-  await p.waitForFunction(() => document.querySelectorAll('#storyMake .sbItem.sbEdit').length > 0, null, { timeout: 15000 });
-  const sb = await p.evaluate(() => {
-    const box = document.getElementById('storyMake');
-    const rows = [...box.querySelectorAll('.sbItem.sbEdit')];
-    return { names: rows.map((r) => r.textContent), broken: [...box.querySelectorAll('img')].filter((i) => i.complete && i.naturalWidth === 0).length, arrows: box.querySelectorAll('.sbFace i').length };
-  });
-  assert.equal(sb.broken, 0, '이야기책에 깨진 그림 0');
-  const sbNotice = await p.locator('#storyMake').innerText();
-  assert.match(sbNotice, /담기지 않아요/, '이야기책 엮기 화면이 빠지는 순간을 알린다');
-  assert.match(sbNotice, /3개/, '올린 사진·영상·글만 있는 순간 3개가 빠지는 수를 알린다');
-  assert.ok(sb.names.some((t) => t.includes('다른 사이트 순간')) && sb.names.some((t) => t.includes('비메오 순간')), '이야기책에 다른 사이트 순간이 남는다');
-  assert.ok(sb.arrows >= 2, '이야기책 다른 사이트 순간은 화살표로 보인다');
+  await p.waitForFunction(() => document.querySelector('#storyRead .st-cover'), null, { timeout: 10000 });
+  const pages = await p.evaluate(async () => { const out = [], box = document.getElementById('storyRead'); let broken = 0; while (!box.querySelector('.stEnd')) { box.querySelector(box.querySelector('.st-cover') ? '.srGo' : '.srArrow:last-child').click(); await new Promise((r) => setTimeout(r, 120)); broken += [...box.querySelectorAll('img')].filter((i) => i.complete && i.naturalWidth === 0).length; out.push(box.querySelector('.stPage').innerText + ' ' + [...box.querySelectorAll('.srLinks a')].map((x) => x.href).join(' ')); } return { out, broken }; });
+  assert.equal(pages.broken, 0, '이야기책에 깨진 그림 0');
+  assert.ok(pages.out.some((x) => x.includes('다른 사이트 순간') && /https?:/.test(x)) && pages.out.some((x) => x.includes('비메오 순간')), '이야기책에 다른 사이트 순간이 남는다: ' + JSON.stringify(pages.out));
+  assert.equal(pages.out.some((x) => /글만|올린/.test(x)), false, '올린 파일과 글만 있는 순간은 담기지 않는다');
   await p.keyboard.press('Escape');
 
   // 남의 트리와 손님: 올린 사진·영상은 주소·그림이 나오지 않고(공개 투영이 주소를 비운다), 다른 순간은 그대로 보인다.
@@ -1079,12 +1068,14 @@ test('#3215 나의 공간 아래: 그날 다시 · 내가 빠진 사람 · 모�
   const box = p.locator('#journey'), title = () => p.locator('#journeyTitle').textContent();
   await p.locator('#jnRow .jnFace').first().click(); await box.waitFor(); assert.match(await title(), /^여상이에게 빠진 36[67]일$/); assert.match(await p.locator('.jnTell').innerText(), /모두 2번 멈췄어\. 남긴 메모는 1개\./);
   assert.deepEqual(await p.locator('.jnStrip i').evaluateAll((l) => l.map((e) => [e.parentNode.offsetHeight, getComputedStyle(e).fontStyle])), [[40, 'normal']], '느낌 띠'); assert.equal(await p.evaluate(() => [...document.querySelectorAll('.jnCol em')].reduce((n, e) => n + (+e.textContent || 0), 0)), 2, '달마다 막대의 합');
-  assert.deepEqual(await p.locator('.jnActs button').allTextContents(), ['자랑하기', '이 사람 순간 모으기', '내 최애끼리 비교'], '갈 곳이 없는 단추는 없다');
+  assert.deepEqual(await p.locator('.jnActs button').allTextContents(), ['이야기로 보기', '자랑하기', '이 사람 순간 모으기', '내 최애끼리 비교'], '갈 곳이 없는 단추는 없다');
   await p.locator('.jnActs button', { hasText: '내 최애끼리' }).click(); await p.locator('.jnWho .jnFace').click(); assert.equal(await title(), '여상 · 아이유'); assert.equal(await p.locator('.jnTwo > section').count(), 2);
   await p.locator('.jnBack').click(); await p.locator('.jnBack').click(); assert.match(await title(), /빠진 36/); await p.keyboard.press('Escape'); await box.waitFor({ state: 'hidden' }); assert.equal(await p.evaluate(() => document.activeElement.classList.contains('jnFace')), true, '연 얼굴로 돌아온다');
   await p.locator('.jnAll').click(); assert.equal(await title(), '내 통계'); assert.deepEqual(await p.locator('.jnWho .jnFace small').allTextContents(), ['2개', '1개']);
   for (const [width, height] of SIZES) { await p.setViewportSize({ width, height }); await p.locator('.jnWho .jnFace').first().click(); assert.deepEqual(await layout(p, '#journey'), [], '기록 창 ' + width); await p.locator('.jnBack').click(); } await p.setViewportSize({ width: 1366, height: 900 });
   await p.locator('.jnWho .jnFace').first().click(); await p.locator('.jnActs button', { hasText: '이 사람 순간 모으기' }).click(); await p.locator('#gather[open]').waitFor({ timeout: 15000 }); assert.equal(await p.locator('#gather .fpTile[aria-pressed=true]').count(), 1, '그 사람이 골라져 있다'); await p.keyboard.press('Escape'); await p.locator('#gather').waitFor({ state: 'hidden' });
+  // [이야기로 보기]: 그 사람의 순간만으로 엮은 책이 열린다
+  await p.locator('#jnRow .jnFace').first().click(); await p.locator('.jnActs button', { hasText: '이야기로 보기' }).click(); await p.locator('#storyRead .st-cover').waitFor({ timeout: 15000 }); assert.match(await p.locator('#storyRead .stPickGo').innerText(), /여상 · 처음부터 · 2장면/); await p.keyboard.press('Escape'); await p.waitForFunction(() => !document.getElementById('storyRead').open);
   // AI 창의 통계는 사람을 같은 셈에서 읽는다
   await p.evaluate(async () => { Ask51.open('big'); }); await p.locator('#askLog [data-k=look]').click(); await p.waitForFunction(() => /담은 순간 3개/.test(document.getElementById('askLog').innerText) && /여상 앞에서 2번/.test(document.getElementById('askLog').innerText)); await p.evaluate(() => Ask51.close());
   assert.deepEqual(sent.filter((x) => x.includes('자두나무')), [], '메모는 어떤 요청에도 없다');
