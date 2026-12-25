@@ -1,8 +1,9 @@
 'use strict';
 // 넓은 화면(761px 이상)의 트리 화면. 모양 · 자리 · 차례 · 글은 확정 디자인 v7.12 의 tree.js · calm.js · ease.js · days.js · stamp.js · feel.js 그대로다(#3213 #3215 의 32 · 33 · 34 · 38 · 40).
-// 760px 이하에서는 여기서 만든 것이 하나도 보이지 않고(treewide.css), 자리를 옮긴 것도 제자리로 돌아간다.
+// 넓은 화면은 폭 761px 이상이면서 높이 551px 이상이다. 눕힌 휴대폰은 좁은 화면과 같이 전의 모습 그대로다.
+// 그 밖에서는 여기서 만든 것이 하나도 보이지 않고(treewide.css), 자리를 옮긴 것도 제자리로 돌아간다.
 const TreeWide=(()=>{
- const {el,button}=LT,{glyphs,tints,mood,feelName}=Feel51,mm=matchMedia('(min-width:761px)'),on=()=>mm.matches,DAY=864e5;
+ const {el,button}=LT,{glyphs,tints,mood,feelName}=Feel51,mm=matchMedia('(min-width:761px) and (min-height:551px)'),on=()=>mm.matches,DAY=864e5;
  const DOWN='<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.500 4.500 6 8l3.500-3.500" fill="none" stroke="currentColor" stroke-width="1.800" stroke-linecap="round" stroke-linejoin="round"/></svg>';
  const own=t=>!!t?.mine&&!t.mix,put=(id,node)=>{node.id=id;node.hidden=true;return node};
 

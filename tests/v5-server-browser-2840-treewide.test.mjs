@@ -106,11 +106,11 @@ test('#3213 38: 느낌 하나만 이어 보기 · 느낌의 차례는 저장되�
   await pickMore(p, '목록에 담기'); await p.locator('#plBox[open]').waitFor(); await p.keyboard.press('Escape'); assert.deepEqual(dev.errors, []);
 });
 
-test('#3213 40 · 폭: 모양 고르기 창은 단추 아래 오른쪽에 붙고, 차례 창과 함께 재생기를 덮지 않는다 · 760 이하는 그대로 · 폭이 바뀌어도 자리가 돌아온다', SKIP(120000), async (t) => {
+test('#3213 40 · 폭: 모양 고르기 창은 단추 아래 오른쪽에 붙고, 차례 창과 함께 재생기를 덮지 않는다 · 760 이하와 눕힌 휴대폰은 그대로 · 폭이 바뀌어도 자리가 돌아온다', SKIP(120000), async (t) => {
   const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev; await dev.go('/v51/'); const key = await save(dev);
   // 단추에서 나온 창이 재생기에 걸치는지, 화면 밖으로 나가는지
   const pop = () => p.evaluate(() => { const a = document.querySelector('.odMenu').getBoundingClientRect(), s = document.getElementById('seeStage').getBoundingClientRect(); return { film: a.left < s.right && a.right > s.left && a.top < s.bottom && a.bottom > s.top, inside: a.left >= 0 && a.top >= 0 && a.right <= innerWidth && a.bottom <= innerHeight }; });
-  for (const [w, h] of [[1366, 900], [1024, 768], [900, 800], [768, 1024], [761, 1000], [1920, 1080], [844, 390]]) {
+  for (const [w, h] of [[1366, 900], [1024, 768], [900, 800], [768, 1024], [761, 1000], [1920, 1080]]) {
     await p.setViewportSize({ width: w, height: h }); await open51(dev, key); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), w + ' 가로 넘침');
     await p.locator('#seeShape').click(); const m = await p.evaluate(() => { const r = (q) => document.querySelector(q).getBoundingClientRect(), a = r('#shapeMenu'), s = r('#seeStage'), b = r('#seeTop'); return { n: document.querySelectorAll('#shapeMenu button').length, last: document.querySelector('#shapeMenu button:last-child').textContent, film: a.left < s.right && a.right > s.left && a.top < s.bottom && a.bottom > s.top, right: Math.abs(a.right - b.right) < 2, below: a.top >= b.bottom, inside: a.right <= innerWidth && a.bottom <= innerHeight }; });
     assert.deepEqual(m, { n: 17, last: '감정길', film: false, right: true, below: true, inside: true }, w + ' 모양 고르기'); await p.keyboard.press('Escape');
@@ -121,8 +121,9 @@ test('#3213 40 · 폭: 모양 고르기 창은 단추 아래 오른쪽에 붙고
     assert.equal(await p.locator('.feelOrd .fo').count(), 4); if (h > 500) await clean51(dev, w + ' .odMenu', '.odMenu'); await p.keyboard.press('Escape'); await p.locator('.odMenu').waitFor({ state: 'detached' });
   }
   const old = async () => p.evaluate(() => ({ order: [...document.getElementById('see').children].map((e) => e.id).filter((x) => ['seeStage', 'seg', 'strip', 'say', 'seeFoot'].includes(x)), row: [...document.getElementById('orderRow').children].map((e) => e.id || e.classList[0]).filter((x) => x !== 'putToday').slice(0, 3), tabs: [...document.querySelectorAll('#see .swap button')].map((b) => b.textContent), shape: document.getElementById('seeShape').textContent, say: document.getElementById('sayText').placeholder }));
-  for (const w of [390, 760]) {
-    await p.setViewportSize({ width: w, height: 844 }); await p.waitForTimeout(150);
+  // 눕힌 휴대폰(높이 550 이하)은 폭이 761 을 넘어도 넓은 화면이 아니다
+  for (const [w, h] of [[390, 844], [760, 844], [844, 390], [932, 430], [1000, 550]]) {
+    await p.setViewportSize({ width: w, height: h }); await p.waitForTimeout(150);
     assert.deepEqual(await old(), { order: ['seeStage', 'seg', 'seeFoot', 'strip', 'say'], row: ['odDay', 'feelNow', 'orderGo'], tabs: ['메모', '댓글 흘려보내기'], shape: '보기 바꾸기', say: '이 순간에 댓글 남기기' }, w + ' 폭이 바뀌면 제자리로');
     assert.deepEqual(await shown(p, ['#treeRole', '#treeLike', '#treeMine', '#segWhole', '#seeAuto', '#dayStamp', '#seeRow', '.feelBar', '#ghostActs']), [], w + ' 넓은 화면의 것이 보이지 않는다');
   }

@@ -690,14 +690,15 @@ test('#3063 묶음 2: 누름 칸 44px와 글자 대비 4.5:1 — 담기 트리 �
   await th.ctx.close();
 
   // 재생바의 [영상 전체]와 그 아래 [달기]는 확정 디자인의 간격이 10px 이라 누름 칸 끝이 6px 겹친다. 재생기 위로는 넓히지 않는다. 그 한 쌍만 뺀다.
-  // 화면 친구는 돌아다니며, 단추와 몸의 10% 까지 닿는 자리에 앉을 수 있다(pal.js 의 free).
-  const apart = (hit) => hit.overlaps.filter((o) => !(/^#segWhole /.test(o.a) && / 달기$/.test(o.b) && o.h <= 7) && !(/안내 리모네/.test(o.a + o.b) && o.w * o.h <= 640));
+  const apart = (hit) => hit.overlaps.filter((o) => !(/^#segWhole /.test(o.a) && / 달기$/.test(o.b) && o.h <= 7));
   // 768: 서른 칸 · 달력 · 마인드맵 빈 가지(5)
   const d768 = await deviceAt(768, 1024);
   const p768 = d768.p;
   await d768.go('/v51/tree?t=' + encodeURIComponent(key));
   await p768.waitForFunction(() => typeof TreePage === 'object' && TreePage.tree && TreePage.tree.key, null, { timeout: 15000 });
   await p768.waitForTimeout(400);
+  // 화면 친구는 돌아다니므로 제자리(트리 칸의 맨 아래)에 쉬게 해 놓고 잰다
+  await p768.evaluate(() => Pal.rest(true)); await p768.waitForTimeout(1600);
   await pickShape(p768, '서른 칸');
   const cells = await p768.evaluate(() => [...document.querySelectorAll('#treeShape .cells button.cell')].map((e) => { const r = e.getBoundingClientRect(); return { w: r.width, h: r.height }; }));
   assert.ok(cells.length >= 1 && cells.every((c) => c.w >= 43.5 && c.h >= 43.5), '768 서른 칸 단추 44px: ' + JSON.stringify(cells.slice(0, 2)));

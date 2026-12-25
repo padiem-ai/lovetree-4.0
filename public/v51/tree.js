@@ -312,9 +312,9 @@ const TreePage=(()=>{
 
  // 띠의 끝을 끌어 구간을 바꾼다. 내 트리는 저장하고, 남의 트리는 이 화면에서만 바뀐다.
  async function trim(m,part){
-   const t=tree,mine=ownTree(),next={...m,...part};
+   const t=tree,mine=ownTree(),from=m.momentKey;
    if(mine&&!await change(k=>account.change(k,m.momentKey,part),d=>{const x=d.moments.find(y=>y.momentKey===m.momentKey);if(x)Object.assign(x,part)})||tree!==t)return;
-   const i=t.moments.indexOf(m);if(i<0)return;if(!mine){if(!tried)LT.toast(T('tw_rangeHere'));tried=true}
+   m=t.moments.find(x=>x.momentKey===from);if(!m)return;const next={...m,...part};if(!mine){if(!tried)LT.toast(T('tw_rangeHere'));tried=true}
    t.moments=t.moments.map(x=>x===m?next:x);
    if(now()===next&&span==='cut'&&!longer&&screen.on&&screen.time<m.end-.4){screen.loosen();bound=next.end}
    $('segTrack').dataset.k='';paint()

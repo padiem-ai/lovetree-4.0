@@ -65,6 +65,36 @@ test('#3213 36: 메모장 — 쓰는 대로 저장하고 초 표시가 제 줄�
   assert.deepEqual(dev.errors, []);
 });
 
+test('#3213 36: 메모장 — 저장하지 못하면 종이와 글이 그대로 남고, 다시 되면 저장한 뒤에 닫힌다. 떠나며 못 남긴 글도 다시 열면 있다', SKIP(120000), async (t) => {
+  const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev; await dev.go('/v51/'); const key = await save(dev, make(3, (i) => i ? {} : { memo: '하나' })); await open51(dev, key);
+  const cut = (r) => (r.request().method() === 'GET' ? r.continue() : r.fulfill({ status: 503, json: { error: { code: 'test_failure' } } })), broken = (v) => (v ? p.route('**/api/**', cut) : p.unroute('**/api/**', cut));
+  await p.locator('#letter .ltBig').click(); const ta = p.locator('#memoPad textarea'); await ta.waitFor(); await broken(true); await ta.press('End'); await ta.pressSequentially('\n지켜야 할 글'); await p.locator('.padDone').click();
+  await until(p, () => document.querySelector('.padSaved')?.textContent === T('pleaseTryAgain')); assert.equal(await ta.inputValue(), '하나\n지켜야 할 글', '못 남기면 종이와 글이 그대로다'); assert.equal(await p.locator('#toast').isVisible(), true, '알린다');
+  await broken(false); await p.locator('.padDone').click(); await p.locator('#memoPad').waitFor({ state: 'detached' }); await until(p, () => TreePage.now.memo === '하나\n지켜야 할 글');
+  await p.locator('#letter .ltBig').click(); await broken(true); await ta.press('End'); await ta.pressSequentially(' 더'); await p.evaluate(() => LT.go('/space')); await until(p, () => document.getElementById('treePage').hidden); await p.waitForTimeout(300); await broken(false);
+  await p.evaluate((key) => LT.go('/tree?t=' + key), key); await until(p, () => !!TreePage.tree && !document.getElementById('treePage').hidden); await p.locator('#say [data-strip=memo], #letter [data-strip=memo]').first().click(); await p.locator('#letter .ltBig').click(); assert.equal(await ta.inputValue(), '하나\n지켜야 할 글 더'); await p.locator('.padDone').click(); await p.locator('#memoPad').waitFor({ state: 'detached' });
+  await open51(dev, key); assert.equal(await p.evaluate(() => TreePage.now.memo), '하나\n지켜야 할 글 더', '새로 고쳐도 남는다'); assert.deepEqual(dev.errors.filter((e) => !/503/.test(e)), []);
+});
+
+test('#3213 36: 메모장을 연 채 구간을 끌거나 트리를 새로 읽어도, 메모장 글과 한 줄 칸의 글이 서로 덮지 않는다', SKIP(120000), async (t) => {
+  const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev; await dev.go('/v51/'); const key = await save(dev, make(3, (i) => i ? {} : { memo: '하나' })); await open51(dev, key);
+  await tapPlay(p); await until(p, () => TreePage.playing && !!document.querySelector('#segTrack .grab.end')); await p.locator('#letter .ltBig').click(); const ta = p.locator('#memoPad textarea'); await ta.waitFor(); const old = await p.evaluateHandle(() => TreePage.now);
+  const b = await p.locator('#segTrack .grab.end').boundingBox(), end = await p.evaluate(() => TreePage.now.end); await p.mouse.move(b.x + 2, b.y + 8); await p.mouse.down(); await p.mouse.move(b.x + 40, b.y + 8, { steps: 6 }); await p.mouse.up(); await until(p, (end) => TreePage.now.end !== end, end);
+  assert.equal(await p.evaluate((old) => TreePage.now !== old, old), true, '순간이 새 것으로 바뀐다');
+  const saved = () => until(p, () => document.querySelector('.padSaved').textContent === '저장됨'), line = async (text) => { await p.locator('#letter .ltWrite input').fill(text); await p.locator('#letter .ltSend').click(); await until(p, (text) => TreePage.now.memo.split('\n').includes(text), text); };
+  await ta.press('Control+End'); await ta.pressSequentially('\n끈 뒤에 쓴 글'); await saved(); assert.equal(await p.evaluate(() => TreePage.now.memo), '하나\n끈 뒤에 쓴 글', '지금의 순간에 남는다');
+  const shut = async () => { await p.locator('.padDone').click(); await p.locator('#memoPad').waitFor({ state: 'detached' }); }; await shut(); await line('한 줄 하나'); await p.locator('#letter .ltBig').click(); assert.equal(await ta.inputValue(), '하나\n끈 뒤에 쓴 글\n한 줄 하나');
+  await p.evaluate(() => TreePage.refresh()); await ta.press('Control+End'); await ta.pressSequentially('\n읽은 뒤에 쓴 글'); await p.evaluate(() => TreePage.refresh()); assert.match(await ta.inputValue(), /읽은 뒤에 쓴 글$/, '쓰던 글은 새로 읽어도 남는다'); await saved(); await shut(); await line('한 줄 둘');
+  await open51(dev, key); assert.equal(await p.evaluate(() => TreePage.now.memo), '하나\n끈 뒤에 쓴 글\n한 줄 하나\n읽은 뒤에 쓴 글\n한 줄 둘', '서버에도 다 남는다'); assert.deepEqual(dev.errors, []);
+});
+
+test('#3213 36: 한 줄 칸에 쓰다 만 글은 다른 순간으로 따라가지 않는다', SKIP(120000), async (t) => {
+  const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev; await dev.go('/v51/'); const key = await save(dev, make(3, (i) => ({ memo: '메모 ' + i }))); await open51(dev, key);
+  const input = p.locator('#letter .ltWrite input'); await input.fill('첫 순간의 글'); await p.evaluate(() => TreePage.refresh()); assert.equal(await input.inputValue(), '첫 순간의 글', '같은 순간을 새로 읽는 것으로는 비우지 않는다');
+  await p.locator('#seeNext').click(); await until(p, () => TreePage.at === 1); assert.equal(await input.inputValue(), ''); await input.press('Enter'); await p.waitForTimeout(300); await open51(dev, key);
+  assert.deepEqual(await p.evaluate(() => TreePage.tree.moments.map((m) => m.memo)), ['메모 0', '메모 1', '메모 2']); assert.deepEqual(dev.errors, []);
+});
+
 test('#3213 36-3: 나만 보기 메모는 어떤 응답에도 공유에도 섞이지 않고, 켜기 전에 한 번 묻고, 다시 끄면 남에게서 사라진다', SKIP(150000), async (t) => {
   const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev; await dev.go('/v51/');
   const key = await save(dev, make(3, (i) => i ? {} : { memo: SECRET + '\n' + LOOSE })); await publish(server, dev, key); await open51(dev, key);
@@ -137,8 +167,8 @@ test('#3213 폭: 760 이하의 메모와 댓글은 전과 같고, 폭이 바뀌�
   assert.deepEqual(await tabs(), ['flow', false, true], '좁은 화면은 전과 같이 댓글 띠'); assert.ok(!(await p.evaluate(() => readLocal('strip'))), '고른 것으로 적지 않는다');
   await p.setViewportSize({ width: 1366, height: 900 }); await until(p, () => !!document.querySelector('#letter')); assert.deepEqual(await tabs(), ['memo', true, false]);
   await p.locator('#letter .ltWrite input').fill('쓰던 글'); const wide = ['#letter', '#memoPad', '#tapeRail', '#subLine', '#sayTo', '.feelMany', '.trayName'];
-  for (const w of [390, 760]) {
-    await p.setViewportSize({ width: w, height: 844 }); await p.waitForTimeout(200);
+  for (const [w, h] of [[390, 844], [760, 844], [844, 390]]) {
+    await p.setViewportSize({ width: w, height: h }); await p.waitForTimeout(200);
     assert.deepEqual(await p.evaluate((l) => l.filter((s) => document.querySelector(s)?.getClientRects().length), wide), [], w + ' 넓은 화면의 것 0');
     assert.deepEqual(await p.evaluate(() => [document.querySelector('.swap [data-strip]').parentElement.parentElement.id, !!document.querySelector('#paperSlot .notes'), document.getElementById('memoTray').parentElement.id]), ['say', true, 'seeTree'], w + ' 메모 칸은 전과 같다');
     assert.equal(await p.locator('#paperSlot #noteForm input').inputValue(), '쓰던 글', w + ' 쓰던 글은 좁은 화면의 칸으로 옮겨 온다');

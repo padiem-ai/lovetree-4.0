@@ -1,7 +1,7 @@
 /* 넓은 화면(761px 이상)의 메모 종이 · 메모장 · 떼어 둔 메모 · 느낌 한꺼번에 고르기: 확정 디자인 v7.12 의 pan5.css · pan4.css · tree.css · feel.css · hub.css 에서 35 · 36 · 37 · 43 에 걸린 것.
    보이는 크기는 디자인 그대로 두고, 누름 칸만 ::after 로 넓힌다. 760px 이하에서는 여기서 만든 것이 하나도 보이지 않는다. */
-@media(max-width:760px){:is(#tapeRail,#subLine,#letter,#memoPad,.feelMany,.talkTo){display:none!important}}
-@media(min-width:761px){
+@media(max-width:760px),(max-height:550px){:is(#tapeRail,#subLine,#letter,#memoPad,.feelMany,.talkTo){display:none!important}}
+@media(min-width:761px) and (min-height:551px){
 /* ---------- 메모 종이 ---------- */
 #letter{--pp:#fbf5e2;--pi:#27241c;--pl:#e4dabb;--ps:#6b644f;position:relative;display:flex;flex-direction:column;justify-content:flex-end;min-height:94px;max-height:min(40dvh,310px);margin:6px 0 10px;border-radius:12px;background:var(--pp);color:var(--pi);font-size:15px;overflow:hidden}
 #treePage #paperSlot:has(>#letter){display:block;height:auto;min-height:0;padding:0;border-radius:0;background:none;overflow:visible}#paperSlot>#letter{padding:0;line-height:normal}#paperSlot[hidden]{display:none!important}
