@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { startV5Server, SITE, REQUIRE, VIDEO, device, fGuest, launchV5BrowserWithYouTubeFake } from './helpers/v5-server-2840.mjs';
 import { TT, ttUrl, installTikTokFake } from './helpers/tiktok-fake-791.mjs';
+import { tapPlay } from './helpers/v5-server-2840-tree.mjs';
 
 let chromium, skip = false;
 try {
@@ -44,24 +45,24 @@ both.test('누르기 전에는 묻지 않고, 누르면 정한 초부터 · 넘�
   assert.deepEqual([asked.length, await live(p), await gate(p), await p.locator('#seeStill').isVisible()], [0, '', null, true], '막 연 트리는 그림만 있다');
   await p.click('#seeStill'); await p.locator('.ttGo').waitFor(); await p.waitForTimeout(400);
   assert.deepEqual([asked.length, await live(p), await gate(p)], [0, '', '▶ 틱톡 · 0:10부터 · 누르면 틀어요'], '그림을 누르면 ▶ 와 글이 나오고, 아직 묻지 않는다');
-  await p.click('#seePrev'); await p.click('#seeNext'); await until(p, () => TreePage.at === 0); await p.locator('.ttGo').waitFor(); assert.deepEqual([asked.length, await gate(p)], [0, '▶ 틱톡 · 0:10부터 · 누르면 틀어요'], '‹ › 로 넘어와도 ▶ 로 기다린다');
+  await p.click('#seeNext'); await p.click('#seePrev'); await until(p, () => TreePage.at === 0); await p.locator('.ttGo').waitFor(); assert.deepEqual([asked.length, await gate(p)], [0, '▶ 틱톡 · 0:10부터 · 누르면 틀어요'], '‹ › 로 넘어와도 ▶ 로 기다린다');
   const go = await p.locator('.ttGo').evaluate((e) => { const c = getComputedStyle(e), r = e.getBoundingClientRect(); return [r.width, r.height, c.backgroundColor]; }); assert.deepEqual(go, [76, 76, 'rgb(254, 44, 85)']);
   assert.deepEqual(await p.evaluate(() => { const m = TreePage.tree.moments[0]; return [m.kind, m.videoId, m.start, m.end, m.whole]; }), ['tiktok', TT(1), 10, 13, false]);
   await press(p); await until(p, () => TreePage.playing && TreePage.time > 10.2);
   assert.deepEqual([asked.length, await live(p), await gate(p)], [1, 't', null]); assert.match(asked[0], new RegExp('/player/v1/' + TT(1) + '\\?autoplay=1&loop=0&rel=0&music_info=0&description=0&native_context_menu=0&closed_caption=0&fullscreen_button=0&controls=1'));
   assert.deepEqual(await p.evaluate(() => window.__tt.filter((x) => x.type === 'seekTo').map((x) => x.value)), [10]);
   // 소리: 막대는 유튜브와 같은 모양이고, 0 이면 끄고 그 밖에는 켠다
-  const vol = p.locator('#seeActs .volBar input'); assert.equal(await vol.getAttribute('step'), '5'); await vol.fill('0'); await until(p, () => window.__tt.at(-1).type === 'mute'); await vol.fill('40'); await until(p, () => window.__tt.at(-1).type === 'unMute'); assert.equal(await p.evaluate(() => localStorage.getItem('lt72.vol')), '40');
-  await p.click('#seePlay'); await until(p, () => !TreePage.playing); await p.click('#seePlay'); await until(p, () => TreePage.playing);
+  await p.click('#seeMenu'); const vol = p.locator('#momentMenu .volBar input'); assert.equal(await vol.getAttribute('step'), '5'); await vol.fill('0'); await until(p, () => window.__tt.at(-1).type === 'mute'); await vol.fill('40'); await until(p, () => window.__tt.at(-1).type === 'unMute'); assert.equal(await p.evaluate(() => localStorage.getItem('lt72.vol')), '40'); await p.click('#seeMenu');
+  await tapPlay(p); await until(p, () => !TreePage.playing); await tapPlay(p); await until(p, () => TreePage.playing);
   // 정한 끝에서 다음으로: 다음도 틱톡이면 저절로 틀지 않는다. 앞의 재생기는 없다
   await until(p, () => TreePage.at === 1); await p.waitForTimeout(1500); assert.deepEqual([asked.length, await live(p), await gate(p)], [1, '', '▶ 틱톡 · 0:20부터 · 누르면 틀어요']);
-  await p.click('#seePlay'); await until(p, () => TreePage.playing && TreePage.time >= 20 && TreePage.time < 22); assert.equal(asked.length, 2, '우리 재생 단추로도 튼다');
-  await until(p, () => TreePage.at === 2 && TreePage.playing); assert.equal(await live(p), 'y'); assert.equal(await vol.inputValue(), '40', '정해 둔 크기는 그대로다');
+  await tapPlay(p); await until(p, () => TreePage.playing && TreePage.time >= 20 && TreePage.time < 22); assert.equal(asked.length, 2, '우리 재생 단추로도 튼다');
+  await until(p, () => TreePage.at === 2 && TreePage.playing); assert.equal(await live(p), 'y'); await p.click('#seeMenu'); assert.equal(await vol.inputValue(), '40', '정해 둔 크기는 그대로다'); await p.click('#seeMenu');
   // 이어서 보기: 정한 끝을 지나 같은 영상을 본다
   await p.evaluate(() => TreePage.play('tk-a-000001')); assert.equal(await live(p), ''); await press(p); await p.locator('#segGo').waitFor({ timeout: 9000 }); await p.click('#segGo'); await until(p, () => TreePage.time > 14.5); assert.equal(await p.evaluate(() => TreePage.at), 0);
   await p.evaluate(() => LT.go('/')); await p.waitForTimeout(400); assert.deepEqual([await live(p), await gate(p)], ['', null], '나가면 0');
-  // 반복을 끄면 정한 끝에서 멈춘다
-  await up(d, '/v51/tree?t=tik-tree-01'); await p.click('#seeLoop'); await press(p); await until(p, () => TreePage.playing); await until(p, () => !TreePage.playing && TreePage.time >= 13);
+  // 이어 보기를 끄면 정한 끝에서 멈춘다
+  await up(d, '/v51/tree?t=tik-tree-01'); await p.click('#seeAuto'); await press(p); await until(p, () => TreePage.playing); await until(p, () => !TreePage.playing && TreePage.time >= 13);
   assert.ok(await p.evaluate(() => TreePage.at === 0 && TreePage.time < 14)); assert.deepEqual(d.errors, []);
 }),
 both.test('막히면 그 자리에서 알리고 넘어가지 않는다 · 횟수 넘침(2005)은 나오면 그대로 · 소리 때문에 막히면(3002) 소리 없이 · 사라진 영상은 남은 것을 보인다', async (t) => {
@@ -135,6 +136,6 @@ test('#791 공유받은 손님도 틱톡을 튼다 · 이야기책은 정한 초
 
 test('#791 놀이에는 틱톡 순간을 넣지 않는다 · /v5/ 는 지금처럼 그림과 원본 링크', SKIP(60000), async (t) => {
   const { server, browser } = await open(t, [treeOf('tik-tree-01', [tik('tk-a-000001', 1), tik('tk-b-000001', 2)]), treeOf('mix-tree-01', [tik('tk-c-000001', 3), tube('yt-d-000001')])]), d = await dev(browser, server), { p } = d;
-  await up(d, '/v51/tree?t=tik-tree-01'); assert.equal(await p.locator('#treeOwn').isVisible(), false); await up(d, '/v51/tree?t=mix-tree-01'); assert.equal(await p.locator('#treeOwn').isVisible(), true);
+  await up(d, '/v51/tree?t=tik-tree-01'); const own = () => p.evaluate(() => !document.getElementById('treeOwn').hidden); assert.equal(await own(), false); await up(d, '/v51/tree?t=mix-tree-01'); assert.equal(await own(), true); await p.click('#treeCare'); assert.equal(await p.locator('#care .careRow', { hasText: '내 순간으로 놀기' }).isVisible(), true, '트리의 ⋯ 안에 있다');
   await d.go('/v5/tree?t=tik-tree-01'); await until(p, () => typeof TreePage === 'object' && !!TreePage.tree, null, 20000); await p.evaluate(() => TreePage.play('tk-a-000001')); await p.locator('#seeSlot .ltMediaOpen').waitFor(); assert.deepEqual([d.asked.length, await live(p)], [0, '']); assert.deepEqual(d.errors, []);
 });

@@ -40,7 +40,7 @@ const newsLineId = (event) => event.kind === 'follow'
 
 export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,hasRealCustomers=false,roleFor=null,isFollowed=null,onBlock=null,saveCounts=null,now=()=>new Date().toISOString()}={}){
  const favorites=new Set(),reactionSet=new Set(),comments=new Map(),reports=new Map(),blocks=new Set(),hiddenShares=new Set(),hiddenMoments=new Set(),audits=[],votes=new Map(),viewerHides=new Map(),sanctions=[],appeals=[],aiReactionPrefs=new Map(),followNews=new Map(),pendingDeletions=new Set();
- let dropFollows=null;
+ let dropFollows=null,followHandles=null;
  const isBlockedPair=(productId,first,second)=>!!first&&(blocks.has(key(productId,first,second))||blocks.has(key(productId,second,first)));
  // #1098 3단계: 소식은 '언제 남겨졌는지'가 필요하다 — 담기·반응 묶음은 칸만 있으므로 남긴 시각을 곁에 둔다
  // (기존 묶음의 성질은 그대로 — 해제하면 칸과 시각을 함께 없앤다).
@@ -497,7 +497,11 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
     if(viewerSubjectId&&isBlockedPair(productId,viewerSubjectId,follower))continue;
     if(isPublicSuspendedOwner(productId,follower))continue;
     if(pendingDeletions.has(key(productId,follower)))continue;
-    if(hasRealCustomers&&roleFor&&await roleFor({productId,subjectId:follower})===ROLE_AI_CUSTOMER)continue;
+    // #3135: 팔로워 목록과 같은 사람을 센다 — 공개 아이디가 없는 팔로워와 시험 계정은 세지 않는다(PostgreSQL 의 listedFollowerSql).
+    if(!(await followHandles?.handlesFor({productId,subjectIds:[follower]}))?.get(follower)?.handle)continue;
+    const role=roleFor?await roleFor({productId,subjectId:follower}):null;
+    if(role===ROLE_TESTER)continue;
+    if(hasRealCustomers&&role===ROLE_AI_CUSTOMER)continue;
     counts[followee]=(counts[followee]||0)+1;
    }
    return Object.entries(counts).map(([subjectId,followers])=>({subjectId,followers}));
@@ -601,6 +605,8 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
    await onBlock?.(productId,blockerSubjectId,blockedSubjectId);
   },
   bindBlockFollowDrop(fn){dropFollows=typeof fn==='function'?fn:null;},
+  // #3135: 팔로우 저장소가 쓰는 공개 아이디 저장소를 받아 둔다. 순위의 팔로워 수가 공개 아이디 없는 팔로워를 세지 않게 한다(운영은 아이디 표를 바로 읽는다).
+  bindFollowHandles(repo){followHandles=typeof repo?.handlesFor==='function'?repo:null;},
   async unblockOwner({productId,blockerSubjectId,blockedSubjectId}){blocks.delete(key(productId,blockerSubjectId,blockedSubjectId));},
   async listBlockedSubjects({productId,blockerSubjectId}){return [...blocks].map(v=>v.split('\0')).filter(([p,b])=>p===productId&&b===blockerSubjectId).map(([,,blocked])=>blocked);},
   // #2246: AI 반응 받기 설정 — 행이 없으면 기본 받음(true).

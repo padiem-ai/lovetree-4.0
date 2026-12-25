@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { startV5Server, SITE, REQUIRE, page, device, saveTree } from './helpers/v5-server-2840.mjs';
-import { open51 } from './helpers/v5-server-2840-tree.mjs';
+import { open51, tapTalk } from './helpers/v5-server-2840-tree.mjs';
 import { launchBrowser, skip } from './helpers/v5-server-2840-browser.mjs';
 
 const up = async (dev, path) => { await dev.go(path); await dev.p.waitForFunction(() => document.documentElement.classList.contains('up') && !!TreePage.tree, null, { timeout: 20000 }); };
@@ -30,7 +30,7 @@ test('#3185 화면: 추천 트리 댓글 칸 — 친구의 말이 이름·얼굴
     assert.equal(new URL(g.p.url()).searchParams.get('g'), 's1', width + ': 주인을 눌러도 화면 이동이 없다');
     // 댓글 칸은 추천 트리에서도 열린다.
     assert.equal(await g.p.evaluate(() => document.getElementById('seeTalk').hidden), false, width + ': 추천 트리에도 댓글 칸이 있다');
-    await g.p.locator('#seeTalk').click();
+    await tapTalk(g.p);
     await g.p.waitForSelector('#sidePanel .talks li.wordRow', { timeout: 8000 });
     const row = await g.p.evaluate(() => {
       const li = document.querySelector('#sidePanel .talks li.wordRow');
@@ -49,8 +49,8 @@ test('#3185 화면: 추천 트리 댓글 칸 — 친구의 말이 이름·얼굴
     const moved = await g.p.evaluate(() => { const li = document.querySelector('#sidePanel .talks li.wordRow'); return { name: li.querySelector('b').textContent, text: li.querySelector('p').textContent }; });
     assert.deepEqual(moved, { name: '레미', text: '나도 여기서 멈췄어' }, width + ': 순간마다 그 순간의 말');
     // 두 번 안 들어감: 댓글 칸을 닫고 다시 열어도 자료는 한 번만 불러 온다.
-    await g.p.locator('#seeTalk').click();
-    await g.p.locator('#seeTalk').click();
+    await tapTalk(g.p);
+    await tapTalk(g.p);
     await g.p.waitForSelector('#sidePanel .talks li.wordRow', { timeout: 8000 });
     assert.equal(count(), 1, width + ': 자료는 추천 트리를 열 때만 불러 온다(한 번)');
     assert.deepEqual(g.errors, [], width + ': 화면 오류가 없다');
@@ -68,7 +68,7 @@ test('#3185 화면: 회원 트리 댓글 칸에는 친구의 말이 안 보인�
     const count = wordsGets(dev);
     const key = await saveTree(dev);
     await open51(dev, key);
-    await dev.p.locator('#seeTalk').click();
+    await tapTalk(dev.p);
     await dev.p.waitForFunction(() => !document.getElementById('sidePanel').hidden, null, { timeout: 8000 });
     await dev.p.waitForTimeout(400);
     const got = await dev.p.evaluate(() => ({ words: document.querySelectorAll('#sidePanel .talks li.wordRow').length, nothing: document.querySelector('#sidePanel .talks li.nothing')?.textContent || '' }));
@@ -89,7 +89,7 @@ test('#3185 화면: words 자료를 못 읽으면 추천 트리 댓글 칸은 �
     const g = await page(browser, server.origin, { width });
     await g.ctx.route('**/v51/words.json', (r) => r.abort());
     await up(g, '/v51/tree?g=s3');
-    await g.p.locator('#seeTalk').click();
+    await tapTalk(g.p);
     await g.p.waitForFunction(() => !document.getElementById('sidePanel').hidden, null, { timeout: 8000 });
     await g.p.waitForTimeout(600);
     const got = await g.p.evaluate(() => ({ words: document.querySelectorAll('#sidePanel .talks li.wordRow').length, nothing: document.querySelector('#sidePanel .talks li.nothing')?.textContent || '' }));

@@ -27,3 +27,19 @@ export function countedActorSql(hasRealCustomers, alias = 'v', subjectColumn = '
 export function countedVoterSql(hasRealCustomers, voterAlias = 'v') {
   return countedActorSql(hasRealCustomers, voterAlias, 'subject_id');
 }
+
+// #3135: 팔로워로 세는 사람 — 팔로워 목록(public-followers.js)과 팔로워 총계(follows-postgres.js 의 countsByFollowee)와 같다:
+// 공개 아이디가 있고 시험 계정이 아닌 회원. 같은 사람의 팔로워 수가 사람 화면 · 러비 목록 · 순위에서 어긋나지 않게 한다.
+// 명예회원 몫은 countedActorSql 이 운영 플래그로 따로 거른다(위의 순위 정책 그대로).
+export function listedFollowerSql(alias = 'f', subjectColumn = 'follower_subject_id') {
+  if (!/^[a-z_][a-z0-9_]*$/i.test(alias)) throw new TypeError('Invalid follow table alias');
+  if (!/^[a-z_][a-z0-9_]*$/i.test(subjectColumn)) throw new TypeError('Invalid follower column');
+  return `EXISTS (
+    SELECT 1 FROM lovetree_account_handles follower_handle
+    WHERE follower_handle.product_id = ${alias}.product_id AND follower_handle.subject_id = ${alias}.${subjectColumn}
+  ) AND NOT EXISTS (
+    SELECT 1 FROM lovetree_product_roles follower_role
+    WHERE follower_role.product_id = ${alias}.product_id
+      AND follower_role.subject_id = ${alias}.${subjectColumn} AND follower_role.role = '${ROLE_TESTER}'
+  )`;
+}
