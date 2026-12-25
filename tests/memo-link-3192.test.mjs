@@ -80,6 +80,7 @@ const READS = ({ plain, video, memo, ids, bookId, discoveryId, cupId, stage }) =
   return {
     '/api/shares': 'own', '/api/trees/visibility': 'own', '/api/workspace': 'own', '/api/community/me/moments': 'own', '/api/community/me/public-trees': 'own',
     '/api/community/shares': ['/api/community/shares', '/api/community/shares?view=board', '/api/community/shares?q=' + encodeURIComponent(S.headNote)],
+    '/api/community/person-fans': ['/api/community/person-fans?person=yeosang'],
     '/api/community/ranks': ['/api/community/ranks', '/api/community/ranks?kind=moments&span=week', '/api/community/ranks?kind=trees&span=today', '/api/community/ranks?kind=lovees&span=week'],
     '/api/community/people': ['/api/community/people', '/api/community/people?limit=12'],
     '/api/community/moment-stats': ['/api/community/moment-stats?shareIds=' + [plain, video, memo].join(',')],
