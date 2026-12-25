@@ -122,14 +122,19 @@ const PlaylistImport=(()=>{
   };
  }
  function makeRow(v,o){
-  const {existing,picked,busy,loader,onToggle}=o;
+  const {existing,picked,busy,loader,onToggle,tile}=o;
   const li=el('li',''),label=el('label','pliRow'+(existing.has(v.id)?' is-existing':'')),box=el('input');box.type='checkbox';
   box.checked=picked.has(v.id);box.disabled=existing.has(v.id)||!!busy;
   const img=el('img','pliThumb');img.alt='';img.decoding='async';img.referrerPolicy='no-referrer';img.dataset.src=thumbOf(v.videoId);loader.observe(img);
-  const txt=el('span','pliText'),title=el('b','pliTitle',v.title||T('pli_noTitle')),meta=el('small','pliMeta',[fmtDate(v.date),fmtTime(v.durationSeconds),v.channelTitle].filter(Boolean).join(' · '));
-  txt.append(title,meta);
-  if(existing.has(v.id)){const badge=el('i','pliBadge',existing.get(v.id)?T('pli_existsIn',{x:existing.get(v.id)}):T('pli_exists'));meta.append(' ',badge)}
-  label.append(box,img,txt);li.append(label);
+  if(tile){      // 확정 디자인의 그림 칸: 누르면 빠지고 다시 누르면 들어온다
+   if(existing.has(v.id))label.title=existing.get(v.id)?T('pli_existsIn',{x:existing.get(v.id)}):T('pli_exists');
+   label.append(box,img,el('small','',v.title||T('pli_noTitle')),el('em','',T('mk_yt')));li.append(label)
+  }else{
+   const txt=el('span','pliText'),title=el('b','pliTitle',v.title||T('pli_noTitle')),meta=el('small','pliMeta',[fmtDate(v.date),fmtTime(v.durationSeconds),v.channelTitle].filter(Boolean).join(' · '));
+   txt.append(title,meta);
+   if(existing.has(v.id)){const badge=el('i','pliBadge',existing.get(v.id)?T('pli_existsIn',{x:existing.get(v.id)}):T('pli_exists'));meta.append(' ',badge)}
+   label.append(box,img,txt);li.append(label);
+  }
   box.onchange=()=>onToggle(v,box,label);
   return {li,box,label};
  }
@@ -139,7 +144,7 @@ const PlaylistImport=(()=>{
  function showDialog(){globalThis.FindAdd?.close();if(!dialog.open){try{dialog.showModal()}catch{dialog.setAttribute('open','')}}}
  function head(title){
   const h=el('header','pliHead'),h2=el('h2','',title);h2.id='pliTitle';h2.tabIndex=-1;
-  const x=button('pliX','',()=>{if(!state.busy&&!state.saving)closeDialog()},T('close'));x.innerHTML=icon('close');
+  const x=button('pliX','',()=>{if(!state.busy&&!state.saving)closeDialog()},T('close'));x.textContent='✕';
   h.append(h2,x);return h;
  }
  function alertBox(key,text){
@@ -148,18 +153,13 @@ const PlaylistImport=(()=>{
  function focusHead(){const h=dialog.querySelector('h2');if(h)h.focus({preventScroll:true})}
  function render(){
   const v=state.view;
-  if(v==='loading'){
-   const body=el('div','pliBody pliCenter');body.append(el('p','pliLoading',T('pli_loading')));
-   dialog.replaceChildren(head(T('pli_title')),body);
-   focusHead();return;
-  }
-  if(v==='fail'){
-   const body=el('div','pliBody pliCenter'),msg=alertBox('fail',state.error);msg.textContent=state.error;
-   const retry=button('pliLine',T('pli_retry'),()=>startList(state.address,state.parsed));
-   const close=button('pliPrimary',T('close'),closeDialog);
-   body.append(msg);
-   const foot=el('div','pliFoot');foot.append(retry,close);
-   dialog.replaceChildren(head(T('pli_title')),body,foot);focusHead();return;
+  if(v==='ask'||v==='loading'||v==='fail'){
+   const body=el('div','pliBody'),out=el('div','pliSteps');body.append(askForm());
+   if(v==='loading'){const l=crew('laugh',T('pl_open'));out.append(l);Reach.say(l.textContent)}
+   if(v==='fail'){const l=crew('laugh',T('pl_open'));l.done(state.error,false);l.setAttribute('role','alert');l.classList.add('pliMsg');l.dataset.key='fail';out.append(l)}
+   if(v!=='loading')body.append(howList());if(out.children.length)body.append(out);
+   dialog.replaceChildren(head(T('pli_bring')),body);
+   if(v==='ask'&&innerWidth>760)body.querySelector('#pliUrl').focus({preventScroll:true});else focusHead();return;
   }
   if(v==='choice'){renderChoice();return}
   if(v==='preview'){renderPreview();return}
@@ -167,6 +167,24 @@ const PlaylistImport=(()=>{
   if(v==='done'){renderDone();return}
   if(v==='multi'){renderMulti();return}
   if(v==='multiDone'){renderMultiDone();return}
+ }
+ // 확정 디자인 v7.12 의 maker.js: 주소 칸과 네 줄의 방법, 친구들이 일하는 줄
+ function askForm(){
+  const form=el('form','pliForm'),inp=el('input','wcSeek'),go=el('button','pliPrimary',T('pl_go'));go.type='submit';inp.id='pliUrl';inp.value=state.address||'';inp.placeholder=T('pl_ask');inp.setAttribute('aria-label',T('pl_ask'));inp.maxLength=3000;inp.autocomplete='off';inp.spellcheck=false;inp.inputMode='url';
+  go.disabled=state.view==='loading';
+  const run=()=>{const raw=inp.value.trim();if(!raw){inp.focus();return}const info=parseInput(raw);if(!info||info.kind==='single'&&!info.parsed.list){state.address=raw;state.view='fail';state.error=T('pl_notList');render();return}if(info.kind==='multi')startMulti(info);else void startList(info.raw,info.parsed)};
+  form.onsubmit=e=>{e.preventDefault();if(!state.busy)run()};inp.addEventListener('keydown',e=>{if(e.key!=='Escape')e.stopPropagation()});
+  inp.addEventListener('paste',()=>setTimeout(()=>{const info=parseInput(inp.value);if(info&&(info.kind==='multi'||info.parsed.list))run()},30));
+  form.append(inp,go);return form;
+ }
+ const howList=()=>{const how=el('ol','mkHow');how.append(...['pl_how1','pl_how2','pl_how3','pl_how4'].map(k=>el('li','',T(k))));return how};
+ function crew(id,text){
+  const name=T(Brand.nameKey(id)),c=name.charCodeAt(name.length-1)-44032,p=el('p','crLine on'),i=el('img'),s=el('span','',name+(c>=0&&c<11172&&c%28?'이':'가')+' '+text);i.src=LT.lemon(id);i.alt='';
+  p.append(i,s,el('i','crDots'));p.done=(x,ok=true)=>{p.classList.remove('on');p.classList.toggle('no',!ok);s.textContent=x};return p;
+ }
+ function ask(){
+  if(!Store.nick){LT.login();return}
+  loadSeq++;clear();state.view='ask';showDialog();render();
  }
  function renderChoice(){
   const body=el('div','pliBody pliCenter'),p=el('p','pliChoice',T('pli_choiceTitle')),hint=el('p','pliSay',T('pli_choiceHint'));
@@ -488,7 +506,7 @@ const PlaylistImport=(()=>{
    if(!chunk.length)continue;
    const moments=chunk.map(momentOf);
    if(!key){
-    const got=await account.save({name:it.treeName||name,moments});
+    const got=await account.save({name:it.treeName||name,moments,keepMine:true});
     key=String(got?.key||'');if(!key)throw new Error('no_key');
     it.treeKey=key;
    }else{
@@ -532,25 +550,19 @@ const PlaylistImport=(()=>{
   }
   state.saving=false;state.busy=false;state.view='multiDone';render();
  }
+ // 새 트리면 [n개로 트리 만들기], 있는 트리의 이름을 골랐으면 [n개 담기]
+ const saveText=()=>!state.picked.size?state.metaDirty?T('pli_retry'):T('mk_make',{n:0}):state.partial?T('pli_partialRetry',{n:state.picked.size}):T(state.target||state.lockedKey?'pli_save':'mk_make',{n:state.picked.size});
  function renderPreview(){
   dropObservers();
-  const body=el('div','pliBody pliPreview');
-  const top=el('div','pliTop'),h3=el('h3','pliListTitle',state.title||T('pli_defaultName'));
-  const sum=el('p','pliSummary',T('pli_found',{n:state.found||state.videos.length}));
-  top.append(h3,sum);
-  if(state.unreadable>0)top.append(el('p','pliSkipped',T('pli_skipped',{n:state.unreadable})));
-  if(state.limited)top.append(el('p','pliLimited',state.remaining>0?T('pli_limited',{n:state.remaining}):T('pli_limitedMax')));
-  body.append(top);
+  const body=el('div','pliBody'),steps=el('div','pliSteps'),line=(id,text)=>{const l=crew(id,'');l.done(text);steps.append(l);return l};
+  const had=state.videos.filter(v=>state.existing.has(v.id)).length,gone=state.unreadable>0?' · '+T('pl_gone',{n:state.unreadable}):'',left=state.remaining>0?' · '+T('pl_left',{n:state.remaining}):state.limited?' · '+T('pli_limitedMax'):'';
+  line('laugh',T('pl_got',{n:state.videos.length})+gone+left).classList.add('pliSummary');
+  line('phones',had?T('pl_had',{n:had}):T('mk_done')).setAttribute('role','status');
+  body.append(askForm(),steps);
   if(state.error){const msg=alertBox('preview',state.error);msg.textContent=state.error;body.append(msg)}
-  // 고르기 줄
-  const toolbar=el('div','pliTool'),allWrap=el('label','pliAll'),allBox=el('input');allBox.type='checkbox';allBox.id='pliAll';
-  allWrap.append(allBox,el('span','',T('pli_pickAll')));
-  const count=el('span','pliCount');count.setAttribute('role','status');
-  toolbar.append(allWrap,count);body.append(toolbar);
   // 목록 — 길면 나누어 그린다. 고른 수와 모두 고르기는 아직 안 그린 줄까지 센다.
-  const list=el('ul','pliList');rows=new Map();list.dataset.drawn='0';
-  const loader=thumbLoader(list);rowObs=loader;
-  const freshVideos=state.videos.filter(v=>!state.existing.has(v.id));
+  const list=el('ul','pliList mkGrid');rows=new Map();list.dataset.drawn='0';
+  const loader=thumbLoader(body);rowObs=loader;
   const seq=++drawSeq;
   let at=0;
   const onToggle=(v,box)=>{
@@ -566,80 +578,53 @@ const PlaylistImport=(()=>{
    const step=state.videos.length<=SYNC_ROWS?state.videos.length:CHUNK;
    const end=Math.min(state.videos.length,at+step),frag=document.createDocumentFragment();
    for(;at<end;at++){
-    const v=state.videos[at],r=makeRow(v,{existing:state.existing,picked:state.picked,busy:state.busy,loader,onToggle});
+    const v=state.videos[at],r=makeRow(v,{existing:state.existing,picked:state.picked,busy:state.busy,loader,onToggle,tile:true});
     frag.append(r.li);rows.set(v.id,r);
    }
    list.append(frag);state.drawn=at;
    if(at<state.videos.length)raf(addChunk);
    else{list.dataset.drawn='1';state.drawn=state.videos.length;state.rowsTotal=state.videos.length}
   }
-  allBox.onchange=()=>{
-   const cap=capInfo().cap;
-   if(allBox.checked){
-    for(const v of freshVideos){
-     if(state.picked.size>=cap&&!state.picked.has(v.id)){state.error=cap<MAX?T('pli_pickCap',{n:cap}):T('pli_limitedPick');break}
-     state.picked.add(v.id);
-    }
-   }else state.picked.clear();
-   for(const [id,row] of rows)row.box.checked=state.picked.has(id);
-   sync();
-  };
   addChunk();
   body.append(list);
   // 아래: 담을 트리 · 저장 · 되돌리기
-  const foot=el('div','pliFoot');
-  let sel=null,nameInput=null,nameWrap=null;
+  const foot=el('div','mkFoot pliMake');
+  let nameInput=null;
   if(state.lockedKey){
    foot.append(el('p','pliTargetNote',state.partial?T('pli_partialTarget',{x:targetTreeName()}):T('pli_treeLabel')+' · '+targetTreeName()));
   }else{
-   const lab=el('label','pliFieldLabel',T('pli_treeLabel'));lab.htmlFor='pliTree';
-   sel=el('select','pliSelect');sel.id='pliTree';
-   const optNew=el('option','',T('pli_newTree'));optNew.value='';sel.append(optNew);
-   const own=Store.trees.filter(t=>t?.key&&Array.isArray(t.moments)&&t.moments.length);
-   if(own.length){const group=el('optgroup');group.label=T('pli_addExisting');for(const t of own){const o=el('option','',t.name||T('pli_defaultName'));o.value=t.key;group.append(o)}sel.append(group)}
-   sel.value=own.some(t=>t.key===state.target)?state.target:'';
-   nameWrap=el('label','pliNameWrap');const nameLabel=el('span','pliFieldLabel',T('pli_nameLabel'));
-   nameInput=el('input','pliName');nameInput.type='text';nameInput.maxLength=60;nameInput.autocomplete='off';nameInput.placeholder=T('pli_namePlaceholder');nameInput.value=state.name;
-   nameInput.oninput=()=>{state.name=nameInput.value;if(state.error&&!state.partial)state.error=''};
-   nameInput.onkeydown=e=>{e.stopPropagation();if(e.key==='Enter'){e.preventDefault();void saveRun()}};
-   sel.onchange=()=>{
-    state.target=sel.value;nameWrap.hidden=!!state.target;
-    if(!state.target&&!state.name)state.name=state.title||T('pli_defaultName');
+   // 이름을 쓰면 있는 트리가 나온다(담기 창의 이름 칸과 같다). 있는 트리의 이름을 고르면 거기에 이어 담고, 아니면 새 트리다.
+   const own=Store.trees.filter(t=>t?.key&&Array.isArray(t.moments)&&t.moments.length&&t.kind==='basic');
+   const names=el('datalist');names.id='pliTrees';names.append(...own.map(t=>Object.assign(el('option'),{value:t.name})));
+   nameInput=el('input','wcSeek pliName');nameInput.type='text';nameInput.maxLength=60;nameInput.autocomplete='off';nameInput.setAttribute('list','pliTrees');nameInput.setAttribute('aria-label',T('treeName'));nameInput.placeholder=T('pli_namePlaceholder');nameInput.value=state.name;
+   nameInput.oninput=()=>{
+    state.name=nameInput.value;const was=state.target;state.target=own.find(t=>t.name===state.name.trim())?.key||'';
     if(state.error&&!state.partial)state.error='';
-    const {cap,used}=capInfo();
-    if(trimPicked(cap)){
-     for(const [id,row] of rows)row.box.checked=state.picked.has(id);
-     state.error=cap>0?T('pli_treeCap',{a:used,n:cap}):T('pli_treeFull');
-    }
+    if(state.target!==was){const {cap,used}=capInfo();if(trimPicked(cap)){for(const [id,row] of rows)row.box.checked=state.picked.has(id);state.error=cap>0?T('pli_treeCap',{a:used,n:cap}):T('pli_treeFull')}}
     sync();
    };
-   nameWrap.hidden=!!state.target;nameWrap.append(nameLabel,nameInput);
-   foot.append(lab,sel,nameWrap);
+   nameInput.onkeydown=e=>{if(e.key!=='Escape')e.stopPropagation();if(e.key==='Enter'&&!e.isComposing){e.preventDefault();void saveRun()}};
+   foot.append(nameInput,names);
   }
   const capP=el('p','pliCap');capP.hidden=!capNoteText();capP.textContent=capNoteText();
-  foot.append(capP);
   const save=button('pliPrimary','',()=>{if(!state.busy)void saveRun()});save.id='pliSave';
   const canSave=state.picked.size>0||state.metaDirty;
   save.disabled=!canSave||state.busy;
-  save.textContent=state.picked.size?(state.partial?T('pli_partialRetry',{n:state.picked.size}):T('pli_save',{n:state.picked.size})):state.metaDirty?T('pli_retry'):T('pli_saveNone');
-  foot.append(save);
+  save.textContent=saveText();
+  foot.append(save,capP);
   if(state.addedIds.size)foot.append(button('pliLine',state.busy?T('pli_saving'):T('pli_undo'),()=>{if(!state.busy)void undo()},T('pli_undo')));
-  dialog.replaceChildren(head(T('pli_title')),body,foot);
-  state.refs={allBox,count,save,capP};
+  body.append(foot);dialog.replaceChildren(head(T('pli_bring')),body);
+  state.refs={save,capP};
   sync();focusHead();
   function sync(){
    const c=state.refs;if(!c)return;
-   const freshRows=state.videos.filter(v=>!state.existing.has(v.id));
    const cap=capInfo().cap;
-   const all=freshRows.length>0&&state.picked.size===freshRows.length;
-   c.allBox.checked=all;c.allBox.indeterminate=state.picked.size>0&&!all;
-   c.allBox.disabled=freshRows.length===0||state.busy||cap===0;
-   c.count.textContent=T('pli_picked',{n:state.picked.size});
    c.save.disabled=!(state.picked.size>0||state.metaDirty)||state.busy||state.picked.size>cap;
-   c.save.textContent=state.picked.size?(state.partial?T('pli_partialRetry',{n:state.picked.size}):T('pli_save',{n:state.picked.size})):state.metaDirty?T('pli_retry'):T('pli_saveNone');
+   c.save.textContent=saveText();
+   for(const row of rows.values())row.label.classList.toggle('off',!row.box.checked);
    if(c.capP){const note=capNoteText();c.capP.hidden=!note;c.capP.textContent=note}
    const msg=body.querySelector('.pliMsg[data-key=preview]');
-   if(state.error){if(msg)msg.textContent=state.error;else{const m=alertBox('preview',state.error);body.insertBefore(m,body.children[1]||null)}}
+   if(state.error){if(msg)msg.textContent=state.error;else{const m=alertBox('preview',state.error);body.insertBefore(m,body.children[2]||null)}}
    else if(msg)msg.remove();
   }
  }
@@ -648,11 +633,11 @@ const PlaylistImport=(()=>{
  const errorText=(status,data)=>{
   const e=data?.error||{},reason=typeof e.details?.reason==='string'?e.details.reason:'';
   if(reason==='mix')return T('pli_mix');
-  if(reason==='not_found')return T('pli_private');
+  if(reason==='not_found')return T('pl_private');
   if(reason==='quota')return T('pli_quota');
   if(status===401)return T('pli_login');
   if(status===400||e.code==='youtube_playlist')return T('pli_badUrl');
-  return T('pli_unavailable');
+  return T('pl_fail');
  };
  // 서버가 돌려준 목록에서 담을 수 있는 영상만 추린다. 1,000개를 넘으면 앞의 1,000개만 두고 남은 수를 따로 센다.
  function collectVideos(data){
@@ -768,7 +753,7 @@ const PlaylistImport=(()=>{
      state.progress={done:state.addedIds.size,total,title:chunk[0].title,wait:0};renderSaving();await tick();
      const moments=chunk.map(momentOf);
      if(!key){
-      const got=await account.save({name:state.treeName||name,moments});
+      const got=await account.save({name:state.treeName||name,moments,keepMine:true});
       key=String(got?.key||'');if(!key)throw new Error('no_key');
       state.lockedKey=key;state.createdNew=true;
      }else{
@@ -889,7 +874,7 @@ const PlaylistImport=(()=>{
  if(typeof Store==='object'&&Store.ready)Store.ready().then(()=>setTimeout(restorePending,30));
 
  return {
-  parseYoutube,open:()=>{if(!Composer.on)Composer.open()},close:closeDialog,
+  parseYoutube,ask,open:()=>{if(!Composer.on)Composer.open()},close:closeDialog,
   opened(){lastRaw='';},
   shut(){closeDialog();if(!state.busy)clear();else clear()},
   state:()=>state,
@@ -897,4 +882,5 @@ const PlaylistImport=(()=>{
  };
 })();
 globalThis.PlaylistImport=PlaylistImport;
+$('listGo').onclick=()=>PlaylistImport.ask();
 

@@ -1584,23 +1584,20 @@ test('#3063 M1 5.1 홈: 손님 첫 화면 골격·잠금, 로그인 홈 이유 �
   assert.ok(home.overflow <= 1 && home.flowOverflow <= 1 && home.headerOverflow <= 1, '로그인 1366 넘침 0 — ' + JSON.stringify([home.overflow, home.flowOverflow, home.headerOverflow]));
   const homeTight = [...await pressables(p, '#homeTop'), ...await pressables(p, '#flow')];
   assert.deepEqual(homeTight, [], '로그인 1366 누름 칸 44px: ' + JSON.stringify(homeTight));
-  // 프로필 두 칸 메뉴: [내 러비] · [나가기], 44px, 안쪽 [내 러비] 는 로그아웃 단추가 있는 내 창
+  // 얼굴 → 내 메뉴: 맨 위 [프로필 고치기] 줄이 내 창을, 맨 아래 [나가기]가 로그아웃을 연다(#3213)
   await p.locator('#meGo').click();
-  await p.waitForFunction(() => !document.getElementById('quickOut').hidden, null, { timeout: 5000 });
-  const quick = await p.evaluate(() => ({ me: document.getElementById('me').open, buttons: [...document.querySelectorAll('#quickOut button')].map((b) => ({ t: b.textContent.trim(), w: b.getBoundingClientRect().width, h: b.getBoundingClientRect().height })) }));
-  assert.equal(quick.me, false, '프로필 먼저 두 칸 메뉴');
-  assert.deepEqual(quick.buttons.map((b) => b.t), ['내 러비', '나가기'], '두 칸 메뉴 글자');
-  for (const b of quick.buttons) assert.ok(b.w >= 44 && b.h >= 44, '두 칸 메뉴 44px: ' + b.t + ' ' + b.w.toFixed(1) + 'x' + b.h.toFixed(1));
-  assert.deepEqual(await pressables(p, '#quickOut'), [], '두 칸 메뉴 누름 칸 44px');
-  await p.locator('#quickMe').click();
-  await p.waitForFunction(() => document.getElementById('me')?.open === true && document.getElementById('quickOut').hidden === true, null, { timeout: 5000 });
+  await p.locator('#mine[open]').waitFor({ timeout: 5000 });
+  assert.equal(await p.evaluate(() => document.getElementById('me').open || !document.getElementById('quickOut').hidden), false, '내 메뉴가 먼저이고 전의 두 칸은 없다');
+  assert.deepEqual([await p.locator('#mine .mnMe').innerText(), await p.locator('#mine button.mnLi').last().innerText()].map((x) => x.replace(/\s+/g, ' ').trim()), ['tester_a 프로필 고치기 ›', '나가기'], '맨 위 줄과 맨 아래 줄');
+  await p.locator('#mine .mnMe').click();
+  await p.waitForFunction(() => document.getElementById('me')?.open === true && !document.getElementById('mine').open, null, { timeout: 5000 });
   const meBox = await p.evaluate(() => { const el = document.getElementById('leave'), r = el.getBoundingClientRect(); return { open: document.getElementById('me').open, text: el.textContent.trim(), w: r.width, h: r.height }; });
   assert.equal(meBox.open, true); assert.equal(meBox.text, '로그아웃'); assert.ok(meBox.w >= 44 && meBox.h >= 44, '로그아웃 단추 44px');
   await p.evaluate(() => { const d = document.getElementById('me'); if (d.open) d.close(); });
   // 4.1 로 가기: 누르면 지금 말을 붙여 4.1 주소로 간다.
   await p.route('**/v41/**', (route) => route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: '<!doctype html><title>41</title>' }));
   // #3094 묶음 ㄴ: 회원의 4.1 로 가기는 머리줄에서 내 메뉴 안으로 옮겼다(두 번 누름).
-  await p.locator('#meGo').click();
+  await p.locator('#meGo').click(); await p.locator('#mine [data-to=set]').click();
   await Promise.all([p.waitForURL(/\/v41\/\?lang=ko$/, { timeout: 10000, waitUntil: 'load' }), p.locator('#mine a[data-to41]').click()]);
   assert.equal(await p.evaluate(() => location.pathname + location.search), '/v41/?lang=ko', '4.1 로 가기 주소');
   await p.unroute('**/v41/**');
@@ -1632,8 +1629,7 @@ test('#3063 M1 5.1 홈: 손님 첫 화면 골격·잠금, 로그인 홈 이유 �
   // ---------- 4) [나가기]: POST /auth/logout 뒤 /v51/ 손님 첫 화면으로 ----------
   const out0 = server.calls.filter((c) => c.path === '/auth/logout').length;
   await p.locator('#meGo').click();
-  await p.waitForFunction(() => !document.getElementById('quickOut').hidden, null, { timeout: 5000 });
-  await p.locator('#quickOutGo').click();
+  await p.locator('#mine button.mnLi', { hasText: '나가기' }).click();
   await p.waitForFunction(() => typeof Store === 'object' && Store.nick === '' && location.pathname === '/v51/' && document.documentElement.classList.contains('up') && getComputedStyle(document.getElementById('homeLogin')).display !== 'none', null, { timeout: 20000 });
   await p.waitForFunction(() => { const d = document.getElementById('door'); return !d.hidden && d.classList.contains('front') && !!d.shadowRoot?.querySelector('#piles .pile'); }, null, { timeout: 20000 });
   const gone = await p.evaluate(() => ({ path: location.pathname, nick: Store.nick, front: document.getElementById('door').classList.contains('front'), pick: document.getElementById('door').shadowRoot.querySelector('#trees h2').textContent.trim(), quickHidden: document.getElementById('quickOut').hidden, meDisplay: getComputedStyle(document.getElementById('meGo')).display }));
@@ -2039,16 +2035,16 @@ test('#3093 화면: 느린 서버에서 모양을 두 번 바꾸고 바로 새�
 });
 
 // 묶은 뒤 길어진 5.1 내 메뉴와, 메모 칸이 여러 줄로 바뀐 담기 창을 낮은 화면과 자판이 올라온 높이에서 본다.
-// 담기 창 머리줄: 재생·닫기가 44px 이고 다른 칸과 겹치지 않으며, 로고와 트리 이름 칸이 떨어져 있다.
+// 담기 창 머리줄: 닫기의 누름 칸이 44px 이고(보이는 크기는 디자인대로 작다), 재생 단추는 글쇠로 왔을 때만 보이며, 로고와 트리 이름 칸이 떨어져 있다.
 async function topRow(p, tag) {
-  await p.locator('#composePlay').waitFor();
+  await p.waitForFunction(() => !document.getElementById('composePlay').hidden);
   const got = await p.evaluate(() => {
     const bar = document.getElementById('composerTop').getBoundingClientRect();
-    const items = [...document.getElementById('composerTop').children].filter((e) => e.getClientRects().length).map((e) => ({ id: e.id || 'logo', r: e.getBoundingClientRect() }));
-    const hit = ['composePlay', 'close'].filter((id) => { const e = document.getElementById(id), r = e.getBoundingClientRect(); return ![[2, 22], [42, 22], [22, 2], [22, 42]].every(([x, y]) => { const h = document.elementFromPoint(r.x + x, r.y + y); return r.width >= 43.6 && r.height >= 43.6 && (h === e || e.contains(h)); }); });
+    const items = [...document.getElementById('composerTop').children].filter((e) => e.getClientRects().length && e.id !== 'composePlay').map((e) => ({ id: e.id || 'logo', r: e.getBoundingClientRect() }));
+    const hit = ['close'].filter((id) => { const e = document.getElementById(id), r = e.getBoundingClientRect(), x0 = r.x + r.width / 2, y0 = r.y + r.height / 2; return ![[-21, 0], [21, 0], [0, -21], [0, 21]].every(([x, y]) => { const h = document.elementFromPoint(x0 + x, y0 + y); return h === e || e.contains(h); }); });
     return { ids: items.map((i) => i.id), hit, gaps: items.slice(1).map((i, n) => Math.round(i.r.left - items[n].r.right)).filter((g) => g < 7), out: items.at(-1).r.right > innerWidth || items.some((i) => i.r.bottom > bar.bottom + 1), name: items[1].r.width >= 60 };
   });
-  assert.deepEqual(got, { ids: ['logo', 'person', 'composePlay', 'close'], hit: [], gaps: [], out: false, name: true }, tag + ' 담기 창 머리줄');
+  assert.deepEqual(got, { ids: ['logo', 'person', 'close'], hit: [], gaps: [], out: false, name: true }, tag + ' 담기 창 머리줄');
 }
 test('#3063 5.1 내 메뉴와 담기 창: 낮은 화면에서 끝까지 구르고 모든 줄이 눌리며, 자판이 올라와도 쓰던 메모 칸이 보인다', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
   const server = await startV5Server({ root: SITE });
@@ -2057,21 +2053,24 @@ test('#3063 5.1 내 메뉴와 담기 창: 낮은 화면에서 끝까지 구르�
   const dev = await device(browser, server.origin, { width: 390 }), { p } = dev;
   const home = async (width, height) => { await p.setViewportSize({ width, height }); await dev.go('/v51/'); await p.waitForFunction(() => Store.nick && document.documentElement.classList.contains('up')); };
   for (const [width, height] of [[390, 640], [844, 390]]) {
-    const tag = width + 'x' + height;
-    await home(width, height); await p.locator('#meGo').click(); await p.locator('#mine[open]').waitFor();
+    for (const at of ['main', 'set']) {
+    const tag = width + 'x' + height + ' ' + at;
+    await home(width, height); await p.locator('#meGo').click(); await p.locator('#mine[open]').waitFor(); if (at === 'set') await p.locator('#mine [data-to=set]').click();
     const got = await p.evaluate(async () => {
       const m = document.getElementById('mine'), bad = [], ids = [];
       for (const e of m.querySelectorAll('button,a')) {
         e.scrollIntoView({ block: 'center' }); await new Promise((r) => requestAnimationFrame(r));
         const r = e.getBoundingClientRect(), h = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
-        if (!(h === e || e.contains(h)) || r.height < 43.6 || r.width < 43.6) bad.push(e.id || e.textContent.trim());
+        const a = getComputedStyle(e, '::after'), more = a.content !== 'none' && a.position === 'absolute';      // 보이지 않게 넓힌 누름 칸
+        if (!(h === e || e.contains(h)) || Math.max(r.height, more ? parseFloat(a.height) : 0) < 43.6 || Math.max(r.width, more ? parseFloat(a.width) : 0) < 43.6) bad.push(e.id || e.textContent.trim());
         ids.push(e.id || (e.dataset.to41 !== undefined ? 'to41' : e.dataset.ver ? 'to' + e.dataset.ver : e.dataset.to || ''));
       }
       m.scrollTop = m.scrollHeight; const last = m.lastElementChild.lastElementChild.getBoundingClientRect();
       return { bad, ids: ids.filter(Boolean), over: m.scrollWidth - m.clientWidth, end: last.bottom <= innerHeight };
     });
     assert.deepEqual([got.bad, got.over, got.end], [[], 0, true], tag + ' 내 메뉴');
-    assert.deepEqual(got.ids, ['quickMe', 'quickOutGo', 'lang', 'sent', 'blocks', 'notice', 'use', 'to41', 'to5', 'mdFeedbackBtn', 'mdExport', 'mdImport', 'opNoticeBtn', 'opMyPostsBtn', 'opHandleBtn', 'opProfileBtn', 'rtMenuSanction', 'rtMenuAi', 'rtMenuHides', 'mdPrivacy', 'mdTerms', 'mdWithdrawGo'], tag + ' 자주 쓰는 것부터, 약관과 탈퇴는 맨 아래');
+    assert.deepEqual(got.ids, at === 'main' ? ['fans', 'follow', 'set', 'help'] : ['blocks', 'sent', 'lang', 'to41', 'to5', 'mdFeedbackBtn', 'mdExport', 'mdImport', 'opNoticeBtn', 'opMyPostsBtn', 'opHandleBtn', 'opProfileBtn', 'rtMenuSanction', 'rtMenuAi', 'rtMenuHides', 'mdWithdrawGo'], tag + ' 디자인의 차례, 디자인에 없는 기능은 설정 맨 아래');
+    }
   }
   for (const height of [844, 640]) {
     await home(390, height); await p.locator('#menu [data-do=add]').click(); await p.locator('#bringAdd').waitFor();

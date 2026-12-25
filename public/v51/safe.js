@@ -3,7 +3,8 @@
 // 서버에 있는 커뮤니티 길만 쓴다. 신고를 지우는 길은 없어서, 다시 보기는 가림만 푼다.
 const Safe=(()=>{
  const {el,button}=LT;
- const WHY=[['copyright','sfCopyright'],['hate','sfHate'],['sexual','sfSexual'],['spam','sfSpam'],['privacy','sfPrivacy'],['other','sfOther']];
+ // [서버가 받는 까닭, 보이는 말]. 말과 차례는 확정 디자인 v7.12 의 safe.js(rude · adult · private · spam · copy · etc)이고, 서버로 가는 값은 전과 같다.
+ const WHY=[['hate','sfHate'],['sexual','sfSexual'],['privacy','sfPrivacy'],['spam','sfSpam'],['copyright','sfCopyright'],['other','sfOther']];
  const DOTS='<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke="currentColor" stroke-width="3.6" stroke-linecap="round"/></svg>';
  const d=el('dialog','');d.id='safe';document.body.append(d);
  d.addEventListener('click',e=>{if(e.target===d)d.close()});
@@ -104,6 +105,10 @@ const Safe=(()=>{
  const blockWay=x=>x.kind==='comment'&&x.commentId?'/api/community/comments/'+encodeURIComponent(x.commentId)+'/block'
   :x.kind==='lovee'&&x.who?'/api/community/people/'+encodeURIComponent(x.who)+'/block'
   :x.shareId?'/api/community/shares/'+encodeURIComponent(x.shareId)+'/block':'';
+ // 댓글의 이름 칸은 별명이 아닐 수 있다('떠난 회원'). 별명을 아는 때에만 이름을 부른다.
+ const nameOf=x=>String((x.kind==='comment'?x.handle:x.who)||'').trim();
+ // 이름을 넣은 새 글은 한국어에만 있다. 다른 말에서는 그 말로 된 전의 글을 쓴다.
+ const named=(k,old,who)=>who&&Lang.now==='ko'?T(k,who):T(old);
  function first(x){
   const box=el('div','sfBody');
   const row=(title,say,fn,cls='')=>{
@@ -115,7 +120,7 @@ const Safe=(()=>{
   const reportTitle={tree:T('sfReport_tree'),moment:T('sfReport_moment'),comment:T('sfReport_comment'),lovee:T('sfReport_lovee')}[x.kind]||T('sfReportBlock');
   // 신고는 공개 트리의 주소로만 간다. 차단은 댓글 번호나 별명으로도 된다.
   if(x.shareId)box.append(row(reportTitle,x.text||x.who||'',()=>why(x)));else box.append(el('p','sfSay',T('sfNoPublic')));
-  if(blockWay(x))box.append(row(T('sfBlock'),T('sfBlockShort'),()=>block(x),' stop'));
+  const who=nameOf(x);if(blockWay(x))box.append(row(named('sfBlockX','sfBlock',who),T('sfBlockShort'),()=>block(x),' stop'));
   d.replaceChildren(head(T('sfReportBlock')),box)
  }
  function why(x){
@@ -197,7 +202,11 @@ const Safe=(()=>{
   catch(e){oops(e);return}
   // 댓글의 이름 칸은 별명이 아닐 수 있다('떠난 회원') — 별명일 때만 이름으로 가린다.
   const who=whoOf(x.kind==='comment'?x.handle:x.who);if(who)blocked.add(who);else if(x.kind!=='comment')gone.add(x.shareId);
-  rev++;LT.toast(T('sfBlocked'));
+  // 되돌리기는 차단만 푼다. 끊긴 팔로우는 돌아오지 않아 그렇게 적는다. 별명을 모르는 사람은 내 메뉴의 차단한 러비에서 푼다.
+  const name=nameOf(x);rev++;LT.toast(named('sfBlockedX','sfBlocked',name),name?[T('sfUnblock'),async()=>{
+   try{await send('/api/community/me/blocks/'+encodeURIComponent(name),'DELETE')}catch(e){oops(e);return}
+   blocked.delete(who);rev++;(x.again||x.after)?.()
+  }]:null);
   // #3135: 이름 없는 사람은 이름으로 미리 거를 수 없다 — 댓글 목록을 서버에서 다시 읽어 같은 사람의 다른 댓글까지 가린다. 식별 값은 새로 내보내지 않는다.
   if(x.kind==='comment'&&!who)(x.blocked||x.again||x.after)?.();else (x.blocked||x.after)?.()
  }
@@ -264,25 +273,25 @@ const Safe=(()=>{
   top.append(dot('lvDots',T('sfReport_lovee'),()=>open(target)));
   maybe(target);
  }
- function blockedList(box){
-  if(!box||!Store.nick)return;
-  const card=el('section','sfBlockList');card.id='safeBlocks';
-  card.append(el('p','sfHint',T('sfUnblockHint')));
-  const body=el('div');body.append(el('p','sfHint',T('loadingDots')));card.append(body);box.append(card);
+ // 설정 → 차단한 러비(디자인 v7.12 safe.js 의 list): 칸 하나와 그 아래 설명 한 줄
+ function blockedList(){
+  if(!Store.nick)return [];
+  const card=el('div','mnCard');card.id='safeBlocks';card.append(el('p','mnNone',T('loadingDots')));
   send('/api/community/me/blocks','GET').then(got=>{
    takeBlocks(got);
    const rows=got?.items||[];
-   body.replaceChildren(...(rows.length?rows.map(r=>{
+   card.replaceChildren(...(rows.length?rows.map(r=>{
     // 별명이 없는 사람은 서버가 준 열쇠(ref)로 푼다. 열쇠는 화면에 보이지 않는다.
-    const line=el('div','sfLine'),name=el('b','',r.unnamed?T('sfUnnamed'):r.handle),key=r.unnamed?r.ref:r.handle;
+    const line=el('div','sfLine'),who=r.unnamed?T('sfUnnamed'):r.handle,key=r.unnamed?r.ref:r.handle;
     const b=button('line small',T('sfUnblock'),async()=>{
      b.disabled=true;
-     try{await send('/api/community/me/blocks/'+encodeURIComponent(key),'DELETE');if(r.handle)blocked.delete(whoOf(r.handle));else unnamed=Math.max(0,unnamed-1);gone.clear();rev++;line.remove();if(!body.children.length)body.append(el('p','sfHint',T('sfNoneBlocked')))}
+     try{await send('/api/community/me/blocks/'+encodeURIComponent(key),'DELETE');if(r.handle)blocked.delete(whoOf(r.handle));else unnamed=Math.max(0,unnamed-1);gone.clear();rev++;line.remove();if(!card.children.length)card.append(el('p','mnNone',T('sfNoneBlocked')))}
      catch(e){oops(e);b.disabled=false}
     });
-    line.append(name,b);return line
-   }):[el('p','sfHint',T('sfNoneBlocked'))]))
-  }).catch(()=>body.replaceChildren(el('p','sfHint',T('pleaseTryAgain'))))
+    line.append(Lovee.avatar(who),el('b','',who),b);return line
+   }):[el('p','mnNone',T('sfNoneBlocked'))]))
+  }).catch(()=>card.replaceChildren(el('p','mnNone',T('pleaseTryAgain'))));
+  return [card,el('p','sfHint',Lang.now==='ko'?T('mine51_blockSay'):T('sfUnblockHint'))]
  }
  return {
   ready,get known(){return known()},get unnamed(){return unnamed>0||gone.size>0},open,tree,moment,comment,lovee,spot,shows,get rev(){return rev},blocked:blockedList,
