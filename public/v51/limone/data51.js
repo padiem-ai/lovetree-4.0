@@ -156,7 +156,7 @@ const N51 = [
  ["sc_mnA","감정 가득 마인드맵","러브트리 추천",2,10,10,[["HJRim5C0L60",646.5,654.5,648.5,"몇 번을 봐도 웃김","별"],["vn1neuW0D_w",200.5,208.5,202.5,"무대 장악 이거지","멋짐"],["r_w9Fb1WUhw",31.6,39.6,33.6,"표정 봐 ㅋㅋ","별"]]],
  ["sc_mnB","감정별로 모은 순간","러브트리 추천",3,10,10,[["vbvyNnw8Qjg",34.3,42.3,36.3,"이 눈빛 반칙","멋짐"],["wpQKNdl9iVQ",219.1,227.1,221.1,"웃는 거 봐 ㅠㅠ","귀여움"],["LkGfzIYbtXw",310.3,318.3,312.3,"여기서 빵 터짐 ㅋㅋ","별"]]],
  ["sc_brd","실로 이은 보드","러브트리 추천",4,6,6,[["kHue-HaXXzg",143.5,151.5,145.5,"여기 소름","멋짐"],["3d91_RcGGuM",440.9,448.9,442.9,"여기서 빵 터짐 ㅋㅋ","별"],["eazNXtXuohc",46.6,54.6,48.6,"분위기 미쳤다","멋짐"]]],
- ["sc_cal","한 달의 순간","러브트리 추천",5,8,8,[["6mVRSw978io",818.5,826.5,820.5,"몇 번을 봐도 웃김","별"],["tWRJB6EIQSU",79.8,87.8,81.8,"표정 봐 ㅋㅋ","별"],["47Q2v_pdbqM",95.6,103.6,97.6,"타이밍 미쳤다 ㅋㅋ","별"]]],
+ ["sc_cal","한 달의 순간","러브트리 추천",5,8,8,[["6mVRSw978io",818.5,826.5,820.5,"몇 번을 봐도 웃김","별",0,1796212800000],["tWRJB6EIQSU",79.8,87.8,81.8,"표정 봐 ㅋㅋ","별",0,1796472000000],["47Q2v_pdbqM",95.6,103.6,97.6,"타이밍 미쳤다 ㅋㅋ","별",0,1796644800000]]],
  ["sc_lp","돌려 듣는 순간","러브트리 추천",6,8,8,[["w5XxXWJrARU",193.2,201.2,195.2,"무대 장악 이거지","멋짐"],["ZbWufTiEUx8",66.4,74.4,68.4,"손끝까지 완벽","멋짐"],["hEzuW0jH6gs",298.3,306.3,300.3,"볼 콕 하고 싶다","귀여움"]]],
  ["sc_book","한 장씩 넘기는 순간","러브트리 추천",0,6,6,[["w5XxXWJrARU",193.2,201.2,195.2,"무대 장악 이거지","멋짐"],["ZbWufTiEUx8",66.4,74.4,68.4,"손끝까지 완벽","멋짐"],["hEzuW0jH6gs",298.3,306.3,300.3,"볼 콕 하고 싶다","귀여움"]]],
  ["sc_wall","빙글빙글 영상 벽","러브트리 추천",1,24,24,[["I-ovzUNno7g",154.6,162.6,156.6,"몇 번을 봐도 웃김","별"],["DymJvK1Dj0s",473.2,481.2,475.2,"여기서 못 참음 ㅋㅋ","별"],["w5XxXWJrARU",193.2,201.2,195.2,"무대 장악 이거지","멋짐"]]]
@@ -164,7 +164,7 @@ const N51 = [
 const GL = (typeof Feel51 === 'object' && Feel51.glyphs) || glyphs;
 // 틱톡 순간은 5.1 의 틱톡 재생기(tiktok.js)가 알아보는 칸을 함께 적는다.
 const tik51 = (id) => { const v = /^tt(\d{19})$/.exec(id)?.[1]; if (!v) return {}; const url = 'https://www.tiktok.com/@x/video/' + v; return { kind: 'tiktok', platform: 'tiktok', videoId: v, url, openUrl: url, site: 'TikTok', poster: '' } };
-const mk51 = (id, r, i, ti) => ({ id: r[0], start: r[1], end: r[2], hit: r[3], note: r[4], shape: GL.includes(r[5]) ? r[5] : GL[0], vertical: !!r[6], memo: '', whole: false, out: false, momentKey: 's-' + (id + '0000000').slice(0, 7) + String(i).padStart(2, '0'), videoTitle: ti[r[0]] || '', ...tik51(r[0]) });
+const mk51 = (id, r, i, ti) => ({ id: r[0], start: r[1], end: r[2], hit: r[3], note: r[4], shape: GL.includes(r[5]) ? r[5] : GL[0], vertical: !!r[6], memo: '', whole: false, out: false, momentKey: 's-' + (id + '0000000').slice(0, 7) + String(i).padStart(2, '0'), videoTitle: ti[r[0]] || '', ...(r[7] ? { at: r[7] } : {}), ...tik51(r[0]) });
 const fillOne = (t, B) => { const rows = B.B51[t.boardId] || []; t.moments.length = 0; for (let j = 0; j < rows.length; j++) t.moments.push(mk51(t.boardId, rows[j], j, B.TT51)); t.full = true };
 let bp = null;
 const boards51 = () => (bp ??= import('./boards51.js'));

@@ -1,4 +1,4 @@
-import {mount,swap} from './common.js';
+import {mount,swap,wide} from './common.js';
 import {esc,icon} from '/v5/limone/views/kit.js';
 // #3063 M4b: 5.1 기억보드. /v5/limone/views/board.js 를 뼈대로 쓰고 디자인 v6.24 의 도구(바탕 9색 · 줄 종이/민무늬/모눈 · 실 색과 굵기 · 감정 거르기 · 되돌리기 · 번호로 차례 바꾸기)를 덩어리로 얹었다.
 // 움직임의 원본: 58_리빙메모리_핀보드 (bindCardV11 · pathDLive · startConnect · animateNewThread)
@@ -19,7 +19,7 @@ export function draw(host,tree,o){
  const had=tree.board||{},save={spots:{...had.spots},words:(had.words||[]).map(w=>({...w})),pins:{...had.pins},kinds:{...had.kinds},ties:(had.ties||[]).map(t=>({...t})),cut:[...(had.cut||[])],paper:had.paper||0,yarn:{c:0,w:1,dash:false,...(typeof had.yarn==='number'?{c:had.yarn}:had.yarn)},lines:had.lines||0};      // /v5/ 는 실 색을 숫자로 적었다
  if(had.tone>5)save.paper=had.tone;
  const tool=(id,name,art)=>'<button type="button" data-tool="'+id+'" title="'+esc(name)+'">'+art+'<span>'+esc(name)+'</span></button>';
- mount(host,tree,o,'board',({rows,start,mascot,tile,plus,can})=>'<div class="pinboard"><svg class="ties"></svg><div class="card stay"><div class="stuck">'+mascot+'</div></div>'+rows.map((m,i)=>'<div class="card" data-key="'+m.momentKey+'">'+tile(start+i)+(can?'<button class="pin" aria-label="'+esc(T('pickPinAndCard'))+'"></button>':'<i class="pin"></i>')+'</div>').join('')+(plus?'<div class="card stay">'+plus+'</div>':'')+'</div>'+(can?'<div class="variant tools">'+tool('memo',T('boardMemo'),note)+tool('text',T('boardText'),icon('pen'))+tool('paper',T('boardPaper'),toolArt.paper)+tool('pin',T('boardPin'),toolArt.pin)+tool('yarn',T('boardYarn'),toolArt.yarn)+tool('feel',T('boardFeel'),'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10Z"/></svg>')+tool('undo',T('undo'),toolArt.undo)+'<i class="gap"></i>'+tool('order',T('orderBySpot'),toolArt.tidy)+'</div>':'<div class="variant" hidden></div>'),
+ mount(host,tree,o,'board',({rows,start,mascot,tile,plus,can})=>'<div class="pinboard"><svg class="ties"></svg><div class="card stay"><div class="stuck">'+mascot+'</div></div>'+rows.map((m,i)=>'<div class="card" data-key="'+m.momentKey+'">'+tile(start+i)+(can?'<button class="pin" aria-label="'+esc(T('pickPinAndCard'))+'"></button>':'<i class="pin"></i>')+'</div>').join('')+(plus?'<div class="card stay">'+plus+'</div>':'')+'</div>'+(can?'<div class="variant tools">'+tool('memo',T('boardMemo'),note)+tool('text',T('boardText'),icon('pen'))+tool('paper',T('boardPaper'),toolArt.paper)+tool('pin',T('boardPin'),toolArt.pin)+tool('yarn',T('boardYarn'),toolArt.yarn)+tool('feel',T('boardFeel'),'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10Z"/></svg>')+tool('undo',T('undo'),toolArt.undo)+'<i class="gap"></i>'+tool('order',T('orderBySpot'),wide()?'':toolArt.tidy)+'</div>':'<div class="variant" hidden></div>'),
  ctx=>{
   const {can,onLook,rows,items,selected}=ctx,board=host.querySelector('.pinboard'),cards=[...board.querySelectorAll('.card')],els=new Map(cards.filter(c=>c.dataset.key).map(c=>[c.dataset.key,c])),svg=board.querySelector('.ties'),sample=!!host.closest('#samples');
   if(host._boardOf!==tree){host._boardOf=tree;host.boardFeel=-1}      // 감정 거르기는 보는 동안만, 트리마다 따로
@@ -39,8 +39,20 @@ export function draw(host,tree,o){
   for(const k of els.keys())dress(k);
   // 처음 자리: 판의 크기에 맞추어 고르게 놓는다.
   // #3029 후속: 도구 줄(위)과 메모 종이(카드 아래)가 들어갈 자리를 먼저 떼어 두고 카드를 놓는다 — 좁은 보기 칸에서 카드·메모가 겹치거나 잘리지 않게.
+  // 넓은 화면은 디자인 v7.12 의 계산 그대로다. 쪽지는 사진의 아래쪽에 겹쳐 붙는다.
+  function layWide(W,H,n){
+   const bar=host.querySelector('.tools'),head=can?Math.max(11,Math.min(30,((bar?.offsetHeight||0)+20)/H*100)):0;
+   let best=0,cols=1;for(let c=1;c<=n;c++){const w=Math.min(W/c*.84,H*(can?.8:1)/Math.ceil(n/c)*.74*1.36);if(w>best){best=w;cols=c}}
+   const lines=Math.ceil(n/cols);board.style.setProperty('--w',Math.min(best,W*.3)+'px');
+   cards.forEach((el,i)=>{
+    const line=Math.floor(i/cols),many=line===lines-1?n-line*cols:cols,s=save.spots[el.dataset.key];
+    el.style.setProperty('--r',(i*37%9-4)*.8+'deg');
+    if(s)spot(el,...s);else spot(el,(i%cols+.5+(cols-many)/2)/cols*100,head+(line+.46)/lines*(100-head-(can?1:0))+(i%2?1.2:-1.2),0)
+   });
+   follow();aim()
+  }
   function lay(){
-   const W=board.clientWidth,H=board.clientHeight,n=cards.length;if(!W||!H)return;
+   const W=board.clientWidth,H=board.clientHeight,n=cards.length;if(!W||!H)return;if(wide())return layWide(W,H,n);
    const tools=can?host.querySelector('.variant.tools'):null,top=can?(tools?tools.offsetHeight+14:10):0,slip=rows.some(m=>m.memo)?(W<400?36:56):0;
    const room=Math.max(60,H-top-8);
    // #3063 M4b: 번호가 차례를 바꾸는 손잡이라, 아랫줄 카드가 윗줄 번호를 덮지 않게 번호와 어긋남(위아래 sway)만큼 줄 사이를 비운다.
@@ -169,7 +181,7 @@ export function draw(host,tree,o){
    const move=e=>{
     const dx=e.clientX-x0,dy=e.clientY-y0;
     if(!moved){if(Math.hypot(dx,dy)<6||!el)return;moved=true;unpick();o.hold(true);el.classList.add('held');drag=el.dataset.key||'';mates=drag?[...words].filter(([,w])=>w.of===drag).map(([p,w])=>[p,w,w.x,w.y]):[];try{board.setPointerCapture(e.pointerId)}catch{}}
-    spot(el,Math.min(96,Math.max(4,from[0]+dx/r.width*100)),Math.min(95,Math.max(5,from[1]+dy/r.height*100)),top+1);for(const [p,w,x,y] of mates)spot(p,x+parseFloat(el.style.left)-from[0],y+parseFloat(el.style.top)-from[1],w.z);if(drag){aim(drag);const to=ctx.order?overNum(e.clientX,e.clientY,el):null;for(const c of els.values())c.classList.toggle('swapTo',c===to);el.classList.toggle('swapFrom',!!to)}else{const k=beside(el);for(const [x,c] of els)c.classList.toggle('aim',x===k)}
+    spot(el,Math.min(96,Math.max(4,from[0]+dx/r.width*100)),Math.min(95,Math.max(5,from[1]+dy/r.height*100)),top+1);for(const [p,w,x,y] of mates)spot(p,x+parseFloat(el.style.left)-from[0],y+parseFloat(el.style.top)-from[1],w.z);if(drag){aim(drag);const to=ctx.order&&!wide()?overNum(e.clientX,e.clientY,el):null;for(const c of els.values())c.classList.toggle('swapTo',c===to);el.classList.toggle('swapFrom',!!to)}else{const k=beside(el);for(const [x,c] of els)c.classList.toggle('aim',x===k)}
    };
    const up=e=>{
     board.removeEventListener('pointermove',move);board.removeEventListener('pointerup',up);board.removeEventListener('pointercancel',up);
@@ -255,7 +267,7 @@ export function draw(host,tree,o){
   host.querySelectorAll('[data-tool]').forEach(b=>{b.onpointerdown=e=>e.stopPropagation();b.onclick=()=>{if(!can)return;const t=b.dataset.tool;if(!ctx.order&&t==='order')return;if(!['pin','paper','yarn'].includes(t)){const was=board.querySelector('.fit');if(was){was.remove();o.hold(false)}}tools[t](b)}});
   if(!ctx.order)host.querySelectorAll('[data-tool=order],.tools .gap').forEach(x=>x.remove());
   // 번호를 다른 카드의 번호에 끌어 놓으면 차례만 바뀐다. 카드는 놓인 자리에 그대로 있고 실이 새 차례로 다시 걸린다.
-  swap(ctx,'.node u','.card[data-key]',(...two)=>{for(const i of two){const k=items[i].momentKey,el=els.get(k);save.spots[k]??=[parseFloat(el.style.left),parseFloat(el.style.top),+el.style.zIndex||0]}save.cut=[];keep()},true);
+  if(!wide())swap(ctx,'.node u','.card[data-key]',(...two)=>{for(const i of two){const k=items[i].momentKey,el=els.get(k);save.spots[k]??=[parseFloat(el.style.left),parseFloat(el.style.top),+el.style.zIndex||0]}save.cut=[];keep()},true);
   lay();tie();mark();sift();host._ro=new ResizeObserver(lay);host._ro.observe(board);
   host._undoFn=can?undo:null;if(!host._zKey){host._zKey=1;host.addEventListener('keydown',e=>{if(host._undoFn&&(e.ctrlKey||e.metaKey)&&!e.shiftKey&&e.key.toLowerCase()==='z'&&!e.target.closest?.('.editing')){e.preventDefault();e.stopPropagation();host._undoFn()}})}
   // 원본 58 의 커서 고리(cursorRing): 마우스일 때만, 잡을 수 있는 것 위에서 커지고 끄는 동안 더 커진다(숫자 그대로 32 · 48 · 56px).

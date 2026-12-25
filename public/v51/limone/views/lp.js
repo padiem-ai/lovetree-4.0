@@ -1,9 +1,9 @@
 import {esc,photo} from '/v5/limone/views/kit.js';
-import {mount} from './common.js';
+import {mount,wide as pc} from './common.js';
 import {calm,nameOf,show,focused,put,busyKeys,PLAY,STOP,PREV,NEXT} from './leaf.js';
 // #3063: 5.1 의 LP(디자인 v7.3 lp.js · lpbig.js). 작은 화면은 판 받침, 전체 화면은 커버를 옆으로 넘겨 보는 것부터.
 //   앞 · 다음은 넘기기만 한다. ▶ 나 가운데 커버를 눌러야 판이 돌고 영상이 나온다. 도는 것과 바늘은 진짜 재생기를 따른다(tree.js 의 --spin · --arm).
-const ARM=`<svg class="arm" viewBox="0 0 142 100" aria-hidden="true"><defs><linearGradient id="tube" x1="0" x2="1"><stop offset="0" stop-color="#8d8488"/><stop offset=".35" stop-color="#fff"/><stop offset="1" stop-color="#9c9297"/></linearGradient></defs><circle cx="118" cy="18" r="10.5" fill="#a95747"/><circle cx="118" cy="18" r="8.600" fill="#f6e7dc"/><circle cx="104" cy="91" r="2.600" fill="#9c4c3d"/><circle class="lamp" cx="104" cy="91" r="1.500"/><g class="swing" role="switch" tabindex="0" aria-checked="false"><path class="lpHit" d="M116 24V56Q115 66 107 80"/><path d="M118 4v10" stroke="url(#tube)" stroke-width="3"/><rect x="113.600" y="1" width="8.800" height="8" rx="2" fill="#3a3338"/><path d="M118 18V58Q118 66 115 72" fill="none" stroke="#5b4a4a55" stroke-width="2.800" transform="translate(1.800 1.800)"/><path d="M118 18V58Q118 66 115 72" fill="none" stroke="#d9cfd2" stroke-width="2.500" stroke-linecap="round"/><path d="M117.600 18V58Q117.600 66 114.700 71" fill="none" stroke="#fff" stroke-width=".8"/><g transform="rotate(22 115 72)"><rect x="112" y="70" width="6" height="10" rx="1.400" fill="#312b31"/><rect x="113.600" y="78.500" width="2.800" height="2.400" fill="#ffe143"/></g><circle cx="118" cy="18" r="4.600" fill="#fff9f4"/><circle cx="118" cy="18" r="2" fill="#c9bcb8"/></g><g class="lpVol" role="slider" tabindex="0" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="100"><path class="lpHit" d="M136 58v28"/><path d="M130 58v28" stroke="#9c4c3d" stroke-width="3" stroke-linecap="round"/><path class="lpVolOn" d="M130 86v0" stroke="#ffe143" stroke-width="3" stroke-linecap="round"/><rect class="lpVolKnob" x="125" y="66" width="10" height="6" rx="2" fill="#f6e7dc" stroke="#9c4c3d" stroke-width=".7"/></g></svg>`;
+export const ARM=`<svg class="arm" viewBox="0 0 142 100" aria-hidden="true"><defs><linearGradient id="tube" x1="0" x2="1"><stop offset="0" stop-color="#8d8488"/><stop offset=".35" stop-color="#fff"/><stop offset="1" stop-color="#9c9297"/></linearGradient></defs><circle cx="118" cy="18" r="10.5" fill="#a95747"/><circle cx="118" cy="18" r="8.600" fill="#f6e7dc"/><circle cx="104" cy="91" r="2.600" fill="#9c4c3d"/><circle class="lamp" cx="104" cy="91" r="1.500"/><g class="swing" role="switch" tabindex="0" aria-checked="false"><path class="lpHit" d="M116 24V56Q115 66 107 80"/><path d="M118 4v10" stroke="url(#tube)" stroke-width="3"/><rect x="113.600" y="1" width="8.800" height="8" rx="2" fill="#3a3338"/><path d="M118 18V58Q118 66 115 72" fill="none" stroke="#5b4a4a55" stroke-width="2.800" transform="translate(1.800 1.800)"/><path d="M118 18V58Q118 66 115 72" fill="none" stroke="#d9cfd2" stroke-width="2.500" stroke-linecap="round"/><path d="M117.600 18V58Q117.600 66 114.700 71" fill="none" stroke="#fff" stroke-width=".8"/><g transform="rotate(22 115 72)"><rect x="112" y="70" width="6" height="10" rx="1.400" fill="#312b31"/><rect x="113.600" y="78.500" width="2.800" height="2.400" fill="#ffe143"/></g><circle cx="118" cy="18" r="4.600" fill="#fff9f4"/><circle cx="118" cy="18" r="2" fill="#c9bcb8"/></g><g class="lpVol" role="slider" tabindex="0" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="100"><path class="lpHit" d="M136 58v28"/><path d="M130 58v28" stroke="#9c4c3d" stroke-width="3" stroke-linecap="round"/><path class="lpVolOn" d="M130 86v0" stroke="#ffe143" stroke-width="3" stroke-linecap="round"/><rect class="lpVolKnob" x="125" y="66" width="10" height="6" rx="2" fill="#f6e7dc" stroke="#9c4c3d" stroke-width=".7"/></g></svg>`;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),wax='<div class="wax"></div>';
 const keys='<div class="lpKeys"><button type="button" class="lpStep" data-d="-1">'+PREV+'</button><button type="button" class="lpMain">'+PLAY+'</button><button type="button" class="lpStep" data-d="1">'+NEXT+'</button></div>';
 // ▶ 와 ❚❚: 틀던 것은 멈추고, 멈춘 것은 이어서, 아직이면 처음부터.
@@ -17,7 +17,7 @@ function buttons(host,n,step,start){
 // #3181 바늘과 소리 단추(디자인 v7.4). 바늘을 끌어 판 위에 놓으면 재생, 판 밖으로 치우면 멈춤이다. 판의 바깥쪽 · 안쪽에 놓으면 그 구간의 앞쪽 · 뒤쪽부터 나온다.
 //   자판: 바늘은 Enter · Space 로 내리고 올리며 ↓ 는 재생, ↑ 는 멈춤. 소리 단추는 화살표로 5씩.
 const REST=7,EDGE=34,SPAN=14,ON=29;      // 쉬는 각도, 판의 바깥 가장자리, 안쪽까지의 폭, 이만큼 넘어오면 판 위(tree.css 의 --arm 과 같은 값)
-function arm(host,start){
+export function arm(host,start){
  const svg=host.querySelector('svg.arm'),swing=svg.querySelector('.swing'),vol=svg.querySelector('.lpVol'),knob=svg.querySelector('.lpVolKnob'),fill=svg.querySelector('.lpVolOn');
  const at=e=>{const m=svg.getScreenCTM();return m?new DOMPoint(e.clientX,e.clientY).matrixTransform(m.inverse()):{x:0,y:0}};
  const hold=(n,e,move,up)=>{e.preventDefault();e.stopPropagation();n.focus({preventScroll:true});try{n.setPointerCapture(e.pointerId)}catch{}
@@ -130,9 +130,9 @@ function wide(host,tree,o,had){
   const seat=v=>{host.nook=v?slot:null;slot.hidden=!v;face.hidden=v};
   const pick=(i,go)=>{if(i<0||i>=n)return;ensure(i);if(i===at){if(go)start();return}seat(false);show(items[i])};
   const near=d=>opt.nextOf?.(at,d)??at+d,step=buttons(host,n,d=>pick(near(d)),start);  // 자리와 각도는 원본 그대로(330 짜리 커버에서 한 칸 205 · 깊이 128 · 31도), 칸에 맞춰 함께 줄인다.
-  const measure=()=>{const w=mid.clientWidth,h=mid.clientHeight;size=Math.max(96,Math.min(330,h*.8,w*(w<560?.6:.31)));box.style.setProperty('--cv',size.toFixed(1)+'px')};
-  const reel=flow(host,row,covers,at,{hold:opt.hold,pick,pitch:()=>size*.62,place(el,d){
-   const a=Math.abs(d),k=size/330,s=el.style;if(!d||el===covers[0])measure();s.visibility=a>(size<130?2.6:3.6)?'hidden':'';s.zIndex=20-Math.round(a*3);s.opacity=Math.max(.08,1-a*.23);
+  const measure=()=>{const w=mid.clientWidth,h=mid.clientHeight;size=pc()?Math.min(330,innerWidth*.31,innerHeight*.46):Math.max(96,Math.min(330,h*.8,w*(w<560?.6:.31)));box.style.setProperty('--cv',size.toFixed(1)+'px')};
+  const reel=flow(host,row,covers,at,{hold:opt.hold,pick,pitch:()=>pc()?185:size*.62,place(el,d){
+   const a=Math.abs(d),k=pc()?Math.min(1.25,innerHeight/760):size/330,s=el.style;if(!d||el===covers[0])measure();s.visibility=a>(size<130?2.6:3.6)?'hidden':'';if(pc())s.filter='saturate('+(1-Math.min(3,a)*.12)+') brightness('+(1-Math.min(3,a)*.08)+')';s.zIndex=20-Math.round(a*3);s.opacity=Math.max(.08,1-a*.23);
    s.transform='translate(-50%,-50%) translate3d('+(d*205*k).toFixed(1)+'px,'+(a*7).toFixed(1)+'px,'+(-a*128*k).toFixed(1)+'px) rotateY('+(-clamp(d,-2.4,2.4)*31).toFixed(1)+'deg) scale('+(1-Math.min(.28,a*.085)).toFixed(3)+')';el.classList.toggle('on',a<.48)}});
   const markCover=(c,i)=>{c.ariaLabel=(i+1)+' · '+nameOf(items[i],i);c.setAttribute('aria-pressed',String(i===at));c.tabIndex=i===at?0:-1};
   const addCover=i=>{
@@ -144,7 +144,7 @@ function wide(host,tree,o,had){
   };
   function ensure(i){if(i<0||i>=n)return;if(!covers[i]){addCover(i);reel.paint()}}
   const fill=()=>{
-   const m=items[at];q('.lpHead small').textContent=host.lpSort?T('shpSort'):LT.list(tree.title,(at+1)+' / '+n);q('.lpHead b').textContent=host.lpSort?T('shpSortHint'):nameOf(m,at);
+   const m=items[at];q('.lpHead small').textContent=host.lpSort?T(pc()?'shpSortHint':'shpSort'):LT.list(tree.title,(at+1)+' / '+n);q('.lpHead b').textContent=host.lpSort?T(pc()?'shpSort':'shpSortHint'):nameOf(m,at);
    step(at,opt.nextOf?.(at,1)!=null);covers.forEach((c,i)=>markCover(c,i));
    host.querySelectorAll('.lpDots button').forEach((b,i)=>b.setAttribute('aria-pressed',String(i===at)));
    disc.querySelector('.lpArt').innerHTML=photo(m);disc.ariaLabel=face.ariaLabel=T('play2')+' · '+nameOf(m,at);face.innerHTML=photo(m,true)+'<i>'+PLAY+'</i>';q('.lpSeat').classList.toggle('tall',!!m.vertical)

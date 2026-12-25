@@ -4,8 +4,8 @@
 import {buddies} from '/v5/limone/data.js';
 import {icon,esc,photo,lemon} from '/v5/limone/views/kit.js';
 import {sheet} from '/v5/limone/shapes.js';
-import {views,look,motion} from './shapes.js';
-import {gallery,plain,starter as startCell,PICKS} from './gallery.js';
+import {look,motion,pcOn,viewOf,sheetsOf} from './shapes.js';
+import {gallery,plain,felt,starter as startCell,PICKS} from './gallery.js';
 import {catalog,land,stamp,origin,Arcade,MENU,menuName,descOf} from '/v5/limone/arcade.js';
 const host=document.getElementById('door'),root=host.attachShadow({mode:'open'});
 root.adoptedStyleSheets=[look,land,motion,await sheet('/v51/limone/door.css'),await sheet('/v51/limone/front51.css')];
@@ -51,7 +51,7 @@ const $=s=>root.querySelector(s),$$=s=>[...root.querySelectorAll(s)];
 // #3063 M0: 대문 머리줄(#mast, 놀이 메뉴 '/door' 에만 나온다)에 판 고르기(4.1 · 5 · 5.1)를 4.1 단추 옆에 붙인다. 맨 끝 줄의 4.1 글에는 붙이지 않는다.
 if(typeof Ver==='object'&&Ver)Ver.mount($('#mast'));
 const world=root.firstElementChild,sections=$$('section'),trees=PICKS.map(i=>SITE.trees[i]);      // trees: 대문에 서는 차례. 여는 번호는 PICKS 에 있다
-const tree=(t,skin)=>({...asTree(t),skin,characterId:LEMONS.indexOf(t.characterId)});
+const tree=(t,skin)=>({...felt(t),skin,characterId:LEMONS.indexOf(t.characterId)});
 
 // ---------- 화면 옮기기 · 밝기 ----------
 const go=async id=>{if(id==='styles')await showPlays().catch(()=>{});$('#'+id).scrollIntoView({behavior:reduced()?'instant':'smooth',block:'start'})};      // 위 칸이 늦게 차면 자리가 밀리므로 먼저 채운다
@@ -169,13 +169,13 @@ function reel(i,n=0,play=true){
  grow();if(awake&&play)start()
 }
 // 큰 나무 자리: 트리마다 새 칸에 그린다(앞 모양의 자국이 남지 않게). 마인드맵은 제 칸의 크기를 재서 그리므로 높이가 정해진 칸을 준다.
-let grown=null,wide=0,near=false;
+let grown=null,wide=0,near=false;const grownLook=await sheet('/v51/limone/grown51.css');      // 컴퓨터 화면: 디자인 v7.12 의 겉모양을 칸 안에 따로 입힌다
 function grow(){
  const room=$('#growing');if(!near)return;
  const t=today(),skin=LOOKS[cur%LOOKS.length],same=grown?.cur===cur&&grown.el.isConnected;
- if(!same){grown?.el.front?.drop?.();const box=LT.el('div','growBox'),el=document.createElement('div');box.dataset.skin=skin;box.append(el);room.replaceChildren(box);grown={cur,el,tree:{}}}
+ if(!same){grown?.el.front?.drop?.();const box=LT.el('div','growBox'),el=document.createElement('div');box.dataset.skin=skin;if(pcOn(skin)){const inner=box.attachShadow({mode:'open'});inner.adoptedStyleSheets=[...sheetsOf(skin),grownLook];inner.append(el)}else box.append(el);room.replaceChildren(box);grown={cur,el,tree:{}}}
  wide=room.clientWidth;grown.el.classList.toggle('calm',same);
- views[skin](grown.el,Object.assign(grown.tree,tree(t,skin)),{selected:at,onPick:k=>reel(cur,k),hold(){}})
+ viewOf(skin)(grown.el,Object.assign(grown.tree,tree(t,skin)),{selected:at,onPick:k=>reel(cur,k),hold(){}})
 }
 new IntersectionObserver((entries,me)=>{if(entries.some(e=>e.isIntersecting)&&!near){near=true;me.disconnect();void Promise.all(five.map(i=>Data51.full('s'+PICKS[i]))).catch(()=>{}).then(()=>grow())}},{root:host,rootMargin:'400px'}).observe($('#growing'));
 new ResizeObserver(()=>{const w=$('#growing').clientWidth;if(near&&w&&Math.abs(w-wide)>8){grown=null;grow()}}).observe($('#growing'));

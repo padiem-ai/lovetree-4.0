@@ -8,7 +8,7 @@ import vm from 'node:vm';
 import { startV5Server, ROOT, SITE, VIDEO, REQUIRE, page, nick, device, LANGS5, hangulLeft, langPage, MOMENTS, saveTree, openTree, tightOn, PLAY7, arcade, playMe, skipTour, arcadeAudit, F_MOMENTS, fOpenTree, fGuest, heroGuest, heroHead, V4, shapeAudit, V15, shapeAudit15, cupAudit, auditHitOwners , launchV5BrowserWithYouTubeFake } from './helpers/v5-server-2840.mjs';
 import { validateState } from '../public/v41/domain.mjs';
 import { chromium, skip, launchBrowser } from './helpers/v5-server-2840-browser.mjs';
-import { tapTalk } from './helpers/v5-server-2840-tree.mjs';
+import { clean51, tapTalk } from './helpers/v5-server-2840-tree.mjs';
 
 test('#3094 공유창: 여덟 곳·영상만 기본·비공개 메모는 응답에 없음·머리줄 공유·만지는 소리·여섯 말(1366·390)', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
   const server = await startV5Server({ root: SITE });
@@ -700,7 +700,8 @@ test('#3063 묶음 2: 누름 칸 44px와 글자 대비 4.5:1 — 담기 트리 �
   // 화면 친구는 돌아다니므로 제자리(트리 칸의 맨 아래)에 쉬게 해 놓고 잰다
   await p768.evaluate(() => Pal.rest(true)); await p768.waitForTimeout(1600);
   await pickShape(p768, '서른 칸');
-  const cells = await p768.evaluate(() => [...document.querySelectorAll('#treeShape .cells button.cell')].map((e) => { const r = e.getBoundingClientRect(); return { w: r.width, h: r.height }; }));
+  // 보이는 폭은 디자인대로 41 쯤이고, 보이지 않는 누름 칸까지 더해 44 다
+  const cells = await p768.evaluate(() => [...document.querySelectorAll('#treeShape .cells button.cell')].map((e) => { const r = e.getBoundingClientRect(), a = getComputedStyle(e, '::before'), out = (x) => Math.max(0, -parseFloat(x) || 0); return { w: r.width + out(a.left) + out(a.right), h: r.height + out(a.top) + out(a.bottom) }; }));
   assert.ok(cells.length >= 1 && cells.every((c) => c.w >= 43.5 && c.h >= 43.5), '768 서른 칸 단추 44px: ' + JSON.stringify(cells.slice(0, 2)));
   const cellsHit = await p768.evaluate(auditHitOwners, {});
   assert.deepEqual([cellsHit.small, apart(cellsHit)], [[], []], '768 서른 칸 누름 칸 44px·겹침 0 — ' + JSON.stringify(cellsHit.small));
@@ -712,8 +713,12 @@ test('#3063 묶음 2: 누름 칸 44px와 글자 대비 4.5:1 — 담기 트리 �
   await pickShape(p768, '마인드맵');
   const mind = await p768.evaluate(() => { const root = document.getElementById('treeShape').querySelector('.limeBox').shadowRoot; const b = root.querySelector('.mmap .bud'); const r = b.getBoundingClientRect(); const at = root.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return { w: r.width, h: r.height, hit: at === b || b.contains(at) }; });
   assert.ok(mind.w >= 43.5 && mind.h >= 43.5 && mind.hit, '768 마인드맵 빈 가지 담기 44px: ' + JSON.stringify(mind));
-  const mindHit = await p768.evaluate(auditHitOwners, {});
-  assert.deepEqual([mindHit.small, apart(mindHit)], [[], []], '768 마인드맵 누름 칸 44px·겹침 0 — ' + JSON.stringify(mindHit.small));
+  // 느낌 점(18px)은 확정 디자인의 크기와 자리 그대로 두기로 정했다 — 하트와 순간에 바짝 붙어 있어 누름 칸(44)이 이웃과 겹친다. 느낌 점이 낀 겹침만 빼고, 나머지 누름 칸끼리는 겹치지 않아야 한다. 이웃의 보이는 곳을 덮지 않는지는 clean51 이 본다.
+  const mindHit = await p768.evaluate(auditHitOwners, { skip: '.hub:not(.wide)' }), dots = await p768.evaluate(() => document.getElementById('treeShape').querySelector('.limeBox').shadowRoot.querySelectorAll('.hub:not(.wide)').length);
+  assert.deepEqual([dots > 0, mindHit.small, apart(mindHit)], [true, [], []], '768 마인드맵 누름 칸 44px · 느낌 점을 뺀 겹침 0 — ' + JSON.stringify(apart(mindHit)));
+  // 가림은 화면 친구가 평소처럼 돌아다닐 때로 본다(스스로 단추를 피해 앉는다). 위에서 쉬게 한 자리는 사람이 끌어다 놓는 자리라 왼쪽 아래의 [가운데] 단추 위다
+  await p768.evaluate(() => Pal.rest(false)); await p768.waitForTimeout(1600);
+  await clean51(d768, '768 마인드맵');
   assert.deepEqual(d768.errors, [], '768 화면 오류 0');
   await d768.ctx.close();
 

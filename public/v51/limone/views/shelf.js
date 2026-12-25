@@ -1,5 +1,5 @@
 import {esc,mediaSrc,mediaKind,mediaPlaceholder} from '/v5/limone/views/kit.js';
-import {mount} from './common.js';
+import {mount,wide as pc} from './common.js';
 import {openbook,TONES} from './openbook.js';
 import {calm,idOf,focused,put,busyKeys} from './leaf.js';
 // #3063: 5.1 의 서재(디자인 v7.3 shelf.js). 진열과 여는 숫자(±285 · 23도 · 670ms, 앞으로 720ms, 표지 -170도 980ms)는 원본 그대로다.
@@ -11,6 +11,7 @@ export function draw(host,tree,o){
  const raw=TreePage.tree,meKey=tree.key||'',id=meKey||tree.title,full=o.mode==='full';
  // 남의 트리와 아직 심지 않은 트리는 그 책 한 권만 꽂는다.
  let vols=raw?.key&&raw.key===meKey&&raw.mine&&!raw.mix?Store.trees.filter(t=>t.key&&t.moments.length).map(one):[];
+ if(o.books&&pc())vols=o.books.map((t,i)=>({...one(t),key:'s'+i}));      // 대문의 칸: 옆에 추천 책이 꽂혀 있다(디자인 v7.12)
  if(!vols.some(v=>v.key===meKey))vols=[one({...tree,name:tree.title}),...vols];
  const here=vols.findIndex(v=>v.key===meKey);
  host.leave=()=>{host.obOn='';host.shSign='';host.obSign='';host.shSel=undefined};
@@ -18,13 +19,13 @@ export function draw(host,tree,o){
  // 책장으로 돌아오면 그 책 앞에 선다.
  const back=()=>{const f=focused(host);host.obOn='';host.shSign='';TreePage.repaint();if(f)put(host.querySelector('.is-selected'))};
  if(host.obOn===id){openbook(host,tree,o,back,here);return}
- const sign=JSON.stringify([o.mode,id,vols]);
+ const sign=JSON.stringify([o.mode,id,vols,pc()]);
  if(host.shSign===sign&&host.querySelector('.sh-stage')){host.shFit?.();return}
  const had=focused(host);host.shSign=sign;host.nook=host.esc=host.lit=null;
  const book=(v,i)=>'<article class="book-slot" data-index="'+i+'" role="button" aria-label="'+esc(v.name+' · '+T('momentsN',v.n))+'" style="--cover:'+TONES[i%TONES.length]+'"><div class="ground-shadow"></div><div class="book-model"><div class="book-core"><div class="back-cover"></div><div class="page-block"></div><div class="page-edge"></div><div class="spine"></div><div class="front-cover-hinge"><div class="cover-face"><div class="cover-gloss"></div><span class="cover-number" aria-hidden="true">VOLUME '+String(i+1).padStart(2,'0')+'</span>'+(v.m?'<span class="cover-art"><img src="'+esc(mediaSrc(v.m,true))+'" data-fb="'+esc(mediaPlaceholder(mediaKind(v.m)))+'" onerror="this.onerror=null;this.src=this.dataset.fb" alt="" loading="lazy" draggable="false"></span>':'')+'<i class="cover-rule"></i></div><div class="cover-inside"></div></div></div></div></article>';
  const row=full&&vols.length>1;
- mount(host,tree,{...o,from:0},'lb',()=>'<div class="lbRoom'+(row?' rows':'')+'"><div class="lbView"><div class="sh-stage"><button class="hot-zone hot-left" type="button" aria-label="'+esc(T('prevBook'))+'"></button><button class="hot-zone hot-right" type="button" aria-label="'+esc(T('nextBook'))+'"></button><section class="shelf-world"><div class="shelf-back"></div><div class="shelf-glow"></div><div class="shelf-plank"></div><div class="book-rail">'+vols.map(book).join('')+'</div></section></div></div><p class="lbName" aria-live="polite"></p>'
-  +(row?'<div class="shRow"><div class="shBooks">'+vols.map((v,i)=>'<button type="button" class="shSpine" data-v="'+i+'" aria-label="'+esc(v.name+' · '+T('momentsN',v.n))+'" style="--cover:'+TONES[i%TONES.length]+';--t:'+[108,120,100,114,104][i%5]+'px;--w:'+(44+Math.min(20,v.n))+'px"><b>'+esc(v.name)+'</b><small>'+v.n+'</small></button>').join('')+'</div></div>':'')+'</div>',()=>{
+ mount(host,tree,{...o,from:0},'lb',()=>'<div class="lbRoom'+(row?' rows':'')+'"><div class="lbView"><div class="sh-stage">'+(pc()?'<i class="ambient-orb"></i>':'')+'<button class="hot-zone hot-left" type="button" aria-label="'+esc(T('prevBook'))+'"></button><button class="hot-zone hot-right" type="button" aria-label="'+esc(T('nextBook'))+'"></button><section class="shelf-world"><div class="shelf-back"></div><div class="shelf-glow"></div><div class="shelf-plank"></div><div class="book-rail">'+vols.map(book).join('')+'</div></section></div></div><p class="lbName" aria-live="polite"></p>'
+  +(row?'<div class="shRow">'+(pc()?'<i class="shPot" aria-hidden="true"><svg viewBox="0 0 60 90"><path d="M30 60C28 40 14 34 10 16c16 2 21 14 21 26 1-16 8-28 20-32 1 18-9 28-19 34" fill="#8cbf78"/><path d="M15 56h30l-4 32H19Z" fill="#d98a63"/><rect x="12" y="52" width="36" height="9" rx="3" fill="#e79f78"/></svg></i>':'')+'<div class="shBooks">'+vols.map((v,i)=>'<button type="button" class="shSpine" data-v="'+i+'" aria-label="'+esc(v.name+' · '+T('momentsN',v.n))+'" style="--cover:'+TONES[i%TONES.length]+';--t:'+(pc()?[100,114,90,108,96]:[108,120,100,114,104])[i%5]+'px;--w:'+(pc()?38+Math.min(24,v.n):44+Math.min(20,v.n))+'px"><b>'+esc(v.name)+'</b><small>'+v.n+'</small></button>').join('')+'</div></div>':'')+'</div>',()=>{
   const stage=host.querySelector('.sh-stage'),view=host.querySelector('.lbView'),rail=stage.querySelector('.book-rail'),els=[...rail.children],n=vols.length,reduced=calm();
   const st={mode:'SHELF',selected:host.shSel<n?host.shSel:here,busy:false,ptr:null,wheel:0};
   const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),set=(el,...v)=>['--sx','--sy','--sz','--sr','--ss'].forEach((k,i)=>el.style.setProperty(k,v[i]+['px','px','px','deg',''][i]));

@@ -1,0 +1,32 @@
+/* #3213: 폭 761px 이상의 감정길. 확정 디자인 v7.12 의 feel.css · full.css · hub.css · mv.css 의 .road* 규칙 그대로다(index.html 이 넓은 화면에서만 읽는다). */
+#treeShape[data-shape=path]{overflow:hidden}
+.roadPc{background:color-mix(in srgb,var(--ink) 3%,var(--card,var(--bg)))}.roadPc .roadRoll{display:block;align-content:normal}
+.roadPc .roadOne{cursor:pointer}.roadPc .roadOne i{box-shadow:0 0 0 3px var(--card,#fff),0 5px 14px #0003}
+.roadPc .roadOne[aria-pressed=true]{scale:1.14}.roadPc .roadOne[aria-pressed=true] i{box-shadow:0 0 0 3px var(--card,#fff),0 0 0 6px var(--ink),0 6px 16px #0004}
+.roadPc .roadOne em{background:var(--card,#fff)}
+.roadPc .roadDay{font-size:13px}.roadPc .roadRest{background:var(--card)}
+.roadPc .roadFoot{padding:9px 8px 10px}#treePage .roadPc .roadFeel{position:relative;height:36px;min-height:0;padding:0 12px;border-radius:13px}
+#treePage:not(.bigStage) .roadPc .roadFeel{height:32px;padding:0 9px;font-size:13.5px;gap:5px}#treePage:not(.bigStage) .roadPc .roadFoot{gap:4px;padding:7px 4px 8px}
+.roadName{position:absolute;translate:-50% 0;font-size:14.5px;font-weight:740;letter-spacing:-.04em;line-height:1.2;text-align:center;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;pointer-events:none;color:var(--ink);overflow-wrap:anywhere}
+.roadName.memo::before{content:'✎ ';opacity:.6}
+.roadSide{position:absolute;translate:-50% -50%;pointer-events:none}.roadSide svg{display:block;width:100%;height:100%}
+.roadMile{position:absolute;translate:-50% -50%;padding:7px 12px;border-radius:12px;background:var(--brand,#ffe04d);color:#1c1a10;font-size:14px;font-weight:800;letter-spacing:-.04em;white-space:nowrap;box-shadow:0 5px 14px #0003;z-index:5;pointer-events:none}
+.roadMile::after{content:"";position:absolute;left:50%;top:100%;width:4px;height:16px;translate:-50% 0;background:#a97b45;border-radius:0 0 3px 3px}
+.roadPal{position:absolute;z-index:8;width:64px;translate:-50% -86%;pointer-events:none;transition:left .75s ease-in-out,top .75s ease-in-out;animation:roadHop .75s ease-in-out infinite alternate;filter:drop-shadow(0 6px 5px #0004)}
+@keyframes roadHop{to{transform:translateY(-7px) rotate(3deg)}}
+.roadPlus{position:absolute;translate:-50% -50%;display:grid;place-items:center;padding:0;border:3px dashed color-mix(in srgb,var(--ink) 38%,transparent);border-radius:50%;background:var(--card,#fff);color:var(--ink);font-size:30px;font-weight:300;cursor:pointer}
+#treePage .roadPc .roadGo{position:relative;display:inline-flex;align-items:center;height:36px;min-height:0;padding:0 16px;border:0;border-radius:18px;background:var(--brand,#ffe04d);color:#1c1a10;font-size:15px;font-weight:780;letter-spacing:-.04em;cursor:pointer}
+/* 누름 칸은 보이지 않게 44px */
+.roadPc :is(button.roadFeel,.roadGo)::after{content:"";position:absolute;inset:calc((100% - 44px) / 2) 0}
+.roadDate{position:absolute;left:50%;top:calc(100% + 19px);translate:-50% 0;font-size:12px;font-weight:740;font-style:normal;letter-spacing:-.03em;white-space:nowrap;color:#c2417a}[data-theme=dark] .roadDate{color:#ff9cc4}
+.roadOne:not([data-k="0"],[data-k="1"],[data-k="2"],[data-k="3"],[data-k="4"]) .roadDate{top:calc(100% + 1px)}
+/* 날짜와 느낌은 길에 이미 적혀 있다 */
+.roadPc .odMark{display:none}
+.roadSay{position:absolute;z-index:9;translate:-50% -100%;width:max-content;max-width:min(270px,62vw);box-sizing:border-box;padding:11px 15px;border-radius:18px;background:#23211c;color:#fffdf8;font-size:15.5px;font-weight:700;line-height:1.42;letter-spacing:-.04em;word-break:keep-all;cursor:pointer;box-shadow:0 8px 24px #0004;animation:roadSayIn .3s .35s cubic-bezier(.3,1.6,.5,1) both}
+@keyframes roadSayIn{from{opacity:0;scale:.86}}
+.roadSay b{display:block;margin-bottom:2px;font-size:13.5px;font-weight:780;color:var(--c,#ffd21f)}.roadSay.below{translate:-50% 0}
+.roadSay.roadLong{max-width:min(360px,74vw);font-weight:640}.roadSay.quiet{font-weight:560;color:#fffdf8b8}.roadSay u{display:block;margin-top:5px;font-size:13.5px;font-weight:760;text-underline-offset:3px;color:#ffe04d}
+#treeShape.walkOn .palLayer{opacity:0;pointer-events:none;visibility:hidden}
+@media(prefers-reduced-motion:reduce){.roadPal,.roadSay{animation:none;transition:none}}
+/* [꾸미기]에서 고른 배경: 밝은 배경에는 짙은 글씨, 어두운 배경에는 밝은 글씨(dress.js) */
+.roadView.own{--ink:#33262b;--card:#fffdf9;--bg:#fffdf9;color:var(--ink)}.roadView.own.night{--ink:#fffdf5;--card:#2b2438;--bg:#1a1622}.roadView.own .roadEdge{stroke:#ffffff70}

@@ -1,0 +1,374 @@
+/* 확정 디자인 v7.12 의 limone/shape.css 그대로(그림 주소만 바꿈). 폭 761px 이상에서만 읽는다(shapes.js). 5.1 에서 보탠 것은 pc51.css 에 둔다. */
+.shape{min-width:0;--line:#8884;--leaf:#72af6d;container-type:inline-size}
+.canvas{position:relative;display:grid;place-items:center;height:clamp(345px,54vh,810px);overflow:hidden;border-radius:26px;isolation:isolate;background:radial-gradient(ellipse at 52% 43%,#fffef2,#e4edcf);color:#2f3426;user-select:none}
+.full .canvas{height:calc(100dvh - 225px);min-height:355px}
+#moment .canvas{height:clamp(350px,40vw,630px)}
+.node{display:block;position:relative;min-width:0;aspect-ratio:1.4;isolation:isolate;background:#fff;border-radius:14px;padding:4px;box-shadow:0 10px 22px #221b1724;color:#272724}
+.node .frame{border-radius:inherit}.node img{pointer-events:none}
+.node u{position:absolute;top:calc(100% - 5px);left:50%;translate:-50% -50%;display:grid;place-items:center;background:white;border-radius:18px;text-decoration:none;min-width:27px;height:23px;padding:0 6px;font-weight:800;font-size:13px;box-shadow:0 2px 7px #231c1721}
+.node[aria-pressed=true]{outline:4px solid #ffbc39;outline-offset:2px;z-index:1}.node[aria-pressed=true] u{background:var(--lemon)}
+.canvas .node:hover{scale:1.06;z-index:2}
+.bar,.pages,.zoom,.variant{display:flex;align-items:center;gap:6px;justify-content:center}
+.bar{margin-top:12px;gap:12px}.bar select{appearance:auto;color:inherit;cursor:pointer;font:inherit;border:0;background:none;font-weight:750}.bar option{color:#181916}
+.bar .more,.turn,.tear,.pages button{border-radius:20px;background:#9992;padding:10px 16px;font-size:14px;font-weight:730}
+.bar .more{color:#242419;background:var(--lemon)}.bar label{font-size:14px}
+.pages{margin-top:8px}.pages button,.zoom button,.variant button{font-size:13px;padding:7px 12px;border-radius:18px}
+.pages [aria-pressed=true],.variant [aria-pressed=true]{background:#292923;color:white}
+.zoom,.variant{position:absolute;z-index:3;padding:4px;background:#fffeedee;border-radius:24px}
+.zoom{right:12px;bottom:12px}.variant{left:12px;top:12px;font-size:12px;gap:2px}.variant b{padding:0 9px}
+.zoom button:hover,.variant button:hover{color:#111;background:var(--lemon)}
+.love .canvas,.wall .canvas{touch-action:none;cursor:grab}
+.field{width:1040px;height:840px;position:absolute;left:50%;top:50%;transform-origin:center;--leaf:#81ac54}
+.field svg{width:100%;height:100%;overflow:visible;fill:none;stroke:var(--leaf);stroke-linecap:round;stroke-width:10}
+.field path{stroke-dasharray:1300;animation:sprig .8s both}
+@keyframes sprig{from{stroke-dashoffset:1300}to{stroke-dashoffset:0}}
+.field .trunk{stroke-width:38}.field.type1{--leaf:#eea03d}.field.type2{--leaf:#ee94ad}
+.love .canvas:has(.type2){background:radial-gradient(ellipse,#fffbee,#f9dde4)}.love .canvas:has(.type1){background:radial-gradient(ellipse,#fffbee,#ffe3ab)}
+.twig,.resident{position:absolute;translate:-50% -50%;animation:bloom .42s var(--delay,0s) both}.twig{display:grid;place-items:center}
+@keyframes bloom{from{scale:.42;opacity:0}to{scale:1;opacity:1}}
+.twig .node{width:100%;border-radius:50%;aspect-ratio:1.1;border:6px solid var(--leaf);padding:4px;box-shadow:0 10px 22px #36290d30}
+.twig .node u{font-size:21px;min-width:38px;height:33px}
+.twig .node:after{content:"";position:absolute;bottom:96%;left:50%;width:32%;height:21%;background:var(--leaf);border-radius:100% 5% 93% 0;rotate:-10deg}
+.type2 .twig .node{box-shadow:0 -18px 0 -4px #ffafc4,19px -4px #ffc7d7,9px 16px #ffafc4,-12px 15px #ffc7d7,-18px -5px #ffafc4}
+.twig.bigfruit .node{scale:1.21}.twig:has([aria-pressed=true]){z-index:2}
+.resident{width:176px;left:50%;top:83%;filter:drop-shadow(0 15px 10px #64471c33);pointer-events:none}
+.bud{display:grid;place-items:center;border-radius:50%;background:#fff9;border:3px dashed #698651;color:#50693e;font-weight:600;font-size:44px;aspect-ratio:1;width:67%}
+.stuck{width:clamp(48px,12cqw,116px);position:absolute;left:5%;bottom:7%;z-index:3;filter:drop-shadow(0 9px 7px #321f182b);pointer-events:none}
+.wall .canvas{background:radial-gradient(ellipse at top,#585b71,#1a1924 85%)}
+.calendar .canvas{background:#fff0c0}.leafday{width:min(72cqw,45vh);padding:4% 5%;border-radius:12px;background:#fffefa;box-shadow:0 5px #e9dfd5,0 9px #fff,0 13px #e2d9cb,0 22px 36px #5f451735;display:grid;justify-items:center;gap:20px;position:relative;border-top:19px solid #ee736c;transform-origin:top}
+.leafday b{font-size:clamp(19px,5.2cqw,36px);letter-spacing:-.06em}.leafday .node{width:87%;aspect-ratio:1.92}.leafday .stuck{left:-14%;bottom:0}
+.book .canvas{background:linear-gradient(#e6dbce,#c8b29c);perspective:1200px}.volume{display:flex;width:min(88%,73vh);height:59%;margin-bottom:8%;color:#473d32;animation:openBook .5s both}
+@keyframes openBook{from{transform:translateY(17%) scale(.78) rotateX(22deg)}}
+.volume>div{display:flex;align-items:center;justify-content:center;gap:8%;flex-flow:column;width:50%;text-align:center;background:linear-gradient(to left,#ded5c8,#fffdf1 13%);border-radius:15px 4px 6px 12px;padding:4%;box-shadow:0 7px #f7f0df,0 12px #756351,0 21px 22px #51351d3a}
+.volume>div+div{background:linear-gradient(to right,#ded5c8,#fffdf1 13%);transform-origin:left;transition:transform .43s;border-radius:4px 15px 12px 6px}
+.volume .node{width:95%}.volume .lemon{width:min(47%,12vh)}.volume strong{max-height:40%;overflow:auto;overflow-wrap:anywhere}
+.books{position:absolute;bottom:3%;display:flex;gap:5px;max-width:92%;padding:12px 12px 0;overflow:auto;border-bottom:7px solid #765d40;scrollbar-width:thin}.books button{background:hsl(var(--h) 59% 78%);min-width:30px;height:57px;border-radius:4px 4px 0 0;font-weight:bold;box-shadow:inset -4px 0 #0001}.books button:hover,.books [aria-pressed=true]{translate:0 -10px}
+@container(max-width:540px){.bar{gap:6px}.bar .more{padding:10px;font-size:13px}.volume{font-size:13px}.turn{padding:8px 10px;font-size:12px}.volume .node{aspect-ratio:.96}.leafday{padding:7%}.bar .circle{width:34px;height:34px}.canvas{height:345px}.full .canvas{height:60dvh}}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+/* ---------- 이 사이트에 끼우면서 더한 것 ---------- */
+:host{display:block;position:absolute;inset:0;--lemon:var(--brand,#ffe04d);font:520 16px/1.35 'Pretendard Variable',Pretendard,sans-serif;letter-spacing:-.035em;word-break:var(--wrap,keep-all)}
+*{box-sizing:border-box}button,input,textarea{border:0;padding:0;font:inherit;letter-spacing:inherit;color:inherit;background:none}button{cursor:pointer;-webkit-tap-highlight-color:transparent}
+:focus-visible{outline:3px solid #70a0ff;outline-offset:2px}i svg{display:block;width:18px;height:18px}
+.frame{position:relative;display:block;overflow:hidden;width:100%;height:100%;background:#302e2e}.frame img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.lemon{display:block;aspect-ratio:1;width:100%;background:url(/v5/limone/assets/limone.webp) var(--x) var(--y)/300% 200% no-repeat}.lemon.rewind{background:center/contain no-repeat url(/v5/lemon/rewind.png)}
+.shape{height:100%}.shape .canvas,.full.shape .canvas{height:100%;min-height:0;border-radius:inherit}
+.full .canvas{border-radius:20px}
+.variant:empty{display:none}
+/* 번호는 그림 아래에 */
+.node u{top:calc(100% - 4px);translate:-50% 0}.vinyl .node u,.rom .node u,.volume .node u,.leafday .node u{display:none}
+.slip{position:absolute;left:8%;top:calc(100% + 24px);max-width:112%;padding:5px 10px 6px;background:#ffe98f;color:#2b2613;border-radius:2px 2px 9px 2px;font-style:normal;font-weight:680;font-size:14px;line-height:1.25;text-align:left;width:max-content;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:1;white-space:pre-line;overflow-wrap:anywhere;overflow:clip;overflow-clip-margin:content-box;rotate:-2deg;box-shadow:0 4px 9px #2f220a2e;z-index:3;touch-action:none;cursor:grab}
+[aria-pressed=true] .slip{-webkit-line-clamp:var(--lines,1)}.slip[data-fold=o]{-webkit-line-clamp:3}.slip[data-fold=x]{-webkit-line-clamp:none}
+.twig .slip{font-size:calc(13.5px/var(--z,.6));padding:calc(4px/var(--z,.6)) calc(9px/var(--z,.6));max-width:calc(170px/var(--z,.6));top:calc(100% + 27px);left:4%}.small .twig :not([aria-pressed=true])>.slip:not([data-fold=o],[data-fold=x]){font-size:0;width:44px;height:32px;padding:0;left:72%;top:calc(100% - 22px)}
+.small .twig .slip{font-size:calc(12px/var(--z,.45));max-width:calc(132px/var(--z,.45))}
+/* 지도와 보드에 붙여 둔 메모 */
+.slip.pinned{top:auto;translate:-50% -50%;z-index:4;max-width:min(210px,40cqw);-webkit-line-clamp:5;padding:8px 13px 10px;font-size:15px;rotate:1.2deg;box-shadow:0 8px 18px #2f220a33}.slip.pinned:nth-of-type(odd){rotate:-1.6deg}
+.field .slip.pinned{font-size:calc(14px/var(--z,.6));padding:calc(7px/var(--z,.6)) calc(12px/var(--z,.6));max-width:calc(190px/var(--z,.6));border-radius:calc(3px/var(--z,.6)) calc(3px/var(--z,.6)) calc(11px/var(--z,.6)) calc(3px/var(--z,.6))}
+.calm :is(.twig,.resident,.field path,.volume){animation:none}
+.landing{outline:5px solid #fa699b!important;outline-offset:3px}
+:is(.held,.canvas:active){cursor:grabbing}
+/* 기억보드 */
+.pinboard{position:absolute;inset:0;background:repeating-linear-gradient(0deg,transparent 0 28px,#9e806221 28px 29px);touch-action:none;transition:background-color .3s;cursor:default}
+.can .pinboard{cursor:text}
+.pinboard .card{position:absolute;width:var(--w);translate:-50% -50%;rotate:var(--r);display:grid;place-items:center}.pinboard .card:not(.stay){cursor:grab}
+.pinboard .node{width:100%;border-radius:4px;padding:4% 4% 9%;cursor:inherit}.pinboard .card .stuck{position:static;width:min(70%,104px)}.pinboard .card .bud{width:46%;min-width:44px}
+.pinboard .card.held{rotate:0deg;scale:1.07}.pinboard .card.held .node{box-shadow:0 24px 34px #2a180c55}
+.pin{position:absolute;top:max(-9px,-9%);left:50%;translate:-50% 0;width:clamp(9px,13%,18px);aspect-ratio:1;border-radius:50%;background:radial-gradient(circle at 34% 30%,#fff9 0 14%,transparent 30%),var(--pin);box-shadow:2px 5px 6px #2c150d5c;z-index:3}button.pin:after{content:"";position:absolute;inset:-8px}
+.word{position:absolute;translate:-50% -50%;margin:0;padding:4px 8px;max-width:46%;min-width:22px;font-size:clamp(16px,3.4cqw,34px);font-weight:780;letter-spacing:-.05em;line-height:1.15;color:#3c2f26;white-space:pre-wrap;cursor:grab;border-radius:8px}.dim .word{color:#fff6e0}
+.word.editing{outline:2.5px dashed #fa699b;min-width:74px;min-height:1.6em;background:#fff9;cursor:text;user-select:text}.dim .word.editing{background:#0006}
+.paper-dot{width:24px;height:24px;padding:0!important;border-radius:50%;box-shadow:inset 0 0 0 1.5px #0003}.variant .paper-dot[aria-pressed=true]{outline:3px solid #292923;outline-offset:1px}.pen{display:grid;place-items:center;padding:5px 9px!important}
+.board .variant{gap:7px;padding:5px 8px}.dim{--line:#fff3}
+/* 달력 */
+.pad{position:relative;width:min(72cqw,45vh);margin-top:-3%}.small .pad{width:min(66cqw,38vh)}.pad .leafday{width:100%;isolation:isolate}.leafday.under{position:absolute;inset:0}.leafday.top{z-index:2;touch-action:none;cursor:grab;will-change:transform}.leafday.top.held{cursor:grabbing;box-shadow:0 calc(var(--curl,0)*34px + 14px) 34px #5f451755}
+.calendar .canvas{perspective:1100px}.leafday .node .slip{display:none}.leafday>.slip{position:static;rotate:none;max-width:87%;min-width:46%;text-align:center;font-size:15px;padding:8px 16px 9px}.slip.blank{background:none;box-shadow:none;border:1.5px dashed #b9a98e;color:#8b7a5e;cursor:text}
+.pad .stuck{z-index:4;left:-14%;bottom:-3%}.tear{position:absolute;bottom:3%;left:50%;translate:-50% 0;background:#fffefa;box-shadow:0 4px 12px #5f451722}
+.torn-pile{position:absolute;right:3.5%;bottom:5%;width:clamp(58px,13cqw,128px);aspect-ratio:1.3;z-index:3}.torn-pile i{position:absolute;inset:0;background:#fffefa;padding:5px 5px 11px;border-radius:5px;rotate:calc(var(--k)*9deg - 11deg);box-shadow:0 5px 12px #5f451733}.torn-pile .frame{border-radius:3px}
+.torn-pile b{position:absolute;right:-7px;top:-9px;min-width:26px;height:26px;padding:0 7px;border-radius:14px;background:#ee736c;color:#fff;font-size:14px;line-height:26px}.torn-pile:hover{scale:1.05}
+/* 책 */
+.volume{position:relative;transform-style:preserve-3d;touch-action:pan-y;cursor:grab}.sheet{position:absolute;left:50%;top:0;width:50%;height:100%;transform-origin:left;transform-style:preserve-3d;z-index:5}.sheet[hidden]{display:none}
+.books{touch-action:none;cursor:grab}.books.open{overflow:visible}.books button{cursor:grab;transition:translate .2s}
+.lens{position:absolute;z-index:6;width:clamp(150px,34cqw,238px);aspect-ratio:1;translate:-50% -50%;border-radius:50%;border:5px solid #fffdf5;box-shadow:0 12px 26px #2d1b0e66;background-color:#26201b;background-repeat:no-repeat;pointer-events:none}.lens[hidden]{display:none}
+.book .node{cursor:zoom-in}.book .canvas .node:hover{scale:1}
+/* 영상 벽 */
+.wall .canvas{perspective:1100px}.endless{position:absolute;left:50%;top:50%;transform-style:preserve-3d}
+.wall .node{position:absolute;left:0;top:0;width:var(--w);aspect-ratio:1.64;border-radius:24px;padding:9px;background:linear-gradient(135deg,#f5f6fb,#9496a6);will-change:transform}
+.volume .node .slip{top:auto;bottom:-13px;left:-5%}
+@container(max-width:400px){.small .zoom{display:none}.small .variant{left:8px;top:8px;padding:3px}.small .variant button{padding:5px 9px}.small .paper-dot{width:19px;height:19px}}
+/* LIMONE 76 · 트리 그림 */
+.love .variant,.love .zoom{background:#fffef4f0;box-shadow:0 4px 12px #39271e12}
+.love .twig .node{box-shadow:0 10px 20px #59372f22}
+.index .canvas{background:radial-gradient(ellipse at 41% 31%,#fffcf6,#eee4f4 52%,#c9c9ee)}
+.index .rom .reverse{background:linear-gradient(150deg,#fffdf2,#fff3b8)}
+.board .canvas{box-shadow:inset 0 0 40px #a66d4520}
+.calendar .canvas{background:linear-gradient(145deg,#ffdfc1,#fff1c6 60%,#ffe3b2)}
+.lp .canvas{background:linear-gradient(153deg,#fae0e8,#edbfb1)}
+.book .canvas{background:radial-gradient(ellipse at 48% 8%,#f7eadc,#dcbda5)}
+.wall .canvas{background:radial-gradient(ellipse at 52% 12%,#47435b,#191720)}
+.wall .node{background:linear-gradient(155deg,#ffffffc9,#ffffff25);box-shadow:0 9px 26px #14101e59}
+/* 번호는 붙은 메모보다 위: 번호를 잡아 순서를 바꾼다 */
+.board .node u{z-index:5}.board .swaps .node u{touch-action:none;cursor:grab}
+/* 나무의 자람: 순간마다 새싹 → 잎 → 꽃봉오리 → 꽃(그림은 mind.js 의 marks) */
+.twig .node:after{display:none}
+.twig .mark{display:block;left:50%;bottom:90%;width:40%;height:40%;translate:-50% 0;--c:#ff9dbb}.field.type0 .twig .mark{--c:var(--lemon)}.field.type1 .twig .mark{--c:#ffb648}
+
+/* ---------- 책 4판(지시서 95-5): 표지 = 첫 순간 썸네일, 왼쪽 면 = 줄 공책 메모, 오른쪽 면 = 썸네일 + 구간 + [▶ 이 순간] ---------- */
+.volume>div{position:relative}
+.volume>.left,.page.l,.jacket .inner{align-items:stretch!important;justify-content:flex-start!important;gap:0!important;text-align:left!important}.volume>.left,.jacket .inner{padding:7% 7% 9%!important}
+.volume .pad,.page .pad,.jacket .pad{flex:1;min-height:0;width:100%;overflow:hidden;--lh:clamp(28px,4.4cqw,36px);background:repeating-linear-gradient(#0000 0 calc(var(--lh) - 1px),#d9cfb4 calc(var(--lh) - 1px) var(--lh));color:#27241c;position:relative}
+.pad .when{display:inline-block;height:calc(var(--lh) - 9px);line-height:calc(var(--lh) - 9px);margin:4px 0 5px;padding:0 8px;border-radius:6px;background:var(--brand,#ffe04d);color:#1c1a12;font-weight:800;font-size:13.5px;font-variant-numeric:tabular-nums}
+.pad p{margin:0;height:var(--lh);line-height:var(--lh);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:clamp(14px,2cqw,17px);font-weight:540;letter-spacing:-.02em}
+.pad .pen{position:absolute;left:0;top:calc(var(--lh) + 6px);width:44px;height:44px;border:0;border-radius:50%;background:#27241c;color:#fbf5e2;display:grid;place-items:center;cursor:pointer;padding:0}
+.volume .stick,.page .stick,.jacket .stick{position:absolute;right:6%;bottom:6%;width:clamp(26px,4.6cqw,38px);aspect-ratio:1;rotate:8deg;pointer-events:none;display:block}
+.volume .stick .lemon,.page .stick .lemon,.jacket .stick .lemon{width:100%!important;display:block!important}
+.volume small,.page small,.jacket .inner small{position:absolute;left:0;right:0;bottom:2.5%;text-align:center;font-size:13px;color:#a59c84;font-variant-numeric:tabular-nums}
+.volume>.right,.page.r{gap:4%!important}.volume>.right{padding:6% 6% 9%!important}.volume .node .slip,.page .node .slip{display:none!important}
+.volume .foot,.page .foot{display:flex;align-items:center;justify-content:space-between;gap:8px;width:95%;flex:none}
+.foot em{font-style:normal;font-size:14px;color:#8a826a;font-variant-numeric:tabular-nums;white-space:nowrap}
+.foot .go{flex:none;height:36px;padding:0 14px;border:0;border-radius:999px;background:var(--brand,#ffe04d);color:#1c1a12;font:800 14px/1 inherit;cursor:pointer;white-space:nowrap}
+.volume .turn{position:absolute;right:5%;bottom:2%;font-size:13px;padding:4px 8px;background:none;border:0;color:#8a826a;cursor:pointer;box-shadow:none}
+.volume>.right small,.page.r small{right:auto;left:6%;text-align:left}
+.jacket:not(.classic) .outer{padding:0!important;display:block!important;overflow:hidden;background:#17171c!important;color:#fff!important}
+.jacket:not(.classic) .outer .cov{position:absolute;inset:0 0 21% 0;background:#000 center/cover no-repeat}
+.jacket:not(.classic) .outer .band{position:absolute;left:0;right:0;bottom:0;height:21%;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:4px;padding:0 7% 0 calc(7% + 6px);text-align:left;font-style:normal;background:#17171c}
+.jacket:not(.classic) .outer .band b{font-size:clamp(15px,3.2cqw,22px)!important;font-weight:760!important;line-height:1.2;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.jacket:not(.classic) .outer .band small{position:static;font-size:13px;color:#b9b6ad;text-align:left}
+.jacket:not(.classic) .outer:after{content:"";position:absolute;left:0;top:0;bottom:0;width:6px;background:var(--brand,#ffe04d)}
+/* 폰: 한 면씩 */
+.volume[data-single]:not(.closed)>div{width:100%;border-radius:10px!important}
+.volume[data-single][data-face=L]:not(.closed)>.right,.volume[data-single][data-face=R]:not(.closed)>.left{display:none}
+.book .volume{z-index:2}
+.volume .stick .lemon,.page .stick .lemon,.jacket .stick .lemon{visibility:visible!important}
+.volume[data-single]{height:72%}
+.volume[data-single]:not(.closed) .node{width:auto!important;height:60%;aspect-ratio:1.5}
+.volume[data-single]:not(.closed)>.right{justify-content:flex-start!important;padding-top:5%!important}
+.volume.closed>.left .stick .lemon{visibility:hidden!important}
+/* 책: 메모만 모아 보기 단추 셋 */
+.book .reads{position:absolute;top:8px;left:0;right:0;display:flex;justify-content:center;gap:6px;z-index:7}
+.book .reads button{height:32px;padding:0 12px;border-radius:999px;border:1px solid #27241c33;background:#fbf5e2;color:#27241c;font:650 13.5px/1 inherit;cursor:pointer;white-space:nowrap}
+
+/* 책 아래 목록 = 책등(4판 · 95-10): 위에 작은 썸네일, 아래 번호. 많으면 옆으로 민다. 색은 3판의 책 색 그대로(95-12), 회색은 깔끔하게에서만(clean-shape.css) */
+.books.spines{align-items:flex-end;gap:4px;padding:10px 10px 0;border-bottom:7px solid #765d40}
+.books.spines button{flex:none;position:relative;width:36px;min-width:36px;height:var(--tall,70px);padding:0;border-radius:3px 3px 1px 1px;background:hsl(var(--h) 59% 78%);color:#27241c;overflow:hidden;box-shadow:inset -4px 0 0 #0001;font-weight:700}
+.books.spines button i{position:absolute;left:3px;right:3px;top:4px;height:21px;border-radius:2px;background:#0006 center/cover;pointer-events:none}
+.books.spines button b{position:absolute;left:0;right:0;bottom:4px;text-align:center;font-size:12.5px;line-height:1;pointer-events:none}
+.books.spines button:hover,.books.spines [aria-pressed=true]{translate:0 -6px}
+.full .books.spines button{width:54px;min-width:54px;height:calc(var(--tall,50px)*1.5)}.full .books.spines button i{left:4px;right:4px;top:6px;height:33px}.full .books.spines button b{font-size:14px;bottom:6px}.full .books.spines [aria-pressed=true]{translate:0 -10px}
+.books.spines [aria-pressed=true]{outline:2px solid #27241c;outline-offset:-2px;color:#1c1a12}
+@container(max-width:540px){.books.spines button{height:calc(var(--tall,50px)*.86)}.books.spines button i{height:18px}.books.spines button b{bottom:3px}}
+
+/* ---------- 6판(그림 4): 꽃 나무(bloom) · 밤 덩굴(vine) ---------- */
+:is(.bloom,.vine) .canvas{touch-action:none;cursor:grab}
+:is(.bloom,.vine) .field svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+:is(.bloom,.vine) .field .br{stroke-dasharray:1600;stroke-dashoffset:1600;animation:grow 1s var(--d,0s) ease-out forwards}
+:is(.bloom,.vine) .field .bl{transform-box:fill-box;transform-origin:center;animation:bloom .5s calc(.4s + var(--d,0s)) both}
+.calm:is(.bloom,.vine) .field :is(.br,.bl),.calm :is(.bloom,.vine) .field :is(.br,.bl){animation:none;stroke-dashoffset:0}
+@keyframes grow{to{stroke-dashoffset:0}}
+:is(.bloom,.vine) .twig .node{width:100%;aspect-ratio:1.1;border-radius:50%;border:6px solid var(--ring);padding:4px;background:var(--ring);box-shadow:0 10px 22px #0003}
+.vine .twig .node{border-radius:22%;aspect-ratio:1.6;border-width:3px}
+:is(.bloom,.vine) .twig .node[aria-pressed=true]{outline:4px solid #ffd84d;outline-offset:3px}
+:is(.bloom,.vine) .twig .node u{font-size:21px;min-width:38px;height:33px}
+.bloom .variant,.vine .variant,.bloom .zoom,.vine .zoom{background:#fffef4f0;box-shadow:0 4px 12px #39271e12}
+.vine .variant,.vine .zoom{background:#1d2547ee;color:#eef2ff}
+.vine .variant button[aria-pressed=true]{background:#eef2ff;color:#121a33}
+:is(.bloom,.vine) .field svg{stroke:none}
+:is(.bloom,.vine) .field :is(.bl,.st) path,:is(.bloom,.vine) .field path.st{stroke:none;stroke-dasharray:none;animation:none}
+.bloom .field .trunk{stroke-width:30;stroke-dasharray:none;animation:none}
+
+/* 7차(100번 3-2): 책등 끌어 순서 바꾸기 */
+.spines [data-pick].lifted{position:relative;z-index:6;scale:1.08;filter:brightness(1.15);transition:none;cursor:grabbing}.spines [data-pick].aim{outline:2px solid #ffd84d;outline-offset:2px}
+/* 7차(100번 3-4) 달력: 달 칸(순간을 담은 날 = 썸네일, 처음 빠진 날 = 그날 도장) · 위에 D+n */
+.calendar .canvas{grid-template-columns:auto auto;column-gap:clamp(18px,4cqw,56px);align-content:center;justify-content:center}
+.calMonth{width:clamp(250px,34cqw,360px);padding:14px 14px 12px;border-radius:16px;background:#fffefa;box-shadow:0 5px #e9dfd5,0 18px 32px #5f451730;color:#3a3024;z-index:3;font-variant-numeric:tabular-nums}
+.cmTop{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;min-height:34px}
+.dday{font-size:clamp(22px,2.8cqw,30px);font-weight:850;letter-spacing:-.04em;color:#e2577a}
+.setLove{border:1.5px dashed #e2577a;background:none;color:#e2577a;border-radius:16px;height:32px;padding:0 12px;font:700 13px/1 inherit;cursor:pointer}
+.cmNav{display:flex;align-items:center;gap:4px;margin-left:auto}.cmNav b{font-size:14px;font-weight:750;min-width:62px;text-align:center}
+.cmNav button{width:30px;height:30px;border:0;border-radius:50%;background:#f2e9da;color:#3a3024;font-size:17px;cursor:pointer;display:grid;place-items:center;padding:0}
+.cmGrid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+.cmGrid>*{aspect-ratio:1;position:relative;border:0;padding:0;border-radius:8px;background:none;color:#9a8b74;font:600 12px/1 inherit;overflow:hidden;display:grid;place-items:center}
+.cmGrid .cd{cursor:default}.cmGrid .cd.today b{color:#e2577a;font-weight:850}
+.cmGrid .cd.has{cursor:pointer;background:#2b241c}.cmGrid .cd.has img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.92}
+.cmGrid .cd.has b{position:absolute;left:3px;top:3px;font-size:10px;color:#fff;text-shadow:0 1px 2px #000a}
+.cmGrid .cd.has u{position:absolute;right:3px;bottom:3px;text-decoration:none;font-size:10px;font-weight:800;background:#ffe04d;color:#1c1a12;border-radius:6px;padding:1px 4px}
+.cmGrid .cd.on{outline:2.5px solid #ffb21f;outline-offset:-2.5px}
+.cmGrid .cd.love{box-shadow:inset 0 0 0 2px #e2577a}.cmGrid .cd.love em{position:absolute;right:-2px;bottom:1px;rotate:-14deg;font:800 10px/1 inherit;font-style:normal;color:#fff;background:#e2577a;border-radius:4px;padding:2px 4px}
+.leafday small.up{font-size:11px;opacity:.6}
+@container (max-width:620px){.calendar .canvas{column-gap:3cqw}.calendar .pad{width:44cqw}.calMonth{width:50cqw;padding:8px 7px;border-radius:12px}.cmTop{flex-wrap:wrap;gap:2px 4px;min-height:0;margin-bottom:5px}.dday{font-size:19px}.setLove{height:26px;padding:0 8px;font-size:11.5px}.cmNav b{font-size:11px;min-width:44px}.cmNav button{width:22px;height:22px;font-size:14px}.cmGrid{gap:2px}.cmGrid>*{font-size:10px;border-radius:5px}.cmGrid .cd.has b,.cmGrid .cd.has u{font-size:8px}.cmGrid .cd.love em{font-size:8px;padding:1px 2px}}
+@container (max-width:330px){.calendar .canvas{grid-template-columns:auto;row-gap:6px}.calendar .pad{width:min(66cqw,38vh)}.calMonth{width:auto;background:none;box-shadow:none;padding:0}.cmGrid,.cmNav{display:none}.cmTop{margin:0;justify-content:center}}
+/* 7차(100번 2-1): 원본 58 커서 고리 · 폰 핀 잇기 · 되돌리기 */
+.cursorRing{position:absolute;z-index:200;width:32px;height:32px;border-radius:50%;border:1px solid rgba(255,255,255,.62);box-shadow:0 0 18px rgba(184,112,255,.38),inset 0 0 10px rgba(255,255,255,.12);pointer-events:none;transform:translate(-50%,-50%);opacity:0;transition:width .16s,height .16s,opacity .2s,border-color .2s}
+.cursorRing.on{opacity:.72}.cursorRing.magnetic{width:48px;height:48px;border-color:#ff8cbd;box-shadow:0 0 28px rgba(255,92,156,.55)}.cursorRing.dragging{width:56px;height:56px;border-color:#fff;opacity:.9}
+.pinboard:not(.dim) .cursorRing:not(.magnetic):not(.dragging){border-color:rgba(60,40,30,.42)}
+.pin.connecting{outline:3px solid #ff8cbd;outline-offset:3px;animation:pinWait 1s ease-in-out infinite}@keyframes pinWait{50%{outline-offset:6px}}
+.tools [data-tool=undo]:disabled{opacity:.38;cursor:default}
+/* 7차(100번 3-6) 기억조각상: 위 레일은 글씨 없이 감정 색 점 */
+.statue .stop i{width:10px;height:10px;background:var(--c,#cfc6b4)!important;box-shadow:0 0 0 1.5px #fff,0 1px 3px #0003}
+.statue .stop.on i,.statue .stop[aria-current] i{width:14px;height:14px}
+/* 7차(100번 3-7) 영상 벽 = 원본 12-3 리빙미디어스피어(둥근 구) */
+.sphereWall .canvas{background:radial-gradient(ellipse at 50% 45%,#fbf7f1,#ece6dc 70%,#e2dbcf);display:block}
+.sphereWall .stage{position:absolute;inset:0;overflow:hidden;cursor:grab;touch-action:none}
+.sphereWall .stage.dragging{cursor:grabbing}
+.sphereWall .sphere{position:absolute;inset:0;transform-style:preserve-3d}
+.sphereWall .node{position:absolute;left:0;top:0;padding:0;border:0;background:none;display:grid;place-items:center;will-change:transform,opacity,filter;transform-origin:center;cursor:pointer}
+.sphereWall .media{position:relative;width:100%;height:100%;overflow:hidden;background:#171815;border-radius:7px;box-shadow:0 22px 50px rgba(20,18,20,.16),0 2px 0 rgba(255,255,255,.24) inset;transition:border-radius .35s,box-shadow .25s}
+.sphereWall .media img{width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}
+.sphereWall .node.selected .media{box-shadow:0 34px 78px rgba(20,18,20,.26),0 0 0 2px #e2577a}
+.sphereWall .slot{position:absolute;inset:0;z-index:2;background:#000}.sphereWall .slot:empty{display:none}
+.sphereWall .slot>*{position:absolute!important;inset:0!important;width:100%!important;height:100%!important}
+.sphereWall .stuck{position:absolute;left:3%;bottom:3%;width:clamp(44px,9cqw,90px);z-index:3000;pointer-events:none}
+
+/* 10차(103번 2): 보드 — [글] 은 종이 없는 바닥 글씨, 고른 글의 작은 줄(✎ Aa ● ×), 바탕 무늬 셋 */
+.pinboard .word.ink{background:none!important;box-shadow:none!important;padding:2px 4px;font-weight:800;letter-spacing:-.01em}
+.pinboard[data-lines=plain]{background-image:none!important}
+.pinboard[data-lines=grid]{background-image:repeating-linear-gradient(0deg,transparent 0 23px,#9e806224 23px 24px),repeating-linear-gradient(90deg,transparent 0 23px,#9e806224 23px 24px)!important}
+.wordBar{position:absolute;z-index:9999;display:flex;gap:4px;translate:-60% 0}
+.wordBar>button{position:static!important;width:28px;height:28px;border-radius:50%;border:0;background:#fff;color:#24211b;box-shadow:0 3px 10px #0003;font:800 12px/1 inherit;display:grid;place-items:center;padding:0;cursor:pointer}
+.wordBar .wordX{background:#24211b;color:#fff;font-size:16px}
+.wordBar .wordInk i{width:14px;height:14px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px #0003}
+.pinboard.pinHint .pin{animation:pinHint .45s ease-in-out 4 alternate}
+@keyframes pinHint{from{transform:scale(1);filter:none}to{transform:scale(1.45);filter:drop-shadow(0 0 6px #ff6f96)}}
+@media(prefers-reduced-motion:reduce){.pinboard.pinHint .pin{animation:none;outline:2px solid #ff6f96}}
+.pinboard .filteredOut{opacity:.14!important;filter:saturate(.45);pointer-events:none!important}.ties .threadFiltered{opacity:.2}
+/* 10차(103번 4-1): 책등 끌기가 보이게 — 길게 누르면 책등이 들려(위로 · 기울고 · 그림자) 손을 따라오고, 놓일 자리는 책등 사이가 벌어지며 점선 자리 표시 */
+.spines [data-pick].lifted{opacity:1!important;transform:translateY(-18px) rotate(-4deg);box-shadow:0 14px 24px #0006;z-index:9}
+.spines[data-lift] [data-pick]:not(.lifted){transition:margin .18s ease}
+.spines [data-pick].aim{outline:0!important;margin-left:34px!important;position:relative}
+.spines [data-pick].aim::before{content:"";position:absolute;right:calc(100% + 5px);top:4px;bottom:4px;width:24px;border:2px dashed #ffd84d;border-radius:4px;background:#ffd84d22}
+.spines [data-pick].aim{overflow:visible!important}
+/* 10차(103번 7): 영상 벽 조절 칸 */
+.wallTune{position:absolute;left:10px;top:10px;z-index:30;display:flex;flex-direction:column;align-items:flex-start;gap:6px;cursor:default}
+.wtOpen{width:34px;height:34px;border-radius:50%;border:1px solid #ffffff40;background:#ffffff1f;color:#fff;font-size:16px;cursor:pointer;backdrop-filter:blur(6px)}
+.wallLight .wtOpen{background:#ffffffcc;color:#24211b;border-color:#24211b22}
+.wtBox{display:flex;flex-direction:column;gap:8px;padding:10px 12px;border-radius:14px;background:#fffdf8f2;color:#24211b;box-shadow:0 10px 26px #0003;min-width:190px}
+.wtBox[hidden]{display:none}
+.wtBgs{display:flex;gap:6px}
+.wtBgs button{width:26px;height:26px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px #0003;cursor:pointer}
+.wtBgs button[aria-pressed=true]{box-shadow:0 0 0 2px #24211b}
+.wtBox label{display:grid;grid-template-columns:62px 1fr;align-items:center;gap:8px;font:700 12px/1.2 inherit}
+.wtBox input{width:100%;accent-color:#24211b}
+.shape.wall.small .wallTune{display:none}
+/* 10차(103번 8): [나무](라임 · 해 · 꽃) 를 아스트라 1번 모양으로 — 둥근 사진 + 가는 잎 색 테두리 + 위에 작은 잎 하나(자람 표시 그림 숨김), 연한 바탕. 자리 30 · 끌어 순서 · 메모는 그대로 */
+.love .canvas{background:radial-gradient(ellipse at 50% 40%,#fbfdf0,#e6eed2 80%)!important}
+.love .canvas:has(.type1){background:radial-gradient(ellipse,#fffbee,#ffe3ab)!important}
+.love .canvas:has(.type2){background:radial-gradient(ellipse,#fffbee,#f9dde4)!important}
+.love .twig .mark{display:none!important}
+.love .twig .node:after{display:block;content:"";position:absolute;bottom:96%;left:50%;width:32%;height:21%;background:var(--leaf);border-radius:100% 5% 93% 0;rotate:-10deg}
+.love .twig .node{border:6px solid var(--leaf);padding:4px;background:#fff;box-shadow:0 10px 22px #36290d30}
+.love .twig .node u{font-size:21px;min-width:38px;height:33px}
+.love .field .trunk{stroke-width:38}
+
+/* 22차(122번): 캐릭터는 안내할 때만 나온다 */
+.sphereWall .stuck,.pad .stuck,.lp .stuck{display:none}
+.wtPal{display:flex;align-items:center;gap:8px;padding:0;border:0;background:none;cursor:pointer;color:#24211b;text-align:left}.wtPal[hidden]{display:none}
+.wtPal .lemon{flex:none;width:54px;height:54px;filter:drop-shadow(0 6px 6px #0003);animation:wtHop 2.600s ease-in-out infinite}
+.wtPal b{padding:9px 14px;border-radius:18px 18px 18px 5px;background:#fffdf8;box-shadow:0 6px 18px #0002;font:750 14px/1.300 inherit;letter-spacing:-.03em;white-space:nowrap}
+@keyframes wtHop{0%,55%,100%{translate:0 0}75%{translate:0 -6px}}
+@media(prefers-reduced-motion:reduce){.wtPal .lemon{animation:none}}
+/* 128번: 메모가 있는 쪽의 연필은 작게 구석에 */
+.book .left .pad p~.pen{position:absolute;left:auto;right:14px;top:14px;width:32px;height:32px;margin:0;background:none;color:#27241c;opacity:.6}.book .left .pad p~.pen svg{width:19px;height:19px}
+/* 129번: 폰 그림책 표지가 책장을 덮지 않게 */
+@container(max-width:540px){.shape.book.small .volume[data-single]{height:64%}}
+.volume.closed .go{visibility:hidden}
+/* 30차(130번): 보드 메모는 제 사진 안쪽에 붙는다 · 나무 메모는 옆 열매 위로 · 달력 · LP */
+.pinboard .card .node .slip:not(.pinned){top:auto;bottom:20px;left:5%;max-width:84%}.twig:has(.slip){z-index:4}
+.untear,.lpKeys button{border:0;cursor:pointer;font-family:inherit}
+.tear:has(~.untear){left:calc(50% - 66px)}.untear{position:absolute;bottom:3%;left:calc(50% + 66px);translate:-50% 0;border-radius:20px;background:#fffefa;color:inherit;box-shadow:0 4px 12px #5f451722;padding:10px 16px;font-size:14px;font-weight:730;white-space:nowrap}.tearing .untear{opacity:0}
+button.dday{background:none;border:0;padding:0;font-family:inherit;cursor:pointer;display:inline-flex;align-items:center;gap:6px}button.dday svg{width:15px;height:15px;opacity:.6}
+.cmTop{position:relative}.loveMenu{position:absolute;left:0;top:calc(100% + 4px);z-index:9;display:flex;gap:6px;padding:7px;border-radius:14px;background:#fff;box-shadow:0 8px 24px #5f451740}.loveMenu[hidden]{display:none}.loveMenu button{border:0;border-radius:10px;background:#f4efe6;color:#3a332c;height:36px;padding:0 13px;font:700 14px/1 inherit;font-family:inherit;white-space:nowrap;cursor:pointer}.loveMenu [data-love=off]{color:#d2405f}.loveMenu input{border:0;border-radius:10px;background:#f4efe6;color:#3a332c;height:36px;padding:0 10px;font:600 14px/1 inherit;font-family:inherit}
+.lpKeys{display:flex;gap:10px;justify-content:center;align-items:center;z-index:95;margin-top:calc(8px + 2%);flex:none}.lpKeys button{width:40px;height:40px;padding:0;border-radius:50%;background:#fffaf6;color:#5b3328;display:grid;place-items:center;box-shadow:0 3px 10px #7a372833}.lpKeys .lpGo{width:50px;height:50px;background:#3a2622;color:#fff}.lpKeys svg{width:18px;height:18px}.lpKeys button:disabled{opacity:.35}
+.small .lpKeys button{width:32px;height:32px}.small .lpKeys .lpGo{width:38px;height:38px}
+.lp .canvas:has(.lpKeys){display:flex;flex-direction:column;align-items:center;justify-content:space-evenly}.lp .canvas:has(.lpKeys) .deck{flex:none;height:min(54%,62cqw)!important}.lp .canvas:has(.lpKeys) .covers{flex:none;width:100%;height:27%!important;margin-top:0!important}.lp .lpKeys{margin-top:0}
+@container(max-width:340px){.calendar .canvas{row-gap:16px!important;padding-bottom:44px;box-sizing:border-box}.calendar .pad{width:min(54cqw,34vh)!important}.calendar .torn-pile{display:none}.calendar :is(.tear,.untear){padding:8px 11px;font-size:13px;bottom:6px}.tear:has(~.untear){left:calc(50% - 56px)}.untear{left:calc(50% + 56px)}.loveMenu{top:auto;bottom:calc(100% + 4px);left:50%;translate:-50% 0}}
+@container(max-width:540px){.full .volume.closed{scale:.84;transform-origin:50% 0}}      /* 34차(136번) */
+/* ---------- 37차(139번): 아스트라 나무 넷(views/astratree.js) ---------- */
+:is(.love,.bloom) .canvas:has(.ast){background:var(--sky)!important}
+.field.ast svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;stroke:none;fill:none}.field.ast svg.over{pointer-events:none;z-index:3}
+.field.ast path{stroke-dasharray:none;animation:none}.field.ast .br{stroke-dasharray:700;stroke-dashoffset:700;animation:astGrow 1s ease-out forwards}@keyframes astGrow{to{stroke-dashoffset:0}}
+.field.ast .bl{transform-box:fill-box;transform-origin:center}.field.ast svg.over{animation:astIn .5s .5s both}@keyframes astIn{from{opacity:0}}
+.calm .field.ast .br{animation:none;stroke-dashoffset:0}.calm .field.ast svg.over{animation:none}
+.field.ast .twig .node{width:100%;aspect-ratio:1;border:4px solid #fffdf5;border-radius:50%;padding:0;background:#fffdf5;box-shadow:0 0 0 3.5px var(--ring)}
+.field.ast .twig .node:after{display:none}.field.ast .twig .node .frame{border-radius:50%}
+.field.ast .twig .node[aria-pressed=true]{outline:5px solid #ffd21f;outline-offset:6px}
+.field.ast .twig .node u{top:auto;left:-7%;bottom:-7%;translate:none;min-width:0;width:var(--u);height:var(--u);padding:0;border-radius:50%;font-size:calc(var(--u)*.56);background:#293729;color:#fff;box-shadow:0 0 0 2px #fff}
+.field.ast .bud{width:78%;border-color:var(--ring);color:var(--ring);background:#fff8}
+.field.ast .resident{width:112px;z-index:2}
+/* ---------- 38차(140번): 트리 화면에서는 안내 리모네(palguide.js) 하나만 나온다 ---------- */
+:host(.pals) :is(.resident,.stuck,.figure,.stick,.wtPal,.index .words .lemon,.slide .under .lemon,.ob>.lemon,.ob>.stuck){display:none!important}
+:host(.pals) .note{left:calc(50% - var(--w)/2 + 6px)}
+.calMonth .setLove{white-space:nowrap}.calMonth .cmTop{flex-wrap:wrap;justify-content:center;gap:6px 10px}
+/* ---------- 39차(141번): 달력(세로 화면 · 날짜 썸네일 · 메모지) · 그림책 표지 ---------- */
+.volume>div{min-width:0}.volume .foot{flex-wrap:wrap;min-width:0;max-width:100%}
+.jacket.classic .outer{background:linear-gradient(90deg,color-mix(in srgb,var(--cov) 84%,#5a3a10) 0 5%,color-mix(in srgb,var(--cov) 72%,#5a3a10) 5.5% 6.5%,color-mix(in srgb,var(--cov) 94%,#fff) 8%,var(--cov))}
+.jacket.classic .outer .lemon{width:clamp(56px,17cqw,150px)}.jacket.classic .outer b{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.jacket.classic .outer small{position:static;font-size:clamp(12px,1.9cqw,15px);font-weight:650;color:#2d2610b0}
+.leafday b{text-align:center;color:#e2577a}.leafday small{color:#7d705c!important;font-weight:650!important}
+.dday small{font-size:.58em;font-weight:750;letter-spacing:-.03em;vertical-align:.12em}
+.cmGrid .cd.has u{padding:2px 4px;line-height:1}.cmGrid u s{text-decoration:none}
+.cmGrid .cd:not(.has):not([tabindex]){cursor:pointer}.cmGrid .cd:not(.has):not([tabindex]):hover{background:#f6eddc}
+.cmGrid .cd.pick{outline:2.5px dashed #c99a4a;outline-offset:-2.5px}.cmGrid .cd.drop{outline:3px solid #ff7fa2;outline-offset:-2px;scale:1.08;z-index:2}
+.cmGrid .cd .nt{position:absolute;right:0;top:0;min-width:26%;aspect-ratio:1;display:grid;place-items:center;background:var(--c);color:#3a3024;font:800 10px/1 inherit;font-style:normal;border-radius:0 7px 0 6px;box-shadow:-1px 1px 3px #0004}
+.dmGo{display:block;width:100%;margin-top:8px;height:30px;padding:0 10px;border:0;border-radius:4px;background:#fff3a6;color:#3a3024;font:650 13px/30px inherit;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
+.calendar.sized .pad{width:var(--pw)}.calendar.sized .calMonth{width:var(--mw);box-sizing:border-box}
+.calendar.sized .canvas{padding-bottom:62px;box-sizing:border-box}
+.calendar.sized.tall .canvas{grid-template-columns:auto;row-gap:26px;justify-items:center}
+.calendar.sized .cmGrid>*{font-size:clamp(12px,calc(var(--mw)*.026),16px)}
+.calendar.sized .cmGrid .cd.has b{font-size:clamp(11px,calc(var(--mw)*.026),16px);left:5px;top:5px}
+.calendar.sized .cmGrid .cd.has u{font-size:clamp(10px,calc(var(--mw)*.024),14px);border-radius:7px}
+.calendar.sized .dday{font-size:clamp(22px,calc(var(--mw)*.055),32px)}
+.dayMemo{margin-top:10px;padding-top:10px;border-top:1.5px dashed #e5d9c4}
+.dayMemo header{display:flex;align-items:center;justify-content:space-between;gap:8px;height:30px}.dayMemo header b{font-size:15px;font-weight:780}
+.dmAdd{height:30px;padding:0 12px;border:0;border-radius:15px;background:#3a3024;color:#fffdf5;font:700 13px/1 inherit;cursor:pointer}
+.dmRow{display:flex;gap:12px;height:92px;padding:9px 4px 4px;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin}.dmRow:has(.fly){overflow:visible}
+.dmNone{margin:auto;font-size:14px;color:#9a8b74}
+.stk{position:relative;flex:none;width:118px;height:72px;box-sizing:border-box;padding:12px 10px 6px;background:var(--c);rotate:var(--r);box-shadow:0 3px 7px #5f45172e;cursor:grab;touch-action:none}
+.stk:before{content:"";position:absolute;left:50%;top:-6px;width:42px;height:13px;translate:-50% 0;rotate:-2deg;background:#fffc;box-shadow:0 1px 2px #0002}
+.stk p{margin:0;height:100%;overflow:hidden;font-size:14px;line-height:1.3;font-weight:620;color:#3a3024;overflow-wrap:anywhere;white-space:pre-line;outline:0}
+.stk.on{rotate:none;cursor:text;touch-action:auto;box-shadow:0 0 0 2px #3a3024}.stk.on p{user-select:text;overflow:auto}
+.stk.fly{z-index:9;cursor:grabbing;box-shadow:0 14px 24px #5f451755;pointer-events:none}
+.stk button{position:absolute;top:-7px;width:22px;height:22px;padding:0;border:0;border-radius:50%;background:#3a3024;color:#fff;font:700 14px/22px inherit;cursor:pointer;opacity:0}.stk [data-off]{right:-7px}
+.stk [data-tint]{right:18px;background:conic-gradient(#fff3a6 0 25%,#ffd0dc 0 50%,#cfeccb 0 75%,#cfe3ff 0);box-shadow:0 0 0 2px #3a3024}
+.stk:hover button,.stk:focus-within button{opacity:1}.stk.on button,.stk.fly button{display:none}@media(hover:none){.stk button{opacity:1}}
+@container(max-width:620px){.dday small{display:block;font-size:11px;vertical-align:0}.dday{line-height:1.15}.dmGo{height:26px;line-height:26px;font-size:12px;margin-top:6px}.cmGrid u s{display:none}.calendar.sized .cmGrid u s{display:inline}}
+@container(max-width:330px){.dmGo{display:none}.dday small{display:inline;font-size:.62em}}
+.cmGrid .cd.love em{left:3px;right:auto;bottom:3px;rotate:none;padding:0;background:none;color:#ff5c86;font-size:clamp(11px,calc(var(--mw,300px)*.034),19px);text-shadow:0 0 3px #fff,0 1px 2px #0008}
+/* 폰의 전체 보기: 종이 → 달 → 메모지를 위아래로 밀어 본다 */
+.calendar.sized.low .canvas{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:22px;overflow:hidden auto;padding:26px 0 128px;box-sizing:border-box;scrollbar-width:none}
+.calendar.sized.low .canvas>*{flex:none}.calendar.sized.low .pad{margin-top:0}.calendar.sized.low :is(.torn-pile,.untear){display:none}.calendar.sized.low .tear{position:static;translate:none;order:1;margin-top:-6px}.calendar.sized.low .calMonth{order:2}.calendar.sized.low .leafday.top{touch-action:pan-y}
+.calendar :is(.tear,.untear){background:#4a3a2be6;color:#fffaf0}
+/* ---------- 40차(144번): 전체 화면의 그림책(원본 59) ---------- */
+.book.full .canvas{background:radial-gradient(ellipse at 50% 32%,#5b3a4d,#21151d 82%)!important}
+.book.full .volume:not([data-single]){width:min(82%,128vh);height:calc(100% - 156px);margin-bottom:66px}.book.full .books.spines button{height:calc(var(--tall,50px)*.92);width:48px;min-width:48px}.book.full .books.spines button i{height:26px}.book.full .left .pad .pen,.book.full .pad .pen{left:auto;right:4px;top:auto;bottom:2px}.book.full .reads{top:4px}.book.full .volume:before{content:"";position:absolute;inset:-15px -17px -18px;border-radius:20px;background:linear-gradient(135deg,#8a5569,#5d3547);box-shadow:0 34px 60px #0007,inset 0 0 0 1px #ffffff1f;z-index:-1}
+.book.full .volume>div,.book.full .page{background:linear-gradient(90deg,#fffaf0,#fdf5e4 90%,#e9dcc4)!important;box-shadow:none!important;border-radius:7px 0 0 7px!important}.book.full .volume>.right,.book.full .page.r{background:linear-gradient(270deg,#fffaf0,#fdf5e4 90%,#e4d5ba)!important;border-radius:0 7px 7px 0!important}
+.book.full :is(.volume>.left,.page.l){padding:26px 34px 36px!important;justify-content:flex-start!important;align-items:stretch!important;gap:0!important}.book.full :is(.volume>.right,.page.r){padding:28px 34px 36px!important;justify-content:flex-start!important;align-items:stretch!important;gap:0!important;text-align:left!important}
+.bkPhoto{position:relative;flex:none;align-self:center;width:min(100%,46vh);box-sizing:border-box;padding:12px 12px 28px;background:#fff;border-radius:4px;box-shadow:0 10px 24px #5a3c2a38;rotate:-1.6deg}.bkPhoto.k1{rotate:1.3deg;padding:24px 12px;background:#262024;background-image:repeating-linear-gradient(90deg,#0000 0 9px,#fdf5e4 9px 21px,#0000 21px 30px),repeating-linear-gradient(90deg,#0000 0 9px,#fdf5e4 9px 21px,#0000 21px 30px);background-size:100% 11px;background-repeat:no-repeat;background-position:0 7px,0 calc(100% - 7px)}.bkPhoto.k2{rotate:-.6deg;padding:12px}.bkPhoto.k2:before{content:"";position:absolute;left:50%;top:-13px;width:104px;height:27px;translate:-50% 0;rotate:-2deg;background:#ffd97fc4;z-index:3}
+.bkPhoto .node{width:100%!important;height:auto!important;aspect-ratio:16/9!important;border-radius:2px;padding:0;border:0;background:#000;box-shadow:none}.bkPhoto .node .frame,.bkPhoto .node img{width:100%;height:100%;border-radius:2px;object-fit:cover}.bkPhoto .node u{display:none!important}
+.bkCap{display:grid;grid-template-columns:1fr auto;align-items:center;gap:7px 10px;margin-top:20px;text-align:left}.bkCap b{grid-column:1/-1}.bkCap b{font-size:clamp(19px,2.300cqw,30px);font-weight:820;letter-spacing:-.05em;line-height:1.25;color:#33262b;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:1;overflow:hidden;overflow-wrap:anywhere}.bkCap em{font-style:normal;font-size:14.5px;color:#8d7a6b;font-variant-numeric:tabular-nums}.bkCap span{display:flex;align-items:center;gap:9px;flex-wrap:wrap}.bkCap i{font-style:normal;padding:6px 13px;border-radius:14px;border:1.5px solid var(--c);color:#33262b;font-size:14px;font-weight:740}
+.bkCap .go{height:36px;padding:0 15px;border-radius:18px;border:0;background:#33262b;color:#fffaf0;font:740 14.5px/1 inherit;letter-spacing:-.03em;cursor:pointer}
+.bkNote{position:relative;flex:0 1 74%;min-height:0;display:flex;padding:22px 22px 14px;background:linear-gradient(#fffbd9,#fff3b4);box-shadow:0 12px 24px #5a3c2a2e;border-radius:2px}.bkNote .pad{background:repeating-linear-gradient(#0000 0 calc(var(--lh) - 1px),#dccf8f calc(var(--lh) - 1px) var(--lh))!important;overflow:hidden auto}
+.bkNext{margin:auto 0 30px;font-size:15px;color:#8d7a6b;letter-spacing:-.03em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.book.full .reads button{background:#ffffff1f;color:#fff;border-color:#ffffff30}.book.full .books.spines{border-color:#8a5569}
+.book.full .volume .turn{right:6%;bottom:3%;font-size:15px;color:#5d3547;font-weight:740}
+@container(max-width:760px){.book.full .volume[data-single]{width:88%;height:calc(100% - 170px)}.bkPhoto{width:100%}.bkCap{grid-template-columns:1fr}.book.full :is(.volume>.left,.volume>.right){padding:20px 18px 34px!important}.book.full .volume[data-single]:not(.closed) .node{height:auto!important;width:100%!important;aspect-ratio:16/9!important}.bkNote{flex-basis:78%}}
+/* 재생목록: 전체 화면은 가운데에 큰 줄로 */
+.list.full ol{max-width:1040px;margin-inline:auto}.list.full .thumb{width:178px}.list.full .what b{font-size:19px}
+/* 영상 벽: 조절 칸 */
+.shape.wall.small .wallTune{display:flex}.shape.wall.small .wtFull{display:none}.wtBgs{flex-wrap:wrap;max-width:226px}.wtShapes{display:flex;gap:6px}.wtShapes button{flex:1;height:32px;border-radius:10px;border:1px solid #24211b26;background:#fff;color:#24211b;font:700 12.5px/1 inherit;cursor:pointer}.wtShapes button[aria-pressed=true]{background:#24211b;color:#fff}.wtBox label{grid-template-columns:70px 1fr;font-size:13px}.sphereWall .media{border-radius:var(--corner,7px);filter:brightness(var(--lit,1))}
+.vine .field path.vn{stroke-dasharray:none!important;animation:none!important}
+.lp .lpGrip{pointer-events:stroke;cursor:grab;touch-action:none}.lp .arm.hand .swing{transition:none!important;cursor:grabbing}.lp .lpVol{pointer-events:auto;cursor:ns-resize;touch-action:none;outline:0}.lp .lpVol:hover .lpVolKnob,.lp .lpVol:focus-visible .lpVolKnob{fill:#ffe04d}.lp svg.arm{z-index:4}
+/* 41차(145번): 옆 칸이 좁을 때는 한 번에 하나씩, 단추로 바꿔 본다 */
+.calSwap{display:none}.calMonth{position:relative}.loveIn.ghost{position:absolute;left:50%;top:30px;width:1px;height:1px;opacity:0;padding:0;border:0}
+@container (max-width:480px){.calendar .canvas{grid-template-columns:auto;row-gap:8px}.calendar:not(.sized) .pad{width:min(66cqw,38vh)}.calendar:not(.sized) .calMonth{width:auto;background:none;box-shadow:none;padding:0}.calendar:not(.sized,.monthly) :is(.cmGrid,.cmNav){display:none}.calendar:not(.sized) .cmTop{justify-content:center}
+ .calendar:not(.sized) .calSwap{display:block;margin:0 auto 6px;height:32px;padding:0 15px;border:0;border-radius:16px;background:#3a3024;color:#fffdf5;font:750 14px/1 inherit;cursor:pointer}
+ .calendar.monthly:not(.sized) :is(.pad,.tear,.untear,.torn-pile){display:none}.calendar.monthly:not(.sized) .calMonth{width:min(92cqw,390px);box-sizing:border-box;background:#fffefa;box-shadow:0 5px #e9dfd5,0 18px 32px #5f451730;padding:12px 10px;border-radius:16px}.calendar.monthly .cmGrid{display:grid;gap:3px}.calendar.monthly .cmNav{display:flex;margin:0 auto}.calendar.monthly .cmNav b{font-size:16px;min-width:74px}.calendar.monthly .cmNav button{width:30px;height:30px;font-size:18px}.calendar.monthly .cmGrid>*{font-size:14px}.calendar.monthly .cmGrid .cd.has b{font-size:12px}.calendar.monthly .cmTop{margin-bottom:8px}}
+@media(max-width:760px){.calendar.monthly:not(.sized) .cmGrid>*{aspect-ratio:1.45}.calendar.monthly:not(.sized) .calMonth{padding:8px 10px}.calendar.monthly:not(.sized) .calSwap{margin-bottom:2px;height:28px}.calendar.monthly:not(.sized) .cmTop{margin-bottom:3px}}
+.lp .covers [data-pick].lifted{z-index:9;scale:1.12;rotate:-3deg;box-shadow:0 18px 30px #0006;cursor:grabbing}.lp .covers [data-pick].aim{outline:4px solid #ffd21f;outline-offset:3px;border-radius:8px}.lp .covers [data-pick]{cursor:grab}
+@media(min-width:761px) and (max-height:765px){.book.full .bkPhoto{width:min(100%,32vh)}}
+/* 43차(150번): 세로 영상 사진 · 세로로 긴 창에서 책이 늘어나지 않게 */
+.book.full .volume:not([data-single]){height:min(calc(100% - 156px),58cqw)}
+.bkTall{display:grid;grid-template-columns:auto minmax(0,1fr);gap:22px;align-items:start}.bkPhoto.tall{--pw:clamp(200px,min(calc((100vh - 486px)*.5625),20cqw),340px);width:auto;align-self:start}.bkPhoto.tall .node{width:var(--pw)!important;height:clamp(200px,calc(100vh - 486px),calc(var(--pw)*1.7778))!important;aspect-ratio:auto!important}
+.bkTall .bkCap{grid-template-columns:1fr;margin-top:6px;gap:12px}.bkTall .bkCap b{font-size:clamp(17px,1.9cqw,27px);-webkit-line-clamp:5}.bkTall .bkCap span{flex-direction:column;align-items:flex-start}
+@container(max-width:760px){.bkTall{grid-template-columns:1fr;justify-items:center;gap:0}.bkTall .bkCap{width:100%;margin-top:14px;gap:7px}.bkTall .bkCap b{font-size:18px;-webkit-line-clamp:1}.bkTall .bkCap em{display:none}.bkTall .bkCap span{flex-direction:row}.book.full .volume[data-single]:not(.closed) .bkPhoto.tall .node{width:200px!important;height:clamp(200px,calc(100vh - 600px),356px)!important;aspect-ratio:auto!important}}
+@media(min-width:761px) and (max-aspect-ratio:1/1){.bkPhoto.tall{--pw:clamp(200px,21cqw,340px)}}
+.bkCap .go{white-space:nowrap}
+@container(min-width:761px) and (max-width:1060px){.book.full .volume:not([data-single]){height:min(calc(100% - 156px),66cqw)}.bkTall{grid-template-columns:1fr;justify-items:center;gap:0}.bkPhoto.tall .node{height:clamp(200px,calc(100vh - 560px),356px)!important}.bkTall .bkCap{width:100%;margin-top:14px;gap:8px}.bkTall .bkCap b{font-size:18px;-webkit-line-clamp:1}.bkTall .bkCap em{display:none}.bkTall .bkCap span{flex-direction:row}}
+/* 47차(156번): 영상 벽의 큰 단추 */
+.wtRow{display:flex;gap:7px;flex-wrap:wrap}.wtRow button,.wallLight .wtRow button{width:auto;height:44px;padding:0 17px;border:0;border-radius:22px;background:#fffdf8;color:#24211b;box-shadow:0 4px 16px #0003;font:780 15.5px/1 inherit;font-family:inherit;letter-spacing:-.04em;cursor:pointer;white-space:nowrap}.wtRow .wtOpen::before{content:'';display:inline-block;width:18px;height:18px;margin:-4px 8px -4px 0;border-radius:50%;background:conic-gradient(#ff98be,#ffb454,#ffe04d,#7fd69a,#8aceff,#c3a3ff,#ff98be)}.wtRow [aria-pressed=true]{background:#24211b!important;color:#fffdf8!important}.wallTune.hint .wtOpen{box-shadow:0 0 0 4px #ffd21f;animation:wtRing 1.3s ease-in-out infinite}@keyframes wtRing{50%{box-shadow:0 0 0 10px #ffd21f55}}.shape.wall.small .wtRow button{height:36px;padding:0 12px;font-size:13.5px}.wtBox{padding:14px 16px!important;min-width:250px!important;gap:11px!important}.wtBox label{font-size:14px!important;grid-template-columns:76px 1fr!important}.wtBgs{max-width:280px!important;gap:9px!important}.wtBgs button{width:38px!important;height:38px!important}.wtShapes button{height:38px!important;font-size:14px!important}
+@media(prefers-reduced-motion:reduce){.wallTune.hint .wtOpen{animation:none}}@media(max-width:760px){.wtRow button,.wallLight .wtRow button{height:42px;padding:0 13px;font-size:14px}}

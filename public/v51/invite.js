@@ -18,7 +18,7 @@ const Invite=(()=>{
  }
  function lines({play='',tree=null,done=null}){
   if(play)return [did(play,tree?.play),...(ASKED.includes(play)?T(`playAsk.${play}`):T('playAsk.any')).split('|')].filter(Boolean);
-  if(done)return T('shareSay.done',{n:done.k,d:done.days}).split('|');
+  if(done?.days)return T('shareSay.done',{n:done.k,d:done.days}).split('|');
   const n=(tree?.moments||[]).filter(m=>!m.out).length;
   return (tree?.mine?T('shareSay.mine',n):T('shareSay.theirs')).split('|')
  }

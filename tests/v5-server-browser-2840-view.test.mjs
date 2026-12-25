@@ -807,11 +807,12 @@ test('#3063 v6.26 덜 열렸을 때 누른 메뉴: 마지막 하나만 다 열�
     me.errors.length = 0;      // 위에서 일부러 낸 502 기록
     r = await early(me, 'document.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true}))');
     assert.deepEqual(me.errors, [], tag + '덜 열렸을 때 Esc 를 눌러도 오류 0');
-    // 전체 보기: 긴 이름이 [순간 n/m] 과 겹치지 않고, 끌어도 글자가 골라지지 않는다.
+    // 전체 보기: 긴 이름이 옆의 것과 겹치지 않고(좁은 화면은 [순간 n/m], 넓은 화면은 확정 디자인대로 그 글이 없고 [꾸미기]가 온다), 끌어도 글자가 골라지지 않는다.
     const key = await saveTree(me, { name: '오래 두고 보는 우리 트리 이름이 아주 길어요', skin: 'love' }); await me.go('/v51/tree?t=' + key);
     await me.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree); await me.p.evaluate(() => document.getElementById('seeBig').click()); await me.p.waitForTimeout(500);
-    const [a, b, s] = await me.p.evaluate(() => ['#treeName', '#seeCount', '#treeShape'].map((q) => { const x = document.querySelector(q).getBoundingClientRect(); return { l: x.left, t: x.top, r: x.right, b: x.bottom }; }));
-    assert.ok(a.r <= b.l || a.b <= b.t, tag + '이름과 순간 수가 겹치지 않는다 ' + JSON.stringify([a, b])); assert.ok(a.r - a.l > 200, tag + '이름 자리가 넉넉하다 ' + (a.r - a.l));
+    const next = width > 760 ? '#seeDress' : '#seeCount', [a, b, s, g] = await me.p.evaluate((next) => ['#treeName', next, '#treeShape', '#seeGauge'].map((q) => { const x = document.querySelector(q).getBoundingClientRect(); return { l: x.left, t: x.top, r: x.right, b: x.bottom }; }), next);
+    assert.ok(b.r - b.l > 20, tag + next + ' 가 보인다'); if (width > 760) { assert.equal(await me.p.locator('#seeCount').isVisible(), false, tag + '순간 수 글이 없다'); assert.ok(g.r - g.l > 200 && a.b <= g.t, tag + '이름이 게이지와 겹치지 않는다 ' + JSON.stringify([a, g])); }
+    assert.ok(a.r <= b.l || a.b <= b.t, tag + '이름이 옆의 것과 겹치지 않는다 ' + JSON.stringify([a, b])); assert.ok(a.r - a.l > 200, tag + '이름 자리가 넉넉하다 ' + (a.r - a.l));
     await me.p.mouse.move(s.l + (s.r - s.l) * 0.4, s.t + 30); await me.p.mouse.down(); await me.p.mouse.move(s.l + (s.r - s.l) * 0.6, s.b - 80, { steps: 6 }); await me.p.mouse.up();
     assert.equal((await me.p.evaluate(() => getSelection().toString())).trim(), '', tag + '끌어도 글자가 골라지지 않는다');
     // 전체 보기의 그림책 책등과 LP 커버가 댓글·메모 단추에 가리지 않는다.
