@@ -1,6 +1,6 @@
 'use strict';
 // #3063 이야기책: 이야기 엮기(weave) · 책 보기(read) · 받은 책(receive, /v51/story?b=번호) · 보낸 책(sent). 모양은 확정 디자인 v7.12 의 story.js 그대로다(#3213 72 · 73).
-// 서버에는 번호만 보낸다(server/v5-story-book-service.js): 트리, 넣을 순간(차례대로), 고른 메모, 표지. 책의 글과 영상은 서버가 저장된 트리에서 만든다.
+// 서버에는 번호와 엮은 제목만 보낸다(server/v5-story-book-service.js): (트리, 순간) 짝을 차례대로, 순간마다 메모를 함께 보낼지, 누구의 이야기인지, 표지 모양과 사진 자리. 책의 글 · 영상 · 느낌 · 담은 날은 서버가 저장된 트리에서 만든다.
 const Storybook=(()=>{
  const {el,button}=LT,BASE='/api/v5/story-books',ID=/^sb\.[A-Za-z0-9_-]{43}$/;
  const WHY=[['hate','sfHate'],['sexual','sfSexual'],['privacy','sfPrivacy'],['spam','sfSpam'],['copyright','sfCopyright'],['other','sfOther']];
@@ -131,7 +131,7 @@ const Storybook=(()=>{
  }
 
  // ---------- 보내기: 표지를 고르고, 메모도 함께 보낼지 한 번 묻는다. 처음 값은 영상만이다 ----------
- // 표지 그림은 이 화면에서 보기만 한다(어디에도 보내거나 내려받지 않는다). 서버에는 번호만 가고, 책은 서버가 저장된 트리에서 만든다.
+ // 표지 그림은 올리지도 내려받지도 않는다. 서버에는 표지 모양과 사진 자리만 가고, 받은 책이 같은 함수(storyart.mjs)로 다시 그린다.
  async function send(){
   const r=run,items=r.items.filter(x=>!x.off);if(items.length<2){LT.toast(T('st_few'));return}
   const art=await import('/v51/storyart.mjs').then(x=>x.StoryArt,()=>null);if(run!==r||layer)return;
@@ -139,25 +139,22 @@ const Storybook=(()=>{
   const paint=i=>art?.draw({title:r.title,items,cover:i,photos});
   grid.append(...T('st_covers').split('|').map((t,i)=>{const b=button('','',()=>{pick=i;[...grid.children].forEach((x,k)=>x.setAttribute('aria-pressed',String(k===i)))}),c=el('canvas');b.append(c,el('span','',t));b.setAttribute('aria-pressed',String(i===pick));return b}));
   const redraw=()=>{const k=++count;[...grid.children].forEach((b,i)=>paint(i)?.then(cv=>{if(k===count)b.querySelector('canvas').replaceWith(cv)}).catch(()=>{}))};
-  strip.append(...items.map((x,i)=>{const b=button('','',()=>{const at=photos.indexOf(i);if(at>=0)photos.splice(at,1);else{if(photos.length>2)photos.shift();photos.push(i)}[...strip.children].forEach((c,j)=>{const n=photos.indexOf(j);c.dataset.n=n<0?'':n+1;c.setAttribute('aria-pressed',String(n>=0))});redraw()},T('momentNo',i+1));b.append(pic1(x.m));b.dataset.n='';b.setAttribute('aria-pressed','false');return b}));
-  const memos=items.filter(x=>x.memo).length,noted=items.some(x=>x.memo&&x.m.note),trees=new Set(items.map(x=>x.tree)),name1=trees.size===1?mine().find(t=>t.key===items[0].tree)?.name||'':r.title;
+  // 표지 사진은 유튜브 순간만 고를 수 있다(서버가 받는 것과 같다. 그 밖의 순간을 실으면 책 전체를 거절한다). photos 는 책 안의 자리다
+  const mark=()=>[...strip.children].forEach(c=>{const n=photos.indexOf(+c.dataset.i);c.dataset.n=n<0?'':n+1;c.setAttribute('aria-pressed',String(n>=0))});
+  strip.append(...items.flatMap((x,i)=>{if(x.m.kind)return [];const b=button('','',()=>{const at=photos.indexOf(i);if(at>=0)photos.splice(at,1);else{if(photos.length>2)photos.shift();photos.push(i)}mark();redraw()},T('momentNo',i+1));b.append(pic1(x.m));b.dataset.i=String(i);b.dataset.n='';b.setAttribute('aria-pressed','false');return [b]}));
+  const memos=items.filter(x=>x.memo).length,noted=items.some(x=>x.memo&&x.m.note);
   const out=el('div');out.setAttribute('role','alert');
-  const go2=(withMemo,b)=>{if(lay1.busy)return;storeLocal('storyCover',String(pick));post({r,items,withMemo,photos,b,out,lay1,again:()=>go2(withMemo,b),pic:()=>paint(pick)})};
+  const go2=(withMemo,b)=>{if(lay1.busy)return;storeLocal('storyCover',String(pick));post({r,items,withMemo,cover:pick,photos,b,out,lay1,again:()=>go2(withMemo,b),pic:()=>paint(pick)})};
   const plain=button('stGo',T(memos?'st_noMemoSend':'st_go'),()=>go2(false,plain)),both=memos?button('stLine',T('st_withMemo'),()=>go2(true,both)):null;
-  lay1.w.append(el('h2','',T('st_coverAsk')),grid,el('p','stPhotoSay',T('st_photos')),strip,
+  // 담은 날과 느낌은 메모를 함께 보내든 영상만 보내든 책에 들어간다. 누르기 전에 읽도록 단추 위에 늘 적는다
+  lay1.w.append(el('h2','',T('st_coverAsk')),grid,...(strip.children.length?[el('p','stPhotoSay',T('st_photos')),strip]:[]),
    ...(memos?[say('',T('st_askSay',memos)+(noted?' '+T('st_noteToo'):''))]:[]),
-   ...(trees.size>1?[say('',T('st_manyTrees',r.title))]:name1!==r.title?[say('',T('st_name',name1))]:[]),
+   say('stDates',T('st_datesToo')),
    out,plain,...(both?[both]:[]),button('stNo',T('st_cancel'),()=>lay1.shut()));
   redraw();plain.focus({preventScroll:true});lay1.w.scrollTop=0
  }
- // 여러 트리의 순간은 서버가 한 권으로 묶지 못한다. 이 책의 순간으로 나만 보는 트리를 하나 만들어 그 트리에서 보낸다(같은 책을 다시 보낼 때는 그 트리를 다시 쓴다).
- async function keepAs(r,items){
-  const sign=items.map(x=>x.m.momentKey).join(' ');if(r.kept?.sign===sign)return r.kept;
-  const moments=items.map(({m})=>{const {comments,likes,liked,put,...rest}=m;return {...rest,momentKey:newKey()}});
-  const {key}=await account.save({name:r.title.slice(0,40),kind:'basic',skin:'auto',moments,keepMine:true});await Store.load().catch(()=>{});
-  return r.kept={sign,key,ids:moments.map(m=>m.momentKey)}
- }
- async function post({r,items,withMemo,photos,b,out,lay1,again,pic}){
+ // 여러 트리의 순간도 서버가 한 권으로 묶는다. 트리를 새로 만들지 않고 (트리, 순간) 짝을 책의 차례대로 보낸다.
+ async function post({r,items,withMemo,cover,photos,b,out,lay1,again,pic}){
   lay1.busy=true;const text=b.textContent,rest=[...lay1.w.querySelectorAll('button')].filter(x=>!x.disabled);
   const free=()=>{lay1.busy=false;rest.forEach(x=>{x.disabled=false});b.textContent=text};
   out.replaceChildren();
@@ -165,10 +162,10 @@ const Storybook=(()=>{
   rest.forEach(x=>{x.disabled=true});b.textContent=T('sb_sending');
   let got,body;
   try{
-   const many=new Set(items.map(x=>x.tree)).size>1,from=many?await keepAs(r,items):{key:items[0].tree,ids:items.map(x=>x.m.momentKey)};
-   // 고르지 않은 메모는 번호조차 싣지 않는다. 뺀 쪽은 순간도 메모도 가지 않는다.
-   const memoIds=withMemo?from.ids.filter((id,i)=>items[i].memo):[],front=photos.map(i=>items[i]&&!items[i].m.videoId?from.ids[i]:'').find(Boolean);
-   body={treeId:from.key,momentIds:from.ids,...(memoIds.length?{memoIds}:{}),...(front?{coverId:front}:{})};
+   // 메모는 글이 아니라 함께 보낼지만 알린다(글은 서버가 내 트리에서 읽는다). 고르지 않은 메모는 표시조차 싣지 않고, 뺀 쪽은 짝도 가지 않는다.
+   //   제목은 늘 보낸다(빼면 첫 순간의 트리 제목이 책 이름이 된다). 표지 사진은 책 안의 자리로 보낸다. 누구의 이야기인지는 서버가 받는 길이일 때만 싣는다.
+   const who=typeof r.who==='string'&&r.who.trim()&&r.who.length<=24?r.who:'';
+   body={moments:items.map(x=>({treeId:x.tree,momentId:x.m.momentKey,...(withMemo&&x.memo?{memo:true}:{})})),title:r.title.slice(0,100),...(who?{who}:{}),art:{cover,photos:[...photos]}};
    got=(await call(BASE,{method:'POST',body,wait:45000})).book
   }catch(e){
    free();if(layer!==lay1){if(!blocked(e))LT.toast(T(e.status?'sb_sendFail':'sb_unsure'),[T('sb_sentGo'),()=>sent()]);return}
@@ -177,8 +174,8 @@ const Storybook=(()=>{
    out.scrollIntoView({block:'nearest'});return
   }
   free();if(layer!==lay1){LT.toast(T('sb_done'),[T('sb_sentGo'),()=>sent()]);return}
-  const wrote=x=>!!(x.memo||x.note),ids=new Set(body.memoIds||[]);
-  done(got,lay1,pic,got.moments.length!==items.length||got.moments.some(x=>wrote(x)!==ids.has(x.id)))
+  const wrote=x=>!!(x.memo||x.note);
+  done(got,lay1,pic,got.moments.length!==items.length||got.moments.some((x,i)=>wrote(x)!==!!body.moments[i].memo))
  }
  function done(book,lay1,pic,differs){
   const said=say('sbSaid','');said.setAttribute('role','status');
@@ -193,8 +190,10 @@ const Storybook=(()=>{
   if(!Store.nick){LT.login();return}
   const r=run;b.disabled=true;
   try{
-   const {key}=r.kind==='own'?await keepAs(r,r.items):await account.save({name:r.title.slice(0,40),kind:'basic',skin:'auto',keepMine:true,moments:r.items.filter(x=>x.film&&!x.m.kind).map(({m})=>({id:m.id,start:m.start,hit:m.start,end:m.end,whole:m.whole,out:false,note:'',memo:'',ticks:[],shape:'',vertical:false,videoTitle:m.videoTitle||'',momentKey:newKey()}))});
-   if(r.kind!=='own')await Store.load().catch(()=>{});if(run!==r)return;
+   const moments=r.kind==='own'?r.items.map(({m})=>{const {comments,likes,liked,put,...rest}=m;return {...rest,momentKey:newKey()}})
+    :r.items.filter(x=>x.film&&!x.m.kind).map(({m})=>({id:m.id,start:m.start,hit:m.start,end:m.end,whole:m.whole,out:false,note:'',memo:'',ticks:[],shape:'',vertical:!!m.vertical,videoTitle:m.videoTitle||'',momentKey:newKey()}));
+   const {key}=await account.save({name:r.title.slice(0,40),kind:'basic',skin:'auto',moments,keepMine:true});
+   await Store.load().catch(()=>{});if(run!==r)return;
    after=()=>LT.go('/tree?t='+encodeURIComponent(key));read.close()
   }catch{b.disabled=false;LT.toast(T('pleaseTryAgain'))}
  }
@@ -320,7 +319,13 @@ const Storybook=(()=>{
    if(still.matches)t.append(say('stSoft',T('sb_stillNote')));
    // 받은 책은 보낸 사람이 고른 표지가 가운데 맨 앞. 고르지 않은 책은 앞쪽 영상 다섯
    const five=mineNow?films.filter((x,i,a)=>i%Math.max(1,Math.floor(a.length/5))===0).slice(0,5):lead?films.filter(x=>x!==lead).slice(0,4):films.slice(0,5);if(lead)five.splice(2,0,lead);
-   fan.append(...five.map(x=>pic1(x.m,x===lead?'stFront':'')),face1());v.append(t,fan)
+   fan.append(...five.map(x=>pic1(x.m,x===lead?'stFront':'')),face1());
+   // 표지를 골라 보낸 책(받은 책 · 내가 보낸 책)은 부채 자리에 그 표지를 다시 그린다. 그리지 못하면 부채를 보인다
+   if(!run.art){v.append(t,fan);return}
+   const r=run,box=el('div','stArt'),blank=el('canvas');blank.width=1200;blank.height=630;box.setAttribute('aria-hidden','true');box.append(blank);v.append(t,box);
+   // 그림을 낼 수 있는 것은 유튜브 순간뿐이다. 그 밖의 순간은 보낸 사람의 책에서처럼 그림 없는 순간으로 넘긴다(자리는 그대로라 사진으로 고른 순간이 밀리지 않는다)
+   const items=r.items.map(x=>x.film&&!x.m.kind?x:{...x,m:{...x.m,kind:x.m.kind||'link'}});
+   import('/v51/storyart.mjs').then(x=>x.StoryArt.draw({title:r.title,items,cover:r.art.cover,photos:r.art.photos})).then(cv=>{if(box.isConnected)blank.replaceWith(cv)},()=>{if(box.isConnected)box.replaceWith(fan)})
   },
   part(v,g){
    const t=el('div','stPart'),rowOf=el('div','stRow');rowOf.append(...g.items.filter(x=>x.film).slice(0,5).map(x=>pic1(x.m)));t.append(el('small','',T('st_part',g.p+1)),el('h2','',T(`st_c${g.p+1}`)),rowOf);v.append(t);
@@ -426,9 +431,15 @@ const Storybook=(()=>{
   if(e.key==='ArrowRight')go(run.at+1);else if(e.key==='ArrowLeft')go(run.at-1);else return;
   e.preventDefault()
  });
- // 서버가 준 책을 화면의 쪽으로. 책에는 담은 날과 느낌이 없어 적지 않고, 장도 나누지 않는다.
- const received=(b,kind,id)=>({kind,id,title:b.title||T('sb_book'),cover:b.cover||'',sentAt:b.sentAt,items:b.moments.map(v=>({at:0,feel:5,part:-1,note:v.note||'',memo:v.memo||'',links:v.links||[],film:!!(v.videoId||v.tiktok),
-  m:{key:v.id,id:v.videoId||v.id,...(v.tiktok?{kind:'tiktok',videoId:v.tiktok,vertical:true}:{}),start:v.start||0,hit:v.start||0,end:v.end||0,whole:v.whole===true||!(v.end>v.start),videoTitle:v.title||''}}))});
+ // 서버가 준 책을 화면의 쪽으로(확정 디자인 v7.12 의 story.js received). 느낌 · 세로 · 담은 날은 보낸 사람의 값이고, 없는 것은 지어내지 않는다.
+ //   담은 날을 모르는 순간이 섞인 책과 날짜가 생기기 전의 책은 전처럼 기간을 적지 않고 장도 나누지 않는다(story-weave 의 parts · ends).
+ //   표지(art)는 모양과 사진으로 고른 순간뿐이다. 그림은 첫 장에서 보낸 사람과 같은 함수로 다시 그린다.
+ function received(b,kind,id){
+  const items=web.parts(b.moments.map(v=>({at:v.at>0?v.at:0,feel:Feel51.mood(v),note:v.note||'',memo:v.memo||'',links:v.links||[],film:!!(v.videoId||v.tiktok),
+   m:{key:v.id,id:v.videoId||v.id,...(v.tiktok?{kind:'tiktok',videoId:v.tiktok}:{}),vertical:!!v.tiktok||v.vertical===true,start:v.start||0,hit:v.start||0,end:v.end||0,whole:v.whole===true||!(v.end>v.start),videoTitle:v.title||''}})));
+  const spot=k=>b.moments.findIndex(v=>v.id===k),art=b.art&&Number.isInteger(b.art.cover)?{cover:b.art.cover,photos:(Array.isArray(b.art.photos)?b.art.photos:[]).map(spot).filter(i=>i>=0)}:null;
+  return {kind,id,title:b.title||T('sb_book'),who:typeof b.who==='string'?b.who:'',cover:b.cover||'',art,sentAt:b.sentAt,items}
+ }
 
  // 책 하나를 서버에서 읽어 연다. 없는 책 · 삭제된 책 · 볼 수 없는 책을 서버는 모두 같은 404 로 답하므로 더 짐작해 적지 않는다.
  async function openBook(id,kind){
