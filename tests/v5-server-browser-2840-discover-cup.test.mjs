@@ -991,6 +991,8 @@ test('#3000 여섯 언어 화면: ?lang=en·ja·es·pt·th 로 홈·트리·놀�
     await p.waitForFunction(() => !!document.getElementById('arcade')?.shadowRoot?.querySelector('#modal[open] [data-game]'), null, { timeout: 20000 });
     { const r = await hangulLeft(p); left[lang + ':plays'] = r.left; pendingAll[lang + ':plays'] = r.pending; }
         // 취향 월드컵(#3041): 목록·만들기·하기·결과 화면 — 언어별 넘침 0·단추 글자 잘림 0·빈 값 없음(390·1366).
+    // 대문은 로그인을 읽기 전에도 그려진다. 만들기는 이 회원이 들어온 것을 본 뒤에 부른다.
+    await p.waitForFunction(() => typeof Store === 'object' && Store.nick === 'tester_a', null, { timeout: 20000 });
     const cupId = await p.evaluate(async () => {
       const c = await account.cupCreate({ title: 'Sample Cup', topic: 'pick one', field: 'music', visibility: 'public',
         candidates: [0, 1, 2, 3].map((i) => ({ kind: 'link', videoId: 'dQw4w9WgXcQ', start: i * 4, end: i * 4 + 4 })) });
