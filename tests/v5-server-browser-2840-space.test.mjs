@@ -395,24 +395,13 @@ test('#3115 유튜브가 아닌 순간: 모든 모양·목록·자세히·공간
   const spaceBook = await p.evaluate(() => { const b = document.querySelector('.spShelf .spBook[data-key="other-tree-01"]'); return b ? { text: b.textContent, img: b.querySelector('img')?.complete && b.querySelector('img')?.naturalWidth > 0 } : null; });
   assert.ok(spaceBook && spaceBook.img && /여러 순간 트리/.test(spaceBook.text), '나의 공간 책장 표지: ' + JSON.stringify(spaceBook));
 
-  // 이야기책: 외부 링크 순간은 화살표와 글로 보이고 깨진 그림이 없다(올린 파일·글만 있는 순간은 서버 규칙상 책에 담기지 않는다).
+  // 이야기책: 외부 링크 순간은 제목과 원본 링크로 보이고 깨진 그림이 없다(올린 파일·글만 있는 순간은 서버 규칙상 책에 담기지 않는다).
   await p.evaluate(() => Storybook.weave());
-  await p.waitForFunction(() => document.getElementById('storyMake')?.open && document.querySelector('#storyMake .sbTree'), null, { timeout: 10000 });
-  const sbTree = await p.evaluate(() => { const i = document.querySelector('#storyMake .sbTree img'); return i ? { complete: i.complete, w: i.naturalWidth } : null; });
-  assert.ok(sbTree && sbTree.w > 0, '이야기책 트리 고르기 그림: ' + JSON.stringify(sbTree));
-  await p.locator('#storyMake .sbTree').first().click();
-  await p.waitForFunction(() => document.querySelectorAll('#storyMake .sbItem.sbEdit').length > 0, null, { timeout: 15000 });
-  const sb = await p.evaluate(() => {
-    const box = document.getElementById('storyMake');
-    const rows = [...box.querySelectorAll('.sbItem.sbEdit')];
-    return { names: rows.map((r) => r.textContent), broken: [...box.querySelectorAll('img')].filter((i) => i.complete && i.naturalWidth === 0).length, arrows: box.querySelectorAll('.sbFace i').length };
-  });
-  assert.equal(sb.broken, 0, '이야기책에 깨진 그림 0');
-  const sbNotice = await p.locator('#storyMake').innerText();
-  assert.match(sbNotice, /담기지 않아요/, '이야기책 엮기 화면이 빠지는 순간을 알린다');
-  assert.match(sbNotice, /3개/, '올린 사진·영상·글만 있는 순간 3개가 빠지는 수를 알린다');
-  assert.ok(sb.names.some((t) => t.includes('다른 사이트 순간')) && sb.names.some((t) => t.includes('비메오 순간')), '이야기책에 다른 사이트 순간이 남는다');
-  assert.ok(sb.arrows >= 2, '이야기책 다른 사이트 순간은 화살표로 보인다');
+  await p.waitForFunction(() => document.querySelector('#storyRead .st-cover'), null, { timeout: 10000 });
+  const pages = await p.evaluate(async () => { const out = [], box = document.getElementById('storyRead'); let broken = 0; while (!box.querySelector('.stEnd')) { box.querySelector(box.querySelector('.st-cover') ? '.srGo' : '.srArrow:last-child').click(); await new Promise((r) => setTimeout(r, 120)); broken += [...box.querySelectorAll('img')].filter((i) => i.complete && i.naturalWidth === 0).length; out.push(box.querySelector('.stPage').innerText + ' ' + [...box.querySelectorAll('.srLinks a')].map((x) => x.href).join(' ')); } return { out, broken }; });
+  assert.equal(pages.broken, 0, '이야기책에 깨진 그림 0');
+  assert.ok(pages.out.some((x) => x.includes('다른 사이트 순간') && /https?:/.test(x)) && pages.out.some((x) => x.includes('비메오 순간')), '이야기책에 다른 사이트 순간이 남는다: ' + JSON.stringify(pages.out));
+  assert.equal(pages.out.some((x) => /글만|올린/.test(x)), false, '올린 파일과 글만 있는 순간은 담기지 않는다');
   await p.keyboard.press('Escape');
 
   // 남의 트리와 손님: 올린 사진·영상은 주소·그림이 나오지 않고(공개 투영이 주소를 비운다), 다른 순간은 그대로 보인다.
