@@ -444,7 +444,7 @@ test('#3063 5.1 북마크: 네 브라우저 방법·휴대폰 안내·여러 줄
   await p.locator('#bring .brList').waitFor({ timeout: 15000 });
   const pasteMs = Date.now() - began;
   assert.ok(pasteMs < 5000, '1,000줄 붙여넣기 ' + pasteMs + 'ms');
-  assert.equal((await p.locator('#bring .brInfo').textContent()).replace(/\s/g, ''), '1,000개선택', '같은 영상은 한 번만: 1,000개');
+  assert.equal((await p.locator('#bring .brInfo').textContent()).replace(/\s/g, ''), '1,000개선택한번에1,000개까지', '같은 영상은 한 번만: 1,000개');
   assert.equal(await p.locator('#bring .brLeft').textContent(), '읽지 못한 줄 2개', '못 읽은 줄을 알린다');
   assert.equal(await p.locator('#bring .brTxt b').first().textContent(), '붙여 넣은 영상');
   assert.deepEqual(await bringAudit(p), [], '390 붙여넣기 결과: 44px·넘침 0');
@@ -470,7 +470,7 @@ test('#3063 5.1 북마크: 네 브라우저 방법·휴대폰 안내·여러 줄
   assert.equal(await p.evaluate(() => document.activeElement?.textContent), '분야별', '고른 나눔 단추에 초점');
   assert.deepEqual(await titles(), ['무대 · 직캠', '예능 · 웃긴 영상', '그 밖에'], '분야별: 어디에도 안 든 것은 그 밖에');
   assert.deepEqual(await totals(), [20, 20, 20], '분야별 합 60');
-  assert.equal(await p.locator('#bring .brInfo').textContent(), '0개 선택', '나눔을 바꾸면 고름을 새로 한다');
+  assert.equal(await p.locator('#bring .brInfo').textContent(), '0개 선택한 번에 1,000개까지', '나눔을 바꾸면 고름을 새로 한다');
   for (const [sel, ratio] of await contrast(['#bring .brBy button[aria-pressed=true]', '#bring .brBy button:not([aria-pressed=true])'])) assert.ok(ratio >= 4.5, sel + ' 대비 ' + ratio);
   await p.locator('#bring .brBy button').nth(2).click();
   await p.waitForTimeout(120);

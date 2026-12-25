@@ -55,10 +55,10 @@ test('#791 담기: 틱톡 주소를 알아보고, 구간과 통째로가 4.1 이
     assert.equal(await p.evaluate(() => [...document.querySelectorAll('#findVideo,#findAdd,#findAddPanel,#findAddScenes')].some((e) => e.getClientRects().length)), false, '유튜브만 되는 것은 보이지 않는다');
     const box = await p.locator('#screen iframe').boundingBox(); assert.ok(box.width >= 200 && box.height >= 200, JSON.stringify(box));
     await until(p, () => decks[0].time > 6); await p.click('#tap'); await p.locator('#cut').waitFor(); assert.equal(await p.locator('#cutText').isVisible(), true);
-    const cut = await p.evaluate(() => [draft.start, draft.end]); await p.locator('#sentence').fill('구간 한마디'); await p.click('#save'); await until(p, () => Store.trees[0]?.moments.length === 1);
+    const cut = await p.evaluate(() => [draft.start, draft.end]); await p.locator('#memo').fill('구간 한마디'); await p.click('#save'); await until(p, () => Store.trees[0]?.moments.length === 1);
     // 통째로: 두 번째는 이미 담았다고 말한다
     await p.evaluate(() => { document.getElementById('address').value = ''; }); await paste(p, 'http://m.tiktok.com/@artist/video/' + TT(2) + '?lang=ko'); await until(p, (id) => decks[0].el.querySelector('iframe')?.src.includes(id) && !document.getElementById('whole').disabled, TT(2));
-    await p.click('#whole'); await until(p, () => Store.trees[0]?.moments.length === 2); await p.locator('#capSay:not([hidden])').waitFor(); await p.click('#save'); await until(p, () => document.getElementById('detail').hidden && !document.getElementById('whole').disabled);
+    await p.click('#whole'); await until(p, () => Store.trees[0]?.moments.length === 2); await until(p, () => !document.getElementById('detail').hidden); await p.click('#save'); await until(p, () => document.getElementById('detail').hidden && !document.getElementById('whole').disabled);
     await p.click('#whole'); await until(p, () => /이미/.test(document.getElementById('toast').textContent)); assert.equal(await p.evaluate(() => Store.trees[0].moments.length), 2);
     if (process.env.LT_TIK_SHOTS) await p.screenshot({ path: process.env.LT_TIK_SHOTS + '/add-' + width + '.png' });
     // 4.1 의 도메인 규칙으로 담은 것과 견준다
@@ -124,7 +124,7 @@ test('#791 그림: 끊긴 것만 하나씩 다시 묻고, 못 받으면 대신�
 });
 
 // ---- #3222: 저장은 누른 그때의 트리로 간다(5 와 5.1) ----
-const PICK = (v) => async (p, name) => { if (v === 'v51') await p.locator('.capTrees button', { hasText: name }).first().click(); else { await p.locator('#person').fill(name); } };
+const PICK = (v) => async (p, name) => { void v; await p.locator('#person').fill(name); };
 const NAMED = (p) => p.evaluate(() => (document.getElementById('existingName').hidden ? document.getElementById('person').value : document.getElementById('existingName').textContent));
 const ready3 = async (p, id) => { await p.locator('#address').fill(/^https/.test(id) ? id : 'https://youtu.be/' + id); await p.locator('#address').press('Enter'); await p.locator('#whole:not([disabled])').waitFor({ timeout: 12000 }); };
 const held3 = async (server) => Object.fromEntries((await serverTrees(server)).map((x) => [x.title, x.moments.length]));
@@ -161,14 +161,9 @@ for (const v of ['v51', 'v5']) test('#3222 이어 담기 ' + v + ': 앞의 답�
   let broken = 1; const fails = async (route) => (isCommit(route.request()) && broken-- > 0 ? route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":{"code":"server_error"}}' }) : route.fallback());
   await p.route('**/api/**', fails);
   await compose3(p); await pick(p, '가트리'); await ready3(p, 'aaaaaaaaaa5'); await p.locator('#whole').click();
-  if (v === 'v51') {
-    await p.locator('#capWhy button').waitFor({ timeout: 8000 }); await pick(p, '나트리'); assert.equal(await NAMED(p), '나트리');
-    await p.locator('#capWhy button').click(); want.가트리 += 1; await has3(p, server, want, '[다시 시도]는 처음 누른 트리로');
-    assert.equal(await NAMED(p), '가트리', '화면도 담긴 트리를 가리킨다'); await p.locator('#detail').waitFor({ state: 'visible', timeout: 8000 });
-  } else {
-    await p.waitForFunction(() => document.getElementById('toast').textContent === '다시 시도해 주세요', null, { timeout: 8000 });
-    await p.locator('#whole:not([disabled])').click(); want.가트리 += 1; await has3(p, server, want, '다시 눌러도 처음 누른 트리로');
-  }
+  await p.waitForFunction(() => document.getElementById('toast').textContent === '다시 시도해 주세요', null, { timeout: 8000 });
+  await p.locator('#whole:not([disabled])').click(); want.가트리 += 1; await has3(p, server, want, '다시 눌러도 처음 누른 트리로');
+  if (v === 'v51') await p.locator('#detail').waitFor({ state: 'visible', timeout: 8000 });
   await shut3(p); await p.unroute('**/api/**', fails);
   // 3) 새 트리를 만드는 답이 늦는 사이 같은 이름으로 또 담아도 트리는 하나다.
   let free, wait = true, caught = 0; const gate = new Promise((r) => { free = r; });
@@ -188,6 +183,6 @@ test('#3222 이어 담기: 틱톡 영상 정보를 기다리는 사이 다른 �
   let free; const gate = new Promise((r) => { free = r; });
   await d.ctx.route('**/api/tiktok/oembed?**', async (route) => { await gate; await route.fallback(); });
   await up(d, '/v51/space'); await compose3(p); await PICK('v51')(p, '가트리'); await ready3(p, ttUrl(TT(1)));
-  await p.locator('#whole').click(); await PICK('v51')(p, '나트리'); assert.equal(await NAMED(p), '가트리'); free();
-  await has3(p, server, { 가트리: 2, 나트리: 1 }, '누른 그때의 트리'); assert.deepEqual(d.errors, []); await d.ctx.close();
+  await p.locator('#whole').click(); await PICK('v51')(p, '나트리'); free();
+  await has3(p, server, { 가트리: 2, 나트리: 1 }, '누른 그때의 트리'); await until(p, () => !document.getElementById('existingName').hidden); assert.equal(await NAMED(p), '가트리', '화면도 담긴 트리를 가리킨다'); assert.deepEqual(d.errors, []); await d.ctx.close();
 });

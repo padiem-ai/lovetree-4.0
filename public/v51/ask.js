@@ -428,7 +428,7 @@ fitView();
 
 try { sessionStorage.removeItem('ask51.chat.v1'); } catch { /* 예전에 이 탭에 두던 대화 */ }
 globalThis.openAsk = () => openAsk('big');
-globalThis.Ask51 = { open: openAsk, close: closeAsk, resize, send: (q) => ask(q), front: home, confirm: confirmWho, owner: checkOwner, box, holds: (n) => log.contains(n) || api.holds(n), look: async (id = '') => { openAsk('big'); await loadHub(); if (on) hub?.look(id); }, gather: async () => { await loadHub(); hub?.gather(); }, get on() { return on; }, get size() { return small ? 'small' : 'big'; }, get stale() { return stale; }, get engine() { return engine === true; } };
+globalThis.Ask51 = { open: openAsk, close: closeAsk, resize, send: (q) => ask(q), front: home, confirm: confirmWho, owner: checkOwner, box, holds: (n) => log.contains(n) || api.holds(n), gather: async () => { await loadHub(); hub?.gather(); }, get on() { return on; }, get size() { return small ? 'small' : 'big'; }, get stale() { return stale; }, get engine() { return engine === true; } };
 new MutationObserver(() => { if (on && !now?.turns.length && !view) draw(); }).observe(root, { attributes: true, attributeFilter: ['data-brand'] });
 // 가입하고 돌아온 때: 적던 말은 적는 칸에, 고르던 것은 그대로 다시 보인다. 한 번만, 저절로 보내거나 저장하지 않는다.
 try {

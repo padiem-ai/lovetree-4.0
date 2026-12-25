@@ -258,7 +258,7 @@ const Places=(()=>{
   }}
  }
  // ---------- 사람 화면 ----------
- let personId='',personOn=false,personKnown=false,list=[],cur=null,film=null,loud=false,many=false,asking=false;
+ let personId='',personOn=false,personKnown=false,list=[],cur=null,film=null,loud=false,asking=false,pnSort='new';
  const lineOf=x=>LT.line(x.m)||x.t?.name||'';
  // 재생: 소리 없이 시작한다. 못 트는 영상은 다음 순간으로, 다 못 틀면 그림만 남는다.
  function play(x,sound=null){
@@ -276,12 +276,11 @@ const Places=(()=>{
  // 내 트리에 담기: 담기 창이 그 영상을 그 순간 자리에서 연다(담는 길은 어디서나 하나)
  const keep=m=>{const at=Math.max(0,Math.floor(m.hit>m.start?m.hit-4:m.start));Composer.open({url:TikTok51.is(m)?m.url:m.vertical?'https://www.youtube.com/shorts/'+m.id+'?t='+at:'https://www.youtube.com/watch?v='+m.id+'&t='+at})};
  function drawMoments(){
-  const rows=many?list.slice().sort((a,b)=>b.n-a.n):list,b=$id('pnMany');
-  b.hidden=!list.some(x=>x.n>1);b.setAttribute('aria-pressed',many?'true':'false');      // 여러 번 담긴 순간이 있을 때만 정렬이 뜻을 가진다
+  const rows=list.slice().sort((a,b)=>pnSort==='many'?b.n-a.n:(b.m.at||0)-(a.m.at||0)),box=$id('pnSort');
+  box.replaceChildren(...[['new',T('new')],['many',T('mostSaved')]].map(([k,text])=>{const b=LT.button('',text,()=>{pnSort=k;Reach.hold(box,drawMoments)});b.setAttribute('aria-pressed',String(k===pnSort));return b}));      // 많이 담긴: 같은 영상의 같은 자리를 담은 수
   $id('pnRail').replaceChildren(...rows.slice(0,30).map(x=>{
-   const d=LT.el('div','pnCard'),c=LT.button('momentCard','',()=>{play(x,true);$id('personPage').scrollTo({top:0})},lineOf(x)||T('moments'));
+   const d=LT.el('div','pnCard'),c=Card.moment(x.m,x.t,()=>{play(x,true);$id('personPage').scrollTo({top:0})},{line:lineOf(x)||T('moments')});
    d.dataset.k=x.m.momentKey;
-   const img=LT.pic(LT.el('img'),x.m);img.alt='';c.append(img,LT.el('strong','',lineOf(x)||T('moments')),LT.el('span','',x.t.name));
    d.append(c,LT.button('line small pnSave',T('saveToMyTree'),()=>keep(x.m)));return d
   }));
   paintPlay()
@@ -295,7 +294,7 @@ const Places=(()=>{
   let info=null;try{info=await account.person(id)}catch{}
   if(id!==personId)return false;
   personKnown=!!info;personOn=info?.on===true;paintCollect();
-  $id('pnFalls').textContent=info?T('fellToday')+' '+info.fallsToday:'';
+  $id('pnFalls').textContent=info?.fallsToday>0?T('fellToday')+' '+info.fallsToday:'';
   const box=$id('pnLovees'),rows=(info?.collectors||[]).map(c=>c.who).filter(Boolean);
   box.hidden=!rows.length;
   box.querySelector('.rail').replaceChildren(...rows.map(h=>{const s=LT.el('span','pnLovee');s.append(avatar(h),LT.el('b','',h));return s}));
@@ -307,7 +306,7 @@ const Places=(()=>{
   box.replaceChildren(LT.el('span','',T('listLoadFailed')),LT.button('line small',T('loadFailedRetry'),again));box.hidden=false
  };
  function clearPerson(){
-  film?.drop();film=null;cur=null;loud=false;many=false;list=[];personKnown=personOn=false;
+  film?.drop();film=null;cur=null;loud=false;pnSort='new';list=[];personKnown=personOn=false;
   ['pnHero','pnMoments','pnWith','pnTrees','pnLovees','pnEmpty'].forEach(k=>$id(k).hidden=true);
   const tr=$id('pnTrouble');if(tr)tr.hidden=true;
   $id('pnFalls').textContent='';$id('pnWait').hidden=false;$id('personPage').scrollTop=0;paintCollect()
@@ -338,7 +337,7 @@ const Places=(()=>{
   // 이 사람이 담긴 트리
   const seen=[...new Map(withMe.map(x=>[x.t.key,x.t])).values()];
   $id('pnTrees').hidden=!seen.length;
-  $id('pnTrees').querySelector('.rail').replaceChildren(...seen.map((t,i)=>card(t,i)))
+  $id('pnTrees').querySelector('.rail').replaceChildren(...seen.map(t=>{const b=Card.tree(t,{act:()=>LT.go('/tree?t='+encodeURIComponent(t.key),{play:true})}),by=who2(t);if(by)b.querySelector('small').append(LT.el('span','byLovee',by));return b}))
  }
  async function onCollect(){
   const id=personId;
@@ -355,13 +354,34 @@ const Places=(()=>{
   try{const got=await account.crush(id);await refreshPerson(id);LT.toast(T(got?.created===false?'fellAlready':'fellNow'))}catch(e){if(!['member_write_restricted','account_suspended'].includes(String(e?.code||'')))LT.toast(T('pleaseTryAgain'))}
   asking=false
  }
+ // 카드 줄(디자인 card.js 의 rail): 화면보다 길면 오른쪽에 [›]가 늘 보이고, 넘기면 왼쪽에 [‹]도 나온다. 마우스로 끌어도 넘어가고, 손가락은 그대로 민다.
+ function rail(r){
+  if(!r||r.railed)return;r.railed=true;
+  const box=LT.el('div','railBox');r.before(box);box.append(r);
+  const go=d=>LT.button('railGo '+(d<0?'prev':'next'),d<0?'‹':'›',()=>r.scrollBy({left:d*Math.max(200,r.clientWidth*.8),behavior:reduced()?'auto':'smooth'}),T(d<0?'back':'next')),prev=go(-1),next=go(1);box.append(prev,next);
+  const fit=()=>{
+   const max=r.scrollWidth-r.clientWidth;prev.hidden=max<8||r.scrollLeft<8;next.hidden=max<8||r.scrollLeft>max-8;
+   const a=r.querySelector('.vPic,.pnFace img')?.getBoundingClientRect(),o=box.getBoundingClientRect();if(a?.height)box.style.setProperty('--mid',Math.round(a.top-o.top+a.height/2)+'px')
+  };
+  r.addEventListener('scroll',fit,{passive:true});new ResizeObserver(fit).observe(r);new MutationObserver(()=>requestAnimationFrame(fit)).observe(r,{childList:true,subtree:true});fit();
+  let from=null,moved=false;
+  r.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'&&!e.button){from=[e.clientX,r.scrollLeft,e.pointerId];moved=false}});
+  r.addEventListener('pointermove',e=>{
+   if(!from||e.pointerId!==from[2])return;const dx=e.clientX-from[0];if(!moved&&Math.abs(dx)<8)return;
+   if(!moved){moved=true;r.classList.add('dragging');try{r.setPointerCapture(e.pointerId)}catch{}}r.scrollLeft=from[1]-dx
+  });
+  const up=()=>{from=null;if(moved)setTimeout(()=>{moved=false;r.classList.remove('dragging')},0)};
+  r.addEventListener('pointerup',up);r.addEventListener('pointercancel',up);
+  r.addEventListener('click',e=>{if(moved){e.stopPropagation();e.preventDefault()}},true);
+  r.addEventListener('dragstart',e=>e.preventDefault())
+ }
  function mount(){
   $id('pnBack').onclick=()=>history.state?.inside?history.back():LT.go('/lovees');
   $id('pnCollect').onclick=onCollect;$id('pnFall').onclick=onFall;
   $id('pnKeep').onclick=()=>{if(cur)keep(cur.m)};
   $id('pnTree').onclick=()=>{if(cur)LT.go('/tree?t='+encodeURIComponent(cur.t.key),{at:cur.m.momentKey,play:true})};
   $id('pnSound').onclick=()=>{if(!cur)return;loud=!loud;if(film?.on){film.sound(loud);paintPlay()}else play(cur)};
-  $id('pnMany').onclick=()=>{many=!many;drawMoments()};
+  ['pnMoments','pnWith','pnTrees','pnLovees'].forEach(k=>rail($id(k).querySelector('.rail')));
   $id('lvWords').oninput=e=>{lvWords=e.target.value;lvOpen.n=0;lvDraw()};
   $id('lvFind').onsubmit=e=>e.preventDefault()
  }
