@@ -17,7 +17,7 @@ function buttons(host,n,step,start){
 // #3181 바늘과 소리 단추(디자인 v7.4). 바늘을 끌어 판 위에 놓으면 재생, 판 밖으로 치우면 멈춤이다. 판의 바깥쪽 · 안쪽에 놓으면 그 구간의 앞쪽 · 뒤쪽부터 나온다.
 //   자판: 바늘은 Enter · Space 로 내리고 올리며 ↓ 는 재생, ↑ 는 멈춤. 소리 단추는 화살표로 5씩.
 const REST=7,EDGE=34,SPAN=14,ON=29;      // 쉬는 각도, 판의 바깥 가장자리, 안쪽까지의 폭, 이만큼 넘어오면 판 위(tree.css 의 --arm 과 같은 값)
-export function arm(host,start){
+export function arm(host,start,tie=null){
  const svg=host.querySelector('svg.arm'),swing=svg.querySelector('.swing'),vol=svg.querySelector('.lpVol'),knob=svg.querySelector('.lpVolKnob'),fill=svg.querySelector('.lpVolOn');
  const at=e=>{const m=svg.getScreenCTM();return m?new DOMPoint(e.clientX,e.clientY).matrixTransform(m.inverse()):{x:0,y:0}};
  const hold=(n,e,move,up)=>{e.preventDefault();e.stopPropagation();n.focus({preventScroll:true});try{n.setPointerCapture(e.pointerId)}catch{}
@@ -42,7 +42,7 @@ export function arm(host,start){
  const put=v=>{Volume.set(clamp(v,0,100));if(Volume.now>0)TreePage.hear?.()};
  vol.onpointerdown=e=>{if(e.button)return;const move=v=>put((86-at(v).y)/28*100);move(e);hold(vol,e,move,()=>{})};
  vol.onkeydown=e=>{const to={ArrowUp:Volume.now+5,ArrowRight:Volume.now+5,ArrowDown:Volume.now-5,ArrowLeft:Volume.now-5,PageUp:Volume.now+20,PageDown:Volume.now-20,Home:0,End:100}[e.key];if(to==null)return;e.preventDefault();e.stopPropagation();put(to)};
- const heard=()=>{if(svg.isConnected)look();else document.removeEventListener('ltvolume',heard)};document.addEventListener('ltvolume',heard);look()
+ const heard=()=>{if(svg.isConnected)look();else if(!tie)document.removeEventListener('ltvolume',heard)};if(tie)tie.on(document,'ltvolume',heard);else document.addEventListener('ltvolume',heard);look()
 }
 // 끌기 · 휠 · 글쇠로 넘기는 커버 줄. place(커버, 가운데에서 몇 칸) 가 자리를 정한다.
 function flow(host,row,covers,at,{pitch,place,pick,hold}){
