@@ -20,7 +20,7 @@ const EXPECTED = new Map([
   ['/api/community/shares', 'community'], ['/api/community/stats', 'community'], ['/api/community/regions', 'community'],
   ['/api/community/shares', 'community'], ['/api/community/stats', 'community'], ['/api/community/moment-stats', 'community'],
   // #3063: 공개 순위도 커뮤니티 핸들러가 받는다.
-  ['/api/community/ranks', 'community'],
+  ['/api/community/ranks', 'community'], ['/api/community/person-fans', 'community'],
   // #2824 A: 둘러보기 사람 목록도 커뮤니티 핸들러가 받는다.
   ['/api/community/people', 'community'],
   ['/api/community/me/favorites', 'community'], ['/api/community/me/follows', 'community'], ['/api/community/me/moments', 'community'], ['/api/community/me/public-trees', 'community'], ['/api/community/me/ai-reactions', 'community'], ['/api/community/admin/reports', 'community'], ['/api/community/admin/ai-reviews', 'community'],
