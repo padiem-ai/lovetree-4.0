@@ -49,6 +49,7 @@
 <link rel="stylesheet" href="/v51/findadd.css">
 <link rel="stylesheet" href="/v51/tiktok.css">
 <link rel="stylesheet" href="/v51/find.css">
+<link rel="stylesheet" href="/v51/compose.css">
 <link rel="stylesheet" href="/v51/reel51.css">
 <link rel="stylesheet" href="/v51/limone/make51.css">
 <script>try{const t=localStorage.getItem('lt72.theme');if(t)document.documentElement.dataset.theme=t}catch{}</script>
@@ -199,26 +200,23 @@
     <div id="writer">
       <div id="inputs">
         <div class="videoSource">
-          <label id="urlBox"><i data-icon="youtube"></i><input id="address" aria-describedby="videoError" type="text" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="유튜브 링크 붙여넣기" aria-label="유튜브 링크" data-tp="pasteAYoutubeLink" data-tl="youtubeLink"></label>
+          <label id="urlBox"><i><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 15l6-6M8 9l-3 3a5 5 0 007 7l3-3M16 15l3-3a5 5 0 00-7-7L9 8"/></svg></i><input id="address" aria-describedby="videoError" type="text" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="유튜브 링크 붙여넣기" aria-label="유튜브 링크" data-tp="pasteAYoutubeLink" data-tl="youtubeLink"></label>
           <p id="videoError" role="status" hidden><span id="videoWhy"></span><a id="original" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" data-t="original">원본 보기</a></p>
-          <a id="findVideo" href="https://www.youtube.com/" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer"><i data-icon="youtube"></i><span data-t="findOnYoutube">유튜브에서 찾기</span></a><a id="findTok" href="https://www.tiktok.com/" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer"><span data-t="findOnTiktok">틱톡에서 찾기</span></a>
+          <div id="findRow"><a id="findVideo" href="https://www.youtube.com/" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer"><i data-icon="youtube"></i><span data-t="findOnYoutube">유튜브에서 찾기</span></a><a id="findTok" href="https://www.tiktok.com/" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer"><span data-t="findOnTiktok">틱톡에서 찾기</span></a><button id="bringAdd" type="button"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-6-4.5L6 21Z"/></svg><span data-t="br_title">북마크 가져오기</span></button><button id="listGo" type="button"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h11M4 12h11M4 18h7M17 13v6l5-3Z"/></svg><span data-t="pli_bring">유튜브 재생목록 가져오기</span></button></div>
         </div>
-        <div id="two"><button class="bright" id="tap" disabled data-t="here">여기</button><button id="whole" disabled data-t="saveWhole">통째로 담기</button></div>
-        <button id="bringAdd" type="button" data-t="br_title">북마크 가져오기</button>
+        <div id="two"><button class="bright" id="tap" disabled data-t="thisPartOnly">이 부분만</button><button id="whole" disabled data-t="allOfVideo">영상 전체</button></div>
       </div>
       <div id="detail" hidden>
         <div id="cut" hidden><output id="cutText" for="startHandle endHandle"></output>
           <div id="railRow"><div id="track"><div id="trackBase"><i id="kept"></i><i id="hitMark" aria-hidden="true"></i></div>
             <button type="button" class="grip" id="startHandle" role="slider" aria-label="시작" data-tl="segStart"></button>
             <button type="button" class="grip" id="endHandle" role="slider" aria-label="끝" data-tl="segEnd"></button></div>
-            <button id="endNow" disabled data-t="segEnd">끝</button></div></div>
-        <div id="pick"></div>
-        <textarea id="sentence" class="text" maxlength="500" placeholder="한마디" aria-label="한마디" data-tp="yourLine" data-tl="yourLine" rows="2"></textarea>
-        <textarea id="memo" maxlength="2000" placeholder="메모" aria-label="메모" data-tp="note" data-tl="note" rows="1" autocomplete="off"></textarea>
-        <span id="memoLeft" hidden></span>
+            <button id="endNow" disabled data-t="endHere">여기까지</button></div></div>
+        <div id="capFeel"></div>
+        <textarea id="memo" class="text" maxlength="2000" placeholder="지금 든 마음을 한 줄로" aria-label="메모" data-tp="memoAsk" data-tl="note" rows="2" autocomplete="off"></textarea>
         <div id="buttons"><button class="circle" id="undo" data-icon="replay" title="다시 고르기" aria-label="다시 고르기" data-tt="pickAgain" data-tl="pickAgain"></button><button id="save" class="bright pill" data-t="save">담기</button></div>
       </div>
-      <div id="stackRow" hidden><div id="stacked"></div><button class="bright" id="done"></button></div>
+      <div id="stackRow" hidden><div id="stacked"></div><button class="bright" id="done"><i id="doneTree"></i><span id="doneText"></span></button></div>
     </div>
   </div>
   <i id="punch" hidden></i><i id="pause" hidden></i>
@@ -265,8 +263,7 @@
 <script src="/v5/store.js"></script>
 <script src="/v5/compose/deck.js"></script>
 <script src="/v51/feel.js"></script>
-<script src="/v51/capfeel.js"></script>
-<script src="/v5/compose/compose.js"></script>
+<script src="/v51/compose.js"></script>
 <script src="/v5/compose/range.js"></script>
 <script src="/v51/app.js"></script>
 <script src="/v51/agree.js"></script>
@@ -280,7 +277,7 @@
 <script src="/v51/taste.js"></script>
 <script src="/v51/home.js"></script>
 <script src="/v51/hero.js"></script>
-<script src="/v5/plant.js"></script>
+<script src="/v51/plant.js"></script>
 <script src="/v5/space.js"></script>
 <script src="/v51/bring.js"></script>
 <script src="/v51/playlist-import.js"></script>
@@ -326,6 +323,7 @@
 <script src="/v5/connect.js"></script>
 <script src="/v5/cup-ui.js"></script>
 <script src="/v51/findadd.js"></script>
+<script src="/v51/steps.js"></script>
 <script type="module" src="/v51/limone/main.js"></script>
 <script type="module" src="/v51/limone/make51.js"></script>
 <script type="module" src="/v51/ask.js"></script>
