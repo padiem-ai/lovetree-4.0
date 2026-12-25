@@ -3,7 +3,7 @@
 // 넓은 화면은 폭 761px 이상이면서 높이 551px 이상이다. 눕힌 휴대폰은 좁은 화면과 같이 전의 모습 그대로다.
 // 그 밖에서는 여기서 만든 것이 하나도 보이지 않고(treewide.css), 자리를 옮긴 것도 제자리로 돌아간다.
 const TreeWide=(()=>{
- const {el,button}=LT,{glyphs,tints,mood,feelName}=Feel51,mm=matchMedia('(min-width:761px) and (min-height:551px)'),on=()=>mm.matches,DAY=864e5;
+ const {el,button}=LT,{glyphs,tints,mood,feelName}=Feel51,mm=matchMedia('(min-width:761px) and (min-height:551px)'),on=()=>mm.matches;
  const DOWN='<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.500 4.500 6 8l3.500-3.500" fill="none" stroke="currentColor" stroke-width="1.800" stroke-linecap="round" stroke-linejoin="round"/></svg>';
  const own=t=>!!t?.mine&&!t.mix,put=(id,node)=>{node.id=id;node.hidden=true;return node};
 
@@ -31,21 +31,21 @@ const TreeWide=(()=>{
  }
 
  // ---------- 날 수: 순간의 담은 날만 센다(order.js 의 when). 담은 날이 하나도 없으면 게이지를 두지 않는다 ----------
- const midnight=ms=>{const d=new Date(ms);d.setHours(0,0,0,0);return +d},when=(t,m)=>Order51.when(t,m),dated=t=>t.moments.map(m=>when(t,m)).filter(Boolean).sort((a,b)=>a-b);
- const days=(t,upto=Date.now())=>{const l=dated(t);return l.length?Math.max(1,Math.round((midnight(upto)-midnight(l[0]))/DAY)+1):0};
+ const when=(t,m)=>Order51.when(t,m);
+ const days=(t,upto)=>Cheer.days(t,upto);      // 축하의 '며칠 만에'와 같은 셈. 날을 모르는 순간이 있으면 0 이고, 날수를 말하지 않는다
  const hasGauge=t=>on()&&!t.mix&&t.moments.some(m=>when(t,m));
  function drawGauge(t,open){
-  gauge.hidden=!hasGauge(t);if(gauge.hidden)return;
-  const n=t.moments.length;$('gaugeBar').firstChild.style.width=(n%30||30)/30*100+'%';$('gaugeText').textContent=T('daysN',days(t));gauge.ariaLabel=$('gaugeText').textContent;gauge.setAttribute('aria-pressed',String(open))
+  gauge.hidden=!hasGauge(t);if(gauge.hidden)return;gauge.disabled=$('treePage').classList.contains('bigStage');      // 전체 보기에서는 눌러도 아무것도 열리지 않는다(확정 디자인)
+  const n=t.moments.length;$('gaugeBar').firstChild.style.width=(n%30||30)/30*100+'%';$('gaugeText').textContent=days(t)?T('daysN',days(t)):'';gauge.ariaLabel=$('gaugeText').textContent||T('momentCount',n);gauge.setAttribute('aria-pressed',String(open))
  }
  const lang=()=>document.documentElement.lang||undefined;
  const dayName=ms=>{const d=new Date(ms);return d.toLocaleDateString(lang(),{...(d.getFullYear()!==new Date().getFullYear()?{year:'numeric'}:{}),month:'long',day:'numeric',weekday:'short'})},clock=ms=>new Date(ms).toLocaleTimeString(lang(),{hour:'numeric',minute:'2-digit'});
  // 트리 자리에 펴는 목록: 담은 날마다. 서른 · 백 · 삼백을 채운 트리는 지난 축하를 여기서 다시 본다
  const MARKS=[[30,'n30ThisTreeIsFull'],[100,'n100AWholeSeasonIn'],[300,'n300HeartsBloomedAsOne']];
  function daysPanel(box,t,at,{pick,shut,calendar}){
-  const head=el('header'),tools=el('div','dayTools'),list=el('div','dayList'),line=dated(t),by=new Map();
-  head.append(el('h3','',T('daysN',days(t))));if(calendar)head.append(button('line small',T('calendar'),calendar));head.append(button('plain',T('close'),shut));
-  if(own(t))for(const [n,key] of MARKS)if(t.moments.length>=n){const b=button('line small','',()=>Cheer.open(t,T(key)));b.append(el('b','',String(n)));if(line[n-1])b.append(' '+T('inNDays',days(t,line[n-1])));tools.append(b)}
+  const head=el('header'),tools=el('div','dayTools'),list=el('div','dayList'),all=days(t),by=new Map();
+  head.append(el('h3','',all?T('daysN',all):T('momentCount',t.moments.length)));if(calendar)head.append(button('line small',T('calendar'),calendar));head.append(button('plain',T('close'),shut));
+  if(own(t))for(const [n,key] of MARKS)if(t.moments.length>=n){const b=button('line small','',()=>Cheer.open(t,T(key)));b.append(el('b','',String(n)));if(all)b.append(' '+T('inNDays',days(t,n)));tools.append(b)}
   t.moments.forEach((m,i)=>{const ms=when(t,m);if(!ms)return;const day=new Date(ms).toDateString();by.set(day,[...(by.get(day)||[]),{m,i,ms}])});
   for(const rows of [...by.values()].map(l=>l.sort((a,b)=>b.ms-a.ms)).sort((a,b)=>b[0].ms-a[0].ms)){
    const h=el('h4','',dayName(rows[0].ms)),r=el('div','dayRow');h.append(el('small','',String(rows.length)));
@@ -225,6 +225,7 @@ const TreeWide=(()=>{
  }
  // 순간을 고르거나 다시 그릴 때
  function paint(t,m,{side,auto:go,out,span}){
+  $('treePage').classList.toggle('worn',!t.mine&&TreePage.tried);      // 남의 트리를 내 화면에서 바꿔 본 때(디자인의 tried)
   const v=on();drawGauge(t,side==='days');drawBar(t);drawStamp(t,m);if(!v)return;today(true);
   $('treeDays').hidden=!gauge.hidden;$('seeCount').classList.toggle('away',!gauge.hidden);
   auto.hidden=false;auto.replaceChildren(el('span','long',T('autoLong')),el('span','brief',T('autoShort')),' '+T(go?'on':'off'));auto.setAttribute('aria-pressed',String(go));

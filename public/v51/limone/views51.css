@@ -22,3 +22,10 @@
 .mmap .bud{position:absolute}.mmap .bud::after{content:"";position:absolute;inset:min(0px,calc(50% - 22px))}
 /* #3063 묶음 3: 초점 테두리는 화면 밝기에 맞춘 색(calm.css 의 --focus)을 쓴다. */
 :focus-visible,.leafy .node:focus-visible{outline-color:var(--focus,#70a0ff)}
+/* 폭 761px 이상의 마인드맵: 가운데 둘레의 느낌 점도 누름 칸은 44px 다. 누름 칸은 하트 아래에 깔아 하트를 가리지 않게 하고, 보이는 점의 크기와 자리는 디자인 그대로다. */
+@media(min-width:761px) and (min-height:551px){
+ .mmap .room{isolation:isolate}.mmap .core{z-index:0}.mmap .core::before{content:"";position:absolute;inset:0}
+ .mmap .hub:not(.wide){translate:none;z-index:auto;margin:-9px 0 0 -9px}.mmap .hub.lit:not(.wide){scale:none;width:22.5px;height:22.5px;margin:-11.25px 0 0 -11.25px}
+ .mmap .hub::after{z-index:-1;inset:min(0px,calc((46px - 100%) / -2))}
+ .mmap .hub.wide{translate:none;z-index:auto;margin-top:-15px;overflow:visible}
+}

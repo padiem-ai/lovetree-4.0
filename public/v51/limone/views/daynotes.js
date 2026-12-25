@@ -2,17 +2,37 @@
 // 저장 자리는 이미 있는 looks.dayNotes 하나다(새 표·칸 없음). 서버에는 dayNotes 칸만 따로 보내고(saveExtrasStrict),
 // 다른 기기·창이 바꾼 꾸미기(looks)를 덮지 않는다. 남의 트리·손님·예시 트리에는 아무것도 그리지 않는다.
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
-const MAX_DAY = 5;
+export const MAX_DAY = 5;
 const MAX_NOTE = 200;
-const MAX_TREE = 400;
+export const MAX_TREE = 400;
 const pad = n => String(n).padStart(2, '0');
 const keyOf = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
 const dateOf = key => { const [y, m, d] = key.split('-').map(Number); return new Date(y, m - 1, d); };
 const tidy = value => String(value == null ? '' : value).replace(/\r\n?/g, '\n').trim();
 const listOf = (map, key) => Array.isArray(map[key]) ? map[key].filter(n => n && typeof n.t === 'string' && n.t.trim()) : [];
-const totalOf = map => Object.values(map || {}).reduce((n, list) => n + (Array.isArray(list) ? list.length : 0), 0);
+export const totalOf = map => Object.values(map || {}).reduce((n, list) => n + (Array.isArray(list) ? list.length : 0), 0);
 const colorOf = (note, i) => Number.isInteger(note?.c) && note.c >= 0 && note.c <= 3 ? note.c : i % 4;
 const button = (cls, text, fn) => { const b = document.createElement('button'); b.type = 'button'; b.className = cls; b.textContent = text; b.onclick = fn; return b; };
+
+export async function saveDayNotes(t, next) {
+  const key = String(t.key || '');
+  if (key && typeof account === 'object' && typeof account.saveTreeExtrasStrict === 'function' && (typeof account.server !== 'function' || account.server())) {
+    const got = await account.saveTreeExtrasStrict(key, { looks: { dayNotes: next } });
+    if (!got) throw Error('save');
+    const looks = got.looks && typeof got.looks === 'object' ? got.looks : { ...(t.looks || {}), dayNotes: next };
+    t.looks = looks;
+    return;
+  }
+  if (!key) {
+    t.looks = { ...(t.looks || {}), dayNotes: next };
+    if (typeof Store === 'object' && Store && typeof Store.edit === 'function') Store.edit(t, d => { d.looks = { ...(d.looks || {}), dayNotes: next }; });
+    return;
+  }
+  const looks = { ...(t.looks || {}), dayNotes: next };
+  await account.looks(key, looks);
+  t.looks = looks;
+  try { Store.load().catch(() => {}); } catch {}
+}
 
 export function attachDayNotes(host, tree, o, ctx, redraw) {
   if (!ctx || !ctx.can) return;
@@ -188,25 +208,6 @@ export function attachDayNotes(host, tree, o, ctx, redraw) {
     msg.textContent = '';
     input.focus();
     input.setSelectionRange(input.value.length, input.value.length);
-  }
-  async function saveDayNotes(t, next) {
-    const key = String(t.key || '');
-    if (key && typeof account === 'object' && typeof account.saveTreeExtrasStrict === 'function' && (typeof account.server !== 'function' || account.server())) {
-      const got = await account.saveTreeExtrasStrict(key, { looks: { dayNotes: next } });
-      if (!got) throw Error('save');
-      const looks = got.looks && typeof got.looks === 'object' ? got.looks : { ...(t.looks || {}), dayNotes: next };
-      t.looks = looks;
-      return;
-    }
-    if (!key) {
-      t.looks = { ...(t.looks || {}), dayNotes: next };
-      if (typeof Store === 'object' && Store && typeof Store.edit === 'function') Store.edit(t, d => { d.looks = { ...(d.looks || {}), dayNotes: next }; });
-      return;
-    }
-    const looks = { ...(t.looks || {}), dayNotes: next };
-    await account.looks(key, looks);
-    t.looks = looks;
-    try { Store.load().catch(() => {}); } catch {}
   }
   async function removeNote(index, card) {
     const t = live(); if (!t) return;

@@ -32,26 +32,35 @@ test('#3063 M4a-2 /v51/ 전체 지도: 지금 순간이 지도 옆 칸(차례로
     // 하트를 누르면 전체 지도. 지금 순간이 옆 작은 칸에서 소리 없이 돈다.
     await dev.p.evaluate(() => document.querySelector('#treeShape .limeBox').shadowRoot.querySelector('.core').click());
     await dev.p.waitForFunction(() => Detail.open && !document.getElementById('mapAll').hidden, null, { timeout: 5000 });
-    await dev.p.waitForFunction(inSlot51, '#mapAll .mapSideSlot', { timeout: 8000 });
-    let s = await dev.p.evaluate(() => ({ at: TreePage.at, playing: TreePage.playing, kinds: [...document.querySelectorAll('.mapKinds button')].map((b) => b.textContent), hint: document.querySelector('#mapAll .mapHint').hidden && !document.querySelector('#mapAll .mapHint').textContent, history: !!history.state?.map }));
-    assert.deepEqual(s, { at: 0, playing: true, kinds: ['둥글게', '감정별', '차례로'], hint: true, history: true }, width + ': 전체 지도 — 옆 칸에서 재생, 감정별 안내(B)는 숨김');
-    assert.equal(await dev.p.evaluate(lastMuted51), true, width + ': 전체 지도에서는 소리 없이 돈다');
-    await clean51(dev, width + ' 전체 지도(둥글게)', '#mapAll');
-    // 차례로: 가운데 큰 카드 안에 재생기가 앉는다.
-    await dev.p.locator('.mapKinds button[data-kind=story]').click();
-    await dev.p.waitForFunction(inSlot51, '#mapAll .dc.on .seatIn', { timeout: 8000 });
-    assert.equal(await dev.p.evaluate(lastMuted51), true, width + ': 차례로 — 카드 안에서도 소리 없이');
-    await clean51(dev, width + ' 전체 지도(차례로)', '#mapAll');
-    const atMap = await dev.p.evaluate(() => TreePage.at);
-    // ✕ 로 닫으면 왼쪽 칸에서 같은 순간이 이어 돈다.
-    await dev.p.locator('.mapKinds button[data-kind=ring]').click();
-    await dev.p.locator('#mapAll .mapShut').click();
-    await dev.p.waitForFunction(() => !Detail.open && document.getElementById('mapAll').hidden, null, { timeout: 5000 });
-    await dev.p.waitForFunction(inSlot51, '#seeSlot', { timeout: 8000 });
-    s = await dev.p.evaluate(() => ({ at: TreePage.at, playing: TreePage.playing, history: !!history.state?.map }));
-    assert.equal(s.playing, true, width + ': 지도를 닫으면 작은 창(왼쪽 칸)에서 이어 돈다');
-    assert.ok(s.at === atMap || s.at === (atMap + 1) % 6, width + ': 같은 순간에서 이어진다(지도 ' + atMap + ' → ' + s.at + ')');
-    assert.equal(s.history, false, width + ': 지도 기록을 걷었다');
+    if (width > 760) {
+      // 넓은 화면(확정 디자인): 카드만 보이고 멈춘다. 순간을 누르면 가운데 큰 창에서 튼다(tests/v5-server-browser-2840-map.test.mjs)
+      await dev.p.waitForTimeout(400);
+      assert.deepEqual(await dev.p.evaluate(() => [TreePage.playing, document.querySelector('#mapAll .mapSide').hidden, [...document.querySelectorAll('.mapKinds button')].map((b) => b.textContent), !!history.state?.map]), [false, true, ['둥글게', '감정별', '차례로'], true], width + ': 전체 지도 — 연 직후에는 카드만');
+      for (const kind of ['bundle', 'story', 'ring']) { await dev.p.locator('.mapKinds button[data-kind=' + kind + ']').click(); await dev.p.waitForTimeout(500); await clean51(dev, width + ' 전체 지도 ' + kind, '#mapAll'); }
+      await dev.p.locator('#mapAll .mapShut').click();
+      await dev.p.waitForFunction(() => !Detail.open && document.getElementById('mapAll').hidden && !history.state?.map, null, { timeout: 5000 });
+    } else {
+      await dev.p.waitForFunction(inSlot51, '#mapAll .mapSideSlot', { timeout: 8000 });
+      let s = await dev.p.evaluate(() => ({ at: TreePage.at, playing: TreePage.playing, kinds: [...document.querySelectorAll('.mapKinds button')].map((b) => b.textContent), hint: document.querySelector('#mapAll .mapHint').hidden && !document.querySelector('#mapAll .mapHint').textContent, history: !!history.state?.map }));
+      assert.deepEqual(s, { at: 0, playing: true, kinds: ['둥글게', '감정별', '차례로'], hint: true, history: true }, width + ': 전체 지도 — 옆 칸에서 재생, 감정별 안내(B)는 숨김');
+      assert.equal(await dev.p.evaluate(lastMuted51), true, width + ': 전체 지도에서는 소리 없이 돈다');
+      await clean51(dev, width + ' 전체 지도(둥글게)', '#mapAll');
+      // 차례로: 가운데 큰 카드 안에 재생기가 앉는다.
+      await dev.p.locator('.mapKinds button[data-kind=story]').click();
+      await dev.p.waitForFunction(inSlot51, '#mapAll .dc.on .seatIn', { timeout: 8000 });
+      assert.equal(await dev.p.evaluate(lastMuted51), true, width + ': 차례로 — 카드 안에서도 소리 없이');
+      await clean51(dev, width + ' 전체 지도(차례로)', '#mapAll');
+      const atMap = await dev.p.evaluate(() => TreePage.at);
+      // ✕ 로 닫으면 왼쪽 칸에서 같은 순간이 이어 돈다.
+      await dev.p.locator('.mapKinds button[data-kind=ring]').click();
+      await dev.p.locator('#mapAll .mapShut').click();
+      await dev.p.waitForFunction(() => !Detail.open && document.getElementById('mapAll').hidden, null, { timeout: 5000 });
+      await dev.p.waitForFunction(inSlot51, '#seeSlot', { timeout: 8000 });
+      s = await dev.p.evaluate(() => ({ at: TreePage.at, playing: TreePage.playing, history: !!history.state?.map }));
+      assert.equal(s.playing, true, width + ': 지도를 닫으면 작은 창(왼쪽 칸)에서 이어 돈다');
+      assert.ok(s.at === atMap || s.at === (atMap + 1) % 6, width + ': 같은 순간에서 이어진다(지도 ' + atMap + ' → ' + s.at + ')');
+      assert.equal(s.history, false, width + ': 지도 기록을 걷었다');
+    }
     // 나무 · 꽃 나무 · 밤 덩굴 · 재생목록(v6.17): 그려지고 누름 칸이 깨끗하다.
     for (const [skin, mark] of [['love', '.field .twig .node'], ['bloom', '.field.tone0 .twig'], ['vine', '.field.tone0 .twig'], ['list', 'ol li [data-pick]']]) {
       const k = await save51(dev, skin, 4, skin + ' 트리');
@@ -205,6 +214,10 @@ test('#3063 v51 배치 9: 전체 보기의 떠 있는 댓글·메모 줄이 모�
         await p.waitForTimeout(300);
         const wall = await p.evaluate(() => { const b = document.querySelector('.wideBar'), r = document.getElementById('treeShape').getBoundingClientRect(); return { bar: !!(b && b.getClientRects().length), held: document.getElementById('treePage').classList.contains('held'), inside: r.left >= -1 && r.right <= innerWidth + 1 }; });
         assert.deepEqual(wall, { bar: false, held: true, inside: true }, 'wall ' + w + ': 전체 보기는 벽 안에서 틀고 화면 안에 있다');
+        continue;
+      }
+      if (skin === 'mind' && w > 760) {      // 넓은 화면의 마인드맵은 바로 큰 지도다
+        await p.waitForFunction(() => Detail.open, null, { timeout: 5000 }); await p.keyboard.press('Escape'); await p.waitForFunction(() => !Detail.open, null, { timeout: 5000 });
         continue;
       }
       // 넓은 화면은 떠 있는 단추 대신 아래의 한 줄(#bigBar)이다

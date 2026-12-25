@@ -1,0 +1,40 @@
+/* 확정 디자인 v7.12 의 limone/clean-shape.css 그대로(그림 주소만 바꿈). 폭 761px 이상에서만 읽는다(shapes.js). 5.1 에서 보탠 것은 pc51.css 에 둔다. */
+/* 깔끔하게에서의 트리 모양 안쪽: 단색, 얇은 선, 캐릭터 없음. 상자에 .clean 이 있을 때만. */
+:host(.clean) .shape .canvas{background:var(--card)!important;color:var(--ink);box-shadow:none!important;border-radius:8px}
+:host(.clean) .canvas:before,:host(.clean) .canvas:after{display:none!important}
+:host(.clean) :is(.lemon,.stuck){visibility:hidden}
+:host(.clean) .shape:not(.list) .node{border:0!important;padding:0!important;border-radius:7px!important;box-shadow:none!important;background:#000!important}:host(.clean) .shape:not(.list) .node .frame{border-radius:7px!important}:host(.clean) .node:after,:host(.clean) .node:before{display:none!important}
+:host(.clean) .shape:not(.list) .node[aria-pressed=true]{outline:2.5px solid var(--ink)!important;outline-offset:4px!important;box-shadow:none!important}
+:host(.clean) .shape .node u{background:none!important;box-shadow:none!important;color:var(--soft)!important;font-weight:600!important}:host(.clean) .node[aria-pressed=true] u{color:var(--ink)!important}
+:host(.clean) :is(.zoom,.variant){background:var(--sheet,#1a1a1a)!important;color:var(--ink)!important;box-shadow:none!important;border:1px solid var(--rule)!important;backdrop-filter:none!important}:host(.clean) :is(.zoom,.variant) button:hover{background:var(--surface);color:var(--ink)}:host(.clean) .variant [aria-pressed=true]{background:var(--ink);color:var(--bg)}
+:host(.clean) .slip{background:var(--sheet,#1a1a1a);color:var(--ink);border:1px solid var(--rule);border-radius:5px;box-shadow:none;rotate:none!important;font-weight:560}
+:host(.clean) .bud{background:none!important;border:1.5px solid var(--rule)!important;color:var(--soft)!important;box-shadow:none!important;border-radius:7px;font-weight:300}
+/* 마인드맵 · 러브트리 */
+:host(.clean) .field svg{stroke:color-mix(in srgb,var(--ink) 34%,transparent)!important;stroke-width:2.5!important}:host(.clean) .field .trunk{stroke-width:3!important}
+:host(.clean) .love .twig .node{aspect-ratio:1.5}:host(.clean) .love .variant{display:none}
+:host(.clean) .resident{width:22px!important;height:22px;border-radius:50%;background:var(--ink);filter:none!important;animation:none!important}:host(.clean) .resident:before{display:none!important}
+:host(.clean) .dot:before{background:var(--ink);border-color:var(--card)}
+/* 재생목록 */
+:host(.clean) .list .canvas{background:none!important;border-radius:0}:host(.clean) .list ol{padding:0}:host(.clean) .list li>button{padding:5px 10px 5px 0;min-height:50px;border-radius:8px;gap:10px}:host(.clean) .list .thumb{width:72px!important;border-radius:5px;overflow:hidden}:host(.clean) .list .what{display:flex!important;align-items:baseline;gap:10px;flex:1;min-width:0}:host(.clean) .list .what b{flex:1;min-width:0;font-weight:620;font-size:15.5px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}:host(.clean) .list .what small{flex:none;font-size:13.5px}:host(.clean) .list .what u{display:none}:host(.clean) .list :is(.slip,.more){display:none}:host(.clean) .eq u{background:var(--ink)}:host(.clean) .list .no{color:var(--soft)}
+/* 보드 · 달력 · 책 · LP · 벽 */
+:host(.clean) .pinboard{background:none!important}:host(.clean) .pinboard .card{rotate:none!important}:host(.clean) .pin{background:var(--soft)!important;width:9px!important;border-radius:50%!important;box-shadow:none!important;rotate:none!important}:host(.clean) .pin:before{display:none!important}:host(.clean) .word{color:var(--ink)!important;font-weight:640}:host(.clean) .board .variant{display:none}
+:host(.clean) .ties .shade,:host(.clean) .ties .core{display:none}:host(.clean) .ties .yarn{stroke:var(--soft)!important;stroke-width:1.5}
+:host(.clean) .leafday{background:var(--sheet,#1a1a1a)!important;border:1px solid var(--rule);border-top:3px solid var(--ink);box-shadow:none!important;border-radius:8px;color:var(--ink)}:host(.clean) .tear{background:var(--sheet,#1a1a1a);color:var(--ink);box-shadow:none;border:1px solid var(--rule)}:host(.clean) .torn-pile i{background:var(--sheet,#1a1a1a);box-shadow:none;border:1px solid var(--rule)}:host(.clean) .torn-pile b{background:var(--ink);color:var(--bg)}
+:host(.clean) .volume{color:var(--ink)}:host(.clean) .volume>div,:host(.clean) .sheet>*{background:var(--sheet,#1a1a1a)!important;box-shadow:none!important;border:1px solid var(--rule);border-radius:4px!important;color:var(--ink)!important}:host(.clean) .books{border-bottom:1px solid var(--rule)}:host(.clean) .books button{background:var(--sheet,#1a1a1a)!important;color:var(--soft);box-shadow:inset 0 0 0 1px var(--rule)!important}:host(.clean) .books [aria-pressed=true]{background:var(--ink)!important;color:var(--bg)}
+:host(.clean) .wall .node{background:#000!important}
+:host(.clean) .landing{outline-color:var(--ink)!important}
+/* 회전 카드 · LP · 책 · 조각상 */
+:host(.clean) .index .side{background:var(--sheet,#1a1a1a);color:var(--ink);border-radius:10px;box-shadow:inset 0 0 0 1px var(--rule)}:host(.clean) .index .words b{font-weight:680;font-size:clamp(20px,2.4cqw,27px)}:host(.clean) .turns button{background:var(--sheet,#1a1a1a);color:var(--ink);border:1px solid var(--rule)}:host(.clean) .line i{background:var(--ink)}
+:host(.clean) .deck{background:var(--sheet,#1a1a1a);box-shadow:inset 0 0 0 1px var(--rule);border-radius:10px}:host(.clean) .plate{box-shadow:none;background:radial-gradient(circle,#3b3b3b 0 94%,#8b8b8b 95% 97%,#555 100%)}:host(.clean) .arm{filter:grayscale(1)}:host(.clean) .cover:before{display:none!important}
+:host(.clean) .jacket .outer{background:var(--sheet,#1a1a1a);color:var(--ink);box-shadow:inset 0 0 0 1px var(--rule)}:host(.clean) .jacket .outer b{font-weight:680}:host(.clean) .jacket .inner{background:var(--sheet,#1a1a1a)}:host(.clean) .volume.closed>.right{box-shadow:none!important}:host(.clean) .volume .lemon{display:none}
+:host(.clean) .statue :is(.ground,.figure,.ghost){display:none}:host(.clean) .ring{border-color:var(--rule)}:host(.clean) .station{border-color:var(--ink)}:host(.clean) .station:after{background:var(--ink)}:host(.clean) .stop{color:var(--soft)}:host(.clean) .stop.active{color:var(--ink)}:host(.clean) .stop i{background:var(--soft)}:host(.clean) .stop.active i{background:var(--ink)}:host(.clean) .plinth{height:1px;background:var(--rule);box-shadow:none;clip-path:none}:host(.clean) .note i{display:none}:host(.clean) .note b{font-weight:660}
+:host(.clean) .ties{z-index:0}:host(.clean) .leafday :is(b,strong,em,small,span):not(.frame){color:inherit}
+:host(.clean) .pic{border-radius:8px}:host(.clean) .views>button:hover .pic{transform:none;box-shadow:none;opacity:.8}:host(.clean) .views b{font-weight:620}:host(.clean) .more .pic{background:none;border:1px solid var(--rule)}:host(.clean) .more .lemon{display:none}:host(.clean) .thirty{background:var(--card)}:host(.clean) .thirty i{border-color:var(--rule)}
+/* 책 4판: 깔끔하게에서도 두 면은 밝은 종이(내 메모 = 밝은 종이). 친구는 구석 스티커 하나만 */
+:host(.clean) .volume>div.left,:host(.clean) .volume>div.right{background:#fbf5e2!important;color:#27241c!important;border-color:#e4dabb!important}
+:host(.clean) .jacket .inner{background:#fbf5e2!important;color:#27241c!important}
+:host(.clean) .volume .stick .lemon,:host(.clean) .jacket .stick .lemon{display:block!important}
+:host(.clean) .jacket .outer{box-shadow:none}
+:host(.clean) .volume .stick .lemon,:host(.clean) .jacket .stick .lemon,:host(.clean) .page .stick .lemon{visibility:visible!important}
+
+:host(.clean) .books.spines{border-bottom:1px solid var(--rule)}:host(.clean) .books.spines button{background:#2c2c33!important;color:#ddd!important;box-shadow:inset -4px 0 0 #0003!important}:host(.clean) .books.spines button:nth-child(3n){background:#34343b!important}:host(.clean) .books.spines button:nth-child(4n+1){background:#25252b!important}:host(.clean) .books.spines [aria-pressed=true]{background:#2c2c33!important;color:#fff!important}

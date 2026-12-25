@@ -1,0 +1,43 @@
+/* 트리 모양의 바깥(그림자 밖)에서 확정 디자인 v7.12 와 맞추는 것. 폭 761px 이상에서만 쓴다. */
+@media(min-width:761px) and (min-height:551px){
+ /* 벚꽃 나무 · 별밤: 작은 판에는 이름과 번호가 없다(디자인 feel.css) */
+ #treePage:not(.bigStage) #treeShape .sc-bud:after,#treePage:not(.bigStage) #treeShape .sc-cap{display:none}
+ /* 작은 판의 칸은 디자인의 크기 그대로 보이고, 보이지 않는 누름 칸만 44px 다. 이웃 칸의 보이는 곳은 덮지 않는다. */
+ #treePage:not(.bigStage) #treeShape .sc-bud{min-width:0;min-height:0;overflow:visible}#treePage:not(.bigStage) #treeShape .sc-bud img{border-radius:inherit}
+ #treePage:not(.bigStage) #treeShape .sc-bud:before{content:"";position:absolute;z-index:-1;inset:min(0px,calc((44px - 100%) / -2)) min(0px,calc((44px - 100%) / -2))}
+ /* 꽃은 그림보다 앞에 온다(디자인 scene.css) */
+ #treeShape .sc-over{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:3;overflow:visible}
+ /* 어두운 모양의 전체 보기: 위 글자와 단추가 흰색이다(디자인 pan5.css) */
+ #treePage.bigStage.dark:has(>#sceneSky:not([hidden])){--ink:#fffaf2;--soft:#bdbab8;--rule:#ffffff2e;--card:#ffffff14;--surface:#ffffff14;--line:#ffffff30;--sheet:#1b1a22;color:var(--ink)}
+}
+/* 가운데 영상 창의 닫기 · 앞 · 뒤: 공용 단추 색에 가려져 어둡게 보이던 것 */
+@media(min-width:761px) and (min-height:551px){.bigPop .bpX{background:#fff}.bigPop .bpGo{background:#ffffffe8}}
+/* 서른 순간: 칸 사이도 디자인 그대로 */
+@media(min-width:761px) and (max-width:900px) and (min-height:551px){
+ #treeShape .cells{gap:5px}#treeShape .cell{overflow:visible}#treeShape .cell img{border-radius:inherit}#treeShape .cell .slip{border-bottom-right-radius:inherit}
+ #treeShape .cell:before{content:"";position:absolute;z-index:-1;inset:0 -2px}#treeShape .cell:not(:has(img)):before{inset:-1.5px -3.5px}
+}
+/* LP 의 전체 보기는 머리줄까지 덮는 온 화면이다(디자인 pan5.css 의 lpFull). 닫기는 화면 안에 있다. */
+@media(min-width:761px) and (min-height:551px){
+ html:has(#treePage.bigStage:not([hidden]) #treeShape[data-shape=lp]){overflow:hidden}
+ html:has(#treePage.bigStage:not([hidden]) #treeShape[data-shape=lp]) :is(#homeTop,#limoBall){display:none}
+ #treePage.bigStage:has(#treeShape[data-shape=lp]) :is(#treeTop,#seeTop,.wideBar){visibility:hidden}
+ #treePage.bigStage:has(#treeShape[data-shape=lp]) #seeTree{backdrop-filter:none;filter:none;transform:none}
+ #treePage.bigStage #treeShape:is([data-lp=large],[data-lp=sorting]) .palLayer{visibility:hidden}
+ /* 전체 보기에서 모양 안의 자리(그림책 · 달력의 사진 자리, LP 의 받침)에 재생기가 켜져 있는 동안에는 안내 친구가 숨는다: 재생기 위에 아무것도 서지 않는다.
+    친구는 모양 안에서 영상이 나오면 스스로 숨게 되어 있지만(pal.js 의 film), 그림자 뿌리 안의 재생기는 보지 못한다. 재생기가 켜지면 트리 화면이 바로 붙이는 .playing 으로 숨긴다(가운데 창에서 도는 동안은 그대로 둔다). */
+ html:not(.popOn) #treePage.bigStage #treeShape.playing .palLayer{visibility:hidden}
+ #treePage.bigStage #treeShape[data-shape=lp]{position:fixed;inset:0;width:auto;height:auto;max-height:none;margin:0;border-radius:0;z-index:30}
+}
+/* 회전 카드 · 기억조각상 · 영상 벽의 전체 보기: 머리줄은 이름과 [모양 바꾸기] · 닫기 · 더 담기 한 줄이다(디자인 palguide.css). 나머지 단추는 닫으면 그대로 있다. */
+@media(min-width:761px) and (min-height:551px){
+ #treePage.held:not(.big){grid-template-rows:48px minmax(0,1fr);overflow:hidden}
+ #treePage.held #treeTop{height:48px;min-height:48px;padding:0 0 0 14px;position:relative;z-index:3;pointer-events:none;flex-wrap:nowrap}#treePage.held #treeTop>*{pointer-events:auto}
+ #treePage.held #treeTop>:not(#treeBack,#treeName,#nameGo,#nameEdit,#treeMine){display:none}#treePage.held #treeTop #treeMine{height:38px;margin-left:auto;margin-right:274px}
+ #treePage.held #seeTree{position:relative;margin:-48px 0 0;padding:0 10px;border:0;background:none;box-shadow:none;min-height:0}
+ #treePage.held #seeTop{height:48px;min-height:48px;margin:0;padding:0 92px 0 0;justify-content:flex-end;gap:8px;flex-wrap:nowrap}#treePage.held #seeTop :is(#seeCount,#seeSays){display:none}
+ #treePage.held #seeTop .line{flex:none;width:auto;height:36px;min-height:0;padding:0 14px;position:relative;z-index:4}#treePage.held #seeTop .line::after{content:"";position:absolute;inset:-5px 0}
+ #treePage.held #seeMore{position:absolute;right:10px;top:6px;z-index:4;margin:0;padding:0;width:auto}#treePage.held #seeAdd{flex:none;width:auto;min-width:0;height:36px;min-height:0;padding:0 14px;font-size:14px}#treePage.held #seeAdd::after{content:"";position:absolute;inset:-5px 0}#treePage.held #treeOwn{display:none}
+}
+/* 폭 768 언저리의 달력: 트리 칸을 디자인보다 넓혀 둔 곳(treewide.css)이라 종이도 커져서, 메모가 없는 순간에는 종이의 위가 칸 밖으로 잘린다. 종이와 단추가 다 들어가는 높이를 둔다 */
+@media(min-width:761px) and (min-height:551px) and (max-width:900px){#treePage:not(.held,.bigStage,.scened) #treeShape[data-shape=calendar]{min-height:376px}}

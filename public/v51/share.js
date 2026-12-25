@@ -30,7 +30,7 @@ const Share=(()=>{
   if(!tree.key&&!play)return;
   const id=++mark,items=tree.moments.filter(m=>!m.out),canShape=Cheer.sends(tree)||!!form;
   const f=form&&Cheer.marks(tree).at(-1)?form:'';
-  const done=f?Cheer.marks(tree).at(-1):null,line=done?T('inNDays2',{n:done.k,d:done.days}):'',name=line||(play&&Arcade.displayName(tree.play))||tree.name;
+  const done=f?Cheer.marks(tree).at(-1):null,line=done?done.days?T('inNDays2',{n:done.k,d:done.days}):T('momentCount',done.k):'',name=line||(play&&Arcade.displayName(tree.play))||tree.name;
   const has=noted(tree),pub=has&&tree.memoOpen===true;
   if(pub)bare=false;else if(bare==null)bare=true;
   // 고르는 칸에서 영상만(기본 선택 포함)이면 서버가 글을 빼는 링크를, 메모도 함께면 그 링크에만 메모를 담는 새 링크를 만든다(#3192).
@@ -59,7 +59,8 @@ const Share=(()=>{
   box.classList.add('busy');if(!box.open)box.showModal();
   const drawSkin=skin||tree.skin||'mind';
   const st={template:drawSkin,skin:drawSkin,bare:!!bare,looks:pub?withoutDayNotes(tree.looks):plainLooks(tree.looks)};
-  if(f&&done){st.form=f;st.n=done.k;st.days=done.days}
+  // 날을 모르면 받는 화면도 며칠인지 말하지 않게 표시를 함께 보낸다. 서버의 칸은 1 이상만 받는다.
+  delete st.looks?.noDays;if(f&&done){st.form=f;st.n=done.k;st.days=done.days||1;if(!done.days)st.looks={...st.looks,noDays:true}}
   if(at)st.at=at;
   now={tree,skin,at,form:f,name,line,bare:!!bare,video,withMemo,url:'',pic:null,st,saved:false,sid:'',half:false,making:null};shareId='';told='';void readOpen(tree);
   try{

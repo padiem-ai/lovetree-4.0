@@ -94,10 +94,20 @@ test('#3135 처음 온 사람: 유튜브가 아닌 글 · 빈 내 영상 · 공�
     // 날짜 메모지: 쓰는 동안 [메모지 붙이기]를 다시 눌러 쓰던 글을 잃지 않는다.
     await p.locator('#seeBig').click();
     await p.locator('#treeShape .dmAdd').click();
-    await p.locator('#treeShape .dmInput').fill('처음 담은 날');
-    assert.equal(await p.locator('#treeShape .dmAdd').isVisible(), false, width + ': 쓰는 동안 붙이기 단추는 없다');
-    await p.locator('#treeShape .dmSave').click();
-    await p.locator('#treeShape .dnote p', { hasText: '처음 담은 날' }).waitFor({ timeout: 8000 });
+    if (width === 390) {
+      await p.locator('#treeShape .dmInput').fill('처음 담은 날');
+      assert.equal(await p.locator('#treeShape .dmAdd').isVisible(), false, width + ': 쓰는 동안 붙이기 단추는 없다');
+      await p.locator('#treeShape .dmSave').click();
+      await p.locator('#treeShape .dnote p', { hasText: '처음 담은 날' }).waitFor({ timeout: 8000 });
+    } else {      // 넓은 화면(확정 디자인): 메모지 위에 바로 쓴다. 단추는 그대로 있고, 다시 누르면 쓰던 글이 그대로 붙는다(쓰는 칸이 초점을 잃으며 저장된다)
+      await p.keyboard.type('처음 담은 날');
+      await p.locator('#treeShape .dmAdd').click();
+      await p.locator('#treeShape .stk p', { hasText: '처음 담은 날' }).waitFor({ timeout: 8000 });
+      // 여기서 Esc 를 누르지 않는다: 쓰는 칸은 이미 닫혀 있어 Esc 가 전체 보기를 닫고, 아래의 단추 확인이 그 닫힘과 앞뒤를 다투게 된다.
+      assert.equal(await p.locator('#treeShape .stk.on').count(), 0, width + ': 쓰는 칸은 닫혀 있다');
+      await p.waitForFunction(() => Object.values(TreePage.tree.looks?.dayNotes || {}).flat().some((x) => x.t === '처음 담은 날'), null, { timeout: 8000 });
+      assert.equal(await p.evaluate(() => document.getElementById('treePage').classList.contains('bigStage')), true, width + ': 전체 보기 그대로다');
+    }
     assert.equal(await p.locator('#treeShape .dmAdd').isVisible(), true, width + ': 저장하면 다시 보인다');
     assert.deepEqual(dev.errors, [], width + ': 화면 오류 0');
     await dev.ctx.close();
