@@ -279,6 +279,16 @@ test('sitemap.xml — 둘러보기에 공개된 공유만 운영 주소에서 �
   assert.doesNotMatch(xml, /<lastmod>bad-date<\/lastmod>/);
 });
 
+test('#3135 쪽 사이에 같은 공유 번호가 두 번 오면 한 번만 담는다', async () => {
+  const pages = {
+    first: { items: [{ shareId: 'Aaaaaaaaaaaaaaaaaaa1', updatedAt: '2026-11-13T10:00:00Z' }, { shareId: 'Bbbbbbbbbbbbbbbbbbb2', updatedAt: '2026-11-12T09:00:00Z' }], nextCursor: 'Bbbbbbbbbbbbbbbbbbb2' },
+    second: { items: [{ shareId: 'Bbbbbbbbbbbbbbbbbbb2', updatedAt: '2026-11-12T09:00:00Z' }, { shareId: 'Ccccccccccccccccccc3', updatedAt: '2026-11-11T08:00:00Z' }], nextCursor: null }
+  };
+  const fetcher = recorder((url) => jsonReply(String(url).includes('cursor=') ? pages.second : pages.first));
+  const entries = await collectSitemapShares({ fetcher, origin: UPSTREAM });
+  assert.deepEqual(entries.map((e) => e.shareId), ['Aaaaaaaaaaaaaaaaaaa1', 'Bbbbbbbbbbbbbbbbbbb2', 'Ccccccccccccccccccc3'], '겹치는 번호는 한 번만 담는다');
+});
+
 test('sitemap.xml — 검색을 열기 전에는 운영 주소도 404 이고 서버를 부르지 않는다', async () => {
   const fetcher = recorder(jsonReply({ items: [] }));
   const closed = createSitemap({ fetcher });

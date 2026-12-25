@@ -119,6 +119,7 @@ const upstreamNotFound = (error) => error instanceof Error && error.message === 
 
 export async function collectSitemapShares({ fetcher = (...args) => fetch(...args), origin, timeoutMs = 10_000, maxEntries = SITEMAP_MAX_ENTRIES, maxRequests = SITEMAP_MAX_REQUESTS, maxFallbackRequests = SITEMAP_FALLBACK_MAX_REQUESTS, headers = {} } = {}) {
   const entries = [];
+  const seen = new Set();
   let requests = 0;
   let partial = false;
   const done = () => {
@@ -151,9 +152,12 @@ export async function collectSitemapShares({ fetcher = (...args) => fetch(...arg
       break;
     }
     for (const item of Array.isArray(body?.items) ? body.items : []) {
-      if (item && SHARE_ID.test(String(item.shareId || ''))) {
-        entries.push({ shareId: String(item.shareId), lastmod: dateOnly(fresh ? item.updatedAt : item.createdAt) });
-      }
+      if (!item || !SHARE_ID.test(String(item.shareId || ''))) continue;
+      const shareId = String(item.shareId);
+      // 쪽을 넘기는 사이에 차례가 바뀌면 같은 공유가 두 쪽에 올 수 있다 — 사이트맵에는 한 번만 담는다.
+      if (seen.has(shareId)) continue;
+      seen.add(shareId);
+      entries.push({ shareId, lastmod: dateOnly(fresh ? item.updatedAt : item.createdAt) });
     }
     const next = typeof body?.nextCursor === 'string' && body.nextCursor ? body.nextCursor : '';
     if (!next) break;

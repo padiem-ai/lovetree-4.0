@@ -116,3 +116,38 @@ test('#3135 새 길은 둘러보기 목록과 같은 공유 번호를 주고, �
     assert.deepEqual(both, [shareOf(1), shareOf(2)].sort(), '겹치거나 빠지는 것이 없다');
   } finally { await pool.end(); }
 });
+
+test('#3135 나만 보는 트리를 저장해도 이 길의 답(번호·고친 때)이 저장 전과 같다', { skip }, async () => {
+  assertIsolatedTestDatabase(DATABASE_URL);
+  const pool = await createPool(DATABASE_URL, { max: 3 });
+  const productId = 'sitemap-save-' + suffix();
+  const at = '2026-12-02T00:00:00Z';
+  try {
+    await applySchema(pool);
+    const listing = createDiscoverListing(pool, { hasRealCustomers: true });
+    const projection = createDiscoverProjectionRepo(pool, { onCommitted: listing.invalidateCounts });
+    const owner = subject(1);
+    const open = treeOf('public'), closed = treeOf('private');
+    const trees = [open, closed];
+    await pool.query('INSERT INTO lovetree_workspaces(product_id,subject_id,doc) VALUES($1,$2,$3)',
+      [productId, owner, { version: 1, trees }]);
+    await pool.query(`INSERT INTO lovetree_shares(product_id,share_id,subject_id,tree_id,entry_moment_id,initial_view,created_at,moment_count,status)
+      VALUES($1,$2,$3,$4,$5,'book',$6,2,'active')`,
+      [productId, shareOf(1), owner, open.id, open.moments[0].id, at]);
+    await pool.query(`INSERT INTO lovetree_tree_visibility(product_id,subject_id,tree_id,visibility) VALUES
+      ($1,$2,$3,'public'), ($1,$2,$4,'private')`, [productId, owner, open.id, closed.id]);
+    await pool.query(`INSERT INTO lovetree_tree_discover(product_id,subject_id,tree_id,discover) VALUES($1,$2,$3,true)`,
+      [productId, owner, open.id]);
+    await projection.backfill({ productId, apply: true });
+    const before = await listing.sitemap({ productId, limit: 50 });
+    assert.deepEqual(before.items.map(item => item.shareId), [shareOf(1)]);
+
+    // 나만 보는 트리를 고쳐 기록을 저장한다. 운영과 같이 기록 판을 올리고 투영을 다시 채운다.
+    const edited = { version: 1, trees: [open, { ...closed, title: '나만 보는 트리 고침' }] };
+    await pool.query('UPDATE lovetree_workspaces SET doc=$3, revision=revision+1, saved_at=now() WHERE product_id=$1 AND subject_id=$2',
+      [productId, owner, edited]);
+    await projection.refreshSubject({ productId, subjectId: owner });
+    const after = await listing.sitemap({ productId, limit: 50 });
+    assert.deepEqual(after, before, '저장 전과 답이 같다(고친 때가 기록 저장 시각으로 바뀌지 않는다)');
+  } finally { await pool.end(); }
+});

@@ -359,7 +359,10 @@ const COUNTS_TTL_MS = 60_000;
 const MAX_COUNT_SCOPES = 256;
 
 // #3135: 사이트맵이 쓰는 공개 트리 목록 — 번호와 고친 때만 준다. 들어가고 빠지는 조건은 둘러보기 목록(filters) 한 벌 그대로다.
-// 감정·가수 묶음과 전체 개수는 세지 않는다. 고친 때는 기록을 마지막으로 저장한 시각(lovetree_workspaces.saved_at)과 공유를 만든 때 가운데 늦은 쪽이다.
+// 감정·가수 묶음과 전체 개수는 세지 않는다.
+// 트리마다 고친 때를 주는 칸이 없어, 고친 때(updatedAt)는 공유를 만든 때(p.created_at)를 쓴다.
+// 기록의 저장 시각(lovetree_workspaces.saved_at)은 회원의 기록 전체가 마지막으로 저장된 때라(나만 보는 트리를 고쳐도 바뀐다)
+// 공개 길로 내보내지 않는다.
 // 쪽 넘김은 목록과 같은 차례(활동 · 만든 때 · 번호)의 열쇠를 쓴다. 열쇠 글이 없으면 처음부터 준다.
 function sitemapQuery(input) {
   const { values, bind, where } = filters({ ...input, sort: 'latest', hasRealCustomers: false, viewerSubjectId: null },
@@ -373,9 +376,8 @@ function sitemapQuery(input) {
     values,
     text: `WITH ready AS (SELECT EXISTS (SELECT 1 FROM lovetree_discover_ready WHERE product_id=$1) AS enabled),
     page AS (
-      SELECT p.share_id, p.activity_at, p.created_at, GREATEST(p.created_at, w.saved_at) AS updated_at
+      SELECT p.share_id, p.activity_at, p.created_at, p.created_at AS updated_at
       FROM lovetree_discover_projection p
-      JOIN lovetree_workspaces w ON w.product_id=p.product_id AND w.subject_id=p.subject_id
       WHERE ${where} ${anchor}
       ORDER BY ${byActivity('p')} LIMIT ${size}
     )
@@ -464,7 +466,6 @@ export function createDiscoverListing(pool, { hasRealCustomers = false, now = Da
       if (rowSets.size > MAX_ROW_SCOPES) rowSets.delete(rowSets.keys().next().value);
       return pending;
     },
-    // #2440 2단계: 나라별 공개 트리 수 — 둘러보기 후보와 같은 조건으로 서버가 센다(코드·개수만).
     // #3135: 사이트맵 — 공개 트리 번호와 고친 때만 준다. 목록과 같은 filters 한 벌을 쓰고, 묶음·개수는 세지 않는다.
     // 색인 표(lovetree_discover_ready)가 없거나 준비 전이면 null 을 돌려 서비스가 옛 길로 간다.
     async sitemap({ productId, limit = 1000, cursor = '' } = {}) {
@@ -481,6 +482,7 @@ export function createDiscoverListing(pool, { hasRealCustomers = false, now = Da
         throw error;
       }
     },
+    // #2440 2단계: 나라별 공개 트리 수 — 둘러보기 후보와 같은 조건으로 서버가 센다(코드·개수만).
     async countByCountry({ productId }) {
       try {
         const { rows } = await pool.query(
