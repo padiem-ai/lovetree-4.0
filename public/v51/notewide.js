@@ -86,7 +86,7 @@ const NoteWide=(()=>{
  }
  // 좁은 화면으로 돌아간다: 고르는 칸을 제자리에 두고 넓은 화면의 것은 거둔다
  function out(){
-  page.classList.remove('noted2');delete page.dataset.memo;if(swap.parentElement!==$('say'))$('say').prepend(swap);
+  page.classList.remove('noted2');delete page.dataset.memo;if(swap.parentElement!==$('say'))$('say').prepend(swap);swap.querySelector('[data-strip=flow]').hidden=false;
   if(box.isConnected)box.remove();rail.hidden=sub.hidden=true;if(pad)void closePad()
  }
  function mark(i,go=false){
@@ -168,7 +168,7 @@ const NoteWide=(()=>{
 
  // ---------- 떼어 둔 메모: 트리 아래의 노란 단추. 자리만 바꾸고 하는 일은 /v5/memo.js 그대로다 ----------
  const tray=$('memoTray'),home=document.createComment('');tray.before(home);const say=el('p','traySay',T('nw_traySay')),shut=button('trayShut','',()=>$('trayTab').click(),T('close')),name=el('span','trayName',T('nw_tray'));shut.type='button';shut.innerHTML=icon('close');
- function fit(){if(on()){$('seeMore').append(tray);$('trayCount').before(name)}else{home.after(tray);name.remove();say.remove();shut.remove();out()}}
+ function fit(){if(on()){$('seeMore').append(tray);$('trayCount').before(name)}else{home.after(tray);name.remove();say.remove();shut.remove();$('trayList').style.top=$('trayList').style.height='';out()}}
  function drawTray(){
   if(!on()||tray.hidden)return;const l=$('trayList');if(l.firstChild!==shut)l.prepend(shut,say);const s=$('treeShape');l.style.top=s.offsetTop+'px';l.style.height=s.offsetHeight+'px'
  }
@@ -198,5 +198,7 @@ const NoteWide=(()=>{
   d.onclose=async()=>{const sent=push();if(TreePage.tree===t)TreePage.repaint();d.replaceChildren();await sent;if(TreePage.tree===t)TreePage.repaint()}
  }
  return {draw,out,live,fit,tray:drawTray,commit,openPad,feelAll,left,near:t=>{if(view==='letter'&&rows.length&&box.isConnected){let best=0;rows.forEach((r,i)=>{if(Math.abs(tOf(r)-t)<Math.abs(tOf(rows[best])-t))best=i});mark(best,true)}},
-  get typing(){return box.isConnected&&!!input.value.trim()||!!pad},get padKey(){return pad?.m.momentKey||''},drop(){input.value='';froze=null;if(pad)void closePad(true);if(d.open)d.close();if(ask.open)ask.close();out();tree=m=null}}
+  get typing(){return box.isConnected&&!!input.value.trim()||!!pad},
+  // 쓰던 글: 폭이 넘나들 때 좁은 화면의 칸과 주고받는다. 종이가 보일 때의 것만 건넨다
+  word(v){if(v==null)return page.classList.contains('noted2')?input.value:'';input.value=v;froze=v.trim()?time():null},get padKey(){return pad?.m.momentKey||''},drop(){input.value='';froze=null;if(pad)void closePad(true);if(d.open)d.close();if(ask.open)ask.close();out();tree=m=null}}
 })();

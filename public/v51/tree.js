@@ -120,7 +120,7 @@ const TreePage=(()=>{
  if(flowBtn){flowBtn.dataset.t='flowComments';flowBtn.textContent=T('flowComments')}
  let src='',tree=null,at=0,rows=[],rowsAt='',others=new Map(),moreRun=0,moreBusy=false,moreBad=false,turn=0,busy=false,wants=false,side='',big=false,trial='',jump=0,jumped=0,hush=false,talkLoading=false,talkFailed=false;
  let talkFocus='',talkFocused='',talkFocusScrolled=false;const replyOpen=new Set();
- let strip=readLocal('strip')==='memo'?'memo':'flow',auto=readLocal('auto')!=='0',shuffled=readLocal('shuffle')==='1',deal=null,filmOn=false;
+ let strip=readLocal('strip')==='memo'?'memo':'flow',stripWas=null,auto=readLocal('auto')!=='0',shuffled=readLocal('shuffle')==='1',deal=null,filmOn=false;
  const savedView=readLocal('treeView');
  let view=savedView==='wide'||savedView==='solo'?savedView:'normal',beforeSolo=view==='wide'?'wide':'normal',fs=false;
  // 761px 이상의 모양과 자리는 treewide.js 가 맡는다. span: 구간만(cut) · 영상 전체(whole). loop: 끝에서 처음으로 돌기. bound: 끌어서 바꾼 구간의 새 끝
@@ -414,7 +414,8 @@ const TreePage=(()=>{
     LT.toast(T('sfStillHidden'),[T('sfShowAgain'),async()=>{try{await Safe.showTree(tree.key)}catch{}open(next)}]);
     LT.swap('/');return
    }
-   if(!same&&wide())strip=tree.mine&&!tree.mix&&tree.moments.some(m=>m.memo)||readLocal('strip')==='memo'&&(tree.mine||!tree.key||tree.moments.some(m=>m.memo))?'memo':'flow';      // 디자인 v7.12: 메모가 있는 내 트리는 메모 종이가 먼저 보인다
+   // 디자인 v7.12: 메모가 있는 내 트리는 메모 종이가 먼저 보인다. 좁은 화면이 쓰던 값은 stripWas 에 두었다가 폭이 줄면 돌려준다
+   if(!same){if(!wide())stripWas=null;else{if(stripWas==null)stripWas=strip;strip=tree.mine&&!tree.mix&&tree.moments.some(m=>m.memo)||readLocal('strip')==='memo'&&(tree.mine||!tree.key||tree.moments.some(m=>m.memo))?'memo':'flow'}}
    naming(false);frame();setBig(!!history.state?.big);Detail.show(!!history.state?.map&&mapped());applyView();suggestLandscape();
    const mark2=same?'':new URLSearchParams(next.split('?')[1]).get('m'),goal=typeof to==='string'?index(to):typeof to==='number'?to:mark2?index(mark2):-1;
    const goalAt=clamp(goal,0,tree.moments.length-1),pend=typeof Safe==='object'&&typeof Safe.pending==='function'?Safe.pending():null;
@@ -759,10 +760,8 @@ const TreePage=(()=>{
  const noteFolded=()=>tree?.looks?.memoFold==='off';
  // 남의 트리는 공개한 메모만 보이고 쓰지 못한다(서버도 memoOpen 이 아니면 메모를 빼고 준다).
  const noteCanWrite=()=>!!tree&&!tree.mix&&(tree.mine||!tree.key);
- let holdStrip=false;
  function drawStrip(){
-   if(wide()&&tree){holdStrip=false;drawWide();return}NoteWide.out();
-   if(holdStrip)return;
+   if(wide()&&tree){drawWide();return}NoteWide.out();
    const flow=(strip==='flow'||!!tree&&TreeWide.noMemo(tree))&&!!spot();
    $('band').hidden=!flow;$('paperSlot').hidden=flow;
    $('say').querySelectorAll('[data-strip]').forEach(b=>b.setAttribute('aria-pressed',(b.dataset.strip==='flow')===(flow||strip==='flow')));
@@ -1264,9 +1263,14 @@ function commentHeadFor(r){
  TreeWide.use({said(t){if(tree?.key===t.key)paintTalkCount()},make:()=>more(),whole:wholeFilm,auto:toggleLoop,days(){if(!tree)return;side=side==='days'?'':'days';paint()},
    jot(){if(ownTree()&&tree.key){const t=tree,m=now();void import('/v51/folkpick.js').then(f=>f.jot(t,m),()=>LT.toast(T('pleaseTryAgain')))}},
    only(k){if(!tree)return;if(k>=0&&Feel51.mood(now())!==k)turnBy(1);else paint()}});
+ // 폭이 넘나들 때: 쓰던 메모 글은 떠나는 쪽의 칸에서 새 칸으로 옮긴다. 쓰던 글이 없으면 댓글 · 메모 고르기는 그 폭의 것으로 돌아간다(넓은 화면이 먼저 골라 준 메모가 좁은 화면에 남지 않는다).
  TreeWide.fit();NoteWide.fit();TreeWide.watch(()=>{
-   NoteWide.fit();TreeWide.fit();fold();$('momentMenu').hidden=true;toggleAt(false);if(!tree)return;
-   if(side==='days')side='';const pen=$('paperSlot').querySelector('#noteForm input'),keep=!!pen?.value.trim();if(keep)holdStrip=true;frame();if(tree)paint();holdStrip=false
+   const word=wide()?$('paperSlot').querySelector('#noteForm input')?.value||'':NoteWide.word(),typed=!!word.trim();
+   NoteWide.fit();TreeWide.fit();if(typed)stripWas=null;else if(stripWas!=null)[strip,stripWas]=[stripWas,strip];
+   fold();$('momentMenu').hidden=true;toggleAt(false);if(!tree)return;
+   if(side==='days')side='';frame();if(!tree)return;paint();if(!typed)return;
+   if(wide()){NoteWide.word(word);return}
+   const pen=$('paperSlot').querySelector('#noteForm input');if(pen){pen.value=word;pen.dispatchEvent(new Event('input'));NoteWide.word('')}
  });
  // ← → 로 한 순간씩(넓은 화면). 글 쓰는 칸 · 창 · 작은 목록 안에서는 그쪽이 쓴다.
  document.addEventListener('keydown',e=>{
@@ -1297,9 +1301,9 @@ function commentHeadFor(r){
  async function erase(r){
    const m=momentOf(r),t=tree;
    try{
-     await account.uncomment(r.id);
+     await account.uncomment(r.id);if(m)m.comments=Math.max(0,(m.comments||1)-1);else TalkWide.said(t,TalkWide.said(t)-1);
      if(sameTalk(t,m)){
-       saidMore(m,-1);const list=listOf(m),idx=list.findIndex(x=>x.id===r.id);
+       paintTalkCount();const list=listOf(m),idx=list.findIndex(x=>x.id===r.id);
        if(idx>=0){const prev=list[idx];list[idx]={...prev,deleted:true,text:'',mine:false,canEdit:false,canDelete:false,canRestore:true}}
        Band.fill(talkVisible(rows).filter(x=>!x.deleted));
        paint();
@@ -1344,7 +1348,7 @@ function commentHeadFor(r){
  $('say').querySelectorAll('[data-strip]').forEach(b=>b.onclick=()=>{
    const pick=b.dataset.strip;
    if(wide()){      // 디자인 v7.12: [댓글]을 한 번 더 누르면 댓글 목록이 열린다
-     const again=pick===strip||TreeWide.noMemo(tree);strip=pick;storeLocal('strip',strip);
+     const again=pick===strip||TreeWide.noMemo(tree);strip=pick;stripWas=null;storeLocal('strip',strip);
      if(pick==='flow'&&again||pick==='memo'&&side==='talk')$('seeTalk').click();else paint();return
    }
    strip=pick===strip?(pick==='flow'?'memo':'flow'):pick;

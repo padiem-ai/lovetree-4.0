@@ -127,12 +127,28 @@ test('#3213 35 · 43: 느낌 이름은 이 트리에서만 바뀌고, 느낌을 
 });
 
 test('#3213 폭: 760 이하의 메모와 댓글은 전과 같고, 폭이 바뀌어도 쓰던 글이 남고 넓은 화면의 것은 보이지 않는다', SKIP(120000), async (t) => {
-  const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev; await dev.go('/v51/'); const key = await save(dev, make(3, (i) => i ? {} : { memo: '남는 메모' })); await open51(dev, key);
+  const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev; await dev.go('/v51/'); const key = await save(dev, make(3, (i) => i ? {} : { memo: '남는 메모\n뗄 줄' })); await open51(dev, key);
+  // 한 줄을 떼어 두면 넓은 화면은 트리 아래의 노란 단추에 담고, 목록의 자리를 트리 모양에 맞춘다
+  await p.locator('#letter .ltRows li', { hasText: '뗄 줄' }).locator('.ltOff').click(); await until(p, () => !document.getElementById('memoTray').hidden && document.getElementById('trayList').style.top !== '');
+  assert.equal(await p.evaluate(() => document.getElementById('memoTray').parentElement.id), 'seeMore');
+  // 넓은 화면은 메모가 있는 내 트리에서 종이를 먼저 보인다. 그 고르기는 좁은 화면에 남지 않고(전처럼 고른 적 없으면 댓글 띠), 다시 넓히면 종이로 돌아온다
+  const tabs = () => p.evaluate(() => [document.querySelector('.swap [aria-pressed=true]').dataset.strip, document.getElementById('band').hidden, document.getElementById('paperSlot').hidden]);
+  assert.deepEqual(await tabs(), ['memo', true, false]); await p.setViewportSize({ width: 390, height: 844 }); await until(p, () => !document.querySelector('#letter'));
+  assert.deepEqual(await tabs(), ['flow', false, true], '좁은 화면은 전과 같이 댓글 띠'); assert.ok(!(await p.evaluate(() => readLocal('strip'))), '고른 것으로 적지 않는다');
+  await p.setViewportSize({ width: 1366, height: 900 }); await until(p, () => !!document.querySelector('#letter')); assert.deepEqual(await tabs(), ['memo', true, false]);
   await p.locator('#letter .ltWrite input').fill('쓰던 글'); const wide = ['#letter', '#memoPad', '#tapeRail', '#subLine', '#sayTo', '.feelMany', '.trayName'];
   for (const w of [390, 760]) {
     await p.setViewportSize({ width: w, height: 844 }); await p.waitForTimeout(200);
     assert.deepEqual(await p.evaluate((l) => l.filter((s) => document.querySelector(s)?.getClientRects().length), wide), [], w + ' 넓은 화면의 것 0');
     assert.deepEqual(await p.evaluate(() => [document.querySelector('.swap [data-strip]').parentElement.parentElement.id, !!document.querySelector('#paperSlot .notes'), document.getElementById('memoTray').parentElement.id]), ['say', true, 'seeTree'], w + ' 메모 칸은 전과 같다');
+    assert.equal(await p.locator('#paperSlot #noteForm input').inputValue(), '쓰던 글', w + ' 쓰던 글은 좁은 화면의 칸으로 옮겨 온다');
+    assert.deepEqual(await p.evaluate(() => { const l = document.getElementById('trayList'); return [l.style.top, l.style.height, document.querySelector('#say [data-strip=flow]').hidden, document.querySelectorAll('#trayList .trayShut, #trayList .traySay, #memoTray .trayName').length]; }), ['', '', false, 0], w + ' 넓은 화면에서 넣어 둔 자리와 글이 남지 않는다');
   }
-  await p.setViewportSize({ width: 1366, height: 900 }); await p.waitForTimeout(200); assert.equal(await p.locator('#letter .ltWrite input').inputValue(), '쓰던 글'); assert.deepEqual(await lines(p), ['남는 메모']); assert.deepEqual(dev.errors, []);
+  await p.setViewportSize({ width: 1366, height: 900 }); await p.waitForTimeout(200); assert.equal(await p.locator('#letter .ltWrite input').inputValue(), '쓰던 글'); assert.deepEqual(await lines(p), ['남는 메모']);
+  // 아직 심지 않은 트리: 넓은 화면은 댓글이 붙을 곳이 없어 [댓글]을 감춘다. 좁은 화면으로 돌아오면 그 단추가 감춰진 채 남지 않는다
+  await p.evaluate((moments) => Store.setDraft({ name: '새 트리', skin: 'mind', moments, looks: {}, loose: [] }), make(2).map((m, i) => ({ ...m, momentKey: 'draftmomen' + i }))); await dev.go('/v51/new'); await until(p, () => !!TreePage.tree?.draft && !!document.querySelector('#letter .swap'));
+  assert.equal(await p.evaluate(() => document.querySelector('#letter [data-strip=flow]').hidden), true, '심지 않은 트리에는 [댓글]이 없다');
+  await p.setViewportSize({ width: 390, height: 844 }); await until(p, () => !document.querySelector('#letter'));
+  assert.deepEqual(await p.evaluate(() => [document.querySelector('.swap').parentElement.id, document.querySelector('#say [data-strip=flow]').hidden, document.getElementById('say').hidden]), ['say', false, true], '좁은 화면은 전과 같다');
+  assert.deepEqual(dev.errors, []);
 });
