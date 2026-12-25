@@ -127,7 +127,7 @@ function assertSnapshot(book) {
   assert.equal(root.start, 1.25);
   assert.equal(root.end, 1.25);
   assert.equal(root.whole, true);
-  assert.equal(root.note, '고른 한마디');
+  assert.equal(root.note, undefined, '메모가 있는 순간의 한마디는 싣지 않는다');
   assert.equal(root.memo, CHOSEN);
   assert.deepEqual(root.links, []);
   const page = book.moments[1];
@@ -176,7 +176,7 @@ test('보낸 때의 사본만 남고, 고른 메모 말고는 빠지며, 트리�
   });
   const again = await box.service.open({ bookId: first.book.bookId, viewerSubjectId: VIEWER });
   assert.equal(again.book.title, '처음 제목');
-  assert.equal(again.book.moments[0].note, '고른 한마디');
+  assert.equal(again.book.moments[0].note, undefined);
   assert.equal(again.book.moments[0].memo, CHOSEN);
   assert.equal(again.book.moments[0].start, 1.25);
   const other = await box.service.open({ bookId: second.book.bookId, viewerSubjectId: VIEWER });
@@ -332,7 +332,7 @@ test('신고 종류 story 가 운영 목록에서 공유·댓글과 섞여도 �
   assert.equal(storyRow.story.missing, false);
   assert.equal(storyRow.story.title, '처음 제목');
   assert.equal(storyRow.story.operatorHidden, false);
-  assert.equal(storyRow.story.moments[0].note, '고른 한마디');
+  assert.equal(storyRow.story.moments[0].note, undefined);
   assert.equal(storyRow.story.moments[0].memo, CHOSEN);
   assert.equal(JSON.stringify(storyRow).includes(SECRET_MAIL), false);
   assert.equal(rows.some((row) => row.targetKind === 'share'), true);
@@ -367,7 +367,7 @@ test('신고 종류 story 가 운영 목록에서 공유·댓글과 섞여도 �
 
   const restored = await ops.moderate({ subjectId: 'ops' }, reported.id, { status: 'dismissed', visibility: 'visible' });
   assert.equal(restored.hidden, false);
-  assert.equal((await box.service.open({ bookId: sent.book.bookId, viewerSubjectId: OWNER })).book.moments[0].note, '고른 한마디');
+  assert.equal((await box.service.open({ bookId: sent.book.bookId, viewerSubjectId: OWNER })).book.moments[0].memo, CHOSEN);
   assert.equal((await box.service.listMine({ subjectId: OWNER })).books.find((item) => item.bookId === sent.book.bookId).operatorHidden, false);
 
   await box.service.remove({ subjectId: OWNER, bookId: sent.book.bookId });
@@ -384,7 +384,7 @@ test('신고 종류 story 가 운영 목록에서 공유·댓글과 섞여도 �
   assert.equal(closed.hidden, false);
 });
 
-test('한마디와 메모가 같으면 한마디만 남고, 긴 한마디는 500자로 자른다', async () => {
+test('한마디와 메모가 같으면 한마디만 남고, 메모가 있으면 메모만 남으며, 메모가 없는 순간의 긴 한마디는 500자로 자른다', async () => {
   const box = world('lt-story-note');
   const doc = document('제목');
   doc.trees[0].moments[0].note = '같은 글';
@@ -404,9 +404,18 @@ test('한마디와 메모가 같으면 한마디만 남고, 긴 한마디는 500
     productId: box.productId, subjectId: OWNER, doc, expectedRevision: 1, clientKey: 'long', requestHash: 'long'
   });
   assert.equal(longSaved.status, 'saved');
+  // 메모가 있으면 메모만 싣는다. 받은 책의 쪽이 보여 주지 않는 한마디는 사본에 넣지 않는다
+  const both = await box.service.send({ subjectId: OWNER, body: { treeId: TREE, memoIds: ['mRoot'] } });
+  assert.equal(both.book.moments[0].note, undefined);
+  assert.equal(both.book.moments[0].memo, '같은 글');
+  assert.equal(JSON.stringify(both.book).includes('가가'), false, '한마디가 다른 칸으로도 나가지 않는다');
+  // 메모가 없는 순간을 고르면 그 순간의 한마디가 간다(받은 책의 쪽이 그 자리에 보여 준다)
+  const bareExtras = JSON.parse(JSON.stringify(extrasBody));
+  bareExtras.extra.moments.mRoot.memo = '';
+  await box.extras.save({ productId: box.productId, subjectId: OWNER, treeId: TREE, extras: bareExtras });
   const long = await box.service.send({ subjectId: OWNER, body: { treeId: TREE, memoIds: ['mRoot'] } });
   assert.equal(long.book.moments[0].note, '가'.repeat(500));
-  assert.equal(long.book.moments[0].memo, '같은 글');
+  assert.equal(long.book.moments[0].memo, undefined);
 
   const fitted = '나'.repeat(498) + '\uD83D\uDE00';
   assert.equal(fitted.length, 500);
@@ -514,7 +523,11 @@ test('고른 순간만 고른 차례로 담고, 표지를 함께 보관하며, �
   const picked = await send({ momentIds: ['m3', 'm0', 'm4'], memoIds: ['m3', 'm1'], coverId: 'm4' });
   const opened = (await box.service.open({ bookId: picked.book.bookId })).book;
   assert.deepEqual(opened, picked.book);
-  assert.deepEqual(opened.moments.map((item) => [item.id, item.note, item.memo]), [['m3', '한마디 3', '메모 셋'], ['m0', undefined, undefined], ['m4', undefined, undefined]]);
+  assert.deepEqual(opened.moments.map((item) => [item.id, item.note, item.memo]), [['m3', undefined, '메모 셋'], ['m0', undefined, undefined], ['m4', undefined, undefined]]);
+  assert.equal(dumped(opened).includes('한마디'), false, '메모가 있는 순간과 고르지 않은 순간의 한마디는 싣지 않는다');
+  // 메모가 없는 순간(m0)을 고르면 그 순간의 한마디가 간다
+  const noted = (await send({ momentIds: ['m3', 'm0'], memoIds: ['m3', 'm0'] })).book;
+  assert.deepEqual(noted.moments.map((item) => [item.id, item.note, item.memo]), [['m3', undefined, '메모 셋'], ['m0', '한마디 0', undefined]]);
   assert.equal(opened.cover, 'm4');
   assert.equal(dumped(opened).includes('메모 하나'), false);
   const row = await box.repo.find({ productId: box.productId, bookId: picked.book.bookId });
@@ -581,7 +594,8 @@ const HEAD = '비밀 일기의 첫 줄이 제목으로 옮겨 간 순간이에�
 const AT1 = Date.UTC(2026, 9, 1, 3);
 const AT2 = Date.UTC(2026, 9, 3, 3);
 // 넓은 트리: 순간 200개가 저마다 가장 긴 제목 · 한마디 · 메모 · 통째 · 느낌 · 세로 · 담은 날을 모두 가진다. 사본이 가질 수 있는 칸을 다 채운 책이다.
-const WIDE_MEMO = '메모 "따옴" \\ 😀\n둘째 줄!';
+// 끝의 19바이트는 전에 순간마다 함께 실리던 한마디 칸("note":"한마디",)의 크기다. 그 칸이 빠져도 가장 촘촘한 책이 책 한도에 닿게 한다.
+const WIDE_MEMO = '메모 "따옴" \\ 😀\n둘째 줄!' + 'm'.repeat(19);
 const WIDE_TITLE = 'a'.repeat(80);
 // 표의 제약(lovetree_v5_story_books_book_shape)이 재는 값: PostgreSQL 이 jsonb 를 글로 바꾼 길이. 칸 이름 뒤와 쉼표 뒤에 빈칸이 하나씩 붙는다.
 const TABLE_TEXT_BYTES = 65536;
@@ -683,11 +697,12 @@ async function wovenChecks(box) {
   // 2) 메모는 고른 짝에만. 같은 번호를 쓰는 다른 트리의 순간에는 붙지 않는다. 메모 글은 늘 서버가 보낸 사람의 값에서 읽는다
   const picked = (await send({ moments: [pair(WEAVE_A, 'mSame', true), pair(WEAVE_B, 'mSame'), { ...pair(WEAVE_A, 'mHead'), memo: true }, { ...pair(WEAVE_A, 'mShort'), memo: false }] })).book;
   assert.deepEqual(picked.moments.map((item) => [item.id, item.title, item.note, item.memo]), [
-    ['m1', 'A 영상', 'A 한마디', 'A 메모-비밀'], ['m2', 'B 영상', undefined, undefined], ['m3', HEAD, undefined, HEAD + '\n둘째 줄-비밀'], ['m4', '쇼츠', undefined, undefined]
+    ['m1', 'A 영상', undefined, 'A 메모-비밀'], ['m2', 'B 영상', undefined, undefined], ['m3', HEAD, undefined, HEAD + '\n둘째 줄-비밀'], ['m4', '쇼츠', undefined, undefined]
   ]);
   assert.deepEqual(['title' in picked ? picked.title : null, 'who' in picked, 'art' in picked, 'cover' in picked], ['첫 트리', false, false, false], '제목 · 누구의 이야기 · 표지를 보내지 않으면 첫 순간의 트리 제목이고 그 칸들이 없다');
   const other = (await send({ moments: [pair(WEAVE_A, 'mSame'), pair(WEAVE_B, 'mSame', true)], art: { cover: 0 } })).book;
-  assert.deepEqual(other.moments.map((item) => [item.note, item.memo]), [[undefined, undefined], ['B 한마디', 'B 메모-비밀']]);
+  assert.deepEqual(other.moments.map((item) => [item.note, item.memo]), [[undefined, undefined], [undefined, 'B 메모-비밀']]);
+  assert.equal(JSON.stringify([picked, other]).includes('한마디'), false, '메모가 있는 순간의 한마디는 엮은 책에도 싣지 않는다');
   assert.deepEqual([other.art, 'cover' in other], [{ cover: 0, photos: [] }, false]);
   // 신고된 엮은 책은 운영 목록에 엮은 제목과 누구의 이야기인지까지 넘어간다. 누구의 이야기인지 적지 않은 책에는 그 칸이 없다
   for (const [book, key] of [[bare, 'weave-report-1'], [picked, 'weave-report-2']]) {
@@ -751,17 +766,18 @@ async function wovenChecks(box) {
   assert.equal(STORY_LIMITS.trees, 30, '화면이 한 권에 담는 순간은 서른까지다');
   const longest = Array.from({ length: STORY_LIMITS.moments }, (_, i) => ({ treeId: 'x'.repeat(80), momentId: String(i).padStart(120, 'x'), memo: true }));
   assert.ok(bytes({ moments: longest, title: '가'.repeat(100), who: '가'.repeat(24), art: { cover: 3, photos: [0, 1, 2] } }) <= STORY_LIMITS.bodyBytes, '가장 긴 요청도 본문 한도 안이다');
-  // 가장 촘촘한 책: 순간 200개가 칸 열둘(번호 · 영상 · 시작 · 끝 · 통째 · 제목 · 링크 · 한마디 · 메모 · 느낌 · 세로 · 담은 날)을 모두 가지고, 제목 · 누구의 이야기 · 표지도 가장 길다.
+  // 가장 촘촘한 책: 순간 200개가 칸 열하나(번호 · 영상 · 시작 · 끝 · 통째 · 제목 · 링크 · 메모 · 느낌 · 세로 · 담은 날)를 모두 가지고, 제목 · 누구의 이야기 · 표지도 가장 길다.
+  // 한마디와 메모는 한 순간에 함께 실리지 않는다(메모가 있으면 메모만).
   // 새 칸을 넣고도 책 한도(60000) 안이고, 표의 제약이 재는 크기(65536)를 넘지 않는다.
   const dense = (await send({ moments: wideIds(0, 200).map((id) => pair(WEAVE_WIDE, id, true)), title: '가'.repeat(100), who: '가'.repeat(24), art: { cover: 3, photos: [0, 1, 2] } })).book;
   assert.deepEqual(dense.moments[199], {
-    id: 'm200', videoId: VIDEO, start: 1.25, end: 2.5, whole: true, title: WIDE_TITLE, links: [], note: '한마디', memo: WIDE_MEMO, shape: '귀여움', vertical: true, at: AT1 + 199
+    id: 'm200', videoId: VIDEO, start: 1.25, end: 2.5, whole: true, title: WIDE_TITLE, links: [], memo: WIDE_MEMO, shape: '귀여움', vertical: true, at: AT1 + 199
   });
   assert.deepEqual([dense.moments.length, dense.art, dense.cover], [200, { cover: 3, photos: ['m1', 'm2', 'm3'] }, 'm1']);
   const kept = await fits(dense.bookId, '가장 촘촘한 책');
   const added = jsonbTextBytes(kept.book) - bytes(kept.book);
   assert.ok(bytes(kept.book) > STORY_LIMITS.bookBytes - 100, '책 한도에 닿을 만큼 크다: ' + bytes(kept.book));
-  assert.equal(added, 200 * 23 + 199 + 14, '칸 열둘인 순간 하나에 빈칸 23개, 순간 사이에 199개, 책의 칸들에 14개가 붙는다');
+  assert.equal(added, 200 * 21 + 199 + 14, '칸 열하나인 순간 하나에 빈칸 21개, 순간 사이에 199개, 책의 칸들에 14개가 붙는다');
   assert.ok(STORY_LIMITS.bookBytes + added <= TABLE_TEXT_BYTES, '책 한도에 꼭 맞는 책도 표의 제약 안이다');
   const old200 = (await send({ treeId: WEAVE_WIDE, memoIds: wideIds(0, 200) })).book;
   assert.deepEqual([old200.moments.length, old200.moments[0].id], [200, 'w0']);
@@ -910,7 +926,7 @@ test('PostgreSQL: 사본·제재·차단·탈퇴·되살리기·마이그레이�
     });
     const again = await service.open({ bookId: sent.book.bookId, viewerSubjectId: viewer });
     assert.equal(again.book.title, '처음 제목');
-    assert.equal(again.book.moments[0].note, '고른 한마디');
+    assert.equal(again.book.moments[0].note, undefined);
     assert.equal(again.book.moments[0].memo, CHOSEN);
     assertNoLeak(again.book, owner);
 
@@ -960,7 +976,7 @@ test('PostgreSQL: 사본·제재·차단·탈퇴·되살리기·마이그레이�
     const opsRows = await ops.reports({ subjectId: 'ops' });
     const storyRow = opsRows.find((row) => row.targetKind === 'story' && row.shareId === sent.book.bookId);
     assert.equal(storyRow.story.missing, false);
-    assert.equal(storyRow.story.moments[0].note, '고른 한마디');
+    assert.deepEqual([storyRow.story.moments[0].note, storyRow.story.moments[0].memo], [undefined, CHOSEN]);
     const hidden = await ops.moderate({ subjectId: 'ops' }, reported.id, { status: 'resolved', visibility: 'hidden' });
     assert.equal(hidden.hidden, true);
     await assert.rejects(() => service.open({ bookId: sent.book.bookId, viewerSubjectId: owner }), isCode(404, 'story_not_found'));

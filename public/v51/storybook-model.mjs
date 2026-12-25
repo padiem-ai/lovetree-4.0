@@ -63,9 +63,9 @@ export function snapshot(tree,extras,chosen=[],{order=null,cover=''}={}){
   const title=!pick.has(m.id)&&memoHeadFields(m,shut.get(m.id)).includes('title')?'':tidy(m.title||'',LIMITS.momentTitle);if(title)item.title=title;
   item.links=links;
   if(pick.has(m.id)){
+   // 서버와 같은 셈: 메모가 있으면 메모만, 없으면 한마디. 둘이 같은 글이면 한마디 한 칸
    const memo=tidy(x.memo,LIMITS.memo),note=noteOf(m.note);
-   if(note)item.note=note;
-   if(memo&&memo!==note)item.memo=memo
+   if(note&&memo&&note===memo)item.note=note;else if(memo)item.memo=memo;else if(note)item.note=note
   }
   moments.push(item)
  }

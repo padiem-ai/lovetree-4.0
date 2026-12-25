@@ -2647,7 +2647,6 @@ globalThis.LANG={
  "st_artN":"순간 {n}개",
  "st_photos":"표지에 넣을 사진을 골라 보세요(세 장까지)",
  "st_askSay":"내가 쓴 메모 {n}개가 책에 들어 있어요. 링크를 받은 사람은 누구나 볼 수 있어요.",
- "st_noteToo":"메모를 함께 보내면 그 순간의 한마디도 같이 가요.",
  "st_datesToo":"담은 날과 느낌도 함께 보여요",
  "st_withMemo":"메모도 함께",
  "st_noMemoSend":"영상만 보내기",
