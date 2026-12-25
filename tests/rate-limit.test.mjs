@@ -79,6 +79,29 @@ test('IP는 프록시 증명이 있을 때만 쓰고 429 머리말을 만든다'
  assert.deepEqual(retryAfterHeaders({'cache-control':'no-store'},error),{'cache-control':'no-store','retry-after':'7'});
 });
 
+test('#3135 IP 횟수 제한 열쇠는 비밀 값을 섞은 요약값이고 같은 IP 는 늘 같은 열쇠다',async()=>{
+ const secret='s'.repeat(32),keys=[];
+ let at=Date.parse('2026-12-24T23:59:58.000Z');
+ const limiter=createRateLimiter({store:{rate:async input=>{keys.push(input);}},secret,now:()=>at,windowMs:10_000});
+ const windows=[{limit:10,windowMs:10_000}];
+ const hit=(ip,scope='public')=>rateRequest(limiter,{productId:'p',scope,clientIp:ip,ipWindows:windows});
+ await hit('203.0.113.1');
+ const first=keys.at(-1).key;
+ assert.equal(first.includes('203.0.113.1'),false,'열쇠에 IP 원문이 없다');
+ assert.match(first,/^p\|public\|ip\|[0-9a-f]{64}$/);
+ await hit('203.0.113.1');
+ assert.equal(keys.at(-1).key,first,'같은 IP 는 같은 열쇠');
+ await hit('203.0.113.2');
+ assert.notEqual(keys.at(-1).key,first,'다른 IP 는 다른 열쇠');
+ await hit('203.0.113.1','other');
+ assert.notEqual(keys.at(-1).key,first,'요청 종류마다 따로 센다');
+ await rateRequest(limiter,{productId:'p',scope:'public',subjectId:'member',clientIp:'203.0.113.1',accountWindows:windows});
+ assert.equal(keys.at(-1).key,'p|public|account|member','로그인한 회원은 전과 같다');
+ at=Date.parse('2026-12-25T00:00:02.000Z');
+ await hit('203.0.113.1');
+ assert.equal(keys.at(-1).key,first,'날이 바뀌어도 같은 IP 는 같은 열쇠');
+});
+
 test('#3135 한 번에 여럿을 물으면 물은 수만큼 센다',async()=>{
  const at=0,limiter=createRateLimiter({now:()=>at});
  const read=cost=>rateRequest(limiter,{productId:'p',scope:'s',clientIp:'203.0.113.1',ipWindows:[{limit:60,windowMs:10_000}],...(cost?{cost}:{})});

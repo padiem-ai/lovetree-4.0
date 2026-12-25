@@ -9,6 +9,7 @@ import { readStoredDocument } from '../server/workspace-service.js';
 import { createMemoryV5StoryBooksRepo } from '../server/testing/memory-v5-story-books-repo.js';
 import { snapshot, clipOf, readSeconds, bytesOf, LIMITS } from '../public/v51/storybook-model.mjs';
 import { gather, volumes, ends, span, often, short } from '../public/v51/story-weave.mjs';
+import { TT, ttUrl } from './helpers/tiktok-fake-791.mjs';
 import { tapBook } from './helpers/v5-server-2840-tree.mjs';
 
 let chromium, skip = false;
@@ -130,6 +131,8 @@ const weave = async (p) => { await tapBook(p); await cover(p); };
 const toSend = async (p) => { await read(p, '.stLine').first().click(); await read(p, '.stPhotos button').first().waitFor(); };
 const sentLink = async (p) => { await read(p, '.stGot').waitFor({ timeout: 15000 }); return new URL(await read(p, '.sbLink').inputValue()).searchParams.get('b'); };
 const jump = (p, n) => p.evaluate((n) => { while (Storybook.at < n) document.querySelector('.srArrow:last-child').click(); }, n);
+// 초점이 있는 것의 끝 클래스와 검은 테두리의 굵기(그리지 않으면 0)
+const ring = (p) => p.evaluate(() => { const a = document.activeElement, s = getComputedStyle(a); return [String(a.className).split(' ').pop(), s.outlineStyle === 'none' ? 0 : parseFloat(s.outlineWidth)]; });
 
 test('#3213 72 이야기 엮기: 메모는 나에게만 보이고, 처음 값은 영상만이며, 고르지 않으면 요청과 책에 메모가 없다. 뺀 쪽은 순간도 메모도 가지 않는다', opts, async (t) => {
   const { server, browser } = await start(t);
@@ -137,11 +140,14 @@ test('#3213 72 이야기 엮기: 메모는 나에게만 보이고, 처음 값은
   p.on('request', (r) => { if (r.method() !== 'GET') wires.push(r.url() + ' ' + (r.postData() || '')); });
   const key = await plant(dev); await openTree(dev, key); wires.length = 0;
   await p.locator('#treeCare').focus(); await p.keyboard.press('Enter'); await p.locator('#care .careRow', { hasText: /^이야기책$/ }).focus(); await p.keyboard.press('Enter'); await cover(p);
+  assert.equal((await ring(p))[1], 3, '자판으로 열면 초점이 간 단추에 검은 테두리가 보인다');
   for (let i = 0; i < 9; i += 1) { await p.keyboard.press(i % 5 === 4 ? 'Shift+Tab' : 'Tab'); assert.equal(await p.evaluate(() => document.getElementById('storyRead').contains(document.activeElement)), true, 'Tab ' + i); }
   await p.keyboard.press('Escape'); await p.waitForFunction(() => !document.getElementById('storyRead').open && document.activeElement?.id === 'treeCare', null, { timeout: 5000 });
 
   // 책 안에서는 내 메모가 쓴 그대로 보이고, 메모가 없으면 없다고 한다. 여러 번 적은 말은 이 화면에서만 센다
-  await weave(p); await read(p, '.srGo').click(); assert.equal(await p.locator('#storyRead .st-part').count(), 0, '날짜를 모르면 장을 나누지 않는다'); assert.equal(await text(p, '#storyRead .stSay blockquote'), '첫째 메모-비밀');
+  // 마우스로 열고 펼치면 초점은 옮겨 가도 검은 테두리는 그리지 않는다
+  await weave(p); assert.equal((await ring(p))[1], 0, '마우스로 열면 테두리가 없다'); await read(p, '.srGo').click(); assert.deepEqual(await ring(p), ['srArrow', 0], '마우스로 펼쳐도 테두리가 없다');
+  assert.equal(await p.locator('#storyRead .st-part').count(), 0, '날짜를 모르면 장을 나누지 않는다'); assert.equal(await text(p, '#storyRead .stSay blockquote'), '첫째 메모-비밀');
   await read(p, '.stWord').click(); assert.equal(await text(p, '#storyRead .stSay blockquote'), '둘째 메모-비밀'); assert.match(await text(p, '#storyRead .stWord'), /‘메모’ 2번째|‘비밀’ 2번째/);
   await p.evaluate(() => document.querySelector('.srArrow:last-child').click()); assert.equal(await text(p, '#storyRead .stSay blockquote'), '메모 없이 담은 순간');
   assert.deepEqual(wires, [], '책을 넘겨 보는 동안 아무것도 보내지 않는다');
@@ -150,17 +156,19 @@ test('#3213 72 이야기 엮기: 메모는 나에게만 보이고, 처음 값은
   await p.keyboard.press('ArrowRight'); await read(p, '.stEnd').waitFor(); assert.match(await text(p, '#storyRead .stEnd'), /이야기는 계속돼요[\s\S]*멈춘 순간[\s\S]*자주 쓴 말 · 2번/);
   await read(p, '.stEnd .stGo').click(); await read(p, '.stPhotos button').first().waitFor();
   assert.equal(await p.evaluate(() => document.activeElement.textContent), '영상만 보내기'); assert.match(await text(p, '#storyRead .stAsk'), /메모 2개가 책에 들어 있어요[\s\S]*누구나 볼 수 있어요/);
-  assert.match(await text(p, '#storyRead .stAsk'), /‘엮을 트리’으로 보여요/); assert.deepEqual(sentBodies, []);
-  await p.keyboard.press('Enter'); let id = await sentLink(p); const all = TREE.map((m) => m.momentKey);
-  assert.deepEqual(sentBodies, [{ treeId: key, momentIds: all }], '요청에 메모 칸이 없고 한 번만 간다');
+  assert.doesNotMatch(await text(p, '#storyRead .stAsk'), /트리를 하나 만들어|으로 보여요/, '트리를 만들지 않고, 책 이름은 엮은 제목이다'); assert.deepEqual(sentBodies, []);
+  assert.equal(await text(p, '#storyRead .stAsk .stDates'), '담은 날과 느낌도 함께 보여요', '어느 단추를 누르기 전에도 읽을 수 있다');
+  await p.keyboard.press('Enter'); let id = await sentLink(p); const all = TREE.map((m) => m.momentKey), pairOf = (momentId, more = {}) => ({ treeId: key, momentId, ...more }), dress = { title: '내가 사랑한 순간들', who: '나', art: { cover: 0, photos: [] } };
+  assert.deepEqual(sentBodies, [{ moments: all.map((k) => pairOf(k)), ...dress }], '트리 하나의 책도 (트리, 순간) 짝으로 가고, 메모 표시가 없으며, 한 번만 간다');
   let row = await server.storyRepo.find({ productId: 'lovetree', bookId: id }); assert.doesNotMatch(JSON.stringify(row.book), /비밀|첫 한마디/, '책에도 메모가 없다');
   assert.doesNotMatch(wires.filter((w) => !w.includes('/auth/')).join('\n'), /비밀|자주 쓴|"word"/, '어떤 요청에도 메모와 자주 쓴 말이 없다');
   await p.keyboard.press('Escape'); assert.equal(await p.evaluate(() => document.getElementById('storyRead').open), true, 'Esc 는 판부터 닫는다');
 
   // 2) 메모가 있는 첫 쪽을 빼고 [메모도 함께]: 남은 메모만 간다
   await p.evaluate(() => { while (Storybook.at > 1) document.querySelector('.srArrow').click(); }); await read(p, '.stOff').click(); assert.equal(await text(p, '#storyRead .stOff'), '뺀 쪽 · 다시 넣기');
-  await p.evaluate(() => { while (Storybook.at) document.querySelector('.srArrow').click(); }); await toSend(p); assert.match(await text(p, '#storyRead .stAsk'), /메모 1개가/); await ask(p, '메모도 함께').click(); id = await sentLink(p);
-  assert.deepEqual(sentBodies[1], { treeId: key, momentIds: all.slice(1), memoIds: ['story-moment-0002'] });
+  await p.evaluate(() => { while (Storybook.at) document.querySelector('.srArrow').click(); }); await toSend(p); assert.match(await text(p, '#storyRead .stAsk'), /메모 1개가/); assert.equal(await read(p, '.stAsk .stDates').count(), 1);
+  await ask(p, '메모도 함께').click(); id = await sentLink(p);
+  assert.deepEqual(sentBodies[1], { moments: [pairOf(all[1], { memo: true }), pairOf(all[2])], ...dress }, '메모 글은 가지 않고, 메모가 있는 순간에만 함께 보낸다는 표시가 간다');
   row = await server.storyRepo.find({ productId: 'lovetree', bookId: id }); assert.deepEqual(row.book.moments.map((x) => [x.title, x.note, x.memo]), [['둘째 영상', undefined, '둘째 메모-비밀'], ['셋째 영상', undefined, undefined]]);
   await p.keyboard.press('Escape'); await p.keyboard.press('Escape');
 
@@ -169,7 +177,7 @@ test('#3213 72 이야기 엮기: 메모는 나에게만 보이고, 처음 값은
   assert.equal(await p.evaluate(() => document.getElementById('share').open), false); assert.deepEqual(dev.errors, []);
 });
 
-test('#3213 72 이야기 엮기: 여러 트리에서 모아 고르고, 다른 순간으로 바꾸고, 나만 보는 트리로 두거나 보낸다', opts, async (t) => {
+test('#3213 72 이야기 엮기: 여러 트리에서 모아 고르고, 다른 순간으로 바꾸고, 트리를 만들지 않고 보내며, 나만 보는 트리로 둔다', opts, async (t) => {
   const { server, browser } = await start(t);
   const dev = await device(browser, server.origin, { width: 390 }), { p } = dev, sentBodies = posts(p);
   const make = (name, pre, n, more = {}) => p.evaluate(async ({ name, moments }) => (await account.save({ name, skin: 'mind', moments })).key, { name, moments: Array.from({ length: n }, (_, i) => ({ ...base, momentKey: 'story-' + pre + '-000' + i, id: pre + 'aaaaaaaa' + i, start: 1, hit: 2, end: 9, note: '', memo: pre + ' 메모 ' + i, videoTitle: pre + ' 영상 ' + i, at: Date.UTC(2026, 9, 1 + i * 2 + (pre === 'BB' ? 1 : 0), 3), ...more })) });
@@ -183,26 +191,33 @@ test('#3213 72 이야기 엮기: 여러 트리에서 모아 고르고, 다른 �
   await p.waitForFunction(() => /1개뿐이에요/.test(document.querySelector('.stSum').textContent)); assert.equal(await ask(p, '이대로 엮기').isDisabled(), true);
   await p.locator('.stChip', { hasText: '처음부터' }).click(); await ask(p, '이대로 엮기').click(); await p.waitForFunction(() => /5장면/.test(document.querySelector('#storyRead .stPickGo').textContent));
   await toSend(p); assert.doesNotMatch(await text(p, '#storyRead .stAsk'), /여러 트리/); await p.locator('.stPhotos button').nth(3).click(); await ask(p, '영상만 보내기').click(); let id = await sentLink(p);
-  assert.deepEqual(sentBodies, [{ treeId: b, momentIds: [0, 1, 2, 3, 4].map((i) => 'story-BB-000' + i), coverId: 'story-BB-0003' }], '첫 번째로 고른 사진이 받은 책의 표지다');
+  assert.deepEqual(sentBodies, [{ moments: [0, 1, 2, 3, 4].map((i) => ({ treeId: b, momentId: 'story-BB-000' + i })), title: '내가 사랑한 9일', who: '나', art: { cover: 0, photos: [3] } }], '표지 사진은 책 안의 자리로 간다');
+  assert.deepEqual((({ title, cover, art }) => [title, cover, art])((await server.storyRepo.find({ productId: 'lovetree', bookId: id })).book), ['내가 사랑한 9일', 'm4', { cover: 0, photos: ['m4'] }]);
   const guest = await page(browser, server.origin, { width: 390 }), g = guest.p; await guest.go('/v51/story?b=' + id); await g.locator('#storyRead .srGo').waitFor({ timeout: 20000 });
-  assert.match(await g.locator('.stFan .stFront').getAttribute('src'), /BBaaaaaaaa3/); assert.equal(await g.locator('.stFan img:not(.stFace)').count(), 5); assert.equal(await g.locator('#storyRead .stLine,#storyRead .stPickGo').count(), 0, '받은 책의 첫 장에는 [펼치기]만');
+  assert.equal(await text(g, '#storyRead h1'), '내가 사랑한 9일', '받은 책의 이름은 엮은 제목이다');
+  assert.match(await g.locator('.stFan .stFront').getAttribute('src'), /BBaaaaaaaa3/, '첫 번째로 고른 사진이 받은 책의 부채 맨 앞에 선다'); assert.deepEqual([await g.locator('.stFan img:not(.stFace)').count(), await g.locator('.stFan .stFace').count(), await g.locator('#storyRead canvas').count()], [5, 1, 0]);
+  assert.equal(await g.locator('#storyRead .stLine,#storyRead .stPickGo').count(), 0, '받은 책의 첫 장에는 [펼치기]만');
   await p.keyboard.press('Escape');
   // 모든 트리에서 8장면만: 다른 순간으로 바꿀 수 있다
   await read(p, '.stPickGo').click(); await p.locator('.stSet select').selectOption({ label: '모든 트리' }); await p.locator('.stChip', { hasText: /^8$/ }).click(); await ask(p, '이대로 엮기').click(); await p.waitForFunction(() => /8장면/.test(document.querySelector('#storyRead .stPickGo').textContent));
   await read(p, '.srGo').click(); assert.match(await text(p, '#storyRead .stPart'), /1장\s+처음 멈춘 날/);
   await p.evaluate(() => { const next = () => document.querySelector('.srArrow:last-child').click(); while (!document.querySelector('.stSwap')) next(); }); const before = await text(p, '#storyRead .stSay blockquote'); await read(p, '.stSwap').click(); assert.notEqual(await text(p, '#storyRead .stSay blockquote'), before);
-  // 여러 트리의 책은 나만 보는 트리를 만들어 보낸다. 메모는 메모로만 남고, 고르지 않으면 책에 없다
-  await p.evaluate(() => { while (Storybook.at) document.querySelector('.srArrow').click(); }); await toSend(p); assert.match(await text(p, '#storyRead .stAsk'), /나만 보는 ‘내가 사랑한 9일’ 트리를 하나 만들어 보내요/); await ask(p, '영상만 보내기').click(); id = await sentLink(p);
-  const made = await p.evaluate(() => Store.trees.filter((t) => t.name === '내가 사랑한 9일').map((t) => ({ key: t.key, open: !!t.open, notes: t.moments.map((m) => m.note), memos: t.moments.map((m) => m.memo) })));
-  assert.equal(made.length, 1); assert.equal(sentBodies.at(-1).treeId, made[0].key); assert.equal('memoIds' in sentBodies.at(-1), false); assert.deepEqual([made[0].open, made[0].notes.join('')], [false, ''], '한마디로 옮기지 않는다'); assert.ok(made[0].memos.every((m) => /메모/.test(m)));
-  assert.doesNotMatch(JSON.stringify((await server.storyRepo.find({ productId: 'lovetree', bookId: id })).book), /메모/);
+  // 여러 트리의 책도 트리를 새로 만들지 않고 (트리, 순간) 짝으로 보낸다. 고르지 않은 메모는 책에 없다
+  await p.evaluate(() => { while (Storybook.at) document.querySelector('.srArrow').click(); }); await toSend(p); assert.doesNotMatch(await text(p, '#storyRead .stAsk'), /트리를 하나 만들어/); await ask(p, '영상만 보내기').click(); id = await sentLink(p);
+  const wove = sentBodies.at(-1), stored = (await server.storyRepo.find({ productId: 'lovetree', bookId: id })).book;
+  assert.deepEqual([Object.keys(wove).sort(), wove.moments.length, [...new Set(wove.moments.map((x) => x.treeId))].sort(), wove.moments.some((x) => 'memo' in x), wove.title], [['art', 'moments', 'title', 'who'], 8, [a, b].sort(), false, '내가 사랑한 9일']);
+  assert.deepEqual([stored.title, stored.moments.map((x) => x.id)], ['내가 사랑한 9일', [1, 2, 3, 4, 5, 6, 7, 8].map((n) => 'm' + n)]); assert.doesNotMatch(JSON.stringify(stored), /메모/);
+  assert.deepEqual(await p.evaluate(() => [Store.trees.length, Store.trees.some((t) => t.name === '내가 사랑한 9일')]), [2, false], '보낼 때 트리가 생기지 않는다');
+  // [트리로 두기]는 이 책의 순간으로 나만 보는 트리를 하나 만든다. 메모는 메모로만 남고 한마디로 옮기지 않는다
   await p.keyboard.press('Escape'); await read(p, '.srGo').click(); await p.evaluate(() => { while (!document.querySelector('.stEnd')) document.querySelector('.srArrow:last-child').click(); });
-  await read(p, '.stEnd .stLine').first().click(); await p.waitForFunction((k) => location.search.includes(encodeURIComponent(k)), made[0].key, { timeout: 15000 });
-  assert.equal(await p.evaluate(() => Store.trees.length), 3, '[트리로 두기]는 보내며 만든 트리를 다시 쓴다'); assert.ok(a); assert.deepEqual([...dev.errors, ...guest.errors], []);
+  await read(p, '.stEnd .stLine').first().click(); await p.waitForFunction(() => location.pathname === '/v51/tree' && new URLSearchParams(location.search).get('t'), null, { timeout: 15000 });
+  const made = await p.evaluate(() => Store.trees.filter((t) => t.name === '내가 사랑한 9일').map((t) => ({ key: t.key, open: !!t.open, notes: t.moments.map((m) => m.note), memos: t.moments.map((m) => m.memo) })));
+  assert.deepEqual([made.length, made[0].open, made[0].notes.join(''), made[0].memos.every((m) => /메모/.test(m)), new URL(p.url()).searchParams.get('t')], [1, false, '', true, made[0].key]);
+  assert.equal(await p.evaluate(() => Store.trees.length), 3); assert.deepEqual([...dev.errors, ...guest.errors], []);
 });
 
-// 이야기책이 만드는 트리는 화면이 '나만 보는 트리'라고 알린다. [새 트리]를 [모두]로 둔 사람의 것도 공개하지 않는다(북마크 · 재생목록과 같다).
-test('#3213 72 이야기책이 만드는 트리는 [새 트리]를 [모두]로 둔 사람의 것도 나만 보기로 남는다: 여러 트리 책 보내기 · 트리로 두기 · 받은 책의 이 영상들 담기', opts, async (t) => {
+// 이야기책이 만드는 트리는 [새 트리]를 [모두]로 둔 사람의 것도 공개하지 않는다(북마크 · 재생목록과 같다). 여러 트리의 책을 보낼 때에는 트리를 만들지 않는다.
+test('#3213 72 이야기책이 만드는 트리는 [새 트리]를 [모두]로 둔 사람의 것도 나만 보기로 남는다: 여러 트리 책은 트리 없이 보내고 · 트리로 두기 · 받은 책의 이 영상들 담기', opts, async (t) => {
   const { server, browser } = await start(t);
   const dev = await device(browser, server.origin, { width: 390 }), { p } = dev, sentBodies = posts(p);
   const three = (pre) => Array.from({ length: 3 }, (_, i) => ({ ...base, momentKey: 'keep-' + pre + '-000' + i, id: pre + 'aaaaaaaa' + i, start: 1, hit: 2, end: 9, note: '', memo: pre + ' 메모 ' + i, videoTitle: pre + ' 영상 ' + i, at: Date.UTC(2026, 9, 1 + i * 2 + (pre === 'BB' ? 1 : 0), 3) }));
@@ -219,20 +234,21 @@ test('#3213 72 이야기책이 만드는 트리는 [새 트리]를 [모두]로 �
   const landed = async (q) => { await q.waitForFunction(() => location.pathname === '/v51/tree' && new URLSearchParams(location.search).get('t'), null, { timeout: 15000 }); return new URL(q.url()).searchParams.get('t'); };
   const a = await plain(dev, '첫 트리', 'AA'); await allOpen(dev); const b = await plain(dev, '둘째 트리', 'BB');
   assert.deepEqual([await state(dev, 'subject-a', a), await state(dev, 'subject-a', b)], [['private', 0, false], ['public', 1, true]], '설정이 켜져 있다: 그 뒤에 심은 보통 트리는 공개 주소와 둘러보기 소개까지 켜진다');
-  // (가) 여러 트리로 엮은 책을 보낸다: 보내려고 만든 트리
+  // (가) 여러 트리로 엮은 책을 보낸다: 트리를 새로 만들지 않고 두 트리의 (트리, 순간) 짝으로 보낸다
+  const treeCount = async () => readStoredDocument((await server.repo.load({ productId: 'lovetree', subjectId: 'subject-a' })).doc).state.trees.length;
   await dev.go('/v51/space'); await p.waitForFunction(() => Store.nick && Store.trees.length === 2, null, { timeout: 20000 }); await p.evaluate(() => void Storybook.weave()); await cover(p);
-  await toSend(p); assert.match(await text(p, '#storyRead .stAsk'), /나만 보는 ‘.+’ 트리를 하나 만들어 보내요/); await ask(p, '영상만 보내기').click(); const id = await sentLink(p);
-  const sent = sentBodies.at(-1).treeId; assert.equal([a, b].includes(sent), false, '새로 만든 트리로 보냈다');
-  // (나) [트리로 두기]: 새로 엮은 책이라 트리를 하나 더 만든다
-  await dev.go('/v51/space'); await p.waitForFunction(() => Store.nick && Store.trees.length === 3, null, { timeout: 20000 }); await p.evaluate(() => void Storybook.weave()); await cover(p);
+  await toSend(p); assert.doesNotMatch(await text(p, '#storyRead .stAsk'), /트리를 하나 만들어/); await ask(p, '영상만 보내기').click(); const id = await sentLink(p);
+  assert.deepEqual([[...new Set(sentBodies.at(-1).moments.map((x) => x.treeId))].sort(), 'treeId' in sentBodies.at(-1), await treeCount()], [[a, b].sort(), false, 2], '보낼 때 트리가 생기지 않는다');
+  // (나) [트리로 두기]: 이 책의 순간으로 트리를 하나 만든다
+  await dev.go('/v51/space'); await p.waitForFunction(() => Store.nick && Store.trees.length === 2, null, { timeout: 20000 }); await p.evaluate(() => void Storybook.weave()); await cover(p);
   await read(p, '.srGo').click(); await toEnd(p); assert.equal(await text(p, '#storyRead .stEnd .stLine >> nth=0'), '트리로 두기'); await read(p, '.stEnd .stLine').first().click(); const kept = await landed(p);
-  assert.equal([a, b, sent].includes(kept), false, '트리를 새로 만들었다');
+  assert.deepEqual([[a, b].includes(kept), await treeCount()], [false, 3], '트리를 새로 만들었다');
   // (다) 받은 책에서 [이 영상들 담기]: 다른 회원도 [새 트리]를 [모두]로 두었다
   const other = await device(browser, server.origin, { width: 390, as: 'subject-b' }), o = other.p; await allOpen(other);
   const theirs = await plain(other, '친구가 심은 트리', 'CC'); assert.deepEqual(await state(other, 'subject-b', theirs), ['public', 1, true], '이 회원도 설정이 켜져 있다');
   await other.go('/v51/story?b=' + id); await o.locator('#storyRead .srGo').click({ timeout: 20000 }); await toEnd(o); assert.equal(await text(o, '#storyRead .stEnd .stLine >> nth=0'), '이 영상들 담기'); await o.locator('#storyRead .stEnd .stLine').first().click(); const taken = await landed(o);
   assert.notEqual(taken, theirs);
-  assert.deepEqual({ sent: await state(dev, 'subject-a', sent), kept: await state(dev, 'subject-a', kept), taken: await state(other, 'subject-b', taken) }, { sent: ['private', 0, false], kept: ['private', 0, false], taken: ['private', 0, false] }, '세 트리 모두 나만 보기이고, 공개 주소도 둘러보기 소개도 없다');
+  assert.deepEqual({ kept: await state(dev, 'subject-a', kept), taken: await state(other, 'subject-b', taken) }, { kept: ['private', 0, false], taken: ['private', 0, false] }, '두 트리 모두 나만 보기이고, 공개 주소도 둘러보기 소개도 없다');
   assert.deepEqual([await state(dev, 'subject-a', a), await state(dev, 'subject-a', b)], [['private', 0, false], ['public', 1, true]], '있던 트리의 공개 범위는 그대로다');
   assert.deepEqual([...dev.errors, ...other.errors], []);
 });
@@ -389,6 +405,8 @@ test('#3063 이야기책 화면: 360·390·768·1366, 밝고 어두운 화면에
   const { server, browser } = await start(t);
   const long = '아주 길고 오래 기억하고 싶은 이름을 가진 트리의 이야기책 제목이 두 줄을 넘어가는 때';
   const id = await fakeBook(server, 3, 'subject-a', { title: long, moments: [{ id: 'm1', videoId: VIDEO, start: 1, end: 9, title: long, links: ['https://example.com/' + 'long'.repeat(40)], note: long, memo: (long + ' ').repeat(12) }] });
+  // 표지 · 느낌 · 담은 날이 있는 받은 책: 첫 장의 기간 줄과 부채, 장을 나누는 쪽, 느낌과 날짜가 적힌 쪽
+  const got = await fakeBook(server, 4, 'subject-a', { title: long, who: '나', cover: 'm2', art: { cover: 1, photos: ['m2'] }, moments: [1, 2, 3, 4].map((n) => ({ id: 'm' + n, videoId: VIDEO, start: n, end: 9, title: long, links: [], memo: long, shape: ['하트', '별', '물방울', '멋짐'][n - 1], at: Date.UTC(2026, 9, n, 3), ...(n === 2 ? { vertical: true } : {}) })) });
   const dev = await device(browser, server.origin, { width: 1366 }), { p } = dev, key = await plant(dev, long.slice(0, 40)), shots = process.env.LT_STORY_SHOTS;
   const low = new Set();
   const look = async (sel, tag) => {
@@ -415,42 +433,110 @@ test('#3063 이야기책 화면: 360·390·768·1366, 밝고 어두운 화면에
     await p.locator('#storyRead .srGo').click(); await p.locator('.srHold').click(); await look('#storyRead', width + ' book page');
     await p.keyboard.press('ArrowRight'); await look('#storyRead', width + ' book end');
     await p.locator('#storyRead .sfDots').click(); await look('#storyTell', width + ' more'); await p.locator('#storyTell .sfRow').click(); await p.locator('.sbWhy button').last().click(); await look('#storyTell', width + ' report');
+    for (const theme of width === 390 || width === 1366 ? ['dark', 'light'] : ['light']) {
+      const tag = width + ' ' + theme + ' got';
+      await dev.go('/v51/story?b=' + got); await p.locator('#storyRead .srGo').waitFor({ timeout: 20000 }); await p.evaluate((theme) => { document.documentElement.dataset.theme = theme; }, theme);
+      assert.match(await text(p, '#storyRead .stTitle p >> nth=0'), /^2026\. 10\. 1 ~ 2026\. 10\. 4$/); await p.locator('#storyRead .stFan .stFront').waitFor(); await look('#storyRead', tag + ' cover');
+      await p.locator('#storyRead .srGo').click(); assert.equal(await p.locator('#storyRead .st-part').count(), 1, tag + ' 장을 나누는 쪽'); await look('#storyRead', tag + ' part');
+      await jump(p, 2); await p.locator('.srHold').click(); assert.match(await text(p, '#storyRead .stMeta'), /^설렘 · 2026\. 10\. 1$/); await look('#storyRead', tag + ' page');
+    }
   }
   assert.deepEqual([[...low], dev.errors], [[], []], '대비 · 오류');
 });
 
-// #3213 73-9: 서버가 화면보다 먼저 들어간다. 그동안 지금 화면(전의 요청을 보내고, 새 칸을 모르는 받은 화면)이 그대로 도는지 본다.
-test('#3213 73-9 서버가 먼저 들어가도 지금 화면은 그대로다: 지금 화면이 보낸 책과 새 요청으로 만든 책을 받은 화면이 전처럼 연다', opts, async (t) => {
+// #3213 73-7 · 73-9: 받은 책은 확정 디자인의 received() 처럼 엮은 제목 · 기간 줄 · 쪽마다 느낌과 날짜 · 장 나눔으로 열린다.
+// 첫 장은 디자인처럼 카드 부채와 캐릭터다. 표지 그림은 오가지 않고, 첫 번째로 고른 사진의 순간이 부채의 맨 앞에 선다. 메모가 있는 쪽에는 메모만 나온다.
+test('#3213 73 받은 책: 엮은 제목 · 기간 줄 · 쪽마다 느낌과 날짜 · 장 나눔 · 부채 맨 앞의 고른 사진 · 메모만 나오는 쪽. 전의 요청으로 만든 책과 날짜가 없는 옛 책도 전처럼 열린다', opts, async (t) => {
   const { server, browser } = await start(t);
   const dev = await device(browser, server.origin, { width: 390 }), { p } = dev, sentBodies = posts(p), AT = Date.UTC(2026, 9, 1, 3);
-  const make = (name, pre, more) => p.evaluate(async ({ name, moments }) => (await account.save({ name, skin: 'mind', moments })).key, { name, moments: [0, 1, 2].map((i) => ({ ...base, momentKey: 'story-' + pre + '-000' + i, id: pre + 'aaaaaaaa' + i, start: 1, hit: 2, end: 9, note: '', memo: pre + ' 메모 ' + i, videoTitle: pre + ' 영상 ' + i, ...more[i] })) });
-  const a = await make('느낌 트리', 'CC', [{ shape: '하트', at: AT }, { vertical: true, at: AT + DAY }, { shape: '별', at: AT + 2 * DAY }]);
-  const b = await make('다른 트리', 'DD', [{}, {}, {}]);
-  const guest = await page(browser, server.origin, { width: 390 }), g = guest.p;
-  const opens = async (id, title, front) => {
-    await guest.go('/v51/story?b=' + id); await g.locator('#storyRead .srGo').waitFor({ timeout: 20000 });
-    assert.equal(await text(g, '#storyRead h1'), title); assert.equal(await g.locator('.stFan img:not(.stFace)').count(), 3);
-    if (front) assert.match(await g.locator('.stFan .stFront').getAttribute('src'), front); else assert.equal(await g.locator('.stFan .stFront').count(), 0, '표지를 고르지 않은 책은 앞에 세운 그림이 없다');
-    await g.locator('#storyRead .srGo').click(); await jump(g, 4); await g.locator('#storyRead .stEnd').waitFor();
-    assert.doesNotMatch(await text(g, '#storyRead'), /\d{4}\. \d|처음 멈춘 날/, '지금 화면은 날짜를 적지 않는다');
-  };
-  // 1) 지금 화면은 전의 요청을 보낸다. 서버는 그 책에 느낌 · 세로 · 담은 날을 넣지 않고(날짜를 그리는 화면보다 값이 먼저 나가지 않게), 받은 화면은 전처럼 연다
-  await openTree(dev, a); await weave(p); await toSend(p); await ask(p, '영상만 보내기').click(); const first = await sentLink(p);
-  assert.deepEqual([sentBodies.length, sentBodies[0].treeId, Object.keys(sentBodies[0]).filter((k) => !['treeId', 'memoIds', 'momentIds', 'coverId'].includes(k))], [1, a, []]);
-  const row = await server.storyRepo.find({ productId: 'lovetree', bookId: first });
-  assert.deepEqual([row.book.moments.map((x) => x.id), row.book.moments.some((x) => 'shape' in x || 'vertical' in x || 'at' in x)], [['story-CC-0000', 'story-CC-0001', 'story-CC-0002'], false]);
-  assert.doesNotMatch(JSON.stringify(row.book), /메모/);
-  await opens(first, '느낌 트리', null);
-  // 2) 새 요청(여러 트리의 짝 · 엮은 제목 · 누구의 이야기 · 표지)으로 만든 책도 지금의 받은 화면이 연다. 새 트리는 생기지 않는다
+  // 유튜브 그림 대신 영상마다 색이 다른 그림을 준다. 보내는 창의 표지에 어느 사진이 들어갔는지가 그림에 드러난다
+  const shots = (q) => q.route(/^https:\/\/i\.ytimg\.com\/vi\/[^/]+\//, (route) => {
+    const id = /\/vi\/([^/]+)\//.exec(route.request().url())[1]; let n = 0; for (const c of id) n = (n * 31 + c.charCodeAt(0)) % 360;
+    return route.fulfill({ status: 200, contentType: 'image/svg+xml', headers: { 'access-control-allow-origin': '*' }, body: `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180"><rect width="320" height="180" fill="hsl(${n} 70% 50%)"/><circle cx="${40 + n % 200}" cy="90" r="40" fill="#fff"/></svg>` });
+  });
+  const drawn = (q, sel) => q.waitForFunction((sel) => { const c = document.querySelector(sel); return c?.specs ? c.toDataURL() : ''; }, sel, { timeout: 20000 }).then((h) => h.jsonValue());
+  const make = (name, pre, more) => p.evaluate(async ({ name, moments }) => (await account.save({ name, skin: 'mind', moments })).key, { name, moments: [0, 1, 2].map((i) => ({ ...base, momentKey: 'story-' + pre + '-000' + i, id: pre + 'aaaaaaaa' + i, start: 1, hit: 2, end: 9, note: '', memo: pre + ' 나비야 메모 ' + i, videoTitle: pre + ' 영상 ' + i, ...more[i] })) });
+  await shots(p);
+  const a = await make('느낌 트리', 'CC', [{ shape: '하트', at: AT, note: '숨은 한마디' }, { vertical: true, at: AT + DAY }, { shape: '별', at: AT + 2 * DAY }]);
+  const b = await make('다른 트리', 'DD', [{ at: AT + 3 * DAY }, { shape: '별', at: AT + 4 * DAY }, { at: AT + 5 * DAY }]);
   const trees = async () => readStoredDocument((await server.repo.load({ productId: 'lovetree', subjectId: 'subject-a' })).doc).state.trees.length;
-  const before = await trees();
-  const [status, book] = await p.evaluate(async (body) => {
-    const r = await fetch('/api/v5/story-books', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
-    return [r.status, (await r.json()).book];
-  }, { moments: [{ treeId: b, momentId: 'story-DD-0001' }, { treeId: a, momentId: 'story-CC-0002' }, { treeId: a, momentId: 'story-CC-0000' }], title: '엮은 제목', who: '고양이', art: { cover: 2, photos: [1] } });
-  assert.deepEqual([status, book.title, book.who, book.art, book.cover, book.moments.map((x) => [x.id, x.videoId, x.shape, x.at])], [201, '엮은 제목', '고양이', { cover: 2, photos: ['m2'] }, 'm2',
-    [['m1', 'DDaaaaaaaa1', undefined, undefined], ['m2', 'CCaaaaaaaa2', '별', AT + 2 * DAY], ['m3', 'CCaaaaaaaa0', '하트', AT]]]);
-  assert.equal(await trees(), before, '새 트리를 만들지 않는다');
-  await opens(book.bookId, '엮은 제목', /CCaaaaaaaa2/);
+  const guest = await page(browser, server.origin, { width: 390 }), g = guest.p; await shots(g);
+  const open = async (id) => { await guest.go('/v51/story?b=' + id); await g.locator('#storyRead .srGo').waitFor({ timeout: 20000 }); };
+  // 첫 장에서 끝까지 한 번에 넘기며 쪽마다 적힌 것을 모은다(넘기는 사이에 저절로 넘어가지 않게 화면 안에서 한 번에 돈다)
+  const walk = () => g.evaluate(() => {
+    const out = [], q = (sel) => document.querySelector('#storyRead ' + sel); q('.srGo').click();
+    for (;;) {
+      const kind = q('.stPage').className.replace('stPage st-', '').split(' ')[0];
+      out.push({ kind, meta: q('.stMeta')?.textContent || '', quote: [...q('.stPage').querySelectorAll('.stSay blockquote')].map((b) => b.textContent).join(' / '), part: (q('.stPart')?.innerText || '').replace(/\s+/g, ' ').trim(), word: q('.stWord')?.textContent || '' });
+      if (kind === 'end') return out; q('.srArrow:last-child').click();
+    }
+  });
+
+  // 1) 두 트리에서 엮은 책을 표지와 사진을 골라 보낸다. 트리는 생기지 않고, 표지 사진은 유튜브 순간만 고를 수 있다
+  await dev.go('/v51/space'); await p.waitForFunction(() => Store.nick && Store.trees.length === 2, null, { timeout: 20000 }); await p.evaluate(() => void Storybook.weave()); await cover(p);
+  assert.equal(await text(p, '#storyRead h1'), '내가 사랑한 6일'); await toSend(p);
+  assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('#storyRead .stPhotos button')].map((x) => x.dataset.i)), ['0', '1', '2', '3', '4', '5']);
+  const third = '#storyRead .stPick button:nth-child(3) canvas', bare = await drawn(p, third);
+  await read(p, '.stPick button').nth(2).click(); await read(p, '.stPhotos button').nth(4).click(); await read(p, '.stPhotos button').nth(1).click();
+  await p.waitForFunction(([sel, was]) => { const c = document.querySelector(sel); return c?.specs && c.toDataURL() !== was; }, [third, bare], { timeout: 20000, polling: 250 });      // 고른 사진이 그림을 바꾼다
+  assert.equal(await text(p, '#storyRead .stAsk .stDates'), '담은 날과 느낌도 함께 보여요'); await ask(p, '영상만 보내기').click(); const id = await sentLink(p); await drawn(p, '#storyRead .stGot canvas');
+  const order = [['CC', 0], ['CC', 1], ['CC', 2], ['DD', 0], ['DD', 1], ['DD', 2]];
+  assert.deepEqual(sentBodies, [{ moments: order.map(([pre, i]) => ({ treeId: pre === 'CC' ? a : b, momentId: 'story-' + pre + '-000' + i })), title: '내가 사랑한 6일', who: '나', art: { cover: 2, photos: [4, 1] } }]);
+  const row = (await server.storyRepo.find({ productId: 'lovetree', bookId: id })).book;
+  assert.deepEqual([row.title, row.who, row.art, row.cover, row.moments.map((x) => [x.id, x.shape, x.vertical, x.at])], ['내가 사랑한 6일', '나', { cover: 2, photos: ['m5', 'm2'] }, 'm5',
+    [['m1', '하트', undefined, AT], ['m2', undefined, true, AT + DAY], ['m3', '별', undefined, AT + 2 * DAY], ['m4', undefined, undefined, AT + 3 * DAY], ['m5', '별', undefined, AT + 4 * DAY], ['m6', undefined, undefined, AT + 5 * DAY]]]);
+  assert.doesNotMatch(JSON.stringify(row), /메모|한마디/); assert.equal(await trees(), 2, '보낼 때 트리가 생기지 않는다');
+
+  // 2) 받은 사람(손님): 엮은 제목, 첫 날 ~ 끝 날, 카드 부채와 캐릭터, 장 넷, 쪽마다 느낌과 날짜. 메모는 고르지 않았으므로 영상 제목만
+  await open(id);
+  // 검은 테두리는 자판을 쓰는 동안에만 보인다. 링크로 막 열었을 때와 손가락으로 펼치고 넘길 때는 초점만 옮기고 테두리는 그리지 않는다
+  assert.deepEqual(await ring(g), ['srGo', 0], '링크로 막 연 첫 장'); await g.locator('#storyRead .srGo').tap(); assert.deepEqual(await ring(g), ['srArrow', 0], '손가락으로 펼친 뒤');
+  await g.locator('#storyRead .srArrow:last-child').tap(); assert.deepEqual(await ring(g), ['srArrow', 0], '손가락으로 넘긴 뒤');
+  await g.keyboard.press('Tab'); assert.equal((await ring(g))[1], 3, '자판으로 옮기면 테두리가 보인다'); await g.keyboard.press('Shift+Tab'); assert.deepEqual(await ring(g), ['srArrow', 3]);
+  await g.locator('#storyRead .srArrow:last-child').tap(); assert.deepEqual(await ring(g), ['srArrow', 0], '다시 손가락으로 누르면 사라진다');
+  await open(id);
+  assert.deepEqual([await text(g, '#storyRead h1'), await text(g, '#storyRead .stTitle p >> nth=0'), await g.locator('#storyRead .stTitle button').count()], ['내가 사랑한 6일', '2026. 10. 1 ~ 2026. 10. 6', 1]);
+  assert.deepEqual([await g.locator('.stFan img:not(.stFace)').count(), await g.locator('.stFan .stFace').count(), await g.locator('#storyRead canvas').count()], [5, 1, 0], '첫 장은 카드 부채와 캐릭터다. 표지 그림은 그리지 않는다');
+  assert.match(await g.locator('.stFan .stFront').getAttribute('src'), /DDaaaaaaaa1/, '첫 번째로 고른 사진(책의 다섯째 순간)이 부채의 맨 앞에 선다');
+  assert.deepEqual((await walk()).map((x) => [x.kind, x.part || x.meta, x.quote, x.word]), [
+    ['part', '1장 처음 멈춘 날', '', ''], ['one', '설렘 · 2026. 10. 1', 'CC 영상 0', ''], ['one', '2026. 10. 2', 'CC 영상 1', ''],
+    ['part', '2장 자꾸 돌아온 순간', '', ''], ['one', '웃음 · 2026. 10. 3', 'CC 영상 2', ''],
+    ['part', '3장 더 좋아진 날', '', ''], ['one', '2026. 10. 4', 'DD 영상 0', ''], ['one', '웃음 · 2026. 10. 5', 'DD 영상 1', ''],
+    ['part', '4장 지금', '', ''], ['one', '2026. 10. 6', 'DD 영상 2', ''], ['end', '', '', '']
+  ]);
+  assert.match(await text(g, '#storyRead .stEnd'), /6\s*멈춘 순간[\s\S]*웃음\s*가장 많이 느낀 마음 · 2번[\s\S]*나도 내 이야기 엮기[\s\S]*이 영상들 담기[\s\S]*처음부터/); assert.doesNotMatch(await text(g, '#storyRead'), /메모/);
+  assert.equal(await g.locator('#storyRead .stBar i[data-cut]').count(), 4, '아래 막대도 장마다 갈라진다');
+
+  // 3) 메모도 함께 보낸 책: 받은 사람이 메모와 자주 쓴 말을 본다. 메모가 있는 쪽에는 메모만 나오고 그 순간의 한마디는 나오지 않는다.
+  //    누구의 이야기인지(나)도 함께 가서, 그 말로 시작하는 낱말(나비야)은 보낸 사람의 책에서처럼 세지 않는다
+  await p.keyboard.press('Escape'); await toSend(p); await ask(p, '메모도 함께').click(); const withMemo = await sentLink(p);
+  assert.deepEqual([sentBodies[1].moments.every((x) => x.memo === true), sentBodies[1].who, sentBodies[1].art], [true, '나', { cover: 2, photos: [] }]);
+  await open(withMemo); assert.deepEqual((await walk()).filter((x) => x.kind === 'one').slice(0, 2).map((x) => [x.meta, x.quote, x.word]), [['설렘 · 2026. 10. 1', 'CC 나비야 메모 0', '‘메모’ 1번째'], ['2026. 10. 2', 'CC 나비야 메모 1', '‘메모’ 2번째']]);
+  assert.equal((await server.storyRepo.find({ productId: 'lovetree', bookId: withMemo })).book.moments[0].note, '숨은 한마디', '한마디는 책에 실려 가지만, 메모가 있는 쪽에는 적지 않는다(위에서 첫 쪽에 적힌 글이 메모 하나뿐이다)');
+
+  // 4) 전의 요청(트리 번호 하나)으로 만든 책: 날짜와 느낌이 실리지 않으므로 전처럼 기간 · 장 없이 열리고, 고른 표지 순간이 부채의 맨 앞에 선다
+  const [status, old] = await p.evaluate(async (body) => { const r = await fetch('/api/v5/story-books', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }); return [r.status, (await r.json()).book]; }, { treeId: a, momentIds: ['story-CC-0000', 'story-CC-0001', 'story-CC-0002'], coverId: 'story-CC-0002' });
+  assert.deepEqual([status, old.title, old.moments.some((x) => 'at' in x || 'shape' in x || 'vertical' in x)], [201, '느낌 트리', false]);
+  await open(old.bookId);
+  assert.deepEqual([await text(g, '#storyRead h1'), await g.locator('#storyRead canvas').count(), await g.locator('.stFan img:not(.stFace)').count()], ['느낌 트리', 0, 3]);
+  assert.match(await g.locator('.stFan .stFront').getAttribute('src'), /CCaaaaaaaa2/); assert.match(await text(g, '#storyRead .stTitle p >> nth=0'), /^순간 3 · .+에 보냄$/);
+  assert.deepEqual((await walk()).map((x) => [x.kind, x.meta]), [['one', ''], ['one', ''], ['one', ''], ['end', '']], '날짜를 모르면 장을 나누지 않고 쪽에도 적지 않는다');
+
+  // 5) 날짜와 표지가 생기기 전의 옛 사본, 그리고 날짜를 모르는 순간이 섞인 사본
+  const plainOld = await fakeBook(server, 21, 'subject-a', { title: '옛 책', cover: 'm2', moments: [{ id: 'm1', videoId: VIDEO, start: 1, end: 9, title: '첫 영상', links: [] }, { id: 'm2', videoId: VIDEO, start: 2, end: 9, title: '둘째 영상', links: [], note: '고른 말' }] });
+  await open(plainOld); assert.deepEqual([await text(g, '#storyRead h1'), await g.locator('#storyRead canvas').count(), await g.locator('.stFan .stFront').count()], ['옛 책', 0, 1]);
+  assert.deepEqual((await walk()).map((x) => [x.kind, x.meta, x.quote, x.part]), [['one', '', '첫 영상', ''], ['one', '', '고른 말', ''], ['end', '', '', '']]); assert.doesNotMatch(await text(g, '#storyRead'), /\d{4}\. \d|처음 멈춘 날/);
+  const mixed = await fakeBook(server, 22, 'subject-a', { title: '섞인 책', art: { cover: 1, photos: ['m2'] }, moments: [1, 2, 3, 4].map((n) => ({ id: 'm' + n, videoId: VIDEO, start: n, end: 9, title: '영상 ' + n, links: [], ...(n < 4 ? { at: AT + n * DAY, shape: '멋짐' } : {}) })) });
+  await open(mixed); assert.equal(await g.locator('#storyRead canvas').count(), 0); assert.equal(await text(g, '#storyRead .stTitle p >> nth=0'), '2026. 10. 2 ~ 2026. 10. 4', '아는 날짜만으로 기간을 적는다');
+  assert.deepEqual((await walk()).map((x) => [x.kind, x.meta]), [['one', '멋짐 · 2026. 10. 2'], ['one', '멋짐 · 2026. 10. 3'], ['one', '멋짐 · 2026. 10. 4'], ['one', ''], ['end', '']], '날짜를 모르는 순간이 섞이면 장을 나누지 않고, 없는 날짜를 지어내지 않는다');
+
+  // 6) 표지 사진은 유튜브 순간만 고를 수 있다(틱톡 순간을 실으면 서버가 책 전체를 거절한다). 사진 줄에 틱톡 순간은 없고, 고른 자리는 책 안의 차례 그대로 간다
+  const tik = { ...base, momentKey: 'story-TK-0001', id: 'TKtiktok001', kind: 'tiktok', platform: 'tiktok', videoId: TT(1), url: ttUrl(TT(1)), openUrl: ttUrl(TT(1)), site: 'TikTok', poster: '', media: {}, start: 3, hit: 4, end: 9, vertical: true, note: '', memo: '', videoTitle: '틱톡 순간', at: AT + 11 * DAY };
+  const c = await p.evaluate(async ({ moments }) => (await account.save({ name: '틱톡이 낀 트리', skin: 'mind', moments })).key, { moments: [{ ...base, momentKey: 'story-TK-0000', id: 'TKaaaaaaaa0', start: 1, hit: 2, end: 9, note: '', memo: '', videoTitle: '앞 영상', at: AT + 10 * DAY }, tik, { ...base, momentKey: 'story-TK-0002', id: 'TKaaaaaaaa2', start: 1, hit: 2, end: 9, note: '', memo: '', videoTitle: '뒤 영상', at: AT + 12 * DAY }] });
+  await openTree(dev, c); await weave(p); await toSend(p);
+  assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('#storyRead .stPhotos button')].map((x) => x.dataset.i)), ['0', '2'], '틱톡 순간은 사진으로 고를 수 없다');
+  await read(p, '.stPhotos button').nth(1).click(); await read(p, '.stAsk .stGo').click(); const tikBook = (await server.storyRepo.find({ productId: 'lovetree', bookId: await sentLink(p) })).book;
+  assert.deepEqual([sentBodies.at(-1).moments.map((x) => x.momentId), sentBodies.at(-1).art], [['story-TK-0000', 'story-TK-0001', 'story-TK-0002'], { cover: 2, photos: [2] }]);
+  assert.deepEqual([tikBook.moments.map((x) => [x.id, !!x.videoId, !!x.tiktok]), tikBook.art, tikBook.cover], [[['m1', true, false], ['m2', false, true], ['m3', true, false]], { cover: 2, photos: ['m3'] }, 'm3']);
   assert.deepEqual([...dev.errors, ...guest.errors], []);
 });

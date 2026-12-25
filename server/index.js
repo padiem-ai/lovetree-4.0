@@ -180,7 +180,7 @@ const openRepo = openWorkspaceRepo(repo, v5TreeExtrasRepo);
 // #3135: 공개로 나가는 트리 한 벌. 기록이나 메모가 바뀐 사람만 다시 읽고, 볼 수 있는지는 쓰는 쪽이 매번 확인한다.
 const openTrees = createOpenTrees({ workspaceRepo: openRepo, productId: LOVETREE_PRODUCT_ID });
 const rateLimitStore = createRateLimitRepo(pool, { productId: LOVETREE_PRODUCT_ID });
-const rateLimiter = createRateLimiter({ store: rateLimitStore });
+const rateLimiter = createRateLimiter({ store: rateLimitStore, secret: LOVETREE_PROXY_SECRET });
 // #1813 새 트리는 나만 보기: 공유 행과 공개 행이 있어야 트리가 보인다. 저장 성공 뒤 같은 훅에서 공유 행의 순간 수만 맞춘다(자동 공유 행은 만들지 않는다).
 // moment_count 를 동기화하고, 둘러보기 SQL 은 moment_count>=최소 순간 수(DISCOVER_MIN_MOMENTS)로 거른다.
 // 비공개는 누구나 무료로 바꿀 수 있다 — 본인 트리만 바꿀 수 있다(#830).

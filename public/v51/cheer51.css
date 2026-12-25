@@ -1,0 +1,5 @@
+/* #3213: 넓은 화면(폭 761px 이상, 높이 551px 이상)의 축하 화면. 확정 디자인 v7.12 social.css 의 #cheerFx · #cheerTip 그대로다(index.html 이 넓은 화면에서만 읽는다). */
+#cheerFx{position:absolute;top:clamp(16px,3dvh,34px);left:clamp(16px,3dvh,34px);width:56px;height:56px;z-index:2;display:grid;place-items:center;padding:0;border:0;border-radius:50%;background:var(--surface,#8882);color:var(--ink);cursor:pointer}
+#cheerFx .icon{width:25px;height:25px}
+#cheerTip{margin:-4px 0 0;font-size:15px;color:var(--soft);opacity:0;transition:opacity .5s}#cheer.ready #cheerTip{opacity:1}
+@media(prefers-reduced-motion:reduce){#cheerTip{transition:none}}

@@ -1,0 +1,6 @@
+/* 한 그루, 여러 모습의 칸 안(폭 761px 이상). 640×480 으로 그린 모양을 바깥 칸이 줄인다. 값은 gallery51.css 의 .shrink 규칙과 같다. */
+*{box-sizing:border-box}.shrink{position:relative;display:block;width:640px;height:480px}.shrink>div{height:100%}
+.shrink .shape{height:100%}.shrink .canvas{border-radius:0!important;height:100%!important;min-height:0!important;max-height:none!important;pointer-events:none}
+.shrink :is(.bar,.zoom,.variant,.flip,.tear,.turn,.turns,.bud,.tools,.growTop,.sb-back,.hot-zone,.shelfFoot,.mapLine,.reads,.calSwap,.setLove){display:none!important}
+.shrink .love .canvas{scale:1.24;translate:0 -3%}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}:is(.bloom,.vine) .field .br{stroke-dashoffset:0!important}}

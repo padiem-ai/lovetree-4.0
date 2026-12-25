@@ -1,0 +1,13 @@
+/* 전체 보기의 위 줄(확정 디자인 v7.12): 이름, 오른쪽에 [꾸미기] · [모양 바꾸기] · [✕], 그 아래 게이지 한 줄. 폭 761px 이상에서만 읽는다(#3213 의 41-2).
+   보이는 크기는 디자인 그대로 두고, 누름 칸만 보이지 않게(::after) 44px 로 넓힌다. 게이지는 treewide.js 의 것을 그대로 쓴다. */
+#treePage.bigStage #seeTop{flex-wrap:nowrap;justify-content:flex-end;gap:10px;min-height:46px;margin-bottom:9px}
+#treePage.bigStage #seeTop .line{position:relative;flex:none;height:36px;min-width:0;min-height:0;padding:0 13px;font-size:14px}#treePage.bigStage #seeTop .line::after{content:"";position:absolute;inset:-5px -1px}
+#treePage.bigStage #seeTop #seeBig.shutX{min-width:40px;font-size:17px}#treePage.bigStage #seeTop #seeBig.shutX::after{inset:-5px -3px}
+#treePage.bigStage #seeTop .line:not([aria-pressed=true]){border-color:var(--line)}#treePage.bigStage #seeTop .line:not([aria-pressed=true],:hover){background:var(--surface)}
+/* 디자인의 전체 보기에는 [순간 6 / 30]과 [순서]가 없다. [순서]는 보통 화면에 그대로 있다 */
+#treePage.bigStage #seeTop :is(#seeCount,#seeOrder){display:none}
+#treePage.bigStage #treeTop{top:17px}
+#treePage.bigStage:not(.scened) #seeRow:has(>:not([hidden])){display:flex;margin:-4px 0 7px}
+/* 게이지는 보이기만 한다: 디자인처럼 눌러도 아무것도 열리지 않는다(treewide.js) */
+#treePage.bigStage #seeGauge{cursor:default;opacity:1}#treePage.bigStage #seeGauge #gaugeText{text-decoration:none}
+@media(max-width:1130px){#treePage.bigStage #seeTop{gap:4px}#treePage.bigStage #seeTop .line{padding-inline:9px}}

@@ -42,14 +42,30 @@ const size = (m) => room(m, innerWidth, innerHeight, skin === 'spring');
 
 // ---------- 바탕 ----------
 const NS = 'http://www.w3.org/2000/svg', line = (d, stroke, width, dash) => { const p = document.createElementNS(NS, 'path'); p.setAttribute('d', d); p.setAttribute('stroke', stroke); p.setAttribute('stroke-width', width); if (dash) p.setAttribute('stroke-dasharray', dash); return p; };
+const frameOf = (g) => g.k === 'open' ? 0 : g.k === 'end' ? 47 : ((g.i + 1) / (S.items.length + 1)) * 47;
 const BG = {
   night: {
-    on() { const c = el('canvas', 'mvFlower'); bg.append(c); S.f = 0; S.fr ??= Array.from({ length: 48 }, (_, i) => { const im = new Image(); im.src = A + 'bloom' + String(i).padStart(2, '0') + '.webp'; return im; }); this.c = c; },
-    to(v, ms) { const a = S.f, b = v * 47, t0 = performance.now(), mark = ++S.ft, step = () => { if (!S || mark !== S.ft || !this.c.isConnected) return; const k = calm() || !ms ? 1 : Math.min(1, (performance.now() - t0) / ms), e = k < 0.5 ? 2 * k * k : 1 - (2 - 2 * k) ** 2 / 2; S.f = a + (b - a) * e; this.draw(); if (k < 1) requestAnimationFrame(step); else if (!S.fr[Math.round(b)].complete) setTimeout(step, 200); }; step(); },
+    on() { const c = el('canvas', 'mvFlower'); bg.append(c); S.f = 0; S.fr ??= new Map(); this.c = c; },
+    load(a, b) {
+      S.fr ??= new Map(); const lo = Math.max(0, Math.floor(a)), hi = Math.min(47, Math.ceil(b)), wait = [];
+      for (let n = lo; n <= hi; n++) if (!S.fr.has(n)) { const im = new Image(); im.src = A + 'bloom' + String(n).padStart(2, '0') + '.webp'; S.fr.set(n, im); }
+      for (let n = lo; n <= hi; n++) { const im = S.fr.get(n); if (!im.complete) wait.push(new Promise((r) => { const done = () => r(); im.addEventListener('load', done, { once: true }); im.addEventListener('error', done, { once: true }); })); }
+      return Promise.all(wait);
+    },
+    to(v, ms) {
+      const a = S.f, b = v * 47, t0 = performance.now(), mark = ++S.ft, lo = Math.min(a, b), hi = Math.max(a, b);
+      const watch = () => {
+        if (!S || mark !== S.ft || !this.c.isConnected) return;
+        const at = Math.floor(b), need = new Set([at, b - at > 0.02 ? at + 1 : at]);
+        for (const n of need) { const im = S.fr?.get(n); if (im && !im.complete) im.addEventListener('load', () => { if (!S || mark !== S.ft || !this.c.isConnected) return; this.draw(); }, { once: true }); }
+      };
+      const step = () => { if (!S || mark !== S.ft || !this.c.isConnected) return; const k = calm() || !ms ? 1 : Math.min(1, (performance.now() - t0) / ms), e = k < 0.5 ? 2 * k * k : 1 - (2 - 2 * k) ** 2 / 2; S.f = a + (b - a) * e; this.draw(); if (k < 1) requestAnimationFrame(step); else watch(); };
+      void this.load(lo, hi); step();
+    },
     draw() {
       const c = this.c, g = c.getContext('2d'), r = Math.min(2, devicePixelRatio || 1), W = innerWidth, H = innerHeight; if (c.width !== Math.round(W * r) || c.height !== Math.round(H * r)) { c.width = Math.round(W * r); c.height = Math.round(H * r); } g.setTransform(r, 0, 0, r, 0, 0);
       const w = Math.max(W, Math.min(H * 16 / 9, W * 1.7)), h = w * 9 / 16, x = (W - w) / 2, y = H - h + (H > h ? 0 : (h - H) * 0.35), i = Math.floor(S.f), k = S.f - i, end = g.createLinearGradient(0, y + h * 0.84, 0, y + h * 0.93); end.addColorStop(0, '#03020800'); end.addColorStop(1, '#030208');
-      const put = (n, o) => { const im = S.fr[n]; if (!im?.complete || !im.naturalWidth) return; g.globalAlpha = o; g.drawImage(im, x, y, w, h); }; g.fillStyle = '#030208'; g.fillRect(0, 0, W, H); put(i, 1); if (k > 0.02) put(i + 1, k); g.globalAlpha = 1; g.fillStyle = end; g.fillRect(0, y + h * 0.84, W, h * 0.16 + 2);
+      const put = (n, o) => { let im = S.fr?.get(n); if (!im?.complete || !im.naturalWidth) { im = null; for (let d = 1; d < 48 && !im; d++) for (const q of [n - d, n + d]) { const c = S.fr?.get(q); if (c?.complete && c.naturalWidth) { im = c; break; } } } if (!im?.complete || !im.naturalWidth) return; g.globalAlpha = o; g.drawImage(im, x, y, w, h); }; g.fillStyle = '#030208'; g.fillRect(0, 0, W, H); put(i, 1); if (k > 0.02) put(i + 1, k); g.globalAlpha = 1; g.fillStyle = end; g.fillRect(0, y + h * 0.84, W, h * 0.16 + 2);
     }
   },
   tape: {
@@ -108,7 +124,7 @@ const VIEW = {
 export function go(i, quick) {
   if (!S) return; clearTimeout(timer); player?.drop(); at = Math.max(0, Math.min(S.list.length - 1, i)); const g = S.list[at], v = el('div', 'mvPage mv-' + g.k), had = page.contains(document.activeElement);
   page.replaceChildren(v); box.dataset.k = g.k; bar.style.setProperty('--in', 0); [...bar.children].forEach((b, k) => { b.className = g.k === 'open' ? '' : g.k === 'end' || k < g.i ? 'was' : k === g.i && g.k === 'shot' ? 'now' : ''; if (g.k === 'shot' && k === g.i) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); });
-  const focus = VIEW[g.k](v, g); scene(g, quick); if (focus) focus.focus({ preventScroll: true }); else if (had) box.focus({ preventScroll: true });
+  const focus = VIEW[g.k](v, g); scene(g, quick); if (skin === 'night' && g.k !== 'open' && S.list[at + 1]) { const a = frameOf(g), b = frameOf(S.list[at + 1]); void BG.night.load(Math.min(a, b), Math.max(a, b)); } if (focus) focus.focus({ preventScroll: true }); else if (had) box.focus({ preventScroll: true });
 }
 
 // 지워진 영상은 뺀다(그림이 없는 것으로 안다). 같은 때의 다른 순간이 있으면 그것으로 바꾼다.
@@ -129,9 +145,10 @@ export async function open(id = '', n = 8) {
   skin = SKINS.includes(readLocal('movieSkin')) ? readLocal('movieSkin') : 'night';
   const top = el('header'), h = el('b', '', S.title); h.id = 'mvTitle'; mute = button('mvBtn', '', () => { if (quiet()) Volume.set(loudest); else { loudest = Volume.now; Volume.set(0); } tone(); }); top.append(h, mute, button('mvBtn mvX', '✕', close, T('close'))); tone();
   bg = el('div', 'mvBg'); page = el('div', 'mvBody'); bar = el('footer'); bar.append(...kept.map((x, i) => { const b = button('', '', () => go(1 + i * 2), T('mv_nth', { n: i + 1 })); b.append(el('i')); return b; }));
+  if (skin === 'night') { S.fr ??= new Map(); await BG.night.load(0, 0); if (mark !== turn || box.open) return false; }
   box.replaceChildren(bg, page, top, bar, el('small', 'mvBy', T('mv_ai'))); box.tabIndex = -1; LT.quiet?.(); box.showModal(); dress(); go(0, true); return true;
 }
-function rest() { clearTimeout(timer); ++turn; S = null; player?.drop(); makePlayer.cool(); box.replaceChildren(); bg = page = bar = mute = null; }
+function rest() { clearTimeout(timer); ++turn; if (S?.fr) { for (const im of S.fr.values()) if (!im.complete) im.src = 'data:,'; S.fr.clear(); } S = null; player?.drop(); makePlayer.cool(); box.replaceChildren(); bg = page = bar = mute = null; }
 export function close() { if (box.open) box.close(); rest(); }
 box.addEventListener('close', () => { if (!box.open && S) rest(); }); addEventListener('popstate', () => { if (box.open) close(); });
 box.addEventListener('keydown', (e) => { if (!S || e.altKey || e.ctrlKey || e.metaKey) return; if (e.key === 'ArrowRight') next(); else if (e.key === 'ArrowLeft') go(at - (S.list[at].k === 'shot' ? 3 : 2)); else return; e.preventDefault(); e.stopPropagation(); });

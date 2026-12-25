@@ -5,7 +5,9 @@
 //   api: {pick(순번), order(번호들)|null, cut(순번)|null, full(참/거짓)}
 const Detail=(()=>{
  // #3063 M4a-2: 감정 다섯 가지는 /v51/feel.js 의 것(/v5/ 전역 mood · theme 은 감정 셋이라 쓰지 않는다).
- const {mood,feelName,theme}=Feel51;
+ const {mood,feelName,theme,glyphs,tints}=Feel51;
+ // 폭 761px 이상은 확정 디자인 v7.12: 연 직후에는 카드만 보이고 순간을 누르면 가운데 큰 창에서 튼다. 번호 · 느낌 점 · 삭제 · 떼기가 있다. 휴대폰은 전과 같다.
+ const roomy=matchMedia('(min-width:761px) and (min-height:551px)'),wideMap=()=>roomy.matches;
  const map=$('mapAll'),NS='http://www.w3.org/2000/svg',KINDS=[['ring',T('mapRound')],['bundle',T('mapByFeel')],['story',T('mapInOrder')]];
  // 8차(101번 3): 아래 세 단추는 아이콘 + 두세 글자(둥글게 · 감정별 · 차례로). 고른 것은 그 트리 리모네 친구의 색.
  const KICON={ring:'<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.2"/>',bundle:'<path d="M12 20V11M12 11 6 5M12 11l6-6M12 15l-5-3M12 15l5-3"/>',story:'<rect x="3" y="8" width="5" height="8" rx="1.5"/><rect x="10" y="8" width="5" height="8" rx="1.5"/><path d="M18 9l3 3-3 3"/>'},PAL={laugh:'#ffdbad',rewind:'#cedffd',sleep:'#e3dbff',glasses:'#ddefa1',phones:'#bfece7',wave:'#ffeb97',heart:'#ffd4d7'};      // limone/friends.js 의 친구 색(hex) 그대로
@@ -43,12 +45,25 @@ const Detail=(()=>{
  function card(m,i,at){
    const key=m.momentKey;let c=cards.get(key);
    if(!c){c=LT.el('article','dc');c.innerHTML='<div class="pic"><img alt=""><img class="fl" alt=""><img class="fl" alt=""><div class="seatIn"></div></div><div class="wd"><b></b><small></small></div><div class="dn"></div>';LT.pic(c.querySelector('img'),m,true);cards.set(key,c);canvas.append(c);c.onclick=e=>{if(!e.target.closest('button,.dn'))now.api.pick(+c.dataset.pick)};c.tabIndex=0;c.setAttribute('role','group');c.onkeydown=e=>{if(e.target===c&&(e.key==='Enter'||e.key===' ')){e.preventDefault();now.api.pick(+c.dataset.pick)}}}
-   c.dataset.pick=i;c.classList.toggle('on',i===at);c.classList.toggle('tall',!!m.vertical);c.setAttribute('aria-current',i===at);c.ariaLabel=name(m,i);c.style.setProperty('--mc',theme(m));c.querySelector('.wd b').textContent=name(m,i);
-   const s=c.querySelector('.wd small');s.replaceChildren(LT.el('span','',LT.time(m)||T('whole')),dot(m));if(now.api.cut&&now.t.moments.length>1){const x=LT.button('dx','×',()=>now.api.cut(+c.dataset.pick),T('deleteThisMoment'));s.append(x)}
+   c.dataset.pick=i;c.classList.toggle('on',i===at);c.classList.toggle('tall',!!m.vertical);c.setAttribute('aria-current',i===at);c.ariaLabel=name(m,i);c.style.setProperty('--mc',theme(m));{const b=c.querySelector('.wd b');b.textContent=b.title=name(m,i)}
+   const s=c.querySelector('.wd small');s.replaceChildren(...(now.api.feel&&mood(m)>4?[dots(m)]:[LT.el('span','',LT.time(m)||T('whole')),dot(m)]));if(now.api.cut&&now.t.moments.length>1){const x=LT.button('dx','×',()=>now.api.cut(+c.dataset.pick),T('deleteThisMoment'));s.append(x)}
    // 쪽지: 한 줄로 접혀 있다가 [펴기] 로 펴진다. 글을 누르면 고쳐 쓰고, 끌거나 [떼기] 를 누르면 서랍으로 간다.
    const n=c.querySelector('.dn'),can=now.api.memo;n.hidden=!m.memo;n.classList.toggle('open',wide.has(key));
-   if(m.memo){const p=LT.el('p','',m.memo),b=LT.button('nb',wide.has(key)?T('fold'):T('unfold'),()=>{wide.has(key)?wide.delete(key):wide.add(key);draw()});n.replaceChildren(p,b);if(can&&Memo.tear){n.insertBefore(LT.button('nb',T('tearOff'),()=>Memo.tear(key)),b);p.onpointerdown=e=>Memo.grab(e,{from:key,text:m.memo,node:n})}}
+   if(m.memo){const p=LT.el('p','',m.memo),b=LT.button('nb',wide.has(key)?T('fold'):T('unfold'),()=>{wide.has(key)?wide.delete(key):wide.add(key);draw()});n.replaceChildren(p,b);if(can){n.insertBefore(LT.button('nb',T('tearOff'),()=>void tear(key)),b);p.onpointerdown=e=>Memo.grab(e,{from:key,text:m.memo,node:n})}}
    return c
+ }
+ // 아직 느낌이 없는 순간: 카드에서 바로 색 점을 누른다
+ function dots(m){const w=LT.el('span','feelDots');w.append(...[0,1,2,3,4].map(k=>{const b=LT.button('','',()=>now.api.feel(m.momentKey,glyphs[k]),feelName(k));b.title=feelName(k);b.style.setProperty('--c',tints[k]);b.append(LT.el('i',''));return b}));return w}
+ // 메모를 통째로 떼어 서랍에 넣는다. 되돌리면 초 표시까지 그대로 돌아온다
+ async function tear(key){
+   const t=TreePage.tree,find=x=>x.moments.find(m=>m.momentKey===key),m=t&&find(t);if(!m?.memo)return;
+   const id=newKey(),memo=m.memo,ticks=(m.ticks||[]).map(x=>({...x}));
+   if(!await TreePage.change(k=>account.detach(k,key,id),d=>{(d.loose??=[]).unshift({memoKey:id,text:memo,from:key});const x=find(d);x.memo='';x.ticks=[]}))return;
+   await TreePage.refresh();
+   LT.toast(T('noteOff'),[T('undo'),async()=>{
+     if(TreePage.tree?.key!==t.key||!await TreePage.change(k=>account.attach(k,id,key),d=>{d.loose=d.loose.filter(x=>x.memoKey!==id);const x=find(d);x.memo=memo;x.ticks=ticks}))return;
+     await TreePage.refresh();const back=find(TreePage.tree);if(ticks.length&&back)await Memo.put(TreePage.tree,back,memo,ticks);TreePage.repaint()
+   }])
  }
  function draw(fresh=false){
    if(!open||!now)return;const {t,at}=now,from=grove(at),ms=t.moments.slice(from,from+30),keys=new Set(ms.map(m=>m.momentKey)),W=stage.clientWidth,H=stage.clientHeight,phone=W<760;if(W<60)return;
@@ -57,24 +72,26 @@ const Detail=(()=>{
    go.hidden=kind!=='story';go.querySelector('.mapPrev').disabled=go.querySelector('.mapNext').disabled=t.moments.length<2;map.dataset.kind=kind;map.style.setProperty('--pal',PAL[t.characterId]||'#ffeb97');map.classList.toggle('phone',phone);
    for(const [k,c] of cards)if(!keys.has(k)){c.remove();cards.delete(k)}ms.forEach((m,i)=>card(m,from+i,at));
    whys.forEach(w=>w.remove());whys.clear();if(kind==='ring')ms.forEach(m=>{const text=whyOf(t,m);if(text){const w=LT.el('span','why',text);w.style.setProperty('--mc',theme(m));canvas.append(w);whys.set(m.momentKey,w)}});
-   const rows=ms.map((m,i)=>({id:m.momentKey,note:m.memo||'',mood:feel(m),color:theme(m),tall:!!m.vertical,parent:before(t,from+i)})),play=t.moments[at].momentKey;
+   const line=wideMap()?now.api.route?.()||[]:[],tied=!line.length||!!t.looks?.links?.length,row=ms.map((m,i)=>({m,i:from+i})).sort((a,b)=>line.indexOf(a.i)-line.indexOf(b.i)),rows=row.map(({m,i},n)=>({id:m.momentKey,note:m.memo||'',mood:feel(m),color:theme(m),tall:!!m.vertical,parent:tied?before(t,i):n?row[n-1].m.momentKey:''})),play=t.moments[at].momentKey;number();
    if(fresh)canvas.classList.add('instant');cards.forEach(c=>{c.hidden=false;if(phone&&kind!=='story')c.style.height=''});
-   side.hidden=kind==='story';if(kind!=='story'){      // #3063 M4a-2: 지도 옆 작은 칸에서 지금 순간이 소리 없이 돈다(이어 보기는 가운데 큰 카드 안에서)
+   side.hidden=kind==='story'||wideMap();if(kind!=='story'){      // #3063 M4a-2: 지도 옆 작은 칸에서 지금 순간이 소리 없이 돈다(이어 보기는 가운데 큰 카드 안에서)
     const m=t.moments[at];sideName.textContent=name(m,at);sideNo.textContent=(at+1)+' / '+t.moments.length;side.querySelector('.mapSidePrev').disabled=side.querySelector('.mapSideNext').disabled=t.moments.length<2;side.classList.toggle('tall',!!m.vertical)}
-   L=DeepMap.lay(rows,{kind,W,H,playing:kind==='story'?play:null,cards,whys,opened:wide,fold:folds[t.key],zoom:1,phone:phone&&kind!=='story',key:t.key||'-'});hint.hidden=true;      // #3063 M4a-2: 감정별 안내 문구와 동작은 고치는 중(B)이라 숨긴다
+   L=DeepMap.lay(rows,{kind,W,H,playing:kind==='story'?play:null,cards,whys,opened:wide,fold:folds[t.key],zoom:1,phone:phone&&kind!=='story',spread:wideMap(),key:t.key||'-'});hint.hidden=!(wideMap()&&kind==='bundle'&&t.moments.every(m=>mood(m)>4));hint.textContent=hint.hidden?'':T('mapNoFeel');      // #3063 M4a-2: 감정별 안내 문구와 동작은 고치는 중(B)이라 숨긴다
    cards.forEach((c,k)=>{const r=L.rects.get(k);c.hidden=!r;if(!r)return;c.style.width=r.w+'px';c.style.height=L.mobile?'':r.h+'px';c.style.transform='translate('+r.x.toFixed(1)+'px,'+r.y.toFixed(1)+'px)'});
    whys.forEach((w,k)=>{const b=L.bubbles.get(k);w.hidden=!b;if(b)w.style.transform='translate('+b.x+'px,'+b.y+'px)'});
    const rem=16,colorOf=k=>theme(ms.find(m=>m.momentKey===k.id)||ms.find(m=>feel(m)===k.key)||ms[0]);
    svg.setAttribute('width',L.W);svg.setAttribute('height',L.H);svg.innerHTML=L.links.map(k=>k.kind==='seq'?'<path class="seq" d="'+k.d+'" style="--mc:'+k.color+'"/>':'<path class="twig" d="'+DeepMap.twigShape(k.d,(k.w0||.28)*rem,k.w1!=null?k.w1*rem:2)+'" style="--mc:'+(k.color||colorOf(k))+'"/>').join('');
    heart.hidden=!L.heart;if(L.heart){const h=L.heart;heart.style.cssText='width:'+h.r*2+'px;height:'+h.r*2+'px;transform:translate('+(h.cx-h.r)+'px,'+(h.cy-h.r)+'px)';heart.querySelector('.hn').textContent=t.name;heart.querySelector('.hc').textContent=LT.count(t.moments.length);heart.querySelector('.rp').style.strokeDasharray=Math.min(100,(t.moments.length%30||30)/.3)+' 100'}
    pills.forEach(p=>p.remove());pills.clear();
-   L.pills?.forEach((p,k)=>{if(!k&&!p.name)return;const b=LT.button('mapPill','',()=>{const s=new Set(folds[t.key]||DeepMap.folded(t.key||'-'));s.has(k)?s.delete(k):s.add(k);folds[t.key]=[...s];draw();Reach.put(pills.get(k))});b.append(LT.el('b','',p.name),LT.el('span','',p.count),LT.el('i','',p.folded?'+':'−'));b.style.cssText='width:'+p.w+'px;height:'+p.h+'px;transform:translate('+p.x+'px,'+p.y+'px);--mc:'+theme(ms.find(m=>feel(m)===k)||ms[0]);b.setAttribute('aria-expanded',!p.folded);canvas.append(b);pills.set(k,b)});
+   L.pills?.forEach((p,k)=>{if(!k&&wideMap())p.name=T('mapUnpicked');if(!k&&!p.name)return;const b=LT.button('mapPill'+(k?'':' none'),'',()=>{const s=new Set(folds[t.key]||DeepMap.folded(t.key||'-'));s.has(k)?s.delete(k):s.add(k);folds[t.key]=[...s];draw();Reach.put(pills.get(k))});b.append(LT.el('b','',p.name),LT.el('span','',p.count),LT.el('i','',p.folded?'+':'−'));b.style.cssText='width:'+p.w+'px;height:'+p.h+'px;transform:translate('+p.x+'px,'+p.y+'px);--mc:'+theme(ms.find(m=>feel(m)===k)||ms[0]);b.setAttribute('aria-expanded',!p.folded);canvas.append(b);pills.set(k,b)});
    scale();if(fresh||shown!==at){shown=at;reveal(play,fresh)}if(fresh)requestAnimationFrame(()=>canvas.classList.remove('instant'))
  }
  const folds={};
  // 재생 중인 카드의 재생기가 356×200 보다 작아지게는 줄이지 않는다.
  const least=()=>.3;      // 7차(5-1): 재생은 옆 칸에서 하므로 지도 카드 크기로 줄임 한도를 두지 않는다
  const whole=()=>Math.min(1,stage.clientWidth/L.W,stage.clientHeight/L.H);
+ // 카드마다 보는 순서 번호(넓은 화면)
+ function number(){const s=wideMap()&&now?.api.route?.()||[];for(const c of cards.values()){let n=c.querySelector('.mapNo');if(!n){n=LT.el('u','mapNo');c.append(n)}const p=s.indexOf(+c.dataset.pick);n.hidden=p<0;n.textContent=p+1;n.classList.toggle('one',p===0)}}
  function scale(){if(L.mobile||kind==='story')z=1;else if(fitted)z=Math.max(least(),whole());z=clamp(z,Math.max(.3,Math.min(least(),1)),2);zoomer.style.width=Math.max(L.W*z,0)+'px';zoomer.style.height=L.H*z+'px';canvas.style.cssText='width:'+L.W+'px;height:'+L.H+'px;scale:'+z;pct.textContent=Math.round(z*100)+'%'}
  function zoom(v){if(!L)return;const cx=(stage.scrollLeft+stage.clientWidth/2)/z,cy=(stage.scrollTop+stage.clientHeight/2)/z;fitted=false;z=v;scale();stage.scrollTo(cx*z-stage.clientWidth/2,cy*z-stage.clientHeight/2)}
  function fit(){fitted=true;if(L){scale();stage.scrollTo(0,0)}}
@@ -96,6 +113,7 @@ const Detail=(()=>{
      const next=fl[c.step%2],old=fl[(c.step+1)%2];next.onload=()=>{if(next.naturalWidth>120){next.classList.add('show');old.classList.remove('show')}};const url='https://i.ytimg.com/vi/'+id+'/hq'+c.step+'.jpg';if(next.src===url)next.onload();else next.src=url}
  },430);
  function show(v){
+   if(v&&!wideMap()&&history.state?.big)v=false;      // 폭 761px 이상에서 [전체 보기]로 연 지도는 기록에 전체 보기(big)로도 남는다. 폭 760px 이하에서는 전처럼 모양의 전체 보기다
    if(open===v)return;open=v;map.hidden=!v;shown=-1;
    // 떼어 둔 쪽지 서랍은 지도 위에서도 쓴다.
    (v?foot:$('seeMore')).append($('memoTray'));
@@ -104,10 +122,11 @@ const Detail=(()=>{
    if(v){z=1;fitted=true;kinds.classList.toggle('hint',readLocal('how.mapKinds')!=='1')}else cards.forEach((c,k)=>{c.remove();cards.delete(k)})
  }
  return {
-   get open(){return open},show,
+   get open(){return open},get wide(){return wideMap()},show,
    // #3063 M4a-2: 재생기가 앉을 자리 — 둥글게 · 감정별은 지도 옆 작은 칸, 차례로는 가운데 큰 카드 안. 카드를 누르면 가운데 큰 창(소리 켬).
-   slot(){if(!open||!now)return null;if(kind==='story')return cards.get(now.t.moments[now.at]?.momentKey)?.querySelector('.seatIn')||null;return side.hidden?null:sideSlot},
-     draw(t,at,api){now={t,at,api};if(open)draw(!L||shown<0)},
+   slot(){if(!open||!now||wideMap())return null;if(kind==='story')return cards.get(now.t.moments[now.at]?.momentKey)?.querySelector('.seatIn')||null;return side.hidden?null:sideSlot},
+     // 폭이 바뀌어 다시 그릴 때: [전체 보기]로 연 지도(기록에 big 과 map 이 함께 있다)는 좁아지면 거두고 다시 넓어지면 편다
+     draw(t,at,api){now={t,at,api};{const whole=!!history.state?.big&&!!history.state.map;if(open&&whole&&!wideMap())show(false);else if(!open&&whole&&api.whole&&wideMap())show(true)}if(open)draw(!L||shown<0)},
    drop(){show(false);now=null;L=null}
  }
 })();

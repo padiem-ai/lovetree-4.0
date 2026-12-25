@@ -2,6 +2,7 @@ import {icon,esc,photo} from '/v5/limone/views/kit.js';
 import {lemon} from '../pals51.js';
 // #3063 M4a-2: 디자인 v6.17 의 보기 공통(나무 loveDraw · 끌어 바꾸기 swap · dragOrder). 접근성 이름은 /v5/ 처럼 esc() 로 감싼다.
 import {grown,marks} from './mind.js';
+export const wide=()=>matchMedia('(min-width:761px) and (min-height:551px)').matches;      // 디자인 v7.12 와 맞추는 컴퓨터 화면. 폭 760px 이하와 눕힌 휴대폰(높이 550px 이하)은 앞의 모습 그대로다
 export function mount(host,tree,options,kind,html,init=()=>{}){
  const {selected=0,onPick,onAdd,mode='small'}=options;
  const items=tree.items,n=items.length,start=options.from??Math.floor(selected/30)*30,rows=items.slice(start,start+30);

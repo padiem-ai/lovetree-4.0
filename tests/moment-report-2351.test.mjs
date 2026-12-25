@@ -405,3 +405,53 @@ test('#3135 댓글 가림 제약이 옛 상태여도 신고는 성공하고 안 
   assert.equal((await d.communityRepo.listViewerHides({ productId: PRODUCT, subjectId: 'bob' })).filter((row) => row.kind === 'comment').length, 0, '제약이 거절하면 안 보기 기록은 생기지 않는다');
   assert.equal((await moments.comments(d.share.shareId, momentId, 'bob')).some((row) => row.id === comment.id), true, '서버 댓글 목록에는 남아 화면이 이 탭에서만 가릴 수 있다');
 });
+
+test('메모리: 순간·댓글 신고 되돌리기는 직접 보이기와 같게 풀고, 삭제·제재·탈퇴 대기는 되살리지 않으며, 운영자만 처리 기록을 남긴다', async () => {
+  const d = await setup();
+  const moment = d.tree.moments[1];
+  const momentReport = await d.community.reportMoment('bob', d.share.shareId, moment.id, '순간 신고', 'key-undo-moment');
+  assert.equal((await d.community.moderate(adminPrincipal, momentReport.id, { status: 'resolved', visibility: 'hidden', reason: '가림' })).hidden, true);
+  assert.ok(!(await d.shares.read(d.share.shareId, {})).tree.moments.some((m) => m.id === moment.id));
+  await assert.rejects(() => d.community.moderate(principal('bob'), momentReport.id, { status: 'dismissed', visibility: 'visible', reason: '남의 처리' }), (error) => error.status === 403 && error.code === 'admin_forbidden');
+  assert.ok(!(await d.shares.read(d.share.shareId, {})).tree.moments.some((m) => m.id === moment.id));
+  assert.equal((await d.community.moderate(adminPrincipal, momentReport.id, { status: 'dismissed', visibility: 'visible', reason: '되돌림' })).hidden, false);
+  assert.ok((await d.shares.read(d.share.shareId, {})).tree.moments.some((m) => m.id === moment.id));
+  let audits = d.communityRepo.auditRows();
+  assert.ok(audits.some((row) => row.action === 'restore_moment' && row.targetId === moment.id && row.actorSubjectId === 'admin' && row.reason === '되돌림'));
+  assert.ok(audits.some((row) => row.action === 'dismissed' && row.reportId === momentReport.id && row.actorSubjectId === 'admin'));
+
+  const momentId = d.tree.moments[0].id;
+  const comment = await d.communityRepo.createMomentComment({ productId: PRODUCT, commentId: 'comment-undo-1', shareId: d.share.shareId, momentId, subjectId: 'carol', body: '되돌릴 댓글', clientKey: 'ck-undo-1', targetKind: 'moment' });
+  const commentReport = await d.communityRepo.createReport({ productId: PRODUCT, reportId: 'report-undo-c1', shareId: d.share.shareId, subjectId: 'bob', reason: '댓글 신고', clientKey: 'key-undo-comment-1', commentId: comment.id });
+  assert.equal((await d.community.moderate(adminPrincipal, commentReport.id, { status: 'resolved', visibility: 'hidden', reason: '가림' })).hidden, true);
+  const listed = async () => d.communityRepo.listMomentComments({ productId: PRODUCT, shareId: d.share.shareId, momentId, viewerSubjectId: 'dave' });
+  assert.equal((await listed()).some((row) => row.id === comment.id), false);
+  await assert.rejects(() => d.community.moderate(principal('bob'), commentReport.id, { status: 'dismissed', visibility: 'visible', reason: '남의 처리' }), (error) => error.status === 403 && error.code === 'admin_forbidden');
+  assert.equal((await listed()).some((row) => row.id === comment.id), false);
+  assert.equal((await d.community.moderate(adminPrincipal, commentReport.id, { status: 'dismissed', visibility: 'visible', reason: '댓글 되돌림' })).hidden, false);
+  assert.equal((await listed()).some((row) => row.id === comment.id), true);
+  audits = d.communityRepo.auditRows();
+  assert.ok(audits.some((row) => row.action === 'restore_comment' && row.targetId === comment.id && row.actorSubjectId === 'admin' && row.reason === '댓글 되돌림'));
+  assert.ok(audits.some((row) => row.action === 'dismissed' && row.reportId === commentReport.id && row.actorSubjectId === 'admin'));
+
+  const deleted = await d.communityRepo.createMomentComment({ productId: PRODUCT, commentId: 'comment-undo-2', shareId: d.share.shareId, momentId, subjectId: 'carol', body: '스스로 지운 댓글', clientKey: 'ck-undo-2', targetKind: 'moment' });
+  const deletedReport = await d.communityRepo.createReport({ productId: PRODUCT, reportId: 'report-undo-c2', shareId: d.share.shareId, subjectId: 'bob', reason: '댓글 신고', clientKey: 'key-undo-comment-2', commentId: deleted.id });
+  await d.communityRepo.deleteComment({ productId: PRODUCT, commentId: deleted.id, subjectId: 'carol' });
+  await d.community.moderate(adminPrincipal, deletedReport.id, { status: 'dismissed', visibility: 'visible', reason: '되돌림' });
+  assert.equal(d.communityRepo.inspect().comments.find((row) => row.id === deleted.id).status, 'deleted');
+  assert.equal((await listed()).some((row) => row.id === deleted.id), false);
+
+  const suspended = await d.communityRepo.createMomentComment({ productId: PRODUCT, commentId: 'comment-undo-3', shareId: d.share.shareId, momentId, subjectId: 'dave', body: '정지 회원 댓글', clientKey: 'ck-undo-3', targetKind: 'moment' });
+  const suspendedReport = await d.communityRepo.createReport({ productId: PRODUCT, reportId: 'report-undo-c3', shareId: d.share.shareId, subjectId: 'bob', reason: '댓글 신고', clientKey: 'key-undo-comment-3', commentId: suspended.id });
+  await d.community.moderate(adminPrincipal, suspendedReport.id, { status: 'resolved', visibility: 'hidden', reason: '가림' });
+  await d.communityRepo.applySanction({ productId: PRODUCT, subjectId: 'dave', kind: 'suspend', reason: '정지', endsAt: '2099-01-01T00:00:00.000Z', actorSubjectId: 'admin' });
+  await d.community.moderate(adminPrincipal, suspendedReport.id, { status: 'dismissed', visibility: 'visible', reason: '되돌림' });
+  assert.equal((await listed()).some((row) => row.id === suspended.id), false);
+
+  const pending = await d.communityRepo.createMomentComment({ productId: PRODUCT, commentId: 'comment-undo-4', shareId: d.share.shareId, momentId, subjectId: 'erin', body: '탈퇴 대기 댓글', clientKey: 'ck-undo-4', targetKind: 'moment' });
+  const pendingReport = await d.communityRepo.createReport({ productId: PRODUCT, reportId: 'report-undo-c4', shareId: d.share.shareId, subjectId: 'bob', reason: '댓글 신고', clientKey: 'key-undo-comment-4', commentId: pending.id });
+  await d.community.moderate(adminPrincipal, pendingReport.id, { status: 'resolved', visibility: 'hidden', reason: '가림' });
+  d.communityRepo.setPendingDeletion({ productId: PRODUCT, subjectId: 'erin', pending: true });
+  await d.community.moderate(adminPrincipal, pendingReport.id, { status: 'dismissed', visibility: 'visible', reason: '되돌림' });
+  assert.equal((await listed()).some((row) => row.id === pending.id), false);
+});

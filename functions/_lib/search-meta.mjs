@@ -102,31 +102,68 @@ async function fetchJson(fetcher, url, timeoutMs, extraHeaders = {}) {
 }
 
 // sitemap 에 나열할 공유의 조건은 이 함수 한 곳에서만 정한다(#541).
-// 지금: '둘러보기에 공개된 공유'(status active && discoverable)만 — 서버의
-// GET /api/community/shares(discover) 목록이 이미 이 조건으로 거른다.
-// #538(공유 기본 공개)이 머지되면 이 함수가 부르는 경로·조건만 여기서 바꾸면 된다.
-export const SITEMAP_MAX_ENTRIES = 200;
+// 지금: '둘러보기에 공개된 공유'만 — 서버의 두 길이 모두 둘러보기 목록(discover)의 손님 조건으로 거른다.
+// #3135: 공개 트리가 많아도 사이트맵에 다 들어가게 5,000 으로 올렸다.
+// 화면 쪽 함수가 한 번 실행될 때 바깥으로 부를 수 있는 횟수는 요금제에 따라 50번까지일 수 있어,
+// 번호와 고친 때만 한 번에 주는 새 길(GET /api/community/sitemap-shares)을 쓴다. 한 번 실행에 10번까지 부른다.
+// 새 길이 404 면(서버가 아직 옛 판일 때) 옛 길(GET /api/community/shares)로 돌아가되 두 길의 횟수를 합쳐 40번을 넘기지 않는다.
+// 둘째 쪽부터 실패하면 그때까지 받은 것으로 사이트맵을 내고(일부만 담김 → cache-control no-store),
+// 첫 쪽부터 실패하면 503 이다.
+export const SITEMAP_MAX_ENTRIES = 5000;
+export const SITEMAP_MAX_REQUESTS = 10;
+export const SITEMAP_FALLBACK_MAX_REQUESTS = 40;
+const SITEMAP_PAGE = 1000;
+// 옛 길(둘러보기 목록)이 한 쪽에 받는 크기(server/community-service.js).
+const SITEMAP_LEGACY_PAGE = 24;
+const upstreamNotFound = (error) => error instanceof Error && error.message === 'upstream_404';
 
-export async function collectSitemapShares({ fetcher = (...args) => fetch(...args), origin, timeoutMs = 10_000, maxEntries = SITEMAP_MAX_ENTRIES, headers = {} } = {}) {
-  // discover 의 페이지 크기는 서버가 최대 24까지 받는다(server/community-service.js).
-  const size = 24;
+export async function collectSitemapShares({ fetcher = (...args) => fetch(...args), origin, timeoutMs = 10_000, maxEntries = SITEMAP_MAX_ENTRIES, maxRequests = SITEMAP_MAX_REQUESTS, maxFallbackRequests = SITEMAP_FALLBACK_MAX_REQUESTS, headers = {} } = {}) {
   const entries = [];
+  const seen = new Set();
+  let requests = 0;
+  let partial = false;
+  const done = () => {
+    const out = entries.slice(0, maxEntries);
+    if (partial) out.partial = true;
+    out.requests = requests;
+    return out;
+  };
+  const limitNew = Math.max(1, Math.trunc(Number(maxRequests) || SITEMAP_MAX_REQUESTS));
+  const limitAll = Math.max(1, Math.trunc(Number(maxFallbackRequests) || SITEMAP_FALLBACK_MAX_REQUESTS));
   let cursor = '';
-  const maxPages = Math.ceil(maxEntries / size);
-  for (let page = 0; entries.length < maxEntries && page < maxPages; page += 1) {
+  let legacy = false;
+  // 새 길(GET /api/community/sitemap-shares)이 먼저다. 서버가 옛 판(첫 부름 404)일 때만 옛 길(GET /api/community/shares)로 간다.
+  while (entries.length < maxEntries) {
+    const fresh = !legacy;
+    if (requests >= (fresh ? limitNew : limitAll)) { partial = true; break; }
+    const size = fresh ? Math.min(SITEMAP_PAGE, maxEntries - entries.length) : SITEMAP_LEGACY_PAGE;
     const query = new URLSearchParams({ limit: String(size) });
     if (cursor) query.set('cursor', cursor);
-    const body = await fetchJson(fetcher, `${origin}/api/community/shares?${query}`, timeoutMs, headers);
+    const url = `${origin}/api/community/${fresh ? 'sitemap-shares' : 'shares'}?${query}`;
+    requests += 1;
+    let body;
+    try {
+      body = await fetchJson(fetcher, url, timeoutMs, headers);
+    } catch (error) {
+      // 첫 부름이 404 면 서버가 아직 이 길을 모르는 판이다 — 옛 길로 바꿔 이어 가른다.
+      if (fresh && requests === 1 && upstreamNotFound(error)) { legacy = true; cursor = ''; continue; }
+      if (requests === 1 || (legacy && requests === 2)) throw error;
+      partial = true;
+      break;
+    }
     for (const item of Array.isArray(body?.items) ? body.items : []) {
-      if (item && SHARE_ID.test(String(item.shareId || ''))) {
-        entries.push({ shareId: String(item.shareId), lastmod: dateOnly(item.createdAt) });
-      }
+      if (!item || !SHARE_ID.test(String(item.shareId || ''))) continue;
+      const shareId = String(item.shareId);
+      // 쪽을 넘기는 사이에 차례가 바뀌면 같은 공유가 두 쪽에 올 수 있다 — 사이트맵에는 한 번만 담는다.
+      if (seen.has(shareId)) continue;
+      seen.add(shareId);
+      entries.push({ shareId, lastmod: dateOnly(fresh ? item.updatedAt : item.createdAt) });
     }
     const next = typeof body?.nextCursor === 'string' && body.nextCursor ? body.nextCursor : '';
     if (!next) break;
     cursor = next;
   }
-  return entries.slice(0, maxEntries);
+  return done();
 }
 
 // sitemap.xml — 검색이 열린 운영 주소에서만 내보낸다. 그 밖은 404 로 끊는다.
@@ -149,7 +186,8 @@ export function createSitemap({ fetcher = (...args) => fetch(...args), timeoutMs
     const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join('\n')}\n</urlset>\n`;
     return new Response(xml, {
       status: 200,
-      headers: { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'public, max-age=600' }
+      // 일부만 담겼으면(둘째 쪽부터 실패·횟수 상한) 중간 캐시에 남기지 않는다.
+      headers: { 'content-type': 'application/xml; charset=utf-8', 'cache-control': entries.partial ? 'no-store' : 'public, max-age=600' }
     });
   };
 }

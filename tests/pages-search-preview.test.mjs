@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 // #541 공유 링크 미리보기 카드(/t/<id>)와 검색 준비(robots.txt·sitemap.xml) 시험.
 // 함수는 순수 조립으로 만들어 fetch 를 가짜로 갈아 끼워 서버 응답별 동작을 확인한다.
 import { createTreePreview, shareCardFromRead, cardImageFor, youtubeVideoId } from '../functions/_lib/tree-preview.mjs';
-import { createRobots, createSitemap, collectSitemapShares, CARD_IMAGE_URL, PRODUCTION_HOST, SEARCH_OPEN } from '../functions/_lib/search-meta.mjs';
+import { createRobots, createSitemap, collectSitemapShares, CARD_IMAGE_URL, PRODUCTION_HOST, SEARCH_OPEN, SITEMAP_MAX_ENTRIES, SITEMAP_MAX_REQUESTS, SITEMAP_FALLBACK_MAX_REQUESTS } from '../functions/_lib/search-meta.mjs';
 import { youtubeIdFrom } from '../public/v41/thumb-fallback.mjs';
 import { onRequest as prodRoot } from '../functions/index.js';
 import { onRequest as v41Root } from '../functions/v41/index.js';
@@ -259,15 +259,15 @@ test('robots.txt — 검색을 열면 운영 주소는 허용 + sitemap 안내, 
 
 test('sitemap.xml — 둘러보기에 공개된 공유만 운영 주소에서 나열한다', async () => {
   const pages = {
-    'limit': { items: [{ shareId: 'Aaaaaaaaaaaaaaaaaaa1', createdAt: '2026-11-13T10:00:00Z' }, { shareId: 'Bbbbbbbbbbbbbbbbbbb2', createdAt: '2026-11-12T09:00:00Z' }], nextCursor: 'Bbbbbbbbbbbbbbbbbbb2' },
-    'cursor': { items: [{ shareId: 'Ccccccccccccccccccc3', createdAt: 'bad-date' }, { shareId: 'short-not-valid' }], nextCursor: null }
+    'limit': { items: [{ shareId: 'Aaaaaaaaaaaaaaaaaaa1', updatedAt: '2026-11-13T10:00:00Z' }, { shareId: 'Bbbbbbbbbbbbbbbbbbb2', updatedAt: '2026-11-12T09:00:00Z' }], nextCursor: 'Bbbbbbbbbbbbbbbbbbb2' },
+    'cursor': { items: [{ shareId: 'Ccccccccccccccccccc3', updatedAt: 'bad-date' }, { shareId: 'short-not-valid' }], nextCursor: null }
   };
   const fetcher = recorder((url) => jsonReply(String(url).includes('cursor=') ? pages.cursor : pages.limit));
   const entries = await collectSitemapShares({ fetcher, origin: UPSTREAM });
   assert.deepEqual(entries.map((e) => e.shareId), ['Aaaaaaaaaaaaaaaaaaa1', 'Bbbbbbbbbbbbbbbbbbb2', 'Ccccccccccccccccccc3'], '형식이 밖인 id 는 버린다');
   assert.deepEqual(fetcher.calls.map((c) => c.url), [
-    `${UPSTREAM}/api/community/shares?limit=24`,
-    `${UPSTREAM}/api/community/shares?limit=24&cursor=Bbbbbbbbbbbbbbbbbbb2`
+    `${UPSTREAM}/api/community/sitemap-shares?limit=1000`,
+    `${UPSTREAM}/api/community/sitemap-shares?limit=1000&cursor=Bbbbbbbbbbbbbbbbbbb2`
   ]);
   const sitemap = createSitemap({ fetcher, searchOpen: true });
   const response = await sitemap({ request: new Request(`${PROD}/sitemap.xml`), env: ENV });
@@ -277,6 +277,16 @@ test('sitemap.xml — 둘러보기에 공개된 공유만 운영 주소에서 �
   assert.match(xml, new RegExp(`<loc>${PROD}/t/Aaaaaaaaaaaaaaaaaaa1</loc>`));
   assert.match(xml, /<lastmod>2026-11-13<\/lastmod>/);
   assert.doesNotMatch(xml, /<lastmod>bad-date<\/lastmod>/);
+});
+
+test('#3135 쪽 사이에 같은 공유 번호가 두 번 오면 한 번만 담는다', async () => {
+  const pages = {
+    first: { items: [{ shareId: 'Aaaaaaaaaaaaaaaaaaa1', updatedAt: '2026-11-13T10:00:00Z' }, { shareId: 'Bbbbbbbbbbbbbbbbbbb2', updatedAt: '2026-11-12T09:00:00Z' }], nextCursor: 'Bbbbbbbbbbbbbbbbbbb2' },
+    second: { items: [{ shareId: 'Bbbbbbbbbbbbbbbbbbb2', updatedAt: '2026-11-12T09:00:00Z' }, { shareId: 'Ccccccccccccccccccc3', updatedAt: '2026-11-11T08:00:00Z' }], nextCursor: null }
+  };
+  const fetcher = recorder((url) => jsonReply(String(url).includes('cursor=') ? pages.second : pages.first));
+  const entries = await collectSitemapShares({ fetcher, origin: UPSTREAM });
+  assert.deepEqual(entries.map((e) => e.shareId), ['Aaaaaaaaaaaaaaaaaaa1', 'Bbbbbbbbbbbbbbbbbbb2', 'Ccccccccccccccccccc3'], '겹치는 번호는 한 번만 담는다');
 });
 
 test('sitemap.xml — 검색을 열기 전에는 운영 주소도 404 이고 서버를 부르지 않는다', async () => {
@@ -295,6 +305,68 @@ test('sitemap.xml — 공개된 공유가 없으면 빈 urlset, 개발 주소는
   assert.equal((await dev({ request: new Request(`${DEV}/sitemap.xml`), env: ENV })).status, 404);
   const broken = createSitemap({ fetcher: recorder(() => { throw new Error('down'); }), searchOpen: true });
   assert.equal((await broken({ request: new Request(`${PROD}/sitemap.xml`), env: ENV })).status, 503);
+});
+
+test('#3135 사이트맵은 새 길로 5,000개까지 받고, 한 번에 부르는 횟수는 10번까지다', async () => {
+  assert.equal(SITEMAP_MAX_ENTRIES, 5000, '한도는 5,000');
+  assert.equal(SITEMAP_MAX_REQUESTS, 10, '새 길은 한 번에 10번까지 부른다');
+  assert.equal(SITEMAP_FALLBACK_MAX_REQUESTS, 40, '옛 길로 돌아갈 때 두 길을 합쳐 40번까지');
+  // 쪽마다 1,000개씩 5번 받아 5,000개 — 여섯 번째는 부르지 않는다.
+  const one = (start, count) => Array.from({ length: count }, (_, i) => ({ shareId: 'N' + String(start + i).padStart(6, '0') + 'bbbbbbbbbbbbbbbb', updatedAt: '2026-11-13T10:00:00Z' }));
+  const fetcher = recorder((url) => {
+    const at = Number(/cursor=c(\d+)/.exec(String(url))?.[1] || 0);
+    return jsonReply({ items: one(at * 1000, 1000), nextCursor: at + 1 < 6 ? 'c' + (at + 1) : null });
+  });
+  const entries = await collectSitemapShares({ fetcher, origin: UPSTREAM });
+  assert.equal(entries.length, 5000, '5,000개가 모두 들어간다');
+  assert.equal(new Set(entries.map((e) => e.shareId)).size, 5000, '빠지거나 겹치는 것이 없다');
+  assert.equal(fetcher.calls.length, 5, '1,000개씩 5번으로 끝난다');
+  assert.equal(entries.partial, undefined, '다 받았으면 일부가 아니다');
+  // 쪽 크기가 작아도 10번에서 멈추고, 일부만 담겼다고 표시한다.
+  let at = 0;
+  const tiny = recorder(() => {
+    at += 1;
+    return jsonReply({ items: [{ shareId: 'T' + String(at).padStart(6, '0') + 'cccccccccccccccc', updatedAt: '2026-11-13T10:00:00Z' }], nextCursor: 'c' + at });
+  });
+  const capped = await collectSitemapShares({ fetcher: tiny, origin: UPSTREAM });
+  assert.equal(tiny.calls.length, SITEMAP_MAX_REQUESTS, '10번에서 멈춘다');
+  assert.equal(capped.length, 10);
+  assert.equal(capped.partial, true, '일부만 담겼다');
+  const sitemap = createSitemap({ fetcher: tiny, searchOpen: true });
+  const partial = await sitemap({ request: new Request(`${PROD}/sitemap.xml`), env: ENV });
+  assert.equal(partial.status, 200);
+  assert.equal(partial.headers.get('cache-control'), 'no-store', '일부만 담겼으면 중간 캐시에 남기지 않는다');
+});
+
+test('#3135 새 길이 404 면 옛 길로 돌아가되 두 길을 합쳐 40번을 넘기지 않는다', async () => {
+  let legacyCalls = 0;
+  const fetcher = recorder((url) => {
+    if (String(url).includes('/api/community/sitemap-shares')) return jsonReply({ error: { code: 'not_found' } }, 404);
+    legacyCalls += 1;
+    const items = Array.from({ length: 24 }, (_, i) => ({ shareId: 'L' + String(legacyCalls).padStart(6, '0') + String(i).padStart(16, '0'), createdAt: '2026-11-13T10:00:00Z' }));
+    return jsonReply({ items, nextCursor: 'legacy' + legacyCalls });
+  });
+  const entries = await collectSitemapShares({ fetcher, origin: UPSTREAM });
+  assert.equal(fetcher.calls[0].url, `${UPSTREAM}/api/community/sitemap-shares?limit=1000`, '먼저 새 길을 부른다');
+  assert.equal(fetcher.calls[1].url, `${UPSTREAM}/api/community/shares?limit=24`, '404 면 옛 길로 돌아간다');
+  assert.equal(fetcher.calls.length, 40, '새 길 1번 + 옛 길 39번 = 40번');
+  assert.equal(entries.length, 39 * 24, '40번 안에 받은 것을 내놓는다');
+  assert.equal(entries.partial, true, '옛 길 횟수 상한에 걸려 일부다');
+});
+
+test('#3135 둘째 쪽부터 실패하면 받은 것으로 사이트맵을 내고, 첫 쪽부터 실패하면 503 이다', async () => {
+  const firstPage = { items: Array.from({ length: 1000 }, (_, i) => ({ shareId: 'P' + String(i).padStart(6, '0') + 'dddddddddddddddd', updatedAt: '2026-11-13T10:00:00Z' })), nextCursor: 'next' };
+  const second = recorder((url) => String(url).includes('cursor=next') ? jsonReply({}, 500) : jsonReply(firstPage));
+  const kept = await collectSitemapShares({ fetcher: second, origin: UPSTREAM });
+  assert.equal(kept.length, 1000, '첫 쪽은 남는다');
+  assert.equal(kept.partial, true);
+  const sitemap = createSitemap({ fetcher: second, searchOpen: true });
+  const response = await sitemap({ request: new Request(`${PROD}/sitemap.xml`), env: ENV });
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('cache-control'), 'no-store');
+  assert.match(await response.text(), /<loc>https:\/\/lovetree\.padiem\.net\/t\/P000000dddddddddddddddd<\/loc>/);
+  const first = createSitemap({ fetcher: recorder(jsonReply({}, 500)), searchOpen: true });
+  assert.equal((await first({ request: new Request(`${PROD}/sitemap.xml`), env: ENV })).status, 503, '첫 쪽부터 실패하면 503');
 });
 
 test('_routes.json 이 새 경로를 함수로 보낸다', async () => {

@@ -198,16 +198,22 @@ const leafSaved = async (server, name) => (await serverTrees(server)).find((t) =
 // 누름 칸 44 · 칸 밖으로 나감 · 서로 겹침 · 칸 밖으로 잘린 글을 센다. 줄 안에서 넘겨 보는 것(책등 · 커버)은 크기만 본다.
 const leafBad = (p) => p.evaluate(() => {
   const el = document.getElementById('treeShape').lime.el, c = el.querySelector('.canvas').getBoundingClientRect(), bad = [], seen = [];
+  // 누름 칸: 보이는 크기와 투명하게 넓힌 칸(::before · ::after) 가운데 큰 쪽
+  const hit = (b, q) => ['::before', '::after'].reduce((m, s) => { const c = getComputedStyle(b, s); return c.content === 'none' || c.position !== 'absolute' || c.pointerEvents === 'none' ? m : [Math.max(m[0], parseFloat(c.width) || 0), Math.max(m[1], parseFloat(c.height) || 0)]; }, [q.width, q.height]);
   for (const b of el.querySelectorAll('button,[role=button]')) {
     const q = b.getBoundingClientRect(); if (!q.width || getComputedStyle(b).visibility === 'hidden' || b.closest('[inert]')) continue;
     const name = b.className || b.dataset.pick;
-    if (q.width < 43.5 || q.height < 43.5) bad.push('작음 ' + name + ' ' + Math.round(q.width) + 'x' + Math.round(q.height));
-    if (b.closest('.pbSpines,.obNums,.shBooks,.lpGrid,.book-rail,.lpFlow,.lpRow')) continue;
+    // 44px 를 보지 않는 것 둘: LP 의 점(줄 전체가 누름 칸이라 아래에서 줄의 높이를 본다)과, 컴퓨터 화면 LP 작은 판의 고르지 않은 커버.
+    // 고르지 않은 커버는 확정 디자인대로 뒤로 갈수록 작아지며 겹쳐 서 있어 44px 보다 좁게 보인다 — 디자인 크기 그대로 두기로 정했다(#3213 56-4). 지금 고른 커버는 44px 를 본다.
+    const [hw, hh] = hit(b, q); if (!b.closest('.lpDots') && !(b.closest('.covers') && b.getAttribute('aria-pressed') !== 'true') && (hw < 43.5 || hh < 43.5)) bad.push('작음 ' + name + ' ' + Math.round(hw) + 'x' + Math.round(hh));
+    if (b.closest('.pbSpines,.books,.covers,.lpDots,.obNums,.shBooks,.lpGrid,.book-rail,.lpFlow,.lpRow')) continue;
     if (q.left < c.left - 1 || q.right > c.right + 1 || q.top < c.top - 1 || q.bottom > c.bottom + 1) bad.push('밖 ' + name);
     for (const [n, r] of seen) if (Math.min(q.right, r.right) - Math.max(q.left, r.left) > 3 && Math.min(q.bottom, r.bottom) - Math.max(q.top, r.top) > 3) bad.push('겹침 ' + n + ' × ' + name);
     seen.push([name, q]);
   }
-  for (const t of el.querySelectorAll('.pbCap b,.pbMemo,.lpHead b,.pbFoot')) { const q = t.getBoundingClientRect(); if (q.width && (q.bottom > c.bottom + 1 || q.height < 14)) bad.push('글 ' + t.className); }
+  // 디자인의 작은 점은 줄 전체가 누름 칸이다(누른 자리에서 가장 가까운 점으로 간다).
+  const dots = el.querySelector('.lpDots:not([hidden])'); if (dots?.getClientRects().length && getComputedStyle(dots).visibility !== 'hidden' && dots.getBoundingClientRect().height < 43.5) bad.push('작음 점 줄');
+  for (const t of el.querySelectorAll('.pbCap b,.pbMemo,.lpHead b,.pbFoot,.bkCap b,.foot')) { const q = t.getBoundingClientRect(); if (q.width && (q.bottom > c.bottom + 1 || q.height < 14)) bad.push('글 ' + t.className); }
   return bad;
 });
 const leafPage = async (t, options = {}) => {
@@ -234,16 +240,16 @@ test('#3063 5.1 그림책: 표지로 닫혀 있고, 넘겨도 영상이 나오�
   let now = await leafNow(p);
   assert.deepEqual([now.on, now.frames], [false, 0], '넘기기만으로는 영상이 나오지 않는다');
   assert.ok(now.focus, '넘긴 뒤에도 초점이 책 안에 있다');
-  await L('.volume .pbGo').click(); await leafPlaying(p, true);
+  await L('.volume .go').click(); await leafPlaying(p, true);
   assert.equal((await leafNow(p)).frames, 1, '[이 순간]을 누르면 재생기 하나가 돈다');
-  await L('.volume .pbTurn').click(); await leafAt(p, 2); await leafPlaying(p, false);
+  await L('.volume .turn').click(); await leafAt(p, 2); await leafPlaying(p, false);
   // 책등: 길게 눌러 끌기, 그리고 글쇠
   const before = await leafSaved(server, '그림책 시험');
-  const a = await L('.pbSpines [data-pick="0"]').boundingBox(), b = await L('.pbSpines [data-pick="2"]').boundingBox();
+  const a = await L('.books [data-pick="0"]').boundingBox(), b = await L('.books [data-pick="2"]').boundingBox();
   await p.mouse.move(a.x + 22, a.y + 24); await p.mouse.down(); await p.waitForTimeout(500); await p.mouse.move(b.x + 10, b.y + 24, { steps: 4 }); await p.mouse.move(b.x + 24, b.y + 24); await p.mouse.up();
   await leafUntil(p, () => !TreePage.tree.moments[0].momentKey.endsWith('00001'));
   assert.deepEqual(await leafOrder(p), [2, 3, 1, 4, 5]);
-  await L('.pbSpines [data-pick="3"]').focus(); await p.keyboard.press('Shift+ArrowRight');
+  await L('.books [data-pick="3"]').focus(); await p.keyboard.press('Shift+ArrowRight');
   await leafUntil(p, () => TreePage.tree.moments[4].momentKey.endsWith('00004'));
   assert.equal((await leafNow(p)).focus, '4', '옮긴 책등에 초점이 따라간다');
   await p.waitForTimeout(600);
@@ -253,7 +259,7 @@ test('#3063 5.1 그림책: 표지로 닫혀 있고, 넘겨도 영상이 나오�
   assert.equal(await L('.jacket').count(), 1, '다시 들어오면 또 표지로 닫혀 있다');
   assert.deepEqual(await leafOrder(p), [2, 3, 1, 5, 4], '바꾼 순서가 저장돼 있다');
   await p.click('#seeBig'); await L('.jacket').waitFor({ state: 'detached' });
-  assert.ok(await L('.pbCap').first().isVisible(), '전체 화면은 펼친 스케치북이다');
+  assert.ok(await L('.bkCap').first().isVisible(), '전체 화면은 펼친 스케치북이다');
   assert.deepEqual(dev.errors, []);
 });
 
@@ -317,7 +323,7 @@ test('#3063 5.1 대문: 오늘의 트리와 모양 갤러리에서도 새 그림
   await p.locator('#growing').scrollIntoViewIfNeeded(); await p.locator('.growBox').waitFor();
   for (let i = 0; i < 5 && !(await lp.count()); i += 1) { await p.locator('#after').click(); await p.waitForTimeout(80); }
   await lp.locator('.lpStep').nth(1).click();
-  await p.waitForFunction(() => { const roots = [document]; for (let i = 0; i < roots.length; i += 1) for (const e of roots[i].querySelectorAll('*')) { if (e.shadowRoot) roots.push(e.shadowRoot); if (e.matches('.growBox .lpCov[data-i="1"][aria-pressed=true]')) return true; } return false; }, null, { timeout: 8000 });
+  await p.waitForFunction(() => { const roots = [document]; for (let i = 0; i < roots.length; i += 1) for (const e of roots[i].querySelectorAll('*')) { if (e.shadowRoot) roots.push(e.shadowRoot); if (e.matches('.covers [data-pick="1"][aria-pressed=true]') && e.getRootNode().host?.matches('.growBox[data-skin=lp]')) return true; } return false; }, null, { timeout: 8000 });
   assert.ok((await lp.boundingBox()).height > 300, 'LP 칸이 접히지 않는다');
   for (const [view, inside] of [['lp', '.lpMain'], ['book', '.jacket'], ['shelf', '.book-slot']]) {
     const cell = p.locator('.view[data-view=' + view + ']'); await cell.scrollIntoViewIfNeeded();
@@ -451,7 +457,7 @@ test('#3063 5.1 달력·메모 한 줄·서른 순간: 일째와 그날 첫 영�
     const root = document.getElementById('treeShape').querySelector('.limeBox').shadowRoot;
     return { head: root.querySelector('.leafday.top .calHead')?.textContent || '', date: root.querySelector('.leafday.top .calDate')?.textContent || '' };
   });
-  assert.match(cal.head, /^좋아한 지 \d+일째$/, '날 미정이면 첫 순간 날부터 일째를 센다: ' + cal.head);
+  assert.match(cal.head, /^사랑에 빠진 지 \d+일째$/, '날 미정이면 첫 순간 날부터 일째를 센다: ' + cal.head);
   assert.ok(cal.date.trim().length > 0, '날짜는 아래 작게 보인다: ' + cal.date);
   await p.click('#seeBig'); await p.waitForFunction(() => document.getElementById('treePage').classList.contains('bigStage'));
   await p.waitForTimeout(200);
@@ -558,6 +564,11 @@ test('#3063 5.1 달력·메모 한 줄·서른 순간: 일째와 그날 첫 영�
   await p.locator('#seeGauge').click();      // 넓은 화면은 게이지의 날짜 목록에서 연다(#3213 의 32-6)
   assert.equal(await p.locator('.dayTools button').count(), 0, '두 순간 트리: 축하를 여는 단추가 없다');
   assert.equal(await p.evaluate(() => document.getElementById('cheer').open), false);
+  // 디자인의 다른 길: 전체 보기의 큰 지도 가운데를 누르면 몇 개든 열린다(#3213 의 42-3 · 42-6)
+  await p.locator('.dayList').waitFor(); await p.locator('#seeGauge').click(); await p.locator('#seeBig').click(); await p.locator('#mapAll .mapHeart').click();
+  await p.waitForTimeout(250);
+  assert.deepEqual(await p.evaluate(() => [document.getElementById('cheer').open, [...document.querySelectorAll('#cheerSteps button')].map((b) => b.disabled)]), [true, [false, false, true, true]], '두 순간 트리: 컴퓨터 화면에서는 그 수만큼의 단계까지 열린다(#3213)');
+  await p.keyboard.press('Escape');
   const thirtyKey = await p.evaluate(async (VIDEO) => {
     const ms = Array.from({ length: 31 }, (_, i) => ({ momentKey: 'thirty-m-' + String(i + 1).padStart(2, '0'), id: VIDEO, start: 1 + i, hit: 2 + i, end: 5 + i, whole: false, out: false, note: '순간 ' + (i + 1), memo: '', shape: '하트', vertical: false, videoTitle: '영상 ' + (i + 1) }));
     return (await account.save({ name: '서른 하나', skin: 'mind', moments: ms })).key;
@@ -604,9 +615,9 @@ test('#3063 날짜 메모지: 달력에서 붙이기·고치기·삭제, 실패 
   await dev.go('/v51/tree?t=' + encodeURIComponent(key));
   await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
   await p.waitForTimeout(200);
+  await wear(p, 'calendar');      // 넓은 화면의 마인드맵은 [전체 보기]가 큰 지도라, 모양을 먼저 바꾼다
   await p.click('#seeBig');
   await p.waitForFunction(() => document.getElementById('treePage').classList.contains('bigStage'));
-  await wear(p, 'calendar');
   const shape = p.locator('#treeShape');
   await shape.locator('.dayMemo').waitFor({ timeout: 5000 });
   assert.equal(await shape.locator('.dmOnly').textContent(), '나만 봐요', '날짜 메모지에는 나만 봐요라고 적는다');
@@ -616,56 +627,55 @@ test('#3063 날짜 메모지: 달력에서 붙이기·고치기·삭제, 실패 
 
   // 붙이기
   await shape.locator('.dmAdd').click();
-  assert.equal(await shape.locator('.dmInput').getAttribute('maxlength'), '200', '한 장 200자');
-  await shape.locator('.dmInput').fill(marker);
-  await shape.locator('.dmSave').click();
+  await shape.locator('.stk.on p').fill(marker);
+  await p.keyboard.press('Enter');
   await until((v) => v?.looks?.dayNotes?.[date]?.[0]?.t === marker, '붙이기 저장');
-  await shape.locator('.dayMemo .dnote p').filter({ hasText: marker }).waitFor({ timeout: 5000 });
+  await shape.locator('.dayMemo .stk p').filter({ hasText: marker }).waitFor({ timeout: 5000 });
   assert.equal(await shape.locator('.dmCount').textContent(), '1 / 5');
 
   // 고치기
-  await shape.locator('.dnote .dmEdit').first().click();
-  await shape.locator('.dmInput').fill('고친 ' + marker);
-  await shape.locator('.dmSave').click();
+  await shape.locator('.stk p').first().click();
+  await shape.locator('.stk.on p').fill('고친 ' + marker);
+  await p.keyboard.press('Enter');
   await until((v) => v?.looks?.dayNotes?.[date]?.[0]?.t === '고친 ' + marker, '고치기 저장');
-  assert.equal(await shape.locator('.dayMemo .dnote p').first().textContent(), '고친 ' + marker);
+  assert.equal(await shape.locator('.dayMemo .stk p').first().textContent(), '고친 ' + marker);
 
   // 저장 실패: 쓰던 글이 그대로 남고, 서버 값도 그대로다.
   const failPut = (route) => route.request().method() === 'PUT' ? route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: { code: 'unavailable', message: 'no' } }) }) : route.continue();
   await dev.ctx.route('**/api/v5/tree-extras*', failPut);
-  await shape.locator('.dnote .dmEdit').first().click();
+  await shape.locator('.stk p').first().click();
   const draft = '실패해도 남는 글';
-  await shape.locator('.dmInput').fill(draft);
-  await shape.locator('.dmSave').click();
+  await shape.locator('.stk.on p').fill(draft);
+  await p.keyboard.press('Enter');
   await p.waitForFunction(() => /다시 시도해 주세요/.test(document.querySelector('#treeShape').querySelector('.limeBox').shadowRoot.querySelector('.dmMsg')?.textContent || ''), null, { timeout: 5000 });
-  assert.equal(await shape.locator('.dmInput').inputValue(), draft, '저장에 실패하면 쓰던 글이 남는다');
+  assert.equal(await shape.locator('.stk.on p').innerText(), draft, '저장에 실패하면 쓰던 글이 남는다');
   assert.equal((await saved()).looks.dayNotes[date][0].t, '고친 ' + marker, '서버 값은 실패 전 그대로다');
-  await shape.locator('.dmCancel').click();
+  await p.keyboard.press('Escape');
   await dev.ctx.unroute('**/api/v5/tree-extras*', failPut);
 
   // 한 장 200자를 넘기면 사실대로 알리고 저장하지 않는다.
-  await shape.locator('.dnote .dmEdit').first().click();
-  await shape.locator('.dmInput').evaluate((el) => { el.value = '가'.repeat(201); el.dispatchEvent(new Event('input', { bubbles: true })); });
-  await shape.locator('.dmSave').click();
+  await shape.locator('.stk p').first().click();
+  await shape.locator('.stk.on p').fill('가'.repeat(201));
+  await p.keyboard.press('Enter');
   await p.waitForFunction(() => /200자/.test(document.querySelector('#treeShape').querySelector('.limeBox').shadowRoot.querySelector('.dmMsg')?.textContent || ''), null, { timeout: 5000 });
   assert.equal((await saved()).looks.dayNotes[date][0].t, '고친 ' + marker, '200자를 넘으면 저장하지 않는다');
-  await shape.locator('.dmCancel').click();
+  await p.keyboard.press('Escape');
 
   // 하루 5장까지: 다섯 장이면 여섯째는 사실대로 알리고 편집기를 열지 않는다.
   for (let i = 2; i <= 5; i += 1) {
     await shape.locator('.dmAdd').click();
-    await shape.locator('.dmInput').fill('메모지 ' + i);
-    await shape.locator('.dmSave').click();
+    await shape.locator('.stk.on p').fill('메모지 ' + i);
+    await p.keyboard.press('Enter');
     await until((v) => (v?.looks?.dayNotes?.[date] || []).length === i, '메모지 ' + i + '장');
     await p.waitForFunction((n) => document.querySelector('#treeShape').querySelector('.limeBox').shadowRoot.querySelector('.dmCount')?.textContent === n + ' / 5', i, { timeout: 5000 });
   }
   await shape.locator('.dmAdd').click();
   await p.waitForFunction(() => /5장/.test(document.querySelector('#treeShape').querySelector('.limeBox').shadowRoot.querySelector('.dmMsg')?.textContent || ''), null, { timeout: 5000 });
-  assert.equal(await shape.locator('.dmInput').count(), 0, '한도를 넘으면 편집기를 열지 않는다');
-  assert.equal(await shape.locator('.dayMemo .dnote').count(), 5, '다섯 장 그대로');
+  assert.equal(await shape.locator('.stk.on').count(), 0, '한도를 넘으면 편집기를 열지 않는다');
+  assert.equal(await shape.locator('.dayMemo .stk').count(), 5, '다섯 장 그대로');
 
   // 삭제
-  await shape.locator('.dnote .dmDel').first().click();
+  await shape.locator('.stk').first().hover(); await shape.locator('.stk [data-off]').first().click();
   await until((v) => (v?.looks?.dayNotes?.[date] || []).length === 4, '삭제');
   await p.waitForFunction(() => document.querySelector('#treeShape').querySelector('.limeBox').shadowRoot.querySelector('.dmCount')?.textContent === '4 / 5', null, { timeout: 5000 });
 
@@ -677,7 +687,7 @@ test('#3063 날짜 메모지: 달력에서 붙이기·고치기·삭제, 실패 
     const got = await p.evaluate(() => {
       const root = document.getElementById('treeShape').querySelector('.limeBox').shadowRoot;
       const sec = root.querySelector('.dayMemo'), month = root.querySelector('.calMonth');
-      const boxes = [...root.querySelectorAll('.dmAdd,.dmEdit,.dmDel')].map((b) => { const r = b.getBoundingClientRect(); return [r.left, r.right, r.width, r.height]; });
+      const boxes = [...root.querySelectorAll('.dmAdd,.dmEdit,.dmDel,.stk button')].filter((b) => { const s = b.closest('.dmRow'); return !s || b.getBoundingClientRect().right <= s.getBoundingClientRect().right; }).map((b) => { const r = b.getBoundingClientRect(), c = getComputedStyle(b, '::before'), pad = c.content !== 'none' && c.position === 'absolute' ? [parseFloat(c.width) || 0, parseFloat(c.height) || 0] : [0, 0]; return [r.left, r.right, Math.max(r.width, pad[0]), Math.max(r.height, pad[1])]; });
       const sr = sec?.getBoundingClientRect(), mr = month?.getBoundingClientRect();
       const head = root.querySelector('.dmHead');
       return { overflow: document.documentElement.scrollWidth - innerWidth, boxes, headOverflow: head ? head.scrollWidth - head.clientWidth : 0, inside: !!(sr && mr && sr.left >= mr.left - 1 && sr.right <= mr.right + 1) };
@@ -698,13 +708,13 @@ test('#3063 날짜 메모지: 달력에서 붙이기·고치기·삭제, 실패 
   await dev.go('/v51/tree?t=' + encodeURIComponent(key));
   await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
   await p.waitForTimeout(200);
+  await wear(p, 'calendar');      // 넓은 화면의 마인드맵은 [전체 보기]가 큰 지도라, 모양을 먼저 바꾼다
   await p.click('#seeBig');
   await p.waitForFunction(() => document.getElementById('treePage').classList.contains('bigStage'));
-  await wear(p, 'calendar');
   await shape.locator('.dayMemo').waitFor({ timeout: 5000 });
   await shape.locator('.dmAdd').click();
   await p.waitForFunction(() => /400장/.test(document.querySelector('#treeShape').querySelector('.limeBox').shadowRoot.querySelector('.dmMsg')?.textContent || ''), null, { timeout: 5000 });
-  assert.equal(await shape.locator('.dmInput').count(), 0, '트리 전체가 400장이면 편집기를 열지 않는다');
+  assert.equal(await shape.locator('.stk.on').count(), 0, '트리 전체가 400장이면 편집기를 열지 않는다');
 
   // 남의 트리·손님·예시 트리에는 날짜 메모지 칸도 단추도 표시도 없다. (공유 서버 응답에도 표시 글이 없다)
   const { shareId } = await server.publish({ subjectId: 'subject-a', treeId: key });
@@ -749,9 +759,9 @@ test('#3063 날짜 메모지: 다른 기기 꾸미기 저장과 날짜 메모지
     await v.go('/v51/tree?t=' + encodeURIComponent(key));
     await v.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && TreePage.tree.key, null, { timeout: 20000 });
     await v.p.waitForTimeout(200);
-    if (await v.p.locator('#treePage').evaluate((el) => !el.classList.contains('bigStage'))) await v.p.click('#seeBig');
     await v.p.evaluate(() => { document.getElementById('seeShape').click(); [...document.querySelectorAll('#shapeMenu button')].find((b) => b.textContent === SHAPES.calendar.name).click(); });
     await v.p.waitForFunction(() => document.getElementById('treeShape').dataset.shape === 'calendar', null, { timeout: 5000 });
+    if (await v.p.locator('#treePage').evaluate((el) => !el.classList.contains('bigStage'))) await v.p.click('#seeBig');
     await v.p.locator('.dayMemo').waitFor({ timeout: 5000 });
   };
 
@@ -766,8 +776,8 @@ test('#3063 날짜 메모지: 다른 기기 꾸미기 저장과 날짜 메모지
   // A 가 날짜 메모지를 붙인다: B 의 꾸미기가 남아야 한다.
   const date = await a.p.locator('#treeShape .dayMemo').getAttribute('data-date');
   await a.p.locator('#treeShape .dmAdd').click();
-  await a.p.locator('#treeShape .dmInput').fill(marker);
-  await a.p.locator('#treeShape .dmSave').click();
+  await a.p.locator('#treeShape .stk.on p').fill(marker);
+  await a.p.keyboard.press('Enter');
   let ex = await until((v) => v?.looks?.dayNotes?.[date]?.[0]?.t === marker, 'A 날짜 메모지 저장');
   assert.equal(ex.looks.board.tone, 7, 'A 가 날짜 메모지를 저장해도 B 의 꾸미기가 남는다');
 
@@ -776,15 +786,15 @@ test('#3063 날짜 메모지: 다른 기기 꾸미기 저장과 날짜 메모지
   await b.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && TreePage.tree.key, null, { timeout: 20000 });
   await b.p.waitForTimeout(200);
   await openOwn(b);
-  assert.equal(await b.p.locator('#treeShape .dayMemo .dnote p').first().textContent(), marker, 'B 도 주인이라 날짜 메모지를 본다');
+  assert.equal(await b.p.locator('#treeShape .dayMemo .stk p').first().textContent(), marker, 'B 도 주인이라 날짜 메모지를 본다');
   await b.p.evaluate(() => TreePage.look({ board: { tone: 5, words: [] } }));
   ex = await until((v) => v?.looks?.board?.tone === 5, 'B 꾸미기 두 번째 저장');
   assert.equal(ex.looks.dayNotes[date][0].t, marker, 'B 가 꾸미기를 바꿔도 날짜 메모지가 남는다');
 
   // A(메모지를 이미 든 창)가 다시 메모지를 더해도 B 의 새 꾸미기가 남는다.
   await a.p.locator('#treeShape .dmAdd').click();
-  await a.p.locator('#treeShape .dmInput').fill('둘째 메모지');
-  await a.p.locator('#treeShape .dmSave').click();
+  await a.p.locator('#treeShape .stk.on p').fill('둘째 메모지');
+  await a.p.keyboard.press('Enter');
   ex = await until((v) => (v?.looks?.dayNotes?.[date] || []).length === 2, 'A 둘째 메모지 저장');
   assert.equal(ex.looks.board.tone, 5, 'A 가 다시 메모지를 저장해도 B 의 새 꾸미기가 남는다');
 

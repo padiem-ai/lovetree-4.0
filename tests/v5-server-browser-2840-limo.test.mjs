@@ -179,9 +179,9 @@ test('#3063 #3213 리모네 친구: 끌면 가장자리에 붙어 기억하고, 
       // 굴려서 재생기가 친구 자리로 와도 그 위에 얹히지 않는다.
       if (tree) for (let y = 0; y <= 900; y += 90) { await q.evaluate((y) => { for (const e of [document.scrollingElement, document.getElementById('treePage'), document.getElementById('myhome')]) if (e) e.scrollTop = y; }, y); await q.waitForTimeout(60); const g = await at(); assert.deepEqual(g?.hit || [], [], tag + ' 굴림 ' + y); }
     }
-    await q.evaluate(() => Ask51.open('small')); await q.locator('.hub').waitFor(); assert.ok((await find(q, '파도 소리')).length >= 5);      // #3213 재생기 위로 떠도 되고 그동안 영상을 멈춘다(aihub-b)
+    await q.evaluate(() => Ask51.open('small')); await q.locator('#askLog .hub').waitFor(); assert.ok((await find(q, '파도 소리')).length >= 5);      // #3213 재생기 위로 떠도 되고 그동안 영상을 멈춘다(aihub-b)
     for (const which of ['찾은 것', '첫 화면', '크게']) {
-      if (which === '첫 화면') { await q.locator('#askHome').click(); await q.locator('.hub').waitFor(); await q.waitForTimeout(300); }
+      if (which === '첫 화면') { await q.locator('#askHome').click(); await q.locator('#askLog .hub').waitFor(); await q.waitForTimeout(300); }
       if (which === '크게') { if (!await q.locator('#askBig').isVisible()) continue; await q.locator('#askBig').click(); await q.waitForTimeout(300); }
       await audit(q, which);
     }
