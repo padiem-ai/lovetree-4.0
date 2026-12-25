@@ -71,8 +71,11 @@ export function draw(host,tree,o){
    if(pp){palEl.hidden=false;palEl.style.left=pp[0]+'px';palEl.style.top=pp[1]+'px'}else palEl.hidden=true
   }
   if(pcw){      // 고르는 칸은 단추 줄 아래에 열리고, 재생기와 겹치는 크기에서만 비켜 앉는다
-   boxEl.style.cssText='';area.classList.remove('tuning');if(!boxOpen||!cast||!hit(rel(boxEl),sel))return;
-   const bw=boxEl.offsetWidth,bh=boxEl.offsetHeight,at=[[10,H-10-bh],[W-10-bw,10],[W-10-bw,H-10-bh],[W-10-bw,(H-bh)/2]].find(([x,y])=>{const r={l:x,t:y,r:x+bw,b:y+bh};return y>=0&&!hit(r,sel)&&!hit(r,gr)});
+   if(boxOpen&&area.classList.contains('tuning'))return;      // 거두었으면 닫을 때까지 그대로
+   boxEl.style.cssText='';area.classList.remove('tuning');if(!boxOpen||!cast||!sel)return;
+   // 고른 카드는 가운데로 돌아오는 중일 수 있다: 지금 자리와 멈출 자리를 함께 비킨다
+   const at0=sel,w2=at0.w/2+8,h2=at0.h/2+8,rest={l:Math.min(at0.l,W/2-w2),t:Math.min(at0.t,H/2-h2),r:Math.max(at0.r,W/2+w2),b:Math.max(at0.b,H/2+h2)};if(!hit(rel(boxEl),rest))return;
+   const bw=boxEl.offsetWidth,bh=boxEl.offsetHeight,at=[[10,H-10-bh],[W-10-bw,10],[W-10-bw,H-10-bh],[W-10-bw,(H-bh)/2]].find(([x,y])=>{const r={l:x,t:y,r:x+bw,b:y+bh};return y>=0&&!hit(r,rest)&&!hit(r,gr)});
    if(at)boxEl.style.cssText='position:absolute;left:'+(at[0]-10)+'px;top:'+(at[1]-10)+'px';else{area.classList.add('tuning');if(TreePage.playing)TreePage.rest()}
    return
   }
