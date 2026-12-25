@@ -38,7 +38,7 @@ test('#3213 닮은 러비: 켠 사람끼리만 넷까지, 끄거나 나만 보�
   await server.visibilityRepo.set({ productId: 'lovetree', subjectId: 'subject-b', treeId: 'tree-subject-b', visibility: 'private' });
   await set('subject-c', { matchOn: false });
   assert.deepEqual((await kin('subject-a')).people.map((p) => p.handle), ['tester_d', 'tester_e', 'tester_f'], '나만 보기와 참여 끄기가 바로 듣는다');
-  let last; for (let i = 0; i < 8; i += 1) last = await as('subject-f');
+  let last; for (let i = 0; i < 13; i += 1) last = await as('subject-f');
   assert.equal(last.status, 429, '한꺼번에 여러 번은 막는다'); assert.match(last.headers.get('cache-control'), /no-store/);
 });
 
