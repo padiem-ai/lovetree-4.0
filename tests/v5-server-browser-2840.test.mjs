@@ -2035,16 +2035,16 @@ test('#3093 화면: 느린 서버에서 모양을 두 번 바꾸고 바로 새�
 });
 
 // 묶은 뒤 길어진 5.1 내 메뉴와, 메모 칸이 여러 줄로 바뀐 담기 창을 낮은 화면과 자판이 올라온 높이에서 본다.
-// 담기 창 머리줄: 재생·닫기가 44px 이고 다른 칸과 겹치지 않으며, 로고와 트리 이름 칸이 떨어져 있다.
+// 담기 창 머리줄: 닫기의 누름 칸이 44px 이고(보이는 크기는 디자인대로 작다), 재생 단추는 글쇠로 왔을 때만 보이며, 로고와 트리 이름 칸이 떨어져 있다.
 async function topRow(p, tag) {
-  await p.locator('#composePlay').waitFor();
+  await p.waitForFunction(() => !document.getElementById('composePlay').hidden);
   const got = await p.evaluate(() => {
     const bar = document.getElementById('composerTop').getBoundingClientRect();
-    const items = [...document.getElementById('composerTop').children].filter((e) => e.getClientRects().length).map((e) => ({ id: e.id || 'logo', r: e.getBoundingClientRect() }));
-    const hit = ['composePlay', 'close'].filter((id) => { const e = document.getElementById(id), r = e.getBoundingClientRect(); return ![[2, 22], [42, 22], [22, 2], [22, 42]].every(([x, y]) => { const h = document.elementFromPoint(r.x + x, r.y + y); return r.width >= 43.6 && r.height >= 43.6 && (h === e || e.contains(h)); }); });
+    const items = [...document.getElementById('composerTop').children].filter((e) => e.getClientRects().length && e.id !== 'composePlay').map((e) => ({ id: e.id || 'logo', r: e.getBoundingClientRect() }));
+    const hit = ['close'].filter((id) => { const e = document.getElementById(id), r = e.getBoundingClientRect(), x0 = r.x + r.width / 2, y0 = r.y + r.height / 2; return ![[-21, 0], [21, 0], [0, -21], [0, 21]].every(([x, y]) => { const h = document.elementFromPoint(x0 + x, y0 + y); return h === e || e.contains(h); }); });
     return { ids: items.map((i) => i.id), hit, gaps: items.slice(1).map((i, n) => Math.round(i.r.left - items[n].r.right)).filter((g) => g < 7), out: items.at(-1).r.right > innerWidth || items.some((i) => i.r.bottom > bar.bottom + 1), name: items[1].r.width >= 60 };
   });
-  assert.deepEqual(got, { ids: ['logo', 'person', 'composePlay', 'close'], hit: [], gaps: [], out: false, name: true }, tag + ' 담기 창 머리줄');
+  assert.deepEqual(got, { ids: ['logo', 'person', 'close'], hit: [], gaps: [], out: false, name: true }, tag + ' 담기 창 머리줄');
 }
 test('#3063 5.1 내 메뉴와 담기 창: 낮은 화면에서 끝까지 구르고 모든 줄이 눌리며, 자판이 올라와도 쓰던 메모 칸이 보인다', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
   const server = await startV5Server({ root: SITE });

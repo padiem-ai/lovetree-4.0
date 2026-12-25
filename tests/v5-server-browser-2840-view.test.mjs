@@ -330,24 +330,18 @@ test('#3113 긴 글은 보여주는 곳에서만 줄고, 160자 이하는 한 �
   await p.waitForFunction(() => document.getElementById('memo')?.getClientRects().length);
   const memo = await p.evaluate(() => {
     const el = document.getElementById('memo');
-    const box = (v) => { el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); const r = el.getBoundingClientRect(); return { tag: el.tagName, tall: el.classList.contains('tall'), h: r.height, right: r.right }; };
+    const box = (v) => { el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); const r = el.getBoundingClientRect(); return { tag: el.tagName, h: r.height, right: r.right, rolls: el.scrollHeight > el.clientHeight + 1 }; };
     const brief = box('짧은 메모');
     const grown = box('메'.repeat(400));
-    el.value = '가'.repeat(1970); el.focus(); el.dispatchEvent(new Event('input', { bubbles: true }));
-    const left = document.getElementById('memoLeft');
     const stay = new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true, cancelable: true });
     const go = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
     el.dispatchEvent(stay); el.dispatchEvent(go);
-    return { brief, grown, left: left.textContent, hidden: left.hidden, stay: stay.defaultPrevented, go: go.defaultPrevented };
+    return { brief, grown, most: el.maxLength, stay: stay.defaultPrevented, go: go.defaultPrevented };
   });
   assert.equal(memo.brief.tag, 'TEXTAREA');
-  assert.equal(memo.brief.tall, false, '짧은 메모는 한 줄 칸');
-  assert.ok(memo.brief.h <= 56 && memo.brief.h >= 40, '짧은 메모 높이 ' + memo.brief.h.toFixed(0));
-  assert.equal(memo.grown.tall, true, '긴 메모는 여러 줄');
-  assert.ok(memo.grown.h > memo.brief.h && memo.grown.h <= 180 && memo.grown.right <= 391, '메모 칸이 화면 안에 있다');
-  assert.equal(memo.hidden, false);
-  assert.match(memo.left, /^\d+$/, '남은 수는 숫자만');
-  assert.ok(Number(memo.left) <= 40 && Number(memo.left) >= 0, '한도에 가까울 때만 ' + memo.left);
+  // 확정 디자인 v7.12: 두 줄 칸 하나. 긴 글은 칸 안에서 구르고 칸의 크기는 그대로다
+  assert.deepEqual([memo.brief.rolls, memo.grown.rolls, memo.most], [false, true, 2000]);
+  assert.ok(memo.brief.h >= 44 && memo.brief.h <= 90 && Math.abs(memo.grown.h - memo.brief.h) < 1 && memo.grown.right <= 391, '메모 칸 ' + JSON.stringify(memo));
   assert.equal(memo.stay, false, '한글 조합 중 Enter 는 저장하지 않는다');
   assert.equal(memo.go, true, 'Enter 는 저장으로 간다');
   assert.deepEqual(dev.errors, [], '화면 오류 0');

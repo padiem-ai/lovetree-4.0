@@ -544,9 +544,9 @@ test('#3063 5.1 놀이: 메뉴와 안의 이름이 같고, 규칙은 첫 장면�
   for (const [id, name] of menu.plays) {
     await p.evaluate((id) => { Arcade.shut(); Arcade.open(id); }, id);
     await p.waitForFunction(() => !!document.getElementById('arcade').shadowRoot.querySelector('#modal[open] #dialogTitle'), null, { timeout: 10000 });
-    // #3180: 편이 있는 놀이 여덟은 편부터 고른다. 고르는 창의 이름도 메뉴와 같고, 전부터 있던 판은 [러브트리 추천] 으로 연다.
-    const old = inArcade63(p, '[data-old]');
-    if (await old.count()) { assert.equal(await inArcade63(p, '#dialogTitle').textContent(), name, id + ': 편 고르는 창도 메뉴와 같은 이름'); await old.click(); await inArcade63(p, '.stRule').waitFor(); }
+    // #3180: 편이 있는 놀이 여덟은 편부터 고른다. 고르는 창의 이름도 메뉴와 같고, 전부터 있던 판은 주소와 [다시 하기]로만 연다.
+    const packs = inArcade63(p, '.pkGrid');
+    if (await packs.count()) { assert.equal(await inArcade63(p, '#dialogTitle').textContent(), name, id + ': 편 고르는 창도 메뉴와 같은 이름'); await p.evaluate((id) => Arcade.open(id, { plain: true }), id); await inArcade63(p, '.stRule').waitFor(); }
     await skipTour(p);
     const inside = await p.evaluate(() => { const r = document.getElementById('arcade').shadowRoot, rule = r.querySelector('.stRule'), first = r.querySelector('#panel .answers button'); return { title: r.querySelector('#dialogTitle').textContent, rule: rule?.textContent || '', above: !rule || !first || rule.getBoundingClientRect().bottom <= first.getBoundingClientRect().top + 1, bad: /undefined|\bnull\b|NaN/.test(r.querySelector('#panel').textContent) }; });
     assert.equal(inside.title, name, id + ': 메뉴와 같은 이름');
