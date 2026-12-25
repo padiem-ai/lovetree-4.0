@@ -284,7 +284,8 @@ test('#3222 공유 창 안내: 나만 보기에만 있고, 공개한 트리 · �
     // 거두고 나만 보기로 되돌리면 다시 보인다.
     if (base === 'v5') await p.locator('#share [data-share=more]').click();
     await p.locator('#share [data-share=revoke]').click();
-    await p.waitForFunction(() => document.getElementById('ask').open, null, { timeout: 10000 });
+    if (base === 'v51') { await p.waitForFunction(() => document.getElementById('ask').open && /취소할까요/.test(document.getElementById('askText').textContent), null, { timeout: 10000 }); await p.locator('#askYes').click(); }      // #3209: 거두기 전에 먼저 묻는다
+    await p.waitForFunction(() => document.getElementById('ask').open && /되돌릴까요/.test(document.getElementById('askText').textContent), null, { timeout: 10000 });
     await p.locator('#askYes').click();
     await pressed(p, false);
     await openShare(p);
