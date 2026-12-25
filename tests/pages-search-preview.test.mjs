@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 // #541 공유 링크 미리보기 카드(/t/<id>)와 검색 준비(robots.txt·sitemap.xml) 시험.
 // 함수는 순수 조립으로 만들어 fetch 를 가짜로 갈아 끼워 서버 응답별 동작을 확인한다.
 import { createTreePreview, shareCardFromRead, cardImageFor, youtubeVideoId } from '../functions/_lib/tree-preview.mjs';
-import { createRobots, createSitemap, collectSitemapShares, CARD_IMAGE_URL, PRODUCTION_HOST, SEARCH_OPEN } from '../functions/_lib/search-meta.mjs';
+import { createRobots, createSitemap, collectSitemapShares, CARD_IMAGE_URL, PRODUCTION_HOST, SEARCH_OPEN, SITEMAP_MAX_ENTRIES, SITEMAP_MAX_REQUESTS } from '../functions/_lib/search-meta.mjs';
 import { youtubeIdFrom } from '../public/v41/thumb-fallback.mjs';
 import { onRequest as prodRoot } from '../functions/index.js';
 import { onRequest as v41Root } from '../functions/v41/index.js';
@@ -295,6 +295,31 @@ test('sitemap.xml — 공개된 공유가 없으면 빈 urlset, 개발 주소는
   assert.equal((await dev({ request: new Request(`${DEV}/sitemap.xml`), env: ENV })).status, 404);
   const broken = createSitemap({ fetcher: recorder(() => { throw new Error('down'); }), searchOpen: true });
   assert.equal((await broken({ request: new Request(`${PROD}/sitemap.xml`), env: ENV })).status, 503);
+});
+
+test('#3135 사이트맵 한도는 5,000 이고, 한 번에 서버를 200번 넘게 부르지 않는다', async () => {
+  assert.equal(SITEMAP_MAX_ENTRIES, 5000, '한도를 5,000 으로 올렸다');
+  assert.equal(SITEMAP_MAX_REQUESTS, 200, '한 번에 부르는 서버 요청은 200번까지');
+  // 쪽마다 24개씩, 다음 쪽이 계속 있어도 200번에서 멈춘다(24 × 200 = 4,800개).
+  let page = 0;
+  const endless = recorder(() => {
+    page += 1;
+    const items = Array.from({ length: 24 }, (_, i) => ({ shareId: 'S' + String(page).padStart(6, '0') + String(i).padStart(16, '0'), createdAt: '2026-11-13T10:00:00Z' }));
+    return jsonReply({ items, nextCursor: 'c' + page });
+  });
+  const capped = await collectSitemapShares({ fetcher: endless, origin: UPSTREAM });
+  assert.equal(endless.calls.length, SITEMAP_MAX_REQUESTS, '서버를 200번 부른다');
+  assert.equal(capped.length, 24 * SITEMAP_MAX_REQUESTS, '200번에 받은 4,800개까지는 나열한다');
+  // 200개를 넘는 공개 트리도 이제 사이트맵에 들어간다(전에는 200에서 잘렸다).
+  const many = recorder((url) => {
+    const at = Number(/cursor=c(\d+)/.exec(String(url))?.[1] || 0);
+    const start = at * 24;
+    const items = Array.from({ length: 24 }, (_, i) => ({ shareId: 'M' + String(start + i).padStart(6, '0') + 'aaaaaaaaaaaaaaaa', createdAt: '2026-11-13T10:00:00Z' }));
+    return jsonReply({ items, nextCursor: at + 1 < 25 ? 'c' + (at + 1) : null });
+  });
+  const beyond = await collectSitemapShares({ fetcher: many, origin: UPSTREAM });
+  assert.equal(beyond.length, 600, '600개 공개 트리가 모두 들어간다');
+  assert.equal(new Set(beyond.map((entry) => entry.shareId)).size, 600, '같은 공유를 두 번 넣지 않는다');
 });
 
 test('_routes.json 이 새 경로를 함수로 보낸다', async () => {

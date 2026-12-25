@@ -105,14 +105,19 @@ async function fetchJson(fetcher, url, timeoutMs, extraHeaders = {}) {
 // 지금: '둘러보기에 공개된 공유'(status active && discoverable)만 — 서버의
 // GET /api/community/shares(discover) 목록이 이미 이 조건으로 거른다.
 // #538(공유 기본 공개)이 머지되면 이 함수가 부르는 경로·조건만 여기서 바꾸면 된다.
-export const SITEMAP_MAX_ENTRIES = 200;
+// 공개 트리가 많아도 사이트맵에 다 들어가게 5,000 으로 올렸다(#3135).
+// 다만 사이트맵 한 번에 서버를 200번 넘게 부르지 않는다 — 사이트맵 요청 하나가 서버를 오래 붙잡지 않게 하는 선이다.
+// 지금 부르는 GET /api/community/shares 는 한 쪽이 24개라 200번이면 4,800개까지다.
+// 번호와 고친 때만 한 번에 주는 길이 서버에 생기면 그 길로 5,000개까지 받는다(지금은 그런 길이 없다).
+export const SITEMAP_MAX_ENTRIES = 5000;
+export const SITEMAP_MAX_REQUESTS = 200;
 
-export async function collectSitemapShares({ fetcher = (...args) => fetch(...args), origin, timeoutMs = 10_000, maxEntries = SITEMAP_MAX_ENTRIES, headers = {} } = {}) {
+export async function collectSitemapShares({ fetcher = (...args) => fetch(...args), origin, timeoutMs = 10_000, maxEntries = SITEMAP_MAX_ENTRIES, maxRequests = SITEMAP_MAX_REQUESTS, headers = {} } = {}) {
   // discover 의 페이지 크기는 서버가 최대 24까지 받는다(server/community-service.js).
   const size = 24;
   const entries = [];
   let cursor = '';
-  const maxPages = Math.ceil(maxEntries / size);
+  const maxPages = Math.min(Math.ceil(maxEntries / size), Math.max(1, Math.trunc(Number(maxRequests) || SITEMAP_MAX_REQUESTS)));
   for (let page = 0; entries.length < maxEntries && page < maxPages; page += 1) {
     const query = new URLSearchParams({ limit: String(size) });
     if (cursor) query.set('cursor', cursor);
