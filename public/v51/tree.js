@@ -390,7 +390,11 @@ const TreePage=(()=>{
    if(!same&&pend&&pend.kind==='comment'&&pend.shareId===tree.key&&pend.momentId===tree.moments[goalAt]?.momentKey)side='talk';
    if(talkFocus)side='talk';
    if(same&&goal<0){at=Math.max(0,index(stay));paint();talks()}
-   else pick(goalAt,play);
+   else{
+    // 받은 주소로 바로 들어온 남의 트리(디자인 v7.12): 처음부터 소리 없이 돌고 [소리 켜기]가 나온다. 자료 아끼기 · 움직임 줄이기에서는 멈춘 그림이다. 놀이 결과와 틱톡은 누를 때 튼다.
+    const m=tree.moments[goalAt],soft=!same&&!play&&theirs(tree)&&!tree.play&&!history.state?.inside&&!talkFocus&&!autoOff()&&!m.out&&(!m.kind||m.kind==='youtube');
+    if(soft)hush=true;pick(goalAt,play||soft,soft)
+   }
    if(wants&&Store.nick)say.focus({preventScroll:true});
    wants=false;if(!same)Limone.dared(tree)
    // #3000 묶음 F: 내 트리는 감정의 길 표시(30·100·300)를 살피고, 남의 공유 주소로 열었으면 공유 상태(축하 모양)를 읽는다.
@@ -713,6 +717,8 @@ const TreePage=(()=>{
    const flow=strip==='flow'&&!!spot();
    $('band').hidden=!flow;$('paperSlot').hidden=flow;
    $('say').querySelectorAll('[data-strip]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.strip===strip));
+   // 메모와 함께 받은 트리에서는 누구의 메모인지 적는다(디자인 v7.12 ease.js)
+   {const b=$('say').querySelector('[data-strip=memo]'),who=Lang.now==='ko'&&theirs(tree)&&tree.moments.some(m=>m.memo)&&tree.who||'';b.textContent=who?T('memoOf',{x:who.length>7?who.slice(0,6)+'…':who}):T('note');$('seeSound').classList.toggle('given',theirs(tree))}
    $('treePage').classList.toggle('folded',noteFolded()&&!flow);
    stripTick=null;
    if(flow||!tree)return;
