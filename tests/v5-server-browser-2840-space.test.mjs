@@ -1143,7 +1143,7 @@ test('#3213 기록 창의 러비들 사이에서 나는: 공개한 순간으로 
   await p.reload(); await spaceOpen(dev); await open(0); await box.waitFor();
   assert.equal(await box.locator('.rvSay').innerText(), '4명 가운데 글을 가장 많이 남긴 러비야!');
   assert.deepEqual((await box.locator('.rvRow').allInnerTexts()).map((x) => x.replace(/\s+/g, ' ')), ['빠진 지 3일째 3등', '30개를 모으기까지 아직 27개 남았어', '담은 순간 3개 2등', '남긴 글 1개 1등', '받은 마음 0개 아직', '팔로워 1명 2등']);
-  assert.equal(await box.locator('.rvAim').innerText(), '순간 3개만 더 담으면 한 계단 올라가'); assert.deepEqual(await box.locator('.rvTop button').allInnerTexts().then((l) => l.map((x) => x.replace(/\s+/g, ' '))), ['tester_b 5개', 'tester_c 2개']);
+  assert.equal(await box.locator('.rvAim').innerText(), '순간 3개만 더 담으면 한 계단 올라가'); assert.deepEqual(await box.locator('.rvTop button').evaluateAll((l) => l.map((b) => [...b.querySelectorAll('span,small')].map((x) => x.textContent).join(' '))), ['tester_b 5개', 'tester_c 2개']);
   for (const [width, height] of SIZES) { await p.setViewportSize({ width, height }); await box.scrollIntoViewIfNeeded(); assert.deepEqual(await layout(p, '#journey'), [], '순위 ' + width); } await p.setViewportSize({ width: 1366, height: 900 }); await shut();
   const before = sent.filter((x) => x.includes('person-fans')).length; await open(0); await box.waitFor(); await shut(); assert.equal(sent.filter((x) => x.includes('person-fans')).length, before, '1분 안에 다시 열면 묻지 않는다');
   await open(1); await p.locator('.jnFacts').waitFor(); await p.waitForTimeout(300); assert.equal(await box.count(), 0); assert.deepEqual([...new Set(sent.filter((x) => x.includes('person-fans')).map((x) => x.split('/api/')[1]))], ['community/person-fans?person=yeosang '], '번호 하나만 보낸다');
