@@ -9,6 +9,8 @@
 .dmOnly{flex:none;margin-left:8px;padding:3px 7px;border-radius:999px;background:#ffe3e8;color:#8a3a4a;font-size:12px;font-weight:760;line-height:1.25;white-space:nowrap}.dmCount{flex:none;margin:0 auto 0 6px;font-size:12px;font-weight:700;color:#6b5b4a;font-variant-numeric:tabular-nums}
 .calSwap,.dmAdd,.cmNav button,.setLove,button.dday,.lpKeys button{position:relative}
 :is(.tear,.untear,.calSwap,.dmAdd,.cmNav button,.setLove,button.dday,.lpKeys button)::before{content:"";position:absolute;inset:min(0px,calc((46px - 100%) / -2))}
+/* 위아래로 붙은 두 단추: 누름 칸을 서로 반대쪽으로 넓힌다 */
+@container(max-width:480px){.calendar:not(.sized) .calSwap::before{inset:-12px 0 0}.calendar:not(.sized) :is(.setLove,button.dday)::before{top:0;bottom:min(0px,calc(100% - 45px))}}
 /* 그림책: 재생기는 사진 자리에 기울이지 않고 앉고, 단추는 재생기 밖에 있다 */
 .bkSeat{position:absolute;z-index:12}.bkSeat[hidden],.bkDim[hidden]{display:none}.bkSlot{position:absolute;inset:0;border-radius:10px;overflow:hidden;background:#000;box-shadow:0 10px 26px #0005}.bkSlot>*{position:absolute;inset:0;width:100%;height:100%}.bkSlot iframe{border:0}
 .bkTools{position:absolute;right:0;bottom:calc(100% + 8px);display:flex;gap:8px}.bkTools button{position:relative;height:34px;padding:0 14px;border-radius:17px;background:#23211c;color:#fffdf8;font-size:14px;font-weight:760;letter-spacing:-.03em;white-space:nowrap;box-shadow:0 4px 12px #0004}.bkTools button:first-child{background:#fffdf8;color:#23211c}.bkTools button::before{content:"";position:absolute;inset:-5px 0}
