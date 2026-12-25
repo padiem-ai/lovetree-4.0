@@ -6,11 +6,12 @@ on:
     types: [opened, synchronize, reopened, ready_for_review, closed]
     # #1961: 4.1 보드 화면과 공용 파일이 바뀐 PR에서만 돈다. 문서·다른 시험만 바꾼 PR과 러브트리 5 파일만 바꾼 PR에는 실행이 생기지 않는다.
     # 시험은 빌드 없이 public/ 을 그대로 띄워 보드 화면을 연다. 시험 파일이 새 보조 파일을 들여오면 여기에도 더한다
-    # (tests/ci-test-coverage.test.mjs 가 빠진 경로를 잡는다). 워크플로 자체가 바뀌어도 돌고, 수동 실행(workflow_dispatch)으로도 확인한다.
+    # (tests/ci-test-coverage.test.mjs 가 빠진 경로를 잡는다). 이 워크플로 파일이 바뀌어도 돌고, 수동 실행(workflow_dispatch)으로도 확인한다.
+    # 다른 워크플로 파일(러브트리 5 화면 시험 묶음 등)은 이 잡이 쓰지 않으므로 보지 않는다.
+    # server/ 도 보지 않는다 — 이 시험은 public/ 만 띄우고 서버 파일을 하나도 불러 쓰지 않는다(불러 쓰게 되면 위 시험이 빠진 경로로 잡는다).
     paths:
-      - '.github/workflows/**'
+      - '.github/workflows/board-overlay-1365.yml'
       - 'public/v41/**'
-      - 'server/**'
       - 'tests/v41-board-overlay-1365.test.mjs'
       - 'tests/helpers/safe-port.mjs'
       - 'package.json'
