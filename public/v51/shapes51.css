@@ -24,6 +24,9 @@
  #treePage.bigStage:has(#treeShape[data-shape=lp]) :is(#treeTop,#seeTop,.wideBar){visibility:hidden}
  #treePage.bigStage:has(#treeShape[data-shape=lp]) #seeTree{backdrop-filter:none;filter:none;transform:none}
  #treePage.bigStage #treeShape:is([data-lp=large],[data-lp=sorting]) .palLayer{visibility:hidden}
+ /* 전체 보기에서 모양 안의 자리(그림책 · 달력의 사진 자리, LP 의 받침)에 재생기가 켜져 있는 동안에는 안내 친구가 숨는다: 재생기 위에 아무것도 서지 않는다.
+    친구는 모양 안에서 영상이 나오면 스스로 숨게 되어 있지만(pal.js 의 film), 그림자 뿌리 안의 재생기는 보지 못한다. 재생기가 켜지면 트리 화면이 바로 붙이는 .playing 으로 숨긴다(가운데 창에서 도는 동안은 그대로 둔다). */
+ html:not(.popOn) #treePage.bigStage #treeShape.playing .palLayer{visibility:hidden}
  #treePage.bigStage #treeShape[data-shape=lp]{position:fixed;inset:0;width:auto;height:auto;max-height:none;margin:0;border-radius:0;z-index:30}
 }
 /* 회전 카드 · 기억조각상 · 영상 벽의 전체 보기: 머리줄은 이름과 [모양 바꾸기] · 닫기 · 더 담기 한 줄이다(디자인 palguide.css). 나머지 단추는 닫으면 그대로 있다. */

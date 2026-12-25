@@ -91,9 +91,9 @@ test('#3063 M4b /v51/ 보드 · 달력 · 길(1366): 도구 · 끌어 차례 바
   assert.equal(await order4b(dev), 'M1M2M3M4M5M6', '다른 사진의 번호 위에 놓아도 차례는 그대로다');
   await until4b(() => saved4b(dev, key), (v) => !!v.looks?.board?.spots?.['m4b-moment-0001'], '놓은 자리가 남는다');
   await tool('order').click();
-  const byPlace = await order4b(dev);
-  assert.notEqual(byPlace, 'M1M2M3M4M5M6', '놓은 자리대로 차례가 바뀐다');
-  await until4b(() => serverOrder4b(server, key), (v) => v === byPlace, '서버 차례');
+  // 1번 사진은 4번 사진의 번호 위, 곧 아랫줄 맨 왼쪽에 놓였다(4번보다 4px 쯤 왼쪽). 왼쪽 위에서 오른쪽 아래로 읽으면 윗줄 2 · 3, 아랫줄 1 · 4 · 5 · 6 이다.
+  assert.equal(await order4b(dev), 'M2M3M1M4M5M6', '놓은 자리대로 차례가 바뀐다');
+  await until4b(() => serverOrder4b(server, key), (v) => v === 'M2M3M1M4M5M6', '서버 차례');
   await undo4b(dev);
   assert.equal(await order4b(dev), 'M1M2M3M4M5M6', '되돌리기');
   await until4b(() => serverOrder4b(server, key), (v) => v === 'M1M2M3M4M5M6', '서버 차례 되돌림');

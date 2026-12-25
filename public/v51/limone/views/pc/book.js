@@ -21,8 +21,10 @@ export function draw(host,tree,o){
  const sample=!!host.closest('#samples'),closed=!tree.opened&&!sample&&o.mode!=='full',classic=!!o.classic;      // classic: 홈 "한 그루, 여러 모습." 칸(95-12) — 3판의 노랑 표지와 색 책등
  // 같은 책이면 다시 짓지 않는다. 다른 순간으로 갔으면 그 쪽으로 한 장 넘긴다.
  const sign=JSON.stringify([tree.key,tree.title,o.mode,o.from,!!o.onLook,classic,tree.items.map(m=>[m.momentKey,m.id,m.note,m.memo,m.label])]);
- if(host.bookGo&&host.bookSign===sign&&host.querySelector('.volume')){host.bookGo(o.selected||0);return}
- host.bookSign=sign;host.bookGo=null;host.nook=null;
+ if(host.bookGo&&host.bookSign===sign&&host.querySelector('.volume')){host.bookGo(o.selected||0);host.bookTell?.();return}
+ // 재생기가 사진 자리에 앉아 있던 책을 다시 짓는다(메모 저장 · 책등 차례 바꾸기): 새로 지은 책에도 자리를 둔다. 두지 않으면 재생기가 전체 보기에서 숨은 왼쪽 칸으로 옮겨 가 소리만 난다.
+ const sat=o.mode==='full'&&!!host.nook&&host.bookIn===(tree.key||tree.title);
+ host.bookSign=sign;host.bookGo=host.bookTell=null;host.nook=null;
  mount(host,tree,o,'book',({items,selected,tile,mascot,rows,start,n})=>{
  host.left=i=>{const m=items[i],lines=String(m.memo||'').split('\n').map(s=>s.trim()).filter(Boolean),t0=(m.ticks||[]).find(k=>k.line===0)?.t??(m.whole?0:m.hit??m.start);
   return '<div class="pad"><b class="when">'+stamp(t0)+'</b>'+(lines.length?lines.slice(0,9).map(l=>'<p>'+esc(l)+'</p>').join(''):'')+(own&&!sample?'<button class="pen" data-pen aria-label="'+esc(T('note'))+'">'+PEN+'</button>':'')+'</div><i class="stick">'+mascot+'</i><small>'+(i*2+1)+'</small>'};
@@ -44,19 +46,30 @@ export function draw(host,tree,o){
  // ---------- 재생기(5.1): 트리 화면의 하나를 사진 자리에 앉힌다. 기울이지 않고, 200px 보다 작게 두지 않고, 위에 아무것도 올리지 않는다 ----------
  const canvas=host.querySelector('.canvas'),seat=document.createElement('div'),slot=document.createElement('div'),tools=document.createElement('div'),dim=document.createElement('button');
  seat.className='bkSeat';slot.className='bkSlot';tools.className='bkTools';dim.className='bkDim';dim.type='button';dim.hidden=seat.hidden=true;dim.ariaLabel=T('close');
- const grow=document.createElement('button'),hush=document.createElement('button');grow.type=hush.type='button';seat.append(tools,slot);tools.append(hush,grow);canvas.append(dim,seat);
+ const grow=document.createElement('button'),vox=document.createElement('button');grow.type=vox.type='button';seat.append(tools,slot);tools.append(vox,grow);canvas.append(dim,seat);      // vox: 소리 단추. 이름을 hush 로 두면 돋보기가 쓰는 전역 hush(누름 한 번 삼키기, sort.js)를 가린다
  const place=()=>{if(seat.hidden)return;const im=L.querySelector('.bkPhoto .node');if(!im)return;let x=im.offsetWidth/2,y=im.offsetHeight/2;for(let e=im;e&&e!==canvas;e=e.offsetParent){x+=e.offsetLeft;y+=e.offsetTop}
   const up=im.offsetHeight>im.offsetWidth,w=Math.max(up?200:300,im.offsetWidth),h=up?Math.max(200,im.offsetHeight):Math.max(200,w*9/16);seat.style.cssText='left:'+Math.max(4,x-w/2).toFixed(1)+'px;top:'+Math.max(30,y-h/2).toFixed(1)+'px;width:'+w+'px;height:'+h+'px'};
  const large=v=>{const room=host.getRootNode().host?.parentNode;if(room)room.dataset.lp=v?'large':'';seat.classList.toggle('large',v);if(v){const h=Math.min(canvas.clientHeight-74,(canvas.clientWidth-60)*9/16);seat.style.setProperty('--big',Math.round(h)+'px')}dim.hidden=!v;grow.textContent=T(v?'close':'bookBig')};
- function sit(v){if(o.mode!=='full'||sample)return;if(v&&items[at]?.out)v=false;seat.hidden=!v;host.nook=v?slot:null;if(v)place();else large(false)}
+ // 볼 수 없는 영상의 쪽에서는 자리만 숨긴다(자리는 남긴다): 다음 순간으로 넘어가 이어 틀 때 숨은 왼쪽 칸이 아니라 여기서 튼다.
+ function sit(v){if(o.mode!=='full'||sample)return;const show=v&&!items[at]?.out;seat.hidden=!show;host.nook=v?slot:null;if(show)place();else large(false)}
  const leaveSeat=()=>{if(host.nook&&!seat.hidden){live=TreePage.playing;TreePage.rest();seat.hidden=true}};
- const start=i=>{if(o.mode==='full')sit(true);o.onPick(i)};
- const tell=()=>{if(!seat.isConnected){document.removeEventListener('ltvolume',tell);return}hush.textContent=T(Volume.now?'mute':'soundOn')};let loud=100;
- hush.onclick=()=>{if(Volume.now){loud=Volume.now;Volume.set(0)}else{Volume.set(loud);TreePage.hear?.()}};document.addEventListener('ltvolume',tell);tell();large(false);
+ const start=i=>{if(o.mode==='full')sit(!items[i]?.out);o.onPick(i)};      // 볼 수 없는 영상을 눌렀으면 전처럼 자리를 두지 않는다(가운데 창이 알려 준다)
+ // 소리 단추: 소리 크기가 0 이거나 소리 없이 도는 중(저절로 시작한 재생)이면 [소리 켜기]
+ const silent=()=>!Volume.now||!!TreePage.quiet,tell=()=>{if(!seat.isConnected){document.removeEventListener('ltvolume',tell);return}vox.textContent=T(silent()?'soundOn':'mute')};let loud=100;
+ vox.onclick=()=>{if(silent()){if(!Volume.now)Volume.set(loud);TreePage.hear?.();tell()}else{loud=Volume.now;Volume.set(0)}};document.addEventListener('ltvolume',tell);tell();large(false);host.bookTell=tell;
  grow.onclick=()=>large(!seat.classList.contains('large'));dim.onclick=()=>large(false);host.esc=()=>{if(!seat.classList.contains('large'))return false;large(false);return true};
  host._seat?.disconnect();host._seat=new ResizeObserver(place);host._seat.observe(canvas);
- // 들어오면 그 자리에서 바로 돈다. 움직임 줄이기 · 데이터 절약에서는 누를 때까지 기다린다.
- if(o.mode==='full'&&!sample&&TreePage.tree){const key=tree.key||tree.title;if(host.bookIn!==key){host.bookIn=key;const saver=quick||navigator.connection?.saveData||matchMedia('(prefers-reduced-data: reduce)').matches;if(!saver)setTimeout(()=>{if(vol.isConnected&&sheet.hidden&&!host.nook&&!TreePage.playing&&!items[at]?.out)start(at)},420)}}else host.bookIn='';
+ // 재생기는 보이는 자리에서만 돈다. 트리가 재생기를 켜거나 끌 때마다(host.lit) · 밖에서 다른 순간으로 올 때마다 맞춘다:
+ //   책장이 넘어가는 동안 새 순간이 틀어지면 멈춰 두었다가 책장이 놓인 뒤 자리를 보이고 이어 튼다(live). 볼 수 없는 영상이면 자리만 숨기고, 틀지 않고 넘겼으면 자리를 거둔다.
+ const on=()=>!!document.getElementById('treeShape')?.classList.contains('playing');
+ const settle=()=>queueMicrotask(()=>{
+  if(!host.nook||!vol.isConnected)return;const here=on()&&!!slot.firstElementChild;      // here: 재생기가 이 자리에서 켜져 있다(가운데 창으로 옮겨 가 도는 것이 아니다)
+  if(!sheet.hidden){if(here&&seat.hidden){live=true;TreePage.rest()}return}
+  if(here){if(seat.hidden&&!items[at]?.out){seat.hidden=false;place()}}else if(on()||items[at]?.out||TreePage.now?.out)seat.hidden=true;else if(!live)sit(false)
+ });
+ host.lit=()=>{queueMicrotask(tell);settle()};if(sat)sit(true);
+ // 들어오면 그 자리에서 바로 돈다 — 저절로 시작하는 재생이라 소리 없이(앞서 소리를 켰어도). 움직임 줄이기 · 데이터 절약에서는 누를 때까지 기다린다.
+ if(o.mode==='full'&&!sample&&TreePage.tree){const key=tree.key||tree.title;if(host.bookIn!==key){host.bookIn=key;const saver=quick||navigator.connection?.saveData||matchMedia('(prefers-reduced-data: reduce)').matches;if(!saver)setTimeout(()=>{if(vol.isConnected&&sheet.hidden&&!host.nook&&!TreePage.playing&&!items[at]?.out){sit(true);TreePage.play(items[at].momentKey,true)}},420)}}else host.bookIn='';
  // 연필: 종이 위에서 바로 고친다. 바깥을 누르면 남고 Esc 는 그만둔다.
  function write(pad){
   const m=items[at],was=m.memo||'',t=document.createElement('textarea');t.className='bkWrite';t.maxLength=2000;t.value=was;t.ariaLabel=T('note');pad.append(t);pad.classList.add('writing');o.hold(true);t.focus();t.setSelectionRange(was.length,was.length);
@@ -98,7 +111,7 @@ export function draw(host,tree,o){
    if(go)at=to;vol.style.setProperty('--fall',0);ahead();
    // 종이가 덮은 쪽만 새로 쓴다. 나머지 한쪽은 넘길 때 이미 그 쪽이다.
    if(go===dir>0)L.innerHTML=host.left(at);else R.innerHTML=host.right(at);
-   const shut=()=>{if(fade!==last)return;sheet.hidden=true;sheet.replaceChildren();sheet.style.opacity='';o.hold(false,at!==base);if(at!==base){base=at;lit();flipTo(at)}else if(live){live=false;sit(true);TreePage.resume()||o.onPick(at)}arm()},fade=++last;
+   const shut=()=>{if(fade!==last)return;sheet.hidden=true;sheet.replaceChildren();sheet.style.opacity='';o.hold(false,at!==base);if(at!==base){base=at;lit();flipTo(at)}else if(live){live=false;sit(true);if(!items[at]?.out&&!TreePage.resume())TreePage.play(items[at].momentKey)}arm()},fade=++last;
    if(go&&(next||fast)){const d=next||1;next=0;sheet.hidden=true;begin(d);end(true,fast?150:820);return}
    if(quick){shut();return}
    // 짧게 겹쳐 바뀐다: 새 쪽의 그림이 다 펴진 뒤에 종이가 옅어진다.
@@ -122,8 +135,8 @@ export function draw(host,tree,o){
  // 밖에서 다른 순간으로 갔다(이어 보기 · 책장 · ‹ ›).
  host.bookGo=i=>{
   if(i===base)return;base=i;if(i===at)return;
-  if(vol.classList.contains('closed')||!sheet.hidden||quick||single()){inside();at=i;L.innerHTML=host.left(at);R.innerHTML=host.right(at);lit();arm();ahead();return}
-  begin(i>at?1:-1,i);end(true,600);host.querySelectorAll('.books [data-pick]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.pick===i))
+  if(vol.classList.contains('closed')||!sheet.hidden||quick||single()){inside();at=i;L.innerHTML=host.left(at);R.innerHTML=host.right(at);lit();arm();ahead();settle();return}
+  begin(i>at?1:-1,i);end(true,600);host.querySelectorAll('.books [data-pick]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.pick===i));settle()
  };
  vol.onpointerdown=e=>{
   if(e.button||n<2||!sheet.hidden||e.target.closest('.slip,.turn,.jacket,.pen,.bkWrite,[data-go]'))return;

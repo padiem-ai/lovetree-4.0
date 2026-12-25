@@ -169,12 +169,12 @@ test('#3063 v7.3 5.1 기억조각상: 넘기기는 틀지 않고 눌러야 재�
     assert.equal(s.players, 0, width + ': 점으로 넘기면 틀지 않는다');
     assert.equal(s.playing, false, width + ': 점으로 넘긴 뒤 멈춰 있다');
     if (width === 390 || width === 1366) await cleanTree(dev, width + ' 조각상 작게');
-    // 전체 보기: 들어와도 저절로 틀지 않고, 휠은 넘기기만, 장면을 눌러야 튼다.
+    // 전체 보기: 들어와도 저절로 틀지 않고, 휠은 넘기기만, 장면을 눌러야 튼다. 이 기기는 움직임을 줄였다 — 움직임을 줄이지 않은 컴퓨터 화면에서는 저절로 소리 없이 돈다(tests/v5-server-browser-2840-seat.test.mjs 의 59-2).
     await dev.p.locator('#seeBig').click();
     await until(dev.p, () => document.getElementById('treePage').classList.contains('held'), null, width + ' 전체 보기', 5000);
     await dev.p.waitForTimeout(700);
     s = await treeInfo(dev.p);
-    assert.equal(s.players, 0, width + ': 전체 보기에서 저절로 틀지 않는다');
+    assert.equal(s.players, 0, width + ': 전체 보기에서 저절로 틀지 않는다(움직임 줄임)');
     assert.equal(s.playing, false, width + ': 전체 보기에서 멈춰 있다');
     await dev.p.evaluate(() => { const root = document.getElementById('treeShape').querySelector('.limeBox').shadowRoot; const c = root.querySelector('.canvas'); for (let k = 0; k < 2; k += 1) c.dispatchEvent(new WheelEvent('wheel', { deltaY: 400, bubbles: true, cancelable: true })); });
     await until(dev.p, () => TreePage.at === 3, null, width + ' 휠 넘기기', 5000);

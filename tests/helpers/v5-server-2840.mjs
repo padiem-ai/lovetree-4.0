@@ -703,7 +703,7 @@ export const cupAudit = (p) => p.evaluate(() => {
 // · 모달 창(dialog:modal)이 열려 있으면 그 창 안의 것만 센다(뒤 화면은 그때 누를 수 없다). within 을 주면 그 안의 것만 센다(열린 시트·판).
 // · radio·checkbox 입력은 감싼 label 이 누름 칸이므로 label 안에 있으면 따로 세지 않는다.
 // · 이웃 누름 칸이 겹치는 쌍(기하 사각형, 겹침 폭·높이 모두 0.75px 초과)도 함께 적는다(서로 품는 관계는 뺀다).
-export function auditHitOwners({ only = '', within = '' } = {}) {
+export function auditHitOwners({ only = '', within = '', skip = '' } = {}) {      // skip: 세지 않을 것(디자인 크기 그대로 두기로 정한 것만 넘긴다)
   const SEL = 'button, a[href], input:not([type="hidden"]), select, textarea, summary, [role="button"], [role="link"], [role="tab"], [role="radio"], [role="checkbox"], [role="switch"], [role="menuitem"], [role="option"]';
   const px = (v) => { const n = parseFloat(v); return Number.isFinite(n) ? n : 0; };
   const len = (v, dim) => { const s = String(v == null ? '' : v); return s.endsWith('%') ? (dim * parseFloat(s)) / 100 : px(s); };
@@ -828,6 +828,7 @@ export function auditHitOwners({ only = '', within = '' } = {}) {
     for (const el of root.querySelectorAll(SEL)) {
       if (el.id === 'limoBall') continue;      // 떠 있는 친구 자신도 세지 않는다(자리는 limo 시험이 본다)
       if (only && !el.matches(only)) continue;
+      if (skip && el.matches(skip)) continue;
       if (within && !el.closest(within)) continue;
       if (modal && !composedContains(modal, el)) continue;
       const type = String(el.type || '').toLowerCase();
