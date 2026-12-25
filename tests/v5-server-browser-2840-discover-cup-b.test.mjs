@@ -428,8 +428,8 @@ test('#3063 M3 5.1 러비·사람 화면: 바로 부르기·팔로우 왕복·�
     await dev.ctx.close();
   }
 
-  // 손님: 주소로 열어도 첫 화면에 두고 로그인 창을 띄운다. 러비·사람 자료는 부르지 않는다.
-  for (const path of ['/v51/lovees', '/v51/p/karina']) {
+  // 손님: 러비 목록은 주소로 열어도 첫 화면에 두고 로그인 창을 띄운다. 러비 자료는 부르지 않는다. 사람 화면은 손님도 본다(browse51 시험).
+  for (const path of ['/v51/lovees']) {
     const g = await page(browser, server.origin, { width: 390 });
     const calls = []; g.p.on('request', (r) => { if (/\/api\/v5\/(lovees|people)/.test(r.url())) calls.push(r.url()); });
     await g.go(path);

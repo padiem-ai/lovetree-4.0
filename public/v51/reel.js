@@ -169,7 +169,7 @@ const Reel=(()=>{
        submit.disabled=true;
        try{
          const got=await account.comment(x.t.key,x.m.momentKey,text,parent.id);
-         rows.push({...(got&&typeof got==='object'?got:{}),id:got?.id||'',parentId:parent.id,deleted:false,who:got?.who||Store.nick,text:got?.text||text,mine:true,edited:false,canEdit:true,canDelete:true,canRestore:false,createdAt:got?.createdAt||new Date().toISOString(),authorHandle:got?.authorHandle||'',authorLabel:got?.authorLabel||'',aiTester:got?.aiTester===true,isOwner:got?.isOwner===true,shareId:x.t.key,momentId:x.m.momentKey});
+         rows.push({...(got&&typeof got==='object'?got:{}),id:got?.id||'',parentId:parent.id,deleted:false,who:got?.who||Store.nick,text:got?.text||text,mine:true,edited:false,canEdit:true,canDelete:true,canRestore:false,createdAt:got?.createdAt||'',authorHandle:got?.authorHandle||'',authorLabel:got?.authorLabel||'',aiTester:got?.aiTester===true,isOwner:got?.isOwner===true,shareId:x.t.key,momentId:x.m.momentKey});
          draw();
        }catch(err0){submit.disabled=false;if(!['member_write_restricted','account_suspended'].includes(String(err0?.code||''))){noteOf(box,T('pleaseTryAgain'));LT.toast(T('pleaseTryAgain'))}}
      };
@@ -204,14 +204,16 @@ const Reel=(()=>{
        if(r.canRestore===true)li.append(actBtn(T('commentRestore'),()=>restoreRow(r,li.querySelector('.talkRestore')),'line small talkRestore'));
        return li
      }
-     li.append(LT.el('b','',r.who));
-     if(r.edited)li.append(LT.el('small','talkEdited',T('commentEdited')));
-     li.append(LT.el('p','',r.text));
+     // 얼굴과 지난 시간(디자인 talk.js). 남의 친구는 서버가 주지 않아 디자인의 빛깔 동그라미로, 때는 서버가 준 것만 적는다
+     const box=LT.el('div','talkBody'),head=LT.el('div','talkHead'),when=Date.parse(r.createdAt||'');
+     head.append(LT.el('b','',r.who));if(when)head.append(LT.el('small','talkAgo',LT.ago(when)));
+     if(r.edited)head.append(LT.el('small','talkEdited',T('commentEdited')));
+     box.append(head,LT.el('p','',r.text));li.append(talkFace(r),box);
      const acts=LT.el('div','talkActs');
      if(!isReply){const rb=actBtn(T('replyAction'),()=>toggleReply(li,r),'talkAct talkReplyOpen');rb.setAttribute('aria-expanded','false');acts.append(rb)}
      if(r.canEdit===true||(r.mine&&r.canEdit!==false))acts.append(actBtn(T('editWord'),()=>startEdit(li,r),'talkAct talkEdit'));
      if(r.canDelete===true||(r.mine&&r.canDelete!==false))acts.append(LT.button('plain',T('delete'),()=>erase(r)));
-     if(acts.children.length)li.append(acts);
+     if(acts.children.length)box.append(acts);
      if(typeof Safe==='object')Safe.comment(li,{...r,momentId:x.m.momentKey},()=>{
        if(!Safe.shows(x.t,x.m))return gone();
        if(rev!==Safe.rev){rev=Safe.rev;rows=rows.filter(v=>v.mine||v.authorHandle&&!Safe.hidesWho(v.authorHandle));draw()}      // 방금 차단한 사람의 댓글은 새 목록을 기다리지 않고 뺀다
@@ -242,7 +244,7 @@ const Reel=(()=>{
      try{
        const got=await account.comment(x.t.key,x.m.momentKey,text);
        if(input.value.trim()===text)input.value='';
-       rows.push({...(got&&typeof got==='object'?got:{}),id:got?.id||'',parentId:'',deleted:false,who:got?.who||Store.nick,text:got?.text||text,mine:true,edited:false,canEdit:true,canDelete:true,canRestore:false,createdAt:got?.createdAt||new Date().toISOString(),authorHandle:got?.authorHandle||'',authorLabel:got?.authorLabel||'',aiTester:got?.aiTester===true,isOwner:got?.isOwner===true,shareId:x.t.key,momentId:x.m.momentKey});
+       rows.push({...(got&&typeof got==='object'?got:{}),id:got?.id||'',parentId:'',deleted:false,who:got?.who||Store.nick,text:got?.text||text,mine:true,edited:false,canEdit:true,canDelete:true,canRestore:false,createdAt:got?.createdAt||'',authorHandle:got?.authorHandle||'',authorLabel:got?.authorLabel||'',aiTester:got?.aiTester===true,isOwner:got?.isOwner===true,shareId:x.t.key,momentId:x.m.momentKey});
        draw();
      }catch(err){if(!['member_write_restricted','account_suspended'].includes(String(err?.code||'')))LT.toast(T('pleaseTryAgain'))}
    };
@@ -255,6 +257,11 @@ const Reel=(()=>{
      }
    };
    loadComments()
+ }
+ const TINT=['#ffeb97','#ffd4d7','#e3dbff','#cedffd','#ffdbad','#ddefa1','#bfece7'];
+ function talkFace(r){
+   if(r.mine&&Store.me?.characterId){const i=LT.el('img','face');i.src=LT.lemon(Store.me.characterId);i.alt='';return i}
+   let n=0;for(const c of String(r.who||''))n=(n*31+c.codePointAt(0))>>>0;const d=LT.el('i','face dotFace');d.style.background=TINT[n%7];return d
  }
  const spotTree=(t,moments)=>({...t,moments,draft:false,mine:false});
  const fresh=m=>({...m,momentKey:newKey(),memo:''});
