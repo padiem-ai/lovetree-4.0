@@ -1,0 +1,11 @@
+/* 전체 보기의 위 줄(확정 디자인 v7.12): 이름, 오른쪽에 [꾸미기] · [모양 바꾸기] · [✕], 그 아래 게이지 한 줄. 폭 761px 이상에서만 읽는다(#3213 의 41-2).
+   보이는 크기는 디자인 그대로 두고, 누름 칸만 보이지 않게(::after) 44px 로 넓힌다. 게이지는 treewide.js 의 것을 그대로 쓴다. */
+#treePage.bigStage #seeTop{flex-wrap:nowrap;justify-content:flex-end;gap:10px;min-height:46px;margin-bottom:9px}
+#treePage.bigStage #seeTop .line{position:relative;flex:none;height:36px;min-width:0;min-height:0;padding:0 13px;font-size:14px}#treePage.bigStage #seeTop .line::after{content:"";position:absolute;inset:-5px -1px}
+#treePage.bigStage #seeTop #seeBig.shutX{min-width:40px;font-size:17px}#treePage.bigStage #seeTop #seeBig.shutX::after{inset:-5px -3px}
+#treePage.bigStage #seeTop #seeCount{display:none}
+#treePage.bigStage #treeTop{top:17px}
+#treePage.bigStage:not(.scened) #seeRow:has(>:not([hidden])){display:flex;margin:-4px 0 7px}
+/* 게이지를 누르면 날짜 목록이 열린다 */
+#treePage.bigStage:has(#sidePanel:not([hidden])>.dayList) #sidePanel{display:flex!important;flex-direction:column}
+@media(max-width:1130px){#treePage.bigStage #seeTop{gap:4px}#treePage.bigStage #seeTop .line{padding-inline:9px}}

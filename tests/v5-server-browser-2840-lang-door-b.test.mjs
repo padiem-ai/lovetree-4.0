@@ -712,10 +712,10 @@ test('#3063 묶음 2: 누름 칸 44px와 글자 대비 4.5:1 — 담기 트리 �
   await pickShape(p768, '마인드맵');
   const mind = await p768.evaluate(() => { const root = document.getElementById('treeShape').querySelector('.limeBox').shadowRoot; const b = root.querySelector('.mmap .bud'); const r = b.getBoundingClientRect(); const at = root.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return { w: r.width, h: r.height, hit: at === b || b.contains(at) }; });
   assert.ok(mind.w >= 43.5 && mind.h >= 43.5 && mind.hit, '768 마인드맵 빈 가지 담기 44px: ' + JSON.stringify(mind));
-  // 느낌 점(18px)은 디자인에서 하트와 순간에 바짝 붙어 있다: 누름 칸은 44 이고, 이웃의 보이는 곳은 덮지 않는다
+  // 느낌 점(18px)은 디자인에서 하트와 순간에 바짝 붙어 있다: 누름 칸은 44 이고, 이웃의 보이는 곳은 덮지 않는다(clean51). 점이 아닌 단추끼리는 누름 칸도 겹치지 않는다
   await clean51(d768, '768 마인드맵');
   const mindHit = await p768.evaluate(auditHitOwners, {});
-  assert.deepEqual([mindHit.small, apart(mindHit)], [[], []], '768 마인드맵 누름 칸 44px·겹침 0 — ' + JSON.stringify(mindHit.small));
+  const dot = (x) => /^\s*(설렘|웃음|뭉클|멋짐|귀여움)$/.test(x); assert.deepEqual([mindHit.small, apart(mindHit).filter((o) => !dot(o.a) && !dot(o.b))], [[], []], '768 마인드맵 누름 칸 44px·겹침 0 — ' + JSON.stringify(mindHit.small));
   assert.deepEqual(d768.errors, [], '768 화면 오류 0');
   await d768.ctx.close();
 

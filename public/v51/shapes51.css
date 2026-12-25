@@ -30,7 +30,7 @@
 @media(min-width:761px) and (min-height:551px){
  #treePage.held:not(.big){grid-template-rows:48px minmax(0,1fr);overflow:hidden}
  #treePage.held #treeTop{height:48px;min-height:48px;padding:0 0 0 14px;position:relative;z-index:3;pointer-events:none;flex-wrap:nowrap}#treePage.held #treeTop>*{pointer-events:auto}
- #treePage.held #treeTop>:not(#treeBack,#treeName,#nameGo,#nameEdit,#treeMake){display:none}#treePage.held #treeMake{margin-left:auto;margin-right:340px}
+ #treePage.held #treeTop>:not(#treeBack,#treeName,#nameGo,#nameEdit,#treeMine){display:none}#treePage.held #treeTop #treeMine{height:38px;margin-left:auto;margin-right:274px}
  #treePage.held #seeTree{position:relative;margin:-48px 0 0;padding:0 10px;border:0;background:none;box-shadow:none;min-height:0}
  #treePage.held #seeTop{height:48px;min-height:48px;margin:0;padding:0 92px 0 0;justify-content:flex-end;gap:8px;flex-wrap:nowrap}#treePage.held #seeTop :is(#seeCount,#seeSays){display:none}
  #treePage.held #seeTop .line{flex:none;width:auto;height:36px;min-height:0;padding:0 14px;position:relative;z-index:4}#treePage.held #seeTop .line::after{content:"";position:absolute;inset:-5px 0}
