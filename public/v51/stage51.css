@@ -3,7 +3,9 @@
 #treePage.bigStage #seeTop{flex-wrap:nowrap;justify-content:flex-end;gap:10px;min-height:46px;margin-bottom:9px}
 #treePage.bigStage #seeTop .line{position:relative;flex:none;height:36px;min-width:0;min-height:0;padding:0 13px;font-size:14px}#treePage.bigStage #seeTop .line::after{content:"";position:absolute;inset:-5px -1px}
 #treePage.bigStage #seeTop #seeBig.shutX{min-width:40px;font-size:17px}#treePage.bigStage #seeTop #seeBig.shutX::after{inset:-5px -3px}
-#treePage.bigStage #seeTop #seeCount{display:none}
+#treePage.bigStage #seeTop .line:not([aria-pressed=true]){border-color:var(--line)}#treePage.bigStage #seeTop .line:not([aria-pressed=true],:hover){background:var(--surface)}
+/* 디자인의 전체 보기에는 [순간 6 / 30]과 [순서]가 없다. [순서]는 보통 화면에 그대로 있다 */
+#treePage.bigStage #seeTop :is(#seeCount,#seeOrder){display:none}
 #treePage.bigStage #treeTop{top:17px}
 #treePage.bigStage:not(.scened) #seeRow:has(>:not([hidden])){display:flex;margin:-4px 0 7px}
 /* 게이지를 누르면 날짜 목록이 열린다 */

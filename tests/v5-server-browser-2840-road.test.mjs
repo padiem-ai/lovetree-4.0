@@ -132,6 +132,10 @@ test('#3213 감정길과 축하 화면: 컴퓨터 화면은 확정 디자인대�
     const { shareId } = await server.publish({ subjectId: 'subject-a', treeId: key }), o = await device(browser, server.origin, { width: 1366, reducedMotion: 'reduce', as: 'b' });
     await o.open(shareId); await big(o.p); const seen = await row(o.p); assert.deepEqual([seen.ids, seen.tall, seen.end, seen.gauge], [['treeName', 'seeShape', 'seeBig'], [36, 36], true, true], '남의 트리');
     await o.p.locator('#seeShape').click(); await o.p.locator('#shapeMenu button', { hasText: '회전 카드' }).click(); await o.p.waitForFunction(() => document.getElementById('treePage').classList.contains('held')); assert.equal(await o.p.locator('#treeMine').isVisible(), false);
+    // 벚꽃: 보통 화면에는 [순서]가 있고 전체 보기의 위 줄에는 없다. 단추에는 디자인의 옅은 테두리가 있다
+    const pink = await d.save('위 줄 벚꽃', make(6, 'toppink'), 'blossom'); await p.setViewportSize({ width: 1366, height: 900 }); await d.open(pink, '#treeShape>*'); assert.equal(await p.locator('#seeOrder').isVisible(), true, '보통 화면의 [순서]');
+    await p.locator('#seeBig').click(); await p.waitForFunction(() => document.getElementById('treePage').classList.contains('bigStage')); await p.waitForTimeout(300); assert.deepEqual((await row(p)).ids, ['treeName', 'seeDress', 'seeShape', 'seeBig']);
+    assert.equal(await p.evaluate(() => [...document.querySelectorAll('#seeTop .line')].filter((e) => e.getClientRects().length).every((e) => !/, 0\)$/.test(getComputedStyle(e).borderTopColor))), true, '단추의 테두리');
     assert.deepEqual([...d.errors, ...o.errors], []); await d.ctx.close(); await o.ctx.close();
   });
 
