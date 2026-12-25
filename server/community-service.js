@@ -16,7 +16,7 @@ import {HANDLE_PATTERN,RESERVED_HANDLES,normalizeHandle} from './handles.js';
 import {refreshStageIndex} from './stage-index-refresh.js';
 import {sameMomentResult,sameMomentTrees} from './same-moment-service.js';
 import {createPersonFans} from './person-fans.js';
-import {personTest} from './v5-person-names.js';
+import {personTest} from './person-names.js';
 import {createSocialAccess} from './social-access.js';
 import {isHiddenShare} from './hidden-share.js';
 import {hiddenMomentIds,hiddenMomentIdsForTrees} from './hidden-moments.js';

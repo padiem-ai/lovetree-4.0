@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// #3213: 서버가 공개 순간의 제목에서 사람을 알아보는 규칙(server/v5-person-names.js)을 화면의 이름 책에서 그대로 만든다.
+// #3213: 서버가 공개 순간의 제목에서 사람을 알아보는 규칙(server/person-names.js)을 화면의 이름 책에서 그대로 만든다.
 //   node tools/person-names.mjs          다시 만든다
 // 원본은 public/v51/folks.js(이름 책)와 public/v51/people.js(처음부터 있던 사람), 한국어 이름은 public/v5/limone/lang/ko.js 다.
 // 서버에 설치되는 것은 server 폴더뿐이라 옮겨 적되, 손으로 고치지 않게 만들고 tests/v5-person-fans-3213.test.mjs 가 원본과 같은지 본다.
@@ -12,7 +12,7 @@ const cut = (text, from, to, name) => {
   if (a < 0 || b < 0 || text.indexOf(from, a + 1) >= 0) throw new Error(name + ' 의 모양이 바뀌었어요. tools/person-names.mjs 를 맞춰 주세요.');
   return text.slice(a, b + to.length);
 };
-export const OUT = 'server/v5-person-names.js';
+export const OUT = 'server/person-names.js';
 export function build() {
   const folks = cut(read('public/v51/folks.js'), 'const Folks=(()=>{', '\n})();', 'folks.js'), people = read('public/v51/people.js'), ko = read('public/v5/limone/lang/ko.js');
   const list = cut(people, ' const LIST=[', '\n ];', 'people.js'), kids = /const KIDS=new Set\((\[[^\]]*\])\)/.exec(people)?.[1];

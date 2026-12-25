@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { startV5Server } from './helpers/v5-server-2840.mjs';
 import { createPersonFans } from '../server/person-fans.js';
-import { personTest } from '../server/v5-person-names.js';
+import { personTest } from '../server/person-names.js';
 import { build, OUT } from '../tools/person-names.mjs';
 
 const ROOT = new URL('../public', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'), DAY = 864e5, NOW = Date.now();
