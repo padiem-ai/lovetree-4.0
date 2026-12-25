@@ -24,7 +24,7 @@ export function draw(host,tree,o){
  const area=host.querySelector('.canvas'),stage=host.querySelector('.stage'),nodes=[...host.querySelectorAll('.node')].map((el,k)=>({el,k,i:start+k%base,depth:0}));
  const vector=(i,c)=>{const golden=Math.PI*(3-Math.sqrt(5)),y=1-(i/Math.max(1,c-1))*2,ring=Math.sqrt(Math.max(0,1-y*y)),theta=golden*i+i*.031;return {x:Math.cos(theta)*ring,y,z:Math.sin(theta)*ring}};
  const keep=tree.wallSphere||={yaw:-.15,pitch:.04};
- let yaw=keep.yaw,pitch=keep.pitch,flatK=0,targetYaw=yaw,targetPitch=pitch,idle=0,selected=-1,hovered=false,dragging=false,moved=false,pid=null,sx0=0,sy0=0,lx=0,ly=0,vX=0,vY=0,down=-1,frame=0,raf=0,dead=false,settle=0,pausedByMe=false,boxOpen=false,fallback=false,shiftCx=null,tuneDirty=true;
+ let yaw=keep.yaw,pitch=keep.pitch,flatK=0,targetYaw=yaw,targetPitch=pitch,idle=0,selected=-1,hovered=false,dragging=false,moved=false,pid=null,sx0=0,sy0=0,lx=0,ly=0,vX=0,vY=0,down=-1,frame=0,raf=0,dead=false,settle=0,pausedByMe=false,boxOpen=false,fallback=false,shiftCx=null,tuneDirty=true,cardAt='';
  const slot=document.createElement('div');slot.className='slot';
  // 조절 칸(처음엔 닫힘): ⚙ 를 누르면 열린다
  const tune=document.createElement('div');tune.className='wallTune';tune.innerHTML=(pcw?'<span class="wtRow"><button type="button" class="wtOpen">'+T('wallLook')+'</button><button type="button" class="wtFlat"></button>'+(full&&document.fullscreenEnabled?'<button type="button" class="wtFill">'+T('wallFill')+'</button>':'')+'</span>':'<button type="button" class="wtOpen" aria-label="'+T('wallTune')+'">⚙</button>')+'<button type="button" class="wtPal">'+lemon(tree.characterId||0)+'<b>'+T('wallTry')+'</b></button><div class="wtBox" hidden><div class="wtBgs">'+BGS.map(([k,bg],i)=>'<button type="button" data-bg="'+i+'" aria-label="'+nameBg(k)+'" title="'+nameBg(k)+'" style="--sw:'+bg+'"></button>').join('')+'</div>'
@@ -59,10 +59,14 @@ export function draw(host,tree,o){
   if(dead||!area.isConnected)return;
   const W=area.clientWidth,H=area.clientHeight;if(!W||!H)return;
   const cr=area.getBoundingClientRect(),rel=el=>{const r=el.getBoundingClientRect();return {l:r.left-cr.left,t:r.top-cr.top,r:r.right-cr.left,b:r.bottom-cr.top,w:r.width,h:r.height}},hit=(a,b)=>!!a&&!!b&&Math.min(a.r,b.r)-Math.max(a.l,b.l)>.5&&Math.min(a.b,b.b)-Math.max(a.t,b.t)>.5;
-  const selEl=area.querySelector('.node.selected .media'),sel=selEl?rel(selEl):null,isTight=full&&cast&&H<480;
+  const selEl=area.querySelector('.node.selected .media'),now=selEl?rel(selEl):null,isTight=full&&cast&&H<480;
+  // 폭 760px 이하에서도 고른 카드는 가운데로 돌아오는 중일 수 있다: 재생기가 앉는 카드는 지금 자리와 멈출 자리를 함께 비킨다
+  const cy0=isTight?H*.6:H*.5,sel=now&&cast&&!pcw?{l:Math.min(now.l,W/2-now.w/2),t:Math.min(now.t,cy0-now.h/2),r:Math.max(now.r,W/2+now.w/2),b:Math.max(now.b,cy0+now.h/2)}:now;
   // ⚙ 단추: 재생기와 겹치지 않는 모서리
-  const gs=44,gc=[[10,10],[W-10-gs,10],[10,H-10-gs],[W-10-gs,H-10-gs],[10,H/2-gs/2],[W-10-gs,H/2-gs/2]];let gp=gc[0];
-  for(const [x,y] of gc){if(x<0||y<0)continue;const r={l:x,t:y,r:x+gs,b:y+gs};if(!hit(r,sel)){gp=[x,y];break}}
+  const gs=44,gc=[[10,10],[W-10-gs,10],[10,H-10-gs],[W-10-gs,H-10-gs],[10,H/2-gs/2],[W-10-gs,H/2-gs/2]];const free=s=>gc.find(([x,y])=>x>=0&&y>=0&&!hit({l:x,t:y,r:x+gs,b:y+gs},s));
+  // 두 자리를 함께 비킬 데가 없으면 지금 자리만이라도 비킨다. 그럴 데도 없으면 카드가 지나갈 동안 단추를 감추고, 설정이 열려 있으면 재생기를 거둔다(거둔 동안은 처음 모서리)
+  const phoneCast=cast&&!pcw;let gp=phoneCast&&fallback?null:free(sel)||free(now);if(!gp&&phoneCast&&boxOpen)fallback=true;
+  openBtn.style.visibility=!gp&&phoneCast&&!fallback?'hidden':'';gp||=gc[0];
   if(!pcw){openBtn.style.left=gp[0]+'px';openBtn.style.top=gp[1]+'px'}const gr=pcw?rel(tune.querySelector('.wtRow')):{l:gp[0],t:gp[1],r:gp[0]+gs,b:gp[1]+gs};
   // 안내 친구: 설정이 열려 있거나 낮은 전체 보기면 접고, 아니면 재생기를 피해 놓는다.
   if(boxOpen||isTight||selEl?.closest('.canvas')?.classList.contains('tight')){palEl.hidden=true}
@@ -92,7 +96,7 @@ export function draw(host,tree,o){
   }
   if(full&&cast){
    // 전체 보기: 설정을 여는 동안 재생기 자리를 거두고 그 자리에는 카드 그림이 남는다.
-   area.classList.add('tuning');area.classList.remove('shift');shiftCx=null;const bw=Math.min(250,Math.max(120,W-74));boxEl.style.width=bw+'px';boxEl.style.left=Math.max(64,W-10-bw)+'px';boxEl.style.top='10px';
+   area.classList.add('tuning');area.classList.remove('shift');shiftCx=null;openBtn.style.left=openBtn.style.top='10px';const bw=Math.min(250,Math.max(120,W-74));boxEl.style.width=bw+'px';boxEl.style.left=Math.max(64,W-10-bw)+'px';boxEl.style.top='10px';
    if(typeof TreePage==='object'&&TreePage&&TreePage.playing&&typeof TreePage.rest==='function')TreePage.rest()
   }else{
    // 작은 보기: 배경색만 있는 좁은 판을 왼쪽에 두고 구를 오른쪽으로 옮겨 고른 카드 그림이 가리지 않게 한다.
@@ -142,7 +146,9 @@ export function draw(host,tree,o){
    if(flatK>0){const r=Math.floor(k/row),c=k%row,last=r===rows-1?all-r*row:row,gx=W/2+(c-(last-1)/2)*cw,gy=64+(H-96-rows*rh)/2+(r+.5)*rh,s2=big?1:Math.min(cw*.92/bw,rh*.92/bh),q=flatK;if(k<all){if(!big){px+=(gx-px)*q;py+=(gy-py)*q;scale+=(s2-scale)*q;tilt*=1-q;opacity+=(1-opacity)*q}}else opacity*=1-q;if(q>.1)blur=0}
    nd.depth=depth;const s=nd.el.style;s.width=bw+'px';s.height=bh+'px';s.transform='translate3d('+(px-bw/2).toFixed(1)+'px,'+(py-bh/2).toFixed(1)+'px,0) scale('+scale.toFixed(3)+') rotate('+tilt.toFixed(2)+'deg)';s.opacity=opacity.toFixed(3);s.filter=blur>.01?'blur('+blur.toFixed(2)+'px)':'none';s.zIndex=big?2000:String(Math.round(depth*1000));s.pointerEvents=(depth>.5||big||flatK>.5)&&opacity>.1?'auto':'none'
   })
-  if(tuneDirty||frame%8===1){tuneDirty=false;placeTune()}
+  // 재생기가 앉은 카드가 움직이는 동안은 장마다, 멈추면 여덟 장에 한 번(폭 761px 이상은 늘 여덟 장에 한 번)
+  const at=cast&&!pcw?nodes[selected-start]?.el.style:null,spot=at?[at.transform,at.width,at.height].join():'',going=spot!==cardAt;cardAt=spot;
+  if(tuneDirty||going||frame%8===1){tuneDirty=false;placeTune()}
  }
  pick(sel);if(!tree.wallSphere.seen){tree.wallSphere.seen=1;yaw=targetYaw;pitch=targetPitch}
  raf=requestAnimationFrame(render);
