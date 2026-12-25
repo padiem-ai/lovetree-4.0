@@ -71,7 +71,7 @@ const TreeWide=(()=>{
  const done=new Set(),two=n=>String(n).padStart(2,'0'),short=ms=>{const d=new Date(ms);return String(d.getFullYear()).slice(2)+'.'+two(d.getMonth()+1)+'.'+two(d.getDate())};
  function drawStamp(t,m){
   const ms=when(t,m);stamp.hidden=!(on()&&own(t)&&ms);if(stamp.hidden)return;
-  const text=LT.list(T('thatDay'),short(ms)),can=!!t.key;{const ink=el('i');ink.append(el('b','',T('thatDay')),el('span','',short(ms)));stamp.replaceChildren(ink)}stamp.disabled=!can;stamp.ariaLabel=can?LT.list(text,T('rc_menu')):text;stamp.title=text;
+  const text=LT.list(T('thatDay'),short(ms)),can=!!t.key;{const ink=el('i'),tilt=el('em');tilt.append(el('b','',T('thatDay')),el('span','',short(ms)));ink.append(tilt);stamp.replaceChildren(ink)}stamp.disabled=!can;stamp.ariaLabel=can?LT.list(text,T('rc_menu')):text;stamp.title=text;
   if(Date.now()-(m.put||ms)<20000&&!done.has(m.momentKey)){done.add(m.momentKey);if(!reduced()){stamp.classList.remove('thud');void stamp.offsetWidth;stamp.classList.add('thud')}}
  }
 
