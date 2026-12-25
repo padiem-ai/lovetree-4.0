@@ -13,5 +13,5 @@
 /* 서른 순간: 칸 사이도 디자인 그대로 */
 @media(min-width:761px) and (max-width:900px){
  #treeShape .cells{gap:5px}#treeShape .cell{overflow:visible}#treeShape .cell img{border-radius:inherit}#treeShape .cell .slip{border-bottom-right-radius:inherit}
- #treeShape .cell:before{content:"";position:absolute;z-index:-1;inset:0 -2px}
+ #treeShape .cell:before{content:"";position:absolute;z-index:-1;inset:0 -2px}#treeShape .cell:not(:has(img)):before{inset:-1.5px -3.5px}
 }
