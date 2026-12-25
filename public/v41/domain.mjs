@@ -586,7 +586,7 @@ export function normalizeEmotion(value) {
   if (EMOTIONS.includes(value)) return value;
   // 가져온 기록(리모네 등)의 감정을 설렘으로 바꾸지 않고 그대로 보존한다.
   const custom = typeof value === 'string' ? value.trim() : '';
-  return custom && custom.length <= 12 && !/[\u0000-\u001f]/.test(custom) ? custom : '설렘';
+  return custom && custom.length <= 12 && !/[\u0000-\u001f]/.test(custom) ? custom : ''; // #3209: 고르지 않았으면 비워 둔다(화면이 '아직 고르지 않음'으로 보인다)
 }
 // #823 후속: 스카우트 초안 기록 — 사용자가 고친 칸 이름과 초안 상태만 남긴다(글 내용은 넣지 않는다).
 const SCOUT_DRAFT_FIELDS = ['title', 'tags', 'emotion', 'tree'];

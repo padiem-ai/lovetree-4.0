@@ -256,6 +256,54 @@ test('#3135 5.1 은 내 공개 주소를 읽지 못했을 때 댓글이 없다�
   assert.deepEqual(await later.call('comments', { treeKey: key, momentKey: 'aaaaaaaaaaa' }), [], '/v5/ 는 전과 같다');
 });
 
+test('#3209 5.1 은 내 공개 주소를 읽지 못했을 때 마음을 이 기기에만 남기지 않는다', async (t) => {
+  let broken = false;
+  const server = await startV5Server({ root: ROOT + 'public', fail: (path) => broken && path === '/api/community/me/public-trees' ? 500 : 0 }); t.after(() => server.close());
+  const b = await boot(server.origin); b.context.location.pathname = '/v51/tree'; await b.login(); await b.call('current');
+  const { key } = await b.call('save', { tree: { name: '마음 트리', moments: [moment('aaaaaaaaaaa')] } });
+  const like = (who) => who.call('like', { treeKey: key, momentKey: 'aaaaaaaaaaa', on: true });
+  broken = true;
+  const later = await boot(server.origin, b); later.context.location.pathname = '/v51/tree'; await later.login(); await later.call('current');
+  await assert.rejects(() => like(later), (error) => error.status === 503);
+  assert.equal((await later.call('list'))[0].moments[0].liked, false, '실패한 마음은 기기에도 남지 않는다');
+  broken = false;
+  assert.deepEqual({ ...await like(b) }, { likes: 1 }, '나만 보기 트리의 내 마음은 전과 같다');
+});
+
+test('#3209 5.1 은 영상 제목을 자르지 않고 저장하고, 심어 옮겨도 그대로다', async (t) => {
+  const server = await startV5Server({ root: ROOT + 'public' }); t.after(() => server.close());
+  const b = await boot(server.origin); b.context.location.pathname = '/v51/tree'; await b.login(); await b.call('current');
+  const forty = '제목'.repeat(20), most = '긴'.repeat(98) + '끝말', raw = async (key) => (await server.workspace('subject-a')).doc.trees.find((x) => x.id === key).moments;
+  const { key } = await b.call('save', { tree: { name: '제목 트리', moments: [moment('aaaaaaaaaaa', 3, 9, { videoTitle: forty }), moment('bbbbbbbbbbb', 3, 9, { videoTitle: most }), moment('ccccccccccc', 3, 9, { videoTitle: '가'.repeat(300) })] } });
+  let kept = await raw(key);
+  assert.deepEqual(kept.map((m) => m.title), [forty, '긴'.repeat(79) + '…', '가'.repeat(79) + '…'], '순간 제목은 서버가 받는 80자까지');
+  assert.deepEqual(kept.map((m) => m.mediaMetadata.title), [forty, most, '가'.repeat(240)], '영상 제목은 240자까지');
+  const seen = (await b.call('list'))[0].moments;
+  assert.deepEqual(seen.slice(0, 2).map((m) => m.videoTitle), [forty, most]);
+  const { key: copy } = await b.call('save', { tree: { name: '심은 트리', moments: seen.slice(0, 2).map((m, i) => ({ ...m, momentKey: 'copy-000000' + i })) } });
+  kept = await raw(copy);
+  assert.deepEqual(kept.map((m) => m.mediaMetadata.title), [forty, most], '심어도 온전하다');
+  b.context.location.pathname = '/v5/tree';
+  assert.equal((await b.call('list')).find((x) => x.key === key).moments[1].videoTitle.length, 64, '/v5/ 는 전과 같다');
+});
+
+test('#3209 느낌을 고르지 않은 순간은 4.1 에서 열고 저장해도 설렘이 되지 않는다', async (t) => {
+  const { editMoment } = await import('../public/v41/domain.mjs');
+  const server = await startV5Server({ root: ROOT + 'public' }); t.after(() => server.close());
+  const b = await boot(server.origin); b.context.location.pathname = '/v51/tree'; await b.login(); await b.call('current');
+  const { key } = await b.call('save', { tree: { name: '느낌 트리', moments: [moment('aaaaaaaaaaa', 3, 9, { shape: '' }), moment('bbbbbbbbbbb', 3, 9, { shape: '하트' })] } });
+  const feels = async () => (await server.workspace('subject-a')).doc.trees.find((x) => x.id === key).moments.map((m) => m.emotion);
+  assert.deepEqual(await feels(), ['', '설렘']);
+  const ws = await (await b.context.fetch('/api/workspace?features=bound-writes')).json(), tree = ws.state.trees.find((x) => x.id === key), m = tree.moments[0];
+  const next = editMoment(tree, m.id, { title: '고친 제목', note: m.note, emotion: m.emotion, date: m.date, url: m.url });
+  const put = await b.context.fetch('/api/workspace', { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ expectedRevision: ws.revision, expectedSubject: ws.subject, clientKey: 'v41-unpicked-key', trees: { upsert: [next], remove: [] } }) });
+  assert.equal(put.status, 200);
+  assert.deepEqual(await feels(), ['', '설렘'], '4.1 에서 고쳐 저장해도 비어 있다');
+  const later = await boot(server.origin, b); later.context.location.pathname = '/v51/tree'; await later.login(); await later.call('current');
+  await later.call('change', { treeKey: key, momentKey: 'bbbbbbbbbbb', change: { shape: '' } });
+  assert.deepEqual(await feels(), ['', ''], '5.1 에서 느낌을 풀면 옮겨 적은 감정도 풀린다');
+});
+
 test('#3135 5.1 은 화면을 열며 묻는 내 놀이 기록을 한 번만 받아 나눠 쓰고, 무엇이든 쓰면 새로 묻는다', async (t) => {
   let asked = 0;
   const server = await startV5Server({ root: ROOT + 'public', fail: (path) => { if (path === '/api/v5/plays') asked += 1; return 0; } }); t.after(() => server.close());

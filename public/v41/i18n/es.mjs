@@ -52,6 +52,7 @@ export default {
   "emotion.errorChars": "La emoción tiene caracteres que no se pueden usar.",
   "emotion.errorDup": "Esa emoción ya existe.",
   "emotion.saveFailed": "No se pudo guardar la emoción.",
+  "emotion.unpicked": "Sin elegir todavía",
   "emotion.cannotSave": "Ahora no se puede guardar la emoción.",
   "momentForm.titleEdit": "Editar momento",
   "momentForm.eyebrowEdit": "Mi momento",

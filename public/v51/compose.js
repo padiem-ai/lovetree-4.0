@@ -236,10 +236,11 @@ const Composer=(()=>{
  const read=raw=>parseVideo(raw)||(give?undefined:Tik51()?.parse(raw));
  let wrongSaid=false;
  function wrongLink(){const raw=$('address').value.trim();if(!raw||read(raw))return;wrongSaid=true;tell('link')}
- const short=raw=>{const t=Array.from((raw||'').replace(/\s+/g,' ').trim());return t.length>28?t.slice(0,27).join('')+'…':t.join('')};
- const title=()=>isTik(film)?short(film.media?.title):short(deck.player?.getVideoData?.()?.title);
+ // 영상 제목은 자르지 않고 저장한다(#3209). 줄여 보이는 것은 보이는 곳이 한다.
+ const clean=raw=>String(raw||'').replace(/\s+/g,' ').trim();
+ const title=()=>clean(isTik(film)?film.media?.title:deck.player?.getVideoData?.()?.title);
  // 막힌 영상은 재생기가 제목을 주지 않아 유튜브의 공개 제목(oEmbed)을 읽는다.
- const ask=id=>fetch('https://www.youtube.com/oembed?format=json&url='+encodeURIComponent('https://www.youtube.com/watch?v='+id),{credentials:'omit'}).then(r=>r.json()).then(j=>short(j.title)).catch(()=>'');
+ const ask=id=>fetch('https://www.youtube.com/oembed?format=json&url='+encodeURIComponent('https://www.youtube.com/watch?v='+id),{credentials:'omit'}).then(r=>r.json()).then(j=>clean(j.title)).catch(()=>'');
 
  async function load(saved=null){
    const v=saved||read($('address').value);
