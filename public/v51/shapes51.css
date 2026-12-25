@@ -13,7 +13,7 @@
 /* 서른 순간: 칸 사이도 디자인 그대로 */
 @media(min-width:761px) and (max-width:900px) and (min-height:551px){
  #treeShape .cells{gap:5px}#treeShape .cell{overflow:visible}#treeShape .cell img{border-radius:inherit}#treeShape .cell .slip{border-bottom-right-radius:inherit}
- #treeShape .cell:before{content:"";position:absolute;z-index:-1;inset:0 -2px}
+ #treeShape .cell:before{content:"";position:absolute;z-index:-1;inset:0 -2px}#treeShape .cell:not(:has(img)):before{inset:-1.5px -3.5px}
 }
 /* LP 의 전체 보기는 머리줄까지 덮는 온 화면이다(디자인 pan5.css 의 lpFull). 닫기는 화면 안에 있다. */
 @media(min-width:761px) and (min-height:551px){
