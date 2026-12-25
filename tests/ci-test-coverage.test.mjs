@@ -347,11 +347,11 @@ test('작은 4.1 워크플로 둘은 5 화면 시험 묶음 파일이나 5 전�
   assert.equal(covered(['!server/v5-*.js'], 'server/a.js'), false);
 });
 
-test('v5 화면 시험 묶음 열넷: 워크플로는 묶음 번호만 넘기고, 있는 시험 파일이 모두 꼭 한 묶음에서 돈다', () => {
+test('v5 화면 시험 묶음 열다섯: 워크플로는 묶음 번호만 넘기고, 있는 시험 파일이 모두 꼭 한 묶음에서 돈다', () => {
   const read = rel => readFileSync(new URL('../' + rel, import.meta.url), 'utf8');
   const text = read('.github/workflows/v5-server-2840.yml').replace(/\r\n/g, '\n');
   const jobs = text.slice(text.indexOf('\njobs:\n')).split(/\n(?=  [\w-]+:\n)/).slice(1);
-  assert.equal(jobs.length, 14, '묶음 열넷');
+  assert.equal(jobs.length, 15, '묶음 열다섯');
   assert.deepEqual(jobs.map(job => job.match(/\n    name: (.+)\n/)[1]), jobs.map((_, i) => i ? ' ' + (i + 1) : '').map(n => '러브트리 5 서버 연결 화면' + n), '쓰던 검사 이름을 지킨다');
   const table = readTable(), files = testFiles(), plan = planBatches(table, files);
   assert.equal(table.batches, jobs.length, '표의 묶음 수와 워크플로의 잡 수가 같다');
