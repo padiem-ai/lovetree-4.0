@@ -1599,3 +1599,71 @@ test('#2990 PostgreSQL에서도 소개 켠 공개 트리의 링크 자동 생성
     await pool.end();
   }
 });
+
+test('PostgreSQL: 순간·댓글 신고 되돌리기는 직접 보이기와 같게 풀고 삭제·제재·탈퇴 대기는 되살리지 않으며 운영자만 처리 기록을 남긴다', { skip }, async () => {
+  assertIsolatedTestDatabase(DATABASE_URL);
+  const pool = await createPool(DATABASE_URL, { max: 4 }), productId = 'lt-' + suffix();
+  try {
+    await applySchema(pool);
+    const { tree, shareId } = await publishStageTestTree(pool, productId, 'owner', [{ url: stageTestUrl }, { url: stageTestUrl }, { url: stageTestUrl }]);
+    const communityRepo = createMomentCommunityRepo(createCommunityRepo(pool), pool);
+    const shareRepo = createShareRepo(pool), workspaceRepo = createWorkspaceRepo(pool);
+    const admin = { roleFor: async ({ subjectId }) => subjectId === 'admin' ? 'admin' : null };
+    const service = createCommunityService({ communityRepo, shareRepo, workspaceRepo, productId, admin });
+    const shares = createShareService({ shareRepo, workspaceRepo, communityRepo, productId, admin });
+    const adminPrincipal = { productId, subjectId: 'admin' };
+    const auditRows = async () => (await pool.query('SELECT target_type,target_id,action,actor_subject_id,reason FROM lovetree_community_moderation_audit WHERE product_id=$1 ORDER BY id', [productId])).rows;
+
+    const momentId = tree.moments[1].id;
+    const momentReport = await service.reportMoment('bob', shareId, momentId, '순간 신고', 'pg-undo-moment');
+    assert.equal((await service.moderate(adminPrincipal, momentReport.id, { status: 'resolved', visibility: 'hidden', reason: '가림' })).hidden, true);
+    assert.ok(!(await shares.read(shareId, {})).tree.moments.some((row) => row.id === momentId));
+    await assert.rejects(() => service.moderate({ productId, subjectId: 'bob' }, momentReport.id, { status: 'dismissed', visibility: 'visible', reason: '남의 처리' }), (error) => error.status === 403 && error.code === 'admin_forbidden');
+    assert.ok(!(await shares.read(shareId, {})).tree.moments.some((row) => row.id === momentId));
+    assert.equal((await service.moderate(adminPrincipal, momentReport.id, { status: 'dismissed', visibility: 'visible', reason: '되돌림' })).hidden, false);
+    assert.ok((await shares.read(shareId, {})).tree.moments.some((row) => row.id === momentId));
+    let rows = await auditRows();
+    assert.ok(rows.some((row) => row.action === 'restore_moment' && row.target_id === momentId && row.actor_subject_id === 'admin' && row.reason === '되돌림'));
+    assert.ok(rows.some((row) => row.action === 'dismissed' && row.target_id === momentReport.id && row.actor_subject_id === 'admin'));
+
+    const targetMoment = tree.moments[0].id;
+    const comment = await communityRepo.createMomentComment({ productId, commentId: 'pg-undo-c1', shareId, momentId: targetMoment, subjectId: 'carol', body: '되돌릴 댓글', clientKey: 'pg-ck-undo-1' });
+    const commentReport = await communityRepo.createReport({ productId, reportId: 'pg-undo-report-c1', shareId, subjectId: 'bob', reason: '댓글 신고', clientKey: 'pg-key-undo-c1', commentId: comment.id });
+    assert.equal((await service.moderate(adminPrincipal, commentReport.id, { status: 'resolved', visibility: 'hidden', reason: '가림' })).hidden, true);
+    const listed = async () => communityRepo.listMomentComments({ productId, shareId, momentId: targetMoment, viewerSubjectId: 'dave' });
+    assert.equal((await listed()).some((row) => row.id === comment.id), false);
+    await assert.rejects(() => service.moderate({ productId, subjectId: 'bob' }, commentReport.id, { status: 'dismissed', visibility: 'visible', reason: '남의 처리' }), (error) => error.status === 403 && error.code === 'admin_forbidden');
+    assert.equal((await listed()).some((row) => row.id === comment.id), false);
+    assert.equal((await service.moderate(adminPrincipal, commentReport.id, { status: 'dismissed', visibility: 'visible', reason: '댓글 되돌림' })).hidden, false);
+    assert.equal((await listed()).some((row) => row.id === comment.id), true);
+    rows = await auditRows();
+    assert.ok(rows.some((row) => row.action === 'restore_comment' && row.target_id === comment.id && row.actor_subject_id === 'admin' && row.reason === '댓글 되돌림'));
+    assert.ok(rows.some((row) => row.action === 'dismissed' && row.target_id === commentReport.id && row.actor_subject_id === 'admin'));
+
+    const deleted = await communityRepo.createMomentComment({ productId, commentId: 'pg-undo-c2', shareId, momentId: targetMoment, subjectId: 'carol', body: '스스로 지운 댓글', clientKey: 'pg-ck-undo-2' });
+    const deletedReport = await communityRepo.createReport({ productId, reportId: 'pg-undo-report-c2', shareId, subjectId: 'bob', reason: '댓글 신고', clientKey: 'pg-key-undo-c2', commentId: deleted.id });
+    await communityRepo.deleteComment({ productId, commentId: deleted.id, subjectId: 'carol' });
+    await service.moderate(adminPrincipal, deletedReport.id, { status: 'dismissed', visibility: 'visible', reason: '되돌림' });
+    assert.equal((await pool.query('SELECT status FROM lovetree_community_comments WHERE product_id=$1 AND comment_id=$2', [productId, deleted.id])).rows[0].status, 'deleted');
+    assert.equal((await listed()).some((row) => row.id === deleted.id), false);
+
+    const suspended = await communityRepo.createMomentComment({ productId, commentId: 'pg-undo-c3', shareId, momentId: targetMoment, subjectId: 'dave', body: '정지 회원 댓글', clientKey: 'pg-ck-undo-3' });
+    const suspendedReport = await communityRepo.createReport({ productId, reportId: 'pg-undo-report-c3', shareId, subjectId: 'bob', reason: '댓글 신고', clientKey: 'pg-key-undo-c3', commentId: suspended.id });
+    await service.moderate(adminPrincipal, suspendedReport.id, { status: 'resolved', visibility: 'hidden', reason: '가림' });
+    await communityRepo.applySanction({ productId, subjectId: 'dave', kind: 'suspend', reason: '정지', endsAt: '2099-01-01T00:00:00.000Z', actorSubjectId: 'admin' });
+    await service.moderate(adminPrincipal, suspendedReport.id, { status: 'dismissed', visibility: 'visible', reason: '되돌림' });
+    assert.equal((await listed()).some((row) => row.id === suspended.id), false);
+
+    const pending = await communityRepo.createMomentComment({ productId, commentId: 'pg-undo-c4', shareId, momentId: targetMoment, subjectId: 'erin', body: '탈퇴 대기 댓글', clientKey: 'pg-ck-undo-4' });
+    const pendingReport = await communityRepo.createReport({ productId, reportId: 'pg-undo-report-c4', shareId, subjectId: 'bob', reason: '댓글 신고', clientKey: 'pg-key-undo-c4', commentId: pending.id });
+    await service.moderate(adminPrincipal, pendingReport.id, { status: 'resolved', visibility: 'hidden', reason: '가림' });
+    await pool.query('INSERT INTO lovetree_account_delete_pending(product_id,subject_id,subject_hash) VALUES($1,$2,$3)', [productId, 'erin', 'e'.repeat(64)]);
+    await service.moderate(adminPrincipal, pendingReport.id, { status: 'dismissed', visibility: 'visible', reason: '되돌림' });
+    assert.equal((await listed()).some((row) => row.id === pending.id), false);
+
+    await pool.query('DELETE FROM lovetree_community_member_sanctions WHERE product_id=$1', [productId]);
+    await pool.query('DELETE FROM lovetree_account_delete_pending WHERE product_id=$1', [productId]);
+  } finally {
+    await pool.end();
+  }
+});
