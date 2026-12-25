@@ -723,6 +723,11 @@ CREATE TABLE IF NOT EXISTS lovetree_account_handles (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS lovetree_account_handles_handle_key
   ON lovetree_account_handles (product_id, lower(handle));
+-- #3213: 회원이 고른 캐릭터(마이그레이션 account-handles-character-261225 와 같은 내용). NULL 은 아직 고르지 않음이다.
+ALTER TABLE lovetree_account_handles ADD COLUMN IF NOT EXISTS character_id text;
+ALTER TABLE lovetree_account_handles DROP CONSTRAINT IF EXISTS lovetree_account_handles_character_check;
+ALTER TABLE lovetree_account_handles ADD CONSTRAINT lovetree_account_handles_character_check
+  CHECK (character_id IS NULL OR character_id IN ('wave', 'heart', 'sleep', 'laugh', 'glasses', 'phones', 'rewind'));
 
 -- Short-lived replay IDs for signed cross-service deletion calls. No account identifier is stored.
 CREATE TABLE IF NOT EXISTS lovetree_account_delete_rpc_requests (

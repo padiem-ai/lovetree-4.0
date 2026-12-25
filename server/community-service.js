@@ -12,7 +12,7 @@ import {projectPublicStats,PUBLIC_REACTION_KINDS,loadAutoTagsForMoments} from '.
 import {readStoredDocument} from './workspace-service.js';
 import {artistTagsOf,createOpenTrees,publicEntry,publicTreeKey,searchField,searchLow} from './public-trees.js';
 import {createTogether,createTurns} from './together.js';
-import {HANDLE_PATTERN,RESERVED_HANDLES,normalizeHandle} from './handles.js';
+import {HANDLE_PATTERN,RESERVED_HANDLES,characterOf,normalizeHandle} from './handles.js';
 import {refreshStageIndex} from './stage-index-refresh.js';
 import {sameMomentResult,sameMomentTrees} from './same-moment-service.js';
 import {createPersonFans} from './person-fans.js';
@@ -302,17 +302,24 @@ export function createCommunityService({communityRepo,shareRepo,workspaceRepo,vi
  }
  const ownerIds=shares=>[...new Set(shares.map(share=>share.subjectId))];
  // 2026-11-30: 공개 응답의 주인 표시는 공개 아이디(handle) 하나뿐이다. 요청 안에서 주인별로 한 번만 읽는다.
+ const faces=new WeakMap(); // 별명 묶음(cache) → Map(회원 → 캐릭터)
  async function primeHandles(subjectIds,cache){
   if(!handleRepo||typeof handleRepo.handlesFor!=='function')return;
   const ids=[...new Set((subjectIds||[]).filter(id=>typeof id==='string'&&id&&!cache.has(id)))];
   if(!ids.length)return;
   let found;
   try{found=await handleRepo.handlesFor({productId,subjectIds:ids});}catch{return;}
-  for(const id of ids)cache.set(id,found instanceof Map?(found.get(id)?.handle||''):'');
+  for(const id of ids){
+   const handle=found instanceof Map?(found.get(id)?.handle||''):'',face=handle&&characterOf(found.get(id)?.characterId);
+   cache.set(id,handle);
+   if(face){if(!faces.has(cache))faces.set(cache,new Map());faces.get(cache).set(id,face);}
+  }
  }
+ // #3213: 별명과 같은 물음에서 읽은 캐릭터. 별명을 내보내는 자리에만 나란히 싣고, 고르지 않은 회원은 칸이 없다.
+ const faceOf=(subjectId,cache)=>{const id=cache&&faces.get(cache)?.get(subjectId);return id?{characterId:id}:{};};
  const ownerOf=(subjectId,cache)=>{
   const handle=cache?.get(subjectId)||'';
-  return handle?{handle}:null;
+  return handle?{handle,...faceOf(subjectId,cache)}:null;
  };
  // 공개 후보의 계정 자료는 요청 안에서만 일괄 읽는다. 다음 요청은 최신 공개 판정을 사용한다.
  async function primeRoles(shares,cache){
@@ -711,7 +718,7 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    const share=byShare.get(row.shareId),entry=share&&trees.get(publicTreeKey(share));
    if(!entry?.has(row.momentId))continue;
    const handle=handles.get(share.subjectId)||'';
-   items.push({shareId:row.shareId,momentId:row.momentId,hearts:row.hearts,...(handle?{handle}:{})});
+   items.push({shareId:row.shareId,momentId:row.momentId,hearts:row.hearts,...(handle?{handle,...faceOf(share.subjectId,handles)}:{})});
   }
   items.sort((a,b)=>b.hearts-a.hearts||rankText(a.shareId,b.shareId)||rankText(a.momentId,b.momentId));
   return {items:items.slice(0,RANK_LIMIT)};
@@ -749,7 +756,7 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    const followers=followersByOwner.get(subjectId)||0;
    const trees=treesByOwner.get(subjectId)||0;
    if(!(followers>0)||!(trees>0))continue;
-   items.push({handle,followers,trees});
+   items.push({handle,followers,trees,...faceOf(subjectId,handles)});
   }
   items.sort((a,b)=>b.followers-a.followers||b.trees-a.trees||rankText(a.handle,b.handle));
   return {items:items.slice(0,RANK_LIMIT)};
@@ -777,17 +784,17 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
   for(const share of shares){
    const handle=handles.get(share.subjectId)||'';
    if(!handle||away.has(handle.toLowerCase()))continue;
-   if(!byOwner.has(share.subjectId))byOwner.set(share.subjectId,{handle,list:[]});
+   if(!byOwner.has(share.subjectId))byOwner.set(share.subjectId,{handle,face:faceOf(share.subjectId,handles),list:[]});
    byOwner.get(share.subjectId).list.push({share,entry:trees.get(publicTreeKey(share))});
   }
   const rows=[];
-  for(const [subjectId,{handle,list}] of byOwner){const got=fans.sum(list,person,test,hearts,at);if(got)rows.push({handle,...got,fans:follows.get(subjectId)||0});}
+  for(const [subjectId,{handle,face,list}] of byOwner){const got=fans.sum(list,person,test,hearts,at);if(got)rows.push({handle,face,...got,fans:follows.get(subjectId)||0});}
   // 둘이 모이기 전에는 수를 주지 않는다(한 사람의 수가 그대로 드러난다).
   if(rows.length<2)return {others:rows.length,rows:null,me:null,top:[]};
   const me=fans.sum(own.shares.filter(share=>share.subjectId===viewerSubjectId).map(share=>({share,entry:mine.get(publicTreeKey(share))})),person,test,hearts,at);
   return {others:rows.length,rows:Object.fromEntries(['days','grow','n','notes','likes','fans'].map(key=>[key,rows.map(row=>row[key]).filter(value=>key!=='grow'||value>0).sort((a,b)=>b-a)])),
    me:{likes:me?.likes||0,fans:follows.get(viewerSubjectId)||0},
-   top:rows.sort((a,b)=>b.n-a.n||rankText(a.handle,b.handle)).slice(0,4).map(({handle,n})=>({handle,n}))};
+   top:rows.sort((a,b)=>b.n-a.n||rankText(a.handle,b.handle)).slice(0,4).map(({handle,n,face})=>({handle,n,...face}))};
  }
  const memoShareIds=async subjectId=>typeof shareStateRepo?.memoShareIds==='function'?shareStateRepo.memoShareIds({productId,subjectId}):new Set();
  const service={
@@ -2130,7 +2137,7 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
   });
   candidates.sort(personMomentOrder);
   // 쪽을 다 읽었으면 실제 받은 수가 정답이다(공개 수 집계는 1분 캐시라 방금 바뀐 공개 상태를 늦게 볼 수 있다).
-  const person={handle:cards[0].owner?.handle||handle,treeCount:more?Math.max(cards.length,listedCount):cards.length,lastMomentDate:kstDate(lastAt||lastTreeAt)};
+  const person={handle:cards[0].owner?.handle||handle,...(cards[0].owner?.characterId?{characterId:cards[0].owner.characterId}:{}),treeCount:more?Math.max(cards.length,listedCount):cards.length,lastMomentDate:kstDate(lastAt||lastTreeAt)};
   // 순간 수는 이 사람의 공개 트리에서 지금 읽을 수 있는 공개 순간의 수다(숨긴 순간·나만 보기는 이미 빠져 있다).
   person.momentCount=candidates.length;
   if(cards.some(card=>card.aiTester===true))person.aiTester=true;
@@ -2144,7 +2151,7 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
  // #3001: 팔로워 수·공개 아이디 목록 — 공개 규칙은 public-followers 한 벌이 정한다.
  async function attachPersonFollowers(person,ownerSubjectId,viewerSubjectId){
   const info=await publicFollowers({productId,followRepo,communityRepo,admin,followeeSubjectId:ownerSubjectId,viewerSubjectId});
-  if(info){person.followerCount=info.count;person.followers=info.handles;}
+  if(info){person.followerCount=info.count;person.followers=info.handles;if(Object.keys(info.faces||{}).length)person.faces=info.faces;}
   return person;
  }
  // #2904: 공개 트리 0개인 사람. 보는 사람과 팔로우로 이어졌을 때만(내가 팔로우함·상대가 나를 팔로우함·나 자신)
@@ -2168,7 +2175,8 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    }
   }
   const profile=await readProfile(ownerSubjectId);
-  const person={handle,treeCount:0,lastMomentDate:'',momentCount:0,bio:publicBio(profile),representativeShareId:null};
+  const face=characterOf((await handleRepo?.handlesFor?.({productId,subjectIds:[ownerSubjectId]}).catch(()=>null))?.get?.(ownerSubjectId)?.characterId);
+  const person={handle,...(face?{characterId:face}:{}),treeCount:0,lastMomentDate:'',momentCount:0,bio:publicBio(profile),representativeShareId:null};
   if(bot)person.aiTester=true;
   await attachPersonFollowers(person,ownerSubjectId,viewerSubjectId);
   return {person,trees:[],candidates:[]};
@@ -2400,7 +2408,7 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    if(!card)continue; // 고른 뒤 그 사이에 내려간 트리 — 이 쪽에서만 빠진다.
    const handle=card.owner?.handle||person.handle||null;
    items.push({
-    owner:{handle,aiTester:!!person.ai},bio:person.bio||null,treeCount:person.treeCount,
+    owner:{handle,aiTester:!!person.ai,...(card.owner?.characterId?{characterId:card.owner.characterId}:{})},bio:person.bio||null,treeCount:person.treeCount,
     lastActivityAt:new Date(person.lastActivityAt).toISOString(),fresh:!!person.fresh,
     ...(viewerSubjectId?{following:followOnly||!!(handle&&followed?.has(handle))}:{}),
     representative:person.representative==='owner'?'owner':'auto',card

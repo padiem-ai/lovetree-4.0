@@ -1,0 +1,236 @@
+// #2840 (2 연결) 러브트리 5.1 화면 시험 — 트리 모양, 휴대폰(폭 390).
+// 넓은 화면의 모양을 확정 디자인에 맞춰도 휴대폰 화면은 그대로여야 한다(#3213). 이 파일은 폭 390 에서만 돈다.
+// 휴대폰의 그림책(한 면씩 넘기기 · 책등 차례 · 글쇠)과 날짜 메모지(붙이기 · 고치기 · 삭제 · 실패 때 글 남김 · 200자 · 5장 · 400장)를 지금 동작 그대로 적어 둔다.
+// 넓은 화면(1366)의 같은 흐름은 tests/v5-server-browser-2840-shape.test.mjs 가 본다.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { startV5Server, SITE, VIDEO, REQUIRE, device, serverTrees } from './helpers/v5-server-2840.mjs';
+import { skip, launchBrowser } from './helpers/v5-server-2840-browser.mjs';
+
+const PHONE = 390;
+const opts = (timeout) => ({ skip: REQUIRE ? false : skip, timeout });
+const start = async (t) => {
+  const server = await startV5Server({ root: SITE }), browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  return { server, browser };
+};
+// 손가락: 휴대폰에서는 밀기와 길게 눌러 끌기가 터치로 온다(pointerType 이 touch). hold 만큼 누르고 있다가 끈다.
+// 끝에서 잠깐 멈췄다 뗀다 — 튕기듯 떼면 브라우저가 바로 다음 한 번의 누름을 받지 않을 때가 있다.
+const finger = async (dev) => {
+  const cdp = await dev.ctx.newCDPSession(dev.p), at = (x, y) => [{ x: Math.round(x), y: Math.round(y), id: 1 }];
+  const send = (type, touchPoints) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
+  return async (from, to, { hold = 0, steps = 6 } = {}) => {
+    await send('touchStart', at(from.x, from.y));
+    if (hold) await dev.p.waitForTimeout(hold);
+    for (let i = 1; i <= steps; i += 1) { await send('touchMove', at(from.x + (to.x - from.x) * i / steps, from.y + (to.y - from.y) * i / steps)); await dev.p.waitForTimeout(20); }
+    await dev.p.waitForTimeout(120);
+    await send('touchEnd', []);
+  };
+};
+
+// ---------- 그림책 ----------
+const LEAF_MOMENTS = (n, k = 'leaf') => Array.from({ length: n }, (_, i) => ({
+  momentKey: k + '-moment-' + String(i + 1).padStart(5, '0'), id: VIDEO, start: 1 + i, hit: 2 + i, end: 40 + i, whole: false, out: false,
+  note: '순간 ' + (i + 1), memo: i % 2 ? '' : '메모 ' + (i + 1), shape: '하트', vertical: i === 2, videoTitle: '영상 ' + (i + 1)
+}));
+const leafSave = (p, name, ms) => p.evaluate(async ([name, ms]) => (await account.save({ name, skin: 'mind', moments: ms })).key, [name, ms]);
+const leafIn = (p, s) => p.locator('#treeShape').locator(s);
+async function leafOpen(dev, key) {
+  await dev.go('/v51/tree?t=' + encodeURIComponent(key));
+  await dev.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.documentElement.classList.contains('up') && !!document.getElementById('treeShape').lime, null, { timeout: 20000 });
+  await dev.p.evaluate(() => { document.getElementById('seeShape').click(); [...document.querySelectorAll('#shapeMenu button')].find((b) => b.textContent === SHAPES.book.name).click(); });
+  await leafIn(dev.p, '.volume').waitFor();
+}
+const leafNow = (p) => p.evaluate(() => {
+  const el = document.getElementById('treeShape').lime.el, a = el.getRootNode().activeElement;
+  return { at: TreePage.at, on: TreePage.playing, frames: document.querySelectorAll('iframe').length + el.querySelectorAll('iframe').length, focus: a ? String(a.className || a.dataset.pick || a.tagName) : '' };
+});
+const leafUntil = (p, fn, arg) => p.waitForFunction(fn, arg, { timeout: 8000 });
+const leafPlaying = (p, on) => leafUntil(p, (on) => TreePage.playing === on, on);
+const leafOrder = (p) => p.evaluate(() => TreePage.tree.moments.map((m) => +m.momentKey.slice(-5)));
+const leafSaved = async (server, name) => (await serverTrees(server)).find((t) => (t.title || t.name) === name);
+// 지금 펼친 곳: [몇 번째 순간, 어느 면(L 글 · R 사진), 한 면씩 보는가]
+const leafFace = (p) => p.evaluate(() => { const v = document.getElementById('treeShape').lime.el.querySelector('.volume'); return [TreePage.at, v.dataset.face, v.hasAttribute('data-single')]; });
+const leafFaceIs = (p, at, face) => leafUntil(p, ([at, face]) => TreePage.at === at && document.getElementById('treeShape').lime.el.querySelector('.volume').dataset.face === face, [at, face]);
+
+test('#3063 5.1 그림책 390: 표지로 닫혀 있고, 한 면씩 넘겨도 영상이 나오지 않으며, 책등을 길게 눌러 순서를 바꾼다', opts(60000), async (t) => {
+  const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: PHONE }), { p } = dev, L = (s) => leafIn(p, s), drag = await finger(dev);
+  const key = await leafSave(p, '그림책 시험', LEAF_MOMENTS(5));
+  // 4.x 에서 가지를 친 트리: 뒤의 셋이 첫 순간에서 갈라져 나온다.
+  await p.evaluate(async (key) => {
+    const ws = await (await fetch('/api/workspace?features=bound-writes,delta-writes')).json(), tree = ws.state.trees.find((t) => t.id === key);
+    tree.moments.forEach((m, i) => { if (i > 1) m.parentId = tree.moments[0].id; });
+    const res = await fetch('/api/workspace', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ state: ws.state, expectedRevision: ws.revision, clientKey: 'leaf-branch', expectedSubject: ws.subject }) });
+    if (!res.ok) throw new Error('가지 넣기 ' + res.status + ' ' + await res.text());
+  }, key);
+  await leafOpen(dev, key);
+  assert.equal(await L('.jacket').count(), 1, '들어오면 표지로 닫혀 있다');
+  await L('.jacket').focus(); await p.keyboard.press('Enter'); await L('.jacket').waitFor({ state: 'detached' });
+  // 휴대폰은 한 면씩 본다: 글 면 → 사진 면 → 다음 순간의 글 면. [한 장 넘기기]는 두 면일 때의 단추라 없고, 책 옆의 › 에 초점이 선다.
+  await leafUntil(p, () => document.getElementById('treeShape').lime.el.getRootNode().activeElement?.matches('.pbSide.go'));
+  assert.deepEqual(await leafFace(p), [0, 'L', true], '펼치면 첫 순간의 글 면이고 한 면씩 본다');
+  assert.deepEqual([await L('.pbTurn').first().isVisible(), await L('.pbSide').count(), await L('.pbGo').first().isVisible()], [false, 2, false], '[한 장 넘기기]는 없고 책 옆에 ‹ › 가 있다. [이 순간]은 사진 면에 있다');
+  // 글쇠 ← →
+  await p.keyboard.press('ArrowRight'); await leafFaceIs(p, 0, 'R');
+  let now = await leafNow(p);
+  assert.deepEqual([now.on, now.frames], [false, 0], '넘기기만으로는 영상이 나오지 않는다');
+  assert.ok(now.focus, '넘긴 뒤에도 초점이 책 안에 있다');
+  await p.keyboard.press('ArrowRight'); await leafFaceIs(p, 1, 'L');
+  await p.keyboard.press('ArrowLeft'); await leafFaceIs(p, 0, 'R');
+  // 손가락으로 밀어도 한 면씩 넘어간다.
+  const vol = await L('.volume').boundingBox(), mid = vol.y + vol.height / 2, near = vol.x + vol.width * .25, far = vol.x + vol.width * .75;
+  await drag({ x: far, y: mid }, { x: near, y: mid }); await leafFaceIs(p, 1, 'L');
+  await drag({ x: near, y: mid }, { x: far, y: mid }); await leafFaceIs(p, 0, 'R');
+  now = await leafNow(p);
+  assert.deepEqual([now.on, now.frames], [false, 0], '밀어 넘겨도 영상이 나오지 않는다');
+  await p.waitForTimeout(150);      // 민 뒤 80ms 안의 누름은 밀기의 끝으로 보고 받지 않는다
+  // 사진 면의 [이 순간]을 눌러야 재생기가 돈다. › 로 넘기면 멈춘다.
+  await L('.volume .pbGo').tap(); await leafPlaying(p, true);
+  assert.equal((await leafNow(p)).frames, 1, '[이 순간]을 누르면 재생기 하나가 돈다');
+  await L('.pbSide.go').tap(); await leafFaceIs(p, 1, 'L'); await leafPlaying(p, false);
+  await L('.pbSide').first().tap(); await leafFaceIs(p, 0, 'R');
+  // 책등: 손가락으로 길게 눌러 끌기, 그리고 글쇠
+  const before = await leafSaved(server, '그림책 시험');
+  const a = await L('.pbSpines [data-pick="0"]').boundingBox(), b = await L('.pbSpines [data-pick="2"]').boundingBox();
+  await drag({ x: a.x + 22, y: a.y + 24 }, { x: b.x + 24, y: b.y + 24 }, { hold: 550 });
+  await leafUntil(p, () => !TreePage.tree.moments[0].momentKey.endsWith('00001'));
+  assert.deepEqual(await leafOrder(p), [2, 3, 1, 4, 5]);
+  await L('.pbSpines [data-pick="3"]').focus(); await p.keyboard.press('Shift+ArrowRight');
+  await leafUntil(p, () => TreePage.tree.moments[4].momentKey.endsWith('00004'));
+  assert.equal((await leafNow(p)).focus, '4', '옮긴 책등에 초점이 따라간다');
+  await p.waitForTimeout(600);
+  const after = await leafSaved(server, '그림책 시험'), by = (tree) => Object.fromEntries(tree.moments.map(({ updatedAt, ...m }) => [m.id, m]));
+  assert.deepEqual(by(after), by(before), '순서를 바꿔도 순간의 가지와 다른 칸은 그대로다');
+  await leafOpen(dev, key);
+  assert.equal(await L('.jacket').count(), 1, '다시 들어오면 또 표지로 닫혀 있다');
+  assert.deepEqual(await leafOrder(p), [2, 3, 1, 5, 4], '바꾼 순서가 저장돼 있다');
+  await p.click('#seeBig'); await L('.jacket').waitFor({ state: 'detached' });
+  assert.ok(await L('.pbCap').first().isVisible(), '전체 화면은 펼친 스케치북이다');
+  assert.deepEqual(await leafFace(p), [0, 'L', true], '전체 화면도 한 면씩 본다');
+  assert.deepEqual(dev.errors, []);
+});
+
+// ---------- 날짜 메모지 ----------
+test('#3063 날짜 메모지 390: 달력에서 붙이기·고치기·삭제, 실패 시 쓰던 글과 메모지 유지, 한 장 200자·하루 5장·트리 400장 안내', opts(120000), async (t) => {
+  const { browser, server } = await start(t), dev = await device(browser, server.origin, { width: PHONE }), { p } = dev;
+  const marker = '날짜메모지비밀표시';
+  const key = await p.evaluate(async (VIDEO) => {
+    const at = new Date(); at.setHours(12, 0, 0, 0);
+    return (await account.save({ name: '날짜 메모지 시험', skin: 'mind', moments: [{ momentKey: 'dn-m-1', id: VIDEO, start: 1, hit: 2, end: 5, whole: false, out: false, note: '순간', memo: '', shape: '하트', vertical: false, videoTitle: '영상', at: at.getTime() }] })).key;
+  }, VIDEO);
+  const saved = async () => p.evaluate(async (k) => (await (await fetch('/api/v5/tree-extras?treeId=' + encodeURIComponent(k))).json()).extras, key);
+  const until = async (ok, label) => { let v; for (let i = 0; i < 80; i += 1) { v = await saved(); if (ok(v)) return v; await new Promise((r) => setTimeout(r, 100)); } assert.fail(label + ': ' + JSON.stringify(v)); };
+  const shape = p.locator('#treeShape');
+  // 전체 보기의 달력에 날짜 메모지 칸이 있다.
+  const openCalendar = async () => {
+    await dev.go('/v51/tree?t=' + encodeURIComponent(key));
+    await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
+    await p.waitForTimeout(200);
+    await p.click('#seeBig');
+    await p.waitForFunction(() => document.getElementById('treePage').classList.contains('bigStage'));
+    await p.evaluate(() => { document.getElementById('seeShape').click(); [...document.querySelectorAll('#shapeMenu button')].find((b) => b.textContent === SHAPES.calendar.name).click(); });
+    await p.waitForFunction(() => document.getElementById('treeShape').dataset.shape === 'calendar', null, { timeout: 5000 });
+    await p.waitForTimeout(150);
+    await shape.locator('.dayMemo').waitFor({ timeout: 5000 });
+  };
+  const says = (re) => p.waitForFunction((src) => new RegExp(src).test(document.querySelector('#treeShape').querySelector('.limeBox').shadowRoot.querySelector('.dmMsg')?.textContent || ''), re.source, { timeout: 5000 });
+  const countIs = (text) => p.waitForFunction((text) => document.querySelector('#treeShape').querySelector('.limeBox').shadowRoot.querySelector('.dmCount')?.textContent === text, text, { timeout: 5000 });
+  // 단추의 자리와 크기(보이는 것만): [왼쪽, 오른쪽, 폭, 높이]
+  const boxes = (sel) => p.evaluate((sel) => [...document.querySelector('#treeShape').querySelector('.limeBox').shadowRoot.querySelectorAll(sel)].filter((b) => b.getClientRects().length).map((b) => { const r = b.getBoundingClientRect(); return [r.left, r.right, r.width, r.height]; }), sel);
+  const fits = (list) => list.every((b) => b[0] >= -1 && b[1] <= PHONE + 1 && b[2] >= 43.5 && b[3] >= 43.5);
+  await openCalendar();
+  assert.equal(await shape.locator('.dmOnly').textContent(), '나만 봐요', '날짜 메모지에는 나만 봐요라고 적는다');
+  assert.match(await shape.locator('.dmAdd').textContent(), /메모지 붙이기/, '메모지 붙이기 단추');
+  const date = await shape.locator('.dayMemo').getAttribute('data-date');
+  assert.match(date, /^\d{4}-\d{2}-\d{2}$/);
+
+  // 붙이기: 쓰는 동안 붙이기 단추는 숨는다(다시 눌러 쓰던 글을 잃지 않게).
+  await shape.locator('.dmAdd').click();
+  assert.equal(await shape.locator('.dmInput').getAttribute('maxlength'), '200', '한 장 200자');
+  assert.equal(await shape.locator('.dmAdd').isVisible(), false, '쓰는 동안 붙이기 단추는 없다');
+  const writing = await boxes('.dmSave,.dmCancel');
+  assert.ok(writing.length === 2 && fits(writing), '저장 · 취소 단추 44px, 화면 안: ' + JSON.stringify(writing));
+  await shape.locator('.dmInput').fill(marker);
+  await shape.locator('.dmSave').click();
+  await until((v) => v?.looks?.dayNotes?.[date]?.[0]?.t === marker, '붙이기 저장');
+  await shape.locator('.dayMemo .dnote p').filter({ hasText: marker }).waitFor({ timeout: 5000 });
+  assert.equal(await shape.locator('.dmCount').textContent(), '1 / 5');
+  assert.equal(await shape.locator('.dmAdd').isVisible(), true, '저장하면 붙이기 단추가 다시 보인다');
+
+  // 고치기
+  await shape.locator('.dnote .dmEdit').first().click();
+  await shape.locator('.dmInput').fill('고친 ' + marker);
+  await shape.locator('.dmSave').click();
+  await until((v) => v?.looks?.dayNotes?.[date]?.[0]?.t === '고친 ' + marker, '고치기 저장');
+  assert.equal(await shape.locator('.dayMemo .dnote p').first().textContent(), '고친 ' + marker);
+
+  // 저장 실패: 쓰던 글이 그대로 남고, 서버 값도 그대로다. 삭제가 실패하면 메모지가 그대로 남는다.
+  const failPut = (route) => route.request().method() === 'PUT' ? route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: { code: 'unavailable', message: 'no' } }) }) : route.continue();
+  await dev.ctx.route('**/api/v5/tree-extras*', failPut);
+  await shape.locator('.dnote .dmEdit').first().click();
+  const draft = '실패해도 남는 글';
+  await shape.locator('.dmInput').fill(draft);
+  await shape.locator('.dmSave').click();
+  await says(/다시 시도해 주세요/);
+  assert.equal(await shape.locator('.dmInput').inputValue(), draft, '저장에 실패하면 쓰던 글이 남는다');
+  assert.equal((await saved()).looks.dayNotes[date][0].t, '고친 ' + marker, '서버 값은 실패 전 그대로다');
+  await shape.locator('.dmCancel').click();
+  assert.equal(await shape.locator('.dmMsg').textContent(), '', '취소하면 알림도 걷힌다');
+  await shape.locator('.dnote .dmDel').first().click();
+  await says(/다시 시도해 주세요/);
+  assert.equal(await shape.locator('.dayMemo .dnote').count(), 1, '삭제에 실패하면 메모지가 그대로 남는다');
+  assert.equal((await saved()).looks.dayNotes[date].length, 1, '서버에도 그대로 있다');
+  await dev.ctx.unroute('**/api/v5/tree-extras*', failPut);
+
+  // 한 장 200자를 넘기면 사실대로 알리고 저장하지 않는다. Esc 는 쓰던 칸을 닫는다.
+  await shape.locator('.dnote .dmEdit').first().click();
+  await shape.locator('.dmInput').evaluate((el) => { el.value = '가'.repeat(201); el.dispatchEvent(new Event('input', { bubbles: true })); });
+  await shape.locator('.dmSave').click();
+  await says(/200자/);
+  assert.equal((await saved()).looks.dayNotes[date][0].t, '고친 ' + marker, '200자를 넘으면 저장하지 않는다');
+  await shape.locator('.dmInput').press('Escape');
+  assert.deepEqual([await shape.locator('.dmInput').count(), await shape.locator('.dmAdd').isVisible()], [0, true], 'Esc 로 닫으면 붙이기 단추가 다시 보인다');
+
+  // 하루 5장까지: 다섯 장이면 여섯째는 사실대로 알리고 편집기를 열지 않는다.
+  for (let i = 2; i <= 5; i += 1) {
+    await shape.locator('.dmAdd').click();
+    await shape.locator('.dmInput').fill('메모지 ' + i);
+    await shape.locator('.dmSave').click();
+    await until((v) => (v?.looks?.dayNotes?.[date] || []).length === i, '메모지 ' + i + '장');
+    await countIs(i + ' / 5');
+  }
+  await shape.locator('.dmAdd').click();
+  await says(/5장/);
+  assert.equal(await shape.locator('.dmInput').count(), 0, '한도를 넘으면 편집기를 열지 않는다');
+  assert.equal(await shape.locator('.dayMemo .dnote').count(), 5, '다섯 장 그대로');
+
+  // 삭제
+  await shape.locator('.dnote .dmDel').first().click();
+  await until((v) => (v?.looks?.dayNotes?.[date] || []).length === 4, '삭제');
+  await countIs('4 / 5');
+  assert.equal(await shape.locator('.dayMemo .dnote p').first().textContent(), '메모지 2', '첫 장이 삭제되고 다음 장이 앞에 온다');
+
+  // 390: 달력과 날짜 메모지가 넘치지 않고 단추가 44px 이상이다.
+  const lay = await p.evaluate(() => {
+    const root = document.getElementById('treeShape').querySelector('.limeBox').shadowRoot;
+    const sr = root.querySelector('.dayMemo')?.getBoundingClientRect(), mr = root.querySelector('.calMonth')?.getBoundingClientRect(), head = root.querySelector('.dmHead');
+    return { overflow: document.documentElement.scrollWidth - innerWidth, headOverflow: head ? head.scrollWidth - head.clientWidth : 0, inside: !!(sr && mr && sr.left >= mr.left - 1 && sr.right <= mr.right + 1) };
+  });
+  const acts = await boxes('.dmAdd,.dmEdit,.dmDel');
+  assert.ok(lay.overflow <= 1 && lay.headOverflow <= 1 && lay.inside && acts.length === 9 && fits(acts), '390 날짜 메모지: 넘침 0 · 단추 44px — ' + JSON.stringify([lay, acts]));
+
+  // 트리 전체 400장을 넘기면 사실대로 알리고 편집기를 열지 않는다.
+  await p.evaluate(async (key) => {
+    const map = {};
+    for (let d = 1; d <= 80; d += 1) {
+      const day = '2025-' + String(Math.floor((d - 1) / 28) + 1).padStart(2, '0') + '-' + String(((d - 1) % 28) + 1).padStart(2, '0');
+      map[day] = Array.from({ length: 5 }, (_, i) => ({ t: '가득 ' + d + '-' + i, c: i % 4 }));
+    }
+    await account.saveTreeExtrasStrict(key, { looks: { dayNotes: map } });
+  }, key);
+  await openCalendar();
+  await shape.locator('.dmAdd').click();
+  await says(/400장/);
+  assert.equal(await shape.locator('.dmInput').count(), 0, '트리 전체가 400장이면 편집기를 열지 않는다');
+  assert.deepEqual(dev.errors, [], '화면 오류 0');
+});
