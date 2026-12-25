@@ -79,13 +79,13 @@ test('#3215 느낌 한꺼번에 고르기: 느낌을 하나 고르고 영상을 
   // 못 남기면 창이 닫히지 않고 고른 것이 그대로 있다. 다시 누르면 여럿이 한 번에 남는다
   await p.route('**/api/workspace', (r) => (r.request().method() === 'GET' ? r.fallback() : r.abort()));
   await brush('웃음'); await tiles.nth(0).click(); await tiles.nth(2).click(); await done.click(); await box.locator('.faSay.faBad').waitFor({ timeout: 15000 });
-  assert.deepEqual([await box.evaluate((d) => d.open), await tiles.evaluateAll((l) => l.map((b) => b.getAttribute('aria-pressed')).join()), await doc()], [true, 'true,false,true,false', '설렘 설렘 설렘 설렘 설렘'], '문서에도 남지 않았다(4.1 은 느낌이 없는 순간을 설렘으로 적는다)');
+  assert.deepEqual([await box.evaluate((d) => d.open), await tiles.evaluateAll((l) => l.map((b) => b.getAttribute('aria-pressed')).join()), await doc()], [true, 'true,false,true,false', '설렘 - - - -'], '문서에도 남지 않았다');
   await p.unroute('**/api/workspace'); const n = sent.length; await done.click(); await box.waitFor({ state: 'hidden', timeout: 15000 });
   assert.deepEqual(sent.slice(n).filter((r) => r.method !== 'GET' && /workspace|tree-extras/.test(r.path)).map((r) => r.method + ' ' + r.path), ['PATCH /api/workspace', 'PUT /api/v5/tree-extras'], '순간 둘을 한 번에 남긴다');
-  await p.waitForFunction(() => TreePage.tree.moments[1].shape === '별', null, { timeout: 15000 }); assert.deepEqual([await feels(), await doc()], ['하트 별 - 별 -', '설렘 즐거움 설렘 즐거움 설렘']); await up(dev, '/v51/tree?t=' + key); assert.equal(await feels(), '하트 별 - 별 -', '다시 열어도 남아 있다');
+  await p.waitForFunction(() => TreePage.tree.moments[1].shape === '별', null, { timeout: 15000 }); assert.deepEqual([await feels(), await doc()], ['하트 별 - 별 -', '설렘 즐거움 - 즐거움 -']); await up(dev, '/v51/tree?t=' + key); assert.equal(await feels(), '하트 별 - 별 -', '다시 열어도 남아 있다');
   // 남은 것 모두 · 모두 보기 · 다시 누르면 빠진다
   await ease(p, 'feelAll'); await box.locator('h2').waitFor(); assert.equal(await tiles.count(), 2); await brush('뭉클'); await box.locator('.faRest').click(); await p.locator('#toast', { hasText: '2개를 골랐어요' }).waitFor(); assert.equal(await box.locator('.faSay').textContent(), '다 골랐어! 다시 누르면 빠져');
-  await box.locator('.faWhich button', { hasText: '모두' }).click(); assert.equal(await tiles.count(), 5); await brush('설렘'); await tiles.nth(0).click(); await done.click(); await box.waitFor({ state: 'hidden', timeout: 15000 }); await up(dev, '/v51/tree?t=' + key); assert.deepEqual([await feels(), await doc()], ['- 별 물방울 별 물방울', '설렘 즐거움 뭉클 즐거움 뭉클']);
+  await box.locator('.faWhich button', { hasText: '모두' }).click(); assert.equal(await tiles.count(), 5); await brush('설렘'); await tiles.nth(0).click(); await done.click(); await box.waitFor({ state: 'hidden', timeout: 15000 }); await up(dev, '/v51/tree?t=' + key); assert.deepEqual([await feels(), await doc()], ['- 별 물방울 별 물방울', '- 즐거움 뭉클 즐거움 뭉클'], '느낌을 빼면 그 느낌에서 온 감정도 비운다');
   // 내 트리에서만: 모아 보기 · 남의 트리 · 손님
   const NO = 'false,false,0,false,false,true'; assert.deepEqual([await shut(p, { mix: true }), await shut(p, { mine: false }), await shut(p, { key: '' })], [NO, NO, NO]);
   await dev.go('/v51/tree?t=' + share('B')); await p.waitForFunction(() => typeof TreePage === 'object' && TreePage.tree?.name === 'B 공개', null, { timeout: 20000 }); assert.equal(await shut(p, {}), NO, '남의 트리');

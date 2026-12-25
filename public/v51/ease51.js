@@ -11,16 +11,16 @@ export const feelLeft = (t) => (mine(t) ? t.moments.filter((m) => !m.out && !gly
 const fresh = async (t) => { try { await Store.load(); if (TreePage.tree?.key === t.key) await TreePage.refresh(); } catch { /* 저장은 됐다. 화면은 다음에 열 때 맞는다 */ } };
 
 // ---------- 느낌 한꺼번에 고르기 ----------
-// 4.1 이 읽는 감정 칸에 적는 말(server-api.js 의 #3115 와 같다). 느낌을 뺀 순간의 감정 칸은 그 길과 같이 그대로 둔다.
+// 4.1 이 읽는 감정 칸에 적는 말(server-api.js 의 #3115 와 같다). 느낌을 빼면 그 느낌에서 온 감정만 비우고, 4.1 에서 따로 고른 감정은 그대로 둔다.
 const FEEL41 = { 하트: '설렘', 별: '즐거움', 물방울: '뭉클', 멋짐: '멋짐', 귀여움: '귀여움' };
-// 저장: 문서는 한꺼번에 정리가 쓰는 길(account.tidy)로 한 번에 쓰고, 5 의 값(느낌)은 그 트리의 값으로 한 번에 보낸다. part: { 순간 번호: 느낌 }
-async function keep(key, part) {
+// 저장: 문서는 한꺼번에 정리가 쓰는 길(account.tidy)로 한 번에 쓰고, 5 의 값(느낌)은 그 트리의 값으로 한 번에 보낸다. part: { 순간 번호: 느낌 }, old: 그 전의 느낌
+async function keep(key, part, old) {
   const ids = Object.keys(part);
   if (ServerApi.mode() !== 'server') { for (const k of ids) await account.change(key, k, { shape: part[k] }); return; }
   await account.tidy((d, s) => {
     const done = [], trees = s.trees.map((t) => {
       if (t.id !== key) return t; let hit = false;
-      const moments = t.moments.map((m) => { const e = FEEL41[part[m.id]]; if (!e || m.emotion === e) return m; hit = true; done.push({ tree: key, id: m.id }); return { ...m, emotion: e }; });
+      const moments = t.moments.map((m) => { const v = part[m.id]; if (v === undefined) return m; const e = v ? FEEL41[v] : old[m.id] && m.emotion === FEEL41[old[m.id]] ? '' : m.emotion; if (e === undefined || e === m.emotion) return m; hit = true; done.push({ tree: key, id: m.id }); return { ...m, emotion: e }; });
       return hit ? { ...t, moments, updatedAt: new Date().toISOString() } : t;
     });
     return { mode: 'feel', wanted: ids.length, done, state: { ...s, trees } };
@@ -40,8 +40,8 @@ export async function feelAll(t = TreePage.tree) {
   const set = (m, k) => { const key = m.momentKey, v = k < 0 ? '' : glyphs[k]; now.set(key, v); if (v === was.get(key)) todo.delete(key); else todo.set(key, v); clearTimeout(timer); timer = setTimeout(send, 900); };
   // 하나하나 보내지 않고 모아서 한 번에 남긴다. 못 남기면 고른 것을 그대로 두고 알린다
   const send = () => (line = line.then(async () => {
-    clearTimeout(timer); if (!todo.size) return true; const part = Object.fromEntries(todo); todo.clear();
-    try { await keep(t.key, part); for (const k of Object.keys(part)) was.set(k, part[k]); saved = true; failed = false; if (d.open) count(); return true; }
+    clearTimeout(timer); if (!todo.size) return true; const part = Object.fromEntries(todo), old = Object.fromEntries(Object.keys(part).map((k) => [k, was.get(k)])); todo.clear();
+    try { await keep(t.key, part, old); for (const k of Object.keys(part)) was.set(k, part[k]); saved = true; failed = false; if (d.open) count(); return true; }
     catch { for (const k of Object.keys(part)) if (!todo.has(k) && now.get(k) !== was.get(k)) todo.set(k, now.get(k)); failed = true; if (d.open) count(); LT.toast(T('pleaseTryAgain')); return false; }
   }));
   const tile = (m, n) => {
