@@ -71,11 +71,23 @@ export async function currentSanctionOf(communityRepo, { productId, subjectId, a
   return effectiveSanction(row, at ?? Date.now());
 }
 
-// 공개 목록에서 주인을 숨길 제재인가 — 4.1 공개 목록과 같은 규칙(살아 있는 정지·영구 정지·탈퇴 처리만).
+// 탈퇴 대기(30일 복구 기간)인가. 저장소마다 인자 모양이 다르고, 표가 아직 없는 구간은 대기 없음으로 본다.
+async function pendingDeletionOf(communityRepo, { productId, subjectId }) {
+  if (typeof communityRepo?.isPendingDeletion !== 'function') return false;
+  try {
+    const read = communityRepo.isPendingDeletion;
+    return (read.length >= 2 ? await read(productId, subjectId) : await read({ productId, subjectId })) === true;
+  } catch (error) {
+    if (error && (error.code === '42P01' || error.code === '42703')) return false;
+    throw error;
+  }
+}
+
+// 공개 목록에서 주인을 숨길 때인가 — 4.1 공개 목록과 같은 규칙(살아 있는 정지·영구 정지·탈퇴 처리, #3135 탈퇴 대기).
 // 제재 표가 아직 없는 구간(42P01·42703)은 currentSanctionOf 가 null 로 돌려주고, 그 밖의 조회 실패는 그대로 올린다.
 export async function publicSanctionHidden(communityRepo, { productId, subjectId, at } = {}) {
   const sanction = await currentSanctionOf(communityRepo, { productId, subjectId, at });
-  return !!(sanction && PUBLIC_HIDDEN_KINDS.has(sanction.kind));
+  return !!(sanction && PUBLIC_HIDDEN_KINDS.has(sanction.kind)) || pendingDeletionOf(communityRepo, { productId, subjectId });
 }
 
 // 쓰기 제한·정지·영구 정지·강제 탈퇴 중이면 기존 오류 응답 모양으로 거절한다.

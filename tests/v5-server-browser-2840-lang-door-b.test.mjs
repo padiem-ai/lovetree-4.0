@@ -58,21 +58,20 @@ test('#3094 공유창: 여덟 곳·영상만 기본·비공개 메모는 응답�
     const labels = [...box.querySelectorAll('#shareActs [data-share], #shareMore [data-share]')].map((b) => b.dataset.share);
     const bare = [...document.querySelectorAll('#shareBare button')].map((b) => ({ value: b.value, pressed: b.getAttribute('aria-pressed'), h: b.getBoundingClientRect().height }));
     const send = document.getElementById('treeSend').getBoundingClientRect();
-    const hits = [...box.querySelectorAll('button')].filter((b) => b.getClientRects().length && getComputedStyle(b).display !== 'none').map((b) => { const r = b.getBoundingClientRect(); return { id: b.dataset.share || b.id || b.textContent.trim(), w: r.width, h: r.height }; });
     return {
       labels, bare, sendH: send.height, sendW: send.width,
-      small: hits.filter((b) => b.w < 43.6 || b.h < 43.6),
       overflow: document.documentElement.scrollWidth - innerWidth,
       texts: window.__texts, secretInText: window.__texts.some((t) => t.includes(secret)),
       bodyHas: document.body.innerText.includes(secret),
       shareId: Share.shareId
     };
   }, secret);
-  assert.deepEqual(wide.labels, ['link', 'kakao', 'x', 'telegram', 'facebook', 'threads', 'line', 'email', 'revoke'], '공유 차례');
+  assert.deepEqual(wide.labels, ['link', 'kakao', 'x', 'telegram', 'facebook', 'threads', 'line', 'email', 'image', 'revoke'], '공유 차례');
   assert.equal(wide.bare.find((b) => b.value === 'bare').pressed, 'true', '처음 값은 영상만');
   assert.equal(wide.secretInText, false, '미리보기 글에 메모가 없다');
   assert.equal(wide.bodyHas, false, '공유 창 글에 메모가 없다');
-  assert.deepEqual(wide.small, [], '1366 공유 누름 칸 44px — ' + JSON.stringify(wide.small));
+  const shareHits = await dev.p.evaluate(auditHitOwners, { within: '#share' });
+  assert.deepEqual(shareHits.small, [], '1366 공유 누름 칸 44px — ' + JSON.stringify(shareHits.small));
   assert.ok(wide.overflow <= 0, '1366 넘침 ' + wide.overflow);
   const extrasText = await fetch(server.origin + '/api/v5/tree-extras?shareId=' + encodeURIComponent(wide.shareId)).then((r) => r.text());
   const stateBody = await fetch(server.origin + '/api/v5/share-state?shareId=' + encodeURIComponent(wide.shareId)).then((r) => r.json());
@@ -179,7 +178,7 @@ test('#3094 공유창: 여덟 곳·영상만 기본·비공개 메모는 응답�
     }
     return names;
   });
-  assert.deepEqual(shapes, ['blossom:1200x630', 'starry:1200x630', 'bloom:1200x630', 'vine:1200x630', 'shelf:1200x630'], '공유 그림 다섯');
+  for (const name of ['mind', 'love', 'index', 'list', 'cells', 'board', 'calendar', 'lp', 'book', 'statue', 'wall', 'blossom', 'starry', 'bloom', 'vine', 'shelf']) assert.ok(shapes.includes(name + ':1200x630'), '공유 그림: ' + name);
   const sound = await dev.p.evaluate(() => {
     const before = Sound.made;
     Sound.pop(1, 10); Sound.hit(4, 10); Sound.drop(8, 10);
@@ -207,8 +206,8 @@ test('#3094 공유창: 여덟 곳·영상만 기본·비공개 메모는 응답�
   assert.ok(phone.overflow <= 0, '390 넘침 ' + phone.overflow);
   await narrow.p.locator('#treeSend').click();
   await narrow.p.waitForFunction(() => document.getElementById('share').open && !document.getElementById('share').classList.contains('busy'), null, { timeout: 20000 });
-  const phoneHits = await narrow.p.evaluate(() => [...document.querySelectorAll('#share button')].filter((b) => b.getClientRects().length).map((b) => { const r = b.getBoundingClientRect(); return (b.dataset.share || b.id) + ' ' + r.width.toFixed(0) + 'x' + r.height.toFixed(0); }).filter((s) => { const [w, h] = s.split(' ')[1].split('x').map(Number); return w < 43.6 || h < 43.6; }));
-  assert.deepEqual(phoneHits, [], '390 공유 누름 칸 44px — ' + phoneHits.join(','));
+  const phoneHits = (await narrow.p.evaluate(auditHitOwners, { within: '#share' })).small;
+  assert.deepEqual(phoneHits, [], '390 공유 누름 칸 44px — ' + JSON.stringify(phoneHits));
   const langs = [];
   for (const lang of LANGS5) {
     await narrow.go('/v51/tree?t=' + encodeURIComponent(key) + '&lang=' + lang);
