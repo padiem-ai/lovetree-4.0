@@ -31,4 +31,4 @@
 @media(max-width:1000px){
  #treePage.ended #seeTree>#treePlant{order:9;align-self:center;justify-self:center;margin:6px auto 0}#treePage.ended #seeMore{display:none}
 }
-@media(min-width:761px) and (max-width:1000px){#treePage.ended #treeTop{flex-wrap:nowrap;gap:7px}#treePage.ended:not(.big) #treeTop #treeOutcome{flex:0 1 auto;min-width:0}#treePage.ended #treeTop :is(#treeMake,#treeSend){padding:0 20px}}
+@media(min-width:761px) and (max-width:1000px){#treePage.ended #treeTop{gap:7px}#treePage.ended:not(.big) #treeTop #treeOutcome{flex:0 1 auto;min-width:0}#treePage.ended #treeTop :is(#treeMake,#treeSend){padding:0 20px}}

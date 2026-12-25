@@ -45,10 +45,9 @@ function draw(host,t,o){
  if(me.walk)me.sc.go(o.selected);else me.sc.lit(o.selected);
  page.classList.toggle('endNight',me.sc.dark);says()
 }
-// 놀이로 만든 트리에서만 [보기 바꾸기]에 나온다.
-const shape={name:T('thisGamesView'),draw};
-Object.defineProperty(SHAPES,'play',{configurable:true,enumerable:true,get:()=>{const p=TreePage.tree?.play;return p&&Arcade.idOf(p)?shape:null}});
-new MutationObserver(()=>{if(me&&(stage.dataset.shape!=='play'||page.hidden))stop()}).observe(page,{attributes:true,attributeFilter:['hidden','data-shape'],subtree:true});
+// 놀이로 만든 트리를 보는 동안에만 모양 목록(SHAPES)에 있다. 다른 트리와 다른 화면에서는 목록에 없어, 모양을 차례로 도는 곳이 빈 칸을 만나지 않는다.
+const shape={name:T('thisGamesView'),draw},offer=on=>{if(on)SHAPES.play=shape;else delete SHAPES.play};
+new MutationObserver(()=>{if(page.hidden)offer(false);if(me&&(stage.dataset.shape!=='play'||page.hidden))stop()}).observe(page,{attributes:true,attributeFilter:['hidden','data-shape'],subtree:true});
 new MutationObserver(()=>{if(me){stop();TreePage.repaint()}}).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
 
 // ---------- 배경 ----------
@@ -67,6 +66,7 @@ make.id='treeMake';make.hidden=true;$('treeSend').before(make);
 const small=matchMedia('(max-width:760px)'),tight=matchMedia('(max-width:1000px)');
 const plant=$('treePlant'),home=plant.nextSibling,top=plant.parentNode;      // 좁은 폭에서는 그림판 아래로 내려 단추 줄이 한 줄이 된다
 function frame(tree){
+ offer(!!(tree?.play&&Arcade.idOf(tree.play)));
  const over=!!(tree?.made&&tree.draft&&tree.play),can=over&&!!globalThis.Packs51?.can(tree);page.classList.toggle('ended',over);make.hidden=!over;
  if(over&&tight.matches){if(plant.parentNode===top)$('seeTree').append(plant)}else if(plant.parentNode!==top)top.insertBefore(plant,home);
  if(!over)return;if(ko())$('treeAgain').textContent=T('re_again');make.textContent=can?T(small.matches?'rm_go':'rm_go2'):'+ '+T('makeWithMyVideo')
