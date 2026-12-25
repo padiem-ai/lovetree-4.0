@@ -132,6 +132,13 @@ test('#3063 PostgreSQL 순위 집계는 기간·제재·탈퇴 대기·차단·A
     assert.equal(follows.find(row => row.subjectId === bob)?.followers, 1);
     assert.equal((await flaggedRepo.rankFollowCounts({ productId, ...today })).find(row => row.subjectId === alice)?.followers, 2);
     assert.equal((await repo.rankFollowCounts({ productId, since: WEEK, until: '2026-11-29T15:00:00.000Z' })).find(row => row.subjectId === alice)?.followers, 1);
+    // 보는 사람이 차단한 경우와 보는 사람이 차단당한 경우 모두 그 팔로워를 뺀다.
+    await pool.query('INSERT INTO lovetree_community_blocks(product_id,blocker_subject_id,blocked_subject_id) VALUES($1,$2,$3)',
+      [productId, 'viewer-blocker-' + PRODUCT_TAG, 'f1-' + PRODUCT_TAG]);
+    await pool.query('INSERT INTO lovetree_community_blocks(product_id,blocker_subject_id,blocked_subject_id) VALUES($1,$2,$3)',
+      [productId, 'f2-' + PRODUCT_TAG, 'viewer-blocked-' + PRODUCT_TAG]);
+    assert.equal((await repo.rankFollowCounts({ productId, ...today, viewerSubjectId: 'viewer-blocker-' + PRODUCT_TAG })).find(row => row.subjectId === alice)?.followers, 2, '보는 사람이 차단한 팔로워는 뺀다');
+    assert.equal((await repo.rankFollowCounts({ productId, ...today, viewerSubjectId: 'viewer-blocked-' + PRODUCT_TAG })).find(row => row.subjectId === alice)?.followers, 2, '보는 사람을 차단한 팔로워도 뺀다');
 
     // 서비스 경로 — 공개 목록과 같은 거름을 지나 공개 아이디만 내려 준다.
     const admin = { roleFor: async ({ subjectId }) => (await pool.query('SELECT role FROM lovetree_product_roles WHERE product_id=$1 AND subject_id=$2', [productId, subjectId])).rows[0]?.role || null };

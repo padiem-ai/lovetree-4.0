@@ -381,7 +381,7 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
         AND NOT ${blockedPairSql('f.product_id', 'f.follower_subject_id', 'f.followee_subject_id')}
         AND NOT ${suspendedOwnerSql('f.product_id', 'f.follower_subject_id')}
         AND NOT ${pendingDeletionOwnerSql('f.product_id', 'f.follower_subject_id')}
-        AND ($4::text IS NULL OR NOT ${blockedPairSql('f.product_id', '$4', 'f.follower_subject_id')})
+        AND ($4::text IS NULL OR NOT ${blockedWithViewerSql('f.product_id', 'f.follower_subject_id', '$4')})
         AND ${listedFollowerSql('f', 'follower_subject_id')}
         AND ${countedActorSql(hasRealCustomers, 'f', 'follower_subject_id')}
       GROUP BY f.followee_subject_id`,
