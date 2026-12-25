@@ -335,7 +335,7 @@ test('#3094 신고·차단: 트리·댓글·순간·러비, 여섯 이유, 가�
   await a.p.locator('#safe .sfGo').click();
   await a.p.waitForFunction(() => document.getElementById('toast').textContent.includes('취소되지 않아요'), null, { timeout: 10000 });
   assert.ok(reports().some((r) => String(r.reason || '').includes('hate')), '순간 신고');
-  await a.p.locator('#meGo').click(); await a.p.locator('#rtMenuHides').click();
+  await a.p.locator('#meGo').click(); await a.p.locator('#mine [data-to=set]').click(); await a.p.locator('#rtMenuHides').click();
   await a.p.waitForFunction(() => document.getElementById('rightsDialog')?.dataset.view === 'hides' && document.querySelectorAll('#rightsDialog .rtHideRow').length === 1, null, { timeout: 8000 });
   assert.equal(await a.p.locator('#rightsDialog .rtHideRow b').first().textContent(), 'one b', '안 보기 목록에 순간 제목이 보인다(제목 없음이 아니다)');
   await a.p.keyboard.press('Escape');
@@ -393,7 +393,7 @@ test('#3094 신고·차단: 트리·댓글·순간·러비, 여섯 이유, 가�
   const back = await api(b.p, '/api/public/people/tester_a', 'GET');
   assert.equal(back.status, 404, '상대도 나를 사람 화면에서 못 본다');
   // 차단한 러비: 얼굴 → 차단한 러비, 두 번 안에 닿는다.
-  await a.p.locator('#meGo').click(); await a.p.locator('#mine [data-to=blocks]').click();
+  await a.p.locator('#meGo').click(); await a.p.locator('#mine [data-to=set]').click(); await a.p.locator('#mine [data-to=blocks]').click();
   await a.p.waitForFunction(() => document.getElementById('safeBlocks') && document.getElementById('safeBlocks').innerText.includes('tester_b'), null, { timeout: 10000 });
   await a.p.locator('#safeBlocks .line').click();
   await a.p.waitForFunction(() => document.getElementById('safeBlocks').innerText.includes('차단한 러비가 없어요'), null, { timeout: 10000 });
@@ -457,7 +457,7 @@ test('#3094 신고·차단 2: 순간 목록 카드·릴의 ⋯(내 것에는 없
   const yes = async () => { await p.evaluate(() => { document.getElementById('toast').textContent = ''; }); await p.locator('#safe .sfRow.stop').click(); await p.locator('#askYes').click(); await p.waitForFunction(() => document.getElementById('toast').textContent.includes('차단했어요'), null, { timeout: 8000 }); };
   const cards = () => p.locator('#mmGrid .mCard small').allTextContents(), grid = (n) => p.waitForFunction((n) => !document.getElementById('moments').hidden && document.querySelectorAll('#mmGrid .mCard').length === n, n, { timeout: 15000 });
   const cell = (name) => p.locator('#mmGrid .mmCell', { hasText: name });
-  const list = async () => { await p.locator('#meGo').click(); await p.locator('#mine [data-to=blocks]').click(); await p.locator('#safeBlocks .sfLine').first().waitFor({ timeout: 8000 }); };
+  const list = async () => { await p.locator('#meGo').click(); await p.locator('#mine [data-to=set]').click(); await p.locator('#mine [data-to=blocks]').click(); await p.locator('#safeBlocks .sfLine').first().waitFor({ timeout: 8000 }); };
 
   // 1) 순간 목록: 남의 것에만 ⋯. 별명 없는 D 를 차단하면 그 카드만 바로 빠진다.
   await dev.go('/v51/moments'); await grid(4);
@@ -938,7 +938,7 @@ test('#3135 신고한 댓글은 서버 안 보기 기록으로 남아 다른 탭
   assert.ok((await talkText(author)).includes('secret-note'), '댓글을 쓴 사람에게는 그대로 보인다');
   // 안 보기 목록에서도 풀 수 있고 무엇을 가렸는지 보인다.
   await otherDevice.p.locator('#meGo').click();
-  await otherDevice.p.locator('#rtMenuHides').click();
+  await otherDevice.p.locator('#mine [data-to=set]').click(); await otherDevice.p.locator('#rtMenuHides').click();
   await otherDevice.p.waitForFunction(() => document.getElementById('rightsDialog')?.dataset.view === 'hides' && document.querySelectorAll('#rightsDialog li[data-kind="comment"]').length === 1, null, { timeout: 10000 });
   const rowTitle = await otherDevice.p.locator('#rightsDialog li[data-kind="comment"] b').innerText();
   assert.match(rowTitle, /secret-note/, '안 보기 목록에 가린 댓글이 보인다');
@@ -1021,20 +1021,20 @@ test('#3094 5.1 내 메뉴 유지: 사용법을 다녀와도 보던 자리와 �
   await p.locator('#meGo').click(); await p.locator('#mine[open]').waitFor({ timeout: 5000 });
   // 사용법: 눌러도 창이 남고, 뒤로 오면 누른 줄이 보이고 초점도 그 줄로
   await p.evaluate(() => { document.getElementById('mine').scrollTop = 320; });
-  await p.locator('#mine [data-to=use]').click();
+  await p.locator('#mine [data-to=follow]').click(); await p.locator('#mine .mnHow').waitFor(); assert.match(await p.locator('#mine .mnHow').textContent(), /새 트리를 심으면 내 홈에 떠요/, '팔로우를 처음 보는 사람도 알게 풀어 쓴다'); await p.locator('#mine .mnBack').click();
+  await p.locator('#mine [data-to=help]').click(); await p.locator('#mine [data-to=use]').click();
   await p.waitForFunction(() => document.querySelector('#mine h2')?.textContent === '사용법');
   assert.equal(await p.evaluate(() => document.getElementById('mine').open), true, '사용법을 눌러도 창이 남는다');
   const useText = await p.locator('#mine .mnBody').textContent();
-  assert.match(useText, /팔로우는 그 러비를 내가 계속 보기로/, '팔로우를 처음 보는 사람도 알게 풀어 쓴다');
   assert.doesNotMatch(useText, /undefined|\{[a-z]\}/, '빈 값 글자 0');
   await p.locator('#mine .mnBack').click();
-  await p.waitForFunction(() => document.querySelector('#mine h2')?.textContent === '내 메뉴');
+  await p.waitForFunction(() => document.querySelector('#mine h2')?.textContent === '도움말');
   const back = await p.evaluate(() => { const d = document.getElementById('mine'), f = document.activeElement, r = f?.getBoundingClientRect(), b = d.getBoundingClientRect(); return { open: d.open, focus: f?.dataset?.to, seen: !!r && r.top >= b.top - 0.5 && r.bottom <= b.bottom + 0.5 }; });
   assert.equal(back.open, true, '뒤로 와도 창이 남는다');
   assert.equal(back.focus, 'use', '누른 줄로 돌아온다');
   assert.equal(back.seen, true, '누른 줄이 창 안에 보인다 — ' + JSON.stringify(back));
   // 언어: 바꿔 화면을 다시 그려도 창이 남고, 고르던 화면과 자리로
-  await p.locator('#mine [data-to=lang]').click();
+  await p.locator('#mine .mnBack').click(); await p.locator('#mine [data-to=set]').click(); await p.locator('#mine [data-to=lang]').click();
   await p.waitForFunction(() => document.querySelector('#mine h2')?.textContent === '언어');
   await p.locator('#mine button[lang=en]').click();
   // 언어를 고르면 화면을 다시 그린다 — 다시 그린 뒤 창이 다시 열릴 때까지 기다린다.

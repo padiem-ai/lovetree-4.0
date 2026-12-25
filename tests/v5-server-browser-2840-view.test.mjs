@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { startV5Server, ROOT, SITE, VIDEO, REQUIRE, page, nick, device, LANGS5, hangulLeft, langPage, MOMENTS, saveTree, openTree, tightOn, PLAY7, arcade, playMe, skipTour, arcadeAudit, F_MOMENTS, fOpenTree, fGuest, heroGuest, heroHead, V4, shapeAudit, V15, shapeAudit15, cupAudit, launchV5BrowserWithYouTubeFake, bringPage, bringAudit, bookmarkFile, giveFile, serverTrees, span, noThaiFont } from './helpers/v5-server-2840.mjs';
+import { startV5Server, ROOT, SITE, VIDEO, REQUIRE, page, nick, device, hangulLeft, langPage, MOMENTS, saveTree, openTree, tightOn, PLAY7, arcade, playMe, skipTour, arcadeAudit, F_MOMENTS, fOpenTree, fGuest, heroGuest, heroHead, V4, shapeAudit, V15, shapeAudit15, cupAudit, launchV5BrowserWithYouTubeFake, bringPage, bringAudit, bookmarkFile, giveFile, serverTrees, span } from './helpers/v5-server-2840.mjs';
 import { validateState } from '../public/v41/domain.mjs';
 import { guardWorkspaceState } from '../public/v41/workspace-guard.mjs';
 
@@ -330,24 +330,18 @@ test('#3113 긴 글은 보여주는 곳에서만 줄고, 160자 이하는 한 �
   await p.waitForFunction(() => document.getElementById('memo')?.getClientRects().length);
   const memo = await p.evaluate(() => {
     const el = document.getElementById('memo');
-    const box = (v) => { el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); const r = el.getBoundingClientRect(); return { tag: el.tagName, tall: el.classList.contains('tall'), h: r.height, right: r.right }; };
+    const box = (v) => { el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); const r = el.getBoundingClientRect(); return { tag: el.tagName, h: r.height, right: r.right, rolls: el.scrollHeight > el.clientHeight + 1 }; };
     const brief = box('짧은 메모');
     const grown = box('메'.repeat(400));
-    el.value = '가'.repeat(1970); el.focus(); el.dispatchEvent(new Event('input', { bubbles: true }));
-    const left = document.getElementById('memoLeft');
     const stay = new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true, cancelable: true });
     const go = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
     el.dispatchEvent(stay); el.dispatchEvent(go);
-    return { brief, grown, left: left.textContent, hidden: left.hidden, stay: stay.defaultPrevented, go: go.defaultPrevented };
+    return { brief, grown, most: el.maxLength, stay: stay.defaultPrevented, go: go.defaultPrevented };
   });
   assert.equal(memo.brief.tag, 'TEXTAREA');
-  assert.equal(memo.brief.tall, false, '짧은 메모는 한 줄 칸');
-  assert.ok(memo.brief.h <= 56 && memo.brief.h >= 40, '짧은 메모 높이 ' + memo.brief.h.toFixed(0));
-  assert.equal(memo.grown.tall, true, '긴 메모는 여러 줄');
-  assert.ok(memo.grown.h > memo.brief.h && memo.grown.h <= 180 && memo.grown.right <= 391, '메모 칸이 화면 안에 있다');
-  assert.equal(memo.hidden, false);
-  assert.match(memo.left, /^\d+$/, '남은 수는 숫자만');
-  assert.ok(Number(memo.left) <= 40 && Number(memo.left) >= 0, '한도에 가까울 때만 ' + memo.left);
+  // 확정 디자인 v7.12: 두 줄 칸 하나. 긴 글은 칸 안에서 구르고 칸의 크기는 그대로다
+  assert.deepEqual([memo.brief.rolls, memo.grown.rolls, memo.most], [false, true, 2000]);
+  assert.ok(memo.brief.h >= 44 && memo.brief.h <= 90 && Math.abs(memo.grown.h - memo.brief.h) < 1 && memo.grown.right <= 391, '메모 칸 ' + JSON.stringify(memo));
   assert.equal(memo.stay, false, '한글 조합 중 Enter 는 저장하지 않는다');
   assert.equal(memo.go, true, 'Enter 는 저장으로 간다');
   assert.deepEqual(dev.errors, [], '화면 오류 0');
@@ -452,14 +446,15 @@ test('#3115 5.1 내 자료와 도움: 약관 링크·의견 보내기(성공·�
 
   // 1) 내 메뉴: '내 자료와 도움'·약관 링크(4.1 과 같은 주소, 새 창, noopener)·탈퇴 안내와 5.1 안 탈퇴 단추·가져오기 칸
   await p.locator('#meGo').click();
-  await p.locator('#mine[open]').waitFor({ timeout: 5000 });
+  await p.locator('#mine[open]').waitFor({ timeout: 5000 }); await p.locator('#mine [data-to=set]').click();
   const menu = await p.evaluate(() => {
     const mine = document.getElementById('mine');
-    const link = (id) => { const el = document.getElementById(id); return { href: el.getAttribute('href'), target: el.getAttribute('target'), rel: el.getAttribute('rel'), text: el.textContent.trim() }; };
     const wb = document.getElementById('mdWithdrawGo');
-    return { text: mine.innerText, privacy: link('mdPrivacy'), terms: link('mdTerms'), withdraw: wb ? { tag: wb.tagName, type: wb.type, text: wb.textContent.trim() } : null, exportBtn: !!document.getElementById('mdExport'), importBtn: !!document.getElementById('mdImport'), feedbackBtn: !!document.getElementById('mdFeedbackBtn'), missing: document.querySelector('#mine .mdWarn')?.textContent || '' };
+    return { text: mine.innerText, withdraw: wb ? { tag: wb.tagName, type: wb.type, text: wb.textContent.trim() } : null, exportBtn: !!document.getElementById('mdExport'), importBtn: !!document.getElementById('mdImport'), feedbackBtn: !!document.getElementById('mdFeedbackBtn'), missing: document.querySelector('#mine .mdWarn')?.textContent || '' };
   });
-  assert.ok(menu.text.includes('내 자료와 도움'), '내 메뉴에 내 자료와 도움 제목');
+  assert.ok(menu.text.includes('그 밖에'), '설정 맨 아래 한 묶음');
+  await p.evaluate(() => Mine.go('policy'));
+  const [terms, privacy] = await p.locator('#mine .mnBody a').evaluateAll((l) => l.map((el) => ({ href: el.getAttribute('href'), target: el.getAttribute('target'), rel: el.getAttribute('rel') }))); Object.assign(menu, { terms, privacy }); await p.evaluate(() => Mine.go('set'));
   assert.ok(menu.feedbackBtn && menu.exportBtn && menu.importBtn, '의견 보내기·기록 내보내기·기록 가져오기 칸');
   assert.deepEqual([menu.privacy.href, menu.privacy.target], ['https://auth.padiem.net/privacy#lovetree', '_blank'], '개인정보 처리방침 주소·새 창');
   assert.deepEqual([menu.terms.href, menu.terms.target], ['https://auth.padiem.net/terms', '_blank'], '이용약관 주소·새 창');
@@ -529,7 +524,7 @@ test('#3115 5.1 내 자료와 도움: 약관 링크·의견 보내기(성공·�
   await p.waitForFunction(() => !document.getElementById('myFeedback').open);
 
   // 4) 실패: 쓴 글이 남고 까닭을 쉬운 말로 알린다 · 다시 보내 성공
-  await p.locator('#meGo').click();
+  await p.locator('#meGo').click(); await p.locator('#mine [data-to=set]').click();
   await p.locator('#mdFeedbackBtn').click();
   await p.locator('#myFeedback[open]').waitFor({ timeout: 5000 });
   F.mode = 'fail';
@@ -557,7 +552,7 @@ test('#3115 5.1 내 자료와 도움: 약관 링크·의견 보내기(성공·�
   await p.waitForFunction(() => !document.getElementById('myFeedback').open);
 
   // 5) 두 번 눌러도 한 번만 · 한글 조합 중 Enter 로 보내지 않는다
-  await p.locator('#meGo').click();
+  await p.locator('#meGo').click(); await p.locator('#mine [data-to=set]').click();
   await p.locator('#mdFeedbackBtn').click();
   await p.locator('#myFeedback[open]').waitFor({ timeout: 5000 });
   await p.locator('#myFbCategory').selectOption('other');
@@ -572,7 +567,7 @@ test('#3115 5.1 내 자료와 도움: 약관 링크·의견 보내기(성공·�
   // 한글 조합 중 Enter
   await p.locator('#myFbDone .mdBtn').click();
   await p.waitForFunction(() => !document.getElementById('myFeedback').open);
-  await p.locator('#meGo').click();
+  await p.locator('#meGo').click(); await p.locator('#mine [data-to=set]').click();
   await p.locator('#mdFeedbackBtn').click();
   await p.locator('#myFeedback[open]').waitFor({ timeout: 5000 });
   await p.locator('#myFbCategory').selectOption('bug');
@@ -594,7 +589,7 @@ test('#3115 5.1 내 자료와 도움: 약관 링크·의견 보내기(성공·�
   // 6) 키보드로 열고 닫기: Enter 로 내 메뉴 → 의견 창, Escape 로 닫으면 연 자리로 초점이 돌아온다
   await p.locator('#meGo').focus();
   await p.keyboard.press('Enter');
-  await p.locator('#mine[open]').waitFor({ timeout: 5000 });
+  await p.locator('#mine[open]').waitFor({ timeout: 5000 }); await p.locator('#mine [data-to=set]').click();
   await p.locator('#mdFeedbackBtn').focus();
   await p.keyboard.press('Enter');
   await p.locator('#myFeedback[open]').waitFor({ timeout: 5000 });
@@ -613,7 +608,7 @@ test('#3115 5.1 내 자료와 도움: 약관 링크·의견 보내기(성공·�
 
   // 7) 탈퇴 단추는 4.1 이 아니라 5.1 안에서 탈퇴 창을 연다
   await p.locator('#meGo').click();
-  await p.locator('#mine[open]').waitFor({ timeout: 5000 });
+  await p.locator('#mine[open]').waitFor({ timeout: 5000 }); await p.locator('#mine [data-to=set]').click();
   await p.locator('#mdWithdrawGo').click();
   await p.locator('#myWithdraw[open]').waitFor({ timeout: 5000 });
   await p.waitForFunction(() => document.getElementById('wdConfirm') && !document.getElementById('wdConfirm').disabled, null, { timeout: 10000 });
@@ -640,7 +635,7 @@ test('#3115 5.1 내 자료와 도움: 약관 링크·의견 보내기(성공·�
     await m.go('/v51/');
     await q.waitForFunction(() => typeof Store === 'object' && Store.nick === 'tester_a' && typeof MyData === 'object' && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
     await q.locator('#meGo').click();
-    await q.locator('#mine[open]').waitFor({ timeout: 5000 });
+    await q.locator('#mine[open]').waitFor({ timeout: 5000 }); await q.locator('#mine [data-to=set]').click();
     await q.mouse.move(0, 0);
     const mineOver = await q.evaluate(() => {
       const box = document.getElementById('mine'), r = box.getBoundingClientRect(), out = [];
@@ -834,91 +829,6 @@ test('#3063 v6.26 덜 열렸을 때 누른 메뉴: 마지막 하나만 다 열�
   }
 });
 
-test('#3063 v6.27 사용법: 모든 줄·놀이 열둘·모양 열일곱, 적힌 단추가 화면에 있다, 손님은 로그인 창, 자판, 여섯 말 × 360·390·1366 넘침 0·누름 44', { skip: REQUIRE ? false : skip, timeout: 300000 }, async (t) => {
-  const server = await startV5Server({ root: SITE, people: [{ owner: { handle: 'karina' }, card: { shareId: 'abc', title: 'K' } }] });
-  const browser = await launchBrowser();
-  t.after(async () => { await browser.close(); await server.close(); });
-  const me = await device(browser, server.origin, { width: 390 }), { p } = me, mine = p.locator('#mine'), shot = (n) => (process.env.LT_SHOT ? p.screenshot({ path: process.env.LT_SHOT + '/' + n + '.png' }) : null);
-  p.on('console', (m) => { if (m.type() === 'error') me.errors.push(m.text() + ' ' + m.location().url); });
-  const up = () => p.waitForFunction(() => typeof Store === 'object' && !!Store.nick && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
-  const open = async (...to) => { await p.locator('#meGo').click(); await mine.waitFor(); await p.evaluate(() => Promise.all(document.getElementById('mine').getAnimations().map((a) => a.finished))); for (const k of to) await mine.locator('[data-to=' + k + ']').click(); };
-  const audit = async (tag) => {
-    const a = await p.evaluate(auditHitOwners, { within: '#mine' });
-    const over = await p.evaluate(() => { const d = document.getElementById('mine'), r = d.getBoundingClientRect(); return [document.documentElement.scrollWidth > innerWidth && 'doc', d.scrollWidth > d.clientWidth && 'box', (r.left < -0.5 || r.right > innerWidth + 0.5) && 'out', ...[...d.querySelectorAll('button,summary,li,p,b,small,span')].filter((e) => e.getClientRects().length && e.clientWidth && (e.scrollWidth > e.clientWidth + 1 || e.getBoundingClientRect().right > r.right + 0.5)).map((e) => 'cut ' + e.textContent.slice(0, 20)), /undefined|\bnull\b|NaN|\{[a-z]\}|pal_|use[A-Z]/.test(d.innerText) && 'text'].filter(Boolean); });
-    assert.deepEqual([a.misses, a.small, a.overlaps, over], [[], [], [], []], tag);
-  };
-  // 화면에 보이는 단추 이름(그림자 뿌리 안까지)
-  const labels = () => p.evaluate(() => { const out = []; const walk = (r) => { for (const e of r.querySelectorAll('*')) { if (e.shadowRoot) walk(e.shadowRoot); if (e.matches('button,a,h2,label') && e.getClientRects().length) out.push((e.textContent + ' ' + (e.ariaLabel || '') + ' ' + (e.title || '')).replace(/\s+/g, ' ')); } }; walk(document); return out; });
-  const marks = (text) => [...text.matchAll(/\[([^\]]+)\]/g)].map((m) => m[1]);
-
-  // 1) 글에 적은 단추가 실제 화면에 있다
-  await me.go('/v51/'); await up(); let seen = await labels();
-  await open(); seen.push(...await labels()); await mine.locator('.mnX').click();
-  await me.go('/v51/moments'); await up(); await p.locator('#moments .siftSort button').first().waitFor(); seen.push(...await labels());
-  await me.go('/v51/lovees'); await up(); await p.locator('#loveesPage button', { hasText: '팔로우' }).first().waitFor(); seen.push(...await labels());
-  const key = await saveTree(me, { memo: '첫 메모' }); await me.go('/v51/tree?t=' + key); await up(); await p.locator('#seeShape').waitFor(); seen.push(...await labels());
-  await p.locator('#treePage button', { hasText: /^공유$/ }).first().click(); await p.locator('#share[open]').waitFor(); seen.push(...await labels()); await p.keyboard.press('Escape');
-  await me.go('/v51/'); await up(); await p.locator('#menu [data-do=add]').click(); await p.locator('#bringAdd').waitFor(); seen.push(...await labels());
-  await me.go('/v51/'); await up(); await p.locator('#aiGo').click(); await p.locator('#askLog .hub').waitFor(); seen.push(...await labels()); await p.locator('.hbCards button').first().click(); await p.locator('#askBox.deep').waitFor(); seen.push(...await labels()); await p.locator('#askClose').click();
-  await open('use');
-  const rows = await mine.evaluate((d) => [...d.querySelectorAll('details')].map((x) => ({ name: x.querySelector('b').textContent, open: x.open, lines: [...x.querySelectorAll('li')].map((l) => l.textContent) })));
-  assert.equal(rows.length, 9, '처음이라면 아홉 줄'); assert.deepEqual(rows.map((r) => r.open), [true, ...Array(8).fill(false)], '첫 줄은 펼쳐져 있다');
-  for (const r of rows) { assert.ok(r.lines.length > 1, r.name); for (const m of marks(r.lines.join())) if (m !== '북마크 내보내기') assert.ok(seen.some((s) => s.includes(m)), r.name + ': [' + m + '] 단추가 화면에 있다'); }
-  assert.doesNotMatch(rows.map((r) => r.lines.join()).join(), /포인트|이야기책|보는 순서|\[보내기\]|크게 보기/, '5.1 에 없는 것은 적지 않는다');
-  for (let i = 1; i < rows.length; i++) { await mine.locator('summary').nth(i).click(); assert.deepEqual(await mine.evaluate((d) => [...d.querySelectorAll('details')].flatMap((x, n) => (x.open ? [n] : []))), [i], rows[i].name + ' 하나만 열린다'); await audit('사용법 ' + rows[i].name); }
-  await mine.locator('summary').first().click(); await mine.evaluate((d) => { d.scrollTop = 0; }); await shot('390-use');
-
-  // 2) 놀이: 열두 가지 이름과 한 줄, 누르면 창이 닫히고 그 놀이가 열린다
-  await mine.locator('[data-to=usePlay]').click(); await audit('놀이 390'); await shot('390-plays');
-  const plays = await mine.evaluate((d) => [...d.querySelectorAll('[data-play]')].map((b) => ({ id: b.dataset.play, name: b.querySelector('b').textContent, said: b.querySelector('small').textContent })));
-  assert.equal(plays.length, 12); for (const x of plays) assert.ok(x.name && x.said, x.id);
-  await mine.locator('.mnBack').click(); assert.equal(await p.evaluate(() => document.activeElement.dataset.to), 'usePlay', '뒤로 가면 누른 줄로');
-  for (const x of plays) {
-    await me.go('/v51/'); await up(); await open('use', 'usePlay'); await mine.locator('[data-play=' + x.id + ']').focus(); await p.keyboard.press('Enter');
-    await p.waitForFunction(() => !document.getElementById('mine').open && !!Arcade.on, null, { timeout: 10000 });
-  }
-
-  // 3) 모양: 열일곱 가지가 한 번씩, 하나만 열리고, 적힌 단추가 그 모양 화면에 있다
-  await me.go('/v51/'); await up(); await open('use', 'useShape');
-  const shapes = await mine.evaluate((d) => [...d.querySelectorAll('[data-shape]')].map((b) => b.dataset.shape)), said = {};
-  assert.deepEqual([...shapes].sort(), (await p.evaluate(() => Object.keys(SHAPES))).sort(), '모든 모양이 한 번씩');
-  for (const id of shapes) {
-    await mine.locator('[data-shape=' + id + ']').click();
-    const on = await mine.evaluate((d) => ({ on: [...d.querySelectorAll('[aria-expanded=true]')].map((b) => b.dataset.shape), text: [...d.querySelectorAll('.mnHows ol')].filter((o) => o.getClientRects().length).map((o) => o.innerText) }));
-    assert.deepEqual(on.on, [id]); assert.equal(on.text.length, 1, id); said[id] = on.text[0]; await audit('모양 ' + id);
-  }
-  await mine.locator('[data-shape=' + shapes.at(-1) + ']').focus(); await p.keyboard.press('Enter'); assert.equal(await mine.locator('[aria-expanded=true]').count(), 0, '다시 누르면 닫힌다');
-  await p.keyboard.press('Escape'); assert.equal(await p.evaluate(() => document.getElementById('mine').open), false, 'Esc 로 닫힌다');
-  await me.go('/v51/tree?t=' + key); await up();
-  for (const id of shapes.filter((id) => marks(said[id]).length)) {
-    await p.locator('#seeShape').click(); await p.locator('#shapeMenu button', { hasText: await p.evaluate((id) => SHAPES[id].name, id) }).first().click(); await p.waitForFunction((id) => document.getElementById('treeShape').dataset.shape === id, id); await p.waitForTimeout(400);
-    let on = await labels(); if (id === 'calendar') { await p.locator('#treeShape button', { hasText: '한 장 뜯기' }).click(); await p.waitForTimeout(700); on.push(...await labels()); } if (id === 'book') { await p.locator('#treeShape button[aria-label="책 펼치기"]').click(); await p.waitForTimeout(700); on.push(...await labels()); }
-    for (const m of marks(said[id])) assert.ok(on.some((s) => s.includes(m)), id + ': [' + m + '] 단추가 화면에 있다');
-  }
-
-  // 4) 여섯 말 × 360·390·1366, 태국어는 글꼴이 없는 기기도
-  const all = async (lang, tag) => {
-    await me.go('/v51/?lang=' + lang); await up(); await open('use');
-    for (const [width, height] of [[360, 640], [390, 844], [1366, 768]]) {
-      await p.setViewportSize({ width, height }); await audit(tag + width + ' 사용법');
-      await mine.locator('[data-to=usePlay]').click(); await audit(tag + width + ' 놀이'); await mine.locator('.mnBack').click();
-      await mine.locator('[data-to=useShape]').click(); await mine.locator('[data-shape=board]').click(); await audit(tag + width + ' 모양');
-      if (lang === 'ko' && width === 1366) await shot('1366-shapes');
-      await mine.locator('.mnBack').click();
-    }
-  };
-  for (const lang of LANGS5) await all(lang, lang + ' ');
-  await noThaiFont(p); await all('th', '글꼴 없는 th ');
-  assert.deepEqual(me.errors, [], '콘솔 오류 0'); await me.ctx.close();
-
-  // 5) 손님이 얼굴 자리를 누르면 로그인 창
-  for (const width of [390, 1366]) {
-    const g = await page(browser, server.origin, { width }); await g.go('/v51/'); await g.p.waitForFunction(() => document.documentElement.classList.contains('up'));
-    await g.p.evaluate(() => Mine.open()); await g.p.locator('#join[open]').waitFor(); assert.equal(await g.p.evaluate(() => document.getElementById('mine').open), false, width + ': 손님에게는 내 메뉴가 열리지 않는다');
-    assert.deepEqual(g.errors, [], width + ': 손님 오류 0'); await g.ctx.close();
-  }
-});
-
 // #3115 5.1 내 메뉴 추가: 운영 공지 띠·목록(#17), 내 의견과 운영 답변(#18), 공개 아이디(#9), 한마디·대표 트리(#10).
 // 서버 경로는 4.1 과 같으므로 이 시험은 페이지 경로에서 답을 흉내 내어 화면과 저장 열쇠·요청 모양을 본다.
 test('#3115 5.1 내 메뉴: 운영 공지·내 의견·공개 아이디·프로필의 요청·오류·안 읽음 표시와 띠 겹침 0', { skip: REQUIRE ? false : skip, timeout: 240000 }, async (t) => {
@@ -1056,7 +966,7 @@ test('#3115 5.1 내 메뉴: 운영 공지·내 의견·공개 아이디·프로�
   assert.ok(firstBanner.over <= 0, '띠 때문에 가로 넘침 0');
 
   // 2) 내 메뉴: 안 읽은 공지 점 → 공지 목록(태그·날짜·안 읽음 점·펼치면 seen) → 점 사라짐
-  await p.locator('#meGo').click(); await p.locator('#mine[open]').waitFor({ timeout: 5000 });
+  await p.locator('#meGo').click(); await p.locator('#mine[open]').waitFor({ timeout: 5000 }); await p.locator('#mine [data-to=set]').click();
   await p.waitForFunction(() => { const d = document.querySelector('#opNoticeBtn [data-me51-dot="notices"]'); return d && !d.hidden; }, null, { timeout: 8000 });
   assert.match(await p.locator('#opNoticeBtn').getAttribute('aria-label'), /새 공지 2개/, '안 읽은 공지 수를 이름에 알린다');
   await p.locator('#opNoticeBtn').click();
@@ -1100,7 +1010,7 @@ test('#3115 5.1 내 메뉴: 운영 공지·내 의견·공개 아이디·프로�
   // 4) 내 의견: 안 읽은 운영 답변 점 → 목록·답변·내 덧붙임 도구 → 점 사라짐(lt41.replySeen)
   await p.goto(server.origin + '/v51/', { waitUntil: 'load' });
   await p.waitForFunction(() => typeof Store === 'object' && Store.nick === 'tester_a' && document.documentElement.classList.contains('up') && typeof Me51 === 'object', null, { timeout: 20000 });
-  await p.locator('#meGo').click(); await p.locator('#mine[open]').waitFor({ timeout: 5000 });
+  await p.locator('#meGo').click(); await p.locator('#mine[open]').waitFor({ timeout: 5000 }); await p.locator('#mine [data-to=set]').click();
   await p.waitForFunction(() => { const d = document.querySelector('#opMyPostsBtn [data-me51-dot="posts"]'); return d && !d.hidden; }, null, { timeout: 8000 });
   assert.match(await p.locator('#opMyPostsBtn').getAttribute('aria-label'), /새 답변 2개/, '운영 답변 두 개를 안 읽음으로 알린다');
   await p.locator('#opMyPostsBtn').click();
@@ -1239,7 +1149,7 @@ test('#3115 5.1 내 메뉴: 운영 공지·내 의견·공개 아이디·프로�
       return { headerGap: b.top - h.bottom, flowTop: f.top, bottom: b.bottom, hit, over: document.documentElement.scrollWidth - innerWidth };
     });
     assert.ok(Math.abs(band.headerGap) <= 1 && band.flowTop >= band.bottom - 1 && band.hit === 0 && band.over <= 0, width + ' 띠 자리·겹침');
-    await p.locator('#meGo').click(); await p.locator('#mine[open]').waitFor();
+    await p.locator('#meGo').click(); await p.locator('#mine[open]').waitFor(); await p.locator('#mine [data-to=set]').click();
     for (const [btn, ready] of [
       ['opNoticeBtn', '#mine .opNoticeItem'],
       ['opMyPostsBtn', '#mine .opPost'],

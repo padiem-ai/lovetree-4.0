@@ -56,7 +56,7 @@ const FEED = [0, 1].map((i) => ({ id: 'bb-moment-' + i, shareId: SHARE_B, treeTi
 const layout = (p, sel) => p.evaluate((sel) => {
   const root = document.querySelector(sel), bad = [];
   for (const e of root.querySelectorAll('button,a,input,textarea')) {
-    if (!e.getClientRects().length || getComputedStyle(e).visibility === 'hidden') continue;
+    if (!e.getClientRects().length || getComputedStyle(e).visibility === 'hidden' || getComputedStyle(e).pointerEvents === 'none') continue;      // 글쇠로 왔을 때만 나오는 단추는 누르는 자리가 아니다
     const r = e.getBoundingClientRect(), a = getComputedStyle(e, '::after'), grown = a.content !== 'none' && a.position === 'absolute', name = (e.id || e.className) + ' ' + e.textContent.slice(0, 12);
     if (Math.max(r.width, grown ? parseFloat(a.width) || 0 : 0) < 43.5 || Math.max(r.height, grown ? parseFloat(a.height) || 0 : 0) < 43.5) bad.push('작다 ' + name);
     let rolls = false;
@@ -74,8 +74,10 @@ async function everySize(p, sel, where) {
   }
 }
 const typeLink = async (p) => { await p.locator('#address').fill('https://youtu.be/' + VIDEO); await p.waitForFunction(() => !document.getElementById('whole').disabled, null, { timeout: 15000 }); };
-const askOpen = (p) => p.waitForFunction(() => !document.getElementById('capSay').hidden && !document.getElementById('detail').hidden, null, { timeout: 15000 });
-const pressed = (p) => p.locator('#pick button[aria-pressed=true]').count();
+const askOpen = (p) => p.waitForFunction(() => document.getElementById('cut').hidden && !document.getElementById('detail').hidden, null, { timeout: 15000 });
+const pressed = (p) => p.locator('#capFeel button[aria-pressed=true]').count();
+// 지금 순간들의 메모. 적은 한 줄은 메모로 남고 한마디(note)는 비어 있다(확정 디자인 v7.12)
+const memos = (p) => p.evaluate(async () => { await Store.load(); return Store.trees.flatMap((x) => x.moments).map((m) => m.memo || ''); });
 // 서버에 실제로 남은 것: 순간의 글과 느낌 표식(shape). 4.1 의 감정 칸은 서버가 빈 값을 '설렘'으로 채우므로 고름의 잣대로 쓰지 않는다.
 async function stored(server) {
   const headers = { cookie: 'lt5test=subject-a' };
@@ -109,44 +111,49 @@ test('#3063 5.1 담은 뒤 느낌: 채워 두지 않고, 안 고르면 빈 값, 
   await spaceOpen(dev); await p.locator('#plots .ltEmpty .yes').click(); await typeLink(p);
   await p.locator('#whole').click(); await askOpen(p);
   assert.equal(await pressed(p), 0, '미리 고른 느낌이 없다');
-  assert.equal(await p.locator('#save').textContent(), '건너뛰기');
+  assert.equal(await p.locator('#save').textContent(), '담기'); assert.match(await p.locator('#toast').textContent(), /담겼어요/);
   assert.deepEqual(await stored(server), [{ note: '', shape: '' }], '묻기 전에 이미 담겼고 느낌은 빈 값이다');
   await everySize(p, '#composer', '담은 뒤 느낌');
   await p.setViewportSize({ width: 390, height: 844 });
   await p.locator('#save').click(); await p.waitForFunction(() => document.getElementById('detail').hidden);
-  assert.deepEqual(await stored(server), [{ note: '', shape: '' }], '건너뛰어도 그대로');
+  assert.deepEqual(await stored(server), [{ note: '', shape: '' }], '고르지 않고 [담기]를 눌러도 그대로');
   // 구간으로 담을 때도 채워 두지 않는다. 설렘은 고른 때에만 하트다.
   await p.waitForFunction(() => !document.getElementById('tap').disabled); await p.locator('#tap').click();
-  assert.equal(await pressed(p), 0, '[여기] 에서도 미리 고르지 않는다');
+  assert.equal(await pressed(p), 0, '[이 부분만] 에서도 미리 고르지 않는다');
   await everySize(p, '#composer', '구간 고르기');
   await p.setViewportSize({ width: 390, height: 844 });
-  await p.locator('#pick button').first().click(); await p.locator('#sentence').fill('여기서 멈췄어');
+  await p.locator('#capFeel button').first().click(); await p.locator('#memo').fill('여기서 멈췄어');
   await p.locator('#save').click(); await p.waitForFunction(() => document.getElementById('detail').hidden);
   const rows = await stored(server);
-  assert.deepEqual(rows.map((r) => r.note), ['', '여기서 멈췄어']);
+  assert.deepEqual(rows.map((r) => r.note), ['', '']); assert.deepEqual(await memos(p), ['', '여기서 멈췄어']);
   assert.equal(rows[0].shape, '', '먼저 담은 순간은 고르지 않은 채다');
   assert.ok(rows[1].shape, '설렘을 고른 순간은 표식이 있다');
   assert.deepEqual(dev.errors, []);
 });
 
-test('#3063 5.1 담지 못하면 사실대로 알리고 [다시 시도], 고른 느낌과 글은 남고 두 번 담기지 않는다', SKIP, async (t) => {
+test('#3063 5.1 담지 못하면 알리고, 고른 구간 · 느낌 · 글은 남고 다시 눌러도 두 번 담기지 않는다', SKIP, async (t) => {
   let broken = false;
   const { server, browser } = await begin(t, { fail: (path, method) => broken && method !== 'GET' && (path.startsWith('/api/workspace') || path === '/api/v5/tree-extras') ? 503 : 0 });
   const dev = await device(browser, server.origin, { width: 390 }), p = dev.p;
   await spaceOpen(dev); await p.locator('#plots .ltEmpty .yes').click(); await typeLink(p);
+  const failed = () => p.waitForFunction(() => /다시 시도해 주세요/.test(document.getElementById('toast').textContent) && document.getElementById('toast').matches(':popover-open'), null, { timeout: 20000 });
   broken = true; await p.locator('#whole').click();
-  await p.locator('#capWhy button').waitFor({ timeout: 20000 });
-  assert.match(await p.locator('#capWhy').innerText(), /담지 못했어요/);
+  await failed();
   assert.deepEqual(await stored(server), []);
   assert.deepEqual(await layout(p, '#composer'), []);
-  broken = false; await p.locator('#capWhy button').click(); await askOpen(p);
-  assert.equal((await stored(server)).length, 1, '다시 시도로 하나만 담겼다');
-  await p.locator('#pick button').nth(3).click(); await p.locator('#sentence').fill('쓰던 글');
-  broken = true; await p.locator('#save').click(); await p.locator('#capWhy button').waitFor({ timeout: 20000 });
-  assert.deepEqual([await p.locator('#sentence').inputValue(), await pressed(p)], ['쓰던 글', 1], '글과 느낌이 남았다');
-  broken = false; await p.locator('#capWhy button').click(); await p.waitForFunction(() => document.getElementById('detail').hidden);
+  broken = false; await p.locator('#whole').click(); await askOpen(p);
+  assert.equal((await stored(server)).length, 1, '다시 눌러 하나만 담겼다');
+  await p.locator('#capFeel button').nth(3).click(); await p.locator('#memo').fill('쓰던 글');
+  await p.evaluate(() => { document.getElementById('toast').textContent = ''; }); broken = true; await p.locator('#save').click(); await failed(); await p.waitForFunction(() => !document.getElementById('save').disabled);
+  assert.deepEqual([await p.locator('#memo').inputValue(), await pressed(p)], ['쓰던 글', 1], '글과 느낌이 남았다');
+  broken = false; await p.locator('#save').click(); await p.waitForFunction(() => document.getElementById('detail').hidden);
   const rows = await stored(server);
-  assert.equal(rows.length, 1); assert.equal(rows[0].note, '쓰던 글'); assert.ok(rows[0].shape);
+  assert.equal(rows.length, 1); assert.deepEqual(await memos(p), ['쓰던 글']); assert.ok(rows[0].shape);
+  // 구간을 고르다 실패해도 구간이 그대로 남는다
+  await p.waitForFunction(() => !document.getElementById('tap').disabled); await p.locator('#tap').click(); const cut = await p.locator('#cutText').textContent(); await p.locator('#memo').fill('구간의 글');
+  await p.evaluate(() => { document.getElementById('toast').textContent = ''; }); broken = true; await p.locator('#save').click(); await failed(); await p.waitForFunction(() => !document.getElementById('save').disabled);
+  assert.deepEqual([await p.locator('#cutText').textContent(), await p.locator('#memo').inputValue()], [cut, '구간의 글']);
+  broken = false; await p.locator('#save').click(); await p.waitForFunction(() => document.getElementById('detail').hidden); assert.deepEqual(await memos(p), ['쓰던 글', '구간의 글']);
 });
 
 test('#3063 5.1 나의 공간: 머리 · 책장 · 이어 담기 · 오늘 담은 것', SKIP, async (t) => {
@@ -173,15 +180,15 @@ test('#3063 5.1 나의 공간: 머리 · 책장 · 이어 담기 · 오늘 담�
   assert.equal(await p.evaluate(() => document.activeElement === document.querySelectorAll('.spCount')[1]), true, '연 단추로');
   // 이어 담기: 고른 트리에 담기고 새 트리가 생기지 않는다. 처음 담은 것과 더 담은 것을 서버의 때로 가른다.
   await p.waitForTimeout(1200); await p.setViewportSize({ width: 390, height: 844 }); await p.evaluate(() => Composer.open());
-  await p.locator('#capInto button', { hasText: '가 트리' }).click();
-  assert.equal(await p.locator('#capInto button', { hasText: '가 트리' }).getAttribute('aria-pressed'), 'true');
+  await p.locator('#person').fill('가 트리');
   await everySize(p, '#composer', '이어 담기'); await p.setViewportSize({ width: 390, height: 844 });
   await typeLink(p); await p.locator('#whole').click(); await askOpen(p); await p.locator('#save').click(); await p.locator('#close').click();
   const now = await p.evaluate(async () => { await Store.load(); return Store.trees.map((t) => [t.name, t.moments.length, Newly.of(t).length]).sort(); });
   assert.deepEqual(now, [['가 트리', 2, 1], ['나 트리', 2, 0], ['아주 길고 긴 이름이 붙은 트리는 어디서 잘릴까요', 3, 0]]);
   const key = await p.evaluate(() => Store.trees.find((t) => t.name === '가 트리').key);
   await dev.go('/v51/tree?t=' + key); await p.locator('#seeNew').waitFor();
-  assert.equal(await p.locator('#seeNew').textContent(), '오늘 담은 것 1');
+  assert.equal(await p.locator('#seeNew').textContent(), '오늘 담은 1');
+  await p.evaluate(() => TreePage.show(TreePage.tree.moments.at(-1).momentKey)); assert.deepEqual(await p.evaluate(() => [[...document.querySelectorAll('#orderRow .putToday')].map((e) => e.hidden), document.querySelector('.dayStamp').innerText.split('\n')[0]]), [[false], '그날'], '오늘 담음 표와 도장');
   assert.deepEqual(dev.errors, []);
 });
 
@@ -866,7 +873,7 @@ test('#3115 5.1 앱으로 설치: 매니페스트·서비스 워커가 /v51/이�
     e.userChoice = Promise.resolve({ outcome: 'accepted' });
     window.dispatchEvent(e);
   });
-  await p.locator('#meGo').click(); await p.locator('#mine[open]').waitFor();
+  await p.locator('#meGo').click(); await p.locator('#mine[open]').waitFor(); await p.locator('#mine [data-to=set]').click();
   await p.locator('#installApp').waitFor({ state: 'visible', timeout: 5000 });
   assert.match(await p.locator('#installApp').innerText(), /앱으로 설치/);
   await p.locator('#installApp').click();

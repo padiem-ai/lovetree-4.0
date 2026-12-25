@@ -1,0 +1,69 @@
+/* 5.1 담기 창. 확정 디자인 v7.12 의 compose.css · social.css · limone76.css · film.css · feel.css · bring.css · hub.css · how.css 에서 담기에 걸린 것을 차례대로 옮겼다.
+   5 와 함께 쓰는 /v5/compose/compose.css · /v5/limone76.css 와 다른 것만 적는다. 맨 뒤에 실린다. */
+/* 머리줄: 이름 칸은 테두리가 없다. 보이지 않는 테두리로 누름 칸만 44 로 넓힌다. */
+#composerTop #person{height:44px;border:2px solid transparent;background:color-mix(in srgb,var(--ink) 6%,transparent);background-clip:padding-box;border-radius:17px}
+#composerTop #person:focus,[data-theme=light] #composerTop #person:focus{border-color:transparent;box-shadow:inset 0 0 0 1.5px var(--lemon)}[data-theme=light] #composerTop #person:focus{box-shadow:inset 0 0 0 1.5px var(--ink)}
+#composerTop #close{width:44px;height:44px;margin-right:-3px;border:3px solid transparent;background:color-mix(in srgb,var(--ink) 6%,transparent);background-clip:padding-box}
+/* 재생 · 멈춤: 디자인에는 없다(영상을 누른다). 글쇠로만 쓰는 사람에게 글쇠로 왔을 때만 보인다. */
+#composerTop #composePlay{position:absolute;right:max(66px,calc(2.4vw + 48px));margin:0;z-index:1;border-radius:50%;background:var(--card)}#composerTop #composePlay:not(:focus-visible){opacity:0;pointer-events:none}#composerTop:has(#composePlay:not([hidden])) #close{margin-left:auto}
+/* 판과 링크 칸 */
+#screen.blank{border:0}#composer #inputs{border-color:transparent;background:var(--card)}
+#urlBox{border-color:transparent;background:color-mix(in srgb,var(--ink) 6%,transparent)}#urlBox .icon{color:var(--soft)}#urlBox:focus-within,[data-theme=light] #urlBox:focus-within{border-color:var(--brand,#ffe04d)}#urlBox:has(input[aria-invalid=true]){border-color:var(--warn)}
+/* 찾는 단추 넷 */
+#findRow{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:10px}#findRow>*{position:relative;margin:0;min-height:0;height:44px;display:inline-flex;align-items:center;gap:8px;padding:0 15px;border-radius:15px;border:0;background:color-mix(in srgb,var(--ink) 6%,transparent);color:var(--ink);font-size:15px;font-weight:700;letter-spacing:-.04em;text-decoration:none;white-space:nowrap}
+#scene #findRow>button{gap:8px}#scene #findAdd{position:absolute;left:50%;top:calc(100% + 10px);translate:-50% 0;height:44px;padding:0 15px;border-radius:15px;background:color-mix(in srgb,var(--ink) 6%,transparent);color:var(--ink);font-size:15px;font-weight:700;letter-spacing:-.04em;white-space:nowrap}#composer #inputs{position:relative}#findRow>[hidden],#inputs:not([data-has=""]) #findRow>#findVideo,#inputs:not([data-has=""]) #findAdd{display:none}#scene #findRow>:is(#bringAdd,#listGo){padding:0 16px;border-radius:14px;font-size:16px;font-weight:740}#bringAdd svg{width:18px;height:18px}#listGo svg{width:20px;height:20px}
+#composer:has(#existingName:not([hidden])) #findRow>:is(#bringAdd,#listGo){display:inline-flex}
+/* [이 부분만] [영상 전체]: 같은 줄, 같은 크기 */
+#two{flex-direction:row;align-items:stretch;gap:12px;width:100%}
+#scene #tap,#scene #whole{position:relative;flex:1 1 0;width:auto;min-width:0;aspect-ratio:auto;height:58px;margin:0;padding:0 10px;border-radius:30px;font-size:18px;font-weight:780!important;white-space:nowrap}
+#scene #whole{border:1.5px solid var(--line)}
+#scene #tap.wait{color:transparent}#tap.wait:after{content:"";position:absolute;width:52px;aspect-ratio:4/1;background:radial-gradient(circle closest-side,var(--on) 94%,#0000) 0 50%/25% 100% no-repeat,radial-gradient(circle closest-side,var(--on) 94%,#0000) 50% 50%/25% 100% no-repeat,radial-gradient(circle closest-side,var(--on) 94%,#0000) 100% 50%/25% 100% no-repeat;animation:tapWait 1s ease-in-out infinite}@keyframes tapWait{0%,100%{opacity:.25}50%{opacity:.9}}
+.tapBeat{border-radius:30px;font-size:22px}
+/* 느낌 다섯 */
+#capFeel{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}#capFeel[hidden]{display:none}
+#scene #capFeel button{position:relative;display:flex;align-items:center;gap:7px;height:40px;padding:0 13px;border-radius:14px;background:color-mix(in srgb,var(--ink) 6%,transparent);color:var(--ink);font-size:15.5px;font-weight:720;letter-spacing:-.04em}#capFeel button:after{content:"";position:absolute;inset:-3px 0}
+#capFeel i{width:12px;height:12px;border-radius:50%}#scene #capFeel [aria-pressed=true]{background:color-mix(in srgb,var(--brand,#ffe04d) 55%,var(--bg))}
+#composer #detail{border-color:transparent;background:var(--card)}#composer .bright{background:var(--brand,#ffe04d);color:#1c1a10;border-color:transparent}
+/* 한 줄 */
+textarea#memo,textarea#memo.tall{width:100%;height:calc(2.7em + 30px);min-height:0;margin:0;padding:14px 14px 14px 46px;font-size:clamp(18px,1.4vw,24px);font-weight:650;line-height:1.35;text-align:left;letter-spacing:-.035em;resize:none;outline:0;overflow:auto;color:var(--ink);border:1px solid transparent;border-radius:16px;box-shadow:none;background:var(--bg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M4 4h16v11l-5 5H4Z' fill='%23ffe143'/%3E%3Cpath d='M20 15h-5v5Z' fill='%23d9b400'/%3E%3C/svg%3E") 14px 16px/21px no-repeat}
+#memo{scroll-margin-block:12px 78px}#memo::placeholder{color:var(--soft)}textarea#memo:focus{border-color:var(--lemon);box-shadow:0 0 0 3px var(--wash)}[data-theme=light] textarea#memo:focus{border-color:var(--ink)}
+/* 오늘 · 누구인지 적기 */
+#scene .recLine{position:relative;display:flex;align-items:center;justify-content:center;gap:9px;flex-wrap:wrap;width:100%;min-height:38px;padding:4px 10px;border:0;border-radius:12px;background:none;color:var(--ink);font:inherit;font-size:14.5px;font-weight:680;letter-spacing:-.04em;cursor:pointer;opacity:.86}.recLine:after{content:"";position:absolute;inset:-3px 0}
+#scene .recLine:hover{opacity:1;background:color-mix(in srgb,var(--ink) 6%,transparent)}#scene .recLine[hidden]{display:none}.recLine span{display:inline-flex;align-items:center;gap:6px}.recLine svg{width:18px;height:18px;flex:none}
+#scene #save:after{content:"";position:absolute;inset:-3px 0}#scene #save{position:relative;min-height:0}
+@media(max-height:730px){#scene #buttons #undo{width:44px;height:44px;margin:-1px;border:1px solid transparent;background-clip:padding-box;box-shadow:inset 0 0 0 1px var(--line)}}@media(orientation:landscape) and (max-height:550px){#scene #buttons #undo{margin:-3px;border-width:3px}}
+/* 담은 것과 [트리 보기 n] */
+#stacked{gap:7px;padding:4px 4px 24px}#stacked button{position:relative;overflow:visible}#stacked button img{border-radius:9px}
+#stacked .coming img{opacity:.3}
+#stacked button small{position:absolute;left:-8px;right:-8px;top:calc(100% + 3px);text-align:center;font-size:14px;font-weight:800;line-height:18px;letter-spacing:0;color:var(--ink);font-variant-numeric:tabular-nums;pointer-events:none}
+#stackRow{align-items:flex-start;min-height:73px}#stackRow[hidden]{display:flex!important;visibility:hidden}
+#scene #done{gap:7px;padding:0 20px 0 14px;margin-top:3px}#doneTree{width:26px;height:26px;flex:none;display:block}#doneTree svg{width:100%;height:100%;display:block;overflow:visible}#doneTree circle{fill:#2f8a3a}
+#doneText{display:inline-grid;font-variant-numeric:tabular-nums}#doneText>span{grid-area:1/1}#doneText .unseen{visibility:hidden}
+#done.coming .newLeaf{opacity:0}#done.got #doneTree{animation:treeGot .55s cubic-bezier(.3,1.6,.5,1)}#done.got .newLeaf{transform-box:fill-box;transform-origin:center;animation:leafIn .55s cubic-bezier(.3,1.6,.5,1) both}@keyframes treeGot{40%{scale:1.32;rotate:-7deg}}@keyframes leafIn{from{scale:0}}
+.punch{position:fixed;z-index:60;width:92px;height:92px;margin:-46px 0 0 -46px;pointer-events:none}.punch svg{width:100%;height:100%;display:block}
+:root:has(#composer:not([hidden])) #toast{inset:8px auto auto 50%}
+#cutText:before{width:40px}
+#composer #inputs,#composer #detail{min-height:380px;justify-content:center}
+.examples{scrollbar-width:none}
+@media(max-width:760px){
+ #composerTop{gap:8px;padding-inline:12px}#composerTop #person,#composerTop #existingName{flex:1 1 0;min-width:0}
+ #composerTop #person{height:44px;border-width:4.5px 2px;font-size:15px;padding-inline:10px;border-radius:17px}#composerTop #close{flex:none;width:44px;height:44px;margin:0 -5px;border-width:5px}
+ #composer #inputs,#composer #detail{min-height:290px}#cutText:before{width:32px;height:32px}
+ textarea#memo,textarea#memo.tall{font-size:17px;height:calc(2.7em + 24px);padding-top:11px;background-position:14px 13px}
+ #screen[data-tall="1"]~#writer #inputs{padding:8px 12px;gap:8px;border:0;background:none}#screen[data-tall="1"]~#writer #two{gap:10px}#screen[data-tall="1"]~#writer :is(#tap,#whole){height:52px}#screen[data-tall="1"]~#writer #urlBox{height:42px}#screen[data-tall="1"]~#writer #stackRow{margin-top:6px}
+}
+@media(orientation:portrait){#screen[data-tall="1"]~#writer #detail{gap:min(1.8dvh,15px)}}
+@media(orientation:portrait) and (max-height:720px){#scene #tap,#scene #whole{height:50px}}
+@media(orientation:portrait) and (max-height:760px){#two,#buttons{position:sticky;bottom:0;z-index:2;background:var(--bg);box-shadow:0 0 0 8px var(--bg)}}
+@media(max-height:730px){textarea#memo,textarea#memo.tall{height:calc(1.35em + 24px)}}
+@media(orientation:landscape) and (max-height:550px){#urlBox{height:42px;padding-inline:10px}#scene #tap,#scene #whole{height:40px;font-size:16px}#composer #inputs,#composer #detail{min-height:0}#scene #tap:before,#scene #whole:before{content:"";position:absolute;inset:-2px 0}}
+/* 링크를 넣기 전: 친구는 작게, 링크 칸을 크게(빈 화면 가운데) */
+#composer.empty #screen.blank:after{display:none}#composer.empty #writer{justify-content:center}
+#composer.empty #inputs{width:min(94%,720px);gap:22px;padding:28px clamp(18px,3vw,40px)}#composer.empty #inputs[data-has=""]:before{width:40px;margin-bottom:-6px}
+#composer.empty #urlBox{height:72px;border-radius:22px;padding-inline:22px;gap:14px;border-width:2px}#composer.empty #urlBox i{transform:scale(1.25)}#composer.empty #urlBox input{font-size:20px}
+@media(max-width:760px){#composer.empty #urlBox{height:60px;padding-inline:16px}#composer.empty #urlBox input{font-size:17px}#composer.empty #inputs{padding:20px 14px}}
+/* 그림을 끌고 들어올 때 보이는 판(누르기를 막지 않음) */
+html.ltDrop body::after{content:attr(data-drop);position:fixed;inset:14px;display:grid;place-items:center;border:3px dashed #9abb39;border-radius:24px;background:rgba(255,255,255,.84);color:#354711;font:800 24px/1.4 'Pretendard Variable',Pretendard,sans-serif;z-index:2147483000;pointer-events:none}
+html[data-theme=dark].ltDrop body::after{background:rgba(20,24,18,.86);color:#ddefa1}
+/* 대문의 안내(steps.js). 말풍선의 모양은 guide.css 의 .hwTip · .hwSay 를 함께 쓴다 */
+@media(prefers-reduced-motion:reduce){#tap.wait:after,#done.got #doneTree,#done.got .newLeaf{animation:none}}
