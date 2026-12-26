@@ -275,6 +275,7 @@ async function checkStatus() {
 const askLeft = (q) => { try { sessionStorage.setItem('lt5.askSaid', String(q).slice(0, 3000)); } catch { /* 저장소가 막혔으면 가입만 한다 */ } };
 async function ask(q, kind = '') {
   q = String(q || '').trim(); if (!q || busy) return;
+  if (!kind && /채널|channel|youtube\.com\//i.test(q) && await import('/v51/channel.js').then(m => m.fromAsk(q, { close: closeAsk, put: api.put.bind(api) })).catch(() => false)) return;
   if (engine === null) await checkStatus();
   if (!hub && !hubBad) await loadHub(); if (!on) return;
   // 손님이 적어 보내면 가입 창으로. 적은 말은 들어온 뒤에도 적는 칸에 남는다.

@@ -149,6 +149,14 @@ export const REQUEST_RATE_LIMITS = Object.freeze({
   v5StorySend: Object.freeze({
     account: Object.freeze([{limit:6,windowMs:60*60_000}])
   }),
+  // #3213: 내 채널 목록. 화면을 열 때 한 번이다.
+  v5ChannelRead: Object.freeze({
+    account: Object.freeze([{limit:60,windowMs:60_000}])
+  }),
+  // #3213: 따라가기·그만·알림. 주소를 알아보는 일은 서비스가 분당 20번으로 한 번 더 막는다.
+  v5ChannelWrite: Object.freeze({
+    account: Object.freeze([{limit:20,windowMs:60_000}])
+  }),
   // #3063: 이야기책 읽기. 책 하나는 한 번의 읽기다. 다른 공개 읽기와 같이 계정·IP 모두 분 120번.
   v5StoryRead: Object.freeze({
     account: Object.freeze([{limit:120,windowMs:60_000}]),
