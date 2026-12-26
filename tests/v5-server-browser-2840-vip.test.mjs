@@ -161,9 +161,9 @@ test('#3213 다가가기: 놀이 메뉴에서 이름 주소로 들어간다', { 
   const p = await ctx.newPage();
   const named = server.origin.replace('127.0.0.1', 'localhost');
   await p.goto(named + '/v51/play', { waitUntil: 'domcontentloaded' });
-  await p.locator('#plays .vipGo').waitFor({ timeout: 30000 });
-  assert.equal(await p.locator('#plays .plVip h2').innerText(), '다가가기');
-  await p.locator('#plays .vipGo').click();
+  await p.locator('#plays > .vipGo').waitFor({ timeout: 30000 });
+  assert.equal(await p.locator('#plays > .vipGo').innerText(), '다가가기');
+  await p.locator('#plays > .vipGo').click();
   await p.waitForURL(/\/v51\/vip\/\?list=1/, { timeout: 15000 });
   assert.match(p.url(), /^http:\/\/localhost:\d+\/v51\/vip\/\?list=1$/);
 });

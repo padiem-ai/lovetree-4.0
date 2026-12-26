@@ -8,7 +8,7 @@
 #plBody>.pboxes{margin-top:22px}
 #plays .lane{margin-top:34px}#plBody>.lane:first-child{margin-top:0}
 #plays .lane header{display:flex;align-items:center;min-height:36px;margin-bottom:6px}#plays .lane h2{flex:1;font-size:26px;font-weight:800;letter-spacing:-.055em}
-#plays .vipGo{min-height:44px;min-width:44px;padding:0 18px;border-radius:22px;border:1.5px solid var(--ink);background:var(--cream,#fff8ea);color:var(--ink);font:700 16px/1 inherit}
+#plays>.vipGo{display:inline-flex;align-items:center;min-height:44px;min-width:44px;margin:0 0 12px;padding:0 18px;border-radius:22px;border:1.5px solid var(--ink);background:var(--cream,#fff8ea);color:var(--ink);font:700 16px/1 inherit}
 #plays .rail{display:flex;gap:20px;overflow-x:auto;scrollbar-width:none;padding:10px 14px 4px;margin:0 -14px;scroll-snap-type:x proximity;scroll-padding:14px}#plays .rail::-webkit-scrollbar{display:none}
 #plays .rail>.playWrap{width:calc((100% - 80px)/4.5)}
 #plays .railBox{position:relative}
