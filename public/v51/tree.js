@@ -1050,7 +1050,7 @@ function commentHeadFor(r){
        drawSide();
      }catch(err){
        submit.disabled=false;
-       if(!isSanctionError(err)){talkNote(form,T('pleaseTryAgain'));LT.toast(T('pleaseTryAgain'))}
+       if(!isSanctionError(err)){const said=T(String(err?.message)==='503'?'saveUnsure':'pleaseTryAgain');talkNote(form,said);LT.toast(said)}
      }
    };
    slot.append(form);li.after(slot);li.querySelector('.talkReplyOpen')?.setAttribute('aria-expanded','true');input.focus()
@@ -1465,7 +1465,7 @@ function commentHeadFor(r){
      if(tree&&now()===m)Reach.say(T('settingsSaved'));
      m.comments=(m.comments||0)+1;
      if(tree&&now()===m){say.value='';const r={...(got&&typeof got==='object'?got:{}),id:got?.id||'',parentId:'',deleted:false,who:got?.who||Store.nick,text:got?.text||text,mine:true,edited:false,canEdit:true,canDelete:true,canRestore:false,createdAt:got?.createdAt||new Date().toISOString(),authorHandle:got?.authorHandle||'',authorLabel:got?.authorLabel||'',aiTester:got?.aiTester===true,isOwner:got?.isOwner===true,shareId:tree.key,momentId:m.momentKey};rows.push(r);Band.add(r);strip='flow';paint()}
-   }catch(e){if(!isSanctionError(e))LT.toast(String(e&&e.message||'')==='404'?T('commentsOnlyPublic'):T('pleaseTryAgain'))}finally{busy=false}
+   }catch(e){if(!isSanctionError(e))LT.toast(String(e&&e.message||'')==='404'?T('commentsOnlyPublic'):String(e&&e.message)==='503'?T('saveUnsure'):T('pleaseTryAgain'))}finally{busy=false}
  };
  async function erase(r){
    const m=momentOf(r),t=tree;

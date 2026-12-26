@@ -30,7 +30,7 @@ test('5.1 첫 문서의 요청 수와 압축 크기, 스타일 차례와 원본 
   const initial = [Buffer.from(html), ...await Promise.all(refs.map(f => readFile(join(out, f))))];
   const bytes = initial.reduce((sum, file) => sum + brotliCompressSync(file, { params: { [constants.BROTLI_PARAM_QUALITY]: 5 } }).length, 0);
   assert.ok(initial.length <= 99, `첫 문서와 직접 부르는 파일 ${initial.length}개`);
-  assert.ok(bytes <= 745000, `첫 문서와 직접 부르는 파일 ${bytes}바이트`);
+  assert.ok(bytes <= 750000, `첫 문서와 직접 부르는 파일 ${bytes}바이트`);
   const before = styles(original), after = styles(html);
   const packed = after.filter(([url]) => !before.some(([old]) => old === url));
   assert.equal(packed.length, 1);

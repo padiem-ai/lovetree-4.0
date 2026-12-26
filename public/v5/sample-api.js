@@ -153,7 +153,8 @@ const SampleApi=(()=>{
    if(play)tree.play=play;
    if(t.looks)tree.looks=cleanLooks(t.looks);
    tree.loose=cleanLoose(t.loose);
-   const key=newTree(db,name,tree);
+   const keep=typeof t.keepKey==='string'&&/^[\w-]{11,80}$/.test(t.keepKey)?t.keepKey:'';
+   const key=keep?(db.trees[keep]={name,data:tree,at:now()},keep):newTree(db,name,tree);
    if(p.dare)dare(db,p.dare,name,p.visitor);
    return {key};
   },
