@@ -210,7 +210,7 @@ const NoteWide=(()=>{
  async function closePad(leaving=false){
   const book=curBook(),was=!!book?.bookPad;
   await closePad0(leaving);
-  if(was&&!leaving&&book?.bookPad){
+  if(was&&!leaving&&!pad&&book?.bookPad){
    book.padRestore();
    const pen=book.querySelector('[data-pen]');if(pen)pen.focus({preventScroll:true});
    else if(big.isConnected&&!big.hidden)big.focus({preventScroll:true});
