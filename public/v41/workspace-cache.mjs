@@ -114,9 +114,11 @@ export function forgetLoginSubject(storage) {
   try { storage.removeItem(LOGIN_KEY); } catch { /* 저장소 접근 불가 */ }
 }
 
-// 로그아웃하면 그 회원이 이 기기에 적어 둔 선택도 비운다: 관심 아티스트, 마지막으로 고른 아티스트, 쉬운 추가의 '늘 열릴 트리'.
+// 로그아웃하면 그 회원이 이 기기에 적어 둔 선택도 비운다: 관심 아티스트, 마지막으로 고른 아티스트, 쉬운 추가의 '늘 열릴 트리',
+// 순간에서 마지막으로 고른 보기 범위, 마지막으로 담은 자리(담을 때 보던 트리와 예전 이름까지).
 // 5 · 5.1 의 나가기도 같은 목록을 비운다(/v51/keep.js).
-export const MEMBER_CHOICE_KEYS = Object.freeze(['lt41.myArtists', 'lt41.momentArtist', 'lt41.quickAddTarget', 'lt41.quickAddTreeId']);
+export const MEMBER_CHOICE_KEYS = Object.freeze(['lt41.myArtists', 'lt41.momentArtist', 'lt41.quickAddTarget', 'lt41.quickAddTreeId',
+  'lt41.momentScope', 'lt41.lastAddPlace', 'lt41.lastAddPlaceOrigin', 'lt41.detailedAddTreeId']);
 export function forgetMemberChoices(storage) {
   if (!storage) return;
   for (const key of MEMBER_CHOICE_KEYS) try { storage.removeItem(key); } catch { /* 저장소 접근 불가 */ }
