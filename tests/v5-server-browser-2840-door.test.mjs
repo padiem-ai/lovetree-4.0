@@ -234,6 +234,71 @@ const DOOR = { skip: REQUIRE ? false : skip, timeout: 150000 };
 const start = async (t, opt = {}) => { const server = await startV5Server({ root: SITE, ...opt }), browser = await launchBrowser(); t.after(async () => { await browser.close(); await server.close(); }); return { server, browser }; };
 const inDoor = (p, sel) => p.locator('#door ' + sel);
 
+// #3281 대문을 떠날 때와 대문 안에서 한 칸씩 화면 밖으로 밀릴 때를 구분한다.
+test('#3281 대문 LP 두 칸은 보이는 동안만 소리를 듣고 재생 단추를 맞춘다', DOOR, async (t) => {
+  const { server, browser } = await start(t), dev = await page(browser, server.origin, { width: 1366 }), { p } = dev;
+  await dev.ctx.addInitScript(() => {
+    const add = document.addEventListener.bind(document), remove = document.removeEventListener.bind(document);
+    const set = window.setInterval, clear = window.clearInterval;
+    const timers = new Set(), listeners = new Set();
+    document.addEventListener = (type, fn, opt) => {
+      if (type === 'ltvolume') listeners.add(fn);
+      return add(type, fn, opt);
+    };
+    document.removeEventListener = (type, fn, opt) => {
+      if (type === 'ltvolume') listeners.delete(fn);
+      return remove(type, fn, opt);
+    };
+    window.setInterval = (fn, ms, ...args) => {
+      const id = set(fn, ms, ...args);
+      if (ms === 250) timers.add(id);
+      return id;
+    };
+    window.clearInterval = (id) => {
+      timers.delete(id);
+      return clear(id);
+    };
+    window.lpCounts = () => [timers.size, listeners.size];
+  });
+  await dev.go('/v51/');
+  await front(p);
+  const today = inDoor(p, '.growBox[data-skin=lp]'), card = inDoor(p, '.view[data-view=lp]');
+  const settle = () => p.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => ok(true))))));
+  const count = async () => {
+    await settle();
+    return p.evaluate(() => window.lpCounts());
+  };
+  await inDoor(p, '#growing').scrollIntoViewIfNeeded();
+  await inDoor(p, '.growBox').waitFor();
+  for (let i = 0; i < 5 && !await today.count(); i += 1) await inDoor(p, '#after').click();
+  await today.locator('.lpGo').waitFor();
+  await card.scrollIntoViewIfNeeded();
+  await card.locator('.lpGo').waitFor();
+  const move = async (box) => {
+    await box.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+    return count();
+  };
+  const [running, heard] = await move(card);
+  assert.equal(running, 1, '모양 모음만 보일 때');
+  await p.evaluate(() => LT.go('/tree?g=s0', { wear: 'mind' }));
+  await p.waitForFunction(() => !!TreePage.tree && document.getElementById('door').hidden);
+  assert.deepEqual(await count(), [0, heard - 2], '두 칸을 모두 숨기면 소리 듣기도 풀린다');
+  await p.evaluate(() => {
+    Object.defineProperty(TreePage, 'playing', { configurable: true, get: () => true });
+    Volume.set(37);
+    LT.go('/');
+  });
+  await front(p);
+  for (const box of [card, today, card]) {
+    assert.deepEqual(await move(box), [1, heard]);
+    assert.ok(await box.locator('.lpGo').evaluate((button) => button.ariaLabel === T('pause')));
+    assert.equal(await box.locator('.lpVol').getAttribute('aria-valuenow'), '37');
+  }
+  await p.evaluate(() => document.getElementById('door').scrollTo({ top: 0, behavior: 'instant' }));
+  assert.deepEqual(await count(), [0, heard - 2]);
+  assert.deepEqual(dev.errors, []);
+});
+
 test('#3213 10 대문 위쪽: 일곱 친구의 차례와 한마디, 한 번만 뜨는 [눌러 보세요], 누르면 그 놀이, 점 여섯, 휴대폰의 두 단추 자리', DOOR, async (t) => {
   const { server, browser } = await start(t);
   const g = await page(browser, server.origin, { width: 390 }), { p } = g; await g.go('/v51/'); await front(p);
@@ -298,69 +363,4 @@ test('#3213 11 손님도 약관과 처리방침 · 공지사항에 닿고, 이�
   const g = await page(browser, server.origin, { width: 390 });
   for (const [key, name] of [['s0', '입덕까지 딱 10초'], ['s2', '웃는 순간 끝났다'], ['s11', '입덕까지 딱 10초'], ['s45', '밤새 자란 덩굴'], ['s54', '빙글빙글 영상 벽']]) { await g.go('/v51/tree?g=' + key); await g.p.waitForFunction((k) => TreePage.tree?.given === k, key, { timeout: 15000 }); assert.equal(await g.p.locator('#treeName').innerText(), name, key); }
   assert.deepEqual(g.errors, []);
-});
-
-// #3281 대문을 떠날 때와 대문 안에서 한 칸씩 화면 밖으로 밀릴 때를 구분한다.
-test('#3281 대문 LP 두 칸은 보이는 동안만 소리를 듣고 재생 단추를 맞춘다', DOOR, async (t) => {
-  const { server, browser } = await start(t), dev = await page(browser, server.origin, { width: 1366 }), { p } = dev;
-  await dev.ctx.addInitScript(() => {
-    const add = document.addEventListener.bind(document), remove = document.removeEventListener.bind(document);
-    const set = window.setInterval, clear = window.clearInterval;
-    const timers = new Set(), listeners = new Set();
-    document.addEventListener = (type, fn, opt) => {
-      if (type === 'ltvolume') listeners.add(fn);
-      return add(type, fn, opt);
-    };
-    document.removeEventListener = (type, fn, opt) => {
-      if (type === 'ltvolume') listeners.delete(fn);
-      return remove(type, fn, opt);
-    };
-    window.setInterval = (fn, ms, ...args) => {
-      const id = set(fn, ms, ...args);
-      if (ms === 250) timers.add(id);
-      return id;
-    };
-    window.clearInterval = (id) => {
-      timers.delete(id);
-      return clear(id);
-    };
-    window.lpCounts = () => [timers.size, listeners.size];
-  });
-  await dev.go('/v51/');
-  await front(p);
-  const today = inDoor(p, '.growBox[data-skin=lp]'), card = inDoor(p, '.view[data-view=lp]');
-  const settle = () => p.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => ok(true))))));
-  const count = async () => {
-    await settle();
-    return p.evaluate(() => window.lpCounts());
-  };
-  await inDoor(p, '#growing').scrollIntoViewIfNeeded();
-  await inDoor(p, '.growBox').waitFor();
-  for (let i = 0; i < 5 && !await today.count(); i += 1) await inDoor(p, '#after').click();
-  await today.locator('.lpGo').waitFor();
-  await card.scrollIntoViewIfNeeded();
-  await card.locator('.lpGo').waitFor();
-  const move = async (box) => {
-    await box.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
-    return count();
-  };
-  const [running, heard] = await move(card);
-  assert.equal(running, 1, '모양 모음만 보일 때');
-  await p.evaluate(() => LT.go('/tree?g=s0', { wear: 'mind' }));
-  await p.waitForFunction(() => !!TreePage.tree && document.getElementById('door').hidden);
-  assert.deepEqual(await count(), [0, heard - 2], '두 칸을 모두 숨기면 소리 듣기도 풀린다');
-  await p.evaluate(() => {
-    Object.defineProperty(TreePage, 'playing', { configurable: true, get: () => true });
-    Volume.set(37);
-    LT.go('/');
-  });
-  await front(p);
-  for (const box of [card, today, card]) {
-    assert.deepEqual(await move(box), [1, heard]);
-    assert.ok(await box.locator('.lpGo').evaluate((button) => button.ariaLabel === T('pause')));
-    assert.equal(await box.locator('.lpVol').getAttribute('aria-valuenow'), '37');
-  }
-  await p.evaluate(() => document.getElementById('door').scrollTo({ top: 0, behavior: 'instant' }));
-  assert.deepEqual(await count(), [0, heard - 2]);
-  assert.deepEqual(dev.errors, []);
 });

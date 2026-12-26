@@ -94,90 +94,6 @@ test('#3213 56-1 LP 전체 보기: 창이 높아도 재생 단추가 재생기�
   assert.deepEqual(dev.errors, [], '화면 오류 0'); await dev.ctx.close();
 });
 
-test('#3213 57 그림책: 사진을 길게 눌러 돋보기를 보다가 손을 떼어도 오류가 없고, 그 누름으로 영상이 시작되지 않는다(1366)', opts, async (t) => {
-  const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev, key = await save51(dev, 'book', 4);
-  await open51(dev, key); await p.locator('#seeBig').click(); await until(p, () => !!document.querySelector('#treeShape .limeBox').shadowRoot.querySelector('.book.full .bkPhoto .node'));
-  const c = await inShape(p, (r) => { const q = r.querySelector('.book.full .bkPhoto .node').getBoundingClientRect(); return [q.left + q.width / 2, q.top + q.height / 2]; });
-  await p.mouse.move(c[0], c[1]); await p.mouse.down(); await until(p, () => !document.querySelector('#treeShape .limeBox').shadowRoot.querySelector('.lens').hidden);
-  await p.mouse.up(); await p.waitForTimeout(400);
-  const at = await player(p); assert.deepEqual([await inShape(p, (r) => r.querySelector('.lens').hidden), at.n, at.playing, dev.errors], [true, 0, false, []], '돋보기가 사라지고 영상은 시작되지 않으며 오류가 없다');
-  await dev.ctx.close();
-});
-
-test('#3213 55-7 달력 전체 보기: 사진 자리에서 도는 중에 순간이 바뀌어도(다른 날 · 끝까지 봄 · 뜯긴 더미) 재생기는 새 사진 자리에서 보이게 돈다(1366)', opts, async (t) => {
-  const { server, browser } = await start(t), dev = await lively(browser, server.origin), { p } = dev, top = '.top .node';
-  const key = await plant(dev, 'calendar', clips(5, (i) => ({ at: Date.UTC(2026, 11, 2 + i * 3, 3) })));
-  await open51(dev, key); await p.locator('#seeBig').click(); await until(p, () => !!document.querySelector('#treeShape .limeBox').shadowRoot.querySelector('.calendar.full.sized .top .node'));
-  await watching(p);
-  await inShape(p, (r) => r.querySelector('.top .node').click()); await inPlace(p, top, '사진을 누름', 0);
-  await inShape(p, (r) => r.querySelector('.cd.has:not(.on)').click()); await inPlace(p, top, '다른 날을 누름', 1);
-  await p.evaluate(() => TreePage.seek(TreePage.now.end - .5)); await inPlace(p, top, '끝까지 봐서 다음으로', 2);
-  // 한 장을 뜯으면 자리를 거두고 다음 순간이 가운데 창에서 돈다. 닫고 사진 자리에서 다시 튼 뒤, 뜯긴 더미를 누른다.
-  await inShape(p, (r) => r.querySelector('.tear').click()); await until(p, () => TreePage.at === 3 && document.documentElement.classList.contains('popOn') && TreePage.playing, null);
-  let s = await player(p); assert.deepEqual([s.n, s.big, s.seen], [1, true, true], '뜯은 뒤: 가운데 창에서 보이게 돈다');
-  await p.keyboard.press('Escape'); await until(p, () => !document.documentElement.classList.contains('popOn'));
-  await inShape(p, (r) => r.querySelector('.top .node').click()); await inPlace(p, top, '다시 사진을 누름', 3);
-  await inShape(p, (r) => r.querySelector('.torn-pile').click()); await inPlace(p, top, '뜯긴 더미를 누름', 2);
-  const w = await watched(p); assert.deepEqual([w.hid, w.seen > 0, dev.errors], [[], true, []], '도는 재생기가 숨은 자리에 있은 적이 없다');
-  await dev.ctx.close();
-});
-
-test('#3213 57-1 그림책 전체 보기: 도는 중에 책이 다시 지어져도(연필로 메모 저장 · 책등 차례 바꾸기) 재생기는 사진 자리에서 이어 돈다(1366)', opts, async (t) => {
-  const { server, browser } = await start(t), dev = await lively(browser, server.origin), { p } = dev, photo = '.left .bkPhoto .node', key = await plant(dev, 'book', clips(4));
-  await open51(dev, key); await p.locator('#seeBig').click(); await until(p, () => !!document.querySelector('#treeShape .limeBox').shadowRoot.querySelector('.book.full .bkPhoto .node'));
-  await watching(p); await inPlace(p, photo, '들어옴', 0);
-  // 책이 다시 지어졌는지는 앞의 자리(.bkSeat)가 화면에서 떨어졌는지로 안다.
-  const mark = () => inShape(p, (r) => { window.__was = r.querySelector('.bkSeat'); }), rebuilt = () => until(p, () => !window.__was.isConnected);
-  await mark(); await inShape(p, (r) => r.querySelector('.pen').click()); await inShape(p, (r) => { const t = r.querySelector('.bkWrite'); t.value = '다시 지어지는 메모'; t.blur(); if (t.isConnected) t.onblur?.(); });
-  await until(p, () => TreePage.tree.moments[0].memo === '다시 지어지는 메모'); await rebuilt(); await inPlace(p, photo, '메모를 저장함', 0);
-  await mark(); await inShape(p, (r) => r.querySelector('.books [data-pick="0"]').focus()); await p.keyboard.press('Shift+ArrowRight');
-  await until(p, () => TreePage.tree.moments[1].momentKey.endsWith('00001')); await rebuilt(); await inPlace(p, photo, '책등 차례를 바꿈', 1);
-  const w = await watched(p); assert.deepEqual([w.hid, w.seen > 0, dev.errors], [[], true, []], '도는 재생기가 숨은 자리에 있은 적이 없다');
-  await dev.ctx.close();
-});
-
-test('#3213 57-1 그림책 전체 보기: 끝까지 봐서 다음 순간으로 넘어갈 때, 책장이 넘어가는 동안에는 돌지 않고 자리가 보인 뒤에 돈다(1366)', opts, async (t) => {
-  const { server, browser } = await start(t), dev = await lively(browser, server.origin), { p } = dev, photo = '.left .bkPhoto .node';
-  const key = await plant(dev, 'book', clips(4, (i) => (i === 1 ? { whole: true, start: 0, hit: 0, end: 0 } : {})));
-  await open51(dev, key); await p.locator('#seeBig').click(); await until(p, () => !!document.querySelector('#treeShape .limeBox').shadowRoot.querySelector('.book.full .bkPhoto .node'));
-  await watching(p); await inPlace(p, photo, '들어옴', 0);
-  // 구간의 끝: 다음 순간으로 책장이 넘어간다
-  await p.evaluate(() => TreePage.seek(TreePage.now.end - .5));
-  assert.equal(await inShape(p, async (r) => { for (let i = 0; i < 600 && TreePage.at !== 1; i += 1) await new Promise(requestAnimationFrame); return TreePage.at === 1 && !r.querySelector('.sheet').hidden; }), true, '다음 순간으로 넘어가며 책장이 넘어간다');
-  await until(p, () => document.querySelector('#treeShape .limeBox').shadowRoot.querySelector('.sheet').hidden); await inPlace(p, photo, '구간이 끝나 넘어옴', 1);
-  // 통째로 담은 영상이 끝남(끝났다는 알림): 다음 순간으로
-  await p.waitForTimeout(400); await p.evaluate(() => (window.__yt.players || []).filter((x) => !x.destroyed && x.state === 1).at(-1)._set(0)); await until(p, () => TreePage.at === 2);
-  await until(p, () => document.querySelector('#treeShape .limeBox').shadowRoot.querySelector('.sheet').hidden); await inPlace(p, photo, '영상이 끝나 넘어옴', 2);
-  const w = await watched(p); assert.deepEqual([w.hid, w.seen > 0, dev.errors], [[], true, []], '책장이 넘어가는 동안 숨은 자리에서 돈 적이 없다');
-  await dev.ctx.close();
-});
-
-test('#3213 57-1 · 59-2 저절로 시작하는 재생은 소리 없이 시작한다: 그림책과 기억조각상의 전체 보기, 앞서 소리를 켰어도(움직임을 줄이지 않은 1366)', opts, async (t) => {
-  // 회전 카드 · 기억조각상의 재생기는 컴퓨터 화면에서 누름을 받지 않는다(pointer-events:none — 카드를 누르면 커지며 소리가 난다). 그래서 그 위를 덮었는지는 누름으로 가릴 수 없고, 도는지와 크기 · 소리만 본다.
-  const { server, browser } = await start(t), still = () => (window.__yt.players || []).filter((x) => !x.destroyed && x.state === 1 && x.iframe.getRootNode().host?.id !== 'ltWarm').length === 1;
-  const loud = () => { const x = (window.__yt.players || []).filter((y) => !y.destroyed && y.state === 1 && y.iframe.getRootNode().host?.id !== 'ltWarm').at(-1); return !!x && (x.quiet ?? !!x.opts.playerVars?.mute) === false; };      // 도는 재생기의 소리가 켜졌다
-  {
-    const dev = await lively(browser, server.origin), { p } = dev, key = await plant(dev, 'book', clips(4)); await open51(dev, key); await until(p, () => !!window.YT); await hearing(p);
-    await tapPlay(p); await until(p, () => TreePage.playing); assert.equal((await player(p)).quiet, false, '그림책: 눌러서 튼 영상은 소리가 난다');
-    await p.locator('#seeBig').click(); await until(p, () => TreePage.playing && !!document.querySelector('#treeShape .limeBox').shadowRoot.querySelector('.bkSeat iframe'));
-    const vox = () => inShape(p, (r) => r.querySelector('.bkSeat .bkTools button').textContent), say = await p.evaluate(() => [T('soundOn'), T('mute')]);
-    let s = await player(p); assert.deepEqual([s.n, s.quiet, s.seen, await vox()], [1, true, true, say[0]], '그림책: 들어오면 사진 자리에서 소리 없이 돌고, 소리 단추는 [' + say[0] + ']다');
-    await inShape(p, (r) => r.querySelector('.bkSeat .bkTools button').click()); await until(p, loud);
-    s = await player(p); assert.deepEqual([s.n, s.quiet, s.playing, await vox()], [1, false, true, say[1]], '그림책: 소리 단추를 한 번 누르면 소리가 켜진다');
-    assert.deepEqual(dev.errors, [], '그림책 화면 오류 0'); await dev.ctx.close();
-  }
-  {
-    const dev = await lively(browser, server.origin), { p } = dev, key = await plant(dev, 'statue', clips(4)); await open51(dev, key); await until(p, () => !!window.YT); await hearing(p);
-    await p.locator('#seeBig').click(); await until(p, still); let s = await player(p); assert.deepEqual([s.n, s.quiet, s.big, s.left], [1, true, true, false], '기억조각상: 들어오면 가운데 그림에서 소리 없이 돈다');
-    await p.evaluate(() => document.getElementById('seeSound').click()); await until(p, loud); assert.equal((await player(p)).quiet, false, '기억조각상: 소리를 켠다');
-    await p.evaluate(() => document.getElementById('seeBig').click()); await until(p, () => !document.getElementById('treePage').classList.contains('held'));
-    await p.evaluate(() => document.getElementById('seeNext').click()); await until(p, () => TreePage.at === 1 && !TreePage.playing);
-    await p.evaluate(() => document.getElementById('seeBig').click()); await until(p, still); s = await player(p);
-    assert.deepEqual([s.n, s.quiet, s.big, s.left], [1, true, true, false], '기억조각상: 앞서 소리를 켰어도 저절로 시작할 때는 소리 없이');
-    assert.deepEqual(dev.errors, [], '기억조각상 화면 오류 0'); await dev.ctx.close();
-  }
-});
-
 // #3281 원 안의 그림이 아니라 실제 누름 칸과 그 위에 보이는 요소를 잰다.
 function penArea(button) {
   const root = button.getRootNode(), b = button.getBoundingClientRect();
@@ -279,4 +195,88 @@ test('#3281 달력 바로 쓰기: 자판으로 열고 취소하거나 저장하�
   await until(p, () => TreePage.tree?.mine === false && !!document.querySelector('#treeShape .limeBox')?.shadowRoot.querySelector('.calendar .leafday.top'));
   assert.equal(await top.locator('.lines.can,.lines[tabindex="0"],.lines[contenteditable=true]').count(), 0);
   assert.deepEqual(dev.errors, []);
+});
+
+test('#3213 57 그림책: 사진을 길게 눌러 돋보기를 보다가 손을 떼어도 오류가 없고, 그 누름으로 영상이 시작되지 않는다(1366)', opts, async (t) => {
+  const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev, key = await save51(dev, 'book', 4);
+  await open51(dev, key); await p.locator('#seeBig').click(); await until(p, () => !!document.querySelector('#treeShape .limeBox').shadowRoot.querySelector('.book.full .bkPhoto .node'));
+  const c = await inShape(p, (r) => { const q = r.querySelector('.book.full .bkPhoto .node').getBoundingClientRect(); return [q.left + q.width / 2, q.top + q.height / 2]; });
+  await p.mouse.move(c[0], c[1]); await p.mouse.down(); await until(p, () => !document.querySelector('#treeShape .limeBox').shadowRoot.querySelector('.lens').hidden);
+  await p.mouse.up(); await p.waitForTimeout(400);
+  const at = await player(p); assert.deepEqual([await inShape(p, (r) => r.querySelector('.lens').hidden), at.n, at.playing, dev.errors], [true, 0, false, []], '돋보기가 사라지고 영상은 시작되지 않으며 오류가 없다');
+  await dev.ctx.close();
+});
+
+test('#3213 55-7 달력 전체 보기: 사진 자리에서 도는 중에 순간이 바뀌어도(다른 날 · 끝까지 봄 · 뜯긴 더미) 재생기는 새 사진 자리에서 보이게 돈다(1366)', opts, async (t) => {
+  const { server, browser } = await start(t), dev = await lively(browser, server.origin), { p } = dev, top = '.top .node';
+  const key = await plant(dev, 'calendar', clips(5, (i) => ({ at: Date.UTC(2026, 11, 2 + i * 3, 3) })));
+  await open51(dev, key); await p.locator('#seeBig').click(); await until(p, () => !!document.querySelector('#treeShape .limeBox').shadowRoot.querySelector('.calendar.full.sized .top .node'));
+  await watching(p);
+  await inShape(p, (r) => r.querySelector('.top .node').click()); await inPlace(p, top, '사진을 누름', 0);
+  await inShape(p, (r) => r.querySelector('.cd.has:not(.on)').click()); await inPlace(p, top, '다른 날을 누름', 1);
+  await p.evaluate(() => TreePage.seek(TreePage.now.end - .5)); await inPlace(p, top, '끝까지 봐서 다음으로', 2);
+  // 한 장을 뜯으면 자리를 거두고 다음 순간이 가운데 창에서 돈다. 닫고 사진 자리에서 다시 튼 뒤, 뜯긴 더미를 누른다.
+  await inShape(p, (r) => r.querySelector('.tear').click()); await until(p, () => TreePage.at === 3 && document.documentElement.classList.contains('popOn') && TreePage.playing, null);
+  let s = await player(p); assert.deepEqual([s.n, s.big, s.seen], [1, true, true], '뜯은 뒤: 가운데 창에서 보이게 돈다');
+  await p.keyboard.press('Escape'); await until(p, () => !document.documentElement.classList.contains('popOn'));
+  await inShape(p, (r) => r.querySelector('.top .node').click()); await inPlace(p, top, '다시 사진을 누름', 3);
+  await inShape(p, (r) => r.querySelector('.torn-pile').click()); await inPlace(p, top, '뜯긴 더미를 누름', 2);
+  const w = await watched(p); assert.deepEqual([w.hid, w.seen > 0, dev.errors], [[], true, []], '도는 재생기가 숨은 자리에 있은 적이 없다');
+  await dev.ctx.close();
+});
+
+test('#3213 57-1 그림책 전체 보기: 도는 중에 책이 다시 지어져도(연필로 메모 저장 · 책등 차례 바꾸기) 재생기는 사진 자리에서 이어 돈다(1366)', opts, async (t) => {
+  const { server, browser } = await start(t), dev = await lively(browser, server.origin), { p } = dev, photo = '.left .bkPhoto .node', key = await plant(dev, 'book', clips(4));
+  await open51(dev, key); await p.locator('#seeBig').click(); await until(p, () => !!document.querySelector('#treeShape .limeBox').shadowRoot.querySelector('.book.full .bkPhoto .node'));
+  await watching(p); await inPlace(p, photo, '들어옴', 0);
+  // 책이 다시 지어졌는지는 앞의 자리(.bkSeat)가 화면에서 떨어졌는지로 안다.
+  const mark = () => inShape(p, (r) => { window.__was = r.querySelector('.bkSeat'); }), rebuilt = () => until(p, () => !window.__was.isConnected);
+  await mark(); await inShape(p, (r) => r.querySelector('.pen').click()); await inShape(p, (r) => { const t = r.querySelector('.bkWrite'); t.value = '다시 지어지는 메모'; t.blur(); if (t.isConnected) t.onblur?.(); });
+  await until(p, () => TreePage.tree.moments[0].memo === '다시 지어지는 메모'); await rebuilt(); await inPlace(p, photo, '메모를 저장함', 0);
+  await mark(); await inShape(p, (r) => r.querySelector('.books [data-pick="0"]').focus()); await p.keyboard.press('Shift+ArrowRight');
+  await until(p, () => TreePage.tree.moments[1].momentKey.endsWith('00001')); await rebuilt(); await inPlace(p, photo, '책등 차례를 바꿈', 1);
+  const w = await watched(p); assert.deepEqual([w.hid, w.seen > 0, dev.errors], [[], true, []], '도는 재생기가 숨은 자리에 있은 적이 없다');
+  await dev.ctx.close();
+});
+
+test('#3213 57-1 그림책 전체 보기: 끝까지 봐서 다음 순간으로 넘어갈 때, 책장이 넘어가는 동안에는 돌지 않고 자리가 보인 뒤에 돈다(1366)', opts, async (t) => {
+  const { server, browser } = await start(t), dev = await lively(browser, server.origin), { p } = dev, photo = '.left .bkPhoto .node';
+  const key = await plant(dev, 'book', clips(4, (i) => (i === 1 ? { whole: true, start: 0, hit: 0, end: 0 } : {})));
+  await open51(dev, key); await p.locator('#seeBig').click(); await until(p, () => !!document.querySelector('#treeShape .limeBox').shadowRoot.querySelector('.book.full .bkPhoto .node'));
+  await watching(p); await inPlace(p, photo, '들어옴', 0);
+  // 구간의 끝: 다음 순간으로 책장이 넘어간다
+  await p.evaluate(() => TreePage.seek(TreePage.now.end - .5));
+  assert.equal(await inShape(p, async (r) => { for (let i = 0; i < 600 && TreePage.at !== 1; i += 1) await new Promise(requestAnimationFrame); return TreePage.at === 1 && !r.querySelector('.sheet').hidden; }), true, '다음 순간으로 넘어가며 책장이 넘어간다');
+  await until(p, () => document.querySelector('#treeShape .limeBox').shadowRoot.querySelector('.sheet').hidden); await inPlace(p, photo, '구간이 끝나 넘어옴', 1);
+  // 통째로 담은 영상이 끝남(끝났다는 알림): 다음 순간으로
+  await p.waitForTimeout(400); await p.evaluate(() => (window.__yt.players || []).filter((x) => !x.destroyed && x.state === 1).at(-1)._set(0)); await until(p, () => TreePage.at === 2);
+  await until(p, () => document.querySelector('#treeShape .limeBox').shadowRoot.querySelector('.sheet').hidden); await inPlace(p, photo, '영상이 끝나 넘어옴', 2);
+  const w = await watched(p); assert.deepEqual([w.hid, w.seen > 0, dev.errors], [[], true, []], '책장이 넘어가는 동안 숨은 자리에서 돈 적이 없다');
+  await dev.ctx.close();
+});
+
+test('#3213 57-1 · 59-2 저절로 시작하는 재생은 소리 없이 시작한다: 그림책과 기억조각상의 전체 보기, 앞서 소리를 켰어도(움직임을 줄이지 않은 1366)', opts, async (t) => {
+  // 회전 카드 · 기억조각상의 재생기는 컴퓨터 화면에서 누름을 받지 않는다(pointer-events:none — 카드를 누르면 커지며 소리가 난다). 그래서 그 위를 덮었는지는 누름으로 가릴 수 없고, 도는지와 크기 · 소리만 본다.
+  const { server, browser } = await start(t), still = () => (window.__yt.players || []).filter((x) => !x.destroyed && x.state === 1 && x.iframe.getRootNode().host?.id !== 'ltWarm').length === 1;
+  const loud = () => { const x = (window.__yt.players || []).filter((y) => !y.destroyed && y.state === 1 && y.iframe.getRootNode().host?.id !== 'ltWarm').at(-1); return !!x && (x.quiet ?? !!x.opts.playerVars?.mute) === false; };      // 도는 재생기의 소리가 켜졌다
+  {
+    const dev = await lively(browser, server.origin), { p } = dev, key = await plant(dev, 'book', clips(4)); await open51(dev, key); await until(p, () => !!window.YT); await hearing(p);
+    await tapPlay(p); await until(p, () => TreePage.playing); assert.equal((await player(p)).quiet, false, '그림책: 눌러서 튼 영상은 소리가 난다');
+    await p.locator('#seeBig').click(); await until(p, () => TreePage.playing && !!document.querySelector('#treeShape .limeBox').shadowRoot.querySelector('.bkSeat iframe'));
+    const vox = () => inShape(p, (r) => r.querySelector('.bkSeat .bkTools button').textContent), say = await p.evaluate(() => [T('soundOn'), T('mute')]);
+    let s = await player(p); assert.deepEqual([s.n, s.quiet, s.seen, await vox()], [1, true, true, say[0]], '그림책: 들어오면 사진 자리에서 소리 없이 돌고, 소리 단추는 [' + say[0] + ']다');
+    await inShape(p, (r) => r.querySelector('.bkSeat .bkTools button').click()); await until(p, loud);
+    s = await player(p); assert.deepEqual([s.n, s.quiet, s.playing, await vox()], [1, false, true, say[1]], '그림책: 소리 단추를 한 번 누르면 소리가 켜진다');
+    assert.deepEqual(dev.errors, [], '그림책 화면 오류 0'); await dev.ctx.close();
+  }
+  {
+    const dev = await lively(browser, server.origin), { p } = dev, key = await plant(dev, 'statue', clips(4)); await open51(dev, key); await until(p, () => !!window.YT); await hearing(p);
+    await p.locator('#seeBig').click(); await until(p, still); let s = await player(p); assert.deepEqual([s.n, s.quiet, s.big, s.left], [1, true, true, false], '기억조각상: 들어오면 가운데 그림에서 소리 없이 돈다');
+    await p.evaluate(() => document.getElementById('seeSound').click()); await until(p, loud); assert.equal((await player(p)).quiet, false, '기억조각상: 소리를 켠다');
+    await p.evaluate(() => document.getElementById('seeBig').click()); await until(p, () => !document.getElementById('treePage').classList.contains('held'));
+    await p.evaluate(() => document.getElementById('seeNext').click()); await until(p, () => TreePage.at === 1 && !TreePage.playing);
+    await p.evaluate(() => document.getElementById('seeBig').click()); await until(p, still); s = await player(p);
+    assert.deepEqual([s.n, s.quiet, s.big, s.left], [1, true, true, false], '기억조각상: 앞서 소리를 켰어도 저절로 시작할 때는 소리 없이');
+    assert.deepEqual(dev.errors, [], '기억조각상 화면 오류 0'); await dev.ctx.close();
+  }
 });
