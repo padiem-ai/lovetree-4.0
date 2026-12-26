@@ -1,4 +1,5 @@
 import { defineConfig } from 'vite';
+import { firstLoad51 } from './tools/v51-first-load.mjs';
 import { resolveBuildRevision } from './tools/postdeploy/build-revision.mjs';
 
 function productionRevision() {
@@ -96,7 +97,7 @@ function v41DirectoryIndex() {
 }
 
 export default defineConfig({
-  plugins: [shellEntry(), v41DirectoryIndex(), productionRevision()],
+  plugins: [shellEntry(), v41DirectoryIndex(), productionRevision(), firstLoad51()],
   build: {
     // All entry points share one module graph.
     manifest: true,

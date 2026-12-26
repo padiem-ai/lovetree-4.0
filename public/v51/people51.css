@@ -25,10 +25,6 @@
 #reel #rlFace.avatar{display:inline-grid;font-size:18px}#reel #rlFace[hidden]{display:none}
 @media(max-width:760px){#treesPage div.cover .coverFoot .by .avatar.avatar{width:20px;height:20px;font-size:11px}}
 @media(max-width:360px){#treesPage .coverFoot .by .avatar:has(+span){display:none}}
-/* 좋아하는 사람: 보이는 칩 28px, 누름 칸 44px */
-.loveeTags{display:flex;gap:6px;min-width:0;margin:-8px 0}
-.loveeTags button{flex:0 1 auto;min-width:44px;height:44px;padding:0;display:grid;align-items:center}
-.loveeTags span{height:28px;line-height:28px;padding:0 10px;border-radius:8px;font-size:13px;font-weight:680;background:color-mix(in srgb,var(--ink) 9%,transparent);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* 팔로우 상태를 읽기 전 */
 #lvBody.lvAsk .cardFollow{visibility:hidden}
 #lvBody>.brNone{grid-column:1/-1}
@@ -47,7 +43,6 @@
 #pnPlay button{height:44px;padding:0 20px;border-radius:22px;font-size:15.5px;font-weight:740;white-space:nowrap}
 #pnActs{display:flex;align-items:center;gap:12px}
 /* 사람: 순간 카드마다 담기 */
-#pnMany{height:44px;min-width:44px}
 .pnCard{flex:none;width:clamp(150px,14.2vw,264px);display:grid;gap:8px;align-content:start;scroll-snap-align:start}
 @media(max-height:550px){.pnCard{min-width:152px}}
 .pnCard .momentCard{width:100%;min-width:0}

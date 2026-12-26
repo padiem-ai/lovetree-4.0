@@ -454,24 +454,24 @@ test('#3213 56-2: 판 전체 보기의 세 기호와 번호가 재생 상태를 
   }
 });
 
-test('#3213 55-1 · 55-3: 작은 달력은 영상 폭을 줄이지 않고, 달을 바꾸는 단추가 모두 눌린다', opts, async (t) => {
+test('#3213 55-1 · 55-3: 좁은 화면의 달력은 영상을 조금 좁혀 자리를 두고, 순간과 달을 바꾸는 단추가 모두 44px 로 눌린다', opts, async (t) => {
   const { server, browser } = await start(t);
   const dev = await device(browser, server.origin, { width: 768 });
   const { p } = dev;
   await dev.go('/v51/');
   const key = await plant(dev, 'calendar', clips(6, i => ({ at: new Date(2026, 11, i + 1, 12).getTime(), memo: '달력 메모' })));
-  for (const [width, height, leaf, grid] of [[768, 1024, 104.84, 158.63], [761, 1024], [900, 1024]]) {
+  // 디자인의 폭(63%)으로 두면 [한 장 뜯기]의 누름 칸이 쉬는 친구와 겹쳐, 이 폭에서만 영상을 57% 로 둔다.
+  for (const [width, height] of [[768, 1024], [761, 1024], [900, 1024]]) {
     await p.setViewportSize({ width, height });
     await open51(dev, key);
     const cal = p.locator('#treeShape .calendar');
     await cal.locator('.leafday.top').waitFor();
     const stage = await p.locator('#see').boundingBox();
-    assert.ok(Math.abs(stage.width - width * 0.63) <= 1, JSON.stringify(stage));
-    const page = await cal.locator('.leafday.top').boundingBox();
-    if (leaf) assert.ok(Math.abs(page.width - leaf) <= 1, JSON.stringify(page));
+    assert.ok(Math.abs(stage.width - width * 0.57) <= 1, JSON.stringify(stage));
+    const film = await cal.locator('.leafday.top .node').boundingBox();
+    assert.ok(film.width >= 44 && film.height >= 44, JSON.stringify(film));
     await cal.locator('.calSwap').click();
-    const dates = await cal.locator('.cmGrid').boundingBox();
-    if (grid) assert.ok(Math.abs(dates.width - grid) <= 1, JSON.stringify(dates));
+    await cal.locator('.cmGrid').waitFor();
     const box = await cal.boundingBox();
     for (const name of ['.cmPrev', '.cmNext', '.setLove', '.calSwap']) {
       const target = cal.locator(name);

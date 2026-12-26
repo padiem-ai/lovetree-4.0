@@ -101,22 +101,76 @@ const Composer=(()=>{
  }
  const choices=makeNode('div','examples');$('two').before(choices);
 
- // 유튜브 링크나 그림을 끌어다 놓으면 그 영상을 연다(사이트 어디에 놓아도). 글 칸에 글을 끌어다 놓는 것은 그대로 둔다.
- const readAny=raw=>parseVideo(raw)||Tik51()?.parse(raw);
- const dropped=d=>{
-   if(!d)return '';const text=(d.getData('text/uri-list')||d.getData('text/plain')||'').trim().split(/\s+/)[0]||'';if(readAny(text))return text;
-   const html=d.getData('text/html')||'',link=html.match(/https?:\/\/(?:www\.|m\.|music\.)?(?:youtube\.com|youtu\.be)\/[^"'\s<>]+/),pic=html.match(/i\d?\.ytimg\.com\/vi(?:_webp)?\/([\w-]{11})\//);
-   const url=link?link[0].replace(/&amp;/g,'&'):'';return url&&parseVideo(url)?url:pic?'https://youtu.be/'+pic[1]:''
- };
- // 다른 창이나 놀이가 떠 있으면 받지 않는다. 재생기가 보이는 동안에는 판을 띄우지 않는다(재생기 위에는 아무것도 올리지 않는다). 놓는 것은 된다.
- const busyDrop=()=>!!document.querySelector('dialog[open]')||!!globalThis.Arcade?.on||typeof Planting==='object'&&Planting.on;
+ // 62-5. 그림 자체와 그림에 걸린 주소가 함께 오기도 한다. 받은 문서는 그리지 않고 주소만 읽는다.
+ function dropped(d){
+   const uri=d.getData('text/uri-list').split(/[\r\n]+/).map(s=>s.trim()).find(s=>s&&!s.startsWith('#'));
+   const text=d.getData('text/plain').trim();
+   const html=d.getData('text/html');
+   const href=html.match(/<a\b[^>]*?\shref\s*=\s*["']?(https?:\/\/[^"'\s<>]+)/i)?.[1].replace(/&amp;/gi,'&');
+   const links=[uri,text,href].filter(s=>s&&!/[\s<>"']/.test(s)&&s.includes('/'));
+   const video=links.find(read);
+   if(video)return video;
+   // 링크 없이 유튜브의 영상 그림만 넘어온 경우도 받는다.
+   const pic=html.match(/<img\b[^>]*?\ssrc\s*=\s*["']?(?:https?:)?\/\/i\d?\.ytimg\.com\/vi(?:_webp)?\/([\w-]{11})\//i);
+   if(!href&&pic)return 'https://youtu.be/'+pic[1];
+   return href||links.find(s=>/^https?:\/\//i.test(s))
+ }
+ // 놀이에서 [내가 쓰기]로 연 담기 창은 그 자리에서만 받는다. 구간이나 글을 고치던 중이면 건드리지 않는다.
+ function busyDrop(){
+   if(saving||pressing)return true;
+   if(on&&(!$('detail').hidden||editing>=0))return true;
+   const text=$('address').value.trim();
+   if(on&&text&&!wrongSaid&&!read(text))return true;
+   if(globalThis.Arcade?.on&&!(on&&give))return true;
+   if(typeof Planting==='object'&&Planting.on)return true;
+   return [...document.querySelectorAll('dialog[open],[role="dialog"]:not(#composer):not([hidden])')].some(Reach.seen)
+ }
+ // 재생기 위에는 안내 판을 띄우지 않는다. 놓는 것은 된다.
  const playersOn=()=>[document,...[...document.querySelectorAll('.limeBox,#arcade')].map(b=>b.shadowRoot)].filter(Boolean).some(r=>[...r.querySelectorAll('iframe')].some(f=>{const b=f.getBoundingClientRect();return b.width>40&&b.height>40&&b.bottom>0&&b.top<innerHeight&&getComputedStyle(f).visibility!=='hidden'}));
  const dropOff=()=>document.documentElement.classList.remove('ltDrop');
+ const writing=e=>e.composedPath().some(el=>el.matches?.('input:not(#address),textarea')||el.isContentEditable);
+ const hasFile=d=>d.types.includes('Files');
+ let inside=false;
+ function endDrag(){
+   inside=false;
+   dropOff()
+ }
  document.body.dataset.drop=T('dropHere');
- document.addEventListener('dragover',e=>{if(!busyDrop()&&!e.target.closest?.('textarea,[contenteditable]')&&[...(e.dataTransfer?.types||[])].some(t=>t==='text/uri-list'||t==='text/html')){e.preventDefault();if(!playersOn())document.documentElement.classList.add('ltDrop')}});
+ document.addEventListener('dragstart',e=>{inside=!e.defaultPrevented});
+ document.addEventListener('dragend',endDrag,true);
+ document.addEventListener('dragover',e=>{
+   const d=e.dataTransfer;
+   if(!d||inside||e.defaultPrevented)return dropOff();
+   if(hasFile(d)){
+     e.preventDefault();
+     return dropOff()
+   }
+   if(writing(e)||busyDrop())return dropOff();
+   if(!d.types.some(t=>t==='text/uri-list'||t==='text/html')){
+     // 글만 끌면 놓기 전까지 내용이 비어 있다. 주소인지 그때 판단하되 영상 안내는 띄우지 않는다.
+     if(d.types.includes('text/plain')&&e.target!==$('address')&&(!d.getData('text/plain')||dropped(d)))e.preventDefault();
+     return dropOff()
+   }
+   e.preventDefault();
+   document.documentElement.classList.toggle('ltDrop',!playersOn())
+ });
  document.addEventListener('dragleave',e=>{if(!e.relatedTarget)dropOff()});
- document.addEventListener('pointermove',dropOff,{passive:true});      // 끌기를 취소했을 때 판이 남지 않게(끄는 동안에는 pointermove 가 오지 않는다)
- document.addEventListener('drop',e=>{dropOff();if(busyDrop()||e.target.closest?.('textarea,[contenteditable]'))return;const url=dropped(e.dataTransfer);if(!url)return;e.preventDefault();if(on){$('address').value=url;load();wrongLink()}else open({url})});
+ document.addEventListener('pointermove',endDrag,{passive:true});
+ document.addEventListener('drop',e=>{
+   const d=e.dataTransfer,local=inside;
+   endDrag();
+   if(!d||local||e.defaultPrevented)return;
+   if(hasFile(d))return e.preventDefault();
+   if(writing(e))return;
+   const url=dropped(d);
+   if(!url&&e.target===$('address'))return;
+   e.preventDefault();      // 지원하지 않는 링크도 이 화면을 떠나지 않는다.
+   if(!url||busyDrop())return;
+   if(!on)return open({url});      // 트리에서도 기본 담기. [더 담기]로 이미 연 창은 그 트리를 유지한다.
+   $('address').value=url;
+   load();
+   wrongLink()
+ });
 
  // [담기] 를 누르는 그때마다 저장된다. tree 를 주면 그 트리에, 주지 않으면 내 트리(들어오지 않았으면 초안)에 남는다.
  // one 을 주면 순간 하나만 담아 one(순간) 으로 돌려주고 닫는다(놀이).
@@ -144,6 +198,7 @@ const Composer=(()=>{
    if(!on)return;
    globalThis.PlaylistImport?.shut?.()      // #3193
    on=false;recAt=0;resetCut();stopAll();setMode('idle');film=draft=null;updateComposePlay();if(editing>=0)unedit();if(give||base)wipe();
+   give=null;
    $('composer').hidden=true;Reach.uncover($('composer'))
  }
  // 느낌 다섯: 고르지 않은 채 시작한다. 다시 누르면 풀린다.
@@ -446,7 +501,14 @@ const Composer=(()=>{
    LT.leave(target.key?'/tree?t='+target.key:base?.made?'/result':'/new',{at:stack.at(-1).momentKey})
  }
 
- $('tap').onclick=()=>{if(film&&!film.out){pickMoment(false);$('stackRow').hidden=$('detail').hidden?$('stackRow').hidden:true}};
+ $('tap').onclick=e=>{
+   if(!film||film.out)return;
+   const keyed=e.detail===0&&document.activeElement===$('tap');
+   pickMoment(false);
+   if($('detail').hidden)return;
+   $('stackRow').hidden=true;
+   if(keyed&&!$('cut').hidden)Reach.put($('startHandle'))
+ };
  $('whole').onclick=()=>bookmark();
  $('save').onclick=()=>save();
  $('undo').onclick=step;

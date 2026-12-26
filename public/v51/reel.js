@@ -91,6 +91,12 @@ const Reel=(()=>{
  }
  function step(d,skip=false){
    if(!skip&&performance.now()<locked)return;locked=performance.now()+420;
+   // 자동 넘김 뒤에 끝난 신고도 반영하되, 보던 순간과 열린 댓글판은 그대로 둔다.
+   const x=now();
+   if(!x||Safe.shows(x.t,x.m)){
+     list=list.filter(y=>Safe.shows(y.t,y.m));at=x?list.indexOf(x):list.length;
+     $('rlUp').disabled=at===0
+   }
    if(skip&&now()?.out){const i=at;list.splice(i,1);if(i<list.length)show(i,1);else finish();return}
    if(at+d<0)return;
    if(at+d<list.length)show(at+d,d);else finish()

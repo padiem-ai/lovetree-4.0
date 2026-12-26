@@ -738,21 +738,21 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
     return reportRow(rows[0]);
    }catch(error){await client.query('ROLLBACK').catch(()=>{});throw error;}finally{client.release();}
   },
-  async moderateReport({productId,reportId,status,visibility,actorSubjectId}){
+  async moderateReport({productId,reportId,status,visibility,actorSubjectId,reason=null}){
    const client=await pool.connect();
    try{
     await client.query('BEGIN');
    await lockReportTarget(client,productId,reportId,'share');
     const {rows}=await client.query(`UPDATE lovetree_community_reports SET status=$3,resolved_at=now(),resolved_by=$4 WHERE product_id=$1 AND report_id=$2 RETURNING *`,[productId,reportId,status,actorSubjectId]);
     if(!rows[0]){await client.query('ROLLBACK');return null;}
-    await client.query(`INSERT INTO lovetree_community_moderation_audit(product_id,report_id,target_type,target_id,action,actor_subject_id) VALUES($1,$2,'report',$2,$3,$4)`,[productId,reportId,status,actorSubjectId]);
+    await client.query(`INSERT INTO lovetree_community_moderation_audit(product_id,report_id,target_type,target_id,action,actor_subject_id,reason) VALUES($1,$2,'report',$2,$3,$4,$5)`,[productId,reportId,status,actorSubjectId,reason]);
     let hidden;
     if(visibility==='hidden'){
      const changed=await client.query(`INSERT INTO lovetree_community_hidden_shares(product_id,share_id,report_id,hidden_by) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING`,[productId,rows[0].share_id,reportId,actorSubjectId]);
-     hidden=true;if(changed.rowCount)await client.query(`INSERT INTO lovetree_community_moderation_audit(product_id,report_id,target_type,target_id,action,actor_subject_id) VALUES($1,$2,'share',$4,'hide_share',$3)`,[productId,reportId,actorSubjectId,rows[0].share_id]);
+     hidden=true;if(changed.rowCount)await client.query(`INSERT INTO lovetree_community_moderation_audit(product_id,report_id,target_type,target_id,action,actor_subject_id,reason) VALUES($1,$2,'share',$4,'hide_share',$3,$5)`,[productId,reportId,actorSubjectId,rows[0].share_id,reason]);
     }else{
      const changed=await client.query(`DELETE FROM lovetree_community_hidden_shares WHERE product_id=$1 AND share_id=$2`,[productId,rows[0].share_id]);
-     hidden=false;if(changed.rowCount)await client.query(`INSERT INTO lovetree_community_moderation_audit(product_id,report_id,target_type,target_id,action,actor_subject_id) VALUES($1,$2,'share',$4,'restore_share',$3)`,[productId,reportId,actorSubjectId,rows[0].share_id]);
+     hidden=false;if(changed.rowCount)await client.query(`INSERT INTO lovetree_community_moderation_audit(product_id,report_id,target_type,target_id,action,actor_subject_id,reason) VALUES($1,$2,'share',$4,'restore_share',$3,$5)`,[productId,reportId,actorSubjectId,rows[0].share_id,reason]);
     }
     await client.query('COMMIT');
     projection?.invalidateCounts();

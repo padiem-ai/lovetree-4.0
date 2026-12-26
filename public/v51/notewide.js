@@ -37,7 +37,11 @@ const NoteWide=(()=>{
   const x=m,home=tree,base=String(x.memo||'').replace(/\s+$/,''),line=base?base.split('\n').length:0,memo=(base?base+'\n':'')+text;
   if(memo.length>MOST){LT.toast(T('memoIsFull'));return false}
   const ok=await Memo.put(home,x,memo,[...(Array.isArray(x.ticks)?x.ticks:[]).filter(k=>k.line<line),{line,t:Math.max(0,Math.round((Number(t)||0)*10)/10)}]);
-  if(ok&&TreePage.tree===home)TreePage.repaint();return !!ok
+  if(ok&&TreePage.tree===home){
+   TreePage.repaint();
+   Reach.say(T('settingsSaved'))
+  }
+  return !!ok
  }
  // 비어 있으면 초가 재생을 따라가고, 쓰기 시작하면 그 초에 멈춘다.
  const time=()=>froze??(TreePage.on?TreePage.time:m?.start||0);

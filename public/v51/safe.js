@@ -86,10 +86,11 @@ const Safe=(()=>{
   ]).then(([a,b])=>{if(a&&b)sure=true;else hidP=null});
   return hidP
  }
- async function send(path,method,body){
+ const requestKey=()=> 'safe-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,8);
+ async function send(path,method,body,key){
   const headers={accept:'application/json'};
   if(body)headers['content-type']='application/json';
-  if(method==='POST')headers['idempotency-key']='safe-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,8);
+  if(method==='POST')headers['idempotency-key']=key||requestKey();
   const res=await fetch(path,{method,credentials:'same-origin',headers,...(body?{body:JSON.stringify(body)}:{})});
   const data=await res.json().catch(()=>({}));
   if(!res.ok){const err=new Error('safe');err.status=res.status;err.code=data?.error?.code||'';if(typeof ServerApi==='object'&&ServerApi&&typeof ServerApi.notifySanction==='function'&&ServerApi.notifySanction(err.code,res.status))err.signaled=true;throw err}
@@ -123,13 +124,37 @@ const Safe=(()=>{
   const who=nameOf(x);if(blockWay(x))box.append(row(named('sfBlockX','sfBlock',who),T('sfBlockShort'),()=>block(x),' stop'));
   d.replaceChildren(head(T('sfReportBlock')),box)
  }
+ // 창을 닫아도 전송은 이어진다. 새 창이나 다른 화면에는 앞 신고의 결과를 적용하지 않는다.
+ const sending=new Set(),unconfirmed=new Map();
+ function onScreen(x,box){
+  const focus=()=>Reel.on?Reel.now?.m?.momentKey:TreePage.now?.momentKey;
+  const other=()=>document.querySelector('dialog[open]:not(#safe)');
+  const panel=()=>Reel.on?document.querySelector('#rlPanel:not([hidden]) > :first-child'):null;
+  const url=location.href,moment=focus(),dialog=other(),head=panel();
+  return ()=>x.sameMember()&&d.contains(box)&&location.href===url&&focus()===moment&&other()===dialog&&panel()===head
+ }
  function why(x){
-  let pick='',detail='';
-  const box=el('div','sfBody'),list=el('div','sfWhy'),go=button('yes sfGo',T('sfSend'),()=>report(x,pick,detail));
+  let pick='';
+  const box=el('div','sfBody'),list=el('div','sfWhy'),go=button('yes sfGo',T('sfSend'),submit);
   const say=el('p','sfSay',T('sfWhy'));
   const input=el('input','sfDetail');input.type='text';input.maxLength=500;input.placeholder=T('sfOtherHint');input.setAttribute('aria-label',T('sfOtherHint'));input.hidden=true;
-  const sync=()=>{go.disabled=!pick||(pick==='other'&&!detail.trim())};
-  input.oninput=()=>{detail=input.value;sync()};
+  const sync=()=>{go.disabled=x.done||sending.has(x)||!pick||(pick==='other'&&!input.value.trim())};
+  input.oninput=sync;
+  async function submit(){
+   if(x.done||sending.has(x)||go.disabled||!x.sameMember()||!d.open||!d.contains(box))return;
+   const note=pick==='other'?input.value.trim():'';
+   sending.add(x);
+   sync();
+   input.disabled=true;
+   for(const b of list.children)b.disabled=true;
+   try{await report(x,pick,note,box)}
+   finally{
+    sending.delete(x);
+    input.disabled=x.done;
+    for(const b of list.children)b.disabled=x.done;
+    sync()
+   }
+  }
   sync();
   list.append(...WHY.map(([code,key])=>{
    const b=button('',T(key),()=>{
@@ -142,55 +167,94 @@ const Safe=(()=>{
   }));
   box.append(say,list,input,go);
   const reportTitle={tree:T('sfReport_tree'),moment:T('sfReport_moment'),comment:T('sfReport_comment'),lovee:T('sfReport_lovee')}[x.kind]||T('sfReportBlock');
-  d.replaceChildren(head(reportTitle,()=>first(x)),box)
+  d.replaceChildren(head(reportTitle,()=>{
+   if(x.done||sending.has(x))return;
+   if(!x.uncertain){first(x);return}
+   // 접수를 확인하지 못하고 이전 단계로 돌아가면 새 창을 연다. 같은 내용은 원래 번호로 확인한다.
+   d.close();
+   open(x,true)
+  }),box)
  }
  const commentTitle=text=>String(text||'').replace(/\s+/g,' ').trim().slice(0,120);
- async function hide(kind,id,title=''){
+ async function hide(x,kind,id,title=''){
   await send('/api/community/me/viewer-hides/'+encodeURIComponent(kind)+'/'+encodeURIComponent(id),'PUT',{title:String(title||'').trim().slice(0,120),at:Date.now()});
+  if(!x.sameMember())return;
   if(kind==='tree')hides.tree.add(id);
   else if(kind==='moment')hides.moment.add(id);
   else if(kind==='owner')hides.owner.add(whoOf(id));
   else if(kind==='comment'){hides.comment.add(id);if(comments.delete(id))saveComments()}
  }
- async function unhide(kind,id){
+ async function unhide(kind,id,sameMember){
   await send('/api/community/me/viewer-hides/'+encodeURIComponent(kind)+'/'+encodeURIComponent(id),'DELETE');
+  if(sameMember&&!sameMember())return;
   if(kind==='tree')hides.tree.delete(id);
   else if(kind==='moment')hides.moment.delete(id);
   else if(kind==='owner')hides.owner.delete(whoOf(id));
   else if(kind==='comment'){hides.comment.delete(id);if(comments.delete(id))saveComments()}
  }
- function told(again){
-  LT.toast(T('sfSent'),[T('sfShowAgain'),async()=>{try{await again?.()}catch(e){oops(e)}}])
+ function told(stillHere,again){
+  LT.toast(T('sfSent'),[T('sfShowAgain'),async()=>{try{await again()}catch(e){if(stillHere())oops(e)}}])
  }
- async function report(x,code,detail){
-  if(!code)return;
-  const note=String(detail||'').trim();
-  if(code==='other'&&!note)return;
+ async function report(x,code,note,box){
+  const sameScreen=onScreen(x,box);
+  const current=()=>sameScreen()&&(!x.reel||Reel.now===x.reel);
+  const ownsDialog=()=>x.sameMember()&&d.open&&d.contains(box);
+  // 응답을 못 받은 신고만 이 탭에 기억한다. 화면과 그때의 동작은 남기지 않는다.
+  const id=JSON.stringify([ServerApi.subject(),Store.nick,x.kind,x.shareId,x.momentId,x.commentId,x.kind==='lovee'?x.who:'',code,note]);
+  const key=x.uncertain?x.key:unconfirmed.get(id)||x.key;
+  const share='/api/community/shares/'+encodeURIComponent(x.shareId);
+  const moment=share+'/moments/'+encodeURIComponent(x.momentId);
+  const path=x.kind==='moment'?moment:x.kind==='comment'?moment+'/comments/'+encodeURIComponent(x.commentId):share;
+  const reason=x.kind==='moment'?{code,detail:note}:code==='other'?note:code;
+  try{await send(path+'/report','POST',{reason},key)}
+  catch(e){
+   if(!e.status){
+    x.uncertain=true;
+    x.key=key;
+    unconfirmed.set(id,key)
+   }
+   if(ownsDialog()||current())oops(e);
+   return
+  }
+  x.done=true;
+  for(const [pending,sent] of unconfirmed)if(sent===key)unconfirmed.delete(pending);
+  const acceptedHere=ownsDialog();
+  if(acceptedHere)d.close();
+  const showResult=()=>current()||(acceptedHere&&x.sameMember()&&d.contains(box)&&!d.open);
+  // 여기부터는 신고가 저장된 뒤의 내 화면 가리기다.
+  if(!x.sameMember())return;
   try{
-   if(x.kind==='moment')await send('/api/community/shares/'+encodeURIComponent(x.shareId)+'/moments/'+encodeURIComponent(x.momentId)+'/report','POST',{reason:{code,detail:note}});
-   else if(x.kind==='comment')await send('/api/community/shares/'+encodeURIComponent(x.shareId)+'/moments/'+encodeURIComponent(x.momentId)+'/comments/'+encodeURIComponent(x.commentId)+'/report','POST',{reason:code==='other'?note:code});
-   else await send('/api/community/shares/'+encodeURIComponent(x.shareId)+'/report','POST',{reason:code==='other'?note:code});
    if(x.kind==='comment'){
     // #3135: 서버 안 보기 기록을 남긴다. 제약이 아직 넓어지지 않은 서버면 신고는 그대로 두고 이 탭에서만 가린다.
-    try{await hide('comment',x.commentId,commentTitle(x.text))}
-    catch{comments.add(x.commentId);saveComments()}
+    try{await hide(x,'comment',x.commentId,commentTitle(x.text))}
+    catch{
+     if(!x.sameMember())return;
+     comments.add(x.commentId);
+     saveComments()
+    }
    }
-   else if(x.kind==='moment')await hide('moment',x.momentId,x.text);
+   else if(x.kind==='moment')await hide(x,'moment',x.momentId,x.text);
    else{
-    await hide('tree',x.shareId,x.text);
-    if(x.kind==='lovee'&&x.who)await hide('owner',x.who);
+    await hide(x,'tree',x.shareId,x.text);
+    if(x.kind==='lovee'&&x.who&&x.sameMember())await hide(x,'owner',x.who);
    }
-  }catch(e){oops(e);return}
-  d.close();
-  x.after?.();
-  told(async()=>{
-   if(x.kind==='comment')await unhide('comment',x.commentId);
-   else if(x.kind==='moment')await unhide('moment',x.momentId);
+  }catch{
+   if(showResult())LT.toast(T('sfSentHideFail'));
+   return
+  }
+  if(!showResult())return;
+  const refresh=current();
+  if(refresh)x.after?.();
+  const stillHere=onScreen(x,box);
+  told(stillHere,async()=>{
+   if(!x.sameMember())return;
+   if(x.kind==='comment')await unhide('comment',x.commentId,x.sameMember);
+   else if(x.kind==='moment')await unhide('moment',x.momentId,x.sameMember);
    else{
-    await unhide('tree',x.shareId);
-    if(x.kind==='lovee'&&x.who)await unhide('owner',x.who);
+    await unhide('tree',x.shareId,x.sameMember);
+    if(x.kind==='lovee'&&x.who&&x.sameMember())await unhide('owner',x.who,x.sameMember);
    }
-   x.again?.()
+   if(refresh&&stillHere())x.again?.()
   });
  }
  async function block(x){
@@ -213,7 +277,12 @@ const Safe=(()=>{
  function open(x,resumed=false){
   if(!Store.nick){if(!resumed)savePending(x);LT.login();return}
   if(!x||x.mine||whoOf(x.who)===me())return;
-  first(x);if(!d.open)d.showModal()
+  for(const flow of sending)if(flow.sameMember()&&samePending(flow,x))return;
+  const nick=Store.nick,subject=ServerApi.subject();
+  const sameMember=()=>Store.nick===nick&&ServerApi.subject()===subject;
+  // 이 창이 가리키는 순간과 접수 번호는 배경 재생이나 재시도에 따라 바뀌지 않는다.
+  first({...x,sameMember,reel:x.reel||(Reel.on?Reel.now:null),key:requestKey(),done:false,uncertain:false});
+  if(!d.open)d.showModal()
  }
  function dot(cls,read,fn){
   const b=button('sfDots '+cls,'',e=>{e?.stopPropagation?.();fn()},read||T('sfReportBlock'));

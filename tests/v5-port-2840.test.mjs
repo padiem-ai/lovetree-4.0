@@ -2,14 +2,59 @@
 // /api/ 대신 답하는 샘플 층이 실행본 서버와 같은 약속(성공은 JSON, 실패는 Error(상태 번호))을 지킨다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile, access, readdir, stat } from 'node:fs/promises';
+import { readFile, access, readdir, stat, mkdtemp, rm } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { brotliCompressSync, constants } from 'node:zlib';
+
 const root = new URL('../public/', import.meta.url);
 const PAGES = ['door', 'space', 'tree', 'new', 'result', 'room', 'mix', 'moments'];
+
+test('5.1 첫 문서의 요청 수와 압축 크기, 스타일 차례와 원본 주소를 지킨다', async t => {
+  const { build } = await import('vite');
+  const out = await mkdtemp(join(tmpdir(), 'first-load-'));
+  t.after(() => rm(out, { recursive: true, force: true }));
+  await build({ root: fileURLToPath(new URL('../', import.meta.url)), logLevel: 'silent', build: { outDir: out, emptyOutDir: true } });
+  const html = await readFile(join(out, 'v51/index.html'), 'utf8');
+  const original = await readFile(new URL('v51/index.html', root), 'utf8');
+  const styles = text => [...text.matchAll(/<link rel="stylesheet" href="([^"]+)"([^>]*)>/g)].map(m => [m[1], m[2]]);
+  const scripts = text => [...text.matchAll(/<script\b[^>]*\bsrc="([^"]+)"[^>]*>/g)].map(m => m[0]);
+  assert.deepEqual(scripts(html), scripts(original), '각 스크립트의 주소·속성·실행 차례');
+  // 첫 문서와 직접 부르는 스크립트·스타일만 센다. 화면을 연 뒤 쓰는 파일은 중복해서 세지 않는다.
+  const refs = [...html.matchAll(/<(?:script\b[^>]*\bsrc|link rel="stylesheet" href)="([^"]+)"/g)].map(m => m[1]);
+  const initial = [Buffer.from(html), ...await Promise.all(refs.map(f => readFile(join(out, f))))];
+  const bytes = initial.reduce((sum, file) => sum + brotliCompressSync(file, { params: { [constants.BROTLI_PARAM_QUALITY]: 5 } }).length, 0);
+  assert.ok(initial.length <= 99, `첫 문서와 직접 부르는 파일 ${initial.length}개`);
+  assert.ok(bytes <= 745000, `첫 문서와 직접 부르는 파일 ${bytes}바이트`);
+  const before = styles(original), after = styles(html);
+  const packed = after.filter(([url]) => !before.some(([old]) => old === url));
+  assert.equal(packed.length, 1);
+  // 배포 직후 묶음이 없거나 빈 응답이면 같은 위치에 원본을 복원한다.
+  const at = html.indexOf(`<link rel="stylesheet" href="${packed[0][0]}">`);
+  const fallback = html.slice(at).match(/<script>([\s\S]*?)<\/script>/)[1];
+  for (const sheet of [null, { cssRules: [] }, { cssRules: [{}] }]) {
+    let written = '';
+    const document = { currentScript: { previousElementSibling: { sheet } }, write: s => { written += s; } };
+    vm.runInNewContext(fallback, { document }, { timeout: 1000 });
+    if (sheet?.cssRules.length) assert.equal(written, '');
+    else assert.deepEqual(styles(html.replace(/<link rel="stylesheet" href="\/v51\/first-[a-f0-9]+\.css">/, written)), before);
+  }
+  const stitched = [];
+  for (const [url, media] of after) stitched.push([await readFile(join(out, url), 'utf8'), media]);
+  const expected = [];
+  for (const [url, media] of before) {
+    const source = await readFile(new URL(url.slice(1), root), 'utf8');
+    assert.equal(await readFile(join(out, url), 'utf8'), source, url);
+    expected.push([source, media]);
+  }
+  const css = rows => rows.map(([body, media]) => media + '\n' + body).join('\n');
+  assert.equal(css(stitched), css(expected), '원본과 같은 규칙, 조건, 차례');
+});
 
 test('배포 규칙: /v5/ 안의 화면 주소는 모두 /v5/ 한 쪽으로 다시 쓰고 검색에서 뺀다', async () => {
   const rules = (await readFile(new URL('_redirects', root), 'utf8')).split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#')).map((l) => l.split(/\s+/));
@@ -128,7 +173,8 @@ test('#3063 M2 갈라진 목록·릴: /v51/moments·/v51/reel·/v51/trees 는 �
 });
 
 // #3063: /v51/ 은 /v5/ 를 복사해 갈라진 판이다 — 갈라진 뒤 /v5/ 에만 들어간 고침이 /v51/ 에 빠지지 않게,
-// 사본 목록과 '마지막으로 맞춘 /v5/ 내용의 해시'를 작은 표(public/v51/v5-sync.json, 파일마다 한 줄)로 두고 여기서 지킨다.
+// 사본마다 '마지막으로 맞춘 /v5/ 내용의 해시'를 작은 표(public/v51/v5-sync.json, 파일마다 한 줄)로 두고 여기서 지킨다.
+// 사본인지는 폴더로 안다: public/v5/ 에 같은 이름의 파일이 있으면 사본이고(표에 해시 한 줄), 없으면 5.1 전용이다(표에 적지 않는다).
 // /v5/ 쪽 파일이 바뀌었는데 표가 그대로면 실패하고, 고치는 법을 알려 준다. 줄 끝(CRLF) 차이는 무시한다.
 test('#3063 v51 사본이 마지막으로 맞춘 v5 해시와 같은지 — v5 가 바뀌면 사본도 맞추거나 이유를 적고 표를 고친다', async () => {
   const table = JSON.parse(await readFile(new URL('v51/v5-sync.json', root), 'utf8'));
@@ -146,17 +192,15 @@ test('#3063 v51 사본이 마지막으로 맞춘 v5 해시와 같은지 — v5 �
   const all = (await readdir(new URL('v51/', root), { recursive: true })).map((p) => String(p).replace(/\\/g, '/'));
   const isFile = await Promise.all(all.map((p) => stat(new URL('v51/' + p, root)).then((s) => s.isFile(), () => false)));
   const v51Files = all.filter((p, i) => isFile[i] && p !== 'v5-sync.json').sort();
-  assert.deepEqual(listed.filter((p) => !v51Files.includes(p)), [], '표에만 있고 public/v51/ 에 없는 파일 — public/v51/v5-sync.json 에서 지우거나 파일을 되살리세요');
-  assert.deepEqual(v51Files.filter((p) => !listed.includes(p)), [], '표에 빠진 public/v51/ 파일 — public/v51/v5-sync.json 에 한 줄 더하세요(v5 사본이면 v5 해시, 5.1 전용이면 v51-only)');
+  assert.deepEqual(listed.filter((p) => !v51Files.includes(p)), [], '표에만 있고 public/v51/ 에 없는 파일 — public/v51/v5-sync.json 에서 그 줄을 삭제하거나 파일을 되살리세요');
+  const inV5 = (rel) => existsSync(new URL('v5/' + rel, root));
   const errors = [];
+  // 새 5.1 전용 파일은 여기에 걸리지 않는다. 같은 이름의 파일이 양쪽에 있는데 표에 없을 때만 알린다(어느 쪽이 나중에 생겼든).
+  for (const rel of v51Files) if (!listed.includes(rel) && inV5(rel))
+    errors.push('public/v51/' + rel + ' 과 같은 이름의 public/v5/' + rel + ' 가 있는데 표에 없습니다 — 사본으로 맞추고 public/v51/v5-sync.json 의 이름순 자리에 "' + rel + '": "' + await sha('v5/' + rel) + '" 를 더하세요');
   for (const rel of listed) {
     const want = table[rel];
-    const inV5 = existsSync(new URL('v5/' + rel, root));
-    if (want === 'v51-only') {
-      if (inV5) errors.push('public/v51/' + rel + ' 은 v51-only 로 적혀 있는데 public/v5/' + rel + ' 가 생겼습니다 — 사본으로 맞추고 public/v51/v5-sync.json 의 "' + rel + '" 를 해시로 바꾸거나, 5.1 전용으로 둘 이유를 적으세요');
-      continue;
-    }
-    if (!inV5) { errors.push('public/v5/' + rel + ' 이 없어졌습니다 — public/v51/v5-sync.json 의 "' + rel + '" 를 v51-only 로 바꾸거나 사본을 정리하세요'); continue; }
+    if (!inV5(rel)) { errors.push('public/v5/' + rel + ' 이 없습니다 — 5.1 전용 파일은 표에 적지 않습니다. public/v51/v5-sync.json 에서 "' + rel + '" 줄을 삭제하세요'); continue; }
     const got = await sha('v5/' + rel);
     if (got !== want) errors.push('public/v51/' + rel + ' 이 마지막으로 맞춘 뒤 public/v5/' + rel + ' 가 바뀌었습니다 — public/v51/' + rel + ' 에도 맞추거나 필요 없으면 이유를 적고 public/v51/v5-sync.json 의 "' + rel + '" 해시를 ' + got + ' 로 고치세요');
   }

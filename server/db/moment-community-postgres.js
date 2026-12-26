@@ -143,7 +143,7 @@ export function createMomentCommunityRepo(base, pool, { hasRealCustomers = false
   },
   // 순간 댓글 신고의 운영센터 처리 — 같은 신고 표·감사 기록(moderation_audit) 길을 쓰되,
   // 숨기기는 트리(공유)가 아니라 그 댓글만 숨긴다. 댓글 복구는 트리 댓글과 같이 두지 않는다(숨기기만).
-  async moderateMomentCommentReport({productId,reportId,status,visibility,actorSubjectId}){
+  async moderateMomentCommentReport({productId,reportId,status,visibility,actorSubjectId,reason=null}){
    const client=await pool.connect();
    try{
     await client.query('BEGIN');
@@ -156,9 +156,9 @@ export function createMomentCommunityRepo(base, pool, { hasRealCustomers = false
     if(!rows[0]){await client.query('ROLLBACK');return null;}
     const report=rows[0];
     await client.query(
-     `INSERT INTO lovetree_community_moderation_audit(product_id,report_id,target_type,target_id,action,actor_subject_id)
-      VALUES($1,$2,'report',$2,$3,$4)`,
-     [productId,reportId,status,actorSubjectId]
+     `INSERT INTO lovetree_community_moderation_audit(product_id,report_id,target_type,target_id,action,actor_subject_id,reason)
+      VALUES($1,$2,'report',$2,$3,$4,$5)`,
+     [productId,reportId,status,actorSubjectId,reason]
     );
     let hidden=false;
     if(visibility==='hidden'){
@@ -169,9 +169,9 @@ export function createMomentCommunityRepo(base, pool, { hasRealCustomers = false
      );
      hidden=true;
      if(changed.rowCount)await client.query(
-      `INSERT INTO lovetree_community_moderation_audit(product_id,target_type,target_id,action,actor_subject_id)
-       VALUES($1,'comment',$2,'hide_comment',$3)`,
-      [productId,report.comment_id,actorSubjectId]
+      `INSERT INTO lovetree_community_moderation_audit(product_id,target_type,target_id,action,actor_subject_id,reason)
+       VALUES($1,'comment',$2,'hide_comment',$3,$4)`,
+      [productId,report.comment_id,actorSubjectId,reason]
      );
     }else{
      const state=await client.query(`SELECT status FROM lovetree_community_comments WHERE product_id=$1 AND comment_id=$2`,[productId,report.comment_id]);

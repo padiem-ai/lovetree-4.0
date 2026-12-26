@@ -380,6 +380,11 @@ export const Pal=(()=>{
  const bare=new CSSStyleSheet();bare.replaceSync(':host(.pals) :is(.resident,.stuck,.figure,.stick,.wtPal,.index .words .lemon,.slide .under .lemon,.ob>.lemon,.ob>.stuck){display:none!important}');
  function strip(b){if(!b)return;b.classList.add('pals');const r=b.shadowRoot;if(!r.adoptedStyleSheets.includes(bare))r.adoptedStyleSheets=[...r.adoptedStyleSheets,bare]}
  // shape.js 의 again() 이 그릴 때마다 부른다. 같은 모양이면 그 자리에 그대로 있다.
+ function allowFocus(){
+  if(!me.isConnected||me.style.opacity==='0')return;
+  if(getComputedStyle(me).opacity==='0')requestAnimationFrame(allowFocus);
+  else me.inert=false
+ }
  function seat(h,sid,m){
   if(h.id!=='treeShape')return;
   if(!GUIDE[sid]||!TreePage.tree||m==='full'&&SHAPES[sid]?.stage){h.lime?.box?.classList.remove('pals');if(host===h)drop();return}
@@ -387,7 +392,7 @@ export const Pal=(()=>{
   cache?.invalidate();
   if(!layer)make();strip(h.lime?.box);host=h;id=sid;mode=m;if(layer.parentNode!==h)h.append(layer);else if(h.lastElementChild!==layer)h.append(layer);
   const w=layer.clientWidth+'x'+layer.clientHeight,t=TreePage.tree,k=[sid,m,t.key||t.given||t.name,w].join('|');
-  if(k!==mark){const fresh=mark.split('|').slice(0,3).join()!==k.split('|').slice(0,3).join();mark=k;if(undo)stop();if(fresh){step=-1;pin=null;shut();me.style.opacity=0;born=performance.now()+6500}size();clearTimeout(hiding);hiding=setTimeout(()=>{if(!layer.isConnected)return;dress();shut();go(bub.hidden&&home()||free(fresh?[layer.clientWidth*.12,layer.clientHeight*.9]:[x+S/2,y+S/2]),true);me.style.opacity=1;walk=performance.now()+9000;if(fresh)setTimeout(hi,700)},fresh?480:60)}
+  if(k!==mark){const fresh=mark.split('|').slice(0,3).join()!==k.split('|').slice(0,3).join();mark=k;if(undo)stop();if(fresh){step=-1;pin=null;shut();me.inert=true;me.style.opacity=0;born=performance.now()+6500}size();clearTimeout(hiding);hiding=setTimeout(()=>{if(!layer.isConnected)return;dress();shut();go(bub.hidden&&home()||free(fresh?[layer.clientWidth*.12,layer.clientHeight*.9]:[x+S/2,y+S/2]),true);me.style.opacity=1;allowFocus();walk=performance.now()+9000;if(fresh)setTimeout(hi,700)},fresh?480:60)}
  }
  // 화면을 밀었을 때 글자를 가리지 않는 가까운 빈 곳으로
  const dodge=()=>{if(layer?.isConnected&&!home()&&over(x,y,rects())>S*S*.1){shut();go(free([x+S/2,y+S/2]))}};

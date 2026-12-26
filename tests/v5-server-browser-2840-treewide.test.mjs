@@ -162,7 +162,10 @@ test('#3213 32-11: 그날 도장의 두 줄은 가운데 놓이고 날짜까지 
     const ink = await mark.locator(':scope > i').boundingBox();
     const tap = await mark.boundingBox();
     assert.ok(tap.width >= 44 && tap.height >= 44, JSON.stringify(tap));
-    assert.ok(Math.abs(ink.width - 54.56) <= 1 && Math.abs(ink.height - 54.56) <= 1, JSON.stringify(ink));
+    assert.ok(Math.abs(ink.width - 46) <= 1 && Math.abs(ink.height - 46) <= 1, JSON.stringify(ink));
+    assert.equal(await mark.locator('em').evaluate(el => getComputedStyle(el).rotate), '-12deg');
+    // 둥근 테두리는 기울여도 모양이 같다. 글자만 기울이고, 누르는 칸 밖으로 넘치지 않는다.
+    assert.deepEqual(await mark.evaluate(el => [el.scrollWidth <= el.clientWidth, el.scrollHeight <= el.clientHeight, getComputedStyle(el).boxShadow.includes('rgb(229, 72, 77)')]), [true, true, true]);
     await mark.click();
     await p.locator('#record[open]').waitFor();
     await p.keyboard.press('Escape');
@@ -490,4 +493,105 @@ test('5.1 손잡이 연속 입력: 문서를 떠날 때도 기다리지 않고 �
   await dev.go('/v51/');
   await until(p, () => document.documentElement.classList.contains('up'));
   assert.equal((await doc(server, key)).moments[0].endSeconds, 23);
+});
+
+test('#44 트리 안내 친구는 자리를 잡기 전에는 초점을 받지 않는다', SKIP(90000), async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await launchV5BrowserWithYouTubeFake(() => chromium.launch({ headless: true }));
+  t.after(async () => { await browser.close(); await server.close(); });
+  const { save51 } = await import('./helpers/v5-server-2840-tree.mjs');
+  const early = [];
+  for (const width of [1366, 390]) {
+    const dev = await device(browser, server.origin, { width });
+    const { p } = dev;
+    const key = await save51(dev, 'love', 5, '친구 ' + width);
+    await p.addInitScript(() => {
+      const observer = new MutationObserver(() => {
+        const b = document.querySelector('#treeShape .palBody');
+        if (!b || !b.getClientRects().length || getComputedStyle(b.parentElement).opacity !== '0') return;
+        observer.disconnect();
+        b.focus({ preventScroll: true });
+        window.earlyPalFocus = b.matches(':focus');
+      });
+      observer.observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['style', 'hidden'] });
+    });
+    await open51(dev, key);
+    await p.waitForFunction(() => {
+      const b = document.querySelector('#treeShape .palBody');
+      return b && getComputedStyle(b.parentElement).opacity === '1';
+    }, null, { timeout: 12000 });
+    early.push(await p.evaluate(() => window.earlyPalFocus));
+    const pal = p.locator('#treeShape .palBody');
+    await pal.focus();
+    assert.ok(await pal.evaluate((b) => b.matches(':focus')));
+    assert.deepEqual(dev.errors, []);
+    await dev.ctx.close();
+  }
+  assert.deepEqual(early, [false, false]);
+});
+
+test('#44 메모와 댓글을 저장하면 기존 상태 영역에서 한 번만 알린다', SKIP(90000), async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await launchV5BrowserWithYouTubeFake(() => chromium.launch({ headless: true }));
+  t.after(async () => { await browser.close(); await server.close(); });
+  const { save51 } = await import('./helpers/v5-server-2840-tree.mjs');
+  const results = [];
+  for (const width of [1366, 390]) {
+    const dev = await device(browser, server.origin, { width });
+    const { p } = dev;
+    const key = await save51(dev, 'love', 5, '한 줄 ' + width);
+    const shareId = 'share' + String(width).padStart(20, 'k');
+    await server.publish({ subjectId: 'subject-a', treeId: key, shareId });
+    const observe = async (p) => p.evaluate(() => {
+      const box = document.querySelector('#said[role=status]');
+      window.savedNotices = [];
+      new MutationObserver(() => {
+        if (box.textContent) window.savedNotices.push(box.textContent);
+      }).observe(box, { childList: true, subtree: true, characterData: true });
+    });
+    const failure = async (p, field, route, method) => {
+      const reject = (r) => r.request().method() === method
+        ? r.fulfill({ status: 503, json: { error: 'failed' } }) : r.fallback();
+      await p.route(route, reject);
+      try {
+        await field.press('Enter');
+        await p.locator('#toast:visible').filter({ hasText: '다시 시도' }).waitFor({ timeout: 5000 });
+        await p.waitForTimeout(150);
+        assert.deepEqual(await p.evaluate(() => window.savedNotices), []);
+      } finally {
+        await p.unroute(route, reject);
+      }
+    };
+    const notices = async (p) => {
+      await p.waitForFunction(() => window.savedNotices.length > 0, null, { timeout: 2000 }).catch((e) => {
+        if (e.name !== 'TimeoutError') throw e;
+      });
+      await p.waitForTimeout(150);
+      return p.evaluate(() => window.savedNotices);
+    };
+    await open51(dev, key);
+    await p.locator('[data-strip=memo]:visible').first().click();
+    const memo = p.locator('.ltWrite input:visible, #noteForm input:visible, #paperSlot input:visible').first();
+    await memo.fill('저장할 한 줄');
+    await observe(p);
+    await failure(p, memo, '**/api/workspace', 'PATCH');
+    await memo.fill('저장할 한 줄');
+    await memo.press('Enter');
+    await p.waitForFunction(() => TreePage.tree.moments.some((m) => m.memo?.includes('저장할 한 줄')));
+    results.push(await notices(p));
+    const reader = await device(browser, server.origin, { width, as: 'subject-b' });
+    await open51(reader, shareId);
+    const field = reader.p.locator('#sayText');
+    await field.fill('저장할 댓글');
+    await observe(reader.p);
+    await failure(reader.p, field, '**/comments', 'POST');
+    await field.fill('저장할 댓글');
+    await field.press('Enter');
+    await reader.p.waitForFunction(() => !document.getElementById('sayText').value);
+    results.push(await notices(reader.p));
+    assert.deepEqual([...dev.errors, ...reader.errors], []);
+    await reader.ctx.close();
+    await dev.ctx.close();
+  }
+  assert.deepEqual(results, Array.from({ length: 4 }, () => ['저장했어요']));
 });

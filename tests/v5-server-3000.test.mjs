@@ -317,3 +317,282 @@ test('#3135 5.1 은 화면을 열며 묻는 내 놀이 기록을 한 번만 받�
   b.context.location.pathname = '/v5/space';
   assert.equal(await count(async () => { await rows(); await rows(); }), 2, '/v5/ 는 전과 같다');
 });
+
+async function reconnect(origin, subject) {
+  const client = await boot(origin);
+  await client.login(subject);
+  return client;
+}
+
+async function sendJson(client, path, method, data, status = 200) {
+  const response = await client.context.fetch(path, {
+    method,
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(data)
+  });
+  assert.equal(response.status, status);
+  return response.json();
+}
+
+test('#3135 다시 접속: 러비톡의 두 사람이 각자 자리에서 답장을 이어 간다', async (t) => {
+  const server = await startV5Server({ root: ROOT + 'public' });
+  t.after(() => server.close());
+  const host = await reconnect(server.origin, 'subject-a');
+  const friend = await reconnect(server.origin, 'subject-b');
+  const room = async (client, data) => (await sendJson(client, '/api/v5/rooms', 'POST', data)).room;
+  const { key } = await room(host, { game: 'talk' });
+  const joined = await room(friend, { key });
+  assert.deepEqual([joined.game, joined.role, joined.paired], ['talk', 1, true]);
+  const first = { item: moment('firstmoment'), label: '먼저 고른 장면' };
+  const reply = { item: moment('replymoment', 12, 18), label: '답장으로 고른 장면' };
+  const sent = await room(host, { key, rev: 0, turn: first });
+  assert.equal(sent.rev, 1);
+
+  const back = await reconnect(server.origin, 'subject-b');
+  const seen = await room(back, { key });
+  assert.deepEqual([seen.role, seen.rev, seen.turns[0].label], [1, 1, first.label]);
+  const answered = await room(back, { key, rev: seen.rev, turn: reply });
+  const resumed = await room(await reconnect(server.origin, 'subject-a'), { key });
+  assert.deepEqual([resumed.role, resumed.paired, resumed.rev], [0, true, 2]);
+  assert.deepEqual(resumed.turns, answered.turns);
+  assert.deepEqual(resumed.turns.map(({ item, label }) => [item.start, label]), [[3, first.label], [12, reply.label]]);
+
+  const guest = await boot(server.origin);
+  const preview = await guest.context.fetch('/api/v5/rooms?key=' + encodeURIComponent(key));
+  assert.equal(preview.status, 200);
+  assert.deepEqual(await preview.json(), { room: { state: 'full' } });
+});
+
+test('#3135 다시 접속: 주인이 내 놀이 두 판을 다시 읽으면 판마다 고른 공개 범위가 남는다', async (t) => {
+  const server = await startV5Server({ root: ROOT + 'public' });
+  t.after(() => server.close());
+  const owner = await reconnect(server.origin, 'subject-a');
+  const path = '/api/v5/plays';
+  const save = async (clientKey, result) => {
+    const { play } = await sendJson(owner, path, 'POST', { game: 'laugh', clientKey, result, version: 1, mode: 'solo' }, 201);
+    assert.equal(play.visibility, 'private');
+    return play.playId;
+  };
+  const one = await save('first-round-01', '첫 판');
+  const two = await save('second-round-02', '두 번째 판');
+  assert.notEqual(one, two);
+  const { play } = await sendJson(owner, path, 'PATCH', { playId: one, visibility: 'link' });
+  assert.deepEqual([play.playId, play.visibility], [one, 'link']);
+
+  const again = await reconnect(server.origin, 'subject-a');
+  const response = await again.context.fetch(path);
+  assert.equal(response.status, 200);
+  const { plays } = await response.json();
+  assert.equal(plays.length, 2);
+  const byId = new Map(plays.map(p => [p.playId, [p.result, p.visibility]]));
+  assert.deepEqual(byId, new Map([[one, ['첫 판', 'link']], [two, ['두 번째 판', 'private']]]));
+});
+
+test('#3135 다시 접속: 같은 트리의 두 공유 주소에서 주인과 받은 사람이 주소별 모양을 본다', async (t) => {
+  const server = await startV5Server({ root: ROOT + 'public' });
+  t.after(() => server.close());
+  const owner = await reconnect(server.origin, 'subject-a');
+  await owner.call('current');
+  const { key } = await owner.call('save', { tree: { name: '함께 본 장면', moments: [moment('sharedscene')] } });
+  const path = '/api/v5/share-state';
+  const first = await server.publish({ treeId: key });
+  const second = await server.publish({ treeId: key });
+  assert.notEqual(first.shareId, second.shareId);
+  const cards = [[first.shareId, 'heart', 30, 12], [second.shareId, 'star', 100, 20]];
+  for (const [shareId, form, n, days] of cards) {
+    const { shareState } = await sendJson(owner, path, 'PUT', { shareId, state: { form, n, days } });
+    assert.deepEqual([shareState.form, shareState.n, shareState.days], [form, n, days]);
+  }
+
+  const again = await reconnect(server.origin, 'subject-a');
+  const member = await reconnect(server.origin, 'subject-b');
+  const guest = await boot(server.origin);
+  for (const [client, isOwner] of [[again, true], [member, false], [guest, false]]) {
+    for (const card of cards) {
+      const response = await client.context.fetch(path + '?shareId=' + encodeURIComponent(card[0]));
+      assert.equal(response.status, 200);
+      const { owner: mine, shareState } = await response.json();
+      assert.equal(mine, isOwner);
+      assert.deepEqual([shareState.shareId, shareState.form, shareState.n, shareState.days], card);
+    }
+  }
+});
+
+test('#3135 다시 접속: 보낸 두 책을 내 목록에서 찾고 받은 사람은 각 책에 고른 장면을 본다', async (t) => {
+  const server = await startV5Server({ root: ROOT + 'public' });
+  t.after(() => server.close());
+  const owner = await reconnect(server.origin, 'subject-a');
+  await owner.call('current');
+  const moments = [moment('firstscene1'), moment('nextscene22', 12, 18)];
+  const { key } = await owner.call('save', { tree: { name: '장면 두 개', moments } });
+  const path = '/api/v5/story-books';
+  const sent = new Map();
+  for (const scene of moments) {
+    const body = { treeId: key, momentIds: [scene.momentKey], memoIds: [] };
+    const { book } = await sendJson(owner, path, 'POST', body, 201);
+    sent.set(book.bookId, scene.start);
+  }
+  assert.equal(sent.size, 2);
+
+  const back = await reconnect(server.origin, 'subject-a');
+  const shelf = await back.context.fetch(path);
+  assert.equal(shelf.status, 200);
+  const { books } = await shelf.json();
+  assert.equal(books.length, 2);
+  assert.deepEqual(new Set(books.map(book => book.bookId)), new Set(sent.keys()));
+  const member = await reconnect(server.origin, 'subject-b');
+  const guest = await boot(server.origin);
+  for (const [bookId, start] of sent) {
+    for (const reader of [guest, member]) {
+      const response = await reader.context.fetch(path + '/' + encodeURIComponent(bookId));
+      assert.equal(response.status, 200);
+      const { book } = await response.json();
+      assert.equal(book.bookId, bookId);
+      assert.deepEqual(book.moments.map(scene => scene.start), [start]);
+    }
+  }
+});
+
+test('#3135 다시 접속: 나라 공개와 닮은 러비 참여를 따로 고른 대로 읽는다', async (t) => {
+  const server = await startV5Server({ root: ROOT + 'public' });
+  t.after(() => server.close());
+  const country = '/api/v5/country-consent';
+  const match = '/api/v5/match-prefs';
+  const check = async (on, matchOn) => {
+    const client = await reconnect(server.origin, 'subject-a');
+    const consent = await client.context.fetch(country);
+    assert.equal(consent.status, 200);
+    assert.deepEqual(await consent.json(), { on });
+    const prefs = await client.context.fetch(match);
+    assert.equal(prefs.status, 200);
+    assert.deepEqual(await prefs.json(), { matchOn, treeIds: [] });
+    return client;
+  };
+
+  const owner = await check(false, false);
+  await sendJson(owner, country, 'PUT', { on: true });
+  const again = await check(true, false);
+  await sendJson(again, match, 'PUT', { matchOn: true });
+  const both = await check(true, true);
+  await sendJson(both, country, 'PUT', { on: false });
+  await check(false, true);
+});
+
+async function readJson(client, path) {
+  const response = await client.context.fetch(path);
+  assert.equal(response.status, 200);
+  return response.json();
+}
+
+test('#3135 다시 접속: 발견에 남긴 마음과 글쓴이가 읽은 소식은 각각 이어진다', async (t) => {
+  const server = await startV5Server({ root: ROOT + 'public' });
+  t.after(() => server.close());
+  const author = await reconnect(server.origin, 'subject-a');
+  const feed = '/api/v5/discoveries';
+  const news = '/api/community/my-news';
+  const { discovery } = await sendJson(author, feed, 'POST', {
+    source: 'link', videoId: moment('scene').id, title: '처음 본 무대'
+  }, 201);
+  assert.equal(discovery.visibility, 'private');
+  const path = feed + '/' + discovery.discoveryId;
+  const draft = await reconnect(server.origin, 'subject-a');
+  const mine = await readJson(draft, feed + '?scope=mine');
+  assert.deepEqual(mine.discoveries.map(d => d.discoveryId), [discovery.discoveryId]);
+  const published = await sendJson(draft, path, 'PUT', { visibility: 'public' });
+  assert.equal(published.discovery.visibility, 'public');
+  const reader = await reconnect(server.origin, 'subject-b');
+  const { discoveries } = await readJson(reader, feed);
+  assert.deepEqual(discoveries.map(d => [d.discoveryId, d.owner]), [[discovery.discoveryId, { handle: 'tester_a' }]]);
+  const reacted = await sendJson(reader, path + '/reactions', 'POST', { kind: 'fell', on: true });
+  assert.deepEqual(reacted.counts, { fell: 1, saved: 0 });
+
+  const back = await reconnect(server.origin, 'subject-a');
+  assert.equal((await readJson(back, news + '/unread-count')).unreadCount, 1);
+  const { lines } = await readJson(back, news);
+  assert.deepEqual(lines.map(line => [line.kind, line.actorHandles]), [['discovery', ['tester_b']]]);
+  const after = await reconnect(server.origin, 'subject-a');
+  assert.equal((await readJson(after, news + '/unread-count')).unreadCount, 0);
+  const again = await reconnect(server.origin, 'subject-b');
+  const detail = await readJson(again, path);
+  assert.deepEqual(detail.discovery.reacted, { fell: true, saved: false });
+});
+
+test('#3135 다시 접속: 두 월드컵 가운데 하나를 다시 해도 각 대진의 참여 수가 유지된다', async (t) => {
+  const server = await startV5Server({ root: ROOT + 'public' });
+  t.after(() => server.close());
+  const owner = await reconnect(server.origin, 'subject-a');
+  const player = await reconnect(server.origin, 'subject-b');
+  const cups = '/api/v5/cups';
+  const candidates = [1, 2, 3, 4].map(n => ({ kind: 'link', videoId: 'roundscene' + n, label: '후보 ' + n, start: n, end: n + 5 }));
+  const ids = [];
+  for (const title of ['첫 무대', '마지막 무대']) {
+    const { cup } = await sendJson(owner, cups, 'POST', { title, candidates, field: 'all' }, 201);
+    assert.equal(cup.visibility, 'private');
+    ids.push(cup.cupId);
+    const path = cups + '/' + cup.cupId;
+    const shared = await sendJson(owner, path, 'PUT', { visibility: 'link' });
+    assert.equal(shared.cup.visibility, 'link');
+    const { cup: received } = await readJson(player, path);
+    assert.equal(received.title, title);
+    const played = await sendJson(player, path + '/plays', 'POST', { winner: 'c1', path: ['c1'] });
+    assert.equal(played.counts.plays, 1);
+  }
+  assert.notEqual(ids[0], ids[1]);
+
+  const again = await reconnect(server.origin, 'subject-b');
+  const result = await sendJson(again, cups + '/' + ids[0] + '/plays', 'POST', { winner: 'c3', path: ['c3'] });
+  assert.deepEqual(result, { cupId: ids[0], winner: 'c3', path: ['c3'], counts: { plays: 1 } });
+  const back = await reconnect(server.origin, 'subject-a');
+  const mine = await readJson(back, cups + '?scope=mine');
+  assert.deepEqual(new Map(mine.cups.map(c => [c.cupId, c.counts.plays])), new Map(ids.map(id => [id, 1])));
+});
+
+test('#3135 다시 접속: 함께 참여한 두 사람은 각자 고른 캐릭터와 상대의 표시를 구분한다', async (t) => {
+  const server = await startV5Server({ root: ROOT + 'public' });
+  t.after(() => server.close());
+  const character = '/api/v5/character';
+  const people = [['subject-a', 'tester_a', 'heart'], ['subject-b', 'tester_b', 'wave']];
+  for (const [subjectId, , characterId] of people) {
+    const client = await reconnect(server.origin, subjectId);
+    await client.call('current');
+    // 둘러보기에 오를 두 순간 중 하나만 서로 같은 구간으로 맞춘다.
+    const start = subjectId === 'subject-a' ? 20 : 40;
+    const moments = [moment('sameinstant'), moment('owninterval', start, start + 6)];
+    const { key } = await client.call('save', { tree: { name: '같이 본 장면', moments } });
+    await server.publish({ subjectId, treeId: key });
+    const prefs = { matchOn: true, treeIds: [key] };
+    assert.deepEqual(await sendJson(client, '/api/v5/match-prefs', 'PUT', prefs), prefs);
+    assert.deepEqual(await sendJson(client, character, 'PUT', { characterId }), { characterId });
+  }
+
+  for (const [me, other] of [[people[0], people[1]], [people[1], people[0]]]) {
+    const back = await reconnect(server.origin, me[0]);
+    assert.deepEqual(await readJson(back, character), { characterId: me[2] });
+    const kin = await readJson(back, '/api/v5/kin');
+    assert.deepEqual([kin.on, kin.trees], [true, 1]);
+    assert.deepEqual(kin.people.map(p => [p.handle, p.characterId, p.count]), [[other[1], other[2], 1]]);
+  }
+});
+
+test('#3135 다시 접속: 받은 순간에 이어 두 번째 순간을 같은 트리에 담으면 두 출처가 남는다', async (t) => {
+  const server = await startV5Server({ root: ROOT + 'public' });
+  t.after(() => server.close());
+  const owner = await reconnect(server.origin, 'subject-a');
+  await owner.call('current');
+  const scenes = [moment('firstsource', 3, 9), moment('latersecond', 12, 18)];
+  const { key } = await owner.call('save', { tree: { name: '두 장면', moments: scenes } });
+  const { shareId } = await server.publish({ treeId: key });
+  const reader = await reconnect(server.origin, 'subject-b');
+  await reader.call('current');
+  const first = await reader.call('take', { treeKey: shareId, momentKey: scenes[0].momentKey });
+  assert.equal(first.copied, 1);
+
+  const back = await reconnect(server.origin, 'subject-b');
+  await back.call('current');
+  const next = await back.call('take', { treeKey: shareId, momentKey: scenes[1].momentKey, into: first.key });
+  assert.deepEqual(next, { key: first.key, copied: 1, skipped: [] });
+  const saved = (await server.workspace('subject-b')).doc.trees;
+  assert.deepEqual(saved.map(tree => tree.id), [first.key]);
+  assert.deepEqual(saved[0].moments.map(m => [m.visitSource.shareId, m.visitSource.momentId]),
+    scenes.map(scene => [shareId, scene.momentKey]));
+});

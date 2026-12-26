@@ -5,6 +5,9 @@ import { createServer } from 'node:http';
 import { createOpsNotifier, shapeOpsEvent, audienceForRole, OPS_NOTIFY_KEY_HEADER, OPS_NOTIFY_USER_AGENT, OPS_SITE } from '../server/ops-notify.js';
 import { createFeedbackService } from '../server/feedback-service.js';
 import { createCommunityService } from '../server/community-service.js';
+import { createV5StoryBookService } from '../server/v5-story-book-service.js';
+import { createMemoryV5StoryBooksRepo } from '../server/testing/memory-v5-story-books-repo.js';
+import { createMemoryCommunityRepo } from '../server/testing/memory-community-repo.js';
 import { createMemoryFeedbackRepo } from '../server/testing/memory-feedback-repo.js';
 import { ROLE_ADMIN, ROLE_AI_CUSTOMER, ROLE_TESTER } from '../server/admin-roles.js';
 
@@ -334,6 +337,31 @@ test('신고 저장 뒤 운영 알림: 나무 공유 신고는 rp- 번호로 보
     ['feedback_new', 'ai', 'rp-report-2', '[신고] 새 신고 1건']
   ]);
   assert.equal(JSON.stringify(sent).includes('신고 사유 본문'), false, '신고 사유는 보내지 않는다');
+});
+
+test('#3135 이야기책 신고도 저장한 번호와 신고한 사람의 종류로 한 번만 알린다', async () => {
+  const { calls, fetchImpl } = recordingFetch();
+  const opsNotify = createOpsNotifier({ env: ENV, fetchImpl, ...quiet });
+  const repo = createMemoryV5StoryBooksRepo();
+  const communityRepo = createMemoryCommunityRepo();
+  const bookId = 'sb.' + 'b'.repeat(43);
+  await repo.insert({ productId: PRODUCT, bookId, treeId: 'tree', subjectId: 'owner', book: { title: '책 제목', moments: [] } });
+  const admin = { roleFor: async ({ subjectId }) => ({ tester: ROLE_TESTER, ai: ROLE_AI_CUSTOMER })[subjectId] ?? null };
+  const service = createV5StoryBookService({ repo, communityRepo, productId: PRODUCT, opsNotify, admin });
+  const report = subjectId => service.report({ subjectId, bookId, reason: '확인할 내용', clientKey: 'request-' + subjectId });
+  const first = await report('reader');
+  assert.equal((await report('reader')).id, first.id);
+  const other = await report('ai');
+  await report('tester');
+  await flush();
+  assert.equal(communityRepo.inspect().reports.length, 3);
+  const sent = calls.map(call => JSON.parse(call.init.body));
+  assert.deepEqual(sent, [first, other].map(({ id }, index) => ({
+    site: OPS_SITE, kind: 'feedback_new', audience: index ? 'ai' : 'real',
+    title: '[신고] 새 신고 1건', source_id: 'rp-' + id.replace(/^sb\./, 'sb-')
+  })));
+  assert.notEqual(sent[0].source_id, sent[1].source_id);
+  assert.ok(sent.every(item => !item.source_id.includes(bookId.slice(3))));
 });
 
 // #2845: DB 백업·되살리기 시험 실패 알림 — 받는 쪽 종류는 기존 feedback_new 그대로, 제목만 새로 둔다.
