@@ -329,8 +329,8 @@
 }
 /* ---------- 낮은 가로 화면(844×390): 영상 옆에 나란히(calm.css) ---------- */
 @media(max-height:600px) and (orientation:landscape) and (min-width:560px){
- #reel #rlRoll{display:contents}#reel .rlPeek{display:none}#rlTools{display:flex;gap:7px;min-width:0;max-width:100%}
- #reel#reel#reel #rlTop .line{position:relative;flex:0 1 auto;min-width:44px;height:36px;min-height:0;padding:0 8px;font-size:13.5px;background:var(--surface);border:1px solid var(--line);overflow-x:clip;overflow-y:visible}#reel#reel#reel #rlTop .line::after{content:"";position:absolute;inset:-5px 0}
+ #reel #rlRoll{display:contents}#reel .rlPeek{display:none}#rlTools{display:flex;flex-wrap:wrap;gap:7px;min-width:0;max-width:100%}
+ #reel#reel#reel #rlTop .line{position:relative;flex:0 0 auto;max-width:100%;min-width:44px;height:36px;min-height:0;padding:0 8px;font-size:13.5px;background:var(--surface);border:1px solid var(--line);overflow-x:clip;overflow-y:visible}#reel#reel#reel #rlTop .line::after{content:"";position:absolute;inset:-5px 0}
  #reel#reel#reel #rlTop #rlRange{max-width:150px}
  #reel#reel#reel #rlGrid{position:relative;flex:none;height:auto;min-width:44px;margin:0;padding:8px 7px;border:0;border-radius:16px;background:none;color:var(--ink);font-size:15px;font-weight:730;letter-spacing:-.02em;white-space:nowrap}#rlGrid::before{content:"‹ "}#reel#reel#reel #rlGrid::after{content:"";position:absolute;inset:-6px 0 -3px}
  #reel #rlFace{width:40px;height:40px}#rlWho{position:relative;z-index:1}#rlWho::after{content:"";position:absolute;inset:-1px 0}

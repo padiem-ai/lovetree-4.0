@@ -546,6 +546,7 @@ test('#3213 공개 범위 여섯 방향: 실패하면 원래 상태, 성공하�
   };
   for (const [width, height] of sizes) {
     await p.setViewportSize({ width, height });
+    await p.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));      // 창 크기가 바뀌면 열린 범위 칸을 닫는다. 그 신호가 지난 뒤에 연다
     await p.locator('#treeOpen').press('Enter');
     await p.keyboard.press('ArrowDown');
     assert.equal(await p.evaluate(() => document.activeElement.dataset.range), 'link');

@@ -544,6 +544,8 @@ test('#3063 v51 배치 3: 릴 머리 단추가 잘리지 않고 재생 단추와
       await laySize(p, w, h); await p.evaluate(() => { for (const at of ['#rlTree', '#rlTreeGo span']) document.querySelector(at).textContent = '아주 길고 긴 트리 이름 '.repeat(8); });
       assert.equal(await p.evaluate((at) => { const name = document.querySelector(at), s = getComputedStyle(name); return s.textOverflow === 'ellipsis' && s.overflowX === 'hidden' && name.scrollWidth > name.clientWidth; }, at), true, lang + ' ' + w + ': 긴 이름은 말줄임이 된다');
       assert.deepEqual(await layBad(p, '#rlCard'), [], lang + ' ' + w + ' 긴 이름');
+      // 글꼴이 더 넓은 기기: 단추가 한 줄에 못 서면 글을 자르지 않고 아랫줄로 내려간다
+      if (w === 844) { await p.evaluate(() => { for (const at of ['rlEnd', 'rlInfo']) document.getElementById(at).style.letterSpacing = '6px'; }); assert.deepEqual(await layBad(p, '#rlCard'), [], lang + ' ' + w + ' 넓은 글꼴'); await p.evaluate(() => { for (const at of ['rlEnd', 'rlInfo']) document.getElementById(at).style.letterSpacing = ''; }); }
     }
     await p.evaluate(() => { document.getElementById('rlTree').style.textOverflow = 'clip'; });
     assert.match((await layBad(p, '#rlCard')).join(' | '), /잘림 rlWho 글 /, lang + ': 말줄임 없이 가리기만 한 글은 잡는다');
