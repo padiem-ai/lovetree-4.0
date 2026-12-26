@@ -95,7 +95,7 @@ const Reel=(()=>{
      ul.replaceChildren(...rows.slice().reverse().map(r=>{const li=LT.el('li');li.append(LT.el('b','',r.who),LT.el('p','',r.text));if(r.mine)li.append(LT.button('plain',T('delete'),async()=>{await account.uncomment(r.id);draw(await read())}));return li}));
      if(!rows.length)ul.append(LT.el('li','nothing',T('noCommentsYet')));x.m.comments=rows.length;act('talk',rows.length||'',T('comment'),true)
    },read=()=>account.comments(x.t.key,x.m.momentKey);
-   form.onsubmit=async e=>{e.preventDefault();if(!Store.nick){enter();return}const text=input.value.trim();if(!text)return;try{await account.comment(x.t.key,x.m.momentKey,text);if(input.value.trim()===text)input.value='';draw(await read())}catch(err){if(!['member_write_restricted','account_suspended'].includes(String(err?.code||'')))LT.toast(T('pleaseTryAgain'))}};
+   form.onsubmit=async e=>{e.preventDefault();if(!Store.nick){enter();return}const text=input.value.trim();if(!text)return;try{await account.comment(x.t.key,x.m.momentKey,text);if(input.value.trim()===text)input.value='';draw(await read())}catch(err){if(!['member_write_restricted','account_suspended'].includes(String(err?.code||'')))LT.toast(T(String(err?.message)==='503'?'saveUnsure':'pleaseTryAgain'))}};
    const loadComments=async()=>{
      ul.querySelectorAll('.reelTalkFail').forEach(x=>x.remove());
      try{draw(await read())}catch{
@@ -108,18 +108,22 @@ const Reel=(()=>{
  }
  const spotTree=(t,moments)=>({...t,moments,draft:false,mine:false});
  const fresh=m=>({...m,momentKey:newKey(),memo:''});
+ let plantSlip=null;
  // 담기: 순간 하나 / 트리째 → 새 트리 / 내 트리. 담으면 뿌리를 내리며 심어진다.
  // 남의 공개 트리면 4.1 방문 화면과 같은 저장 길(visit save)로 담는다 — 트리째는 tree/save, 순간 하나는 moments/<id>/save.
  function plant(t,moments,into,whole=false){
    const foreign=!t.mine&&!t.shelf&&!t.draft;
+   const sig=[t.key,into?.key||'',whole?'1':'0',moments.map(m=>m.momentKey).join(',')].join('\u0001');
+   if(!foreign&&(!plantSlip||plantSlip.sig!==sig))plantSlip={sig,rows:moments.map(fresh),stamp:'v5-'+(crypto.randomUUID?.()||newKey())};
    const work=async()=>{
      let key;
      if(foreign){
        const opt=moments.length===1&&!whole?{momentKey:moments[0].momentKey}:{};
        if(into)opt.into=into.key;
        key=(await account.take(t.key,opt)).key
-     }else if(into)key=(await account.add(into.key,moments.map(fresh))).key;
-     else key=(await account.save({name:t.name,kind:'basic',skin:'mind',moments:moments.map(fresh)})).key;
+     }else if(into)key=(await account.add(into.key,plantSlip.rows,plantSlip.stamp)).key;
+     else key=(await account.save({name:t.name,kind:'basic',skin:'mind',moments:plantSlip.rows,clientKey:plantSlip.stamp})).key;
+     plantSlip=null;
      await Store.load();return key
    };
    shut();film.pause();Planting.start(into?spotTree(into,[...into.moments,...moments]):spotTree({...t,characterId:Store.me?.characterId||t.characterId},moments),work,$('rlSlot'))

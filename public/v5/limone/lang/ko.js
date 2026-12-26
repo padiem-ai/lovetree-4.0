@@ -119,6 +119,7 @@ globalThis.LANG={
  "plant":"심기",
  "enter":"들어가기",
  "pleaseTryAgain":"다시 시도해 주세요",
+ "saveUnsure":"저장됐는지 확인하지 못했어요. 같은 내용으로 다시 보낼 수 있어요.",
  "countryChanged":"나라를 바꿨어요",
  "cantOpenYourSpace":"내 공간을 열 수 없어요",
  "remi":"레미",
