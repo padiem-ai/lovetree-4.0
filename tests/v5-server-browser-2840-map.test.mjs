@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { startV5Server, SITE, REQUIRE, device } from './helpers/v5-server-2840.mjs';
 import { skip, launchBrowser } from './helpers/v5-server-2840-browser.mjs';
 import { save51, open51, clean51 } from './helpers/v5-server-2840-tree.mjs';
+import { settle, still } from './helpers/v5-steady-2840.mjs';
 
 const opts = { skip: REQUIRE ? false : skip, timeout: 180000 };
 const start = async (t) => { const server = await startV5Server({ root: SITE }), browser = await launchBrowser(); t.after(async () => { await browser.close(); await server.close(); }); return { server, browser }; };
@@ -62,8 +63,16 @@ test('#3213 60 영상 벽: [배경 · 모양]은 재생기를 덮지 않고, [�
   for (const width of [768, 1366]) {
     const dev = await device(browser, server.origin, { width }), { p } = dev, wall = p.locator('#treeShape');
     const key = await save51(dev, 'wall', 8); await open51(dev, key); await p.locator('#seeBig').click();
-    await until(p, () => !!document.querySelector('#treeShape .limeBox').shadowRoot.querySelector('.wtFlat')); await p.waitForTimeout(600);
-    await wall.locator('.wtOpen').click(); await p.waitForTimeout(400);
+    await until(p, () => !!document.querySelector('#treeShape .limeBox').shadowRoot.querySelector('.wtFlat'));
+    await still(p, '.node.selected .media', width + ' 영상 벽 자리', { center: true });
+    await wall.locator('.wtOpen').click();
+    await settle(p, () => {
+      const r = document.querySelector('#treeShape .limeBox')?.shadowRoot, box = r?.querySelector('.wtBox');
+      if (!box || box.hidden || !box.getClientRects().length) return null;
+      const out = [];
+      for (const sel of ['.wtBox', '.node.selected .media', '.canvas']) { const e = r.querySelector(sel); if (!e) return null; const q = e.getBoundingClientRect(); out.push(q.left, q.top, q.width, q.height); }
+      return out;
+    }, null, { label: width + ' 영상 벽 설정 판 자리' });
     const lap = await p.evaluate(() => { const r = document.querySelector('#treeShape .limeBox').shadowRoot, a = r.querySelector('.wtBox').getBoundingClientRect(), b = r.querySelector('.node.selected .media').getBoundingClientRect(); const away = r.querySelector('.canvas').classList.contains('tuning') && getComputedStyle(r.querySelector('.slot')).display === 'none' && !TreePage.playing; return [a.width > 100, b.width >= 200 && b.height >= 200, !away && Math.min(a.right, b.right) > Math.max(a.left, b.left) && Math.min(a.bottom, b.bottom) > Math.max(a.top, b.top)]; });
     assert.deepEqual(lap, [true, true, false], width + ': 고르는 칸이 재생기를 덮지 않는다(비켜 앉을 자리가 없으면 재생기를 거두고 그림만 남긴다)');
     const dots = await p.evaluate(() => [...document.querySelector('#treeShape .limeBox').shadowRoot.querySelectorAll('.wtBgs button')].map((b) => getComputedStyle(b).backgroundImage));
