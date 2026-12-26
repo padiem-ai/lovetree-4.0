@@ -31,15 +31,29 @@ export function draw(host,tree,o){
    disc.animate([{translate:'0 200%'},{translate:'0 0'}],{duration:790,delay:200,easing:'cubic-bezier(.18,.78,.18,1)',fill:'backwards'}).onfinish=()=>box.classList.remove('change')
   }
   // 30차(130번): 앞 · 재생/멈춤 · 다음. 판 가운데나 아래 커버를 눌러도 재생된다.
+  let look;
   const go=host.querySelector('.lpGo');if(go){const P='<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.500v15l13-7.500z"/></svg>',S='<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg>';let last=null;
-   const look=()=>{if(!go.isConnected)return;const on=!!TreePage.playing;if(on!==last){last=on;go.innerHTML=on?S:P;go.ariaLabel=T(on?'pause':'play2')}};ties.every(250,look);look();
+   look=()=>{if(!go.isConnected)return;const on=!!TreePage.playing;if(on!==last){last=on;go.innerHTML=on?S:P;go.ariaLabel=T(on?'pause':'play2')}};
+   look();
    go.onclick=e=>{e.stopPropagation();if(TreePage.playing)TreePage.rest();else if(!TreePage.resume())o.onPick(selected)};
    host.querySelectorAll('[data-lp]').forEach(b=>{const to=o.nextOf?o.nextOf(selected,+b.dataset.lp):selected+ +b.dataset.lp;b.disabled=to<0||to>=items.length;b.onclick=e=>{e.stopPropagation();if(!b.disabled)flip(to)}})}
-  const begin=()=>o.onPick(selected),vol=host.querySelector('.lpVol'),word=document.createElementNS('http://www.w3.org/2000/svg','text');arm(host,begin,ties);
+  const begin=()=>o.onPick(selected),vol=host.querySelector('.lpVol'),word=document.createElementNS('http://www.w3.org/2000/svg','text');
   // 소리를 바꾸는 동안에만 크기를 수로 보인다
   for(const [k,v] of [['x',130],['y',97],['text-anchor','middle'],['font-size',6.5],['font-weight',800],['fill','#9c4c3d']])word.setAttribute(k,v);vol.append(word);let hushed=0;
-  const say=()=>{if(!vol.isConnected)return;word.textContent=Volume.now;clearTimeout(hushed);hushed=setTimeout(()=>{word.textContent=''},1200)};ties.on(document,'ltvolume',say);
-  host.lit=(_,on)=>host.querySelector('.swing')?.setAttribute('aria-checked',String(!!on));host.lit(0,TreePage.playing);
+  const say=()=>{if(!vol.isConnected)return;word.textContent=Volume.now;clearTimeout(hushed);hushed=setTimeout(()=>{word.textContent=''},1200)};
+  host.lit=(_,on)=>host.querySelector('.swing')?.setAttribute('aria-checked',String(!!on));
+  const listen=active=>{
+   arm(host,begin,active);
+   active.on(document,'ltvolume',say);
+   host.lit(0,TreePage.playing);
+   if(look){
+    look();
+    active.every(250,look)
+   }
+  };
+  // 오늘의 트리와 모양 모음은 각각 별도의 그림자 안에 있고, 트리는 떠날 때 직접 푼다.
+  if(host.getRootNode().host?.matches('.growBox,.shrink'))ties.visible(host,listen);
+  else listen(ties);
   host.onkeydown=e=>{const d={ArrowLeft:-1,ArrowRight:1}[e.key];if(!d||busyKeys(e)||e.altKey||e.ctrlKey||e.metaKey)return;e.preventDefault();e.stopPropagation();const to=o.nextOf(selected,d);if(to>=0&&to<items.length)flip(to)};if(back)put(host.querySelector(back));
   let pos=goal,raf=0,moved=false;
   const paint=()=>covers.forEach((el,i)=>{const d=i-pos,a=Math.abs(d);el.style.visibility=a>6.5?'hidden':'';el.style.transform='translateX('+(d*62+Math.sign(d)*Math.min(1,a)*14)+'%) translateZ('+-Math.min(6,a)*.4*el.offsetWidth+'px) rotateY('+-Math.max(-2,Math.min(2,d))*31+'deg) scale('+(1-Math.min(6,a)*.05)+')';el.style.zIndex=90-Math.round(a*9);el.style.opacity=a>4.5?Math.max(0,6-a):1});

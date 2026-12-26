@@ -58,6 +58,7 @@ export function draw(host,tree,o){const own=!!o.onAnniversary;mount(host,tree,o,
   const type=getComputedStyle(top),font=getComputedStyle(top.querySelector('b')).fontSize;
   mesh.replaceChildren(...Array.from({length:ROWS},(_,row)=>{
    const s=top.cloneNode(true);s.className='leafday strip';s.style.padding=type.padding;s.style.gap=type.gap;s.querySelector('b').style.fontSize=font;s.querySelectorAll('[data-slip]').forEach(x=>x.removeAttribute('data-slip'));
+   s.inert=true;
    s.style.clipPath='inset('+(row?row/ROWS*100-.16+'%':parseFloat(type.borderTopWidth)+1+'px')+' -2% '+(row===ROWS-1?-6:(ROWS-row-1)/ROWS*100-.16)+'% -2%)';return s
   }));
   mesh.hidden=threads.hidden=false;top.style.opacity=0;host.classList.add('tearing')
@@ -93,10 +94,54 @@ export function draw(host,tree,o){const own=!!o.onAnniversary;mount(host,tree,o,
  }
  // 줄 위를 누르면 그 자리에서 쓴다. Enter 나 바깥을 누르면 남고, Esc 는 그만둔다.
  const paper=top.querySelector('.lines.can');
+ // 앞장에 있는 내 메모만 자판으로 연다. 밑장과 뜯는 동안의 복사본은 건너뛴다.
+ if(paper){
+  paper.tabIndex=0;
+  paper.setAttribute('role','button');
+  paper.ariaLabel=paper.textContent||T('note');
+  paper.addEventListener('keydown',e=>{
+   if(paper.isContentEditable||e.isComposing||!['Enter',' '].includes(e.key))return;
+   e.preventDefault();
+   e.stopPropagation();
+   write()
+  })
+ }
  function write(){
-  const was=note()||'';o.hold(true);paper.contentEditable='plaintext-only';paper.classList.add('editing');paper.focus();getSelection().selectAllChildren(paper);getSelection().collapseToEnd();
-  const done=save=>{paper.onblur=paper.onkeydown=null;paper.contentEditable='false';paper.classList.remove('editing');const text=save?paper.textContent.trim().slice(0,2000):was;paper.textContent=text;o.hold(false);if(text!==was){items[selected].memo=text;memoPut(items[selected].momentKey,text)}};
-  paper.onblur=()=>done(true);paper.onkeydown=e=>{e.stopPropagation();if(e.isComposing)return;if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();done(true);paper.blur()}if(e.key==='Escape'){done(false);paper.blur()}}
+  if(!paper||paper.isContentEditable||busy)return;
+  const was=note()||'';
+  o.hold(true);
+  paper.setAttribute('role','textbox');
+  paper.ariaLabel=T('note');
+  paper.contentEditable='plaintext-only';
+  paper.classList.add('editing');
+  paper.focus();
+  getSelection().selectAllChildren(paper);
+  getSelection().collapseToEnd();
+  const done=async(save,back)=>{
+   paper.onblur=paper.onkeydown=null;
+   paper.contentEditable='false';
+   paper.setAttribute('role','button');
+   paper.classList.remove('editing');
+   const text=save?paper.textContent.trim().slice(0,2000):was;
+   paper.textContent=text;
+   paper.ariaLabel=text||T('note');
+   o.hold(false);
+   if(back)paper.focus({preventScroll:true});
+   if(text===was)return;
+   items[selected].memo=text;
+   await memoPut(key,text);
+   // 저장으로 달력을 다시 그렸을 때만 새 앞장으로 잇는다. 다른 곳을 눌렀으면 따라가지 않는다.
+   if(!back||paper.isConnected||document.activeElement!==document.body)return;
+   const line=host.querySelector('.leafday.top .lines.can');
+   if(line?.dataset.key===key)line.focus({preventScroll:true})
+  };
+  paper.onblur=()=>done(true,false);
+  paper.onkeydown=e=>{
+   e.stopPropagation();
+   if(e.isComposing||!(e.key==='Escape'||e.key==='Enter'&&!e.shiftKey))return;
+   e.preventDefault();
+   void done(e.key==='Enter',true)
+  }
  }
  top.onpointerdown=e=>{
   if(e.target.closest('.editing'))return;const line=e.target.closest('.lines.can');
