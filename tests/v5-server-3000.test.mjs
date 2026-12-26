@@ -145,13 +145,26 @@ test('#3034 공유 주소의 놀이 결과: public·link 일 때만 싣고 priva
   assert.equal(res.status, 201);
   const dared = (await res.json()).play;
   assert.deepEqual([dared.sourceKind, dared.sourceShareId, dared.versus], ['dare', shareId, '30년을 거슬러 여기서 빠졌다']);
-  // 5) 공개 규칙은 그대로: 비공개 트리가 되면 공유 읽기가 막힌다.
-  await server.visibilityRepo.set({ productId: 'lovetree', subjectId: 'subject-a', treeId: key, visibility: 'private' });
-  assert.equal((await guest.context.fetch('/api/public/shares/' + shareId)).status, 403);
-  await server.visibilityRepo.set({ productId: 'lovetree', subjectId: 'subject-a', treeId: key, visibility: 'public' });
+  // 5) #2729: 공개 여부만 바꾸면 주소를 가진 손님은 공개한 놀이를 그대로 본다.
+  const path = '/api/trees/' + key + '/visibility';
+  await sendJson(a, path, 'PUT', { visibility: 'private' });
+  assert.deepEqual((await readShare()).play, pub.play);
+  await sendJson(a, path, 'PUT', { visibility: 'public' });
   // 6) private 로 되돌리면 다시 빠진다.
   assert.equal((await setPlay(a, play.playId, 'private')).status, 200);
   pub = await readShare(); assert.equal('play' in pub, false);
+  // 7) 직접 고른 나만 보기는 트리와 놀이 모두 막는다. 다시 공개해도 예전 주소는 열리지 않는다.
+  assert.equal((await setPlay(a, play.playId, 'public')).status, 200);
+  assert.equal((await readShare()).play.game, 'past');
+  assert.equal((await sendJson(a, path, 'PUT', { visibility: 'private', closeLinks: true })).closedLinks, 1);
+  const closed = async () => {
+    const response = await guest.context.fetch('/api/public/shares/' + shareId);
+    const body = await response.json();
+    assert.deepEqual([response.status, body.error.code, 'tree' in body, 'play' in body], [410, 'share_revoked', false, false]);
+  };
+  await closed();
+  await sendJson(a, path, 'PUT', { visibility: 'public' });
+  await closed();
 });
 
 // ---- #3135: 5.1 은 트리마다의 물음을 모아 한 번에 묻는다 ----
@@ -451,6 +464,45 @@ test('#3135 다시 접속: 보낸 두 책을 내 목록에서 찾고 받은 사�
       assert.deepEqual(book.moments.map(scene => scene.start), [start]);
     }
   }
+});
+
+test('#3213 트리 주소를 거두어도 이미 보낸 이야기책은 보낸 때의 독립 사본으로 남는다', async (t) => {
+  const server = await startV5Server({ root: ROOT + 'public' });
+  t.after(() => server.close());
+  const owner = await reconnect(server.origin, 'subject-a');
+  await owner.call('current');
+  const memo = '책에담긴처음글', scene = moment('bookscene01', 3, 9, { memo });
+  const { key: treeId } = await owner.call('save', { tree: { name: '보낸 날의 트리', moments: [scene] } });
+  const { shareId } = await server.publish({ treeId });
+  const path = '/api/v5/story-books', visit = '/api/public/visits/' + shareId;
+  const { book } = await sendJson(owner, path, 'POST', { treeId, memoIds: [scene.momentKey] }, 201);
+  assert.deepEqual(book.moments.map(m => [m.id, m.memo]), [[scene.momentKey, memo]]);
+  const readers = [await boot(server.origin), await reconnect(server.origin, 'subject-b')];
+  const readBook = async () => {
+    for (const reader of readers) {
+      const response = await reader.context.fetch(path + '/' + book.bookId);
+      assert.equal(response.status, 200);
+      assert.deepEqual((await response.json()).book, book);
+    }
+  };
+  await readBook();
+  const open = await readers[0].context.fetch(visit);
+  assert.equal(open.status, 200);
+  assert.equal((await open.json()).tree.moments[0].id, scene.momentKey);
+  // 보낸 뒤 원본을 고친다. 주소를 거둔 뒤에도 사본에 새 글이 섞이지 않아야 한다.
+  const changed = '보낸뒤고친글';
+  await sendJson(owner, '/api/v5/tree-extras', 'PUT', { treeId, extras: { moments: { [scene.momentKey]: { memo: changed } } } });
+  const closed = await sendJson(owner, `/api/trees/${treeId}/visibility`, 'PUT', { visibility: 'private', closeLinks: true });
+  await readBook();
+  const own = await owner.context.fetch('/api/v5/tree-extras?treeId=' + treeId);
+  assert.equal(own.status, 200);
+  assert.equal((await own.json()).extras.moments[scene.momentKey].memo, changed);
+  const shelf = await owner.context.fetch(path);
+  assert.equal(shelf.status, 200);
+  assert.deepEqual((await shelf.json()).books.map(item => item.bookId), [book.bookId]);
+  const gone = await readers[0].context.fetch(visit);
+  assert.deepEqual([gone.status, (await gone.json()).error?.code], [410, 'share_revoked']);
+  assert.deepEqual(closed, { treeId, visibility: 'private', discover: false, closedLinks: 1 });
 });
 
 test('#3135 다시 접속: 나라 공개와 닮은 러비 참여를 따로 고른 대로 읽는다', async (t) => {

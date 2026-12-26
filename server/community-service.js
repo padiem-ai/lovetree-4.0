@@ -1590,13 +1590,12 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    const tagValue=parsedTag?.kindId!==null&&parsedTag?.kindId!==undefined?tagKey(parsedTag.value):null;
    const matchesTag=moment=>!tagValue||(Array.isArray(moment.keywords)&&moment.keywords.some(raw=>{const p=parseTag(raw);return !!p&&p.kindId===parsedTag.kindId&&tagKey(p.value)===tagValue;}));
    // '이 트리만'을 로그인한 사람이 열 때 차단한 사이면 빈 목록 대신 공유 읽기와 같은 답(share_unviewable)을 준다.
-   if(shareId!==null&&viewerSubjectId){
-    let target=null;
-    try{target=await shareRepo.load({productId,shareId:String(shareId)});}catch{throw shareBlockUnavailable();}
-    if(target)await assertViewerAllowed({communityRepo,productId},target.subjectId,viewerSubjectId);
+   let namedShare=null;
+   if(shareId!==null){
+    try{namedShare=await shareRepo.load({productId,shareId:String(shareId)});}catch{throw shareBlockUnavailable();}
+    if(namedShare&&viewerSubjectId)await assertViewerAllowed({communityRepo,productId},namedShare.subjectId,viewerSubjectId);
+    if(namedShare?.status!=='active')return {items:[],total:0,groups:[]};
    }
-   const namedShare=shareId!==null&&shareRepo&&typeof shareRepo.load==='function'
-    ?await shareRepo.load({productId,shareId:String(shareId)}).catch(()=>null):null;
    const scopedVideo=namedShare?.mode==='video';
    const scope=await publicScope({viewerSubjectId,treeShareId:shareId,ownerSubjectId,followOnly,countryCode:selectedCountry,asVideo:scopedVideo});
    const {shares,roles}=scope,trees=await scope.trees(),handleCache=await scope.handles();
@@ -1621,7 +1620,8 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    // 영상만 나눈 공유로 물으면 한마디와 메모를 뺀 투영을 써야 하므로 따로 고른다.
    const answers=new Map();
    await Promise.all([true,false].map(async asVideo=>{
-    const ids=shareIds.filter(id=>named.has(id)&&(named.get(id).mode==='video')===asVideo);
+    // 같은 트리의 주소를 같이 물어도, 거둔 번호에는 새 주소의 답을 붙이지 않는다.
+    const ids=shareIds.filter(id=>named.get(id)?.status==='active'&&(named.get(id).mode==='video')===asVideo);
     if(!ids.length)return;
     const {shares,roles,trees:readTrees,handles}=await publicScope({viewerSubjectId,treeShareIds:ids,asVideo});
     const trees=await readTrees(),handleCache=await handles(),byTree=new Map(shares.map(share=>[publicTreeKey(share),share]));

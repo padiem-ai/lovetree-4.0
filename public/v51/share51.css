@@ -39,6 +39,8 @@
 #shareFail button{min-width:44px;min-height:44px;padding:0 13px;border:1px solid currentColor;border-radius:12px;background:none;color:inherit;font-size:14.5px;font-weight:740}
 @media(max-height:480px){#share #shareView{width:225px;margin-inline:auto}}
 /* 링크를 만들면 트리가 공개로 바뀐다는 것을 보내기 전에 알린다. */
-#shareOpenNote{margin:10px 2px 0;font-size:13.5px;line-height:1.45;color:var(--ink)}
-#shareOpenNote[hidden]{display:none}
+#treeRanges:popover-open{left:var(--range-x);top:var(--range-y);max-width:calc(100vw - 16px);max-height:calc(100dvh - 16px);overflow:auto}
+#treeRanges small{padding:0 14px 6px;font-size:13px;line-height:1.4;word-break:keep-all}
+#shareRange,#shareOpenNote{margin:10px 2px 0;font-size:13.5px;line-height:1.45;color:var(--ink)}
+#shareRange[hidden],#shareOpenNote[hidden]{display:none}
 @media(min-width:761px) and (min-height:481px) and (max-height:800px){#share #shareView{width:min(100%,440px);margin-inline:auto}}

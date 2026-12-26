@@ -69,7 +69,7 @@ const ServerApi=(()=>{
   return spot()===from?send():res;
  }
  let playsHeld=null;   // #3135: 막 받은 내 놀이 기록 한 벌. 무엇이든 쓰면 버린다.
-async function http(path,{method='GET',body,retry=true,headers={},silent=false,keepalive=false}={}){
+async function http(path,{method='GET',body,retry=true,headers={},silent=false,keepalive=false,beforeSend}={}){
   // #3182: 5.1 은 처음 담거나 쓰기 전에 약관 동의를 한 번 묻는다(/v51/agree.js). 5 에는 Agree 가 없어 그대로 지나간다.
   if(globalThis.Agree&&!await globalThis.Agree.gate(path,{method,body,silent}))throw Object.assign(fail(503),{code:'agreement_needed'});
   const init={method,credentials:'same-origin',headers:{accept:'application/json',...headers}};
@@ -85,9 +85,10 @@ async function http(path,{method='GET',body,retry=true,headers={},silent=false,k
    if(write||read)init.signal=AbortSignal.timeout(15000);
   }
   if(method!=='GET')playsHeld=null;
+  beforeSend?.(); // 약관 확인을 기다렸거나 다시 보내는 경우에도 전송 직전에 검사한다.
   try{res=method==='GET'?await patient(()=>fetch(path,init)):await fetch(path,init)}catch{throw fail(503)}finally{if(method!=='GET')playsHeld=null}
   // 4.1 과 같이: 접속 열쇠가 끝났으면 한 번만 새로 받아 다시 묻는다.
-  if(res.status===401&&retry&&path.startsWith('/api/')&&await refresh())return http(path,{method,body,retry:false,headers,silent,keepalive});
+  if(res.status===401&&retry&&path.startsWith('/api/')&&await refresh())return http(path,{method,body,retry:false,headers,silent,keepalive,beforeSend});
   const type=res.headers.get('content-type')||'';
   const data=type.includes('application/json')?await res.json().catch(()=>null):null;
   if(init.signal?.aborted)throw fail(503);
@@ -806,7 +807,14 @@ async function http(path,{method='GET',body,retry=true,headers={},silent=false,k
    // 문서를 떠날 때는 검사 모듈을 새로 받기 늦다. 미리 읽지 못하면 저장할 때 다시 읽고 검사한다.
    if(FIVE_ONE())void domainReady().catch(()=>{});
    // #2897: 공개 상태는 서버 값이 기준이다 — 4.1 에서 공개해 둔 트리가 v5 에서 '나만 보기'로 보이지 않게.
-   try{const state=await http('/api/trees/'+encodeURIComponent(t.id)+'/visibility');tree.open=state?.visibility==='public'}catch{}
+   try{
+    const state=await getTreeVisibility(t.id);
+    tree.open=state?.visibility==='public';
+    if(FIVE_ONE()&&['public','private'].includes(state?.visibility)){
+     tree.discover=state.discover;
+     tree.linked=state.activeShares.length>0
+    }
+   }catch{}
    // #2884 ①: 이 기기에 판 요약이 없으면 서버에 저장된 내 판(다른 기기에서 심은 것)을 붙인다.
    if(!tree.play){try{const rows=await plays({treeId:t.id,limit:1});if(rows[0])tree.play=playOf(rows[0])}catch{}}
    return withStats(tree,await shareFor(t.id))}}
@@ -883,25 +891,31 @@ async function http(path,{method='GET',body,retry=true,headers={},silent=false,k
   }
   return {trees:await Promise.all(out.map(t=>withStats(t,SHARE.test(t.key)?t.key:''))),shelf:{},follows};
  }
+ // 다른 창에서는 값이 달라졌는지만 본다. 계정이나 주소 정보는 남기지 않는다.
+ function shareStamp(treeKey){try{return globalThis.localStorage?.getItem('lt:share-close:'+treeKey)||''}catch{return ''}}
+ function markClose(treeKey){try{globalThis.localStorage?.setItem('lt:share-close:'+treeKey,Date.now()+':'+Math.random())}catch{}}
+ function shareGuard(treeKey){
+  const mark=shareStamp(treeKey);
+  return ()=>{if(shareStamp(treeKey)!==mark)throw fail(409)};
+ }
  async function open(p){
   // #2897: 공개·둘러보기 소개는 서버 값(4.1 과 같은 자리)에 저장한다.
   //  켜기 = 공개 + 공개 링크 + 둘러보기 소개. 끄기 = 나만 보기(비공개) + 둘러보기 소개 끄기.
+  const on=p.on===true,check=on&&shareGuard(p.treeKey);
   await ready();
   const tree=doc.trees.find(t=>t.id===p.treeKey);
   if(!tree)throw fail(404);
-  const id=encodeURIComponent(tree.id),on=p.on===true;
   if(!on){
-   await http(`/api/trees/${id}/discover`,{method:'PUT',body:{discover:false}});
-   await http(`/api/trees/${id}/visibility`,{method:'PUT',body:{visibility:'private'}});
+   const id=encodeURIComponent(tree.id),mark=()=>markClose(tree.id);
+   let result;
+   try{result=await http(`/api/trees/${id}/visibility`,{method:'PUT',body:{visibility:'private',closeLinks:true},beforeSend:mark})}
+   finally{mark();shares=null}
+   if(result?.treeId!==tree.id||result.visibility!=='private'||result.discover!==false||
+      !Number.isSafeInteger(result.closedLinks)||result.closedLinks<0)throw fail(503);
   }else{
-   await http(`/api/trees/${id}/visibility`,{method:'PUT',body:{visibility:'public'}});
-   const list=await http('/api/shares');
-   if(!(list?.shares||[]).some(s=>s.treeId===tree.id&&s.status==='active')){
-    const view='book';
-    const {preview}=await http('/api/shares/preview',{method:'POST',body:{treeId:tree.id,view}});
-    await http('/api/shares',{method:'POST',body:{treeId:tree.id,view,previewToken:preview.previewToken}});
-   }
-   await http(`/api/trees/${id}/discover`,{method:'PUT',body:{discover:true}});
+   check();
+   await shareTree(tree.id,undefined,{list:true});
+   check();
   }
   const all=extras();all.trees[tree.id]={...(all.trees[tree.id]||{}),open:on};setExtras(all);
   shares=null;   // 새 공개 주소가 생겼을 수 있다 — 다음에 다시 읽는다.
@@ -1417,43 +1431,78 @@ async function http(path,{method='GET',body,retry=true,headers={},silent=false,k
   const got=await http('/api/v5/share-state',{method:'PUT',body:{shareId:String(shareId??''),state:src,...(memo?{memo:true}:{})}});
   return got?.shareState??null;
  }
- // #3000 묶음 F: 공유 행 하나 — 4.1 공유 주소(shareId)를 그대로 쓴다. 공개 상태를 켜고, 살아 있는 메모 링크가 없을 때만 새로 만든다.
- // #3063: 영상만은 메모 주소를 다시 쓰지 않는다. 미리보기와 만들기에 mode 'video' 를 같이 싣고, 거절되면 메모 링크로 넘어가지 않는다.
- async function shareTree(treeKey,mode){
+ // #3213: 주인의 트리 하나에서 살아 있는 주소와 공개 상태를 함께 읽는다.
+ // 방식이 다르면 새로 만들되, 기존 주소를 바탕으로 한 요청은 그 주소가 살아 있을 때만 반영한다.
+ async function shareTree(treeKey,mode,{requirePublic=false,expectedId='',anchor='',list=false}={}){
+  const check=shareGuard(treeKey);
   await ready();
   const tree=doc.trees.find(t=>t.id===treeKey);
   if(!tree)throw fail(404);
-  const video=mode==='video',withMemo=mode==='withMemo';      // #3192: 메모를 담을 링크는 메모 없는 링크와 섞지 않는다
-  // #3135: 읽기만 하는 내 공유 목록에서 같은 방식의 살아 있는 링크를 먼저 찾는다(공개로 바꾸기 전에).
-  let shareId='',made=false;
-  try{
-   const rows=await listMyShares();
-   const hit=(Array.isArray(rows)?rows:[]).find(r=>r&&r.treeId===tree.id&&r.status==='active'&&(r.mode==='video')===video&&(r.withMemo===true)===withMemo);
-   if(hit&&SHARE.test(String(hit.id||'')))shareId=String(hit.id);
-  }catch{}
+  const video=mode==='video',withMemo=mode==='withMemo';
+  const before=await treeAccess(treeKey),rows=before.activeShares;
+  check();
+  const prior=anchor?rows.find(r=>r.id===anchor):rows[0];
+  if(anchor&&!prior||requirePublic&&before.visibility!=='public'&&!prior)throw fail(409);
+  const hit=list?prior:rows.find(r=>(!expectedId||r.id===expectedId)&&
+   (r.mode==='video')===video&&(r.withMemo===true)===withMemo);
+  let shareId=hit?.id||'';
+  if(expectedId&&expectedId!==shareId)throw fail(409);
+  const first=before.visibility==='private'&&!prior;
+  let made=false;
   if(!shareId){
    const view='book';
    const body={treeId:tree.id,view};
    if(video)body.mode='video';
-   const {preview}=await http('/api/shares/preview',{method:'POST',body});
+   const {preview}=await http('/api/shares/preview',{method:'POST',body,beforeSend:check});
    const order={treeId:tree.id,view,previewToken:String(preview?.previewToken||'')};
    if(video)order.mode='video';
-   const got=await http('/api/shares',{method:'POST',body:order});
+   if(prior)order.shareId=prior.id;
+   const got=await http('/api/shares',{method:'POST',body:order,beforeSend:check});
    shareId=String(got?.share?.id||'');
-   if(!shareId)throw fail(500);
-   made=true;
+   if(!SHARE.test(shareId))throw fail(500);
+   made=!video||got?.videoCreated===true;
   }
-  // #3135: 링크를 만든 뒤에 공개로 바꾼다 — 만들기가 실패하면 트리는 나만 보기 그대로다.
-  // 공개로 바꾸지 못했으면 방금 만든 링크도 거둔다. 화면이 모르는 링크를 남기지 않는다.
-  try{await http(`/api/trees/${encodeURIComponent(tree.id)}/visibility`,{method:'PUT',body:{visibility:'public'}})}
-  catch(e){if(made)try{await http('/api/shares/'+encodeURIComponent(shareId),{method:'DELETE',silent:true})}catch{}throw e}
+  // #2729: 예전 비공개+링크를 복사할 때는 공개 상태를 바꾸지 않는다.
+  const opening=first||list&&before.visibility==='private';
+  try{
+   if(opening){
+    if(before.discover)await setTreeDiscover(treeKey,false,undefined,check);
+    await setTreeVisibility(treeKey,'public',shareId,check);
+   }
+   if(list)await setTreeDiscover(treeKey,true,shareId,check);
+  }catch(e){
+   shares=null;
+   check();
+   // 쓰기가 실패했고, 다시 읽어도 이번 주소 하나만 있을 때에만 이전 상태로 돌린다.
+   if(opening){
+    const seen=await treeAccess(treeKey).catch(()=>null);
+    check();
+    if(list&&seen?.visibility==='public'&&seen.discover&&seen.activeShares.some(r=>r.id===shareId))return shareId;
+    if(seen?.activeShares.length===1&&seen.activeShares[0].id===shareId&&!seen.discover&&(made||prior)){
+     if(seen.visibility==='public')await setTreeVisibility(treeKey,'private',undefined,check).catch(()=>{});
+     if(made)await revokeShare(shareId).catch(()=>{});
+    }
+   }
+   throw e
+  }
+  // 쓰기가 끝난 뒤 조회만 실패한 것은 취소 사유가 아니다. 다른 창에서 이미 전달했을 수 있다.
   shares=null;
-  const all=extras();all.trees[tree.id]={...(all.trees[tree.id]||{}),open:true};setExtras(all);
+  const after=await treeAccess(treeKey);
+  check();
+  if(!after.activeShares.some(r=>r.id===shareId)||opening&&after.visibility!=='public'||
+     list&&!after.discover||first&&!list&&after.discover)throw fail(409);
   return shareId
+ }
+ // 서버의 대표 주소 순서: 최신순 목록에서 일반 주소, 메모를 담은 주소, 영상만 순서로 고른다.
+ function preferredShare(rows){
+  return (rows.find(r=>r.mode!=='video'&&!r.withMemo)||rows.find(r=>r.mode!=='video')||rows[0])?.id;
  }
  // #3034: 이미 있는 내 트리의 공유 번호만 읽는다(공유를 만들거나 공개로 바꾸지 않는다).
  async function shareOf(treeKey){
   if(typeof treeKey!=='string'||!treeKey)return '';
+  if(!FIVE_ONE()&&me&&(await ready()).trees.some(t=>t.id===treeKey)){
+   return preferredShare((await treeAccess(treeKey)).activeShares)||'';
+  }
   return (await shareFor(treeKey))||''
  }
  // #3034: 내 놀이 기록의 공개 범위 바꾸기(public·link·private). 도전 링크 확인에서 놀이 결과를 link 로 올릴 때 쓴다.
@@ -1470,6 +1519,7 @@ async function http(path,{method='GET',body,retry=true,headers={},silent=false,k
   let cursor='';
   for(let page=0;page<10;page++){
    const got=await http('/api/shares'+(cursor?'?cursor='+encodeURIComponent(cursor):''));
+   if(FIVE_ONE()&&!Array.isArray(got?.shares))throw fail(503);
    for(const row of Array.isArray(got?.shares)?got.shares:[])if(row)all.push(row);
    cursor=typeof got?.nextCursor==='string'?got.nextCursor:'';
    if(!cursor)break;
@@ -1481,14 +1531,32 @@ async function http(path,{method='GET',body,retry=true,headers={},silent=false,k
   await ready();
   return http('/api/trees/visibility',{silent:true});
  }
- async function getTreeVisibility(treeKey){
+ async function getTreeVisibility(treeKey,detailed=FIVE_ONE()){
   await ready();
-  return http('/api/trees/'+encodeURIComponent(String(treeKey||''))+'/visibility',{silent:true});
+  const state=await http('/api/trees/'+encodeURIComponent(String(treeKey||''))+'/visibility'+(detailed?'?active=1':''),{silent:true});
+  if(detailed&&(state?.treeId!==treeKey||!['private','public'].includes(state.visibility)||typeof state.discover!=='boolean'||
+     !Array.isArray(state.activeShares)||state.activeShares.some(r=>r?.treeId!==treeKey||r.status!=='active'||r.revokedAt||
+      typeof r.id!=='string'||!SHARE.test(r.id))))throw fail(503);
+  return state;
  }
- async function setTreeVisibility(treeKey,visibility){
+ async function treeAccess(treeKey){
+  const check=shareGuard(treeKey);
+  const {visibility,discover,activeShares}=await getTreeVisibility(treeKey,true);
+  check();
+  // 댓글·마음은 공개 목록의 주소만 쓴다. 달라졌으면 그 목록을 다음에 다시 받는다.
+  if(shares&&shares.get(treeKey)!==(visibility==='public'?preferredShare(activeShares):undefined))shares=null;
+  return {visibility,discover,activeShares};
+ }
+ // 이미 나눈 주소는 그대로 두고 둘러보기 목록에서만 넣고 뺀다.
+ async function setTreeDiscover(treeKey,discover,shareId,beforeSend){
+  await ready();
+  return http('/api/trees/'+encodeURIComponent(treeKey)+'/discover',{method:'PUT',body:{discover,shareId},beforeSend});
+ }
+ async function setTreeVisibility(treeKey,visibility,shareId,beforeSend){
   await ready();
   const vis=visibility==='public'?'public':'private';
-  await http('/api/trees/'+encodeURIComponent(String(treeKey||''))+'/visibility',{method:'PUT',body:{visibility:vis}});
+  await http('/api/trees/'+encodeURIComponent(String(treeKey||''))+'/visibility',{method:'PUT',body:{visibility:vis,shareId},beforeSend});
+  beforeSend?.();
   const all=extras();all.trees[treeKey]={...(all.trees[treeKey]||{}),open:vis==='public'};setExtras(all);
   shares=null;
   return vis;
@@ -1839,9 +1907,9 @@ async function http(path,{method='GET',body,retry=true,headers={},silent=false,k
  // 트리를 삭제하면 함께 바뀌는 것: 살아 있는 공유 링크 수 · 재생목록 수 · 따로 남는 이야기책 수(못 읽은 것은 null).
  async function treeTies(treeId){
   const t=await record(treeId);
-  const [open,books]=await Promise.all([http('/api/shares').catch(()=>null),http('/api/v5/story-books?treeId='+encodeURIComponent(treeId)).catch(()=>null)]);
+  const [open,books]=await Promise.all([treeAccess(treeId).catch(()=>null),http('/api/v5/story-books?treeId='+encodeURIComponent(treeId)).catch(()=>null)]);
   return {moments:t.moments.length,paths:(t.paths||[]).length,
-   shares:open?(open.shares||[]).filter(s=>s.treeId===treeId&&s.status==='active').length:null,books:books?(books.books||[]).filter(b=>!b.treeId||b.treeId===treeId).length:null}
+   shares:open?.activeShares.length??null,books:books?(books.books||[]).filter(b=>!b.treeId||b.treeId===treeId).length:null}
  }
  // 서버에 있는 5 전용 값에 아직 못 보낸 칸을 얹은 것. 서버를 읽지 못하면 오류를 올린다(기기 값으로 얼버무리지 않는다).
  async function extrasNow(treeId){
@@ -1857,7 +1925,7 @@ async function http(path,{method='GET',body,retry=true,headers={},silent=false,k
   return out
  }
  return Object.freeze({call,probe,patient,momentStats,treeMoments,agreement,agree,tasteNow,changeTaste,shelfOrder,saveShelfOrder,back,mode:()=>mode,subject:()=>doc?.subject||'',record,editRecord,removeRecord,trashList,trashAction,sweepTrash,treeTies,extrasNow,cachedExtras,trouble:()=>trouble,notifySanction,readTreeExtras,saveTreeExtras,importLocalExtras,readExtras,saveExtras,saveExtrasStrict,
-  savePlayFull,playCounts,countPlay,room,roomPeek,shareState,saveShareState,shareTree,shareOf,savePlayVisibility,revokeShare,listMyShares,treeVisibilityAll,getTreeVisibility,setTreeVisibility,
+  savePlayFull,playCounts,countPlay,room,roomPeek,shareState,saveShareState,shareStamp,shareTree,shareOf,savePlayVisibility,revokeShare,listMyShares,treeVisibilityAll,getTreeVisibility,treeAccess,setTreeVisibility,setTreeDiscover,
 discoverList,discoverRead,discoverCreate,discoverUpdate,discoverRemove,discoverReact,handleInfo,setHandle,
   discoveries,discovery,saveDiscovery,removeDiscovery,reactDiscovery,discoveryCountries,
   cups,cup,saveCup,removeCup,playCup,countryConsent,saveCountryConsent,matchPrefs,saveMatchPrefs,kin,learnFaces:learn,face:handle=>faces.get(String(handle||'').toLowerCase())||'',

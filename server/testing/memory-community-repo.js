@@ -385,7 +385,7 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
    const picked=new Map();
    // #1356 '이 트리만': 주어진 공유가 속한 (계정, 트리) 한 쌍만 남긴다. 없는 공유면 아무것도 남기지 않는다.
    const picks=treeShareIds??(treeShareId===null?null:[treeShareId]);
-   const target=picks&&new Set((this.shares||[]).filter(r=>r.productId===productId&&picks.includes(r.shareId)).map(r=>key(r.subjectId,r.treeId)));
+   const target=picks&&new Set((this.shares||[]).filter(r=>r.productId===productId&&r.status==='active'&&picks.includes(r.shareId)).map(r=>key(r.subjectId,r.treeId)));
    for(const row of (this.shares||[])){
     if(row.productId!==productId||row.status!=='active')continue;
     if(target&&!target.has(key(row.subjectId,row.treeId)))continue;

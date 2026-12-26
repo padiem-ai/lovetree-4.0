@@ -425,8 +425,13 @@ test('#3000 묶음 F 화면: 감정의 길 축하(네 단계) · 축하 모양 �
     assert.equal(await dev.p.evaluate(() => document.getElementById('treeOpen').textContent), '나만 보기', width + ': 나만 보기로 바꿨다');
     const secretGuest = await fGuest(browser, server.origin, width, url);
     await secretGuest.p.waitForFunction(() => document.getElementById('shareDead').open, null, { timeout: 20000 });
-    const secretState = await secretGuest.p.evaluate((sid) => account.shareState(sid).then((v) => 'seen:' + (v && v.form), (e) => String(e.message)), sid);
-    assert.ok(['403', '404'].includes(secretState), width + ': 비공개 공유 상태는 게스트에게 안 보인다 ' + secretState);
+    const secretState = await secretGuest.p.evaluate(async (sid) => {
+      const res = await fetch('/api/v5/share-state?shareId=' + encodeURIComponent(sid), { credentials: 'same-origin', headers: { accept: 'application/json' } });
+      const data = await res.json().catch(() => null);
+      return { status: res.status, shareState: data?.shareState ?? null, tree: data?.tree ?? null };
+    }, sid);
+    assert.equal(secretState.status, 410, width + ': 나만 보기로 닫힌 주소의 공유 상태');
+    assert.deepEqual([secretState.shareState, secretState.tree], [null, null], width + ': 응답에 공유 상태와 트리가 없다');
     const dead = await secretGuest.p.evaluate(() => ({ title: document.querySelector('#shareDead b').textContent, path: location.pathname, h: document.getElementById('shareDeadGo').getBoundingClientRect().height }));
     assert.equal(dead.title, '이 공유는 취소됐어요', width + ': 비공개 공유 안내');
     assert.equal(dead.path, '/v5/', width + ': 안내와 함께 홈으로');

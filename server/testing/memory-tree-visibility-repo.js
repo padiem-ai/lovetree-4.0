@@ -3,20 +3,25 @@ export function createMemoryTreeVisibilityRepo() {
   const publicKeys = new Map();
   let version = 0;
   const key = (productId, subjectId, treeId) => [productId, subjectId, treeId].join('\0');
+  function publication({ productId, subjectId, treeId }) {
+    const current = publicKeys.get(key(productId, subjectId, treeId));
+    return current ? { visibility: 'public', version: current } : { visibility: 'private' };
+  }
   return {
     async get({ productId, subjectId, treeId }) {
       return publicKeys.has(key(productId, subjectId, treeId)) ? { visibility: 'public', updatedAt: null } : { visibility: 'private', updatedAt: null };
     },
-    async getForModeration({ productId, subjectId, treeId }) {
-      const current = publicKeys.get(key(productId, subjectId, treeId));
-      return current ? { visibility: 'public', version: current } : { visibility: 'private' };
-    },
+    // 공유 저장소는 마지막 검사와 반영 사이에 다른 쓰기가 끼지 않도록 동기 판정을 쓴다.
+    publication,
+    async getForModeration(input) { return publication(input); },
     async publicTreeIds({ productId, subjectId, treeIds }) {
       return new Set(treeIds.filter(treeId => publicKeys.has(key(productId, subjectId, treeId))));
     },
-    async set({ productId, subjectId, treeId, visibility }) {
+    async set({ productId, subjectId, treeId, visibility }, stage = write => write()) {
       const k = key(productId, subjectId, treeId);
-      if (visibility === 'public') publicKeys.set(k, ++version); else publicKeys.delete(k);
+      stage(() => {
+        if (visibility === 'public') publicKeys.set(k, ++version); else publicKeys.delete(k);
+      });
       return visibility;
     },
     // 시험·집계용 읽기(#655 2차). 공개 행이 있는 트리만 돌려준다.

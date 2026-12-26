@@ -189,6 +189,31 @@ test('#3115 트리 메뉴에서 정리를 열고, 하나씩 삭제와 같은 말
   await p.locator('#toast button').click(); await until(p, () => location.pathname.endsWith('/tree') && TreePage.tree?.key === 'tidyTreeA'); assert.deepEqual((await seenIn(p)).slice(0, 3), [A2, B2, ['tidy-a3', 'tidyTreeC']]); assert.deepEqual(await bin(server), []); assert.deepEqual(dev.errors, []);
 });
 
+test('#3213 공개 표시가 붙은 목록에서 더보기를 열기 전의 스크롤 알림은 새 메뉴를 닫지 않는다', opts, async (t) => {
+  const { dev } = await start(t);
+  const { p } = dev;
+  await p.setViewportSize({ width: 360, height: 844 });
+  await dev.go('/v51/space');
+  await p.locator('#plots .plot .spVis').first().waitFor();
+  // 위치 변경과 메뉴 열기를 한 프레임에 처리하면 앞선 스크롤 알림은 메뉴가 열린 뒤에 도착한다.
+  const stayed = await p.evaluate(async () => {
+    const space = document.getElementById('space');
+    const before = space.scrollTop;
+    const scrolled = new Promise((resolve) => space.addEventListener('scroll', resolve, { once: true }));
+    space.scrollTop = before ? 0 : 12;
+    const at = space.scrollTop;
+    if (at === before) return false;
+    document.getElementById('spMore').click();
+    await scrolled;
+    return space.scrollTop === at && !document.getElementById('spMenu').hidden;
+  });
+  assert.equal(stayed, true);
+  assert.equal(await p.locator('#spTidy').isVisible(), true);
+  await p.locator('#space').evaluate((e) => { e.scrollTop = e.scrollTop ? 0 : 12; });
+  await p.locator('#spMenu').waitFor({ state: 'hidden' });
+  assert.deepEqual(dev.errors, []);
+});
+
 test('#3115 정리 화면: 360·390·768·1366, 밝고 어두운 화면에서 누름 칸 44px · 넘침 0 · Tab', opts, async (t) => {
   const { dev } = await start(t), { p } = dev;
   const look = async (tag, within = '#tdBox') => {
@@ -253,7 +278,7 @@ test('#3222 공유 창 안내: 나만 보기에만 있고, 공개한 트리 · �
     await dev.go('/' + base + '/tree?t=' + encodeURIComponent(key));
     await treeReady(p);
     await installStubs(p);
-    const url = '**/api/trees/*/visibility';
+    const url = '**/api/trees/*/visibility*';
     // 답을 기다리는 동안과 못 읽었을 때는 말하지 않는다.
     let release; const gate = new Promise((r) => { release = r; });
     const slow = async (route) => { await gate; await route.fallback(); };
@@ -312,19 +337,24 @@ test('#3222 [공개]는 공개와 소개를 함께 켜고, 가운데서 실패�
   const toast = (text) => p.waitForFunction((want) => document.getElementById('toast').textContent === want, text, { timeout: 10000 });
   const first = await start('한 번에 공개');
   await p.locator('#treeOpen').click();
+  await p.locator('#treeRanges [data-range="public"]').click();
   await toast('둘러보기에 보여요');
   assert.deepEqual(await openState(p, first), ['public', true], '둘 다 켠다');
   assert.equal(await p.locator('#treeOpen').textContent(), '모두에게 공개');
   const cases = [
-    ['PUT', /\/visibility$/, false], ['GET', /\/api\/shares$/, false], ['POST', /\/api\/shares$/, false],
+    ['PUT', /\/visibility$/, false], ['GET', /\/visibility$/, false], ['POST', /\/api\/shares$/, false],
     ['PUT', /\/discover$/, false], ['PUT', /\/visibility$/, true], ['PUT', /\/discover$/, true]
   ];
   for (const [method, path, lostAnswer] of cases) {
     const name = method + ' ' + path.source + (lostAnswer ? ' 답만 잃음' : ' 실패');
     const key = await start(name);
     let hits = 0;
+    let reads = 0;
+    const writes = [];
     const once = async (route) => {
       const req = route.request();
+      if (req.method() === 'GET' && /\/visibility$/.test(new URL(req.url()).pathname)) reads += 1;
+      if (req.method() !== 'GET') writes.push(req.method());
       if (req.method() !== method || !path.test(new URL(req.url()).pathname) || hits) return route.fallback();
       hits += 1;
       if (lostAnswer) await route.fetch();
@@ -332,10 +362,15 @@ test('#3222 [공개]는 공개와 소개를 함께 켜고, 가운데서 실패�
     };
     await p.route('**/api/**', once);
     await p.locator('#treeOpen').click();
+    await p.locator('#treeRanges [data-range="public"]').click();
     // 소개까지 켜졌는데 마지막 답만 잃은 것은 다 된 것이다. 그 밖에는 나만 보기로 돌아가고 다시 하라고 한다.
     const whole = lostAnswer && /discover/.test(path.source);
     await toast(whole ? '둘러보기에 보여요' : '다시 시도해 주세요');
     assert.equal(hits, 1, name);
+    if (method === 'GET') {
+      assert.equal(reads, 2, '처음에 못 읽으면 화면에 보여 줄 상태만 다시 읽는다');
+      assert.deepEqual(writes, [], '확인하지 못한 상태에서 공개하지 않는다');
+    }
     assert.deepEqual(await openState(p, key), whole ? ['public', true] : ['private', false], name + ': 서버');
     assert.deepEqual(await p.evaluate(() => [document.getElementById('treeOpen').textContent, document.getElementById('treeOpen').getAttribute('aria-pressed')]), whole ? ['모두에게 공개', 'true'] : ['나만 보기', 'false'], name + ': 화면');
     await p.unroute('**/api/**', once);
