@@ -28,7 +28,7 @@ test('#3213 11판 새 화면 파일은 순간 화면을 처음 열 때 받고, �
   assert.deepEqual(got, [], '대문에서는 받지 않는다');
   let broken = true; await a.ctx.route('**/v51/reel12.css', (r) => (broken ? r.abort() : r.fallback()));
   await p.evaluate(() => LT.go('/reel')); await p.locator('#rlDone button').waitFor({ timeout: 10000 });
-  assert.equal(await p.locator('#rlDone p').getAttribute('role'), 'status'); broken = false;
+  assert.equal(await p.locator('#rlDone p').getAttribute('role'), 'status'); assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('#rlCard :is(a,button)')].filter((n) => n.getClientRects().length && getComputedStyle(n).visibility === 'visible').map((n) => n.id || n.textContent)), ['rlGrid', '다시 시도'], '모양을 받기 전에는 돌아가기와 다시 시도만 보인다'); broken = false;
   await p.locator('#rlDone button').click(); await p.waitForFunction(() => !!Reel.now && getComputedStyle(document.getElementById('rlStage')).visibility === 'visible', null, { timeout: 15000 });
   assert.deepEqual([...new Set(got)].sort(), [...REEL_FILES].sort()); assert.deepEqual(a.errors, []);
 });

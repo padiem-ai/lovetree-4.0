@@ -1,6 +1,6 @@
 /* 러브트리 5.1 — 러비 한 사람 · 사람 화면. 확정 디자인 v7.12 의 pan5.css · pan3.css · people.css 값 그대로다(#3213 28 · 29). 보이지 않는 누름 칸(44px)만 더했다. 맨 뒤에 부른다. 순간 화면의 모양은 reel12.css 다 */
 /* ---------- 순간 화면 ---------- 모양은 화면을 처음 열 때 받는 reel12.css 에 있다. 그 전에는 빈 단추가 보이지 않게만 한다 */
-#reel:not(.kit) :is(#rlTools,#rlStage,#rlFoot,#rlActs,#rlSteps){visibility:hidden}
+#reel:not(.kit) :is(#rlTools,#rlStage,#rlFoot,#rlActs,#rlSteps){visibility:hidden}#reel #rlTop .to41{display:none}
 /* ---------- 러비 한 사람 ---------- */
 #loveePage{padding:0 max(26px,3vw) 28px;scrollbar-gutter:stable}
 .lvBanner{height:clamp(130px,25vh,230px);margin-top:12px;border-radius:24px;overflow:hidden;background:radial-gradient(ellipse at 30% 20%,var(--glow,transparent),transparent 60%),var(--card)}.lvBanner img{display:block;width:100%;height:100%;object-fit:cover;object-position:50% 34%}
