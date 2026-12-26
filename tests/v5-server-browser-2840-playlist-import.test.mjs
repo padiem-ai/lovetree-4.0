@@ -696,17 +696,18 @@ for (const width of [390, 1366]) {
     await p.route('**/api/youtube/search**', async r => { await held; await r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items: [{ videoId: vid(52), title: '늦은 답', channelTitle: '', durationSeconds: 60 }] }) }).catch(() => {}); });
     await p.route('**/api/youtube/scene-candidates**', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ fanScenes: [], chapters: [] }) }));
     const shown = () => p.evaluate(() => ({ find: !document.getElementById('findAddPanel').hidden, list: document.getElementById('playlistImport').open, dialogs: document.querySelectorAll('dialog[open]').length }));
+    const tapFind = async () => { if (await p.locator('#findAdd').isVisible()) await p.locator('#findAdd').click(); else await p.evaluate(() => FindAdd.open('')); };      // 62-2: 넓은 화면에는 찾아서 담기 단추가 없다
     await s.openComposer();
     // 찾는 중에 재생목록 주소를 붙이면 찾기 칸은 닫히고, 늦게 온 답도 다시 열지 않는다.
-    await p.locator('#findAdd').click(); await p.locator('#findAddQ').fill('노래'); await p.locator('#findAddGo').click();
+    await tapFind(); await p.locator('#findAddQ').fill('노래'); await p.locator('#findAddGo').click();
     assert.deepEqual(await shown(), { find: true, list: false, dialogs: 0 });
     await s.paste(plUrl(LIST)); await p.waitForFunction(() => PlaylistImport.state().view === 'preview');
     release(); await p.waitForTimeout(200);
     assert.deepEqual(await shown(), { find: false, list: true, dialogs: 1 });
-    assert.equal(await p.locator('#findAdd').getAttribute('aria-expanded'), 'false');
+    if (await p.locator('#findAdd').isVisible()) assert.equal(await p.locator('#findAdd').getAttribute('aria-expanded'), 'false');
     await p.keyboard.press('Escape'); await p.waitForFunction(() => !document.getElementById('playlistImport').open);
     // 영상과 목록이 함께 든 주소: 고르는 창 하나만 뜨고, [이 영상만]이면 목록을 부르지 않고 어느 창도 남지 않는다.
-    await p.locator('#findAdd').click(); assert.deepEqual(await shown(), { find: true, list: false, dialogs: 0 });
+    await tapFind(); assert.deepEqual(await shown(), { find: true, list: false, dialogs: 0 });
     const calls = s.playlistCalls.length;
     await s.paste('https://www.youtube.com/watch?v=' + VIDEO + '&list=' + LIST);
     await p.waitForFunction(() => PlaylistImport.state().view === 'choice'); await p.waitForTimeout(150);
