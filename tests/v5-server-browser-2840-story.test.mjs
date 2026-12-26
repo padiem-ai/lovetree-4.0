@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { createServer, request as httpRequest } from 'node:http';
-import { onRequest } from '../functions/index.js';
+import { onRequest, rootVersionScript, DEFAULT_EDITION } from '../functions/index.js';
 import { startV5Server, SITE, ROOT, REQUIRE, page, device, LANGS5, langPage, saveTree, launchV5BrowserWithYouTubeFake, bookmarkFile, bringAudit, bringId, bringPage, span, serverTrees } from './helpers/v5-server-2840.mjs';
 import { audit } from './helpers/v5-aihub-3184.mjs';
 
@@ -966,9 +966,9 @@ test('#3115 판 기억: 고른 적 없으면 4.1·4.1/5/5.1 각각 고르면 기
   const env = { ASSETS: { fetch: async () => new Response(rawV41, { status: 200, headers: { 'content-type': 'text/html' } }) } };
   const rootHtml = await (await onRequest({ request: new Request(server.origin + '/?lang=ko'), next: () => new Response('next'), env })).text();
   assert.match(rootHtml, /<head><base href="\/v41\/"><script>.*lt72\.ver/, '루트 문서에 기준 주소와 판 기억 스크립트가 들어간다');
-  const rootRoute = (ctx, hits) => ctx.route((url) => url.origin === server.origin && url.pathname === '/', async (route) => {
+  const rootRoute = (ctx, hits, edition = DEFAULT_EDITION) => ctx.route((url) => url.origin === server.origin && url.pathname === '/', async (route) => {
     hits.push(route.request().url());
-    await route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: rootHtml });
+    await route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: rootHtml.replace(rootVersionScript(), () => rootVersionScript(edition)) });
   });
   // 시험 서버는 소스 public/ 만 제공하므로 빌드가 만드는 /v41/home.html 조각은 빈 껍데기로 답한다(4.1 셸 부팅과 판 고르기만 본다).
   const homeStub = '<!doctype html><html lang="ko"><head><meta charset="utf-8"></head><body><main id="orbit" class="home-stage"></main></body></html>';
@@ -1005,9 +1005,18 @@ test('#3115 판 기억: 고른 적 없으면 4.1·4.1/5/5.1 각각 고르면 기
     await Promise.all([p.waitForURL((u) => u.pathname.startsWith(path), { timeout: 20000 }), link.click()]);
   };
 
-  // 1) 고른 적 없음: 첫 주소 '/'는 5.1 을 연다(#3115). 고른 것으로 기억하지는 않고, 한국어가 아니면 4.1 그대로다.
+  // 1) 고른 적 없음: 기본 판이 51 이면 첫 주소 '/'는 5.1 을 연다(#3115). 고른 것으로 기억하지는 않고, 한국어가 아니면 4.1 그대로다. 기본 판이 41 이면(되돌리기) 4.1 그대로다.
+  const old = await newPage();
+  await rootRoute(old.ctx, old.hits, '41');
+  await old.p.goto(server.origin + '/?lang=ko', { waitUntil: 'load' });
+  await ready41(old.p);
+  await old.p.waitForTimeout(400);
+  assert.deepEqual(old.docs, ['/?lang=ko'], '기본 판 41: 다른 판으로 넘기지 않는다');
+  assert.equal(await old.p.evaluate(() => localStorage.getItem('lt72.ver')), null, '기본 판 41: 저장값이 없다');
+  assert.deepEqual(cleanErrors(old), [], '기본 판 41 오류 0 ' + JSON.stringify(old.bad));
+  await old.ctx.close();
   const a = await newPage();
-  await rootRoute(a.ctx, a.hits);
+  await rootRoute(a.ctx, a.hits, '51');
   await a.p.goto(server.origin + '/?lang=ko', { waitUntil: 'load' });
   await a.p.waitForURL((u) => u.pathname === '/v51/', { timeout: 15000 });
   await ready51(a.p);

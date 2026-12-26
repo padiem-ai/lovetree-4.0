@@ -5,6 +5,17 @@ const follow=(was,now,ticks)=>{
  return out
 };
 export async function memoPut(key,text){
- const t=TreePage.tree,m=TreePage.find(key);if(!t||!m||text===(m.memo||''))return;
- await Memo.put(t,m,text,text?follow(m.memo,text,m.ticks):[]);if(TreePage.tree===t)TreePage.repaint()
+ const t=TreePage.tree,m=TreePage.find(key);if(!t||!m||text===(m.memo||''))return true;
+ const ok=await Memo.put(t,m,text,text?follow(m.memo,text,m.ticks):[]);if(ok&&TreePage.tree===t)TreePage.repaint();
+ return ok
+}
+// #3281: 넓은 화면 보기를 다시 짓거나 떠날 때 풀어야 하는 것(듣기 · 확인)을 한곳에 모은다. 파일마다 다른 방식을 만들지 않는다.
+export function tied(){
+ const offs=[];
+ return {
+  on(target,type,fn,opt){target.addEventListener(type,fn,opt);offs.push(()=>target.removeEventListener(type,fn,opt))},
+  query(query,fn){const m=matchMedia(query);m.addEventListener('change',fn);offs.push(()=>m.removeEventListener('change',fn))},
+  every(ms,fn){const id=setInterval(fn,ms);offs.push(()=>clearInterval(id));return id},
+  drop(){for(const off of offs.splice(0))off()}
+ };
 }

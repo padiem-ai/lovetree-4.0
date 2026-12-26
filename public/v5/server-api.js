@@ -895,11 +895,11 @@ async function http(path,{method='GET',body,retry=true,headers={},silent=false}=
   return true;
  }
  function enter(){
-  // 4.x 로그인으로 보낸다. 돌아올 자리는 이 탭에만 적어 둔다(로그인 주소의 next 는 /v5/ 만 받는다).
+  // 4.x 로그인으로 보낸다. 돌아올 자리는 이 탭에만 적어 둔다(로그인 주소의 next 에는 그 판의 첫 화면만 싣는다).
   // #3063 M0: 5.1 미리 보기(/v51/)에서 들어와도 돌아올 자리를 적어 둔다(back 이 /v51/ 도 받는다).
   try{const here=location.pathname+location.search;if(here.startsWith('/v5/')||here.startsWith('/v51/'))sessionStorage.setItem(NEXT_KEY,here)}catch{}
   const lang=loginLang();
-  location.assign('/auth/login?next='+encodeURIComponent('/v5/')+(lang?'&lang='+lang:''));
+  location.assign('/auth/login?next='+encodeURIComponent(location.pathname.startsWith('/v51')?'/v51/':'/v5/')+(lang?'&lang='+lang:''));
   return new Promise(()=>{});
  }
  async function leave(){

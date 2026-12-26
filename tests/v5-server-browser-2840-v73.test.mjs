@@ -91,9 +91,29 @@ async function centerOf(p, sel, nth = 0) {
   assert.ok(r && r.w > 0 && r.h > 0, '누를 곳을 찾음 ' + sel + '#' + nth);
   return r;
 }
+// 움직이는 것의 자리는 정한 시간만 기다려 재지 않는다: 이어진 아홉 장 동안 자리가 바뀌지 않을 때까지 본다. 끝내 멈추지 않으면 떨어진다.
+// 영상 벽(center)은 고른 카드가 판의 가운데에 온 것까지 본다. 벽은 멈춘 뒤에도 천천히 돌므로 한 장에 1px 미만은 멈춘 것으로 친다.
+async function still(p, sel, label, { nth = 0, center = false, timeout = 15000 } = {}) {
+  await p.evaluate(() => { window.__still = null; });
+  await until(p, ({ sel, nth, center }) => {
+    const root = document.getElementById('treeShape').querySelector('.limeBox').shadowRoot, el = root.querySelectorAll(sel)[nth], area = root.querySelector('.canvas');
+    if (!el) return false;
+    const b = el.getBoundingClientRect(), was = window.__still, now = [b.left, b.top, b.width, b.height];
+    let near = true;
+    if (center) {
+      const c = area.getBoundingClientRect(), y = area.classList.contains('tight') ? 0.6 : 0.5;
+      near = Math.hypot(b.left + b.width / 2 - c.left - c.width / 2, b.top + b.height / 2 - c.top - c.height * y) < Math.max(40, Math.min(c.width, c.height) * 0.08);
+    }
+    const same = near && !!was && now.every((v, i) => Math.abs(v - was.at[i]) < 1);
+    window.__still = { at: now, n: same ? was.n + 1 : 0 };
+    return window.__still.n >= 9;
+  }, { sel, nth, center }, label + ': 자리가 멈춤', timeout);
+}
+const wallRest = (p, label) => still(p, '.node.selected .media', label, { center: true });
+const wallStill = (p, label) => still(p, '.node.selected .media', label);
 async function clickTree(p, sel, nth = 0) {
   await p.evaluate(() => document.getElementById('treeShape').scrollIntoView({ block: 'center' }));
-  await p.waitForTimeout(100);
+  await still(p, sel, '누르기 전 ' + sel, { nth });
   const r = await centerOf(p, sel, nth);
   await p.mouse.click(r.x, r.y);
   return r;
@@ -188,6 +208,8 @@ test('#3063 v7.3 5.1 기억조각상: 넘기기는 틀지 않고 눌러야 재�
     await dev.p.waitForTimeout(450);
     s = await treeInfo(dev.p);
     assert.equal(s.playing, false, width + ': 세로 순간으로 넘겨도 틀지 않는다');
+    await still(dev.p, '.scene.active .film', width + ' 세로 액자');
+    await still(dev.p, '.scene.active .note', width + ' 이름표');
     const film = await centerOf(dev.p, '.scene.active .film');
     assert.ok(film.h > film.w, width + ': 세로 영상은 액자가 세로로 길다 ' + Math.round(film.w) + 'x' + Math.round(film.h));
     const fit = await rootEval(dev.p, (root) => {
@@ -267,7 +289,7 @@ test('#3063 v7.3 5.1 영상 벽: 저절로 재생(소리 없이·하나)·⚙ �
     await dev.p.locator('#seeBig').click();
     await until(dev.p, () => document.getElementById('treePage').classList.contains('held'), null, width + ' 벽 전체', 5000);
     await until(dev.p, () => TreePage.playing && (window.__yt?.players || []).some((x) => !x.destroyed), null, width + ' 벽 자동재생', 8000);
-    await dev.p.waitForTimeout(350);
+    await wallRest(dev.p, width + ' 벽 자동재생');
     s = await treeInfo(dev.p);
     assert.equal(s.players, 1, width + ': 전체 보기 자동 재생기는 하나');
     assert.deepEqual(s.muted, [1], width + ': 소리 없이 시작한다');
@@ -308,7 +330,7 @@ test('#3063 v7.3 5.1 영상 벽: 저절로 재생(소리 없이·하나)·⚙ �
     assert.equal(s.playing, false, width + ': 카드로 넘기면 틀지 않는다');
     await clickTree(dev.p, '.node.selected .media');
     await until(dev.p, () => TreePage.playing && (window.__yt?.players || []).some((x) => !x.destroyed), null, width + ' 벽 카드 클릭 재생', 8000);
-    await dev.p.waitForTimeout(300);
+    await wallRest(dev.p, width + ' 벽 카드 클릭 재생');
     s = await treeInfo(dev.p);
     assert.equal(s.playing, true, width + ': 카드를 누르면 그 순간이 튼다');
     assert.equal(s.players, 1, width + ': 카드를 바꿔도 재생기는 하나');
@@ -398,25 +420,26 @@ test('#3063 v7.3 5.1 영상 벽: 설정 판·⚙·안내 친구가 재생기와 
       await p.waitForTimeout(300);
     };
     // 작은 보기: 닫힘·열림에서 ⚙·안내 친구·설정 판이 고른 카드(재생기 자리)와 겹치지 않는다.
+    await wallStill(p, label + ' small-closed');
     let x = await readInfo('small-closed');
     assert.deepEqual([x.box === null, x.openSel, x.palPlayer], [true, 0, 0], label + ' 작은 닫힘: ⚙·안내 친구 겹침 0');
     assert.ok(x.pal, label + ' 작은 닫힘: 안내 친구가 보인다');
-    await clickGear(); await p.waitForTimeout(220);
+    await clickGear(); await wallStill(p, label + ' small-open');
     x = await readInfo('small-open');
     assert.deepEqual([x.openSel, x.palPlayer, x.boxSel, x.boxOpenOver, x.boxInside], [0, 0, 0, 0, true], label + ' 작은 열림: 설정 판·⚙·안내 친구 겹침 0');
     assert.ok(x.box, label + ' 작은 열림: 설정 판이 보인다');
     labelsOk(x, label + ' 작은 열림');
-    await clickGear(); await p.waitForTimeout(180);
+    await clickGear(); await wallStill(p, label + ' small-reclosed');
     x = await readInfo('small-reclosed');
     assert.deepEqual([x.box === null, x.openSel, x.palPlayer], [true, 0, 0], label + ' 작은 닫힘 다시: 겹침 0');
     // 세로 영상 + 작은 보기
     const vertKey = await p.evaluate(() => TreePage.tree.moments[2].momentKey);
     await p.evaluate((k) => TreePage.show(k), vertKey);
     await until(p, () => TreePage.at === 2, null, label + ' 세로 순간', 4000);
-    await p.waitForTimeout(700);
+    await wallRest(p, label + ' 세로 순간');
     x = await readInfo('small-vert-closed');
     assert.deepEqual([x.openSel, x.palPlayer], [0, 0], label + ' 세로 작은 닫힘: 겹침 0');
-    await clickGear(); await p.waitForTimeout(220);
+    await clickGear(); await wallStill(p, label + ' small-vert-open');
     x = await readInfo('small-vert-open');
     assert.deepEqual([x.openSel, x.boxSel, x.boxOpenOver, x.boxInside], [0, 0, 0, true], label + ' 세로 작은 열림: 겹침 0');
     await clickGear(); await p.waitForTimeout(180);
@@ -424,11 +447,11 @@ test('#3063 v7.3 5.1 영상 벽: 설정 판·⚙·안내 친구가 재생기와 
     await p.locator('#seeBig').click();
     await until(p, () => document.getElementById('treePage').classList.contains('held'), null, label + ' 전체 보기', 5000);
     await until(p, () => TreePage.playing && (window.__yt?.players || []).some((y) => !y.destroyed), null, label + ' 세로 자동재생', 8000);
-    await p.waitForTimeout(450);
+    await wallRest(p, label + ' 세로 자동재생');
     x = await readInfo('full-vert-closed');
     assert.ok(x.shownPlayer && x.players === 1 && x.playing, label + ' 세로 전체 닫힘: 재생기 하나 재생 중');
     assert.deepEqual([x.openPlayer, x.palPlayer, x.box === null], [0, 0, true], label + ' 세로 전체 닫힘: ⚙·안내 친구 재생기 겹침 0');
-    await clickGear(); await p.waitForTimeout(280);
+    await clickGear(); await wallStill(p, label + ' full-vert-open');
     x = await readInfo('full-vert-open');
     assert.ok(x.box && x.boxInside && x.boxOpenOver === 0, label + ' 세로 전체 열림: 설정 판이 캔버스 안, ⚙와 겹침 0');
     labelsOk(x, label + ' 전체 열림');
@@ -444,7 +467,7 @@ test('#3063 v7.3 5.1 영상 벽: 설정 판·⚙·안내 친구가 재생기와 
     assert.equal(x.openPlayer, 0, label + ' 세로 전체 열림: ⚙와 재생기 겹침 0');
     assert.equal(x.palPlayer, 0, label + ' 세로 전체 열림: 안내 친구와 재생기 겹침 0');
     const stopped = x.time;
-    await clickGear(); await p.waitForTimeout(240);
+    await clickGear(); await wallStill(p, label + ' full-vert-reclosed');
     x = await readInfo('full-vert-reclosed');
     assert.ok(x.box === null && x.shownPlayer && x.players === 1 && x.openPlayer === 0 && x.palPlayer === 0, label + ' 세로 전체 닫힘: 재생기 자리와 겹침 0');
     if (fellBack) {
@@ -457,13 +480,13 @@ test('#3063 v7.3 5.1 영상 벽: 설정 판·⚙·안내 친구가 재생기와 
     const firstKey = await p.evaluate(() => TreePage.tree.moments[0].momentKey);
     await p.evaluate((k) => TreePage.show(k), firstKey);
     await until(p, () => TreePage.at === 0, null, label + ' 첫 순간', 4000);
-    await p.waitForTimeout(350);
+    await wallRest(p, label + ' 첫 순간');
     await clickTree(p, '.node.selected .media');
     await until(p, () => TreePage.playing && (window.__yt?.players || []).some((y) => !y.destroyed), null, label + ' 가로 클릭 재생', 8000);
-    await p.waitForTimeout(350);
+    await wallRest(p, label + ' 가로 클릭 재생');
     x = await readInfo('full-flat-closed');
     assert.deepEqual([x.openPlayer, x.palPlayer, x.shownPlayer, x.players], [0, 0, true, 1], label + ' 가로 전체 닫힘: 재생기와 겹침 0');
-    await clickGear(); await p.waitForTimeout(260);
+    await clickGear(); await wallStill(p, label + ' full-flat-open');
     x = await readInfo('full-flat-open');
     assert.ok(x.box && x.boxInside && x.boxOpenOver === 0, label + ' 가로 전체 열림: 설정 판이 캔버스 안');
     if (x.tuning) {
@@ -471,7 +494,7 @@ test('#3063 v7.3 5.1 영상 벽: 설정 판·⚙·안내 친구가 재생기와 
     } else {
       assert.ok(x.shownPlayer && x.boxPlayer === 0 && x.openPlayer === 0 && x.playing, label + ' 가로 전체 열림: 재생기와 겹침 0');
     }
-    await clickGear(); await p.waitForTimeout(220);
+    await clickGear(); await wallStill(p, label + ' full-flat-reclosed');
     x = await readInfo('full-flat-reclosed');
     assert.ok(x.box === null && x.shownPlayer && x.openPlayer === 0 && x.palPlayer === 0 && x.players === 1, label + ' 가로 전체 닫힘: 재생기 하나와 겹침 0');
     assert.deepEqual(errors, [], label + ': 영상 벽 겹침 시험 오류 0');
@@ -542,7 +565,7 @@ test('#3063 v7.3 5.1 영상 벽: 순간 1개·30개·200개와 못 보는 영상
   assert.deepEqual(placed, { sel: '150', count: 89 }, '200개: 150번째 카드가 고른 자리에 있다');
   await clickTree(dev.p, '.node.selected .media');
   await until(dev.p, () => TreePage.playing && (window.__yt?.players || []).some((x) => !x.destroyed), null, '200개 클릭 재생', 8000);
-  await dev.p.waitForTimeout(300);
+  await wallRest(dev.p, '200개 클릭 재생');
   s = await treeInfo(dev.p);
   assert.deepEqual([s.at, s.players, s.muted, s.playing], [150, 1, [1], true], '200개: 150번째 세로 순간을 눌러 재생');
   const media = await centerOf(dev.p, '.node.selected .media');
