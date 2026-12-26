@@ -555,7 +555,8 @@ test('#44 메모와 댓글을 저장하면 기존 상태 영역에서 한 번만
       await p.route(route, reject);
       try {
         await field.press('Enter');
-        await p.locator('#toast:visible').filter({ hasText: '다시 시도' }).waitFor({ timeout: 5000 });
+        const hint = String(route).includes('comments') ? '저장됐는지 확인하지 못했어요' : '다시 시도';
+        await p.locator('#toast:visible').filter({ hasText: hint }).waitFor({ timeout: 5000 });
         await p.waitForTimeout(150);
         assert.deepEqual(await p.evaluate(() => window.savedNotices), []);
       } finally {

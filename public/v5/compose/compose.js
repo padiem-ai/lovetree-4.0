@@ -49,7 +49,8 @@ const Composer=(()=>{
  const held=()=>({visit,target,base,name:$('person').value.trim()}),here=to=>on&&to.visit===visit;
  const sameTree=(a,b)=>a.target.key===b.target.key&&(!!a.target.key||a.name===b.name);
  // 앞의 담기가 끝난 다음에 담는다: 방금 만든 새 트리와 이름이 같으면 그 트리에 이어진다.
- const putLater=(to,m)=>{const job=puts.then(()=>Store.put({...to.target,name:to.name},[m]));puts=job.then(()=>{},()=>{});return job};
+ const pressKey=()=>'v5-'+(crypto.randomUUID?.()||newKey());
+ const putLater=(to,m,stamp)=>{const job=puts.then(()=>Store.put({...to.target,name:to.name,clientKey:stamp||''},[m]));puts=job.then(()=>{},()=>{});return job};
  // #3075: 담기 창의 재생·멈춤 단추(유튜브 재생기 대신). 재생기가 없거나 막힌 영상이면 숨긴다.
  function updateComposePlay(){
    const b=document.getElementById('composePlay');if(!b)return;
@@ -258,8 +259,10 @@ const Composer=(()=>{
        stack[n]=m
      }else{
        // 담기는 됐는데 목록을 읽다 끊겼을 수 있다: 같은 순간을 두 번 담지 않는다.
-       const was=tried&&sameTree(tried.to,to)?tried.m:null,lost=was&&was.id===m.id&&was.hit===m.hit&&!!was.whole===!!m.whole?was:null;
-       m={...m,momentKey:lost?.momentKey||newKey()};
+       const slip=x=>[x.id,x.start,x.hit,x.end,!!x.whole,x.note||'',x.memo||'',x.shape||''].join('\u0001');
+       const was=tried&&sameTree(tried.to,to)?tried:null,lost=was&&slip(was.m)===slip(m)?was:null;
+       const stamp=lost?.stamp||pressKey();
+       m={...m,momentKey:lost?.m.momentKey||newKey()};
        if(give){const f=give;give=null;f(m);LT.leave();return false}
        if(!copy){
          if(Store.nick){
@@ -267,7 +270,7 @@ const Composer=(()=>{
            if(lost)await Store.load();
            const had=lost&&Store.trees.find(t=>t.moments.some(x=>x.momentKey===m.momentKey));
            if(had){key=had.key;await account.change(had.key,m.momentKey,{note:m.note,memo:m.memo,shape:m.shape}).then(Store.load)}
-           else{if(Cap51)tried={m,to};key=await putLater(to,m)}
+           else{tried={m,to,stamp};key=await putLater(to,m,stamp)}
            if(to.visit!==visit)return false;
            target={key};tried=null
          }
@@ -281,8 +284,9 @@ const Composer=(()=>{
      // 닫았거나 다시 연 뒤에 실패한 것은 새 창에 적지 않고 알림으로 말한다.
      if(!here(to)){LT.toast(T(String(err.message)==='401'?'pleaseLogInAgain':'pleaseTryAgain'));return false}
      // #3063: 5.1 은 담지 못한 자리에 사실과 [다시 시도] 를 남긴다. 고른 느낌과 쓰던 글은 그대로다.
-     if(Cap51){Cap51.fail(T(String(err.message)==='401'?'pleaseLogInAgain':'capFail'),again&&(()=>retry(again,to)));return false}
-     if(String(err.message)==='401')LT.toast(T('pleaseLogInAgain'));else LT.toast(T('pleaseTryAgain'));
+     const unsure=String(err.message)==='503';
+     if(Cap51){Cap51.fail(T(String(err.message)==='401'?'pleaseLogInAgain':unsure?'saveUnsure':'capFail'),again&&(()=>retry(again,to)));return false}
+     if(String(err.message)==='401')LT.toast(T('pleaseLogInAgain'));else LT.toast(T(unsure?'saveUnsure':'pleaseTryAgain'));
      return false
    }finally{if(to.visit===visit)saving=false}
  }

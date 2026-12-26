@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { startV5Server, SITE, VIDEO, REQUIRE } from './helpers/v5-server-2840.mjs';
 import { skip, launchBrowser } from './helpers/v5-server-2840-browser.mjs';
 import { clean51 } from './helpers/v5-server-2840-tree.mjs';
+import { settleRects } from './helpers/v5-steady-2840.mjs';
 
 const SHAPES = ['하트', '별', '물방울', '멋짐', '귀여움', ''];
 const make = (n, prefix) => Array.from({ length: n }, (_, i) => ({
@@ -133,7 +134,7 @@ test('#3213 감정길과 축하 화면: 컴퓨터 화면은 확정 디자인대�
   await t.test('전체 보기의 위 줄: 오른쪽에 [꾸미기] · [모양 바꾸기] · [✕], 그 아래 게이지. 날짜 목록과 축하는 같은 날수를 말한다', async () => {
     const d = await device(browser, server.origin, { width: 1366, reducedMotion: 'reduce' }), { p } = d, first = Date.now() - 40 * 864e5;
     const key = await d.save('위 줄', make(31, 'toprow').map((m, i) => ({ ...m, at: i < 30 ? first + i * 19 / 29 * 864e5 : Date.now() }))); await d.open(key); const small = await p.locator('#gaugeText').textContent();
-    const big = async (p) => { await p.locator('#seeBig').click(); await p.waitForFunction(() => document.getElementById('treePage').classList.contains('bigStage') && !!document.querySelector('.roadName')); await p.waitForTimeout(300); };
+    const big = async (p) => { await p.locator('#seeBig').click(); await p.waitForFunction(() => document.getElementById('treePage').classList.contains('bigStage') && !!document.querySelector('.roadName')); await settleRects(p, ['#seeTop', '#seeTop > *', '#treeName', '#seeGauge', '#treeMine', '#treeShape'], { label: '전체 보기 위 줄 자리' }); };
     const row = (p) => p.evaluate(() => { const r = (e) => e.getBoundingClientRect(), on = [...document.querySelectorAll('#seeTop>*,#treeMine,#treeName')].filter((e) => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden'), line = on.filter((e) => e.matches('.line')).map(r), g = r(document.getElementById('seeGauge')), n = r(document.getElementById('treeName')); return { ids: on.map((e) => e.id), tall: line.map((b) => Math.round(b.height)), flat: new Set(line.map((b) => Math.round(b.top))).size, end: innerWidth - line.at(-1).right <= 14, tight: line.slice(1).every((b, i) => b.left - line[i].right >= 3 && b.left - line[i].right <= 12), name: n.right <= line[0].left, gauge: g.height > 0 && g.top >= line[0].bottom && g.width > innerWidth * .9 }; });
     for (const [w, h] of [[1366, 900], [768, 1024]]) {
       await p.setViewportSize({ width: w, height: h }); if (w !== 1366) await d.open(key); await big(p);

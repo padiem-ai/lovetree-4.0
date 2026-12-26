@@ -212,7 +212,8 @@
 | `lt72.noticeRead`, `lt41.replySeen` | 읽은 공지와 본 답글의 번호 |
 | `lt5.lemon` | 고른 캐릭터 |
 | `lt51.left` | 로그아웃한 때(다른 탭에 알리려고) |
-| `lovetree.v41.login-subject`, `lovetree.v41.workspace-cache:…` | 4.1 이 두는 값. 5.1 은 로그아웃할 때 삭제 |
+| `lovetree.v41.login-subject`, `lovetree.v41.workspace-cache:…` | 4.1 이 두는 값. 로그아웃할 때 삭제 |
+| `lt41.myArtists`, `lt41.momentArtist`, `lt41.quickAddTarget`, `lt41.quickAddTreeId` | 4.1 의 관심 아티스트, 마지막으로 고른 아티스트, 쉬운 추가의 늘 열릴 트리. 로그아웃하면 삭제 |
 
 화면 설정과 안내
 | 이름 | 뜻 |

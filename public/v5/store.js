@@ -12,8 +12,8 @@ const Store=(()=>{
    catch{serverPlays=[]}
    return serverPlays
  }
- // 5.1: 기기에 두는 값의 주인(mark). 규칙은 /v51/keep.js 에 있다. 5 는 그대로다.
- const OWNED=/^\/v51(?:\/|$)/.test(location.pathname||''),keep=()=>import('/v51/keep.js');
+ // 기기에 두는 값의 주인(mark). 5 와 5.1 이 한 규칙(/v51/keep.js)을 쓴다.
+ const OWNED=/^\/v51?(?:\/|$)/.test(location.pathname||''),keep=()=>import('/v51/keep.js');
  let mark='';
  const goodDraft=v=>!!v&&Array.isArray(v.moments)&&v.moments.length>0&&v.moments.every(m=>m&&validId(m.id)&&validId(m.momentKey));
  const held=()=>{const v=readJson('drafts',[]);return Array.isArray(v)?v.filter(x=>x&&x.id&&x.owner&&goodDraft(x)):[]};
@@ -43,7 +43,7 @@ const Store=(()=>{
    await load()
  }
  async function leave(){await account.leave();if(mark)(await keep()).forget(kit);me=null;mark='';trees=[];serverPlays=[]}
- // 5.1 의 [나가기]. 머무르면 false
+ // [나가기]. 머무르면 false
  let going=null;
  const out=()=>going??=(async()=>{if(mark&&!await(await keep()).out(kit))return false;await Store.leave();return true})().finally(()=>{going=null});
  async function lemon(characterId){await account.lemon(characterId);await load()}
@@ -143,13 +143,14 @@ const Store=(()=>{
    return name
  }
  // 순간을 트리에 더한다. 번호가 없으면 이름이 같은 내 트리에, 그것도 없으면 새 트리에. 트리 번호를 돌려준다.
- async function put({key,name,fresh,skin},moments){
+ async function put({key,name,fresh,skin,clientKey},moments){
    const same=key||(!fresh&&basic(name||NAME)?.key);
-   const done=same?await account.add(same,moments):await account.save({name:name||(fresh?freeName():NAME),skin,moments});
+   const stamp=typeof clientKey==='string'?clientKey:'';
+   const done=same?await account.add(same,moments,stamp):await account.save({name:name||(fresh?freeName():NAME),skin,moments,...(stamp?{clientKey:stamp}:{})});
    await load();return done.key
  }
  // 초안을 심는다. 방금 담은 순간이 at 이다.
- // replant(5.1): 열 때 · 동의한 직후 · 연결이 돌아왔을 때 저절로 다시 심기
+ // replant: 열 때 · 동의한 직후 · 연결이 돌아왔을 때 저절로 다시 심기
  let planting=null;
  const replant=()=>planting??=(async()=>own().length?(await keep()).replant(kit):null)().catch(()=>null).finally(()=>{planting=null});
  async function plantDraft(){

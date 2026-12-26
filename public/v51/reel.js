@@ -182,7 +182,7 @@ const Reel=(()=>{
          const got=await account.comment(x.t.key,x.m.momentKey,text,parent.id);
          rows.push({...(got&&typeof got==='object'?got:{}),id:got?.id||'',parentId:parent.id,deleted:false,who:got?.who||Store.nick,text:got?.text||text,mine:true,edited:false,canEdit:true,canDelete:true,canRestore:false,createdAt:got?.createdAt||'',authorHandle:got?.authorHandle||'',authorLabel:got?.authorLabel||'',aiTester:got?.aiTester===true,isOwner:got?.isOwner===true,shareId:x.t.key,momentId:x.m.momentKey});
          draw();
-       }catch(err0){submit.disabled=false;if(!['member_write_restricted','account_suspended'].includes(String(err0?.code||''))){noteOf(box,T('pleaseTryAgain'));LT.toast(T('pleaseTryAgain'))}}
+       }catch(err0){submit.disabled=false;if(!['member_write_restricted','account_suspended'].includes(String(err0?.code||''))){const said=T(String(err0?.message)==='503'?'saveUnsure':'pleaseTryAgain');noteOf(box,said);LT.toast(said)}}
      };
      slot.append(box);li.after(slot);li.querySelector('.talkReplyOpen')?.setAttribute('aria-expanded','true');inp.focus();
    };
@@ -257,7 +257,7 @@ const Reel=(()=>{
        if(input.value.trim()===text)input.value='';
        rows.push({...(got&&typeof got==='object'?got:{}),id:got?.id||'',parentId:'',deleted:false,who:got?.who||Store.nick,text:got?.text||text,mine:true,edited:false,canEdit:true,canDelete:true,canRestore:false,createdAt:got?.createdAt||'',authorHandle:got?.authorHandle||'',authorLabel:got?.authorLabel||'',aiTester:got?.aiTester===true,isOwner:got?.isOwner===true,shareId:x.t.key,momentId:x.m.momentKey});
        draw();
-     }catch(err){if(!['member_write_restricted','account_suspended'].includes(String(err?.code||'')))LT.toast(T('pleaseTryAgain'))}
+     }catch(err){if(!['member_write_restricted','account_suspended'].includes(String(err?.code||'')))LT.toast(T(String(err?.message)==='503'?'saveUnsure':'pleaseTryAgain'))}
    };
    const loadComments=async()=>{
      ul.querySelectorAll('.reelTalkFail').forEach(x=>x.remove());
@@ -277,18 +277,22 @@ const Reel=(()=>{
  }
  const spotTree=(t,moments)=>({...t,moments,draft:false,mine:false});
  const fresh=m=>({...m,momentKey:newKey(),memo:''});
+ let plantSlip=null;
  // 담기: 순간 하나 / 트리째 → 새 트리 / 내 트리. 담으면 뿌리를 내리며 심어진다.
  // 남의 공개 트리면 4.1 방문 화면과 같은 저장 길(visit save)로 담는다 — 트리째는 tree/save, 순간 하나는 moments/<id>/save.
  function plant(t,moments,into,whole=false){
    const foreign=!t.mine&&!t.shelf&&!t.draft;
+   const sig=[t.key,into?.key||'',whole?'1':'0',moments.map(m=>m.momentKey).join(',')].join('\u0001');
+   if(!foreign&&(!plantSlip||plantSlip.sig!==sig))plantSlip={sig,rows:moments.map(fresh),stamp:'v5-'+(crypto.randomUUID?.()||newKey())};
    const work=async()=>{
      let key;
      if(foreign){
        const opt=moments.length===1&&!whole?{momentKey:moments[0].momentKey}:{};
        if(into)opt.into=into.key;
        key=(await account.take(t.key,opt)).key
-     }else if(into)key=(await account.add(into.key,moments.map(fresh))).key;
-     else key=(await account.save({name:t.name,kind:'basic',moments:moments.map(fresh)})).key;
+     }else if(into)key=(await account.add(into.key,plantSlip.rows,plantSlip.stamp)).key;
+     else key=(await account.save({name:t.name,kind:'basic',moments:plantSlip.rows,clientKey:plantSlip.stamp})).key;
+     plantSlip=null;
      await Store.load();return key
    };
    shut();film.pause();Planting.start(into?spotTree(into,[...into.moments,...moments]):spotTree({...t,characterId:Store.me?.characterId||t.characterId},moments),work,$('rlSlot'))

@@ -9,6 +9,7 @@ import { createServer, request as httpRequest } from 'node:http';
 import { onRequest, rootVersionScript, DEFAULT_EDITION } from '../functions/index.js';
 import { startV5Server, SITE, ROOT, REQUIRE, page, device, LANGS5, langPage, saveTree, launchV5BrowserWithYouTubeFake, bookmarkFile, bringAudit, bringId, bringPage, span, serverTrees } from './helpers/v5-server-2840.mjs';
 import { audit } from './helpers/v5-aihub-3184.mjs';
+import { settle, settleRects } from './helpers/v5-steady-2840.mjs';
 
 let chromium, skip = false;
 try {
@@ -193,7 +194,7 @@ test('#3063 Mㅁ 5.1 AI에게 묻기: 흘러나옴·멈춤·끊김·다시 묻�
   await p.locator('#askInput').focus();
   await p.locator('#askInput').fill('휴대폰 설명해 줘');
   await p.setViewportSize({ width: 390, height: 430 });
-  await p.waitForTimeout(250);
+  await settleRects(p, ['#askBox', '#askInput', '#askSend'], { label: '390×430 묻기 창 자리' });
   const kb = await p.evaluate(() => {
     const r = document.getElementById('askInput').getBoundingClientRect(), s = document.getElementById('askSend').getBoundingClientRect(), b = document.getElementById('askBox').getBoundingClientRect();
     return { top: r.top, bottom: r.bottom, send: s.bottom, boxTop: b.top, boxBottom: b.bottom, inner: innerHeight, over: document.getElementById('askBox').scrollWidth - document.getElementById('askBox').clientWidth };
@@ -224,7 +225,12 @@ test('#3063 Mㅁ 5.1 AI에게 묻기: 흘러나옴·멈춤·끊김·다시 묻�
     await six.p.waitForFunction(() => document.querySelectorAll('#askLog .akTurn.assistant .akText').length === 1 && document.querySelectorAll('#askLog .akDots').length === 0, null, { timeout: 8000 });
     for (const width of [1366, 390]) {
       await six.p.setViewportSize({ width, height: width === 390 ? 844 : 900 });
-      await six.p.waitForTimeout(150);
+      await settle(six.p, () => {
+        const b = document.getElementById('askBox'), l = document.getElementById('askLog'), f = document.getElementById('askForm'); if (!b || !l || !f) return null;
+        const out = []; for (const e of [b, l, f]) { const q = e.getBoundingClientRect(); out.push(q.left, q.top, q.width, q.height); }
+        out.push(b.scrollWidth - b.clientWidth, document.documentElement.scrollWidth - document.documentElement.clientWidth);
+        return out;
+      }, null, { label: lang + ' ' + width + ' 묻기 창 자리' });
       const over = await six.p.evaluate(() => {
         const b = document.getElementById('askBox'), br = b.getBoundingClientRect(), out = [];
         for (const el of b.querySelectorAll('*')) { const r = el.getBoundingClientRect(); if (r.width && (r.right > br.right + 1 || r.left < br.left - 1)) out.push((el.className || el.tagName) + ''); }
