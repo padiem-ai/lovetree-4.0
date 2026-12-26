@@ -170,7 +170,11 @@ test('#3135 엮은 책은 같은 번호라도 원본 트리별로 가리고, 복
   await assert.rejects(open(), closed);
   await toggle(other.id, false);
   await hideTree(true);
+  // #3135 한 바퀴: 여러 트리로 엮은 책은 가린 트리의 쪽만 빠지고 나머지 트리의 쪽은 열린다.
+  assert.deepEqual((await open('bob')).book.moments, book.moments.slice(0, 1));
+  await toggle(other.id, true);
   await assert.rejects(open('bob'), closed);
+  await toggle(other.id, false);
   assert.equal((await storyService.open({ bookId: BOOK_ID })).book.title, '이야기책');
   await hideTree(false);
   await toggle(tree.id, false);

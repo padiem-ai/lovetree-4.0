@@ -8,6 +8,7 @@ import { startV5Server, ROOT, SITE, VIDEO, REQUIRE, page, nick, device, LANGS5, 
 import { validateState } from '../public/v41/domain.mjs';
 import { installFakeYouTube } from './helpers/tree-2237.mjs';
 import { chromium, skip, launchBrowser } from './helpers/v5-server-2840-browser.mjs';
+import { settleRects } from './helpers/v5-steady-2840.mjs';
 
 // ================= #3063 M4b: 러브트리 5.1(/v51/) 보드 · 달력 · 길 =================
 // 트리 화면 시험 파일은 시간이 한도에 가까워, 시간이 남는 이 파일에 둔다. 도구 · 저장 · 되돌리기 · 끌어 바꾸기(휴대폰 꾹 눌러 끌기) · 비공개 · 여섯 말 · 44px 를 본다.
@@ -493,7 +494,7 @@ test('#3063 v51 배치 1: 768×1024 사람 화면의 글 칸과 담기·소리·
   await p.setViewportSize({ width: 768, height: 1024 });
   await dev.go('/v51/p/karina');
   await p.waitForFunction(() => !document.getElementById('personPage').hidden && document.querySelectorAll('#pnRail .pnCard').length > 0 && document.getElementById('pnCollect').hasAttribute('aria-pressed'), null, { timeout: 20000 });
-  await p.waitForTimeout(250);
+  await settleRects(p, ['#pnNow', '#pnLine', '#pnKeep', '#pnSound', '#pnTree'], { label: '768 사람 화면 자리' });
   const got = await p.evaluate(() => {
     const box = (sel) => { const e = document.querySelector(sel), r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height, right: r.right, bottom: r.bottom }; };
     const ids = ['pnNow', 'pnLine', 'pnKeep', 'pnSound', 'pnTree'];
@@ -932,7 +933,7 @@ test('#3063 v51 배치 14: 전체 지도 카드의 제목이 잘리지 않는다
     for (const [w, h] of [[360, 640], [390, 844], [768, 1024]]) for (const kind of ['ring', 'bundle', 'story']) {
       await laySize(p, w, h);
       await p.locator('.mapKinds [data-kind=' + kind + ']').click();
-      await p.waitForTimeout(150);
+      await settleRects(p, ['.dc'], { label: lang + ' ' + w + ' ' + kind + ' 지도 카드 자리' });
       assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('.dc .wd b')].filter((b) => innerWidth <= 760 && b.getClientRects().length && b.getBoundingClientRect().left < innerWidth && b.scrollHeight > b.clientHeight + 2).map((b) => b.textContent + ' ' + b.scrollHeight + '>' + b.clientHeight)), [], lang + ' ' + w + ' ' + kind);
     }
     assert.deepEqual(dev.errors, []);

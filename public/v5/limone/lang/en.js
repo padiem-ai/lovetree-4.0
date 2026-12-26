@@ -119,6 +119,7 @@ globalThis.LANG={
  "plant":"Plant",
  "enter":"Enter",
  "pleaseTryAgain":"Please try again",
+ "saveUnsure":"Couldn't confirm the save. You can send the same thing again.",
  "countryChanged":"Country changed",
  "cantOpenYourSpace":"Can't open your space",
  "remi":"Remi",

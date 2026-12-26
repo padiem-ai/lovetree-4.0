@@ -9,6 +9,7 @@ import { startV5Server, ROOT, SITE, VIDEO, REQUIRE, page, nick, device, LANGS5, 
 import { validateState } from '../public/v41/domain.mjs';
 import { chromium, skip, launchBrowser } from './helpers/v5-server-2840-browser.mjs';
 import { tapTalk } from './helpers/v5-server-2840-tree.mjs';
+import { settleRects } from './helpers/v5-steady-2840.mjs';
 
 test('#3000 언어 잇기: 4.1 에서 고른 언어(lt41.lang)를 v5 가 따르고, v5 에서 고르면 4.1 저장값도 바뀌며, 4.1 링크는 ?lang 을 단다', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
   const server = await startV5Server({ root: SITE });
@@ -604,7 +605,8 @@ test('#3060 A-2·A-3 놀이 메뉴 열두 놀이·여섯 분류·한 판(1366 �
     }
     // 누름 칸: ＋ 44px, 걸림·겹침·넘침 0
     await p.evaluate(() => { document.getElementById('door').shadowRoot.getElementById('friends').scrollIntoView({ block: 'start', behavior: 'instant' }); });
-    await p.waitForTimeout(400);
+    await p.evaluate(() => document.fonts.ready);
+    await settleRects(p, ['#friends', '#choices'], { root: '#door', label: width + ' 놀이 메뉴 자리' });
     const audit = await p.evaluate(auditHitOwners, {});
     const plusRows = audit.rows.filter((x) => /내 영상으로 만들기/.test(x.name));
     assert.ok(plusRows.length >= (width === 390 ? 4 : 12), tag + ': ＋ 누름 칸 검사 줄 ' + plusRows.length);
@@ -798,7 +800,8 @@ test('#790 번역 묶음 여섯 말 × 360·390·1366: 놀이 메뉴·놀이 카
     await p.waitForFunction(() => { const b = document.getElementById('loadFail'); return !!b && b.hidden === false && document.documentElement.classList.contains('up'); }, null, { timeout: 20000 });
     for (const width of WIDTHS) {
       await p.setViewportSize({ width, height: width === 1366 ? 900 : 844 });
-      await p.waitForTimeout(120);
+      await p.evaluate(() => document.fonts.ready);
+      await settleRects(p, ['.loadFailCard', '#loadFail h1', '#loadFail p', '#loadFailRetry', '#loadFailLogin'], { label: code + ' ' + width + ' 불러오기 실패 자리' });
       const f = await p.evaluate(() => {
         const box = document.getElementById('loadFail'), card = box.querySelector('.loadFailCard');
         const one = (el) => { const r2 = el.getBoundingClientRect(); return { text: (el.textContent || '').trim(), clip: el.scrollWidth - el.clientWidth, left: r2.left, right: r2.right }; };
@@ -845,7 +848,8 @@ test('#3073 v5 로그인 주소의 lang=·돌아온 뒤 같은 언어·언어 �
   for (const width of [1366, 390, 360]) {
     const tag = width + '';
     await p.setViewportSize({ width, height: width === 1366 ? 900 : 844 });
-    await p.waitForTimeout(250);
+    await p.evaluate(() => document.fonts.ready);
+    await settleRects(p, ['#homeTop', '#homeTop [data-lang-go]', '#homeTop .langName'], { label: width + ' 언어 단추 자리' });
     const head = await p.evaluate(() => {
       const b = document.querySelector('#homeTop [data-lang-go]');
       const r = b.getBoundingClientRect();
