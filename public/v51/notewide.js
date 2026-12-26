@@ -178,7 +178,7 @@ const NoteWide=(()=>{
   const at=lineAt(pad.ta.selectionStart),i=pad.ticks.findIndex(x=>x.at===at);if(i>=0)pad.ticks.splice(i,1);else{pad.ticks.push({at,t:Math.floor(TreePage.time)});pad.ticks.sort((a,b)=>a.at-b.at)}drawPad();queue()
  }
  function paintOpen(){const t=pad.tree,b=pad.open;b.hidden=!(t.key&&t.mine&&!t.mix&&ServerApi.mode()==='server');b.replaceChildren(el('span',t.memoOpen?'unseen':'',T('onlyMe')),el('span',t.memoOpen?'':'unseen',T('public')));b.setAttribute('aria-pressed',String(!!t.memoOpen));b.ariaLabel=LT.list(T('note'),T(t.memoOpen?'public':'onlyMe'))}
- function openPad(key){
+ function openPad0(key){
   const t=TreePage.tree,x=t&&TreePage.find(key);if(!x||pad||!on()||!canWrite()||!TreePage.can().edit)return;
   const node=el('section','memoPad'),top=el('header','padHead'),body=el('div','padBody'),foot=el('footer','padFoot'),gut=el('div','padGutter'),open=button('padOpen','',()=>toggleOpen(t)),count=el('small','padCount'),ta=el('textarea'),mirror=el('div','padMirror'),side=el('div'),tick=button('padTick','',tickLine),said=el('small','padSaved');
   node.id='memoPad';node.ariaLabel=T('note');said.setAttribute('role','status');ta.maxLength=MOST;ta.value=x.memo||'';
@@ -193,12 +193,28 @@ const NoteWide=(()=>{
  }
  // 저장이 된 뒤에 종이를 닫는다. 못 남겼으면 종이와 글을 그대로 두고 알린다. 화면을 떠날 때(leaving)는 먼저 거두고, 못 남긴 글은 들고 있는다
  const fold=()=>{pad=null;$('seeTree').classList.remove('memoOn');page.classList.remove('padOn')};
- async function closePad(leaving=false){
+ async function closePad0(leaving=false){
   if(!pad)return;const p=pad;if(leaving){fold();p.node.remove()}else if(p.closing)return;p.closing=true;
   let ok=true;do ok=await savePad(p);while(ok&&dirty(p));p.closing=false;
   if(!ok&&(leaving||!hold(p)))kept.set(idOf(p),{text:p.text,ticks:p.ticks});
   if(leaving||pad!==p||!ok&&hold(p))return;fold();p.node.remove();
   if(TreePage.tree===p.tree){TreePage.repaint();if(big.isConnected&&!big.hidden)big.focus({preventScroll:true})}
+ }
+ // 57-2: 그림책의 재생 자리(사진 자리)가 메모장에 덮이면 재생기를 멈추고, 저장하거나 닫으면 그 순간 그 위치의 사진 자리로 돌아와 이어 튼다. 초점은 연필로.
+ const curBook=()=>{const l=$('treeShape').lime,el=l&&l.el;return el&&el.padCover?el:null};
+ function openPad(key){
+  const book=curBook();if(book)book.padCover();
+  openPad0(key);
+  if(!pad&&book)book.padRestore();
+ }
+ async function closePad(leaving=false){
+  const book=curBook(),was=!!book?.bookPad;
+  await closePad0(leaving);
+  if(was&&!leaving&&book?.bookPad){
+   book.padRestore();
+   const pen=book.querySelector('[data-pen]');if(pen)pen.focus({preventScroll:true});
+   else if(big.isConnected&&!big.hidden)big.focus({preventScroll:true});
+  }
  }
  addEventListener('resize',()=>drawPad());
 

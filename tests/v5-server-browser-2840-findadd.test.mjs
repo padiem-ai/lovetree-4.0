@@ -94,8 +94,11 @@ async function openComposer(p, via = 'menu') {
   if (via === 'menu') await p.locator('#menu [data-do=add]').click();
   else await p.evaluate(() => Composer.open());
   await p.locator('#composer').waitFor({ state: 'visible', timeout: 10000 });
-  await p.locator('#findAdd').waitFor({ state: 'visible', timeout: 10000 });
+  await p.waitForFunction(() => !document.getElementById('composer').hidden && !!document.getElementById('findAdd'), null, { timeout: 10000 });
 }
+// 62-2 (확정 디자인 v7.12): 넓은 화면의 담기 창에는 찾아서 담기 단추가 없다(디자인의 네 단추만). 찾기 판은 FindAdd.open() 으로 연다. 휴대폰은 전처럼 단추를 누른다.
+const tapFind = async (p) => { if (await p.locator('#findAdd').isVisible()) await p.locator('#findAdd').click(); else await p.evaluate(() => FindAdd.open('')); await p.locator('#findAddPanel').waitFor({ state: 'visible' }); };
+const findHint = async (p) => { if (await p.locator('#findAdd').isVisible()) { await p.locator('#findAdd').click(); } else { await p.evaluate(() => FindAdd.open('')); } };
 const seedTree = (p, title) => p.evaluate(async (title) => {
   await account.save({ name: title, skin: 'mind', moments: [{ momentKey: 'seedKey0001', id: 'seedVid0001', start: 0, hit: 0, end: 5, whole: false, out: false, note: '먼저 담은 순간', memo: '', shape: '', vertical: false, videoTitle: '먼저 영상' }] });
   await Store.load();
@@ -116,11 +119,11 @@ test('#3115 5.1 찾아서 담기: 360·390·768·1366에서 찾기·고르기·�
     // 담을 트리는 위의 이름 칸에서 고른다: 이름을 쓰면 있는 트리가 나온다
     assert.ok(await p.locator('#treeNames option').evaluateAll((list, name) => list.some((o) => o.value === name), treeName), width + ': 이름 칸에 내 트리가 나온다');
     await p.locator('#person').fill(treeName);
-    await p.locator('#findAdd').waitFor({ state: 'visible' });
-    assert.equal(await p.locator('#findAdd').innerText(), '찾아서 담기', width + ': 담기 창에 [찾아서 담기]');
+    // 62-2: 넓은 화면에는 찾아서 담기 단추가 없고 디자인의 네 단추만 있다. 휴대폰에는 있다.
+    if (width > 760) assert.deepEqual(await p.locator('#findRow > *').evaluateAll((l) => l.map((e) => e.innerText.trim())), ['유튜브에서 찾기', '틱톡에서 찾기', '북마크 가져오기', '유튜브 재생목록 가져오기'], width + ': 담기 창의 네 단추');
+    else assert.equal(await p.locator('#findAdd').innerText(), '찾아서 담기', width + ': 담기 창에 [찾아서 담기]');
     await audit(p, width + ' 담기 처음');
-    await p.locator('#findAdd').click();
-    await p.locator('#findAddPanel').waitFor({ state: 'visible' });
+    await tapFind(p);
     assert.equal(await p.evaluate(() => document.activeElement?.id), 'findAddQ', width + ': 열면 검색 칸에 초점');
     const query = '무대찾기' + width;
     await p.locator('#findAddQ').fill(query);
@@ -223,8 +226,7 @@ test('#3115 5.1 찾아서 담기: 없음·실패·횟수 끝남은 서로 다른
     await p.setViewportSize({ width, height });
     await dev.go('/v51/'); await ready(p); await p.evaluate(() => document.getElementById('brandHint')?.remove());
     await openComposer(p);
-    await p.locator('#findAdd').click();
-    await p.locator('#findAddPanel').waitFor({ state: 'visible' });
+    await tapFind(p);
     // 없음
     state.mode = 'empty';
     await p.locator('#findAddQ').fill('없는말' + width);
@@ -276,7 +278,7 @@ test('#3115 5.1 찾아서 담기: 없음·실패·횟수 끝남은 서로 다른
     state.mode = 'ok';
     state.delay = (q) => (q === '느린말' + width ? 600 : 40);
     state.items = (q) => (q === '느린말' + width ? [{ ...ITEM_A, title: '느린 결과' }] : [{ ...ITEM_B, title: '빠른 결과' }]);
-    await p.locator('#findAdd').click();
+    await tapFind(p);
     await p.locator('#findAddQ').fill('느린말' + width);
     await p.locator('#findAddQ').press('Enter');
     await p.locator('#findAddQ').fill('빠른말' + width);
@@ -290,13 +292,13 @@ test('#3115 5.1 찾아서 담기: 없음·실패·횟수 끝남은 서로 다른
     assert.equal(await storageHas(p, '빠른말' + width), false, width + ': 빠른 검색 말도 주소·기기에 남지 않는다');
     await p.locator('#findAddClose').click();
     await p.locator('#findAddPanel').waitFor({ state: 'hidden' });
-    assert.equal(await p.evaluate(() => document.activeElement?.id), 'findAdd', width + ': 찾기 판을 닫으면 찾기 단추로 초점이 돌아온다');
+    if (width <= 760) assert.equal(await p.evaluate(() => document.activeElement?.id), 'findAdd', width + ': 찾기 판을 닫으면 찾기 단추로 초점이 돌아온다');
     await p.locator('#close').click();
     await p.locator('#composer').waitFor({ state: 'hidden' });
     state.delay = null; state.items = null;
   }
   // 429 rate_limited(잠깐 한도)는 하루 횟수 끝남이 아니라 실패([다시 시도])로 안내한다.
-  await dev.go('/v51/'); await ready(p); await openComposer(p); await p.locator('#findAdd').click();
+  await dev.go('/v51/'); await ready(p); await openComposer(p); await tapFind(p);
   state.mode = 'rate';
   await p.locator('#findAddQ').fill('잠깐한도');
   await p.locator('#findAddGo').click();
@@ -322,7 +324,7 @@ test('#3115·#3183 찾아서 담기는 고른 이어 담기 트리에 담기고,
   await p.evaluate(() => Taste.put((v) => ({ ...v, on: ['f:nature'] })));
   await openComposer(p);
   await p.locator('#person').fill('이어 담기 트리');
-  await p.locator('#findAdd').click(); state.items = [{ ...ITEM_A, title: '카리나 직캠' }];
+  await tapFind(p); state.items = [{ ...ITEM_A, title: '카리나 직캠' }];
   await p.locator('#findAddQ').fill('카리나'); await p.locator('#findAddGo').click();
   await p.locator('.faResult').first().waitFor({ state: 'visible' });
   await p.locator('.faResult').first().click(); await p.locator('#findAddScenes').waitFor({ state: 'visible' });
@@ -356,7 +358,7 @@ test('#3115 5.1 찾아서 담기: 손님은 가입 창으로 잇고 서버를 �
     await p.waitForFunction(() => document.documentElement.classList.contains('up'), null, { timeout: 20000 });
     await p.evaluate(() => document.getElementById('brandHint')?.remove());
     await openComposer(p);
-    await p.locator('#findAdd').click();
+    await findHint(p);
     await p.locator('#join[open]').waitFor({ state: 'visible', timeout: 5000 });
     assert.equal(seen.searches.length, 0, width + ': 손님은 찾기 서버를 부르지 않는다');
     assert.equal(await p.locator('#findAddPanel').isHidden(), true, width + ': 손님에게는 찾기 판을 열지 않는다');
@@ -379,7 +381,7 @@ test('#3115 5.1 찾아서 담기: 손님은 가입 창으로 잇고 서버를 �
       await Store.load();
     });
     await openComposer(p);
-    await p.locator('#findAdd').click();
+    await tapFind(p);
     await p.locator('#findAddQ').fill('이미담은');
     await p.locator('#findAddGo').click();
     await p.locator('.faResult').first().waitFor({ state: 'visible', timeout: 5000 });
@@ -395,11 +397,10 @@ test('#3115 5.1 찾아서 담기: 손님은 가입 창으로 잇고 서버를 �
     await p.locator('#close').click();
     await p.locator('#composer').waitFor({ state: 'hidden' });
     await openComposer(p);
-    await p.locator('#findAdd').click();
-    await p.locator('#findAddPanel').waitFor({ state: 'visible' });
+    await tapFind(p);
     await p.keyboard.press('Escape');
     await p.locator('#findAddPanel').waitFor({ state: 'hidden' });
-    assert.equal(await p.evaluate(() => document.activeElement?.id), 'findAdd', width + ': Esc 로 판을 닫으면 찾기 단추로');
+    if (width <= 760) assert.equal(await p.evaluate(() => document.activeElement?.id), 'findAdd', width + ': Esc 로 판을 닫으면 찾기 단추로');
     assert.equal(await p.locator('#composer').isVisible(), true, width + ': 담기 창은 남는다');
     await p.keyboard.press('Escape');
     await p.locator('#composer').waitFor({ state: 'hidden', timeout: 5000 });
