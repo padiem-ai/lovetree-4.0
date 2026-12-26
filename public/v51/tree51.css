@@ -197,3 +197,6 @@ body>#shapeMenu{position:fixed!important;z-index:9800!important;overflow:auto;ov
 [data-theme=light] #paperSlot #memoBar button:not([aria-pressed=true]){color:#5f5d67}
 /* #3135: 댓글을 아직 받지 못한 띠는 없다고 말하지 않는다 */
 #band.none.unread:after{content:none}
+
+/* #3288: 휴대폰 그림책이 펴져 있으면 알림을 책등 줄 바로 위로 올린다(다른 화면의 알림 자리는 그대로) */
+@media(max-width:760px){html[data-pb-open] #toast{bottom:146px}}

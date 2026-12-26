@@ -34,14 +34,14 @@ export function draw(host,tree,o){const own=!!o.onAnniversary;mount(host,tree,o,
   let cells='<i></i>'.repeat(lead);
   for(let d=1;d<=days;d++){const at=by.get(d)||[],u=Date.UTC(y,mo,d),dk=keyOf(new Date(y,mo,d)),mine=notes[dk]||[],sel=pick&&pick.getFullYear()===y&&pick.getMonth()===mo&&pick.getDate()===d;
    cells+='<button class="cd'+(at.length?' has':'')+(sel?' on':'')+(u===love?' love':'')+(today.getFullYear()===y&&today.getMonth()===mo&&today.getDate()===d?' today':'')+(host.calDay===dk?' pick':'')+'" data-date="'+dk+'"'+(at.length?' data-day="'+at.join(',')+'" data-pick="'+at[0]+'"':own?'':' tabindex="-1"')+(at.length?' aria-label="'+esc(LT.list(new Date(y,mo,d).toLocaleDateString(document.documentElement.lang||undefined,{month:'long',day:'numeric'}),at.length>1?T('itemsN',at.length):'',items[at[0]].label||T('nthMoment',at[0]+1)))+'" aria-pressed="'+sel+'"':'')+'>'+(at.length?photo(items[at[0]]):'')+'<b>'+d+'</b>'+(at.length?'<u>'+at.length+'<s>'+esc(T('calPiece'))+'</s></u>':'')+(mine.length?'<i class="nt" style="--c:'+SHADE[mine[0].c%4||0]+'">'+(mine.length>1?mine.length:'')+'</i>':'')+(u===love?'<em aria-label="'+T('thatDay')+'">♥</em>':'')+'</button>'}
-  const dd='<small>'+esc(T('calHeart'))+'</small> '+T('calDayN',Math.round((Date.UTC(today.getFullYear(),today.getMonth(),today.getDate())-from)/86400000)+1),head=love?own?'<button class="dday" aria-label="'+T('loveEdit')+'">'+dd+'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16v4Z"/></svg></button><div class="loveMenu" hidden><button data-love="fix">'+T('loveEdit')+'</button><button data-love="off">'+T('loveOff')+'</button></div>':'<strong class="dday">'+dd+'</strong>':(from?'<strong class="dday">'+dd+'</strong>':'')+(own?'<button class="setLove">'+T('setLoveDay')+'</button>':'');
+  const dd='<small>'+esc(T('calHeart'))+'</small> '+T('calDayN',Math.round((Date.UTC(today.getFullYear(),today.getMonth(),today.getDate())-from)/86400000)+1),head=love?own?'<button class="dday" aria-expanded="false" aria-label="'+T('loveEdit')+'">'+dd+'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16v4Z"/></svg></button><div class="loveMenu" hidden><button data-love="fix">'+T('loveEdit')+'</button><button data-love="off">'+T('loveOff')+'</button></div>':'<strong class="dday">'+dd+'</strong>':(from?'<strong class="dday">'+dd+'</strong>':'')+(own?'<button class="setLove">'+T('setLoveDay')+'</button>':'');
   return '<div class="calMonth"><button class="calSwap">'+esc(T(host.calView==='month'?'calToPad':'calToMonth'))+'</button><div class="cmTop">'+head+'<span class="cmNav"><button class="cmPrev" aria-label="'+esc(T('prevMonth'))+'">‹</button><b>'+y+'.'+String(mo+1).padStart(2,'0')+'</b><button class="cmNext" aria-label="'+esc(T('nextMonth'))+'">›</button></span></div><div class="cmGrid">'+cells+'</div>'+papers(chosen,notes[chosen]||[])+(own?'<input class="loveIn" aria-label="'+esc(T('setLoveDay'))+'" type="date" hidden'+(love?' value="'+tree.anniversaryDate+'"':'')+'>':'')+'</div>'
  }
 },ctx=>{
  const {move,selected,n,items,can,onLook}=ctx;
  // 전체 보기: 사진 자리에서 바로 튼다(재생기 하나). 종이를 뜯으면 거둔다.
  const play=photoSeat(host,()=>host.querySelector('.top .node'),()=>host.classList.contains('tearing')),key=items[selected].momentKey;
- host.leave=()=>play.off();host.esc=()=>{if(!play.seat.classList.contains('large'))return false;play.large(false);return true};
+ host.leave=()=>{play.off();play.drop?.()};host.esc=()=>{if(!play.seat.classList.contains('large'))return false;play.large(false);return true};
  // 제자리에서 도는 중에 순간이 바뀌면(끝까지 봐서 다음으로 · 다른 날 · 뜯긴 더미) 새 사진 자리로 따라가 그 자리에서 이어 튼다(디자인 v7.12 의 InPlay). 자리를 거두면 재생기가 전체 보기에서 숨은 왼쪽 칸으로 옮겨 가 소리만 난다.
  if(o.mode!=='full')play.off();else if(play.key&&play.key!==key)play.sit(key);
  // 재생기가 꺼지면 빈 자리를 사진 위에 두지 않는다(트리가 재생기를 켜고 끌 때마다 host.lit 을 부른다): 틀지 않고 넘겼으면 거두고, 볼 수 없는 영상이면 다음 순간으로 넘어가 이어 틀 때까지 자리만 숨긴다.
@@ -58,6 +58,7 @@ export function draw(host,tree,o){const own=!!o.onAnniversary;mount(host,tree,o,
   const type=getComputedStyle(top),font=getComputedStyle(top.querySelector('b')).fontSize;
   mesh.replaceChildren(...Array.from({length:ROWS},(_,row)=>{
    const s=top.cloneNode(true);s.className='leafday strip';s.style.padding=type.padding;s.style.gap=type.gap;s.querySelector('b').style.fontSize=font;s.querySelectorAll('[data-slip]').forEach(x=>x.removeAttribute('data-slip'));
+   s.inert=true;
    s.style.clipPath='inset('+(row?row/ROWS*100-.16+'%':parseFloat(type.borderTopWidth)+1+'px')+' -2% '+(row===ROWS-1?-6:(ROWS-row-1)/ROWS*100-.16)+'% -2%)';return s
   }));
   mesh.hidden=threads.hidden=false;top.style.opacity=0;host.classList.add('tearing')
@@ -93,10 +94,54 @@ export function draw(host,tree,o){const own=!!o.onAnniversary;mount(host,tree,o,
  }
  // 줄 위를 누르면 그 자리에서 쓴다. Enter 나 바깥을 누르면 남고, Esc 는 그만둔다.
  const paper=top.querySelector('.lines.can');
+ // 앞장에 있는 내 메모만 자판으로 연다. 밑장과 뜯는 동안의 복사본은 건너뛴다.
+ if(paper){
+  paper.tabIndex=0;
+  paper.setAttribute('role','button');
+  paper.ariaLabel=paper.textContent||T('note');
+  paper.addEventListener('keydown',e=>{
+   if(paper.isContentEditable||e.isComposing||!['Enter',' '].includes(e.key))return;
+   e.preventDefault();
+   e.stopPropagation();
+   write()
+  })
+ }
  function write(){
-  const was=note()||'';o.hold(true);paper.contentEditable='plaintext-only';paper.classList.add('editing');paper.focus();getSelection().selectAllChildren(paper);getSelection().collapseToEnd();
-  const done=save=>{paper.onblur=paper.onkeydown=null;paper.contentEditable='false';paper.classList.remove('editing');const text=save?paper.textContent.trim().slice(0,2000):was;paper.textContent=text;o.hold(false);if(text!==was){items[selected].memo=text;memoPut(items[selected].momentKey,text)}};
-  paper.onblur=()=>done(true);paper.onkeydown=e=>{e.stopPropagation();if(e.isComposing)return;if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();done(true);paper.blur()}if(e.key==='Escape'){done(false);paper.blur()}}
+  if(!paper||paper.isContentEditable||busy)return;
+  const was=note()||'';
+  o.hold(true);
+  paper.setAttribute('role','textbox');
+  paper.ariaLabel=T('note');
+  paper.contentEditable='plaintext-only';
+  paper.classList.add('editing');
+  paper.focus();
+  getSelection().selectAllChildren(paper);
+  getSelection().collapseToEnd();
+  const done=async(save,back)=>{
+   paper.onblur=paper.onkeydown=null;
+   paper.contentEditable='false';
+   paper.setAttribute('role','button');
+   paper.classList.remove('editing');
+   const text=save?paper.textContent.trim().slice(0,2000):was;
+   paper.textContent=text;
+   paper.ariaLabel=text||T('note');
+   o.hold(false);
+   if(back)paper.focus({preventScroll:true});
+   if(text===was)return;
+   items[selected].memo=text;
+   await memoPut(key,text);
+   // 저장으로 달력을 다시 그렸을 때만 새 앞장으로 잇는다. 다른 곳을 눌렀으면 따라가지 않는다.
+   if(!back||paper.isConnected||document.activeElement!==document.body)return;
+   const line=host.querySelector('.leafday.top .lines.can');
+   if(line?.dataset.key===key)line.focus({preventScroll:true})
+  };
+  paper.onblur=()=>done(true,false);
+  paper.onkeydown=e=>{
+   e.stopPropagation();
+   if(e.isComposing||!(e.key==='Escape'||e.key==='Enter'&&!e.shiftKey))return;
+   e.preventDefault();
+   void done(e.key==='Enter',true)
+  }
  }
  top.onpointerdown=e=>{
   if(e.target.closest('.editing'))return;const line=e.target.closest('.lines.can');
@@ -130,9 +175,9 @@ export function draw(host,tree,o){const own=!!o.onAnniversary;mount(host,tree,o,
   const shift=d=>{const b=new Date(host.calBase||Date.now());host.calAt=new Date(b.getFullYear(),b.getMonth()+d,1).getTime();draw(host,tree,o)};
   cm.querySelector('.cmPrev').onclick=()=>shift(-1);cm.querySelector('.cmNext').onclick=()=>shift(1);
   const set=cm.querySelector('.setLove'),inp=cm.querySelector('.loveIn');
-  const menu=cm.querySelector('.loveMenu'),say=v=>o.onAnniversary(v),ask=()=>{if(menu){menu.replaceChildren(inp);menu.hidden=false}inp.hidden=false;inp.classList.add('ghost');try{inp.showPicker()}catch{inp.classList.remove('ghost');inp.focus()}};
+  const menu=cm.querySelector('.loveMenu'),say=v=>o.onAnniversary(v),open=v=>{menu.hidden=!v;cm.querySelector('.dday').setAttribute('aria-expanded',String(v))},ask=()=>{if(menu){menu.replaceChildren(inp);open(true)}inp.hidden=false;inp.classList.add('ghost');try{inp.showPicker()}catch{inp.classList.remove('ghost');inp.focus()}};
   if(inp){if(set)set.onclick=ask;inp.onchange=()=>{if(/^\d{4}-\d{2}-\d{2}$/.test(inp.value))say(inp.value)}}
-  if(menu){cm.querySelector('.dday').onclick=()=>{menu.hidden=!menu.hidden};menu.querySelector('[data-love=fix]').onclick=ask;menu.querySelector('[data-love=off]').onclick=()=>say('')}
+  if(menu){cm.querySelector('.dday').onclick=()=>open(menu.hidden);menu.querySelector('[data-love=fix]').onclick=ask;menu.querySelector('[data-love=off]').onclick=()=>{open(false);say('')}}
  }
  // 칸의 크기에 맞춘다: 세로로 긴 화면은 종이 아래에 달, 가로로 긴 화면은 옆에 달(141번)
  function size(){

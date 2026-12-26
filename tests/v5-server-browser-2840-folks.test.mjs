@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { device, fGuest } from './helpers/v5-server-2840.mjs';
-import { clean51 } from './helpers/v5-server-2840-tree.mjs';
+import { clean51, pickMore } from './helpers/v5-server-2840-tree.mjs';
 import { opts, start, save, up, openHub, home, ask, last, settled, rows, more, spy, publish, share, IDS } from './helpers/v5-aihub-3184.mjs';
 
 const book = (on = []) => {
@@ -56,7 +56,7 @@ for (const width of [390, 1366]) test('#3213 여섯 물음 ' + width + ': 건너
 
 test('#3213 언제 · 누구 적기: 날짜와 사람을 고쳐 남기고, 직접 적은 이름은 이 기기에만 둔다', opts(), async (t) => {
   const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 390 }), { p } = dev; const key = await save(p, '내 바다', [['하나', '', 1, 0, '무대 영상'], ['둘', '', 0, 1, '에이티즈 여상 직캠']]); await up(dev, '/v51/tree?t=' + key); const sent = spy(p), box = p.locator('#record');
-  await p.locator('#seeMenu').click(); await p.locator('#momentMenu button', { hasText: '언제 · 누구' }).click(); await box.locator('h2').waitFor(); assert.equal(await box.locator('h2').textContent(), '언제, 누구였어?'); assert.equal(await box.locator('.fpTile').first().textContent(), '에이티즈 여상', '이 트리에 나온 사람이 먼저');
+  await pickMore(p, '언제 · 누구'); await box.locator('h2').waitFor(); assert.equal(await box.locator('h2').textContent(), '언제, 누구였어?'); assert.equal(await box.locator('.fpTile').first().textContent(), '에이티즈 여상', '이 트리에 나온 사람이 먼저');
   await box.locator('.rcDays input').fill('2026-12-13'); await box.locator('.fpTile', { hasText: '에이티즈 여상' }).first().click(); await box.locator('.wcSeek').fill('나만아는이름'); await box.locator('.fpAdd').click(); await box.locator('footer .yes').click(); await p.locator('#toast', { hasText: '적어 뒀어요' }).waitFor({ timeout: 8000 });
   await up(dev, '/v51/tree?t=' + key); const m = await p.evaluate(() => { const t = TreePage.tree, m = t.moments[0], d = new Date(m.at); return [d.getMonth() + 1, d.getDate(), People.wide(m, t).sort(), t.moments.map((x) => x.note)]; }); assert.deepEqual(m, [12, 13, ['u:나만아는이름', 'yeosang'], ['하나', '둘']], '날짜와 사람이 남고 차례는 그대로'); assert.deepEqual(sent.filter((r) => /나만아는/.test(r.url + r.body)), []); assert.deepEqual(dev.errors, []);
 });

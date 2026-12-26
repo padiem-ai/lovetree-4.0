@@ -1296,11 +1296,11 @@ test('#3063 M4a-1 /v51/ 트리 화면: 보기 17가지 전환 · 전체 보기 �
     assert.deepEqual([s.stage, s.wide, s.seeShown, s.at], [true, false, false, 1], width + ': 나무 전체 보기 — 화면 가득(bigStage), 영상 보기 4종의 wide 와 겹치지 않는다');
     await clean51(dev, width + ' 나무(전체 보기)');
     // 전체 보기에서 💬 를 누르면 댓글 칸과 입력칸이 가려지지 않고 보인다. 다시 누르면 닫힌다.
-    await dev.p.locator('.wideBar .wTalk').click();
+    await dev.p.locator(width > 760 ? '#bigBar .bwTalk' : '.wideBar .wTalk').click();
     await dev.p.waitForFunction(() => !document.getElementById('sidePanel').hidden, null, { timeout: 5000 });
     const talk = await dev.p.evaluate(() => { const hit = (el) => { const b = el.getBoundingClientRect(), t = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); return b.width > 10 && (el === t || el.contains(t)); }; return { panel: hit(document.getElementById('sidePanel')), input: hit(document.getElementById('sayText')) }; });
     assert.deepEqual(talk, { panel: true, input: true }, width + ': 전체 보기 💬 — 댓글 칸과 입력칸이 가려지지 않는다');
-    await dev.p.locator('.wideBar .wTalk').click();
+    await dev.p.locator(width > 760 ? '#bigBar .bwTalk' : '.wideBar .wTalk').click();
     await dev.p.waitForTimeout(250);
     await pickCard51(dev, 3);
     await dev.p.waitForFunction(() => { const p = document.getElementById('bigPop'); return p && !p.hidden && (window.__yt?.players || []).some((x) => !x.destroyed && p.querySelector('.bpSlot').contains(x.iframe)); }, null, { timeout: 8000 });
@@ -1373,7 +1373,7 @@ test('#3063 M4a-1 /v51/ 트리 화면: 우리 고침이 /v51/ 에서도 지켜�
   await p.waitForFunction(() => TreePage.at === 1, null, { timeout: 5000 });
   const want = await p.evaluate(() => TreePage.tree.moments.map((m) => m.momentKey));
   await p.locator('#seeMenu').click();
-  assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('#momentMenu button')].map((b) => b.textContent)), ['언제 · 누구', '순간 고치기', '다른 트리로 옮기기', '지우기', '목록에 담기', '반복', '섞기', '넓게', '영상만', '전체 화면'], '#2954: ⋯ 메뉴');
+  assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('#momentMenu button')].map((b) => b.textContent)), ['순간 고치기', '다른 트리로 옮기기', '목록에 담기', '반복', '섞기', '넓게', '영상만', '전체 화면'], '#2954: ⋯ 메뉴(언제 누구 · 지우기는 단추 줄에)');
   await p.locator('#momentMenu button', { hasText: '다른 트리로 옮기기' }).click();
   await p.locator('#momentMenu button', { hasText: '받는 트리' }).click();
   await p.waitForFunction(() => TreePage.tree.moments.length === 2, null, { timeout: 8000 });

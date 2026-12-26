@@ -18,8 +18,9 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 export const TABLE_PATH = 'tools/ci/v5-batches.json';
 // 워크플로 paths 의 'tests/v5-server-browser-2840*.test.mjs' 와 같은 무늬다.
 export const TEST_NAME = /^v5-server-browser-2840.*\.test\.mjs$/;
-// 아직 재지 않은 새 시험 파일의 어림 시간(초).
-export const NEW_FILE_SECONDS = 60;
+// 아직 재지 않은 새 시험 파일의 어림 시간(초). 최근에 더해진 여덟 파일이 14~124초였다 —
+// 작게 잡으면 긴 새 파일 둘이 한 묶음에 몰려 5분 한도에 끊긴다. 재고 나면 표에 잰 초를 적는다.
+export const NEW_FILE_SECONDS = 120;
 // 두 파일이 함께 도는 동안 한 파일이 느려지는 배수(CI 에서 잰 값의 어림).
 export const PAIR_SLOWDOWN = 1.4;
 // 이 시간을 넘으면 검사 요약에 알린다. 단계의 한도(5분)는 워크플로가 정한다.

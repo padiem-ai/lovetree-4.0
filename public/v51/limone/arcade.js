@@ -45,10 +45,13 @@ export const origin=m=>'<a class="chip original" href="https://www.youtube.com/w
 
 // ---------- 창 ----------
 export const tone=()=>({light:'light',dark:'night'})[document.documentElement.dataset.theme]||'night';
+const atRoom=()=>location.pathname==='/v51/room';
 function raise(style){
  wear(/\bstaged\b|\bplain712\b/.test(style));
  const t=tone();world.classList.toggle('light',t==='light');world.classList.toggle('night',t==='night');
- if(!history.state?.arcade)history.pushState({inside:true,arcade:true,...(history.state?.from?{from:history.state.from}:{})},'',location.pathname+location.search);
+ // 방 주소에서 바로 여는 창은 새 칸을 쌓지 않는다 — 쌓으면 닫을 때 같은 방 주소로 돌아가 다시 열린다. 그 칸이 첫 칸(root)이 되어 닫으면 홈으로 간다.
+ if(!history.state?.arcade&&atRoom())history.replaceState({...history.state,inside:true,arcade:true,root:true},'',location.href);
+ else if(!history.state?.arcade)history.pushState({inside:true,arcade:true,...(history.state?.from?{from:history.state.from}:{})},'',location.pathname+location.search);
  LT.quiet();modal.className=style;if(!modal.open)modal.showModal()
 }
 function halt(){clearInterval(poll);++scene;hook=null;film?.drop();film=null;shown='';set?.stop();set=null;makePlayer.cool?.();hooks.remakeStop?.()}
@@ -125,7 +128,7 @@ function blocked(m){
 }
 const allMissed=r=>r.rows.every(m=>m.missed);
 // 창을 닫는다. 주소로 바로 들어온 방이면 대문으로 간다.
-function leave(){hooks.remakeStop?.();if(history.state?.root)LT.swap('/');else history.back()}
+function leave(){hooks.remakeStop?.();if(history.state?.root||!history.state?.arcade&&atRoom()){shut();LT.swap('/')}else history.back()}
 function shut(){if(!modal.open&&!hush)return;hush=false;now=null;halt();panel.replaceChildren();modal.close()}
 modal.addEventListener('cancel',e=>{e.preventDefault();leave()});
 modal.addEventListener('pointerdown',e=>{modal.out=e.target===modal;guard.press()},true);
@@ -547,6 +550,8 @@ function pairExample(g){
  renderRound({g,id:g.id,incoming:null,custom:false,rows,at:0,log:[],score:0,mode:'중계',big:null})
 }
 async function two(g,key='',mine=[]){
+ // #3311: 코드 없이 연 방 주소 — 회원도 손님도 안내와 [홈으로]를 보고, 방을 묻지 않는다. 회원에게는 다른 방 오류처럼 알림도 띄운다.
+ if(!g&&!key){if(Store.nick)LT.toast(T('cantOpenTheRoom'));return roomNotice(T('cantOpenTheRoom'))}
  // #3034 5): 저장 불러오기가 끝나기 전에 눌러도 로그인 여부를 먼저 기다린다(로그인한 사람에게 로그인 안내가 뜨지 않게).
  if(!Store.nick){await Store.ready();if(!Store.nick){
    if(key){
@@ -568,8 +573,8 @@ async function two(g,key='',mine=[]){
    const said=roomSay(e)||T('cantOpenTheRoom');
    LT.toast(said);
    if(said===T('roomFull'))return roomNotice(T('roomFullTitle'),T('roomFull'));
-   if(key&&!history.state?.arcade)return roomNotice(said);
-   if(history.state?.arcade)leave();else LT.swap('/');return
+   if(key)return roomNotice(said);
+   leave();return
  }
  if(mark!==scene)return;
  if(!key){sessionStorage.setItem('lt72.host.'+room.key,'1');storeLocal('rooms',JSON.stringify([room.key,...readJson('rooms',[])].slice(0,60)))}
@@ -609,8 +614,10 @@ async function two(g,key='',mine=[]){
    poll=setInterval(async()=>{
      if(busy||hush||document.hidden)return;
      let u=null,code='';
-     try{u=await call({key:v.key})}catch(e){code=String(e?.code||'')}
+     let out=false;
+     try{u=await call({key:v.key})}catch(e){code=String(e?.code||'');out=e?.status===401||String(e?.message||'')==='401'}
      if(scene!==token||busy||hush)return;
+     if(out)return loginGate();      // 방에 있는 동안 로그아웃됐다: 더 묻지 않고 로그인 안내에 멈춘다
      if(!u){
        // #3034 1): 상대가 나가 방이 닫히면 새로고침 없이 바로 안내한다.
        if(['room_closed','room_expired','room_not_found','room_forbidden','room_blocked'].includes(code)){
