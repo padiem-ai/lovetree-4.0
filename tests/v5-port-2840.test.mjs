@@ -83,7 +83,7 @@ test('#3063 M0 배포 규칙: /v51/ 미리 보기도 /v5/ 와 같은 방식으�
   const headers = await readFile(new URL('_headers', root), 'utf8');
   assert.match(headers, /^\/v51\/\*\n\s+X-Robots-Tag: noindex$/m, '/v51/ 도 검색에 올리지 않는다');
   const routes = JSON.parse(await readFile(new URL('_routes.json', root), 'utf8'));
-  assert.deepEqual(routes.include.filter((p) => p.startsWith('/v51')), ['/v51/door'], '/v51/ 은 놀이 미리보기 카드 /v51/door 만 함수로 가고 나머지는 정적 파일이다');
+  assert.deepEqual(routes.include.filter((p) => p.startsWith('/v51')), ['/v51/door', '/v51/story'], '/v51/ 은 놀이 미리보기 카드 /v51/door 와 이야기책 미리보기 카드 /v51/story 만 함수로 가고 나머지는 정적 파일이다');
 });
 
 test('#3063 껍데기: 공용 파일은 /v51/ 에 복사하지 않고 /v5/ 것을 부르며, /v51/ 쪽이 부르는 파일·화면 칸·import 가 모두 있다', async () => {
