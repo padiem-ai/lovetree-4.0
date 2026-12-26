@@ -272,8 +272,16 @@ test('#3213 57-5: 넓은 그림책은 책에 메모를 두고 영상 아래에�
     assert.equal(await p.locator('#letter').isVisible(), false);
     assert.equal(await p.locator('#see [data-strip=memo]').isVisible(), false);
     assert.equal(await p.locator('#sayText').isVisible(), true);
+    const editor = p.locator('#sayText');
+    await editor.fill('보내기 전 댓글');
+    await strip(p, 'flow');
+    assert.equal(await p.locator('#sidePanel .twChips').isVisible(), false);
+    assert.equal(await editor.inputValue(), '보내기 전 댓글');
+    assert.equal(await p.locator('#sayTo').isVisible(), true);
     await strip(p, 'flow');
     await p.locator('#sidePanel .twChips').waitFor();
+    assert.equal(await editor.inputValue(), '보내기 전 댓글');
+    await editor.fill('');
     await strip(p, 'flow');
     await change('마인드맵', 'mind');
     await strip(p, 'memo');
@@ -396,4 +404,36 @@ test('#3213 37-5: 좁은 댓글 칸에서 달기 직후 한 번 눌러 목록을
   await p.locator('#sidePanel .twChips').waitFor({ timeout: 2500 });
   await p.locator('#sidePanel [data-chip=all]').click();
   await until(p, () => document.querySelector('#sidePanel .wideTalks')?.innerText.includes('나무에 단 글'));
+});
+
+test('#3213 35-2: 이름 바꾸기는 느낌 단추에 붙고 어느 폭에서도 단추를 가리지 않는다', SKIP(90000), async (t) => {
+  const { server, browser } = await start(t);
+  const dev = await device(browser, server.origin, { width: 1366 });
+  const { p } = dev;
+  await dev.go('/v51/');
+  const key = await save(dev, make(6, () => ({ memo: '첫 줄\n둘째 줄', shape: '하트' })));
+  for (const [width, height] of [[1366, 900], [768, 1024], [761, 560]]) {
+    await p.setViewportSize({ width, height });
+    await open51(dev, key);
+    await p.locator('#feelNow').click();
+    await p.locator('.odMenu .feelEdit').click();
+    const menu = p.locator('.odMenu:has(.feelForm)');
+    await menu.waitFor();
+    const box = await menu.boundingBox();
+    const anchor = await p.locator('#feelNow').boundingBox();
+    const data = JSON.stringify({ box, anchor });
+    assert.ok(box.x >= 0 && box.y >= 0 && box.x + box.width <= width && box.y + box.height <= height, data);
+    assert.ok(box.y + box.height <= anchor.y || box.y >= anchor.y + anchor.height || box.x >= anchor.x + anchor.width || box.x + box.width <= anchor.x, data);
+    if (height >= 900) {
+      assert.ok(Math.abs(box.x - anchor.x) <= 1, data);
+      assert.ok(Math.abs(box.width - 234) <= 1 && Math.abs(box.height - 331.55) <= 1, data);
+      // 배치할 때 쓰는 창 높이는 소수점이 없는 값이다. 768에서는 아래쪽 경계가 1px 안에 있다.
+      const menuHeight = Math.round(box.height);
+      const target = anchor.y + anchor.height + menuHeight + 12 > height ? anchor.y - menuHeight - 8 : anchor.y + anchor.height + 8;
+      assert.ok(Math.abs(box.y - target) <= 1, data);
+    }
+    await menu.locator('input').first().fill('기대');
+    await menu.locator('.yes').click();
+    await menu.waitFor({ state: 'hidden' });
+  }
 });

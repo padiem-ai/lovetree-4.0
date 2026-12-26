@@ -35,11 +35,29 @@ const Order51=(()=>{
  function shut(back=false){if(!menu)return;const a=from;menu.remove();menu=null;from=null;a.setAttribute('aria-expanded','false');if(back)a.focus({preventScroll:true})}
  // 넓은 화면(treewide.js): 느낌은 이름 옆에, 보는 순서는 느낌 줄의 맨 앞에 선다. 좁은 화면에서는 이 한 줄로 돌아온다.
  function fit(v,bar){shut();if(v){$('seeLine').after(feel);bar.prepend(go);go.classList.add('ordGo')}else{when.after(feel,go);go.classList.remove('ordGo')}}
+ // 이름 바꾸기는 느낌 단추 바로 아래나 위에 연다. 양쪽 다 짧으면 단추 옆의 빈 곳을 쓴다.
+ function placeNames(at){
+  const r=at.getBoundingClientRect(),w=menu.offsetWidth,h=menu.offsetHeight;
+  const right=innerWidth-w-10;
+  let x=clamp(r.left,10,right),y=r.bottom+8;
+  if(r.bottom+h+12>innerHeight)y=r.top-h-8;
+  if(y<10){
+   x=r.right+8<=right?r.right+8:r.left-w-8;
+   y=clamp(r.top,10,Math.max(10,innerHeight-h-10));
+  }
+  menu.style.left=x+'px';
+  menu.style.top=y+'px';
+ }
  function pop(at,label,items){
   const again=from===at;shut();if(again)return;
   from=at;at.setAttribute('aria-expanded','true');menu=el('div','odMenu');menu.setAttribute('role','group');menu.ariaLabel=label;menu.append(...items);
   ($('see').classList.contains('fs')?$('see'):document.body).append(menu);
-  if(wide()){TreeWide.seat(menu,at);(menu.querySelector('[aria-pressed=true]')||menu.querySelector('button')).focus({preventScroll:true});return}
+  if(wide()){
+   if(menu.querySelector('.feelForm'))placeNames(at);
+   else TreeWide.seat(menu,at);
+   (menu.querySelector('[aria-pressed=true]')||menu.querySelector('button')).focus({preventScroll:true});
+   return
+  }
   const r=at.getBoundingClientRect(),w=menu.offsetWidth,h=menu.offsetHeight;
   menu.style.left=clamp(r.left,8,Math.max(8,innerWidth-w-8))+'px';menu.style.top=(r.bottom+h+8>innerHeight?Math.max(8,r.top-h-6):r.bottom+6)+'px';
   (menu.querySelector('[aria-pressed=true]')||menu.firstChild).focus({preventScroll:true})

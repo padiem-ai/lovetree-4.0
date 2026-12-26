@@ -424,3 +424,64 @@ test('#3281 그림책: 메모만 읽기에서 뒤로 가면 열린 창과 낭독
   assert.deepEqual(await state(), [false, false, 0, 0]);
   assert.deepEqual(dev.errors, []);
 });
+
+test('#3213 56-2: 판 전체 보기의 세 기호와 번호가 재생 상태를 따른다', opts, async (t) => {
+  const { server, browser } = await start(t);
+  const dev = await device(browser, server.origin, { width: 1366 });
+  const { p } = dev;
+  const key = await save51(dev, 'lp', 6);
+  for (const [width, height] of [[1366, 900], [768, 1024]]) {
+    await p.setViewportSize({ width, height });
+    await open51(dev, key);
+    await p.locator('#seeBig').click();
+    const box = p.locator('#treeShape .lpWide');
+    const main = box.locator('.lpKeys .lpMain');
+    await main.waitFor();
+    const labels = await box.locator('.lpKeys button').allTextContents();
+    assert.deepEqual(labels, ['|◀', '▶', '▶|']);
+    assert.equal(await main.evaluate(el => getComputedStyle(el).fontSize), '17px');
+    assert.equal(await box.locator('.lpCount span').evaluate(el => getComputedStyle(el).fontWeight), '520');
+    assert.equal(await box.locator('.lpCount strong').innerText(), '01');
+    assert.equal(await box.locator('.lpCount span').innerText(), '/ 06');
+    await main.click();
+    await until(p, () => TreePage.playing);
+    await box.locator('.lpMain', { hasText: 'Ⅱ' }).waitFor();
+    await main.click();
+    await until(p, () => !TreePage.playing);
+    await box.locator('.lpMain', { hasText: '▶' }).waitFor();
+    await box.locator('.lpKeys .lpStep').last().click();
+    await box.locator('.lpCount strong', { hasText: '02' }).waitFor();
+  }
+});
+
+test('#3213 55-1 · 55-3: 좁은 화면의 달력은 영상을 조금 좁혀 자리를 두고, 순간과 달을 바꾸는 단추가 모두 44px 로 눌린다', opts, async (t) => {
+  const { server, browser } = await start(t);
+  const dev = await device(browser, server.origin, { width: 768 });
+  const { p } = dev;
+  await dev.go('/v51/');
+  const key = await plant(dev, 'calendar', clips(6, i => ({ at: new Date(2026, 11, i + 1, 12).getTime(), memo: '달력 메모' })));
+  // 디자인의 폭(63%)으로 두면 [한 장 뜯기]의 누름 칸이 쉬는 친구와 겹쳐, 이 폭에서만 영상을 57% 로 둔다.
+  for (const [width, height] of [[768, 1024], [761, 1024], [900, 1024]]) {
+    await p.setViewportSize({ width, height });
+    await open51(dev, key);
+    const cal = p.locator('#treeShape .calendar');
+    await cal.locator('.leafday.top').waitFor();
+    const stage = await p.locator('#see').boundingBox();
+    assert.ok(Math.abs(stage.width - width * 0.57) <= 1, JSON.stringify(stage));
+    const film = await cal.locator('.leafday.top .node').boundingBox();
+    assert.ok(film.width >= 44 && film.height >= 44, JSON.stringify(film));
+    await cal.locator('.calSwap').click();
+    await cal.locator('.cmGrid').waitFor();
+    const box = await cal.boundingBox();
+    for (const name of ['.cmPrev', '.cmNext', '.setLove', '.calSwap']) {
+      const target = cal.locator(name);
+      const r = await target.boundingBox();
+      assert.ok(r.x >= box.x - 1 && r.x + r.width <= box.x + box.width + 1, JSON.stringify({ name, r, box }));
+      await target.click({ trial: true });
+    }
+    await cal.locator('.cmPrev').click();
+    await cal.locator('.cmNext').click();
+    await cal.locator('.calSwap').click();
+    await cal.locator('.leafday.top').waitFor();
+  }
+});

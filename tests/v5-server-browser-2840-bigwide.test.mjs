@@ -174,6 +174,21 @@ test('#3213 36-7: 크게 읽기에서 닫기 누름 칸을 보장해도 종이 �
     const close = dialog.locator('.mnX');
     const button = await close.boundingBox();
     assert.ok(button.width >= 44 && button.height >= 44);
+    const glyph = await close.evaluate(el => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const r = range.getBoundingClientRect();
+      const d = el.closest('dialog').getBoundingClientRect();
+      const style = getComputedStyle(el);
+      return [d.right - r.right, r.top + r.height / 2 - d.top, style.fontSize, r.width];
+    });
+    assert.equal(glyph[2], '16px');
+    assert.ok(Math.abs(glyph[0] - 16) <= 1 && Math.abs(glyph[1] - 35) <= 1, JSON.stringify(glyph));
+    assert.ok(Math.abs(glyph[3] - 12.44) <= 1, JSON.stringify(glyph));
+    const tool = dialog.locator('.ppTool');
+    await tool.click();
+    await dialog.locator('.ppPick').waitFor();
+    await tool.click();
     const outer = await dialog.boundingBox();
     const text = await dialog.locator('.ppText').boundingBox();
     assert.ok(Math.abs(text.y - outer.y - 74) <= 1, JSON.stringify({ text, outer }));

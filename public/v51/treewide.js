@@ -57,9 +57,15 @@ const TreeWide=(()=>{
  // ---------- 느낌별로 보기: 누른 느낌의 순간만 밝아지고 그것만 이어서 본다 ----------
  // [느낌 고르기 n]: 느낌을 한꺼번에 고르는 창과 안 고른 순간의 수는 ease51.js 의 것이다. 넓은 화면에서 처음 그릴 때 받아 두고, 받기 전에는 단추가 없다
  let k=-1,mark='',sig='',ease=null,asked=false;
+ // 느낌 모듈이 마지막 단추까지 만든 뒤에만 첫 자리를 잡는다. 다시 그릴 때는 직접 옮긴 자리를 보존한다.
+ let openedBar=null;
  function drawBar(t){
   if(!asked&&on()){asked=true;import('/v51/ease51.js').then(f=>{ease=f;sig='';if(TreePage.tree)TreePage.repaint()},()=>{asked=false})}
-  const id=t.key||t.given||t.name;if(id!==mark){mark=id;k=-1}
+  const id=t.key||t.given||t.name;if(id!==mark){
+   mark=id;
+   k=-1;
+   openedBar=null;
+  }
   const n=[0,0,0,0,0];for(const m of t.moments){const f=mood(m);if(f<5)n[f]++}
   if(k>=0&&!n[k])k=-1;
   bar.hidden=!on()||t.moments.length<3;const lack=ease?ease.feelLeft(t):0,s=[n,k,id,t.moments.length,lack,glyphs.map((_,f)=>feelName(f))].join('|');if(sig===s)return;sig=s;
@@ -69,6 +75,10 @@ const TreeWide=(()=>{
    b.append(f<0?T('tw_all'):feelName(f),el('small','',String(f<0?t.moments.length:n[f])));b.setAttribute('aria-pressed',String(f===k));return b
   }));
   if(lack){const b=button('feelMany','',()=>{TreePage.rest();void ease.feelAll(t)});b.type='button';b.append(T('feelPick'),el('small','',String(lack)));bar.append(b)}
+  if(!bar.hidden&&ease&&openedBar!==id){
+   openedBar=id;
+   bar.scrollLeft=bar.scrollWidth;
+  }
  }
 
  // ---------- 그날 도장: 담은 날. 막 담은 순간이면 한 번 쿵 ----------
