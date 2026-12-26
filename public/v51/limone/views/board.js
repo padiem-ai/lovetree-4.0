@@ -1,4 +1,4 @@
-import {mount,swap,wide} from './common.js';
+import {mount,swap,wide,phoneSmall} from './common.js';
 import {esc,icon} from '/v5/limone/views/kit.js';
 // #3063 M4b: 5.1 기억보드. /v5/limone/views/board.js 를 뼈대로 쓰고 디자인 v6.24 의 도구(바탕 9색 · 줄 종이/민무늬/모눈 · 실 색과 굵기 · 감정 거르기 · 되돌리기 · 번호로 차례 바꾸기)를 덩어리로 얹었다.
 // 움직임의 원본: 58_리빙메모리_핀보드 (bindCardV11 · pathDLive · startConnect · animateNewThread)
@@ -53,8 +53,8 @@ export function draw(host,tree,o){
   }
   function lay(){
    const W=board.clientWidth,H=board.clientHeight,n=cards.length;if(!W||!H)return;if(wide())return layWide(W,H,n);
-   const tools=can?host.querySelector('.variant.tools'):null,top=can?(tools?tools.offsetHeight+14:10):0,slip=rows.some(m=>m.memo)?(W<400?36:56):0;
-   const room=Math.max(60,H-top-8);
+   const tools=can?host.querySelector('.variant.tools'):null,top=can?(tools?tools.offsetHeight+(phoneSmall(o.mode,H)?28:14):10):0,slip=rows.some(m=>m.memo)?(W<400?36:56):0;
+   const room=Math.max(60,H-top-8);      // 28: 휴대폰의 작은 판은 윗줄 카드의 핀이 도구 줄에 가리지 않게 조금 더 비운다
    // #3063 M4b: 번호가 차례를 바꾸는 손잡이라, 아랫줄 카드가 윗줄 번호를 덮지 않게 번호와 어긋남(위아래 sway)만큼 줄 사이를 비운다.
    const sway=Math.min(1.2,400/H),num=slot=>Math.min(30,slot*.36);
    let best=0,cols=1;
