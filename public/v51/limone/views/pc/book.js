@@ -56,8 +56,8 @@ export function draw(host,tree,o){
  function sit(v){if(o.mode!=='full'||sample)return;const show=v&&!items[at]?.out;seat.hidden=!show;host.nook=v?slot:null;if(show)place();else large(false)}
  const leaveSeat=()=>{if(host.nook&&!seat.hidden){live=TreePage.playing;TreePage.rest();seat.hidden=true}};
  // 57-2: 큰 메모장이 이 자리를 덮는 동안에는 멈춰 두고, 닫으면 덮기 전의 순간과 위치에서 사진 자리로 돌아와 이어 튼다.
- const padCover=()=>{if(host.bookPad)return;host.bookPad=true;host.padWas=TreePage.playing;host.padAt=TreePage.time;host.padKey=TreePage.now?.momentKey||items[at]?.momentKey;if(host.padWas){TreePage.rest();seat.hidden=true;large(false)}};
- const padRestore=()=>{if(!host.bookPad)return;host.bookPad=false;if(!host.padWas)return;const c=items[at];if(!c||c.out||!seat.isConnected)return;seat.hidden=false;host.nook=slot;live=true;place();TreePage.playAt(c.momentKey,c.momentKey===host.padKey?host.padAt:null)};
+ const padCover=()=>{if(host.bookPad)return;host.bookPad=true;host.padWas=TreePage.playing;host.padAt=TreePage.time;host.padKey=TreePage.now?.momentKey||items[at]?.momentKey;if(host.padWas)TreePage.rest();seat.hidden=true;large(false)};
+ const padRestore=()=>{if(!host.bookPad)return;host.bookPad=false;const was=host.padWas;host.padWas=false;const c=items[at];if(!c||c.out||!seat.isConnected)return;seat.hidden=false;host.nook=slot;live=was;place();if(was)TreePage.playAt(c.momentKey,c.momentKey===host.padKey?host.padAt:null)};
  host.padCover=padCover;host.padRestore=padRestore;if(host.padWas===undefined)host.padWas=false;
  const start=i=>{if(o.mode==='full')sit(!items[i]?.out);o.onPick(i)};      // 볼 수 없는 영상을 눌렀으면 전처럼 자리를 두지 않는다(가운데 창이 알려 준다)
  if(o.mode==='full'&&!sample)host.querySelectorAll('.bkPhoto .node').forEach(b=>b.onclick=null);

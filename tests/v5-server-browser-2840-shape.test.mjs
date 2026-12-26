@@ -947,7 +947,7 @@ test('#3281 저장이 끝나기 전에 다른 곳에서 같은 순간의 메모�
 });
 
 test('#3281 보관한 글은 그 순간에만 남고, 다른 순간은 비어 있으며, 종이는 저장된 글만 보여 준다', { skip: REQUIRE ? false : skip, timeout: 90000 }, async (t) => {
-  const { dev, key, field, pen, turn, fail, closeOk, paper } = await memoBook(t, '그림책 보관 시험');
+  const { p, dev, key, field, pen, turn, fail, closeOk, paper } = await memoBook(t, '그림책 보관 시험');
   await fail('이 순간 보관', { how: 'leave' });      // 화면을 떠나며 저장이 실패하면 그 순간의 메모장에 글이 들린다
   // 화면을 떠났다가 다시 들어온다(같은 화면 실행 안에서 — 보관한 글은 그 화면 안의 기억이다).
   await p.evaluate((k) => { LT.go('/tree?t=' + k, { wear: 'book' }); }, key);
