@@ -471,7 +471,7 @@ test('#3115 유튜브가 아닌 순간 목록·릴: 공개 순간 카드와 릴�
   assert.equal(cards.broken, 0, '목록 카드에 깨진 그림 0');
   for (const word of ['공개 사진 노트', '공개 영상 노트', '공개 링크 노트', '공개 글 노트']) assert.ok(cards.text.some((t) => t.includes(word)), '목록 카드에 ' + word);
   await dev.go('/v51/reel');
-  await dev.p.waitForFunction(() => document.getElementById('reel') && !document.getElementById('reel').hidden && document.getElementById('rlLine'), null, { timeout: 20000 });
+  await dev.p.waitForFunction(() => document.getElementById('reel') && !document.getElementById('reel').hidden && !!Reel.now, null, { timeout: 20000 });
   await dev.p.waitForTimeout(500);
   const reel = await dev.p.evaluate(() => ({ hidden: document.getElementById('rlDone').hidden, text: document.getElementById('reel').innerText, broken: [...document.querySelectorAll('#reel img')].filter((i) => i.complete && i.naturalWidth === 0).length, media: document.querySelectorAll('#rlSlot video, #rlSlot .ltMediaView').length }));
   assert.equal(reel.hidden, true, '릴에 순간이 있다');
@@ -921,7 +921,7 @@ test('#3115 같은 노래를 담은 다른 러비: 공개 순간 정보에서 �
   });
   await dev.go('/v51/reel'); await up(p);
   await p.waitForFunction(() => typeof Reel === 'object' && Reel.now?.m?.momentKey === 'song-m1', null, { timeout: 15000 });
-  await p.locator('#rlInfo').click();
+  await p.locator('#rlWho').click(); await p.locator('#rlPanel .row', { hasText: '순간 정보' }).click();
   await p.waitForFunction(() => document.querySelectorAll('#rlPanel .fanRow').length === 2, null, { timeout: 8000 });
   assert.ok(calls.some((u) => u.includes('/api/public/tag-moments?tag=' + encodeURIComponent(songTag))), '노래 꼬리표로 다른 러비를 묻는다');
   const box = await p.locator('#rlPanel .fanBox').innerText();

@@ -585,7 +585,7 @@ test('#3135 댓글 삭제 되돌리기: 트리·릴에서 [되돌리기], 되돌
   await p.evaluate(() => Reel.film.pause());
   await p.locator('#rl_talk').click();
   await p.locator('#rlSay').fill('릴 되돌릴 댓글');
-  await p.locator('#rlPanel form button').click();
+  await p.locator('#rlPanel form button.yes').click();
   await p.waitForFunction(() => document.getElementById('rlPanel')?.textContent.includes('릴 되돌릴 댓글'), null, { timeout: 10000 });
   const reelRow = p.locator('#rlPanel .talks li', { hasText: '릴 되돌릴 댓글' });
   failRule = (path, method) => method === 'DELETE' && /\/api\/community\/comments\/[^/]+$/.test(path);
@@ -597,10 +597,10 @@ test('#3135 댓글 삭제 되돌리기: 트리·릴에서 [되돌리기], 되돌
   failRule = null;
   await reelRow.locator('button.plain').click();
   await p.waitForFunction(() => !document.getElementById('rlPanel').textContent.includes('릴 되돌릴 댓글') && !!document.querySelector('#rlPanel .community-comment-undo'), null, { timeout: 10000 });
-  assert.equal((await comments()).some((c) => c.body === '릴 되돌릴 댓글'), false, '릴 삭제도 서버에 반영');
+  assert.equal((await comments()).some((c) => c.body.endsWith('릴 되돌릴 댓글')), false, '릴 삭제도 서버에 반영');
   await p.locator('#rlPanel .community-comment-undo button').click();
   await p.waitForFunction(() => document.getElementById('rlPanel')?.textContent.includes('릴 되돌릴 댓글'), null, { timeout: 10000 });
-  assert.equal((await comments()).some((c) => c.body === '릴 되돌릴 댓글'), true, '릴 되돌리면 서버에도 남는다');
+  assert.equal((await comments()).some((c) => /^0:\d\d 릴 되돌릴 댓글$/.test(c.body)), true, '릴 되돌리면 서버에도 남는다');
   failRule = (path, method) => method === 'POST' && /\/api\/community\/comments\/[^/]+\/restore$/.test(path);
   await p.locator('#rlPanel .talks li', { hasText: '릴 되돌릴 댓글' }).locator('button.plain').click();
   await p.waitForFunction(() => !!document.querySelector('#rlPanel .community-comment-undo'), null, { timeout: 10000 });

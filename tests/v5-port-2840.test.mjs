@@ -164,7 +164,9 @@ test('#3063 M2 갈라진 목록·릴: /v51/moments·/v51/reel·/v51/trees 는 �
   assert.ok(v5.includes('src="/v5/reel.js"') && v5.includes('id="rlTrees"'), '/v5/ 화면은 바꾸지 않는다');
   const redirects = await readFile(new URL('_redirects', root), 'utf8');
   assert.match(redirects, /^\/v51\/reel \/v51\/ 200$/m, '/v51/reel 다시 쓰기');
-  const reel = await readFile(new URL('v51/reel.js', root), 'utf8');
+  // #3213 11판: 첫 문서의 reel.js 는 겉만이고, 본문은 순간 화면을 처음 열 때 받는다
+  assert.ok((await readFile(new URL('v51/reel.js', root), 'utf8')).includes("import('/v51/reel-view.js')") && !v51.includes('reel-view.js') && !v51.includes('reel12.css'), '순간 화면의 본문과 모양은 첫 문서에 없다');
+  const reel = await readFile(new URL('v51/reel-view.js', root), 'utf8');
   assert.ok(reel.includes("$('rlGrid')") && reel.includes('kind===\'cat\'') && reel.includes("'/v51/tree?"), '갈라진 릴은 목록 복귀·카드 차례·/v51/ 공유 주소를 쓴다');
   const moments = await readFile(new URL('v51/moments.js', root), 'utf8');
   assert.ok(moments.includes("LT.go('/reel'") && !/account\.rank/.test(moments.replace(/\/\/.*$/gm, '')), '목록은 /reel 로 이어 보고 서버에 없는 기간별 순위를 부르지 않는다');
@@ -244,6 +246,13 @@ test('샘플 층: 순간 구간이 맞지 않으면 400 이고 아무것도 남�
 
 // ---------- #3000 여섯 언어(ko·en·ja·es·pt·th) ----------
 const LANGS5 = ['ko', 'en', 'ja', 'es', 'pt', 'th'];
+// #3213 순간 화면이 화면과 함께 늦게 받는 글(reel-words.js). 여섯 언어가 다 있어야 한다.
+const reelWordsOf = new Map();
+async function reelWords(code) {
+  if (reelWordsOf.has(code)) return reelWordsOf.get(code);
+  const had = [globalThis.Lang, globalThis.LANG]; globalThis.Lang = { now: code }; globalThis.LANG = {};
+  try { await import(new URL('v51/reel-words.js', root) + '?' + code); reelWordsOf.set(code, globalThis.LANG); return globalThis.LANG; } finally { [globalThis.Lang, globalThis.LANG] = had; }
+}
 async function langDict(code) {
   const src = await readFile(new URL('v5/limone/lang/' + code + '.js', root), 'utf8');
   const box = {};
@@ -322,7 +331,7 @@ test('#3000 T(): 값 넣기 · 하나/여러 · 조사 · 없는 열쇠', async 
 test('#3000 쓰이는 열쇠: ko 사전에 없으면 실패, 다른 말에 없으면 보고만', async () => {
   const { readdirSync, readFileSync } = await import('node:fs');
   const dicts = {};
-  for (const code of LANGS5) dicts[code] = await langDict(code);
+  for (const code of LANGS5) dicts[code] = { ...(await reelWords(code)), ...(await langDict(code)) };
   const files = [];
   for (const [label, url] of [['v5/', new URL('v5/', root)], ['v51/', new URL('v51/', root)]]) {
     const base = fileURLToPath(url);
@@ -349,6 +358,8 @@ test('#3000 쓰이는 열쇠: ko 사전에 없으면 실패, 다른 말에 없�
     if (gone('ko', key)) missKo.push(key + '(' + where + ')');
     for (const code of Object.keys(missOther)) if (gone(code, key)) missOther[code].push(key + '(' + where + ')');
   }
+  const own = Object.keys(await reelWords('ko')); assert.ok(own.length > 60);
+  for (const code of LANGS5) { const words = await reelWords(code); assert.deepEqual(own.filter((key) => typeof words[key] !== 'string' || !words[key].trim() || code !== 'ko' && /[가-힣]/.test(words[key])), [], code + ': 순간 화면의 글'); }
   assert.deepEqual(missKo.slice(0, 12), [], 'ko 사전에 없는 열쇠: ' + missKo.length + '개 ' + missKo.slice(0, 12).join(', '));
   for (const [code, list] of Object.entries(missOther)) {
     console.log('[#3000] 화면이 쓰는데 ' + code + ' 사전에 아직 없는 열쇠 ' + list.length + '개' + (list.length ? ': ' + list.map((v) => v.replace(/\(.*\)$/, '')).join(', ') : ''));

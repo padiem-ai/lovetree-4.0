@@ -29,7 +29,7 @@ async function openReport(t, width, moment) {
     }
     await viewer.go('/v51/moments');
     await p.locator('#mmGrid .mCard').first().click();
-    await p.locator('#rl_safe').click();
+    await p.locator('#rlWho').click(); await p.locator('#rl_safe').click();
     if (moment === 'reel') await p.evaluate(() => Reel.film.pause());
   } else {
     await viewer.go('/v51/tree?t=' + shareId);
@@ -376,6 +376,7 @@ test('#3135 신고 뒤 이어서: 다른 순간에서 다시 보기를 누르면
   const next = await reelMoment(p);
   assert.ok(next && next !== id);
   await p.keyboard.press('ArrowDown');
+  await p.waitForFunction(key => Reel.now && Reel.now.m.momentKey !== key, next, { timeout: 4000 });      // 준비한 영상이 움직이면 바뀐다(#3213 11판)
   const moved = await reelMoment(p);
   assert.ok(moved && moved !== next && moved !== id);
   await p.locator('#rl_talk').click();

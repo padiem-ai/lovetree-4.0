@@ -711,6 +711,7 @@ test('#3115 삭제한 동안 값은 공유 읽기와 공개 놀이 목록에 나
   const shareRepo = createMemoryShareRepo(), visibilityRepo = createMemoryTreeVisibilityRepo(), s = await withValues({ shareRepo, visibilityRepo });
   const shareId = 'share' + 'K'.repeat(20); await shareRepo.create({ productId: PRODUCT, shareId, subjectId: 'owner', treeId: 'keptTree', entryMomentId: 'mo1', view: 'book', momentCount: 4 }); await visibilityRepo.set({ productId: PRODUCT, subjectId: 'owner', treeId: 'keptTree', visibility: 'public' });
   const open = () => s.extrasService.readPublic({ shareId, viewerSubjectId: 'guest' }), list = async () => (await s.playService.listPublic({ viewerSubjectId: 'guest' })).plays.length;
+  await s.write({ looks: { ...(await s.read()).looks, mv: { mo1: ['stick', ''], mo3: ['letter', 'sky'] } } });      // #3213 순간마다 고른 속마음의 모양
   assert.match(JSON.stringify(await open()), /메모 3/); assert.equal(await list(), 1);
   await s.without('mo3'); const seen = JSON.stringify(await open()); assert.doesNotMatch(seen, /메모 3|셋째와 이은 까닭|mo3|keptOrder/); assert.match(seen, /메모 1.*|둘째와 이은 까닭/);
   assert.doesNotMatch(JSON.stringify(await s.extrasService.readPublic({ shareId, viewerSubjectId: 'owner' })), /메모 3|keptOrder/);

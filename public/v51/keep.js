@@ -10,7 +10,7 @@ export async function markOf(who) {
 }
 // 순간 말고 회원마다 달라야 하는 값. 로그인이 풀리면 따로 치워 두었다가 같은 회원이 돌아오면 되돌리고, 다른 회원이 오면 삭제한다.
 const KEPT = [['local', 'lt72.owner', ['lt72.rooms', 'lt72.newOpen', 'lt72.news', 'lt72.newsOff', 'lt72.walks']],
-  ['session', 'lt51.owner', ['lt72.make51', 'lt72.remake', 'lt5.hubPlan', 'lt5.askSaid', 'lt5.linkMemo', 'lt51.playlistPending', 'lt51.safeComments', 'lt51.safePending', 'lt51.mine', 'lt72.guest']]];
+  ['session', 'lt51.owner', ['lt72.make51', 'lt72.remake', 'lt5.hubPlan', 'lt5.askSaid', 'lt5.linkMemo', 'lt51.playlistPending', 'lt51.safeComments', 'lt51.safePending', 'lt51.mine', 'lt72.guest', 'lt51.reelText']]];
 function eachStore(work) { for (const [kind, name, keys] of KEPT) try { work(kind === 'local' ? localStorage : sessionStorage, name, keys); } catch {} }
 const read = (box, name) => { try { return JSON.parse(box.getItem(name) || '{}') || {}; } catch { return {}; } };
 const putAway = (box, keys) => { const out = {}; for (const k of [...keys, ...Object.keys(box).filter((k) => k.startsWith('lt72.host.'))]) { const v = box.getItem(k); if (v !== null) out[k] = v; box.removeItem(k); } return out; };

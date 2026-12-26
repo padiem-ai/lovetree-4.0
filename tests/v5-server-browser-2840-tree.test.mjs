@@ -172,7 +172,7 @@ test('#2898 화면: v5 댓글 입력이 1000자까지 허용하고 60자를 넘�
   assert.ok(longReel.length > 60 && longReel.length <= 1000);
   await a.p.fill('#rlSay', longReel);
   assert.equal(await a.p.inputValue('#rlSay'), longReel, '60자를 넘겨도 입력칸이 자르지 않는다');
-  await a.p.locator('#rlPanel form button').click();
+  await a.p.locator('#rlPanel form button.yes').click();
   await a.p.waitForFunction((text) => document.getElementById('rlPanel')?.textContent.includes(text), longReel, { timeout: 20000 });
   const savedReel = (await (await fetch(`${server.origin}/api/community/shares/${SHARE_B}/moments/b-moment-0001/comments`)).json()).comments;
   assert.ok(savedReel.some((c) => c.body === longReel), '둘러보기 댓글도 60자를 넘어 그대로 저장됐다');
