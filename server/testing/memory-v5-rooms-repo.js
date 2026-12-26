@@ -17,7 +17,7 @@ export function createMemoryV5RoomsRepo({ now = () => new Date() } = {}) {
       if (find(productId, roomKey)) return { missing: false, room: null };
       const row = {
         productId, roomKey, game: gameId, hostSubjectId, guestSubjectId: null, turn: 0,
-        data: { turns: Array.isArray(data?.turns) ? copy(data.turns) : [], done: data?.done === true },
+        data: { turns: Array.isArray(data?.turns) ? copy(data.turns) : [], done: data?.done === true, bye: Array.isArray(data?.bye) ? copy(data.bye) : [] },
         createdAt: at, updatedAt: at, expiresAt, closedAt: null
       };
       rows.push(row);
@@ -38,8 +38,15 @@ export function createMemoryV5RoomsRepo({ now = () => new Date() } = {}) {
       const row = find(productId, roomKey);
       if (!row || row.turn !== rev || !active(row, at)) return { missing: false, room: null };
       row.turn = nextTurn;
-      row.data = { turns: Array.isArray(data?.turns) ? copy(data.turns) : [], done: data?.done === true };
+      row.data = { turns: Array.isArray(data?.turns) ? copy(data.turns) : [], done: data?.done === true, bye: Array.isArray(data?.bye) ? copy(data.bye) : [] };
       row.updatedAt = at;
+      return { missing: false, room: publicRoom(row) };
+    },
+    async updateData({ productId, roomKey, data, at }) {
+      const row = find(productId, roomKey);
+      if (!row || !active(row, at || defaultAt())) return { missing: false, room: null };
+      row.data = { turns: Array.isArray(data?.turns) ? copy(data.turns) : [], done: data?.done === true, bye: Array.isArray(data?.bye) ? copy(data.bye) : [] };
+      row.updatedAt = at || defaultAt();
       return { missing: false, room: publicRoom(row) };
     },
     async close({ productId, roomKey, at }) {

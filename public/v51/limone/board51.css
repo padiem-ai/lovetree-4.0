@@ -43,3 +43,10 @@
 .cursorRing.on{opacity:.72}.cursorRing.magnetic{width:48px;height:48px;border-color:#ff8cbd;box-shadow:0 0 28px #ff5c9c8c}.cursorRing.dragging{width:56px;height:56px;border-color:#fff;opacity:.9}
 .pinboard:not(.dim) .cursorRing:not(.magnetic):not(.dragging){border-color:#3c281e6b}
 :host(.clean) .cursorRing{display:none}
+/* 휴대폰(확정 디자인): 도구에 이름이 있고 두 줄이다. 30px 로 보이고, 줄 사이를 띄워 누름 칸은 44px 씩 겹치지 않는다. */
+@media(max-width:760px){
+ .board .variant.tools{left:6px;top:6px;gap:14px 3px;padding:4px;max-width:calc(100% - 12px)}
+ .board .variant.tools button,.board .variant.tools [data-tool=order]{position:relative;display:inline-flex;width:auto;height:30px;min-width:0;min-height:0;padding:0 7px;gap:3px;font-size:12.5px;letter-spacing:-.03em;color:#2b2613}.board .variant.tools button::after{content:"";position:absolute;inset:-7px -1.5px}
+ .board .variant.tools button span,.board .variant.tools [data-tool=order] span{position:static;width:auto;height:auto;overflow:visible;clip-path:none}.board .variant.tools button svg{width:14px;height:14px}.board .variant.tools [data-tool=order] svg{display:none}
+ .board button.pin{top:calc(max(-9px,-9%) - (44px - var(--pinSize)) / 2 - var(--pinUp,16px))}.board button.pin::after{top:calc(50% + var(--pinUp,16px))}.board button.pin:is(.p2,.p3,.p4)::before{top:calc((44px - var(--pinSize) * 1.28) / 2 + var(--pinUp,16px))}
+}

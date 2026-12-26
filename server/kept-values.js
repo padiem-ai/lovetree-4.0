@@ -170,7 +170,7 @@ export function publicLooks(looks, gone) {
   const { keptOrder, ...out } = looks;
   const off = map => isPlain(map) ? Object.fromEntries(Object.entries(map).filter(([key]) => !gone.has(key))) : map;
   if ([...listOf(out.shown), ...listOf(out.shownFrom)].some(id => gone.has(id))) { delete out.shown; delete out.shownFrom; }
-  for (const key of ['fold', 'pins', 'whys']) if (key in out) out[key] = off(out[key]);
+  for (const key of ['fold', 'pins', 'whys', 'mv']) if (key in out) out[key] = off(out[key]);
   if (isPlain(out.board)) {
     const board = { ...out.board };
     for (const key of ['spots', 'pins', 'kinds']) if (key in board) board[key] = off(board[key]);

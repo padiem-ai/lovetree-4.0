@@ -8,6 +8,7 @@ import { startV5Server, ROOT, SITE, VIDEO, REQUIRE, page, nick, device, LANGS5, 
 import { validateState } from '../public/v41/domain.mjs';
 import { installFakeYouTube } from './helpers/tree-2237.mjs';
 import { chromium, skip, launchBrowser } from './helpers/v5-server-2840-browser.mjs';
+import { tapOpen } from './helpers/v5-server-2840-tree.mjs';
 import { settleRects } from './helpers/v5-steady-2840.mjs';
 
 // ================= #3063 M4b: 러브트리 5.1(/v51/) 보드 · 달력 · 길 =================
@@ -539,11 +540,13 @@ test('#3063 v51 배치 3: 릴 머리 단추가 잘리지 않고 재생 단추와
     }
     // 첫 카드는 실행마다 달라 트리 이름의 폭도 다르다(태국어 이름은 실행기의 글꼴에 따라 더 넓게 그려진다). 이름이 길어 말줄임이 되는 경우를 늘 본다:
     // 말줄임으로 가린 글은 잘림이 아니고, 말줄임 없이 가리기만 했거나 가리지 않아 단추 밖으로 나온 글은 잘림이다.
-    await p.evaluate(() => { document.getElementById('rlTree').textContent = '아주 길고 긴 트리 이름 '.repeat(8); });
-    for (const [w, h] of [[320, 640], [768, 1024], [1366, 768]]) {
-      await laySize(p, w, h);
-      assert.equal(await p.evaluate(() => { const name = document.getElementById('rlTree'), s = getComputedStyle(name); return s.textOverflow === 'ellipsis' && s.overflowX === 'hidden' && name.scrollWidth > name.clientWidth; }), true, lang + ' ' + w + ': 긴 이름은 말줄임이 된다');
+    // 11판: 휴대폰은 이름 줄 아래의 트리 단추(#rlTreeGo)에, 그보다 넓으면 올린 사람 옆(#rlTree)에 트리 이름이 있다.
+    for (const [w, h, at] of [[320, 640, '#rlTreeGo span'], [844, 390, '#rlTree'], [768, 1024, '#rlTree'], [1366, 768, '#rlTree']]) {
+      await laySize(p, w, h); await p.evaluate(() => { for (const at of ['#rlTree', '#rlTreeGo span']) document.querySelector(at).textContent = '아주 길고 긴 트리 이름 '.repeat(8); });
+      assert.equal(await p.evaluate((at) => { const name = document.querySelector(at), s = getComputedStyle(name); return s.textOverflow === 'ellipsis' && s.overflowX === 'hidden' && name.scrollWidth > name.clientWidth; }, at), true, lang + ' ' + w + ': 긴 이름은 말줄임이 된다');
       assert.deepEqual(await layBad(p, '#rlCard'), [], lang + ' ' + w + ' 긴 이름');
+      // 글꼴이 더 넓은 기기: 단추가 한 줄에 못 서면 글을 자르지 않고 아랫줄로 내려간다
+      if (w === 844) { await p.evaluate(() => { for (const at of ['rlEnd', 'rlInfo']) document.getElementById(at).style.letterSpacing = '6px'; }); assert.deepEqual(await layBad(p, '#rlCard'), [], lang + ' ' + w + ' 넓은 글꼴'); await p.evaluate(() => { for (const at of ['rlEnd', 'rlInfo']) document.getElementById(at).style.letterSpacing = ''; }); }
     }
     await p.evaluate(() => { document.getElementById('rlTree').style.textOverflow = 'clip'; });
     assert.match((await layBad(p, '#rlCard')).join(' | '), /잘림 rlWho 글 /, lang + ': 말줄임 없이 가리기만 한 글은 잡는다');
@@ -789,12 +792,12 @@ test('#3063 제재 거절: 다섯 제재 안내 한 번·쓰던 댓글 유지·�
   // 3) 공개 표시 되돌림/유지: 공개로 바꾸는 요청이 거절되면 '나만 보기' 그대로다.
   const ownKey = await p.evaluate(async (m0) => (await account.save({ name: '내 공개 시험', skin: 'mind', moments: [{ ...m0 }] })).key, MOMENTS[0]);
   await dev.go('/v51/tree?t=' + ownKey);
-  await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.getElementById('treeOpen')?.getClientRects().length > 0, null, { timeout: 20000 });
+  await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.getElementById('treeOpen')?.hidden === false, null, { timeout: 20000 });
   await p.waitForTimeout(600);
   await apply('restrict_write', '공개 표시 시험');
   failRule = (path, method) => method === 'PUT' && /\/api\/trees\/[^/]+\/visibility$/.test(path) ? { status: 403, code: 'member_write_restricted' } : 0;
   const pubBefore = await p.evaluate(() => ({ text: document.getElementById('treeOpen').textContent, pressed: document.getElementById('treeOpen').getAttribute('aria-pressed'), open: TreePage.tree.open }));
-  await p.locator('#treeOpen').click();
+  await tapOpen(p);
   await p.locator('#treeRanges [data-range="public"]').click();
   await p.waitForFunction(openRights, null, { timeout: 10000 });
   assert.deepEqual(await p.evaluate(() => ({ text: document.getElementById('treeOpen').textContent, pressed: document.getElementById('treeOpen').getAttribute('aria-pressed'), open: TreePage.tree.open })), pubBefore, '공개 거절: 공개 표시를 바꾸지 않는다');
@@ -823,13 +826,13 @@ test('#3063 제재 거절: 다섯 제재 안내 한 번·쓰던 댓글 유지·�
   await p.locator('#rlSay').fill('쓰던 댓글');
   await apply('restrict_write', '댓글 거절 시험');
   const commentBefore = server.calls.filter((c) => c.method === 'POST' && /\/comments$/.test(c.path)).length;
-  await p.locator('#rlPanel form button').click();
+  await p.locator('#rlPanel form button.yes').click();
   await p.waitForFunction(openRights, null, { timeout: 10000 });
   assert.equal(await p.locator('#rlSay').inputValue(), '쓰던 댓글', '댓글 거절: 쓰던 글이 남는다');
   await p.waitForTimeout(450);
   assert.equal(server.calls.filter((c) => c.method === 'POST' && /\/comments$/.test(c.path)).length - commentBefore, 1, '댓글 거절: 자동으로 다시 보내지 않는다');
   await closeRights(p);
-  await p.locator('#rlPanel header button').click();
+  await p.locator('#rlPanel header .plain').click();
 
   // 6) 직접 요청: safe.js send · arcade 방 저장 · 놀이 저장이 같은 신호를 쓴다 / 놀이 수는 조용하다.
   await apply('restrict_write', '직접 요청 시험');

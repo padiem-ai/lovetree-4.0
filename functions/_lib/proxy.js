@@ -173,6 +173,8 @@ const ALLOWED = new Map([
   ['/api/v5/tree-extras/import', new Set(['POST'])],
   // #3000 묶음 E·F: 놀이 수(공개 읽기·기록), 2인 방(만들기·들어가기·차례·나가기), 축하 공유 상태(공개 읽기·주인 쓰기).
   ['/api/v5/play-counts', new Set(['GET', 'POST'])],
+  // #3213 80-3: 세계 첫눈 반한 초 — 손님도 보내고, 서버가 센 세계 최다 초만 돌려준다(POST).
+  ['/api/taps', new Set(['POST'])],
   // #3061: 로그인 전에도 방이 찼는지 상태만 읽는다(GET) · 만들기·입장·차례·나가기(POST).
   ['/api/v5/rooms', new Set(['GET', 'POST'])],
   ['/api/v5/share-state', new Set(['GET', 'PUT'])],
@@ -189,6 +191,10 @@ const ALLOWED = new Map([
   ['/api/v5/country-consent', new Set(['GET', 'PUT'])],
   ['/api/v5/match-prefs', new Set(['GET', 'PUT'])],
   ['/api/v5/character', new Set(['GET', 'PUT'])],
+  // #3213: 체험 기록 — 로그인한 본인 것만 읽고(GET) 바꾼다(PUT).
+  ['/api/v5/keep', new Set(['GET', 'PUT'])],
+  // #3213: 내 채널 — 로그인한 본인 것만 읽고(GET) 따라가거나 끈다(POST).
+  ['/api/v5/channels', new Set(['GET', 'POST'])],
   ['/api/v5/kin', new Set(['GET'])],
   ['/api/community/me/moments', new Set(['GET'])],
   // #1865 3단계: 내 트리의 공개 주소(로그인 전용 읽기).

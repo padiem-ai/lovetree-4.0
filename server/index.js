@@ -26,6 +26,7 @@ import { createCrowd, keepRoomForOwners } from './crowd.js';
 import { createV5TreeExtrasService, createV5TreeExtrasHandler } from './v5-tree-extras-service.js';
 import { createV5PlayCountsRepo } from './db/v5-play-counts-postgres.js';
 import { createV5RoomsRepo } from './db/v5-rooms-postgres.js';
+import { createV5TapsRepo } from './db/v5-taps-postgres.js';
 import { createV5DiscoveriesRepo } from './db/v5-discoveries-postgres.js';
 import { createV5DiscoveryService, createV5DiscoveryHandler } from './v5-discovery-service.js';
 import { createV5CupsRepo } from './db/v5-cups-postgres.js';
@@ -35,6 +36,11 @@ import { createV5StoryBookService, createV5StoryBookHandler } from './v5-story-b
 import { createV5ConsentsRepo } from './db/v5-consents-postgres.js';
 import { createV5ConsentService, createV5ConsentHandler } from './v5-consent-service.js';
 import { createV5CharacterService, createV5CharacterHandler } from './v5-character-service.js';
+import { createV5KeepService, createV5KeepHandler } from './v5-keep-service.js';
+import { createV5KeepsRepo } from './db/v5-keeps-postgres.js';
+import { createChannelRepo } from './db/channel-postgres.js';
+import { createYouTubeReader } from './channel-feed.js';
+import { createChannelService, createChannelHandler } from './channel-service.js';
 import { createV5KinRepo } from './db/v5-kin-postgres.js';
 import { createV5KinService } from './v5-kin-service.js';
 import { createAgreementsRepo } from './db/agreements-postgres.js';
@@ -43,6 +49,7 @@ import { createV5ShareStateRepo } from './db/v5-share-state-postgres.js';
 import {
   createV5PlayCountService, createV5PlayCountHandler, createV5RoomService, createV5RoomHandler
 } from './v5-play-social-service.js';
+import { createV5TapsService, createV5TapsHandler } from './v5-taps-service.js';
 import { createV5ShareStateService, createV5ShareStateHandler } from './v5-share-state-service.js';
 import { hasRealCustomersFromEnv } from './db/ranking-policy-sql.js';
 import { createStageVoteRepo } from './db/stage-votes-postgres.js';
@@ -247,6 +254,9 @@ const v5PlayCountService = createV5PlayCountService({ repo: v5PlayCountsRepo, pl
 const v5RoomsRepo = createV5RoomsRepo(pool);
 const v5RoomService = createV5RoomService({ repo: v5RoomsRepo, communityRepo, productId: LOVETREE_PRODUCT_ID });
 void v5RoomService.prune().catch(() => {});
+// #3213 80-3: 세계 첫눈 반한 초(표 lovetree_v5_taps) — 손님도 보내고, 서버가 센 세계 최다 초만 돌려준다.
+const v5TapsRepo = createV5TapsRepo(pool);
+const v5TapsService = createV5TapsService({ repo: v5TapsRepo, productId: LOVETREE_PRODUCT_ID });
 const v5ShareStateService = createV5ShareStateService({
   repo: v5ShareStateRepo, workspaceRepo: repo, shareRepo, visibilityRepo, communityRepo, extrasRepo: v5TreeExtrasRepo, productId: LOVETREE_PRODUCT_ID
 });
@@ -277,6 +287,8 @@ const v5ConsentService = createV5ConsentService({
 });
 // #3213: 회원이 고른 캐릭터. 공개 아이디 줄의 칸 하나를 쓴다.
 const v5CharacterService = createV5CharacterService({ handleRepo, handleService, communityRepo, productId: LOVETREE_PRODUCT_ID });
+// #3213: 체험 기록(다가가기 · 이해하기 · 따라 하기)을 계정에 둔다.
+const v5KeepService = createV5KeepService({ repo: createV5KeepsRepo(pool), productId: LOVETREE_PRODUCT_ID });
 // #3213: 닮은 러비 찾기. 새 표 없이 참여 동의와 공개 순간 색인을 읽는다.
 const v5KinService = createV5KinService({
   repo: createV5KinRepo(pool), consentsRepo: v5ConsentsRepo, communityRepo, handleRepo, admin, productId: LOVETREE_PRODUCT_ID
@@ -504,6 +516,12 @@ const communityHandler = createMyActsHandler({
  service: createMyActsService({ communityRepo, viewableTrees: momentCommunityService.viewableTrees, handleRepo, productId: LOVETREE_PRODUCT_ID }),
  fallback: request => myNewsHandler(request)
 });
+const channelRepo = createChannelRepo(pool);
+const channelService = createChannelService({ repo: channelRepo, reader: createYouTubeReader(), productId: LOVETREE_PRODUCT_ID });
+const channelHandler = createChannelHandler({
+  authenticate: guardedAuthenticate, service: channelService, productId: LOVETREE_PRODUCT_ID,
+  rateLimiter, allowedOrigins: publicOrigins, clientIpTrusted: proxyProofTrusted
+});
 const myNewsHandler = createMyNewsHandler({
  authenticate: guardedAuthenticate,
  service: createMyNewsService({communityRepo, workspaceRepo:openRepo, productId: LOVETREE_PRODUCT_ID, shareRepo, handleRepo}),
@@ -541,6 +559,9 @@ const v5RoomHandler = createV5RoomHandler({
   authenticate: guardedAuthenticate, service: v5RoomService, productId: LOVETREE_PRODUCT_ID,
   rateLimiter, allowedOrigins: publicOrigins, clientIpTrusted: proxyProofTrusted
 });
+const v5TapsHandler = createV5TapsHandler({
+  service: v5TapsService, productId: LOVETREE_PRODUCT_ID, rateLimiter, allowedOrigins: publicOrigins, clientIpTrusted: proxyProofTrusted
+});
 const v5ShareStateHandler = createV5ShareStateHandler({
   authenticate: guardedAuthenticate, service: v5ShareStateService, productId: LOVETREE_PRODUCT_ID,
   rateLimiter, allowedOrigins: publicOrigins, clientIpTrusted: proxyProofTrusted
@@ -563,6 +584,10 @@ const v5ConsentHandler = createV5ConsentHandler({
 });
 const v5CharacterHandler = createV5CharacterHandler({
   authenticate: guardedAuthenticate, service: v5CharacterService, productId: LOVETREE_PRODUCT_ID,
+  rateLimiter, allowedOrigins: publicOrigins, clientIpTrusted: proxyProofTrusted
+});
+const v5KeepHandler = createV5KeepHandler({
+  authenticate: guardedAuthenticate, service: v5KeepService, productId: LOVETREE_PRODUCT_ID,
   rateLimiter, allowedOrigins: publicOrigins, clientIpTrusted: proxyProofTrusted
 });
 const agreementHandler = createAgreementHandler({
@@ -760,12 +785,15 @@ const handlers = {
   v5Extras: (request) => v5TreeExtrasHandler(request),
   v5Count: (request) => v5PlayCountHandler(request),
   v5Room: (request) => v5RoomHandler(request),
+  v5Taps: (request) => v5TapsHandler(request),
   v5ShareState: (request) => v5ShareStateHandler(request),
   v5Discovery: (request) => v5DiscoveryHandler(request),
   v5Cup: (request) => v5CupHandler(request),
   v5Story: (request) => v5StoryBookHandler(request),
   v5Consent: (request) => v5ConsentHandler(request),
   v5Character: (request) => v5CharacterHandler(request),
+  v5Keep: (request) => v5KeepHandler(request),
+  v5Channel: (request) => channelHandler(request),
   agreement: (request) => agreementHandler(request),
   feedback: (request) => feedbackHandler(request),
   adminCustomers: (request) => adminCustomersHandler(request),

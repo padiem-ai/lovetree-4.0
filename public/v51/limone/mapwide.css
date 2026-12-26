@@ -1,4 +1,5 @@
-/* 큰 지도(detail.js)를 확정 디자인 v7.12 와 같게: index.html 이 폭 761px 이상에서만 읽는다. detail51.css 에서 5.1 이 키운 단추를 디자인의 크기로 되돌리고, 누름 칸 44px 는 보이지 않게 넓힌다. */
+/* 큰 지도(detail.js)를 확정 디자인 v7.12 와 같게: shapes.js 가 휴대폰과 폭 761px 이상에서 한 번만 받는다. 눕힌 휴대폰의 지도는 전과 같다. detail51.css 에서 5.1 이 키운 단추를 디자인의 크기로 되돌리고, 누름 칸 44px 는 보이지 않게 넓힌다. */
+@media(min-width:761px) and (min-height:551px),(max-width:760px){
 #mapAll .line.small{height:38px;min-height:0;position:relative}#mapAll .swap button{min-height:0;position:relative}#mapAll .mapFoot .mapKinds button{height:36px;min-height:0}
 .mapTop .mapShut{width:40px;height:40px;position:relative}.mapGo .round{width:52px!important;height:52px!important}
 #mapAll :is(.line.small,.swap button,.mapTop .mapShut)::after{content:"";position:absolute;inset:-5px 0}#mapAll .mapTop .mapShut::after{inset:-3px}#mapAll .line.small.zoomOnly:not(.pct)::after{inset:-5px -3px}#mapAll .zoomOnly:not(.pct){min-width:0}#mapAll .pct{min-width:68px}
@@ -10,3 +11,4 @@
 .mapPill.none{border-style:dashed}.mapPill.none b{font-size:15px;color:var(--soft)}.mapPill.none span{margin-inline:4px}
 .mapFoot .mapKinds.hint::after{display:none!important}
 @media(max-width:1100px){#mapAll .mapFoot{height:auto;min-height:0;padding:8px 14px;flex-wrap:wrap}#mapAll .mapFoot .mapKinds{position:static;transform:none;margin-right:auto}#mapAll .mapFoot .line.small{padding:0 15px}}
+}

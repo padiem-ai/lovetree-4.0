@@ -44,9 +44,11 @@ const EXPECTED = new Map([
   ['/api/v5/tree-extras', 'v5Extras'], ['/api/v5/tree-extras/import', 'v5Extras'],
   // #3000 묶음 E·F: 놀이 수·2인 방·축하 공유 상태.
   ['/api/v5/play-counts', 'v5Count'], ['/api/v5/rooms', 'v5Room'], ['/api/v5/share-state', 'v5ShareState'],
+  // #3213 80-3: 세계 첫눈 반한 초.
+  ['/api/taps', 'v5Taps'],
   // #3021: 러브트리 5 발견 게시물·나라 집계, 취향 월드컵 작품, 계정별 동의(나라 공개·닮은 러비 매칭).
   ['/api/v5/discoveries', 'v5Discovery'], ['/api/v5/discoveries/countries', 'v5Discovery'], ['/api/v5/cups', 'v5Cup'],
-  ['/api/v5/country-consent', 'v5Consent'], ['/api/v5/match-prefs', 'v5Consent'], ['/api/v5/kin', 'v5Consent'], ['/api/v5/character', 'v5Character'],
+  ['/api/v5/country-consent', 'v5Consent'], ['/api/v5/match-prefs', 'v5Consent'], ['/api/v5/kin', 'v5Consent'], ['/api/v5/character', 'v5Character'], ['/api/v5/channels', 'v5Channel'], ['/api/v5/keep', 'v5Keep'],
   ['/api/agreement', 'agreement'],
   // #3063: 이야기책 보내기·목록.
   ['/api/v5/story-books', 'v5Story'],

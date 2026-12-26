@@ -381,7 +381,7 @@ test('#3213 11 저절로 도는 영상: 소리 없이 보일 때만 하나씩 �
   assert.equal(await inDoor(a.p, '#sound').innerText(), '소리 켜기', '소리 없이 시작한다');
   for (let i = 0; i < 6; i += 1) { await inDoor(a.p, '#after').click(); await a.p.waitForTimeout(250); assert.ok(await live(a.p) <= 1, '넘겨도 재생기는 하나: ' + i); }
   // 재생기 위에는 아무것도 없다
-  assert.equal(await a.p.evaluate(() => { const r = document.getElementById('door').shadowRoot, f = r.querySelector('#feature .screen iframe'), b = f.getBoundingClientRect(); return [[.5, .5], [.1, .1], [.9, .9]].every(([x, y]) => r.elementFromPoint(b.left + b.width * x, b.top + b.height * y) === f); }), true);
+  await a.p.waitForFunction(() => { const r = document.getElementById('door').shadowRoot, f = r.querySelector('#feature .screen iframe'), b = f?.getBoundingClientRect(); return !!b && [[.5, .5], [.1, .1], [.9, .9]].every(([x, y]) => r.elementFromPoint(b.left + b.width * x, b.top + b.height * y) === f); }, null, { timeout: 8000 });      // 넘긴 뒤 새 재생기가 자리를 잡을 때까지 기다린다
   await a.p.evaluate(() => { document.getElementById('door').scrollTop = 0; }); await a.p.waitForTimeout(600); assert.ok(await live(a.p) <= 1);
   await a.p.evaluate(() => LT.go('/play')); await a.p.waitForFunction(() => (window.__yt?.players || []).every((x) => x.destroyed || !x.iframe?.isConnected), null, { timeout: 5000 });
   for (const [tag, motion, save] of [['자료 아끼기', 'no-preference', true], ['움직임 줄이기', 'reduce', false]]) {

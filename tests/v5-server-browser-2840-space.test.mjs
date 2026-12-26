@@ -63,7 +63,8 @@ const layout = (p, sel) => p.evaluate((sel) => {
     let rolls = false;
     for (let q = e.parentElement; q && q !== root; q = q.parentElement) if (['auto', 'scroll'].includes(getComputedStyle(q).overflowX)) rolls = true;
     if (!rolls && (r.left < -1 || r.right > innerWidth + 1)) bad.push('밖 ' + name);
-    if (e.tagName === 'BUTTON' && !e.matches('.stamped') && e.scrollWidth > e.clientWidth + 2) bad.push('잘림 ' + name);
+    // 글자 없는 아이콘 단추는 누름 칸을 ::after 로 넓힌 만큼 scrollWidth 가 커지므로 글 잘림에서 뺀다
+    if (e.tagName === 'BUTTON' && !e.matches('.stamped') && e.textContent.trim() && e.scrollWidth > e.clientWidth + 2) bad.push('잘림 ' + name);
   }
   if (root.scrollWidth > root.clientWidth + 1 || document.documentElement.scrollWidth > innerWidth + 1) bad.push('가로 넘침');
   return bad;
@@ -471,7 +472,7 @@ test('#3115 유튜브가 아닌 순간 목록·릴: 공개 순간 카드와 릴�
   assert.equal(cards.broken, 0, '목록 카드에 깨진 그림 0');
   for (const word of ['공개 사진 노트', '공개 영상 노트', '공개 링크 노트', '공개 글 노트']) assert.ok(cards.text.some((t) => t.includes(word)), '목록 카드에 ' + word);
   await dev.go('/v51/reel');
-  await dev.p.waitForFunction(() => document.getElementById('reel') && !document.getElementById('reel').hidden && document.getElementById('rlLine'), null, { timeout: 20000 });
+  await dev.p.waitForFunction(() => document.getElementById('reel') && !document.getElementById('reel').hidden && !!Reel.now, null, { timeout: 20000 });
   await dev.p.waitForTimeout(500);
   const reel = await dev.p.evaluate(() => ({ hidden: document.getElementById('rlDone').hidden, text: document.getElementById('reel').innerText, broken: [...document.querySelectorAll('#reel img')].filter((i) => i.complete && i.naturalWidth === 0).length, media: document.querySelectorAll('#rlSlot video, #rlSlot .ltMediaView').length }));
   assert.equal(reel.hidden, true, '릴에 순간이 있다');
@@ -921,7 +922,7 @@ test('#3115 같은 노래를 담은 다른 러비: 공개 순간 정보에서 �
   });
   await dev.go('/v51/reel'); await up(p);
   await p.waitForFunction(() => typeof Reel === 'object' && Reel.now?.m?.momentKey === 'song-m1', null, { timeout: 15000 });
-  await p.locator('#rlInfo').click();
+  await p.locator('#rlWho').click(); await p.locator('#rlPanel .row', { hasText: '순간 정보' }).click();
   await p.waitForFunction(() => document.querySelectorAll('#rlPanel .fanRow').length === 2, null, { timeout: 8000 });
   assert.ok(calls.some((u) => u.includes('/api/public/tag-moments?tag=' + encodeURIComponent(songTag))), '노래 꼬리표로 다른 러비를 묻는다');
   const box = await p.locator('#rlPanel .fanBox').innerText();

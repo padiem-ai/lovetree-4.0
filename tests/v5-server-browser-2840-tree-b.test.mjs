@@ -7,18 +7,19 @@ import { existsSync, readFileSync } from 'node:fs';
 import { startV5Server, ROOT, SITE, VIDEO, REQUIRE, page, nick, device, LANGS5, hangulLeft, langPage, MOMENTS, saveTree, openTree, tightOn, PLAY7, arcade, playMe, skipTour, arcadeAudit, F_MOMENTS, fOpenTree, fGuest, heroGuest, heroHead, V4, shapeAudit, V15, shapeAudit15, cupAudit, launchV5BrowserWithYouTubeFake, auditHitOwners, auditOverlapOwners, layTree, layOpen, laySize, layBad } from './helpers/v5-server-2840.mjs';
 import { validateState } from '../public/v41/domain.mjs';
 import { chromium, skip, launchBrowser } from './helpers/v5-server-2840-browser.mjs';
-import { save51, open51, clean51, tapTalk } from './helpers/v5-server-2840-tree.mjs';
+import { save51, open51, clean51, tapTalk, tapPlay } from './helpers/v5-server-2840-tree.mjs';
 
 // ---------- #3063 M4a-2: 전체 지도 · v6.17 보기(마인드맵 · 나무 · 꽃 나무 · 재생목록) · 벚꽃 나무 · 별밤 ----------
 const inSlot51 = (sel) => (window.__yt?.players || []).some((p) => !p.destroyed && !!document.querySelector(sel)?.contains(p.iframe));
 const lastMuted51 = () => { const live = (window.__yt?.players || []).filter((p) => !p.destroyed); return live.length ? (live.at(-1).opts.playerVars || {}).mute === 1 : null; };
 
-test('#3063 M4a-2 /v51/ 전체 지도: 지금 순간이 지도 옆 칸(차례로는 카드 안)에서 소리 없이 돌고, 닫으면 왼쪽 칸에서 같은 순간이 이어 돈다 · v6.17 보기 넷(1366·390)', { skip: REQUIRE ? false : skip, timeout: 280000 }, async (t) => {
+test('#3063 M4a-2 /v51/ 전체 지도: 지금 순간이 지도 옆 칸(차례로는 카드 안)에서 소리 없이 돌고, 닫으면 왼쪽 칸에서 같은 순간이 이어 돈다(844×390) · 넓은 화면과 휴대폰은 카드만 보인다 · v6.17 보기 넷(1366·390)', { skip: REQUIRE ? false : skip, timeout: 280000 }, async (t) => {
   const server = await startV5Server({ root: SITE });
   const browser = await launchBrowser();
   t.after(async () => { await browser.close(); await server.close(); });
-  for (const width of [1366, 390]) {
+  for (const width of [1366, 390, 844]) {
     const dev = await device(browser, server.origin, { width });
+    if (width === 844) await dev.p.setViewportSize({ width, height: 390 });      // 눕힌 휴대폰: 디자인이 따로 정하지 않아 전의 지도 그대로다
     const key = await save51(dev, 'mind', 6, '지도 트리');
     await open51(dev, key);
     // 마인드맵(v6.17): 가운데 하트 · 감정 가지 · 순간 카드. 감정 고르기(B)는 열리지 않는다.
@@ -26,14 +27,14 @@ test('#3063 M4a-2 /v51/ 전체 지도: 지금 순간이 지도 옆 칸(차례로
     assert.ok(mind.cls.includes('mmap') && mind.core && mind.leaves === 6, width + ': v6.17 마인드맵 — ' + JSON.stringify(mind));
     // 폰에서는 모양 칸이 첫 화면 아래에 있다(아래 메뉴 줄 뒤) — 칸을 화면 가운데로 굴린 뒤에 잰다.
     await dev.p.evaluate(() => document.getElementById('treeShape').scrollIntoView({ block: 'center' }));
-    await clean51(dev, width + ' 마인드맵');
+    if (width !== 844) await clean51(dev, width + ' 마인드맵');      // 844×390 은 판(411px)이 화면보다 높아 한 번에 다 보이지 않는다
     await dev.p.locator('#seeStill').click();
     await dev.p.waitForFunction(inSlot51, '#seeSlot', { timeout: 8000 });
     // 하트를 누르면 전체 지도. 지금 순간이 옆 작은 칸에서 소리 없이 돈다.
     await dev.p.evaluate(() => document.querySelector('#treeShape .limeBox').shadowRoot.querySelector('.core').click());
     await dev.p.waitForFunction(() => Detail.open && !document.getElementById('mapAll').hidden, null, { timeout: 5000 });
-    if (width > 760) {
-      // 넓은 화면(확정 디자인): 카드만 보이고 멈춘다. 순간을 누르면 가운데 큰 창에서 튼다(tests/v5-server-browser-2840-map.test.mjs)
+    if (width !== 844) {
+      // 넓은 화면과 휴대폰(확정 디자인): 카드만 보이고 멈춘다. 순간을 누르면 가운데 큰 창에서 튼다(tests/v5-server-browser-2840-map.test.mjs)
       await dev.p.waitForTimeout(400);
       assert.deepEqual(await dev.p.evaluate(() => [TreePage.playing, document.querySelector('#mapAll .mapSide').hidden, [...document.querySelectorAll('.mapKinds button')].map((b) => b.textContent), !!history.state?.map]), [false, true, ['둥글게', '감정별', '차례로'], true], width + ': 전체 지도 — 연 직후에는 카드만');
       for (const kind of ['bundle', 'story', 'ring']) { await dev.p.locator('.mapKinds button[data-kind=' + kind + ']').click(); await dev.p.waitForTimeout(500); await clean51(dev, width + ' 전체 지도 ' + kind, '#mapAll'); }
@@ -61,6 +62,7 @@ test('#3063 M4a-2 /v51/ 전체 지도: 지금 순간이 지도 옆 칸(차례로
       assert.ok(s.at === atMap || s.at === (atMap + 1) % 6, width + ': 같은 순간에서 이어진다(지도 ' + atMap + ' → ' + s.at + ')');
       assert.equal(s.history, false, width + ': 지도 기록을 걷었다');
     }
+    if (width === 844) { assert.deepEqual(dev.errors, [], width + ': 오류 0'); await dev.ctx.close(); continue; }
     // 나무 · 꽃 나무 · 밤 덩굴 · 재생목록(v6.17): 그려지고 누름 칸이 깨끗하다.
     for (const [skin, mark] of [['love', '.field .twig .node'], ['bloom', '.field.tone0 .twig'], ['vine', '.field.tone0 .twig'], ['list', 'ol li [data-pick]']]) {
       const k = await save51(dev, skin, 4, skin + ' 트리');
@@ -280,7 +282,8 @@ test('#3063 v51 배치 담기: 닫기 단추와 링크 칸이 44px 이상이다(
     await p.evaluate(() => Composer.open());
     await p.locator('#urlBox input').waitFor();
     await p.waitForTimeout(150);
-    const m = await p.evaluate(() => Object.fromEntries(['#composerTop #close', '#urlBox input'].map((s) => { const r = document.querySelector(s).getBoundingClientRect(); return [s, Math.min(r.width, r.height)]; })));
+    // 62-7(확정 디자인 v7.12): 넓은 화면 담기 머리줄의 닫기는 보이는 38px 이고, 누름 칸만 ::after 로 44px 로 넓힌다. 누름 칸으로 잰다.
+    const m = await p.evaluate(() => Object.fromEntries(['#composerTop #close', '#urlBox input'].map((s) => { const e = document.querySelector(s), r = e.getBoundingClientRect(); const a = getComputedStyle(e, '::after'); const k = a.content === 'none' ? 0 : -Math.min(0, parseFloat(a.inset) || 0); return [s, Math.min(r.width, r.height) + 2 * k]; })));
     if (base === '/v51/' || h > 550) assert.ok(m['#composerTop #close'] >= 44, base + ' ' + w + ': 닫기 ' + JSON.stringify(m));
     assert.ok(m['#urlBox input'] >= 44, base + ' ' + w + ': 링크 칸 ' + JSON.stringify(m));
   }
@@ -317,8 +320,9 @@ async function walkWindows(p, rows, tag, width) {
     if (kind !== 'cover') assert.equal(inn.wide, 'true', at + ': 열림 상태');
     assert.equal(inn.self, false, at + ': 창은 읽힌다');
     assert.equal(inn.back.length === 0, trap, at + ': 뒤 화면 ' + (trap ? '은 읽히지 않는다' : '도 그대로 읽힌다') + ' — ' + inn.back);
-    // AI 창은 첫 화면을 처음 열 때 받는다: 다 그려져 단추 수가 그대로일 때부터 센다.
-    if (kind === 'ask') { await p.locator(box + ' .hub').waitFor(); for (let was = -1, now = 0; was !== now;) { was = now; await p.waitForTimeout(250); now = await p.evaluate((b) => K.list(document.querySelector(b)).length, box); } }
+    // AI 창의 첫 화면과 5.1 담기 창의 [채널 통째로]는 처음 열 때 받는다: 다 그려져 단추 수가 그대로일 때부터 센다.
+    const late = kind === 'ask' ? box + ' .hub' : box === '#composer' && tag.startsWith('v51') ? '#chanGo' : '';
+    if (late) { await p.locator(late).waitFor({ state: 'attached' }); for (let was = -1, now = 0; was !== now;) { was = now; await p.waitForTimeout(250); now = await p.evaluate((b) => K.list(document.querySelector(b)).length, box); } }
     // 돌기: 뒤로 첫 자리까지 간 다음 앞으로 끝까지. 안의 모든 것에 닿는다.
     const n = await p.evaluate((b) => { const all = K.list(document.querySelector(b)); globalThis.__left = new Set(all); __left.delete(K.now()); return all.length; }, box);
     const step = (key) => press(key).then(() => p.evaluate((b) => { const x = document.querySelector(b), a = K.now(); __left.delete(a); return { inside: K.open(b) && x.contains(a), first: K.list(x)[0] === a, last: K.list(x).at(-1) === a, open: K.open(b), a: K.name(a) }; }, box));
@@ -505,18 +509,21 @@ test('#3063 묶음 3: 연 단추가 다시 그려져도 제자리로(먼저 닫�
   await server.communityRepo.applySanction({ productId: 'lovetree', subjectId: 'subject-a', kind: 'restrict_write', reason: '초점 시험', endsAt: '2099-01-02T03:04:00.000Z', actorSubjectId: 'admin', at: new Date().toISOString() });
   for (const [base, box] of [['/v51', '#rightsDialog'], ['/v5', '#sanctionNotice']]) {
     rule = (path, method) => (method === 'PUT' && /\/(reaction|visibility)$/.test(path) ? { status: 403, code: 'member_write_restricted' } : 0);
-    await go(base + '/tree?t=' + encodeURIComponent(key), () => !!TreePage.tree && !!K.find('#treeOpen')); if (base === '/v51') { await p.waitForFunction((b) => document.querySelector(b).open, box); await press('Escape'); await p.waitForFunction((b) => !document.querySelector(b).open, box); }      // 5.1 은 들어오면 저절로 한 번 알린다
+    await go(base + '/tree?t=' + encodeURIComponent(key), () => !!TreePage.tree && (!!K.find('#treeOpen') || !!K.find('#treeCare'))); if (base === '/v51') { await p.waitForFunction((b) => document.querySelector(b).open, box); await press('Escape'); await p.waitForFunction((b) => !document.querySelector(b).open, box); }      // 5.1 은 들어오면 저절로 한 번 알린다
     const refuse = () => p.evaluate(() => { void account.like('share' + 'Q'.repeat(20), 'm-1', true).catch(() => 0); }), shown = () => p.waitForFunction((b) => document.querySelector(b)?.open && document.querySelector(b).contains(K.now()), box, { timeout: 8000 }).catch(async () => assert.fail(base + ' 안내가 뜬다 — ' + await p.evaluate(() => [K.name(K.now()), [...document.querySelectorAll('dialog[open]')].map((d) => d.id + d.innerText.slice(0, 40)), document.querySelector('#toast')?.textContent, document.querySelector('#treeOpen')?.textContent].join(' | ')) + JSON.stringify(server.calls.slice(-5))));
     const inside = async () => { const n = await p.evaluate((b) => { const all = K.list(document.querySelector(b)); globalThis.__left = new Set(all); __left.delete(K.now()); return all.length; }, box); for (let i = 0; i <= n + 2; i++) { await press('Tab'); await p.evaluate(() => __left.delete(K.now())); } assert.deepEqual(await p.evaluate(() => [...__left].map(K.name)), [], base + ': 안내의 모든 단추에 닿는다'); };
     // 누른 단추로
-    await at('#treeOpen'); await press('Enter');
+    // 5.1 의 휴대폰은 공개 범위가 트리 메뉴 ⋯ 안에 있다: 닫으면 메뉴를 연 단추로 돌아온다
+    const by = base === '/v51' ? '#treeCare' : '#treeOpen';
+    await at(by); await press('Enter');
     if (base === '/v51') {
+      await p.waitForFunction(() => document.querySelector('#care').open); await p.locator('#care .careRow', { hasText: /^나만 보기$/ }).focus(); await press('Enter');
       await p.waitForFunction(() => document.activeElement?.dataset.range === 'private');
       await press('Tab'); await press('Tab');
       assert.equal(await p.evaluate(() => document.activeElement?.dataset.range), 'public');
       await press('Enter');
     }
-    await shown(); await inside(); await press('Escape'); await p.waitForFunction((b) => !document.querySelector(b).open, box); await lands('#treeOpen', base + ': 안내를 닫으면 누른 단추로');
+    await shown(); await inside(); await press('Escape'); await p.waitForFunction((b) => !document.querySelector(b).open, box); await lands(by, base + ': 안내를 닫으면 누른 단추로');
     // 담기 위에
     await at('#menu [data-do=add]'); await press('Enter'); await p.waitForFunction(() => K.open('#composer'), null, { timeout: 5000 }).catch(async () => assert.fail(base + ' 담기 ' + await now())); await at(base === '/v5' ? '#close' : '#bringAdd'); await refuse(); await shown();
     await press('Escape'); await p.waitForFunction((b) => !document.querySelector(b).open, box); assert.equal(await p.evaluate(() => K.open('#composer')), true, base + ': 담기는 그대로'); await lands(base === '/v5' ? '#close' : '#bringAdd', base + ': 담기 안의 그 자리로');
@@ -585,7 +592,7 @@ test('#3135 댓글 삭제 되돌리기: 트리·릴에서 [되돌리기], 되돌
   await p.evaluate(() => Reel.film.pause());
   await p.locator('#rl_talk').click();
   await p.locator('#rlSay').fill('릴 되돌릴 댓글');
-  await p.locator('#rlPanel form button').click();
+  await p.locator('#rlPanel form button.yes').click();
   await p.waitForFunction(() => document.getElementById('rlPanel')?.textContent.includes('릴 되돌릴 댓글'), null, { timeout: 10000 });
   const reelRow = p.locator('#rlPanel .talks li', { hasText: '릴 되돌릴 댓글' });
   failRule = (path, method) => method === 'DELETE' && /\/api\/community\/comments\/[^/]+$/.test(path);
@@ -597,10 +604,10 @@ test('#3135 댓글 삭제 되돌리기: 트리·릴에서 [되돌리기], 되돌
   failRule = null;
   await reelRow.locator('button.plain').click();
   await p.waitForFunction(() => !document.getElementById('rlPanel').textContent.includes('릴 되돌릴 댓글') && !!document.querySelector('#rlPanel .community-comment-undo'), null, { timeout: 10000 });
-  assert.equal((await comments()).some((c) => c.body === '릴 되돌릴 댓글'), false, '릴 삭제도 서버에 반영');
+  assert.equal((await comments()).some((c) => c.body.endsWith('릴 되돌릴 댓글')), false, '릴 삭제도 서버에 반영');
   await p.locator('#rlPanel .community-comment-undo button').click();
   await p.waitForFunction(() => document.getElementById('rlPanel')?.textContent.includes('릴 되돌릴 댓글'), null, { timeout: 10000 });
-  assert.equal((await comments()).some((c) => c.body === '릴 되돌릴 댓글'), true, '릴 되돌리면 서버에도 남는다');
+  assert.equal((await comments()).some((c) => /^0:\d\d 릴 되돌릴 댓글$/.test(c.body)), true, '릴 되돌리면 서버에도 남는다');
   failRule = (path, method) => method === 'POST' && /\/api\/community\/comments\/[^/]+\/restore$/.test(path);
   await p.locator('#rlPanel .talks li', { hasText: '릴 되돌릴 댓글' }).locator('button.plain').click();
   await p.waitForFunction(() => !!document.querySelector('#rlPanel .community-comment-undo'), null, { timeout: 10000 });
@@ -841,4 +848,54 @@ test('#44 자판: 옮길 트리를 기다릴 때와 불러오지 못했을 때 �
     await dev.ctx.close();
   }
   assert.deepEqual(reports, [true, true, true, true]);
+});
+
+test('#3281 느린 기기에서 트리를 읽는 동안 누른 단추는 잃지 않고 준비되면 그대로 한다', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
+  const server = await startV5Server({ root: SITE }), browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  const dev = await device(browser, server.origin, { width: 1366 }), { p } = dev;
+  const key = await saveTree(dev, { name: '느린 내 트리' }), share = 'share' + 'T'.repeat(20);
+  await server.publish({ subjectId: 'subject-a', treeId: key, shareId: share });
+  await dev.go('/v51/');
+  await p.waitForFunction(() => document.documentElement.classList.contains('up') && typeof Store === 'object' && Store.nick === 'tester_a', null, { timeout: 20000 });
+  const cdp = await dev.ctx.newCDPSession(p); await cdp.send('Emulation.setCPUThrottlingRate', { rate: 6 });
+  let hold = 0;
+  await p.route('**/api/trees/**', async (r) => { if (hold > 0 && r.request().method() === 'GET') { hold--; await new Promise((res) => setTimeout(res, 800)); } await r.continue(); });
+  const home = () => p.waitForFunction(() => location.pathname === '/v51/' && typeof Store === 'object' && !document.getElementById('myhome').hidden, null, { timeout: 15000 });
+
+  // 1) 홈에서 내 트리로 들어가 읽는 동안 [더 담기]
+  hold = 1; await p.evaluate((key) => { LT.go('/tree?t=' + encodeURIComponent(key)); }, key);
+  await p.waitForFunction(() => !document.getElementById('treePage').hidden && typeof TreePage === 'object' && TreePage.tree === null);
+  await p.locator('#seeAdd').click();
+  await p.waitForFunction((key) => Composer.on && TreePage.tree?.key === key, key, { timeout: 10000 });
+  const first = await p.evaluate(() => ({ plant: Planting.on, composer: Composer.on, mine: TreePage.tree.mine, name: document.getElementById('existingName')?.textContent || '' }));
+  assert.deepEqual([first.plant, first.composer, first.mine], [false, true, true], '읽는 동안 누른 [더 담기]가 내 트리 더 담기 창을 연다');
+  assert.match(first.name, /느린 내 트리/);
+  await p.evaluate(() => { Composer.shut(); LT.swap('/'); }); await home();
+
+  // 2) 공개 사본(남의 트리)에서 내 트리로 넘어가는 동안 누른 [더 담기]는 새 내 트리에서 연다
+  hold = 1; await p.evaluate((share) => { LT.go('/tree?t=' + encodeURIComponent(share)); }, share);
+  await p.waitForFunction((share) => typeof TreePage === 'object' && TreePage.tree?.key === share, share, { timeout: 15000 });
+  hold = 1; await p.evaluate((key) => { LT.go('/tree?t=' + encodeURIComponent(key)); }, key);
+  await p.locator('#seeAdd').click();
+  await p.waitForFunction((key) => Composer.on && TreePage.tree?.key === key, key, { timeout: 10000 });
+  assert.equal(await p.evaluate(() => Planting.on), false, '내 트리를 남의 트리로 잘못 알고 내 공간에 심기로 가지 않는다');
+  await p.evaluate(() => { Composer.shut(); LT.swap('/'); }); await home();
+
+  // 3) 같은 때 다른 단추(재생 · 공유 · 댓글 · 메모)도 준비되면 그대로 한다
+  hold = 1; await p.goto(server.origin + '/v51/tree?t=' + encodeURIComponent(key), { waitUntil: 'load' });
+  await p.waitForFunction(() => !document.getElementById('treePage').hidden && typeof TreePage === 'object' && TreePage.tree === null);
+  await tapPlay(p); await p.locator('#treeSend').click();
+  await p.evaluate(() => { document.getElementById('seeTalk').click(); const s = document.getElementById('sayText'); s.value = '기다리다 쓴 댓글'; document.getElementById('say').requestSubmit(); });
+  await p.waitForFunction((key) => TreePage.tree?.key === key && document.getElementById('share').open && !document.getElementById('sidePanel').hidden, key, { timeout: 10000 });
+  await p.waitForFunction(() => document.getElementById('sayText').value === '', null, { timeout: 10000 });
+  const acts = await p.evaluate(() => ({ playing: TreePage.playing, share: document.getElementById('share').open, side: !document.getElementById('sidePanel').hidden, say: document.getElementById('sayText').value }));
+  assert.deepEqual([acts.playing, acts.share, acts.side, acts.say], [true, true, true, ''], '읽는 동안 누른 재생 · 공유 · 댓글이 모두 이어진다');
+  await p.evaluate(() => { document.getElementById('share').close(); localStorage.removeItem('lt72.strip'); });
+  hold = 1; await p.goto(server.origin + '/v51/tree?t=' + encodeURIComponent(key), { waitUntil: 'load' });
+  await p.waitForFunction(() => !document.getElementById('treePage').hidden && typeof TreePage === 'object' && TreePage.tree === null);
+  await p.evaluate(() => document.querySelector('#say [data-strip=memo]').click());
+  await p.waitForFunction((key) => TreePage.tree?.key === key, key, { timeout: 10000 });
+  assert.equal(await p.evaluate(() => localStorage.getItem('lt72.strip')), 'memo', '읽는 동안 누른 메모도 이어진다');
+  assert.deepEqual(dev.errors, []);
 });

@@ -95,6 +95,7 @@ const account=(()=>{
    // 놀이 수: 공개 합계 읽기 · 오늘 한 번 세기(같은 날 같은 사람은 서버가 한 번만 센다).
    playCounts:async q=>{const a=await engine();if(a===ServerApi&&typeof ServerApi.playCounts==='function')return ServerApi.playCounts(q||{});try{return await a.call('playCounts',q||{})}catch{return {games:[],today:''}}},
    countPlay:countPlayNow,
+   taps:async(video,tap={})=>{const a=await engine();return a===ServerApi&&typeof ServerApi.taps==='function'?ServerApi.taps(video,tap):a.call('taps',{video,...(tap&&typeof tap==='object'?tap:{})})},
    played:(game,shareId='')=>countPlayNow(game,shareId),
    plays:q=>call('plays',q),
    // #3021: 발견 게시물 '뭐야, 이 사람? / 뭐야, 이거?' — 서버 층이 있을 때만. 없으면 빈 목록·null.
@@ -140,6 +141,7 @@ const account=(()=>{
    setHandle:async v=>{const a=await engine();if(a!==ServerApi)throw Error('404');return ServerApi.setHandle(v)},
    // 둘러보기: {trees, shelf(대문 트리의 수), follows}. 트리는 주인이 공개한 것만 나온다.
    browse:()=>call('browse'),
+   channels:body=>call('channels',body||{}),
    // #3000 묶음 D: 러비 목록 · 사람 화면 · 사람 모으기 · 빠졌다(5 전용 경로, 공개 읽기는 로그인 없이도)
    lovees:()=>call('lovees'),
    person:person=>call('person',{person}),

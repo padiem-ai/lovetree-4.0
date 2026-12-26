@@ -19,7 +19,8 @@ function roomOf(row) {
     turn: Number(row.turn),
     data: {
       turns: Array.isArray(data.turns) ? data.turns : [],
-      done: data.done === true
+      done: data.done === true,
+      bye: Array.isArray(data.bye) ? data.bye.filter(x => x === 0 || x === 1) : []
     },
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
@@ -86,6 +87,23 @@ export function createV5RoomsRepo(pool) {
               AND expires_at > $6::timestamptz
             RETURNING ${COLUMNS}`,
           [productId, roomKey, rev, nextTurn, JSON.stringify(data), at]
+        );
+        return { missing: false, room: rows[0] ? roomOf(rows[0]) : null };
+      } catch (error) {
+        if (missingTable(error)) return { missing: true, room: null };
+        throw error;
+      }
+    },
+    // 11판: 먼저 나간 사람 표시만 바꾼다(차례는 그대로).
+    async updateData({ productId, roomKey, data, at }) {
+      try {
+        const { rows } = await pool.query(
+          `UPDATE ${V5_ROOMS_TABLE}
+              SET data = $3::jsonb, updated_at = $4::timestamptz
+            WHERE product_id = $1 AND room_key = $2 AND closed_at IS NULL
+              AND expires_at > $4::timestamptz
+            RETURNING ${COLUMNS}`,
+          [productId, roomKey, JSON.stringify(data), at]
         );
         return { missing: false, room: rows[0] ? roomOf(rows[0]) : null };
       } catch (error) {

@@ -1641,6 +1641,25 @@ ALTER TABLE lovetree_v5_story_books ADD COLUMN IF NOT EXISTS hidden_at timestamp
 COMMENT ON TABLE lovetree_v5_story_books IS
   'LoveTree 5 story books sent as a snapshot (#3063). Later edits to the source tree do not change the row. No member id or email inside book. No media files.';
 
+-- #3213: 체험 기록(마이그레이션 v5-keeps-261226 과 같은 내용).
+CREATE TABLE IF NOT EXISTS lovetree_v5_keeps (
+  product_id text NOT NULL,
+  subject_id text NOT NULL,
+  rev bigint NOT NULL DEFAULT 0,
+  data jsonb NOT NULL DEFAULT '{}'::jsonb,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (product_id, subject_id),
+  CONSTRAINT lovetree_v5_keeps_workspace_fk
+    FOREIGN KEY (product_id, subject_id)
+    REFERENCES lovetree_workspaces (product_id, subject_id) ON DELETE CASCADE,
+  CONSTRAINT lovetree_v5_keeps_data_shape CHECK (
+    jsonb_typeof(data) = 'object' AND octet_length(data::text) <= 2200000
+  ),
+  CONSTRAINT lovetree_v5_keeps_rev_range CHECK (rev >= 0)
+);
+COMMENT ON TABLE lovetree_v5_keeps IS
+  'LoveTree 5.1 experience records kept per account (#3213): tickets, kept moments, seats, characters with a small icon, learned dances and chosen taste. No browsing history or search words.';
+
 -- #3021 7번(닮은 러비 매칭): 매칭 참여 동의와 고른 트리 목록(마이그레이션 v5-match-261221 과 같은 내용).
 CREATE TABLE IF NOT EXISTS lovetree_v5_match_prefs (
   product_id text NOT NULL,
@@ -1700,3 +1719,108 @@ CREATE INDEX IF NOT EXISTS lovetree_agreements_subject_idx
   ON lovetree_agreements (product_id, subject_id, agreement_id DESC);
 COMMENT ON TABLE lovetree_agreements IS
   '약관·처리방침·새 소식 받기 동의와 만 14세 이상 확인(#3182). 더하기만 한다. 나이, 생년월일, 이메일, IP 는 없다.';
+
+-- #3213 내 채널(마이그레이션 channels-261226 과 같은 내용). 표 네 개만 더한다.
+CREATE TABLE IF NOT EXISTS lovetree_channels (
+  product_id text NOT NULL,
+  channel_id text NOT NULL,
+  title text NOT NULL DEFAULT '',
+  last_read_at timestamptz,
+  status text NOT NULL DEFAULT 'ok',
+  fail_count integer NOT NULL DEFAULT 0,
+  PRIMARY KEY (product_id, channel_id),
+  CONSTRAINT lovetree_channels_id_check CHECK (channel_id ~ '^UC[A-Za-z0-9_-]{22}$'),
+  CONSTRAINT lovetree_channels_title_len CHECK (char_length(title) <= 80),
+  CONSTRAINT lovetree_channels_status_check CHECK (status IN ('ok', 'unavailable')),
+  CONSTRAINT lovetree_channels_fail_check CHECK (fail_count >= 0 AND fail_count <= 10000)
+);
+COMMENT ON TABLE lovetree_channels IS
+  'Followed YouTube channels (#3213). One row per channel. No member id, email, or real name.';
+
+CREATE TABLE IF NOT EXISTS lovetree_channel_follows (
+  product_id text NOT NULL,
+  subject_id text NOT NULL,
+  channel_id text NOT NULL,
+  followed_at timestamptz NOT NULL DEFAULT now(),
+  seen_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (product_id, subject_id, channel_id),
+  CONSTRAINT lovetree_channel_follows_channel_fk
+    FOREIGN KEY (product_id, channel_id)
+    REFERENCES lovetree_channels (product_id, channel_id) ON DELETE CASCADE,
+  CONSTRAINT lovetree_channel_follows_id_check CHECK (channel_id ~ '^UC[A-Za-z0-9_-]{22}$')
+);
+CREATE INDEX IF NOT EXISTS lovetree_channel_follows_channel_idx
+  ON lovetree_channel_follows (product_id, channel_id);
+COMMENT ON TABLE lovetree_channel_follows IS
+  'Which member follows which channel (#3213). Deleted with the account.';
+
+CREATE TABLE IF NOT EXISTS lovetree_channel_videos (
+  product_id text NOT NULL,
+  channel_id text NOT NULL,
+  video_id text NOT NULL,
+  title text NOT NULL DEFAULT '',
+  published_at timestamptz,
+  first_seen_at timestamptz NOT NULL DEFAULT now(),
+  last_seen_at timestamptz NOT NULL DEFAULT now(),
+  vertical boolean NOT NULL DEFAULT false,
+  unavailable boolean NOT NULL DEFAULT false,
+  PRIMARY KEY (product_id, channel_id, video_id),
+  CONSTRAINT lovetree_channel_videos_channel_fk
+    FOREIGN KEY (product_id, channel_id)
+    REFERENCES lovetree_channels (product_id, channel_id) ON DELETE CASCADE,
+  CONSTRAINT lovetree_channel_videos_id_check CHECK (video_id ~ '^[A-Za-z0-9_-]{11}$'),
+  CONSTRAINT lovetree_channel_videos_title_len CHECK (char_length(title) <= 200)
+);
+CREATE INDEX IF NOT EXISTS lovetree_channel_videos_published_idx
+  ON lovetree_channel_videos (product_id, channel_id, published_at DESC);
+COMMENT ON TABLE lovetree_channel_videos IS
+  'Recent public videos for a followed channel (#3213). At most 300 per channel. No member id.';
+
+CREATE TABLE IF NOT EXISTS lovetree_channel_alerts (
+  product_id text NOT NULL,
+  subject_id text NOT NULL,
+  enabled boolean NOT NULL DEFAULT false,
+  last_alert_at timestamptz,
+  PRIMARY KEY (product_id, subject_id)
+);
+CREATE INDEX IF NOT EXISTS lovetree_channel_alerts_due_idx
+  ON lovetree_channel_alerts (product_id, last_alert_at)
+  WHERE enabled;
+COMMENT ON TABLE lovetree_channel_alerts IS
+  'Per-member daily channel alert switch (#3213). Deleted with the account.';
+
+-- #3213 80-3 세계 첫눈 반한 초(마이그레이션 v5-taps-261227 과 같은 내용).
+-- #3213 80-3: 세계 첫눈에서 반한 그 초(11판 taps). 5 전용 표다 — 4.1 은 이 표를 읽지 않는다.
+-- 손님도 노는 놀이라 계정 키 대신 기기가 만든 무작위 visitor(8~64자)만 둔다. 실명·연락처·IP 는 넣지 않는다.
+-- 나라는 본인 공개 동의가 있을 때만 클라이언트가 보낸 두 글자 코드(대문자)를 둔다. 다시 돌려도 안전하다.
+CREATE TABLE IF NOT EXISTS lovetree_v5_taps (
+  product_id text NOT NULL,
+  video_id text NOT NULL,
+  visitor text NOT NULL,
+  land text NOT NULL DEFAULT '',
+  sec double precision NOT NULL,
+  at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (product_id, video_id, visitor)
+);
+
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'lovetree_v5_taps_video_check' AND conrelid = 'lovetree_v5_taps'::regclass) THEN
+    ALTER TABLE lovetree_v5_taps ADD CONSTRAINT lovetree_v5_taps_video_check CHECK (video_id ~ '^[A-Za-z0-9_-]{11}$');
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'lovetree_v5_taps_visitor_check' AND conrelid = 'lovetree_v5_taps'::regclass) THEN
+    ALTER TABLE lovetree_v5_taps ADD CONSTRAINT lovetree_v5_taps_visitor_check CHECK (visitor ~ '^[A-Za-z0-9_-]{8,64}$');
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'lovetree_v5_taps_land_check' AND conrelid = 'lovetree_v5_taps'::regclass) THEN
+    ALTER TABLE lovetree_v5_taps ADD CONSTRAINT lovetree_v5_taps_land_check CHECK (land = '' OR land ~ '^[A-Z]{2}$');
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'lovetree_v5_taps_sec_check' AND conrelid = 'lovetree_v5_taps'::regclass) THEN
+    ALTER TABLE lovetree_v5_taps ADD CONSTRAINT lovetree_v5_taps_sec_check CHECK (sec >= 0 AND sec <= 360000);
+  END IF;
+END
+$$;
+
+CREATE INDEX IF NOT EXISTS lovetree_v5_taps_video_idx
+  ON lovetree_v5_taps (product_id, video_id);
+
+COMMENT ON TABLE lovetree_v5_taps IS '러브트리 5.1 세계 첫눈: 영상마다 손님이 누른 반한 초 한 줄(손님은 무작위 기기 번호)';

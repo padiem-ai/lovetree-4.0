@@ -15,6 +15,9 @@ import { createMemoryShareRepo } from '../server/testing/memory-share-repo.js';
 import { createMemoryTreeVisibilityRepo } from '../server/testing/memory-tree-visibility-repo.js';
 import { createMemoryCommunityRepo } from '../server/testing/memory-community-repo.js';
 import { createV5TreeExtrasService, V5_TREE_EXTRAS_LIMITS } from '../server/v5-tree-extras-service.js';
+import { createMemoryV5TapsRepo } from '../server/testing/memory-v5-taps-repo.js';
+import { createV5TapsRepo } from '../server/db/v5-taps-postgres.js';
+import { createV5TapsService } from '../server/v5-taps-service.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const PUBLIC = pathToFileURL(ROOT + 'public').href;
@@ -694,7 +697,7 @@ test('#3000 트리 전용 값 공개 읽기: 4.x 공개 규칙으로 막고 메�
   const write = await put({
     skin: 'board', genre: 'night', memoOpen: false, memoTake: true, anniversaryDate: '2026-11-21', stayMomentKey: 'aaaaaaaaaaa',
     play: { name: '공개 놀이', id: 'laugh' },
-    looks: { gauge: 'heart', fold: { aaaaaaaaaaa: true }, pins: ['aaaaaaaaaaa'], whys: ['까닭'], board: { words: ['보드 글'], ties: [{ id: 't1', why: '실 까닭' }] } },
+    looks: { gauge: 'heart', fold: { aaaaaaaaaaa: true }, pins: ['aaaaaaaaaaa'], whys: ['까닭'], mv: { aaaaaaaaaaa: ['letter', 'sky'] }, board: { words: ['보드 글'], ties: [{ id: 't1', why: '실 까닭' }] } },
     loose: [{ memoKey: 'loose0000001', text: '떼어 둔 메모', from: 'aaaaaaaaaaa' }],
     moments: {
       aaaaaaaaaaa: { start: 3, hit: 4.5, end: 9, whole: false, out: false, memo: '비밀 메모', ticks: [{ line: 0, t: 3.5, who: '카리나' }], shape: '하트', vertical: false, people: ['카리나'], year: 2026 },
@@ -718,6 +721,7 @@ test('#3000 트리 전용 값 공개 읽기: 4.x 공개 규칙으로 막고 메�
   assert.equal('fold' in pub.looks, false);
   assert.equal('pins' in pub.looks, false);
   assert.equal('whys' in pub.looks, false);
+  assert.equal('mv' in pub.looks, false, '속마음을 켜지 않은 트리는 순간마다 고른 모양도 알리지 않는다');
   assert.deepEqual(pub.looks.board.words, []);
   assert.equal(pub.looks.board.ties[0].why, '');
   assert.equal(pub.looks.gauge, 'heart');
@@ -1361,7 +1365,7 @@ test('#3000 묶음 F 축하 공유 상태: 주인만 쓰고, 공개 읽기는 �
   assert.match(shareId, /^[\w-]{20,64}$/, '4.1 공유 행의 shareId 를 그대로 쓴다');
   const saved = await a.api.saveShareState(shareId, {
     form: 'heart', n: 30, days: 5, template: 'mind', skin: 'mind', bare: true, at: 'aaaaaaaaaaa',
-    looks: { memoView: 'letter', fold: { aaaaaaaaaaa: 'o' }, pins: { x: { m: 'mind', x: 1, y: 2 } }, whys: ['까닭'], board: { words: [{ text: '비밀 글', x: 1, y: 2 }], ties: [{ a: 'aaaaaaaaaaa', b: 'aaaaaaaaaaa', why: '비밀 까닭' }], paper: 1 } }
+    looks: { memoView: 'letter', fold: { aaaaaaaaaaa: 'o' }, pins: { x: { m: 'mind', x: 1, y: 2 } }, whys: ['까닭'], mv: { aaaaaaaaaaa: ['tv', ''] }, board: { words: [{ text: '비밀 글', x: 1, y: 2 }], ties: [{ a: 'aaaaaaaaaaa', b: 'aaaaaaaaaaa', why: '비밀 까닭' }], paper: 1 } }
   });
   assert.deepEqual([saved.form, saved.n, saved.days, saved.bare], ['heart', 30, 5, true]);
   // bare(메모 빼고 공유)면 메모성 값(보드 글·실 까닭·접기·핀)이 저장되지 않는다.
@@ -1370,6 +1374,7 @@ test('#3000 묶음 F 축하 공유 상태: 주인만 쓰고, 공개 읽기는 �
   assert.equal('fold' in looks, false, '접기 빠짐');
   assert.equal('pins' in looks, false, '핀 빠짐');
   assert.equal('whys' in looks, false, '까닭 빠짐');
+  assert.equal('mv' in looks, false, '속마음의 모양 빠짐');
   assert.deepEqual(looks.board.words, [], '보드 글 빠짐');
   assert.equal(looks.board.ties[0].why, '', '실 까닭 빠짐');
   assert.equal(looks.board.paper, 1);
@@ -2124,4 +2129,25 @@ test('#3135 다시 보낸 추가는 한 번이고, 새 번호와 같은 번호�
   const before = (await a.call('list')).length;
   await a.call('save', { tree: { name: '또 트리', skin: 'mind', moments: [moment('m-save-2', 2, 6, { note: '저장둘' })] } });
   assert.equal((await a.call('list')).length, before + 1, '다른 번호로 새로 심으면 트리가 늘어난다');
+});
+
+test('#3213 80-3 세계 첫눈 반한 초: 표에서 묶어 세고(모든 줄을 읽지 않음) 많이 누른 초·동점은 작은 초·나라별 가까운 수를 센다', async () => {
+  const repo = createMemoryV5TapsRepo(), service = createV5TapsService({ repo, productId: 'lovetree' });
+  const post = (video, visitor, sec, land = '') => service.taps({ body: { video, visitor, sec, ...(land ? { land } : {}) } });
+  const video = 'tapvideo001';
+  assert.deepEqual(await post(video, 'visitor-0001', 20, 'br'), { n: 1, top: 20, most: 1, lands: [['BR', 1, 0]] }, '혼자일 때는 가까운 수를 세지 않는다');
+  assert.deepEqual(await post(video, 'visitor-0002', 20, 'FR'), { n: 2, top: 20, most: 2, lands: [['BR', 1, 1], ['FR', 1, 1]] });
+  assert.deepEqual(await post(video, 'visitor-0003', 5, 'BR'), { n: 3, top: 20, most: 2, lands: [['BR', 2, 1], ['FR', 1, 1]] }, '나라별로 모두와 가까운 수를 따로 센다');
+  assert.deepEqual(await post(video, 'visitor-0001', 30, 'BR'), { n: 3, top: 5, most: 1, lands: [['BR', 2, 1], ['FR', 1, 0]] }, '같은 손님이 다시 누르면 한 줄만 바꾸고, 동점이면 작은 초가 맨 앞이다');
+  // 마지막 줄이 바뀐 뒤: 30, 20, 5 는 모두 하나씩이고 5 가 가장 작아 top, BR 의 5 와 30 중 5 만 가깝다
+  const tie = await post('tapvideo002', 'visitor-0009', 12);
+  assert.deepEqual(tie, { n: 1, top: 12, most: 1, lands: [] }, '나라 없이 한 줄');
+  // PostgreSQL 저장소는 한 번의 묶음 조회로 센다
+  const calls = [], pg = createV5TapsRepo({ query: async (sql, params) => { calls.push({ sql, params }); return { rows: [{ n: 3, top: 20, most: 2, lands: [['BR', 2, 1], ['FR', 1, 1]] }] }; } });
+  assert.deepEqual(await pg.summary({ productId: 'lovetree', video }), { missing: false, n: 3, top: 20, most: 2, lands: [['BR', 2, 1], ['FR', 1, 1]] });
+  assert.equal(calls.length, 1, '한 번만 묻는다');
+  assert.match(calls[0].sql, /GROUP BY s/); assert.match(calls[0].sql, /GROUP BY land/); assert.match(calls[0].sql, /floor\(sec \+ 0\.5\)/); assert.doesNotMatch(calls[0].sql, /SELECT land, sec FROM/);
+  assert.deepEqual(calls[0].params, ['lovetree', video]);
+  const missing = createV5TapsRepo({ query: async () => { const e = new Error('relation "lovetree_v5_taps" does not exist'); e.code = '42P01'; throw e; } });
+  assert.deepEqual(await missing.summary({ productId: 'lovetree', video }), { missing: true, n: 0, top: null, most: 0, lands: [] });
 });

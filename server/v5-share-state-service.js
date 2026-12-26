@@ -64,7 +64,7 @@ function withoutDayNotes(looks) {
 function bareLooks(looks) {
   if (!isPlainObject(looks)) return {};
   const out = withoutDayNotes(looks);
-  delete out.fold; delete out.pins; delete out.whys;
+  delete out.fold; delete out.pins; delete out.whys; delete out.mv;
   if (isPlainObject(out.board)) {
     const board = { ...out.board, words: [] };
     if (Array.isArray(board.ties)) board.ties = board.ties.filter(isPlainObject).map(tie => ({ ...tie, why: '' }));

@@ -145,9 +145,10 @@ test('#3281 그림책 연필은 양쪽 보기에서 44px이고 글을 가리지 
   await book.locator('.jacket').waitFor({ state: 'detached' });
   for (const [mode, text] of [['small', '작은 책에서 저장'], ['full', '전체 보기에서 저장']]) {
     await p.locator('#treeShape .book.' + mode).waitFor();
+    // 57-2(확정 디자인 v7.12): 연필은 큰 메모장(#memoPad)을 연다. 거기서 고치고 닫는다.
     await pen.click();
-    await book.locator('.bkWrite').fill(text);
-    await p.locator('#treeName').click();
+    await p.locator('#memoPad textarea').fill(text);
+    await p.locator('#memoPad .padDone').click();
     await until(p, (s) => TreePage.now.memo === s, text);
     assert.equal(await p.evaluate(async (k) => (await account.tree(k)).moments[0].memo, key), text);
     const saved = await p.evaluate(async (k) => (await (await fetch('/api/v5/tree-extras?treeId=' + encodeURIComponent(k))).json()).extras, key);
@@ -344,7 +345,9 @@ test('#3213 57-1 그림책 전체 보기: 도는 중에 책이 다시 지어져�
   await watching(p); await inPlace(p, photo, '들어옴', 0);
   // 책이 다시 지어졌는지는 앞의 자리(.bkSeat)가 화면에서 떨어졌는지로 안다.
   const mark = () => inShape(p, (r) => { window.__was = r.querySelector('.bkSeat'); }), rebuilt = () => until(p, () => !window.__was.isConnected);
-  await mark(); await inShape(p, (r) => r.querySelector('.pen').click()); await inShape(p, (r) => { const t = r.querySelector('.bkWrite'); t.value = '다시 지어지는 메모'; t.blur(); if (t.isConnected) t.onblur?.(); });
+  // 57-2(확정 디자인 v7.12): 연필은 책 안 칸이 아니라 큰 메모장을 연다. 저장하면 책이 다시 지어진다.
+  await mark(); await inShape(p, (r) => r.querySelector('.pen').click());
+  await p.locator('#memoPad textarea').waitFor({ state: 'visible' }); await p.locator('#memoPad textarea').fill('다시 지어지는 메모'); await p.locator('#memoPad .padDone').click();
   await until(p, () => TreePage.tree.moments[0].memo === '다시 지어지는 메모'); await rebuilt(); await inPlace(p, photo, '메모를 저장함', 0);
   await mark(); await inShape(p, (r) => r.querySelector('.books [data-pick="0"]').focus()); await p.keyboard.press('Shift+ArrowRight');
   await until(p, () => TreePage.tree.moments[1].momentKey.endsWith('00001')); await rebuilt(); await inPlace(p, photo, '책등 차례를 바꿈', 1);

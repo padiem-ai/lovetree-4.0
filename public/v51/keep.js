@@ -10,7 +10,7 @@ export async function markOf(who) {
 }
 // 순간 말고 회원마다 달라야 하는 값. 로그인이 풀리면 따로 치워 두었다가 같은 회원이 돌아오면 되돌리고, 다른 회원이 오면 삭제한다.
 const KEPT = [['local', 'lt72.owner', ['lt72.rooms', 'lt72.newOpen', 'lt72.news', 'lt72.newsOff', 'lt72.walks']],
-  ['session', 'lt51.owner', ['lt72.make51', 'lt72.remake', 'lt5.hubPlan', 'lt5.askSaid', 'lt5.linkMemo', 'lt51.playlistPending', 'lt51.safeComments', 'lt51.safePending', 'lt51.mine', 'lt72.guest']]];
+  ['session', 'lt51.owner', ['lt72.make51', 'lt72.remake', 'lt5.hubPlan', 'lt5.askSaid', 'lt5.linkMemo', 'lt51.playlistPending', 'lt51.safeComments', 'lt51.safePending', 'lt51.mine', 'lt72.guest', 'lt51.reelText']]];
 function eachStore(work) { for (const [kind, name, keys] of KEPT) try { work(kind === 'local' ? localStorage : sessionStorage, name, keys); } catch {} }
 const read = (box, name) => { try { return JSON.parse(box.getItem(name) || '{}') || {}; } catch { return {}; } };
 const putAway = (box, keys) => { const out = {}; for (const k of [...keys, ...Object.keys(box).filter((k) => k.startsWith('lt72.host.'))]) { const v = box.getItem(k); if (v !== null) out[k] = v; box.removeItem(k); } return out; };
@@ -36,12 +36,19 @@ export function settle(s, guest) {
   }
 }
 // 4.1 이 이 기기에 적어 둔 회원의 선택. 4.1 의 로그아웃도 같은 목록을 비운다(/v41/workspace-cache.mjs).
-const CHOICES = ['lt41.myArtists', 'lt41.momentArtist', 'lt41.quickAddTarget', 'lt41.quickAddTreeId'];
+const CHOICES = ['lt41.myArtists', 'lt41.momentArtist', 'lt41.quickAddTarget', 'lt41.quickAddTreeId',
+  'lt41.momentScope', 'lt41.lastAddPlace', 'lt41.lastAddPlaceOrigin', 'lt41.detailedAddTreeId'];
 const dropKey = (k) => { try { localStorage.removeItem(k); } catch {} };
 // 이 회원의 것을 이 기기에서 삭제한다(나가기 · 탈퇴).
 export function forget(s) {
   const mark = s.mark(); s.setHeld(s.held().filter((x) => x.owner !== mark)); if (!readJson('result', null)?.guest) put('result', null); put('pendingPlay', null);
-  eachStore((box, name, keys) => { putAway(box, keys); box.removeItem(name); }); for (const k of CHOICES) dropKey(k); dispatchEvent(new Event('lt:left'));
+  eachStore((box, name, keys) => { putAway(box, keys); box.removeItem(name); }); for (const k of CHOICES) dropKey(k);
+  // #3213: 체험 기록(/v51/keep11.js)도 나가면 이 기기에서 비운다. 체험 화면을 거치지 않고 나가도 지워지게 여기서 함께 지운다.
+  try {
+    for (const key of [...Object.keys(localStorage)]) if (key.startsWith('lt72.keep11.')) localStorage.removeItem(key);
+    for (const key of ['vip1633.stubs', 'vip1633.moments', 'vip1633.seats', 'lt72.dance.chars', 'lt72.dance.list', 'lt72.me.taste']) localStorage.removeItem(key);
+  } catch {}
+  dispatchEvent(new Event('lt:left'));
 }
 // 나가기: 아직 심지 못한 순간이 있으면 먼저 한 번 심어 본다. 그래도 남으면 묻고, 머무르면 false 를 돌려준다.
 export async function out(s) {

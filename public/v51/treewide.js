@@ -3,7 +3,7 @@
 // 넓은 화면은 폭 761px 이상이면서 높이 551px 이상이다. 눕힌 휴대폰은 좁은 화면과 같이 전의 모습 그대로다.
 // 그 밖에서는 여기서 만든 것이 하나도 보이지 않고(treewide.css), 자리를 옮긴 것도 제자리로 돌아간다.
 const TreeWide=(()=>{
- const {el,button}=LT,{glyphs,tints,mood,feelName}=Feel51,mm=matchMedia('(min-width:761px) and (min-height:551px)'),on=()=>mm.matches;
+ const {el,button}=LT,{glyphs,tints,mood,feelName}=Feel51,mm=matchMedia('(min-width:761px) and (min-height:551px)'),on=()=>mm.matches,slim=matchMedia('(max-width:760px)'),phone=()=>slim.matches;
  const DOWN='<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.500 4.500 6 8l3.500-3.500" fill="none" stroke="currentColor" stroke-width="1.800" stroke-linecap="round" stroke-linejoin="round"/></svg>';
  const own=t=>!!t?.mine&&!t.mix,put=(id,node)=>{node.id=id;node.hidden=true;return node};
 
@@ -22,9 +22,14 @@ const TreeWide=(()=>{
  // 재생바 → 댓글 · 메모 → 이름과 단추(넓은 화면) / 재생바 → 단추 → 댓글 · 메모(좁은 화면)
  // [오늘 담은 순간] 표(newly.js): 넓은 화면은 이름 앞, 좁은 화면은 날짜와 느낌 줄의 맨 앞
  const today=v=>{const n=$('seeFoot').querySelector('.putToday');if(!n)return;if(v){if(n.nextSibling!==$('seeWords'))$('seeWords').before(n)}else if(n.parentNode!==$('orderRow'))$('orderRow').prepend(n)};
+ // 배치(넓은 화면 · 휴대폰 · 눕힌 휴대폰)가 달라질 때 한 번만 부른다
+ const turns=[];let was=on()+' '+phone();
+ for(const m of [mm,slim])m.addEventListener('change',()=>{const now=on()+' '+phone();if(now!==was){was=now;turns.forEach(f=>f())}});
+ const care=()=>{const go=$('treeCare');if(!go)return;if(phone())$('seeMore').append(go);else if(go.previousElementSibling!==$('nameGo'))$('nameGo').after(go)};
  function fit(){
   const v=on(),[box,memo,flow]=strips(),name=(b,k)=>{b.dataset.t=k;b.textContent=T(k)};
   if(v)$('say').after($('seeFoot'));else $('seg').after($('seeFoot'));
+  if(phone())$('say').after(make);else $('treePlant').after(make);care();
   if(v)box.append(memo);else{box.prepend(memo);memo.hidden=false}
   name(flow,v?'comment':'flowComments');name(memo,'note');name($('seeShape'),v?'changeView':'shapeSwitch');
   today(v);Order51.fit(v,bar);if(!v){shutSay();k=-1}
@@ -59,6 +64,11 @@ const TreeWide=(()=>{
  let k=-1,mark='',sig='',ease=null,asked=false;
  // 느낌 모듈이 마지막 단추까지 만든 뒤에만 첫 자리를 잡는다. 다시 그릴 때는 직접 옮긴 자리를 보존한다.
  let openedBar=null;
+ // [모두 n] [설렘 n] …: 트리 칸과 휴대폰의 큰 지도가 함께 쓴다
+ const chips=(n,all,at,pick)=>[-1,0,1,2,3,4].filter(f=>f<0||n[f]).map(f=>{
+  const b=button('feelOne','',()=>pick(f));b.type='button';if(f>=0){b.style.setProperty('--c',tints[f]);b.append(el('i'))}
+  b.append(f<0?T('tw_all'):feelName(f),el('small','',String(f<0?all:n[f])));b.setAttribute('aria-pressed',String(f===at));return b
+ });
  function drawBar(t){
   if(!asked&&on()){asked=true;import('/v51/ease51.js').then(f=>{ease=f;sig='';if(TreePage.tree)TreePage.repaint()},()=>{asked=false})}
   const id=t.key||t.given||t.name;if(id!==mark){
@@ -70,10 +80,7 @@ const TreeWide=(()=>{
   if(k>=0&&!n[k])k=-1;
   bar.hidden=!on()||t.moments.length<3;const lack=ease?ease.feelLeft(t):0,s=[n,k,id,t.moments.length,lack,glyphs.map((_,f)=>feelName(f))].join('|');if(sig===s)return;sig=s;
   const some=n.filter(Boolean).length;bar.querySelectorAll('.feelOne,.feelMany').forEach(b=>b.remove());
-  bar.append(...(some<2?[]:[-1,0,1,2,3,4]).filter(f=>f<0||n[f]).map(f=>{
-   const b=button('feelOne','',()=>{k=f;api.only?.(f)});b.type='button';if(f>=0){b.style.setProperty('--c',tints[f]);b.append(el('i'))}
-   b.append(f<0?T('tw_all'):feelName(f),el('small','',String(f<0?t.moments.length:n[f])));b.setAttribute('aria-pressed',String(f===k));return b
-  }));
+  if(some>1)bar.append(...chips(n,t.moments.length,k,f=>{k=f;api.only?.(f)}));
   if(lack){const b=button('feelMany','',()=>{TreePage.rest();void ease.feelAll(t)});b.type='button';b.append(T('feelPick'),el('small','',String(lack)));bar.append(b)}
   if(!bar.hidden&&ease&&openedBar!==id){
    openedBar=id;
@@ -248,16 +255,16 @@ const TreeWide=(()=>{
 
  // 트리를 열거나 내용이 바뀔 때
  function frame(t){
-  drawVisit(t);make.hidden=!(on()&&!t.mine&&!t.mix&&!t.draft);if(on())void readLike(t)
+  drawVisit(t);make.hidden=!((on()||phone())&&!t.mine&&!t.mix&&!t.draft);if(on())void readLike(t)
  }
  // 순간을 고르거나 다시 그릴 때
  function paint(t,m,{side,auto:go,out,span}){
   $('treePage').classList.toggle('worn',!t.mine&&TreePage.tried);      // 남의 트리를 내 화면에서 바꿔 본 때(디자인의 tried)
-  const v=on();drawGauge(t,side==='days');drawBar(t);drawStamp(t,m);if(!v)return;today(true);
+  const v=on(),origin=()=>{$('seeOut').hidden=!out;if(out){$('seeOut').href=out;$('seeOut').textContent=T('original')}};drawGauge(t,side==='days');drawBar(t);drawStamp(t,m);if(!v){if(phone())origin();return}today(true);
   $('treeDays').hidden=!gauge.hidden;$('seeCount').classList.toggle('away',!gauge.hidden);
   auto.hidden=false;auto.replaceChildren(el('span','long',T('autoLong')),el('span','brief',T('autoShort')),' '+T(go?'on':'off'));auto.setAttribute('aria-pressed',String(go));
   whole.hidden=!!m.whole||!!m.out||!!m.kind&&m.kind!=='youtube'&&!TikTok51.is(m);whole.setAttribute('aria-pressed',String(span==='whole'));
-  $('seeOut').hidden=!out;if(out){$('seeOut').href=out;$('seeOut').textContent=T('original')}
+  origin()
  }
- return {on,ask,fit,frame,paint,seg,seat,daysPanel,noMemo,DOWN,watch:f=>mm.addEventListener('change',f),use(a){api=a},get only(){return on()?k:-1},get ease(){return ease},free(){k=-1;sig=''},rest(){aside.hidden=true;lit='';$('segTrack').classList.remove('inside')},drop(){shutSay();k=-1;mark='';love={key:''};like.hidden=true}}
+ return {on,phone,care,chips,ask,fit,frame,paint,seg,seat,daysPanel,noMemo,DOWN,watch:f=>turns.push(f),use(a){api=a},get only(){return on()?k:-1},get ease(){return ease},setOnly(v,quiet=false){if(k===v)return;k=v;sig='';if(!quiet)api.only?.(v);else if(on())drawBar(TreePage.tree)},free(){k=-1;sig=''},rest(){aside.hidden=true;lit='';$('segTrack').classList.remove('inside')},drop(){shutSay();k=-1;mark='';love={key:''};like.hidden=true}}
 })();

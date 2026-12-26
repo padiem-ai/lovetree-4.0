@@ -31,10 +31,12 @@ import { openWorkspaceRepo } from '../../server/memo-heads.js';
 import { createV5TreeExtrasService, createV5TreeExtrasHandler } from '../../server/v5-tree-extras-service.js';
 import { createMemoryV5PlayCountsRepo } from '../../server/testing/memory-v5-play-counts-repo.js';
 import { createMemoryV5RoomsRepo } from '../../server/testing/memory-v5-rooms-repo.js';
+import { createMemoryV5TapsRepo } from '../../server/testing/memory-v5-taps-repo.js';
 import { createMemoryV5ShareStateRepo } from '../../server/testing/memory-v5-share-state-repo.js';
 import {
   createV5PlayCountService, createV5PlayCountHandler, createV5RoomService, createV5RoomHandler
 } from '../../server/v5-play-social-service.js';
+import { createV5TapsService, createV5TapsHandler } from '../../server/v5-taps-service.js';
 import { createV5ShareStateService, createV5ShareStateHandler } from '../../server/v5-share-state-service.js';
 import { createMemoryV5DiscoveriesRepo } from '../../server/testing/memory-v5-discoveries-repo.js';
 import { createV5DiscoveryService, createV5DiscoveryHandler } from '../../server/v5-discovery-service.js';
@@ -45,6 +47,11 @@ import { createV5StoryBookService, createV5StoryBookHandler } from '../../server
 import { createMemoryV5ConsentsRepo } from '../../server/testing/memory-v5-consents-repo.js';
 import { createV5ConsentService, createV5ConsentHandler } from '../../server/v5-consent-service.js';
 import { createV5CharacterService, createV5CharacterHandler } from '../../server/v5-character-service.js';
+import { createV5KeepService, createV5KeepHandler } from '../../server/v5-keep-service.js';
+import { createMemoryV5KeepsRepo } from '../../server/testing/memory-v5-keeps-repo.js';
+import { createMemoryChannelRepo } from '../../server/testing/memory-channel-repo.js';
+import { createYouTubeReader } from '../../server/channel-feed.js';
+import { createChannelService, createChannelHandler } from '../../server/channel-service.js';
 import { characterField } from '../../server/handles.js';
 import { createV5KinService } from '../../server/v5-kin-service.js';
 import { createMemoryV5KinRepo } from '../../server/testing/memory-v5-kin-repo.js';
@@ -79,7 +86,18 @@ async function listenSafe(server) {
   throw new Error('no free port in safe range');
 }
 
-export async function startV5Server({ root, loginAs = 'subject-a', handles = { 'subject-a': 'tester_a', 'subject-b': 'tester_b' }, moments = [], shares = {}, people = null, roles = {}, delay = null, fail = null, now = () => new Date(), oembed = null, agreement = null, realFeed = false, checkDiscover = false, characters = {}, characterColumn = true } = {}) {
+const CHANNEL_TEST_ID = 'UC' + 'a'.repeat(22);
+function channelTestFetch(url) {
+  const target = new URL(url);
+  const xml = '<?xml version="1.0"?><feed xmlns:yt="http://www.youtube.com/xml/schemas/2015"><title>Sample Channel</title><entry><yt:videoId>aaaaaaaaaaa</yt:videoId><title>First video</title><published>2026-12-20T00:00:00Z</published><link rel="alternate" href="https://www.youtube.com/watch?v=aaaaaaaaaaa"/></entry><entry><yt:videoId>bbbbbbbbbbb</yt:videoId><title>Second video</title><published>2026-12-21T00:00:00Z</published><link rel="alternate" href="https://www.youtube.com/shorts/bbbbbbbbbbb"/></entry></feed>';
+  const page = '<html><link rel="canonical" href="https://www.youtube.com/channel/' + CHANNEL_TEST_ID + '"></html>';
+  let status = 200, body = page;
+  if (target.pathname === '/feeds/videos.xml') body = xml;
+  else if (target.pathname === '/oembed') body = JSON.stringify({ author_url: 'https://www.youtube.com/channel/' + CHANNEL_TEST_ID, title: 'Sample' });
+  else if (target.pathname === '/missing') status = 404;
+  return Promise.resolve({ status, headers: { get: () => null }, arrayBuffer: async () => Buffer.from(body) });
+}
+export async function startV5Server({ root, loginAs = 'subject-a', handles = { 'subject-a': 'tester_a', 'subject-b': 'tester_b' }, moments = [], shares = {}, people = null, roles = {}, delay = null, fail = null, now = () => new Date(), oembed = null, agreement = null, realFeed = false, checkDiscover = false, characters = {}, characterColumn = true, channelFetch = channelTestFetch } = {}) {
   const repo = createMemoryWorkspaceRepo();
   // #2884 ①: 5 놀이 기록(메모리 저장소) — 워크스페이스 트리를 지우면 그 트리의 판도 지운다(onCommit 훅).
   const playRepo = createMemoryV5PlaysRepo();
@@ -149,11 +167,14 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
   const allowedOrigins = candidate => !!origin && candidate === origin;
   const v5PlayCountHandler = createV5PlayCountHandler({ authenticate, service: playCountService, productId: PRODUCT, rateLimiter, allowedOrigins });
   const v5RoomHandler = createV5RoomHandler({ authenticate, service: roomService, productId: PRODUCT, rateLimiter, allowedOrigins });
+  const tapsRepo = createMemoryV5TapsRepo(), tapsService = createV5TapsService({ repo: tapsRepo, productId: PRODUCT });
+  const tapsHandler = createV5TapsHandler({ service: tapsService, productId: PRODUCT, rateLimiter, allowedOrigins });
   const v5ShareStateHandler = createV5ShareStateHandler({ authenticate, service: shareStateService, productId: PRODUCT, rateLimiter, allowedOrigins });
   // #3021: 발견 게시물·반응(메모리 저장소) + 계정별 동의(나라 공개·닮은 러비 매칭).
   const consentsRepo = createMemoryV5ConsentsRepo({ now });
   const consentService = createV5ConsentService({ repo: consentsRepo, workspaceRepo: repo, visibilityRepo, productId: PRODUCT });
   const characterHandler = createV5CharacterHandler({ authenticate, service: createV5CharacterService({ handleRepo, communityRepo, productId: PRODUCT }), productId: PRODUCT, rateLimiter, allowedOrigins });      // #3213
+  const keepHandler = createV5KeepHandler({ authenticate, service: createV5KeepService({ repo: createMemoryV5KeepsRepo({ now }), productId: PRODUCT }), productId: PRODUCT, rateLimiter, allowedOrigins });      // #3213
   const kinService = createV5KinService({ repo: createMemoryV5KinRepo({ consentsRepo, shareRepo, workspaceRepo: repo, extrasRepo, communityRepo }), consentsRepo, communityRepo, handleRepo, admin, productId: PRODUCT });      // #3213
   const consentHandler = createV5ConsentHandler({ authenticate, service: consentService, kinService, productId: PRODUCT, rateLimiter, allowedOrigins });
   // #3182: 약관 동의. 시험이 지금 판({ terms, privacy })을 넘길 때만 켜진다. 기본은 운영과 같이 꺼짐이다.
@@ -174,6 +195,8 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
   const treeService = createCommunityService({ communityRepo, shareRepo, workspaceRepo: openRepo, visibilityRepo, productId: PRODUCT, admin, makeId, handleRepo, followRepo, rateLimiter, storyBooksRepo: storyRepo, shareStateRepo, ...(realFeed ? { readVisit: (input) => shareService.readVisit(input.shareId, input.visitor) } : {}) });
   const momentService = createMomentCommunityService({ communityRepo, shareRepo, workspaceRepo: openRepo, visibilityRepo, productId: PRODUCT, admin, handleRepo, makeId, rateLimiter });
   // 내 소식 → 순간 → 트리 커뮤니티 순서의 처리기 사슬(운영 server/index.js 와 같은 차례).
+  const channelService = createChannelService({ repo: createMemoryChannelRepo(), reader: createYouTubeReader({ fetch: channelFetch }), productId: PRODUCT, now: () => { const v = now(); return v instanceof Date ? v.getTime() : Number(v) || Date.now(); } });
+  const channelHandler = createChannelHandler({ authenticate, service: channelService, productId: PRODUCT, rateLimiter, allowedOrigins });
   const newsService = createMyNewsService({ communityRepo, workspaceRepo: openRepo, productId: PRODUCT, shareRepo, handleRepo });
   const shareHandler = createShareHandler({ authenticate, service: shareService, workspace: service, productId: PRODUCT, visitProxyTrusted: () => true, proxyProofTrusted: () => true });
   const communityHandler = createMyActsHandler({ authenticate, productId: PRODUCT, rateLimiter, service: createMyActsService({ communityRepo, viewableTrees: momentService.viewableTrees, handleRepo, productId: PRODUCT }), fallback: createMyNewsHandler({ authenticate, service: newsService, productId: PRODUCT, fallback: createMomentCommunityHandler({ authenticate, service: momentService, productId: PRODUCT, fallback: createCommunityHandler({ authenticate, service: treeService, productId: PRODUCT, rateLimiter }) }) }) });
@@ -300,7 +323,7 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
         calls.push({ path, method: req.method });
         const request = { method: req.method, path, query: url.searchParams, headers: req.headers, body };
         const kind = handlerForPath(path);
-        const out = kind === 'share' ? await shareHandler(request) : kind === 'community' ? await communityHandler(request) : kind === 'v5Play' ? await playHandler(request) : kind === 'v5Extras' ? await v5TreeExtrasHandler(request) : kind === 'v5People' ? await peopleHandler(request) : kind === 'v5Count' ? await v5PlayCountHandler(request) : kind === 'v5Room' ? await v5RoomHandler(request) : kind === 'v5ShareState' ? await v5ShareStateHandler(request) : kind === 'v5Discovery' ? await discoveryHandler(request) : kind === 'v5Cup' ? await cupHandler(request) : kind === 'v5Consent' ? await consentHandler(request) : kind === 'v5Character' ? await characterHandler(request) : kind === 'agreement' ? await agreementHandler(request) : kind === 'v5Story' ? await storyHandler(request) : await api(request);
+        const out = kind === 'share' ? await shareHandler(request) : kind === 'community' ? await communityHandler(request) : kind === 'v5Play' ? await playHandler(request) : kind === 'v5Extras' ? await v5TreeExtrasHandler(request) : kind === 'v5People' ? await peopleHandler(request) : kind === 'v5Count' ? await v5PlayCountHandler(request) : kind === 'v5Room' ? await v5RoomHandler(request) : kind === 'v5Taps' ? await tapsHandler(request) : kind === 'v5ShareState' ? await v5ShareStateHandler(request) : kind === 'v5Discovery' ? await discoveryHandler(request) : kind === 'v5Cup' ? await cupHandler(request) : kind === 'v5Consent' ? await consentHandler(request) : kind === 'v5Character' ? await characterHandler(request) : kind === 'v5Keep' ? await keepHandler(request) : kind === 'v5Channel' ? await channelHandler(request) : kind === 'agreement' ? await agreementHandler(request) : kind === 'v5Story' ? await storyHandler(request) : await api(request);
         return send(res, out.status, out.body, out.headers || {});
       }
       // #3063 M0: 정적 경로는 먼저 풀어 본 뒤 '..'·NUL·루트 밖을 막는다(경로 이탈 403).
@@ -336,7 +359,7 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
     return { shareId: id, treeId, subjectId };
   };
   return { origin, openRepo, handleRepo, admin, calls, assist, feedback, rateLimiter, repo, playRepo, playService, shareService, extrasRepo, extrasService: v5TreeExtrasService, peopleRepo, peopleService,
-    playCountRepo, playCountService, roomRepo, roomService, shareStateRepo, shareStateService,
+    playCountRepo, playCountService, roomRepo, roomService, tapsRepo, tapsService, shareStateRepo, shareStateService,
     agreementsRepo, discoveriesRepo, discoveryService, consentsRepo, consentService, cupRepo, cupService, storyRepo,
     workspace, shareRepo, visibilityRepo, discoverRepo, communityRepo, followRepo, characters, publish, close: () => new Promise((resolve) => { server.closeAllConnections?.(); server.close(() => resolve()); }) };
 }
@@ -1169,6 +1192,10 @@ function fakeYouTubeApi() {
       if (reg.hold) { this._set(2); return; }
       this.t0 = Date.now();
       this._set(1);
+    }
+    getPlaylist() {
+      const list = this.opts.playerVars && this.opts.playerVars.list;
+      return list ? ['pastVid0001', 'pastVid0002'] : [];
     }
     getIframe() { return this.iframe; }
     getPlayerState() { return this.state; }
