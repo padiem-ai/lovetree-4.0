@@ -788,8 +788,8 @@ async function http(path,{method='GET',body,retry=true,headers={},silent=false,k
     // 다른 기기(4.1 포함)가 먼저 저장했으면 새로 읽어 한 번 더 한다.
     if(again&&e.status===409&&e.code==='revision_conflict'){
      await load();
-     // 5.1: 답을 못 받은 앞의 저장이 그사이 닿았으면 같은 순간으로 트리를 또 만들지 않는다.
-     const keys=method==='save'&&FIVE_ONE()?new Set((p.tree?.moments||[]).map(m=>m.momentKey)):null,had=keys&&doc.trees.find(t=>t.moments.some(m=>keys.has(m.id)));
+     // 답을 못 받은 앞의 저장이 그사이 닿았으면 같은 순간으로 트리를 또 만들지 않는다.
+     const keys=method==='save'?new Set((p.tree?.moments||[]).map(m=>m.momentKey)):null,had=keys&&doc.trees.find(t=>t.moments.some(m=>keys.has(m.id)));
      return had?{answer:{key:had.id},send:[]}:changeNow(method,p,false)
     }
     throw e;
