@@ -115,6 +115,35 @@ test('#3213 38: 느낌 하나만 이어 보기 · 느낌의 차례는 저장되�
   await pickMore(p, '목록에 담기'); await p.locator('#plBox[open]').waitFor(); await p.keyboard.press('Escape'); assert.deepEqual(dev.errors, []);
 });
 
+test('#3213 32-11: 그날 도장의 두 줄은 가운데 놓이고 날짜까지 온전히 보인다', SKIP(60000), async (t) => {
+  const { server, browser } = await start(t);
+  const dev = await device(browser, server.origin, { width: 1366 });
+  const { p } = dev;
+  await dev.go('/v51/');
+  const key = await save(dev);
+  await open51(dev, key);
+  for (const [width, height] of [[1366, 900], [768, 1024]]) {
+    await p.setViewportSize({ width, height });
+    await p.evaluate(() => document.fonts.ready);
+    const mark = p.locator('#dayStamp');
+    const values = await mark.evaluate(el => {
+      const box = el.getBoundingClientRect();
+      return ['b', 'span'].map(tag => {
+        const word = el.querySelector(tag);
+        const style = getComputedStyle(word);
+        const r = word.getBoundingClientRect();
+        return [style.fontWeight, style.lineHeight, r.top - box.top, r.bottom - box.top];
+      });
+    });
+    assert.deepEqual(values.map(row => row.slice(0, 2)), [['700', '14.85px'], ['520', '14.85px']]);
+    assert.ok(Math.abs(values[0][2] - 5.46) <= 1, JSON.stringify(values));
+    assert.ok(Math.abs(values[1][3] - 42.87) <= 1, JSON.stringify(values));
+    await mark.click();
+    await p.locator('#record[open]').waitFor();
+    await p.keyboard.press('Escape');
+  }
+});
+
 test('#3213 40 · 폭: 모양 고르기 창은 단추 아래 오른쪽에 붙고, 차례 창과 함께 재생기를 덮지 않는다 · 760 이하와 눕힌 휴대폰은 그대로 · 폭이 바뀌어도 자리가 돌아온다', SKIP(120000), async (t) => {
   const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev; await dev.go('/v51/'); const key = await save(dev);
   // 단추에서 나온 창이 재생기에 걸치는지, 화면 밖으로 나가는지

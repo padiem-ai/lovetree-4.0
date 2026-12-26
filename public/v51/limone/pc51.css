@@ -37,6 +37,13 @@
 }
 /* 전체 보기의 연필은 오른쪽 아래 그대로. 긴 글을 내려 읽을 때도 겹치지 않는다. */
 .book.full .bkNote .pad:has(.pen) p{margin-right:52px}
+/* 두 줄로 접히던 책장 넘기기는 아래 한 줄에 두고 재생 단추는 시각 바로 밑에 둔다. */
+@container(max-width:340px){
+.book.small .volume>.right{justify-content:flex-start}
+.book.small .volume .foot{row-gap:0}
+.book.small .volume .go{padding-inline:5px}
+.book.small .volume .turn{right:0;bottom:7%;white-space:nowrap;padding-inline:0}
+}
 /* LP 의 작은 판: 칸이 좁으면 판 가운데 그림(누르면 튼다)이 44px 보다 작아진다. 누름 칸만 넓힌다 */
 .lp.small .disc .node::before{content:"";position:absolute;inset:min(0px,calc((44px - 100%) / -2));border-radius:50%}
 /* 메모지의 작은 단추 · 알림 */
