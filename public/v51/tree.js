@@ -249,7 +249,7 @@ const TreePage=(()=>{
  const tight=()=>{const to=cast()?.slot||(Detail.open?Detail.slot():null)||nook();return !!to&&TikTok51.is(now())&&!TikTok51.fits(to,now())};
  const popWanted=()=>!!tree&&(tight()||!cast()&&!nook()&&($('treePage').classList.contains('bigStage')||Detail.open));
  // 재생기가 앉을 자리: 가운데 작은 창 → 회전 카드 안 → 전체 지도의 작은 칸(#3063 M4a-2) → 왼쪽 칸
- const seat=()=>{const to=(popped&&popBox?popBox.querySelector('.bpSlot'):null)||cast()?.slot||(Detail.open?Detail.slot():null)||nook()||$('seeSlot');if(screen.slot===to)return false;screen.move(to);return true};
+ const seat=()=>{const to=(popped&&popBox?popBox.querySelector('.bpSlot'):null)||cast()?.slot||(Detail.open?Detail.slot():null)||nook()||$('seeSlot');if(screen.slot===to)return false;(window.__seatMoves||(window.__seatMoves=[])).push((to===nook()?'nook':'other')+'@'+String(new Error().stack).split(String.fromCharCode(10)).slice(2,5).join('|').slice(0,200));screen.move(to);return true};
  // [전체 보기] 에 들어가면 회전 카드 안에서 지금 순간이 소리 없이 돈다. 영상 벽은 움직임 줄이기 · 데이터 절약에서는 저절로 틀지 않는다. 기억조각상은 여기서 틀지 않는다: 폭 760px 이하에서는 누를 때만 틀고, 컴퓨터 화면에서는 제 보기(views/statue.js)가 TreePage.play(순간, true) 로 소리 없이 튼다(그림책의 전체 보기도 같다: views/pc/book.js).
  const autoOff=()=>{try{return (typeof reduced==='function'&&reduced())||!!navigator.connection?.saveData||matchMedia('(prefers-reduced-data: reduce)').matches}catch{return false}};
  function glide(){if(!tree||popped||now().out||tight())return;if(skin()==='statue'||(skin()==='wall'&&autoOff()))return;hush=true;loud=false;pick(at,true,true)}

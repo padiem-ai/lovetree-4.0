@@ -233,7 +233,7 @@ test('#3213 57-2: 메모장이 덮는 동안의 여러 경우에도 재생기는
     const x = all.at(-1), r = x?.iframe.getBoundingClientRect();
     return { n: all.length, running: run.length, hiddenRun: hiddenRun.length, playing: TreePage.playing, at: TreePage.at, t: TreePage.time, pad: !!document.getElementById('memoPad'), seatHidden: seat ? seat.hidden : null,
       onPhoto: !!x && !!ph && r.width >= 200 && Math.abs(r.left + r.width / 2 - ph.left - ph.width / 2) < 4 && Math.abs(r.top + r.height / 2 - ph.top - ph.height / 2) < 4,
-      vol: Volume.now, focusPen: sr.activeElement?.matches?.('[data-pen]') || false, bookPad: !!document.getElementById('treeShape').lime.el.bookPad, padWas: !!document.getElementById('treeShape').lime.el.padWas, nook: !!document.getElementById('treeShape').lime.el.nook, seatConn: !!seat?.isConnected, calls: (window.__calls || []).slice(-6), pcalls: (window.__pcalls || []).slice(-6) };
+      vol: Volume.now, focusPen: sr.activeElement?.matches?.('[data-pen]') || false, bookPad: !!document.getElementById('treeShape').lime.el.bookPad, padWas: !!document.getElementById('treeShape').lime.el.padWas, nook: !!document.getElementById('treeShape').lime.el.nook, seatConn: !!seat?.isConnected, calls: (window.__calls || []).slice(-6), pcalls: (window.__pcalls || []).slice(-6), moves: (window.__seatMoves || []).slice(-4) };
   });
   const pen = () => p.evaluate(() => document.querySelector('#treeShape .limeBox').shadowRoot.querySelector('[data-pen]').click());
   const done = () => p.locator('#memoPad .padDone').click();
@@ -251,7 +251,7 @@ test('#3213 57-2: 메모장이 덮는 동안의 여러 경우에도 재생기는
 
   // 2) 멈춰 있던 경우: 닫아도 저절로 틀지 않는다
   await p.evaluate(() => { window.__calls = []; for (const k of ['play', 'playAt', 'resume', 'rest']) { const o = TreePage[k]; TreePage[k] = function (...a) { window.__calls.push(k + '@' + String(new Error().stack).split(String.fromCharCode(10)).slice(2, 4).join('|').slice(0, 180)); return o.apply(this, a); }; } });
-  await p.evaluate(() => { window.__pcalls = []; for (const x of (window.__yt?.players || [])) for (const k of ['playVideo', 'pauseVideo', 'loadVideoById', 'seekTo']) { const o = x[k].bind(x); x[k] = function (...a) { window.__pcalls.push(k + '@' + String(new Error().stack).split(String.fromCharCode(10)).slice(2, 5).join('|').slice(0, 260)); return o(...a); }; } });
+  await p.evaluate(() => { window.__pcalls = []; window.__seatMoves = []; for (const x of (window.__yt?.players || [])) for (const k of ['playVideo', 'pauseVideo', 'loadVideoById', 'seekTo']) { const o = x[k].bind(x); x[k] = function (...a) { window.__pcalls.push(k + '@' + String(new Error().stack).split(String.fromCharCode(10)).slice(2, 5).join('|').slice(0, 260)); return o(...a); }; } });
   await p.evaluate(() => TreePage.rest()); await until(p, () => !TreePage.playing); await p.waitForTimeout(150);
   const stopped = (await probe()).t;
   await pen(); await p.locator('#memoPad textarea').waitFor({ state: 'visible' }); await p.waitForTimeout(250);
