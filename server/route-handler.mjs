@@ -50,6 +50,7 @@ export function handlerForPath(path) {
  if (p === '/api/agreement') return 'agreement';   // #3182
  if (p === '/api/v5/country-consent' || p === '/api/v5/match-prefs' || p === '/api/v5/kin') return 'v5Consent';
  if (p === '/api/v5/character') return 'v5Character';   // #3213 회원이 고른 캐릭터
+ if (p === '/api/v5/keep') return 'v5Keep';   // #3213 체험 기록(다가가기 · 이해하기 · 따라 하기)
  if (p === '/api/v5/channels') return 'v5Channel';   // #3213 내 채널
  if (p === '/api/v5/play-counts') return 'v5Count';
   if (p === '/api/v5/rooms') return 'v5Room';
