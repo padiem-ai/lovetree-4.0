@@ -1,8 +1,8 @@
-import {mount,pan,swap,zoom} from './common.js';
+import {mount,pan,swap,zoom,refit,tall} from './common.js';
 // 37차(139번): 아스트라 나무 넷(20261221_02 의 2A 시안 · 20261222_03 의 B 재료). 색만 바뀌던 라임 · 해 · 꽃이 저마다 다른 나무가 된다.
 //   라임 = 가는 초록 가지에 사진 열매, 해 = 햇살처럼 뻗은 가지와 빛살 고리, 꽃 = 휘어진 벚나무와 꽃잎 고리, 꽃 나무 = 순간마다 꽃 한 송이.
 //   시안의 자리와 굵기(600×450)를 그대로 쓰고, 시안에 없던 갯수(3 · 16 · 30 사이)는 같은 줄 나눔으로 채운다.
-const Z=1040/600,TOP=17,TONES={
+let TOP=17,LONG=0;const Z=1040/600,TONES={
  0:[{sky:'#f7fce3',base:'#ddf3af',stem:'#609040',ring:'#88bd42'}],
  1:[{sky:'#fff9dc',base:'#ffe39c',stem:'#d89430',ring:'#ffad19'}],
  2:[{sky:'#fffaf2',base:'#ffe9e3',stem:'#885843',ring:'#f08bab'}],
@@ -13,6 +13,9 @@ const bloomOf=(x,y,r,i)=>'<g class="bl" style="--d:'+(i*.04).toFixed(2)+'s" tran
 function star(x,y,r,c,n=4){let d='';for(let i=0;i<n*2;i++){const a=Math.PI*i/n-Math.PI/2,l=i%2?r*.39:r;d+=(i?'L':'M')+F(x+Math.cos(a)*l)+' '+F(y+Math.sin(a)*l)}return '<path d="'+d+'Z" fill="'+c+'"/>'}
 // 갯수를 줄마다 나눈다: 시안의 줄 비율을 지키면서 큰 나머지부터 하나씩
 function share(k,rate){const sum=rate.reduce((a,b)=>a+b),raw=rate.map(r=>k*r/sum),out=raw.map(Math.floor);let left=k-out.reduce((a,b)=>a+b);for(const i of raw.map((v,i)=>i).sort((a,b)=>(raw[b]%1)-(raw[a]%1)||a-b)){if(left--<=0)break;out[i]++}return out.filter(Boolean)}
+// 세로로 긴 휴대폰 화면(디자인 11판). LONG = 위로 더 자란 길이. 한 줄에 넷까지, 위에서 아래로 차례대로
+const tallCols=k=>k<=2?1:k<=6?2:k<=15?3:4;
+function tallSpots(k){const cols=tallCols(k),rows=Math.ceil(k/cols),dx=[0,0,270,186,140][cols],top=92-LONG,low=278,dy=Math.min(cols===1?260:190,(low-top)/Math.max(1,rows-1)),y0=rows===1?(top+low)/2:low-dy*(rows-1)-Math.max(0,(low-top-dy*(rows-1))/2);return {r:Math.min(74,dx?dx*.35:74,rows>1?dy*.36:74),pts:Array.from({length:k},(_,i)=>{const q=Math.floor(i/cols),n=Math.min(cols,k-q*cols),s=i%cols-(n-1)/2;return [300+s*dx+(cols>1?(q%2?dx*.1:-dx*.1):(i%2?70:-70)),y0+q*dy+(i%2?dy*.07:-dy*.07)]})}}
 function spots(kind,k){
  const pts=[];
  if(kind===1){
@@ -31,10 +34,10 @@ function spots(kind,k){
 const sizeOf=(kind,k)=>k<=3?49:kind===1&&k>3&&k<=6?40:k<=7?(kind===1?34:41):k<=12?(kind===1?k>10?28:31:33):k<=16?(kind===1?30:29):k<=22?25:kind===1?20:22;
 const bend=y=>280+Math.sin((y-312)/55)*24+(408-y)*.09;
 function wood(kind,k,count,c,D={size:1,stem:1,deco:1},wide=1){
- const pts=spots(kind,k).map(([x,y])=>[300+(x-300)*wide,y]),r=sizeOf(kind,k)*D.size*(wide>1.05?Math.min(k<=16?1.32:k<=22?1.16:1.06,wide):1),full=count>=30,low=Math.max(...pts.map(p=>p[1]));let back='',ground='',ring='',over='',end='';
+ const tl=LONG?tallSpots(k):null,kx=LONG?8:k,pts=tl?tl.pts:spots(kind,k).map(([x,y])=>[300+(x-300)*wide,y]),r=tl?tl.r*Math.min(1.15,D.size):sizeOf(kind,k)*D.size*(wide>1.05?Math.min(k<=16?1.32:k<=22?1.16:1.06,wide):1),full=count>=30,low=Math.max(...pts.map(p=>p[1]));let back='',ground='',ring='',over='',end='';
  if(kind===0)back+=path('M300 410 Q300 346 300 292',c.stem,8*D.stem,'br');
  if(kind===1)back+=path('M300 409 L300 342',c.stem,8*D.stem,'br');
- if(kind===2){let d='M'+F(bend(410))+' 410';for(let y=408;y>=(k<=3?185:118);y-=4)d+='L'+F(bend(y))+' '+y;back+=path(d,c.stem,8*D.stem,'br')}
+ if(kind===2){let d='M'+F(bend(410))+' 410';for(let y=408;y>=(LONG?150-LONG:k<=3?185:118);y-=4)d+='L'+F(bend(y))+' '+y;back+=path(d,c.stem,8*D.stem,'br')}
  if(kind===3)back+=path('M300 409 L300 369',c.stem,9*D.stem,'br');
  for(let j=0;j<12;j++)ground+=leaf(300+Math.sin(j*6.8)*(62+j*5),399+Math.cos(3*j)*5,-150+26*j,.49+j%3*.15,kind===1?'#efad42':'#96c961');
  pts.forEach(([x,y],i)=>{
@@ -44,30 +47,30 @@ function wood(kind,k,count,c,D={size:1,stem:1,deco:1},wide=1){
   if(kind===2){const by=Math.min(349,y+60+Math.abs(x-300)*.25);back+=path('M'+F(bend(by))+' '+F(by)+' Q'+F(x-s*22)+' '+F(by-14)+' '+F(x)+' '+F(y),c.stem,3.2*D.stem,'br')}
   if(kind===3)back+=path('M300 372 Q'+F(300+(x-300)*.84)+' '+F(Math.min(368,y+103))+' '+F(x)+' '+F(y),c.stem,3.8*D.stem,'br');
   if(!on)return;
-  if(kind!==1)back+=leaf(x+s*r*.14,y+r+7,s>0?5:238,k>16?.56:.85,kind===0?'#7ab444':'#8fc765')+leaf(x-s*r*.32,y+r+15,s>0?236:2,k>16?.5:.68,'#b4d359');
+  if(kind!==1)back+=leaf(x+s*r*.14,y+r+7,s>0?5:238,kx>16?.56:LONG?1.25:.85,kind===0?'#7ab444':'#8fc765')+leaf(x-s*r*.32,y+r+15,s>0?236:2,kx>16?.5:LONG?1:.68,'#b4d359');
   if(kind===1){const n=k>16?10:16;if(full)ring+=star(x,y,r*1.42,'#ffb832',5);for(let j=0;j<n;j++){const a=j*2*Math.PI/n;ring+=path('M'+F(x+(r+3)*Math.sin(a))+' '+F(y+(r+3)*Math.cos(a))+'l'+F(Math.sin(a)*r*.16)+' '+F(Math.cos(a)*r*.16),'#f8a01f',2.7)}}
   if(kind===2)for(let j=0;j<8;j++)ring+='<ellipse rx="'+F(r*.34)+'" ry="'+F(r*.53)+'" transform="translate('+F(x)+' '+F(y)+') rotate('+(j*45+i*11)+') translate(0 '+F(-r*.79)+')" fill="'+(j%2?'#ffb3c9':'#f48bad')+'"/>';
   ring+=dot(x,y+2,r+2,'#37290019');
   if(kind===3)over+=bloomOf(x+r*.82,y-r*.69,Math.max(11,r*.56/D.size)*D.deco,i);
-  if(kind===0)over+=leaf(x+.29*r,y-r*.88,-10,k>16?.54:.82,'#78b747')
+  if(kind===0)over+=leaf(x+.29*r,y-r*.88,-10,kx>16?.54:LONG?1.25:.82,'#78b747')
  });
  if(kind>1)for(let j=0;j<7;j++)ground+=leaf(236+j*22,403,187+j*21,.58,'#88bc61');
  if(full&&kind===2)for(let j=0;j<41;j++){const x=12+(j*117)%576,y=22+(j*67)%408;if(!pts.some(([a,b])=>Math.hypot(x-a,y-b)<30))end+='<path transform="translate('+x+' '+y+') rotate('+j*31+')" d="M0 0Q-14 -12 -4 -17L0 -14L4 -17Q12 -11 0 0" fill="#f58dac" opacity=".76"/>'}
  if(full&&kind===1){end+=star(300,386,46,'#f59b21',5)+star(300,385,36,'#ffdf57',5)+star(300,385,20,'#fff9bd',5);for(let j=0;j<12;j++)end+=star(52+(j*131)%501,52+(j*79)%285,5+j%5,'#fffdf0')}
  return {pts,r,low,back:'<ellipse cx="300" cy="407" rx="122" ry="10" fill="'+c.stem+'" opacity=".10"/>'+back+ground+ring+end,over}
 }
-const box=(inner,cls)=>'<svg class="'+cls+'" viewBox="0 -'+TOP+' 600 484.6" aria-hidden="true">'+inner+'</svg>';
+const box=(inner,cls)=>'<svg class="'+cls+'" viewBox="0 -'+TOP+' 600 '+(484.6+LONG)+'" aria-hidden="true">'+inner+'</svg>';
 function make(flower){
  return function draw(host,t,o){
-  let c;
+  let c;const far=()=>Math.max(0,tall(host,o)*600-484.6);LONG=far();TOP=17+LONG;const long=LONG;
   mount(host,t,o,flower?'bloom':'love',({rows,start,mascot,plus,tree,tile})=>{
    const count=rows.length,extra=!!plus&&count<30,k=Math.max(1,count+Number(extra)),kind=flower?3:Math.min(2,Math.max(0,tree.variety??(tree.characterId===1?2:tree.characterId===2?1:0))),tones=TONES[kind],tone=flower?Math.min(2,Math.max(0,+(tree.bloomTone??0)||0)):0;c=tones[tone];
    const area=host.clientHeight?host.clientWidth/host.clientHeight/(1040/840):1,dress=typeof Dress==='object'&&Dress&&typeof Dress.get==='function'?Dress.get(tree,flower?'bloom':'love',o.mode):{size:1,stem:1,deco:1},w=wood(kind,k,count,c,dress,o.mode==='full'&&k>3?Math.max(1,Math.min(1.75,area*.94)):1),d=w.r*2*Z,mx=kind===1?(k>7&&k<17?469:384):346;
-   const nodes=w.pts.map(([x,y],i)=>'<div class="twig '+(start+i===tree.round?.big?'bigfruit':'')+'" style="left:'+F(x*Z)+'px;top:'+F((y+TOP)*Z)+'px;width:'+F(d)+'px;--delay:'+(i*.024).toFixed(3)+'s;--u:'+F((k<=3?14:k<=16?12:10.6)*2*Z)+'px">'+(i===count?plus:tile(start+i))+'</div>').join('');
+   const nodes=w.pts.map(([x,y],i)=>'<div class="twig '+(start+i===tree.round?.big?'bigfruit':'')+'" style="left:'+F(x*Z)+'px;top:'+F((y+TOP)*Z)+'px;width:'+F(d)+'px;--delay:'+(i*.024).toFixed(3)+'s;--u:'+F((long?17:k<=3?14:k<=16?12:10.6)*2*Z)+'px">'+(i===count?plus:tile(start+i))+'</div>').join('');
    const chips=flower?[T('bloomSpring'),T('bloomDusk'),T('bloomSky')].map((s,i)=>'<button data-tone="'+i+'" aria-pressed="'+(i===tone)+'">'+s+'</button>'):[T('lime'),T('sun'),T('flower')].map((s,i)=>'<button data-type="'+i+'" aria-pressed="'+(i===kind)+'">'+s+'</button>');
-   return '<div class="field ast tone'+tone+' k'+kind+'" style="--ring:'+c.ring+'">'+box(w.back,'')+nodes+box(w.over,'over')+'<div class="resident" style="left:'+F(mx*Z)+'px;top:'+F((392+TOP)*Z)+'px">'+mascot+'</div></div>'+zoom+'<div class="variant">'+chips.join('')+'</div>'
+   return '<div class="field ast tone'+tone+' k'+kind+'" style="--ring:'+c.ring+(long?';height:'+F((484.6+long)*Z)+'px':'')+'">'+box(w.back,'')+nodes+box(w.over,'over')+'<div class="resident" style="left:'+F(mx*Z)+'px;top:'+F((392+TOP)*Z)+'px">'+mascot+'</div></div>'+zoom+'<div class="variant">'+chips.join('')+'</div>'
   },ctx=>{
-   pan(ctx);swap(ctx,'.node[data-pick]','.node[data-pick]');host.querySelector('.canvas').style.setProperty('--sky','radial-gradient(circle at 50% 32%,'+c.sky+','+c.base+' 78%)');
+   refit(host,flower?'bloom':'love',long,far,()=>draw(host,t,o));pan(ctx);swap(ctx,'.node[data-pick]','.node[data-pick]');host.querySelector('.canvas').style.setProperty('--sky','radial-gradient(circle at 50% 32%,'+c.sky+','+c.base+' 78%)');
    const set=(key,v)=>{t[key]=v;ctx.onLook({[key]:v});draw(host,t,o);host.classList.add('calm')};
    host.querySelectorAll('[data-type]').forEach(b=>b.onclick=()=>set('variety',+b.dataset.type));host.querySelectorAll('[data-tone]').forEach(b=>b.onclick=()=>set('bloomTone',+b.dataset.tone))
   })

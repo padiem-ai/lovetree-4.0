@@ -29,21 +29,15 @@ const Detail=(()=>{
  top.append(LT.button('line small mapBack','← '+T('originalShape'),()=>now.api.full(false)),title,count,LT.el('span','grow'),move,shapeBtn,LT.button('round mapShut','✕',()=>now.api.full(false),T('close')));
  const kinds=LT.el('span','swap'),pct=LT.button('line small pct','100%',()=>zoom(1));kinds.classList.add('mapKinds');kinds.append(...KINDS.map(([id,t])=>{const b=LT.button('',t,()=>{kind=id;z=1;fitted=true;kinds.classList.remove('hint');storeLocal('how.mapKinds','1');draw(true);now.api.seat?.()});b.dataset.kind=id;b.innerHTML='<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+KICON[id]+'</svg><span>'+t+'</span>';return b}));
  const groves=LT.el('span','groves2'),back30=LT.button('line small','‹',()=>now.api.pick(grove(now.at)-30),T('previousTree2')),next30=LT.button('line small','›',()=>now.api.pick(grove(now.at)+30),T('nextTree3'));groves.append(back30,LT.el('b'),next30);
- // 넓은 화면의 큰 지도 아래줄에 느낌 줄이 선다(디자인 v7.12 의 calm.js). 같은 느낌만 보는 단추는 트리 화면과 한 값(TreeWide.only)을 쓴다.
+ // 큰 지도의 느낌 줄(디자인 calm.js). 넓은 화면은 아래줄의 왼쪽, 휴대폰은 아래줄의 위에 선다. 같은 느낌만 보는 단추는 트리 화면과 한 값(TreeWide.only)을 쓴다.
  const feelBar=LT.el('nav','feelBar');feelBar.hidden=true;foot.prepend(feelBar);
  const zooms=[LT.button('line small zoomOnly',T('seeItAll'),()=>fit()),LT.button('line small zoomOnly','−',()=>zoom(z/1.2),T('smaller2')),pct,LT.button('line small zoomOnly','+',()=>zoom(z*1.2),T('bigger'))];pct.classList.add('zoomOnly');
- // 휴대폰: 아래에 느낌 줄. 누른 느낌의 순간만 또렷하다(디자인 calm.css 의 feelBar).
- let only=-1,onlyOf='';const feels=LT.el('nav','mapFeels');feels.hidden=true;feels.ariaLabel=T('ordName');
+ // 고른 느낌의 순간만 또렷하다. 어느 폭에서나 트리 화면과 한 값(TreeWide.only)이다.
  function sift(){
-   const ms=now.t.moments,id=now.t.key||now.t.name;if(onlyOf!==id){onlyOf=id;only=-1}
-   const n=[0,0,0,0,0];for(const m of ms){const f=mood(m);if(f<5)n[f]++}if(only>=0&&!n[only])only=-1;
-   feels.hidden=!matchMedia('(max-width:760px)').matches||ms.length<3||n.filter(Boolean).length<2;
-   if(!feels.hidden)Reach.hold(feels,()=>feels.replaceChildren(...TreeWide.chips(n,ms.length,only,f=>{only=f;sift()})));
-   else only=-1;
-   const k=TreeWide.on()?TreeWide.only:only;      // 넓은 화면은 트리 화면의 느낌 줄과 한 값이다
+   const ms=now.t.moments,k=TreeWide.only;
    cards.forEach(c=>c.classList.toggle('away',k>=0&&mood(ms[+c.dataset.pick]||{})!==k))
  }
- foot.append(feels,kinds,groves,LT.el('span','grow'),...zooms);
+ foot.append(kinds,groves,LT.el('span','grow'),...zooms);
  svg.setAttribute('class','mapLinks');heart.innerHTML='<svg class="ring" viewBox="0 0 100 100" aria-hidden="true"><circle class="rt" cx="50" cy="50" r="48.4"/><circle class="rp" cx="50" cy="50" r="48.4" pathLength="100"/></svg>'+HEART.replace('<svg','<svg class="hi"')+'<span class="hn"></span><span class="hc"></span>';
  canvas.append(svg,heart);zoomer.append(canvas);stage.append(zoomer);
  // 7차(100번 1-2): [이어 보기] 의 가운데 큰 카드 양옆(카드 바깥, 세로 가운데) ‹ ›
@@ -109,7 +103,7 @@ const Detail=(()=>{
  // 느낌 줄: [놓은 순서 ▾] · 모두 n · 설렘 n … · 느낌 고르기 n. 고른 느낌은 TreeWide.only 하나를 트리 화면과 같이 쓴다.
  let sig='',ease=null,asked=false;
  function drawFeelBar(t){
-  if(!TreeWide.on()){feelBar.hidden=true;return}
+  if(!TreeWide.on()&&!TreeWide.phone()){feelBar.hidden=true;return}
   if(!asked){asked=true;import('/v51/ease51.js').then(f=>{ease=f;sig='';if(open&&now)draw()},()=>{asked=false})}
   const only=TreeWide.only,id=t.key||t.given||t.name,n=[0,0,0,0,0];for(const m of t.moments){const f=mood(m);if(f<5)n[f]++}
   if(only>=0&&!n[only])TreeWide.setOnly(-1);

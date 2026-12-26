@@ -259,7 +259,7 @@ export const KIND={binge:'night',deny:'bloom',meet:'paths',then:'rings',relay:'b
 function place(W,H,K,tall,end,m,foot,solo){
  const p=tall?10:18,fit=K.fit||'side',r=m?.vertical?9/16:16/9,u=K.foot||0;
  if(solo&&end){
-  const cap=clamp(H*.13,40,96);
+  const cap=solo===2?0:clamp(H*.13,40,96);      // 2: 휴대폰의 트리 화면. 이름 자리를 두지 않는다
   if(fit==='under'){const strip=clamp(H*.36,120,270),ch=Math.min(H-strip-foot-24,tall?W*.5:999),cw=Math.min(W*(tall?.8:.46),ch*16/9);return {card:[(W-cw)/2,14,cw,cw*9/16],notes:tall?[[p,cw*9/16+20,W/2-p-4,90],[W/2+4,cw*9/16+20,W/2-p-4,90]]:[[p,14,(W-cw)/2-p*2,cw*9/16],[(W+cw)/2+p,14,(W-cw)/2-p*2,cw*9/16]],art:[0,H-strip-foot,W,strip]}}
   if(fit==='left'&&!tall)return {art:[p,10,W*.34,H-20-foot],side:[W*.38,H*.08,W*.6,H*.84-foot]};
   if(fit==='left')return {side:[p,10,W-2*p,H*.5],art:[p,H*.53,W-2*p,H*.45-foot]};

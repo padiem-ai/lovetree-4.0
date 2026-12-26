@@ -2,10 +2,11 @@
    보이는 크기는 디자인 그대로 두고, 누름 칸만 보이지 않게(::after) 44px 로 넓힌다. */
 @media(max-width:760px){
  /* ---------- 큰 지도: 아래에 느낌 줄과 [둥글게 · 감정별 · 차례로] ---------- */
- #mapAll .mapFoot{height:auto;min-height:0;padding:3px 8px 8px;flex-wrap:wrap;gap:0}#mapAll .mapFoot .mapKinds{position:static;transform:none;order:-1;flex:1 1 100%;display:flex;margin:0}#mapAll .mapFoot .mapKinds button{flex:1;padding:0 12px;font-size:14px}#mapAll .mapFoot>:not(.mapKinds,.mapFeels){margin-top:5px}
- .mapFeels{order:-2;flex:0 0 100%;display:flex;gap:5px;overflow-x:auto;scrollbar-width:none}.mapFeels[hidden]{display:none}
- .mapFeels button{position:relative;flex:none;display:flex;align-items:center;gap:6px;height:34px;margin:5px 0;padding:0 12px;border-radius:12px;font-size:14px;font-weight:700;letter-spacing:-.04em;background:color-mix(in srgb,var(--ink) 6%,transparent);color:var(--ink);white-space:nowrap}.mapFeels button::after{content:"";position:absolute;inset:-5px 0}
- .mapFeels i{width:10px;height:10px;border-radius:50%;background:var(--c)}.mapFeels small{font-size:13px;font-weight:640;color:var(--soft);font-variant-numeric:tabular-nums}.mapFeels [aria-pressed=true]{background:color-mix(in srgb,var(--c,var(--brand,#ffe04d)) 38%,var(--bg))}
+ #mapAll .mapFoot{height:auto;min-height:0;padding:3px 8px 8px;flex-wrap:wrap;gap:0}#mapAll .mapFoot .mapKinds{position:static;transform:none;order:-1;flex:1 1 100%;display:flex;margin:0}#mapAll .mapFoot .mapKinds button{flex:1;padding:0 12px;font-size:14px}#mapAll .mapFoot>:not(.mapKinds,.feelBar){margin-top:5px}
+ /* 느낌 줄은 넓은 화면과 한 벌이다(detail.js 의 feelBar). 넓은 화면의 겉모양(treewide.css)은 폭 761px 부터라 휴대폰의 것을 여기에 둔다 */
+ #mapAll .mapFoot .feelBar{order:-2;flex:0 0 100%;display:flex;gap:5px;margin:0;overflow-x:auto;scrollbar-width:none}#mapAll .mapFoot .feelBar[hidden]{display:none}
+ #mapAll .feelBar button{position:relative;flex:none;display:flex;min-width:0;min-height:0;align-items:center;gap:6px;height:34px;margin:5px 0;padding:0 12px;border-radius:12px;font-size:14px;font-weight:700;letter-spacing:-.04em;background:color-mix(in srgb,var(--ink) 6%,transparent);color:var(--ink);white-space:nowrap}#mapAll .feelBar button::after{content:"";position:absolute;inset:-5px 0}
+ #mapAll .feelBar i{width:10px;height:10px;border-radius:50%;background:var(--c)}#mapAll .feelBar small{font-size:13px;font-weight:640;color:var(--soft);font-variant-numeric:tabular-nums}#mapAll .feelBar [aria-pressed=true]{background:color-mix(in srgb,var(--c,var(--brand,#ffe04d)) 38%,var(--bg))}#mapAll .feelBar .odMore{display:contents}#mapAll .feelBar .ordGo svg{width:11px;height:11px;opacity:.55;margin-left:-1px}
  #mapAll .dc .wd b{-webkit-line-clamp:4}#mapAll .dc{transition:transform .42s cubic-bezier(.2,.8,.2,1),opacity .25s}#mapAll .dc.away{opacity:.16}
  /* ---------- 정면에서 트는 모양(회전 카드 · 기억조각상 · 영상 벽)의 전체 보기: 사이트 머리줄을 접고 판이 화면을 다 쓴다 ---------- */
  html:has(#treePage.held:not([hidden])) #homeTop{visibility:hidden}

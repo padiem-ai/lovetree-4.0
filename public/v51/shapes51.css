@@ -46,7 +46,7 @@
  /* 머리 한 줄 */
  #treeRole{flex:none;display:inline-flex;align-items:center;height:28px;padding:0 9px;border-radius:14px;font-size:13.5px;font-weight:780;letter-spacing:-.04em;white-space:nowrap;background:color-mix(in srgb,var(--brand,#ffe04d) 46%,transparent)}
  #treePage.held:not(.theirs) #treeTop>#treeSend,#treePage.held #treeSend,#treeRole:is(.look,[hidden]),#treePage:is(.bigStage,.scened,.ended) #treeRole{display:none}
- #treePage:not(.scened,.ended,.bigStage) #treeTop:has(>#treeRole.mine:not([hidden])):not(:has(>:is(#treeAgain,#treeDare,#treePlant):not([hidden]))){height:48px;min-height:48px;padding:0;flex-wrap:nowrap;gap:6px;
+ #treePage:not(.scened,.ended,.bigStage,.pkInn,.pocket,.pkLie) #treeTop:has(>#treeRole.mine:not([hidden])):not(:has(>:is(#treeAgain,#treeDare,#treePlant):not([hidden]))){height:48px;min-height:48px;padding:0;flex-wrap:nowrap;gap:6px;
   &>.grow{display:block;flex:1 0 0;height:0;margin:0;order:0}
   &>#treeName{flex:0 1 auto;min-width:0;max-width:none}
   &>:is(#treeDays,#treeOpen,#treeBook):not(#treeName){display:none}
