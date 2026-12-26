@@ -320,8 +320,9 @@ async function walkWindows(p, rows, tag, width) {
     if (kind !== 'cover') assert.equal(inn.wide, 'true', at + ': 열림 상태');
     assert.equal(inn.self, false, at + ': 창은 읽힌다');
     assert.equal(inn.back.length === 0, trap, at + ': 뒤 화면 ' + (trap ? '은 읽히지 않는다' : '도 그대로 읽힌다') + ' — ' + inn.back);
-    // AI 창은 첫 화면을 처음 열 때 받는다: 다 그려져 단추 수가 그대로일 때부터 센다.
-    if (kind === 'ask') { await p.locator(box + ' .hub').waitFor(); for (let was = -1, now = 0; was !== now;) { was = now; await p.waitForTimeout(250); now = await p.evaluate((b) => K.list(document.querySelector(b)).length, box); } }
+    // AI 창의 첫 화면과 5.1 담기 창의 [채널 통째로]는 처음 열 때 받는다: 다 그려져 단추 수가 그대로일 때부터 센다.
+    const late = kind === 'ask' ? box + ' .hub' : box === '#composer' && tag.startsWith('v51') ? '#chanGo' : '';
+    if (late) { await p.locator(late).waitFor({ state: 'attached' }); for (let was = -1, now = 0; was !== now;) { was = now; await p.waitForTimeout(250); now = await p.evaluate((b) => K.list(document.querySelector(b)).length, box); } }
     // 돌기: 뒤로 첫 자리까지 간 다음 앞으로 끝까지. 안의 모든 것에 닿는다.
     const n = await p.evaluate((b) => { const all = K.list(document.querySelector(b)); globalThis.__left = new Set(all); __left.delete(K.now()); return all.length; }, box);
     const step = (key) => press(key).then(() => p.evaluate((b) => { const x = document.querySelector(b), a = K.now(); __left.delete(a); return { inside: K.open(b) && x.contains(a), first: K.list(x)[0] === a, last: K.list(x).at(-1) === a, open: K.open(b), a: K.name(a) }; }, box));
