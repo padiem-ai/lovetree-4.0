@@ -219,7 +219,9 @@ const Composer=(()=>{
    $('stacked').replaceChildren(...stack.map((m,i)=>{
      const b=makeNode('button'),img=LT.pic(makeNode('img'),m);
      img.alt='';b.append(img);if(many.get(same(m))>1&&!m.whole)b.append(makeNode('small','',cutTime(Math.floor(m.start))));
-     b.ariaLabel=T('editX',{x:LT.line(m)||T('momentNo',{n:i+1})});b.onclick=()=>edit(i);return b
+     b.ariaLabel=T('editX',{x:m.note?.trim()||T('momentNo',{n:i+1})});
+     b.onclick=()=>edit(i);
+     return b
    }));
    $('stacked').scrollLeft=$('stacked').scrollWidth;
    // 수가 늘어도 단추 너비는 그대로: 두 자리 수의 글을 같은 칸에 겹쳐 자리를 잡아 둔다.

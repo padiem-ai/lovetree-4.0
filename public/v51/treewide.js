@@ -170,11 +170,14 @@ const TreeWide=(()=>{
     if(!m.whole){
      if(hit-ahead>=1){const i=el('i','lead');i.style.right=(1-hit/d)*100+'%';i.style.width='max(22px,'+(hit-ahead)/d*100+'%)';kids.push(i)}
      const pin=button('hitPin','',e=>{e.stopPropagation();seek(hit)},T('playFrom',cutTime(Math.floor(hit))));pin.type='button';pin.innerHTML=glyph(mood(m));pin.style.left=hit/d*100+'%';kids.push(pin);
-     if(trim)kids.push(...['start','end'].map(side=>grip(track,m,d,hit,side,sel,seek,trim)))
+     if(trim)kids.push(...['start','end'].map(side=>grip(track,tree,m,d,hit,side,sel,seek,trim)))
     }
     kids.push(el('i','head'))
    }
-   track.replaceChildren(...kids);passed=t>=hit
+   const active=document.activeElement,keepG=active&&track.contains(active)&&active.classList.contains('grab')?(active.classList.contains('start')?'start':'end'):'',keepPin=!!(active&&track.contains(active)&&active.classList.contains('hitPin'));
+   track.replaceChildren(...kids);passed=t>=hit;
+   if(keepG){const g=track.querySelector('.grab.'+keepG);if(g)g.focus({preventScroll:true})}
+   else if(keepPin){const p2=track.querySelector('.hitPin');if(p2)p2.focus({preventScroll:true})}
   }
   if(!d)return;
   track.lastChild.style.left=clamp(t/d,0,1)*100+'%';const pin=track.querySelector('.hitPin');
@@ -184,11 +187,25 @@ const TreeWide=(()=>{
   const x=free&&tree.moments.find(y=>y.id===m.id&&!y.whole&&t>=y.start&&t<(y.end||1e9)),now=x?x.momentKey:'';track.classList.toggle('inside',!!x);if(now===lit)return;lit=now;
   const note=x?LT.line(x):'';aside.hidden=!note;if(note){aside.textContent=note;aside.style.left=clamp(x.start/d*track.clientWidth-14,0,Math.max(0,$('seg').clientWidth-aside.offsetWidth))+'px'}
  }
- function grip(track,m,d,hit,side,sel,seek,trim){
-  const end=m.end>0?Math.min(m.end,d):d,first=side==='start'?m.start:end,g=el('b','grab '+side);g.style.left=first/d*100+'%';g.onclick=e=>{e.stopPropagation();seek(hit)};
+ function grip(track,tree,m,d,hit,side,sel,seek,trim){
+  const end=m.end>0?Math.min(m.end,d):d,first=side==='start'?m.start:end,g=el('b','grab '+side),val=v=>String(Math.round(v*10)/10);
+  const lo=side==='start'?0:Math.min(d,hit+1),hi=side==='start'?Math.min(d,hit):d;
+  g.style.left=first/d*100+'%';g.tabIndex=0;g.setAttribute('role','slider');g.setAttribute('aria-label',T(side==='start'?'segStart':'segEnd'));
+  g.setAttribute('aria-valuemin',val(lo));g.setAttribute('aria-valuemax',val(hi));g.setAttribute('aria-valuenow',val(first));g.setAttribute('aria-valuetext',cutTime(first));
+  g.onclick=e=>{e.stopPropagation();seek(hit)};
+  g.onkeydown=e=>{
+   if(e.target!==g||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey)return;
+   const cur=tree.moments.find(x=>x.momentKey===m.momentKey)||m,curEnd=cur.end>0?Math.min(cur.end,d):d,curV=side==='start'?cur.start:curEnd;
+   const min=side==='start'?0:Math.min(d,hit+1),max=side==='start'?Math.min(d,hit):d;
+   const to=e.key==='Home'?min:e.key==='End'?max:e.key==='ArrowLeft'?curV-1:e.key==='ArrowRight'?curV+1:null;
+   if(to===null)return;
+   e.preventDefault();e.stopPropagation();
+   const at=clamp(to,min,max);if(Math.abs(at-curV)<.05)return;
+   trim(cur,{[side]:Math.round(at*10)/10},true);
+  };
   g.onpointerdown=e=>{
    if(e.button)return;e.stopPropagation();e.preventDefault();const r=track.getBoundingClientRect(),id=e.pointerId;let v=first;g.classList.add('on');try{g.setPointerCapture(id)}catch{}
-   const move=e=>{if(e.pointerId!==id)return;v=clamp((e.clientX-r.left)/r.width,0,1)*d;v=side==='start'?Math.min(v,hit):Math.max(v,Math.min(d,hit+1));const a=side==='start'?v:m.start,b=side==='end'?v:end;g.style.left=v/d*100+'%';sel.style.left=a/d*100+'%';sel.style.width=(b-a)/d*100+'%'};
+   const move=e=>{if(e.pointerId!==id)return;v=clamp((e.clientX-r.left)/r.width,0,1)*d;v=side==='start'?Math.min(v,hit):Math.max(v,Math.min(d,hit+1));const a=side==='start'?v:m.start,b=side==='end'?v:end;g.style.left=v/d*100+'%';g.setAttribute('aria-valuenow',val(v));g.setAttribute('aria-valuetext',cutTime(v));sel.style.left=a/d*100+'%';sel.style.width=(b-a)/d*100+'%'};
    const up=e=>{if(e.pointerId!==id)return;for(const n of ['pointermove','pointerup','pointercancel'])removeEventListener(n,n==='pointermove'?move:up);g.classList.remove('on');track.dataset.k='';dragged=performance.now();if(e.type==='pointerup'&&Math.abs(v-first)>.3)trim(m,{[side]:Math.round(v*10)/10})};
    addEventListener('pointermove',move);addEventListener('pointerup',up);addEventListener('pointercancel',up)
   };

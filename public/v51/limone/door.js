@@ -140,7 +140,9 @@ function drift(now){
 }
 const openTree=(i,at=0)=>{plain();LT.go('/tree?g=s'+PICKS[i],{at,play:true})};      // i: 대문에 선 차례
 const field=$('#first input'),add=()=>{const url=field.value.trim();field.value='';Composer.open({url})};
-TikTok51.label(field);field.oninput=()=>{if(parseVideo(field.value)||TikTok51.parse(field.value))add()};
+TikTok51.label(field);
+if(LANG.tt_paste)field.ariaLabel=T('tt_paste');
+field.oninput=()=>{if(parseVideo(field.value)||TikTok51.parse(field.value))add()};
 $('#first').onsubmit=e=>{e.preventDefault();add()};
 $('#draftBack').onclick=()=>LT.go('/new');
 $('#account').onclick=()=>Store.nick?LT.go('/space'):LT.login();
