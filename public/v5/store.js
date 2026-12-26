@@ -12,8 +12,8 @@ const Store=(()=>{
    catch{serverPlays=[]}
    return serverPlays
  }
- // 5·5.1 모두 기기에 두는 값의 주인(mark)을 /v51/keep.js 규칙으로 견준다.
- const OWNED=true,keep=()=>import('/v51/keep.js');
+ // 기기에 두는 값의 주인(mark). 5 와 5.1 이 한 규칙(/v51/keep.js)을 쓴다.
+ const OWNED=/^\/v51?(?:\/|$)/.test(location.pathname||''),keep=()=>import('/v51/keep.js');
  let mark='';
  const goodDraft=v=>!!v&&Array.isArray(v.moments)&&v.moments.length>0&&v.moments.every(m=>m&&validId(m.id)&&validId(m.momentKey));
  const held=()=>{const v=readJson('drafts',[]);return Array.isArray(v)?v.filter(x=>x&&x.id&&x.owner&&goodDraft(x)):[]};
@@ -166,7 +166,7 @@ const Store=(()=>{
    await account.leave();if(mark)(await keep()).forget(kit);me=null;mark='';trees=[];serverPlays=[];detached=null;
    try{localStorage.setItem(LEFT,String(Date.now()))}catch{}
  }
- // 5.1 의 [나가기]. 머무르면 false
+ // [나가기]. 머무르면 false
  let going=null;
  const out=()=>going??=(async()=>{if(mark&&!await(await keep()).out(kit))return false;await Store.leave();return true})().finally(()=>{going=null});
  async function lemon(characterId){await account.lemon(characterId);await load()}
@@ -273,7 +273,7 @@ const Store=(()=>{
    await load();return done.key
  }
  // 초안을 심는다. 방금 담은 순간이 at 이다.
- // replant(5.1): 열 때 · 동의한 직후 · 연결이 돌아왔을 때 저절로 다시 심기
+ // replant: 열 때 · 동의한 직후 · 연결이 돌아왔을 때 저절로 다시 심기
  let planting=null;
  const replant=()=>planting??=(async()=>own().length?(await keep()).replant(kit):null)().catch(()=>null).finally(()=>{planting=null});
  async function plantDraft(){
