@@ -313,6 +313,21 @@ test('순간 댓글 신고·숨기기는 같은 운영센터 길로 — 댓글�
  assert.ok(communityRepo.inspect().audits.some(item=>item.action==='dismissed'));
 });
 
+test('#3135 내가 쓴 댓글은 순간에서도 트리에서도 같은 답으로 신고를 거절하고, 신고와 안 보기 기록을 남기지 않는다',async()=>{
+ const {handle,tree,communityRepo}=await setup(),own=tree.moments[0].id,body={reason:'시험 신고'};
+ const onMoment=await call(handle,'POST',commentPath(own),{account:'bob',key:'self-key-0001',body:{body:'내가 쓴 순간 댓글'}});
+ const onTree=await call(handle,'POST',`/api/community/shares/${SHARE}/comments`,{account:'bob',key:'self-key-0002',body:{body:'내가 쓴 트리 댓글'}});
+ const momentReport=momentPath(own,`/comments/${onMoment.body.comment.id}/report`);
+ const answers=[];
+ for(const [path,key] of [[momentReport,'self-report-0001'],[`/api/community/shares/${SHARE}/comments/${onTree.body.comment.id}/report`,'self-report-0002']]){
+  const out=await call(handle,'POST',path,{account:'bob',key,body});answers.push([out.status,out.body.error?.code,out.body.error?.message]);
+ }
+ assert.deepEqual(answers,[[400,'cannot_report_own_comment','내 댓글은 신고할 수 없어요.'],[400,'cannot_report_own_comment','내 댓글은 신고할 수 없어요.']]);
+ assert.equal(communityRepo.inspect().reports.length,0);
+ assert.deepEqual(await communityRepo.listViewerHides({productId:PRODUCT,subjectId:'bob'}),[]);
+ assert.equal((await call(handle,'POST',momentReport,{account:'eve',key:'self-report-0003',body})).status,201,'남이 쓴 댓글은 신고할 수 있다');
+});
+
 test('순간 댓글 고치기·지우기는 기존 댓글 경로를 그대로 쓴다',async()=>{
  const {handle,tree,communityRepo}=await setup();
  const own=tree.moments[0].id;
