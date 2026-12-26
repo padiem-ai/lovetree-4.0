@@ -36,7 +36,8 @@ export function settle(s, guest) {
   }
 }
 // 4.1 이 이 기기에 적어 둔 회원의 선택. 4.1 의 로그아웃도 같은 목록을 비운다(/v41/workspace-cache.mjs).
-const CHOICES = ['lt41.myArtists', 'lt41.momentArtist', 'lt41.quickAddTarget', 'lt41.quickAddTreeId'];
+const CHOICES = ['lt41.myArtists', 'lt41.momentArtist', 'lt41.quickAddTarget', 'lt41.quickAddTreeId',
+  'lt41.momentScope', 'lt41.lastAddPlace', 'lt41.lastAddPlaceOrigin', 'lt41.detailedAddTreeId'];
 const dropKey = (k) => { try { localStorage.removeItem(k); } catch {} };
 // 이 회원의 것을 이 기기에서 삭제한다(나가기 · 탈퇴).
 export function forget(s) {
