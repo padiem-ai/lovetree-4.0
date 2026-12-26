@@ -277,3 +277,62 @@ test('#3288 휴대폰 그림책: 순서 바꾸기 알림과 리모네 친구가 
     await dev.ctx.close();
   }
 });
+
+// 처음에만 받기를 막는다. 같은 문서에서 폭을 다시 넓히기 전에는 재시도하지 않는다.
+for (const part of ['pc-shape.css', 'gallery-cell51.css', 'views/pc/index.js', 'views/pc/book.js']) {
+  test('#3281 넓은 화면에서 ' + part + ' 실패: 휴대폰 그림책으로 열고 다음에 넓히면 다시 받는다', opts(60000), async (t) => {
+    const { server, browser } = await start(t);
+    const dev = await device(browser, server.origin, { width: 1366 }), { p } = dev;
+    const key = await p.evaluate(async moments => (await account.save({ name: '다시 받기', skin: 'book', moments })).key, LEAF_MOMENTS(4));
+    let requests = 0;
+    await p.route(u => u.pathname === '/v51/limone/' + part, route => {
+      requests += 1;
+      if (requests > 1) return route.continue();
+      if (part === 'pc-shape.css') return route.fulfill({ status: 503, body: 'unavailable' });
+      return route.abort();
+    });
+    await dev.go('/v51/tree?t=' + encodeURIComponent(key));
+    await p.waitForFunction(() => document.documentElement.classList.contains('up') && !!document.getElementById('treeShape').lime, null, { timeout: 8000 });
+    assert.equal(await leafIn(p, '.pbRoom .volume').isVisible(), true, '휴대폰 그림책이 보인다');
+    assert.equal(await p.evaluate(async () => (await import('/v51/limone/views/common.js')).wide()), false, '함께 쓰는 보기도 휴대폰 배치');
+    await p.evaluate(() => TreePage.repaint());
+    await p.setViewportSize({ width: 844, height: 390 });
+    await p.waitForFunction(() => !matchMedia('(min-height:551px)').matches);
+    assert.equal(requests, 1, '다시 그려도 저절로 더 요청하지 않는다');
+    await p.setViewportSize({ width: 1366, height: 900 });
+    await leafIn(p, '.books.spines').waitFor({ timeout: 8000 });
+    assert.equal(await leafIn(p, '.pbRoom').count(), 0);
+    assert.equal(requests, 2, '넓힐 때 한 번만 다시 받는다');
+    assert.deepEqual(dev.errors, []);
+  });
+}
+
+test('#3281 넓은 묶음 실패: 저장한 꾸미기와 마인드맵 색도 휴대폰처럼 보인다', opts(60000), async (t) => {
+  const { server, browser } = await start(t);
+  const dev = await device(browser, server.origin, { width: 1366 }), { p } = dev;
+  const moments = LEAF_MOMENTS(5).map((m, i) => ({ ...m, shape: ['하트', '별', '물방울', '멋짐', '귀여움'][i] }));
+  const key = await p.evaluate(async moments => (await account.save({
+    name: '꾸민 나무', skin: 'love', moments, looks: { dress: { love: { bg: 'sky' } } }
+  })).key, moments);
+  await p.route('**/limone/pc-shape.css', route => route.abort(), { times: 1 });
+  await dev.go('/v51/tree?t=' + encodeURIComponent(key));
+  await leafIn(p, '.love .canvas').waitFor();
+  await p.locator('#seeBig').click();
+  await leafIn(p, '.love.full .canvas').waitFor();
+  assert.equal(await p.evaluate(() => TreePage.tree.looks.dress.love.bg), 'sky');
+  const button = await p.locator('#seeDress').isVisible();
+  const bg = await leafIn(p, '.love .canvas').evaluate(e => e.style.background);
+  await p.locator('#seeShape').click();
+  const name = await p.evaluate(() => SHAPES.mind.name);
+  await p.locator('#shapeMenu').getByRole('button', { name, exact: true }).click();
+  const leaves = leafIn(p, '.leafy');
+  await leaves.first().waitFor();
+  const colors = () => leaves.evaluateAll(a => a.map(e => e.dataset.k).sort().join(''));
+  assert.deepEqual([button, bg, await colors()], [false, '', '55555']);
+  await p.setViewportSize({ width: 390, height: 844 });
+  await leaves.first().waitFor();
+  await p.setViewportSize({ width: 1366, height: 900 });
+  await leafIn(p, '.leafy[data-k="4"]').waitFor();
+  assert.equal(await colors(), '01234');
+  assert.deepEqual(dev.errors, []);
+});

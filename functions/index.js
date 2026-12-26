@@ -9,14 +9,14 @@ import { isSearchOpenHost } from './_lib/search-meta.mjs';
 // 4.1 에서 로그인하고 '/'로 돌아온 경우(lt72.login41 표식)도 4.1 에서 하던 화면을 이어 간다.
 // 고른 판이 없는 사람이 첫 주소('/')에서 보는 판. 되돌리려면 '41' 로 바꾼다.
 // 5.1 은 한국어만 다 갖춰서, 다른 언어를 쓰는 사람은 4.1 을 그대로 연다.
-const DEFAULT_EDITION = '51';
-const ROOT_VERSION_SCRIPT = '<script>(function(){try{'
+export const DEFAULT_EDITION = '51';
+export const rootVersionScript = (edition = DEFAULT_EDITION) => '<script>(function(){try{'
  +'if(location.hash)return;'
  +'var q=new URLSearchParams(location.search);for(var k of q.keys())if(k!=="lang")return;'
  +'var back=false;try{back=sessionStorage.getItem("lt72.login41")==="1";if(back)sessionStorage.removeItem("lt72.login41")}catch(e){}'
  +'if(back)return;'
  +'var v=localStorage.getItem("lt72.ver");if(v==="41")return;'
- +'if(v!=="5"&&v!=="51"){if("'+DEFAULT_EDITION+'"!=="51")return;'
+ +'if(v!=="5"&&v!=="51"){if("'+edition+'"!=="51")return;'
  +'var l=q.get("lang")||sessionStorage.getItem("lt72.lang")||localStorage.getItem("lt72.lang")||localStorage.getItem("lt41.lang")||navigator.language||"";'
  +'if(l.slice(0,2).toLowerCase()!=="ko")return;v="51"}'
  +'location.replace("/v"+v+"/"+location.search)'
@@ -33,8 +33,8 @@ export async function onRequest({request,next,env}) {
   // 주소는 그대로 '/'에 있으므로 공유 카드(absolute canonical·og:url)와 검색 제외 헤더가 그대로 동작한다.
   if(!/<base\s/i.test(html))html=html.replace(/<head([^>]*)>/i,(tag)=>`${tag}<base href="/v41/">`);
   if(!html.includes('lt72.ver'))html=/<base\s[^>]*>/i.test(html)
-   ?html.replace(/<base\s[^>]*>/i,(tag)=>tag+ROOT_VERSION_SCRIPT)
-   :html.replace(/<head([^>]*)>/i,(tag)=>tag+ROOT_VERSION_SCRIPT);
+   ?html.replace(/<base\s[^>]*>/i,(tag)=>tag+rootVersionScript())
+   :html.replace(/<head([^>]*)>/i,(tag)=>tag+rootVersionScript());
   const headers=new Headers(response.headers);headers.delete('content-length');headers.set('cache-control','no-store');
   if(!isSearchOpenHost(url.hostname))headers.set('x-robots-tag','noindex');
   return new Response(html,{status:response.status,headers});

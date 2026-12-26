@@ -20,7 +20,7 @@ const Cheer=(()=>{
  for(const [x,y,r] of [[0,-.5,.48],[-.45,-.2,.4],[.45,-.2,.4],[0,-.05,.46]]){leaf.moveTo(x+r,y);leaf.arc(x,y,r,0,7)}leaf.rect(-.075,.3,.15,.68);
  const FORMS=[null,leaf,heart,star];
  // 5.1: 느낌은 다섯이고 고르지 않은 순간은 제 색이 따로 있다(feel.js). 폭 760px 이하와 눕힌 휴대폰(높이 550px 이하)은 앞의 색 그대로다.
- const colorOf=(m,i)=>{try{return pcNow()?Feel51.theme(m):theme(m)||tints[i%tints.length]}catch{return '#ffd93d'}};
+ const colorOf=(m,i)=>{try{return globalThis.Shape51?.wide()?Feel51.theme(m):theme(m)||tints[i%tints.length]}catch{return '#ffd93d'}};
  // 모양 안에 고르게 앉는 자리 n개
  function seats(path,n){
   const list=[];pen.save();pen.setTransform(1,0,0,1,0,0);let gap=Math.sqrt(2.1/Math.max(1,n));

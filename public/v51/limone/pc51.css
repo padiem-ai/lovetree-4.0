@@ -26,8 +26,17 @@
 .volume.closed:not(.opening)>:is(.left,.right),.volume.closed:not(.opening) .inner{visibility:hidden}
 /* 줄지은 책등과 연필: 보이는 크기는 그대로, 누름 칸만 44px. 이웃의 보이는 곳은 덮지 않는다 */
 .books.spines button{overflow:visible}.books.spines button::before{content:"";position:absolute;z-index:-1;inset:min(0px,calc((44px - 100%) / -2))}.pad .pen::before{content:"";position:absolute;inset:min(0px,calc((44px - 100%) / -2))}
-/* 그림책의 작은 판: 달력의 .small .pad 폭이 책의 메모 칸에도 걸려, 칸이 좁으면(폭 768 언저리) 메모 칸이 왼쪽 쪽을 넘고 연필이 오른쪽 쪽 밑에 깔린다. 좁을 때만 왼쪽 쪽 안에 둔다 */
-@container(max-width:340px){.book.small .volume .left .pad{max-width:100%}.book.small .volume .left .pad .pen{right:-6px}}
+/* #3281 달력의 .small .pad 폭이 책에 번져도 메모와 연필은 왼쪽 종이 안에 둔다. */
+.book.small .volume .left .pad{max-width:100%;overflow:hidden auto}
+.book.small .left .pad p~.pen{width:44px;height:44px;right:8px;top:8px}
+.book.small .left .pad:has(.pen) p:first-of-type{margin-right:54px}
+/* 시각 옆에 44px이 안 나면 시각 아래에 연필을 두고 그 다음 줄부터 쓴다. */
+@container(max-width:340px){
+ .book.small .left .pad p~.pen{right:0;top:var(--lh)}
+ .book.small .left .pad:has(.pen) p:first-of-type{margin:calc(2 * var(--lh)) 0 0}
+}
+/* 전체 보기의 연필은 오른쪽 아래 그대로. 긴 글을 내려 읽을 때도 겹치지 않는다. */
+.book.full .bkNote .pad:has(.pen) p{margin-right:52px}
 /* LP 의 작은 판: 칸이 좁으면 판 가운데 그림(누르면 튼다)이 44px 보다 작아진다. 누름 칸만 넓힌다 */
 .lp.small .disc .node::before{content:"";position:absolute;inset:min(0px,calc((44px - 100%) / -2));border-radius:50%}
 /* 메모지의 작은 단추 · 알림 */
