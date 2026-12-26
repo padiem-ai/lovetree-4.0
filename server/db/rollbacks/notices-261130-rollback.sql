@@ -1,6 +1,18 @@
-SELECT count(*) AS notices FROM lovetree_notices;
-SELECT count(*) AS receipts FROM lovetree_notice_receipts;
-SELECT count(*) AS audit FROM lovetree_notice_audit;
+-- 표가 있을 때만 세므로 되돌리기를 두 번 돌려도 안전하다.
+DO $$
+DECLARE
+  n bigint;
+BEGIN
+  IF to_regclass('lovetree_notices') IS NOT NULL THEN
+    SELECT count(*) INTO n FROM lovetree_notices; RAISE NOTICE 'notices %', n;
+  END IF;
+  IF to_regclass('lovetree_notice_receipts') IS NOT NULL THEN
+    SELECT count(*) INTO n FROM lovetree_notice_receipts; RAISE NOTICE 'receipts %', n;
+  END IF;
+  IF to_regclass('lovetree_notice_audit') IS NOT NULL THEN
+    SELECT count(*) INTO n FROM lovetree_notice_audit; RAISE NOTICE 'audit %', n;
+  END IF;
+END $$;
 DROP TABLE IF EXISTS lovetree_notice_receipts;
 DROP TABLE IF EXISTS lovetree_notice_audit;
 DROP TABLE IF EXISTS lovetree_notices;

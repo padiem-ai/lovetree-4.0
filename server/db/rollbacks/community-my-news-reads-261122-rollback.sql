@@ -7,7 +7,16 @@
 --   제약·색인은 표와 함께 사라지므로 이름을 따로 다룰 일이 없다.
 
 -- 문단 0. 삭제 전에 행 수를 본다. 읽음 시각은 되돌린 뒤 복구할 수 없으니 필요하면 먼저 백업한다.
-SELECT count(*) AS 읽음행 FROM lovetree_community_my_news_reads;
+--   표가 있을 때만 세므로 되돌리기를 두 번 돌려도 안전하다.
+DO $$
+DECLARE
+  n bigint;
+BEGIN
+  IF to_regclass('lovetree_community_my_news_reads') IS NOT NULL THEN
+    SELECT count(*) INTO n FROM lovetree_community_my_news_reads;
+    RAISE NOTICE '읽음행 %', n;
+  END IF;
+END $$;
 
 -- 문단 1. 표를 삭제한다.
 DROP TABLE IF EXISTS lovetree_community_my_news_reads;
