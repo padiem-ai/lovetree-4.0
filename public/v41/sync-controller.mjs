@@ -1,7 +1,7 @@
 import { EMPTY_STATE, validateState } from './domain.mjs';
 import { guardWorkspaceState, workspaceSkeletonOk } from './workspace-guard.mjs';
 import { phase, phaseMark, phaseNow, phaseEnd } from './perf-phase.mjs';
-import { readCachedWorkspace, hasCachedWorkspace, classifySubject, readLoginSubject, rememberLoginSubject, forgetLoginSubject, writeCachedWorkspace, clearCachedWorkspace, WORKSPACE_CACHE_MAX_BYTES } from './workspace-cache.mjs';
+import { readCachedWorkspace, hasCachedWorkspace, classifySubject, readLoginSubject, rememberLoginSubject, forgetLoginSubject, forgetMemberChoices, writeCachedWorkspace, clearCachedWorkspace, WORKSPACE_CACHE_MAX_BYTES } from './workspace-cache.mjs';
 
 const LABELS = {
   checking: '서버 확인 중', login: '저장하려면 로그인해 주세요',
@@ -930,6 +930,7 @@ export function createSyncController({getState, replaceState, api, draftStorage 
       if (!answer.ok) return emit(status({phase:'rejected',detail:'로그아웃하지 못했어요.',actions:actions.logout}));
       clearCachedWorkspace(cacheStorage, activeSubject);
       forgetLoginSubject(cacheStorage);
+      forgetMemberChoices(cacheStorage);
       owned = false; revision = null; editCount = 0; replaceState(EMPTY_STATE()); navigate('#start');
       // 4.0의 act('logout')과 같은 알림 — 빠지면 셸이 로그인 상태로 남아 계정 동그라미가 지워지지 않는다.
       return emit(status({phase:'login',actions:actions.login}));

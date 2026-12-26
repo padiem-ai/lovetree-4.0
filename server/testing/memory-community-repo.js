@@ -216,6 +216,14 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
    if(isPublicSuspendedOwner(productId,subjectId)||pendingDeletions.has(key(productId,subjectId)))return true;
    return (this.shares||[]).some(row=>row.productId===productId&&row.subjectId===subjectId&&row.treeId===treeId&&hiddenShares.has(key(productId,row.shareId)));
   },
+  async storyHiddenSources({productId,subjectId,treeIds}){
+   const trees=treeIds.map(treeId=>({treeId,subjectId}));
+   const rows=await this.listHiddenMoments({productId,trees});
+   for(const treeId of treeIds){
+    if(await this.isHiddenShare({productId,subjectId,treeId}))rows.push({treeId,momentId:null});
+   }
+   return rows;
+  },
   // #2351 1단계: 순간 숨김 판정 — PostgreSQL 저장소와 같은 모양(트리 목록 한 번 조회).
   async listHiddenMoments({productId,trees=[]}){
    const wanted=new Map(trees.map(tree=>[key(tree.subjectId,tree.treeId),tree]));
@@ -562,9 +570,10 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
   async setReaction({productId,shareId,subjectId,enabled,kind='heart'}){const value=key(productId,shareId,subjectId,kind);if(enabled){reactionSet.add(value);reactionTimes.set(value,now());}else{reactionSet.delete(value);reactionTimes.delete(value);}},
   async isBlocked({productId,blockerSubjectId,blockedSubjectId}){return isBlockedPair(productId,blockerSubjectId,blockedSubjectId);},
   // #1846 2단계: 일반 댓글(최신순) + 그 부모의 답글(오래된 순). 지워진 부모라도 답글이 남아 있으면 자리 표시로 준다.
-  async listComments({productId,shareId,limit,before=null,beforeId=null,hideAi=false,viewerSubjectId=null,deletedAfter=null}){
+  async listComments({productId,shareId,limit,before=null,beforeId=null,hideAi=false,viewerSubjectId=null,deletedAfter=null,focus=null}){
    // 쪽 경계와 정렬은 같은 비교(코드 단위)를 쓴다 — PostgreSQL 의 (created_at, comment_id) 행 비교와 같은 뜻.
    let rows=[...comments.values()].filter(v=>v.productId===productId&&v.shareId===shareId&&(v.targetKind||'tree')!=='moment'&&!isBlockedPair(productId,viewerSubjectId,v.subjectId)&&!(viewerSubjectId&&viewerHides.has(key(productId,viewerSubjectId,'comment',v.id))));
+   if(focus)rows=rows.filter(v=>v.id===focus.id||v.id===focus.parentId);
    if(roleFor)rows=await Promise.all(rows.map(async v=>({...v,...(await roleFor({productId,subjectId:v.subjectId})===ROLE_AI_CUSTOMER?{aiTester:true}:{})})));
    if(normalizeHideAi(hideAi).comments)rows=rows.filter(v=>!v.aiTester);
    const recoverable=v=>v.status==='deleted'&&!!deletedAfter&&v.updatedAt>=deletedAfter&&v.subjectId!==DELETED_COMMENT_SUBJECT&&!!viewerSubjectId&&(v.deletedByRole==='author'?v.subjectId===viewerSubjectId:(v.deletedByRole==null||v.deletedByRole==='tree_owner')&&(this.shares||[]).some(s=>s.productId===productId&&s.shareId===shareId&&s.subjectId===viewerSubjectId));

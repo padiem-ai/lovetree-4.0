@@ -137,7 +137,7 @@ const Safe=(()=>{
   let pick='';
   const box=el('div','sfBody'),list=el('div','sfWhy'),go=button('yes sfGo',T('sfSend'),submit);
   const say=el('p','sfSay',T('sfWhy'));
-  const input=el('input','sfDetail');input.type='text';input.maxLength=500;input.placeholder=T('sfOtherHint');input.setAttribute('aria-label',T('sfOtherHint'));input.hidden=true;
+  const input=el('input','sfDetail');input.type='text';input.maxLength=x.kind==='moment'?450:500;input.placeholder=T('sfOtherHint');input.setAttribute('aria-label',T('sfOtherHint'));input.hidden=true;
   const sync=()=>{go.disabled=x.done||sending.has(x)||!pick||(pick==='other'&&!input.value.trim())};
   input.oninput=sync;
   async function submit(){
@@ -204,7 +204,8 @@ const Safe=(()=>{
   const key=x.uncertain?x.key:unconfirmed.get(id)||x.key;
   const share='/api/community/shares/'+encodeURIComponent(x.shareId);
   const moment=share+'/moments/'+encodeURIComponent(x.momentId);
-  const path=x.kind==='moment'?moment:x.kind==='comment'?moment+'/comments/'+encodeURIComponent(x.commentId):share;
+  const commentParent=x.momentId?moment:share;
+  const path=x.kind==='moment'?moment:x.kind==='comment'?commentParent+'/comments/'+encodeURIComponent(x.commentId):share;
   const reason=x.kind==='moment'?{code,detail:note}:code==='other'?note:code;
   try{await send(path+'/report','POST',{reason},key)}
   catch(e){

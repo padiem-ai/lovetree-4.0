@@ -119,6 +119,7 @@ globalThis.LANG={
  "plant":"심기",
  "enter":"들어가기",
  "pleaseTryAgain":"다시 시도해 주세요",
+ "saveUnsure":"저장됐는지 확인하지 못했어요. 같은 내용으로 다시 보낼 수 있어요.",
  "countryChanged":"나라를 바꿨어요",
  "cantOpenYourSpace":"내 공간을 열 수 없어요",
  "remi":"레미",
@@ -3197,5 +3198,9 @@ globalThis.LANG={
  "bw_p6":"줄 편지지",
  "bw_p7":"모눈",
  "bw_p8":"꽃 편지",
- "bw_p9":"밤하늘"
+ "bw_p9":"밤하늘",
+ "loginCancelled":"로그인을 취소했어요.",
+ "loginFailed":"로그인하지 못했어요. 다시 로그인해 주세요.",
+ "out_unsaved":"아직 저장하지 못한 순간이 {n}개 있어요. 나가면 이 기기에서 삭제돼요.",
+ "out_stay":"머무르기"
 };

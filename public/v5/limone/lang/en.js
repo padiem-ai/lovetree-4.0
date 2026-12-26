@@ -119,6 +119,7 @@ globalThis.LANG={
  "plant":"Plant",
  "enter":"Enter",
  "pleaseTryAgain":"Please try again",
+ "saveUnsure":"Couldn't confirm the save. You can send the same thing again.",
  "countryChanged":"Country changed",
  "cantOpenYourSpace":"Can't open your space",
  "remi":"Remi",
@@ -1252,5 +1253,9 @@ globalThis.LANG={
  "ak_nameDone":"Name changed",
  "ak_nameBack":"Name restored",
  "ak_nameFail":"Couldn't change the name. Please try again.",
- "ak_fail":"Couldn't get an answer."
+ "ak_fail":"Couldn't get an answer.",
+ "loginCancelled":"Login was canceled.",
+ "loginFailed":"We couldn't log you in. Please log in again.",
+ "out_unsaved":"Moments not saved yet: {n}. If you log out, they will be deleted from this device.",
+ "out_stay":"Stay"
 };

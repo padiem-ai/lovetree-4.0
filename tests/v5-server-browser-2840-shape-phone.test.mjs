@@ -236,7 +236,7 @@ test('#3063 날짜 메모지 390: 달력에서 붙이기·고치기·삭제, 실
 });
 
 // #3288: 모양 안의 친구(.palMe)와 구석의 AI 친구는 서로 다른 단추다.
-test('5.1 휴대폰 그림책: 기본 자리의 AI 친구만 책등 위로 비키고 덮으면 돌아온다', opts(150000), async (t) => {
+test('5.1 휴대폰 그림책: 기본 자리의 AI 친구만 책등 위로 비키고, 덮어도 단추와 트리의 친구를 덮지 않는다', opts(150000), async (t) => {
   const { server, browser } = await start(t);
   const overlaps = [];
   for (const width of [360, 390]) for (const n of [5, 8, 20]) {
@@ -290,17 +290,19 @@ test('5.1 휴대폰 그림책: 기본 자리의 AI 친구만 책등 위로 비�
     if (restingBall) assert.equal(ovl(restingBall, resting), 0, '두 친구가 함께 쉴 때도 겹치지 않는다');
     await p.evaluate(() => Pal51.rest(false));
     await cover();
-    assert.deepEqual(await ball.boundingBox(), normal, '표지로 돌아오면 원래 자리');
+    // 트리의 친구는 돌아다닌다. 원래 자리에 와 있으면 덮지 않고 같은 쪽 빈자리에 남는다.
+    const clearOf = (stage) => p.waitForFunction(() => {      // 빈자리가 없으면 나오지 않는다
+      const ball = document.getElementById('limoBall'); if (!ball.checkVisibility()) return true;
+      const shape = document.getElementById('treeShape'), r = ball.getBoundingClientRect();
+      return [...shape.lime.el.querySelectorAll('.pbSpines [data-pick], .pbSide, .pbTurn, .pbShut'), shape.querySelector('.palMe')].filter((e) => e?.checkVisibility({ visibilityProperty: true })).every((e) => { const b = e.getBoundingClientRect(); return b.left >= r.right || b.right <= r.left || b.top >= r.bottom || b.bottom <= r.top; });
+    }, null, { timeout: 2000 }).catch(() => assert.fail(stage + ': 단추와 트리의 친구를 덮지 않는다'));
+    const back = await ball.boundingBox(); await clearOf('표지'); assert.ok(back && Math.abs(back.x - normal.x) < 1, '표지에서도 같은 쪽에 있다');
     if (n === 5) {
       const drag = await finger(dev);
-      await drag({ x: normal.x + normal.width / 2, y: normal.y + normal.height / 2 }, { x: 45, y: normal.y - 100 });
-      await leafUntil(p, () => document.getElementById('limoBall').style.left === '12px');
-      const pinned = await ball.boundingBox();
-      assert.notDeepEqual(pinned, normal);
-      await openBook();
-      assert.deepEqual(await ball.boundingBox(), pinned, '펼쳐도 끌어 놓은 자리를 지킨다');
-      await cover();
-      assert.deepEqual(await ball.boundingBox(), pinned, '덮어도 끌어 놓은 자리를 지킨다');
+      await drag({ x: back.x + back.width / 2, y: back.y + back.height / 2 }, { x: 45, y: normal.y - 100 });
+      await leafUntil(p, () => JSON.parse(localStorage.getItem('lt72.limoSpot') || 'null')?.left === true);
+      for (const [stage, turn] of [['끌어 놓은 표지', null], ['끌어 놓은 뒤 펼침', openBook], ['다시 덮은 표지', cover]]) { await turn?.(); await p.waitForTimeout(700); await clearOf(stage); }
+      assert.equal(await p.evaluate(() => JSON.parse(localStorage.getItem('lt72.limoSpot')).left), true, '끌어 놓은 쪽을 기억한다');
     }
     assert.deepEqual(dev.errors, []);
     await dev.ctx.close();

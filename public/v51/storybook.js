@@ -193,12 +193,16 @@ const Storybook=(()=>{
   if(!Store.nick){LT.login();return}
   const r=run;b.disabled=true;
   try{
-   const moments=r.kind==='own'?r.items.map(({m})=>{const {comments,likes,liked,put,...rest}=m;return {...rest,momentKey:newKey()}})
-    :r.items.filter(x=>x.film&&!x.m.kind).map(({m})=>({id:m.id,start:m.start,hit:m.start,end:m.end,whole:m.whole,out:false,note:'',memo:'',ticks:[],shape:'',vertical:!!m.vertical,videoTitle:m.videoTitle||'',momentKey:newKey()}));
-   const {key}=await account.save({name:r.title.slice(0,40),kind:'basic',skin:'auto',moments,keepMine:true});
+   if(!r._slip||r._slip.title!==r.title){
+    const stamp=()=>newKey();
+    r._slip={title:r.title,keepKey:stamp(),clientKey:'v5-book-'+crypto.randomUUID(),moments:r.kind==='own'?r.items.map(({m})=>{const {comments,likes,liked,put,...rest}=m;return {...rest,momentKey:stamp()}}):r.items.filter(x=>x.film&&!x.m.kind).map(({m})=>({id:m.id,start:m.start,hit:m.start,end:m.end,whole:m.whole,out:false,note:'',memo:'',ticks:[],shape:'',vertical:!!m.vertical,videoTitle:m.videoTitle||'',momentKey:stamp()}))};
+   }
+   const moments=r._slip.moments;
+   const {key}=await account.save({name:r.title.slice(0,40),kind:'basic',skin:'auto',moments,keepMine:true,keepKey:r._slip.keepKey,clientKey:r._slip.clientKey});
+   delete r._slip;
    await Store.load().catch(()=>{});if(run!==r)return;
    after=()=>LT.go('/tree?t='+encodeURIComponent(key));read.close()
-  }catch{b.disabled=false;LT.toast(T('pleaseTryAgain'))}
+  }catch(e){b.disabled=false;LT.toast(T(String(e?.message)==='503'?'saveUnsure':'pleaseTryAgain'))}
  }
 
  // ---------- 보낸 책 ----------
@@ -263,7 +267,7 @@ const Storybook=(()=>{
  function frame(title,kind){
   const h=el('header'),t=el('h2','',title||T('sb_book'));t.id='srTitle';t.tabIndex=-1;h.append(t);
   if(run?.pages)h.append(pace(),tone());
-  if(kind==='got'){const id=run.id,b=button('sfDots','',()=>more(id),T('st_more'));b.innerHTML='<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19" cy="12" r="1.9"/></svg>';h.append(b)}
+  if(kind==='got'&&!run.mine){const id=run.id,b=button('sfDots','',()=>more(id),T('st_more'));b.innerHTML='<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19" cy="12" r="1.9"/></svg>';h.append(b)}
   h.append(button('sbIcon stShut','✕',()=>read.close(),T('close')));return [h]
  }
  function pace(){
@@ -445,7 +449,10 @@ const Storybook=(()=>{
   const gone=()=>lines(trouble(T('sb_notFound'),null,home()));
   if(!ID.test(id)){gone();return}
   lines(loading());
-  try{const [{book}]=await Promise.all([call(BASE+'/'+encodeURIComponent(id)),tools()]);if(run===mark)show(received(book,kind,id))}
+  try{
+   const [{book,mine}]=await Promise.all([call(BASE+'/'+encodeURIComponent(id)),tools()]);
+   if(run===mark)show({...received(book,kind,id),mine:mine===true})
+  }
   catch(e){
    if(run!==mark)return;
    // #3135: 차단한 사이의 책은 공유 링크와 같은 한 가지 말로 막고, 차단 여부를 못 읽으면 [다시 시도]를 보인다.

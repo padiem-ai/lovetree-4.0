@@ -1052,7 +1052,7 @@ function commentHeadFor(r){
        drawSide();
      }catch(err){
        submit.disabled=false;
-       if(!isSanctionError(err)){talkNote(form,T('pleaseTryAgain'));LT.toast(T('pleaseTryAgain'))}
+       if(!isSanctionError(err)){const said=T(String(err?.message)==='503'?'saveUnsure':'pleaseTryAgain');talkNote(form,said);LT.toast(said)}
      }
    };
    slot.append(form);li.after(slot);li.querySelector('.talkReplyOpen')?.setAttribute('aria-expanded','true');input.focus()
@@ -1223,8 +1223,7 @@ function commentHeadFor(r){
        if(r.mine&&r.canDelete!==false){const b=LT.button('plain talkCut',T('delete'),()=>erase(r));b.type='button';li.append(b)}
        else if(typeof Safe==='object'){
          const again=()=>typeof tree.who==='string'&&tree.who&&!tree.mine&&Safe.hidesWho(tree.who)?LT.go('/'):talks();
-         if(r.momentId)Safe.comment(li,{...r,shareId:r.shareId||tree.key},again);
-         else if(!r.mine&&r.authorHandle&&!Safe.hidesWho(r.authorHandle)){const b=LT.button('sfDots','',()=>Safe.open({kind:'lovee',shareId:r.shareId||tree.key,who:r.authorHandle,text:r.text,after:again}),T('sfReport_comment'));b.type='button';b.innerHTML='<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke="currentColor" stroke-width="3.6" stroke-linecap="round"/></svg>';li.append(b)}      // 트리에 단 댓글 하나를 신고하는 길은 서버에 없다. 쓴 러비를 신고하거나 차단한다
+         Safe.comment(li,{...r,shareId:r.shareId||tree.key},again);
        }
      }
      const foot=LT.el('div','talkFoot');
@@ -1468,7 +1467,7 @@ function commentHeadFor(r){
      if(tree&&now()===m)Reach.say(T('settingsSaved'));
      m.comments=(m.comments||0)+1;
      if(tree&&now()===m){say.value='';const r={...(got&&typeof got==='object'?got:{}),id:got?.id||'',parentId:'',deleted:false,who:got?.who||Store.nick,text:got?.text||text,mine:true,edited:false,canEdit:true,canDelete:true,canRestore:false,createdAt:got?.createdAt||new Date().toISOString(),authorHandle:got?.authorHandle||'',authorLabel:got?.authorLabel||'',aiTester:got?.aiTester===true,isOwner:got?.isOwner===true,shareId:tree.key,momentId:m.momentKey};rows.push(r);Band.add(r);strip='flow';paint()}
-   }catch(e){if(!isSanctionError(e))LT.toast(String(e&&e.message||'')==='404'?T('commentsOnlyPublic'):T('pleaseTryAgain'))}finally{busy=false}
+   }catch(e){if(!isSanctionError(e))LT.toast(String(e&&e.message||'')==='404'?T('commentsOnlyPublic'):String(e&&e.message)==='503'?T('saveUnsure'):T('pleaseTryAgain'))}finally{busy=false}
  };
  async function erase(r){
    const m=momentOf(r),t=tree;
@@ -1522,6 +1521,7 @@ function commentHeadFor(r){
    if(wide()&&e.target.closest('[data-strip]')&&$('say').querySelector('.sayRow:focus-within'))e.preventDefault();
  });
  $('say').querySelectorAll('[data-strip]').forEach(b=>b.onclick=()=>{
+   if(!tree)return;
    const pick=b.dataset.strip;
    if(wide()){      // 디자인 v7.12: [댓글]을 한 번 더 누르면 댓글 목록이 열린다
      const again=pick===strip||TreeWide.noMemo(tree);

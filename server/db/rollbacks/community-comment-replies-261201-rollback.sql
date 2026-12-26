@@ -4,8 +4,21 @@
 -- 원칙: 이 migration 은 칸만 덧붙인다 — 되돌리면 답글 행은 지워지지 않고 지금까지처럼 일반 댓글로 남는다.
 --   화면에서는 답글이 부모와 묶이지 않고 한 줄로 풀린다. 되돌리기 전에 답글 수를 확인하고 필요하면 백업한다.
 
--- 문단 0. 지금 답글이 몇 행인지 먼저 본다.
-SELECT count(*) AS 답글행 FROM lovetree_community_comments WHERE parent_id IS NOT NULL;
+-- 문단 0. 지금 답글이 몇 행인지 먼저 본다(parent_id 칸이 있을 때만 — 되돌리기를 두 번 돌려도 안전하다).
+DO $$
+DECLARE
+  n bigint;
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM information_schema.columns
+     WHERE table_schema = current_schema()
+       AND table_name = 'lovetree_community_comments'
+       AND column_name = 'parent_id'
+  ) THEN
+    SELECT count(*) INTO n FROM lovetree_community_comments WHERE parent_id IS NOT NULL;
+    RAISE NOTICE '답글행 %', n;
+  END IF;
+END $$;
 
 -- 문단 1. 답글 색인을 지운다.
 DROP INDEX IF EXISTS lovetree_community_comments_parent_idx;

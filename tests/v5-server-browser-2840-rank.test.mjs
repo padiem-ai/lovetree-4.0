@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { startV5Server, SITE, REQUIRE, page, device, saveTree, LANGS5, langPage, layBad, layWide, laySize, auditHitOwners, launchV5BrowserWithYouTubeFake } from './helpers/v5-server-2840.mjs';
 import { listData, mockLists } from './helpers/v51-lists.mjs';
+import { settleRects } from './helpers/v5-steady-2840.mjs';
 
 let chromium, skip = false;
 try {
@@ -257,7 +258,7 @@ test('#3063 순위 칸이 든 머리줄: 여섯 말 × 761~1366·1700 × 보통�
     for (const w of [761, 900, 1024, 1200, 1366, 1700]) for (const wide of [false, true]) {
       await p.evaluate(() => document.getElementById('layWide')?.remove());
       await laySize(p, w, 900);
-      if (wide) { await layWide(p, 'home'); await p.waitForTimeout(120); }
+      if (wide) { await layWide(p, 'home'); await settleRects(p, ['#homeTop', '#menu', '#aiGo'], { label: lang + ' ' + w + ' 넓은 글꼴 자리' }); }
       const at = lang + ' ' + w + (wide ? ' 넓은 글꼴' : '');
       assert.deepEqual(await layBad(p, '#homeTop'), [], at);
       const got = await p.evaluate(() => { const m = document.getElementById('menu'), k = m.querySelector('[data-do=rank]'), r = k.getBoundingClientRect(), high = r.height - 2 * (parseFloat(getComputedStyle(k, '::after').top) || 0), a = document.getElementById('aiGo').getBoundingClientRect(); return { over: m.scrollWidth - m.clientWidth, rank: r.width >= 43.5 && high >= 43.5, clear: m.getBoundingClientRect().right <= a.left + 0.5 }; });

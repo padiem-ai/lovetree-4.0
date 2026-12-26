@@ -119,6 +119,7 @@ globalThis.LANG={
  "plant":"植える",
  "enter":"はじめる",
  "pleaseTryAgain":"もう一度お試しください",
+ "saveUnsure":"保存できたか確認できません。同じ内容でもう一度送れます。",
  "countryChanged":"国を変更しました",
  "cantOpenYourSpace":"マイ空間を開けません",
  "remi":"レミ",
@@ -1252,5 +1253,9 @@ globalThis.LANG={
  "ak_nameDone":"名前を変えました",
  "ak_nameBack":"名前に戻しました",
  "ak_nameFail":"名前を変えられませんでした。もう一度お試しください。",
- "ak_fail":"答えを受け取れませんでした。"
+ "ak_fail":"答えを受け取れませんでした。",
+ "loginCancelled":"ログインをキャンセルしました。",
+ "loginFailed":"ログインできませんでした。もう一度ログインしてください。",
+ "out_unsaved":"まだ保存できていない瞬間が{n}個あります。ログアウトすると、この端末から削除されます。",
+ "out_stay":"とどまる"
 };

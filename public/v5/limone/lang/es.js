@@ -119,6 +119,7 @@ globalThis.LANG={
  "plant":"Plantar",
  "enter":"Entrar",
  "pleaseTryAgain":"Inténtalo de nuevo",
+ "saveUnsure":"No se pudo confirmar si se guardó. Puedes enviar lo mismo otra vez.",
  "countryChanged":"País actualizado",
  "cantOpenYourSpace":"No se puede abrir tu espacio",
  "remi":"Remi",
@@ -1252,5 +1253,9 @@ globalThis.LANG={
  "ak_nameDone":"Nombre cambiado",
  "ak_nameBack":"Se restauró el nombre",
  "ak_nameFail":"No se pudo cambiar el nombre. Inténtalo de nuevo.",
- "ak_fail":"No se pudo obtener una respuesta."
+ "ak_fail":"No se pudo obtener una respuesta.",
+ "loginCancelled":"Cancelaste el inicio de sesión.",
+ "loginFailed":"No se pudo iniciar sesión. Vuelve a entrar.",
+ "out_unsaved":"Momentos sin guardar: {n}. Si sales, se eliminarán de este dispositivo.",
+ "out_stay":"Quedarme"
 };

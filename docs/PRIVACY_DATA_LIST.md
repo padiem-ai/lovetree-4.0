@@ -205,13 +205,15 @@
 | `lt72.askWith.<별명>` | 도우미에게 화면을 보여 줄지와 알려 줄지 고른 것 |
 | `lt72.limoWait.<별명>` | 도우미에게 찾던 말 가운데 아직 없던 것(최근 열두 개). 생기면 한 번 알려 주려고 둠 |
 | `lt72.got` | 예전 링크로 받은 트리(별명마다) |
-| `lt72.draft`, `lt72.result`, `lt72.pendingPlay` | 심기 전의 트리 초안, 끝낸 놀이 결과, 서버에 아직 못 보낸 놀이 기록 |
+| `lt72.draft`, `lt72.result`, `lt72.pendingPlay` | 로그인하기 전에 담은 트리 초안, 끝낸 놀이 결과, 서버에 아직 못 보낸 놀이 기록 |
+| `lt72.drafts`, `lt72.owner` | 로그인했지만 아직 심지 못한 트리 초안과, 위 값들의 주인 표시(계정 번호의 요약값). 심거나 로그아웃 · 탈퇴하면 삭제 |
 | `lt72.visitor`, `lt72.rooms` | 이 브라우저의 손님 번호(무작위)와 내가 연 2인 놀이 방의 열쇠 |
 | `lt72.discoverSeen`, `lt72.walks`, `lt72.grown` | 본 발견 게시물, 따라 걷던 자리, 트리마다의 순간 수 |
 | `lt72.noticeRead`, `lt41.replySeen` | 읽은 공지와 본 답글의 번호 |
 | `lt5.lemon` | 고른 캐릭터 |
 | `lt51.left` | 로그아웃한 때(다른 탭에 알리려고) |
-| `lovetree.v41.login-subject`, `lovetree.v41.workspace-cache:…` | 4.1 이 두는 값. 5.1 은 로그아웃할 때 삭제 |
+| `lovetree.v41.login-subject`, `lovetree.v41.workspace-cache:…` | 4.1 이 두는 값. 로그아웃할 때 삭제 |
+| `lt41.myArtists`, `lt41.momentArtist`, `lt41.quickAddTarget`, `lt41.quickAddTreeId` | 4.1 의 관심 아티스트, 마지막으로 고른 아티스트, 쉬운 추가의 늘 열릴 트리. 로그아웃하면 삭제 |
 
 화면 설정과 안내
 | 이름 | 뜻 |
@@ -233,6 +235,7 @@
 | `lt72.guest`, `lt72.host.<방>` | 이 탭의 손님 번호(무작위)와 내가 방장이라는 표시 |
 | `lt72.lang` | 주소로 고른 언어 |
 | `lt72.make51`, `lt72.remake` | 만들던 놀이와 다시 만들기의 초안 |
+| `lt51.owner` | 위 값들의 주인 표시(계정 번호의 요약값). 로그아웃 · 탈퇴하면 삭제 |
 | `lt51.mine` | 내 메뉴에서 열어 둔 자리 |
 | `lt51.playlistPending` | 로그인 전에 붙여 둔 재생목록 주소 |
 | `lt51.safePending` | 로그인 전에 누른 신고(종류 · 대상 번호 · 쓰던 글). 로그인 뒤 그 창을 다시 엶 |

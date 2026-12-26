@@ -371,11 +371,11 @@ async function http(path,{method='GET',body,retry=true,headers={},silent=false,k
  async function ready(){if(!me)throw fail(401);return doc||load()}
  let clientSeq=0;
  const clientKey=()=>'v5-'+(crypto.randomUUID?.()||Date.now().toString(36)+'-'+(++clientSeq));
- async function write(upsert,remove=[],keepalive=false){
+ async function write(upsert,remove=[],keepalive=false,attemptKey=''){
   // 4.1 과 같은 검사를 먼저 돌려, 서버가 받지 않을 모양은 보내지 않는다.
   const d=await domainReady();
   try{d.validateState({version:1,trees:upsert,prefs:{}})}catch{throw fail(400)}
-  const got=await http('/api/workspace',{method:'PATCH',keepalive,body:{expectedRevision:doc.revision,clientKey:clientKey(),expectedSubject:doc.subject,trees:{upsert,remove}}});
+  const got=await http('/api/workspace',{method:'PATCH',keepalive,body:{expectedRevision:doc.revision,clientKey:attemptKey||clientKey(),expectedSubject:doc.subject,trees:{upsert,remove}}});
   wrote++;doc.revision=got.revision;
   const ids=new Set(upsert.map(t=>t.id));
   doc.trees=[...doc.trees.filter(t=>!ids.has(t.id)&&!remove.includes(t.id)),...upsert];
@@ -757,6 +757,13 @@ async function http(path,{method='GET',body,retry=true,headers={},silent=false,k
  }
  async function changeNow(method,p,again=true){
   await ready();
+  // 한 번 누름의 표. 응답이 끊겨 다시 보낼 때만 같은 표를 쓴다. 저장이 확인되면 다음 누름은 새 표다.
+  const attempt=p.clientKey||clientKey();
+  if(!again&&method==='add'){
+   const tree=doc.trees.find(t=>t.id===p.treeKey);
+   const keys=(Array.isArray(p.moments)?p.moments:[]).map(m=>m&&m.momentKey).filter(Boolean);
+   if(tree&&keys.length&&keys.every(k=>tree.moments.some(m=>m.id===k)))return {answer:{key:tree.id},send:[]};
+  }
   if(method!=='save')await extrasReady(p.treeKey);
   const ex=extras();
   const db=SampleApi.blank();
@@ -783,10 +790,15 @@ async function http(path,{method='GET',body,retry=true,headers={},silent=false,k
   const send=[];
   if(upsert.length){
    const range=method==='change'&&FIVE_ONE()&&(p.change.start!=null||p.change.end!=null);
-   try{if(!ONLY_EXTRAS.has(method))await write(upsert,[],range)}
+   try{if(!ONLY_EXTRAS.has(method))await write(upsert,[],range,attempt)}
    catch(e){
-    // 다른 기기(4.1 포함)가 먼저 저장했으면 새로 읽어 한 번 더 한다.
-    if(again&&e.status===409&&e.code==='revision_conflict'){await load();return changeNow(method,p,false)}
+    // 다른 기기(4.1 포함)가 먼저 저장했으면 새로 읽어 한 번 더 한다. 같은 표로 다시 보내 순간을 새로 만들지 않는다.
+    if(again&&e.status===409&&(e.code==='revision_conflict'||e.code==='client_key_conflict')){
+     await load();
+     // 답을 못 받은 앞의 저장이 그사이 닿았으면 같은 순간으로 트리를 또 만들지 않는다.
+     const keys=method==='save'?new Set((p.tree?.moments||[]).map(m=>m.momentKey)):null,had=keys&&doc.trees.find(t=>t.moments.some(m=>keys.has(m.id)));
+     return had?{answer:{key:had.id},send:[]}:changeNow(method,{...p,clientKey:attempt},false)
+    }
     throw e;
    }
    // #3093: 저장을 기다리는 동안 바뀐 다른 칸을 덮지 않게, 이번에 바뀐 칸만 최신 기기 값에 얹는다.
@@ -968,14 +980,22 @@ async function http(path,{method='GET',body,retry=true,headers={},silent=false,k
   // #2953: 4.1 댓글 머리줄(역할 표시 · 공개 아이디 · 주인 칩)과 번역 단추가 쓰는 값을 그대로 넘긴다.
   return rows.map(c=>commentRow(c,shareId,p.momentKey));
  }
+ let commentSlip=null;
  async function comment(p){
   await ready();
   const shareId=await shareFor(p.treeKey);
   if(!shareId)throw fail(404);
   const body={body:String(p.text??'')};
   if(p.parentId)body.parentId=String(p.parentId);
-  const got=await http('/api/community/shares/'+encodeURIComponent(shareId)+'/moments/'+encodeURIComponent(p.momentKey)+'/comments',
-   {method:'POST',body,headers:{'idempotency-key':clientKey()}});
+  // 같은 글의 다시 보내기는 같은 키. 글을 바꾸거나 저장이 확인되면 새 키.
+  const sig=[p.treeKey,p.momentKey,body.parentId||'',body.body].join('\u0001');
+  if(!commentSlip||commentSlip.sig!==sig)commentSlip={sig,key:clientKey()};
+  const idem=commentSlip.key;
+  let got;
+  try{got=await http('/api/community/shares/'+encodeURIComponent(shareId)+'/moments/'+encodeURIComponent(p.momentKey)+'/comments',
+   {method:'POST',body,headers:{'idempotency-key':idem}})}
+  catch(e){if(e.status&&e.status<500)commentSlip=null;throw e}
+  commentSlip=null;
   const row=got?.comment;
   if(!row?.id)return {id:''};
   return commentRow({...row,mine:true,body:row.body??String(p.text??'')},shareId,p.momentKey);
@@ -1290,6 +1310,7 @@ async function http(path,{method='GET',body,retry=true,headers={},silent=false,k
  //  · 트리째(새 트리 또는 내 트리에) = POST /api/visits/<shareId>/tree/save
  //  · 한 트리의 순간 여럿(momentKeys) = 같은 tree/save 한 번(순간마다 따로 보내면 담기 한도에 걸린다)
  //  · 순간 하나(내 트리에) = POST /api/visits/<shareId>/moments/<momentId>/save
+ let takeSlip=null;
  async function take(p){
   await ready();
   const shareId=String(p.treeKey??'');
@@ -1297,17 +1318,23 @@ async function http(path,{method='GET',body,retry=true,headers={},silent=false,k
   const into=typeof p.into==='string'&&p.into?p.into:'';
   const momentKey=typeof p.momentKey==='string'&&p.momentKey?p.momentKey:'';
   const some=Array.isArray(p.momentKeys)?[...new Set(p.momentKeys.filter(k=>typeof k==='string'&&k))]:[];
-  const key=clientKey();
+  // 같은 담기의 다시 보내기는 같은 키. 성공하거나 담는 대상을 바꾸면 새 키(일부러 한 번 더 담으면 두 개).
+  const sig=[shareId,into,momentKey,some.join(',')].join('\u0001');
+  if(!takeSlip||takeSlip.sig!==sig)takeSlip={sig,key:clientKey()};
+  const key=takeSlip.key;
   let got;
-  if(into&&momentKey){
-   got=await http('/api/visits/'+encodeURIComponent(shareId)+'/moments/'+encodeURIComponent(momentKey)+'/save',
-    {method:'POST',body:{expectedSubject:doc.subject,expectedRevision:doc.revision,treeId:into,allowDuplicate:true},headers:{'idempotency-key':key}});
-  }else{
-   const body={expectedSubject:doc.subject,expectedRevision:doc.revision,allowDuplicate:true};
-   if(into)body.treeId=into;
-   if(momentKey||some.length)body.momentIds=momentKey?[momentKey]:some;
-   got=await http('/api/visits/'+encodeURIComponent(shareId)+'/tree/save',{method:'POST',body,headers:{'idempotency-key':key}});
-  }
+  try{
+   if(into&&momentKey){
+    got=await http('/api/visits/'+encodeURIComponent(shareId)+'/moments/'+encodeURIComponent(momentKey)+'/save',
+     {method:'POST',body:{expectedSubject:doc.subject,expectedRevision:doc.revision,treeId:into,allowDuplicate:true},headers:{'idempotency-key':key}});
+   }else{
+    const body={expectedSubject:doc.subject,expectedRevision:doc.revision,allowDuplicate:true};
+    if(into)body.treeId=into;
+    if(momentKey||some.length)body.momentIds=momentKey?[momentKey]:some;
+    got=await http('/api/visits/'+encodeURIComponent(shareId)+'/tree/save',{method:'POST',body,headers:{'idempotency-key':key}});
+   }
+  }catch(e){if(e.status&&e.status<500&&e.status!==429)takeSlip=null;throw e}
+  takeSlip=null;
   const saved=String(got?.treeId||'');
   if(!saved)throw fail(500);
   doc=null;await load();
@@ -1907,9 +1934,9 @@ async function http(path,{method='GET',body,retry=true,headers={},silent=false,k
  // 트리를 삭제하면 함께 바뀌는 것: 살아 있는 공유 링크 수 · 재생목록 수 · 따로 남는 이야기책 수(못 읽은 것은 null).
  async function treeTies(treeId){
   const t=await record(treeId);
-  const [open,books]=await Promise.all([treeAccess(treeId).catch(()=>null),http('/api/v5/story-books').catch(()=>null)]);
+  const [open,books]=await Promise.all([treeAccess(treeId).catch(()=>null),http('/api/v5/story-books?treeId='+encodeURIComponent(treeId)).catch(()=>null)]);
   return {moments:t.moments.length,paths:(t.paths||[]).length,
-   shares:open?.activeShares.length??null,books:books?(books.books||[]).filter(b=>b.treeId===treeId).length:null}
+   shares:open?.activeShares.length??null,books:books?(books.books||[]).filter(b=>!b.treeId||b.treeId===treeId).length:null}
  }
  // 서버에 있는 5 전용 값에 아직 못 보낸 칸을 얹은 것. 서버를 읽지 못하면 오류를 올린다(기기 값으로 얼버무리지 않는다).
  async function extrasNow(treeId){
