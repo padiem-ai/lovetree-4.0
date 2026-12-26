@@ -1283,10 +1283,6 @@ globalThis.LANG={
  "ch_play":"Play",
  "ch_unreadable":"This channel cannot be read right now",
  "ch_empty":"No videos yet",
- "ch_alertOn":"New video alerts · once a day",
- "ch_alertOff":"New video alerts · off",
- "ch_alertStop":"Turn alerts off",
- "ch_alertStart":"Turn alerts on",
  "ch_more":"More",
  "ch_past":"Older videos",
  "ch_pastOpening":"Opening older videos",
@@ -1316,6 +1312,5 @@ globalThis.LANG={
  "ch_askDoing":"Adding that channel. New videos will show up on their own.",
  "ch_askHelp":"Paste a channel address in My channel. You can paste it here too.",
  "ch_askAct":"Add a channel",
- "ch_news":"{n} new videos from channels you follow",
  "ch_defaultName":"New videos"
 };

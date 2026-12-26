@@ -1283,10 +1283,6 @@ globalThis.LANG={
  "ch_play":"Reproducir",
  "ch_unreadable":"Ahora no se puede leer este canal",
  "ch_empty":"Todavía no hay videos",
- "ch_alertOn":"Avisos de videos nuevos · una vez al día",
- "ch_alertOff":"Avisos de videos nuevos · apagados",
- "ch_alertStop":"Apagar avisos",
- "ch_alertStart":"Encender avisos",
  "ch_more":"Ver más",
  "ch_past":"Ver videos anteriores",
  "ch_pastOpening":"Abriendo videos anteriores",
@@ -1316,6 +1312,5 @@ globalThis.LANG={
  "ch_askDoing":"Estoy añadiendo ese canal. Los videos nuevos llegarán solos.",
  "ch_askHelp":"Pega la dirección en Mi canal. Aquí también puedes.",
  "ch_askAct":"Añadir canal",
- "ch_news":"{n} videos nuevos de los canales que sigues",
  "ch_defaultName":"Videos nuevos"
 };
