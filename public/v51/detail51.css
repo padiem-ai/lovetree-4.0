@@ -81,6 +81,7 @@
 
 /* 13차: 큰 지도 아래줄의 느낌 줄(확정 디자인 v7.12 의 calm.css · feel.css). 단추·차례 모양은 treewide.css 의 .feelBar 규칙을 함께 쓴다. */
 #mapAll .mapFoot .feelBar{margin:0 auto 0 0}
+#mapAll .dc .dx::after{inset:-8px -10px}
 #mapAll .mapFoot .feelMany{border:2px dashed color-mix(in srgb,var(--ink) 34%,transparent);background:none;font-weight:780}
 @media(max-width:1100px){#mapAll .mapFoot{flex-wrap:wrap}#mapAll .mapFoot .feelBar{flex:1 0 100%;order:-1}}
 @media(min-width:1101px){#mapAll .mapFoot .feelBar{flex:0 1 auto;max-width:calc(50% - 190px)}}
