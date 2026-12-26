@@ -9,12 +9,18 @@ let cards = new Map(), gen = 0, railSeq = 0, old = null, api = null, guard = 0;
 const known = new Map(), titles = new Map();
 const shown = () => !!box && !box.hidden;
 const page = () => document.getElementById('moments');
-const css = () => {
-  if (document.getElementById('channelCss')) return;
-  const link = document.createElement('link');
-  link.id = 'channelCss'; link.rel = 'stylesheet'; link.href = '/v51/channel.css';
-  document.head.append(link);
-};
+const css = () => new Promise((ok) => {
+  const had = document.getElementById('channelCss');
+  if (had?.sheet) { ok(); return; }
+  const link = had || document.createElement('link');
+  if (!had) {
+    link.id = 'channelCss'; link.rel = 'stylesheet'; link.href = '/v51/channel.css';
+    document.head.append(link);
+  }
+  if (link.sheet) { ok(); return; }
+  link.addEventListener('load', () => ok(), { once: true });
+  link.addEventListener('error', () => ok(), { once: true });
+});
 const dot = () => { if (chipB) chipB.classList.toggle('fvDot', !!(data?.fresh) && !shown()); };
 const why = (e) => {
   const s = String(e?.status || e?.message || '');
@@ -362,8 +368,8 @@ export function watch(button) {
   if (Store.nick && Date.now() - asked > 60000) { asked = Date.now(); ask().then(() => nudge(button)).catch(() => {}); }
   else nudge(button);
 }
-export function composer(shut) {
-  css();
+export async function composer(shut) {
+  await css();
   if (document.getElementById('chanGo')) return;
   const row = document.getElementById('findRow'); if (!row) return;
   const b = button('', ''); b.type = 'button'; b.id = 'chanGo';
