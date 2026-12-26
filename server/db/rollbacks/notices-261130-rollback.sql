@@ -3,13 +3,13 @@ DO $$
 DECLARE
   n bigint;
 BEGIN
-  IF to_regclass('public.lovetree_notices') IS NOT NULL THEN
+  IF to_regclass('lovetree_notices') IS NOT NULL THEN
     SELECT count(*) INTO n FROM lovetree_notices; RAISE NOTICE 'notices %', n;
   END IF;
-  IF to_regclass('public.lovetree_notice_receipts') IS NOT NULL THEN
+  IF to_regclass('lovetree_notice_receipts') IS NOT NULL THEN
     SELECT count(*) INTO n FROM lovetree_notice_receipts; RAISE NOTICE 'receipts %', n;
   END IF;
-  IF to_regclass('public.lovetree_notice_audit') IS NOT NULL THEN
+  IF to_regclass('lovetree_notice_audit') IS NOT NULL THEN
     SELECT count(*) INTO n FROM lovetree_notice_audit; RAISE NOTICE 'audit %', n;
   END IF;
 END $$;

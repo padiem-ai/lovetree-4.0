@@ -4,7 +4,7 @@ DO $$
 DECLARE
   n bigint;
 BEGIN
-  IF to_regclass('public.lovetree_feedback_outbox') IS NOT NULL THEN
+  IF to_regclass('lovetree_feedback_outbox') IS NOT NULL THEN
     SELECT count(*) INTO n FROM lovetree_feedback_outbox;
     RAISE NOTICE '남은_줄 %', n;
   END IF;

@@ -10,10 +10,10 @@ DO $$
 DECLARE
   n bigint;
 BEGIN
-  IF to_regclass('public.lovetree_v5_cups') IS NOT NULL THEN
+  IF to_regclass('lovetree_v5_cups') IS NOT NULL THEN
     SELECT count(*) INTO n FROM lovetree_v5_cups; RAISE NOTICE '월드컵행 %', n;
   END IF;
-  IF to_regclass('public.lovetree_v5_cup_plays') IS NOT NULL THEN
+  IF to_regclass('lovetree_v5_cup_plays') IS NOT NULL THEN
     SELECT count(*) INTO n FROM lovetree_v5_cup_plays; RAISE NOTICE '참여기록행 %', n;
   END IF;
 END $$;

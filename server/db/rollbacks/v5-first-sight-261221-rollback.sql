@@ -20,7 +20,7 @@ BEGIN
     SELECT count(*) INTO n FROM lovetree_v5_discovery_reactions WHERE country <> '';
     RAISE NOTICE '반응나라이음 %', n;
   END IF;
-  IF to_regclass('public.lovetree_v5_country_consents') IS NOT NULL THEN
+  IF to_regclass('lovetree_v5_country_consents') IS NOT NULL THEN
     SELECT count(*) INTO n FROM lovetree_v5_country_consents;
     RAISE NOTICE '나라공개동의행 %', n;
   END IF;

@@ -10,10 +10,10 @@ DO $$
 DECLARE
   n bigint;
 BEGIN
-  IF to_regclass('public.lovetree_v5_discoveries') IS NOT NULL THEN
+  IF to_regclass('lovetree_v5_discoveries') IS NOT NULL THEN
     SELECT count(*) INTO n FROM lovetree_v5_discoveries; RAISE NOTICE '발견게시물행 %', n;
   END IF;
-  IF to_regclass('public.lovetree_v5_discovery_reactions') IS NOT NULL THEN
+  IF to_regclass('lovetree_v5_discovery_reactions') IS NOT NULL THEN
     SELECT count(*) INTO n FROM lovetree_v5_discovery_reactions; RAISE NOTICE '발견반응행 %', n;
   END IF;
 END $$;

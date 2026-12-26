@@ -11,7 +11,7 @@ DO $$
 DECLARE
   n bigint;
 BEGIN
-  IF to_regclass('public.lovetree_v5_tree_extras') IS NOT NULL THEN
+  IF to_regclass('lovetree_v5_tree_extras') IS NOT NULL THEN
     SELECT count(*) INTO n FROM lovetree_v5_tree_extras; RAISE NOTICE '트리전용값행 %', n;
   END IF;
 END $$;

@@ -12,11 +12,11 @@ DECLARE
   a bigint;
   b bigint;
 BEGIN
-  IF to_regclass('public.lovetree_v5_collects') IS NOT NULL THEN
+  IF to_regclass('lovetree_v5_collects') IS NOT NULL THEN
     SELECT count(*) INTO a FROM lovetree_v5_collects;
     RAISE NOTICE 'lovetree_v5_collects 행 %', a;
   END IF;
-  IF to_regclass('public.lovetree_v5_falls') IS NOT NULL THEN
+  IF to_regclass('lovetree_v5_falls') IS NOT NULL THEN
     SELECT count(*) INTO b FROM lovetree_v5_falls;
     RAISE NOTICE 'lovetree_v5_falls 행 %', b;
   END IF;

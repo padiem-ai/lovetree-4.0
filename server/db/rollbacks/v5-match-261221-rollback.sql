@@ -10,7 +10,7 @@ DO $$
 DECLARE
   n bigint;
 BEGIN
-  IF to_regclass('public.lovetree_v5_match_prefs') IS NOT NULL THEN
+  IF to_regclass('lovetree_v5_match_prefs') IS NOT NULL THEN
     SELECT count(*) INTO n FROM lovetree_v5_match_prefs; RAISE NOTICE '매칭동의행 %', n;
   END IF;
 END $$;

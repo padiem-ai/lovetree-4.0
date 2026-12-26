@@ -10,7 +10,7 @@ DO $$
 DECLARE
   n bigint;
 BEGIN
-  IF to_regclass('public.lovetree_v5_plays') IS NOT NULL THEN
+  IF to_regclass('lovetree_v5_plays') IS NOT NULL THEN
     SELECT count(*) INTO n FROM lovetree_v5_plays; RAISE NOTICE '놀이기록행 %', n;
   END IF;
 END $$;

@@ -850,13 +850,18 @@ const DATABASE_URL = process.env.LOVETREE_TEST_DATABASE_URL ?? '';
 const skip = DATABASE_URL ? false : 'isolated PostgreSQL unavailable';
 
 async function runSql(pool, sql) {
-  const statements = sql
-    .split('\n')
-    .filter((line) => !line.trim().startsWith('--'))
-    .join('\n')
-    .split(';')
-    .map((part) => part.trim())
-    .filter(Boolean);
+  const lines = sql.split('\n').filter((line) => !line.trim().startsWith('--')).join('\n');
+  // $$ 로 감싼 DO 블록 안의 세미콜론은 문장 구분자가 아니므로 건너뛰고 분리한다.
+  const statements = [];
+  let buf = '', quoted = false, i = 0;
+  while (i < lines.length) {
+    if (lines.startsWith('$$', i)) { quoted = !quoted; buf += '$$'; i += 2; continue; }
+    const c = lines[i];
+    if (c === ';' && !quoted) { if (buf.trim()) statements.push(buf.trim()); buf = ''; }
+    else buf += c;
+    i++;
+  }
+  if (buf.trim()) statements.push(buf.trim());
   for (const statement of statements) await pool.query(statement);
 }
 

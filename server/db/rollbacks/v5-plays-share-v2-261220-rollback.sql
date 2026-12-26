@@ -10,13 +10,13 @@ DO $$
 DECLARE
   n bigint;
 BEGIN
-  IF to_regclass('public.lovetree_v5_play_counts') IS NOT NULL THEN
+  IF to_regclass('lovetree_v5_play_counts') IS NOT NULL THEN
     SELECT count(*) INTO n FROM lovetree_v5_play_counts; RAISE NOTICE '놀이수행 %', n;
   END IF;
-  IF to_regclass('public.lovetree_v5_rooms') IS NOT NULL THEN
+  IF to_regclass('lovetree_v5_rooms') IS NOT NULL THEN
     SELECT count(*) INTO n FROM lovetree_v5_rooms; RAISE NOTICE '방행 %', n;
   END IF;
-  IF to_regclass('public.lovetree_v5_share_state') IS NOT NULL THEN
+  IF to_regclass('lovetree_v5_share_state') IS NOT NULL THEN
     SELECT count(*) INTO n FROM lovetree_v5_share_state; RAISE NOTICE '공유상태행 %', n;
   END IF;
 END $$;

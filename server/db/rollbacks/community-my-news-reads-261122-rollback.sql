@@ -12,7 +12,7 @@ DO $$
 DECLARE
   n bigint;
 BEGIN
-  IF to_regclass('public.lovetree_community_my_news_reads') IS NOT NULL THEN
+  IF to_regclass('lovetree_community_my_news_reads') IS NOT NULL THEN
     SELECT count(*) INTO n FROM lovetree_community_my_news_reads;
     RAISE NOTICE '읽음행 %', n;
   END IF;
