@@ -1,4 +1,4 @@
-import {audienceForRole} from './ops-notify.js';
+import {createReportNotifier} from './ops-notify.js';
 import {DELETED_COMMENT_SUBJECT} from './db/account-postgres.js';
 import { logServerError } from './error-log.js';
 import {createHash,randomUUID,timingSafeEqual} from 'node:crypto';
@@ -594,7 +594,7 @@ export function createCommunityService({communityRepo,shareRepo,workspaceRepo,vi
  const {activeShare,publicMoment}=createSocialAccess({shareRepo,communityRepo,workspaceRepo,visibilityRepo,productId,openTrees:publicTrees});
  // 운영자 판정 — 역할 조회는 필요한 경우에만 한다.
  // 신고 저장 뒤 운영 알림(#2039). 신고한 사람의 종류로 대상층을 정하고, 뒤에서 보낸다.
-const notifyReportSaved=(subjectId,reportId)=>{if(!opsNotify||!reportId)return;void (async()=>{const audience=audienceForRole(admin?await admin.roleFor({productId,subjectId}):null);if(audience)await opsNotify.notify({kind:'report',audience,sourceId:'rp-'+reportId});})().catch(()=>{});};
+ const notifyReportSaved=createReportNotifier({opsNotify,admin,productId});
 // #2246·#2249: 받는 쪽(공유 주인)이 막은 종류를 AI 고객이 남기려 하면 서버가 거절한다(화면 숨김이 아니다).
 // 설정은 서비스들이 나눠 쓰는 한 벌(만료·저장 시 비우기 포함)로 읽는다.
 const aiSettingsReader=aiReactionSettings||createAiReactionSettingsReader({communityRepo,productId,now});
@@ -1899,12 +1899,12 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
     const current=await communityRepo.getReport?.({productId,reportId});
     if(current&&current.commentId){
      if(visibility==='visible'&&typeof communityRepo.restoreHiddenComment==='function')await communityRepo.restoreHiddenComment({productId,commentId:current.commentId,actorSubjectId:principal.subjectId,reason:note||null});
-     const momentRow=await communityRepo.moderateMomentCommentReport({productId,reportId,status,visibility,actorSubjectId:principal.subjectId});
+     const momentRow=await communityRepo.moderateMomentCommentReport({productId,reportId,status,visibility,actorSubjectId:principal.subjectId,reason:note||null});
      if(!momentRow)throw new ApiError(404,'report_not_found','신고를 찾을 수 없어요.');
      return {id:momentRow.id,status:momentRow.status,hidden:momentRow.hidden,resolvedAt:momentRow.resolvedAt};
     }
    }
-   const row=await communityRepo.moderateReport({productId,reportId,status,visibility,actorSubjectId:principal.subjectId});
+   const row=await communityRepo.moderateReport({productId,reportId,status,visibility,actorSubjectId:principal.subjectId,reason:note||null});
    if(!row)throw new ApiError(404,'report_not_found','신고를 찾을 수 없어요.');
    await refreshStageIndex(stageIndex,{productId,shareId:row.shareId},shareRepo);
    return {id:row.id,status:row.status,hidden:row.hidden,resolvedAt:row.resolvedAt};
