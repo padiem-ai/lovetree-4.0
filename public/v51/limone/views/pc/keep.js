@@ -9,6 +9,57 @@ export async function memoPut(key,text){
  const ok=await Memo.put(t,m,text,text?follow(m.memo,text,m.ticks):[]);if(ok&&TreePage.tree===t)TreePage.repaint();
  return ok
 }
+// #3281 그림책과 달력은 같은 순간을 고친다. 화면을 바꿔도 쓰던 글은 이 문서에서만 보관한다.
+const drafts=new Map();
+let owner;
+// 두 화면을 다 떠난 동안에도 로그아웃하면 앞 회원의 글을 버린다.
+const accountWatch=new MutationObserver(memoMember);
+export function memoMember(){
+ const who=Store.nick;
+ if(owner!==who){
+  drafts.clear();
+  accountWatch.disconnect();
+  owner=who
+ }
+ return who
+}
+function forget(id){
+ drafts.delete(id);
+ if(!drafts.size)accountWatch.disconnect()
+}
+export function memoDraft(key,title,paint){
+ const page=TreePage.tree,who=memoMember();
+ if(!page)return null;
+ const id=JSON.stringify([who,page.key||title,key]);
+ const original=TreePage.find(key),was=original?.memo||'';
+ const latest=()=>(TreePage.tree===page?TreePage.find(key):original)?.memo||'';
+ async function finish(text){
+  if(memoMember()!==who)return false;
+  // 빈 글도 저장할 수 있으므로 취소와 구분한다.
+  if(text===null){
+   forget(id);
+   paint(latest());
+   return false
+  }
+  if(TreePage.tree!==page)return false;
+  if(text===was&&!drafts.has(id)){
+   paint(latest());
+   return false
+  }
+  // 뒤에 다시 저장하거나 그만둔 글은 앞 시도의 응답이 바꾸지 않는다.
+  const attempt={text};
+  if(!drafts.size)accountWatch.observe(document.getElementById('myhome'),{attributeFilter:['class']});
+  drafts.set(id,attempt);
+  paint(text);
+  const ok=await memoPut(key,text);
+  if(memoMember()!==who||drafts.get(id)!==attempt)return false;
+  const saved=latest();
+  if(ok||saved!==was)forget(id);
+  if(!ok)paint(saved);
+  return ok
+ }
+ return {text:drafts.get(id)?.text??was,finish}
+}
 // #3281: 넓은 화면 보기를 다시 짓거나 떠날 때 풀어야 하는 것(듣기 · 확인)을 한곳에 모은다. 파일마다 다른 방식을 만들지 않는다.
 export function tied(){
  const offs=[];
