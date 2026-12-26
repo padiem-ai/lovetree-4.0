@@ -24,8 +24,6 @@
 .fbNote button{min-height:44px;padding:0 14px;border-radius:14px;border:1px solid currentColor;background:none;color:inherit;font-weight:740}
 .fbPost{flex:none;min-height:52px;border:0;border-radius:18px;background:#ffe04d;color:#1c1a10;font-size:17px;font-weight:820;letter-spacing:-.045em}
 .findFacts p{margin:4px 0;font-size:15px;line-height:1.4;overflow-wrap:anywhere}
-.answers.findActs{display:flex;flex-wrap:wrap;gap:8px}
-.answers.findActs button{flex:1 1 auto;min-height:48px}
 @media(max-width:600px){
  .stRule{font-size:16px;margin:8px 0 10px}
  .land dialog.finding{width:100vw;max-width:100vw;margin:auto 0 0;padding:20px 14px calc(16px + env(safe-area-inset-bottom,0px));border-radius:26px 26px 0 0}

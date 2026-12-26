@@ -13,4 +13,4 @@
 #plBox .plCut{margin-right:auto}
 #spMe #spLists{flex:none;height:auto;min-height:44px}
 @media(max-width:760px){#plBox{width:100vw;height:100dvh;margin:0;border-radius:0;padding:10px 12px calc(12px + env(safe-area-inset-bottom,0px))}.plRow{grid-template-columns:76px minmax(0,1fr)}}
-@media(max-width:520px){#spMe .spWords{flex:1 1 calc(100% - 100px)}#spMe :is(#spLists,#spStory){flex:1 1 40%}}
+@media(max-width:520px){#spMe :is(#spLists,#spStory){flex:1 1 40%}}

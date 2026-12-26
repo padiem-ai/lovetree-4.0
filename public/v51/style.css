@@ -55,7 +55,7 @@ img{display:block}
 @media(max-width:760px){#quickOut{top:56px;right:16px}}
 @media(min-width:1600px){#quickOut{top:76px}}
 .google{background:#fff;color:#15160f;border:1px solid #d9d6c9}
-.small{height:42px;font-size:15px;padding:0 20px}.wide{width:100%}img.nopic{background:#26292a}
+.small{height:42px;font-size:15px;padding:0 20px}.wide{width:100%}
 button:active{filter:brightness(.9)}
 /* 로고의 친구 고르기 (2판 pan5.css 의 '로고의 친구 선택' 부분) */
 #brandToggle{position:relative;display:grid;place-items:center;border-radius:50%;flex:none}
@@ -101,11 +101,9 @@ body:has(#resume:not([hidden])) #brandHint{display:none}
 /* ---------- 둘러보기의 템플릿 (2판) ---------- */
 #shelf{position:absolute;inset:64px 0 0;overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--rule) transparent;padding:10px max(26px,3.4vw) 26px}#shelf>*{max-width:1500px;margin-inline:auto}#shelf header{display:flex}#shelf{padding-bottom:14px}
 @media(max-width:760px){#shelf{inset:56px 0 calc(64px + env(safe-area-inset-bottom,0px));padding:8px 16px 18px}}
-.shelfTabs{display:flex;justify-content:center;gap:4px;width:max-content;margin:0 auto clamp(10px,2vh,22px);padding:5px;border-radius:30px;background:var(--surface,#8882)}.shelfTabs button{height:44px;padding:0 24px;border-radius:24px;font-size:18px;font-weight:760;color:inherit;white-space:nowrap}.shelfTabs [aria-selected=true]{background:var(--lemon,var(--lemon));color:#191a11}
-@media(max-width:760px){.shelfTabs button{height:38px;font-size:16px;padding:0 18px}}
 
 /* ---------- 나도 만들기 ---------- */
-#make{width:min(460px,calc(100vw - 24px));text-align:left;align-items:stretch}#makeRows{display:grid;gap:4px;max-height:min(58dvh,430px);overflow-y:auto;scrollbar-width:thin}.makeRow{display:flex;align-items:center;gap:16px;padding:9px 12px 9px 8px;border-radius:16px;text-align:left}.makeRow:hover{background:color-mix(in srgb,var(--ink) 8%,transparent)}.makeRow :is(.stack,.bed){width:104px;flex:none}.makeRow .bed{aspect-ratio:16/9;border-radius:12px;display:grid;place-items:center;background:var(--lemon);color:var(--on);font-size:29px}.makeRow strong{font-size:17.5px;font-weight:720;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+#make{width:min(460px,calc(100vw - 24px));text-align:left;align-items:stretch}.makeRow{display:flex;align-items:center;gap:16px;padding:9px 12px 9px 8px;border-radius:16px;text-align:left}.makeRow:hover{background:color-mix(in srgb,var(--ink) 8%,transparent)}.makeRow :is(.stack,.bed){width:104px;flex:none}.makeRow .bed{aspect-ratio:16/9;border-radius:12px;display:grid;place-items:center;background:var(--lemon);color:var(--on);font-size:29px}.makeRow strong{font-size:17.5px;font-weight:720;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 
 /* ---------- 공유 창 ---------- */
 #share{width:min(560px,calc(100vw - 24px));padding:24px;text-align:left}#share[open]{display:block}#shareName{display:block;margin:0 46px 14px 2px;font-size:21px;line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -164,8 +162,6 @@ iframe{display:block;border:0;width:100%;height:100%;position:absolute;inset:0}
 .treeCard{display:block;width:clamp(150px,14.2vw,264px);text-align:left;--round:13px}
 .treeCard strong,.momentCard strong{display:block;margin-top:13px;font-size:16px;font-weight:720;line-height:1.28;letter-spacing:-.045em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .treeCard span:last-child{display:block;color:var(--soft);font-size:14px;margin-top:1px}
-/* #3115: 담아 온 트리 출처 */
-.treeCard .treeFrom{display:block;max-width:100%;margin-top:3px;color:var(--soft);font-size:12px;font-weight:560;line-height:1.35;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .branch{position:relative;align-self:flex-start;width:46px;aspect-ratio:46/72;margin:clamp(8px,.9vw,18px) 0 0 30px;border:1.5px dashed color-mix(in srgb,var(--ink) 38%,transparent);border-radius:13px;font-size:23px;font-weight:500;color:var(--soft)}
 .branch:before{content:"";position:absolute;right:100%;top:50%;width:26px;border-top:1.5px dashed color-mix(in srgb,var(--ink) 38%,transparent);margin-right:1px}
 .branch:hover{color:var(--on);background:var(--lemon);border-color:var(--lemon)}
@@ -368,29 +364,12 @@ html:not(.up) :is(button,.round,.yes,.line):empty{visibility:hidden}
 #flow.personal>:not(#homeMode):not(#personalVideos){display:none!important}
 #flow.personal #homeMode,#personalVideos{max-width:930px;margin-left:auto;margin-right:auto}
 #personalVideos{padding-bottom:52px}
-.libraryTools{display:flex;align-items:center;gap:10px}
-.libraryTools .line{flex:none;height:44px;min-height:44px;padding:0 18px;border-radius:22px;font-weight:700;font-size:15px}
-.libraryTools .line[aria-pressed=true]{background:var(--ink);color:var(--bg)}
-.libraryCount{color:var(--soft);font-size:14px;margin:18px 0 9px}
-.libraryGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 22px}
-.libraryGrid.trees{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
-.libraryGrid.trees>*{width:auto!important;min-width:0}
-.libraryGrid.trees .twig{display:block;width:100%}
-.libraryGrid.trees .treeCard{width:100%}
-.libraryItem{display:flex;gap:14px;align-items:center;min-width:0;width:auto!important;text-align:left;padding:12px 0;white-space:normal;border-top:1px solid var(--line)}
-.libraryItem img{width:34%;aspect-ratio:16/9;object-fit:cover;background:var(--surface);border-radius:12px}
-.libraryCopy{min-width:0;display:grid;gap:4px}
-.libraryCopy small,.libraryCopy strong{font-size:16px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-.libraryCopy small{font-size:13px;color:var(--soft)}
-.libraryExcerpt{font-size:14px;color:var(--soft);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.libraryGrid>.fyMore{grid-column:1/-1;justify-self:center;min-height:44px;margin:18px 0 0;padding:0 18px;border-radius:22px;font-weight:700;font-size:15px}
-@media(max-width:700px){#laneForYou .cardGrid,.libraryGrid.trees{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}#homeMode{padding-top:8px;margin-bottom:10px}#homeMode button{font-size:14px;padding:7px 13px}.libraryGrid{grid-template-columns:minmax(0,1fr)}.libraryTools .line{padding:0 12px;font-size:14px}.libraryItem{gap:10px}}
+@media(max-width:700px){#laneForYou .cardGrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}#homeMode{padding-top:8px;margin-bottom:10px}#homeMode button{font-size:14px;padding:7px 13px}}
 
 /* #3063 M2: 순간 카드 목록(/moments) · 트리 목록(/trees) · 릴(/reel). v5 browse.css·reel.css 뒤에 오므로 선택자를 좁게 덮는다 */
 #moments{position:absolute;inset:64px 0 0;overflow-y:auto;overflow-x:hidden;padding:0 max(22px,2.4vw) 30px;scrollbar-width:thin;scrollbar-color:var(--rule) transparent}
 #moments>*{max-width:1500px;margin-left:auto;margin-right:auto}
 #moments .mmBar{position:sticky;top:0;z-index:2;display:block;padding:14px 0 12px;background:var(--bg)}
-#moments .mmBarTop{display:flex;align-items:center;gap:8px;min-width:0}
 #moments .mmSort{display:inline-flex;align-items:center;gap:2px;flex:none;padding:2px;border-radius:99px;background:var(--surface);border:1px solid var(--line)}
 #moments .mmSort button{height:44px;min-height:44px;min-width:44px;padding:0 14px;border-radius:99px;font-size:14.5px;font-weight:680;color:var(--soft)}
 [data-theme=light] #moments .mmSort button:not([aria-pressed=true]),[data-theme=light] #treesPage #trSort .swap button:not([aria-pressed=true]){color:#65636d}
@@ -453,7 +432,6 @@ html:not(.up) :is(button,.round,.yes,.line):empty{visibility:hidden}
 @media(max-width:760px){
  #moments{inset:56px 0 calc(64px + env(safe-area-inset-bottom,0px));padding:0 16px 18px;scrollbar-width:none}
  #moments .mmBar{padding:8px 0 10px}
- #moments .mmBarTop{flex-wrap:wrap;gap:6px}
  #moments .mmSort{order:1;flex:1 1 100%;display:flex}
  #moments .mmSort button{flex:1;padding:0 6px;font-size:14px}
  #moments .mmFind{order:2;flex:1 1 100%;min-height:44px}
