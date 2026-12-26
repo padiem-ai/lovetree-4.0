@@ -81,7 +81,7 @@ test('#3135 중계는 트리 댓글 신고와 개인 가림에 맞는 요청만 
 
 test('신고 댓글 활동 시각은 트리 댓글을 숨긴 거래에서 둘러보기와 주간 순위에 함께 반영한다', async () => {
   const report = { report_id: 'report-2351', comment_id: 'comment-2351', share_id: 'share-2351' };
-  async function hide(kind, { changed = true, failRefresh = false } = {}) {
+  async function hide(kind, { changed = true, unchangedStatus = 'hidden', failRefresh = false } = {}) {
     const events = [];
     const client = {
       release() { events.push('release'); },
@@ -105,6 +105,10 @@ test('신고 댓글 활동 시각은 트리 댓글을 숨긴 거래에서 둘러
           const fields = sql.split('RETURNING ')[1];
           const row = Object.fromEntries(Object.entries(comment).filter(([key]) => fields.includes(key)));
           return { rows: changed ? [row] : [], rowCount: changed ? 1 : 0 };
+        } else if (sql.startsWith('SELECT status FROM lovetree_community_comments')) {
+          assert.deepEqual(args, [PRODUCT, report.comment_id]);
+          assert.equal(changed, false);
+          return { rows: [{ status: unchangedStatus }], rowCount: 1 };
         } else if (sql.startsWith('INSERT INTO lovetree_community_moderation_audit')) {
           events.push(sql.includes("'hide_comment'") ? 'audit-comment' : 'audit-report');
         } else if (sql.includes('to_regclass')) {
@@ -135,6 +139,7 @@ test('신고 댓글 활동 시각은 트리 댓글을 숨긴 거래에서 둘러
     const service = createCommunityService({ communityRepo, productId: PRODUCT, admin: { roleFor: async () => 'admin' } });
     const result = service.moderate(adminPrincipal, report.report_id, { status: 'resolved', visibility: 'hidden' });
     if (failRefresh) await assert.rejects(result, /refresh failed/);
+    else if (unchangedStatus === 'deleted') assert.deepEqual(await result, { id: report.report_id, status: 'resolved', hidden: false, resolvedAt: CLOCK });
     else assert.deepEqual(await result, { id: report.report_id, status: 'resolved', hidden: true, resolvedAt: CLOCK });
     return events;
   }
@@ -147,6 +152,24 @@ test('신고 댓글 활동 시각은 트리 댓글을 숨긴 거래에서 둘러
   assert.deepEqual(await hide('tree', { failRefresh: true }), [...tree, 'ROLLBACK', 'release']);
   assert.deepEqual(await hide('moment'), [...start, 'hide', 'report', 'audit-report', 'audit-comment', 'COMMIT', 'release']);
   assert.deepEqual(await hide('tree', { changed: false }), [...start, 'hide', 'report', 'audit-report', 'COMMIT', 'release']);
+  assert.deepEqual(await hide('tree', { changed: false, unchangedStatus: 'deleted' }), [...start, 'hide', 'report', 'audit-report', 'COMMIT', 'release']);
+});
+
+test('#3349 메모리: 이미 가렸거나 삭제된 댓글은 상태를 유지하고 신고 처리만 기록한다', async () => {
+  for (const [status, hidden] of [['hidden', true], ['deleted', false]]) {
+    const { community, communityRepo, share: { shareId } } = await setup();
+    const comment = await community.comment('carol', shareId, '신고 대상 댓글', 'comment-3349');
+    const report = await community.reportTreeComment('bob', shareId, comment.id, '댓글 신고', 'report-3349');
+    const target = { productId: PRODUCT, commentId: comment.id };
+    await communityRepo.deleteComment({ ...target, subjectId: hidden ? 'admin' : 'carol', admin: hidden });
+    assert.equal((await communityRepo.getComment(target)).status, status);
+    const start = communityRepo.auditRows().length;
+    const result = await community.moderate(adminPrincipal, report.id, { status: 'resolved', visibility: 'hidden' });
+    assert.deepEqual(result, { id: report.id, status: 'resolved', hidden, resolvedAt: CLOCK });
+    assert.equal((await communityRepo.getComment(target)).status, status);
+    const audits = communityRepo.auditRows().slice(start);
+    assert.deepEqual(audits.map(row => [row.targetType, row.targetId, row.action]), [['report', report.id, 'resolved']]);
+  }
 });
 
 test('#2351b 순간 신고는 로그인한 누구나 만들고 같은 사람 중복은 한 번으로 센다', async () => {
@@ -327,6 +350,56 @@ test('#3135 트리 댓글을 신고하면 그 댓글만 가리고 되돌린다',
   assert.deepEqual(communityRepo.inspect().hiddenMoments, []);
   await community.moderate(adminPrincipal, reports[0].id, { status: 'dismissed', visibility: 'visible' });
   assert.deepEqual(await state(), ['visible', 'visible']);
+});
+
+for (const [label, hide] of [
+  ['주인이 신고자를 차단', d => d.communityRepo.blockOwner({ productId: PRODUCT, blockerSubjectId: 'alice', blockedSubjectId: 'bob' })],
+  ['신고자가 주인을 차단', d => d.communityRepo.blockOwner({ productId: PRODUCT, blockerSubjectId: 'bob', blockedSubjectId: 'alice' })],
+  ['공유 취소', d => d.shareRepo.revoke({ productId: PRODUCT, subjectId: 'alice', shareId: d.share.shareId })],
+  ['공유 가림', d => d.communityRepo.setShareHidden({ productId: PRODUCT, shareId: d.share.shareId, actorSubjectId: 'admin', hidden: true })],
+  ['댓글 가림', (d, parent, reply) => d.communityRepo.deleteComment({ productId: PRODUCT, commentId: reply.id, subjectId: 'admin', admin: true })],
+  ['개인 가림', (d, parent, reply) => d.community.setViewerHide('bob', 'comment', reply.id)],
+  ['원댓글 가림', (d, parent) => d.communityRepo.deleteComment({ productId: PRODUCT, commentId: parent.id, subjectId: 'admin', admin: true })],
+  ['원댓글 작성자가 신고자를 차단', d => d.communityRepo.blockOwner({ productId: PRODUCT, blockerSubjectId: 'dave', blockedSubjectId: 'bob' })]
+]) {
+  test(`#3135 트리 댓글 신고에서 볼 수 없는 답글과 없는 댓글은 같은 404: ${label}`, async () => {
+    const d = await setup();
+    const { shareId } = d.share;
+    const path = `/api/community/shares/${shareId}/comments`;
+    const parent = await d.community.comment('dave', shareId, '원댓글', 'first');
+    const reply = await d.community.comment('carol', shareId, '신고 대상 답글', 'reply', parent.id);
+    const visible = async () => {
+      const out = await call(d.handler, 'GET', path, { account: 'bob' });
+      return out.body.comments?.some(c => c.id === reply.id && c.body === reply.body) ?? false;
+    };
+    assert.equal(await visible(), true);
+    await hide(d, parent, reply);
+    assert.equal(await visible(), false);
+    const send = id => call(d.handler, 'POST', `${path}/${id}/report`, { account: 'bob', body: { reason: 'spam' } });
+    const missing = await send('missing-comment');
+    assert.equal(missing.status, 404);
+    assert.deepEqual(missing.body.error, { code: 'comment_not_found', message: '댓글을 찾을 수 없어요.' });
+    const denied = await send(reply.id);
+    assert.deepEqual([denied.status, denied.body], [missing.status, missing.body]);
+    assert.deepEqual(d.communityRepo.inspect().reports, []);
+  });
+}
+
+test('#3135 지운 원댓글의 자리에 보이는 답글은 첫 쪽 밖에서도 신고할 수 있다', async () => {
+  const { community, communityRepo, handler, share: { shareId } } = await setup();
+  const parent = await community.comment('dave', shareId, '원댓글', 'first');
+  const reply = await community.comment('carol', shareId, '남은 답글', 'reply', parent.id);
+  await communityRepo.deleteComment({ productId: PRODUCT, commentId: parent.id, subjectId: 'dave' });
+  for (let i = 0; i < 50; i++) {
+    await communityRepo.createComment({ productId: PRODUCT, shareId, commentId: 'z' + i, subjectId: 'dave', body: '뒤의 댓글', clientKey: 'z' + i });
+  }
+  const first = await community.commentsPage(shareId, 'bob');
+  assert.equal(first.comments.some(c => c.id === reply.id), false);
+  const next = await community.commentsPage(shareId, 'bob', { before: first.nextBefore });
+  assert.ok(next.comments.some(c => c.id === reply.id && c.body === reply.body));
+  const out = await call(handler, 'POST', `/api/community/shares/${shareId}/comments/${reply.id}/report`, { account: 'bob', body: { reason: 'spam' } });
+  assert.equal(out.status, 201);
+  assert.deepEqual(communityRepo.inspect().reports.map(r => r.commentId), [reply.id]);
 });
 
 for (const [label, author, hide] of [

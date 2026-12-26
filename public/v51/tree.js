@@ -1516,6 +1516,7 @@ function commentHeadFor(r){
    if(wide()&&e.target.closest('[data-strip]')&&$('say').querySelector('.sayRow:focus-within'))e.preventDefault();
  });
  $('say').querySelectorAll('[data-strip]').forEach(b=>b.onclick=()=>{
+   if(!tree)return;
    const pick=b.dataset.strip;
    if(wide()){      // 디자인 v7.12: [댓글]을 한 번 더 누르면 댓글 목록이 열린다
      const again=pick===strip||TreeWide.noMemo(tree);

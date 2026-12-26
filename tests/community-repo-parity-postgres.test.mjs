@@ -478,7 +478,7 @@ test('#1924 팔로우 저장은 중복과 기존 한도를 지키고 공개 상�
     return errors;
   });
   assert.deepEqual(result, [
-    [400, 'cannot_follow_self'], [404, 'follow_target_not_found'], [403, 'follow_blocked'],
+    [400, 'cannot_follow_self'], [404, 'follow_target_not_found'], [404, 'follow_target_not_found'],
     [404, 'follow_target_not_public'], [404, 'follow_target_not_public'], [429, 'follow_limit_reached']
   ]);
 });

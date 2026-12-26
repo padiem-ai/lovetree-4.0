@@ -65,10 +65,10 @@ test('#3021 6번 취향 월드컵: 만들기·고치기·지우기는 만든 사
   assert.deepEqual((await (await b.fetchAs('/api/v5/cups')).json()).cups, [], 'private 은 목록에 없다');
   assert.equal((await (await a.fetchAs('/api/v5/cups/' + cup.cupId)).json()).cup.cupId, cup.cupId, '만든 사람은 읽는다');
   assert.equal((await (await a.fetchAs('/api/v5/cups?scope=mine')).json()).cups.length, 1, '내 목록에는 보인다');
-  // 공개 범위 바꾸기: 남은 403, 올린 사람만.
+  // 공개 범위 바꾸기: 올린 사람만. 비공개는 남에게 없는 번호와 같은 404.
   const cid = '/api/v5/cups/' + cup.cupId;
-  assert.equal((await put(b, cid, { title: '남이 고침' })).status, 403, '남 403');
-  assert.equal((await del(b, cid)).status, 403, '남 지우기 403');
+  assert.equal((await put(b, cid, { title: '남이 고침' })).status, 404, '남 404');
+  assert.equal((await del(b, cid)).status, 404, '남 삭제 404');
   assert.equal((await put(guest, cid, { title: '비로그인' })).status, 401, '비로그인 401');
   const toLink = await put(a, cid, { visibility: 'link' });
   assert.equal(toLink.status, 200); assert.equal((await toLink.json()).cup.visibility, 'link');

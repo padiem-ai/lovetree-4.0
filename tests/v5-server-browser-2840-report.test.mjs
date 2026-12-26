@@ -50,8 +50,22 @@ test('#3135 트리 전체 댓글의 신고 단추는 작성자나 트리가 아�
     await server.communityRepo.createComment({ productId: 'lovetree', shareId, commentId: id, targetKind: 'tree',
       subjectId: 'subject-a', clientKey: id, body: '트리 댓글 ' + id });
   }
-  await p.reload();
+  // 공유를 읽기 전에도 댓글 탭이 보인다. 일찍 눌러도 예외 없이, 읽은 뒤 누른 댓글만 신고한다.
+  const url = '**/api/public/shares/' + shareId;
+  const release = Promise.withResolvers();
+  await p.route(url, async route => {
+    await release.promise;
+    await route.continue();
+  }, { times: 1 });
   const flow = p.locator('#see [data-strip=flow]');
+  try {
+    await Promise.all([p.waitForRequest(url), p.reload()]);
+    await flow.click();
+  } finally {
+    release.resolve();
+  }
+  await p.locator('#safeTree').waitFor({ state: 'visible' });
+  assert.deepEqual(errors, []);
   await flow.click();
   const all = p.locator('#sidePanel [data-chip=all]');
   if (!await all.isVisible()) await flow.click();

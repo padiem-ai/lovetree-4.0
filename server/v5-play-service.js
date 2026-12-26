@@ -50,6 +50,7 @@ function tidy(value, most) {
 }
 
 const invalidPlay = () => new ApiError(400, 'invalid_play', '놀이 기록을 확인해 주세요.');
+const playNotFound = () => new ApiError(404, 'play_not_found', '놀이 기록을 찾을 수 없어요.');
 const playTooLarge = () => new ApiError(413, 'play_too_large', '놀이 기록이 너무 커요.');
 const isPlainObject = value => !!value && typeof value === 'object' && !Array.isArray(value);
 
@@ -286,15 +287,15 @@ export function createV5PlayService({ repo, productId, workspaceRepo = null, sha
       const plan = stored ? keptPlan(stored.doc, now()) : null;
       return { plays: plays.filter(row => !row.treeId || !plan || plan.live.has(row.treeId) || !plan.trashed.get(row.treeId)?.whole) };
     },
-    // #3021: 공개 범위 바꾸기 — 올린 사람만(없으면 404, 남의 판이면 403).
+    // #3021: 공개 범위 바꾸기 — 올린 사람만. 남의 판은 없는 번호와 같은 404다(#3135).
     async setVisibility({ subjectId, playId, visibility }) {
-      if (typeof playId !== 'string' || !playId) throw new ApiError(404, 'play_not_found', '놀이 기록을 찾을 수 없어요.');
+      if (typeof playId !== 'string' || !playId) throw playNotFound();
       if (typeof visibility !== 'string' || !V5_PLAY_VISIBILITIES.includes(visibility)) throw new ApiError(400, 'invalid_request', '공개 범위를 확인해 주세요.');
       const mine = await repo.list({ productId, subjectId, treeId: null, limit: V5_PLAY_LIMITS.listMax });
-      if (!mine.some(row => row.playId === playId)) throw new ApiError(403, 'play_forbidden', '내 놀이 기록만 바꿀 수 있어요.');
+      if (!mine.some(row => row.playId === playId)) throw playNotFound();
       const saved = await repo.setVisibility({ productId, subjectId, playId, visibility });
       if (saved.missing) throw new ApiError(503, 'v5_plays_unavailable', '놀이 기록을 잠시 저장할 수 없어요.');
-      if (!saved.play) throw new ApiError(404, 'play_not_found', '놀이 기록을 찾을 수 없어요.');
+      if (!saved.play) throw playNotFound();
       return { play: saved.play };
     },
     // #3021: 공개('public') 판만 최신순. 4.x 공개 규칙을 통과한 올린 사람 것만 — 공개 아이디만 싣는다.

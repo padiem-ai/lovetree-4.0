@@ -38,6 +38,9 @@ const newsLineId = (event) => event.kind === 'follow'
   ? followNewsLineId(event.actor)
   : [seoulDay(event.createdAt), event.kind, event.targetKind, event.shareId, event.momentId || '-'].join('|');
 
+const isReportNews = (row, productId, subjectId) => row.productId === productId && row.reporterSubjectId === subjectId
+  && (row.status === 'resolved' || row.status === 'dismissed') && row.resolvedAt != null;
+
 export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,hasRealCustomers=false,roleFor=null,isFollowed=null,onBlock=null,saveCounts=null,now=()=>new Date().toISOString()}={}){
  const favorites=new Set(),reactionSet=new Set(),comments=new Map(),reports=new Map(),blocks=new Set(),hiddenShares=new Set(),hiddenMoments=new Set(),audits=[],votes=new Map(),viewerHides=new Map(),sanctions=[],appeals=[],aiReactionPrefs=new Map(),followNews=new Map(),pendingDeletions=new Set();
  let dropFollows=null,followHandles=null;
@@ -567,9 +570,10 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
   async setReaction({productId,shareId,subjectId,enabled,kind='heart'}){const value=key(productId,shareId,subjectId,kind);if(enabled){reactionSet.add(value);reactionTimes.set(value,now());}else{reactionSet.delete(value);reactionTimes.delete(value);}},
   async isBlocked({productId,blockerSubjectId,blockedSubjectId}){return isBlockedPair(productId,blockerSubjectId,blockedSubjectId);},
   // #1846 2단계: 일반 댓글(최신순) + 그 부모의 답글(오래된 순). 지워진 부모라도 답글이 남아 있으면 자리 표시로 준다.
-  async listComments({productId,shareId,limit,before=null,beforeId=null,hideAi=false,viewerSubjectId=null,deletedAfter=null}){
+  async listComments({productId,shareId,limit,before=null,beforeId=null,hideAi=false,viewerSubjectId=null,deletedAfter=null,focus=null}){
    // 쪽 경계와 정렬은 같은 비교(코드 단위)를 쓴다 — PostgreSQL 의 (created_at, comment_id) 행 비교와 같은 뜻.
    let rows=[...comments.values()].filter(v=>v.productId===productId&&v.shareId===shareId&&(v.targetKind||'tree')!=='moment'&&!isBlockedPair(productId,viewerSubjectId,v.subjectId)&&!(viewerSubjectId&&viewerHides.has(key(productId,viewerSubjectId,'comment',v.id))));
+   if(focus)rows=rows.filter(v=>v.id===focus.id||v.id===focus.parentId);
    if(roleFor)rows=await Promise.all(rows.map(async v=>({...v,...(await roleFor({productId,subjectId:v.subjectId})===ROLE_AI_CUSTOMER?{aiTester:true}:{})})));
    if(normalizeHideAi(hideAi).comments)rows=rows.filter(v=>!v.aiTester);
    const recoverable=v=>v.status==='deleted'&&!!deletedAfter&&v.updatedAt>=deletedAfter&&v.subjectId!==DELETED_COMMENT_SUBJECT&&!!viewerSubjectId&&(v.deletedByRole==='author'?v.subjectId===viewerSubjectId:(v.deletedByRole==null||v.deletedByRole==='tree_owner')&&(this.shares||[]).some(s=>s.productId===productId&&s.shareId===shareId&&s.subjectId===viewerSubjectId));
@@ -778,6 +782,18 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
    events.push({shareId:'',actor:row.actor,kind:'discovery',targetKind:'discovery',momentId:'',body:null,createdAt:row.createdAt,treeId:'',ownerId:subjectId,isAi:actorRole===ROLE_AI_CUSTOMER});
   }
   return events;
+ },
+ async reportNewsTimes({productId,subjectId,limit=50}){
+  return [...reports.values()].filter(row=>isReportNews(row,productId,subjectId))
+   .map(row=>row.resolvedAt).sort((a,b)=>Date.parse(b)-Date.parse(a)).slice(0,limit);
+ },
+ async unreadReportNewsCount({productId,subjectId,after=null}){
+  const cutoff=after===null?null:Date.parse(after);
+  let count=0;
+  for(const row of reports.values()){
+   if(isReportNews(row,productId,subjectId)&&(cutoff===null||Date.parse(row.resolvedAt)>cutoff))count++;
+  }
+  return count;
  },
  async listMyNewsLines({productId,subjectId,limit=50,targets,hideAi=false}){
   let events=await this.listNewsEvents({productId,subjectId,targets});

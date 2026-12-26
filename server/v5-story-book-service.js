@@ -31,6 +31,9 @@ import { normalizeMomentSource } from '../public/v41/domain.mjs';
 import { tiktokVideoId } from './tiktok-oembed.js';
 import { reportTargetKind } from './report-target-kind.js';
 import { V5_MOMENT_SHAPES } from './v5-tree-extras-service.js';
+import { storyPages } from './story-pages.js';
+
+export { storyPages };
 
 export const V5_STORY_BOOKS_TABLE = 'lovetree_v5_story_books';
 export const STORY_LIMITS = Object.freeze({
@@ -162,21 +165,6 @@ function wovenArt(value, slots, moments) {
 // 200쪽 사본 한도 안에서 책 번호는 배열 순서로 복원하고 영상 칸은 짧게 보관한다.
 function storedMoment(treeId, momentId, { videoId, start, end, whole, ...rest }) {
   return { from: treeId + ':' + momentId, v: videoId, s: start, e: end, w: whole, ...rest };
-}
-
-export function storyPages(book, hidden = new Set()) {
-  const pages = [];
-  for (const [index, item] of (Array.isArray(book?.moments) ? book.moments : []).entries()) {
-    if (!has(item, 'from')) {
-      pages.push(item);
-      continue;
-    }
-    const { from, v, s, e, w, ...rest } = item;
-    if (hidden.has(from)) continue;
-    pages.push({ id: 'm' + (index + 1), ...(v ? { videoId: v } : {}),
-      ...(s !== undefined ? { start: s, end: e } : {}), ...(w ? { whole: true } : {}), ...rest });
-  }
-  return pages;
 }
 
 async function visiblePages(communityRepo, productId, subjectId, book) {

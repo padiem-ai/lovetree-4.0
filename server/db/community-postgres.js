@@ -420,7 +420,7 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
    );
    return !!(rows[0]?.blocked);
   },
-  async listComments({productId,shareId,limit=50,before=null,beforeId=null,hideAi=false,viewerSubjectId=null,deletedAfter=null}){
+  async listComments({productId,shareId,limit=50,before=null,beforeId=null,hideAi=false,viewerSubjectId=null,deletedAfter=null,focus=null}){
    // 트리 단위 댓글만 — 순간 댓글(대상 칸 'moment')은 moment-community-postgres.js listMomentComments 가 맡는다.
    // #1846 2단계: 일반 댓글(부모 없음)은 지금처럼 최신순으로 고르되, 지워진 부모라도 답글이 남아 있으면
    // 자리 표시로 함께 준다. 답글은 고른 부모들의 것만 오래된 순으로 붙이고, 부모 없는 답글은 내보내지 않는다.
@@ -431,6 +431,7 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
    const {rows:parents}=await pool.query(
     `SELECT c.*, (__ar.role = 'ai_customer') AS ai_tester FROM lovetree_community_comments c ${aiJoin}
       WHERE c.product_id=$1 AND c.share_id=$2 AND c.target_kind='tree' AND c.parent_id IS NULL
+        AND ($8::text IS NULL OR c.comment_id=$8)
         AND (c.status='visible' OR ${deletedCommentVisibleSql('c','$6','$7')} OR (c.status='deleted' AND EXISTS(
           SELECT 1 FROM lovetree_community_comments r
            WHERE r.product_id=c.product_id AND r.parent_id=c.comment_id AND (r.status='visible' OR ${deletedCommentVisibleSql('r','$6','$7')})
@@ -440,7 +441,7 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
         AND NOT ${suspendedOwnerSql('c.product_id', 'c.subject_id')} AND NOT ${pendingDeletionOwnerSql('c.product_id', 'c.subject_id')}${aiOk}
         AND ($4::timestamptz IS NULL OR (c.created_at, c.comment_id) < ($4::timestamptz, $5::text))
       ORDER BY c.created_at DESC, c.comment_id DESC LIMIT $3`,
-    [productId,shareId,limit,before,beforeId,viewerSubjectId,deletedAfter]
+    [productId,shareId,limit,before,beforeId,viewerSubjectId,deletedAfter,focus?.parentId||focus?.id||null]
    );
    const ids=parents.map(row=>row.comment_id);
    if(!ids.length)return [];
@@ -449,11 +450,12 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
     `SELECT r.*, (__ar.role = 'ai_customer') AS ai_tester FROM lovetree_community_comments r ${aiJoinR}
       WHERE r.product_id=$1 AND r.share_id=$2 AND r.target_kind='tree'
         AND r.parent_id=ANY($3::text[]) AND (r.status='visible' OR ${deletedCommentVisibleSql('r','$4','$5')})
+        AND ($6::text IS NULL OR r.comment_id=$6)
         AND NOT ${blockedPairSql('$1','$4::text','r.subject_id')}
         AND NOT EXISTS (SELECT 1 FROM lovetree_viewer_hides h WHERE h.product_id=r.product_id AND h.subject_id=$4::text AND h.kind='comment' AND h.item_id=r.comment_id)
         AND NOT ${suspendedOwnerSql('r.product_id', 'r.subject_id')} AND NOT ${pendingDeletionOwnerSql('r.product_id', 'r.subject_id')}${aiOk}
       ORDER BY r.created_at ASC`,
-    [productId,shareId,ids,viewerSubjectId,deletedAfter]
+    [productId,shareId,ids,viewerSubjectId,deletedAfter,focus?.id||null]
    );
    return [...parents,...replies].map(row=>({...commentRow(row),...(row.ai_tester?{aiTester:true}:{})}));
   },
@@ -693,9 +695,9 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
       VALUES($1,$2,'report',$2,$3,$4,$5)`,
      [productId,reportId,status,actorSubjectId,reason]
     );
-    let hidden=visibility==='hidden';
+    let hidden=changed?.rowCount>0;
     if(hidden){
-     if(changed.rowCount)await client.query(
+     await client.query(
       `INSERT INTO lovetree_community_moderation_audit(product_id,target_type,target_id,action,actor_subject_id,reason)
        VALUES($1,'comment',$2,'hide_comment',$3,$4)`,
       [productId,report.comment_id,actorSubjectId,reason]
