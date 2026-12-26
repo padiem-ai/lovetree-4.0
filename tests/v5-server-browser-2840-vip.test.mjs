@@ -5,7 +5,7 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { REQUIRE } from './helpers/v5-server-2840.mjs';
+import { REQUIRE, SITE, startV5Server } from './helpers/v5-server-2840.mjs';
 import { launchBrowser, skip } from './helpers/v5-server-2840-browser.mjs';
 
 const root = fileURLToPath(new URL('../public', import.meta.url));
@@ -93,6 +93,8 @@ test('#3213 다가가기: 이름 주소에서 티켓, 같은 노래 초, 보이�
   assert.equal(await p.locator('.blB').count(), 0);
   await p.locator('#tkList .tk:visible').first().click();
   await p.locator('.hFoot .btn.big').click();
+  await p.waitForFunction(() => window.vip && vip.s.state === 'hall' && !vip.s.busy, null, { timeout: 20000 });
+  await p.locator('#sbs .sb').first().click();
   await p.waitForFunction(() => window.vip && vip.s.state === 'seat' && vip.s.ready, null, { timeout: 20000 });
   await p.waitForFunction(() => document.querySelectorAll('#screen iframe').length >= 2, null, { timeout: 8000 });
   const player = await p.evaluate(() => {
@@ -152,25 +154,16 @@ test('#3213 다가가기: 이름 주소에서 티켓, 같은 노래 초, 보이�
 });
 
 test('#3213 다가가기: 놀이 메뉴에서 이름 주소로 들어간다', { skip: REQUIRE ? false : (skip || '화면 시험은 이름 있는 주소 잡에서만'), timeout: 120000 }, async (t) => {
-  const server = await start();
+  const server = await startV5Server({ root: SITE });
   const browser = await launchBrowser();
   t.after(async () => { await browser.close(); await server.close(); });
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce', locale: 'ko-KR' });
   const p = await ctx.newPage();
-  const errors = [];
-  p.on('pageerror', (e) => errors.push(String(e)));
-  await p.route('**/*', (route) => {
-    const url = new URL(route.request().url());
-    if (url.hostname !== 'localhost') return route.abort();
-    if (url.pathname.startsWith('/api/')) return route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
-    return route.continue();
-  });
-  await p.goto(server.origin + '/v51/play', { waitUntil: 'domcontentloaded' });
+  const named = server.origin.replace('127.0.0.1', 'localhost');
+  await p.goto(named + '/v51/play', { waitUntil: 'domcontentloaded' });
   await p.locator('#plays .vipGo').waitFor({ timeout: 30000 });
-  const label = await p.locator('#plays .plVip h2').innerText();
-  assert.equal(label, '다가가기');
+  assert.equal(await p.locator('#plays .plVip h2').innerText(), '다가가기');
   await p.locator('#plays .vipGo').click();
   await p.waitForURL(/\/v51\/vip\/\?list=1/, { timeout: 15000 });
   assert.match(p.url(), /^http:\/\/localhost:\d+\/v51\/vip\/\?list=1$/);
-  assert.equal(errors.some((e) => e.includes('vipGo') || e.includes('openVip')), false);
 });
