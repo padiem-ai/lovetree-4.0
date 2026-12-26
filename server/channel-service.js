@@ -1,4 +1,4 @@
-// #3213 내 채널. 따라가기·그만·다 봤음·알림은 한 길에서 받고, 늘 지금 목록을 돌려준다.
+// #3213 내 채널. 따라가기·그만·다 봤음은 한 길에서 받고, 늘 지금 목록을 돌려준다.
 // 유튜브는 channel-feed 한 곳에서만 읽는다. 읽는 동안 저장소 연결을 붙잡지 않는다.
 import { ApiError } from './errors.js';
 import { parsePrincipal } from './principal.js';
@@ -8,7 +8,6 @@ import { CHAN_ID } from './channel-feed.js';
 
 const NO_STORE = { 'cache-control': 'no-store, max-age=0', pragma: 'no-cache', 'x-content-type-options': 'nosniff' };
 const EVERY = 1800;
-const DAY = 86400;
 const CAP = 100;
 const ASK_LIMIT = 20;
 const BODY_BYTES = 4000;
@@ -122,7 +121,7 @@ export function createChannelService({ repo, reader, productId, now = () => Date
         return list;
       } catch (error) {
         if (missingTable(error)) {
-          if (body.seen === true || body.url || body.off != null || Object.hasOwn(body, 'alert')) {
+          if (body.seen === true || body.url || body.off != null) {
             throw new ApiError(503, 'channel_unavailable', '잠시 저장할 수 없어요.');
           }
           return empty();
@@ -153,10 +152,6 @@ export function createChannelService({ repo, reader, productId, now = () => Date
           await repo.removeFollow(productId, subjectId, body.off);
           if (await repo.followerCount(productId, body.off) === 0) await repo.deleteChannel(productId, body.off);
         }
-        if ('alert' in body) {
-          if (typeof body.alert !== 'boolean') throw new ApiError(400, 'invalid_channel', '알림을 확인해 주세요.');
-          await repo.setAlert(productId, subjectId, body.alert, nowSec());
-        }
         return await this.view({ subjectId, body, added });
       } catch (error) {
         if (error instanceof ApiError) throw error;
@@ -164,40 +159,6 @@ export function createChannelService({ repo, reader, productId, now = () => Date
         throw error;
       }
     },
-    async digest({ subjectId, after = null }) {
-      try {
-        const alert = await repo.getAlert(productId, subjectId);
-        if (!alert?.on || !alert.last) return null;
-        if (after && Date.parse(after) >= alert.last * 1000) return null;
-        const fresh = await repo.freshBetween(productId, subjectId, alert.last - DAY, alert.last);
-        if (!fresh.count) return null;
-        return {
-          id: 'channel|' + alert.last, kind: 'channel', lastAt: new Date(alert.last * 1000).toISOString(),
-          count: fresh.count, momentId: fresh.videoId, targetKind: '', shareId: '', treeId: '', aiCount: 0
-        };
-      } catch (error) {
-        if (missingTable(error)) return null;
-        throw error;
-      }
-    },
-    async daily() {
-      const at = nowSec();
-      const members = await repo.alertDue(productId, at - DAY);
-      let noted = 0;
-      for (const member of members) {
-        for (const channelId of await repo.channelIds(productId, member.subjectId)) {
-          const peek = await repo.getChannel(productId, channelId);
-          if (!peek || peek.read <= at - DAY) await readChannel(channelId);
-        }
-        const fresh = await repo.freshBetween(productId, member.subjectId, member.last || 0, at + 1);
-        if (fresh.count > 0) {
-          await repo.setAlert(productId, member.subjectId, true, at);
-          noted += 1;
-        }
-      }
-      const orphans = await repo.dropOrphans(productId);
-      return { members: members.length, noted, orphans };
-    }
   };
 }
 
@@ -242,7 +203,7 @@ export function createChannelHandler({ authenticate, service, productId, rateLim
     requireOrigin(request);
     await rateRequest(rateLimiter, { ...limit('v5ChannelWrite'), subjectId: who.subjectId });
     const body = jsonBody(request);
-    const readOnly = !['url', 'off', 'seen', 'alert'].some((key) => key in body && body[key] !== '' && body[key] != null);
+    const readOnly = !['url', 'off', 'seen'].some((key) => key in body && body[key] !== '' && body[key] != null);
     return { status: 200, body: await (readOnly ? service.view({ subjectId: who.subjectId, body }) : service.act({ subjectId: who.subjectId, body })), headers: NO_STORE };
   }
   return async (request) => {

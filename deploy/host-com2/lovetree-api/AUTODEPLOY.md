@@ -194,26 +194,6 @@ runuser -u postgres -- dropdb lovetree_restore_check
 
 실패하면 `LOVETREE_DB_BACKUP=FAIL`을 남기고 기존 운영 알림 문(`/opt/padiem/lovetree-api/.env`의 `LOVETREE_OPS_NOTIFY_URL`·`LOVETREE_OPS_NOTIFY_KEY`, `tools/ops-notify.mjs`)으로 한 줄 알린다. 알림 도구는 API 설치(`install.sh`)가 `/opt/padiem/lovetree-api/tools/ops-notify.mjs`에 함께 깐다.
 
-## 내 채널 하루 알림
-
-알림을 켠 회원의 채널만 하루에 한 번 읽는다. 유닛 파일은 설치할 때 복사만 하고, 타이머는 켜지 않는다. 켜는 일은 운영 DB에 표 네 개(`lovetree_channels`, `lovetree_channel_follows`, `lovetree_channel_videos`, `lovetree_channel_alerts`)를 반영한 뒤 CTO가 한다.
-
-스크립트는 `LT_CHANNEL_DAILY=1` 이 아니면 유튜브를 읽지 않고 끝난다. 이 값은 운영 환경 파일에만 둔다. 주소와 열쇠는 출력하지 않는다.
-
-```bash
-install -m 0644 deploy/host-com2/lovetree-api/lovetree-channel-daily.service /etc/systemd/system/
-install -m 0644 deploy/host-com2/lovetree-api/lovetree-channel-daily.timer /etc/systemd/system/
-systemctl daemon-reload
-```
-
-켜기(표 반영과 `LT_CHANNEL_DAILY=1` 다음):
-
-```bash
-systemctl enable --now lovetree-channel-daily.timer
-```
-
-끄기: `systemctl disable --now lovetree-channel-daily.timer`.
-
 ## 월 1회 DB 되살리기 시험(#2845)
 
 매월 1일 03:40 KST(매일 04:00 덤프와 겹치지 않게)에 가장 새 일일 덤프를 임시 DB `lovetree_restore_check`에 풀어 `lovetree_workspaces`·`lovetree_shares`·`lovetree_product_roles` 세 표가 있고 행 수가 0이 아닌지 확인한 뒤 임시 DB를 지운다. 운영 DB `lovetree`는 읽지도 쓰지도 않는다.
