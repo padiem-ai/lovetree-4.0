@@ -94,6 +94,222 @@ test('#3213 56-1 LP 전체 보기: 창이 높아도 재생 단추가 재생기�
   assert.deepEqual(dev.errors, [], '화면 오류 0'); await dev.ctx.close();
 });
 
+// #3281 원 안의 그림이 아니라 실제 누름 칸과 그 위에 보이는 요소를 잰다.
+function penArea(button) {
+  const root = button.getRootNode(), b = button.getBoundingClientRect();
+  const x = b.left + b.width / 2, y = b.top + b.height / 2;
+  const hit = (u, v) => document.elementFromPoint(u, v) === root.host && button.contains(root.elementFromPoint(u, v));
+  const overlap = (el) => {
+    const a = el.getBoundingClientRect();
+    return Math.min(a.right, b.right) > Math.max(a.left, b.left) && Math.min(a.bottom, b.bottom) > Math.max(a.top, b.top);
+  };
+  const page = button.closest('.volume');
+  return {
+    center: hit(x, y), corners: [b.left + 1, b.right - 1].every((u) => [b.top + 1, b.bottom - 1].every((v) => hit(u, v))),
+    size: Math.min(b.width, b.height) >= 44, covered: [...page.querySelectorAll('.pad p,.when,.stick,.turn')].some(overlap)
+  };
+}
+
+test('#3281 그림책 연필은 양쪽 보기에서 44px이고 글을 가리지 않으며 마우스로 고쳐 저장한다', opts, async (t) => {
+  const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev;
+  const long = Array.from({ length: 11 }, (_, i) => `${i + 1}번째 줄에 길게 남긴 그림책의 기억`).join('\n');
+  const book = p.locator('#treeShape .book'), pen = book.locator('.volume .pad [data-pen]');
+  const failed = [];
+  for (const [n, memo] of ['', '한 줄 메모', long].entries()) {
+    const key = await plant(dev, 'book', clips(3, () => ({ memo })), '연필 ' + n);
+    await open51(dev, key);
+    await book.locator('.jacket').click();
+    await book.locator('.jacket').waitFor({ state: 'detached' });
+    for (const mode of ['small', 'full']) {
+      if (mode === 'full') await p.locator('#seeBig').click();
+      await p.locator('#treeShape .book.' + mode).waitFor();
+      for (const width of [768, 1024, 1366, 1920]) {
+        await p.setViewportSize({ width, height: 900 });
+        for (const i of [0, 1, 2]) {
+          await p.evaluate((at) => TreePage.show(TreePage.tree.moments[at].momentKey), i);
+          await until(p, (at) => TreePage.at === at, i);
+          await book.locator('.volume .sheet').waitFor({ state: 'hidden' });
+          await p.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => ok(true)))));
+          const area = await pen.evaluate(penArea);
+          assert.equal(await book.locator('.volume .pad p').count(), [0, 1, 9][n]);
+          if (!area.center || !area.corners || !area.size || area.covered) failed.push({ width, mode, n, i, area });
+        }
+      }
+    }
+  }
+  assert.deepEqual(failed, []);
+  await p.setViewportSize({ width: 1366, height: 900 });
+  const key = await plant(dev, 'book', clips(3, () => ({ memo: '앞 글' })), '마우스 연필');
+  await open51(dev, key);
+  await book.locator('.jacket').click();
+  await book.locator('.jacket').waitFor({ state: 'detached' });
+  for (const [mode, text] of [['small', '작은 책에서 저장'], ['full', '전체 보기에서 저장']]) {
+    await p.locator('#treeShape .book.' + mode).waitFor();
+    await pen.click();
+    await book.locator('.bkWrite').fill(text);
+    await p.locator('#treeName').click();
+    await until(p, (s) => TreePage.now.memo === s, text);
+    assert.equal(await p.evaluate(async (k) => (await account.tree(k)).moments[0].memo, key), text);
+    const saved = await p.evaluate(async (k) => (await (await fetch('/api/v5/tree-extras?treeId=' + encodeURIComponent(k))).json()).extras, key);
+    assert.equal(saved.moments['v51-moment-00001'].memo, text, '서버에도 고친 글이 남는다');
+    if (mode === 'small') {
+      assert.equal(await book.locator('.volume .left .stick').count(), 1);
+      await book.locator('.volume .turn').click();
+      await until(p, () => TreePage.at === 1);
+      const rect = await book.locator('.volume').boundingBox();
+      await p.mouse.move(rect.x + rect.width * .15, rect.y + rect.height * .6);
+      await p.mouse.down();
+      await p.mouse.move(rect.x + rect.width * .85, rect.y + rect.height * .6, { steps: 12 });
+      await p.mouse.up();
+      await until(p, () => TreePage.at === 0);
+      await p.locator('#seeBig').click();
+    }
+  }
+  assert.deepEqual(dev.errors, []);
+});
+
+test('#3281 달력 바로 쓰기: 자판으로 열고 취소하거나 저장하면 같은 줄로 돌아오며 남의 트리에는 없다', opts, async (t) => {
+  const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev;
+  const key = await plant(dev, 'calendar', clips(3, () => ({ memo: '원래 글' })), '달력 바로 쓰기');
+  await open51(dev, key);
+  const top = p.locator('#treeShape .calendar .leafday.top'), line = top.locator('.lines');
+  await line.waitFor();
+  const focused = (el) => el.getRootNode().activeElement === el;
+  assert.equal(await line.evaluate((el) => el.tabIndex), 0);
+  assert.equal(await top.locator('.lines[tabindex="0"]').count(), 1);
+  await top.locator('.node').focus();
+  await p.keyboard.press('Tab');
+  assert.ok(await line.evaluate(focused));
+  for (const end of ['Escape', 'Enter']) {
+    await p.keyboard.press('Enter');
+    assert.ok(await line.evaluate((el) => el.isContentEditable));
+    await line.fill('고친 글');
+    await p.keyboard.press(end);
+    const expected = end === 'Escape' ? '원래 글' : '고친 글';
+    await until(p, (text) => TreePage.now.memo === text, expected);
+    assert.equal(await line.textContent(), expected);
+    assert.ok(await line.evaluate(focused));
+    assert.equal(await line.evaluate((el) => el.isContentEditable), false);
+  }
+  await p.evaluate(() => LT.go('/tree?g=s0', { wear: 'calendar' }));
+  await until(p, () => TreePage.tree?.mine === false && !!document.querySelector('#treeShape .limeBox')?.shadowRoot.querySelector('.calendar .leafday.top'));
+  assert.equal(await top.locator('.lines.can,.lines[tabindex="0"],.lines[contenteditable=true]').count(), 0);
+  assert.deepEqual(dev.errors, []);
+});
+
+// #3281 실제 저장만 실패시키고, 실패 응답을 처리한 뒤 종이와 원본을 따로 본다.
+async function calendarDraft(t) {
+  const { server, browser } = await start(t);
+  const dev = await device(browser, server.origin, { width: 1366 });
+  const { p } = dev;
+  const plantCalendar = (name) => plant(dev, 'calendar', clips(3, () => ({ memo: '앞 글' })), name);
+  const other = await plantCalendar('다른 달력');
+  const key = await plantCalendar('보관한 달력');
+  await open51(dev, key);
+  const line = p.locator('#treeShape .calendar .leafday.top .lines.can');
+  const open = async (text) => {
+    await line.press('Enter');
+    assert.equal(await line.evaluate((el) => el.isContentEditable), true);
+    assert.equal(await line.textContent(), text);
+  };
+  const path = '**/api/workspace**';
+  const fail = async (text, { newer, retry = false, outside = false } = {}) => {
+    await open(retry ? text : '앞 글');
+    if (!retry) await line.fill(text);
+    const block = async (route) => {
+      if (route.request().method() !== 'PATCH') return route.continue();
+      if (newer) await p.evaluate((value) => { TreePage.now.memo = value; }, newer);
+      await route.fulfill({ status: 500, json: { error: { code: 'internal_error' } } });
+    };
+    await p.route(path, block);
+    // 메모는 부가 자료다. 먼저 실패시킨 작업 공간 요청에는 글 자체가 들어가지 않는다.
+    await p.evaluate(() => {
+      const put = Memo.put;
+      Memo.put = async (...args) => {
+        Memo.put = put;
+        const ok = await put(...args);
+        window.lastMemo = { text: args[2], ok };
+        return ok;
+      };
+      window.lastMemo = null;
+    });
+    const response = p.waitForResponse((res) => res.request().method() === 'PATCH' && res.url().includes('/api/workspace') && res.status() === 500, { timeout: 6000 });
+    if (outside) await p.locator('#seeShape').click();
+    else await p.keyboard.press('Enter');
+    const res = await response;
+    await res.finished();
+    await until(p, () => window.lastMemo !== null);
+    assert.deepEqual(await p.evaluate(() => window.lastMemo), { text, ok: false }, '실제 저장할 글과 실패 여부');
+    await p.unroute(path, block);
+    await p.locator('#toast').filter({ hasText: /다시/ }).waitFor();
+    assert.equal(await p.evaluate(() => TreePage.now.memo), newer ?? '앞 글');
+    assert.equal(await line.textContent(), newer ?? '앞 글', '저장 실패 뒤 종이를 원본과 맞춘다');
+    assert.equal(await line.evaluate((el) => el.isContentEditable), false);
+    if (outside) assert.equal(await p.evaluate(() => document.activeElement.id), 'seeShape');
+  };
+  t.after(() => assert.deepEqual(dev.errors, []));
+  return { p, line, open, fail, key, other };
+}
+
+test('#3281 달력 저장 실패: 초점을 옮기지 않고 다시 열어 그대로 저장한다. 성공과 Esc 때 보관한 글을 삭제한다', opts, async (t) => {
+  const { p, line, open, fail, key } = await calendarDraft(t);
+  await fail('쓰던 글', { outside: true });
+  await fail('쓰던 글', { retry: true });
+  await open('쓰던 글');
+  await p.keyboard.press('Escape');
+  await open('앞 글');
+  await p.keyboard.press('Escape');
+  await fail('다시 저장');
+  await open('다시 저장');
+  await p.locator('#seeShape').click();
+  await until(p, () => TreePage.now.memo === '다시 저장');
+  const saved = await p.evaluate(async (k) => (await (await fetch('/api/v5/tree-extras?treeId=' + encodeURIComponent(k))).json()).extras, key);
+  assert.equal(saved.moments['v51-moment-00001'].memo, '다시 저장');
+  await p.evaluate(() => { TreePage.now.memo = '그 뒤의 글'; });
+  await open('그 뒤의 글');
+  await p.keyboard.press('Escape');
+  assert.equal(await line.textContent(), '그 뒤의 글');
+});
+
+test('#3281 달력 저장 실패: 다른 곳에서 고친 글은 늦게 온 실패보다 앞선다', opts, async (t) => {
+  const { p, open, fail } = await calendarDraft(t);
+  await fail('앞선 시도', { newer: '나중에 고친 글' });
+  await open('나중에 고친 글');
+  await p.keyboard.press('Escape');
+});
+
+test('#3281 달력 저장 실패: 순간과 트리별로 보관하고 회원을 바꾸면 삭제한다', opts, async (t) => {
+  const { p, open, fail, key, other } = await calendarDraft(t);
+  const turn = async (i) => {
+    await p.evaluate((n) => TreePage.show(TreePage.tree.moments[n].momentKey), i);
+    await until(p, (n) => TreePage.at === n && document.querySelector('#treeShape').lime.el.querySelector('.top .lines')?.dataset.key === TreePage.now.momentKey, i);
+  };
+  const visit = async (k) => {
+    await p.evaluate((v) => LT.go('/tree?t=' + v, { wear: 'calendar' }), k);
+    await until(p, (v) => TreePage.tree?.key === v, k);
+    await turn(0);
+  };
+  await fail('첫 글');
+  await turn(1);
+  await fail('둘째 글');
+  await visit(other);
+  await open('앞 글');
+  await p.keyboard.press('Escape');
+  await visit(key);
+  await open('첫 글');
+  await p.keyboard.press('Escape');
+  await turn(1);
+  await open('둘째 글');
+  await p.keyboard.press('Escape');
+  await fail('회원 글');
+  const nick = await p.evaluate(() => Store.nick);
+  for (const name of ['다른 회원', nick]) {
+    await p.evaluate((value) => Object.defineProperty(Store, 'nick', { configurable: true, value }) && true, name);
+    await open('앞 글');
+    await p.keyboard.press('Escape');
+  }
+});
+
 test('#3213 57 그림책: 사진을 길게 눌러 돋보기를 보다가 손을 떼어도 오류가 없고, 그 누름으로 영상이 시작되지 않는다(1366)', opts, async (t) => {
   const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev, key = await save51(dev, 'book', 4);
   await open51(dev, key); await p.locator('#seeBig').click(); await until(p, () => !!document.querySelector('#treeShape .limeBox').shadowRoot.querySelector('.book.full .bkPhoto .node'));
@@ -176,4 +392,35 @@ test('#3213 57-1 · 59-2 저절로 시작하는 재생은 소리 없이 시작�
     assert.deepEqual([s.n, s.quiet, s.big, s.left], [1, true, true, false], '기억조각상: 앞서 소리를 켰어도 저절로 시작할 때는 소리 없이');
     assert.deepEqual(dev.errors, [], '기억조각상 화면 오류 0'); await dev.ctx.close();
   }
+});
+
+test('#3281 그림책: 메모만 읽기에서 뒤로 가면 열린 창과 낭독 타이머가 함께 사라진다', opts, async (t) => {
+  const { server, browser } = await start(t);
+  const dev = await lively(browser, server.origin), { p } = dev;
+  const key = await plant(dev, 'book', clips(6, i => ({ memo: '낭독 ' + i })));
+  await open51(dev, key);
+  await p.locator('#seeBig').click();
+  await p.locator('#treeShape [data-read="flow"]').click();
+  await p.evaluate(() => {
+    const start = window.setInterval, stop = window.clearInterval;
+    const active = new Set();
+    window.readTimers = active;
+    window.setInterval = (fn, ms, ...args) => {
+      const id = start(fn, ms, ...args);
+      if (ms === 2600) active.add(id);
+      return id;
+    };
+    window.clearInterval = id => {
+      active.delete(id);
+      stop(id);
+    };
+  });
+  await p.locator('.memoPages .swap button').last().click();
+  const state = () => p.evaluate(() => [reduced(), MemoPages.on, document.querySelectorAll('dialog.memoPages').length, readTimers.size]);
+  assert.deepEqual(await state(), [false, true, 1, 1]);
+  await until(p, () => document.querySelector('.mpCount')?.textContent === '2 / 6');
+  await p.goBack();
+  await until(p, () => !document.getElementById('treePage').classList.contains('bigStage'));
+  assert.deepEqual(await state(), [false, false, 0, 0]);
+  assert.deepEqual(dev.errors, []);
 });
