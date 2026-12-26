@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { startV5Server, SITE, REQUIRE, device, serverTrees, auditHitOwners, launchV5BrowserWithYouTubeFake } from './helpers/v5-server-2840.mjs';
 import { pickMore, tapPlay } from './helpers/v5-server-2840-tree.mjs';
+import { settle } from './helpers/v5-steady-2840.mjs';
 
 let chromium, skip = false;
 try {
@@ -141,7 +142,11 @@ test('#3063 고르지 않은 모양: 15개까지 벚꽃, 16개부터 나무, 고
     await p.setViewportSize({ width, height: width < 768 ? 844 : 800 });
     await open(dev, few); assert.equal(await shape(), 'blossom', width + ' 15개');
     // 10개부터 줄 세우기: 어느 두 칸도 겹치지 않고 번호가 차례대로다
-    await p.waitForTimeout(700);
+    await settle(p, () => {
+      const host = document.getElementById('treeShape'), roots = [host, host.lime?.box?.isConnected ? host.lime.el : null].filter(Boolean);
+      const buds = roots.flatMap((r) => [...r.querySelectorAll('.sc-bud')]); if (!buds.length) return null;
+      const out = []; for (const b of buds) { const q = b.getBoundingClientRect(); out.push(q.left, q.top, q.width, q.height); } return out;
+    }, null, { label: width + ' 벚꽃 가지 자리' });
     const bad = await p.evaluate(() => { const b = [...document.querySelectorAll('#treeShape .sc-bud')], r = b.map((x) => x.getBoundingClientRect()), out = []; r.forEach((x, i) => r.forEach((y, j) => { if (i < j && Math.min(x.right, y.right) - Math.max(x.left, y.left) > 1 && Math.min(x.bottom, y.bottom) - Math.max(x.top, y.top) > 1) out.push(i + 'x' + j); })); return [b.length, b.map((x) => x.dataset.n).join(), out]; });
     assert.deepEqual(bad, [15, Array.from({ length: 15 }, (_, i) => i + 1).join(), []], width + ' 줄 세우기');
     if (SHOTS) await p.screenshot({ path: SHOTS + '/auto-' + width + '.png' });
