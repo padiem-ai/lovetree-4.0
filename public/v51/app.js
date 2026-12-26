@@ -397,10 +397,10 @@ const LT=(()=>{
  // #3063 v6.26: 덜 열렸을 때 누른 메뉴는 마지막 것 하나만 기억했다가 다 열린 뒤 한 번 한다. 그사이 다른 화면으로 갔거나 불러오기에 실패하면 하지 않는다.
  let late='';window.addEventListener('popstate',()=>{late=''});
  const opened=run=>{document.documentElement.classList.add('up');const k=late;late='';if(run&&k)acts[k]()};
- // 아직 심지 못한 내 순간을 다시 심어 본다(store.js 의 replant). 심겼으면 알리고, 홈과 나의 공간은 다시 그린다.
+ // 심지 못한 순간을 다시 심어 보고, 심겼으면 알린다.
  const again=async()=>{const s=await Store.replant();if(!s)return;toast(T('gotSaved'),[T('viewIt'),()=>go(s.path,{at:s.at})]);if(['/','/space'].includes(route())&&!document.querySelector('dialog[open]'))show()};
  for(const k of ['online','lt:agreed'])window.addEventListener(k,()=>void again());
- // 로그인을 취소했거나 끝내지 못하고 돌아왔다(functions/auth). 한 줄로 알리고 주소에서 걷는다.
+ // 로그인을 취소했거나 끝내지 못하고 돌아왔다(functions/auth).
  function loginNotice(){
    const u=new URL(location.href),why=u.searchParams.get('loginNotice');if(why===null)return;
    u.searchParams.delete('loginNotice');history.replaceState(history.state,'',u.pathname+u.search+u.hash);

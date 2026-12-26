@@ -110,26 +110,14 @@ function seat() {
   else liftBook();
   return innerWidth > 760 ? !over() : clearSeat();
 }
-// 휴대폰: 보이는 단추 · 입력 칸 · 링크 · 재생기를 조금도 덮지 않는 자리에 앉는다. 앉던 자리가 비어 있으면 그대로 두고,
-// 아니면 같은 쪽에서 가장 가까운 빈자리, 반대쪽, 작은 크기 차례로 찾는다. 그래도 없으면 나오지 않는다.
-const SMALL = 44;
-let spot = null;      // 지금 앉은 자리 {here, x, y, s}
+// 휴대폰의 자리는 limoseat.js 가 고른다. 받기 전에는 나오지 않는다.
+let phoneSeat = null, spot = null;
 const viewBottom = () => { const v = window.visualViewport; return v ? Math.min(innerHeight, v.offsetTop + v.height) : innerHeight; };
-// 통통 뛰는 높이까지 비어 있어야 한다.
 const vacant = (x, y, s, players) => y + s <= viewBottom() - 6 && free(x - 4, y - 9, s + 8, players, 0, true);
 function clearSeat() {
-  const s = ball.offsetWidth, wish = { x: ball.offsetLeft, y: ball.offsetTop }, here = LT.here().split('?')[0] + (root.hasAttribute('data-pb-open') ? ' book' : ''), players = films(), left = ball.classList.contains('left');
-  if (!s) return false;
-  const other = left ? root.clientWidth - s - 10 : 10, low = Math.min(wish.y, viewBottom() - s - 8), top = Math.max(64, innerHeight * 0.3), rows = [];
-  for (let y = low; y >= top; y -= 12) rows.push(y);
-  const tries = [...(spot?.here === here ? [[spot.x, spot.y, spot.s]] : []), [wish.x, wish.y, s]];
-  for (const size of [s, SMALL]) for (const x of [left ? wish.x : wish.x + s - size, left ? root.clientWidth - size - 10 : other]) for (const y of rows) tries.push([x, y + s - size, size]);
-  host.classList.add('probe'); let go = null;
-  try { go = tries.find((t) => vacant(...t, players)); } finally { host.classList.remove('probe'); }
-  if (!go) { spot = null; return false; }
-  const [x, y, size] = go; spot = { here, x, y, s: size };
-  if (x !== wish.x || y !== wish.y || size !== s) ball.style.cssText = 'left:' + x + 'px;top:' + y + 'px;right:auto;bottom:auto;width:' + size + 'px;height:' + size + 'px';
-  return true;
+  if (!phoneSeat) { phoneSeat = () => null; import('/v51/limoseat.js').then((m) => { phoneSeat = m.pick; settle(); }, () => { phoneSeat = null; }); }
+  host.classList.add('probe'); try { spot = phoneSeat({ ball, spot, players: films(), bottom: viewBottom(), vacant }); } finally { host.classList.remove('probe'); }
+  return !!spot;
 }
 function seatRest() {
   const s = 56, h = 44, menu = document.getElementById('menu'), foot = menu.parentNode === document.body && shown(menu) ? menu.getBoundingClientRect().height : 0, y = innerHeight - foot - h, wide = root.clientWidth, players = films();
@@ -156,7 +144,7 @@ let peek = 0, more1 = false;
 function clear() {
   if (!resting()) {
     if (innerWidth > 760) { liftBook(); if (busy() || over()) ball.hidden = true; return; }
-    // 휴대폰: 화면을 미는 동안에는 자리를 옮기지 않는다. 단추 위에 얹히면 숨었다가 멈춘 뒤 빈자리에 앉는다.
+    // 휴대폰: 미는 동안 옮기지 않고, 단추에 얹히면 숨었다가 멈춘 뒤 앉는다.
     const { offsetLeft: x, offsetTop: y, offsetWidth: s } = ball; host.classList.add('probe');
     try { if (busy() || !vacant(x, y, s, films())) ball.hidden = true; } finally { host.classList.remove('probe'); }
     return;
@@ -176,7 +164,7 @@ document.addEventListener('scroll', () => {
   clearTimeout(timer); timer = setTimeout(settle, 160);
 }, { capture: true, passive: true });
 
-// 휴대폰: 트리의 친구는 저 혼자 걸어 다닌다. 구석의 친구 자리로 걸어오면 비켜 앉는다.
+// 휴대폰: 걸어 다니는 트리의 친구가 오면 비켜 앉는다.
 setInterval(() => {
   if (innerWidth > 760 || document.hidden || ball.hidden || drag || resting()) return;
   const pal = $('treeShape')?.querySelector('.palMe'); if (shown(pal) && cross(ball.getBoundingClientRect(), pal.getBoundingClientRect(), 4)) soon(0);

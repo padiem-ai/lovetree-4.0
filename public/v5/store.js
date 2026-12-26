@@ -12,61 +12,24 @@ const Store=(()=>{
    catch{serverPlays=[]}
    return serverPlays
  }
- // ---------- 5.1: 기기에 두는 값의 주인 ----------
- // 손님으로 담은 것은 이 기기에서 처음 로그인한 회원의 것이 된다. 로그인이 확인되면 그 회원을 주인으로 적고, 주인이 다르면 심지도 보여 주지도 않는다.
- // 주인은 바뀌지 않는 계정 값으로 견준다. 그 값을 그대로 두지 않고 되돌릴 수 없는 표시(mark)만 적는다. 5 에서는 아무것도 바뀌지 않는다.
- //   draft : 손님이 담은 것({…, guest:true}). guest 가 없으면 이 규칙이 생기기 전의 값이다.
- //   drafts: 회원이 아직 심지 못한 것 [{id, owner, wait, …초안}]. wait 는 손님 화면을 한 번 지나 로그인할 때까지 심지 않는 옛 값이다.
- const OWNED=/^\/v51(?:\/|$)/.test(location.pathname||'');
+ // 5.1: 기기에 두는 값의 주인(mark). 규칙은 /v51/keep.js 에 있다. 5 는 그대로다.
+ const OWNED=/^\/v51(?:\/|$)/.test(location.pathname||''),keep=()=>import('/v51/keep.js');
  let mark='';
- async function markOf(who){
-   const id=who?ServerApi.subject?.()||'name:'+who.name:'';if(!id)return '';
-   try{const b=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode('lt51 '+id)));return Array.from(b.slice(0,16),x=>x.toString(16).padStart(2,'0')).join('')}
-   catch{let h=0x811c9dc5;for(const c of 'lt51 '+id)h=Math.imul(h^c.charCodeAt(0),0x01000193)>>>0;return 'f'+h.toString(36)}
- }
  const goodDraft=v=>!!v&&Array.isArray(v.moments)&&v.moments.length>0&&v.moments.every(m=>m&&validId(m.id)&&validId(m.momentKey));
  const held=()=>{const v=readJson('drafts',[]);return Array.isArray(v)?v.filter(x=>x&&x.id&&x.owner&&goodDraft(x)):[]};
  const setHeld=list=>storeLocal('drafts',list.length?JSON.stringify(list):null);
  const own=(all=false)=>mark?held().filter(x=>x.owner===mark&&(all||!x.wait)):[];
- // 순간 말고 회원마다 달라야 하는 값. 로그인이 풀리면 따로 치워 두었다가 같은 회원이 돌아오면 되돌리고, 다른 회원이 오면 삭제한다.
- const KEPT=[['local','lt72.owner',['lt72.rooms','lt72.newOpen','lt72.news','lt72.newsOff','lt72.walks']],
-   ['session','lt51.owner',['lt72.make51','lt72.remake','lt5.hubPlan','lt5.askSaid','lt5.linkMemo','lt51.playlistPending','lt51.safeComments','lt51.safePending','lt51.mine','lt72.guest']]];
- function eachStore(work){for(const [kind,name,keys] of KEPT)try{work(kind==='local'?localStorage:sessionStorage,name,keys)}catch{}}
- const putAway=(box,keys)=>{const out={};for(const k of [...keys,...Object.keys(box).filter(k=>k.startsWith('lt72.host.'))]){const v=box.getItem(k);if(v!==null)out[k]=v;box.removeItem(k)}return out};
- function settle(guest){
-   if(mark){
-     const v=readJson('draft',null);
-     if(goodDraft(v)){const {guest:mine,...d}=v;setHeld([...held(),{...d,id:newKey(),owner:mark,...(mine?{}:{wait:true})}]);storeLocal('draft',null)}
-     const r=readJson('result',null);if(r&&typeof r==='object'&&!r.owner){const {guest:mine,...d}=r;storeLocal('result',JSON.stringify({...d,owner:mark,...(mine?{}:{wait:true})}))}
-     eachStore((box,name,keys)=>{
-       let was={};try{was=JSON.parse(box.getItem(name)||'{}')||{}}catch{}
-       if(was.owner&&was.owner!==mark&&!was.away)putAway(box,keys);
-       if(was.owner===mark&&was.away)for(const [k,x] of Object.entries(was.away))if(box.getItem(k)===null)box.setItem(k,x);
-       box.setItem(name,JSON.stringify({owner:mark}))
-     })
-   }else if(guest){
-     for(const k of ['draft','result']){const v=readJson(k,null);if(v&&typeof v==='object'&&!v.owner&&!v.guest)storeLocal(k,JSON.stringify({...v,guest:true}))}
-     if(held().some(x=>x.wait))setHeld(held().map(({wait,...x})=>x));
-     const r=readJson('result',null);if(r?.wait){const {wait,...d}=r;storeLocal('result',JSON.stringify(d))}
-     eachStore((box,name,keys)=>{let was={};try{was=JSON.parse(box.getItem(name)||'{}')||{}}catch{}if(was.owner&&!was.away)box.setItem(name,JSON.stringify({owner:was.owner,away:putAway(box,keys)}))})
-   }
- }
- // 이 회원의 것을 이 기기에서 삭제한다(나가기 · 탈퇴).
- function forget(){
-   if(!OWNED||!mark)return;
-   setHeld(held().filter(x=>x.owner!==mark));if(!readJson('result',null)?.guest)storeLocal('result',null);storeLocal('pendingPlay',null);
-   eachStore((box,name,keys)=>{putAway(box,keys);box.removeItem(name)});dispatchEvent(new Event('lt:left'))
- }
+ const kit={load:()=>load(),trees:()=>trees,mark:()=>mark,held,setHeld,own,goodDraft,basic:n=>basic(n),replant:()=>replant(),retry:()=>pendingPlay()&&retryPlay()};
 
  async function load(){
    try{
      // #2995: 늦게 끝난 옛 불러오기가 새 목록을 빈 목록으로 덮어쓰지 않는다.
-     const seq=++loadSeq;
+     const seq=++loadSeq,rules=OWNED?keep().catch(()=>null):null;
      const who=await account.current();
-     const list=who?await account.list():[],sign=OWNED?await markOf(who):'';
+     const list=who?await account.list():[],k=await rules,sign=k?await k.markOf(who):'';
      if(seq!==loadSeq)return trees;
      me=who;trees=list;mark=sign;
-     if(OWNED)settle(!who&&!ServerApi.trouble?.());
+     k?.settle(kit,!who&&!ServerApi.trouble?.());
      await refreshPlays();
      if(me&&pendingPlay())void retryPlay()
    }finally{loadedOnce=true;loadWaiters.splice(0).forEach(r=>r())}
@@ -79,18 +42,10 @@ const Store=(()=>{
    if(Array.isArray(loose)&&loose.length){setGot(list=>[...loose,...list.filter(h=>!loose.includes(h))]);setGot(()=>[],'')}
    await load()
  }
- async function leave(){await account.leave();forget();me=null;mark='';trees=[];serverPlays=[]}
- // 5.1 의 [나가기]: 아직 심지 못한 순간이 있으면 먼저 한 번 심어 본다. 그래도 남으면 묻고, 머무르면 false 를 돌려준다.
+ async function leave(){await account.leave();if(mark)(await keep()).forget(kit);me=null;mark='';trees=[];serverPlays=[]}
+ // 5.1 의 [나가기]. 머무르면 false
  let going=null;
- const out=()=>going??=(async()=>{
-   if(OWNED&&mark){
-     if(own().length)await Promise.race([replant(),new Promise(r=>setTimeout(r,6000))]);
-     const n=own(true).reduce((sum,d)=>sum+d.moments.length,0);
-     if(n&&!await LT.ask(T('out_unsaved',{n}),{okLabel:T('logOut'),cancelLabel:T('out_stay')}))return false;
-     if(pendingPlay())await Promise.race([retryPlay(),new Promise(r=>setTimeout(r,3000))])
-   }
-   await Store.leave();return true
- })().finally(()=>{going=null});
+ const out=()=>going??=(async()=>{if(mark&&!await(await keep()).out(kit))return false;await Store.leave();return true})().finally(()=>{going=null});
  async function lemon(characterId){await account.lemon(characterId);await load()}
 
  // 초안: 심기 전의 트리 하나
@@ -194,43 +149,11 @@ const Store=(()=>{
    await load();return done.key
  }
  // 초안을 심는다. 방금 담은 순간이 at 이다.
- // 5.1: 한 탭에서만 심고, 서버의 목록을 새로 읽어 이미 심긴 순간은 다시 심지 않는다. 서버가 저장했다고 답한 뒤에만 기기에서 비운다.
- const oneTab=(work,opt)=>navigator.locks?.request?navigator.locks.request('lt51-plant',opt,lock=>lock?work():null):work();
- // 메모와 느낌은 순간 다음에 따로 간다. 서버가 아직 받지 못한 칸이 남았는지 본다.
- const unsent=key=>{try{return !!JSON.parse(localStorage.getItem('lt5.extra.'+ServerApi.subject())||'{}')?.unsent?.[key]}catch{return false}};
- async function plantOwn(){
-   let last=null;await load();
-   for(const d of own()){
-     const at=d.moments.at(-1).momentKey,there=new Map(trees.flatMap(t=>t.moments.map(m=>[m.momentKey,{t,m}]))),left=d.moments.filter(m=>!there.has(m.momentKey)),keys=new Set();
-     for(const m of d.moments){
-       const had=there.get(m.momentKey);if(!had)continue;keys.add(had.t.key);
-       const more={...(m.memo&&!had.m.memo?{memo:m.memo}:{}),...(m.shape&&!had.m.shape?{shape:m.shape}:{})};
-       if(Object.keys(more).length)await account.change(had.t.key,m.momentKey,more)
-     }
-     let key=[...keys][0]||basic(d.name)?.key||'';
-     if(left.length){if(key)await account.add(key,left);else key=(await account.save({name:d.name,skin:d.skin||'',moments:d.moments,looks:d.looks||{},loose:d.loose||[]})).key;keys.add(key)}
-     await load();
-     // 순간과 메모가 모두 서버에 간 것만 비운다. 심는 동안 고친 초안은 남겨 두고 다음에 다시 견준다.
-     const now=new Map(trees.flatMap(t=>t.moments.map(m=>[m.momentKey,m]))),done=d.moments.every(m=>now.has(m.momentKey)&&(!m.memo||now.get(m.momentKey).memo));
-     if(done&&![...keys].some(unsent)){const was=JSON.stringify(d);setHeld(held().filter(x=>x.id!==d.id||JSON.stringify(x)!==was))}
-     last={path:'/tree?t='+key,at}
-   }
-   return last
- }
- // 저절로 다시 심기: 열 때 · 동의한 직후 · 연결이 돌아왔을 때. 약관을 묻는 창은 띄우지 않고, 다른 탭이 심고 있으면 그 탭에 맡긴다.
+ // replant(5.1): 열 때 · 동의한 직후 · 연결이 돌아왔을 때 저절로 다시 심기
  let planting=null;
- const replant=()=>planting??=(async()=>{
-   if(!OWNED||!mark||!own().length)return null;
-   try{if(globalThis.Agree&&!await Agree.clear())return null;return await oneTab(plantOwn,{ifAvailable:true})}catch{return null}
- })().finally(()=>{planting=null});
+ const replant=()=>planting??=(async()=>own().length?(await keep()).replant(kit):null)().catch(()=>null).finally(()=>{planting=null});
  async function plantDraft(){
-   if(OWNED){
-     const last=draft()?.moments.at(-1).momentKey;
-     if(globalThis.Agree&&!await Agree.ask())throw Object.assign(Error('503'),{code:'agreement_needed'});
-     // 묻는 동안 저절로 다시 심기나 다른 탭이 먼저 심었으면 그 자리로 간다.
-     const spot=await oneTab(plantOwn,{signal:AbortSignal.timeout(20000)}),had=!spot&&trees.find(t=>t.moments.some(m=>m.momentKey===last));
-     if(spot||had)return spot||{path:'/tree?t='+had.key,at:last};throw Error('503')
-   }
+   if(OWNED)return (await keep()).plant(kit,draft()?.moments.at(-1).momentKey);
    const d=draft(),at=d.moments.at(-1).momentKey,same=basic(d.name);
    let key=same?.key;
    if(same)await account.add(key,d.moments);else key=(await account.save({name:d.name,skin:d.skinFree?'':d.skin,moments:d.moments,looks:d.looks,loose:d.loose})).key;
