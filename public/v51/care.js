@@ -201,11 +201,11 @@ const Care51=(()=>{
     }catch{LT.toast(T('couldntUndo'),[T('cr_trash'),()=>api.trash?.()])}
   }
   // ---------- 트리 메뉴와 삭제 ----------
-  const go=button('round','⋯',()=>{const t=TreePage.tree;if(t)menu(t)},T('cr_treeMenu'));go.id='treeCare';go.title=T('cr_treeMenu');go.hidden=true;go.setAttribute('aria-haspopup','dialog');$('nameGo').after(go);
+  const go=button('round','⋯',()=>{const t=TreePage.tree;if(t)menu(t)},T('cr_treeMenu'));go.id='treeCare';go.title=T('cr_treeMenu');go.hidden=true;go.setAttribute('aria-haspopup','dialog');$('nameGo').after(go);if(typeof TreeWide==='object')TreeWide.care();      // 휴대폰에서는 [더 담기] 줄의 끝으로 간다
   function entry(t){go.hidden=!(on()&&t?.mine&&!t.mix&&t.key)}
   function menu(t){
     const row=(text,act,cls='')=>button('careRow '+cls,text,act);
-    page(t.name,[api.tree&&row(T('cr_editTree'),()=>api.tree(t)),...(typeof TreeWide==='object'&&TreeWide.on()?[!$('treeBook').hidden&&row(T('sb_book'),()=>{shut();$('treeBook').click()}),!$('treeOwn').hidden&&row(T('playOwnMoment'),()=>{shut();$('treeOwn').click()})]:[]),typeof Tidy==='object'&&row(T('td_title'),()=>{shut();void Tidy.open(t.key)}),api.trash&&row(T('cr_trash'),()=>api.trash(()=>menu(t))),row(T('cr_delTree'),()=>ask(t),'bad')])
+    page(t.name,[typeof TreeWide==='object'&&TreeWide.phone()&&!!$('treeDays').textContent&&el('p','careDays',$('treeDays').textContent),api.tree&&row(T('cr_editTree'),()=>api.tree(t)),...(typeof TreeWide==='object'&&TreeWide.phone()?[!$('treeOpen').hidden&&row($('treeOpen').textContent,()=>{d.addEventListener('close',()=>$('treeOpen').click(),{once:true});shut()}),!$('treeBook').hidden&&row(T('sb_book'),()=>{shut();$('treeBook').click()})]:typeof TreeWide==='object'&&TreeWide.on()?[!$('treeBook').hidden&&row(T('sb_book'),()=>{shut();$('treeBook').click()}),!$('treeOwn').hidden&&row(T('playOwnMoment'),()=>{shut();$('treeOwn').click()})]:[]),typeof Tidy==='object'&&row(T('td_title'),()=>{shut();void Tidy.open(t.key)}),api.trash&&row(T('cr_trash'),()=>api.trash(()=>menu(t))),row(T('cr_delTree'),()=>ask(t),'bad')])
   }
   async function ask(t){
     const back=()=>menu(t);page(T('cr_delTree'),[wait()],{back});

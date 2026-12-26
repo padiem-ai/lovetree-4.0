@@ -1,4 +1,4 @@
-import {mount,swap,wide,phoneSmall} from './common.js';
+import {mount,swap,wide,phoneSize,phoneSmall} from './common.js';
 import {esc,icon} from '/v5/limone/views/kit.js';
 // #3063 M4b: 5.1 기억보드. /v5/limone/views/board.js 를 뼈대로 쓰고 디자인 v6.24 의 도구(바탕 9색 · 줄 종이/민무늬/모눈 · 실 색과 굵기 · 감정 거르기 · 되돌리기 · 번호로 차례 바꾸기)를 덩어리로 얹었다.
 // 움직임의 원본: 58_리빙메모리_핀보드 (bindCardV11 · pathDLive · startConnect · animateNewThread)
@@ -60,7 +60,7 @@ export function draw(host,tree,o){
    let best=0,cols=1;
    for(let c=1;c<=n;c++){const slot=room/Math.ceil(n/c),w=Math.max(12,Math.min(W/c*.84,(slot-Math.max(slip,num(slot)))*1.4));if(w>best){best=w;cols=c}}
    const lines=Math.ceil(n/cols),size=Math.min(best,W*.3),slotH=room/lines,cardH=size/1.4,extra=Math.max(0,slotH-Math.max(slip,num(slotH))-cardH);
-   board.style.setProperty('--w',size+'px');
+   board.style.setProperty('--w',size+'px');board.style.setProperty('--pinUp',phoneSize(H)&&size>=60?'8px':'16px');      // 휴대폰: 도구가 두 줄이라 줄 사이가 좁다. 핀의 누름 칸이 윗줄 번호를 덮지 않게 조금 내린다
    cards.forEach((el,i)=>{
     const line=Math.floor(i/cols),many=line===lines-1?n-line*cols:cols,s=save.spots[el.dataset.key];
     el.style.setProperty('--r',(i*37%9-4)*.8+'deg');
