@@ -232,6 +232,35 @@ const fresh = (p) => p.evaluate(() => { for (const k of Object.keys(localStorage
 const shapes = ['blossom', 'starry', 'love', 'bloom', 'vine', 'list', 'mind', 'index', 'cells', 'board', 'calendar', 'lp', 'book', 'shelf', 'statue', 'wall', 'path'];
 const palUp = (p) => p.waitForFunction(() => !!globalThis.Pal51?.layer?.isConnected && !Pal51.layer.hidden && getComputedStyle(Pal51.layer.querySelector('.palMe')).opacity === '1', null, { timeout: 15000 });
 
+test('#3213 15-4 넓은 화면에서 내 트리의 메모 입력 칸을 한 번 가리킨다', { skip: REQUIRE ? false : skip, timeout: 90000 }, async (t) => {
+  const server = await start();
+  const browser = await launchBrowser();
+  t.after(async () => {
+    await browser.close();
+    await server.close();
+  });
+  const dev = await device(browser, server.origin, { width: 1366 });
+  const { p } = dev;
+  const key = await mine(p, '내 바다', [['파도 하나', '저녁 바다'], ['파도 둘', '아침 바다']]);
+  await fresh(p);
+  await p.evaluate(() => {
+    for (const k of ['tip.feel', 'tip.order', 'tip.ball', 'how.shape']) localStorage.setItem('lt72.' + k, '1');
+  });
+  await up(dev, '/v51/tree?t=' + key);
+  const input = p.locator('#letter .ltWrite input');
+  await input.waitFor({ state: 'visible' });
+  const word = p.locator('.hwTip.on .hwSay');
+  assert.ok(await word.waitFor({ state: 'visible', timeout: 15000 }).then(() => true, () => false), '메모 안내가 보여야 한다');
+  assert.equal(await word.innerText(), '메모');
+  const a = await input.boundingBox();
+  const b = await word.boundingBox();
+  assert.ok(Math.abs((a.x + a.width / 2) - (b.x + b.width / 2)) < 1, '입력 칸의 가운데를 가리킨다');
+  await input.click();
+  await word.waitFor({ state: 'hidden' });
+  assert.equal(await input.evaluate((e) => e === document.activeElement), true);
+  assert.equal(await p.evaluate(() => localStorage.getItem('lt72.how.memo')), '1');
+});
+
 test('#3215 처음 한 번의 말풍선과 손가락: 트리를 열 때마다 하나씩, 초점을 빼앗지 않고 다시 나오지 않는다 · 화면 안내는 내 메뉴와 AI 창에서 열고 Esc 로 연 자리에 돌아온다', { skip: REQUIRE ? false : skip, timeout: 90000 }, async (t) => {
   const server = await start(), browser = await launchBrowser();
   t.after(async () => { await browser.close(); await server.close(); });

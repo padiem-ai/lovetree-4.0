@@ -78,7 +78,26 @@ function free(x, y, s, players, h = 0) {
 const FULL = '#composer:not([hidden]),#planting:not([hidden]),#mapAll:not([hidden]),#treePage.bigStage,#treePage.lpFull,#see.fs';
 const full = () => !!globalThis.Arcade?.on || root.classList.contains('popOn') || [...document.querySelectorAll(FULL)].some(shown);      // 안내 친구가 나오지 않는 때
 const busy = () => !root.classList.contains('up') || Ask51.on || !!document.querySelector('dialog[open]') || shown($('reel')) || shown($('loadFail'));
-// 자리는 디자인 v7.12 의 limo.js 그대로: 늘 오른쪽 아래이고, 끌어 옮겼으면 그 자리다. 스스로 비키지 않는다. 재생기와 겹치는 화면에서만 숨는다.
+// #3288: 휴대폰 그림책의 책등 위로만 비킨다. 한 면씩 넘길 때는 책등과 › 사이가 친구보다 좁을 수 있다.
+function liftBook() {
+  // 끌었거나 쉬는 자리는 top으로 정하며, 그 자리는 건드리지 않는다.
+  if (ball.style.top) return;
+  if (ball.style.bottom) ball.style.bottom = '';
+  if (innerWidth > 760 || !root.matches('html[data-pb-open]')) return;
+  const shape = $('treeShape'), book = shape?.lime?.el, row = book?.querySelector('.pbSpines');
+  if (!shown(row) || !ball.offsetWidth) return;
+  const left = ball.offsetLeft, right = left + ball.offsetWidth, h = ball.offsetHeight;
+  // 통통 뛰는 동안에도 같은 자리에서 재고, 위로 뛰는 높이와 기울어지는 너비를 남긴다.
+  const gap = 8, hop = 12, tilt = 4, base = ball.offsetTop + h;
+  let bottom = Math.min(base, row.getBoundingClientRect().top - gap);
+  const avoid = [...book.querySelectorAll('.pbSide, .pbTurn, .pbGo'), shape.querySelector('.palMe')];
+  const boxes = avoid.filter(shown).map((e) => e.getBoundingClientRect()).sort((a, b) => b.top - a.top);
+  for (const r of boxes) {
+    if (r.right <= left - tilt || r.left >= right + tilt) continue;
+    if (r.top < bottom + gap && r.bottom > bottom - h - hop) bottom = r.top - gap;
+  }
+  if (bottom < base) ball.style.bottom = innerHeight - bottom + 'px';
+}
 const over = () => { const r = ball.getBoundingClientRect(); return r.width > 0 && films().some((f) => cross(r, f, 8)); };
 function seat() {
   if (resting()) {
@@ -88,6 +107,7 @@ function seat() {
   ball.classList.remove('rest'); ball.style.cssText = '';
   const p = readJson('limoSpot', null), ok = !!p && typeof p === 'object'; ball.classList.toggle('left', ok && !!p.left);
   if (ok) { const b = ball.offsetHeight || 70, low = innerWidth < 761 ? 74 : 16; ball.style.cssText = 'top:' + Math.max(70, Math.min(innerHeight - b - low, (Number(p.y) || 0) * innerHeight)) + 'px;bottom:auto;' + (p.left ? 'left:12px;right:auto' : 'right:12px;left:auto'); }
+  else liftBook();
   return !over();
 }
 function seatRest() {
@@ -113,7 +133,11 @@ function settle() {
 // 화면이 바뀌면 다시 본다. 재생기가 친구 밑으로 들어오면 그 순간에 먼저 숨는다.
 let peek = 0, more1 = false;
 function clear() {
-  if (!resting()) { if (busy() || over()) ball.hidden = true; return; }
+  if (!resting()) {
+    liftBook();
+    if (busy() || over()) ball.hidden = true;
+    return;
+  }
   const r = ball.getBoundingClientRect(); host.classList.add('probe');
   try { if (busy() || !free(r.left, r.top, r.width, films(), r.height)) ball.hidden = true; } finally { host.classList.remove('probe'); }
 }
@@ -122,6 +146,7 @@ const soon = (ms = 120) => { if (!timer) timer = setTimeout(settle, Math.max(ms,
 const ours = (n) => host.contains(n) || askBox.contains(n);
 new MutationObserver((list) => { if (list.some((m) => !ours(m.target))) { glance(); soon(); } }).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'hidden', 'open'] });
 new MutationObserver(() => soon()).observe(root, { attributes: true, attributeFilter: ['class'] });
+new MutationObserver(() => { if (innerWidth <= 760) settle(); }).observe(root, { attributeFilter: ['data-pb-open'] });
 addEventListener('resize', () => { glance(); soon(0); }); addEventListener('popstate', () => soon(0)); document.addEventListener('click', () => soon(250), true); document.addEventListener('load', () => soon(), true);
 document.addEventListener('scroll', () => {
   glance();      // 굴러온 재생기 위에 얹히지 않는다
