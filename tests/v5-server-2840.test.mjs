@@ -2144,7 +2144,7 @@ test('#3213 80-3 세계 첫눈 반한 초: 표에서 묶어 세고(모든 줄을
   const calls = [], pg = createV5TapsRepo({ query: async (sql, params) => { calls.push({ sql, params }); return { rows: [{ n: 3, top: 20, most: 2, lands: [['BR', 2, 1], ['FR', 1, 1]] }] }; } });
   assert.deepEqual(await pg.summary({ productId: 'lovetree', video }), { missing: false, n: 3, top: 20, most: 2, lands: [['BR', 2, 1], ['FR', 1, 1]] });
   assert.equal(calls.length, 1, '한 번만 묻는다');
-  assert.match(calls[0].sql, /GROUP BY s/); assert.match(calls[0].sql, /GROUP BY land/); assert.doesNotMatch(calls[0].sql, /SELECT land, sec FROM/);
+  assert.match(calls[0].sql, /GROUP BY s/); assert.match(calls[0].sql, /GROUP BY land/); assert.match(calls[0].sql, /floor\(sec \+ 0\.5\)/); assert.doesNotMatch(calls[0].sql, /SELECT land, sec FROM/);
   assert.deepEqual(calls[0].params, ['lovetree', video]);
   const missing = createV5TapsRepo({ query: async () => { const e = new Error('relation "lovetree_v5_taps" does not exist'); e.code = '42P01'; throw e; } });
   assert.deepEqual(await missing.summary({ productId: 'lovetree', video }), { missing: true, n: 0, top: null, most: 0, lands: [] });

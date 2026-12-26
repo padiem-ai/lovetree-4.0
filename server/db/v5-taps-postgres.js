@@ -22,12 +22,12 @@ export function createV5TapsRepo(pool) {
         throw error;
       }
     },
-    // 한 영상의 초를 표에서 묶어 센다(모든 줄을 읽어 오지 않는다). 가장 많은 초는 동점이면 작은 초, 나라별 가까운 수는 사람이 둘 이상일 때만 센다.
+    // 한 영상의 초를 표에서 묶어 센다(모든 줄을 읽어 오지 않는다). 반올림은 화면층(Math.round)과 같게 floor(sec+0.5). 가장 많은 초는 동점이면 작은 초, 나라별 가까운 수는 사람이 둘 이상일 때만 센다.
     async summary({ productId, video }) {
       try {
         const { rows } = await pool.query(
           `WITH taps AS (
-             SELECT land, round(sec)::int AS s FROM ${V5_TAPS_TABLE} WHERE product_id = $1 AND video_id = $2
+             SELECT land, floor(sec + 0.5)::int AS s FROM ${V5_TAPS_TABLE} WHERE product_id = $1 AND video_id = $2
            ), totals AS (
              SELECT count(*)::int AS n FROM taps
            ), secs AS (
@@ -42,7 +42,7 @@ export function createV5TapsRepo(pool) {
            SELECT (SELECT n FROM totals) AS n,
              (SELECT s FROM top) AS top,
              COALESCE((SELECT c FROM top), 0) AS most,
-             COALESCE((SELECT json_agg(json_build_array(land, n, near)) FROM lands), '[]'::json) AS lands`,
+             COALESCE((SELECT json_agg(json_build_array(land, n, near) ORDER BY land) FROM lands), '[]'::json) AS lands`,
           [productId, video]
         );
         const row = rows[0] || {};
