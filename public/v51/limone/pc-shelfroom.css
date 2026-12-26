@@ -38,14 +38,13 @@
 .lb .sh-stage.sh-stage .hot-zone{position:absolute;z-index:7;top:40px;bottom:60px;width:15%;border:0;background:transparent;opacity:.4;transition:opacity 200ms ease;cursor:pointer}
 .lb .sh-stage.sh-stage .hot-zone[hidden]{display:none}
 .lb .sh-stage.sh-stage .hot-zone:hover{opacity:.8}
-.lb .sh-stage.sh-stage .hot-zone::after{content:"";position:absolute;top:50%;width:42px;height:42px;border:1px solid rgba(255,255,255,.22);border-radius:50%;background:rgba(0,0,0,.16);transform:translateY(-50%)}
-.lb .sh-stage.sh-stage .hot-zone::before{content:"";position:absolute;top:50%;z-index:2;width:9px;height:9px;border-top:2px solid rgba(255,255,255,.75);border-right:2px solid rgba(255,255,255,.75)}
+.lb .sh-stage.sh-stage .hot-zone::after{content:"";position:absolute;top:50%;width:42px;height:42px;border:1px solid rgba(255,255,255,.22);border-radius:50%;background-color:rgba(0,0,0,.16);transform:translateY(-50%)}
+/* 보이는 화살표는 디자인 그대로(앞 책 칸 15%, 42px 원). 누름 칸만 44px 이상으로 넓힌다 — 좁은 칸에서도 눌릴 수 있게 폭을 보이지 않게 늘린다. */
+.lb .sh-stage.sh-stage .hot-zone::before{content:"";position:absolute;top:0;bottom:0;left:50%;width:calc(44px / var(--sh,1));transform:translateX(-50%)}
 .lb .sh-stage.sh-stage .hot-left{left:0}
-.lb .sh-stage.sh-stage .hot-left::after{left:28px}
-.lb .sh-stage.sh-stage .hot-left::before{left:47px;transform:translateY(-50%) rotate(-135deg)}
+.lb .sh-stage.sh-stage .hot-left::after{left:28px;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 9 9'><path d='M6 1L3 4.5L6 8' fill='none' stroke='white' stroke-opacity='.75' stroke-width='2'/></svg>");background-repeat:no-repeat;background-position:center;background-size:9px 9px}
 .lb .sh-stage.sh-stage .hot-right{right:0}
-.lb .sh-stage.sh-stage .hot-right::after{right:28px}
-.lb .sh-stage.sh-stage .hot-right::before{right:47px;transform:translateY(-50%) rotate(45deg)}
+.lb .sh-stage.sh-stage .hot-right::after{right:28px;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 9 9'><path d='M3 1L6 4.5L3 8' fill='none' stroke='white' stroke-opacity='.75' stroke-width='2'/></svg>");background-repeat:no-repeat;background-position:center;background-size:9px 9px}
 .lb .sh-stage.sh-stage.focus-mode .hot-zone{pointer-events:none;opacity:0}
 @media (prefers-reduced-motion:reduce){.lb .sh-stage.sh-stage .book-slot,.lb .sh-stage.sh-stage .shelf-world,.lb .sh-stage.sh-stage .book-model,.lb .sh-stage.sh-stage .ground-shadow{transition-duration:1ms!important}.lb :is(.sh-stage.sh-stage,.svCover) .cover-gloss,.lb .sh-stage.sh-stage .ambient-orb{display:none}}
 @media (max-width:760px),(pointer:coarse){.lb .sh-stage.sh-stage .ambient-orb{filter:blur(9px);opacity:.08}.lb .sh-stage.sh-stage .book-slot,.lb .sh-stage.sh-stage .book-model,.lb .sh-stage.sh-stage .front-cover-hinge{will-change:auto}.lb .sh-stage.sh-stage .ground-shadow{filter:blur(3px)}}

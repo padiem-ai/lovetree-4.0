@@ -1288,7 +1288,7 @@ async function http(path,{method='GET',body,retry=true,headers={},silent=false,k
     out.push({id:String(line.id),kind:line.kind,at:Date.parse(line.lastAt),read:true,nth,line:String(line.lastBody)});
     continue;
    }
-   const kind={heart:'like',favorite:'take',comment:'comment',reply:'reply',...(q.v51?{follow:'follow'}:{})}[line?.kind];      // #3213 팔로우 소식은 5.1 만 받는다
+   const kind={heart:'like',favorite:'take',comment:'comment',reply:'reply',...(q.v51?{follow:'follow',channel:'channel'}:{})}[line?.kind];      // #3213 팔로우 소식은 5.1 만 받는다
    if(!kind)continue;
    const who=Array.isArray(line.actorHandles)&&line.actorHandles[0]?String(line.actorHandles[0]):T('someoneAlt');
    const at=Date.parse(line.lastAt)||Date.now();
@@ -1375,6 +1375,7 @@ async function http(path,{method='GET',body,retry=true,headers={},silent=false,k
    if(method==='savePlay')return await savePlay(p);
    if(method==='plays')return await plays(p);
    if(method==='news')return await news(p);
+   if(method==='channels'){const w=['url','off','seen','alert'].some(k=>k in p&&p[k]!==''&&p[k]!=null);return http('/api/v5/channels',w?{method:'POST',body:p}:{})}
    if(method==='newsUnread')return await newsUnread(p);
    if(method==='take')return await take(p);
   if(method==='lovees')return await loveesList();

@@ -1,0 +1,10 @@
+[Unit]
+Description=LoveTree daily channel alert read (05:10 KST)
+
+[Timer]
+OnCalendar=*-*-* 05:10:00 Asia/Seoul
+Persistent=true
+Unit=lovetree-channel-daily.service
+
+[Install]
+WantedBy=timers.target

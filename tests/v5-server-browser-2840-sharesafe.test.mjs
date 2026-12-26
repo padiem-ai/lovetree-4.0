@@ -6,6 +6,7 @@ import { startV5Server, SITE, REQUIRE, page, device, saveTree, VIDEO } from './h
 import { skip, launchBrowser } from './helpers/v5-server-2840-browser.mjs';
 
 import { installStubs, serverState, waitState, cutShare, openShare } from './helpers/v5-server-2840-share.mjs';
+import { tapOpen } from './helpers/v5-server-2840-tree.mjs';
 
 test('#3213 5 공개 끄기: 응답만 잃으면 다시 읽고 공유 주소도 모두 닫는다', { skip: REQUIRE ? false : skip, timeout: 60000 }, async (t) => {
   const server = await startV5Server({ root: SITE });
@@ -32,7 +33,7 @@ test('#3213 5 공개 끄기: 응답만 잃으면 다시 읽고 공유 주소도 
     assert.equal((await route.fetch()).status(), 200);
     return route.abort();
   });
-  await p.locator('#treeOpen').click();
+  await tapOpen(p);
   await p.waitForFunction(() => document.getElementById('treeOpen').textContent === '나만 보기' && document.getElementById('treeOpen').getAttribute('aria-pressed') === 'false', null, { timeout: 20000 });
   assert.deepEqual(writes, [['visibility', { visibility: 'private', closeLinks: true }]]);
   assert.equal(reread, true);
@@ -381,7 +382,7 @@ const ranges = { private: '나만 보기', link: '링크로만 공유', public: 
 const hint = '주소를 아는 사람은 누구나 볼 수 있어요';
 const directions = ['link', 'public', 'link', 'private', 'public', 'private'];
 async function chooseRange(p, to) {
-  await p.locator('#treeOpen').click();
+  await tapOpen(p);
   const option = p.locator('#treeRanges [data-range="' + to + '"]');
   assert.equal(await option.innerText(), ranges[to]);
   assert.ok(await option.evaluate((b) => {
@@ -546,11 +547,12 @@ test('#3213 공개 범위 여섯 방향: 실패하면 원래 상태, 성공하�
   };
   for (const [width, height] of sizes) {
     await p.setViewportSize({ width, height });
-    await p.locator('#treeOpen').press('Enter');
+    const phone = !await p.locator('#treeOpen').isVisible();      // 휴대폰은 트리 메뉴 ⋯ 안에서 고른다
+    if (phone) { await p.locator('#treeCare').press('Enter'); await p.locator('#care').getByRole('button', { name: ranges.private, exact: true }).press('Enter'); await p.waitForFunction(() => document.activeElement?.dataset.range === 'private'); } else await p.locator('#treeOpen').press('Enter');
     await p.keyboard.press('ArrowDown');
     assert.equal(await p.evaluate(() => document.activeElement.dataset.range), 'link');
     await p.keyboard.press('Escape');
-    assert.equal(await p.evaluate(() => document.activeElement.id), 'treeOpen');
+    assert.equal(await p.evaluate(() => document.activeElement.id), phone ? 'treeCare' : 'treeOpen');
     await checkRange(p, key, 'private');
     for (const to of directions) {
       clock += 60_001;
@@ -565,7 +567,7 @@ test('#3213 공개 범위 여섯 방향: 실패하면 원래 상태, 성공하�
     await chooseRange(p, 'public');
     await verify('public');
     from = 'public';
-    await p.locator('#treeOpen').click();
+    await tapOpen(p);
     await p.locator('#treeRanges [data-range=private]').click();
     await p.locator('#askNo').click();
     await verify('public');
@@ -611,7 +613,7 @@ test('#3213 5.1 이전 요청에서 만든 링크도 표시하고, 나만 보기
   const badge = p.locator('#plots .plot[data-key="' + key + '"] .spVis');
   assert.equal(await badge.innerText(), ranges.link);
   await dev.go(path);
-  await p.locator('#treeOpen').waitFor();
+  await p.waitForFunction(() => !document.getElementById('treeOpen').hidden && !!document.getElementById('treeOpen').textContent);
   assert.equal(await p.locator('#treeOpen').innerText(), ranges.link);
   await installStubs(p);
   await openShare(p);
@@ -633,7 +635,7 @@ test('#3213 5.1 이전 요청에서 만든 링크도 표시하고, 나만 보기
   // 공개이지만 활성 주소가 없는 경우에는 묻지 않는다.
   assert.equal((await p.request.put(url, { data: { visibility: 'public' } })).status(), 200);
   await dev.go(path);
-  await p.locator('#treeOpen').click();
+  await tapOpen(p);
   await p.locator('#treeRanges [data-range=private]').click();
   await checkRange(p, key, 'private');
   assert.deepEqual(dev.errors, []);

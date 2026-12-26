@@ -41,14 +41,21 @@
 }
 /* 폭 768 언저리의 달력: 트리 칸을 디자인보다 넓혀 둔 곳(treewide.css)이라 종이도 커져서, 메모가 없는 순간에는 종이의 위가 칸 밖으로 잘린다. 종이와 단추가 다 들어가는 높이를 둔다 */
 @media(min-width:761px) and (min-height:551px) and (max-width:900px){#treePage:not(.held,.bigStage,.scened) #treeShape[data-shape=calendar]{min-height:376px}}
-/* ---------- 휴대폰의 작은 판: 높이와 칸의 여백은 디자인(tree.css · feel.css · calm.css) 그대로다 ---------- */
+/* 휴대폰의 트리 화면(#3213). 전체 보기와 큰 지도는 limone/phone51.css */
 @media(max-width:760px){
- html:not([data-look=clean]) #treePage:not(.bigStage):not(.held):not(.scened):not(.wide) :is(#treeShape,#sidePanel){height:clamp(310px,calc(100dvh - 486px),460px)}
- html:not([data-look=clean]) #treePage:not(.bigStage):not(.held):not(.scened):not(.wide) #treeShape[data-shape=book],html:not([data-look=clean]) #treePage.upright:not(.bigStage):not(.held):not(.scened):not(.wide) #treeShape[data-shape=index]{height:440px}
- html:not([data-look=clean]) #treePage:not(.bigStage):not(.held):not(.scened):not(.wide) #treeShape[data-shape=path]{height:460px;min-height:0}
- html:not([data-look=clean]) #treePage:not(.bigStage):not(.held):not(.scened):not(.wide) #seeTree{padding:14px}
- /* 벚꽃 나무 · 별밤: 작은 판에는 이름과 번호가 없고, 칸은 디자인의 크기로 보이며 보이지 않는 누름 칸만 44px 다. */
- #treePage:not(.bigStage) #treeShape .sc-bud:after,#treePage:not(.bigStage) #treeShape .sc-cap{display:none}
- #treePage:not(.bigStage) #treeShape .sc-bud{min-width:0;min-height:0;overflow:visible}#treePage:not(.bigStage) #treeShape .sc-bud img{border-radius:inherit}
- #treePage:not(.bigStage) #treeShape .sc-bud:before{content:"";position:absolute;z-index:-1;inset:min(0px,calc((44px - 100%) / -2)) min(0px,calc((44px - 100%) / -2))}
+ /* 머리 한 줄 */
+ #treeRole{flex:none;display:inline-flex;align-items:center;height:28px;padding:0 9px;border-radius:14px;font-size:13.5px;font-weight:780;letter-spacing:-.04em;white-space:nowrap;background:color-mix(in srgb,var(--brand,#ffe04d) 46%,transparent)}
+ #treePage.held:not(.theirs) #treeTop>#treeSend,#treePage.held #treeSend,#treeRole:is(.look,[hidden]),#treePage:is(.bigStage,.scened,.ended) #treeRole{display:none}
+ #treePage:not(.scened,.ended,.bigStage) #treeTop:has(>#treeRole.mine:not([hidden])):not(:has(>:is(#treeAgain,#treeDare,#treePlant):not([hidden]))){height:48px;min-height:48px;padding:0;flex-wrap:nowrap;gap:6px;
+  &>.grow{display:block;flex:1 0 0;height:0;margin:0;order:0}
+  &>#treeName{flex:0 1 auto;min-width:0;max-width:none}
+  &>:is(#treeDays,#treeOpen,#treeBook):not(#treeName){display:none}
+  &>:is(#treeBack,#nameGo):not([hidden]){position:relative;flex:none;width:40px;height:40px;min-width:0;min-height:0}&>:is(#treeBack,#nameGo)::after{content:"";position:absolute;inset:-2px}
+  &>#treeSend:not([hidden]){position:relative;flex:none;height:36px;min-width:0;min-height:0;padding:0 10px;font-size:13.5px}&>#treeSend::after{content:"";position:absolute;inset:-5px -1px}
+ }
+ #seeMore>#treeCare{flex:none;width:44px;height:44px}
+ #see>#treeMine{position:relative;display:block;width:calc(100% - 32px);height:38px;min-height:0;margin:10px 16px 3px;padding:0 14px;border-radius:19px;border-color:transparent;box-shadow:none;background:var(--brand,#ffe04d);color:#1c1a10;font-size:14.5px}#see>#treeMine[hidden]{display:none}#see>#treeMine::after{content:"";position:absolute;inset:-4px -1px}
+ /* 원본 보기는 단추 줄의 끝, 넘기기는 이름 옆 */
+ #treePage:not(.big,.held,.scened) #seeFoot{align-items:center;margin-top:14px}#treePage:not(.big,.held,.scened) #seeFoot #seeWords{order:0;flex:1 1 150px;min-width:0;padding-right:0}#treePage:not(.big,.held,.scened) #seeWords h2{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;line-height:1.25;overflow-wrap:anywhere}#treePage:not(.big,.held,.scened) #seeTurn{order:1;margin-left:auto}#treePage:not(.big,.held,.scened) #orderRow{order:2;flex:1 0 100%}#treePage:not(.big,.held,.scened) #seeActs{order:3;flex:1 0 100%;flex-wrap:wrap;align-items:center;justify-content:flex-start;margin:0}#treePage #seeActs>*{flex:none}
+ #treePage #seeActs #seeOut:not([hidden]){order:9;position:relative;inset:auto;height:34px;min-width:0;min-height:0;padding:0 13px;border-radius:17px;font-size:13px}#treePage #seeActs #seeOut::after{content:"";position:absolute;inset:-6px -1px}
 }

@@ -79,7 +79,7 @@
 #treePage.held #see{justify-content:flex-start!important}
 body>#shapeMenu{position:fixed!important;z-index:9800!important;overflow:auto;overscroll-behavior:contain}
 .bpWords:has(.bpPlay){display:flex;align-items:center;gap:10px}
-.bpWords .bpPlay{flex:none;width:36px;height:36px;border-radius:50%;background:#fff;color:#111;font-size:15px}
+.bpWords .bpPlay{flex:none;width:44px;height:44px;border-radius:50%;background:#fff;color:#111;font-size:15px}
 .bpWords .bpPlay~b{flex:1;min-width:0}
 #treePage.held #see{display:none!important}
 #treePage.held #seeTree{flex:1 1 auto!important;width:auto!important;max-width:none!important;grid-column:1/-1!important}
@@ -91,10 +91,13 @@ body>#shapeMenu{position:fixed!important;z-index:9800!important;overflow:auto;ov
 @media(max-width:760px){#treePage.bigStage:is(.wTalk,.wMemo) #see{left:8px!important;width:calc(100vw - 16px)!important;bottom:calc(76px + env(safe-area-inset-bottom,0px))!important}#treePage.bigStage #sidePanel{left:8px!important;width:calc(100vw - 16px)!important}}
 /* 44px: v6.17 은 작은 창 ✕(40px) · ⏯(36px) 이었다 */
 .bpX{width:44px;height:44px}
-.bpWords .bpPlay{width:44px;height:44px}
+/* 51-5: 가운데 창의 아래줄(보이는 재생 단추 36 · 아래줄 58)은 넓은 화면(761px 이상)만. 휴대폰은 44px 그대로다. */
+@media(min-width:761px) and (min-height:551px){.bpWords .bpPlay{width:36px;height:36px}.bpWords{min-height:58px}.bpWords:has(.volBar){padding-top:6px;padding-bottom:8px}}
 .bpWords:has(.bpPlay){gap:8px}
 /* 둥근 단추도 네모 전체가 누름 칸이다(귀퉁이를 눌러도 뒤 판이 아니라 이 단추가 눌린다 — 누름 칸 주인 확인 도우미 기준) */
 .bpX::after,.bpGo::after,.bpWords .bpPlay::after,.wideBar .round::after{content:"";position:absolute;inset:0}
+/* 넓은 화면의 보이는 36px 재생 단추는 누름 칸만 44px 로 넓힌다(::after 가 다시 덮지 않게 뒤에 둔다) */
+@media(min-width:761px) and (min-height:551px){.bpWords .bpPlay::after{inset:-5px}}
 .bpWords .bpPlay,.wideBar .round{position:relative}
 /* 폰: 머리줄(뒤로 · 이름)이 44px 라 위 여백을 48px 로 두어 [순간 n / m] 단추가 머리줄 밑에 걸치지 않게 한다 */
 @media(max-width:760px){#treePage.bigStage #seeTop{padding-top:48px}}

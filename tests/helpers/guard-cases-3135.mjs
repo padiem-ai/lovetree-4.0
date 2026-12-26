@@ -284,7 +284,7 @@ export const reports = [
   reported('/api/v5/story-books/{번호}/reports', async (w, s) => `/api/v5/story-books/${await bookBy(w, s)}/reports`, 'cannot_report_own_story', 404, 'share_unviewable'),
   reported('/api/community/shares/{공유}/report', async w => `/api/community/shares/${(await shared(w)).shareId}/report`, 'cannot_report_own_tree'),
   reported('/api/community/shares/{공유}/moments/{순간}/report', async w => { const t = await shared(w); return `/api/community/shares/${t.shareId}/moments/${t.momentIds[1]}/report`; }, 'cannot_report_own_moment'),
-  reported('/api/community/shares/{공유}/moments/{순간}/comments/{댓글}/report', async w => { const t = await shared(w), { base, commentId } = await commentOn(w, { shareId: t.shareId, momentId: t.momentIds[1] }); return `${base}/${commentId}/report`; }, ''),
+  reported('/api/community/shares/{공유}/moments/{순간}/comments/{댓글}/report', async w => { const t = await shared(w), { base, commentId } = await commentOn(w, { shareId: t.shareId, momentId: t.momentIds[1] }); return `${base}/${commentId}/report`; }, 'cannot_report_own_comment'),
   reported('/api/community/shares/{공유}/comments/{댓글}/report', async w => { const { base, commentId } = await commentOn(w, await shared(w)); return `${base}/${commentId}/report`; }, 'cannot_report_own_comment', 404, 'comment_not_found'),
   { route: 'GET /api/community/admin/reports', who: NEVER, other: no(403, 'admin_forbidden'), expect: { S: no(403, 'admin_forbidden') }, allow: '관리자', sees: '시험 신고',
     make: async w => { await reportOne(w); return { path: '/api/community/admin/reports', secrets: ['시험 신고'] }; } },

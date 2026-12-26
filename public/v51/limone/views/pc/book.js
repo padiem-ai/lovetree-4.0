@@ -19,7 +19,7 @@ const memoLines=text=>String(text||'').split('\n').map(s=>s.trim()).filter(Boole
 export function draw(host,tree,o){
  memoMember();
  {const next=o.nextOf,n=tree.items.length;o={...o,nextOf:(i,d)=>next?.(i,d)??(i+d+n)%n}}const own=!!o.onAnniversary;      // own: 메모는 주인만 고친다
- host.leave=()=>{host.bookSign='';host.nook=null;host.bookTies?.drop();host.bookTies=null;const room=host.getRootNode().host?.parentNode;if(room)room.dataset.lp=''};
+ host.leave=()=>{if(host.bookPad)return;host.bookSign='';host.nook=null;host.bookTies?.drop();host.bookTies=null;const room=host.getRootNode().host?.parentNode;if(room)room.dataset.lp=''};
  const sample=!!host.closest('#samples'),closed=!tree.opened&&!sample&&o.mode!=='full',classic=!!o.classic;      // classic: 홈 "한 그루, 여러 모습." 칸(95-12) — 3판의 노랑 표지와 색 책등
  // 같은 책이면 다시 짓지 않는다. 다른 순간으로 갔으면 그 쪽으로 한 장 넘긴다.
  const sign=JSON.stringify([tree.key,tree.title,o.mode,o.from,!!o.onLook,classic,tree.items.map(m=>[m.momentKey,m.id,m.note,m.memo,m.label])]);
@@ -55,6 +55,10 @@ export function draw(host,tree,o){
  // 볼 수 없는 영상의 쪽에서는 자리만 숨긴다(자리는 남긴다): 다음 순간으로 넘어가 이어 틀 때 숨은 왼쪽 칸이 아니라 여기서 튼다.
  function sit(v){if(o.mode!=='full'||sample)return;const show=v&&!items[at]?.out;seat.hidden=!show;host.nook=v?slot:null;if(show)place();else large(false)}
  const leaveSeat=()=>{if(host.nook&&!seat.hidden){live=TreePage.playing;TreePage.rest();seat.hidden=true}};
+ // 57-2: 큰 메모장이 이 자리를 덮는 동안에는 멈춰 두고, 닫으면 덮기 전의 순간과 위치에서 사진 자리로 돌아와 이어 튼다.
+ const padCover=()=>{if(host.bookPad)return;host.bookPad=true;host.padWas=TreePage.playing;host.padAt=TreePage.time;host.padKey=TreePage.now?.momentKey||items[at]?.momentKey;if(host.padWas)TreePage.rest();seat.hidden=true;large(false)};
+ const padRestore=()=>{if(!host.bookPad)return;host.bookPad=false;const was=host.padWas;host.padWas=false;const key=TreePage.now?.momentKey||items[at]?.momentKey,c=items.find(x=>x.momentKey===key)||items[at];if(!c||c.out||!seat.isConnected)return;seat.hidden=false;host.nook=slot;live=was;place();if(was)TreePage.playAt(key,key===host.padKey?host.padAt:null)};
+ host.padCover=padCover;host.padRestore=padRestore;if(host.padWas===undefined)host.padWas=false;
  const start=i=>{if(o.mode==='full')sit(!items[i]?.out);o.onPick(i)};      // 볼 수 없는 영상을 눌렀으면 전처럼 자리를 두지 않는다(가운데 창이 알려 준다)
  if(o.mode==='full'&&!sample)host.querySelectorAll('.bkPhoto .node').forEach(b=>b.onclick=null);
  // 소리 단추: 소리 크기가 0 이거나 소리 없이 도는 중(저절로 시작한 재생)이면 [소리 켜기]
@@ -66,13 +70,13 @@ export function draw(host,tree,o){
  //   책장이 넘어가는 동안 새 순간이 틀어지면 멈춰 두었다가 책장이 놓인 뒤 자리를 보이고 이어 튼다(live). 볼 수 없는 영상이면 자리만 숨기고, 틀지 않고 넘겼으면 자리를 거둔다.
  const on=()=>!!document.getElementById('treeShape')?.classList.contains('playing');
  const settle=()=>queueMicrotask(()=>{
-  if(!host.nook||!vol.isConnected)return;const here=on()&&!!slot.firstElementChild;      // here: 재생기가 이 자리에서 켜져 있다(가운데 창으로 옮겨 가 도는 것이 아니다)
+  if(host.bookPad||!host.nook||!vol.isConnected)return;const here=on()&&!!slot.firstElementChild;      // here: 재생기가 이 자리에서 켜져 있다(가운데 창으로 옮겨 가 도는 것이 아니다)
   if(!sheet.hidden){if(here&&seat.hidden){live=true;TreePage.rest()}return}
   if(here){if(seat.hidden&&!items[at]?.out){seat.hidden=false;place()}}else if(on()||items[at]?.out||TreePage.now?.out)seat.hidden=true;else if(!live)sit(false)
  });
  host.lit=()=>{queueMicrotask(tell);settle()};if(sat)sit(true);
  // 들어오면 그 자리에서 바로 돈다 — 저절로 시작하는 재생이라 소리 없이(앞서 소리를 켰어도). 움직임 줄이기 · 데이터 절약에서는 누를 때까지 기다린다.
- if(o.mode==='full'&&!sample&&TreePage.tree){const key=tree.key||tree.title;if(host.bookIn!==key){host.bookIn=key;const saver=quick||navigator.connection?.saveData||matchMedia('(prefers-reduced-data: reduce)').matches;if(!saver)setTimeout(()=>{if(vol.isConnected&&sheet.hidden&&!host.nook&&!TreePage.playing&&!items[at]?.out){sit(true);TreePage.play(items[at].momentKey,true)}},420)}}else host.bookIn='';
+ if(o.mode==='full'&&!sample&&TreePage.tree){const key=tree.key||tree.title;if(host.bookIn!==key){host.bookIn=key;const saver=quick||navigator.connection?.saveData||matchMedia('(prefers-reduced-data: reduce)').matches;if(!saver)setTimeout(()=>{if(vol.isConnected&&!host.bookPad&&sheet.hidden&&!host.nook&&!TreePage.playing&&!items[at]?.out){sit(true);TreePage.play(items[at].momentKey,true)}},420)}}else host.bookIn='';
  // 연필: 종이 위에서 바로 고친다. 바깥을 누르면 남고 Esc 는 그만둔다.
  function write(pad){
   const m=items[at];
@@ -188,7 +192,7 @@ export function draw(host,tree,o){
  };
  vol.addEventListener('click',e=>{if(moved){e.stopPropagation();moved=false}},true);
  // [▶ 이 순간] · 연필(넘긴 뒤 새로 그린 면에서도 듣는다)
- vol.addEventListener('click',e=>{const g=e.target.closest('[data-go]'),p=e.target.closest('[data-pen]'),f=o.mode==='full'&&e.target.closest('.bkPhoto .node');if(f){e.stopPropagation();start(+f.dataset.pick)}else if(g){e.stopPropagation();start(+g.dataset.go)}else if(p){e.stopPropagation();write(p.closest('.pad'))}});
+ vol.addEventListener('click',e=>{const g=e.target.closest('[data-go]'),p=e.target.closest('[data-pen]'),f=o.mode==='full'&&e.target.closest('.bkPhoto .node');if(f){e.stopPropagation();start(+f.dataset.pick)}else if(g){e.stopPropagation();start(+g.dataset.go)}else if(p){e.stopPropagation();if(typeof NoteWide==='object'&&typeof NoteWide.openPad==='function'&&TreeWide.on())NoteWide.openPad(items[at].momentKey);else write(p.closest('.pad'))}});
  function arm(){
   refocus();
   const b=R.querySelector('.turn');if(!b)return;
