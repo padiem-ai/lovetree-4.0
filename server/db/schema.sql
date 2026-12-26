@@ -1641,6 +1641,25 @@ ALTER TABLE lovetree_v5_story_books ADD COLUMN IF NOT EXISTS hidden_at timestamp
 COMMENT ON TABLE lovetree_v5_story_books IS
   'LoveTree 5 story books sent as a snapshot (#3063). Later edits to the source tree do not change the row. No member id or email inside book. No media files.';
 
+-- #3213: 체험 기록(마이그레이션 v5-keeps-261226 과 같은 내용).
+CREATE TABLE IF NOT EXISTS lovetree_v5_keeps (
+  product_id text NOT NULL,
+  subject_id text NOT NULL,
+  rev bigint NOT NULL DEFAULT 0,
+  data jsonb NOT NULL DEFAULT '{}'::jsonb,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (product_id, subject_id),
+  CONSTRAINT lovetree_v5_keeps_workspace_fk
+    FOREIGN KEY (product_id, subject_id)
+    REFERENCES lovetree_workspaces (product_id, subject_id) ON DELETE CASCADE,
+  CONSTRAINT lovetree_v5_keeps_data_shape CHECK (
+    jsonb_typeof(data) = 'object' AND octet_length(data::text) <= 2200000
+  ),
+  CONSTRAINT lovetree_v5_keeps_rev_range CHECK (rev >= 0)
+);
+COMMENT ON TABLE lovetree_v5_keeps IS
+  'LoveTree 5.1 experience records kept per account (#3213): tickets, kept moments, seats, characters with a small icon, learned dances and chosen taste. No browsing history or search words.';
+
 -- #3021 7번(닮은 러비 매칭): 매칭 참여 동의와 고른 트리 목록(마이그레이션 v5-match-261221 과 같은 내용).
 CREATE TABLE IF NOT EXISTS lovetree_v5_match_prefs (
   product_id text NOT NULL,

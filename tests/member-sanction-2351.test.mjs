@@ -723,6 +723,7 @@ const V5_WRITE_POLICY = [
   { path: '/api/v5/country-consent', methods: { PUT: 'allow', POST: 'allow' } },
   { path: '/api/v5/match-prefs', methods: { PUT: 'allow', POST: 'allow' } },
   { path: '/api/v5/character', methods: { PUT: 'block' } },
+  { path: '/api/v5/keep', methods: { PUT: 'allow' } },
   { path: '/api/v5/story-books', methods: { POST: 'block' } },
   { path: '/api/v5/story-books/:id', methods: { DELETE: 'allow' } },
   { path: '/api/v5/story-books/:id/reports', methods: { POST: 'allow' } }
@@ -772,6 +773,7 @@ const V5_WRITE_CASES = [
   { name: '매칭 참여 동의(PUT)', method: 'PUT', path: '/api/v5/match-prefs', body: { matchOn: true }, restrict: 'allow' },
   { name: '매칭 참여 동의(POST)', method: 'POST', path: '/api/v5/match-prefs', body: { matchOn: true }, restrict: 'allow' },
   { name: '캐릭터 고르기', method: 'PUT', path: '/api/v5/character', body: { characterId: 'wave' }, restrict: 'block' },
+  { name: '체험 기록 쓰기', method: 'PUT', path: '/api/v5/keep', body: { data: {}, rev: 0 }, restrict: 'allow' },
   { name: '이야기책 보내기', method: 'POST', path: '/api/v5/story-books', body: { treeId: 't1' }, restrict: 'block' },
   { name: '이야기책 없애기', method: 'DELETE', path: '/api/v5/story-books/sb.' + 'a'.repeat(43), restrict: 'allow' },
   { name: '이야기책 신고', method: 'POST', path: '/api/v5/story-books/sb.' + 'a'.repeat(43) + '/reports', body: { reason: '이유' }, restrict: 'allow' }

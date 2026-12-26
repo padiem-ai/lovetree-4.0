@@ -35,6 +35,8 @@ import { createV5StoryBookService, createV5StoryBookHandler } from './v5-story-b
 import { createV5ConsentsRepo } from './db/v5-consents-postgres.js';
 import { createV5ConsentService, createV5ConsentHandler } from './v5-consent-service.js';
 import { createV5CharacterService, createV5CharacterHandler } from './v5-character-service.js';
+import { createV5KeepService, createV5KeepHandler } from './v5-keep-service.js';
+import { createV5KeepsRepo } from './db/v5-keeps-postgres.js';
 import { createV5KinRepo } from './db/v5-kin-postgres.js';
 import { createV5KinService } from './v5-kin-service.js';
 import { createAgreementsRepo } from './db/agreements-postgres.js';
@@ -277,6 +279,8 @@ const v5ConsentService = createV5ConsentService({
 });
 // #3213: 회원이 고른 캐릭터. 공개 아이디 줄의 칸 하나를 쓴다.
 const v5CharacterService = createV5CharacterService({ handleRepo, handleService, communityRepo, productId: LOVETREE_PRODUCT_ID });
+// #3213: 체험 기록(다가가기 · 이해하기 · 따라 하기)을 계정에 둔다.
+const v5KeepService = createV5KeepService({ repo: createV5KeepsRepo(pool), productId: LOVETREE_PRODUCT_ID });
 // #3213: 닮은 러비 찾기. 새 표 없이 참여 동의와 공개 순간 색인을 읽는다.
 const v5KinService = createV5KinService({
   repo: createV5KinRepo(pool), consentsRepo: v5ConsentsRepo, communityRepo, handleRepo, admin, productId: LOVETREE_PRODUCT_ID
@@ -565,6 +569,10 @@ const v5CharacterHandler = createV5CharacterHandler({
   authenticate: guardedAuthenticate, service: v5CharacterService, productId: LOVETREE_PRODUCT_ID,
   rateLimiter, allowedOrigins: publicOrigins, clientIpTrusted: proxyProofTrusted
 });
+const v5KeepHandler = createV5KeepHandler({
+  authenticate: guardedAuthenticate, service: v5KeepService, productId: LOVETREE_PRODUCT_ID,
+  rateLimiter, allowedOrigins: publicOrigins, clientIpTrusted: proxyProofTrusted
+});
 const agreementHandler = createAgreementHandler({
   authenticate: guardedAuthenticate, service: agreementService, productId: LOVETREE_PRODUCT_ID,
   rateLimiter, allowedOrigins: publicOrigins, clientIpTrusted: proxyProofTrusted
@@ -766,6 +774,7 @@ const handlers = {
   v5Story: (request) => v5StoryBookHandler(request),
   v5Consent: (request) => v5ConsentHandler(request),
   v5Character: (request) => v5CharacterHandler(request),
+  v5Keep: (request) => v5KeepHandler(request),
   agreement: (request) => agreementHandler(request),
   feedback: (request) => feedbackHandler(request),
   adminCustomers: (request) => adminCustomersHandler(request),

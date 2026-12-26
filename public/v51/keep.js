@@ -38,7 +38,13 @@ export function settle(s, guest) {
 // 이 회원의 것을 이 기기에서 삭제한다(나가기 · 탈퇴).
 export function forget(s) {
   const mark = s.mark(); s.setHeld(s.held().filter((x) => x.owner !== mark)); if (!readJson('result', null)?.guest) put('result', null); put('pendingPlay', null);
-  eachStore((box, name, keys) => { putAway(box, keys); box.removeItem(name); }); dispatchEvent(new Event('lt:left'));
+  eachStore((box, name, keys) => { putAway(box, keys); box.removeItem(name); });
+  // #3213: 체험 기록(/v51/keep11.js)도 나가면 이 기기에서 비운다. 체험 화면을 거치지 않고 나가도 지워지게 여기서 함께 지운다.
+  try {
+    for (const key of [...Object.keys(localStorage)]) if (key.startsWith('lt72.keep11.')) localStorage.removeItem(key);
+    for (const key of ['vip1633.stubs', 'vip1633.moments', 'vip1633.seats', 'lt72.dance.chars', 'lt72.dance.list', 'lt72.me.taste']) localStorage.removeItem(key);
+  } catch {}
+  dispatchEvent(new Event('lt:left'));
 }
 // 나가기: 아직 심지 못한 순간이 있으면 먼저 한 번 심어 본다. 그래도 남으면 묻고, 머무르면 false 를 돌려준다.
 export async function out(s) {
