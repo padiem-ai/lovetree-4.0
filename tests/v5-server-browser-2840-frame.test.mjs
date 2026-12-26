@@ -66,7 +66,9 @@ test('#3213 01-2 예전 판: 손님은 대문 맨 끝 줄, 회원은 내 메뉴�
   assert.deepEqual(await leave(guest.p, () => old.click()), ['/v41/?lang=ko', '41']);
   // 손님이 보던 공개 트리는 4.1 의 방문 책으로 이어진다
   await guest.go('/v51/tree?t=' + SHARE); await guest.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
-  assert.deepEqual(await leave(guest.p, () => guest.p.evaluate(() => document.querySelector('#treeTop [data-to41]').click())), ['/v41/?lang=ko#visit/' + SHARE + '/book?moment=b-m-1', '41']);
+  await guest.p.locator('#seeMenu').click();
+  assert.ok(await guest.p.locator('#momentMenu [data-go41]').isVisible());
+  assert.deepEqual(await leave(guest.p, () => guest.p.locator('#momentMenu [data-go41]').click()), ['/v41/?lang=ko#visit/' + SHARE + '/book?moment=b-m-1', '41']);
   // 회원: 내 트리를 보다가 사람 단추 → 내 메뉴의 줄
   const key = await me.p.evaluate(async (id) => (await account.save({ name: '이어 볼 트리', skin: 'mind', moments: [{ momentKey: 'frame-moment-01', id, start: 1, hit: 2, end: 5, whole: false, out: false, note: '순간', memo: '', shape: '하트', vertical: false, videoTitle: '영상' }] })).key, VIDEO);
   await me.p.setViewportSize({ width: 1366, height: 768 });
@@ -109,4 +111,58 @@ test('#3213 09-1·12-2 --ring 은 디자인의 옅은 테두리이고, 자판으
     assert.deepEqual(edge, ['1px', true], tag + ': 로그인 창의 테두리는 거의 보이지 않는다');
     assert.deepEqual(errors, [], tag + ': 화면 오류 0'); await ctx.close();
   }
+});
+
+// 4.1 로 가는 줄은 회원에게는 내 메뉴의 설정에만 둔다. 화면 머리줄에는 보이지 않는다(손님의 트리 [⋯] 와 내 메뉴 안의 줄은 그대로).
+test('5.1 머리줄의 4.1 줄을 뺀다: 손님·회원 390·768·1366 에서 보이는 4.1 줄 0, 내 메뉴 설정과 손님의 트리 [⋯] 로는 4.1 에 간다', OPT, async (t) => {
+  const SHARE = 'share' + 'F'.repeat(20), at = '2026-12-18T00:00:00.000Z';
+  const { server, browser } = await start(t, { shares: { [SHARE]: { tree: { title: '공개 트리', createdAt: at, moments: [{ id: 'b-m-1', url: 'https://www.youtube.com/watch?v=' + VIDEO, title: '순간', startSeconds: 2, endSeconds: 8, createdAt: at }] }, share: { owner: { handle: 'tester_b' } } } } });
+  const guest = await page(browser, server.origin, { width: 390 }), me = await device(browser, server.origin, { width: 390 });
+  for (const d of [guest, me]) await d.p.route((u) => u.pathname === '/v41/', (r) => r.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: '<!doctype html><title>41</title>' }));
+  await guest.go('/v51/'); await ready(guest.p, '');
+  const key = await me.p.evaluate(async (id) => (await account.save({ name: '4.1 줄 시험', skin: 'mind', moments: [{ momentKey: 'link-moment-01', id, start: 1, hit: 2, end: 5, whole: false, out: false, note: '순간', memo: '', shape: '하트', vertical: false, videoTitle: '영상' }] })).key, VIDEO);
+  const SCREENS = ['/v51/', '/v51/play', '/v51/moments', '/v51/reel', '/v51/trees', '/v51/lovees', '/v51/rank', '/v51/space', '/v51/tree?t=' + encodeURIComponent(key), '/v51/tree?t=' + SHARE, '/v51/mix'];
+  const shown = (p) => p.evaluate(() => [...document.querySelectorAll('header .to41, header [data-to41], header a[href^="/v41"]')].filter((e) => e.getClientRects().length > 0).map((e) => (e.closest('header').id || '') + ' ' + (e.textContent || '').slice(0, 20)));
+  for (const [width, height] of SIZES) {
+    await guest.p.setViewportSize({ width, height }); await me.p.setViewportSize({ width, height });
+    for (const [dev, who] of [[guest, '손님'], [me, '회원']]) {
+      for (const r of SCREENS) {
+        await dev.go(r); await dev.p.waitForTimeout(350);
+        assert.deepEqual(await shown(dev.p), [], who + ' ' + width + ' ' + r + ': 머리줄에 보이는 4.1 줄 0');
+      }
+    }
+  }
+  // 회원: 내 메뉴 → 설정의 4.1 줄로 간다
+  await me.p.setViewportSize({ width: 1366, height: 768 });
+  await me.go('/v51/tree?t=' + encodeURIComponent(key)); await ready(me.p, 'tester_a');
+  await me.p.locator('#meGo').click(); await me.p.locator('#mine[open]').waitFor(); await me.p.locator('#mine [data-to=set]').click();
+  assert.equal(await me.p.locator('#mine [data-to41]').isVisible(), true, '회원: 내 메뉴 설정에 4.1 줄이 보인다');
+  await Promise.all([me.p.waitForURL(/\/v41\//, { timeout: 15000 }), me.p.locator('#mine [data-to41]').click()]);
+  assert.match(me.p.url(), /\/v41\/\?account=1&lang=ko#my\/tree\?tree=/);
+  // 손님은 가로로 돌렸을 때도 화면에 보이는 두 단추로 같은 순간에 간다.
+  for (const [width, height] of [[844, 390], [740, 360], [360, 800], ...SIZES]) {
+    const p = guest.p;
+    await p.setViewportSize({ width, height });
+    await guest.go('/v51/tree?t=' + SHARE);
+    await ready(p, '');
+    await p.waitForFunction(() => !!TreePage.tree, null, { timeout: 20000 });
+    assert.deepEqual(await shown(p), [], width + ': 머리줄에 4.1 줄 없음');
+    const menu = p.locator('#seeMenu');
+    assert.ok(await menu.isVisible(), width + ': 손님에게 더 보기 단추가 보인다');
+    await menu.click();
+    const go41 = p.locator('#momentMenu [data-go41]');
+    assert.ok(await go41.isVisible(), width + ': 손님의 더 보기에 4.1 줄이 보인다');
+    if (width <= 760) {
+      assert.ok(await go41.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+      }), width + ': 안내가 4.1 줄을 가리지 않는다');
+      const linkBox = await go41.boundingBox();
+      const navBox = await p.locator('#menu').boundingBox();
+      assert.ok(linkBox.y >= 0 && linkBox.y + linkBox.height <= navBox.y, width + ': 아래 메뉴 위로 온전히 보인다');
+    }
+    await Promise.all([p.waitForURL(/\/v41\//, { timeout: 15000 }), go41.click()]);
+    assert.equal(p.url(), server.origin + '/v41/?lang=ko#visit/' + SHARE + '/book?moment=b-m-1');
+  }
+  assert.deepEqual([guest.errors, me.errors], [[], []], '화면 오류 0');
 });

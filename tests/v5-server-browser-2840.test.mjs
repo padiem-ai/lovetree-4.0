@@ -353,6 +353,27 @@ test('#2959 화면: 러브트리 4.1 단추가 홈·나의 공간·트리·둘�
       await dev.p.locator('#treeTop a[data-to41]').click();
       await dev.p.waitForFunction((k) => location.pathname === '/v41/' && location.hash === '#my/tree?tree=' + k + '&moment=four-moment-0001' && new URLSearchParams(location.search).get('account') === '1' && new URLSearchParams(location.search).get('lang') === 'ko', key, { timeout: 20000 });
     }
+    // 위의 5 머리줄 검사는 그대로 둔다. 5.1은 머리줄 대신 회원 설정과 손님 더 보기를 실제로 누른다.
+    const guest = await page(browser, server.origin, { width });
+    for (const who of [dev, guest]) {
+      const member = who === dev;
+      const { p } = who;
+      await who.go('/v51/tree?t=' + (member ? key : SHARE_B) + '&lang=ko');
+      await p.waitForFunction(() => document.documentElement.classList.contains('up') && !!TreePage.tree, null, { timeout: 20000 });
+      assert.equal(await p.locator('#treeTop [data-to41]:visible, #homeTop [data-to41]:visible').count(), 0);
+      if (member) {
+        await p.locator('#meGo').click();
+        await p.locator('#mine[open] [data-to=set]').click();
+      } else {
+        await p.locator('#seeMenu').click();
+      }
+      const link = p.locator(member ? '#mine[open] a[data-to41]' : '#momentMenu [data-go41]');
+      await link.waitFor({ state: 'visible' });
+      const target = member ? '?account=1&lang=ko#my/tree?tree=' + key + '&moment=four-moment-0001' : '?lang=ko#visit/' + SHARE_B + '/book?moment=b-m-1';
+      await Promise.all([p.waitForURL(server.origin + '/v41/' + target, { timeout: 20000 }), link.click()]);
+      assert.equal(p.url(), server.origin + '/v41/' + target);
+    }
+    await guest.ctx.close();
     await dev.ctx.close();
   }
 });
