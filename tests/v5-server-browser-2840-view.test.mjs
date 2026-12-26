@@ -7,6 +7,7 @@ import { existsSync } from 'node:fs';
 import { startV5Server, ROOT, SITE, VIDEO, REQUIRE, page, nick, device, hangulLeft, langPage, MOMENTS, saveTree, openTree, tightOn, PLAY7, arcade, playMe, skipTour, arcadeAudit, F_MOMENTS, fOpenTree, fGuest, heroGuest, heroHead, V4, shapeAudit, V15, shapeAudit15, cupAudit, launchV5BrowserWithYouTubeFake, bringPage, bringAudit, bookmarkFile, giveFile, serverTrees, span } from './helpers/v5-server-2840.mjs';
 import { validateState } from '../public/v41/domain.mjs';
 import { guardWorkspaceState } from '../public/v41/workspace-guard.mjs';
+import { settle, settleRects } from './helpers/v5-steady-2840.mjs';
 
 let chromium, skip = false;
 try {
@@ -708,7 +709,7 @@ test('#3115 5.1 내 자료와 도움: 약관 링크·의견 보내기(성공·�
     assert.ok(foot.doc <= 0 && foot.sw <= foot.cw, width + ': 손님 첫 화면 가로 넘침 0');
     assert.deepEqual(foot.small, [], width + ': 손님 아래 줄 누름 칸 44px');
     await g.p.evaluate(() => { const d = document.getElementById('door'); d.scrollTop = d.scrollHeight; });
-    await g.p.waitForTimeout(100);
+    await settle(g.p, () => { const d = document.getElementById('door'), f = document.getElementById('myDataFoot'); if (!d || !f) return null; const r = f.getBoundingClientRect(); return [d.scrollTop, d.scrollHeight - d.clientHeight, r.left, r.top, r.width, r.height]; }, null, { label: width + ' 손님 아래 줄 자리' });
     const vis = await g.p.evaluate(() => { const b = document.getElementById('myDataFoot').getBoundingClientRect(); return { top: b.top, bottom: b.bottom, inner: innerHeight }; });
     assert.ok(vis.top < vis.inner && vis.bottom <= vis.inner + 1, width + ': 아래로 구르면 첫 화면 아래 줄이 보인다 ' + JSON.stringify(vis));
     assert.deepEqual(g.errors, [], width + ': 손님 첫 화면 화면·콘솔 오류 0');
@@ -809,7 +810,9 @@ test('#3063 v6.26 덜 열렸을 때 누른 메뉴: 마지막 하나만 다 열�
     assert.deepEqual(me.errors, [], tag + '덜 열렸을 때 Esc 를 눌러도 오류 0');
     // 전체 보기: 긴 이름이 옆의 것과 겹치지 않고(좁은 화면은 [순간 n/m], 넓은 화면은 확정 디자인대로 그 글이 없고 [꾸미기]가 온다), 끌어도 글자가 골라지지 않는다.
     const key = await saveTree(me, { name: '오래 두고 보는 우리 트리 이름이 아주 길어요', skin: 'love' }); await me.go('/v51/tree?t=' + key);
-    await me.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree); await me.p.evaluate(() => document.getElementById('seeBig').click()); await me.p.waitForTimeout(500);
+    await me.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree); await me.p.evaluate(() => document.getElementById('seeBig').click());
+    await me.p.waitForFunction(() => document.getElementById('treePage').classList.contains('bigStage'));
+    await settleRects(me.p, ['#treeTop', '#see', '#seeTop', '#seeTop > *', '#treeShape', '#treeName', '#seeGauge'], { label: tag + ' 전체 보기 위 줄 자리' });
     const next = width > 760 ? '#seeDress' : '#seeCount', [a, b, s, g, top] = await me.p.evaluate((next) => ['#treeName', next, '#treeShape', '#seeGauge', [...document.getElementById('seeTop').children].find((e) => e.getClientRects().length)].map((q) => typeof q === 'string' ? document.querySelector(q) : q).map((q) => { const x = q.getBoundingClientRect(); return { l: x.left, t: x.top, r: x.right, b: x.bottom }; }), next);
     assert.ok(b.r - b.l > 20, tag + next + ' 가 보인다'); if (width > 760) { assert.equal(await me.p.locator('#seeCount').isVisible(), false, tag + '순간 수 글이 없다'); assert.ok(g.r - g.l > 200 && a.b <= g.t, tag + '이름이 게이지와 겹치지 않는다 ' + JSON.stringify([a, g])); }
     assert.ok(a.r <= top.l || a.b <= top.t, tag + '이름과 머리줄 첫 단추가 겹치지 않는다 ' + JSON.stringify([a, top]));
@@ -819,7 +822,18 @@ test('#3063 v6.26 덜 열렸을 때 누른 메뉴: 마지막 하나만 다 열�
     // 전체 보기의 그림책 책등과 LP 커버가 댓글·메모 단추에 가리지 않는다.
     for (const [skin, sel] of [['book', /^\d/], ['lp', /./]]) {
       await me.go('/v51/tree?t=' + await saveTree(me, { name: '책등 ' + skin, skin })); await me.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree);
-      await me.p.evaluate(() => document.getElementById('seeBig').click()); await me.p.waitForTimeout(600);
+      await me.p.evaluate(() => document.getElementById('seeBig').click());
+      await me.p.waitForFunction(() => document.getElementById('treePage').classList.contains('bigStage'));
+      await settleRects(me.p, ['#treeShape', '#seeStage', '#bigBar'], { label: tag + skin + ' 전체 보기 자리' });
+      // 그림책 쪽수·LP 커버처럼 모양 안쪽에서 재는 단추와 떠 있는 단추가 모두 멈춘 뒤에 잰다.
+      await settle(me.p, () => {
+        const box = (e) => e.getBoundingClientRect();
+        const floats = [...document.querySelectorAll(innerWidth > 760 ? '#bigBar' : '#treePage button.round.wTalk,#treePage button.round.wMemo')].filter((e) => e.getClientRects().length).map(box);
+        const shadow = document.querySelector('#treeShape .limeBox')?.shadowRoot; if (!shadow) return null;
+        const rows = [...shadow.querySelectorAll('button')].filter((e) => e.getClientRects().length && (e.textContent + (e.ariaLabel || '')).trim()).map(box);
+        if (!rows.length) return null;
+        return [floats.length, ...floats.flatMap((r) => [r.left, r.top, r.width, r.height]), ...rows.flatMap((r) => [r.left, r.top, r.width, r.height])];
+      }, null, { label: tag + skin + ' 전체 보기 단추 자리' });
       if (skin === 'book') assert.equal(await me.p.locator('#treeShape button[aria-label="책 펼치기"]').count(), 0, tag + '그림책의 전체 보기는 펼친 책이다');
       const over = await me.p.evaluate((words) => { const box = (e) => e.getBoundingClientRect(), floats = [...document.querySelectorAll(innerWidth > 760 ? '#bigBar' : '#treePage button.round.wTalk,#treePage button.round.wMemo')].filter((e) => e.getClientRects().length).map(box), rows = [...document.querySelector('#treeShape .limeBox').shadowRoot.querySelectorAll('button')].filter((e) => e.getClientRects().length && new RegExp(words).test((e.textContent + (e.ariaLabel || '')).trim())); return { floats: floats.length, rows: rows.length, hit: rows.filter((e) => { const a = box(e); return floats.some((b) => a.left < b.right - 1 && a.right > b.left + 1 && a.top < b.bottom - 1 && a.bottom > b.top + 1); }).length }; }, sel.source);
       const wantFloats = await me.p.evaluate((sk) => innerWidth > 760 ? (sk === 'lp' && innerHeight > 550 ? 0 : 1) : 2, skin);

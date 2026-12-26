@@ -4,6 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { startV5Server, SITE, VIDEO, REQUIRE, page, device, launchV5BrowserWithYouTubeFake } from './helpers/v5-server-2840.mjs';
+import { settle, settleRects } from './helpers/v5-steady-2840.mjs';
 
 let chromium, skip = false;
 try {
@@ -123,10 +124,24 @@ test('#3063 5.1 대문: 칸을 누르면 그 모양의 예시 트리가 열리�
     // 큰 나무: 트리를 넘기며 네 모양을 본다.
     const at = (k) => g.p.waitForFunction((k) => document.getElementById('door').shadowRoot.querySelector('.growBox')?.dataset.skin === k, k, { timeout: 8000 });
     await g.p.evaluate(() => document.getElementById('door').shadowRoot.querySelector('#moment').scrollIntoView()); await at('bloom');
-    await g.p.locator('#door #after').click(); await at('mind'); await g.p.waitForTimeout(500);
+    await g.p.locator('#door #after').click(); await at('mind');
+    await settle(g.p, () => {
+      const b = document.getElementById('door').shadowRoot.querySelector('.growBox'); if (!b) return null;
+      const r = b.getBoundingClientRect(), out = [r.left, r.top, r.width, r.height];
+      for (const i of b.querySelectorAll('img')) { const q = i.getBoundingClientRect(); out.push(q.left, q.top, q.width, q.height); }
+      return out;
+    }, null, { label: width + ' 마인드맵 차례 자리' });
     const mind = await g.p.evaluate(() => { const b = document.getElementById('door').shadowRoot.querySelector('.growBox'), r = b.getBoundingClientRect(), pics = [...b.querySelectorAll('img')].map((i) => i.getBoundingClientRect()).filter((x) => x.width > 30 && x.height > 20 && x.left >= r.left - 2 && x.right <= r.right + 2 && x.top < r.bottom && x.bottom > r.top); return { h: r.height, pics: pics.length }; });
     assert.ok(mind.h >= 340 && mind.pics >= 3, width + ': 마인드맵 차례에 그림이 함께 보인다 ' + JSON.stringify(mind));
-    await g.p.locator('#door #after').click(); await at('lp'); await g.p.waitForTimeout(500);
+    await g.p.locator('#door #after').click(); await at('lp');
+    await settle(g.p, () => {
+      const b = document.getElementById('door').shadowRoot.querySelector('.growBox'); if (!b) return null;
+      const r = b.getBoundingClientRect(), covers = [...(b.shadowRoot || b).querySelectorAll(innerWidth > 760 ? '.covers .cover' : '.lpRow .lpCov')];
+      if (!covers.length) return null;
+      const out = [r.left, r.top, r.width, r.height];
+      for (const c of covers) { const q = c.getBoundingClientRect(); out.push(q.left, q.top, q.width, q.height); }
+      return out;
+    }, null, { label: width + ' LP 차례 자리' });
     const lp = await g.p.evaluate(() => { const b = document.getElementById('door').shadowRoot.querySelector('.growBox'), r = b.getBoundingClientRect(); return { w: r.width, covers: [...(b.shadowRoot || b).querySelectorAll(innerWidth > 760 ? '.covers .cover' : '.lpRow .lpCov')].map((c) => { const x = c.getBoundingClientRect(); return [Math.round(x.width), Math.round(x.height)]; }) }; });
     assert.ok(lp.covers.length > 0 && lp.covers.every(([w, h]) => w > 0 && w < lp.w * .4 && w / h < 1.6), width + ': LP 커버가 늘어나지 않는다 ' + JSON.stringify(lp));
     assert.deepEqual(g.errors, [], width + ' 화면 오류 0');
@@ -200,7 +215,8 @@ test('#3063 대문 제목과 말풍선: 360 여섯 말에서 제목이 잘리지
     const g = await page(browser, server.origin, { width: 360, lang });
     await g.go('/v51/?lang=' + lang);
     await g.p.waitForFunction(() => document.documentElement.classList.contains('up') && !!document.getElementById('door')?.shadowRoot?.querySelector('#hello .intro h1'), null, { timeout: 20000 });
-    await g.p.waitForTimeout(600);
+    await g.p.evaluate(() => document.fonts.ready);
+    await settleRects(g.p, ['#hello .intro h1'], { root: '#door', label: lang + ' 360 대문 제목 자리' });
     const got = await g.p.evaluate(() => { const h1 = document.getElementById('door').shadowRoot.querySelector('#hello .intro h1'), r = h1.getBoundingClientRect(), cs = getComputedStyle(h1); return { text: h1.textContent, clipped: h1.scrollWidth > h1.clientWidth + 1, left: r.left, right: r.right, fs: parseFloat(cs.fontSize), doc: document.documentElement.scrollWidth - innerWidth }; });
     assert.equal(got.clipped, false, lang + ' 360: 대문 제목이 잘리지 않는다 — ' + JSON.stringify(got));
     assert.ok(got.left >= -0.5 && got.right <= 360.5, lang + ' 360: 제목이 화면 안 — ' + JSON.stringify(got));
@@ -217,7 +233,14 @@ test('#3063 대문 제목과 말풍선: 360 여섯 말에서 제목이 잘리지
       await dev.p.evaluate(() => localStorage.removeItem('lt72.brandHintSeen'));
       await dev.go('/v51/?lang=' + lang);
       await dev.p.waitForFunction(() => document.documentElement.classList.contains('up') && !!document.getElementById('brandHint'), null, { timeout: 20000 });
-      await dev.p.waitForTimeout(250);
+      await dev.p.evaluate(() => document.fonts.ready);
+      await settle(dev.p, () => {
+        const tip = document.getElementById('brandHint'), top = document.getElementById('homeTop');
+        if (!tip || !top) return null;
+        const a = tip.getBoundingClientRect(), b = top.getBoundingClientRect();
+        if (a.width < 1 || a.height < 1 || getComputedStyle(tip).display === 'none') return null;
+        return [a.left, a.top, a.width, a.height, b.left, b.top, b.width, b.height];
+      }, null, { label: lang + ' ' + w + ' 말풍선 자리' });
       const bad = await dev.p.evaluate(() => { const tip = document.getElementById('brandHint'), a = tip.getBoundingClientRect(); const over = [...document.querySelectorAll('#homeTop :is(button,a):not(#brandHint),#homeMode button')].filter((e) => { const b = e.getBoundingClientRect(); return b.width && getComputedStyle(e).visibility !== 'hidden' && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom; }).map((e) => e.id || e.dataset.do || e.textContent.trim().slice(0, 12)); return { over, cut: tip.scrollWidth > tip.clientWidth + 1 || tip.scrollHeight > tip.clientHeight + 1, h: a.height, right: a.right, doc: document.documentElement.scrollWidth - innerWidth }; });
       assert.deepEqual(bad.over, [], lang + ' ' + w + ': 말풍선이 겹치지 않는다');
       assert.equal(bad.cut, false, lang + ' ' + w + ': 말풍선 글 잘림 0');

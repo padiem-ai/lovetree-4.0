@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { startV5Server, SITE, REQUIRE, VIDEO, device, auditHitOwners, launchV5BrowserWithYouTubeFake } from './helpers/v5-server-2840.mjs';
+import { settleRects } from './helpers/v5-steady-2840.mjs';
 
 let chromium, skip = false;
 try {
@@ -86,7 +87,8 @@ test('#3213 뮤비 · 자랑하기 화면: 360·390·768·1366 에서 누름 칸
         assert.deepEqual(await p.evaluate(() => { const f = document.querySelector('.mvShot iframe').getBoundingClientRect(), bad = []; if (f.width < 200 || f.height < 200) bad.push(f.width + 'x' + f.height); if (f.left < 0 || f.right > innerWidth) bad.push('넘침 ' + f.left); for (const [x, y] of [[0.02, 0.02], [0.98, 0.02], [0.5, 0.5], [0.02, 0.98], [0.98, 0.98]]) if (document.elementFromPoint(f.left + f.width * x, f.top + f.height * y)?.tagName !== 'IFRAME') { const o = document.elementFromPoint(f.left + f.width * x, f.top + f.height * y); bad.push('덮임 ' + x + ',' + y + ' ' + (o?.className || o?.tagName) + ' ' + [f.left, f.top, f.right, f.bottom].map(Math.round)); } return bad; }), [], tag + ' 장면 ' + at);
       }
     }
-    await p.evaluate(() => window.__mv.close()); await p.evaluate((id) => import('/v51/brag.mjs').then((m) => m.open(id)), id); await p.locator('#brag canvas').waitFor(); await p.waitForTimeout(300);
+    await p.evaluate(() => window.__mv.close()); await p.evaluate((id) => import('/v51/brag.mjs').then((m) => m.open(id)), id); await p.locator('#brag canvas').waitFor();
+    await settleRects(p, ['#brag', '#brag canvas', '#brag .bgActs'], { label: width + ' 자랑하기 자리' });
     const hits = await p.evaluate(auditHitOwners, { within: '#brag' }); assert.deepEqual([hits.small, hits.misses], [[], []], width + ' 자랑하기'); assert.equal(await p.evaluate(() => { const b = document.getElementById('brag'); return b.scrollWidth <= b.clientWidth; }), true);
   }
   assert.deepEqual(dev.errors, []);

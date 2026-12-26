@@ -5,6 +5,7 @@ import { existsSync } from 'node:fs';
 import { startV5Server, SITE, REQUIRE, device, auditHitOwners, launchV5BrowserWithYouTubeFake } from './helpers/v5-server-2840.mjs';
 import { PACKS } from '../public/v51/limone/packs-index.mjs';
 import { ROWS } from '../public/v51/limone/packs-data.mjs';
+import { settle } from './helpers/v5-steady-2840.mjs';
 
 let chromium, skip = false;
 try {
@@ -109,7 +110,11 @@ test('#3180 직접 만들기: 손님은 해 보고, 보내려 하면 로그인�
   await box(p).locator('[data-i="0"]').click(); await box(p).locator('[data-q=q]').fill(''); assert.equal(await box(p).locator('#rmSend').isDisabled(), true); assert.match(await box(p).locator('.rmSay').innerText(), /1번째 영상의 문제/); await box(p).locator('[data-q=q]').fill('이 노래 뭐게?'); await box(p).locator('[data-q=right]').fill('맞는 답'); await box(p).locator('[data-q=wrong]').fill('아닌 답');
   for (const [width, height] of [[390, 844], [768, 1024], [1366, 768], [844, 390]]) for (const theme of ['dark', 'light']) {
     await p.setViewportSize({ width, height }); await p.evaluate((v) => { document.documentElement.dataset.theme = v; }, theme); await box(p).locator('[data-i="0"]').click().then(() => box(p).locator('[data-i="0"]').click());
-    await p.waitForTimeout(100); const tag = width + '-' + theme + '-make'; if (SHOTS) await p.screenshot({ path: SHOTS + '/' + tag + '.png' });
+    await settle(p, () => {
+      const r = document.getElementById('arcade')?.shadowRoot, d = r?.querySelector('dialog'); if (!d || !d.open || d.getBoundingClientRect().width < 1) return null;
+      const out = []; for (const e of [d, ...d.querySelectorAll('button,input')]) { const q = e.getBoundingClientRect(); out.push(q.left, q.top, q.width, q.height); } return out;
+    }, null, { label: width + '-' + theme + ' 만들기 판 자리' });
+    const tag = width + '-' + theme + '-make'; if (SHOTS) await p.screenshot({ path: SHOTS + '/' + tag + '.png' });
     const bad = await p.evaluate(() => { const d = document.getElementById('arcade').shadowRoot.querySelector('dialog'), b = d.getBoundingClientRect(); return [document.documentElement.scrollWidth > innerWidth, ...[...d.querySelectorAll('button,input')].filter((e) => { const q = e.getBoundingClientRect(); return q.width && ((!e.matches('.exit') && (q.width < 43.5 || q.height < 43.5)) || q.right > b.right + 1 || q.left < b.left - 1); }).map((e) => [e.className, e.id, Math.round(e.getBoundingClientRect().width), Math.round(e.getBoundingClientRect().height)])]; }); assert.deepEqual(bad, [false], tag); assert.ok(await p.evaluate(() => { const s = document.getElementById('arcade').shadowRoot, d = s.querySelector('dialog').getBoundingClientRect(); return [...s.querySelectorAll('.rmGo button')].every((e) => { const r = e.getBoundingClientRect(); return r.bottom <= Math.min(d.bottom, innerHeight) + 0.5; }); }), tag + ' 아래 단추가 창 안에 있다'); assert.deepEqual((await p.evaluate(auditHitOwners, { within: '#arcade' })).small, [], tag + ' 누름 칸');
   }
   await box(p).locator('#rmTry').click(); await until(p, () => /이 노래 뭐게/.test(document.getElementById('arcade').shadowRoot?.querySelector('.sc-line')?.textContent)); await box(p).locator('#alter').click(); await box(p).locator('#rmSend').click(); await p.locator('#askYes').click(); await until(p, () => document.getElementById('join').open || /auth/.test(location.href) || !!Store.nick);
@@ -123,7 +128,7 @@ test('#3180 직접 만들기: 손님은 해 보고, 보내려 하면 로그인�
 
 test('#3180 편 화면: 390·768·1366·844×390, 밝고 어두운 화면에서 누름 칸 44px · 넘침 0 · Escape', opts, async (t) => {
   const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev; await seen(p);
-  const look = async (tag) => { await p.mouse.move(0, 0); await p.waitForTimeout(120); if (SHOTS) await p.screenshot({ path: SHOTS + '/' + tag + '.png' }); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), tag + ' 넘침'); };
+  const look = async (tag) => { await p.mouse.move(0, 0); await settle(p, () => [document.documentElement.scrollWidth - innerWidth, document.getAnimations().filter((a) => a.constructor.name === 'CSSTransition' && a.playState === 'running').length], null, { label: tag + ' 화면 자리' }); if (SHOTS) await p.screenshot({ path: SHOTS + '/' + tag + '.png' }); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), tag + ' 넘침'); };
   const panel = async (tag) => { await look(tag); const bad = await p.evaluate(() => { const r = document.getElementById('arcade').shadowRoot, d = r.querySelector('dialog'), b = d.getBoundingClientRect(); return [...d.querySelectorAll('button,a')].filter((e) => { const q = e.getBoundingClientRect(); return q.width && !e.closest('.fbKinds') && (q.right > b.right + 1 || q.left < b.left - 1); }).map((e) => [e.className, e.textContent.slice(0, 12), Math.round(e.getBoundingClientRect().width), Math.round(e.getBoundingClientRect().height)]); }); assert.deepEqual([bad, (await p.evaluate(auditHitOwners, { within: '#modal' })).small], [[], []], tag); };
   for (const [width, height] of [[390, 844], [768, 1024], [1366, 768], [844, 390]]) for (const theme of ['dark', 'light']) {
     const tag = width + '-' + theme, set = () => p.evaluate((v) => { document.documentElement.dataset.theme = v; }, theme); await p.setViewportSize({ width, height });
