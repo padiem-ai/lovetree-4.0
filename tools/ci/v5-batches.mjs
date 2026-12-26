@@ -3,10 +3,11 @@
 // 그래서 새 시험 파일을 더하는 PR 은 워크플로도 아래 표도 고치지 않는다(여러 PR 이 같은 줄을 고쳐 겹치지 않게 한다).
 //   node tools/ci/v5-batches.mjs <번호>            그 묶음이 돌릴 시험 파일(한 줄, 띄어 적음)
 //   node tools/ci/v5-batches.mjs took <번호> <초>   걸린 시간을 검사 요약에 적는다. 4분을 넘으면 알린다(한도 5분은 워크플로에 그대로 있다)
-//   node tools/ci/v5-batches.mjs list              묶음마다 파일과 어림 초(표를 손볼 때 본다)
-// 표(tools/ci/v5-batches.json): 파일마다 한 줄, 이름순. batch 는 묶음 번호, order 는 그 묶음 안에서 도는 차례, seconds 는 CI 에서 잰 그 파일의 시험 시간(초).
-//   · 표에 있는 파일은 적힌 묶음에서 적힌 차례로 돈다(차례가 없거나 같으면 이름순).
-//   · 표에 없는 파일(새 시험)은 이름순으로 하나씩, 그때 가장 가벼운 묶음의 맨 뒤에 넣는다.
+//   node tools/ci/v5-batches.mjs list              묶음마다 파일과 둘씩 돌릴 때의 어림 초(표를 손볼 때 본다)
+// 표(tools/ci/v5-batches.json): 파일마다 한 줄, 이름순. batch 는 묶음 번호, seconds 는 CI 에서 파일 둘씩 동시에 돌 때 잰 그 파일의 시험 시간(초).
+//   · 표에 있는 파일은 적힌 묶음에서 돈다. 묶음 안에서는 파일 둘이 동시에 돌고, 시작하는 차례는 이름순이다
+//     (node --test 는 넘긴 차례와 상관없이 이름순으로 돈다).
+//   · 표에 없는 파일(새 시험)은 이름순으로 하나씩, 그때 가장 가벼운 묶음에 넣는다.
 //     묶음의 무게 = 표의 초를 더한 값 + 이미 넣은 새 파일마다 NEW_FILE_SECONDS. 무게가 같으면 번호가 작은 묶음이다.
 //   · 입력은 표와 시험 폴더의 파일 이름뿐이라, 같은 커밋에서는 어느 잡이 계산해도 같은 답이 나온다.
 import { readFileSync, readdirSync, appendFileSync } from 'node:fs';
@@ -17,8 +18,9 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 export const TABLE_PATH = 'tools/ci/v5-batches.json';
 // 워크플로 paths 의 'tests/v5-server-browser-2840*.test.mjs' 와 같은 무늬다.
 export const TEST_NAME = /^v5-server-browser-2840.*\.test\.mjs$/;
-// 아직 재지 않은 새 시험 파일의 어림 시간(초).
-export const NEW_FILE_SECONDS = 60;
+// 아직 재지 않은 새 시험 파일의 어림 시간(초). 최근에 더해진 여덟 파일이 26~201초였다 —
+// 작게 잡으면 긴 새 파일 둘이 한 묶음에 몰려 5분 한도에 끊긴다. 재고 나면 표에 잰 초를 적는다.
+export const NEW_FILE_SECONDS = 160;
 // 이 시간을 넘으면 검사 요약에 알린다. 단계의 한도(5분)는 워크플로가 정한다.
 export const WARN_SECONDS = 240;
 
@@ -32,7 +34,7 @@ export function testFiles(root = ROOT) {
 
 /**
  * 표와 지금 있는 시험 파일로 묶음을 정한다.
- * batches: 묶음마다의 파일(도는 차례), loads: 묶음마다의 어림 초, fresh: 표에 없는 파일, stale: 표에만 있고 저장소에 없는 파일.
+ * batches: 묶음마다의 파일(이름순), loads: 묶음마다의 무게(파일의 초를 더한 값), fresh: 표에 없는 파일, stale: 표에만 있고 저장소에 없는 파일.
  */
 export function planBatches(table, files) {
   const count = table?.batches;
@@ -45,24 +47,34 @@ export function planBatches(table, files) {
   for (const file of present) {
     const row = rows[file];
     if (!row) { fresh.push(file); continue; }
-    if (!Number.isInteger(row.batch) || row.batch < 1 || row.batch > count || !(row.seconds >= 0)
-      || (row.order !== undefined && !(Number.isInteger(row.order) && row.order >= 1)))
+    if (!Number.isInteger(row.batch) || row.batch < 1 || row.batch > count || !(row.seconds >= 0))
       throw new Error('표의 줄을 읽지 못했다: ' + file);
     batches[row.batch - 1].push(file);
     loads[row.batch - 1] += row.seconds;
   }
-  // 표에 있는 파일은 적힌 차례로 돈다. 차례가 없는 줄은 차례가 있는 줄 뒤에 오고, 차례가 같으면 이름순이다(present 가 이름순이라 그대로 남는다).
-  const turn = file => rows[file].order ?? Number.MAX_SAFE_INTEGER;
-  for (const list of batches) list.sort((a, b) => turn(a) - turn(b));
-  // 새 파일은 이름순으로 하나씩, 그때 가장 가벼운 묶음의 맨 뒤에 넣는다.
+  // 새 파일은 이름순으로 하나씩, 그때 가장 가벼운 묶음에 넣는다.
   for (const file of fresh) {
     let pick = 0;
     for (let index = 1; index < count; index += 1) if (loads[index] < loads[pick]) pick = index;
     batches[pick].push(file);
     loads[pick] += NEW_FILE_SECONDS;
   }
+  for (const list of batches) list.sort();
   const here = new Set(present);
   return { batches, loads, fresh, stale: Object.keys(rows).filter(file => !here.has(file)).sort() };
+}
+
+/** 파일 둘을 동시에 돌릴 때 묶음이 걸릴 어림 초. seconds: 파일마다 둘씩 돌 때 잰 초(도는 차례 = 이름순). */
+export function pairSeconds(seconds) {
+  const waiting = seconds.filter(value => value > 0);
+  let running = [], total = 0;
+  while (waiting.length || running.length) {
+    while (running.length < 2 && waiting.length) running.push(waiting.shift());
+    const step = Math.min(...running);
+    total += step;
+    running = running.map(value => value - step).filter(value => value > 0);
+  }
+  return Math.round(total);
 }
 
 /** 그 번호의 묶음이 돌릴 시험 파일. */
@@ -99,8 +111,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
       console.error('걸린 시간을 적지 못했다: ' + String(error?.message ?? error));
     }
   } else if (command === 'list') {
-    const plan = planBatches(readTable(), testFiles());
-    plan.batches.forEach((files, index) => console.log(String(index + 1).padStart(2) + '  ' + String(plan.loads[index]).padStart(3) + '초  ' + files.map(file => file.replace(/^tests\/v5-server-browser-2840-?/, '').replace(/\.test\.mjs$/, '') || '(기본)').join(' ')));
+    const table = readTable(), plan = planBatches(table, testFiles());
+    const guess = files => pairSeconds(files.map(file => table.files[file]?.seconds ?? NEW_FILE_SECONDS));
+    plan.batches.forEach((files, index) => console.log(String(index + 1).padStart(2) + '  ' + String(guess(files)).padStart(3) + '초(더한 값 ' + plan.loads[index] + ')  ' + files.map(file => file.replace(/^tests\/v5-server-browser-2840-?/, '').replace(/\.test\.mjs$/, '') || '(기본)').join(' ')));
     if (plan.fresh.length) console.log('표에 없는 파일(가벼운 묶음에 넣음): ' + plan.fresh.join(' '));
     if (plan.stale.length) console.log('표에만 있는 파일(저장소에 없음): ' + plan.stale.join(' '));
   } else if (/^\d+$/.test(command ?? '')) {

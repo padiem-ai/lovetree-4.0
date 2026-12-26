@@ -516,8 +516,9 @@ test('#3000 머리줄: 2판 모양·로고 친구 7명·메뉴 7개에 4.1 단�
     await dev.go('/v5/');
     await dev.p.waitForFunction(() => document.documentElement.classList.contains('up'), null, { timeout: 20000 });
     // 그림은 화면에 붙은 뒤에 받아지기 시작한다 — 다 받아질 때까지(최대 8초) 기다린 뒤 빈 그림이 없는지 본다.
-    await dev.p.waitForFunction(() => [...document.images].filter((i) => i.getClientRects().length && i.getAttribute('src')).every((i) => i.complete), null, { timeout: 8000 });
-    const empty = await dev.p.evaluate(() => [...document.images].filter((i) => i.getClientRects().length && i.getAttribute('src') && !(i.naturalWidth > 0)).map((i) => i.getAttribute('src')));
+    // 홈은 켜진 뒤에도 그림을 바꿔 그린다. 기다린 다음 따로 보면 그사이 새로 받는 그림을 빈 그림으로 세므로, 영상 그림이 있고 모두 받아진 때를 한 번에 본다. 끝내 아니면 빈 그림을 적고 떨어진다.
+    const empty = await dev.p.waitForFunction(() => { const all = [...document.images].filter((i) => i.getClientRects().length && i.getAttribute('src')); return all.some((i) => i.src.includes('ytimg.com')) && all.every((i) => i.complete && i.naturalWidth > 0); }, null, { timeout: 8000 })
+      .then(() => [], () => dev.p.evaluate(() => [...document.images].filter((i) => i.getClientRects().length && i.getAttribute('src') && !(i.naturalWidth > 0)).map((i) => i.getAttribute('src')).concat('8초 안에 다 받지 못했다')));
     assert.deepEqual(empty, [], width + ': 그림이 비어 있지 않다');
     assert.deepEqual(dev.errors, [], width + ': 화면 오류 0');
     await dev.ctx.close();
