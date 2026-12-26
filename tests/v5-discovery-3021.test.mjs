@@ -49,10 +49,10 @@ test('#3021 발견 게시물: 만들기·고치기·지우기는 올린 사람�
   assert.deepEqual((await (await b.fetchAs('/api/v5/discoveries')).json()).discoveries, [], 'private 은 목록에 없다');
   assert.equal((await a.fetchAs('/api/v5/discoveries/' + item.discoveryId)).status, 200, '올린 사람은 읽는다');
   assert.equal((await (await a.fetchAs('/api/v5/discoveries?scope=mine')).json()).discoveries.length, 1, '내 목록에는 보인다');
-  // 공개 범위 바꾸기: 남은 403, 올린 사람만.
+  // 공개 범위 바꾸기: 올린 사람만. 비공개는 남에게 없는 번호와 같은 404.
   const lid = '/api/v5/discoveries/' + item.discoveryId;
-  assert.equal((await put(b, lid, { title: '남이 고침' })).status, 403, '남 403');
-  assert.equal((await del(b, lid)).status, 403, '남 지우기 403');
+  assert.equal((await put(b, lid, { title: '남이 고침' })).status, 404, '남 404');
+  assert.equal((await del(b, lid)).status, 404, '남 삭제 404');
   assert.equal((await put(guest, lid, { title: '비로그인' })).status, 401, '비로그인 401');
   const toLink = await put(a, lid, { visibility: 'link' });
   assert.equal(toLink.status, 200); assert.equal((await toLink.json()).discovery.visibility, 'link');
@@ -131,7 +131,7 @@ test('#3021 놀이 공개 범위: 저장은 비공개 기본 · public 만 공�
   assert.equal(JSON.stringify(list).includes('subject-a'), false, '계정 번호 없음');
   await patch(a, '/api/v5/plays', { playId: play.playId, visibility: 'link' });
   assert.deepEqual((await (await b.fetchAs('/api/v5/plays?scope=public')).json()).plays, [], 'link 는 목록에 없다');
-  assert.equal((await patch(b, '/api/v5/plays', { playId: play.playId, visibility: 'public' })).status, 403, '남의 판 공개 범위는 못 바꾼다');
+  assert.equal((await patch(b, '/api/v5/plays', { playId: play.playId, visibility: 'public' })).status, 404, '남의 판 공개 범위는 못 바꾼다');
   assert.equal((await patch(guest, '/api/v5/plays', { playId: play.playId, visibility: 'public' })).status, 401);
   assert.equal((await patch(a, '/api/v5/plays', { playId: play.playId, visibility: 'world' })).status, 400);
 }));

@@ -1,4 +1,5 @@
 import { ApiError } from './errors.js';
+import { unavailable } from './http-client.js';
 import { parsePrincipal } from './principal.js';
 import { assertRequestAllowed, currentSanctionOf, isSanctionSelfPath } from './member-sanctions.js';
 
@@ -20,8 +21,9 @@ export function createDeletedAccountGuard({ authenticate, account, productId, sa
       throw new ApiError(401, 'account_deleted', '탈퇴한 계정이라 이 서비스에 접근할 수 없어요.');
     }
     // #2382: 탈퇴 대기(30일 복구 기간) 중이면 다른 API는 403이다. 되살리기 길만 허용한다.
+    // #3135: 대기 중인지 읽지 못하면 통과시키지 않고 503으로 답한다. 담아 두지 않으므로 다음 요청은 새로 읽는다.
     const pending = typeof account.pendingDeletion === 'function'
-      ? await account.pendingDeletion(verified).catch(() => null)
+      ? await account.pendingDeletion(verified).catch(() => { throw unavailable(); })
       : null;
     if (pending) {
       throw new ApiError(403, 'account_delete_pending', '탈퇴 대기 중이에요. 되살리려면 복구 안내에서 되살리기를 눌러 주세요.');

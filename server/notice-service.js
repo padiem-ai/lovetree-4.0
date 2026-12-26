@@ -174,17 +174,22 @@ export function createNoticeService({ repo, productId, admin = null, createdAtFo
     return { subjectId: who.subjectId, role, createdAt, handleSource };
   }
 
+  // 이 사람에게 지금 보이는 공지인지. 목록과 표시 남기기가 같은 판정을 쓴다.
+  function isShown(row, context) {
+    const current = Date.parse(at());
+    if (row.status !== 'live') return false;
+    if (row.startsAt && Date.parse(row.startsAt) > current) return false;
+    if (row.endsAt && Date.parse(row.endsAt) < current) return false;
+    return matchesAudience(parseAudience(row.audience), context);
+  }
+
   async function visible(who, { channel = null } = {}) {
     const context = await contextFor(who);
-    const current = at();
     const rows = await repo.list({ productId });
     const candidates = [];
     for (const row of rows) {
-      if (row.status !== 'live') continue;
-      if (row.startsAt && Date.parse(row.startsAt) > Date.parse(current)) continue;
-      if (row.endsAt && Date.parse(row.endsAt) < Date.parse(current)) continue;
+      if (!isShown(row, context)) continue;
       if (channel && !row.channels.includes(channel)) continue;
-      if (!matchesAudience(parseAudience(row.audience), context)) continue;
       candidates.push(row);
     }
     candidates.sort((a, b) => Number(b.pinned) - Number(a.pinned) || String(b.startsAt || b.createdAt || '').localeCompare(String(a.startsAt || a.createdAt || '')) || String(b.id).localeCompare(String(a.id)));
@@ -213,7 +218,9 @@ export function createNoticeService({ repo, productId, admin = null, createdAtFo
     async mark(who, id, field) {
       if (!who?.subjectId) throw new ApiError(401, 'unauthenticated', '로그인이 필요해요.');
       const row = await repo.get({ productId, id });
-      if (!row) throw new ApiError(404, 'notice_not_found', '공지를 찾을 수 없어요.');
+      // 보인 공지에는 목록을 줄 때 만든 표시 줄이 있다. 그 뒤에 끝났거나 받는 사람이 바뀌어도 열어 둔 화면에서 닫고 누를 수 있다.
+      const shown = row && (isShown(row, await contextFor(who)) || await repo.receiptFor({ productId, noticeId: id, subjectId: who.subjectId }));
+      if (!shown) throw new ApiError(404, 'notice_not_found', '공지를 찾을 수 없어요.');
       if (field === 'dismissed_at' && !row.dismissible) throw new ApiError(409, 'notice_not_dismissible', '닫을 수 없는 공지예요.');
       await repo.markReceipt({ productId, noticeId: id, subjectId: who.subjectId, field: 'seen_at', at: at() });
       const receipt = await repo.markReceipt({ productId, noticeId: id, subjectId: who.subjectId, field, at: at() });

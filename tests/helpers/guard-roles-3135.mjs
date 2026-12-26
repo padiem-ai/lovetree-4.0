@@ -415,7 +415,7 @@ export async function startMemoryWorld() {
 }
 
 const DATABASE = process.env.LOVETREE_TEST_DATABASE_URL || '';
-/** 한 묶음을 메모리 저장소와 PostgreSQL 에서 차례로 돌린다. rules 는 [지켜지는 규칙, 줄 목록이나 시험 함수]. */
+/** 한 묶음을 메모리 저장소와 PostgreSQL 에서 차례로 돌린다. rules 는 [지켜지는 규칙, 줄 목록이나 시험 함수, 한쪽에만 있는 길이면 그 이름]. */
 export function guardTests(test, title, rules) {
   for (const [name, start, skip] of [['메모리 저장소', startMemoryWorld, false], ['PostgreSQL', () => startPostgresWorld(DATABASE), DATABASE ? false : 'LOVETREE_TEST_DATABASE_URL 이 없다']]) {
     test(`#3135 ${title} (${name})`, { skip }, async t => {
@@ -423,7 +423,8 @@ export function guardTests(test, title, rules) {
       t.after(() => world.close());
       const seed = await seedRoles(world);
       await seedRecords(world, seed);
-      for (const [rule, work] of rules) {
+      for (const [rule, work, only] of rules) {
+        if (only && only !== world.kind) continue;
         const rows = Array.isArray(work) ? work.filter(row => !(world.memory && row.pgOnly)) : null;
         if (rows && !rows.length) continue;
         await t.test(rule, async one => {
