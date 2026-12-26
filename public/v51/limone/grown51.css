@@ -1,4 +1,4 @@
-/* 대문의 오늘의 트리(폭 761px 이상). front51.css 의 #growing 규칙과 같은 값이다. */
+/* 대문의 오늘의 트리. 넓은 화면에서는 안쪽 그림의 모서리를 각지게 둔다. */
 *{box-sizing:border-box}button{font:inherit;letter-spacing:inherit}.canvas{touch-action:pan-y}.calm :is(.twig,.resident,.field path){animation:none}.zoom{display:none!important}
 @media(prefers-reduced-motion:reduce){:is(.bloom,.vine) .field .br{stroke-dashoffset:0!important}}
-.shape .canvas,.full.shape .canvas{height:clamp(345px,54vh,810px);border-radius:26px}
+.shape .canvas,.full.shape .canvas{height:clamp(345px,54vh,810px);border-radius:0}

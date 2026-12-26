@@ -299,6 +299,30 @@ test('#3281 대문 LP 두 칸은 보이는 동안만 소리를 듣고 재생 단
   assert.deepEqual(dev.errors, []);
 });
 
+test('#3213 10-4 대문 링크 칸은 안내를 짧게 보여 줄 때도 같은 이름을 읽고 누름 높이 44를 지킨다', DOOR, async (t) => {
+  const { server, browser } = await start(t);
+  const g = await page(browser, server.origin, { width: 1366, lang: 'ko' });
+  await g.go('/v51/');
+  await front(g.p);
+  const link = inDoor(g.p, '#first input');
+  const hint = await link.getAttribute('placeholder');
+  assert.ok(hint);
+  assert.equal(await link.getAttribute('aria-label'), hint);
+  assert.ok((await link.boundingBox()).height >= 44);
+  await link.click();
+  assert.ok(await link.evaluate((e) => e.getRootNode().activeElement === e));
+  assert.deepEqual(g.errors, []);
+
+  const phone = await page(browser, server.origin, { width: 390, lang: 'ko' });
+  await phone.go('/v51/');
+  await front(phone.p);
+  const short = inDoor(phone.p, '#first input');
+  assert.equal(await short.getAttribute('placeholder'), '링크 붙여넣기');
+  assert.equal(await short.getAttribute('aria-label'), hint);
+  assert.ok((await short.boundingBox()).height >= 44);
+  assert.deepEqual(phone.errors, []);
+});
+
 test('#3213 10 대문 위쪽: 일곱 친구의 차례와 한마디, 한 번만 뜨는 [눌러 보세요], 누르면 그 놀이, 점 여섯, 휴대폰의 두 단추 자리', DOOR, async (t) => {
   const { server, browser } = await start(t);
   const g = await page(browser, server.origin, { width: 390 }), { p } = g; await g.go('/v51/'); await front(p);
@@ -397,7 +421,11 @@ test('#3281 대문: 세로와 눕힌 휴대폰은 넓은 칸 두 장을 받지 �
     await book.locator('.books.spines').waitFor({ state: 'attached', timeout: 10000 });
     await tinted.first().waitFor({ state: 'attached', timeout: 5000 });
     assert.equal(await book.locator('.canvas').evaluate(e => getComputedStyle(e).pointerEvents), 'none');
-    assert.equal(await today.locator('.canvas').evaluate(e => getComputedStyle(e).borderTopLeftRadius), '26px');
+    const corners = await today.locator('.canvas').evaluate((e) => {
+      const s = getComputedStyle(e);
+      return [s.borderTopLeftRadius, s.borderTopRightRadius, s.borderBottomRightRadius, s.borderBottomLeftRadius];
+    });
+    assert.deepEqual(corners, ['0px', '0px', '0px', '0px'], '11-6 넓은 화면의 안쪽 모서리');
     assert.deepEqual(asked.slice().sort(), ['gallery-cell51.css', 'grown51.css']);
   };
   await large();
