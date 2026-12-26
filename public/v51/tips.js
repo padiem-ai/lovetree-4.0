@@ -39,9 +39,18 @@ function tips() {
 // ---------- Hint ----------
 const FG = '<svg viewBox="0 0 44 54" aria-hidden="true"><path d="M10 26V9a6 6 0 0 1 12 0v13l10 2a7 7 0 0 1 6 7v9a10 10 0 0 1-10 10h-8a10 10 0 0 1-8-4L4 37a4.500 4.500 0 0 1 6-6z"/></svg>';
 const q = (s) => document.querySelector(s), on = (id) => !!document.getElementById(id) && !document.getElementById(id).hidden, tree = () => (on('treePage') && TreePage.tree && !TreePage.tree.play ? TreePage.tree : null), mine = () => { const t = tree(); return !!t?.mine && !t.mix; };
+// 넓은 화면은 메모가 이미 펼쳐져 있으면 쓰는 칸을 가리킨다.
+function memoTarget() {
+  if (!mine()) return null;
+  if (matchMedia('(min-width: 761px) and (min-height: 551px)').matches) {
+    const input = q('#letter:not([hidden]):not(.read) .ltWrite input');
+    if (open(input)) return input;
+  }
+  return q('#say [data-strip=memo]');
+}
 // [이름, 누를 곳, 한 낱말]
 const HINTS = [
-  ['shape', () => mine() && $('seeShape'), 'hintLook'], ['memo', () => mine() && q('#say [data-strip=memo]'), 'note'],
+  ['shape', () => mine() && $('seeShape'), 'hintLook'], ['memo', memoTarget, 'note'],
   ['book', () => tree() && $('treeShape').dataset.shape === 'book' && shapeIn('.jacket'), 'hintOpen'], ['path', () => tree() && $('treeShape').dataset.shape === 'path' && shapeIn('.roadOne'), 'hintPress'],
   ['again', () => on('space') && q('#againRow:not([hidden]) .vCard'), 'thatDay'], ['space', () => on('space') && q('#spaceBar:not([hidden]) button'), 'hintHere'],
   ['moments', () => on('moments') && q('#mmGrid .vCard'), 'hintPress'], ['play', () => on('plays') && q('#plBody button'), 'hintPress'],

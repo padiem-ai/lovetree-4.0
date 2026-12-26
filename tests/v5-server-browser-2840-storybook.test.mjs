@@ -134,6 +134,28 @@ const jump = (p, n) => p.evaluate((n) => { while (Storybook.at < n) document.que
 // 초점이 있는 것의 끝 클래스와 검은 테두리의 굵기(그리지 않으면 0)
 const ring = (p) => p.evaluate(() => { const a = document.activeElement, s = getComputedStyle(a); return [String(a.className).split(' ').pop(), s.outlineStyle === 'none' ? 0 : parseFloat(s.outlineWidth)]; });
 
+test('#3213 72-1 · 73-7 이야기책 표지 기간은 넓은 화면에서 글자 크기의 1.35배 높이다', opts, async (t) => {
+  const { server, browser } = await start(t);
+  const dev = await device(browser, server.origin, { width: 1366 });
+  const key = await plant(dev);
+  await openTree(dev, key);
+  await weave(dev.p);
+  const check = async () => {
+    for (const [width, height] of [[1366, 900], [768, 1024]]) {
+      await dev.p.setViewportSize({ width, height });
+      const row = read(dev.p, '.stTitle p').first();
+      await row.waitFor({ state: 'visible' });
+      const size = await row.evaluate((e) => [getComputedStyle(e).fontSize, getComputedStyle(e).lineHeight]);
+      assert.deepEqual(size, ['19px', '25.65px'], `${width} × ${height}`);
+    }
+  };
+  await check();
+  const id = await fakeBook(server, 7);
+  await dev.go('/v51/story?b=' + id);
+  await cover(dev.p);
+  await check();
+});
+
 test('#3213 72 이야기 엮기: 메모는 나에게만 보이고, 처음 값은 영상만이며, 고르지 않으면 요청과 책에 메모가 없다. 뺀 쪽은 순간도 메모도 가지 않는다', opts, async (t) => {
   const { server, browser } = await start(t);
   const dev = await device(browser, server.origin, { width: 1366 }), { p } = dev, sentBodies = posts(p), wires = [];
