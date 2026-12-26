@@ -59,10 +59,14 @@ export const Pal=(()=>{
  const wordsOf=k=>{const said=word('gp_'+k).split('|');let i=0;return GUIDE[k][2].map(([move,q,f])=>[move?T(move):said[i++],q,f,!!move])},tails=()=>T('gp_tail').split('|').map((s,i)=>[s,...TAIL[i]]);
  // ---------- 자리 ----------
  const THING='.node,.sc-bud,.roadOne,.cell[data-pick],.variant,.zoom,.lpKeys,.deck,.volume,.books,.pbSpines,.pbTurn,.pbPic,.reads,.calMonth,.pad,.tear,.untear,.torn-pile,.film,.live,.turns,.obBook,.obNums,.obBack,.book-slot.is-selected,.wallTune .wtOpen,.wtBox,.roadFoot,.page.front,.why,.word,.thumb,.what b,.wtOpen,.stop,.lpVol,.covers,.lpDiscWrap,.lpCtl,.lpHead,.lpClose,.lpTone,.lpDots,.lpCount,.slip,[data-tool],.calSwap,.setLove,.mapFoot,.mapTop,button:not([class^=pal])';
+ // 원래 자리를 내주는 것은 단추를 가릴 때뿐이다. 옮겨 갈 때는 글과 재생기도 피한다.
+ const CTL='button,a[href],input:not([type=hidden]),select,textarea,summary,[role=button],[role=link],[role=tab],[role=radio],[role=checkbox],[role=switch],[role=slider],[role=menuitem],[role=option],[data-pick],.book-slot';
+ const REST_ITEMS='.roadName,.roadDate,.roadMile,.roadSay,.roadDay,.roadRest,.roadOne em,.roadOne u,.roadFeel,.roadWalk,.page,.what,.card,.leafy .dot,[data-slip],.slot,.lpSlot,.lpSeat,.bkSlot,.bkSeat,.obSlot,.bpSlot,.ltMediaView,.ltMediaPoster,iframe,video,.pbMemo,.pbCap,.pbNext,.pbWhen,.pbFoot,.bkCap,.bkNote,.bkNext,.lbName,.words,.note,.ghost,.scene';
+ const OVER='#see,#seeStage,#seeSlot,#seg,#seeFoot,#seeTop,#seeMore,#bigBar,.wideBar,#treeTop,#film,#sidePanel,#memoTray,#shapeMenu,#momentMenu,#atMenu,#homeTop,#menu';
  let layer=null,me=null,btn=null,img=null,bub=null,host=null,id='',mode='',mark='',step=-1,x=0,y=0,S=80,walk=0,born=0,shutAt=0,invited='',timer=0,hiding=0,drag=false,pin=null,restX=.03;
  // rest: 아래에서 머리만 내밀고 쉰다(누르면 뿅 올라와 한 줄 알려 주고 다시 내려간다). 이 브라우저에 기억한다. pin: 끌어다 놓은 자리(이 트리를 보는 동안)
  let rest=readLocal('pal2.rest')==='1';
- const setRest=v=>{if(v!==rest)Limo51.sit(v,v&&layer?layer.getBoundingClientRect().left+x:null);rest=v;try{if(v)localStorage.setItem('lt72.pal2.rest','1');else localStorage.removeItem('lt72.pal2.rest')}catch{}},home=()=>rest?[Math.max(6,Math.min(layer.clientWidth-S-6,layer.clientWidth*restX)),layer.clientHeight-S*.62]:pin;
+ const setRest=v=>{if(!v)unwatch();if(v!==rest)Limo51.sit(v,v&&layer?layer.getBoundingClientRect().left+x:null);rest=v;try{if(v)localStorage.setItem('lt72.pal2.rest','1');else localStorage.removeItem('lt72.pal2.rest')}catch{}},home=()=>rest?restSpot():pin;
  const near=([a,b])=>Math.hypot(a-x,b-y)<4;
  const calm=()=>typeof reduced==='function'&&reduced(),root=()=>host?.lime?.box?.isConnected?host.lime.el:host,kind=()=>{if(id!=='love')return id;const r=root();return r?.querySelector('.field.k1')?'love1':r?.querySelector('.field.k2')?'love2':'love'},guide=()=>GUIDE[kind()];
  const mine=()=>{const t=TreePage.tree;return !!t&&(t.mine||t.mix)};
@@ -80,6 +84,200 @@ export const Pal=(()=>{
  }
  const rects=()=>{const a=layer.getBoundingClientRect();return [...(root()?.querySelectorAll(THING)||[])].map(n=>n.getBoundingClientRect()).filter(r=>r.width>4&&r.height>4&&r.right>a.left&&r.left<a.right&&r.bottom>a.top&&r.top<a.bottom).map(r=>[r.left-a.left,r.top-a.top,r.right-a.left,r.bottom-a.top])};
  const over=(px,py,rs)=>{let n=0;for(const [l,t,r,b] of rs){const w=Math.min(px+S,r)-Math.max(px,l),h=Math.min(py+S,b)-Math.max(py,t);if(w>0&&h>0)n+=w*h}return n};
+ // #3213: 쉴 때는 매번 화면을 훑지 않는다. 모양 안의 그림자 나무와 바깥 재생 줄을 함께 본다.
+ // 친구 자신의 이동은 계산을 무효로 만들지 않는다. 같은 작업 안에서 바로 다시 물으면 아직 배달되지 않은 변경도 읽는다.
+ let cache=null;
+ function unwatch(){
+  if(!cache)return;
+  cache.changes.disconnect();
+  cache.events.abort();
+  cache=null;
+ }
+ function watch(re){
+  unwatch();
+  const events=new AbortController(),opt={capture:true,passive:true,signal:events.signal};
+  const state={re,events,dirty:true};
+  const dirty=()=>{
+   state.dirty=true;
+   state.pads=null;
+  };
+  const changed=records=>{
+   if(state.moving&&records.length)return dirty();
+   for(const {target,attributeName} of records){
+    if(layer.contains(target))continue;
+    // 카드 한 장의 이동은 그 카드만 다시 잰다. 판의 배율·모양이나 상위 규칙이 바뀌면 모두 다시 잰다.
+    if(!state.pads||attributeName!=='style'||!target.matches(CTL)||target.querySelector(CTL))return dirty();
+    state.pads.delete(target);
+    state.dirty=true;
+   }
+  };
+  const changes=new MutationObserver(changed);
+  const page=$('treePage'),shadow=host.lime?.box?.shadowRoot;
+  for(const target of [page,shadow].filter(Boolean)){
+   changes.observe(target,{subtree:true,childList:true,attributes:true,characterData:true});
+   for(const event of ['transitionrun','transitionend','transitioncancel','animationstart','animationend','animationcancel','load','pointerover','pointerout']){
+    target.addEventListener(event,e=>{if(!layer.contains(e.target))dirty()},opt);
+   }
+  }
+  changes.observe(document.documentElement,{attributes:true});
+  changes.observe(document.body,{attributes:true});
+  for(const target of [window,window.visualViewport,shadow].filter(Boolean)){
+   target.addEventListener('scroll',dirty,opt);
+   target.addEventListener('resize',dirty,opt);
+  }
+  document.fonts.addEventListener('loadingdone',dirty,opt);
+  state.changes=changes;
+  state.invalidate=dirty;
+  state.flush=()=>changed(changes.takeRecords());
+  return cache=state;
+ }
+ // 투명한 누름 칸은 테두리 안쪽을 기준으로 붙는다. 확대한 판에서는 안쪽 거리와 이동량도 함께 커진다.
+ function hitBox(n,r,style,pads){
+  const old=pads.get(n);
+  if(old&&old.width===r.width&&old.height===r.height)return [r.left+old.l,r.top+old.t,r.right+old.u,r.bottom+old.v];
+  const px=v=>parseFloat(v)||0;
+  const zx=r.width/(n.offsetWidth||r.width),zy=r.height/(n.offsetHeight||r.height);
+  const left=r.left+px(style.borderLeftWidth)*zx,top=r.top+px(style.borderTopWidth)*zy;
+  const right=r.right-px(style.borderRightWidth)*zx,bottom=r.bottom-px(style.borderBottomWidth)*zy;
+  let l=r.left,t=r.top,u=r.right,v=r.bottom;
+  for(const pseudo of ['::before','::after']){
+   const c=getComputedStyle(n,pseudo);
+   if(c.content==='none'||c.content==='normal'||c.display==='none'||c.pointerEvents==='none'||c.visibility==='hidden')continue;
+   if(c.position!=='absolute'&&c.position!=='fixed')continue;
+   const m=c.transform==='none'?null:new DOMMatrixReadOnly(c.transform);
+   const dx=(m?.m41||0)*zx,dy=(m?.m42||0)*zy;
+   const len=(s,span,z)=>s.endsWith('%')?px(s)*span/100:px(s)*z;
+   const X=s=>len(s,right-left,zx),Y=s=>len(s,bottom-top,zy);
+   const w=c.width==='auto'?right-left-X(c.left)-X(c.right):X(c.width);
+   const h=c.height==='auto'?bottom-top-Y(c.top)-Y(c.bottom):Y(c.height);
+   const x=(c.left==='auto'?right-X(c.right)-w:left+X(c.left))+dx;
+   const y=(c.top==='auto'?bottom-Y(c.bottom)-h:top+Y(c.top))+dy;
+   if(w<=0||h<=0)continue;
+   l=Math.min(l,x);
+   t=Math.min(t,y);
+   u=Math.max(u,x+w);
+   v=Math.max(v,y+h);
+  }
+  pads.set(n,{width:r.width,height:r.height,l:l-r.left,t:t-r.top,u:u-r.right,v:v-r.bottom});
+  return [l,t,u,v];
+ }
+ function restRects(re,a,zx,zy,pads){
+  const boxes=[],controls=[];
+  const nodes=new Set(re.querySelectorAll(`${THING},${REST_ITEMS},${CTL}`));
+  for(const n of $('treePage').querySelectorAll(CTL))nodes.add(n);
+  for(const n of document.querySelectorAll(OVER))nodes.add(n);
+  // 목록을 밀었을 때 잘려서 누를 수 없는 카드는 빈 자리를 막지 않는다. 같은 조상은 한 번만 잰다.
+  const clips=new Map();
+  function clip(parent){
+   if(!parent||parent===re)return a;
+   if(clips.has(parent))return clips.get(parent);
+   const up=clip(parent.parentElement),s=getComputedStyle(parent);
+   const x=s.overflowX!=='visible',y=s.overflowY!=='visible';
+   let area=up;
+   if(x||y){
+    const r=parent.getBoundingClientRect();
+    area={left:x?Math.max(up.left,r.left):up.left,right:x?Math.min(up.right,r.right):up.right,
+     top:y?Math.max(up.top,r.top):up.top,bottom:y?Math.min(up.bottom,r.bottom):up.bottom};
+   }
+   clips.set(parent,area);
+   return area;
+  }
+  for(const n of nodes){
+   if(layer.contains(n))continue;
+   const r=n.getBoundingClientRect();
+   if(!r.width||!r.height)continue;
+   // 모양 밖 도구 줄은 누름 칸 한 칸(46px)보다 멀면 의사 요소까지 읽지 않는다. 안에서 확대하는 카드는 빼지 않는다.
+   const inside=re.contains(n);
+   if(!inside&&(r.right+46<a.left||r.left-46>a.right||r.bottom+46<a.top||r.top-46>a.bottom))continue;
+   const style=getComputedStyle(n);
+   if(style.visibility!=='visible'||style.opacity==='0'||n.closest('[hidden],[inert]'))continue;
+   const control=n.matches(CTL)&&style.pointerEvents!=='none';
+   const [l,t,u,v]=control?hitBox(n,r,style,pads):[r.left,r.top,r.right,r.bottom];
+   if(u<=a.left||v<=a.top||l>=a.right||t>=a.bottom)continue;
+   const area=inside?clip(n.parentElement):a;
+   const x=Math.max(l,area.left),y=Math.max(t,area.top),right=Math.min(u,area.right),bottom=Math.min(v,area.bottom);
+   if(x>=right||y>=bottom)continue;
+   // 비킬 까닭은 실제로 보이는 부분으로 판단하되 새 자리는 투명한 누름 칸 전체와 떨어뜨린다.
+   if(control)controls.push([(x-a.left)/zx,(y-a.top)/zy,(right-a.left)/zx,(bottom-a.top)/zy]);
+   boxes.push([(l-a.left)/zx,(t-a.top)/zy,(u-a.left)/zx,(v-a.top)/zy]);
+  }
+  return {boxes,controls};
+ }
+ // 각 줄에서 금지 구간 (왼쪽-S, 오른쪽)을 합치며 그 사이를 모두 검사한다. 가장자리끼리 닿아도 된다.
+ function nearestX(row,base,min,max,boxes){
+  let start=min,best=null;
+  const take=end=>{
+   if(start>end)return;
+   const x=Math.max(start,Math.min(end,Math.ceil(base-.5)));
+   if(best===null||Math.abs(x-base)<Math.abs(best-base))best=x;
+  };
+  for(const [l,t,r,b] of boxes){
+   if(t>=row+S||b<=row)continue;
+   take(Math.min(max,Math.floor(l-S)));
+   start=Math.max(start,Math.ceil(r));
+   if(start>max)break;
+  }
+  take(max);
+  return best;
+ }
+ function avoid(re,a,w,h,base,previous,pads){
+  const [bx,by]=base,row=Math.round(by);
+  const zx=Math.abs(a.width-w)>.5?a.width/w:1,zy=Math.abs(a.height-h)>.5?a.height/h:1;
+  const {boxes,controls}=restRects(re,a,zx,zy,pads);
+  if(!over(Math.round(bx),row,controls))return base;
+  const view=window.visualViewport,left=view?.offsetLeft||0,top=view?.offsetTop||0;
+  const edge=top+(view?.height||innerHeight);
+  const min=Math.ceil(Math.max(0,(left-a.left)/zx)),max=Math.floor((Math.min(a.right,left+(view?.width||innerWidth))-a.left)/zx-S);
+  const first=Math.ceil(Math.max(0,(top-a.top)/zy)),bottom=(Math.min(a.bottom,edge)-a.top)/zy;
+  const last=Math.floor(bottom-S);
+  if(min>max)return base;
+  // 아래에서 내민 부분은 판이 자른다. 화면이 판을 자르면 그 안에서만 찾는다.
+  const peek=row>=first&&a.top+h*zy<=edge;
+  // 회전 중에는 여전히 빈 자리를 두고 카드 가장자리를 따라가지 않는다.
+  if(previous){
+   const [x,y]=previous;
+   if(x>=min&&x<=max&&(y===by?peek:y>=first&&y<=last)&&!over(Math.round(x),Math.round(y),boxes))return previous;
+  }
+  boxes.sort((a,b)=>a[0]-b[0]);
+  if(peek){
+   const x=nearestX(row,bx,min,max,boxes);
+   if(x!==null)return [x,by];
+  }
+  // 같은 장애물들이 걸치는 띠 안에서는 가능한 x도 같다. 빈 띠의 가장 가까운 줄은 판 끝 또는 장애물 바로 위·아래다.
+  const rows=new Set([first,last]);
+  for(const [,t,,b] of boxes){
+   rows.add(Math.floor(t-S));
+   rows.add(Math.ceil(b));
+  }
+  for(const y of [...rows].sort((a,b)=>Math.abs(a-by)-Math.abs(b-by)||a-b)){
+   if(y<first||y>last)continue;
+   const x=nearestX(y,bx,min,max,boxes);
+   if(x!==null)return [x,y];
+  }
+  return base;
+ }
+ function restSpot(){
+  const w=layer.clientWidth,h=layer.clientHeight;
+  if(!w||!h)return [0,0];
+  const re=root(),a=layer.getBoundingClientRect();
+  const state=cache?.re===re?cache:watch(re);
+  state.flush();
+  const last=state.rect,frame=document.timeline.currentTime;
+  const same=last&&last.width===a.width&&last.height===a.height&&last.left===a.left&&last.top===a.top&&state.s===S&&state.x===restX&&state.mark===mark;
+  if(same&&!state.dirty&&frame===state.frame)return state.pos;
+  // 모양이 직접 시작한 애니메이션은 속성 변경이나 끝 알림이 없을 수도 있다. 끝난 뒤에도 한 번 더 잰다.
+  const moving=id==='wall'||re.getAnimations({subtree:true}).some(g=>{
+   if(g.playState!=='running'||!g.effect||layer.contains(g.effect.target))return false;
+   return Number.isFinite(g.effect.getComputedTiming().endTime)||g.effect.getKeyframes().some(k=>k.transform||k.translate||k.scale||k.rotate);
+  });
+  state.frame=frame;
+  if(same&&!state.dirty&&!moving&&!state.moving)return state.pos;
+  const base=[Math.max(6,Math.min(w-S-6,w*restX)),h-S*.62];
+  if(!same||moving||state.moving||!state.pads)state.pads=new WeakMap();
+  const pos=avoid(re,a,w,h,base,same&&moving&&state.pos,state.pads);
+  Object.assign(state,{rect:a,s:S,x:restX,mark,pos,moving,dirty:false});
+  return pos;
+ }
  // 사진을 가리지 않는 자리 가운데 가장 가까운 곳(aim) 또는 멀리 떨어진 아무 곳(산책)
  function free(aim){
   const w=layer.clientWidth,h=layer.clientHeight,rs=rects(),far=Math.hypot(w,h);let best=null,most=1e9;
@@ -173,11 +371,11 @@ export const Pal=(()=>{
   if(undo){walk=now+9000;return}
   // 처음 온 사람에게 한 번: 가만히 두면 시범을 보여 준다
   if(CELL[id]&&!rest&&!busy()&&born&&now>born&&!seen('demo')&&!document.querySelector('dialog[open]')){born=0;if(pair()){seen('demo',true);demo();return}}
-  if(!bub.hidden||btn.classList.contains('held'))return;{const h=home();if(h){if(!near(h)&&now>shutAt+500)go(h);return}}
+  if(!bub.hidden||btn.classList.contains('held'))return;{const h=home();if(h){if((rest?x!==h[0]||y!==h[1]:!near(h))&&now>shutAt+500)go(h,rest);return}}
   if(calm()||btn.matches(':hover'))return;if(TreePage.playing){walk=now+5000;return}
   if(now>walk){walk=now+8000+Math.random()*7000;if(layer.clientHeight>150){shut();go(free(null));if(!seen(id))setTimeout(hi,1500)}}
  }
- function drop(){layer?.remove();host=null}
+ function drop(){unwatch();layer?.remove();host=null}
  // 모양 안에 서 있던 작은 친구는 거둔다(디자인 shape.css 의 .pals)
  const bare=new CSSStyleSheet();bare.replaceSync(':host(.pals) :is(.resident,.stuck,.figure,.stick,.wtPal,.index .words .lemon,.slide .under .lemon,.ob>.lemon,.ob>.stuck){display:none!important}');
  function strip(b){if(!b)return;b.classList.add('pals');const r=b.shadowRoot;if(!r.adoptedStyleSheets.includes(bare))r.adoptedStyleSheets=[...r.adoptedStyleSheets,bare]}
@@ -186,6 +384,7 @@ export const Pal=(()=>{
   if(h.id!=='treeShape')return;
   if(!GUIDE[sid]||!TreePage.tree||m==='full'&&SHAPES[sid]?.stage){h.lime?.box?.classList.remove('pals');if(host===h)drop();return}
   if(undo&&!held[0].n.isConnected)stop();
+  cache?.invalidate();
   if(!layer)make();strip(h.lime?.box);host=h;id=sid;mode=m;if(layer.parentNode!==h)h.append(layer);else if(h.lastElementChild!==layer)h.append(layer);
   const w=layer.clientWidth+'x'+layer.clientHeight,t=TreePage.tree,k=[sid,m,t.key||t.given||t.name,w].join('|');
   if(k!==mark){const fresh=mark.split('|').slice(0,3).join()!==k.split('|').slice(0,3).join();mark=k;if(undo)stop();if(fresh){step=-1;pin=null;shut();me.style.opacity=0;born=performance.now()+6500}size();clearTimeout(hiding);hiding=setTimeout(()=>{if(!layer.isConnected)return;dress();shut();go(bub.hidden&&home()||free(fresh?[layer.clientWidth*.12,layer.clientHeight*.9]:[x+S/2,y+S/2]),true);me.style.opacity=1;walk=performance.now()+9000;if(fresh)setTimeout(hi,700)},fresh?480:60)}
