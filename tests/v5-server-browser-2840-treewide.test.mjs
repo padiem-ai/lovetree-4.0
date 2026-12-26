@@ -1,11 +1,12 @@
 // 러브트리 5.1 트리 화면(넓은 화면): 확정 디자인 v7.12 의 32 · 33 · 34 · 38 · 40 — 머리와 단추 · 영상 칸과 재생바 · 차례 · 모양 고르기 창(#3213 #3215).
-// 760px 이하의 트리 화면은 바뀌지 않는다. 유튜브는 가짜 재생기로만 본다.
+// 휴대폰(760px 이하)의 트리 화면도 맨 아래 두 시험이 확정 디자인과 견준다. 눕힌 휴대폰은 바뀌지 않는다. 유튜브는 가짜 재생기로만 본다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { chromium } from 'playwright';
 import { REQUIRE, SITE, device, launchV5BrowserWithYouTubeFake, page, startV5Server } from './helpers/v5-server-2840.mjs';
 import { clean51, open51, pickMore, tapPlay } from './helpers/v5-server-2840-tree.mjs';
+import { LEAF_MOMENTS, leafSave, leafIn, leafUntil, phoneShape } from './helpers/v5-server-2840-phone.mjs';
 
 const skip = existsSync(chromium.executablePath()) ? false : 'Chromium 이 없어 건너뜁니다', SKIP = (ms) => ({ skip: REQUIRE ? false : skip, timeout: ms });
 const SHARE = 'share' + 'W'.repeat(20), FEELS = ['하트', '별', '물방울', '하트', '', '귀여움'], id = (i) => 'wide-moment-' + String(i).padStart(4, '0');
@@ -595,4 +596,87 @@ test('#44 메모와 댓글을 저장하면 기존 상태 영역에서 한 번만
     await dev.ctx.close();
   }
   assert.deepEqual(results, Array.from({ length: 4 }, () => ['저장했어요']));
+});
+
+// #3213: 휴대폰 트리 화면의 나머지(32-5 · 33-2 · 34-7 · 41-6 · 50-1 · 52-3 · 54-2 · 59-2). 보이는 모양은 확정 디자인이고, 유튜브 재생기는 200px 이상이며 아무것도 덮지 않는다.
+const zone = (s) => { const e = document.querySelector(s), r = e.getBoundingClientRect(), c = getComputedStyle(e, '::after'), k = getComputedStyle(e), n = (v) => parseFloat(v) || 0, on = c.content !== 'none' && c.position === 'absolute'; return { x: r.left, y: r.top, w: r.width, h: r.height, hitW: r.width - (on ? n(k.borderLeftWidth) + n(k.borderRightWidth) + n(c.left) + n(c.right) : 0), hitH: r.height - (on ? n(k.borderTopWidth) + n(k.borderBottomWidth) + n(c.top) + n(c.bottom) : 0) }; };
+const playerClear = (p) => p.evaluate(() => {
+  const root = document.getElementById('treeShape').lime.box.shadowRoot, f = root.querySelector('iframe'); if (!f) return null;
+  // 정면에서 도는 동안에는 누름이 카드로 가게 재생기를 비워 둔다. 덮였는지는 잠깐 받게 하고 본다.
+  const passes = [f, f.closest('.live')].filter(Boolean); passes.forEach((e) => { e.style.pointerEvents = 'auto'; });
+  const r = f.getBoundingClientRect(), own = (x, y) => { const a = document.elementFromPoint(x, y), b = root.elementFromPoint(x, y); return !!a && (b === f || a === f); };
+  const got = { w: r.width, h: r.height, in: r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight, clear: [[0.5, 0.5], [0.04, 0.06], [0.96, 0.06], [0.04, 0.94], [0.96, 0.94]].every(([x, y]) => own(r.left + r.width * x, r.top + r.height * y)) };
+  passes.forEach((e) => { e.style.pointerEvents = ''; }); return got;
+});
+// 작게 돌아오면 트리를 한 번 더 그린다. 그린 뒤에 다음 모양을 고른다
+const shrink = async (p) => { await p.locator('#seeBig').click(); await leafUntil(p, () => !history.state?.big && !document.getElementById('treePage').matches('.held,.bigStage')); await p.waitForTimeout(600); };
+test('#3213 휴대폰 트리 화면: 머리 한 줄 · 원본 보기 · 내 걸로 만들기 · 큰 지도 · 재생목록과 보드 · 정면에서 트는 전체 보기(360·390)', SKIP(240000), async (t) => {
+  const { server, browser } = await start(t);
+  for (const [width, height] of [[390, 844], [360, 640]]) {
+    const dev = await device(browser, server.origin, { width }), { p } = dev, shapes = ['하트', '별', '물방울', '하트', '별', '물방울'];
+    await p.setViewportSize({ width, height });
+    const key = await leafSave(p, '휴대폰 화면 ' + width, LEAF_MOMENTS(6, 'sc' + width).map((m, i) => ({ ...m, vertical: false, shape: shapes[i] })));
+    const name = '아주 긴 트리의 이름도 한 줄에서 줄어든다', longKey = await leafSave(p, name, LEAF_MOMENTS(3, 'sl' + width));
+    await dev.go('/v51/tree?t=' + longKey); await leafUntil(p, () => typeof TreePage === 'object' && !!TreePage.tree && !document.getElementById('treeRole').hidden);
+    // 32-5
+    const head = await p.evaluate(() => { const b = (id) => document.getElementById(id).getBoundingClientRect(), top = b('treeTop'), ids = ['treeBack', 'treeName', 'treeRole', 'nameGo', 'treeSend'], r = ids.map(b); return { h: top.height, role: document.getElementById('treeRole').textContent, line: r.every((x) => x.width > 0 && x.top >= top.top - 1 && x.bottom <= top.bottom + 1), order: r.every((x, i) => !i || x.left >= r[i - 1].right - 1), gone: ['treeOpen', 'treeBook'].map((id) => b(id).width), over: document.documentElement.scrollWidth - innerWidth }; });
+    assert.deepEqual([head.role, head.line, head.order, head.gone, head.over <= 0], ['내 트리', true, true, [0, 0], true], width + ': 머리는 이름 · 내 트리 · 연필 · 공유 한 줄이다 ' + JSON.stringify(head)); assert.ok(head.h <= 49, width + ': 머리 높이 ' + head.h);
+    for (const s of ['#nameGo', '#treeSend', '#treeBack', '#treeCare']) { const z = await p.evaluate(zone, s); assert.ok(z.hitW >= 43.5 && z.hitH >= 43.5, width + ' ' + s + ' 누름 칸 ' + JSON.stringify(z)); }
+    await p.locator('#treeCare').click(); assert.deepEqual((await p.locator('#care .careRow').allInnerTexts()).filter((x) => /나만 보기|이야기책/.test(x)), ['나만 보기', '이야기책'], width + ': 나만 보기와 이야기책은 트리 메뉴에 있다');
+    await p.locator('#care .careRow', { hasText: /^나만 보기$/ }).click(); await p.locator('#treeRanges [data-range=public]').click(); await leafUntil(p, () => document.getElementById('treeOpen').textContent === '모두에게 공개');
+    // 34-7
+    await dev.go('/v51/tree?t=' + key); await leafUntil(p, () => typeof TreePage === 'object' && !!TreePage.tree && !document.getElementById('seeOut').hidden);
+    const out = await p.evaluate(() => { const l = [...document.getElementById('seeActs').children].filter((e) => e.getClientRects().length).map((e) => [e.id, e.getBoundingClientRect().left]).sort((a, b) => a[1] - b[1]), a = document.getElementById('seeOut'); return [l.at(-1)[0], a.textContent, a.href]; });
+    assert.deepEqual(out, ['seeOut', '원본 보기', 'https://www.youtube.com/watch?v=' + VIDEO + '&t=1s'], width + ': 원본 보기는 줄 끝에 있다');
+    // 41-6
+    await p.locator('#seeBig').click(); await leafUntil(p, () => Detail.open && document.querySelectorAll('#mapAll .dc').length === 6);
+    await p.waitForTimeout(500);
+    const map = await p.evaluate(() => { const c = [...document.querySelectorAll('#mapAll .dc')].map((e) => Math.round(new DOMMatrix(e.style.transform).e)), b = (e) => e.getBoundingClientRect(), foot = b(document.querySelector('#mapAll .mapFoot')), menu = b(document.getElementById('menu')); return { cols: new Set(c).size, kinds: [...document.querySelectorAll('#mapAll .mapKinds button')].map((e) => e.innerText.trim()), feels: [...document.querySelectorAll('#mapAll .mapFeels button')].map((e) => e.innerText.replace(/\s+/g, ' ')), side: document.querySelector('#mapAll .mapSide').hidden, foot: foot.bottom <= menu.top + 1 && foot.left >= 0 && foot.right <= innerWidth + 1 }; });
+    assert.deepEqual([map.cols, map.kinds, map.feels[0], map.feels.length, map.side, map.foot], [2, ['둥글게', '감정별', '차례로'], '모두 6', 4, true, true], width + ': 큰 지도 ' + JSON.stringify(map));
+    await p.locator('#mapAll .mapFeels button').nth(1).click(); assert.equal(await p.locator('#mapAll .dc.away').count(), 4, width + ': 누른 느낌의 순간만 또렷하다');
+    await p.locator('#mapAll .mapFeels button').first().click(); assert.equal(await p.locator('#mapAll .dc.away').count(), 0);
+    await p.locator('#mapAll .mapShut').click(); await leafUntil(p, () => !Detail.open && !history.state?.big);
+    // 50-1 · 54-2
+    await phoneShape(p, 'list'); assert.equal(Math.round(await leafIn(p, '.thumb').first().evaluate((e) => e.offsetWidth)), 104); await p.locator('#seeBig').click(); await leafIn(p, '.list.full').waitFor(); await p.waitForTimeout(500);
+    const thumb = await leafIn(p, '.thumb').first().evaluate((e) => [Math.round(e.offsetWidth), Math.round(e.offsetHeight)]); assert.deepEqual(thumb, [178, 100], width + ': 전체 보기의 그림');
+    await shrink(p);
+    await p.waitForTimeout(500); await phoneShape(p, 'board'); await leafIn(p, '.tools button').first().waitFor();
+    const tool = await leafIn(p, '.tools button').evaluateAll((l) => l.map((e) => { const r = e.getBoundingClientRect(), c = getComputedStyle(e, '::after'), n = parseFloat; return { t: e.innerText.trim(), y: Math.round(r.top), h: r.height, x: r.left + n(c.left), r: r.right - n(c.right), top: r.top + n(c.top), b: r.bottom - n(c.bottom), in: e.querySelector('span').getBoundingClientRect().right <= r.right }; }));
+    assert.deepEqual(tool.map((x) => x.t), ['메모지', '글', '바탕', '핀', '실', '감정', '되돌리기', '자리대로 차례'], width + ': 보드 도구의 이름');
+    assert.ok(tool.every((x) => x.in && Math.abs(x.h - 30) < 1 && x.r - x.x >= 43.5 && x.b - x.top >= 43.5), width + ': 도구의 누름 칸 ' + JSON.stringify(tool)); if (width === 390) assert.equal(new Set(tool.map((x) => x.y)).size, 2, '두 줄');
+    for (let i = 0; i < tool.length; i += 1) for (const b of tool.slice(i + 1)) assert.ok(Math.min(tool[i].r, b.r) - Math.max(tool[i].x, b.x) < 1 || Math.min(tool[i].b, b.b) - Math.max(tool[i].top, b.top) < 1, width + ': 도구의 누름 칸이 겹치지 않는다 ' + tool[i].t + ' ' + b.t);
+    // 52-3 · 59-2
+    await p.emulateMedia({ reducedMotion: 'no-preference' });
+    for (const id of ['index', 'statue']) {
+      await phoneShape(p, id); await p.locator('#seeBig').click(); await leafUntil(p, () => document.getElementById('treePage').classList.contains('held') && TreePage.playing); await p.waitForTimeout(700);
+      const box = await p.evaluate(() => { const r = document.getElementById('treeShape').getBoundingClientRect(), b = document.getElementById('seeTop').getBoundingClientRect(); return { x: r.left, w: r.width, h: r.height, under: b.top >= r.bottom - 1, over: document.documentElement.scrollWidth - innerWidth }; }), film = await playerClear(p);
+      assert.deepEqual([box.x, box.w, box.under, box.over <= 0], [0, width, true, true], width + ' ' + id + ': 판이 화면 폭을 다 쓰고 단추는 그 아래다 ' + JSON.stringify(box)); assert.ok(box.h >= height * 0.6, width + ' ' + id + ': 판의 높이 ' + box.h);
+      assert.ok(film && film.h >= 199.5 && film.w >= 355 && film.in && film.clear, width + ' ' + id + ': 재생기는 200px 이상이고 아무것도 덮지 않는다 ' + JSON.stringify(film));
+      assert.deepEqual(await p.evaluate(() => [(window.__yt?.players || []).filter((x) => !x.destroyed).length, (window.__yt?.players || []).filter((x) => !x.destroyed).every((x) => (x.opts.playerVars || {}).mute === 1)]), [1, true], width + ' ' + id + ': 재생기 하나가 소리 없이 돈다');
+      await shrink(p);
+    }
+    // 33-2: 남의 트리
+    const shareId = 'share' + String(width).repeat(7).slice(0, 20); await server.publish({ subjectId: 'subject-a', treeId: key, shareId });
+    const other = await device(browser, server.origin, { width, as: 'subject-b' }), q = other.p; await other.go('/v51/tree?t=' + shareId); await leafUntil(q, () => typeof TreePage === 'object' && !!TreePage.tree && !document.getElementById('treeMine').hidden);
+    const make = await q.evaluate(() => { const b = (id) => document.getElementById(id).getBoundingClientRect(), m = b('treeMine'); return [document.getElementById('treeMine').textContent, m.top >= b('say').bottom - 1 && m.bottom <= b('seeTree').top + 1, Math.round(m.width) === innerWidth - 32, document.getElementById('seeAdd').getClientRects().length]; });
+    assert.deepEqual(make, ['내 걸로 만들기', true, true, 0], width + ': [내 걸로 만들기]는 댓글 아래 한 줄이다');
+    const mk = await q.evaluate(zone, '#treeMine'); assert.ok(mk.hitH >= 43.5, JSON.stringify(mk));
+    assert.deepEqual([...dev.errors, ...other.errors], [], width + ' 화면 오류 0'); await other.ctx.close(); await dev.ctx.close();
+  }
+});
+
+test('#3213 휴대폰의 작은 판: 색 고르는 줄이 순간을 덮지 않는다(나무 · 꽃 나무 · 밤 덩굴, 30개와 300개, 360)', SKIP(150000), async (t) => {
+  const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 390 }), { p } = dev;
+  for (const n of [30, 300]) {
+    const key = await leafSave(p, '많은 순간 ' + n, LEAF_MOMENTS(n, 'mn' + n));
+    for (const [width, height] of [[360, 640]]) {
+      await p.setViewportSize({ width, height }); await dev.go('/v51/tree?t=' + key); await leafUntil(p, () => typeof TreePage === 'object' && !!TreePage.tree && !!document.getElementById('treeShape').lime);
+      for (const id of ['love', 'bloom', 'vine']) {
+        await phoneShape(p, id);
+        const v = await p.evaluate(() => { const r = document.getElementById('treeShape').lime.box.shadowRoot, b = (e) => e.getBoundingClientRect(), row = b(r.querySelector('.variant')), box = b(r.querySelector('.canvas')), nodes = [...r.querySelectorAll('.node')]; return { n: nodes.length, hit: nodes.filter((e) => { const q = b(e); return Math.min(q.right, row.right) - Math.max(q.left, row.left) > 0.5 && Math.min(q.bottom, row.bottom) - Math.max(q.top, row.top) > 0.5; }).map((e) => e.dataset.pick), out: nodes.filter((e) => b(e).bottom > box.bottom + 1 || b(e).top < box.top - 1).length }; });
+        assert.deepEqual(v, { n: 30, hit: [], out: 0 }, width + '×' + height + ' ' + n + '개 ' + id);
+      }
+    }
+  }
+  assert.deepEqual(dev.errors, []);
 });
