@@ -272,9 +272,10 @@ test('#3213 57-2: 메모장이 덮는 동안의 여러 경우에도 재생기는
   let release; const gate = new Promise((ok) => { release = ok; });
   await p.route('**/api/workspace**', async (route) => { if (route.request().method() !== 'PATCH') return route.continue(); await gate; return route.continue(); });
   await done(); await p.waitForTimeout(80); await done().catch(() => {}); await p.keyboard.press('Escape'); await p.waitForTimeout(120);
-  release(); await p.unroute('**/api/workspace**');
+  release();
   await p.locator('#memoPad').waitFor({ state: 'detached', timeout: 8000 });
   await until(p, (s) => TreePage.now.memo === s, '저장 중에 닫기');
+  await p.unroute('**/api/workspace**');
   await playNow();
   s = await probe(); assert.deepEqual([patches, s.n, s.hiddenRun, s.onPhoto, await p.evaluate(() => TreePage.now.memo)], [1, 1, 0, true, '저장 중에 닫기'], '저장 중에 닫기 여러 번: 한 번만 저장하고 사진 자리에서 하나만 돈다 ' + JSON.stringify({ patches, s }));
 
