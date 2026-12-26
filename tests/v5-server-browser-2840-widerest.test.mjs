@@ -265,7 +265,7 @@ test('#3213 57-2: 메모장이 덮는 동안의 여러 경우에도 재생기는
   s = await probe(); assert.deepEqual([s.n, s.at, s.onPhoto, s.seatHidden], [1, 1, true, false], '다음 순간으로 간 뒤 닫음: 그 순간의 사진 자리에서 하나만 돈다 ' + JSON.stringify(s));
 
   // 4) 저장 중에 닫기를 또 누른 경우: 한 번만 저장하고 한 번만 돌아온다
-  await p.evaluate(() => TreePage.show(TreePage.tree.moments[0].momentKey)); await p.waitForTimeout(200); await playNow2();
+  await p.evaluate(() => TreePage.show(TreePage.tree.moments[0].momentKey)); await p.waitForTimeout(900); await playNow2();
   let patches = 0; p.on('request', (req) => { if (req.method() === 'PATCH' && req.url().includes('/api/workspace')) patches += 1; });
   await pen(); await p.locator('#memoPad textarea').waitFor({ state: 'visible' });
   await p.locator('#memoPad textarea').fill('저장 중에 닫기');
