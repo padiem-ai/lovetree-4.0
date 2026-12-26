@@ -33,20 +33,9 @@ export function cleanTapInput(body) {
 
 export function createV5TapsService({ repo, productId }) {
   async function counted(video) {
-    const got = await repo.list({ productId, video });
+    const got = await repo.summary({ productId, video });
     if (got.missing) throw unavailable();
-    const rows = got.rows, secs = new Map(), lands = new Map();
-    for (const row of rows) { const r = Math.round(row.sec); secs.set(r, (secs.get(r) || 0) + 1); }
-    let top = null;
-    for (const [sec, count] of secs) if (top === null || count > secs.get(top) || (count === secs.get(top) && sec < top)) top = sec;
-    for (const row of rows) {
-      if (!row.land) continue;
-      const entry = lands.get(row.land) || [0, 0];
-      entry[0] += 1;
-      if (rows.length > 1 && Math.abs(Math.round(row.sec) - top) <= 1) entry[1] += 1;
-      lands.set(row.land, entry);
-    }
-    return { n: rows.length, top, most: top === null ? 0 : secs.get(top), lands: [...lands].map(([code, [n, near]]) => [code, n, near]) };
+    return { n: got.n, top: got.top, most: got.most, lands: got.lands };
   }
   return {
     async taps({ body }) {

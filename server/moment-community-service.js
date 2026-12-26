@@ -152,6 +152,7 @@ export function createMomentCommunityService({communityRepo,shareRepo,workspaceR
    if(!text)throw new ApiError(400,'report_reason_required','신고 이유를 입력해 주세요.');
    const target=await communityRepo.getComment?.({productId,commentId});
    if(!target||target.status!=='visible'||target.shareId!==shareId||target.momentId!==momentId||target.targetKind!=='moment')throw new ApiError(404,'comment_not_found','댓글을 찾을 수 없어요.');
+   if(target.subjectId===subjectId)throw new ApiError(400,'cannot_report_own_comment','내 댓글은 신고할 수 없어요.');
    const reportId=makeId();
    const row=await communityRepo.createReport({productId,reportId,shareId,subjectId,reason:text,clientKey:key,commentId});notifyReportSaved(subjectId,row.id);
    // #3135: 신고한 사람의 안 보기 기록을 서버에 남겨 탭·기기를 바꿔도 그 사람에게만 가린다.

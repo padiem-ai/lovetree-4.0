@@ -7,7 +7,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { startV5Server, ROOT, SITE, VIDEO, REQUIRE, page, nick, device, LANGS5, hangulLeft, langPage, MOMENTS, saveTree, openTree, tightOn, PLAY7, arcade, playMe, skipTour, arcadeAudit, F_MOMENTS, fOpenTree, fGuest, heroGuest, heroHead, V4, shapeAudit, V15, shapeAudit15, cupAudit, launchV5BrowserWithYouTubeFake, auditHitOwners, auditOverlapOwners, layTree, layOpen, laySize, layBad } from './helpers/v5-server-2840.mjs';
 import { validateState } from '../public/v41/domain.mjs';
 import { chromium, skip, launchBrowser } from './helpers/v5-server-2840-browser.mjs';
-import { save51, open51, clean51, tapTalk, pickMore } from './helpers/v5-server-2840-tree.mjs';
+import { save51, open51, clean51, tapTalk, tapOpen, pickMore } from './helpers/v5-server-2840-tree.mjs';
 
 // #2884 ① 화면: 로그인한 채로 놀이를 끝내면 판 요약이 서버에 남고, 다른 기기(빈 저장소)에서 그 트리를 열면 결과와 [이 놀이 다시 하기]가 보인다.
 test('#2884 ① 화면: 끝난 놀이 기록이 서버에 남아 다른 기기의 트리 화면에 결과·다시 하기가 보인다(1280·390)', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
@@ -97,7 +97,7 @@ test('#2897 화면: 트리 화면이 서버 공개·둘러보기 상태를 그�
   assert.equal((await state()).visibility, 'private');
 
   // 켜기 → 서버 public·discover true·공유 링크 생김, 화면 '모두에게 공개'.
-  await a.p.locator('#treeOpen').click();
+  await tapOpen(a.p);
   await a.p.waitForFunction(() => document.getElementById('treeOpen').textContent === '모두에게 공개' && document.getElementById('treeOpen').getAttribute('aria-pressed') === 'true', null, { timeout: 20000 });
   assert.deepEqual([(await state()).visibility, (await state()).discover], ['public', true]);
   assert.equal(await activeShares(), 1, '공개 링크가 생겼다');
@@ -105,7 +105,7 @@ test('#2897 화면: 트리 화면이 서버 공개·둘러보기 상태를 그�
   await a.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.getElementById('treeOpen').textContent === '모두에게 공개' && document.getElementById('treeOpen').getAttribute('aria-pressed') === 'true', null, { timeout: 20000 });
 
   // 끄기 → 서버 private·discover false(4.1 이 읽는 같은 값).
-  await a.p.locator('#treeOpen').click();
+  await tapOpen(a.p);
   await a.p.waitForFunction(() => document.getElementById('treeOpen').textContent === '나만 보기' && document.getElementById('treeOpen').getAttribute('aria-pressed') === 'false', null, { timeout: 20000 });
   assert.deepEqual([(await state()).visibility, (await state()).discover], ['private', false]);
 
@@ -119,7 +119,7 @@ test('#2897 화면: 트리 화면이 서버 공개·둘러보기 상태를 그�
   assert.deepEqual([b390.text, b390.pressed], ['모두에게 공개', 'true'], '390: 4.1 공개 트리를 서버 값 그대로');
   assert.ok(b390.overflow <= 1, '390 가로 넘침 ' + b390.overflow);
   // 390 에서 끄면 서버도 private·discover false.
-  await b.p.locator('#treeOpen').click();
+  await tapOpen(b.p);
   await b.p.waitForFunction(() => document.getElementById('treeOpen').textContent === '나만 보기', null, { timeout: 20000 });
   assert.deepEqual([(await state()).visibility, (await state()).discover], ['private', false]);
   assert.deepEqual(a.errors.concat(b.errors), []);

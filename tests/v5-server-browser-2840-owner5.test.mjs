@@ -8,7 +8,8 @@ const opt = { skip: REQUIRE ? false : skip, timeout: 60000 };
 const A = 'subject-a', B = 'subject-b', key = (n) => 'ownerF' + String(n).padStart(5, '0');
 const cell = (n, memo = '') => ({ id: 'dQw4w9WgXcQ', momentKey: key(n), start: 0, hit: 0, end: 60, whole: true, out: false, note: '', memo, shape: '', vertical: false, videoTitle: '영상 ' + n });
 const draft = (...moments) => ({ name: '내 트리', skin: 'mind', moments, looks: {}, loose: [] });
-const CHOICES = { 'lt41.myArtists': '["가의 가수"]', 'lt41.momentArtist': '{"artist":"가의 가수"}', 'lt41.quickAddTarget': 'fixed', 'lt41.quickAddTreeId': 'tree-a' };
+const CHOICES = { 'lt41.myArtists': '["가의 가수"]', 'lt41.momentArtist': '{"artist":"가의 가수"}', 'lt41.quickAddTarget': 'fixed', 'lt41.quickAddTreeId': 'tree-a',
+  'lt41.momentScope': '{"scope":"mine","shareId":""}', 'lt41.lastAddPlace': 'tree-a', 'lt41.lastAddPlaceOrigin': 'tree-b', 'lt41.detailedAddTreeId': 'tree-c' };
 
 async function start(t) {
   const server = await startV5Server({ root: SITE, people: [] }), browser = await launchBrowser();
@@ -67,12 +68,12 @@ test('5: 로그인이 풀린 뒤 다른 회원에게는 심지도 보이지도 �
   assert.deepEqual(await x.memos(B), []); assert.deepEqual(x.errors, []);
 });
 
-test('4.1: 로그아웃하면 관심 아티스트와 마지막 아티스트, 쉬운 추가의 늘 열릴 트리가 다음 회원에게 남지 않는다', opt, async (t) => {
+test('4.1: 로그아웃하면 관심 아티스트와 마지막 아티스트, 늘 열릴 트리, 마지막 보기 범위와 담은 자리가 다음 회원에게 남지 않는다', opt, async (t) => {
   const x = await start(t), { p } = x, left = () => p.evaluate((ks) => ks.filter((k) => localStorage.getItem(k) !== null), Object.keys(CHOICES));
   await p.goto(x.server.origin + '/auth/login?as=' + A + '&next=' + encodeURIComponent('/v41/?account=1'));
   await p.waitForFunction(() => localStorage.getItem('lovetree.v41.login-subject') === 'subject-a' && typeof document.getElementById('logout')?.onclick === 'function');
   await p.evaluate((all) => { for (const [k, v] of Object.entries(all)) localStorage.setItem(k, v); }, CHOICES);
-  await p.reload(); await p.waitForFunction(() => typeof document.getElementById('logout')?.onclick === 'function'); assert.equal((await left()).length, 4, '로그인해 있는 동안에는 남아 있다');
+  await p.reload(); await p.waitForFunction(() => typeof document.getElementById('logout')?.onclick === 'function'); assert.equal((await left()).length, Object.keys(CHOICES).length, '로그인해 있는 동안에는 남아 있다');
   await p.waitForFunction(() => localStorage.getItem('lovetree.v41.login-subject') === 'subject-a');
   // 처음 연 설정을 저장하는 동안에는 4.1 이 로그아웃을 받지 않는다. 나가질 때까지 다시 누른다.
   const out = () => p.waitForURL((u) => u.pathname === '/v41/' && !u.search, { timeout: 1500 }).then(() => true, () => false);

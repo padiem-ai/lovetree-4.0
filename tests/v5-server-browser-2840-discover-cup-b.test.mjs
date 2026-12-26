@@ -8,6 +8,7 @@ import { startV5Server, ROOT, SITE, VIDEO, REQUIRE, page, nick, device, LANGS5, 
 import { validateState } from '../public/v41/domain.mjs';
 import { installFakeYouTube } from './helpers/tree-2237.mjs';
 import { chromium, skip, launchBrowser } from './helpers/v5-server-2840-browser.mjs';
+import { tapOpen } from './helpers/v5-server-2840-tree.mjs';
 import { settleRects } from './helpers/v5-steady-2840.mjs';
 
 // ================= #3063 M4b: 러브트리 5.1(/v51/) 보드 · 달력 · 길 =================
@@ -789,12 +790,12 @@ test('#3063 제재 거절: 다섯 제재 안내 한 번·쓰던 댓글 유지·�
   // 3) 공개 표시 되돌림/유지: 공개로 바꾸는 요청이 거절되면 '나만 보기' 그대로다.
   const ownKey = await p.evaluate(async (m0) => (await account.save({ name: '내 공개 시험', skin: 'mind', moments: [{ ...m0 }] })).key, MOMENTS[0]);
   await dev.go('/v51/tree?t=' + ownKey);
-  await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.getElementById('treeOpen')?.getClientRects().length > 0, null, { timeout: 20000 });
+  await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.getElementById('treeOpen')?.hidden === false, null, { timeout: 20000 });
   await p.waitForTimeout(600);
   await apply('restrict_write', '공개 표시 시험');
   failRule = (path, method) => method === 'PUT' && /\/api\/trees\/[^/]+\/visibility$/.test(path) ? { status: 403, code: 'member_write_restricted' } : 0;
   const pubBefore = await p.evaluate(() => ({ text: document.getElementById('treeOpen').textContent, pressed: document.getElementById('treeOpen').getAttribute('aria-pressed'), open: TreePage.tree.open }));
-  await p.locator('#treeOpen').click();
+  await tapOpen(p);
   await p.locator('#treeRanges [data-range="public"]').click();
   await p.waitForFunction(openRights, null, { timeout: 10000 });
   assert.deepEqual(await p.evaluate(() => ({ text: document.getElementById('treeOpen').textContent, pressed: document.getElementById('treeOpen').getAttribute('aria-pressed'), open: TreePage.tree.open })), pubBefore, '공개 거절: 공개 표시를 바꾸지 않는다');
