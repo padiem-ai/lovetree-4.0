@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { startV5Server, SITE, REQUIRE, device, saveTree, auditHitOwners, launchV5BrowserWithYouTubeFake } from './helpers/v5-server-2840.mjs';
-import { pickMore } from './helpers/v5-server-2840-tree.mjs';
+import { pickMore, tapOpen } from './helpers/v5-server-2840-tree.mjs';
 import * as d from '../src/domain.js';
 import * as tm from '../public/v41/tag-model.mjs';
 import { videoKey } from '../public/v41/same-stage.mjs';
@@ -311,7 +311,7 @@ test('#3222 [공개]는 공개와 소개를 함께 켜고, 가운데서 실패�
   };
   const toast = (text) => p.waitForFunction((want) => document.getElementById('toast').textContent === want, text, { timeout: 10000 });
   const first = await start('한 번에 공개');
-  await p.locator('#treeOpen').click();
+  await tapOpen(p);
   await toast('둘러보기에 보여요');
   assert.deepEqual(await openState(p, first), ['public', true], '둘 다 켠다');
   assert.equal(await p.locator('#treeOpen').textContent(), '모두에게 공개');
@@ -331,7 +331,7 @@ test('#3222 [공개]는 공개와 소개를 함께 켜고, 가운데서 실패�
       return route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":{"code":"server_error"}}' });
     };
     await p.route('**/api/**', once);
-    await p.locator('#treeOpen').click();
+    await tapOpen(p);
     // 소개까지 켜졌는데 마지막 답만 잃은 것은 다 된 것이다. 그 밖에는 나만 보기로 돌아가고 다시 하라고 한다.
     const whole = lostAnswer && /discover/.test(path.source);
     await toast(whole ? '둘러보기에 보여요' : '다시 시도해 주세요');

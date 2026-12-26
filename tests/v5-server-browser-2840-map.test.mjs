@@ -115,7 +115,7 @@ test('#3213 55 달력(움직임 줄임): 달을 넘긴 바로 그때에도 칸�
   }
 });
 
-test('#3213 51 큰 지도와 화면 폭: [전체 보기]로 연 지도는 좁히면 모양의 전체 보기, 넓히면 다시 지도이고, 새로 열면 작은 화면이다. 하트로 연 지도와 좁은 화면의 [전체 보기]는 전과 같다', opts, async (t) => {
+test('#3213 51 큰 지도와 화면 폭: [전체 보기]로 연 지도는 좁히면 모양의 전체 보기, 넓히면 다시 지도이고, 새로 열면 작은 화면이다. 휴대폰의 [전체 보기]도 지도이고, 눕힌 휴대폰은 전과 같다', opts, async (t) => {
   const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev, key = await save51(dev, 'mind', 4);
   // [기록에 남은 것, 큰 지도가 보이는가, 모양의 전체 보기인가, [전체 보기] 단추가 ✕ 인가]
   const at = () => p.evaluate(() => [Object.keys(history.state || {}).filter((k) => history.state[k]).sort().join(), Detail.open && !document.getElementById('mapAll').hidden, document.getElementById('treePage').classList.contains('bigStage'), document.getElementById('seeBig').classList.contains('shutX')]);
@@ -123,8 +123,10 @@ test('#3213 51 큰 지도와 화면 폭: [전체 보기]로 연 지도는 좁히
   await open51(dev, key); await big(); await until(p, () => Detail.open);
   assert.deepEqual(await at(), ['big,inside,map', true, true, true], '넓은 화면: [전체 보기]는 큰 지도이고, 기록에는 전체 보기로도 남는다');
   assert.equal(await p.evaluate(() => [[innerWidth / 2, innerHeight / 2], [40, innerHeight - 40], [innerWidth - 40, innerHeight - 40], [innerWidth - 40, 200], [40, 200]].every(([x, y]) => !!document.elementFromPoint(x, y)?.closest('#mapAll'))), true, '큰 지도가 그 아래의 화면을 다 덮는다');
-  await size(390, 844); await until(p, () => !Detail.open);
-  assert.deepEqual(await at(), ['big,inside,map', false, true, true], '좁히면 지도를 거두고 전처럼 모양의 전체 보기다');
+  await size(390, 844); await until(p, () => document.getElementById('mapAll').classList.contains('phone'));
+  assert.deepEqual(await at(), ['big,inside,map', true, true, true], '휴대폰 폭으로 좁혀도 큰 지도다');
+  await size(844, 390); await until(p, () => !Detail.open);
+  assert.deepEqual(await at(), ['big,inside,map', false, true, true], '눕힌 휴대폰은 지도를 거두고 전처럼 모양의 전체 보기다');
   await size(1366, 900); await until(p, () => Detail.open);
   assert.deepEqual(await at(), ['big,inside,map', true, true, true], '다시 넓히면 큰 지도다');
   await p.keyboard.press('Escape'); await until(p, () => !Detail.open && !history.state?.big);
@@ -134,8 +136,11 @@ test('#3213 51 큰 지도와 화면 폭: [전체 보기]로 연 지도는 좁히
   await big(); await until(p, () => Detail.open); await size(390, 844); await open51(dev, key);
   assert.deepEqual(await at(), ['inside', false, false, false], '좁혀서 새로 열면 전처럼 작은 화면이다');
   await p.click('#seeMenu'); await p.locator('#momentMenu').waitFor(); await p.keyboard.press('Escape');
-  await big(); await until(p, () => document.getElementById('treePage').classList.contains('bigStage'));
-  assert.deepEqual(await at(), ['big,inside', false, true, true], '좁은 화면의 [전체 보기]는 전처럼 모양의 전체 보기다');
+  await big(); await until(p, () => Detail.open);
+  assert.deepEqual(await at(), ['big,inside,map', true, true, true], '휴대폰의 [전체 보기]도 큰 지도다');
+  await p.keyboard.press('Escape'); await until(p, () => !history.state?.big);
+  await size(844, 390); await big(); await until(p, () => document.getElementById('treePage').classList.contains('bigStage'));
+  assert.deepEqual(await at(), ['big,inside', false, true, true], '눕힌 휴대폰의 [전체 보기]는 전처럼 모양의 전체 보기다');
   await p.keyboard.press('Escape'); await until(p, () => !history.state?.big);
   // 하트로 연 지도는 기록에 지도로만 남는다. 좁혀도 전처럼 휴대폰의 지도다.
   await size(1366, 900); await open51(dev, key); await heart(); await until(p, () => Detail.open);

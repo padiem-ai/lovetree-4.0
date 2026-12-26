@@ -8,6 +8,7 @@ import { startV5Server, ROOT, SITE, VIDEO, REQUIRE, page, nick, device, LANGS5, 
 import { validateState } from '../public/v41/domain.mjs';
 import { createTreePreview } from '../functions/_lib/tree-preview.mjs';
 import { chromium, skip, launchBrowser } from './helpers/v5-server-2840-browser.mjs';
+import { tapOpen } from './helpers/v5-server-2840-tree.mjs';
 
 // #2917: 같은 놀이 두 판 카드는 언제 한 판인지(방금·오늘 시각·어제)로 서로 구분되고, 결과 화면 뒤로가기는 홈 카드→홈, 놀이 목록→목록으로 간다.
 test('#2917 화면: 같은 놀이 두 판 카드 글자가 서로 다르고, 결과 뒤로가기가 홈 카드→홈·놀이 목록→목록으로 간다(1280·390)', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
@@ -416,11 +417,11 @@ test('#3000 묶음 F 화면: 감정의 길 축하(네 단계) · 축하 모양 �
     await dev.p.evaluate(() => { const c = document.getElementById('cheer'); if (c.open) c.close(); });
     // 공유를 만들면 서버는 이미 공개다 — 화면 단추가 '모두에게 공개'인 상태로 맞춘 뒤 한 번 눌러 '나만 보기'로 바꾼다.
     if (await dev.p.evaluate(() => document.getElementById('treeOpen').textContent === '나만 보기')) {
-      await dev.p.locator('#treeOpen').click();
+      await tapOpen(dev.p);
       await dev.p.waitForFunction(() => document.getElementById('treeOpen').textContent === '모두에게 공개', null, { timeout: 10000 });
       await dev.p.waitForTimeout(400);
     }
-    await dev.p.locator('#treeOpen').click();
+    await tapOpen(dev.p);
     await dev.p.waitForFunction(() => document.getElementById('treeOpen').textContent === '나만 보기', null, { timeout: 10000 });
     assert.equal(await dev.p.evaluate(() => document.getElementById('treeOpen').textContent), '나만 보기', width + ': 나만 보기로 바꿨다');
     const secretGuest = await fGuest(browser, server.origin, width, url);
@@ -433,7 +434,7 @@ test('#3000 묶음 F 화면: 감정의 길 축하(네 단계) · 축하 모양 �
     assert.ok(dead.h >= 43.6, width + ': 안내 단추 44px');
     assert.deepEqual(secretGuest.errors, [], width + ': 비공개 안내 화면 오류 0');
     await secretGuest.ctx.close();
-    await dev.p.locator('#treeOpen').click();
+    await tapOpen(dev.p);
     await dev.p.waitForFunction(() => document.getElementById('treeOpen').textContent === '모두에게 공개', null, { timeout: 10000 });
     assert.equal(await dev.p.evaluate(() => document.getElementById('treeOpen').textContent), '모두에게 공개', width + ': 다시 공개로 바꿨다');
 

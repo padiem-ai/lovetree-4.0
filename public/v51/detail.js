@@ -6,8 +6,8 @@
 const Detail=(()=>{
  // #3063 M4a-2: 감정 다섯 가지는 /v51/feel.js 의 것(/v5/ 전역 mood · theme 은 감정 셋이라 쓰지 않는다).
  const {mood,feelName,theme,glyphs,tints}=Feel51;
- // 폭 761px 이상은 확정 디자인 v7.12: 연 직후에는 카드만 보이고 순간을 누르면 가운데 큰 창에서 튼다. 번호 · 느낌 점 · 삭제 · 떼기가 있다. 휴대폰은 전과 같다.
- const roomy=matchMedia('(min-width:761px) and (min-height:551px)'),wideMap=()=>roomy.matches;
+ // 폭 761px 이상은 확정 디자인 v7.12: 연 직후에는 카드만 보이고 순간을 누르면 가운데 큰 창에서 튼다. 번호 · 느낌 점 · 삭제 · 떼기가 있다. 휴대폰도 같고 카드만 두 줄로 내려간다. 눕힌 휴대폰은 전과 같다.
+ const roomy=matchMedia('(min-width:761px) and (min-height:551px),(max-width:760px)'),wideMap=()=>roomy.matches;
  const map=$('mapAll'),NS='http://www.w3.org/2000/svg',KINDS=[['ring',T('mapRound')],['bundle',T('mapByFeel')],['story',T('mapInOrder')]];
  // 8차(101번 3): 아래 세 단추는 아이콘 + 두세 글자(둥글게 · 감정별 · 차례로). 고른 것은 그 트리 리모네 친구의 색.
  const KICON={ring:'<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.2"/>',bundle:'<path d="M12 20V11M12 11 6 5M12 11l6-6M12 15l-5-3M12 15l5-3"/>',story:'<rect x="3" y="8" width="5" height="8" rx="1.5"/><rect x="10" y="8" width="5" height="8" rx="1.5"/><path d="M18 9l3 3-3 3"/>'},PAL={laugh:'#ffdbad',rewind:'#cedffd',sleep:'#e3dbff',glasses:'#ddefa1',phones:'#bfece7',wave:'#ffeb97',heart:'#ffd4d7'};      // limone/friends.js 의 친구 색(hex) 그대로
@@ -30,7 +30,17 @@ const Detail=(()=>{
  const kinds=LT.el('span','swap'),pct=LT.button('line small pct','100%',()=>zoom(1));kinds.classList.add('mapKinds');kinds.append(...KINDS.map(([id,t])=>{const b=LT.button('',t,()=>{kind=id;z=1;fitted=true;kinds.classList.remove('hint');storeLocal('how.mapKinds','1');draw(true);now.api.seat?.()});b.dataset.kind=id;b.innerHTML='<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+KICON[id]+'</svg><span>'+t+'</span>';return b}));
  const groves=LT.el('span','groves2'),back30=LT.button('line small','‹',()=>now.api.pick(grove(now.at)-30),T('previousTree2')),next30=LT.button('line small','›',()=>now.api.pick(grove(now.at)+30),T('nextTree3'));groves.append(back30,LT.el('b'),next30);
  const zooms=[LT.button('line small zoomOnly',T('seeItAll'),()=>fit()),LT.button('line small zoomOnly','−',()=>zoom(z/1.2),T('smaller2')),pct,LT.button('line small zoomOnly','+',()=>zoom(z*1.2),T('bigger'))];pct.classList.add('zoomOnly');
- foot.append(kinds,groves,LT.el('span','grow'),...zooms);
+ // 휴대폰: 아래에 느낌 줄. 누른 느낌의 순간만 또렷하다(디자인 calm.css 의 feelBar).
+ let only=-1,onlyOf='';const feels=LT.el('nav','mapFeels');feels.hidden=true;feels.ariaLabel=T('ordName');
+ function sift(){
+   const ms=now.t.moments,id=now.t.key||now.t.name;if(onlyOf!==id){onlyOf=id;only=-1}
+   const n=[0,0,0,0,0];for(const m of ms){const f=mood(m);if(f<5)n[f]++}if(only>=0&&!n[only])only=-1;
+   feels.hidden=!matchMedia('(max-width:760px)').matches||ms.length<3||n.filter(Boolean).length<2;
+   if(!feels.hidden)Reach.hold(feels,()=>feels.replaceChildren(...[-1,0,1,2,3,4].filter(f=>f<0||n[f]).map(f=>{const b=LT.button('','',()=>{only=f;sift()});if(f>=0){b.style.setProperty('--c',tints[f]);b.append(LT.el('i'))}b.append(f<0?T('tw_all'):feelName(f),LT.el('small','',String(f<0?ms.length:n[f])));b.setAttribute('aria-pressed',String(f===only));return b})));
+   else only=-1;
+   cards.forEach(c=>c.classList.toggle('away',only>=0&&mood(ms[+c.dataset.pick]||{})!==only))
+ }
+ foot.append(feels,kinds,groves,LT.el('span','grow'),...zooms);
  svg.setAttribute('class','mapLinks');heart.innerHTML='<svg class="ring" viewBox="0 0 100 100" aria-hidden="true"><circle class="rt" cx="50" cy="50" r="48.4"/><circle class="rp" cx="50" cy="50" r="48.4" pathLength="100"/></svg>'+HEART.replace('<svg','<svg class="hi"')+'<span class="hn"></span><span class="hc"></span>';
  canvas.append(svg,heart);zoomer.append(canvas);stage.append(zoomer);
  // 7차(100번 1-2): [이어 보기] 의 가운데 큰 카드 양옆(카드 바깥, 세로 가운데) ‹ ›
@@ -70,7 +80,7 @@ const Detail=(()=>{
    title.textContent=t.name;count.textContent=LT.count(t.moments.length);groves.hidden=t.moments.length<=30;groves.children[1].textContent=T('groveN',from/30+1);back30.disabled=!from;next30.disabled=from+30>=t.moments.length;
    kinds.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.kind===kind));foot.querySelectorAll('.zoomOnly').forEach(b=>b.hidden=kind==='story');      // 10차(103번 1): [차례로] 에서는 [한눈에 보기] [− 100% +] 숨김
    go.hidden=kind!=='story';go.querySelector('.mapPrev').disabled=go.querySelector('.mapNext').disabled=t.moments.length<2;map.dataset.kind=kind;map.style.setProperty('--pal',PAL[t.characterId]||'#ffeb97');map.classList.toggle('phone',phone);
-   for(const [k,c] of cards)if(!keys.has(k)){c.remove();cards.delete(k)}ms.forEach((m,i)=>card(m,from+i,at));
+   for(const [k,c] of cards)if(!keys.has(k)){c.remove();cards.delete(k)}ms.forEach((m,i)=>card(m,from+i,at));sift();
    whys.forEach(w=>w.remove());whys.clear();if(kind==='ring')ms.forEach(m=>{const text=whyOf(t,m);if(text){const w=LT.el('span','why',text);w.style.setProperty('--mc',theme(m));canvas.append(w);whys.set(m.momentKey,w)}});
    const line=wideMap()?now.api.route?.()||[]:[],tied=!line.length||!!t.looks?.links?.length,row=ms.map((m,i)=>({m,i:from+i})).sort((a,b)=>line.indexOf(a.i)-line.indexOf(b.i)),rows=row.map(({m,i},n)=>({id:m.momentKey,note:m.memo||'',mood:feel(m),color:theme(m),tall:!!m.vertical,parent:tied?before(t,i):n?row[n-1].m.momentKey:''})),play=t.moments[at].momentKey;number();
    if(fresh)canvas.classList.add('instant');cards.forEach(c=>{c.hidden=false;if(phone&&kind!=='story')c.style.height=''});

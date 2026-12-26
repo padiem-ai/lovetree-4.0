@@ -26,7 +26,12 @@ export const tapTalk = async (p) => {
 };
 // 재생 · 멈춤 단추는 넓은 화면에서 글쇠로 온 사람에게만 보인다
 export const tapPlay = async (p) => { const b = p.locator('#seePlay'); if (await b.evaluate((e) => getComputedStyle(e).pointerEvents === 'none')) { await b.focus(); await p.keyboard.press('Enter'); } else await b.click(); };
-// 이야기책: 좁은 화면은 머리줄의 단추, 넓은 화면은 이름 옆 ⋯ 안
+// 나만 보기 · 모두에게 공개: 넓은 화면은 머리줄의 단추, 휴대폰은 트리 메뉴 ⋯ 안(#3213 의 32-5)
+export const tapOpen = async (p) => {
+  if (await p.locator('#treeOpen').isVisible()) return p.locator('#treeOpen').click();
+  const name = await p.locator('#treeOpen').textContent(); await p.locator('#treeCare').click(); await p.locator('#care').getByRole('button', { name, exact: true }).click();
+};
+// 이야기책: 눕힌 휴대폰은 머리줄의 단추, 휴대폰과 넓은 화면은 트리 메뉴 ⋯ 안
 export const tapBook = async (p) => {
   if (await p.locator('#treeBook').isVisible()) return p.locator('#treeBook').click();
   await p.locator('#treeCare').click(); await p.locator('#care .careRow', { hasText: /^이야기책$/ }).click();

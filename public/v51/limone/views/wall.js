@@ -1,6 +1,6 @@
 import {photo,esc} from '/v5/limone/views/kit.js';
 import {lemon} from '../pals51.js';
-import {wide,phoneSmall} from './common.js';
+import {wide,phoneSize,phoneSmall} from './common.js';
 // 영상 벽(디자인 v7.3 144번 · 7차 100번 3-7): 원본 261125선택/12-3 리빙미디어스피어 버전3-84개.html 의 둥근 구 — 떠다니는 카드, 끌어서 돌리기.
 // 움직임 숫자는 원본 그대로: 끌기 yaw += dx*.008 · pitch -= dy*.006(±1.2) · 놓은 뒤 관성 dx*.0017/dy*.0013 에 *.94 감쇠 · 따라가기 .075 ·
 // 가만히 돌기 .00003*24 · 자리 vector(황금각 + i*.031) · 반지름 흔들림 .82+((i*17)%9)*.035 · 카메라 2.25r · 깊이 투명 72 · 흐림 (1-d)*1.45-.25 · 기울기 ((i*29)%24-12)+sin(frame*.004+i)*1.8 · 고른 카드 1.16배.
@@ -134,7 +134,7 @@ export function draw(host,tree,o){
   if(!dragging){targetYaw+=vX;targetPitch-=vY;vX*=.94;vY*=.94;if(!hovered&&!(host.cast?.on)&&!(pcw&&host.wallFlat)&&!(boxOpen&&!pcw&&phoneSmall(me.opt.mode,H)))idle+=.00003*SET.speed}
   yaw+=(targetYaw+idle-yaw)*.075;pitch+=(targetPitch-pitch)*.075;keep.yaw=yaw;keep.pitch=pitch;
   if(settle&&performance.now()>settle&&Math.hypot(vX,vY)<.002){settle=0;const f=front();if(f&&f.i!==selected){if(autoOff())nav(f.i);else me.opt.onPick?.(f.i)}}
-  const live=!!host.cast?.on,flatTo=pcw&&host.wallFlat?1:0;flatK+=(flatTo-flatK)*.12;if(Math.abs(flatTo-flatK)<.002)flatK=flatTo;
+  const light=full&&!pcw&&phoneSize(H),live=!!host.cast?.on,flatTo=pcw&&host.wallFlat?1:0;flatK+=(flatTo-flatK)*.12;if(Math.abs(flatTo-flatK)<.002)flatK=flatTo;
   // 한눈에 보기: 가장 크게 들어가는 줄 수를 고른다
   let row=1,cw=0,rh=0;const all=Math.min(count,base);if(flatK>0){const iw=W-32,ih=(full&&!document.fullscreenElement?Math.min(H,innerHeight-235):H)-96;let best=0;      // 235: 디자인의 전체 보기에서 판 밖(머리줄 · 게이지 · 아래 줄)이 쓰는 높이. 아래 줄이 없어 판이 더 높아도 칸 수와 크기는 디자인과 같다
    for(let c=2;c<=Math.min(16,all);c++){const w=Math.min(iw/c,ih/Math.ceil(all/c)*1.55);if(w>best){best=w;row=c}}cw=best;rh=best/1.55}
@@ -144,7 +144,7 @@ export function draw(host,tree,o){
    let px=cx+x1*per*(full?Math.max(1,Math.min(1.75,W/H*.78)):1),py=cy+y1*per;
    const on=k===selected-start,big=on&&cast&&!(flatK>.5&&!live),tall=nd.el.classList.contains('tall');
    const shape=full?SET.shape:0;let bw=(phone?112:156)*fit*[1,.82,.68][shape],bh=bw/[1.55,1,.68][shape];if(!full){bw*=1;bh*=1}if(big){if(tight){bh=Math.min(tall?356:200,H-76);bw=tall?bh*9/16:bh*16/9}else if(tall){bw=200;bh=356}else{bw=356;bh=200}}else if(!pcw&&!phoneSmall(me.opt.mode,H)){bw=Math.max(44,bw);bh=Math.max(44,bh)}
-   let scale=big?1:Math.max(.3,per*(.76+depth*.24))*(on?1.16:1),minO=(100-DEPTH)/100,opacity=big?1:minO+depth*(1-minO),blur=big?0:Math.max(0,(1-depth)*1.45-.25),tilt=big?0:((k*29)%24-12)+Math.sin(frame*.004+k)*1.8;
+   let scale=big?1:Math.max(.3,per*(.76+depth*.24))*(on?1.16:1),minO=(100-DEPTH)/100,opacity=big?1:minO+depth*(1-minO),blur=big?0:light?(live||depth>.42?0:.9):Math.max(0,(1-depth)*1.45-.25),tilt=big?0:((k*29)%24-12)+Math.sin(frame*.004+k)*1.8;
    if(flatK>0){const r=Math.floor(k/row),c=k%row,last=r===rows-1?all-r*row:row,gx=W/2+(c-(last-1)/2)*cw,gy=64+(H-96-rows*rh)/2+(r+.5)*rh,s2=big?1:Math.min(cw*.92/bw,rh*.92/bh),q=flatK;if(k<all){if(!big){px+=(gx-px)*q;py+=(gy-py)*q;scale+=(s2-scale)*q;tilt*=1-q;opacity+=(1-opacity)*q}}else opacity*=1-q;if(q>.1)blur=0}
    nd.depth=depth;const s=nd.el.style;s.width=bw+'px';s.height=bh+'px';s.transform='translate3d('+(px-bw/2).toFixed(1)+'px,'+(py-bh/2).toFixed(1)+'px,0) scale('+scale.toFixed(3)+') rotate('+tilt.toFixed(2)+'deg)';s.opacity=opacity.toFixed(3);s.filter=blur>.01?'blur('+blur.toFixed(2)+'px)':'none';s.zIndex=big?2000:String(Math.round(depth*1000));s.pointerEvents=(depth>.5||big||flatK>.5)&&opacity>.1?'auto':'none'
   })

@@ -585,7 +585,7 @@ const TreePage=(()=>{
    else if(say){say.placeholder=tree.mine?T('commentOnThisMoment'):T('comment');say.ariaLabel=tree.mine?T('commentOnThisMoment'):T('comment')}
    say.readOnly=!Store.nick;
    $('seeAdd').hidden=!!tree.mix;$('seeAdd').textContent=canAdd()?T('saveMore2'):T('plantInMySpace');
-   if(wide()&&!canAdd())$('seeAdd').hidden=true;TreeWide.frame(tree);
+   if((wide()||TreeWide.phone())&&!canAdd())$('seeAdd').hidden=true;TreeWide.frame(tree);
    $('seeShape').hidden=!!tree.mix;$('seeMenu').hidden=!!Store.nick&&!own&&!slim.matches&&!wide();if(!$('momentMenu').hidden)closeMore()
    if(typeof Storybook==='object')Storybook.entry(tree);
     if(typeof Care51==='object')Care51.entry(tree);
