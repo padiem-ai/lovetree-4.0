@@ -208,7 +208,7 @@ export function rewriteHtml(html, map, joined = new Set(), direct = new Set()) {
     const prior = { ...(table.imports || {}) };
     table.imports = table.imports || {};
     // 문서가 /v51/ 아래에 있으므로 그 아래 주소는 문서 기준 상대 주소로 적어 문서를 가볍게 한다.
-    const short = url => (url.startsWith('/v51/') ? './' + url.slice(5) : url);
+    const short = url => (url.startsWith('/v51/') ? `.${url.slice(4)}` : url);
     for (const [from, to] of sorted) {
       if (!JS_EXT.test(from) || /^\/v5\/limone\/lang\//.test(from)) continue;
       // 문서가 이미 가리킨 곳(5.1 놀이판처럼 판마다 다르게 고른 것)을 먼저 따른다.
