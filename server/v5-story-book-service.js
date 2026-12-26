@@ -178,10 +178,17 @@ async function visiblePages(communityRepo, productId, subjectId, book) {
       trees.add(treeId);
     }
     const rows = await communityRepo.storyHiddenSources({ productId, subjectId, treeIds: [...trees] });
-    const hidden = new Set();
+    const hidden = new Set(), hiddenTrees = new Set();
     for (const { treeId, momentId } of rows) {
-      if (!momentId || !trees.has(treeId)) throw notFound();
-      hidden.add(treeId + ':' + momentId);
+      if (!trees.has(treeId)) throw notFound();
+      if (!momentId) hiddenTrees.add(treeId);
+      else hidden.add(treeId + ':' + momentId);
+    }
+    // 여러 트리로 엮은 책은 가린 트리의 쪽만 뺀다. 남는 쪽이 없으면 아래에서 닫는다.
+    for (const item of moments) {
+      if (!has(item, 'from')) continue;
+      const [treeId] = item.from.split(':');
+      if (hiddenTrees.has(treeId)) hidden.add(item.from);
     }
     const pages = storyPages(book, hidden);
     if (pages.length) return pages;

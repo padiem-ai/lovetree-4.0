@@ -764,12 +764,6 @@ async function http(path,{method='GET',body,retry=true,headers={},silent=false,k
    const keys=(Array.isArray(p.moments)?p.moments:[]).map(m=>m&&m.momentKey).filter(Boolean);
    if(tree&&keys.length&&keys.every(k=>tree.moments.some(m=>m.id===k)))return {answer:{key:tree.id},send:[]};
   }
-  // 트리를 새로 심다 응답이 끊기면 같은 순간 번호가 이미 있다. 그 트리를 다시 만들지 않는다.
-  if(!again&&method==='save'){
-   const keys=(Array.isArray(p.tree?.moments)?p.tree.moments:[]).map(m=>m&&m.momentKey).filter(Boolean);
-   const hit=keys.length?doc.trees.find(t=>keys.every(k=>(t.moments||[]).some(m=>m.id===k))):null;
-   if(hit)return {answer:{key:hit.id},send:[]};
-  }
   if(method!=='save')await extrasReady(p.treeKey);
   const ex=extras();
   const db=SampleApi.blank();
@@ -801,8 +795,8 @@ async function http(path,{method='GET',body,retry=true,headers={},silent=false,k
     // 다른 기기(4.1 포함)가 먼저 저장했으면 새로 읽어 한 번 더 한다. 같은 표로 다시 보내 순간을 새로 만들지 않는다.
     if(again&&e.status===409&&(e.code==='revision_conflict'||e.code==='client_key_conflict')){
      await load();
-     // 5.1: 답을 못 받은 앞의 저장이 그사이 닿았으면 같은 순간으로 트리를 또 만들지 않는다.
-     const keys=method==='save'&&FIVE_ONE()?new Set((p.tree?.moments||[]).map(m=>m.momentKey)):null,had=keys&&doc.trees.find(t=>t.moments.some(m=>keys.has(m.id)));
+     // 답을 못 받은 앞의 저장이 그사이 닿았으면 같은 순간으로 트리를 또 만들지 않는다.
+     const keys=method==='save'?new Set((p.tree?.moments||[]).map(m=>m.momentKey)):null,had=keys&&doc.trees.find(t=>t.moments.some(m=>keys.has(m.id)));
      return had?{answer:{key:had.id},send:[]}:changeNow(method,{...p,clientKey:attempt},false)
     }
     throw e;
