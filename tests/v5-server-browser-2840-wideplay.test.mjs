@@ -6,7 +6,7 @@
 // 마) 움직임을 줄이지 않은 기기: 전체 보기 저절로 재생(소리 없음), 종이 넘기는 동안 다시 눌러도 건너뛰거나 겹치지 않음
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startV5Server, SITE, REQUIRE, device } from './helpers/v5-server-2840.mjs';
+import { startV5Server, SITE, REQUIRE, device, page } from './helpers/v5-server-2840.mjs';
 import { skip, launchBrowser } from './helpers/v5-server-2840-browser.mjs';
 import { open51 } from './helpers/v5-server-2840-tree.mjs';
 
@@ -66,7 +66,7 @@ const lpSeat = (p) => p.evaluate(() => {
 });
 
 let server, browser;
-const basePool = new Map(), livelyPool = new Map();
+const basePool = new Map(), livelyPool = new Map(), guestPool = new Map();
 const baseFor = async (width, as) => {
   const k = width + ' ' + as;
   if (!basePool.has(k)) {
@@ -88,6 +88,14 @@ const livelyFor = async (width, as) => {
     livelyPool.set(k, { ctx, p, errors, go: (path) => p.goto(server.origin + path, { waitUntil: 'load' }) });
   }
   return livelyPool.get(k);
+};
+const guestFor = async (width) => {
+  if (!guestPool.has(width)) {
+    const dev = await page(browser, server.origin, { width });
+    await dev.p.setViewportSize({ width, height: width === 768 ? 1024 : 900 });
+    guestPool.set(width, dev);
+  }
+  return guestPool.get(width);
 };
 let shareSeq = 0;
 const plant = (dev, skin, ms, name, { memoOpen = false } = {}) => dev.p.evaluate(async ({ skin, ms, name, memoOpen }) => {
@@ -320,6 +328,63 @@ test('#3281 움직임을 줄이지 않은 기기: 전체 보기 저절로 재생
     assert.equal(await p.evaluate(() => TreePage.at), 2, tag + ' 마지막 순간은 2번');
     s = await photoSeat(p, '.bkPhoto .node');
     assert.deepEqual([s.at, s.video, s.playing, s.active, s.seen], [2, VIDEO(2), 1, 1, true], tag + ' 넘긴 뒤 그 순간이 그 자리에서 돈다 ' + JSON.stringify(s));
+    assert.deepEqual(dev.errors, [], tag + ' 화면 오류 0');
+  }
+});
+
+test('#3213 그림책·달력 [전체 보기] 첫 누름: 사진(마우스·Enter·Space)과 달력 날 칸이 그 순간을 사진 자리에서 소리와 함께 바로 재생한다', opts, async () => {
+  const owner = await baseFor(1366, 'subject-a');
+  const bookKey = await plant(owner, 'book', moments(3, (i) => ({ memo: '메모 ' + (i + 1) })), '첫 누름 그림책');
+  const calKey = await plant(owner, 'calendar', moments(3, (i) => ({ memo: '메모 ' + (i + 1) })), '첫 누름 달력');
+  const [bookShare, calShare] = [await publish(bookKey), await publish(calKey)];
+  const devFor = async (width, role) => role === 'own' ? baseFor(width, 'subject-a') : role === 'other' ? baseFor(width, 'subject-b') : guestFor(width);
+  const bookFull = async (p) => {
+    await until(p, () => document.getElementById('treePage').classList.contains('bigStage') && !!document.querySelector('#treeShape .limeBox')?.shadowRoot.querySelector('.book.full .bkPhoto .node'));
+    await frames(p, 3);
+  };
+  const waitBook = (p, at) => until(p, (args) => { const r = document.querySelector('#treeShape .limeBox')?.shadowRoot; return TreePage.playing && r?.querySelector('.bkSeat:not([hidden]) iframe')?.dataset.video === args[0] && TreePage.at === args[1]; }, [VIDEO(at), at]);
+  for (const width of [1366, 768]) for (const role of ['own', 'other', 'guest']) {
+    const dev = await devFor(width, role), { p } = dev, tag = width + ' ' + role;
+    dev.errors.length = 0;
+    // 그림책: 들어가면 저절로 재생하지 않고, 사진을 처음 누르면 그 순간이 사진 자리에서 소리와 함께 돈다
+    await open51(dev, role === 'own' ? bookKey : bookShare);
+    await p.locator('#seeBig').click();
+    await bookFull(p);
+    assert.equal(await p.evaluate(() => TreePage.playing), false, tag + ' 그림책: 움직임 줄이기에서는 들어가자마자 저절로 재생하지 않는다');
+    assert.deepEqual(await playersIn(p), [], tag + ' 그림책: 누르기 전 재생기 0');
+    const box = await inShape(p, (r) => { const q = r.querySelector('.book.full .bkPhoto .node').getBoundingClientRect(); return { x: q.left + q.width / 2, y: q.top + q.height / 2 }; });
+    await p.mouse.click(box.x, box.y);
+    await waitBook(p, 0);
+    await frames(p);
+    let s = await photoSeat(p, '.bkPhoto .node');
+    assert.deepEqual([s.at, s.video, s.playing, s.active, s.quiet, s.big, s.seen, s.center], [0, VIDEO(0), 1, 1, false, true, true, true], tag + ' 그림책 사진 첫 누름: 사진 자리에서 소리와 함께 하나만 ' + JSON.stringify(s));
+    assert.equal(await p.evaluate(() => TreePage.quiet), false, tag + ' 그림책: 소리 켜짐');
+    // 같은 책에서 전체 보기를 나갔다 들어와 자판 Enter · Space 로 처음 눌러도 같다
+    for (const key of ['Enter', 'Space']) {
+      await p.locator('#seeBig').click();
+      await until(p, () => !document.getElementById('treePage').classList.contains('bigStage'));
+      await p.locator('#seeBig').click();
+      await bookFull(p);
+      assert.equal(await p.evaluate(() => TreePage.playing), false, tag + ' ' + key + ' 그림책: 누르기 전 멈춰 있다');
+      await inShape(p, (r) => r.querySelector('.book.full .bkPhoto .node').focus());
+      await p.keyboard.press(key);
+      await waitBook(p, 0);
+      await frames(p);
+      s = await photoSeat(p, '.bkPhoto .node');
+      assert.deepEqual([s.at, s.video, s.playing, s.active, s.quiet, s.big, s.seen, s.center], [0, VIDEO(0), 1, 1, false, true, true, true], tag + ' ' + key + ' 그림책 사진 자판 첫 누름 ' + JSON.stringify(s));
+    }
+    // 달력: 날 칸을 처음 눌러도 가운데 창이 아니라 사진 자리에서 그 순간이 소리와 함께 돈다
+    await open51(dev, role === 'own' ? calKey : calShare);
+    await openFull(p);
+    await until(p, () => !!document.querySelector('#treeShape .limeBox')?.shadowRoot.querySelector('.calendar.full.sized .top .node'));
+    await frames(p, 3);
+    assert.equal(await p.evaluate(() => TreePage.playing), false, tag + ' 달력: 들어가자마자 저절로 재생하지 않는다');
+    await inShape(p, (r) => r.querySelector('.cd.has:not(.on)').click());
+    await until(p, (v) => { const r = document.querySelector('#treeShape .limeBox')?.shadowRoot; return TreePage.at === 1 && TreePage.playing && r?.querySelector('.bkSeat:not([hidden]) iframe')?.dataset.video === v; }, VIDEO(1));
+    await frames(p);
+    s = await photoSeat(p, '.top .node');
+    assert.deepEqual([s.at, s.video, s.playing, s.active, s.quiet, s.big, s.seen, s.center], [1, VIDEO(1), 1, 1, false, true, true, true], tag + ' 달력 날 칸 첫 누름: 사진 자리에서 소리와 함께 하나만 ' + JSON.stringify(s));
+    assert.equal(await p.evaluate(() => document.getElementById('bigPop')?.hidden !== false && !document.documentElement.classList.contains('popOn')), true, tag + ' 달력: 가운데 작은 창이 열리지 않는다');
     assert.deepEqual(dev.errors, [], tag + ' 화면 오류 0');
   }
 });
