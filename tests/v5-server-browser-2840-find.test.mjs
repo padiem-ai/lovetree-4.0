@@ -91,3 +91,57 @@ test('#3213 07 찾기: 손님은 로그인 창이 뜨고(휴대폰 손님에게�
   assert.deepEqual([await p.locator('#findWords').inputValue(), await seen(p), (await p.evaluate(() => document.body.innerText)).includes('모래사장')], ['', {}, false], '다음 회원에게 앞사람의 것이 없다');
   assert.deepEqual(me.errors, [], '화면 오류 0');
 });
+
+test('찾기에서 나가면 트리 사본과 쓰던 검색어가 정리되고 같은 탭에서 다음 회원의 트리가 열린다', OPT, async (t) => {
+  const server = await startV5Server({ root: SITE, handles: HANDLES, realFeed: true });
+  t.after(() => server.close());
+  const browser = await launchBrowser();
+  try {
+    const me = await device(browser, server.origin);
+    const { p } = me;
+    await save(p, '초록 화분', [row('first-find-0001', '창가의 새싹', '오전 햇살')]);
+    await me.go('/v51/find');
+    await ready(p, 'tester_a');
+    const words = p.locator('#findWords');
+    const cards = p.locator('#brBody .findPic > b');
+    await p.locator('#brBody').getByText('초록 화분', { exact: true }).waitFor();
+    await words.fill('햇살');
+    await p.locator('#brBody').getByText('창가의 새싹', { exact: true }).waitFor();
+    assert.equal(await words.inputValue(), '햇살');
+
+    // 예전에 저장한 사본과 복귀 위치도 함께 정리한다. 다른 환경 설정은 그대로 둔다.
+    const names = ['lt5.keep.subject-a', 'lovetree.v41.workspace-cache:subject-a'];
+    await p.evaluate((keys) => {
+      for (const key of keys) localStorage.setItem(key, JSON.stringify({ trees: [{ name: '초록 화분' }] }));
+      sessionStorage.setItem('lt5.next', '/v51/find');
+    }, names);
+    const saved = () => p.evaluate((keys) => [
+      ...keys.map((key) => localStorage.getItem(key) !== null),
+      sessionStorage.getItem('lt5.next') !== null,
+      localStorage.getItem('lt72.lang')
+    ], names);
+    assert.deepEqual(await saved(), [true, true, true, 'ko']);
+    const out = p.waitForResponse((r) => new URL(r.url()).pathname === '/auth/logout' && r.request().method() === 'POST');
+    await p.evaluate(async () => {
+      await Store.leave();
+      LT.swap('/');
+    });
+    assert.ok((await out).ok());
+    assert.deepEqual(await saved(), [false, false, false, 'ko']);
+    assert.equal(await p.locator('#browse').textContent(), '');
+
+    await me.go('/auth/login?as=subject-b&next=%2Fv5%2F');
+    await p.waitForFunction(() => typeof Store === 'object' && Store.nick === 'tester_b');
+    await save(p, '작은 연못', [row('other-find-0001', '잔잔한 물결')]);
+    await me.go('/v51/find');
+    await ready(p, 'tester_b');
+    await p.locator('#brBody').getByText('작은 연못', { exact: true }).waitFor();
+    assert.deepEqual(await cards.allTextContents(), ['작은 연못']);
+    assert.equal(await words.inputValue(), '');
+    assert.doesNotMatch(await p.locator('body').innerText(), /초록 화분|창가의 새싹|오전 햇살/);
+    assert.deepEqual(await saved(), [false, false, false, 'ko']);
+    assert.deepEqual(me.errors, []);
+  } finally {
+    await browser.close();
+  }
+});

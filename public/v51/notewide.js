@@ -76,7 +76,8 @@ const NoteWide=(()=>{
   views.replaceChildren(...VIEWS.map(v=>{const b=button('',T(NAMES[v]),async()=>{if(view===v)return;if(input.value.trim())await commit();keep({memoView:v});TreePage.repaint()});b.type='button';b.dataset.view=v;b.setAttribute('aria-pressed',String(view===v));return b}));if(tab)views.querySelector('[data-view="'+tab+'"]')?.focus({preventScroll:true});
   tools.replaceChildren();
   if(mine&&t.key&&ServerApi.mode()==='server'){const b=button('ltOpen',T('note')+' · '+T(t.memoOpen?'public':'onlyMe'),()=>toggleOpen(t));b.type='button';b.setAttribute('aria-pressed',String(!!t.memoOpen));tools.append(b)}
-  head.hidden=!w&&!rows.length;input.hidden=send.hidden=!w;big.hidden=!(w&&TreePage.can().edit);
+  input.hidden=send.hidden=!w;
+  big.hidden=!(w&&TreePage.can().edit);
   input.placeholder=T(w&&!t.mine?'nw_toMine':'leaveAWord');input.ariaLabel=input.placeholder;
   // 남의 트리: 주인이 공개한 메모. 누구의 것인지 적는다
   by.hidden=w||!rows.length;if(!by.hidden){const who=typeof t.who==='string'?t.who:'',pal=who.startsWith('lemon:'),i=el('img');i.alt='';i.src=LT.lemon(t.characterId||(pal?who.slice(6):'wave'));const o=el('span','ltOwner');o.append(i,pal?'':who);by.replaceChildren(o)}
