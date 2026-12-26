@@ -74,7 +74,7 @@ function sync(){
  const day=lightAt(35),label=day?T('dark'):T('light');
  $('#mast').classList.toggle('light',day);$('#progress').classList.toggle('light',lightAt(innerHeight/2));
  if($('#mode').ariaLabel!==label){$('#mode').ariaLabel=label;$('#mode').innerHTML=icon(day?'moon':'sun')}
- $('#mode').setAttribute('aria-pressed',String(day));
+ $('#mode').removeAttribute('aria-pressed');
 }
 $('#mode').onclick=()=>{LT.light(lightAt(35)?'dark':'light');dress()};
 function dress(){const p=pref();world.classList.toggle('light',p==='light');world.classList.toggle('night',p==='night');sync()}

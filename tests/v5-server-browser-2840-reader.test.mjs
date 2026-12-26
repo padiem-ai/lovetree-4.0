@@ -56,6 +56,51 @@ async function ax(p) {
   return { unnamed, images, order, dialogs };
 }
 const up = (p) => p.waitForFunction(() => document.documentElement.classList.contains('up'), null, { timeout: 20000 });
+async function lay(p) {
+  return p.evaluate(() => {
+    const menu = document.getElementById('menu');
+    const mr = menu.getBoundingClientRect();
+    const arcade = document.getElementById('arcade')?.shadowRoot?.querySelector('dialog[open]');
+    const mine = document.getElementById('mine');
+    const composer = document.getElementById('composer');
+    const bell = document.getElementById('bellPop');
+    const toast = document.getElementById('toast');
+    const box = arcade || (mine?.open ? mine : null) || (composer && !composer.hidden ? composer : null) || (bell && !bell.hidden ? bell : null) || (toast?.matches(':popover-open') ? toast : null);
+    if (!box || mr.width < 2) return { overlap: false, onMenu: 0, covered: false, hidden: false, modal: false, name: '' };
+    const lr = box.getBoundingClientRect();
+    const x1 = Math.max(mr.left + 1, lr.left + 1), y1 = Math.max(mr.top + 1, lr.top + 1);
+    const x2 = Math.min(mr.right - 1, lr.right - 1), y2 = Math.min(mr.bottom - 1, lr.bottom - 1);
+    const overlap = x2 - x1 > 2 && y2 - y1 > 2;
+    const pts = overlap ? [[(x1 + x2) / 2, (y1 + y2) / 2], [x1 + 1, y1 + 1], [x2 - 1, y2 - 1]] : [];
+    const onMenu = pts.filter(([x, y]) => { const h = document.elementFromPoint(x, y); return !!(h && (h === menu || menu.contains(h))); }).length;
+    const samples = [[mr.left + 6, mr.top + 8], [(mr.left + mr.right) / 2, (mr.top + mr.bottom) / 2], [mr.right - 6, mr.bottom - 8]];
+    const covered = mr.height > 2 && samples.every(([x, y]) => { const h = document.elementFromPoint(x, y); return h && h !== menu && !menu.contains(h); });
+    let hidden = false;
+    for (let n = menu; n; n = n.parentElement) if (n.getAttribute?.('aria-hidden') === 'true' || n.inert) hidden = true;
+    return { overlap, onMenu, covered, hidden, modal: box.tagName === 'DIALOG' && !!box.open, name: box.id || box.getAttribute('aria-label') || box.tagName };
+  });
+}
+async function tabToMenu(p) {
+  await p.evaluate(() => {
+    const arcade = document.getElementById('arcade')?.shadowRoot?.querySelector('dialog[open]');
+    const mine = document.getElementById('mine');
+    const composer = document.getElementById('composer');
+    const bell = document.getElementById('bellPop');
+    const toast = document.getElementById('toast');
+    const box = arcade || (mine?.open ? mine : null) || (composer && !composer.hidden ? composer : null) || (bell && !bell.hidden ? bell : null) || (toast?.matches(':popover-open') ? toast : null);
+    if (!box) return;
+    const list = [...box.querySelectorAll('button,a,input,textarea,select')].filter((e) => !e.disabled && e.tabIndex >= 0 && e.getClientRects().length);
+    (list[list.length - 1] || box).focus();
+  });
+  await p.keyboard.press('Tab');
+  return p.evaluate(() => document.getElementById('menu').contains(document.activeElement));
+}
+async function menuStaysUnder(p, label) {
+  const info = await lay(p);
+  if (info.overlap) assert.equal(info.onMenu, 0, label + ' 메뉴가 위로 올라옴');
+  if (info.covered || info.hidden || info.modal) assert.equal(await tabToMenu(p), false, label + ' 가려진 메뉴로 Tab');
+  return info;
+}
 
 test('손님 언어 단추는 보이는 글자를 읽고, 밝기는 상태를 알리며, 휴대폰은 머리 다음 본문 다음 메뉴다', OPT, async (t) => {
   const { server, browser } = await boot(t);
@@ -67,8 +112,29 @@ test('손님 언어 단추는 보이는 글자를 읽고, 밝기는 상태를 �
   assert.equal(visible, 'KO');
   assert.ok(name.includes(visible) && name.includes('한국어'), name);
   const light = p.locator('#homeTop [data-do=light]');
-  assert.equal(await light.getAttribute('aria-pressed'), 'false');
-  assert.match(await light.getAttribute('aria-label'), /밝게/);
+  const was = await light.getAttribute('aria-label');
+  assert.equal(await light.getAttribute('aria-pressed'), null);
+  await light.click();
+  const now = await light.getAttribute('aria-label');
+  assert.notEqual(was, now);
+  assert.match(was + '\n' + now, /밝게/);
+  assert.match(was + '\n' + now, /어둡게/);
+  assert.equal(await light.getAttribute('aria-pressed'), null);
+  await light.click();
+  assert.equal(await light.getAttribute('aria-label'), was);
+  const mode = await p.evaluate(() => {
+    const b = document.getElementById('door').shadowRoot.getElementById('mode');
+    const before = b.getAttribute('aria-label');
+    b.click();
+    const after = b.getAttribute('aria-label');
+    b.click();
+    return { before, after, back: b.getAttribute('aria-label'), pressed: b.hasAttribute('aria-pressed') };
+  });
+  assert.notEqual(mode.before, mode.after);
+  assert.equal(mode.back, mode.before);
+  assert.equal(mode.pressed, false);
+  assert.match(mode.before + '\n' + mode.after, /밝게/);
+  assert.match(mode.before + '\n' + mode.after, /어둡게/);
   const home = await ax(p);
   const at = (prefix) => home.order.findIndex((x) => x.startsWith(prefix));
   assert.ok(at('banner') >= 0 && at('banner') < at('navigation 메뉴'), home.order.slice(0, 8).join(' > '));
@@ -88,6 +154,28 @@ test('놀이 그림은 이름이 있거나 건너뛰고, 순간 모음에는 제
   const home = await ax(p);
   const at = (prefix) => home.order.findIndex((x) => x.startsWith(prefix));
   assert.ok(at('banner') >= 0 && at('banner') < at('main') && at('main') < at('navigation 메뉴'), home.order.slice(0, 10).join(' > '));
+  await p.evaluate(() => {
+    window.__menuMoves = 0;
+    const menu = document.getElementById('menu');
+    new MutationObserver((recs) => {
+      for (const r of recs) for (const n of [...r.addedNodes, ...r.removedNodes]) if (n === menu) window.__menuMoves += 1;
+    }).observe(document.body, { childList: true });
+  });
+  await p.locator('#menu [data-do=top]').focus();
+  await p.setViewportSize({ width: 420, height: 844 });
+  await p.setViewportSize({ width: 390, height: 844 });
+  assert.equal(await p.evaluate(() => window.__menuMoves), 0, '휴대폰 폭 안에서는 메뉴를 다시 옮기지 않는다');
+  await p.setViewportSize({ width: 1366, height: 900 });
+  await p.waitForFunction(() => document.getElementById('menu').parentElement?.id === 'homeTop');
+  assert.equal(await p.evaluate(() => document.activeElement?.getAttribute('data-do')), 'top', '넓은 화면으로 바꿔도 메뉴 초점이 남는다');
+  assert.equal(await p.evaluate(() => window.__menuMoves), 1, '넓은 화면으로는 한 번만 돌아간다');
+  await p.setViewportSize({ width: 1100, height: 900 });
+  assert.equal(await p.evaluate(() => window.__menuMoves), 1, '넓은 폭 사이에서는 메뉴를 다시 옮기지 않는다');
+  await p.locator('#homeTop #bell').focus();
+  await p.setViewportSize({ width: 390, height: 844 });
+  await p.waitForFunction(() => document.getElementById('menu').parentElement === document.body);
+  assert.equal(await p.evaluate(() => document.activeElement?.id), 'bell', '휴대폰 폭으로 바꿔도 종에 초점이 남는다');
+  assert.equal(await p.evaluate(() => window.__menuMoves), 2, '휴대폰 폭으로는 한 번만 맨 뒤로 간다');
   await p.locator('#menu [data-do=games]').click();
   await p.waitForFunction(() => document.querySelector('#plBody [data-game=talk]'), null, { timeout: 15000 });
   await p.locator('#plBody [data-game=talk]').click();
@@ -98,6 +186,9 @@ test('놀이 그림은 이름이 있거나 건너뛰고, 순간 모음에는 제
   assert.equal(talk.unnamed.length, 0);
   assert.ok(talk.order[0]?.startsWith('dialog'), talk.order.join(' > '));
   assert.equal(talk.order.filter((x) => x.startsWith('navigation') || x.startsWith('banner') || x.startsWith('main')).length, 0, talk.order.join(' > '));
+  const film = await p.evaluate(() => { const b = document.getElementById('arcade').shadowRoot.querySelector('#filmPlay'); return b ? { pressed: b.hasAttribute('aria-pressed'), label: (b.getAttribute('aria-label') || b.textContent || '').trim() } : null; });
+  if (film) { assert.equal(film.pressed, false); assert.match(film.label, /재생|멈추기/); }
+  await menuStaysUnder(p, '러비톡');
   await p.keyboard.press('Escape');
   await p.waitForFunction(() => !document.getElementById('arcade').shadowRoot?.querySelector('dialog[open]'), null, { timeout: 8000 });
   await p.locator('#menu [data-do=add]').click();
@@ -106,8 +197,23 @@ test('놀이 그림은 이름이 있거나 건너뛰고, 순간 모음에는 제
   assert.equal(save.dialogs[0]?.name, '담기');
   assert.equal(await p.locator('#composer').getAttribute('aria-modal'), 'true');
   assert.equal(save.unnamed.length, 0);
+  assert.equal(await p.locator('#composePlay').getAttribute('aria-pressed'), null);
+  await menuStaysUnder(p, '담기');
   await p.keyboard.press('Escape');
   await p.waitForFunction(() => document.getElementById('composer').hidden, null, { timeout: 8000 });
+  await p.evaluate(() => Mine.open('help'));
+  await p.waitForFunction(() => document.getElementById('mine')?.open, null, { timeout: 8000 });
+  await menuStaysUnder(p, '메뉴');
+  await p.keyboard.press('Escape');
+  await p.waitForFunction(() => !document.getElementById('mine')?.open, null, { timeout: 8000 });
+  await p.locator('#homeTop #bell').click();
+  await p.waitForFunction(() => !document.getElementById('bellPop').hidden, null, { timeout: 10000 });
+  await menuStaysUnder(p, '알림');
+  await p.keyboard.press('Escape');
+  await p.waitForFunction(() => document.getElementById('bellPop').hidden, null, { timeout: 8000 });
+  await p.evaluate(() => LT.toast('읽기 확인'));
+  await p.waitForFunction(() => document.getElementById('toast').matches(':popover-open'), null, { timeout: 5000 });
+  await menuStaysUnder(p, '짧은 알림');
   await p.goto(server.origin + '/v51/moments', { waitUntil: 'load' });
   await up(p);
   await p.waitForFunction(() => !document.getElementById('moments').hidden && document.querySelector('#moments h1'), null, { timeout: 15000 });

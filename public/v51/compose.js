@@ -97,7 +97,7 @@ const Composer=(()=>{
    b.hidden=!show;if(!show)return;
    const playing=deck.ready&&deck.state===1;
    b.innerHTML=icon(playing?'pause':'play');
-   const label=playing?T('pause'):T('play2');b.setAttribute('aria-label',label);b.title=label;b.setAttribute('aria-pressed',String(playing));
+   const label=playing?T('pause'):T('play2');b.setAttribute('aria-label',label);b.title=label;b.removeAttribute('aria-pressed');
  }
  const choices=makeNode('div','examples');$('two').before(choices);
 

@@ -91,7 +91,7 @@ const LT=(()=>{
    clearTimeout(toastTimer);toastTimer=setTimeout(()=>{try{t.hidePopover()}catch{}},act?6000:2300)
  }
  const isLight=()=>document.documentElement.dataset.theme==='light';
- function paintLight(){document.querySelectorAll('[data-do=light]').forEach(b=>{b.innerHTML=icon(isLight()?'moon':'sun');b.ariaLabel=b.title=isLight()?T('dark'):T('light');b.setAttribute('aria-pressed',String(isLight()))})}
+ function paintLight(){document.querySelectorAll('[data-do=light]').forEach(b=>{b.innerHTML=icon(isLight()?'moon':'sun');b.ariaLabel=b.title=isLight()?T('dark'):T('light');b.removeAttribute('aria-pressed')})}
  function light(to=isLight()?'dark':'light'){
    document.documentElement.dataset.theme=to;storeLocal('theme',to);paintLight()
  }
