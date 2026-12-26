@@ -72,9 +72,9 @@ test('#3213 05 · 06 종: 나에게 · 팔로우 · 공지사항, 팔로우 소�
   await pop.locator('.bellTabs button').nth(2).click(); assert.ok(await pop.locator('.mnRow').count() > 5); await p.keyboard.press('Escape'); await bell.click(); await until(p, () => document.querySelectorAll('#bellPop .news').length === 2); assert.deepEqual([await pop.locator('.news.new').count(), await pop.locator('.plain').count(), await pop.locator('.bellTabs .dot').count()], [0, 0, 0], '닫으면 읽은 것이 되고, 본 공지의 점도 사라진다');
   // 같은 순간의 마음은 한 줄(서버는 날마다 한 줄을 준다)
   await p.keyboard.press('Escape');
-  await p.route('**/api/community/my-news', (r) => r.fulfill({ json: { lines: [['l1', '2026-12-24'], ['l2', '2026-12-23']].map(([id, d]) => ({ id, kind: 'heart', treeId: key, momentId: first, count: 2, actorHandles: ['tester_b'], lastAt: d + 'T03:00:00Z' })), lastReadAt: null } }));
+  await p.route('**/api/community/my-news?v51=1', (r) => r.fulfill({ json: { lines: [['l1', '2026-12-24'], ['l2', '2026-12-23']].map(([id, d]) => ({ id, kind: 'heart', treeId: key, momentId: first, count: 2, actorHandles: ['tester_b'], lastAt: d + 'T03:00:00Z' })), lastReadAt: null } }));
   await bell.click(); await until(p, () => /4명이/.test(document.querySelector('#bellPop .news b')?.textContent)); assert.equal(await pop.locator('.news').count(), 1); await p.keyboard.press('Escape');
-  await p.unroute('**/api/community/my-news');
+  await p.unroute('**/api/community/my-news?v51=1');
   await open(p, 'set'); await sw(p, '마음').click(); await p.locator('#mine .mnX').click(); await bell.click(); await until(p, () => document.querySelectorAll('#bellPop .news').length === 1); assert.match(await pop.locator('.news b').textContent(), /팔로우해요/, '끈 종류는 나오지 않는다'); await p.keyboard.press('Escape');
   // 5 의 종은 전과 같다: 팔로우 소식이 없다
   await a.go('/v5/'); await up(p); assert.deepEqual((await p.evaluate(() => account.news())).map((n) => [n.kind, 'nth' in n, 'many' in n]), [['like', false, false]], '/v5/ 의 소식 모양은 그대로');

@@ -192,7 +192,7 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
    const followedSql=followOnly?followedOwnersSql:'';
    // #3135: 트리 하나만 볼 때는 고르기 전에 그 트리로 좁힌다. 모든 공개 트리를 고른 뒤 하나만 남기지 않는다.
    const picks=treeShareIds??treeShareId,[pickType,pickIs]=treeShareIds?['text[]','=ANY($4::text[])']:['text','=$4'];
-   const pickedTreeSql=picks===null?'':`AND (s.subject_id,s.tree_id) ${treeShareIds?'IN':'='} (SELECT t.subject_id,t.tree_id FROM lovetree_shares t WHERE t.product_id=$1 AND t.share_id${pickIs})`;
+   const pickedTreeSql=picks===null?'':`AND (s.subject_id,s.tree_id) ${treeShareIds?'IN':'='} (SELECT t.subject_id,t.tree_id FROM lovetree_shares t WHERE t.product_id=$1 AND t.share_id${pickIs} AND t.status='active')`;
    // 숨긴 순간 id도 같은 조회에서 함께 내려 준다 — 판정만 따로 묻지 않는다(#2351). 고른 줄에만 붙인다.
    const hiddenSelect=`, (SELECT COALESCE(jsonb_agg(h.moment_id ORDER BY h.moment_id),'[]'::jsonb) FROM lovetree_community_hidden_moments h WHERE h.product_id=s.product_id AND h.subject_id=s.subject_id AND h.tree_id=s.tree_id) AS hidden_moment_ids`;
    // #3115: 보는 사람이 가린 트리·순간·사람도 같은 조회에서 내려 별도 조회를 만들지 않는다(주인 가림은 공개 아이디로도 맞춘다).
@@ -217,7 +217,7 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
        AND ${publicUnhiddenShareSql} AND ($2::text IS NULL OR NOT ${blockedWithViewerSql('$1','s.subject_id','$2')})
        AND ($4::${pickType} IS NULL OR EXISTS (
          SELECT 1 FROM lovetree_shares t
-         WHERE t.product_id=s.product_id AND t.share_id${pickIs} AND t.subject_id=s.subject_id AND t.tree_id=s.tree_id
+         WHERE t.product_id=s.product_id AND t.share_id${pickIs} AND t.status='active' AND t.subject_id=s.subject_id AND t.tree_id=s.tree_id
        ))
      ORDER BY s.created_at DESC,s.share_id DESC LIMIT $3)
      SELECT s.*${withHidden?hiddenSelect+viewerSelect:''} FROM chosen s ORDER BY s.created_at DESC,s.share_id DESC`,

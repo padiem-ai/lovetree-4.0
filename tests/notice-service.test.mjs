@@ -60,7 +60,8 @@ function makeRepo(initial = []) {
       if (!receipts.has(k)) receipts.set(k, { seenAt: null, dismissedAt: null, clickedAt: null });
     },
     async receiptFor({ productId, noticeId, subjectId }) {
-      return { seenAt: null, dismissedAt: null, clickedAt: null, ...(receipts.get(key(productId, noticeId, subjectId)) || {}) };
+      const row = receipts.get(key(productId, noticeId, subjectId));
+      return row ? { ...row } : null;
     },
     async markReceipt({ productId, noticeId, subjectId, field, at }) {
       await this.createReceipt({ productId, noticeId, subjectId });

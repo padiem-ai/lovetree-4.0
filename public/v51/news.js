@@ -39,7 +39,19 @@ const News=(()=>{
    if(!pop.hidden&&tab==='all')draw();
    watchers.forEach(f=>f(list))
  }
+ // #3135 이전 회원의 알림과 늦게 도착한 응답은 다음 회원에게 넘기지 않는다.
+ let owner='',generation=0;
+ function member(){
+   const key=JSON.stringify([Store.nick,ServerApi.subject()]);
+   if(owner!==key){
+     owner=key;generation++;
+     list=[];newly.clear();first=true;last=0;unread=0;had=0;loading=false;failed=false;
+     trees=null;treeJob++;hide();pop.replaceChildren()
+   }
+   return generation
+ }
  async function look(force=true){
+   const who=member();
    if(!Store.nick){list=[];unread=0;hide();paint();return}
    if(!force&&Date.now()-last<8000)return;
    last=Date.now();
@@ -47,22 +59,30 @@ const News=(()=>{
    try{
      if(!pop.hidden){
        // 알림 창을 연 순간: 목록을 읽는다(4.1 은 이 때 서버에 읽음 시각을 남긴다).
-       const was=first?await account.newsUnread({v51:true}).catch(()=>0):0,ask=was.total??was,rows=(await account.news({v51:true})).filter(n=>!Mine.off(n.kind));
+       const was=first?await account.newsUnread({v51:true}).catch(()=>0):0;
+       if(who!==member())return;
+       const ask=was.total??was,rows=(await account.news({v51:true})).filter(n=>!Mine.off(n.kind));
+       if(who!==member())return;
        if(first&&!pop.hidden){first=false;for(const n of rows)if(n.nth<ask)newly.add(n.id)}
        for(const n of rows)n.read=!newly.has(n.id);
        if(Store.nick&&!pop.hidden){list=rows;unread=0;loading=false;failed=false;paint()}
        else if(Store.nick){list=rows;unread=0;loading=false;failed=false}
      }else{
-       const n=await count();if(Store.nick){unread=n;paint()}      // 못 읽으면 보이던 수를 그대로 둔다
+       const n=await count();if(who===member()&&Store.nick){unread=n;paint()}      // 못 읽으면 보이던 수를 그대로 둔다
      }
    }catch{
-     if(!pop.hidden&&Store.nick){loading=false;failed=true;draw();Reach.say(T('listLoadFailed'))}
+     if(who===member()&&!pop.hidden&&Store.nick){loading=false;failed=true;draw();Reach.say(T('listLoadFailed'))}
    }
  }
  async function read(ids=null){
+   const who=member();
    for(const n of list)if(!ids||ids.includes(n.id))newly.delete(n.id);
    list=list.map(n=>!ids||ids.includes(n.id)?{...n,read:true}:n);paint();
-   try{await account.read(ids);unread=await count();paint()}catch{LT.toast(T('pleaseTryAgain'))}
+   try{
+     await account.read(ids);
+     const n=await count();
+     if(who===member()){unread=n;paint()}
+   }catch{if(who===member())LT.toast(T('pleaseTryAgain'))}
  }
  // 같은 순간의 마음은 한 줄로 묶는다
  function grouped(rows){
@@ -103,6 +123,13 @@ const News=(()=>{
    if(tab==='notice'){const box=LT.el('div','mnBell');box.append(...Notices.rows());Notices.seen();pop.replaceChildren(head,tabs,box);return}
    if(tab==='fol'){const box=LT.el('div','mnBell');box.append(...(treesBad?[fail(()=>void follows())]:!trees?[LT.el('p','bellNone',T('loadingDots'))]:trees.length?trees.map(story):[LT.el('p','mnNone',T('mnNothing'))]));pop.replaceChildren(head,tabs,box);return}
    const rows=grouped(shown).map(n=>{
+     if(n.kind==='sanction'||n.kind==='report'){
+       const b=LT.button('news'+(fresh(n)?' new':''),'',()=>{hide();read(n.ids)});
+       const t=LT.el('span');
+       t.append(LT.el('b','',n.line),LT.el('small','',LT.ago(n.at)));
+       b.append(t);
+       return b
+     }
      const b=LT.button('news'+(fresh(n)?' new':''),'',()=>{hide();read(n.ids);if(n.kind==='follow'){LT.lovee(n.who);return}const opt={};if(n.momentKey)opt.at=n.momentKey;if((n.kind==='comment'||n.kind==='reply')&&n.commentId)opt.comment=n.commentId;LT.go('/tree?t='+n.treeKey,opt);if(n.momentKey)TreePage.twinkle()});
      const t=LT.el('span');t.append(LT.el('b','',what[n.kind](n)),LT.el('small','',LT.ago(n.at)));
      const img=n.kind==='follow'?Lovee.avatar(n.who):n.video?LT.pic(LT.el('img'),{id:n.video}):Object.assign(LT.el('img','face'),{src:LT.lemon(n.characterId)});img.alt='';b.append(img,t);return b
@@ -117,6 +144,7 @@ const News=(()=>{
  // from: 누른 종(홈의 종 또는 대문의 종)
  let anchor=null;
  const toggle=from=>{
+   member();
    if(!pop.hidden){hide();return}
    anchor=from;const r=from.getBoundingClientRect();pop.style.top=r.bottom+8+'px';pop.style.right=Math.max(12,Math.min(innerWidth-r.right-60,innerWidth-372))+'px';
    tab='all';trees=null;draw();pop.hidden=false;Reach.small(pop,from,hide);
@@ -129,5 +157,5 @@ const News=(()=>{
  document.addEventListener('pointerdown',e=>{if(!pop.contains(e.target)&&!(anchor&&e.composedPath().includes(anchor)))hide()});
  setInterval(()=>{if(!document.hidden)look(false)},15000);
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)look(false)});
- return {look,read,toggle,list:()=>list.slice(),watch(f){watchers.add(f);f(list);return ()=>watchers.delete(f)}}
+ return {look,read,toggle,list(){member();return list.slice()},watch(f){member();watchers.add(f);f(list);return ()=>watchers.delete(f)}}
 })();

@@ -4,3 +4,5 @@
 .shape.statue .stop.on i,.shape.statue .stop[aria-current] i,.shape.statue .stop.active i{width:14px;height:14px}
 .statue .round .film{border-radius:50%;box-shadow:0 0 0 6px #fff,0 0 0 7.5px #16161622,0 20px 34px #0003}.statue .round .plinth{width:calc(var(--w)*.56);top:calc(var(--b) + 5px);height:22px}.statue .round .note{left:50%;translate:-50% 0;top:calc(var(--b) + 32px);width:max-content;max-width:88%;justify-content:center}.statue .round .note i{width:14px;height:14px}.statue .round .note b{font-size:17px}
 .statue.full .scene:not(.grown) .film{clip-path:inset(0 calc(var(--r,0)*21.875%) round calc(4px + var(--r,0)*600px))}.statue.full .scene:not(.active) .plinth{opacity:0}.statue.full .film{border-radius:6px}.statue.full .scene{transform-origin:50% 46%}
+/* 휴대폰의 작은 판: 누름 칸(44px)이 커져 내려앉은 점을 디자인의 자리(레일 위)로 올린다. */
+@media(max-width:760px){.shape.statue.small .stop i{translate:0 -9px}}

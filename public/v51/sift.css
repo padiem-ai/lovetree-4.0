@@ -41,6 +41,7 @@ html:not([data-theme=light]) .siftMenu{background:#24252c}
 #moments>*{max-width:none}
 #moments,#treesPage,#loveesPage{scrollbar-gutter:stable}
 #moments #mmChips.mmBar{position:static;display:block;padding:16px 0 18px;background:none}
+#moments>h1.mmTitle{position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%)}
 .sifted>:is(#trTop,#lvTop){position:absolute;width:1px;height:1px;min-height:0;overflow:hidden;clip-path:inset(50%)}
 .sifted>#trTools{display:block;margin:0;padding:16px 0 18px}
 #loveesPage>.sift{padding:16px 0 18px}

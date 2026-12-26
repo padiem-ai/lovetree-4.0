@@ -232,6 +232,12 @@ export function createCommunityService({communityRepo,shareRepo,workspaceRepo,vi
   const a=Buffer.from(left),b=Buffer.from(right);
   return a.length===b.length&&timingSafeEqual(a,b);
  }
+ const followTargetNotFound=()=>new ApiError(404,'follow_target_not_found','공개 아이디를 찾을 수 없어요.');
+ // #3135: 내가 차단한 사람이면 차단 안내를, 나를 차단한 사람이면 없는 공개 아이디와 같은 답을 준다.
+ async function followRefusal(subjectId,followeeSubjectId){
+  const mine=await communityRepo.listBlockedSubjects({productId,blockerSubjectId:subjectId});
+  return mine.includes(followeeSubjectId)?new ApiError(403,'follow_blocked','차단 관계에서는 팔로우할 수 없어요.'):followTargetNotFound();
+ }
  async function blockedSubjectForRef(subjectId,ref){
   const ids=await communityRepo.listBlockedSubjects({productId,blockerSubjectId:subjectId});
   return ids.find(id=>sameRef(blockRef(subjectId,id),ref))||null;
@@ -990,10 +996,10 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    await rate(subjectId,'quiet-follow-write',20);
    if(!followRepo)throw new ApiError(503,'follow_unavailable','팔로우를 사용할 수 없어요.');
    const handle=normalizeHandle(publicHandle),followeeSubjectId=await resolvePublicOwner(handle);
-   if(!followeeSubjectId)throw new ApiError(404,'follow_target_not_found','공개 아이디를 찾을 수 없어요.');
+   if(!followeeSubjectId)throw followTargetNotFound();
    if(followeeSubjectId===subjectId)throw new ApiError(400,'cannot_follow_self','나를 팔로우할 수 없어요.');
    if(await communityRepo.isBlocked({productId,blockerSubjectId:subjectId,blockedSubjectId:followeeSubjectId}))
-    throw new ApiError(403,'follow_blocked','차단 관계에서는 팔로우할 수 없어요.');
+    throw await followRefusal(subjectId,followeeSubjectId);
    // The same discoverability and role checks used by the public tree explorer.
    const shares=await communityRepo.listDiscoverable({productId,viewerSubjectId:subjectId,ownerSubjectId:followeeSubjectId,limit:1});
    const followeeRole=admin?await listedRole(followeeSubjectId):null;
@@ -1007,7 +1013,7 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    // #2528: 팔로우 수 한도는 무제한 회원(관리자·AI 고객·베타 표시)을 건너뛴다. 쓰기 속도 제한(rate)은 모두에게 그대로다.
    const open=unlimited?await unlimited.isUnlimited(subjectId).catch(()=>false):false;
    const result=await followRepo.follow({productId,followerSubjectId:subjectId,followeeSubjectId,unlimited:open,followBack,bot});
-   if(result.blocked)throw new ApiError(403,'follow_blocked','차단 관계에서는 팔로우할 수 없어요.');
+   if(result.blocked)throw await followRefusal(subjectId,followeeSubjectId);
    if(result.limitReached)throw new ApiError(429,'follow_limit_reached',`팔로우는 ${FOLLOW_LIMIT}명까지만 할 수 있어요.`);
    // #2824 결정 6: 최근 24시간에 새로 팔로우한 수가 상한이면 내일 다시 하게 안내한다.
    if(result.dailyLimitReached)throw new ApiError(429,'follow_daily_limit_reached',`팔로우는 하루에 ${FOLLOW_DAILY_LIMIT}명까지만 할 수 있어요. 내일 다시 해 주세요.`);
@@ -1564,13 +1570,12 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    const tagValue=parsedTag?.kindId!==null&&parsedTag?.kindId!==undefined?tagKey(parsedTag.value):null;
    const matchesTag=moment=>!tagValue||(Array.isArray(moment.keywords)&&moment.keywords.some(raw=>{const p=parseTag(raw);return !!p&&p.kindId===parsedTag.kindId&&tagKey(p.value)===tagValue;}));
    // '이 트리만'을 로그인한 사람이 열 때 차단한 사이면 빈 목록 대신 공유 읽기와 같은 답(share_unviewable)을 준다.
-   if(shareId!==null&&viewerSubjectId){
-    let target=null;
-    try{target=await shareRepo.load({productId,shareId:String(shareId)});}catch{throw shareBlockUnavailable();}
-    if(target)await assertViewerAllowed({communityRepo,productId},target.subjectId,viewerSubjectId);
+   let namedShare=null;
+   if(shareId!==null){
+    try{namedShare=await shareRepo.load({productId,shareId:String(shareId)});}catch{throw shareBlockUnavailable();}
+    if(namedShare&&viewerSubjectId)await assertViewerAllowed({communityRepo,productId},namedShare.subjectId,viewerSubjectId);
+    if(namedShare?.status!=='active')return {items:[],total:0,groups:[]};
    }
-   const namedShare=shareId!==null&&shareRepo&&typeof shareRepo.load==='function'
-    ?await shareRepo.load({productId,shareId:String(shareId)}).catch(()=>null):null;
    const scopedVideo=namedShare?.mode==='video';
    const scope=await publicScope({viewerSubjectId,treeShareId:shareId,ownerSubjectId,followOnly,countryCode:selectedCountry,asVideo:scopedVideo});
    const {shares,roles}=scope,trees=await scope.trees(),handleCache=await scope.handles();
@@ -1595,7 +1600,8 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    // 영상만 나눈 공유로 물으면 한마디와 메모를 뺀 투영을 써야 하므로 따로 고른다.
    const answers=new Map();
    await Promise.all([true,false].map(async asVideo=>{
-    const ids=shareIds.filter(id=>named.has(id)&&(named.get(id).mode==='video')===asVideo);
+    // 같은 트리의 주소를 같이 물어도, 거둔 번호에는 새 주소의 답을 붙이지 않는다.
+    const ids=shareIds.filter(id=>named.get(id)?.status==='active'&&(named.get(id).mode==='video')===asVideo);
     if(!ids.length)return;
     const {shares,roles,trees:readTrees,handles}=await publicScope({viewerSubjectId,treeShareIds:ids,asVideo});
     const trees=await readTrees(),handleCache=await handles(),byTree=new Map(shares.map(share=>[publicTreeKey(share),share]));

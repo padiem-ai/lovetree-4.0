@@ -38,6 +38,9 @@ const newsLineId = (event) => event.kind === 'follow'
   ? followNewsLineId(event.actor)
   : [seoulDay(event.createdAt), event.kind, event.targetKind, event.shareId, event.momentId || '-'].join('|');
 
+const isReportNews = (row, productId, subjectId) => row.productId === productId && row.reporterSubjectId === subjectId
+  && (row.status === 'resolved' || row.status === 'dismissed') && row.resolvedAt != null;
+
 export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,hasRealCustomers=false,roleFor=null,isFollowed=null,onBlock=null,saveCounts=null,now=()=>new Date().toISOString()}={}){
  const favorites=new Set(),reactionSet=new Set(),comments=new Map(),reports=new Map(),blocks=new Set(),hiddenShares=new Set(),hiddenMoments=new Set(),audits=[],votes=new Map(),viewerHides=new Map(),sanctions=[],appeals=[],aiReactionPrefs=new Map(),followNews=new Map(),pendingDeletions=new Set();
  let dropFollows=null,followHandles=null;
@@ -374,7 +377,7 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
    const picked=new Map();
    // #1356 '이 트리만': 주어진 공유가 속한 (계정, 트리) 한 쌍만 남긴다. 없는 공유면 아무것도 남기지 않는다.
    const picks=treeShareIds??(treeShareId===null?null:[treeShareId]);
-   const target=picks&&new Set((this.shares||[]).filter(r=>r.productId===productId&&picks.includes(r.shareId)).map(r=>key(r.subjectId,r.treeId)));
+   const target=picks&&new Set((this.shares||[]).filter(r=>r.productId===productId&&r.status==='active'&&picks.includes(r.shareId)).map(r=>key(r.subjectId,r.treeId)));
    for(const row of (this.shares||[])){
     if(row.productId!==productId||row.status!=='active')continue;
     if(target&&!target.has(key(row.subjectId,row.treeId)))continue;
@@ -770,6 +773,18 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
    events.push({shareId:'',actor:row.actor,kind:'discovery',targetKind:'discovery',momentId:'',body:null,createdAt:row.createdAt,treeId:'',ownerId:subjectId,isAi:actorRole===ROLE_AI_CUSTOMER});
   }
   return events;
+ },
+ async reportNewsTimes({productId,subjectId,limit=50}){
+  return [...reports.values()].filter(row=>isReportNews(row,productId,subjectId))
+   .map(row=>row.resolvedAt).sort((a,b)=>Date.parse(b)-Date.parse(a)).slice(0,limit);
+ },
+ async unreadReportNewsCount({productId,subjectId,after=null}){
+  const cutoff=after===null?null:Date.parse(after);
+  let count=0;
+  for(const row of reports.values()){
+   if(isReportNews(row,productId,subjectId)&&(cutoff===null||Date.parse(row.resolvedAt)>cutoff))count++;
+  }
+  return count;
  },
  async listMyNewsLines({productId,subjectId,limit=50,targets,hideAi=false}){
   let events=await this.listNewsEvents({productId,subjectId,targets});

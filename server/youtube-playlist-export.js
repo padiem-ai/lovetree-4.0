@@ -323,7 +323,7 @@ export function createYoutubePlaylistExportHandler({
     const session = typeof body.session === 'string' ? body.session.trim() : '';
     const entry = SESSION.test(session) ? sessions.get(session) : null;
     if (!entry || entry.subjectId !== principal.subjectId || now() >= entry.expiresAt) {
-      if (entry) sessions.delete(session);
+      if (entry && entry.subjectId === principal.subjectId) sessions.delete(session);
       throw new ApiError(400, 'youtube_export_session', '유튜브 로그인 연결이 오래됐어요. 다시 로그인해 주세요.');
     }
     sessions.delete(session);

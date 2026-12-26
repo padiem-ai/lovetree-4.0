@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { ALLOWED_PATHS } from '../functions/_lib/proxy.js';
-import { createTreePreview } from '../functions/_lib/tree-preview.mjs';
+import { createTreePreview, previewText } from '../functions/_lib/tree-preview.mjs';
 import { createWorkspaceService } from '../server/workspace-service.js';
 import { createSocialAccess } from '../server/social-access.js';
 import { buildDiscoverSummary, buildDiscoverViews } from '../server/discover-card.js';
@@ -32,9 +32,9 @@ function plant() {
   return { ...tree, title: '공개 트리' };
 }
 
-async function setUp(t, moreHandles = {}, roles = {}) {
+async function setUp(t, moreHandles = {}, roles = {}, checkDiscover = false) {
   const handles = { 'subject-a': 'tester_a', 'subject-b': 'tester_b', 'subject-c': 'tester_c', ...moreHandles };
-  const server = await startV5Server({ root: ROOT + 'public', handles, realFeed: true, roles });
+  const server = await startV5Server({ root: ROOT + 'public', handles, realFeed: true, roles, checkDiscover });
   t.after(() => server.close());
   const tree = plant(), ids = tree.moments.map((m) => m.id), writer = createWorkspaceService({ repo: server.repo, productId: P });
   await writer.write({ productId: P, subjectId: 'subject-a' }, { state: { version: 1, trees: [tree] }, expectedRevision: 0, clientKey: 'seed-a' });
@@ -268,6 +268,143 @@ test('#3192 내 링크 목록에서 메모를 담은 것을 알아보고, 거두
   assert.equal(gone.status, 410); assert.deepEqual(found(gone.text), []); assert.match(gone.cache, /no-store/);
   assert.equal((await read(plain)).status, 200);
 });
+
+for (const [who, role] of [[null, '손님'], ['subject-d', '모르는 회원'], ['subject-b', '팔로워']]) {
+  test(`#3213 주소까지 거두면 ${role}에게 본문·순간·댓글·카드·열쇠로 읽던 글이 남지 않는다`, async (t) => {
+    const { server, ask, tree, ids, plain, video, memo, key } = await setUp(t, { 'subject-d': 'tester_d' }, {}, true);
+    const links = { plain, video, memo }, owner = 'subject-a', follow = '/api/community/follows/tester_a';
+    const visibility = (body) => ask(owner, `/api/trees/${tree.id}/visibility`, { method: 'PUT', body });
+    const followState = async () => {
+      const got = await ask(who, follow);
+      assert.equal(got.status, who ? 200 : 401);
+      if (who) assert.equal(got.json.following, who === 'subject-b');
+    };
+    assert.equal((await ask('subject-b', follow, { method: 'PUT' })).json.following, true);
+    await followState();
+    // #2729: 공개만 내린 동안에는 활성 주소로 본문과 방문이 계속 열린다.
+    const privateOnly = await visibility({ visibility: 'private' });
+    assert.deepEqual([privateOnly.status, privateOnly.json.visibility, privateOnly.json.discover], [200, 'private', true]);
+    for (const id of Object.values(links)) for (const route of ['shares', 'visits']) {
+      const got = await ask(who, `/api/public/${route}/${id}`);
+      assert.equal(got.status, 200, route);
+      assert.equal(got.json.tree.title, tree.title);
+    }
+    assert.equal((await visibility({ visibility: 'public' })).status, 200);
+
+    const about = '함께보던카드한마디', comments = ['트리에남긴댓글', '순간에남긴댓글'];
+    const state = { playData: { about } };
+    assert.equal((await ask(owner, '/api/v5/share-state', { method: 'PUT', body: { shareId: memo, state } })).status, 200);
+    const base = '/api/community/shares/' + plain, moment = base + '/moments/' + ids[0];
+    for (const [i, path] of [base, moment].entries()) {
+      const got = await ask('subject-b', path + '/comments', { method: 'POST', body: { body: comments[i] }, headers: { 'idempotency-key': 'reply-3213-' + i } });
+      assert.equal(got.status, 201, path);
+    }
+    const original = async () => {
+      const workspace = await ask(owner, '/api/workspace'), extra = await ask(owner, '/api/v5/tree-extras?treeId=' + tree.id);
+      assert.deepEqual([workspace.status, extra.status], [200, 200]);
+      const source = workspace.json.state.trees.find(row => row.id === tree.id);
+      assert.deepEqual(source.moments.map(m => m.id), ids);
+      assert.equal(source.moments[0].note, '공개 한마디');
+      assert.equal(extra.json.extras.moments[ids[0]].memo, S.memo + '\n둘째 줄');
+      return [source, extra.json.extras];
+    };
+    const before = await original();
+    const preview = createTreePreview();
+    const card = async (id) => {
+      const headers = { 'user-agent': 'kakaotalk-scrap/1.0', ...(who ? { cookie: 'lt5test=' + who } : {}) };
+      const request = new Request(`https://lovetree-4-0.pages.dev/t/${id}?v=51&lang=ko`, { headers });
+      const response = await preview({ request, env: { LOVETREE_API_ORIGIN: server.origin } });
+      assert.equal(response.status, 200);
+      return { html: await response.text(), cache: response.headers.get('cache-control') };
+    };
+    // 각 길마다 같은 주소·같은 사람·같은 열쇠로 먼저 실제 자료를 읽는다.
+    const paths = [
+      [base + '/comments', data => data.comments.some(row => row.body === comments[0])],
+      [moment + '/comments', data => data.comments.some(row => row.body === comments[1])],
+      [moment, data => data.comments === 1],
+      [base + '/moments', data => data.stats.some(row => row.momentId === ids[0] && row.comments === 1)],
+      ['/api/v5/tree-extras?shareId=' + memo, data => data.extras.linkMemo && data.extras.moments[ids[0]].memo === S.memo + '\n둘째 줄',
+        { headers: { 'x-lt-memo-key': key } }]
+    ];
+    for (const id of Object.values(links)) {
+      const hasTree = data => data.tree.title === tree.title && data.tree.moments.some(row =>
+        row.id === ids[0] && row.url.includes(VIDEO) && row.note === (id === video ? '' : '공개 한마디'));
+      paths.push(['/api/public/shares/' + id, hasTree], ['/api/public/visits/' + id, hasTree],
+        ['/api/v5/share-state?shareId=' + id, data => data.shareState.shareId === id && (id !== memo || data.shareState.playData.about === about)]);
+      const { html } = await card(id);
+      assert.ok(html.includes(`property="og:title" content="${tree.title}"`));
+      assert.match(html, new RegExp(`property="og:image" content="[^"]*${VIDEO}`));
+      if (id === memo) assert.ok(html.includes(`property="og:description" content="${about}"`));
+      assert.equal(html.includes(key), false);
+      assert.deepEqual(found(html), []);
+    }
+    for (const [path, present, options] of paths) {
+      const got = await ask(who, path, options);
+      assert.equal(got.status, 200, path);
+      assert.ok(present(got.json), path);
+      assert.equal(got.text.includes(key), false, path);
+    }
+    const feeds = ['shareId=' + plain, 'shareIds=' + Object.values(links).join(',')].map(q => '/api/public/moments?orientation=all&' + q);
+    for (const feed of feeds) {
+      const shown = await ask(who, feed);
+      assert.equal(shown.status, 200);
+      assert.ok(shown.json.items.some(item => item.id === ids[0] && item.note === '공개 한마디'));
+    }
+
+    const closed = await visibility({ visibility: 'private', closeLinks: true });
+    assert.equal(closed.status, 200);
+    await followState();
+    assert.deepEqual(await original(), before, '주인의 원본과 비밀 글은 바뀌지 않는다');
+    const marks = [tree.id, tree.title, tree.subject, '공개 한마디', ...tree.moments.map(m => m.title), VIDEO, about, ...comments, ...ids, ...ALL, key];
+    const leaks = (text) => marks.some(mark => text.includes(mark));
+    const failures = [];
+    const checkClosed = async (phase) => {
+      for (const feed of feeds) {
+        const hidden = await ask(who, feed);
+        assert.deepEqual([hidden.status, hidden.json.items, leaks(hidden.text)], [200, [], false], phase);
+      }
+      for (const [path, , options] of paths) {
+        const got = await ask(who, path, options);
+        // 기본 응답의 no-store만으로 통과하지 않고 실제 처리기의 지시까지 확인한다.
+        if (path.startsWith('/api/public/')) assert.equal(got.cache, 'no-store, max-age=0', phase);
+        const code = got.json?.error?.code, exposed = leaks(got.text) || Object.values(links).some(id => got.text.includes(id));
+        if (got.status !== 410 || code !== 'share_revoked' || Object.keys(got.json).length !== 1 || exposed || !got.cache.includes('no-store'))
+          failures.push({ phase, path, status: got.status, code, exposed });
+      }
+      for (const [kind, id] of Object.entries(links)) {
+        const { html, cache } = await card(id);
+        if (leaks(html) || !html.includes(`property="og:title" content="${previewText('ko').canceledTitle}"`) || !cache.includes('no-store'))
+          failures.push({ phase, card: kind, exposed: leaks(html) });
+      }
+    };
+    await checkClosed('거둔 직후');
+    // 다시 공개해도 옛 주소와 그 열쇠의 권한이 살아나지 않는다.
+    const reopened = await visibility({ visibility: 'public' });
+    assert.deepEqual([reopened.status, reopened.json.visibility], [200, 'public']);
+    await checkClosed('다시 공개');
+    // 새 주소와 옛 주소가 한 트리를 가리켜도 새 주소로만 순간을 볼 수 있다.
+    const grant = await ask(owner, '/api/trees/' + tree.id + '/discover', { method: 'PUT', body: { discover: true } });
+    assert.equal(grant.status, 200);
+    // 커뮤니티의 메모리 모형에도 취소 행까지 포함해 공유 저장소와 같은 행을 준다.
+    const rows = await server.shareRepo.allForProduct({ productId: P });
+    server.communityRepo.seedShares(rows);
+    const active = rows.filter(row => row.treeId === tree.id && row.status === 'active');
+    assert.equal(active.length, 1);
+    const fresh = active[0].shareId;
+    assert.ok(!Object.values(links).includes(fresh));
+    const feed = '/api/public/moments?orientation=all&';
+    const next = await ask(who, feed + 'shareId=' + fresh);
+    assert.equal(next.status, 200);
+    assert.ok(next.json.items.some(item => item.id === ids[0] && item.shareId === fresh));
+    assert.deepEqual(await server.communityRepo.listPublicTagShares({ productId: P, treeShareId: plain }), []);
+    await checkClosed('새 주소로 소개');
+    const mixed = await ask(who, feed + 'shareIds=' + [...Object.values(links), fresh].join(','));
+    assert.equal(mixed.status, 200);
+    assert.deepEqual(mixed.json.items, next.json.items, '옛 주소가 섞여 있어도 새 주소의 순간만 한 번 보인다');
+    assert.deepEqual(failures, [], '주소가 취소되고 응답 전체에서 자료가 사라져야 한다');
+    assert.deepEqual(closed.json, { treeId: tree.id, visibility: 'private', discover: false, closedLinks: 3 });
+  });
+}
 
 test('#3192 방식 칸을 다른 저장소가 먼저 확인했어도 메모 링크를 뒤로 두는 차례가 켜진다', async () => {
   const { primeShareModeOrder, rememberShareModeColumn } = await import('../server/db/share-mode-sql.js?memo-order');

@@ -26,6 +26,7 @@ const Moments=(()=>{
  }
  function build(){
    const bar=$('mmChips');
+   if(!page.querySelector('h1')){const h=el('h1','mmTitle',T('moments'));page.prepend(h)}
    const form=el('form','mmFind');form.setAttribute('role','search');
    const input=el('input');input.type='search';input.id='mmFind';Topic.field(form,input);
    input.autocomplete='off';input.spellcheck=false;input.value=words;form.append(input);

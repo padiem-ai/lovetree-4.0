@@ -156,9 +156,31 @@ SELECT ${byKind ? 'lines.kind, ' : ''}count(*)::int AS unread_count
                   CASE WHEN n.kind = 'follow' THEN n.actor ELSE '' END) lines${byKind ? ' GROUP BY lines.kind' : ''}`;
 }
 
+const REPORT_NEWS_FILTER = `WHERE product_id=$1 AND reporter_subject_id=$2
+           AND status IN ('resolved','dismissed') AND resolved_at IS NOT NULL`;
+
 export function createMyNewsRepo(base, pool) {
   return {
     ...base,
+    // #3135 신고자 알림에는 처리 시각 외에 신고나 상대방 정보를 읽지 않는다.
+    async reportNewsTimes({productId, subjectId, limit = 50}) {
+      const {rows} = await pool.query(
+        `SELECT resolved_at FROM lovetree_community_reports
+         ${REPORT_NEWS_FILTER}
+         ORDER BY resolved_at DESC LIMIT $3`,
+        [productId, subjectId, limit]
+      );
+      return rows.map(row => iso(row.resolved_at));
+    },
+    async unreadReportNewsCount({productId, subjectId, after = null}) {
+      const {rows} = await pool.query(
+        `SELECT count(*) AS unread_count FROM lovetree_community_reports
+         ${REPORT_NEWS_FILTER}
+           AND ($3::timestamptz IS NULL OR resolved_at > $3::timestamptz)`,
+        [productId, subjectId, after]
+      );
+      return Number(rows[0]?.unread_count || 0);
+    },
     // 내 소식 줄 목록 — 하루(KST)·종류·대상 묶음(팔로우는 사람마다 한 줄). 줄마다 count(사람+명예회원, 시험 계정 제외)와
     // aiCount(그중 명예회원 몫), 댓글 줄에는 가장 최근 본문(lastBody)을 함께 내려준다.
     async listMyNewsLines({productId, subjectId, limit = 50, targets, hideAi = false}) {

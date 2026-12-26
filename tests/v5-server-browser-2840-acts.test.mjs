@@ -47,6 +47,100 @@ test('#3213 19-5 마음 누른 순간 · 내가 쓴 댓글: 수와 목록이 있
   const real = (e) => e.filter((x) => !/50[03]|401|404|Failed to load/.test(x)); assert.deepEqual([real(a.errors), real(b.errors)], [[], []]);
 });
 
+test('#3135 알림에서 제재 시작·만료·해제와 이의 신청 결과를 읽어도 빈 트리로 가지 않는다', OPT, async t => {
+  const { server, browser } = await start(t), repo = server.communityRepo;
+  for (const [width, subjectId] of [[390, 'subject-a'], [1366, 'subject-b']]) {
+    const dev = await device(browser, server.origin, { width, as: subjectId }), { p } = dev;
+    await go(dev);
+    const who = { productId: 'lovetree', subjectId }, actorSubjectId = 'private-operator';
+    const at = n => new Date(Date.now() - (20 - n) * 60000).toISOString();
+    const issue = n => repo.applySanction({ ...who, actorSubjectId, kind: 'restrict_write', at: at(n),
+      endsAt: at(n + 4), reason: '공개 사유 ' + width });
+    for (const [n, status] of [[1, 'rejected'], [7, 'accepted']]) {
+      const row = await issue(n);
+      const appeal = await repo.createAppeal({ ...who, sanctionId: row.id, body: 'private-appeal', at: at(n + 1) });
+      await repo.decideAppeal({ productId: who.productId, appealId: appeal.id, actorSubjectId, status, at: at(n + 2), reason: status === 'rejected' ? '공개 답변' : '내부용' });
+    }
+    await repo.applySanction({ ...who, actorSubjectId, kind: 'lift', at: at(10) });
+    await p.evaluate(() => News.look());
+    assert.equal(await p.locator('#bellCount').innerText(), '6');
+    const bell = p.locator('#homeTop #bell'), pop = p.locator('#bellPop');
+    const loaded = p.waitForResponse(r => new URL(r.url()).pathname === '/api/community/my-news');
+    await bell.click();
+    assert.equal((await (await loaded).json()).lines.length, 6);
+    await until(p, () => document.querySelector('#bellPop .news') || document.querySelector('#bellPop p')?.textContent === T('noNewsYet'));
+    const rows = pop.locator('.news');
+    assert.equal(await rows.count(), 6);
+    assert.equal(await pop.locator('.news.new').count(), 6);
+    const text = await rows.allInnerTexts();
+    assert.match(text[0], /제재가 풀렸어요/);
+    assert.match(text[1], /이의 신청을 받아들였어요/);
+    assert.match(text[3], /기간이 끝났어요/);
+    assert.match(text[4], /이의 신청을 받아들이지 않았어요.*공개 답변/);
+    for (const i of [2, 5]) assert.ok(text[i].includes('공개 사유 ' + width));
+    assert.doesNotMatch(JSON.stringify(await p.evaluate(() => News.list())), /private-|내부용|sanctionId/);
+    assert.equal(await pop.evaluate(el => el.scrollWidth <= el.clientWidth), true);
+    const before = p.url();
+    await rows.nth(1).click();
+    await pop.waitFor({ state: 'hidden' });
+    assert.equal(p.url(), before);
+    assert.deepEqual((await api(p, 'my-news/unread-count'))[2], { unreadCount: 0 });
+    assert.deepEqual(dev.errors, []);
+    await dev.ctx.close();
+  }
+});
+
+test('#3135 알림에서 신고 처리 사실만 보이고 상대방과 다른 회원에게는 보이지 않는다', OPT, async t => {
+  const { server, browser } = await start(t), repo = server.communityRepo;
+  for (const [width, subjectId] of [[390, 'subject-a'], [1366, 'subject-b']]) {
+    const dev = await device(browser, server.origin, { width, as: subjectId }), { p } = dev;
+    await go(dev);
+    const productId = 'lovetree', reportId = 'private-report-' + width;
+    const count = async () => (await api(p, 'my-news/unread-count?v51=1&kinds=1'))[2].unreadCount;
+    assert.equal(await count(), 0);
+    await repo.createReport({ productId, subjectId, reportId, shareId: share('D'), reason: '신고 원문', clientKey: reportId });
+    assert.equal(await count(), 0);
+    await repo.moderateReport({ productId, reportId, status: width === 390 ? 'dismissed' : 'resolved',
+      actorSubjectId: 'operator-private', visibility: 'visible', reason: '내부 내용' });
+    await p.evaluate(() => News.look());
+    assert.equal(await p.locator('#bellCount').innerText(), '1');
+    const before = p.url(), bell = p.locator('#homeTop #bell'), pop = p.locator('#bellPop');
+    await bell.click();
+    await pop.locator('.news.new').waitFor();
+    assert.deepEqual(await pop.locator('.news b').allInnerTexts(), ['신고를 확인했어요.']);
+    assert.doesNotMatch(JSON.stringify(await p.evaluate(() => News.list())), /private|원문|내부|resolved|dismissed|tester_|subject-/);
+    await pop.locator('.news').click();
+    await pop.waitFor({ state: 'hidden' });
+    assert.equal(p.url(), before);
+    assert.equal(await count(), 0);
+    await bell.click();
+    await pop.locator('.news').waitFor();
+    assert.equal(await pop.locator('.news.new').count(), 0);
+    assert.deepEqual(dev.errors, []);
+    await dev.ctx.close();
+  }
+});
+
+test('#3135 알림을 다시 읽다가 회원이 바뀌면 앞선 회원의 안내를 남기지 않는다', OPT, async t => {
+  const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 390 }), { p } = dev;
+  await go(dev);
+  await server.communityRepo.applySanction({ productId: 'lovetree', subjectId: 'subject-a', kind: 'restrict_write',
+    at: new Date(Date.now() - 120000).toISOString(), endsAt: new Date(Date.now() - 60000).toISOString(),
+    actorSubjectId: 'operator', reason: '앞선 회원 안내' });
+  await p.locator('#homeTop #bell').click();
+  await p.locator('#bellPop .news', { hasText: '앞선 회원 안내' }).waitFor();
+  await p.route('**/api/community/my-news?v51=1', async route => {
+    const response = await route.fetch();
+    await p.evaluate(() => { Store.me.name = 'tester_b'; });
+    await route.fulfill({ response });
+  });
+  await p.evaluate(() => News.look());
+  assert.equal(await p.evaluate(() => Store.nick), 'tester_b');
+  assert.equal(await p.locator('#bellPop .news:visible').count(), 0);
+  assert.deepEqual(await p.evaluate(() => News.list()), []);
+  assert.deepEqual(dev.errors, []);
+});
+
 test('#3213 05-1 · 20-4 종: 팔로우 칸에 심은 때가 있고, 끈 종류는 숫자에서도 빠지며, 서버를 못 읽으면 보이던 수를 두고, /v5/ 의 숫자는 전과 같다', OPT, async (t) => {
   const { server, browser } = await start(t), a = await device(browser, server.origin, { width: 390 }), b = await device(browser, server.origin, { width: 390, as: 'subject-b' }), { p } = a;
   await go(a); const key = await saveTree(a), first = await p.evaluate(() => Store.load().then(() => Store.trees[0].moments[0].momentKey)); await server.publish({ subjectId: 'subject-a', treeId: key, shareId: share('A') });

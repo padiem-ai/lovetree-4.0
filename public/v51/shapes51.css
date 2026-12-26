@@ -1,4 +1,4 @@
-/* 트리 모양의 바깥(그림자 밖)에서 확정 디자인 v7.12 와 맞추는 것. 폭 761px 이상에서만 쓴다. */
+/* 트리 모양의 바깥(그림자 밖)에서 확정 디자인 v7.12 와 맞추는 것. 앞은 폭 761px 이상, 맨 아래 묶음은 휴대폰이다. */
 @media(min-width:761px) and (min-height:551px){
  /* 벚꽃 나무 · 별밤: 작은 판에는 이름과 번호가 없다(디자인 feel.css) */
  #treePage:not(.bigStage) #treeShape .sc-bud:after,#treePage:not(.bigStage) #treeShape .sc-cap{display:none}
@@ -41,3 +41,14 @@
 }
 /* 폭 768 언저리의 달력: 트리 칸을 디자인보다 넓혀 둔 곳(treewide.css)이라 종이도 커져서, 메모가 없는 순간에는 종이의 위가 칸 밖으로 잘린다. 종이와 단추가 다 들어가는 높이를 둔다 */
 @media(min-width:761px) and (min-height:551px) and (max-width:900px){#treePage:not(.held,.bigStage,.scened) #treeShape[data-shape=calendar]{min-height:376px}}
+/* ---------- 휴대폰의 작은 판: 높이와 칸의 여백은 디자인(tree.css · feel.css · calm.css) 그대로다 ---------- */
+@media(max-width:760px){
+ html:not([data-look=clean]) #treePage:not(.bigStage):not(.held):not(.scened):not(.wide) :is(#treeShape,#sidePanel){height:clamp(310px,calc(100dvh - 486px),460px)}
+ html:not([data-look=clean]) #treePage:not(.bigStage):not(.held):not(.scened):not(.wide) #treeShape[data-shape=book],html:not([data-look=clean]) #treePage.upright:not(.bigStage):not(.held):not(.scened):not(.wide) #treeShape[data-shape=index]{height:440px}
+ html:not([data-look=clean]) #treePage:not(.bigStage):not(.held):not(.scened):not(.wide) #treeShape[data-shape=path]{height:460px;min-height:0}
+ html:not([data-look=clean]) #treePage:not(.bigStage):not(.held):not(.scened):not(.wide) #seeTree{padding:14px}
+ /* 벚꽃 나무 · 별밤: 작은 판에는 이름과 번호가 없고, 칸은 디자인의 크기로 보이며 보이지 않는 누름 칸만 44px 다. */
+ #treePage:not(.bigStage) #treeShape .sc-bud:after,#treePage:not(.bigStage) #treeShape .sc-cap{display:none}
+ #treePage:not(.bigStage) #treeShape .sc-bud{min-width:0;min-height:0;overflow:visible}#treePage:not(.bigStage) #treeShape .sc-bud img{border-radius:inherit}
+ #treePage:not(.bigStage) #treeShape .sc-bud:before{content:"";position:absolute;z-index:-1;inset:min(0px,calc((44px - 100%) / -2)) min(0px,calc((44px - 100%) / -2))}
+}
