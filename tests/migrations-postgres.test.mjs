@@ -1754,3 +1754,48 @@ test('#3135 viewer-hides-comment migration widens kind to comment idempotently a
     await pool.end();
   }
 });
+
+// #3135 되돌리기 파일 전수 점검: 아직 개별 시험이 없는 되돌리기 SQL도
+// 현재 표 모양(모든 migration 적용 뒤)에서 두 번 연속 실행해도 오류가 없어야 한다.
+// 각 파일은 트랜잭션 안에서 두 번 돌리고 ROLLBACK 하므로 다음 파일의 기준 모양을 깨지 않는다.
+const UNCOVERED_ROLLBACKS = [
+  'account-delete-pending-261208-rollback.sql',
+  'account-seen-261205-rollback.sql',
+  'ai-reaction-scope-261210-rollback.sql',
+  'ai-reactions-261208-rollback.sql',
+  'community-comment-replies-261201-rollback.sql',
+  'community-comments-legacy-unique-261122-rollback.sql',
+  'community-moment-targets-261122-rollback.sql',
+  'community-votes-counted-261203-rollback.sql',
+  'discover-min-two-261210-rollback.sql',
+  'feedback-outbox-261122-rollback.sql',
+  'share-flow-261223-rollback.sql',
+  'share-visits-261127-rollback.sql',
+  'v5-people-261220-rollback.sql',
+  'viewer-hides-261203-rollback.sql',
+  'usage-daily-261210.rollback.sql'
+];
+
+test('#3135 개별 시험이 없던 되돌리기 SQL도 두 번 돌려도 안전하다', { skip }, async () => {
+  assertIsolatedTestDatabase(DATABASE_URL);
+  const pool = await createPool(DATABASE_URL, { max: 1 });
+  try {
+    await pool.query(await readFile(SCHEMA_PATH, 'utf8'));
+    await applyAllMigrations(pool);
+    for (const name of UNCOVERED_ROLLBACKS) {
+      const dir = name.endsWith('.rollback.sql') ? 'migrations' : 'rollbacks';
+      const sql = await readFile(new URL(`../server/db/${dir}/${name}`, import.meta.url), 'utf8');
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        await client.query(sql);
+        await client.query(sql);
+      } finally {
+        await client.query('ROLLBACK');
+        client.release();
+      }
+    }
+  } finally {
+    await pool.end();
+  }
+});
