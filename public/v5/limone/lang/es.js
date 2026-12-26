@@ -119,6 +119,7 @@ globalThis.LANG={
  "plant":"Plantar",
  "enter":"Entrar",
  "pleaseTryAgain":"Inténtalo de nuevo",
+ "saveUnsure":"No se pudo confirmar si se guardó. Puedes enviar lo mismo otra vez.",
  "countryChanged":"País actualizado",
  "cantOpenYourSpace":"No se puede abrir tu espacio",
  "remi":"Remi",

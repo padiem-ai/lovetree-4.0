@@ -2093,3 +2093,35 @@ test('#3115 느낌과 제목: 5·5.1 느낌을 4.1 감정으로 옮기고, 4.1 �
   const [afterAdd] = await a2.call('list');
   assert.equal(afterAdd.moments.find((m) => m.momentKey === 'feel-new-01').videoTitle, '', '5.1 도 자동 제목을 영상 제목처럼 보여 주지 않는다');
 });
+
+test('#3135 다시 보낸 추가는 한 번이고, 새 번호와 같은 번호의 새 누름은 두 개다', async (t) => {
+  const server = await startV5Server({ root: ROOT + 'public' });
+  t.after(() => server.close());
+  const a = await boot(server.origin);
+  await a.login();
+  await a.call('current');
+  const one = await a.call('save', { tree: { name: '하나', skin: 'mind', moments: [moment('m-a', 1, 5)] } });
+  const b = await boot(server.origin, '/v5/space', a);
+  await b.call('current');
+  await b.call('add', { treeKey: one.key, moments: [moment('m-again', 8, 12, { note: '다시' })] });
+  await a.call('add', { treeKey: one.key, moments: [moment('m-again', 8, 12, { note: '다시' })] });
+  const notes = (tree) => tree.moments.map((m) => m.note);
+  const first = await a.call('tree', { treeKey: one.key });
+  assert.deepEqual(notes(first).filter((n) => n === '다시'), ['다시'], '응답을 못 본 뒤 같은 번호를 다시 보내도 하나');
+  await a.call('add', { treeKey: one.key, moments: [moment('m-new', 8, 12, { note: '둘' })] });
+  await a.call('add', { treeKey: one.key, moments: [moment('m-again', 8, 12, { note: '셋' })] });
+  const second = await a.call('tree', { treeKey: one.key });
+  assert.equal(notes(second).filter((n) => n === '둘').length, 1, '새 번호는 더해진다');
+  assert.equal(notes(second).filter((n) => n === '셋').length, 1, '이미 있는 번호로 새로 누르면 하나 더 생긴다');
+  // 트리를 새로 심다 응답을 못 보면, 같은 번호로 다시 심어도 트리는 하나다. 다른 번호는 하나 더 생긴다.
+  const c = await boot(server.origin, '/v5/space', a);
+  await c.call('current');
+  const planted = { name: '새 트리', skin: 'mind', moments: [moment('m-save', 2, 6, { note: '저장하나' })] };
+  await c.call('save', { tree: planted });
+  await a.call('save', { tree: planted });
+  const once = (await a.call('list')).filter((t) => t.moments.some((m) => m.momentKey === 'm-save'));
+  assert.equal(once.length, 1, '응답을 못 본 뒤 같은 번호로 트리를 다시 심어도 하나');
+  const before = (await a.call('list')).length;
+  await a.call('save', { tree: { name: '또 트리', skin: 'mind', moments: [moment('m-save-2', 2, 6, { note: '저장둘' })] } });
+  assert.equal((await a.call('list')).length, before + 1, '다른 번호로 새로 심으면 트리가 늘어난다');
+});

@@ -193,12 +193,16 @@ const Storybook=(()=>{
   if(!Store.nick){LT.login();return}
   const r=run;b.disabled=true;
   try{
-   const moments=r.kind==='own'?r.items.map(({m})=>{const {comments,likes,liked,put,...rest}=m;return {...rest,momentKey:newKey()}})
-    :r.items.filter(x=>x.film&&!x.m.kind).map(({m})=>({id:m.id,start:m.start,hit:m.start,end:m.end,whole:m.whole,out:false,note:'',memo:'',ticks:[],shape:'',vertical:!!m.vertical,videoTitle:m.videoTitle||'',momentKey:newKey()}));
-   const {key}=await account.save({name:r.title.slice(0,40),kind:'basic',skin:'auto',moments,keepMine:true});
+   if(!r._slip||r._slip.title!==r.title){
+    const stamp=()=>newKey();
+    r._slip={title:r.title,keepKey:stamp(),clientKey:'v5-book-'+crypto.randomUUID(),moments:r.kind==='own'?r.items.map(({m})=>{const {comments,likes,liked,put,...rest}=m;return {...rest,momentKey:stamp()}}):r.items.filter(x=>x.film&&!x.m.kind).map(({m})=>({id:m.id,start:m.start,hit:m.start,end:m.end,whole:m.whole,out:false,note:'',memo:'',ticks:[],shape:'',vertical:!!m.vertical,videoTitle:m.videoTitle||'',momentKey:stamp()}))};
+   }
+   const moments=r._slip.moments;
+   const {key}=await account.save({name:r.title.slice(0,40),kind:'basic',skin:'auto',moments,keepMine:true,keepKey:r._slip.keepKey,clientKey:r._slip.clientKey});
+   delete r._slip;
    await Store.load().catch(()=>{});if(run!==r)return;
    after=()=>LT.go('/tree?t='+encodeURIComponent(key));read.close()
-  }catch{b.disabled=false;LT.toast(T('pleaseTryAgain'))}
+  }catch(e){b.disabled=false;LT.toast(T(String(e?.message)==='503'?'saveUnsure':'pleaseTryAgain'))}
  }
 
  // ---------- 보낸 책 ----------
