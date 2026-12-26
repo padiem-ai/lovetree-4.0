@@ -689,7 +689,8 @@ for (const outcome of ['closed', 'changed', 'offline', 'late']) {
     assert.equal(h.priv.getAttribute('aria-checked'), String(outcome === 'closed'));
     assert.equal(h.pub.getAttribute('aria-checked'), String(active));
     assert.deepEqual(globalThis.LT41_DISCOVER, {tree2:true});
-    assert.equal(ctx.pendingState.get('tree1'), outcome === 'offline' ? undefined : active);
+    const pendingOf = (id) => ctx.pendingState.get(id);
+    assert.equal(pendingOf('tree1'), outcome === 'offline' ? undefined : active);
     assert.equal(ctx.discoverOf('tree1'), outcome === 'offline' ? null : active);
     assert.deepEqual(reads.sort(), ['/api/shares', '/api/trees/tree1/discover', '/api/trees/tree1/visibility']);
     if (outcome === 'late') assert.deepEqual(h.notices, ['이 트리를 공개로 바꿨어요.']);
@@ -720,7 +721,8 @@ test('#3213 다른 트리의 설정 응답 유실은 그 트리의 소개만 갱
   const prior = ctx.loadDiscoverForTrees();
   await started.promise;
   ctx.rememberDiscover('tree2', true, false, true);
-  assert.equal(ctx.pendingState.get('tree2'), true);
+  const pendingOf = (id) => ctx.pendingState.get(id);
+  assert.equal(pendingOf('tree2'), true);
   reads.length = 0;
   h.settings.paintTreeVisibilityList();
   try { await h.row.onclick(); } finally { gate.resolve(); await prior; }
