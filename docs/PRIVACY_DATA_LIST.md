@@ -86,6 +86,10 @@
 | `lovetree_v5_country_consents` | 나라 공개 동의 여부 | 반응한 사람의 나라를 공개할지 | 계정 번호 | 삭제 |
 | `lovetree_v5_match_prefs` | 매칭 참여 동의, 고른 트리 목록 | 닮은 러비 매칭 | 계정 번호 | 삭제 |
 | `lovetree_people_profiles` | 대표 트리, 한마디, 한마디를 숨긴 시각과 숨긴 운영자 | 사람 화면 | 계정 번호 | 삭제 |
+| `lovetree_channels` | 채널 번호, 공개 이름, 마지막으로 읽은 때, 상태, 실패 수 | 따라가는 유튜브 채널. 여러 회원이 따라가도 한 줄 | 없음 | 따라가는 회원이 없으면 삭제 |
+| `lovetree_channel_follows` | 채널 번호, 따라간 때, 마지막으로 본 때 | 내가 따라가는 채널 | 계정 번호 | 삭제 |
+| `lovetree_channel_videos` | 영상 번호, 제목, 올린 때, 처음 본 때, 마지막으로 본 때, 세로인지, 볼 수 없게 됐는지 | 채널의 공개 영상. 채널마다 300편까지. 파일을 받아 두지 않음 | 없음 | 채널 줄과 함께 삭제 |
+| `lovetree_channel_alerts` | 알림을 켰는지, 마지막 알림 때 | 새 영상을 하루에 한 번 모아서 알릴지 | 계정 번호 | 삭제 |
 
 ### 2.3 공유와 공개
 | 표 | 담는 것 | 왜 | 회원 칸 | 탈퇴 때 |
@@ -215,6 +219,7 @@
 | `lt51.left` | 로그아웃한 때(다른 탭에 알리려고) |
 | `lovetree.v41.login-subject`, `lovetree.v41.workspace-cache:…` | 4.1 이 두는 값. 로그아웃할 때 삭제 |
 | `lt41.myArtists`, `lt41.momentArtist`, `lt41.quickAddTarget`, `lt41.quickAddTreeId` | 4.1 의 관심 아티스트, 마지막으로 고른 아티스트, 쉬운 추가의 늘 열릴 트리. 로그아웃하면 삭제 |
+| `lt41.momentScope`, `lt41.lastAddPlace`, `lt41.lastAddPlaceOrigin`, `lt41.detailedAddTreeId` | 4.1 의 마지막 보기 범위(공유 번호가 들 수 있다)와 마지막으로 담은 자리의 트리 번호. 로그아웃하면 삭제 |
 
 화면 설정과 안내
 | 이름 | 뜻 |

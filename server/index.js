@@ -37,6 +37,9 @@ import { createV5ConsentService, createV5ConsentHandler } from './v5-consent-ser
 import { createV5CharacterService, createV5CharacterHandler } from './v5-character-service.js';
 import { createV5KeepService, createV5KeepHandler } from './v5-keep-service.js';
 import { createV5KeepsRepo } from './db/v5-keeps-postgres.js';
+import { createChannelRepo } from './db/channel-postgres.js';
+import { createYouTubeReader } from './channel-feed.js';
+import { createChannelService, createChannelHandler } from './channel-service.js';
 import { createV5KinRepo } from './db/v5-kin-postgres.js';
 import { createV5KinService } from './v5-kin-service.js';
 import { createAgreementsRepo } from './db/agreements-postgres.js';
@@ -508,9 +511,15 @@ const communityHandler = createMyActsHandler({
  service: createMyActsService({ communityRepo, viewableTrees: momentCommunityService.viewableTrees, handleRepo, productId: LOVETREE_PRODUCT_ID }),
  fallback: request => myNewsHandler(request)
 });
+const channelRepo = createChannelRepo(pool);
+const channelService = createChannelService({ repo: channelRepo, reader: createYouTubeReader(), productId: LOVETREE_PRODUCT_ID });
+const channelHandler = createChannelHandler({
+  authenticate: guardedAuthenticate, service: channelService, productId: LOVETREE_PRODUCT_ID,
+  rateLimiter, allowedOrigins: publicOrigins, clientIpTrusted: proxyProofTrusted
+});
 const myNewsHandler = createMyNewsHandler({
  authenticate: guardedAuthenticate,
- service: createMyNewsService({communityRepo, workspaceRepo:openRepo, productId: LOVETREE_PRODUCT_ID, shareRepo, handleRepo}),
+ service: createMyNewsService({communityRepo, workspaceRepo:openRepo, productId: LOVETREE_PRODUCT_ID, shareRepo, handleRepo, channelDigest: (q) => channelService.digest(q)}),
  productId: LOVETREE_PRODUCT_ID,
  fallback: createMomentCommunityHandler({
   authenticate: guardedAuthenticate,
@@ -775,6 +784,7 @@ const handlers = {
   v5Consent: (request) => v5ConsentHandler(request),
   v5Character: (request) => v5CharacterHandler(request),
   v5Keep: (request) => v5KeepHandler(request),
+  v5Channel: (request) => channelHandler(request),
   agreement: (request) => agreementHandler(request),
   feedback: (request) => feedbackHandler(request),
   adminCustomers: (request) => adminCustomersHandler(request),

@@ -191,6 +191,8 @@ const ALLOWED = new Map([
   ['/api/v5/character', new Set(['GET', 'PUT'])],
   // #3213: 체험 기록 — 로그인한 본인 것만 읽고(GET) 바꾼다(PUT).
   ['/api/v5/keep', new Set(['GET', 'PUT'])],
+  // #3213: 내 채널 — 로그인한 본인 것만 읽고(GET) 따라가거나 끈다(POST).
+  ['/api/v5/channels', new Set(['GET', 'POST'])],
   ['/api/v5/kin', new Set(['GET'])],
   ['/api/community/me/moments', new Set(['GET'])],
   // #1865 3단계: 내 트리의 공개 주소(로그인 전용 읽기).

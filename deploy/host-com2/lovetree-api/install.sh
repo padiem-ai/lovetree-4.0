@@ -20,6 +20,8 @@ retention_unit=lovetree-log-retention.service
 retention_timer=lovetree-log-retention.timer
 auto_tags_unit=lovetree-video-auto-tags.service
 auto_tags_timer=lovetree-video-auto-tags.timer
+channel_unit=lovetree-channel-daily.service
+channel_timer=lovetree-channel-daily.timer
 # 유닛이 호출하는 노드 경로와 같은 자리를 확인한다(PATH의 node가 아니라).
 node_bin=/usr/local/bin/node
 if (( ! apply )); then
@@ -251,5 +253,7 @@ install -m 0644 "$here/$retention_unit" "/etc/systemd/system/$retention_unit"
 install -m 0644 "$here/$retention_timer" "/etc/systemd/system/$retention_timer"
 install -m 0644 "$here/$auto_tags_unit" "/etc/systemd/system/$auto_tags_unit"
 install -m 0644 "$here/$auto_tags_timer" "/etc/systemd/system/$auto_tags_timer"
+install -m 0644 "$here/$channel_unit" "/etc/systemd/system/$channel_unit"
+install -m 0644 "$here/$channel_timer" "/etc/systemd/system/$channel_timer"
 systemctl daemon-reload
 printf '%s\n' 'LOVETREE_INSTALL=PASS' "NODE_BIN=$node_bin" 'START_SERVICE=NO' 'ENABLE_SERVICE=NO' 'TUNNEL_CHANGE=NO' 'DB_CONTAINER_CREATED=NO'

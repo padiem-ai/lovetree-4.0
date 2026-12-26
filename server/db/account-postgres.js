@@ -45,6 +45,9 @@ export const ACCOUNT_USER_TABLES = Object.freeze([
   { table: 'lovetree_v5_story_books', where: 'subject_id = $2' },
   // #3213: 체험 기록 — 계정 키가 있으므로 탈퇴 때 함께 삭제한다. 워크스페이스보다 먼저.
   { table: 'lovetree_v5_keeps', where: 'subject_id = $2' },
+  // #3213: 내 채널 따라가기와 알림. 채널 줄과 영상은 여러 회원이 함께 쓰므로 여기서 삭제하지 않는다.
+  { table: 'lovetree_channel_follows', where: 'subject_id = $2' },
+  { table: 'lovetree_channel_alerts', where: 'subject_id = $2' },
   // #3021 7번(닮은 러비 매칭): 매칭 참여 동의와 고른 트리 목록 — 계정 키가 있으므로 탈퇴 때 함께 지운다.
   { table: 'lovetree_v5_match_prefs', where: 'subject_id = $2' },
   // #3182: 약관 동의 기록 — 계정 키가 있으므로 탈퇴 때 함께 삭제한다.
@@ -114,7 +117,7 @@ export const ACCOUNT_PRESERVED_TABLES = Object.freeze(['lovetree_login_states', 
 export const DELETED_COMMENT_SUBJECT = 'deleted-account';
 export const DELETED_COMMENT_BODY = '삭제된 댓글';
 const COMMENTS_TABLE = 'lovetree_community_comments';
-const MAYBE_MISSING_TABLES = new Set(['lovetree_v5_story_books', 'lovetree_v5_keeps', 'lovetree_agreements']);
+const MAYBE_MISSING_TABLES = new Set(['lovetree_v5_story_books', 'lovetree_v5_keeps', 'lovetree_agreements', 'lovetree_channel_follows', 'lovetree_channel_alerts']);
 
 async function keepRepliedCommentsAsPlaceholders(client, { productId, subjectId }) {
   const result = await client.query(

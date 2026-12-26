@@ -602,8 +602,9 @@ test('#2001 index.html 의 미리 보내기 스크립트: 저장본·표식이 �
   assert.equal((await run({seed: s => writeCachedWorkspace(s, 'member-A', stateOf('A')), answer: async () => new Response('{}')})).asked.length, 0, '표식이 없으면 보내지 않는다');
 });
 
-test('로그아웃하면 관심 아티스트 · 마지막 아티스트 · 쉬운 추가의 늘 열릴 트리도 비우고, 화면 설정은 남긴다', async () => {
-  const storage = fakeStorage(), choices = {'lt41.myArtists': '["가수"]', 'lt41.momentArtist': '{"artist":"가수"}', 'lt41.quickAddTarget': 'fixed', 'lt41.quickAddTreeId': 'tree-a'};
+test('로그아웃하면 관심 아티스트 · 마지막 아티스트 · 늘 열릴 트리 · 마지막 보기 범위 · 마지막 담은 자리도 비우고, 화면 설정은 남긴다', async () => {
+  const storage = fakeStorage(), choices = {'lt41.myArtists': '["가수"]', 'lt41.momentArtist': '{"artist":"가수"}', 'lt41.quickAddTarget': 'fixed', 'lt41.quickAddTreeId': 'tree-a',
+    'lt41.momentScope': '{"scope":"tree","shareId":"share-a"}', 'lt41.lastAddPlace': 'tree-a', 'lt41.lastAddPlaceOrigin': 'tree-b', 'lt41.detailedAddTreeId': 'tree-c'};
   const fill = () => { for (const [k, v] of Object.entries({...choices, 'lt41.theme': 'night'})) storage.setItem(k, v); };
   assert.deepEqual([...MEMBER_CHOICE_KEYS].sort(), Object.keys(choices).sort());
   fill(); forgetMemberChoices(storage); assert.deepEqual([...storage.map.keys()], ['lt41.theme']); forgetMemberChoices(null);
