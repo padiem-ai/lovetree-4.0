@@ -6,10 +6,10 @@ const Calm=(()=>{
  const item=k=>menu.querySelector('[data-do='+k+']'),KEYS=[['trees','trees'],['browse','menuBrowse'],['lovees','menuLovees'],['rank','ranking']];
  const tabs=LT.el('nav');tabs.id='lookTabs';tabs.ariaLabel=T('trees');Reach.row(tabs);
  tabs.append(...KEYS.map(([k,t])=>{const b=LT.button('',T(t),()=>item(k).click());b.type='button';b.dataset.k=k;return b}));mine.append(tabs);
- // 휴대폰에서는 메뉴를 머리줄 밖(body)에 둔다 — 대문(놀이)에서도 같은 자리에 남는다.
+ // 휴대폰에서는 메뉴를 문서 맨 뒤에 둔다. 아래 고정이라 그림은 같고, 머리줄보다 나중에 읽힌다.
  function place(){
    const out=phone.matches,held=menu.contains(document.activeElement)?document.activeElement:null;
-   if(out&&menu.parentNode!==document.body)$('arcade').after(menu);else if(!out&&menu.parentNode===document.body)home.after(menu);
+   if(out){if(menu.parentNode!==document.body||menu.nextElementSibling)document.body.append(menu)}else if(menu.parentNode===document.body)home.after(menu);
    item('space').querySelector('span').textContent=T(out?'menuSpaceS':'menuSpace');held?.focus({preventScroll:true})
  }
  function paint(){
@@ -26,7 +26,8 @@ const Calm=(()=>{
    tabs.querySelectorAll('button').forEach(b=>{if(b.dataset.k===look)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')})
  }
  // 손님의 언어 단추: 지금 말 두 글자(디자인 v7.12). 읽는 이름에는 그 말의 이름을 함께 둔다.
- const lang=$('langGo');lang.textContent=Lang.code;lang.ariaLabel=T('language')+' · '+(Lang.rows().find(b=>b.lang===Lang.now)?.ariaLabel||Lang.code);lang.onclick=()=>Lang.open(lang);
+ const lang=$('langGo'),langName=Lang.rows().find(b=>b.lang===Lang.now)?.ariaLabel||'';
+ lang.textContent=Lang.code;lang.ariaLabel=[T('language'),langName,Lang.code].filter((v,i,a)=>v&&a.indexOf(v)===i).join(' · ');lang.onclick=()=>Lang.open(lang);
  // 넓은 머리줄: 말이 길거나 글꼴이 넓어 메뉴가 넘치면 여백 → 글자 로고 → 글자 크기 순으로 한 단씩 좁힌다(글자는 14px 아래로 줄이지 않는다).
  const bar=$('homeTop');
  // 넓은 화면: 메뉴 글자 묶음을 화면 한가운데에 세운다. 앞 빈자리(sift.css 의 ::before)를 실제 위치에서 한 번에 맞춘다.
