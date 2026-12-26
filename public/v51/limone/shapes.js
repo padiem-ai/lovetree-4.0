@@ -1,6 +1,7 @@
 // #3063 M4a: 5.1 트리 화면의 보기 연결. 바꾼 보기(회전 카드 · M4a-2 의 마인드맵 · 나무 · 꽃 나무 · 밤 덩굴 · 재생목록 · 벚꽃 나무 · 별밤, M4b 의 보드 · 달력 · 길, v7.3 의 그림책 · 서재 · LP)만 /v51/ 것이고, 나머지 보기는 /v5/ 것을 그대로 불러 쓴다(복사하지 않는다).
 // /v5/ 의 shapes.js 와 달리 `stage`(정면에 온 순간을 그 안에서 트는 보기)를 보기에 함께 적는다 — 공용 connect.js 의 Limone.shape 는 stage 를 받지 않아 SHAPES 에 직접 적는다.
 import {NAMES,sheet} from '/v5/limone/shapes.js';
+import {WIDE,wide,enableWide} from './views/common.js';
 import {draw as mind} from './views/mind.js';
 import {draw as love} from './views/love.js';
 import {draw as index} from './views/index.js';
@@ -23,12 +24,48 @@ export const STAGES=['index','statue','wall'];
 const LEAFS=['book','shelf','lp'];
 // 보기 겉모양은 /v5/ 것에 회전 카드(정면 재생) 규칙을 한 장 더 얹는다.
 export const look=await sheet('/v5/limone/shape.css','/v5/limone/mind.css','/v5/limone/clean-shape.css','/v5/limone/shelf.css','/v51/limone/views51.css'),motion=await sheet('/v5/limone/motion.css','/v51/limone/index51.css','/v51/limone/board51.css','/v51/limone/calendar51.css','/v51/limone/books51.css','/v51/limone/lp51.css','/v51/limone/daynotes51.css','/v51/limone/statue51.css','/v51/limone/wall51.css','/v51/limone/astratree51.css');
-// 폭 761px 이상에서는 확정 디자인 v7.12 의 겉모양을 그대로 읽는다. 760px 이하는 위의 것 그대로다. 디자인과 맞춘 모양만 PC 에 적는다.
-const PC=new Set(['love','bloom','vine','statue','calendar','lp','index','book','shelf','board','list','wall']),WIDE=matchMedia('(min-width:761px) and (min-height:551px)');let pc=null,lpBig=null,room=null,pcViews={},getting=null;
-const fetchPc=()=>getting??=Promise.all([sheet(...['shape','motion','mind','clean','shelf'].map(k=>'/v51/limone/pc-'+k+'.css'),'/v51/limone/pc51.css'),sheet('/v51/limone/pc-lpbig.css'),sheet('/v51/limone/pc-shelfroom.css'),import('./views/pc/index.js')]).then(([a,b,c,d])=>{pc=a;lpBig=b;room=c;pcViews=d});
+// 넓은 화면의 보기와 겉모양은 모두 준비된 뒤에만 함께 바꾼다.
+const PC=new Set(['love','bloom','vine','statue','calendar','lp','index','book','shelf','board','list','wall']);
+let pc=null,lpBig=null,room=null,pcViews={},getting=null;
+export let cell=null,grownLook=null;
+export const pcChange=new EventTarget();
+async function pcSheet(...names){
+ const texts=await Promise.all(names.map(async name=>{
+  const response=await fetch('/v51/limone/'+name+'.css');
+  if(!response.ok)throw new Error(name);
+  const text=await response.text();
+  if(!text.trim()||text.trimStart().startsWith('<'))throw new Error(name);
+  return text
+ }));
+ const css=new CSSStyleSheet();
+ css.replaceSync(texts.join('\n'));
+ return css
+}
+function fetchPc(){
+ return getting??=Promise.all([
+  pcSheet('pc-shape','pc-motion','pc-mind','pc-clean','pc-shelf','pc51'),
+  pcSheet('pc-lpbig'),pcSheet('pc-shelfroom'),import('./views/pc/index.js'),
+  pcSheet('gallery-cell51'),pcSheet('grown51')
+ ]).then(sheets=>{
+  [pc,lpBig,room,pcViews,cell,grownLook]=sheets;
+  enableWide()
+ },()=>{
+  // 그릴 때마다 다시 받지 않는다. 다음에 넓어질 때만 새로 청한다.
+  getting=null
+ })
+}
 if(WIDE.matches)await fetchPc();
-WIDE.addEventListener('change',()=>{if(WIDE.matches)void fetchPc().then(()=>TreePage.repaint())});      // 좁아질 때는 트리 화면이 스스로 다시 그린다(tree.js 의 TreeWide.watch). 여기서 한 번 더 그리면 막 옮겨 놓은 쓰던 메모가 지워진다
-export const pcOn=id=>!!pc&&WIDE.matches&&PC.has(id),viewOf=id=>pcOn(id)&&pcViews[id]||views[id],sheetsOf=id=>id==='shelf'?[look,motion,room]:[pc];      // 컴퓨터 화면에만 따로 있는 보기는 views/pc 에 있다
+let active=wide();
+WIDE.addEventListener('change',async()=>{
+ if(WIDE.matches)await fetchPc();
+ // 받는 동안 폭이 다시 바뀌어도 마지막 배치로 한 번만 바꾼다.
+ if(active===wide())return;
+ active=wide();
+ pcChange.dispatchEvent(new Event('change'));
+ // 좁아질 때는 TreeWide.watch 가 그린다. 또 그리면 옮긴 메모가 사라진다.
+ if(active)TreePage.repaint()
+});
+export const pcOn=id=>wide()&&PC.has(id),viewOf=id=>pcOn(id)&&pcViews[id]||views[id],sheetsOf=id=>id==='shelf'?[look,motion,room]:[pc];
 function wear(root,id,mode){const to=!pcOn(id)?[look,motion]:id==='lp'&&mode==='full'?[look,motion,lpBig]:sheetsOf(id),mine=[look,motion,pc,lpBig,room],on=root.adoptedStyleSheets,now=on.filter(s=>mine.includes(s));if(now.length===to.length&&to.every(s=>now.includes(s)))return;root.adoptedStyleSheets=[...to,...on.filter(s=>!mine.includes(s))]}
 const bags=new Map();       // 트리마다 하나: 확대한 자리, 나무의 빛깔처럼 보는 동안 남는 것
 function stage(host){
@@ -63,7 +100,7 @@ for(const [id,name] of Object.entries(NAMES))SHAPES[id]={name,stage:STAGES.inclu
  at.was=was
 }};
 registerPath();      // #3063 M4b: 감정이 변해 가는 길(/v5/ 의 길을 덮는다)
-{const road=SHAPES.path,small=road.draw;road.draw=(host,tree,o)=>(pc&&WIDE.matches?pcViews.path:small)(host,tree,o)}      // #3213: 넓은 화면의 감정길은 views/pc/path.js
+{const road=SHAPES.path,small=road.draw;road.draw=(host,tree,o)=>(wide()?pcViews.path:small)(host,tree,o)}      // #3213: 넓은 화면의 감정길은 views/pc/path.js
 // 전체 보기의 꾸미기(dress.js): 그릴 때마다 지금 모양을 알려 준다. 꾸밀 수 없는 모양이면 단추가 숨는다.
 if(typeof Dress==='object')for(const [id,s] of Object.entries(SHAPES))if(s){const plain=s.draw;s.draw=(host,tree,o)=>{plain(host,tree,o);Dress.seat(host,id,o.mode,tree,o.onLook)}}
 // [모양 바꾸기] 차례: 디자인 v6.17 처럼 벚꽃 나무 · 별밤을 맨 앞에. 새 트리의 기본 모양은 그대로다(shapeOf 기본값 love).
