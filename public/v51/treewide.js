@@ -266,5 +266,5 @@ const TreeWide=(()=>{
   whole.hidden=!!m.whole||!!m.out||!!m.kind&&m.kind!=='youtube'&&!TikTok51.is(m);whole.setAttribute('aria-pressed',String(span==='whole'));
   origin()
  }
- return {on,phone,care,chips,ask,fit,frame,paint,seg,seat,daysPanel,noMemo,DOWN,watch:f=>turns.push(f),use(a){api=a},get only(){return on()?k:-1},get ease(){return ease},free(){k=-1;sig=''},rest(){aside.hidden=true;lit='';$('segTrack').classList.remove('inside')},drop(){shutSay();k=-1;mark='';love={key:''};like.hidden=true}}
+ return {on,phone,care,chips,ask,fit,frame,paint,seg,seat,daysPanel,noMemo,DOWN,watch:f=>turns.push(f),use(a){api=a},get only(){return on()?k:-1},get ease(){return ease},setOnly(v,quiet=false){if(k===v)return;k=v;sig='';if(!quiet)api.only?.(v);else if(on())drawBar(TreePage.tree)},free(){k=-1;sig=''},rest(){aside.hidden=true;lit='';$('segTrack').classList.remove('inside')},drop(){shutSay();k=-1;mark='';love={key:''};like.hidden=true}}
 })();

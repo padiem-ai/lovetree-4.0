@@ -264,3 +264,32 @@ export const rest = [
     // 남이 내 연결을 취소하려 해도 그 연결로 끝까지 보낼 수 있다.
     ready: (_w, _s, sent) => ({ path: exportPath + 'run', body: sending(sent.body.session) }) }
 ];
+
+// 바. 이야기책과 신고
+const bookBy = async (w, s) => (await make(w, '주인', '/api/v5/story-books', { treeId: s.open.treeId, memoIds: [] })).book.bookId;
+const why = { reason: '시험 신고' };
+export const stories = [
+  { route: 'GET /api/v5/story-books', who: 'GTBbLcnSPA', other: own, expect: { S: own }, allow: '주인', sees: '모두에게연나무',
+    make: async (w, s) => ({ path: '/api/v5/story-books?treeId=' + s.open.treeId, secrets: [await bookBy(w, s), '모두에게연나무'] }) },
+  { route: 'POST /api/v5/story-books', who: 'GTBbLcnSPA', other: no(404, 'story_not_found'), allow: '주인', make: (_w, s) => ({ path: '/api/v5/story-books', look: ['/api/v5/story-books'], body: { treeId: s.secret.treeId, memoIds: [] } }) },
+  // 이야기책은 주소를 받은 사람이 읽는 사본이다. 차단한 사이와 탈퇴를 기다리는 회원에게는 열리지 않는다.
+  { route: 'GET /api/v5/story-books/{번호}', who: 'GTBbLcnSPA', other: own, expect: { G: own, S: own, B: no(404, 'share_unviewable'), b: no(404, 'share_unviewable') }, allow: '주인', sees: '"mine":true',
+    make: async (w, s) => ({ path: '/api/v5/story-books/' + await bookBy(w, s) }), check: out => out.status === 200 && out.body.mine !== false ? '남의 책을 자기 것이라고 답했다' : '' },
+  { route: 'DELETE /api/v5/story-books/{번호}', who: 'GTBbLcnSPA', other: no(403, 'story_forbidden'), allow: '주인',
+    make: async (w, s) => { const path = '/api/v5/story-books/' + await bookBy(w, s); return { path, look: [path] }; } }
+];
+const reported = (route, target, self, status = 403, code = 'community_blocked') => ({ route: 'POST ' + route, who: self ? 'GOBbSP' : 'GBbSP', expect: { O: no(400, self), B: no(status, code), b: no(status, code) }, allow: '다른회원',
+  make: async (w, s) => ({ path: await target(w, s), body: why, headers: keyed() }), sees: '"status":"open"' });
+export const reports = [
+  reported('/api/v5/story-books/{번호}/reports', async (w, s) => `/api/v5/story-books/${await bookBy(w, s)}/reports`, 'cannot_report_own_story', 404, 'share_unviewable'),
+  reported('/api/community/shares/{공유}/report', async w => `/api/community/shares/${(await shared(w)).shareId}/report`, 'cannot_report_own_tree'),
+  reported('/api/community/shares/{공유}/moments/{순간}/report', async w => { const t = await shared(w); return `/api/community/shares/${t.shareId}/moments/${t.momentIds[1]}/report`; }, 'cannot_report_own_moment'),
+  reported('/api/community/shares/{공유}/moments/{순간}/comments/{댓글}/report', async w => { const t = await shared(w), { base, commentId } = await commentOn(w, { shareId: t.shareId, momentId: t.momentIds[1] }); return `${base}/${commentId}/report`; }, 'cannot_report_own_comment'),
+  reported('/api/community/shares/{공유}/comments/{댓글}/report', async w => { const { base, commentId } = await commentOn(w, await shared(w)); return `${base}/${commentId}/report`; }, 'cannot_report_own_comment', 404, 'comment_not_found'),
+  { route: 'GET /api/community/admin/reports', who: NEVER, other: no(403, 'admin_forbidden'), expect: { S: no(403, 'admin_forbidden') }, allow: '관리자', sees: '시험 신고',
+    make: async w => { await reportOne(w); return { path: '/api/community/admin/reports', secrets: ['시험 신고'] }; } },
+  adminRow('PATCH /api/community/admin/reports/{신고}', async w => ({ path: '/api/community/admin/reports/' + await reportOne(w), body: { status: 'resolved', visibility: 'hidden', reason } }))
+];
+async function reportOne(w) {
+  return (await make(w, '다른회원', `/api/community/shares/${(await shared(w)).shareId}/report`, why, keyed())).report.id;
+}

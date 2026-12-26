@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 import {SUBJECT_TIMEOUT_MS} from '../public/v41/api.mjs';
 import assert from 'node:assert/strict';
-import {readCachedWorkspace, writeCachedWorkspace, clearCachedWorkspace, readLoginSubject, rememberLoginSubject, forgetLoginSubject, WORKSPACE_CACHE_MAX_BYTES} from '../public/v41/workspace-cache.mjs';
+import {readCachedWorkspace, writeCachedWorkspace, clearCachedWorkspace, readLoginSubject, rememberLoginSubject, forgetLoginSubject, forgetMemberChoices, MEMBER_CHOICE_KEYS, WORKSPACE_CACHE_MAX_BYTES} from '../public/v41/workspace-cache.mjs';
 import {createMemberSession} from '../public/v41/member-session.mjs';
 import {createTree, addMoment, removeMoment, undoMomentDelete, EMPTY_STATE} from '../public/v41/domain.mjs';
 
@@ -600,4 +600,25 @@ test('#2001 index.html 의 미리 보내기 스크립트: 저장본·표식이 �
   assert.deepEqual(plainOf(await plain.early.done), {ok: true, status: 200, subject: null}, '식별자가 없는 답은 식별자 없음으로 남긴다');
   assert.equal((await run({seed: s => rememberLoginSubject(s, 'member-A'), answer: async () => new Response('{}')})).asked.length, 0, '저장본이 없으면 보내지 않는다');
   assert.equal((await run({seed: s => writeCachedWorkspace(s, 'member-A', stateOf('A')), answer: async () => new Response('{}')})).asked.length, 0, '표식이 없으면 보내지 않는다');
+});
+
+test('로그아웃하면 관심 아티스트 · 마지막 아티스트 · 늘 열릴 트리 · 마지막 보기 범위 · 마지막 담은 자리도 비우고, 화면 설정은 남긴다', async () => {
+  const storage = fakeStorage(), choices = {'lt41.myArtists': '["가수"]', 'lt41.momentArtist': '{"artist":"가수"}', 'lt41.quickAddTarget': 'fixed', 'lt41.quickAddTreeId': 'tree-a',
+    'lt41.momentScope': '{"scope":"tree","shareId":"share-a"}', 'lt41.lastAddPlace': 'tree-a', 'lt41.lastAddPlaceOrigin': 'tree-b', 'lt41.detailedAddTreeId': 'tree-c'};
+  const fill = () => { for (const [k, v] of Object.entries({...choices, 'lt41.theme': 'night'})) storage.setItem(k, v); };
+  assert.deepEqual([...MEMBER_CHOICE_KEYS].sort(), Object.keys(choices).sort());
+  fill(); forgetMemberChoices(storage); assert.deepEqual([...storage.map.keys()], ['lt41.theme']); forgetMemberChoices(null);
+  let ok = false;
+  const api = {get: async () => ({ok: true, revision: 0, state: {version: 1, trees: []}, subject: 'member-A', writeSubjectBound: true}), put: async () => ({ok: true, revision: 1}), logout: async () => ({ok})};
+  const session = createMemberSession({api, delay: () => new Promise(() => {}), navigate: () => {}, draftStorage: null, cacheStorage: storage});
+  await session.start(); fill();
+  await session.act('logout'); assert.equal(storage.getItem('lt41.myArtists'), '["가수"]', '로그아웃하지 못했으면 그대로 둔다');
+  ok = true; await session.act('logout');
+  assert.deepEqual(MEMBER_CHOICE_KEYS.filter(k => storage.getItem(k) !== null), []); assert.equal(storage.getItem('lt41.theme'), 'night');
+  session.dispose();
+});
+
+test('5 · 5.1 의 나가기도 4.1 과 같은 목록을 비운다', () => {
+  const list = /const CHOICES = \[([^\]]+)\]/.exec(readFileSync(new URL('../public/v51/keep.js', import.meta.url), 'utf8'))[1];
+  assert.deepEqual([...list.matchAll(/'([^']+)'/g)].map(m => m[1]), [...MEMBER_CHOICE_KEYS]);
 });

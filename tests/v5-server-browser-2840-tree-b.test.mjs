@@ -282,7 +282,8 @@ test('#3063 v51 배치 담기: 닫기 단추와 링크 칸이 44px 이상이다(
     await p.evaluate(() => Composer.open());
     await p.locator('#urlBox input').waitFor();
     await p.waitForTimeout(150);
-    const m = await p.evaluate(() => Object.fromEntries(['#composerTop #close', '#urlBox input'].map((s) => { const r = document.querySelector(s).getBoundingClientRect(); return [s, Math.min(r.width, r.height)]; })));
+    // 62-7(확정 디자인 v7.12): 넓은 화면 담기 머리줄의 닫기는 보이는 38px 이고, 누름 칸만 ::after 로 44px 로 넓힌다. 누름 칸으로 잰다.
+    const m = await p.evaluate(() => Object.fromEntries(['#composerTop #close', '#urlBox input'].map((s) => { const e = document.querySelector(s), r = e.getBoundingClientRect(); const a = getComputedStyle(e, '::after'); const k = a.content === 'none' ? 0 : -Math.min(0, parseFloat(a.inset) || 0); return [s, Math.min(r.width, r.height) + 2 * k]; })));
     if (base === '/v51/' || h > 550) assert.ok(m['#composerTop #close'] >= 44, base + ' ' + w + ': 닫기 ' + JSON.stringify(m));
     assert.ok(m['#urlBox input'] >= 44, base + ' ' + w + ': 링크 칸 ' + JSON.stringify(m));
   }

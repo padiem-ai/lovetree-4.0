@@ -1,4 +1,4 @@
-// 5.1: 기기에 두는 값의 주인, 다시 심기, 나가기. store.js 가 부르고 kit 을 건넨다.
+// 5 · 5.1: 기기에 두는 값의 주인, 다시 심기, 나가기. store.js 가 부르고 kit 을 건넨다.
 // 손님으로 담은 것은 이 기기에서 처음 로그인한 회원의 것이 된다. 로그인이 확인되면 그 회원을 주인으로 적고, 주인이 다르면 심지도 보여 주지도 않는다.
 // 주인은 바뀌지 않는 계정 값으로 견준다. 그 값을 그대로 두지 않고 되돌릴 수 없는 표시(mark)만 적는다.
 //   lt72.draft : 손님이 담은 것({…, guest:true}). guest 가 없으면 이 규칙이 생기기 전의 값이다.
@@ -35,10 +35,14 @@ export function settle(s, guest) {
     eachStore((box, name, keys) => { const was = read(box, name); if (was.owner && !was.away) box.setItem(name, JSON.stringify({ owner: was.owner, away: putAway(box, keys) })); });
   }
 }
+// 4.1 이 이 기기에 적어 둔 회원의 선택. 4.1 의 로그아웃도 같은 목록을 비운다(/v41/workspace-cache.mjs).
+const CHOICES = ['lt41.myArtists', 'lt41.momentArtist', 'lt41.quickAddTarget', 'lt41.quickAddTreeId',
+  'lt41.momentScope', 'lt41.lastAddPlace', 'lt41.lastAddPlaceOrigin', 'lt41.detailedAddTreeId'];
+const dropKey = (k) => { try { localStorage.removeItem(k); } catch {} };
 // 이 회원의 것을 이 기기에서 삭제한다(나가기 · 탈퇴).
 export function forget(s) {
   const mark = s.mark(); s.setHeld(s.held().filter((x) => x.owner !== mark)); if (!readJson('result', null)?.guest) put('result', null); put('pendingPlay', null);
-  eachStore((box, name, keys) => { putAway(box, keys); box.removeItem(name); }); dispatchEvent(new Event('lt:left'));
+  eachStore((box, name, keys) => { putAway(box, keys); box.removeItem(name); }); for (const k of CHOICES) dropKey(k); dispatchEvent(new Event('lt:left'));
 }
 // 나가기: 아직 심지 못한 순간이 있으면 먼저 한 번 심어 본다. 그래도 남으면 묻고, 머무르면 false 를 돌려준다.
 export async function out(s) {

@@ -29,6 +29,8 @@ const Detail=(()=>{
  top.append(LT.button('line small mapBack','← '+T('originalShape'),()=>now.api.full(false)),title,count,LT.el('span','grow'),move,shapeBtn,LT.button('round mapShut','✕',()=>now.api.full(false),T('close')));
  const kinds=LT.el('span','swap'),pct=LT.button('line small pct','100%',()=>zoom(1));kinds.classList.add('mapKinds');kinds.append(...KINDS.map(([id,t])=>{const b=LT.button('',t,()=>{kind=id;z=1;fitted=true;kinds.classList.remove('hint');storeLocal('how.mapKinds','1');draw(true);now.api.seat?.()});b.dataset.kind=id;b.innerHTML='<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+KICON[id]+'</svg><span>'+t+'</span>';return b}));
  const groves=LT.el('span','groves2'),back30=LT.button('line small','‹',()=>now.api.pick(grove(now.at)-30),T('previousTree2')),next30=LT.button('line small','›',()=>now.api.pick(grove(now.at)+30),T('nextTree3'));groves.append(back30,LT.el('b'),next30);
+ // 넓은 화면의 큰 지도 아래줄에 느낌 줄이 선다(디자인 v7.12 의 calm.js). 같은 느낌만 보는 단추는 트리 화면과 한 값(TreeWide.only)을 쓴다.
+ const feelBar=LT.el('nav','feelBar');feelBar.hidden=true;foot.prepend(feelBar);
  const zooms=[LT.button('line small zoomOnly',T('seeItAll'),()=>fit()),LT.button('line small zoomOnly','−',()=>zoom(z/1.2),T('smaller2')),pct,LT.button('line small zoomOnly','+',()=>zoom(z*1.2),T('bigger'))];pct.classList.add('zoomOnly');
  // 휴대폰: 아래에 느낌 줄. 누른 느낌의 순간만 또렷하다(디자인 calm.css 의 feelBar).
  let only=-1,onlyOf='';const feels=LT.el('nav','mapFeels');feels.hidden=true;feels.ariaLabel=T('ordName');
@@ -38,7 +40,8 @@ const Detail=(()=>{
    feels.hidden=!matchMedia('(max-width:760px)').matches||ms.length<3||n.filter(Boolean).length<2;
    if(!feels.hidden)Reach.hold(feels,()=>feels.replaceChildren(...TreeWide.chips(n,ms.length,only,f=>{only=f;sift()})));
    else only=-1;
-   cards.forEach(c=>c.classList.toggle('away',only>=0&&mood(ms[+c.dataset.pick]||{})!==only))
+   const k=TreeWide.on()?TreeWide.only:only;      // 넓은 화면은 트리 화면의 느낌 줄과 한 값이다
+   cards.forEach(c=>c.classList.toggle('away',k>=0&&mood(ms[+c.dataset.pick]||{})!==k))
  }
  foot.append(feels,kinds,groves,LT.el('span','grow'),...zooms);
  svg.setAttribute('class','mapLinks');heart.innerHTML='<svg class="ring" viewBox="0 0 100 100" aria-hidden="true"><circle class="rt" cx="50" cy="50" r="48.4"/><circle class="rp" cx="50" cy="50" r="48.4" pathLength="100"/></svg>'+HEART.replace('<svg','<svg class="hi"')+'<span class="hn"></span><span class="hc"></span>';
@@ -79,6 +82,7 @@ const Detail=(()=>{
    if(!open||!now)return;const {t,at}=now,from=grove(at),ms=t.moments.slice(from,from+30),keys=new Set(ms.map(m=>m.momentKey)),W=stage.clientWidth,H=stage.clientHeight,phone=W<760;if(W<60)return;
    title.textContent=t.name;count.textContent=LT.count(t.moments.length);groves.hidden=t.moments.length<=30;groves.children[1].textContent=T('groveN',from/30+1);back30.disabled=!from;next30.disabled=from+30>=t.moments.length;
    kinds.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.kind===kind));foot.querySelectorAll('.zoomOnly').forEach(b=>b.hidden=kind==='story');      // 10차(103번 1): [차례로] 에서는 [한눈에 보기] [− 100% +] 숨김
+  drawFeelBar(t);
    go.hidden=kind!=='story';go.querySelector('.mapPrev').disabled=go.querySelector('.mapNext').disabled=t.moments.length<2;map.dataset.kind=kind;map.style.setProperty('--pal',PAL[t.characterId]||'#ffeb97');map.classList.toggle('phone',phone);
    for(const [k,c] of cards)if(!keys.has(k)){c.remove();cards.delete(k)}ms.forEach((m,i)=>card(m,from+i,at));sift();
    whys.forEach(w=>w.remove());whys.clear();if(kind==='ring')ms.forEach(m=>{const text=whyOf(t,m);if(text){const w=LT.el('span','why',text);w.style.setProperty('--mc',theme(m));canvas.append(w);whys.set(m.momentKey,w)}});
@@ -101,7 +105,26 @@ const Detail=(()=>{
  const least=()=>.3;      // 7차(5-1): 재생은 옆 칸에서 하므로 지도 카드 크기로 줄임 한도를 두지 않는다
  const whole=()=>Math.min(1,stage.clientWidth/L.W,stage.clientHeight/L.H);
  // 카드마다 보는 순서 번호(넓은 화면)
- function number(){const s=wideMap()&&now?.api.route?.()||[];for(const c of cards.values()){let n=c.querySelector('.mapNo');if(!n){n=LT.el('u','mapNo');c.append(n)}const p=s.indexOf(+c.dataset.pick);n.hidden=p<0;n.textContent=p+1;n.classList.toggle('one',p===0)}}
+ function number(){const s=wideMap()&&(TreeWide.on()&&now?.api.seen?.()||now?.api.route?.())||[];for(const c of cards.values()){let n=c.querySelector('.mapNo');if(!n){n=LT.el('u','mapNo');c.append(n)}const p=s.indexOf(+c.dataset.pick);n.hidden=p<0;n.textContent=p+1;n.classList.toggle('one',p===0)}}
+ // 느낌 줄: [놓은 순서 ▾] · 모두 n · 설렘 n … · 느낌 고르기 n. 고른 느낌은 TreeWide.only 하나를 트리 화면과 같이 쓴다.
+ let sig='',ease=null,asked=false;
+ function drawFeelBar(t){
+  if(!TreeWide.on()){feelBar.hidden=true;return}
+  if(!asked){asked=true;import('/v51/ease51.js').then(f=>{ease=f;sig='';if(open&&now)draw()},()=>{asked=false})}
+  const only=TreeWide.only,id=t.key||t.given||t.name,n=[0,0,0,0,0];for(const m of t.moments){const f=mood(m);if(f<5)n[f]++}
+  if(only>=0&&!n[only])TreeWide.setOnly(-1);
+  const lack=ease?ease.feelLeft(t):0,key=[n,only,id,t.moments.length,lack,Feel51.glyphs.map((_,f)=>feelName(f))].join('|');
+  if(sig===key){feelBar.hidden=t.moments.length<3;return}
+  sig=key;feelBar.hidden=t.moments.length<3;feelBar.ariaLabel=T('ordName');
+  const some=n.filter(Boolean).length,w=Order51.way(t),k={day:['ordNow_day','ord_day'],feel:['ordNow_feel','ord_feel'],put:['ordNow_put','ord_put']}[w],ord=LT.button('','',()=>now.api.ways?.(ord));
+  ord.type='button';ord.className='ordGo';ord.replaceChildren(T(k[0]),LT.el('b','odMore',''));ord.lastChild.setAttribute('aria-hidden','true');ord.lastChild.innerHTML=TreeWide.DOWN;
+  ord.ariaLabel=T('ordName')+' '+T(k[1]);ord.setAttribute('aria-expanded','false');if(now.api.bind)Order51.bind(ord);
+  feelBar.replaceChildren(ord,...(some<2?[]:[-1,0,1,2,3,4]).filter(f=>f<0||n[f]).map(f=>{
+   const b=LT.button('','',()=>{TreeWide.setOnly(only===f?-1:f);if(open&&now)draw()});b.type='button';if(f>=0){b.style.setProperty('--c',tints[f]);b.append(LT.el('i'))}
+   b.append(f<0?T('tw_all'):feelName(f),LT.el('small','',String(f<0?t.moments.length:n[f])));b.setAttribute('aria-pressed',String(f===only));return b
+  }));
+  if(lack){const b=LT.button('','',()=>{TreePage.rest();void ease.feelAll(t)});b.type='button';b.className='feelMany';b.append(T('feelPick'),LT.el('small','',String(lack)));feelBar.append(b)}
+ }
  function scale(){if(L.mobile||kind==='story')z=1;else if(fitted)z=Math.max(least(),whole());z=clamp(z,Math.max(.3,Math.min(least(),1)),2);zoomer.style.width=Math.max(L.W*z,0)+'px';zoomer.style.height=L.H*z+'px';canvas.style.cssText='width:'+L.W+'px;height:'+L.H+'px;scale:'+z;pct.textContent=Math.round(z*100)+'%'}
  function zoom(v){if(!L)return;const cx=(stage.scrollLeft+stage.clientWidth/2)/z,cy=(stage.scrollTop+stage.clientHeight/2)/z;fitted=false;z=v;scale();stage.scrollTo(cx*z-stage.clientWidth/2,cy*z-stage.clientHeight/2)}
  function fit(){fitted=true;if(L){scale();stage.scrollTo(0,0)}}
@@ -124,7 +147,8 @@ const Detail=(()=>{
  },430);
  function show(v){
    if(v&&!wideMap()&&history.state?.big)v=false;      // 폭 761px 이상에서 [전체 보기]로 연 지도는 기록에 전체 보기(big)로도 남는다. 폭 760px 이하에서는 전처럼 모양의 전체 보기다
-   if(open===v)return;open=v;map.hidden=!v;shown=-1;
+   // 지도를 닫아도 고른 느낌은 트리 화면의 느낌 줄과 한 값(TreeWide.only)이라 그대로 둔다(디자인 calm.js 의 FeelOnly.k).
+   if(open===v)return;open=v;map.hidden=!v;shown=-1;if(!v){sig='';feelBar.hidden=true;}
    // 떼어 둔 쪽지 서랍은 지도 위에서도 쓴다.
    (v?foot:$('seeMore')).append($('memoTray'));
    // #3063 묶음 3: 열면 초점이 지도 안으로 들어가 안에서만 돌고, 닫으면 연 하트로(다시 그려졌으면 새 하트로) 돌아간다.
@@ -136,7 +160,7 @@ const Detail=(()=>{
    // #3063 M4a-2: 재생기가 앉을 자리 — 둥글게 · 감정별은 지도 옆 작은 칸, 차례로는 가운데 큰 카드 안. 카드를 누르면 가운데 큰 창(소리 켬).
    slot(){if(!open||!now||wideMap())return null;if(kind==='story')return cards.get(now.t.moments[now.at]?.momentKey)?.querySelector('.seatIn')||null;return side.hidden?null:sideSlot},
      // 폭이 바뀌어 다시 그릴 때: [전체 보기]로 연 지도(기록에 big 과 map 이 함께 있다)는 좁아지면 거두고 다시 넓어지면 편다
-     draw(t,at,api){now={t,at,api};{const whole=!!history.state?.big&&!!history.state.map;if(open&&whole&&!wideMap())show(false);else if(!open&&whole&&api.whole&&wideMap())show(true)}if(open)draw(!L||shown<0)},
-   drop(){show(false);now=null;L=null}
+     draw(t,at,api){now={t,at,api};{const whole=!!history.state?.big&&!!history.state.map;if(open&&whole&&!wideMap())show(false);else if(!open&&whole&&api.whole&&wideMap())show(true)}if(open)draw(!L||shown<0);else feelBar.hidden=true},
+   drop(){show(false);now=null;L=null;sig='';feelBar.hidden=true}
  }
 })();
