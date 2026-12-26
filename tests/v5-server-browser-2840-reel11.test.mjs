@@ -15,7 +15,8 @@ const [T1, T2] = THEIRS.map((m) => m.momentKey), [M1, M2, M3] = MINE.map((m) => 
 const rect = (p, q) => p.evaluate((q) => { const r = document.querySelector(q).getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map((v) => Math.round(v)); }, q);
 const bare = (p) => p.evaluate(() => { const slot = document.getElementById('rlSlot'), r = slot.getBoundingClientRect(); return [[.02, .02], [.5, .02], [.98, .02], [.02, .5], [.5, .5], [.98, .5], [.02, .98], [.5, .98], [.98, .98]].map(([x, y]) => document.elementFromPoint(r.x + r.width * x, r.y + r.height * y)).filter((e) => !slot.contains(e)).map((e) => (e ? e.id || e.className || e.tagName : '화면 밖')); });
 const press = (p, id) => p.evaluate((id) => document.getElementById(id).click(), id);
-const shut = (p) => p.evaluate(() => document.querySelector('#rlPanel header .plain').click());
+// 판이 닫히면 영상 칸이 커진다. 새 크기로 한 번 그려진 뒤에 민다
+const shut = (p) => p.evaluate(async () => { document.querySelector('#rlPanel header .plain').click(); for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame); });
 // 디자인 크기 그대로 둔 것: 종이 위의 작은 단추, 가수 고르기, 휴대폰 한 줄(46px)에 두 줄로 놓인 [속마음] 표시와 트리 이름. 넓힐 자리가 없어 이웃과 겹치지 않는 만큼만 넓혔다
 const ASIS = '#rlNote *,.chip,.rlHas,#rlTreeGo';
 const REEL_FILES = ['reel-view.js', 'reel12.js', 'look12.js', 'reel-film.js', 'reel-words.js', 'reel12.css'];
@@ -157,12 +158,21 @@ test('#3213 11판 다음 영상을 뒤에서 준비해, 넘길 때 새로 불러
   // 준비하다 알게 된 못 트는 영상
   await p.evaluate(() => { window.__yt.fail = [Reel.list[2].m.id]; window.bad = Reel.list[2].m.momentKey; }); await openReel(a, '/v51/reel?memo=1');
   const list = await p.evaluate(() => Reel.list.map((x) => x.m.id)); await p.evaluate((id) => { window.__yt.fail = [id]; }, list[2]); await press(p, 'rlDown'); await p.waitForFunction((id) => !Reel.list.some((x) => x.m.id === id), list[2], { timeout: 15000 });
-  assert.equal(await p.evaluate(() => Reel.now.m.id), list[1], '보던 순간은 그대로다'); assert.deepEqual(a.errors, []);
+  assert.equal(await p.evaluate(() => Reel.now.m.id), list[1], '보던 순간은 그대로다');
+  // 속마음의 종류를 고르던 채로도, 적던 채로도 준비된 다음 영상으로 넘어간다
+  await p.evaluate(() => { window.__yt.fail = []; localStorage.setItem('lt72.reelMemo', '1'); }); const share = 'shareM' + 'M'.repeat(20); await w.server.publish({ subjectId: 'subject-a', treeId: w.mine, shareId: share });
+  await openReel(a); await p.evaluate((key) => LT.go('/reel', { range: { kind: 'tree', key } }), share);
+  for (const busy of ['#rlMemo [data-pick^="shape:"][aria-pressed=true]', '.rnPen:not(.rnBin)']) {
+    await p.waitForFunction(() => Reel.now && Reel.list.length === 4 && Reel.list.every((x) => /0{6}1\d$/.test(x.m.momentKey)), null, { timeout: 15000 }); await toMoment(p, M1); assert.equal(await p.evaluate(() => Reel.list.indexOf(Reel.now)), 0);
+    await p.waitForFunction(() => Reel.film.set, null, { timeout: 15000 }); await p.locator(busy).click({ timeout: 5000 }); await press(p, 'rlDown'); await p.waitForFunction((k) => Reel.now?.m.momentKey === k, M2, { timeout: 4000 });
+  }
+  assert.deepEqual(a.errors, []);
 });
 
 test('#3213 11판 자판: 판을 열면 제목으로, 닫으면 연 단추로 돌아오고, 화살표로 넘기며, 재생 단추는 초점이 닿을 때 보인다', opts, async (t) => {
   const w = await reelWorld(t, chromium), { a } = w, { p } = a; await openReel(a, '/v51/reel?memo=1', M1); const active = () => p.evaluate(() => document.activeElement.id || document.activeElement.tagName);
   await p.locator('#rl_talk').focus(); await p.keyboard.press('Enter'); await p.waitForFunction(() => !document.getElementById('rlPanel').hidden); assert.equal(await active(), 'H3'); await p.keyboard.press('Escape'); assert.equal(await active(), 'rl_talk');
+  assert.deepEqual(await p.evaluate(() => { const see = () => getComputedStyle(document.getElementById('rlNote')).visibility; const out = [see()]; document.getElementById('rl_talk').click(); out.push(see()); document.querySelector('#rlPanel header .plain').click(); return [...out, see()]; }), ['visible', 'hidden', 'visible'], '속마음 종이는 판을 여닫을 때 바로 따라온다');
   await p.locator('#rlFold').focus(); await p.keyboard.press('Enter'); assert.equal(await p.locator('#rlMemo').isVisible(), true); await p.keyboard.press('Enter'); assert.equal(await p.locator('#rlMemo').isVisible(), false); assert.equal(await active(), 'rlFold');
   await p.locator('.rnPen:not(.rnBin)').focus(); await p.keyboard.press('Enter'); assert.equal(await active(), 'TEXTAREA'); await p.keyboard.press('ArrowDown'); assert.equal(await p.evaluate(() => Reel.now.m.momentKey), M1, '쓰는 동안에는 넘어가지 않는다'); await p.keyboard.press('Escape'); assert.equal(await p.locator('#rlMemo textarea').count(), 0);
   await p.locator('#rl_play').focus(); const r = await rect(p, '#rl_play'); assert.ok(r[2] >= 44 && r[3] >= 34, '재생 단추 ' + r); const on = await p.evaluate(() => Reel.film.playing()); await p.keyboard.press('Enter'); await p.waitForFunction((on) => Reel.film.playing() !== on, on);

@@ -24,7 +24,7 @@ export async function openReel(dev, path = '/v51/reel', key = null) {
 }
 export async function toMoment(p, key) {
   for (let i = 0; i < 14; i++) {
-    const d = await p.evaluate((k) => Reel.list.findIndex((x) => x.m.momentKey === k) - Reel.list.indexOf(Reel.now), key); if (!d) return;
+    const d = await p.evaluate((k) => Reel.list.findIndex((x) => x.m.momentKey === k) - (Reel.now ? Reel.list.indexOf(Reel.now) : Reel.list.length), key); if (!d) return;
     const was = await p.evaluate(() => Reel.now?.m.momentKey);
     await p.evaluate((d) => document.getElementById(d > 0 ? 'rlDown' : 'rlUp').click(), d); await p.waitForFunction((was) => Reel.now?.m.momentKey !== was, was, { timeout: 4000 }).catch(() => {}); await p.waitForTimeout(450);
   }

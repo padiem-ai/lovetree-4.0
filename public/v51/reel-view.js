@@ -148,9 +148,9 @@ export function view({names,lent}){
  // [다음]: 뒤에서 준비한 영상이 움직이기 시작하면 그때 한 번에 바꾼다. 기다리는 동안 지금 영상은 그대로 나온다. 1.5초가 지나도 안 오면 바로 넘어간다.
  let waiting=0;
  function smooth(){
-   if(waiting)return;const from=now(),was=open,t0=performance.now();locked=t0+2200;card.classList.add('going');film.ahead();
+   if(waiting)return;const from=now(),was=open,busy=side.writing,t0=performance.now();locked=t0+2200;card.classList.add('going');film.ahead();
    const go=()=>{clearInterval(waiting);waiting=0;locked=performance.now()+260;card.classList.remove('going')};
-   waiting=setInterval(()=>{if(now()!==from||page.hidden||open!==was||side.writing){go();return}      // 기다리는 사이 판을 열었으면 보던 순간에 머문다
+   waiting=setInterval(()=>{if(now()!==from||page.hidden||open!==was||side.writing&&!busy){go();return}      // 기다리는 사이 판을 열거나 적기 시작했으면 보던 순간에 머문다
      const a=film.aim,over=performance.now()-t0;if(a==='set')film.warm();if(a==='live'||!a||over>(a==='set'?900:1500)){go();if(at+1<list.length)show(at+1,1);else finish()}},25)
  }
  // 저절로 넘어간 직후 0.7초는 [다음] 눌림을 막는다: 넘어가기 전에 누른 손이 새 순간을 건너뛰지 않는다.
@@ -169,13 +169,13 @@ export function view({names,lent}){
 
  // ---------- 옆이나 아래에서 나오는 판: 영상은 가리지 않고 계속 보인다 ----------
  // 자판으로 열면 초점이 판의 제목으로 가고, 닫으면 연 단추로 돌아온다.
- function shut(){const inside=panel.contains(document.activeElement);open='';panel.hidden=true;card.classList.remove('talking');paintActs();home();if(inside&&opener?.isConnected)opener.focus({preventScroll:true})}
+ function shut(){const inside=panel.contains(document.activeElement);open='';panel.hidden=true;card.classList.remove('talking');paintActs();home();side.seat();if(inside&&opener?.isConnected)opener.focus({preventScroll:true})}
  const paintActs=()=>{for(const k of ['talk','add'])$('rl_'+k).setAttribute('aria-pressed',open===k)};
  function slide(kind,title,...nodes){
    if(open===kind){shut();return false}
    const was=document.activeElement;if(!panel.contains(was))opener=card.contains(was)?was:null;
    open=kind;const head=el('header'),h=el('h3','',title);h.tabIndex=-1;head.append(h,LT.button('plain',T('close'),shut));panel.replaceChildren(head,...nodes);panel.setAttribute('role','region');panel.ariaLabel=title;
-   card.classList.add('talking');panel.hidden=false;fit();paintActs();h.focus({preventScroll:true});home();
+   card.classList.add('talking');panel.hidden=false;fit();paintActs();side.seat();h.focus({preventScroll:true});home();
    if(!reduced())panel.animate([{transform:'translateY(100%)'},{transform:'none'}],{duration:280,easing:'cubic-bezier(.2,.8,.2,1)'});return true
  }
  // 낮은 가로 화면에서는 판이 영상 옆 칸을 다 쓴다(calm.css).

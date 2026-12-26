@@ -169,7 +169,7 @@ export function ReelSide({ card, page, film, slide, close, now, isMine, memoOf, 
   // 댓글 판 머리의 [톡처럼 흐르기]: 색이 있으면 켜진 것. 켜면 판이 닫히고 바로 옆에서 흐른다.
   const swap = () => { const b = button('rlFlowGo on9', T('r12_flow'), () => { flip(); b.setAttribute('aria-pressed', flowing()); if (flowing()) { close(); run(); } }); b.setAttribute('aria-pressed', flowing()); return b; };
   return {
-    get writing() { return writing || ui.open && !memo.hidden; }, sheet, swap, draw, reload() { if (cur) load(cur); },
+    get writing() { return writing || ui.open && !memo.hidden; }, sheet, swap, draw, seat, reload() { if (cur) load(cur); },
     // 다른 순간으로 가면 쓰던 글은 저장한다
     paint(x) { const same = cur && x && cur.m === x.m; if (!same) { leave?.(); ui.open = false; } else if (writing) return; cur = x; draw(); if (!same) load(x); },
     leave() { leave?.(); void Look.flush(); }
