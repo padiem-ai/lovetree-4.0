@@ -118,7 +118,10 @@ const NOT_TREE_TEXT = [
   // 쓰기 전용이거나 답에 번호·숫자만 있다
   '/api/shares/preview', '/api/share-flow', '/api/usage/views', '/api/community/me/sanction/appeal', '/api/community/my-news/tree-counts', '/api/v5/tree-extras/import',
   'SHARE_ITEM', 'SHARE_DISCOVERY', 'V5_CUP_PLAYS', 'V5_DISCOVERY_REACTIONS', 'V5_STORY_REPORT', 'COMMUNITY_COMMENT_ITEM', 'SCOPED_COMMENT_ITEM', 'COMMUNITY_COMMENT_RESTORE', 'SCOPED_COMMENT_RESTORE', 'STAGE_VOTE',
-  '^\\/api\\/community\\/comments\\/[A-Za-z0-9_-]{1,80}\\/block$', '^\\/api\\/community\\/people\\/[A-Za-z0-9_-]{3,20}\\/block$', '^\\/api\\/community\\/me\\/blocks\\/[^/]{1,64}$', '^\\/api\\/community\\/me\\/viewer-hides\\/(?:tree|moment|owner)\\/[^/]{1,300}$',
+  '^\\/api\\/community\\/comments\\/[A-Za-z0-9_-]{1,80}\\/block$', '^\\/api\\/community\\/people\\/[A-Za-z0-9_-]{3,20}\\/block$', '^\\/api\\/community\\/me\\/blocks\\/[^/]{1,64}$',
+  // 트리 댓글 신고는 접수 번호·상태·시각만, 개인 가림 설정과 해제는 성공 여부만 돌려준다.
+  '^\\/api\\/community\\/shares\\/[A-Za-z0-9_-]{20,64}\\/comments\\/[A-Za-z0-9_-]{1,80}\\/report$',
+  '^\\/api\\/community\\/me\\/viewer-hides\\/(?:tree|moment|owner|comment)\\/[^/]{1,300}$',
   // 담기: 아래 담기 시험이 따로 본다
   'VISIT_MOMENT_SAVE', 'VISIT_TREE_SAVE',
   // 계정 · 로그인 · 파일 · 공지 · 의견 · 약관

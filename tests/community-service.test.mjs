@@ -2149,6 +2149,80 @@ test('#3001 봇 팔로우: 공개 트리 없는 봇도 팔로우·취소하고 �
  assert.deepEqual([(await page()).body.person.followerCount,(await page()).body.person.followers],[0,[]]);
 });
 
+const hiddenTreeReplies=[
+ ['개인 가림',({service},parent,reply)=>service.setViewerHide('bob','comment',reply.id)],
+ ['관리자가 원댓글을 가림',({communityRepo},parent)=>communityRepo.deleteComment({productId:PRODUCT,commentId:parent.id,subjectId:'admin',admin:true})],
+ ['원댓글 작성자가 나를 차단',({communityRepo})=>communityRepo.blockOwner({productId:PRODUCT,blockerSubjectId:'dave',blockedSubjectId:'bob'})],
+ ['내가 원댓글 작성자를 차단',({communityRepo})=>communityRepo.blockOwner({productId:PRODUCT,blockerSubjectId:'bob',blockedSubjectId:'dave'})]
+];
+for(const [label,hide] of hiddenTreeReplies){
+ test(`#3349 보이지 않는 답글로 작성자를 차단할 수 없다: ${label}`,async()=>{
+  const d=await setup({withFollows:true});
+  const {service,handle,communityRepo,followRepo}=d;
+  const shareId='s'.repeat(24);
+  const parent=await service.comment('dave',shareId,'원댓글','원댓글');
+  const reply=await service.comment('carol',shareId,'차단 대상 답글','답글',parent.id);
+  const visible=async()=>{
+   const result=await call(handle,'GET',`/api/community/shares/${shareId}/comments`,{account:'bob'});
+   assert.equal(result.status,200);
+   return result.body.comments.some(row=>row.id===reply.id&&row.body===reply.body);
+  };
+  assert.equal(await visible(),true);
+  await hide(d,parent,reply);
+  assert.equal(await visible(),false);
+  const pair=[['bob','carol'],['carol','bob']].map(([followerSubjectId,followeeSubjectId])=>({productId:PRODUCT,followerSubjectId,followeeSubjectId}));
+  for(const edge of pair)followRepo.seed(edge);
+  const follows=()=>Promise.all(pair.map(edge=>followRepo.isFollowing(edge)));
+  assert.deepEqual(await follows(),[true,true]);
+  const blocks=communityRepo.inspect().blocks;
+  const block=id=>call(handle,'POST',`/api/community/comments/${id}/block`,{account:'bob'});
+  const missing=await block('missing-comment');
+  assert.equal(missing.status,404);
+  assert.deepEqual(missing.body,{error:{code:'comment_not_found',message:'댓글을 찾을 수 없어요.'}});
+  const denied=await block(reply.id);
+  assert.deepEqual([denied,communityRepo.inspect().blocks,await follows()],[missing,blocks,[true,true]]);
+ });
+}
+
+for(const [label,hide] of [
+ ...hiddenTreeReplies,
+ ['원댓글 개인 가림',({service},parent)=>service.setViewerHide('bob','comment',parent.id)],
+ ['원댓글 작성자 정지',({communityRepo})=>communityRepo.applySanction({productId:PRODUCT,subjectId:'dave',kind:'suspend',actorSubjectId:'admin',endsAt:'2026-12-01T00:00:00.000Z'})],
+ ['트리 주인이 나를 차단',({communityRepo})=>communityRepo.blockOwner({productId:PRODUCT,blockerSubjectId:'alice',blockedSubjectId:'bob'})],
+ ['답글 작성자도 나를 차단',({communityRepo})=>communityRepo.blockOwner({productId:PRODUCT,blockerSubjectId:'carol',blockedSubjectId:'bob'})],
+ ['공유 취소',({shareRepo,shareId})=>shareRepo.revoke({productId:PRODUCT,subjectId:'alice',shareId})],
+ ['공유 가림',({communityRepo,shareId})=>communityRepo.setShareHidden({productId:PRODUCT,shareId,actorSubjectId:'admin',hidden:true})],
+ ['트리 비공개',d=>{d.visibility='private';}]
+]){
+ test(`#3349 트리 재차단은 내가 작성자를 차단한 것 외에 답글이 보이지 않는 이유가 있으면 거절한다: ${label}`,async t=>{
+  const {communityRepo,shareRepo,workspaceRepo,followRepo}=await setup({withFollows:true});
+  const shareId='s'.repeat(24);
+  const visibilityRepo={get:async()=>({visibility:state.visibility})};
+  const service=createCommunityService({communityRepo,shareRepo,workspaceRepo,followRepo,visibilityRepo,productId:PRODUCT,now:()=>Date.parse(CLOCK)});
+  const state={service,communityRepo,shareRepo,shareId,visibility:'public'};
+  const handle=createCommunityHandler({service,productId:PRODUCT,authenticate:async request=>principal(request.headers.account)});
+  const parent=await service.comment('dave',shareId,'원댓글','원댓글');
+  const reply=await service.comment('carol',shareId,'다른 답글','답글',parent.id);
+  const other=await service.comment('carol',shareId,'먼저 차단할 댓글','댓글');
+  const block=id=>call(handle,'POST',`/api/community/comments/${id}/block`,{account:'bob'});
+  const first=await block(other.id);
+  assert.equal(first.status,200);
+  assert.deepEqual(first.body,{blocked:true});
+  assert.deepEqual(await block(reply.id),first);
+  const missing=await block('missing-comment');
+  assert.equal(missing.status,404);
+  assert.deepEqual(missing.body,{error:{code:'comment_not_found',message:'댓글을 찾을 수 없어요.'}});
+  const report=await call(handle,'POST',`/api/community/shares/${shareId}/comments/${reply.id}/report`,{account:'bob',key:'report-3349',body:{reason:'신고'}});
+  assert.deepEqual(report,missing,'직접 차단한 작성자의 답글은 신고할 수 없다');
+  await hide(state,parent,reply);
+  const before=communityRepo.inspect();
+  const write=t.mock.method(communityRepo,'blockOwner');
+  assert.deepEqual(await block(reply.id),missing);
+  assert.equal(write.mock.callCount(),0);
+  assert.deepEqual(communityRepo.inspect(),before);
+ });
+}
+
 test('공개 트리가 없는 글쓴이와 별명만 있는 사람을 차단하고 같은 목록에서 푼다',async()=>{
  const handles={alice:'alice_fan',bob:'quiet_bob',carol:'only_carol',admin:'admin_fan',bot:'bot_fan',rival:'rival_fan'};
  const handleRepo={
@@ -2203,6 +2277,7 @@ test('공개 트리가 없는 글쓴이와 별명만 있는 사람을 차단하�
  assert.equal(blockedBob.status,200);
  assert.deepEqual(blockedBob.body,{blocked:true});
  assert.equal(JSON.stringify(blockedBob.body).includes('bob'),false);
+ assert.deepEqual(await blockComment('alice',bob.body.comment.id),blockedBob,'같은 트리 댓글로 다시 차단해도 응답은 같다');
  assert.deepEqual((await blockComment('alice','moment-bob-comment')).body,{blocked:true},'이미 막은 글쓴이는 다시 눌러도 같다');
  const blockedStaff=await blockComment('alice',staff.body.comment.id);
  assert.equal(blockedStaff.status,200,'운영자 글쓴이도 지금 차단과 같이 막힌다');
@@ -2230,6 +2305,7 @@ test('공개 트리가 없는 글쓴이와 별명만 있는 사람을 차단하�
  assert.equal(await followRepo.isFollowing({productId:PRODUCT,followerSubjectId:'alice',followeeSubjectId:'carol'}),false);
  assert.equal(await followRepo.isFollowing({productId:PRODUCT,followerSubjectId:'carol',followeeSubjectId:'alice'}),false);
  assert.equal(await followRepo.isFollowing({productId:PRODUCT,followerSubjectId:'alice',followeeSubjectId:'bob'}),false,'댓글 차단도 팔로우를 지운다');
+ assert.equal(await followRepo.isFollowing({productId:PRODUCT,followerSubjectId:'bob',followeeSubjectId:'alice'}),false,'상대의 팔로우도 지운다');
  const listed=await call(handle,'GET','/api/community/me/blocks',{account:'alice'});
  assert.deepEqual(listed.body.items.filter(item=>item.handle).map(item=>item.handle).sort(),['admin_fan','only_carol','quiet_bob']);
  const daveRow=listed.body.items.find(item=>item.unnamed===true);

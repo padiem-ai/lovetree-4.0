@@ -1907,9 +1907,9 @@ async function http(path,{method='GET',body,retry=true,headers={},silent=false,k
  // 트리를 삭제하면 함께 바뀌는 것: 살아 있는 공유 링크 수 · 재생목록 수 · 따로 남는 이야기책 수(못 읽은 것은 null).
  async function treeTies(treeId){
   const t=await record(treeId);
-  const [open,books]=await Promise.all([treeAccess(treeId).catch(()=>null),http('/api/v5/story-books').catch(()=>null)]);
+  const [open,books]=await Promise.all([treeAccess(treeId).catch(()=>null),http('/api/v5/story-books?treeId='+encodeURIComponent(treeId)).catch(()=>null)]);
   return {moments:t.moments.length,paths:(t.paths||[]).length,
-   shares:open?.activeShares.length??null,books:books?(books.books||[]).filter(b=>b.treeId===treeId).length:null}
+   shares:open?.activeShares.length??null,books:books?(books.books||[]).filter(b=>!b.treeId||b.treeId===treeId).length:null}
  }
  // 서버에 있는 5 전용 값에 아직 못 보낸 칸을 얹은 것. 서버를 읽지 못하면 오류를 올린다(기기 값으로 얼버무리지 않는다).
  async function extrasNow(treeId){
