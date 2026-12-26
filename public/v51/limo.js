@@ -60,8 +60,8 @@ const inList = () => ['/trees', '/moments', '/lovees', '/rank'].includes(LT.here
 const tight = () => inList() || innerWidth <= 760 && LT.here().split('?')[0] === '/space';
 // 다른 화면의 큰 카드는 귀퉁이만 덮을 수 있다. 가운데와 네 변의 한가운데는 늘 눌린다. 작은 단추 · 글 쓰는 칸 · 재생기는 조금도 덮지 않는다.
 // h: 아래에서 쉴 때의 높이. 그때는 바닥에 붙어 있으므로 제 칸 아래는 보지 않는다.
-function free(x, y, s, players, h = 0) {
-  const me = { ...rectAt(x, y, s), bottom: y + (h || s) }, strict = tight();
+function free(x, y, s, players, h = 0, strict = tight()) {
+  const me = { ...rectAt(x, y, s), bottom: y + (h || s) };
   if (players.some((r) => cross(me, r, 6))) return false;
   const seen = new Set(), n = Math.ceil((s + 10) / 11);      // 작은 단추의 넓힌 누름 칸에도 걸치지 않게 사방 5px 을 더 본다
   for (let i = 0; i <= n; i++) for (let j = 0; j <= n; j++) {
@@ -108,7 +108,28 @@ function seat() {
   const p = readJson('limoSpot', null), ok = !!p && typeof p === 'object'; ball.classList.toggle('left', ok && !!p.left);
   if (ok) { const b = ball.offsetHeight || 70, low = innerWidth < 761 ? 74 : 16; ball.style.cssText = 'top:' + Math.max(70, Math.min(innerHeight - b - low, (Number(p.y) || 0) * innerHeight)) + 'px;bottom:auto;' + (p.left ? 'left:12px;right:auto' : 'right:12px;left:auto'); }
   else liftBook();
-  return !over();
+  return innerWidth > 760 ? !over() : clearSeat();
+}
+// 휴대폰: 보이는 단추 · 입력 칸 · 링크 · 재생기를 조금도 덮지 않는 자리에 앉는다. 앉던 자리가 비어 있으면 그대로 두고,
+// 아니면 같은 쪽에서 가장 가까운 빈자리, 반대쪽, 작은 크기 차례로 찾는다. 그래도 없으면 나오지 않는다.
+const SMALL = 44;
+let spot = null;      // 지금 앉은 자리 {here, x, y, s}
+const viewBottom = () => { const v = window.visualViewport; return v ? Math.min(innerHeight, v.offsetTop + v.height) : innerHeight; };
+// 통통 뛰는 높이까지 비어 있어야 한다.
+const vacant = (x, y, s, players) => y + s <= viewBottom() - 6 && free(x - 4, y - 9, s + 8, players, 0, true);
+function clearSeat() {
+  const s = ball.offsetWidth, wish = { x: ball.offsetLeft, y: ball.offsetTop }, here = LT.here().split('?')[0] + (root.hasAttribute('data-pb-open') ? ' book' : ''), players = films(), left = ball.classList.contains('left');
+  if (!s) return false;
+  const other = left ? root.clientWidth - s - 10 : 10, low = Math.min(wish.y, viewBottom() - s - 8), top = Math.max(64, innerHeight * 0.3), rows = [];
+  for (let y = low; y >= top; y -= 12) rows.push(y);
+  const tries = [...(spot?.here === here ? [[spot.x, spot.y, spot.s]] : []), [wish.x, wish.y, s]];
+  for (const size of [s, SMALL]) for (const x of [left ? wish.x : wish.x + s - size, left ? root.clientWidth - size - 10 : other]) for (const y of rows) tries.push([x, y + s - size, size]);
+  host.classList.add('probe'); let go = null;
+  try { go = tries.find((t) => vacant(...t, players)); } finally { host.classList.remove('probe'); }
+  if (!go) { spot = null; return false; }
+  const [x, y, size] = go; spot = { here, x, y, s: size };
+  if (x !== wish.x || y !== wish.y || size !== s) ball.style.cssText = 'left:' + x + 'px;top:' + y + 'px;right:auto;bottom:auto;width:' + size + 'px;height:' + size + 'px';
+  return true;
 }
 function seatRest() {
   const s = 56, h = 44, menu = document.getElementById('menu'), foot = menu.parentNode === document.body && shown(menu) ? menu.getBoundingClientRect().height : 0, y = innerHeight - foot - h, wide = root.clientWidth, players = films();
@@ -134,8 +155,10 @@ function settle() {
 let peek = 0, more1 = false;
 function clear() {
   if (!resting()) {
-    liftBook();
-    if (busy() || over()) ball.hidden = true;
+    if (innerWidth > 760) { liftBook(); if (busy() || over()) ball.hidden = true; return; }
+    // 휴대폰: 화면을 미는 동안에는 자리를 옮기지 않는다. 단추 위에 얹히면 숨었다가 멈춘 뒤 빈자리에 앉는다.
+    const { offsetLeft: x, offsetTop: y, offsetWidth: s } = ball; host.classList.add('probe');
+    try { if (busy() || !vacant(x, y, s, films())) ball.hidden = true; } finally { host.classList.remove('probe'); }
     return;
   }
   const r = ball.getBoundingClientRect(); host.classList.add('probe');
@@ -153,6 +176,12 @@ document.addEventListener('scroll', () => {
   clearTimeout(timer); timer = setTimeout(settle, 160);
 }, { capture: true, passive: true });
 
+// 휴대폰: 트리의 친구는 저 혼자 걸어 다닌다. 구석의 친구 자리로 걸어오면 비켜 앉는다.
+setInterval(() => {
+  if (innerWidth > 760 || document.hidden || ball.hidden || drag || resting()) return;
+  const pal = $('treeShape')?.querySelector('.palMe'); if (shown(pal) && cross(ball.getBoundingClientRect(), pal.getBoundingClientRect(), 4)) soon(0);
+}, 400);
+
 // 끌어서 옮긴다. 놓으면 가까운 쪽 가장자리에 붙고, 그 자리를 기억한다. 재생기 위로는 지나가지도 놓이지도 않는다.
 let moved = false;
 ball.addEventListener('pointerdown', (e) => { moved = false; if (e.button) return; const q = ball.getBoundingClientRect(); drag = { x: e.clientX - q.left, y: e.clientY - q.top, sx: e.clientX, sy: e.clientY, s: q.width, on: false }; ball.setPointerCapture(e.pointerId); });
@@ -165,7 +194,7 @@ ball.addEventListener('pointermove', (e) => {
 const atFoot = (y, s) => { const menu = $('menu'); return y > innerHeight - (menu.parentNode === document.body && shown(menu) ? menu.getBoundingClientRect().height : 0) - s * 0.95; };      // 안내 친구를 맨 아래에 놓았는가(guide.js)
 const drop = () => {
   const d = drag; drag = null; ball.classList.remove('drag'); if (!d?.on) return;
-  const q = ball.getBoundingClientRect(), was = read('limoSpot'); store('limoRest', '0'); store('limoSpot', JSON.stringify({ left: q.left + q.width / 2 < innerWidth / 2, y: q.top / innerHeight })); dress();
+  const q = ball.getBoundingClientRect(), was = read('limoSpot'); store('limoRest', '0'); spot = null; store('limoSpot', JSON.stringify({ left: q.left + q.width / 2 < innerWidth / 2, y: q.top / innerHeight })); dress();
   if (!seat()) { if (was) store('limoSpot', was); else store('limoSpot', 'null'); }      // 붙을 자리가 재생기와 겹치면 전에 앉던 자리로 돌아간다
   settle();
 };

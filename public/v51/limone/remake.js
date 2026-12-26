@@ -9,7 +9,7 @@ import {bring as pick,dressed} from './make51.js';
 import {Walk} from '/v51/tips.js';
 const CUP=[4,8,16],MAX={laugh:8,cup:16,past:8,stop:1,first:1,yeo:6,v:10,binge:10},MIN={laugh:3,cup:4,past:2,stop:1,first:1,yeo:2,v:1,binge:2},DRAFT='lt72.remake',LONG=60;
 const clock=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0'),tenth=t=>Math.round(t*10)/10;
-let st=null,tool=null;
+let st=null,tool=null;addEventListener('lt:left',()=>{st=null});
 // 편의 장면 → 고칠 수 있는 순간. 퀴즈는 문제 하나에 정답과 다른 보기 하나
 const copy=(m,g)=>({id:m.id,start:tenth(m.start),hit:tenth(m.hit??m.start),end:tenth(m.end),note:String(m.note||'').slice(0,44),shape:m.shape||'하트',videoTitle:m.videoTitle||'',still:m.still||0,...(m.fresh?{fresh:true}:{}),
  ...(g==='past'&&m.year?{year:m.year}:{}),...(g==='v'?{quiz:m.quiz||(m.q?{q:m.q[0]||'',right:m.opts?.[0]?.[m.answer]||'',wrong:m.opts?.[0]?.[m.answer?0:1]||''}:{q:'',right:'',wrong:''})}:{})});

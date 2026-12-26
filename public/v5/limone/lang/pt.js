@@ -1247,5 +1247,9 @@ globalThis.LANG={
  "ak_nameDone":"Nome alterado",
  "ak_nameBack":"Nome restaurado",
  "ak_nameFail":"Não foi possível mudar o nome. Tente de novo.",
- "ak_fail":"Não foi possível receber uma resposta."
+ "ak_fail":"Não foi possível receber uma resposta.",
+ "loginCancelled":"Você cancelou a entrada.",
+ "loginFailed":"Não foi possível entrar. Entre de novo.",
+ "out_unsaved":"Momentos ainda não salvos: {n}. Se você sair, eles serão excluídos deste aparelho.",
+ "out_stay":"Ficar"
 };
