@@ -467,7 +467,7 @@ const TreePage=(()=>{
    say.readOnly=!Store.nick;
    $('seeAdd').hidden=!!tree.mix;$('seeAdd').textContent=canAdd()?T('saveMore2'):T('plantInMySpace');
    if(wide()&&!canAdd())$('seeAdd').hidden=true;TreeWide.frame(tree);
-   $('seeShape').hidden=!!tree.mix;$('seeMenu').hidden=!(own||slim.matches||wide());if(!$('momentMenu').hidden)$('momentMenu').hidden=true
+   $('seeShape').hidden=!!tree.mix;$('seeMenu').hidden=!!Store.nick&&!own&&!slim.matches&&!wide();if(!$('momentMenu').hidden)$('momentMenu').hidden=true
    if(typeof Storybook==='object')Storybook.entry(tree);
     if(typeof Care51==='object')Care51.entry(tree);
    globalThis.Result51?.frame(tree);      // 놀이의 끝 화면(limone/result51.js)
@@ -576,7 +576,7 @@ const TreePage=(()=>{
  function momentMenu(){
    const box=$('momentMenu'),own=ownTree(),more=(slim.matches||wide())&&!!tree;
    if(!box.hidden){box.hidden=true;box.dataset.mode='';chooserRun++;return}
-   if(!own&&!more)return;
+   if(!tree||(!own&&!more&&Store.nick))return;
    chooserRun++;box.dataset.mode='moment';
    box.replaceChildren();
    if(own){
@@ -601,8 +601,15 @@ const TreePage=(()=>{
      }
      box.append(Volume.bar('menuItem',hear));
      const flag=$('safeMoment');if(wide()&&flag&&!flag.hidden)box.append(LT.button('menuItem',T('sfReport_moment'),()=>{box.hidden=true;box.dataset.mode='';flag.click()}));
-     // 러브트리 4.1 로 가는 줄은 내 메뉴의 설정에 있다. 손님은 설정을 열 수 없어 여기에 둔다(같은 트리와 순간으로 이어진다).
-     if(wide()&&!Store.nick){const b=LT.button('menuItem',T('to41go'),()=>{box.hidden=true;box.dataset.mode='';$('treeTop').querySelector('a[data-to41]').click()},T('to41goLabel'));b.dataset.go41='';box.append(b)}
+   }
+   // 설정을 열 수 없는 손님은 낮은 가로 화면에서도 같은 트리와 순간으로 간다.
+   if(!Store.nick){
+     const link=LT.el('a','menuItem',T('to41go'));
+     link.href=LT.to41();
+     link.ariaLabel=T('to41goLabel');
+     link.dataset.to41='';
+     link.dataset.go41='';
+     box.append(link)
    }
    // 전체 화면에서는 그 안의 것만 보인다 — 메뉴도 함께 들어가야 단추가 살아 있다.
    (fs?$('see'):$('myhome')).append(box);
@@ -1285,7 +1292,7 @@ function commentHeadFor(r){
    if(e.composedPath().some(x=>x instanceof Element&&x.matches('input,textarea,select,[contenteditable=true],[role=slider],[role=radiogroup],[role=tablist],.odMenu,#shapeMenu,#momentMenu,#atMenu,#film,#treeShape')))return;      // 모양 안에서는 그 모양의 글쇠가 넘긴다
    e.preventDefault();turnBy(d)
  });
- slim.addEventListener('change',()=>{if(!tree)return;$('seeMenu').hidden=!(ownTree()||slim.matches||wide());$('momentMenu').hidden=true});
+ slim.addEventListener('change',()=>{if(!tree)return;$('seeMenu').hidden=!!Store.nick&&!ownTree()&&!slim.matches&&!wide();$('momentMenu').hidden=true});
 
  const ask=()=>{wants=true;LT.login()};
  say.onclick=()=>{if(!Store.nick)ask()};
