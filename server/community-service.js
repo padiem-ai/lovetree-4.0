@@ -1928,7 +1928,13 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    if(typeof communityRepo.moderateMomentReport==='function'){
     const current=await communityRepo.getReport?.({productId,reportId});
     if(current&&current.momentId&&!current.commentId){
-     if(visibility==='visible')await this.hideMomentDirect(principal,current.shareId,current.momentId,{hidden:false,reason:note||null});
+     if(visibility==='visible'){
+      try{await this.hideMomentDirect(principal,current.shareId,current.momentId,{hidden:false,reason:note||null})}
+      catch(error){
+       // 처리하는 사이 주인이 순간을 없앴으면 되돌릴 대상이 없다. 신고 처리는 그대로 기록한다.
+       if(!(error instanceof ApiError&&error.status===404&&error.code==='moment_not_found'))throw error;
+      }
+     }
      const momentRow=await communityRepo.moderateMomentReport({productId,reportId,status,visibility,actorSubjectId:principal.subjectId,reason:note||null});
      if(!momentRow)throw new ApiError(404,'report_not_found','신고를 찾을 수 없어요.');
      await refreshStageIndex(stageIndex,{productId,shareId:current.shareId},shareRepo);
