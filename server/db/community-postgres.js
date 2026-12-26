@@ -420,7 +420,7 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
    );
    return !!(rows[0]?.blocked);
   },
-  async listComments({productId,shareId,limit=50,before=null,beforeId=null,hideAi=false,viewerSubjectId=null,deletedAfter=null}){
+  async listComments({productId,shareId,limit=50,before=null,beforeId=null,hideAi=false,viewerSubjectId=null,deletedAfter=null,focus=null}){
    // 트리 단위 댓글만 — 순간 댓글(대상 칸 'moment')은 moment-community-postgres.js listMomentComments 가 맡는다.
    // #1846 2단계: 일반 댓글(부모 없음)은 지금처럼 최신순으로 고르되, 지워진 부모라도 답글이 남아 있으면
    // 자리 표시로 함께 준다. 답글은 고른 부모들의 것만 오래된 순으로 붙이고, 부모 없는 답글은 내보내지 않는다.
@@ -431,6 +431,7 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
    const {rows:parents}=await pool.query(
     `SELECT c.*, (__ar.role = 'ai_customer') AS ai_tester FROM lovetree_community_comments c ${aiJoin}
       WHERE c.product_id=$1 AND c.share_id=$2 AND c.target_kind='tree' AND c.parent_id IS NULL
+        AND ($8::text IS NULL OR c.comment_id=$8)
         AND (c.status='visible' OR ${deletedCommentVisibleSql('c','$6','$7')} OR (c.status='deleted' AND EXISTS(
           SELECT 1 FROM lovetree_community_comments r
            WHERE r.product_id=c.product_id AND r.parent_id=c.comment_id AND (r.status='visible' OR ${deletedCommentVisibleSql('r','$6','$7')})
@@ -440,7 +441,7 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
         AND NOT ${suspendedOwnerSql('c.product_id', 'c.subject_id')} AND NOT ${pendingDeletionOwnerSql('c.product_id', 'c.subject_id')}${aiOk}
         AND ($4::timestamptz IS NULL OR (c.created_at, c.comment_id) < ($4::timestamptz, $5::text))
       ORDER BY c.created_at DESC, c.comment_id DESC LIMIT $3`,
-    [productId,shareId,limit,before,beforeId,viewerSubjectId,deletedAfter]
+    [productId,shareId,limit,before,beforeId,viewerSubjectId,deletedAfter,focus?.parentId||focus?.id||null]
    );
    const ids=parents.map(row=>row.comment_id);
    if(!ids.length)return [];
@@ -449,11 +450,12 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
     `SELECT r.*, (__ar.role = 'ai_customer') AS ai_tester FROM lovetree_community_comments r ${aiJoinR}
       WHERE r.product_id=$1 AND r.share_id=$2 AND r.target_kind='tree'
         AND r.parent_id=ANY($3::text[]) AND (r.status='visible' OR ${deletedCommentVisibleSql('r','$4','$5')})
+        AND ($6::text IS NULL OR r.comment_id=$6)
         AND NOT ${blockedPairSql('$1','$4::text','r.subject_id')}
         AND NOT EXISTS (SELECT 1 FROM lovetree_viewer_hides h WHERE h.product_id=r.product_id AND h.subject_id=$4::text AND h.kind='comment' AND h.item_id=r.comment_id)
         AND NOT ${suspendedOwnerSql('r.product_id', 'r.subject_id')} AND NOT ${pendingDeletionOwnerSql('r.product_id', 'r.subject_id')}${aiOk}
       ORDER BY r.created_at ASC`,
-    [productId,shareId,ids,viewerSubjectId,deletedAfter]
+    [productId,shareId,ids,viewerSubjectId,deletedAfter,focus?.id||null]
    );
    return [...parents,...replies].map(row=>({...commentRow(row),...(row.ai_tester?{aiTester:true}:{})}));
   },
@@ -664,6 +666,52 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
     throw error;
    }
   },
+  // 트리·순간 댓글 신고는 같은 경로다. 복원은 restoreHiddenComment가 맡는다.
+  async moderateMomentCommentReport({productId,reportId,status,visibility,actorSubjectId,reason=null}){
+   const client=await pool.connect();
+   try{
+    await client.query('BEGIN');
+    await lockReportTarget(client,productId,reportId,'comment');
+    // 탈퇴 처리와 같은 잠금 순서: 댓글 → 순위 → 신고 행. 실제로 숨긴 트리 댓글만 순위에 반영한다.
+    const changed=visibility==='hidden'?await client.query(
+     `UPDATE lovetree_community_comments c SET status='hidden',updated_at=now()
+       FROM lovetree_community_reports r
+       WHERE r.product_id=$1 AND r.report_id=$2 AND c.product_id=r.product_id
+         AND c.comment_id=r.comment_id AND c.status='visible'
+       RETURNING c.comment_id,c.share_id,c.target_kind`,
+     [productId,reportId]
+    ):null;
+    const comment=changed?.rows[0];
+    const order=comment?.target_kind==='tree'?await projection?.orderFor(client,productId):null;
+    const {rows}=await client.query(
+     `UPDATE lovetree_community_reports SET status=$3,resolved_at=now(),resolved_by=$4
+       WHERE product_id=$1 AND report_id=$2 AND comment_id IS NOT NULL RETURNING *`,
+     [productId,reportId,status,actorSubjectId]
+    );
+    const report=rows[0];
+    if(!report||(comment&&comment.comment_id!==report.comment_id)){await client.query('ROLLBACK');return null;}
+    await client.query(
+     `INSERT INTO lovetree_community_moderation_audit(product_id,report_id,target_type,target_id,action,actor_subject_id,reason)
+      VALUES($1,$2,'report',$2,$3,$4,$5)`,
+     [productId,reportId,status,actorSubjectId,reason]
+    );
+    let hidden=changed?.rowCount>0;
+    if(hidden){
+     await client.query(
+      `INSERT INTO lovetree_community_moderation_audit(product_id,target_type,target_id,action,actor_subject_id,reason)
+       VALUES($1,'comment',$2,'hide_comment',$3,$4)`,
+      [productId,report.comment_id,actorSubjectId,reason]
+     );
+     await order?.refreshActivity([comment.share_id]);
+    }else{
+     const state=await client.query(`SELECT status FROM lovetree_community_comments WHERE product_id=$1 AND comment_id=$2`,[productId,report.comment_id]);
+     hidden=state.rows[0]?.status==='hidden';
+    }
+    await client.query('COMMIT');
+    if(order)projection.invalidateCounts();
+    return {id:report.report_id,status:report.status,hidden,resolvedAt:iso(report.resolved_at)};
+   }catch(error){await client.query('ROLLBACK').catch(()=>{});throw error;}finally{client.release();}
+  },
   // #2351 2단계: 순간 신고 처리 — 숨기면 그 순간만, 보이기는 순간 댓글 복원과 같이 두지 않고 숨기기만 한다.
   // (보이기로 되돌리는 길은 1단계 직접 API(PATCH .../visibility)가 맡는다.)
   async moderateMomentReport({productId,reportId,status,visibility,actorSubjectId,reason}){
@@ -758,6 +806,17 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
     projection?.invalidateCounts();
     return reportRow({...rows[0],is_hidden:hidden});
    }catch(error){await client.query('ROLLBACK').catch(()=>{});throw error;}finally{client.release();}
+  },
+  // 한 권의 원본을 같은 시점에 확인한다. 가림 표 오류를 빈 목록으로 바꾸지 않는다.
+  async storyHiddenSources({productId,subjectId,treeIds}){
+   const {rows}=await pool.query(
+    `SELECT t.tree_id, NULL::text AS moment_id FROM unnest($3::text[]) AS t(tree_id)
+      WHERE ${hiddenTreeSql('$1::text','$2::text','t.tree_id')}
+     UNION ALL
+     SELECT tree_id,moment_id FROM lovetree_community_hidden_moments
+      WHERE product_id=$1 AND subject_id=$2 AND tree_id=ANY($3::text[])`,
+    [productId,subjectId,treeIds]);
+   return rows.map(row=>({treeId:row.tree_id,momentId:row.moment_id}));
   },
   // #2351 1단계: 순간 숨김 판정 읽기 — 트리 목록 한 번 조회. 표가 없는 배포 구간(42P01)에서는 빈 목록.
   async listHiddenMoments({productId,trees=[]}){

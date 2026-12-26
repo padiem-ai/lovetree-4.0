@@ -88,6 +88,7 @@ function noticeMethods(path) {
   return new Set(['PATCH']);
 }
 function communityMethods(path) {
+  if(/^\/api\/community\/shares\/[A-Za-z0-9_-]{20,64}\/comments\/[A-Za-z0-9_-]{1,80}\/report$/.test(path))return new Set(['POST']);
   if(/^\/api\/community\/follows\/[A-Za-z0-9_-]{3,20}$/.test(path))return new Set(['GET','PUT','DELETE']);
   // #1918 10번·40번: 숨긴 공개자 목록과 풀기, 회원의 그만 보기 목록(읽기·쓰기·지우기).
   if(path==='/api/community/me/blocks')return new Set(['GET']);
@@ -98,7 +99,7 @@ function communityMethods(path) {
   if(path==='/api/community/me/viewer-hides')return new Set(['GET','DELETE']);
   // #2246: AI 회원 반응 받기 설정(본인 것만 읽고 쓴다).
   if(path==='/api/community/me/ai-reactions')return new Set(['GET','PUT','POST']);
-  if(/^\/api\/community\/me\/viewer-hides\/(?:tree|moment|owner)\/[^/]{1,300}$/.test(path))return new Set(['PUT','DELETE']);
+  if(/^\/api\/community\/me\/viewer-hides\/(?:tree|moment|owner|comment)\/[^/]{1,300}$/.test(path))return new Set(['PUT','DELETE']);
   if(MOMENT_STATS_LIST.test(path)||MOMENT_STAGE.test(path)||MOMENT_SAME.test(path)||STAGE_DETAIL.test(path))return new Set(['GET']);
   const moment=path.match(MOMENT_COMMUNITY);
   if(moment){const tail=moment[1]||'';if(tail==='')return new Set(['GET']);if(tail==='/reaction')return new Set(['PUT','DELETE']);if(tail==='/comments')return new Set(['GET','POST']);return new Set(['POST']);}

@@ -805,7 +805,7 @@ test('#3213 62-5 트리에서 그림을 놓으면 기본 트리로, 더 담기 �
   assert.ok(await p.locator('#person').isVisible());
   assert.equal((await serverState(server)).trees.length, 1);
   await save();
-  await p.goto(tree);
+  await p.goto(tree, { waitUntil: 'networkidle' });
   await p.locator('#seeAdd').click();
   await drag('drop', { 'text/plain': ITEM_C.url, 'text/uri-list': ITEM_C.thumbnailUrl });
   assert.equal(await address.inputValue(), ITEM_C.url);
