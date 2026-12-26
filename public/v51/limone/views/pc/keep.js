@@ -16,6 +16,40 @@ export function tied(){
   on(target,type,fn,opt){target.addEventListener(type,fn,opt);offs.push(()=>target.removeEventListener(type,fn,opt))},
   query(query,fn){const m=matchMedia(query);m.addEventListener('change',fn);offs.push(()=>m.removeEventListener('change',fn))},
   every(ms,fn){const id=setInterval(fn,ms);offs.push(()=>clearInterval(id));return id},
+  // 대문은 같은 칸을 남겨 둔 채 숨겼다가 다시 보인다. 화면에 들어온 동안만 따로 묶어 둔다.
+  visible(el,start){
+   let active=null;
+   const stop=()=>{
+    active?.drop();
+    active=null
+   };
+   const sync=()=>{
+    if(document.hidden||!el.isConnected)return stop();
+    if(!active){
+     active=tied();
+     start(active)
+    }
+   };
+   const leave=()=>{
+    document.removeEventListener('visibilitychange',sync);
+    stop()
+   };
+   const eye=new IntersectionObserver(entries=>{
+    if(!el.isConnected||!entries.at(-1).isIntersecting){
+     leave();
+     if(!el.isConnected)eye.disconnect();
+     return
+    }
+    document.addEventListener('visibilitychange',sync);
+    sync()
+   });
+   eye.observe(el);
+   offs.push(()=>{
+    eye.disconnect();
+    eye.takeRecords();
+    leave()
+   })
+  },
   drop(){for(const off of offs.splice(0))off()}
  };
 }
