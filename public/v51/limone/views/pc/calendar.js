@@ -52,6 +52,7 @@ export function draw(host,tree,o){
   if(here){if(play.seat.hidden){play.seat.hidden=false;play.follow()}}else if(on||TreePage.now?.out)play.seat.hidden=true;else play.off()
  });if(play.key)host.lit();
  if(o.mode==='full'){const b=host.querySelector('.top .node');b.onclick=()=>{if(!items[selected].out)play.sit(key);o.onPick(selected)}}
+ const inPlace=i=>{if(o.mode==='full'&&!play.key&&!items[i]?.out)play.sit(items[i].momentKey);return i};
  const top=host.querySelector('.top'),mesh=host.querySelector('.mesh'),threads=host.querySelector('.threads'),quick=matchMedia('(prefers-reduced-motion:reduce)').matches;let moved=false,busy=false,p=0;
  const note=()=>items[selected].memo;
  const keep=list=>{tree.torn=list;if(can)onLook({torn:list})};
@@ -176,7 +177,7 @@ export function draw(host,tree,o){
  if(cm){
   host.classList.toggle('monthly',host.calView==='month');cm.querySelector('.calSwap').onclick=()=>{host.calView=host.calView==='month'?'':'month';draw(host,tree,o)};
   size();cm.onpointerdown=e=>e.stopPropagation();papers2();
-  cm.querySelectorAll('[data-day]').forEach(b=>b.onclick=()=>{const list=b.dataset.day.split(',').map(Number),k=list.indexOf(selected),to=list[(k+1)%list.length];if(to===selected&&host.calDay){host.calDay='';draw(host,tree,o);return}host.calAt=null;host.calDay='';move(to)});
+  cm.querySelectorAll('[data-day]').forEach(b=>b.onclick=()=>{const list=b.dataset.day.split(',').map(Number),k=list.indexOf(selected),to=list[(k+1)%list.length];if(to===selected&&host.calDay){host.calDay='';draw(host,tree,o);return}host.calAt=null;host.calDay='';move(inPlace(to))});
   cm.querySelectorAll('.cd:not([data-day]):not([tabindex])').forEach(b=>b.onclick=()=>{host.calAt=host.calBase;host.calDay=b.dataset.date;draw(host,tree,o)});
   const shift=d=>{const b=new Date(host.calBase||Date.now());host.calAt=new Date(b.getFullYear(),b.getMonth()+d,1).getTime();draw(host,tree,o)};
   cm.querySelector('.cmPrev').onclick=()=>shift(-1);cm.querySelector('.cmNext').onclick=()=>shift(1);
@@ -221,5 +222,5 @@ export function draw(host,tree,o){
  }
  const pile=host.querySelector('.torn-pile');
  const again=host.querySelector('.untear');if(again)again.onclick=()=>pile.onclick();
- pile.onclick=()=>{const list=[...(tree.torn||[])];if(!list.length)return;const i=items.findIndex(m=>m.momentKey===list.at(-1));list.pop();keep(list);move(i<0?selected:i)}
+ pile.onclick=()=>{const list=[...(tree.torn||[])];if(!list.length)return;const i=items.findIndex(m=>m.momentKey===list.at(-1));list.pop();keep(list);move(inPlace(i<0?selected:i))}
 })}
