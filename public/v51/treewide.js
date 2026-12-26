@@ -201,7 +201,7 @@ const TreeWide=(()=>{
    if(to===null)return;
    e.preventDefault();e.stopPropagation();
    const at=clamp(to,min,max);if(Math.abs(at-curV)<.05)return;
-   trim(cur,{[side]:Math.round(at*10)/10});
+   trim(cur,{[side]:Math.round(at*10)/10},true);
   };
   g.onpointerdown=e=>{
    if(e.button)return;e.stopPropagation();e.preventDefault();const r=track.getBoundingClientRect(),id=e.pointerId;let v=first;g.classList.add('on');try{g.setPointerCapture(id)}catch{}

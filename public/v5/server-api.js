@@ -69,16 +69,18 @@ const ServerApi=(()=>{
   return spot()===from?send():res;
  }
  let playsHeld=null;   // #3135: 막 받은 내 놀이 기록 한 벌. 무엇이든 쓰면 버린다.
-async function http(path,{method='GET',body,retry=true,headers={},silent=false}={}){
+async function http(path,{method='GET',body,retry=true,headers={},silent=false,keepalive=false}={}){
   // #3182: 5.1 은 처음 담거나 쓰기 전에 약관 동의를 한 번 묻는다(/v51/agree.js). 5 에는 Agree 가 없어 그대로 지나간다.
   if(globalThis.Agree&&!await globalThis.Agree.gate(path,{method,body,silent}))throw Object.assign(fail(503),{code:'agreement_needed'});
   const init={method,credentials:'same-origin',headers:{accept:'application/json',...headers}};
   if(body!==undefined){init.headers['content-type']='application/json';init.body=JSON.stringify(body)}
+  // 이탈 직전의 구간 저장도 이어 보낸다. 큰 트리는 전송 한도 때문에 일반 저장을 유지한다.
+  if(keepalive&&new Blob([init.body]).size<=65536)init.keepalive=true;
   let res;
   if(method!=='GET')playsHeld=null;
   try{res=method==='GET'?await patient(()=>fetch(path,init)):await fetch(path,init)}catch{throw fail(503)}finally{if(method!=='GET')playsHeld=null}
   // 4.1 과 같이: 접속 열쇠가 끝났으면 한 번만 새로 받아 다시 묻는다.
-  if(res.status===401&&retry&&path.startsWith('/api/')&&await refresh())return http(path,{method,body,retry:false,headers,silent});
+  if(res.status===401&&retry&&path.startsWith('/api/')&&await refresh())return http(path,{method,body,retry:false,headers,silent,keepalive});
   const type=res.headers.get('content-type')||'';
   const data=type.includes('application/json')?await res.json().catch(()=>null):null;
   if(!res.ok){const e=fail(res.status);e.code=data?.error?.code||'';e.detail=data?.error||null;if(!silent&&SANCTION_CODES.has(e.code)){e.signaled=true;notifySanction(e.code,res.status)}throw e}
@@ -360,11 +362,11 @@ async function http(path,{method='GET',body,retry=true,headers={},silent=false}=
  async function ready(){if(!me)throw fail(401);return doc||load()}
  let clientSeq=0;
  const clientKey=()=>'v5-'+(crypto.randomUUID?.()||Date.now().toString(36)+'-'+(++clientSeq));
- async function write(upsert,remove=[]){
+ async function write(upsert,remove=[],keepalive=false){
   // 4.1 과 같은 검사를 먼저 돌려, 서버가 받지 않을 모양은 보내지 않는다.
   const d=await domainReady();
   try{d.validateState({version:1,trees:upsert,prefs:{}})}catch{throw fail(400)}
-  const got=await http('/api/workspace',{method:'PATCH',body:{expectedRevision:doc.revision,clientKey:clientKey(),expectedSubject:doc.subject,trees:{upsert,remove}}});
+  const got=await http('/api/workspace',{method:'PATCH',keepalive,body:{expectedRevision:doc.revision,clientKey:clientKey(),expectedSubject:doc.subject,trees:{upsert,remove}}});
   wrote++;doc.revision=got.revision;
   const ids=new Set(upsert.map(t=>t.id));
   doc.trees=[...doc.trees.filter(t=>!ids.has(t.id)&&!remove.includes(t.id)),...upsert];
@@ -771,7 +773,8 @@ async function http(path,{method='GET',body,retry=true,headers={},silent=false}=
   }
   const send=[];
   if(upsert.length){
-   try{if(!ONLY_EXTRAS.has(method))await write(upsert)}
+   const range=method==='change'&&FIVE_ONE()&&(p.change.start!=null||p.change.end!=null);
+   try{if(!ONLY_EXTRAS.has(method))await write(upsert,[],range)}
    catch(e){
     // 다른 기기(4.1 포함)가 먼저 저장했으면 새로 읽어 한 번 더 한다.
     if(again&&e.status===409&&e.code==='revision_conflict'){await load();return changeNow(method,p,false)}
@@ -792,6 +795,8 @@ async function http(path,{method='GET',body,retry=true,headers={},silent=false}=
  async function oneTree(key){
   if(me){const t=(doc||await load()).trees.find(x=>x.id===key);if(t){await extrasReady(t.id);const v=toV5(t,extras().trees[t.id]);if(!v)throw fail(404);
    const tree=decorate(t.id,v,true,me.name);
+   // 문서를 떠날 때는 검사 모듈을 새로 받기 늦다. 미리 읽지 못하면 저장할 때 다시 읽고 검사한다.
+   if(FIVE_ONE())void domainReady().catch(()=>{});
    // #2897: 공개 상태는 서버 값이 기준이다 — 4.1 에서 공개해 둔 트리가 v5 에서 '나만 보기'로 보이지 않게.
    try{const state=await http('/api/trees/'+encodeURIComponent(t.id)+'/visibility');tree.open=state?.visibility==='public'}catch{}
    // #2884 ①: 이 기기에 판 요약이 없으면 서버에 저장된 내 판(다른 기기에서 심은 것)을 붙인다.

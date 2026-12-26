@@ -74,6 +74,12 @@ test('#3213 33: 남의 트리와 손님 — 구경 중 · 내 걸로 만들기 �
   await tapPlay(p); await until(p, () => TreePage.playing && document.querySelector('#segTrack .grab.end')); wrote.length = 0;
   const b = await p.locator('#segTrack .grab.end').boundingBox(); await p.mouse.move(b.x + 2, b.y + 8); await p.mouse.down(); await p.mouse.move(b.x + 62, b.y + 8, { steps: 6 }); await p.mouse.up(); await until(p, () => TreePage.now.end > 23); await p.waitForTimeout(600);
   assert.deepEqual(wrote, [], '저장 요청이 없다'); assert.match(await p.locator('#toast').innerText(), /구간은 내 화면에서만 바뀌어요/);
+  const beforeKey = await p.evaluate(() => TreePage.now.end);
+  await p.locator('#segTrack .grab.end').focus();
+  await p.keyboard.press('ArrowLeft');
+  assert.equal(await p.evaluate(() => TreePage.now.end), Math.round((beforeKey - 1) * 10) / 10);
+  await p.keyboard.press('Tab');
+  assert.deepEqual(wrote, [], '남의 트리에서는 자판으로 바꾸고 초점을 옮겨도 저장하지 않는다');
   // 바꿔 본 뒤의 회전 카드 [전체 보기]에는 [내 걸로 만들기]가 나온다(디자인의 머리줄)
   await p.locator('#seeShape').click(); await p.locator('#shapeMenu button', { hasText: '회전 카드' }).click(); await p.locator('#seeBig').click(); await until(p, () => document.getElementById('treePage').classList.contains('held')); await p.waitForTimeout(400);
   assert.deepEqual(await p.evaluate(() => { const a = document.getElementById('treeMine').getBoundingClientRect(), b = document.getElementById('seeShape').getBoundingClientRect(); return [Math.round(a.height), a.width > 0 && a.right <= b.left]; }), [38, true], '바꿔 본 뒤의 [내 걸로 만들기]'); await p.locator('#seeBig').click(); await until(p, () => !document.getElementById('treePage').classList.contains('held'));
@@ -263,4 +269,171 @@ test('5.1 넓은 화면 구간 막대: 안에 누를 수 있는 것이 있으면
   await p.keyboard.press('ArrowRight'); await p.waitForTimeout(200);
   assert.deepEqual([(await state()).time, (await state()).at, await p.evaluate(() => TreePage.now.end)], [at0.time, at0.at, len], '끝 손잡이 → 는 끝을 넘지 않고 재생 자리도 그대로다');
   assert.deepEqual(dev.errors, []); await dev.ctx.close();
+});
+
+// 구간을 고친 요청만 세고, 화면 값과 실제로 저장된 문서를 따로 확인한다.
+const rangePatch = (r) => r.method() === 'PATCH' && new URL(r.url()).pathname === '/api/workspace';
+async function rangeKeys(t, pair = false) {
+  const { server, browser } = await start(t);
+  const dev = await device(browser, server.origin, { width: 1366 });
+  const { p } = dev;
+  await dev.go('/v51/');
+  const key = await save(dev);
+  const other = pair ? await save(dev) : null;
+  await open51(dev, key);
+  await tapPlay(p);
+  await until(p, () => TreePage.playing && document.querySelector('#segTrack .grab.end'));
+  const end = p.locator('#segTrack .grab.end');
+  await end.focus();
+  const writes = [];
+  p.on('request', (r) => { if (rangePatch(r)) writes.push(Date.now()); });
+  const saved = () => p.waitForResponse((r) => rangePatch(r.request()), { timeout: 10000 });
+  return { server, dev, key, other, p, end, writes, saved };
+}
+
+test('5.1 손잡이 연속 입력: 열 번은 바로 10초 움직이고 마지막 값만 한 번 저장한다', SKIP(60000), async (t) => {
+  const { server, key, p, end, writes, saved } = await rangeKeys(t);
+  const before = await end.evaluate((e) => parseFloat(e.style.left));
+  for (let i = 1; i <= 10; i += 1) {
+    await p.keyboard.press('ArrowRight');
+    assert.equal(await end.getAttribute('aria-valuenow'), String(22 + i), i + '번째 입력이 바로 보인다');
+  }
+  const last = Date.now();
+  assert.equal(writes.length, 0);
+  assert.ok(await end.evaluate((e) => e === document.activeElement && parseFloat(e.style.left) > 0));
+  assert.ok(await end.evaluate((e) => parseFloat(e.style.left)) > before);
+  assert.equal(await end.getAttribute('aria-valuetext'), '0:32');
+  assert.equal((await saved()).ok(), true);
+  assert.ok(writes[0] - last >= 350, '손을 멈춘 뒤 저장한다');
+  assert.equal((await doc(server, key)).moments[0].endSeconds, 32);
+  await p.keyboard.press('Tab');
+  assert.equal(writes.length, 1);
+});
+
+test('5.1 손잡이 연속 입력: 다음 순간으로 바로 가도 앞 순간에만 저장한다', SKIP(60000), async (t) => {
+  const { server, key, p, writes, saved } = await rangeKeys(t);
+  await p.keyboard.press('ArrowRight');
+  await p.keyboard.press('ArrowRight');
+  assert.equal(writes.length, 0);
+  const reply = saved();
+  await p.evaluate((k) => TreePage.show(k), id(1));
+  assert.equal((await reply).ok(), true);
+  await until(p, () => TreePage.at === 1);
+  assert.equal(await p.evaluate(() => TreePage.now.end), 22);
+  assert.deepEqual((await doc(server, key)).moments.slice(0, 2).map((m) => m.endSeconds), [24, 22]);
+  assert.equal(writes.length, 1);
+});
+
+test('5.1 손잡이 연속 입력: 늦은 성공은 새 값을 덮지 않고 실패하면 마지막 저장 값으로 돌아온다', SKIP(60000), async (t) => {
+  const { server, key, p, end, writes } = await rangeKeys(t);
+  const first = Promise.withResolvers(), second = Promise.withResolvers();
+  const gate = Promise.withResolvers(), reject = Promise.withResolvers();
+  await p.route('**/api/workspace', async (route) => {
+    if (!rangePatch(route.request())) return route.continue();
+    if (writes.length === 1) {
+      first.resolve();
+      await gate.promise;
+      return route.continue();
+    }
+    second.resolve();
+    await reject.promise;
+    await route.fulfill({ status: 500, json: { error: 'save_failed' } });
+  });
+  try {
+    await p.keyboard.press('ArrowRight');
+    await p.keyboard.press('Tab');
+    await first.promise;
+    await end.focus();
+    await p.keyboard.press('ArrowRight');
+    await p.keyboard.press('ArrowRight');
+    assert.equal(await end.getAttribute('aria-valuenow'), '25');
+    gate.resolve();
+    await second.promise;
+    assert.equal(await p.evaluate(() => TreePage.now.end), 25, '첫 답이 온 뒤에도 새 값');
+    reject.resolve();
+    await until(p, () => TreePage.now.end === 23 && document.querySelector('#toast:popover-open')?.textContent === T('pleaseTryAgain'));
+    assert.equal(await end.getAttribute('aria-valuenow'), '23');
+    assert.equal((await doc(server, key)).moments[0].endSeconds, 23);
+    assert.equal(writes.length, 2);
+  } finally {
+    gate.resolve();
+    reject.resolve();
+  }
+});
+
+test('5.1 손잡이 연속 입력: 초점을 옮기면 타이머 없이 보내고 늦은 실패가 새 값을 덮지 않는다', SKIP(60000), async (t) => {
+  const { server, key, p, end, writes } = await rangeKeys(t);
+  const release = Promise.withResolvers();
+  const second = Promise.withResolvers();
+  await p.route('**/api/workspace', async (route) => {
+    if (!rangePatch(route.request())) return route.continue();
+    if (writes.length === 1) {
+      await release.promise;
+      return route.fulfill({ status: 500, json: { error: 'save_failed' } });
+    }
+    await second.promise;
+    return route.continue();
+  });
+  const start = Date.now();
+  await p.clock.install({ time: new Date(start) });
+  await p.clock.pauseAt(new Date(start + 1000));
+  try {
+    await p.keyboard.press('ArrowRight');
+    assert.equal(writes.length, 0);
+    const first = p.waitForRequest(rangePatch, { timeout: 10000 });
+    await p.keyboard.press('Tab');
+    await first;
+    await end.focus();
+    await p.keyboard.press('ArrowRight');
+    const next = p.waitForRequest(rangePatch, { timeout: 10000 });
+    await p.keyboard.press('Tab');
+    release.resolve();
+    await next;
+    assert.equal(await end.getAttribute('aria-valuenow'), '24');
+    assert.equal(await p.evaluate(() => TreePage.now.end), 24);
+    const reply = p.waitForResponse((r) => rangePatch(r.request()) && r.ok(), { timeout: 10000 });
+    second.resolve();
+    await reply;
+    assert.equal((await doc(server, key)).moments[0].endSeconds, 24);
+    assert.equal(writes.length, 2);
+  } finally {
+    release.resolve();
+    second.resolve();
+    await p.clock.resume();
+  }
+});
+
+test('5.1 손잡이 연속 입력: 트리를 바꾸거나 홈으로 나가면 남은 값을 원래 트리에 보낸다', SKIP(60000), async (t) => {
+  const { server, key, other, p, writes, saved } = await rangeKeys(t, true);
+  assert.notEqual(other, key);
+  await p.locator('#segTrack .grab.start').focus();
+  await p.keyboard.press('ArrowRight');
+  assert.equal(await p.evaluate(() => TreePage.now.start), 11);
+  assert.equal(writes.length, 0);
+  const reply = saved();
+  await p.evaluate((id) => LT.go('/tree?t=' + id), other);
+  assert.ok((await reply).ok());
+  await until(p, (id) => TreePage.tree?.key === id, other);
+  assert.equal((await doc(server, key)).moments[0].startSeconds, 11);
+  assert.equal((await doc(server, other)).moments[0].startSeconds, 10);
+  await tapPlay(p);
+  await until(p, () => TreePage.playing && document.querySelector('#segTrack .grab.end'));
+  await p.locator('#segTrack .grab.end').focus();
+  await p.keyboard.press('ArrowRight');
+  assert.equal(writes.length, 1);
+  const leaving = saved();
+  await p.evaluate(() => LT.go('/'));
+  assert.ok((await leaving).ok());
+  assert.equal((await doc(server, other)).moments[0].endSeconds, 23);
+  assert.equal((await doc(server, key)).moments[0].endSeconds, 22);
+  assert.equal(writes.length, 2);
+});
+
+test('5.1 손잡이 연속 입력: 문서를 떠날 때도 기다리지 않고 저장한다', SKIP(60000), async (t) => {
+  const { server, dev, key, p, writes } = await rangeKeys(t);
+  await p.keyboard.press('ArrowRight');
+  assert.equal(writes.length, 0);
+  await dev.go('/v51/');
+  await until(p, () => document.documentElement.classList.contains('up'));
+  assert.equal((await doc(server, key)).moments[0].endSeconds, 23);
 });
