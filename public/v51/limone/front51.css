@@ -30,7 +30,7 @@ main{display:block}
 #styles{padding-block:34px 0!important;gap:0;justify-content:flex-start}.land #styles .choose h2{font-size:clamp(30px,3.5vw,60px);margin-bottom:clamp(10px,2vh,22px)}#shelf{width:min(100%,1440px)}#styles footer{position:static;width:100%;padding:16px 0;margin-top:auto}
 .buddy em{position:absolute;bottom:calc(100% - 2px);left:50%;transform:translate(-50%,6px);z-index:4;background:var(--c);color:#191817;border-radius:22px 22px 22px 5px;padding:8px 15px;font-size:15px;line-height:1.28;font-style:normal;font-weight:620;letter-spacing:-.04em;white-space:nowrap;text-align:left;opacity:0;pointer-events:none;transition:opacity .2s,transform .25s cubic-bezier(.2,.8,.2,1.2);box-shadow:0 6px 20px #0003}.buddy em b{display:block;font-weight:830}.buddy:is(:hover,:focus-visible,.hi) em{opacity:1;transform:translate(-50%,-4px)}.land .buddy:after{content:none}
 .buddy:first-child em{left:0;transform:translate(0,6px)}.buddy:first-child:is(:hover,:focus-visible,.hi) em{transform:translate(0,-4px)}.buddy:last-child em{left:auto;right:0;transform:translate(0,6px);border-radius:22px 22px 5px 22px}.buddy:last-child:is(:hover,:focus-visible,.hi) em{transform:translate(0,-4px)}
-@media(max-width:600px){.land #styles .choose h2{font-size:8.2vw}.shelfTabs button{height:38px;font-size:16px;padding:0 18px}#shelf{--pad:20px}.buddy:nth-child(2) em{left:0;transform:translate(0,6px)}.buddy:nth-child(2):is(:hover,:focus-visible,.hi) em{transform:translate(0,-4px)}.buddy:nth-child(6) em{left:auto;right:0;transform:translate(0,6px)}.buddy:nth-child(6):is(:hover,:focus-visible,.hi) em{transform:translate(0,-4px)}}
+@media(max-width:600px){.land #styles .choose h2{font-size:8.2vw}#shelf{--pad:20px}.buddy:nth-child(2) em{left:0;transform:translate(0,6px)}.buddy:nth-child(2):is(:hover,:focus-visible,.hi) em{transform:translate(0,-4px)}.buddy:nth-child(6) em{left:auto;right:0;transform:translate(0,6px)}.buddy:nth-child(6):is(:hover,:focus-visible,.hi) em{transform:translate(0,-4px)}}
 
 /* LIMONE 76 · 대문 · 여기부터 이 파일 끝까지 */
 :host{--black:#0e0e13;--paper:#fffaf1;--lemon:var(--brand,#ffe04d)}
@@ -38,7 +38,7 @@ main{display:block}
 #motion,.down{background:color-mix(in srgb,var(--black) 58%,transparent);backdrop-filter:blur(18px);border:1px solid #ffffff29}
 .light :is(#motion,.down){background:#fff9;border-color:#37282823}
 /* 머리줄은 사이트의 것 하나라 이 안의 화면은 그 아래부터 선다 */
-section{min-height:min(calc(100svh - 64px),1080px);padding-block:46px 46px}#hello{padding:30px 0 78px}#styles{min-height:calc(100svh - 64px)}.shelfTop h3{margin:0 18px 0 0}#toAll{margin-right:auto}#styles #shelf{--pic:clamp(96px,calc((100svh - 400px)/3),232px)}
+section{min-height:min(calc(100svh - 64px),1080px);padding-block:46px 46px}#hello{padding:30px 0 78px}#styles{min-height:calc(100svh - 64px)}.shelfTop h3{margin:0 18px 0 0}#styles #shelf{--pic:clamp(96px,calc((100svh - 400px)/3),232px)}
 #hello{background:radial-gradient(ellipse at 46% 50%,#23212d 0%,#131219 46%,#0c0d11 81%)}
 .land.light #hello{background:radial-gradient(ellipse at 53% 51%,#fffef8,#fff7ed 58%,#f5f0ff)}
 .land .sky figure:nth-child(n){border-radius:22px;background:#27272d;padding:4px;box-shadow:inset 0 0 0 1px #ffffff45,0 16px 40px #0004;opacity:.67}
@@ -129,7 +129,7 @@ section{min-height:min(calc(100svh - 64px),1080px);padding-block:46px 46px}#hell
 /* 22차(122번): 대문 제목을 "좋아하는 순간부터" 와 같은 글씨로 맞추고, 캐릭터와 레몬 점을 붙인다 */
 .land{--ttl:clamp(34px,min(4.300vw,7vh),76px)}
 .land .ttl{position:relative;display:block;width:max-content;max-width:100%;margin:0 auto clamp(18px,2.800vh,34px)!important;font-size:var(--ttl)!important;font-weight:870!important;letter-spacing:-.066em!important;word-spacing:.02em;line-height:1.14!important;text-align:center;text-wrap:balance;color:var(--ink)}
-.ttl .tx{font-weight:inherit}#saveTitle span{display:none}
+.ttl .tx{font-weight:inherit}
 .ldot{display:inline-block;width:.46em;height:.46em;margin-left:.1em;vertical-align:-.05em;font-style:normal;transition:rotate .3s,scale .3s}.ldot svg{display:block;width:100%;height:100%;overflow:visible}
 .poster .ldot{width:.32em;height:.32em;margin-left:.05em;vertical-align:-.01em}
 .ttl .peek{display:inline-block;width:1.160em;height:1.160em;margin:-.3em .16em -.24em 0;vertical-align:middle;rotate:-9deg;filter:drop-shadow(0 6px 6px #0002)}
@@ -167,7 +167,6 @@ section:not(#hello){min-height:min(calc(100svh - 64px),58vw)}
 #pboxRow .pboxes span{display:block;width:100%;aspect-ratio:1;border-radius:20px;background:center/cover no-repeat;overflow:hidden}#pboxRow .pboxes img{display:block;width:100%;height:100%;object-fit:contain;transition:scale .25s,rotate .25s}
 #pboxRow .pboxes button:hover img{scale:1.07;rotate:-3deg}
 @media(max-width:760px){#pboxRow .pboxes{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:27vw;gap:11px;overflow-x:auto;scrollbar-width:none;margin-inline:-16px;padding-inline:16px}#pboxRow .pboxes button{font-size:14px;white-space:nowrap}}
-#growing .mindBox{position:relative;height:clamp(345px,54vh,810px);border-radius:26px;overflow:hidden;background:#1b1a22;--ink:#fffaf2;--card:#26252e;color:#fffaf2}
 #growing .covers .cover{width:auto;border-radius:0;overflow:visible;background:none;isolation:auto}#growing .covers .cover:after{display:none}      /* 대문의 .cover 와 이름이 겹쳐 LP 커버가 늘어나던 것 */
 #pboxRow .pboxes span{background-color:var(--boxDim,#fff);background-blend-mode:multiply}
 #pboxRow{width:100%}#pboxRow[data-theme=dark]{--boxDim:#8f8aa0}#pboxRow .pboxes{width:auto;max-width:1180px;margin-inline:auto;padding-block:0}
