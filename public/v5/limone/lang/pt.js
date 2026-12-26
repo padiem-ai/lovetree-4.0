@@ -1257,5 +1257,15 @@ globalThis.LANG={
  "loginCancelled":"Você cancelou a entrada.",
  "loginFailed":"Não foi possível entrar. Entre de novo.",
  "out_unsaved":"Momentos ainda não salvos: {n}. Se você sair, eles serão excluídos deste aparelho.",
- "out_stay":"Ficar"
+ "out_stay":"Ficar",
+ "myWorldTop":"Eu {a} · Mundo {b}",
+ "quizResult":"{a} de {b} corretas",
+ "roomAway":"Seu amigo saiu",
+ "roomAwaySay":"Seu amigo saiu primeiro. Por hoje é só",
+ "worldTop":"Top mundial · {n}",
+ "firstToFall":"O primeiro a cair",
+ "first2":"O primeiro",
+ "toFall":"a cair",
+ "tt_rank":"Escolha um ranking|Filtre por área ou pessoa|Toque para abrir",
+ "tt_result":"Plante no seu espaço|Envie a um amigo|Jogue de novo do início|Mude a forma"
 };

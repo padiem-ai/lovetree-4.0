@@ -21,7 +21,7 @@ export const V5_ROOM_LIMITS = Object.freeze({
   shape: 8, people: 6, peopleChars: 24, itemBytes: 6000, dataBytes: 32 * 1024
 });
 
-const NO_STORE = { 'cache-control': 'no-store, max-age=0', pragma: 'no-cache', 'x-content-type-options': 'nosniff' };
+export const NO_STORE = { 'cache-control': 'no-store, max-age=0', pragma: 'no-cache', 'x-content-type-options': 'nosniff' };
 const SHARE_ID = /^[A-Za-z0-9_-]{20,64}$/;
 const ROOM_KEY = /^[A-Za-z0-9_-]{24,64}$/;
 const ITEM_ID = /^[A-Za-z0-9_-]{1,64}$/;
@@ -225,6 +225,7 @@ function roomView(room, role) {
     paired: !!room.guestSubjectId,
     done: room.data.done === true,
     turns: clone(room.data.turns || []),
+    bye: Array.isArray(room.data.bye) ? room.data.bye.filter(x => x === 0 || x === 1) : [],
     expiresAt: room.expiresAt
   };
 }
@@ -232,8 +233,9 @@ function roomView(room, role) {
 function actionOf(body) {
   if (!isPlainObject(body)) throw invalidRoom();
   for (const key of Object.keys(body)) {
-    if (!['action', 'key', 'game', 'rev', 'turn', 'leave'].includes(key)) throw invalidRoom('허용되지 않은 값이에요.');
+    if (!['action', 'key', 'game', 'rev', 'turn', 'leave', 'bye'].includes(key)) throw invalidRoom('허용되지 않은 값이에요.');
   }
+  if (body.bye !== undefined && typeof body.bye !== 'boolean') throw invalidRoom();
   if (body.action !== undefined) {
     if (typeof body.action !== 'string' || !['create', 'join', 'state', 'turn', 'leave'].includes(body.action)) throw invalidRoom();
     return body.action;
@@ -291,7 +293,7 @@ export function createV5RoomService({
           if (!ROOM_KEY.test(roomKey)) throw roomUnavailable();
           const saved = await repo.create({
             productId, roomKey, gameId: body.game, hostSubjectId: subjectId,
-            data: { turns: [], done: false }, at, expiresAt
+            data: { turns: [], done: false, bye: [] }, at, expiresAt
           });
           if (saved.missing) throw roomUnavailable();
           room = saved.room;
@@ -338,6 +340,17 @@ export function createV5RoomService({
           }
         }
         if (role === 1 && await blockedBetween(room.hostSubjectId, subjectId)) throw roomBlocked();
+        // 11판: 먼저 나간 사람을 적어 두고, 그 사람이 다시 들어오면 지운다(부드러운 한 줄 알림용).
+        const was = Array.isArray(room.data.bye) ? room.data.bye : [], bye = was.filter(x => x !== role);
+        if (body.bye === true && role >= 0 && !bye.includes(role)) bye.push(role);
+        if (bye.length !== was.length || bye.some((x, i) => x !== was[i])) {
+          const data = { ...clone(room.data), bye };
+          if (typeof repo.updateData === 'function') {
+            const saved = await repo.updateData({ productId, roomKey: key, data, at });
+            if (saved?.missing) throw roomUnavailable();
+            if (saved?.room) room = saved.room;
+          }
+        }
         return { room: roomView(room, role) };
       }
 
@@ -357,7 +370,7 @@ export function createV5RoomService({
       turns.push(cleaned.entry);
       if (turns.length > V5_ROOM_LIMITS.maxTurns) throw invalidRoom();
       const nextTurn = room.turn + 1;
-      const data = { turns, done: cleaned.end || nextTurn >= V5_ROOM_LIMITS.maxTurns };
+      const data = { turns, done: cleaned.end || nextTurn >= V5_ROOM_LIMITS.maxTurns, bye: (Array.isArray(room.data.bye) ? room.data.bye : []).filter(x => x !== role) };
       if (byteLength(data) > V5_ROOM_LIMITS.dataBytes) throw roomTooLarge();
       const updated = await repo.updateTurn({ productId, roomKey: key, rev: room.turn, nextTurn, data, at });
       if (updated.missing) throw roomUnavailable();
@@ -387,7 +400,7 @@ export function createV5RoomService({
 }
 
 // ---------- 핸들러 공통 ----------
-function jsonBody(request, maxBytes, tooLarge) {
+export function jsonBody(request, maxBytes, tooLarge) {
   if (!String(request?.headers?.['content-type'] || '').toLowerCase().startsWith('application/json')) {
     throw new ApiError(415, 'unsupported_media_type', 'JSON 요청만 사용할 수 있어요.');
   }
@@ -408,7 +421,7 @@ function principalReader(authenticate, productId) {
   };
 }
 
-function originGuard(allowedOrigins) {
+export function originGuard(allowedOrigins) {
   return function requireOrigin(request) {
     const origin = String(request?.headers?.origin || '');
     const allowed = typeof allowedOrigins === 'function'
@@ -418,7 +431,7 @@ function originGuard(allowedOrigins) {
   };
 }
 
-function errorResponse(error, request, label) {
+export function errorResponse(error, request, label) {
   if (error instanceof ApiError) {
     return {
       status: error.status,

@@ -1257,5 +1257,15 @@ globalThis.LANG={
  "loginCancelled":"Login was canceled.",
  "loginFailed":"We couldn't log you in. Please log in again.",
  "out_unsaved":"Moments not saved yet: {n}. If you log out, they will be deleted from this device.",
- "out_stay":"Stay"
+ "out_stay":"Stay",
+ "myWorldTop":"Mine {a} · World {b}",
+ "quizResult":"{a} of {b} correct",
+ "roomAway":"Your friend left",
+ "roomAwaySay":"Your friend left first. That's it for today",
+ "worldTop":"World top · {n}",
+ "firstToFall":"First to fall",
+ "first2":"First",
+ "toFall":"to fall",
+ "tt_rank":"Choose a ranking|Filter by field or person|Press to open",
+ "tt_result":"Plant it in your space|Send it to a friend|Play again from the start|Change the shape"
 };

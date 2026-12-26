@@ -328,8 +328,9 @@ export async function startMemoryWorld() {
   ]);
   const { handlerForPath } = await import('../../server/route-handler.mjs');
   const productId = 'lovetree', terms = '2026-12-01';
-  // 요청마다 시계를 옮겨 횟수 제한이 권한 판단을 가리지 않게 한다.
+  // 요청마다 시계를 옮겨 횟수 제한이 권한 판단을 가리지 않게 한다. 날짜가 바뀌어 '오늘' 수가 달라지지 않도록 같은 날 낮에서 시작한다.
   let ahead = 0;
+  { const noon = new Date(Date.now()); noon.setUTCHours(12, 0, 0, 0); ahead = noon.getTime() - Date.now(); }
   const now = () => new Date(Date.now() + ahead);
   const roles = { [subjectOf['관리자']]: 'admin' };
   const base = await startV5Server({ root: ROOT + 'public', realFeed: true, roles, now,

@@ -105,8 +105,9 @@ export const Walk = (() => {
     const r = n.getBoundingClientRect(), W = innerWidth, H = innerHeight, s = ring.style; if (r.bottom < 0 || r.top > H) { n.scrollIntoView({ block: 'center' }); return; }
     s.left = r.left - 5 + 'px'; s.top = r.top - 5 + 'px'; s.width = r.width + 10 + 'px'; s.height = r.height + 10 + 'px'; s.borderRadius = Math.min(30, parseFloat(getComputedStyle(n).borderRadius) || 14) + 5 + 'px';
     const w = say.offsetWidth, h = say.offsetHeight, x = Math.max(8, Math.min(W - w - 8, r.left + r.width / 2 - w * 0.45)), mid = Math.max(8, Math.min(H - h - 8, r.top)), wide = home && !mine;
-    // 단추 아래 · 위. 재생기 자리를 따로 알려 주지 않은 창 안에서는 옆까지 찾고 그 창의 단추도 피한다
-    const spots = [[x, r.bottom + 14], [x, r.top - h - 14], ...(wide ? [[r.right + 14, mid], [r.left - w - 14, mid], [x, 8]] : [])], keep = [...(mine || films)(), ...(wide ? [...home.querySelectorAll('.answers button,.exit')].map((b) => b.getBoundingClientRect()) : [])];
+    // 단추 아래 · 위. 재생기 자리를 따로 알려 주지 않은 창 안에서는 옆까지 찾고 그 창의 단추도 피한다. 영상이 가득 차면 영상 아래에 둔다
+    const seats=(mine||films)(), lows=[...new Set(seats.filter((f) => f.width > 4 && f.height > 4).map((f) => Math.round(f.bottom + 14)))].sort((a, b) => a - b);
+    const spots = [[x, r.bottom + 14], [x, r.top - h - 14], ...(wide ? [[r.right + 14, mid], [r.left - w - 14, mid], [x, 8]] : []), ...lows.map((y) => [Math.max(8, Math.min(W - w - 8, x)), y])], keep = [...seats, ...(wide ? [...home.querySelectorAll('.answers button,.exit')].map((b) => b.getBoundingClientRect()) : [])];
     const free = spots.find(([a, b]) => a >= 0 && (!wide || a + w <= W) && b >= 8 && b + h < H && !keep.some((f) => cross({ left: a, right: a + w, top: b, bottom: b + h }, f)));
     say.style.visibility = free ? '' : 'hidden'; say.style.left = (free?.[0] ?? x) + 'px'; say.style.top = (free?.[1] ?? 8) + 'px';
   }

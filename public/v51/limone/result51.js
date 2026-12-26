@@ -31,17 +31,17 @@ function walk(){if(!me)return;me.walk=true;if(me.sc.ended)me.sc.go(0);clearInter
 const says=()=>{const r=$('treeOutcome').textContent;page.classList.toggle('told51',!!r&&!!me&&me.id!=='first'&&me.sc.el.textContent.includes(r));$('sceneStart')?.toggleAttribute('hidden',!me||me.walk)};
 function draw(host,t,o){
  const tree=host===stage&&TreePage.tree?.play?TreePage.tree:null;if(!tree)return;
- const p=tree.play,id=Arcade.idOf(p),rows=rowsOf(tree),genre=p.genre||'',sign=[tree.key||tree.clientKey||tree.name,p.result,id,rows.length].join('|');
+ const p=tree.play,id=Arcade.idOf(p),rows=rowsOf(tree),genre=p.genre||'',quizTurns=p.id==='v'?((p.turns||[]).filter(x=>typeof x.correct==='boolean')):[],shownResult=p.id==='v'&&quizTurns.length&&!p.versus?T('quizResult',{a:quizTurns.filter(x=>x.correct).length,b:quizTurns.length}):(p.result||''),sign=[tree.key||tree.clientKey||tree.name,shownResult,id,rows.length].join('|');
  if(me?.sign!==sign||me.box.parentNode!==host){
   if(me)stop();host.lime=null;sky.hidden=false;page.classList.add('scened');
-  const sc=scene({id,rows,solo:true,frame:$('seeStage'),custom:!!(p.custom||p.pack||p.byHand),name:tree.name,who:p.who||'',result:p.result||'',big:p.big,turns:p.turns||[],genre,data:p.data||null,foot:52,sky:skyIn,pick:i=>me.o.onPick(i)}),box=attach(el('div','endBox'),sc.el);
+  const sc=scene({id,rows,solo:true,frame:$('seeStage'),custom:!!(p.custom||p.pack||p.byHand),name:tree.name,who:p.who||'',result:shownResult,big:p.big,turns:p.turns||[],genre,data:p.data||null,foot:52,sky:skyIn,pick:i=>me.o.onPick(i)}),box=attach(el('div','endBox'),sc.el);
   host.replaceChildren(box);me=host.play51={id,sign,sc,box,o,rows,walk:false};
   if(rows.length>1){const b=button('yes small',T('fromTheStart'),walk);b.id='sceneStart';host.append(b)}
   sc.over(true);
   // 편의 장면 자료(연도 등)가 아직 없으면 받은 뒤 다시 그린다.
   if(p.pack&&!globalThis.Packs51?.rows(p.pack).length)void globalThis.Packs51?.prepare(p.pack).then(()=>{if(me?.sign===sign)me.sc.set({rows:me.rows=rowsOf(tree)})})
  }
- me.o=o;me.rows=rows;me.sc.set({rows,name:tree.name,genre,result:p.result||'',turns:p.turns||[],big:p.big,data:p.data||null});
+ me.o=o;me.rows=rows;me.sc.set({rows,name:tree.name,genre,result:shownResult,turns:p.turns||[],big:p.big,data:p.data||null});
  if(me.walk)me.sc.go(o.selected);else me.sc.lit(o.selected);
  page.classList.toggle('endNight',me.sc.dark);says()
 }

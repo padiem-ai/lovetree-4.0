@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { startV5Server, SITE, REQUIRE, page, device, auditHitOwners } from './helpers/v5-server-2840.mjs';
 import { skip, launchBrowser } from './helpers/v5-server-2840-browser.mjs';
-import { settleRects } from './helpers/v5-steady-2840.mjs';
+import { settleRects, settle } from './helpers/v5-steady-2840.mjs';
 
 const opts = { skip: REQUIRE ? false : skip, timeout: 150000 };
 const start = async (t) => { const server = await startV5Server({ root: SITE }), browser = await launchBrowser(); t.after(async () => { await browser.close(); await server.close(); }); return { server, browser }; };
@@ -264,4 +264,154 @@ test('#44 자판: 세계 첫눈에서 결과 보기로 이어지고 다른 단�
     await dev.ctx.close();
   }
   assert.deepEqual(outcomes, [true, true, true]);
+});
+
+// ---------- #3213 디자인 11판 답: 놀이 쪽 ----------
+const finishPack = async (dev, pack, { width = 768, height = 1024 } = {}) => {
+  const { p } = dev; await p.setViewportSize({ width, height }); await seen(p);
+  await dev.go('/v51/door?p=' + pack); await until(p, () => typeof Packs51 === 'object' && !!Store.nick);
+  await board(p).getByRole('button', { name: '시작', exact: true }).click(); await board(p).locator('.sc-film iframe, .bar .count').first().waitFor().catch(() => {});
+  for (let i = 0; i < 80 && !(await p.evaluate(() => /\/result$/.test(location.pathname))); i += 1) { const b = board(p).locator('.answers button:not(:disabled)').first(); if (await b.count()) await b.click({ timeout: 3000 }).catch(() => {}); await p.waitForTimeout(120); }
+  await until(p, () => /\/result$/.test(location.pathname) && !Arcade.on);
+};
+
+test('#3213 80-3·35 세계 첫눈: [반했어] 뒤 그 자리에서 내 초와 세계 최다 초를 견주고, [한 번 더] · [결과 보기]를 고르며 내 초가 잘 보인다', opts, async (t) => {
+  const { server, browser } = await start(t), got = await page(browser, server.origin, { width: 1366 }), { p } = got; await seen(p);
+  await got.go('/v51/door?play=first'); await board(p).locator('.sc-film iframe').waitFor();
+  if (await p.locator('#arcade .gskip').count()) await p.locator('#arcade .gskip').click().catch(() => {});
+  const video = await p.evaluate(() => window.__yt.loads.at(-1).video), sent = [];
+  p.on('request', (r) => { if (/\/api\/taps/.test(r.url())) sent.push(r.postData() || ''); });
+  for (const [visitor, sec, land] of [['visitor-seed-1', 20, ''], ['visitor-seed-2', 20, ''], ['visitor-seed-3', 5, 'BR']]) {
+    const r = await fetch(server.origin + '/api/taps', { method: 'POST', headers: { 'content-type': 'application/json', origin: server.origin }, body: JSON.stringify({ video, sec, visitor, ...(land ? { land } : {}) }) });
+    assert.equal(r.status, 200, 'seed ' + await r.text());
+  }
+  await until(p, () => window.__yt.players.at(-1).getCurrentTime() > window.__yt.loads.at(-1).start + 0.3);
+  await board(p).locator('.answers .main').click(); await board(p).locator('.sc-two').waitFor();
+  const two = await p.evaluate(() => { const r = document.getElementById('arcade').shadowRoot, w = r.querySelector('.sc-two'), s = getComputedStyle(w.querySelector('small')), b = getComputedStyle(w.querySelector('b')); return { text: w.innerText, top: w.querySelector('.top')?.innerText || '', small: [s.color, s.fontSize, s.fontWeight], plate: [b.color, b.backgroundColor], buttons: [...r.querySelectorAll('.answers button')].map((x) => x.textContent), main: r.querySelector('.answers .main')?.textContent }; });
+  assert.match(two.text, /내 초/); assert.match(two.top, /세계 최다 · 2명/, '세계 최다 초와 누른 사람 수'); assert.match(two.top, /0:20/, '세계 최다 초는 0:20');
+  assert.deepEqual(two.buttons, ['한 번 더', '결과 보기']); assert.equal(two.main, '결과 보기');
+  const cr = await p.evaluate(({ s, b }) => { const c = (fg, bg) => { const p = (x) => x.match(/[\d.]+/g).map(Number), l = (x) => { const a = x.slice(0, 3).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }); return 0.2126 * a[0] + 0.7152 * a[1] + 0.0722 * a[2]; }, x = l(p(fg)), y = l(p(bg)); return Math.round(((Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05)) * 100) / 100; }; return c(s, b); }, { s: two.small[0], b: two.plate[1] });
+  assert.ok(cr >= 4.5, '내 초 글씨 대비 ' + cr); assert.ok(parseFloat(two.small[1]) >= 15, '내 초 글씨 15px 이상');
+  // 나라 공개 동의 없는 사람의 나라는 보내지 않는다
+  assert.ok(sent.length >= 1 && sent.every((x) => { const b = JSON.parse(x); return b.land === undefined; }), '동의 없이는 나라를 보내지 않는다: ' + JSON.stringify(sent));
+  await board(p).getByRole('button', { name: '한 번 더', exact: true }).click();
+  await until(p, () => !document.getElementById('arcade').shadowRoot.querySelector('.sc-two') && !!document.getElementById('arcade').shadowRoot.querySelector('.answers .main'));
+  await until(p, () => window.__yt.players.at(-1).getCurrentTime() > window.__yt.loads.at(-1).start + 0.3);
+  await board(p).locator('.answers .main').click(); await board(p).locator('.sc-two').waitFor(); await board(p).locator('.answers .main').click();
+  await until(p, () => /\/result$/.test(location.pathname) && !Arcade.on);
+  await until(p, () => (document.getElementById('treeOutcome')?.textContent || '').includes('세계 최다 0:20'));
+  const out = await p.locator('#treeOutcome').innerText(); assert.match(out, /내 초 \d+:\d+ · 세계 최다 0:20/);
+  const saved = await p.evaluate(() => TreePage.tree.play); assert.equal(saved.data.top, 20); assert.equal(saved.data.most, 2); assert.ok(saved.data.n >= 4, '누른 사람이 모두 센다'); assert.equal('mine' in saved.data, false, '동의 없이는 나라가 저장되지 않는다');
+  assert.deepEqual(got.errors, []);
+});
+
+test('#3213 34 밝은 화면에서 어두운 배경을 고른 뒤 배경 메뉴의 이름이 다 보인다', opts, async (t) => {
+  const { server, browser } = await start(t), got = await page(browser, server.origin, { width: 1366, theme: 'light' }), { p } = got; await seen(p);
+  await got.go('/v51/door?play=first'); await board(p).locator('.sc-film iframe').waitFor();
+  if (await p.locator('#arcade .gskip').count()) await p.locator('#arcade .gskip').click().catch(() => {});
+  for (const [width, height] of [[1366, 900], [390, 844]]) {
+    await p.setViewportSize({ width, height }); await p.waitForTimeout(120);
+    const hidden = await board(p).locator('.moods').evaluate((e) => e.hidden); if (hidden) await board(p).locator('#mood').click();
+    await board(p).locator('[data-mood=night]').click(); await p.waitForTimeout(150);
+    if (await board(p).locator('.moods').evaluate((e) => e.hidden)) await board(p).locator('#mood').click();
+    const menu = await p.evaluate(() => {
+      const r = document.getElementById('arcade').shadowRoot, m = r.querySelector('.moods'), parse = (c) => { const p = c.match(/[\d.]+/g).map(Number); return [p[0], p[1], p[2], p.length > 3 ? p[3] : 1]; }, mix = (f, b) => [0, 1, 2].map((i) => f[i] * f[3] + b[i] * (1 - f[3])), lum = (c) => { const a = c.slice(0, 3).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }); return 0.2126 * a[0] + 0.7152 * a[1] + 0.0722 * a[2]; }, ratio = (a, b) => Math.round(((Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05)) * 100) / 100, bg = parse(getComputedStyle(m).backgroundColor);
+      return { chips: [...m.querySelectorAll('button')].map((b) => { const s = getComputedStyle(b), cb = parse(s.backgroundColor); return [b.textContent, ratio(parse(s.color), cb[3] > 0 ? mix(cb, bg) : bg)]; }) };
+    });
+    assert.ok(menu.chips.length >= 7, '배경 이름 일곱'); for (const [name, ratio] of menu.chips) assert.ok(ratio >= 4.5, width + ' 배경 이름 ' + name + ' 대비 ' + ratio);
+    await board(p).locator('#mood').click(); await p.waitForTimeout(100);
+  }
+  assert.deepEqual(got.errors, []);
+});
+
+test('#3213 88-1 768 폭 러비톡: 답장 뒤 영상이 폭을 다 쓰고 대화는 영상 아래에 있다', opts, async (t) => {
+  const { server, browser } = await start(t), a = await device(browser, server.origin, { width: 768 }), b = await device(browser, server.origin, { width: 768, as: 'subject-b' }); await seen(a.p); await seen(b.p);
+  for (const x of [a, b]) await x.p.setViewportSize({ width: 768, height: 1024 });
+  const count = (x, n) => until(x.p, (n) => new RegExp(' ' + n + ' / 6$').test(document.getElementById('arcade').shadowRoot?.querySelector('.bar .count')?.textContent || ''), n);
+  await a.go('/v51/door'); await until(a.p, () => typeof Packs51 === 'object' && !!Store.nick); await a.p.evaluate(() => Arcade.open('talk')); await board(a.p).locator('#send').waitFor();
+  const key = await a.p.evaluate(() => new URLSearchParams(location.search).get('k'));
+  await b.go('/v51/room?k=' + key); await board(b.p).locator('.waitFirst').waitFor();
+  const geo = (x) => x.evaluate(() => { const r = document.getElementById('arcade').shadowRoot, sc = [...r.querySelectorAll('.sc')].find((e) => !e.classList.contains('sc-skybox')), film = r.querySelector('.sc-film'), board = r.querySelector('.sc-board'); const q = (e) => { const b = e.getBoundingClientRect(); return [Math.round(b.left), Math.round(b.top), Math.round(b.width), Math.round(b.height), Math.round(b.right), Math.round(b.bottom)]; }; return { sc: q(sc), film: q(film), board: q(board), boardText: board.textContent }; });
+  const first = await geo(a.p);
+  assert.ok(first.board[1] >= first.film[5] - 1, '첫 화면 대화는 영상 아래 ' + JSON.stringify(first)); assert.ok(first.board[3] >= 100, '첫 화면 대화 칸이 보인다 ' + JSON.stringify(first));
+  await board(a.p).locator('#send').click(); await count(b, 1);
+  await board(b.p).locator('#send').click(); await count(a, 2);
+  await board(a.p).locator('#send').click(); await count(a, 3);
+  const reply = await geo(a.p);
+  assert.match(reply.boardText, /1:55/, '셋째 장면(가로 영상)이 대화에 있다');
+  assert.ok(Math.abs(reply.film[2] - reply.sc[2]) <= 4, '답장 뒤 영상이 폭을 다 쓴다 ' + JSON.stringify(reply));
+  assert.ok(reply.film[3] < reply.film[2] && reply.film[3] >= 200, '가로 영상 비율 ' + reply.film);
+  assert.ok(reply.board[1] >= reply.film[5] - 1, '대화는 영상 아래 ' + JSON.stringify(reply)); assert.ok(reply.board[3] >= 100, '대화 칸이 보인다 ' + JSON.stringify(reply));
+  assert.deepEqual([a.errors, b.errors], [[], []]);
+});
+
+test('#3213 92-6 768 폭 놀이 끝 화면: 친구의 안내와 [다음]이 영상 아래에 있어 영상과 단추를 가리지 않는다', opts, async (t) => {
+  const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 768 }), { p } = dev; await seen(p);
+  await finishPack(dev, 'laugh-bts', { width: 768, height: 1024 });
+  await until(p, () => !!document.getElementById('packEnd'));
+  await p.evaluate(() => { localStorage.setItem('lt72.how.all', '0'); localStorage.removeItem('lt72.walk.playEnd'); });
+  await p.reload({ waitUntil: 'load' });
+  await p.waitForFunction(() => { const r = document.querySelector('.ltWalk')?.shadowRoot; return !!(r?.querySelector('.say') && r.querySelector('.nx') && getComputedStyle(r.querySelector('.say')).visibility === 'visible'); }, null, { timeout: 15000 });
+  const read = () => { const r = document.querySelector('.ltWalk').shadowRoot, film = document.getElementById('seeStage').getBoundingClientRect(), say = r.querySelector('.say').getBoundingClientRect(), nx = r.querySelector('.nx').getBoundingClientRect(), btns = ['treeMake', 'treeSend', 'seeShape'].map((id) => document.getElementById(id)).filter((e) => e && e.getClientRects().length).map((e) => e.getBoundingClientRect()), hit = (a, b) => a.left < b.right - 1 && a.right > b.left + 1 && a.top < b.bottom - 1 && a.bottom > b.top + 1; return { below: say.top >= film.bottom - 1, coverFilm: hit(say, film), coverBtns: btns.filter((b) => hit(say, b)).length, inView: say.left >= 0 && say.right <= innerWidth && say.top >= 0 && say.bottom <= innerHeight && nx.left >= 0 && nx.right <= innerWidth && nx.top - 4 >= 0 && nx.bottom + 4 <= innerHeight, hit44: nx.height + 8 >= 43.5 && nx.width >= 43.5, text: r.querySelector('p').textContent, nx: [nx.width, nx.height] }; };
+  const readRects = () => { const r = document.querySelector('.ltWalk').shadowRoot, film = document.getElementById('seeStage').getBoundingClientRect(), say = r.querySelector('.say').getBoundingClientRect(), nx = r.querySelector('.nx').getBoundingClientRect(); return [say.left, say.top, say.width, say.height, nx.left, nx.top, nx.width, nx.height, film.left, film.top, film.width, film.height]; };
+  await settle(p, readRects, null, { label: '놀이 끝 안내 자리' });
+  const a = await p.evaluate(read);
+  assert.equal(a.below, true, '안내와 다음이 영상 아래에 있다'); assert.equal(a.coverFilm, false, '영상을 가리지 않는다'); assert.equal(a.coverBtns, 0, '단추를 가리지 않는다'); assert.equal(a.inView, true, '화면 안에 있다'); assert.equal(a.hit44, true, '다음 누름 칸 44'); assert.match(a.text, /방금 한 놀이/);
+  await p.evaluate(() => document.querySelector('.ltWalk').shadowRoot.querySelector('.nx').click());
+  await until(p, () => /친구한테 보내/.test(document.querySelector('.ltWalk')?.shadowRoot?.querySelector('p')?.textContent || ''));
+  await settle(p, readRects, null, { label: '놀이 끝 안내 다음 자리' });
+  const b = await p.evaluate(read);
+  assert.equal(b.below, true); assert.equal(b.coverFilm, false); assert.equal(b.coverBtns, 0); assert.equal(b.inView, true); assert.equal(b.hit44, true);
+  await p.evaluate(() => document.querySelector('.ltWalk').shadowRoot.querySelector('.sk').click()); await until(p, () => !document.querySelector('.ltWalk'));
+  assert.deepEqual(dev.errors, []);
+});
+
+test('#3213 48 768 폭 추억 역주행 끝 화면: 해 글자(연도 이름표)가 서로 붙지 않는다', opts, async (t) => {
+  const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 768 }), { p } = dev; await seen(p);
+  await finishPack(dev, 'past-bts', { width: 768, height: 1024 });
+  await p.waitForFunction(() => { const r = document.querySelector('#treeShape .endBox')?.shadowRoot; return r?.querySelector('.sc.k-years') && [...r.querySelectorAll('.sc-ink text')].length >= 2; }, null, { timeout: 12000 });
+  const labels = await p.evaluate(() => { const r = document.querySelector('#treeShape .endBox').shadowRoot, sc = r.querySelector('.sc').getBoundingClientRect(); return { box: [sc.left, sc.top, sc.right, sc.bottom], texts: [...r.querySelectorAll('.sc-ink text')].map((e) => { const b = e.getBoundingClientRect(); return [e.textContent.trim(), b.left, b.right, b.top, b.bottom]; }) }; });
+  const sorted = labels.texts.slice().sort((a, b) => a[1] - b[1]);
+  assert.ok(sorted.length >= 3, '해 이름표 셋 이상 ' + JSON.stringify(sorted));
+  for (let i = 1; i < sorted.length; i += 1) assert.ok(sorted[i][1] >= sorted[i - 1][2] + 2, '해 글자가 서로 붙지 않는다 ' + JSON.stringify(sorted));
+  for (const [t, l, r] of sorted) assert.ok(l >= labels.box[0] - 1 && r <= labels.box[2] + 1, t + ' 해 이름표가 그림 안에 있다');
+  assert.ok(sorted.some(([t]) => t === String(new Date().getFullYear())), '지금 해가 보인다');
+  assert.deepEqual(dev.errors, []);
+});
+
+test('#3213 49·50·38 끝 화면: [다시 하기]와 [내 공간에 심기]는 높이 44와 지금 자리를 지키고, 사람 수 비율 줄은 수가 모이기 전에는 없으며, 안내 말은 한 줄이다', opts, async (t) => {
+  const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev; await seen(p);
+  await finishPack(dev, 'laugh-bts', { width: 1366, height: 900 }); await until(p, () => !!document.getElementById('packEnd'));
+  await settleRects(p, ['#treeAgain', '#treePlant', '#treeSend', '#packEnd'], { visible: true, label: '끝 화면 자리' });
+  const wide = await p.evaluate(() => { const again = document.getElementById('treeAgain'), plant = document.getElementById('treePlant'), a = again.getBoundingClientRect(), b = plant.getBoundingClientRect(), told = document.getElementById('packEnd').querySelector('.pkTold'); return { plantTop: !!plant.closest('#treeTop'), sameRow: Math.abs((a.top + a.height / 2) - (b.top + b.height / 2)) <= 2, toldHidden: told.hidden, hasPct: /%/.test(document.getElementById('packEnd').innerText) }; });
+  const wideHits = (await p.evaluate(auditHitOwners, { within: '#treePage' })).small.filter((x) => /treeAgain|treePlant/.test(x));
+  assert.deepEqual(wideHits, [], '넓은 화면 누름 높이 44'); assert.equal(wide.plantTop, true, '넓은 화면 [내 공간에 심기]는 지금 자리(위 줄)'); assert.equal(wide.sameRow, true, '위 줄에서 [다시 하기]와 나란히');
+  assert.equal(wide.toldHidden, true, '사람 수가 모이기 전에는 비율 줄이 없다'); assert.equal(wide.hasPct, false, '지어낸 비율이 없다');
+  await p.setViewportSize({ width: 390, height: 844 }); await settleRects(p, ['#treeAgain', '#treePlant', '#treeShape', '#packEnd'], { visible: true, label: '좁은 끝 화면 자리' });
+  const narrow = await p.evaluate(() => { const plant = document.getElementById('treePlant'), b = plant.getBoundingClientRect(), shape = document.getElementById('treeShape').getBoundingClientRect(); return { plantBelow: !!plant.closest('#seeTree') && b.top >= shape.bottom - 1 }; });
+  const narrowHits = (await p.evaluate(auditHitOwners, { within: '#treePage' })).small.filter((x) => /treeAgain|treePlant/.test(x));
+  assert.deepEqual(narrowHits, [], '좁은 화면 누름 높이 44'); assert.equal(narrow.plantBelow, true, '좁은 화면 [내 공간에 심기]는 그림 아래');
+  // 38: 놀이 결과 안내 말은 한 줄로 짧다
+  await p.setViewportSize({ width: 1366, height: 900 }); await p.waitForTimeout(150);
+  await p.evaluate(() => Guide51.open());
+  const lines = await p.evaluate(() => { const box = document.getElementById('tutor'), say = box.querySelector('.ttSay'), n = +box.querySelector('.ttBar b').textContent.split('/')[1], out = []; for (let i = 0; i < n; i += 1) { const range = document.createRange(); range.selectNodeContents(say); const rects = [...range.getClientRects()].filter((r) => r.width > 0 && r.height > 0); out.push([say.textContent, rects.length]); if (i < n - 1) box.querySelectorAll('.ttBar>button')[2].click(); } return out; });
+  assert.ok(lines.length >= 3, '놀이 결과 안내 줄 ' + JSON.stringify(lines));
+  for (const [text, count] of lines) assert.equal(count, 1, '안내 말이 한 줄이다: ' + text);
+  await p.evaluate(() => Guide51.close());
+  assert.deepEqual(dev.errors, []);
+});
+
+test('#3213 36 둘의 방: 친구가 먼저 나가면 알리고, 돌아오면 둘 다 들어왔어요, 초대 링크 방에서 ✕로 닫는다', opts, async (t) => {
+  const { server, browser } = await start(t), a = await device(browser, server.origin, { width: 1366 }), b = await device(browser, server.origin, { width: 1366, as: 'subject-b' }); await seen(a.p); await seen(b.p);
+  const paired = (x, text, ms = 15000) => until(x.p, (t) => document.getElementById('arcade').shadowRoot?.querySelector('#paired')?.textContent === t, text, { timeout: ms });
+  await a.go('/v51/door'); await until(a.p, () => typeof Packs51 === 'object' && !!Store.nick); await a.p.evaluate(() => Arcade.open('duo')); await board(a.p).locator('#invite').waitFor();
+  const key = await a.p.evaluate(() => new URLSearchParams(location.search).get('k'));
+  await b.go('/v51/room?k=' + key); await board(b.p).locator('#invite').waitFor(); await paired(a, '둘 다 들어왔어요');
+  // 초대 링크로 들어온 친구가 ✕로 닫으면 놀이가 닫히고, 남은 친구에게 먼저 갔다는 알림이 뜬다
+  await board(b.p).locator('.exit').click(); await until(b.p, () => !Arcade.on);
+  await paired(a, '친구가 나갔어요');
+  await until(a.p, () => /친구가 먼저 갔어요\. 오늘은 여기까지/.test(document.getElementById('toast')?.innerText || ''), null, { timeout: 8000 });
+  // 같은 초대 링크로 다시 들어오면 둘 다 들어왔어요로 돌아온다
+  await b.go('/v51/room?k=' + key); await board(b.p).locator('#invite').waitFor(); await paired(a, '둘 다 들어왔어요');
+  assert.deepEqual([a.errors, b.errors], [[], []]);
 });

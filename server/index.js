@@ -26,6 +26,7 @@ import { createCrowd, keepRoomForOwners } from './crowd.js';
 import { createV5TreeExtrasService, createV5TreeExtrasHandler } from './v5-tree-extras-service.js';
 import { createV5PlayCountsRepo } from './db/v5-play-counts-postgres.js';
 import { createV5RoomsRepo } from './db/v5-rooms-postgres.js';
+import { createV5TapsRepo } from './db/v5-taps-postgres.js';
 import { createV5DiscoveriesRepo } from './db/v5-discoveries-postgres.js';
 import { createV5DiscoveryService, createV5DiscoveryHandler } from './v5-discovery-service.js';
 import { createV5CupsRepo } from './db/v5-cups-postgres.js';
@@ -43,6 +44,7 @@ import { createV5ShareStateRepo } from './db/v5-share-state-postgres.js';
 import {
   createV5PlayCountService, createV5PlayCountHandler, createV5RoomService, createV5RoomHandler
 } from './v5-play-social-service.js';
+import { createV5TapsService, createV5TapsHandler } from './v5-taps-service.js';
 import { createV5ShareStateService, createV5ShareStateHandler } from './v5-share-state-service.js';
 import { hasRealCustomersFromEnv } from './db/ranking-policy-sql.js';
 import { createStageVoteRepo } from './db/stage-votes-postgres.js';
@@ -247,6 +249,9 @@ const v5PlayCountService = createV5PlayCountService({ repo: v5PlayCountsRepo, pl
 const v5RoomsRepo = createV5RoomsRepo(pool);
 const v5RoomService = createV5RoomService({ repo: v5RoomsRepo, communityRepo, productId: LOVETREE_PRODUCT_ID });
 void v5RoomService.prune().catch(() => {});
+// #3213 80-3: 세계 첫눈 반한 초(표 lovetree_v5_taps) — 손님도 보내고, 서버가 센 세계 최다 초만 돌려준다.
+const v5TapsRepo = createV5TapsRepo(pool);
+const v5TapsService = createV5TapsService({ repo: v5TapsRepo, productId: LOVETREE_PRODUCT_ID });
 const v5ShareStateService = createV5ShareStateService({
   repo: v5ShareStateRepo, workspaceRepo: repo, shareRepo, visibilityRepo, communityRepo, extrasRepo: v5TreeExtrasRepo, productId: LOVETREE_PRODUCT_ID
 });
@@ -541,6 +546,9 @@ const v5RoomHandler = createV5RoomHandler({
   authenticate: guardedAuthenticate, service: v5RoomService, productId: LOVETREE_PRODUCT_ID,
   rateLimiter, allowedOrigins: publicOrigins, clientIpTrusted: proxyProofTrusted
 });
+const v5TapsHandler = createV5TapsHandler({
+  service: v5TapsService, productId: LOVETREE_PRODUCT_ID, rateLimiter, allowedOrigins: publicOrigins, clientIpTrusted: proxyProofTrusted
+});
 const v5ShareStateHandler = createV5ShareStateHandler({
   authenticate: guardedAuthenticate, service: v5ShareStateService, productId: LOVETREE_PRODUCT_ID,
   rateLimiter, allowedOrigins: publicOrigins, clientIpTrusted: proxyProofTrusted
@@ -760,6 +768,7 @@ const handlers = {
   v5Extras: (request) => v5TreeExtrasHandler(request),
   v5Count: (request) => v5PlayCountHandler(request),
   v5Room: (request) => v5RoomHandler(request),
+  v5Taps: (request) => v5TapsHandler(request),
   v5ShareState: (request) => v5ShareStateHandler(request),
   v5Discovery: (request) => v5DiscoveryHandler(request),
   v5Cup: (request) => v5CupHandler(request),

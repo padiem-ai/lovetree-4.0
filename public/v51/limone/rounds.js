@@ -21,10 +21,10 @@ export function rounds(k){
  }
  const alive=()=>{const n=k.mark;return ()=>k.mark===n},feel=(r,kind)=>mood($('.guide .lemon'),keeper(r.id).idx,kind);
 
- // ---------- 세계 첫눈: 같은 영상에서 반한 그 초 ----------
- // 나라마다 누가 몇 초에 눌렀는지는 서버에 없다. 지도에는 방금 누른 나(나라를 골랐을 때)만 찍는다.
+ // ---------- 세계 첫눈: 같은 영상에서 반한 그 초(11판 80-3) ----------
+ // 누르면 서버가 센 내 초와 세계 최다 초를 그 자리에서 견준다. 나라는 공개에 동의한 사람만 보내고, 지도에는 진짜 누른 수만 찍는다.
  function first(r){
-  const m=r.rows[0]={...r.rows[0]};r.rows=[m];r.skip=()=>k.allMissed(r)?k.next?.(r):wait();if(!Store.nick)land.code='';
+  const m=r.rows[0]={...r.rows[0]};r.rows=[m];let serverLands=[];r.skip=()=>k.allMissed(r)?k.next?.(r):wait();if(!Store.nick)land.code='';
   const pin=()=>{r.data={lands:r.sec!=null&&land.code?[[land.code,1]]:[],mine:land.code}};pin();
   function wait(){
    show(r,m,{say:m.note,tail:land.code?'':'<select class="lands" aria-label="'+esc(T('country'))+'">'+landOptions('')+'</select>'},[[T('countryMap'),()=>Arcade.open('faces')],[T('iFell2'),press,true]]);
@@ -32,21 +32,26 @@ export function rounds(k){
    const live=alive();k.hook={end(){if(live())k.film?.play(m)}}
   }
   function press(b){
+   if(b.disabled)return;
    const film=k.film,t=film?.time;if(!film?.ready||!t||t<m.start-.5)return;
-   const keyed=b.matches(':focus-visible');
-   const at=Math.min(m.end,Math.max(m.start,t));r.sec=at;b.disabled=true;film.pause();k.hook=null;feel(r,'joy');pin();
-   const mine={...m,momentKey:newKey(),start:Math.max(0,at-4),hit:at,end:at+4};
-   show(r,{...mine,momentKey:'again'+at},{say:m.note},[[T('onceMore'),()=>{r.sec=null;pin();wait()}],[T('results2'),()=>end(at,mine),true]]);
-   if(keyed)$('.answers .main')?.focus({preventScroll:true});
-   r.sc.set({say:'<div class="sc-two"><b><small>'+esc(T('mySecond'))+'</small>'+clock(at)+'</b></div>'})
-  }
-  // 수를 못 읽으면 지어내지 않고 내 초만 적는다.
-  async function end(at,mine){
-   const live=alive();$$('.answers button').forEach(b=>b.disabled=true);let total=0;
-   try{await account.countPlay('first');const c=await account.playCounts({game:'first'});total=Number((c.games.find(x=>x.game==='first')||{}).total)||0}catch{}
-   if(!live())return;
-   r.data={lands:[],...(total?{n:total}:{}),top:clock(at),...(land.sent&&land.code?{mine:land.code}:{})};
-   k.finish({...r,rows:[mine]},total?T('myWorld',{a:clock(at),b:String(total)}):T('stoppedAtX',{x:clock(at)}),0)
+   const keyed=b.matches(':focus-visible'),mark=k.mark;
+   const at=Math.min(m.end,Math.max(m.start,t));
+   b.disabled=true;k.hook=null;
+   const holder=b.getRootNode&&b.getRootNode();
+   // #3213 80-3: 11판처럼 누른 그 자리에서 내 초와 세계 최다 초를 서버가 센 수로 견준다. 동의한 나라만 함께 보낸다.
+   void account.taps(m.id,{sec:at,visitor:Arcade.visitor(),...(land.sent&&land.code?{land:land.code}:{})}).then(got=>{
+    if(k.mark!==mark||k.now!==r)return;
+    r.sec=at;film.pause();feel(r,'joy');
+    const top=Number.isFinite(got?.top)?got.top:Math.round(at),most=Number.isFinite(got?.most)?got.most:0,n=Number(got?.n)||1,alone=n<2;
+    const result=alone?T('firstToFall'):T('myWorldTop',{a:clock(at),b:clock(top)});
+    const mine={...m,momentKey:newKey(),start:Math.max(0,at-4),hit:at,end:at+4};
+    serverLands=got?.lands?got.lands.map(x=>Array.isArray(x)?[...x]:x):[];const landRows=serverLands.map(x=>Array.isArray(x)?[...x]:x),at2=land.code?landRows.find(x=>Array.isArray(x)&&x[0]===land.code):null;
+    if(land.code&&!at2)landRows.push([land.code,1,0]);      // 고른 나라는 보내지 않았어도 이 화면에는 내 빛 하나로 보인다
+    r.data={lands:landRows,n,top,most,...(land.sent&&land.code?{mine:land.code}:{})};
+    show(r,{...mine,momentKey:'again'+at},{say:m.note},[[T('onceMore'),()=>{r.sec=null;pin();wait()}],[T('results2'),()=>{r.data={...r.data,lands:serverLands};k.finish({...r,rows:[mine]},result,0)},true]]);
+    const active=holder&&holder.activeElement;if(keyed&&(!active||active===b||!active.isConnected||active===document.body))$('.answers .main')?.focus({preventScroll:true});
+    r.sc.set({say:'<div class="sc-two">'+(alone?'<b><small>'+esc(T('mySecond'))+'</small>'+clock(at)+'</b><strong>'+esc(T('first2'))+'<br>'+esc(T('toFall'))+'</strong>':'<b><small>'+esc(T('mySecond'))+'</small>'+clock(at)+'</b><b class="top"><small>'+esc(T('worldTop',most))+'</small>'+clock(top)+'</b>')+'</div>'});
+   },()=>{if(k.mark===mark&&k.now===r){b.disabled=false;LT.toast(T('pleaseTryAgain'))}});
   }
   wait();void myLand().then(()=>{if(k.now===r&&r.sec==null&&land.code&&$('.after .lands')){$('.after .lands').remove();pin();r.sc?.set({data:r.data})}})
  }
