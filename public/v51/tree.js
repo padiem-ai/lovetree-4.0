@@ -796,8 +796,12 @@ const TreePage=(()=>{
    $('paperSlot').replaceChildren(wrap)
  }
  // 넓은 화면(확정 디자인 v7.12): 메모 종이 한 장이나 흐르는 댓글. 그리기는 notewide.js 가 한다.
+ // 그림책은 책장 안에서 메모를 읽는다. 댓글이 없는 임시 트리에는 메모 탭을 남긴다.
+ const onlyFlow=()=>TreeWide.noMemo(tree)||(skin()==='book'&&!!spot());
  function drawWide(){
-   const flow=(strip==='flow'||TreeWide.noMemo(tree))&&!!spot();
+   const commentsOnly=onlyFlow();
+   const flow=(strip==='flow'||commentsOnly)&&!!spot();
+   $('see').querySelector('[data-strip=memo]').hidden=commentsOnly;
    $('band').hidden=!flow;$('paperSlot').hidden=flow;$('treePage').classList.remove('folded');
    NoteWide.draw(tree,now(),!flow);stripTick=flow?null:NoteWide.live;
    $('see').querySelectorAll('[data-strip]').forEach(b=>{b.setAttribute('aria-pressed',String((b.dataset.strip==='flow')===flow));if(b.dataset.strip==='flow')b.hidden=!spot()})
@@ -1364,10 +1368,17 @@ function commentHeadFor(r){
  $('seeLoop').onclick=toggleLoop;
  $('seeMix').onclick=toggleMix;
  // #2972: 켜진 칸을 다시 누르면 끈다(흐르는 댓글 ↔ 메모). 고른 값은 이 기기에 기억한다.
+ // 글을 쓴 뒤 탭을 누르는 중에 대상 줄이 접히면 손을 뗄 때 탭이 다른 곳에 있다.
+ $('say').addEventListener('pointerdown',e=>{
+   if(wide()&&e.target.closest('[data-strip]')&&$('say').querySelector('.sayRow:focus-within'))e.preventDefault();
+ });
  $('say').querySelectorAll('[data-strip]').forEach(b=>b.onclick=()=>{
    const pick=b.dataset.strip;
    if(wide()){      // 디자인 v7.12: [댓글]을 한 번 더 누르면 댓글 목록이 열린다
-     const again=pick===strip||TreeWide.noMemo(tree);strip=pick;stripWas=null;storeLocal('strip',strip);
+     const again=pick===strip||onlyFlow();
+     strip=pick;
+     stripWas=null;
+     storeLocal('strip',strip);
      if(pick==='flow'&&again||pick==='memo'&&side==='talk')$('seeTalk').click();else paint();return
    }
    strip=pick===strip?(pick==='flow'?'memo':'flow'):pick;

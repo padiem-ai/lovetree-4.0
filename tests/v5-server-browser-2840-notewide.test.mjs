@@ -182,3 +182,218 @@ test('#3213 폭: 760 이하의 메모와 댓글은 전과 같고, 폭이 바뀌�
   assert.deepEqual(await p.evaluate(() => [document.querySelector('.swap').parentElement.id, document.querySelector('#say [data-strip=flow]').hidden, document.getElementById('say').hidden]), ['say', false, true], '좁은 화면은 전과 같다');
   assert.deepEqual(dev.errors, []);
 });
+
+test('#3213 32-1: 넓은 트리의 메모 밑 여백과 단추 줄, 모양 칸은 같은 높이에 맞는다', SKIP(120000), async (t) => {
+  const { server, browser } = await start(t);
+  const dev = await device(browser, server.origin, { width: 1366 });
+  await dev.go('/v51/');
+  const moments = make(6, i => ({
+    memo: i === 0 ? '첫째 줄\n둘째 줄' : '',
+    at: Date.UTC(2026, 11, 1 + i),
+    shape: ['하트', '별', '물방울', '멋짐', '귀여움', ''][i],
+  }));
+  const key = await save(dev, moments);
+  const plain = await save(dev, moments.map((m, i) => ({ ...m, momentKey: id(i + 10), memo: '' })), { name: '빈 종이' });
+  await open51(dev, key);
+  await dev.p.locator('#letter .ltOpen').click();
+  await dev.p.locator('#noteAsk .yes').click();
+  await until(dev.p, () => TreePage.tree.memoOpen === true);
+  await publish(server, dev, key);
+  const wrong = [];
+  for (const [width, height] of [[1366, 900], [768, 1024]]) {
+    // 첫 진입의 댓글과 메모를 본다. 직전 폭에서 고른 탭과 재생 위치를 이어받지 않는다.
+    const visitor = await device(browser, server.origin, { as: 'subject-b', width });
+    await visitor.go('/v51/');
+    for (const who of [dev, visitor]) {
+      const { p } = who;
+      await p.setViewportSize({ width, height });
+      await open51(who, who === dev ? key : SHARE);
+      const check = async (mode, target) => {
+        await p.evaluate(() => document.fonts.ready);
+        const got = await p.evaluate(() => {
+          const box = id => document.getElementById(id).getBoundingClientRect();
+          const paper = document.getElementById('letter')?.getBoundingClientRect();
+          return {
+            height: box('see').height,
+            bottom: box('seeTree').bottom - box('seeActs').bottom,
+            gap: paper?.height ? box('seeFoot').top - paper.bottom : null,
+          };
+        });
+        if (Math.abs(got.height - target) > 1 || Math.abs(got.bottom) > 1 ||
+            (mode !== '댓글' && mode !== '구경' ? Math.abs((got.gap ?? 0) - 10) > 1 : got.gap !== null)) {
+          wrong.push({ width, mode, target, got });
+        }
+      };
+      if (who === dev) {
+        await p.locator('#letter').waitFor();
+        await check('종이', width === 1366 ? 820 : 655);
+        await p.keyboard.press('ArrowRight');
+        await until(p, () => TreePage.now.note === '장면 1' && !TreePage.now.memo);
+        await check('빈 줄', width === 1366 ? 730 : 565);
+        await open51(dev, plain);
+        await p.locator('#say').waitFor();
+        await check('댓글', width === 1366 ? 671 : 506);
+      } else {
+        await p.locator('#ghostActs .vLock').first().waitFor();
+        if (await p.locator('#letter').isVisible()) {
+          await p.locator('#letter [data-strip=flow]').click();
+          await p.locator('#say').waitFor();
+        }
+        await check('구경', width === 1366 ? 671 : 502);
+        // 좁은 폭에서는 초점이 오면 댓글 대상 줄이 열리므로 자판으로 탭을 전환한다.
+        await p.locator('#see [data-strip=memo]:visible').first().press('Enter');
+        await p.locator('#letter .ltBy').waitFor();
+        await check('공개 메모', width === 1366 ? 842.59 : 673.67);
+        await p.keyboard.press('ArrowRight');
+        await until(p, () => TreePage.now.note === '장면 1' && !TreePage.now.memo);
+        await check('구경 빈 줄', width === 1366 ? 759.31 : 590.39);
+        assert.equal(await p.locator('#letter .ltWrite input:visible, #letter .ltSend:visible').count(), 0);
+      }
+    }
+  }
+  assert.deepEqual(wrong, []);
+});
+
+test('#3213 57-5: 넓은 그림책은 책에 메모를 두고 영상 아래에는 댓글만 둔다', SKIP(120000), async (t) => {
+  const { server, browser } = await start(t);
+  const dev = await device(browser, server.origin, { width: 1366 });
+  const { p } = dev;
+  await dev.go('/v51/');
+  const key = await save(dev, make(3, () => ({ memo: '책 속의 글' })), { skin: 'book' });
+  const change = async (name, skin) => {
+    await p.locator('#seeShape').click();
+    await p.locator('#shapeMenu button').filter({ hasText: name }).click();
+    await p.locator(`#treeShape[data-shape="${skin}"]`).waitFor();
+  };
+  for (const [width, height] of [[1366, 900], [768, 1024]]) {
+    await p.setViewportSize({ width, height });
+    await open51(dev, key);
+    await p.locator('#treeShape[data-shape="book"]').waitFor();
+    assert.equal(await p.locator('#letter').isVisible(), false);
+    assert.equal(await p.locator('#see [data-strip=memo]').isVisible(), false);
+    assert.equal(await p.locator('#sayText').isVisible(), true);
+    await strip(p, 'flow');
+    await p.locator('#sidePanel .twChips').waitFor();
+    await strip(p, 'flow');
+    await change('마인드맵', 'mind');
+    await strip(p, 'memo');
+    await p.locator('#letter').waitFor();
+    assert.deepEqual(await lines(p), ['책 속의 글']);
+    await change('그림책', 'book');
+    assert.equal(await p.locator('#letter').isVisible(), false);
+    assert.equal(await p.locator('#sayText').isVisible(), true);
+  }
+});
+
+test('#3213 36-2: 내 메모 글줄과 쓰기 단추 중심이 종이 안에서 맞는다', SKIP(120000), async (t) => {
+  const { server, browser } = await start(t);
+  const dev = await device(browser, server.origin, { width: 1366 });
+  const { p } = dev;
+  await dev.go('/v51/');
+  const key = await save(dev, make(2, () => ({ memo: '두 줄로\n쓴 메모' })));
+  await open51(dev, key);
+  for (const [width, height] of [[1366, 900], [768, 1024]]) {
+    await p.setViewportSize({ width, height });
+    await p.locator('#letter .ltSend').waitFor();
+    const result = await p.evaluate(() => {
+      const box = selector => document.querySelector('#letter ' + selector).getBoundingClientRect();
+      const center = selector => (box(selector).top + box(selector).bottom) / 2;
+      const from = box('.ltWrite').top;
+      return {
+        line: box('.ltText').height,
+        tap: box('.ltWrite input').height,
+        centers: ['.ltWrite input', '.ltBig', '.ltSend'].map(selector => center(selector) - from),
+      };
+    });
+    assert.ok(Math.abs(result.line - 22.25) <= 1, JSON.stringify(result));
+    assert.ok(result.tap >= 44);
+    assert.ok(result.centers.every(y => Math.abs(y - 79) <= 1), JSON.stringify(result));
+  }
+});
+
+test('#3213 37-1: 댓글과 메모 탭은 반지름이 같고 두 단추를 한 줄에 둔다', SKIP(90000), async (t) => {
+  const { server, browser } = await start(t);
+  const dev = await device(browser, server.origin, { width: 1366 });
+  await dev.go('/v51/');
+  const key = await save(dev, make(6, () => ({ memo: '' })));
+  await open51(dev, key);
+  for (const [width, height] of [[1366, 900], [768, 1024]]) {
+    await dev.p.setViewportSize({ width, height });
+    await dev.p.locator('#sayText').waitFor();
+    const tabs = await dev.p.locator('#say .swap button').evaluateAll(list => list.map(b => ({
+      radius: getComputedStyle(b).borderTopLeftRadius,
+      y: b.getBoundingClientRect().y,
+    })));
+    assert.deepEqual(tabs.map(b => b.radius), ['14px', '14px']);
+    assert.equal(tabs[0].y, tabs[1].y);
+  }
+});
+
+test('#3213 57-4: 그림책 책등과 더 담기는 댓글 한 줄 아래로 밀리지 않는다', SKIP(90000), async (t) => {
+  const { server, browser } = await start(t);
+  const dev = await device(browser, server.origin, { width: 768 });
+  const { p } = dev;
+  await p.setViewportSize({ width: 768, height: 1024 });
+  await dev.go('/v51/');
+  const key = await save(dev, make(6, () => ({ memo: '책장 속 글' })), { skin: 'book' });
+  await open51(dev, key);
+  await p.locator('#treeShape .spines').waitFor();
+  const got = await p.evaluate(() => {
+    const box = selector => document.querySelector(selector).getBoundingClientRect();
+    return {
+      height: box('#treeShape').height,
+      gap: box('#seeTree').bottom - box('#seeActs').bottom,
+      inside: document.getElementById('treeShape').lime.el.querySelector('.spines').getBoundingClientRect().bottom <= box('#seeMore').top,
+    };
+  });
+  assert.ok(Math.abs(got.height - 285.14) <= 1, JSON.stringify(got));
+  assert.ok(Math.abs(got.gap) <= 1, JSON.stringify(got));
+  assert.ok(got.inside);
+});
+
+test('#3213 32-7: 날짜 목록은 영상 쪽의 높이를 늘리지 않고 안에서 끝까지 내린다', SKIP(90000), async (t) => {
+  const { server, browser } = await start(t);
+  const dev = await device(browser, server.origin, { width: 768 });
+  const { p } = dev;
+  await dev.go('/v51/');
+  const key = await save(dev, make(6, i => ({ at: Date.UTC(2026, 11, i + 1), memo: '메모' })));
+  for (const [width, height] of [[768, 1024], [1366, 900]]) {
+    await p.setViewportSize({ width, height });
+    await open51(dev, key);
+    const before = await p.locator('#see').boundingBox();
+    await p.locator('#seeGauge').click();
+    const list = p.locator('#sidePanel .dayList');
+    await list.waitFor();
+    const after = await p.locator('#see').boundingBox();
+    assert.ok(Math.abs(after.height - before.height) <= 1, JSON.stringify({ before, after }));
+    assert.equal(await list.locator('.dayShot').count(), 6);
+    assert.ok(await list.evaluate(el => el.scrollHeight > el.clientHeight));
+    await list.locator('.dayShot').first().click();
+    await until(p, () => TreePage.at === 5);
+    await list.locator('.dayShot').last().click();
+    await until(p, () => TreePage.at === 0);
+    assert.equal(await list.locator('.dayShot').last().getAttribute('aria-pressed'), 'true');
+    await p.locator('#sidePanel header .plain').click();
+    await list.waitFor({ state: 'hidden' });
+  }
+});
+
+test('#3213 37-5: 좁은 댓글 칸에서 달기 직후 한 번 눌러 목록을 연다', SKIP(90000), async (t) => {
+  const { server, browser } = await start(t);
+  const dev = await device(browser, server.origin, { width: 768 });
+  const { p } = dev;
+  await p.setViewportSize({ width: 768, height: 1024 });
+  await dev.go('/v51/');
+  const key = await save(dev, make(6));
+  await publish(server, dev, key);
+  await open51(dev, key);
+  await p.locator('#sayText').click();
+  await p.locator('#sayTo [data-to=tree]').click();
+  await p.locator('#sayText').fill('나무에 단 글');
+  await p.locator('#say button.yes').click();
+  await until(p, () => document.querySelector('#say [data-strip=flow]').textContent === '댓글 1');
+  await strip(p, 'flow');
+  await p.locator('#sidePanel .twChips').waitFor({ timeout: 2500 });
+  await p.locator('#sidePanel [data-chip=all]').click();
+  await until(p, () => document.querySelector('#sidePanel .wideTalks')?.innerText.includes('나무에 단 글'));
+});
