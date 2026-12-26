@@ -48,12 +48,12 @@ test('#3094 공유창: 여덟 곳·영상만 기본·비공개 메모는 응답�
   assert.equal(lazyOpen.shareId, '', '창을 여는 것만으로는 링크를 만들지 않는다');
   assert.equal(lazyOpen.url, '');
   assert.equal(lazyOpen.noteShown, true, '누르기 전에 공개된다는 것을 알린다');
-  assert.match(lazyOpen.note, /이 트리가 모두에게 보여요/);
+  assert.match(lazyOpen.note, /링크로만 공유해요. 주소를 아는 사람은 누구나 볼 수 있어요/);
   assert.equal(lazyOpen.open, '나만 보기', '누르기 전에는 나만 보기 그대로다');
   const beforeClick = await fetch(server.origin + '/api/shares', { headers: { cookie: 'lt5test=subject-a' } }).then((r) => r.json());
   assert.equal((beforeClick.shares || []).filter((s) => s.treeId === key && s.status === 'active').length, 0, '창을 열어도 링크가 생기지 않는다');
   await dev.p.locator('#share [data-share=link]').click();
-  await dev.p.waitForFunction(() => !!Share.shareId && !!Share.url, null, { timeout: 10000 });
+  await dev.p.waitForFunction(() => !!Share.shareId && !!Share.url && window.__copy?.includes(Share.shareId), null, { timeout: 10000 });
   const wide = await dev.p.evaluate((secret) => {
     const box = document.getElementById('share');
     const labels = [...box.querySelectorAll('#shareActs [data-share], #shareMore [data-share]')].map((b) => b.dataset.share);
@@ -90,7 +90,7 @@ test('#3094 공유창: 여덟 곳·영상만 기본·비공개 메모는 응답�
   assert.deepEqual(await dev.p.evaluate(() => [document.getElementById('ask').open, TreePage.tree.memoOpen === true]), [false, false], '모두에게 공개를 묻지도 켜지도 않는다');
   assert.equal(await dev.p.evaluate(() => Share.shareId), '', '메모도 함께로 바꾸는 것만으로는 새 링크를 만들지 않는다');
   await dev.p.locator('#share [data-share=link]').click();
-  await dev.p.waitForFunction(() => !!Share.shareId && !!Share.url, null, { timeout: 10000 });
+  await dev.p.waitForFunction(() => !!Share.shareId && !!Share.url && window.__copy?.includes(Share.shareId), null, { timeout: 10000 });
   const shown = await dev.p.evaluate(() => ({ id: Share.shareId, url: Share.pack()?.url || '', shownUrl: Share.url, pic: document.getElementById('sharePic').src }));
   assert.ok(shown.id && shown.id !== wide.shareId, '확인하면 메모 링크가 새로 생긴다(처음 영상만 링크와 다르다)');
   const nowShareId = shown.id;
@@ -111,7 +111,7 @@ test('#3094 공유창: 여덟 곳·영상만 기본·비공개 메모는 응답�
   // 확인한 직후 복사·각 앱 링크도 모두 새 메모 링크다.
   await dev.p.evaluate(() => { window.__opened = []; window.__copy = ''; window.__shared = null; });
   for (const kind of ['link', 'kakao', 'x', 'telegram', 'facebook', 'threads', 'line']) await dev.p.locator('[data-share="' + kind + '"]').click();
-  const memoOut = await dev.p.evaluate(() => ({ opened: window.__opened, copy: window.__copy, shared: window.__shared, pack: Share.pack(), pic: document.getElementById('sharePic').src }));
+  const memoOut = await dev.p.waitForFunction(() => window.__opened.length === 5 && !!window.__copy && ({ opened: window.__opened, copy: window.__copy, shared: window.__shared, pack: Share.pack(), pic: document.getElementById('sharePic').src }), null, { timeout: 5000 }).then((result) => result.jsonValue());
   assert.ok(memoOut.pack.url.includes(nowShareId) && !memoOut.pack.url.includes(wide.shareId), '확인 뒤 복사·앱 주소가 새 메모 링크다: ' + memoOut.pack.url);
   assert.ok(memoOut.copy.includes(nowShareId) && !memoOut.copy.includes(wide.shareId), '확인 뒤 복사한 글이 새 메모 링크다');
   assert.ok(memoOut.opened.length >= 5 && memoOut.opened.every((u) => u.includes(encodeURIComponent(nowShareId)) && !u.includes(encodeURIComponent(wide.shareId))), '확인 뒤 각 앱으로 보내는 주소가 새 메모 링크다');
@@ -153,7 +153,7 @@ test('#3094 공유창: 여덟 곳·영상만 기본·비공개 메모는 응답�
   await dev.p.waitForFunction((id) => !document.getElementById('share').classList.contains('busy') && Share.shareId === id, wide.shareId, { timeout: 20000 });
   await dev.p.evaluate(() => { window.__opened = []; window.__copy = ''; window.__shared = null; });
   for (const kind of ['link', 'kakao', 'x', 'telegram', 'facebook', 'threads', 'line']) await dev.p.locator('[data-share="' + kind + '"]').click();
-  const outs = await dev.p.evaluate(() => ({ opened: window.__opened, copy: window.__copy, shared: window.__shared, pack: Share.pack() }));
+  const outs = await dev.p.waitForFunction(() => window.__opened.length === 5 && !!window.__copy && ({ opened: window.__opened, copy: window.__copy, shared: window.__shared, pack: Share.pack() }), null, { timeout: 5000 }).then((result) => result.jsonValue());
   assert.equal(outs.copy, outs.pack.title + '\n' + outs.pack.url, '복사한 것은 한마디와 공유 주소뿐이다');
   assert.ok(outs.pack.url.includes(wide.shareId) && !outs.pack.url.includes(nowShareId), '영상만을 고르면 복사·앱 주소가 다시 영상만 링크다: ' + outs.pack.url);
   assert.equal(outs.shared, null, '넓은 화면 카카오톡은 기기 공유 창을 열지 않는다');

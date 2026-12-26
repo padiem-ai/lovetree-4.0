@@ -71,13 +71,15 @@ async function listenSafe(server) {
       });
       return;
     } catch (error) {
-      if (error?.code !== 'EADDRINUSE') throw error;
+      // Windows에서 이미 쓰는 포트를 고르면 EACCES로도 거절된다. 마지막 오류는 그대로 알린다.
+      const denied = process.platform === 'win32' && error?.syscall === 'listen' && error.code === 'EACCES';
+      if (attempt === 29 || (error?.code !== 'EADDRINUSE' && !denied)) throw error;
     }
   }
   throw new Error('no free port in safe range');
 }
 
-export async function startV5Server({ root, loginAs = 'subject-a', handles = { 'subject-a': 'tester_a', 'subject-b': 'tester_b' }, moments = [], shares = {}, people = null, roles = {}, delay = null, fail = null, now = () => new Date(), oembed = null, agreement = null, realFeed = false, characters = {}, characterColumn = true } = {}) {
+export async function startV5Server({ root, loginAs = 'subject-a', handles = { 'subject-a': 'tester_a', 'subject-b': 'tester_b' }, moments = [], shares = {}, people = null, roles = {}, delay = null, fail = null, now = () => new Date(), oembed = null, agreement = null, realFeed = false, checkDiscover = false, characters = {}, characterColumn = true } = {}) {
   const repo = createMemoryWorkspaceRepo();
   // #2884 ①: 5 놀이 기록(메모리 저장소) — 워크스페이스 트리를 지우면 그 트리의 판도 지운다(onCommit 훅).
   const playRepo = createMemoryV5PlaysRepo();
@@ -122,6 +124,7 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
   let idSeq = 0;
   const makeId = () => String(++idSeq).padStart(24, 'v');
   const communityRepo = createMemoryCommunityRepo({ roleFor: admin.roleFor, isPrivateTree: visibilityRepo.isPrivate,
+    ...(checkDiscover ? { isDiscoverOn: discoverRepo.isOn } : {}),
     isFollowed: (p, follower, followee) => followRepo.isFollowing({ productId: p, followerSubjectId: follower, followeeSubjectId: followee }) });      // #3213 종의 [팔로우]
   const playService = createV5PlayService({ repo: playRepo, extrasRepo, shareRepo, workspaceRepo: repo, communityRepo, handleRepo, admin, productId: PRODUCT });
   playServiceRef = playService;
@@ -284,16 +287,11 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
       if (path === '/api/community/people' && !realFeed) return people ? send(res, 200, { items: people, nextCursor: null, counts: { people: people.length } }) : send(res, 404, { error: { code: 'not_found' } });
       const share = /^\/api\/public\/shares\/([A-Za-z0-9_-]{20,64})$/.exec(path);
       if (share && shares[share[1]]) return send(res, 200, shares[share[1]]);
-      // #3000 묶음 F: 화면에서 방금 만든 공유(POST /api/shares)도 4.1 공개 읽기와 같은 규칙으로 답한다 —
-      //  취소된 공유 410 · 나만 보기 403 · 없는 공유 404. (고정 자료 shares 는 위에서 먼저 답한다.)
+      // 화면에서 만든 주소는 공유 처리기의 상태·본문을 그대로 보낸다.
       if (share) {
         // 차단 판정·활성 링크 검사·공개 투영은 운영과 같은 shareHandler 를 그대로 거친다(차단이 먼저 404 share_unviewable 로 답한다).
         calls.push({ path, method: req.method, subject });
         const out = await shareHandler({ method: req.method, path, query: url.searchParams, headers: req.headers, body: '' });
-        if (out.status !== 200) return send(res, out.status, out.body, out.headers || {});
-        const row = await shareRepo.load({ productId: PRODUCT, shareId: share[1] });
-        const seen = row ? await visibilityRepo.get({ productId: PRODUCT, subjectId: row.subjectId, treeId: row.treeId }) : null;
-        if (row && seen?.visibility !== 'public') return send(res, 403, { error: { code: 'tree_private' } });
         return send(res, out.status, out.body, out.headers || {});
       }
       if (path.startsWith('/api/')) {

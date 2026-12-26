@@ -1,5 +1,7 @@
-import { createTreeDiscoverRepo } from './tree-discover-postgres.js';
+import { createTreeDiscoverRepo, writeTreeDiscover } from './tree-discover-postgres.js';
+import { createTreeVisibilityRepo, lockTreeShares, writeTreeVisibility } from './tree-visibility-postgres.js';
 import { lockWorkspace, moderationTransaction } from './moderation-lock-postgres.js';
+import { hiddenTreeSql, pendingDeletionOwnerSql, suspendedOwnerSql } from './social-visibility-sql.js';
 import { SHARE_LIST_PAGE_SIZE, decodeShareListCursor, encodeShareListCursor } from '../share-list-pagination.js';
 import { ApiError } from '../errors.js';
 
@@ -19,13 +21,34 @@ const row = value => {
   return mapped;
 };
 const shareMode = input => input?.mode === 'video' ? 'video' : 'memo';
+// 기다리는 사이에 삭제된 트리는 거부한다. 문서 쓰기·운영 판정과는 배타적이고 다른 트리의 같은 읽기는 허용한다.
+async function lockOwnedTree(client, { productId, subjectId, treeId }) {
+  const owner = await client.query(
+    `SELECT 1 FROM lovetree_workspaces WHERE product_id=$1 AND subject_id=$2
+     AND doc->'trees' @> jsonb_build_array(jsonb_build_object('id', $3::text)) FOR SHARE`,
+    [productId, subjectId, treeId]);
+  if (!owner.rowCount) throw new ApiError(404, 'tree_not_found', '트리를 찾을 수 없어요.');
+}
+// 같은 트리 잠금 안에서 처음 본 공개 행(xmin과 갱신 시각)을 대조한다. 행이 없으면 나만 보기다.
+async function checkedVisibility(client, input, expected) {
+  const current = await createTreeVisibilityRepo(client).getForModeration(input);
+  if (expected && (current.visibility !== expected.visibility || current.version !== expected.version)) return null;
+  return current.visibility;
+}
+// 트리 잠금을 잡은 뒤 호출한다. 개별 취소와도 엇갈리지 않도록 커밋까지 해당 행을 지킨다.
+async function activeShare(client, { productId, subjectId, treeId }, shareId) {
+  const { rows } = await client.query(`SELECT * FROM lovetree_shares
+    WHERE product_id=$1 AND subject_id=$2 AND tree_id=$3 AND share_id=$4 AND status='active' FOR SHARE`,
+    [productId, subjectId, treeId, shareId]);
+  return rows[0];
+}
 async function activeVideoShare(client, input) {
   await client.query('SAVEPOINT share_video_lookup');
   try {
     const found = await client.query(
       `SELECT * FROM lovetree_shares
        WHERE product_id=$1 AND subject_id=$2 AND tree_id=$3 AND status='active' AND mode='video'
-       LIMIT 1`,
+       LIMIT 1 FOR SHARE`,
       [input.productId, input.subjectId, input.treeId]
     );
     await client.query('RELEASE SAVEPOINT share_video_lookup');
@@ -73,7 +96,18 @@ async function withTransaction(pool, work) {
     client.release();
   }
 }
+function insertMemoShare(client, input) {
+  return client.query(
+    `INSERT INTO lovetree_shares (product_id, share_id, subject_id, tree_id, entry_moment_id, initial_view, moment_count, owner_country_code)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT (product_id, share_id) DO NOTHING RETURNING *`,
+    [input.productId,input.shareId,input.subjectId,input.treeId,input.entryMomentId,input.view,input.momentCount ?? 0,input.ownerCountryCode || null]
+  );
+}
 export function createShareRepo(pool) {
+  const treeTransaction = (input, work) => withTransaction(pool, async client => {
+    await lockTreeShares(client, input);
+    return work(client);
+  });
   return {
     // 최신 원본과 공유행·소개 동의 정리를 한 트랜잭션에서 맞춘다.
     async withCurrentWorkspace({ productId, subjectId }, sync) {
@@ -94,24 +128,76 @@ export function createShareRepo(pool) {
         client.release();
       }
     },
+    // 공개·소개·운영 숨김·활성 주소를 한 문장으로 읽는다. 메모 열쇠는 유무만 읽는다.
+    async readTreeAccess({ productId, subjectId, treeId }) {
+      const { rows } = await pool.query(`WITH target AS (
+          SELECT product_id, subject_id, $3::text AS tree_id FROM lovetree_workspaces
+          WHERE product_id=$1 AND subject_id=$2 AND doc->'trees' @> jsonb_build_array(jsonb_build_object('id', $3::text))
+        )
+        SELECT s.*, v.visibility, d.discover, m.state->>'memoKey' <> '' AS with_memo,
+          (${hiddenTreeSql('$1', '$2', '$3')} OR ${suspendedOwnerSql('$1', '$2')} OR ${pendingDeletionOwnerSql('$1', '$2')}) AS hidden,
+          (SELECT count(*)::int FROM lovetree_community_hidden_moments
+            WHERE product_id=$1 AND subject_id=$2 AND tree_id=$3) AS hidden_count
+        FROM target t
+        LEFT JOIN lovetree_tree_visibility v USING (product_id,subject_id,tree_id)
+        LEFT JOIN lovetree_tree_discover d USING (product_id,subject_id,tree_id)
+        LEFT JOIN lovetree_shares s ON s.product_id=t.product_id AND s.subject_id=t.subject_id AND s.tree_id=t.tree_id AND s.status='active'
+        LEFT JOIN lovetree_v5_share_state m ON m.product_id=s.product_id AND m.subject_id=s.subject_id AND m.share_id=s.share_id
+        ORDER BY s.created_at DESC, s.share_id DESC`, [productId, subjectId, treeId]);
+      const state = rows[0];
+      if (!state) return null;
+      return {
+        visibility: state.visibility === 'public' ? 'public' : 'private', discover: state.discover === true,
+        moderationHidden: !!state.share_id && state.hidden === true, hiddenMomentCount: state.hidden_count,
+        shares: rows.filter(item => item.share_id).map(item => ({ ...row(item), withMemo: item.with_memo === true }))
+      };
+    },
+    async changeTreeAccess(input) {
+      return treeTransaction(input, async client => {
+        await lockOwnedTree(client, input);
+        if (input.closeLinks !== true) {
+          const reservation = input.discover && !input.shareId && !!input.expectedVisibility;
+          if (!reservation && !await activeShare(client, input, input.shareId)) return null;
+          const previousVisibility = await checkedVisibility(client, input, input.expectedVisibility);
+          if (!previousVisibility) return null;
+          if (input.discover) {
+            if (!reservation && previousVisibility !== 'public') return null;
+            await writeTreeDiscover(client, input);
+          } else await writeTreeVisibility(client, input);
+          return { previousVisibility };
+        }
+        const keys = [input.productId, input.subjectId, input.treeId];
+        await client.query(`DELETE FROM lovetree_share_previews
+          WHERE product_id=$1 AND subject_id=$2 AND tree_id=$3 AND consumed_at IS NULL`, keys);
+        const closed = await client.query(`UPDATE lovetree_shares SET status='revoked', revoked_at=COALESCE(revoked_at,now()), updated_at=now()
+          WHERE product_id=$1 AND subject_id=$2 AND tree_id=$3 AND status='active'`, keys);
+        await writeTreeVisibility(client, { ...input, visibility: 'private' });
+        await writeTreeDiscover(client, { ...input, discover: false });
+        return { closedLinks: closed.rowCount };
+      });
+    },
     async create(input) {
-      const result = await pool.query(
-        `INSERT INTO lovetree_shares (product_id, share_id, subject_id, tree_id, entry_moment_id, initial_view, moment_count, owner_country_code)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT (product_id, share_id) DO NOTHING RETURNING *`,
-        [input.productId,input.shareId,input.subjectId,input.treeId,input.entryMomentId,input.view,input.momentCount ?? 0,input.ownerCountryCode || null]
-      );
-      return row(result.rows[0]);
+      return treeTransaction(input, async client => row((await insertMemoShare(client, input)).rows[0]));
     },
-    async createPreview(input) {
-      await pool.query(
-        `INSERT INTO lovetree_share_previews (token_hash, product_id, subject_id, tree_id, request_hash, expires_at)
-         VALUES ($1,$2,$3,$4,$5,$6)`,
-        [input.tokenHash,input.productId,input.subjectId,input.treeId,input.requestHash,input.expiresAt]
-      );
-      return true;
+    async createPreview(input, ensure) {
+      return treeTransaction(input, async client => {
+        if (ensure && await checkedVisibility(client, input, ensure.expectedVisibility) !== 'public') return false;
+        await client.query(
+          `INSERT INTO lovetree_share_previews (token_hash, product_id, subject_id, tree_id, request_hash, expires_at)
+           VALUES ($1,$2,$3,$4,$5,$6)`,
+          [input.tokenHash,input.productId,input.subjectId,input.treeId,input.requestHash,input.expiresAt]
+        );
+        return true;
+      });
     },
-    async createShareWithPreview(input) {
-      return withTransaction(pool, async client => {
+    async createShareWithPreview(input, { ensure, requiredShareId } = {}) {
+      return treeTransaction(input, async client => {
+        if (ensure || requiredShareId) await lockOwnedTree(client, input);
+        if (requiredShareId && !await activeShare(client, input, requiredShareId)) return { status: 'changed' };
+        if (ensure) {
+          if (await checkedVisibility(client, input, ensure.expectedVisibility) !== 'public') return { status: 'changed' };
+          if (ensure.requireDiscover && !(await createTreeDiscoverRepo(client).get(input)).discover) return { status: 'stale' };
+        }
         const found = await client.query(
           'SELECT * FROM lovetree_share_previews WHERE token_hash=$1 AND product_id=$2 FOR UPDATE',
           [input.tokenHash,input.productId]
@@ -124,12 +210,15 @@ export function createShareRepo(pool) {
         if (preview.tree_id !== input.treeId || preview.request_hash !== input.requestHash) return {status:'stale'};
         if (preview.consumed_at) {
           if (!preview.result_share_id) return {status:'stale'};
-          const existing = await client.query('SELECT * FROM lovetree_shares WHERE product_id=$1 AND share_id=$2', [input.productId,preview.result_share_id]);
-          return existing.rows[0] ? {status:'replayed',share:row(existing.rows[0])} : {status:'missing'};
+          const existing = await activeShare(client, input, preview.result_share_id);
+          return existing ? {status:'replayed',share:row(existing)} : {status:'stale'};
         }
         const mode = shareMode(input);
-        if (mode === 'video') {
-          const existing = await activeVideoShare(client, input);
+        if (mode === 'video' || ensure) {
+          const existing = mode === 'video' ? await activeVideoShare(client, input) : (await client.query(
+            `SELECT * FROM lovetree_shares WHERE product_id=$1 AND subject_id=$2 AND tree_id=$3 AND status='active'
+             ORDER BY created_at DESC, share_id DESC LIMIT 1 FOR SHARE`,
+            [input.productId, input.subjectId, input.treeId])).rows[0];
           if (existing) {
             await client.query('UPDATE lovetree_share_previews SET consumed_at=now(), result_share_id=$2 WHERE token_hash=$1', [input.tokenHash, existing.share_id]);
             return {status:'replayed', share: row(existing)};
@@ -137,11 +226,7 @@ export function createShareRepo(pool) {
         }
         const inserted = mode === 'video'
           ? await insertVideoShare(client, input)
-          : await client.query(
-            `INSERT INTO lovetree_shares (product_id, share_id, subject_id, tree_id, entry_moment_id, initial_view, moment_count, owner_country_code)
-             VALUES ($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT (product_id, share_id) DO NOTHING RETURNING *`,
-            [input.productId,input.shareId,input.subjectId,input.treeId,input.entryMomentId,input.view,input.momentCount ?? 0,input.ownerCountryCode || null]
-          );
+          : await insertMemoShare(client, input);
         if (!inserted.rows[0]) return {status:'collision'};
         const shareId = inserted.rows[0].share_id;
         await client.query('UPDATE lovetree_share_previews SET consumed_at=now(), result_share_id=$2 WHERE token_hash=$1', [input.tokenHash, shareId]);

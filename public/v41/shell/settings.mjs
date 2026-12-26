@@ -201,8 +201,8 @@ function paintTreeVisibilityList(){
  for(const b of box.querySelectorAll('[data-tree-visibility-value]'))b.onclick=()=>setTreeVisibility(b.dataset.treeVisibilityTree,b.dataset.treeVisibilityValue);
 }
 // 트리 관리 창(#810): 같은 선택, 같은 값. 창이 열릴 때마다 서버에서 읽고, 바꾸면 이 표시도 함께 바뀐다(#1916 1번).
-// treeManagerRead: 늦게 온 조회 답이 그 사이에 바꾼 값·다른 트리를 덮지 않게 하는 번호.
-let treeManagerRead=0;
+// 이전 조회·저장 응답으로 다른 트리나 새 선택을 덮지 않는다.
+const visibilityReads=new Map(),visibilityWrites=new Map();
 function paintTreeManagerChoice(state,note=''){
  for(const b of document.querySelectorAll('[data-tree-manager-public]'))b.setAttribute('aria-checked',String(state==='public'));
  for(const b of document.querySelectorAll('[data-tree-manager-private]'))b.setAttribute('aria-checked',String(state==='private'));
@@ -211,28 +211,56 @@ function paintTreeManagerChoice(state,note=''){
 }
 async function setTreeVisibility(treeId,visibility){
  if(!deps.member?.snapshot().owned){notify(t('settings.needLoginVisibility'));return;}
- const answer=await shareApi.setTreeVisibility(treeId,visibility).catch(()=>({ok:false}));
- if(answer&&answer.ok!==false){
-  visibilityByTreeId.set(treeId,visibility);visibilityLookupFailed.delete(treeId);
-  // #1865 3단계: 내 화면이 기억한 공개 트리 주소를 지워 다음 화면이 새로 묻게 한다.
-  void import('../same-moment-appeal.mjs').then(m=>m.forgetMyPublicShares(window)).catch(()=>{});
-  treeManagerRead+=1;
-  paintTreeVisibilityList();
-  if(treeId===window.LT41?.tree?.id)paintTreeManagerChoice(visibility);
-  notify(t(visibility==='private'?'settings.nowPrivate':'settings.nowPublic'));
+ const closing=visibility==='private',write=Symbol();
+ visibilityWrites.set(treeId,write);
+ const answer=await shareApi.setTreeVisibility(treeId,visibility,{closeLinks:closing}).catch(()=>({ok:false}));
+ if(answer?.ok||closing)void import('../same-moment-appeal.mjs').then(m=>m.forgetMyPublicShares(window)).catch(()=>{});
+ // #3213: 닫혔는데 응답만 끊겼거나 응답 전에 이미 다시 공개했을 수 있다.
+ if(closing)await readVisibility(treeId,{manager:treeId===window.LT41?.tree?.id,afterClose:true});
+ if(visibilityWrites.get(treeId)!==write)return;
+ if(!answer?.ok){notify(t('settings.visibilityChangeFailed'));return;}
+ if(closing){
+  if(visibilityByTreeId.get(treeId)==='private')notify(t('settings.nowPrivate'));
+  return;
  }
- else notify(t('settings.visibilityChangeFailed'));
+ visibilityReads.delete(treeId);
+ visibilityByTreeId.set(treeId,visibility);visibilityLookupFailed.delete(treeId);
+ paintTreeVisibilityList();
+ if(treeId===window.LT41?.tree?.id)paintTreeManagerChoice(visibility);
+ notify(t('settings.nowPublic'));
 }
-async function loadTreeVisibility(){
+async function readVisibility(treeId,{manager=false,afterClose=false}={}){
+ if(manager)paintTreeManagerChoice('');
+ const visibilityRead=shareApi.getTreeVisibility(treeId).catch(()=>null);
+ visibilityReads.set(treeId,visibilityRead);
+ const pending=[visibilityRead];
+ if(afterClose){
+  // 설정과 공유 창에서 같은 공개 여부 조회를 쓰고, 소개·목록도 갱신한 뒤 끝낸다.
+  const detail={treeId,visibilityRead,waitUntil:task=>pending.push(task)};
+  globalThis.dispatchEvent?.(new CustomEvent('lt41-tree-links-refresh',{detail}));
+ }
+ const [answer]=await Promise.all(pending);
+ if(visibilityReads.get(treeId)!==visibilityRead)return;
+ const visibility=answer?.ok?answer.visibility:null;
+ if(visibility==='private'||visibility==='public'){
+  visibilityByTreeId.set(treeId,visibility);visibilityLookupFailed.delete(treeId);
+ }else{visibilityByTreeId.delete(treeId);visibilityLookupFailed.add(treeId);}
+ moderationHiddenByTreeId.set(treeId,answer?.moderationHidden===true);
+ hiddenMomentCountByTreeId.set(treeId,Number.isFinite(answer?.hiddenMomentCount)?answer.hiddenMomentCount:0);
+ if(manager&&treeId===window.LT41?.tree?.id){
+  const hiddenNote=answer?.moderationHidden===true
+    ? t('settings.hiddenByPolicy')
+    : (Number.isFinite(answer?.hiddenMomentCount)&&answer.hiddenMomentCount>0 ? t('settings.hiddenMoments',{count:answer.hiddenMomentCount}) : '');
+  if(visibilityLookupFailed.has(treeId))paintTreeManagerChoice('',t('settings.visibilityNowFailed'));
+  else paintTreeManagerChoice(visibility,hiddenNote);
+ }
+ if(manager||afterClose)paintTreeVisibilityList();
+}
+async function loadTreeVisibility(onlyTreeId){
  const trees=Array.isArray(deps.model?.trees)?deps.model.trees:[];
- if(!trees.length){paintTreeVisibilityList();return;}
  for(const tree of trees){
-  const answer=await shareApi.getTreeVisibility(tree.id).then(a=>a).catch(()=>null);
-  const visibility=answer?.ok?answer.visibility:null;
-  if(visibility==='private'||visibility==='public'){visibilityByTreeId.set(tree.id,visibility);visibilityLookupFailed.delete(tree.id);}
-  else{visibilityByTreeId.delete(tree.id);visibilityLookupFailed.add(tree.id);}
-  moderationHiddenByTreeId.set(tree.id,answer?.moderationHidden===true);
-  hiddenMomentCountByTreeId.set(tree.id,Number.isFinite(answer?.hiddenMomentCount)?answer.hiddenMomentCount:0);
+  if(onlyTreeId&&tree.id!==onlyTreeId)continue;
+  await readVisibility(tree.id);
  }
  paintTreeVisibilityList();
 }
@@ -241,23 +269,10 @@ async function loadTreeVisibility(){
 // 첫 누름 대상이 되어 시험·사용자 누름이 목적지를 잃는다. 줄은 창을 열 때 openAccountSettings→loadTreeVisibility가 그린다.
 async function paintTreeManagerVisibility(){
  const treeId=window.LT41?.tree?.id;if(!treeId)return;
- const read=++treeManagerRead;
- paintTreeManagerChoice('');
- const answer=await shareApi.getTreeVisibility(treeId).then(a=>a).catch(()=>null);
- const visibility=answer?.ok?answer.visibility:null;
- if(read!==treeManagerRead||window.LT41?.tree?.id!==treeId)return;
- if(visibility==='public'||visibility==='private'){
-  visibilityByTreeId.set(treeId,visibility);visibilityLookupFailed.delete(treeId);
-  moderationHiddenByTreeId.set(treeId,answer.moderationHidden===true);
-  hiddenMomentCountByTreeId.set(treeId,Number.isFinite(answer.hiddenMomentCount)?answer.hiddenMomentCount:0);
-  const hiddenNote=answer.moderationHidden===true
-    ? t('settings.hiddenByPolicy')
-    : (Number.isFinite(answer.hiddenMomentCount)&&answer.hiddenMomentCount>0 ? t('settings.hiddenMoments',{count:answer.hiddenMomentCount}) : '');
-  paintTreeManagerChoice(visibility,hiddenNote);paintTreeVisibilityList();
- }else paintTreeManagerChoice('',t('settings.visibilityNowFailed'));
+ await readVisibility(treeId,{manager:true});
 }
-for(const b of document.querySelectorAll('[data-tree-manager-public]'))b.onclick=()=>{const id=window.LT41?.tree?.id;if(id)setTreeVisibility(id,'public');};
-for(const b of document.querySelectorAll('[data-tree-manager-private]'))b.onclick=()=>{const id=window.LT41?.tree?.id;if(id)setTreeVisibility(id,'private');};
+for(const b of document.querySelectorAll('[data-tree-manager-public]'))b.onclick=()=>{const id=window.LT41?.tree?.id;if(id)return setTreeVisibility(id,'public');};
+for(const b of document.querySelectorAll('[data-tree-manager-private]'))b.onclick=()=>{const id=window.LT41?.tree?.id;if(id)return setTreeVisibility(id,'private');};
 const treeManagerShare=$('tree-manager-share-link');
 if(treeManagerShare)treeManagerShare.onclick=()=>{
   if(deps.source!=='server'||!deps.member?.snapshot().owned||!window.LT41?.tree)return;

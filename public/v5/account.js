@@ -157,7 +157,10 @@ const account=(()=>{
    // #3000 묶음 F: 축하 공유 상태(LOVETREE 5 공유 행 하나에 얹는다) · 공유 만들기/취소. 서버가 없으면(샘플 층) null.
    shareState:async shareId=>{if(!ServerApi.mode())await ServerApi.probe();return ServerApi.mode()==='server'?ServerApi.shareState(shareId):null},
    saveShareState:async(shareId,state,more)=>{if(!ServerApi.mode())await ServerApi.probe();return ServerApi.mode()==='server'?ServerApi.saveShareState(shareId,state,more):null},
-   shareTree:async(treeKey,mode)=>{if(!ServerApi.mode())await ServerApi.probe();return ServerApi.mode()==='server'?ServerApi.shareTree(treeKey,mode):''},
+   shareTree:async(treeKey,mode,options)=>{
+     if(!ServerApi.mode())await ServerApi.probe();
+     return ServerApi.mode()==='server'?ServerApi.shareTree(treeKey,mode,options):''
+   },
    // #3034: 이미 있는 공유 번호만 읽기(만들지 않음) · 놀이 공개 범위 바꾸기.
    treeShare:async treeKey=>{if(!ServerApi.mode())await ServerApi.probe();return ServerApi.mode()==='server'?ServerApi.shareOf(treeKey):''},
    setPlayVisibility:async(playId,visibility)=>{if(!ServerApi.mode())await ServerApi.probe();return ServerApi.mode()==='server'?ServerApi.savePlayVisibility(playId,visibility):null},
@@ -166,6 +169,12 @@ const account=(()=>{
    listMyShares:async()=>{if(!ServerApi.mode())await ServerApi.probe();return ServerApi.mode()==='server'?ServerApi.listMyShares():[]},
    treeVisibilityAll:async()=>{if(!ServerApi.mode())await ServerApi.probe();return ServerApi.mode()==='server'?ServerApi.treeVisibilityAll():null},
    treeVisibility:async treeKey=>{if(!ServerApi.mode())await ServerApi.probe();return ServerApi.mode()==='server'?ServerApi.getTreeVisibility(treeKey):null},
+   treeAccess:async treeKey=>{if(!ServerApi.mode())await ServerApi.probe();return ServerApi.mode()==='server'?ServerApi.treeAccess(treeKey):null},
+   shareStamp:treeKey=>ServerApi.shareStamp(treeKey),
+   setTreeDiscover:async(treeKey,on,shareId)=>{
+     if(!ServerApi.mode())await ServerApi.probe();
+     return ServerApi.mode()==='server'?ServerApi.setTreeDiscover(treeKey,on,shareId):null
+   },
    setTreeVisibility:async(treeKey,vis)=>{if(!ServerApi.mode())await ServerApi.probe();return ServerApi.mode()==='server'?ServerApi.setTreeVisibility(treeKey,vis):false},
    // #3000 묶음 C: 트리 전용 값(서버 표 lovetree_v5_tree_extras). 서버가 없는 곳(샘플 층)에서는 null 을 돌려준다.
    treeExtras:(treeId)=>ServerApi.mode()==='server'?ServerApi.readExtras({treeId}):Promise.resolve(null),
