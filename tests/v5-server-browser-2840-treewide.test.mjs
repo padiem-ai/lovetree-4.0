@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { chromium } from 'playwright';
-import { REQUIRE, SITE, device, launchV5BrowserWithYouTubeFake, page, startV5Server } from './helpers/v5-server-2840.mjs';
+import { REQUIRE, SITE, VIDEO, device, launchV5BrowserWithYouTubeFake, page, startV5Server } from './helpers/v5-server-2840.mjs';
 import { clean51, open51, pickMore, tapPlay } from './helpers/v5-server-2840-tree.mjs';
 import { LEAF_MOMENTS, leafSave, leafIn, leafUntil, phoneShape } from './helpers/v5-server-2840-phone.mjs';
 
