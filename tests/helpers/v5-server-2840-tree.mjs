@@ -30,7 +30,7 @@ export const tapPlay = async (p) => { const b = p.locator('#seePlay'); if (await
 export const tapOpen = async (p) => {
   await p.waitForFunction(() => { const b = document.getElementById('treeOpen'); return !!b && !b.hidden && !!b.textContent && !document.getElementById('treePage').hidden; }, null, { timeout: 20000 });
   if (await p.locator('#treeOpen').isVisible()) return p.locator('#treeOpen').click();
-  const name = await p.locator('#treeOpen').textContent(); await p.locator('#treeCare').click(); await p.locator('#care').getByRole('button', { name, exact: true }).click();
+  const name = await p.locator('#treeOpen').textContent(); await p.locator('#treeCare').click(); await p.locator('#care').getByRole('button', { name, exact: true }).click(); await p.locator('#treeRanges').waitFor();
 };
 // 이야기책: 눕힌 휴대폰은 머리줄의 단추, 휴대폰과 넓은 화면은 트리 메뉴 ⋯ 안
 export const tapBook = async (p) => {

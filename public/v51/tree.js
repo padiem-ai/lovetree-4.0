@@ -1432,9 +1432,10 @@ function commentHeadFor(r){
  const jotNow=()=>{if(ownTree()&&tree.key){const t=tree,m=now();void import('/v51/folkpick.js').then(f=>f.jot(t,m),()=>LT.toast(T('pleaseTryAgain')))}};
  BigWide.use({talk:()=>wideBar?.querySelector('.wTalk').click(),seeJot:jotNow,seeCut:cutMoment,seeSwap:()=>{if(ownTree())TreeWide.ease?.swapFilm(tree,now())},seeScissor:()=>{screen.pause();void Cut51.scissors(tree,at)}});
  // 폭이 넘나들 때: 쓰던 메모 글은 떠나는 쪽의 칸에서 새 칸으로 옮긴다. 쓰던 글이 없으면 댓글 · 메모 고르기는 그 폭의 것으로 돌아간다(넓은 화면이 먼저 골라 준 메모가 좁은 화면에 남지 않는다).
- TreeWide.fit();NoteWide.fit();TreeWide.watch(()=>{
-   const word=wide()?$('paperSlot').querySelector('#noteForm input')?.value||'':NoteWide.word(),typed=!!word.trim();
-   NoteWide.fit();TreeWide.fit();if(typed)stripWas=null;else if(stripWas!=null)[strip,stripWas]=[stripWas,strip];
+ TreeWide.fit();NoteWide.fit();let wasWide=wide();TreeWide.watch(()=>{
+   const same=wasWide===wide(),slot=()=>$('paperSlot').querySelector('#noteForm input')?.value||'';wasWide=wide();      // same: 휴대폰과 눕힌 휴대폰 사이. 메모와 댓글 고르기는 그대로 두고 쓰던 글만 새로 그린 칸에 옮긴다
+   const word=wide()||same?slot():NoteWide.word(),typed=!!word.trim();
+   NoteWide.fit();TreeWide.fit();if(same);else if(typed)stripWas=null;else if(stripWas!=null)[strip,stripWas]=[stripWas,strip];
    fold();closeMore();toggleAt(false);if(!tree)return;
    if(side==='days')side='';frame();if(!tree)return;paint();if(!typed)return;
    if(wide()){NoteWide.word(word);return}

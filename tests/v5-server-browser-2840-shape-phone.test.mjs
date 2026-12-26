@@ -486,7 +486,7 @@ test('#3213 휴대폰 트리 화면: 머리 한 줄 · 원본 보기 · 내 걸�
     assert.deepEqual([head.role, head.line, head.order, head.gone, head.over <= 0], ['내 트리', true, true, [0, 0], true], width + ': 머리는 이름 · 내 트리 · 연필 · 공유 한 줄이다 ' + JSON.stringify(head)); assert.ok(head.h <= 49, width + ': 머리 높이 ' + head.h);
     for (const s of ['#nameGo', '#treeSend', '#treeBack', '#treeCare']) { const z = await p.evaluate(zone, s); assert.ok(z.hitW >= 43.5 && z.hitH >= 43.5, width + ' ' + s + ' 누름 칸 ' + JSON.stringify(z)); }
     await p.locator('#treeCare').click(); assert.deepEqual((await p.locator('#care .careRow').allInnerTexts()).filter((x) => /나만 보기|이야기책/.test(x)), ['나만 보기', '이야기책'], width + ': 나만 보기와 이야기책은 트리 메뉴에 있다');
-    await p.locator('#care .careRow', { hasText: /^나만 보기$/ }).click(); await leafUntil(p, () => TreePage.tree.open === true);
+    await p.locator('#care .careRow', { hasText: /^나만 보기$/ }).click(); await p.locator('#treeRanges [data-range=public]').click(); await leafUntil(p, () => document.getElementById('treeOpen').textContent === '모두에게 공개');
     // 34-7
     await dev.go('/v51/tree?t=' + key); await leafUntil(p, () => typeof TreePage === 'object' && !!TreePage.tree && !document.getElementById('seeOut').hidden);
     const out = await p.evaluate(() => { const l = [...document.getElementById('seeActs').children].filter((e) => e.getClientRects().length).map((e) => [e.id, e.getBoundingClientRect().left]).sort((a, b) => a[1] - b[1]), a = document.getElementById('seeOut'); return [l.at(-1)[0], a.textContent, a.href]; });
