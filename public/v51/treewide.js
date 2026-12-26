@@ -262,5 +262,5 @@ const TreeWide=(()=>{
   whole.hidden=!!m.whole||!!m.out||!!m.kind&&m.kind!=='youtube'&&!TikTok51.is(m);whole.setAttribute('aria-pressed',String(span==='whole'));
   origin()
  }
- return {on,phone,care,ask,fit,frame,paint,seg,seat,daysPanel,noMemo,DOWN,watch(f){let ran=false;mm.addEventListener('change',()=>{ran=true;setTimeout(()=>{ran=false});f()});slim.addEventListener('change',()=>setTimeout(()=>{if(!ran)f()}))},use(a){api=a},get only(){return on()?k:-1},get ease(){return ease},free(){k=-1;sig=''},rest(){aside.hidden=true;lit='';$('segTrack').classList.remove('inside')},drop(){shutSay();k=-1;mark='';love={key:''};like.hidden=true}}
+ return {on,phone,care,ask,fit,frame,paint,seg,seat,daysPanel,noMemo,DOWN,watch(f){let was=on()+' '+phone();const turn=()=>{const now=on()+' '+phone();if(now!==was){was=now;f()}};mm.addEventListener('change',turn);slim.addEventListener('change',turn)},use(a){api=a},get only(){return on()?k:-1},get ease(){return ease},free(){k=-1;sig=''},rest(){aside.hidden=true;lit='';$('segTrack').classList.remove('inside')},drop(){shutSay();k=-1;mark='';love={key:''};like.hidden=true}}
 })();

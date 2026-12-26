@@ -500,7 +500,7 @@ test('#3213 휴대폰 트리 화면: 머리 한 줄 · 원본 보기 · 내 걸�
     await p.locator('#mapAll .mapFeels button').first().click(); assert.equal(await p.locator('#mapAll .dc.away').count(), 0);
     await p.locator('#mapAll .mapShut').click(); await leafUntil(p, () => !Detail.open && !history.state?.big);
     // 50-1 · 54-2
-    await phoneShape(p, 'list'); assert.equal(Math.round(await leafIn(p, '.thumb').first().evaluate((e) => e.offsetWidth)), 104); await p.locator('#seeBig').click(); await leafIn(p, '.list.full').waitFor();
+    await phoneShape(p, 'list'); assert.equal(Math.round(await leafIn(p, '.thumb').first().evaluate((e) => e.offsetWidth)), 104); await p.locator('#seeBig').click(); await leafIn(p, '.list.full').waitFor(); await p.waitForTimeout(500);
     const thumb = await leafIn(p, '.thumb').first().evaluate((e) => [Math.round(e.offsetWidth), Math.round(e.offsetHeight)]); assert.deepEqual(thumb, [178, 100], width + ': 전체 보기의 그림');
     await shrink(p);
     await p.waitForTimeout(500); await phoneShape(p, 'board'); await leafIn(p, '.tools button').first().waitFor();
@@ -526,4 +526,20 @@ test('#3213 휴대폰 트리 화면: 머리 한 줄 · 원본 보기 · 내 걸�
     const mk = await q.evaluate(zone, '#treeMine'); assert.ok(mk.hitH >= 43.5, JSON.stringify(mk));
     assert.deepEqual([...dev.errors, ...other.errors], [], width + ' 화면 오류 0'); await other.ctx.close(); await dev.ctx.close();
   }
+});
+
+test('#3213 휴대폰의 작은 판: 색 고르는 줄이 순간을 덮지 않는다(나무 · 꽃 나무 · 밤 덩굴, 30개와 300개, 360·390)', opts(150000), async (t) => {
+  const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: PHONE }), { p } = dev;
+  for (const n of [30, 300]) {
+    const key = await leafSave(p, '많은 순간 ' + n, LEAF_MOMENTS(n, 'mn' + n));
+    for (const [width, height] of [[360, 640], [390, 844]]) {
+      await p.setViewportSize({ width, height }); await dev.go('/v51/tree?t=' + key); await leafUntil(p, () => typeof TreePage === 'object' && !!TreePage.tree && !!document.getElementById('treeShape').lime);
+      for (const id of ['love', 'bloom', 'vine']) {
+        await phoneShape(p, id);
+        const v = await p.evaluate(() => { const r = document.getElementById('treeShape').lime.box.shadowRoot, b = (e) => e.getBoundingClientRect(), row = b(r.querySelector('.variant')), box = b(r.querySelector('.canvas')), nodes = [...r.querySelectorAll('.node')]; return { n: nodes.length, hit: nodes.filter((e) => { const q = b(e); return Math.min(q.right, row.right) - Math.max(q.left, row.left) > 0.5 && Math.min(q.bottom, row.bottom) - Math.max(q.top, row.top) > 0.5; }).map((e) => e.dataset.pick), out: nodes.filter((e) => b(e).bottom > box.bottom + 1 || b(e).top < box.top - 1).length }; });
+        assert.deepEqual(v, { n: 30, hit: [], out: 0 }, width + '×' + height + ' ' + n + '개 ' + id);
+      }
+    }
+  }
+  assert.deepEqual(dev.errors, []);
 });

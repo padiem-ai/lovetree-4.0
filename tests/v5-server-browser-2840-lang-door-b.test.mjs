@@ -8,7 +8,7 @@ import vm from 'node:vm';
 import { startV5Server, ROOT, SITE, VIDEO, REQUIRE, page, nick, device, LANGS5, hangulLeft, langPage, MOMENTS, saveTree, openTree, tightOn, PLAY7, arcade, playMe, skipTour, arcadeAudit, F_MOMENTS, fOpenTree, fGuest, heroGuest, heroHead, V4, shapeAudit, V15, shapeAudit15, cupAudit, auditHitOwners, auditOverlapOwners, launchV5BrowserWithYouTubeFake } from './helpers/v5-server-2840.mjs';
 import { validateState } from '../public/v41/domain.mjs';
 import { chromium, skip, launchBrowser } from './helpers/v5-server-2840-browser.mjs';
-import { clean51, tapTalk } from './helpers/v5-server-2840-tree.mjs';
+import { clean51, reach, tapTalk } from './helpers/v5-server-2840-tree.mjs';
 
 test('#3094 공유창: 여덟 곳·영상만 기본·비공개 메모는 응답에 없음·머리줄 공유·만지는 소리·여섯 말(1366·390)', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
   const server = await startV5Server({ root: SITE });
@@ -195,10 +195,10 @@ test('#3094 공유창: 여덟 곳·영상만 기본·비공개 메모는 응답�
   const narrow = await device(browser, server.origin, { width: 390 });
   await narrow.go('/v51/tree?t=' + encodeURIComponent(key));
   await narrow.p.waitForFunction(() => typeof TreePage === 'object' && TreePage.tree, null, { timeout: 20000 });
-  const phone = await narrow.p.evaluate(() => {
+  const phone = await narrow.p.evaluate((hit) => { const reach = (0, eval)(hit);      // 보이는 크기는 디자인의 36px, 누름 칸은 ::after 까지 잰다
     const b = document.getElementById('treeSend'), r = b.getBoundingClientRect(), top = document.getElementById('treeTop').getBoundingClientRect();
-    return { text: b.textContent, hidden: b.hidden, display: getComputedStyle(b).display, inHead: r.top < top.bottom && r.bottom > top.top, w: r.width, h: r.height, overflow: document.documentElement.scrollWidth - innerWidth };
-  });
+    return { text: b.textContent, hidden: b.hidden, display: getComputedStyle(b).display, inHead: r.top < top.bottom && r.bottom > top.top, w: reach(b)[0], h: reach(b)[1], overflow: document.documentElement.scrollWidth - innerWidth };
+  }, '(' + reach + ')');
   assert.equal(phone.text, '공유', '휴대폰 머리줄 글은 공유');
   assert.equal(phone.hidden, false, '내 트리 공유가 숨지 않는다');
   assert.notEqual(phone.display, 'none', '휴대폰 머리줄에 공유가 보인다');
