@@ -92,18 +92,8 @@ function write(node, text) {
 
 
 // ---------- 누구의 대화인가 ----------
-// 회원 번호를 읽는다: 글자 = 그 회원, '' = 로그인이 풀림, null = 지금은 알 수 없음(연결 실패).
-async function readWho() {
-  const ask = () => fetch('/api/subject', { credentials: 'same-origin', cache: 'no-store', headers: { accept: 'application/json' } });
-  try {
-    let r = await ask();
-    // 접속 열쇠가 끝난 것뿐이면 공용 길이 한 번 새로 받는다. 그래도 401 이면 로그인이 풀린 것이다.
-    if (r.status === 401) { await account.handleInfo().catch(() => null); r = await ask(); }
-    if (r.status === 401) return '';
-    const id = r.ok ? (await r.json())?.subject : null;
-    return typeof id === 'string' && id ? id : null;
-  } catch { return null; }
-}
+// 회원 번호: 글자 = 그 회원, '' = 로그인이 풀림, null = 지금은 알 수 없음. store.js 와 같은 함수를 쓴다.
+const readWho = () => Store.readWho();
 // 화면에서 비운다. 이 기기에 남긴 지난 대화는 그 회원이 다시 들어왔을 때만 보인다.
 function wipe() {
   gen++; who = ''; const c = busy; busy = null; try { c?.abort(); } catch { /* 무시 */ }

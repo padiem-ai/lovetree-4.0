@@ -138,3 +138,42 @@ test('#3281 다른 탭에서 나간 뒤 열어 둔 5 쪽도 앞 회원의 내용
   await p.waitForFunction((key) => typeof TreePage === 'object' && TreePage.tree?.key === key && document.getElementById('sayText').value === '다섯의 쓰던 댓글', key, { timeout: 15000 });
   await back.close(); assert.deepEqual(x.errors, []);
 });
+
+test('#3281 회원 확인이 401(다시 받기 성공) · 503 · 연결 끊김일 때 창으로 돌아와도 보던 트리와 쓰던 글이 그대로이고, 알 수 없는 동안 숨긴 것은 연결이 돌아오면 되돌아온다', { ...opt, timeout: 120000 }, async (t) => {
+  const x = await start(t), { p } = x;
+  await x.login(p);
+  const key = await p.evaluate(async (id) => (await account.save({ name: '확인 중에도 남는 트리', skin: 'mind', moments: [{ momentKey: 'whoCheck00001', id, start: 0, hit: 0, end: 60, whole: true, out: false, note: '한 줄', memo: '', shape: '', vertical: false, videoTitle: '영상' }] })).key, VIDEO);
+  await x.go(p, '/v51/tree?t=' + encodeURIComponent(key));
+  await p.waitForFunction((key) => typeof TreePage === 'object' && TreePage.tree?.key === key, key, { timeout: 15000 });
+  await p.locator('#sayText').fill('확인 중에도 쓰던 댓글');
+  const state = () => p.evaluate(() => ({ nick: Store.nick, tree: TreePage.tree?.key || null, say: document.getElementById('sayText').value, hidden: document.getElementById('treePage').hidden, away: JSON.stringify({ ...sessionStorage }).includes('확인 중에도 쓰던 댓글') }));
+  const want = { nick: 'tester_a', tree: key, say: '확인 중에도 쓰던 댓글', hidden: false, away: false };
+  const focus = () => p.evaluate(() => { dispatchEvent(new Event('focus')); });
+  // 1) 접속 열쇠가 끝난 401 이면 한 번 새로 받아 다시 묻고, 회원이 그대로면 화면을 건드리지 않는다
+  let seen = 0;
+  await p.route('**/api/subject', (r) => { seen += 1; return seen === 1 ? r.fulfill({ status: 401, contentType: 'application/json', body: '{"error":{"code":"unauthenticated"}}' }) : r.continue(); });
+  await focus(); await p.waitForTimeout(600);
+  assert.ok(seen >= 2, '401 이면 다시 받은 뒤 다시 묻는다: ' + seen);
+  assert.deepEqual(await state(), want, '401 뒤 다시 받기 성공: 보던 트리와 쓰던 글이 그대로다');
+  await p.unroute('**/api/subject');
+  // 2) 서버 오류(503)에는 아무것도 바꾸지 않는다
+  await p.route('**/api/subject', (r) => r.fulfill({ status: 503, contentType: 'application/json', body: '{"error":{"code":"unavailable"}}' }));
+  await focus(); await p.waitForTimeout(500);
+  assert.deepEqual(await state(), want, '503 에는 보던 트리와 쓰던 글이 그대로다');
+  await p.unroute('**/api/subject');
+  // 3) 연결이 끊겨도 아무것도 바꾸지 않는다
+  await p.route('**/api/subject', (r) => r.abort());
+  await focus(); await p.waitForTimeout(500);
+  assert.deepEqual(await state(), want, '연결 끊김에도 보던 트리와 쓰던 글이 그대로다');
+  await p.unroute('**/api/subject');
+  // 4) 다른 탭이 알려 온 때 답을 알 수 없으면 앞 회원의 것은 가리고, 연결이 돌아오면 저절로 되돌아온다
+  let down = true;
+  await p.route('**/api/subject', (r) => (down ? r.fulfill({ status: 503, contentType: 'application/json', body: '{"error":{"code":"unavailable"}}' }) : r.continue()));
+  await p.evaluate(() => { dispatchEvent(new StorageEvent('storage', { key: 'lt51.left', storageArea: localStorage })); });
+  await p.waitForFunction(() => typeof Store === 'object' && Store.nick === '' && document.getElementById('treePage').hidden, null, { timeout: 8000 });
+  assert.deepEqual(await p.evaluate(() => ({ say: document.getElementById('sayText').value, away: JSON.stringify({ ...sessionStorage }).includes('확인 중에도 쓰던 댓글'), visible: document.body.innerText.includes('확인 중에도 남는 트리') })), { say: '', away: true, visible: false }, '알 수 없으면 앞 회원의 화면을 가리고 쓰던 글은 치워 둔다');
+  down = false;
+  await p.waitForFunction((key) => typeof Store === 'object' && Store.nick === 'tester_a' && TreePage.tree?.key === key && document.getElementById('sayText').value === '확인 중에도 쓰던 댓글', key, { timeout: 10000 });
+  assert.deepEqual(await state(), want, '연결이 돌아오면 저절로 되돌아온다');
+  assert.deepEqual(x.errors, []);
+});

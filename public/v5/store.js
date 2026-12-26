@@ -84,7 +84,24 @@ const Store=(()=>{
    try{if(typeof TreePage!=='undefined')TreePage.drop()}catch{}
    if(closeDialogs)try{document.querySelectorAll('dialog[open]').forEach(d=>d.close())}catch{}
  }
- async function sessionChanged(){
+ // 회원 번호를 읽는다: 글자 = 그 회원, '' = 로그인이 풀림(401), null = 지금은 알 수 없음(서버 오류·연결 실패). ask.js 와 같은 함수를 쓴다.
+ async function readWho(){
+   const ask=()=>fetch('/api/subject',{credentials:'same-origin',cache:'no-store',headers:{accept:'application/json'}});
+   try{
+     let r=await ask();
+     // 접속 열쇠가 끝난 것뿐이면 공용 길이 한 번 새로 받는다. 그래도 401 이면 로그인이 풀린 것이다.
+     if(r.status===401){try{await (typeof account==='object'&&account.handleInfo?account.handleInfo():ServerApi.handleInfo?.())}catch{} r=await ask()}
+     if(r.status===401)return '';
+     if(!r.ok)return null;
+     const id=(await r.json().catch(()=>null))?.subject;
+     return typeof id==='string'&&id?id:null
+   }catch{return null}
+ }
+ // 답을 알 수 없을 때만 잠깐 뒤에 다시 묻는다(연결이 돌아오면 저절로 되돌아오게).
+ let unknownRetry=0;
+ const armUnknown=()=>{if(!unknownRetry)unknownRetry=setTimeout(()=>{unknownRetry=0;void subjectRecheck(true)},1200)};
+ const clearUnknown=()=>{clearTimeout(unknownRetry);unknownRetry=0};
+ async function sessionChanged(known){
    if(!loadedOnce)return;
    if(sessionJob)return sessionJob;
    sessionJob=(async()=>{
@@ -101,8 +118,9 @@ const Store=(()=>{
        if(rules)rules.settle(kit,true);
      }
      ServerApi.resetSession?.();
-     let subject='';
-     try{const r=await fetch('/api/subject',{credentials:'same-origin',cache:'no-store',headers:{accept:'application/json'}});subject=r.ok?String((await r.json())?.subject||''):''}catch{subject=''}
+     const subject=known===undefined?await readWho():known;
+     if(subject===null){armUnknown();return}      // 알 수 없음: 앞 회원의 것은 이미 가렸고, 돌아오면 다시 묻는다
+     clearUnknown();
      if(subject){
        await load();
        if(mark)ServerApi.setBlocked?.(false);
@@ -116,13 +134,13 @@ const Store=(()=>{
    })().catch(()=>{}).finally(()=>{sessionJob=null});
    return sessionJob;
  }
- function subjectRecheck(){
+ async function subjectRecheck(){
    if(!loadedOnce||sessionJob||document.visibilityState==='hidden')return;
    const old=ServerApi.subject?.()||'';
-   fetch('/api/subject',{credentials:'same-origin',cache:'no-store',headers:{accept:'application/json'}}).then(async r=>{
-     const now=r.ok?String((await r.json())?.subject||''):'';
-     if(now!==old)void sessionChanged();
-   }).catch(()=>{});
+   const now=await readWho();
+   if(now===null){if(detached)armUnknown();return}      // 알 수 없음이면 아무것도 바꾸지 않는다
+   clearUnknown();
+   if(now!==old)void sessionChanged(now);
    try{if(typeof Ask51!=='undefined'&&Ask51.on)void Ask51.confirm?.()}catch{}
  }
  window.addEventListener('storage',e=>{
@@ -138,6 +156,7 @@ const Store=(()=>{
  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')subjectRecheck()});
  window.addEventListener('focus',subjectRecheck);
  window.addEventListener('pageshow',e=>{if(e.persisted)subjectRecheck()});
+ window.addEventListener('online',()=>void subjectRecheck());
 
  async function load(){
    try{
@@ -326,6 +345,6 @@ const Store=(()=>{
    return all.length?{kind:'mix',mix:true,mine:true,key:'',name:T('shuffleAll'),who:'',skin:'mind',characterId:me.characterId,moments:all,loose:[]}:null
  }
  const total=t=>t.moments.reduce((n,m)=>n+(m.comments||0),0);
- return {load,ready,enter,leave,lemon,draft,setDraft,result,setResult,edit,freeName,put,plantDraft,replant,out,plantResult,take,got,give,given,mix,total,saveResult,retryPlay,refreshPlays,unplanted,playResult,tabChanged:()=>sessionChanged(),
+ return {load,ready,enter,leave,readWho,lemon,draft,setDraft,result,setResult,edit,freeName,put,plantDraft,replant,out,plantResult,take,got,give,given,mix,total,saveResult,retryPlay,refreshPlays,unplanted,playResult,tabChanged:()=>sessionChanged(),
    get nick(){return me?.name||''},get me(){return me},get trees(){return trees}}
 })();
