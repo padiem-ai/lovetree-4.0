@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>VIP · 가장 가까운 자리</title>
+<link rel="icon" href="/favicon.ico">
+<link rel="stylesheet" href="/fonts/pretendard/pretendardvariable-dynamic-subset.css">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="skin.css"><link rel="stylesheet" href="ticket.css">
+</head>
+<body data-scr="tickets"><script>if(location.search.includes('tour'))document.documentElement.classList.add('tour')</script>
+<canvas id="cv" aria-hidden="true"></canvas>
+<div id="glow" aria-hidden="true"></div>
+
+<main id="tickets" class="scr on">
+  <header class="th"><h1><i class="vipB">VIP</i> 가장 가까운 자리</h1><p>멤버를 바꿔도 노래는 이어져.</p></header>
+  <div id="tkList"></div>
+  <div id="mySeats" hidden></div>
+  <button class="btn ghost helpB" id="tkHelp" hidden>처음이면 안내부터</button>
+  <button class="btn ghost helpB" id="tkHelp2">안내</button>
+</main>
+
+<section id="hall" class="scr" aria-label="공연장">
+  <header class="bar">
+    <button id="toTk" class="btn ghost">‹ 공연 고르기</button>
+    <div class="ttl"><b id="hT"></b><span id="hS"></span></div>
+    <button class="btn helpB">안내</button>
+    <button id="out" class="btn">공연 끝내기</button>
+  </header>
+  <div id="sbs"></div>
+  <p class="hint">누구 앞으로 갈까</p>
+  <button id="addMy" class="btn ghost">+ 내 직캠으로 자리 만들기</button>
+</section>
+
+<section id="seat" class="scr" data-open="" data-el="0" aria-label="내 자리">
+  <header class="bar">
+    <button id="up" class="btn ghost">‹ 공연장</button>
+    <div class="ttl"><b id="sN"></b><span id="sS"></span></div>
+    <button id="wide" class="btn ghost" hidden>넓게 보기</button>
+    <button id="bigT" class="btn" aria-label="크게 보기"><svg viewBox="0 0 24 24" aria-hidden="true" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/></svg><span>크게 보기</span></button>
+    <button id="more" class="mo" aria-expanded="false" aria-label="멤버 지도 · 응원봉 · 공유 · 시간 맞추기 · 원본"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2.1"/><circle cx="12" cy="12" r="2.1"/><circle cx="19" cy="12" r="2.1"/></svg></button>
+  </header>
+  <div id="frame"><div id="screen"></div></div>
+  <div id="under"><p id="msg" aria-live="polite"></p><button id="flow" type="button" hidden></button></div>
+  <div id="dock">
+    <div id="feelRow" role="group" aria-label="지금 마음 · 누르면 이 장면이 내 트리에 담겨요"></div>
+    <form id="lineRow" hidden autocomplete="off"><b id="lT"></b><input id="line" maxlength="40" enterkeyhint="done" placeholder="지금 마음 한 줄" aria-label="지금 마음 한 줄"><button id="lGo" class="ic" type="submit" aria-label="남기기"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.6"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button><button id="lNo" class="ic ghost" type="button" aria-label="안 쓰고 넘기기"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></form>
+    <div id="cutBar" hidden aria-label="내가 고른 컷"><b id="cutT"></b><div id="cutSeg" class="cutSeg"></div></div>
+    <p id="swapSay">♪ 멤버를 바꿔도 <b>노래는 이어져요</b></p>
+    <div id="rowBox"><div id="seatRow" role="group" aria-label="멤버 바꿔 보기"></div><button id="bigB" class="btn" aria-pressed="false">크게 보기</button></div>
+  </div>
+  <aside id="side" aria-label="더 보기">
+    <div id="tools">
+      <button id="tMap" class="tool" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9a8 8 0 0 1 16 0"/><path d="M2.500 14.500a10 10 0 0 0 19 0"/><circle cx="12" cy="13.500" r="2.200" fill="currentColor"/><path d="M9 4h6"/></svg><span>멤버 지도</span></button>
+      <button id="stick" class="tool" aria-pressed="true" aria-label="응원봉 켜고 끄기"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14l-5.500 6.500"/><path d="M14.200 5.400c1.700-1.900 4.700-.300 4.100 2.300-.500 2.300-3.400 4.200-6.500 5.100-.900-3.100-.300-5.700 2.400-7.400z" fill="currentColor"/></svg><span>응원봉</span></button>
+      <button id="auto9" class="tool" aria-pressed="false" aria-label="카메라를 알아서 바꿔 주기"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="7" width="12.500" height="10.500" rx="2.500"/><path d="M15 11l6-3.200v9L15 13.600"/><path d="M6 3.500h5"/></svg><span>카메라 맡기기</span></button>
+      <button id="dance9" class="tool" aria-label="보던 이 춤을 내 캐릭터가 따라 추게 하기"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="13" cy="4.200" r="2"/><path d="M6 8.500l5-1 3 4.500-2 3.500 3 5"/><path d="M12 15.500l-4.500 4.500M11 7.500l5 1.500 3-2.500"/></svg><span>따라 하기</span></button>
+      <button id="share" class="tool"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V4"/><path d="M8 7.500L12 3.500l4 4"/><path d="M5 12v6.500a1.500 1.500 0 0 0 1.500 1.500h11a1.500 1.500 0 0 0 1.500-1.500V12"/></svg><span>공유</span></button>
+      <button class="tool helpB"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.500M12 7.500v.1"/></svg><span>안내</span></button>
+      <button id="tSync" class="tool" aria-expanded="false" aria-label="노래와 어긋나요? 시간 맞추기"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="7.500"/><path d="M12 9v4.200l2.800 1.800"/><path d="M9.500 2.800h5"/></svg><span>시간 맞추기</span></button>
+      <a id="src" class="tool" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="12.500" rx="3.500"/><path d="M10.300 9.600v5.300l4.500-2.650z" fill="currentColor"/></svg><span>원본</span></a>
+    </div>
+    <div id="pMap" class="pane">
+      <div id="map" role="group" aria-label="자리 지도"></div>
+      <button id="clear" class="btn sm" hidden>이 자리 비우기</button>
+    </div>
+    <div id="pSync" class="pane">
+      <span class="sl">영상이 노래보다 빠르면 +, 느리면 −</span>
+      <div class="sync">
+        <button id="offM" class="btn sm" aria-label="0.5초 당기기">−0.5</button>
+        <output id="offV">0.0</output>
+        <button id="offP" class="btn sm" aria-label="0.5초 늦추기">+0.5</button>
+        <button id="beat" class="btn sm">지금이 노래 시작</button>
+        <button id="shape" class="btn sm">세로로 보기</button>
+      </div>
+      <p id="syncMsg" aria-live="polite"></p>
+    </div>
+  </aside>
+</section>
+
+<section id="exit" class="scr" aria-label="오늘의 공연 기록">
+  <header class="bar">
+    <button id="exTk" class="btn ghost">‹ 공연 고르기</button>
+    <div class="ttl exT"><b>오늘의 공연 기록</b><span id="exS"></span></div>
+    <button id="again" class="btn ghost">다시 들어가기</button>
+  </header>
+  <div id="recWrap"><canvas id="rec" width="1080" height="1350" role="img" aria-label="오늘의 공연 기록 그림"></canvas></div>
+  <div class="exb"><div id="exCut" hidden><b id="exCutT"></b><div id="exSeg" class="cutSeg"></div><button id="exPlay" class="btn">다시 보기</button></div><p id="exNote" aria-live="polite"></p><div class="row2"><button id="exSend" class="btn big" hidden>친구에게 보내기</button><button id="recSave" class="btn" hidden>그림 저장</button><button id="exTry" class="btn" hidden>이름 가리고 해 보기</button><button id="plant" class="btn big">공연 트리로 심기</button></div></div>
+  <div id="exWays" hidden role="dialog" aria-label="친구에게 보내기"><div><h3>친구에게 무엇을 보낼까요</h3><button id="recShare" type="button"><b>그림으로 자랑하기</b><span>지금 보이는 이 그림 한 장</span></button><button id="exCutGo" type="button"><b>내가 찍은 무대</b><span>내가 고른 순서 그대로 친구가 봐요</span></button><button id="exTryGo" type="button"><b>친구도 해 보게 하기</b><span>이름을 가리고 고른 다음, 나와 견줘 봐요</span></button><button id="exWaysX" type="button" class="btn">닫기</button></div></div>
+</section>
+
+<div id="paste" role="dialog" aria-labelledby="pT">
+  <div class="box">
+    <h2 id="pT"></h2>
+    <input id="pUrl" placeholder="유튜브 주소" inputmode="url" aria-label="유튜브 주소">
+    <input id="pName" placeholder="자리 이름 (비워도 돼)" maxlength="12" aria-label="자리 이름">
+    <p id="pHint"></p>
+    <div id="pSee" hidden></div>
+    <p id="pErr" aria-live="polite"></p>
+    <div class="row"><button id="pNo" class="btn">그만</button><button id="pGo" class="btn big">여기서 보기</button></div>
+  </div>
+</div>
+
+<script type="module" src="boot.js"></script>
+</body>
+</html>

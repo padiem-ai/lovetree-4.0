@@ -42,7 +42,7 @@ const dropKey = (k) => { try { localStorage.removeItem(k); } catch {} };
 // 이 회원의 것을 이 기기에서 삭제한다(나가기 · 탈퇴).
 export function forget(s) {
   const mark = s.mark(); s.setHeld(s.held().filter((x) => x.owner !== mark)); if (!readJson('result', null)?.guest) put('result', null); put('pendingPlay', null);
-  eachStore((box, name, keys) => { putAway(box, keys); box.removeItem(name); }); for (const k of CHOICES) dropKey(k); dispatchEvent(new Event('lt:left'));
+  eachStore((box, name, keys) => { putAway(box, keys); box.removeItem(name); }); for (const k of CHOICES) dropKey(k); for (const k of ['vip1633.stubs', 'vip1633.moments', 'vip1633.seats']) dropKey(k); dispatchEvent(new Event('lt:left'));
 }
 // 나가기: 아직 심지 못한 순간이 있으면 먼저 한 번 심어 본다. 그래도 남으면 묻고, 머무르면 false 를 돌려준다.
 export async function out(s) {

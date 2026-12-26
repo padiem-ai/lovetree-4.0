@@ -1,6 +1,7 @@
 // [놀이] 화면(디자인 v7.12 plays.js). 주소는 /v51/play, 분야는 /v51/play?c=이름. 손님도 본다.
 //   놀이 상자 일곱 → 누구랑 놀까요? → 놀이 열두 장 → 한 그루, 여러 모습. 분야 화면은 칩 줄과 그 분야의 놀이만.
 //   예전 주소 /v51/door?p= · ?g= · ?who= · ?play= 와 새 주소의 같은 물음은 편(packs.js)과 놀이판이 그대로 연다.
+import {openVip,vipLabel,vipLead} from '/v51/vip/enter.js';
 import {PACKS,WHO} from './packs-index.mjs';
 import {gallery} from './gallery.js';
 import {boxes,cards,cats,catName} from './playcard.js';
@@ -33,6 +34,7 @@ export function rail(r){
  r.addEventListener('click',e=>{if(moved){e.stopPropagation();e.preventDefault()}},true);r.addEventListener('dragstart',e=>e.preventDefault())
 }
 function lane(cls,title,...inside){const s=el('section','lane'+(cls?' '+cls:'')),h=el('header');h.append(el('h2','',title));s.append(h,...inside);return s}
+function vipLane(){const b=button('vipGo',vipLead(),()=>openVip());b.type='button';return lane('plVip',vipLabel(),b)}
 // ---------- 누구랑 놀까요?: 많이 한 그룹부터. 수는 서버가 센 것만 더하고(다섯 사람이 안 되는 편은 서버가 주지 않는다), 없으면 자료의 차례이고 표도 없다 ----------
 const mine=w=>PACKS.filter(p=>p.by===w||WHO[p.by]?.of===w);
 function groups(){
@@ -67,7 +69,7 @@ export function draw(){
   if(c){const g=el('div','rail');body.replaceChildren(lane('',catName(c),g));g.append(...cards(c.ids));rail(g)}
   else{
    const all=el('div','plCards'),looks=el('div','shapeGrid');all.append(...cards(cats.flatMap(x=>x.ids)));
-   body.replaceChildren(boxes(),...(Packs51.has('laugh')?[groups()]:[]),lane('plEvery',T('plays'),all),lane('plShapes',T('oneTreeManyLooks'),looks));
+   body.replaceChildren(vipLane(),boxes(),...(Packs51.has('laugh')?[groups()]:[]),lane('plEvery',T('plays'),all),lane('plShapes',T('oneTreeManyLooks'),looks));
    gallery(looks,page)
   }
   page.scrollTop=0
