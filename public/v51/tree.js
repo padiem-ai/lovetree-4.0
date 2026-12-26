@@ -945,7 +945,10 @@ const TreePage=(()=>{
    if(memo.length>2000){LT.toast(T('memoIsFull'));return false}
    const ticks=[...(Array.isArray(m.ticks)?m.ticks:[]).filter(k=>k.line<line),{line,t:Math.max(0,Math.round(Number(t)*10)/10)}];
    const ok=await Memo.put(tree,m,memo,ticks);
-   if(ok)paint();
+   if(ok){
+     paint();
+     Reach.say(T('settingsSaved'))
+   }
    return !!ok
  }
  // 기념일(수정목록 ⑤): 달력의 '좋아한 지 N일째' 기준 날. 없으면 트리 전용 값에 저장한다.
@@ -1032,6 +1035,7 @@ function commentHeadFor(r){
      try{
        const got=m?await account.comment(key,m.momentKey,text,parent.id):await TalkWide.post(t,text,parent.id);
        if(!sameTalk(t,m))return;
+       Reach.say(T('settingsSaved'));
        saidMore(m,1);if(wide())replyOpen.add(parent.id);
        const row={...(got&&typeof got==='object'?got:{}),id:got?.id||'',parentId:parent.id,deleted:false,
          who:got?.who||Store.nick,text:got?.text||text,mine:true,edited:false,
@@ -1452,9 +1456,11 @@ function commentHeadFor(r){
    try{
      if(wide()&&TalkWide.aim==='tree'){      // 이 트리 전체에 단다
        const t=tree,r=await TalkWide.post(t,text);if(tree?.key!==t.key)return;
+       Reach.say(T('settingsSaved'));
        say.value='';listOf(null).push(r);saidMore(null,1);Band.add(r);strip='flow';paint();return
      }
      const got=await account.comment(key,m.momentKey,text);
+     if(tree&&now()===m)Reach.say(T('settingsSaved'));
      m.comments=(m.comments||0)+1;
      if(tree&&now()===m){say.value='';const r={...(got&&typeof got==='object'?got:{}),id:got?.id||'',parentId:'',deleted:false,who:got?.who||Store.nick,text:got?.text||text,mine:true,edited:false,canEdit:true,canDelete:true,canRestore:false,createdAt:got?.createdAt||new Date().toISOString(),authorHandle:got?.authorHandle||'',authorLabel:got?.authorLabel||'',aiTester:got?.aiTester===true,isOwner:got?.isOwner===true,shareId:tree.key,momentId:m.momentKey};rows.push(r);Band.add(r);strip='flow';paint()}
    }catch(e){if(!isSanctionError(e))LT.toast(String(e&&e.message||'')==='404'?T('commentsOnlyPublic'):T('pleaseTryAgain'))}finally{busy=false}

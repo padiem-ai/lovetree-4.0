@@ -501,7 +501,14 @@ const Composer=(()=>{
    LT.leave(target.key?'/tree?t='+target.key:base?.made?'/result':'/new',{at:stack.at(-1).momentKey})
  }
 
- $('tap').onclick=()=>{if(film&&!film.out){pickMoment(false);$('stackRow').hidden=$('detail').hidden?$('stackRow').hidden:true}};
+ $('tap').onclick=e=>{
+   if(!film||film.out)return;
+   const keyed=e.detail===0&&document.activeElement===$('tap');
+   pickMoment(false);
+   if($('detail').hidden)return;
+   $('stackRow').hidden=true;
+   if(keyed&&!$('cut').hidden)Reach.put($('startHandle'))
+ };
  $('whole').onclick=()=>bookmark();
  $('save').onclick=()=>save();
  $('undo').onclick=step;
