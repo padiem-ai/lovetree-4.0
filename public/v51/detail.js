@@ -36,7 +36,7 @@ const Detail=(()=>{
    const ms=now.t.moments,id=now.t.key||now.t.name;if(onlyOf!==id){onlyOf=id;only=-1}
    const n=[0,0,0,0,0];for(const m of ms){const f=mood(m);if(f<5)n[f]++}if(only>=0&&!n[only])only=-1;
    feels.hidden=!matchMedia('(max-width:760px)').matches||ms.length<3||n.filter(Boolean).length<2;
-   if(!feels.hidden)Reach.hold(feels,()=>feels.replaceChildren(...[-1,0,1,2,3,4].filter(f=>f<0||n[f]).map(f=>{const b=LT.button('','',()=>{only=f;sift()});if(f>=0){b.style.setProperty('--c',tints[f]);b.append(LT.el('i'))}b.append(f<0?T('tw_all'):feelName(f),LT.el('small','',String(f<0?ms.length:n[f])));b.setAttribute('aria-pressed',String(f===only));return b})));
+   if(!feels.hidden)Reach.hold(feels,()=>feels.replaceChildren(...TreeWide.chips(n,ms.length,only,f=>{only=f;sift()})));
    else only=-1;
    cards.forEach(c=>c.classList.toggle('away',only>=0&&mood(ms[+c.dataset.pick]||{})!==only))
  }
