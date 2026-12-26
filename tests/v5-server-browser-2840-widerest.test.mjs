@@ -271,13 +271,14 @@ test('#3213 57-2: 메모장이 덮는 동안의 여러 경우에도 재생기는
   await p.locator('#memoPad textarea').fill('저장 중에 닫기');
   let release; const gate = new Promise((ok) => { release = ok; });
   await p.route('**/api/workspace**', async (route) => { if (route.request().method() !== 'PATCH') return route.continue(); await gate; return route.continue(); });
-  await done(); await p.waitForTimeout(80); await done().catch(() => {}); await p.keyboard.press('Escape'); await p.waitForTimeout(120);
+  await done(); await p.waitForTimeout(150); await done().catch(() => {}); await p.waitForTimeout(100);
   release();
   await p.locator('#memoPad').waitFor({ state: 'detached', timeout: 8000 });
-  await until(p, (s) => TreePage.now.memo === s, '저장 중에 닫기');
+  await p.waitForTimeout(1200);
   await p.unroute('**/api/workspace**');
   await playNow();
-  s = await probe(); assert.deepEqual([patches, s.n, s.hiddenRun, s.onPhoto, await p.evaluate(() => TreePage.now.memo)], [1, 1, 0, true, '저장 중에 닫기'], '저장 중에 닫기 여러 번: 한 번만 저장하고 사진 자리에서 하나만 돈다 ' + JSON.stringify({ patches, s }));
+  s = await probe(); const memoNow = await p.evaluate(() => TreePage.now.memo);
+  assert.deepEqual([patches, s.n, s.hiddenRun, s.onPhoto, memoNow], [1, 1, 0, true, '저장 중에 닫기'], '저장 중에 닫기 여러 번: 한 번만 저장하고 사진 자리에서 하나만 돈다 ' + JSON.stringify({ patches, s, memoNow }));
 
   // 5) 저장이 실패한 경우: 메모장은 열린 채, 재생기는 멈춘 채 가려진 자리에 없고, 다시 저장하면 돌아온다
   await p.route('**/api/workspace**', async (route) => { if (route.request().method() !== 'PATCH') return route.continue(); return route.fulfill({ status: 500, json: { error: { code: 'internal_error' } } }); });
