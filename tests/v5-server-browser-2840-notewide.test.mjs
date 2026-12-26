@@ -4,8 +4,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { chromium } from 'playwright';
-import { REQUIRE, SITE, device, launchV5BrowserWithYouTubeFake, startV5Server } from './helpers/v5-server-2840.mjs';
+import { REQUIRE, SITE, LANGS5, device, launchV5BrowserWithYouTubeFake, startV5Server } from './helpers/v5-server-2840.mjs';
 import { clean51, open51, tapPlay } from './helpers/v5-server-2840-tree.mjs';
+import { reelWorld, openReel, toMoment, MINE } from './helpers/v51-reel11.mjs';
 
 const skip = existsSync(chromium.executablePath()) ? false : 'Chromium 이 없어 건너뜁니다', SKIP = (ms) => ({ skip: REQUIRE ? false : skip, timeout: ms });
 const SHARE = 'share' + 'N'.repeat(20), SECRET = '아무에게도 보이지 않는 메모', LOOSE = '떼어 둔 비밀', id = (i) => 'note-moment-' + String(i).padStart(4, '0');
@@ -29,7 +30,7 @@ test('#3213 36: 메모 종이 — 메모가 있으면 먼저 보이고, 적은 �
   // 메모가 있는 내 트리는 종이가 먼저. [댓글 · 메모]는 쓰는 줄 안에 있다
   assert.deepEqual(await p.evaluate(() => [document.querySelector('#letter .swap [aria-pressed=true]').dataset.strip, document.getElementById('band').hidden, document.getElementById('say').getClientRects().length]), ['memo', true, 0]);
   assert.deepEqual(await lines(p), ['첫 줄', '둘째 줄']); assert.deepEqual(await p.locator('#letter .ltTime').allInnerTexts(), ['0:12'], '초를 찍은 줄에만 초가 있다');
-  assert.deepEqual(await p.locator('#letter .ltViews button').allInnerTexts(), ['붙이기', '편지지', '자막']); assert.equal(await p.locator('#letter .ltOpen').innerText(), '메모 · 나만 보기');
+  assert.deepEqual(await p.locator('#letter .mkShapes button').evaluateAll((l) => l.map((b) => b.dataset.pick)), ['shape:stick', 'shape:letter', 'shape:sub', 'shape:tv']); assert.equal(await p.locator('#letter .mkShapes [aria-pressed=true]').getAttribute('data-pick'), 'shape:stick', '짧은 글의 기본은 포스트잇'); assert.equal(await p.locator('#letter .ltOpen').innerText(), '메모 · 나만 보기');
   for (const w of [1366, 768]) { await p.setViewportSize({ width: w, height: w === 768 ? 1024 : 900 }); await p.waitForTimeout(200); await clean51(dev, w + ' 메모 종이', '#letter'); }
   await p.setViewportSize({ width: 1366, height: 900 });
   // 아직 틀지 않았어도 초를 누르면 그 순간이 나온다
@@ -39,12 +40,20 @@ test('#3213 36: 메모 종이 — 메모가 있으면 먼저 보이고, 적은 �
   const mark = await p.evaluate(() => TreePage.now.ticks.find((x) => x.line === 2)); assert.ok(mark.t >= 10 && mark.t < 40, JSON.stringify(mark));
   await open51(dev, key); assert.deepEqual((await lines(p)).sort(), ['<b>셋째</b>', '둘째 줄', '첫 줄']);
   // 붙이기 · 자막: 고른 모양이 남는다. 재생기 위에는 아무것도 없다
-  await p.locator('#letter [data-view=stick]').click(); await p.locator('#letter .stWait').waitFor(); await tapPlay(p); await until(p, () => !!document.querySelector('#letter .stNote'));
+  await p.locator('#letter .stWait').waitFor(); await tapPlay(p); await until(p, () => !!document.querySelector('#letter .stNote'));
+  await p.evaluate(() => document.getElementById('seeStage').scrollIntoView({ block: 'center' })); await p.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   const over = await p.evaluate(() => { const f = document.getElementById('seeSlot').getBoundingClientRect(), out = []; for (let i = 1; i < 12; i += 1) for (let j = 1; j < 12; j += 1) { const e = document.elementFromPoint(f.left + f.width * i / 12, f.top + f.height * j / 12); if (!e?.closest('#seeSlot')) out.push(e?.id || e?.className); } return [out, f.width >= 200 && f.height >= 200]; });
   assert.deepEqual(over, [[], true]);
-  await p.locator('#letter .stNote').click(); await p.locator('#tapeRail .tape').first().waitFor(); await p.waitForTimeout(600); await open51(dev, key); assert.equal(await p.evaluate(() => TreePage.tree.looks.memoView), 'stick'); assert.equal(await p.locator('#tapeRail .tape').count(), 1, '뗀 테이프가 남는다');
-  await p.locator('#letter [data-view=sub]').click(); await tapPlay(p); await until(p, () => document.querySelector('#subLine p').textContent.length > 0); assert.equal(await p.locator('#letter .ltShare').count(), 0, '아직 받는 화면이 없는 [자막 영상으로 공유]는 두지 않는다');
-  await p.locator('#letter [data-view=letter]').click();
+  await p.locator('#letter .stNote').click(); await p.locator('#tapeRail .tape').first().waitFor(); await p.waitForTimeout(600); await open51(dev, key); await p.waitForFunction(() => document.getElementById('letter')?.dataset.view === 'stick', null, { timeout: 5000 }); assert.equal(await p.locator('#tapeRail .tape').count(), 1, '뗀 테이프가 남는다');
+  await p.locator('#letter [data-pick="shape:sub"]').click(); await tapPlay(p); await until(p, () => TreePage.playing);
+  const tickTimes = await p.evaluate(() => TreePage.now.ticks.map((x) => x.t));
+  await p.evaluate((t) => TreePage.seek(t), Math.max(10, Math.min(...tickTimes, 12) - 0.4));
+  await p.waitForFunction(() => document.getElementById('subLine').innerText.trim() === '', null, { timeout: 5000 });
+  await p.evaluate(() => TreePage.seek(12.2));
+  await p.waitForFunction(() => document.querySelector('#subLine b')?.textContent === '둘째 줄', null, { timeout: 5000 });
+  assert.equal(await p.locator('#subLine b').textContent(), '둘째 줄', '그 초에 맞는 줄이 나온다');
+  assert.equal(await p.locator('#letter .ltShare').count(), 0, '아직 받는 화면이 없는 [자막 영상으로 공유]는 두지 않는다');
+  await p.locator('#letter [data-pick="shape:letter"]').click();
   // 떼기 → 트리 아래의 노란 단추 → 되돌리기, 여기에 붙이기, 삭제
   await p.locator('#letter .ltRows li', { hasText: '첫 줄' }).locator('.ltOff').click(); await until(p, () => document.querySelectorAll('#letter .ltRows li').length === 2); assert.match(await p.locator('#trayTab').innerText(), /떼어 둔 메모\s*1/);
   await p.locator('#toast button', { hasText: '되돌리기' }).click(); await until(p, () => document.querySelectorAll('#letter .ltRows li').length === 3 && document.getElementById('memoTray').hidden);
@@ -217,6 +226,7 @@ test('#3213 32-1: 넓은 트리의 메모 밑 여백과 단추 줄, 모양 칸�
             height: box('see').height,
             bottom: box('seeTree').bottom - box('seeActs').bottom,
             gap: paper?.height ? box('seeFoot').top - paper.bottom : null,
+            parts: paper ? { letter: paper.height, head: document.querySelector('#letter .ltHead')?.getBoundingClientRect().height || 0, slot: document.querySelector('#letter .ltSlot')?.getBoundingClientRect().height || 0, list: document.querySelector('#letter .ltRows')?.getBoundingClientRect().height || 0, form: document.querySelector('#letter .ltWrite')?.getBoundingClientRect().height || 0 } : null,
           };
         });
         if (Math.abs(got.height - target) > 1 || Math.abs(got.bottom) > 1 ||
@@ -226,10 +236,10 @@ test('#3213 32-1: 넓은 트리의 메모 밑 여백과 단추 줄, 모양 칸�
       };
       if (who === dev) {
         await p.locator('#letter').waitFor();
-        await check('종이', width === 1366 ? 820 : 655);
+        await check('속마음', width === 1366 ? 930.06 : 765.14);      // 11판: 짧은 속마음은 포스트잇이 기본이고 줄 목록이 함께 보인다
         await p.keyboard.press('ArrowRight');
         await until(p, () => TreePage.now.note === '장면 1' && !TreePage.now.memo);
-        await check('빈 줄', width === 1366 ? 730 : 565);
+        await check('빈 줄', width === 1366 ? 840.06 : 675.14);
         await open51(dev, plain);
         await p.locator('#say').waitFor();
         await check('댓글', width === 1366 ? 671 : 506);
@@ -243,10 +253,10 @@ test('#3213 32-1: 넓은 트리의 메모 밑 여백과 단추 줄, 모양 칸�
         // 좁은 폭에서는 초점이 오면 댓글 대상 줄이 열리므로 자판으로 탭을 전환한다.
         await p.locator('#see [data-strip=memo]:visible').first().press('Enter');
         await p.locator('#letter .ltBy').waitFor();
-        await check('공개 메모', width === 1366 ? 842.59 : 673.67);
+        await check('공개 메모', width === 1366 ? 872.06 : 703.14);
         await p.keyboard.press('ArrowRight');
         await until(p, () => TreePage.now.note === '장면 1' && !TreePage.now.memo);
-        await check('구경 빈 줄', width === 1366 ? 759.31 : 590.39);
+        await check('구경 빈 줄', width === 1366 ? 869.31 : 700.39);
         assert.equal(await p.locator('#letter .ltWrite input:visible, #letter .ltSend:visible').count(), 0);
       }
     }
@@ -313,7 +323,7 @@ test('#3213 36-2: 내 메모 글줄과 쓰기 단추 중심이 종이 안에서 
         centers: ['.ltWrite input', '.ltBig', '.ltSend'].map(selector => center(selector) - from),
       };
     });
-    assert.ok(Math.abs(result.line - 22.25) <= 1, JSON.stringify(result));
+    assert.ok(Math.abs(result.line - 24.94) <= 1, JSON.stringify(result));      // 11판 넓은 트리의 짧은 속마음은 포스트잇(17px)이 기본이다
     assert.ok(result.tap >= 44);
     assert.ok(result.centers.every(y => Math.abs(y - 79) <= 1), JSON.stringify(result));
   }
@@ -436,4 +446,153 @@ test('#3213 35-2: 이름 바꾸기는 느낌 단추에 붙고 어느 폭에서�
     await menu.locator('.yes').click();
     await menu.waitFor({ state: 'hidden' });
   }
+});
+
+// #3376 11판: 속마음의 모양 넷과 종류를 어디서나 같은 줄로. 넓은 트리 · 순간 화면이 같은 값(mv)을 쓰고, [이 트리 모두] · 되돌리기 · 그 자리 고치기와 삭제가 된다.
+const [RT1] = MINE.map((m) => m.momentKey);
+const showShape = async (p, pick) => { await p.locator('#letter [data-pick="' + pick + '"]').click(); };
+const openKinds = async (p) => { if (!await p.locator('#letter .mkPop .rmKinds').isVisible().catch(() => false)) await p.locator('#letter .mkShapes button[aria-pressed=true]').click(); await p.locator('#letter .mkPop .rmKinds').waitFor({ timeout: 5000 }); };
+
+test('#3376 넓은 트리: 순간 화면에서 고른 모양이 트리에 그대로 보이고, 트리에서 고른 모양이 순간 화면에 그대로 보인다', SKIP(180000), async (t) => {
+  const w = await reelWorld(t, chromium), { a } = w, { p } = a;
+  await p.evaluate(() => localStorage.setItem('lt72.rlHint', '1'));
+  await openReel(a, '/v51/reel?memo=1', RT1); await p.locator('#rlFold').click();
+  await p.locator('#rlMemo [data-pick="shape:letter"]').click(); await p.locator('#rlMemo [data-pick="shape:letter"]').click();
+  await p.locator('#rlMemo [data-pick="kind:sky"]').click();
+  await p.waitForFunction(async (k) => JSON.stringify((await ServerApi.extrasNow(Reel.now.t.key))?.looks?.mv?.[k]) === '["letter","sky"]', RT1, { timeout: 10000 });
+  // 트리(넓은 화면): 순간 화면에서 고른 모양과 종류가 그대로다
+  await a.go('/v51/tree?t=' + encodeURIComponent(w.mine)); await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree, null, { timeout: 20000 });
+  await p.evaluate((k) => TreePage.show(k), RT1);
+  await p.waitForFunction(() => { const n = document.getElementById('letter'); return n?.dataset.view === 'letter' && n?.dataset.paper === 'sky'; }, null, { timeout: 10000 });
+  assert.equal(await p.locator('#letter [data-pick="shape:letter"]').getAttribute('aria-pressed'), 'true');
+  // 트리에서 예능 자막 하트로 바꾸면 그 순간에만 남는다. 전광판 · 예능 자막은 영상 바로 아래다
+  await showShape(p, 'shape:tv'); await openKinds(p); await p.locator('#letter .mkPop [data-pick="kind:heart"]').click();
+  await p.waitForFunction(async (k) => JSON.stringify((await ServerApi.extrasNow(TreePage.tree.key))?.looks?.mv?.[k]) === '["tv","heart"]', RT1, { timeout: 10000 });
+  await p.waitForFunction(() => { const s = document.getElementById('subLine'); return s && !s.hidden && s.dataset.view === 'tv' && s.dataset.tv === 'heart'; }, null, { timeout: 5000 });
+  const place = await p.evaluate(() => {
+    const s = document.getElementById('subLine').getBoundingClientRect(), v = document.getElementById('seeStage').getBoundingClientRect(), slot = document.getElementById('seeSlot').getBoundingClientRect();
+    const out = []; for (let i = 1; i < 8; i += 1) for (let j = 1; j < 8; j += 1) { const e = document.elementFromPoint(slot.left + slot.width * i / 8, slot.top + slot.height * j / 8); if (e && e.closest('#subLine')) out.push(e.id || e.className); }
+    return { below: s.top >= v.bottom - 1, over: out };
+  });
+  assert.deepEqual(place, { below: true, over: [] }, '전광판 · 예능 자막은 재생기 아래에만 있고 위에 올라가지 않는다');
+  assert.match(await p.locator('#subLine').innerText(), /내가 처음 울었던 순간|다시 봐도 그대로다/, '예능 자막에 속마음 글이 나온다');
+  // 거꾸로: 순간 화면에도 트리에서 고른 모양 그대로다
+  await openReel(a, '/v51/reel?memo=1', RT1); await p.waitForFunction(() => { const s = document.getElementById('rlSub'); return s && !s.hidden; }, null, { timeout: 8000 });
+  assert.deepEqual(await p.evaluate(() => { const s = document.getElementById('rlSub'); return [s.hidden, s.dataset.view, s.dataset.tv]; }), [false, 'tv', 'heart']);
+  assert.deepEqual(a.errors, []);
+});
+
+test('#3376 두 기기: 서로 다른 순간의 모양을 바꿔도 둘 다 남는다', SKIP(180000), async (t) => {
+  const { server, browser } = await start(t), a = await device(browser, server.origin, { width: 1366 }); await a.go('/v51/');
+  const key = await save(a, make(3, (i) => ({ memo: '모양 메모 ' + i }))); await open51(a, key);
+  const b = await device(browser, server.origin, { width: 1366 }); await open51(b, key);
+  await showShape(a.p, 'shape:letter'); await openKinds(a.p); await a.p.locator('#letter .mkPop [data-pick="kind:sky"]').click();
+  await a.p.waitForFunction(async (k) => JSON.stringify((await ServerApi.extrasNow(TreePage.tree.key))?.looks?.mv?.[k]) === '["letter","sky"]', id(0), { timeout: 10000 });
+  await b.p.locator('#seeNext').click(); await until(b.p, () => TreePage.at === 1);
+  await showShape(b.p, 'shape:tv'); await openKinds(b.p); await b.p.locator('#letter .mkPop [data-pick="kind:heart"]').click();
+  await b.p.waitForFunction(async (k) => JSON.stringify((await ServerApi.extrasNow(TreePage.tree.key))?.looks?.mv?.[k]) === '["tv","heart"]', id(1), { timeout: 10000 });
+  await a.p.waitForFunction(async ({ x, y }) => { const mv = (await ServerApi.extrasNow(TreePage.tree.key))?.looks?.mv || {}; return JSON.stringify(mv[x]) === '["letter","sky"]' && JSON.stringify(mv[y]) === '["tv","heart"]'; }, { x: id(0), y: id(1) }, { timeout: 10000 });
+  await open51(a, key); await a.p.waitForFunction(() => { const n = document.getElementById('letter'); return n?.dataset.view === 'letter' && n?.dataset.paper === 'sky'; }, null, { timeout: 10000 });
+  await open51(b, key); await b.p.locator('#seeNext').click(); await until(b.p, () => TreePage.at === 1);
+  await b.p.waitForFunction(() => { const n = document.getElementById('letter'); return n?.dataset.view === 'tv' && n?.dataset.tv === 'heart'; }, null, { timeout: 10000 });
+  assert.deepEqual([...a.errors, ...b.errors], []);
+});
+
+test('#3376 [이 트리 모두]와 되돌리기: 트리 전체의 모양을 바꾸고, 한 번 누르면 그 전으로 돌아간다', SKIP(180000), async (t) => {
+  const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev; await dev.go('/v51/');
+  const key = await save(dev, make(3, (i) => ({ memo: '모두 메모 ' + i }))); await open51(dev, key);
+  await showShape(p, 'shape:letter'); await openKinds(p); await p.locator('#letter .mkPop [data-pick="kind:sky"]').click();
+  await p.waitForFunction(async (k) => JSON.stringify((await ServerApi.extrasNow(TreePage.tree.key))?.looks?.mv?.[k]) === '["letter","sky"]', id(0), { timeout: 10000 });
+  await showShape(p, 'shape:sub'); await openKinds(p);
+  const before = await p.evaluate(async () => { const ex = await ServerApi.extrasNow(TreePage.tree.key); return { memoView: ex.looks?.memoView || '', paper: ex.looks?.paper || '', mv: ex.looks?.mv || {} }; });
+  await p.locator('#letter .mkPop [data-pick="all"]').click();
+  await p.waitForFunction(async () => { const ex = await ServerApi.extrasNow(TreePage.tree.key); return ex?.looks?.memoView === 'sub' && Object.keys(ex?.looks?.mv || {}).length === 0; }, null, { timeout: 10000 });
+  // 다른 순간도 트리 전체의 모양으로 보인다
+  await p.locator('#seeNext').click(); await until(p, () => TreePage.at === 1);
+  await p.waitForFunction(() => document.getElementById('letter')?.dataset.view === 'sub', null, { timeout: 5000 });
+  // 되돌리기: 전 모양과 순간마다 고른 것이 함께 돌아온다
+  await p.locator('#toast button', { hasText: '되돌리기' }).click();
+  await p.waitForFunction(async (want) => { const ex = await ServerApi.extrasNow(TreePage.tree.key); return (ex?.looks?.memoView || '') === want.memoView && JSON.stringify(ex?.looks?.mv || {}) === JSON.stringify(want.mv); }, before, { timeout: 10000 });
+  await p.waitForFunction(() => document.getElementById('letter')?.dataset.view === 'stick', null, { timeout: 5000 });
+  assert.deepEqual(dev.errors, []);
+});
+
+test('#3376 속마음 고치기와 삭제는 그 자리에서, 저장하지 못하면 쓴 글을 잃지 않는다', SKIP(180000), async (t) => {
+  const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev; await dev.go('/v51/');
+  const key = await save(dev, make(3, (i) => ({ memo: i ? '메모 ' + i : '처음 글' }))); await open51(dev, key);
+  await p.locator('#letter .mkPen').click(); const ta = p.locator('#letter .mkEdit'); await ta.waitFor(); assert.equal(await ta.inputValue(), '처음 글');
+  const cut = (r) => (r.request().method() === 'GET' ? r.continue() : r.fulfill({ status: 503, json: { error: { code: 'test_failure' } } })), broken = (v) => (v ? p.route('**/api/**', cut) : p.unroute('**/api/**', cut));
+  await broken(true); await ta.fill('저장하지 못한 글'); await p.locator('#letter .mkActs .on').click();
+  await until(p, () => document.getElementById('toast').textContent.includes(T('r12_kept')));
+  assert.equal(await ta.inputValue(), '저장하지 못한 글', '저장하지 못하면 쓴 글은 칸에 그대로 있다'); assert.equal(await p.locator('#letter .mkEdit').isVisible(), true);
+  await broken(false); await p.locator('#letter .mkActs .on').click();
+  await until(p, () => [...document.querySelectorAll('#letter .ltText')].some((e) => e.textContent === '저장하지 못한 글'));
+  await p.waitForFunction(() => TreePage.now.memo === '저장하지 못한 글', null, { timeout: 8000 });
+  // 삭제와 되돌리기
+  await p.locator('#letter .mkBin').click();
+  await p.waitForFunction(() => document.querySelectorAll('#letter .ltText').length === 0, null, { timeout: 8000 });
+  await p.locator('#toast button', { hasText: '되돌리기' }).click();
+  await until(p, () => [...document.querySelectorAll('#letter .ltText')].some((e) => e.textContent === '저장하지 못한 글'));
+  await open51(dev, key); assert.equal(await p.evaluate(() => TreePage.now.memo), '저장하지 못한 글'); assert.deepEqual(dev.errors, []);
+});
+
+test('#3376 남의 트리 · 공유 링크: 주인이 고른 그대로 보이고 바꾸는 줄은 없으며 자료에 mv 가 없다', SKIP(180000), async (t) => {
+  const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev; await dev.go('/v51/');
+  const key = await save(dev, make(3, (i) => ({ memo: '메모 ' + i }))); await open51(dev, key);
+  await showShape(p, 'shape:tv'); await openKinds(p); await p.locator('#letter .mkPop [data-pick="kind:heart"]').click();
+  await p.waitForFunction(async (k) => JSON.stringify((await ServerApi.extrasNow(TreePage.tree.key))?.looks?.mv?.[k]) === '["tv","heart"]', id(0), { timeout: 10000 });
+  await publish(server, dev, key);
+  // 다른 사람: 속마음을 켜지 않았으면 자료와 화면 어디에도 mv 가 없다. 바꾸는 줄도 없다
+  const b = await device(browser, server.origin, { as: 'subject-b', width: 1366 }), q = b.p; let all = '';
+  q.on('response', async (r) => { if (/json|html/.test(r.headers()['content-type'] || '')) all += await r.text().catch(() => ''); });
+  await b.go('/v51/'); await open51(b, SHARE);
+  assert.equal(await q.locator('#letter .mkShapes, #letter .mkDo, #letter .mkEdit, #letter .mkActs').filter({ visible: true }).count(), 0, '남의 트리에는 모양 고르는 줄도 고치기와 삭제도 없다');
+  assert.equal(await q.locator('#see [data-strip=memo]').isHidden(), true, '공개한 속마음이 없으면 속마음 탭도 없다');
+  assert.ok(!/"mv"/.test(all), '남에게 간 응답에 mv 가 없다');
+  const pub = await q.evaluate(async (s) => (await fetch('/api/v5/tree-extras?shareId=' + encodeURIComponent(s))).json(), SHARE);
+  assert.equal('mv' in (pub.extras?.looks || {}), false, '공개 자료에 mv 가 없다');
+  // 주인이 속마음을 모두에게 보이게 켜면: 주인이 고른 모양 그대로 보이고, 바꾸는 줄은 없다
+  await p.evaluate((k) => account.saveTreeExtrasStrict(k, { memoOpen: true }), key);
+  await b.go('/v51/'); await open51(b, SHARE);
+  await q.locator('#see [data-strip=memo]').click();
+  await q.waitForFunction(() => { const n = document.getElementById('letter'); return n?.dataset.view === 'tv' && n?.dataset.tv === 'heart'; }, null, { timeout: 10000 });
+  assert.equal(await q.locator('#letter .mkShapes, #letter .mkDo, #letter .mkEdit, #letter .mkActs').filter({ visible: true }).count(), 0, '공개된 남의 속마음에도 바꾸는 줄이 없다');
+  assert.equal(await q.locator('#letter .ltText').first().innerText(), '메모 0');
+  assert.deepEqual([...dev.errors, ...b.errors], []);
+});
+
+test('#3376 look12.js 와 look12.css 는 첫 화면에서 받지 않고 넓은 트리를 열 때 받는다', SKIP(90000), async (t) => {
+  const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev, got = [];
+  p.on('request', (r) => { const f = new URL(r.url()).pathname; if (/^\/v51\/(look12\.js|look12\.css|reel-words\.js)$/.test(f)) got.push(f); });
+  await dev.go('/v51/'); await p.waitForFunction(() => typeof Store === 'object' && document.documentElement.classList.contains('up'), null, { timeout: 20000 }); await p.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  assert.deepEqual(got, [], '첫 화면에서는 받지 않는다');
+  const key = await save(dev, make(2, (i) => ({ memo: '속마음 ' + i }))); await open51(dev, key);
+  await p.waitForFunction(() => !!document.querySelector('#letter .mkShapes button'), null, { timeout: 10000 });
+  assert.deepEqual([...new Set(got)].sort(), ['/v51/look12.css', '/v51/look12.js', '/v51/reel-words.js']);
+  assert.deepEqual(dev.errors, []);
+});
+
+test('#3376 넓은 트리의 속마음 줄: 1366 · 768 폭, 밝게 · 어둡게, 여섯 언어에서 넘치거나 겹치지 않는다', SKIP(300000), async (t) => {
+  const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev; await dev.go('/v51/');
+  const key = await save(dev, make(3, (i) => ({ memo: '속마음 글 ' + i, ticks: i === 0 ? [{ line: 0, t: 12 }] : [] })));
+  const wrong = [];
+  for (const lang of LANGS5) {
+    await dev.go('/v51/tree?t=' + encodeURIComponent(key) + '&lang=' + lang); await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree, null, { timeout: 20000 });
+    for (const theme of ['light', 'dark']) {
+      await p.evaluate((v) => { document.documentElement.dataset.theme = v; }, theme);
+      for (const [w, h] of [[1366, 900], [768, 1024]]) {
+        await p.setViewportSize({ width: w, height: h }); await p.evaluate((k) => TreePage.show(k), id(0));
+        await p.locator('#letter').waitFor({ timeout: 10000 }); await openKinds(p);
+        const got = await p.evaluate(() => {
+          const box = document.getElementById('letter').getBoundingClientRect(), sh = [...document.querySelectorAll('#letter .mkShapes button')], ks = [...document.querySelectorAll('#letter .mkPop .rmKinds button')].filter((b) => b.getClientRects().length);
+          const bs = [...sh, ...ks].filter((b) => b.getClientRects().length).map((b) => { const r = b.getBoundingClientRect(); return { t: b.ariaLabel || b.title || b.textContent, r: [r.left, r.top, r.right, r.bottom] }; });
+          const overlap = [];
+          for (let i = 0; i < bs.length; i += 1) for (let j = i + 1; j < bs.length; j += 1) { const a = bs[i].r, b = bs[j].r; if (Math.min(a[2], b[2]) - Math.max(a[0], b[0]) > 0.75 && Math.min(a[3], b[3]) - Math.max(a[1], b[1]) > 0.75) overlap.push([bs[i].t, bs[j].t]); }
+          return { shapes: sh.length, kinds: ks.length, overflowX: document.documentElement.scrollWidth - innerWidth, clipped: sh.map((b) => { const r = b.getBoundingClientRect(); return { t: b.ariaLabel || b.title || b.textContent, r: [r.left, r.top, r.right, r.bottom] }; }).filter((x) => x.r[0] < box.left - 1 || x.r[2] > box.right + 1 || x.r[1] < box.top - 1 || x.r[3] > box.bottom + 1).map((x) => x.t), out: bs.filter((x) => x.r[0] < -1 || x.r[2] > innerWidth + 1 || x.r[1] < -1 || x.r[3] > innerHeight + 1).map((x) => x.t), overlap, text: [...document.querySelectorAll('#letter button')].every((b) => !/undefined|null|NaN/.test(b.textContent)) };
+        });
+        if (got.overflowX > 1 || got.shapes !== 4 || got.kinds < 6 || got.clipped.length || got.out.length || got.overlap.length || !got.text) wrong.push({ lang, theme, w, got });
+      }
+    }
+  }
+  assert.deepEqual(wrong, []); assert.deepEqual(dev.errors, []);
 });

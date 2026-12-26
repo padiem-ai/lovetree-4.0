@@ -1,12 +1,14 @@
 'use strict';
 // 넓은 화면(폭 761px 이상이면서 높이 551px 이상): 전체 보기의 아래 줄과 메모의 종이(확정 디자인 v7.12 의 feel.js 의 seatBar · bigBar · paper.js), 순간 단추 줄(39)을 옮겼다.
 //   아래 줄: 번호와 한마디 · 느낌 · 메모 쓰는 칸 · [댓글] · [종이] · [크게]. 메모는 적고 다른 곳을 누르면 남는다. 디자인에 없는 [댓글]은 하던 일 그대로 여기에 둔다.
-//   종이 열 가지는 주인이 고르면 트리에 남고(looks.paper), 그 트리를 보는 사람에게도 같은 종이로 보인다. 남이 고른 종이는 그 화면에서만 바뀌고 저장하지 않는다.
+//   종이 열 가지는 속마음의 모양 · 종류(look12.js)와 같은 값이다: 주인이 고르면 그 순간의 look(looks.mv[순간]=[모양,종류])에 남고, 그 트리를 보는 사람에게도 같은 종이로 보인다. 남이 고른 종이는 그 화면에서만 바뀌고 저장하지 않는다(#3376).
 //   순간 단추 줄의 영상 바꾸기(⇄)는 ease51.js 의 swapFilm · canSwap 을 부른다: 새 순간으로 갈아 끼우고 자리와 차례만 그대로다.
 const BigWide=(()=>{
  const {el,button}=LT,{mood,feelName,tints}=Feel51,on=()=>TreeWide.on(),page=$('treePage'),MOST=2000;
  const SET=[['','bw_p0'],['pink','bw_p1'],['sky','bw_p2'],['mint','bw_p3'],['lilac','bw_p4'],['white','bw_p5'],['line','bw_p6'],['grid','bw_p7'],['flower','bw_p8'],['night','bw_p9']];
  const own=t=>!!t&&!!t.mine&&!t.mix,canWrite=t=>!!t&&!t.mix&&(t.mine||!t.key);
+ // 종이의 값은 속마음의 모양 · 종류(look12.js) 한 벌을 쓴다(첫 문서에는 넣지 않고 넓은 트리를 그릴 때 받는다).
+ let Look=null,lookJob=null;const getLook=()=>lookJob??=import('/v51/look12.js').then(got=>{Look=got;try{if(on()&&TreePage.tree&&!page.hidden)sync(TreePage.tree,TreePage.now)}catch{}return got},err=>{lookJob=null;throw err});
  // ---------- 아래 줄 ----------
  const bar=el('div'),name=el('b'),memo=el('textarea'),tools=el('span','ppTools'),talk=button('bwTalk',T('comment'),()=>api.talk?.());bar.id='bigBar';bar.hidden=true;
  memo.rows=1;memo.maxLength=MOST;memo.placeholder=memo.ariaLabel=T('bw_memo');
@@ -20,7 +22,7 @@ const BigWide=(()=>{
  memo.addEventListener('keydown',e=>{if(e.isComposing)return;if(e.key==='Escape'||e.key==='Enter'&&!e.shiftKey){e.preventDefault();memo.blur()}e.stopPropagation()});
  memo.addEventListener('blur',()=>{tall();if(home&&key)void keep(home,home.moments.find(x=>x.momentKey===key),memo.value)});
  function draw(t,m,big){
-  sync(t);const show=on()&&!!big&&!!t&&!!m;bar.hidden=!show;const pill=$('feelNow');
+  sync(t,m);const show=on()&&!!big&&!!t&&!!m;bar.hidden=!show;const pill=$('feelNow');
   if(!show){if(pill.parentNode===bar)$('seeLine').after(pill);key='';home=null;return}
   if(pill.parentNode!==bar)name.after(pill);name.textContent=TreePage.at+1+(LT.line(m)?' · '+LT.line(m):'');
   talk.hidden=!TreePage.spot(m.momentKey);talk.setAttribute('aria-pressed',String(page.classList.contains('wTalk')));
@@ -29,18 +31,26 @@ const BigWide=(()=>{
  }
  // ---------- 종이 ----------
  const put=(n,k)=>{if(k)n.dataset.paper=k;else delete n.dataset.paper},valid=k=>SET.some(s=>s[0]===k)?k:'',
- nowOf=t=>paperTree===t&&paperView!==null?paperView:valid(t?.looks?.paper);
- function sync(t){put(document.documentElement,on()&&t&&!page.hidden?nowOf(t):'')}
+ nowOf=(t,m=TreePage.now)=>paperTree===t&&paperView!==null?paperView:(()=>{if(Look&&m){const [v,k]=Look.lookOf({t,m},String(m.memo||'').trim());return Look.under(v)?valid(t?.looks?.paper):valid(k)}return valid(t?.looks?.paper)})();
+ function sync(t,m=TreePage.now){if(!Look)void getLook().catch(()=>{});put(document.documentElement,on()&&t&&!page.hidden?nowOf(t,m):'')}
+ function pickPaper(t,k){
+  if(own(t)){
+   const m=TreePage.now||t.moments?.[0];if(Look&&m){const [v]=Look.lookOf({t,m},String(m.memo||'').trim());Look.choose({t,m},v==='letter'?'letter':'stick',k);sync(t,m);try{TreePage.repaint()}catch{}}
+   else TreePage.look({paper:k});
+  }else{paperTree=t;paperView=k;sync(t)}
+ }
  function sheet(t){
   const g=el('div','ppPick');g.setAttribute('role','group');g.ariaLabel=T('bw_paperSay');
-  g.append(...SET.map(([k,n])=>{const b=button('','',()=>{if(own(t))TreePage.look({paper:k});else{paperTree=t;paperView=k}sync(t);g.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)))}),i=el('i','ppSwatch');b.type='button';put(i,k);b.append(i,el('span','',T(n)));b.setAttribute('aria-pressed',String(nowOf(t)===k));return b}));return g
+  g.append(...SET.map(([k,n])=>{const b=button('','',()=>{pickPaper(t,k);g.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)))}),i=el('i','ppSwatch');b.type='button';put(i,k);b.append(i,el('span','',T(n)));b.setAttribute('aria-pressed',String(nowOf(t)===k));return b}));return g
  }
  // ---------- 크게 읽고 쓰기: 앞뒤로 넘기면 메모가 있는 순간만 이어진다 ----------
  const d=el('dialog');d.id='paperBig';document.body.append(d);let ta=null,cur=null;
  const save=()=>{if(ta&&cur){const v=ta.value;ta=null;return keep(cur.t,cur.m,v)}};
  d.addEventListener('click',e=>{if(e.target===d)d.close()});d.addEventListener('close',()=>{void save();cur=null;d.replaceChildren()});
  function read(k,choosing=false){
-  const t=TreePage.tree,m=t&&TreePage.find(k);if(!m||!on())return;void save();cur={t,m};const w=canWrite(t),ownT=own(t),list=t.moments.filter(x=>x.memo||x===m),i=list.indexOf(m),f=mood(m),head=el('header'),foot=el('footer'),box=sheet(t);box.hidden=!choosing;
+  const t=TreePage.tree,m=t&&TreePage.find(k);if(!m||!on())return;
+  if(!Look){void getLook().then(()=>{if(TreePage.tree===t&&TreePage.now)read(k,choosing)}).catch(()=>{});return}
+  void save();cur={t,m};const w=canWrite(t),ownT=own(t),list=t.moments.filter(x=>x.memo||x===m),i=list.indexOf(m),f=mood(m),head=el('header'),foot=el('footer'),box=sheet(t);box.hidden=!choosing;
   const go=n=>{const b=button('ppGo',n<0?'‹':'›',()=>{const x=list[i+n];TreePage.show(x.momentKey);read(x.momentKey);(d.querySelectorAll('.ppGo')[n<0?0:1]).focus()},T(n<0?'bw_prev':'bw_next'));b.type='button';b.disabled=!list[i+n];return b};
   const at=Order51.when(t,m);head.append(el('span','ppWhen',at?new Date(at).toLocaleDateString(document.documentElement.lang||undefined,{...(new Date(at).getFullYear()===new Date().getFullYear()?{}:{year:'numeric'}),month:'long',day:'numeric'}):''));
   if(f<5){const s=el('span','ppFeel',feelName(f));s.style.setProperty('--c',tints[f]);head.append(s)}head.append(el('i'));

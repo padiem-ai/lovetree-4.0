@@ -3,6 +3,8 @@
 //   남는 곳: looks.mv[순간] = [모양, 종류]. 고른 적이 없는 순간은 트리의 것(memoView · paper · led9 · tv9), 그것도 없으면 짧은 글은 포스트잇, 긴 글은 편지지.
 //   새로 쓸 때의 모양은 이 기기의 memoLast 하나: 마지막에 고른 것.
 //   누구의 것인가: 내 트리(Store)에 있는 순간만 고친다. 남의 것은 주인이 고른 그대로 보이고, 글은 서버가 준 것만 있다.
+//   순간 화면 · 넓은 트리 · 담기 · 설정이 이 파일 하나를 쓴다(#3376). 첫 문서에는 넣지 않고 쓸 때만 받는다.
+import '/v51/reel-words.js';
 const { el, button } = LT;
 export const VIEW = ['stick', 'letter', 'sub', 'tv'], under = (v) => v === 'sub' || v === 'tv', nameOf = (v) => T(`r12_${v}`);
 const PAPERS = ['', 'pink', 'sky', 'mint', 'lilac', 'white', 'line', 'grid', 'flower', 'night'],
@@ -14,15 +16,22 @@ const ICON = {
   pen: '<path d="M4 20l1.200-4.300L16.600 4.300l3.100 3.100L8.300 18.800Z"/><path d="M14.500 6.400l3.100 3.100"/>', bin: '<path d="M4.500 7h15M9.500 7V4.500h5V7M6.500 7l.9 12.500h9.200L17.500 7M10.300 11v5M13.700 11v5"/>'
 };
 export const svg = (k) => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.900" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">' + ICON[k] + '</svg>';
+// 모양 · 종류의 모습은 이 파일을 받을 때 함께 온다. 첫 문서에는 없다.
+if (typeof document !== 'undefined' && !document.querySelector('link[data-look12]')) {
+  const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = '/v51/look12.css'; l.dataset.look12 = ''; document.head.append(l);
+}
 
 // ---------- 내 것 ----------
 // 둘러보기에 나온 내 공개 트리는 공개 번호로 온다. 내 이름의 트리이고 같은 순간이 내 기록에 있을 때만 내 것으로 본다.
 export function ownTree(x) {
   if (!x || x.t.shelf || x.t.mix) return null;
   const has = (t) => t.moments.some((m) => m.momentKey === x.m.momentKey);
-  if (x.t.mine) return Store.trees.find((t) => t.key === x.t.key && has(t)) || null;
+  if (x.t.mine) return Store.trees.find((t) => t.key === x.t.key && has(t)) || (x.t.key && typeof TreePage === 'object' && TreePage?.tree?.key === x.t.key && has(TreePage.tree) ? TreePage.tree : null) || null;
   return Store.nick && x.t.who === Store.nick ? Store.trees.find(has) || null : null;
 }
+// 트리 하나를 통째로(순간을 정하지 않고) 다룰 때의 내 트리. 심기 전 초안(key 없음)도 내 것으로 본다.
+const ownOfTree = (t) => (!t || t.shelf || t.mix || !t.mine ? null : t.key ? (Store.trees.find((o) => o.key === t.key) || (typeof TreePage === 'object' && TreePage?.tree?.key === t.key ? TreePage.tree : null) || t) : t);
+const targetOf = (x) => (x.m && x.m.momentKey !== undefined ? ownTree(x) : ownOfTree(x.t));
 const treeOf = (x) => ownTree(x) || x.t;
 export const momOf = (x) => treeOf(x).moments?.find((m) => m.momentKey === x.m.momentKey) || x.m;
 export const textOf = (x) => String(momOf(x).memo || '').trim();
@@ -38,39 +47,54 @@ export function lookOf(x, t = textOf(x), fresh = false) {
 // ---------- 저장 ----------
 // 고른 모양은 화면에 바로 입히고, 잠깐 모았다가 한 번에 보낸다. 보내기 전에 서버의 꾸미기를 새로 읽어 그 위에 이번에 고른 칸만 얹는다:
 // 다른 기기가 고른 다른 순간의 모양을 옛 값으로 덮지 않는다. 못 읽으면 이 기기가 아는 값 위에 얹고, 못 보낸 것은 다음에 다시 보낸다(server-api.js).
-const owed = new Map();
+const owed = new Map(), known = new Map();
 // mv: 순간 몇 개의 모양. all: 이 트리의 순간 모양을 통째로(모두 바꾸기와 되돌리기). 그 밖은 트리의 칸.
 function look(x, { mv = {}, all = null, ...part }) {
-  const own = ownTree(x); if (!own?.key) return;
+  const own = targetOf(x); if (!own) return;
+  if (!own.key) {
+    // 심기 전의 트리(초안): 이 브라우저에만 남긴다.
+    if (!own.mine || own.mix) return;
+    const next = { ...part, mv: { ...(all || own.looks?.mv), ...mv } };
+    if (typeof TreePage === 'object' && TreePage.tree === own && typeof TreePage.look === 'function') TreePage.look(next);
+    else own.looks = { ...own.looks, ...next };
+    return;
+  }
   const due = owed.get(own.key) || { part: {}, mv: {}, all: null };
   if (all) { due.all = all; due.mv = {}; } Object.assign(due.part, part); Object.assign(due.mv, mv);
   own.looks = { ...own.looks, ...part, mv: { ...(all || own.looks?.mv), ...mv } };
+  known.set(own.key, own.looks);
+  if (typeof TreePage === 'object' && TreePage.tree && TreePage.tree !== own && TreePage.tree.key === own.key) TreePage.tree.looks = own.looks;
   clearTimeout(due.timer); due.timer = setTimeout(() => void flush(own.key), 350); owed.set(own.key, due);
 }
 // hurry: 화면을 떠날 때. 새로 읽지 않고 바로 이 기기에 적어 두면, 못 보낸 것은 다음에 열 때 이어 보낸다.
 export async function flush(only = '', hurry = false) {
   await Promise.all([...owed].filter(([key]) => !only || key === only).map(async ([key, due]) => {
     owed.delete(key); clearTimeout(due.timer);
-    const now = hurry ? null : await ServerApi.extrasNow(key).catch(() => null), { dayNotes, ...rest } = now?.looks || Store.trees.find((t) => t.key === key)?.looks || {};      // 날짜 메모지는 자기 칸으로만 보낸다
+    const now = hurry ? null : await ServerApi.extrasNow(key).catch(() => null), { dayNotes, ...rest } = now?.looks || Store.trees.find((t) => t.key === key)?.looks || known.get(key) || {};      // 날짜 메모지는 자기 칸으로만 보낸다
     try { await account.looks(key, { ...rest, ...due.part, mv: { ...(due.all || rest.mv), ...due.mv } }); } catch { LT.toast(T('pleaseTryAgain')); }
   }));
 }
 addEventListener('pagehide', () => void flush('', true)); document.addEventListener('visibilitychange', () => { if (document.hidden) void flush('', true); });
 export const choose = (x, v, k = '') => { setLast(v, k); look(x, { mv: { [x.m.momentKey]: [v, k] } }); };
 function whole(x, v, k, then) {
-  const L = ownTree(x)?.looks || {}, old = { memoView: L.memoView || '', [DEF[v]]: L[DEF[v]] || '', all: { ...L.mv } };
+  const L = targetOf(x)?.looks || {}, old = { memoView: L.memoView || '', [DEF[v]]: L[DEF[v]] || '', all: { ...L.mv } };
   look(x, { memoView: v, [DEF[v]]: k, all: {} });
   LT.toast(T('r12_wholeDone', { x: nameOf(v) }), [T('undo'), () => { look(x, old); then(); }]);
 }
 // 처음 쓰는 순간은 고른 적이 없으면 새로 쓸 때의 모양으로
-export function first(x) { const p = last(), own = ownTree(x); if (p && own?.key && !good(own.looks?.mv?.[x.m.momentKey])) look(x, { mv: { [x.m.momentKey]: p } }); }
+export function first(x) { const p = last(), own = ownTree(x); if (p && own && !good(own.looks?.mv?.[x.m.momentKey])) look(x, { mv: { [x.m.momentKey]: p } }); }
 export const tidy = (s) => String(s).replace(/[ \t]+$/gm, '').trim();
 // 글: 다른 화면으로 가지 않고 그 자리에서 고치고 삭제한다. 저장하지 못하면 전 글로 되돌리고 거짓을 돌려준다 — 쓴 글은 부른 쪽이 들고 있다.
 export async function put(x, text, ticks) {
   const own = ownTree(x), o = own && momOf(x); if (!o) return false;
   const old = { memo: textOf(x), ticks: o.ticks || [] }, next = { memo: text, ticks: ticks || NoteWide.moved(old.memo, text, old.ticks) };
   const wearAll = (v) => { for (const m of new Set([o, x.m])) { m.memo = v.memo; m.ticks = v.ticks; } };
-  wearAll(next); try { await account.change(own.key, x.m.momentKey, next); return true; } catch { wearAll(old); return false; }
+  if (!own.key) {      // 심기 전의 트리(초안): 이 브라우저에만 남긴다
+    wearAll(next);
+    try { const ok = typeof Memo === 'object' && Memo.put ? await Memo.put(own, o, next.memo, next.ticks) : false; if (!ok) { wearAll(old); return false; } return true; }
+    catch { wearAll(old); return false; }
+  }
+  wearAll(next); try { await account.change(own.key, x.m.momentKey, next); Store.load().catch(() => {}); return true; } catch { wearAll(old); return false; }
 }
 export async function erase(x, then = () => {}) {
   if (!textOf(x)) return; const o = momOf(x), memo = textOf(x), ticks = o.ticks || [], ok = await put(x, '', []); then();
@@ -81,6 +105,7 @@ export async function erase(x, then = () => {}) {
 // ---------- 고르는 줄 ---------- st = {now:[모양,종류], ui:{open}, set(모양,종류), was(모양), all(모양,종류,다시)}. 지금 모양을 한 번 더 누르면 종류가 나온다
 const kept = {};
 export const picker = (x, ui, text, fresh) => ({ now: lookOf(x, text, fresh), ui, set: (v, k) => choose(x, v, k), was: (v) => kept[v] ?? treeOf(x).looks?.[DEF[v]] ?? '', all: (v, k, go) => whole(x, v, k, go) });
+export const of = picker;
 export function shapes(st, go) {
   const [v0, k0] = st.now;
   return VIEW.map((v) => {
