@@ -223,3 +223,43 @@ test('#3213 취향 닮은 러비: 손님과 켜지 않은 사람에게는 한 �
   await board(p).locator('.answers .main').click(); await say(p, /켜면 공개한/);
   await board(p).locator('.answers button').first().click(); await p.locator('#meMatchConsent').waitFor(); assert.deepEqual(dev.errors, []); await dev.ctx.close();
 });
+
+test('#44 자판: 세계 첫눈에서 결과 보기로 이어지고 다른 단추로 옮긴 초점은 뺏지 않는다', opts, async (t) => {
+  const { server, browser } = await start(t);
+  const outcomes = [];
+  for (const [width, move] of [[1366, false], [390, false], [390, true]]) {
+    const dev = await page(browser, server.origin, { width });
+    const { p } = dev;
+    const press = (k) => p.keyboard.press(k);
+    const tabTo = async (selector) => {
+      await p.locator(selector).first().waitFor({ state: 'visible' });
+      for (let i = 0; i < 100; i += 1) {
+        if (await p.locator(selector).evaluateAll((els) => els.some((el) => el.matches(':focus')))) return;
+        await press('Tab');
+      }
+      assert.fail('Tab으로 갈 수 없음: ' + selector);
+    };
+    await dev.go('/v51/play');
+    await tabTo('[data-game=first]');
+    await press('Space');
+    await tabTo('#arcade .pk');
+    await press('Enter');
+    await tabTo('#arcade .gskip');
+    await press('Space');
+    await tabTo('#arcade .answers .main');
+    await until(p, () => window.__yt.players.at(-1).getCurrentTime() > window.__yt.loads.at(-1).start + 0.3);
+    await press('Enter');
+    if (move) await tabTo('#arcade .exit');
+    const result = p.getByRole('button', { name: '결과 보기', exact: true });
+    await result.waitFor({ state: 'visible', timeout: 12000 });
+    const expected = move ? p.locator('#arcade .exit') : result;
+    outcomes.push(await expected.evaluate((el) => el.matches(':focus-visible')));
+    if (!move && outcomes.at(-1)) {
+      await press('Enter');
+      await until(p, () => location.pathname === '/v51/result' && !Arcade.on);
+    }
+    assert.deepEqual(dev.errors, []);
+    await dev.ctx.close();
+  }
+  assert.deepEqual(outcomes, [true, true, true]);
+});
