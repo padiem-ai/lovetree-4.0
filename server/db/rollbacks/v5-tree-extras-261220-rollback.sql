@@ -6,8 +6,15 @@
 --   파괴적이다 — 트리 전용 값이 사라지므로 백업 뒤에만 쓴다.
 --   원본 워크스페이스(lovetree_workspaces)와 4.1 자료는 건드리지 않는다.
 
--- 문단 0. 삭제 전에 행 수를 본다.
-SELECT count(*) AS 트리전용값행 FROM lovetree_v5_tree_extras;
+-- 문단 0. 삭제 전에 행 수를 본다(표가 있을 때만 — 되돌리기 두 번 실행 안전).
+DO $$
+DECLARE
+  n bigint;
+BEGIN
+  IF to_regclass('lovetree_v5_tree_extras') IS NOT NULL THEN
+    SELECT count(*) INTO n FROM lovetree_v5_tree_extras; RAISE NOTICE '트리전용값행 %', n;
+  END IF;
+END $$;
 
 -- 문단 1. 표를 삭제한다.
 DROP TABLE IF EXISTS lovetree_v5_tree_extras;

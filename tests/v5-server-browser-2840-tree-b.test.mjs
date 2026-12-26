@@ -511,9 +511,16 @@ test('#3063 묶음 3: 연 단추가 다시 그려져도 제자리로(먼저 닫�
     const refuse = () => p.evaluate(() => { void account.like('share' + 'Q'.repeat(20), 'm-1', true).catch(() => 0); }), shown = () => p.waitForFunction((b) => document.querySelector(b)?.open && document.querySelector(b).contains(K.now()), box, { timeout: 8000 }).catch(async () => assert.fail(base + ' 안내가 뜬다 — ' + await p.evaluate(() => [K.name(K.now()), [...document.querySelectorAll('dialog[open]')].map((d) => d.id + d.innerText.slice(0, 40)), document.querySelector('#toast')?.textContent, document.querySelector('#treeOpen')?.textContent].join(' | ')) + JSON.stringify(server.calls.slice(-5))));
     const inside = async () => { const n = await p.evaluate((b) => { const all = K.list(document.querySelector(b)); globalThis.__left = new Set(all); __left.delete(K.now()); return all.length; }, box); for (let i = 0; i <= n + 2; i++) { await press('Tab'); await p.evaluate(() => __left.delete(K.now())); } assert.deepEqual(await p.evaluate(() => [...__left].map(K.name)), [], base + ': 안내의 모든 단추에 닿는다'); };
     // 누른 단추로
-    // 5.1 의 휴대폰은 [나만 보기]가 트리 메뉴 ⋯ 안에 있다: 메뉴를 연 단추로 돌아온다
+    // 5.1 의 휴대폰은 공개 범위가 트리 메뉴 ⋯ 안에 있다: 닫으면 메뉴를 연 단추로 돌아온다
     const by = base === '/v51' ? '#treeCare' : '#treeOpen';
-    await at(by); await press('Enter'); if (base === '/v51') { await p.waitForFunction(() => document.querySelector('#care').open); await p.locator('#care .careRow', { hasText: /^나만 보기$/ }).focus(); await press('Enter'); }
+    await at(by); await press('Enter');
+    if (base === '/v51') {
+      await p.waitForFunction(() => document.querySelector('#care').open); await p.locator('#care .careRow', { hasText: /^나만 보기$/ }).focus(); await press('Enter');
+      await p.waitForFunction(() => document.activeElement?.dataset.range === 'private');
+      await press('Tab'); await press('Tab');
+      assert.equal(await p.evaluate(() => document.activeElement?.dataset.range), 'public');
+      await press('Enter');
+    }
     await shown(); await inside(); await press('Escape'); await p.waitForFunction((b) => !document.querySelector(b).open, box); await lands(by, base + ': 안내를 닫으면 누른 단추로');
     // 담기 위에
     await at('#menu [data-do=add]'); await press('Enter'); await p.waitForFunction(() => K.open('#composer'), null, { timeout: 5000 }).catch(async () => assert.fail(base + ' 담기 ' + await now())); await at(base === '/v5' ? '#close' : '#bringAdd'); await refuse(); await shown();

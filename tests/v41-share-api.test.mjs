@@ -38,6 +38,82 @@ test('4.1 share api 표면: 트리 공개는 setTreeVisibility·둘러보기 소
  // 지울지는 제품 코드 정리 건으로 따로 볼 일이라 이 PR에서 손대지 않는다.
 });
 
+test('#3213 직접 고른 나만 보기만 링크 닫기를 요청하고 해당 트리의 닫은 수를 확인한다', async () => {
+  const calls = [], treeId = 'tree-a';
+  const closed = {treeId, visibility:'private', discover:false, closedLinks:2};
+  let reply = closed;
+  const api = createShareApi({fetchImpl:async (url, init) => {
+    calls.push([url, init.method, JSON.parse(init.body)]);
+    return Response.json(reply);
+  }});
+  const close = () => api.setTreeVisibility(treeId, 'private', {closeLinks:true});
+  const answer = await close();
+  assert.equal(answer.ok, true);
+  assert.equal(answer.closedLinks, 2);
+  reply = {treeId, visibility:'private', discover:true};
+  assert.equal((await api.setTreeVisibility(treeId, 'private')).ok, true, '자동 처리에는 기존 계약 유지');
+  reply = {treeId, visibility:'public', discover:true};
+  assert.equal((await api.setTreeVisibility(treeId, 'public', {closeLinks:true})).ok, true);
+  assert.deepEqual(calls, [
+    ['/api/trees/tree-a/visibility', 'PUT', {visibility:'private', closeLinks:true}],
+    ['/api/trees/tree-a/visibility', 'PUT', {visibility:'private'}],
+    ['/api/trees/tree-a/visibility', 'PUT', {visibility:'public'}]
+  ]);
+  reply = {...closed, closedLinks:0};
+  assert.equal((await close()).ok, true);
+  for (const invalid of [{treeId:'tree-b'}, {visibility:'public'}, {discover:true}, {closedLinks:undefined}, {closedLinks:'2'}, {closedLinks:-1}]) {
+    reply = {...closed, ...invalid};
+    assert.equal((await close()).ok, false, '닫기 결과를 확인하지 못하면 성공으로 알리지 않는다');
+  }
+});
+
+test('#3213 실제 주소 닫기 PUT 전과 응답 완료·유실 직후에만 해당 트리의 변경 표식을 바꾼다', async t => {
+  const storage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  t.after(() => {
+    setVisitMode(false);
+    if (storage) Object.defineProperty(globalThis, 'localStorage', storage);
+    else delete globalThis.localStorage;
+  });
+  const marks = [], calls = [];
+  Object.defineProperty(globalThis, 'localStorage', {configurable:true, value:{
+    setItem(key, value) { marks.push([key, value]); }
+  }});
+  const treeId = 'tree-a', closed = {treeId, visibility:'private', discover:false, closedLinks:1};
+  let gate;
+  const api = createShareApi({fetchImpl:async (path, init) => {
+    calls.push([path, init.method, JSON.parse(init.body), marks.length]);
+    return gate ? gate.promise : Response.json(closed);
+  }});
+  const close = () => api.setTreeVisibility(treeId, 'private', {closeLinks:true});
+  setVisitMode(true);
+  assert.equal((await close()).code, 'visit_read_only');
+  setVisitMode(false);
+  assert.deepEqual(calls, []);
+  await api.setTreeVisibility(treeId, 'private');
+  await api.setTreeVisibility(treeId, 'private', {closeLinks:false});
+  await api.setTreeVisibility(treeId, 'public', {closeLinks:true});
+  assert.deepEqual(marks, []);
+  for (const lost of [false, true]) {
+    gate = Promise.withResolvers();
+    const before = marks.length;
+    const pending = close(), during = marks.length;
+    if (lost) gate.reject(new Error('lost'));
+    else gate.resolve(Response.json(closed));
+    assert.equal((await pending).ok, !lost);
+    assert.deepEqual(calls.at(-1), ['/api/trees/tree-a/visibility', 'PUT', {visibility:'private', closeLinks:true}, before + 1]);
+    assert.equal(during, before + 1);
+    assert.equal(marks.length, before + 2);
+  }
+  assert.equal(new Set(marks.map(([, value]) => value)).size, 4);
+  for (const [key, value] of marks) {
+    assert.equal(key, 'lt:share-close:tree-a');
+    assert.match(value, /^\d+:\d+(?:\.\d+)?(?:e-\d+)?$/);
+  }
+  Object.defineProperty(globalThis, 'localStorage', {configurable:true, get() { throw new Error('blocked'); }});
+  gate = null;
+  assert.equal((await close()).ok, true, '저장소가 막혀도 서버 응답이 기준이다');
+});
+
 test('공유 목록 이어 받기 주소는 커서만 인코딩하고 첫 호출은 그대로 둔다', async () => {
   const urls=[];
   const api=createShareApi({fetchImpl:async url=>{urls.push(url);return Response.json({shares:[],nextCursor:null});}});

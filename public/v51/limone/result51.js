@@ -68,7 +68,7 @@ const plant=$('treePlant'),home=plant.nextSibling,top=plant.parentNode;      // 
 function frame(tree){
  offer(!!(tree?.play&&Arcade.idOf(tree.play)));
  const over=!!(tree?.made&&tree.draft&&tree.play),can=over&&!!globalThis.Packs51?.can(tree);page.classList.toggle('ended',over);make.hidden=!over;
- if(over&&tight.matches){if(plant.parentNode===top)$('seeTree').append(plant)}else if(plant.parentNode!==top)top.insertBefore(plant,home);
+ if(over&&tight.matches){if(plant.parentNode===top)$('seeTree').append(plant)}else if(plant.parentNode!==top)top.insertBefore(plant,home?.parentNode===top?home:null);      // 휴대폰에서는 뒤 단추가 댓글 아래로 옮겨 가 있다
  if(!over)return;if(ko())$('treeAgain').textContent=T('re_again');make.textContent=can?T(small.matches?'rm_go':'rm_go2'):'+ '+T('makeWithMyVideo')
 }
 for(const m of [small,tight])m.addEventListener('change',()=>{if(TreePage.tree)frame(TreePage.tree)});

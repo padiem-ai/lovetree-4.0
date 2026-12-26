@@ -48,6 +48,7 @@ test('#3182 탈퇴: 내 동의 기록만 함께 삭제되고, 표가 없어도 �
     assert.equal((await repo.latest({ productId, subjectId: 'leaver' })).row, null);
     assert.equal((await repo.latest({ productId, subjectId: 'other' })).row.terms, 't1');
     await pool.query(await sql('rollbacks/agreements-261224-rollback.sql'));
+    await pool.query(await sql('rollbacks/agreements-261224-rollback.sql')); // 두 번 실행해도 안전하다
     assert.deepEqual(await repo.latest({ productId, subjectId: 'other' }), { missing: true, row: null });
     const gone = await leave('other');
     assert.deepEqual([gone.deleted, gone.tables.lovetree_agreements], [true, 0]);

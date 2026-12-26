@@ -35,6 +35,7 @@ test('#1426 follows migration applies twice, rolls back and reapplies in an isol
   await assert.rejects(client.query(`INSERT INTO lovetree_community_follows(product_id,follower_subject_id,followee_subject_id) VALUES('test','alice','alice')`),error=>error.code==='23514');
   await client.query('ROLLBACK TO SAVEPOINT self_follow');
   await client.query(rollback);
+  await client.query(rollback); // 두 번 실행해도 안전하다
   assert.equal((await client.query(`SELECT to_regclass($1) AS t`,[schema+'.lovetree_community_follows'])).rows[0].t,null);
   await client.query(migration);
   assert.equal((await client.query(`SELECT count(*)::int AS n FROM lovetree_community_follows`)).rows[0].n,0);

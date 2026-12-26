@@ -23,12 +23,24 @@ export function createDiscoverRuntime(ctx,{storage:given=null}={}){
   // 서버가 listed 를 알려 준 경우에만 그것을 쓰고, 없으면(옛 응답·시험 대역) 소개 값 그대로 따른다. pending 은 알려 줄 때만 참이다.
   const listedOf=(answer,discover)=>answer&&typeof answer.listed==='boolean'?answer.listed:discover===true;
   const pendingOf=answer=>answer?.pending===true;
+  const discoverReads = new Map();
   async function refreshTreeDiscover(treeId,quiet){
-   try{const answer=await ctx.shareApi.getTreeDiscover(treeId);if(!answer.ok)return null;
+   const read=Symbol();discoverReads.set(treeId,read);
+   try{const answer=await ctx.shareApi.getTreeDiscover(treeId);if(!answer.ok||discoverReads.get(treeId)!==read)return null;
     discoverState.set(treeId,answer.discover===true);listedState.set(treeId,listedOf(answer,answer.discover===true));pendingState.set(treeId,pendingOf(answer));if(!quiet)publishDiscover();return answer.discover===true;}catch{return null}
   }
   function discoverOf(treeId){return discoverState.has(treeId)?discoverState.get(treeId):null;}
-  function rememberDiscover(treeId,discover,listed,pending){discoverState.set(treeId,discover===true);listedState.set(treeId,typeof listed==='boolean'?listed:discover===true);pendingState.set(treeId,pending===true);publishDiscover();}
+  function rememberDiscover(treeId,discover,listed,pending){
+   // 먼저 시작한 서재 조회가 공유 창의 새 값이나 무효화를 덮지 않는다.
+   discoverReads.delete(treeId);
+   if(discover===null){
+    // 응답 유실은 '꺼짐'이 아니다. 서재를 다시 열면 조회할 수 있도록 비운다.
+    discoverState.delete(treeId);listedState.delete(treeId);pendingState.delete(treeId);
+   }else{
+    discoverState.set(treeId,discover===true);listedState.set(treeId,typeof listed==='boolean'?listed:discover===true);pendingState.set(treeId,pending===true);
+   }
+   publishDiscover();
+  }
   // 서재 화면이 카드 표시를 그릴 때 읽는 값 — 지금 둘러보기에 나오는 트리(LT41_DISCOVER)와, 소개는 켰지만 아직 안 보이는 트리(LT41_DISCOVER_PENDING, 값은 순간 최소 수).
   // batch는 '서재가 뜬 뒤의 확인을 모두 끝냈다'는 표시다(#2140) — 받는 쪽은 이 값으로 그리기 끝남을 안다.
   function publishDiscover(batch){

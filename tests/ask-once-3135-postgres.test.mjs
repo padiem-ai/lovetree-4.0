@@ -138,6 +138,17 @@ test('#3135 PostgreSQL: 여럿을 한 번에 물은 답이 손님 · 주인 · �
     assert.deepEqual(mine[ids.plain][0], { momentId: plain.moments[0].id, hearts: 2, aiHearts: 0, comments: 1, hearted: true });
     assert.equal(mine[ids.plain].length, 3, '숨긴 순간은 빠진다');
 
+    // #3213: 같은 트리에 새 주소가 생겨도 거둔 주소로 순간을 찾거나 섞어 받지 않는다.
+    const next = await share('fresh', WHO.owner, revoked);
+    const filter = { productId, treeShareId: ids.revoked };
+    assert.deepEqual(await w.communityRepo.listPublicTagShares(filter), []);
+    const feed = '/api/public/moments?orientation=all&';
+    const shown = await ask(feed + 'shareId=' + next);
+    assert.equal(shown.status, 200);
+    assert.ok(shown.body.items.some(item => item.shareId === next));
+    assert.deepEqual((await ask(feed + 'shareId=' + ids.revoked)).body.items, []);
+    assert.deepEqual((await ask(feed + 'shareIds=' + ids.revoked)).body.items, []);
+    assert.deepEqual((await ask(feed + 'shareIds=' + ids.revoked + ',' + next)).body.items, shown.body.items);
     // 볼 수 있는지는 물음마다 새로 본다
     await w.visibilityRepo.set({ productId, subjectId: WHO.owner, treeId: plain.id, visibility: 'private' });
     assert.equal((await ask('/api/community/moment-stats?shareIds=' + list)).body.shares[ids.plain], undefined);
