@@ -1242,12 +1242,17 @@ async function http(path,{method='GET',body,retry=true,headers={},silent=false,k
  //  · 안 읽은 수는 목록을 열지 않고 newsUnread(GET /api/community/my-news/unread-count)로만 센다.
  async function news(q={}){
   await ready();
-  const got=await http('/api/community/my-news');
+  const got=await http('/api/community/my-news'+(q.v51?'?v51=1':''));
   const trees=new Map((doc?.trees||[]).map(t=>[t.id,t]));
   const out=[];
   for(const [nth,line] of (Array.isArray(got?.lines)?got.lines:[]).entries()){
+   // #3135 알림 문구와 시각만 전달한다. 트리나 작성자가 있는 소식이 아니다.
+   if(q.v51&&(line?.kind==='sanction'||line?.kind==='report')&&line.lastBody){
+    out.push({id:String(line.id),kind:line.kind,at:Date.parse(line.lastAt),read:true,nth,line:String(line.lastBody)});
+    continue;
+   }
    const kind={heart:'like',favorite:'take',comment:'comment',reply:'reply',...(q.v51?{follow:'follow'}:{})}[line?.kind];      // #3213 팔로우 소식은 5.1 만 받는다
-   if(!kind)continue; // 제재(sanction) 등 5 소식 자리에 없는 종류는 4.1 화면에서 본다
+   if(!kind)continue;
    const who=Array.isArray(line.actorHandles)&&line.actorHandles[0]?String(line.actorHandles[0]):T('someoneAlt');
    const at=Date.parse(line.lastAt)||Date.now();
    if(kind==='reply'){
@@ -1264,7 +1269,7 @@ async function http(path,{method='GET',body,retry=true,headers={},silent=false,k
  }
  async function newsUnread(q={}){
   if(!me)return 0;
-  if(q.v51){const got=await http('/api/community/my-news/unread-count?kinds=1');return {total:Number(got?.unreadCount)||0,kinds:got?.kinds||null}}      // #3213 5.1 만 종류별로 묻고, 못 읽으면 0 이라 하지 않고 던진다
+  if(q.v51){const got=await http('/api/community/my-news/unread-count?kinds=1&v51=1');return {total:Number(got?.unreadCount)||0,kinds:got?.kinds||null}}      // #3213 5.1 만 종류별로 묻고, 못 읽으면 0 이라 하지 않고 던진다
   try{const got=await http('/api/community/my-news/unread-count');return Number.isFinite(got?.unreadCount)?got.unreadCount:0}catch{return 0}
  }
  // 가져가기: 남의 공개 트리를 4.1 방문 화면과 같은 저장 길로 내 워크스페이스에 담는다.
