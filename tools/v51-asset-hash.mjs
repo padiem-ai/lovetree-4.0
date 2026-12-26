@@ -30,7 +30,7 @@ function toDisk(distDir, url) {
 }
 
 function outside(url) {
-  return !ASSET_EXT.test(url.split('?')[0]) || url.startsWith('/fonts/') || url.startsWith('/v41/');
+  return !ASSET_EXT.test(url.split('?')[0]) || url.startsWith('/fonts/');
 }
 
 // 모듈이 부르는 주소와, 글 안에 적힌 파일 주소를 모은다. importmap 이 미리 잇는 대상이므로
@@ -67,11 +67,10 @@ function seeds(distDir, html) {
     const disk = toDisk(distDir, url);
     if (existsSync(disk)) list.add(url.split('?')[0].split('#')[0]);
   };
-  for (const [, url] of html.matchAll(/(?:src|href)="(\/[^"]+)"/g)) add(url);
   for (const [, url] of html.matchAll(/['"](\/[A-Za-z0-9_@./-]+\.(?:m?js|css))['"]/g)) add(url);
   for (const url of Object.values(readImportMap(html).map.imports || {})) add(url);
   // 화면이 이름을 붙여 나중에 부르는 모듈과 언어 파일까지 미리 잇는다.
-  for (const folder of ['v51', 'v5/limone/lang']) {
+  for (const folder of ['v51', 'v5/limone/lang', 'v5/limone/games']) {
     const root = join(distDir, ...folder.split('/'));
     if (!existsSync(root)) continue;
     for (const file of walk(root)) {
@@ -91,7 +90,7 @@ export function hashAssets(distDir) {
   // 1) 닿는 파일을 모두 모은다(닿은 파일이 부르는 파일도 따라간다).
   const queue = [...seeds(distDir, html)];
   const seen = new Set();
-  const joined = new Set(), direct = new Set();
+
   while (queue.length) {
     const url = queue.shift();
     if (seen.has(url)) continue;
@@ -100,8 +99,7 @@ export function hashAssets(distDir) {
     seen.add(url);
     if (basename(disk).startsWith(HASH_PREFIX)) continue;
     const code = readFileSync(disk, 'utf8');
-    for (const [, , dir] of code.matchAll(/(['"])(\/[A-Za-z0-9_@./-]*\/)\1\s*\+/g)) joined.add(dir);
-    for (const next of refsIn(code, url)) { direct.add(next); if (!seen.has(next)) queue.push(next); }
+    for (const next of refsIn(code, url)) if (!seen.has(next)) queue.push(next);
   }
 
   // 2) 스타일을 먼저 해시한다. @import 로 부르는 스타일이 바뀌면 부르는 쪽 내용도 바뀌므로 주소까지 바뀐다
@@ -138,9 +136,7 @@ export function hashAssets(distDir) {
   for (const [url, text] of written) writeFileSync(toDisk(distDir, url), text);
 
   // 3) 문서의 링크와 모듈 주소 표를 해시 주소로 잇는다.
-  for (const [, url] of html.matchAll(/(?:src|href)="(\/[^"]+)"/g)) direct.add(url);
-  for (const [, url] of html.matchAll(/\\"(\/[^"\\]+)\\"/g)) direct.add(url);
-  let next = rewriteHtml(html, map, joined, direct);
+  let next = rewriteHtml(html, map);
   // 이 배포의 판 번호. 열어 둔 화면이 새 배포를 알아내는 표가 된다.
   const rev = hashOf([...map].sort(([a], [b]) => a.localeCompare(b)).map(([a, b]) => a + '>' + b).join('\n'));
   next = next.replace('<meta charset="utf-8">', `<meta charset="utf-8"><meta name="lt51-asset-rev" content="${rev}">`);
@@ -197,7 +193,7 @@ export function replaceQuoted(text, from, to) {
   return out;
 }
 
-export function rewriteHtml(html, map, joined = new Set(), direct = new Set()) {
+export function rewriteHtml(html, map) {
   const at = url => map.get(url.split('?')[0].split('#')[0]) || url;
   let out = html.replace(/(<(?:script|link)\b[^>]*?\b(?:src|href)=")(\/[^"]+)(")/g, (all, head, url, tail) => head + at(url) + tail);
 
