@@ -115,6 +115,27 @@ test('#3213 38: 느낌 하나만 이어 보기 · 느낌의 차례는 저장되�
   await pickMore(p, '목록에 담기'); await p.locator('#plBox[open]').waitFor(); await p.keyboard.press('Escape'); assert.deepEqual(dev.errors, []);
 });
 
+test('#3213 32-8: 첫 느낌 줄은 끝까지 보이고 직접 옮긴 뒤에는 되감지 않는다', SKIP(90000), async (t) => {
+  const { server, browser } = await start(t);
+  const dev = await device(browser, server.origin, { width: 1366 });
+  const { p } = dev;
+  await dev.go('/v51/');
+  const key = await save(dev);
+  for (const [width, height] of [[1366, 900], [768, 1024]]) {
+    await p.setViewportSize({ width, height });
+    await open51(dev, key);
+    const bar = p.locator('#treePage .feelBar');
+    await bar.locator('.feelMany').waitFor();
+    await p.evaluate(() => document.fonts.ready);
+    const pos = await bar.evaluate(el => [el.scrollLeft, el.scrollWidth - el.clientWidth]);
+    assert.ok(pos[1] > 0 && Math.abs(pos[1] - pos[0]) <= 1, JSON.stringify(pos));
+    await bar.evaluate(el => { el.scrollLeft = 0; });
+    await p.locator('#seeNext').click();
+    await until(p, () => TreePage.at === 1);
+    assert.equal(await bar.evaluate(el => el.scrollLeft), 0);
+  }
+});
+
 test('#3213 32-11: 그날 도장의 두 줄은 가운데 놓이고 날짜까지 온전히 보인다', SKIP(60000), async (t) => {
   const { server, browser } = await start(t);
   const dev = await device(browser, server.origin, { width: 1366 });
@@ -138,6 +159,10 @@ test('#3213 32-11: 그날 도장의 두 줄은 가운데 놓이고 날짜까지 
     assert.deepEqual(values.map(row => row.slice(0, 2)), [['700', '14.85px'], ['520', '14.85px']]);
     assert.ok(Math.abs(values[0][2] - 5.46) <= 1, JSON.stringify(values));
     assert.ok(Math.abs(values[1][3] - 42.87) <= 1, JSON.stringify(values));
+    const ink = await mark.locator(':scope > i').boundingBox();
+    const tap = await mark.boundingBox();
+    assert.ok(tap.width >= 44 && tap.height >= 44, JSON.stringify(tap));
+    assert.ok(Math.abs(ink.width - 54.56) <= 1 && Math.abs(ink.height - 54.56) <= 1, JSON.stringify(ink));
     await mark.click();
     await p.locator('#record[open]').waitFor();
     await p.keyboard.press('Escape');

@@ -1471,11 +1471,16 @@ function commentHeadFor(r){
  $('say').querySelectorAll('[data-strip]').forEach(b=>b.onclick=()=>{
    const pick=b.dataset.strip;
    if(wide()){      // 디자인 v7.12: [댓글]을 한 번 더 누르면 댓글 목록이 열린다
-     const again=pick===strip||onlyFlow();
+     const again=pick===strip||TreeWide.noMemo(tree);
      strip=pick;
      stripWas=null;
      storeLocal('strip',strip);
-     if(pick==='flow'&&again||pick==='memo'&&side==='talk')$('seeTalk').click();else paint();return
+     if(pick==='flow'&&again||pick==='memo'&&side==='talk')$('seeTalk').click();
+     else{
+       paint();
+       if(pick==='flow'&&skin()==='book')say.focus({preventScroll:true});
+     }
+     return
    }
    strip=pick===strip?(pick==='flow'?'memo':'flow'):pick;
    storeLocal('strip',strip);paint()

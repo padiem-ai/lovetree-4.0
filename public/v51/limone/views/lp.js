@@ -11,7 +11,17 @@ const toggle=start=>{if(TreePage.playing)TreePage.rest();else if(!TreePage.resum
 function buttons(host,n,step,start){
  const main=host.querySelector('.lpMain'),steps=[...host.querySelectorAll('.lpStep')];
  steps.forEach(b=>{b.ariaLabel=T(+b.dataset.d<0?'previousMoment':'nextMoment');b.onclick=()=>step(+b.dataset.d)});main.onclick=()=>toggle(start);
- host.lit=(_,playing)=>{main.innerHTML=playing?STOP:PLAY;main.ariaLabel=T(playing?'pause':'play2');host.querySelector('.swing')?.setAttribute('aria-checked',String(!!playing))};
+ const full=pc()&&!!main.closest('.lpWide');
+ if(full){
+  steps[0].textContent='|◀';
+  steps[1].textContent='▶|';
+ }
+ host.lit=(_,playing)=>{
+  if(full)main.textContent=playing?'Ⅱ':'▶';
+  else main.innerHTML=playing?STOP:PLAY;
+  main.ariaLabel=T(playing?'pause':'play2');
+  host.querySelector('.swing')?.setAttribute('aria-checked',String(!!playing));
+ };
  return (at,free=false)=>steps.forEach(b=>{const off=!free&&(at+ +b.dataset.d<0||at+ +b.dataset.d>=n);if(off&&b===host.getRootNode().activeElement)put(main);b.disabled=off})
 }
 // #3181 바늘과 소리 단추(디자인 v7.4). 바늘을 끌어 판 위에 놓으면 재생, 판 밖으로 치우면 멈춤이다. 판의 바깥쪽 · 안쪽에 놓으면 그 구간의 앞쪽 · 뒤쪽부터 나온다.
