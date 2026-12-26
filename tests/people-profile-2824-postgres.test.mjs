@@ -48,6 +48,7 @@ test('#2824 C 사람 프로필 마이그레이션: 두 번 적용해도 같고, 
   // 되돌리기: 새 처리 기록 행을 먼저 지운 뒤 쓴다(파일 머리말대로). 표가 사라지고 옛 허용값으로 돌아간다.
   await client.query(`DELETE FROM lovetree_community_moderation_audit WHERE action IN ('hide_profile_text','restore_profile_text')`);
   await client.query(rollback);
+  await client.query(rollback); // 두 번 실행해도 안전하다
   assert.equal((await client.query(`SELECT to_regclass($1) AS t`,[schema+'.lovetree_people_profiles'])).rows[0].t,null);
   await client.query('SAVEPOINT narrowed');
   await assert.rejects(audit('hide_profile_text'),error=>error.code==='23514');

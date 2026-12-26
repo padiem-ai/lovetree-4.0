@@ -42,15 +42,19 @@ const Calm=(()=>{
  }
  // 휴대폰 머리줄이 오른쪽으로 넘치는지: 줄 안에 선 것 가운데 맨 끝이 오른쪽 여백을 넘었는가.
  const spill=()=>Math.max(...[...bar.children].filter(e=>e.getClientRects().length&&!['absolute','fixed'].includes(getComputedStyle(e).position)).map(e=>e.getBoundingClientRect().right))>bar.getBoundingClientRect().right-parseFloat(getComputedStyle(bar).paddingRight)+.5;
+ // 휴대폰 아래 메뉴: 글자를 크게 키워 이름이 칸을 넘을 때만 bigtext.js 가 맞춘다.
+ let big=null;
+ const label=()=>{big?.(menu,phone.matches);if(!big&&phone.matches&&[...menu.querySelectorAll('span')].some(s=>s.getBoundingClientRect().bottom>innerHeight+.5||s.scrollWidth>s.clientWidth+1)){big=()=>{};import('/v51/bigtext.js').then(m=>{big=m.fit;label()},()=>{big=null})}};
  function fit(){
    delete bar.dataset.tight;delete tabs.dataset.tight;
    const [box,over]=phone.matches?[tabs,tabs]:[bar,menu];
    for(let n=1;n<7&&over.scrollWidth>over.clientWidth;n++)box.dataset.tight=n;
    if(phone.matches)for(let n=1;n<3&&spill();n++)bar.dataset.tight=n;
+   label();
    seat()
  }
  // 휴대폰의 큰 글씨 탭은 [트리]에 들어올 때 비로소 보이므로 함께 지켜본다.
- const sizes=new ResizeObserver(fit);sizes.observe(bar);sizes.observe(tabs);
+ const sizes=new ResizeObserver(fit);sizes.observe(bar);sizes.observe(tabs);menu.querySelectorAll('span').forEach(s=>sizes.observe(s));
  // 글꼴이 늦게 오거나(글자 폭이 바뀜) 오른쪽 단추(AI · 알림)가 뒤늦게 붙어도 다시 맞춘다 — 머리줄 폭은 그대로여서 bar 만 봐서는 모른다.
  sizes.observe(menu);menu.querySelectorAll('button').forEach(b=>sizes.observe(b));document.fonts?.addEventListener?.('loadingdone',fit);
  // [AI] 단추(ask.js)는 늦게 종 앞에 붙는다. 디자인의 차례는 AI · 돋보기 · 종이다.

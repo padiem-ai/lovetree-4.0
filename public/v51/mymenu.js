@@ -111,7 +111,7 @@ const Mine=(()=>{
    if(typeof Me51==='object'&&Me51.dot)set.lastChild.before(Me51.dot());
    return [me,card(el('p','mnCap',T('mnPals')),pals,seg(T('settings'),[['light',say('mnLight','light')],['dark',say('mnDark','dark')]],document.documentElement.dataset.theme==='light'?'light':'dark',k=>LT.light(k))),
     card(fans,follow),card(liked,said),card(li(T('wc_menu'),'',away(()=>Taste.welcome())),set,help),
-    card(li(T('logOut'),'',async()=>{try{await Store.leave();shut();LT.swap('/')}catch{LT.toast(T('pleaseTryAgain'))}}))]
+    card(li(T('logOut'),'',async()=>{try{if(await Store.out()){shut();LT.swap('/')}}catch{LT.toast(T('pleaseTryAgain'))}}))]
   },
   set(){
    const g=(t,...k)=>[el('h3','mnG',t),card(...k)],pick=(text,s)=>{const c=el('div','mnPick');c.append(el('span','',text),s);return c};

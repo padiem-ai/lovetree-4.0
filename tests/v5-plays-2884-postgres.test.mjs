@@ -78,6 +78,7 @@ test('#2884 ① 놀이 기록 마이그레이션: 두 번 적용해도 같고, �
     await rejected(() => put({ playId: 'play000000000007', clientKey: 'key-7', treeId: 'x'.repeat(81) }), '23514');
     // 되돌리기: 표가 사라지고, 다시 적용하면 빈 표로 돌아온다.
     await client.query(rollback);
+    await client.query(rollback); // 두 번 실행해도 안전하다
     assert.equal((await client.query('SELECT to_regclass($1) AS t', [schema + '.lovetree_v5_plays'])).rows[0].t, null);
     await client.query(migration);
     assert.equal((await client.query('SELECT count(*)::int AS n FROM lovetree_v5_plays')).rows[0].n, 0);
@@ -301,6 +302,7 @@ test('#3000 트리 전용 값 마이그레이션: 두 번 적용해도 같고 �
     assert.equal((await client.query("SELECT count(*)::int AS n FROM lovetree_v5_tree_extras WHERE product_id = 't' AND subject_id = 'alice'")).rows[0].n, 1);
     // 되돌리기: 표가 사라지고, 다시 적용하면 빈 표로 돌아온다.
     await client.query(rollback);
+    await client.query(rollback); // 두 번 실행해도 안전하다
     assert.equal((await client.query('SELECT to_regclass($1) AS t', [schema + '.lovetree_v5_tree_extras'])).rows[0].t, null);
     await client.query(migration);
     assert.equal((await client.query('SELECT count(*)::int AS n FROM lovetree_v5_tree_extras')).rows[0].n, 0);
@@ -355,6 +357,7 @@ test('#3000 트리 전용 값 skin 확장 마이그레이션: path 를 두 번 �
     // 행을 치우면 되돌려지고, 다시 적용하면 path 가 돌아온다.
     await client.query("DELETE FROM lovetree_v5_tree_extras WHERE tree_id = 'tree-path'");
     await client.query(pathDown);
+    await client.query(pathDown); // 두 번 실행해도 안전하다
     const defDown = await skinDef();
     assert.ok(!defDown.includes('path'), '되돌리면 path 가 빠진다 — ' + defDown + noticeText());
     await rejected(() => put('tree-path2', 'path'), '23514');
@@ -670,6 +673,7 @@ test('#3000 놀이 표 확장·놀이 수·방·공유 상태 마이그레이션
     await client.query(`DELETE FROM lovetree_shares WHERE product_id = 't' AND share_id = $1`, [shareId('A')]);
     assert.equal((await client.query(`SELECT count(*)::int AS n FROM lovetree_v5_share_state WHERE product_id = 't' AND share_id = $1`, [shareId('A')])).rows[0].n, 0, '공유를 지우면 CASCADE');
     await client.query(rollback);
+    await client.query(rollback); // 두 번 실행해도 안전하다
     for (const table of [V5_PLAY_COUNTS_TABLE, V5_ROOMS_TABLE, V5_SHARE_STATE_TABLE]) assert.equal((await client.query('SELECT to_regclass($1) AS t', [schema + '.' + table])).rows[0].t, null, table + ' 되돌리기');
     const left = await client.query(
       `SELECT column_name FROM information_schema.columns WHERE table_schema = $1 AND table_name = 'lovetree_v5_plays'
