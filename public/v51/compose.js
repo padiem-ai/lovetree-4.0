@@ -183,7 +183,7 @@ const Composer=(()=>{
    target=tree?{key:tree.key}:{key:'',fresh,name:kept?.name||''};
    stack=kept?kept.moments.slice():[];
    history.pushState({inside:true,compose:true},'',location.href);
-   $('composer').hidden=false;setMode('write');deck.remove();updateComposePlay();
+   $('composer').hidden=false;$('composer').setAttribute('aria-modal','true');setMode('write');deck.remove();updateComposePlay();
    $('person').value=target.name||'';$('person').placeholder=fresh?Store.freeName():T('nameless');
    $('tap').textContent=T('thisPartOnly');
    $('treeNames').replaceChildren(...(fresh?[]:Store.trees.filter(t=>t.kind==='basic')).map(t=>Object.assign(makeNode('option'),{value:t.name})));
