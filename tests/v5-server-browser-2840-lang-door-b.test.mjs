@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { startV5Server, ROOT, SITE, VIDEO, REQUIRE, page, nick, device, LANGS5, hangulLeft, langPage, MOMENTS, saveTree, openTree, tightOn, PLAY7, arcade, playMe, skipTour, arcadeAudit, F_MOMENTS, fOpenTree, fGuest, heroGuest, heroHead, V4, shapeAudit, V15, shapeAudit15, cupAudit, auditHitOwners , launchV5BrowserWithYouTubeFake } from './helpers/v5-server-2840.mjs';
+import { startV5Server, ROOT, SITE, VIDEO, REQUIRE, page, nick, device, LANGS5, hangulLeft, langPage, MOMENTS, saveTree, openTree, tightOn, PLAY7, arcade, playMe, skipTour, arcadeAudit, F_MOMENTS, fOpenTree, fGuest, heroGuest, heroHead, V4, shapeAudit, V15, shapeAudit15, cupAudit, auditHitOwners, auditOverlapOwners, launchV5BrowserWithYouTubeFake } from './helpers/v5-server-2840.mjs';
 import { validateState } from '../public/v41/domain.mjs';
 import { chromium, skip, launchBrowser } from './helpers/v5-server-2840-browser.mjs';
 import { clean51, tapTalk } from './helpers/v5-server-2840-tree.mjs';
@@ -716,7 +716,10 @@ test('#3063 묶음 2: 누름 칸 44px와 글자 대비 4.5:1 — 담기 트리 �
   // 느낌 점(18px)은 확정 디자인의 크기와 자리 그대로 두기로 정했다 — 하트와 순간에 바짝 붙어 있어 누름 칸(44)이 이웃과 겹친다. 느낌 점이 낀 겹침만 빼고, 나머지 누름 칸끼리는 겹치지 않아야 한다. 이웃의 보이는 곳을 덮지 않는지는 clean51 이 본다.
   const mindHit = await p768.evaluate(auditHitOwners, { skip: '.hub:not(.wide)' }), dots = await p768.evaluate(() => document.getElementById('treeShape').querySelector('.limeBox').shadowRoot.querySelectorAll('.hub:not(.wide)').length);
   assert.deepEqual([dots > 0, mindHit.small, apart(mindHit)], [true, [], []], '768 마인드맵 누름 칸 44px · 느낌 점을 뺀 겹침 0 — ' + JSON.stringify(apart(mindHit)));
-  // 가림은 화면 친구가 평소처럼 돌아다닐 때로 본다(스스로 단추를 피해 앉는다). 위에서 쉬게 한 자리는 사람이 끌어다 놓는 자리라 왼쪽 아래의 [가운데] 단추 위다
+  // #3213: 쉴 때도 가림을 잰다 — 쉬는 자리가 누를 수 있는 단추를 덮으면 옆·위아래의 빈 자리로 비킨다.
+  // 고치기 전에는 쉬는 자리(왼쪽 아래)가 [가운데] 단추 위라 여기서 실패했다.
+  await clean51(d768, '768 마인드맵 쉴 때');
+  // 가림은 화면 친구가 평소처럼 돌아다닐 때로도 본다(스스로 단추를 피해 앉는다).
   await p768.evaluate(() => Pal.rest(false)); await p768.waitForTimeout(1600);
   await clean51(d768, '768 마인드맵');
   assert.deepEqual(d768.errors, [], '768 화면 오류 0');
@@ -822,6 +825,100 @@ test('#3063 묶음 2: 누름 칸 44px와 글자 대비 4.5:1 — 담기 트리 �
   }
   assert.deepEqual(wide.errors, [], '넓은 화면 오류 0');
   await wide.ctx.close();
+});
+
+// #3213: 단추의 보이는 테두리가 아니라 넓힌 누름 칸과, 실제로 보이는 친구 부분을 견준다.
+test('#3213 쉴 때 화면 친구가 단추를 가리지 않는다(390·844·768·1366, 모양마다)', { skip: REQUIRE ? false : skip, timeout: 240000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  t.after(() => server.close());
+  const browser = await launchBrowser();
+  t.after(() => browser.close());
+  for (const [width, height] of [[768, 1024], [390, 844], [844, 390], [1366, 900]]) {
+    const dev = await device(browser, server.origin, { width });
+    const { p } = dev;
+    await p.setViewportSize({ width, height });
+    await p.evaluate(() => {
+      localStorage.setItem('lt72.theme', 'dark');
+      localStorage.setItem('lt72.how.all', '1');
+      localStorage.setItem('lt72.pal2.rest', '1');
+    });
+    await dev.go('/v51/tree?t=' + encodeURIComponent(await saveTree(dev, { skin: 'love' })));
+    await p.waitForFunction(() => globalThis.Pal?.layer?.isConnected && Pal.resting);
+    const seen = new Set();
+    for (const name of V15) {
+      const tag = width + ' ' + name;
+      await p.evaluate((name) => {
+        // 짧은 화면에서는 고르는 판의 아래쪽이 화면 밖이다. 모양만 안에서 고른다.
+        const menu = document.getElementById('shapeMenu');
+        if (menu.hidden) document.getElementById('seeShape').click();
+        const all = [...menu.querySelectorAll('button')];
+        (all.find(b => b.textContent.trim() === name) || all.find(b => b.textContent.includes(name))).click();
+      }, name);
+      await p.waitForFunction(() => document.getElementById('shapeMenu').hidden && Pal.layer.isConnected);
+      await p.evaluate(() => {
+        const h = document.getElementById('treeShape');
+        h.again();
+        h.scrollIntoView({ block: h.clientHeight > innerHeight - 20 ? 'end' : 'center' });
+      });
+      await p.waitForFunction(() => Pal.layer.clientWidth && document.querySelector('.palMe').style.opacity === '1');
+      const spot = await p.evaluate(() => {
+        Pal.rest(true);
+        const a = Pal.layer.getBoundingClientRect(), b = document.querySelector('.palBody').getBoundingClientRect();
+        const w = Pal.layer.clientWidth, h = Pal.layer.clientHeight, [x, y, s] = Pal.at;
+        const base = [Math.max(6, Math.min(w - s - 6, w * .03)), h - s * .62];
+        const box = (l, t) => [a.left + l, a.top + t, a.left + l + s, Math.min(a.bottom, a.top + t + s)];
+        // 아래에서 머리만 보일 때는 친구를 앉힌 판의 안쪽 높이까지만 보인다.
+        const actual = [b.left, b.top, b.right, Math.min(a.top + h, b.bottom)];
+        const other = [...document.querySelectorAll('.roadOne em,.roadOne u,.roadName,.roadDate,#seeStage,#seeFoot,#seg,#bigBar,.wideBar')]
+          .map(n => n.getBoundingClientRect()).filter(r => r.width && r.height).map(r => [r.left, r.top, r.right, r.bottom]);
+        return { id: Pal.layer.parentElement.dataset.shape, at: [x, y], base, original: [box(...base), box(...base.map(Math.round))], actual, other, size: [s, b.width, b.height] };
+      });
+      seen.add(spot.id);
+      const hit = await p.evaluate(auditHitOwners, { skip: '.palLayer button' });
+      const overlap = ([l, t, r, b], [x, y, u, v]) => Math.min(r, u) > Math.max(l, x) && Math.min(b, v) > Math.max(t, y);
+      const covered = box => hit.rows.filter(row => overlap(box, row.clipBox)).map(row => row.name);
+      const moved = spot.at.some((v, i) => v !== spot.base[i]);
+      if (!spot.original.some(box => covered(box).length)) assert.deepEqual(spot.at, spot.base, tag + ' 빈 자리는 그대로');
+      if ((name === '길' && width !== 844) || (name === '마인드맵' && width !== 390)) assert.ok(moved, tag + ' 단추 위에서 비킨다');
+      if (name === '마인드맵' && (width === 844 || width === 1366)) assert.equal(spot.at[1], spot.base[1], tag + ' 같은 높이 우선');
+      if (name === '재생목록' && width === 390) assert.deepEqual(spot.at, spot.base, tag + ' 빈 곳이 없으면 제자리');
+      if (moved) {
+        const [l, top, r, b] = spot.actual;
+        assert.ok(l >= 0 && top >= 0 && r <= width && b <= height && b > top, tag + ' 화면 안');
+        assert.deepEqual(covered(spot.actual), [], tag + ' 누름 칸');
+        const pads = hit.rows.filter(({ hit: [x, y, w, h] }) => overlap(spot.actual, [x, y, x + w, y + h]));
+        assert.deepEqual(pads.map(r => r.name), [], tag + ' 보이지 않는 확장 부분까지 비운다');
+        assert.ok(!spot.other.some(box => overlap(spot.actual, box)), tag + ' 카드 글과 재생기, 재생 줄');
+      }
+      assert.deepEqual(spot.size.slice(1), [spot.size[0], spot.size[0]], tag + ' 원래 크기');
+      const o = await p.evaluate(auditOverlapOwners, {});
+      assert.deepEqual([...o.padSteal, ...o.blocked].filter(x => x.by?.some(b => /리모네/.test(b))), [], tag + ' 가로챔');
+      assert.deepEqual(o.unreachable.filter(x => /리모네/.test(x)), [], tag + ' 가림');
+      if (width !== 768 || name !== '마인드맵') continue;
+      const row = p.locator('#treeShape .mapLine');
+      for (const [label, way] of [['목록', 'line'], ['가운데', 'ring'], ['설렘', '']]) {
+        const button = row.getByRole('button', { name: label, exact: true });
+        const { x, y, width: w, height: h } = await button.boundingBox();
+        await button.evaluate(b => {
+          window.__palClick = 0;
+          b.addEventListener('click', e => { if (e.isTrusted) window.__palClick++; }, { capture: true, once: true });
+        });
+        await p.mouse.click(x + w / 2, y + h / 2);
+        assert.equal(await p.evaluate(() => window.__palClick), 1, tag + ' ' + label);
+        if (way) await row.locator(`[data-way=${way}][aria-pressed=true]`).waitFor();
+      }
+      // 같은 모양 안에서 단추 줄만 움직인다. 다시 그려도 비킨 자리가 기억한 자리를 대신하지 않는다.
+      await row.evaluate(e => { e.style.transform = 'translateY(-70px)'; });
+      await p.waitForFunction(([x, y]) => Pal.at[0] === x && Pal.at[1] === y, spot.base, { timeout: 3000 });
+      await row.evaluate(e => { e.style.transform = ''; });
+      await p.waitForFunction(([x, y]) => Pal.at[0] === x && Pal.at[1] === y, spot.at, { timeout: 3000 });
+      await p.evaluate(() => document.getElementById('treeShape').again());
+      assert.deepEqual(await p.evaluate(() => Pal.at.slice(0, 2)), spot.at, tag + ' 다시 그린 자리');
+    }
+    assert.equal(seen.size, V15.length, width + ' 모든 모양');
+    assert.deepEqual(dev.errors, [], width + ' 화면 오류 0');
+    await dev.ctx.close();
+  }
 });
 
 // #3135: 손님이 신고를 누르고 로그인하면 보던 자리(같은 순간·댓글 칸)로 돌아와 신고 창을 다시 연다. 자동으로 보내지 않는다.
