@@ -65,6 +65,101 @@ async function setup({roles={},handleRepo=null,follows=false}={}){
 }
 const call=(handle,method,path,{body,account,key,query}={})=>handle({method,path,query:new URLSearchParams(query||''),headers:{...(account?{account}:{}),...(body?{'content-type':'application/json'}:{}),...(key?{'idempotency-key':key}:{})},body:body?JSON.stringify(body):''});
 
+test('#3135 신고를 처리하면 5.1에서 신고한 사람에게만 같은 확인 안내를 하나씩 보낸다', async () => {
+ const {handle,communityRepo}=await setup();
+ const read=(account,path=myNewsPath,query='v51=1&kinds=1')=>call(handle,'GET',path,{account,query}).then(r=>r.body);
+ const unread=account=>read(account,unreadPath);
+ const submit=async (id,account='bob',productId=PRODUCT)=>communityRepo.createReport({productId,reportId:id,shareId:SHARE,subjectId:account,reason:'신고 원문',clientKey:id});
+ const finish=(id,status,productId=PRODUCT)=>communityRepo.moderateReport({productId,reportId:id,status,visibility:'visible',actorSubjectId:'operator-private',reason:'내부 메모'});
+ await submit('case-open');
+ await submit('case-resolved');
+ await submit('case-dismissed');
+ await submit('case-other','carol');
+ await submit('case-product','bob','other-product');
+ assert.deepEqual(await unread('bob'),{unreadCount:0,kinds:{}});
+ assert.deepEqual((await read('bob')).lines,[]);
+ clockMs+=1000;
+ for(const [id,status] of [['case-resolved','resolved'],['case-dismissed','dismissed'],['case-other','resolved']])await finish(id,status);
+ await finish('case-product','resolved','other-product');
+ assert.deepEqual(await unread('bob'),{unreadCount:2,kinds:{report:2}});
+ assert.deepEqual(await read('bob',unreadPath,'v51=1'),{unreadCount:2});
+ assert.deepEqual(await read('bob',unreadPath,''),{unreadCount:0});
+ assert.deepEqual(await unread('carol'),{unreadCount:1,kinds:{report:1}});
+ assert.deepEqual((await read('alice')).lines,[]);
+ const {lines}=await read('bob');
+ assert.equal(lines.length,2);
+ assert.equal(new Set(lines.map(line=>line.id)).size,2);
+ for(const line of lines){
+  assert.deepEqual(Object.keys(line).sort(),['id','kind','lastAt','lastBody']);
+  assert.equal(line.kind,'report');
+  assert.equal(line.lastAt,new Date(clockMs).toISOString());
+  assert.equal(line.lastBody,'신고를 확인했어요.');
+ }
+ assert.doesNotMatch(JSON.stringify(lines),/case-|resolved|dismissed|operator-private|내부 메모|신고 원문|alice|carol|bob/);
+ assert.deepEqual(await unread('bob'),{unreadCount:0,kinds:{}});
+ assert.deepEqual((await read('bob')).lines,lines);
+ assert.deepEqual((await read('bob',myNewsPath,'')).lines,[]);
+ clockMs+=1000;
+ await finish('case-open','dismissed');
+ assert.deepEqual(await unread('bob'),{unreadCount:1,kinds:{report:1}});
+ const again=await read('bob');
+ assert.equal(again.lines.length,3);
+ assert.deepEqual(again.lines.slice(1),lines);
+});
+
+test('#3135 같은 시각에 처리된 신고 51건을 모두 세고 목록은 50건만 보여 준다', async () => {
+ const {handle,communityRepo}=await setup();
+ const read=(path,query)=>call(handle,'GET',path,{account:'bob',query}).then(r=>r.body);
+ const finish=async i=>{
+  const reportId=`신고-${i}`;
+  await communityRepo.createReport({productId:PRODUCT,reportId,shareId:SHARE,subjectId:'bob',reason:'확인 요청',clientKey:reportId});
+  await communityRepo.moderateReport({productId:PRODUCT,reportId,status:i%2?'resolved':'dismissed',visibility:'visible',actorSubjectId:'admin'});
+ };
+ for(let i=0;i<51;i++)await finish(i);
+ assert.deepEqual(await read(unreadPath,'v51=1&kinds=1'),{unreadCount:51,kinds:{report:51}});
+ assert.deepEqual(await read(unreadPath,'v51=1'),{unreadCount:51});
+ assert.deepEqual(await read(unreadPath,'kinds=1'),{unreadCount:0,kinds:{}});
+ const {lines,lastReadAt}=await read(myNewsPath,'v51=1');
+ assert.equal(lines.length,50);
+ assert.ok(lines.every(line=>line.kind==='report'&&line.lastAt===lastReadAt));
+ assert.equal(new Set(lines.map(line=>line.id)).size,50);
+ assert.deepEqual(await read(unreadPath,'v51=1&kinds=1'),{unreadCount:0,kinds:{}});
+ assert.deepEqual(await read(unreadPath,'v51=1'),{unreadCount:0});
+ clockMs+=1;
+ await finish(51);
+ assert.deepEqual(await read(unreadPath,'v51=1&kinds=1'),{unreadCount:1,kinds:{report:1}});
+});
+
+test('#3135 신고 51건의 안 읽은 수는 목록 제한 없이 마지막 읽은 시각 이후의 건수만 조회한다', async () => {
+ const cutoff='2026-11-21T10:00:00.000Z';
+ const seen=[];
+ const repo=createMyNewsRepo({}, {query:async(sql,args)=>{
+  seen.push(args);
+  assert.match(sql,/^\s*SELECT count\(\*\)(?:::int)? AS unread_count\s+FROM lovetree_community_reports/i);
+  assert.match(sql,/product_id=\$1 AND reporter_subject_id=\$2/);
+  assert.match(sql,/status IN \('resolved','dismissed'\) AND resolved_at IS NOT NULL/);
+  assert.match(sql,/AND \(\$3::timestamptz IS NULL OR resolved_at > \$3::timestamptz\)/);
+  assert.doesNotMatch(sql,/\bLIMIT\b|ORDER BY|GROUP BY/i);
+  return {rows:[{unread_count:args[2]===null?'51':'0'}]};
+ }});
+ assert.equal(await repo.unreadReportNewsCount({productId:PRODUCT,subjectId:'bob'}),51);
+ assert.equal(await repo.unreadReportNewsCount({productId:PRODUCT,subjectId:'bob',after:cutoff}),0);
+ assert.deepEqual(seen,[[PRODUCT,'bob',null],[PRODUCT,'bob',cutoff]]);
+});
+
+test('#3135 신고 처리 소식 저장소는 본인이 신고하고 처리된 시각만 읽는다', async () => {
+ const at=new Date('2026-11-21T08:02:00.000Z');
+ const repo=createMyNewsRepo({}, {query:async(sql,args)=>{
+  assert.deepEqual(args,[PRODUCT,'bob',50]);
+  assert.match(sql,/SELECT resolved_at\s+FROM lovetree_community_reports/i);
+  assert.match(sql,/product_id=\$1 AND reporter_subject_id=\$2/);
+  assert.match(sql,/status IN \('resolved','dismissed'\) AND resolved_at IS NOT NULL/);
+  assert.match(sql,/ORDER BY resolved_at DESC LIMIT \$3/);
+  return {rows:[{resolved_at:at}]};
+ }});
+ assert.deepEqual(await repo.reportNewsTimes({productId:PRODUCT,subjectId:'bob',limit:50}),[at.toISOString()]);
+});
+
 test('#2547: 내 소식은 한 번에 찾아 줄마다 서로 다른 공개 아이디 최대 셋과 나머지 사람 수만 보낸다',async()=>{
  const batch=[];
  const handles={one:'fan_one',two:'fan_two',three:'fan_three',four:'fan_four',five:'fan_five'};

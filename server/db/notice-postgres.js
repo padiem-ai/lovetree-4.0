@@ -105,7 +105,7 @@ export function createNoticeRepo(pool) {
       'SELECT seen_at, dismissed_at, clicked_at FROM lovetree_notice_receipts WHERE product_id = $1 AND notice_id = $2 AND subject_id = $3',
       [productId, noticeId, subjectId]
     );
-    return receipt(rows[0]) || { seenAt: null, dismissedAt: null, clickedAt: null };
+    return receipt(rows[0]);
   }
 
   async function markReceipt({ productId, noticeId, subjectId, field, at }) {
