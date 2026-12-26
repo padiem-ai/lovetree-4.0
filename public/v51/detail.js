@@ -96,27 +96,24 @@ const Detail=(()=>{
  const whole=()=>Math.min(1,stage.clientWidth/L.W,stage.clientHeight/L.H);
  // 카드마다 보는 순서 번호(넓은 화면)
  function number(){const s=wideMap()&&(now?.api.seen?.()||now.api.route?.())||[];for(const c of cards.values()){let n=c.querySelector('.mapNo');if(!n){n=LT.el('u','mapNo');c.append(n)}const p=s.indexOf(+c.dataset.pick);n.hidden=p<0;n.textContent=p+1;n.classList.toggle('one',p===0)}}
- // ---------- 느낌 줄: [놓은 순서 ▾] · 모두 n · 설렘 n … · 느낌 고르기 n ----------
- // 고른 느낌은 트리 화면의 느낌 줄과 한 값(TreeWide.only)을 쓴다. 지도에서도 같은 순간만 보이고 앞뒤도 그 안에서 넘어간다.
+ // 느낌 줄: [놓은 순서 ▾] · 모두 n · 설렘 n … · 느낌 고르기 n. 고른 느낌은 TreeWide.only 하나를 트리 화면과 같이 쓴다.
  let sig='',ease=null,asked=false;
- const onlyOf=()=>TreeWide.only;
  function drawFeelBar(t){
-   if(!wideMap()){feelBar.hidden=true;return}
-   if(!asked){asked=true;import('/v51/ease51.js').then(f=>{ease=f;sig='';if(open&&now)draw();},()=>{asked=false})}
-   const only=onlyOf(),id=t.key||t.given||t.name,n=[0,0,0,0,0];for(const m of t.moments){const f=mood(m);if(f<5)n[f]++}
-   if(only>=0&&!n[only])TreeWide.setOnly(-1);
-   const lack=ease?ease.feelLeft(t):0,key=[n,only,id,t.moments.length,lack,Feel51.glyphs.map((_,f)=>feelName(f))].join('|');
-   if(sig===key){feelBar.hidden=t.moments.length<3;return}
-   sig=key;feelBar.hidden=t.moments.length<3;feelBar.ariaLabel=T('ordName');
-   const some=n.filter(Boolean).length,ord=LT.button('','',()=>now.api.ways?.(ord));ord.type='button';ord.className='ordGo';
-   const w=Order51.way(t),nowKey=w==='day'?'ordNow_day':w==='feel'?'ordNow_feel':'ordNow_put',longKey=w==='day'?'ord_day':w==='feel'?'ord_feel':'ord_put';      // 문구 열쇠는 통째로 적는다(사전에 있는지 시험이 본다)
-   ord.replaceChildren(T(nowKey),LT.el('b','odMore',''));ord.lastChild.setAttribute('aria-hidden','true');ord.lastChild.innerHTML=TreeWide.DOWN;
-   ord.ariaLabel=T('ordName')+' '+T(longKey);ord.setAttribute('aria-expanded','false');if(now.api.bind)Order51.bind(ord);
-   feelBar.replaceChildren(ord,...(some<2?[]:[-1,0,1,2,3,4]).filter(f=>f<0||n[f]).map(f=>{
-     const b=LT.button('','',()=>{TreeWide.setOnly(only===f?-1:f);if(open&&now)draw()});b.type='button';if(f>=0){b.style.setProperty('--c',tints[f]);b.append(LT.el('i'))}
-     b.append(f<0?T('tw_all'):feelName(f),LT.el('small','',String(f<0?t.moments.length:n[f])));b.setAttribute('aria-pressed',String(f===only));return b
-   }));
-   if(lack){const b=LT.button('','',()=>{TreePage.rest();if(ease)void ease.feelAll(t)});b.type='button';b.className='feelMany';b.append(T('feelPick'),LT.el('small','',String(lack)));feelBar.append(b)}
+  if(!wideMap()){feelBar.hidden=true;return}
+  if(!asked){asked=true;import('/v51/ease51.js').then(f=>{ease=f;sig='';if(open&&now)draw()},()=>{asked=false})}
+  const only=TreeWide.only,id=t.key||t.given||t.name,n=[0,0,0,0,0];for(const m of t.moments){const f=mood(m);if(f<5)n[f]++}
+  if(only>=0&&!n[only])TreeWide.setOnly(-1);
+  const lack=ease?ease.feelLeft(t):0,key=[n,only,id,t.moments.length,lack,Feel51.glyphs.map((_,f)=>feelName(f))].join('|');
+  if(sig===key){feelBar.hidden=t.moments.length<3;return}
+  sig=key;feelBar.hidden=t.moments.length<3;feelBar.ariaLabel=T('ordName');
+  const some=n.filter(Boolean).length,w=Order51.way(t),k={day:['ordNow_day','ord_day'],feel:['ordNow_feel','ord_feel'],put:['ordNow_put','ord_put']}[w],ord=LT.button('','',()=>now.api.ways?.(ord));
+  ord.type='button';ord.className='ordGo';ord.replaceChildren(T(k[0]),LT.el('b','odMore',''));ord.lastChild.setAttribute('aria-hidden','true');ord.lastChild.innerHTML=TreeWide.DOWN;
+  ord.ariaLabel=T('ordName')+' '+T(k[1]);ord.setAttribute('aria-expanded','false');if(now.api.bind)Order51.bind(ord);
+  feelBar.replaceChildren(ord,...(some<2?[]:[-1,0,1,2,3,4]).filter(f=>f<0||n[f]).map(f=>{
+   const b=LT.button('','',()=>{TreeWide.setOnly(only===f?-1:f);if(open&&now)draw()});b.type='button';if(f>=0){b.style.setProperty('--c',tints[f]);b.append(LT.el('i'))}
+   b.append(f<0?T('tw_all'):feelName(f),LT.el('small','',String(f<0?t.moments.length:n[f])));b.setAttribute('aria-pressed',String(f===only));return b
+  }));
+  if(lack){const b=LT.button('','',()=>{TreePage.rest();void ease.feelAll(t)});b.type='button';b.className='feelMany';b.append(T('feelPick'),LT.el('small','',String(lack)));feelBar.append(b)}
  }
  function scale(){if(L.mobile||kind==='story')z=1;else if(fitted)z=Math.max(least(),whole());z=clamp(z,Math.max(.3,Math.min(least(),1)),2);zoomer.style.width=Math.max(L.W*z,0)+'px';zoomer.style.height=L.H*z+'px';canvas.style.cssText='width:'+L.W+'px;height:'+L.H+'px;scale:'+z;pct.textContent=Math.round(z*100)+'%'}
  function zoom(v){if(!L)return;const cx=(stage.scrollLeft+stage.clientWidth/2)/z,cy=(stage.scrollTop+stage.clientHeight/2)/z;fitted=false;z=v;scale();stage.scrollTo(cx*z-stage.clientWidth/2,cy*z-stage.clientHeight/2)}

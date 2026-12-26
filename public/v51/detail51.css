@@ -79,24 +79,14 @@
 /* #3063 v51 배치 15: 가운데 떠 있던 모양 단추 셋이 [한눈에 보기] − 100% + 를 덮던 폭에서는 한 줄에 나란히 세우고, 모자라면 다음 줄로 넘긴다. */
 @media(min-width:761px) and (max-width:1199px){.mapFoot{height:auto;min-height:56px;flex-wrap:wrap;padding-block:6px}.mapFoot .mapKinds{position:relative;left:auto;top:auto;transform:none}.mapFoot .line.small{padding:0 12px}}
 
-/* 13차: 큰 지도 아래줄의 느낌 줄(확정 디자인 v7.12 의 calm.css · feel.css). 트리 화면의 느낌 줄과 같은 모양이다. */
-#mapAll .mapFoot .feelBar{display:flex;flex:none;gap:5px;overflow-x:auto;scrollbar-width:none;margin-right:auto}
-#mapAll .mapFoot .feelBar[hidden]{display:none}
-#mapAll .mapFoot .feelBar button{position:relative;flex:none;display:flex;align-items:center;gap:6px;height:34px;min-width:0;min-height:0;padding:0 12px;border-radius:12px;font-size:14px;font-weight:700;letter-spacing:-.04em;background:color-mix(in srgb,var(--ink) 6%,transparent);color:var(--ink);white-space:nowrap}
-#mapAll .mapFoot .feelBar button::after{content:"";position:absolute;inset:-5px 0}
-#mapAll .mapFoot .feelBar button>i{width:10px;height:10px;border-radius:50%;background:var(--c)}
-#mapAll .mapFoot .feelBar button small{font-size:13px;font-weight:640;color:var(--soft);font-variant-numeric:tabular-nums}
-#mapAll .mapFoot .feelBar [aria-pressed=true]{background:color-mix(in srgb,var(--c,var(--brand,#ffe04d)) 38%,var(--bg))}
-#mapAll .mapFoot .feelBar .ordGo svg{width:11px;height:11px;opacity:.55;margin-left:-1px}
-#mapAll .mapFoot .feelBar .ordGo[aria-expanded=true]{background:color-mix(in srgb,var(--ink) 12%,transparent)}
+/* 13차: 큰 지도 아래줄의 느낌 줄(확정 디자인 v7.12 의 calm.css · feel.css). 단추·차례 모양은 treewide.css 의 .feelBar 규칙을 함께 쓴다. */
+#mapAll .mapFoot .feelBar{margin:0 auto 0 0}
 #mapAll .mapFoot .feelMany{border:2px dashed color-mix(in srgb,var(--ink) 34%,transparent);background:none;font-weight:780}
 @media(max-width:1100px){#mapAll .mapFoot{flex-wrap:wrap}#mapAll .mapFoot .feelBar{flex:1 0 100%;order:-1}}
 @media(min-width:1101px){#mapAll .mapFoot .feelBar{flex:0 1 auto;max-width:calc(50% - 190px)}}
 #mapAll .dc{transition:opacity .25s}#mapAll .dc.away{opacity:.16}
 @media(prefers-reduced-motion:reduce){#mapAll .dc{transition:none}}
-
-/* 768 아래줄이 디자인과 같은 100px 이 되도록 느낌 줄의 아래 여백을 걷고, 모양 단추는 보이는 36/42 그대로 두고 누름 칸만 44 로 넓힌다 */
-#mapAll .mapFoot .feelBar{margin:0 auto 0 0}
+/* 768 아래줄이 디자인과 같은 100px 이 되도록 모양 단추는 보이는 36/42 그대로 두고 누름 칸만 44 로 넓힌다 */
 #mapAll .mapFoot .mapKinds{min-height:0;height:42px}
 #mapAll .mapFoot .mapKinds button{min-height:0;height:36px;position:relative}
 #mapAll .mapFoot .mapKinds button::after{content:"";position:absolute;inset:-4px 0}

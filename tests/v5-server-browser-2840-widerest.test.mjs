@@ -238,7 +238,7 @@ test('#3213 57-2: 메모장이 덮는 동안의 여러 경우에도 재생기는
   const pen = () => p.evaluate(() => document.querySelector('#treeShape .limeBox').shadowRoot.querySelector('[data-pen]').click());
   const done = () => p.locator('#memoPad .padDone').click();
   const playNow = () => until(p, () => TreePage.playing && (window.__yt?.players || []).some((x) => x.state === 1));
-  const start = async () => { await p.evaluate(() => { const r = document.querySelector('#treeShape .limeBox').shadowRoot; if (r.querySelector('.bkSeat').hidden) r.querySelector('.bkPhoto .node').click(); TreePage.play(TreePage.now.momentKey); }); await playNow(); };
+  const playNow2 = async () => { await p.evaluate(() => { const r = document.querySelector('#treeShape .limeBox').shadowRoot; if (r.querySelector('.bkSeat').hidden) r.querySelector('.bkPhoto .node').click(); TreePage.play(TreePage.now.momentKey); }); await playNow(); };
   await p.evaluate(() => { const r = document.querySelector('#treeShape .limeBox').shadowRoot; r.querySelector('.bkPhoto .node').click(); Volume.set(100); TreePage.play(TreePage.now.momentKey); });
   await playNow();
 
@@ -257,7 +257,7 @@ test('#3213 57-2: 메모장이 덮는 동안의 여러 경우에도 재생기는
   s = await probe(); assert.deepEqual([s.playing, s.running, s.hiddenRun, s.seatHidden, s.onPhoto, Math.abs(s.t - stopped) < 0.3], [false, 0, 0, false, true, true], '멈춰 있다 닫음: 저절로 틀지 않고 사진 자리에 그대로 ' + JSON.stringify(s));
 
   // 3) 다시 틀다가 다음 순간으로 넘긴 경우: 그 순간의 사진 자리에서 돈다(덮기 전 순간으로 되돌아가지 않는다)
-  await p.evaluate(() => Volume.set(100)); await start();
+  await p.evaluate(() => Volume.set(100)); await playNow2();
   await pen(); await p.locator('#memoPad textarea').waitFor({ state: 'visible' });
   await p.evaluate(() => TreePage.show(TreePage.tree.moments[1].momentKey)); await p.waitForTimeout(300);
   s = await probe(); assert.deepEqual([s.playing, s.hiddenRun, s.running, s.at], [false, 0, 0, 1], '덮인 채 다음 순간으로: 계속 멈춰 있고 가려진 재생기 없음 ' + JSON.stringify(s));
@@ -265,7 +265,7 @@ test('#3213 57-2: 메모장이 덮는 동안의 여러 경우에도 재생기는
   s = await probe(); assert.deepEqual([s.n, s.at, s.onPhoto, s.seatHidden], [1, 1, true, false], '다음 순간으로 간 뒤 닫음: 그 순간의 사진 자리에서 하나만 돈다 ' + JSON.stringify(s));
 
   // 4) 저장 중에 닫기를 또 누른 경우: 한 번만 저장하고 한 번만 돌아온다
-  await p.evaluate(() => TreePage.show(TreePage.tree.moments[0].momentKey)); await p.waitForTimeout(200); await start();
+  await p.evaluate(() => TreePage.show(TreePage.tree.moments[0].momentKey)); await p.waitForTimeout(200); await playNow2();
   let patches = 0; p.on('request', (req) => { if (req.method() === 'PATCH' && req.url().includes('/api/workspace')) patches += 1; });
   await pen(); await p.locator('#memoPad textarea').waitFor({ state: 'visible' });
   await p.locator('#memoPad textarea').fill('저장 중에 닫기');

@@ -910,7 +910,7 @@ async function memoBook(t, name) {
     else if (how === 'leave') await p.evaluate(() => { LT.go('/'); });
     else if (how === 'next') await p.evaluate(() => { TreePage.show(TreePage.tree.moments[2].momentKey); });
     else await done.click();
-    if (how === 'leave') await p.waitForFunction(() => !document.getElementById('treePage').classList.contains('up'), null, { timeout: 8000 });
+    if (how === 'leave') { await p.waitForFunction(() => !document.getElementById('treePage').classList.contains('up'), null, { timeout: 8000 }); await p.waitForTimeout(700); }
     else await p.waitForTimeout(300);
     await p.unroute(path);
   };
