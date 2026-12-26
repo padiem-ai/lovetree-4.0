@@ -12,14 +12,24 @@ const Store=(()=>{
    catch{serverPlays=[]}
    return serverPlays
  }
+ // 5.1: 기기에 두는 값의 주인(mark). 규칙은 /v51/keep.js 에 있다. 5 는 그대로다.
+ const OWNED=/^\/v51(?:\/|$)/.test(location.pathname||''),keep=()=>import('/v51/keep.js');
+ let mark='';
+ const goodDraft=v=>!!v&&Array.isArray(v.moments)&&v.moments.length>0&&v.moments.every(m=>m&&validId(m.id)&&validId(m.momentKey));
+ const held=()=>{const v=readJson('drafts',[]);return Array.isArray(v)?v.filter(x=>x&&x.id&&x.owner&&goodDraft(x)):[]};
+ const setHeld=list=>storeLocal('drafts',list.length?JSON.stringify(list):null);
+ const own=(all=false)=>mark?held().filter(x=>x.owner===mark&&(all||!x.wait)):[];
+ const kit={load:()=>load(),trees:()=>trees,mark:()=>mark,held,setHeld,own,goodDraft,basic:n=>basic(n),replant:()=>replant(),retry:()=>pendingPlay()&&retryPlay()};
+
  async function load(){
    try{
      // #2995: 늦게 끝난 옛 불러오기가 새 목록을 빈 목록으로 덮어쓰지 않는다.
-     const mark=++loadSeq;
+     const seq=++loadSeq,rules=OWNED?keep().catch(()=>null):null;
      const who=await account.current();
-     const list=who?await account.list():[];
-     if(mark!==loadSeq)return trees;
-     me=who;trees=list;
+     const list=who?await account.list():[],k=await rules,sign=k?await k.markOf(who):'';
+     if(seq!==loadSeq)return trees;
+     me=who;trees=list;mark=sign;
+     k?.settle(kit,!who&&!ServerApi.trouble?.());
      await refreshPlays();
      if(me&&pendingPlay())void retryPlay()
    }finally{loadedOnce=true;loadWaiters.splice(0).forEach(r=>r())}
@@ -32,22 +42,32 @@ const Store=(()=>{
    if(Array.isArray(loose)&&loose.length){setGot(list=>[...loose,...list.filter(h=>!loose.includes(h))]);setGot(()=>[],'')}
    await load()
  }
- async function leave(){await account.leave();me=null;trees=[];serverPlays=[]}
+ async function leave(){await account.leave();if(mark)(await keep()).forget(kit);me=null;mark='';trees=[];serverPlays=[]}
+ // 5.1 의 [나가기]. 머무르면 false
+ let going=null;
+ const out=()=>going??=(async()=>{if(mark&&!await(await keep()).out(kit))return false;await Store.leave();return true})().finally(()=>{going=null});
  async function lemon(characterId){await account.lemon(characterId);await load()}
 
  // 초안: 심기 전의 트리 하나
  function draft(){
-   const v=readJson('draft',null);
-   if(!v||!Array.isArray(v.moments)||!v.moments.length||!v.moments.every(m=>m&&validId(m.id)&&validId(m.momentKey)))return null;
+   const v=mark?own()[0]:readJson('draft',null);
+   if(!goodDraft(v)||OWNED&&!mark&&!v.guest)return null;
    return {kind:'basic',name:v.name||NAME,skin:v.skin||'mind',...(v.skin===''?{skinFree:true}:{}),moments:v.moments,looks:v.looks||{},loose:v.loose||[],draft:true,mine:true,key:'',who:'',characterId:'wave'}
  }
- const setDraft=v=>storeLocal('draft',v&&v.moments.length?JSON.stringify({name:v.name,skin:v.skinFree?'':v.skin,moments:v.moments,looks:v.looks,loose:v.loose}):null);
+ function setDraft(v){
+   const d=v&&v.moments.length?{name:v.name,skin:v.skinFree?'':v.skin,moments:v.moments,looks:v.looks,loose:v.loose}:null;
+   if(!mark)return storeLocal('draft',d?JSON.stringify(OWNED?{...d,guest:true}:d):null);
+   const id=own()[0]?.id||newKey(),rest=held(),i=rest.findIndex(x=>x.id===id);
+   if(d)rest.splice(i<0?rest.length:i,i<0?0:1,{...d,id,owner:mark});else if(i>=0)rest.splice(i,1);
+   setHeld(rest)
+ }
  // 방금 끝낸 놀이: 심기 전까지 이 브라우저에 하나만 둔다.
  function result(){
    const v=readJson('result',null);
+   if(OWNED&&v&&(mark?v.owner!==mark||v.wait:!v.guest))return null;
    return v?.play&&v.moments?.length?{loose:[],looks:{},...v,draft:true,made:true,mine:true,key:'',who:''}:null
  }
- const setResult=v=>storeLocal('result',v?JSON.stringify({kind:'play',name:v.name,skin:v.skin,characterId:v.characterId,moments:v.moments.map(({momentKey,id,start,hit,end,whole,out,note,memo,shape,vertical,videoTitle})=>({momentKey,id,start,hit,end,whole:!!whole,out:!!out,note:note||'',memo:memo||'',shape:glyphs.includes(shape)?shape:glyphs[0],vertical:!!vertical,videoTitle:videoTitle||''})),looks:v.looks,loose:v.loose,play:v.play,dare:v.dare,versus:v.versus,sourceShareId:v.sourceShareId||'',sourceKind:v.sourceKind||'',clientKey:v.clientKey||newPlayKey(),createdAt:v.createdAt||new Date().toISOString()}):null);
+ const setResult=v=>storeLocal('result',v?JSON.stringify({kind:'play',name:v.name,skin:v.skin,characterId:v.characterId,moments:v.moments.map(({momentKey,id,start,hit,end,whole,out,note,memo,shape,vertical,videoTitle})=>({momentKey,id,start,hit,end,whole:!!whole,out:!!out,note:note||'',memo:memo||'',shape:glyphs.includes(shape)?shape:glyphs[0],vertical:!!vertical,videoTitle:videoTitle||''})),looks:v.looks,loose:v.loose,play:v.play,dare:v.dare,versus:v.versus,sourceShareId:v.sourceShareId||'',sourceKind:v.sourceKind||'',clientKey:v.clientKey||newPlayKey(),createdAt:v.createdAt||new Date().toISOString(),...(OWNED?mark?{owner:mark}:{guest:true}:{})}):null);
  // 심기 전의 트리(초안 · 놀이 결과)를 고친다.
  function edit(tree,change){const v=tree.made?result():draft();change(v);if(tree.made)setResult(v);else setDraft(v)}
 
@@ -55,8 +75,8 @@ const Store=(()=>{
  // 한 번용 열쇠 — 같은 판을 두 번 보내도 서버에는 한 줄이다(결과 초안에 함께 둔다).
  const newPlayKey=()=>'v5play-'+(crypto.randomUUID?.()||Date.now().toString(36)+'-'+Math.random().toString(36).slice(2));
  // 못 보낸 판 한 칸 — 다음에 같은 열쇠로 다시 보낸다(lt72.pendingPlay).
- const pendingPlay=()=>readJson('pendingPlay',null);
- const setPendingPlay=v=>storeLocal('pendingPlay',v?JSON.stringify(v):null);
+ const pendingPlay=()=>{const v=readJson('pendingPlay',null);return OWNED&&v&&v.owner!==mark?null:v};
+ const setPendingPlay=v=>storeLocal('pendingPlay',v?JSON.stringify(OWNED?{...v,owner:mark}:v):null);
  // 결과 초안(result) + 트리 번호 → 서버에 보낼 판 기록.
  // #3000 묶음 E: 2판 새 놀이 7종의 확장 값(made·genre·who·say·data·versus·source)을 함께 보낸다.
  const playRecord=(d,treeId)=>{const p=d.play||{};
@@ -129,7 +149,11 @@ const Store=(()=>{
    await load();return done.key
  }
  // 초안을 심는다. 방금 담은 순간이 at 이다.
+ // replant(5.1): 열 때 · 동의한 직후 · 연결이 돌아왔을 때 저절로 다시 심기
+ let planting=null;
+ const replant=()=>planting??=(async()=>own().length?(await keep()).replant(kit):null)().catch(()=>null).finally(()=>{planting=null});
  async function plantDraft(){
+   if(OWNED)return (await keep()).plant(kit,draft()?.moments.at(-1).momentKey);
    const d=draft(),at=d.moments.at(-1).momentKey,same=basic(d.name);
    let key=same?.key;
    if(same)await account.add(key,d.moments);else key=(await account.save({name:d.name,skin:d.skinFree?'':d.skin,moments:d.moments,looks:d.looks,loose:d.loose})).key;
@@ -178,6 +202,6 @@ const Store=(()=>{
    return all.length?{kind:'mix',mix:true,mine:true,key:'',name:T('shuffleAll'),who:'',skin:'mind',characterId:me.characterId,moments:all,loose:[]}:null
  }
  const total=t=>t.moments.reduce((n,m)=>n+(m.comments||0),0);
- return {load,ready,enter,leave,lemon,draft,setDraft,result,setResult,edit,freeName,put,plantDraft,plantResult,take,got,give,given,mix,total,saveResult,retryPlay,refreshPlays,unplanted,playResult,
+ return {load,ready,enter,leave,lemon,draft,setDraft,result,setResult,edit,freeName,put,plantDraft,replant,out,plantResult,take,got,give,given,mix,total,saveResult,retryPlay,refreshPlays,unplanted,playResult,
    get nick(){return me?.name||''},get me(){return me},get trees(){return trees}}
 })();
