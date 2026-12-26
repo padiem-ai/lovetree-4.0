@@ -263,7 +263,7 @@ const Storybook=(()=>{
  function frame(title,kind){
   const h=el('header'),t=el('h2','',title||T('sb_book'));t.id='srTitle';t.tabIndex=-1;h.append(t);
   if(run?.pages)h.append(pace(),tone());
-  if(kind==='got'){const id=run.id,b=button('sfDots','',()=>more(id),T('st_more'));b.innerHTML='<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19" cy="12" r="1.9"/></svg>';h.append(b)}
+  if(kind==='got'&&!run.mine){const id=run.id,b=button('sfDots','',()=>more(id),T('st_more'));b.innerHTML='<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19" cy="12" r="1.9"/></svg>';h.append(b)}
   h.append(button('sbIcon stShut','✕',()=>read.close(),T('close')));return [h]
  }
  function pace(){
@@ -445,7 +445,10 @@ const Storybook=(()=>{
   const gone=()=>lines(trouble(T('sb_notFound'),null,home()));
   if(!ID.test(id)){gone();return}
   lines(loading());
-  try{const [{book}]=await Promise.all([call(BASE+'/'+encodeURIComponent(id)),tools()]);if(run===mark)show(received(book,kind,id))}
+  try{
+   const [{book,mine}]=await Promise.all([call(BASE+'/'+encodeURIComponent(id)),tools()]);
+   if(run===mark)show({...received(book,kind,id),mine:mine===true})
+  }
   catch(e){
    if(run!==mark)return;
    // #3135: 차단한 사이의 책은 공유 링크와 같은 한 가지 말로 막고, 차단 여부를 못 읽으면 [다시 시도]를 보인다.
