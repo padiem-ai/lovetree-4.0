@@ -1641,6 +1641,25 @@ ALTER TABLE lovetree_v5_story_books ADD COLUMN IF NOT EXISTS hidden_at timestamp
 COMMENT ON TABLE lovetree_v5_story_books IS
   'LoveTree 5 story books sent as a snapshot (#3063). Later edits to the source tree do not change the row. No member id or email inside book. No media files.';
 
+-- #3213: 체험 기록(마이그레이션 v5-keeps-261226 과 같은 내용).
+CREATE TABLE IF NOT EXISTS lovetree_v5_keeps (
+  product_id text NOT NULL,
+  subject_id text NOT NULL,
+  rev bigint NOT NULL DEFAULT 0,
+  data jsonb NOT NULL DEFAULT '{}'::jsonb,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (product_id, subject_id),
+  CONSTRAINT lovetree_v5_keeps_workspace_fk
+    FOREIGN KEY (product_id, subject_id)
+    REFERENCES lovetree_workspaces (product_id, subject_id) ON DELETE CASCADE,
+  CONSTRAINT lovetree_v5_keeps_data_shape CHECK (
+    jsonb_typeof(data) = 'object' AND octet_length(data::text) <= 2200000
+  ),
+  CONSTRAINT lovetree_v5_keeps_rev_range CHECK (rev >= 0)
+);
+COMMENT ON TABLE lovetree_v5_keeps IS
+  'LoveTree 5.1 experience records kept per account (#3213): tickets, kept moments, seats, characters with a small icon, learned dances and chosen taste. No browsing history or search words.';
+
 -- #3021 7번(닮은 러비 매칭): 매칭 참여 동의와 고른 트리 목록(마이그레이션 v5-match-261221 과 같은 내용).
 CREATE TABLE IF NOT EXISTS lovetree_v5_match_prefs (
   product_id text NOT NULL,
@@ -1700,3 +1719,72 @@ CREATE INDEX IF NOT EXISTS lovetree_agreements_subject_idx
   ON lovetree_agreements (product_id, subject_id, agreement_id DESC);
 COMMENT ON TABLE lovetree_agreements IS
   '약관·처리방침·새 소식 받기 동의와 만 14세 이상 확인(#3182). 더하기만 한다. 나이, 생년월일, 이메일, IP 는 없다.';
+
+-- #3213 내 채널(마이그레이션 channels-261226 과 같은 내용). 표 네 개만 더한다.
+CREATE TABLE IF NOT EXISTS lovetree_channels (
+  product_id text NOT NULL,
+  channel_id text NOT NULL,
+  title text NOT NULL DEFAULT '',
+  last_read_at timestamptz,
+  status text NOT NULL DEFAULT 'ok',
+  fail_count integer NOT NULL DEFAULT 0,
+  PRIMARY KEY (product_id, channel_id),
+  CONSTRAINT lovetree_channels_id_check CHECK (channel_id ~ '^UC[A-Za-z0-9_-]{22}$'),
+  CONSTRAINT lovetree_channels_title_len CHECK (char_length(title) <= 80),
+  CONSTRAINT lovetree_channels_status_check CHECK (status IN ('ok', 'unavailable')),
+  CONSTRAINT lovetree_channels_fail_check CHECK (fail_count >= 0 AND fail_count <= 10000)
+);
+COMMENT ON TABLE lovetree_channels IS
+  'Followed YouTube channels (#3213). One row per channel. No member id, email, or real name.';
+
+CREATE TABLE IF NOT EXISTS lovetree_channel_follows (
+  product_id text NOT NULL,
+  subject_id text NOT NULL,
+  channel_id text NOT NULL,
+  followed_at timestamptz NOT NULL DEFAULT now(),
+  seen_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (product_id, subject_id, channel_id),
+  CONSTRAINT lovetree_channel_follows_channel_fk
+    FOREIGN KEY (product_id, channel_id)
+    REFERENCES lovetree_channels (product_id, channel_id) ON DELETE CASCADE,
+  CONSTRAINT lovetree_channel_follows_id_check CHECK (channel_id ~ '^UC[A-Za-z0-9_-]{22}$')
+);
+CREATE INDEX IF NOT EXISTS lovetree_channel_follows_channel_idx
+  ON lovetree_channel_follows (product_id, channel_id);
+COMMENT ON TABLE lovetree_channel_follows IS
+  'Which member follows which channel (#3213). Deleted with the account.';
+
+CREATE TABLE IF NOT EXISTS lovetree_channel_videos (
+  product_id text NOT NULL,
+  channel_id text NOT NULL,
+  video_id text NOT NULL,
+  title text NOT NULL DEFAULT '',
+  published_at timestamptz,
+  first_seen_at timestamptz NOT NULL DEFAULT now(),
+  last_seen_at timestamptz NOT NULL DEFAULT now(),
+  vertical boolean NOT NULL DEFAULT false,
+  unavailable boolean NOT NULL DEFAULT false,
+  PRIMARY KEY (product_id, channel_id, video_id),
+  CONSTRAINT lovetree_channel_videos_channel_fk
+    FOREIGN KEY (product_id, channel_id)
+    REFERENCES lovetree_channels (product_id, channel_id) ON DELETE CASCADE,
+  CONSTRAINT lovetree_channel_videos_id_check CHECK (video_id ~ '^[A-Za-z0-9_-]{11}$'),
+  CONSTRAINT lovetree_channel_videos_title_len CHECK (char_length(title) <= 200)
+);
+CREATE INDEX IF NOT EXISTS lovetree_channel_videos_published_idx
+  ON lovetree_channel_videos (product_id, channel_id, published_at DESC);
+COMMENT ON TABLE lovetree_channel_videos IS
+  'Recent public videos for a followed channel (#3213). At most 300 per channel. No member id.';
+
+CREATE TABLE IF NOT EXISTS lovetree_channel_alerts (
+  product_id text NOT NULL,
+  subject_id text NOT NULL,
+  enabled boolean NOT NULL DEFAULT false,
+  last_alert_at timestamptz,
+  PRIMARY KEY (product_id, subject_id)
+);
+CREATE INDEX IF NOT EXISTS lovetree_channel_alerts_due_idx
+  ON lovetree_channel_alerts (product_id, last_alert_at)
+  WHERE enabled;
+COMMENT ON TABLE lovetree_channel_alerts IS
+  'Per-member daily channel alert switch (#3213). Deleted with the account.';
