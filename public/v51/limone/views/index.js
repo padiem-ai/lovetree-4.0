@@ -2,7 +2,7 @@
 import {photo,icon} from '/v5/limone/views/kit.js';
 import {lemon} from '../pals51.js';
 import {front,wide,head,title,wheel,esc} from './front.js';
-import {wide as pc,phoneSmall} from './common.js';
+import {wide as pc,phoneSize} from './common.js';
 // 회전 카드. 원본: 261125선택/14_러브트리_로테이팅메모리인덱스_V1/최종본.html
 // 자리 계산은 sync(118), 손을 따라 도는 것은 preview(135), 놓기는 endDrag(138), 굴리기는 140 의 숫자를 그대로 옮겼다.
 const tones=['#ffe143','#ffd4d7','#e3dbff','#17181a','#ffdbad','#ddefa1','#bfece7','#fffdf6'];
@@ -19,14 +19,14 @@ export function draw(host,tree,o){front(host,tree,o,'index',me=>'<div class="boo
  const {area,items,n,live}=me,book=area.querySelector('.book'),pages=new Map(),calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
  if(live)book.append(live);
  let cur=me.at,timer=0;
- // snug: 휴대폰의 작은 판은 디자인처럼 발치가 한 줄(54)이다.
+ // snug: 휴대폰은 작은 판도 전체 보기도 디자인처럼 발치가 한 줄(54)이다.
  // low: 폰의 낮은 칸(높이 330 아래)은 두 줄 발치(132)가 안 들어가므로 글 세 줄과 넘기는 단추를 한 줄(62)에 둔다.
  // 카드는 영상의 비율 그대로다: 영상이 카드 너비를 가득 채우고 그 아래에 한 줄(한마디와 번호)만 있다. 가로 영상은 가로 카드, 쇼츠는 세로 카드.
  let box={};
- const size=m=>{const {w:W,h:H,phone,low,snug}=box,foot=snug?54:pc()?phone?54:62:phone&&!low?132:62,r=m.vertical?9/16:16/9,room=Math.max(low&&!o.cast&&!m.vertical?120:200,H-foot-(phone?m.vertical||low?12:60:34)),wide=phone?W*.9:Math.min(W-96,Math.max(innerWidth*.606,W*.8)),w=Math.max(200,Math.min(wide,room*r));return {w,h:w/r,foot}};
+ const size=m=>{const {w:W,h:H,phone,low,snug}=box,foot=snug?54:pc()?phone?54:62:phone&&!low?132:62,r=m.vertical?9/16:16/9,room=Math.max(low&&!o.cast&&!m.vertical?120:200,H-foot-(phone?m.vertical||low?12:60:34)),wide=phone?o.cast&&!m.vertical?Math.max(W*.9,Math.min(W-4,356)):W*.9:Math.min(W-96,Math.max(innerWidth*.606,W*.8)),w=Math.max(200,Math.min(wide,room*r));return {w,h:w/r,foot}};
  const place=m=>{const s=size(m);return 'width:'+s.w+'px;height:'+(s.h+s.foot)+'px;left:'+(box.w-s.w)/2+'px;top:'+(box.h-s.h-s.foot)/2+'px;--foot:'+s.foot+'px'};
  const lay=(i,d=i-cur)=>{const a=size(items[i]),f=size(items[cur]);return pose(d,(f.w-a.w)/2,Math.min(1,f.w/a.w,(f.h+f.foot)/(a.h+a.foot)))};
- const measure=()=>{const w=area.clientWidth,h=area.clientHeight,same=box.w===w&&box.h===h;const snug=!pc()&&phoneSmall(o.mode,h);box={w,h,phone:w<=560,snug,low:!pc()&&!snug&&w<=560&&h<330};area.classList.toggle('low',box.low);area.classList.toggle('snug',snug);return !same};
+ const measure=()=>{const w=area.clientWidth,h=area.clientHeight,same=box.w===w&&box.h===h;const snug=!pc()&&phoneSize(h);box={w,h,phone:w<=560,snug,low:!pc()&&!snug&&w<=560&&h<330};area.classList.toggle('low',box.low);area.classList.toggle('snug',snug);return !same};
  const face=(m,i)=>{
   const el=document.createElement('div');el.className='page'+(m.vertical?' tall':'');el.style.cssText=place(m);el.dataset.pick=i;el.style.setProperty('--c',tones[i%tones.length]);el.classList.toggle('deep',i%tones.length===3);
   el.innerHTML='<div class="side"><div class="film">'+photo(m,true)+'</div><div class="words">'+lemon(tree.characterId||0)+'<b title="'+esc(m.label||'')+'">'+esc(m.label||'')+'</b><span>'+(i+1)+'</span></div></div>'+(m.memo?'<em class="slip" data-slip="'+m.momentKey+'">'+esc(m.memo)+'</em>':'');

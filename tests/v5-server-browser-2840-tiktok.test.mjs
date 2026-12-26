@@ -93,7 +93,7 @@ test('#791 유튜브와 틱톡을 스무 번 넘겨도 재생기는 하나, 나�
       await up(e, '/v51/tree?t=tik-tree-01'); await q.evaluate((s) => { TreePage.tree.skin = s; delete TreePage.tree.skinFree; TreePage.repaint(); }, skin); await q.waitForTimeout(250);
       const before = e.asked.length; if (big) { await q.evaluate(() => document.getElementById('seeBig').click()); await q.waitForTimeout(700); } if (big) await q.evaluate(() => TreePage.play('tk-a-000001')); else { assert.equal(await q.locator('.ttGo:visible').count(), 0, width + ' 막 연 트리'); await q.click('#seeStill'); }
       await q.locator('.ttGo:visible').waitFor(); assert.equal(e.asked.length, before, skin + ': 누르기 전에는 묻지 않는다');
-      assert.equal(await q.evaluate(() => !!document.getElementById('bigPop') && !document.getElementById('bigPop').hidden), width === 390 && big, width + ' ' + skin + ': 좁은 자리만 가운데 창');
+      assert.equal(await q.evaluate(() => !!document.getElementById('bigPop') && !document.getElementById('bigPop').hidden), width === 390 && skin === 'lp', width + ' ' + skin + ': 좁은 자리만 가운데 창(휴대폰의 영상 벽은 화면 폭을 다 써서 카드 안에서 튼다)');
       await press(q); await until(q, () => TreePage.playing && TreePage.time > 10.3); await q.waitForTimeout(300);
       const r = await q.evaluate(() => {
         let f = null; (function w(x) { for (const n of x.querySelectorAll('*')) { if (n.tagName === 'IFRAME') f = n; if (n.shadowRoot) w(n.shadowRoot); } })(document); const b = f.getBoundingClientRect(), pop = document.getElementById('bigPop'), inPop = pop && !pop.hidden, all = []; (function w(x) { for (const n of x.querySelectorAll('*')) { if (n.matches('button,a,input,.ttBox span')) all.push(n); if (n.shadowRoot) w(n.shadowRoot); } })(inPop ? pop : document);
@@ -103,6 +103,15 @@ test('#791 유튜브와 틱톡을 스무 번 넘겨도 재생기는 하나, 나�
       });
       assert.deepEqual(r, { ok: true, on: true, over: [], small: [], wide: true }, width + ' ' + skin + (big ? ' 전체 보기' : ''));
       assert.equal(await live(q), 't');
+      if (width === 390 && skin === 'wall') {
+        // 들어온 첫 틱톡은 카드 안에서, 넘긴 뒤에는 넓은 화면처럼 가운데 창에서 튼다. 어느 자리든 200×200 이상이고 다섯 자리 모두 재생기가 맨 위다. 넘겨도 하나, 나가면 0
+        const seat = () => q.evaluate(() => { const r = document.getElementById('treeShape').lime.box.shadowRoot, inCard = r.querySelector('iframe'), f = inCard || document.querySelector('#bigPop iframe'), b = f.getBoundingClientRect(), own = inCard ? f.closest('.node') : document.querySelector('#bigPop .bpSlot'); return { card: !!inCard, tall: r.querySelector('.node.selected').classList.contains('tall'), w: b.width, h: b.height, in: b.left >= 0 && b.right <= innerWidth && b.top >= 0 && b.bottom <= innerHeight, top: [[0.5, 0.5], [0.05, 0.05], [0.95, 0.05], [0.05, 0.95], [0.95, 0.95]].every(([x, y]) => { const X = b.left + b.width * x, Y = b.top + b.height * y; return own.contains(inCard ? r.elementFromPoint(X, Y) : document.elementFromPoint(X, Y)) && (!inCard || document.getElementById('treeShape').contains(document.elementFromPoint(X, Y))); }) }; });
+        const good = (s, say) => assert.ok(s.w >= 199.5 && s.h >= 199.5 && s.in && s.top, say + ' ' + JSON.stringify(s));
+        const first = await seat(); good(first, '390 벽의 틱톡'); assert.equal(first.card, true, '첫 틱톡은 카드 안');
+        await q.evaluate(() => TreePage.play('tk-c-000001')); await q.locator('.ttGo:visible').waitFor(); await q.waitForTimeout(1500); await press(q); await until(q, () => TreePage.playing); assert.equal(await live(q), 't'); good(await seat(), '390 벽의 다음 틱톡');
+        assert.equal(first.tall, true, '틱톡은 세로 카드');
+        await q.evaluate(() => LT.go('/space')); await q.waitForTimeout(700); assert.equal(await live(q), '', '나가면 0');
+      }
     }
     assert.deepEqual(e.errors, []); await e.ctx.close();
   }

@@ -32,7 +32,10 @@ const Order51=(()=>{
  const row=el('div'),when=el('i','odDay dayStamp'),feel=button('odChip','',()=>feels()),go=button('odChip','',()=>ways()),note=el('small','odNote');
  row.id='orderRow';feel.id='feelNow';go.id='orderGo';feel.type=go.type='button';note.setAttribute('role','status');row.append(when,feel,go,note);$('seeWords').after(row);
  let menu=null,from=null;
- function shut(back=false){if(!menu)return;const a=from;menu.remove();menu=null;from=null;a.setAttribute('aria-expanded','false');if(back)a.focus({preventScroll:true})}
+ // 넓은 화면의 큰 지도 아래줄에도 같은 순서 단추가 선다(디자인 v7.12 의 calm.js·feel.js). 한 벌의 창을 쓰므로 자리만 따로 받는다.
+ const extra=[];
+ function paintExtra(w){for(const e of extra){const k=wide()&&w==='put'?T('tw_put'):T(SHORT[w]);e.replaceChildren(k,el('b','odMore',wide()?'':'▾'));e.lastChild.setAttribute('aria-hidden','true');if(wide())e.lastChild.innerHTML=TreeWide.DOWN;e.ariaLabel=T('ordName')+' · '+(wide()&&w==='put'?T('tw_putLong'):T(LONG[w]));e.setAttribute('aria-expanded',String(from===e))}for(let i=extra.length-1;i>=0;i--)if(!extra[i].isConnected)extra.splice(i,1)}
+ function shut(back=false){if(!menu)return;const a=from;menu.remove();menu=null;from=null;a.setAttribute('aria-expanded','false');for(const e of extra)e.setAttribute('aria-expanded','false');if(back)a.focus({preventScroll:true})}
  // 넓은 화면(treewide.js): 느낌은 이름 옆에, 보는 순서는 느낌 줄의 맨 앞에 선다. 좁은 화면에서는 이 한 줄로 돌아온다.
  function fit(v,bar){shut();if(v){$('seeLine').after(feel);bar.prepend(go);go.classList.add('ordGo')}else{when.after(feel,go);go.classList.remove('ordGo')}}
  // 이름 바꾸기는 느낌 단추 바로 아래나 위에 연다. 양쪽 다 짧으면 단추 옆의 빈 곳을 쓴다.
@@ -73,14 +76,14 @@ const Order51=(()=>{
  },true);
  addEventListener('resize',()=>shut());
  const choice=(text,on,act,k=NONE)=>{const b=button('',text,()=>{shut(true);act()});b.type='button';if(k<NONE)b.prepend(dot(k));b.setAttribute('aria-pressed',String(on));return b};
- function ways(){
+ function ways(at=go){
   const t=TreePage.tree;if(!t)return;const cur=way(t);
-  pop(go,T('ordName'),able(t).map(w=>choice(wide()&&w==='put'?T('tw_putLong'):T(LONG[w]),w===cur,()=>{
-   if(TreePage.tree!==t)return;if(wide()&&w==='feel'){sequence(t);return}if(w===cur)return;here.set(idOf(t),w);if(own(t))TreePage.look({seeOrder:w});TreePage.repaint()
+  pop(at,T('ordName'),able(t).map(w=>choice(wide()&&w==='put'?T('tw_putLong'):T(LONG[w]),w===cur,()=>{
+   if(TreePage.tree!==t)return;if(wide()&&w==='feel'){sequence(t,at);return}if(w===cur)return;here.set(idOf(t),w);if(own(t))TreePage.look({seeOrder:w});TreePage.repaint()
   })))
  }
  // [느낌끼리 이어서]: 트리에 있는 느낌이 나오고, 누른 차례대로 이어진다. 고른 차례는 looks.feelOrder 에 남는다(넓은 화면).
- function sequence(t){
+ function sequence(t,at=go){
   const have=seqOf(t).filter(k=>t.moments.some(m=>mood(m)===k));let on=have.slice(),fresh=true;const row=el('div','fdRow'),box=el('div','feelOrd');
   const save=()=>{
    const looks={seeOrder:'feel',feelOrder:on.concat(have.filter(k=>!on.includes(k)))};here.set(idOf(t),'feel');
@@ -93,7 +96,7 @@ const Order51=(()=>{
    });
    b.type='button';b.dataset.k=k;b.style.setProperty('--c',tints[k]);b.append(el('b','',n<0?'':String(n+1)),feelName(k));b.setAttribute('aria-pressed',String(n>=0));return b
   }));if(focus>=0)row.querySelector('[data-k="'+focus+'"]')?.focus({preventScroll:true})};
-  draw();box.append(el('p','',T('tw_seq')),row);save();pop(go,T(LONG.feel),[box])
+  draw();box.append(el('p','',T('tw_seq')),row);save();pop(at,T(LONG.feel),[box])
  }
  function feels(){
   const t=TreePage.tree,m=TreePage.now;if(!own(t)||!m)return;const cur=mood(m);
@@ -129,7 +132,7 @@ const Order51=(()=>{
   if(mine&&wide())feel.insertAdjacentHTML('beforeend',TreeWide.DOWN);
   if(mine)feel.setAttribute('aria-expanded',String(from===feel));else feel.removeAttribute('aria-expanded');
   go.hidden=some.length<2||t.moments.length<2;go.replaceChildren(wide()&&w==='put'?T('tw_put'):T(SHORT[w]),el('b','odMore',wide()?'':'▾'));go.lastChild.setAttribute('aria-hidden','true');if(wide())go.lastChild.innerHTML=TreeWide.DOWN;      // 기호는 따로 둔다: 사전의 글이 한 덩어리로 남아야 번역을 기다리는 글로 센다
-  go.ariaLabel=T('ordName')+' · '+(wide()&&w==='put'?T('tw_putLong'):T(LONG[w]));go.setAttribute('aria-expanded',String(from===go));
+  go.ariaLabel=T('ordName')+' · '+(wide()&&w==='put'?T('tw_putLong'):T(LONG[w]));go.setAttribute('aria-expanded',String(from===go));paintExtra(w);
   const say=tried?T('triedNote'):'';if(note.textContent!==say)note.textContent=say;note.hidden=!tried;
   const lists=typeof Playlist==='object'&&Playlist.paint(t);if(lists&&!row.contains(Playlist.chips[0]))note.before(...Playlist.chips);      // #3105 목록에 담기 · 빼기(playlist.js)
   row.hidden=when.hidden&&feel.hidden&&go.hidden&&note.hidden&&!lists;marks()
@@ -186,5 +189,5 @@ const Order51=(()=>{
   for(const r of roots)r.querySelectorAll('.odMark').forEach(b=>{if(!keep.has(b.parentElement))b.remove()});
   dim(t,roots)
  }
- return {skin,way,sort,able,paint,shut,fit,when:when2,get busy(){return !!menu}}
+ return {skin,way,sort,able,paint,shut,fit,when:when2,ways,bind(at){extra.push(at);return at},get busy(){return !!menu}}
 })();

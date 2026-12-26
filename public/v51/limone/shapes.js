@@ -55,6 +55,11 @@ function fetchPc(){
  })
 }
 if(WIDE.matches)await fetchPc();
+// 큰 지도의 겉모양과 휴대폰의 전체 보기 규칙: 첫 화면에는 필요 없어 여기서 한 번만 받는다. 못 받으면 다음에 폭이 바뀔 때 다시 청한다.
+{const slim=matchMedia('(max-width:760px)'),had=new Set(),dress=()=>{
+ const want=[...(slim.matches||WIDE.matches?['mapwide']:[]),...(slim.matches?['phone51']:[])].filter(n=>!had.has(n));if(!want.length)return;want.forEach(n=>had.add(n));
+ pcSheet(...want).then(s=>{document.adoptedStyleSheets=[...document.adoptedStyleSheets,s]},()=>want.forEach(n=>had.delete(n)))
+};TreeWide.watch(dress);dress()}
 let active=wide();
 WIDE.addEventListener('change',async()=>{
  if(WIDE.matches)await fetchPc();

@@ -211,8 +211,10 @@ const TreePage=(()=>{
 
  // ---------- #3063 M4a(v6.17): 정면 재생 · 전체 보기 · 가운데 작은 창 ----------
  // 지금 순간을 튼다. 회전 카드처럼 모양 안에서 트는 보기는 넘어가는 동안 멈추고, 정면에 선 뒤에 소리 없이 시작한다.
+ let atFrom=null;      // 57-2: 큰 메모장이 덮기 전에 보던 초. 다음 한 번의 roll 만 이 초에서 시작한다
  function roll(keep=null){
-   const m=now(),c=cast(),clip=(longer||span==='whole')&&keep&&keep.id===m.id?{...m,start:keep.t,end:0}:keep&&keep.id===m.id&&keep.t>m.start+.5&&!(m.end>0&&keep.t>m.end-.5)?{...m,start:keep.t}:m;      // 카드 ↔ 왼쪽 칸으로 옮겨도 보던 자리에서 이어 튼다
+   const m=now(),c=cast(),back=atFrom;atFrom=null;
+   const clip=back!=null&&back>m.start&&!(m.end>0&&back>=m.end)?{...m,start:back,end:0}:keep&&keep.id===m.id?(longer||span==='whole')?{...m,start:keep.t,end:0}:keep.t>m.start+.5&&!(m.end>0&&keep.t>m.end-.5)?{...m,start:keep.t}:m:m;      // 카드 ↔ 왼쪽 칸으로 옮겨도 보던 자리에서 이어 튼다
    if(!c||popped){screen.play(clip);return}
    screen.pause();c.lit(false);c.when(()=>{if(tree&&now()===m&&cast()===c)screen.play(clip)})
  }
@@ -588,7 +590,7 @@ const TreePage=(()=>{
    else if(say){say.placeholder=tree.mine?T('commentOnThisMoment'):T('comment');say.ariaLabel=tree.mine?T('commentOnThisMoment'):T('comment')}
    say.readOnly=!Store.nick;
    $('seeAdd').hidden=!!tree.mix;$('seeAdd').textContent=canAdd()?T('saveMore2'):T('plantInMySpace');
-   if(wide()&&!canAdd())$('seeAdd').hidden=true;TreeWide.frame(tree);
+   if((wide()||TreeWide.phone())&&!canAdd())$('seeAdd').hidden=true;TreeWide.frame(tree);
    $('seeShape').hidden=!!tree.mix;$('seeMenu').hidden=!!Store.nick&&!own&&!slim.matches&&!wide();if(!$('momentMenu').hidden)closeMore()
    if(typeof Storybook==='object')Storybook.entry(tree);
     if(typeof Care51==='object')Care51.entry(tree);
@@ -867,7 +869,7 @@ const TreePage=(()=>{
    $('seeSays').textContent=live&&!tree.mix?LT.talks(Store.total(tree)):'';
    $('segTrack').dataset.k='';drawSeg(screen.on?screen.time:0,screen.on?screen.length():0);
    BigWide.buttons(tree);BigWide.draw(tree,m,$('treePage').classList.contains('bigStage'));TalkWide.draw(tree);drawStrip();drawSide();if(typeof Safe==='object'){Safe.tree(tree);Safe.moment(tree,m)}
-   if(!Memo.carrying)Detail.draw(tree,at,{pick:choose,order:orderWay(),...(Detail.wide&&ownTree()?{cut(i){pick(i,false);void cutMoment()},memo:true,feel}:{cut:null,memo:false}),route:()=>Order51.sort(tree,route()),whole:big&&mapped(),full,shape:()=>menu(),step:turnBy,seat(){if(popped||!tree)return;const k=screen.on?{t:screen.time,id:screen.clip?.id}:null;if(seat()&&k)roll(k)}});      // #3063 M4a-2: 전체 지도
+   if(!Memo.carrying)Detail.draw(tree,at,{pick:choose,order:orderWay(),...(Detail.wide&&ownTree()?{cut(i){pick(i,false);void cutMoment()},memo:true,feel}:{cut:null,memo:false}),route:()=>Order51.sort(tree,route()),seen,ways:at=>Order51.ways(at),whole:big&&mapped(),full,shape:()=>menu(),step:turnBy,seat(){if(popped||!tree)return;const k=screen.on?{t:screen.time,id:screen.clip?.id}:null;if(seat()&&k)roll(k)}});      // #3063 M4a-2: 전체 지도
     scenes();
     const keepT=screen.on?{t:screen.time,id:screen.clip?.id}:null;painting=true;shape();painting=false;
    if(seat()&&on&&!rolls)roll(keepT);
@@ -1431,9 +1433,10 @@ function commentHeadFor(r){
  const jotNow=()=>{if(ownTree()&&tree.key){const t=tree,m=now();void import('/v51/folkpick.js').then(f=>f.jot(t,m),()=>LT.toast(T('pleaseTryAgain')))}};
  BigWide.use({talk:()=>wideBar?.querySelector('.wTalk').click(),seeJot:jotNow,seeCut:cutMoment,seeSwap:()=>{if(ownTree())TreeWide.ease?.swapFilm(tree,now())},seeScissor:()=>{screen.pause();void Cut51.scissors(tree,at)}});
  // 폭이 넘나들 때: 쓰던 메모 글은 떠나는 쪽의 칸에서 새 칸으로 옮긴다. 쓰던 글이 없으면 댓글 · 메모 고르기는 그 폭의 것으로 돌아간다(넓은 화면이 먼저 골라 준 메모가 좁은 화면에 남지 않는다).
- TreeWide.fit();NoteWide.fit();TreeWide.watch(()=>{
-   const word=wide()?$('paperSlot').querySelector('#noteForm input')?.value||'':NoteWide.word(),typed=!!word.trim();
-   NoteWide.fit();TreeWide.fit();if(typed)stripWas=null;else if(stripWas!=null)[strip,stripWas]=[stripWas,strip];
+ TreeWide.fit();NoteWide.fit();let wasWide=wide();TreeWide.watch(()=>{
+   const same=wasWide===wide(),slot=()=>$('paperSlot').querySelector('#noteForm input')?.value||'';wasWide=wide();      // same: 세운 휴대폰과 눕힌 휴대폰 사이
+   const word=wide()||same?slot():NoteWide.word(),typed=!!word.trim();
+   NoteWide.fit();TreeWide.fit();if(same);else if(typed)stripWas=null;else if(stripWas!=null)[strip,stripWas]=[stripWas,strip];
    fold();closeMore();toggleAt(false);if(!tree)return;
    if(side==='days')side='';frame();if(!tree)return;paint();if(!typed)return;
    if(wide()){NoteWide.word(word);return}
@@ -1586,7 +1589,7 @@ function commentHeadFor(r){
  function wipe(){
    flushTrim();
    BigWide.drop();NoteWide.drop();TalkWide.drop();others.clear();rowsAt='';moreRun++;moreBusy=moreBad=false;tried=false;span='cut';bound=0;TreeWide.drop();Order51.shut();stillGo?.remove();Detail.drop();endScene();flush();Memo.shut();src='';tree=null;rows=[];wants=false;side='';talkFocus='';talkFocused='';talkFocusScrolled=false;replyOpen.clear();if(popped){popped=false;popBox.hidden=true;document.documentElement.classList.remove('popOn')}loud=false;$('treePage').classList.remove('held','bigStage','wTalk','wMemo');setBig(false);toggleAt(false);exitFs();clearTimeout(jump);clearTimeout(heat);makePlayer.cool();screen.drop();Band.clear();$('momentMenu').hidden=true;$('shapeMenu').hidden=true;filmOn=false;$('film').hidden=true}
- return {open,refresh,can,change,look,feel,twinkle,play:(key,quiet=false)=>{const i=index(key);if(i<0)return;if(quiet){hush=true;loud=false;jumped=0}pick(i,true,quiet)},get quiet(){return !!tree&&screen.on&&still()},repaint:()=>{if(tree)paint()},      // play 의 quiet: 저절로 시작하는 재생 — 앞서 소리를 켰어도 소리 없이, 가운데 창을 띄우지 않고 그 자리에서 튼다. quiet: 지금 소리 없이 도는 중인가(모양 안의 소리 단추가 읽는다)
+ return {open,refresh,can,change,look,feel,twinkle,play:(key,quiet=false)=>{const i=index(key);if(i<0)return;if(quiet){hush=true;loud=false;jumped=0}pick(i,true,quiet)},playAt:(key,t)=>{const i=index(key);if(i<0)return;atFrom=t;pick(i,true,false)},get quiet(){return !!tree&&screen.on&&still()},repaint:()=>{if(tree)paint()},      // play 의 quiet: 저절로 시작하는 재생 — 앞서 소리를 켰어도 소리 없이, 가운데 창을 띄우지 않고 그 자리에서 튼다. quiet: 지금 소리 없이 도는 중인가(모양 안의 소리 단추가 읽는다)
    rest:()=>screen.pause(),resume(){if(screen.on)screen.resume();return screen.on},show:key=>{const i=index(key);if(i>=0){pick(i,false);rest()}},get tried(){return tried},
    drop(){++turn;hold('');leaveTree()},
    escape(){if(popped)popUp(false,true);else if(!$('momentMenu').hidden)closeMore();else if(!$('shapeMenu').hidden)fold();else if(Detail.open)full(false);else if(!atBox.hidden)toggleAt(false);else if(fs)toggleFs();else if(cast()?.grown)cast().grow(false);else if($('treeShape').lime?.box.isConnected&&$('treeShape').lime.el.esc?.());else if(big)toggleBig()},

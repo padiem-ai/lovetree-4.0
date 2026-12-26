@@ -9,7 +9,8 @@ export function enableWide(){ready=true}
 export const wide=()=>ready&&WIDE.matches;
 // 휴대폰의 작은 판(폭 760px 이하, 높이 310px 부터)은 확정 디자인의 치수 그대로다. 눕힌 휴대폰의 낮은 판은 디자인이 따로 정하지 않아 앞서 맞춘 배치를 쓴다.
 const PHONE=matchMedia('(max-width:760px)');
-export const phoneSmall=(mode,h)=>mode!=='full'&&h>=300&&PHONE.matches;
+export const phoneSize=h=>h>=260&&PHONE.matches;      // 순간이 서른을 넘으면 그루를 넘기는 줄(42px)만큼 판이 낮다
+export const phoneSmall=(mode,h)=>mode!=='full'&&phoneSize(h);
 globalThis.Shape51={wide};
 export function mount(host,tree,options,kind,html,init=()=>{}){
  const {selected=0,onPick,onAdd,mode='small'}=options;
@@ -35,9 +36,20 @@ export function pan({host,tree,mode,selected,start},free=false){
  if(!area.clientWidth||!surface.offsetWidth)return;      // 아직 보이지 않으면 크기를 잴 수 없다
  const fit=Math.min(area.clientWidth/surface.offsetWidth,(free?area.clientHeight:Math.max(100,area.clientHeight-(mode==='full'?24:8)))/surface.offsetHeight);
  const z=free?Math.max(fit,.79)*cache.z:fit*cache.z;
+ const place=(k,down)=>{surface.style.transform='translate(-50%,-50%) translate('+cache.x+'px,'+(cache.y+down)+'px) scale('+z*k+')'};
  const maxX=Math.max(0,(surface.offsetWidth*z-area.clientWidth)/2)+42,maxY=Math.max(0,(surface.offsetHeight*z-area.clientHeight)/2)+42;
  cache.x=Math.min(Math.max(-maxX,cache.x),maxX);cache.y=Math.min(Math.max(-maxY,cache.y),maxY);
- surface.style.transform='translate(-50%,-50%) translate('+cache.x+'px,'+cache.y+'px) scale('+z+')';surface.style.setProperty('--z',z)
+ 
+ // 휴대폰의 작은 판: 낮은 화면에서 색 고르는 줄이 맨 윗줄 순간을 덮으면 그만큼만 내린다. 아래가 모자라면 그만큼 줄인다. 안 덮으면 자리는 그대로다.
+ const row=area.querySelector('.variant'),twigs=[...surface.querySelectorAll('.twig')];
+ if(!phoneSmall(mode,area.clientHeight)){cache.k=1;cache.down=0}
+ else if(row&&twigs.length&&cache.z===1&&!cache.x&&!cache.y){
+  // 자라는 움직임이 끝난 자리로 잰다: 보이는 크기가 아니라 놓인 자리(가지의 가운데)로 셈한다.
+  const W=area.clientWidth,H=area.clientHeight,l=row.offsetLeft,u=l+row.offsetWidth,v=row.offsetTop+row.offsetHeight+3,spots=twigs.map(t=>{const h=(t.firstElementChild?.offsetHeight||t.offsetHeight)/2*z*(t.classList.contains('bigfruit')?1.21:1),w=t.offsetWidth/2*z,x=W/2+(t.offsetLeft-surface.offsetWidth/2)*z,y=H/2+(t.offsetTop-surface.offsetHeight/2)*z;return {l:x-w,r:x+w,t:y-h,b:y+h}});
+  const under=spots.filter(q=>q.l<u&&q.r>l&&q.t<v),need=under.length?Math.max(...under.map(q=>v-q.t)):0,top=Math.min(...spots.map(q=>q.t)),low=Math.max(...spots.map(q=>q.b)),slack=Math.max(0,H-4-low);
+  cache.k=need>slack?Math.max(.7,1-(need-slack)/(low-top)):1;cache.down=need?Math.max(0,top+need-H/2-(top-H/2)*cache.k):0
+ }
+ place(cache.k||1,cache.down||0);surface.style.setProperty('--z',z)
  }
  paint();const lit=surface.querySelector("[aria-pressed=true]");if(free&&lit&&cache.lit!==selected){cache.lit=selected;const r=lit.getBoundingClientRect(),a=area.getBoundingClientRect();cache.x+=a.left+a.width/2-r.left-r.width/2;cache.y+=a.top+a.height/2-r.top-r.height/2;paint()}host._ro?.disconnect();host._ro=new ResizeObserver(paint);host._ro.observe(area);
  let point,drag=false;

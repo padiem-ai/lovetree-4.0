@@ -54,7 +54,8 @@ test('#3183 하던 일이 있으면 끼어들지 않고, 그 일이 끝난 뒤 �
   await a.up('/v51/'); await p.evaluate(() => Composer.open()); await p.locator('#composer').waitFor({ state: 'visible' }); await p.waitForTimeout(400);
   await p.evaluate(() => { document.activeElement?.blur?.(); Home.draw(); }); await p.waitForTimeout(300);
   assert.equal(await box.count(), 0, '담기 창 위에 처음 고르기 창이 겹치지 않는다');
-  await p.locator('#findAdd').click(); await p.locator('#findAddPanel').waitFor({ state: 'visible' });
+  // 62-2: 넓은 화면에는 찾아서 담기 단추가 없다. 판은 FindAdd.open() 으로 연다.
+  if (await p.locator('#findAdd').isVisible()) await p.locator('#findAdd').click(); else await p.evaluate(() => FindAdd.open('')); await p.locator('#findAddPanel').waitFor({ state: 'visible' });
   await p.evaluate(() => { document.activeElement?.blur?.(); Home.draw(); }); await p.waitForTimeout(300);
   assert.equal(await box.count(), 0, '찾기 창 위에 처음 고르기 창이 겹치지 않는다'); assert.equal(await p.locator('#composer').isVisible(), true);
   await p.evaluate(() => LT.leave('/')); await box.waitFor();

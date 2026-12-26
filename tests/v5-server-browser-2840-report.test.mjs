@@ -455,3 +455,45 @@ for (const width of [390, 1366]) {
     assert.deepEqual(errors, []);
   });
 }
+
+for (const width of [390, 1366]) test(`#3135 내 댓글에는 신고를 보이지 않고 남의 댓글에만 보인다(${width})`, reportOpts, async t => {
+  const { p, server, shareId, errors } = await openReport(t, width, 'reel');
+  await p.keyboard.press('Escape');
+  await p.locator('#safe').waitFor({ state: 'hidden' });
+  const moments = (await server.workspace('subject-a')).doc.trees[0].moments;
+  const write = (make, commentId, subjectId, rest) => server.communityRepo[make]({ productId: 'lovetree', shareId, commentId,
+    subjectId, clientKey: commentId, body: '댓글 ' + commentId, ...rest });
+  for (const [who, subjectId] of [['mine', 'subject-b'], ['other', 'subject-a']]) {
+    for (const [i, { id }] of moments.entries()) await write('createMomentComment', who + '-m' + i, subjectId, { momentId: id, targetKind: 'moment' });
+    await write('createComment', who + '-tree', subjectId, { targetKind: 'tree' });
+  }
+  // 보이는 댓글마다 [번호의 앞말, 신고 단추 수]
+  const seen = async box => {
+    await p.locator(box + ' [data-comment-id^=mine]').first().waitFor();
+    await p.locator(box + ' [data-comment-id^=other]').first().waitFor();
+    return p.locator(box + ' [data-comment-id]').evaluateAll(rows => [...new Set(rows.map(r => r.dataset.commentId.split('-')[0] + ' ' + r.querySelectorAll('.sfDots').length))].sort());
+  };
+  await p.locator('#rl_talk').click();
+  assert.deepEqual(await seen('#reel'), ['mine 0', 'other 1'], '이어 보기의 댓글판');
+  await viewTree(p, shareId);
+  assert.deepEqual(await seen('#sidePanel'), ['mine 0', 'other 1'], '트리에서 연 순간의 댓글');
+  const all = p.locator('#sidePanel [data-chip=all]');
+  if (await all.isVisible()) {
+    await all.click();
+    await p.locator('#sidePanel [data-comment-id=mine-tree]').waitFor();
+    assert.deepEqual(await seen('#sidePanel'), ['mine 0', 'other 1'], '트리 전체의 댓글');
+  }
+  // 5 에는 댓글 신고가 없다. 내 댓글에도 남의 댓글에도 보이지 않는다.
+  await viewTree(p, shareId, '/v5');
+  const rows = p.locator('#sidePanel .talks li', { hasText: '댓글 ' });
+  await rows.nth(1).waitFor();
+  assert.equal(await rows.locator('button', { hasText: '신고' }).count() + await rows.locator('.sfDots').count(), 0);
+  assert.deepEqual(errors, []);
+});
+
+async function viewTree(p, shareId, version = '/v51') {
+  await p.goto(new URL(version + '/tree?t=' + shareId, p.url()).href);
+  const talk = p.locator('#seeTalk', { hasText: /[0-9]/ });
+  await talk.waitFor({ state: 'attached' });
+  await talk.evaluate(b => b.click());   // 넓은 화면에서는 단추가 숨어 있고 같은 판을 연다
+}

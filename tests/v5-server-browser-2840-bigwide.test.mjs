@@ -93,14 +93,14 @@ test('#3213 36-7: 메모의 종이는 트리에 남고 보는 사람이 고른 �
   assert.deepEqual([...dev.errors, ...b.errors], []);
 });
 
-test('#3213 67-3: 넓은 화면에서는 유튜브도 틱톡도 [원본 보기], 휴대폰은 유튜브와 틱톡 글이 서로 달라 그대로 둔다', SKIP(120000), async (t) => {
+test('#3213 67-3: 넓은 화면과 휴대폰에서는 유튜브도 틱톡도 [원본 보기], 눕힌 휴대폰은 유튜브와 틱톡 글이 서로 달라 그대로 둔다', SKIP(120000), async (t) => {
   const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 1366 });
   const ttUrl = 'https://www.tiktok.com/@a/video/7111111111111111111';
   const yt = { ...make(1)[0], id: 'bigvideo000', out: true, whole: true, note: '유튜브 순간' };
   const tt = { ...make(1)[0], momentKey: id(8), id: 'tiktokVid01', kind: 'tiktok', platform: 'tiktok', videoId: '7111111111111111111', url: ttUrl, openUrl: ttUrl, site: 'TikTok', vertical: true, whole: true, note: '틱톡 순간', videoTitle: '틱톡 영상' };
   await dev.go('/v51/');
   const key = await dev.p.evaluate(async (moments) => (await account.save({ name: '원본 글', skin: 'mind', moments })).key, [yt, tt]);
-  for (const [w, h, wide] of [[1366, 900, true], [768, 1024, true], [390, 844, false], [844, 390, false]]) {
+  for (const [w, h, wide] of [[1366, 900, true], [768, 1024, true], [390, 844, true], [844, 390, false]]) {
     await dev.p.setViewportSize({ width: w, height: h }); await open51(dev, key);
     for (const [mk, out] of [[id(0), wide ? '원본 보기' : '유튜브에서 보기'], [id(8), wide ? '원본 보기' : '원본 사이트에서 보기']]) {
       await dev.p.evaluate((k) => TreePage.show(k), mk); await dev.p.waitForTimeout(150);

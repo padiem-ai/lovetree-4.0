@@ -6,6 +6,7 @@ import { startV5Server, SITE, REQUIRE, page, device, saveTree, MOMENTS, auditHit
 import { skip, launchBrowser } from './helpers/v5-server-2840-browser.mjs';
 
 import { installStubs, serverState, waitState, cutShare, openShare } from './helpers/v5-server-2840-share.mjs';
+import { tapOpen } from './helpers/v5-server-2840-tree.mjs';
 
 const treeUp = (p) => p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
 const isState = (url) => url.pathname === '/api/v5/share-state';
@@ -366,7 +367,7 @@ test('#3213 마지막 주소가 이미 취소된 경우 나만 보기 복구가 
     assert.equal((await p.request.delete(server.origin + '/api/shares/' + shareId)).ok(), true);
     await down503(r);
   });
-  await p.locator('#treeOpen').click();
+  await tapOpen(p);
   await p.locator('#treeRanges [data-range=private]').click();
   await p.locator('#askYes').click();
   await p.waitForFunction(() => document.getElementById('toast').textContent === '다시 시도해 주세요');
@@ -461,7 +462,7 @@ for (const phase of ['조회', '쓰기']) {
       if (req.method() === 'PUT') return down503(route);
       return route.fallback();
     });
-    await p.locator('#treeOpen').click();
+    await tapOpen(p);
     await p.locator('#treeRanges [data-range=private]').click();
     await p.locator('#askYes').click();
     await p.waitForFunction(() => document.getElementById('toast').textContent === '다시 시도해 주세요');
@@ -622,7 +623,7 @@ test('#3213 교차: 도전 보내기의 공개 요청이 끝나기 전에는 범
     assert.equal(await b.getAttribute('aria-busy'), 'true');
   } finally { hold.resolve(); }
   await p.waitForFunction(() => window.__copy.includes('play=1'), null, { timeout: 6000 });
-  await p.locator('#treeOpen').click();
+  await tapOpen(p);
   await p.locator('#treeRanges [data-range=private]').click();
   await p.locator('#askYes').click();
   await p.waitForFunction(() => document.getElementById('treeOpen').textContent === '나만 보기');
@@ -707,7 +708,7 @@ test('#3213 두 창: 저장 뒤 다른 창에서 나만 보기를 선택하면 �
   await p.route(vis, async r => {
     if (!saved || closed || r.request().method() !== 'GET') return r.fallback();
     assert.equal((await fetch(server.origin + '/api/public/shares/' + saved)).status, 200);
-    await other.locator('#treeOpen').click();
+    await tapOpen(other);
     await other.locator('#treeRanges [data-range=private]').click();
     const reply = other.waitForResponse(res => res.request().method() === 'PUT' && res.url().endsWith('/visibility'));
     await other.locator('#askYes').click();
@@ -826,7 +827,7 @@ async function ownerShare(t, app, kind) {
     await installStubs(other);
     assert.equal(await other.locator('#treeOpen').textContent(), '모두에게 공개');
     const reply = other.waitForResponse(r => r.request().method() === 'PUT' && r.url() === server.origin + vis);
-    await other.locator('#treeOpen').click();
+    await tapOpen(other);
     if (app === 'v5') {
       await other.locator('#treeRanges [data-range=private]').click();
       await other.locator('#askYes').click();
@@ -952,7 +953,7 @@ test('#3213 5.1 범위 변경의 첫 조회가 끊기면 쓰지 않고 화면만
     if (calls.length === 1 && req.method() === 'GET') return r.abort();
     return r.fallback();
   });
-  await p.locator('#treeOpen').click();
+  await tapOpen(p);
   await p.locator('#treeRanges [data-range=link]').click();
   await p.waitForFunction(() => document.getElementById('toast').textContent === '다시 시도해 주세요', null, { timeout: 6000 });
   assert.deepEqual(calls, [['GET', vis], ['GET', vis]]);
