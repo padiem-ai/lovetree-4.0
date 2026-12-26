@@ -6,6 +6,12 @@ import {calm,stamp,day,nameOf,show,focused,put,busyKeys} from './leaf.js';
 const N=14;
 // 친구마다 표지 색이 다르다(LEMONS 차례).
 const COVER=['#ffe058','#ffafbf','#c9b8f7','#ffc078','#c2de82','#9fe0d4','#a9cdf5'],SPINE=[56,48,52,46,54,50,56,46,52,48];
+// 휴대폰에서는 알림을 책등 줄 바로 위에 띄운다. 판의 높이와 화면을 굴린 자리에 따라 책등 줄이 옮겨 다니므로 뜰 때마다 잰다.
+document.getElementById('toast')?.addEventListener('beforetoggle',e=>{
+ if(e.newState!=='open'||!document.documentElement.dataset.pbOpen)return;
+ const row=document.getElementById('treeShape')?.lime?.el.querySelector('.pbSpines'),r=row?.getBoundingClientRect(),up=r?.height?innerHeight-r.top+4:0;
+ document.documentElement.style.setProperty('--pb-toast',Math.round(up>92&&up<innerHeight-120?up:92)+'px')
+});
 export function draw(host,tree,o){
  const key=tree.key||tree.title,full=o.mode==='full',closed=!full&&host.pbOpen!==key;
  // 같은 책이면 다시 짓지 않는다. 다른 순간으로 갔으면 그 쪽으로 한 장 넘긴다.

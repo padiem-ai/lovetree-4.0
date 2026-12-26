@@ -1,5 +1,5 @@
 // #2840 (2 연결) 러브트리 5.1 화면 시험 — 트리 모양, 휴대폰(폭 390).
-// 넓은 화면의 모양을 확정 디자인에 맞춰도 휴대폰 화면은 그대로여야 한다(#3213). 이 파일은 폭 390 에서만 돈다.
+// 휴대폰도 확정 디자인과 같아야 한다(#3213). 작은 판의 치수는 맨 아래 시험이 잰다. 이 파일은 휴대폰 폭에서만 돈다.
 // 휴대폰의 그림책(한 면씩 넘기기 · 책등 차례 · 글쇠)과 날짜 메모지(붙이기 · 고치기 · 삭제 · 실패 때 글 남김 · 200자 · 5장 · 400장)를 지금 동작 그대로 적어 둔다.
 // 넓은 화면(1366)의 같은 흐름은 tests/v5-server-browser-2840-shape.test.mjs 가 본다.
 import test from 'node:test';
@@ -407,4 +407,55 @@ test('#3281 넓은 묶음 실패: 저장한 꾸미기와 마인드맵 색도 휴
   await leafIn(p, '.leafy[data-k="4"]').waitFor();
   assert.equal(await colors(), '01234');
   assert.deepEqual(dev.errors, []);
+});
+
+// #3213: 휴대폰의 작은 판도 확정 디자인(v7.12)의 치수다. 판의 높이와 여백, 그 안의 여섯 모양을 잰다. 보이는 크기는 디자인 그대로이고 누름 칸은 44px 다.
+const phoneShape = async (p, id) => {
+  await p.evaluate((id) => { document.getElementById('seeShape').click(); [...document.querySelectorAll('#shapeMenu button')].find((b) => b.textContent === SHAPES[id].name).click(); }, id);
+  await p.waitForFunction((id) => document.getElementById('treeShape').dataset.shape === id, id);
+  await p.evaluate(() => document.getElementById('treeShape').scrollIntoView({ block: 'center', behavior: 'instant' }));
+  await p.waitForTimeout(900);
+};
+const phoneLook = (p) => p.evaluate(() => {
+  const host = document.getElementById('treeShape'), root = host.lime?.box.shadowRoot, box = (e) => { const r = e.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height, r: r.right, b: r.bottom }; };
+  const hit = (a, b) => Math.min(a.r, b.r) - Math.max(a.x, b.x) > 1 && Math.min(a.b, b.b) - Math.max(a.y, b.y) > 1;
+  const all = (s, from = host) => [...from.querySelectorAll(s)].filter((e) => e.checkVisibility({ visibilityProperty: true })).map(box), one = (s) => { const e = root?.querySelector(s); return e ? box(e) : null; };
+  const pairs = (l) => l.reduce((n, a, i) => n + l.slice(i + 1).filter((b) => hit(a, b)).length, 0);
+  const inside = (a, o = box(host)) => a.x >= o.x - 1 && a.y >= o.y - 1 && a.r <= o.r + 1 && a.b <= o.b + 1;
+  const buds = all('.sc-bud'), cells = all('.cells .cell'), wall = [...(root?.querySelectorAll('.sphereWall .node') || [])].map((e) => e.offsetWidth / e.offsetHeight), front = one('.index .page.front');
+  const number = host.querySelector('.sc-bud'), keys = root ? all('.lpKeys button', root) : [], turns = root ? all('.turns button', root) : [];
+  return { host: box(host), over: document.documentElement.scrollWidth - innerWidth, buds, budHits: pairs(buds), number: number && getComputedStyle(number, ':after').display, cells: cells.length, cellsIn: cells.every((c) => inside(c)), cell: cells[0],
+    front, slipIn: front ? inside(one('.index .page.front .slip')) : null, title: front && one('.index .page.front .words b'), turns, turnHits: pairs(turns), deck: one('.lpd .deck'), plate: one('.lpd .plate'), keys, keyHits: pairs(keys), covers: root ? all('.lpRow', root).every((c) => inside(c)) : null,
+    film: one('.statue .scene.active .film'), wall };
+});
+const near = (a, b, d, say) => assert.ok(Math.abs(a - b) <= d, say + ': ' + a + ' 은 ' + b + ' 과 ' + d + ' 안에서 같아야 한다');
+test('#3213 휴대폰의 작은 판: 높이와 여섯 모양이 확정 디자인의 치수이고, 낮은 화면과 긴 이름에서도 넘치거나 겹치지 않는다', opts(150000), async (t) => {
+  const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: PHONE }), { p } = dev, long = '아주 길게 적은 순간의 이름이 두 줄을 넘겨도 단추를 덮지 않는지 보는 이름 '.repeat(3).trim();
+  const make = (n, k) => LEAF_MOMENTS(n, k).map((m, i) => ({ ...m, vertical: false, memo: i ? m.memo : '이 장면에서 처음 빠졌다' }));
+  const key = await leafSave(p, '휴대폰 판', make(20, 'ph')), full = await leafSave(p, '서른 판', make(30, 'pf').map((m, i) => i ? m : { ...m, note: long }));
+  await p.setViewportSize({ width: 390, height: 844 });
+  await leafOpen(dev, key);
+  for (const id of ['blossom', 'cells', 'index', 'lp', 'statue', 'wall']) {
+    await phoneShape(p, id);
+    const v = await phoneLook(p);
+    near(v.host.w, 330, 1, id + ' 판의 폭'); near(v.host.h, 358, 1, id + ' 판의 높이'); assert.ok(v.over <= 0, id + ' 가로 넘침');
+    if (id === 'blossom') { assert.equal(v.buds.length, 20); near(v.buds[0].w, 58.4, 1, '벚꽃 칸의 폭'); near(v.buds[0].h, 37.1, 1, '벚꽃 칸의 높이'); assert.equal(v.budHits, 0, '벚꽃 칸은 겹치지 않는다'); assert.equal(v.number, 'none', '작은 판에는 번호가 없다'); }
+    if (id === 'cells') { assert.equal(v.cells, 30); assert.ok(v.cellsIn, '서른 칸이 모두 판 안에 있다'); near(v.cell.h, 54.2, 1, '칸의 높이'); }
+    if (id === 'index') { near(v.front.w, 297, 1, '앞장의 폭'); near(v.front.h, 221, 1, '앞장의 높이'); assert.ok(v.slipIn, '쪽지가 판 안에 다 보인다'); }
+    if (id === 'lp') { near(v.plate.w, 165.5, 1.5, '판의 지름'); assert.ok(v.keys.every((k) => k.y >= v.deck.b - 4 && k.w >= 44 && k.h >= 44), '단추 셋은 턴테이블 아래에 있고 누름 칸이 44px 다'); near(v.keys[1].x + v.keys[1].w / 2, v.host.x + v.host.w / 2, 1, '재생 단추의 가운데'); assert.equal(v.keyHits, 0); assert.ok(v.covers, '커버 줄이 판 안에 있다'); }
+    if (id === 'statue') { near(v.film.w, 216, 1, '동그란 그림의 폭'); near(v.film.h, 216, 1, '동그란 그림의 높이'); }
+    if (id === 'wall') assert.ok(v.wall.length === 20 && v.wall.every((r) => Math.abs(r - 1.55) < 0.05), '카드의 비율은 1.55 다: ' + v.wall.slice(0, 3));
+  }
+  // 낮은 화면(360×640)의 서른 순간과 긴 이름
+  await p.setViewportSize({ width: 360, height: 640 });
+  await leafOpen(dev, full);
+  for (const id of ['blossom', 'cells', 'index', 'lp']) {
+    await phoneShape(p, id);
+    const v = await phoneLook(p);
+    near(v.host.h, 310, 1, id + ' 낮은 화면의 판 높이'); assert.ok(v.over <= 0, id + ' 낮은 화면의 가로 넘침');
+    if (id === 'cells') assert.ok(v.cells === 30 && v.cellsIn && v.cell.w >= 44 && v.cell.h >= 44, '낮은 화면에서도 서른 칸이 모두 보이고 44px 아래로 줄지 않는다');
+    if (id === 'index') { assert.ok(v.turns.length === 2 && v.turns.every((b) => b.w >= 44 && b.h >= 44) && !v.turnHits, '넘기는 단추'); assert.ok(v.title.r <= v.turns[0].x + 1, '긴 이름이 단추를 덮지 않는다'); assert.ok(v.title.b <= v.front.b + 1, '긴 이름이 카드 안에 있다'); }
+    if (id === 'lp') assert.ok(v.keys.every((k) => k.w >= 44 && k.h >= 44) && !v.keyHits && v.covers, 'LP 의 단추와 커버');
+  }
+  assert.deepEqual(dev.errors.filter((e) => !/favicon/.test(e)), []);
 });
