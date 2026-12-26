@@ -739,7 +739,7 @@ const TreePage=(()=>{
    restill();Order51.paint(tree,m,tried);warmSoon()
  }
  // 공용 asTree 는 감정(shape)을 넘기지 않는다 — 컴퓨터 화면(폭 761px 이상이고 높이 551px 이상: views/common.js 의 wide 와 같다)에서는 모든 모양에 붙이고(디자인 v7.12), 그 밖(폭 760px 이하 · 눕힌 휴대폰)에서는 전처럼 보드와 길에만 붙인다.
- const withFeel=t=>{if(Detail.wide||['board','path'].includes(skin()))t.items.forEach((x,i)=>{x.shape=tree.moments[i]?.shape||''});return t};
+ const withFeel=t=>{if(globalThis.Shape51?.wide()||['board','path'].includes(skin()))t.items.forEach((x,i)=>{x.shape=tree.moments[i]?.shape||''});return t};
  function shape(){
    if(!Memo.carrying)drawShape($('treeShape'),withFeel(asTree({...tree,skin:displaySkin()})),{...ways(big?'full':'small'),seat(){if(painting||!tree)return;const k=screen.on?{t:screen.time,id:screen.clip?.id}:null;if(seat())roll(k)}});
    Memo.tray(tree);NoteWide.tray();paintOrder(now(),tree.moments.length)
