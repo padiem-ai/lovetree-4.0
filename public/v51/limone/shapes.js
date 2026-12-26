@@ -59,7 +59,7 @@ if(WIDE.matches)await fetchPc();
 {const slim=matchMedia('(max-width:760px)'),had=new Set(),dress=()=>{
  const want=[...(slim.matches||WIDE.matches?['mapwide']:[]),...(slim.matches?['phone51']:[])].filter(n=>!had.has(n));if(!want.length)return;want.forEach(n=>had.add(n));
  pcSheet(...want).then(s=>{document.adoptedStyleSheets=[...document.adoptedStyleSheets,s]},()=>want.forEach(n=>had.delete(n)))
-};for(const m of [slim,WIDE])m.addEventListener('change',dress);dress()}
+};TreeWide.watch(dress);dress()}
 let active=wide();
 WIDE.addEventListener('change',async()=>{
  if(WIDE.matches)await fetchPc();

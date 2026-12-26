@@ -22,6 +22,9 @@ const TreeWide=(()=>{
  // 재생바 → 댓글 · 메모 → 이름과 단추(넓은 화면) / 재생바 → 단추 → 댓글 · 메모(좁은 화면)
  // [오늘 담은 순간] 표(newly.js): 넓은 화면은 이름 앞, 좁은 화면은 날짜와 느낌 줄의 맨 앞
  const today=v=>{const n=$('seeFoot').querySelector('.putToday');if(!n)return;if(v){if(n.nextSibling!==$('seeWords'))$('seeWords').before(n)}else if(n.parentNode!==$('orderRow'))$('orderRow').prepend(n)};
+ // 배치(넓은 화면 · 휴대폰 · 눕힌 휴대폰)가 달라질 때 한 번만 부른다
+ const turns=[];let was=on()+' '+phone();
+ for(const m of [mm,slim])m.addEventListener('change',()=>{const now=on()+' '+phone();if(now!==was){was=now;turns.forEach(f=>f())}});
  const care=()=>{const go=$('treeCare');if(!go)return;if(phone())$('seeMore').append(go);else if(go.previousElementSibling!==$('nameGo'))$('nameGo').after(go)};
  function fit(){
   const v=on(),[box,memo,flow]=strips(),name=(b,k)=>{b.dataset.t=k;b.textContent=T(k)};
@@ -263,5 +266,5 @@ const TreeWide=(()=>{
   whole.hidden=!!m.whole||!!m.out||!!m.kind&&m.kind!=='youtube'&&!TikTok51.is(m);whole.setAttribute('aria-pressed',String(span==='whole'));
   origin()
  }
- return {on,phone,care,chips,ask,fit,frame,paint,seg,seat,daysPanel,noMemo,DOWN,watch(f){let was=on()+' '+phone();const turn=()=>{const now=on()+' '+phone();if(now!==was){was=now;f()}};mm.addEventListener('change',turn);slim.addEventListener('change',turn)},use(a){api=a},get only(){return on()?k:-1},get ease(){return ease},free(){k=-1;sig=''},rest(){aside.hidden=true;lit='';$('segTrack').classList.remove('inside')},drop(){shutSay();k=-1;mark='';love={key:''};like.hidden=true}}
+ return {on,phone,care,chips,ask,fit,frame,paint,seg,seat,daysPanel,noMemo,DOWN,watch:f=>turns.push(f),use(a){api=a},get only(){return on()?k:-1},get ease(){return ease},free(){k=-1;sig=''},rest(){aside.hidden=true;lit='';$('segTrack').classList.remove('inside')},drop(){shutSay();k=-1;mark='';love={key:''};like.hidden=true}}
 })();
