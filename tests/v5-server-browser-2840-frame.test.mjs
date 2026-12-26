@@ -140,7 +140,7 @@ test('5.1 머리줄의 4.1 줄을 뺀다: 손님·회원 390·768·1366 에서 �
   await Promise.all([me.p.waitForURL(/\/v41\//, { timeout: 15000 }), me.p.locator('#mine [data-to41]').click()]);
   assert.match(me.p.url(), /\/v41\/\?account=1&lang=ko#my\/tree\?tree=/);
   // 손님은 가로로 돌렸을 때도 화면에 보이는 두 단추로 같은 순간에 간다.
-  for (const [width, height] of [[844, 390], [360, 800], ...SIZES]) {
+  for (const [width, height] of [[844, 390], [740, 360], [360, 800], ...SIZES]) {
     const p = guest.p;
     await p.setViewportSize({ width, height });
     await guest.go('/v51/tree?t=' + SHARE);
@@ -152,6 +152,15 @@ test('5.1 머리줄의 4.1 줄을 뺀다: 손님·회원 390·768·1366 에서 �
     await menu.click();
     const go41 = p.locator('#momentMenu [data-go41]');
     assert.ok(await go41.isVisible(), width + ': 손님의 더 보기에 4.1 줄이 보인다');
+    if (width <= 760) {
+      assert.ok(await go41.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+      }), width + ': 안내가 4.1 줄을 가리지 않는다');
+      const linkBox = await go41.boundingBox();
+      const navBox = await p.locator('#menu').boundingBox();
+      assert.ok(linkBox.y >= 0 && linkBox.y + linkBox.height <= navBox.y, width + ': 아래 메뉴 위로 온전히 보인다');
+    }
     await Promise.all([p.waitForURL(/\/v41\//, { timeout: 15000 }), go41.click()]);
     assert.equal(p.url(), server.origin + '/v41/?lang=ko#visit/' + SHARE + '/book?moment=b-m-1');
   }

@@ -571,7 +571,9 @@ const TreePage=(()=>{
    const box=$('momentMenu'),r=$('seeMenu').getBoundingClientRect();
    box.hidden=false;const w=box.offsetWidth,h=box.offsetHeight;
    box.style.left=Math.max(8,Math.min(innerWidth-w-8,r.right-w))+'px';
-   box.style.top=(r.top-h-6>=8?r.top-h-6:Math.min(innerHeight-h-8,r.bottom+6))+'px'
+   // 낮은 가로 화면에서는 아래 메뉴가 손님의 마지막 줄을 가리지 않게 한다.
+   const floor=slim.matches&&!fs&&box.querySelector('[data-go41]')?$('menu').getBoundingClientRect().top:innerHeight;
+   box.style.top=(r.top-h-6>=8?r.top-h-6:Math.min((floor||innerHeight)-h-8,r.bottom+6))+'px'
  }
  function momentMenu(){
    const box=$('momentMenu'),own=ownTree(),more=(slim.matches||wide())&&!!tree;
@@ -604,6 +606,9 @@ const TreePage=(()=>{
    }
    // 설정을 열 수 없는 손님은 낮은 가로 화면에서도 같은 트리와 순간으로 간다.
    if(!Store.nick){
+     // 가로로 돌린 직후 뜬 전체 화면 안내만 닫는다. 다른 알림은 유지한다.
+     const hint=$('toast');
+     if(turned&&hint.firstChild?.textContent===T('landscapeFull'))hint.hidePopover?.();
      const link=LT.el('a','menuItem',T('to41go'));
      link.href=LT.to41();
      link.ariaLabel=T('to41goLabel');
