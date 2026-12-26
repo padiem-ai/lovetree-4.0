@@ -143,9 +143,10 @@ const Store=(()=>{
    return name
  }
  // 순간을 트리에 더한다. 번호가 없으면 이름이 같은 내 트리에, 그것도 없으면 새 트리에. 트리 번호를 돌려준다.
- async function put({key,name,fresh,skin},moments){
+ async function put({key,name,fresh,skin,clientKey},moments){
    const same=key||(!fresh&&basic(name||NAME)?.key);
-   const done=same?await account.add(same,moments):await account.save({name:name||(fresh?freeName():NAME),skin,moments});
+   const stamp=typeof clientKey==='string'?clientKey:'';
+   const done=same?await account.add(same,moments,stamp):await account.save({name:name||(fresh?freeName():NAME),skin,moments,...(stamp?{clientKey:stamp}:{})});
    await load();return done.key
  }
  // 초안을 심는다. 방금 담은 순간이 at 이다.

@@ -137,7 +137,7 @@ test('#3063 5.1 담지 못하면 알리고, 고른 구간 · 느낌 · 글은 �
   const { server, browser } = await begin(t, { fail: (path, method) => broken && method !== 'GET' && (path.startsWith('/api/workspace') || path === '/api/v5/tree-extras') ? 503 : 0 });
   const dev = await device(browser, server.origin, { width: 390 }), p = dev.p;
   await spaceOpen(dev); await p.locator('#plots .ltEmpty .yes').click(); await typeLink(p);
-  const failed = () => p.waitForFunction(() => /다시 시도해 주세요/.test(document.getElementById('toast').textContent) && document.getElementById('toast').matches(':popover-open'), null, { timeout: 20000 });
+  const failed = () => p.waitForFunction(() => /저장됐는지 확인하지 못했어요/.test(document.getElementById('toast').textContent) && document.getElementById('toast').matches(':popover-open'), null, { timeout: 20000 });
   broken = true; await p.locator('#whole').click();
   await failed();
   assert.deepEqual(await stored(server), []);

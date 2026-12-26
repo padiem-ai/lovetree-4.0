@@ -50,8 +50,8 @@ const account=(()=>{
    lemon:characterId=>call('lemon',{characterId}),
    // 트리: 새로 심기 · 순간 더하기는 {key} 를 돌려준다.
    // dare: 도전 링크로 와서 심을 때, 그 트리의 번호
-   save:(tree,dare='',visitor='')=>call('save',{tree,dare,visitor}).then(async r=>{await globalThis.NewTree51?.(r?.key,tree);return r}),      // #3213 5.1 의 [새 트리] 공개 범위(v51/mymenu.js). /v5/ 에는 없는 이름이라 그대로다
-   add:(treeKey,moments)=>call('add',{treeKey,moments}),
+   save:(tree,dare='',visitor='')=>call('save',{tree,dare,visitor,clientKey:typeof tree?.clientKey==='string'?tree.clientKey:''}).then(async r=>{await globalThis.NewTree51?.(r?.key,tree);return r}),      // #3213 5.1 의 [새 트리] 공개 범위(v51/mymenu.js). /v5/ 에는 없는 이름이라 그대로다
+   add:(treeKey,moments,clientKey)=>call('add',{treeKey,moments,...(typeof clientKey==='string'&&clientKey?{clientKey}:{})}),
    // take: 남의 공개 트리 번호(shareId). opt.into(내 트리 번호) · opt.momentKey(순간 하나) · opt.momentKeys(그 트리의 순간 여럿)를 주면 그 자리로 담는다.
    take:(treeKey,opt={})=>call('take',{treeKey,...opt}),
    list:()=>call('list'),
