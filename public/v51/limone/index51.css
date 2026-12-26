@@ -46,3 +46,4 @@
 .index .snug .words,.index .canvas.snug:not(.low) .words{align-items:center;padding:0 96px 0 10px;gap:8px}.index .snug .words b{-webkit-line-clamp:2}.index .snug .words .lemon{position:static;width:32px}
 .index .snug .turns{bottom:auto;translate:0 -50%;gap:0}.index .snug .turns button{border:0;background:none;isolation:isolate}.index .snug .turns button::after{inset:5px;z-index:-1;border-radius:50%;background:#ffffffb8;border:1px solid #2422;transition:.2s}
 .index .snug .turns button:hover{background:none}.index .snug .turns button:hover::after{background:#17181a}
+.index .snug .page.long .words b{font-size:14px;line-height:1.2;-webkit-line-clamp:3}.index .snug .page.longer .words b{font-size:12px;line-height:1.1;-webkit-line-clamp:4;letter-spacing:-.05em}

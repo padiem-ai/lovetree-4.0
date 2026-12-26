@@ -38,9 +38,11 @@ export function draw(host,tree,o){front(host,tree,o,'index',me=>'<div class="boo
   for(let i=Math.max(0,cur-6);i<=Math.min(n-1,cur+7);i++)if(!pages.has(i)){const el=face(items[i],i),d=i-cur;pages.set(i,el);put(el,lay(i,d>0?Math.max(d,6):Math.min(d,-6)));book.append(el);el.offsetWidth}
   for(const [i,el] of pages){const d=i-cur;if(d<-7||d>8){el.remove();pages.delete(i);continue}put(el,lay(i));el.classList.toggle('front',!d);el.classList.toggle('far',d<-5||d>5);el.setAttribute('aria-pressed',!d)}
   const bar=area.querySelector('.line i');if(bar)bar.style.transform='scaleX('+(cur+1)/n+')';
-  area.querySelectorAll('[data-go]').forEach(b=>b.disabled=me.opt.nextOf?.(cur,1)==null&&(b.dataset.go<0?!cur:cur===n-1));title(area,items[cur]);turns()
+  fine();area.querySelectorAll('[data-go]').forEach(b=>b.disabled=me.opt.nextOf?.(cur,1)==null&&(b.dataset.go<0?!cur:cur===n-1));title(area,items[cur]);turns()
  }
- const put=(el,p)=>{el.style.transform=p.t;el.style.opacity=p.o;el.style.filter=p.f;el.style.zIndex=p.z},resize=()=>{for(const [i,el] of pages){el.style.cssText=place(items[i]);el.style.setProperty('--c',tones[i%tones.length]);put(el,lay(i))}turns()};
+ // 한 줄 발치에 두 줄로도 안 들어가는 긴 이름은 글자를 줄여 넣는다. 잘라 버리지 않는다.
+ const fine=()=>{for(const el of pages.values()){el.classList.remove('long','longer');if(!box.snug)continue;const b=el.querySelector('.words b'),over=()=>b.scrollHeight>b.clientHeight+1;if(over()){el.classList.add('long');if(over())el.classList.add('longer')}}};
+ const put=(el,p)=>{el.style.transform=p.t;el.style.opacity=p.o;el.style.filter=p.f;el.style.zIndex=p.z},resize=()=>{for(const [i,el] of pages){el.style.cssText=place(items[i]);el.style.setProperty('--c',tones[i%tones.length]);put(el,lay(i))}fine();turns()};
  // 넘기는 단추: PC 는 카드 오른쪽 바깥, 폰은 노란 줄 안
  const turns=()=>{const t=area.querySelector('.turns');if(!t)return;const s=size(items[cur]),top=(box.h-s.h-s.foot)/2;t.style.cssText=box.snug?'top:'+(top+s.h+s.foot/2)+'px;right:'+((box.w-s.w)/2+5)+'px':box.phone&&pc()?'top:'+(top+s.h+s.foot/2)+'px;right:'+((box.w-s.w)/2+10)+'px':box.phone?'bottom:'+(top+(box.low?9:8))+'px;right:'+((box.w-s.w)/2+10)+'px':'top:50%;right:'+Math.max(6,(box.w-s.w)/2-52)+'px'};
  const bare=v=>{const p=pages.get(cur);p?.classList.toggle('drag-preview',v);live?.classList.toggle('drag-preview',v)};
