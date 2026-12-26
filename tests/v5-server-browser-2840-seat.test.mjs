@@ -197,6 +197,119 @@ test('#3281 달력 바로 쓰기: 자판으로 열고 취소하거나 저장하�
   assert.deepEqual(dev.errors, []);
 });
 
+// #3281 실제 저장만 실패시키고, 실패 응답을 처리한 뒤 종이와 원본을 따로 본다.
+async function calendarDraft(t) {
+  const { server, browser } = await start(t);
+  const dev = await device(browser, server.origin, { width: 1366 });
+  const { p } = dev;
+  const plantCalendar = (name) => plant(dev, 'calendar', clips(3, () => ({ memo: '앞 글' })), name);
+  const other = await plantCalendar('다른 달력');
+  const key = await plantCalendar('보관한 달력');
+  await open51(dev, key);
+  const line = p.locator('#treeShape .calendar .leafday.top .lines.can');
+  const open = async (text) => {
+    await line.press('Enter');
+    assert.equal(await line.evaluate((el) => el.isContentEditable), true);
+    assert.equal(await line.textContent(), text);
+  };
+  const path = '**/api/workspace**';
+  const fail = async (text, { newer, retry = false, outside = false } = {}) => {
+    await open(retry ? text : '앞 글');
+    if (!retry) await line.fill(text);
+    const block = async (route) => {
+      if (route.request().method() !== 'PATCH') return route.continue();
+      if (newer) await p.evaluate((value) => { TreePage.now.memo = value; }, newer);
+      await route.fulfill({ status: 500, json: { error: { code: 'internal_error' } } });
+    };
+    await p.route(path, block);
+    // 메모는 부가 자료다. 먼저 실패시킨 작업 공간 요청에는 글 자체가 들어가지 않는다.
+    await p.evaluate(() => {
+      const put = Memo.put;
+      Memo.put = async (...args) => {
+        Memo.put = put;
+        const ok = await put(...args);
+        window.lastMemo = { text: args[2], ok };
+        return ok;
+      };
+      window.lastMemo = null;
+    });
+    const response = p.waitForResponse((res) => res.request().method() === 'PATCH' && res.url().includes('/api/workspace') && res.status() === 500, { timeout: 6000 });
+    if (outside) await p.locator('#seeShape').click();
+    else await p.keyboard.press('Enter');
+    const res = await response;
+    await res.finished();
+    await until(p, () => window.lastMemo !== null);
+    assert.deepEqual(await p.evaluate(() => window.lastMemo), { text, ok: false }, '실제 저장할 글과 실패 여부');
+    await p.unroute(path, block);
+    await p.locator('#toast').filter({ hasText: /다시/ }).waitFor();
+    assert.equal(await p.evaluate(() => TreePage.now.memo), newer ?? '앞 글');
+    assert.equal(await line.textContent(), newer ?? '앞 글', '저장 실패 뒤 종이를 원본과 맞춘다');
+    assert.equal(await line.evaluate((el) => el.isContentEditable), false);
+    if (outside) assert.equal(await p.evaluate(() => document.activeElement.id), 'seeShape');
+  };
+  t.after(() => assert.deepEqual(dev.errors, []));
+  return { p, line, open, fail, key, other };
+}
+
+test('#3281 달력 저장 실패: 초점을 옮기지 않고 다시 열어 그대로 저장한다. 성공과 Esc 때 보관한 글을 삭제한다', opts, async (t) => {
+  const { p, line, open, fail, key } = await calendarDraft(t);
+  await fail('쓰던 글', { outside: true });
+  await fail('쓰던 글', { retry: true });
+  await open('쓰던 글');
+  await p.keyboard.press('Escape');
+  await open('앞 글');
+  await p.keyboard.press('Escape');
+  await fail('다시 저장');
+  await open('다시 저장');
+  await p.locator('#seeShape').click();
+  await until(p, () => TreePage.now.memo === '다시 저장');
+  const saved = await p.evaluate(async (k) => (await (await fetch('/api/v5/tree-extras?treeId=' + encodeURIComponent(k))).json()).extras, key);
+  assert.equal(saved.moments['v51-moment-00001'].memo, '다시 저장');
+  await p.evaluate(() => { TreePage.now.memo = '그 뒤의 글'; });
+  await open('그 뒤의 글');
+  await p.keyboard.press('Escape');
+  assert.equal(await line.textContent(), '그 뒤의 글');
+});
+
+test('#3281 달력 저장 실패: 다른 곳에서 고친 글은 늦게 온 실패보다 앞선다', opts, async (t) => {
+  const { p, open, fail } = await calendarDraft(t);
+  await fail('앞선 시도', { newer: '나중에 고친 글' });
+  await open('나중에 고친 글');
+  await p.keyboard.press('Escape');
+});
+
+test('#3281 달력 저장 실패: 순간과 트리별로 보관하고 회원을 바꾸면 삭제한다', opts, async (t) => {
+  const { p, open, fail, key, other } = await calendarDraft(t);
+  const turn = async (i) => {
+    await p.evaluate((n) => TreePage.show(TreePage.tree.moments[n].momentKey), i);
+    await until(p, (n) => TreePage.at === n && document.querySelector('#treeShape').lime.el.querySelector('.top .lines')?.dataset.key === TreePage.now.momentKey, i);
+  };
+  const visit = async (k) => {
+    await p.evaluate((v) => LT.go('/tree?t=' + v, { wear: 'calendar' }), k);
+    await until(p, (v) => TreePage.tree?.key === v, k);
+    await turn(0);
+  };
+  await fail('첫 글');
+  await turn(1);
+  await fail('둘째 글');
+  await visit(other);
+  await open('앞 글');
+  await p.keyboard.press('Escape');
+  await visit(key);
+  await open('첫 글');
+  await p.keyboard.press('Escape');
+  await turn(1);
+  await open('둘째 글');
+  await p.keyboard.press('Escape');
+  await fail('회원 글');
+  const nick = await p.evaluate(() => Store.nick);
+  for (const name of ['다른 회원', nick]) {
+    await p.evaluate((value) => Object.defineProperty(Store, 'nick', { configurable: true, value }) && true, name);
+    await open('앞 글');
+    await p.keyboard.press('Escape');
+  }
+});
+
 test('#3213 57 그림책: 사진을 길게 눌러 돋보기를 보다가 손을 떼어도 오류가 없고, 그 누름으로 영상이 시작되지 않는다(1366)', opts, async (t) => {
   const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev, key = await save51(dev, 'book', 4);
   await open51(dev, key); await p.locator('#seeBig').click(); await until(p, () => !!document.querySelector('#treeShape .limeBox').shadowRoot.querySelector('.book.full .bkPhoto .node'));

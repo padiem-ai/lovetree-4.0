@@ -1,7 +1,7 @@
 // 확정 디자인 v7.12 의 그림책(limone/views/book.js) 그대로. 폭 761px 이상에서만 쓴다(shapes.js). 5.1 은 재생기의 자리 · 메모 저장 · 자판만 이었다.
 import {esc,mediaSrc} from '/v5/limone/views/kit.js';
 import {mount,dragOrder} from '../common.js';
-import {memoPut,tied} from './keep.js';
+import {memoDraft,memoMember,tied} from './keep.js';
 import {busyKeys,put as focusOn} from '../leaf.js';
 const {mood,tints,feelName}=Feel51,warm=m=>{const src=m&&mediaSrc(m,true);if(src)new Image().src=src};
 // 책. 원본: 31_사람별기억책장 (setFlipProgress 264 · bindPageCorner 273) + 32 (표지를 끌어 펼침 684) + 59 (길게 눌러 빨리 229 · 돋보기 173)
@@ -15,28 +15,9 @@ const SPINE=[56,48,52,46,54,50,56,46,52,48];
 // 4판(지시서 95-5): 표지 = 첫 순간 썸네일 + 아래 띠(이름 · 순간 수) + 책등의 강조색 줄. 왼쪽 면 = 그 순간의 내 메모(줄 공책, 위에 그 초), 오른쪽 면 = 썸네일 + 구간 + [▶ 이 순간].
 // 메모가 없으면 빈 줄 공책에 연필 단추 하나. 친구는 왼쪽 면 구석의 작은 스티커 하나. 폰에서는 한 면씩, 밀어서 넘긴다.
 const stamp=t=>cutTime(Math.max(0,Math.floor(t))),PEN='<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1.2-4.3L16.6 4.3l3.1 3.1L8.3 18.8Z"/><path d="M14.5 6.4l3.1 3.1"/></svg>';
-// #3281 모양이 바뀌면 책을 담던 요소도 바뀐다. 쓰던 글은 이 문서 안에서만 보관한다.
-const drafts=new Map();
-let owner;
-// 책을 보지 않는 동안에도 로그아웃하면 앞 회원의 글을 버린다. 보관할 글이 있을 때만
-// 회원과 손님을 구분하는 머리줄의 변화(app.js)를 보고, 회원은 Store 에서 확인한다.
-const accountWatch=new MutationObserver(member);
-function member(){
- const who=Store.nick;
- if(owner!==who){
-  drafts.clear();
-  accountWatch.disconnect();
-  owner=who
- }
- return who
-}
-function forget(id){
- drafts.delete(id);
- if(!drafts.size)accountWatch.disconnect()
-}
 const memoLines=text=>String(text||'').split('\n').map(s=>s.trim()).filter(Boolean).slice(0,9);
 export function draw(host,tree,o){
- member();
+ memoMember();
  {const next=o.nextOf,n=tree.items.length;o={...o,nextOf:(i,d)=>next?.(i,d)??(i+d+n)%n}}const own=!!o.onAnniversary;      // own: 메모는 주인만 고친다
  host.leave=()=>{host.bookSign='';host.nook=null;host.bookTies?.drop();host.bookTies=null;const room=host.getRootNode().host?.parentNode;if(room)room.dataset.lp=''};
  const sample=!!host.closest('#samples'),closed=!tree.opened&&!sample&&o.mode!=='full',classic=!!o.classic;      // classic: 홈 "한 그루, 여러 모습." 칸(95-12) — 3판의 노랑 표지와 색 책등
@@ -93,14 +74,13 @@ export function draw(host,tree,o){
  if(o.mode==='full'&&!sample&&TreePage.tree){const key=tree.key||tree.title;if(host.bookIn!==key){host.bookIn=key;const saver=quick||navigator.connection?.saveData||matchMedia('(prefers-reduced-data: reduce)').matches;if(!saver)setTimeout(()=>{if(vol.isConnected&&sheet.hidden&&!host.nook&&!TreePage.playing&&!items[at]?.out){sit(true);TreePage.play(items[at].momentKey,true)}},420)}}else host.bookIn='';
  // 연필: 종이 위에서 바로 고친다. 바깥을 누르면 남고 Esc 는 그만둔다.
  function write(pad){
-  const page=TreePage.tree,m=items[at],key=m.momentKey,who=member();
-  if(!page)return;
-  const id=JSON.stringify([who,page.key||tree.title,key]);
-  const original=TreePage.find(key),was=original?.memo||'';
+  const m=items[at];
+  const draft=memoDraft(m.momentKey,tree.title,text=>paper(m,text));
+  if(!draft)return;
   const t=document.createElement('textarea');
   t.className='bkWrite';
   t.maxLength=2000;
-  t.value=drafts.get(id)?.text??was;
+  t.value=draft.text;
   t.ariaLabel=T('note');
   pad.append(t);
   pad.classList.add('writing');
@@ -113,24 +93,7 @@ export function draw(host,tree,o){
    t.remove();
    pad.classList.remove('writing');
    o.hold(false);
-   if(member()!==who)return;
-   if(!save){
-    forget(id);
-    if(m.memo!==was)paper(m,was);
-    return
-   }
-   if(TreePage.tree!==page||(text===was&&!drafts.has(id)))return;
-   // 같은 순간의 앞선 응답이 새 시도나 Esc 를 덮지 않도록 시도별로 구분한다.
-   const attempt={text};
-   if(!drafts.size)accountWatch.observe(document.getElementById('myhome'),{attributeFilter:['class']});
-   drafts.set(id,attempt);
-   paper(m,text);
-   memoPut(key,text).then(ok=>{
-    if(member()!==who||drafts.get(id)!==attempt)return;
-    const latest=(TreePage.tree===page?TreePage.find(key):original)?.memo||'';
-    if(ok||latest!==was)forget(id);
-    if(!ok)paper(m,latest)
-   })
+   void draft.finish(save?text:null)
   };
   t.onblur=()=>done(true);t.onkeydown=e=>{e.stopPropagation();if(e.key==='Escape'&&!e.isComposing){e.preventDefault();done(false)}};t.onpointerdown=e=>e.stopPropagation()
  }

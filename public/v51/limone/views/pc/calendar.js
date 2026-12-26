@@ -2,7 +2,7 @@
 import {mount,swap} from '../common.js';
 import {photo,esc} from '/v5/limone/views/kit.js';
 import {saveDayNotes,MAX_DAY,MAX_TREE,totalOf} from '../daynotes.js';
-import {memoPut} from './keep.js';
+import {memoDraft,memoMember} from './keep.js';
 import {photoSeat} from './seat.js';
 // 달력. 움직임의 원본: 37_기억달력_메모리패드 (updateMesh 272 · setBreaks 268 · resetMesh 289 · commitTear 312)
 // 종이는 가로 띠 열넷: 아래쪽일수록 손을 더 따라오고 가운데가 불룩해진다. 위쪽 실 열한 가닥이 잡은 데부터 끊어진다.
@@ -10,7 +10,9 @@ import {photoSeat} from './seat.js';
 // 종이의 줄 위를 누르면 바로 쓴다(그 순간의 메모). 메모가 쓰인 장은 종이째 떼어 둔 메모의 서랍으로 날아가고, 빈 장은 옆에 쌓인다.
 const ROWS=14,SHADE=['#fff3a6','#ffd0dc','#cfeccb','#cfe3ff'];      // SHADE: 메모지 네 색(141번)
 const keyOf=v=>{const d=new Date(v);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
-export function draw(host,tree,o){const own=!!o.onAnniversary;mount(host,tree,o,'calendar',({tile,selected,mascot,n,items,can})=>{      // own: 메모 · 메모지 · 날 정하기는 주인만
+export function draw(host,tree,o){
+ memoMember();
+ const own=!!o.onAnniversary;mount(host,tree,o,'calendar',({tile,selected,mascot,n,items,can})=>{      // own: 메모 · 메모지 · 날 정하기는 주인만
  const day=v=>{const d=new Date(v);return Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())},when=m=>m.at||0,first=Math.min(...items.map(when).filter(Boolean)),on=i=>when(items[i]);      // on: 달 칸에 놓을 날. 담은 날이 없는 순간은 놓지 않는다(지어내지 않음)
  const date=v=>new Intl.DateTimeFormat(document.documentElement.lang||'ko',{month:'long',day:'numeric',weekday:'long'}).format(v);
  // 7차(100번 3-4): 숫자는 오너가 정한 "처음 빠진 날"(tree.anniversaryDate, D+1 = 그날)부터 센다. 정하지 않았으면 세지 않는다(지어내지 않음).
@@ -108,7 +110,15 @@ export function draw(host,tree,o){const own=!!o.onAnniversary;mount(host,tree,o,
  }
  function write(){
   if(!paper||paper.isContentEditable||busy)return;
-  const was=note()||'';
+  const draft=memoDraft(key,tree.title,text=>{
+   items[selected].memo=text;
+   // 앞선 실패가 지금 쓰고 있는 줄을 덮지 않는다.
+   if(paper.isContentEditable)return;
+   paper.textContent=text;
+   paper.ariaLabel=text||T('note')
+  });
+  if(!draft)return;
+  paper.textContent=draft.text;
   o.hold(true);
   paper.setAttribute('role','textbox');
   paper.ariaLabel=T('note');
@@ -122,14 +132,10 @@ export function draw(host,tree,o){const own=!!o.onAnniversary;mount(host,tree,o,
    paper.contentEditable='false';
    paper.setAttribute('role','button');
    paper.classList.remove('editing');
-   const text=save?paper.textContent.trim().slice(0,2000):was;
-   paper.textContent=text;
-   paper.ariaLabel=text||T('note');
+   const text=save?paper.textContent.trim().slice(0,2000):null;
    o.hold(false);
    if(back)paper.focus({preventScroll:true});
-   if(text===was)return;
-   items[selected].memo=text;
-   await memoPut(key,text);
+   if(!await draft.finish(text))return;
    // 저장으로 달력을 다시 그렸을 때만 새 앞장으로 잇는다. 다른 곳을 눌렀으면 따라가지 않는다.
    if(!back||paper.isConnected||document.activeElement!==document.body)return;
    const line=host.querySelector('.leafday.top .lines.can');
