@@ -37,3 +37,5 @@
 /* 자리가 없어 설정을 여는 동안 재생기를 거두면 그 자리의 카드 그림이 보인다. */
 .sphereWall .canvas.tuning .slot{display:none!important}
 .shape.wall.small .wallTune{z-index:1200}.shape.wall.small .wtFull{display:none}.wtBgs{flex-wrap:wrap;max-width:226px}.wtShapes{display:flex;gap:6px}.wtShapes button{flex:1;min-height:44px;border-radius:10px;border:1px solid #24211b26;background:#fff;color:#24211b;font:700 12.5px/1 inherit;cursor:pointer}.wtShapes button[aria-pressed=true]{background:#24211b;color:#fff}.wtBox label{grid-template-columns:70px 1fr;font-size:13px}.sphereWall .media{border-radius:var(--corner,7px);filter:brightness(var(--lit,1))}
+/* 휴대폰의 작은 판: 카드는 디자인의 비율 그대로 보이고, 보이지 않는 누름 칸만 44px 다. */
+@media(max-width:760px){.shape.wall.small .node:before{content:"";position:absolute;inset:min(0px,calc((44px - 100%) / -2)) 0}}

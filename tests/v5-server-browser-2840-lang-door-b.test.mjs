@@ -608,6 +608,7 @@ test('#3063 묶음 2: 누름 칸 44px와 글자 대비 4.5:1 — 담기 트리 �
     await q.waitForTimeout(300);
   };
   await pickShape(p, '보드');
+  await p.evaluate(() => document.getElementById('treeShape').scrollIntoView({ block: 'center', behavior: 'instant' }));      // 판이 디자인의 높이(310px)라 아랫줄은 아래 메뉴 뒤에 있을 수 있다: 굴려 놓고 잰다
   const boardInfo = await p.evaluate(() => {
     const root = document.getElementById('treeShape').querySelector('.limeBox').shadowRoot;
     const cards = [...root.querySelectorAll('.pinboard .card')].filter((c) => c.querySelector('button.pin')).map((c) => {
