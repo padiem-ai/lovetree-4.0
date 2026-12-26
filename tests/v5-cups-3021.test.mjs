@@ -339,6 +339,7 @@ test('#3021 6번 마이그레이션: 두 번 적용해도 같고 후보 4~64·�
     await client.query("DELETE FROM lovetree_v5_cups WHERE product_id = 'lovetree' AND cup_id = 'cup00000000000000001'");
     assert.equal((await client.query("SELECT count(*)::int AS n FROM lovetree_v5_cup_plays")).rows[0].n, 0, '월드컵을 지우면 참여 기록도 사라진다');
     await client.query(rollback);
+    await client.query(rollback); // 두 번 실행해도 안전하다
     assert.equal((await client.query("SELECT to_regclass($1) AS t", [schema + '.lovetree_v5_cups'])).rows[0].t, null);
     assert.equal((await client.query("SELECT to_regclass($1) AS t", [schema + '.lovetree_v5_cup_plays'])).rows[0].t, null);
     await client.query(migration);

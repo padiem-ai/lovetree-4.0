@@ -799,7 +799,12 @@ async function http(path,{method='GET',body,retry=true,headers={},silent=false,k
    try{if(!ONLY_EXTRAS.has(method))await write(upsert,[],range,attempt)}
    catch(e){
     // 다른 기기(4.1 포함)가 먼저 저장했으면 새로 읽어 한 번 더 한다. 같은 표로 다시 보내 순간을 새로 만들지 않는다.
-    if(again&&e.status===409&&(e.code==='revision_conflict'||e.code==='client_key_conflict')){await load();return changeNow(method,{...p,clientKey:attempt},false)}
+    if(again&&e.status===409&&(e.code==='revision_conflict'||e.code==='client_key_conflict')){
+     await load();
+     // 5.1: 답을 못 받은 앞의 저장이 그사이 닿았으면 같은 순간으로 트리를 또 만들지 않는다.
+     const keys=method==='save'&&FIVE_ONE()?new Set((p.tree?.moments||[]).map(m=>m.momentKey)):null,had=keys&&doc.trees.find(t=>t.moments.some(m=>keys.has(m.id)));
+     return had?{answer:{key:had.id},send:[]}:changeNow(method,{...p,clientKey:attempt},false)
+    }
     throw e;
    }
    // #3093: 저장을 기다리는 동안 바뀐 다른 칸을 덮지 않게, 이번에 바뀐 칸만 최신 기기 값에 얹는다.
@@ -1935,9 +1940,9 @@ async function http(path,{method='GET',body,retry=true,headers={},silent=false,k
  // 트리를 삭제하면 함께 바뀌는 것: 살아 있는 공유 링크 수 · 재생목록 수 · 따로 남는 이야기책 수(못 읽은 것은 null).
  async function treeTies(treeId){
   const t=await record(treeId);
-  const [open,books]=await Promise.all([treeAccess(treeId).catch(()=>null),http('/api/v5/story-books').catch(()=>null)]);
+  const [open,books]=await Promise.all([treeAccess(treeId).catch(()=>null),http('/api/v5/story-books?treeId='+encodeURIComponent(treeId)).catch(()=>null)]);
   return {moments:t.moments.length,paths:(t.paths||[]).length,
-   shares:open?.activeShares.length??null,books:books?(books.books||[]).filter(b=>b.treeId===treeId).length:null}
+   shares:open?.activeShares.length??null,books:books?(books.books||[]).filter(b=>!b.treeId||b.treeId===treeId).length:null}
  }
  // 서버에 있는 5 전용 값에 아직 못 보낸 칸을 얹은 것. 서버를 읽지 못하면 오류를 올린다(기기 값으로 얼버무리지 않는다).
  async function extrasNow(treeId){

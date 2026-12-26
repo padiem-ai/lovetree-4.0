@@ -133,7 +133,7 @@ const Rights=(()=>{
   }
   const acts=el('div','rtActions');
   if(model.mode==='screen'){
-   const lo=button('rtBtn',T('logout'),async()=>{try{await Store.leave()}catch{}try{d.close()}catch{}try{location.assign('/v51/')}catch{}});lo.id='rtLogout';acts.append(lo)
+   const lo=button('rtBtn',T('logout'),async()=>{try{if(!await Store.out())return}catch{}try{d.close()}catch{}try{location.assign('/v51/')}catch{}});lo.id='rtLogout';acts.append(lo)
   }else{
    const cl=button('rtBtn',T('close'),()=>d.close());cl.id='rtClose';acts.append(cl)
   }

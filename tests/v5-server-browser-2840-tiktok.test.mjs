@@ -109,7 +109,10 @@ test('#791 유튜브와 틱톡을 스무 번 넘겨도 재생기는 하나, 나�
 });
 
 test('#791 공유받은 손님도 틱톡을 튼다 · 이야기책은 정한 초를 싣고 튼다 · 넘겨 보기는 들어오자마자 부르지 않는다', SKIP(150000), async (t) => {
-  const { server, browser } = await open(t, [treeOf('tik-tree-01', [tik('tk-a-000001', 1, 10, 30), tube('yt-b-000001', 5, 25)])]), d = await dev(browser, server), { p } = d;
+  // 공개 제목과 내부 번호가 같으면 제목을 번호 노출로 잘못 판정한다.
+  const clips = [tik('tk-a-000001', 1, 10, 30), tube('yt-b-000001', 5, 25)]
+    .map((m, i) => ({ ...m, title: '영상 ' + (i + 1), note: '한마디 ' + (i + 1) }));
+  const { server, browser } = await open(t, [treeOf('tik-tree-01', clips)]), d = await dev(browser, server), { p } = d;
   await up(d, '/v51/tree?t=tik-tree-01'); const share = await p.evaluate(() => account.shareTree('tik-tree-01')); assert.ok(share);
   for (const width of [390, 768]) {
     const g = await fGuest(browser, server.origin, width, server.origin + '/v51/'), asked = await installTikTokFake(g.ctx, PNG); await g.p.goto(server.origin + '/v51/tree?t=' + share + '&m=tk-a-000001', { waitUntil: 'load' });
@@ -118,7 +121,10 @@ test('#791 공유받은 손님도 틱톡을 튼다 · 이야기책은 정한 초
   }
   // 이야기책
   const sent = await p.evaluate(async () => (await (await fetch('/api/v5/story-books', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json', accept: 'application/json', 'idempotency-key': 'story-tik-000000000001' }, body: JSON.stringify({ treeId: 'tik-tree-01' }) })).json()));
-  assert.deepEqual(sent.book.moments.map(({ id, tiktok, videoId, start, end, links }) => ({ id, tiktok, videoId, start, end, links })), [{ id: 'tk-a-000001', tiktok: TT(1), videoId: undefined, start: 10, end: 30, links: [ttUrl(TT(1))] }, { id: 'yt-b-000001', tiktok: undefined, videoId: VIDEO, start: 5, end: 25, links: [] }]);
+  const stored = await server.storyRepo.find({ productId: 'lovetree', bookId: sent.book.bookId });
+  assert.deepEqual(stored.book.moments.map(m => m.from), ['tik-tree-01:tk-a-000001', 'tik-tree-01:yt-b-000001']);
+  assert.doesNotMatch(JSON.stringify(sent), /tik-tree-01|tk-a-000001|yt-b-000001/);
+  assert.deepEqual(sent.book.moments.map(({ id, tiktok, videoId, start, end, links }) => ({ id, tiktok, videoId, start, end, links })), [{ id: 'm1', tiktok: TT(1), videoId: undefined, start: 10, end: 30, links: [ttUrl(TT(1))] }, { id: 'm2', tiktok: undefined, videoId: VIDEO, start: 5, end: 25, links: [] }]);
   const mine = await p.evaluate(async () => { const m = await import('/v51/storybook-model.mjs'), doc = await (await fetch('/api/workspace?features=bound-writes,delta-writes', { credentials: 'same-origin' })).json(); return m.snapshot(doc.state.trees[0], {}).moments; });
   assert.deepEqual(mine, sent.book.moments, '미리 보는 책과 보낸 책이 같다');
   for (const width of [390]) {
