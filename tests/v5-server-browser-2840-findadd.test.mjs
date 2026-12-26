@@ -413,6 +413,134 @@ const typed = async (p, url) => { await p.locator('#address').fill(url); await u
 const film = (id) => 'https://www.youtube.com/watch?v=' + id;
 const box = (p, sel) => p.locator(sel).evaluate((e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; });
 
+async function draft51(t) {
+  const { server, browser } = await start(t);
+  const ctx = await browser.newContext({
+    viewport: { width: 390, height: 844 }, locale: 'ko-KR', reducedMotion: 'no-preference', isMobile: true, hasTouch: true,
+  });
+  await ctx.addInitScript(() => {
+    localStorage.setItem('lt72.lang', 'ko');
+    localStorage.setItem('lt72.taste51', JSON.stringify({ tester_a: { asked: true } }));
+  });
+  const p = await ctx.newPage();
+  await p.goto(server.origin + '/auth/login?as=subject-a&next=%2Fv51%2F');
+  await ready(p);
+  await openComposer(p);
+  await p.locator('#person').fill('오늘 담은 순간');
+  await typed(p, film(VIDEO));
+  await p.locator('#tap').tap();
+  await p.locator('#capFeel button').nth(1).tap();
+  const memo = p.locator('#memo');
+  await memo.fill('저장할 글');
+  return { p, server, memo, save: p.locator('#save') };
+}
+
+test('#3213 담기 응답을 기다릴 때만 글과 고른 느낌을 잠그고, 실패하면 그대로 이어 쓴다', opts, async (t) => {
+  const { p, server, memo, save } = await draft51(t);
+  let release, writes = 0;
+  const hold = new Promise((done) => { release = done; });
+  await p.route('**/api/workspace', async (route) => {
+    if (route.request().method() !== 'PATCH' || ++writes !== 1) return route.continue();
+    await hold;
+    await route.fulfill({ status: 503, json: { error: { code: 'not_ready' } } });
+  });
+  const sent = p.waitForRequest((r) => r.method() === 'PATCH' && r.url().endsWith('/api/workspace'));
+  await save.tap();
+  await sent;
+  try {
+    assert.equal(await memo.isEditable(), false, '보낸 뒤에 쓴 글이 저장된 것처럼 사라지지 않게 한다');
+    assert.equal(await memo.inputValue(), '저장할 글');
+    assert.equal(await p.locator('#person').isEditable(), false);
+    await p.locator('#close').tap();
+    assert.ok(await memo.isVisible());
+    await p.goBack();
+    assert.ok(await memo.isVisible());
+  } finally {
+    release();
+  }
+  await p.locator('#save:enabled').waitFor();
+  assert.ok(await memo.isEditable());
+  assert.equal(await memo.inputValue(), '저장할 글');
+  assert.equal(await p.locator('#capFeel [aria-pressed=true]').count(), 1);
+  await memo.fill('저장할 글에 이어서');
+  await save.tap();
+  await p.locator('#detail').waitFor({ state: 'hidden' });
+  assert.equal(writes, 2);
+  assert.equal((await server.workspace('subject-a')).doc.trees[0].moments.length, 1);
+  await p.locator('#done').tap();
+  await p.locator('#seeAt').waitFor();
+  await p.reload();
+  await p.locator('#say [data-strip=memo]').tap();
+  await p.locator('#paperSlot').getByText('저장할 글에 이어서', { exact: true }).first().waitFor();
+});
+test('#3213 담기 응답이 오지 않아도 글을 남기고, 이미 담긴 순간은 다시 눌러도 하나다', opts, async (t) => {
+  const { p, server, memo, save } = await draft51(t);
+  let pending, committed;
+  const stored = new Promise((done) => { committed = done; });
+  await p.route('**/api/workspace', async (route) => {
+    if (pending || route.request().method() !== 'PATCH') return route.continue();
+    pending = route;
+    const response = await route.fetch();
+    committed(response.status());
+  });
+  await save.tap();
+  assert.equal(await stored, 200);
+  try {
+    await p.locator('#save:enabled').waitFor({ timeout: 22000 });
+    assert.ok(await memo.isEditable());
+    assert.equal(await memo.inputValue(), '저장할 글');
+  } finally {
+    await pending.abort().catch(() => {});
+  }
+  const first = (await server.workspace('subject-a')).doc.trees[0].moments[0].id;
+  await save.tap();
+  await p.locator('#detail').waitFor({ state: 'hidden' });
+  const { trees } = (await server.workspace('subject-a')).doc;
+  assert.equal(trees.length, 1);
+  assert.deepEqual(trees[0].moments.map((m) => m.id), [first]);
+  await p.locator('#done').tap();
+  await p.locator('#seeAt').waitFor();
+  await p.reload();
+  await p.locator('#say [data-strip=memo]').tap();
+  await p.locator('#paperSlot').getByText('저장할 글', { exact: true }).first().waitFor();
+});
+
+for (const [step, path, method] of [['메모 보내기', '/api/v5/tree-extras', 'PUT'], ['목록 다시 읽기', '/api/workspace', 'GET']]) {
+  test(`#3213 담기 후속 응답이 없는 경우: ${step}가 멈춰도 글이 남고 순간은 하나다`, opts, async (t) => {
+    const { p, server, memo, save } = await draft51(t);
+    let pending, wrote = false;
+    p.on('response', (r) => {
+      if (r.request().method() === 'PATCH' && r.url().endsWith('/api/workspace') && r.ok()) wrote = true;
+    });
+    await p.route('**' + path + '**', (route) => {
+      if (!wrote || pending || route.request().method() !== method) return route.continue();
+      pending = route;
+    });
+    await save.tap();
+    try {
+      if (method === 'GET') {
+        await p.locator('#save:enabled').waitFor({ timeout: 22000 });
+        assert.equal(await memo.inputValue(), '저장할 글');
+        await save.tap();
+      }
+      await p.locator('#detail').waitFor({ state: 'hidden', timeout: 22000 });
+      assert.ok(pending, '실제로 응답을 보류했다');
+    } finally {
+      if (pending) await pending.abort().catch(() => {});
+    }
+    await p.locator('#done').tap();
+    await p.locator('#seeAt').waitFor();
+    await p.reload();
+    await p.locator('#say [data-strip=memo]').tap();
+    await p.locator('#paperSlot').getByText('저장할 글', { exact: true }).first().waitFor();
+    const { trees } = (await server.workspace('subject-a')).doc;
+    assert.equal(trees.length, 1);
+    assert.equal(trees[0].moments.length, 1);
+    const extra = await server.extrasRepo.get({ productId: 'lovetree', subjectId: 'subject-a', treeId: trees[0].id });
+    assert.equal(extra.moments[trees[0].moments[0].id].memo, '저장할 글');
+  });
+}
+
 test('#3213 담기 창: 빈 화면 가운데의 링크 칸 → 나란한 두 단추 → 느낌과 한 줄, 새 트리와 있던 트리에 담고 새로 고쳐도 남는다', opts, async (t) => {
   const { server, browser } = await start(t);
   for (const width of [390, 1366]) {
