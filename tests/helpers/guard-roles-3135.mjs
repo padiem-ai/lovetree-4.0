@@ -329,7 +329,8 @@ export async function startMemoryWorld() {
   const { handlerForPath } = await import('../../server/route-handler.mjs');
   const productId = 'lovetree', terms = '2026-12-01';
   // 요청마다 시계를 옮겨 횟수 제한이 권한 판단을 가리지 않게 한다.
-  let ahead = 0;
+  // 늘 새 날(UTC)이 막 시작된 때부터 센다: 도는 동안 날짜가 바뀌면 '오늘'이 든 답이 달라져 원본이 바뀐 것으로 보인다.
+  let ahead = 86_400_000 - Date.now() % 86_400_000;
   const now = () => new Date(Date.now() + ahead);
   const roles = { [subjectOf['관리자']]: 'admin' };
   const base = await startV5Server({ root: ROOT + 'public', realFeed: true, roles, now,
