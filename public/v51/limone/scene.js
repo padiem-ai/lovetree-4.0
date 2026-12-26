@@ -308,7 +308,7 @@ for(const k of ['chat','paths','rings','cord','todo'])kinds[k].quiet=true;
 // spec: {id, rows, custom, name, who, result, big, turns, genre, data, pick(순번), land(나라), foot: 끝 장면 아래에 비워 둘 높이, sky: 하늘을 넓게 깔 바깥 자리}
 export function scene(spec){
  const s={rows:[],custom:false,name:'',who:'',result:'',big:null,turns:[],genre:'',data:null,pick(){},foot:0,solo:false,frame:null,on:-1,...spec},K=kinds[KIND[s.id]||'one'];s.onLand=s.land;
- const el=document.createElement('div');el.innerHTML='<div class="sc-sky"></div><svg class="sc-props"></svg><div class="sc-film"></div><svg class="sc-ink"></svg><div class="sc-prop"></div><div class="sc-side"></div><div class="sc-board"></div><div class="sc-buds"></div><div class="sc-when"></div><div class="sc-line"></div><div class="sc-under"></div><div class="sc-note"></div><div class="sc-note"></div><div class="sc-cap"></div><div class="sc-plate"></div><div class="sc-fx"></div>';
+ const el=document.createElement('div');el.innerHTML='<div class="sc-sky"></div><svg class="sc-props" aria-hidden="true"></svg><div class="sc-film"></div><svg class="sc-ink" aria-hidden="true"></svg><div class="sc-prop"></div><div class="sc-side"></div><div class="sc-board"></div><div class="sc-buds"></div><div class="sc-when"></div><div class="sc-line"></div><div class="sc-under"></div><div class="sc-note"></div><div class="sc-note"></div><div class="sc-cap"></div><div class="sc-plate"></div><div class="sc-fx"></div>';
  const q=k=>el.querySelector('.sc-'+k),film=q('film'),ink=q('ink'),pr=q('props'),notes=[...el.querySelectorAll('.sc-note')],fx=q('fx');
  let at=0,end=false,hit=false,v=0,sign='',size='',prop=null,buds=[],timers=[],last=null;
  const box=(n,r)=>{n.hidden=!r||r[2]<8||r[3]<4;if(r)n.style.cssText='left:'+f(r[0])+'px;top:'+f(r[1])+'px;width:'+f(r[2])+'px;height:'+f(r[3])+'px'},later=(g,ms)=>timers.push(setTimeout(()=>el.isConnected&&g(),still()?0:ms));
@@ -327,7 +327,10 @@ export function scene(spec){
   box(film,R.film);box(q('line'),R.line);box(q('when'),K.when&&(R.when||R.line&&[R.line[0],R.line[1],R.line[2],26]));box(q('under'),R.under);box(q('side'),R.side);box(q('cap'),R.cap);notes.forEach((x,i)=>box(x,R.notes?.[i]));
   const [x0,y0,w,h]=R.art;ink.setAttribute('viewBox','0 0 '+W+' '+H);
   const c=last={W,H,w,h,x0,y0,n,idx,end,hit,tall,fresh,rows:s.rows,s,R},out=K.draw(c);
-  ink.innerHTML='<g transform="translate('+f(x0)+' '+f(y0)+')">'+(out.ink||'')+(out.caps||'')+'</g>';if(out.over||q('over')){let v=q('over');if(!v){v=document.createElementNS('http://www.w3.org/2000/svg','svg');v.setAttribute('class','sc-over');el.append(v)}v.setAttribute('viewBox','0 0 '+W+' '+H);v.innerHTML='<g transform="translate('+f(x0)+' '+f(y0)+')">'+(out.over||'')+'</g>'}
+  ink.innerHTML='<g transform="translate('+f(x0)+' '+f(y0)+')">'+(out.ink||'')+(out.caps||'')+'</g>';
+  const inkSaid=[...ink.querySelectorAll('text')].map(t=>t.textContent.trim()).filter(Boolean).join(', ');
+  if(inkSaid){ink.removeAttribute('aria-hidden');ink.setAttribute('role','img');ink.setAttribute('aria-label',inkSaid)}else{ink.setAttribute('aria-hidden','true');ink.removeAttribute('role');ink.removeAttribute('aria-label')}
+  if(out.over||q('over')){let v=q('over');if(!v){v=document.createElementNS('http://www.w3.org/2000/svg','svg');v.setAttribute('class','sc-over');v.setAttribute('aria-hidden','true');el.append(v)}v.setAttribute('viewBox','0 0 '+W+' '+H);v.innerHTML='<g transform="translate('+f(x0)+' '+f(y0)+')">'+(out.over||'')+'</g>'}
   box(q('board'),R.art);html(q('board'),out.board);html(q('side'),out.side);html(q('under'),out.under);out.notes?.forEach((t,i)=>html(notes[i],t));
   html(q('plate'),out.plate);q('plate').hidden=!out.plate;if(out.plate)q('plate').style.cssText='left:'+f(x0+w/2)+'px;top:'+f(y0+h-8)+'px';
   el.style.setProperty('--dawn',K.dawn?K.dawn(c):0);s.sky?.style.setProperty('--dawn',K.dawn?K.dawn(c):0);
