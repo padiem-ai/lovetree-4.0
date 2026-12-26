@@ -831,3 +831,170 @@ test('#3063 날짜 메모지: 다른 기기 꾸미기 저장과 날짜 메모지
   assert.equal(JSON.stringify(server.shareStateRepo.all()).includes(marker), false, '5 공유 상태 저장소에 표시 글 0');
   assert.equal(await a.p.evaluate(() => JSON.stringify(Share.plainLooks({ fold: { a: 'o' }, dayNotes: { '2026-12-05': [{ t: '표시', c: 0 }] } })).includes('dayNotes')), false, '5 plainLooks 에 dayNotes 칸 0');
 });
+
+// #3281: 넓은 화면 보기를 다시 지을 때마다 듣기(ltvolume · matchMedia change)와 확인(setInterval)이 쌓이지 않는지 센다.
+const watchHooks = () => {
+  const c = { lt: 0, change: 0, iv: new Set(), hit: { lt: 0, change: 0, iv: 0 } };
+  window.__watch = c;
+  const add = document.addEventListener.bind(document), rem = document.removeEventListener.bind(document);
+  document.addEventListener = function (type, fn, opt) { if (type === 'ltvolume') { c.lt += 1; c.hit.lt += 1; } return add(type, fn, opt); };
+  document.removeEventListener = function (type, fn, opt) { if (type === 'ltvolume') c.lt -= 1; return rem(type, fn, opt); };
+  const mAdd = MediaQueryList.prototype.addEventListener, mRem = MediaQueryList.prototype.removeEventListener;
+  MediaQueryList.prototype.addEventListener = function (type, fn, opt) { if (type === 'change') { c.change += 1; c.hit.change += 1; } return mAdd.call(this, type, fn, opt); };
+  MediaQueryList.prototype.removeEventListener = function (type, fn, opt) { if (type === 'change') c.change -= 1; return mRem.call(this, type, fn, opt); };
+  const si = window.setInterval, ci = window.clearInterval;
+  window.setInterval = function (fn, ms, ...rest) { const id = si(fn, ms, ...rest); if (ms === 250) { c.iv.add(id); c.hit.iv += 1; } return id; };
+  window.clearInterval = function (id) { c.iv.delete(id); return ci(id); };
+};
+const watchNow = (p) => p.evaluate(() => ({ lt: window.__watch.lt, change: window.__watch.change, iv: window.__watch.iv.size, hit: window.__watch.hit }));
+
+test('#3281 넓은 화면: 순간을 서른 번 넘기고 모양을 열 번 바꿔도 듣기와 확인이 쌓이지 않고, 떠나면 확인이 멈춘다', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
+  const { server, browser } = await leafPage(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev;
+  const key = await leafSave(p, '쌓임 시험', LEAF_MOMENTS(35));
+  await dev.ctx.addInitScript(watchHooks);
+  await leafOpen(dev, key, 'book');
+  // 순간을 서른 번 넘긴다(그림책의 쪽 넘기기 = TreePage.show 다음 순간).
+  for (let i = 0; i < 30; i += 1) await p.evaluate(() => { const t = TreePage.tree, at = (TreePage.at + 1) % t.moments.length; TreePage.show(t.moments[at].momentKey); });
+  await p.waitForTimeout(200);
+  // 한 번 바꾼 뒤를 기준으로 잡고, 모양을 열 번 더 바꾼다(그림책 ↔ LP).
+  await leafWear(p, 'lp'); await p.waitForTimeout(100);
+  const base = await watchNow(p);
+  for (let i = 0; i < 10; i += 1) { await leafWear(p, i % 2 ? 'lp' : 'book'); await p.waitForTimeout(60); }
+  await p.waitForTimeout(120);
+  const after = await watchNow(p);
+  assert.deepEqual([after.lt, after.change, after.iv], [base.lt, base.change, base.iv], '모양을 열 번 바꿔도 걸려 있는 듣기와 확인의 수가 늘지 않는다: ' + JSON.stringify({ base, after }));
+  assert.ok(after.lt <= 4 && after.change <= 8 && after.iv <= 1, '남는 듣기·확인이 적다: ' + JSON.stringify(after));
+  // 대문으로 떠나면 250ms 확인이 멈춘다.
+  assert.equal(after.iv, 1, 'LP 를 보는 동안 250ms 확인이 하나 돈다');
+  await p.evaluate(() => LT.go('/')); await p.waitForTimeout(900);
+  assert.equal((await watchNow(p)).iv, 0, '대문으로 떠난 뒤 250ms 확인이 멈춘다');
+  assert.deepEqual(dev.errors, []);
+});
+
+// #3281 메모를 보낼 때만 실패시킨다. 모양 저장은 서버까지 보낸다.
+async function memoBook(t, name) {
+  const { browser, server } = await leafPage(t);
+  const dev = await device(browser, server.origin, { width: 1366 }), { p } = dev;
+  const key = await leafSave(p, name, LEAF_MOMENTS(3)), path = '**/api/workspace**';
+  await leafOpen(dev, key, 'book');
+  const pad = leafIn(p, '.volume .pad'), field = pad.locator('.bkWrite');
+  const paper = () => pad.locator('p').allInnerTexts().then((lines) => lines.join(''));
+  const turn = async (at) => {
+    const cover = leafIn(p, '.jacket');
+    if (await cover.count()) await cover.click();
+    await cover.waitFor({ state: 'detached' });
+    await p.evaluate((i) => TreePage.show(TreePage.tree.moments[i].momentKey), at);
+    await leafAt(p, at);
+    await leafIn(p, '.volume .sheet').waitFor({ state: 'hidden' });
+  };
+  await turn(1);
+  const pen = async (expected) => {
+    const button = pad.locator('[data-pen]');
+    if (await paper()) await button.press('Enter');
+    else await button.click();
+    assert.equal(await field.inputValue(), expected);
+  };
+  let patches = 0;
+  p.on('request', (req) => { if (req.method() === 'PATCH' && req.url().includes('/api/workspace')) patches += 1; });
+  const fail = async (text, { leave = () => field.blur(), newer, retry } = {}) => {
+    const was = await paper();
+    await pen(retry ? text : was);
+    if (!retry) await field.fill(text);
+    await p.route(path, async (route) => {
+      if (route.request().method() !== 'PATCH') return route.continue();
+      if (newer) await p.evaluate((s) => { TreePage.now.memo = s; }, newer);
+      return route.fulfill({ status: 500, json: { error: { code: 'internal_error' } } });
+    });
+    await leave();
+    await leafUntil(p, (prev) => [...document.getElementById('treeShape').lime.el.querySelectorAll('.volume .pad p')].map((e) => e.textContent).join('') === prev, newer ?? was);
+    assert.equal(await field.count(), 0, '저장 실패 뒤에 쓰는 칸을 저절로 다시 열지 않는다');
+    assert.equal(await paper(), newer ?? was, '종이는 마지막으로 저장된 글로 돌아간다');
+    await p.unroute(path);
+  };
+  t.after(() => assert.deepEqual(dev.errors, []));
+  return { p, key, pen, field, fail, turn, cancel: () => field.press('Escape'), patches: () => patches };
+}
+
+test('#3281 그림책 메모 저장이 실패하면 칸을 저절로 다시 열지 않고, 다른 단추를 눌러도 초점이 그곳에 남는다', { skip: REQUIRE ? false : skip, timeout: 60000 }, async (t) => {
+  const { p, fail, field } = await memoBook(t, '그림책 메모 시험');
+  const menu = p.locator('#seeShape');
+  await fail('쓰던 글', { leave: () => menu.click() });
+  await p.locator('#toast').filter({ hasText: /다시/ }).waitFor();
+  assert.equal(await p.evaluate(() => document.activeElement?.id), 'seeShape', '초점은 누른 단추에 남는다');
+  for (let i = 0; i < 2; i += 1) {
+    await p.keyboard.press('Escape');
+    await menu.click();
+  }
+  assert.equal(await field.count(), 0, '다른 단추를 눌러도 칸이 다시 열리지 않는다');
+  assert.equal(await p.evaluate(() => document.activeElement?.id), 'seeShape', '초점은 여전히 누른 곳에 있다');
+});
+
+test('#3281 보관한 글은 연필을 다시 누를 때 열리고, 다른 곳을 눌러도 그 글로 다시 저장하며, Esc 와 저장 성공 때만 버린다', { skip: REQUIRE ? false : skip, timeout: 60000 }, async (t) => {
+  const { p, pen, field, fail, cancel, patches } = await memoBook(t, '그림책 보관 시험');
+  await fail('쓰던 글');
+  assert.equal(patches(), 1);
+  await fail('쓰던 글', { retry: true });
+  assert.equal(patches(), 2, '고치지 않고 나가도 다시 저장한다');
+  await pen('쓰던 글');
+  await cancel();
+  await pen('');
+  assert.equal(patches(), 2, 'Esc 로 그만두면 저장하지 않는다');
+  await cancel();
+  await fail('이번엔 저장될 글');
+  await pen('이번엔 저장될 글');
+  await field.blur();
+  await leafUntil(p, () => TreePage.now.memo === '이번엔 저장될 글');
+  await p.evaluate(() => { TreePage.now.memo = '저장 뒤 바뀐 글'; });
+  await p.evaluate(() => TreePage.repaint());
+  await pen('저장 뒤 바뀐 글');
+});
+
+test('#3281 보관한 글은 그 트리의 그 순간에만 나오고, 모양을 바꿨다 돌아오거나 다른 순간을 갔다 와도 남는다', { skip: REQUIRE ? false : skip, timeout: 90000 }, async (t) => {
+  const { p, key, pen, fail, turn, cancel } = await memoBook(t, '보관 범위 시험');
+  const other = await leafSave(p, '다른 트리 시험', LEAF_MOMENTS(3));
+  await fail('이 순간 보관');
+  await turn(2);
+  await pen('메모 3');
+  await cancel();
+  for (const shape of ['lp', 'book']) {
+    await leafWear(p, shape);
+    await leafUntil(p, (id) => Store.trees.find((t) => t.key === TreePage.tree.key)?.skin === id, shape);
+  }
+  await turn(1);
+  await fail('이 순간 보관', { retry: true });
+  // 문서를 새로 받거나 Esc 로 글을 버리지 않고 같은 순간 번호가 있는 다른 트리로 간다.
+  for (const id of [other, key]) {
+    await p.evaluate((k) => LT.go('/tree?t=' + k, { wear: 'book' }), id);
+    await leafUntil(p, (k) => TreePage.tree?.key === k, id);
+    await turn(1);
+    await pen(id === key ? '이 순간 보관' : '');
+    await cancel();
+  }
+});
+
+test('#3281 두 순간의 저장이 잇달아 실패해도 각 글이 남고 회원이 바뀌면 앞 회원의 글을 버린다', { skip: REQUIRE ? false : skip, timeout: 60000 }, async (t) => {
+  const { p, pen, fail, turn, cancel, patches } = await memoBook(t, '두 순간 시험');
+  await fail('둘째 글');
+  await turn(2);
+  await fail('셋째 글');
+  assert.equal(patches(), 2);
+  await turn(1);
+  await pen('둘째 글');
+  await cancel();
+  await turn(2);
+  await fail('셋째 글', { retry: true });
+  const who = await p.evaluate(() => Store.nick);
+  for (const nick of ['tester_b', who]) {
+    await p.evaluate((value) => { Object.defineProperty(Store, 'nick', { configurable: true, value }); }, nick);
+    await pen('메모 3');
+    await cancel();
+  }
+});
+
+test('#3281 저장이 끝나기 전에 다른 곳에서 같은 순간의 메모를 고치면, 늦게 온 실패가 새 글을 되돌리지 않는다', { skip: REQUIRE ? false : skip, timeout: 60000 }, async (t) => {
+  const { p, pen, fail, patches } = await memoBook(t, '그림책 늦은 실패 시험');
+  await fail('늦게 실패할 글', { newer: '나중에 쓴 새 글' });
+  assert.equal(patches(), 1);
+  assert.equal(await p.evaluate(() => TreePage.now.memo), '나중에 쓴 새 글');
+  await pen('나중에 쓴 새 글');
+});

@@ -1,7 +1,7 @@
 // 확정 디자인 v7.12 의 그림책(limone/views/book.js) 그대로. 폭 761px 이상에서만 쓴다(shapes.js). 5.1 은 재생기의 자리 · 메모 저장 · 자판만 이었다.
 import {esc,mediaSrc} from '/v5/limone/views/kit.js';
 import {mount,dragOrder} from '../common.js';
-import {memoPut} from './keep.js';
+import {memoPut,tied} from './keep.js';
 import {busyKeys,put as focusOn} from '../leaf.js';
 const {mood,tints,feelName}=Feel51,warm=m=>{const src=m&&mediaSrc(m,true);if(src)new Image().src=src};
 // 책. 원본: 31_사람별기억책장 (setFlipProgress 264 · bindPageCorner 273) + 32 (표지를 끌어 펼침 684) + 59 (길게 눌러 빨리 229 · 돋보기 173)
@@ -15,19 +15,40 @@ const SPINE=[56,48,52,46,54,50,56,46,52,48];
 // 4판(지시서 95-5): 표지 = 첫 순간 썸네일 + 아래 띠(이름 · 순간 수) + 책등의 강조색 줄. 왼쪽 면 = 그 순간의 내 메모(줄 공책, 위에 그 초), 오른쪽 면 = 썸네일 + 구간 + [▶ 이 순간].
 // 메모가 없으면 빈 줄 공책에 연필 단추 하나. 친구는 왼쪽 면 구석의 작은 스티커 하나. 폰에서는 한 면씩, 밀어서 넘긴다.
 const stamp=t=>cutTime(Math.max(0,Math.floor(t))),PEN='<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1.2-4.3L16.6 4.3l3.1 3.1L8.3 18.8Z"/><path d="M14.5 6.4l3.1 3.1"/></svg>';
+// #3281 모양이 바뀌면 책을 담던 요소도 바뀐다. 쓰던 글은 이 문서 안에서만 보관한다.
+const drafts=new Map();
+let owner;
+// 책을 보지 않는 동안에도 로그아웃하면 앞 회원의 글을 버린다. 보관할 글이 있을 때만
+// 회원과 손님을 구분하는 머리줄의 변화(app.js)를 보고, 회원은 Store 에서 확인한다.
+const accountWatch=new MutationObserver(member);
+function member(){
+ const who=Store.nick;
+ if(owner!==who){
+  drafts.clear();
+  accountWatch.disconnect();
+  owner=who
+ }
+ return who
+}
+function forget(id){
+ drafts.delete(id);
+ if(!drafts.size)accountWatch.disconnect()
+}
+const memoLines=text=>String(text||'').split('\n').map(s=>s.trim()).filter(Boolean).slice(0,9);
 export function draw(host,tree,o){
+ member();
  {const next=o.nextOf,n=tree.items.length;o={...o,nextOf:(i,d)=>next?.(i,d)??(i+d+n)%n}}const own=!!o.onAnniversary;      // own: 메모는 주인만 고친다
- host.leave=()=>{host.bookSign='';host.nook=null;const room=host.getRootNode().host?.parentNode;if(room)room.dataset.lp=''};
+ host.leave=()=>{host.bookSign='';host.nook=null;host.bookTies?.drop();host.bookTies=null;const room=host.getRootNode().host?.parentNode;if(room)room.dataset.lp=''};
  const sample=!!host.closest('#samples'),closed=!tree.opened&&!sample&&o.mode!=='full',classic=!!o.classic;      // classic: 홈 "한 그루, 여러 모습." 칸(95-12) — 3판의 노랑 표지와 색 책등
  // 같은 책이면 다시 짓지 않는다. 다른 순간으로 갔으면 그 쪽으로 한 장 넘긴다.
  const sign=JSON.stringify([tree.key,tree.title,o.mode,o.from,!!o.onLook,classic,tree.items.map(m=>[m.momentKey,m.id,m.note,m.memo,m.label])]);
  if(host.bookGo&&host.bookSign===sign&&host.querySelector('.volume')){host.bookGo(o.selected||0);host.bookTell?.();return}
  // 재생기가 사진 자리에 앉아 있던 책을 다시 짓는다(메모 저장 · 책등 차례 바꾸기): 새로 지은 책에도 자리를 둔다. 두지 않으면 재생기가 전체 보기에서 숨은 왼쪽 칸으로 옮겨 가 소리만 난다.
  const sat=o.mode==='full'&&!!host.nook&&host.bookIn===(tree.key||tree.title);
- host.bookSign=sign;host.bookGo=host.bookTell=null;host.nook=null;
+ host.bookSign=sign;host.bookGo=host.bookTell=null;host.nook=null;host.bookTies?.drop();host.bookTies=null;
  mount(host,tree,o,'book',({items,selected,tile,mascot,rows,start,n})=>{
- host.left=i=>{const m=items[i],lines=String(m.memo||'').split('\n').map(s=>s.trim()).filter(Boolean),t0=(m.ticks||[]).find(k=>k.line===0)?.t??(m.whole?0:m.hit??m.start);
-  return '<div class="pad"><b class="when">'+stamp(t0)+'</b>'+(lines.length?lines.slice(0,9).map(l=>'<p>'+esc(l)+'</p>').join(''):'')+(own&&!sample?'<button class="pen" data-pen aria-label="'+esc(T('note'))+'">'+PEN+'</button>':'')+'</div><i class="stick">'+mascot+'</i><small>'+(i*2+1)+'</small>'};
+ host.left=i=>{const m=items[i],lines=memoLines(m.memo),t0=(m.ticks||[]).find(k=>k.line===0)?.t??(m.whole?0:m.hit??m.start);
+  return '<div class="pad"><b class="when">'+stamp(t0)+'</b>'+lines.map(l=>'<p>'+esc(l)+'</p>').join('')+(own&&!sample?'<button class="pen" data-pen aria-label="'+esc(T('note'))+'">'+PEN+'</button>':'')+'</div><i class="stick">'+mascot+'</i><small>'+(i*2+1)+'</small>'};
  host.right=i=>{const m=items[i];return tile(i,'',true)+'<div class="foot"><em>'+(m.whole?'':stamp(m.start)+' ~ '+stamp(m.end))+'</em><button class="go" data-go="'+i+'">▶ '+T('thisMoment')+'</button></div><small>'+(i*2+2)+'</small>'+(n>1?'<button class="turn">'+T('turnThePage')+'</button>':'')};
  if(o.mode==='full'){const day=ms=>{if(!ms)return '';const d=new Date(ms);return d.getFullYear()+'.'+String(d.getMonth()+1).padStart(2,'0')+'.'+String(d.getDate()).padStart(2,'0')},memoOf=host.left;
   host.left=i=>{const m=items[i],k=mood(m);return (m.vertical?'<div class="bkTall">':'')+'<div class="bkPhoto k'+i%3+(m.vertical?' tall':'')+'">'+tile(i,'',true)+'</div><div class="bkCap"><b>'+esc(m.label||T('nthMoment',i+1))+'</b><em>'+[day(m.at),m.whole?'':stamp(m.start)+' ~ '+stamp(m.end)].filter(Boolean).join(' · ')+'</em><span>'+(k<5?'<i style="--c:'+tints[k]+'">'+esc(feelName(k))+'</i>':'')+'<button class="go" data-go="'+i+'">▶ '+T('thisMoment')+'</button></span></div>'+(m.vertical?'</div>':'')+'<small>'+(i*2+1)+'</small>'};
@@ -36,7 +57,7 @@ export function draw(host,tree,o){
 },({move,selected,n,items})=>{
  host.querySelectorAll('[data-read]').forEach(b=>b.onclick=e=>{e.stopPropagation();MemoPages.open(b.dataset.read)});
  const flipTo=o.mode==='full'&&!sample&&typeof TreePage!=='undefined'?i=>{if(live){live=false;sit(true);o.onPick(i)}else TreePage.show(items[i].momentKey)}:i=>{if(TreePage.tree)TreePage.show(items[i].momentKey);else move(i)};if(o.mode==='full'&&!sample)host.querySelectorAll('.books [data-pick]').forEach(b=>b.onclick=()=>flipTo(+b.dataset.pick));
- const vol=host.querySelector('.volume'),L=vol.querySelector('.left'),R=vol.querySelector('.right'),sheet=vol.querySelector('.sheet'),quick=matchMedia('(prefers-reduced-motion:reduce)').matches;
+ const ties=host.bookTies=tied(),vol=host.querySelector('.volume'),L=vol.querySelector('.left'),R=vol.querySelector('.right'),sheet=vol.querySelector('.sheet'),quick=matchMedia('(prefers-reduced-motion:reduce)').matches;
  let live=false,at=selected,base=selected,dir=0,to=0,p=0,moved=false,next=0,fast=false,strips=[],wide=0,last=0;
  const ahead=()=>{for(const d of [1,-1,2])if(n>1)warm(items[(at+d+n*2)%n])};ahead();
  const ease={soft:t=>1-(1-t)**4,even:t=>t*t*(3-2*t)};
@@ -56,7 +77,7 @@ export function draw(host,tree,o){
  const start=i=>{if(o.mode==='full')sit(!items[i]?.out);o.onPick(i)};      // 볼 수 없는 영상을 눌렀으면 전처럼 자리를 두지 않는다(가운데 창이 알려 준다)
  // 소리 단추: 소리 크기가 0 이거나 소리 없이 도는 중(저절로 시작한 재생)이면 [소리 켜기]
  const silent=()=>!Volume.now||!!TreePage.quiet,tell=()=>{if(!seat.isConnected){document.removeEventListener('ltvolume',tell);return}vox.textContent=T(silent()?'soundOn':'mute')};let loud=100;
- vox.onclick=()=>{if(silent()){if(!Volume.now)Volume.set(loud);TreePage.hear?.();tell()}else{loud=Volume.now;Volume.set(0)}};document.addEventListener('ltvolume',tell);tell();large(false);host.bookTell=tell;
+ vox.onclick=()=>{if(silent()){if(!Volume.now)Volume.set(loud);TreePage.hear?.();tell()}else{loud=Volume.now;Volume.set(0)}};ties.on(document,'ltvolume',tell);tell();large(false);host.bookTell=tell;
  grow.onclick=()=>large(!seat.classList.contains('large'));dim.onclick=()=>large(false);host.esc=()=>{if(!seat.classList.contains('large'))return false;large(false);return true};
  host._seat?.disconnect();host._seat=new ResizeObserver(place);host._seat.observe(canvas);
  // 재생기는 보이는 자리에서만 돈다. 트리가 재생기를 켜거나 끌 때마다(host.lit) · 밖에서 다른 순간으로 올 때마다 맞춘다:
@@ -72,13 +93,62 @@ export function draw(host,tree,o){
  if(o.mode==='full'&&!sample&&TreePage.tree){const key=tree.key||tree.title;if(host.bookIn!==key){host.bookIn=key;const saver=quick||navigator.connection?.saveData||matchMedia('(prefers-reduced-data: reduce)').matches;if(!saver)setTimeout(()=>{if(vol.isConnected&&sheet.hidden&&!host.nook&&!TreePage.playing&&!items[at]?.out){sit(true);TreePage.play(items[at].momentKey,true)}},420)}}else host.bookIn='';
  // 연필: 종이 위에서 바로 고친다. 바깥을 누르면 남고 Esc 는 그만둔다.
  function write(pad){
-  const m=items[at],was=m.memo||'',t=document.createElement('textarea');t.className='bkWrite';t.maxLength=2000;t.value=was;t.ariaLabel=T('note');pad.append(t);pad.classList.add('writing');o.hold(true);t.focus();t.setSelectionRange(was.length,was.length);
-  const done=save=>{t.onblur=t.onkeydown=null;const text=save?t.value.trim():was;t.remove();pad.classList.remove('writing');if(text!==was)m.memo=text;o.hold(false);if(text!==was){fresh();memoPut(m.momentKey,text)}};
+  const page=TreePage.tree,m=items[at],key=m.momentKey,who=member();
+  if(!page)return;
+  const id=JSON.stringify([who,page.key||tree.title,key]);
+  const original=TreePage.find(key),was=original?.memo||'';
+  const t=document.createElement('textarea');
+  t.className='bkWrite';
+  t.maxLength=2000;
+  t.value=drafts.get(id)?.text??was;
+  t.ariaLabel=T('note');
+  pad.append(t);
+  pad.classList.add('writing');
+  o.hold(true);
+  t.focus();
+  t.setSelectionRange(t.value.length,t.value.length);
+  const done=save=>{
+   t.onblur=t.onkeydown=null;
+   const text=t.value.trim();
+   t.remove();
+   pad.classList.remove('writing');
+   o.hold(false);
+   if(member()!==who)return;
+   if(!save){
+    forget(id);
+    if(m.memo!==was)paper(m,was);
+    return
+   }
+   if(TreePage.tree!==page||(text===was&&!drafts.has(id)))return;
+   // 같은 순간의 앞선 응답이 새 시도나 Esc 를 덮지 않도록 시도별로 구분한다.
+   const attempt={text};
+   if(!drafts.size)accountWatch.observe(document.getElementById('myhome'),{attributeFilter:['class']});
+   drafts.set(id,attempt);
+   paper(m,text);
+   memoPut(key,text).then(ok=>{
+    if(member()!==who||drafts.get(id)!==attempt)return;
+    const latest=(TreePage.tree===page?TreePage.find(key):original)?.memo||'';
+    if(ok||latest!==was)forget(id);
+    if(!ok)paper(m,latest)
+   })
+  };
   t.onblur=()=>done(true);t.onkeydown=e=>{e.stopPropagation();if(e.key==='Escape'&&!e.isComposing){e.preventDefault();done(false)}};t.onpointerdown=e=>e.stopPropagation()
  }
  // 다시 쓴 면에 있던 초점은 [한 장 넘기기]로 옮겨 둔다.
  let kept=false;const inside=()=>{const a=host.getRootNode().activeElement;kept||=!!a&&(L.contains(a)||R.contains(a))},refocus=()=>{if(kept)focusOn(R.querySelector('.turn')||L.querySelector('[data-go]')||R.querySelector('[data-go]'));kept=false};
- const fresh=()=>{inside();L.innerHTML=host.left(at);R.innerHTML=host.right(at);arm()};
+ // 글줄만 바꿔 누른 단추와 초점을 그대로 둔다. 다른 순간이나 새로 지은 책에는 손대지 않는다.
+ function paper(m,text){
+  m.memo=text;
+  if(!vol.isConnected||items[at]!==m)return;
+  const pen=vol.querySelector('.pad [data-pen]');
+  if(!pen)return;
+  pen.parentNode.querySelectorAll('p').forEach(p=>p.remove());
+  for(const line of memoLines(text)){
+   const p=document.createElement('p');
+   p.textContent=line;
+   pen.before(p)
+  }
+ }
  host.onkeydown=e=>{const d={ArrowLeft:-1,ArrowRight:1}[e.key];if(!d||busyKeys(e)||e.altKey||e.ctrlKey||e.metaKey||vol.classList.contains('closed')&&!e.shiftKey)return;e.preventDefault();e.stopPropagation();
   const spine=e.target.closest?.('.books [data-pick]');      // 책등에서 Shift + ← → 는 차례를 옮긴다
   if(e.shiftKey&&spine&&o.onOrder){const i=+spine.dataset.pick,j=i+d;if(j<0||j>=n)return;const keys=items.map(m=>m.momentKey);[keys[i],keys[j]]=[keys[j],keys[i]];o.onOrder(keys);focusOn(host.querySelector('.books [data-pick="'+j+'"]'));return}
@@ -129,7 +199,7 @@ export function draw(host,tree,o){
   else if(face==='R')face='L';else{at=hop(-1);face='R';fill()}
   show(d)
  }
- show();matchMedia('(max-width:760px)').addEventListener('change',()=>{if(vol.isConnected)show()});
+ show();ties.query('(max-width:760px)',()=>{if(vol.isConnected)show()});
  const turn=d=>{if(single()){step(d);return}if(!sheet.hidden){next=d;return}begin(d);end(true,600)};
  const lit=()=>host.querySelectorAll('.books [data-pick]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.pick===at));
  // 밖에서 다른 순간으로 갔다(이어 보기 · 책장 · ‹ ›).
