@@ -13,18 +13,29 @@ import { chromium, skip, launchBrowser } from './helpers/v5-server-2840-browser.
 // #3115: 4.1 · 5 · 5.1 이 서로 오가는 통로. 실제로 눌러서 여섯 방향을 다 지나며, 같은 트리·같은 순간·같은 말로 열리는지 본다.
 const PASS_MOMENTS = (n) => [1, 2].map((i) => ({ momentKey: n + '-pass-000' + i, id: 'dQw4w9WgXcQ', start: i, hit: i + 1, end: i + 6, whole: false, out: false, note: n + ' ' + i, memo: '', shape: '하트', vertical: false, videoTitle: '영상' }));
 const PASS_BASE = { 41: '/v41/', 5: '/v5/', 51: '/v51/' };
-// 지금 판에서 다른 판으로 간다. 두 번 안에 닿아야 하고, 마지막으로 누르는 칸은 44px 이상이어야 한다.
+// 5.1 회원은 내 메뉴의 설정, 손님은 트리의 더 보기를 연다.
+async function oldLink(p) {
+  if (!await p.evaluate(() => !!Store.nick)) {
+    await p.locator('#seeMenu').click();
+    return p.locator('#momentMenu [data-go41]');
+  }
+  await p.locator('#meGo').click();
+  await p.locator('#mine[open]').waitFor({ timeout: 5000 });
+  await p.locator('#mine [data-to=set]').click();
+  return p.locator('#mine a[data-to41]');
+}
 async function passTo(p, ver, tag) {
-  // 5.1 의 머리줄에는 판 고르기가 없다(확정 디자인 v7.12). 4.1 은 트리 안의 단추(좁은 화면), 5 는 회원의 내 메뉴로 간다. 손님이 5 로 가는 단추는 없어 주소로 간다.
   if (new URL(p.url()).pathname.startsWith('/v51/')) {
     const go = (act) => Promise.all([p.waitForURL((u) => u.pathname.startsWith(PASS_BASE[ver]), { timeout: 20000 }), act()]);
-    // 넓은 화면의 트리에는 4.1 단추가 없다. 회원은 내 메뉴의 설정, 손님은 순간의 ⋯ 안에서 간다.
-    if (ver === '41' && await p.evaluate(() => innerWidth > 760)) {
-      const nick = await p.evaluate(() => !!Store.nick); await p.locator(nick ? '#meGo' : '#seeMenu').click();
-      if (nick) { await p.locator('#mine[open]').waitFor({ timeout: 5000 }); await p.locator('#mine [data-to=set]').click(); }
-      const a = p.locator(nick ? '#mine a[data-to41]' : '#momentMenu [data-go41]'); await a.waitFor({ timeout: 10000 }); await a.scrollIntoViewIfNeeded(); const r = await a.boundingBox(); assert.ok(r.width >= 44 && r.height >= 43.5, tag + ' 누름 칸 ' + JSON.stringify(r)); await go(() => a.click()); return;
+    if (ver === '41') {
+      const a = await oldLink(p);
+      await a.waitFor({ timeout: 10000 });
+      await a.scrollIntoViewIfNeeded();
+      const r = await a.boundingBox();
+      assert.ok(r.width >= 44 && r.height >= 43.5, tag + ' 누름 칸 ' + JSON.stringify(r));
+      await go(() => a.click());
+      return;
     }
-    if (ver === '41') { const a = p.locator('#treeTop a[data-to41]'); await a.waitFor({ timeout: 10000 }); const r = await a.boundingBox(); assert.ok(r.width >= 44 && r.height >= 43.5, tag + ' 누름 칸 ' + JSON.stringify(r)); await go(() => a.click()); return; }
     if (!await p.evaluate(() => !!Store.nick)) { await go(async () => p.goto(new URL(await p.evaluate((v) => Ver.href(v), ver), p.url()).href)); return; }
     await p.locator('#meGo').click(); await p.locator('#mine[open]').waitFor({ timeout: 5000 }); await p.locator('#mine [data-to=set]').click(); await go(() => p.locator('#mine a[data-ver="' + ver + '"]').click()); return;
   }
@@ -99,11 +110,14 @@ test('#3115 통로: 4.1 · 5 · 5.1 여섯 방향(손님·회원 × 390·1440)�
       // 저장하지 않은 댓글이 있으면 먼저 묻는다: 취소하면 글이 남고, 그래도 가기를 누르면 간다.
       await p.goto(server.origin + '/v51/tree?t=' + SHARE + '&m=b-pass-0002&lang=ko'); await passSeen(p, '51', { key: SHARE, moment: 'b-pass-0002', lang: 'ko' }, '묻기');
       await p.evaluate(() => { const i = document.getElementById('sayText'); i.scrollIntoView(); }); await p.locator('#sayText').fill('아직 안 보낸 글');
-      await p.locator('#treeTop a[data-to41]').click(); await p.locator('#ask[open]').waitFor({ timeout: 5000 });
+      const link = await oldLink(p);
+      await link.click();
+      await p.locator('#ask[open]').waitFor({ timeout: 5000 });
       assert.match(await p.locator('#askText').innerText(), /저장하지 않은 글/);
       await p.locator('#askNo').click();
       assert.deepEqual(await p.evaluate(() => [location.pathname, document.getElementById('sayText').value]), ['/v51/tree', '아직 안 보낸 글']);
-      await p.locator('#treeTop a[data-to41]').click(); await p.locator('#askYes').click();
+      await link.click();
+      await p.locator('#askYes').click();
       await p.waitForURL((u) => u.pathname === '/v41/', { timeout: 20000 });
       // 첫 방문 말풍선이 떠 있는 동안에도 내 메뉴에서 두 번 안에 다른 두 판으로 간다.
       await p.goto(server.origin + '/v51/?lang=ko'); await p.evaluate(() => localStorage.removeItem('lt72.brandHintSeen')); await p.reload(); await p.locator('#brandHint').waitFor({ timeout: 10000 });
