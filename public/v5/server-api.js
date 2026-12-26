@@ -1434,6 +1434,13 @@ async function http(path,{method='GET',body,retry=true,headers={},silent=false,k
   if(shareId)body.shareId=String(shareId);
   return await http('/api/v5/play-counts',{method:'POST',body,silent:true});
  }
+ // 세계 첫눈: 한 영상에서 반한 초를 한 사람에 하나 보내고, 서버가 센 세계 최다 초를 받는다.
+ async function taps(video, tap={}){
+  const body={video:String(video||'')},src=tap&&typeof tap==='object'?tap:{};
+  if(typeof src.sec==='number'&&Number.isFinite(src.sec)){body.sec=src.sec;body.visitor=String(src.visitor||'');if(typeof src.land==='string'&&/^[A-Za-z]{2}$/.test(src.land))body.land=src.land.toUpperCase()}
+  const got=await http('/api/taps',{method:'POST',body,silent:true});
+  return {n:Number(got?.n)||0,top:typeof got?.top==='number'?got.top:null,most:Number(got?.most)||0,lands:Array.isArray(got?.lands)?got.lands:[]};
+ }
  // #3034 4): 로그인 전에 방 상태만 본다(open·full·closed·expired). 방 내용은 오지 않는다.
  async function roomPeek(key){
   try{const got=await http('/api/v5/rooms?key='+encodeURIComponent(String(key||'')));return got?.room?.state||''}catch{return ''}
@@ -1447,6 +1454,7 @@ async function http(path,{method='GET',body,retry=true,headers={},silent=false,k
   else{body.action='create';body.game=String(src.game||'')}
   if(src.rev!==undefined)body.rev=Number(src.rev);
   if(src.turn!==undefined)body.turn=src.turn;
+  if(src.bye===true)body.bye=true;
   const got=await http('/api/v5/rooms',{method:'POST',body});
   return got?.room??got;
  }
@@ -1958,7 +1966,7 @@ async function http(path,{method='GET',body,retry=true,headers={},silent=false,k
  function resetSession(){mode='';trouble='';me=null;doc=null;shares=null;shareVideo=null;pulled.clear();bare.clear()}
  function setBlocked(on){writesBlocked=!!on}
  return Object.freeze({call,probe,patient,momentStats,treeMoments,agreement,agree,tasteNow,changeTaste,shelfOrder,saveShelfOrder,back,mode:()=>mode,subject:()=>doc?.subject||'',resetSession,setBlocked,record,editRecord,removeRecord,trashList,trashAction,sweepTrash,treeTies,extrasNow,cachedExtras,trouble:()=>trouble,notifySanction,readTreeExtras,saveTreeExtras,importLocalExtras,readExtras,saveExtras,saveExtrasStrict,
-  savePlayFull,playCounts,countPlay,room,roomPeek,shareState,saveShareState,shareStamp,shareTree,shareOf,savePlayVisibility,revokeShare,listMyShares,treeVisibilityAll,getTreeVisibility,treeAccess,setTreeVisibility,setTreeDiscover,
+  savePlayFull,playCounts,countPlay,taps,room,roomPeek,shareState,saveShareState,shareStamp,shareTree,shareOf,savePlayVisibility,revokeShare,listMyShares,treeVisibilityAll,getTreeVisibility,treeAccess,setTreeVisibility,setTreeDiscover,
 discoverList,discoverRead,discoverCreate,discoverUpdate,discoverRemove,discoverReact,handleInfo,setHandle,
   discoveries,discovery,saveDiscovery,removeDiscovery,reactDiscovery,discoveryCountries,
   cups,cup,saveCup,removeCup,playCup,countryConsent,saveCountryConsent,matchPrefs,saveMatchPrefs,kin,learnFaces:learn,face:handle=>faces.get(String(handle||'').toLowerCase())||'',

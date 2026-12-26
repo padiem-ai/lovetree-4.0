@@ -122,7 +122,7 @@ test('#3180 직접 만들기: 손님은 해 보고, 보내려 하면 로그인�
   await box(p).locator('#rmSend').click(); await until(p, () => document.getElementById('share').open && !document.getElementById('share').classList.contains('busy')); await sendLink(p); assert.deepEqual((await plays(server))[0].data.quiz[0], { q: '이 노래 뭐게?', right: '맞는 답', wrong: '아닌 답' });
   const url = await p.evaluate(() => Share.url), sid = /\/t\/([\w-]+)/.exec(url)[1]; await p.keyboard.press('Escape'); await until(p, () => !document.getElementById('share').open);
   // 받은 손님도 문제와 보기 그대로 끝까지 한다
-  const q = await guest(browser, server.origin); await seen(q.p); await q.go('/v51/tree?t=' + sid); await until(q.p, () => TreePage.tree?.play?.byHand === true); await q.p.locator('#treeAgain').click(); await press(q.p, '시작'); await until(q.p, () => /1 \/ 8/.test(document.getElementById('arcade').shadowRoot?.querySelector('.bar .count')?.textContent || '')); assert.match(await box(q.p).locator('.sc-line').innerText(), /이 노래 뭐게/); for (let i = 0; i < 8; i += 1) { await box(q.p).locator('.answers button').first().click(); await until(q.p, () => /다음 문제|성적표/.test(document.getElementById('arcade').shadowRoot?.querySelector('.answers button')?.textContent || '')); await box(q.p).locator('.answers button').first().click(); } await until(q.p, () => location.pathname.endsWith('/result')); assert.match(await q.p.locator('#treeOutcome').innerText(), / \/ 8$/); assert.deepEqual(q.errors, []); await q.ctx.close();
+  const q = await guest(browser, server.origin); await seen(q.p); await q.go('/v51/tree?t=' + sid); await until(q.p, () => TreePage.tree?.play?.byHand === true); await q.p.locator('#treeAgain').click(); await press(q.p, '시작'); await until(q.p, () => /1 \/ 8/.test(document.getElementById('arcade').shadowRoot?.querySelector('.bar .count')?.textContent || '')); assert.match(await box(q.p).locator('.sc-line').innerText(), /이 노래 뭐게/); for (let i = 0; i < 8; i += 1) { await box(q.p).locator('.answers button').first().click(); await until(q.p, () => /다음 문제|성적표/.test(document.getElementById('arcade').shadowRoot?.querySelector('.answers button')?.textContent || '')); await box(q.p).locator('.answers button').first().click(); } await until(q.p, () => location.pathname.endsWith('/result')); assert.match(await q.p.locator('#treeOutcome').innerText(), /8개 가운데 \d+개 맞혔어요/); assert.deepEqual(q.errors, []); await q.ctx.close();
   assert.deepEqual(g.errors, []);
 });
 
@@ -136,5 +136,30 @@ test('#3180 편 화면: 390·768·1366·844×390, 밝고 어두운 화면에서 
     await press(p, '시작'); await until(p, () => /1 \/ 8/.test(document.getElementById('arcade').shadowRoot?.querySelector('.bar .count')?.textContent)); await look(tag + '-round'); await press(p, '웃었다!'); await ended(p); await set(); await p.locator('#packEnd').scrollIntoViewIfNeeded(); await look(tag + '-end'); const hits = await p.evaluate(auditHitOwners, { within: '#packEnd' }); assert.deepEqual([hits.count > 2, hits.small], [true, []], tag);
     if (theme === 'dark') { await dev.go('/v51/play'); await p.locator('#plays .pkWho').first().waitFor(); await p.evaluate(() => document.querySelector('#plays .plWho').scrollIntoView({ block: 'center' })); await look(tag + '-who'); await p.locator('#plays .pkWho').first().click(); await box(p).locator('.pk').first().waitFor(); await panel(tag + '-group'); await p.keyboard.press('Escape'); await until(p, () => !Arcade.on); }
   }
+  assert.deepEqual(dev.errors, []);
+});
+
+// ---------- #3213 디자인 11판 답: 직접 만들기 · 퀴즈 결과 ----------
+test('#3213 93-5 직접 만들기 [되돌리기]는 아래 단추 위에 있고 누름 칸이 44다', opts, async (t) => {
+  const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev; await seen(p);
+  await dev.go('/v51/door?p=laugh-bts'); await press(p, '시작'); await box(p).locator('#alter').click(); await box(p).locator('.rmTile').first().waitFor();
+  await box(p).locator('[data-i="1"]').click(); await box(p).locator('.rmBar').getByRole('button', { name: '빼기', exact: true }).click(); await box(p).locator('.rmUndo').waitFor();
+  for (const [width, height] of [[1366, 900], [768, 1024], [390, 844]]) {
+    await p.setViewportSize({ width, height }); await p.waitForTimeout(180);
+    const r = await p.evaluate(() => { const root = document.getElementById('arcade').shadowRoot, rect = (e) => { const b = e.getBoundingClientRect(); return { l: b.left, t: b.top, r: b.right, b: b.bottom, w: b.width, h: b.height }; }, undo = rect(root.querySelector('.rmUndo')), back = rect(root.querySelector('#rmBack')), go = rect(root.querySelector('.rmGo')), note = rect(root.querySelector('.rmNote')); return { undo, back, go, note }; });
+    assert.ok(r.undo.h >= 43.5, width + ' 알림 높이 44'); assert.ok(r.back.h >= 43.5 && r.back.w >= 43.5, width + ' 되돌리기 누름 칸 44');
+    assert.ok(r.undo.b <= r.go.t + 0.5, width + ' 알림말은 아래 단추 위에 있다 ' + JSON.stringify(r)); assert.ok(r.undo.b <= r.note.t + 0.5, width + ' 알림말이 안내 글도 가리지 않는다');
+    assert.ok(r.undo.t >= 0 && r.undo.l >= 0 && r.undo.r <= width + 0.5, width + ' 알림말이 화면 안에 있다');
+  }
+  assert.deepEqual(dev.errors, []);
+});
+
+test('#3213 끝난 퀴즈는 맞힌 개수를 몇 개 가운데 몇 개로 알린다', opts, async (t) => {
+  const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev; await seen(p);
+  await dev.go('/v51/door?p=v-bts'); await press(p, '시작'); await box(p).locator('.sc-film iframe, .bar .count').first().waitFor().catch(() => {});
+  for (let i = 0; i < 80 && !(await p.evaluate(() => location.pathname.endsWith('/result'))); i += 1) { await box(p).locator('.answers button').first().click({ timeout: 4000 }).catch(() => {}); await p.waitForTimeout(140); }
+  await ended(p); await p.waitForFunction(() => { const r = document.querySelector('#treeShape .endBox')?.shadowRoot; return !!r?.querySelector('.sc-cap')?.textContent.trim(); }, null, { timeout: 12000 });
+  const got = await p.evaluate(() => { const play = TreePage.tree.play, turns = (play.turns || []).filter((x) => typeof x.correct === 'boolean'), a = turns.filter((x) => x.correct).length, b = turns.length; return { outcome: document.getElementById('treeOutcome').textContent, cap: document.querySelector('#treeShape .endBox').shadowRoot.querySelector('.sc-cap').textContent.trim(), stored: play.result, expect: b + '개 가운데 ' + a + '개 맞혔어요' }; });
+  assert.equal(got.expect, got.outcome, '맞힌 개수를 몇 개 가운데 몇 개로'); assert.equal(got.cap, got.expect, '끝 그림에도 같은 말'); assert.match(got.stored, /^정답 \d+ \/ 8$/);
   assert.deepEqual(dev.errors, []);
 });
