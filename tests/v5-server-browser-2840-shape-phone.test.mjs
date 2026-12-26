@@ -235,6 +235,78 @@ test('#3063 날짜 메모지 390: 달력에서 붙이기·고치기·삭제, 실
   assert.deepEqual(dev.errors, [], '화면 오류 0');
 });
 
+// #3288: 모양 안의 친구(.palMe)와 구석의 AI 친구는 서로 다른 단추다.
+test('5.1 휴대폰 그림책: 기본 자리의 AI 친구만 책등 위로 비키고 덮으면 돌아온다', opts(150000), async (t) => {
+  const { server, browser } = await start(t);
+  const overlaps = [];
+  for (const width of [360, 390]) for (const n of [5, 8, 20]) {
+    const dev = await device(browser, server.origin, { width }), { p } = dev;
+    if (width === 360) await p.setViewportSize({ width, height: 800 });
+    const key = await leafSave(p, '그림책 자리', LEAF_MOMENTS(n, 'seat' + width + 'x' + n));
+    await leafOpen(dev, key);
+    const L = (s) => leafIn(p, s), ball = p.locator('#limoBall');
+    const cover = async () => {
+      await L('.pbShut').click();
+      await L('.jacket').waitFor();
+    };
+    const openBook = async () => {
+      await L('.jacket').focus();
+      await p.keyboard.press('Enter');
+      await L('.jacket').waitFor({ state: 'detached' });
+      await L('.pbSpines').waitFor();
+    };
+    const check = async (stage) => {
+      await ball.waitFor({ timeout: 6000 });
+      const r = await ball.boundingBox(), row = await L('.pbSpines').boundingBox();
+      const boxes = (locator) => locator.evaluateAll((list) => list.map((e) => e.getBoundingClientRect().toJSON()).filter((b) => b.width && b.height));
+      const spines = await boxes(L('.pbSpines [data-pick]'));
+      const buttons = await boxes(L('.pbSide:visible, .pbTurn:visible'));
+      const players = await boxes(p.locator('#seeStage:visible, iframe:visible, video:visible'));
+      const pal = await p.locator('.palMe').boundingBox();
+      assert.equal(spines.length, n);
+      assert.equal(buttons.length, 2);
+      assert.ok(pal && pal.width && players.length);
+      assert.ok(r.width >= 44 && r.height >= 44 && r.y >= 0 && r.x >= 0 && r.x + r.width <= width);
+      const areas = [spines, buttons, players, [pal]].map((list) => list.reduce((sum, b) => sum + ovl(r, b), 0));
+      if (areas.some(Boolean) || r.y + r.height > row.y) overlaps.push({ width, n, stage, areas, ballBottom: r.y + r.height, rowTop: row.y });
+    };
+    await ball.waitFor({ timeout: 6000 });
+    const normal = await ball.boundingBox();
+    await openBook();
+    await leafUntil(p, () => document.querySelector('.palMe')?.style.opacity === '1');
+    await check('펼침');
+    await L('.pbSide.go').click();
+    await leafFaceIs(p, 0, 'R');
+    await L('.volume .pbGo').click();
+    await leafPlaying(p, true);
+    await check('재생');
+    const raised = await ball.boundingBox();
+    await p.evaluate(() => Pal51.rest(true));
+    await leafUntil(p, () => Pal51.resting && Limo51.resting());
+    const resting = await p.locator('.palMe').boundingBox();
+    assert.ok(resting && resting.width && resting.height);
+    assert.equal(ovl(raised, resting), 0, '비킨 자리는 쉬는 친구의 자리와도 겹치지 않는다');
+    const restingBall = await ball.boundingBox();
+    if (restingBall) assert.equal(ovl(restingBall, resting), 0, '두 친구가 함께 쉴 때도 겹치지 않는다');
+    await p.evaluate(() => Pal51.rest(false));
+    await cover();
+    assert.deepEqual(await ball.boundingBox(), normal, '표지로 돌아오면 원래 자리');
+    if (n === 5) {
+      const drag = await finger(dev);
+      await drag({ x: normal.x + normal.width / 2, y: normal.y + normal.height / 2 }, { x: 45, y: normal.y - 100 });
+      await leafUntil(p, () => document.getElementById('limoBall').style.left === '12px');
+      const pinned = await ball.boundingBox();
+      assert.notDeepEqual(pinned, normal);
+      await openBook();
+      assert.deepEqual(await ball.boundingBox(), pinned, '펼쳐도 끌어 놓은 자리를 지킨다');
+      await cover();
+      assert.deepEqual(await ball.boundingBox(), pinned, '덮어도 끌어 놓은 자리를 지킨다');
+    }
+    assert.deepEqual(dev.errors, []);
+    await dev.ctx.close();
+  }
+  assert.deepEqual(overlaps, [], '책등·넘기는 단추·재생기·모양 안의 친구와 겹친 넓이 0');
+});
 // #3288: 휴대폰 그림책을 펴면 순서 바꾸기 알림과 리모네 친구가 책등 줄을 덮지 않는다. 끌어 놓은 친구 자리는 옮기지 않는다.
 const ovl = (a, b) => { const w = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x), h = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y); return w > 0 && h > 0 ? Math.round(w * h) : 0; };
 test('#3288 휴대폰 그림책: 순서 바꾸기 알림과 리모네 친구가 책등 줄을 덮지 않고, 끌어 놓은 친구 자리는 옮기지 않는다(360·390, 순간 5·8·20)', opts(240000), async (t) => {

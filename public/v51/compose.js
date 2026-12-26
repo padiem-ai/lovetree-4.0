@@ -123,7 +123,7 @@ const Composer=(()=>{
  function open({url='',tree=null,fresh=false,one=null}={}){
    if(on&&give&&url&&!tree&&!one){$('address').value=url;load();wrongLink();return}      // 놀이에 넣을 순간을 받는 창이 떠 있으면 그 창이 받는다
    const home=Reach.mark(()=>document.querySelector('#menu [data-do=add]'));      // #3063 묶음 3: 닫으면 돌아갈 자리
-   visit++;pressing=false;$('save').disabled=false;
+   visit++;pressing=false;holdDetail(false);
    LT.quiet();on=true;give=one;base=tree;film=draft=null;editing=-1;saving=false;after=false;tried=null;
    const kept=!tree&&!one&&!Store.nick?Store.draft():null;
    target=tree?{key:tree.key}:{key:'',fresh,name:kept?.name||''};
@@ -379,6 +379,13 @@ const Composer=(()=>{
    paint();if(film?.out)$('whole').disabled=false;
    if(ok){saidSaved();bloom((base?.moments.length||0)+stack.length,spot);askFeel()}
  }
+ // 보낸 뒤에 고친 글과 느낌을 앞선 응답이 비우지 않도록, 응답을 기다리는 동안만 잠근다.
+ function holdDetail(busy){
+   $('save').disabled=busy;
+   $('detail').inert=busy;
+   $('memo').readOnly=busy;
+   $('person').readOnly=busy
+ }
  async function save(to=held()){
    if(!draft||$('detail').hidden||saving||pressing)return false;
    if(after&&!touched()){step();return true}      // 고르지 않았다: 이미 담겨 있으니 저장할 것이 없다
@@ -389,9 +396,11 @@ const Composer=(()=>{
    if(!was&&isTik(f)){pressing=true;await tikWait(f);if(to.visit!==visit)return false;pressing=false;if(!on||film!==f){$('save').disabled=false;return false}}
    const m={...(was?extra(was):extra(f)),id:was?.id||(isTik(f)?f.id:id),vertical:!!vertical,start,hit,end,whole:!!whole,out:!!draft?.out,videoTitle:was?was.videoTitle:title(),note:was?.note||'',...words()};
    const fresh=!was,spot=$('save').getBoundingClientRect();
-   const ok=await keep(m,to);
+   holdDetail(true);
+   let ok;
+   try{ok=await keep(m,to)}
+   finally{if(to.visit===visit)holdDetail(false)}
    if(to.visit!==visit)return false;
-   $('save').disabled=false;
    if(!on||!ok)return false;
    if(editing>=0)unedit();else wipe();
    watch();flow(m);Reach.put($('tap').disabled?$('close'):$('tap'));
@@ -424,6 +433,7 @@ const Composer=(()=>{
  // 구간을 고르던 중이면 한 걸음 뒤로. 쓰던 글은 남긴다.
  function step(){
    if($('detail').hidden)return false;
+   if(saving||pressing)return true;
    if(after&&touched()){void save();return true}      // 담은 뒤 적던 느낌과 글은 남기고 물러난다
    if(editing>=0)unedit();
    watch();flow();Reach.put($('tap').disabled?$('close'):$('tap'));return true
@@ -440,7 +450,11 @@ const Composer=(()=>{
  $('undo').onclick=step;
  $('done').onclick=done;
  $('composePlay').onclick=()=>{if(!film||film.out||!deck.ready)return;if(deck.state===1)deck.player.pauseVideo();else deck.player.playVideo();setTimeout(updateComposePlay,60)};
- $('close').onclick=async()=>{if(after&&touched()&&!await save())return;LT.leave()};
+ $('close').onclick=async()=>{
+   if(!$('detail').hidden&&(saving||pressing))return;
+   if(after&&touched()&&!await save())return;
+   LT.leave()
+ };
  $('address').oninput=e=>{if(wrongSaid){wrongSaid=false;tell('')}load();if(e?.inputType==='insertFromPaste')wrongLink()};
  $('address').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing&&e.keyCode!==229){e.preventDefault();load();wrongLink()}};
  $('memo').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();save()}};
@@ -450,7 +464,7 @@ const Composer=(()=>{
  for(const id of ['findVideo','findTok'])if($(id))$(id).onclick=()=>{searching=true};
  const home=()=>{if(searching&&!document.hidden&&document.hasFocus()){searching=false;aim()}};
  window.addEventListener('focus',home);document.addEventListener('visibilitychange',home);
- return {open,shut,step,get on(){return on}}
+ return {open,shut,step,get on(){return on},get saving(){return saving}}
 })();
 
 // 자리 잡기(디자인 v7.12 compose/glue.js 의 layout). 5 의 것과 이름이 같아 뒤에 실리는 이것이 쓰인다.

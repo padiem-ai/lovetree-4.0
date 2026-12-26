@@ -107,7 +107,6 @@ export function splitFolderName(name, near = 0, now = Date.now()) {
 }
 
 // 분야별: 제목의 글자로만 나눈다(위에서부터 먼저 맞는 것 하나). AI 가 아니다.
-export const FIELD_IDS = ['stage', 'fun', 'drama', 'scene', 'music', 'learn', 'life', 'game'];
 const FIELD_RULES = [
   ['stage', /직캠|fan ?cam|focus ?cam|무대|\bstage\b|음악중심|뮤직뱅크|인기가요|엠카|m ?countdown|댄스|안무|dance|choreo|performance|콘서트|concert|\blive\b|라이브/i],
   ['fun', /예능|웃긴|웃음|웃참|레전드|개그|몰카|런닝맨|아는 ?형님|주간아이돌|무한도전|놀면 ?뭐|침착맨|funny|vlog|브이로그|자컨|달려라|먹방|mukbang/i],

@@ -77,12 +77,20 @@ async function http(path,{method='GET',body,retry=true,headers={},silent=false,k
   // 이탈 직전의 구간 저장도 이어 보낸다. 큰 트리는 전송 한도 때문에 일반 저장을 유지한다.
   if(keepalive&&new Blob([init.body]).size<=65536)init.keepalive=true;
   let res;
+  // 5.1 담기는 순간과 메모를 보내고 목록을 다시 읽어야 끝난다. 응답이 끊겨도 창을 계속 잠가 두지 않는다.
+  if(FIVE_ONE()&&typeof Composer==='object'&&Composer.saving&&typeof AbortSignal!=='undefined'&&typeof AbortSignal.timeout==='function'){
+   const write=(method==='PATCH'&&path==='/api/workspace')||(method==='PUT'&&path==='/api/v5/tree-extras');
+   const read=method==='GET'&&['/api/workspace','/api/v5/tree-extras','/api/community/me/public-trees',
+    '/api/community/moment-stats','/api/v5/plays','/api/account/handle'].includes(path.split('?')[0]);
+   if(write||read)init.signal=AbortSignal.timeout(15000);
+  }
   if(method!=='GET')playsHeld=null;
   try{res=method==='GET'?await patient(()=>fetch(path,init)):await fetch(path,init)}catch{throw fail(503)}finally{if(method!=='GET')playsHeld=null}
   // 4.1 과 같이: 접속 열쇠가 끝났으면 한 번만 새로 받아 다시 묻는다.
   if(res.status===401&&retry&&path.startsWith('/api/')&&await refresh())return http(path,{method,body,retry:false,headers,silent,keepalive});
   const type=res.headers.get('content-type')||'';
   const data=type.includes('application/json')?await res.json().catch(()=>null):null;
+  if(init.signal?.aborted)throw fail(503);
   if(!res.ok){const e=fail(res.status);e.code=data?.error?.code||'';e.detail=data?.error||null;if(!silent&&SANCTION_CODES.has(e.code)){e.signaled=true;notifySanction(e.code,res.status)}throw e}
   // #3213: 남의 별명이 오는 공개 응답에서 함께 온 캐릭터를 기억한다(5.1). 내 기록처럼 큰 답은 훑지 않는다.
   if(data&&FIVE_ONE()&&/^\/api\/(?:community|public|v5\/(?:lovees|people|kin))(?:[/?]|$)/.test(path))learn(data);

@@ -419,6 +419,10 @@ html:not(.up) :is(button,.round,.yes,.line):empty{visibility:hidden}
 .vCard{position:relative;display:flex;flex-direction:column;align-items:stretch;min-width:0;width:100%;text-align:left;white-space:normal;padding:0;border:0;background:none}
 .vCard .vPic{display:block;position:relative;aspect-ratio:16/9;border-radius:12px;background:var(--card);overflow:visible}
 .vCard .vPic img{position:relative;z-index:1;display:block;width:100%;height:100%;object-fit:cover;border-radius:12px;background:#26292a}
+/* 16-7 · 28-6 · 29-4 · 29-6: 원본 높이가 16:9 그림 칸의 최소 높이가 되지 않게 한다. */
+@media(min-width:761px) and (min-height:551px){
+  :is(#flow.mine, #loveePage .lvBody, #pnMoments, #pnTrees) .vCard .vPic img{position:absolute;inset:0}
+}
 .vCard:hover .vPic img{opacity:.86}
 .vCard.pile .vPic{margin-top:12px}
 .vCard.pile .vPic:before,.vCard.pile .vPic:after{content:"";position:absolute;border-radius:9px 9px 0 0}
