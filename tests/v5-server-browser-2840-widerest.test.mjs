@@ -233,7 +233,7 @@ test('#3213 57-2: 메모장이 덮는 동안의 여러 경우에도 재생기는
     const x = all.at(-1), r = x?.iframe.getBoundingClientRect();
     return { n: all.length, running: run.length, hiddenRun: hiddenRun.length, playing: TreePage.playing, at: TreePage.at, t: TreePage.time, pad: !!document.getElementById('memoPad'), seatHidden: seat ? seat.hidden : null,
       onPhoto: !!x && !!ph && r.width >= 200 && Math.abs(r.left + r.width / 2 - ph.left - ph.width / 2) < 4 && Math.abs(r.top + r.height / 2 - ph.top - ph.height / 2) < 4,
-      vol: Volume.now, focusPen: sr.activeElement?.matches?.('[data-pen]') || false, bookPad: !!document.getElementById('treeShape').lime.el.bookPad, padWas: !!document.getElementById('treeShape').lime.el.padWas, nook: !!document.getElementById('treeShape').lime.el.nook, seatConn: !!seat?.isConnected, calls: (window.__calls || []).slice(-6), pcalls: (window.__pcalls || []).slice(-6), moves: (window.__seatMoves || []).slice(-4) };
+      vol: Volume.now, focusPen: sr.activeElement?.matches?.('[data-pen]') || false, bookPad: !!document.getElementById('treeShape').lime.el.bookPad, padWas: !!document.getElementById('treeShape').lime.el.padWas, nook: !!document.getElementById('treeShape').lime.el.nook, seatConn: !!seat?.isConnected, calls: (window.__calls || []).slice(-6), pcalls: (window.__pcalls || []).slice(-6), moves: (window.__seatMoves || []).slice(-4), bk: (window.__bk || []).slice(-10) };
   });
   const pen = () => p.evaluate(() => document.querySelector('#treeShape .limeBox').shadowRoot.querySelector('[data-pen]').click());
   const done = () => p.locator('#memoPad .padDone').click();
