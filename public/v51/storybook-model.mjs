@@ -41,6 +41,7 @@ export function snapshot(tree,extras,chosen=[],{order=null,cover=''}={}){
  const shut=closedMemos(extras);
  const pick=new Set(chosen),tr=Array.isArray(tree?.moments)?tree.moments:[],more=plain(extras?.moments)?extras.moments:{},moments=[];
  const all=order?order.map(id=>tr.find(m=>m&&m.id===id)):tr;let outs=0;
+ let coverPage='';
  for(const m of all){
   if(!m||typeof m.id!=='string')continue;
   const x=plain(more[m.id])?more[m.id]:{};if(x.out===true){outs++;continue}
@@ -49,7 +50,8 @@ export function snapshot(tree,extras,chosen=[],{order=null,cover=''}={}){
   for(const l of Array.isArray(m.links)?m.links:[]){if(typeof l==='string')push(l);else if(plain(l))push(l.url||l.href||'')}
   if(!videoId)push(m.url||m.externalUrl||'');
   if(!videoId&&!links.length)continue;
-  const item={id:m.id};
+  const item={id:'m'+(moments.length+1)};
+  if(cover&&m.id===cover&&videoId)coverPage=item.id;
   if(videoId){
    const start=seconds(x.start??m.startSeconds??0),end=Math.max(start,seconds(x.end??m.endSeconds??start));
    Object.assign(item,{videoId,start,end});if(x.whole===true)item.whole=true
@@ -69,7 +71,7 @@ export function snapshot(tree,extras,chosen=[],{order=null,cover=''}={}){
   }
   moments.push(item)
  }
- return {title:tidy(tree?.title||'',LIMITS.title),...(cover&&moments.some(m=>m.id===cover&&m.videoId)?{cover}:{}),moments,left:all.length-moments.length-outs,outs}
+ return {title:tidy(tree?.title||'',LIMITS.title),...(coverPage?{cover:coverPage}:{}),moments,left:all.length-moments.length-outs,outs}
 }
 export const bytesOf=b=>new TextEncoder().encode(JSON.stringify({title:b.title,moments:b.moments,...(b.cover?{cover:b.cover}:{})})).length;
 // 읽을 시간: 5초쯤, 글이 길면 9초까지.
