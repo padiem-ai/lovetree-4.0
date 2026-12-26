@@ -23,7 +23,7 @@ export function draw(host,tree,o){
  const sample=!!host.closest('#samples'),closed=!tree.opened&&!sample&&o.mode!=='full',classic=!!o.classic;      // classic: 홈 "한 그루, 여러 모습." 칸(95-12) — 3판의 노랑 표지와 색 책등
  // 같은 책이면 다시 짓지 않는다. 다른 순간으로 갔으면 그 쪽으로 한 장 넘긴다.
  const sign=JSON.stringify([tree.key,tree.title,o.mode,o.from,!!o.onLook,classic,tree.items.map(m=>[m.momentKey,m.id,m.note,m.memo,m.label])]);
- (window.__bk||(window.__bk=[])).push('draw:go'+!!host.bookGo+':same'+(host.bookSign===sign)+':nook'+!!host.nook);
+ (window.__bk||(window.__bk=[])).push('draw:go'+!!host.bookGo+':same'+(host.bookSign===sign)+':nook'+!!host.nook+':'+(host.bookSign===sign?'':('OLD'+String(host.bookSign).slice(0,90)+' NEW'+sign.slice(0,90))));
  if(host.bookGo&&host.bookSign===sign&&host.querySelector('.volume')){host.bookGo(o.selected||0);host.bookTell?.();return}
  // 재생기가 사진 자리에 앉아 있던 책을 다시 짓는다(메모 저장 · 책등 차례 바꾸기): 새로 지은 책에도 자리를 둔다. 두지 않으면 재생기가 전체 보기에서 숨은 왼쪽 칸으로 옮겨 가 소리만 난다.
  const sat=o.mode==='full'&&!!host.nook&&host.bookIn===(tree.key||tree.title);
