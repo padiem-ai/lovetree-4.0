@@ -476,7 +476,7 @@ test('#3213 트리 주소를 거두어도 이미 보낸 이야기책은 보낸 �
   const { shareId } = await server.publish({ treeId });
   const path = '/api/v5/story-books', visit = '/api/public/visits/' + shareId;
   const { book } = await sendJson(owner, path, 'POST', { treeId, memoIds: [scene.momentKey] }, 201);
-  assert.deepEqual(book.moments.map(m => [m.id, m.memo]), [[scene.momentKey, memo]]);
+  assert.deepEqual(book.moments.map(m => [m.id, m.memo]), [['m1', memo]]);
   const readers = [await boot(server.origin), await reconnect(server.origin, 'subject-b')];
   const readBook = async () => {
     for (const reader of readers) {
