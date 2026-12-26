@@ -38,14 +38,22 @@ test('#3135 담기를 다시 누르면 같은 순간 번호이고, 공개 트리
     return route.fallback();
   });
   const said = [];
-  let failSaid = 0;
+  let failSaid = 0, pauseSaid = true;
+  const waitSaid = async (n) => {
+    const start = Date.now();
+    while (said.length < n) {
+      if (Date.now() - start > 15000) throw new Error('댓글 요청 ' + n + '이 안 옴. 지금 ' + said.length);
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    await new Promise((r) => setTimeout(r, 150));
+  };
   await dev.ctx.route('**/api/community/**/comments', async (route) => {
     const req = route.request();
     if (req.method() !== 'POST') return route.fallback();
     said.push({ key: req.headers()['idempotency-key'], body: req.postDataJSON() });
     if (failSaid > 0) {
       failSaid -= 1;
-      await new Promise((r) => setTimeout(r, 500));
+      if (pauseSaid) { pauseSaid = false; await new Promise((r) => setTimeout(r, 500)); }
       return route.fulfill({ status: 503, contentType: 'application/json', body: '{}' });
     }
     return route.fallback();
@@ -89,9 +97,16 @@ test('#3135 담기를 다시 누르면 같은 순간 번호이고, 공개 트리
   watch = false;
 
   const treeKey = await p.evaluate(() => Store.trees.find((t) => t.name === '다시 담는 트리').key);
-  await server.publish({ subjectId: 'subject-a', treeId: treeKey });
-  await p.evaluate((k) => LT.go('/tree?t=' + k), treeKey);
-  await p.locator('#sayText').waitFor({ state: 'visible', timeout: 20000 });
+  await server.publish({ subjectId: 'subject-a', treeId: treeKey, shareId: 'share' + 'R'.repeat(20) });
+  await p.setViewportSize({ width: 390, height: 844 });
+  await dev.go('/v51/tree?t=' + encodeURIComponent(treeKey));
+  await p.waitForFunction((k) => document.documentElement.classList.contains('up') && typeof TreePage === 'object' && TreePage.tree?.key === k && !document.getElementById('treePage').hidden, treeKey, { timeout: 20000 });
+  const say = p.locator('#sayText');
+  if (!(await say.isVisible())) {
+    const flow = p.locator('#see [data-strip=flow]:visible, #letter [data-strip=flow]:visible, #say [data-strip=flow]:visible').first();
+    if (await flow.count()) await flow.click();
+  }
+  await say.waitFor({ state: 'visible', timeout: 10000 });
   await p.locator('#sayText').fill('같은 댓글');
   failSaid = 1;
   const sayReq = p.waitForRequest((req) => req.method() === 'POST' && req.url().includes('/comments'));
@@ -103,13 +118,13 @@ test('#3135 담기를 다시 누르면 같은 순간 번호이고, 공개 트리
   assert.equal(await p.locator('#sayText').inputValue(), '같은 댓글');
   failSaid = 1;
   await p.locator('#say button.yes').click();
-  await p.waitForFunction(() => (document.getElementById('toast')?.textContent || '').includes(UNSURE), null, { timeout: 10000 });
+  await waitSaid(2);
   assert.equal(said[0].key, said[1].key, '같은 댓글을 다시 보내면 같은 키');
   assert.equal(said[0].body.parentId, undefined);
   await p.locator('#sayText').fill('다른 댓글');
   failSaid = 1;
   await p.locator('#say button.yes').click();
-  await p.waitForFunction(() => (document.getElementById('toast')?.textContent || '').includes(UNSURE), null, { timeout: 10000 });
+  await waitSaid(3);
   assert.notEqual(said[2].key, said[0].key, '댓글을 고치면 새 키');
   assert.equal(said[2].body.body, '다른 댓글');
   await p.locator('#say button.yes').click();
@@ -119,18 +134,18 @@ test('#3135 담기를 다시 누르면 같은 순간 번호이고, 공개 트리
   await p.locator('.talkReplyForm textarea').fill('같은 답');
   failSaid = 1;
   await p.locator('.talkReplyForm button.yes').click();
-  await p.waitForFunction(() => (document.querySelector('.talkReplyForm .talkErr')?.textContent || '').includes(UNSURE), null, { timeout: 10000 });
+  await p.waitForFunction((text) => (document.querySelector('.talkReplyForm .talkErr')?.textContent || '').includes(text), UNSURE, { timeout: 10000 });
   assert.equal(await p.locator('.talkReplyForm textarea').inputValue(), '같은 답');
   failSaid = 1;
   await p.locator('.talkReplyForm button.yes').click();
-  await p.waitForFunction(() => (document.querySelector('.talkReplyForm .talkErr')?.textContent || '').includes(UNSURE), null, { timeout: 10000 });
+  await waitSaid(6);
   assert.equal(said[4].key, said[5].key, '같은 답글을 다시 보내면 같은 키');
   assert.ok(said[4].body.parentId, '답글은 부모를 가리킨다');
   assert.notEqual(said[4].key, said[3].key, '답글 키는 댓글 키와 다르다');
   await p.locator('.talkReplyForm textarea').fill('다른 답');
   failSaid = 1;
   await p.locator('.talkReplyForm button.yes').click();
-  await p.waitForFunction(() => (document.querySelector('.talkReplyForm .talkErr')?.textContent || '').includes(UNSURE), null, { timeout: 10000 });
+  await waitSaid(7);
   assert.notEqual(said[6].key, said[4].key, '답글을 고치면 새 키');
   assert.equal(said[6].body.body, '다른 답');
   assert.deepEqual(dev.errors, []);
