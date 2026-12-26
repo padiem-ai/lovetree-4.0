@@ -6,6 +6,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { startV5Server, SITE, VIDEO, REQUIRE, device, serverTrees } from './helpers/v5-server-2840.mjs';
 import { skip, launchBrowser } from './helpers/v5-server-2840-browser.mjs';
+import { LEAF_MOMENTS, leafSave, leafIn, leafUntil, phoneShape } from './helpers/v5-server-2840-phone.mjs';
 
 const PHONE = 390;
 const opts = (timeout) => ({ skip: REQUIRE ? false : skip, timeout });
@@ -29,12 +30,6 @@ const finger = async (dev) => {
 };
 
 // ---------- 그림책 ----------
-const LEAF_MOMENTS = (n, k = 'leaf') => Array.from({ length: n }, (_, i) => ({
-  momentKey: k + '-moment-' + String(i + 1).padStart(5, '0'), id: VIDEO, start: 1 + i, hit: 2 + i, end: 40 + i, whole: false, out: false,
-  note: '순간 ' + (i + 1), memo: i % 2 ? '' : '메모 ' + (i + 1), shape: '하트', vertical: i === 2, videoTitle: '영상 ' + (i + 1)
-}));
-const leafSave = (p, name, ms) => p.evaluate(async ([name, ms]) => (await account.save({ name, skin: 'mind', moments: ms })).key, [name, ms]);
-const leafIn = (p, s) => p.locator('#treeShape').locator(s);
 async function leafOpen(dev, key) {
   await dev.go('/v51/tree?t=' + encodeURIComponent(key));
   await dev.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.documentElement.classList.contains('up') && !!document.getElementById('treeShape').lime, null, { timeout: 20000 });
@@ -45,7 +40,6 @@ const leafNow = (p) => p.evaluate(() => {
   const el = document.getElementById('treeShape').lime.el, a = el.getRootNode().activeElement;
   return { at: TreePage.at, on: TreePage.playing, frames: document.querySelectorAll('iframe').length + el.querySelectorAll('iframe').length, focus: a ? String(a.className || a.dataset.pick || a.tagName) : '' };
 });
-const leafUntil = (p, fn, arg) => p.waitForFunction(fn, arg, { timeout: 8000 });
 const leafPlaying = (p, on) => leafUntil(p, (on) => TreePage.playing === on, on);
 const leafOrder = (p) => p.evaluate(() => TreePage.tree.moments.map((m) => +m.momentKey.slice(-5)));
 const leafSaved = async (server, name) => (await serverTrees(server)).find((t) => (t.title || t.name) === name);
@@ -126,11 +120,12 @@ test('#3063 날짜 메모지 390: 달력에서 붙이기·고치기·삭제, 실
     await dev.go('/v51/tree?t=' + encodeURIComponent(key));
     await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
     await p.waitForTimeout(200);
-    await p.click('#seeBig');
-    await p.waitForFunction(() => document.getElementById('treePage').classList.contains('bigStage'));
+    // 마인드맵의 [전체 보기]는 큰 지도라(#3213 의 41-6), 달력을 먼저 고르고 연다
     await p.evaluate(() => { document.getElementById('seeShape').click(); [...document.querySelectorAll('#shapeMenu button')].find((b) => b.textContent === SHAPES.calendar.name).click(); });
     await p.waitForFunction(() => document.getElementById('treeShape').dataset.shape === 'calendar', null, { timeout: 5000 });
-    await p.waitForTimeout(150);
+    await p.waitForTimeout(400);
+    await p.click('#seeBig');
+    await p.waitForFunction(() => document.getElementById('treePage').classList.contains('bigStage'));
     await shape.locator('.dayMemo').waitFor({ timeout: 5000 });
   };
   const says = (re) => p.waitForFunction((src) => new RegExp(src).test(document.querySelector('#treeShape').querySelector('.limeBox').shadowRoot.querySelector('.dmMsg')?.textContent || ''), re.source, { timeout: 5000 });
@@ -412,12 +407,6 @@ test('#3281 넓은 묶음 실패: 저장한 꾸미기와 마인드맵 색도 휴
 });
 
 // #3213: 휴대폰의 작은 판도 확정 디자인(v7.12)의 치수다. 판의 높이와 여백, 그 안의 여섯 모양을 잰다. 보이는 크기는 디자인 그대로이고 누름 칸은 44px 다.
-const phoneShape = async (p, id) => {
-  await p.evaluate((id) => { document.getElementById('seeShape').click(); [...document.querySelectorAll('#shapeMenu button')].find((b) => b.textContent === SHAPES[id].name).click(); }, id);
-  await p.waitForFunction((id) => document.getElementById('treeShape').dataset.shape === id, id);
-  await p.evaluate(() => document.getElementById('treeShape').scrollIntoView({ block: 'center', behavior: 'instant' }));
-  await p.waitForTimeout(900);
-};
 const phoneLook = (p) => p.evaluate(() => {
   const host = document.getElementById('treeShape'), root = host.lime?.box.shadowRoot, box = (e) => { const r = e.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height, r: r.right, b: r.bottom }; };
   const hit = (a, b) => Math.min(a.r, b.r) - Math.max(a.x, b.x) > 1 && Math.min(a.b, b.b) - Math.max(a.y, b.y) > 1;
@@ -461,3 +450,4 @@ test('#3213 휴대폰의 작은 판: 높이와 여섯 모양이 확정 디자인
   }
   assert.deepEqual(dev.errors.filter((e) => !/favicon/.test(e)), []);
 });
+

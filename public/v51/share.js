@@ -268,10 +268,12 @@ const Share=(()=>{
    else if(!sanctionErr(error))LT.toast(T('pleaseTryAgain'))
  }
  const menu=$('treeRanges');
+ // 휴대폰은 [나만 보기]가 트리 메뉴 ⋯ 안에 있어, 창은 그 메뉴 단추에 붙고 닫으면 그리로 돌아간다
+ const rangeSeat=()=>{const b=$('treeOpen');return b.getClientRects().length?b:$('treeCare')||b};
  function closeRanges(focus=true){
    if(menu.matches(':popover-open')){Reach.gone(menu);menu.hidePopover()}
    $('treeOpen').setAttribute('aria-expanded','false');
-   if(focus)$('treeOpen').focus({preventScroll:true})
+   if(focus)rangeSeat().focus({preventScroll:true})
  }
  function showRanges(tree){
    if(!tree?.mine||!tree.key||busy.has(tree.key))return;
@@ -293,12 +295,12 @@ const Share=(()=>{
        menu.append(hint)
      }
    }
-   const r=b.getBoundingClientRect();
+   const seat=rangeSeat(),r=seat.getBoundingClientRect();
    menu.showPopover();
    menu.style.setProperty('--range-x',Math.max(8,Math.min(innerWidth-8,r.right)-menu.offsetWidth)+'px');
    menu.style.setProperty('--range-y',Math.max(8,Math.min(innerHeight-menu.offsetHeight-8,r.bottom+6))+'px');
    b.setAttribute('aria-expanded','true');
-   Reach.small(menu,b,()=>closeRanges(false),menu.querySelector('[aria-pressed=true]'))
+   Reach.small(menu,seat,()=>closeRanges(false),menu.querySelector('[aria-pressed=true]'))
  }
  menu.addEventListener('toggle',()=>{
    if(!menu.matches(':popover-open'))Reach.gone(menu)

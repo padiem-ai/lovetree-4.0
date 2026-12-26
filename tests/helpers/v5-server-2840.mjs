@@ -45,6 +45,8 @@ import { createV5StoryBookService, createV5StoryBookHandler } from '../../server
 import { createMemoryV5ConsentsRepo } from '../../server/testing/memory-v5-consents-repo.js';
 import { createV5ConsentService, createV5ConsentHandler } from '../../server/v5-consent-service.js';
 import { createV5CharacterService, createV5CharacterHandler } from '../../server/v5-character-service.js';
+import { createV5KeepService, createV5KeepHandler } from '../../server/v5-keep-service.js';
+import { createMemoryV5KeepsRepo } from '../../server/testing/memory-v5-keeps-repo.js';
 import { createMemoryChannelRepo } from '../../server/testing/memory-channel-repo.js';
 import { createYouTubeReader } from '../../server/channel-feed.js';
 import { createChannelService, createChannelHandler } from '../../server/channel-service.js';
@@ -168,6 +170,7 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
   const consentsRepo = createMemoryV5ConsentsRepo({ now });
   const consentService = createV5ConsentService({ repo: consentsRepo, workspaceRepo: repo, visibilityRepo, productId: PRODUCT });
   const characterHandler = createV5CharacterHandler({ authenticate, service: createV5CharacterService({ handleRepo, communityRepo, productId: PRODUCT }), productId: PRODUCT, rateLimiter, allowedOrigins });      // #3213
+  const keepHandler = createV5KeepHandler({ authenticate, service: createV5KeepService({ repo: createMemoryV5KeepsRepo({ now }), productId: PRODUCT }), productId: PRODUCT, rateLimiter, allowedOrigins });      // #3213
   const kinService = createV5KinService({ repo: createMemoryV5KinRepo({ consentsRepo, shareRepo, workspaceRepo: repo, extrasRepo, communityRepo }), consentsRepo, communityRepo, handleRepo, admin, productId: PRODUCT });      // #3213
   const consentHandler = createV5ConsentHandler({ authenticate, service: consentService, kinService, productId: PRODUCT, rateLimiter, allowedOrigins });
   // #3182: 약관 동의. 시험이 지금 판({ terms, privacy })을 넘길 때만 켜진다. 기본은 운영과 같이 꺼짐이다.
@@ -316,7 +319,7 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
         calls.push({ path, method: req.method });
         const request = { method: req.method, path, query: url.searchParams, headers: req.headers, body };
         const kind = handlerForPath(path);
-        const out = kind === 'share' ? await shareHandler(request) : kind === 'community' ? await communityHandler(request) : kind === 'v5Play' ? await playHandler(request) : kind === 'v5Extras' ? await v5TreeExtrasHandler(request) : kind === 'v5People' ? await peopleHandler(request) : kind === 'v5Count' ? await v5PlayCountHandler(request) : kind === 'v5Room' ? await v5RoomHandler(request) : kind === 'v5ShareState' ? await v5ShareStateHandler(request) : kind === 'v5Discovery' ? await discoveryHandler(request) : kind === 'v5Cup' ? await cupHandler(request) : kind === 'v5Consent' ? await consentHandler(request) : kind === 'v5Character' ? await characterHandler(request) : kind === 'v5Channel' ? await channelHandler(request) : kind === 'agreement' ? await agreementHandler(request) : kind === 'v5Story' ? await storyHandler(request) : await api(request);
+        const out = kind === 'share' ? await shareHandler(request) : kind === 'community' ? await communityHandler(request) : kind === 'v5Play' ? await playHandler(request) : kind === 'v5Extras' ? await v5TreeExtrasHandler(request) : kind === 'v5People' ? await peopleHandler(request) : kind === 'v5Count' ? await v5PlayCountHandler(request) : kind === 'v5Room' ? await v5RoomHandler(request) : kind === 'v5ShareState' ? await v5ShareStateHandler(request) : kind === 'v5Discovery' ? await discoveryHandler(request) : kind === 'v5Cup' ? await cupHandler(request) : kind === 'v5Consent' ? await consentHandler(request) : kind === 'v5Character' ? await characterHandler(request) : kind === 'v5Keep' ? await keepHandler(request) : kind === 'v5Channel' ? await channelHandler(request) : kind === 'agreement' ? await agreementHandler(request) : kind === 'v5Story' ? await storyHandler(request) : await api(request);
         return send(res, out.status, out.body, out.headers || {});
       }
       // #3063 M0: 정적 경로는 먼저 풀어 본 뒤 '..'·NUL·루트 밖을 막는다(경로 이탈 403).
