@@ -620,7 +620,19 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
   async clearViewerHides({productId,subjectId}){for(const [k,v] of viewerHides)if(v.productId===productId&&v.subjectId===subjectId)viewerHides.delete(k);},
   async listReports({productId,limit}){return [...reports.values()].filter(v=>v.productId===productId).slice(0,limit).map(row=>{const hidden=row.commentId?(comments.get(key(productId,row.commentId))?.status==='hidden'):row.momentId?hiddenMoments.has(key(productId,(this.shares||[]).find(s=>s.shareId===row.shareId)?.subjectId||'',(this.shares||[]).find(s=>s.shareId===row.shareId)?.treeId||'',row.momentId)):hiddenShares.has(key(productId,row.shareId));const comment=row.commentId?comments.get(key(productId,row.commentId)):null;return {...copy(row),targetKind:reportTargetKind(row),hidden,commentAuthorSubjectId:comment?.status!=='deleted'?comment?.subjectId:null,commentDeleted:comment?.status==='deleted'};});},
   async moderateStoryReport({productId,reportId,status,actorSubjectId,reason}){const row=reports.get(key(productId,reportId));if(!row||reportTargetKind(row)!=='story')return null;row.status=status;row.resolvedAt=now();audits.push({productId,reportId,targetType:'report',targetId:reportId,action:status,actorSubjectId,reason:reason||null});return copy(row);},
-  async moderateReport({productId,reportId,status,visibility,actorSubjectId}){const row=reports.get(key(productId,reportId));if(!row)return null;row.status=status;row.resolvedAt=now();audits.push({productId,reportId,action:status,actorSubjectId});const hiddenKey=key(productId,row.shareId),wasHidden=hiddenShares.has(hiddenKey);if(visibility==='hidden')hiddenShares.add(hiddenKey);else hiddenShares.delete(hiddenKey);if(wasHidden!==(visibility==='hidden'))audits.push({productId,reportId,action:visibility==='hidden'?'hide_share':'restore_share',actorSubjectId});row.hidden=visibility==='hidden';return copy(row);},
+  async moderateReport({productId,reportId,status,visibility,actorSubjectId,reason=null}){
+   const row=reports.get(key(productId,reportId));
+   if(!row)return null;
+   row.status=status;
+   row.resolvedAt=now();
+   audits.push({productId,reportId,action:status,actorSubjectId,reason});
+   const hiddenKey=key(productId,row.shareId),wasHidden=hiddenShares.has(hiddenKey);
+   if(visibility==='hidden')hiddenShares.add(hiddenKey);
+   else hiddenShares.delete(hiddenKey);
+   if(wasHidden!==(visibility==='hidden'))audits.push({productId,reportId,action:visibility==='hidden'?'hide_share':'restore_share',actorSubjectId,reason});
+   row.hidden=visibility==='hidden';
+   return copy(row);
+  },
   // ===== #1098 2단계 — 순간 단위 ♡·댓글(러브버드 규칙) =====
   // 반응 종류는 ♡ 하나(서비스 계층이 막는다), 같은 요청 두 번은 한 칸(묶음의 성질), 숫자는 시험 계정(tester)을 빼고
   // AI 명예회원(ai_customer) 비트를 함께 내려준다.
@@ -662,16 +674,16 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
   },
   async getReport({productId,reportId}){const row=reports.get(key(productId,reportId));return row?copy(row):null;},
   // 순간 댓글 신고는 트리 신고와 같은 신고 표·운영센터 길로 처리한다 — 숨기면 트리가 아니라 그 댓글만 숨겨진다.
-  async moderateMomentCommentReport({productId,reportId,status,visibility,actorSubjectId}){
+  async moderateMomentCommentReport({productId,reportId,status,visibility,actorSubjectId,reason=null}){
    const row=reports.get(key(productId,reportId));
    if(!row||!row.commentId)return null;
    row.status=status;row.resolvedAt=now();
-   audits.push({productId,reportId,targetType:'report',targetId:reportId,action:status,actorSubjectId});
+   audits.push({productId,reportId,targetType:'report',targetId:reportId,action:status,actorSubjectId,reason});
    const comment=comments.get(key(productId,row.commentId));
    let hidden=!!comment&&comment.status==='hidden';
    if(visibility==='hidden'&&comment&&comment.status==='visible'){
     comment.status='hidden';comment.updatedAt=now();hidden=true;
-    audits.push({productId,targetType:'comment',targetId:row.commentId,action:'hide_comment',actorSubjectId});
+    audits.push({productId,targetType:'comment',targetId:row.commentId,action:'hide_comment',actorSubjectId,reason});
    }
    row.hidden=hidden;
    return copy(row);

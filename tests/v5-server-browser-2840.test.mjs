@@ -353,6 +353,27 @@ test('#2959 화면: 러브트리 4.1 단추가 홈·나의 공간·트리·둘�
       await dev.p.locator('#treeTop a[data-to41]').click();
       await dev.p.waitForFunction((k) => location.pathname === '/v41/' && location.hash === '#my/tree?tree=' + k + '&moment=four-moment-0001' && new URLSearchParams(location.search).get('account') === '1' && new URLSearchParams(location.search).get('lang') === 'ko', key, { timeout: 20000 });
     }
+    // 위의 5 머리줄 검사는 그대로 둔다. 5.1은 머리줄 대신 회원 설정과 손님 더 보기를 실제로 누른다.
+    const guest = await page(browser, server.origin, { width });
+    for (const who of [dev, guest]) {
+      const member = who === dev;
+      const { p } = who;
+      await who.go('/v51/tree?t=' + (member ? key : SHARE_B) + '&lang=ko');
+      await p.waitForFunction(() => document.documentElement.classList.contains('up') && !!TreePage.tree, null, { timeout: 20000 });
+      assert.equal(await p.locator('#treeTop [data-to41]:visible, #homeTop [data-to41]:visible').count(), 0);
+      if (member) {
+        await p.locator('#meGo').click();
+        await p.locator('#mine[open] [data-to=set]').click();
+      } else {
+        await p.locator('#seeMenu').click();
+      }
+      const link = p.locator(member ? '#mine[open] a[data-to41]' : '#momentMenu [data-go41]');
+      await link.waitFor({ state: 'visible' });
+      const target = member ? '?account=1&lang=ko#my/tree?tree=' + key + '&moment=four-moment-0001' : '?lang=ko#visit/' + SHARE_B + '/book?moment=b-m-1';
+      await Promise.all([p.waitForURL(server.origin + '/v41/' + target, { timeout: 20000 }), link.click()]);
+      assert.equal(p.url(), server.origin + '/v41/' + target);
+    }
+    await guest.ctx.close();
     await dev.ctx.close();
   }
 });
@@ -495,8 +516,9 @@ test('#3000 머리줄: 2판 모양·로고 친구 7명·메뉴 7개에 4.1 단�
     await dev.go('/v5/');
     await dev.p.waitForFunction(() => document.documentElement.classList.contains('up'), null, { timeout: 20000 });
     // 그림은 화면에 붙은 뒤에 받아지기 시작한다 — 다 받아질 때까지(최대 8초) 기다린 뒤 빈 그림이 없는지 본다.
-    await dev.p.waitForFunction(() => [...document.images].filter((i) => i.getClientRects().length && i.getAttribute('src')).every((i) => i.complete), null, { timeout: 8000 });
-    const empty = await dev.p.evaluate(() => [...document.images].filter((i) => i.getClientRects().length && i.getAttribute('src') && !(i.naturalWidth > 0)).map((i) => i.getAttribute('src')));
+    // 홈은 켜진 뒤에도 그림을 바꿔 그린다. 기다린 다음 따로 보면 그사이 새로 받는 그림을 빈 그림으로 세므로, 영상 그림이 있고 모두 받아진 때를 한 번에 본다. 끝내 아니면 빈 그림을 적고 떨어진다.
+    const empty = await dev.p.waitForFunction(() => { const all = [...document.images].filter((i) => i.getClientRects().length && i.getAttribute('src')); return all.some((i) => i.src.includes('ytimg.com')) && all.every((i) => i.complete && i.naturalWidth > 0); }, null, { timeout: 8000 })
+      .then(() => [], () => dev.p.evaluate(() => [...document.images].filter((i) => i.getClientRects().length && i.getAttribute('src') && !(i.naturalWidth > 0)).map((i) => i.getAttribute('src')).concat('8초 안에 다 받지 못했다')));
     assert.deepEqual(empty, [], width + ': 그림이 비어 있지 않다');
     assert.deepEqual(dev.errors, [], width + ': 화면 오류 0');
     await dev.ctx.close();

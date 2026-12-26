@@ -145,8 +145,11 @@ test('#3105 나만 본다: 공개 주소 어디에도 나오지 않고, 내보�
   const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev, [x] = await plant(dev), SHARE = 'listShare_0123456789abcdef', NAME = '아무도 모르는 목록';
   await p.evaluate(async ([name, ids]) => { const lib = await import('/v51/playlist-model.mjs'); await account.changePlaylists(lib.create({ id: 'pl-secret', name, moments: ids })); }, [NAME, [id(5), id(0), id(3)]]);
   await server.publish({ subjectId: 'subject-a', treeId: x, shareId: SHARE });
-  const other = await device(browser, server.origin, { width: 390, as: 'subject-b' }), got = []; other.p.on('response', (r) => { if (/\/api\//.test(r.url())) got.push(r.text().catch(() => '')); });
-  for (const path of ['/v51/tree?t=' + SHARE, '/v51/trees', '/v51/lovees', '/v51/moments', '/v51/']) { await other.go(path); await other.p.waitForTimeout(400); }
+  const other = await device(browser, server.origin, { width: 390, as: 'subject-b' }), got = []; other.p.on('requestfinished', (r) => { if (/\/api\//.test(r.url())) got.push(r.response().then((x) => x.text()).catch(() => '')); });      // 다 받은 답만 읽는다(화면이 버린 답은 본문이 끝나지 않는다)
+  for (const path of ['/v51/tree?t=' + SHARE, '/v51/trees', '/v51/lovees', '/v51/moments', '/v51/']) {
+    // 화면이 켜지고(공유 트리는 그 트리가 열리고) 받은 답을 다 읽은 뒤에 다음 주소로 간다 — 먼저 떠나면 읽던 답이 사라진다.
+    await other.go(path); await until(other.p, (tree) => document.documentElement.classList.contains('up') && (!tree || TreePage.tree?.name === '첫 트리'), path.includes('/tree?')); await other.p.waitForTimeout(400); await Promise.all(got);
+  }
   const all = (await Promise.all(got)).join('\n'); assert.ok(all.includes('첫 트리')); assert.equal(all.includes(NAME) || all.includes('playlists') || all.includes('pl-secret'), false, '남이 받는 답에 목록이 없다');
   await other.go('/v51/mix?list=pl-secret'); await until(other.p, () => location.pathname === '/v51/');
   // 이야기책에도 없다

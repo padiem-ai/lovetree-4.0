@@ -1,5 +1,6 @@
 // #3183 러브트리 5.1 내 취향(/v51/taste.js): 처음 고르기 · 건너뛰기 · 다른 기기 · 저장 실패 · 잊어 줘 · 책 차례 · AI 와 메모 · 본인만.
 import test from 'node:test';
+import { checkCardFrame, useFourThreePicture } from './helpers/v51-card-frame.mjs';
 import assert from 'node:assert/strict';
 import { startV5Server, SITE, REQUIRE, VIDEO, device } from './helpers/v5-server-2840.mjs';
 import { launchBrowser, skip } from './helpers/v5-server-2840-browser.mjs';
@@ -141,4 +142,12 @@ test('#3183 AI 에게 묻기: 메모를 허락하지 않았을 때도 허락했�
   }
   assert.equal(JSON.stringify(s.server.assist.asked).includes(SECRET), false);
   assert.equal(/"taste"|"forget"/.test(JSON.stringify(s.server.assist.asked)), false);
+});
+
+test('#3213 16-7 홈의 순간 그림은 원본이 4:3이어도 16:9 안에 들어간다', opt, async (t) => {
+  const s = await start(t);
+  const { p, up } = await s.open({ fresh: false });
+  await useFourThreePicture(p);
+  await up();
+  await checkCardFrame(p, '#laneForYou .mCard .vPic');
 });

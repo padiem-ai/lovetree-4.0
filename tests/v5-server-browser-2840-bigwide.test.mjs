@@ -155,3 +155,31 @@ test('#3213 39: 순간 단추 줄 — 언제 누구 · 삭제와 되돌리기 ·
   // 남의 트리: 못 하는 일은 자물쇠로만
   const b = await device(browser, server.origin, { as: 'subject-b', width: 1366 }); await b.go('/v51/'); await open51(b, SHARE); assert.deepEqual(await b.p.evaluate(() => ['seeSwap', 'seeScissor', 'seeJot', 'seeCut'].filter((i) => document.getElementById(i).getClientRects().length)), []); assert.deepEqual([...dev.errors, ...b.errors], []);
 });
+
+test('#3213 36-7: 크게 읽기에서 닫기 누름 칸을 보장해도 종이 윗줄이 밀리지 않는다', SKIP(90000), async (t) => {
+  const { server, browser } = await start(t);
+  const dev = await device(browser, server.origin, { width: 1366 });
+  const { p } = dev;
+  await dev.go('/v51/');
+  const key = await save(dev, make(5, i => ({ memo: '메모 ' + i })));
+  for (const [width, height] of [[1366, 900], [768, 1024]]) {
+    await p.setViewportSize({ width, height });
+    await open51(dev, key);
+    await big(p);
+    await p.locator('#bigBar .ppTools button', { hasText: '크게' }).click();
+    const dialog = p.locator('#paperBig[open]');
+    await dialog.locator('.ppText').waitFor();
+    await p.evaluate(() => document.fonts.ready);
+    await dialog.evaluate(el => Promise.all(el.getAnimations().map(a => a.finished)));
+    const close = dialog.locator('.mnX');
+    const button = await close.boundingBox();
+    assert.ok(button.width >= 44 && button.height >= 44);
+    const outer = await dialog.boundingBox();
+    const text = await dialog.locator('.ppText').boundingBox();
+    assert.ok(Math.abs(text.y - outer.y - 74) <= 1, JSON.stringify({ text, outer }));
+    assert.ok(Math.abs(text.height - 525.11) <= 1, JSON.stringify(text));
+    await close.click();
+    await dialog.waitFor({ state: 'hidden' });
+    await p.keyboard.press('Escape');
+  }
+});

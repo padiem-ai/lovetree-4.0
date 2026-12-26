@@ -264,10 +264,12 @@ const v5CupService = createV5CupService({
   repo: v5CupsRepo, workspaceRepo: openRepo, communityRepo, handleRepo, admin, productId: LOVETREE_PRODUCT_ID,
   oembed: { metadata: (...args) => youtubeOembedClient.metadata(...args) }
 });
+// #2039: 이야기책과 커뮤니티 신고, 의견에 같은 운영 알림 송신기를 쓴다.
+const opsNotify = createOpsNotifier();
 // #3063: 이야기책 사본. 보낸 때의 책만 보관한다. 화면은 나중에 잇는다.
 const v5StoryBooksRepo = createV5StoryBooksRepo(pool);
 const v5StoryBookService = createV5StoryBookService({
-  repo: v5StoryBooksRepo, workspaceRepo: repo, extrasRepo: v5TreeExtrasRepo, communityRepo, productId: LOVETREE_PRODUCT_ID
+  repo: v5StoryBooksRepo, workspaceRepo: repo, extrasRepo: v5TreeExtrasRepo, communityRepo, productId: LOVETREE_PRODUCT_ID, admin, opsNotify
 });
 // #3021 5·7번: 계정별 동의(나라 공개·닮은 러비 매칭 참여와 고른 트리).
 const v5ConsentService = createV5ConsentService({
@@ -477,8 +479,6 @@ const shareHandler = createShareHandler({
 // #1098 2·3단계 — 순간 단위 ♡·댓글과 내 소식. 반응·댓글·신고 저장소에 순간 메서드·내 소식 메서드를 덧붙인 한 벌을
 // 세 서비스가 같이 쓰고, 내 소식 경로는 새 핸들러가, 순간 경로는 moment 핸들러가, 나머지 커뮤니티 경로는 기존
 // 핸들러가 그대로 맡는다(fallback — 분기는 각 핸들러 안에서).
-// 운영 알림 송신기 한 벌(#2039): 신고(커뮤니티)와 의견(피드백)이 함께 쓴다.
-const opsNotify = createOpsNotifier();
 const checkAccountEmail = createAccountEmailMonitor({ repo: accountSeenRepo, productId: LOVETREE_PRODUCT_ID, notifier: opsNotify });
 // #1316: 장면 후보(팬 장면)도 둘러보기와 같은 공개 판정을 쓰도록 커뮤니티 서비스 한 벌을 이름으로 둔다.
 const communityService = createCommunityService({

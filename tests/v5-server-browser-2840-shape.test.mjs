@@ -889,7 +889,7 @@ async function memoBook(t, name) {
   };
   await turn(1);
   const pen = async (expected) => {
-    const button = pad.locator('[data-pen]');
+    const button = pad.locator('[data-pen]:visible'); // 쓰기 칸이 닫혀도 연필이 다시 보이기 전에는 Enter가 본문으로 간다.
     if (await paper()) await button.press('Enter');
     else await button.click();
     assert.equal(await field.inputValue(), expected);

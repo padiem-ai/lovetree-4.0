@@ -74,6 +74,12 @@ test('#3213 33: 남의 트리와 손님 — 구경 중 · 내 걸로 만들기 �
   await tapPlay(p); await until(p, () => TreePage.playing && document.querySelector('#segTrack .grab.end')); wrote.length = 0;
   const b = await p.locator('#segTrack .grab.end').boundingBox(); await p.mouse.move(b.x + 2, b.y + 8); await p.mouse.down(); await p.mouse.move(b.x + 62, b.y + 8, { steps: 6 }); await p.mouse.up(); await until(p, () => TreePage.now.end > 23); await p.waitForTimeout(600);
   assert.deepEqual(wrote, [], '저장 요청이 없다'); assert.match(await p.locator('#toast').innerText(), /구간은 내 화면에서만 바뀌어요/);
+  const beforeKey = await p.evaluate(() => TreePage.now.end);
+  await p.locator('#segTrack .grab.end').focus();
+  await p.keyboard.press('ArrowLeft');
+  assert.equal(await p.evaluate(() => TreePage.now.end), Math.round((beforeKey - 1) * 10) / 10);
+  await p.keyboard.press('Tab');
+  assert.deepEqual(wrote, [], '남의 트리에서는 자판으로 바꾸고 초점을 옮겨도 저장하지 않는다');
   // 바꿔 본 뒤의 회전 카드 [전체 보기]에는 [내 걸로 만들기]가 나온다(디자인의 머리줄)
   await p.locator('#seeShape').click(); await p.locator('#shapeMenu button', { hasText: '회전 카드' }).click(); await p.locator('#seeBig').click(); await until(p, () => document.getElementById('treePage').classList.contains('held')); await p.waitForTimeout(400);
   assert.deepEqual(await p.evaluate(() => { const a = document.getElementById('treeMine').getBoundingClientRect(), b = document.getElementById('seeShape').getBoundingClientRect(); return [Math.round(a.height), a.width > 0 && a.right <= b.left]; }), [38, true], '바꿔 본 뒤의 [내 걸로 만들기]'); await p.locator('#seeBig').click(); await until(p, () => !document.getElementById('treePage').classList.contains('held'));
@@ -107,6 +113,35 @@ test('#3213 38: 느낌 하나만 이어 보기 · 느낌의 차례는 저장되�
   await p.locator('#seeAt').click(); await p.locator('#atMenu button').nth(2).click(); assert.equal(await at(), 2); if (!await p.locator('#sayText').isVisible()) await p.locator('#see [data-strip=flow]').click(); await p.locator('#sayText').fill('가나다'); await p.keyboard.press('ArrowLeft'); assert.equal(await at(), 2);
   // [목록에 담기]는 ⋯ 안
   await pickMore(p, '목록에 담기'); await p.locator('#plBox[open]').waitFor(); await p.keyboard.press('Escape'); assert.deepEqual(dev.errors, []);
+});
+
+test('#3213 32-11: 그날 도장의 두 줄은 가운데 놓이고 날짜까지 온전히 보인다', SKIP(60000), async (t) => {
+  const { server, browser } = await start(t);
+  const dev = await device(browser, server.origin, { width: 1366 });
+  const { p } = dev;
+  await dev.go('/v51/');
+  const key = await save(dev);
+  await open51(dev, key);
+  for (const [width, height] of [[1366, 900], [768, 1024]]) {
+    await p.setViewportSize({ width, height });
+    await p.evaluate(() => document.fonts.ready);
+    const mark = p.locator('#dayStamp');
+    const values = await mark.evaluate(el => {
+      const box = el.getBoundingClientRect();
+      return ['b', 'span'].map(tag => {
+        const word = el.querySelector(tag);
+        const style = getComputedStyle(word);
+        const r = word.getBoundingClientRect();
+        return [style.fontWeight, style.lineHeight, r.top - box.top, r.bottom - box.top];
+      });
+    });
+    assert.deepEqual(values.map(row => row.slice(0, 2)), [['700', '14.85px'], ['520', '14.85px']]);
+    assert.ok(Math.abs(values[0][2] - 5.46) <= 1, JSON.stringify(values));
+    assert.ok(Math.abs(values[1][3] - 42.87) <= 1, JSON.stringify(values));
+    await mark.click();
+    await p.locator('#record[open]').waitFor();
+    await p.keyboard.press('Escape');
+  }
 });
 
 test('#3213 40 · 폭: 모양 고르기 창은 단추 아래 오른쪽에 붙고, 차례 창과 함께 재생기를 덮지 않는다 · 760 이하와 눕힌 휴대폰은 그대로 · 폭이 바뀌어도 자리가 돌아온다', SKIP(120000), async (t) => {
@@ -150,4 +185,385 @@ test('#3213 32 머리줄: 트리 화면에서는 들어온 칸이 켜진 채로 
     await p.evaluate(() => LT.go('/')); await until(p, () => document.querySelector('#menu .now')?.dataset.do === 'top'); assert.deepEqual(await lit(), ['top']);
     assert.deepEqual(dev.errors, []); await dev.ctx.close();
   }
+});
+
+// 구간 막대(#segTrack)를 자판으로: 이름 · slider 역할 · 지금 값(분:초) · ← → 5초 · Home · End. 다른 글쇠 길(← → 로 순간 넘기기)과 부딪히지 않는다.
+test('5.1 구간 막대 자판: 좁은 화면(390)에서 이름과 slider 역할, 지금 값은 분:초, ← → 5초 · Home · End 로 간다', SKIP(120000), async (t) => {
+  const { server, browser } = await start(t);
+  for (const width of [390]) {
+    const dev = await device(browser, server.origin, { width }), { p } = dev;
+    await dev.go('/v51/'); const key = await save(dev); await open51(dev, key);
+    await tapPlay(p); await until(p, () => TreePage.playing && TreePage.time > 9); await p.waitForTimeout(400);
+    const ax = () => p.evaluate(() => { const e = document.getElementById('segTrack'); return { role: e.getAttribute('role'), name: e.getAttribute('aria-label'), min: e.getAttribute('aria-valuemin'), max: e.getAttribute('aria-valuemax'), now: e.getAttribute('aria-valuenow'), text: e.getAttribute('aria-valuetext'), tab: e.tabIndex }; });
+    let got = await ax();
+    assert.deepEqual([got.role, got.name, got.min, got.tab], ['slider', '순간 위치', '0', 0], width + ': slider 역할 · 이름 · 자판으로 갈 수 있다');
+    assert.match(got.text, /^\d+:\d\d \/ \d+:\d\d$/, width + ': 값은 분:초로 읽힌다 — ' + got.text);
+    assert.ok(+got.max > 10 && +got.now <= +got.max, width + ': 최대와 지금 값');
+    const at = await p.evaluate(() => TreePage.at), seekTo = (to) => p.evaluate((to) => TreePage.seek(to), to);
+    await seekTo(12); await p.waitForTimeout(300);
+    await p.locator('#segTrack').focus();
+    // 오른쪽 5초
+    const before = await p.evaluate(() => TreePage.time);
+    await p.keyboard.press('ArrowRight'); await p.waitForTimeout(200);
+    const right = await p.evaluate(() => TreePage.time);
+    assert.ok(right - before > 4 && right - before < 6.5, width + ': 오른쪽 5초 (' + (right - before).toFixed(1) + ')');
+    await p.keyboard.press('ArrowLeft'); await p.waitForTimeout(200);
+    const left = await p.evaluate(() => TreePage.time);
+    assert.ok(right - left < 6.5 && right - left > 3, width + ': 왼쪽 5초 (' + (right - left).toFixed(1) + ')');
+    await p.keyboard.press('End'); await p.waitForTimeout(200);
+    const end = await p.evaluate(() => TreePage.time), len = await p.evaluate(() => TreePage.time + 0 && document.getElementById('segTrack').getAttribute('aria-valuemax'));
+    assert.ok(end > 50, width + ': End 는 끝으로 (' + end.toFixed(1) + ')');
+    await p.keyboard.press('Home'); await p.waitForTimeout(200);
+    assert.ok(await p.evaluate(() => TreePage.time) < 1, width + ': Home 은 처음으로');
+    assert.equal(await p.evaluate(() => TreePage.at), at, width + ': 화면의 다른 글쇠 길(순간 넘기기)과 부딪히지 않는다');
+    got = await ax(); assert.match(got.text, /^\d+:\d\d \/ \d+:\d\d$/, width + ': 값은 늘 분:초 — ' + got.text);
+    // 초점 테두리는 자판으로 왔을 때만
+    assert.notEqual(await p.locator('#segTrack').evaluate((e) => getComputedStyle(e).outlineStyle), 'none', width + ': 자판으로 온 초점에는 테두리가 보인다');
+    await p.locator('#segTrack').blur();
+    const b = await p.locator('#segTrack').boundingBox(); await p.mouse.click(b.x + b.width / 2, b.y + b.height / 2); await p.waitForTimeout(200);
+    assert.equal(await p.locator('#segTrack').evaluate((e) => getComputedStyle(e).outlineStyle), 'none', width + ': 마우스로 누른 때는 초점 테두리가 없다');
+    assert.ok(await p.evaluate(() => TreePage.time) > 20, width + ': 마우스로 누르면 그 자리로 간다');
+    assert.deepEqual(dev.errors, []); await dev.ctx.close();
+  }
+});
+
+// 영상 길이를 아직 모를 때(틀기 전)에는 구간 막대에 초점이 가지 않는다. 길이를 안 뒤에만 tabindex 를 넣는다.
+test('5.1 구간 막대 초점: 영상 길이를 알기 전에는 초점이 가지 않고, 길이를 안 뒤에 들어간다(390·1366)', SKIP(120000), async (t) => {
+  const { server, browser } = await start(t);
+  for (const width of [390, 1366]) {
+    const dev = await device(browser, server.origin, { width }), { p } = dev;
+    await dev.go('/v51/'); const key = await save(dev); await open51(dev, key);
+    const tab = () => p.evaluate(() => { const e = document.getElementById('segTrack'); return { attr: e.getAttribute('tabindex'), tab: e.tabIndex, role: e.getAttribute('role'), max: e.getAttribute('aria-valuemax'), text: e.getAttribute('aria-valuetext') }; });
+    let got = await tab();
+    assert.equal(got.attr, null, width + ': 틀기 전에는 tabindex 가 없다');
+    assert.equal(await p.evaluate(() => { const e = document.getElementById('segTrack'); e.focus(); return document.activeElement === e; }), false, width + ': 틀기 전에는 초점이 가지 않는다');
+    await tapPlay(p); await until(p, () => TreePage.playing && document.getElementById('segTrack').getAttribute('aria-valuemax') !== '0'); await p.waitForTimeout(300);
+    got = await tab();
+    if (width === 390) {
+      assert.equal(got.role, 'slider', width + ': 좁은 화면은 slider');
+      assert.equal(got.attr, '0', width + ': 길이를 안 뒤에 tabindex 가 들어간다');
+      assert.equal(await p.evaluate(() => { const e = document.getElementById('segTrack'); e.focus(); return document.activeElement === e; }), true, width + ': 길이를 안 뒤에는 초점이 간다');
+      assert.match(got.text, /^\d+:\d\d \/ \d+:\d\d$/, width + ': 값이 채워진다 — ' + got.text);
+    } else {
+      assert.equal(got.role, null, width + ': 넓은 화면은 안의 손잡이·단추 때문에 바깥이 slider 가 아니다');
+      assert.equal(got.attr, null, width + ': 넓은 화면 바깥에는 tabindex 가 없다');
+      assert.equal(await p.locator('#segTrack .grab').count(), 2, width + ': 손잡이 둘이 있다');
+    }
+    assert.deepEqual(dev.errors, []); await dev.ctx.close();
+  }
+});
+
+// 넓은 화면 TreeWide.seg: #segTrack 안에 누를 수 있는 것(쿵 단추 · 구간 손잡이)이 있으면 바깥 slider 역할과 초점을 뺀다.
+// 쿵 단추에 초점이 있을 때 ← → · Home · End 는 재생 자리나 순간을 움직이지 않는다. 손잡이 글쇠는 손잡이 값만 움직인다.
+test('5.1 넓은 화면 구간 막대: 안에 누를 수 있는 것이 있으면 바깥 slider 역할과 초점을 빼고, 손잡이 글쇠는 손잡이만 움직인다(1366)', SKIP(120000), async (t) => {
+  const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev;
+  await dev.go('/v51/'); const key = await save(dev); await open51(dev, key);
+  await tapPlay(p); await until(p, () => TreePage.playing && document.querySelector('#segTrack .grab.end')); await p.waitForTimeout(300);
+  const outer = () => p.evaluate(() => { const e = document.getElementById('segTrack'); return { role: e.getAttribute('role'), tab: e.getAttribute('tabindex'), tabIndex: e.tabIndex, now: e.getAttribute('aria-valuenow') }; });
+  assert.deepEqual(await outer(), { role: null, tab: null, tabIndex: -1, now: null }, '안에 누를 수 있는 것이 있으면 바깥은 slider 역할도 초점도 없다');
+  const pin = p.locator('#segTrack .hitPin');
+  assert.equal(await pin.evaluate((e) => e.tagName), 'BUTTON', '쿵 단추가 안에 있다');
+  assert.match(await pin.getAttribute('aria-label'), /부터 재생$/, '쿵 단추에 읽을 이름이 있다');
+  await p.evaluate(() => TreePage.rest()); await p.waitForTimeout(200);
+  const state = () => p.evaluate(() => ({ time: TreePage.time, at: TreePage.at, start: TreePage.now.start, end: TreePage.now.end }));
+  const beforePin = await state();
+  await pin.focus();
+  for (const k of ['ArrowRight', 'ArrowLeft', 'Home', 'End']) { await p.keyboard.press(k); await p.waitForTimeout(120); }
+  assert.deepEqual(await state(), beforePin, '쿵 단추에 초점이 있을 때 ← → · Home · End 는 재생 자리도 순간도 움직이지 않는다');
+  assert.equal(await p.evaluate(() => document.activeElement.classList.contains('hitPin')), true, '쿵 단추에 초점이 남는다');
+  for (const side of ['start', 'end']) {
+    const g = await p.locator('#segTrack .grab.' + side).evaluate((e) => ({ tag: e.tagName, role: e.getAttribute('role'), tab: e.tabIndex, name: e.getAttribute('aria-label'), min: e.getAttribute('aria-valuemin'), max: e.getAttribute('aria-valuemax'), now: e.getAttribute('aria-valuenow'), text: e.getAttribute('aria-valuetext') }));
+    assert.deepEqual([g.role, g.tab, g.name, g.text], ['slider', 0, side === 'start' ? '시작' : '끝', side === 'start' ? '0:10' : '0:22'], side + ': 손잡이는 이름과 값이 있는 slider 이고 초점이 간다');
+    assert.equal(+(g.min), side === 'start' ? 0 : 15, side + ': 최솟값');
+    assert.equal(+(g.max), side === 'start' ? 14 : 60, side + ': 최댓값');
+  }
+  const gStart = p.locator('#segTrack .grab.start');
+  const at0 = await state(), len = +(await p.locator('#segTrack .grab.end').getAttribute('aria-valuemax'));
+  await gStart.focus();
+  await p.keyboard.press('ArrowRight'); await until(p, () => TreePage.now.start === 11);
+  assert.deepEqual(await state(), { ...at0, start: 11 }, '시작 손잡이 → 는 시작 값만 1초 옮기고 재생 자리와 순간은 그대로다');
+  assert.equal(await p.evaluate(() => document.activeElement.classList.contains('grab') && document.activeElement.classList.contains('start')), true, '옮긴 뒤에도 초점이 그 손잡이에 남는다');
+  assert.equal(await p.locator('#segTrack .grab.start').getAttribute('aria-valuenow'), '11', '손잡이의 지금 값이 바뀐다');
+  await p.keyboard.press('Home'); await until(p, () => TreePage.now.start === 0);
+  assert.equal((await state()).time, at0.time, 'Home 도 재생 자리를 움직이지 않는다');
+  await p.keyboard.press('End'); await until(p, () => TreePage.now.start === 14);
+  await p.keyboard.press('ArrowLeft'); await until(p, () => TreePage.now.start === 13);
+  assert.deepEqual([(await state()).time, (await state()).at], [at0.time, at0.at], '← 도 손잡이만 움직인다');
+  const gEnd = p.locator('#segTrack .grab.end');
+  await gEnd.focus();
+  await p.keyboard.press('ArrowLeft'); await until(p, () => TreePage.now.end === 21);
+  await p.keyboard.press('Home'); await until(p, () => TreePage.now.end === 15);
+  assert.equal((await state()).time, at0.time, '끝 손잡이 Home 도 재생 자리를 움직이지 않는다');
+  await p.keyboard.press('End'); await until(p, (n) => TreePage.now.end === n, len);
+  await p.keyboard.press('ArrowRight'); await p.waitForTimeout(200);
+  assert.deepEqual([(await state()).time, (await state()).at, await p.evaluate(() => TreePage.now.end)], [at0.time, at0.at, len], '끝 손잡이 → 는 끝을 넘지 않고 재생 자리도 그대로다');
+  assert.deepEqual(dev.errors, []); await dev.ctx.close();
+});
+
+// 구간을 고친 요청만 세고, 화면 값과 실제로 저장된 문서를 따로 확인한다.
+const rangePatch = (r) => r.method() === 'PATCH' && new URL(r.url()).pathname === '/api/workspace';
+async function rangeKeys(t, pair = false) {
+  const { server, browser } = await start(t);
+  const dev = await device(browser, server.origin, { width: 1366 });
+  const { p } = dev;
+  await dev.go('/v51/');
+  const key = await save(dev);
+  const other = pair ? await save(dev) : null;
+  await open51(dev, key);
+  await tapPlay(p);
+  await until(p, () => TreePage.playing && document.querySelector('#segTrack .grab.end'));
+  const end = p.locator('#segTrack .grab.end');
+  await end.focus();
+  const writes = [];
+  p.on('request', (r) => { if (rangePatch(r)) writes.push(Date.now()); });
+  const saved = () => p.waitForResponse((r) => rangePatch(r.request()), { timeout: 10000 });
+  return { server, dev, key, other, p, end, writes, saved };
+}
+
+test('5.1 손잡이 연속 입력: 열 번은 바로 10초 움직이고 마지막 값만 한 번 저장한다', SKIP(60000), async (t) => {
+  const { server, key, p, end, writes, saved } = await rangeKeys(t);
+  const before = await end.evaluate((e) => parseFloat(e.style.left));
+  for (let i = 1; i <= 10; i += 1) {
+    await p.keyboard.press('ArrowRight');
+    assert.equal(await end.getAttribute('aria-valuenow'), String(22 + i), i + '번째 입력이 바로 보인다');
+  }
+  const last = Date.now();
+  assert.equal(writes.length, 0);
+  assert.ok(await end.evaluate((e) => e === document.activeElement && parseFloat(e.style.left) > 0));
+  assert.ok(await end.evaluate((e) => parseFloat(e.style.left)) > before);
+  assert.equal(await end.getAttribute('aria-valuetext'), '0:32');
+  assert.equal((await saved()).ok(), true);
+  assert.ok(writes[0] - last >= 350, '손을 멈춘 뒤 저장한다');
+  assert.equal((await doc(server, key)).moments[0].endSeconds, 32);
+  await p.keyboard.press('Tab');
+  assert.equal(writes.length, 1);
+});
+
+test('5.1 손잡이 연속 입력: 다음 순간으로 바로 가도 앞 순간에만 저장한다', SKIP(60000), async (t) => {
+  const { server, key, p, writes, saved } = await rangeKeys(t);
+  await p.keyboard.press('ArrowRight');
+  await p.keyboard.press('ArrowRight');
+  assert.equal(writes.length, 0);
+  const reply = saved();
+  await p.evaluate((k) => TreePage.show(k), id(1));
+  assert.equal((await reply).ok(), true);
+  await until(p, () => TreePage.at === 1);
+  assert.equal(await p.evaluate(() => TreePage.now.end), 22);
+  assert.deepEqual((await doc(server, key)).moments.slice(0, 2).map((m) => m.endSeconds), [24, 22]);
+  assert.equal(writes.length, 1);
+});
+
+test('5.1 손잡이 연속 입력: 늦은 성공은 새 값을 덮지 않고 실패하면 마지막 저장 값으로 돌아온다', SKIP(60000), async (t) => {
+  const { server, key, p, end, writes } = await rangeKeys(t);
+  const first = Promise.withResolvers(), second = Promise.withResolvers();
+  const gate = Promise.withResolvers(), reject = Promise.withResolvers();
+  await p.route('**/api/workspace', async (route) => {
+    if (!rangePatch(route.request())) return route.continue();
+    if (writes.length === 1) {
+      first.resolve();
+      await gate.promise;
+      return route.continue();
+    }
+    second.resolve();
+    await reject.promise;
+    await route.fulfill({ status: 500, json: { error: 'save_failed' } });
+  });
+  try {
+    await p.keyboard.press('ArrowRight');
+    await p.keyboard.press('Tab');
+    await first.promise;
+    await end.focus();
+    await p.keyboard.press('ArrowRight');
+    await p.keyboard.press('ArrowRight');
+    assert.equal(await end.getAttribute('aria-valuenow'), '25');
+    gate.resolve();
+    await second.promise;
+    assert.equal(await p.evaluate(() => TreePage.now.end), 25, '첫 답이 온 뒤에도 새 값');
+    reject.resolve();
+    await until(p, () => TreePage.now.end === 23 && document.querySelector('#toast:popover-open')?.textContent === T('pleaseTryAgain'));
+    assert.equal(await end.getAttribute('aria-valuenow'), '23');
+    assert.equal((await doc(server, key)).moments[0].endSeconds, 23);
+    assert.equal(writes.length, 2);
+  } finally {
+    gate.resolve();
+    reject.resolve();
+  }
+});
+
+test('5.1 손잡이 연속 입력: 초점을 옮기면 타이머 없이 보내고 늦은 실패가 새 값을 덮지 않는다', SKIP(60000), async (t) => {
+  const { server, key, p, end, writes } = await rangeKeys(t);
+  const release = Promise.withResolvers();
+  const second = Promise.withResolvers();
+  await p.route('**/api/workspace', async (route) => {
+    if (!rangePatch(route.request())) return route.continue();
+    if (writes.length === 1) {
+      await release.promise;
+      return route.fulfill({ status: 500, json: { error: 'save_failed' } });
+    }
+    await second.promise;
+    return route.continue();
+  });
+  const start = Date.now();
+  await p.clock.install({ time: new Date(start) });
+  await p.clock.pauseAt(new Date(start + 1000));
+  try {
+    await p.keyboard.press('ArrowRight');
+    assert.equal(writes.length, 0);
+    const first = p.waitForRequest(rangePatch, { timeout: 10000 });
+    await p.keyboard.press('Tab');
+    await first;
+    await end.focus();
+    await p.keyboard.press('ArrowRight');
+    const next = p.waitForRequest(rangePatch, { timeout: 10000 });
+    await p.keyboard.press('Tab');
+    release.resolve();
+    await next;
+    assert.equal(await end.getAttribute('aria-valuenow'), '24');
+    assert.equal(await p.evaluate(() => TreePage.now.end), 24);
+    const reply = p.waitForResponse((r) => rangePatch(r.request()) && r.ok(), { timeout: 10000 });
+    second.resolve();
+    await reply;
+    assert.equal((await doc(server, key)).moments[0].endSeconds, 24);
+    assert.equal(writes.length, 2);
+  } finally {
+    release.resolve();
+    second.resolve();
+    await p.clock.resume();
+  }
+});
+
+test('5.1 손잡이 연속 입력: 트리를 바꾸거나 홈으로 나가면 남은 값을 원래 트리에 보낸다', SKIP(60000), async (t) => {
+  const { server, key, other, p, writes, saved } = await rangeKeys(t, true);
+  assert.notEqual(other, key);
+  await p.locator('#segTrack .grab.start').focus();
+  await p.keyboard.press('ArrowRight');
+  assert.equal(await p.evaluate(() => TreePage.now.start), 11);
+  assert.equal(writes.length, 0);
+  const reply = saved();
+  await p.evaluate((id) => LT.go('/tree?t=' + id), other);
+  assert.ok((await reply).ok());
+  await until(p, (id) => TreePage.tree?.key === id, other);
+  assert.equal((await doc(server, key)).moments[0].startSeconds, 11);
+  assert.equal((await doc(server, other)).moments[0].startSeconds, 10);
+  await tapPlay(p);
+  await until(p, () => TreePage.playing && document.querySelector('#segTrack .grab.end'));
+  await p.locator('#segTrack .grab.end').focus();
+  await p.keyboard.press('ArrowRight');
+  assert.equal(writes.length, 1);
+  const leaving = saved();
+  await p.evaluate(() => LT.go('/'));
+  assert.ok((await leaving).ok());
+  assert.equal((await doc(server, other)).moments[0].endSeconds, 23);
+  assert.equal((await doc(server, key)).moments[0].endSeconds, 22);
+  assert.equal(writes.length, 2);
+});
+
+test('5.1 손잡이 연속 입력: 문서를 떠날 때도 기다리지 않고 저장한다', SKIP(60000), async (t) => {
+  const { server, dev, key, p, writes } = await rangeKeys(t);
+  await p.keyboard.press('ArrowRight');
+  assert.equal(writes.length, 0);
+  await dev.go('/v51/');
+  await until(p, () => document.documentElement.classList.contains('up'));
+  assert.equal((await doc(server, key)).moments[0].endSeconds, 23);
+});
+
+test('#44 트리 안내 친구는 자리를 잡기 전에는 초점을 받지 않는다', SKIP(90000), async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await launchV5BrowserWithYouTubeFake(() => chromium.launch({ headless: true }));
+  t.after(async () => { await browser.close(); await server.close(); });
+  const { save51 } = await import('./helpers/v5-server-2840-tree.mjs');
+  const early = [];
+  for (const width of [1366, 390]) {
+    const dev = await device(browser, server.origin, { width });
+    const { p } = dev;
+    const key = await save51(dev, 'love', 5, '친구 ' + width);
+    await p.addInitScript(() => {
+      const observer = new MutationObserver(() => {
+        const b = document.querySelector('#treeShape .palBody');
+        if (!b || !b.getClientRects().length || getComputedStyle(b.parentElement).opacity !== '0') return;
+        observer.disconnect();
+        b.focus({ preventScroll: true });
+        window.earlyPalFocus = b.matches(':focus');
+      });
+      observer.observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['style', 'hidden'] });
+    });
+    await open51(dev, key);
+    await p.waitForFunction(() => {
+      const b = document.querySelector('#treeShape .palBody');
+      return b && getComputedStyle(b.parentElement).opacity === '1';
+    }, null, { timeout: 12000 });
+    early.push(await p.evaluate(() => window.earlyPalFocus));
+    const pal = p.locator('#treeShape .palBody');
+    await pal.focus();
+    assert.ok(await pal.evaluate((b) => b.matches(':focus')));
+    assert.deepEqual(dev.errors, []);
+    await dev.ctx.close();
+  }
+  assert.deepEqual(early, [false, false]);
+});
+
+test('#44 메모와 댓글을 저장하면 기존 상태 영역에서 한 번만 알린다', SKIP(90000), async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await launchV5BrowserWithYouTubeFake(() => chromium.launch({ headless: true }));
+  t.after(async () => { await browser.close(); await server.close(); });
+  const { save51 } = await import('./helpers/v5-server-2840-tree.mjs');
+  const results = [];
+  for (const width of [1366, 390]) {
+    const dev = await device(browser, server.origin, { width });
+    const { p } = dev;
+    const key = await save51(dev, 'love', 5, '한 줄 ' + width);
+    const shareId = 'share' + String(width).padStart(20, 'k');
+    await server.publish({ subjectId: 'subject-a', treeId: key, shareId });
+    const observe = async (p) => p.evaluate(() => {
+      const box = document.querySelector('#said[role=status]');
+      window.savedNotices = [];
+      new MutationObserver(() => {
+        if (box.textContent) window.savedNotices.push(box.textContent);
+      }).observe(box, { childList: true, subtree: true, characterData: true });
+    });
+    const failure = async (p, field, route, method) => {
+      const reject = (r) => r.request().method() === method
+        ? r.fulfill({ status: 503, json: { error: 'failed' } }) : r.fallback();
+      await p.route(route, reject);
+      try {
+        await field.press('Enter');
+        await p.locator('#toast:visible').filter({ hasText: '다시 시도' }).waitFor({ timeout: 5000 });
+        await p.waitForTimeout(150);
+        assert.deepEqual(await p.evaluate(() => window.savedNotices), []);
+      } finally {
+        await p.unroute(route, reject);
+      }
+    };
+    const notices = async (p) => {
+      await p.waitForFunction(() => window.savedNotices.length > 0, null, { timeout: 2000 }).catch((e) => {
+        if (e.name !== 'TimeoutError') throw e;
+      });
+      await p.waitForTimeout(150);
+      return p.evaluate(() => window.savedNotices);
+    };
+    await open51(dev, key);
+    await p.locator('[data-strip=memo]:visible').first().click();
+    const memo = p.locator('.ltWrite input:visible, #noteForm input:visible, #paperSlot input:visible').first();
+    await memo.fill('저장할 한 줄');
+    await observe(p);
+    await failure(p, memo, '**/api/workspace', 'PATCH');
+    await memo.fill('저장할 한 줄');
+    await memo.press('Enter');
+    await p.waitForFunction(() => TreePage.tree.moments.some((m) => m.memo?.includes('저장할 한 줄')));
+    results.push(await notices(p));
+    const reader = await device(browser, server.origin, { width, as: 'subject-b' });
+    await open51(reader, shareId);
+    const field = reader.p.locator('#sayText');
+    await field.fill('저장할 댓글');
+    await observe(reader.p);
+    await failure(reader.p, field, '**/comments', 'POST');
+    await field.fill('저장할 댓글');
+    await field.press('Enter');
+    await reader.p.waitForFunction(() => !document.getElementById('sayText').value);
+    results.push(await notices(reader.p));
+    assert.deepEqual([...dev.errors, ...reader.errors], []);
+    await reader.ctx.close();
+    await dev.ctx.close();
+  }
+  assert.deepEqual(results, Array.from({ length: 4 }, () => ['저장했어요']));
 });

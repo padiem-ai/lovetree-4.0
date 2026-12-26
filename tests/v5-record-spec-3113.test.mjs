@@ -209,7 +209,7 @@ async function bootAt(origin, pathname) {
   const jar = new Map();
   const store = () => { const box = new Map(); return { getItem: (key) => box.has(key) ? box.get(key) : null, setItem: (key, value) => box.set(key, String(value)), removeItem: (key) => box.delete(key) }; };
   const context = vm.createContext({
-    console, crypto: globalThis.crypto, btoa, atob, URL, Error, TypeError, RangeError, JSON, Promise, Date, Math, Array, Object, Set, Map, Number, String,
+    console, crypto: globalThis.crypto, btoa, atob, URL, Blob, Error, TypeError, RangeError, JSON, Promise, Date, Math, Array, Object, Set, Map, Number, String,
     localStorage: store(), sessionStorage: store(), Lang: { now: 'ko' }, location: { pathname, search: '', assign() {} },
     fetch: async (url, init = {}) => {
       const method = String(init.method || 'GET').toUpperCase();

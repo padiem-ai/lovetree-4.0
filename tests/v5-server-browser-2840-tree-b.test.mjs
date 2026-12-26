@@ -157,7 +157,7 @@ test('#3063 v51 배치 2: 좁은 트리 — 댓글 칸 120px 이상 · 반복·�
     await dev.ctx.close();
   }
   await server.publish({ subjectId: 'subject-a', treeId: key, shareId: SHARE });
-  const items = (p) => p.evaluate(() => [...document.querySelectorAll('#momentMenu button')].map((b) => b.textContent + (b.hasAttribute('aria-pressed') ? ':' + b.getAttribute('aria-pressed') + ':' + (getComputedStyle(b, '::after').content.includes('✓') ? '✓' : '') : '')));
+  const items = (p) => p.evaluate(() => [...document.querySelectorAll('#momentMenu button, #momentMenu a')].map((b) => b.textContent + (b.hasAttribute('aria-pressed') ? ':' + b.getAttribute('aria-pressed') + ':' + (getComputedStyle(b, '::after').content.includes('✓') ? '✓' : '') : '')));
   const own = await device(browser, server.origin, { width: 390 }), { p } = own;
   await layOpen(own, key);
   await p.locator('#seeMenu').click();
@@ -191,7 +191,7 @@ test('#3063 v51 배치 2: 좁은 트리 — 댓글 칸 120px 이상 · 반복·�
   await guest.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
   for (const who of [other, guest]) {
     await who.p.locator('#seeMenu').click();
-    assert.deepEqual(await items(who.p), ['반복:true:✓', '섞기:false:'], '주인이 아니면 보기 단추만');
+    assert.deepEqual(await items(who.p), ['반복:true:✓', '섞기:false:', ...(who === guest ? ['러브트리 4.1'] : [])], '주인용 항목 없이 손님만 4.1로 간다');
     await laySize(who.p, 1280, 900);
     assert.deepEqual(await who.p.evaluate(() => ['seeMenu', 'momentMenu', 'seeLoop', 'seeMix'].map((id) => document.getElementById(id).getClientRects().length > 0)), [true, false, false, false], '넓은 화면은 ⋯ 하나에 모은다');
     await who.p.locator('#seeMenu').click(); assert.deepEqual(await items(who.p), ['반복:false:', '섞기:false:', '넓게:false:', '영상만:false:', '전체 화면:false:', '이 순간 신고하기', ...(who === guest ? ['러브트리 4.1'] : [])], '넓은 화면의 ⋯ 에도 주인의 것이 없다'); await who.p.locator('#seeMenu').click();
@@ -671,4 +671,167 @@ test('#3135 마지막 순간 옮기기 확인과 되돌리기 순서 실패 안�
     assert.deepEqual(dev.errors, [], base + ': 화면 오류 0');
     await dev.ctx.close();
   }
+});
+
+// 첫 초점부터 실제 Tab으로 찾는다. 화면에 없는 단추를 직접 누르거나 초점을 심지 않는다.
+async function tabTo51(p, selector) {
+  for (let i = 0; i < 100; i += 1) {
+    if (await p.evaluate((s) => document.activeElement.matches(s), selector)) return;
+    await p.keyboard.press('Tab');
+  }
+  assert.fail('Tab으로 갈 수 없음: ' + selector);
+}
+
+const keyOptions51 = { skip: REQUIRE ? false : skip, timeout: 90000 };
+test('#44 자판: 순간 번호·더 보기·모양 목록에서 초점과 펼침 상태를 지킨다', keyOptions51, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  const issues = [];
+  for (const width of [1366, 390]) {
+    const dev = await device(browser, server.origin, { width });
+    const { p } = dev;
+    const key = await save51(dev, 'love', 5, '자판 ' + width);
+    await open51(dev, key);
+    const press = (k) => p.keyboard.press(k);
+    for (const [by, id] of [['seeAt', 'atMenu'], ['seeMenu', 'momentMenu'], ['seeShape', 'shapeMenu']]) {
+      const opener = p.locator('#' + by);
+      const box = p.locator('#' + id);
+      const check = (ok, why) => { if (!ok) issues.push(`${width} ${by}: ${why}`); };
+      const inside = () => box.evaluate((el) => el.contains(document.activeElement));
+      await tabTo51(p, '#' + by);
+      await press('Enter');
+      await box.waitFor({ state: 'visible' });
+      check(await inside(), '열자마자 목록 안');
+      check(await opener.getAttribute('aria-expanded') === 'true', '펼침');
+      check(await opener.getAttribute('aria-controls') === id, '목록 연결');
+      if (by !== 'seeMenu') check(await box.locator(':focus[aria-pressed=true]').count() === 1, '현재 위치');
+      await tabTo51(p, '#' + id + ' button');
+      await press('Home');
+      await press('ArrowDown');
+      check(await box.locator('button').nth(1).evaluate((el) => el === document.activeElement), '화살표로 둘째 단추');
+      await press('Escape');
+      await box.waitFor({ state: 'hidden' });
+      check(await opener.evaluate((el) => el === document.activeElement && el.matches(':focus-visible')), 'Esc 뒤 초점');
+      check(await opener.getAttribute('aria-expanded') === 'false', '접힘');
+      await tabTo51(p, '#' + by);
+      await press('Space');
+      await box.waitFor({ state: 'visible' });
+      await press('Tab');
+      check(await inside(), 'Tab 뒤에도 목록 안');
+      await press('Escape');
+      await box.waitFor({ state: 'hidden' });
+    }
+    assert.deepEqual(dev.errors, []);
+    await dev.ctx.close();
+  }
+  assert.deepEqual(issues, []);
+});
+
+test('#44 자판: 공유와 로그인 창은 지금 보이는 제목을 읽고 닫으면 연 단추로 돌아온다', keyOptions51, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  const unnamed = [];
+  for (const width of [1366, 390]) {
+    const guest = await page(browser, server.origin, { width });
+    await guest.go('/v51/play');
+    await guest.p.locator('#homeLogin').waitFor({ state: 'visible' });
+    const member = await device(browser, server.origin, { width });
+    await open51(member, await save51(member, 'love', 3, '함께 보는 ' + width));
+    for (const [dev, by, id] of [[guest, 'homeLogin', 'join'], [member, 'treeSend', 'share']]) {
+      const { p } = dev;
+      await tabTo51(p, '#' + by);
+      await p.keyboard.press('Enter');
+      const box = p.locator('#' + id + '[open]');
+      await box.waitFor({ state: 'visible' });
+      const title = (await box.locator('#' + id + 'Name').textContent()).trim();
+      assert.ok(title);
+      if (await p.getByRole('dialog', { name: title, exact: true }).count() !== 1) unnamed.push([width, id]);
+      assert.ok(await box.evaluate((el) => el.contains(document.activeElement)));
+      await p.keyboard.press('Tab');
+      assert.ok(await box.evaluate((el) => el.contains(document.activeElement)));
+      await p.keyboard.press('Escape');
+      await box.waitFor({ state: 'hidden' });
+      assert.equal(await p.evaluate(() => document.activeElement.id), by);
+      assert.deepEqual(dev.errors, []);
+      await dev.ctx.close();
+    }
+  }
+  assert.deepEqual(unnamed, []);
+});
+
+test('#44 자판: 전체 보기 안에서 이동해도 Esc 뒤 전체 보기 단추로 돌아온다', keyOptions51, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  const returned = [];
+  for (const width of [1366, 390]) {
+    const dev = await device(browser, server.origin, { width });
+    const { p } = dev;
+    await open51(dev, await save51(dev, 'love', 5, '전체 보기 ' + width));
+    await tabTo51(p, '#seeBig');
+    await p.keyboard.press('Enter');
+    const stage = p.locator('#treePage.bigStage');
+    await stage.waitFor({ state: 'visible' });
+    await p.keyboard.press('Tab');
+    assert.ok(await stage.evaluate((el) => el.contains(document.activeElement) && document.activeElement.id !== 'seeBig'));
+    await p.keyboard.press('Escape');
+    await stage.waitFor({ state: 'detached' });
+    returned.push(await p.locator('#seeBig').evaluate((el) => el.matches(':focus-visible')));
+    assert.deepEqual(dev.errors, []);
+    await dev.ctx.close();
+  }
+  assert.deepEqual(returned, [true, true]);
+});
+
+test('#44 자판: 옮길 트리를 기다릴 때와 불러오지 못했을 때 상태를 읽는다', keyOptions51, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  const reports = [];
+  for (const width of [1366, 390]) {
+    const dev = await device(browser, server.origin, { width });
+    const { p } = dev;
+    await open51(dev, await save51(dev, 'love', 3, '옮기기 ' + width));
+    await tabTo51(p, '#seeMenu');
+    await p.keyboard.press('Enter');
+    await p.keyboard.press('Home');
+    const menu = p.locator('#momentMenu');
+    const move = menu.getByRole('button', { name: '다른 트리로 옮기기' });
+    await move.waitFor({ state: 'visible' });
+    const count = await menu.locator('button').count();
+    for (let i = 0; i < count && !await move.evaluate((b) => b.matches(':focus')); i += 1) {
+      await p.keyboard.press('ArrowDown');
+    }
+    assert.ok(await move.evaluate((b) => b.matches(':focus')));
+    let release;
+    const held = new Promise((resolve) => { release = resolve; });
+    await p.route('**/api/workspace*', async (route) => {
+      if (route.request().method() !== 'GET') return route.fallback();
+      await held;
+      await route.fulfill({ status: 503, json: { error: 'failed' } });
+    });
+    const note = menu.locator('.menuNote');
+    const check = async () => {
+      const text = await note.textContent();
+      assert.ok(text);
+      const read = p.locator('#said[role=status]').filter({ hasText: text });
+      reports.push(await read.waitFor({ state: 'attached', timeout: 2000 }).then(() => true, () => false));
+    };
+    try {
+      await p.keyboard.press('Enter');
+      await menu.locator('.back').waitFor({ state: 'visible' });
+      await check();
+    } finally {
+      release();
+    }
+    await menu.locator('.retry').waitFor({ state: 'visible' });
+    await check();
+    await p.keyboard.press('Escape');
+    assert.equal(await p.evaluate(() => document.activeElement.id), 'seeMenu');
+    assert.deepEqual(dev.errors, []);
+    await dev.ctx.close();
+  }
+  assert.deepEqual(reports, [true, true, true, true]);
 });

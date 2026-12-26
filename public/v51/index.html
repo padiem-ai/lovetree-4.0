@@ -141,20 +141,20 @@
     <div id="sceneSky" hidden></div><header id="treeTop"><button id="treeBack" aria-label="뒤로" data-tl="goBack">‹</button><h1 id="treeName"></h1><button id="nameGo" aria-label="이름 바꾸기" title="이름 바꾸기" data-tl="rename" data-tt="rename" hidden></button><input id="nameEdit" maxlength="64" aria-label="트리 이름" data-tl="treeName" autocomplete="off" hidden>
       <span id="treeDays"></span><span id="treeWho"></span><span id="treeOutcome"></span><span class="grow"></span>
       <button class="line small" id="treeAgain" hidden data-t="replayThisPlay">이 놀이 다시 하기</button><span id="treeAgainNote" hidden data-t="playAgainNote">새 기록으로 따로 남아요</span><button class="line small" id="treeDare" hidden data-t="sendDare">도전 보내기</button>
-      <button class="line small" id="treeOpen" hidden></button><button class="line small" id="treeSend" data-t="share">공유</button><button class="yes small" id="treePlant" hidden data-t="plantInMySpace">내 공간에 심기</button><a class="to41" data-to41 href="/v41/" aria-label="러브트리 4.1 화면으로 가기" data-tl="to41goLabel" data-t="to41go">러브트리 4.1</a></header>
+      <button class="line small" id="treeOpen" hidden></button><button class="line small" id="treeSend" data-t="share">공유</button><button class="yes small" id="treePlant" hidden data-t="plantInMySpace">내 공간에 심기</button></header>
     <section id="see">
       <div id="seeStage"><button id="seeStill" aria-label="재생" data-tl="play2"><img alt=""></button><div id="seeSlot"></div>
         <div id="seeView" role="group" aria-label="영상 보기 (Video view)" data-tl="vViewGroup"><button id="seeViewNormal" aria-label="보통 보기 (Normal)" data-tl="vNormalLabel" aria-pressed="true" title="보통 보기 (Normal)" data-tt="vNormalLabel" data-t="viewNormal">보통</button><button id="seeViewWide" aria-label="넓게 보기 (Wide)" data-tl="vWideLabel" aria-pressed="false" title="넓게 보기 (Wide)" data-tt="vWideLabel" data-t="viewWide">넓게</button><button id="seeViewSolo" aria-label="영상만 보기 (Video only)" data-tl="vSoloLabel" aria-pressed="false" title="영상만 보기 (Video only)" data-tt="vSoloLabel" data-t="viewSolo">영상만</button><button id="seeFs" aria-label="전체 화면 (Fullscreen)" data-tl="vFullLabel" aria-pressed="false" title="전체 화면 (Fullscreen)" data-tt="vFullLabel">⛶</button></div></div>
-      <div id="seg"><div id="segTrack"></div><span id="segText"></span><button type="button" id="segGo" hidden data-t="segGo">이어서 보기</button></div>
+      <div id="seg"><div id="segTrack" role="slider" aria-label="순간 위치" data-tl="momentPosition" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0" aria-valuetext=""></div><span id="segText"></span><button type="button" id="segGo" hidden data-t="segGo">이어서 보기</button></div>
       <div id="seeFoot"><span id="seeTurn"><button id="seePlay" type="button" aria-label="재생" title="재생" data-tl="play2">▶</button><button id="seePrev" aria-label="이전 순간" data-tl="previousMoment2">‹</button><button id="seeAt" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="atMenu" title="번호로 가기" data-tt="goToNumber"></button><button id="seeNext" aria-label="다음 순간" data-tl="nextMoment">›</button></span>
         <div id="seeWords"><h2 id="seeLine"></h2><p id="seeSub"></p></div>
-        <span id="seeActs"><a class="line" id="seeOut" target="_blank" rel="noopener noreferrer" hidden data-t="watchOnYoutube">유튜브에서 보기</a><button class="line" id="seeLike"></button><button class="line" id="seeTalk"></button><button class="round" id="seeLoop" aria-pressed="true" data-tl="repeat" data-tt="repeat"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 2l4 4-4 4M3 11v-1a4 4 0 0 1 4-4h14M7 22l-4-4 4-4M21 13v1a4 4 0 0 1-4 4H3"/></svg></button><button class="round" id="seeMix" aria-pressed="false" data-tl="shuffle" data-tt="shuffle"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg></button><button class="line" id="seeSound" hidden data-t="soundOn">소리 켜기</button><button class="round" id="seeMenu" aria-label="더 보기" title="더 보기" data-tl="showMore" data-tt="showMore" hidden>⋯</button></span></div>
+        <span id="seeActs"><a class="line" id="seeOut" target="_blank" rel="noopener noreferrer" hidden data-t="watchOnYoutube">유튜브에서 보기</a><button class="line" id="seeLike"></button><button class="line" id="seeTalk"></button><button class="round" id="seeLoop" aria-pressed="true" data-tl="repeat" data-tt="repeat"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 2l4 4-4 4M3 11v-1a4 4 0 0 1 4-4h14M7 22l-4-4 4-4M21 13v1a4 4 0 0 1-4 4H3"/></svg></button><button class="round" id="seeMix" aria-pressed="false" data-tl="shuffle" data-tt="shuffle"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg></button><button class="line" id="seeSound" hidden data-t="soundOn">소리 켜기</button><button class="round" id="seeMenu" aria-expanded="false" aria-controls="momentMenu" aria-label="더 보기" title="더 보기" data-tl="showMore" data-tt="showMore" hidden>⋯</button></span></div>
       <div id="strip"><div id="band" role="log" aria-label="흐르는 댓글" data-tl="liveComments"></div><div id="paperSlot" hidden></div></div>
       <form id="say"><span class="swap"><button type="button" data-strip="memo" data-t="note">메모</button><button type="button" data-strip="flow" data-t="liveComments">흐르는 댓글</button></span><span class="sayRow"><input id="sayText" maxlength="1000" placeholder="댓글" aria-label="댓글" data-tp="comment" data-tl="comment" autocomplete="off"><button class="yes small" data-t="post2">달기</button></span></form>
       <div id="atMenu" role="dialog" aria-label="순간 번호 고르기" data-tl="pickMomentNumber" hidden></div>
     </section>
     <aside id="seeTree">
-      <header id="seeTop"><button type="button" class="plain" id="seeCount"></button><span id="seeSays"></span><button class="line" id="seeOrder" aria-pressed="false" hidden data-t="order">순서</button><button class="line" id="seeShape" data-t="shapeSwitch">보기 바꾸기</button><button class="line" id="seeBig" data-t="bigger">크게 보기</button></header>
+      <header id="seeTop"><button type="button" class="plain" id="seeCount"></button><span id="seeSays"></span><button class="line" id="seeOrder" aria-pressed="false" hidden data-t="order">순서</button><button class="line" id="seeShape" aria-expanded="false" aria-controls="shapeMenu" data-t="shapeSwitch">보기 바꾸기</button><button class="line" id="seeBig" data-t="bigger">크게 보기</button></header>
       <!-- 트리 모양 자리(작은 판): shape.js 의 drawShape 가 채운다 -->
       <div id="treeShape"></div>
       <div id="sidePanel" hidden></div>
@@ -166,14 +166,14 @@
   </main>
   <!-- #3063 M2: 트리 목록(browse.js): 주소 /trees — 정렬·검색·접근성 -->
   <main id="treesPage" hidden>
-    <header id="trTop"><h1 data-t="trees">트리</h1><span id="trSort"></span><a class="to41" data-to41 href="/v41/" aria-label="러브트리 4.1 화면으로 가기" data-tl="to41goLabel" data-t="to41go">러브트리 4.1</a></header>
+    <header id="trTop"><h1 data-t="trees">트리</h1><span id="trSort"></span></header>
     <div id="trTools"><form id="trFind" class="mmFind" role="search"><input id="trSearch" type="search" data-tp="search" data-tl="search" autocomplete="off" spellcheck="false"></form><p id="trCount" class="trCount" role="status"></p></div>
     <p id="trNone" class="brNone" role="status" hidden></p>
     <div id="trBody" class="cardGrid"></div>
   </main>
   <!-- 러비 목록(people.js): 주소 /lovees -->
   <main id="loveesPage" hidden>
-    <header id="lvTop"><h1 data-t="lovees">러비</h1><form class="loveeFind" id="lvFind" role="search"><i><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.500"/><path d="m16 16 4.500 4.500"/></svg></i><input type="search" id="lvWords" autocomplete="off" data-tp="findLovee" data-tl="findLovee"></form><span id="lvSort"></span><a class="to41" data-to41 href="/v41/" aria-label="러브트리 4.1 화면으로 가기" data-tl="to41goLabel" data-t="to41go">러브트리 4.1</a></header>
+    <header id="lvTop"><h1 data-t="lovees">러비</h1><form class="loveeFind" id="lvFind" role="search"><i><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.500"/><path d="m16 16 4.500 4.500"/></svg></i><input type="search" id="lvWords" autocomplete="off" data-tp="findLovee" data-tl="findLovee"></form><span id="lvSort"></span></header>
     <section id="lvFollowing" hidden><h2 data-t="loveesIFollow">팔로우한 러비</h2><div class="rail"></div></section>
     <div id="lvBody"></div>
   </main>
@@ -195,9 +195,9 @@
     <section class="lane" id="pnTrees" hidden><header><h2 data-t="treesWithThem">이 사람이 담긴 트리</h2></header><div class="rail"></div></section>
     <section class="lane" id="pnLovees" hidden><header><h2 data-t="loveesCollecting">이 사람을 모으는 러비</h2></header><div class="rail"></div></section>
   </main>
-  <div id="shapeMenu" hidden></div>
+  <div id="shapeMenu" role="group" aria-labelledby="seeShape" hidden></div>
   <div id="mapAll" role="dialog" aria-label="전체 지도" data-tl="wholeMap" hidden></div>
-  <div id="momentMenu" hidden></div>
+  <div id="momentMenu" role="group" aria-labelledby="seeMenu" hidden></div>
 </div>
 
 <!-- 담기: 아래 이름들은 compose/ 의 코드가 찾는다 -->
@@ -236,7 +236,7 @@
 
 <dialog id="cheer"><button class="x" data-shut aria-label="닫기" data-tl="close"></button><button type="button" id="cheerFx" hidden></button><nav id="cheerSteps" aria-label="감정의 길" data-tl="cheerStepsLabel"></nav><canvas id="cheerSky" tabindex="-1"></canvas><strong id="cheerLine"></strong><p id="cheerTip" data-t="cheerTip" hidden>동그라미를 누르면 그 순간이 나와요</p><button class="yes big" id="cheerSend" data-t="send">보내기</button></dialog>
 
-<dialog id="share"><button class="x" data-shut aria-label="닫기" data-tl="close"></button><strong id="shareName"></strong>
+<dialog id="share" aria-labelledby="shareName"><button class="x" data-shut aria-label="닫기" data-tl="close"></button><strong id="shareName"></strong>
   <div id="shareView"><img id="sharePic" alt=""></div>
   <div id="shareLine" hidden><textarea id="shareText" rows="2" maxlength="120" aria-label="함께 보낼 글" data-tl="shareWith"></textarea><button type="button" id="shareTurn" data-t="shareTurn">다른 말</button></div>
   <div id="shareMemo" hidden><p id="shareMemoOpen" hidden data-t="memoAlreadyPublic">이 트리의 메모는 공개되어 있어요. 받는 사람도 볼 수 있어요</p><button type="button" id="shareMemoOff" hidden data-t="turnOffMemoPublic">메모 공개 끄기</button><span class="seg" id="shareBare" role="group"><button type="button" value="bare" data-t="videoOnly">영상만</button><button type="button" value="memo" data-t="withMemo">메모도 함께</button></span><p id="shareMemoSay" role="status" hidden></p></div>
@@ -248,7 +248,7 @@
 
 <dialog id="shareDead"><button class="x" data-shut aria-label="닫기" data-tl="close"></button><b data-t="shareRevoked">이 공유는 취소됐어요</b><p data-t="shareRevokedNote">주인이 공유를 취소했거나 나만 보기로 바꿨어요.</p><button type="button" class="line wide" id="shareDeadRetry" data-t="loadFailedRetry" hidden>다시 시도</button><button type="button" class="yes wide" id="shareDeadGo" data-t="home">홈으로</button></dialog>
 
-<dialog id="join" data-step="who"><button class="x" data-shut aria-label="닫기" data-tl="close"></button>
+<dialog id="join" data-step="who" aria-labelledby="joinName"><button class="x" data-shut aria-label="닫기" data-tl="close"></button>
   <div id="sprout"><div class="stack"></div><svg viewBox="0 0 240 84" fill="none" aria-hidden="true"><path pathLength="1" d="M120 0V30"/><path pathLength="1" d="M120 26C118 46 84 48 60 74"/><path pathLength="1" d="M120 28C120 50 104 60 98 82"/><path pathLength="1" d="M120 28C120 50 136 60 142 82"/><path pathLength="1" d="M120 26C122 46 156 48 180 74"/></svg></div>
   <img id="joinLemon" src="/v5/lemon/wave.png" alt="">
   <strong id="joinName"></strong>

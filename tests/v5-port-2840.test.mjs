@@ -185,7 +185,8 @@ test('#3063 M2 갈라진 목록·릴: /v51/moments·/v51/reel·/v51/trees 는 �
 });
 
 // #3063: /v51/ 은 /v5/ 를 복사해 갈라진 판이다 — 갈라진 뒤 /v5/ 에만 들어간 고침이 /v51/ 에 빠지지 않게,
-// 사본 목록과 '마지막으로 맞춘 /v5/ 내용의 해시'를 작은 표(public/v51/v5-sync.json, 파일마다 한 줄)로 두고 여기서 지킨다.
+// 사본마다 '마지막으로 맞춘 /v5/ 내용의 해시'를 작은 표(public/v51/v5-sync.json, 파일마다 한 줄)로 두고 여기서 지킨다.
+// 사본인지는 폴더로 안다: public/v5/ 에 같은 이름의 파일이 있으면 사본이고(표에 해시 한 줄), 없으면 5.1 전용이다(표에 적지 않는다).
 // /v5/ 쪽 파일이 바뀌었는데 표가 그대로면 실패하고, 고치는 법을 알려 준다. 줄 끝(CRLF) 차이는 무시한다.
 test('#3063 v51 사본이 마지막으로 맞춘 v5 해시와 같은지 — v5 가 바뀌면 사본도 맞추거나 이유를 적고 표를 고친다', async () => {
   const table = JSON.parse(await readFile(new URL('v51/v5-sync.json', root), 'utf8'));
@@ -203,17 +204,15 @@ test('#3063 v51 사본이 마지막으로 맞춘 v5 해시와 같은지 — v5 �
   const all = (await readdir(new URL('v51/', root), { recursive: true })).map((p) => String(p).replace(/\\/g, '/'));
   const isFile = await Promise.all(all.map((p) => stat(new URL('v51/' + p, root)).then((s) => s.isFile(), () => false)));
   const v51Files = all.filter((p, i) => isFile[i] && p !== 'v5-sync.json').sort();
-  assert.deepEqual(listed.filter((p) => !v51Files.includes(p)), [], '표에만 있고 public/v51/ 에 없는 파일 — public/v51/v5-sync.json 에서 지우거나 파일을 되살리세요');
-  assert.deepEqual(v51Files.filter((p) => !listed.includes(p)), [], '표에 빠진 public/v51/ 파일 — public/v51/v5-sync.json 에 한 줄 더하세요(v5 사본이면 v5 해시, 5.1 전용이면 v51-only)');
+  assert.deepEqual(listed.filter((p) => !v51Files.includes(p)), [], '표에만 있고 public/v51/ 에 없는 파일 — public/v51/v5-sync.json 에서 그 줄을 삭제하거나 파일을 되살리세요');
+  const inV5 = (rel) => existsSync(new URL('v5/' + rel, root));
   const errors = [];
+  // 새 5.1 전용 파일은 여기에 걸리지 않는다. 같은 이름의 파일이 양쪽에 있는데 표에 없을 때만 알린다(어느 쪽이 나중에 생겼든).
+  for (const rel of v51Files) if (!listed.includes(rel) && inV5(rel))
+    errors.push('public/v51/' + rel + ' 과 같은 이름의 public/v5/' + rel + ' 가 있는데 표에 없습니다 — 사본으로 맞추고 public/v51/v5-sync.json 의 이름순 자리에 "' + rel + '": "' + await sha('v5/' + rel) + '" 를 더하세요');
   for (const rel of listed) {
     const want = table[rel];
-    const inV5 = existsSync(new URL('v5/' + rel, root));
-    if (want === 'v51-only') {
-      if (inV5) errors.push('public/v51/' + rel + ' 은 v51-only 로 적혀 있는데 public/v5/' + rel + ' 가 생겼습니다 — 사본으로 맞추고 public/v51/v5-sync.json 의 "' + rel + '" 를 해시로 바꾸거나, 5.1 전용으로 둘 이유를 적으세요');
-      continue;
-    }
-    if (!inV5) { errors.push('public/v5/' + rel + ' 이 없어졌습니다 — public/v51/v5-sync.json 의 "' + rel + '" 를 v51-only 로 바꾸거나 사본을 정리하세요'); continue; }
+    if (!inV5(rel)) { errors.push('public/v5/' + rel + ' 이 없습니다 — 5.1 전용 파일은 표에 적지 않습니다. public/v51/v5-sync.json 에서 "' + rel + '" 줄을 삭제하세요'); continue; }
     const got = await sha('v5/' + rel);
     if (got !== want) errors.push('public/v51/' + rel + ' 이 마지막으로 맞춘 뒤 public/v5/' + rel + ' 가 바뀌었습니다 — public/v51/' + rel + ' 에도 맞추거나 필요 없으면 이유를 적고 public/v51/v5-sync.json 의 "' + rel + '" 해시를 ' + got + ' 로 고치세요');
   }

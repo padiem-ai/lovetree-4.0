@@ -5,6 +5,8 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { startV5Server, SITE, REQUIRE, VIDEO, device, page, launchV5BrowserWithYouTubeFake, auditHitOwners } from './helpers/v5-server-2840.mjs';
 
+import { TT, ttUrl, installTikTokFake } from './helpers/tiktok-fake-791.mjs';
+
 let chromium, skip = false;
 try {
   ({ chromium } = await import('playwright'));
@@ -413,6 +415,134 @@ const typed = async (p, url) => { await p.locator('#address').fill(url); await u
 const film = (id) => 'https://www.youtube.com/watch?v=' + id;
 const box = (p, sel) => p.locator(sel).evaluate((e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; });
 
+async function draft51(t) {
+  const { server, browser } = await start(t);
+  const ctx = await browser.newContext({
+    viewport: { width: 390, height: 844 }, locale: 'ko-KR', reducedMotion: 'no-preference', isMobile: true, hasTouch: true,
+  });
+  await ctx.addInitScript(() => {
+    localStorage.setItem('lt72.lang', 'ko');
+    localStorage.setItem('lt72.taste51', JSON.stringify({ tester_a: { asked: true } }));
+  });
+  const p = await ctx.newPage();
+  await p.goto(server.origin + '/auth/login?as=subject-a&next=%2Fv51%2F');
+  await ready(p);
+  await openComposer(p);
+  await p.locator('#person').fill('오늘 담은 순간');
+  await typed(p, film(VIDEO));
+  await p.locator('#tap').tap();
+  await p.locator('#capFeel button').nth(1).tap();
+  const memo = p.locator('#memo');
+  await memo.fill('저장할 글');
+  return { p, server, memo, save: p.locator('#save') };
+}
+
+test('#3213 담기 응답을 기다릴 때만 글과 고른 느낌을 잠그고, 실패하면 그대로 이어 쓴다', opts, async (t) => {
+  const { p, server, memo, save } = await draft51(t);
+  let release, writes = 0;
+  const hold = new Promise((done) => { release = done; });
+  await p.route('**/api/workspace', async (route) => {
+    if (route.request().method() !== 'PATCH' || ++writes !== 1) return route.continue();
+    await hold;
+    await route.fulfill({ status: 503, json: { error: { code: 'not_ready' } } });
+  });
+  const sent = p.waitForRequest((r) => r.method() === 'PATCH' && r.url().endsWith('/api/workspace'));
+  await save.tap();
+  await sent;
+  try {
+    assert.equal(await memo.isEditable(), false, '보낸 뒤에 쓴 글이 저장된 것처럼 사라지지 않게 한다');
+    assert.equal(await memo.inputValue(), '저장할 글');
+    assert.equal(await p.locator('#person').isEditable(), false);
+    await p.locator('#close').tap();
+    assert.ok(await memo.isVisible());
+    await p.goBack();
+    assert.ok(await memo.isVisible());
+  } finally {
+    release();
+  }
+  await p.locator('#save:enabled').waitFor();
+  assert.ok(await memo.isEditable());
+  assert.equal(await memo.inputValue(), '저장할 글');
+  assert.equal(await p.locator('#capFeel [aria-pressed=true]').count(), 1);
+  await memo.fill('저장할 글에 이어서');
+  await save.tap();
+  await p.locator('#detail').waitFor({ state: 'hidden' });
+  assert.equal(writes, 2);
+  assert.equal((await server.workspace('subject-a')).doc.trees[0].moments.length, 1);
+  await p.locator('#done').tap();
+  await p.locator('#seeAt').waitFor();
+  await p.reload();
+  await p.locator('#say [data-strip=memo]').tap();
+  await p.locator('#paperSlot').getByText('저장할 글에 이어서', { exact: true }).first().waitFor();
+});
+test('#3213 담기 응답이 오지 않아도 글을 남기고, 이미 담긴 순간은 다시 눌러도 하나다', opts, async (t) => {
+  const { p, server, memo, save } = await draft51(t);
+  let pending, committed;
+  const stored = new Promise((done) => { committed = done; });
+  await p.route('**/api/workspace', async (route) => {
+    if (pending || route.request().method() !== 'PATCH') return route.continue();
+    pending = route;
+    const response = await route.fetch();
+    committed(response.status());
+  });
+  await save.tap();
+  assert.equal(await stored, 200);
+  try {
+    await p.locator('#save:enabled').waitFor({ timeout: 22000 });
+    assert.ok(await memo.isEditable());
+    assert.equal(await memo.inputValue(), '저장할 글');
+  } finally {
+    await pending.abort().catch(() => {});
+  }
+  const first = (await server.workspace('subject-a')).doc.trees[0].moments[0].id;
+  await save.tap();
+  await p.locator('#detail').waitFor({ state: 'hidden' });
+  const { trees } = (await server.workspace('subject-a')).doc;
+  assert.equal(trees.length, 1);
+  assert.deepEqual(trees[0].moments.map((m) => m.id), [first]);
+  await p.locator('#done').tap();
+  await p.locator('#seeAt').waitFor();
+  await p.reload();
+  await p.locator('#say [data-strip=memo]').tap();
+  await p.locator('#paperSlot').getByText('저장할 글', { exact: true }).first().waitFor();
+});
+
+for (const [step, path, method] of [['메모 보내기', '/api/v5/tree-extras', 'PUT'], ['목록 다시 읽기', '/api/workspace', 'GET']]) {
+  test(`#3213 담기 후속 응답이 없는 경우: ${step}가 멈춰도 글이 남고 순간은 하나다`, opts, async (t) => {
+    const { p, server, memo, save } = await draft51(t);
+    let pending, wrote = false;
+    p.on('response', (r) => {
+      if (r.request().method() === 'PATCH' && r.url().endsWith('/api/workspace') && r.ok()) wrote = true;
+    });
+    await p.route('**' + path + '**', (route) => {
+      if (!wrote || pending || route.request().method() !== method) return route.continue();
+      pending = route;
+    });
+    await save.tap();
+    try {
+      if (method === 'GET') {
+        await p.locator('#save:enabled').waitFor({ timeout: 22000 });
+        assert.equal(await memo.inputValue(), '저장할 글');
+        await save.tap();
+      }
+      await p.locator('#detail').waitFor({ state: 'hidden', timeout: 22000 });
+      assert.ok(pending, '실제로 응답을 보류했다');
+    } finally {
+      if (pending) await pending.abort().catch(() => {});
+    }
+    await p.locator('#done').tap();
+    await p.locator('#seeAt').waitFor();
+    await p.reload();
+    await p.locator('#say [data-strip=memo]').tap();
+    await p.locator('#paperSlot').getByText('저장할 글', { exact: true }).first().waitFor();
+    const { trees } = (await server.workspace('subject-a')).doc;
+    assert.equal(trees.length, 1);
+    assert.equal(trees[0].moments.length, 1);
+    const extra = await server.extrasRepo.get({ productId: 'lovetree', subjectId: 'subject-a', treeId: trees[0].id });
+    assert.equal(extra.moments[trees[0].moments[0].id].memo, '저장할 글');
+  });
+}
+
 test('#3213 담기 창: 빈 화면 가운데의 링크 칸 → 나란한 두 단추 → 느낌과 한 줄, 새 트리와 있던 트리에 담고 새로 고쳐도 남는다', opts, async (t) => {
   const { server, browser } = await start(t);
   for (const width of [390, 1366]) {
@@ -453,6 +583,30 @@ test('#3213 담기 창: 쇼츠는 세로 틀이고, 끌어다 놓은 영상이 �
   assert.deepEqual(dev.errors, []);
 });
 
+test('#3213 64-1 담은 순간 고치기는 한마디나 순간 번호만 읽는다', opts, async (t) => {
+  const { server, browser } = await start(t);
+  const g = await page(browser, server.origin, { width: 1366, lang: 'ko' });
+  const { p } = g;
+  await g.go('/v51/');
+  await until(p, () => document.documentElement.classList.contains('up'));
+  await p.evaluate((id) => {
+    const moments = ['', '파도 소리', '   '].map((note, i) => ({
+      id, momentKey: 'draft-card' + i, start: i * 10, hit: i * 10, end: i * 10 + 7,
+      note, memo: i === 2 ? '' : '나만 읽는 첫 줄\n두 번째 줄', videoTitle: '영상 제목',
+    }));
+    Store.setDraft({ name: '바다', skin: 'mind', moments });
+    Composer.open();
+  }, VIDEO);
+  const cards = p.locator('#stacked button');
+  await cards.first().waitFor({ state: 'visible' });
+  assert.deepEqual(await cards.evaluateAll((l) => l.map((b) => b.ariaLabel)), [
+    '순간 1 고치기', '파도 소리 고치기', '순간 3 고치기',
+  ]);
+  await cards.first().click();
+  assert.equal(await p.locator('#memo').inputValue(), '나만 읽는 첫 줄\n두 번째 줄');
+  assert.deepEqual(g.errors, []);
+});
+
 test('#3213 손님이 담다가 로그인하고 돌아와도 담은 구간 · 느낌 · 한 줄이 그대로이고 두 번 담기지 않는다', opts, async (t) => {
   const { server, browser } = await start(t), g = await page(browser, server.origin, { width: 390, lang: 'ko' }), { p } = g;
   await g.go('/v51/'); await p.waitForFunction(() => document.documentElement.classList.contains('up')); await p.evaluate(() => Composer.open()); await typed(p, film('guestFilm01'));
@@ -485,4 +639,274 @@ test('#3213 심기: 느낌 다섯 색과 두 단추. 처음은 나만 보기이�
   await plant('나만 심기'); await until(p, () => location.pathname === '/v51/tree' && !!TreePage.tree); assert.deepEqual(await seen('나만 심기'), [1, 'private'], '이미 심은 것은 그 트리로 간다');
   await dev.go('/v51/'); await ready(p); await plant('모두 심기'); await acts.nth(1).waitFor(); await p.waitForTimeout(2300); await acts.nth(1).click(); await until(p, () => /둘러보기에 보여요/.test(document.getElementById('toast').textContent)); assert.deepEqual(await seen('모두 심기'), [1, 'public']);
   assert.deepEqual(dev.errors, []);
+});
+
+// 62-5. 다른 창에서 보내는 형식을 그대로 전달한다. 화면 안에서 시작한 끌기는 dragstart부터 구별한다.
+async function dropPage(t, path = '/v51/space') {
+  const { browser, server } = await start(t);
+  const ctx = await browser.newContext({ viewport: { width: 1366, height: 900 }, locale: 'ko-KR', reducedMotion: 'no-preference' });
+  await ctx.addInitScript(() => {
+    localStorage.setItem('lt72.lang', 'ko');
+    localStorage.setItem('lt72.brandHintSeen', '1');
+    localStorage.setItem('lt72.how.tpl.laugh', '1');
+    localStorage.setItem('lt72.taste51', JSON.stringify({ tester_a: { asked: true } }));
+  });
+  const p = await ctx.newPage(), writes = [], errors = [];
+  p.on('pageerror', e => errors.push(e.message));
+  p.on('request', r => {
+    if (['PATCH', 'PUT'].includes(r.method()) && /\/api\/(workspace|v5\/tree-extras)$/.test(new URL(r.url()).pathname)) writes.push(r.method());
+  });
+  t.after(() => assert.deepEqual(errors, []));
+  await p.goto(server.origin + '/auth/login?as=subject-a&next=' + encodeURIComponent(path));
+  await ready(p);
+  const drag = (type, data, at = 'body') => p.locator(at).evaluate((el, { type, data }) => {
+    const d = new DataTransfer();
+    for (const [key, value] of Object.entries(data)) {
+      if (key === 'file') d.items.add(new File(['본문'], value));
+      else d.setData(key, value);
+    }
+    const e = new DragEvent(type, { dataTransfer: d, bubbles: true, cancelable: true, composed: true });
+    el.dispatchEvent(e);
+    return [document.documentElement.classList.contains('ltDrop'), e.defaultPrevented];
+  }, { type, data });
+  return { p, server, drag, writes, address: p.locator('#address') };
+}
+
+const dropLink = { 'text/uri-list': ITEM_A.url };
+
+test('#3213 62-5 유튜브: 주소 목록의 설명을 건너뛰고 첫 영상만 열며, 밖으로 나가면 안내를 거둔다', opts, async t => {
+  const { p, drag, address, writes } = await dropPage(t);
+  const data = { 'text/uri-list': '# 영상 주소\r\n' + ITEM_A.url + '\r\n' + ITEM_B.url };
+  assert.deepEqual(await drag('dragover', data), [true, true]);
+  assert.equal((await drag('dragleave', data))[0], false);
+  await drag('dragover', data);
+  assert.deepEqual(await drag('drop', data), [false, true]);
+  assert.equal(await address.inputValue(), ITEM_A.url);
+  await p.locator('#tap:enabled').waitFor();
+  assert.deepEqual(writes, []);
+});
+
+test('#3213 62-5 틱톡: 그림 파일의 주소 대신 그림에 걸린 링크를 열고 받은 그림을 화면에 넣지 않는다', opts, async t => {
+  const { p, drag, address, writes } = await dropPage(t);
+  const url = ttUrl(TT(1)), image = 'https://example.invalid/cover.jpg';
+  await installTikTokFake(p.context(), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'));
+  await p.route('**/api/tiktok/oembed?**', r => r.fulfill({ json: {
+    videoId: TT(1), title: '한 무대', authorName: 'artist', canonicalUrl: url,
+    thumbnailUrl: 'https://p16-sign.tiktokcdn-us.com/' + TT(1) + '.jpg',
+  } }));
+  const data = { 'text/uri-list': image, 'text/html': `<a href="${url}"><img id="foreign-cover" src="${image}"></a>` };
+  await drag('dragover', data);
+  await drag('drop', data);
+  assert.equal(await address.inputValue(), url);
+  await p.locator('#inputs[data-film=tiktok] #whole:enabled').waitFor();
+  assert.equal(await p.locator('#foreign-cover').count(), 0);
+  assert.deepEqual(writes, []);
+});
+
+test('#3213 62-5 담을 수 없는 링크는 붙여넣기와 같은 안내를 내고 저장하지 않는다', opts, async t => {
+  const { p, drag, address, writes } = await dropPage(t);
+  const url = 'https://example.invalid/watch';
+  await openComposer(p);
+  await address.fill(url);
+  await address.evaluate(el => el.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertFromPaste' })));
+  const why = p.locator('#videoWhy');
+  await why.waitFor();
+  const text = await why.innerText();
+  assert.match(text, /유튜브나 틱톡 영상 주소/);
+  await p.locator('#close').click();
+  await p.locator('#composer').waitFor({ state: 'hidden' });
+  await drag('drop', { 'text/uri-list': url });
+  assert.ok(await why.isVisible());
+  assert.equal(await why.innerText(), text);
+  assert.equal(await address.inputValue(), url);
+  assert.ok(await p.locator('#whole').isDisabled());
+  assert.deepEqual(writes, []);
+});
+
+test('#3213 62-5 파일·다른 글은 화면을 떠나지 않고 글 칸은 원래대로 글을 받는다', opts, async t => {
+  const { p, drag, writes } = await dropPage(t);
+  const before = p.url();
+  for (const data of [{ file: 'play.txt' }, { 'text/plain': '다른 글' }, { file: 'link.txt', ...dropLink }, { 'text/html': '<p>' + ITEM_A.url + '</p>' }]) {
+    assert.deepEqual(await drag('drop', data), [false, true]);
+    assert.equal(p.url(), before);
+    assert.ok(await p.locator('#composer').isHidden());
+  }
+  await openComposer(p);
+  const plain = { 'text/plain': '적는 글', 'text/html': '<b>적는 글</b>' };
+  assert.deepEqual(await drag('dragover', plain, '#person'), [false, false]);
+  assert.deepEqual(await drag('drop', plain, '#person'), [false, false]);
+  assert.deepEqual(await drag('drop', { file: 'a.txt' }, '#person'), [false, true]);
+  assert.deepEqual(writes, []);
+});
+
+test('#3213 62-5 안쪽 끌기에는 안내를 띄우지 않고, 끝낸 뒤에는 새 링크를 받는다', opts, async t => {
+  const { p, drag, address } = await dropPage(t);
+  await drag('dragstart', dropLink, '#menu [data-do=add]');
+  assert.deepEqual(await drag('dragover', dropLink), [false, false]);
+  await drag('drop', dropLink);
+  assert.ok(await p.locator('#composer').isHidden());
+  await drag('dragend', dropLink, '#menu [data-do=add]');
+  await drag('drop', dropLink);
+  assert.equal(await address.inputValue(), ITEM_A.url);
+});
+
+test('#3213 62-5 담기 중에 놓아도 쓰던 주소·이름·메모와 구간은 그대로이고 저장을 기다릴 때도 받지 않는다', opts, async t => {
+  const { p, drag, address, writes } = await dropPage(t);
+  await openComposer(p);
+  await p.locator('#person').fill('쓰던 트리');
+  await address.fill('https://youtu.be/');
+  await drag('drop', dropLink);
+  assert.equal(await address.inputValue(), 'https://youtu.be/');
+  await typed(p, ITEM_B.url);
+  await p.locator('#tap').click();
+  const memo = p.locator('#memo');
+  await memo.fill('쓰던 메모');
+  await drag('drop', dropLink);
+  assert.ok(await memo.isVisible());
+  assert.equal(await memo.inputValue(), '쓰던 메모');
+  assert.equal(await address.inputValue(), ITEM_B.url);
+  assert.equal(await p.locator('#person').inputValue(), '쓰던 트리');
+  assert.deepEqual(writes, []);
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  await p.route('**/api/workspace**', async r => {
+    if (r.request().method() === 'PATCH') await gate;
+    await r.continue();
+  });
+  try {
+    const sent = p.waitForRequest(r => r.method() === 'PATCH' && r.url().includes('/api/workspace'));
+    await p.locator('#save').click();
+    await sent;
+    await drag('drop', dropLink);
+    assert.equal(await address.inputValue(), ITEM_B.url);
+    assert.ok(await p.locator('#save').isDisabled());
+    assert.equal(await memo.inputValue(), '쓰던 메모');
+  } finally { release(); }
+  await p.locator('#detail').waitFor({ state: 'hidden' });
+  assert.equal(writes.filter(m => m === 'PATCH').length, 1);
+});
+
+test('#3213 62-5 트리에서 그림을 놓으면 기본 트리로, 더 담기 안에서는 골랐던 트리로 간다', opts, async t => {
+  const { p, server, drag, address } = await dropPage(t);
+  await openComposer(p);
+  await p.locator('#person').fill('보고 있던 트리');
+  await typed(p, ITEM_B.url);
+  const save = async () => {
+    await p.locator('#whole:enabled').click();
+    await p.locator('#done').click();
+    await p.locator('#composer').waitFor({ state: 'hidden' });
+    await p.locator('#seeAdd').waitFor();
+  };
+  await save();
+  const tree = p.url();
+  const linked = { 'text/html': `<a href="${ITEM_A.url}&amp;t=12"><img src="${ITEM_B.thumbnailUrl}"></a>` };
+  await drag('drop', linked, '#treeName');
+  assert.equal(await address.inputValue(), ITEM_A.url + '&t=12');
+  assert.ok(await p.locator('#person').isVisible());
+  assert.equal((await serverState(server)).trees.length, 1);
+  await save();
+  await p.goto(tree);
+  await p.locator('#seeAdd').click();
+  await drag('drop', { 'text/plain': ITEM_C.url, 'text/uri-list': ITEM_C.thumbnailUrl });
+  assert.equal(await address.inputValue(), ITEM_C.url);
+  assert.equal(await p.locator('#existingName').innerText(), '보고 있던 트리');
+  await save();
+  const trees = (await serverState(server)).trees;
+  assert.deepEqual(Object.fromEntries(trees.map(x => [x.title, x.moments.map(m => m.url)])), {
+    '내 트리': [ITEM_A.url], '보고 있던 트리': [ITEM_B.url, ITEM_C.url],
+  });
+});
+
+test('#3213 62-5 놀이 창은 가리지 않고 놀이의 순간을 받는 담기 창은 내 트리로 바뀌지 않는다', opts, async t => {
+  const { p, drag, address, writes } = await dropPage(t, '/v51/play');
+  await p.locator('.makePlus[data-make=laugh]:visible').first().click();
+  const panel = p.locator('#arcade #panel');
+  await panel.locator('.makeWho').fill('무대');
+  await drag('drop', dropLink);
+  assert.equal(await panel.locator('.makeWho').inputValue(), '무대');
+  assert.ok(await p.locator('#composer').isHidden());
+  await panel.locator('[data-go="1"]').click();
+  await panel.locator('[data-paste]').click();
+  await address.waitFor();
+  await drag('drop', dropLink);
+  assert.equal(await address.inputValue(), ITEM_A.url);
+  await p.locator('#tap:enabled').click();
+  await p.locator('#memo').fill('놀이의 한마디');
+  await p.locator('#save').click();
+  await panel.locator('.slotNote').first().waitFor();
+  assert.equal(await panel.locator('.slotNote').first().inputValue(), '놀이의 한마디');
+  assert.deepEqual(writes, []);
+});
+
+test('#3213 62-5 영상 전체의 저장 응답을 기다리거나 담은 뒤 메모를 적을 때 놓아도 바뀌거나 저장되지 않는다', opts, async t => {
+  const { p, drag, address, writes } = await dropPage(t);
+  await openComposer(p);
+  await typed(p, ITEM_B.url);
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  await p.route('**/api/workspace**', async r => {
+    if (r.request().method() === 'PATCH') await gate;
+    await r.continue();
+  });
+  try {
+    const sent = p.waitForRequest(r => r.method() === 'PATCH' && r.url().includes('/api/workspace'));
+    await p.locator('#whole').click();
+    await sent;
+    await drag('drop', dropLink);
+    assert.equal(await address.inputValue(), ITEM_B.url);
+  } finally { release(); }
+  const memo = p.locator('#memo');
+  await memo.fill('직접 누르기 전');
+  const before = writes.slice();
+  await drag('drop', dropLink);
+  assert.equal(await address.inputValue(), ITEM_B.url);
+  assert.equal(await memo.inputValue(), '직접 누르기 전');
+  assert.ok(await p.locator('#save').isEnabled());
+  assert.deepEqual(writes, before);
+});
+
+test('#3213 62-5 브라우저가 놓을 때까지 숨기는 글 주소도 받되 입력 칸의 일반 글은 그대로 둔다', opts, async t => {
+  const { p, address, writes } = await dropPage(t);
+  const client = await p.context().newCDPSession(p);
+  const send = async (data, x, y) => {
+    const items = [{ mimeType: 'text/plain', data }];
+    for (const type of ['dragEnter', 'dragOver', 'drop']) {
+      await client.send('Input.dispatchDragEvent', { type, x, y, data: { items, dragOperationsMask: 1 } });
+    }
+  };
+  await send('그냥 글', 320, 260);
+  assert.ok(await p.locator('#composer').isHidden());
+  await send(ITEM_A.url, 320, 260);
+  assert.equal(await address.inputValue(), ITEM_A.url);
+  await p.locator('#close').click();
+  await p.locator('#composer').waitFor({ state: 'hidden' });
+  await openComposer(p);
+  const box = await address.boundingBox();
+  await send('끌어온 글', box.x + 10, box.y + box.height / 2);
+  assert.equal(await address.inputValue(), '끌어온 글');
+  assert.deepEqual(writes, []);
+});
+
+test('#3213 62-5 놀이 취소 뒤 일반 화면에 그림과 틱톡 주소를 함께 놓으면 틱톡 영상을 연다', opts, async t => {
+  const { p, drag, address, writes } = await dropPage(t, '/v51/play');
+  const url = ttUrl(TT(1));
+  await installTikTokFake(p.context(), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'));
+  await p.route('**/api/tiktok/oembed?**', r => r.fulfill({ json: {
+    videoId: TT(1), title: '한 무대', authorName: 'artist', canonicalUrl: url,
+    thumbnailUrl: 'https://p16-sign.tiktokcdn-us.com/' + TT(1) + '.jpg',
+  } }));
+  await p.locator('.makePlus[data-make=laugh]:visible').first().click();
+  const panel = p.locator('#arcade #panel');
+  await panel.locator('.makeWho').fill('무대');
+  await panel.locator('[data-go="1"]').click();
+  await panel.locator('[data-paste]').click();
+  await address.waitFor();
+  await p.locator('#close').click();
+  await p.locator('#composer').waitFor({ state: 'hidden' });
+  await panel.locator('.exit').click();
+  await until(p, () => !Arcade.on);
+  await drag('drop', { 'text/uri-list': 'https://example.invalid/cover.jpg', 'text/plain': url });
+  assert.equal(await address.inputValue(), url);
+  await p.locator('#inputs[data-film=tiktok] #whole:enabled').waitFor();
+  assert.deepEqual(writes, []);
 });

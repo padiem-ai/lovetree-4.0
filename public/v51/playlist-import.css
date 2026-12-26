@@ -8,16 +8,12 @@
 .pliX{flex:none;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:none;color:var(--ink)}
 .pliX .icon{width:20px;height:20px}
 .pliBody{flex:1;min-height:0;min-width:0;overflow-y:auto;overflow-x:hidden;padding:6px 20px 14px;display:flex;flex-direction:column;gap:10px}
-.pliBody.pliPreview{overflow:hidden;padding-bottom:8px}
 .pliBody.pliCenter{align-items:stretch;justify-content:center;gap:12px}
-.pliLoading,.pliChoice,.pliDoneTitle{margin:0;font-size:18px;font-weight:780;line-height:1.45;letter-spacing:-.03em;word-break:var(--wrap,keep-all);overflow-wrap:anywhere;color:var(--ink)}
+.pliChoice,.pliDoneTitle{margin:0;font-size:18px;font-weight:780;line-height:1.45;letter-spacing:-.03em;word-break:var(--wrap,keep-all);overflow-wrap:anywhere;color:var(--ink)}
 .pliDoneTitle{font-size:21px;font-weight:840;outline:none}
 .pliSay{margin:0;font-size:14.5px;line-height:1.55;color:var(--soft);word-break:var(--wrap,keep-all);overflow-wrap:anywhere}
 .pliMsg{margin:0;font-size:14.5px;font-weight:700;line-height:1.5;color:var(--warn);word-break:var(--wrap,keep-all);overflow-wrap:anywhere}
-.pliTop{flex:none;display:grid;gap:3px;min-width:0}
-.pliListTitle{margin:0;font-size:18px;font-weight:800;letter-spacing:-.03em;line-height:1.35;word-break:var(--wrap,keep-all);overflow-wrap:anywhere;color:var(--ink)}
-.pliSummary,.pliSkipped,.pliLimited{margin:0;font-size:14px;line-height:1.45;color:var(--soft);word-break:var(--wrap,keep-all);overflow-wrap:anywhere}
-.pliSkipped{color:var(--ink)}
+.pliSummary{margin:0;font-size:14px;line-height:1.45;color:var(--soft);word-break:var(--wrap,keep-all);overflow-wrap:anywhere}
 .pliTool{flex:none;display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0}
 .pliAll{display:inline-flex;align-items:center;gap:10px;min-height:44px;font-size:15px;font-weight:720;cursor:pointer;color:var(--ink)}
 .pliAll input,.pliRow input{flex:none;width:44px;height:44px;margin:0;appearance:none;display:grid;place-items:center;border-radius:12px;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ink) 35%,transparent);background:var(--card);cursor:pointer}
@@ -36,9 +32,7 @@
 .pliBadge{display:inline-block;font-style:normal;font-size:12.5px;font-weight:740;color:var(--ink);background:color-mix(in srgb,var(--ink) 9%,transparent);border-radius:8px;padding:2px 7px}
 .pliFoot{flex:none;display:flex;flex-direction:column;gap:8px;padding:12px 20px calc(16px + env(safe-area-inset-bottom,0px));background:var(--bg);box-shadow:0 -1px var(--line);min-width:0}
 .pliFieldLabel{margin:0;font-size:13.5px;font-weight:720;color:var(--soft)}
-.pliSelect,.pliName{width:100%;min-height:48px;padding:8px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font:inherit;font-size:15.5px;line-height:1.35}
-.pliNameWrap{display:grid;gap:5px}
-.pliNameWrap[hidden]{display:none}
+.pliName{width:100%;min-height:48px;padding:8px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font:inherit;font-size:15.5px;line-height:1.35}
 .pliTargetNote{margin:0;font-size:14.5px;font-weight:700;line-height:1.45;color:var(--ink);word-break:var(--wrap,keep-all);overflow-wrap:anywhere}
 .pliPrimary,.pliLine{width:100%;min-height:52px;padding:8px 16px;border-radius:16px;font:inherit;font-size:16.5px;font-weight:800;letter-spacing:-.03em;line-height:1.3;white-space:normal;word-break:var(--wrap,keep-all);overflow-wrap:anywhere;cursor:pointer}
 .pliPrimary{background:var(--brand);color:#18181a}
@@ -74,11 +68,9 @@
 .plmNameWrap{display:grid;gap:4px;min-width:0}
 .plmNameWrap[hidden]{display:none}
 .plmMeta{margin:0;font-size:13.5px;line-height:1.45;color:var(--soft);overflow-wrap:anywhere;word-break:var(--wrap,keep-all)}
-.plmSay{margin:0;font-size:14px;line-height:1.5;color:var(--ink);overflow-wrap:anywhere;word-break:var(--wrap,keep-all)}
 .plmExtra{display:grid;gap:8px;min-width:0}
 .plmExtra[hidden]{display:none}
 .plmList{max-height:320px;overflow-y:auto;overflow-x:hidden;margin:0;padding:8px 2px 2px;border-top:1px solid var(--line);list-style:none;display:flex;flex-direction:column;gap:8px;scrollbar-width:thin}
-.plmActs{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
 .plmDoneList{margin:0;padding-left:20px;font-size:14.5px;line-height:1.6;color:var(--ink);overflow-wrap:anywhere}
 .plmErr{margin:0}
 /* ---------- 확정 디자인 v7.12 의 재생목록 창(hub.css 의 #maker): 주소 칸 · 방법 네 줄 · 친구 줄 · 그림 칸 ---------- */

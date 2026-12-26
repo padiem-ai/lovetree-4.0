@@ -16,7 +16,7 @@
 #care button:disabled{opacity:.6}
 #treeCare{flex:none;width:44px;height:44px;font-size:20px}#treeCare[hidden]{display:none}
 /* ---------- 최근 삭제 ---------- */
-#spMe #careGo{flex:none;height:auto;min-height:44px}#spMe #careGo[hidden]{display:none}@media(max-width:520px){#spMe #careGo{flex:1 1 40%}}@media(min-width:521px) and (max-width:900px){#spMe{flex-wrap:wrap}#spMe .spWords{flex:1 1 calc(100% - 100px)}}
+#spMe #careGo{flex:none;height:auto;min-height:44px}#spMe #careGo[hidden]{display:none}@media(max-width:520px){#spMe #careGo{flex:1 1 40%}}@media(min-width:521px) and (max-width:900px){#spMe{flex-wrap:wrap}}
 .careTrash{display:grid;gap:10px;margin:0;padding:0;list-style:none}
 .careTrash li{display:grid;grid-template-columns:96px minmax(0,1fr);gap:8px 12px;align-items:start;padding:10px;border-radius:18px;background:var(--hush)}
 .careThumb{display:block;width:96px;aspect-ratio:16/9;border-radius:10px;overflow:hidden;background:var(--hush2)}.careThumb img{width:100%;height:100%;object-fit:cover}

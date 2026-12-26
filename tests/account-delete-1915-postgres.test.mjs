@@ -234,3 +234,111 @@ test('#3063: 이야기책 표가 없어도 탈퇴는 커밋되고 다른 표의 
     finally { await pool.end(); }
   }
 });
+
+// 삭제 목록을 시험의 정답으로 재사용하지 않는다. 아래 순서는 자식 표가 부모 표보다 먼저다.
+const memberTables = [
+  'lovetree_agreements', 'lovetree_v5_collects', 'lovetree_v5_falls', 'lovetree_v5_tree_extras',
+  'lovetree_v5_country_consents', 'lovetree_v5_match_prefs', 'lovetree_v5_share_state',
+  'lovetree_v5_plays', 'lovetree_v5_play_counts', 'lovetree_v5_story_books',
+  'lovetree_v5_discovery_reactions', 'lovetree_v5_discoveries', 'lovetree_v5_cup_plays', 'lovetree_v5_cups'
+];
+
+async function addMemberRows(pool, productId, subject, mark, count) {
+  const share = mark.repeat(24);
+  const book = 'sb.' + mark.repeat(43);
+  const run = (sql, ...extra) => pool.query(sql, [productId, subject, ...extra]);
+  await run(`INSERT INTO lovetree_workspaces(product_id, subject_id, doc)
+             VALUES ($1, $2, '{"version":1,"trees":[]}')`);
+  await run(`INSERT INTO lovetree_shares(product_id, subject_id, share_id, tree_id, entry_moment_id, initial_view)
+             VALUES ($1, $2, $3, 'tree', 'moment', 'book')`, share);
+  await run(`INSERT INTO lovetree_agreements(product_id, subject_id, terms_version, privacy_version, age14)
+             VALUES ($1, $2, 't1', 'p1', true)`);
+  await run(`INSERT INTO lovetree_v5_collects(product_id, subject_id, person_id) VALUES ($1, $2, 'star')`);
+  await run(`INSERT INTO lovetree_v5_falls(product_id, subject_id, person_id, day) VALUES ($1, $2, 'star', '2026-12-20')`);
+  await run(`INSERT INTO lovetree_v5_tree_extras(product_id, subject_id, tree_id) VALUES ($1, $2, 'tree')`);
+  await run(`INSERT INTO lovetree_v5_country_consents(product_id, subject_id, country_public) VALUES ($1, $2, true)`);
+  await run(`INSERT INTO lovetree_v5_match_prefs(product_id, subject_id, match_on) VALUES ($1, $2, true)`);
+  await run(`INSERT INTO lovetree_v5_share_state(product_id, subject_id, share_id) VALUES ($1, $2, $3)`, share);
+  await run(`INSERT INTO lovetree_v5_plays(product_id, subject_id, play_id, client_key, game_id, result)
+             VALUES ($1, $2, $3, $3, 'cup', 'done')`, share);
+  await run(`INSERT INTO lovetree_v5_play_counts(product_id, subject_id, game_id, day)
+             VALUES ($1, $2, 'cup', '2026-12-20')`);
+  await run(`INSERT INTO lovetree_v5_story_books(product_id, subject_id, book_id, tree_id, book)
+             VALUES ($1, $2, $3, 'tree', '{"title":"book"}')`, book);
+  await run(`INSERT INTO lovetree_v5_discoveries(product_id, subject_id, discovery_id, source, tree_id, moment_id, title)
+             VALUES ($1, $2, $3, 'moment', 'tree', 'moment', 'title')`, share);
+  await run(`INSERT INTO lovetree_v5_discovery_reactions(product_id, subject_id, discovery_id, kind)
+             VALUES ($1, $2, $3, 'saved')`, share);
+  await run(`INSERT INTO lovetree_v5_cups(product_id, subject_id, cup_id, title, candidates)
+             VALUES ($1, $2, $3, 'cup', '[{"key":"c1"},{"key":"c2"},{"key":"c3"},{"key":"c4"}]')`, share);
+  await run(`INSERT INTO lovetree_v5_cup_plays(product_id, subject_id, cup_id, winner) VALUES ($1, $2, $3, 'c1')`, share);
+  await pool.query(`INSERT INTO lovetree_share_flow(product_id, day, surface, step, audience, share_id, count)
+                    VALUES ($1, '2026-12-20', 'v51', 'open', 'guest', $2, $3)`, [productId, share, count]);
+  return share;
+}
+
+test('탈퇴 전후에 새 표 16개의 회원별 기록과 방 참여, 공유 합계를 실제 PostgreSQL에서 대조한다', { skip }, async () => {
+  assertIsolatedTestDatabase(DATABASE_URL);
+  const pool = await createPool(DATABASE_URL, { max: 2 });
+  const productId = 'lt-' + suffix();
+  const a = 'first-' + productId;
+  const b = 'next-' + productId;
+  const read = async (sql) => (await pool.query(sql, [productId])).rows;
+  const rooms = () => read(`SELECT host_subject_id, guest_subject_id FROM lovetree_v5_rooms
+                            WHERE product_id=$1 ORDER BY room_key`);
+  const totals = () => read(`SELECT share_id, count::int AS n FROM lovetree_share_flow
+                             WHERE product_id=$1 ORDER BY share_id`);
+  let started = false;
+  try {
+    await applySchema(pool);
+    started = true;
+    const first = await addMemberRows(pool, productId, a, 'a', 2);
+    const next = await addMemberRows(pool, productId, b, 'b', 5);
+    await pool.query(`INSERT INTO lovetree_share_flow(product_id, day, surface, step, audience, share_id, count)
+                      VALUES ($1, '2026-12-20', 'v51', 'open', 'guest', '', 7)`, [productId]);
+    await pool.query(`INSERT INTO lovetree_v5_rooms(product_id, room_key, game_id, host_subject_id, guest_subject_id, expires_at)
+                      VALUES ($1, $2, 'duo', $5, $6, now() + interval '1 hour'),
+                             ($1, $3, 'duo', $6, $5, now() + interval '1 hour'),
+                             ($1, $4, 'duo', $6, NULL, now() + interval '1 hour')`,
+                      [productId, first, next, 'c'.repeat(24), a, b]);
+
+    const kept = new Map();
+    for (const table of memberTables) {
+      const rows = await read(`SELECT * FROM ${table} WHERE product_id=$1`);
+      assert.deepEqual(rows.map(row => row.subject_id).sort(), [a, b].sort(), table);
+      kept.set(table, rows.find(row => row.subject_id === b));
+    }
+    const otherRoom = { host_subject_id: b, guest_subject_id: null };
+    assert.deepEqual(await rooms(), [
+      { host_subject_id: a, guest_subject_id: b },
+      { host_subject_id: b, guest_subject_id: a },
+      otherRoom
+    ]);
+    const otherTotal = { share_id: next, n: 5 };
+    assert.deepEqual(await totals(), [{ share_id: '', n: 7 }, { share_id: first, n: 2 }, otherTotal]);
+
+    const result = await createAccountRepo(pool).deleteAll({ productId, subjectId: a, subjectHash: subjectHash(a) });
+    assert.equal(result.deleted, true);
+    // 부모 행의 연쇄 삭제로만 통과하지 않도록 회원별 직접 처리 건수도 확인한다.
+    for (const [table, expected] of kept) {
+      assert.equal(result.tables[table], 1, table);
+      assert.deepEqual(await read(`SELECT * FROM ${table} WHERE product_id=$1`), [expected], table);
+    }
+    assert.equal(result.tables.lovetree_v5_rooms, 2);
+    assert.equal(result.tables.lovetree_share_flow, 1);
+    assert.deepEqual(await rooms(), [otherRoom]);
+    assert.deepEqual(await totals(), [{ share_id: '', n: 9 }, otherTotal]);
+  } finally {
+    try {
+      if (started) {
+        const tables = [...memberTables, 'lovetree_v5_rooms', 'lovetree_share_flow', 'lovetree_shares',
+          'lovetree_workspaces', 'lovetree_account_deletions'];
+        for (const table of tables) {
+          await pool.query(`DELETE FROM ${table} WHERE product_id=$1`, [productId]);
+        }
+      }
+    } finally {
+      await pool.end();
+    }
+  }
+});

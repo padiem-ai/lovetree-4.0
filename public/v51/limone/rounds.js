@@ -33,9 +33,11 @@ export function rounds(k){
   }
   function press(b){
    const film=k.film,t=film?.time;if(!film?.ready||!t||t<m.start-.5)return;
+   const keyed=b.matches(':focus-visible');
    const at=Math.min(m.end,Math.max(m.start,t));r.sec=at;b.disabled=true;film.pause();k.hook=null;feel(r,'joy');pin();
    const mine={...m,momentKey:newKey(),start:Math.max(0,at-4),hit:at,end:at+4};
    show(r,{...mine,momentKey:'again'+at},{say:m.note},[[T('onceMore'),()=>{r.sec=null;pin();wait()}],[T('results2'),()=>end(at,mine),true]]);
+   if(keyed)$('.answers .main')?.focus({preventScroll:true});
    r.sc.set({say:'<div class="sc-two"><b><small>'+esc(T('mySecond'))+'</small>'+clock(at)+'</b></div>'})
   }
   // 수를 못 읽으면 지어내지 않고 내 초만 적는다.

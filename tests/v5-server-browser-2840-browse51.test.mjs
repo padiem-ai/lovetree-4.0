@@ -1,5 +1,6 @@
 // #3213 5.1 둘러보기: 확정 디자인 v7.12 의 순간 · 트리 · 러비 목록. 가로로 담은 순간도 나오고, 기간 · 차례 · 누구가 제대로 거른다.
 import test from 'node:test';
+import { checkCardFrame, useFourThreePicture } from './helpers/v51-card-frame.mjs';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { startV5Server, SITE, REQUIRE, device, page, launchV5BrowserWithYouTubeFake, auditHitOwners } from './helpers/v5-server-2840.mjs';
@@ -180,6 +181,51 @@ test('#3213 25 릴: 어떤 판도 재생기를 덮지 않고, 재생기는 200×
   assert.equal(await p.locator('#shareName').textContent(), await p.evaluate(() => Reel.now.t.name)); assert.deepEqual(made, []);
   assert.equal(await p.evaluate(() => Reel.film.playing()), false, '공유 창이 떠 있는 동안 쉰다');
   assert.deepEqual(dev.errors, []);
+});
+
+test('#3213 28-6 러비 한 사람의 트리와 순간은 원본 그림이 4:3이어도 16:9를 지킨다', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await launchBrowser();
+  t.after(async () => {
+    await browser.close();
+    await server.close();
+  });
+  const dev = await device(browser, server.origin, { width: 1366 });
+  const data = listData({ trees: 1 });
+  await mockLists(dev.ctx, data);
+  const [{ key: shareId, name: title, moments, who: handle }] = data;
+  const cards = moments.map((m) => ({ momentId: m.id, shareId, videoId: m.videoId, treeTitle: title }));
+  const person = { handle, treeCount: 1, followerCount: 0, momentCount: cards.length };
+  const trees = [{ shareId, title, momentCount: cards.length }];
+  await dev.ctx.route('**/api/public/people/tester_b', (r) => r.fulfill({ json: { person, trees } }));
+  await dev.ctx.route('**/api/public/people/tester_b/moments?*', (r) => r.fulfill({
+    json: { moments: cards, momentCount: cards.length, nextCursor: null },
+  }));
+  await useFourThreePicture(dev.p);
+  await dev.go('/v51/lovee?n=tester_b');
+  await checkCardFrame(dev.p, '#loveePage .lvBody .pile .vPic');
+  await dev.p.locator('.lvTabs button').nth(1).click();
+  await checkCardFrame(dev.p, '#loveePage .lvBody .mCard .vPic');
+});
+
+test('#3213 29-4 · 29-6 사람 화면은 순간과 트리 그림을 16:9로 자른다', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await launchBrowser();
+  t.after(async () => {
+    await browser.close();
+    await server.close();
+  });
+  const dev = await device(browser, server.origin, { width: 1366 });
+  await mockLists(dev.ctx, listData({ trees: 12 }));
+  await useFourThreePicture(dev.p);
+  await dev.go('/v51/p/karina');
+  await checkCardFrame(dev.p, '#pnMoments .mCard .vPic');
+  await checkCardFrame(dev.p, '#pnTrees .pile .vPic');
+  const card = dev.p.locator('#pnMoments .pnCard').first();
+  for (const [width, height, expected] of [[390, 844, 152], [844, 390, 152], [768, 1024, 150]]) {
+    await dev.p.setViewportSize({ width, height });
+    assert.equal(await card.evaluate((e) => e.getBoundingClientRect().width), expected, `${width} × ${height}`);
+  }
 });
 
 test('#3213 28 · 29 러비 한 사람과 사람 화면: 카드 · 차례 · 넘기는 단추가 디자인과 같고 320~1366 에서 넘치지 않으며, 빠진 사람이 없으면 수를 적지 않는다', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
