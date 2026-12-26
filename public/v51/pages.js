@@ -27,6 +27,9 @@ const MemoPages=(()=>{
  // 6판: 메모가 아직 없으면 종류마다 예시 메모 하나(이 트리의 첫 순간에 붙인 것처럼). 저장하지 않는다.
  function sample(t,k){const m=t.moments.find(x=>!x.out)||t.moments[0],at=Date.now();return [{at,day:day(at),text:T({flow:'memoSampleLetter',read:'memoSampleRead'}[k]),m}]}
  function close(){clearInterval(timer);timer=0;if(box){const b=box;box=null;if(b.open)b.close();b.remove()}}
+ // 공통 뒤로 가기는 열린 창만 닫는다. 남은 낭독과 창의 자리도 함께 거둔다.
+ window.addEventListener('popstate',close);
+ window.addEventListener('pagehide',close);
  function open(kind='flow'){
    if(kind==='letter'||kind==='diary')kind='flow';
    const t=TreePage.tree;if(!t)return;const rows=lines(t);

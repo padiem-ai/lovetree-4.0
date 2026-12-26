@@ -177,3 +177,34 @@ test('#3213 57-1 · 59-2 저절로 시작하는 재생은 소리 없이 시작�
     assert.deepEqual(dev.errors, [], '기억조각상 화면 오류 0'); await dev.ctx.close();
   }
 });
+
+test('#3281 그림책: 메모만 읽기에서 뒤로 가면 열린 창과 낭독 타이머가 함께 사라진다', opts, async (t) => {
+  const { server, browser } = await start(t);
+  const dev = await lively(browser, server.origin), { p } = dev;
+  const key = await plant(dev, 'book', clips(6, i => ({ memo: '낭독 ' + i })));
+  await open51(dev, key);
+  await p.locator('#seeBig').click();
+  await p.locator('#treeShape [data-read="flow"]').click();
+  await p.evaluate(() => {
+    const start = window.setInterval, stop = window.clearInterval;
+    const active = new Set();
+    window.readTimers = active;
+    window.setInterval = (fn, ms, ...args) => {
+      const id = start(fn, ms, ...args);
+      if (ms === 2600) active.add(id);
+      return id;
+    };
+    window.clearInterval = id => {
+      active.delete(id);
+      stop(id);
+    };
+  });
+  await p.locator('.memoPages .swap button').last().click();
+  const state = () => p.evaluate(() => [reduced(), MemoPages.on, document.querySelectorAll('dialog.memoPages').length, readTimers.size]);
+  assert.deepEqual(await state(), [false, true, 1, 1]);
+  await until(p, () => document.querySelector('.mpCount')?.textContent === '2 / 6');
+  await p.goBack();
+  await until(p, () => !document.getElementById('treePage').classList.contains('bigStage'));
+  assert.deepEqual(await state(), [false, false, 0, 0]);
+  assert.deepEqual(dev.errors, []);
+});
