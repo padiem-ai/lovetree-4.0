@@ -76,7 +76,7 @@ export function draw(host,tree,o){
  });
  host.lit=()=>{queueMicrotask(tell);settle()};if(sat)sit(true);
  // 들어오면 그 자리에서 바로 돈다 — 저절로 시작하는 재생이라 소리 없이(앞서 소리를 켰어도). 움직임 줄이기 · 데이터 절약에서는 누를 때까지 기다린다.
- if(o.mode==='full'&&!sample&&TreePage.tree){const key=tree.key||tree.title;if(host.bookIn!==key){host.bookIn=key;const saver=quick||navigator.connection?.saveData||matchMedia('(prefers-reduced-data: reduce)').matches;if(!saver)setTimeout(()=>{if(vol.isConnected&&sheet.hidden&&!host.nook&&!TreePage.playing&&!items[at]?.out){sit(true);TreePage.play(items[at].momentKey,true)}},420)}}else host.bookIn='';
+ if(o.mode==='full'&&!sample&&TreePage.tree){const key=tree.key||tree.title;if(host.bookIn!==key){host.bookIn=key;const saver=quick||navigator.connection?.saveData||matchMedia('(prefers-reduced-data: reduce)').matches;if(!saver)setTimeout(()=>{if(vol.isConnected&&!host.bookPad&&sheet.hidden&&!host.nook&&!TreePage.playing&&!items[at]?.out){sit(true);TreePage.play(items[at].momentKey,true)}},420)}}else host.bookIn='';
  // 연필: 종이 위에서 바로 고친다. 바깥을 누르면 남고 Esc 는 그만둔다.
  function write(pad){
   const m=items[at];
