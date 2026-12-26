@@ -4,7 +4,7 @@
 import {buddies} from '/v5/limone/data.js';
 import {icon,esc,photo,lemon} from '/v5/limone/views/kit.js';
 import {sheet} from '/v5/limone/shapes.js';
-import {look,motion,pcOn,viewOf,sheetsOf} from './shapes.js';
+import {look,motion,pcOn,viewOf,sheetsOf,grownLook,pcChange} from './shapes.js';
 import {gallery,plain,felt,starter as startCell,PICKS} from './gallery.js';
 import {catalog,land,stamp,origin,Arcade,MENU,menuName,descOf} from '/v5/limone/arcade.js';
 const host=document.getElementById('door'),root=host.attachShadow({mode:'open'});
@@ -169,16 +169,33 @@ function reel(i,n=0,play=true){
  grow();if(awake&&play)start()
 }
 // 큰 나무 자리: 트리마다 새 칸에 그린다(앞 모양의 자국이 남지 않게). 마인드맵은 제 칸의 크기를 재서 그리므로 높이가 정해진 칸을 준다.
-let grown=null,wide=0,near=false;const grownLook=await sheet('/v51/limone/grown51.css');      // 컴퓨터 화면: 디자인 v7.12 의 겉모양을 칸 안에 따로 입힌다
+let grown=null,wide=0,near=false;
+pcChange.addEventListener('change',grow);
 function grow(){
  const room=$('#growing');if(!near)return;
- const t=today(),skin=LOOKS[cur%LOOKS.length],same=grown?.cur===cur&&grown.el.isConnected;
- if(!same){grown?.el.front?.drop?.();const box=LT.el('div','growBox'),el=document.createElement('div');box.dataset.skin=skin;if(pcOn(skin)){const inner=box.attachShadow({mode:'open'});inner.adoptedStyleSheets=[...sheetsOf(skin),grownLook];inner.append(el)}else box.append(el);room.replaceChildren(box);grown={cur,el,tree:{}}}
+ const t=today(),skin=LOOKS[cur%LOOKS.length],desktop=pcOn(skin);
+ const same=grown?.cur===cur&&grown.desktop===desktop&&grown.el.isConnected&&Math.abs(room.clientWidth-wide)<=8;
+ if(!same){
+  grown?.el.front?.drop?.();
+  grown?.el.leave?.();
+  const box=LT.el('div','growBox'),el=document.createElement('div');
+  box.dataset.skin=skin;
+  if(desktop){
+   const inner=box.attachShadow({mode:'open'});
+   inner.adoptedStyleSheets=[...sheetsOf(skin),grownLook];
+   inner.append(el)
+  }else box.append(el);
+  room.replaceChildren(box);
+  grown={cur,desktop,el,tree:{}}
+ }
  wide=room.clientWidth;grown.el.classList.toggle('calm',same);
  viewOf(skin)(grown.el,Object.assign(grown.tree,tree(t,skin)),{selected:at,onPick:k=>reel(cur,k),hold(){}})
 }
 new IntersectionObserver((entries,me)=>{if(entries.some(e=>e.isIntersecting)&&!near){near=true;me.disconnect();void Promise.all(five.map(i=>Data51.full('s'+PICKS[i]))).catch(()=>{}).then(()=>grow())}},{root:host,rootMargin:'400px'}).observe($('#growing'));
-new ResizeObserver(()=>{const w=$('#growing').clientWidth;if(near&&w&&Math.abs(w-wide)>8){grown=null;grow()}}).observe($('#growing'));
+new ResizeObserver(()=>{
+ const w=$('#growing').clientWidth;
+ if(near&&w&&Math.abs(w-wide)>8)grow()
+}).observe($('#growing'));
 function start(){
  film??=makePlayer(slot,{quiet:()=>!sound,state(){},tick(){bad=0},end:next,fail(){film.drop();if(++bad<5&&awake)next();else stuck(true)}});
  stuck(false);film.play(today().moments[at]);

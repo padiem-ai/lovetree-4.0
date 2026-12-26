@@ -145,3 +145,42 @@ test('#3213 51 큰 지도와 화면 폭: [전체 보기]로 연 지도는 좁히
   await p.locator('#mapAll .mapShut').click(); await until(p, () => !Detail.open && !history.state?.map);
   assert.deepEqual(dev.errors, [], '화면 오류 0'); await dev.ctx.close();
 });
+
+test('#3281 꾸미기: 벚꽃을 거쳐 돌아온 나무는 새 칸에서만 배경을 다시 입는다', opts, async (t) => {
+  const { server, browser } = await start(t);
+  const dev = await device(browser, server.origin, { width: 1366 }), { p } = dev;
+  const key = await save51(dev, 'love', 6);
+  await p.emulateMedia({ reducedMotion: 'no-preference' });
+  await open51(dev, key);
+  await p.locator('#seeBig').click();
+  await p.locator('#seeDress').click();
+  await p.locator('#dressBox [data-bg=sky]').click();
+  await p.locator('#dressBox .dbShut').click();
+  const canvas = p.locator('#treeShape .love .canvas');
+  await until(p, () => document.getElementById('treeShape').lime.el.querySelector('.canvas').style.background.includes('linear-gradient'));
+  const before = await canvas.evaluate(el => el.style.background);
+  const old = await p.evaluateHandle(() => document.getElementById('treeShape').lime.el);
+  for (const id of ['blossom', 'love']) {
+    await p.locator('#seeShape').click();
+    const name = await p.evaluate(id => SHAPES[id].name, id);
+    await p.locator('#shapeMenu').getByRole('button', { name, exact: true }).click();
+    await until(p, id => TreePage.tree.skin === id, id);
+  }
+  await canvas.waitFor();
+  assert.equal(await old.evaluate(el => el.isConnected), false);
+  assert.equal(await canvas.evaluate(el => el.style.background), before);
+  // 갈래 단추는 트리 전체를 그리지 않고 칸 속 그림만 다시 만든다.
+  const result = await p.evaluate(async old => {
+    const el = document.getElementById('treeShape').lime.el;
+    const first = el.querySelector('.canvas');
+    el.querySelector('[data-type="1"]').click();
+    await Promise.resolve();
+    const next = el.querySelector('.canvas'), fresh = next.style.background;
+    next.style.removeProperty('background');
+    old.append(document.createElement('span'));
+    await Promise.resolve();
+    return [reduced(), first !== next, fresh, next.style.background];
+  }, old);
+  assert.deepEqual(result, [false, true, before, ''], '새 칸은 배경을 복원하고 옛 칸의 변화는 무시한다');
+  assert.deepEqual(dev.errors, []);
+});

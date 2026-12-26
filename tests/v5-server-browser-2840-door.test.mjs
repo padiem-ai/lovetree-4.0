@@ -364,3 +364,80 @@ test('#3213 11 손님도 약관과 처리방침 · 공지사항에 닿고, 이�
   for (const [key, name] of [['s0', '입덕까지 딱 10초'], ['s2', '웃는 순간 끝났다'], ['s11', '입덕까지 딱 10초'], ['s45', '밤새 자란 덩굴'], ['s54', '빙글빙글 영상 벽']]) { await g.go('/v51/tree?g=' + key); await g.p.waitForFunction((k) => TreePage.tree?.given === k, key, { timeout: 15000 }); assert.equal(await g.p.locator('#treeName').innerText(), name, key); }
   assert.deepEqual(g.errors, []);
 });
+
+test('#3281 대문: 세로와 눕힌 휴대폰은 넓은 칸 두 장을 받지 않고, 넓히면 그려 둔 칸도 바뀐다', DOOR, async (t) => {
+  const { server, browser } = await start(t);
+  const g = await page(browser, server.origin, { width: 390 }), { p } = g;
+  const asked = [];
+  p.on('request', (req) => {
+    const path = new URL(req.url()).pathname;
+    if (/\/(gallery-cell51|grown51)\.css$/.test(path)) asked.push(path.split('/').pop());
+  });
+  await g.go('/v51/');
+  await front(p);
+  const today = inDoor(p, '#growing');
+  const book = inDoor(p, '#shapeGrid [data-view="book"]');
+  const mind = inDoor(p, '#shapeGrid [data-view="mind:line"]');
+  const tinted = mind.locator('.leafy:not([data-k="5"])');
+  await today.scrollIntoViewIfNeeded();
+  await today.locator('.canvas').waitFor();
+  await mind.scrollIntoViewIfNeeded();
+  await mind.locator('.leafy').first().waitFor();
+  assert.equal(await tinted.count(), 0);
+  await book.scrollIntoViewIfNeeded();
+  await book.locator('.pbRoom').waitFor();
+  const landscape = { width: 844, height: 390 };
+  await p.setViewportSize(landscape);
+  await book.locator('.pbRoom').waitFor();
+  assert.deepEqual(asked, [], '휴대폰 두 방향에서 전용 CSS 요청 0');
+
+  // 폭은 그대로 두고 높이만 경계를 넘긴다. 이미 그린 두 칸에 전용 규칙까지 입어야 한다.
+  await p.setViewportSize({ width: 844, height: 768 });
+  const large = async () => {
+    await book.locator('.books.spines').waitFor({ state: 'attached', timeout: 10000 });
+    await tinted.first().waitFor({ state: 'attached', timeout: 5000 });
+    assert.equal(await book.locator('.canvas').evaluate(e => getComputedStyle(e).pointerEvents), 'none');
+    assert.equal(await today.locator('.canvas').evaluate(e => getComputedStyle(e).borderTopLeftRadius), '26px');
+    assert.deepEqual(asked.slice().sort(), ['gallery-cell51.css', 'grown51.css']);
+  };
+  await large();
+  await p.setViewportSize(landscape);
+  await book.locator('.pbRoom').waitFor();
+  assert.equal(await today.locator('.growBox').evaluate(e => !!e.shadowRoot), false);
+  await mind.locator('.leafy').first().waitFor();
+  assert.equal(await tinted.count(), 0);
+  await p.setViewportSize({ width: 1366, height: 900 });
+  await large();
+  assert.deepEqual(g.errors, []);
+});
+
+test('#3281 갤러리: 이미 그린 축하 그림 두 장도 넓힐 때와 좁힐 때 느낌 색을 바꾼다', DOOR, async (t) => {
+  const { server, browser } = await start(t);
+  const g = await page(browser, server.origin, { width: 390 }), { p } = g;
+  await g.go('/v51/');
+  await front(p);
+  const book = inDoor(p, '#shapeGrid [data-view="book"]');
+  await book.scrollIntoViewIfNeeded();
+  await book.locator('.pbRoom').waitFor();
+  const cards = ['love:1', 'love:2'].map(k => inDoor(p, '#shapeGrid [data-view="' + k + '"]'));
+  for (const card of cards) {
+    await card.scrollIntoViewIfNeeded();
+    await card.locator('canvas').waitFor();
+  }
+  // 두 예시에 있는 귀여움 색은 넓은 화면에서만 쓴다.
+  const colors = () => Promise.all(cards.map(card => card.locator('canvas').evaluate(cv => {
+    const d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
+    for (let i = 0; i < d.length; i += 4) {
+      if (d[i] === 127 && d[i + 1] === 214 && d[i + 2] === 154) return true;
+    }
+    return false;
+  })));
+  assert.deepEqual(await colors(), [false, false]);
+  await p.setViewportSize({ width: 1366, height: 900 });
+  await book.locator('.books.spines').waitFor({ state: 'attached' });
+  assert.deepEqual(await colors(), [true, true]);
+  await p.setViewportSize({ width: 844, height: 390 });
+  await book.locator('.pbRoom').waitFor({ state: 'attached' });
+  assert.deepEqual(await colors(), [false, false]);
+  assert.deepEqual(g.errors, []);
+});
