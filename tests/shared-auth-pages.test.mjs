@@ -398,7 +398,7 @@ test('#1175 콜백 거절은 옛 경로·새 경로 모두 날 글자 대신 안
     env: { ...f.env, LOVETREE_SHARED_AUTH_ENABLED: 'true' }
   });
   assert.equal(rejected.status, 302, '새 경로의 401도 이동으로 바꾼다');
-  assert.equal(rejected.headers.get('location'), '/v41/?loginNotice=1');
+  assert.equal(rejected.headers.get('location'), '/?loginNotice=1');
   assert.equal(await rejected.text(), '', 'JSON을 브라우저에 보내지 않는다');
 
   const legacy = createAuthPagesHandler({
@@ -407,7 +407,7 @@ test('#1175 콜백 거절은 옛 경로·새 경로 모두 날 글자 대신 안
   });
   const old = await legacy({ request: new Request('https://lovetree-4-0.pages.dev/auth/callback?state=wrong&code=x'), env: {} });
   assert.equal(old.status, 302, '옛 프록시 경로의 401도 이동으로 바꾼다');
-  assert.equal(old.headers.get('location'), '/v41/?loginNotice=1');
+  assert.equal(old.headers.get('location'), '/?loginNotice=1');
 
   const success = createAuthPagesHandler({
     shared: async () => new Response(null, { status: 302, headers: { location: '/v41/' } }),
@@ -475,10 +475,28 @@ test('#1548 후속 POST /auth/callback은 빈·잘못된 입력에서 302로 거
   for (const [name, request] of cases) {
     const response = await handler({ request, env: {} });
     assert.equal(response.status, 302, name + '에서 서버 오류가 나면 안 된다');
-    assert.equal(response.headers.get('location'), '/v41/?loginNotice=1', name);
+    assert.equal(response.headers.get('location'), '/?loginNotice=1', name);
     assert.equal(response.headers.get('set-cookie'), null, name + '에서 쿠키가 생기면 안 된다');
     assert.equal(response.headers.get('cache-control'), 'no-store', name);
     assert.equal(await response.text(), '', name + '에 응답 본문이 없어야 한다');
   }
   assert.equal(upstreamCalls, 0, '외부 인증 서비스를 부르지 않는다');
+});
+
+test('로그인을 취소하거나 끝내지 못하면 떠난 판의 첫 화면으로 돌아가고, 바깥 주소로는 가지 않는다', async () => {
+  const O = 'https://lovetree-4-0.pages.dev';
+  const back = async (next, query, cookie) => {
+    const f = await setup(), begin = await f.auth(new Request(O + '/auth/login' + (next === null ? '' : '?next=' + encodeURIComponent(next))), f.env);
+    const jar = cookie === undefined ? begin.headers.get('set-cookie').split(';')[0] : cookie;
+    const got = await createAuthPagesHandler({ shared: f.auth })({ request: new Request(O + '/auth/callback?' + query, jar ? { headers: { cookie: jar } } : {}), env: f.env });
+    assert.equal(got.status, 302); assert.equal(got.headers.get('set-cookie'), null); assert.equal(got.headers.get('cache-control'), 'no-store');
+    return got.headers.get('location');
+  };
+  assert.equal(await back('/v51/', 'error=access_denied&state=x'), '/v51/?loginNotice=cancel');
+  assert.equal(await back('/v51/tree', 'error=server_error'), '/v51/?loginNotice=1');
+  assert.equal(await back('/v51/?lang=ko', 'state=wrong&code=x'), '/v51/?loginNotice=1');
+  assert.equal(await back('/v5/', 'error=access_denied'), '/v5/?loginNotice=1');
+  assert.equal(await back('/v41/', 'error=access_denied'), '/v41/?loginNotice=1');
+  for (const next of [null, '/', '/workspace', '/v52/', '/v51evil/', 'https://evil.example/v51/', '//evil.example/v51/', '/\\evil.example/v51/', '/%2F%2Fevil.example/v51/', 'javascript:alert(1)//v51/']) assert.equal(await back(next, 'error=access_denied'), '/?loginNotice=1', String(next));
+  for (const cookie of ['', 'lovetree_auth_state=bad', 'lovetree_auth_state=bad.value', 'lovetree_auth_state=' + '/v51/']) assert.equal(await back('/v51/', 'error=access_denied&next=//evil.example/&state=/v51/', cookie), '/?loginNotice=1', cookie);
 });
