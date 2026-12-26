@@ -251,7 +251,7 @@ const LT=(()=>{
  });
  $('join').addEventListener('close',()=>setTimeout(()=>{if(!$('join').open&&!$('door').hidden)Door.wake()},60));
  $('leave').onclick=async()=>{
-   try{await Store.leave();$('me').close();swap('/')}catch{toast(T('pleaseTryAgain'))}
+   try{if(await Store.out()){$('me').close();swap('/')}}catch{toast(T('pleaseTryAgain'))}
  };
  // #3021 5·7번: 계정 설정의 동의 칸 — 반응할 때 내 나라 보이기(기본 꺼짐)·내 나라 고르기,
  // 취향 닮은 러비 찾기 참여(기본 꺼짐)·매칭에 쓸 내 공개 트리 고르기(최대 50).
@@ -360,7 +360,7 @@ const LT=(()=>{
  document.querySelectorAll('[data-do]').forEach(b=>b.addEventListener('click',e=>{e.preventDefault();acts[b.dataset.do]()}));
  // #3060 A-6: 두 칸 메뉴 — [내 러비]는 원래 계정 창을 열고, [나가기]는 로그아웃한다. 밖을 누르면 닫는다.
  $('quickMe').onclick=()=>me();
- $('quickOutGo').onclick=async()=>{shutQuick();try{await Store.leave();swap('/')}catch{toast(T('pleaseTryAgain'))}};
+ $('quickOutGo').onclick=async()=>{shutQuick();try{if(await Store.out())swap('/')}catch{toast(T('pleaseTryAgain'))}};
  document.addEventListener('click',e=>{const q=$('quickOut');if(!q||q.hidden)return;const t=e.target;if(!q.contains(t)&&!$('meGo').contains(t))shutQuick()});
  document.addEventListener('keydown',e=>{
    if(e.key!=='Escape'||document.querySelector('dialog[open]'))return;
@@ -384,6 +384,9 @@ const LT=(()=>{
    $('door').hidden=true;$('myhome').hidden=true;
    box.hidden=false;document.documentElement.classList.add('up');
  }
+ // 심지 못한 순간을 다시 심어 보고, 심겼으면 알린다.
+ const again=async()=>{const s=await Store.replant();if(!s)return;toast(T('gotSaved'),[T('viewIt'),()=>go(s.path,{at:s.at})]);if(['/','/space'].includes(route())&&!document.querySelector('dialog[open]'))show()};
+ window.addEventListener('online',()=>void again());
  async function begin(){
    Places.mount();paintLight();document.querySelectorAll('.plays').forEach(plays);
    if(history.state?.compose||history.state?.big||history.state?.arcade)history.replaceState({inside:!!history.state.inside&&!history.state.root},'',location.href);
@@ -404,7 +407,7 @@ const LT=(()=>{
      if(!id)toast(T('cantOpenThisLink'));
      history.replaceState(null,'',at(id?'/tree?g='+id:'/'))
    }
-   show();document.documentElement.classList.add('up')
+   show();document.documentElement.classList.add('up');again();
    // #3021 6번: /v5/?cup=<번호> 로 열면 그 월드컵 화면을 연다.
    try{const cupId=new URLSearchParams(location.search).get('cup');if(cupId&&typeof CupUi!=='undefined')CupUi.openPlay(cupId)}catch{}
  }
