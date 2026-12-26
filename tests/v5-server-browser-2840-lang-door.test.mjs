@@ -546,7 +546,7 @@ test('#3063 M0 5.1 껍데기: 머리줄에 판 고르기가 없고 /v5/ 에서 �
     headerOverflow: document.getElementById('homeTop').scrollWidth - document.getElementById('homeTop').clientWidth,
     next: sessionStorage.getItem('lt5.next')
   }));
-  assert.ok(server.calls.some(c => c.path === '/auth/login' && c.next === '/v5/'), '로그인 주소의 next 는 /v5/ 그대로');
+  assert.ok(server.calls.some(c => c.path === '/auth/login' && c.next === '/v51/'), '5.1 에서 시작한 로그인의 next 는 /v51/');
   assert.equal(loginBack.path, '/v51/', '로그인 뒤 /v51/ 로 돌아온다');
   assert.equal(loginBack.cur, '51', '돌아온 화면에서 5.1 이 현재');
   assert.equal(loginBack.next, null, '돌아온 자리 표시는 한 번 쓰고 지운다');

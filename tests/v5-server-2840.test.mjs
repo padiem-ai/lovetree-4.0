@@ -1414,7 +1414,7 @@ test('#3063 M0 5.1 미리 보기: /v51/ 에서 로그인해도 돌아올 자리�
   const b = await boot(server.origin, '/v51/space');
   void b.call('enter', { name: '별명' });
   await new Promise((r) => setTimeout(r, 0));
-  assert.deepEqual(b.assigned, ['/auth/login?next=%2Fv5%2F&lang=ko'], '로그인 주소의 next 는 지금처럼 /v5/(#3073 화면 언어 lang= 를 함께 싣는다)');
+  assert.deepEqual(b.assigned, ['/auth/login?next=%2Fv51%2F&lang=ko'], '5.1 에서 시작한 로그인의 next 는 /v51/(#3073 화면 언어 lang= 를 함께 싣는다)');
   assert.equal(b.context.sessionStorage.getItem('lt5.next'), '/v51/space', '/v51/ 자리를 적어 둔다');
   await b.login();
   assert.ok((await b.call('current')) !== null);
