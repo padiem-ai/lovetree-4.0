@@ -119,6 +119,7 @@ const TreePage=(()=>{
  const flowBtn=$('say').querySelector('[data-strip=flow]');
  if(flowBtn){flowBtn.dataset.t='flowComments';flowBtn.textContent=T('flowComments')}
  let src='',tree=null,at=0,rows=[],rowsAt='',others=new Map(),moreRun=0,moreBusy=false,moreBad=false,turn=0,busy=false,wants=false,side='',big=false,trial='',jump=0,jumped=0,hush=false,talkLoading=false,talkFailed=false;
+ let loading=0,waiting=[];      // 트리를 읽는 동안 누른 단추는 잃지 않고 준비되면 그대로 한다
  let talkFocus='',talkFocused='',talkFocusScrolled=false;const replyOpen=new Set();
  let strip=readLocal('strip')==='memo'?'memo':'flow',stripWas=null,auto=readLocal('auto')!=='0',shuffled=readLocal('shuffle')==='1',deal=null,filmOn=false;
  const savedView=readLocal('treeView');
@@ -483,6 +484,8 @@ const TreePage=(()=>{
  }
  async function open(next,opt={}){
    const {at:to,play=false,mute=false,wear:look='',comment:focus=''}=opt,mark=++turn;
+   loading=mark;let ready=false;
+   try{
    if(typeof Safe==='object')void Safe.ready();
    flushTrim();
    if(trims.size){
@@ -491,6 +494,7 @@ const TreePage=(()=>{
    }
    let same=next===src&&!!tree,found=same&&tried?tree:await read(next,same);
    if(mark!==turn)return;
+   if(found&&found.key&&!found.mix&&Store.trees.some(x=>x&&x.key===found.key))found={...found,mine:true};      // 내 트리를 남의 트리로 잘못 알지 않는다
    if(theirs(found)&&found.moments.length){
      if(!await cleared(mark,()=>void open(next,opt)))return;
      same=same&&!!tree;
@@ -553,6 +557,14 @@ const TreePage=(()=>{
      void Share.view(tree,k1,i=>{const j=index(tree.moments[i].momentKey);if(j>=0)choose(j)}).catch(()=>null)
     }
    }
+   ready=true;
+   }finally{
+     if(loading===mark){
+       loading=0;
+       if(ready&&waiting.length){const jobs=waiting;waiting=[];for(const job of jobs){try{job()}catch{}}}
+       else if(!ready)waiting=[];
+     }
+   }
  }
  async function refresh({inQueue=false}={}){
    const mark=++turn,stay=now().momentKey;
@@ -564,9 +576,10 @@ const TreePage=(()=>{
    if(mark!==turn||!found?.moments.length)return;
    tried=false;tree=found;at=Math.max(0,index(stay));frame();paint()
  }
- const canAdd=()=>tree.mine&&!tree.mix;
+ const canAdd=()=>!!tree&&tree.mine===true&&!tree.mix;
  const add=()=>Composer.open({tree});
- const more=()=>canAdd()?add():LT.take(tree);
+ const whenReady=fn=>{if(loading||!tree){waiting.push(fn);return}fn()};
+ const more=()=>whenReady(()=>{if(!tree||tree.mix)return;if(canAdd())add();else LT.take(tree)});
  function frame(){
    const live=!!tree.key||tree.mix||!!shelf(),mine=tree.mine,p=tree.play,own=mine&&!tree.mix;   // #3185: 추천 트리에도 댓글 칸이 열린다
    // #3067: 놀이 결과 트리 이름은 저장된 이름(한국어 원문) 대신 화면 언어의 놀이 이름으로 보여 준다.
@@ -1414,7 +1427,7 @@ function commentHeadFor(r){
    try{await account.look(t.key,id);await Store.load()}
    catch{t.skin=was;t.skinFree=free;if(tree===t)paint();LT.toast(T('pleaseTryAgain'))}
  }
- $('seeShape').onclick=()=>menu();Reach.row($('shapeMenu'));
+ $('seeShape').onclick=()=>whenReady(menu);Reach.row($('shapeMenu'));
  document.addEventListener('pointerdown',e=>{
    if(!$('shapeMenu').contains(e.target)&&e.target!==$('seeShape'))fold();
    if(!$('momentMenu').contains(e.target)&&e.target!==$('seeMenu'))closeMore();
@@ -1454,6 +1467,7 @@ function commentHeadFor(r){
  say.onclick=()=>{if(!Store.nick)ask()};
  $('say').onsubmit=async e=>{
    e.preventDefault();
+   if(loading||!tree){if(say.value.trim())waiting.push(()=>$('say').requestSubmit());return}
    if(!Store.nick){ask();return}
    const text=say.value.trim(),m=now(),key=spot(m);
    if(!text||busy)return;
@@ -1487,6 +1501,7 @@ function commentHeadFor(r){
  // #3075: 누르면 바로 화면에 반영하고(느린 망에서도 '무반응'으로 보이지 않게), 서버가 거절하면 이유를 알린다.
  let likeBusy=false;
  $('seeLike').onclick=async()=>{
+   if(loading||!tree){waiting.push(()=>$('seeLike').click());return}
    if(!Store.nick){LT.login();return}
    if(likeBusy)return;
    const m=now(),wasLiked=!!m.liked,wasLikes=Number(m.likes)||0,on=!wasLiked;
@@ -1508,7 +1523,7 @@ function commentHeadFor(r){
      if(tree)paint();
    }
  };
- $('seeTalk').onclick=()=>{side=side==='talk'?'':'talk';paint();if(side){void loadCommentHead().then(()=>{if(side==='talk'&&tree)drawSide()});if(innerWidth<innerHeight)$('sidePanel').scrollIntoView({block:'nearest'})}};
+ $('seeTalk').onclick=()=>{if(loading||!tree){waiting.push(()=>$('seeTalk').click());return}side=side==='talk'?'':'talk';paint();if(side){void loadCommentHead().then(()=>{if(side==='talk'&&tree)drawSide()});if(innerWidth<innerHeight)$('sidePanel').scrollIntoView({block:'nearest'})}};
  function toggleLoop(){auto=!auto;storeLocal('auto',auto?'1':'0');if(!auto)clearTimeout(jump);paint()}
  function toggleMix(){shuffled=!shuffled;storeLocal('shuffle',shuffled?'1':'0');deal=null;paint()}
  function toggleSound(){const on=still();if(wide())storeLocal('voice',on?'1':'0');hush=!on&&!wide();loud=on;screen.sound(on);paint()}
@@ -1522,7 +1537,7 @@ function commentHeadFor(r){
    if(wide()&&e.target.closest('[data-strip]')&&$('say').querySelector('.sayRow:focus-within'))e.preventDefault();
  });
  $('say').querySelectorAll('[data-strip]').forEach(b=>b.onclick=()=>{
-   if(!tree)return;
+   if(loading||!tree){waiting.push(()=>b.click());return}
    const pick=b.dataset.strip;
    if(wide()){      // 디자인 v7.12: [댓글]을 한 번 더 누르면 댓글 목록이 열린다
      const again=pick===strip||TreeWide.noMemo(tree);
@@ -1541,7 +1556,8 @@ function commentHeadFor(r){
  });
  // #3075: 재생·멈춤 단추 — 재생 중이면 멈추고 멈춰 있으면 이어서, 아직 안 틀었으면 이 순간을 처음부터.
  $('seePlay').onclick=()=>{
-   if(!tree||!now())return;
+   if(loading||!tree){waiting.push(()=>$('seePlay').click());return}
+   if(!now())return;
    if(screen.on&&screen.playing()){screen.pause();paintPlay();return}
    if(screen.press()){paintPlay();return}
    if(screen.on){screen.resume();paintPlay();return}
@@ -1568,7 +1584,7 @@ function commentHeadFor(r){
   if(history.state?.inside)history.back();else LT.go(Store.nick?'/space':'/')
  };
  // #3000 묶음 F: [보내기]는 공유 창(축하 모양 고르기·미리보기·주소 복사). 공유 창이 없으면 예전처럼 주소만 복사한다.
- $('treeSend').onclick=()=>{if(!tree)return;if(typeof Share!=='undefined')Share.open(tree,{skin:displaySkin(),at:now().momentKey});else LT.send(tree.key)};
+ $('treeSend').onclick=()=>{if(loading||!tree){waiting.push(()=>$('treeSend').click());return}if(typeof Share!=='undefined')Share.open(tree,{skin:displaySkin(),at:now().momentKey});else LT.send(tree.key)};
  $('seeCount').onclick=()=>{if(!tree||!tree.mine||tree.mix||cleanOn()||tree.draft)return;if(typeof Cheer!=='undefined')Cheer.open(tree)};
  $('treePlant').onclick=()=>LT.plant(tree);
  $('treeOpen').onclick=()=>Share.showRanges(tree);
@@ -1591,7 +1607,7 @@ function commentHeadFor(r){
    BigWide.drop();NoteWide.drop();TalkWide.drop();others.clear();rowsAt='';moreRun++;moreBusy=moreBad=false;tried=false;span='cut';bound=0;TreeWide.drop();Order51.shut();stillGo?.remove();Detail.drop();endScene();flush();Memo.shut();src='';tree=null;rows=[];wants=false;side='';talkFocus='';talkFocused='';talkFocusScrolled=false;replyOpen.clear();if(popped){popped=false;popBox.hidden=true;document.documentElement.classList.remove('popOn')}loud=false;$('treePage').classList.remove('held','bigStage','wTalk','wMemo');setBig(false);toggleAt(false);exitFs();clearTimeout(jump);clearTimeout(heat);makePlayer.cool();screen.drop();Band.clear();$('momentMenu').hidden=true;$('shapeMenu').hidden=true;filmOn=false;$('film').hidden=true}
  return {open,refresh,can,change,look,feel,twinkle,play:(key,quiet=false)=>{const i=index(key);if(i<0)return;if(quiet){hush=true;loud=false;jumped=0}pick(i,true,quiet)},playAt:(key,t)=>{const i=index(key);if(i<0)return;atFrom=t;pick(i,true,false)},get quiet(){return !!tree&&screen.on&&still()},repaint:()=>{if(tree)paint()},      // play 의 quiet: 저절로 시작하는 재생 — 앞서 소리를 켰어도 소리 없이, 가운데 창을 띄우지 않고 그 자리에서 튼다. quiet: 지금 소리 없이 도는 중인가(모양 안의 소리 단추가 읽는다)
    rest:()=>screen.pause(),resume(){if(screen.on)screen.resume();return screen.on},show:key=>{const i=index(key);if(i>=0){pick(i,false);rest()}},get tried(){return tried},
-   drop(){++turn;hold('');leaveTree()},
+   drop(){++turn;loading=0;waiting=[];hold('');leaveTree()},
    escape(){if(popped)popUp(false,true);else if(!$('momentMenu').hidden)closeMore();else if(!$('shapeMenu').hidden)fold();else if(Detail.open)full(false);else if(!atBox.hidden)toggleAt(false);else if(fs)toggleFs();else if(cast()?.grown)cast().grow(false);else if($('treeShape').lime?.box.isConnected&&$('treeShape').lime.el.esc?.());else if(big)toggleBig()},
    find:key=>tree?.moments.find(m=>m.momentKey===key)||null,
    spot:key=>{const m=tree?.moments.find(x=>x.momentKey===key);return m?spot(m):''},seek:t=>{if(screen.on)screen.seek(Math.max(0,t))},hear,setAnniversary,get time(){return screen.time},get on(){return screen.on},

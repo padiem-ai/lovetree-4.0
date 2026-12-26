@@ -37,6 +37,7 @@ const ServerApi=(()=>{
  let domain=null;
  let shares=null;    // 내 공개 트리: treeId → shareId (4.1 이 알려 준다)
  let shareVideo=null; // 그 주소가 영상만일 때의 treeId. shareFor 가 돌려주는 값은 바꾸지 않는다.
+ let writesBlocked=false; // 다른 탭에서 나갔거나 회원이 바뀐 뒤 이 탭이 다시 확인되기 전에는 저장하지 않는다
 
  class Stop extends Error{constructor(status){super(String(status));this.status=status}}
  const fail=status=>new Stop(status);
@@ -70,6 +71,7 @@ const ServerApi=(()=>{
  }
  let playsHeld=null;   // #3135: 막 받은 내 놀이 기록 한 벌. 무엇이든 쓰면 버린다.
 async function http(path,{method='GET',body,retry=true,headers={},silent=false,keepalive=false,beforeSend}={}){
+  if(writesBlocked&&method!=='GET'){const e=fail(401);e.code='session_moved';throw e}
   // #3182: 5.1 은 처음 담거나 쓰기 전에 약관 동의를 한 번 묻는다(/v51/agree.js). 5 에는 Agree 가 없어 그대로 지나간다.
   if(globalThis.Agree&&!await globalThis.Agree.gate(path,{method,body,silent}))throw Object.assign(fail(503),{code:'agreement_needed'});
   const init={method,credentials:'same-origin',headers:{accept:'application/json',...headers}};
@@ -364,6 +366,7 @@ async function http(path,{method='GET',body,retry=true,headers={},silent=false,k
   doc={revision:got.revision,subject:got.subject,trees:Array.isArray(got.state?.trees)?got.state.trees:[],
    trash:Array.isArray(got.state?.trash)?got.state.trash:[],
    prefs:got.state?.prefs&&typeof got.state.prefs==='object'&&!Array.isArray(got.state.prefs)?got.state.prefs:{}};
+  try{if(typeof got.subject==='string'&&got.subject)localStorage.setItem('lovetree.v41.login-subject',got.subject)}catch{}
   shares=null;                // 공개 주소 목록도 새로 읽는다
   await syncExtras();
   return doc;
@@ -1952,7 +1955,9 @@ async function http(path,{method='GET',body,retry=true,headers={},silent=false,k
   for(const [k,m] of Object.entries(e?.moments||{}))if(out&&Number.isFinite(m?.put)){out.moments??={};out.moments[k]={...out.moments[k],put:m.put}}
   return out
  }
- return Object.freeze({call,probe,patient,momentStats,treeMoments,agreement,agree,tasteNow,changeTaste,shelfOrder,saveShelfOrder,back,mode:()=>mode,subject:()=>doc?.subject||'',record,editRecord,removeRecord,trashList,trashAction,sweepTrash,treeTies,extrasNow,cachedExtras,trouble:()=>trouble,notifySanction,readTreeExtras,saveTreeExtras,importLocalExtras,readExtras,saveExtras,saveExtrasStrict,
+ function resetSession(){mode='';trouble='';me=null;doc=null;shares=null;shareVideo=null;pulled.clear();bare.clear()}
+ function setBlocked(on){writesBlocked=!!on}
+ return Object.freeze({call,probe,patient,momentStats,treeMoments,agreement,agree,tasteNow,changeTaste,shelfOrder,saveShelfOrder,back,mode:()=>mode,subject:()=>doc?.subject||'',resetSession,setBlocked,record,editRecord,removeRecord,trashList,trashAction,sweepTrash,treeTies,extrasNow,cachedExtras,trouble:()=>trouble,notifySanction,readTreeExtras,saveTreeExtras,importLocalExtras,readExtras,saveExtras,saveExtrasStrict,
   savePlayFull,playCounts,countPlay,room,roomPeek,shareState,saveShareState,shareStamp,shareTree,shareOf,savePlayVisibility,revokeShare,listMyShares,treeVisibilityAll,getTreeVisibility,treeAccess,setTreeVisibility,setTreeDiscover,
 discoverList,discoverRead,discoverCreate,discoverUpdate,discoverRemove,discoverReact,handleInfo,setHandle,
   discoveries,discovery,saveDiscovery,removeDiscovery,reactDiscovery,discoveryCountries,

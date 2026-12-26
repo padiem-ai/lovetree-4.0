@@ -80,6 +80,5 @@ const Find=(()=>{
  }
  // 다른 화면으로 가면 찾던 것을 멈춘다. 나갔거나 다른 회원으로 들어왔으면 비운다.
  function drop(){++turn;clearTimeout(timer);ctrl?.abort();ctrl=null;if(owner!==null&&owner!==Store.nick)wipe()}
- window.addEventListener('storage',e=>{const k=e.key||'';if(e.key===null||k==='lt51.left'||k==='lovetree.v41.login-subject')wipe()});
  return {draw,drop,wipe}
 })();
