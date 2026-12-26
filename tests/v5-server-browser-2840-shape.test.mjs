@@ -890,6 +890,12 @@ async function memoBook(t, name) {
   await turn(1);
   const pen = async (expected) => {
     const button = pad.locator('[data-pen]');
+    // 저장이 끝나면 책을 한 번 더 그려 연필이 새것으로 바뀐다. 같은 연필이 이어진 여덟 장 동안 그대로일 때 누른다.
+    await leafUntil(p, () => {
+      const now = document.getElementById('treeShape').lime.el.querySelector('.volume .pad [data-pen]'), was = window.__pen;
+      window.__pen = { now, n: now && was?.now === now ? was.n + 1 : 0 };
+      return window.__pen.n >= 8;
+    });
     if (await paper()) await button.press('Enter');
     else await button.click();
     assert.equal(await field.inputValue(), expected);
