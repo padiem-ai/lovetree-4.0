@@ -3,6 +3,16 @@ import assert from 'node:assert/strict';
 // #369 1~4: 공유 창의 단계 표시·링크 만들기 이유·복사 안내·둘러보기 스위치·공개 범위 접기.
 import fs from 'node:fs';
 import { createMessages } from '../public/v41/shell/messages.mjs';
+import { createShareApi } from '../public/v41/share-api.mjs';
+import { createSettingsDialog } from '../public/v41/shell/settings.mjs';
+import { createDiscoverRuntime } from '../public/v41/shell/discover-runtime.mjs';
+import { createTree } from '../src/domain.js';
+import { createShareHandler, createShareService } from '../server/share-service.js';
+import { createWorkspaceService } from '../server/workspace-service.js';
+import { createMemoryWorkspaceRepo } from '../server/testing/memory-workspace-repo.js';
+import { createMemoryShareRepo } from '../server/testing/memory-share-repo.js';
+import { createMemoryTreeVisibilityRepo } from '../server/testing/memory-tree-visibility-repo.js';
+import { createMemoryTreeDiscoverRepo } from '../server/testing/memory-tree-discover-repo.js';
 
 const html = fs.readFileSync(new URL('../public/v41/index.html', import.meta.url), 'utf8');
 const shareHtml = html.slice(html.indexOf('<dialog id="share-panel"'), html.indexOf('</dialog>', html.indexOf('<dialog id="share-panel"')));
@@ -14,7 +24,8 @@ function fakeElement(extra = {}) {
     addEventListener(type, fn) { this.listeners = this.listeners || {}; this.listeners[type] = fn; },
     setAttribute(name, value) { this.attrs[name] = value; },
     getAttribute(name) { return this.attrs[name] ?? null; },
-    replaceChildren() { this.children = []; },
+    removeAttribute(name) { delete this.attrs[name]; delete this[name]; },
+    replaceChildren(...kids) { this.children = kids; this.textContent = ''; },
     append(...kids) { this.children.push(...kids); },
     select() { this.selected = true; },
     focus() { this.focused = true; },
@@ -27,8 +38,8 @@ function fakeElement(extra = {}) {
   return Object.assign(node, extra);
 }
 
-function shareHarness({ confirmAnswer = true, clipboard = null, visibilityAnswer = null, discoverAnswer = false, visibility = 'public', activeShare = false, shareRows = null, listWait = null, revokeAnswer = null } = {}) {
-  const saved = {window: globalThis.window, document: globalThis.document, location: globalThis.location, addEventListener: globalThis.addEventListener, confirm: globalThis.confirm, LT41Confirm: globalThis.LT41Confirm};
+function shareHarness({ runtime = null, confirmAnswer = true, clipboard = null, visibilityAnswer = null, discoverAnswer = false, visibility = 'public', activeShare = false, shareRows = null, listWait = null, revokeAnswer = null } = {}) {
+  const saved = {LT41_DISCOVER:globalThis.LT41_DISCOVER, LT41_DISCOVER_PENDING:globalThis.LT41_DISCOVER_PENDING, window: globalThis.window, document: globalThis.document, location: globalThis.location, addEventListener: globalThis.addEventListener, dispatchEvent: globalThis.dispatchEvent, confirm: globalThis.confirm, LT41Confirm: globalThis.LT41Confirm};
   for (const key of ['window', 'document', 'location', 'addEventListener', 'confirm']) delete globalThis[key];
   const els = {};
   const events = {};
@@ -36,6 +47,7 @@ function shareHarness({ confirmAnswer = true, clipboard = null, visibilityAnswer
   const requests = [];
   const remembered = [];
   globalThis.addEventListener = (type, fn) => { events[type] = fn; };
+  globalThis.dispatchEvent = event => events[event.type]?.(event);
   globalThis.location = {origin: 'https://lovetree-4-0.pages.dev', hostname: 'lovetree-4-0.pages.dev', hash: ''};
   globalThis.document = { createElementNS: (ns, tag) => ({ tagName: String(tag), namespaceURI: String(ns), attrs: {}, children: [], setAttribute(n,v){this.attrs[n]=String(v)}, getAttribute(n){return this.attrs[n]??null}, append(...k){this.children.push(...k)}, querySelector(){return null}, querySelectorAll(){return []} }), createElement: () => fakeElement(), querySelectorAll: () => []};
   globalThis.confirm = () => confirmAnswer;
@@ -72,7 +84,12 @@ function shareHarness({ confirmAnswer = true, clipboard = null, visibilityAnswer
     getMember: () => member,
     shareApi,
     discoverOf: treeId => discoverNow.has ? discoverNow.discover : null,
-    rememberDiscover: (treeId, value, listed, pending) => { discoverNow.has = true; discoverNow.discover = value === true; remembered.push([treeId, value, listed, pending]); },
+    rememberDiscover: (treeId, value, listed, pending) => {
+      discoverNow.has = value !== null;
+      if (discoverNow.has) discoverNow.discover = value === true;
+      remembered.push([treeId, value, listed, pending]);
+      runtime?.rememberDiscover(treeId, value, listed, pending);
+    },
     notify: text => calls.notify.push(text),
     panel: id => { calls.panels.push(id); (els[id] ||= fakeElement()).open = true; },
     show: () => {},
@@ -90,7 +107,7 @@ function shareHarness({ confirmAnswer = true, clipboard = null, visibilityAnswer
     journey: {}
   });
   return {
-    messages, els, calls, requests, remembered, shareSteps,
+    messages, els, calls, requests, remembered, shareSteps, shareApi,
     readCounts: () => ({visibilityReads, discoverReads}),
     stage: () => shareSteps.map(li => li.dataset.state).join(','),
     next: () => els['share-next'].textContent,
@@ -111,6 +128,27 @@ test('공유 창을 열면 1단계(고르기)가 현재이고, 링크 만들기�
     assert.match(h.next(), /고른 뒤/);
     assert.equal(h.reason().hidden, false, '이유 문구가 보인다');
     assert.equal(h.reason().text, '먼저 미리보기를 확인해 주세요.');
+  } finally { h.restore(); }
+});
+
+test('#3213 첫 목록 조회와 다시 열기 동안 예전 주소 대신 기존 불러오는 문구가 보인다', async () => {
+  const h = shareHarness({activeShare:true});
+  const list = h.shareApi.list;
+  try {
+    for (let pass = 0; pass < 2; pass++) {
+      const gate = Promise.withResolvers(), started = Promise.withResolvers();
+      h.shareApi.list = async () => { started.resolve(); await gate.promise; return list(); };
+      const opening = h.messages.openSharePanel();
+      await started.promise;
+      try {
+        assert.equal(h.els['share-panel'].open, true);
+        assert.deepEqual(h.els['share-list'].children.map(p => p.textContent), ['공유 내역을 불러오는 중입니다.']);
+        assert.equal(h.els['share-current-url'].textContent, '');
+      } finally { gate.resolve(); await opening; }
+      assert.equal(buttonsNamed(h.els['share-list'], '공유 취소').length, 1);
+      assert.match(h.els['share-current-url'].textContent, /share-1$/);
+      h.els['share-panel'].close();
+    }
   } finally { h.restore(); }
 });
 
@@ -154,6 +192,42 @@ test('선택을 바꾸면 단계가 고르기로 돌아가고 이유 문구가 �
     assert.equal(h.reason().hidden, false);
   } finally { h.restore(); }
 });
+
+for (const [field, value] of [['share-moment', 'm2'], ['share-view', 'board']]) {
+  test(`#3213 ${field} 변경 전 미리보기는 다시 같은 선택으로 돌아와도 새 응답을 덮지 않는다`, async () => {
+    const h = shareHarness(), first = Promise.withResolvers(), second = Promise.withResolvers();
+    try {
+      window.LT41.tree.moments.push({id:'m2', title:'두 번째 순간'});
+      await h.messages.openSharePanel();
+      const pick = h.els[field], original = pick.value;
+      const preview = h.els['share-preview'];
+      const result = title => ({ok:true, preview:{previewToken:title, tree:{title, moments:[]}}});
+      h.shareApi.preview = () => first.promise;
+      const outdated = preview.onclick();
+      pick.value = value;
+      pick.onchange();
+      first.resolve(result('이전'));
+      await outdated;
+      assert.equal(h.els['share-preview-result'].hidden, true);
+      assert.equal(h.els['share-create'].disabled, true);
+      assert.equal(h.stage(), 'current,todo,todo');
+      assert.equal(preview.disabled, false);
+      pick.value = original;
+      pick.onchange();
+      h.shareApi.preview = () => second.promise;
+      const delayed = preview.onclick();
+      for (const choice of [value, original]) { pick.value = choice; pick.onchange(); }
+      h.shareApi.preview = async () => result('최신');
+      await preview.onclick();
+      second.resolve(result('늦은 응답'));
+      await delayed;
+      assert.match(h.els['share-preview-summary'].textContent, /최신/);
+      assert.equal(h.stage(), 'done,done,current');
+      await h.els['share-create'].onclick();
+      assert.deepEqual(h.requests, [['create', {treeId:'tree1', entryMomentId:'m1', view:'book', previewToken:'최신'}]]);
+    } finally { h.restore(); }
+  });
+}
 
 test('링크를 만들면 열어 보기 주소가 채워진다(#538: 둘러보기 스위치는 자동 소개로 정리됐다)', async () => {
   const h = shareHarness();
@@ -227,6 +301,438 @@ function buttonsNamed(node, name, found = []) {
   for (const child of node.children || []) buttonsNamed(child, name, found);
   return found;
 }
+
+function watchVisibility(h, respond) {
+  const calls = [];
+  const api = createShareApi({fetchImpl: async (path, init) => {
+    calls.push([path, init.method, JSON.parse(init.body)]);
+    return respond();
+  }});
+  h.shareApi.setTreeVisibility = async (...args) => {
+    const result = await api.setTreeVisibility(...args);
+    // 이 대역의 닫기 뒤 새 조회는 처리 전 고정 목록이 아니라 닫힌 서버 상태를 읽는다.
+    if (result.ok && args[2]?.closeLinks === true) {
+      h.shareApi.getTreeVisibility = async () => ({ok:true, treeId:args[0], visibility:'private', discover:false});
+      h.shareApi.getTreeDiscover = async () => ({ok:true, treeId:args[0], discover:false, listed:false, pending:false});
+      h.shareApi.list = async () => ({ok:true, shares:[]});
+    }
+    return result;
+  };
+  return calls;
+}
+
+test('#3213 이미 나만 보기여도 직접 선택하면 메모·영상 주소를 모두 닫고 소개와 복사도 끈다', async () => {
+  const shareRows = ['book', 'video'].map(mode => ({id:mode, treeId:'tree1', status:'active', mode, view:'book'}));
+  const h = shareHarness({visibility:'private', confirmAnswer:false, discoverAnswer:true, shareRows});
+  try {
+    const calls = watchVisibility(h, () => Response.json({treeId:'tree1', visibility:'private', discover:false, closedLinks:2}));
+    await h.messages.openSharePanel();
+    assert.equal(h.els['share-vis-private'].getAttribute('aria-checked'), 'true');
+    assert.equal(h.els['share-vis-private'].disabled, false);
+    assert.equal(buttonsNamed(h.els['share-list'], '공유 취소').length, 2);
+    assert.equal(h.els['share-line-copy'].disabled, false);
+    await h.els['share-vis-private'].onclick();
+    assert.deepEqual(calls, [['/api/trees/tree1/visibility', 'PUT', {visibility:'private', closeLinks:true}]]);
+    assert.deepEqual(h.requests, [], '링크별 취소나 별도 소개 쓰기는 없다');
+    assert.equal(h.els['share-current'].hidden, true);
+    assert.equal(h.els['share-current-url'].textContent, '');
+    assert.equal(h.els['share-current-url'].title, '');
+    assert.ok(!h.els['share-current-open'].href && !h.els['share-current-reel-open'].href);
+    assert.ok(!h.els['share-current-copy'].dataset.url && !h.els['share-current-reel-copy'].dataset.url);
+    assert.equal(h.els['share-line-copy'].disabled, true);
+    assert.equal(buttonsNamed(h.els['share-list'], '공유 취소').length, 0);
+    assert.equal(h.els['share-disc-off'].getAttribute('aria-checked'), 'true');
+    assert.deepEqual(h.remembered.at(-1), ['tree1', false, false, false]);
+  } finally { h.restore(); }
+});
+
+test('#3213 방금 만든 주소도 직접 나만 보기를 누르면 사라지고 새 미리보기 단계가 된다', async () => {
+  const h = shareHarness();
+  try {
+    const calls = watchVisibility(h, () => Response.json({treeId:'tree1', visibility:'private', discover:false, closedLinks:1}));
+    await h.messages.openSharePanel();
+    await h.els['share-preview'].onclick();
+    await h.els['share-create'].onclick();
+    assert.deepEqual(calls, [], '#2729 링크 만들기로 공개 여부를 바꾸지 않는다');
+    assert.equal(h.els['share-created'].hidden, false);
+    assert.ok(h.els['share-url'].value);
+    await h.els['share-vis-private'].onclick();
+    assert.equal(h.els['share-created'].hidden, true);
+    assert.equal(h.els['share-url'].value, '');
+    assert.ok(!h.els['share-url'].dataset.shareId && !h.els['share-reel-copy'].dataset.url);
+    assert.ok(!h.els['share-open'].href && !h.els['share-reel-open'].href);
+    assert.equal(h.els['share-line-copy'].disabled, true);
+    assert.equal(h.stage(), 'current,todo,todo');
+    assert.equal(h.els['share-vis-private'].getAttribute('aria-checked'), 'true');
+  } finally { h.restore(); }
+});
+
+test('#3213 닫기 실패 시 공개 여부·소개와 주소를 다시 읽고 확인한 주소만 남긴다', async () => {
+  for (const state of ['closed', 'changed', 'unavailable']) {
+    const h = shareHarness({activeShare:true, discoverAnswer:true});
+    try {
+      await h.messages.openSharePanel();
+      assert.match(h.els['share-current-url'].textContent, /share-1$/);
+      const calls = [], active = state === 'changed';
+      Object.assign(h.shareApi, createShareApi({fetchImpl:async (path, init) => {
+        calls.push([init.method || 'GET', path]);
+        if (init.method === 'PUT') {
+          if (state === 'closed') throw new Error('lost response');
+          return Response.json({error:{code:'server_error'}}, {status:500});
+        }
+        if (state === 'unavailable') throw new Error('offline');
+        if (path === '/api/shares') return Response.json({shares:active ? [{treeId:'tree1', id:'different', status:'active', view:'book'}] : []});
+        if (path.endsWith('/discover')) return Response.json({treeId:'tree1', discover:active, listed:active, pending:false});
+        return Response.json({treeId:'tree1', visibility:active ? 'public' : 'private', discover:active});
+      }}));
+      await h.els['share-vis-private'].onclick();
+      assert.deepEqual(calls[0], ['PUT', '/api/trees/tree1/visibility']);
+      assert.deepEqual(calls.slice(1).sort(), [['GET', '/api/shares'], ['GET', '/api/trees/tree1/discover'], ['GET', '/api/trees/tree1/visibility']]);
+      assert.equal(h.els['share-current'].hidden, !active);
+      assert.equal(h.els['share-current-url'].textContent, active ? 'https://lovetree-4-0.pages.dev/t/different' : '');
+      assert.equal(h.els['share-line-copy'].disabled, !active);
+      assert.equal(h.els['share-vis-private'].getAttribute('aria-checked'), String(state === 'closed'));
+      assert.equal(h.els['share-vis-public'].getAttribute('aria-checked'), String(active));
+      assert.equal(h.els['share-disc-on'].getAttribute('aria-checked'), String(active));
+      assert.match(h.els['share-feedback'].textContent, /바꾸지 못했어요/);
+    } finally { h.restore(); }
+  }
+});
+
+async function connectShareServer(h, afterReply) {
+  const owner = {productId:'share-test', subjectId:'owner'};
+  const tree = createTree({subject:'공유', title:'첫 순간', date:'2026-12-01'});
+  const workspaceRepo = createMemoryWorkspaceRepo();
+  const workspace = createWorkspaceService({repo:workspaceRepo, productId:owner.productId});
+  await workspace.write(owner, {state:{version:1, trees:[tree]}, expectedRevision:0, clientKey:'seed'});
+  const service = createShareService({productId:owner.productId, workspaceRepo, shareRepo:createMemoryShareRepo(),
+    visibilityRepo:createMemoryTreeVisibilityRepo(), discoverRepo:createMemoryTreeDiscoverRepo()});
+  const handle = createShareHandler({productId:owner.productId, service, authenticate:async () => owner});
+  window.LT41 = {tree, trees:[tree], momentId:tree.moments[0].id};
+  Object.assign(h.shareApi, createShareApi({fetchImpl:async (path, {method='GET', headers, body=''}) => {
+    const reply = await handle({path, method, headers, body, query:new URLSearchParams()});
+    await afterReply(path, method, reply);
+    return Response.json(reply.body, {status:reply.status});
+  }}));
+  return tree;
+}
+
+for (const elsewhere of [false, true]) {
+  test(`#3213 늦은 닫기 성공이 ${elsewhere ? '다른 창' : '공유 창'}의 재공개와 새 주소를 덮지 않는다`, async () => {
+    const closed = Promise.withResolvers(), release = Promise.withResolvers();
+    const h = shareHarness({confirmAnswer:false});
+    try {
+      const tree = await connectShareServer(h, async (path, method, reply) => {
+        if (path.endsWith('/visibility') && method === 'PUT' && reply.body.visibility === 'private') {
+          closed.resolve(reply);
+          await release.promise;
+        }
+      });
+      const api = h.shareApi, els = h.els;
+      await h.messages.openSharePanel();
+      await els['share-vis-public'].onclick();
+      await els['share-preview'].onclick();
+      await els['share-create'].onclick();
+      const old = els['share-url'].dataset.shareId;
+      assert.equal((await api.read(old)).status, 200);
+      const closing = els['share-vis-private'].onclick();
+      assert.equal((await closed.promise).body.closedLinks, 1);
+      assert.equal((await api.read(old)).status, 410);
+      if (elsewhere) {
+        assert.equal((await api.setTreeVisibility(tree.id, 'public')).ok, true);
+        const input = {treeId:tree.id, entryMomentId:tree.moments[0].id, view:'book'};
+        const {preview} = await api.preview(input);
+        assert.equal((await api.create({...input, previewToken:preview.previewToken})).status, 201);
+      } else {
+        await els['share-vis-public'].onclick();
+        if (!els['share-start-new'].hidden) els['share-start-new'].onclick();
+        await els['share-preview'].onclick();
+        await els['share-create'].onclick();
+      }
+      assert.equal((await api.setTreeDiscover(tree.id, true)).ok, true);
+      const active = (await api.list()).shares.filter(row => row.status === 'active');
+      assert.equal(active.length, 1);
+      assert.notEqual(active[0].id, old);
+      assert.equal((await api.read(active[0].id)).status, 200);
+      assert.equal((await api.getTreeVisibility(tree.id)).visibility, 'public');
+      release.resolve();
+      await closing;
+      assert.equal(els['share-vis-public'].getAttribute('aria-checked'), 'true');
+      assert.equal(els['share-vis-private'].getAttribute('aria-checked'), 'false');
+      assert.equal(els['share-disc-on'].getAttribute('aria-checked'), 'true');
+      assert.equal(els['share-current-copy'].dataset.url, location.origin + '/t/' + active[0].id);
+      assert.equal(els['share-line-copy'].disabled, false);
+      assert.equal(buttonsNamed(els['share-list'], '공유 취소').length, 1);
+      assert.doesNotMatch(els['share-feedback'].textContent, /나만 보기로 바꿨어요/);
+    } finally { release.resolve(); h.restore(); }
+  });
+}
+
+test('#3213 이전 창의 닫기가 늦게 끝나도 같은 트리의 공유 창을 다시 여는 동작은 취소되지 않는다', async () => {
+  const h = shareHarness({activeShare:true});
+  const close = Promise.withResolvers(), read = Promise.withResolvers(), started = Promise.withResolvers();
+  try {
+    await h.messages.openSharePanel();
+    h.shareApi.setTreeVisibility = () => close.promise;
+    const closing = h.els['share-vis-private'].onclick();
+    h.els['share-panel'].close();
+    h.shareApi.getTreeVisibility = () => { started.resolve(); return read.promise; };
+    const opening = h.messages.openSharePanel();
+    await started.promise;
+    h.shareApi.getTreeVisibility = async () => ({ok:true, visibility:'public'});
+    h.shareApi.list = async () => ({ok:true, shares:[{treeId:'tree1', id:'new', status:'active', view:'book'}]});
+    close.resolve({ok:true, treeId:'tree1', visibility:'private', discover:false, closedLinks:1});
+    await closing;
+    read.resolve({ok:true, visibility:'private'});
+    await opening;
+    assert.equal(h.els['share-panel'].open, true);
+    assert.equal(h.els['share-vis-public'].getAttribute('aria-checked'), 'true');
+    assert.equal(h.els['share-current-copy'].dataset.url, location.origin + '/t/new');
+    assert.deepEqual(h.calls.confirm, []);
+  } finally { h.restore(); }
+});
+
+test('#3213 닫기 전에 서버가 만든 주소의 늦은 응답과 이전 미리보기는 되살아나지 않는다', async () => {
+  const created = Promise.withResolvers(), release = Promise.withResolvers();
+  const h = shareHarness({confirmAnswer:false});
+  try {
+    const tree = await connectShareServer(h, async (path, method, reply) => {
+      if (path === '/api/shares' && method === 'POST') {
+        created.resolve(reply);
+        await release.promise;
+      }
+    });
+    await h.messages.openSharePanel();
+    await h.els['share-preview'].onclick();
+    assert.equal(h.els['share-create'].disabled, false);
+    const making = h.els['share-create'].onclick();
+    const first = await created.promise;
+    assert.equal(first.status, 201);
+    assert.equal(first.body.visibility, 'private', '#2729 생성만으로 공개되지 않는다');
+    const id = first.body.share.id;
+    assert.equal((await h.shareApi.read(id)).status, 200);
+    await h.els['share-vis-private'].onclick();
+    assert.equal((await h.shareApi.read(id)).status, 410);
+    release.resolve();
+    await making;
+    assert.equal(h.els['share-created'].hidden, true, '거둔 뒤 도착한 생성 응답을 복사할 수 없다');
+    assert.equal(h.els['share-line-copy'].disabled, true);
+    await h.els['share-preview'].onclick();
+    assert.equal(h.els['share-create'].disabled, false);
+    await h.els['share-vis-private'].onclick();
+    assert.equal(h.els['share-create'].disabled, true, '서버에서 닫은 미리보기를 재사용하지 않는다');
+    await h.els['share-preview'].onclick();
+    await h.els['share-create'].onclick();
+    const active = (await h.shareApi.list()).shares.filter(row => row.status === 'active');
+    assert.equal(active.length, 1);
+    assert.notEqual(active[0].id, id);
+    assert.ok(h.els['share-current-url'].textContent.endsWith('/' + active[0].id));
+    assert.equal((await h.shareApi.getTreeVisibility(tree.id)).visibility, 'private');
+  } finally { release.resolve(); h.restore(); }
+});
+
+test('#3213 나만 보기를 직접 고르면 늦은 목록으로 이전 주소나 공개 확인을 되살리지 않는다', async () => {
+  const list = Promise.withResolvers();
+  const h = shareHarness({visibility:'private', activeShare:true, listWait:list.promise});
+  try {
+    const calls = watchVisibility(h, () => Response.json({treeId:'tree1', visibility:'private', discover:false, closedLinks:1}));
+    const opening = h.messages.openSharePanel();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(h.els['share-panel'].open, true);
+    await h.els['share-vis-private'].onclick();
+    list.resolve();
+    await opening;
+    assert.equal(h.els['share-current'].hidden, true);
+    assert.deepEqual(h.calls.confirm, []);
+    assert.equal(calls.length, 1);
+  } finally { list.resolve(); h.restore(); }
+});
+
+function settingsHarness(t, fetchImpl, runtime = null) {
+  const h = shareHarness({activeShare:true, discoverAnswer:true, runtime});
+  const storage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  t.after(() => {
+    h.restore();
+    if (storage) Object.defineProperty(globalThis, 'localStorage', storage);
+    else delete globalThis.localStorage;
+  });
+  Object.defineProperty(globalThis, 'localStorage', {value:{getItem:() => null}, configurable:true});
+  const $ = id => (h.els[id] ||= fakeElement());
+  const pub = fakeElement(), priv = fakeElement();
+  const row = fakeElement({dataset:{treeVisibilityTree:'tree2', treeVisibilityValue:'private'}});
+  $('settings-tree-visibility-list').querySelectorAll = selector => selector === '[data-tree-visibility-value]' ? [row] : [];
+  document.querySelector = () => null;
+  document.querySelectorAll = selector => ({'[data-tree-manager-public]':[pub], '[data-tree-manager-private]':[priv]})[selector] || [];
+  const deps = {
+    $, shareApi:createShareApi({fetchImpl}), notify:text => h.calls.notify.push(text),
+    member:{snapshot:() => ({owned:true})}, model:{trees:[window.LT41.tree, {id:'tree2', title:'다른 트리'}]},
+    displayTreeTitle:name => name, readShelfView:() => 'shelf', readWriteTab:() => 'easy'
+  };
+  const boot = {
+    currentPageTurn:() => 'paper', currentShareView:() => 'book', currentDateStyle:() => 'dot',
+    currentNetworkView:() => 'network', currentStartPlace:() => 'home', quickAddTargetMode:() => 'current', quickAddFixedTreeId:() => ''
+  };
+  if (runtime) {
+    Object.assign(h.shareApi, deps.shareApi);
+    Object.assign(runtime, {source:'server', model:deps.model, shareApi:h.shareApi});
+    createDiscoverRuntime(runtime).mount();
+  }
+  const settings = createSettingsDialog({deps, boot});
+  return {settings, row, pub, priv, notices:h.calls.notify, share:h};
+}
+
+test('#3213 설정·트리 관리에서 주소를 닫으면 서재 소개 표시와 공유 창에 남은 주소도 비운다', async t => {
+  const closed = new Set();
+  const {share, settings, row, priv} = settingsHarness(t, async (path, init) => {
+    const treeId = path.split('/')[3];
+    if (path === '/api/shares') return Response.json({shares:closed.has('tree1') ? [] : [{treeId:'tree1', id:'share-1', status:'active', view:'book'}]});
+    if (init.method === 'PUT') {
+      closed.add(treeId);
+      return Response.json({treeId, visibility:'private', discover:false, closedLinks:1});
+    }
+    const active = !closed.has(treeId);
+    if (path.endsWith('/discover')) return Response.json({treeId, discover:active, listed:active, pending:false});
+    return Response.json({treeId, visibility:active ? 'public' : 'private', discover:active});
+  }, {});
+  await share.messages.openSharePanel();
+  assert.equal(share.els['share-line-copy'].disabled, false);
+  share.els['share-panel'].close();
+  settings.paintTreeVisibilityList();
+  await row.onclick();
+  assert.deepEqual(share.remembered.at(-1), ['tree2', false, false, false]);
+  assert.match(share.els['share-current-url'].textContent, /share-1$/);
+  await priv.onclick();
+  assert.deepEqual(share.remembered.at(-1), ['tree1', false, false, false]);
+  assert.equal(share.els['share-current-url'].textContent, '');
+  assert.equal(share.els['share-line-copy'].disabled, true);
+});
+
+test('#3213 트리 관리와 설정 목록은 각각 고른 트리의 나만 보기에만 닫기를 붙인다', async t => {
+  const calls = [];
+  const h = settingsHarness(t, async (path, init) => {
+    const treeId = path.split('/')[3];
+    if (init.method !== 'PUT') return Response.json({treeId, visibility:'private', discover:false});
+    const body = JSON.parse(init.body);
+    calls.push([path, body]);
+    return Response.json({treeId, visibility:body.visibility, discover:false, ...(body.closeLinks ? {closedLinks:1} : {})});
+  });
+  await h.settings.paintTreeManagerVisibility();
+  assert.equal(h.priv.getAttribute('aria-checked'), 'true');
+  await h.priv.onclick();
+  await h.pub.onclick();
+  await h.row.onclick();
+  assert.deepEqual(calls, [
+    ['/api/trees/tree1/visibility', {visibility:'private', closeLinks:true}],
+    ['/api/trees/tree1/visibility', {visibility:'public'}],
+    ['/api/trees/tree2/visibility', {visibility:'private', closeLinks:true}]
+  ]);
+  assert.equal(h.pub.getAttribute('aria-checked'), 'true', '다른 트리 설정으로 관리 중인 트리가 바뀌지 않는다');
+});
+
+test('#3213 트리 관리·설정에서 닫기 응답이 끊기면 해당 트리만 다시 읽는다', async t => {
+  const calls = [];
+  const h = settingsHarness(t, async (path, init) => {
+    const treeId = path.split('/')[3];
+    calls.push([treeId, init.method || 'GET']);
+    if (init.method === 'PUT') throw new Error('offline');
+    return Response.json({treeId, visibility:calls.length === 1 ? 'public' : 'private', discover:false});
+  });
+  await h.settings.paintTreeManagerVisibility();
+  assert.equal(h.pub.getAttribute('aria-checked'), 'true');
+  await h.priv.onclick();
+  await h.row.onclick();
+  assert.deepEqual(calls, [['tree1','GET'], ['tree1','PUT'], ['tree1','GET'], ['tree2','PUT'], ['tree2','GET']]);
+  assert.equal(h.priv.getAttribute('aria-checked'), 'true');
+  assert.match(h.notices.at(-1), /바꾸지 못했어요/);
+});
+
+for (const outcome of ['closed', 'changed', 'offline', 'late']) {
+  test(`#3213 트리 관리 닫기 뒤 공유 창과 서재는 서버에서 다시 확인한 값만 쓴다: ${outcome}`, async t => {
+    const ctx = {}, reads = [], committed = Promise.withResolvers(), release = Promise.withResolvers();
+    let current = 'old';
+    const h = settingsHarness(t, async (path, init) => {
+      const treeId = 'tree1';
+      if (init.method === 'PUT') {
+        const body = JSON.parse(init.body);
+        if (body.visibility === 'public') {
+          current = 'new';
+          return Response.json({treeId, visibility:'public', discover:true});
+        }
+        current = outcome === 'changed' ? 'new' : outcome === 'offline' ? 'offline' : '';
+        committed.resolve(body);
+        if (outcome !== 'late') throw new Error('lost');
+        await release.promise;
+        return Response.json({treeId, visibility:'private', discover:false, closedLinks:1});
+      }
+      reads.push(path);
+      if (current === 'offline') throw new Error('unavailable');
+      if (path === '/api/shares') return Response.json({shares:current ? [{id:current, treeId, status:'active', view:'book'}] : []});
+      if (path.endsWith('/discover')) return Response.json({treeId, discover:!!current, listed:current === 'old', pending:current === 'new'});
+      return Response.json({treeId, visibility:current ? 'public' : 'private', discover:!!current});
+    }, ctx);
+    const {els, messages} = h.share;
+    ctx.rememberDiscover('tree2', true, true, false);
+    await messages.openSharePanel();
+    assert.deepEqual(globalThis.LT41_DISCOVER, {tree1:true, tree2:true});
+    assert.equal(els['share-current-copy'].dataset.url, location.origin + '/t/old');
+    reads.length = 0;
+    const closing = h.priv.onclick();
+    try {
+      assert.deepEqual(await committed.promise, {visibility:'private', closeLinks:true});
+      if (outcome === 'late') await h.pub.onclick();
+    } finally { release.resolve(); await closing; }
+    const active = current === 'new';
+    assert.equal(els['share-current-url'].textContent, active ? location.origin + '/t/new' : '');
+    assert.equal(els['share-line-copy'].disabled, !active);
+    assert.equal(els['share-disc-on'].getAttribute('aria-checked'), String(active));
+    assert.equal(els['share-vis-private'].getAttribute('aria-checked'), String(outcome === 'closed'));
+    assert.equal(h.priv.getAttribute('aria-checked'), String(outcome === 'closed'));
+    assert.equal(h.pub.getAttribute('aria-checked'), String(active));
+    assert.deepEqual(globalThis.LT41_DISCOVER, {tree2:true});
+    const pendingOf = (id) => ctx.pendingState.get(id);
+    assert.equal(pendingOf('tree1'), outcome === 'offline' ? undefined : active);
+    assert.equal(ctx.discoverOf('tree1'), outcome === 'offline' ? null : active);
+    assert.deepEqual(reads.sort(), ['/api/shares', '/api/trees/tree1/discover', '/api/trees/tree1/visibility']);
+    if (outcome === 'late') assert.deepEqual(h.notices, ['이 트리를 공개로 바꿨어요.']);
+    else assert.match(h.notices.at(-1), /바꾸지 못했어요/);
+    if (outcome === 'offline') {
+      current = '';
+      await ctx.loadDiscoverForTrees();
+      assert.equal(ctx.discoverOf('tree1'), false);
+      assert.deepEqual(reads.slice(3), ['/api/trees/tree1/discover']);
+    }
+  });
+}
+
+test('#3213 다른 트리의 설정 응답 유실은 그 트리의 소개만 갱신하고 먼저 시작한 서재 조회가 덮지 않는다', async t => {
+  const ctx = {}, started = Promise.withResolvers(), gate = Promise.withResolvers(), reads = [];
+  let closed = false;
+  const h = settingsHarness(t, async (path, init) => {
+    const treeId = path.split('/')[3];
+    if (init.method === 'PUT') { closed = true; throw new Error('lost'); }
+    reads.push(path);
+    if (path === '/api/shares') return Response.json({shares:[{id:'keep', treeId:'tree1', status:'active', view:'book'}]});
+    const discover = treeId === 'tree1' || !closed;
+    if (path.endsWith('/visibility')) return Response.json({treeId, visibility:discover ? 'public' : 'private', discover});
+    if (treeId === 'tree2' && !closed) { started.resolve(); await gate.promise; }
+    return Response.json({treeId, discover, listed:discover, pending:false});
+  }, ctx);
+  await h.share.messages.openSharePanel();
+  const prior = ctx.loadDiscoverForTrees();
+  await started.promise;
+  ctx.rememberDiscover('tree2', true, false, true);
+  const pendingOf = (id) => ctx.pendingState.get(id);
+  assert.equal(pendingOf('tree2'), true);
+  reads.length = 0;
+  h.settings.paintTreeVisibilityList();
+  try { await h.row.onclick(); } finally { gate.resolve(); await prior; }
+  assert.equal(ctx.discoverOf('tree2'), false);
+  assert.deepEqual(globalThis.LT41_DISCOVER, {tree1:true});
+  assert.deepEqual(globalThis.LT41_DISCOVER_PENDING, {});
+  assert.equal(h.share.els['share-current-copy'].dataset.url, location.origin + '/t/keep');
+  assert.equal(h.share.els['share-disc-on'].getAttribute('aria-checked'), 'true');
+  assert.deepEqual(reads.sort(), ['/api/trees/tree2/discover', '/api/trees/tree2/visibility']);
+});
 
 test('#3063 4.1 공유창은 영상만 링크를 지금 주소로 다시 쓰지 않는다', async () => {
   const video = { id: 'video-link-0001', treeId: 'tree1', status: 'active', view: 'book', mode: 'video', createdAt: '2026-12-23T09:00:00Z' };

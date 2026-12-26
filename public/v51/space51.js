@@ -53,16 +53,22 @@ const Space51=(()=>{
  const folder=button('','',()=>newFolder());      // 디자인은 폴더를 만드는 창만 있고 여는 단추가 없다
  books.id='spStory';lists.id='spLists';forget.id='spForget';folder.id='spFolder';menu.prepend(folder,Tidy.go,lists,books);menu.append(forget);
  const shut=()=>{if(menu.hidden)return;menu.hidden=true;Reach.gone(menu)};
+ let menuScroll=0;
  more.onclick=e=>{
    e.stopPropagation();if(!menu.hidden){shut();return}
    for(const b of menu.children){b.classList.remove('line','small');b.classList.add('menuItem')}
    forget.hidden=!Recent.list().length;menu.hidden=false;
+   menuScroll=page.scrollTop;
    const r=more.getBoundingClientRect(),w=menu.offsetWidth,h=menu.offsetHeight;menu.style.left=Math.max(8,Math.min(innerWidth-w-8,r.right-w))+'px';menu.style.top=Math.max(8,Math.min(innerHeight-h-8,r.bottom+6))+'px';Reach.small(menu,more,shut)
  };
  // 고르면 먼저 닫고 초점을 [⋯]에 둔다: 열린 창을 닫으면 이 단추로 돌아온다.
  menu.addEventListener('click',e=>{if(e.target.closest('.menuItem')){shut();Reach.put(more)}},true);
  menu.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();shut();Reach.put(more)}});
- document.addEventListener('pointerdown',e=>{if(!menu.contains(e.target)&&!more.contains(e.target))shut()});addEventListener('resize',shut);addEventListener('popstate',shut);page.addEventListener('scroll',shut,{passive:true});
+ document.addEventListener('pointerdown',e=>{if(!menu.contains(e.target)&&!more.contains(e.target))shut()});addEventListener('resize',shut);addEventListener('popstate',shut);
+ // 공개 표시가 붙으면서 생긴 앞선 스크롤 알림이 메뉴를 연 뒤에 올 수 있다.
+ page.addEventListener('scroll',()=>{
+   if(!menu.hidden&&page.scrollTop!==menuScroll)shut()
+ },{passive:true});
  $('spGather').onclick=()=>void Ask51.gather();$('mixGo').onclick=()=>LT.go('/mix',{at:0,play:true});
  // ---------- 빈 화면과 불러오는 동안(디자인 card.js 의 Loader) ----------
  const first=()=>{const box=el('div','ltEmpty'),im=el('img');im.src='/v5/lemon/wave.png';im.alt='';im.draggable=false;box.append(im,button('yes',T('save2'),()=>Composer.open({fresh:true})));return box};
@@ -91,15 +97,31 @@ const Space51=(()=>{
    fit();void locks()
  }
  const fit=()=>{const s=plots.querySelector('.bed');if(s?.clientWidth)plots.style.setProperty('--s',s.clientWidth/640)};
- // 공개 상태는 서버 값을 읽기만 한다. 나만 보는 트리만 자물쇠를 달고, 읽지 못했으면 모른다고 적는다(공개로 보이지 않게).
+ // 주소를 만들었다고 목록에 실린 것은 아니다. 공개 여부는 일괄 응답, 소개는 내 공유 목록에서 읽는다.
  let asked=0;
  async function locks(){
-   const job=++asked;let open=null;
-   try{const got=await account.treeVisibilityAll();if(got&&Array.isArray(got.public))open=new Set(got.public)}catch{}
+   const job=++asked;
+   const set=await account.treeVisibilityAll().catch(()=>null);
    if(job!==asked)return;
+   const open=Array.isArray(set?.public)?new Set(set.public):null;
+   const linked=Array.isArray(set?.linked)?new Set(set.linked):null;
+   const rows=open?.size?await account.listMyShares().catch(()=>null):[];
+   if(job!==asked)return;
+   const listed=new Map();
+   for(const r of rows||[])if(r.status==='active'&&typeof r.discover==='boolean')listed.set(r.treeId,r.discover);
    for(const p of plots.querySelectorAll('.plot[data-key]')){
-     p.querySelectorAll('.lockMark,.spVis').forEach(x=>x.remove());const state=!open?'unknown':open.has(p.dataset.key)?'public':'private';p.dataset.vis=state;
-     if(state==='private')p.querySelector('strong').prepend(lock());else if(state==='unknown')p.append(el('small','spVis',T('visUnknown')))
+     const key=p.dataset.key;
+     let state='unknown';
+     if(open&&linked&&!open.has(key))state=linked.has(key)?'link':'private';
+     else if(open&&listed.has(key))state=listed.get(key)?'public':'link';
+     else if(open&&rows)state=Share.rangeOf(await account.treeVisibility(key).catch(()=>null));
+     if(job!==asked)return;
+     p.querySelectorAll('.lockMark,.spVis').forEach(x=>x.remove());
+     p.dataset.vis=state;
+     if(state==='private')p.querySelector('strong').prepend(lock());
+     const badge=el('small','spVis',Share.label(state));
+     if(state==='link')badge.title=T('treeLinkHint');
+     p.append(badge)
    }
  }
  // ---------- 내 트리: 서재 ----------

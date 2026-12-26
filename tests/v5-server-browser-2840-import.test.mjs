@@ -80,7 +80,7 @@ test('#3135 처음 온 사람: 유튜브가 아닌 글 · 빈 내 영상 · 공�
     }), key);
     await p.locator('#treeSend').click();
     await p.waitForFunction(() => document.getElementById('share').open && !document.getElementById('share').classList.contains('busy') && document.getElementById('sharePic').src.startsWith('data:'), null, { timeout: 20000 });
-    assert.match(await p.locator('#shareOpenNote').innerText(), /이 트리가 모두에게 보여요/);
+    assert.match(await p.locator('#shareOpenNote').innerText(), /링크로만 공유해요. 주소를 아는 사람은 누구나 볼 수 있어요/);
     await p.locator('#share [data-shut]').click();
     await p.waitForFunction(() => !document.getElementById('share').open, null, { timeout: 8000 });
     assert.deepEqual(await shareState(), { open: '나만 보기', pressed: 'false', visibility: 'private', shares: 0 }, width + ': 창만 열고 닫으면 여전히 나만 보기이고 링크가 없다');
@@ -90,7 +90,7 @@ test('#3135 처음 온 사람: 유튜브가 아닌 글 · 빈 내 영상 · 공�
     await p.waitForFunction(() => !!Share.shareId, null, { timeout: 10000 });
     await p.locator('#share [data-shut]').click();
     await p.waitForFunction(() => !document.getElementById('share').open, null, { timeout: 8000 });
-    assert.deepEqual(await shareState(), { open: '모두에게 공개', pressed: 'true', visibility: 'public', shares: 1 }, width + ': [링크 복사]를 누르면 공개로 바뀌고 링크가 생긴다');
+    assert.deepEqual(await shareState(), { open: '링크로만 공유', pressed: 'true', visibility: 'public', shares: 1 }, width + ': [링크 복사]를 누르면 공개로 바뀌고 링크가 생긴다');
     // 날짜 메모지: 쓰는 동안 [메모지 붙이기]를 다시 눌러 쓰던 글을 잃지 않는다.
     await p.locator('#seeBig').click();
     await p.locator('#treeShape .dmAdd').click();

@@ -45,8 +45,8 @@ img{display:block}
 /* #3000: 언어 고르기 단추와 판(2판 lang.js·style.css 그대로) */
 /* #3073(#3076 /v5/ 고침): 공용 lang.js 가 그리는 지구본 그림 + 지금 언어 이름(자기 말로) 알약 단추. 좀은 머리줄(600px 이하)은 자리가 없어 지구본만 두고 읽기 이름에 언어를 적는다. */
 #langGo{font-size:14px;font-weight:750;letter-spacing:-.02em}
-#langPop{position:fixed;inset:auto;margin:0;padding:8px;border:1px solid var(--rule);border-radius:16px;background:var(--sheet);color:var(--ink);min-width:170px}#langPop:popover-open{display:grid;gap:2px}
-#langPop button{height:44px;padding:0 14px;border-radius:10px;text-align:left;font-size:16px;font-weight:620}#langPop button:hover,#langPop [aria-pressed=true]{background:var(--surface)}
+:is(#langPop,#treeRanges){position:fixed;inset:auto;margin:0;padding:8px;border:1px solid var(--rule);border-radius:16px;background:var(--sheet);color:var(--ink);min-width:170px}:is(#langPop,#treeRanges):popover-open{display:grid;gap:2px}
+:is(#langPop,#treeRanges) button{height:44px;padding:0 14px;border-radius:10px;text-align:left;font-size:16px;font-weight:620}:is(#langPop,#treeRanges) button:hover,:is(#langPop,#treeRanges) [aria-pressed=true]{background:var(--surface)}
 /* #3060 A-6: 프로필(#meGo)을 누르면 뜨는 [내 러비] · [나가기] 두 칸 메뉴. 7판 모양에서 바탕·테두리만 v5 테마 색을 쓴다 */
 #quickOut{position:fixed;z-index:30;top:64px;right:max(12px,2.4vw);display:grid;gap:4px;min-width:136px;padding:6px;border:1px solid var(--rule);border-radius:16px;background:var(--sheet);box-shadow:0 12px 28px #0004}
 #quickOut button{height:44px;padding:0 16px;border-radius:12px;font-size:15px;font-weight:700;text-align:left}

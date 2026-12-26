@@ -7,6 +7,41 @@ import { skip, launchBrowser } from './helpers/v5-server-2840-browser.mjs';
 
 import { installStubs, serverState, waitState, cutShare, openShare } from './helpers/v5-server-2840-share.mjs';
 
+test('#3213 5 공개 끄기: 응답만 잃으면 다시 읽고 공유 주소도 모두 닫는다', { skip: REQUIRE ? false : skip, timeout: 60000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  const dev = await device(browser, server.origin, { width: 1280 });
+  const { p } = dev;
+  const key = await saveTree(dev, { name: '공개 끄기' });
+  await dev.go('/v5/tree?t=' + encodeURIComponent(key));
+  await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.documentElement.classList.contains('up'));
+  const button = p.locator('#treeOpen');
+  await button.click();
+  await p.waitForFunction(() => document.getElementById('treeOpen').textContent === '모두에게 공개');
+  assert.deepEqual(await serverState(p, key), { visibility: 'public', active: 1 });
+  // 기대값: 응답만 잃어도 서버 값을 다시 읽고, 주소와 소개를 닫는 쓰기는 한 번만 보낸다.
+  const writes = [];
+  let reread = false;
+  await p.route('**/api/trees/' + key + '/*', async route => {
+    const req = route.request(), path = new URL(req.url()).pathname.split('/').at(-1);
+    if (req.method() === 'GET' && path === 'visibility' && writes.length) reread = true;
+    if (req.method() !== 'PUT') return route.fallback();
+    writes.push([path, req.postDataJSON()]);
+    if (path !== 'visibility') return route.fallback();
+    assert.equal((await route.fetch()).status(), 200);
+    return route.abort();
+  });
+  await p.locator('#treeOpen').click();
+  await p.waitForFunction(() => document.getElementById('treeOpen').textContent === '나만 보기' && document.getElementById('treeOpen').getAttribute('aria-pressed') === 'false', null, { timeout: 20000 });
+  assert.deepEqual(writes, [['visibility', { visibility: 'private', closeLinks: true }]]);
+  assert.equal(reread, true);
+  assert.deepEqual(await serverState(p, key), { visibility: 'private', active: 0 });
+  assert.equal((await p.request.get(server.origin + '/api/trees/' + key + '/discover').then(r => r.json())).discover, false);
+  assert.deepEqual(dev.errors, []);
+  await dev.ctx.close();
+});
+
 test('#3135 공유 창: 열고 닫기만 하면 나만 보기 그대로, 복사해야 공개, 취소는 되돌리기 묻기, 복사 막힘·저장 실패는 사실대로(390·1366)', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
   const server = await startV5Server({ root: SITE });
   const browser = await launchBrowser();
@@ -30,7 +65,7 @@ test('#3135 공유 창: 열고 닫기만 하면 나만 보기 그대로, 복사�
     }));
     assert.deepEqual([lazy.id, lazy.url], ['', ''], width + ': 여는 것만으로는 링크가 없다');
     assert.equal(lazy.noteShown, true, width + ': 누르기 전에 알린다');
-    assert.match(lazy.note, /이 트리가 모두에게 보여요/);
+    assert.match(lazy.note, /링크로만 공유해요. 주소를 아는 사람은 누구나 볼 수 있어요/);
     assert.deepEqual(await serverState(p, key), { visibility: 'private', active: 0 }, width + ': 여는 것만으로는 공개되지 않는다');
     await p.locator('#share [data-shut]').click();
     await p.waitForFunction(() => !document.getElementById('share').open, null, { timeout: 8000 });
@@ -42,7 +77,7 @@ test('#3135 공유 창: 열고 닫기만 하면 나만 보기 그대로, 복사�
     await p.locator('#share [data-share=link]').click();
     await p.waitForFunction(() => !!Share.shareId && !!Share.url && (window.__copy || '').includes(Share.url), null, { timeout: 15000 });
     await waitState(p, key, { visibility: 'public', active: 1 });
-    assert.equal(await p.locator('#treeOpen').textContent(), '모두에게 공개', width + ': 복사하면 공개');
+    assert.equal(await p.locator('#treeOpen').textContent(), '링크로만 공유', width + ': 복사하면 링크로만 공유');
     const sharedUrl = await p.evaluate(() => Share.url);
 
     // 3) 공유 취소: 되돌릴지 묻고 처음 고른 것은 되돌리기다.
@@ -265,8 +300,8 @@ test('#3135 5.1 나의 공간: 내 트리마다 공개·나만 보기, 못 읽�
       const read = (key) => { const b = document.querySelector('#plots .plot[data-key="' + key + '"]'); return b ? { lock: b.querySelector('strong > .lockMark')?.getAttribute('aria-label') || '', text: b.querySelector('.spVis')?.textContent || '', vis: b.dataset.vis } : null; };
       return { priv: read(priv), pub: read(pub), overflow: document.documentElement.scrollWidth - innerWidth };
     }, { priv, pub });
-    assert.deepEqual(badges.priv, { lock: '나만 보기', text: '', vis: 'private' }, width + ': 나만 보는 트리는 이름 앞에 자물쇠');
-    assert.deepEqual(badges.pub, { lock: '', text: '', vis: 'public' }, width + ': 공개인 트리에는 표시가 없다');
+    assert.deepEqual(badges.priv, { lock: '나만 보기', text: '나만 보기', vis: 'private' }, width + ': 나만 보는 트리는 이름 앞에 자물쇠');
+    assert.deepEqual(badges.pub, { lock: '', text: '링크로만 공유', vis: 'link' }, width + ': 소개를 켜지 않은 트리는 링크로만 공유');
     assert.ok(badges.overflow <= 1, width + ': 나의 공간 넘침 0 ' + badges.overflow);
     assert.deepEqual(writes, [], width + ': 나의 공간은 공개 상태를 바꾸지 않는다');
     assert.equal((await server.visibilityRepo.get({ productId: 'lovetree', subjectId: 'subject-a', treeId: priv })).visibility, 'private');
@@ -340,4 +375,266 @@ test('#3209 공유 창을 열고 고르고 닫는 동안 공개와 소개를 바
     await stop(); await p.waitForFunction(() => !document.getElementById('ask').open); await p.waitForTimeout(300); assert.deepEqual([wrote(), await state(), await p.evaluate(() => document.getElementById('share').open)], [[], ['public', true, 1], true], '그만두면 아무것도 바뀌지 않는다');
   }
   await cutShare(p); await p.waitForFunction(() => document.getElementById('ask').open && /되돌릴까요/.test(document.getElementById('askText').textContent), null, { timeout: 10000 }); await p.locator('#askNo').click(); assert.deepEqual(await state(), ['public', false, 0]); assert.deepEqual(dev.errors, []);
+});
+// #3213 (15) 공개 주소는 그대로 두고 소개 여부만 바꾼다. 화면과 실제 읽기 응답을 함께 확인한다.
+const ranges = { private: '나만 보기', link: '링크로만 공유', public: '모두에게 공개' };
+const hint = '주소를 아는 사람은 누구나 볼 수 있어요';
+const directions = ['link', 'public', 'link', 'private', 'public', 'private'];
+async function chooseRange(p, to) {
+  await p.locator('#treeOpen').click();
+  const option = p.locator('#treeRanges [data-range="' + to + '"]');
+  assert.equal(await option.innerText(), ranges[to]);
+  assert.ok(await option.evaluate((b) => {
+    const r = b.getBoundingClientRect();
+    return r.width >= 44 && r.height >= 44 && b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+  }));
+  assert.equal(await p.locator('#treeRanges small').innerText(), hint);
+  assert.ok(await p.locator('#treeRanges').evaluate((e) => {
+    const r = e.getBoundingClientRect();
+    return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight;
+  }));
+  assert.equal(await p.locator('#treeRanges [aria-pressed=true]').innerText(), await p.locator('#treeOpen').innerText());
+  await option.click();
+  if (to === 'private') {
+    const ask = p.locator('#ask[open]');
+    await ask.waitFor({ timeout: 4000 });
+    assert.equal(await ask.locator('#askText').innerText(), '나만 보기로 바꾸면 지금까지 보낸 링크가 모두 닫혀요. 다시 공유하면 새 링크가 만들어져요.');
+    await ask.locator('#askYes').click();
+  }
+}
+async function checkRange(p, key, state) {
+  await p.waitForFunction((name) => document.getElementById('treeOpen').textContent === name && document.getElementById('treeOpen').getAttribute('aria-busy') !== 'true', ranges[state], { timeout: 8000 });
+  const got = await p.evaluate((k) => account.treeVisibility(k), key);
+  assert.deepEqual([got.visibility, got.discover], [state === 'private' ? 'private' : 'public', state === 'public']);
+  assert.equal(await p.locator('#ask').isVisible(), false);
+}
+
+test('#3213 공개 범위 여섯 방향: 실패하면 원래 상태, 성공하면 같은 주소와 목록을 세 방문자에게 확인한다', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
+  // 전환 간에는 시험 서버의 시계만 옮긴다. 한 전환 안의 연속 요청과 실패 복구는 같은 시각에 센다.
+  let clock = Date.now();
+  const server = await startV5Server({ root: SITE, realFeed: true, checkDiscover: true, now: () => new Date(clock), handles: { 'subject-a': 'tester_a', 'subject-b': 'tester_b', 'subject-c': 'tester_c' } });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  const owner = await device(browser, server.origin, { width: 390 });
+  const { p } = owner;
+  await p.route('**/*', (r) => new URL(r.request().url()).origin === server.origin ? r.continue() : r.abort());
+  const key = await saveTree(owner, { name: '세 가지 공개 범위' });
+  const ready = (tab) => tab.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.documentElement.classList.contains('up'), null, { timeout: 15000 });
+  const path = '/v51/tree?t=' + encodeURIComponent(key);
+  await owner.go(path);
+  await ready(p);
+  assert.equal(await p.locator('#treeOpen').getAttribute('aria-controls'), 'treeRanges');
+  const follows = { productId: 'lovetree', followerSubjectId: 'subject-b', followeeSubjectId: 'subject-a' };
+  server.followRepo.seed(follows);
+  const sizes = [[390, 844], [844, 390], [768, 1024], [1366, 900]];
+  const visitors = [];
+  for (const as of ['subject-b', 'subject-c', '']) {
+    const ctx = await browser.newContext({ locale: 'ko-KR', reducedMotion: 'reduce' });
+    if (as) await ctx.request.get(server.origin + '/auth/login?as=' + as, { maxRedirects: 0 });
+    const tab = await ctx.newPage();
+    await tab.route('**/*', (r) => new URL(r.request().url()).origin === server.origin ? r.continue() : r.abort());
+    const who = await ctx.request.get(server.origin + '/api/subject');
+    assert.equal(as ? (await who.json()).subject : who.status(), as || 401);
+    if (as) assert.equal(await server.followRepo.isFollowing({ ...follows, followerSubjectId: as }), as === 'subject-b');
+    visitors.push(tab);
+  }
+  let from = 'private';
+  let id;
+  const retired = new Set();
+  const matrix = new Set();
+  const checked = new Set();
+  const verify = async (state, screens = false) => {
+    await checkRange(p, key, state);
+    const rows = await server.shareRepo.list({ productId: 'lovetree', subjectId: 'subject-a', activeOnly: true });
+    if (state === 'private') {
+      assert.deepEqual(rows, [], '나만 보기에는 살아 있는 주소가 없다');
+      if (!id) return;
+      retired.add(id);
+    } else {
+      if (!id || retired.has(id)) id = rows[0].shareId;
+      assert.ok(!retired.has(id), '새 주소가 거둔 주소와 다르다');
+      assert.deepEqual(rows.map((r) => r.shareId), [id], from + ' → ' + state + ': 같은 주소');
+    }
+    server.communityRepo.seedShares(rows);
+    for (const [idx, tab] of visitors.entries()) {
+      const feed = await tab.request.get(server.origin + '/api/community/shares?limit=12');
+      assert.equal(feed.status(), 200);
+      assert.equal((await feed.json()).items.some((it) => it.shareId === id), state === 'public', state + ': 둘러보기');
+      const { width, height } = p.viewportSize();
+      await tab.setViewportSize({ width, height });
+      for (const kind of ['shares', 'visits']) {
+        const read = await tab.request.get(server.origin + '/api/public/' + kind + '/' + id);
+        const body = await read.json();
+        if (state !== 'private') {
+          assert.equal(read.status(), 200);
+          assert.equal(body.tree.id, id);
+          assert.ok(body.tree.moments.length > 0);
+        } else {
+          assert.deepEqual([read.status(), body.error.code, 'tree' in body], [410, 'share_revoked', false]);
+          if (screens) {
+            const cell = [width, height, from, ['follower', 'member', 'guest'][idx], kind].join(':');
+            assert.ok(!matrix.has(cell));
+            matrix.add(cell);
+            t.diagnostic('closed ' + cell);
+          }
+        }
+      }
+    }
+    if (!screens || checked.has(state)) return;
+    checked.add(state);
+    await owner.go(path);
+    await ready(p);
+    await checkRange(p, key, state);
+    assert.equal(await p.evaluate((k) => TreePage.tree.mine && TreePage.tree.key === k && TreePage.tree.moments.length > 0, key), true);
+    for (const tab of visitors) {
+      await tab.goto(server.origin + '/v51/tree?t=' + id);
+      if (state === 'private') await tab.locator('#shareDead').waitFor({ state: 'visible' });
+      else await ready(tab);
+      for (const [width, height] of sizes) {
+        await tab.setViewportSize({ width, height });
+        const result = await tab.evaluate((id) => [innerWidth, innerHeight, TreePage.tree?.key === id, document.getElementById('shareDead').open,
+          !!document.getElementById('treeOpen').getClientRects().length, document.body.innerText.includes('세 가지 공개 범위')], id);
+        assert.deepEqual(result, [width, height, state !== 'private', state === 'private', false, state !== 'private'], width + ': ' + state);
+      }
+    }
+    await openShare(p);
+    for (const [width, height] of sizes) {
+      await p.setViewportSize({ width, height });
+      assert.equal(await p.locator('#shareRange').innerText(), ranges[state] + (state === 'link' ? ' · ' + hint : ''));
+    }
+    await p.locator('#share [data-shut]').click();
+    await owner.go('/v51/space');
+    const card = p.locator('#plots .plot[data-key="' + key + '"] .spVis');
+    await card.waitFor();
+    for (const [width, height] of sizes) {
+      await p.setViewportSize({ width, height });
+      assert.equal(await card.innerText(), ranges[state]);
+      if (state === 'link') assert.equal(await card.getAttribute('title'), hint);
+    }
+    await owner.go(path);
+    await ready(p);
+    await checkRange(p, key, state);
+  };
+  const reject = async (to, mode, expected) => {
+    const writes = [];
+    let denied = 0;
+    const failAt = to === 'private' || from === 'private' && to === 'link' ? 'visibility' : 'discover';
+    const url = '**/api/trees/*/*';
+    const deny = async (route) => {
+      const req = route.request();
+      const field = new URL(req.url()).pathname.split('/').at(-1);
+      if (req.method() !== 'PUT' || !['discover', 'visibility'].includes(field)) return route.fallback();
+      const value = req.postDataJSON()[field];
+      writes.push([field, value]);
+      if (to === 'private') assert.deepEqual(req.postDataJSON(), { visibility: 'private', closeLinks: true });
+      if (!denied && field === failAt) {
+        denied += 1;
+        if (mode === 'lost') await route.fetch();
+        return route.fulfill({ status: 500, json: { error: { code: 'server_error' } } });
+      }
+      return route.fallback();
+    };
+    await p.route(url, deny);
+    await chooseRange(p, to);
+    await verify(expected);
+    await p.unroute(url, deny);
+    assert.equal(denied, 1, from + ' → ' + to + ': ' + mode);
+    if (to === 'private') {
+      assert.deepEqual(writes, [['visibility', 'private']], '소개와 주소를 따로 쓰거나 다시 열지 않는다');
+    }
+    if (mode !== 'lost') assert.equal(await p.locator('#toast').textContent(), '다시 시도해 주세요');
+  };
+  for (const [width, height] of sizes) {
+    await p.setViewportSize({ width, height });
+    await p.locator('#treeOpen').press('Enter');
+    await p.keyboard.press('ArrowDown');
+    assert.equal(await p.evaluate(() => document.activeElement.dataset.range), 'link');
+    await p.keyboard.press('Escape');
+    assert.equal(await p.evaluate(() => document.activeElement.id), 'treeOpen');
+    await checkRange(p, key, 'private');
+    for (const to of directions) {
+      clock += 60_001;
+      await p.setViewportSize({ width, height });
+      assert.deepEqual(await p.evaluate(() => [innerWidth, innerHeight]), [width, height]);
+      await reject(to, 'once', from);
+      await chooseRange(p, to);
+      await verify(to, true);
+      from = to;
+    }
+    clock += 60_001;
+    await chooseRange(p, 'public');
+    await verify('public');
+    from = 'public';
+    await p.locator('#treeOpen').click();
+    await p.locator('#treeRanges [data-range=private]').click();
+    await p.locator('#askNo').click();
+    await verify('public');
+    await reject('private', 'lost', 'private');
+    from = 'private';
+  }
+  assert.equal(checked.size, 3);
+  assert.equal(matrix.size, 48);
+  // 응답 유실 뒤 다시 요청해도 옛 주소는 다시 쓰지 않는다.
+  const repeated = await p.request.put(server.origin + '/api/trees/' + key + '/visibility', { data: { visibility: 'private', closeLinks: true } });
+  assert.equal(repeated.status(), 200);
+  assert.equal((await repeated.json()).closedLinks, 0);
+  await installStubs(p);
+  await openShare(p);
+  await verify('private');
+  await p.locator('#shareOpenNote').waitFor();
+  await p.locator('#share [data-share=link]').click();
+  await p.waitForFunction(() => Share.shareId && window.__copy?.includes('/t/' + Share.shareId));
+  await verify('link');
+  assert.equal(await p.evaluate(() => Share.shareId), id);
+  for (const old of retired) {
+    // 재공유 후 확인은 각 전환과 다른 시간대에 한다. 거둔 주소도 공개 읽기 횟수에 들어간다.
+    clock += 60_001;
+    for (const kind of ['shares', 'visits']) assert.equal((await fetch(server.origin + '/api/public/' + kind + '/' + old)).status, 410);
+  }
+  assert.deepEqual(owner.errors, []);
+});
+
+test('#3213 5.1 이전 요청에서 만든 링크도 표시하고, 나만 보기를 직접 선택할 때만 닫는다', { skip: REQUIRE ? false : skip, timeout: 60000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  const dev = await device(browser, server.origin, { width: 390 });
+  const { p } = dev;
+  const key = await saveTree(dev, { name: '링크가 있는 트리' });
+  const path = '/v51/tree?t=' + key;
+  const url = server.origin + '/api/trees/' + key + '/visibility';
+  const { shareId } = await server.publish({ treeId: key, discoverable: false });
+  const old = await p.request.put(url, { data: { visibility: 'private' } });
+  assert.equal(old.status(), 200);
+  const link = server.origin + '/api/public/shares/' + shareId;
+  await dev.go('/v51/space');
+  const badge = p.locator('#plots .plot[data-key="' + key + '"] .spVis');
+  assert.equal(await badge.innerText(), ranges.link);
+  await dev.go(path);
+  await p.locator('#treeOpen').waitFor();
+  assert.equal(await p.locator('#treeOpen').innerText(), ranges.link);
+  await installStubs(p);
+  await openShare(p);
+  await p.locator('#shareRange').waitFor();
+  assert.equal(await p.locator('#shareRange').innerText(), ranges.link + ' · ' + hint);
+  await p.locator('#share [data-share=link]').click();
+  await p.waitForFunction(id => window.__copy.includes(id), shareId);
+  assert.deepEqual(await serverState(p, key), { visibility: 'private', active: 1 });
+  assert.equal((await fetch(link)).status, 200);
+  await p.locator('#share [data-shut]').click();
+  await chooseRange(p, 'public');
+  await checkRange(p, key, 'public');
+  await chooseRange(p, 'link');
+  await checkRange(p, key, 'link');
+  assert.equal((await fetch(link)).status, 200);
+  await chooseRange(p, 'private');
+  await checkRange(p, key, 'private');
+  assert.equal((await fetch(link)).status, 410);
+  // 공개이지만 활성 주소가 없는 경우에는 묻지 않는다.
+  assert.equal((await p.request.put(url, { data: { visibility: 'public' } })).status(), 200);
+  await dev.go(path);
+  await p.locator('#treeOpen').click();
+  await p.locator('#treeRanges [data-range=private]').click();
+  await checkRange(p, key, 'private');
+  assert.deepEqual(dev.errors, []);
 });

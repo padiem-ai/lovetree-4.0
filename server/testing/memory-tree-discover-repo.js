@@ -7,9 +7,11 @@ export function createMemoryTreeDiscoverRepo() {
     async get({ productId, subjectId, treeId }) {
       return { discover: onKeys.has(key(productId, subjectId, treeId)), updatedAt: null };
     },
-    async set({ productId, subjectId, treeId, discover }) {
+    async set({ productId, subjectId, treeId, discover }, stage = write => write()) {
       const k = key(productId, subjectId, treeId);
-      if (discover) onKeys.add(k); else onKeys.delete(k);
+      stage(() => {
+        if (discover) onKeys.add(k); else onKeys.delete(k);
+      });
       return true;
     },
     // 시험·집계용 읽기. 켠 트리만 돌려준다(스파스 운용 그대로).
