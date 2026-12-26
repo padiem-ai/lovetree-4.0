@@ -794,6 +794,7 @@ test('#3063 제재 거절: 다섯 제재 안내 한 번·쓰던 댓글 유지·�
   failRule = (path, method) => method === 'PUT' && /\/api\/trees\/[^/]+\/visibility$/.test(path) ? { status: 403, code: 'member_write_restricted' } : 0;
   const pubBefore = await p.evaluate(() => ({ text: document.getElementById('treeOpen').textContent, pressed: document.getElementById('treeOpen').getAttribute('aria-pressed'), open: TreePage.tree.open }));
   await p.locator('#treeOpen').click();
+  await p.locator('#treeRanges [data-range="public"]').click();
   await p.waitForFunction(openRights, null, { timeout: 10000 });
   assert.deepEqual(await p.evaluate(() => ({ text: document.getElementById('treeOpen').textContent, pressed: document.getElementById('treeOpen').getAttribute('aria-pressed'), open: TreePage.tree.open })), pubBefore, '공개 거절: 공개 표시를 바꾸지 않는다');
   await closeRights(p);

@@ -36,7 +36,7 @@
 | `tree.flyStyle` | 지도에서 날아가는 방식 | 작업 기록 | map 또는 timeline. 빈 값이면 적지 않는다 | 읽고 고침 / 읽음 / 같음 | 공개 트리에서 보임 | `public/v41/domain.mjs` `normalizeFlyStyle` |
 | `tree.visitSource` | 어떤 공유에서 이 트리를 가져왔는지. 한 번 적히면 보통 저장은 그 값을 유지한다 | 작업 기록 | 공유 번호, 손잡이, 제목 | 읽고 고침 / 읽음 / 같음 | 주인만 | `public/v41/domain.mjs` `out.visitSource` |
 | `tree.moments` | 트리에 담긴 순간 목록 | 작업 기록 | 배열 | 읽고 고침 / 읽고 고침 / 같음 | 공개 트리에서 보임 | `public/v41/domain.mjs` `tree.moments` |
-| `tree.visibility` | 트리를 남에게 열었는지 | 공개 상태 | public 또는 private. 문서 안에는 적지 않는다 | 읽고 고침 / 읽고 고침 / 같음 | 공개면 트리가 열린다 | `public/v5/server-api.js` `visibility:'public'` |
+| `tree.visibility` | 트리를 남에게 열었는지 | 공개 상태 | public 또는 private. 문서 안에는 적지 않는다 | 읽고 고침 / 읽고 고침 / 같음 | 공개면 트리가 열린다 | `public/v5/server-api.js` `visibility==='public'` |
 | `moment.id` | 순간 번호 | 작업 기록 | 영문 숫자와 밑줄, 붙임표. 1자에서 80자 | 읽고 고침 / 읽음 / 같음 | 공개 트리에서 보임 | `public/v41/domain.mjs` `m.id` |
 | `moment.parentId` | 이전 순간 | 작업 기록 | 순간 번호 또는 없음. 시작 순간은 하나 | 읽고 고침 / 가지가 있으면 유지 / 같음 | 공개 트리에서 보임 | `public/v41/domain.mjs` `parentId` |
 | `moment.links` | 서로 이은 순간 | 작업 기록 | 순간 번호 배열 | 읽고 고침 / 읽음 / 같음 | 공개 트리에서 보임 | `public/v41/domain.mjs` `rawLinks` |

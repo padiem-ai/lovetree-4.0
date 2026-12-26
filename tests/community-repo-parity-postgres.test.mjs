@@ -425,6 +425,7 @@ test('삭제자 역할 마이그레이션은 옛 행을 보존하고 두 값과 
     await client.query('ROLLBACK TO SAVEPOINT invalid_role');
     const rollback=await readFile(new URL('../server/db/rollbacks/community-comment-deleter-role-261215-rollback.sql',import.meta.url),'utf8');
     await client.query(rollback);
+    await client.query(rollback); // 두 번 실행해도 안전하다
     assert.equal((await client.query('SELECT count(*)::int AS count FROM lovetree_community_comments')).rows[0].count,4);
   }finally{
     await client.query('ROLLBACK');
@@ -478,7 +479,7 @@ test('#1924 팔로우 저장은 중복과 기존 한도를 지키고 공개 상�
     return errors;
   });
   assert.deepEqual(result, [
-    [400, 'cannot_follow_self'], [404, 'follow_target_not_found'], [403, 'follow_blocked'],
+    [400, 'cannot_follow_self'], [404, 'follow_target_not_found'], [404, 'follow_target_not_found'],
     [404, 'follow_target_not_public'], [404, 'follow_target_not_public'], [429, 'follow_limit_reached']
   ]);
 });

@@ -201,6 +201,11 @@ export function createV5DiscoveryService({
     const owner = await visibleOwner(row.subjectId, viewerSubjectId);
     return owner ? { owner: false, handle: owner.handle, ai: owner.ai } : null;
   }
+  // #3135: 고치기와 삭제는 주인만 한다. 읽을 수 없는 것은 없는 번호와 같은 답을 주고, 읽을 수 있는 남의 것은 403이다.
+  async function assertOwner(row, subjectId) {
+    if (row && row.subjectId === subjectId) return;
+    throw await readable(row, subjectId) ? forbidden() : notFound();
+  }
 
   // 트리 순간 참조를 확인한다 — 내 트리(내 워크스페이스 문서)의 순간이어야 하고, 영상 순간이어야 한다.
   async function resolveMoment(subjectId, treeId, momentId) {
@@ -303,8 +308,7 @@ export function createV5DiscoveryService({
     async update({ subjectId, discoveryId, body }) {
       if (typeof discoveryId !== 'string' || !DISCOVERY_ID.test(discoveryId)) throw notFound();
       const row = await repo.find({ productId, discoveryId });
-      if (!row) throw notFound();
-      if (row.subjectId !== subjectId) throw forbidden();
+      await assertOwner(row, subjectId);
       const fields = cleanDiscoveryFields(body, row);
       // 이미 공개(link·public)된 글은 내용만 보내면 고치는지 본문만으로 알 수 없다 — 공개된 글 고치기는 제재 경계에서 막는다.
       if (row.visibility !== 'private' && fields.visibility !== 'private') {
@@ -321,8 +325,7 @@ export function createV5DiscoveryService({
     async remove({ subjectId, discoveryId }) {
       if (typeof discoveryId !== 'string' || !DISCOVERY_ID.test(discoveryId)) throw notFound();
       const row = await repo.find({ productId, discoveryId });
-      if (!row) throw notFound();
-      if (row.subjectId !== subjectId) throw forbidden();
+      await assertOwner(row, subjectId);
       await repo.remove({ productId, discoveryId });
       return { removed: true };
     },

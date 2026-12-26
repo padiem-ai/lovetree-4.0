@@ -508,6 +508,10 @@ globalThis.LANG={
  "shuffleAll":"랜덤으로 이어 보기",
  "public":"모두에게 공개",
  "onlyMe":"나만 보기",
+ "treeCloseLinksAsk":"나만 보기로 바꾸면 지금까지 보낸 링크가 모두 닫혀요. 다시 공유하면 새 링크가 만들어져요.",
+ "treeLinkOnly":"링크로만 공유",
+ "treeLinkHint":"주소를 아는 사람은 누구나 볼 수 있어요",
+ "shareLinkNote":"[링크 복사]나 앱 단추를 누르면 링크로만 공유해요. 주소를 아는 사람은 누구나 볼 수 있어요",
  "visUnknown":"공개 상태 모른다",
  "shareUnavailable":"볼 수 없는 트리예요. 잠시 뒤 다시 시도해 주세요.",
  "shareUnviewableTree":"볼 수 없는 트리예요",
@@ -3193,5 +3197,9 @@ globalThis.LANG={
  "bw_p6":"줄 편지지",
  "bw_p7":"모눈",
  "bw_p8":"꽃 편지",
- "bw_p9":"밤하늘"
+ "bw_p9":"밤하늘",
+ "loginCancelled":"로그인을 취소했어요.",
+ "loginFailed":"로그인하지 못했어요. 다시 로그인해 주세요.",
+ "out_unsaved":"아직 저장하지 못한 순간이 {n}개 있어요. 나가면 이 기기에서 삭제돼요.",
+ "out_stay":"머무르기"
 };

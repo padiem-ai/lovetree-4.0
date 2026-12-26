@@ -94,8 +94,11 @@ const Planting=(()=>{
    if(Store.nick){
      work=save();work.catch(()=>{});
      const go=LT.button('yes big',T('toMySpace'),async()=>{go.disabled=true;try{land(await work)}catch{LT.toast(T('pleaseTryAgain'));shut()}}),open=LT.button('line big',T('plantPublicly'),async()=>{open.disabled=true;let key='';try{key=await work;await account.open(key,true);land(key);LT.toast(T('itShowsInExplore'))}catch(e){
-        // 심기는 됐는데 공개가 안 됐으면 나만 보기로 되돌리고 사실대로 말한다. 심은 것은 그대로다.
-        if(key){try{await account.open(key,false)}catch{}land(key)}else shut();if(!isSanctionError(e))LT.toast(T('pleaseTryAgain'))}});setActs(go,open)
+        // 응답만 끊겼거나 다른 창에서 이미 공유했을 수 있다. 나만 보기를 대신 선택하지 않는다.
+        const seen=key&&await account.treeAccess(key).catch(()=>null);
+        if(key)land(key);else shut();
+        if(!isSanctionError(e))LT.toast(T(seen?.visibility==='public'&&seen.discover&&seen.activeShares.length?'itShowsInExplore':'pleaseTryAgain'))
+     }});setActs(go,open)
    }else setActs(LT.button('yes big',T('signUpAndPlant'),()=>LT.join({tree,planted:true,run:save})),LT.button('plain',T('later'),shut));
    timer=setTimeout(()=>{box.classList.add('rooted');acts.firstElementChild?.focus({preventScroll:true})},quick?75:2060)
  }

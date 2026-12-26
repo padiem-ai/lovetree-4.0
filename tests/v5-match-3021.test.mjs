@@ -134,6 +134,7 @@ test('#3021 7번 마이그레이션: 두 번 적용해도 같고 트리 목록 �
     await client.query("DELETE FROM lovetree_workspaces WHERE product_id = 'lovetree' AND subject_id = 's'");
     assert.equal((await client.query("SELECT count(*)::int AS n FROM lovetree_v5_match_prefs WHERE subject_id = 's'")).rows[0].n, 0, '작업공간을 지우면 매칭 동의도 함께 지워진다');
     await client.query(rollback);
+    await client.query(rollback); // 두 번 실행해도 안전하다
     assert.equal((await client.query("SELECT to_regclass($1) AS t", [schema + '.lovetree_v5_match_prefs'])).rows[0].t, null);
     await client.query(migration);
     assert.equal((await client.query("SELECT to_regclass($1) AS t", [schema + '.lovetree_v5_match_prefs'])).rows[0].t !== null, true);

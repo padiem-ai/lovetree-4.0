@@ -56,6 +56,7 @@ export function draw(host,tree,o){
  function sit(v){if(o.mode!=='full'||sample)return;const show=v&&!items[at]?.out;seat.hidden=!show;host.nook=v?slot:null;if(show)place();else large(false)}
  const leaveSeat=()=>{if(host.nook&&!seat.hidden){live=TreePage.playing;TreePage.rest();seat.hidden=true}};
  const start=i=>{if(o.mode==='full')sit(!items[i]?.out);o.onPick(i)};      // 볼 수 없는 영상을 눌렀으면 전처럼 자리를 두지 않는다(가운데 창이 알려 준다)
+ if(o.mode==='full'&&!sample)host.querySelectorAll('.bkPhoto .node').forEach(b=>b.onclick=null);
  // 소리 단추: 소리 크기가 0 이거나 소리 없이 도는 중(저절로 시작한 재생)이면 [소리 켜기]
  const silent=()=>!Volume.now||!!TreePage.quiet,tell=()=>{if(!seat.isConnected){document.removeEventListener('ltvolume',tell);return}vox.textContent=T(silent()?'soundOn':'mute')};let loud=100;
  vox.onclick=()=>{if(silent()){if(!Volume.now)Volume.set(loud);TreePage.hear?.();tell()}else{loud=Volume.now;Volume.set(0)}};ties.on(document,'ltvolume',tell);tell();large(false);host.bookTell=tell;

@@ -573,7 +573,10 @@ const TreePage=(()=>{
    $('treeDays').textContent=LT.days(tree.firstSavedAt);if(!mine&&tree.shelf)Words.owner($('treeWho'),tree);else Lovee.name($('treeWho'),tree,mine);   // #3185: 추천 트리 주인은 캐릭터로 — 이름과 얼굴만, 회원 화면으로 이어지지 않는다
    const versus=tree.versus||p?.versus;
    $('treeOutcome').textContent=p?.result?versus?T('friendVsMe',{a:versus,b:p.result}):p.result:'';
-   $('treeSend').hidden=!tree.key&&!(tree.made&&p);$('treeOpen').hidden=!own||!tree.key;$('treeOpen').textContent=tree.open?T('public'):T('onlyMe');$('treeOpen').dataset.other=tree.open?T('onlyMe'):T('public');$('treeOpen').setAttribute('aria-pressed',!!tree.open);$('treePlant').hidden=!tree.draft;
+   $('treeSend').hidden=!tree.key&&!(tree.made&&p);
+   $('treeOpen').hidden=!own||!tree.key;
+   Share.paintRange(tree);
+   $('treePlant').hidden=!tree.draft;
    $('treeAgain').hidden=!Limone.canReplay(p);$('treeAgain').textContent=T(mine?'replayThisPlay':'darePlay');
    // #3034 2)·3): 도전 보내기 단추는 주인에게만(링크는 공유 번호). 공유 번호로 연 놀이 트리는 '이 놀이로 도전하기'.
    $('treeDare').hidden=!Limone.canReplay(p)||!tree.key||!tree.mine;
@@ -1218,8 +1221,7 @@ function commentHeadFor(r){
        if(r.mine&&r.canDelete!==false){const b=LT.button('plain talkCut',T('delete'),()=>erase(r));b.type='button';li.append(b)}
        else if(typeof Safe==='object'){
          const again=()=>typeof tree.who==='string'&&tree.who&&!tree.mine&&Safe.hidesWho(tree.who)?LT.go('/'):talks();
-         if(r.momentId)Safe.comment(li,{...r,shareId:r.shareId||tree.key},again);
-         else if(!r.mine&&r.authorHandle&&!Safe.hidesWho(r.authorHandle)){const b=LT.button('sfDots','',()=>Safe.open({kind:'lovee',shareId:r.shareId||tree.key,who:r.authorHandle,text:r.text,after:again}),T('sfReport_comment'));b.type='button';b.innerHTML='<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke="currentColor" stroke-width="3.6" stroke-linecap="round"/></svg>';li.append(b)}      // 트리에 단 댓글 하나를 신고하는 길은 서버에 없다. 쓴 러비를 신고하거나 차단한다
+         Safe.comment(li,{...r,shareId:r.shareId||tree.key},again);
        }
      }
      const foot=LT.el('div','talkFoot');
@@ -1517,6 +1519,7 @@ function commentHeadFor(r){
    if(wide()&&e.target.closest('[data-strip]')&&$('say').querySelector('.sayRow:focus-within'))e.preventDefault();
  });
  $('say').querySelectorAll('[data-strip]').forEach(b=>b.onclick=()=>{
+   if(!tree)return;
    const pick=b.dataset.strip;
    if(wide()){      // 디자인 v7.12: [댓글]을 한 번 더 누르면 댓글 목록이 열린다
      const again=pick===strip||TreeWide.noMemo(tree);
@@ -1565,49 +1568,14 @@ function commentHeadFor(r){
  $('treeSend').onclick=()=>{if(!tree)return;if(typeof Share!=='undefined')Share.open(tree,{skin:displaySkin(),at:now().momentKey});else LT.send(tree.key)};
  $('seeCount').onclick=()=>{if(!tree||!tree.mine||tree.mix||cleanOn()||tree.draft)return;if(typeof Cheer!=='undefined')Cheer.open(tree)};
  $('treePlant').onclick=()=>LT.plant(tree);
- // 둘러보기에 보이기. 링크를 받은 사람은 어느 쪽이든 열 수 있다.
- // 공개와 소개는 서버에 차례로 남는다. 가운데서 실패하면 서버를 다시 읽고, 반만 켜졌으면 나만 보기로 되돌린다(#3222).
- let opening='';
- async function settleOpen(t,on){
-   const all=got=>!!got&&(got.visibility==='public')===on&&(got.discover===true)===on;
-   const got=await Share.syncOpen(t);
-   if(all(got))return true;                      // 답만 잃었고 실제로는 다 됐다
-   if(on&&!(got&&got.visibility==='private'&&got.discover!==true)){
-     try{await account.open(t.key,false)}catch{}
-     await Share.syncOpen(t)
-   }
-   return false
- }
- $('treeOpen').onclick=async()=>{
-   const t=tree,on=!t.open;if(opening===t.key)return;
-   opening=t.key;
-   try{
-     let done=true;
-     try{await account.open(t.key,on);t.open=on}
-     catch(e){done=await settleOpen(t,on);if(!done){if(!isSanctionError(e))LT.toast(T('pleaseTryAgain'));return}}
-     if(tree===t)frame();LT.toast(on?T('itShowsInExplore'):T('onlyYouCanSeeThis'))
-   }finally{opening=''}
- };
+ $('treeOpen').onclick=()=>Share.showRanges(tree);
  $('treeOwn').onclick=()=>Arcade.own(tree);
  $('treeAgain').onclick=()=>{screen.pause();if(tree.mine)Limone.replay(tree);else Limone.dare(tree)};
  // #3034 2): 도전 링크는 공유 번호로. 이미 공개(공유 있음)와 놀이 공개면 그대로 복사하고,
  // 비공개 트리·비공개 놀이 결과는 한 번의 확인 창(4.1 공유 만들기의 확인과 같은 방식)을 거쳐 공개로 바꾼 뒤 링크를 만든다.
- $('treeDare').onclick=async()=>{
-   if(!tree)return;const t=tree;
-   try{
-     let rows=[];try{rows=await account.plays({treeId:t.key})}catch{}
-     const playRow=Array.isArray(rows)?rows.find(r=>r&&r.treeId===t.key)||null:null;
-     const playPrivate=!!(playRow&&playRow.visibility==='private');
-     const existing=await account.treeShare(t.key).catch(()=> '');
-     if(t.open&&existing&&!playPrivate){LT.copy(Limone.playLink(existing));return}
-     const ok=await LT.ask(T(playPrivate?'darePublicAskPlay':'darePublicAsk'),{okLabel:T('dareMakePublic'),cancelLabel:T('cancel')});
-     if(!ok)return;
-     const sid=await account.shareTree(t.key);
-     if(!sid)throw new Error('no_share');
-     if(playPrivate&&playRow)await account.setPlayVisibility(playRow.playId,'link');
-     if(tree===t){t.open=true;frame()}
-     LT.copy(Limone.playLink(sid));
-   }catch(e){if(!isSanctionError(e))LT.toast(T('pleaseTryAgain'))}
+ $('treeDare').onclick=()=>{
+   const t=tree,mark=turn;
+   return Share.dare(t,()=>tree===t&&turn===mark)
  };
  // 이 순간을 카드와 함께 반짝인다(알림에서 왔을 때).
  const twinkle=()=>setTimeout(()=>{

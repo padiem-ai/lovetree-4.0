@@ -29,3 +29,5 @@
  .mmap .hub::after{z-index:-1;inset:min(0px,calc((46px - 100%) / -2))}
  .mmap .hub.wide{translate:none;z-index:auto;margin-top:-15px;overflow:visible}
 }
+/* 휴대폰의 작은 판: 글자가 짧은 [목록] 도 누름 칸은 44px 다. 왼쪽 단추(50px)에서 1px, 오른쪽 빈자리에서 4px 을 쓴다. */
+@media(max-width:760px){.ways button:first-child::after{inset:-8px 1px -8px 0}.ways button:last-child::after{inset:-8px -4px -8px -1px}}

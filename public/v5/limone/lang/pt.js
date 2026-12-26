@@ -491,6 +491,11 @@ globalThis.LANG={
  "shuffleAll":"Tocar aleatório",
  "public":"Público",
  "onlyMe":"Só eu",
+ "treeCloseLinksAsk":"Se você mudar para “Só eu”, todos os links que você enviou deixarão de funcionar. Quando você compartilhar a árvore de novo, um novo link será criado.",
+ "treeLinkOnly":"Compartilhar só por link",
+ "visUnknown":"Visibilidade desconhecida",
+ "treeLinkHint":"Qualquer pessoa com o link pode ver esta árvore.",
+ "shareLinkNote":"Toque em [Copiar link] ou no botão de um aplicativo para compartilhar só por link. Qualquer pessoa com o link pode ver esta árvore.",
  "saveMore2":"+ Salvar mais",
  "orderChanged":"Ordem alterada",
  "momentDeleted":"Momento apagado",
@@ -1247,5 +1252,9 @@ globalThis.LANG={
  "ak_nameDone":"Nome alterado",
  "ak_nameBack":"Nome restaurado",
  "ak_nameFail":"Não foi possível mudar o nome. Tente de novo.",
- "ak_fail":"Não foi possível receber uma resposta."
+ "ak_fail":"Não foi possível receber uma resposta.",
+ "loginCancelled":"Você cancelou a entrada.",
+ "loginFailed":"Não foi possível entrar. Entre de novo.",
+ "out_unsaved":"Momentos ainda não salvos: {n}. Se você sair, eles serão excluídos deste aparelho.",
+ "out_stay":"Ficar"
 };

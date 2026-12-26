@@ -109,24 +109,35 @@ export function createMyNewsService({communityRepo, workspaceRepo, productId, no
       };
     });
   }
+  // #3135 처리 시각만 쓴다. 같은 시각에 끝난 여러 건도 하나씩 구별한다.
+  async function reportLines(subjectId, v51) {
+    if (!v51) return [];
+    const times = await communityRepo.reportNewsTimes({productId, subjectId, limit: NEWS_LINE_LIMIT});
+    let same = 0;
+    return times.map((lastAt, i) => {
+      same = lastAt === times[i - 1] ? same + 1 : 0;
+      return {id: `report|${lastAt}|${same}`, kind: 'report', lastAt, lastBody: '신고를 확인했어요.'};
+    });
+  }
   return {
     // 목록을 여는 순간이 곧 읽음이다 — 먼저 읽은 시각을 남기고 목록을 읽는다. lastReadAt 은 저장된 시각(동시에
     // 연 다른 창이 더 새 시각을 남겼다면 그 시각)이다.
-    async list(subjectId) {
+    async list(subjectId, {v51 = false} = {}) {
       const at = new Date(now()).toISOString();
       const lastReadAt = await communityRepo.markNewsRead({productId, subjectId, at});
       // #2246·#2249: 막은 종류의 AI 소식 줄을 숨긴다(안 받음=전부, 댓글은 빼기=댓글·답글만; 지우지 않는다 — 다시 켜면 돌아온다).
       const hideAi = await aiHideFor(subjectId);
-      const [existingLines, sanctionRows] = await Promise.all([
+      const [existingLines, sanctionRows, reportRows] = await Promise.all([
         communityRepo.listMyNewsLines({productId, subjectId, limit: NEWS_LINE_LIMIT, targets: await visibleTargets(subjectId), hideAi}),
-        sanctionLines(subjectId)
+        sanctionLines(subjectId),
+        reportLines(subjectId, v51)
       ]);
-      const lines = [...existingLines, ...sanctionRows]
+      const lines = [...existingLines, ...sanctionRows, ...reportRows]
         .sort((a, b) => String(b.lastAt).localeCompare(String(a.lastAt)))
         .slice(0, NEWS_LINE_LIMIT);
       const owners = await replyOwnerIds(subjectId, lines);
       const handles = await loadPublicHandles(handleRepo, productId, [...owners.values(), ...lines.flatMap(line => line.actorSubjectIds || [])]);
-      return {lines: lines.map(line => publicLine(line, line.kind === 'reply' ? handles.get(owners.get(line.shareId)) : null, handles, owners.get(line.shareId))), lastReadAt: lastReadAt ?? at};
+      return {lines: lines.map(line => line.kind === 'report' ? line : publicLine(line, line.kind === 'reply' ? handles.get(owners.get(line.shareId)) : null, handles, owners.get(line.shareId))), lastReadAt: lastReadAt ?? at};
     },
     // #2711: 서재 책 아래 새 반응 — 트리별·종류별 사건 수를 한 번에 센다(책마다 따로 묻지 않는다).
     // 기준 시각은 트리마다 고른다: 전역 읽음(lovetree_community_my_news_reads.last_read_at)과
@@ -151,15 +162,20 @@ export function createMyNewsService({communityRepo, workspaceRepo, productId, no
     },
     // 상단 계정 단추의 점 — 목록을 열지 않고도 안 읽은 줄 수를 센다. 읽음 표시는 여기서 하지 않는다.
     // kinds 를 물으면 종류별 수를 함께 준다(#3213 끈 종류를 화면이 뺀다). 전체 수는 전과 같다.
-    async unread(subjectId, {kinds = false} = {}) {
+    async unread(subjectId, {kinds = false, v51 = false} = {}) {
       const after = await communityRepo.lastNewsReadAt({productId, subjectId});
       const hideAi = await aiHideFor(subjectId);
       const input = {productId, subjectId, after, targets: await visibleTargets(subjectId), hideAi};
       const byKind = kinds ? await communityRepo.unreadNewsByKind(input) : null;
       const base = byKind ? Object.values(byKind).reduce((sum, n) => sum + n, 0) : await communityRepo.unreadNewsCount(input);
-      const sanctionUnread = (await sanctionLines(subjectId))
-        .filter(line => !after || Date.parse(line.lastAt) > Date.parse(after)).length;
-      return {unreadCount: base + sanctionUnread, ...(byKind ? {kinds: {...byKind, ...(sanctionUnread ? {sanction: sanctionUnread} : {})}} : {})};
+      const [sanctions, report] = await Promise.all([
+        sanctionLines(subjectId),
+        v51 ? communityRepo.unreadReportNewsCount({productId, subjectId, after}) : 0
+      ]);
+      const sanction = sanctions.filter(line => !after || Date.parse(line.lastAt) > Date.parse(after)).length;
+      return {unreadCount: base + sanction + report, ...(byKind ? {kinds: {
+        ...byKind, ...(sanction ? {sanction} : {}), ...(report ? {report} : {})
+      }} : {})};
     }
   };
 }
@@ -189,10 +205,11 @@ export function createMyNewsHandler({authenticate, service, productId, fallback 
     if (path !== '/api/community/my-news' && path !== '/api/community/my-news/unread-count') return null;
     if (method !== 'GET') return null; // 읽기 전용 — 다른 메서드는 기존 커뮤니티 길로 넘긴다.
     const who = await principal(request);
+    const v51 = request.query?.get?.('v51') === '1';
     if (path === '/api/community/my-news/unread-count') {
-      return {status: 200, body: await service.unread(who.subjectId, {kinds: request.query?.get?.('kinds') === '1'}), headers: NO_STORE};
+      return {status: 200, body: await service.unread(who.subjectId, {v51, kinds: request.query?.get?.('kinds') === '1'}), headers: NO_STORE};
     }
-    return {status: 200, body: await service.list(who.subjectId), headers: NO_STORE};
+    return {status: 200, body: await service.list(who.subjectId, {v51}), headers: NO_STORE};
   }
   return async (request) => {
     try {

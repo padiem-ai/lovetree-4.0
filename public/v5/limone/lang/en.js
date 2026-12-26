@@ -491,6 +491,11 @@ globalThis.LANG={
  "shuffleAll":"Shuffle all",
  "public":"Public",
  "onlyMe":"Only me",
+ "treeCloseLinksAsk":"If you switch to “Only me”, all the links you’ve shared will stop working. You’ll get a new link the next time you share.",
+ "treeLinkOnly":"Share by link only",
+ "visUnknown":"Visibility unknown",
+ "treeLinkHint":"Anyone with the link can view this tree.",
+ "shareLinkNote":"Tap [Copy link] or an app button to share by link only. Anyone with the link can view this tree.",
  "saveMore2":"+ Save more",
  "orderChanged":"Order changed",
  "momentDeleted":"Moment deleted",
@@ -1247,5 +1252,9 @@ globalThis.LANG={
  "ak_nameDone":"Name changed",
  "ak_nameBack":"Name restored",
  "ak_nameFail":"Couldn't change the name. Please try again.",
- "ak_fail":"Couldn't get an answer."
+ "ak_fail":"Couldn't get an answer.",
+ "loginCancelled":"Login was canceled.",
+ "loginFailed":"We couldn't log you in. Please log in again.",
+ "out_unsaved":"Moments not saved yet: {n}. If you log out, they will be deleted from this device.",
+ "out_stay":"Stay"
 };

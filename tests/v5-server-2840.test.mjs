@@ -1392,8 +1392,8 @@ test('#3000 묶음 F 축하 공유 상태: 주인만 쓰고, 공개 읽기는 �
   await a.api.saveExtras(one.key, { memoOpen: true });
   const opened = await a.api.saveShareState(shareId, { form: 'star', n: 100, days: 13, template: 'mind', skin: 'mind', bare: false, looks: { fold: { a: 'o' } } });
   assert.equal('fold' in opened.looks, true, '메모를 공개한 트리에서는 남는다');
-  // 비공개로 바꾸면 공유 상태를 볼 수 없다.
-  await a.call('open', { treeKey: one.key, on: false });
+  // 주소 닫기를 생략한 기존 요청: 공유 모양은 비공개 동안만 숨기고 주소는 유지한다.
+  await a.api.setTreeVisibility(one.key, 'private');
   await assert.rejects(() => guest.api.shareState(shareId), (error) => ['403', '404'].includes(String(error.message)));
   await a.call('open', { treeKey: one.key, on: true });
   assert.equal((await guest.api.shareState(shareId)).form, 'star', '다시 공개하면 같은 주소로 보인다');

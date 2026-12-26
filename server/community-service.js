@@ -32,6 +32,7 @@ import {buildDiscoverSummary,DISCOVER_SHELF_LIMIT,DISCOVER_VIEWS,discoverCardFie
 import {replyParentComment} from './comment-reply.js';
 import {assertAiReviewTarget} from './ai-auto-moderation.js';
 import {reportTargetKind} from './report-target-kind.js';
+import {storyPages} from './story-pages.js';
 import {createAiReactionGuard,createAiReactionSettingsReader,isAiReactionScope} from './ai-reaction-settings.js';
 // 꼬리표 판정은 화면과 같은 한 벌 — 서버에 규칙을 복사하지 않는다(#627 3단계 '다른 팬 보기').
 import {parseTag, tagKey} from '../public/v41/tags.mjs';
@@ -209,7 +210,7 @@ async function attachStoryReports(repo,productId,rows){
   }
   if(!book){out.push({...row,story:{missing:true}});continue;}
   const operatorHidden=!!book.hiddenAt;
-  const moments=Array.isArray(book.book?.moments)?book.book.moments:[];
+  const moments=storyPages(book.book);
   // 누구의 이야기인지(who)는 보낸 사람이 적어 보낸 글이라 운영자도 함께 본다. 적지 않은 책에는 칸이 없다.
   const who=typeof book.book?.who==='string'?book.book.who:'';
   out.push({...row,hidden:operatorHidden,story:{missing:false,title:book.book?.title||'',...(who?{who}:{}),moments,operatorHidden}});
@@ -231,6 +232,12 @@ export function createCommunityService({communityRepo,shareRepo,workspaceRepo,vi
  function sameRef(left,right){
   const a=Buffer.from(left),b=Buffer.from(right);
   return a.length===b.length&&timingSafeEqual(a,b);
+ }
+ const followTargetNotFound=()=>new ApiError(404,'follow_target_not_found','공개 아이디를 찾을 수 없어요.');
+ // #3135: 내가 차단한 사람이면 차단 안내를, 나를 차단한 사람이면 없는 공개 아이디와 같은 답을 준다.
+ async function followRefusal(subjectId,followeeSubjectId){
+  const mine=await communityRepo.listBlockedSubjects({productId,blockerSubjectId:subjectId});
+  return mine.includes(followeeSubjectId)?new ApiError(403,'follow_blocked','차단 관계에서는 팔로우할 수 없어요.'):followTargetNotFound();
  }
  async function blockedSubjectForRef(subjectId,ref){
   const ids=await communityRepo.listBlockedSubjects({productId,blockerSubjectId:subjectId});
@@ -603,6 +610,25 @@ const assertAiReactionsAllowed=(ownerSubjectId,actorSubjectId,kind)=>aiGuard.ass
 // 이미 받은 AI 반응 중 숨길 종류(지우지 않는다) — 저장소 hideAi 인자로 내려간다.
 const hideAiFor=ownerSubjectId=>aiGuard.hideFor(ownerSubjectId);
 const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor({productId,subjectId})==='admin';
+ async function reportableTreeComment(subjectId,shareId,commentId){
+  let target;
+  try{
+   target=await commentTarget(commentId,subjectId,{shareId,momentId:''});
+  }catch(error){
+   if(error instanceof ApiError&&[403,404,410].includes(error.status))throw commentMissing();
+   throw error;
+  }
+  return visibleTreeComment(subjectId,target);
+ }
+ async function visibleTreeComment(subjectId,{comment,share}){
+  if((comment.targetKind??'tree')!=='tree')throw commentMissing();
+  // 목록과 같은 가림·차단 판정을 원댓글과 답글에 적용한다. 첫 쪽 밖의 댓글도 직접 찾는다.
+  const rows=await communityRepo.listComments({productId,shareId:comment.shareId,viewerSubjectId:subjectId,
+   hideAi:await hideAiFor(share.subjectId),limit:1,focus:comment});
+  const visible=rows.find(row=>row.id===comment.id&&row.status==='visible');
+  if(!visible||await publicAuthorHidden(visible.subjectId,share.subjectId))throw commentMissing();
+  return visible;
+ }
  async function commentTarget(commentId,viewer,scope) {
   if(!ITEM_ID.test(commentId))throw new ApiError(404,'comment_not_found','댓글을 찾을 수 없어요.');
   const comment=await communityRepo.getComment({productId,commentId});
@@ -990,10 +1016,10 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    await rate(subjectId,'quiet-follow-write',20);
    if(!followRepo)throw new ApiError(503,'follow_unavailable','팔로우를 사용할 수 없어요.');
    const handle=normalizeHandle(publicHandle),followeeSubjectId=await resolvePublicOwner(handle);
-   if(!followeeSubjectId)throw new ApiError(404,'follow_target_not_found','공개 아이디를 찾을 수 없어요.');
+   if(!followeeSubjectId)throw followTargetNotFound();
    if(followeeSubjectId===subjectId)throw new ApiError(400,'cannot_follow_self','나를 팔로우할 수 없어요.');
    if(await communityRepo.isBlocked({productId,blockerSubjectId:subjectId,blockedSubjectId:followeeSubjectId}))
-    throw new ApiError(403,'follow_blocked','차단 관계에서는 팔로우할 수 없어요.');
+    throw await followRefusal(subjectId,followeeSubjectId);
    // The same discoverability and role checks used by the public tree explorer.
    const shares=await communityRepo.listDiscoverable({productId,viewerSubjectId:subjectId,ownerSubjectId:followeeSubjectId,limit:1});
    const followeeRole=admin?await listedRole(followeeSubjectId):null;
@@ -1007,7 +1033,7 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    // #2528: 팔로우 수 한도는 무제한 회원(관리자·AI 고객·베타 표시)을 건너뛴다. 쓰기 속도 제한(rate)은 모두에게 그대로다.
    const open=unlimited?await unlimited.isUnlimited(subjectId).catch(()=>false):false;
    const result=await followRepo.follow({productId,followerSubjectId:subjectId,followeeSubjectId,unlimited:open,followBack,bot});
-   if(result.blocked)throw new ApiError(403,'follow_blocked','차단 관계에서는 팔로우할 수 없어요.');
+   if(result.blocked)throw await followRefusal(subjectId,followeeSubjectId);
    if(result.limitReached)throw new ApiError(429,'follow_limit_reached',`팔로우는 ${FOLLOW_LIMIT}명까지만 할 수 있어요.`);
    // #2824 결정 6: 최근 24시간에 새로 팔로우한 수가 상한이면 내일 다시 하게 안내한다.
    if(result.dailyLimitReached)throw new ApiError(429,'follow_daily_limit_reached',`팔로우는 하루에 ${FOLLOW_DAILY_LIMIT}명까지만 할 수 있어요. 내일 다시 해 주세요.`);
@@ -1564,13 +1590,12 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    const tagValue=parsedTag?.kindId!==null&&parsedTag?.kindId!==undefined?tagKey(parsedTag.value):null;
    const matchesTag=moment=>!tagValue||(Array.isArray(moment.keywords)&&moment.keywords.some(raw=>{const p=parseTag(raw);return !!p&&p.kindId===parsedTag.kindId&&tagKey(p.value)===tagValue;}));
    // '이 트리만'을 로그인한 사람이 열 때 차단한 사이면 빈 목록 대신 공유 읽기와 같은 답(share_unviewable)을 준다.
-   if(shareId!==null&&viewerSubjectId){
-    let target=null;
-    try{target=await shareRepo.load({productId,shareId:String(shareId)});}catch{throw shareBlockUnavailable();}
-    if(target)await assertViewerAllowed({communityRepo,productId},target.subjectId,viewerSubjectId);
+   let namedShare=null;
+   if(shareId!==null){
+    try{namedShare=await shareRepo.load({productId,shareId:String(shareId)});}catch{throw shareBlockUnavailable();}
+    if(namedShare&&viewerSubjectId)await assertViewerAllowed({communityRepo,productId},namedShare.subjectId,viewerSubjectId);
+    if(namedShare?.status!=='active')return {items:[],total:0,groups:[]};
    }
-   const namedShare=shareId!==null&&shareRepo&&typeof shareRepo.load==='function'
-    ?await shareRepo.load({productId,shareId:String(shareId)}).catch(()=>null):null;
    const scopedVideo=namedShare?.mode==='video';
    const scope=await publicScope({viewerSubjectId,treeShareId:shareId,ownerSubjectId,followOnly,countryCode:selectedCountry,asVideo:scopedVideo});
    const {shares,roles}=scope,trees=await scope.trees(),handleCache=await scope.handles();
@@ -1595,7 +1620,8 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    // 영상만 나눈 공유로 물으면 한마디와 메모를 뺀 투영을 써야 하므로 따로 고른다.
    const answers=new Map();
    await Promise.all([true,false].map(async asVideo=>{
-    const ids=shareIds.filter(id=>named.has(id)&&(named.get(id).mode==='video')===asVideo);
+    // 같은 트리의 주소를 같이 물어도, 거둔 번호에는 새 주소의 답을 붙이지 않는다.
+    const ids=shareIds.filter(id=>named.get(id)?.status==='active'&&(named.get(id).mode==='video')===asVideo);
     if(!ids.length)return;
     const {shares,roles,trees:readTrees,handles}=await publicScope({viewerSubjectId,treeShareIds:ids,asVideo});
     const trees=await readTrees(),handleCache=await handles(),byTree=new Map(shares.map(share=>[publicTreeKey(share),share]));
@@ -1770,6 +1796,21 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    return shape(row);
   },
   async report(subjectId,shareId,reason,key){const share=await activeShare(shareId,subjectId,'community_blocked');if(share.subjectId===subjectId)throw new ApiError(400,'cannot_report_own_tree','내 트리는 신고할 수 없어요.');await rate(subjectId,'report',6);const raw=typeof reason==='string'?reason.trim():'';if(raw.length>500)throw new ApiError(400,'report_reason_required','신고 이유를 입력해 주세요.');const text=clean(reason,500);if(!text)throw new ApiError(400,'report_reason_required','신고 이유를 입력해 주세요.');const reportId=makeId();const row=await communityRepo.createReport({productId,reportId,shareId,subjectId,reason:text,clientKey:key});notifyReportSaved(subjectId,row.id);if(row.id===reportId)autoModeration?.reviewReport(row);return {id:row.id,status:row.status,createdAt:row.createdAt};},
+  async reportTreeComment(subjectId,shareId,commentId,reason,key){
+   await rate(subjectId,'report',6);
+   const comment=await reportableTreeComment(subjectId,shareId,commentId);
+   if(comment.subjectId===subjectId)throw new ApiError(400,'cannot_report_own_comment','내 댓글은 신고할 수 없어요.');
+   const text=typeof reason==='string'?reason.trim():'';
+   if(!text||text.length>500)throw new ApiError(400,'report_reason_required','신고 이유를 입력해 주세요.');
+   const reportId=makeId();
+   const row=await communityRepo.createReport({productId,reportId,shareId,subjectId,commentId,reason:text,clientKey:key});
+   if(row.shareId!==shareId||row.commentId!==commentId)throw new ApiError(409,'idempotency_conflict','다른 신고에 사용한 요청이에요.');
+   if(row.id===reportId){
+    notifyReportSaved(subjectId,row.id);
+    autoModeration?.reviewReport(row);
+   }
+   return {id:row.id,status:row.status,createdAt:row.createdAt};
+  },
   // #2351 2단계: 순간 자체 신고 — 같은 신고 표에 moment_id로 붙는다. 같은 사람이 같은 순간을
   // 여러 번 신고해도 client_key 유일 제약으로 한 번으로 셈(기존 트리 신고 규칙과 같다).
   // 로그인한 누구나 쓸 수 있고, 남의 순간일 때만 화면에 보인다(서버는 내 순간 신고도 받지 않는다).
@@ -2227,7 +2268,7 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
   return admin?await listedRole(subjectId):null;
  }
  // 댓글 목록·사람 페이지에서 빠지는 글쓴이. 정지·탈퇴 대기·역할 조회 실패는 있는지 없는지 같은 404로 닫는다.
- async function publicAuthorHidden(subjectId){
+ async function publicAuthorHidden(subjectId,treeOwnerId=null){
   if(!subjectId||subjectId===DELETED_COMMENT_SUBJECT)return true;
   if(typeof communityRepo.isPendingDeletion==='function'){
    const read=communityRepo.isPendingDeletion;
@@ -2240,13 +2281,27 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    const sanction=await currentSanctionOf(communityRepo,{productId,subjectId,at:now()});
    if(sanction&&PUBLIC_HIDDEN_KINDS.has(sanction.kind))return true;
   }
-  return (await authorRole(subjectId))===ROLE_UNKNOWN;
+  const role=await authorRole(subjectId);
+  if(treeOwnerId&&isAiTesterRole(role))return (await hideAiFor(treeOwnerId)).comments;
+  return role===ROLE_UNKNOWN;
  }
  async function blockedByMe(subjectId,otherId){
   const ids=await communityRepo.listBlockedSubjects({productId,blockerSubjectId:subjectId});
   return Array.isArray(ids)&&ids.includes(otherId);
  }
  const commentMissing=()=>new ApiError(404,'comment_not_found','댓글을 찾을 수 없어요.');
+ // 트리 재차단에서만 내가 작성자를 막은 사실을 빼고, 목록에서 빠진 개인 가림과 다른 차단은 다시 확인한다.
+ async function recheckTreeBlock(subjectId,comment,share){
+  await visibleTreeComment(null,{comment,share});
+  const hides=await communityRepo.listViewerHides({productId,subjectId});
+  if(hides.some(({kind,id})=>kind==='comment'&&(id===comment.id||id===comment.parentId)))throw commentMissing();
+  if(await blockedByMe(comment.subjectId,subjectId))throw commentMissing();
+  const parent=comment.parentId?await communityRepo.getComment({productId,commentId:comment.parentId}):null;
+  if(comment.parentId&&!parent)throw commentMissing();
+  for(const blockedSubjectId of new Set([share.subjectId,parent?.subjectId])){
+   if(blockedSubjectId&&blockedSubjectId!==comment.subjectId&&await communityRepo.isBlocked({productId,blockerSubjectId:subjectId,blockedSubjectId}))throw commentMissing();
+  }
+ }
  // 볼 수 있는 댓글의 글쓴이를 지금 차단(blockOwner)으로 막는다. 못 보는 댓글은 모두 같은 404다.
  service.blockComment=async function blockComment(subjectId,commentId){
   if(!ITEM_ID.test(String(commentId||'')))throw commentMissing();
@@ -2255,19 +2310,26 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
   const role=await authorRole(comment.subjectId);
   if(await publicAuthorHidden(comment.subjectId))throw commentMissing();
   if((comment.targetKind==='moment')&&role===ROLE_TESTER)throw commentMissing();
-  if(comment.subjectId!==subjectId&&await blockedByMe(subjectId,comment.subjectId))return {blocked:true};
+  const alreadyBlocked=comment.subjectId!==subjectId&&await blockedByMe(subjectId,comment.subjectId);
+  if(alreadyBlocked&&comment.targetKind==='moment')return {blocked:true};
   let share;
   try{
    share=comment.targetKind==='moment'
     ?(await publicMoment(comment.shareId,comment.momentId,subjectId,'comment_blocked')).share
-    :await activeShare(comment.shareId,subjectId,'comment_blocked');
+    :await activeShare(comment.shareId,alreadyBlocked?null:subjectId,'comment_blocked');
   }catch(error){
    if(error instanceof ApiError)throw commentMissing();
    throw error;
   }
-  if(await communityRepo.isBlocked({productId,blockerSubjectId:subjectId,blockedSubjectId:comment.subjectId}))throw commentMissing();
-  const hide=await hideAiFor(share.subjectId);
-  if(hide?.comments&&isAiTesterRole(role))throw commentMissing();
+  if(alreadyBlocked){
+   await recheckTreeBlock(subjectId,comment,share);
+   return {blocked:true};
+  }
+  if(comment.targetKind==='moment'){
+   if(await communityRepo.isBlocked({productId,blockerSubjectId:subjectId,blockedSubjectId:comment.subjectId}))throw commentMissing();
+   const hide=await hideAiFor(share.subjectId);
+   if(hide?.comments&&isAiTesterRole(role))throw commentMissing();
+  }else await visibleTreeComment(subjectId,{comment,share});
   if(comment.subjectId===subjectId)throw new ApiError(400,'cannot_block_self','나를 차단할 수 없어요.');
   await communityRepo.blockOwner({productId,blockerSubjectId:subjectId,blockedSubjectId:comment.subjectId});
   return {blocked:true};
@@ -2659,6 +2721,13 @@ export function createCommunityHandler({authenticate,service,productId,rateLimit
    if((!hasReceive&&!hasScope)||(hasReceive&&typeof body.receiveAi!=='boolean')||(hasScope&&!isAiReactionScope(body.scope)))throw new ApiError(400,'ai_reaction_pref_invalid','받기 설정을 확인해 주세요.');
    const settings=await service.setAiReactionSettings(who.subjectId,{...(hasReceive?{receiveAi:body.receiveAi}:{}),...(hasScope?{scope:body.scope}:{})});
    return {status:200,body:{receiveAi:settings.receiveAi,scope:settings.scope},headers:NO_STORE};
+  }
+  const treeCommentReport=path.match(/^\/api\/community\/shares\/([A-Za-z0-9_-]{20,64})\/comments\/([A-Za-z0-9_-]{1,80})\/report$/);
+  if(treeCommentReport&&method==='POST'){
+   const who=await principal(request);
+   const [,shareId,commentId]=treeCommentReport;
+   const report=await service.reportTreeComment(who.subjectId,shareId,commentId,jsonBody(request).reason,clientKey(request));
+   return {status:201,body:{report},headers:NO_STORE};
   }
   // #2351 2단계: 순간 자체 신고(로그인 필수). 순간 댓글 신고 경로는 순간 핸들러가 먼저 맡는다.
   const momentReport=path.match(/^\/api\/community\/shares\/([A-Za-z0-9_-]{20,64})\/moments\/([A-Za-z0-9_-]{1,80})\/report$/);
