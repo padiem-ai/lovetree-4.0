@@ -11,7 +11,8 @@ import { fileURLToPath } from 'node:url';
 import { hashAssets, HASH_PREFIX } from '../tools/v51-asset-hash.mjs';
 
 const repo = fileURLToPath(new URL('../', import.meta.url));
-const HASHED = new RegExp(`/${HASH_PREFIX.replace('.', '\\.')}[0-9a-f]{12}\\.[\\w.-]+$`);
+const HASHED = new RegExp(`/${HASH_PREFIX}[0-9a-f]{8}\\.[\\w.-]+$`);
+const full = url => (url.startsWith('./') ? '/v51/' + url.slice(2) : url);
 
 async function build(tmp) {
   const { build: viteBuild } = await import('vite');
@@ -51,6 +52,7 @@ test('#3135 빌드한 5.1 문서: js·css 가 모두 해시 주소이고, import
   const refs = [...html.matchAll(/<(?:script|link)\b[^>]*?\b(?:src|href)="(\/[^"]+)"/g)].map(m => m[1])
     .filter(url => /\.(?:m?js|css)$/.test(url) && !url.startsWith('/fonts/'));
   assert.ok(refs.length > 80, '문서가 부르는 js·css 수: ' + refs.length);
+  const full = url => (url.startsWith('./') ? '/v51/' + url.slice(2) : url);
   const unhashed = refs.filter(url => !HASHED.test(url));
   assert.deepEqual(unhashed, [], '해시 주소가 아닌 링크: ' + unhashed.join(', '));
   for (const url of refs) assert.ok(existsSync(join(out, url)), '파일이 없다: ' + url);
@@ -59,13 +61,13 @@ test('#3135 빌드한 5.1 문서: js·css 가 모두 해시 주소이고, import
   const table = JSON.parse(html.match(/<script type="importmap">([\s\S]*?)<\/script>/)[1]);
   const entries = Object.entries(table.imports);
   assert.ok(entries.length > 150, 'importmap 항목 수: ' + entries.length);
-  assert.equal(table.imports['/v5/limone/arcade.js'], table.imports['/v51/limone/arcade.js'], '5.1 놀이판은 5.1 의 모듈을 쓴다');
+  assert.equal(table.imports['/v5/limone/arcade.js'], table.imports['./limone/arcade.js'], '5.1 놀이판은 5.1 의 모듈을 쓴다');
   for (const [from, to] of entries) {
-    assert.ok(HASHED.test(to), 'importmap 값이 해시 주소가 아니다: ' + to);
-    assert.ok(existsSync(join(out, to)), 'importmap 이 가리키는 파일이 없다: ' + to);
+    assert.ok(HASHED.test(full(to)), 'importmap 값이 해시 주소가 아니다: ' + to);
+    assert.ok(existsSync(join(out, full(to))), 'importmap 이 가리키는 파일이 없다: ' + to);
     assert.equal(new Set([from, to]).size, 2, from);
   }
-  const values = new Set(entries.map(([, to]) => to));
+  const values = new Set(entries.map(([, to]) => full(to)));
   const moduleRefs = refs.filter(url => /\.m?js$/.test(url));
   for (const url of moduleRefs) assert.ok(values.has(url), '문서의 모듈이 importmap 과 다른 주소다: ' + url);
   // 해시 사본이 있는 js·css 는 모두 해시 주소로 불린다(원래 주소와 두 번 불리지 않는다).
@@ -73,7 +75,7 @@ test('#3135 빌드한 5.1 문서: js·css 가 모두 해시 주소이고, import
   const copies = all.filter(url => HASHED.test(url));
   assert.ok(copies.length > 150, '해시 사본 수: ' + copies.length);
   for (const url of copies) {
-    const original = '/' + url.slice(1).replace(new RegExp(`/${HASH_PREFIX}[0-9a-f]{12}\\.`), '/');
+    const original = '/' + url.slice(1).replace(new RegExp(`/${HASH_PREFIX}[0-9a-f]{8}\\.`), '/');
     assert.ok(existsSync(join(out, url.slice(1))), url);
     assert.ok(existsSync(join(out, original.slice(1))), '옛 주소는 그대로 남는다: ' + original);
     if (/\.m?js$/.test(url)) assert.ok(values.has(url) || moduleRefs.includes(url), '해시 모듈이 문서·모듈 주소 표에 없다: ' + url);
@@ -94,7 +96,7 @@ test('#3135 빌드한 5.1 문서: js·css 가 모두 해시 주소이고, import
   for (const url of copies) assert.ok(cached.some(rule => matches(rule.pattern, url)), '해시 주소인데 오래 저장 규칙이 없다: ' + url);
   // 문서의 판 번호와 배포의 판 번호가 같고, 열어 둔 화면이 새 배포를 알아챌 수 있다.
   const rev = JSON.parse(await readFile(join(out, 'v51/asset-revision.json'), 'utf8')).rev;
-  assert.match(rev, /^[0-9a-f]{12}$/);
+  assert.match(rev, /^[0-9a-f]{8}$/);
   assert.equal(html.match(/<meta name="lt51-asset-rev" content="([0-9a-f]+)">/)?.[1], rev, '문서의 판 번호');
   assert.ok(/id=\\?"lt51-new-version\\?"/.test(html) === false || html.includes('lt51-new-version'), '새 버전 알림');
   // 없는 해시 주소를 앱 문서로 돌리는 규칙이 없다.

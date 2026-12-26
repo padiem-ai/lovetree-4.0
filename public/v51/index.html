@@ -67,51 +67,20 @@
 <link rel="stylesheet" href="/v51/cheer51.css" media="(min-width:761px) and (min-height:551px)">
 <script>try{const t=localStorage.getItem('lt72.theme');if(t)document.documentElement.dataset.theme=t}catch{}</script>
 
-<!-- #3135 배포 복구: 새 배포로 사라진 해시 파일을 부를 때 한 번만 다시 연다. 쓰던 글이 있는 화면은 알림만 띄운다. -->
 <script>(()=>{
-  const KEY='lt51.hashRecovery.v1',HASHED=/\/h\.[0-9a-f]{8,}\.[\w.-]+$/,CHUNK=/Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module|Unable to preload CSS/i;
-  let done=false;
-  const editing=()=>{try{return [...document.querySelectorAll('textarea,input,select,[contenteditable]')].some(el=>!el.readOnly&&el.offsetParent!==null&&(el.isContentEditable||String(el.value||'').length>0))}catch{return false}};
-  // 저절로 도는 재생(영상·소리) 중이면 화면을 끊지 않고 알림만 띄운다.
-  const playing=()=>{try{return [...document.querySelectorAll('video,audio')].some(el=>!el.paused&&!el.ended)}catch{return false}};
-  const tell=()=>{try{
-    if(document.getElementById('lt51-new-version')||!document.body)return;
-    const ko=(document.documentElement.lang||'ko').slice(0,2)==='ko';
-    const box=document.createElement('div');box.id='lt51-new-version';box.setAttribute('role','alert');
-    box.setAttribute('style','position:fixed;left:0;right:0;bottom:0;z-index:2147483000;display:flex;gap:12px;align-items:center;justify-content:center;padding:12px 16px;background:#12121a;color:#fff;font:14px/1.4 system-ui,sans-serif;border-top:1px solid #ffffff2a');
-    const word=document.createElement('span');word.textContent=ko?'새 버전이 나왔어요. 다시 불러오면 이어서 볼 수 있어요.':'A new version is ready. Reload to continue.';
-    const go=document.createElement('button');go.type='button';go.textContent=ko?'다시 불러오기':'Reload';
-    go.setAttribute('style','padding:8px 14px;border-radius:999px;border:0;background:#ffe143;color:#151518;font:inherit;cursor:pointer');
-    go.addEventListener('click',()=>location.reload());box.append(word,go);document.body.append(box);
-  }catch{}};
-  const own=()=>{try{return String(document.querySelector('meta[name="lt51-asset-rev"]')?.content||'')}catch{return ''}};
-  const recover=()=>{if(done)return;done=true;
-    let tried=false;try{tried=sessionStorage.getItem(KEY+'|'+own())==='1'}catch{}
-    if(tried||editing()||playing()){tell();return}
-    try{sessionStorage.setItem(KEY+'|'+own(),'1')}catch{tell();return}
-    location.reload();
-  };
-  addEventListener('error',e=>{const el=e.target;if(!el||!el.tagName||(el.tagName!=='SCRIPT'&&el.tagName!=='LINK'))return;
-    const url=el.src||el.href;if(!url)return;try{if(HASHED.test(new URL(url,location.href).pathname))recover()}catch{}},true);
-  addEventListener('unhandledrejection',e=>{if(CHUNK.test(String(e.reason?.message||e.reason||'')))recover()});
-  // 배포를 알아내는 두 번째 길: 문서의 판 번호와 지금 배포의 번호를 견준다(동적 import 를 화면이 직접 잡은 경우에도 알아낸다).
-  let at=0,asking=false;
-  const look=async(force)=>{const mine=own();if(!mine||done||asking)return;if(!force&&Date.now()-at<60000)return;at=Date.now();asking=true;
-    try{const rel=document.visibilityState!=='hidden';if(!force&&!rel)return;
-      const r=await fetch('/v51/asset-revision.json?at='+Date.now(),{cache:'no-store'});
-      const rev=r.ok?String((await r.json()).rev||''):'';
-      if(rev&&rev!==mine)recover();
-    }catch{}finally{asking=false}};
-  addEventListener('focus',()=>look());
-  addEventListener('online',()=>look());
-  addEventListener('pageshow',e=>{if(e.persisted)look(true)});
-  document.addEventListener('visibilitychange',()=>look());
-  setInterval(()=>look(),300000);
+  const H=/\/_[0-9a-f]{8}\.[\w.-]+$/,m=()=>import('/v51/recover.js'),hit=()=>{m().then(x=>x.hit(),()=>{})},
+    path=u=>new URL(u,location.href).pathname;
+  addEventListener('error',e=>{const el=e.target;if(el&&(el.tagName==='SCRIPT'||el.tagName==='LINK')&&(el.src||el.href)){
+    try{if(H.test(path(el.src||el.href)))hit()}catch{}}},true);
+  try{new PerformanceObserver(l=>{for(const e of l.getEntries()){try{if((e.responseStatus||0)>=400&&H.test(path(e.name)))hit()}catch{}}}).observe({type:'resource',buffered:true})}catch{}
+  let at=0;
+  const look=async()=>{if(Date.now()-at<60000||document.visibilityState==='hidden')return;at=Date.now();
+    try{const mine=document.querySelector('meta[name="lt51-asset-rev"]')?.content||'',r=mine&&await fetch('/v51/asset-revision.json',{cache:'no-store'});
+      const rev=r&&r.ok?String((await r.json()).rev||''):'';
+      if(rev&&rev!==mine){try{sessionStorage.setItem('lt51.newRev',rev)}catch{} m().then(x=>x.watch(),()=>{})}
+    }catch{}};
+  for(const n of ['focus','visibilitychange'])document.addEventListener(n,look);
 })()</script>
-<!-- #3135 이름을 이어 붙여 부르는 스타일(fetch('/v51/limone/' + 이름 + '.css'))도 해시 주소로 간다. 빌드가 표를 심는다. -->
-<script>(()=>{const of=globalThis.fetch;if(!of)return;
-  const look=v=>{try{const t=globalThis.LT51HASH,u=new URL(v,location.href),to=t&&u.origin===location.origin&&t[u.pathname];return to?to+u.search+u.hash:null}catch{return null}};
-  globalThis.fetch=function(input,init){const v=typeof input==='string'?input:input instanceof URL?String(input):null,to=v===null?null:look(v);return to===null?of.call(this,input,init):of.call(this,to,init)}})()</script>
 </head>
 <body class="site" data-mode="idle">
 <!-- 불러오는 화면(디자인 v7.12): 스크립트를 받기 전부터 보이게 언어와 캐릭터 파일보다 앞에 둔다. 대문이나 홈이 열리면 calm.css 가 숨긴다 -->

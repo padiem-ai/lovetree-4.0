@@ -7,8 +7,8 @@ import { basename, dirname, join, posix } from 'node:path';
 import { parse } from 'acorn';
 
 // 해시 이름의 앞자리. _headers 의 오래 저장 규칙은 이 표시로 시작하는 파일에만 붙는다.
-export const HASH_PREFIX = 'h.';
-const HASH_LENGTH = 12;
+export const HASH_PREFIX = '_';
+const HASH_LENGTH = 8;
 const JS_EXT = /\.m?js$/;
 const ASSET_EXT = /\.(?:m?js|css)$/;
 
@@ -30,7 +30,7 @@ function toDisk(distDir, url) {
 }
 
 function outside(url) {
-  return !ASSET_EXT.test(url.split('?')[0]) || url.startsWith('/fonts/');
+  return !ASSET_EXT.test(url.split('?')[0]) || url.startsWith('/fonts/') || url.startsWith('/v41/');
 }
 
 // 모듈이 부르는 주소와, 글 안에 적힌 파일 주소를 모은다. importmap 이 미리 잇는 대상이므로
@@ -71,7 +71,7 @@ function seeds(distDir, html) {
   for (const [, url] of html.matchAll(/['"](\/[A-Za-z0-9_@./-]+\.(?:m?js|css))['"]/g)) add(url);
   for (const url of Object.values(readImportMap(html).map.imports || {})) add(url);
   // 화면이 이름을 붙여 나중에 부르는 모듈과 언어 파일까지 미리 잇는다.
-  for (const folder of ['v51', 'v5/limone/lang', 'v5/limone/games', 'v5/limone/assets']) {
+  for (const folder of ['v51', 'v5/limone/lang']) {
     const root = join(distDir, ...folder.split('/'));
     if (!existsSync(root)) continue;
     for (const file of walk(root)) {
@@ -207,18 +207,16 @@ export function rewriteHtml(html, map, joined = new Set(), direct = new Set()) {
   if (tag) {
     const prior = { ...(table.imports || {}) };
     table.imports = table.imports || {};
+    // 문서가 /v51/ 아래에 있으므로 그 아래 주소는 문서 기준 상대 주소로 적어 문서를 가볍게 한다.
+    const short = url => (url.startsWith('/v51/') ? './' + url.slice(5) : url);
     for (const [from, to] of sorted) {
-      if (!JS_EXT.test(from)) continue;
+      if (!JS_EXT.test(from) || /^\/v5\/limone\/lang\//.test(from)) continue;
       // 문서가 이미 가리킨 곳(5.1 놀이판처럼 판마다 다르게 고른 것)을 먼저 따른다.
       const target = prior[from] || from;
-      table.imports[from] = map.get(target.split('?')[0]) || target;
+      table.imports[short(from)] = short(map.get(target.split('?')[0]) || target);
     }
     out = out.replace(tag, `<script type="importmap">${JSON.stringify(table)}</script>`);
   }
-  // 이름을 이어 붙여 부르는 스타일(fetch('/v51/limone/' + 이름 + '.css'))도 해시 주소로 가게 표를 남긴다.
-  // 그런 꼴로 부르는 폴더가 있을 때만 넣어 문서를 무겁게 하지 않는다.
-  const css = Object.fromEntries(sorted.filter(([from]) => joined.has(posix.dirname(from) + '/') && !direct.has(from)));
-  if (Object.keys(css).length) out = out.replace(/(<script type="importmap">[\s\S]*?<\/script>)/, (all, block) => `${block}\n<script>globalThis.LT51HASH=${JSON.stringify(css)}</script>`);
 
   // 언어 파일은 글을 쓰는 자리에서 이름을 붙여 부른다. 같은 자리의 표를 해시 주소로 바꾼다.
   const lang = [...map].filter(([from]) => /^\/v5\/limone\/lang\/[\w-]+\.js$/.test(from));
