@@ -81,8 +81,39 @@
   document.write("<script>globalThis.__ltLang={}<\/script>"+one(on)+(on==='en'?'':one('en'))+(on==='ko'?'':one('ko'))+
     "<script>(()=>{const m=globalThis.__ltLang;globalThis.LANG=m['"+on+"'];globalThis.LT_LANG_FALLBACK={en:m.en||m['"+on+"'],ko:m.ko||m['"+on+"']};try{delete globalThis.__ltLang}catch{}})()<\/script>")
 })()</script>
+<!-- #3135 배포 복구: 새 배포로 사라진 해시 파일을 부를 때 한 번만 다시 연다. 쓰던 글이 있는 화면은 알림만 띄운다. -->
+<script>(()=>{
+  const KEY='lt51.hashRecovery.v1',HASHED=/\/h\.[0-9a-f]{8,}\.[\w.-]+$/,CHUNK=/Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module|Unable to preload CSS/i;
+  let done=false;
+  const editing=()=>{try{return [...document.querySelectorAll('textarea,input,select,[contenteditable]')].some(el=>!el.readOnly&&el.offsetParent!==null&&(el.isContentEditable||String(el.value||'').length>0))}catch{return false}};
+  // 저절로 도는 재생(영상·소리) 중이면 화면을 끊지 않고 알림만 띄운다.
+  const playing=()=>{try{return [...document.querySelectorAll('video,audio')].some(el=>!el.paused&&!el.ended)}catch{return false}};
+  const tell=()=>{try{
+    if(document.getElementById('lt51-new-version')||!document.body)return;
+    const ko=(document.documentElement.lang||'ko').slice(0,2)==='ko';
+    const box=document.createElement('div');box.id='lt51-new-version';box.setAttribute('role','alert');
+    box.setAttribute('style','position:fixed;left:0;right:0;bottom:0;z-index:2147483000;display:flex;gap:12px;align-items:center;justify-content:center;padding:12px 16px;background:#12121a;color:#fff;font:14px/1.4 system-ui,sans-serif;border-top:1px solid #ffffff2a');
+    const word=document.createElement('span');word.textContent=ko?'새 버전이 나왔어요. 다시 불러오면 이어서 볼 수 있어요.':'A new version is ready. Reload to continue.';
+    const go=document.createElement('button');go.type='button';go.textContent=ko?'다시 불러오기':'Reload';
+    go.setAttribute('style','padding:8px 14px;border-radius:999px;border:0;background:#ffe143;color:#151518;font:inherit;cursor:pointer');
+    go.addEventListener('click',()=>location.reload());box.append(word,go);document.body.append(box);
+  }catch{}};
+  const recover=()=>{if(done)return;done=true;
+    let tried=false;try{tried=sessionStorage.getItem(KEY)==='1'}catch{}
+    if(tried||editing()||playing()){tell();return}
+    try{sessionStorage.setItem(KEY,'1')}catch{tell();return}
+    location.reload();
+  };
+  addEventListener('error',e=>{const el=e.target;if(!el||!el.tagName||(el.tagName!=='SCRIPT'&&el.tagName!=='LINK'))return;
+    const url=el.src||el.href;if(!url)return;try{if(HASHED.test(new URL(url,location.href).pathname))recover()}catch{}},true);
+  addEventListener('unhandledrejection',e=>{if(CHUNK.test(String(e.reason?.message||e.reason||'')))recover()});
+})()</script>
 <!-- #3213: 5.1 에서는 놀이판을 v51 의 것으로 쓴다(대문 등 다른 파일의 import 는 그대로 둔다) -->
 <script type="importmap">{"imports":{"/v5/limone/arcade.js":"/v51/limone/arcade.js"}}</script>
+<!-- #3135 이름을 이어 붙여 부르는 스타일(fetch('/v51/limone/' + 이름 + '.css'))도 해시 주소로 간다. 빌드가 표를 심는다. -->
+<script>(()=>{const table=globalThis.LT51HASH,of=globalThis.fetch;if(!table||!of)return;
+  const look=v=>{try{const u=new URL(v,location.href),to=u.origin===location.origin&&table[u.pathname];return to?to+u.search+u.hash:null}catch{return null}};
+  globalThis.fetch=function(input,init){const v=typeof input==='string'?input:input instanceof URL?String(input):null,to=v===null?null:look(v);return to===null?of.call(this,input,init):of.call(this,to,init)}})()</script>
 <script src="/v5/brand.js"></script>
 
 <!-- 대문(limone/door.js)과 놀이판(limone/arcade.js): 제 안에서만 쓰는 모양이 있어 따로 싸여 있다 -->
