@@ -581,6 +581,30 @@ test('#3213 담기 창: 쇼츠는 세로 틀이고, 끌어다 놓은 영상이 �
   assert.deepEqual(dev.errors, []);
 });
 
+test('#3213 64-1 담은 순간 고치기는 한마디나 순간 번호만 읽는다', opts, async (t) => {
+  const { server, browser } = await start(t);
+  const g = await page(browser, server.origin, { width: 1366, lang: 'ko' });
+  const { p } = g;
+  await g.go('/v51/');
+  await until(p, () => document.documentElement.classList.contains('up'));
+  await p.evaluate((id) => {
+    const moments = ['', '파도 소리', '   '].map((note, i) => ({
+      id, momentKey: 'draft-card' + i, start: i * 10, hit: i * 10, end: i * 10 + 7,
+      note, memo: i === 2 ? '' : '나만 읽는 첫 줄\n두 번째 줄', videoTitle: '영상 제목',
+    }));
+    Store.setDraft({ name: '바다', skin: 'mind', moments });
+    Composer.open();
+  }, VIDEO);
+  const cards = p.locator('#stacked button');
+  await cards.first().waitFor({ state: 'visible' });
+  assert.deepEqual(await cards.evaluateAll((l) => l.map((b) => b.ariaLabel)), [
+    '순간 1 고치기', '파도 소리 고치기', '순간 3 고치기',
+  ]);
+  await cards.first().click();
+  assert.equal(await p.locator('#memo').inputValue(), '나만 읽는 첫 줄\n두 번째 줄');
+  assert.deepEqual(g.errors, []);
+});
+
 test('#3213 손님이 담다가 로그인하고 돌아와도 담은 구간 · 느낌 · 한 줄이 그대로이고 두 번 담기지 않는다', opts, async (t) => {
   const { server, browser } = await start(t), g = await page(browser, server.origin, { width: 390, lang: 'ko' }), { p } = g;
   await g.go('/v51/'); await p.waitForFunction(() => document.documentElement.classList.contains('up')); await p.evaluate(() => Composer.open()); await typed(p, film('guestFilm01'));
