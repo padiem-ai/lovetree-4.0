@@ -68,6 +68,7 @@
 .chNudge p{flex:1;min-width:0;margin:0}
 .chNudge button{height:44px;padding:0 14px;border-radius:13px;border:1.5px solid var(--line);background:none;color:var(--ink);font:inherit;font-size:16px;font-weight:700;cursor:pointer}
 #chanGo{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-height:44px;margin-top:10px;padding:8px 14px;border:1.5px solid var(--line);border-radius:13px;background:none;color:var(--ink);font:inherit;cursor:pointer}
+#inputs:has(#findAddScenes:not([hidden])) #chanGo{display:none}
 #chanGo b{font-size:16px}
 #chanGo small{font-size:16px;color:var(--soft)}
 @media(max-width:760px){
