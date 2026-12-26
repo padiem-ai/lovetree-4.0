@@ -31,6 +31,18 @@ test('5.1 첫 문서의 요청 수와 압축 크기, 스타일 차례와 원본 
   const bytes = initial.reduce((sum, file) => sum + brotliCompressSync(file, { params: { [constants.BROTLI_PARAM_QUALITY]: 5 } }).length, 0);
   assert.ok(initial.length <= 99, `첫 문서와 직접 부르는 파일 ${initial.length}개`);
   assert.ok(bytes <= 745000, `첫 문서와 직접 부르는 파일 ${bytes}바이트`);
+  // 미리 받는 주소도 첫 화면 예산에 포함한다. 실제 요청을 공유하는 주소는 한 번만 센다.
+  const hints = [...html.matchAll(/<link rel="(?:modulepreload|preload)"[^>]+href="([^"]+)"([^>]*)>/g)];
+  const urls = hints.map(m => m[1]);
+  assert.equal(new Set(urls).size, urls.length);
+  assert.ok(urls.includes('/v51/limone/arcade.js') && !urls.includes('/v5/limone/arcade.js'), '놀이판은 5.1의 모듈 주소 표를 따른다');
+  assert.ok(urls.includes('/v51/limone/front51.css') && !urls.includes('/v51/limone/plays.js'), '대문의 마지막 스타일은 앞당기고 나중에 열 화면은 제외');
+  const pc = hints.filter(([, file]) => file.includes('/views/pc/') || file.endsWith('/pc-shape.css'));
+  assert.ok(pc.length && pc.every(([, , attrs]) => attrs.includes('media="(min-width:761px) and (min-height:551px)"')));
+  const extra = await Promise.all(urls.filter(file => !refs.includes(file)).map(file => readFile(join(out, file))));
+  const allBytes = bytes + extra.reduce((sum, file) => sum + brotliCompressSync(file, { params: { [constants.BROTLI_PARAM_QUALITY]: 5 } }).length, 0);
+  assert.ok(initial.length + extra.length <= 251, `미리 받기 포함 ${initial.length + extra.length}개`);
+  assert.ok(allBytes <= 1580000, `미리 받기 포함 ${allBytes}바이트`);
   const before = styles(original), after = styles(html);
   const packed = after.filter(([url]) => !before.some(([old]) => old === url));
   assert.equal(packed.length, 1);
