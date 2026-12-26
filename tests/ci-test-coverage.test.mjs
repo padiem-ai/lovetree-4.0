@@ -8,7 +8,7 @@ import {
   unrunGatedTests, missingGatedTests
 } from '../tools/ci/test-coverage.mjs';
 import { loadedFiles } from '../tools/ci/screen-changes.mjs';
-import { batchFiles, planBatches, readTable, testFiles, tookReport, pairSeconds, NEW_FILE_SECONDS, PAIR_SLOWDOWN, WARN_SECONDS, TABLE_PATH } from '../tools/ci/v5-batches.mjs';
+import { batchFiles, planBatches, readTable, testFiles, tookReport, pairSeconds, NEW_FILE_SECONDS, WARN_SECONDS, TABLE_PATH } from '../tools/ci/v5-batches.mjs';
 import { readFileSync, readdirSync, existsSync, mkdtempSync } from 'node:fs';
 import { posix, join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -408,7 +408,7 @@ test('v5 화면 시험 묶음: 표에 없는 새 시험 파일은 아무것도 �
     'tests/c.test.mjs': { batch: 3, seconds: 70 }, 'tests/gone.test.mjs': { batch: 3, seconds: 30 }
   } };
   const listed = ['tests/a.test.mjs', 'tests/b.test.mjs', 'tests/c.test.mjs'];
-  assert.equal(NEW_FILE_SECONDS, 120, '아래 기대값은 새 파일을 120초로 칠 때의 값이다');
+  assert.equal(NEW_FILE_SECONDS, 160, '아래 기대값은 새 파일을 160초로 칠 때의 값이다');
   // 표에 있는 파일은 적힌 묶음 그대로다. 저장소에 없는 줄은 묶음에 들지 않고 따로 알린다.
   const base = planBatches(table, listed);
   assert.deepEqual(base.batches, [['tests/a.test.mjs'], ['tests/b.test.mjs'], ['tests/c.test.mjs']]);
@@ -416,7 +416,7 @@ test('v5 화면 시험 묶음: 표에 없는 새 시험 파일은 아무것도 �
   // 새 파일 하나: 가장 가벼운 2번 묶음(50초)에 든다.
   const one = planBatches(table, [...listed, 'tests/new-1.test.mjs']);
   assert.deepEqual(one.batches, [['tests/a.test.mjs'], ['tests/b.test.mjs', 'tests/new-1.test.mjs'], ['tests/c.test.mjs']]);
-  assert.deepEqual([one.loads, one.fresh], [[100, 170, 70], ['tests/new-1.test.mjs']]);
+  assert.deepEqual([one.loads, one.fresh], [[100, 210, 70], ['tests/new-1.test.mjs']]);
   // 새 파일 여럿: 이름순으로 하나씩, 그때 가장 가벼운 묶음에 — 한 묶음에 몰리지 않는다.
   const many = planBatches(table, [...listed, 'tests/new-1.test.mjs', 'tests/new-2.test.mjs', 'tests/new-3.test.mjs', 'tests/new-4.test.mjs']);
   assert.deepEqual(many.batches, [
@@ -424,7 +424,7 @@ test('v5 화면 시험 묶음: 표에 없는 새 시험 파일은 아무것도 �
     ['tests/b.test.mjs', 'tests/new-1.test.mjs', 'tests/new-4.test.mjs'],
     ['tests/c.test.mjs', 'tests/new-2.test.mjs']
   ]);
-  assert.deepEqual(many.loads, [220, 290, 190]);
+  assert.deepEqual(many.loads, [260, 370, 230]);
   // 표에 있는 파일은 새 파일이 몇 개가 와도 자리를 옮기지 않는다. 모든 파일은 꼭 한 번 돈다.
   for (const file of listed) assert.equal(many.batches.findIndex(list => list.includes(file)), table.files[file].batch - 1, file);
   assert.deepEqual(many.batches.flat().sort(), [...listed, 'tests/new-1.test.mjs', 'tests/new-2.test.mjs', 'tests/new-3.test.mjs', 'tests/new-4.test.mjs'].sort());
@@ -434,9 +434,8 @@ test('v5 화면 시험 묶음: 표에 없는 새 시험 파일은 아무것도 �
   // 묶음 안은 이름순이다(새 파일도 이름 자리에 선다).
   assert.deepEqual(planBatches({ batches: 1, files: { 'tests/b.test.mjs': { batch: 1, seconds: 10 }, 'tests/a.test.mjs': { batch: 1, seconds: 10 } } },
     ['tests/b.test.mjs', 'tests/a.test.mjs', 'tests/0-new.test.mjs']).batches, [['tests/0-new.test.mjs', 'tests/a.test.mjs', 'tests/b.test.mjs']]);
-  // 둘씩 돌릴 때의 어림: 함께 도는 동안은 배수만큼 느리고, 혼자 남으면 제 속도다.
-  assert.equal(PAIR_SLOWDOWN, 1.4, '아래 기대값은 1.4배일 때의 값이다');
-  assert.deepEqual([pairSeconds([]), pairSeconds([100]), pairSeconds([100, 100]), pairSeconds([100, 40]), pairSeconds([50, 50, 100])], [0, 100, 140, 116, 170]);
+  // 둘씩 돌릴 때의 어림: 이름순으로 두 자리에 차례로 앉히고, 늦게 끝나는 쪽까지 센다.
+  assert.deepEqual([pairSeconds([]), pairSeconds([100]), pairSeconds([100, 100]), pairSeconds([100, 40]), pairSeconds([50, 50, 100])], [0, 100, 100, 100, 150]);
   // 무게가 같으면 번호가 작은 묶음이다.
   const even = { batches: 3, files: { 'tests/a.test.mjs': { batch: 1, seconds: 40 }, 'tests/b.test.mjs': { batch: 2, seconds: 40 }, 'tests/c.test.mjs': { batch: 3, seconds: 40 } } };
   assert.deepEqual(planBatches(even, [...listed, 'tests/new-1.test.mjs']).batches[0], ['tests/a.test.mjs', 'tests/new-1.test.mjs']);

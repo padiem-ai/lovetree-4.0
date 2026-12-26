@@ -4,7 +4,7 @@
 //   node tools/ci/v5-batches.mjs <번호>            그 묶음이 돌릴 시험 파일(한 줄, 띄어 적음)
 //   node tools/ci/v5-batches.mjs took <번호> <초>   걸린 시간을 검사 요약에 적는다. 4분을 넘으면 알린다(한도 5분은 워크플로에 그대로 있다)
 //   node tools/ci/v5-batches.mjs list              묶음마다 파일과 둘씩 돌릴 때의 어림 초(표를 손볼 때 본다)
-// 표(tools/ci/v5-batches.json): 파일마다 한 줄, 이름순. batch 는 묶음 번호, seconds 는 CI 에서 하나씩 돌려 잰 그 파일의 시험 시간(초).
+// 표(tools/ci/v5-batches.json): 파일마다 한 줄, 이름순. batch 는 묶음 번호, seconds 는 CI 에서 파일 둘씩 동시에 돌 때 잰 그 파일의 시험 시간(초).
 //   · 표에 있는 파일은 적힌 묶음에서 돈다. 묶음 안에서는 파일 둘이 동시에 돌고, 시작하는 차례는 이름순이다
 //     (node --test 는 넘긴 차례와 상관없이 이름순으로 돈다).
 //   · 표에 없는 파일(새 시험)은 이름순으로 하나씩, 그때 가장 가벼운 묶음에 넣는다.
@@ -18,11 +18,9 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 export const TABLE_PATH = 'tools/ci/v5-batches.json';
 // 워크플로 paths 의 'tests/v5-server-browser-2840*.test.mjs' 와 같은 무늬다.
 export const TEST_NAME = /^v5-server-browser-2840.*\.test\.mjs$/;
-// 아직 재지 않은 새 시험 파일의 어림 시간(초). 최근에 더해진 여덟 파일이 14~124초였다 —
+// 아직 재지 않은 새 시험 파일의 어림 시간(초). 최근에 더해진 여덟 파일이 26~201초였다 —
 // 작게 잡으면 긴 새 파일 둘이 한 묶음에 몰려 5분 한도에 끊긴다. 재고 나면 표에 잰 초를 적는다.
-export const NEW_FILE_SECONDS = 120;
-// 두 파일이 함께 도는 동안 한 파일이 느려지는 배수(CI 에서 잰 값의 어림).
-export const PAIR_SLOWDOWN = 1.4;
+export const NEW_FILE_SECONDS = 160;
 // 이 시간을 넘으면 검사 요약에 알린다. 단계의 한도(5분)는 워크플로가 정한다.
 export const WARN_SECONDS = 240;
 
@@ -36,7 +34,7 @@ export function testFiles(root = ROOT) {
 
 /**
  * 표와 지금 있는 시험 파일로 묶음을 정한다.
- * batches: 묶음마다의 파일(이름순), loads: 묶음마다의 무게(하나씩 돌릴 때의 초를 더한 값), fresh: 표에 없는 파일, stale: 표에만 있고 저장소에 없는 파일.
+ * batches: 묶음마다의 파일(이름순), loads: 묶음마다의 무게(파일의 초를 더한 값), fresh: 표에 없는 파일, stale: 표에만 있고 저장소에 없는 파일.
  */
 export function planBatches(table, files) {
   const count = table?.batches;
@@ -66,14 +64,14 @@ export function planBatches(table, files) {
   return { batches, loads, fresh, stale: Object.keys(rows).filter(file => !here.has(file)).sort() };
 }
 
-/** 파일 둘을 동시에 돌릴 때 묶음이 걸릴 어림 초. seconds: 파일마다 하나씩 돌릴 때의 초(도는 차례 = 이름순). */
+/** 파일 둘을 동시에 돌릴 때 묶음이 걸릴 어림 초. seconds: 파일마다 둘씩 돌 때 잰 초(도는 차례 = 이름순). */
 export function pairSeconds(seconds) {
   const waiting = seconds.filter(value => value > 0);
   let running = [], total = 0;
   while (waiting.length || running.length) {
     while (running.length < 2 && waiting.length) running.push(waiting.shift());
     const step = Math.min(...running);
-    total += step * (running.length === 2 ? PAIR_SLOWDOWN : 1);
+    total += step;
     running = running.map(value => value - step).filter(value => value > 0);
   }
   return Math.round(total);
@@ -115,7 +113,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   } else if (command === 'list') {
     const table = readTable(), plan = planBatches(table, testFiles());
     const guess = files => pairSeconds(files.map(file => table.files[file]?.seconds ?? NEW_FILE_SECONDS));
-    plan.batches.forEach((files, index) => console.log(String(index + 1).padStart(2) + '  ' + String(guess(files)).padStart(3) + '초(하나씩 ' + plan.loads[index] + ')  ' + files.map(file => file.replace(/^tests\/v5-server-browser-2840-?/, '').replace(/\.test\.mjs$/, '') || '(기본)').join(' ')));
+    plan.batches.forEach((files, index) => console.log(String(index + 1).padStart(2) + '  ' + String(guess(files)).padStart(3) + '초(더한 값 ' + plan.loads[index] + ')  ' + files.map(file => file.replace(/^tests\/v5-server-browser-2840-?/, '').replace(/\.test\.mjs$/, '') || '(기본)').join(' ')));
     if (plan.fresh.length) console.log('표에 없는 파일(가벼운 묶음에 넣음): ' + plan.fresh.join(' '));
     if (plan.stale.length) console.log('표에만 있는 파일(저장소에 없음): ' + plan.stale.join(' '));
   } else if (/^\d+$/.test(command ?? '')) {
