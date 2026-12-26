@@ -390,23 +390,7 @@ inp.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') { e.preventDefault(); closeAsk(); } else if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (!busy) form.requestSubmit(); }
 });
 // ---------- 나가기 · 회원 바뀜 ----------
-// 이 화면에서 나가기: 서버의 답을 기다리지 않고 먼저 지운다. 다른 탭에는 표시 하나로 알린다.
-const LEFT = 'lt51.left', leave = Store.leave;
-Store.leave = async (...a) => {
-  wipe(); closeAsk();
-  try { return await leave(...a); } finally { wipe(); try { localStorage.setItem(LEFT, String(Date.now())); } catch { /* 무시 */ } }
-};
-// 다른 탭(5 · 5.1 · 4.1)에서 나가거나 다른 회원으로 들어왔다.
-window.addEventListener('storage', (e) => {
-  if (e.storageArea !== localStorage) return;
-  const k = e.key || '', out = e.key === null || k === LEFT || ((k === 'lovetree.v41.login-subject' || k.startsWith('lt5.extra.')) && e.oldValue && !e.newValue);
-  const other = k === 'lovetree.v41.login-subject' && e.newValue && who && e.newValue !== who;
-  if (out || other) gone();
-});
-const recheck = () => { if (who && document.visibilityState === 'visible') void confirmWho(); };
-document.addEventListener('visibilitychange', recheck);
-window.addEventListener('focus', recheck);
-window.addEventListener('pageshow', (e) => { if (e.persisted) recheck(); });
+// 한 탭에서만 심는다. 다른 탭에 나가기 알림은 store.js 가 한곳에서 보낸다.
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape' || !on || e.target === inp || e.isComposing || e.keyCode === 229 || document.querySelector('dialog[open]')) return;
   if (!narrow() && !box.contains(e.target) && e.target !== document.body) return;      // 넓은 화면에서는 뒤 화면의 Esc 를 빼앗지 않는다
@@ -428,7 +412,7 @@ fitView();
 
 try { sessionStorage.removeItem('ask51.chat.v1'); } catch { /* 예전에 이 탭에 두던 대화 */ }
 globalThis.openAsk = () => openAsk('big');
-globalThis.Ask51 = { open: openAsk, close: closeAsk, resize, send: (q) => ask(q), front: home, confirm: confirmWho, owner: checkOwner, box, holds: (n) => log.contains(n) || api.holds(n), gather: async () => { await loadHub(); hub?.gather(); }, get on() { return on; }, get size() { return small ? 'small' : 'big'; }, get stale() { return stale; }, get engine() { return engine === true; } };
+globalThis.Ask51 = { open: openAsk, close: closeAsk, resize, send: (q) => ask(q), front: home, confirm: confirmWho, away: () => gone(), rearm: () => { stale = false }, owner: checkOwner, box, holds: (n) => log.contains(n) || api.holds(n), gather: async () => { await loadHub(); hub?.gather(); }, get on() { return on; }, get size() { return small ? 'small' : 'big'; }, get stale() { return stale; }, get engine() { return engine === true; } };
 new MutationObserver(() => { if (on && !now?.turns.length && !view) draw(); }).observe(root, { attributes: true, attributeFilter: ['data-brand'] });
 // 가입하고 돌아온 때: 적던 말은 적는 칸에, 고르던 것은 그대로 다시 보인다. 한 번만, 저절로 보내거나 저장하지 않는다.
 try {

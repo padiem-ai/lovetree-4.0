@@ -7,7 +7,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { startV5Server, ROOT, SITE, VIDEO, REQUIRE, page, nick, device, LANGS5, hangulLeft, langPage, MOMENTS, saveTree, openTree, tightOn, PLAY7, arcade, playMe, skipTour, arcadeAudit, F_MOMENTS, fOpenTree, fGuest, heroGuest, heroHead, V4, shapeAudit, V15, shapeAudit15, cupAudit, launchV5BrowserWithYouTubeFake, auditHitOwners, auditOverlapOwners, layTree, layOpen, laySize, layBad } from './helpers/v5-server-2840.mjs';
 import { validateState } from '../public/v41/domain.mjs';
 import { chromium, skip, launchBrowser } from './helpers/v5-server-2840-browser.mjs';
-import { save51, open51, clean51, tapTalk } from './helpers/v5-server-2840-tree.mjs';
+import { save51, open51, clean51, tapTalk, tapPlay } from './helpers/v5-server-2840-tree.mjs';
 
 // ---------- #3063 M4a-2: 전체 지도 · v6.17 보기(마인드맵 · 나무 · 꽃 나무 · 재생목록) · 벚꽃 나무 · 별밤 ----------
 const inSlot51 = (sel) => (window.__yt?.players || []).some((p) => !p.destroyed && !!document.querySelector(sel)?.contains(p.iframe));
@@ -841,4 +841,54 @@ test('#44 자판: 옮길 트리를 기다릴 때와 불러오지 못했을 때 �
     await dev.ctx.close();
   }
   assert.deepEqual(reports, [true, true, true, true]);
+});
+
+test('#3281 느린 기기에서 트리를 읽는 동안 누른 단추는 잃지 않고 준비되면 그대로 한다', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
+  const server = await startV5Server({ root: SITE }), browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  const dev = await device(browser, server.origin, { width: 1366 }), { p } = dev;
+  const key = await saveTree(dev, { name: '느린 내 트리' }), share = 'share' + 'T'.repeat(20);
+  await server.publish({ subjectId: 'subject-a', treeId: key, shareId: share });
+  await dev.go('/v51/');
+  await p.waitForFunction(() => document.documentElement.classList.contains('up') && typeof Store === 'object' && Store.nick === 'tester_a', null, { timeout: 20000 });
+  const cdp = await dev.ctx.newCDPSession(p); await cdp.send('Emulation.setCPUThrottlingRate', { rate: 6 });
+  let hold = 0;
+  await p.route('**/api/trees/**', async (r) => { if (hold > 0 && r.request().method() === 'GET') { hold--; await new Promise((res) => setTimeout(res, 800)); } await r.continue(); });
+  const home = () => p.waitForFunction(() => location.pathname === '/v51/' && typeof Store === 'object' && !document.getElementById('myhome').hidden, null, { timeout: 15000 });
+
+  // 1) 홈에서 내 트리로 들어가 읽는 동안 [더 담기]
+  hold = 1; await p.evaluate((key) => { LT.go('/tree?t=' + encodeURIComponent(key)); }, key);
+  await p.waitForFunction(() => !document.getElementById('treePage').hidden && typeof TreePage === 'object' && TreePage.tree === null);
+  await p.locator('#seeAdd').click();
+  await p.waitForFunction((key) => Composer.on && TreePage.tree?.key === key, key, { timeout: 10000 });
+  const first = await p.evaluate(() => ({ plant: Planting.on, composer: Composer.on, mine: TreePage.tree.mine, name: document.getElementById('existingName')?.textContent || '' }));
+  assert.deepEqual([first.plant, first.composer, first.mine], [false, true, true], '읽는 동안 누른 [더 담기]가 내 트리 더 담기 창을 연다');
+  assert.match(first.name, /느린 내 트리/);
+  await p.evaluate(() => { Composer.shut(); LT.swap('/'); }); await home();
+
+  // 2) 공개 사본(남의 트리)에서 내 트리로 넘어가는 동안 누른 [더 담기]는 새 내 트리에서 연다
+  hold = 1; await p.evaluate((share) => { LT.go('/tree?t=' + encodeURIComponent(share)); }, share);
+  await p.waitForFunction((share) => typeof TreePage === 'object' && TreePage.tree?.key === share, share, { timeout: 15000 });
+  hold = 1; await p.evaluate((key) => { LT.go('/tree?t=' + encodeURIComponent(key)); }, key);
+  await p.locator('#seeAdd').click();
+  await p.waitForFunction((key) => Composer.on && TreePage.tree?.key === key, key, { timeout: 10000 });
+  assert.equal(await p.evaluate(() => Planting.on), false, '내 트리를 남의 트리로 잘못 알고 내 공간에 심기로 가지 않는다');
+  await p.evaluate(() => { Composer.shut(); LT.swap('/'); }); await home();
+
+  // 3) 같은 때 다른 단추(재생 · 공유 · 댓글 · 메모)도 준비되면 그대로 한다
+  hold = 1; await p.goto(server.origin + '/v51/tree?t=' + encodeURIComponent(key), { waitUntil: 'load' });
+  await p.waitForFunction(() => !document.getElementById('treePage').hidden && typeof TreePage === 'object' && TreePage.tree === null);
+  await tapPlay(p); await p.locator('#treeSend').click();
+  await p.evaluate(() => { document.getElementById('seeTalk').click(); const s = document.getElementById('sayText'); s.value = '기다리다 쓴 댓글'; document.getElementById('say').requestSubmit(); });
+  await p.waitForFunction((key) => TreePage.tree?.key === key && document.getElementById('share').open && !document.getElementById('sidePanel').hidden, key, { timeout: 10000 });
+  await p.waitForFunction(() => document.getElementById('sayText').value === '', null, { timeout: 10000 });
+  const acts = await p.evaluate(() => ({ playing: TreePage.playing, share: document.getElementById('share').open, side: !document.getElementById('sidePanel').hidden, say: document.getElementById('sayText').value }));
+  assert.deepEqual([acts.playing, acts.share, acts.side, acts.say], [true, true, true, ''], '읽는 동안 누른 재생 · 공유 · 댓글이 모두 이어진다');
+  await p.evaluate(() => { document.getElementById('share').close(); localStorage.removeItem('lt72.strip'); });
+  hold = 1; await p.goto(server.origin + '/v51/tree?t=' + encodeURIComponent(key), { waitUntil: 'load' });
+  await p.waitForFunction(() => !document.getElementById('treePage').hidden && typeof TreePage === 'object' && TreePage.tree === null);
+  await p.evaluate(() => document.querySelector('#say [data-strip=memo]').click());
+  await p.waitForFunction((key) => TreePage.tree?.key === key, key, { timeout: 10000 });
+  assert.equal(await p.evaluate(() => localStorage.getItem('lt72.strip')), 'memo', '읽는 동안 누른 메모도 이어진다');
+  assert.deepEqual(dev.errors, []);
 });

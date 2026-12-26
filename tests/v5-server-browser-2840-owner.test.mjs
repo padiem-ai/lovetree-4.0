@@ -1,7 +1,7 @@
 // 러브트리 5.1: 기기에 두는 값의 주인과 다시 심기, 나가기(store.js · app.js).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { startV5Server, SITE, REQUIRE } from './helpers/v5-server-2840.mjs';
+import { startV5Server, SITE, REQUIRE, VIDEO } from './helpers/v5-server-2840.mjs';
 import { launchBrowser, skip } from './helpers/v5-server-2840-browser.mjs';
 
 const opt = { skip: REQUIRE ? false : skip, timeout: 60000 };
@@ -92,4 +92,49 @@ test('주인 표시가 없는 옛 값은 로그인한 채로는 심지 않고, �
   assert.deepEqual(await x.memos(A), []); assert.equal(await p.evaluate(() => Store.draft()), null);
   await x.ctx.clearCookies(); await x.go(p); await x.enter(p); await x.until(() => x.memos(A), [key(1)]);
   await x.ctx.clearCookies(); await x.go(p); await old(draft(cell(2, '손님 때 옛 메모'))); await x.go(p); await x.enter(p, B); await x.until(() => x.memos(B), [key(2)]); assert.deepEqual(x.errors, []);
+});
+
+test('#3281 다른 탭에서 나가거나 회원이 바뀌면 앞 회원의 내용을 지우고 저장하지 않으며, 쓰던 글은 같은 회원이 돌아오면 되돌린다', { ...opt, timeout: 120000 }, async (t) => {
+  const x = await start(t), { p } = x;
+  const moment = (n) => ({ id: VIDEO, momentKey: 'tapWrite' + String(n).padStart(5, '0'), start: 0, hit: 0, end: 60, whole: true, out: false, note: '메모 ' + n, memo: '', shape: '', vertical: false, videoTitle: '영상 ' + n });
+  await x.login(p);
+  const key = await p.evaluate(async (m) => (await account.save({ name: '탭이 지킬 트리', skin: 'mind', moments: [m] })).key, moment(1));
+  await x.go(p, '/v51/tree?t=' + encodeURIComponent(key));
+  await p.waitForFunction((key) => typeof TreePage === 'object' && TreePage.tree?.key === key, key, { timeout: 15000 });
+  await p.locator('#sayText').fill('가의 쓰던 댓글');
+  await p.evaluate(() => { Ask51.open('big'); });
+  await p.locator('#askInput').fill('가의 쓰던 질문');
+  // 다른 탭에서 나간다.
+  const outTab = await x.tab(); await x.go(outTab, '/v51/'); await outTab.waitForFunction(() => typeof Store === 'object' && Store.nick === 'tester_a', null, { timeout: 15000 });
+  await outTab.evaluate(() => Store.leave()); await outTab.close();
+  await p.waitForFunction(() => typeof Store === 'object' && Store.nick === '' && document.getElementById('treePage').hidden, null, { timeout: 8000 });
+  const gone = await p.evaluate(() => ({ say: document.getElementById('sayText').value, askOn: Ask51.on, ask: document.getElementById('askInput').value, tree: TreePage.tree, visible: document.body.innerText.includes('탭이 지킬 트리'), away: /가의 쓰던 댓글|가의 쓰던 질문/.test(JSON.stringify({ ...sessionStorage })) }));
+  assert.deepEqual([gone.say, gone.askOn, gone.ask, gone.tree, gone.visible, gone.away], ['', false, '', null, false, true], '나가면 화면과 입력 칸을 비우고 쓰던 글은 주인 몫으로 치워 둔다');
+  // 같은 회원이 돌아오면 쓰던 글과 화면이 되돌아온다.
+  const back = await x.tab(); await x.login(back); await back.waitForFunction(() => typeof Store === 'object' && Store.nick === 'tester_a', null, { timeout: 15000 });
+  await p.waitForFunction((key) => typeof TreePage === 'object' && TreePage.tree?.key === key && document.getElementById('sayText').value === '가의 쓰던 댓글' && document.getElementById('askInput').value === '가의 쓰던 질문', key, { timeout: 15000 });
+  assert.equal(await p.evaluate(() => Ask51.on), true, '쓰던 질문 창도 되돌아온다');
+  // 같은 기기에서 다른 회원으로 바뀌면 앞 회원의 내용은 남지 않는다.
+  await back.evaluate(() => Store.leave()); await back.close();
+  const other = await x.tab(); await x.login(other, B); await other.waitForFunction(() => typeof Store === 'object' && Store.nick === 'tester_b', null, { timeout: 15000 });
+  await p.waitForFunction(() => typeof Store === 'object' && Store.nick === 'tester_b', null, { timeout: 15000 });
+  assert.equal(await p.evaluate(() => [document.body.innerText.includes('탭이 지킬 트리'), document.getElementById('sayText').value, JSON.stringify({ ...localStorage }).includes('가의 쓰던 댓글'), JSON.stringify({ ...sessionStorage }).includes('가의 쓰던 댓글')].join('|')), 'false||false|false', '다른 회원에게는 앞 회원의 트리와 쓰던 글이 없다');
+  await other.close(); assert.deepEqual(x.errors, []);
+});
+
+test('#3281 다른 탭에서 나간 뒤 열어 둔 5 쪽도 앞 회원의 내용을 더 보여 주지 않고 쓰던 글을 되돌린다', { ...opt, timeout: 120000 }, async (t) => {
+  const x = await start(t), { p } = x;
+  await x.go(p, '/auth/login?as=' + A + '&next=' + encodeURIComponent('/v5/'));
+  await p.waitForFunction(() => typeof Store === 'object' && Store.nick === 'tester_a', null, { timeout: 15000 });
+  const key = await p.evaluate(async (id) => (await account.save({ name: '다섯 탭이 지킬 트리', skin: 'mind', moments: [{ momentKey: 'tapWrite50001', id, start: 0, hit: 0, end: 60, whole: true, out: false, note: '한 줄', memo: '', shape: '', vertical: false, videoTitle: '영상' }] })).key, VIDEO);
+  await x.go(p, '/v5/tree?t=' + encodeURIComponent(key));
+  await p.waitForFunction((key) => typeof TreePage === 'object' && TreePage.tree?.key === key, key, { timeout: 15000 });
+  await p.locator('#sayText').fill('다섯의 쓰던 댓글');
+  const outTab = await x.tab(); await x.go(outTab, '/v5/'); await outTab.waitForFunction(() => typeof Store === 'object' && Store.nick === 'tester_a', null, { timeout: 15000 });
+  await outTab.evaluate(() => Store.leave()); await outTab.close();
+  await p.waitForFunction(() => typeof Store === 'object' && Store.nick === '' && document.getElementById('treePage').hidden, null, { timeout: 8000 });
+  assert.equal(await p.evaluate(() => [document.getElementById('sayText').value, document.body.innerText.includes('다섯 탭이 지킬 트리'), JSON.stringify({ ...sessionStorage }).includes('다섯의 쓰던 댓글')].join('|')), '|false|true');
+  const back = await x.tab(); await x.go(back, '/auth/login?as=' + A + '&next=' + encodeURIComponent('/v5/')); await back.waitForFunction(() => typeof Store === 'object' && Store.nick === 'tester_a', null, { timeout: 15000 });
+  await p.waitForFunction((key) => typeof TreePage === 'object' && TreePage.tree?.key === key && document.getElementById('sayText').value === '다섯의 쓰던 댓글', key, { timeout: 15000 });
+  await back.close(); assert.deepEqual(x.errors, []);
 });
