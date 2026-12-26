@@ -519,18 +519,19 @@ test('#3094 신고·차단 2: 순간 목록 카드·릴의 ⋯(내 것에는 없
   // 4) 릴의 ⋯: 신고하면 그 순간이, 차단하면 그 사람 것이 모두 빠지고 다음으로 넘어간다. 내 순간에는 없다.
   await dev.go('/v51/moments'); await grid(4); await cell('note b1').locator('.mCard').click();
   const now = () => p.evaluate(() => Reel.now ? Reel.now.t.name : ''), at = (name) => p.waitForFunction((name) => !document.getElementById('reel').hidden && Reel.now?.m.note === name, name, { timeout: 15000 });
-  await at('note b1'); await p.locator('#rl_safe').waitFor(); const reelHit = await p.evaluate(auditHitOwners, { within: '#reel' }); assert.deepEqual([reelHit.small, reelHit.misses], [[], []], '릴 단추 44px·가림 0');
+  const safe = async () => { await p.locator('#rlWho').click(); await p.locator('#rl_safe').click(); };      // 11판: 신고 · 차단은 올린 사람의 판에 있다
+  await at('note b1'); await p.locator('#rlWho').waitFor(); const reelHit = await p.evaluate(auditHitOwners, { within: '#reel', skip: '#rlNote *,#rlTreeGo' }); assert.deepEqual([reelHit.small, reelHit.misses], [[], []], '릴 단추 44px·가림 0');
   const next = await p.evaluate(() => Reel.list.slice(Reel.list.indexOf(Reel.now)).find((x) => x.t.name !== 'tree b')?.t.name || ''); // 그 사람의 순간이 둘이라, 보고 있는 것부터 센다
-  await p.locator('#rl_safe').click(); await yes();
+  await safe(); await yes();
   assert.equal(await p.evaluate(() => Reel.list.some((x) => x.t.who === 'tester_b')), false, '차단한 사람의 순간이 릴에서 모두 빠진다');
   if (next) assert.equal(await now(), next, '다음 순간으로 넘어간다'); else assert.equal(await p.locator('#rlDone').isVisible(), true);
   for (const [name, dots] of [['tree a', 0], ['tree d', 1]]) {
     await p.waitForTimeout(450); // 연달아 넘기기를 막는 사이(0.42초)
     // 섞인 차례라 두 칸 떨어져 있을 수도 있다(끝까지 본 화면에서는 맨 뒤에서 되돌아간다)
     for (let i = 0; i < 2 && await now() !== name; i++) { await p.evaluate((name) => { const at = Reel.now ? Reel.list.indexOf(Reel.now) : Reel.list.length; document.getElementById(Reel.list.findIndex((x) => x.t.name === name) < at ? 'rlUp' : 'rlDown').click(); }, name); await p.waitForTimeout(450); }
-    await p.waitForFunction((name) => Reel.now?.t.name === name, name, { timeout: 5000 }); assert.equal(await p.locator('#rl_safe').count(), dots, name + ': 내 것에는 ⋯ 가 없다');
+    await p.waitForFunction((name) => Reel.now?.t.name === name, name, { timeout: 5000 }); await p.locator('#rlWho').click(); assert.equal(await p.locator('#rlPanel #rl_safe').count(), dots, name + ': 내 것에는 신고 · 차단이 없다'); await p.locator('#rlPanel header .plain').click();
   }
-  await p.locator('#rl_safe').click(); await p.locator('#safe .sfRow').first().click(); await p.locator('#safe .sfWhy button').first().click(); await p.locator('#safe .sfGo').click();
+  await safe(); await p.locator('#safe .sfRow').first().click(); await p.locator('#safe .sfWhy button').first().click(); await p.locator('#safe .sfGo').click();
   await p.waitForFunction(() => Reel.list.length === 1 && Reel.list[0].t.name === 'tree a' && (Reel.now ? true : !document.getElementById('rlDone').hidden), null, { timeout: 8000 });
   await p.evaluate(() => LT.go('/moments')); await grid(1); assert.deepEqual(await cards(), ['tree a'], '목록에도 남지 않는다');
   await dev.go('/v51/trees'); await p.waitForFunction(() => document.querySelectorAll('#trBody .cover').length > 0, null, { timeout: 15000 }); assert.equal((await p.locator('#trBody .cover strong').allTextContents()).includes('tree b'), false, '트리 목록에도 차단한 사람의 트리가 없다');

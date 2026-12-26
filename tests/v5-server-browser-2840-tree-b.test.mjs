@@ -320,8 +320,9 @@ async function walkWindows(p, rows, tag, width) {
     if (kind !== 'cover') assert.equal(inn.wide, 'true', at + ': 열림 상태');
     assert.equal(inn.self, false, at + ': 창은 읽힌다');
     assert.equal(inn.back.length === 0, trap, at + ': 뒤 화면 ' + (trap ? '은 읽히지 않는다' : '도 그대로 읽힌다') + ' — ' + inn.back);
-    // AI 창은 첫 화면을 처음 열 때 받는다: 다 그려져 단추 수가 그대로일 때부터 센다.
-    if (kind === 'ask') { await p.locator(box + ' .hub').waitFor(); for (let was = -1, now = 0; was !== now;) { was = now; await p.waitForTimeout(250); now = await p.evaluate((b) => K.list(document.querySelector(b)).length, box); } }
+    // AI 창의 첫 화면과 5.1 담기 창의 [채널 통째로]는 처음 열 때 받는다: 다 그려져 단추 수가 그대로일 때부터 센다.
+    const late = kind === 'ask' ? box + ' .hub' : box === '#composer' && tag.startsWith('v51') ? '#chanGo' : '';
+    if (late) { await p.locator(late).waitFor({ state: 'attached' }); for (let was = -1, now = 0; was !== now;) { was = now; await p.waitForTimeout(250); now = await p.evaluate((b) => K.list(document.querySelector(b)).length, box); } }
     // 돌기: 뒤로 첫 자리까지 간 다음 앞으로 끝까지. 안의 모든 것에 닿는다.
     const n = await p.evaluate((b) => { const all = K.list(document.querySelector(b)); globalThis.__left = new Set(all); __left.delete(K.now()); return all.length; }, box);
     const step = (key) => press(key).then(() => p.evaluate((b) => { const x = document.querySelector(b), a = K.now(); __left.delete(a); return { inside: K.open(b) && x.contains(a), first: K.list(x)[0] === a, last: K.list(x).at(-1) === a, open: K.open(b), a: K.name(a) }; }, box));
@@ -591,7 +592,7 @@ test('#3135 댓글 삭제 되돌리기: 트리·릴에서 [되돌리기], 되돌
   await p.evaluate(() => Reel.film.pause());
   await p.locator('#rl_talk').click();
   await p.locator('#rlSay').fill('릴 되돌릴 댓글');
-  await p.locator('#rlPanel form button').click();
+  await p.locator('#rlPanel form button.yes').click();
   await p.waitForFunction(() => document.getElementById('rlPanel')?.textContent.includes('릴 되돌릴 댓글'), null, { timeout: 10000 });
   const reelRow = p.locator('#rlPanel .talks li', { hasText: '릴 되돌릴 댓글' });
   failRule = (path, method) => method === 'DELETE' && /\/api\/community\/comments\/[^/]+$/.test(path);
@@ -603,10 +604,10 @@ test('#3135 댓글 삭제 되돌리기: 트리·릴에서 [되돌리기], 되돌
   failRule = null;
   await reelRow.locator('button.plain').click();
   await p.waitForFunction(() => !document.getElementById('rlPanel').textContent.includes('릴 되돌릴 댓글') && !!document.querySelector('#rlPanel .community-comment-undo'), null, { timeout: 10000 });
-  assert.equal((await comments()).some((c) => c.body === '릴 되돌릴 댓글'), false, '릴 삭제도 서버에 반영');
+  assert.equal((await comments()).some((c) => c.body.endsWith('릴 되돌릴 댓글')), false, '릴 삭제도 서버에 반영');
   await p.locator('#rlPanel .community-comment-undo button').click();
   await p.waitForFunction(() => document.getElementById('rlPanel')?.textContent.includes('릴 되돌릴 댓글'), null, { timeout: 10000 });
-  assert.equal((await comments()).some((c) => c.body === '릴 되돌릴 댓글'), true, '릴 되돌리면 서버에도 남는다');
+  assert.equal((await comments()).some((c) => /^0:\d\d 릴 되돌릴 댓글$/.test(c.body)), true, '릴 되돌리면 서버에도 남는다');
   failRule = (path, method) => method === 'POST' && /\/api\/community\/comments\/[^/]+\/restore$/.test(path);
   await p.locator('#rlPanel .talks li', { hasText: '릴 되돌릴 댓글' }).locator('button.plain').click();
   await p.waitForFunction(() => !!document.querySelector('#rlPanel .community-comment-undo'), null, { timeout: 10000 });

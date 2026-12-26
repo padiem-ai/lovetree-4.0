@@ -77,7 +77,7 @@ function free(x, y, s, players, h = 0, strict = tight()) {
 }
 const FULL = '#composer:not([hidden]),#planting:not([hidden]),#mapAll:not([hidden]),#treePage.bigStage,#treePage.lpFull,#see.fs';
 const full = () => !!globalThis.Arcade?.on || root.classList.contains('popOn') || [...document.querySelectorAll(FULL)].some(shown);      // 안내 친구가 나오지 않는 때
-const busy = () => !root.classList.contains('up') || Ask51.on || !!document.querySelector('dialog[open]') || shown($('reel')) || shown($('loadFail'));
+const busy = () => !root.classList.contains('up') || Ask51.on || !!document.querySelector('dialog[open]') || (shown($('reel')) && (innerWidth < 1001 || innerHeight < 601)) || shown($('loadFail'));
 // #3288: 휴대폰 그림책의 책등 위로만 비킨다. 한 면씩 넘길 때는 책등과 › 사이가 친구보다 좁을 수 있다.
 function liftBook() {
   // 끌었거나 쉬는 자리는 top으로 정하며, 그 자리는 건드리지 않는다.

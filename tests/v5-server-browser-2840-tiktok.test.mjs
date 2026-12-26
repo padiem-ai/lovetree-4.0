@@ -146,7 +146,7 @@ test('#791 공유받은 손님도 틱톡을 튼다 · 이야기책은 정한 초
   const items = [1, 2].map((n) => ({ id: 'rl-000000000' + n, shareId: share, treeTitle: '틱톡 트리', kind: 'tiktok', url: ttUrl(TT(n)), thumbnail: '', title: '틱톡 ' + n, note: '한마디 ' + n, startSeconds: 10, endSeconds: 13, owner: { handle: 'tester_b' }, keywords: [] }));
   await p.route('**/api/community/people?**', (r) => r.fulfill({ status: 404, contentType: 'application/json', body: '{"error":{"code":"not_found"}}' })); await p.route('**/api/public/moments?**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items }) }));
   d.asked.length = 0; await up(d, '/v51/reel'); await p.locator('#rlSlot .ttGo').waitFor({ timeout: 20000 }); assert.equal(d.asked.length, 0); await press(p); await until(p, () => Reel.film.playing()); assert.equal(d.asked.length, 1);
-  const first = await p.evaluate(() => Reel.now.m.momentKey); await until(p, (k) => Reel.now?.m.momentKey !== k && !!document.querySelector('#rlSlot .ttGo'), first); await p.waitForTimeout(700); assert.deepEqual([d.asked.length, await live(p)], [1, '']); await p.click('#rl_play'); await until(p, () => Reel.film.playing()); assert.equal(d.asked.length, 2); assert.deepEqual(d.errors, []);
+  const first = await p.evaluate(() => Reel.now.m.momentKey); await until(p, (k) => Reel.now?.m.momentKey !== k && !!document.querySelector('#rlSlot .ttGo'), first); await p.waitForTimeout(700); assert.deepEqual([d.asked.length, await live(p)], [1, '']); await p.focus('#rl_play'); await p.keyboard.press('Enter'); await until(p, () => Reel.film.playing()); assert.equal(d.asked.length, 2); assert.deepEqual(d.errors, []);
 });
 
 test('#791 놀이에는 틱톡 순간을 넣지 않는다 · /v5/ 는 지금처럼 그림과 원본 링크', SKIP(60000), async (t) => {

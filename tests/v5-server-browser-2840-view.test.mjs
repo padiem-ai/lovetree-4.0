@@ -348,8 +348,8 @@ test('#3113 긴 글은 보여주는 곳에서만 줄고, 160자 이하는 한 �
   assert.deepEqual(dev.errors, [], '화면 오류 0');
 });
 
-// #3063: 릴 오른쪽 단추 일곱은 낮은 화면에서도 그 자리에 실제로 닿고, 별명 없는 사람의 트리 화면에도 ⋯ 가 있다.
-test('#3063 5.1 릴 단추 일곱이 낮은 화면에서도 눌리고(360×640·390×844·844×390·1366×768, 가로·세로 영상), 별명 없는 사람의 트리에도 신고·차단 ⋯ 가 있다', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
+// #3063: 릴 오른쪽 단추 여섯은(재생 단추는 11판부터 자판이 닿을 때만 보인다 — reel11 파일) 낮은 화면에서도 그 자리에 실제로 닿고, 별명 없는 사람의 트리 화면에도 ⋯ 가 있다.
+test('#3063 5.1 릴 단추 여섯이 낮은 화면에서도 눌리고(360×640·390×844·844×390·1366×768, 가로·세로 영상), 별명 없는 사람의 트리에도 신고·차단 ⋯ 가 있다', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
   const share = (c) => 'share' + c.repeat(20), stamp = '2026-12-20T00:00:00.000Z', mk = (c, n) => 'tree' + c + '-m' + n;
   const feed = (c, n, handle) => ({ id: mk(c, n), videoId: VIDEO, shareId: share(c.toUpperCase()), treeTitle: 'tree ' + c, title: 'clip ' + c + n, note: 'note ' + c + n, startSeconds: 4, endSeconds: 12, owner: { handle } });
   const server = await startV5Server({ root: SITE, handles: { 'subject-a': 'tester_a' }, moments: [feed('d', 1, ''), feed('e', 1, '')] });
@@ -362,7 +362,7 @@ test('#3063 5.1 릴 단추 일곱이 낮은 화면에서도 눌리고(360×640·
     await server.publish({ subjectId, treeId: id, shareId: share(c.toUpperCase()) });
   }
   const dev = await device(browser, server.origin, { width: 1366 }), { p } = dev;
-  const ACTS = ['rl_play', 'rl_like', 'rl_talk', 'rl_add', 'rl_tree', 'rl_share', 'rl_sound'];
+  const ACTS = ['rl_like', 'rl_talk', 'rl_add', 'rl_tree', 'rl_share', 'rl_sound'];
   for (const [width, height] of [[360, 640], [390, 844], [844, 390], [1366, 768]]) {
     await p.setViewportSize({ width, height });
     await dev.go('/v51/reel');
@@ -386,7 +386,7 @@ test('#3063 5.1 릴 단추 일곱이 낮은 화면에서도 눌리고(360×640·
     await p.locator('#rl_add').click({ timeout: 3000 });
     const box = await p.locator('#rlPanel').boundingBox();
     assert.ok(box.height >= 200 && box.y >= 0 && box.y + box.height <= height, '판이 화면 안에 있다 ' + JSON.stringify(box));
-    await p.locator('#rlPanel header button').click({ timeout: 3000 });
+    await p.locator('#rlPanel header .plain').click({ timeout: 3000 });
   }
   // 별명 없는 사람의 트리: 트리와 순간에 ⋯ 가 있고, 차단하면 번호로 막힌다.
   const dots = (q) => q.evaluate(() => ['safeTree', 'safeMoment'].map((id) => !document.getElementById(id).hidden));
