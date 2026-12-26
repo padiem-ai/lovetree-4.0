@@ -769,28 +769,58 @@ const TreePage=(()=>{
  $('treeSend').onclick=()=>{if(!tree)return;if(typeof Share!=='undefined')Share.open(tree,{skin:displaySkin(),at:now().momentKey});else LT.send(tree.key)};
  $('seeCount').onclick=()=>{if(!tree||!tree.mine||tree.mix||cleanOn()||tree.draft)return;if(typeof Cheer!=='undefined')Cheer.open(tree)};
  $('treePlant').onclick=()=>LT.plant(tree);
- // 둘러보기에 보이기. 링크를 받은 사람은 어느 쪽이든 열 수 있다.
- $('treeOpen').onclick=async()=>{const t=tree,on=!t.open;try{await account.open(t.key,on);t.open=on;if(tree===t)frame();LT.toast(on?T('itShowsInExplore'):T('onlyYouCanSeeThis'))}catch(e){if(!isSanctionError(e))LT.toast(T('pleaseTryAgain'))}};
+ // 나만 보기를 고르면 이미 보낸 주소도 모두 닫힌다.
+ $('treeOpen').onclick=async()=>{
+   const t=tree,on=!t.open,b=$('treeOpen');
+   // 쓰기 제한 안내를 닫으면 이 자리로 돌아오도록 초점은 남기고 중복 요청만 막는다.
+   if(b.disabled||b.getAttribute('aria-busy')==='true')return;
+   b.setAttribute('aria-busy','true');
+   try{
+    await account.open(t.key,on);
+    t.open=on;
+    if(tree===t)frame();
+    LT.toast(on?T('itShowsInExplore'):T('onlyYouCanSeeThis'))
+   }catch(e){
+    const seen=await account.treeVisibility(t.key).catch(()=>null);
+    if(seen?.treeId===t.key){
+     t.open=seen.visibility==='public';
+     if(tree===t)frame()
+    }
+    if(!isSanctionError(e))LT.toast(T('pleaseTryAgain'))
+   }finally{b.removeAttribute('aria-busy')}
+ };
  $('treeOwn').onclick=()=>Arcade.own(tree);
  $('treeAgain').onclick=()=>{screen.pause();if(tree.mine)Limone.replay(tree);else Limone.dare(tree)};
  // #3034 2): 도전 링크는 공유 번호로. 이미 공개(공유 있음)와 놀이 공개면 그대로 복사하고,
  // 비공개 트리·비공개 놀이 결과는 한 번의 확인 창(4.1 공유 만들기의 확인과 같은 방식)을 거쳐 공개로 바꾼 뒤 링크를 만든다.
  $('treeDare').onclick=async()=>{
-   if(!tree)return;const t=tree;
+   if(!tree?.mine||!tree.key)return;
+   const t=tree,mark=turn,live=()=>tree===t&&turn===mark;
    try{
      let rows=[];try{rows=await account.plays({treeId:t.key})}catch{}
      const playRow=Array.isArray(rows)?rows.find(r=>r&&r.treeId===t.key)||null:null;
      const playPrivate=!!(playRow&&playRow.visibility==='private');
-     const existing=await account.treeShare(t.key).catch(()=> '');
-     if(t.open&&existing&&!playPrivate){LT.copy(Limone.playLink(existing));return}
-     const ok=await LT.ask(T(playPrivate?'darePublicAskPlay':'darePublicAsk'),{okLabel:T('dareMakePublic'),cancelLabel:T('cancel')});
-     if(!ok)return;
-     const sid=await account.shareTree(t.key);
-     if(!sid)throw new Error('no_share');
-     if(playPrivate&&playRow)await account.setPlayVisibility(playRow.playId,'link');
-     if(tree===t){t.open=true;frame()}
-     LT.copy(Limone.playLink(sid));
-   }catch(e){if(!isSanctionError(e))LT.toast(T('pleaseTryAgain'))}
+     let sid=await account.treeShare(t.key);
+     if(!live())return;
+     // 공개로 표시됐지만 주소가 사라졌다면, 다른 탭의 나만 보기를 새 공유로 되돌리지 않는다.
+     if(t.open&&!sid){
+      const state=await Share.refreshAccess(t);
+      if(!live())return;
+      if(!state||!t.open||state.activeShares.length){LT.toast(T('pleaseTryAgain'));return}
+     }
+     if(!t.open||!sid||playPrivate){
+      const ok=await LT.ask(T(playPrivate?'darePublicAskPlay':'darePublicAsk'),{okLabel:T('dareMakePublic'),cancelLabel:T('cancel')});
+      if(!ok||!live())return;
+      sid=await account.shareTree(t.key,undefined,{requirePublic:!!t.open,anchor:sid});
+      if(!sid)throw new Error('no_share');
+      if(playPrivate)await account.setPlayVisibility(playRow.playId,'link');
+     }
+     const sent=await Share.withActive(t,sid,()=>{if(live())return LT.copy(Limone.playLink(sid))});
+     if(!sent&&live())LT.toast(T('pleaseTryAgain'))
+   }catch(e){
+     await Share.refreshAccess(t);
+     if(live()&&!isSanctionError(e))LT.toast(T('pleaseTryAgain'))
+   }
  };
  // 이 순간을 카드와 함께 반짝인다(알림에서 왔을 때).
  const twinkle=()=>setTimeout(()=>{

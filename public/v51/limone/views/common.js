@@ -7,6 +7,9 @@ export const WIDE=matchMedia('(min-width:761px) and (min-height:551px)');
 let ready=false;
 export function enableWide(){ready=true}
 export const wide=()=>ready&&WIDE.matches;
+// 휴대폰의 작은 판(폭 760px 이하, 높이 310px 부터)은 확정 디자인의 치수 그대로다. 눕힌 휴대폰의 낮은 판은 디자인이 따로 정하지 않아 앞서 맞춘 배치를 쓴다.
+const PHONE=matchMedia('(max-width:760px)');
+export const phoneSmall=(mode,h)=>mode!=='full'&&h>=300&&PHONE.matches;
 globalThis.Shape51={wide};
 export function mount(host,tree,options,kind,html,init=()=>{}){
  const {selected=0,onPick,onAdd,mode='small'}=options;

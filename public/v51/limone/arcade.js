@@ -61,7 +61,7 @@ function pop(content,style=''){
 }
 const still=m=>'<a href="https://www.youtube.com/watch?v='+m.id+'&amp;t='+Math.floor(m.start)+'s" target="_blank" rel="noopener noreferrer" aria-label="'+T('original')+'">'+photo(m,true)+'</a>';
 // 장면: 위아래의 글만 바꾸고 재생기는 그대로 둔다.
-function updateFilmPlay(){const b=$('#filmPlay');if(!b)return;const on=!!film&&film.playing();const label=on?T('pause'):T('play2');b.textContent=label;b.setAttribute('aria-label',label);b.setAttribute('aria-pressed',String(on))}
+function updateFilmPlay(){const b=$('#filmPlay');if(!b)return;const on=!!film&&film.playing();const label=on?T('pause'):T('play2');b.textContent=label;b.setAttribute('aria-label',label);b.removeAttribute('aria-pressed');}
 // 고를 때 나는 짧은 소리 한 번. 누른 때에만 난다.
 let ear=null;
 function blip(f=660){try{ear??=new AudioContext;ear.resume();const o=ear.createOscillator(),g=ear.createGain(),t=ear.currentTime;o.type='triangle';o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(f*1.5,t+.09);g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.11,t+.012);g.gain.exponentialRampToValueAtTime(.0001,t+.17);o.connect(g).connect(ear.destination);o.start(t);o.stop(t+.18)}catch{}}

@@ -97,7 +97,7 @@ const Composer=(()=>{
    b.hidden=!show;if(!show)return;
    const playing=deck.ready&&deck.state===1;
    b.innerHTML=icon(playing?'pause':'play');
-   const label=playing?T('pause'):T('play2');b.setAttribute('aria-label',label);b.title=label;b.setAttribute('aria-pressed',String(playing));
+   const label=playing?T('pause'):T('play2');b.setAttribute('aria-label',label);b.title=label;b.removeAttribute('aria-pressed');
  }
  const choices=makeNode('div','examples');$('two').before(choices);
 
@@ -183,7 +183,7 @@ const Composer=(()=>{
    target=tree?{key:tree.key}:{key:'',fresh,name:kept?.name||''};
    stack=kept?kept.moments.slice():[];
    history.pushState({inside:true,compose:true},'',location.href);
-   $('composer').hidden=false;setMode('write');deck.remove();updateComposePlay();
+   $('composer').hidden=false;$('composer').setAttribute('aria-modal','true');setMode('write');deck.remove();updateComposePlay();
    $('person').value=target.name||'';$('person').placeholder=fresh?Store.freeName():T('nameless');
    $('tap').textContent=T('thisPartOnly');
    $('treeNames').replaceChildren(...(fresh?[]:Store.trees.filter(t=>t.kind==='basic')).map(t=>Object.assign(makeNode('option'),{value:t.name})));
