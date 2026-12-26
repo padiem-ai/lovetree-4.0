@@ -1218,8 +1218,7 @@ function commentHeadFor(r){
        if(r.mine&&r.canDelete!==false){const b=LT.button('plain talkCut',T('delete'),()=>erase(r));b.type='button';li.append(b)}
        else if(typeof Safe==='object'){
          const again=()=>typeof tree.who==='string'&&tree.who&&!tree.mine&&Safe.hidesWho(tree.who)?LT.go('/'):talks();
-         if(r.momentId)Safe.comment(li,{...r,shareId:r.shareId||tree.key},again);
-         else if(!r.mine&&r.authorHandle&&!Safe.hidesWho(r.authorHandle)){const b=LT.button('sfDots','',()=>Safe.open({kind:'lovee',shareId:r.shareId||tree.key,who:r.authorHandle,text:r.text,after:again}),T('sfReport_comment'));b.type='button';b.innerHTML='<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke="currentColor" stroke-width="3.6" stroke-linecap="round"/></svg>';li.append(b)}      // 트리에 단 댓글 하나를 신고하는 길은 서버에 없다. 쓴 러비를 신고하거나 차단한다
+         Safe.comment(li,{...r,shareId:r.shareId||tree.key},again);
        }
      }
      const foot=LT.el('div','talkFoot');

@@ -213,6 +213,14 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
    if(isPublicSuspendedOwner(productId,subjectId)||pendingDeletions.has(key(productId,subjectId)))return true;
    return (this.shares||[]).some(row=>row.productId===productId&&row.subjectId===subjectId&&row.treeId===treeId&&hiddenShares.has(key(productId,row.shareId)));
   },
+  async storyHiddenSources({productId,subjectId,treeIds}){
+   const trees=treeIds.map(treeId=>({treeId,subjectId}));
+   const rows=await this.listHiddenMoments({productId,trees});
+   for(const treeId of treeIds){
+    if(await this.isHiddenShare({productId,subjectId,treeId}))rows.push({treeId,momentId:null});
+   }
+   return rows;
+  },
   // #2351 1단계: 순간 숨김 판정 — PostgreSQL 저장소와 같은 모양(트리 목록 한 번 조회).
   async listHiddenMoments({productId,trees=[]}){
    const wanted=new Map(trees.map(tree=>[key(tree.subjectId,tree.treeId),tree]));

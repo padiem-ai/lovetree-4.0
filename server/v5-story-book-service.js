@@ -1,13 +1,13 @@
 // #3063 이야기책 보내기. 보낸 때의 책을 표 lovetree_v5_story_books 에 그대로 보관한다.
 // 그 뒤 원래 트리를 고쳐도 책은 바뀌지 않는다. 주소는 sb. 와 43자의 임의 값이라 짐작할 수 없다.
-// 책에는 유튜브와 틱톡 구간(번호와 초), http 링크, 보내는 사람이 고른 순간의 메모(메모가 없는 순간이면 한마디 note), 표지 순간 번호(cover)만 담는다.
+// 책에는 구간·링크·고른 메모와 표지를 담는다. 원본 짝은 관리자 가림을 확인하는 데만 쓰고 응답에서 뺀다.
 // 보내는 사람이 순간과 차례를 고르면(momentIds) 그 순간만 그 차례로 담는다. 고르지 않으면 트리 차례다.
 // 탈락으로 표시한 순간(tree-extras 의 out)은 어느 쪽이든 담지 않는다.
 // 영상 파일·그림 파일·회원 번호·이메일은 넣지 않는다. 새 길은 /api/v5/story-books 뿐이다.
 // 엮은 책(#3213 73-9):
 //   · 요청이 moments 로 (트리 번호, 순간 번호) 짝을 보내면 여러 트리의 순간을 새 트리 없이 한 권으로 만든다.
 //     짝은 모두 보낸 사람 본인의 트리에 있어야 한다. 책 안의 순간 번호는 m1, m2 … 로 새로 매긴다(트리마다 번호가 겹칠 수 있다).
-//     treeId 로 보내는 전의 요청도 그대로 받고, 그 책의 번호는 전처럼 순간 번호다. 두 가지를 한 요청에 섞을 수 없다.
+//     treeId 로 보내는 전의 요청도 그대로 받고, 그 책도 책 안의 번호만 공개한다. 두 가지를 한 요청에 섞을 수 없다.
 //   · 엮은 제목(title) · 누구의 이야기인지(who) · 표지(art: 모양 번호와 사진으로 고른 순간)를 받아 사본에 둔다. 그림은 받지 않고, 받는 기기가 다시 그린다.
 //     who 는 받은 책이 자주 쓴 말을 고를 때 그 이름으로 시작하는 낱말을 빼는 데 쓴다(확정 디자인의 story.who).
 //   · 짝으로 만든 책에는 순간마다 느낌(shape) · 세로(vertical) · 담은 날(at)을 보낸 사람의 트리 전용 값에서 읽어 넣는다. 요청으로는 받지 않는다.
@@ -158,8 +158,52 @@ function wovenArt(value, slots, moments) {
   return { cover: value.cover, photos };
 }
 
-function publicBook(row) {
-  const moments = Array.isArray(row.book?.moments) ? row.book.moments : [];
+// #3135 from은 보낸 사람의 트리:순간이다. 트리 번호에 ':'가 올 수 없다.
+// 200쪽 사본 한도 안에서 책 번호는 배열 순서로 복원하고 영상 칸은 짧게 보관한다.
+function storedMoment(treeId, momentId, { videoId, start, end, whole, ...rest }) {
+  return { from: treeId + ':' + momentId, v: videoId, s: start, e: end, w: whole, ...rest };
+}
+
+export function storyPages(book, hidden = new Set()) {
+  const pages = [];
+  for (const [index, item] of (Array.isArray(book?.moments) ? book.moments : []).entries()) {
+    if (!has(item, 'from')) {
+      pages.push(item);
+      continue;
+    }
+    const { from, v, s, e, w, ...rest } = item;
+    if (hidden.has(from)) continue;
+    pages.push({ id: 'm' + (index + 1), ...(v ? { videoId: v } : {}),
+      ...(s !== undefined ? { start: s, end: e } : {}), ...(w ? { whole: true } : {}), ...rest });
+  }
+  return pages;
+}
+
+async function visiblePages(communityRepo, productId, subjectId, book) {
+  const moments = Array.isArray(book?.moments) ? book.moments : [];
+  if (!moments.some(m => has(m, 'from'))) return moments;
+  try {
+    const trees = new Set();
+    for (const { from } of moments) {
+      const [treeId, momentId] = from.split(':');
+      if (!TREE_ID.test(treeId) || !momentId) throw notFound();
+      trees.add(treeId);
+    }
+    const rows = await communityRepo.storyHiddenSources({ productId, subjectId, treeIds: [...trees] });
+    const hidden = new Set();
+    for (const { treeId, momentId } of rows) {
+      if (!momentId || !trees.has(treeId)) throw notFound();
+      hidden.add(treeId + ':' + momentId);
+    }
+    const pages = storyPages(book, hidden);
+    if (pages.length) return pages;
+  } catch {
+    // 확인할 수 없는 사본도 책 자체를 가렸을 때와 같은 안내를 보낸다.
+  }
+  throw notFound();
+}
+
+function publicBook(row, moments) {
   const cover = typeof row.book?.cover === 'string' && moments.some(moment => moment?.id === row.book.cover) ? row.book.cover : '';
   const art = storedArt(row.book?.art, moments);
   return {
@@ -187,7 +231,7 @@ function listItem(row) {
   return {
     bookId: row.bookId,
     title: row.book?.title || '',
-    treeId: row.treeId,
+
     sentAt: row.createdAt,
     operatorHidden: !!row.hiddenAt
   };
@@ -297,9 +341,9 @@ export function createV5StoryBookService({
     for (const moment of moments) {
       const extra = moment && typeof moment.id === 'string' && isPlainObject(extraMoments[moment.id]) ? extraMoments[moment.id] : {};
       const item = moment && typeof moment.id === 'string' ? momentItem(moment, extra, memos.get(moment.id), chosen.has(moment.id), false) : null;
-      slots.push(item ? moment.id : '');
+      slots.push(item ? 'm' + (out.length + 1) : '');
       if (!item) continue;
-      out.push({ id: moment.id, ...item });
+      out.push(storedMoment(tree.id, moment.id, item));
       if (out.length > STORY_LIMITS.moments) throw invalid('순간에 담을 수 있는 수를 넘었어요.');
     }
     if (!out.length) throw invalid('보낼 유튜브 구간이나 링크가 없어요.');
@@ -311,7 +355,7 @@ export function createV5StoryBookService({
     if (body.title !== undefined) book.title = wovenText(body.title, STORY_LIMITS.title, '제목을 확인해 주세요.');
     if (body.who !== undefined) book.who = wovenText(body.who, STORY_LIMITS.who, '누구의 이야기인지 확인해 주세요.');
     if (body.art !== undefined) {
-      book.art = wovenArt(body.art, slots, book.moments);
+      book.art = wovenArt(body.art, slots, storyPages(book));
       // 새 칸을 모르는 화면은 cover 칸으로 앞에 세울 그림을 고른다. 사진으로 고른 첫 순간을 거기에도 적는다.
       if (book.art.photos.length) book.cover = book.art.photos[0];
     }
@@ -350,8 +394,10 @@ export function createV5StoryBookService({
     dress(book, body, slots);
     if (body.coverId !== undefined) {
       // 표지는 이 책에 실제로 담긴 영상 순간이어야 한다. 그림이 없는 링크 순간은 표지가 될 수 없다.
-      if (typeof body.coverId !== 'string' || !moments.some(moment => moment.id === body.coverId && moment.videoId)) throw invalid('표지로 고른 순간을 확인해 주세요.');
-      book.cover = body.coverId;
+      if (typeof body.coverId !== 'string') throw invalid('표지로 고른 순간을 확인해 주세요.');
+      const index = moments.findIndex(m => m.from === tree.id + ':' + body.coverId && m.v);
+      if (index < 0) throw invalid('표지로 고른 순간을 확인해 주세요.');
+      book.cover = 'm' + (index + 1);
     }
     tooLarge(book);
     return { treeId: tree.id, book };
@@ -390,17 +436,18 @@ export function createV5StoryBookService({
     }));
     // 책 안의 번호는 담긴 차례로 새로 매긴다. slots 는 요청의 자리마다 그 번호(책에 담기지 않은 자리는 빈 글자)다.
     const moments = [], slots = [];
+    let first;
     pairs.forEach((pair, index) => {
       const moment = found[index], own = values.get(pair.treeId);
       const extra = isPlainObject(own.moments[moment.id]) ? own.moments[moment.id] : {};
       const item = momentItem(moment, extra, own.memos.get(moment.id), pair.memo === true, true);
       if (!item) { slots.push(''); return; }
+      first ??= trees.get(pair.treeId);
       const id = 'm' + (moments.length + 1);
-      moments.push({ id, ...item });
+      moments.push(storedMoment(pair.treeId, moment.id, item));
       slots.push(id);
     });
     if (!moments.length) throw invalid('보낼 유튜브 구간이나 링크가 없어요.');
-    const first = trees.get(pairs[0].treeId);
     const book = { title: tidy(first.title || '', STORY_LIMITS.title), moments };
     dress(book, body, slots);
     tooLarge(book);
@@ -414,7 +461,8 @@ export function createV5StoryBookService({
     if (await ownerHidden(communityRepo, productId, row.subjectId)) throw notFound();
     // 차단한 사이면 공유 링크와 같은 답(404 share_unviewable), 차단 여부를 못 읽으면 로그인한 사람에게 열지 않는다(503).
     await assertViewerAllowed({ communityRepo, productId }, row.subjectId, viewerSubjectId);
-    return row;
+    const pages = await visiblePages(communityRepo, productId, row.subjectId, row.book);
+    return { row, pages };
   }
 
   return {
@@ -424,23 +472,24 @@ export function createV5StoryBookService({
       const counted = await repo.countByOwner({ productId, subjectId });
       if (counted.missing) throw unavailable();
       if (counted.n >= STORY_LIMITS.perAccount) throw tooMany();
+      const pages = await visiblePages(communityRepo, productId, subjectId, built.book);
       for (let attempt = 0; attempt < 3; attempt += 1) {
         const bookId = makeId();
         if (!BOOK_ID.test(bookId)) throw new Error('story book id is not long enough');
         const saved = await repo.insert({ productId, bookId, subjectId, treeId: built.treeId, book: built.book });
         if (saved.missing) throw unavailable();
-        if (saved.created && saved.row) return { book: publicBook(saved.row) };
+        if (saved.created && saved.row) return { book: publicBook(saved.row, pages) };
       }
       throw unavailable();
     },
-    async listMine({ subjectId }) {
+    async listMine({ subjectId, treeId = null }) {
       const listed = await repo.listByOwner({ productId, subjectId, limit: STORY_LIMITS.list });
       if (listed.missing) return { books: [] };
-      return { books: listed.rows.map(listItem) };
+      return { books: listed.rows.filter(row => !treeId || row.treeId === treeId).map(listItem) };
     },
     async open({ bookId, viewerSubjectId = null }) {
-      const row = await loadOpen(bookId, viewerSubjectId);
-      return { book: publicBook(row) };
+      const { row, pages } = await loadOpen(bookId, viewerSubjectId);
+      return { book: publicBook(row, pages), mine: row.subjectId === viewerSubjectId };
     },
     async remove({ subjectId, bookId }) {
       if (typeof bookId !== 'string' || !BOOK_ID.test(bookId)) throw notFound();
@@ -453,7 +502,8 @@ export function createV5StoryBookService({
       return { deleted: true };
     },
     async report({ subjectId, bookId, reason, clientKey }) {
-      const row = await loadOpen(bookId, subjectId);
+      const { row } = await loadOpen(bookId, subjectId);
+      if (row.subjectId === subjectId) throw new ApiError(400, 'cannot_report_own_story', '내 이야기책은 신고할 수 없어요.');
       const text = tidy(typeof reason === 'string' ? reason : '', STORY_LIMITS.reason);
       if (!text) throw new ApiError(400, 'report_reason_required', '신고 이유를 입력해 주세요.');
       const key = typeof clientKey === 'string' && clientKey.trim() ? clientKey.trim().slice(0, 120) : makeId();
@@ -512,7 +562,8 @@ export function createV5StoryBookHandler({
       if (method === 'GET') {
         const who = await principal(request, true);
         await rateRequest(rateLimiter, { productId, scope: 'v5StoryRead', subjectId: who.subjectId, clientIp: ipOf(request), ...REQUEST_RATE_LIMITS.v5StoryRead });
-        return { status: 200, body: await service.listMine({ subjectId: who.subjectId }), headers: NO_STORE };
+        const treeId = request.query?.get?.('treeId');
+        return { status: 200, body: await service.listMine({ subjectId: who.subjectId, treeId }), headers: NO_STORE };
       }
       if (method === 'POST') {
         const who = await principal(request, true);

@@ -7,6 +7,10 @@ import { createMemoryShareRepo } from '../server/testing/memory-share-repo.js';
 import { createMemoryCommunityRepo } from '../server/testing/memory-community-repo.js';
 import { createCommunityService, createCommunityHandler } from '../server/community-service.js';
 import { createMomentCommunityService } from '../server/moment-community-service.js';
+import { createCommunityRepo } from '../server/db/community-postgres.js';
+import { createMomentCommunityRepo } from '../server/db/moment-community-postgres.js';
+import { createProxy } from '../functions/_lib/proxy.js';
+import { createDiscoverProjectionRepo } from '../server/db/discover-projection-postgres.js';
 import { createShareService } from '../server/share-service.js';
 import { ApiError } from '../server/errors.js';
 import { AI_MODERATION_ACTOR, createAutoModerator, shouldStartAiModeration } from '../server/ai-auto-moderation.js';
@@ -31,9 +35,9 @@ async function setup(extra = {}) {
   const shareRepo = createMemoryShareRepo();
   let share = await shareRepo.create({ productId: PRODUCT, shareId: 's'.repeat(24), subjectId: 'alice', treeId: tree.id, entryMomentId: tree.moments[0].id, view: 'book', momentCount: 2 });
   share = await shareRepo.setDiscoverable({ productId: PRODUCT, subjectId: 'alice', shareId: share.shareId, discoverable: true });
-  const communityRepo = createMemoryCommunityRepo({ now: extra.now || (() => CLOCK) });
-  communityRepo.seedShares([share]);
   const admin = { roleFor: async ({ subjectId }) => subjectId === 'admin' ? 'admin' : (subjectId === 'tester1' ? 'tester' : (subjectId === 'ai1' ? 'ai_customer' : null)) };
+  const communityRepo = createMemoryCommunityRepo({ now: extra.now || (() => CLOCK), roleFor: admin.roleFor });
+  communityRepo.seedShares([share]);
   let n = 0;
   const community = createCommunityService({ communityRepo, shareRepo, workspaceRepo, productId: PRODUCT, admin, makeId: () => 'r' + String(++n).padStart(23, '0'), now: () => Date.UTC(2026, 10, 1) });
   const shares = createShareService({ shareRepo, workspaceRepo, communityRepo, productId: PRODUCT, admin });
@@ -53,6 +57,97 @@ const call = (handle, method, path, { body, account, key = true } = {}) => handl
 });
 
 const adminPrincipal = principal('admin');
+
+test('#3135 중계는 트리 댓글 신고와 개인 가림에 맞는 요청만 전달한다', async () => {
+  const report = '/api/community/shares/ssssssssssssssssssssssss/comments/comment-1/report';
+  const hide = '/api/community/me/viewer-hides/comment/comment-1';
+  const env = { LOVETREE_API_ORIGIN: 'https://api.lovetree.example' };
+  for (const [path, method] of [[report, 'POST'], [hide, 'PUT'], [hide, 'DELETE'], [report, 'GET'], [hide, 'POST']]) {
+    const calls = [];
+    const proxy = createProxy({ fetcher: async (url, init) => {
+      calls.push([url, init.method, init.headers.get('cookie'), init.body ? await new Response(init.body).text() : null]);
+      return Response.json({});
+    } });
+    const body = method === 'POST' ? JSON.stringify({ reason: '신고 사유' }) : method === 'PUT' ? '{}' : null;
+    const headers = new Headers({ 'content-type': 'application/json' });
+    headers.set('cookie', 'session=fixture');
+    const request = new Request('https://lovetree.example' + path, { method, headers, body });
+    const response = await proxy({ request, env });
+    const allowed = path === report ? method === 'POST' : method === 'PUT' || method === 'DELETE';
+    assert.equal(response.status, allowed ? 200 : 405);
+    assert.deepEqual(calls, allowed ? [[env.LOVETREE_API_ORIGIN + path, method, 'session=fixture', body]] : []);
+  }
+});
+
+test('신고 댓글 활동 시각은 트리 댓글을 숨긴 거래에서 둘러보기와 주간 순위에 함께 반영한다', async () => {
+  const report = { report_id: 'report-2351', comment_id: 'comment-2351', share_id: 'share-2351' };
+  async function hide(kind, { changed = true, failRefresh = false } = {}) {
+    const events = [];
+    const client = {
+      release() { events.push('release'); },
+      async query(text, args) {
+        const sql = text.trim().replace(/\s+/g, ' ');
+        if (['BEGIN', 'COMMIT', 'ROLLBACK'].includes(sql)) events.push(sql);
+        else if (sql.includes('FOR UPDATE OF c')) {
+          assert.deepEqual(args, [PRODUCT, report.report_id]);
+          events.push('lock-comment');
+        } else if (sql.startsWith('UPDATE lovetree_community_reports')) {
+          events.push('report');
+          return { rows: [{ ...report, status: args[2], resolved_at: CLOCK }], rowCount: 1 };
+        } else if (sql.startsWith('UPDATE lovetree_community_comments')) {
+          assert.match(sql, /SET status='hidden'.*status='visible'/);
+          if (sql.includes('FROM lovetree_community_reports')) {
+            assert.deepEqual(args, [PRODUCT, report.report_id]);
+            assert.match(sql, /r\.product_id=\$1 AND r\.report_id=\$2 AND c\.product_id=r\.product_id AND c\.comment_id=r\.comment_id/);
+          } else assert.deepEqual(args, [PRODUCT, report.comment_id]);
+          events.push('hide');
+          const comment = { comment_id: report.comment_id, share_id: report.share_id, target_kind: kind };
+          const fields = sql.split('RETURNING ')[1];
+          const row = Object.fromEntries(Object.entries(comment).filter(([key]) => fields.includes(key)));
+          return { rows: changed ? [row] : [], rowCount: changed ? 1 : 0 };
+        } else if (sql.startsWith('INSERT INTO lovetree_community_moderation_audit')) {
+          events.push(sql.includes("'hide_comment'") ? 'audit-comment' : 'audit-report');
+        } else if (sql.includes('to_regclass')) {
+          return { rows: [{ available: true }] };
+        } else if (sql.includes('pg_advisory_xact_lock')) {
+          assert.deepEqual(args, [PRODUCT]);
+          events.push('lock-projection');
+        } else if (sql.includes('UPDATE lovetree_discover_projection')) {
+          assert.deepEqual(args, [PRODUCT, [report.share_id]]);
+          assert.match(sql, /activity_at=COALESCE\(\(SELECT max\(created_at\).*target_kind='tree'.*status='visible'\), p.created_at\)/);
+          assert.match(sql, /UPDATE lovetree_discover_week_rank r SET activity_at=c.activity_at FROM changed c/);
+          events.push('refresh');
+          if (failRefresh) throw new Error('refresh failed');
+        } else assert.fail(sql);
+        return { rows: [], rowCount: 1 };
+      }
+    };
+    const pool = {
+      async connect() { events.push('connect'); return client; },
+      async query(sql, args) {
+        assert.match(sql, /^SELECT \* FROM lovetree_community_reports/);
+        assert.deepEqual(args, [PRODUCT, report.report_id]);
+        return { rows: [report] };
+      }
+    };
+    const discoverProjection = createDiscoverProjectionRepo(pool, { onCommitted: () => events.push('invalidate') });
+    const communityRepo = createMomentCommunityRepo(createCommunityRepo(pool, { discoverProjection }), pool);
+    const service = createCommunityService({ communityRepo, productId: PRODUCT, admin: { roleFor: async () => 'admin' } });
+    const result = service.moderate(adminPrincipal, report.report_id, { status: 'resolved', visibility: 'hidden' });
+    if (failRefresh) await assert.rejects(result, /refresh failed/);
+    else assert.deepEqual(await result, { id: report.report_id, status: 'resolved', hidden: true, resolvedAt: CLOCK });
+    return events;
+  }
+
+  const start = ['connect', 'BEGIN', 'lock-comment'];
+  const tree = [...start, 'hide', 'lock-projection', 'report', 'audit-report', 'audit-comment', 'refresh'];
+  const committed = await hide('tree');
+  assert.ok(committed.includes('refresh'), `활동 시각 갱신 누락: ${committed.join(' → ')}`);
+  assert.deepEqual(committed, [...tree, 'COMMIT', 'invalidate', 'release']);
+  assert.deepEqual(await hide('tree', { failRefresh: true }), [...tree, 'ROLLBACK', 'release']);
+  assert.deepEqual(await hide('moment'), [...start, 'hide', 'report', 'audit-report', 'audit-comment', 'COMMIT', 'release']);
+  assert.deepEqual(await hide('tree', { changed: false }), [...start, 'hide', 'report', 'audit-report', 'COMMIT', 'release']);
+});
 
 test('#2351b 순간 신고는 로그인한 누구나 만들고 같은 사람 중복은 한 번으로 센다', async () => {
   const d = await setup();
@@ -202,6 +297,73 @@ test('#2351b 순간 댓글 신고와 트리 신고는 종전대로 동작한다(
   assert.equal(kinds[treeReport.id] || reports.find(r => r.shareId === d.share.shareId && !r.commentId && !r.momentId)?.targetKind, 'share');
   assert.equal(reports.find(r => r.id === row.id).targetKind, 'comment');
 });
+
+test('#3135 트리 댓글을 신고하면 그 댓글만 가리고 되돌린다', async () => {
+  const { community, handler, communityRepo, share, tree } = await setup();
+  const productId = PRODUCT, shareId = share.shareId;
+  const create = commentId => communityRepo.createComment({ productId, shareId, commentId, subjectId: 'carol',
+    body: '댓글 ' + commentId, clientKey: commentId, targetKind: 'tree' });
+  const a = await create('one'), b = await create('two');
+  await communityRepo.createMomentComment({ productId, shareId, commentId: 'other', subjectId: 'carol',
+    body: '순간 댓글', clientKey: 'other', momentId: tree.moments[0].id, targetKind: 'moment' });
+  const send = (account, id, address = shareId) => call(handler, 'POST',
+    `/api/community/shares/${address}/comments/${id}/report`, { account, body: { reason: 'spam' } });
+  assert.equal((await send(null, a.id)).status, 401);
+  assert.equal((await send('bob', a.id, 'x'.repeat(24))).status, 404);
+  assert.equal((await send('bob', 'other')).status, 404);
+  assert.equal((await send('carol', a.id)).status, 400);
+  assert.equal(communityRepo.inspect().reports.length, 0);
+  const response = await send('alice', a.id);
+  assert.equal(response.status, 201);
+  assert.equal((await send('alice', a.id)).body.report.id, response.body.report.id);
+  assert.equal((await send('alice', b.id)).status, 409);
+  const reports = await community.reports(adminPrincipal);
+  assert.deepEqual(reports.map(r => [r.targetKind, r.commentId, r.shareId]), [['comment', a.id, shareId]]);
+  const state = async () => Promise.all([a, b].map(async c => (await communityRepo.getComment({ productId, commentId: c.id })).status));
+  await community.moderate(adminPrincipal, reports[0].id, { status: 'resolved', visibility: 'hidden' });
+  assert.deepEqual(await state(), ['hidden', 'visible']);
+  assert.equal((await send('bob', a.id)).status, 404);
+  assert.deepEqual(communityRepo.inspect().hiddenShares, []);
+  assert.deepEqual(communityRepo.inspect().hiddenMoments, []);
+  await community.moderate(adminPrincipal, reports[0].id, { status: 'dismissed', visibility: 'visible' });
+  assert.deepEqual(await state(), ['visible', 'visible']);
+});
+
+for (const [label, author, hide] of [
+  ['신고자가 작성자를 차단', 'carol', d => d.communityRepo.blockOwner({ productId: PRODUCT, blockerSubjectId: 'bob', blockedSubjectId: 'carol' })],
+  ['작성자가 신고자를 차단', 'carol', d => d.communityRepo.blockOwner({ productId: PRODUCT, blockerSubjectId: 'carol', blockedSubjectId: 'bob' })],
+  ['작성자 정지', 'carol', d => d.communityRepo.applySanction({ productId: PRODUCT, subjectId: 'carol', kind: 'suspend',
+    endsAt: '2026-12-01T00:00:00.000Z', actorSubjectId: 'admin' })],
+  ['작성자 탈퇴 대기', 'carol', d => d.communityRepo.setPendingDeletion({ productId: PRODUCT, subjectId: 'carol', pending: true })],
+  ['주인이 AI 댓글 숨김', 'ai1', d => d.community.setAiReactionSettings(d.share.subjectId, { scope: 'no_comments' })]
+]) {
+  test(`#3135 트리 댓글 신고는 작성자가 보이지 않으면 없는 댓글과 같다: ${label}`, async () => {
+    const d = await setup();
+    const path = `/api/community/shares/${d.share.shareId}/comments`;
+    const target = await d.community.comment(author, d.share.shareId, '신고 대상 ' + label, 'target-comment');
+    const sibling = await d.community.comment('dave', d.share.shareId, '다른 댓글', 'sibling-comment');
+    const read = () => d.communityRepo.getComment({ productId: PRODUCT, commentId: target.id });
+    const before = await read();
+    const list = async () => {
+      const response = await call(d.handler, 'GET', path, { account: 'bob' });
+      assert.equal(response.status, 200);
+      return response.body.comments;
+    };
+    assert.ok((await list()).some(c => c.id === target.id && c.body === target.body));
+    await hide(d);
+    assert.deepEqual((await list()).map(c => c.id), [sibling.id]);
+    const send = id => call(d.handler, 'POST', `${path}/${id}/report`, { account: 'bob', body: { reason: 'spam' } });
+    const missing = await send('missing-comment');
+    assert.equal(missing.body.error.code, 'comment_not_found');
+    const denied = await send(target.id);
+    assert.equal(denied.status, 404);
+    assert.deepEqual(denied.body, missing.body);
+    assert.deepEqual(d.communityRepo.inspect().reports, []);
+    assert.deepEqual(await read(), before);
+    assert.equal((await send(sibling.id)).status, 201);
+    assert.deepEqual(d.communityRepo.inspect().reports.map(r => r.commentId), [sibling.id]);
+  });
+}
 
 test('#3135 트리와 댓글을 처리한 까닭은 처리 기록에만 남고 신고자가 적은 글은 그대로다', async () => {
   const d = await setup();

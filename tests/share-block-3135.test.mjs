@@ -117,8 +117,108 @@ async function fixture() {
     const req = { method, path, query: new URLSearchParams(query), headers: { ...headers, ...(body ? { 'content-type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : '' };
     return pickHandler(path)(req);
   };
-  return { workspaceRepo, workspace, shareRepo, visibilityRepo, communityRepo, extrasRepo, tree, bobTree, carolTree, carolShareId, shareService, storyService, call };
+  return { workspaceRepo, workspace, shareRepo, visibilityRepo, communityRepo, extrasRepo, tree, bobTree, carolTree, carolShareId, shareService, storyService, storyRepo, call };
 }
+
+test('#3135 한 트리 책에도 원본 짝을 보관하되 보내기·읽기·운영 목록에는 책 번호만 쓴다', async () => {
+  const { tree, storyService, storyRepo, communityRepo, workspaceRepo } = await fixture();
+  const subjectId = 'alice', productId = PRODUCT;
+  const [first, last] = tree.moments;
+  const body = { treeId: tree.id, coverId: last.id };
+  const { book } = await storyService.send({ subjectId, body });
+  const { bookId } = book;
+  const raw = await storyRepo.find({ productId, bookId });
+  assert.deepEqual(raw.book.moments.map(m => m.from), [first, last].map(m => tree.id + ':' + m.id));
+  assert.deepEqual([book.cover, book.moments.map(m => m.id)], ['m2', ['m1', 'm2']]);
+  await storyService.report({ subjectId: 'bob', bookId, reason: 'spam', clientKey: 'book-test' });
+  const ops = createCommunityService({ communityRepo, workspaceRepo, shareRepo: {}, productId,
+    storyBooksRepo: storyRepo, admin: { roleFor: async () => 'admin' } });
+  const [{ story }] = await ops.reports({ subjectId: 'ops' });
+  assert.deepEqual(story.moments, book.moments);
+  const opened = await storyService.open({ bookId });
+  assert.deepEqual(opened.book, book);
+  const mine = await storyService.listMine({ subjectId, treeId: tree.id });
+  assert.ok(mine.books.some(b => b.bookId === bookId));
+  assert.equal(JSON.stringify(mine).includes(tree.id), false);
+  assert.deepEqual(await storyService.listMine({ subjectId, treeId: 'notHere' }), { books: [] });
+  for (const id of [tree.id, first.id, last.id, '"from"']) {
+    assert.equal(JSON.stringify([book, opened, story]).includes(id), false);
+  }
+});
+
+test('#3135 엮은 책은 같은 번호라도 원본 트리별로 가리고, 복원하면 사본 그대로 열린다', async () => {
+  const { tree, workspace, storyService, storyRepo, communityRepo, visibilityRepo } = await fixture();
+  const subjectId = 'alice', productId = PRODUCT, actorSubjectId = 'ops';
+  const other = { ...tree, id: 'otherTree', title: '다른 트리' };
+  await workspace.write(principal(subjectId), { state: { version: 1, trees: [tree, other] }, expectedRevision: 1, clientKey: 'weave' });
+  const momentId = tree.moments[0].id;
+  const moments = [other, tree].map(t => ({ treeId: t.id, momentId }));
+  const { book } = await storyService.send({ subjectId, body: { moments, art: { cover: 1, photos: [1] } } });
+  const { bookId } = book;
+  const before = await storyRepo.find({ productId, bookId });
+  const open = viewerSubjectId => storyService.open({ bookId, viewerSubjectId });
+  const toggle = (treeId, hidden) => communityRepo.setMomentHidden({ productId, subjectId, treeId, momentId, actorSubjectId, hidden });
+  const hideTree = hidden => communityRepo.setShareHidden({ productId, shareId: SHARE, actorSubjectId, hidden });
+  const closed = { status: 404, code: 'story_not_found' };
+  await toggle(tree.id, true);
+  for (const viewer of ['alice', 'bob', 'carol', null, 'ops']) {
+    const shown = (await open(viewer)).book;
+    assert.deepEqual(shown.moments, book.moments.slice(0, 1));
+    assert.equal('cover' in shown || 'art' in shown, false);
+  }
+  await toggle(other.id, true);
+  await assert.rejects(open(), closed);
+  await toggle(other.id, false);
+  await hideTree(true);
+  await assert.rejects(open('bob'), closed);
+  assert.equal((await storyService.open({ bookId: BOOK_ID })).book.title, '이야기책');
+  await hideTree(false);
+  await toggle(tree.id, false);
+  await visibilityRepo.set({ productId, subjectId, treeId: tree.id, visibility: 'private' });
+  await workspace.write(principal(subjectId), { state: { version: 1, trees: [] }, expectedRevision: 2, clientKey: 'remove' });
+  assert.deepEqual((await open()).book, book);
+  assert.deepEqual(await storyRepo.find({ productId, bookId }), before);
+  assert.deepEqual(before.book.moments.map(m => m.from), moments.map(m => m.treeId + ':' + momentId));
+  for (const id of [tree.id, other.id, momentId]) assert.equal(JSON.stringify(book).includes(id), false);
+});
+
+test('#3135 내 책 목록에서 원본을 내보내지 않고 트리별 권수를 셀 수 있다', async () => {
+  const { tree, call } = await fixture();
+  const list = async id => (await call('GET', '/api/v5/story-books', { headers: cookieOf('alice'), query: 'treeId=' + id })).body;
+  assert.equal(JSON.stringify(await list(tree.id)).includes(tree.id), false);
+  assert.equal((await list(tree.id)).books.length, 1);
+  assert.deepEqual((await list('notHere')).books, []);
+});
+
+test('#3135 가림을 확인하지 못하면 새 책은 닫고, 원본 번호가 없는 옛 책은 책 자체의 가림을 따른다', async () => {
+  const { tree, storyService, storyRepo, communityRepo } = await fixture();
+  const { book } = await storyService.send({ subjectId: 'alice', body: { treeId: tree.id } });
+  communityRepo.storyHiddenSources = async () => { throw new Error('unavailable'); };
+  const closed = { status: 404, code: 'story_not_found' };
+  await assert.rejects(storyService.open({ bookId: book.bookId }), closed);
+  const noCheck = createV5StoryBookService({ productId: PRODUCT, repo: storyRepo });
+  await assert.rejects(noCheck.open({ bookId: book.bookId }), closed);
+  const fresh = await fixture();
+  const offline = createV5StoryBookService({ productId: PRODUCT, repo: fresh.storyRepo, workspaceRepo: fresh.workspaceRepo });
+  await assert.rejects(offline.send({ subjectId: 'alice', body: { treeId: fresh.tree.id } }), closed);
+  assert.equal((await storyService.open({ bookId: BOOK_ID })).book.bookId, BOOK_ID);
+  await storyRepo.setHidden({ productId: PRODUCT, bookId: BOOK_ID, hidden: true, at: CLOCK });
+  await assert.rejects(storyService.open({ bookId: BOOK_ID }), closed);
+});
+
+test('#3135 자기 책은 링크로 열어도 신고할 수 없으며 남의 책은 신고할 수 있다', async () => {
+  const { storyService, communityRepo } = await fixture();
+  const bookId = BOOK_ID;
+  const report = subjectId => storyService.report({ subjectId, bookId, reason: 'spam', clientKey: 'same-book' });
+  await assert.rejects(report('alice'), { status: 400, code: 'cannot_report_own_story' });
+  assert.equal(communityRepo.inspect().reports.length, 0);
+  assert.equal((await storyService.open({ bookId, viewerSubjectId: 'alice' })).mine, true);
+  for (const viewerSubjectId of ['bob', null]) {
+    assert.notEqual((await storyService.open({ bookId, viewerSubjectId })).mine, true);
+  }
+  assert.equal((await report('bob')).targetKind, 'story');
+  assert.equal(communityRepo.inspect().reports.length, 1);
+});
 
 function assertUnviewable(out) {
   assert.equal(out.status, 404, JSON.stringify(out.body));

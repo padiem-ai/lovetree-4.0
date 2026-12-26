@@ -1,6 +1,5 @@
 import { ROLE_AI_CUSTOMER, ROLE_TESTER } from '../admin-roles.js';
 import { normalizeHideAi } from '../ai-reaction-settings.js';
-import { lockReportTarget } from './moderation-lock-postgres.js';
 import { blockedPairSql, pendingDeletionOwnerSql, suspendedOwnerSql } from './social-visibility-sql.js';
 import { reportTargetKind } from '../report-target-kind.js';
 import { deletedCommentVisibleSql } from './comment-restore-sql.js';
@@ -140,46 +139,6 @@ export function createMomentCommunityRepo(base, pool, { hasRealCustomers = false
   async getReport({productId,reportId}){
    const {rows}=await pool.query(`SELECT * FROM lovetree_community_reports WHERE product_id=$1 AND report_id=$2`,[productId,reportId]);
    return reportRow(rows[0]);
-  },
-  // 순간 댓글 신고의 운영센터 처리 — 같은 신고 표·감사 기록(moderation_audit) 길을 쓰되,
-  // 숨기기는 트리(공유)가 아니라 그 댓글만 숨긴다. 댓글 복구는 트리 댓글과 같이 두지 않는다(숨기기만).
-  async moderateMomentCommentReport({productId,reportId,status,visibility,actorSubjectId,reason=null}){
-   const client=await pool.connect();
-   try{
-    await client.query('BEGIN');
-   await lockReportTarget(client,productId,reportId,'comment');
-    const {rows}=await client.query(
-     `UPDATE lovetree_community_reports SET status=$3,resolved_at=now(),resolved_by=$4
-       WHERE product_id=$1 AND report_id=$2 AND comment_id IS NOT NULL RETURNING *`,
-     [productId,reportId,status,actorSubjectId]
-    );
-    if(!rows[0]){await client.query('ROLLBACK');return null;}
-    const report=rows[0];
-    await client.query(
-     `INSERT INTO lovetree_community_moderation_audit(product_id,report_id,target_type,target_id,action,actor_subject_id,reason)
-      VALUES($1,$2,'report',$2,$3,$4,$5)`,
-     [productId,reportId,status,actorSubjectId,reason]
-    );
-    let hidden=false;
-    if(visibility==='hidden'){
-     const changed=await client.query(
-      `UPDATE lovetree_community_comments SET status='hidden',updated_at=now()
-        WHERE product_id=$1 AND comment_id=$2 AND status='visible' RETURNING comment_id`,
-      [productId,report.comment_id]
-     );
-     hidden=true;
-     if(changed.rowCount)await client.query(
-      `INSERT INTO lovetree_community_moderation_audit(product_id,target_type,target_id,action,actor_subject_id,reason)
-       VALUES($1,'comment',$2,'hide_comment',$3,$4)`,
-      [productId,report.comment_id,actorSubjectId,reason]
-     );
-    }else{
-     const state=await client.query(`SELECT status FROM lovetree_community_comments WHERE product_id=$1 AND comment_id=$2`,[productId,report.comment_id]);
-     hidden=state.rows[0]?.status==='hidden';
-    }
-    await client.query('COMMIT');
-    return {id:report.report_id,status:report.status,hidden,resolvedAt:iso(report.resolved_at)};
-   }catch(error){await client.query('ROLLBACK').catch(()=>{});throw error;}finally{client.release();}
   }
  };
 }

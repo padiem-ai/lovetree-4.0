@@ -36,11 +36,71 @@ async function openReport(t, width, moment) {
     await p.locator(moment ? '#safeMoment' : '#safeTree').click();
   }
   await p.locator('#safe .sfRow').first().click();
-  return { p, choices: p.locator('#safe .sfWhy button'), send: p.locator('#safe .sfGo'),
+  return { p, server, shareId, choices: p.locator('#safe .sfWhy button'), send: p.locator('#safe .sfGo'),
     reports: () => server.communityRepo.inspect().reports, errors: viewer.errors };
 }
 
 const reportOpts = { skip: REQUIRE ? false : skip, timeout: 60000 };
+
+test('#3135 트리 전체 댓글의 신고 단추는 작성자나 트리가 아닌 누른 댓글로 보낸다', reportOpts, async t => {
+  const { p, server, shareId, choices, send, reports, errors } = await openReport(t, 1366, false);
+  await p.keyboard.press('Escape');
+  await p.locator('#safe').waitFor({ state: 'hidden' });
+  for (const id of ['tree-first', 'tree-second']) {
+    await server.communityRepo.createComment({ productId: 'lovetree', shareId, commentId: id, targetKind: 'tree',
+      subjectId: 'subject-a', clientKey: id, body: '트리 댓글 ' + id });
+  }
+  await p.reload();
+  const flow = p.locator('#see [data-strip=flow]');
+  await flow.click();
+  const all = p.locator('#sidePanel [data-chip=all]');
+  if (!await all.isVisible()) await flow.click();
+  await all.click();
+  const row = p.locator('#sidePanel [data-comment-id=tree-second]');
+  await row.locator('.sfDots').click();
+  await p.locator('#safe .sfRow').first().click();
+  await choices.nth(3).click();
+  const [res] = await Promise.all([p.waitForResponse(r => r.url().endsWith('/report')), send.click()]);
+  assert.equal(new URL(res.url()).pathname, `/api/community/shares/${shareId}/comments/tree-second/report`);
+  assert.equal(res.status(), 201);
+  assert.deepEqual(reports().map(r => [r.shareId, r.commentId, r.momentId]), [[shareId, 'tree-second', null]]);
+  await row.waitFor({ state: 'hidden', timeout: 5000 });
+  assert.ok(await p.locator('#sidePanel [data-comment-id=tree-first]').isVisible());
+  assert.deepEqual(errors, []);
+});
+
+test('#3135 공통 신고 창에 트리 댓글 번호가 오면 해당 댓글로 보낸다', reportOpts, async t => {
+  const { p, server, shareId, choices, send, reports, errors } = await openReport(t, 1366, false);
+  await p.keyboard.press('Escape');
+  await p.locator('#safe').waitFor({ state: 'hidden' });
+  const commentId = 'comment-tree-3135';
+  await server.communityRepo.createComment({ productId: 'lovetree', shareId, commentId, targetKind: 'tree',
+    subjectId: 'subject-a', clientKey: commentId, body: '트리 댓글' });
+  await p.evaluate(({ shareId, commentId }) => Safe.open({ kind: 'comment', shareId, commentId, text: '트리 댓글' }), { shareId, commentId });
+  await p.locator('#safe .sfRow').first().click();
+  await choices.nth(3).click();
+  const [res] = await Promise.all([p.waitForResponse(r => r.url().endsWith('/report')), send.click()]);
+  assert.equal(new URL(res.url()).pathname, `/api/community/shares/${shareId}/comments/${commentId}/report`);
+  assert.equal(res.status(), 201);
+  assert.deepEqual(reports().map(r => [r.shareId, r.commentId, r.momentId]), [[shareId, commentId, null]]);
+  assert.deepEqual(errors, []);
+});
+
+test('#3135 순간 기타 설명은 450자까지 한 칸에 저장하고 트리 설명은 500자를 유지한다', reportOpts, async t => {
+  for (const [width, moment, limit] of [[390, true, 450], [1366, 'reel', 450], [1366, false, 500]]) {
+    const { p, choices, send, reports, errors } = await openReport(t, width, moment);
+    await choices.nth(5).click();
+    const input = p.locator('#safe .sfDetail');
+    assert.equal(await input.evaluate(el => el.maxLength), limit);
+    const text = '가'.repeat(limit - 2) + '😀';
+    await input.fill(text + '끝');
+    assert.equal(await input.inputValue(), text);
+    const [response] = await Promise.all([p.waitForResponse(r => r.url().endsWith('/report')), send.click()]);
+    assert.equal(response.status(), 201);
+    assert.deepEqual(reports().map(r => r.reason), [moment ? 'moment-report:v1:other\n' + text : text]);
+    assert.deepEqual(errors, []);
+  }
+});
 
 test('#3135 순간 신고에서 까닭을 바꾸면 화면에 남은 선택만 보낸다', reportOpts, async t => {
   const { p, choices, send, reports, errors } = await openReport(t, 390, true);
@@ -50,7 +110,7 @@ test('#3135 순간 신고에서 까닭을 바꾸면 화면에 남은 선택만 �
   await choices.nth(3).click();
   assert.equal(await detail.isVisible(), false);
   await choices.nth(5).click();
-  assert.equal(await detail.inputValue(), '가'.repeat(500));
+  assert.equal(await detail.inputValue(), '가'.repeat(450));
   await choices.nth(3).click();
   const [res] = await Promise.all([p.waitForResponse(r => r.url().endsWith('/report')), send.click()]);
   assert.equal(res.status(), 201);
