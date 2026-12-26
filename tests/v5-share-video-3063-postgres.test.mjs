@@ -123,6 +123,7 @@ test('#3063 방식 칸이 없으면 메모 공유는 그대로고 영상만은 �
   try {
     await client.query('BEGIN');
     await client.query(await readFile(ROLLBACK_URL, 'utf8'));
+    await client.query(await readFile(ROLLBACK_URL, 'utf8')); // 두 번 실행해도 안전하다
     const repo = createShareRepo(bound);
     const first = await openShare(repo, { productId, subjectId, treeId, shareId: shareIdOf('m1', tag) });
     const second = await openShare(repo, { productId, subjectId, treeId, shareId: shareIdOf('m2', tag) });

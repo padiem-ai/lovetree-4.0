@@ -51,6 +51,7 @@ test('#2010 페르소나 키 migration 은 두 번 적용해도 같고, 되돌�
     await assert.rejects(client.query("INSERT INTO lovetree_persona_key_logins (product_id, outcome, reason, source_hash) VALUES ('p', 'maybe', 'x', 'unknown')"), (error) => error.code === '23514');
     await client.query('ROLLBACK TO SAVEPOINT outcome');
     await client.query(rollback);
+    await client.query(rollback); // 두 번 실행해도 안전하다
     for (const table of TABLES) assert.equal((await client.query('SELECT to_regclass($1) AS t', [schema + '.' + table])).rows[0].t, null, table + ' 가 지워졌다');
     await client.query(migration);
     assert.equal((await client.query('SELECT count(*)::int AS n FROM lovetree_persona_keys')).rows[0].n, 0);

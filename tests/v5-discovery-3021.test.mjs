@@ -269,6 +269,7 @@ test('#3021 마이그레이션: 두 번 적용해도 같고, 제약이 맞으며
     await assert.rejects(client.query("INSERT INTO lovetree_v5_discovery_reactions (product_id, discovery_id, subject_id, kind) VALUES ('lovetree', 'disc000000000000000001', 't', 'fell')"), /duplicate key/, '한 사람 한 번');
     await assert.rejects(client.query("INSERT INTO lovetree_v5_discovery_reactions (product_id, discovery_id, subject_id, kind) VALUES ('lovetree', 'disc000000000000000001', 't', 'nope')"), /lovetree_v5_discovery_reactions_kind_check/);
     await client.query(rollback);
+    await client.query(rollback); // 두 번 실행해도 안전하다
     assert.equal((await client.query("SELECT to_regclass($1) AS t", [schema + '.lovetree_v5_discoveries'])).rows[0].t, null);
     assert.equal((await client.query("SELECT to_regclass($1) AS t", [schema + '.lovetree_v5_discovery_reactions'])).rows[0].t, null);
     assert.equal((await client.query("SELECT count(*)::int AS n FROM information_schema.columns WHERE table_schema = $1 AND table_name = 'lovetree_v5_plays' AND column_name = 'visibility'", [schema])).rows[0].n, 0);
@@ -336,6 +337,7 @@ test('#3021 5번 마이그레이션: 두 번 적용해도 같고, 나라 코드�
     await client.query("INSERT INTO lovetree_v5_country_consents (product_id, subject_id, country_public) VALUES ('lovetree', 's', false) ON CONFLICT (product_id, subject_id) DO UPDATE SET country_public = EXCLUDED.country_public");
     assert.equal((await client.query("SELECT country_public FROM lovetree_v5_country_consents WHERE subject_id = 's'")).rows[0].country_public, false);
     await client.query(rollback);
+    await client.query(rollback); // 두 번 실행해도 안전하다
     assert.equal((await client.query("SELECT to_regclass($1) AS t", [schema + '.lovetree_v5_country_consents'])).rows[0].t, null);
     assert.equal((await client.query("SELECT count(*)::int AS n FROM information_schema.columns WHERE table_schema = $1 AND table_name = 'lovetree_v5_discoveries' AND column_name = 'target_country'", [schema])).rows[0].n, 0);
     assert.equal((await client.query("SELECT count(*)::int AS n FROM information_schema.columns WHERE table_schema = $1 AND table_name = 'lovetree_v5_discovery_reactions' AND column_name IN ('sec', 'country')", [schema])).rows[0].n, 0);

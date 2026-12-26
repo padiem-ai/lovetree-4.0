@@ -5,10 +5,21 @@
 -- 원칙: 이 마이그레이션이 더한 것만 지운다. lovetree_v5_plays 의 기존 칸·기존 줄과 4.1 자료는 건드리지 않는다.
 --   파괴적이다 — 놀이 수·방·공유 상태와 새 놀이 칸 값이 사라지므로 백업 뒤에만 쓴다.
 
--- 문단 0. 삭제 전에 행 수를 본다.
-SELECT count(*) AS 놀이수행 FROM lovetree_v5_play_counts;
-SELECT count(*) AS 방행 FROM lovetree_v5_rooms;
-SELECT count(*) AS 공유상태행 FROM lovetree_v5_share_state;
+-- 문단 0. 삭제 전에 행 수를 본다(표가 있을 때만 — 되돌리기 두 번 실행 안전).
+DO $$
+DECLARE
+  n bigint;
+BEGIN
+  IF to_regclass('public.lovetree_v5_play_counts') IS NOT NULL THEN
+    SELECT count(*) INTO n FROM lovetree_v5_play_counts; RAISE NOTICE '놀이수행 %', n;
+  END IF;
+  IF to_regclass('public.lovetree_v5_rooms') IS NOT NULL THEN
+    SELECT count(*) INTO n FROM lovetree_v5_rooms; RAISE NOTICE '방행 %', n;
+  END IF;
+  IF to_regclass('public.lovetree_v5_share_state') IS NOT NULL THEN
+    SELECT count(*) INTO n FROM lovetree_v5_share_state; RAISE NOTICE '공유상태행 %', n;
+  END IF;
+END $$;
 
 -- 문단 1. 이 마이그레이션이 만든 표 셋을 지운다(색인·제약은 표와 함께 사라진다).
 DROP TABLE IF EXISTS lovetree_v5_share_state;

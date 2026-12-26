@@ -5,12 +5,27 @@
 -- 원칙: 순간 단위 행(적용 이후 새로 쌓인 행)만 지운다. 기존 트리 단위 행은 하나도 지우지 않는다.
 
 -- 문단 0. 적용 이후 쌓인 순간 단위 행이 있는지 먼저 본다. 0행이면 문단 1~3의 DELETE 는 건너뛰어도 된다.
-SELECT 'reactions' AS 표, count(*) AS 순간행
-  FROM lovetree_community_reactions WHERE target_kind = 'moment';
-SELECT 'comments' AS 표, count(*) AS 순간행
-  FROM lovetree_community_comments WHERE target_kind = 'moment';
-SELECT 'reports' AS 표, count(*) AS 순간댓글신고
-  FROM lovetree_community_reports WHERE comment_id IS NOT NULL;
+--   칸이 있을 때만 세므로 되돌리기를 두 번 돌려도 안전하다.
+DO $$
+DECLARE
+  n bigint;
+BEGIN
+  IF EXISTS (SELECT 1 FROM information_schema.columns
+              WHERE table_schema = current_schema() AND table_name = 'lovetree_community_reactions' AND column_name = 'target_kind') THEN
+    SELECT count(*) INTO n FROM lovetree_community_reactions WHERE target_kind = 'moment';
+    RAISE NOTICE 'reactions 순간행 %', n;
+  END IF;
+  IF EXISTS (SELECT 1 FROM information_schema.columns
+              WHERE table_schema = current_schema() AND table_name = 'lovetree_community_comments' AND column_name = 'target_kind') THEN
+    SELECT count(*) INTO n FROM lovetree_community_comments WHERE target_kind = 'moment';
+    RAISE NOTICE 'comments 순간행 %', n;
+  END IF;
+  IF EXISTS (SELECT 1 FROM information_schema.columns
+              WHERE table_schema = current_schema() AND table_name = 'lovetree_community_reports' AND column_name = 'comment_id') THEN
+    SELECT count(*) INTO n FROM lovetree_community_reports WHERE comment_id IS NOT NULL;
+    RAISE NOTICE 'reports 순간댓글신고 %', n;
+  END IF;
+END $$;
 
 -- 문단 1. 순간 단위 신고 행부터 정리한다(되돌린 뒤에는 어떤 댓글 신고였는지 구분할 수 없으므로 먼저 처리 상태를 확인한다).
 --   처리되지 않은(open) 순간 댓글 신고가 있으면 운영센터에서 먼저 처리하거나 기록을 백업한다.
@@ -18,10 +33,24 @@ SELECT 'reports' AS 표, count(*) AS 순간댓글신고
 -- DELETE FROM lovetree_community_reports WHERE comment_id IS NOT NULL;
 
 -- 문단 2. 순간 단위 반응 행을 지운다. (기존 PK는 moment_id 를 모르므로 순간 행이 남으면 PK 복원이 실패한다.)
-DELETE FROM lovetree_community_reactions WHERE target_kind = 'moment';
+--   target_kind 칸이 있을 때만 지운다(되돌리기 두 번 실행 안전).
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM information_schema.columns
+              WHERE table_schema = current_schema() AND table_name = 'lovetree_community_reactions' AND column_name = 'target_kind') THEN
+    DELETE FROM lovetree_community_reactions WHERE target_kind = 'moment';
+  END IF;
+END $$;
 
 -- 문단 3. 순간 단위 댓글 행을 지운다. 같은 idempotency 키를 트리 댓글에서 다시 쓰게 되는 충돌을 피하기 위해서다.
-DELETE FROM lovetree_community_comments WHERE target_kind = 'moment';
+--   target_kind 칸이 있을 때만 지운다(되돌리기 두 번 실행 안전).
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM information_schema.columns
+              WHERE table_schema = current_schema() AND table_name = 'lovetree_community_comments' AND column_name = 'target_kind') THEN
+    DELETE FROM lovetree_community_comments WHERE target_kind = 'moment';
+  END IF;
+END $$;
 
 -- 문단 4. 댓글 표: 유일 제약을 원래 모양으로 되돌린다. 옛 자동 이름은 63자에 잘려
 --   ('…_client_ke…') 실제 이름이 문서와 다를 수 있으므로, 지우고 만들 때 모두 정의로 판정한다(#1098 2단계 뒷수습).

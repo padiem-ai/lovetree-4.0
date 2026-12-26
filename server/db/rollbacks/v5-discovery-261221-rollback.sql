@@ -5,9 +5,18 @@
 -- 원칙: 이 마이그레이션이 더한 것만 지운다. lovetree_v5_plays 의 다른 칸·기존 줄과 4.1 자료는 건드리지 않는다.
 --   파괴적이다 — 발견 게시물·반응과 고른 공개 범위 값이 사라지므로 백업 뒤에만 쓴다.
 
--- 문단 0. 삭제 전에 행 수를 본다.
-SELECT count(*) AS 발견게시물행 FROM lovetree_v5_discoveries;
-SELECT count(*) AS 발견반응행 FROM lovetree_v5_discovery_reactions;
+-- 문단 0. 삭제 전에 행 수를 본다(표가 있을 때만 — 되돌리기 두 번 실행 안전).
+DO $$
+DECLARE
+  n bigint;
+BEGIN
+  IF to_regclass('public.lovetree_v5_discoveries') IS NOT NULL THEN
+    SELECT count(*) INTO n FROM lovetree_v5_discoveries; RAISE NOTICE '발견게시물행 %', n;
+  END IF;
+  IF to_regclass('public.lovetree_v5_discovery_reactions') IS NOT NULL THEN
+    SELECT count(*) INTO n FROM lovetree_v5_discovery_reactions; RAISE NOTICE '발견반응행 %', n;
+  END IF;
+END $$;
 
 -- 문단 1. 이 마이그레이션이 만든 표 둘을 지운다(색인·제약은 표와 함께 사라진다).
 DROP TABLE IF EXISTS lovetree_v5_discovery_reactions;

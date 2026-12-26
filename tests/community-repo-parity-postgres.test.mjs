@@ -425,6 +425,7 @@ test('삭제자 역할 마이그레이션은 옛 행을 보존하고 두 값과 
     await client.query('ROLLBACK TO SAVEPOINT invalid_role');
     const rollback=await readFile(new URL('../server/db/rollbacks/community-comment-deleter-role-261215-rollback.sql',import.meta.url),'utf8');
     await client.query(rollback);
+    await client.query(rollback); // 두 번 실행해도 안전하다
     assert.equal((await client.query('SELECT count(*)::int AS count FROM lovetree_community_comments')).rows[0].count,4);
   }finally{
     await client.query('ROLLBACK');

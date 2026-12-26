@@ -1004,6 +1004,7 @@ test('PostgreSQL: 사본·제재·차단·탈퇴·되살리기·마이그레이�
     assert.equal(await repo.find({ productId, bookId: leaving.book.bookId }), null);
 
     await runSql(pool, rollback);
+    await runSql(pool, rollback); // 두 번 실행해도 안전하다
     const gone = await pool.query(`SELECT to_regclass('lovetree_v5_story_books') AS name`);
     assert.equal(gone.rows[0].name, null);
     assert.equal(await repo.find({ productId, bookId: 'sb.' + 'b'.repeat(43) }), null);

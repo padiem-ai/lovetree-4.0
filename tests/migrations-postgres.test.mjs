@@ -91,6 +91,7 @@ test('핸들 표: 마이그레이션 재실행에 같고, 같은 핸들은 겹�
     );
 
     await pool.query(rollback);
+    await pool.query(rollback); // 두 번 실행해도 안전하다
     assert.equal((await pool.query(`SELECT to_regclass('public.lovetree_account_handles') AS t`)).rows[0].t, null);
     await pool.query(migration);
     assert.ok((await pool.query(`SELECT to_regclass('public.lovetree_account_handles') AS t`)).rows[0].t, '다시 적용하면 표가 돌아온다');
@@ -844,6 +845,7 @@ test('내 소식 읽음 표 — 마이그레이션 재실행에도 같고, 되�
 
     // 되돌리기: 표가 사라지고, 마이그레이션을 다시 적용하면 같은 모양으로 돌아온다.
     await pool.query(rollback);
+    await pool.query(rollback); // 두 번 실행해도 안전하다
     const gone = await pool.query(`SELECT to_regclass('public.lovetree_community_my_news_reads') AS t`);
     assert.equal(gone.rows[0].t, null, '되돌리기 뒤에는 표가 없다');
     await pool.query(migration);
@@ -901,6 +903,7 @@ test('보임 동기화 표식 표 — 마이그레이션 재실행에도 같고,
 
     // 되돌리기: 표가 사라지고, 마이그레이션을 다시 적용하면 같은 모양으로 돌아온다.
     await pool.query(rollback);
+    await pool.query(rollback); // 두 번 실행해도 안전하다
     const gone = await pool.query(`SELECT to_regclass('public.lovetree_share_show_pending') AS t`);
     assert.equal(gone.rows[0].t, null, '되돌리기 뒤에는 표가 없다');
     await pool.query(migration);
@@ -968,6 +971,7 @@ test('공지 표 — 재실행에 같고, 띠 종료 시각·영수증·감사 �
     assert.equal((await pool.query('SELECT count(*)::int AS n FROM lovetree_notice_receipts WHERE product_id = $1', [productId])).rows[0].n, 0, '공지를 지우면 영수증도 함께 지워진다');
     assert.equal((await pool.query('SELECT count(*)::int AS n FROM lovetree_notice_audit WHERE product_id = $1', [productId])).rows[0].n, 1, '감사는 남는다');
     await pool.query(rollback);
+    await pool.query(rollback); // 두 번 실행해도 안전하다
     for (const table of ['lovetree_notices','lovetree_notice_receipts','lovetree_notice_audit']) {
       assert.equal((await pool.query('SELECT to_regclass($1) AS t', ['public.' + table])).rows[0].t, null, table + '가 되돌려졌다');
     }
@@ -1149,6 +1153,7 @@ test('#2351 순간 숨김 마이그레이션 — 재실행에 같고 사유·허
     // 되돌리면 표가 사라지고 제약이 옛 모양으로 돌아온다. 새 동작 행은 먼저 지운다(되돌리기 SQL 설명과 같다).
     await pool.query(`DELETE FROM lovetree_community_moderation_audit WHERE product_id=$1 AND action IN ('hide_moment','restore_comment')`, [productId]);
     await pool.query(rollback);
+    await pool.query(rollback); // 두 번 실행해도 안전하다
     const gone = await pool.query(`SELECT to_regclass('lovetree_community_hidden_moments') AS t`);
     assert.equal(gone.rows[0].t, null);
     await pool.query(migration);
@@ -1226,6 +1231,7 @@ test('#2351 회원 제재 마이그레이션 — 재실행에 같고 새 허용�
       `INSERT INTO lovetree_community_moderation_audit(product_id,target_type,target_id,action,actor_subject_id,reason) VALUES($1,'member','owner-sanction','lift_sanction','admin-sanction',NULL)`, [productId]);
     await pool.query(`DELETE FROM lovetree_community_moderation_audit WHERE product_id=$1 AND action IN ('suspend_member','lift_sanction')`, [productId]);
     await pool.query(rollback);
+    await pool.query(rollback); // 두 번 실행해도 안전하다
     const gone = await pool.query(`SELECT to_regclass('lovetree_community_member_sanctions') AS t, to_regclass('lovetree_community_sanctioned_emails') AS e`);
     assert.equal(gone.rows[0].t, null);
     assert.equal(gone.rows[0].e, null);
@@ -1270,6 +1276,7 @@ test('#2351 이의 신청 마이그레이션 — 재실행에 같고 한 제재�
     assert.equal(audit.rowCount, 1);
     await pool.query(`DELETE FROM lovetree_community_moderation_audit WHERE product_id=$1`, [productId]);
     await pool.query(rollback);
+    await pool.query(rollback); // 두 번 실행해도 안전하다
     assert.equal((await pool.query(`SELECT to_regclass('lovetree_community_sanction_appeals') AS t`)).rows[0].t, null);
     await pool.query(migration);
     assert.ok((await pool.query(`SELECT to_regclass('lovetree_community_sanction_appeals') AS t`)).rows[0].t, '되돌린 뒤 다시 적용하면 표가 돌아온다');
@@ -1392,6 +1399,7 @@ test('#2351b 순간 신고 마이그레이션과 저장소 — 신고·처리·�
     await pool.query('DELETE FROM lovetree_community_moderation_audit WHERE product_id=$1', [productId]);
     await pool.query('DELETE FROM lovetree_community_hidden_moments WHERE product_id=$1', [productId]);
     await pool.query(rollback);
+    await pool.query(rollback); // 두 번 실행해도 안전하다
     const gone = await pool.query(
       `SELECT column_name FROM information_schema.columns WHERE table_schema='public'
         AND table_name='lovetree_community_reports' AND column_name='moment_id'`);
@@ -1443,6 +1451,7 @@ test('#2382 탈퇴 이메일 해시 마이그레이션과 저장소 — 세 번 
     assert.equal(purged.deleted, 1, '91일 지난 해시만 지운다');
     assert.equal((await repo.withdrawalEmailHashCounts({ productId, emailHashes: [emailHash], since })).get(emailHash), 3, '89일 해시는 남는다');
     await pool.query(rollback);
+    await pool.query(rollback); // 두 번 실행해도 안전하다
     const gone = await pool.query(
       `SELECT to_regclass('public.lovetree_account_delete_email_hashes') AS name`
     );
@@ -1523,6 +1532,7 @@ test('#2369 영상 자동 태그 표와 저장소 — 저장·재시도 대기·
 
     // 되돌리면 표가 사라지고, 다시 적용하면 돌아온다.
     await pool.query(rollback);
+    await pool.query(rollback); // 두 번 실행해도 안전하다
     const gone = await pool.query(`SELECT to_regclass('public.lovetree_video_auto_tags') AS name`);
     assert.equal(gone.rows[0].name, null, '되돌리면 표가 없다');
     await pool.query(migration);
@@ -1555,6 +1565,7 @@ test('회원 등급 migration은 재적용·되돌리기·재적용이 된다', 
       [productId, 'sub_tier', 'assign', 'free', 'beta', 'sub_admin', '시험 지정']
     );
     await pool.query(rollback);
+    await pool.query(rollback); // 두 번 실행해도 안전하다
     const gone = await pool.query(`SELECT to_regclass('public.lovetree_product_tiers') AS tiers, to_regclass('public.lovetree_product_tier_audit') AS audit`);
     assert.deepEqual([gone.rows[0].tiers, gone.rows[0].audit], [null, null], '되돌리면 두 표가 없다');
     await pool.query(migration);
@@ -1599,6 +1610,7 @@ test('#2440 공유 주인 나라 migration은 재적용·되돌리기·재적용
     assert.equal(updated.rows[0].owner_country_code, 'kr');
 
     await pool.query(rollback);
+    await pool.query(rollback); // 두 번 실행해도 안전하다
     const gone = await pool.query(
       `SELECT to_regclass('public.lovetree_shares_country_idx') AS idx`);
     const goneCol = await pool.query(
@@ -1693,6 +1705,7 @@ test('#2441 번역 표 3개 migration은 재적용·제약·되돌리기·재적
     assert.equal(await repo.reserveUsage({ ...day, limit: 2 }), true);
 
     await pool.query(rollback);
+    await pool.query(rollback); // 두 번 실행해도 안전하다
     assert.deepEqual(await present(), { d: null, t: null, u: null }, '되돌리면 세 표가 없다');
     await pool.query(migration);
     const back = await present();
@@ -1776,15 +1789,16 @@ const UNCOVERED_ROLLBACKS = [
   'usage-daily-261210.rollback.sql'
 ];
 
-test('#3135 개별 시험이 없던 되돌리기 SQL도 두 번 돌려도 안전하다', { skip }, async () => {
-  assertIsolatedTestDatabase(DATABASE_URL);
-  const pool = await createPool(DATABASE_URL, { max: 1 });
-  try {
-    await pool.query(await readFile(SCHEMA_PATH, 'utf8'));
-    await applyAllMigrations(pool);
-    for (const name of UNCOVERED_ROLLBACKS) {
-      const dir = name.endsWith('.rollback.sql') ? 'migrations' : 'rollbacks';
-      const sql = await readFile(new URL(`../server/db/${dir}/${name}`, import.meta.url), 'utf8');
+// 파일마다 따로 시험을 두어 첫 파일에서 멈추지 않고, 안 되는 파일 이름과 오류를 한꺼번에 보여 준다.
+for (const name of UNCOVERED_ROLLBACKS) {
+  test(`#3135 되돌리기 SQL 두 번 실행 — ${name}`, { skip }, async () => {
+    assertIsolatedTestDatabase(DATABASE_URL);
+    const dir = name.endsWith('.rollback.sql') ? 'migrations' : 'rollbacks';
+    const sql = await readFile(new URL(`../server/db/${dir}/${name}`, import.meta.url), 'utf8');
+    const pool = await createPool(DATABASE_URL, { max: 1 });
+    try {
+      await pool.query(await readFile(SCHEMA_PATH, 'utf8'));
+      await applyAllMigrations(pool);
       const client = await pool.connect();
       try {
         await client.query('BEGIN');
@@ -1794,8 +1808,8 @@ test('#3135 개별 시험이 없던 되돌리기 SQL도 두 번 돌려도 안전
         await client.query('ROLLBACK');
         client.release();
       }
+    } finally {
+      await pool.end();
     }
-  } finally {
-    await pool.end();
-  }
-});
+  });
+}
