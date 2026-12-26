@@ -67,7 +67,7 @@ async function commentOn(w, spot, role = '주인', body = '남긴 말') {
 
 // 나. 남의 것을 바꾸거나 삭제하는 쓰기
 const v5Edit = (kind, body) => ['PUT', 'PATCH', 'DELETE'].map(method => ({
-  route: `${method} /api/v5/${kind}/{번호}`, who: 'LcnA', other: no(403, kind === 'cups' ? 'cup_forbidden' : 'discovery_forbidden'), allow: '주인',
+  route: `${method} /api/v5/${kind}/{번호}`, who: 'LcnA', other: no(404, kind === 'cups' ? 'cup_not_found' : 'discovery_not_found'), allow: '주인',
   make: async w => {
     const made = await make(w, '주인', '/api/v5/' + kind, body());
     const path = `/api/v5/${kind}/${made.discovery?.discoveryId || made.cup.cupId}`;
@@ -78,7 +78,7 @@ const media = name => ({ headers: { 'x-lovetree-subject': subjectOf[name] } });
 export const writes = [
   { route: 'PUT /api/v5/tree-extras', who: 'LcnA', other: no(403, 'tree_not_owner'), allow: '주인', make: (_w, s) => ({ path: '/api/v5/tree-extras', body: { treeId: s.secret.treeId, extras: { skin: 'mind' } }, look: ['/api/v5/tree-extras?treeId=' + s.secret.treeId] }) },
   { route: 'POST /api/v5/tree-extras/import', who: 'LcnA', other: own, allow: '주인', make: async w => { const t = await plant(w, '주인'); return { path: '/api/v5/tree-extras/import', body: { trees: { [t.treeId]: { skin: 'mind' } } }, look: ['/api/v5/tree-extras?treeId=' + t.treeId] }; } },
-  { route: 'PATCH /api/v5/plays', who: 'LcnA', other: no(403, 'play_forbidden'), allow: '주인', make: async w => {
+  { route: 'PATCH /api/v5/plays', who: 'LcnA', other: no(404, 'play_not_found'), allow: '주인', make: async w => {
     const { play } = await make(w, '주인', '/api/v5/plays', { game: 'laugh', clientKey: freshId('play'), version: 1, mode: 'solo', result: MARK });
     return { path: '/api/v5/plays', body: { playId: play.playId, visibility: 'public' } }; } },
   ...v5Edit('discoveries', link), ...v5Edit('cups', cup),
@@ -222,7 +222,7 @@ export const states = [
   member('PUT /api/community/shares/{공유}/moments/{순간}/reaction', 'GSP', (_w, s) => ({ path: spotMoment(s) + '/reaction', body: { kind: 'heart' }, look: ['링크받음 /api/community/moment-stats?shareIds=' + s.mine['다른회원'].shareId] })),
   member('DELETE /api/community/shares/{공유}/moments/{순간}/reaction', 'GSP', (_w, s) => ({ path: spotMoment(s) + '/reaction', body: { kind: 'heart' }, look: ['링크받음 /api/community/moment-stats?shareIds=' + s.mine['다른회원'].shareId] })),
   ...['PUT', 'DELETE'].map(method => member(`${method} /api/community/stages/{무대}/vote`, 'GSP', async w => ({ path: `/api/community/stages/${await w.stageId()}/vote` }), { pgOnly: true })),
-  member('PUT /api/community/follows/{대상}', 'GOBbSP', () => ({ path: '/api/community/follows/' + handleOf['주인'], look: ['링크받음 /api/community/follows/' + handleOf['주인']] }), { expect: { O: no(400, 'cannot_follow_self') }, other: no(403, 'follow_blocked') }),
+  member('PUT /api/community/follows/{대상}', 'GOBbSP', () => ({ path: '/api/community/follows/' + handleOf['주인'], look: ['링크받음 /api/community/follows/' + handleOf['주인']] }), { expect: { O: no(400, 'cannot_follow_self'), B: no(403, 'follow_blocked') }, other: no(404, 'follow_target_not_found') }),
   member('DELETE /api/community/follows/{대상}', 'GSP', () => ({ path: '/api/community/follows/' + handleOf['주인'], look: ['링크받음 /api/community/follows/' + handleOf['주인']] })),
   member('POST /api/community/comments/{대상}/block', 'GOSP', async (w, s) => ({ path: `/api/community/comments/${(await commentOn(w, s.mine['다른회원'])).commentId}/block` }), { expect: { O: no(400, 'cannot_block_self') }, allow: '관리자' }),
   member('POST /api/community/people/{대상}/block', 'GOSP', () => ({ path: `/api/community/people/${handleOf['주인']}/block` }), { expect: { O: no(400, 'cannot_block_self') }, allow: '코드있음' }),

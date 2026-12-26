@@ -284,23 +284,25 @@ export function createTextTranslationService({
   const isEnabled = () => genericUsable();
   const requestTranslation = args => translationRequester.request(args);
 
-  // 지금 이 순간의 공개 원문을 서버가 다시 읽는다(브라우저가 보낸 글·해시는 쓰지 않는다). 공개 권한은 기존 경로가 판정한다.
+  // 지금 이 순간의 공개 원문을 서버가 다시 읽는다(브라우저가 보낸 글·해시는 쓰지 않는다). 공개 권한과 차단은 공유 읽기와 같은 길이 판정한다(#3135).
   async function readSource({ kind, sourceId, shareId, viewer }) {
-    const blocked = 'translation_blocked';
     if (kind === 'comment') {
+      const missing = () => new ApiError(404, 'comment_not_found', '댓글을 찾을 수 없어요.');
       const comment = await communityRepo.getComment({ productId, commentId: sourceId });
-      if (!comment || comment.status !== 'visible' || comment.shareId !== shareId) throw new ApiError(404, 'comment_not_found', '댓글을 찾을 수 없어요.');
-      if (comment.targetKind === 'moment') await social.publicMoment(comment.shareId, comment.momentId, viewer, blocked);
-      else await social.activeShare(comment.shareId, viewer, blocked);
+      if (!comment || comment.status !== 'visible' || comment.shareId !== shareId) throw missing();
+      if (comment.targetKind === 'moment') await social.publicMoment(comment.shareId, comment.momentId, viewer);
+      else await social.activeShare(comment.shareId, viewer);
+      // 댓글 목록과 같게, 차단한 사이의 댓글은 없는 댓글과 같은 답을 준다.
+      if (viewer && await communityRepo.isBlocked({ productId, blockerSubjectId: viewer, blockedSubjectId: comment.subjectId })) throw missing();
       return { authorSubjectId: comment.subjectId, sourceId: comment.id, text: String(comment.body ?? '') };
     }
     if (kind === 'tree_title') {
       // 공개 사본의 트리 번호 자리에는 공유 번호가 들어 있다. 번역 키는 같은 트리의 공유가 여러 개여도 하나로 쓰도록 내부 트리 번호를 쓴다.
-      const { share, tree } = await social.publicTree(shareId, viewer, blocked);
+      const { share, tree } = await social.publicTree(shareId, viewer);
       if (sourceId && sourceId !== share.shareId && sourceId !== share.treeId) throw new ApiError(404, 'moment_not_found', '공개 글을 찾을 수 없어요.');
       return { authorSubjectId: share.subjectId, sourceId: share.treeId, text: String(tree.title ?? '') };
     }
-    const { share, moment } = await social.publicMoment(shareId, sourceId, viewer, blocked);
+    const { share, moment } = await social.publicMoment(shareId, sourceId, viewer);
     return { authorSubjectId: share.subjectId, sourceId: moment.id, text: String(moment.title ?? '') };
   }
 

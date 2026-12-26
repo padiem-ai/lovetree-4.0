@@ -119,6 +119,11 @@ export function createV5CupService({
     const owner = await visibleOwner(row.subjectId, viewerSubjectId);
     return owner ? { owner: false, handle: owner.handle, ai: owner.ai } : null;
   }
+  // #3135: 고치기와 삭제는 주인만 한다. 읽을 수 없는 것은 없는 번호와 같은 답을 주고, 읽을 수 있는 남의 것은 403이다.
+  async function assertOwner(row, subjectId) {
+    if (row && row.subjectId === subjectId) return;
+    throw await readable(row, subjectId) ? forbidden() : notFound();
+  }
 
   // 후보 하나 — 트리 순간 참조(moment) 또는 영상 링크+구간(link). 열쇠는 순서대로 c1..c64.
   async function cleanCandidates(subjectId, raw) {
@@ -260,8 +265,7 @@ export function createV5CupService({
     async update({ subjectId, cupId, body }) {
       if (typeof cupId !== 'string' || !CUP_ID.test(cupId)) throw notFound();
       const row = await repo.find({ productId, cupId });
-      if (!row) throw notFound();
-      if (row.subjectId !== subjectId) throw forbidden();
+      await assertOwner(row, subjectId);
       const fields = await cleanCupFields(subjectId, body, row);
       // 이미 공개(link·public)된 월드컵은 내용만 보내면 고치는지 본문만으로 알 수 없다 — 공개된 것 고치기는 제재 경계에서 막는다.
       if (row.visibility !== 'private' && fields.visibility !== 'private') {
@@ -276,8 +280,7 @@ export function createV5CupService({
     async remove({ subjectId, cupId }) {
       if (typeof cupId !== 'string' || !CUP_ID.test(cupId)) throw notFound();
       const row = await repo.find({ productId, cupId });
-      if (!row) throw notFound();
-      if (row.subjectId !== subjectId) throw forbidden();
+      await assertOwner(row, subjectId);
       await repo.remove({ productId, cupId });
       return { removed: true };
     },
