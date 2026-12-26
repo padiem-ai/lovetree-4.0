@@ -143,6 +143,15 @@ async function unseal(env, token) {
 }
 // 비밀 값 앞뒤에 붙은 BOM·줄 바꿈 없는 공백·폭 없는 공백을 걷어낸다(대시보드 붙여넣기 때 섞여 들어온다).
 const cleanSecret = (value) => String(value || '').replace(/^[\s\u200B]+|[\s\u200B]+$/g, '');
+// 로그인을 취소했거나 끝내지 못했을 때 돌아갈 판의 첫 화면. 우리가 봉해 둔 값에서 판 이름만 읽고 주소는 여기서 새로 짓는다.
+// 값이 없거나 풀 수 없거나 정해진 판이 아니면 첫 주소('/')다.
+export async function failedLoginHome(request, env) {
+  try {
+    const { next } = await unseal(env, cookies(request).lovetree_auth_state);
+    const edition = /^\/(v41|v51|v5)\//.exec(typeof next === 'string' ? next : '')?.[1];
+    return edition ? `/${edition}/` : NEXT_HOME;
+  } catch { return NEXT_HOME; }
+}
 async function assertion(env, now) {
   const jwk = JSON.parse(cleanSecret(env.LOVETREE_AUTH_CLIENT_PRIVATE_JWK) || '{}');
   const kid = cleanSecret(env.LOVETREE_AUTH_CLIENT_KID); if (!kid) throw new Error('client key unavailable');

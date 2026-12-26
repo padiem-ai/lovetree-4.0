@@ -182,7 +182,7 @@ test('#3182 저장 실패: 까닭을 알리고 고른 것과 쓰던 글을 둔 �
 
 test('#3182 로그인 전에 담아 둔 순간: 돌아와서 묻고, 만 14세 미만이면 이 기기에 그대로 둔다', opt, async (t) => {
   const s = await start(t), { server, p, box, dev } = s;
-  const draft = () => p.evaluate(() => { try { return JSON.parse(localStorage.getItem('lt72.draft'))?.moments.length || 0; } catch { return 0; } });
+  const draft = () => p.evaluate(() => { const at = (k, d) => JSON.parse(localStorage.getItem(k) || d); return (at('lt72.draft', 'null')?.moments.length || 0) + at('lt72.drafts', '[]').reduce((n, d) => n + d.moments.length, 0); });
   await s.up('/v51/space');
   await p.evaluate((id) => { Store.setDraft({ name: '담아 둔 트리', skin: 'mind', looks: {}, loose: [], moments: [{ momentKey: 'agreedraft1', id, start: 1, hit: 2, end: 9, whole: false, out: false, note: '담아 둔 것', memo: '', shape: '', vertical: false, videoTitle: '영상' }] }); sessionStorage.setItem('lt5.next', '/v51/new'); }, VIDEO);
   await dev.go('/v51/'); await box.waitFor(); await shot(p, 'draft-1366');

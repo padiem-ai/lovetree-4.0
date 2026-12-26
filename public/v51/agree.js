@@ -63,7 +63,7 @@ globalThis.Agree=(()=>{
   }
   async function send(){
    if(busy)return;busy=true;err.textContent='';go.textContent=T('ag_saving');sync();
-   try{state=await ServerApi.agree({terms:state.terms,privacy:state.privacy,...(again?{}:{news:picked.news,age14:true})});done=true;agreed();return}
+   try{state=await ServerApi.agree({terms:state.terms,privacy:state.privacy,...(again?{}:{news:picked.news,age14:true})});done=true;agreed();dispatchEvent(new Event('lt:agreed'));return}
    catch(e){
     if(e?.code==='agreement_version_changed'){
      try{state=null;if(!await need()){agreed();return}draw(agreed,T('ag_changed'));return}catch{state={terms:'',privacy:'',mine:again?{}:null}}
@@ -85,7 +85,9 @@ globalThis.Agree=(()=>{
   if(!on)return null;
   try{return (state??=await ServerApi.agreement())?.mine||null}catch{return null}
  }
- return {gate,ask,mine,
+ // 지금 묻지 않고도 저장할 수 있는가
+ const clear=()=>need().then(now=>!now);
+ return {gate,ask,mine,clear,
   // 서버가 이 기능을 켰는지(server-api.js 가 로그인 상태를 읽을 때마다 알린다)
   hint(value){on=value===true;done=false;state=null},
   get on(){return on}}

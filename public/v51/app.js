@@ -259,7 +259,7 @@ const LT=(()=>{
  });
  $('join').addEventListener('close',()=>setTimeout(()=>{if(!$('join').open&&!$('door').hidden)Door.wake()},60));
  $('leave').onclick=async()=>{
-   try{await Store.leave();$('me').close();swap('/')}catch{toast(T('pleaseTryAgain'))}
+   try{if(await Store.out()){$('me').close();swap('/')}}catch{toast(T('pleaseTryAgain'))}
  };
  // #3021 5·7번: 계정 설정의 동의 칸 — 반응할 때 내 나라 보이기(기본 꺼짐)·내 나라 고르기,
  // 취향 닮은 러비 찾기 참여(기본 꺼짐)·매칭에 쓸 내 공개 트리 고르기(최대 50).
@@ -372,7 +372,7 @@ const LT=(()=>{
  document.querySelectorAll('[data-do]').forEach(b=>b.addEventListener('click',e=>{e.preventDefault();const k=b.dataset.do;if(k!=='light'&&!document.documentElement.classList.contains('up')){late=k;return}acts[k]()}));
  // #3060 A-6: 두 칸 메뉴 — [내 러비]는 원래 계정 창을 열고, [나가기]는 로그아웃한다. 밖을 누르면 닫는다.
  $('quickMe').onclick=()=>me();
- $('quickOutGo').onclick=async()=>{shutQuick();try{await Store.leave();swap('/')}catch{toast(T('pleaseTryAgain'))}};
+ $('quickOutGo').onclick=async()=>{shutQuick();try{if(await Store.out())swap('/')}catch{toast(T('pleaseTryAgain'))}};
  document.addEventListener('keydown',e=>{
    if(e.key!=='Escape'||document.querySelector('dialog[open]'))return;
    if(Planting.on)Planting.shut();else if(Composer.on){if(!Composer.step())leave()}else if(!globalThis.Arcade?.on)TreePage.escape()   // 놀이판은 맨 나중에 실린다
@@ -397,6 +397,15 @@ const LT=(()=>{
  // #3063 v6.26: 덜 열렸을 때 누른 메뉴는 마지막 것 하나만 기억했다가 다 열린 뒤 한 번 한다. 그사이 다른 화면으로 갔거나 불러오기에 실패하면 하지 않는다.
  let late='';window.addEventListener('popstate',()=>{late=''});
  const opened=run=>{document.documentElement.classList.add('up');const k=late;late='';if(run&&k)acts[k]()};
+ // 아직 심지 못한 내 순간을 다시 심어 본다(store.js 의 replant). 심겼으면 알리고, 홈과 나의 공간은 다시 그린다.
+ const again=async()=>{const s=await Store.replant();if(!s)return;toast(T('gotSaved'),[T('viewIt'),()=>go(s.path,{at:s.at})]);if(['/','/space'].includes(route())&&!document.querySelector('dialog[open]'))show()};
+ for(const k of ['online','lt:agreed'])window.addEventListener(k,()=>void again());
+ // 로그인을 취소했거나 끝내지 못하고 돌아왔다(functions/auth). 한 줄로 알리고 주소에서 걷는다.
+ function loginNotice(){
+   const u=new URL(location.href),why=u.searchParams.get('loginNotice');if(why===null)return;
+   u.searchParams.delete('loginNotice');history.replaceState(history.state,'',u.pathname+u.search+u.hash);
+   if(!Store.nick)toast(T(why==='cancel'?'loginCancelled':'loginFailed'),[T('logIn'),()=>login()])
+ }
  async function begin(){
    Places.mount();paintLight();document.querySelectorAll('.plays').forEach(plays);
    if(history.state?.compose||history.state?.big||history.state?.arcade)history.replaceState({inside:!!history.state.inside&&!history.state.root},'',location.href);
@@ -416,7 +425,7 @@ const LT=(()=>{
      if(!id)toast(T('cantOpenThisLink'));
      history.replaceState(null,'',at(id?'/tree?g='+id:'/'))
    }
-   show();opened(true);
+   show();opened(true);loginNotice();again();
    if(pending){MyData.openPending();return}
    // #3021 6번: /v5/?cup=<번호> 로 열면 그 월드컵 화면을 연다.
    try{const cupId=new URLSearchParams(location.search).get('cup');if(cupId&&typeof CupUi!=='undefined')CupUi.openPlay(cupId)}catch{}
