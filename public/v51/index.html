@@ -98,15 +98,29 @@
     go.setAttribute('style','padding:8px 14px;border-radius:999px;border:0;background:#ffe143;color:#151518;font:inherit;cursor:pointer');
     go.addEventListener('click',()=>location.reload());box.append(word,go);document.body.append(box);
   }catch{}};
+  const own=()=>{try{return String(document.querySelector('meta[name="lt51-asset-rev"]')?.content||'')}catch{return ''}};
   const recover=()=>{if(done)return;done=true;
-    let tried=false;try{tried=sessionStorage.getItem(KEY)==='1'}catch{}
+    let tried=false;try{tried=sessionStorage.getItem(KEY+'|'+own())==='1'}catch{}
     if(tried||editing()||playing()){tell();return}
-    try{sessionStorage.setItem(KEY,'1')}catch{tell();return}
+    try{sessionStorage.setItem(KEY+'|'+own(),'1')}catch{tell();return}
     location.reload();
   };
   addEventListener('error',e=>{const el=e.target;if(!el||!el.tagName||(el.tagName!=='SCRIPT'&&el.tagName!=='LINK'))return;
     const url=el.src||el.href;if(!url)return;try{if(HASHED.test(new URL(url,location.href).pathname))recover()}catch{}},true);
   addEventListener('unhandledrejection',e=>{if(CHUNK.test(String(e.reason?.message||e.reason||'')))recover()});
+  // 배포를 알아내는 두 번째 길: 문서의 판 번호와 지금 배포의 번호를 견준다(동적 import 를 화면이 직접 잡은 경우에도 알아낸다).
+  let at=0,asking=false;
+  const look=async(force)=>{const mine=own();if(!mine||done||asking)return;if(!force&&Date.now()-at<60000)return;at=Date.now();asking=true;
+    try{const rel=document.visibilityState!=='hidden';if(!force&&!rel)return;
+      const r=await fetch('/v51/asset-revision.json?at='+Date.now(),{cache:'no-store'});
+      const rev=r.ok?String((await r.json()).rev||''):'';
+      if(rev&&rev!==mine)recover();
+    }catch{}finally{asking=false}};
+  addEventListener('focus',()=>look());
+  addEventListener('online',()=>look());
+  addEventListener('pageshow',e=>{if(e.persisted)look(true)});
+  document.addEventListener('visibilitychange',()=>look());
+  setInterval(()=>look(),300000);
 })()</script>
 <!-- #3213: 5.1 에서는 놀이판을 v51 의 것으로 쓴다(대문 등 다른 파일의 import 는 그대로 둔다) -->
 <script type="importmap">{"imports":{"/v5/limone/arcade.js":"/v51/limone/arcade.js"}}</script>

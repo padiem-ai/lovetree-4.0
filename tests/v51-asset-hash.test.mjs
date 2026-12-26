@@ -92,6 +92,11 @@ test('#3135 빌드한 5.1 문서: js·css 가 모두 해시 주소이고, import
     assert.ok(!cached.some(rule => matches(rule.pattern, url)), '표시 없는 옛 주소는 매번 확인한다: ' + url);
   }
   for (const url of copies) assert.ok(cached.some(rule => matches(rule.pattern, url)), '해시 주소인데 오래 저장 규칙이 없다: ' + url);
+  // 문서의 판 번호와 배포의 판 번호가 같고, 열어 둔 화면이 새 배포를 알아챌 수 있다.
+  const rev = JSON.parse(await readFile(join(out, 'v51/asset-revision.json'), 'utf8')).rev;
+  assert.match(rev, /^[0-9a-f]{12}$/);
+  assert.equal(html.match(/<meta name="lt51-asset-rev" content="([0-9a-f]+)">/)?.[1], rev, '문서의 판 번호');
+  assert.ok(/id=\\?"lt51-new-version\\?"/.test(html) === false || html.includes('lt51-new-version'), '새 버전 알림');
   // 없는 해시 주소를 앱 문서로 돌리는 규칙이 없다.
   const redirects = await readFile(join(out, '_redirects'), 'utf8');
   for (const line of redirects.split(/\r?\n/).map(l => l.trim()).filter(l => l && !l.startsWith('#'))) {

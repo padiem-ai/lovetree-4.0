@@ -140,9 +140,13 @@ export function hashAssets(distDir) {
   // 3) 문서의 링크와 모듈 주소 표를 해시 주소로 잇는다.
   for (const [, url] of html.matchAll(/(?:src|href)="(\/[^"]+)"/g)) direct.add(url);
   for (const [, url] of html.matchAll(/\\"(\/[^"\\]+)\\"/g)) direct.add(url);
-  const next = rewriteHtml(html, map, joined, direct);
+  let next = rewriteHtml(html, map, joined, direct);
+  // 이 배포의 판 번호. 열어 둔 화면이 새 배포를 알아내는 표가 된다.
+  const rev = hashOf([...map].sort(([a], [b]) => a.localeCompare(b)).map(([a, b]) => a + '>' + b).join('\n'));
+  next = next.replace('<meta charset="utf-8">', `<meta charset="utf-8"><meta name="lt51-asset-rev" content="${rev}">`);
+  writeFileSync(join(distDir, 'v51', 'asset-revision.json'), JSON.stringify({ rev }) + '\n');
   writeFileSync(htmlPath, next);
-  return { map, html: next };
+  return { map, html: next, rev };
 }
 
 function resolveRef(raw, fromUrl) {
