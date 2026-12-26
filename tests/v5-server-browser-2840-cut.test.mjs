@@ -113,3 +113,27 @@ test('#3213 44 가위 편집: 390 과 1366 에서 누름 칸 44px, 재생기 하
     assert.deepEqual(bad, [], String(width)); assert.deepEqual(dev.errors, []); await dev.ctx.close();
   }
 });
+
+test('#44 담기에서 자판으로 구간을 열 때만 시작 손잡이에 초점이 간다', opts, async (t) => {
+  const { server, browser } = await start(t);
+  const results = [];
+  for (const [width, use] of [[1366, 'Enter'], [390, 'Space'], [1366, 'click'], [390, 'tap']]) {
+    const dev = await device(browser, server.origin, { width });
+    const { p } = dev;
+    const { save51 } = await import('./helpers/v5-server-2840-tree.mjs');
+    await open51(dev, await save51(dev, 'love', 3, '구간 ' + use));
+    await p.locator('#seeAdd').click();
+    await p.locator('#address').fill('https://youtu.be/' + OTHER);
+    const tap = p.locator('#tap:enabled');
+    await tap.waitFor({ state: 'visible', timeout: 15000 });
+    if (use === 'click') await tap.click();
+    else if (use === 'tap') await tap.tap();
+    else await tap.press(use);
+    const handle = p.locator('#startHandle[role=slider]');
+    await handle.waitFor({ state: 'visible' });
+    results.push(await handle.evaluate((el) => el === document.activeElement));
+    assert.deepEqual(dev.errors, []);
+    await dev.ctx.close();
+  }
+  assert.deepEqual(results, [true, true, false, false]);
+});

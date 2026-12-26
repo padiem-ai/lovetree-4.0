@@ -469,3 +469,30 @@ test('#3281 갤러리: 이미 그린 축하 그림 두 장도 넓힐 때와 좁�
   assert.deepEqual(await colors(), [false, false]);
   assert.deepEqual(g.errors, []);
 });
+
+test('#44 모양 예시는 보이기 전에 자판 초점을 받지 않고 보인 뒤에는 받는다', { skip: REQUIRE ? false : skip, timeout: 90000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  const early = [];
+  for (const width of [1366, 390]) {
+    const dev = await page(browser, server.origin, { width });
+    const { p } = dev;
+    await dev.go('/v51/');
+    const tile = p.locator('#shapeGrid .view').last();
+    await tile.waitFor({ state: 'attached' });
+    early.push(await tile.evaluate((el) => {
+      const b = el.querySelector('button');
+      const hidden = getComputedStyle(el).opacity === '0';
+      b.focus({ preventScroll: true });
+      return [hidden, b.matches(':focus')];
+    }));
+    await tile.scrollIntoViewIfNeeded();
+    await p.waitForFunction((el) => getComputedStyle(el).opacity === '1', await tile.elementHandle(), { timeout: 15000 });
+    await tile.locator('button').focus();
+    assert.ok(await tile.locator('button').evaluate((b) => b.matches(':focus')));
+    assert.deepEqual(dev.errors, []);
+    await dev.ctx.close();
+  }
+  assert.deepEqual(early, [[true, false], [true, false]]);
+});

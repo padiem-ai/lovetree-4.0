@@ -251,7 +251,29 @@ $$('[data-go]').forEach(b=>b.onclick=()=>void go(b.dataset.go));$('[data-notice]
 // 처음 열릴 때 한 번 짓는다. 다른 화면으로 바로 들어온 사람은 대문의 그림을 받지 않는다.
 let built=false;
 let cell=null;
-function build(){if(built)return;built=true;cards=float();piles();filter();gallery($('#shapeGrid'),host);cell=startCell($('#shelf'))}
+// 그림을 기다리는 예시는 자리만 잡혀 있다. 원래의 등장 시점에 맞춰 자판에도 연다.
+function examples(){
+ const grid=$('#shapeGrid');
+ gallery(grid,host);
+ const pending=new Set(grid.shadowRoot.querySelectorAll('.view:not(.ready)'));
+ const observe=new MutationObserver(changes=>{
+  for(const {target} of changes){
+   if(!pending.has(target)||!target.classList.contains('ready'))continue;
+   pending.delete(target);
+   const reveal=()=>{
+    if(target.isConnected&&getComputedStyle(target).opacity==='0')requestAnimationFrame(reveal);
+    else target.inert=false
+   };
+   requestAnimationFrame(reveal)
+  }
+  if(!pending.size)observe.disconnect()
+ });
+ for(const tile of pending){
+  tile.inert=true;
+  observe.observe(tile,{attributes:true,attributeFilter:['class']})
+ }
+}
+function build(){if(built)return;built=true;cards=float();piles();filter();examples();cell=startCell($('#shelf'))}
 
 requestAnimationFrame(drift);
 // #3000: 대문(그림자 안)의 언어 단추와 4.1 링크 주소를 이어 준다.
