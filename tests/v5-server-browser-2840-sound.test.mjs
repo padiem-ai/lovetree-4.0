@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { startV5Server, SITE, REQUIRE, VIDEO, device, launchV5BrowserWithYouTubeFake } from './helpers/v5-server-2840.mjs';
 import { tapPlay } from './helpers/v5-server-2840-tree.mjs';
+import { settle, settleRects } from './helpers/v5-steady-2840.mjs';
 
 let chromium, skip = false;
 try {
@@ -144,7 +145,15 @@ test('#3181 달력: 좁은 칸은 단추로 날짜 달력과 뜯는 달력을 �
     }
     // 전체 보기: 놀이 끝의 띠가 있어도 달력 위에 뜨지 않는다.
     await p.evaluate(() => { const e = document.createElement('div'); e.id = 'packEnd'; e.textContent = '다음 놀이'; e.setAttribute('data-test', ''); document.getElementById('treePage').append(e); });
-    await p.click('#seeBig'); await until(p, () => document.getElementById('treePage').classList.contains('bigStage')); await p.waitForTimeout(250); assert.deepEqual((await see()).slice(0, 2), [true, true]); assert.equal(await p.locator('#packEnd').isVisible(), false);
+    await p.click('#seeBig'); await until(p, () => document.getElementById('treePage').classList.contains('bigStage'));
+    await settle(p, () => {
+      const el = document.getElementById('treeShape')?.lime?.el;
+      if (!el || !el.classList.contains('calendar') || !el.classList.contains('full')) return null;
+      const out = []; for (const sel of ['.pad', '.cmGrid', '.calMonth']) { const e = el.querySelector(sel); if (!e) continue; const q = e.getBoundingClientRect(); out.push(q.left, q.top, q.width, q.height); }
+      if (!out.length) return null;
+      return out;
+    }, null, { label: width + ' 달력 전체 보기 자리' });
+    assert.deepEqual((await see()).slice(0, 2), [true, true]); assert.equal(await p.locator('#packEnd').isVisible(), false);
     const over = await p.evaluate(() => { const el = document.getElementById('treeShape').lime.el, host = document.getElementById('treeShape'), out = []; for (const e of el.querySelectorAll('.tear,.cmPrev,.cmNext,.cd.has,.setLove')) { e.scrollIntoView({ block: 'center' }); const q = e.getBoundingClientRect(), top = document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2); if (!top || !host.contains(top)) out.push(e.className + ' ← ' + (top?.id || top?.className)); } return out; });
     assert.deepEqual(over, [], width + ': 가리는 것 없음'); assert.deepEqual(dev.errors, []); await dev.ctx.close();
   }
@@ -159,10 +168,11 @@ test('#3181 모양 안의 친구: 한 번 더 누르면 말이 사라지고, 끌
     await body.click(); await say.waitFor(); assert.notEqual(await say.locator('span').textContent(), first, '다시 누르면 다음 줄'); await body.click();
     // 끌기: 놓은 자리에 있고, 끌고 놓은 것은 누른 것이 아니다.
     const a = await body.boundingBox(), h = await p.locator('#treeShape').boundingBox(), to = [h.x + h.width * 0.5, h.y + h.height * 0.4]; assert.ok(a.width >= 44 && a.height >= 44);
-    await p.mouse.move(a.x + 20, a.y + 20); await p.mouse.down(); await p.mouse.move(a.x + 40, a.y + 10, { steps: 3 }); await p.mouse.move(...to, { steps: 6 }); await p.mouse.up(); await p.waitForTimeout(900);
+    await p.mouse.move(a.x + 20, a.y + 20); await p.mouse.down(); await p.mouse.move(a.x + 40, a.y + 10, { steps: 3 }); await p.mouse.move(...to, { steps: 6 }); await p.mouse.up();
+    await settleRects(p, ['.palBody'], { label: width + ' 끌어다 놓은 친구 자리' });
     const b = await body.boundingBox(); assert.ok(Math.abs(b.x + 20 - to[0]) < 4 && Math.abs(b.y + 20 - to[1]) < 4, JSON.stringify([b, to])); assert.equal(await say.isVisible(), false);
     // 아래에서 쉬기: 새로 열어도 쉬고 있고, 구석의 친구는 바닥에서 머리만 내민다.
-    await body.click(); await say.waitFor(); if (!await p.locator('.palRest').isVisible()) { await body.click(); await body.click(); } assert.equal(await p.locator('.palRest').textContent(), '같이 돌아다니기', '끌어다 놓은 친구'); await p.locator('.palRest').click(); await p.waitForTimeout(300); await body.click(); await say.waitFor(); assert.equal(await p.locator('.palRest').textContent(), '아래에서 쉬기'); await p.locator('.palRest').click();
+    await body.click(); await say.waitFor(); if (!await p.locator('.palRest').isVisible()) { await body.click(); await body.click(); } assert.equal(await p.locator('.palRest').textContent(), '같이 돌아다니기', '끌어다 놓은 친구'); await p.locator('.palRest').click(); await p.locator('.palTalk').waitFor({ state: 'hidden' }); await body.click(); await say.waitFor(); assert.equal(await p.locator('.palRest').textContent(), '아래에서 쉬기'); await p.locator('.palRest').click();
     assert.equal(await p.evaluate(() => Limo51.resting() && Pal51.resting), true); await ready(); await p.locator('#limoBall.rest').waitFor({ timeout: 6000 }); assert.equal(await p.evaluate(() => { const l = Pal51.layer.getBoundingClientRect(), m = document.querySelector('.palMe').getBoundingClientRect(); return Pal51.resting && m.bottom > l.bottom; }), true);
     const foot = () => p.evaluate(() => { const r = document.getElementById('limoBall').getBoundingClientRect(), m = document.getElementById('menu'), top = m.parentNode === document.body && m.getClientRects().length ? m.getBoundingClientRect().top : innerHeight; return [r.bottom <= top + 0.5 && r.top > innerHeight / 2, r.width, r.height, Limo51.films().some((f) => f.left < r.right && f.right > r.left && f.top < r.bottom && f.bottom > r.top)]; });
     assert.deepEqual(await foot(), [true, 56, 44, false]);

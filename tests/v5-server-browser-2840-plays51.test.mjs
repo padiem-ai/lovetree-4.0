@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { startV5Server, SITE, REQUIRE, page, device, auditHitOwners } from './helpers/v5-server-2840.mjs';
 import { skip, launchBrowser } from './helpers/v5-server-2840-browser.mjs';
+import { settleRects } from './helpers/v5-steady-2840.mjs';
 
 const opts = { skip: REQUIRE ? false : skip, timeout: 150000 };
 const start = async (t) => { const server = await startV5Server({ root: SITE }), browser = await launchBrowser(); t.after(async () => { await browser.close(); await server.close(); }); return { server, browser }; };
@@ -139,7 +140,8 @@ test('#3213 끝 화면: 놀이의 끝 그림과 바탕이 이어지고, 단추�
   for (const g of Object.keys(KINDS)) {
     await finish(g);
     for (const [width, height] of [[1366, 900], [768, 1024], [390, 844]]) {
-      await p.setViewportSize({ width, height }); await p.waitForTimeout(150);
+      await p.setViewportSize({ width, height });
+      await settleRects(p, ['#treePage', '#seeStage', '#treeShape', '#seeTree', '#packEnd', '#treeTop', '#treeAgain', '#treeMake', '#treeSend', '#treePlant'], { label: g + ' ' + width + ' 끝 화면 자리' });
       assert.deepEqual(await look(), { shape: 'play', kind: KINDS[g], ended: true, art: true, sky: true, gone: [], acts: ['다시 하기', width > 760 ? '내가 직접 만들어 보기' : '직접 만들기', '공유', '내 공간에 심기'], loud: ['treeMake'], rows: true, under: true, wide: 0, bad: false }, g + ' ' + width);
       assert.deepEqual((await p.evaluate(auditHitOwners, { within: '#treeTop' })).small, [], g + ' 누름 칸 ' + width);
     }
