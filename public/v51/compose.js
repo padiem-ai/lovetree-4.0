@@ -175,6 +175,7 @@ const Composer=(()=>{
  // [담기] 를 누르는 그때마다 저장된다. tree 를 주면 그 트리에, 주지 않으면 내 트리(들어오지 않았으면 초안)에 남는다.
  // one 을 주면 순간 하나만 담아 one(순간) 으로 돌려주고 닫는다(놀이).
  function open({url='',tree=null,fresh=false,one=null}={}){
+   import('/v51/channel.js').then(m=>m.composer(()=>{if(on)shut()}));
    if(on&&give&&url&&!tree&&!one){$('address').value=url;load();wrongLink();return}      // 놀이에 넣을 순간을 받는 창이 떠 있으면 그 창이 받는다
    const home=Reach.mark(()=>document.querySelector('#menu [data-do=add]'));      // #3063 묶음 3: 닫으면 돌아갈 자리
    visit++;pressing=false;holdDetail(false);

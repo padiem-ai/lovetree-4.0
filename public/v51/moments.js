@@ -9,7 +9,10 @@ const Moments=(()=>{
  let all=[],list=[],follows=[],drawn=0,turn=0,loaded=0,owner='',lastRandom='',rev=0,failed=false;
  const failState=()=>{const none=$('mmNone');if(!none)return;none.style.cssText='display:flex;flex-direction:column;align-items:center;gap:12px;padding:36px 0';none.hidden=false;none.replaceChildren(el('span','',T('listLoadFailed')),button('line small',T('loadFailedRetry'),()=>Moments.draw(true)))};
  const PAGE=24,keyOf=x=>x.t.key+' '+x.m.momentKey;
- let sort='hot',words='',matches=Topic.query(''),scope='all',land='',lent=null,span='all',ranks=new Map(),extra=[],bare=false,noRanks=false,ui=null,step=0,tops=0;
+ let sort='hot',words='',matches=Topic.query(''),scope='all',land='',lent=null,span='all',ranks=new Map(),extra=[],bare=false,noRanks=false,ui=null,step=0,tops=0,channelOn=0,wantChannel=0;
+ const ch=()=>import('/v51/channel.js');
+ function leaveChannel(){if(!channelOn&&!wantChannel)return;channelOn=wantChannel=0;const b=$('mmChannel');if(b)b.setAttribute('aria-pressed','false');ch().then(m=>m.show(false))}
+ function setChannel(on){channelOn=wantChannel=on?1:0;const b=$('mmChannel');if(b)b.setAttribute('aria-pressed',String(!!on));if(!on)return ch().then(m=>m.show(false));grid.replaceChildren();const n=$('mmNone');if(n){n.hidden=true;n.textContent=''}ch().then(m=>{m.show(true);if(b)m.watch(b)})}
  async function load(){
    await Safe.ready();rev=Safe.rev;
    const got=Store.nick?await account.browse():{trees:[],follows:[]};
@@ -31,18 +34,20 @@ const Moments=(()=>{
    const input=el('input');input.type='search';input.id='mmFind';Topic.field(form,input);
    input.autocomplete='off';input.spellcheck=false;input.value=words;form.append(input);
    form.onsubmit=e=>{e.preventDefault();input.blur()};
-   input.oninput=e=>{if(e.isComposing)return;const value=input.value.trim();if(words===value)return;words=value;matches=Topic.query(words);page.scrollTop=0;pour()};
+   input.oninput=e=>{if(e.isComposing)return;const value=input.value.trim();if(words===value)return;words=value;matches=Topic.query(words);leaveChannel();page.scrollTop=0;pour()};
    input.oncompositionend=()=>input.oninput({});
-   const who=Sift.drop(Sift.say('siftWhoMm','moments'),[['all',Sift.say('siftAll','all')],['follow',T('loveesIFollow'),Sift.say('siftFollowMm')],['liked',Sift.say('siftLiked','heart2'),Sift.say('siftLikedMm')]],()=>scope,k=>{scope=k;pour()});who.id='mmWho';
+   const who=Sift.drop(Sift.say('siftWhoMm','moments'),[['all',Sift.say('siftAll','all')],['follow',T('loveesIFollow'),Sift.say('siftFollowMm')],['liked',Sift.say('siftLiked','heart2'),Sift.say('siftLikedMm')]],()=>scope,k=>{scope=k;leaveChannel();pour()});who.id='mmWho';
    const where=Sift.lands(()=>land,k=>{land=k;turnTo()});where.id='mmLand';
    const when=Sift.drop(Sift.say('siftSpan','rankMore'),Sift.spans(),()=>span,k=>{span=k;turnTo()});when.id='mmSpan';
    const random=button('barAction randomReel',T('randomReel'),()=>watch(),Sift.say('sayMmRandom','randomReel'));
    random.id='mmRandom';
-   ui=Sift.bar({sorts:[['hot',Sift.say('sortRank','sortHot')],['new',T('sortNew')],['again',T('sortAgain')]],now:()=>sort,set:k=>{sort=k;turnTo()},id:'mmSort',form,go:random,drops:[who,where,when]});ui.when=when;
-   bar.className='mmBar';bar.replaceChildren(ui.node);paint()
+   ui=Sift.bar({sorts:[['hot',Sift.say('sortRank','sortHot')],['new',T('sortNew')],['again',T('sortAgain')]],now:()=>sort,set:k=>{sort=k;leaveChannel();turnTo()},id:'mmSort',form,go:random,drops:[who,where,when]});ui.when=when;
+   const mine=button('mmChannel',T('ch_chip'),()=>setChannel(!channelOn));mine.id='mmChannel';mine.setAttribute('aria-pressed',String(!!channelOn));
+   bar.className='mmBar';bar.replaceChildren(ui.node,mine);if(Store.nick)ch().then(m=>m.watch(mine));paint()
  }
  // 순서나 나라가 바뀌면 거기에 맞는 자료를 더 묻는다. 못 읽으면 보이던 카드를 두고 다시 시도를 보인다.
  async function turnTo(){
+   leaveChannel();
    const own=++step,mark=turn;paint();
    try{await need();if(own!==step||mark!==turn||page.hidden)return;failed=false;pour()}catch{if(own!==step||mark!==turn||page.hidden)return;failed=true;failState()}
  }
@@ -110,6 +115,7 @@ const Moments=(()=>{
    drawn=grid.children.length;if(!list.length){pour();return}paint();more()
  }
  function pour(){
+   if(channelOn){grid.replaceChildren();const box=$('mmNone');if(box){box.hidden=true;box.textContent=''}return}
    bare=false;list=ordered(pool().filter(fits));
    if(words&&sort==='hot')list.sort((a,b)=>Number(matches(b.t.name,b.t.subject))-Number(matches(a.t.name,a.t.subject)));
    tops=0;if(sort==='hot'&&!words&&scope==='all'&&ranks.has(span)){      // 순위를 못 읽었으면 카드만 두고 1 · 2 · 3 을 붙이지 않는다
@@ -137,8 +143,9 @@ const Moments=(()=>{
        if(mark!==turn||page.hidden)return;
        failed=true;build();failState();return
      }
-     if(mark!==turn||page.hidden)return;build();pour()
+     if(mark!==turn||page.hidden)return;build();pour();if(wantChannel)setChannel(true)
    },
-   drop(){++turn;Sift.close()},get list(){return list}
+   pick(name){if(name==='channel'){wantChannel=true;channelOn=true;if(ui)setChannel(true)}},
+   drop(){++turn;globalThis.Channel51?.stop();Sift.close()},get list(){return list}
  }
 })();
