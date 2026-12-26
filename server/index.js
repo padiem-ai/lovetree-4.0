@@ -524,7 +524,7 @@ const channelHandler = createChannelHandler({
 });
 const myNewsHandler = createMyNewsHandler({
  authenticate: guardedAuthenticate,
- service: createMyNewsService({communityRepo, workspaceRepo:openRepo, productId: LOVETREE_PRODUCT_ID, shareRepo, handleRepo, channelDigest: (q) => channelService.digest(q)}),
+ service: createMyNewsService({communityRepo, workspaceRepo:openRepo, productId: LOVETREE_PRODUCT_ID, shareRepo, handleRepo}),
  productId: LOVETREE_PRODUCT_ID,
  fallback: createMomentCommunityHandler({
   authenticate: guardedAuthenticate,

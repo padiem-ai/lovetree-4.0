@@ -89,7 +89,7 @@
 | `lovetree_channels` | 채널 번호, 공개 이름, 마지막으로 읽은 때, 상태, 실패 수 | 따라가는 유튜브 채널. 여러 회원이 따라가도 한 줄 | 없음 | 따라가는 회원이 없으면 삭제 |
 | `lovetree_channel_follows` | 채널 번호, 따라간 때, 마지막으로 본 때 | 내가 따라가는 채널 | 계정 번호 | 삭제 |
 | `lovetree_channel_videos` | 영상 번호, 제목, 올린 때, 처음 본 때, 마지막으로 본 때, 세로인지, 볼 수 없게 됐는지 | 채널의 공개 영상. 채널마다 300편까지. 파일을 받아 두지 않음 | 없음 | 채널 줄과 함께 삭제 |
-| `lovetree_channel_alerts` | 알림을 켰는지, 마지막 알림 때 | 새 영상을 하루에 한 번 모아서 알릴지 | 계정 번호 | 삭제 |
+| `lovetree_channel_alerts` | 알림을 켰는지, 마지막 알림 때 | 표는 남아 있다. 하루 알림은 보내지 않는다 | 계정 번호 | 삭제 |
 
 ### 2.3 공유와 공개
 | 표 | 담는 것 | 왜 | 회원 칸 | 탈퇴 때 |
@@ -225,11 +225,11 @@
 | 이름 | 뜻 |
 | --- | --- |
 | `lt72.theme`, `lt72.lang`, `lt41.lang`, `lt72.ver`, `lt72.look`, `lt72.cleanLooks` | 밝기, 언어, 고른 판, 화면 모양 |
-| `lt72.auto`, `lt72.shuffle`, `lt72.strip`, `lt72.treeView`, `lt72.treesLook`, `lt72.flow`, `lt72.mapMove`, `lt72.lpLight`, `lt72.plotSort`, `lt72.spaceSort`, `lt72.storyCover`, `lt72.storyPace`, `lt.wallSet` | 보기와 재생 설정 |
+| `lt72.auto`, `lt72.shuffle`, `lt72.strip`, `lt72.treeView`, `lt72.treesLook`, `lt72.flow`, `lt72.mapMove`, `lt72.lpLight`, `lt72.plotSort`, `lt72.spaceSort`, `lt72.storyCover`, `lt72.storyPace`, `lt72.reelMemo`, `lt72.memoLast`, `lt.wallSet` | 보기와 재생 설정 |
 | `lt72.newOpen`, `lt72.news`, `lt72.newsOff` | 새 트리 공개 기본값, 소식 설정 |
 | `lt72.fx`, `lt72.vol`, `lt72.volWas`, `lt72.cheerFx` | 소리 설정. 축하 화면의 소리는 처음 꺼져 있고, 켜면 이 브라우저만 기억합니다. 전체 소리와는 따로입니다 |
 | `lt72.askSide`, `lt72.limoSpot`, `lt72.limoOut`, `lt72.limoRest`, `lt72.pal2.…`, `lt72.brandPin`, `lt72.brandLast`, `lt72.brandBag` | 도우미 창과 친구 캐릭터의 자리와 설정 |
-| `lt72.how.…`, `lt72.tip.…`, `lt72.walk.…`, `lt72.brandHintSeen`, `lt.wallTold` | 안내를 이미 보았다는 표시 |
+| `lt72.how.…`, `lt72.tip.…`, `lt72.walk.…`, `lt72.brandHintSeen`, `lt72.rlHint`, `lt.wallTold` | 안내를 이미 보았다는 표시 |
 | `lt5.preview.settings`, `lt5.sample.db`, `lt5.sample.session` | 서버 없이 도는 미리 보기 층의 값(7절) |
 
 ### 4.3 탭을 닫으면 사라지는 값 (sessionStorage)
@@ -245,6 +245,7 @@
 | `lt51.mine` | 내 메뉴에서 열어 둔 자리 |
 | `lt51.playlistPending` | 로그인 전에 붙여 둔 재생목록 주소 |
 | `lt51.safePending` | 로그인 전에 누른 신고(종류 · 대상 번호 · 쓰던 글). 로그인 뒤 그 창을 다시 엶 |
+| `lt51.reelText` | 순간 화면에서 쓰다 만 속마음과 댓글(순간마다). 저장되면 삭제하고, 로그아웃하면 따로 치워 두며 다른 회원이 오면 삭제 |
 | 댓글 요청 열쇠 | 같은 댓글을 두 번 보내지 않으려는 한 번용 값 |
 
 ### 4.4 그 밖

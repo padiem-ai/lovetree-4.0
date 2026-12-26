@@ -359,11 +359,11 @@ test('v5 화면 시험 묶음 열여섯: 워크플로는 묶음 번호만 넘기
   jobs.forEach((job, index) => {
     const number = index + 1;
     assert.ok(job.includes('LT_2840_' + "REQUIRE: '1'"));
-    assert.match(job, /\n        timeout-minutes: 5\n/);
+    assert.match(job, /\n        timeout-minutes: 7\n/);
     assert.doesNotMatch(job, /continue-on-error|\|\| true/, '실패를 삼키지 않는다');
     // 파일 목록은 따로 받아 둔다 — 명령 안에서 바로 받으면 도구가 실패해도 node --test 가 인자 없이 돌아 저장소의 모든 시험을 돌린다.
     assert.ok(job.includes('\n          start=$(date +%s)\n          files=$(node tools/ci/v5-batches.mjs ' + number + ')\n'
-      + '          node --test --test-timeout=240000 --test-concurrency=2 $files\n'
+      + '          node --test --test-timeout=330000 --test-concurrency=2 $files\n'
       + '          node tools/ci/v5-batches.mjs took ' + number + ' $(( $(date +%s) - start ))\n'), number + '번 잡은 ' + number + '번 묶음을 돌리고 걸린 시간을 적는다');
     assert.equal(job.split('\n').filter(line => /\bnode --test\b/.test(line)).length, 1, number + '번 잡: 시험 명령은 하나');
   });

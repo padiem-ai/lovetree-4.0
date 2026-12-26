@@ -18,7 +18,6 @@ const News=(()=>{
    take:n=>T('newsTake',{who:n.who,x:n.title}),
    more:n=>T('newsMore',{who:n.who,x:n.title}),
    follow:n=>T('newsFollow',{who:n.who}),
-   channel:n=>T('ch_news',{n:n.many||1}),
    reply:n=>T('newsReply',{who:n.who}),
    dare:n=>n.who?T('newsDare',{who:n.who,x:n.title}):T('newsDareFriend',{x:n.title})
  };
@@ -131,7 +130,7 @@ const News=(()=>{
        b.append(t);
        return b
      }
-     const b=LT.button('news'+(fresh(n)?' new':''),'',()=>{hide();read(n.ids);if(n.kind==='channel'){LT.go('/moments');import('/v51/channel.js').then(()=>Moments.pick('channel'));return}if(n.kind==='follow'){LT.lovee(n.who);return}const opt={};if(n.momentKey)opt.at=n.momentKey;if((n.kind==='comment'||n.kind==='reply')&&n.commentId)opt.comment=n.commentId;LT.go('/tree?t='+n.treeKey,opt);if(n.momentKey)TreePage.twinkle()});
+     const b=LT.button('news'+(fresh(n)?' new':''),'',()=>{hide();read(n.ids);if(n.kind==='follow'){LT.lovee(n.who);return}const opt={};if(n.momentKey)opt.at=n.momentKey;if((n.kind==='comment'||n.kind==='reply')&&n.commentId)opt.comment=n.commentId;LT.go('/tree?t='+n.treeKey,opt);if(n.momentKey)TreePage.twinkle()});
      const t=LT.el('span');t.append(LT.el('b','',what[n.kind](n)),LT.el('small','',LT.ago(n.at)));
      const img=n.kind==='follow'?Lovee.avatar(n.who):n.video?LT.pic(LT.el('img'),{id:n.video}):Object.assign(LT.el('img','face'),{src:LT.lemon(n.characterId)});img.alt='';b.append(img,t);return b
    });

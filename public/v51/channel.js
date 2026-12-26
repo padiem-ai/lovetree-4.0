@@ -1,4 +1,5 @@
 // #3213 내 채널. 순간을 열 때 이 파일을 받는다. 첫 화면 목록에는 넣지 않는다.
+import { CHANNEL_PACE } from './channel-pace.js';
 const PAGE = 24;
 const empty = () => ({ chans: [], videos: [], alert: false, fresh: 0, added: '' });
 const { el, button } = LT;
@@ -8,12 +9,18 @@ let cards = new Map(), gen = 0, railSeq = 0, old = null, api = null, guard = 0;
 const known = new Map(), titles = new Map();
 const shown = () => !!box && !box.hidden;
 const page = () => document.getElementById('moments');
-const css = () => {
-  if (document.getElementById('channelCss')) return;
-  const link = document.createElement('link');
-  link.id = 'channelCss'; link.rel = 'stylesheet'; link.href = '/v51/channel.css';
-  document.head.append(link);
-};
+const css = () => new Promise((ok) => {
+  const had = document.getElementById('channelCss');
+  if (had?.sheet) { ok(); return; }
+  const link = had || document.createElement('link');
+  if (!had) {
+    link.id = 'channelCss'; link.rel = 'stylesheet'; link.href = '/v51/channel.css';
+    document.head.append(link);
+  }
+  if (link.sheet) { ok(); return; }
+  link.addEventListener('load', () => ok(), { once: true });
+  link.addEventListener('error', () => ok(), { once: true });
+});
 const dot = () => { if (chipB) chipB.classList.toggle('fvDot', !!(data?.fresh) && !shown()); };
 const why = (e) => {
   const s = String(e?.status || e?.message || '');
@@ -27,18 +34,25 @@ let askN = 0;
 async function ask(body = {}) {
   const mine = ++askN;
   const d = await account.channels(body);
-  if (mine !== askN) return data || d;
+  if (mine !== askN) return null;
   data = d; owner = Store.nick || ''; asked = Date.now(); dot();
-  if (d.reading && !body.again) {
-    const top = d.videos[0]?.id;
-    for (const wait of [5000, 15000]) setTimeout(async () => {
-      try {
-        const next = await ask({ again: 1 });
-        if (next.videos[0]?.id !== top && !now && !adding && box?.isConnected) draw();
-      } catch { /* 다음 열기 */ }
-    }, wait);
-  }
+  if (d.reading && !body.again) watchRead(sign(d), 0);
   return d;
+}
+const sign = (d) => (d?.videos?.[0]?.id || '') + '/' + (d?.videos?.length || 0);
+function watchRead(prev, step) {
+  if (step >= CHANNEL_PACE.length) return;
+  const mark = askN;
+  setTimeout(async () => {
+    if (mark !== askN || !box?.isConnected || box.hidden) return;
+    try {
+      const next = await ask({ again: 1 });
+      if (!next || !box?.isConnected || box.hidden || now || adding) return;
+      const sig = sign(next);
+      if (sig !== prev) draw();
+      if (next.reading) watchRead(sig, step + 1);
+    } catch { /* 다음 열기 */ }
+  }, CHANNEL_PACE[step]);
 }
 const chanOf = (v) => data?.chans.find((c) => c.id === v.chan);
 const kept = (v) => Store.trees.some((t) => t.moments.some((m) => m.id === v.id && !m.out));
@@ -250,16 +264,13 @@ async function unfollow(c) {
   } catch { LT.toast(T('pleaseTryAgain')); }
   finally { busy = false; }
 }
-async function alertTo(on) {
-  try { await ask({ alert: on }); draw(); } catch { LT.toast(T('pleaseTryAgain')); }
-}
 function make() {
   css();
   box = el('section', ''); box.id = 'fvBox'; box.hidden = true;
   P = {
     add: el('form', 'fvAdd'), tip: el('p', 'fvTip'), rail: el('nav', 'fvRail'), picked: el('div', 'fvPicked'),
     stage: el('div', 'fvStageHost'), top: el('div', 'fvHead'), news: el('div', 'fvGrid'), again: el('div', 'fvHead'),
-    grid: el('div', 'fvGrid'), note: el('p', 'fvNote'), more: el('div', 'fvMore'), old: el('div', 'fvOld'), foot: el('footer', 'fvFoot')
+    grid: el('div', 'fvGrid'), note: el('p', 'fvNote'), more: el('div', 'fvMore'), old: el('div', 'fvOld')
   };
   input = el('input'); input.type = 'text'; input.inputMode = 'url'; input.autocomplete = 'off'; input.spellcheck = false; input.maxLength = 300;
   input.placeholder = input.ariaLabel = T('ch_ph');
@@ -328,10 +339,6 @@ function draw() {
   if (!only) more(rest);
   P.note.hidden = none || !!list.length;
   P.note.textContent = c && !c.ok ? T('ch_unreadable') : T('ch_empty');
-  P.foot.hidden = none;
-  const bell = button('fvBell', d.alert ? T('ch_alertStop') : T('ch_alertStart'), () => alertTo(!d.alert));
-  bell.setAttribute('aria-pressed', String(!!d.alert));
-  P.foot.replaceChildren(el('span', '', d.alert ? T('ch_alertOn') : T('ch_alertOff')), bell);
 }
 function nudge(button) {
   document.querySelector('#moments .chNudge')?.remove();
@@ -361,8 +368,8 @@ export function watch(button) {
   if (Store.nick && Date.now() - asked > 60000) { asked = Date.now(); ask().then(() => nudge(button)).catch(() => {}); }
   else nudge(button);
 }
-export function composer(shut) {
-  css();
+export async function composer(shut) {
+  await css();
   if (document.getElementById('chanGo')) return;
   const row = document.getElementById('findRow'); if (!row) return;
   const b = button('', ''); b.type = 'button'; b.id = 'chanGo';

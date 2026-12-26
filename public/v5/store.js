@@ -21,15 +21,153 @@ const Store=(()=>{
  const own=(all=false)=>mark?held().filter(x=>x.owner===mark&&(all||!x.wait)):[];
  const kit={load:()=>load(),trees:()=>trees,mark:()=>mark,held,setHeld,own,goodDraft,basic:n=>basic(n),replant:()=>replant(),retry:()=>pendingPlay()&&retryPlay()};
 
+ // 다중 탭: 다른 탭에서 나갔거나 회원이 바뀌면 이 탭은 앞 회원의 것을 더 보여 주지도, 저장하지도 않는다.
+ // 쓰던 글은 keep.js 의 주인 표시(away)로 이 회원 몫에 치워 두었다가 같은 회원이 돌아오면 되돌린다.
+ const LEFT='lt51.left';
+ let detached=null,sessionJob=null;
+ function captureWriting(){
+   try{
+     const fields={};
+     for(const el of document.querySelectorAll('input[id],textarea[id]')){
+       if(!el.getClientRects().length)continue;
+       const type=String(el.type||'').toLowerCase();
+       if(['password','hidden','checkbox','radio','file','submit','button','range','color','date'].includes(type))continue;
+       if(el.readOnly||el.disabled||!el.value)continue;
+       fields[el.id]=el.value;
+     }
+     const ask=typeof Ask51!=='undefined'&&Ask51.on?{size:Ask51.size||'big'}:null,composer=typeof Composer!=='undefined'&&!!Composer.on;
+     if(!Object.keys(fields).length&&!ask&&!composer)return null;
+     const rel=location.pathname.replace(/^\/v51?(?=\/|$)/,'')+location.search;
+     const snap={path:rel,fields,ask,composer};
+     sessionStorage.setItem('lt72.host.wrote',JSON.stringify(snap));
+     return snap;
+   }catch{return null}
+ }
+ function applyWriting(snap,{navigate=false}={}){
+   if(!snap)return;
+   try{
+     const rel=location.pathname.replace(/^\/v51?(?=\/|$)/,'')+location.search;
+     const fill=()=>{for(const [id,v] of Object.entries(snap.fields||{})){const el=document.getElementById(id);if(!el||el.value===v)continue;if(el.closest('#composer')&&(typeof Composer==='undefined'||!Composer.on))continue;el.value=v;try{el.dispatchEvent(new Event('input',{bubbles:true}))}catch{}}};
+     const finish=()=>{fill();setTimeout(fill,0);if(snap.fields?.askInput){let n=0;const retry=()=>{const el=document.getElementById('askInput');if(!el){if(n++<20)setTimeout(retry,25);return}if(el.value!==snap.fields.askInput){el.value=snap.fields.askInput;try{el.dispatchEvent(new Event('input',{bubbles:true}))}catch{}}};retry()}};
+     if(snap.ask?.size&&typeof Ask51!=='undefined'&&Ask51.open&&navigate){if(Ask51.rearm)Ask51.rearm();Ask51.open(snap.ask.size)}
+     if(snap.composer&&typeof Composer!=='undefined'&&!Composer.on)Composer.open({});
+     if(navigate&&snap.path&&snap.path!==rel&&typeof LT!=='undefined'&&LT.swap){
+       LT.swap(snap.path);
+       if(/^\/tree(?:\?|$)/.test(snap.path)&&typeof TreePage!=='undefined'){
+         const t0=Date.now();
+         const wait=()=>{if(Date.now()-t0>5000)return finish();if(TreePage.tree)return finish();setTimeout(wait,30)};
+         wait();return;
+       }
+     }
+     finish();
+   }catch{}
+ }
+ function restoreWriting({navigate=false}={}){
+   let snap=null;
+   try{const raw=sessionStorage.getItem('lt72.host.wrote');if(raw){sessionStorage.removeItem('lt72.host.wrote');snap=JSON.parse(raw)}}catch{}
+   applyWriting(snap,{navigate});
+   try{
+     const said=sessionStorage.getItem('lt5.askSaid');
+     if(said&&me&&typeof Ask51!=='undefined'&&Ask51.open){sessionStorage.removeItem('lt5.askSaid');Ask51.open('big');const inp=document.getElementById('askInput');if(inp){inp.value=said;inp.dispatchEvent(new Event('input',{bubbles:true}))}}
+   }catch{}
+ }
+ function clearWriting(){
+   try{for(const el of document.querySelectorAll('input[id],textarea[id]')){const type=String(el.type||'').toLowerCase();if(['password','hidden','checkbox','radio','file','submit','button','range','color','date'].includes(type))continue;if(el.value)el.value=''}}catch{}
+ }
+ function cleanupScreens(closeDialogs=true){
+   clearWriting();
+   try{if(typeof Find!=='undefined')Find.wipe()}catch{}
+   try{if(typeof Ask51!=='undefined'&&Ask51.away)Ask51.away()}catch{}
+   try{if(typeof Composer!=='undefined')Composer.shut()}catch{}
+   try{if(typeof Planting!=='undefined')Planting.shut()}catch{}
+   try{if(typeof Arcade!=='undefined'&&Arcade.shut)Arcade.shut()}catch{}
+   try{if(typeof TreePage!=='undefined')TreePage.drop()}catch{}
+   if(closeDialogs)try{document.querySelectorAll('dialog[open]').forEach(d=>d.close())}catch{}
+ }
+ // 회원 번호를 읽는다: 글자 = 그 회원, '' = 로그인이 풀림(401), null = 지금은 알 수 없음(서버 오류·연결 실패). ask.js 와 같은 함수를 쓴다.
+ async function readWho(){
+   const ask=()=>fetch('/api/subject',{credentials:'same-origin',cache:'no-store',headers:{accept:'application/json'}});
+   try{
+     let r=await ask();
+     // 접속 열쇠가 끝난 것뿐이면 공용 길이 한 번 새로 받는다. 그래도 401 이면 로그인이 풀린 것이다.
+     if(r.status===401){try{await (typeof account==='object'&&account.handleInfo?account.handleInfo():ServerApi.handleInfo?.())}catch{} r=await ask()}
+     if(r.status===401)return '';
+     if(!r.ok)return null;
+     const id=(await r.json().catch(()=>null))?.subject;
+     return typeof id==='string'&&id?id:null
+   }catch{return null}
+ }
+ // 답을 알 수 없을 때만 잠깐 뒤에 다시 묻는다(연결이 돌아오면 저절로 되돌아오게).
+ let unknownRetry=0;
+ const armUnknown=()=>{if(!unknownRetry)unknownRetry=setTimeout(()=>{unknownRetry=0;void subjectRecheck(true)},1200)};
+ const clearUnknown=()=>{clearTimeout(unknownRetry);unknownRetry=0};
+ async function sessionChanged(known){
+   if(!loadedOnce)return;
+   if(sessionJob)return sessionJob;
+   sessionJob=(async()=>{
+     if(me||mark){
+       const oldMark=mark,oldSubject=ServerApi.subject?.()||'';
+       captureWriting();
+       ServerApi.setBlocked?.(true);
+       cleanupScreens();
+       const k=keep();
+       me=null;trees=[];serverPlays=[];mark='';
+       try{if(typeof LT!=='undefined'&&LT.swap)LT.swap('/')}catch{}
+       detached={mark:oldMark,subject:oldSubject};
+       const rules=await k.catch(()=>null);
+       if(rules)rules.settle(kit,true);
+     }
+     ServerApi.resetSession?.();
+     const subject=known===undefined?await readWho():known;
+     if(subject===null){armUnknown();return}      // 알 수 없음: 앞 회원의 것은 이미 가렸고, 돌아오면 다시 묻는다
+     clearUnknown();
+     if(subject){
+       await load();
+       if(mark)ServerApi.setBlocked?.(false);
+       const same=!!detached&&!!mark&&mark===detached.mark;
+       if(same)restoreWriting({navigate:true});
+       else{try{if(typeof LT!=='undefined'&&LT.swap)LT.swap('/');if(typeof LT!=='undefined'&&LT.show)LT.show()}catch{}}
+       detached=null;
+     }else{
+       try{if(typeof LT!=='undefined'&&LT.show)LT.show()}catch{}
+     }
+   })().catch(()=>{}).finally(()=>{sessionJob=null});
+   return sessionJob;
+ }
+ async function subjectRecheck(){
+   if(!loadedOnce||sessionJob||document.visibilityState==='hidden')return;
+   const old=ServerApi.subject?.()||'';
+   const now=await readWho();
+   if(now===null){if(detached)armUnknown();return}      // 알 수 없음이면 아무것도 바꾸지 않는다
+   clearUnknown();
+   if(now!==old)void sessionChanged(now);
+   try{if(typeof Ask51!=='undefined'&&Ask51.on)void Ask51.confirm?.()}catch{}
+ }
+ window.addEventListener('storage',e=>{
+   if(!e||(e.storageArea&&e.storageArea!==localStorage))return;
+   const k=e.key||'';
+   if(e.key===null||k===LEFT)return void sessionChanged();
+   if(k==='lovetree.v41.login-subject'&&e.oldValue!==e.newValue){
+     if(e.newValue&&me&&ServerApi.subject?.()===e.newValue)return;
+     return void sessionChanged();
+   }
+   if(k.startsWith('lt5.extra.')&&e.oldValue&&!e.newValue)return void sessionChanged();
+ });
+ document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')subjectRecheck()});
+ window.addEventListener('focus',subjectRecheck);
+ window.addEventListener('pageshow',e=>{if(e.persisted)subjectRecheck()});
+ window.addEventListener('online',()=>void subjectRecheck());
+
  async function load(){
    try{
      // #2995: 늦게 끝난 옛 불러오기가 새 목록을 빈 목록으로 덮어쓰지 않는다.
-     const seq=++loadSeq,rules=OWNED?keep().catch(()=>null):null;
+     const seq=++loadSeq,rules=keep().catch(()=>null);
      const who=await account.current();
      const list=who?await account.list():[],k=await rules,sign=k?await k.markOf(who):'';
      if(seq!==loadSeq)return trees;
      me=who;trees=list;mark=sign;
      k?.settle(kit,!who&&!ServerApi.trouble?.());
+     if(sign){ServerApi.setBlocked?.(false);if(!detached)restoreWriting({navigate:false})}
      await refreshPlays();
      if(me&&pendingPlay())void retryPlay()
    }finally{loadedOnce=true;loadWaiters.splice(0).forEach(r=>r())}
@@ -42,7 +180,11 @@ const Store=(()=>{
    if(Array.isArray(loose)&&loose.length){setGot(list=>[...loose,...list.filter(h=>!loose.includes(h))]);setGot(()=>[],'')}
    await load()
  }
- async function leave(){await account.leave();if(mark)(await keep()).forget(kit);me=null;mark='';trees=[];serverPlays=[]}
+ async function leave(){
+   cleanupScreens(false);ServerApi.setBlocked?.(true);
+   await account.leave();if(mark)(await keep()).forget(kit);me=null;mark='';trees=[];serverPlays=[];detached=null;
+   try{localStorage.setItem(LEFT,String(Date.now()))}catch{}
+ }
  // [나가기]. 머무르면 false
  let going=null;
  const out=()=>going??=(async()=>{if(mark&&!await(await keep()).out(kit))return false;await Store.leave();return true})().finally(()=>{going=null});
@@ -203,6 +345,6 @@ const Store=(()=>{
    return all.length?{kind:'mix',mix:true,mine:true,key:'',name:T('shuffleAll'),who:'',skin:'mind',characterId:me.characterId,moments:all,loose:[]}:null
  }
  const total=t=>t.moments.reduce((n,m)=>n+(m.comments||0),0);
- return {load,ready,enter,leave,lemon,draft,setDraft,result,setResult,edit,freeName,put,plantDraft,replant,out,plantResult,take,got,give,given,mix,total,saveResult,retryPlay,refreshPlays,unplanted,playResult,
+ return {load,ready,enter,leave,readWho,lemon,draft,setDraft,result,setResult,edit,freeName,put,plantDraft,replant,out,plantResult,take,got,give,given,mix,total,saveResult,retryPlay,refreshPlays,unplanted,playResult,tabChanged:()=>sessionChanged(),
    get nick(){return me?.name||''},get me(){return me},get trees(){return trees}}
 })();

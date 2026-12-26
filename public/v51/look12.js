@@ -1,0 +1,121 @@
+// 속마음의 모양과 종류. 확정 디자인 11판의 look12.js 를 가져와 우리 저장에 이었다(#3213).
+//   모양 넷: stick 포스트잇 · letter 편지지 · sub 전광판 · tv 예능 자막. 전광판과 예능 자막은 영상 바로 아래에 나온다(재생기 위에는 아무것도 얹지 않는다).
+//   남는 곳: looks.mv[순간] = [모양, 종류]. 고른 적이 없는 순간은 트리의 것(memoView · paper · led9 · tv9), 그것도 없으면 짧은 글은 포스트잇, 긴 글은 편지지.
+//   새로 쓸 때의 모양은 이 기기의 memoLast 하나: 마지막에 고른 것.
+//   누구의 것인가: 내 트리(Store)에 있는 순간만 고친다. 남의 것은 주인이 고른 그대로 보이고, 글은 서버가 준 것만 있다.
+const { el, button } = LT;
+export const VIEW = ['stick', 'letter', 'sub', 'tv'], under = (v) => v === 'sub' || v === 'tv', nameOf = (v) => T(`r12_${v}`);
+const PAPERS = ['', 'pink', 'sky', 'mint', 'lilac', 'white', 'line', 'grid', 'flower', 'night'],
+  KIND = { stick: PAPERS, letter: PAPERS, sub: ['', 'ice', 'lime', 'violet', 'red', 'rain'], tv: ['', 'heart', 'news', 'retro', 'think', 'shock'] },
+  PRE = { stick: 'p', letter: 'p', sub: 'l', tv: 't' }, DEF = { stick: 'paper', letter: 'paper', sub: 'led9', tv: 'tv9' };
+const ICON = {
+  stick: '<path d="M5 4.500h14v9.500l-5.500 5.500H5Z"/><path d="M19 14h-5.500v5.500"/>', letter: '<rect x="3" y="5.500" width="18" height="13.500" rx="2"/><path d="m3.800 7 8.200 6.500L20.200 7"/>',
+  sub: '<rect x="2.500" y="6.500" width="19" height="11" rx="2.500"/><path d="M7 12h.01M10.300 12h.01M13.700 12h.01M17 12h.01"/>', tv: '<path d="M5 8.500V5h14v3.500M12 5v14M9 19h6"/>',
+  pen: '<path d="M4 20l1.200-4.300L16.600 4.300l3.100 3.100L8.300 18.800Z"/><path d="M14.500 6.400l3.100 3.100"/>', bin: '<path d="M4.500 7h15M9.500 7V4.500h5V7M6.500 7l.9 12.500h9.200L17.500 7M10.300 11v5M13.700 11v5"/>'
+};
+export const svg = (k) => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.900" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">' + ICON[k] + '</svg>';
+
+// ---------- 내 것 ----------
+// 둘러보기에 나온 내 공개 트리는 공개 번호로 온다. 내 이름의 트리이고 같은 순간이 내 기록에 있을 때만 내 것으로 본다.
+export function ownTree(x) {
+  if (!x || x.t.shelf || x.t.mix) return null;
+  const has = (t) => t.moments.some((m) => m.momentKey === x.m.momentKey);
+  if (x.t.mine) return Store.trees.find((t) => t.key === x.t.key && has(t)) || null;
+  return Store.nick && x.t.who === Store.nick ? Store.trees.find(has) || null : null;
+}
+const treeOf = (x) => ownTree(x) || x.t;
+export const momOf = (x) => treeOf(x).moments?.find((m) => m.momentKey === x.m.momentKey) || x.m;
+export const textOf = (x) => String(momOf(x).memo || '').trim();
+export const wear = (n, v, k) => { n.dataset.view = v; for (const [d, on] of [['paper', !under(v)], ['led', v === 'sub'], ['tv', v === 'tv']]) if (on && k) n.dataset[d] = k; else delete n.dataset[d]; return n; };
+const good = (a) => (Array.isArray(a) && VIEW.includes(a[0]) ? [a[0], KIND[a[0]].includes(a[1]) ? a[1] : ''] : null);
+// 새로 쓸 때의 모양
+const last = () => good((readLocal('memoLast') || '').split('|')), setLast = (v, k) => storeLocal('memoLast', v + '|' + (k || ''));
+export function lookOf(x, t = textOf(x), fresh = false) {
+  const L = treeOf(x).looks || {}, a = good(L.mv?.[x.m.momentKey]) || (fresh ? last() : null); if (a) return a;
+  const v = VIEW.includes(L.memoView) ? L.memoView : t.length > 90 || t.split('\n').length > 4 ? 'letter' : 'stick'; return good([v, L[DEF[v]] || '']);
+}
+
+// ---------- 저장 ----------
+// 고른 모양은 화면에 바로 입히고, 잠깐 모았다가 한 번에 보낸다. 보내기 전에 서버의 꾸미기를 새로 읽어 그 위에 이번에 고른 칸만 얹는다:
+// 다른 기기가 고른 다른 순간의 모양을 옛 값으로 덮지 않는다. 못 읽으면 이 기기가 아는 값 위에 얹고, 못 보낸 것은 다음에 다시 보낸다(server-api.js).
+const owed = new Map();
+// mv: 순간 몇 개의 모양. all: 이 트리의 순간 모양을 통째로(모두 바꾸기와 되돌리기). 그 밖은 트리의 칸.
+function look(x, { mv = {}, all = null, ...part }) {
+  const own = ownTree(x); if (!own?.key) return;
+  const due = owed.get(own.key) || { part: {}, mv: {}, all: null };
+  if (all) { due.all = all; due.mv = {}; } Object.assign(due.part, part); Object.assign(due.mv, mv);
+  own.looks = { ...own.looks, ...part, mv: { ...(all || own.looks?.mv), ...mv } };
+  clearTimeout(due.timer); due.timer = setTimeout(() => void flush(own.key), 350); owed.set(own.key, due);
+}
+// hurry: 화면을 떠날 때. 새로 읽지 않고 바로 이 기기에 적어 두면, 못 보낸 것은 다음에 열 때 이어 보낸다.
+export async function flush(only = '', hurry = false) {
+  await Promise.all([...owed].filter(([key]) => !only || key === only).map(async ([key, due]) => {
+    owed.delete(key); clearTimeout(due.timer);
+    const now = hurry ? null : await ServerApi.extrasNow(key).catch(() => null), { dayNotes, ...rest } = now?.looks || Store.trees.find((t) => t.key === key)?.looks || {};      // 날짜 메모지는 자기 칸으로만 보낸다
+    try { await account.looks(key, { ...rest, ...due.part, mv: { ...(due.all || rest.mv), ...due.mv } }); } catch { LT.toast(T('pleaseTryAgain')); }
+  }));
+}
+addEventListener('pagehide', () => void flush('', true)); document.addEventListener('visibilitychange', () => { if (document.hidden) void flush('', true); });
+export const choose = (x, v, k = '') => { setLast(v, k); look(x, { mv: { [x.m.momentKey]: [v, k] } }); };
+function whole(x, v, k, then) {
+  const L = ownTree(x)?.looks || {}, old = { memoView: L.memoView || '', [DEF[v]]: L[DEF[v]] || '', all: { ...L.mv } };
+  look(x, { memoView: v, [DEF[v]]: k, all: {} });
+  LT.toast(T('r12_wholeDone', { x: nameOf(v) }), [T('undo'), () => { look(x, old); then(); }]);
+}
+// 처음 쓰는 순간은 고른 적이 없으면 새로 쓸 때의 모양으로
+export function first(x) { const p = last(), own = ownTree(x); if (p && own?.key && !good(own.looks?.mv?.[x.m.momentKey])) look(x, { mv: { [x.m.momentKey]: p } }); }
+export const tidy = (s) => String(s).replace(/[ \t]+$/gm, '').trim();
+// 글: 다른 화면으로 가지 않고 그 자리에서 고치고 삭제한다. 저장하지 못하면 전 글로 되돌리고 거짓을 돌려준다 — 쓴 글은 부른 쪽이 들고 있다.
+export async function put(x, text, ticks) {
+  const own = ownTree(x), o = own && momOf(x); if (!o) return false;
+  const old = { memo: textOf(x), ticks: o.ticks || [] }, next = { memo: text, ticks: ticks || NoteWide.moved(old.memo, text, old.ticks) };
+  const wearAll = (v) => { for (const m of new Set([o, x.m])) { m.memo = v.memo; m.ticks = v.ticks; } };
+  wearAll(next); try { await account.change(own.key, x.m.momentKey, next); return true; } catch { wearAll(old); return false; }
+}
+export async function erase(x, then = () => {}) {
+  if (!textOf(x)) return; const o = momOf(x), memo = textOf(x), ticks = o.ticks || [], ok = await put(x, '', []); then();
+  if (!ok) { LT.toast(T('pleaseTryAgain')); return; }
+  LT.toast(T('r12_gone'), [T('undo'), async () => { if (!await put(x, memo, ticks)) LT.toast(T('pleaseTryAgain')); then(); }]);
+}
+
+// ---------- 고르는 줄 ---------- st = {now:[모양,종류], ui:{open}, set(모양,종류), was(모양), all(모양,종류,다시)}. 지금 모양을 한 번 더 누르면 종류가 나온다
+const kept = {};
+export const picker = (x, ui, text, fresh) => ({ now: lookOf(x, text, fresh), ui, set: (v, k) => choose(x, v, k), was: (v) => kept[v] ?? treeOf(x).looks?.[DEF[v]] ?? '', all: (v, k, go) => whole(x, v, k, go) });
+export function shapes(st, go) {
+  const [v0, k0] = st.now;
+  return VIEW.map((v) => {
+    const b = button('', '', () => { if (v === v0) st.ui.open = !st.ui.open; else { kept[v0] = k0; st.set(v, st.was(v)); } go('shape:' + v); });
+    b.innerHTML = svg(v); b.append(el('span', '', nameOf(v))); b.dataset.pick = 'shape:' + v; b.title = b.ariaLabel = v === v0 ? T('r12_kinds', { x: nameOf(v) }) : T('r12_to', { x: nameOf(v) }); b.setAttribute('aria-pressed', v === v0); return b;
+  });
+}
+export function kinds(st, go) {
+  const [v, k0] = st.now, box = el('div', 'rmKinds');
+  box.append(...KIND[v].map((k) => { const b = button('rmSw', '', () => { st.set(v, k); go('kind:' + k); }); wear(b, v, k); if (under(v)) b.append(el('b', '', T('r12_sample'))); b.dataset.pick = 'kind:' + k; b.title = b.ariaLabel = T(`r12_${PRE[v]}_${k}`); b.setAttribute('aria-pressed', k === k0); return b; }));
+  const all = button('rmAll', T('r12_whole'), () => { st.all(v, k0, go); go('all'); }); all.dataset.pick = 'all'; box.append(all); return box;
+}
+
+// ---------- 영상 바로 아래의 글씨 ---------- 초가 적힌 줄은 그 초에, 적히지 않은 글은 줄마다 차례로
+export const rowsOf = (text, ticks) => String(text || '').split('\n').map((s, i) => ({ text: s.trim(), t: (ticks || []).find((k) => k.line === i)?.t ?? null })).filter((r) => r.text);
+export const rowAt = (r, t, start = 0) => { const timed = r.filter((a) => a.t != null), a = timed.length ? timed.filter((b) => b.t <= t + .15).at(-1) : r[Math.floor(Math.max(0, t - start) / 4) % r.length]; return a ? a.text : ''; };
+let tone = 3;
+export function say(n, text, typing = false) {
+  if (!typing) tone = (tone + 1) % 4;
+  const b = el('b', '', text), box = el('span', ''); box.append(b); n.replaceChildren(box); n.classList.toggle('dim', !text); if (!text) return;
+  if (n.dataset.view === 'tv') {
+    b.dataset.tone = tone;
+    requestAnimationFrame(() => {
+      const k = n.clientWidth / (b.offsetWidth + 16); if (k < 1) { const z = parseFloat(getComputedStyle(b).fontSize) * k; b.style.fontSize = Math.max(17, z) + 'px'; if (z < 17) b.style.whiteSpace = 'normal'; }
+      if (reduced() || typing) return; const s = n.dataset.tv;
+      if (s === 'shock') b.animate([{ transform: 'scale(1.9)', opacity: 0 }, { transform: 'scale(1)', opacity: 1, offset: .3 }, ...[5, -5, 4, -3, 2, 0].map((d) => ({ transform: 'translateX(' + d + 'px)' }))], { duration: 520 });
+      else if (s === 'news') b.animate([{ clipPath: 'inset(0 100% 0 0)' }, { clipPath: 'inset(0 0 0 0)' }], { duration: 320, easing: 'ease-out' });
+      else if (s === 'think') b.animate([{ transform: 'translateY(14px) scale(.8)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 380, easing: 'ease-out' });
+      else b.animate([{ transform: 'scale(.55) rotate(-4deg)', opacity: 0 }, { transform: 'scale(1.12) rotate(1deg)', opacity: 1, offset: .6 }, { transform: 'none' }], { duration: 340, easing: 'ease-out' });
+    });
+    return;
+  }
+  requestAnimationFrame(() => {
+    const over = b.offsetWidth - box.clientWidth; if (reduced() || typing) return;
+    b.animate([{ clipPath: 'inset(0 100% 0 0)' }, { clipPath: 'inset(0 0 0 0)' }], { duration: Math.min(900, 260 + text.length * 26), easing: 'linear' });
+    if (over > 4) b.animate([{ transform: 'none' }, { transform: 'none', offset: .18 }, { transform: 'translateX(' + -(over + 10) + 'px)', offset: .86 }, { transform: 'translateX(' + -(over + 10) + 'px)' }], { duration: Math.max(3600, over * 16 + 2200), iterations: Infinity });
+  });
+}

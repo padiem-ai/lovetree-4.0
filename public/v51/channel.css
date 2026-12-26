@@ -29,7 +29,7 @@
 .fvPlus b{color:var(--soft)}
 .fvPicked{display:flex;align-items:center;gap:14px;margin:0 0 18px}
 .fvPicked strong{flex:1;min-width:0;font-size:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.fvOff,.fvShut,.fvBell,.fvKeep,.fvOnly{flex:none;height:44px;padding:0 16px;border:1.5px solid var(--line);border-radius:13px;background:none;color:var(--ink);font:inherit;font-size:16px;font-weight:700;cursor:pointer}
+.fvOff,.fvShut,.fvKeep,.fvOnly{flex:none;height:44px;padding:0 16px;border:1.5px solid var(--line);border-radius:13px;background:none;color:var(--ink);font:inherit;font-size:16px;font-weight:700;cursor:pointer}
 .fvStage{margin:0 0 28px;max-width:860px}
 .fvFrame{position:relative;aspect-ratio:16/9;width:100%;min-width:200px;min-height:200px;background:#000;border-radius:16px;overflow:hidden}
 .fvFrame iframe{position:absolute;inset:0;width:100%;height:100%;display:block;border:0}
@@ -53,8 +53,6 @@
 .fvNote{margin:40px 0;text-align:center;font-size:17px;color:var(--soft)}
 .fvMore{display:flex;justify-content:center;margin-top:26px}
 .fvMore button{height:48px;padding:0 24px;font-size:16px}
-.fvFoot{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:38px;padding-top:18px;border-top:1px solid var(--rule);font-size:16px;color:var(--soft)}
-.fvBell[aria-pressed=true]{border-color:transparent;background:var(--surface)}
 .fvHead{display:flex;align-items:center;flex-wrap:wrap;gap:6px 14px;margin:26px 0 14px}
 .fvHead h3{margin:0;font-size:22px;font-weight:800}
 .fvHead p{margin:0;font-size:16px;color:var(--soft)}

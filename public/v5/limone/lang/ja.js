@@ -1292,10 +1292,6 @@ globalThis.LANG={
  "ch_play":"再生",
  "ch_unreadable":"このチャンネルは今読めません",
  "ch_empty":"まだ動画がありません",
- "ch_alertOn":"新しい動画のお知らせ · 1日1回",
- "ch_alertOff":"新しい動画のお知らせ · オフ",
- "ch_alertStop":"お知らせを切る",
- "ch_alertStart":"お知らせを入れる",
  "ch_more":"もっと見る",
  "ch_past":"前の動画も見る",
  "ch_pastOpening":"前の動画を開いています",
@@ -1325,6 +1321,5 @@ globalThis.LANG={
  "ch_askDoing":"そのチャンネルをマイチャンネルに入れています。新しい動画は届きます。",
  "ch_askHelp":"モーメントのマイチャンネルにアドレスを貼ると新しい動画が来ます。ここでも大丈夫です。",
  "ch_askAct":"チャンネルを入れる",
- "ch_news":"フォロー中のチャンネルに新しい動画 {n}",
  "ch_defaultName":"新しい動画"
 };

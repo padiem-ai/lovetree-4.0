@@ -140,7 +140,7 @@ test('#3213 24-1 · 30 순간 목록의 모든 기간 · 이번 주 · 오늘 1 
 });
 
 // ---------- #3213 25 · 29: 릴과 사람 화면 ----------
-test('#3213 25 릴: 어떤 판도 재생기를 덮지 않고, 재생기는 200×200 이상이며 위에 아무것도 없고, 넘겨도 영상 칸이 그대로다(320 · 360 · 390 · 768 · 844 · 1024 · 1366)', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
+test('#3213 25 릴: 어떤 판도 재생기를 덮지 않고, 재생기는 200×200 이상이며 위에 아무것도 없다(320 · 360 · 390 · 768 · 844 · 1024 · 1366)', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
   const server = await startV5Server({ root: SITE });
   const browser = await launchBrowser();
   t.after(async () => { await browser.close(); await server.close(); });
@@ -161,19 +161,20 @@ test('#3213 25 릴: 어떤 판도 재생기를 덮지 않고, 재생기는 200×
       if (step) { await p.waitForTimeout(450); const was = await p.evaluate(() => document.getElementById('rlCard').classList.contains('tall')); for (let i = 0; i < 6 && await p.evaluate((was) => document.getElementById('rlCard').classList.contains('tall') === was, was); i++) { await p.evaluate(() => document.getElementById('rlDown').click()); await p.waitForTimeout(450); } }
       const tag = w + '×' + h + (await p.evaluate(() => document.getElementById('rlCard').classList.contains('tall')) ? ' 세로' : ' 가로'), slot = await box('#rlSlot'); stages.push(await box('#rlStage'));
       assert.ok(slot.w >= 199.5 && slot.h >= 199.5, tag + ': 재생기 ' + JSON.stringify(slot)); assert.deepEqual(await bare(), [], tag + ': 재생기 위에 아무것도 없다');
-      const hits = await p.evaluate(auditHitOwners, { within: '#reel' }); assert.deepEqual([hits.small, hits.misses, hits.overlaps.filter((x) => !/신고 · 차단/.test(x.a + x.b))], [[], [], []], tag + ': 누름 칸');
-      if (w === 1366) { await p.locator('#rlInfo').hover(); assert.deepEqual((await p.evaluate(auditHitOwners, { within: '#rlTop' })).misses, [], tag + ': 마우스를 올려도 누름 칸이 그대로다'); await p.mouse.move(0, 0); }
+      const hits = await p.evaluate(auditHitOwners, { within: '#reel', skip: '#rlNote *,.rlHas,#rlTreeGo' }); assert.deepEqual([hits.small, hits.misses, hits.overlaps], [[], [], []], tag + ': 누름 칸');
+      if (w === 1366) { await p.locator('#rlGrid').hover(); assert.deepEqual((await p.evaluate(auditHitOwners, { within: '#rlTop' })).misses, [], tag + ': 마우스를 올려도 누름 칸이 그대로다'); await p.mouse.move(0, 0); }
       for (const [b, name] of [['rl_talk', '댓글'], ['rl_add', '담기'], ['rlWho', '이름'], ['rlRange', '범위'], ['rlInfo', '정보']]) {
         await p.evaluate((b) => document.getElementById(b).click(), b); await p.waitForFunction(() => !document.getElementById('rlPanel').hidden);
         const s = await box('#rlSlot'), n = await box('#rlPanel');
         assert.ok(s.w >= 199.5 && s.h >= 199.5, tag + ' ' + name + ': 재생기 ' + JSON.stringify(s));
         assert.ok(n.y >= s.b - 1 || n.x >= s.r - 1, tag + ' ' + name + ': 판이 재생기를 덮지 않는다 ' + JSON.stringify([s, n])); assert.deepEqual(await bare(), [], tag + ' ' + name + ': 재생기 위');
         assert.ok(n.h >= 180 && n.b <= h + 1, tag + ' ' + name + ': 판 ' + JSON.stringify(n));
-        if (w === 390) { const g = await box('#rlStage'), bar = await box('#lookTabs'); assert.ok(Math.abs(s.y - bar.b) < 1 && Math.abs(g.b - 393.6) < 1, tag + ' ' + name + ': 재생기가 칸 줄 바로 아래, 판은 디자인의 높이 ' + JSON.stringify([bar, s, g])); }
-        await p.evaluate(() => document.querySelector('#rlPanel header button').click());
+        if (w === 390) { const g = await box('#rlStage'); assert.ok(s.y < 1 && Math.abs(g.b - h * .42) < 1, tag + ' ' + name + ': 재생기가 화면 맨 위, 판은 디자인의 높이 ' + JSON.stringify([s, g])); }
+        await p.evaluate(() => document.querySelector('#rlPanel header .plain').click());
       }
     }
-    if (w === 390 || w >= 1024) assert.deepEqual(stages[0], stages[1], w + ': 가로와 세로의 영상 칸이 같다');
+    // 11판: 휴대폰은 영상 칸이 늘 같고, 넓은 화면은 영상이 제 크기로 선다(가로 16:9 · 세로 9:16)
+    if (w <= 390) assert.deepEqual(stages[0], stages[1], w + ': 가로와 세로의 영상 칸이 같다');
   }
   // 남의 트리도 공유 창에서 연다. 여는 것만으로는 링크를 만들지 않는다
   const made = []; p.on('request', (r) => { if (r.method() !== 'GET' && /shares|visibility/.test(r.url())) made.push(r.url()); });

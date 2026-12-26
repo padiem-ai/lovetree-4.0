@@ -697,7 +697,7 @@ test('#3000 트리 전용 값 공개 읽기: 4.x 공개 규칙으로 막고 메�
   const write = await put({
     skin: 'board', genre: 'night', memoOpen: false, memoTake: true, anniversaryDate: '2026-11-21', stayMomentKey: 'aaaaaaaaaaa',
     play: { name: '공개 놀이', id: 'laugh' },
-    looks: { gauge: 'heart', fold: { aaaaaaaaaaa: true }, pins: ['aaaaaaaaaaa'], whys: ['까닭'], board: { words: ['보드 글'], ties: [{ id: 't1', why: '실 까닭' }] } },
+    looks: { gauge: 'heart', fold: { aaaaaaaaaaa: true }, pins: ['aaaaaaaaaaa'], whys: ['까닭'], mv: { aaaaaaaaaaa: ['letter', 'sky'] }, board: { words: ['보드 글'], ties: [{ id: 't1', why: '실 까닭' }] } },
     loose: [{ memoKey: 'loose0000001', text: '떼어 둔 메모', from: 'aaaaaaaaaaa' }],
     moments: {
       aaaaaaaaaaa: { start: 3, hit: 4.5, end: 9, whole: false, out: false, memo: '비밀 메모', ticks: [{ line: 0, t: 3.5, who: '카리나' }], shape: '하트', vertical: false, people: ['카리나'], year: 2026 },
@@ -721,6 +721,7 @@ test('#3000 트리 전용 값 공개 읽기: 4.x 공개 규칙으로 막고 메�
   assert.equal('fold' in pub.looks, false);
   assert.equal('pins' in pub.looks, false);
   assert.equal('whys' in pub.looks, false);
+  assert.equal('mv' in pub.looks, false, '속마음을 켜지 않은 트리는 순간마다 고른 모양도 알리지 않는다');
   assert.deepEqual(pub.looks.board.words, []);
   assert.equal(pub.looks.board.ties[0].why, '');
   assert.equal(pub.looks.gauge, 'heart');
@@ -1364,7 +1365,7 @@ test('#3000 묶음 F 축하 공유 상태: 주인만 쓰고, 공개 읽기는 �
   assert.match(shareId, /^[\w-]{20,64}$/, '4.1 공유 행의 shareId 를 그대로 쓴다');
   const saved = await a.api.saveShareState(shareId, {
     form: 'heart', n: 30, days: 5, template: 'mind', skin: 'mind', bare: true, at: 'aaaaaaaaaaa',
-    looks: { memoView: 'letter', fold: { aaaaaaaaaaa: 'o' }, pins: { x: { m: 'mind', x: 1, y: 2 } }, whys: ['까닭'], board: { words: [{ text: '비밀 글', x: 1, y: 2 }], ties: [{ a: 'aaaaaaaaaaa', b: 'aaaaaaaaaaa', why: '비밀 까닭' }], paper: 1 } }
+    looks: { memoView: 'letter', fold: { aaaaaaaaaaa: 'o' }, pins: { x: { m: 'mind', x: 1, y: 2 } }, whys: ['까닭'], mv: { aaaaaaaaaaa: ['tv', ''] }, board: { words: [{ text: '비밀 글', x: 1, y: 2 }], ties: [{ a: 'aaaaaaaaaaa', b: 'aaaaaaaaaaa', why: '비밀 까닭' }], paper: 1 } }
   });
   assert.deepEqual([saved.form, saved.n, saved.days, saved.bare], ['heart', 30, 5, true]);
   // bare(메모 빼고 공유)면 메모성 값(보드 글·실 까닭·접기·핀)이 저장되지 않는다.
@@ -1373,6 +1374,7 @@ test('#3000 묶음 F 축하 공유 상태: 주인만 쓰고, 공개 읽기는 �
   assert.equal('fold' in looks, false, '접기 빠짐');
   assert.equal('pins' in looks, false, '핀 빠짐');
   assert.equal('whys' in looks, false, '까닭 빠짐');
+  assert.equal('mv' in looks, false, '속마음의 모양 빠짐');
   assert.deepEqual(looks.board.words, [], '보드 글 빠짐');
   assert.equal(looks.board.ties[0].why, '', '실 까닭 빠짐');
   assert.equal(looks.board.paper, 1);

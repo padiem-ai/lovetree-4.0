@@ -3235,10 +3235,6 @@ globalThis.LANG={
  "ch_play":"재생",
  "ch_unreadable":"이 채널은 지금 읽을 수 없어요",
  "ch_empty":"아직 올라온 영상이 없어요",
- "ch_alertOn":"새 영상 알림 · 하루에 한 번",
- "ch_alertOff":"새 영상 알림 · 꺼져 있어요",
- "ch_alertStop":"알림 끄기",
- "ch_alertStart":"알림 켜기",
  "ch_more":"더 보기",
  "ch_past":"예전 영상도 보기",
  "ch_pastOpening":"예전 영상을 펼치는 중",
@@ -3268,6 +3264,5 @@ globalThis.LANG={
  "ch_askDoing":"그 채널을 내 채널에 넣고 있어요. 새 영상이 올라오면 저절로 와요.",
  "ch_askHelp":"순간의 내 채널에 주소를 붙이면 새 영상이 와요. 여기에도 붙여도 돼요.",
  "ch_askAct":"채널 넣기",
- "ch_news":"따라가는 채널에 새 영상 {n}개",
  "ch_defaultName":"새 영상"
 };
