@@ -1371,6 +1371,7 @@ globalThis.LANG={
  "sfPrivacy":"남의 개인정보",
  "sfOther":"그 밖의 이유",
  "sfSent":"신고했어요. 이제 안 보여요. 다시 봐도 신고는 취소되지 않아요",
+ "sfSentHideFail":"신고는 보냈지만 내 화면에서 가리기를 마치지 못했어요.",
  "sfShowAgain":"다시 보기",
  "sfStillHidden":"신고해서 가려 둔 것이에요. 다시 봐도 운영센터 신고는 취소되지 않아요",
  "sfChecking":"가려 둔 트리인지 확인하고 있어요",

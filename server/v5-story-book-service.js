@@ -25,6 +25,7 @@ import { readStoredDocument } from './workspace-service.js';
 import { parsePrincipal } from './principal.js';
 import { rateRequest, retryAfterHeaders, REQUEST_RATE_LIMITS, trustedClientIp } from './rate-limit.js';
 import { assertCanWrite, publicSanctionHidden } from './member-sanctions.js';
+import { createReportNotifier } from './ops-notify.js';
 import { youtubeIdOf } from './v5-discovery-service.js';
 import { normalizeMomentSource } from '../public/v41/domain.mjs';
 import { tiktokVideoId } from './tiktok-oembed.js';
@@ -197,10 +198,11 @@ async function ownerHidden(communityRepo, productId, subjectId) {
 }
 
 export function createV5StoryBookService({
-  repo, workspaceRepo, extrasRepo = null, communityRepo = null, productId,
+  repo, workspaceRepo, extrasRepo = null, communityRepo = null, productId, admin = null, opsNotify = null,
   now = () => Date.now(), makeId = () => 'sb.' + randomBytes(32).toString('base64url')
 }) {
   if (!repo || !productId) throw new Error('story book repo and productId are required');
+  const notifyReportSaved = createReportNotifier({ admin, opsNotify, productId });
 
   // 보낸 사람의 작업 기록에서 트리들을 찾는다. 남의 트리 번호와 없는 번호는 같은 답(404)이다.
   async function ownTrees(subjectId, treeIds) {
@@ -460,6 +462,7 @@ export function createV5StoryBookService({
       const saved = await communityRepo.createReport({
         productId, reportId, shareId: row.bookId, subjectId, reason: text, clientKey: key
       });
+      if (saved.id === reportId) notifyReportSaved(subjectId, saved.id);
       return { id: saved.id, status: saved.status, targetKind: reportTargetKind(saved), createdAt: saved.createdAt };
     }
   };

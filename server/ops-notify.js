@@ -26,6 +26,20 @@ export function audienceForRole(role) {
   return role === ROLE_AI_CUSTOMER ? 'ai' : 'real';
 }
 
+// 신고 저장 뒤 보내는 알림은 역할 조회나 전송이 실패해도 저장 응답을 막지 않는다.
+export function createReportNotifier({ opsNotify, admin, productId }) {
+  return (subjectId, reportId) => {
+    if (!opsNotify || !reportId) return;
+    void (async () => {
+      const audience = audienceForRole(admin ? await admin.roleFor({ productId, subjectId }) : null);
+      if (!audience) return;
+      // 이야기책 신고 번호의 점은 알림 번호에 쓸 수 없다. 책 주소가 아닌 신고 번호만 쓴다.
+      const sourceId = 'rp-' + String(reportId).replace(/^sb\./, 'sb-');
+      await opsNotify.notify({ kind: 'report', audience, sourceId });
+    })().catch(() => {});
+  };
+}
+
 // 호출하는 쪽의 종류(feedback_new·feedback_append·report)를 받는 쪽의 종류·정해진 제목으로 바꾼다.
 // 제목은 이 표의 문구뿐이다. 의견 내용·이름·이메일·아이디는 여기로 들어오지 않는다.
 export function shapeOpsEvent(kind, reportKind = 'feedback_new') {

@@ -65,6 +65,37 @@ test('#3122 공개 숨김 제재 판정은 메모리와 PostgreSQL 저장소에�
   ]);
 });
 
+test('#3135 트리와 댓글 신고의 처리 기록에 관리자 사유를 따로 넣는다', async () => {
+  const audits = [];
+  const client = {
+    release() {},
+    async query(sql, params) {
+      if (sql.includes('INSERT INTO lovetree_community_moderation_audit')) audits.push({ sql, params });
+      if (sql.includes('UPDATE lovetree_community_reports')) {
+        return { rows: [{ report_id: params[1], share_id: 'tree', comment_id: params[1] === 'reply' ? 'comment' : null,
+          status: params[2], resolved_at: date(2), created_at: date(1), reason: '신고한 글' }] };
+      }
+      return { rows: [], rowCount: 1 };
+    }
+  };
+  const pool = { connect: async () => client };
+  const repo = createMomentCommunityRepo(createCommunityRepo(pool), pool);
+  for (const [method, reportId] of [['moderateReport', 'share'], ['moderateMomentCommentReport', 'reply']]) {
+    for (const [status, visibility] of [['resolved', 'hidden'], ['dismissed', 'visible']]) {
+      audits.length = 0;
+      const reason = '운영자 확인 ' + status;
+      await repo[method]({ productId: 'p', reportId, status, visibility, actorSubjectId: 'operator', reason });
+      // 댓글 복원 기록은 앞서 직접 복원하는 길에서 쓴다.
+      assert.equal(audits.length, reportId === 'reply' && visibility === 'visible' ? 1 : 2);
+      for (const { sql, params } of audits) {
+        assert.match(sql, /actor_subject_id,reason\)/);
+        assert.equal(params.at(-1), reason);
+        assert.equal(sql.includes(reason), false);
+      }
+    }
+  }
+});
+
 test('댓글 삭제 복원과 관리자 숨김 해제는 서로 다른 저장소 동작이다', async () => {
   const calls = [];
   const pool = { query: async (sql, params) => {

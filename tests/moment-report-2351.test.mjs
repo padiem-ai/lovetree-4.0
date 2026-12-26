@@ -203,6 +203,36 @@ test('#2351b 순간 댓글 신고와 트리 신고는 종전대로 동작한다(
   assert.equal(reports.find(r => r.id === row.id).targetKind, 'comment');
 });
 
+test('#3135 트리와 댓글을 처리한 까닭은 처리 기록에만 남고 신고자가 적은 글은 그대로다', async () => {
+  const d = await setup();
+  const shareId = d.share.shareId;
+  const momentId = d.tree.moments[0].id;
+  const commentId = 'comment-reason';
+  await d.communityRepo.createMomentComment({
+    productId: PRODUCT, shareId, momentId, commentId, targetKind: 'moment',
+    subjectId: 'carol', body: '댓글', clientKey: 'make-comment'
+  });
+  const comment = await d.communityRepo.createReport({
+    productId: PRODUCT, shareId, commentId, reportId: 'report-comment',
+    subjectId: 'bob', reason: '신고 글', clientKey: 'report-comment'
+  });
+  const tree = await d.community.report('bob', shareId, '신고 글', 'report-tree');
+  for (const [report, target] of [[tree, 'share'], [comment, 'comment']]) {
+    const start = d.communityRepo.auditRows().length;
+    const act = (status, visibility, reason) => d.community.moderate(adminPrincipal, report.id, { status, visibility, reason });
+    assert.equal((await act('resolved', 'hidden', ' 검토 내용 ')).hidden, true);
+    assert.equal((await act('dismissed', 'visible', ' 다시 확인 ')).hidden, false);
+    const rows = d.communityRepo.auditRows().slice(start);
+    assert.equal(rows.length, 4);
+    for (const [action, reason] of [['resolved', '검토 내용'], ['hide_' + target, '검토 내용'],
+      ['dismissed', '다시 확인'], ['restore_' + target, '다시 확인']]) {
+      assert.equal(rows.find(row => row.action === action)?.reason, reason, target + ' ' + action);
+    }
+    const listed = (await d.community.reports(adminPrincipal)).find(row => row.id === report.id);
+    assert.equal(listed.reason, '신고 글');
+  }
+});
+
 function sharedClock(start = CLOCK) {
   let stamp = start;
   return { now: () => stamp, set(value) { stamp = value; } };
