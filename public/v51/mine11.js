@@ -52,9 +52,9 @@ export function profile() {
   const b = best(), sum = document.getElementById('meSum'); sum.hidden = !b;
   if (b) { const nums = el('span', 'meNums'); nums.append(...[['n', b.n], ['memos', b.memos], ['felt', b.felt]].map(([k, n]) => { const x = el('span', ''); x.append(el('strong', '', String(n)), el('small', '', ko(k))); return x; })); sum.replaceChildren(el('b', '', ko('sum', { who: toWho(last(b.id)), n: b.since })), nums); sum.disabled = Lang.now !== 'ko'; }
   // 누르면 성적표. 셈은 성적표와 같은 것(report-core.js)을 쓴다: 마지막 칸은 센 것이 있을 때만 그 분야의 말(끊은 티켓 …)이 된다
-  if (b && Lang.now === 'ko') void import('/v51/report-core.js').then(async (r) => {
+  if (Lang.now === 'ko' && Store.trees.length) void import('/v51/report-core.js').then(async (r) => {
     const p = r.people()[0] || r.fields()[0], s = p && r.sheet(p[0]); if (!s || Store.nick !== who) return; const cs = await r.cells(s); if (Store.nick !== who || !d.open) return;
-    const nums = el('span', 'meNums'); nums.append(...cs.map(([a, n]) => { const x = el('span', ''); x.append(el('strong', '', String(n)), el('small', '', a)); return x; })); sum.replaceChildren(el('b', '', r.head9(s)), nums); sum.ariaLabel = r.head9(s) + ' 성적표 보기'; sum.onclick = () => { d.close(); Space51.record(p[0]); };
+    const nums = el('span', 'meNums'); nums.append(...cs.map(([a, n]) => { const x = el('span', ''); x.append(el('strong', '', String(n)), el('small', '', a)); return x; })); sum.hidden = sum.disabled = false; sum.replaceChildren(el('b', '', r.head9(s)), nums); sum.ariaLabel = r.head9(s) + ' 성적표 보기'; sum.onclick = () => { d.close(); Space51.record(p[0]); };
   }, () => {});
   const likes = Taste.keys().map(Taste.name); document.getElementById('meTaste').replaceChildren(...(likes.length ? likes.slice(0, 12) : [ko('tasteNone')]).map((x) => el('span', '', x)));
   return who;
