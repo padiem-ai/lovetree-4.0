@@ -6,6 +6,7 @@ import { launchBrowser, skip, share, HANDLES, start, mine, up, ballUp, box } fro
 import { ask, rows, more, audit } from './helpers/v5-aihub-3184.mjs';
 import { split, rank, cut } from '../public/v51/limo-find.mjs';
 import { settle, settleRects } from './helpers/v5-steady-2840.mjs';
+import { askFriend51 } from './helpers/v5-server-2840-tree.mjs';
 
 // ---------- 찾기 규칙(화면 없이) ----------
 const PEOPLE = { woni: [/원이/, '리센느 원이'], rm: [/알엠|\(RM\)/, 'RM'] };
@@ -156,16 +157,16 @@ test('#3063 #3213 리모네 친구: 끌면 가장자리에 붙어 기억하고, 
     const d = await device(browser, server.origin, { width: w }), q = d.p, tag = w + '×' + h; await q.setViewportSize({ width: w, height: h });
     for (const path of ['/v51/', '/v51/moments', '/v51/space', '/v51/tree?t=' + key]) {
       await up(d, path);
-      const mustShow = h > 500, frames = w <= 760 ? 48 : 9;      // 휴대폰은 limoseat 이 고른 뒤 settle() 타이머(최대 0.4초)까지 기다린다
+      const alone = w <= 760 && path.includes('tree'), mustShow = h > 500 && !alone, frames = w <= 760 ? 48 : 9;      // 휴대폰은 limoseat 이 고른 뒤 settle() 타이머(최대 0.4초)까지 기다린다
       await settle(q, (must) => { const b = document.getElementById('limoBall'); if (!b) return null; if (must && (b.hidden || !b.getClientRects().length)) return null; const r = b.getBoundingClientRect(), m = document.getElementById('menu'); return [b.hidden ? 1 : 0, r.left, r.top, r.width, r.height, ...(m ? [m.getBoundingClientRect().top, m.getBoundingClientRect().height] : [])]; }, mustShow, { label: tag + ' ' + path + ' 친구 자리', frames });
       if (path.includes('tree')) {
         await q.evaluate(() => { document.getElementById('seePlay').click(); });
-        await q.waitForFunction(() => !!document.querySelector('#seeStage iframe'), null, { timeout: 8000 });
-        await settle(q, (must) => { const b = document.getElementById('limoBall'); if (!b) return null; if (must && (b.hidden || !b.getClientRects().length)) return null; const r = b.getBoundingClientRect(), f = document.querySelector('#seeStage iframe')?.getBoundingClientRect(); return [b.hidden ? 1 : 0, r.left, r.top, r.width, r.height, ...(f ? [f.left, f.top, f.width, f.height] : [])]; }, mustShow, { label: tag + ' ' + path + ' 재생기와 친구 자리', frames });
+        await q.waitForFunction(() => !!document.querySelector(':is(#seeStage,#pkCard) iframe'), null, { timeout: 8000 });
+        await settle(q, (must) => { const b = document.getElementById('limoBall'); if (!b) return null; if (must && (b.hidden || !b.getClientRects().length)) return null; const r = b.getBoundingClientRect(), f = document.querySelector(':is(#seeStage,#pkCard) iframe')?.getBoundingClientRect(); return [b.hidden ? 1 : 0, r.left, r.top, r.width, r.height, ...(f ? [f.left, f.top, f.width, f.height] : [])]; }, mustShow, { label: tag + ' ' + path + ' 재생기와 친구 자리', frames });
       }
       const at = () => q.evaluate(() => { const b = document.getElementById('limoBall'), r = b.getBoundingClientRect(); if (!b.getClientRects().length) return null; const hit = [...document.querySelectorAll('iframe,#seeStage,#menu')].filter((e) => e.getClientRects().length).filter((e) => { const x = e.getBoundingClientRect(); return x.width > 1 && x.height > 1 && x.left < r.right && x.right > r.left && x.top < r.bottom && x.bottom > r.top; }).map((e) => e.id || e.tagName); return { spot: [r.width, innerWidth - r.right, innerHeight - r.bottom].map(Math.round), hit }; });
       const got = await at(), small = w <= 760, tree = path.includes('tree');
-      if (h > 500) assert.ok(got, tag + ' ' + path + ' 보인다'); if (got) { if (small) { assert.deepEqual(got.hit, [], tag + ' ' + path); assert.ok([tree ? 52 : 60, 44].includes(got.spot[0]) && Math.min(...got.spot.slice(1)) >= 6, tag + ' ' + path + ' 친구 ' + got.spot); } else assert.deepEqual(got, { spot: [tree ? 56 : 70, tree ? 10 : 18, 16], hit: [] }, tag + ' ' + path + ' 친구'); }
+      if (mustShow) assert.ok(got, tag + ' ' + path + ' 보인다'); if (alone && h > 500) { assert.equal(got, null, tag + ' 휴대폰의 트리 화면에는 안내하는 친구만 있다'); assert.ok(await q.locator('#pkPal').isVisible()); await askFriend51(q); await q.locator('#askBox:not([hidden])').waitFor(); await q.locator('#askClose').click(); } if (got) { if (small) { assert.deepEqual(got.hit, [], tag + ' ' + path); assert.ok([tree ? 52 : 60, 44].includes(got.spot[0]) && Math.min(...got.spot.slice(1)) >= 6, tag + ' ' + path + ' 친구 ' + got.spot); } else assert.deepEqual(got, { spot: [tree ? 56 : 70, tree ? 10 : 18, 16], hit: [] }, tag + ' ' + path + ' 친구'); }
       // 굴려서 재생기가 친구 자리로 와도 그 위에 얹히지 않는다.
       if (tree) for (let y = 0; y <= 900; y += 90) { await q.evaluate((y) => { for (const e of [document.scrollingElement, document.getElementById('treePage'), document.getElementById('myhome')]) if (e) e.scrollTop = y; }, y); await q.waitForTimeout(60); const g = await at(); assert.deepEqual(g?.hit || [], [], tag + ' 굴림 ' + y); }
     }

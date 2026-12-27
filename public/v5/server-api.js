@@ -965,7 +965,7 @@ async function http(path,{method='GET',body,retry=true,headers={},silent=false,k
   const mine=!removed&&c?.mine===true;
   return {id:c?.id||'',parentId:String(c?.parentId||''),deleted:removed,
    who:removed?'':(c?.authorHandle||(mine?(me?.name||T('me')):String(c?.authorLabel||'').replace(/^@/,''))),
-   text:typeof c?.body==='string'?c.body:'',mine,edited:!removed&&c?.edited===true,
+   text:typeof c?.body==='string'?c.body:'',sec:typeof c?.sec==='number'&&Number.isFinite(c.sec)&&c.sec>=0?c.sec:null,mine,edited:!removed&&c?.edited===true,
    canEdit:!removed&&c?.canEdit===true,canDelete:!removed&&c?.canDelete===true,canRestore:c?.canRestore===true,
    authorHandle:c?.authorHandle||'',authorLabel:c?.authorLabel||'',aiTester:c?.aiTester===true,isOwner:c?.isOwner===true,
    createdAt:c?.createdAt||'',updatedAt:c?.updatedAt||'',shareId,momentId:momentKey};
@@ -990,8 +990,9 @@ async function http(path,{method='GET',body,retry=true,headers={},silent=false,k
   if(!shareId)throw fail(404);
   const body={body:String(p.text??'')};
   if(p.parentId)body.parentId=String(p.parentId);
-  // 같은 글의 다시 보내기는 같은 키. 글을 바꾸거나 저장이 확인되면 새 키.
-  const sig=[p.treeKey,p.momentKey,body.parentId||'',body.body].join('\u0001');
+  if(p.sec!==undefined)body.sec=p.sec;
+  // 같은 글의 다시 보내기는 같은 키. 글·초를 바꾸거나 저장이 확인되면 새 키.
+  const sig=[p.treeKey,p.momentKey,body.parentId||'',body.body,p.sec===undefined?'':String(p.sec)].join('\u0001');
   if(!commentSlip||commentSlip.sig!==sig)commentSlip={sig,key:clientKey()};
   const idem=commentSlip.key;
   let got;

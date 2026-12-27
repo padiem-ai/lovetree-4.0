@@ -1,6 +1,6 @@
 import {photo,esc} from '/v5/limone/views/kit.js';
 import {lemon} from '../pals51.js';
-import {wide,phoneSmall} from './common.js';
+import {wide,phoneSmall,pocket} from './common.js';
 // 영상 벽(디자인 v7.3 144번 · 7차 100번 3-7): 원본 261125선택/12-3 리빙미디어스피어 버전3-84개.html 의 둥근 구 — 떠다니는 카드, 끌어서 돌리기.
 // 움직임 숫자는 원본 그대로: 끌기 yaw += dx*.008 · pitch -= dy*.006(±1.2) · 놓은 뒤 관성 dx*.0017/dy*.0013 에 *.94 감쇠 · 따라가기 .075 ·
 // 가만히 돌기 .00003*24 · 자리 vector(황금각 + i*.031) · 반지름 흔들림 .82+((i*17)%9)*.035 · 카메라 2.25r · 깊이 투명 72 · 흐림 (1-d)*1.45-.25 · 기울기 ((i*29)%24-12)+sin(frame*.004+i)*1.8 · 고른 카드 1.16배.
@@ -14,7 +14,7 @@ const nameBg=k=>T(k);
 const SET=(()=>{let v={};try{v=JSON.parse(localStorage.getItem('lt.wallSet')||'{}')}catch{}return {bg:0,sbg:2,size:100,speed:24,spread:100,count:BIG,shape:0,corner:7,lit:100,...v}})();
 const keepSet=()=>{try{localStorage.setItem('lt.wallSet',JSON.stringify(SET))}catch{}};
 export function draw(host,tree,o){
- const items=tree.items,n=items.length,sel=Math.max(0,Math.min(n-1,o.selected||0)),cast=!!o.cast;
+ const items=tree.items,n=items.length,sel=Math.max(0,Math.min(n-1,o.selected||0)),cast=!!o.cast&&!pocket(o.mode);      // 휴대폰의 트리 화면에서는 재생기가 벽 밖의 카드에 있다(pocket51.js)
  const start=n>MOST?Math.min(n-MOST,Math.floor(sel/MOST)*MOST):0,full=o.mode==='full',base=Math.min(MOST,n),count=full?Math.max(base,Math.min(MOST,SET.count)):base;
  const pcw=wide(),sign=[tree.key||tree.title,n,items.map(m=>m.momentKey).join(),o.mode,cast,start,count,pcw].join('|');      // pcw: 폭 761px 이상(디자인 v7.12) — [배경 · 모양] · [한눈에 보기] · [화면 가득]
  const live=host._wall;if(live&&live.sign===sign&&live.alive()){live.opt=o;live.pick(sel);return}
@@ -45,7 +45,7 @@ export function draw(host,tree,o){
  if(host.wallOpen){host.wallOpen=false;boxEl.hidden=false;boxOpen=true;tuneDirty=true}
  // 화면 밖이거나 창이 열려 있으면 멈추고, 돌아오면 우리가 멈춘 것만 다시 튼다.
  function watch(){
-  if(dead||!area.isConnected||document.querySelector('#bigPop:not([hidden])'))return;      // #791: 가운데 작은 창의 재생기는 이 벽의 것이 아니다
+  if(dead||pocket(o.mode)||!area.isConnected||document.querySelector('#bigPop:not([hidden])'))return;      // #791: 가운데 작은 창의 재생기는 이 벽의 것이 아니다
   let blocked=!!document.hidden||!!document.querySelector('dialog[open],#bigPop:not([hidden]),#shapeMenu:not([hidden]),#momentMenu:not([hidden]),#atMenu:not([hidden])');
   if(!blocked){try{blocked=!!(typeof Arcade!=='undefined'&&Arcade&&Arcade.on)||!!(typeof Composer!=='undefined'&&Composer&&Composer.on)}catch{}}
   if(!blocked&&cast){const r=slot.getBoundingClientRect();blocked=!(r.width>0&&r.height>0&&r.bottom>0&&r.top<innerHeight&&r.right>0&&r.left<innerWidth)}

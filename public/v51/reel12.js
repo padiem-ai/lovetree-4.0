@@ -21,6 +21,8 @@ export const Unsent = (() => {
 const STAMP = /^((?:\d{1,2}:)?\d{1,3}:[0-5]\d)\s+(?=\S)/;
 export function timed(text) { const s = String(text || ''), hit = STAMP.exec(s); if (!hit) return { sec: null, text: s }; return { sec: hit[1].split(':').reduce((n, x) => n * 60 + Number(x), 0), text: s.slice(hit[0].length) }; }
 export const stamp = (sec, text) => (Number.isFinite(sec) && sec >= 0 ? cutTime(Math.floor(sec)) + ' ' : '') + text;
+// #3376: 댓글의 초는 새 댓글이면 서버 칸(sec), 옛 댓글이면 글 앞의 '0:42' 에서 읽는다. 칸에 초가 있으면 글은 쓴 그대로 둔다.
+export function saidOf(r){const raw=r?.sec;return typeof raw==='number'&&Number.isFinite(raw)&&raw>=0?{sec:raw,text:String(r?.text||'')}:timed(r?.text);}
 
 export function ReelSide({ card, page, film, slide, close, now, isMine, memoOf, face }) {
   const $1 = (id) => document.getElementById(id), { svg, under, wear, lookOf } = Look;
@@ -139,7 +141,7 @@ export function ReelSide({ card, page, film, slide, close, now, isMine, memoOf, 
   const restart = () => { shown = new Set(); reach = film().time || 0; at = 0; last = null; flow.replaceChildren(); };
   async function load(x) {
     const me = ++turn; said = []; prev = null; restart(); if (flat() || !(x?.m.comments > 0)) return; let list = []; try { list = await account.comments(x.t.key, x.m.momentKey); } catch { return; }
-    if (me !== turn) return; list = list.filter((r) => r && !r.deleted && !Safe.hidesComment(r.id) && !Safe.hidesWho(r.authorHandle)).map((r) => ({ ...r, ...timed(r.text) }));
+    if (me !== turn) return; list = list.filter((r) => r && !r.deleted && !Safe.hidesComment(r.id) && !Safe.hidesWho(r.authorHandle)).map((r) => ({ ...r, ...saidOf(r) }));
     const s0 = +x.clip.start || 0, e0 = +x.clip.end || 1e9, sec = (r) => (r.sec != null && r.sec <= e0 ? Math.max(s0, r.sec) : null), out = [];
     for (const r of list.filter((r) => !r.parentId).slice(-30)) { const t = sec(r); out.push({ ...r, t, back: false }); list.filter((q) => q.parentId === r.id).slice(0, 3).forEach((q) => out.push({ ...q, t: sec(q) ?? t, back: true })); }
     said = [...out.filter((r) => r.t != null).sort((a, b) => a.t - b.t), ...out.filter((r) => r.t == null)]; born = performance.now();
@@ -156,7 +158,7 @@ export function ReelSide({ card, page, film, slide, close, now, isMine, memoOf, 
   function bubble(r) {
     const side = r.mine ? 1 : last ? last.who === r.who ? last.side : 1 - last.side : 0; last = { who: r.who, side };
     const w = el('div', 'rfRow' + (r.mine ? ' me' : side ? ' alt' : '')), t = el('div', 'rfWho'), b = el('div', 'rfSay', r.text.replace(/\s+/g, ' ').trim()); b.dir = 'auto'; b.onclick = () => $1('rl_talk').click(); b.title = T('r12_seeTalk');
-    t.append(el('small', '', (r.mine ? T('r12_me') : r.who) + (r.sec != null ? ' · ' + cutTime(r.sec) : '')), b); w.append(face(r), t); return w;
+    t.append(el('small', '', (r.mine ? T('r12_me') : r.who) + (r.sec != null ? ' · ' + cutTime(Math.floor(r.sec)) : '')), b); w.append(face(r), t); return w;
   }
   function run() {
     if (document.hidden) return; caption(); const q = room(), on = !!q && q.h > 90 && flowing(); if (!flat() && !page.hidden) { roomy(); seat(); } if (sw.hidden === !!q) sw.hidden = !q; if (flow.hidden === on) flow.hidden = !on; if (!q) return;

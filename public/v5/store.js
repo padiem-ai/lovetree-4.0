@@ -29,7 +29,7 @@ const Store=(()=>{
    try{
      const fields={};
      for(const el of document.querySelectorAll('input[id],textarea[id]')){
-       if(!el.getClientRects().length)continue;
+       if(!el.getClientRects().length&&!(el.id==='sayText'&&document.documentElement.classList.contains('pkOnly')))continue;      // 휴대폰의 5.1 트리 화면은 쓰던 댓글을 접어 둔다
        const type=String(el.type||'').toLowerCase();
        if(['password','hidden','checkbox','radio','file','submit','button','range','color','date'].includes(type))continue;
        if(el.readOnly||el.disabled||!el.value)continue;

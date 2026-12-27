@@ -418,7 +418,7 @@ test('#1846 1단계: 댓글 작성자가 트리 주인이면 isOwner만 true —
  const seen=Object.fromEntries(list.body.comments.map(comment=>[comment.body,comment]));
  assert.equal(seen['주인의 말'].isOwner,true);assert.equal(seen['손님의 말'].isOwner,false);
  // #1846 2단계: 답글을 붙일 수 있도록 parentId(그리고 지워진 부모 자리 표시용 deleted)가 함께 온다.
- assert.deepEqual(Object.keys(seen['손님의 말']).sort(),['authorHandle','authorLabel','body','canDelete','canEdit','createdAt','deleted','edited','id','isOwner','mine','parentId','updatedAt']);
+ assert.deepEqual(Object.keys(seen['손님의 말']).sort(),['authorHandle','authorLabel','body','canDelete','canEdit','createdAt','deleted','edited','id','isOwner','mine','parentId','sec','updatedAt']);
  assert.equal(JSON.stringify(list.body).includes('alice'),false);assert.equal(JSON.stringify(list.body).includes('bob'),false);
  const edited=await call(handle,'PATCH',`/api/community/comments/${owner.body.comment.id}`,{account:'alice',body:{body:'고친 주인의 말'}});
  assert.equal(edited.body.comment.isOwner,true);
@@ -2389,4 +2389,23 @@ test('#3115 tag-moments: 보는 사람이 가린 트리·순간·사람은 다�
  const res=await tagCall(data.handle,'노래:Super Shy','viewer');
  assert.equal(res.status,200);
  assert.deepEqual(res.body.items.map(item=>item.title),['남는 순간'],'가린 트리·순간·사람만 빠지고 남는 다른 러비 순간은 남는다');
+});
+
+test('#3376 트리 댓글도 초를 글과 따로 저장하고 0 이상의 수만 받는다',async()=>{
+ const {handle,communityRepo}=await setup(),shareId='s'.repeat(24),path=`/api/community/shares/${shareId}/comments`;
+ const write=(body,key,account='bob')=>call(handle,'POST',path,{account,key,body});
+ const made=await write({body:'트리 댓글의 초',sec:7.25},'tree-sec-0001');
+ assert.equal(made.status,201);assert.equal(made.body.comment.body,'트리 댓글의 초');assert.equal(made.body.comment.sec,7.25);
+ assert.equal(communityRepo.inspect().comments.find(c=>c.id===made.body.comment.id).sec,7.25);
+ for(const [i,bad] of [[-1],['7'],[false]].entries()){
+  const res=await write({body:'잘못된 초',sec:bad},'tree-sec-bad-'+i);
+  assert.equal(res.status,400);assert.equal(res.body.error.code,'comment_sec_invalid');
+ }
+ const replay=await write({body:'다른 글',sec:99},'tree-sec-0001');
+ assert.equal(replay.body.comment.id,made.body.comment.id);assert.equal(replay.body.comment.body,'트리 댓글의 초');assert.equal(replay.body.comment.sec,7.25);
+ assert.equal(communityRepo.inspect().comments.filter(c=>c.body==='트리 댓글의 초').length,1);
+ const edited=await call(handle,'PATCH','/api/community/comments/'+made.body.comment.id,{account:'bob',body:{body:'고친 트리 댓글'}});
+ assert.equal(edited.status,200);assert.equal(edited.body.comment.body,'고친 트리 댓글');assert.equal(edited.body.comment.sec,7.25);
+ const reply=await write({body:'트리 답글',parentId:made.body.comment.id},'tree-sec-reply');
+ assert.equal(reply.status,201);assert.equal(reply.body.comment.parentId,made.body.comment.id);assert.equal(reply.body.comment.sec,null);
 });

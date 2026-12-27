@@ -7,13 +7,12 @@ import { existsSync, readFileSync } from 'node:fs';
 import { startV5Server, ROOT, SITE, VIDEO, REQUIRE, page, nick, device, LANGS5, hangulLeft, langPage, MOMENTS, saveTree, openTree, tightOn, PLAY7, arcade, playMe, skipTour, arcadeAudit, F_MOMENTS, fOpenTree, fGuest, heroGuest, heroHead, V4, shapeAudit, V15, shapeAudit15, cupAudit, launchV5BrowserWithYouTubeFake, auditHitOwners, auditOverlapOwners, layTree, layOpen, laySize, layBad } from './helpers/v5-server-2840.mjs';
 import { validateState } from '../public/v41/domain.mjs';
 import { chromium, skip, launchBrowser } from './helpers/v5-server-2840-browser.mjs';
-import { save51, open51, clean51, tapTalk, tapPlay } from './helpers/v5-server-2840-tree.mjs';
+import { save51, open51, clean51, tapTalk, tapPlay, press51, draftTree51 } from './helpers/v5-server-2840-tree.mjs';
 
 // ---------- #3063 M4a-2: 전체 지도 · v6.17 보기(마인드맵 · 나무 · 꽃 나무 · 재생목록) · 벚꽃 나무 · 별밤 ----------
 const inSlot51 = (sel) => (window.__yt?.players || []).some((p) => !p.destroyed && !!document.querySelector(sel)?.contains(p.iframe));
-const lastMuted51 = () => { const live = (window.__yt?.players || []).filter((p) => !p.destroyed); return live.length ? (live.at(-1).opts.playerVars || {}).mute === 1 : null; };
 
-test('#3063 M4a-2 /v51/ 전체 지도: 지금 순간이 지도 옆 칸(차례로는 카드 안)에서 소리 없이 돌고, 닫으면 왼쪽 칸에서 같은 순간이 이어 돈다(844×390) · 넓은 화면과 휴대폰은 카드만 보인다 · v6.17 보기 넷(1366·390)', { skip: REQUIRE ? false : skip, timeout: 280000 }, async (t) => {
+test('#3063 M4a-2 /v51/ 전체 지도: 넓은 화면 · 휴대폰 · 눕힌 휴대폰 모두 연 직후에는 카드만 보이고 멈춘다(844×390) · v6.17 보기 넷(1366·390)', { skip: REQUIRE ? false : skip, timeout: 280000 }, async (t) => {
   const server = await startV5Server({ root: SITE });
   const browser = await launchBrowser();
   t.after(async () => { await browser.close(); await server.close(); });
@@ -28,40 +27,18 @@ test('#3063 M4a-2 /v51/ 전체 지도: 지금 순간이 지도 옆 칸(차례로
     // 폰에서는 모양 칸이 첫 화면 아래에 있다(아래 메뉴 줄 뒤) — 칸을 화면 가운데로 굴린 뒤에 잰다.
     await dev.p.evaluate(() => document.getElementById('treeShape').scrollIntoView({ block: 'center' }));
     if (width !== 844) await clean51(dev, width + ' 마인드맵');      // 844×390 은 판(411px)이 화면보다 높아 한 번에 다 보이지 않는다
-    await dev.p.locator('#seeStill').click();
-    await dev.p.waitForFunction(inSlot51, '#seeSlot', { timeout: 8000 });
+    await press51(dev.p, '#seeStill');
+    if (width !== 1366) await dev.p.waitForFunction(() => TreePage.playing, null, { timeout: 8000 }); else await dev.p.waitForFunction(inSlot51, '#seeSlot', { timeout: 8000 });
     // 하트를 누르면 전체 지도. 지금 순간이 옆 작은 칸에서 소리 없이 돈다.
     await dev.p.evaluate(() => document.querySelector('#treeShape .limeBox').shadowRoot.querySelector('.core').click());
     await dev.p.waitForFunction(() => Detail.open && !document.getElementById('mapAll').hidden, null, { timeout: 5000 });
-    if (width !== 844) {
-      // 넓은 화면과 휴대폰(확정 디자인): 카드만 보이고 멈춘다. 순간을 누르면 가운데 큰 창에서 튼다(tests/v5-server-browser-2840-map.test.mjs)
-      await dev.p.waitForTimeout(400);
-      assert.deepEqual(await dev.p.evaluate(() => [TreePage.playing, document.querySelector('#mapAll .mapSide').hidden, [...document.querySelectorAll('.mapKinds button')].map((b) => b.textContent), !!history.state?.map]), [false, true, ['둥글게', '감정별', '차례로'], true], width + ': 전체 지도 — 연 직후에는 카드만');
-      for (const kind of ['bundle', 'story', 'ring']) { await dev.p.locator('.mapKinds button[data-kind=' + kind + ']').click(); await dev.p.waitForTimeout(500); await clean51(dev, width + ' 전체 지도 ' + kind, '#mapAll'); }
-      await dev.p.locator('#mapAll .mapShut').click();
-      await dev.p.waitForFunction(() => !Detail.open && document.getElementById('mapAll').hidden && !history.state?.map, null, { timeout: 5000 });
-    } else {
-      await dev.p.waitForFunction(inSlot51, '#mapAll .mapSideSlot', { timeout: 8000 });
-      let s = await dev.p.evaluate(() => ({ at: TreePage.at, playing: TreePage.playing, kinds: [...document.querySelectorAll('.mapKinds button')].map((b) => b.textContent), hint: document.querySelector('#mapAll .mapHint').hidden && !document.querySelector('#mapAll .mapHint').textContent, history: !!history.state?.map }));
-      assert.deepEqual(s, { at: 0, playing: true, kinds: ['둥글게', '감정별', '차례로'], hint: true, history: true }, width + ': 전체 지도 — 옆 칸에서 재생, 감정별 안내(B)는 숨김');
-      assert.equal(await dev.p.evaluate(lastMuted51), true, width + ': 전체 지도에서는 소리 없이 돈다');
-      await clean51(dev, width + ' 전체 지도(둥글게)', '#mapAll');
-      // 차례로: 가운데 큰 카드 안에 재생기가 앉는다.
-      await dev.p.locator('.mapKinds button[data-kind=story]').click();
-      await dev.p.waitForFunction(inSlot51, '#mapAll .dc.on .seatIn', { timeout: 8000 });
-      assert.equal(await dev.p.evaluate(lastMuted51), true, width + ': 차례로 — 카드 안에서도 소리 없이');
-      await clean51(dev, width + ' 전체 지도(차례로)', '#mapAll');
-      const atMap = await dev.p.evaluate(() => TreePage.at);
-      // ✕ 로 닫으면 왼쪽 칸에서 같은 순간이 이어 돈다.
-      await dev.p.locator('.mapKinds button[data-kind=ring]').click();
-      await dev.p.locator('#mapAll .mapShut').click();
-      await dev.p.waitForFunction(() => !Detail.open && document.getElementById('mapAll').hidden, null, { timeout: 5000 });
-      await dev.p.waitForFunction(inSlot51, '#seeSlot', { timeout: 8000 });
-      s = await dev.p.evaluate(() => ({ at: TreePage.at, playing: TreePage.playing, history: !!history.state?.map }));
-      assert.equal(s.playing, true, width + ': 지도를 닫으면 작은 창(왼쪽 칸)에서 이어 돈다');
-      assert.ok(s.at === atMap || s.at === (atMap + 1) % 6, width + ': 같은 순간에서 이어진다(지도 ' + atMap + ' → ' + s.at + ')');
-      assert.equal(s.history, false, width + ': 지도 기록을 걷었다');
-    }
+    // 눕힌 휴대폰도 디자인 11판부터 세운 휴대폰과 같다
+    // 넓은 화면과 휴대폰(확정 디자인): 카드만 보이고 멈춘다. 순간을 누르면 가운데 큰 창에서 튼다(tests/v5-server-browser-2840-map.test.mjs)
+    await dev.p.waitForTimeout(400);
+    assert.deepEqual(await dev.p.evaluate(() => [TreePage.playing, document.querySelector('#mapAll .mapSide').hidden, [...document.querySelectorAll('.mapKinds button')].map((b) => b.textContent), !!history.state?.map]), [false, true, ['둥글게', '감정별', '차례로'], true], width + ': 전체 지도 — 연 직후에는 카드만');
+    for (const kind of width === 844 ? ['story', 'ring'] : ['bundle', 'story', 'ring']) { await dev.p.locator('.mapKinds button[data-kind=' + kind + ']').click(); await dev.p.waitForTimeout(500); await clean51(dev, width + ' 전체 지도 ' + kind, '#mapAll'); }
+    await dev.p.locator('#mapAll .mapShut').click();
+    await dev.p.waitForFunction(() => !Detail.open && document.getElementById('mapAll').hidden && !history.state?.map, null, { timeout: 5000 });
     if (width === 844) { assert.deepEqual(dev.errors, [], width + ': 오류 0'); await dev.ctx.close(); continue; }
     // 나무 · 꽃 나무 · 밤 덩굴 · 재생목록(v6.17): 그려지고 누름 칸이 깨끗하다.
     for (const [skin, mark] of [['love', '.field .twig .node'], ['bloom', '.field.tone0 .twig'], ['vine', '.field.tone0 .twig'], ['list', 'ol li [data-pick]']]) {
@@ -95,7 +72,7 @@ test('#3063 M4a-2 /v51/ 벚꽃 나무 · 별밤: 모양 바꾸기로 고르면 �
     }
     await open51(dev, key);
     for (const [skin, name] of [['blossom', '벚꽃 나무'], ['starry', '별밤']]) {
-      await dev.p.locator('#seeShape').click();
+      await press51(dev.p, '#seeShape');
       await dev.p.waitForFunction(() => !document.getElementById('shapeMenu').hidden, null, { timeout: 5000 });
       await dev.p.locator('#shapeMenu button').filter({ hasText: new RegExp('^' + name + '$') }).click();
       await dev.p.waitForFunction((skin) => document.getElementById('treeShape').dataset.shape === skin, skin, { timeout: 5000 });
@@ -111,14 +88,14 @@ test('#3063 M4a-2 /v51/ 벚꽃 나무 · 별밤: 모양 바꾸기로 고르면 �
       await dev.p.evaluate(() => document.getElementById('treeShape').scrollIntoView({ block: 'center' }));
       await clean51(dev, width + ' ' + name + '(작은 판)', '#treeShape');
       // 전체 보기: 장면 하늘이 화면 뒤를 덮고 어둡게, 다른 것은 가리지 않는다. 움직임 줄이기면 도는 움직임이 없다.
-      await dev.p.locator('#seeBig').click();
-      await dev.p.waitForFunction(() => document.getElementById('treePage').classList.contains('bigStage') && !document.getElementById('sceneSky').hidden, null, { timeout: 5000 });
+      if (width > 760) await press51(dev.p, '#seeBig');
+      await dev.p.waitForFunction((phone) => (phone || document.getElementById('treePage').classList.contains('bigStage')) && !document.getElementById('sceneSky').hidden, width <= 760, { timeout: 5000 });      // 휴대폰은 늘 화면 가득이다
       await dev.p.waitForTimeout(500);
       const sky = await dev.p.evaluate(() => { const s = document.getElementById('sceneSky').getBoundingClientRect(), p = document.getElementById('treePage').getBoundingClientRect(); return { dark: document.getElementById('treePage').classList.contains('dark'), covers: Math.abs(s.width - p.width) < 2 && Math.abs(s.height - p.height) < 2, bg: getComputedStyle(document.getElementById('sceneSky')).backgroundColor !== 'rgba(0, 0, 0, 0)', moving: document.getAnimations().filter((a) => a.playState === 'running').length }; });
       assert.deepEqual(sky, { dark: true, covers: true, bg: true, moving: 0 }, width + ': ' + name + ' 전체 보기 — 하늘 · 움직임 줄이기');
       await clean51(dev, width + ' ' + name + '(전체 보기)', '#treePage');
-      await dev.p.locator('#seeBig').click();
-      await dev.p.waitForFunction(() => !document.getElementById('treePage').classList.contains('bigStage') && document.getElementById('sceneSky').hidden, null, { timeout: 5000 });
+      if (width > 760) { await press51(dev.p, '#seeBig');
+      await dev.p.waitForFunction(() => !document.getElementById('treePage').classList.contains('bigStage') && document.getElementById('sceneSky').hidden, null, { timeout: 5000 }); }
     }
     assert.deepEqual(dev.errors, [], width + ': 오류 0');
     await dev.ctx.close();
@@ -150,9 +127,9 @@ test('#3063 v51 배치 2: 좁은 트리 — 댓글 칸 120px 이상 · 반복·�
     const dev = await langPage(browser, server.origin, lang), { p } = dev;
     key = key || await layTree(p);
     await layOpen(dev, key, lang);
-    for (const [w, h] of [[320, 640], [360, 640], [390, 844], [760, 900], [768, 1024], [844, 390]]) {
-      await laySize(p, w, h);
-      assert.deepEqual(await layBad(p, '#see'), [], lang + ' ' + w);
+    for (const [w, h] of [[768, 1024], [844, 390], [320, 640], [360, 640], [390, 844], [760, 900]]) {
+      await laySize(p, w, h); if (w <= 760) await tapTalk(p); else if (h === 390) await p.locator('#pkTabs [data-k=talk]').click();      // 휴대폰은 [댓글] 모두 보기, 눕히면 [댓글] 탭에서 쓴다
+      assert.deepEqual(await layBad(p, w <= 760 ? '#treePage' : '#see'), [], lang + ' ' + w);
       const input = await p.evaluate(() => document.getElementById('sayText').getBoundingClientRect().width);
       assert.ok(input >= 120, lang + ' ' + w + ': 댓글 칸 ' + input);
     }
@@ -162,28 +139,26 @@ test('#3063 v51 배치 2: 좁은 트리 — 댓글 칸 120px 이상 · 반복·�
   const items = (p) => p.evaluate(() => [...document.querySelectorAll('#momentMenu button, #momentMenu a')].map((b) => b.textContent + (b.hasAttribute('aria-pressed') ? ':' + b.getAttribute('aria-pressed') + ':' + (getComputedStyle(b, '::after').content.includes('✓') ? '✓' : '') : '')));
   const own = await device(browser, server.origin, { width: 390 }), { p } = own;
   await layOpen(own, key);
-  await p.locator('#seeMenu').click();
-  assert.deepEqual(await items(p), ['언제 · 누구', '순간 고치기', '다른 트리로 옮기기', '지우기', '반복:true:✓', '섞기:false:'], '주인의 [더보기]');
+  await press51(p, '#seeMenu');
+  assert.deepEqual(await items(p), ['언제 · 누구', '순간 고치기', '다른 트리로 옮기기', '지우기', '보는 순서 · 담은 차례대로', '원본 보기', '목록에 담기', '반복:false:', '섞기:false:', '이름 바꾸기', '모두에게 공개', '이야기책', '내 순간으로 놀기', '트리 고치기 · 삭제', '덕질친구에게 묻기', '러브트리 4.1'], '주인의 [더보기]');
   await p.locator('#momentMenu button', { hasText: '섞기' }).click();
-  await p.locator('#seeMenu').click();
+  await press51(p, '#seeMenu');
   assert.ok((await items(p)).includes('섞기:true:✓'), '켜진 것이 메뉴 안에서 보이고 읽힌다');
   await p.locator('#momentMenu button', { hasText: '섞기' }).click();
   // 재생 중 화면을 돌려도 영상을 새로 부르거나 멈추지 않고, 쓰던 댓글이 남는다.
-  await p.locator('#seePlay').click();
-  await p.waitForFunction(() => TreePage.playing, null, { timeout: 10000 });
+  await press51(p, '#seePlay');
+  await p.waitForFunction(() => TreePage.playing, null, { timeout: 10000 }); await tapTalk(p);
   await p.locator('#sayText').fill('쓰던 댓글');
   const before = await p.evaluate(() => ({ loads: window.__yt.loads.length, time: TreePage.time }));
   for (const [w, h] of [[844, 390], [390, 844], [768, 1024], [390, 844]]) {
     await laySize(p, w, h);
     const s = await p.evaluate(() => ({ loads: window.__yt.loads.length, time: TreePage.time, on: TreePage.playing, text: document.getElementById('sayText').value, loop: document.getElementById('seeLoop').getClientRects().length > 0 }));
-    assert.deepEqual([s.loads, s.on, s.text, s.loop], [before.loads, true, '쓰던 댓글', w > 760 && h <= 550], w + ': 재생 · 쓰던 글 · 반복은 ⋯ 안에(눕힌 휴대폰은 밖에)');
+    assert.deepEqual([s.loads, s.on, s.text, s.loop], [before.loads, true, '쓰던 댓글', false], w + ': 재생 · 쓰던 글 · 반복은 ⋯ 안에');
     assert.ok(s.time >= before.time, w + ': 처음으로 돌아가지 않는다');
   }
-  await p.locator('#seeMenu').click();
-  assert.ok((await items(p)).includes('소리 켜기:true:✓'), '소리 상태도 메뉴 안에 있다');
-  await p.locator('#momentMenu button', { hasText: '소리 켜기' }).click();
-  await p.locator('#seeMenu').click();
-  assert.ok((await items(p)).includes('소리 켜기:false:'), '소리를 껐다');
+  if (await p.locator('#treePage.pocket').count()) await p.locator('#pkShut').click(); await p.waitForFunction(() => !document.getElementById('treePage').classList.contains('pocket'));
+  await p.locator('#pkBar [data-k=sound]').click(); const loud = p.locator('#pkPop button').first(); assert.equal(await loud.getAttribute('aria-label'), '소리 끄기', '소리는 아래 줄의 [소리]에 있다');
+  await loud.click(); await p.waitForFunction(() => TreePage.quiet); assert.equal(await loud.getAttribute('aria-label'), '소리 켜기', '소리를 껐다'); await p.keyboard.press('Escape');
   assert.equal(await p.evaluate(() => TreePage.playing), true, '소리를 꺼도 재생은 이어진다');
   assert.deepEqual(own.errors, []);
   // 주인이 아닌 사람과 손님: 주인만 쓰는 항목이 없다. 넓은 화면의 [더보기]에는 보기와 신고만 있다.
@@ -192,11 +167,11 @@ test('#3063 v51 배치 2: 좁은 트리 — 댓글 칸 120px 이상 · 반복·�
   const guest = await fGuest(browser, server.origin, 390, server.origin + '/v51/tree?t=' + SHARE + '&lang=ko');
   await guest.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
   for (const who of [other, guest]) {
-    await who.p.locator('#seeMenu').click();
-    assert.deepEqual(await items(who.p), ['반복:true:✓', '섞기:false:', ...(who === guest ? ['러브트리 4.1'] : [])], '주인용 항목 없이 손님만 4.1로 간다');
+    await press51(who.p, '#seeMenu');
+    assert.deepEqual(await items(who.p), ['보는 순서 · 담은 차례대로', '순서 바꾸기', '원본 보기', '반복:false:', '섞기:false:', 'tester_a', '이 순간 신고하기', '이 트리 신고하기', '덕질친구에게 묻기', '러브트리 4.1'], '주인용 항목이 없다. 휴대폰의 트리 화면에는 내 메뉴가 없어 회원도 여기서 4.1 로 간다');
     await laySize(who.p, 1280, 900);
     assert.deepEqual(await who.p.evaluate(() => ['seeMenu', 'momentMenu', 'seeLoop', 'seeMix'].map((id) => document.getElementById(id).getClientRects().length > 0)), [true, false, false, false], '넓은 화면은 ⋯ 하나에 모은다');
-    await who.p.locator('#seeMenu').click(); assert.deepEqual(await items(who.p), ['반복:false:', '섞기:false:', '넓게:false:', '영상만:false:', '전체 화면:false:', '이 순간 신고하기', ...(who === guest ? ['러브트리 4.1'] : [])], '넓은 화면의 ⋯ 에도 주인의 것이 없다'); await who.p.locator('#seeMenu').click();
+    await press51(who.p, '#seeMenu'); assert.deepEqual(await items(who.p), ['반복:false:', '섞기:false:', '넓게:false:', '영상만:false:', '전체 화면:false:', '이 순간 신고하기', ...(who === guest ? ['러브트리 4.1'] : [])], '넓은 화면의 ⋯ 에도 주인의 것이 없다'); await press51(who.p, '#seeMenu');
     assert.deepEqual(who.errors, []);
   }
 });
@@ -209,7 +184,10 @@ test('#3063 v51 배치 9: 전체 보기의 떠 있는 댓글·메모 줄이 모�
     for (const [w, h] of [[360, 640], [390, 844], [768, 1024]]) {
       await p.setViewportSize({ width: w, height: h });
       await layOpen(dev, key);
-      await p.locator('#seeBig').click();
+      if (w <= 760) {      // 휴대폰은 모양이 늘 화면 가득이고, 순서 줄은 그 아래에 있다
+        const gap = await p.evaluate(() => document.querySelector('#pkFilm').getBoundingClientRect().top - document.getElementById('treeShape').getBoundingClientRect().bottom); assert.ok(gap >= -1, skin + ' ' + w + ': 모양 아래 끝과 순서 줄 사이 ' + gap); continue;
+      }
+      await press51(p, '#seeBig');
       if (skin === 'wall') {
         // v7.3 영상 벽은 전체 보기에서 카드 안에서 틀고, 떠 있는 댓글·메모 줄 대신 전체 보기 틀(.held)을 쓴다.
         await p.waitForFunction(() => document.getElementById('treePage').classList.contains('held'), null, { timeout: 5000 });
@@ -364,11 +342,15 @@ test('#3063 묶음 3 초점 표: 종·묻기·언어·친구·판·전체 지도
     const dev = who === '회원' ? await device(browser, server.origin, { width }) : await page(browser, server.origin, { width });
     await dev.p.addInitScript(keyLib);
     for (const [base, lang] of [['v51', 'ko'], ['v51', 'th'], ...(width === 768 ? [] : [['v5', 'ko']])]) {
-      await dev.go('/' + base + '/tree?t=' + encodeURIComponent(who === '회원' ? key : shareId) + '&lang=' + lang);
-      await dev.p.waitForFunction((v) => typeof TreePage === 'object' && !!TreePage.tree && document.documentElement.classList.contains('up') && !!K.find('#brandToggle') && (v === 'v5' || !!K.find('.core')), base, { timeout: 20000 });
-      const rows = []; for (const r of WINDOWS) if (await dev.p.evaluate((s) => !!K.find(s), r[1])) rows.push(r);
+      // 휴대폰의 5.1 트리 화면에는 위 머리줄과 아래 메뉴가 없다: 지도는 트리에서, 나머지는 대문에서 본다
+      for (const path of width === 390 && base === 'v51' ? ['/tree?t=', '/?lang='] : ['/tree?t=']) {
+      const tree = path !== '/?lang=', bare = tree && width === 390 && base === 'v51';
+      await dev.go('/' + base + (tree ? path + encodeURIComponent(who === '회원' ? key : shareId) + '&lang=' : path) + lang);
+      await dev.p.waitForFunction(([v, tree, bare]) => typeof TreePage === 'object' && (!tree || !!TreePage.tree) && document.documentElement.classList.contains('up') && (bare || !!K.find('#brandToggle')) && (v === 'v5' || !tree || !!K.find('.core')), [base, tree, bare], { timeout: 20000 });
+      const rows = []; for (const r of WINDOWS) if ((tree || r[1] !== '.core') && await dev.p.evaluate((s) => !!K.find(s), r[1])) rows.push(r);
       rows.forEach((r) => seen.add(who + ' ' + base + ' ' + r[0]));
       await walkWindows(dev.p, rows, [base, who, width, lang].join(' '), width);
+      }
     }
     assert.deepEqual(dev.errors, [], who + ' ' + width + ': 화면 오류 0');
     await dev.ctx.close();
@@ -477,7 +459,7 @@ test('#3063 묶음 3: 연 단추가 다시 그려져도 제자리로(먼저 닫�
 
   // 1) 묻기를 닫자마자 지도를 열고 닫는다. 느린 기기처럼 하트가 1.5초 동안 거듭 새로 그려져도 [AI] 를 거치지 않고 새 하트에 선다.
   await go('/v51/tree?t=' + encodeURIComponent(key), () => !!TreePage.tree && !!K.find('.core'));
-  await at('#aiGo'); await press('Enter'); await p.waitForFunction(() => K.now().closest('#askBox')); await press('Escape');
+  await at('#pkMore'); await press('Enter'); await p.waitForFunction(() => K.open('#momentMenu')); await p.locator('#momentMenu').getByRole('button', { name: '덕질친구에게 묻기', exact: true }).focus(); await press('Enter'); await p.waitForFunction(() => K.now().closest('#askBox')); await press('Escape');      // 휴대폰의 트리 화면에는 위 머리줄이 없다
   await at('.core'); await press('Enter'); await p.waitForFunction(() => K.open('#mapAll'));
   await p.evaluate(() => { globalThis.__went = []; addEventListener('focusin', (e) => __went.push(K.name(e.composedPath()[0])), true); });
   await press('Escape'); await p.waitForFunction(() => !K.open('#mapAll'));
@@ -485,7 +467,7 @@ test('#3063 묶음 3: 연 단추가 다시 그려져도 제자리로(먼저 닫�
   await lands('.core', '거듭 다시 그려진 뒤 새 하트로');
   assert.deepEqual((await p.evaluate(() => __went)).filter((x) => !x.includes('core')), [], '그사이 다른 곳을 거치지 않는다');
   // 사용자가 다른 곳으로 옮겼으면 다시 그려져도 가져오지 않는다.
-  await at('#bell'); await p.evaluate(() => TreePage.repaint()); await p.waitForTimeout(300); assert.equal(await now(), '#bell', '옮긴 초점은 그대로');
+  await at('#pkMore'); await p.evaluate(() => TreePage.repaint()); await p.waitForTimeout(300); assert.equal(await now(), '#pkMore', '옮긴 초점은 그대로');
 
   // 2) 종 안의 [다시 시도]: Tab 으로 닿고, 또 실패하면 새 [다시 시도] 로, 되면 창 안에 남고, Esc 는 종으로.
   const retry = (box) => p.evaluate((b) => { const x = document.querySelector(b); return [...x.querySelectorAll('button')].some((e) => e.textContent === '다시 시도' && K.on(e)); }, box);
@@ -509,23 +491,24 @@ test('#3063 묶음 3: 연 단추가 다시 그려져도 제자리로(먼저 닫�
   await server.communityRepo.applySanction({ productId: 'lovetree', subjectId: 'subject-a', kind: 'restrict_write', reason: '초점 시험', endsAt: '2099-01-02T03:04:00.000Z', actorSubjectId: 'admin', at: new Date().toISOString() });
   for (const [base, box] of [['/v51', '#rightsDialog'], ['/v5', '#sanctionNotice']]) {
     rule = (path, method) => (method === 'PUT' && /\/(reaction|visibility)$/.test(path) ? { status: 403, code: 'member_write_restricted' } : 0);
-    await go(base + '/tree?t=' + encodeURIComponent(key), () => !!TreePage.tree && (!!K.find('#treeOpen') || !!K.find('#treeCare'))); if (base === '/v51') { await p.waitForFunction((b) => document.querySelector(b).open, box); await press('Escape'); await p.waitForFunction((b) => !document.querySelector(b).open, box); }      // 5.1 은 들어오면 저절로 한 번 알린다
+    await go(base + '/tree?t=' + encodeURIComponent(key), () => !!TreePage.tree && (!!K.find('#treeOpen') || !!K.find('#pkMore'))); if (base === '/v51') { await p.waitForFunction((b) => document.querySelector(b).open, box); await press('Escape'); await p.waitForFunction((b) => !document.querySelector(b).open, box); }      // 5.1 은 들어오면 저절로 한 번 알린다
     const refuse = () => p.evaluate(() => { void account.like('share' + 'Q'.repeat(20), 'm-1', true).catch(() => 0); }), shown = () => p.waitForFunction((b) => document.querySelector(b)?.open && document.querySelector(b).contains(K.now()), box, { timeout: 8000 }).catch(async () => assert.fail(base + ' 안내가 뜬다 — ' + await p.evaluate(() => [K.name(K.now()), [...document.querySelectorAll('dialog[open]')].map((d) => d.id + d.innerText.slice(0, 40)), document.querySelector('#toast')?.textContent, document.querySelector('#treeOpen')?.textContent].join(' | ')) + JSON.stringify(server.calls.slice(-5))));
     const inside = async () => { const n = await p.evaluate((b) => { const all = K.list(document.querySelector(b)); globalThis.__left = new Set(all); __left.delete(K.now()); return all.length; }, box); for (let i = 0; i <= n + 2; i++) { await press('Tab'); await p.evaluate(() => __left.delete(K.now())); } assert.deepEqual(await p.evaluate(() => [...__left].map(K.name)), [], base + ': 안내의 모든 단추에 닿는다'); };
     // 누른 단추로
     // 5.1 의 휴대폰은 공개 범위가 트리 메뉴 ⋯ 안에 있다: 닫으면 메뉴를 연 단추로 돌아온다
-    const by = base === '/v51' ? '#treeCare' : '#treeOpen';
+    const by = base === '/v51' ? '#pkMore' : '#treeOpen';
     await at(by); await press('Enter');
     if (base === '/v51') {
-      await p.waitForFunction(() => document.querySelector('#care').open); await p.locator('#care .careRow', { hasText: /^나만 보기$/ }).focus(); await press('Enter');
+      await p.waitForFunction(() => K.open('#momentMenu')); await p.locator('#momentMenu').getByRole('button', { name: '나만 보기', exact: true }).focus(); await press('Enter');
       await p.waitForFunction(() => document.activeElement?.dataset.range === 'private');
       await press('Tab'); await press('Tab');
       assert.equal(await p.evaluate(() => document.activeElement?.dataset.range), 'public');
       await press('Enter');
     }
     await shown(); await inside(); await press('Escape'); await p.waitForFunction((b) => !document.querySelector(b).open, box); await lands(by, base + ': 안내를 닫으면 누른 단추로');
-    // 담기 위에
-    await at('#menu [data-do=add]'); await press('Enter'); await p.waitForFunction(() => K.open('#composer'), null, { timeout: 5000 }).catch(async () => assert.fail(base + ' 담기 ' + await now())); await at(base === '/v5' ? '#close' : '#bringAdd'); await refuse(); await shown();
+    // 담기 위에(5.1 은 위 머리줄과 아래 메뉴가 있는 대문에서)
+    if (base === '/v51') { await go('/v51/', () => !!K.find('#bell') && !!K.find('#menu [data-do=add]')); await p.waitForFunction((b) => document.querySelector(b)?.open, box); await press('Escape'); await p.waitForFunction((b) => !document.querySelector(b).open, box); }
+    await at('#menu [data-do=add]'); await press('Enter'); await p.waitForFunction(() => K.open('#composer'), null, { timeout: 5000 }).catch(async () => assert.fail(base + ' 담기 ' + await now())); if (base === '/v51') await p.waitForTimeout(900); await at(base === '/v5' ? '#close' : '#bringAdd'); await refuse(); await shown();
     await press('Escape'); await p.waitForFunction((b) => !document.querySelector(b).open, box); assert.equal(await p.evaluate(() => K.open('#composer')), true, base + ': 담기는 그대로'); await lands(base === '/v5' ? '#close' : '#bringAdd', base + ': 담기 안의 그 자리로');
     await press('Escape'); await p.waitForFunction(() => !K.open('#composer')); await lands('#menu [data-do=add]', base + ': 담기를 닫으면 [담기] 로');
     // 종 위에
@@ -607,7 +590,8 @@ test('#3135 댓글 삭제 되돌리기: 트리·릴에서 [되돌리기], 되돌
   assert.equal((await comments()).some((c) => c.body.endsWith('릴 되돌릴 댓글')), false, '릴 삭제도 서버에 반영');
   await p.locator('#rlPanel .community-comment-undo button').click();
   await p.waitForFunction(() => document.getElementById('rlPanel')?.textContent.includes('릴 되돌릴 댓글'), null, { timeout: 10000 });
-  assert.equal((await comments()).some((c) => /^0:\d\d 릴 되돌릴 댓글$/.test(c.body)), true, '릴 되돌리면 서버에도 남는다');
+  const restored = (await comments()).find((c) => c.body === '릴 되돌릴 댓글');
+  assert.ok(restored && typeof restored.sec === 'number' && restored.sec >= 0, '릴 되돌리면 서버에도 남는다 — 글은 본문만, 초는 따로 ' + JSON.stringify(restored));
   failRule = (path, method) => method === 'POST' && /\/api\/community\/comments\/[^/]+\/restore$/.test(path);
   await p.locator('#rlPanel .talks li', { hasText: '릴 되돌릴 댓글' }).locator('button.plain').click();
   await p.waitForFunction(() => !!document.querySelector('#rlPanel .community-comment-undo'), null, { timeout: 10000 });
@@ -643,7 +627,7 @@ test('#3135 마지막 순간 옮기기 확인과 되돌리기 순서 실패 안�
     await dev.go(base + '/tree?t=' + last.src);
     await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.getElementById('seeAt').textContent === '1 / 1', null, { timeout: 20000 });
     const moveTo = async (targetName) => {
-      await p.locator('#seeMenu').click();
+      await press51(p, '#seeMenu');
       await p.locator('#momentMenu button', { hasText: '다른 트리로 옮기기' }).click();
       await p.waitForFunction((name) => [...document.querySelectorAll('#momentMenu button')].some((b) => b.textContent === name), targetName, { timeout: 20000 });
       await p.locator('#momentMenu button', { hasText: targetName }).click();
@@ -669,7 +653,7 @@ test('#3135 마지막 순간 옮기기 확인과 되돌리기 순서 실패 안�
     const undo = await makePair(dev, base === '/v51' ? '51 되돌림' : '5 되돌림', 3);
     await dev.go(base + '/tree?t=' + undo.src);
     await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.getElementById('seeAt').textContent === '1 / 3', null, { timeout: 20000 });
-    await p.locator('#seeNext').click();
+    await press51(p, '#seeNext');
     await p.waitForFunction(() => document.getElementById('seeAt').textContent === '2 / 3', null, { timeout: 10000 });
     await moveTo(base === '/v51' ? '51 되돌림 도착' : '5 되돌림 도착');
     await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && TreePage.tree.moments.length === 2, null, { timeout: 15000 });
@@ -708,18 +692,19 @@ test('#44 자판: 순간 번호·더 보기·모양 목록에서 초점과 펼�
     const key = await save51(dev, 'love', 5, '자판 ' + width);
     await open51(dev, key);
     const press = (k) => p.keyboard.press(k);
-    for (const [by, id] of [['seeAt', 'atMenu'], ['seeMenu', 'momentMenu'], ['seeShape', 'shapeMenu']]) {
-      const opener = p.locator('#' + by);
+    const phone = width === 390, SHAPE = '#pkBar [data-k=shape]';      // 휴대폰(디자인 11판): 번호 목록 대신 순서 줄, 더 보기는 머리줄의 ⋯, 모양은 아래 줄
+    for (const [by, id] of phone ? [['pkMore', 'momentMenu'], [SHAPE, 'shapeMenu']] : [['seeAt', 'atMenu'], ['seeMenu', 'momentMenu'], ['seeShape', 'shapeMenu']]) {
+      const at = by.startsWith('#') ? by : '#' + by, opener = p.locator(at);
       const box = p.locator('#' + id);
       const check = (ok, why) => { if (!ok) issues.push(`${width} ${by}: ${why}`); };
       const inside = () => box.evaluate((el) => el.contains(document.activeElement));
-      await tabTo51(p, '#' + by);
+      await tabTo51(p, at);
       await press('Enter');
       await box.waitFor({ state: 'visible' });
       check(await inside(), '열자마자 목록 안');
       check(await opener.getAttribute('aria-expanded') === 'true', '펼침');
       check(await opener.getAttribute('aria-controls') === id, '목록 연결');
-      if (by !== 'seeMenu') check(await box.locator(':focus[aria-pressed=true]').count() === 1, '현재 위치');
+      if (id !== 'momentMenu') check(await box.locator(':focus[aria-pressed=true]').count() === 1, '현재 위치');
       await tabTo51(p, '#' + id + ' button');
       await press('Home');
       await press('ArrowDown');
@@ -728,7 +713,7 @@ test('#44 자판: 순간 번호·더 보기·모양 목록에서 초점과 펼�
       await box.waitFor({ state: 'hidden' });
       check(await opener.evaluate((el) => el === document.activeElement && el.matches(':focus-visible')), 'Esc 뒤 초점');
       check(await opener.getAttribute('aria-expanded') === 'false', '접힘');
-      await tabTo51(p, '#' + by);
+      await tabTo51(p, at);
       await press('Space');
       await box.waitFor({ state: 'visible' });
       await press('Tab');
@@ -782,8 +767,8 @@ test('#44 자판: 전체 보기 안에서 이동해도 Esc 뒤 전체 보기 단
   const returned = [];
   for (const width of [1366, 390]) {
     const dev = await device(browser, server.origin, { width });
-    const { p } = dev;
-    await open51(dev, await save51(dev, 'love', 5, '전체 보기 ' + width));
+    const { p } = dev; const key = await save51(dev, 'love', 5, '전체 보기 ' + width); await open51(dev, key);
+    if (width === 390) await draftTree51(p, { skin: 'love', moments: await p.evaluate(() => TreePage.tree.moments.map((m) => ({ ...m }))) });      // 휴대폰의 [전체 보기]는 심기 전 트리에 있다
     await tabTo51(p, '#seeBig');
     await p.keyboard.press('Enter');
     const stage = p.locator('#treePage.bigStage');
@@ -808,7 +793,7 @@ test('#44 자판: 옮길 트리를 기다릴 때와 불러오지 못했을 때 �
     const dev = await device(browser, server.origin, { width });
     const { p } = dev;
     await open51(dev, await save51(dev, 'love', 3, '옮기기 ' + width));
-    await tabTo51(p, '#seeMenu');
+    const by = width === 390 ? 'pkMore' : 'seeMenu'; await tabTo51(p, '#' + by);
     await p.keyboard.press('Enter');
     await p.keyboard.press('Home');
     const menu = p.locator('#momentMenu');
@@ -843,7 +828,7 @@ test('#44 자판: 옮길 트리를 기다릴 때와 불러오지 못했을 때 �
     await menu.locator('.retry').waitFor({ state: 'visible' });
     await check();
     await p.keyboard.press('Escape');
-    assert.equal(await p.evaluate(() => document.activeElement.id), 'seeMenu');
+    assert.equal(await p.evaluate(() => document.activeElement.id), by);
     assert.deepEqual(dev.errors, []);
     await dev.ctx.close();
   }

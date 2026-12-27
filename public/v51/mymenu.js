@@ -186,7 +186,7 @@ const Mine=(()=>{
   // 처음에는 모두 접혀 있고 하나를 펼치면 앞의 것이 접힌다. 디자인의 열두 줄 가운데 5.1 에 아직 없는 느낌 한꺼번에 고르기 · 블로그에 붙이기는 뺐다.
   use(){
    const count=rows=>T('useCount',{n:rows.flatMap(g=>g.ids).length});
-   const item=([k,old])=>{const ko=Lang.now==='ko'||!old,x=el('details','mnUse'),s=el('summary'),ol=el('ol');s.append(el('b','',T(ko?k+'T':old+'T')));ol.append(...T(ko?k:old).split('|').map(t=>el('li','',t)));x.name='mnUse';x.append(s,ol);return x};
+   const item=([k,old])=>{const ko=Lang.now==='ko'||!old,x=el('details','mnUse'),s=el('summary'),ol=el('ol');s.append(el('b','',T(ko?k+'T':old+'T')));ol.append(...T(k==='use51_see'&&matchMedia('(max-width:760px)').matches?'use51_seeP':ko?k:old).split('|').map(t=>el('li','',t)));x.name='mnUse';x.append(s,ol);return x};
    return [card(finger()),el('h3','mnG',T('useBasic')),card(...USES.map(item)),el('h3','mnG',T('useMore')),card(li(T('plays'),count(plays()),'usePlay'),li(T('useShapeT'),count(shapes()),'useShape'))]
   },
   // 놀이는 읽는 것보다 해 보는 것이 빠르다: 이름과 한 줄, 누르면 바로 열린다.
@@ -196,7 +196,7 @@ const Mine=(()=>{
    const all=[];return shapes().flatMap(g=>{
     const c=card(),w=el('div','mnChips'),o=el('ol');c.classList.add('mnHows');o.id='mnHow_'+g.k;o.hidden=true;all.push([w,o]);
     w.append(...g.ids.map(id=>{const b=press('',SHAPES[id].name,()=>{const on=b.getAttribute('aria-expanded')==='true';for(const [x,y] of all){y.hidden=true;x.querySelectorAll('button').forEach(z=>z.setAttribute('aria-expanded','false'))}
-      if(on)return;b.setAttribute('aria-expanded','true');o.replaceChildren(...how(id).split('|').map(t=>el('li','',t)));o.hidden=false;o.scrollIntoView({block:'nearest'})});b.dataset.shape=id;b.setAttribute('aria-expanded','false');b.setAttribute('aria-controls',o.id);return b}));
+      if(on)return;b.setAttribute('aria-expanded','true');o.replaceChildren(...how(id).split('|').filter(t=>!matchMedia('(max-width:760px)').matches||!t.includes('['+T('fullView')+']')&&!t.includes('[‹ ')).map(t=>el('li','',t)));o.hidden=false;o.scrollIntoView({block:'nearest'})});b.dataset.shape=id;b.setAttribute('aria-expanded','false');b.setAttribute('aria-controls',o.id);return b}));
     c.append(w,o);return [el('h3','mnG',GROUP_NAME[g.k]),c]})}
  };
  const NAMES={main:'myMenu',set:'settings',help:'mine51_help',fans:'mine51_fans',follow:'mine51_follow',liked:'mnLiked',said:'mnSaid',lang:'language',blocks:'sfBlockedTitle',sent:'sentLinks',notice:Lang.now==='ko'?'door51_notices':'notices',use:'howTo',usePlay:'plays',useShape:'useShapeT',policy:'hb_policy'};

@@ -34,7 +34,7 @@ export function publicComment(row,viewer,{handles,canModerate=false,ownerId=null
  const authorHandle=removed?'':handles?.get(row.subjectId)||'';
  const deletedAt=Date.parse(row.updatedAt||'');
  const canRestore=removed&&Number.isFinite(deletedAt)&&at-deletedAt<=30*24*60*60*1000&&row.subjectId!==DELETED_COMMENT_SUBJECT&&!!viewer&&(row.deletedByRole==='author'?row.subjectId===viewer:(!row.deletedByRole||row.deletedByRole==='tree_owner')&&ownerId===viewer);
- return {id:row.id,parentId:row.parentId||'',deleted:removed,body:removed?'':row.body,createdAt:row.createdAt,updatedAt:row.updatedAt,...(canRestore?{canRestore:true}:{}),
+ return {id:row.id,parentId:row.parentId||'',deleted:removed,body:removed?'':row.body,sec:removed?null:row.sec==null?null:Number(row.sec),createdAt:row.createdAt,updatedAt:row.updatedAt,...(canRestore?{canRestore:true}:{}),
   edited,mine,canDelete:!removed&&(mine||canModerate),canEdit:mine,isOwner,authorHandle,...(authorHandle&&publicFace(handles,row.subjectId).characterId?{authorCharacterId:publicFace(handles,row.subjectId).characterId}:{}),
   authorLabel:removed?'':mine?'나':authorHandle?'@'+authorHandle:'떠난 회원',...(aiTester&&!removed?{aiTester:true}:{})};
 }

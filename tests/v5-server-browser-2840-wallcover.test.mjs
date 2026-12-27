@@ -4,6 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { startV5Server, SITE, VIDEO, REQUIRE, launchV5BrowserWithYouTubeFake } from './helpers/v5-server-2840.mjs';
+import { draftTree51 } from './helpers/v5-server-2840-tree.mjs';
 
 let chromium, skip = false;
 try {
@@ -11,8 +12,9 @@ try {
   if (!existsSync(chromium.executablePath())) skip = 'Playwright Chromium이 없어 #2840 화면 시험을 건너뜀';
 } catch { skip = 'playwright 패키지가 없어 #2840 화면 시험을 건너뜀'; }
 
+// 순간은 길게 둔다: 느린 기계에서는 카드가 가운데에 오기 전에 짧은 순간이 끝나 다음 순간으로 넘어간다
 const moments = Array.from({ length: 7 }, (_, i) => ({
-  momentKey: 'cover-moment-' + String(i + 1).padStart(5, '0'), id: VIDEO, start: 1 + i, hit: 2 + i, end: 9 + i, whole: false, out: false,
+  momentKey: 'cover-moment-' + String(i + 1).padStart(5, '0'), id: VIDEO, start: 1 + i, hit: 2 + i, end: 50 + i, whole: false, out: false,
   note: '순간 ' + (i + 1), memo: '', shape: '하트', vertical: i === 2, videoTitle: '영상 ' + (i + 1)
 }));
 
@@ -80,7 +82,7 @@ const watchFrames = () => {
 for (const [width, height, panel] of [[360, 740, false], [390, 844, false], [740, 360, true]]) {
   const what = width + '×' + height + (panel ? ' 설정을 연 채' : '');
   test('5.1 영상 벽: 카드가 움직이는 동안에도 설정과 안내 친구가 재생기를 덮지 않는다 — ' + what + ' 넘기고 바로 틀기 (보통 속도 · 1/12)', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
-    const server = await startV5Server({ root: SITE });
+    const server = await startV5Server({ root: SITE, people: [] });
     const browser = await launchV5BrowserWithYouTubeFake(() => chromium.launch({ headless: true }));
     t.after(async () => { await browser.close(); await server.close(); });
     const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'no-preference', deviceScaleFactor: 1, isMobile: !panel, hasTouch: !panel });
@@ -95,7 +97,7 @@ for (const [width, height, panel] of [[360, 740, false], [390, 844, false], [740
       localStorage.setItem('lt72.grown', JSON.stringify({ [key]: moments.length }));
       return key;
     }, moments);
-    await p.goto(server.origin + '/v51/tree?t=' + encodeURIComponent(key), { waitUntil: 'load' });
+    if (width <= 760) await draftTree51(p, { guest: false, skin: 'wall', moments }); else await p.goto(server.origin + '/v51/tree?t=' + encodeURIComponent(key), { waitUntil: 'load' });      // 휴대폰 폭의 [전체 보기]는 심기 전 트리에 있다
     await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && !!document.getElementById('treeShape').lime && !!globalThis.Pal51?.layer?.isConnected, null, { timeout: 20000 });
     await p.evaluate(watchFrames);
     const wait = (fn, label, timeout = 20000) => p.waitForFunction(fn, null, { timeout }).catch(async (e) => { throw new Error(what + ' ' + label + ': ' + e.message + ' ' + JSON.stringify(await p.evaluate(() => window.__cover))); });

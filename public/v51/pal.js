@@ -56,17 +56,19 @@ export const Pal=(()=>{
  };
  const TAIL=[['#treeSend',''],['#seeBig','s'],['#seeShape','']];
  const word=k=>T(k);      // 이어 붙인 열쇠
- const wordsOf=k=>{const said=word('gp_'+k).split('|');let i=0;return GUIDE[k][2].map(([move,q,f])=>[move?T(move):said[i++],q,f,!!move])},tails=()=>T('gp_tail').split('|').map((s,i)=>[s,...TAIL[i]]);
+ const wordsOf=k=>{const said=word('gp_'+k).split('|');let i=0;return GUIDE[k][2].map(([move,q,f])=>[move?T(move):said[i++],q,f,!!move]).map(told).filter((r,i)=>r[0]&&!(k==='book'&&!i&&document.documentElement.classList.contains('pkOnly')))},tails=()=>T('gp_tail').split('|').map((s,i)=>[s,...TAIL[i]]).map(told).filter(r=>r[0]);
+ // 휴대폰의 트리 화면에는 [전체 보기]가 없고 [보기 바꾸기]는 [모양]이다
+ const told=r=>!document.documentElement.classList.contains('pkOnly')||typeof r[0]!=='string'?r:[r[0].includes('['+T('fullView')+']')?'':r[0].replaceAll('['+T('shapeSwitch')+']','['+T('pt_shape')+']'),...r.slice(1)];
  // ---------- 자리 ----------
  const THING='.node,.sc-bud,.roadOne,.cell[data-pick],.variant,.zoom,.lpKeys,.deck,.volume,.books,.pbSpines,.pbTurn,.pbPic,.reads,.calMonth,.pad,.tear,.untear,.torn-pile,.film,.live,.turns,.obBook,.obNums,.obBack,.book-slot.is-selected,.wallTune .wtOpen,.wtBox,.roadFoot,.page.front,.why,.word,.thumb,.what b,.wtOpen,.stop,.lpVol,.covers,.lpDiscWrap,.lpCtl,.lpHead,.lpClose,.lpTone,.lpDots,.lpCount,.slip,[data-tool],.calSwap,.setLove,.mapFoot,.mapTop,button:not([class^=pal])';
  // 원래 자리를 내주는 것은 단추를 가릴 때뿐이다. 옮겨 갈 때는 글과 재생기도 피한다.
  const CTL='button,a[href],input:not([type=hidden]),select,textarea,summary,[role=button],[role=link],[role=tab],[role=radio],[role=checkbox],[role=switch],[role=slider],[role=menuitem],[role=option],[data-pick],.book-slot';
  const REST_ITEMS='.roadName,.roadDate,.roadMile,.roadSay,.roadDay,.roadRest,.roadOne em,.roadOne u,.roadFeel,.roadWalk,.page,.what,.card,.leafy .dot,[data-slip],.slot,.lpSlot,.lpSeat,.bkSlot,.bkSeat,.obSlot,.bpSlot,.ltMediaView,.ltMediaPoster,iframe,video,.pbMemo,.pbCap,.pbNext,.pbWhen,.pbFoot,.bkCap,.bkNote,.bkNext,.lbName,.words,.note,.ghost,.scene';
- const OVER='#see,#seeStage,#seeSlot,#seg,#seeFoot,#seeTop,#seeMore,#bigBar,.wideBar,#treeTop,#film,#sidePanel,#memoTray,#shapeMenu,#momentMenu,#atMenu,#homeTop,#menu';
+ const OVER='#pkZoom,#pkBar,#pkFilm,#see,#seeStage,#seeSlot,#seg,#seeFoot,#seeTop,#seeMore,#bigBar,.wideBar,#treeTop,#film,#sidePanel,#memoTray,#shapeMenu,#momentMenu,#atMenu,#homeTop,#menu';
  let layer=null,me=null,btn=null,img=null,bub=null,host=null,id='',mode='',mark='',step=-1,x=0,y=0,S=80,walk=0,born=0,shutAt=0,invited='',timer=0,hiding=0,drag=false,pin=null,restX=.03;
  // rest: 아래에서 머리만 내밀고 쉰다(누르면 뿅 올라와 한 줄 알려 주고 다시 내려간다). 이 브라우저에 기억한다. pin: 끌어다 놓은 자리(이 트리를 보는 동안)
  let rest=readLocal('pal2.rest')==='1';
- const setRest=v=>{if(!v)unwatch();if(v!==rest)Limo51.sit(v,v&&layer?layer.getBoundingClientRect().left+x:null);rest=v;try{if(v)localStorage.setItem('lt72.pal2.rest','1');else localStorage.removeItem('lt72.pal2.rest')}catch{}},home=()=>rest?restSpot():pin;
+ const setRest=v=>{if(!v)unwatch();if(v!==rest)Limo51.sit(v,v&&layer?layer.getBoundingClientRect().left+x:null);rest=v;try{if(v)localStorage.setItem('lt72.pal2.rest','1');else localStorage.removeItem('lt72.pal2.rest')}catch{}},low=()=>document.documentElement.classList.contains('pkOnly'),home=()=>rest||low()&&!pin?restSpot():pin;      // low: 휴대폰의 트리 화면(디자인 11판)에서는 아래에서 머리만 내밀고 있다
  const near=([a,b])=>Math.hypot(a-x,b-y)<4;
  const calm=()=>typeof reduced==='function'&&reduced(),root=()=>host?.lime?.box?.isConnected?host.lime.el:host,kind=()=>{if(id!=='love')return id;const r=root();return r?.querySelector('.field.k1')?'love1':r?.querySelector('.field.k2')?'love2':'love'},guide=()=>GUIDE[kind()];
  const mine=()=>{const t=TreePage.tree;return !!t&&(t.mine||t.mix)};
@@ -77,7 +79,7 @@ export const Pal=(()=>{
  }
  // 끌면 따라온다. 맨 아래에 놓으면 거기서 쉬고, 다른 데 놓으면 그 자리에 있는다
  function grab(e){
-  if(e.button)return;const x0=e.clientX,y0=e.clientY,bx=x,by=y;let on=false;
+  if(e.button)return;const q=me.getBoundingClientRect(),l=layer.getBoundingClientRect(),x0=e.clientX,y0=e.clientY,bx=q.left-l.left,by=q.top-l.top;let on=false;
   const mv=v=>{const dx=v.clientX-x0,dy=v.clientY-y0;if(!on){if(Math.hypot(dx,dy)<7)return;on=true;if(undo)stop();shut();btn.classList.add('held');try{btn.setPointerCapture(e.pointerId)}catch{}}x=Math.max(0,Math.min(layer.clientWidth-S,bx+dx));y=Math.max(0,Math.min(layer.clientHeight-S*.4,by+dy));me.style.transition='none';me.style.transform='translate('+x+'px,'+y+'px)'};
   const up=()=>{btn.removeEventListener('pointermove',mv);btn.removeEventListener('pointerup',up);btn.removeEventListener('pointercancel',up);if(!on)return;btn.classList.remove('held');drag=true;setTimeout(()=>{drag=false},80);if(y>layer.clientHeight-S*.95){restX=x/layer.clientWidth;setRest(true);go(home())}else{setRest(false);pin=[x,y]}};
   btn.addEventListener('pointermove',mv);btn.addEventListener('pointerup',up);btn.addEventListener('pointercancel',up)
@@ -259,11 +261,11 @@ export const Pal=(()=>{
  function restSpot(){
   const w=layer.clientWidth,h=layer.clientHeight;
   if(!w||!h)return [0,0];
-  const re=root(),a=layer.getBoundingClientRect();
+  const re=root(),a=layer.getBoundingClientRect(),rx=low()&&!rest?.8:restX;
   const state=cache?.re===re?cache:watch(re);
   state.flush();
   const last=state.rect,frame=document.timeline.currentTime;
-  const same=last&&last.width===a.width&&last.height===a.height&&last.left===a.left&&last.top===a.top&&state.s===S&&state.x===restX&&state.mark===mark;
+  const same=last&&last.width===a.width&&last.height===a.height&&last.left===a.left&&last.top===a.top&&state.s===S&&state.x===rx&&state.mark===mark;
   if(same&&!state.dirty&&frame===state.frame)return state.pos;
   // 모양이 직접 시작한 애니메이션은 속성 변경이나 끝 알림이 없을 수도 있다. 끝난 뒤에도 한 번 더 잰다.
   const moving=id==='wall'||re.getAnimations({subtree:true}).some(g=>{
@@ -272,10 +274,10 @@ export const Pal=(()=>{
   });
   state.frame=frame;
   if(same&&!state.dirty&&!moving&&!state.moving)return state.pos;
-  const base=[Math.max(6,Math.min(w-S-6,w*restX)),h-S*.62];
+  const base=[Math.max(6,Math.min(w-S-6,w*rx)),h-S*.62];
   if(!same||moving||state.moving||!state.pads)state.pads=new WeakMap();
   const pos=avoid(re,a,w,h,base,same&&moving&&state.pos,state.pads);
-  Object.assign(state,{rect:a,s:S,x:restX,mark,pos,moving,dirty:false});
+  Object.assign(state,{rect:a,s:S,x:rx,mark,pos,moving,dirty:false});
   return pos;
  }
  // 사진을 가리지 않는 자리 가운데 가장 가까운 곳(aim) 또는 멀리 떨어진 아무 곳(산책)
@@ -322,7 +324,7 @@ export const Pal=(()=>{
   const [text,q]=all[step],n=q&&spot(q);let ms=0;stop();
   if(all[step][3]){const k=step;setTimeout(()=>{if(k===step)demo(false).then(ok=>{if(!ok)say(text)})},420);return}      // 순서 바꾸기는 말 대신 시범
   if(n){const a=layer.getBoundingClientRect(),r=n.getBoundingClientRect();if(q[0]!=='#')ms=go(free([Math.min(a.width-S,Math.max(S,r.left+r.width/2-a.left)),Math.min(a.height-S,Math.max(S,r.top+r.height/2-a.top))]));setTimeout(()=>n.isConnected&&flash(n),Math.max(260,ms*.8))}
-  if(!ms&&rest)ms=go([x,Math.max(6,layer.clientHeight-S-10)]);
+  if(!ms&&(rest||low()&&!pin))ms=go([x,Math.max(6,layer.clientHeight-S-10)]);
   setTimeout(()=>{if(mine0===turn&&layer.isConnected)say(text,{at:n,foot:true})},Math.max(120,ms*.75))
  }
  function dress(){const g=guide();if(!g)return;const s=LT.lemon(g[0]);if(img.getAttribute('src')!==s)img.src=s;layer.dataset.who=g[0]}

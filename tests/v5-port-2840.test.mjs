@@ -22,9 +22,12 @@ test('5.1 첫 문서의 요청 수와 압축 크기, 스타일 차례와 원본 
   await build({ root: fileURLToPath(new URL('../', import.meta.url)), logLevel: 'silent', build: { outDir: out, emptyOutDir: true } });
   const html = await readFile(join(out, 'v51/index.html'), 'utf8');
   const original = await readFile(new URL('v51/index.html', root), 'utf8');
+  // #3135 빌드한 문서는 js·css 를 내용 해시 주소로 부른다. 해시 표시를 되돌려 원래 주소로 견준다(차례와 속성은 그대로 본다).
+  const unhashed = text => text.replace(/\/_[0-9a-f]{8}\./g, '/');
+  const built = unhashed(html);
   const styles = text => [...text.matchAll(/<link rel="stylesheet" href="([^"]+)"([^>]*)>/g)].map(m => [m[1], m[2]]);
   const scripts = text => [...text.matchAll(/<script\b[^>]*\bsrc="([^"]+)"[^>]*>/g)].map(m => m[0]);
-  assert.deepEqual(scripts(html), scripts(original), '각 스크립트의 주소·속성·실행 차례');
+  assert.deepEqual(scripts(built), scripts(original), '각 스크립트의 주소·속성·실행 차례');
   // 첫 문서와 직접 부르는 스크립트·스타일만 센다. 화면을 연 뒤 쓰는 파일은 중복해서 세지 않는다.
   const refs = [...html.matchAll(/<(?:script\b[^>]*\bsrc|link rel="stylesheet" href)="([^"]+)"/g)].map(m => m[1]);
   const initial = [Buffer.from(html), ...await Promise.all(refs.map(f => readFile(join(out, f))))];
@@ -33,18 +36,19 @@ test('5.1 첫 문서의 요청 수와 압축 크기, 스타일 차례와 원본 
   // #3213 80-3: 세계 첫눈 반한 초를 보내는 코드와 놀이 답 글이 첫 문서 묶음에 더해졌다.
   // #3281: 다른 탭 회원 바뀜 때 앞 회원의 것을 가리는 코드와 회원 확인 세 갈래(readWho)가 store.js 에 들어가 약 2000 바이트 늘었다.
   assert.ok(bytes <= 753000, `첫 문서와 직접 부르는 파일 ${bytes}바이트`);
-  const before = styles(original), after = styles(html);
+  const before = styles(original), after = styles(built);
   const packed = after.filter(([url]) => !before.some(([old]) => old === url));
   assert.equal(packed.length, 1);
   // 배포 직후 묶음이 없거나 빈 응답이면 같은 위치에 원본을 복원한다.
-  const at = html.indexOf(`<link rel="stylesheet" href="${packed[0][0]}">`);
+  const packedHref = [...html.matchAll(/<link rel="stylesheet" href="([^"]+)">/g)].map(m => m[1]).find(url => unhashed(url) === packed[0][0]);
+  const at = html.indexOf(`<link rel="stylesheet" href="${packedHref}">`);
   const fallback = html.slice(at).match(/<script>([\s\S]*?)<\/script>/)[1];
   for (const sheet of [null, { cssRules: [] }, { cssRules: [{}] }]) {
     let written = '';
     const document = { currentScript: { previousElementSibling: { sheet } }, write: s => { written += s; } };
     vm.runInNewContext(fallback, { document }, { timeout: 1000 });
     if (sheet?.cssRules.length) assert.equal(written, '');
-    else assert.deepEqual(styles(html.replace(/<link rel="stylesheet" href="\/v51\/first-[a-f0-9]+\.css">/, written)), before);
+    else assert.deepEqual(styles(built.replace(/<link rel="stylesheet" href="\/v51\/first-[a-f0-9]+\.css">/, written)), before);
   }
   const stitched = [];
   for (const [url, media] of after) stitched.push([await readFile(join(out, url), 'utf8'), media]);
@@ -168,6 +172,8 @@ test('#3063 M2 갈라진 목록·릴: /v51/moments·/v51/reel·/v51/trees 는 �
   assert.match(redirects, /^\/v51\/reel \/v51\/ 200$/m, '/v51/reel 다시 쓰기');
   // #3213 11판: 첫 문서의 reel.js 는 겉만이고, 본문은 순간 화면을 처음 열 때 받는다
   assert.ok((await readFile(new URL('v51/reel.js', root), 'utf8')).includes("import('/v51/reel-view.js')") && !v51.includes('reel-view.js') && !v51.includes('reel12.css'), '순간 화면의 본문과 모양은 첫 문서에 없다');
+  // #3213 11판: 휴대폰의 트리 화면도 트리를 처음 열 때 받는다
+  assert.ok((await readFile(new URL('v51/tree.js', root), 'utf8')).includes("import('/v51/pocket51.js')") && !/pocket51|pocket-words/.test(v51), '휴대폰 트리 화면의 본문과 모양은 첫 문서에 없다');
   const reel = await readFile(new URL('v51/reel-view.js', root), 'utf8');
   assert.ok(reel.includes("$('rlGrid')") && reel.includes('kind===\'cat\'') && reel.includes("'/v51/tree?"), '갈라진 릴은 목록 복귀·카드 차례·/v51/ 공유 주소를 쓴다');
   const moments = await readFile(new URL('v51/moments.js', root), 'utf8');
@@ -248,12 +254,13 @@ test('샘플 층: 순간 구간이 맞지 않으면 400 이고 아무것도 남�
 
 // ---------- #3000 여섯 언어(ko·en·ja·es·pt·th) ----------
 const LANGS5 = ['ko', 'en', 'ja', 'es', 'pt', 'th'];
-// #3213 순간 화면이 화면과 함께 늦게 받는 글(reel-words.js). 여섯 언어가 다 있어야 한다.
-const reelWordsOf = new Map();
-async function reelWords(code) {
-  if (reelWordsOf.has(code)) return reelWordsOf.get(code);
+// #3213 화면과 함께 늦게 받는 글: 순간 화면(reel-words.js) · 휴대폰의 트리 화면(pocket-words.js). 여섯 언어가 다 있어야 한다.
+const lateWordsOf = new Map();
+const reelWords = (code) => lateWords(code, 'reel-words');
+async function lateWords(code, name) {
+  const mark = name + code; if (lateWordsOf.has(mark)) return lateWordsOf.get(mark);
   const had = [globalThis.Lang, globalThis.LANG]; globalThis.Lang = { now: code }; globalThis.LANG = {};
-  try { await import(new URL('v51/reel-words.js', root) + '?' + code); reelWordsOf.set(code, globalThis.LANG); return globalThis.LANG; } finally { [globalThis.Lang, globalThis.LANG] = had; }
+  try { await import(new URL('v51/' + name + '.js', root) + '?' + code); lateWordsOf.set(mark, globalThis.LANG); return globalThis.LANG; } finally { [globalThis.Lang, globalThis.LANG] = had; }
 }
 async function langDict(code) {
   const src = await readFile(new URL('v5/limone/lang/' + code + '.js', root), 'utf8');
@@ -333,7 +340,7 @@ test('#3000 T(): 값 넣기 · 하나/여러 · 조사 · 없는 열쇠', async 
 test('#3000 쓰이는 열쇠: ko 사전에 없으면 실패, 다른 말에 없으면 보고만', async () => {
   const { readdirSync, readFileSync } = await import('node:fs');
   const dicts = {};
-  for (const code of LANGS5) dicts[code] = { ...(await reelWords(code)), ...(await langDict(code)) };
+  for (const code of LANGS5) dicts[code] = { ...(await reelWords(code)), ...(await lateWords(code, 'pocket-words')), ...(await langDict(code)) };
   const files = [];
   for (const [label, url] of [['v5/', new URL('v5/', root)], ['v51/', new URL('v51/', root)]]) {
     const base = fileURLToPath(url);
@@ -362,6 +369,8 @@ test('#3000 쓰이는 열쇠: ko 사전에 없으면 실패, 다른 말에 없�
   }
   const own = Object.keys(await reelWords('ko')); assert.ok(own.length > 60);
   for (const code of LANGS5) { const words = await reelWords(code); assert.deepEqual(own.filter((key) => typeof words[key] !== 'string' || !words[key].trim() || code !== 'ko' && /[가-힣]/.test(words[key])), [], code + ': 순간 화면의 글'); }
+  const pocket = Object.keys(await lateWords('ko', 'pocket-words')); assert.ok(pocket.length > 60);
+  for (const code of LANGS5) { const words = await lateWords(code, 'pocket-words'); assert.deepEqual(pocket.filter((key) => typeof words[key] !== 'string' || !words[key].trim() || code !== 'ko' && /[가-힣]/.test(words[key]) || (/\{\w+/.exec(words[key])?.[0] || '') !== (/\{\w+/.exec(dicts.ko[key])?.[0] || '')), [], code + ': 휴대폰 트리 화면의 글'); }
   assert.deepEqual(missKo.slice(0, 12), [], 'ko 사전에 없는 열쇠: ' + missKo.length + '개 ' + missKo.slice(0, 12).join(', '));
   for (const [code, list] of Object.entries(missOther)) {
     console.log('[#3000] 화면이 쓰는데 ' + code + ' 사전에 아직 없는 열쇠 ' + list.length + '개' + (list.length ? ': ' + list.map((v) => v.replace(/\(.*\)$/, '')).join(', ') : ''));

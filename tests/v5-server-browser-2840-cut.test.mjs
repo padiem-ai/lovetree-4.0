@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { startV5Server, SITE, REQUIRE, VIDEO, device, serverTrees } from './helpers/v5-server-2840.mjs';
 import { skip, launchBrowser } from './helpers/v5-server-2840-browser.mjs';
-import { open51 } from './helpers/v5-server-2840-tree.mjs';
+import { open51, press51 } from './helpers/v5-server-2840-tree.mjs';
 
 const opts = { skip: REQUIRE ? false : skip, timeout: 240000 };
 const start = async (t, more = {}) => {
@@ -122,7 +122,7 @@ test('#44 담기에서 자판으로 구간을 열 때만 시작 손잡이에 초
     const { p } = dev;
     const { save51 } = await import('./helpers/v5-server-2840-tree.mjs');
     await open51(dev, await save51(dev, 'love', 3, '구간 ' + use));
-    await p.locator('#seeAdd').click();
+    await press51(p, '#seeAdd');
     await p.locator('#address').fill('https://youtu.be/' + OTHER);
     const tap = p.locator('#tap:enabled');
     await tap.waitFor({ state: 'visible', timeout: 15000 });

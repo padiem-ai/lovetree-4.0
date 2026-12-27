@@ -11,6 +11,11 @@ export const wide=()=>ready&&WIDE.matches;
 const PHONE=matchMedia('(max-width:760px)');
 export const phoneSize=h=>h>=260&&PHONE.matches;      // 순간이 서른을 넘으면 그루를 넘기는 줄(42px)만큼 판이 낮다
 export const phoneSmall=(mode,h)=>mode!=='full'&&phoneSize(h);
+// 휴대폰의 트리 화면(디자인 11판, pocket51.js)인가. 그때 세로로 긴 판에서는 나무 · 꽃 나무 · 밤 덩굴이 위로 더 자란다(tall: 판의 높이 ÷ 폭)
+export const pocket=mode=>mode==='full'&&PHONE.matches&&document.documentElement.classList.contains('pkOnly');
+export const tall=(host,o)=>pocket(o.mode)&&host.clientHeight>host.clientWidth*1.15?(host.clientHeight-24)/host.clientWidth:0;
+// 판의 크기가 달라지면 나무의 키를 다시 잰다
+export function refit(host,kind,long,now,again){host._fit?.disconnect();if(!long&&!now())return;let t=0;host._fit=new ResizeObserver(()=>{clearTimeout(t);t=setTimeout(()=>{if(!host.isConnected||!host.clientWidth||!host.classList.contains(kind))return;if(Math.abs(now()-long)>24){host._fit.disconnect();again();host.classList.add('calm')}},60)});host._fit.observe(host)}
 globalThis.Shape51={wide};
 export function mount(host,tree,options,kind,html,init=()=>{}){
  const {selected=0,onPick,onAdd,mode='small'}=options;
@@ -29,7 +34,7 @@ export function mount(host,tree,options,kind,html,init=()=>{}){
 }
 export function pan({host,tree,mode,selected,start},free=false){
  const area=host.querySelector('.canvas'),surface=area.querySelector('.field'),key=mode+host.className.split(' ')[1]+':'+start;
- treeState.has(tree)||treeState.set(tree,{});
+ const pk=pocket(mode);treeState.has(tree)||treeState.set(tree,{});
  const bag=treeState.get(tree);
  const cache=bag[key]||{x:0,y:0,z:1};bag[key]=cache;
  function paint(){
@@ -37,7 +42,7 @@ export function pan({host,tree,mode,selected,start},free=false){
  const fit=Math.min(area.clientWidth/surface.offsetWidth,(free?area.clientHeight:Math.max(100,area.clientHeight-(mode==='full'?24:8)))/surface.offsetHeight);
  const z=free?Math.max(fit,.79)*cache.z:fit*cache.z;
  const place=(k,down)=>{surface.style.transform='translate(-50%,-50%) translate('+cache.x+'px,'+(cache.y+down)+'px) scale('+z*k+')'};
- const maxX=Math.max(0,(surface.offsetWidth*z-area.clientWidth)/2)+42,maxY=Math.max(0,(surface.offsetHeight*z-area.clientHeight)/2)+42;
+ const loose=pk&&cache.z<=1.02?0:42,maxX=Math.max(0,(surface.offsetWidth*z-area.clientWidth)/2)+loose,maxY=Math.max(0,(surface.offsetHeight*z-area.clientHeight)/2)+loose;
  cache.x=Math.min(Math.max(-maxX,cache.x),maxX);cache.y=Math.min(Math.max(-maxY,cache.y),maxY);
  
  // 휴대폰의 작은 판: 낮은 화면에서 색 고르는 줄이 맨 윗줄 순간을 덮으면 그만큼만 내린다. 아래가 모자라면 그만큼 줄인다. 안 덮으면 자리는 그대로다.
@@ -49,10 +54,18 @@ export function pan({host,tree,mode,selected,start},free=false){
   const under=spots.filter(q=>q.l<u&&q.r>l&&q.t<v),need=under.length?Math.max(...under.map(q=>v-q.t)):0,top=Math.min(...spots.map(q=>q.t)),low=Math.max(...spots.map(q=>q.b)),slack=Math.max(0,H-4-low);
   cache.k=need>slack?Math.max(.7,1-(need-slack)/(low-top)):1;cache.down=need?Math.max(0,top+need-H/2-(top-H/2)*cache.k):0
  }
- place(cache.k||1,cache.down||0);surface.style.setProperty('--z',z)
+ place(cache.k||1,cache.down||0);surface.style.setProperty('--z',z);if(pk){const pc=area.querySelector('[data-z="0"]');if(pc)pc.textContent=Math.round(cache.z*100)+'%';area.style.touchAction=cache.z>1.02?'none':'pan-y'}
  }
  paint();const lit=surface.querySelector("[aria-pressed=true]");if(free&&lit&&cache.lit!==selected){cache.lit=selected;const r=lit.getBoundingClientRect(),a=area.getBoundingClientRect();cache.x+=a.left+a.width/2-r.left-r.width/2;cache.y+=a.top+a.height/2-r.top-r.height/2;paint()}host._ro?.disconnect();host._ro=new ResizeObserver(paint);host._ro.observe(area);
  let point,drag=false;
+ // 휴대폰: 두 손가락으로 벌리면 그 자리를 붙잡고 커진다
+ if(pk){
+  const tips=new Map();let far=0;const grow=(v,x,y)=>{const was=cache.z,a=area.getBoundingClientRect();cache.z=Math.min(4,Math.max(.55,v));const k=cache.z/was,cx=x-a.left-a.width/2,cy=y-a.top-a.height/2;cache.x=cx-(cx-cache.x)*k;cache.y=cy-(cy-cache.y)*k;paint()},two=()=>{const [p,q]=[...tips.values()];return [Math.hypot(p.clientX-q.clientX,p.clientY-q.clientY),(p.clientX+q.clientX)/2,(p.clientY+q.clientY)/2]};
+  area.addEventListener('pointerdown',e=>{if(e.pointerType!=='touch')return;if(e.isPrimary)tips.clear();tips.set(e.pointerId,e);if(tips.size===2){[far]=two();point=null;drag=true}},true);
+  area.addEventListener('pointermove',e=>{if(!tips.has(e.pointerId))return;tips.set(e.pointerId,e);if(tips.size!==2)return;const [d,x,y]=two();point=null;if(far)grow(cache.z*d/far,x,y);far=d;e.stopPropagation()},true);
+  for(const k of ['pointerup','pointercancel'])area.addEventListener(k,e=>{tips.delete(e.pointerId);far=0},true);
+  area.addEventListener('touchmove',e=>{if(e.touches.length>1)e.preventDefault()},{passive:false})
+ }
  area.onpointerdown=e=>{if(e.target.closest('.zoom,.slip,.dot,.tieHit'))return;point=[e.clientX,e.clientY,cache.x,cache.y];drag=false};
  area.onpointermove=e=>{if(!point)return;if(area.dataset.lift){point=null;return}const x=e.clientX-point[0],y=e.clientY-point[1];if(Math.hypot(x,y)>5){drag=true;area.setPointerCapture(e.pointerId);cache.x=point[2]+x;cache.y=point[3]+y;paint()}};
  area.onpointerup=area.onpointercancel=()=>point=null;

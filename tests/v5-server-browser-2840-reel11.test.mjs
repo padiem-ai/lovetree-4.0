@@ -23,10 +23,10 @@ const REEL_FILES = ['reel-view.js', 'reel12.js', 'look12.js', 'reel-film.js', 'r
 
 test('#3213 11판 새 화면 파일은 순간 화면을 처음 열 때 받고, 못 받으면 다시 시도할 수 있다', opts, async (t) => {
   const w = await reelWorld(t, chromium), { a } = w, { p } = a, got = [];
-  p.on('request', (r) => { const f = new URL(r.url()).pathname.split('/').pop(); if (REEL_FILES.includes(f)) got.push(f); });
+  p.on('request', (r) => { const f = new URL(r.url()).pathname.split('/').pop().replace(/^_[0-9a-f]{8}\./, ''); if (REEL_FILES.includes(f)) got.push(f); });
   await a.go('/v51/'); await p.waitForFunction(() => typeof Store === 'object' && Store.nick === 'tester_a', null, { timeout: 20000 }); await p.waitForTimeout(400);
   assert.deepEqual(got, [], '대문에서는 받지 않는다');
-  let broken = true; await a.ctx.route('**/v51/reel12.css', (r) => (broken ? r.abort() : r.fallback()));
+  let broken = true; await a.ctx.route('**/v51/{,_*.}reel12.css', (r) => (broken ? r.abort() : r.fallback()));
   await p.evaluate(() => LT.go('/reel')); await p.locator('#rlDone button').waitFor({ timeout: 10000 });
   assert.equal(await p.locator('#rlDone p').getAttribute('role'), 'status'); assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('#rlCard :is(a,button)')].filter((n) => n.getClientRects().length && getComputedStyle(n).visibility === 'visible').map((n) => n.id || n.textContent)), ['rlGrid', '다시 시도'], '모양을 받기 전에는 돌아가기와 다시 시도만 보인다'); broken = false;
   await p.locator('#rlDone button').click(); await p.waitForFunction(() => !!Reel.now && getComputedStyle(document.getElementById('rlStage')).visibility === 'visible', null, { timeout: 15000 });
@@ -143,9 +143,38 @@ test('#3213 11판 댓글: 쓰기 시작한 초가 함께 저장되고, 그 초�
   // 쓰던 글은 판을 닫아도 남는다
   await p.locator('#rlSay').fill('초를 찍은 말'); const sec = await p.locator('.tcSec').textContent(); assert.match(sec, /^0:1\d$/); await shut(p); await press(p, 'rl_talk'); assert.equal(await p.locator('#rlSay').inputValue(), '초를 찍은 말');
   await p.locator('#rlSay').press('Enter'); await p.locator('#rlPanel .talkTop', { hasText: '초를 찍은 말' }).locator('.spot').waitFor(); assert.equal(await p.locator('#rlSay').inputValue(), '');
-  const saved = await p.evaluate(async ({ share, key }) => (await account.comments(share, key)).map((r) => r.text), { share: w.share, key: T1 }); assert.ok(saved.some((s) => /^0:1\d 초를 찍은 말$/.test(s)), '서버에는 글 앞의 초로 남는다 ' + saved);
+  const readRow = (text) => p.evaluate(async ({ share, key, text }) => { const r = (await account.comments(share, key)).find((x) => x.text === text); return r ? { text: r.text, sec: r.sec } : null; }, { share: w.share, key: T1, text });
+  const saved = await readRow('초를 찍은 말'); assert.ok(saved && typeof saved.sec === 'number' && saved.sec >= 10 && saved.sec < 20, '서버에는 초가 글과 따로 남는다 ' + JSON.stringify(saved));
+  // 고치기: 글만 바꾸고 초는 그대로다
+  const mine = p.locator('#rlPanel .talkTop', { hasText: '초를 찍은 말' }); await mine.locator('.talkEdit').click();
+  await p.locator('#rlPanel .talkEditForm textarea').fill('고친 초 말'); await p.locator('#rlPanel .talkEditForm button[type=submit]').click();
+  await p.locator('#rlPanel .talkTop', { hasText: '고친 초 말' }).locator('.spot').waitFor();
+  const edited = await readRow('고친 초 말'); assert.equal(edited?.sec, saved.sec, '고친 뒤에도 초는 그대로다 ' + JSON.stringify(edited));
+  assert.equal(await p.locator('#rlPanel .talkTop', { hasText: '고친 초 말' }).locator('p').textContent(), '고친 초 말');
+  // 옛 댓글(글 속 초)은 그대로 보이고 눌러진다
+  assert.equal(await p.locator('#rlPanel .talkTop', { hasText: '여기 표정 진짜 최고' }).locator('.spot').count(), 1, '옛 댓글의 초는 글에서 떼어 보인다');
+  const legacy = await p.evaluate(async ({ share, key }) => { const r = (await account.comments(share, key)).find((x) => x.text.startsWith('0:12 ')); return r ? { text: r.text, sec: r.sec } : null; }, { share: w.share, key: T1 }); assert.deepEqual(legacy, { text: '0:12 여기 표정 진짜 최고', sec: null }, '옛 댓글은 글 속 초와 빈 초 칸 그대로다');
   // ✕ 를 누르면 초 없이
   await p.locator('.tcOff').click(); await p.locator('#rlSay').fill('영상 전체에 남긴 말'); await p.locator('#rlSay').press('Enter'); const row = p.locator('#rlPanel .talkTop', { hasText: '영상 전체에 남긴 말' }); await row.waitFor(); assert.equal(await row.locator('.spot').count(), 0);
+  // 다시 보내기: 첫 요청이 실패해도 같은 열쇠·같은 초로 한 번만 저장한다
+  const posts = []; let failOnce = true;
+  await a.ctx.route('**/api/community/**/comments', async (route) => {
+    const req = route.request(); if (req.method() !== 'POST') return route.fallback();
+    posts.push({ key: req.headers()['idempotency-key'], body: req.postDataJSON() });
+    if (failOnce) { failOnce = false; return route.fulfill({ status: 503, contentType: 'application/json', body: '{}' }); }
+    return route.fallback();
+  });
+  await p.locator('#rlSay').fill('다시 보낼 초 말'); await p.locator('.tcSec').click(); await p.locator('#rlSay').press('Enter');
+  for (let i = 0; i < 100 && posts.length < 1; i++) await p.waitForTimeout(50);
+  await p.waitForFunction(() => (document.getElementById('toast')?.textContent || '').includes('저장됐는지'), null, { timeout: 10000 });
+  assert.equal(posts.length, 1); await p.locator('#rlSay').press('Enter');
+  await p.locator('#rlPanel .talkTop', { hasText: '다시 보낼 초 말' }).locator('.spot').waitFor();
+  for (let i = 0; i < 100 && posts.length < 2; i++) await p.waitForTimeout(50);
+  assert.equal(posts.length, 2); assert.equal(posts[0].key, posts[1].key, '다시 보내기는 같은 열쇠');
+  assert.equal(posts[0].body.body, '다시 보낼 초 말'); assert.deepEqual(posts[1].body, posts[0].body);
+  assert.equal(typeof posts[0].body.sec, 'number');
+  const retried = await p.evaluate(async ({ share, key }) => (await account.comments(share, key)).filter((x) => x.text === '다시 보낼 초 말'), { share: w.share, key: T1 });
+  assert.equal(retried.length, 1, '한 번만 저장된다'); assert.equal(retried[0].sec, posts[0].body.sec);
   assert.deepEqual(a.errors, []);
 });
 

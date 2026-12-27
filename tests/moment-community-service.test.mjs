@@ -7,6 +7,7 @@ import {createMemoryShareRepo} from '../server/testing/memory-share-repo.js';
 import {createMemoryCommunityRepo} from '../server/testing/memory-community-repo.js';
 import {createMemoryTreeVisibilityRepo} from '../server/testing/memory-tree-visibility-repo.js';
 import {createMomentCommunityHandler,createMomentCommunityService} from '../server/moment-community-service.js';
+import {createMomentCommunityRepo} from '../server/db/moment-community-postgres.js';
 import {createCommunityHandler,createCommunityService} from '../server/community-service.js';
 import {ApiError} from '../server/errors.js';
 import {createOpsNotifier} from '../server/ops-notify.js';
@@ -493,4 +494,64 @@ test('#2344 비공개 표식 순간은 공감·댓글·통계에서 없는 순�
  assert.equal(list.status,200);
  assert.equal(list.body.stats.some(row=>row.momentId===secondId),false,'공감 목록에 표식 순간 없음');
  assert.equal(list.body.stats.some(row=>row.momentId===tree.moments[0].id),true,'공개 순간은 남음');
+});
+
+test('#3376 순간 댓글의 초는 글과 따로 저장하고 0 이상의 수만 받는다',async()=>{
+ const {handle,tree,communityRepo,service}=await setup();
+ const own=tree.moments[0].id,path=commentPath(own);
+ const stored=id=>communityRepo.inspect().comments.find(row=>row.id===id);
+ const write=(body,key='sec-key-0001',account='bob')=>call(handle,'POST',path,{account,key,body});
+ const made=await write({body:'초를 둔 말',sec:12.3});
+ assert.equal(made.status,201);
+ assert.equal(made.body.comment.body,'초를 둔 말');
+ assert.equal(made.body.comment.sec,12.3);
+ assert.equal(stored(made.body.comment.id).sec,12.3);
+ assert.equal(stored(made.body.comment.id).body,'초를 둔 말');
+ const zero=await write({body:'처음 초',sec:0},'sec-key-0002','carol');
+ assert.equal(zero.status,201);assert.equal(zero.body.comment.sec,0);
+ const none=await write({body:'영상 전체',sec:null},'sec-key-0003','dave');
+ assert.equal(none.status,201);assert.equal(none.body.comment.sec,null);
+ const before=communityRepo.inspect().comments.length;
+ for(const [i,bad] of [[-1],[-0.1],['12'],[true],[[12]],[{x:12}]].entries()){
+  const res=await write({body:'잘못된 초',sec:bad},'sec-bad-'+i,'bad'+i);
+  assert.equal(res.status,400,'sec='+JSON.stringify(bad));
+  assert.equal(res.body.error.code,'comment_sec_invalid');
+ }
+ for(const bad of [Number.NaN,Number.POSITIVE_INFINITY,Number.NEGATIVE_INFINITY]){
+  await assert.rejects(()=>service.comment('badnum'+String(bad),SHARE,own,'잘못된 수',`sec-bad-num-${String(bad)}`,null,bad),e=>e.status===400&&e.code==='comment_sec_invalid');
+ }
+ assert.equal(communityRepo.inspect().comments.length,before,'잘못된 초는 저장하지 않는다');
+ const legacy='0:12 옛 방식 그대로';
+ communityRepo.seedComments([{id:'legacy-sec',productId:PRODUCT,shareId:SHARE,momentId:own,targetKind:'moment',subjectId:'bob',body:legacy,clientKey:'legacy-sec',status:'visible',deletedByRole:null,createdAt:CLOCK,updatedAt:CLOCK}]);
+ const old=(await call(handle,'GET',path)).body.comments.find(c=>c.id==='legacy-sec');
+ assert.equal(old.body,legacy,'옛 댓글은 글 속 초를 그대로 둔다');
+ assert.equal(old.sec,null);
+ const replay=await call(handle,'POST',path,{account:'bob',key:'sec-key-0001',body:{body:'두 번째 글',sec:30}});
+ assert.equal(replay.status,201);assert.equal(replay.body.comment.id,made.body.comment.id);
+ assert.equal(replay.body.comment.body,'초를 둔 말');assert.equal(replay.body.comment.sec,12.3,'같은 요청을 다시 보내도 첫 행 그대로다');
+ assert.equal(communityRepo.inspect().comments.filter(c=>c.id===made.body.comment.id).length,1);
+ const edited=await call(handle,'PATCH','/api/community/comments/'+made.body.comment.id,{account:'bob',body:{body:'초를 둔 고친 말'}});
+ assert.equal(edited.status,200);assert.equal(edited.body.comment.body,'초를 둔 고친 말');assert.equal(edited.body.comment.sec,12.3,'고쳐도 초는 그대로다');
+ const reply=await call(handle,'POST',path,{account:'alice',key:'sec-key-reply',body:{body:'초 있는 댓글의 답글',parentId:made.body.comment.id}});
+ assert.equal(reply.status,201);assert.equal(reply.body.comment.parentId,made.body.comment.id);assert.equal(reply.body.comment.sec,null);
+ const report=await call(handle,'POST',momentPath(own,`/comments/${made.body.comment.id}/report`),{account:'eve',key:'sec-key-report',body:{reason:'확인해 주세요'}});
+ assert.equal(report.status,201);
+});
+
+test('#3376 순간 댓글 표에 초 칸이 없어도 쓰기는 옛 문장으로 이어 간다',async()=>{
+ const calls=[];
+ const pool={query:async(sql,args)=>{
+  calls.push({sql,args});
+  if(sql.includes('INSERT')&&/\bsec\b/.test(sql)){const error=new Error('column "sec" does not exist');error.code='42703';throw error;}
+  return {rows:[{comment_id:'old-schema-1',share_id:SHARE,moment_id:'m0',subject_id:'bob',body:'옛 표에 쓴 말',status:'visible',target_kind:'moment',created_at:CLOCK,updated_at:CLOCK,parent_id:null,client_key:'k',edited_at:null}]};
+ }};
+ const repo=createMomentCommunityRepo({},pool);
+ const input={productId:PRODUCT,commentId:'old-schema-1',shareId:SHARE,momentId:'m0',subjectId:'bob',body:'옛 표에 쓴 말',clientKey:'k',parentId:null,sec:12};
+ const row=await repo.createMomentComment(input);
+ assert.equal(row.id,'old-schema-1');assert.equal(row.body,'옛 표에 쓴 말');assert.equal(row.sec,null);
+ assert.equal(calls.filter(c=>c.sql.includes('INSERT')).length,2,'초 칸이 없으면 초 없이 다시 넣는다');
+ calls.length=0;
+ await repo.createMomentComment({...input,commentId:'old-schema-2',sec:null});
+ assert.equal(calls.filter(c=>c.sql.includes('INSERT')).length,1);
+ assert.equal(/\bsec\b/.test(calls[0].sql),false,'초가 없으면 처음부터 옛 문장을 쓴다');
 });

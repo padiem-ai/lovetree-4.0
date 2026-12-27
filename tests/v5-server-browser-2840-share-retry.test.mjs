@@ -6,7 +6,7 @@ import { startV5Server, SITE, REQUIRE, page, device, saveTree, MOMENTS, auditHit
 import { skip, launchBrowser } from './helpers/v5-server-2840-browser.mjs';
 
 import { installStubs, serverState, waitState, cutShare, openShare } from './helpers/v5-server-2840-share.mjs';
-import { tapOpen } from './helpers/v5-server-2840-tree.mjs';
+import { tapOpen, tapTalk } from './helpers/v5-server-2840-tree.mjs';
 
 const treeUp = (p) => p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
 const isState = (url) => url.pathname === '/api/v5/share-state';
@@ -255,7 +255,7 @@ test('#3135 바쁠 때의 공유 링크: 저절로 한 번 다시 묻고, 그래
     await p.waitForTimeout(600);
     assert.equal(await p.locator('#band').getAttribute('class').then((c) => /none/.test(c)), true);
     assert.equal(/아직 댓글/.test(await band()), false, width + ': 못 받은 띠');
-    await p.locator('#seeTalk').evaluate((b) => b.click());
+    if (width <= 760) await tapTalk(p); else await p.locator('#seeTalk').evaluate((b) => b.click());
     await p.locator('#sidePanel .nothing').first().waitFor();
     assert.match(await p.locator('#sidePanel').innerText(), /목록을 불러오지 못했어요/);
     assert.equal(/아직 댓글이 없어요/.test(await p.locator('#sidePanel').innerText()), false);

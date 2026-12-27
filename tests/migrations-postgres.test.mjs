@@ -1813,3 +1813,53 @@ for (const name of UNCOVERED_ROLLBACKS) {
     }
   });
 }
+
+test('#3376 댓글 초 칸 마이그레이션은 옛 표에 덧붙이고 되돌리기 뒤 다시 덧붙인다', { skip }, async () => {
+  assertIsolatedTestDatabase(DATABASE_URL);
+  const pool = await createPool(DATABASE_URL, { max: 1 });
+  try {
+    await pool.query('DROP TABLE IF EXISTS lovetree_community_comments');
+    await pool.query(`CREATE TABLE lovetree_community_comments (
+      product_id text NOT NULL,
+      comment_id text NOT NULL,
+      share_id text NOT NULL,
+      subject_id text NOT NULL,
+      body text NOT NULL CHECK (char_length(body) BETWEEN 1 AND 1000),
+      client_key text NOT NULL,
+      status text NOT NULL DEFAULT 'visible' CHECK (status IN ('visible','deleted','hidden')),
+      created_at timestamptz NOT NULL DEFAULT now(),
+      updated_at timestamptz NOT NULL DEFAULT now(),
+      PRIMARY KEY (product_id, comment_id)
+    )`);
+    await pool.query(`INSERT INTO lovetree_community_comments(product_id,comment_id,share_id,subject_id,body,client_key)
+      VALUES('p','old','s','b','옛 댓글 0:12','k')`);
+    const migration = await readFile(new URL('../server/db/migrations/community-comment-sec-261227.sql', import.meta.url), 'utf8');
+    const rollback = await readFile(new URL('../server/db/rollbacks/community-comment-sec-261227-rollback.sql', import.meta.url), 'utf8');
+    await pool.query(migration);
+    await pool.query(migration);
+    const columns = () => pool.query(`SELECT column_name, data_type, is_nullable FROM information_schema.columns
+      WHERE table_schema='public' AND table_name='lovetree_community_comments' AND column_name='sec'`);
+    const col = await columns();
+    assert.equal(col.rows.length, 1, '댓글 표에 sec 칸이 있어야 한다');
+    assert.equal(col.rows[0].data_type, 'double precision');
+    assert.equal(col.rows[0].is_nullable, 'YES', '초는 비어 있어도 된다');
+    assert.equal((await pool.query(`SELECT body, sec FROM lovetree_community_comments WHERE comment_id='old'`)).rows[0].sec, null, '옛 댓글은 글도 초도 그대로다');
+    assert.equal((await pool.query(`SELECT body FROM lovetree_community_comments WHERE comment_id='old'`)).rows[0].body, '옛 댓글 0:12');
+    await pool.query(`INSERT INTO lovetree_community_comments(product_id,comment_id,share_id,subject_id,body,client_key,sec)
+      VALUES('p','new','s','b','새 댓글','k2',12.3)`);
+    await assert.rejects(pool.query(`INSERT INTO lovetree_community_comments(product_id,comment_id,share_id,subject_id,body,client_key,sec)
+      VALUES('p','bad','s','b','틀린 초','k3',-1)`), e => e.code === '23514', '음수 초는 받지 않는다');
+    await pool.query(rollback);
+    await pool.query(rollback);
+    assert.equal((await columns()).rows.length, 0, '되돌리면 sec 칸이 없어진다');
+    assert.equal((await pool.query('SELECT count(*)::int AS n FROM lovetree_community_comments')).rows[0].n, 2, '되돌려도 댓글 행은 남는다');
+    await pool.query(migration);
+    assert.equal((await columns()).rows[0]?.column_name, 'sec', '다시 적용하면 sec 칸이 돌아온다');
+    assert.equal((await pool.query(`SELECT body FROM lovetree_community_comments WHERE comment_id='old'`)).rows[0].body, '옛 댓글 0:12');
+  } finally {
+    await pool.query('DROP TABLE IF EXISTS lovetree_community_comments');
+    await pool.query(await readFile(SCHEMA_PATH, 'utf8'));
+    await applyAllMigrations(pool);
+    await pool.end();
+  }
+});

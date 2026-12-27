@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { startV5Server, SITE, REQUIRE, VIDEO, device, launchV5BrowserWithYouTubeFake } from './helpers/v5-server-2840.mjs';
-import { pickMore } from './helpers/v5-server-2840-tree.mjs';
+import { pickMore, press51 } from './helpers/v5-server-2840-tree.mjs';
 
 let chromium, skip = false;
 try {
@@ -57,7 +57,7 @@ test('#3115 트리 삭제: 서버가 하는 일을 알리고 묻고, 바로 되�
   await up(dev, TREE_PATH);
   const shown = await p.evaluate(() => TreePage.tree.moments.map((m) => m.momentKey));
   assert.deepEqual(shown, [ID(1), ID(4), ID(3), ID(2)]);
-  await p.locator('#treeCare').click(); await care(p).getByRole('button', { name: '이 트리 삭제' }).click();
+  await press51(p, '#treeCare'); await care(p).getByRole('button', { name: '이 트리 삭제' }).click();
   await p.locator('.careFacts').waitFor();
   const facts = await p.locator('.careFacts li').allTextContents();
   assert.match(facts[0], /순간 4개와 함께 \[최근 삭제\]로.*30일/); assert.match(facts[1], /재생목록 1개/); assert.match(facts[2], /링크가 바로 닫혀요.*돌아오지 않아요/); assert.match(facts[3], /이야기책 1권은 따로 남아요/); assert.match(facts[4], /함께 지켜요.*어느 기기에서 되살려도/);
@@ -100,11 +100,11 @@ test('#3115 삭제 실패: 사본을 못 만들거나 서버가 거절하면 아
   let down = '';
   const { dev, p, end } = await start(390, { fail: (path, method) => (down && path === down && (down !== '/api/workspace' || method === 'PATCH') ? 500 : 0) }); t.after(end);
   const was = await seed(p); await up(dev, TREE_PATH);
-  const open = async () => { await p.locator('#treeCare').click(); await care(p).getByRole('button', { name: '이 트리 삭제' }).click(); await p.locator('.careBad').waitFor(); };
+  const open = async () => { await press51(p, '#treeCare'); await care(p).getByRole('button', { name: '이 트리 삭제' }).click(); await p.locator('.careBad').waitFor(); };
   await open(); down = '/api/v5/tree-extras'; await p.locator('.careBad').click();
   await p.locator('.careFail').getByText('아직 삭제하지 않았어요').waitFor(); assert.ok(await treeOf(p));
   down = '/api/workspace'; await p.keyboard.press('Escape'); await p.waitForFunction(() => !document.getElementById('care').open);
-  assert.equal(await p.evaluate(() => document.activeElement.id), 'treeCare', '닫으면 연 자리로 돌아온다');
+  assert.equal(await p.evaluate(() => document.activeElement.id), 'pkMore', '닫으면 연 자리(휴대폰은 ⋯)로 돌아온다');
   await open(); await p.locator('.careBad').click(); await p.locator('.careFail').getByText('삭제하지 못했어요. 트리는 그대로 있어요.').waitFor();
   assert.deepEqual(await treeOf(p), was.tree); assert.deepEqual(await extras(p), was.extras);
   down = ''; await p.locator('.careFail button').click(); await toast(p).getByText('최근 삭제로 옮겼어요').waitFor(); assert.equal(await treeOf(p), undefined);
@@ -119,7 +119,7 @@ test('#3115 최근 삭제: 남은 날을 보이고, 순간을 되살리면 트�
   const was = await seed(p); await up(dev, TREE_PATH + '&m=' + ID(3));
   await pickMore(p, '지우기'); await toast(p).getByRole('button', { name: '되돌리기' }).waitFor();
   const less = await treeOf(p);
-  await p.locator('#treeCare').click(); await care(p).getByRole('button', { name: '이 트리 삭제' }).click(); await p.locator('.careBad').click(); await toast(p).getByText('최근 삭제로 옮겼어요').waitFor();
+  await press51(p, '#treeCare'); await care(p).getByRole('button', { name: '이 트리 삭제' }).click(); await p.locator('.careBad').click(); await toast(p).getByText('최근 삭제로 옮겼어요').waitFor();
   await p.locator('#spMore').click(); await p.locator('#careGo').click(); const rows = p.locator('.careTrash>li'); await rows.nth(1).waitFor();
   assert.deepEqual(await rows.locator('b').allTextContents(), ['바다 트리', '제목 3']); assert.deepEqual(await rows.locator('.careLeft').allTextContents(), ['30일 남음', '30일 남음']);
   // 실패는 사실대로, 그대로 남아 있고 [다시 시도]로 이어진다.
@@ -150,7 +150,7 @@ test('#3115 순간 고치기: 제목 · 한마디 · 날짜 · 꼬리표만 바�
   let down = false;
   const { dev, p, end } = await start(390, { fail: (path, method) => (down && path === '/api/workspace' && method === 'PATCH' ? 500 : 0) }); t.after(end);
   const was = await seed(p); await up(dev, TREE_PATH + '&m=' + ID(3));
-  const open = async () => { await p.locator('#seeMenu').click(); await p.locator('#momentMenu').getByRole('button', { name: '순간 고치기' }).click(); await p.locator('.careForm').waitFor(); };
+  const open = async () => { await press51(p, '#seeMenu'); await p.locator('#momentMenu').getByRole('button', { name: '순간 고치기' }).click(); await p.locator('.careForm').waitFor(); };
   const input = (name) => p.locator('.careField', { hasText: name }).locator('input,textarea'), save = () => p.locator('.careForm button[type=submit]').click(), saved = () => p.waitForFunction(() => !document.getElementById('care').open, null, { timeout: 15000 });
   await open();
   assert.deepEqual([await input('제목').inputValue(), await input('한마디').inputValue(), await input('날짜').inputValue()], ['제목 3', '한마디 3', '2026-11-03']); assert.deepEqual(await p.locator('.careTags li span').allTextContents(), ['노래:바다', '여름3']);
@@ -185,7 +185,7 @@ test('#3115 순간 고치기: 제목 · 한마디 · 날짜 · 꼬리표만 바�
 test('#3115 트리 고치기: 대상 · 표지 · 처음 보일 모양만 바뀌고, 4.1 과 번갈아 고쳐도 서로의 칸이 그대로다', opt, async (t) => {
   const { dev, p, end } = await start(1366); t.after(end);
   const was = await seed(p); await up(dev, TREE_PATH);
-  const open = async () => { await p.locator('#treeCare').click(); await care(p).getByRole('button', { name: '트리 고치기' }).click(); await p.locator('.careForm').waitFor(); };
+  const open = async () => { await press51(p, '#treeCare'); await care(p).getByRole('button', { name: '트리 고치기' }).click(); await p.locator('.careForm').waitFor(); };
   const field = (name) => p.locator('.careField', { hasText: name }).locator('input,select'), chip = (name) => p.locator('.careChip', { hasText: name }).locator('input'), save = () => p.locator('.careForm button[type=submit]').click(), saved = () => p.waitForFunction(() => !document.getElementById('care').open, null, { timeout: 15000 });
   await open();
   assert.equal(await field('좋아하는 대상').inputValue(), '좋아하는 가수'); assert.equal(await chip('순간에서 고르기').isChecked(), true); assert.equal(await p.locator('.carePart select').inputValue(), ID(2));
@@ -211,7 +211,7 @@ test('#3115 트리 고치기: 대상 · 표지 · 처음 보일 모양만 바뀌
 test('#3115 사본과 서버 값이 다르면: 다른 기기가 되살려 고친 것은 옛 사본으로 덮지 않고, 서버에 없는 값만 사본으로 채운다', opt, async (t) => {
   const { server, browser, dev, p, end } = await start(768); t.after(end);
   const was = await seed(p), other = await device(browser, server.origin, { width: 768 }); await up(dev, TREE_PATH);
-  const drop = async () => { await up(dev, TREE_PATH); await p.locator('#treeCare').click(); await care(p).getByRole('button', { name: '이 트리 삭제' }).click(); await p.locator('.careBad').click(); await toast(p).getByText('최근 삭제로 옮겼어요').waitFor(); };
+  const drop = async () => { await up(dev, TREE_PATH); await press51(p, '#treeCare'); await care(p).getByRole('button', { name: '이 트리 삭제' }).click(); await p.locator('.careBad').click(); await toast(p).getByText('최근 삭제로 옮겼어요').waitFor(); };
   const settled = () => p.waitForFunction(() => !Object.keys(Care51.kept().trees).length, null, { timeout: 15000 });
   // 다른 기기가 되살린 뒤 메모를 고치고 하나는 비웠다
   await drop(); await up(other, '/v51/space'); await other.p.locator('#spMore').click(); await other.p.locator('#careGo').click(); await other.p.getByRole('button', { name: '되살리기' }).click(); await other.p.locator('.careDone').waitFor({ timeout: 20000 });
@@ -231,7 +231,7 @@ test('#3115 4.1 에서 되살려도: 5.1 에서 삭제한 기기로 메모 · �
   await pickMore(p, '지우기'); await toast(p).getByRole('button', { name: '되돌리기' }).waitFor();
   await restore41(); const plain = ({ looks: { shownFrom, ...looks }, ...x }) => ({ ...x, looks }); assert.deepEqual(plain(await extras(p)), plain(was.extras), '4.1 에서 되살려도 서버가 지킨 값과 보는 차례가 돌아온다');
   await up(dev, '/v51/space'); await p.waitForFunction(() => !Object.keys(Care51.kept().moments).length, null, { timeout: 15000 }); assert.deepEqual((await extras(p)).moments, was.extras.moments);
-  await up(dev, TREE_PATH); await p.locator('#treeCare').click(); await care(p).getByRole('button', { name: '이 트리 삭제' }).click(); await p.locator('.careBad').click(); await toast(p).getByText('최근 삭제로 옮겼어요').waitFor();
+  await up(dev, TREE_PATH); await press51(p, '#treeCare'); await care(p).getByRole('button', { name: '이 트리 삭제' }).click(); await p.locator('.careBad').click(); await toast(p).getByText('최근 삭제로 옮겼어요').waitFor();
   await restore41(); assert.deepEqual(plain(await extras(p)), plain(was.extras));
   await up(dev, '/v51/space'); await p.waitForFunction(() => !Object.keys(Care51.kept().trees).length, null, { timeout: 15000 }); const now = await extras(p); assert.deepEqual(now.moments, was.extras.moments); assert.deepEqual(now.looks.dayNotes, was.extras.looks.dayNotes);
   assert.deepEqual(dev.errors, []);
@@ -240,7 +240,7 @@ test('#3115 4.1 에서 되살려도: 5.1 에서 삭제한 기기로 메모 · �
 test('#3115 순간 고치기 제목: 비우면 한마디가 아니라 영상 제목, 직접 적은 제목은 그대로다', opt, async (t) => {
   const { dev, p, end } = await start(390); t.after(end);
   await seed(p); await up(dev, TREE_PATH + '&m=' + ID(3));
-  const open = async () => { await p.locator('#seeMenu').click(); await p.locator('#momentMenu').getByRole('button', { name: '순간 고치기' }).click(); await p.locator('.careForm').waitFor(); };
+  const open = async () => { await press51(p, '#seeMenu'); await p.locator('#momentMenu').getByRole('button', { name: '순간 고치기' }).click(); await p.locator('.careForm').waitFor(); };
   const input = (name) => p.locator('.careField', { hasText: name }).locator('input,textarea'), save = () => p.locator('.careForm button[type=submit]').click(), saved = () => p.waitForFunction(() => !document.getElementById('care').open, null, { timeout: 15000 });
   await open();
   await input('제목').fill(''); await input('한마디').fill('한마디가 제목이 되면 안 돼'); await save(); await saved();
