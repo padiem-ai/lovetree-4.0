@@ -1656,7 +1656,7 @@ test('#3063 M1 5.1 홈: 손님 첫 화면 골격·잠금, 로그인 홈 이유 �
   await p.locator('#mine button.mnLi', { hasText: '나가기' }).click();
   await p.waitForFunction(() => typeof Store === 'object' && Store.nick === '' && location.pathname === '/v51/' && document.documentElement.classList.contains('up') && getComputedStyle(document.getElementById('homeLogin')).display !== 'none', null, { timeout: 20000 });
   await p.waitForFunction(() => { const d = document.getElementById('door'); return !d.hidden && d.classList.contains('front') && !!d.shadowRoot?.querySelector('#piles .pile'); }, null, { timeout: 20000 });
-  const gone = await p.evaluate(() => ({ path: location.pathname, nick: Store.nick, front: document.getElementById('door').classList.contains('front'), pick: document.getElementById('door').shadowRoot.querySelector('#trees h2').textContent.trim(), quickHidden: document.getElementById('quickOut').hidden, meDisplay: getComputedStyle(document.getElementById('meGo')).display }));
+  const gone = await p.evaluate(() => ({ path: location.pathname, nick: Store.nick, front: document.getElementById('door').classList.contains('front'), pick: document.getElementById('door').shadowRoot.querySelector('#trees h2').textContent.trim(), quickHidden: !document.getElementById('quickOut') && !document.querySelector('dialog[open]'), meDisplay: getComputedStyle(document.getElementById('meGo')).display }));
   assert.equal(gone.path, '/v51/', '로그아웃 뒤 /v51/ 손님 첫 화면');
   assert.equal(gone.nick, ''); assert.equal(gone.front, true); assert.match(gone.pick, /^EVERY/);
   assert.equal(gone.quickHidden, true); assert.equal(gone.meDisplay, 'none');
