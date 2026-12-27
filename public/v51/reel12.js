@@ -21,8 +21,8 @@ export const Unsent = (() => {
 const STAMP = /^((?:\d{1,2}:)?\d{1,3}:[0-5]\d)\s+(?=\S)/;
 export function timed(text) { const s = String(text || ''), hit = STAMP.exec(s); if (!hit) return { sec: null, text: s }; return { sec: hit[1].split(':').reduce((n, x) => n * 60 + Number(x), 0), text: s.slice(hit[0].length) }; }
 export const stamp = (sec, text) => (Number.isFinite(sec) && sec >= 0 ? cutTime(Math.floor(sec)) + ' ' : '') + text;
-// #3376: 댓글의 초는 새 댓글이면 서버 칸(sec), 옛 댓글이면 글 앞의 '0:42' 에서 읽는다. 글에서는 옛 초만 떼어 낸다.
-export function saidOf(r){const parsed=timed(r?.text),raw=r?.sec,sec=typeof raw==='number'&&Number.isFinite(raw)&&raw>=0?raw:parsed.sec;return {sec,text:parsed.text};}
+// #3376: 댓글의 초는 새 댓글이면 서버 칸(sec), 옛 댓글이면 글 앞의 '0:42' 에서 읽는다. 칸에 초가 있으면 글은 쓴 그대로 둔다.
+export function saidOf(r){const raw=r?.sec;return typeof raw==='number'&&Number.isFinite(raw)&&raw>=0?{sec:raw,text:String(r?.text||'')}:timed(r?.text);}
 
 export function ReelSide({ card, page, film, slide, close, now, isMine, memoOf, face }) {
   const $1 = (id) => document.getElementById(id), { svg, under, wear, lookOf } = Look;
