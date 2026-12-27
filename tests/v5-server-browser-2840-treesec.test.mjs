@@ -224,6 +224,7 @@ test('#3376 11판 트리 댓글 초 ④: 넓은 화면 영상 아래 흐르는 �
   assert.equal((await spans()).some((s) => s.includes('초에 맞춘 흐르는 댓글')), false, '적힌 초가 되기 전에는 흐르지 않는다');
   await p.evaluate(() => { const pl = window.__yt.players.filter((x) => !x.destroyed).at(-1); pl.seekTo(11.7); });
   await until(p, () => document.getElementById('band').textContent.includes('초에 맞춘 흐르는 댓글'));
+  await p.waitForTimeout(700); assert.equal((await spans()).filter((s) => s.includes('초에 맞춘 흐르는 댓글')).length, 1, '초를 적은 댓글은 그 초에 한 번만 흐른다');
   await until(p, () => document.getElementById('band').textContent.includes('0초 흐르는 댓글'));
   assert.equal(await p.evaluate(() => document.getElementById('band').textContent.includes('삭제된 흐르는 댓글')), false, '삭제된 댓글은 흐르지 않는다');
   // 구간 밖 초(위)만 있는 다음 순간: 흘러야 할 때 그대로 흐른다(사라지지 않는다)
