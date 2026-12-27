@@ -208,6 +208,7 @@
 | `lt5.extrasImported.<계정 번호>` | 이 기기의 값을 서버로 옮겼다는 표시 |
 | `lt5.keep.<계정 번호>` | 최근 삭제 보관: 삭제한 트리와 순간을 되살리려고 둔 사본 |
 | `lt72.askWith.<별명>` | 도우미에게 화면을 보여 줄지와 알려 줄지 고른 것 |
+| `lt72.scenes11`, `lt72.pitch11` | 뮤비 · 이야기책 · 발표회에 넣으려고 고른 장면(순간 번호와 구간)과, 발표회에서 고친 글 · 뺀 장 · 더한 장. 서버로 보내지 않는다. 로그아웃하면 따로 치워 두고, 나가면 삭제 |
 | `lt72.limoWait.<별명>` | 도우미에게 찾던 말 가운데 아직 없던 것(최근 열두 개). 생기면 한 번 알려 주려고 둠 |
 | `lt72.got` | 예전 링크로 받은 트리(별명마다) |
 | `lt72.draft`, `lt72.result`, `lt72.pendingPlay` | 로그인하기 전에 담은 트리 초안, 끝낸 놀이 결과, 서버에 아직 못 보낸 놀이 기록 |
@@ -242,6 +243,7 @@
 | `lt72.fx`, `lt72.vol`, `lt72.volWas`, `lt72.cheerFx` | 소리 설정. 축하 화면의 소리는 처음 꺼져 있고, 켜면 이 브라우저만 기억합니다. 전체 소리와는 따로입니다 |
 | `lt72.askSide`, `lt72.limoSpot`, `lt72.limoOut`, `lt72.limoRest`, `lt72.pal2.…`, `lt72.brandPin`, `lt72.brandLast`, `lt72.brandBag` | 도우미 창과 친구 캐릭터의 자리와 설정 |
 | `lt72.shortsAt`, `lt72.shortsSeen`, `lt72.nudged` | 쇼츠를 어디서 볼지, 쇼츠를 본 적이 있는지, 이미 닫은 한 줄 알림과 닫은 때 |
+| `lt72.movieSkin11`, `lt72.pitchKind`, `lt72.pitchLang`, `lt72.pitchInk` | 뮤비의 모양, 발표회의 종류 · 말 · 화면. 서버로 보내지 않음 |
 | `lt72.reportWho`, `lt72.bragFace`, `lt72.bragBack` | 성적표에서 마지막으로 고른 사람이나 분야, 자랑 그림에 넣을 친구와 띠의 바탕. 서버로 보내지 않음 |
 | `lt72.near`, `lt72.nearQuiet`, `lt72.sayLook`, `lt72.backPick` | 체험에서 보던 칸, 체험 화면의 소리를 껐는지, 휴대폰에서 흐르는 댓글 모양, 영상 뒤에 트리를 얼마나 보일지 |
 | `lt72.nearEye`, `lt72.nearBot0`, `lt72.nearBot1`, `vol9` | 이해하기에서 마지막에 본 첫 장면, 처음 안내를 보았다는 표시, 재생기에서 맞춘 소리 크기 |

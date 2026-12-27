@@ -51,6 +51,7 @@
 #storyRead .srHold:not(:focus-visible){position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}#storyRead .srHold:focus-visible{position:absolute;left:50%;bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:4;translate:-50% 0;background:#fffdf8}
 .stTell{max-width:24em;margin:26px auto 24px;text-align:center;font-size:17px;line-height:1.5;letter-spacing:-.045em;word-break:keep-all;text-wrap:balance}
 /* 표지 */
+.stAgain{display:flex;align-items:center;gap:8px;margin-top:2px}@media(max-width:760px),(min-width:761px) and (max-aspect-ratio:1/1){.stAgain{justify-content:center}}
 .st-cover{display:grid;grid-template-columns:1fr 1.05fr;align-items:center;gap:40px}.stTitle{min-width:0}
 .stTitle h1{margin:0;font-size:clamp(46px,6.2vw,112px);font-weight:880;letter-spacing:-.075em;line-height:1.12;word-break:keep-all;overflow-wrap:anywhere;text-wrap:balance}.stTitle p{margin:22px 0 34px;font-size:19px;font-weight:620;line-height:1.35;color:var(--dim);font-variant-numeric:tabular-nums}
 #storyRead .stTitle .stSoft{margin:14px 0 0;font-size:15px}

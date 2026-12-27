@@ -413,8 +413,9 @@ export function createV5StoryBookService({
     if (!Array.isArray(pairs) || !pairs.length || pairs.length > STORY_LIMITS.moments) throw invalid('고른 순간을 확인해 주세요.');
     const seen = new Set();
     for (const pair of pairs) {
-      // 짝에는 번호와 메모 고르기만 온다. 날짜 · 느낌 · 세로 같은 값은 요청으로 받지 않는다.
-      checkKeys(pair, ['treeId', 'momentId', 'memo']);
+      // 짝에는 번호와 메모 고르기, 그리고 이 책에서만 자른 구간(start · end)이 온다. 날짜 · 느낌 · 세로 같은 값은 요청으로 받지 않는다.
+      checkKeys(pair, ['treeId', 'momentId', 'memo', 'start', 'end']);
+      if ((pair.start !== undefined || pair.end !== undefined) && !(Number.isFinite(pair.start) && Number.isFinite(pair.end) && pair.start >= 0 && pair.end - pair.start >= 0.1 && pair.end <= STORY_LIMITS.endMax)) throw invalid('장면의 구간을 확인해 주세요.');
       if (typeof pair.treeId !== 'string' || !TREE_ID.test(pair.treeId)) throw invalid('트리를 확인해 주세요.');
       if (typeof pair.momentId !== 'string' || !MOMENT_ID.test(pair.momentId)) throw invalid('고른 순간을 확인해 주세요.');
       if (pair.memo !== undefined && typeof pair.memo !== 'boolean') throw invalid('고른 메모를 확인해 주세요.');
@@ -445,6 +446,8 @@ export function createV5StoryBookService({
       const extra = isPlainObject(own.moments[moment.id]) ? own.moments[moment.id] : {};
       const item = momentItem(moment, extra, own.memos.get(moment.id), pair.memo === true, true);
       if (!item) { slots.push(''); return; }
+      // 책에서만 자른 구간은 유튜브 순간에만 쓴다. 트리의 순간은 그대로다.
+      if (pair.end !== undefined && item.videoId) { item.start = seconds(pair.start); item.end = seconds(pair.end); delete item.whole; }
       first ??= trees.get(pair.treeId);
       const id = 'm' + (moments.length + 1);
       moments.push(storedMoment(pair.treeId, moment.id, item));

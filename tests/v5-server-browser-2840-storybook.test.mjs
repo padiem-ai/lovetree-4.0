@@ -116,9 +116,10 @@ test('#3213 72 이야기 엮는 셈: 날짜 · 사람 · 느낌으로만 고르�
   assert.deepEqual(gather(trees, { ...none, who: [], tree: 'b' }, how).items.map((x) => x.m.momentKey), ['k2', 'k7', 'k5']);
   assert.deepEqual(gather(trees, { ...none, who: [], days: 'pick', from: '2026-10-03', to: '2026-10-04' }, how).items.map((x) => x.m.momentKey), ['k2', 'k3'], '기간을 고르면 날짜를 모르는 순간은 넣지 않는다');
   assert.equal(gather(trees, { ...none, who: ['없는 사람'] }, how).items.length, 0);
-  // 칸마다 메모가 있는 것 → 느낌 → 초를 짚은 것
-  const many = [{ key: 'c', moments: Array.from({ length: 24 }, (_, i) => mm(i, { memo: i % 4 === 2 ? '메모 ' + i : '', shape: i % 4 === 1 ? '별' : '' })) }], six = gather(many, { ...none, who: [], n: 6 }, how);
-  assert.deepEqual(six.items.map((x) => x.memo), [2, 6, 10, 14, 18, 22].map((n) => '메모 ' + n)); assert.deepEqual(six.items[0].alts.map((x) => x.m.momentKey), ['k1', 'k0', 'k3'], '다른 순간은 느낌을 정한 것부터');
+  // 몇 장면만이면 무작위로 뽑는다. 늘 같은 수를 주면 메모가 있는 것 → 느낌을 정한 것 차례로 잘 뽑히고, 보이는 차례는 날짜 차례다
+  const many = [{ key: 'c', moments: Array.from({ length: 24 }, (_, i) => mm(i, { memo: i % 4 === 2 ? '메모 ' + i : '', shape: i % 4 === 1 ? '별' : '' })) }], six = gather(many, { ...none, who: [], n: 6 }, how, () => 0.5);
+  assert.deepEqual(six.items.map((x) => x.memo), [2, 6, 10, 14, 18, 22].map((n) => '메모 ' + n)); assert.deepEqual(six.items[0].alts.map((x) => x.m.momentKey), ['k3', 'k1', 'k4', 'k0', 'k5', 'k7', 'k8', 'k9', 'k11', 'k12', 'k13', 'k15'], '다른 순간은 가까운 날부터 열둘');
+  assert.equal(new Set(Array.from({ length: 30 }, () => gather(many, { ...none, who: [], n: 6 }, how).items.map((x) => x.m.momentKey).join())).size > 1, true, '뽑을 때마다 달라진다'); assert.equal(gather(many, { ...none, who: [], n: 6 }, { ...how, gone: (id) => id !== 'video2' && id !== 'video3' }).items.length, 2, '볼 수 없는 영상은 뺀다');
   // 장은 날짜를 모두 알 때만 넷으로, 많으면 여러 권
   assert.deepEqual(volumes(six.items, 6)[0].map((x) => x.part), [0, 0, 1, 2, 2, 3]); assert.deepEqual(volumes(all.items, 12)[0].map((x) => x.part), [-1, -1, -1, -1, -1]);
   const big = Array.from({ length: 60 }, (_, i) => ({ at: D0 + i * DAY })); assert.deepEqual(volumes(big, 0).map((v) => v.length), [20, 20, 20]); assert.equal(volumes(big, 24).length, 1);
@@ -236,14 +237,15 @@ test('#3213 72 이야기 엮기: 여러 트리에서 모아 고르고, 다른 �
   await p.evaluate(() => { const next = () => document.querySelector('.srArrow:last-child').click(); while (!document.querySelector('.stSwap')) next(); }); const before = await text(p, '#storyRead .stSay blockquote'); await read(p, '.stSwap').click(); assert.notEqual(await text(p, '#storyRead .stSay blockquote'), before);
   // 여러 트리의 책도 트리를 새로 만들지 않고 (트리, 순간) 짝으로 보낸다. 고르지 않은 메모는 책에 없다
   await p.evaluate(() => { while (Storybook.at) document.querySelector('.srArrow').click(); }); await toSend(p); assert.doesNotMatch(await text(p, '#storyRead .stAsk'), /트리를 하나 만들어/); await ask(p, '영상만 보내기').click(); id = await sentLink(p);
+  // 열 장면 가운데 여덟을 무작위로 뽑으므로 며칠인지는 뽑을 때마다 다르다
   const wove = sentBodies.at(-1), stored = (await server.storyRepo.find({ productId: 'lovetree', bookId: id })).book;
-  assert.deepEqual([Object.keys(wove).sort(), wove.moments.length, [...new Set(wove.moments.map((x) => x.treeId))].sort(), wove.moments.some((x) => 'memo' in x), wove.title], [['art', 'moments', 'title', 'who'], 8, [a, b].sort(), false, '내가 사랑한 9일']);
-  assert.deepEqual([stored.title, storyPages(stored).map((x) => x.id)], ['내가 사랑한 9일', [1, 2, 3, 4, 5, 6, 7, 8].map((n) => 'm' + n)]); assert.doesNotMatch(JSON.stringify(stored), /메모/);
-  assert.deepEqual(await p.evaluate(() => [Store.trees.length, Store.trees.some((t) => t.name === '내가 사랑한 9일')]), [2, false], '보낼 때 트리가 생기지 않는다');
+  assert.deepEqual([Object.keys(wove).sort(), wove.moments.length, [...new Set(wove.moments.map((x) => x.treeId))].sort(), wove.moments.some((x) => 'memo' in x), wove.title], [['art', 'moments', 'title', 'who'], 8, [a, b].sort(), false, wove.title]);
+  assert.deepEqual([stored.title, storyPages(stored).map((x) => x.id)], [wove.title, [1, 2, 3, 4, 5, 6, 7, 8].map((n) => 'm' + n)]); assert.doesNotMatch(JSON.stringify(stored), /메모/); assert.match(wove.title, /^내가 사랑한 \d+일$/);
+  assert.deepEqual(await p.evaluate((name) => [Store.trees.length, Store.trees.some((t) => t.name === name)], wove.title), [2, false], '보낼 때 트리가 생기지 않는다');
   // [트리로 두기]는 이 책의 순간으로 나만 보는 트리를 하나 만든다. 메모는 메모로만 남고 한마디로 옮기지 않는다
   await p.keyboard.press('Escape'); await read(p, '.srGo').click(); await p.evaluate(() => { while (!document.querySelector('.stEnd')) document.querySelector('.srArrow:last-child').click(); });
   await read(p, '.stEnd .stLine').first().click(); await p.waitForFunction(() => location.pathname === '/v51/tree' && new URLSearchParams(location.search).get('t'), null, { timeout: 15000 });
-  const made = await p.evaluate(() => Store.trees.filter((t) => t.name === '내가 사랑한 9일').map((t) => ({ key: t.key, open: !!t.open, notes: t.moments.map((m) => m.note), memos: t.moments.map((m) => m.memo) })));
+  const made = await p.evaluate((name) => Store.trees.filter((t) => t.name === name).map((t) => ({ key: t.key, open: !!t.open, notes: t.moments.map((m) => m.note), memos: t.moments.map((m) => m.memo) })), wove.title);
   assert.deepEqual([made.length, made[0].open, made[0].notes.join(''), made[0].memos.every((m) => /메모/.test(m)), new URL(p.url()).searchParams.get('t')], [1, false, '', true, made[0].key]);
   assert.equal(await p.evaluate(() => Store.trees.length), 3); assert.deepEqual([...dev.errors, ...guest.errors], []);
 });
