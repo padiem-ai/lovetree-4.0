@@ -1667,3 +1667,29 @@ test('PostgreSQL: 순간·댓글 신고 되돌리기는 직접 보이기와 같�
     await pool.end();
   }
 });
+
+test('#3376 댓글 초 칸은 글과 따로 저장하고 빈 값·0·소수를 받으며 고쳐도 남는다', { skip }, async () => {
+  assertIsolatedTestDatabase(DATABASE_URL);
+  const pool=await createPool(DATABASE_URL,{max:1}),productId='lt-'+suffix();
+  try {
+    await applySchema(pool);
+    const {shareId}=await publishStageTestTree(pool,productId,'owner',[{url:stageTestUrl}]);
+    const treeRepo=createCommunityRepo(pool),repo=createMomentCommunityRepo(treeRepo,pool);
+    const treeRow=await treeRepo.createComment({productId,commentId:'c-sec-tree',shareId,subjectId:'bob',body:'나무 댓글',clientKey:'k-tree',parentId:null,sec:12.3});
+    assert.equal(treeRow.sec,12.3);assert.equal(treeRow.body,'나무 댓글');
+    const momentRow=await repo.createMomentComment({productId,commentId:'c-sec-moment',shareId,momentId:'m0',subjectId:'bob',body:'순간 댓글',clientKey:'k-moment',parentId:null,sec:0});
+    assert.equal(momentRow.sec,0);
+    const empty=await repo.createMomentComment({productId,commentId:'c-sec-empty',shareId,momentId:'m0',subjectId:'bob',body:'영상 전체',clientKey:'k-empty',parentId:null,sec:null});
+    assert.equal(empty.sec,null);
+    const listed=(await repo.listMomentComments({productId,shareId,momentId:'m0'})).find(r=>r.id==='c-sec-moment');
+    assert.equal(listed.sec,0);
+    const edited=await treeRepo.updateComment({productId,commentId:'c-sec-tree',subjectId:'bob',body:'고친 나무 댓글'});
+    assert.equal(edited.body,'고친 나무 댓글');assert.equal(edited.sec,12.3,'고쳐도 초는 그대로다');
+    const replay=await repo.createMomentComment({productId,commentId:'c-sec-moment-2',shareId,momentId:'m0',subjectId:'bob',body:'다른 글',clientKey:'k-moment',parentId:null,sec:30});
+    assert.equal(replay.id,'c-sec-moment');assert.equal(replay.body,'순간 댓글');assert.equal(replay.sec,0,'다시 보내도 첫 행 그대로다');
+    await assert.rejects(pool.query(`UPDATE lovetree_community_comments SET sec=-1 WHERE product_id=$1 AND comment_id='c-sec-tree'`,[productId]),e=>e.code==='23514');
+  } finally {
+    await pool.query('DELETE FROM lovetree_community_comments WHERE product_id=$1',[productId]).catch(()=>{});
+    await pool.end();
+  }
+});

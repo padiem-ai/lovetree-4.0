@@ -5,7 +5,7 @@ import { reportTargetKind } from '../report-target-kind.js';
 import { deletedCommentVisibleSql } from './comment-restore-sql.js';
 
 const iso=value=>value instanceof Date?value.toISOString():value?String(value):null;
-const commentRow=value=>value&&({id:value.comment_id,shareId:value.share_id,subjectId:value.subject_id,body:value.body,status:value.status,deletedByRole:value.deleted_by_role??null,targetKind:value.target_kind||'tree',momentId:value.moment_id||'',parentId:value.parent_id||'',createdAt:iso(value.created_at),updatedAt:iso(value.updated_at),editedAt:value.edited_at?iso(value.edited_at):null});
+const commentRow=value=>value&&({id:value.comment_id,shareId:value.share_id,subjectId:value.subject_id,body:value.body,sec:value.sec==null?null:Number(value.sec),status:value.status,deletedByRole:value.deleted_by_role??null,targetKind:value.target_kind||'tree',momentId:value.moment_id||'',parentId:value.parent_id||'',createdAt:iso(value.created_at),updatedAt:iso(value.updated_at),editedAt:value.edited_at?iso(value.edited_at):null});
 const reportRow=value=>value&&({id:value.report_id,shareId:value.share_id,reporterSubjectId:value.reporter_subject_id,reason:value.reason,status:value.status,commentId:value.comment_id||null,momentId:value.moment_id||null,targetKind:reportTargetKind(value),createdAt:iso(value.created_at),resolvedAt:iso(value.resolved_at),hidden:value.is_hidden===true||value.hidden===true});
 
 // #1098 2단계 — 순간 단위 ♡·댓글 저장소(덧붙이기).
@@ -127,14 +127,29 @@ export function createMomentCommunityRepo(base, pool, { hasRealCustomers = false
    return [...parents,...replies].map(row=>({...commentRow(row),aiTester:row.author_role===ROLE_AI_CUSTOMER}));
   },
   async createMomentComment(input){
-   const {rows}=await pool.query(
+   const args=[input.productId,input.commentId,input.shareId,input.momentId,input.subjectId,input.body,input.clientKey,input.parentId||null];
+   const legacy=()=>pool.query(
     `INSERT INTO lovetree_community_comments(product_id,comment_id,share_id,moment_id,subject_id,body,client_key,target_kind,parent_id)
      VALUES($1,$2,$3,$4,$5,$6,$7,'moment',$8)
      ON CONFLICT(product_id,subject_id,client_key,target_kind,moment_id) DO UPDATE SET client_key=EXCLUDED.client_key
-     RETURNING *`,
-    [input.productId,input.commentId,input.shareId,input.momentId,input.subjectId,input.body,input.clientKey,input.parentId||null]
-   );
-   return commentRow(rows[0]);
+     RETURNING *`,args);
+   let result;
+   if(input.sec==null){
+    result=await legacy();
+   }else{
+    try{
+     result=await pool.query(
+      `INSERT INTO lovetree_community_comments(product_id,comment_id,share_id,moment_id,subject_id,body,client_key,target_kind,parent_id,sec)
+       VALUES($1,$2,$3,$4,$5,$6,$7,'moment',$8,$9)
+       ON CONFLICT(product_id,subject_id,client_key,target_kind,moment_id) DO UPDATE SET client_key=EXCLUDED.client_key
+       RETURNING *`,[...args,input.sec]);
+    }catch(error){
+     // #3376: 초 칸이 아직 없는 배포(42703)에서도 댓글 쓰기가 멈추지 않게 초 없이 한 번 더 넣는다.
+     if(error?.code!=='42703')throw error;
+     result=await legacy();
+    }
+   }
+   return commentRow(result.rows[0]);
   },
   async getReport({productId,reportId}){
    const {rows}=await pool.query(`SELECT * FROM lovetree_community_reports WHERE product_id=$1 AND report_id=$2`,[productId,reportId]);

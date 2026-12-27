@@ -24,7 +24,7 @@ const shareRow=value=>{
  return mapped;
 };
 // #1098 2단계: 대상 칸(target_kind·moment_id)을 함께 내려준다. 기존 행(트리 단위)은 'tree'·빈 값이다.
-const commentRow=value=>value&&({id:value.comment_id,shareId:value.share_id,subjectId:value.subject_id,body:value.body,status:value.status,deletedByRole:value.deleted_by_role??null,targetKind:value.target_kind||'tree',momentId:value.moment_id||'',parentId:value.parent_id||'',createdAt:iso(value.created_at),updatedAt:iso(value.updated_at),editedAt:value.edited_at?iso(value.edited_at):null});
+const commentRow=value=>value&&({id:value.comment_id,shareId:value.share_id,subjectId:value.subject_id,body:value.body,sec:value.sec==null?null:Number(value.sec),status:value.status,deletedByRole:value.deleted_by_role??null,targetKind:value.target_kind||'tree',momentId:value.moment_id||'',parentId:value.parent_id||'',createdAt:iso(value.created_at),updatedAt:iso(value.updated_at),editedAt:value.edited_at?iso(value.edited_at):null});
 const reportRow=value=>value&&({id:value.report_id,shareId:value.share_id,reporterSubjectId:value.reporter_subject_id,reason:value.reason,status:value.status,commentId:value.comment_id||null,momentId:value.moment_id||null,targetKind:reportTargetKind(value),createdAt:iso(value.created_at),resolvedAt:iso(value.resolved_at),hidden:value.is_hidden===true||value.hidden===true});
 const sanctionRow=value=>value&&({id:Number(value.id),subjectId:value.subject_id,kind:value.kind,reason:value.reason||null,endsAt:iso(value.ends_at),emailHash:value.email_hash||null,createdBy:value.created_by,createdAt:iso(value.created_at)});
 // #2351 3단계 보완: 이의 신청 행. 제재 종류는 목록에서만 함께 읽는다(sanction_kind).
@@ -509,13 +509,32 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
   },
   async createComment(input){
    return moderationTransaction(pool,async client=>{
-    const {rows}=await client.query(
+    const args=[input.productId,input.commentId,input.shareId,input.subjectId,input.body,input.clientKey,input.parentId||null];
+    const legacy=()=>client.query(
      `INSERT INTO lovetree_community_comments(product_id,comment_id,share_id,subject_id,body,client_key,target_kind,moment_id,parent_id)
       VALUES($1,$2,$3,$4,$5,$6,'tree','',$7)
       ON CONFLICT(product_id,subject_id,client_key,target_kind,moment_id) DO UPDATE SET client_key=EXCLUDED.client_key
-      RETURNING *`,
-     [input.productId,input.commentId,input.shareId,input.subjectId,input.body,input.clientKey,input.parentId||null]
-    );
+      RETURNING *`,args);
+    let result;
+    if(input.sec==null){
+     result=await legacy();
+    }else{
+     // #3376: 초 칸이 아직 없는 배포(42703)에서도 댓글 쓰기가 멈추지 않게 초 없이 한 번 더 넣는다.
+     await client.query('SAVEPOINT lt_comment_sec');
+     try{
+      result=await client.query(
+       `INSERT INTO lovetree_community_comments(product_id,comment_id,share_id,subject_id,body,client_key,target_kind,moment_id,parent_id,sec)
+        VALUES($1,$2,$3,$4,$5,$6,'tree','',$7,$8)
+        ON CONFLICT(product_id,subject_id,client_key,target_kind,moment_id) DO UPDATE SET client_key=EXCLUDED.client_key
+        RETURNING *`,[...args,input.sec]);
+      await client.query('RELEASE SAVEPOINT lt_comment_sec');
+     }catch(error){
+      await client.query('ROLLBACK TO SAVEPOINT lt_comment_sec');
+      if(error?.code!=='42703')throw error;
+      result=await legacy();
+     }
+    }
+    const rows=result.rows;
     const order=await projection?.orderFor(client,input.productId);
     await order?.refreshActivity([rows[0].share_id]);
     return commentRow(rows[0]);
