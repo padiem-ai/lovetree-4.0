@@ -56,7 +56,6 @@ test('#3135 빌드한 5.1 문서: js·css 가 모두 해시 주소이고, import
   const refs = [...html.matchAll(/<(?:script|link)\b[^>]*?\b(?:src|href)="(\/[^"]+)"/g)].map(m => m[1])
     .filter(url => /\.(?:m?js|css)$/.test(url) && !url.startsWith('/fonts/'));
   assert.ok(refs.length > 80, '문서가 부르는 js·css 수: ' + refs.length);
-  const full = url => (url.startsWith('./') ? '/v51/' + url.slice(2) : url);
   const unhashed = refs.filter(url => !HASHED.test(url));
   assert.deepEqual(unhashed, [], '해시 주소가 아닌 링크: ' + unhashed.join(', '));
   for (const url of refs) assert.ok(existsSync(join(out, url)), '파일이 없다: ' + url);
@@ -65,13 +64,15 @@ test('#3135 빌드한 5.1 문서: js·css 가 모두 해시 주소이고, import
   const table = JSON.parse(html.match(/<script type="importmap">([\s\S]*?)<\/script>/)[1]);
   const entries = Object.entries(table.imports);
   assert.ok(entries.length > 150, 'importmap 항목 수: ' + entries.length);
-  assert.equal(table.imports['/v5/limone/arcade.js'], table.imports['./limone/arcade.js'], '5.1 놀이판은 5.1 의 모듈을 쓴다');
+  assert.equal(table.imports['/v5/limone/arcade.js'], table.imports['/v51/limone/arcade.js'], '5.1 놀이판은 5.1 의 모듈을 쓴다');
+  // 같은 문서가 /v51/p/이름 처럼 더 깊은 주소로도 나가므로, 문서 기준 상대 주소가 하나라도 있으면 그 화면이 비어 열린다.
+  assert.deepEqual(entries.flat().filter((url) => !url.startsWith('/')), [], '모듈 주소는 모두 / 로 시작한다');
   for (const [from, to] of entries) {
-    assert.ok(HASHED.test(full(to)), 'importmap 값이 해시 주소가 아니다: ' + to);
-    assert.ok(existsSync(join(out, full(to))), 'importmap 이 가리키는 파일이 없다: ' + to);
+    assert.ok(HASHED.test(to), 'importmap 값이 해시 주소가 아니다: ' + to);
+    assert.ok(existsSync(join(out, to)), 'importmap 이 가리키는 파일이 없다: ' + to);
     assert.equal(new Set([from, to]).size, 2, from);
   }
-  const values = new Set(entries.map(([, to]) => full(to)));
+  const values = new Set(entries.map(([, to]) => to));
   const moduleRefs = refs.filter(url => /\.m?js$/.test(url));
   for (const url of moduleRefs) assert.ok(values.has(url), '문서의 모듈이 importmap 과 다른 주소다: ' + url);
   // 해시 사본이 있는 js·css 는 모두 해시 주소로 불린다(원래 주소와 두 번 불리지 않는다).
