@@ -17,12 +17,9 @@ export const Unsent = (() => {
     set(k, v) { const all = read(); if (v) all[k] = v; else delete all[k]; try { if (Object.keys(all).length) sessionStorage.setItem(KEY, JSON.stringify(all)); else sessionStorage.removeItem(KEY); } catch {} }
   };
 })();
-// 댓글 앞의 초. 서버에는 댓글의 초를 적을 칸이 없어, 글 맨 앞에 '0:42 글'로 적고 여기서 떼어 읽는다. 트리 화면과 4.1 에서는 그 글 그대로 보인다.
-const STAMP = /^((?:\d{1,2}:)?\d{1,3}:[0-5]\d)\s+(?=\S)/;
-export function timed(text) { const s = String(text || ''), hit = STAMP.exec(s); if (!hit) return { sec: null, text: s }; return { sec: hit[1].split(':').reduce((n, x) => n * 60 + Number(x), 0), text: s.slice(hit[0].length) }; }
-export const stamp = (sec, text) => (Number.isFinite(sec) && sec >= 0 ? cutTime(Math.floor(sec)) + ' ' : '') + text;
-// #3376: 댓글의 초는 새 댓글이면 서버 칸(sec), 옛 댓글이면 글 앞의 '0:42' 에서 읽는다. 칸에 초가 있으면 글은 쓴 그대로 둔다.
-export function saidOf(r){const raw=r?.sec;return typeof raw==='number'&&Number.isFinite(raw)&&raw>=0?{sec:raw,text:String(r?.text||'')}:timed(r?.text);}
+// 댓글 앞의 초 규칙(timed·stamp·saidOf)과 한 줄 초 칩은 /v51/commentsec.js 한 곳에 있다(트리 화면과 함께 쓴다).
+const { timed, stamp, saidOf, secondChip } = CommentSec;
+export { timed, stamp, saidOf, secondChip };
 
 export function ReelSide({ card, page, film, slide, close, now, isMine, memoOf, face }) {
   const $1 = (id) => document.getElementById(id), { svg, under, wear, lookOf } = Look;
@@ -176,15 +173,4 @@ export function ReelSide({ card, page, film, slide, close, now, isMine, memoOf, 
     paint(x) { const same = cur && x && cur.m === x.m; if (!same) { leave?.(); ui.open = false; } else if (writing) return; cur = x; draw(); if (!same) load(x); },
     leave() { leave?.(); void Look.flush(); }
   };
-}
-// 한 줄짜리 댓글 칸 앞의 초: 쓰기 시작한 초에 멈춘다. 초를 누르면 지금 장면으로 다시 찍고, ✕ 를 누르면 초를 빼고 영상 전체에 단다(디자인 timememo.js 의 chip).
-export function secondChip(input, { time, can }) {
-  const b = button('tcSec', '', () => { all = false; at = Math.floor(time() || 0); live(); input.focus({ preventScroll: true }); }), box = el('span', 'tcBox'), x = button('tcOff', '✕', () => { all = true; at = null; live(); input.focus({ preventScroll: true }); }, T('r12_secOff')), ph = input.placeholder; box.append(b, x); let at = null, all = false;
-  const live = () => {
-    const ok = can(); box.hidden = !ok; if (!ok) return; box.classList.toggle('all', all); x.hidden = all; const hint = all ? T('r12_secAllPh') : ph; if (input.placeholder !== hint) input.placeholder = hint;
-    const s = all ? T('r12_secAll') : cutTime(at ?? Math.floor(time() || 0)); if (b.textContent !== s) { b.textContent = s; b.setAttribute('aria-label', all ? T('r12_secAllSay') : T('r12_secAt', { x: s })); } b.classList.toggle('on', !all && at != null);
-  };
-  input.addEventListener('input', () => { if (!input.value.trim()) at = null; else if (!all && at == null && can()) at = Math.floor(time() || 0); live(); });
-  for (const n of [b, x]) n.onpointerdown = (e) => e.preventDefault(); let was = false; const beat = setInterval(() => { if (box.isConnected) live(); else if (was) clearInterval(beat); was = box.isConnected; }, 250); queueMicrotask(live);
-  return { el: box, peek: () => (all || !can() ? null : at ?? Math.floor(time() || 0)), clear() { at = null; live(); } };
 }
