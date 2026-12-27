@@ -759,3 +759,33 @@ test('#3115 삭제한 동안 놀이의 편 기록은 다른 사람 결과·순�
   await s.restore((await s.trash()).find((entry) => entry.kind === 'tree').id);
   assert.deepEqual((await list()).map((play) => play.owner.handle), ['handle_5'], '되돌리면 다시 보인다');
 });
+
+test('#3379 순간을 옮기면 그 순간의 속마음 모양(looks.mv)도 따라가고, 받는 트리에 이미 있으면 덮지 않으며, 되돌리면 돌아온다', async () => {
+  const { extras, who, put } = setup();
+  const origin = withChild(makeTree('원래'));
+  const dest = makeTree('받는');
+  await put(stateOf(origin.tree, dest), 0, 'boot');
+  await extras.save({
+    productId: who.productId, subjectId: who.subjectId, treeId: origin.tree.id,
+    extras: { extra: {
+      looks: { mv: { [origin.momentId]: ['tv', 'retro'], other: ['stick', ''] }, board: { spots: { [origin.momentId]: [1, 2, 3] } } },
+      moments: { [origin.rootId]: { memo: '뿌리' }, [origin.momentId]: { memo: '비밀 메모', shape: '별' } }
+    } }
+  });
+  await extras.save({ productId: who.productId, subjectId: who.subjectId, treeId: dest.id, extras: { extra: { moments: {}, looks: {} } } });
+  const next = relocated(origin.tree, dest, origin.momentId);
+  await put(stateOf(next.from, next.to), 1, 'move');
+  const source = await extras.get({ ...who, treeId: origin.tree.id });
+  const target = await extras.get({ ...who, treeId: dest.id });
+  assert.deepEqual(target.looks.mv, { [origin.momentId]: ['tv', 'retro'] }, '속마음 모양이 받는 트리로 따라간다');
+  assert.equal(source.looks.mv[origin.momentId], undefined, '원래 트리에는 그 순간의 속마음 모양이 없다');
+  assert.deepEqual(source.looks.mv.other, ['stick', ''], '다른 순간의 속마음 모양은 그대로다');
+  assert.deepEqual(source.looks.board.spots[origin.momentId], [1, 2, 3], '트리의 보드 배치는 그대로다');
+  // 되돌리면 속마음 모양도 원래 트리로 돌아온다
+  const back = relocated(next.to, next.from, origin.momentId, CLOCK);
+  await put(stateOf(back.from, back.to), 2, 'undo');
+  const backSource = await extras.get({ ...who, treeId: origin.tree.id });
+  const backTarget = await extras.get({ ...who, treeId: dest.id });
+  assert.deepEqual(backSource.looks.mv[origin.momentId], ['tv', 'retro'], '되돌리면 속마음 모양이 돌아온다');
+  assert.equal(backTarget.looks.mv[origin.momentId], undefined, '되돌리면 받는 트리에는 그 순간의 속마음 모양이 없다');
+});

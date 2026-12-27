@@ -37,6 +37,7 @@ const ServerApi=(()=>{
  let domain=null;
  let shares=null;    // 내 공개 트리: treeId → shareId (4.1 이 알려 준다)
  let shareVideo=null; // 그 주소가 영상만일 때의 treeId. shareFor 가 돌려주는 값은 바꾸지 않는다.
+ let writesBlocked=false; // 다른 탭에서 나갔거나 회원이 바뀐 뒤 이 탭이 다시 확인되기 전에는 저장하지 않는다
 
  class Stop extends Error{constructor(status){super(String(status));this.status=status}}
  const fail=status=>new Stop(status);
@@ -70,6 +71,7 @@ const ServerApi=(()=>{
  }
  let playsHeld=null;   // #3135: 막 받은 내 놀이 기록 한 벌. 무엇이든 쓰면 버린다.
 async function http(path,{method='GET',body,retry=true,headers={},silent=false,keepalive=false,beforeSend}={}){
+  if(writesBlocked&&method!=='GET'){const e=fail(401);e.code='session_moved';throw e}
   // #3182: 5.1 은 처음 담거나 쓰기 전에 약관 동의를 한 번 묻는다(/v51/agree.js). 5 에는 Agree 가 없어 그대로 지나간다.
   if(globalThis.Agree&&!await globalThis.Agree.gate(path,{method,body,silent}))throw Object.assign(fail(503),{code:'agreement_needed'});
   const init={method,credentials:'same-origin',headers:{accept:'application/json',...headers}};
@@ -364,6 +366,7 @@ async function http(path,{method='GET',body,retry=true,headers={},silent=false,k
   doc={revision:got.revision,subject:got.subject,trees:Array.isArray(got.state?.trees)?got.state.trees:[],
    trash:Array.isArray(got.state?.trash)?got.state.trash:[],
    prefs:got.state?.prefs&&typeof got.state.prefs==='object'&&!Array.isArray(got.state.prefs)?got.state.prefs:{}};
+  try{if(typeof got.subject==='string'&&got.subject)localStorage.setItem('lovetree.v41.login-subject',got.subject)}catch{}
   shares=null;                // 공개 주소 목록도 새로 읽는다
   await syncExtras();
   return doc;
@@ -1074,6 +1077,14 @@ async function http(path,{method='GET',body,retry=true,headers={},silent=false,k
   const sourceClosed=!!row&&src.memoOpen!==true;
   const memoText=typeof row?.memo==='string'?row.memo:'';
   await write(upsert,remove);
+  // #3379: 기기 사본의 속마음 모양(looks.mv)도 옮긴 순간을 따라간다.
+  {const got=extras(),s0=got.trees[from.id],t0=got.trees[to.id]||{};
+   const movedLook=s0?.looks?.mv&&Object.hasOwn(s0.looks.mv,p.momentKey)?s0.looks.mv[p.momentKey]:undefined;
+   if(movedLook!==undefined){
+    t0.looks={...(t0.looks||{}),mv:{...(t0.looks?.mv||{}),[p.momentKey]:movedLook}};
+    s0.looks={...s0.looks,mv:{...s0.looks.mv}};delete s0.looks.mv[p.momentKey];
+    got.trees[to.id]=t0;setExtras(got)
+   }}
   const all=extras();
   if(sourceClosed){
    const read=async id=>{try{return (await http('/api/v5/tree-extras?treeId='+encodeURIComponent(id)))?.extras||null}catch{return null}};
@@ -1117,6 +1128,32 @@ async function http(path,{method='GET',body,retry=true,headers={},silent=false,k
   setExtras(all);
   if(row){const direct=keepExtras(to.id,{moments:{[p.momentKey]:row}});await sendExtras(to.id,direct).catch(()=>{})}
   return {key:to.id};
+ }
+ // #3379: 순간 하나와 새 트리를 한 번의 작업 기록 저장으로 함께 만든다(도메인 treeFromMoments → PATCH upsert·remove).
+ // 실패하면 서버가 아무것도 쓰지 않으므로 순간은 원래 자리에 남고 빈 트리도 생기지 않는다.
+ async function moveToNewTree(p){
+  await ready();
+  const d=await domainReady();
+  const from=(doc?.trees||[]).find(t=>t.id===p.treeKey);
+  const momentKey=String(p.momentKey||''),name=String(p.name??'').trim();
+  if(!from||!momentKey)throw fail(404);
+  let made;
+  try{made=d.treeFromMoments({version:1,trees:doc.trees,prefs:{}},from.id,[momentKey],{subject:name},new Date().toISOString())}
+  catch{throw fail(400)}
+  const after=made.state.trees.map(t=>t.id===made.treeId?{...t,title:name}:t),ids=[from.id,made.treeId];
+  const upsert=after.filter(t=>ids.includes(t.id)),remove=ids.filter(id=>!after.some(t=>t.id===id));
+  await write(upsert,remove);
+  // 기기 사본도 옮긴 순간의 값과 속마음 모양을 옮긴다(서버가 같은 저장에서 옮긴 값과 같은 모양).
+  const all=extras(),src=all.trees[from.id],dst=all.trees[made.treeId]||{};
+  const row=src?.moments?.[momentKey];
+  if(row){dst.moments={...(dst.moments||{}),[momentKey]:row};src.moments={...src.moments};delete src.moments[momentKey]}
+  const movedLook=src?.looks?.mv&&Object.hasOwn(src.looks.mv,momentKey)?src.looks.mv[momentKey]:undefined;
+  if(movedLook!==undefined){dst.looks={...(dst.looks||{}),mv:{...(dst.looks?.mv||{}),[momentKey]:movedLook}};src.looks={...src.looks,mv:{...src.looks.mv}};delete src.looks.mv[momentKey]}
+  if(row||movedLook!==undefined)all.trees[made.treeId]=dst;
+  if(!after.some(t=>t.id===from.id))delete all.trees[from.id];
+  setExtras(all);
+  if(row){const direct=keepExtras(made.treeId,{moments:{[momentKey]:row}});await sendExtras(made.treeId,direct).catch(()=>{})}
+  return {key:made.treeId,name};
  }
  // #2953: 댓글 번역 — 4.1 과 같은 서버 창구(POST /api/text-translations)를 쓴다. 켜져 있는지는 status 로 묻는다.
  async function translationStatus(){
@@ -1285,7 +1322,7 @@ async function http(path,{method='GET',body,retry=true,headers={},silent=false,k
     out.push({id:String(line.id),kind:line.kind,at:Date.parse(line.lastAt),read:true,nth,line:String(line.lastBody)});
     continue;
    }
-   const kind={heart:'like',favorite:'take',comment:'comment',reply:'reply',...(q.v51?{follow:'follow',channel:'channel'}:{})}[line?.kind];      // #3213 팔로우 소식은 5.1 만 받는다
+   const kind={heart:'like',favorite:'take',comment:'comment',reply:'reply',...(q.v51?{follow:'follow'}:{})}[line?.kind];      // #3213 팔로우 소식은 5.1 만 받는다
    if(!kind)continue;
    const who=Array.isArray(line.actorHandles)&&line.actorHandles[0]?String(line.actorHandles[0]):T('someoneAlt');
    const at=Date.parse(line.lastAt)||Date.now();
@@ -1365,6 +1402,7 @@ async function http(path,{method='GET',body,retry=true,headers={},silent=false,k
    if(method==='restoreComment')return await restoreComment(p);
    if(method==='like')return await like(p);
    if(method==='move')return await move(p);
+  if(method==='moveToNewTree')return await moveToNewTree(p);
    if(method==='translateStatus')return await translationStatus();
    if(method==='translate')return await translate(p);
    if(method==='follows')return await followList();
@@ -1372,7 +1410,7 @@ async function http(path,{method='GET',body,retry=true,headers={},silent=false,k
    if(method==='savePlay')return await savePlay(p);
    if(method==='plays')return await plays(p);
    if(method==='news')return await news(p);
-   if(method==='channels'){const w=['url','off','seen','alert'].some(k=>k in p&&p[k]!==''&&p[k]!=null);return http('/api/v5/channels',w?{method:'POST',body:p}:{})}
+   if(method==='channels'){const w=['url','off','seen'].some(k=>k in p&&p[k]!==''&&p[k]!=null);return http('/api/v5/channels',w?{method:'POST',body:p}:{})}
    if(method==='newsUnread')return await newsUnread(p);
    if(method==='take')return await take(p);
   if(method==='lovees')return await loveesList();
@@ -1431,6 +1469,13 @@ async function http(path,{method='GET',body,retry=true,headers={},silent=false,k
   if(shareId)body.shareId=String(shareId);
   return await http('/api/v5/play-counts',{method:'POST',body,silent:true});
  }
+ // 세계 첫눈: 한 영상에서 반한 초를 한 사람에 하나 보내고, 서버가 센 세계 최다 초를 받는다.
+ async function taps(video, tap={}){
+  const body={video:String(video||'')},src=tap&&typeof tap==='object'?tap:{};
+  if(typeof src.sec==='number'&&Number.isFinite(src.sec)){body.sec=src.sec;body.visitor=String(src.visitor||'');if(typeof src.land==='string'&&/^[A-Za-z]{2}$/.test(src.land))body.land=src.land.toUpperCase()}
+  const got=await http('/api/taps',{method:'POST',body,silent:true});
+  return {n:Number(got?.n)||0,top:typeof got?.top==='number'?got.top:null,most:Number(got?.most)||0,lands:Array.isArray(got?.lands)?got.lands:[]};
+ }
  // #3034 4): 로그인 전에 방 상태만 본다(open·full·closed·expired). 방 내용은 오지 않는다.
  async function roomPeek(key){
   try{const got=await http('/api/v5/rooms?key='+encodeURIComponent(String(key||'')));return got?.room?.state||''}catch{return ''}
@@ -1444,6 +1489,7 @@ async function http(path,{method='GET',body,retry=true,headers={},silent=false,k
   else{body.action='create';body.game=String(src.game||'')}
   if(src.rev!==undefined)body.rev=Number(src.rev);
   if(src.turn!==undefined)body.turn=src.turn;
+  if(src.bye===true)body.bye=true;
   const got=await http('/api/v5/rooms',{method:'POST',body});
   return got?.room??got;
  }
@@ -1952,8 +1998,10 @@ async function http(path,{method='GET',body,retry=true,headers={},silent=false,k
   for(const [k,m] of Object.entries(e?.moments||{}))if(out&&Number.isFinite(m?.put)){out.moments??={};out.moments[k]={...out.moments[k],put:m.put}}
   return out
  }
- return Object.freeze({call,probe,patient,momentStats,treeMoments,agreement,agree,tasteNow,changeTaste,shelfOrder,saveShelfOrder,back,mode:()=>mode,subject:()=>doc?.subject||'',record,editRecord,removeRecord,trashList,trashAction,sweepTrash,treeTies,extrasNow,cachedExtras,trouble:()=>trouble,notifySanction,readTreeExtras,saveTreeExtras,importLocalExtras,readExtras,saveExtras,saveExtrasStrict,
-  savePlayFull,playCounts,countPlay,room,roomPeek,shareState,saveShareState,shareStamp,shareTree,shareOf,savePlayVisibility,revokeShare,listMyShares,treeVisibilityAll,getTreeVisibility,treeAccess,setTreeVisibility,setTreeDiscover,
+ function resetSession(){mode='';trouble='';me=null;doc=null;shares=null;shareVideo=null;pulled.clear();bare.clear()}
+ function setBlocked(on){writesBlocked=!!on}
+ return Object.freeze({call,probe,patient,momentStats,treeMoments,agreement,agree,tasteNow,changeTaste,shelfOrder,saveShelfOrder,back,mode:()=>mode,subject:()=>doc?.subject||'',resetSession,setBlocked,record,editRecord,removeRecord,trashList,trashAction,sweepTrash,treeTies,extrasNow,cachedExtras,trouble:()=>trouble,notifySanction,readTreeExtras,saveTreeExtras,importLocalExtras,readExtras,saveExtras,saveExtrasStrict,
+  savePlayFull,playCounts,countPlay,taps,room,roomPeek,shareState,saveShareState,shareStamp,shareTree,shareOf,savePlayVisibility,revokeShare,listMyShares,treeVisibilityAll,getTreeVisibility,treeAccess,setTreeVisibility,setTreeDiscover,
 discoverList,discoverRead,discoverCreate,discoverUpdate,discoverRemove,discoverReact,handleInfo,setHandle,
   discoveries,discovery,saveDiscovery,removeDiscovery,reactDiscovery,discoveryCountries,
   cups,cup,saveCup,removeCup,playCup,countryConsent,saveCountryConsent,matchPrefs,saveMatchPrefs,kin,learnFaces:learn,face:handle=>faces.get(String(handle||'').toLowerCase())||'',

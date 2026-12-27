@@ -333,9 +333,30 @@ const SampleApi=(()=>{
    const m=find(from,p.momentKey);
    from.moments.splice(from.moments.indexOf(m),1);
    toRow.data.moments.push(m);
+   // #3379: 속마음 모양과 이 기기의 댓글 · 마음도 옮긴 순간을 따라간다.
+   const movedLook=from.looks?.mv?.[p.momentKey];
+   if(movedLook!==undefined){toRow.data.looks={...(toRow.data.looks||{}),mv:{...(toRow.data.looks?.mv||{}),[p.momentKey]:movedLook}};from.looks={...from.looks,mv:{...from.looks.mv}};delete from.looks.mv[p.momentKey]}
+   for(const c of db.comments)if(c.tree===fromKey&&c.moment===p.momentKey)c.tree=toKey;
+   for(const l of db.likes)if(l.tree===fromKey&&l.moment===p.momentKey)l.tree=toKey;
    put(db,toKey,toRow.data);
    if(from.moments.length)put(db,fromKey,from);else delete db.trees[fromKey];
    return {key:toKey};
+  },
+  // #3379: 순간 하나로 새 트리를 만들어 옮긴다(이름을 비우면 화면이 Store.freeName 을 보낸다).
+  moveToNewTree(db,name,p){
+   if(!name)throw new Stop(401);
+   const [fromKey,from]=myTree(db,name,p);
+   const subject=tidy(p.name,60);if(!subject)throw bad();
+   const m=find(from,p.momentKey);
+   from.moments.splice(from.moments.indexOf(m),1);
+   const looks={};
+   const movedLook=from.looks?.mv?.[p.momentKey];
+   if(movedLook!==undefined){looks.mv={[p.momentKey]:movedLook};from.looks={...from.looks,mv:{...from.looks.mv}};delete from.looks.mv[p.momentKey]}
+   const key=newTree(db,subject,{kind:'basic',name:subject,title:subject,skin:from.skin||'mind',moments:[m],looks,loose:[]});
+   for(const c of db.comments)if(c.tree===fromKey&&c.moment===p.momentKey)c.tree=key;
+   for(const l of db.likes)if(l.tree===fromKey&&l.moment===p.momentKey)l.tree=key;
+   if(from.moments.length)put(db,fromKey,from);else delete db.trees[fromKey];
+   return {key,name:subject};
   },
   like(db,name,p){
    if(!name)throw new Stop(401);
@@ -420,6 +441,21 @@ const SampleApi=(()=>{
    }else db.follows=db.follows.filter(f=>!(f.name===name&&f.who===w));
    return work.follows(db,name,p);
   },
+  // ---------- 세계 첫눈: 한 영상에서 반한 초(11판 taps) ----------
+  taps(db,name,p){
+   const video=String(p&&p.video||'');if(!KEY.test(video))throw bad();
+   if(!db.taps||typeof db.taps!=='object')db.taps={};
+   const box=db.taps[video]||(db.taps[video]={});
+   if('sec' in p){
+    const me=tidy(p.visitor,40),sec=number(p.sec),land=/^[A-Za-z]{2}$/.test(String(p.land||''))?String(p.land).toUpperCase():'';
+    if(!me||!/^[\w-]{8,64}$/.test(me))throw bad();
+    box[me]={sec,land,at:now()};
+   }
+   const rows=Object.values(box),secs={};for(const r of rows){const k=Math.round(r.sec);secs[k]=(secs[k]||0)+1}
+   let top=null;for(const k of Object.keys(secs).map(Number))if(top===null||secs[k]>secs[top]||(secs[k]===secs[top]&&k<top))top=k;
+   const lands={};for(const r of rows)if(r.land){lands[r.land]=lands[r.land]||[0,0];lands[r.land][0]++;lands[r.land][1]+=rows.length>1&&Math.abs(Math.round(r.sec)-top)<=1?1:0}
+   return {n:rows.length,top,most:top===null?0:secs[top],lands:Object.entries(lands).map(([k,[n,near]])=>[k,n,near])};
+  },
   // ---------- 둘이 하는 놀이 ----------
   room(db,name,p){
    // 방 하나에 둘. 차례대로 순간 하나씩, 여섯 번까지.
@@ -436,6 +472,8 @@ const SampleApi=(()=>{
    if(!row)throw new Stop(404);
    if(me!==row.host&&!row.guest)row.guest=me;
    const role=me===row.host?0:me===row.guest?1:-1,data=row.data;
+   // 11판: 먼저 나간 사람을 적어 두고 돌아오면 지운다.
+   const was=Array.isArray(data.bye)?data.bye:[];
    if('turn' in p&&p.rev===row.turn){
     const t=p.turn;
     if(data.done||row.turn%2!==role||!t||typeof t!=='object')throw new Stop(409);
@@ -445,6 +483,8 @@ const SampleApi=(()=>{
     row.turn++;
     data.done=!!t.end||row.turn>=6;
    }
+   let next=was.filter(x=>x!==role);if(p.bye===true&&role>=0&&!next.includes(role))next.push(role);
+   data.bye=next;
    return {...copy(data),key,role,rev:row.turn,paired:!!row.guest};
   },
   // ---------- 혼자 놀이 기록(#2884 ①) — 서버 층(server-api.js)과 같은 모양·같은 규칙 ----------

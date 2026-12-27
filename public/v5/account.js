@@ -79,6 +79,8 @@ const account=(()=>{
    like:(treeKey,momentKey,on)=>call('like',{treeKey,momentKey,on}),
    // #2954: 순간 하나를 내 다른 트리로 옮긴다(4.1 순간 옮기기와 같은 길).
    move:(treeKey,momentKey,toKey)=>call('move',{treeKey,momentKey,toKey}),
+   // #3379: 순간 하나로 새 트리를 만들어 옮긴다(한 번의 작업 기록 저장).
+   moveToNewTree:(treeKey,momentKey,name)=>call('moveToNewTree',{treeKey,momentKey,name}),
    // #2953: 댓글 번역 — 4.1 과 같은 서버 번역 창구.
    translateStatus:()=>call('translateStatus',{}),
    translateComment:(id,shareId)=>call('translate',{id,shareId}),
@@ -95,6 +97,7 @@ const account=(()=>{
    // 놀이 수: 공개 합계 읽기 · 오늘 한 번 세기(같은 날 같은 사람은 서버가 한 번만 센다).
    playCounts:async q=>{const a=await engine();if(a===ServerApi&&typeof ServerApi.playCounts==='function')return ServerApi.playCounts(q||{});try{return await a.call('playCounts',q||{})}catch{return {games:[],today:''}}},
    countPlay:countPlayNow,
+   taps:async(video,tap={})=>{const a=await engine();return a===ServerApi&&typeof ServerApi.taps==='function'?ServerApi.taps(video,tap):a.call('taps',{video,...(tap&&typeof tap==='object'?tap:{})})},
    played:(game,shareId='')=>countPlayNow(game,shareId),
    plays:q=>call('plays',q),
    // #3021: 발견 게시물 '뭐야, 이 사람? / 뭐야, 이거?' — 서버 층이 있을 때만. 없으면 빈 목록·null.

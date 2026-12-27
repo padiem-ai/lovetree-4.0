@@ -48,7 +48,7 @@ function publicLine(line, owner, handles, ownerId = null) {
   };
 }
 
-export function createMyNewsService({communityRepo, workspaceRepo, productId, now = () => Date.now(), shareRepo = null, handleRepo = null, channelDigest = null}) {
+export function createMyNewsService({communityRepo, workspaceRepo, productId, now = () => Date.now(), shareRepo = null, handleRepo = null}) {
   // #2249: 내 소식 목록을 여는 사람이 곧 주인이다 — 그 사람의 설정에서 숨길 종류를 정한다(설정을 못 읽으면 숨기지 않는다).
   async function aiHideFor(subjectId) {
     if (typeof communityRepo.getAiReactionSettings !== 'function') return normalizeHideAi(false);
@@ -119,32 +119,25 @@ export function createMyNewsService({communityRepo, workspaceRepo, productId, no
       return {id: `report|${lastAt}|${same}`, kind: 'report', lastAt, lastBody: '신고를 확인했어요.'};
     });
   }
-  async function channelLine(subjectId, after, v51) {
-    if (!v51 || typeof channelDigest !== 'function') return null;
-    try { return await channelDigest({ productId, subjectId, after }); }
-    catch { return null; }
-  }
   return {
     // 목록을 여는 순간이 곧 읽음이다 — 먼저 읽은 시각을 남기고 목록을 읽는다. lastReadAt 은 저장된 시각(동시에
     // 연 다른 창이 더 새 시각을 남겼다면 그 시각)이다.
     async list(subjectId, {v51 = false} = {}) {
       const at = new Date(now()).toISOString();
-      const before = await communityRepo.lastNewsReadAt({productId, subjectId});
       const lastReadAt = await communityRepo.markNewsRead({productId, subjectId, at});
       // #2246·#2249: 막은 종류의 AI 소식 줄을 숨긴다(안 받음=전부, 댓글은 빼기=댓글·답글만; 지우지 않는다 — 다시 켜면 돌아온다).
       const hideAi = await aiHideFor(subjectId);
-      const [existingLines, sanctionRows, reportRows, channelRow] = await Promise.all([
+      const [existingLines, sanctionRows, reportRows] = await Promise.all([
         communityRepo.listMyNewsLines({productId, subjectId, limit: NEWS_LINE_LIMIT, targets: await visibleTargets(subjectId), hideAi}),
         sanctionLines(subjectId),
-        reportLines(subjectId, v51),
-        channelLine(subjectId, before, v51)
+        reportLines(subjectId, v51)
       ]);
-      const lines = [...existingLines, ...sanctionRows, ...reportRows, ...(channelRow ? [channelRow] : [])]
+      const lines = [...existingLines, ...sanctionRows, ...reportRows]
         .sort((a, b) => String(b.lastAt).localeCompare(String(a.lastAt)))
         .slice(0, NEWS_LINE_LIMIT);
       const owners = await replyOwnerIds(subjectId, lines);
       const handles = await loadPublicHandles(handleRepo, productId, [...owners.values(), ...lines.flatMap(line => line.actorSubjectIds || [])]);
-      return {lines: lines.map(line => line.kind === 'report' || line.kind === 'channel' ? line : publicLine(line, line.kind === 'reply' ? handles.get(owners.get(line.shareId)) : null, handles, owners.get(line.shareId))), lastReadAt: lastReadAt ?? at};
+      return {lines: lines.map(line => line.kind === 'report' ? line : publicLine(line, line.kind === 'reply' ? handles.get(owners.get(line.shareId)) : null, handles, owners.get(line.shareId))), lastReadAt: lastReadAt ?? at};
     },
     // #2711: 서재 책 아래 새 반응 — 트리별·종류별 사건 수를 한 번에 센다(책마다 따로 묻지 않는다).
     // 기준 시각은 트리마다 고른다: 전역 읽음(lovetree_community_my_news_reads.last_read_at)과
@@ -175,15 +168,13 @@ export function createMyNewsService({communityRepo, workspaceRepo, productId, no
       const input = {productId, subjectId, after, targets: await visibleTargets(subjectId), hideAi};
       const byKind = kinds ? await communityRepo.unreadNewsByKind(input) : null;
       const base = byKind ? Object.values(byKind).reduce((sum, n) => sum + n, 0) : await communityRepo.unreadNewsCount(input);
-      const [sanctions, report, channel] = await Promise.all([
+      const [sanctions, report] = await Promise.all([
         sanctionLines(subjectId),
-        v51 ? communityRepo.unreadReportNewsCount({productId, subjectId, after}) : 0,
-        channelLine(subjectId, after, v51)
+        v51 ? communityRepo.unreadReportNewsCount({productId, subjectId, after}) : 0
       ]);
       const sanction = sanctions.filter(line => !after || Date.parse(line.lastAt) > Date.parse(after)).length;
-      const channelN = channel ? 1 : 0;
-      return {unreadCount: base + sanction + report + channelN, ...(byKind ? {kinds: {
-        ...byKind, ...(sanction ? {sanction} : {}), ...(report ? {report} : {}), ...(channelN ? {channel: channelN} : {})
+      return {unreadCount: base + sanction + report, ...(byKind ? {kinds: {
+        ...byKind, ...(sanction ? {sanction} : {}), ...(report ? {report} : {})
       }} : {})};
     }
   };
