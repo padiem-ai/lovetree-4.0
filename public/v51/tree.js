@@ -1621,7 +1621,7 @@ function commentHeadFor(r){
  say.onclick=()=>{if(!Store.nick)ask()};
  // #3376 넓은 화면의 새 댓글 초 칩(디자인 11판 tree.js 729 · timememo.js): 쓰기 시작한 초에 멈추고, ✕ 로 빼면 초 없이 단다. 휴대폰은 pocket51.js 의 #pkSec 가 맡는다.
  const saySec=CommentSec.secondChip(say,{time:()=>screen.time,can:()=>wide()&&screen.on&&TalkWide.aim!=='tree'});
- function mountSaySec(on){if(on){const slot=$('saySec');if(slot)slot.replaceChildren(saySec.el);else if(!saySec.el.isConnected)$('say').querySelector('.sayRow').insertBefore(saySec.el,say)}else saySec.el.remove()}
+ function mountSaySec(on){if(on){const slot=$('saySec');if(slot)slot.replaceChildren(saySec.el);else if(!saySec.el.isConnected)$('say').querySelector('.sayRow').insertBefore(saySec.el,say);saySec.start()}else{saySec.stop();saySec.el.remove()}}
  $('say').onsubmit=async e=>{
    e.preventDefault();
    if(loading||!tree){if(say.value.trim())waiting.push(()=>$('say').requestSubmit());return}

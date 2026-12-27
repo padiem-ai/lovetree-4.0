@@ -16,8 +16,10 @@ const CommentSec=(()=>{
    const s=all?T('r12_secAll'):cutTime(Math.max(0,Math.floor((at??Number(time()))||0)));if(b.textContent!==s){b.textContent=s;b.setAttribute('aria-label',all?T('r12_secAllSay'):T('r12_secAt',{x:s}))}b.classList.toggle('on',!all&&at!=null);
   };
   input.addEventListener('input',()=>{if(!input.value.trim())at=null;else if(!all&&at==null&&can())at=nowSec();live()});
-  for(const n of [b,x])n.onpointerdown=e=>e.preventDefault();const beat=setInterval(()=>{if(box.isConnected)live()},250);live();
-  return {el:box,peek:()=>all||!can()?null:at??nowSec(),clear(){at=null;live()}};
+  for(const n of [b,x])n.onpointerdown=e=>e.preventDefault();let beat=0;
+  const start=()=>{if(!box.isConnected)return;live();if(!beat)beat=setInterval(()=>{if(!box.isConnected){clearInterval(beat);beat=0;return}live()},200)},stop=()=>{if(beat){clearInterval(beat);beat=0}};
+  queueMicrotask(()=>{if(box.isConnected)start()});
+  return {el:box,peek:()=>all||!can()?null:at??nowSec(),clear(){at=null;live()},start,stop};
  }
  return {timed,stamp,saidOf,secondChip};
 })();
