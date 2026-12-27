@@ -82,7 +82,9 @@ test('#3194 화면: 트리 열 때 순간 전체가 차고 words 줄이 댓글 �
 test('#3194 화면: 첫 화면은 data51 만 받고 boards51 은 트리를 열 때 받는다', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
   const g = await fresh(t);
   let data51 = 0, boards = 0;
-  g.p.on('request', (r) => { if (r.url().endsWith('/v51/limone/data51.js')) data51++; if (r.url().endsWith('/v51/limone/boards51.js')) boards++; });
+  // #3135 빌드는 주소에 _<해시 8자리>. 를 붙인다. 해시 표시를 뗀 주소로 견준다.
+  const plain = (r) => r.url().replace(/\/_[0-9a-f]{8}\./, '/');
+  g.p.on('request', (r) => { if (plain(r).endsWith('/v51/limone/data51.js')) data51++; if (plain(r).endsWith('/v51/limone/boards51.js')) boards++; });
   await g.go('/v51/');
   await g.p.waitForFunction(() => !!document.getElementById('door')?.shadowRoot?.querySelector('#piles'), null, { timeout: 20000 });
   await g.p.waitForTimeout(700);
