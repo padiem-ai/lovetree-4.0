@@ -23,4 +23,6 @@ html[data-say=dark]{--twb:#1d1b24f2;--twi:#f6f3ea}#rlFlow{--twb:var(--card);--tw
 /* 쓰는 줄에 [댓글 보기]가 더해져도 한 줄이다. 좁으면 쓰는 칸이 줄어든다 */
 @media(min-width:761px){#treePage:not(.pocket) #say{flex-wrap:nowrap}#treePage:not(.pocket) #say .sayRow{min-width:0}#treePage:not(.pocket) #say .sayRow input{flex:1 1 60px;width:60px;min-width:60px}}
 /* 글이 긴 다른 언어의 좁은 화면에서는 그림만 두어 쓰는 칸을 120 이상으로 지킨다 */
-@media(min-width:761px) and (max-width:1000px){html:not(:lang(ko)) #twGo{min-width:44px;justify-content:center;padding:0 10px}html:not(:lang(ko)) #twGo span{display:none}}
+@media(min-width:761px) and (max-width:1000px){html:not(:lang(ko)) #twGo{min-width:44px;justify-content:center;padding:0 10px}html:not(:lang(ko)) #twGo span{display:none}html:not(:lang(ko)) #treePage:not(.pocket) #say{gap:4px}}
+/* 폭 340 아래의 휴대폰: 순간의 단추가 일곱이면 44 보다 좁아진다. 영상 전체 보기는 보는 범위의 맨 위에 그대로 있다 */
+@media(max-width:340px){#reel#reel#reel #rlActs #rlFull{display:none}}
