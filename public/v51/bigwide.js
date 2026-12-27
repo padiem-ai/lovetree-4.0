@@ -8,7 +8,7 @@ const BigWide=(()=>{
  const SET=[['','bw_p0'],['pink','bw_p1'],['sky','bw_p2'],['mint','bw_p3'],['lilac','bw_p4'],['white','bw_p5'],['line','bw_p6'],['grid','bw_p7'],['flower','bw_p8'],['night','bw_p9']];
  const own=t=>!!t&&!!t.mine&&!t.mix,canWrite=t=>!!t&&!t.mix&&(t.mine||!t.key);
  // 종이의 값은 속마음의 모양 · 종류(look12.js) 한 벌을 쓴다(첫 문서에는 넣지 않고 넓은 트리를 그릴 때 받는다).
- let Look=null,lookJob=null;const getLook=()=>lookJob??=import('/v51/look12.js').then(got=>{Look=got;try{if(on()&&TreePage.tree&&!page.hidden)sync(TreePage.tree,TreePage.now)}catch{}return got},err=>{lookJob=null;throw err});
+ let Look=null,lookJob=null;const getLook=()=>lookJob??=import('/v51/look12.js').then(async got=>{await got.ready;Look=got;try{if(on()&&TreePage.tree&&!page.hidden)sync(TreePage.tree,TreePage.now)}catch{}return got},err=>{lookJob=null;throw err});
  // ---------- 아래 줄 ----------
  const bar=el('div'),name=el('b'),memo=el('textarea'),tools=el('span','ppTools'),talk=button('bwTalk',T('comment'),()=>api.talk?.());bar.id='bigBar';bar.hidden=true;
  memo.rows=1;memo.maxLength=MOST;memo.placeholder=memo.ariaLabel=T('bw_memo');

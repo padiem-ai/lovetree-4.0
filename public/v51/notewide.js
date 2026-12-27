@@ -24,7 +24,7 @@ const NoteWide=(()=>{
  let tree=null,m=null,rows=[],view='letter',lit=-2,froze=null,sig='',shown=false,said9='\0',ui={open:false},editing='',editText='';
  // look12.js 는 이 화면을 처음 그릴 때에만 받는다(첫 문서의 크기는 그대로다).
  let Look=null,lookJob=null;
- const getLook=()=>lookJob??=import('/v51/look12.js').then(got=>{Look=got;if(tree&&shown&&on())draw(tree,m,true);return got},err=>{lookJob=null;throw err});
+ const getLook=()=>lookJob??=import('/v51/look12.js').then(async got=>{await got.ready;Look=got;if(tree&&shown&&on())draw(tree,m,true);return got},err=>{lookJob=null;throw err});
  // 저장하지 못했거나 쓰다 만 고친 글. 이 탭에만 두고, 저장하거나 그만두면 비운다.
  const Unsent=(()=>{const KEY='lt51.noteEdit',read=()=>{try{return JSON.parse(sessionStorage.getItem(KEY)||'{}')||{}}catch{return{}}};return{get:k=>{const v=read()[k];return typeof v==='string'?v:''},set(k,v){const all=read();if(v)all[k]=v;else delete all[k];try{if(Object.keys(all).length)sessionStorage.setItem(KEY,JSON.stringify(all));else sessionStorage.removeItem(KEY)}catch{}}}})();
  const eSlot=()=>(Store.nick||'')+'|'+(m?.momentKey||'');

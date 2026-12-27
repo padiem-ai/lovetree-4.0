@@ -82,6 +82,8 @@ function choose(j){
 
 const Composer=(()=>{
  const deck=decks[0],spots=new Map();       // spots: 영상마다 마지막으로 본 자리
+ // 속마음의 모양 넷과 종류(look12.js): 담기 창을 열 때에만 받는다. 모양 줄은 look12.js 가 #memo 아래에 붙인다.
+ let Look=null,lookJob=null;const lookNow=()=>lookJob??=import('/v51/look12.js').then(async m=>{await m.ready;Look=m;return m},e=>{lookJob=null;throw e});
  let on=false,base=null,target={},stack=[],film=null,editing=-1,saving=false,give=null;
  // #3379: 주소를 넣으면 바로 재생할지. 처음은 켜짐이고 고른 것은 이 기기에 남긴다(lt72.composePlay).
  let playNow=readLocal('composePlay')!=='0';
@@ -181,6 +183,7 @@ const Composer=(()=>{
  // one 을 주면 순간 하나만 담아 one(순간) 으로 돌려주고 닫는다(놀이).
  function open({url='',tree=null,fresh=false,one=null}={}){
    import('/v51/channel.js').then(m=>m.composer(()=>{if(on)shut()}));
+   void lookNow().catch(()=>{});
    if(on&&give&&url&&!tree&&!one){$('address').value=url;load();wrongLink();return}      // 놀이에 넣을 순간을 받는 창이 떠 있으면 그 창이 받는다
    const home=Reach.mark(()=>document.querySelector('#menu [data-do=add]'));      // #3063 묶음 3: 닫으면 돌아갈 자리
    visit++;pressing=false;holdDetail(false);
@@ -431,6 +434,7 @@ const Composer=(()=>{
        else Store.edit(base,d=>{d.moments=[...d.moments,m]});
        recHere(m.momentKey);stack.push(m);recWho=null
      }
+     if(m.memo&&target.key){try{const L=Look||await lookNow();L.done({t:{key:target.key,mine:true},m})}catch{}}      // 담은 순간에 고른 모양(없으면 지난번 모양)을 남긴다
      return true
    }catch(err){
      if(['member_write_restricted','account_suspended'].includes(String(err?.code||'')))return false;
