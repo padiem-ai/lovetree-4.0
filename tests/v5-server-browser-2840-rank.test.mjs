@@ -181,10 +181,10 @@ test('#3063 러비 네 컷과 순위: 장면을 누르면 그 순간이 열리�
   await p.waitForFunction((k) => location.pathname === '/v51/tree' && location.search.includes(k) && !document.getElementById('treePage').hidden, one.key, { timeout: 15000 });
   await p.waitForFunction((say) => document.getElementById('see').innerText.includes(say), one.moments[1].note, { timeout: 15000 });
   // 순위: 칸 · 기간(처음은 이번 주) · 큰 그림 셋 · 4위부터 줄 · 받은 수 그대로 · 한 사람은 한 쪽에 셋까지
-  await p.locator('#menu [data-do=rank]').click();
+  await go('/v51/rank');      // 순위는 메뉴에 없고 주소로 연다(디자인 11판)
   await p.locator('.rkLine').first().waitFor({ timeout: 20000 });
   assert.equal(await p.evaluate(() => location.pathname), '/v51/rank');
-  assert.equal(await p.locator('#menu [data-do=lovees] + [data-do=rank].now').count(), 1, '메뉴는 러비 다음 칸');
+  assert.equal(await p.locator('#menu .now').count(), 0, '메뉴의 어느 칸도 켜지 않는다');
   await p.locator('.rkTabs [data-k=lands]').waitFor({ timeout: 10000 });
   assert.deepEqual((await p.locator('.rkTabs button').allTextContents()).filter((x) => x !== '놀이'), ['지금 뜨는 순간', '숨겨진 보석', '요즘 다시 뜨는', '트리', '나라별'], '러비를 줄 세우는 칸은 없다');
   assert.deepEqual(await p.locator('.rkSpan button').evaluateAll((l) => l.map((b) => b.textContent + ' ' + b.getAttribute('aria-pressed'))), ['오늘 false', '이번 주 true', '전체 false']);
@@ -261,8 +261,8 @@ test('#3063 순위 칸이 든 머리줄: 여섯 말 × 761~1366·1700 × 보통�
       if (wide) { await layWide(p, 'home'); await settleRects(p, ['#homeTop', '#menu', '#aiGo'], { label: lang + ' ' + w + ' 넓은 글꼴 자리' }); }
       const at = lang + ' ' + w + (wide ? ' 넓은 글꼴' : '');
       assert.deepEqual(await layBad(p, '#homeTop'), [], at);
-      const got = await p.evaluate(() => { const m = document.getElementById('menu'), k = m.querySelector('[data-do=rank]'), r = k.getBoundingClientRect(), high = r.height - 2 * (parseFloat(getComputedStyle(k, '::after').top) || 0), a = document.getElementById('aiGo').getBoundingClientRect(); return { over: m.scrollWidth - m.clientWidth, rank: r.width >= 43.5 && high >= 43.5, clear: m.getBoundingClientRect().right <= a.left + 0.5 }; });
-      assert.deepEqual(got, { over: 0, rank: true, clear: true }, at + ': 메뉴가 한 줄에 다 들고 [순위]가 44px 이다');
+      const got = await p.evaluate(() => { const m = document.getElementById('menu'), k = m.querySelector('[data-do=near]'), r = k.getBoundingClientRect(), high = r.height - 2 * (parseFloat(getComputedStyle(k, '::after').top) || 0), a = document.getElementById('aiGo').getBoundingClientRect(); return { over: m.scrollWidth - m.clientWidth, near: r.width >= 43.5 && high >= 43.5, clear: m.getBoundingClientRect().right <= a.left + 0.5 }; });
+      assert.deepEqual(got, { over: 0, near: true, clear: true }, at + ': 메뉴가 한 줄에 다 들고 [체험]이 44px 이다');
     }
     await dev.ctx.close();
   }

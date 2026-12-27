@@ -149,7 +149,7 @@ function demos(){
  // 제목 옆 친구들의 말: 첫 그림이 선 뒤에 받는다
  (globalThis.requestIdleCallback||setTimeout)(()=>void import('./door-guide.js').then(m=>m.guides(root,()=>free()&&awake),()=>{}))
 }
-$('#nearGo').onclick=()=>void import('/v51/vip/enter.js').then(m=>m.openVip());
+$('#nearGo').onclick=()=>LT.go('/play?c=cam');
 $$('[data-go]').forEach(b=>b.onclick=()=>go(b.dataset.go));$('[data-notice]').onclick=()=>Mine.open('notice');
 
 // 처음 열릴 때 한 번 짓는다. 다른 화면으로 바로 들어온 사람은 대문의 그림을 받지 않는다.

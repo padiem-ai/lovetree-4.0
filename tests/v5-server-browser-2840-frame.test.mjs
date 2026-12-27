@@ -26,7 +26,7 @@ test('#3213 01·02 머리줄과 아래 메뉴: 390·768·1366 에서 단추의 �
         ? [['aiGo', 'AI', ...ai], ...(phone ? [] : [['findGo', '', ...round]]), ['langGo', 'KO', ...round], ['light', '', ...round], ['homeLogin', '로그인', width === 768 ? 55 : 79, 42]]
         : [['aiGo', 'AI', ...ai], ['findGo', '', ...round], ['bell', '', ...round], ['light', '', ...round], ['meGo', '', ...round]], tag + ': 머리줄 단추');
       const menu = await line(p, '#menu button');
-      assert.deepEqual(menu.map((x) => x[1]), phone ? ['홈', '트리', '담기', '놀이', '나의 공간'] : ['홈', '순간', '트리', '놀이', '러비', '순위', '담기', '나의 공간'], tag + ': 메뉴의 차례와 글');
+      assert.deepEqual(menu.map((x) => x[1]), phone ? ['홈', '순간', '체험', '놀이', '담기', '나의 공간'] : ['홈', '순간', '트리', '놀이', '체험', '담기', '나의 공간'], tag + ': 메뉴의 차례와 글');
       assert.ok(menu.every((x) => x[3] === (phone ? 56 : 42)), tag + ': 메뉴 높이 ' + JSON.stringify(menu));
       const look = await p.evaluate(() => { const s = (q, k) => getComputedStyle(document.querySelector(q))[k], a = document.querySelector('#homeTop .logo>a'); return { logo: a.getClientRects().length ? a.textContent + ' ' + s('#homeTop .logo>a', 'fontSize') : '', menu: s('#menu button', 'fontSize'), old: document.querySelectorAll('#homeTop .verSwitch,#homeTop [data-to41]').length, me: [document.querySelectorAll('#meGo svg').length, document.querySelectorAll('#meGo img').length], tight: document.getElementById('homeTop').dataset.tight || '' }; });
       assert.deepEqual(look, { logo: phone ? 'LoveTree 22px' : width === 768 ? '' : 'LoveTree 26px', menu: phone ? '12px' : '16px', old: 0, me: [1, 0], tight: '' }, tag + ': 글자 로고 · 메뉴 글자 · 판 고르기 없음 · 사람 그림');

@@ -15,14 +15,14 @@ const SCREEN = {
   space: ['#spaceBar .swap', '#plots :is(.plot[data-key],.vCard,.spBook),#byDays .dayShot', '#menu .add'],
   rank: ['.rkTabs', '.rkChip', '.rkTopOne,.rkLine'],
   result: ['#treePlant', '#treeSend', '#treeAgain', '#seeShape'],
-  menu: ['#menu [data-do=top]', '#menu [data-do=browse],#lookTabs [data-k=browse]', '#menu [data-do=trees]', '#menu [data-do=games]', '#menu [data-do=lovees],#lookTabs [data-k=lovees]', '#menu .add', '#menu [data-do=space]', '#aiGo']
+  menu: ['#menu [data-do=top]', '#menu [data-do=browse],#lookTabs [data-k=browse]', '#menu [data-do=trees],#lookTabs [data-k=trees]', '#menu [data-do=games]', Lang.now === 'ko' ? '#menu [data-do=near]' : '', '#menu .add', '#menu [data-do=space]', '#aiGo']
 };
 const page = () => ({ '/': 'home', '/moments': 'moments', '/trees': 'trees', '/lovees': 'lovees', '/rank': 'rank', '/space': 'space', '/tree': 'tree', '/mix': 'tree', '/result': 'result', '/play': 'plays' }[LT.here().split('?')[0]] || 'menu');
 const FG = '<svg viewBox="0 0 44 54" aria-hidden="true"><path d="M10 26V9a6 6 0 0 1 12 0v13l10 2a7 7 0 0 1 6 7v9a10 10 0 0 1-10 10h-8a10 10 0 0 1-8-4L4 37a4.500 4.500 0 0 1 6-6z"/></svg>';
 const IC = { play: 'M7 4.500v15l12-7.500Z', stop: 'M7 5v14M17 5v14', again: 'M4.500 12a7.500 7.500 0 1 0 2.400-5.500M4.500 4v4.500H9' }, ic = (k) => '<svg viewBox="0 0 24 24" aria-hidden="true" fill="' + (k === 'play' ? 'currentColor' : 'none') + '" stroke="currentColor" stroke-width="2.400" stroke-linecap="round" stroke-linejoin="round"><path d="' + IC[k] + '"/></svg>';
 let box = null, kind = '', rows = [], at = 0, run = true, timer = 0, watch = 0, spot, hand, say, nums, go, tabs, path = '', home = null, wake = null, turn = 0;
 const show = (n) => !!n && n.getClientRects().length > 0 && getComputedStyle(n).visibility !== 'hidden' && n.getBoundingClientRect().width > 4;
-const find = (q) => [...document.querySelectorAll(q)].find(show) || null;
+const find = (q) => q && [...document.querySelectorAll(q)].find(show) || null;
 const word = (k) => T(k);      // 이어 붙인 열쇠
 const stepsOf = (k) => { const said = word('tt_' + k).split('|'); return SCREEN[k].map((q, i) => [q, said[i]]); };
 function put() {

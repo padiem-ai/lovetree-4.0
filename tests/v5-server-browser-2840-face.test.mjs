@@ -72,9 +72,9 @@ test('#3213 다른 러비의 얼굴: 서버가 별명과 함께 알려 준 캐�
 
 test('#3213 고르는 화면은 디자인과 같이 일곱이고, 일곱째도 서버에 저장되어 내 트리의 친구가 되며, /v5/ 는 여섯 그대로다', opts, async (t) => {
   const { server, browser } = await begin(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev; await up(dev);
-  await p.evaluate(() => LT.me()); await p.locator('#me[open] #meLemons button').nth(6).waitFor();
+  await p.evaluate(() => LT.me()); await p.locator('#me[open] #meLemons button').nth(6).waitFor(); await p.locator('#me .meTaste span').first().waitFor();
   assert.deepEqual(await p.locator('#meLemons button').evaluateAll((l) => l.map((b) => b.getAttribute('aria-label'))), ['wave', 'heart', 'sleep', 'laugh', 'glasses', 'phones', 'rewind']);
-  for (const [width, height, cols] of [[390, 844, 4], [760, 1024, 4], [768, 1024, 7], [1366, 900, 7]]) { await p.setViewportSize({ width, height }); assert.equal(await p.evaluate(() => getComputedStyle(document.getElementById('meLemons')).gridTemplateColumns.split(' ').length), cols, '한 줄의 수 ' + width); }
+  for (const [width, height, cols] of [[390, 844, 7], [760, 1024, 7], [768, 1024, 7], [1366, 900, 7]]) { await p.setViewportSize({ width, height }); assert.equal(await p.evaluate(() => getComputedStyle(document.getElementById('meLemons')).gridTemplateColumns.split(' ').length), cols, '한 줄의 수 ' + width); }
   await p.locator('#meLemons button').nth(6).click(); await until(() => server.characters['subject-a'], 'rewind');
   await p.waitForFunction(() => document.querySelector('#meLemons button[aria-pressed=true]')?.getAttribute('aria-label') === 'rewind'); assert.deepEqual(await mine(p), ['rewind', 'rewind']); assert.match(await p.locator('#mePic').getAttribute('src'), /rewind\.png$/);
   const other = await device(browser, server.origin, { width: 390 }); await up(other); assert.deepEqual(await mine(other.p), ['rewind', 'rewind'], '다른 기기');

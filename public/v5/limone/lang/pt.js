@@ -656,6 +656,7 @@ globalThis.LANG={
  "remove":"Remover",
  "noRank":"Ainda não há nada",
  "menuSpaceS":"Espaço",
+ "menuNear":"De perto",
  "feelCool":"Incrível",
  "feelCute":"Fofura",
  "center":"Centro",

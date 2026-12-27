@@ -153,7 +153,7 @@ test('#3213 다가가기: 이름 주소에서 티켓, 같은 노래 초, 보이�
   assert.deepEqual(errors, []);
 });
 
-test('#3213 다가가기: 놀이 메뉴에서 이름 주소로 들어간다', { skip: REQUIRE ? false : (skip || '화면 시험은 이름 있는 주소 잡에서만'), timeout: 120000 }, async (t) => {
+test('#3213 다가가기: 메뉴의 [체험]에서 이름 주소로 들어간다', { skip: REQUIRE ? false : (skip || '화면 시험은 이름 있는 주소 잡에서만'), timeout: 120000 }, async (t) => {
   const server = await startV5Server({ root: SITE });
   const browser = await launchBrowser();
   t.after(async () => { await browser.close(); await server.close(); });
@@ -161,9 +161,11 @@ test('#3213 다가가기: 놀이 메뉴에서 이름 주소로 들어간다', { 
   const p = await ctx.newPage();
   const named = server.origin.replace('127.0.0.1', 'localhost');
   await p.goto(named + '/v51/play', { waitUntil: 'domcontentloaded' });
-  await p.locator('#plays > .vipGo').waitFor({ timeout: 30000 });
-  assert.equal(await p.locator('#plays > .vipGo').innerText(), '다가가기');
-  await p.locator('#plays > .vipGo').click();
+  await p.waitForFunction(() => document.documentElement.classList.contains('up'), null, { timeout: 30000 });
+  await p.locator('#menu [data-do=near]').click();
+  await p.locator('.nrTabs [aria-pressed=true]').waitFor({ timeout: 30000 });
+  assert.equal(await p.locator('.nrTabs [aria-pressed=true]').innerText(), '다가가기');
+  await p.locator('.nrMore', { hasText: '모든 공연' }).click();
   await p.waitForURL(/\/v51\/vip\/\?list=1/, { timeout: 15000 });
   assert.match(p.url(), /^http:\/\/localhost:\d+\/v51\/vip\/\?list=1$/);
 });

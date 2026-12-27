@@ -176,4 +176,4 @@ div.wheel img{display:block;width:100%;height:100%;object-fit:cover;border-radiu
 @media(max-width:360px){#treesPage .coverFoot .by .face:has(+span){display:none}}
 @media(prefers-reduced-motion:reduce){.lvStrip.lvStrip button img,div.wheel button,.spine,.spine .front,#treesPage div.cover>button:first-child>img{transition:none}}
 /* ---------- 휴대폰: 순위는 [트리] 안의 큰 글씨 탭에 있다 ---------- */
-@media(max-width:760px){#menu [data-do=rank]{display:none}#lookTabs{overflow-x:auto;scrollbar-width:none}}
+@media(max-width:760px){#lookTabs{overflow-x:auto;scrollbar-width:none}}
