@@ -1615,8 +1615,8 @@ test('#3063 M1 5.1 홈: 손님 첫 화면 골격·잠금, 로그인 홈 이유 �
   assert.deepEqual([await p.locator('#mine .mnMe').innerText(), await p.locator('#mine button.mnLi').last().innerText()].map((x) => x.replace(/\s+/g, ' ').trim()), ['tester_a 프로필 고치기 ›', '나가기'], '맨 위 줄과 맨 아래 줄');
   await p.locator('#mine .mnMe').click();
   await p.waitForFunction(() => document.getElementById('me')?.open === true && !document.getElementById('mine').open, null, { timeout: 5000 });
-  const meBox = await p.evaluate(() => { const d = document.getElementById('me'), r = d.getBoundingClientRect(), pen = document.getElementById('meNickGo').getBoundingClientRect(); return { open: d.open, leave: !!document.getElementById('leave'), w: pen.width, h: pen.height, top: r.top, bottom: r.bottom - innerHeight }; });
-  assert.equal(meBox.open, true); assert.equal(meBox.leave, false, '나가기는 내 메뉴 한 곳에만 있다'); assert.ok(meBox.w >= 44 && meBox.h >= 44, '별명 바꾸기 단추 44px'); assert.ok(meBox.top >= 0 && meBox.bottom <= 0, '창이 화면 안에 있다');
+  const meBox = await p.evaluate(() => { const d = document.getElementById('me'), r = d.getBoundingClientRect(), b = document.getElementById('meNickGo'), pen = b.getBoundingClientRect(), x = pen.x + pen.width / 2, y = pen.y + pen.height / 2, on = (dx, dy) => b.contains(document.elementFromPoint(x + dx, y + dy)); return { open: d.open, leave: !!document.getElementById('leave'), hit: [on(-21, 0), on(21, 0), on(0, -21), on(0, 21)], top: r.top, bottom: r.bottom - innerHeight }; });
+  assert.equal(meBox.open, true); assert.equal(meBox.leave, false, '나가기는 내 메뉴 한 곳에만 있다'); assert.deepEqual(meBox.hit, [true, true, true, true], '별명 바꾸기 누름 칸 44px'); assert.ok(meBox.top >= 0 && meBox.bottom <= 0, '창이 화면 안에 있다');
   await p.evaluate(() => { const d = document.getElementById('me'); if (d.open) d.close(); });
   // 4.1 로 가기: 누르면 지금 말을 붙여 4.1 주소로 간다.
   await p.route('**/v41/**', (route) => route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: '<!doctype html><title>41</title>' }));
