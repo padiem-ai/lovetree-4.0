@@ -179,7 +179,11 @@ const kinds={
  // 연도 띠: 지금에서 옛날로 감으며 하나씩 꽂는다.
  years:{cap:s=>s.result||s.name,draw(c){
    const {w,h,n,idx,end,s}=c,ys=c.rows.map(m=>m.year||0),now=Math.max(new Date().getFullYear(),...ys),old=Math.min(...ys.filter(Boolean),now),span=Math.max(1,now-old),y=h*.72,x=v=>w*(.93-.86*(now-v)/span),cw=Math.min(w*.24,h*.34,w*.8/Math.max(1,n)*1.5),ch=cw*.62;let o='<path d="M0 '+f(y)+'H'+f(w)+'" stroke="currentColor" stroke-width="'+f(Math.max(24,h*.11))+'" opacity=".09"/>';
-   for(let v=old;v<=now;v++){const big=ys.includes(v)||v===now;o+='<path d="M'+f(x(v))+' '+f(y-h*.055)+'v'+(big?f(h*.11):10)+'" stroke="currentColor" stroke-width="'+(big?3:1.5)+'" opacity="'+(big?.85:.35)+'"/>'+(big?words(x(v),y+h*.055+21,String(v),clamp(w*.034,12,20),'currentColor','text-anchor="middle" font-weight="800"'):'')}
+   // 해 이름표가 서로 붙지 않게: 지금 해부터 왼쪽으로 자리를 넓혀 가며 겹치는 이름표는 건너뛴다.
+   const ysLabel=clamp(w*.034,12,20),lw=String(now).length*ysLabel*.64+8,kept=[];
+   for(let v=now;v>=old;v--)if(ys.includes(v)||v===now){const cx=x(v),a=cx-lw/2,b=cx+lw/2;if(kept.some(k=>a<k.b&&b>k.a))continue;kept.push({v,a,b})}
+   const named=new Set(kept.map(k=>k.v));
+   for(let v=old;v<=now;v++){const big=ys.includes(v)||v===now;o+='<path d="M'+f(x(v))+' '+f(y-h*.055)+'v'+(big?f(h*.11):10)+'" stroke="currentColor" stroke-width="'+(big?3:1.5)+'" opacity="'+(big?.85:.35)+'"/>'+(named.has(v)?words(x(v),y+h*.055+21,String(v),ysLabel,'currentColor','text-anchor="middle" font-weight="800"'):'')}
    const at=end?old:ys[idx]||old,from=end?now:idx?ys[idx-1]||now:now;o+='<path d="M'+f(x(at))+' '+f(y)+'H'+f(x(now))+'" stroke="#ffb627" stroke-width="7"'+(c.fresh?' class="sc-grow" pathLength="1"':'')+'/><path d="M'+f(x(at))+' '+f(y-h*.08)+'l-9-15h18Z" fill="#ffb627"/>';
    const buds=c.rows.map((m,i)=>{if(!end&&i>idx)return null;const z=clamp(x(ys[i]||old),cw/2+4,w-cw/2-4),lane=i%2;o+='<path d="M'+f(x(ys[i]||old))+' '+f(y)+'V'+f(h*(lane?.42:.2))+'" stroke="#ffb627" stroke-width="2.500" opacity=".7"/>';return [z,h*(lane?.45:.2),cw,ch,'#ffb627','']});
    return {ink:o,buds,board:end?'':'<b class="sc-reel" style="--from:'+from+';--to:'+at+'"></b>'}
@@ -256,7 +260,7 @@ export const KIND={binge:'night',deny:'bloom',meet:'paths',then:'rings',relay:'b
 // ---------- 자리: 재생기 · 한마디 · 그림 ----------
 // 영상이 주인공이다: 재생기가 먼저 자리를 잡고(폰은 맨 위에 너비 가득, PC 는 화면 너비의 6할) 놀이의 모양은 남은 옆 · 아래를 쓴다.
 // solo: 재생기가 장면 밖(트리 페이지의 큰 재생기)에 있는 때. 그림만 그린다.
-function place(W,H,K,tall,end,m,foot,solo){
+function place(W,H,K,tall,end,m,foot,solo,id){
  const p=tall?10:18,fit=K.fit||'side',r=m?.vertical?9/16:16/9,u=K.foot||0;
  if(solo&&end){
   const cap=solo===2?0:clamp(H*.13,40,96);      // 2: 휴대폰의 트리 화면. 이름 자리를 두지 않는다
@@ -288,7 +292,9 @@ function place(W,H,K,tall,end,m,foot,solo){
   return turn({film:[(W-fw)/2,y,fw,fh],line:[(W-fw)/2,y+fh+8,fw,lh],art:[0,0,0,0]})      // 한 줄은 영상의 왼쪽 끝에 맞춘다
  }
  if(tall){
-  const fh=Math.max(200,m.vertical?Math.min(H-44,innerHeight*.705):Math.min(H*.62,W/r)),fw=Math.min(W,fh*r),rest=H-fh,lh=K.quiet&&!end&&!u&&fit!=='under'?0:Math.min(rest*.5,u?96:clamp(H*.115,K.when?64:40,92));
+  // 러비톡은 세로 화면에서 영상을 위에, 대화를 아래에 둔다(11판). 아래 대화가 보이도록 영상 높이에서 대화 자리를 남긴다.
+  const talk=id==='talk',keep=talk?Math.min(260,Math.max(150,H*.34)):0;
+  const fh=Math.max(200,talk?(m.vertical?Math.min(H-keep-20,innerHeight*.705):Math.min(W/r,H-keep-20)):(m.vertical?Math.min(H-44,innerHeight*.705):Math.min(H*.62,W/r))),fw=Math.min(W,fh*r),rest=H-fh,lh=K.quiet&&!end&&!u&&fit!=='under'?0:Math.min(rest*.5,u?96:clamp(H*.115,K.when?64:40,92));
   return turn({film:[(W-fw)/2,0,fw,fh],line:[p,fh+4,W-2*p,lh],under:u?[p,fh+4,W-2*p,lh]:null,notes:fit==='under'?[[p,fh+6,W-2*p,lh],[p,fh+6,W-2*p,lh]]:null,art:[fit==='under'?0:p,fh+lh+8,fit==='under'?W:W-2*p,rest-lh-12]})
  }
  if(m.vertical){
@@ -321,7 +327,7 @@ export function scene(spec){
  }
  function draw(fresh=false){
   const W=el.clientWidth,H=el.clientHeight;if(!W||!H)return;fill();
-  const n=s.rows.length,idx=n?clamp(end?n-1:at,0,n-1):-1,tall=W<600||W<H*1.04,R=place(W,H,K,tall,end,s.rows[idx],s.foot,s.solo);
+  const n=s.rows.length,idx=n?clamp(end?n-1:at,0,n-1):-1,wideTalk=s.id==='talk'&&innerWidth>=601&&innerWidth<=1000&&innerHeight>innerWidth,tall=W<600||W<H*1.04||wideTalk,R=place(W,H,K,tall,end,s.rows[idx],s.foot,s.solo,s.id);
   el.classList.toggle('ended',end);el.classList.toggle('tall',tall);el.classList.toggle('empty',!n);el.classList.toggle('rest51',!!R.rest);
   if(size!==W+'x'+H){size=W+'x'+H;pr.setAttribute('viewBox','0 0 '+W+' '+H);pr.innerHTML=(props[s.genre]||props[KIND[s.id]]||(()=>''))(W,H)+(KIND[s.id]==='night'&&!s.genre?'<g class="sc-moon">'+moon(W-34,30,16)+'</g>':'')}
   box(film,R.film);box(q('line'),R.line);box(q('when'),K.when&&(R.when||R.line&&[R.line[0],R.line[1],R.line[2],26]));box(q('under'),R.under);box(q('side'),R.side);box(q('cap'),R.cap);notes.forEach((x,i)=>box(x,R.notes?.[i]));

@@ -2,7 +2,7 @@
 // 워크플로(.github/workflows/v5-server-2840.yml)는 시험 파일 이름을 적지 않고 묶음 번호만 넘긴다.
 // 그래서 새 시험 파일을 더하는 PR 은 워크플로도 아래 표도 고치지 않는다(여러 PR 이 같은 줄을 고쳐 겹치지 않게 한다).
 //   node tools/ci/v5-batches.mjs <번호>            그 묶음이 돌릴 시험 파일(한 줄, 띄어 적음)
-//   node tools/ci/v5-batches.mjs took <번호> <초>   걸린 시간을 검사 요약에 적는다. 4분을 넘으면 알린다(한도 5분은 워크플로에 그대로 있다)
+//   node tools/ci/v5-batches.mjs took <번호> <초>   걸린 시간을 검사 요약에 적는다. 4분을 넘으면 알린다(한도 7분은 워크플로에 그대로 있다)
 //   node tools/ci/v5-batches.mjs list              묶음마다 파일과 둘씩 돌릴 때의 어림 초(표를 손볼 때 본다)
 // 표(tools/ci/v5-batches.json): 파일마다 한 줄, 이름순. batch 는 묶음 번호, seconds 는 CI 에서 파일 둘씩 동시에 돌 때 잰 그 파일의 시험 시간(초).
 //   · 표에 있는 파일은 적힌 묶음에서 돈다. 묶음 안에서는 파일 둘이 동시에 돌고, 시작하는 차례는 이름순이다
@@ -19,9 +19,9 @@ export const TABLE_PATH = 'tools/ci/v5-batches.json';
 // 워크플로 paths 의 'tests/v5-server-browser-2840*.test.mjs' 와 같은 무늬다.
 export const TEST_NAME = /^v5-server-browser-2840.*\.test\.mjs$/;
 // 아직 재지 않은 새 시험 파일의 어림 시간(초). 최근에 더해진 여덟 파일이 26~201초였다 —
-// 작게 잡으면 긴 새 파일 둘이 한 묶음에 몰려 5분 한도에 끊긴다. 재고 나면 표에 잰 초를 적는다.
+// 작게 잡으면 긴 새 파일 둘이 한 묶음에 몰려 7분 한도에 끊긴다. 재고 나면 표에 잰 초를 적는다.
 export const NEW_FILE_SECONDS = 160;
-// 이 시간을 넘으면 검사 요약에 알린다. 단계의 한도(5분)는 워크플로가 정한다.
+// 이 시간을 넘으면 검사 요약에 알린다. 단계의 한도(7분)는 워크플로가 정한다.
 export const WARN_SECONDS = 240;
 
 export function readTable(root = ROOT) {
