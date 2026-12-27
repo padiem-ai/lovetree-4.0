@@ -19,8 +19,8 @@ const seed = async (dev) => {
   }, SECRET); await dev.p.waitForTimeout(600);
 };
 const tab = (p, name) => p.locator('#journey .rpTabs').getByRole('button', { name, exact: true }).click();
-// 길면 장으로 나뉜다: 보일 때까지 [다음]을 누른다
-const see = async (p, row) => { await row.waitFor({ state: 'attached' }); await p.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))); for (let i = 0; i < 12 && !await row.isVisible(); i += 1) await p.locator('#journey .rpFoot .mnNext').click(); return row; };
+// 길면 장으로 나뉜다: 보일 때까지 [다음]을 누르고, 끝이면 첫 장부터 다시 본다
+const see = async (p, row) => { await row.waitFor({ state: 'attached' }); await p.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))); for (let i = 0; i < 24 && !await row.isVisible(); i += 1) { const next = p.locator('#journey .rpFoot .mnNext'); await (await next.isVisible() ? next : p.locator('#journey .mnDots button').first()).click(); } return row; };
 const fits = (p, sel) => p.evaluate((sel) => { const d = document.querySelector(sel); return d.scrollWidth <= d.clientWidth + 1 && document.documentElement.scrollWidth <= innerWidth; }, sel);
 
 test('#3376 성적표: 점수는 실제로 센 것만 더하고, 다섯 칸이 열리며, 누름 칸과 넘침이 맞고, 속마음은 어떤 요청에도 없다', OPT, async (t) => {

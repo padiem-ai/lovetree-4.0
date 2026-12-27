@@ -1,7 +1,7 @@
 // 신고 창은 새 시험마다 독립된 서버와 브라우저 문맥을 쓴다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { startV5Server, SITE, REQUIRE, device, saveTree, VIDEO } from './helpers/v5-server-2840.mjs';
+import { startV5Server, SITE, REQUIRE, device, saveTree } from './helpers/v5-server-2840.mjs';
 import { skip, launchBrowser } from './helpers/v5-server-2840-browser.mjs';
 import { press51, tapTalk } from './helpers/v5-server-2840-tree.mjs';
 import { noShelf } from './helpers/v51-mine.mjs';
@@ -25,8 +25,8 @@ async function openReport(t, width, moment) {
   const { p } = viewer;
   if (moment === 'reel' || moment === 'playing') {
     const tree = (await server.workspace('subject-a')).doc.trees.find(row => row.id === treeId);
-    for (const { id, title, note } of tree.moments) {
-      moments.push({ id, title, note, shareId, treeTitle: tree.title, videoId: VIDEO,
+    for (const [i, { id, title, note }] of tree.moments.entries()) {      // 같은 영상은 순간 목록에 한 번만 나오므로 서로 다른 영상으로 둔다
+      moments.push({ id, title, note, shareId, treeTitle: tree.title, videoId: 'reportClip' + i,
         startSeconds: 4, endSeconds: 30, owner: { handle: 'tester_a' } });
     }
     await noShelf(p); await viewer.go('/v51/moments');
