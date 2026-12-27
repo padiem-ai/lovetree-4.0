@@ -486,6 +486,7 @@ test('#3376 두 기기: 서로 다른 순간의 모양을 바꿔도 둘 다 남�
   const { server, browser } = await start(t), a = await device(browser, server.origin, { width: 1366 }); await a.go('/v51/');
   const key = await save(a, make(3, (i) => ({ memo: '모양 메모 ' + i }))); await open51(a, key);
   const b = await device(browser, server.origin, { width: 1366 }); await open51(b, key);
+  const puts = []; for (const d of [a, b]) d.p.on('request', (r) => { if (r.method() === 'PUT' && r.url().includes('/api/v5/tree-extras')) puts.push([d === a ? 'a' : 'b', r.postData()]); });
   await showShape(a.p, 'shape:letter'); await openKinds(a.p); await a.p.locator('#letter .mkPop [data-pick="kind:sky"]').click();
   await a.p.waitForFunction(async (k) => JSON.stringify((await ServerApi.extrasNow(TreePage.tree.key))?.looks?.mv?.[k]) === '["letter","sky"]', id(0), { timeout: 10000 });
   await b.p.locator('#seeNext').click(); await until(b.p, () => TreePage.at === 1);
@@ -494,7 +495,7 @@ test('#3376 두 기기: 서로 다른 순간의 모양을 바꿔도 둘 다 남�
   await a.p.waitForFunction(async ({ x, y }) => { const mv = (await ServerApi.extrasNow(TreePage.tree.key))?.looks?.mv || {}; return JSON.stringify(mv[x]) === '["letter","sky"]' && JSON.stringify(mv[y]) === '["tv","heart"]'; }, { x: id(0), y: id(1) }, { timeout: 10000 });
   await open51(a, key); await a.p.waitForFunction(() => { const n = document.getElementById('letter'); return n?.dataset.view === 'letter' && n?.dataset.paper === 'sky'; }, null, { timeout: 10000 });
   await open51(b, key); await b.p.locator('#seeNext').click(); await until(b.p, () => TreePage.at === 1);
-  await b.p.waitForFunction(() => { const n = document.getElementById('letter'); return n?.dataset.view === 'tv' && n?.dataset.tv === 'heart'; }, null, { timeout: 10000 }).catch(async (e) => { const info = await b.p.evaluate(() => ({ at: TreePage.at, now: TreePage.now?.momentKey, looks: TreePage.tree?.looks, store: Store.trees.find((t) => t.key === TreePage.tree?.key)?.looks, letter: !!document.getElementById('letter'), ds: document.getElementById('letter')?.dataset, strip: document.querySelector('#say .swap [aria-pressed=true]')?.dataset.strip, memo: TreePage.now?.memo, hidden: document.getElementById('paperSlot')?.hidden })); throw new Error('DEBUG ' + JSON.stringify(info)); });
+  await b.p.waitForFunction(() => { const n = document.getElementById('letter'); return n?.dataset.view === 'tv' && n?.dataset.tv === 'heart'; }, null, { timeout: 10000 }).catch(async (e) => { const info = await b.p.evaluate(async () => ({ server: (await ServerApi.readTreeExtras({ treeId: TreePage.tree?.key }))?.looks, ls: localStorage.getItem('lt5.extra.' + (globalThis.ServerApi?.subject?.() || 'guest')), at: TreePage.at, now: TreePage.now?.momentKey, looks: TreePage.tree?.looks, store: Store.trees.find((t) => t.key === TreePage.tree?.key)?.looks, letter: !!document.getElementById('letter'), ds: document.getElementById('letter')?.dataset, strip: document.querySelector('#say .swap [aria-pressed=true]')?.dataset.strip, memo: TreePage.now?.memo, hidden: document.getElementById('paperSlot')?.hidden })); throw new Error('DEBUG ' + JSON.stringify({ ...info, puts })); });
   assert.deepEqual([...a.errors, ...b.errors], []);
 });
 
