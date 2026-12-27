@@ -356,7 +356,7 @@ const Storybook=(()=>{
   },
   end(v){
    const c=el('div','stEnd srEnd'),facts=el('div','stFacts'),fact=(a,b)=>{const d=el('div','');d.append(el('b','',a),el('span','',b));return d},acts=el('div','stActs');
-   const top=Feel51.top(run.items.map(x=>x.m||{shape:Feel51.shapeOf(x.feel)}),Feel51.feelName);
+   const top=Feel51.top(run.items.map(x=>Feel51.mood(x.m)===x.feel?x.m:{shape:Feel51.shapeOf(x.feel)}),Feel51.feelName);
    facts.append(fact(String(run.items.length),T('st_f1')),...(top?[fact(top.w,T('st_f2',top.n))]:[]),...(run.word?[fact(run.word.word,T('st_f3',run.word.at.length))]:[]));
    const more1=run.vols&&run.vol<run.vols.length-1;
    if(more1){const on=()=>{run.turn(run.vol+1);go(1)};acts.append(button('stGo',T('st_volNext',run.vol+2),on));if(auto())timer=setTimeout(on,5000)}
