@@ -221,6 +221,12 @@
 | `lt41.myArtists`, `lt41.momentArtist`, `lt41.quickAddTarget`, `lt41.quickAddTreeId` | 4.1 의 관심 아티스트, 마지막으로 고른 아티스트, 쉬운 추가의 늘 열릴 트리. 로그아웃하면 삭제 |
 | `lt41.momentScope`, `lt41.lastAddPlace`, `lt41.lastAddPlaceOrigin`, `lt41.detailedAddTreeId` | 4.1 의 마지막 보기 범위(공유 번호가 들 수 있다)와 마지막으로 담은 자리의 트리 번호. 로그아웃하면 삭제 |
 
+따라 하기(`/v51/dance/`)에서 고른 것. 이 기기에만 둡니다
+| 이름 | 뜻 |
+| --- | --- |
+| `lt72.dance.friend4`, `lt72.dance.mix`, `lt72.dance.cast.…`, `lt72.dance.room`, `lt72.dance.lamp`, `lt72.dance.dim`, `lt72.dance.beat`, `lt72.dance.beatA`, `lt72.dance.beatC`, `lt72.dance.beatT` | 고른 캐릭터와 다 다르게 출지, 사람마다의 캐릭터, 배경, 조명 세기와 어둡기, 배경마다 음악을 켤지. 로그아웃하거나 회원이 바뀌면 삭제 |
+| `lt72.dance.owner` | 위 값들의 주인 표시(계정 번호의 요약값). 로그아웃하거나 회원이 바뀌면 삭제 |
+
 화면 설정과 안내
 | 이름 | 뜻 |
 | --- | --- |
