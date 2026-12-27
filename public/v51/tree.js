@@ -202,7 +202,7 @@ const TreePage=(()=>{
    // #2952-4: 섞어 보기(셔플) — 다음 순간을 무작위로 고른다(지금 것만 피한다).
    if(shuffled&&n>1&&both()){const l=seen().filter(i=>i!==at);if(l.length){pick(l[Math.floor(Math.random()*l.length)],true,true);return}}
    // 넓은 화면: 다음 순간이 없으면 멈춘다. ⋯ 의 [반복]을 켜면 처음으로 돈다
-   if(both()){const i=beside(1);if(i>=0)pick(i,true,true);else if(tree.mix&&n>1)pick(seen()[0],true,true);else{screen.pause();if(!(pk()&&Pk.end()))paint()}return}
+   if(both()){const i=beside(1);if(i>=0)pick(i,true,true);else if(tree.mix&&n>1)pick(seen()[0],true,true);else{screen.pause();if(!(pk()&&Pk.end()))paint();document.dispatchEvent(new Event('lt-treedone'))}return}
    if(shuffled&&n>1){let i=at;for(let k=0;k<8&&i===at;k++)i=Math.floor(Math.random()*n);return pick(i,true,true)}
    // #3063 M4a-2: 마인드맵에서 이은 선이 있으면 이은 차례로 넘어간다(디자인 v6.17 shape.js 의 routeOf). 끝에서는 처음으로(#2951).
     const r=Order51.sort(tree,route()),q=r.indexOf(at);

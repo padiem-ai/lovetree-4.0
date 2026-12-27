@@ -538,7 +538,7 @@ test('#3115 5.1 내 권리: 제재 다섯 종류 안내·이의 신청(성공·�
 const inArcade63 = (p, sel) => p.locator('#arcade').locator(sel);
 const door63 = async (dev, path = '/v51/door') => {
   await dev.go(path);
-  await dev.p.waitForFunction(() => typeof Arcade === 'object' && document.documentElement.classList.contains('up') && !!document.getElementById('door').shadowRoot?.querySelector('.pboxes'), null, { timeout: 20000 });
+  await dev.p.waitForFunction(() => typeof Arcade === 'object' && document.documentElement.classList.contains('up') && !!document.getElementById('door').shadowRoot?.querySelector('#tour'), null, { timeout: 20000 });
 };
 const lobby63 = async (p) => { await p.evaluate(() => { Arcade.shut(); Arcade.open('whothis'); }); await inArcade63(p, '[data-find="0"]').waitFor({ timeout: 10000 }); await p.waitForFunction(() => !/불러오는/.test(document.getElementById('arcade').shadowRoot.querySelector('.fbNote').textContent), null, { timeout: 10000 }); };
 // 놀이판의 단추는 디자인의 크기 그대로 보이고 누름 칸만 44 로 넓다(#3213). 그래서 놀이판은 넓힌 누름 칸으로 잰다.
@@ -559,15 +559,15 @@ test('#3063 5.1 놀이: 메뉴와 안의 이름이 같고, 규칙은 첫 장면�
   t.after(async () => { await browser.close(); await server.close(); });
   const guest = await page(browser, server.origin, { width: 390 });
   const { p, errors } = guest;
-  await door63(guest);
-  await p.evaluate(() => document.getElementById('door').shadowRoot.querySelector('.pboxes').scrollIntoView({ block: 'center' }));
-  await p.waitForFunction(() => [...document.getElementById('door').shadowRoot.querySelectorAll('.pboxes img')].every((i) => i.naturalWidth > 0), null, { timeout: 10000 });
-  const menu = await p.evaluate(() => { const r = document.getElementById('door').shadowRoot; return {
+  await guest.go('/v51/play'); await p.locator('#plBody .pboxes').waitFor({ timeout: 20000 });      // 11판부터 상자와 놀이 목록은 놀이 화면에만 있다
+  await p.evaluate(() => document.querySelector('#plBody .pboxes').scrollIntoView({ block: 'center' }));
+  await p.waitForFunction(() => [...document.querySelectorAll('#plBody .pboxes img')].every((i) => i.naturalWidth > 0), null, { timeout: 10000 });
+  const menu = await p.evaluate(() => { const r = document.getElementById('plays'); return {
     boxes: [...r.querySelectorAll('.pboxes button')].map((b) => [b.textContent, b.offsetWidth >= 44 && b.offsetHeight >= 44]),
-    chips: [...r.querySelectorAll('#filters button')].map((b) => [b.dataset.kind, b.textContent]),
-    plays: [...r.querySelectorAll('#choices .choice[data-game]')].map((b) => [b.dataset.game, b.querySelector('b').textContent]) }; });
-  assert.deepEqual(menu.boxes, ['입덕 순간', '명장면', '어디까지 버텨?', '영상 퀴즈', '추억 역주행', '러비톡', '같이 하기'].map((n) => [n, true]), '그림 상자 일곱이 모두 보인다');
-  assert.deepEqual(menu.chips, [['전체', '전체'], ['crush', '입덕 순간'], ['scene', '명장면'], ['laugh', '어디까지 버텨?'], ['quiz', '영상 퀴즈'], ['back', '추억 역주행'], ['together', '같이 하기']], '고르는 칩도 그림과 같은 이름, 번호는 그대로');
+    chips: [...r.querySelectorAll('#plChips button')].map((b) => b.textContent),
+    plays: [...r.querySelectorAll('.plCards .gameCard')].map((b) => [b.dataset.game, b.querySelector('strong').textContent]) }; });
+  assert.deepEqual(menu.boxes, ['입덕 순간', '푹 빠진 순간', '어디까지 버텨?', '영상 퀴즈', '추억 역주행', '러비톡', '함께 하기'].map((n) => [n, true]), '그림 상자 일곱이 모두 보인다');
+  assert.deepEqual(menu.chips, ['전체', '입덕 순간', '명장면', '웃참', '덕력 테스트', '다시 피어난 순간', '같이 하기'], '고르는 칩의 이름과 차례');
   assert.equal(menu.plays.length, 12, '메뉴의 놀이 열둘');
   // 메뉴에서 누른 이름이 놀이 안에서도 그대로이고, 규칙은 답 단추보다 위에 있다.
   for (const [id, name] of menu.plays) {

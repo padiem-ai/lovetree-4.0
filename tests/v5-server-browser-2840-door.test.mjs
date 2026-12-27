@@ -23,7 +23,7 @@ test('#3063 5.1 대문: 390·1366 에서 열리고 콘솔 오류가 없다', { s
     await dev.go('/v51/door');
     await dev.p.waitForFunction(() => typeof Door === 'object' && document.documentElement.classList.contains('up') && !document.getElementById('door').hidden, null, { timeout: 20000 });
     await dev.p.waitForTimeout(250);
-    const got = await dev.p.evaluate(() => ({ door: !document.getElementById('door').hidden, home: document.getElementById('myhome').hidden, shadow: !!document.getElementById('door').shadowRoot }));
+    const got = await dev.p.evaluate(() => ({ door: !document.getElementById('door').hidden, home: document.getElementById('flow').hidden, shadow: !!document.getElementById('door').shadowRoot }));
     assert.deepEqual(got, { door: true, home: true, shadow: true }, width + ': 5.1 대문이 열렸다');
     assert.deepEqual(dev.errors, [], width + ': 대문 콘솔 오류 0');
     await dev.ctx.close();
@@ -33,7 +33,9 @@ test('#3063 5.1 대문: 390·1366 에서 열리고 콘솔 오류가 없다', { s
 // ================= #3063 대문(손님의 첫 화면) =================
 const front = (p) => p.waitForFunction(() => { const d = document.getElementById('door'); return document.documentElement.classList.contains('up') && !d.hidden && !!d.shadowRoot?.querySelector('#shapeGrid')?.shadowRoot; }, null, { timeout: 20000 });
 // 화면을 한 폭씩 내려 가까이 온 것까지 모두 그리게 한다.
-const walk = async (p) => { for (let y = 0, last = false; !last; y += 500) { last = await p.evaluate((y) => { const d = document.getElementById('door'); d.scrollTop = y; return d.scrollTop + d.clientHeight >= d.scrollHeight - 2; }, y); await p.waitForTimeout(60); }      // 가까이 가면 차는 칸이 있어 끝은 그때그때 잰다
+// 모양 칸은 여덟(휴대폰 여섯)만 서 있다. 스무 칸을 볼 때는 펼친다
+const more = (p) => p.evaluate(() => document.getElementById('door').shadowRoot.querySelector('#shapeGrid').shadowRoot.querySelector('.galMore')?.click());
+const walk = async (p) => { await more(p); for (let y = 0, last = false; !last; y += 500) { last = await p.evaluate((y) => { const d = document.getElementById('door'); d.scrollTop = y; return d.scrollTop + d.clientHeight >= d.scrollHeight - 2; }, y); await p.waitForTimeout(60); }      // 가까이 가면 차는 칸이 있어 끝은 그때그때 잰다
   await p.waitForFunction(() => [...document.getElementById('door').shadowRoot.querySelector('#shapeGrid').shadowRoot.querySelectorAll('.view')].every((x) => x.classList.contains('ready')), null, { timeout: 20000 }); };
 // 대문 전체: 화면 밖으로 나간 것 · 44px 못 되는 누름 칸 · 대비 4.5 못 되는 글
 const audit = (p) => p.evaluate(() => {
@@ -43,14 +45,13 @@ const audit = (p) => p.evaluate(() => {
   const over = (a, b) => [0, 1, 2].map((i) => a[i] * a[3] + b[i] * (1 - a[3])).concat(1);
   const under = (e) => { const list = []; for (let n = e; n; n = n.assignedSlot || n.parentElement || n.getRootNode().host) { const s = getComputedStyle(n); if (s.backgroundImage !== 'none' && /url|gradient/.test(s.backgroundImage)) return null; const c = rgb(s.backgroundColor); if (c[3]) list.push(c); if (c[3] === 1) break; } return list.reverse().reduce((a, c) => over(c, a), [255, 255, 255, 1]); };
   const go = (root) => { for (const e of root.querySelectorAll('*')) {
-    if (e.shadowRoot && e.id === 'shapeGrid') go(e.shadowRoot);
-    if (!e.checkVisibility({ visibilityProperty: true }) || e.closest('.sky,[inert],.friendsRow')) continue;
+    if (e.shadowRoot && !e.closest('[inert]')) go(e.shadowRoot);
+    if (!e.checkVisibility({ visibilityProperty: true }) || e.closest('.sky,[inert],.demoPic,[aria-hidden=true]')) continue;
     const b = e.getBoundingClientRect(); if (!b.width || !b.height) continue;
-    if (!e.closest('#piles,#growing,#pboxRow') && (b.right > W + 1 || b.left < -1)) wide.push(e.tagName + '#' + e.id + '.' + (e.className.baseVal ?? e.className));
-    if (e.closest('#growing')) continue;
+    if (!e.closest('#piles,.tourTabs') && (b.right > W + 1 || b.left < -1)) wide.push(e.tagName + '#' + e.id + '.' + (e.className.baseVal ?? e.className));
     if (e.matches('button,a') && !e.closest('#progress')) {      // 오른쪽 점은 디자인의 사이가 24px 이라 서로 겹치지 않고 세로 44 를 만들 수 없다(가로만 44, #3213 10-6 시험이 따로 본다)
       let w = b.width, h = b.height; const a = getComputedStyle(e, '::after'); if (a.content !== 'none' && a.position === 'absolute') { w = Math.max(w, parseFloat(a.width) || 0); h = Math.max(h, parseFloat(a.height) || 0); } if (w < 43.5 || h < 43.5) small.push((e.id || e.className || e.textContent.trim()) + ' ' + w.toFixed(0) + 'x' + h.toFixed(0)); }
-    const said = [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()); if (!said || e.matches('#playGrid small')) continue;      // 놀이 카드의 회색 글은 확정 디자인의 색 그대로다. 밝은 화면에서 대비가 모자라 디자인 담당에게 묻는 중이다(#3213 11-8)
+    const said = [...e.childNodes].some((n) => n.nodeType === 3 && /[\p{L}\p{N}]/u.test(n.textContent)); if (!said) continue;
     const back = under(e); if (!back) continue; const s = getComputedStyle(e), ink = over(rgb(s.color), back), [hi, lo] = [lum(ink), lum(back)].sort((x, y) => y - x), ratio = (hi + .05) / (lo + .05);
     if (ratio < 4.5) faint.push(e.textContent.trim().slice(0, 14) + ' ' + ratio.toFixed(2));
   } };
@@ -58,7 +59,7 @@ const audit = (p) => p.evaluate(() => {
   return { wide: [...new Set(wide)], small: [...new Set(small)], faint: [...new Set(faint)], over: Math.max(door.scrollWidth - door.clientWidth, document.documentElement.scrollWidth - W) };
 });
 
-test('#3063 5.1 손님 첫 화면은 대문이다: 오늘의 트리 · 16칸 · 같이 놀아요 · 추천, 일곱 너비에서 넘침 0 · 44px · 대비 4.5, 화면 밖 그림은 나중에', { skip: REQUIRE ? false : skip, timeout: 240000 }, async (t) => {
+test('#3063 5.1 손님 첫 화면은 대문이다: 11판의 열 칸 · 스무 모양 · 추천, 일곱 너비에서 넘침 0 · 44px · 대비 4.5, 화면 밖 그림은 나중에', { skip: REQUIRE ? false : skip, timeout: 240000 }, async (t) => {
   const server = await startV5Server({ root: SITE });
   const browser = await launchBrowser();
   t.after(async () => { await browser.close(); await server.close(); });
@@ -68,20 +69,19 @@ test('#3063 5.1 손님 첫 화면은 대문이다: 오늘의 트리 · 16칸 · 
     await g.go('/v51/'); await front(g.p); await g.p.waitForTimeout(700);
     if (theme === 'dark') {
       const near = pics.length;
-      const far = await g.p.evaluate(() => { const r = document.getElementById('door').shadowRoot; return { drawn: r.querySelector('#shapeGrid').shadowRoot.querySelectorAll('.shrink > *').length, grown: r.querySelectorAll('#growing > *').length, eager: [...r.querySelectorAll('#piles img')].filter((i) => i.loading !== 'lazy').length, plays: r.querySelectorAll('.gameCard').length }; });
-      assert.deepEqual(far, { drawn: 0, grown: 0, eager: 0, plays: 0 }, '첫 화면에서는 스무 칸 · 큰 나무 · 놀이 카드를 그리지 않고, 줄의 그림은 나중에 부른다');
+      const far = await g.p.evaluate(() => { const r = document.getElementById('door').shadowRoot; return { drawn: r.querySelector('#shapeGrid').shadowRoot.querySelectorAll('.shrink > *').length, demos: ['easyShow', 'chanShow', 'seatShow', 'cardShow', 'moveShow', 'tour', 'playGrid'].filter((k) => r.getElementById(k).shadowRoot || r.getElementById(k).childElementCount).length, frames: r.querySelectorAll('iframe').length, eager: [...r.querySelectorAll('#piles img')].filter((i) => i.loading !== 'lazy').length}; });
+      assert.deepEqual(far, { drawn: 0, demos: 0, frames: 0, eager: 0 }, '첫 화면에서는 모양 칸과 시연을 그리지 않고, 줄의 그림은 나중에 부른다');
       await walk(g.p); assert.ok(pics.length > near, '내려가면 그때 그림을 부른다: ' + near + ' → ' + pics.length);
     }
     const said = await g.p.evaluate(() => { const r = document.getElementById('door').shadowRoot, s = r.querySelector('#shapeGrid').shadowRoot; return {
-      header: document.getElementById('homeTop').getClientRects().length > 0, mast: r.querySelector('#mast').getClientRects().length, menu: r.querySelector('#friends').getClientRects().length,
-      tiles: [...s.querySelectorAll('.view')].map((x) => x.dataset.view), names: [...s.querySelectorAll('.view > b')].map((b) => b.textContent), plays: [...r.querySelectorAll('#playGrid .gameCard')].map((b) => b.dataset.game), boxes: r.querySelectorAll('#pboxRow button').length,
-      marks: [r.querySelectorAll('#piles .pile').length, r.querySelectorAll('#piles .rec').length], reel: r.querySelector('#reelName').textContent, say: r.querySelectorAll('.oneTree .say').length, counts: r.querySelectorAll('.gameCard .played').length }; });
-    assert.deepEqual([said.header, said.mast, said.menu], [true, 0, 0], '머리줄은 하나이고 놀이 전체 목록은 /door 에 있다');
+      header: document.getElementById('homeTop').getClientRects().length > 0, parts: [...r.querySelectorAll('section')].map((s) => s.id),
+      tiles: [...s.querySelectorAll('.view')].map((x) => x.dataset.view), names: [...s.querySelectorAll('.view > b')].map((b) => b.textContent),
+      marks: [r.querySelectorAll('#piles .pile').length, r.querySelectorAll('#piles .rec').length], first: r.querySelector('#piles .pile > b').textContent }; });
+    assert.equal(said.header, true, '머리줄은 사이트의 것 하나다');
+    assert.deepEqual(said.parts, ['hello', 'easy', 'chan', 'vip', 'card', 'move', 'trees', 'moment', 'plays', 'styles'], '대문의 칸 차례');
     assert.deepEqual(said.tiles, ['blossom', 'starry', 'love:0', 'love:8', 'love:9', 'bloom', 'vine', 'mind:ring', 'mind:line', 'index', 'board', 'calendar', 'lp', 'book', 'shelf', 'statue', 'wall', 'list', 'love:1', 'love:2'], '한 그루, 여러 모습 스무 칸의 차례');
     assert.deepEqual(said.names.filter((n) => / · /.test(n)), ['나무 · 라임', '나무 · 해', '나무 · 꽃', '마인드맵 · 가운데', '마인드맵 · 감정별', '나무 · 서른 순간 축하', '나무 · 서른 순간 별']);
-    if (theme === 'dark') assert.deepEqual([said.plays, said.boxes], [['whothis', 'binge', 'laugh', 'v', 'past', 'talk'], 7], '분류마다 놀이 하나와 놀이 상자 일곱');
-    assert.deepEqual([said.marks, said.reel, said.say], [[46, 46], '입덕까지 딱 10초', 0], '추천 트리 마흔여섯에 모두 추천 표: ' + JSON.stringify(said));
-    assert.equal(said.counts, 0, '한 적 없는 놀이의 판 수를 지어내지 않는다');
+    assert.deepEqual([said.marks, said.first], [[46, 46], '입덕까지 딱 10초'], '추천 트리 마흔여섯에 모두 추천 표: ' + JSON.stringify(said));
     for (const [width, height] of [[320, 640], [360, 740], [390, 844], [768, 1024], [844, 390], [1366, 768], [1920, 1080]]) {
       if (theme === 'light' && ![390, 1366].includes(width)) continue;
       await g.p.setViewportSize({ width, height }); await g.p.waitForTimeout(200); await walk(g.p);
@@ -99,7 +99,7 @@ test('#3063 5.1 손님 첫 화면은 대문이다: 오늘의 트리 · 16칸 · 
   await old.ctx.close();
 });
 
-test('#3063 5.1 대문: 칸을 누르면 그 모양의 예시 트리가 열리고, 큰 나무의 마인드맵 · LP 가 깨지지 않으며, 영상이 안 나오면 다시 시도한다', { skip: REQUIRE ? false : skip, timeout: 240000 }, async (t) => {
+test('#3063 5.1 대문: 칸을 누르면 그 모양의 예시 트리가 열리고, 서른 순간 축하는 보기로만 열린다', { skip: REQUIRE ? false : skip, timeout: 240000 }, async (t) => {
   const server = await startV5Server({ root: SITE });
   const browser = await launchBrowser();
   t.after(async () => { await browser.close(); await server.close(); });
@@ -121,47 +121,9 @@ test('#3063 5.1 대문: 칸을 누르면 그 모양의 예시 트리가 열리�
     await g.p.waitForFunction(() => document.getElementById('cheer').open, null, { timeout: 8000 });
     assert.equal(await g.p.evaluate(() => document.getElementById('cheerSend').hidden), true, '예시 축하에는 보내기가 없다');
     await g.p.keyboard.press('Escape'); await g.p.waitForFunction(() => !document.getElementById('cheer').open);
-    // 큰 나무: 트리를 넘기며 네 모양을 본다.
-    const at = (k) => g.p.waitForFunction((k) => document.getElementById('door').shadowRoot.querySelector('.growBox')?.dataset.skin === k, k, { timeout: 8000 });
-    await g.p.evaluate(() => document.getElementById('door').shadowRoot.querySelector('#moment').scrollIntoView()); await at('bloom');
-    await g.p.locator('#door #after').click(); await at('mind');
-    await settle(g.p, () => {
-      const b = document.getElementById('door').shadowRoot.querySelector('.growBox'); if (!b) return null;
-      const r = b.getBoundingClientRect(), out = [r.left, r.top, r.width, r.height];
-      for (const i of b.querySelectorAll('img')) { const q = i.getBoundingClientRect(); out.push(q.left, q.top, q.width, q.height); }
-      return out;
-    }, null, { label: width + ' 마인드맵 차례 자리' });
-    const mind = await g.p.evaluate(() => { const b = document.getElementById('door').shadowRoot.querySelector('.growBox'), r = b.getBoundingClientRect(), pics = [...b.querySelectorAll('img')].map((i) => i.getBoundingClientRect()).filter((x) => x.width > 30 && x.height > 20 && x.left >= r.left - 2 && x.right <= r.right + 2 && x.top < r.bottom && x.bottom > r.top); return { h: r.height, pics: pics.length }; });
-    assert.ok(mind.h >= 340 && mind.pics >= 3, width + ': 마인드맵 차례에 그림이 함께 보인다 ' + JSON.stringify(mind));
-    await g.p.locator('#door #after').click(); await at('lp');
-    await settle(g.p, () => {
-      const b = document.getElementById('door').shadowRoot.querySelector('.growBox'); if (!b) return null;
-      const r = b.getBoundingClientRect(), covers = [...(b.shadowRoot || b).querySelectorAll(innerWidth > 760 ? '.covers .cover' : '.lpRow .lpCov')];
-      if (!covers.length) return null;
-      const out = [r.left, r.top, r.width, r.height];
-      for (const c of covers) { const q = c.getBoundingClientRect(); out.push(q.left, q.top, q.width, q.height); }
-      return out;
-    }, null, { label: width + ' LP 차례 자리' });
-    const lp = await g.p.evaluate(() => { const b = document.getElementById('door').shadowRoot.querySelector('.growBox'), r = b.getBoundingClientRect(); return { w: r.width, covers: [...(b.shadowRoot || b).querySelectorAll(innerWidth > 760 ? '.covers .cover' : '.lpRow .lpCov')].map((c) => { const x = c.getBoundingClientRect(); return [Math.round(x.width), Math.round(x.height)]; }) }; });
-    assert.ok(lp.covers.length > 0 && lp.covers.every(([w, h]) => w > 0 && w < lp.w * .4 && w / h < 1.6), width + ': LP 커버가 늘어나지 않는다 ' + JSON.stringify(lp));
     assert.deepEqual(g.errors, [], width + ' 화면 오류 0');
     await g.ctx.close();
   }
-  // 영상이 잇따라 안 나올 때
-  const g = await page(browser, server.origin, { width: 390 });
-  await g.p.addInitScript(() => { (window.__yt = window.__yt || {}).fail = true; });
-  await g.go('/v51/'); await front(g.p); await g.p.evaluate(() => { document.getElementById('door').shadowRoot.querySelector('#feature').scrollIntoView(); });
-  const fail = g.p.locator('#door #filmFail'); await g.p.locator('#door #feature .screen').click();      // 이 화면은 움직임 줄이기라 눌러야 튼다
-  await fail.waitFor({ state: 'visible', timeout: 40000 });
-  assert.match(await fail.innerText(), /영상을 틀지 못했어요\.\s*다시 시도/, '사실대로 알리고 다시 시도를 준다');
-  await g.p.evaluate(() => { window.__yt.fail = null; }); await fail.locator('button').click(); await fail.waitFor({ state: 'hidden', timeout: 5000 });
-  await g.ctx.close();
-  // 유튜브 자체가 막힌 곳에서도 검은 칸만 두지 않는다.
-  const shut = await page(browser, server.origin, { width: 390 });
-  await shut.p.route(/youtube(-nocookie)?\.com/, (r) => r.abort());
-  await shut.go('/v51/'); await front(shut.p); await shut.p.evaluate(() => { document.getElementById('door').shadowRoot.querySelector('#feature').scrollIntoView(); });
-  await shut.p.locator('#door #feature .screen').click(); await shut.p.locator('#door #filmFail').waitFor({ state: 'visible', timeout: 20000 });
-  await shut.ctx.close();
 });
 
 // ================= #3063 홈의 내 취향 =================
@@ -258,7 +220,7 @@ const start = async (t, opt = {}) => { const server = await startV5Server({ root
 const inDoor = (p, sel) => p.locator('#door ' + sel);
 
 // #3281 대문을 떠날 때와 대문 안에서 한 칸씩 화면 밖으로 밀릴 때를 구분한다.
-test('#3281 대문 LP 두 칸은 보이는 동안만 소리를 듣고 재생 단추를 맞춘다', DOOR, async (t) => {
+test('#3281 대문 LP 칸은 보이는 동안만 소리를 듣고 재생 단추를 맞춘다', DOOR, async (t) => {
   const { server, browser } = await start(t), dev = await page(browser, server.origin, { width: 1366 }), { p } = dev;
   await dev.ctx.addInitScript(() => {
     const add = document.addEventListener.bind(document), remove = document.removeEventListener.bind(document);
@@ -285,16 +247,13 @@ test('#3281 대문 LP 두 칸은 보이는 동안만 소리를 듣고 재생 단
   });
   await dev.go('/v51/');
   await front(p);
-  const today = inDoor(p, '.growBox[data-skin=lp]'), card = inDoor(p, '.view[data-view=lp]');
+  await more(p);
+  const card = inDoor(p, '.view[data-view=lp]');
   const settle = () => p.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => ok(true))))));
   const count = async () => {
     await settle();
     return p.evaluate(() => window.lpCounts());
   };
-  await inDoor(p, '#growing').scrollIntoViewIfNeeded();
-  await inDoor(p, '.growBox').waitFor();
-  for (let i = 0; i < 5 && !await today.count(); i += 1) await inDoor(p, '#after').click();
-  await today.locator('.lpGo').waitFor();
   await card.scrollIntoViewIfNeeded();
   await card.locator('.lpGo').waitFor();
   const move = async (box) => {
@@ -305,14 +264,15 @@ test('#3281 대문 LP 두 칸은 보이는 동안만 소리를 듣고 재생 단
   assert.equal(running, 1, '모양 모음만 보일 때');
   await p.evaluate(() => LT.go('/tree?g=s0', { wear: 'mind' }));
   await p.waitForFunction(() => !!TreePage.tree && document.getElementById('door').hidden);
-  assert.deepEqual(await count(), [0, heard - 2], '두 칸을 모두 숨기면 소리 듣기도 풀린다');
+  assert.deepEqual(await count(), [0, heard - 2], '칸을 숨기면 소리 듣기도 풀린다');
   await p.evaluate(() => {
     Object.defineProperty(TreePage, 'playing', { configurable: true, get: () => true });
     Volume.set(37);
     LT.go('/');
   });
   await front(p);
-  for (const box of [card, today, card]) {
+  for (const box of [card, card]) {
+    await p.evaluate(() => document.getElementById('door').scrollTo({ top: 0, behavior: 'instant' }));
     assert.deepEqual(await move(box), [1, heard]);
     assert.ok(await box.locator('.lpGo').evaluate((button) => button.ariaLabel === T('pause')));
     assert.equal(await box.locator('.lpVol').getAttribute('aria-valuenow'), '37');
@@ -346,51 +306,124 @@ test('#3213 10-4 대문 링크 칸은 안내를 짧게 보여 줄 때도 같은 
   assert.deepEqual(phone.errors, []);
 });
 
-test('#3213 10 대문 위쪽: 일곱 친구의 차례와 한마디, 한 번만 뜨는 [눌러 보세요], 누르면 그 놀이, 점 여섯, 휴대폰의 두 단추 자리', DOOR, async (t) => {
+test('#3376 대문 첫 줄: 일곱 친구의 차례와 한마디, 누르면 그 친구가 말하고 화면은 그대로, 점 열, 휴대폰의 두 단추 자리', DOOR, async (t) => {
   const { server, browser } = await start(t);
   const g = await page(browser, server.origin, { width: 390 }), { p } = g; await g.go('/v51/'); await front(p);
-  const look = await p.evaluate(() => { const r = document.getElementById('door').shadowRoot; return { names: [...r.querySelectorAll('#family .buddy em b')].map((b) => b.textContent), says: [...r.querySelectorAll('#family .buddy em')].map((e) => e.textContent.slice(2)), tip: r.getElementById('tapTip').hidden ? '' : r.getElementById('tapTip').textContent, floats: [...r.querySelectorAll('.sky figure button')].map((b) => b.ariaLabel.split(' · ')[1]).slice(0, 3), n: r.querySelectorAll('.sky figure').length, foot: innerHeight - document.getElementById('menu').getBoundingClientRect().top, low: ['#motion', '#hello .down'].map((s) => Math.round(document.getElementById('door').getBoundingClientRect().bottom - (s === '#motion' ? r.querySelector(s).getBoundingClientRect().bottom : r.querySelector('#hello').getBoundingClientRect().bottom - parseFloat(getComputedStyle(r.querySelector(s)).bottom)))) }; });
+  const look = await p.evaluate(() => { const r = document.getElementById('door').shadowRoot; return { title: r.querySelector('h1').textContent, lead: r.querySelector('.lead').textContent, names: [...r.querySelectorAll('#family .buddy em b')].map((b) => b.textContent), says: [...r.querySelectorAll('#family .buddy em')].map((e) => e.textContent.slice(2)), floats: [...r.querySelectorAll('.sky figure button')].map((b) => b.ariaLabel.split(' · ')[1]).slice(0, 3), n: r.querySelectorAll('.sky figure').length, foot: innerHeight - document.getElementById('menu').getBoundingClientRect().top, low: ['#motion', '#hello .down'].map((s) => Math.round(Math.min(document.getElementById('door').getBoundingClientRect().bottom, document.getElementById('menu').getBoundingClientRect().top) - (s === '#motion' ? r.querySelector(s).getBoundingClientRect().bottom : r.querySelector('#hello').getBoundingClientRect().bottom - parseFloat(getComputedStyle(r.querySelector(s)).bottom)))) }; });
+  assert.deepEqual([look.title, look.lead], ['좋아하는 마음이 자라요.', '스쳐 가는 순간의 감정을 붙잡아 쉽고 빠르게 소장하고 즐기기']);
   assert.deepEqual(look.names, ['팡이', '또리', '루나', '라임', '모니', '레미', '로지']);
   assert.deepEqual(look.says, ['방금 입꼬리 봤어!', '아, 나 여기서 반했지.', '한 편만 더… 진짜로.', '잠깐, 왼쪽 눈썹!', '답장은 이 장면으로!', '난 이거! 넌?', '너도 딱 여기서 쿵?']);
-  assert.deepEqual([look.tip, look.floats, look.n], ['눌러 보세요', ['입덕까지 딱 10초', '정국, 이 눈빛 반칙', '다시 봐도 명장면'], 12]);
+  assert.deepEqual([look.floats, look.n], [['입덕까지 딱 10초', '정국, 이 눈빛 반칙', '다시 봐도 명장면'], 12]);
   assert.deepEqual(look.low, [22, 22], '멈춤과 아래 화살표는 메뉴 바로 위 22px'); assert.ok(look.foot >= 60, '아래 메뉴가 있다');
   await inDoor(p, '#family [data-guide="2"]').click();
-  assert.equal(await p.evaluate(() => { const r = document.getElementById('door').shadowRoot; return r.querySelector('#family .hi em').textContent; }), '루나한 편만 더… 진짜로.');
-  await p.waitForFunction(() => location.pathname + location.search === '/v51/play?c=scene', null, { timeout: 5000 });
-  await g.go('/v51/'); await front(p); assert.equal(await inDoor(p, '#tapTip').isVisible(), false, '한 번 본 사람에게는 다시 뜨지 않는다');
+  await p.waitForFunction(() => document.getElementById('door').shadowRoot.querySelector('#family .hi em')?.textContent.startsWith('루나'), null, { timeout: 5000 });
+  assert.equal(await p.evaluate(() => location.pathname), '/v51/', '친구를 눌러도 다른 화면으로 가지 않는다');
   const w = await page(browser, server.origin, { width: 1366 }); await w.go('/v51/'); await front(w.p);
   const dots = () => w.p.evaluate(() => [...document.getElementById('door').shadowRoot.querySelectorAll('#progress button')].map((b) => [b.getAttribute('aria-current') === 'true', Math.round(b.getBoundingClientRect().height)]));
-  assert.deepEqual((await dots()).map((x) => x[0]), [false, true, false, false, false, false], '점은 여섯이고 둘째부터 켜진다'); assert.deepEqual(new Set((await dots()).map((x) => x[1])), new Set([24]));
-  assert.deepEqual(await w.p.evaluate(() => { const b = [...document.getElementById('door').shadowRoot.querySelectorAll('#progress button')]; return [parseFloat(getComputedStyle(b[1], '::after').width), b.slice(1).every((e, i) => e.getBoundingClientRect().top - b[i].getBoundingClientRect().top === 24)]; }), [44, true], '누름 칸은 가로 44, 세로는 점 사이만큼');
-  await inDoor(w.p, '#progress button').nth(3).click(); await w.p.waitForFunction(() => document.getElementById('door').shadowRoot.querySelectorAll('#progress button')[3].getAttribute('aria-current') === 'true', null, { timeout: 5000 });
+  assert.deepEqual((await dots()).map((x) => x[0]), [true, ...Array(9).fill(false)], '점은 열이고 첫 칸부터 켜진다'); assert.deepEqual(new Set((await dots()).map((x) => x[1])), new Set([24]));
+  assert.ok(await w.p.evaluate(() => parseFloat(getComputedStyle(document.getElementById('door').shadowRoot.querySelector('#progress button'), '::after').width) >= 44), '누름 칸은 가로 44');
+  await inDoor(w.p, '#progress button').nth(6).click(); await w.p.waitForFunction(() => document.getElementById('door').shadowRoot.querySelectorAll('#progress button')[6].getAttribute('aria-current') === 'true', null, { timeout: 8000 });
   assert.deepEqual([g.errors, w.errors], [[], []]);
 });
 
-test('#3213 11 저절로 도는 영상: 소리 없이 보일 때만 하나씩 틀고, 자료 아끼기와 움직임 줄이기에서는 틀지 않다가 누르면 튼다', DOOR, async (t) => {
+// ================= #3376 대문을 디자인 11판으로 =================
+const tourOf = (p, id) => p.evaluate((id) => { const r = document.getElementById('door').shadowRoot.getElementById(id).shadowRoot, b = r?.querySelector('.tour'); return b ? { live: b.classList.contains('live'), at: b.dataset.k || '', tabs: [...b.querySelectorAll('.tourTabs button')].map((x) => x.firstChild.textContent), ctl: [...b.querySelectorAll('.tourCtl button')].filter((x) => x.offsetWidth).map((x) => x.getAttribute('aria-label') || x.textContent), frames: b.querySelectorAll('iframe').length } : null; }, id);
+const toShow = (p, id) => p.evaluate((id) => document.getElementById('door').shadowRoot.getElementById(id).scrollIntoView({ block: 'center', behavior: 'instant' }), id);
+const inTour = (p) => p.frames().find((f) => /\/v51\/tree\?.*tour=1/.test(f.url()));
+const films = (f) => f.evaluate(() => (window.__yt?.players || []).filter((x) => !x.destroyed && x.iframe?.isConnected).length);
+const lively = async (browser, server, { width = 1366, motion = 'no-preference', save = false } = {}) => {
+  const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height: width < 761 ? 844 : 900 }, reducedMotion: motion, hasTouch: width < 761, isMobile: width < 761 }), p = await ctx.newPage(), errors = [], wrote = [];
+  p.on('pageerror', (e) => errors.push(String(e))); p.on('request', (r) => { if (r.method() !== 'GET' && !r.url().endsWith('/auth/refresh')) wrote.push(r.method() + ' ' + new URL(r.url()).pathname); });
+  await p.addInitScript((save) => { localStorage.setItem('lt72.lang', 'ko'); localStorage.setItem('lt72.brandPin', 'wave'); if (save) Object.defineProperty(navigator, 'connection', { configurable: true, value: { saveData: true, addEventListener() {} } }); }, save);
+  await p.goto(server.origin + '/v51/', { waitUntil: 'load' }); await front(p); return { ctx, p, errors, wrote };
+};
+
+test('#3376 순간의 여러 모습: 가까워질 때 받고, 진짜 트리 화면이 소리 없이 돌며, [다시 보기] · [멈춤]과 이름이 듣고, 떠나면 멈춘다', { ...DOOR, timeout: 240000 }, async (t) => {
   const { server, browser } = await start(t);
-  const open = async (reducedMotion, save) => {
-    const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width: 1366, height: 900 }, reducedMotion }), p = await ctx.newPage(), errors = []; p.on('pageerror', (e) => errors.push(String(e)));
-    await p.addInitScript((save) => { localStorage.setItem('lt72.lang', 'ko'); if (save) Object.defineProperty(navigator, 'connection', { configurable: true, value: { saveData: true, addEventListener() {} } }); }, save);
-    await p.goto(server.origin + '/v51/', { waitUntil: 'load' }); await front(p); return { ctx, p, errors };
-  };
-  const live = (p) => p.evaluate(() => (window.__yt?.players || []).filter((x) => !x.destroyed && x.iframe?.isConnected).length);
-  const film = (p) => p.evaluate(() => { const r = document.getElementById('door').shadowRoot; r.querySelector('#feature .screen').scrollIntoView({ block: 'center' }); });
-  const a = await open('no-preference', false);
-  await a.p.waitForTimeout(500); assert.equal(await live(a.p), 0, '첫 화면에서는 틀지 않는다');
-  await film(a.p); await a.p.waitForFunction(() => (window.__yt?.players || []).some((x) => !x.destroyed && x.iframe?.isConnected), null, { timeout: 12000 });
-  assert.equal(await inDoor(a.p, '#sound').innerText(), '소리 켜기', '소리 없이 시작한다');
-  for (let i = 0; i < 6; i += 1) { await inDoor(a.p, '#after').click(); await a.p.waitForTimeout(250); assert.ok(await live(a.p) <= 1, '넘겨도 재생기는 하나: ' + i); }
-  // 재생기 위에는 아무것도 없다
-  await a.p.waitForFunction(() => { const r = document.getElementById('door').shadowRoot, f = r.querySelector('#feature .screen iframe'), b = f?.getBoundingClientRect(); return !!b && [[.5, .5], [.1, .1], [.9, .9]].every(([x, y]) => r.elementFromPoint(b.left + b.width * x, b.top + b.height * y) === f); }, null, { timeout: 8000 });      // 넘긴 뒤 새 재생기가 자리를 잡을 때까지 기다린다
-  await a.p.evaluate(() => { document.getElementById('door').scrollTop = 0; }); await a.p.waitForTimeout(600); assert.ok(await live(a.p) <= 1);
-  await a.p.evaluate(() => LT.go('/play')); await a.p.waitForFunction(() => (window.__yt?.players || []).every((x) => x.destroyed || !x.iframe?.isConnected), null, { timeout: 5000 });
-  for (const [tag, motion, save] of [['자료 아끼기', 'no-preference', true], ['움직임 줄이기', 'reduce', false]]) {
-    const b = await open(motion, save); await film(b.p); await b.p.waitForTimeout(1500); assert.equal(await live(b.p), 0, tag + ': 저절로 틀지 않는다');
-    assert.match(await b.p.evaluate(() => document.getElementById('door').shadowRoot.querySelector('#feature .screen').style.backgroundImage), /ytimg/, tag + ': 그림은 보인다');
-    await inDoor(b.p, '#feature .screen').click(); await b.p.waitForFunction(() => (window.__yt?.players || []).some((x) => !x.destroyed && x.iframe?.isConnected), null, { timeout: 12000 }); assert.equal(await live(b.p), 1, tag + ': 누르면 튼다');
-    assert.deepEqual(b.errors, []); await b.ctx.close();
+  for (const width of [1366, 390]) {
+    const a = await lively(browser, server, { width }), { p } = a;
+    await p.waitForTimeout(500); assert.equal(p.frames().length, 1, width + ': 첫 화면에서는 시연을 받지 않는다');
+    await toShow(p, 'tour'); await p.waitForFunction(() => document.getElementById('door').shadowRoot.getElementById('tour').shadowRoot, null, { timeout: 15000 }); await toShow(p, 'tour');
+    await p.waitForFunction(() => { const b = document.getElementById('door').shadowRoot.getElementById('tour').shadowRoot.querySelector('.tour'); return b.classList.contains('live') && b.dataset.k === 'book'; }, null, { timeout: 40000 });
+    const first = await tourOf(p, 'tour');
+    assert.deepEqual(first.tabs, ['그림책', 'LP', '달력', '밤 덩굴', '놀이', '회전 카드', '마인드맵', '감정길', '영상 벽', '서른 개'], width + ': 장면의 차례');
+    assert.deepEqual([first.ctl, first.frames], [['이 장면 다시 보기', '앞 장면', '멈춤', '다음 장면'], 1]);
+    const f = inTour(p); await f.waitForFunction(() => TreePage.tree?.skin === 'book' && (window.__yt?.players || []).some((x) => !x.destroyed && x.iframe?.isConnected), null, { timeout: 15000 });
+    const film = await f.evaluate(() => { const at = (r) => [...r.querySelectorAll('iframe')].concat(...[...r.querySelectorAll('*')].filter((n) => n.shadowRoot).map((n) => at(n.shadowRoot))), b = at(document).map((x) => x.getBoundingClientRect()); return { size: b.map((x) => [x.width, x.height]), mute: (window.__yt?.players || []).filter((x) => !x.destroyed).map((x) => x.opts?.playerVars?.mute ?? x.muted ?? x.isMuted?.()) }; });
+    assert.ok(film.size.length === 1 && film.size.every(([w, h]) => w >= 200 && h >= 200), width + ': 재생기는 하나이고 200×200 아래로 줄지 않는다 ' + JSON.stringify(film)); assert.ok(film.mute.every((m) => m === true || +m === 1), width + ': 소리 없이 ' + JSON.stringify(film.mute));
+    const knob = (name) => inDoor(p, '#tour .tourCtl button[aria-label="' + name + '"]');
+    await knob('멈춤').click(); await knob('이어 보기').waitFor(); const was = (await tourOf(p, 'tour')).at; await p.waitForTimeout(8500); assert.equal((await tourOf(p, 'tour')).at, was, width + ': 멈추면 넘어가지 않는다'); await knob('이어 보기').click(); await knob('멈춤').waitFor();
+    for (const [name, k, skin] of [['달력', 'calendar', 'calendar'], ['영상 벽', 'wall', 'wall']]) {
+      await inDoor(p, '#tour .tourTabs button').filter({ hasText: name }).click(); await p.waitForFunction((k) => { const b = document.getElementById('door').shadowRoot.getElementById('tour').shadowRoot.querySelector('.tour'); return b.dataset.k === k && b.classList.contains('live') && !b.classList.contains('wait'); }, k, { timeout: 15000 });
+      assert.equal(await f.evaluate(() => TreePage.tree.skin), skin, width + ': 누른 장면'); assert.ok(await films(f) <= 1, width + ': 재생기는 언제나 하나');
+    }
+    await inDoor(p, '#tour .tourTabs button').filter({ hasText: '놀이' }).click(); await f.waitForFunction(() => Arcade.on, null, { timeout: 8000 });
+    await p.evaluate(() => { document.getElementById('door').scrollTop = 0; }); if (width > 760) await f.waitForFunction(() => !Arcade.on && (window.__yt?.players || []).every((x) => x.destroyed || !x.iframe?.isConnected || x.state !== 1), null, { timeout: 8000 });
+    assert.deepEqual(a.wrote, [], width + ': 시연은 서버에 아무것도 쓰지 않는다'); assert.equal(await p.evaluate(() => Object.keys(localStorage).some((k) => /tasteAsked|limoOut|doorDone/.test(k))), false, width + ': 시연 창의 설정이 이 기기에 남지 않는다');
+    await p.evaluate(() => LT.go('/play')); await p.waitForFunction(() => document.getElementById('door').hidden); await p.waitForTimeout(400); assert.equal(p.frames().filter((x) => /tour=1/.test(x.url())).length, 0, width + ': 다른 화면으로 가면 시연 창을 거둔다');
+    assert.deepEqual(a.errors, [], width + ' 화면 오류 0'); await a.ctx.close();
   }
-  assert.deepEqual(a.errors, []);
+});
+
+test('#3376 자료 아끼기와 움직임 줄이기: 영상 시연은 받지도 틀지도 않다가 누르면 돈다', { ...DOOR, timeout: 180000 }, async (t) => {
+  const { server, browser } = await start(t);
+  for (const [tag, opt] of [['자료 아끼기', { save: true }], ['움직임 줄이기', { motion: 'reduce' }]]) {
+    const b = await lively(browser, server, opt), { p } = b;
+    for (const id of ['seatShow', 'tour']) { await toShow(p, id); await p.waitForFunction((id) => document.getElementById('door').shadowRoot.getElementById(id).shadowRoot, id, { timeout: 15000 }); await toShow(p, id); await p.waitForTimeout(1200); }
+    assert.equal(p.frames().length, 1, tag + ': 저절로 받지 않는다'); assert.equal((await tourOf(p, 'tour')).live, false);
+    await inDoor(p, '#tour .tourPoke').click(); await p.waitForFunction(() => document.getElementById('door').shadowRoot.getElementById('tour').shadowRoot.querySelector('.tour').classList.contains('live'), null, { timeout: 40000 });
+    assert.equal(await inDoor(p, '#tour .tourPoke').count(), 0, tag + ': 재생기 위에는 아무것도 없다'); assert.deepEqual(b.errors, [], tag); await b.ctx.close();
+  }
+});
+
+test('#3376 대문의 단추는 이미 있는 기능으로 간다: 담기 · 내 채널 · 체험 · 북마크 · 재생목록 · 놀이 · 트리, 갈 곳이 없는 단추는 없다', { ...DOOR, timeout: 180000 }, async (t) => {
+  const { server, browser } = await start(t), g = await page(browser, server.origin, { width: 1366 }), { p } = g;
+  await g.p.route((u) => u.pathname.startsWith('/v51/vip/') && u.pathname.endsWith('/'), (r) => r.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: '<!doctype html><title>vip</title>' }));
+  const home = async () => { await g.go('/v51/'); await front(p); await walk(p); };
+  const dialog = () => p.waitForFunction(() => !!document.querySelector('dialog[open]') || Composer.on, null, { timeout: 8000 });
+  await home();
+  const said = await p.evaluate(() => { const all = [], go = (r) => { for (const e of r.querySelectorAll('*')) { if (e.shadowRoot) go(e.shadowRoot); if (e.matches('button,a') && e.checkVisibility()) all.push(e.textContent.trim() || e.getAttribute('aria-label')); } }; go(document.getElementById('door').shadowRoot); return all; });
+  for (const gone of ['이해하기', '내 성적표 보기', '맡겨 보기', '내 점수표', '발표 자료']) assert.equal(said.some((x) => x?.includes(gone)), false, '아직 없는 기능의 단추: ' + gone);
+  await p.locator('#door #chanShow').getByRole('button', { name: '내 채널 담기' }).click(); await dialog(); await home();
+  await p.locator('#door #shelf button').first().click(); await dialog(); await home();
+  await p.locator('#door #shelf button').nth(1).click(); await dialog(); await home();
+  await inDoor(p, '#come').click(); await p.waitForFunction(() => document.getElementById('join').open || location.pathname === '/v51/trees', null, { timeout: 5000 }); await home();
+  const names = await p.locator('#door #playGrid').getByRole('button').allTextContents(); for (const n of ['뭐야, 이 사람?', '취향 월드컵', '러비톡']) assert.ok(names.some((x) => x.includes(n)), n + ' ' + names.join());
+  await p.locator('#door #playGrid').getByRole('button', { name: /해 보기/ }).first().click(); await p.waitForFunction(() => Arcade.on, null, { timeout: 8000 }); await p.evaluate(() => Arcade.shut()); await home();
+  await inDoor(p, '#piles .pile').nth(1).click(); await p.waitForFunction(() => location.pathname === '/v51/tree' && TreePage.tree?.given, null, { timeout: 8000 }); await home();
+  await inDoor(p, '#nearGo').click(); await p.waitForURL(/\/v51\/vip\//, { timeout: 8000 });
+  assert.deepEqual(g.errors, []);
+});
+
+test('#3376 로그인한 뒤에도 /door 에서 같은 대문을 보고, 홈은 그대로다', DOOR, async (t) => {
+  const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev;
+  await dev.go('/v51/door'); await front(p); await p.waitForFunction(() => Store.nick === 'tester_a');
+  assert.deepEqual(await p.evaluate(() => [document.getElementById('door').shadowRoot.querySelectorAll('section').length, document.getElementById('flow').hidden, document.getElementById('homeTop').getClientRects().length > 0]), [10, true, true]);
+  await dev.go('/v51/'); await p.waitForFunction(() => document.documentElement.classList.contains('up') && Store.nick === 'tester_a'); assert.equal(await p.evaluate(() => document.getElementById('door').hidden), true, '회원의 첫 화면은 홈');
+  assert.deepEqual(dev.errors, []);
+});
+
+test('#3376 받은 링크를 끝까지 본 손님에게만 대문을 한 번 이어 준다', DOOR, async (t) => {
+  const { server, browser } = await start(t);
+  for (const width of [1366, 390]) {
+    const g = await page(browser, server.origin, { width }), { p } = g, got = []; p.on('request', (r) => { if (/doorway\.(js|css)/.test(r.url())) got.push(r.url()); });
+    // 마지막 순간의 끝까지 틀어 둔다. 끝난 것은 트리 화면이 스스로 알린다
+    const watch = async () => {
+      const [from, end] = await p.evaluate(() => { const m = TreePage.tree.moments.filter((x) => !x.out).at(-1); window.done9 = 0; document.addEventListener('lt-treedone', () => { window.done9 = 1; }, { once: true }); TreePage.play(m.momentKey); return [m.start, m.end]; }); assert.ok(end > from);
+      await p.waitForFunction((from) => (window.__yt?.players || []).some((x) => !x.destroyed && x.state === 1 && x.getCurrentTime() > from + .8), from, { timeout: 15000 });
+      await p.evaluate((end) => window.__yt.players.filter((x) => !x.destroyed).at(-1).seekTo(end - .4), end); await p.waitForFunction(() => window.done9, null, { timeout: 15000 });
+    };
+    await g.go('/v51/tree?g=s3'); await p.waitForFunction(() => TreePage.tree?.given === 's3', null, { timeout: 15000 }); await p.waitForTimeout(500); assert.deepEqual(got, [], '다 보기 전에는 받지 않는다');
+    await watch(); const card = p.locator('#doorway'); await card.waitFor({ timeout: 8000 });
+    assert.deepEqual([await card.locator('b').innerText(), await card.locator('button').allTextContents()], ['이 나무가 자란 곳, 러브트리', ['구경하기', '다시 보기', '✕']]);
+    assert.ok(await card.evaluate((e) => { const r = e.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight && [...e.querySelectorAll('button')].every((b) => b.offsetHeight >= 44); }), width + ': 화면 안 · 44px');
+    await card.locator('.dwX').click(); assert.equal(await card.count(), 0); await watch(); await p.waitForTimeout(1600); assert.equal(await card.count(), 0, '닫은 링크에서는 다시 나오지 않는다');
+    await g.go('/v51/tree?g=s4'); await p.waitForFunction(() => TreePage.tree?.given === 's4', null, { timeout: 15000 }); await watch(); await card.locator('.dwGo').click(); await p.waitForFunction(() => location.pathname === '/v51/door'); await front(p); assert.equal(await card.count(), 0);
+    await g.go('/v51/tree?g=s5'); await p.waitForFunction(() => TreePage.tree?.given === 's5', null, { timeout: 15000 }); await watch(); await p.waitForTimeout(1600); assert.equal(await card.count(), 0, '대문을 본 사람에게는 나오지 않는다');
+    assert.deepEqual(g.errors, []); await g.ctx.close();
+  }
+  const me = await device(browser, server.origin, { width: 1366 }); await me.p.evaluate(() => localStorage.removeItem('lt72.doorSeen')); await me.go('/v51/tree?g=s3'); await me.p.waitForFunction(() => TreePage.tree?.given === 's3' && Store.nick === 'tester_a', null, { timeout: 15000 });
+  await me.p.evaluate(() => document.dispatchEvent(new Event('lt-treedone'))); await me.p.waitForTimeout(1600); assert.equal(await me.p.locator('#doorway').count(), 0, '회원에게는 나오지 않는다'); assert.deepEqual(me.errors, []);
 });
 
 test('#3213 11 손님도 약관과 처리방침 · 공지사항에 닿고, 이미 나눈 추천 트리 주소는 같은 트리를 열며, 처음 열 때의 요청은 늘지 않는다', DOOR, async (t) => {
@@ -412,22 +445,20 @@ test('#3213 11 손님도 약관과 처리방침 · 공지사항에 닿고, 이�
   assert.deepEqual(g.errors, []);
 });
 
-test('#3281 대문: 세로와 눕힌 휴대폰은 넓은 칸 두 장을 받지 않고, 넓히면 그려 둔 칸도 바뀐다', DOOR, async (t) => {
+test('#3281 대문: 세로와 눕힌 휴대폰은 넓은 칸의 전용 꾸밈을 받지 않고, 넓히면 그려 둔 칸도 바뀐다', DOOR, async (t) => {
   const { server, browser } = await start(t);
   const g = await page(browser, server.origin, { width: 390 }), { p } = g;
   const asked = [];
   p.on('request', (req) => {
     const path = new URL(req.url()).pathname;
-    if (/\/(gallery-cell51|grown51)\.css$/.test(path)) asked.push(path.split('/').pop());
+    if (/\/gallery-cell51\.css$/.test(path)) asked.push(path.split('/').pop());
   });
   await g.go('/v51/');
   await front(p);
-  const today = inDoor(p, '#growing');
+  await more(p);
   const book = inDoor(p, '#shapeGrid [data-view="book"]');
   const mind = inDoor(p, '#shapeGrid [data-view="mind:line"]');
   const tinted = mind.locator('.leafy:not([data-k="5"])');
-  await today.scrollIntoViewIfNeeded();
-  await today.locator('.canvas').waitFor();
   await mind.scrollIntoViewIfNeeded();
   await mind.locator('.leafy').first().waitFor();
   assert.equal(await tinted.count(), 0);
@@ -438,23 +469,17 @@ test('#3281 대문: 세로와 눕힌 휴대폰은 넓은 칸 두 장을 받지 �
   await book.locator('.pbRoom').waitFor();
   assert.deepEqual(asked, [], '휴대폰 두 방향에서 전용 CSS 요청 0');
 
-  // 폭은 그대로 두고 높이만 경계를 넘긴다. 이미 그린 두 칸에 전용 규칙까지 입어야 한다.
+  // 폭은 그대로 두고 높이만 경계를 넘긴다. 이미 그린 칸에 전용 규칙까지 입어야 한다.
   await p.setViewportSize({ width: 844, height: 768 });
   const large = async () => {
     await book.locator('.books.spines').waitFor({ state: 'attached', timeout: 10000 });
     await tinted.first().waitFor({ state: 'attached', timeout: 5000 });
     assert.equal(await book.locator('.canvas').evaluate(e => getComputedStyle(e).pointerEvents), 'none');
-    const corners = await today.locator('.canvas').evaluate((e) => {
-      const s = getComputedStyle(e);
-      return [s.borderTopLeftRadius, s.borderTopRightRadius, s.borderBottomRightRadius, s.borderBottomLeftRadius];
-    });
-    assert.deepEqual(corners, ['0px', '0px', '0px', '0px'], '11-6 넓은 화면의 안쪽 모서리');
-    assert.deepEqual(asked.slice().sort(), ['gallery-cell51.css', 'grown51.css']);
+    assert.deepEqual(asked.slice().sort(), ['gallery-cell51.css']);
   };
   await large();
   await p.setViewportSize(landscape);
   await book.locator('.pbRoom').waitFor();
-  assert.equal(await today.locator('.growBox').evaluate(e => !!e.shadowRoot), false);
   await mind.locator('.leafy').first().waitFor();
   assert.equal(await tinted.count(), 0);
   await p.setViewportSize({ width: 1366, height: 900 });
@@ -467,6 +492,7 @@ test('#3281 갤러리: 이미 그린 축하 그림 두 장도 넓힐 때와 좁�
   const g = await page(browser, server.origin, { width: 390 }), { p } = g;
   await g.go('/v51/');
   await front(p);
+  await more(p);
   const book = inDoor(p, '#shapeGrid [data-view="book"]');
   await book.scrollIntoViewIfNeeded();
   await book.locator('.pbRoom').waitFor();
@@ -504,6 +530,7 @@ test('#44 모양 예시는 보이기 전에 자판 초점을 받지 않고 보�
     await dev.go('/v51/');
     const tile = p.locator('#shapeGrid .view').last();
     await tile.waitFor({ state: 'attached' });
+    await front(p); await more(p);
     early.push(await tile.evaluate((el) => {
       const b = el.querySelector('button');
       const hidden = getComputedStyle(el).opacity === '0';

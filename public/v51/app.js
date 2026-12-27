@@ -146,7 +146,7 @@ const LT=(()=>{
    if(route()==='/new'&&!Store.draft()||route()==='/result'&&!Store.result()&&!playView||!Store.nick&&!open()&&route()!=='/'||route()==='/mix'&&!Store.trees.length)
      history.replaceState(null,'',base()+'/');
    // #3063 대문: 5.1 의 손님 첫 화면('/')은 대문이다. 머리줄(#homeTop)은 그대로 두고 그 아래에 앉힌다(front.css).
-   const now=place(),front=now==='home'&&!Store.nick,door=front||now==='door'||!Store.nick&&now!=='tree'&&now!=='reel'&&now!=='story'&&now!=='plays'&&now!=='person';
+   const now=place(),front=now==='home'&&!Store.nick||now==='door',door=front||!Store.nick&&now!=='tree'&&now!=='reel'&&now!=='story'&&now!=='plays'&&now!=='person';
    document.title='LoveTree';
    $('door').hidden=!door;$('door').classList.toggle('front',front);$('myhome').hidden=door&&!front;$('myhome').classList.toggle('guest',!Store.nick);
    $('flow').hidden=now!=='home'||front;$('space').hidden=now!=='space';$('treePage').hidden=now!=='tree';$('reel').hidden=now!=='reel';$('moments').hidden=now!=='moments';
@@ -162,7 +162,7 @@ const LT=(()=>{
    if(now!=='story')Storybook.drop();
    News.look();
    meFace();
-   if(door){if(front)Home.draw();Door.draw();void globalThis.Packs51?.echo();if(opt.part)Door.show(opt.part,opt.tab);if(route()==='/room'&&!Arcade.on)Arcade.room(new URLSearchParams(location.search).get('k')||'');return}
+   if(door){if(now==='home')Home.draw();Door.draw();if(opt.part)Door.show(opt.part,opt.tab);if(route()==='/room'&&!Arcade.on)Arcade.room(new URLSearchParams(location.search).get('k')||'');return}
    Door.drop();
    if(now==='home')Home.draw();else if(now==='space')Space.draw(opt.land);else if(now==='reel')Reel.draw(opt.range);else if(now==='moments')Moments.draw();
    else if(now==='trees')Browse.trees();else if(now==='lovees')Places.lovees();else if(now==='rank')Ranks.draw();else if(now==='find')Find.draw();else if(now==='plays')Plays51.draw();else if(now==='lovee')Lovee.draw();else if(now==='person')Places.person(decodeURIComponent(route().slice(3)));else if(now==='story')Storybook.receive();   // #3063 받은 이야기책 /v51/story?b=번호
