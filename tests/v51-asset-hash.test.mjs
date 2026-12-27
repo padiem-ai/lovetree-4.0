@@ -40,7 +40,11 @@ function readHeaders(text) {
   }
   return rules;
 }
-const matches = (pattern, path) => pattern === path || (pattern.includes('*') && path.startsWith(pattern.split('*')[0]) && path.endsWith(pattern.split('*')[1]));
+// _headers 무늬: * 는 아무 글자(빈 글자 포함), :이름 은 한 칸(빗금 없는) 이름이다.
+const matches = (pattern, path) => {
+  const src = pattern.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/:([A-Za-z0-9_]+)/g, '[^/]+');
+  return new RegExp('^' + src + '$').test(path);
+};
 
 test('#3135 빌드한 5.1 문서: js·css 가 모두 해시 주소이고, importmap 이 가리키는 파일이 모두 있으며, 오래 저장은 해시 주소에만 붙는다', async (t) => {
   const out = await mkdtemp(join(tmpdir(), 'v51-hash-'));
@@ -163,4 +167,24 @@ test('#3135 내용이 바뀐 파일은 주소도 바뀌고, 관계없는 파일�
   assert.ok(mCopy.includes('/v51/' + nameOf(after, 's.css')), '모듈이 부르는 css 도 해시 주소다');
   // m.mjs 는 s.css 주소를 글 안에 가지고 있으므로 그 css 가 바뀌면 같이 바뀐다(관계있는 파일).
   assert.notEqual(nameOf(before, 'm.mjs'), nameOf(after, 'm.mjs'), 'css 주소를 품은 모듈도 같이 바뀐다');
+});
+
+test('#3135 빌드한 dist 의 모든 해시 파일이 _headers 오래 저장 규칙 하나에 걸리고, 해시가 없는 파일에는 붙지 않는다', async (t) => {
+  const out = await mkdtemp(join(tmpdir(), 'v51-hash-all-'));
+  t.after(() => rm(out, { recursive: true, force: true }));
+  await build(out);
+  const rules = readHeaders(await readFile(join(out, '_headers'), 'utf8'));
+  const cached = rules.filter(rule => /immutable/.test(rule.headers['cache-control'] || ''));
+  const files = (await walk(out)).map(f => '/' + f.slice(out.length + 1).replaceAll('\\', '/'));
+  const hashed = files.filter(url => HASHED.test(url));
+  assert.ok(hashed.length > 150, '빌드한 해시 파일 수: ' + hashed.length);
+  const games = hashed.filter(url => /^\/v5\/limone\/games\/[^/]+\/_[0-9a-f]{8}\./.test(url));
+  assert.ok(games.length > 0, '놀이마다 해시 파일이 있다: ' + games.length);
+  const missed = hashed.filter(url => !cached.some(rule => matches(rule.pattern, url)));
+  assert.deepEqual(missed, [], `오래 저장 규칙에 걸리지 않는 해시 파일 ${missed.length}개: ` + missed.slice(0, 8).join(', '));
+  const plainGames = files.filter(url => url.startsWith('/v5/limone/games/') && !HASHED.test(url));
+  for (const url of plainGames) assert.ok(!cached.some(rule => matches(rule.pattern, url)), '해시가 없는 파일에는 붙지 않는다: ' + url);
+  for (const url of ['/v5/limone/games/face.js', '/v5/limone/games/cup/index.js', '/v5/limone/games/cup/plain.js']) {
+    assert.ok(!cached.some(rule => matches(rule.pattern, url)), '해시가 아닌 놀이 파일은 매번 확인한다: ' + url);
+  }
 });
