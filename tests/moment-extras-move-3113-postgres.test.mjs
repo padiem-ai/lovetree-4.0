@@ -64,7 +64,7 @@ async function run(repo, extras, subjectId) {
     extras: {
       skin: 'book', memoOpen: false, stayMomentKey: MOMENT,
       extra: {
-        looks: { shown: [MOMENT], board: { spots: { [MOMENT]: [4, 5, 6] } } },
+        looks: { shown: [MOMENT], board: { spots: { [MOMENT]: [4, 5, 6] } }, mv: { [MOMENT]: ['tv', 'retro'], other: ['stick', ''] } },
         loose: [{ memoKey: 'loose1', text: '떼어 둔 글', from: MOMENT }],
         moments: { [MOMENT]: { memo: '비밀 메모', shape: '별', start: 1.25, hit: 2, end: 3.5 } }
       }
@@ -105,6 +105,9 @@ test('메모리와 PostgreSQL 이 같은 옮김 결과를 낸다', { skip }, asy
     assert.equal(memory.afterMove.source.moments[MOMENT], undefined);
     assert.equal(memory.afterMove.source.loose.filter((item) => item.text === '비밀 메모' && item.from === MOMENT).length, 1);
     assert.deepEqual(memory.afterMove.source.looks.board.spots[MOMENT], [4, 5, 6]);
+    assert.deepEqual(memory.afterMove.target.looks.mv?.[MOMENT], ['tv', 'retro'], '속마음 모양도 따라간다');
+    assert.equal(memory.afterMove.source.looks.mv?.[MOMENT], undefined, '원래 트리에는 그 순간의 속마음 모양이 없다');
+    assert.deepEqual(memory.afterMove.source.looks.mv?.other, ['stick', ''], '다른 순간의 속마음 모양은 그대로다');
     assert.equal(memory.afterMove.source.stayMomentKey, MOMENT);
     assert.equal(memory.afterMove.source.loose[0].from, MOMENT);
     assert.equal(memory.afterMove.target.memoOpen, true);

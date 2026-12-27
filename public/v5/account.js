@@ -79,6 +79,8 @@ const account=(()=>{
    like:(treeKey,momentKey,on)=>call('like',{treeKey,momentKey,on}),
    // #2954: 순간 하나를 내 다른 트리로 옮긴다(4.1 순간 옮기기와 같은 길).
    move:(treeKey,momentKey,toKey)=>call('move',{treeKey,momentKey,toKey}),
+   // #3379: 순간 하나로 새 트리를 만들어 옮긴다(한 번의 작업 기록 저장).
+   moveToNewTree:(treeKey,momentKey,name)=>call('moveToNewTree',{treeKey,momentKey,name}),
    // #2953: 댓글 번역 — 4.1 과 같은 서버 번역 창구.
    translateStatus:()=>call('translateStatus',{}),
    translateComment:(id,shareId)=>call('translate',{id,shareId}),

@@ -1077,6 +1077,14 @@ async function http(path,{method='GET',body,retry=true,headers={},silent=false,k
   const sourceClosed=!!row&&src.memoOpen!==true;
   const memoText=typeof row?.memo==='string'?row.memo:'';
   await write(upsert,remove);
+  // #3379: 기기 사본의 속마음 모양(looks.mv)도 옮긴 순간을 따라간다.
+  {const got=extras(),s0=got.trees[from.id],t0=got.trees[to.id]||{};
+   const movedLook=s0?.looks?.mv&&Object.hasOwn(s0.looks.mv,p.momentKey)?s0.looks.mv[p.momentKey]:undefined;
+   if(movedLook!==undefined){
+    t0.looks={...(t0.looks||{}),mv:{...(t0.looks?.mv||{}),[p.momentKey]:movedLook}};
+    s0.looks={...s0.looks,mv:{...s0.looks.mv}};delete s0.looks.mv[p.momentKey];
+    got.trees[to.id]=t0;setExtras(got)
+   }}
   const all=extras();
   if(sourceClosed){
    const read=async id=>{try{return (await http('/api/v5/tree-extras?treeId='+encodeURIComponent(id)))?.extras||null}catch{return null}};
@@ -1120,6 +1128,32 @@ async function http(path,{method='GET',body,retry=true,headers={},silent=false,k
   setExtras(all);
   if(row){const direct=keepExtras(to.id,{moments:{[p.momentKey]:row}});await sendExtras(to.id,direct).catch(()=>{})}
   return {key:to.id};
+ }
+ // #3379: 순간 하나와 새 트리를 한 번의 작업 기록 저장으로 함께 만든다(도메인 treeFromMoments → PATCH upsert·remove).
+ // 실패하면 서버가 아무것도 쓰지 않으므로 순간은 원래 자리에 남고 빈 트리도 생기지 않는다.
+ async function moveToNewTree(p){
+  await ready();
+  const d=await domainReady();
+  const from=(doc?.trees||[]).find(t=>t.id===p.treeKey);
+  const momentKey=String(p.momentKey||''),name=String(p.name??'').trim();
+  if(!from||!momentKey)throw fail(404);
+  let made;
+  try{made=d.treeFromMoments({version:1,trees:doc.trees,prefs:{}},from.id,[momentKey],{subject:name},new Date().toISOString())}
+  catch{throw fail(400)}
+  const after=made.state.trees.map(t=>t.id===made.treeId?{...t,title:name}:t),ids=[from.id,made.treeId];
+  const upsert=after.filter(t=>ids.includes(t.id)),remove=ids.filter(id=>!after.some(t=>t.id===id));
+  await write(upsert,remove);
+  // 기기 사본도 옮긴 순간의 값과 속마음 모양을 옮긴다(서버가 같은 저장에서 옮긴 값과 같은 모양).
+  const all=extras(),src=all.trees[from.id],dst=all.trees[made.treeId]||{};
+  const row=src?.moments?.[momentKey];
+  if(row){dst.moments={...(dst.moments||{}),[momentKey]:row};src.moments={...src.moments};delete src.moments[momentKey]}
+  const movedLook=src?.looks?.mv&&Object.hasOwn(src.looks.mv,momentKey)?src.looks.mv[momentKey]:undefined;
+  if(movedLook!==undefined){dst.looks={...(dst.looks||{}),mv:{...(dst.looks?.mv||{}),[momentKey]:movedLook}};src.looks={...src.looks,mv:{...src.looks.mv}};delete src.looks.mv[momentKey]}
+  if(row||movedLook!==undefined)all.trees[made.treeId]=dst;
+  if(!after.some(t=>t.id===from.id))delete all.trees[from.id];
+  setExtras(all);
+  if(row){const direct=keepExtras(made.treeId,{moments:{[momentKey]:row}});await sendExtras(made.treeId,direct).catch(()=>{})}
+  return {key:made.treeId,name};
  }
  // #2953: 댓글 번역 — 4.1 과 같은 서버 창구(POST /api/text-translations)를 쓴다. 켜져 있는지는 status 로 묻는다.
  async function translationStatus(){
@@ -1368,6 +1402,7 @@ async function http(path,{method='GET',body,retry=true,headers={},silent=false,k
    if(method==='restoreComment')return await restoreComment(p);
    if(method==='like')return await like(p);
    if(method==='move')return await move(p);
+  if(method==='moveToNewTree')return await moveToNewTree(p);
    if(method==='translateStatus')return await translationStatus();
    if(method==='translate')return await translate(p);
    if(method==='follows')return await followList();

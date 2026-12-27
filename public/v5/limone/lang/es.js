@@ -869,6 +869,7 @@ globalThis.LANG={
  "aiHonorMember":"Miembro honorario de IA",
  "moveToOtherTree":"Mover a otro árbol",
  "chooseTreeToMove":"¿A qué árbol lo movemos?",
+ "findTreeName":"Buscar por nombre",
  "loadingDots":"Cargando…",
  "cantLoadList":"No se pudo cargar la lista",
  "tryAgain":"Reintentar",
