@@ -196,9 +196,22 @@ async function switchOwner(mark) {
     for (const part of Object.values(PARTS)) part.set({});
   }
   const mine = raw(LEFT + mark, null);
-  if (mine) { restore(mine); try { localStorage.removeItem(LEFT + mark); } catch {} }
+  // 치워 둔 것을 되돌린다. 그사이 손님으로 만든 것이 있으면 그것도 이 회원의 것이 된다.
+  if (mine) { const now = snapshot(); restore(Object.fromEntries(Object.keys(PARTS).map(key => [key, { ...obj(obj(mine)[key]), ...now[key] }]))); try { localStorage.removeItem(LEFT + mark); } catch {} }
   put(OWNER, mark);
 }
+
+// 로그인이 풀려 손님이 된 것이 확인됐을 때: 그 회원의 것을 치워 두고 손님에게 보이지 않는다. 같은 회원이 돌아오면 되돌린다.
+export function asGuest() {
+  const was = raw(OWNER, '');
+  if (!was) return;
+  put(LEFT + was, snapshot());
+  for (const part of Object.values(PARTS)) part.set({});
+  try { localStorage.removeItem(OWNER); } catch {}
+  last = 0;
+}
+// 기다리는 동안 다른 탭에서 나갔거나 회원이 바뀌었으면 받은 것을 이 기기에 적지 않는다.
+const gone = mark => raw(OWNER, '') !== mark;
 
 // ---------- 맞추기 ----------
 let busy = null, last = 0;
@@ -211,7 +224,7 @@ async function work() {
   await switchOwner(mark);
   let remote;
   try { remote = await readKeep(); } catch (error) { return { synced: false, offline: true, status: error?.status || 0 }; }
-  if (!remote || typeof remote !== 'object') return { synced: false };
+  if (!remote || typeof remote !== 'object' || gone(mark)) return { synced: false };
   let far = obj(remote.data), rev = Number(remote.rev) || 0;
   const baseKey = BASE + mark, revKey = REV + mark;
   const base = obj(raw(baseKey, {}));
@@ -233,7 +246,7 @@ async function work() {
     }
     try {
       const saved = await saveKeep(next, rev);
-      if (!saved || typeof saved !== 'object') return { synced: false };
+      if (!saved || typeof saved !== 'object' || gone(mark)) return { synced: false };
       const returned = obj(saved.data);
       for (const [key, part] of Object.entries(PARTS)) {
         const value = obj(returned[key]);
@@ -246,6 +259,7 @@ async function work() {
       last = Date.now();
       return { synced: true, rev, changed: true };
     } catch (error) {
+      if (gone(mark)) return { synced: false };
       if (error && error.status === 409 && error.detail && typeof error.detail.rev === 'number') {
         // 다른 기기가 먼저 바꿨다. 지금 값을 받아 다시 합친다.
         far = obj(error.detail.data);

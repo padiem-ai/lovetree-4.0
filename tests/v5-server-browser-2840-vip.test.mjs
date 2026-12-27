@@ -137,7 +137,7 @@ test('#3213 다가가기: 이름 주소에서 티켓, 같은 노래 초, 보이�
   assert.ok(kept.n >= 1);
   assert.equal(kept.at, 'number');
   assert.equal(kept.last, 'number');
-  assert.equal(kept.sync.includes(true), true);
+  assert.deepEqual(kept.sync, [], '손님은 계정에 맞추지 않는다(회원은 vip-keep 시험이 본다)');
   const ink = await p.evaluate(() => {
     const cv = document.getElementById('rec');
     const show = vip.show;

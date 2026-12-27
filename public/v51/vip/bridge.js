@@ -1,40 +1,32 @@
-// 러브트리에 붙일 자리. 지금은 이 기기에 저장하고, 나중에는 이 파일만 바꾼다.
+// 러브트리에 붙인 자리. 체험의 기록은 이 기기에 적고(티켓 · 순간 · 자리는 keep11.js 가 계정에 맞춘다), 내 트리에 담는 일은 member.js 가 5.1 의 저장 코드로 한다.
 // 순간의 모양: {id, start, end, feel, memo, at, seat, songAt}
 (function(){
   'use strict';
   var KEY = 'vip1633.';
   function get(k, d){ try { var v = JSON.parse(localStorage.getItem(KEY + k)); return v == null ? d : v; } catch (e) { return d; } }
-  function set(k, v){ try { localStorage.setItem(KEY + k, JSON.stringify(v)); } catch (e) {} if ((k === 'moments' || k === 'seats') && window.VipKeep) VipKeep.soon(true); }
+  // 적었으면 참. 회원이 바뀌는 중이면 앞 회원의 것을 다시 적지 않는다
+  function set(k, v){ if (window.VipMember && VipMember.gone) return false; try { localStorage.setItem(KEY + k, JSON.stringify(v)); } catch (e) { return false; } if ((k === 'moments' || k === 'seats') && window.VipKeep) VipKeep.soon(true); return true; }
   var ch = null, subs = [];
   try { if ('BroadcastChannel' in window) ch = new BroadcastChannel('vip1633'); } catch (e) {}
   function tell(m){ try { if (ch) ch.postMessage(m); } catch (e) {} }
   if (ch) ch.onmessage = function(e){ var m = e.data || {}; subs.forEach(function(f){ try { f(m); } catch (x) {} }); };
-  
-  function api(m, d){ return fetch('/api/' + m, {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(d || {})}).then(function(r){ if (!r.ok) throw Error(String(r.status)); return r.json(); }); }
   var GLYPH = {'설렘': '하트', '웃음': '별', '뭉클': '물방울', '멋짐': '멋짐', '귀여움': '귀여움'}, chain = Promise.resolve();
   function keyOf(){ var a = crypto.getRandomValues(new Uint8Array(8)), s = ''; a.forEach(function(x){ s += String.fromCharCode(x); }); return btoa(s).slice(0, 11).replace(/\+/g, '-').replace(/\//g, '_'); }
   // m: {id, t(영상의 초), len, feel, memo, line, seat, tall} · tree: 트리 이름
   function toMoment(m, tree){ var t = Math.max(0, m.t), end = t + 8; if (m.len) end = Math.min(m.len, end); var st = Math.max(0, t - 4); if (end <= t) { t = Math.max(0, end - 1); st = Math.max(0, t - 4); } var text = (m.memo || '').trim(), r = function(x){ return Math.round(x * 10) / 10; };
     return {momentKey: keyOf(), id: m.id, start: r(st), hit: r(t), end: r(end), whole: false, out: false, note: (m.line || '').trim() || m.seat, memo: text, ticks: text ? [{line: 0, t: r(t)}] : [], shape: GLYPH[m.feel] || '', vertical: !!m.tall, videoTitle: ((m.title || tree) + ' ' + m.seat).slice(0, 64), at: Date.now()}; }
-  function same(a, b){ return a.id === b.id && Math.abs(a.hit - b.hit) < 1.5; }
-  function treeSave(tree, m){ var x = toMoment(m, tree); return Promise.resolve({guest: true, url: '/v51/', momentKey: x.momentKey}); return api('current').then(function(me){
-      if (!me) { var d = null; try { d = JSON.parse(localStorage.getItem('lt72.draft')); } catch (e) {} if (!d || !Array.isArray(d.moments)) d = {name: tree, skin: 'auto', moments: [], looks: {}, loose: []}; var old = d.moments.filter(function(y){ return same(x, y); })[0]; if (!old) d.moments.push(x); localStorage.setItem('lt72.draft', JSON.stringify(d)); return {guest: true, url: '/new', momentKey: (old || x).momentKey}; }
-      return api('list').then(function(l){ var t = l.filter(function(y){ return y.kind === 'basic' && !y.play && !y.copied && y.name === tree; })[0], old = t && t.moments.filter(function(y){ return same(x, y); })[0]; if (old) return {url: '/tree?t=' + t.key, had: true, key: t.key, momentKey: old.momentKey}; return (t ? api('add', {treeKey: t.key, moments: [x]}) : api('save', {tree: {name: tree, kind: 'basic', skin: 'auto', moments: [x]}, dare: '', visitor: '', from: ''})).then(function(r){ return {url: '/tree?t=' + r.key, key: r.key, momentKey: x.momentKey}; }); }); }); }
-  // 담은 뒤에 쓴 한 줄을 그 순간에 적는다. saved = 내트리담기 가 돌려준 것
-  function lineSave(saved, line){ line = (line || '').trim().slice(0, 44); if (!saved || !saved.momentKey || !line) return Promise.resolve(false);
-    if (saved.guest) { try { var d = JSON.parse(localStorage.getItem('lt72.draft')); (d.moments || []).forEach(function(y){ if (y.momentKey === saved.momentKey) y.note = line; }); localStorage.setItem('lt72.draft', JSON.stringify(d)); return Promise.resolve(true); } catch (e) { return Promise.resolve(false); } }
-    return api('change', {treeKey: saved.key, momentKey: saved.momentKey, change: {note: line}}).then(function(){ return true; }); }
   window.러브트리 = {
     // 한 번에 하나씩 차례로(빠르게 두 번 눌러도 트리가 둘 생기지 않게)
-    내트리담기: function(tree, m){ return chain = chain.catch(function(){}).then(function(){ return treeSave(tree, m); }); },
-    순간담기: function(m){ var a = get('moments', []); a.push(m); set('moments', a); tell({t: 'moment'}); return m; },
+    내트리담기: function(tree, m){ return chain = chain.catch(function(){}).then(function(){ return VipMember.save(tree, toMoment(m, tree)); }); },
+    // 같은 장면을 다시 누르면 새로 적지 않고 있던 것을 돌려준다. kept: 이 기기에 적혔는가
+    순간담기: function(m){ var a = get('moments', []), old = a.filter(function(x){ return x.id === m.id && x.seat === m.seat && Math.abs((x.hit != null ? x.hit : x.start) - m.hit) < 1.5; })[0]; if (old) return {at: old.at, kept: true, had: true}; a.push(m); var ok = set('moments', a); tell({t: 'moment'}); return {at: m.at, kept: ok, had: false}; },
     순간들: function(){ return get('moments', []); },
     순간고치기: function(at, patch){ var a = get('moments', []); a.forEach(function(m){ if (m.at === at) Object.keys(patch).forEach(function(k){ m[k] = patch[k]; }); }); set('moments', a); tell({t: 'moment'}); },
-    한줄바꾸기: function(saved, line){ return chain = chain.catch(function(){}).then(function(){ return lineSave(saved, line); }); },
+    한줄바꾸기: function(saved, line){ return chain = chain.catch(function(){}).then(function(){ return VipMember.line(saved, (line || '').trim().slice(0, 44)); }); },
     // 들어와 있는 사람(없으면 null). 별명을 그대로 쓴다
-    나: function(){ return Promise.resolve(null); },
+    나: function(){ return VipMember.me().catch(function(){ return null; }); },
     순간지우기: function(at){ set('moments', get('moments', []).filter(function(m){ return m.at !== at; })); tell({t: 'moment'}); },
-    트리심기: function(t){ var a = get('trees', []); a.push(t); set('trees', a); return t; },
+    트리심기: function(t){ var a = get('trees', []); a.push(t); return set('trees', a); },
     트리들: function(){ return get('trees', []); },
     // 오늘의 공연 기록(공연마다 가장 나중 것 하나). 홍보 그림의 'VIP 자리 표' 가 이것을 읽는다
     기록남기기: function(r){ var a = get('records', []).filter(function(x){ return x.key !== r.key; }); a.push(r); set('records', a.slice(-12)); return r; },

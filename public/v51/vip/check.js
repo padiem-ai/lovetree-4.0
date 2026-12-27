@@ -15,14 +15,14 @@
   function dayOf(t){ var m = String(t).match(/(?:^|[^\d])((?:20)?\d\d)\s?[.\-\/년]\s?(\d{1,2})\s?[.\-\/월]\s?(\d{1,2})(?!\d)/) || String(t).match(/(?:^|[^\d])((?:20)?[0-3]\d)([01]\d)([0-3]\d)(?!\d)/); if (!m) return ''; var y = +m[1], a = +m[2], d = +m[3]; if (y < 100) y += 2000; return a < 1 || a > 12 || d < 1 || d > 31 || y < 2005 || y > 2040 ? '' : y + '-' + ('0' + a).slice(-2) + '-' + ('0' + d).slice(-2); }
   function judge(show, v){
     var t = clean(v.title), who = SOLO[show.who] || WHO[show.who] || [show.who], song = SONG[show.song] || [show.song], mine = has(t, who), other = Object.keys(WHO).filter(function(k){ return k !== show.who && !(show.who === '카리나' && k === '에스파') && has(t, WHO[k]); })[0], day = dayOf(v.title), on = String(show.day || '').replace(/\D+/g, '-');
-    if (!mine && other) return {a: 'no', why: other + ' 영상 같아. 여기는 ' + show.who + ' 공연이야.'};
-    if (NOT.test(v.title)) return {a: 'no', why: '직캠이 아닌 것 같아. 이 공연을 찍은 직캠만 붙일 수 있어.'};
-    if (mine && !has(t, song)) { var o = Object.keys(SONG).filter(function(k){ return k !== show.song && k !== 'UP' && has(t, SONG[k]); })[0]; return o ? {a: 'no', why: '「' + o + '」 영상 같아. 여기는 「' + show.song + '」 공연이야.'} : {a: 'ask', why: '제목에 「' + show.song + '」가 없어. 다른 노래면 자리를 바꿀 때 노래가 안 이어져.'}; }
-    if (mine && day && on && Math.abs(new Date(day) - new Date(on)) > 36 * 36e5) return {a: 'ask', why: '날짜가 달라 보여 (' + day.replace(/-/g, '.') + '). 이 공연은 ' + on.replace(/-/g, '.') + '이야.'};
+    if (!mine && other) return {a: 'no', why: VW('check1', {other: other, who: show.who})};
+    if (NOT.test(v.title)) return {a: 'no', why: VW('check2')};
+    if (mine && !has(t, song)) { var o = Object.keys(SONG).filter(function(k){ return k !== show.song && k !== 'UP' && has(t, SONG[k]); })[0]; return o ? {a: 'no', why: VW('check3', {o: o, song: show.song})} : {a: 'ask', why: VW('check4', {song: show.song})}; }
+    if (mine && day && on && Math.abs(new Date(day) - new Date(on)) > 36 * 36e5) return {a: 'ask', why: VW('check5', {v: day.replace(/-/g, '.'), v2: on.replace(/-/g, '.')})};
     if (mine) return {a: 'ok', why: ''};
-    return {a: 'ask', why: '제목에 ' + show.who + ' 이름이 없어서 맞는지 모르겠어.'};
+    return {a: 'ask', why: VW('check6', {who: show.who})};
   }
   function ask(id){ var c = new AbortController(), t = setTimeout(function(){ c.abort(); }, 7000);
-    return fetch('https://www.youtube.com/oembed?format=json&url=' + encodeURIComponent('https://www.youtube.com/watch?v=' + id), {credentials: 'omit', signal: c.signal}).then(function(r){ clearTimeout(t); if (!r.ok) return {bad: r.status === 401 || r.status === 403 ? '다른 곳에서는 틀 수 없게 해 둔 영상이야.' : '없거나 볼 수 없는 영상이야. 주소를 다시 봐 줘.'}; return r.json().then(function(j){ return {title: j.title || '', by: j.author_name || ''}; }); }, function(){ clearTimeout(t); return {bad: '지금은 영상을 확인할 수 없어. 잠시 뒤에 다시 해 줘.'}; }); }
+    return fetch('https://www.youtube.com/oembed?format=json&url=' + encodeURIComponent('https://www.youtube.com/watch?v=' + id), {credentials: 'omit', signal: c.signal}).then(function(r){ clearTimeout(t); if (!r.ok) return {bad: r.status === 401 || r.status === 403 ? VW('check7') : VW('check8')}; return r.json().then(function(j){ return {title: j.title || '', by: j.author_name || ''}; }); }, function(){ clearTimeout(t); return {bad: VW('check9')}; }); }
   window.SeatCheck = {judge: judge, ask: ask, dayOf: dayOf};
 })();
