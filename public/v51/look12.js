@@ -17,9 +17,16 @@ const ICON = {
 };
 export const svg = (k) => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.900" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">' + ICON[k] + '</svg>';
 // 모양 · 종류의 모습은 이 파일을 받을 때 함께 온다. 첫 문서에는 없다.
-if (typeof document !== 'undefined' && !document.querySelector('link[data-look12]')) {
-  const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = '/v51/look12.css'; l.dataset.look12 = ''; document.head.append(l);
-}
+export const ready = typeof document === 'undefined' ? Promise.resolve() : (() => {
+  const had = document.querySelector('link[data-look12]');
+  if (had && had.sheet) return Promise.resolve();
+  return new Promise((ok) => {
+    const l = had || document.createElement('link');
+    if (!had) { l.rel = 'stylesheet'; l.href = '/v51/look12.css'; l.dataset.look12 = ''; }
+    l.addEventListener('load', () => ok(), { once: true }); l.addEventListener('error', () => ok(), { once: true });
+    if (!had) document.head.append(l);
+  });
+})();
 
 // ---------- 내 것 ----------
 // 둘러보기에 나온 내 공개 트리는 공개 번호로 온다. 내 이름의 트리이고 같은 순간이 내 기록에 있을 때만 내 것으로 본다.
@@ -180,12 +187,13 @@ export function setting() {
   }
   paint(); w.append(el('b', '', T('r12_settingHead')), row, kb, see, el('p', 'mkTip', T('r12_settingTip')), all, said, und); return w;
 }
-// 담기 창: 속마음 칸 아래에도 같은 줄. 여기서 고르면 그 순간에, 안 고르면 지난번 모양으로 남는다.
-{ const ta = typeof document !== 'undefined' && document.getElementById('memo');
+// 담기 창: 속마음 칸 아래에도 같은 줄. 여기서 고르면 그 순간에, 안 고르면 지난번 모양으로 남는다. 모양 파일을 받은 뒤에 붙인다.
+void ready.then(() => {
+  const ta = typeof document !== 'undefined' && document.getElementById('memo');
   if (ta && !ta.dataset.look12) {
     ta.dataset.look12 = '1'; const w = el('div', 'mkIn'), row = el('span', 'mkShapes'), kb = el('div', ''), ui = { open: false };
     row.setAttribute('role', 'group'); row.ariaLabel = T('r12_shapes');
     const fill = () => { const at0 = document.activeElement, had = at0 && w.contains(at0) ? at0.dataset.pick : ''; const st = { ...fresh(ui), set(v, k) { picked = true; setLast(v, k); } }; row.replaceChildren(...shapes(st, fill)); kb.replaceChildren(...(ui.open ? [kinds(st, fill)] : [])); if (had) w.querySelector('[data-pick="' + CSS.escape(had) + '"]')?.focus({ preventScroll: true }); };
     w.append(row, kb); ta.after(w); fill(); ta.addEventListener('focus', fill); dispatchEvent(new Event('resize'));
   }
-}
+});

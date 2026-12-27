@@ -83,7 +83,7 @@ function choose(j){
 const Composer=(()=>{
  const deck=decks[0],spots=new Map();       // spots: 영상마다 마지막으로 본 자리
  // 속마음의 모양 넷과 종류(look12.js): 담기 창을 열 때에만 받는다. 모양 줄은 look12.js 가 #memo 아래에 붙인다.
- let Look=null,lookJob=null;const lookNow=()=>lookJob??=import('/v51/look12.js').then(m=>{Look=m;return m},e=>{lookJob=null;throw e});
+ let Look=null,lookJob=null;const lookNow=()=>lookJob??=import('/v51/look12.js').then(async m=>{await m.ready;Look=m;return m},e=>{lookJob=null;throw e});
  let on=false,base=null,target={},stack=[],film=null,editing=-1,saving=false,give=null;
  let after=false,tried=null;               // 영상 전체를 담은 바로 뒤에 느낌을 묻는 중 · 담지 못한 순간
  // #3222: 저장은 누른 그때의 트리로 간다. 창을 다시 연 뒤에 온 답은 새 창의 트리와 글을 바꾸지 않는다.

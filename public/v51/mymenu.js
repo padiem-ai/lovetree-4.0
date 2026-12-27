@@ -78,7 +78,7 @@ const Mine=(()=>{
  // #3376 속마음 설정: 새로 쓸 때의 모양 고르는 줄(look12.js). 설정 쪽을 열 때에만 받는다.
  const memoSettings=()=>{
   const h=el('h3','mnG',''),c=card(el('div',''));
-  import('/v51/look12.js').then(m=>{h.textContent=T('r12_memo');c.replaceChildren(m.setting());dispatchEvent(new Event('resize'))},()=>{h.textContent=T('r12_memo');c.replaceChildren(none(T('pleaseTryAgain')))});
+  import('/v51/look12.js').then(async m=>{await m.ready;h.textContent=T('r12_memo');c.replaceChildren(m.setting());dispatchEvent(new Event('resize'))},()=>{h.textContent=T('r12_memo');c.replaceChildren(none(T('pleaseTryAgain')))});
   return [h,c]
  };
  const how=id=>{const k='pal_'+id,s=String(T(k)||'');return s===k?'':s},shapes=()=>{const all=Object.keys(SHAPES).filter(id=>how(id)&&!HIDE.includes(id)),put=Object.values(GROUPS).flat();return [...Object.entries(GROUPS),['new',all.filter(id=>!put.includes(id))]].map(([k,ids])=>({k,ids:ids.filter(id=>all.includes(id))})).filter(g=>g.ids.length)};
