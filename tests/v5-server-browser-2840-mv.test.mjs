@@ -26,8 +26,8 @@ const movie = (p, id) => p.evaluate((id) => import('/v51/movie.mjs').then((m) =>
 test('#3213 74 뮤비: 내 순간에서 골라 날짜 차례로 잇고, 재생기는 하나이며 아무것도 덮지 않고, 볼 수 없으면 넘어가고, 닫으면 멈춘다', opts, async (t) => {
   const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev, sent = []; await p.emulateMedia({ reducedMotion: 'no-preference' });
   await plant(dev); p.on('request', (r) => { if (r.method() !== 'GET') sent.push(r.url()); }); const id = await who(p); assert.ok(id, '제목에서 사람을 안다');
-  // 들어가는 자리: 한 사람의 통계
-  await p.locator('#jnRow .jnFace').first().click(); await p.locator('#journey').getByRole('button', { name: '뮤비로 보기' }).click(); await p.locator('#movie .mvGo').waitFor({ timeout: 15000 });
+  // 들어가는 단추는 뮤비 화면을 옮길 때 다시 잇는다. 여기서는 바로 연다
+  await p.locator('#jnRow .jnFace').first().waitFor(); await movie(p, id); await p.locator('#movie .mvGo').waitFor({ timeout: 15000 });
   await p.evaluate(() => import('/v51/movie.mjs').then((m) => { window.__mv = m; }));
   assert.match(await text(p, '#movie h1'), /^뷔에게\s*빠진\s*96일$/); assert.match(await text(p, '.mvOpen>p'), /^순간 6개에서 고른 6장면 · (\d+분( \d+초)?|\d+초)쯤$/); assert.equal(await p.locator('.mvPick button').count(), 4);
   assert.equal(await p.evaluate(() => document.activeElement.textContent), '▶ 틀기'); assert.equal(await text(p, '#movie .mvBy'), '배경 AI 그림');
@@ -68,8 +68,8 @@ test('#3213 75 자랑하기: 그림은 이 기기에서 그리고, 메모와 영
   }, id);
   assert.deepEqual([...new Set(seen.size)], ['1080x1920', '1080x1350']); assert.doesNotMatch(seen.said.join('\n') + seen.facts, /비밀/, '메모와 제목이 없다'); assert.ok(seen.said.includes('뷔에게 빠진') && seen.said.includes('96일') && seen.said.includes('모두 6번 멈췄어') && seen.said.includes('배경은 AI 그림'));
   assert.ok(seen.drawn.length === 3 && seen.drawn.every((u) => u.startsWith(server.origin + '/v5')), '영상 사진이 없다: ' + seen.drawn);
-  await p.evaluate(() => void Ask51.open('big')); await p.locator('#askLog [data-k=look]').click(); const go = p.locator('#askLog').getByRole('button', { name: '자랑하기' }).last(); await go.waitFor(); await p.waitForTimeout(600);
-  const calls = []; p.on('request', (r) => { if (r.method() !== 'GET') calls.push(r.url()); }); await go.click(); await p.locator('#brag canvas').waitFor(); assert.match(await text(p, '#brag'), /메모와 영상 사진은 들어가지 않아요/);
+  // 전의 자랑 창(brag.mjs): 한국어는 brag11.js 로 바뀌었고 다른 말의 화면이 그대로 쓴다
+  const calls = []; p.on('request', (r) => { if (r.method() !== 'GET') calls.push(r.url()); }); await p.evaluate((id) => import('/v51/brag.mjs').then(async (m) => { await m.ready; m.open(id); }), id); await p.locator('#brag canvas').waitFor(); assert.match(await text(p, '#brag'), /메모와 영상 사진은 들어가지 않아요/);
   await p.locator('#brag button', { hasText: '봄꽃' }).click(); await p.locator('#brag button', { hasText: '게시물 크기' }).click(); await p.waitForFunction(() => document.querySelector('#brag canvas').height === 1350);
   const [file] = await Promise.all([p.waitForEvent('download'), p.locator('#brag button', { hasText: '그림 저장' }).click()]); assert.equal(file.suggestedFilename(), '뷔_96일_러브트리.png'); assert.deepEqual(calls, [], '서버에 아무것도 보내지 않는다');
   await p.keyboard.press('Escape'); await p.waitForFunction(() => !document.getElementById('brag').open); assert.deepEqual(dev.errors, []);
