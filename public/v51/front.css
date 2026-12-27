@@ -22,7 +22,7 @@
 #flow.mine .lane .rail{display:grid;grid-auto-flow:column;grid-auto-columns:calc((100% - 4*var(--gap))/5);gap:var(--gap);scroll-snap-type:x mandatory;scroll-padding:0;padding:10px 0 4px;margin:0}
 #flow.mine .lane .rail>*{width:auto;min-width:0;scroll-snap-align:start}
 #flow.mine .vCard .vPic img{transition:opacity .16s}#flow.mine .mBar{height:3px;background:color-mix(in srgb,var(--ink) 11%,transparent)}#flow.mine .mBar :is(.sel,.hit),#flow.mine .mBar.all{background:color-mix(in srgb,var(--ink) 38%,var(--bg))}
-/* 11판: 화면마다 다르던 첫 줄의 높이와 글자를 하나로. 제목 26 · 카드 제목 17 · 작은 글 15 (폰 20 · 16 · 14.5) */
+/* 11판의 글자 크기 */
 #flow.mine{--t2:17px;--t3:15px}#flow.mine #laneKeep{margin-top:30px}#flow.mine .lane h2{line-height:1.35}#flow.mine :is(.laneWhy,.vCard small){font-size:var(--t3);font-weight:540;letter-spacing:-.04em}#flow.mine .vCard strong{font-size:var(--t2);font-weight:720;letter-spacing:-.045em}
 @media(max-width:760px){#flow.mine{--t2:16px;--t3:14.5px}#flow.mine #laneKeep{margin-top:14px}}
 .goBar{display:block;height:4px;margin-top:7px;border-radius:2px;background:var(--rule);overflow:hidden}.goBar>i{display:block;height:100%;width:calc(var(--done,0)*100%);background:var(--lemon);border-radius:2px}.goBar+strong{margin-top:8px}
