@@ -42,14 +42,16 @@ const Band=(()=>{
  function spread(len){
    const total=list.length,cap=Math.max(10,Math.round(len*1.2)),first=Math.min(.5,len*.15);
    if(!total){part=[];sent=new Set();return}
-   const few=total<=cap&&len/total>3,atOf=(c,fallback)=>({...c,at:typeof c.sec==='number'&&c.sec>=0&&c.sec<=len?c.sec:fallback});
+   const timed=c=>typeof c.sec==='number'&&c.sec>=0&&c.sec<=len,few=total<=cap&&len/total>3,atOf=(c,fallback)=>({...c,at:timed(c)?c.sec:fallback});
    if(few){
      const gap=clamp(len/total,2.4,4),count=Math.min(200,Math.floor(Math.max(0,len-first)/gap)+1);
-     part=Array.from({length:count},(_,k)=>atOf(list[(from+k)%total],first+k*gap));
+     // 돌며 되풀이하는 것은 초가 없는 댓글뿐이다. 초를 적은 댓글은 그 초에 한 번만 나온다(같은 댓글이 한자리에 겹치지 않게).
+     const loose=list.filter(c=>!timed(c));
+     part=[...list.filter(timed).map(c=>atOf(c,0)),...(loose.length?Array.from({length:count},(_,k)=>({...loose[(from+k)%loose.length],at:first+k*gap})):[])];
    }else{
      const n=Math.min(total,cap);
      part=Array.from({length:n},(_,k)=>atOf(list[(from+k)%total],len*(k+.1+Math.random()*.5)/n));
-     if(part.length&&!(typeof part[0].sec==='number'&&part[0].sec>=0&&part[0].sec<=len))part[0].at=Math.min(part[0].at,first);
+     if(part.length&&!timed(part[0]))part[0].at=Math.min(part[0].at,first);
      if(total>n)from=(from+n)%total;
    }
    sent=new Set()
