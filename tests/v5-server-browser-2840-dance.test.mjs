@@ -19,9 +19,10 @@ const moves = async (p) => { const a = await p.evaluate(() => dance.t); await un
 const still = async (p) => { const a = await p.evaluate(() => [dance.t, dance.raf]); await p.waitForTimeout(500); assert.deepEqual(await p.evaluate(() => [dance.t, dance.raf]), a); assert.equal(a[1], 0); };
 const settings = (p) => p.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('lt72.dance.')).sort());
 
-test('#3376 따라 하기: 예시 춤을 돌려 보고, 느리게 · 거울 · 보는 자리 · 사람 수 · 배경 · 캐릭터를 바꾸며 따라 한다', opts(180000), async (t) => {
+// 그림 장치가 없는 컴퓨터에서는 한 폭에 2분이 넘게 걸려 폭마다 따로 잰다
+for (const width of [1366, 390]) test('#3376 따라 하기 ' + width + ': 예시 춤을 돌려 보고, 느리게 · 거울 · 보는 자리 · 사람 수 · 배경 · 캐릭터를 바꾸며 따라 한다', opts(240000), async (t) => {
   const { browser, origin } = await start(t);
-  for (const width of [1366, 390]) {
+  {
     const phone = width === 390, { ctx, p, errors, out, got, open } = await visitor(browser, origin, { width, height: phone ? 844 : 820 }), tap = (s) => p.locator(s).click(), sheet = async (k) => { if (phone) { await p.keyboard.press('Shift'); /* 저절로 사라진 아래 줄을 부른다 */ await p.locator('#tabs [data-t=' + k + ']').click(); } };
     await open(); await ready(p); await moves(p);
     assert.deepEqual(await p.evaluate(() => [dance.kind, dance.crew, dance.room, document.getElementById('sub').textContent]), ['wave', 1, 'slate', '첫 번째로 배운 춤']);
