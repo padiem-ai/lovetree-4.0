@@ -2,7 +2,7 @@
 //   첫 화면: 회원인지만 가볍게 묻는다(GET /api/subject). 이 기기에 회원의 것이 남아 있을 때만 그 답을 기다린다.
 //   회원이거나 처음 담을 때: 5.1 의 저장 코드(store.js · server-api.js …)를 그대로 받아 쓴다. 담는 규칙은 하나뿐이다.
 //   나가기 · 회원 바뀜: 다른 탭의 소식과 돌아온 때에 다시 묻고, 달라졌으면 화면의 것을 거두고 새로 연다.
-const OWNER = 'vip1633.owner', HINT = 'lovetree.v41.login-subject', LEFT = 'lt51.left', AWAY = 'vip1633.away.';
+const OWNER = 'vip1633.owner', HINT = 'lovetree.v41.login-subject', LEFT = 'lt51.left', AWAY = 'vip1633.away.', BYE = AWAY + 'bye';
 const SYNCED = ['vip1633.stubs', 'vip1633.moments', 'vip1633.seats'];      // 계정에 맞추는 것은 keep11.js 가 맡는다
 const get = (box, k) => { try { return box().getItem(k); } catch { return null; } };
 const local = () => localStorage, tab = () => sessionStorage;
@@ -164,6 +164,8 @@ async function moved(id) {
   // 나간 회원의 것은 치워 두지 않고 삭제한다. 다른 탭이 비운 뒤에 이 화면이 한 번 더 적은 것도 함께다
   if (leaving) try { const { tagOf, dropVip } = await rules(); dropVip(await tagOf(known)); } catch { /* 저장할 수 없는 브라우저 */ }
   await settle(id).catch(() => {});
+  // 새로 열 때까지 사이에 늦게 적힌 것도 새 화면이 한 번 더 비운다
+  if (leaving) try { const { tagOf } = await rules(); sessionStorage.setItem(BYE, await tagOf(known)); } catch { /* 저장할 수 없는 브라우저 */ }
   location.replace('/v51/vip/?list=1');
 }
 async function check() {
@@ -189,13 +191,15 @@ addEventListener('lt:left', () => { leaving = true; if (known) void moved(''); }
 
 // ---------- 처음 ----------
 let settled = false;
+const bye = get(tab, BYE);
 const first = (async () => {
+  if (bye !== null) try { sessionStorage.removeItem(BYE); (await rules()).dropVip(bye); } catch { /* 저장할 수 없는 브라우저 */ }
   const id = await who();
   if (id === null) { retry = setTimeout(check, 4000); known = undefined; settled = true; return false; }
-  known = id; const fresh = id || get(local, OWNER) || get(tab, OWNER) || get(local, 'lt72.keep11.owner') ? await settle(id) : false; settled = true; return fresh;
+  known = id; const fresh = id || bye !== null || get(local, OWNER) || get(tab, OWNER) || get(local, 'lt72.keep11.owner') ? await settle(id) : false; settled = true; return fresh;
 })();
 // 앞 회원의 것이 남아 있을 수 있으면 화면을 그리기 전에 누구인지 먼저 안다
-export const owned = !!(get(local, OWNER) || get(tab, OWNER) || get(local, 'lt72.keep11.owner'));
+export const owned = !!(bye !== null || get(local, OWNER) || get(tab, OWNER) || get(local, 'lt72.keep11.owner'));
 export { first };
 window.VipMember = {
   save, saveAll, trees, report, line, sync, get gone() { return gone; }, get id() { return known; },

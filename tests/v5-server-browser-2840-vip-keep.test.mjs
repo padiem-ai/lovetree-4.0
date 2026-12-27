@@ -58,7 +58,9 @@ test('#3376 다가가기: 다른 탭에서 나가면 바로 비우고, 다음 �
   const { browser, origin } = await start(t), { ctx, p, login } = await visitor(browser, origin, { as: 'subject-a' }); await sit(p); await at(p, 60); await pick(p); await said(p, '내 트리에 담았어'); await p.locator('#line').fill('가의 한마디'); await p.locator('#lGo').click(); await said(p, '한 줄도');
   const q = await ctx.newPage(); await q.goto(origin + '/v51/', { waitUntil: 'load' }); await until(q, () => typeof Store === 'object' && Store.nick === 'tester_a');
   // 다른 탭이 비운 바로 뒤에 이 화면이 본 시간을 한 번 더 적어도 남지 않는다
-  await p.evaluate(() => { let once = false; addEventListener('storage', () => { if (once || localStorage.getItem('vip1633.owner')) return; once = true; localStorage.setItem('vip1633.stays', JSON.stringify({ late: { n: 1, s: 2 } })); }, true); });
+  await p.evaluate(() => { let once = false; addEventListener('storage', () => { if (once || localStorage.getItem('vip1633.owner')) return; once = true; localStorage.setItem('vip1633.stays', JSON.stringify({ late: { n: 1, s: 2 } })); }, true);
+    // 화면이 다 치우고 새로 열리기 바로 앞에 적혀도 마찬가지다
+    addEventListener('pagehide', () => localStorage.setItem('vip1633.stays', JSON.stringify({ last: { n: 1, s: 2 } }))); });
   await q.evaluate(() => Store.leave());
   await p.waitForURL(/\/v51\/vip\/\?list=1$/, { timeout: 20000 }); await list(p); assert.equal(await wallet(p), 0);
   const left = (r) => r.evaluate(() => [...Object.keys(localStorage), ...Object.keys(sessionStorage)].filter((k) => /^vip1633\.(stubs|moments|seats|records|trees|memos|talk|stays|off|tall|me|visited|cuts|view|away)/.test(k) && !/^(\{\}|\[\]|null)$/.test(localStorage.getItem(k) || sessionStorage.getItem(k) || 'null')).filter((k) => /가의 한마디|tester_a|"n":|songAt/.test((localStorage.getItem(k) || '') + (sessionStorage.getItem(k) || ''))));
