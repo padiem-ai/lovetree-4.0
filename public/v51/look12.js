@@ -74,7 +74,9 @@ export async function flush(only = '', hurry = false) {
   await Promise.all([...owed].filter(([key]) => !only || key === only).map(async ([key, due]) => {
     owed.delete(key); clearTimeout(due.timer);
     const now = hurry ? null : await ServerApi.extrasNow(key).catch(() => null), { dayNotes, ...rest } = now?.looks || Store.trees.find((t) => t.key === key)?.looks || known.get(key) || {};      // 날짜 메모지는 자기 칸으로만 보낸다
-    try { await account.looks(key, { ...rest, ...due.part, mv: { ...(due.all || rest.mv), ...due.mv } }); } catch { LT.toast(T('pleaseTryAgain')); }
+    const looks = { ...rest, ...due.part, mv: { ...(due.all || rest.mv), ...due.mv } };
+    // 서버가 있으면 부분 저장 길로 바로 보낸다: 다른 기기에서 바꾼 다른 순간의 모양 위에 이번에 고른 칸만 얹는다.
+    try { if (ServerApi.mode() === 'server' && typeof account.saveTreeExtrasStrict === 'function') await account.saveTreeExtrasStrict(key, { looks }); else await account.looks(key, looks); } catch { LT.toast(T('pleaseTryAgain')); }
   }));
 }
 addEventListener('pagehide', () => void flush('', true)); document.addEventListener('visibilitychange', () => { if (document.hidden) void flush('', true); });
