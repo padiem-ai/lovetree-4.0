@@ -18,12 +18,12 @@ test('#3213 01·02 머리줄과 아래 메뉴: 390·768·1366 에서 단추의 �
   await guest.go('/v51/'); await ready(guest.p, ''); await me.go('/v51/trees'); await ready(me.p, 'tester_a');
   const HEAD = '#homeTop>button:not(#brandHint)', fails = [];
   for (const [width, height] of SIZES) {
-    const phone = width === 390, ai = phone ? [42, 36] : [44, 38], round = phone ? [37, 38] : [40, 40];
+    const phone = width === 390, ai = phone ? [44, 44] : [44, 38], round = phone ? [37, 38] : [40, 40];
     for (const [p, who] of [[guest.p, '손님'], [me.p, '회원']]) {
       await p.setViewportSize({ width, height }); await p.evaluate(() => { document.getElementById('brandHint')?.remove(); Calm.fit(); }); await p.waitForTimeout(150);
       const tag = who + ' ' + width;
       assert.deepEqual(await line(p, HEAD), who === '손님'
-        ? [['aiGo', 'AI', ...ai], ...(phone ? [] : [['findGo', '', ...round]]), ['langGo', 'KO', ...round], ['light', '', ...round], ['homeLogin', '로그인', width === 768 ? 55 : 79, 42]]
+        ? [['aiGo', 'AI', ...ai], ...(phone ? [] : [['findGo', '', ...round]]), ['langGo', 'KO', ...round], ['light', '', ...round], ['homeLogin', '로그인', 79, 42]]
         : [['aiGo', 'AI', ...ai], ['findGo', '', ...round], ['bell', '', ...round], ['light', '', ...round], ['meGo', '', ...round]], tag + ': 머리줄 단추');
       const menu = await line(p, '#menu button');
       assert.deepEqual(menu.map((x) => x[1]), phone ? ['홈', '순간', '체험', '놀이', '담기', '나의 공간'] : ['홈', '순간', '트리', '놀이', '체험', '담기', '나의 공간'], tag + ': 메뉴의 차례와 글');
