@@ -62,6 +62,17 @@ async function doneToTree(p, key, momentKey) {
 const ytPlayers = (p) => p.evaluate(() => (window.__yt?.players || []).filter((x) => !x.destroyed).map((x) => ({ state: x.state, start: x.opts?.playerVars?.start, mute: x.opts?.playerVars?.mute, muted: x.__muted === true })));
 const liveTik = (p) => p.evaluate(() => [...document.querySelectorAll('iframe')].filter((f) => /tiktok\.com\/player/.test(f.src) && f.getClientRects().length).length);
 
+// 소리 켜기: 넓은 화면은 영상 아래의 [소리 켜기], 휴대폰(11판)은 아래 줄의 [소리]를 열어 켠다
+async function soundOn(p, width, why) {
+  if (width > 760) {
+    const b = p.locator('#seeSound'); assert.equal(await b.isVisible(), true, why); assert.equal((await b.innerText()).trim(), '소리 켜기'); await b.click();
+  } else {
+    const b = p.locator('#pkBar button[data-k=sound]'); assert.equal(await b.isVisible(), true, why); await b.click();
+    const on = p.locator('[data-k=sound] button[data-k=sound]'); assert.equal(await on.getAttribute('aria-label'), '소리 켜기'); await on.click();
+  }
+  await until(p, () => TreePage.quiet === false);
+}
+
 test('#3379 담은 뒤 트리: [바로 재생] 켜짐이면 방금 담은 순간이 그 구간부터 소리와 함께 바로 재생되고, 꺼짐이면 멈춘 채 열린다 (유튜브 · 390·1366)', SKIP(120000), async (t) => {
   for (const width of [390, 1366]) {
     await t.test(String(width) + ' 켜짐', async (t2) => {
@@ -109,13 +120,8 @@ test('#3379 담은 뒤 트리: 담기 창에서 소리를 꺼 두었던 상태�
     await until(p, () => TreePage.playing && TreePage.quiet === true, null, 10000);
     const play = (await ytPlayers(p)).at(-1);
     assert.equal(play.mute, 1, '담기 창의 소리 꺼짐 상태를 이어 트리도 소리 없이 시작한다');
-    const sound = p.locator('#seeSound');
-    assert.equal(await sound.isVisible(), true, '소리 켜는 단추가 보인다');
-    assert.equal((await sound.innerText()).trim(), '소리 켜기');
-    await sound.click();
-    await until(p, () => TreePage.quiet === false);
-    assert.equal(await sound.isVisible(), width === 1366, '좁은 화면에서는 소리를 켜면 단추가 숨고, 넓은 화면에는 소리 끄기가 남는다');
-    if (width === 1366) assert.equal((await sound.innerText()).trim(), '소리 끄기');
+    await soundOn(p, width, '소리 켜는 단추가 보인다');
+    if (width === 1366) assert.equal((await p.locator('#seeSound').innerText()).trim(), '소리 끄기', '넓은 화면에는 소리 끄기가 남는다');
     assert.deepEqual(errors, []);
     await p.context().close();
   }
@@ -151,11 +157,7 @@ test('#3379 담은 뒤 트리: 브라우저가 소리 있는 재생을 막으면
     await until(p, () => TreePage.playing === true && window.__ytBlocked === 1, null, 10000);
     await until(p, () => TreePage.quiet === true);
     assert.equal((await ytPlayers(p)).at(-1).muted, true, '막히면 소리 없이 다시 재생한다');
-    const sound = p.locator('#seeSound');
-    assert.equal(await sound.isVisible(), true, '소리 켜는 단추를 누를 수 있다');
-    assert.equal((await sound.innerText()).trim(), '소리 켜기');
-    await sound.click();
-    await until(p, () => TreePage.quiet === false);
+    await soundOn(p, width, '소리 켜는 단추를 누를 수 있다');
     assert.equal((await ytPlayers(p)).at(-1).muted, false, '소리 켜기를 누르면 소리가 켜진다');
     assert.deepEqual(errors, []);
     await p.context().close();
@@ -234,11 +236,7 @@ test('#3379 담은 뒤 트리: 틱톡도 그 구간부터 바로 재생하고, [
     const m = await saveMoment(p, key, 'tap');
     await doneToTree(p, key, m.momentKey);
     await until(p, () => TreePage.playing === true && TreePage.quiet === true, null, 15000);
-    const sound = p.locator('#seeSound');
-    assert.equal(await sound.isVisible(), true, '틱톡도 소리 켜는 단추가 보인다');
-    assert.equal((await sound.innerText()).trim(), '소리 켜기');
-    await sound.click();
-    await until(p, () => TreePage.quiet === false);
+    await soundOn(p, 390, '틱톡도 소리 켜는 단추가 보인다');
     assert.deepEqual(errors, []);
     await ctx.close();
   });
