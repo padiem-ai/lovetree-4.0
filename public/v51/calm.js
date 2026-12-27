@@ -35,7 +35,7 @@ const Calm=(()=>{
  // 오른쪽 단추 글자 폭이 말·글꼴마다 다르므로 폭을 재서 맞춘다(맞출 때마다 다시 재지 않는다).
  let pad=-1;
  function seat(){
-   if(innerWidth<1000){if(pad!==-1){pad=-1;bar.style.removeProperty('--menuPad')}return}
+   if(innerWidth<880){if(pad!==-1){pad=-1;bar.style.removeProperty('--menuPad')}return}
    const bs=menu.querySelectorAll('button');if(!bs.length)return;
    const cur=parseFloat(getComputedStyle(menu,'::before').width)||0,a=bs[0].getBoundingClientRect(),z=bs[bs.length-1].getBoundingClientRect();
    const want=Math.max(0,Math.round(cur+innerWidth-a.left-z.right));
