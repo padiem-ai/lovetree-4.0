@@ -99,6 +99,9 @@ const Store=(()=>{
  }
  // 답을 알 수 없을 때만 잠깐 뒤에 다시 묻는다(연결이 돌아오면 저절로 되돌아오게).
  let unknownRetry=0;
+ let loadCount=0;const loadWatchers=[];
+ const waitLoads=()=>loadCount?new Promise(r=>loadWatchers.push(r)):Promise.resolve();
+ const releaseLoads=()=>{if(!loadCount)loadWatchers.splice(0).forEach(r=>r())};
  const armUnknown=()=>{if(!unknownRetry)unknownRetry=setTimeout(()=>{unknownRetry=0;void subjectRecheck(true)},1200)};
  const clearUnknown=()=>{clearTimeout(unknownRetry);unknownRetry=0};
  async function sessionChanged(known){
@@ -136,11 +139,17 @@ const Store=(()=>{
  }
  async function subjectRecheck(){
    if(!loadedOnce||sessionJob||document.visibilityState==='hidden')return;
+   // #3281: 자료를 받는 동안에는 지금 회원을 알 수 없다. 받은 뒤의 값과 견준다.
+   if(loadCount)await waitLoads();
+   if(sessionJob||document.visibilityState==='hidden')return;
    const old=ServerApi.subject?.()||'';
    const now=await readWho();
    if(now===null){if(detached)armUnknown();return}      // 알 수 없음이면 아무것도 바꾸지 않는다
    clearUnknown();
-   if(now!==old)void sessionChanged(now);
+   if(loadCount)await waitLoads();                      // 묻는 사이에 자료를 다시 받기 시작했으면 그 답까지 기다린다
+   if(sessionJob||document.visibilityState==='hidden')return;
+   const cur=ServerApi.subject?.()||'';
+   if(now!==old&&now!==cur)void sessionChanged(now);      // 자료를 받아 지금 회원을 알게 됐으면 바뀐 것이 아니다
    try{if(typeof Ask51!=='undefined'&&Ask51.on)void Ask51.confirm?.()}catch{}
  }
  window.addEventListener('storage',e=>{
@@ -159,6 +168,7 @@ const Store=(()=>{
  window.addEventListener('online',()=>void subjectRecheck());
 
  async function load(){
+   loadCount++;
    try{
      // #2995: 늦게 끝난 옛 불러오기가 새 목록을 빈 목록으로 덮어쓰지 않는다.
      const seq=++loadSeq,rules=keep().catch(()=>null);
@@ -170,7 +180,7 @@ const Store=(()=>{
      if(sign){ServerApi.setBlocked?.(false);if(!detached)restoreWriting({navigate:false})}
      await refreshPlays();
      if(me&&pendingPlay())void retryPlay()
-   }finally{loadedOnce=true;loadWaiters.splice(0).forEach(r=>r())}
+   }finally{loadedOnce=true;loadCount--;releaseLoads();loadWaiters.splice(0).forEach(r=>r())}
  }
  // #3034 5): 첫 불러오기가 끝나면 풀린다(이미 끝났으면 바로).
  const ready=()=>loadedOnce?Promise.resolve():new Promise(r=>loadWaiters.push(r));

@@ -1,3 +1,4 @@
+import { settle, settleRects } from './helpers/v5-steady-2840.mjs';
 // 러브트리 5.1 트리 화면(넓은 화면): 확정 디자인 v7.12 의 32 · 33 · 34 · 38 · 40 — 머리와 단추 · 영상 칸과 재생바 · 차례 · 모양 고르기 창(#3213 #3215).
 // 휴대폰(760px 이하)의 트리 화면도 맨 아래 두 시험이 확정 디자인과 견준다. 눕힌 휴대폰은 바뀌지 않는다. 유튜브는 가짜 재생기로만 본다.
 import test from 'node:test';
@@ -82,7 +83,7 @@ test('#3213 33: 남의 트리와 손님 — 구경 중 · 내 걸로 만들기 �
   await p.keyboard.press('Tab');
   assert.deepEqual(wrote, [], '남의 트리에서는 자판으로 바꾸고 초점을 옮겨도 저장하지 않는다');
   // 바꿔 본 뒤의 회전 카드 [전체 보기]에는 [내 걸로 만들기]가 나온다(디자인의 머리줄)
-  await press51(p, '#seeShape'); await p.locator('#shapeMenu button', { hasText: '회전 카드' }).click(); await press51(p, '#seeBig'); await until(p, () => document.getElementById('treePage').classList.contains('held')); await p.waitForTimeout(400);
+  await press51(p, '#seeShape'); await p.locator('#shapeMenu button', { hasText: '회전 카드' }).click(); await press51(p, '#seeBig'); await until(p, () => document.getElementById('treePage').classList.contains('held')); await settleRects(p, ['#treeMine', '#seeShape'], { visible: true, label: '전체 보기 머리줄 자리' });
   assert.deepEqual(await p.evaluate(() => { const a = document.getElementById('treeMine').getBoundingClientRect(), b = document.getElementById('seeShape').getBoundingClientRect(); return [Math.round(a.height), a.width > 0 && a.right <= b.left]; }), [38, true], '바꿔 본 뒤의 [내 걸로 만들기]'); await press51(p, '#seeBig'); await until(p, () => !document.getElementById('treePage').classList.contains('held'));
   // 트리의 마음: 누르면 하나, 다시 누르면 없던 대로. 새로 고쳐도 남는다
   await p.locator('#treeLike').click(); await until(p, () => document.getElementById('treeLike').getAttribute('aria-pressed') === 'true'); await until(p, () => /1/.test(document.getElementById('treeLike').innerText)); await p.waitForTimeout(300); await open51(seen, SHARE); await until(p, () => document.getElementById('treeLike').getAttribute('aria-pressed') === 'true');
@@ -190,7 +191,8 @@ test('#3213 40 · 폭: 모양 고르기 창은 단추 아래 오른쪽에 붙고
   const old = async () => p.evaluate(() => ({ order: [...document.getElementById('see').children].map((e) => e.id).filter((x) => ['seeStage', 'seg', 'strip', 'say', 'seeFoot'].includes(x)), row: [...document.getElementById('orderRow').children].map((e) => e.id || e.classList[0]).filter((x) => x !== 'putToday').slice(0, 3), tabs: [...document.querySelectorAll('#see .swap button')].map((b) => b.textContent), shape: document.getElementById('seeShape').textContent, say: document.getElementById('sayText').placeholder }));
   // 눕힌 휴대폰(높이 550 이하)은 폭이 761 을 넘어도 넓은 화면이 아니다
   for (const [w, h] of [[390, 844], [760, 844], [844, 390], [932, 430], [1000, 550]]) {
-    await p.setViewportSize({ width: w, height: h }); await p.waitForTimeout(150);
+    await p.setViewportSize({ width: w, height: h });
+    await until(p, (w) => innerWidth === w && [...document.getElementById('see').children].map((e) => e.id).filter((x) => ['seeStage', 'seg', 'strip', 'say', 'seeFoot'].includes(x)).join() === 'seeStage,seg,seeFoot,strip,say' && !document.querySelector('#treeRole').getClientRects().length, w);
     assert.deepEqual(await old(), { order: ['seeStage', 'seg', 'seeFoot', 'strip', 'say'], row: ['odDay', 'feelNow', 'orderGo'], tabs: ['메모', '댓글 흘려보내기'], shape: '보기 바꾸기', say: '이 순간에 댓글 남기기' }, w + ' 폭이 바뀌면 제자리로');
     assert.deepEqual(await shown(p, ['#treeRole', '#treeLike', '#treeMine', '#segWhole', '#seeAuto', '#dayStamp', '#seeRow', '.feelBar', '#ghostActs']), [], w + ' 넓은 화면의 것이 보이지 않는다');
   }
@@ -576,7 +578,7 @@ test('#44 메모와 댓글을 저장하면 기존 상태 영역에서 한 번만
     const memo = width === 390 ? p.locator('#pkNote textarea') : p.locator('.ltWrite input:visible, #noteForm input:visible, #paperSlot input:visible').first();
     await memo.fill('저장할 한 줄');
     await observe(p);
-    await failure(p, memo, '**/api/workspace', 'PATCH');
+    await failure(p, memo, '**/api/v5/tree-extras', 'PUT');
     await memo.fill('저장할 한 줄');
     await memo.press(width === 390 ? 'Control+Enter' : 'Enter');      // 휴대폰의 속마음 칸에서 Enter 는 줄바꿈이다
     await p.waitForFunction(() => TreePage.tree.moments.some((m) => m.memo?.includes('저장할 한 줄')));

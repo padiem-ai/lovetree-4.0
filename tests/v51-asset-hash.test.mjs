@@ -82,8 +82,19 @@ test('#3135 빌드한 5.1 문서: js·css 가 모두 해시 주소이고, import
     const original = '/' + url.slice(1).replace(new RegExp(`/${HASH_PREFIX}[0-9a-f]{8}\\.`), '/');
     assert.ok(existsSync(join(out, url.slice(1))), url);
     assert.ok(existsSync(join(out, original.slice(1))), '옛 주소는 그대로 남는다: ' + original);
-    if (/\.m?js$/.test(url)) assert.ok(values.has(url) || moduleRefs.includes(url), '해시 모듈이 문서·모듈 주소 표에 없다: ' + url);
+    if (/\.m?js$/.test(url) && !url.startsWith('/v51/dance/')) assert.ok(values.has(url) || moduleRefs.includes(url), '해시 모듈이 문서·모듈 주소 표에 없다: ' + url);
   }
+
+  // 따로 열리는 따라 하기: 5.1 의 문서에는 없고(첫 화면이 받는 양이 그대로다), 그 쪽의 파일은 모두 해시 주소로 부른다.
+  assert.ok(!html.includes('/dance/'), '5.1 의 문서가 따라 하기의 파일을 적지 않는다');
+  const dance = await readFile(join(out, 'v51/dance/index.html'), 'utf8'), danceTable = JSON.parse(dance.match(/<script type="importmap">([\s\S]*?)<\/script>/)[1]).imports;
+  for (const [, url] of dance.matchAll(/<(?:script|link)\b[^>]*?\b(?:src|href)="([^"]+\.(?:js|css))"/g)) if (!url.startsWith('/fonts/')) assert.ok(HASHED.test(url) && existsSync(join(out, url)), '따라 하기: 해시 주소가 아닌 링크 ' + url);
+  for (const name of (await readdir(join(out, 'v51/dance'))).filter(n => n.endsWith('.js') && !n.startsWith(HASH_PREFIX))) { const url = danceTable['/v51/dance/' + name]; assert.ok(HASHED.test(url || '') && existsSync(join(out, url)), '따라 하기: 주소 표에 없다 ' + name); }
+  // 따로 열리는 쪽(다가가기)도 제 파일과 저장 코드를 모두 해시 주소로 부른다.
+  const vip = await readFile(join(out, 'v51/vip/index.html'), 'utf8');
+  for (const url of [...vip.matchAll(/<(?:script|link)\b[^>]*?\b(?:src|href)="([^"]+\.(?:js|css))"/g)].map(m => m[1]).filter(url => !url.startsWith('/fonts/'))) { assert.ok(HASHED.test(url), '다가가기: 해시 주소가 아닌 링크 ' + url); assert.ok(existsSync(join(out, url)), url); }
+  const vipTable = JSON.parse(vip.match(/<script type="importmap">([\s\S]*?)<\/script>/)[1]).imports;
+  for (const name of ['/v51/vip/app.js', '/v51/vip/words-ko.js', '/v51/vip/guide.js', '/v51/keep11.js', '/v5/store.js', '/v5/limone/lang/ko.js']) { assert.ok(HASHED.test(vipTable[name] || ''), '다가가기: 주소 표에 없다 ' + name); assert.ok(existsSync(join(out, vipTable[name]))); }
 
   // 4) 오래 저장하는 머리말은 해시 주소에만 붙는다.
   const rules = readHeaders(await readFile(join(out, '_headers'), 'utf8'));

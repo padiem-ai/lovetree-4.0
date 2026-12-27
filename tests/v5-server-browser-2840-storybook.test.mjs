@@ -1,3 +1,4 @@
+import { settle, settleRects } from './helpers/v5-steady-2840.mjs';
 // #3063 #3213 러브트리 5.1 이야기책: 엮기(누구 · 언제 · 어디서 · 몇 장면) · 보내기(표지 · 메모) · 받은 책 · 보낸 책 · 재생.
 // 서버 규칙은 실제 코드(server/v5-story-book-service.js)와 메모리 저장소가 답하고, 유튜브는 대역이다.
 import test from 'node:test';
@@ -453,7 +454,7 @@ test('#3063 이야기책 화면: 360·390·768·1366, 밝고 어두운 화면에
   const dev = await device(browser, server.origin, { width: 1366 }), { p } = dev, key = await plant(dev, long.slice(0, 40)), shots = process.env.LT_STORY_SHOTS;
   const low = new Set();
   const look = async (sel, tag) => {
-    await p.mouse.move(0, 0); await p.waitForTimeout(650);
+    await p.mouse.move(0, 0); await settleRects(p, [sel], { label: tag + ' 자리' });
     if (shots) await p.screenshot({ path: shots + '/' + tag.replaceAll(' ', '-') + '.png' });
     const box = await p.evaluate((sel) => { const d = document.querySelector(sel), b = d.getBoundingClientRect(), out = []; for (const e of d.querySelectorAll('*')) { const r = e.getBoundingClientRect(); if (r.width && !e.closest('.stFan,.srSaid,.stPhotos,.stChips') && (r.right > b.right + 1 || r.left < b.left - 1)) out.push(e.className || e.tagName); } return { out, over: d.scrollWidth - d.clientWidth, doc: document.documentElement.scrollWidth - innerWidth }; }, sel);
     assert.deepEqual([box.out, box.over <= 0, box.doc <= 0], [[], true, true], tag + ' 넘침 ' + JSON.stringify(box));

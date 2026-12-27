@@ -216,7 +216,14 @@ const Memo=(()=>{
   if(t.mix){try{await account.change(TreePage.spot(m.momentKey),m.momentKey,part);return true}catch(e){if(!['member_write_restricted','account_suspended'].includes(String(e?.code||'')))LT.toast(T('pleaseTryAgain'));return false}}
   if(!t.mine){LT.toast(T('commentsOnlyPublic'));return false}
   if(!t.key){m.memo=clean;m.ticks=part.ticks;Store.edit(t,d=>{const x=d.moments.find(y=>y.momentKey===m.momentKey);if(x){x.memo=clean;x.ticks=part.ticks}});return true}
-  try{await account.change(t.key,m.momentKey,part);m.memo=clean;m.ticks=part.ticks;Store.load().catch(()=>{});return true}
+  try{
+   // #3281: 5 의 메모는 트리 전용 값(순간 값)이다. 화면을 떠나며 남긴 글도 바로 서버에 닿게 그 길로 한 번만 보낸다.
+   if(ServerApi.mode()==='server'&&typeof account.saveTreeExtrasStrict==='function'){
+    const got=await account.saveTreeExtrasStrict(t.key,{moments:{[m.momentKey]:{memo:clean,ticks:part.ticks}}});
+    if(!got)throw Error('save');
+   }else await account.change(t.key,m.momentKey,part);
+   m.memo=clean;m.ticks=part.ticks;Store.load().catch(()=>{});return true
+  }
   catch(e){if(!['member_write_restricted','account_suspended'].includes(String(e?.code||'')))LT.toast(T('pleaseTryAgain'));return false}
  }
  // ---------- 한 줄 떼기 · 다시 붙이기 (142번) ----------

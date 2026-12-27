@@ -220,6 +220,16 @@
 | `lovetree.v41.login-subject`, `lovetree.v41.workspace-cache:…` | 4.1 이 두는 값. 로그아웃할 때 삭제 |
 | `lt41.myArtists`, `lt41.momentArtist`, `lt41.quickAddTarget`, `lt41.quickAddTreeId` | 4.1 의 관심 아티스트, 마지막으로 고른 아티스트, 쉬운 추가의 늘 열릴 트리. 로그아웃하면 삭제 |
 | `lt41.momentScope`, `lt41.lastAddPlace`, `lt41.lastAddPlaceOrigin`, `lt41.detailedAddTreeId` | 4.1 의 마지막 보기 범위(공유 번호가 들 수 있다)와 마지막으로 담은 자리의 트리 번호. 로그아웃하면 삭제 |
+| `vip1633.stubs`, `vip1633.moments`, `vip1633.seats` | 다가가기(`/v51/vip/`)에서 끊은 티켓, 남긴 순간, 붙인 직캠 자리. 회원이면 계정의 체험 기록(`lovetree_v5_keeps`)과 맞춘다. 로그아웃 · 탈퇴하면 삭제 |
+| `vip1633.records`, `vip1633.trees`, `vip1633.memos`, `vip1633.talk`, `vip1633.stays`, `vip1633.off`, `vip1633.tall`, `lt72.seenVip` | 다가가기의 공연 기록, 심은 공연, 자리 메모, 남긴 한마디(이름과 글), 멤버마다 머문 시간, 영상마다 맞춘 시간과 방향, 최근 본 자리. 이 기기에만 두고, 로그아웃 · 탈퇴하면 삭제 |
+| `vip1633.owner`, `vip1633.away.…` | 위 값들의 주인 표시(계정 번호의 요약값)와, 로그인이 풀리거나 다른 회원이 왔을 때 치워 둔 사본. 같은 회원이 돌아오면 되돌리고, 그 회원이 로그아웃 · 탈퇴하면 삭제 |
+| `lt72.keep11.owner`, `lt72.keep11.left.…`, `lt72.keep11.base.…`, `lt72.keep11.rev.…` | 체험 기록을 계정과 맞추려고 둔 주인 표시 · 치워 둔 사본 · 지난번에 맞춘 모습의 요약값과 판 번호. 로그아웃 · 탈퇴하면 삭제 |
+
+따라 하기(`/v51/dance/`)에서 고른 것. 이 기기에만 둡니다
+| 이름 | 뜻 |
+| --- | --- |
+| `lt72.dance.friend4`, `lt72.dance.mix`, `lt72.dance.cast.…`, `lt72.dance.room`, `lt72.dance.lamp`, `lt72.dance.dim`, `lt72.dance.beat`, `lt72.dance.beatA`, `lt72.dance.beatC`, `lt72.dance.beatT` | 고른 캐릭터와 다 다르게 출지, 사람마다의 캐릭터, 배경, 조명 세기와 어둡기, 배경마다 음악을 켤지. 로그아웃하거나 회원이 바뀌면 삭제 |
+| `lt72.dance.owner` | 위 값들의 주인 표시(계정 번호의 요약값). 로그아웃하거나 회원이 바뀌면 삭제 |
 
 화면 설정과 안내
 | 이름 | 뜻 |
@@ -231,6 +241,7 @@
 | `lt72.fx`, `lt72.vol`, `lt72.volWas`, `lt72.cheerFx` | 소리 설정. 축하 화면의 소리는 처음 꺼져 있고, 켜면 이 브라우저만 기억합니다. 전체 소리와는 따로입니다 |
 | `lt72.askSide`, `lt72.limoSpot`, `lt72.limoOut`, `lt72.limoRest`, `lt72.pal2.…`, `lt72.brandPin`, `lt72.brandLast`, `lt72.brandBag` | 도우미 창과 친구 캐릭터의 자리와 설정 |
 | `lt72.how.…`, `lt72.tip.…`, `lt72.walk.…`, `lt72.brandHintSeen`, `lt72.rlHint`, `lt.wallTold` | 안내를 이미 보았다는 표시 |
+| `vip1633.ahead`, `vip1633.loop`, `vip1633.sort`, `vip1633.ticketMat`, `vip1633.autoTold`, `vip1633.stickTold`, `vip1633.turned` | 다가가기의 보기 설정(영상이 뜨는 데 걸린 시간, 반복, 공연 차례, 티켓 종이)과 안내를 보았다는 표시 |
 | `lt5.preview.settings`, `lt5.sample.db`, `lt5.sample.session` | 서버 없이 도는 미리 보기 층의 값(7절) |
 
 ### 4.3 탭을 닫으면 사라지는 값 (sessionStorage)
@@ -243,6 +254,7 @@
 | `lt72.lang` | 주소로 고른 언어 |
 | `lt72.make51`, `lt72.remake` | 만들던 놀이와 다시 만들기의 초안 |
 | `lt51.owner` | 위 값들의 주인 표시(계정 번호의 요약값). 로그아웃 · 탈퇴하면 삭제 |
+| `vip1633.me`, `vip1633.visited`, `vip1633.stay`, `vip1633.cuts`, `vip1633.view`, `vip1633.since`, `vip1633.team`, `vip1633.kind`, `vip1633.owner`, `lt72.vipFrom` | 다가가기에서 부를 이름과 캐릭터, 앉아 본 자리와 시간, 고른 컷, 보던 자리, 돌아갈 주소와 주인 표시(계정 번호의 요약값). 로그아웃하거나 회원이 바뀌면 삭제 |
 | `lt51.mine` | 내 메뉴에서 열어 둔 자리 |
 | `lt51.playlistPending` | 로그인 전에 붙여 둔 재생목록 주소 |
 | `lt51.safePending` | 로그인 전에 누른 신고(종류 · 대상 번호 · 쓰던 글). 로그인 뒤 그 창을 다시 엶 |

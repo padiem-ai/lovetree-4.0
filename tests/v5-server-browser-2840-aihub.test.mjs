@@ -12,8 +12,8 @@ test('#3213 AI 가 꺼져 있어도 여섯이 모두 되고, 내 메모는 어�
   const { server, browser } = await start(t); server.assist.enabled = false;
   await publish(browser, server, 'subject-b', 'B 공개', [['은하수 아래 노래', '', 0, 1], ['다른 장면', '', 1, 2]], share('B'));
   const dev = await device(browser, server.origin, { width: 1366 }), { p } = dev; const key = await save(p, '내 바다', [['은하수 아래 웃음', '비밀조개메모 은하수비밀', 0, 0], ['강가 산책', '비밀둘째메모', 1, 3], ['꽁꽁머리말이야', '꽁꽁머리말이야\n꽁꽁뒷글', 2, 4]]), sent = spy(p);
-  await up(dev, '/v51/'); assert.equal(sent.some((r) => /\/v51\/(hub|maker)\.(js|css)$/.test(r.path)), false, '첫 화면에서는 새 코드를 받지 않는다'); await bootDone(p); const boot = sent.length;
-  await openHub(p); assert.equal(sent.filter((r) => /\/v51\/hub\.js$/.test(r.path)).length, 1, '창을 처음 열 때 받는다'); assert.equal(await p.locator('#askNote').textContent(), 'AI 가 지어내지 않고, 러브트리에 담긴 순간에서 바로 찾아요');
+  await up(dev, '/v51/'); assert.equal(sent.some((r) => /\/v51\/(?:_[0-9a-f]{8}\.)?(hub|maker)\.(js|css)$/.test(r.path)), false, '첫 화면에서는 새 코드를 받지 않는다'); await bootDone(p); const boot = sent.length;
+  await openHub(p); assert.equal(sent.filter((r) => /\/v51\/(?:_[0-9a-f]{8}\.)?hub\.js$/.test(r.path)).length, 1, '창을 처음 열 때 받는다'); assert.equal(await p.locator('#askNote').textContent(), 'AI 가 지어내지 않고, 러브트리에 담긴 순간에서 바로 찾아요');
   // 첫 화면의 차례: 인사 · 트리 만들어 줘 · 여섯 · 이야기와 모으기 · 아래 줄
   assert.deepEqual(await p.locator('#askLog .hub > :not([hidden])').evaluateAll((l) => l.map((e) => e.className)), ['hbTop', 'hbMake', 'hbCards', 'hbTwo', 'hbFoot', 'hbNote']); assert.deepEqual(await p.locator('.hbCards b').allTextContents(), ['기억나는 말로 찾기', '지금 기분으로 보기', '같은 마음으로 멈춘 순간', '오늘 볼 것 셋', '친구한테 최애 영업하기', '내 통계 보기']);
   assert.deepEqual([await p.locator('.hbTwo b').allTextContents(), await p.locator('.hbFoot button').allTextContents()], [['내 이야기 엮기', '골라서 모으기'], ['이 화면 안내', '사용법', '새 소식', '약관과 정책', '문의']]);
