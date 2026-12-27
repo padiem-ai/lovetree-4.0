@@ -52,7 +52,7 @@ const TikTok51=(()=>{
      if(now>=start-1.5)landed=true;else if(talk.state()===1&&tries<3&&clock()-asked>700){tries++;seek(start)}
    }
    function soft(code){
-     if(code===3002){muted=true;hush();talk.play();return}      // 소리 있는 저절로 재생이 막히면 소리 없이 다시
+     if(code===3002){muted=true;hush();on.blocked?.();talk.play();return}      // 소리 있는 저절로 재생이 막히면 소리 없이 다시
      if(code!==2005)return;
      // 횟수가 넘쳤다는 알림은 대개 재생을 막지 않는다. 알림 뒤로 한 번도 나아가지 않았을 때만 막힌 것으로 본다.
      clearTimeout(stuck);const from=clock();
@@ -82,7 +82,7 @@ const TikTok51=(()=>{
    if(on.direct)void open();else gate();
    queueMicrotask(()=>{if(!gone)on.ready()});
    return {
-     holds:x=>live&&is(x)&&!!id&&idOf(x)===id,press,get waiting(){return waiting},
+     holds:x=>live&&is(x)&&!!id&&idOf(x)===id,press,get waiting(){return waiting},isMuted(){return muted},
      getPlayerState:()=>live?talk?talk.state():-1:2,getCurrentTime:()=>live?hold??(talk?talk.currentTime():0):0,getDuration:()=>talk?talk.duration():0,getIframe:()=>frame,
      playVideo(){want=true;talk?.play()},pauseVideo(){want=false;talk?.pause()},
      seekTo(t){if(!live)return;landed=true;seek(Math.max(0,Number(t)||0))},

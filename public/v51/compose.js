@@ -88,6 +88,9 @@ const Composer=(()=>{
  // #3379: 주소를 넣으면 바로 재생할지. 처음은 켜짐이고 고른 것은 이 기기에 남긴다(lt72.composePlay).
  let playNow=readLocal('composePlay')!=='0';
  const paintPlayNow=()=>{const b=document.getElementById('autoPlay51');if(b)b.setAttribute('aria-checked',String(playNow))};
+ // #3379: 지금 보고 있는 영상의 소리 상태와, 저절로 재생하지 않는 기기인지(tree.js 의 autoOff 와 같은 셈).
+ const composeMuted=()=>{try{const p=deck?.player;return !!(p&&typeof p.isMuted==='function'&&p.isMuted())}catch{return false}};
+ const autoOff=()=>{try{return (typeof reduced==='function'&&reduced())||!!navigator.connection?.saveData||matchMedia('(prefers-reduced-data: reduce)').matches}catch{return false}};
  paintPlayNow();
  let after=false,tried=null;               // 영상 전체를 담은 바로 뒤에 느낌을 묻는 중 · 담지 못한 순간
  // #3222: 저장은 누른 그때의 트리로 간다. 창을 다시 연 뒤에 온 답은 새 창의 트리와 글을 바꾸지 않는다.
@@ -518,7 +521,11 @@ const Composer=(()=>{
  function done(){
    if(saving||!stack.length)return;
    if(after&&touched()){void save().then(ok=>{if(ok)done()});return}
-   LT.leave(target.key?'/tree?t='+target.key:base?.made?'/result':'/new',{at:stack.at(-1).momentKey})
+   const at=stack.at(-1).momentKey;
+   if(target.key){
+     const play=playNow&&!autoOff();
+     LT.leave('/tree?t='+target.key,{at,play,mute:play&&composeMuted(),kept:play})
+   }else LT.leave(base?.made?'/result':'/new',{at})
  }
 
  $('tap').onclick=e=>{
