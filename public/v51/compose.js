@@ -531,7 +531,6 @@ const Composer=(()=>{
  $('done').onclick=done;
  $('composePlay').onclick=()=>{if(!film||film.out||!deck.ready)return;if(deck.state===1)deck.player.pauseVideo();else deck.player.playVideo();setTimeout(updateComposePlay,60)};
  // #3379: 바로 재생 켜고 끄기 — 지금 보던 영상에도 바로 적용하고 기기에 기억한다.
- $('urlBox').onclick=e=>{if(!e.target.closest('#autoPlay51'))$('address').focus()};
  $('autoPlay51').onclick=()=>{playNow=!playNow;storeLocal('composePlay',playNow?'1':'0');paintPlayNow();if(!film||film.out||!deck.ready)return;if(playNow)deck.player.playVideo();else deck.player.pauseVideo();setTimeout(updateComposePlay,60)};
  $('close').onclick=async()=>{
    if(!$('detail').hidden&&(saving||pressing))return;
