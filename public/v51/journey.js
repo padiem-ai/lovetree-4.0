@@ -5,38 +5,7 @@
 //   · 남의 느낌은 공개되지 않아 견주는 것은 러브트리가 골라 둔 순간뿐이다.
 import { split } from './limo-find.mjs';
 
-// 이 창에서만 쓰는 말. 첫 화면이 받지 않게 창을 열 때 함께 온다
-for (const [k, s] of Object.entries({
- jr_title: "{x} 러비들 사이에서 나는",
- jr_zero: "공개한 트리가 있는 다른 {x} 러비가 아직 없어. 둘이 더 모이면 순위가 열려.",
- jr_one: "공개한 트리가 있는 {x} 러비가 아직 한 명이야. 둘이 더 모이면 순위가 열려.",
- jr_first: "{all}명 가운데 {x} 러비야!",
- jr_nth: "{all}명 가운데 {x} 순서로 {n}번째야",
- jr_best_n: "가장 많이 담은",
- jr_best_notes: "글을 가장 많이 남긴",
- jr_best_likes: "마음을 가장 많이 받은",
- jr_best_grow: "30개를 가장 빨리 모은",
- jr_best_days: "가장 오래 좋아한",
- jr_best_fans: "팔로워가 가장 많은",
- jr_days: "빠진 지",
- jr_grow: "30개를 모으기까지",
- jr_n: "담은 순간",
- jr_notes: "남긴 글",
- jr_likes: "받은 마음",
- jr_fans: "팔로워",
- jr_v_days: "{n}일째",
- jr_v_grow: "{n}일",
- jr_v_n: "{n}개",
- jr_v_notes: "{n}개",
- jr_v_likes: "{n}개",
- jr_v_fans: "{n}명",
- jr_left: "아직 {n}개 남았어",
- jr_rank: "{n}등",
- jr_yet: "아직",
- jr_aim: "순간 {n}개만 더 담으면 한 계단 올라가",
- jr_top: "가장 많이 담은 러비",
- jr_foot: "다른 러비는 공개한 순간만 세었어"
-})) (globalThis.LT_LANG_FALLBACK?.ko || LANG)[k] ??= s;
+import './journey-words.js';
 
 const { el, button } = LT, { tints, mood, feelName } = Feel51, { fell, crowd } = Space51, call = People.call, DAY = 864e5;
 export const ready = new Promise((ok) => { const l = el('link'); l.rel = 'stylesheet'; l.href = '/v51/journey.css'; l.onload = l.onerror = ok; document.head.append(l); });

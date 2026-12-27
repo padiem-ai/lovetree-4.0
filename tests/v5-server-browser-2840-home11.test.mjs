@@ -32,7 +32,7 @@ test('#3376 쇼츠: 홈에서 세로 영상만 이어 보고, 본 뒤에는 이�
   const { server, browser } = await start(t);
   for (const width of [1366, 390]) {
     const dev = await device(browser, server.origin, { width }), { p } = dev, card = p.locator(width > 760 ? '.keepShorts' : '#goShorts'); await home(dev); await card.waitFor();
-    assert.match(await card.innerText(), /쇼츠 보기/); assert.equal(await card.locator('img').count(), 3); assert.equal(new Set(await card.locator('img').evaluateAll((l) => l.map((i) => i.src))).size, 3, '서로 다른 셋');
+    assert.match(await card.innerText(), /쇼츠 보기/); assert.equal(await card.locator('img').count(), 3); assert.ok((await card.locator('img').evaluateAll((l) => l.map((i) => i.getBoundingClientRect()).map((r) => [r.width, r.height]))).every(([w, h]) => w >= 30 && h >= 50), width + ': 그림 셋이 보인다'); assert.equal(new Set(await card.locator('img').evaluateAll((l) => l.map((i) => i.src))).size, 3, '서로 다른 셋');
     await card.click(); await until(p, () => location.pathname + location.search === '/v51/reel?shorts' && !!Reel.now); assert.equal(await p.evaluate(() => Reel.list.length > 2 && Reel.list.every((x) => x.m.vertical)), true, '세로 영상만');
     await home(dev); await card.waitFor(); assert.match(await card.innerText(), /쇼츠 이어 보기/);
     const pick = async (name) => { await p.evaluate(() => Mine.open('set')); const seg = p.locator('#mine .mnThree'); await seg.waitFor(); await seg.getByRole('button', { name }).click(); assert.equal(await seg.locator('[aria-pressed=true]').innerText(), name); await p.evaluate(() => Mine.shut()); };
