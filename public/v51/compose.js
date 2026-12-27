@@ -49,7 +49,7 @@ const Composer=(()=>{
  }
  // 놀이에서 [내가 쓰기]로 연 담기 창은 그 자리에서만 받는다. 구간이나 글을 고치던 중이면 건드리지 않는다.
  function busyDrop(){
-   if(want||view?.busy())return true;
+   if(view?.busy())return true;
    if(globalThis.Arcade?.on&&!(view?.on&&view.give))return true;
    if(typeof Planting==='object'&&Planting.on)return true;
    return [...document.querySelectorAll('dialog[open],[role="dialog"]:not(#composer):not([hidden])')].some(Reach.seen)
@@ -95,6 +95,7 @@ const Composer=(()=>{
    if(!url&&e.target===$('address'))return;
    e.preventDefault();      // 지원하지 않는 링크도 이 화면을 떠나지 않는다.
    if(!url||busyDrop())return;
+   if(want)return void get().then(()=>setTimeout(()=>view.on&&view.take(url)));      // 창이 열리는 사이에 놓았다: 연 다음 그 창이 받는다
    if(!view?.on)return open({url});      // 트리에서도 기본 담기. [더 담기]로 이미 연 창은 그 트리를 유지한다.
    view.take(url)
  });

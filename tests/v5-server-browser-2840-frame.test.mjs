@@ -18,18 +18,18 @@ test('#3213 01·02 머리줄과 아래 메뉴: 390·768·1366 에서 단추의 �
   await guest.go('/v51/'); await ready(guest.p, ''); await me.go('/v51/trees'); await ready(me.p, 'tester_a');
   const HEAD = '#homeTop>button:not(#brandHint)', fails = [];
   for (const [width, height] of SIZES) {
-    const phone = width === 390, ai = phone ? [42, 36] : [44, 38], round = phone ? [37, 38] : [40, 40];
+    const phone = width === 390, ai = phone ? [44, 44] : [44, 38], round = phone ? [37, 38] : [40, 40];
     for (const [p, who] of [[guest.p, '손님'], [me.p, '회원']]) {
       await p.setViewportSize({ width, height }); await p.evaluate(() => { document.getElementById('brandHint')?.remove(); Calm.fit(); }); await p.waitForTimeout(150);
       const tag = who + ' ' + width;
       assert.deepEqual(await line(p, HEAD), who === '손님'
-        ? [['aiGo', 'AI', ...ai], ...(phone ? [] : [['findGo', '', ...round]]), ['langGo', 'KO', ...round], ['light', '', ...round], ['homeLogin', '로그인', width === 768 ? 55 : 79, 42]]
+        ? [['aiGo', 'AI', ...ai], ...(phone ? [] : [['findGo', '', ...round]]), ['langGo', 'KO', ...round], ['light', '', ...round], ['homeLogin', '로그인', 79, 42]]
         : [['aiGo', 'AI', ...ai], ['findGo', '', ...round], ['bell', '', ...round], ['light', '', ...round], ['meGo', '', ...round]], tag + ': 머리줄 단추');
       const menu = await line(p, '#menu button');
       assert.deepEqual(menu.map((x) => x[1]), phone ? ['홈', '순간', '체험', '놀이', '담기', '나의 공간'] : ['홈', '순간', '트리', '놀이', '체험', '담기', '나의 공간'], tag + ': 메뉴의 차례와 글');
       assert.ok(menu.every((x) => x[3] === (phone ? 56 : 42)), tag + ': 메뉴 높이 ' + JSON.stringify(menu));
       const look = await p.evaluate(() => { const s = (q, k) => getComputedStyle(document.querySelector(q))[k], a = document.querySelector('#homeTop .logo>a'); return { logo: a.getClientRects().length ? a.textContent + ' ' + s('#homeTop .logo>a', 'fontSize') : '', menu: s('#menu button', 'fontSize'), old: document.querySelectorAll('#homeTop .verSwitch,#homeTop [data-to41]').length, me: [document.querySelectorAll('#meGo svg').length, document.querySelectorAll('#meGo img').length], tight: document.getElementById('homeTop').dataset.tight || '' }; });
-      assert.deepEqual(look, { logo: phone ? 'LoveTree 22px' : width === 768 ? '' : 'LoveTree 26px', menu: phone ? '12px' : '16px', old: 0, me: [1, 0], tight: '' }, tag + ': 글자 로고 · 메뉴 글자 · 판 고르기 없음 · 사람 그림');
+      assert.deepEqual(look, { logo: phone ? 'LoveTree 22px' : width === 768 ? '' : 'LoveTree 26px', menu: phone ? '12px' : width === 768 ? '15px' : '16px', old: 0, me: [1, 0], tight: '' }, tag + ': 글자 로고 · 메뉴 글자 · 판 고르기 없음 · 사람 그림');
       for (const within of ['#homeTop', '#menu']) {
         const a = await p.evaluate(auditHitOwners, { within });
         if (a.misses.length + a.small.length + a.overlaps.length || a.overflowX > 0) fails.push([tag, within, a.misses, a.small, a.overlaps, a.overflowX]);

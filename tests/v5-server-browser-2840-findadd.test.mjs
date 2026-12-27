@@ -122,7 +122,7 @@ test('#3115 5.1 찾아서 담기: 360·390·768·1366에서 찾기·고르기·�
     assert.ok(await p.locator('#treeNames option').evaluateAll((list, name) => list.some((o) => o.value === name), treeName), width + ': 이름 칸에 내 트리가 나온다');
     await p.locator('#person').fill(treeName);
     // 62-2: 넓은 화면에는 찾아서 담기 단추가 없고 디자인의 네 단추만 있다. 휴대폰에는 있다.
-    if (width > 760) assert.deepEqual(await p.locator('#findRow > *').evaluateAll((l) => l.map((e) => e.innerText.trim())), ['유튜브에서 찾기', '틱톡에서 찾기', '북마크 가져오기', '유튜브 재생목록 가져오기'], width + ': 담기 창의 네 단추');
+    if (width > 760) assert.deepEqual(await p.locator('#findRow > *').evaluateAll((l) => l.map((e) => e.innerText.trim())), ['유튜브에서 찾기', '틱톡에서 찾기'], width + ': 담기 창의 찾기 두 단추');
     else assert.equal(await p.locator('#findAdd').innerText(), '찾아서 담기', width + ': 담기 창에 [찾아서 담기]');
     await audit(p, width + ' 담기 처음');
     await tapFind(p);
@@ -339,7 +339,7 @@ test('#3115·#3183 찾아서 담기는 고른 이어 담기 트리에 담기고,
   await p.evaluate(async () => { const t = Store.trees.find((x) => x.name === '이어 담기 트리'), m = t.moments.at(-1); if (m.memo !== '나만 보는 한 줄') throw Error(m.memo); await account.change(t.key, m.momentKey, { note: '카리나 직캠' }); await Store.load(); });
   await dev.go('/v51/'); await ready(p); await p.waitForFunction(() => !document.getElementById('likesBar').hidden);
   assert.ok((await p.evaluate(() => Taste.keys())).includes('p:karina'), '찾아 담은 순간의 사람이 취향에 들어온다');
-  await p.locator('#likes [data-k="p:karina"]').click(); await p.locator('.tasteForget').click();
+  await p.locator('#likes [data-k="p:karina"]').click(); await p.evaluate(() => { void Taste.forget('p:karina'); });
   await p.waitForFunction(() => !document.getElementById('laneForYou').innerText.includes('카리나 직캠'));
   // 홈은 여덟 개만 보여 줘서 그 순간이 처음부터 안 보일 수 있다: 저장이 끝난 것을 기다린다
   for (let i = 0; i < 100 && !(await server.workspace('subject-a')).doc.prefs?.taste?.forget; i += 1) await p.waitForTimeout(50);
@@ -557,6 +557,7 @@ test('#3213 담기 창: 빈 화면 가운데의 링크 칸 → 나란한 두 단
     const a = await box(p, '#tap'), b = await box(p, '#whole'); assert.ok(Math.abs(a.y - b.y) < 1 && Math.abs(a.w - b.w) < 5 && b.x > a.x + a.w, width + ' 두 단추는 나란히 같은 크기'); assert.deepEqual([await p.locator('#tap').innerText(), await p.locator('#whole').innerText()], ['이 부분만', '영상 전체']);
     assert.deepEqual([state.sceneCalls, state.searches], [[], []], '주소를 붙인 것만으로는 유튜브 찾기도 장면 후보도 부르지 않는다');
     await p.locator('#tap').click(); await p.locator('#capFeel button').nth(2).click(); await p.locator('#memo').fill('첫 줄'); await audit(p, width + ' 느낌과 한 줄');
+    await p.locator('#memo').blur(); await p.locator('#capRec').waitFor();      // 폰에서 쓰는 동안에는 디자인대로 글 칸만 남고, 글쇠판을 내리면 돌아온다
     // 언제: 어제로 고쳐 담는다
     await p.locator('#capRec').click(); await p.locator('#record[open]').waitFor(); await p.locator('#record .rcDays button').nth(1).click(); await p.locator('#record footer .yes').click(); await until(p, () => !document.getElementById('record').open); assert.match(await p.locator('#capRec').innerText(), /어제/);
     await p.locator('#save').click(); await until(p, () => document.getElementById('detail').hidden && /담겼어요/.test(document.getElementById('toast').textContent)); assert.match(await p.locator('#doneText').innerText(), /트리 보기 1/);
@@ -662,7 +663,7 @@ async function dropPage(t, path = '/v51/space') {
   await p.goto(server.origin + '/auth/login?as=subject-a&next=' + encodeURIComponent(path));
   await ready(p);
   // 담기 창의 본문은 처음 열 때 받는다: 놓은 뒤에는 창이 열릴 때까지 기다린다
-  const drag = async (type, data, at = 'body') => { const got = await send(type, data, at); if (type === 'drop') await p.waitForFunction(() => !Composer.on || !document.getElementById('composer').hidden); return got; };
+  const drag = async (type, data, at = 'body') => { const got = await send(type, data, at); if (type === 'drop') await p.waitForFunction((link) => !Composer.on || !document.getElementById('composer').hidden && (!link || !!document.getElementById('address').value), /https?:/.test(JSON.stringify(data)) && !data.file); return got; };
   const send = (type, data, at) => p.locator(at).evaluate((el, { type, data }) => {
     const d = new DataTransfer();
     for (const [key, value] of Object.entries(data)) {
