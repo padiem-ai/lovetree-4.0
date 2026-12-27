@@ -494,7 +494,7 @@ test('#3376 두 기기: 서로 다른 순간의 모양을 바꿔도 둘 다 남�
   await a.p.waitForFunction(async ({ x, y }) => { const mv = (await ServerApi.extrasNow(TreePage.tree.key))?.looks?.mv || {}; return JSON.stringify(mv[x]) === '["letter","sky"]' && JSON.stringify(mv[y]) === '["tv","heart"]'; }, { x: id(0), y: id(1) }, { timeout: 10000 });
   await open51(a, key); await a.p.waitForFunction(() => { const n = document.getElementById('letter'); return n?.dataset.view === 'letter' && n?.dataset.paper === 'sky'; }, null, { timeout: 10000 });
   await open51(b, key); await b.p.locator('#seeNext').click(); await until(b.p, () => TreePage.at === 1);
-  await b.p.waitForFunction(() => { const n = document.getElementById('letter'); return n?.dataset.view === 'tv' && n?.dataset.tv === 'heart'; }, null, { timeout: 10000 });
+  await b.p.waitForFunction(() => { const n = document.getElementById('letter'); return n?.dataset.view === 'tv' && n?.dataset.tv === 'heart'; }, null, { timeout: 10000 }).catch(async (e) => { const info = await b.p.evaluate(() => ({ at: TreePage.at, now: TreePage.now?.momentKey, looks: TreePage.tree?.looks, store: Store.trees.find((t) => t.key === TreePage.tree?.key)?.looks, letter: !!document.getElementById('letter'), ds: document.getElementById('letter')?.dataset, strip: document.querySelector('#say .swap [aria-pressed=true]')?.dataset.strip, memo: TreePage.now?.memo, hidden: document.getElementById('paperSlot')?.hidden })); throw new Error('DEBUG ' + JSON.stringify(info)); });
   assert.deepEqual([...a.errors, ...b.errors], []);
 });
 
