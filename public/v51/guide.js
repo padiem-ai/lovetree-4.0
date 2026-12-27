@@ -52,7 +52,7 @@ function load(k) {
   if (!rows.length) { if (k !== 'menu') load('menu'); else close(); return; } face(); step();
 }
 function open() {
-  close(); Tip.shut(); Walk.stop(); if (Ask51.on) Ask51.close(); if (typeof Sift === 'object') Sift.close(); path = LT.here(); home = Reach.mark(() => document.getElementById('limoBall'), () => document.getElementById('meGo'), () => document.getElementById('brandToggle')); wake = Limo51.hush();
+  close(); Tip.shut(); Walk.stop(); if (Ask51.on) Ask51.close(); if (typeof Sift === 'object') Sift.close(); if (page() === 'tree' && TreePage.learn?.()) return; path = LT.here(); home = Reach.mark(() => document.getElementById('limoBall'), () => document.getElementById('meGo'), () => document.getElementById('brandToggle')); wake = Limo51.hush();
   box = el('div'); box.id = 'tutor'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', T('gd_title')); spot = el('i', 'ttSpot'); hand = el('i', 'ttHand'); hand.innerHTML = FG; say = el('p', 'ttSay'); say.setAttribute('aria-live', 'polite'); nums = el('b'); tabs = el('span', 'ttTabs');
   const here = page(), bar = el('div', 'ttBar'), one = (t, x) => { const b = button('', T(t), () => load(x === 'menu' ? 'menu' : here)); b.dataset.k = x; return b; }; tabs.append(...(here === 'menu' ? [] : [one('gd_here', 'here')]), one('gd_menu', 'menu'));
   go = button('ttGo', '', () => { if (run) pause(); else { if (at >= rows.length - 1) at = 0; run = true; face(); step(); } }); const again = button('', '', () => { at = 0; run = !reduced(); face(); step(); }, T('tt_again')); again.innerHTML = ic('again'); again.title = T('tt_again');

@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { startV5Server, SITE, REQUIRE, device } from './helpers/v5-server-2840.mjs';
 import { skip, launchBrowser } from './helpers/v5-server-2840-browser.mjs';
-import { save51, open51, clean51 } from './helpers/v5-server-2840-tree.mjs';
+import { save51, open51, clean51, press51 } from './helpers/v5-server-2840-tree.mjs';
 import { settle, still } from './helpers/v5-steady-2840.mjs';
 
 const opts = { skip: REQUIRE ? false : skip, timeout: 180000 };
@@ -17,7 +17,7 @@ test('#3213 51 큰 지도: [전체 보기]가 바로 열고, 연 직후에는 �
   for (const width of [768, 1366]) {
     const dev = await device(browser, server.origin, { width }), { p } = dev;
     const key = await save51(dev, 'mind', 5); await open51(dev, key);
-    await p.locator('#seeBig').click(); await until(p, () => Detail.open && document.querySelectorAll('#mapAll .dc').length === 5);
+    await press51(p, '#seeBig'); await until(p, () => Detail.open && document.querySelectorAll('#mapAll .dc').length === 5);
     await p.waitForTimeout(700);
     assert.deepEqual(await p.evaluate(() => [TreePage.playing, !!document.querySelector('#mapAll iframe'), document.querySelector('#mapAll .mapSide').getClientRects().length, [...document.querySelectorAll('#mapAll .mapNo:not([hidden])')].map((x) => x.textContent).sort().join()]), [false, false, 0, '1,2,3,4,5'], width + ': 카드만 보이고 저절로 틀지 않는다');
     await clean51(dev, width + ' 큰 지도', '#mapAll');
@@ -35,7 +35,7 @@ test('#3213 51-4 큰 지도에서 삭제 · 메모 떼기 · 느낌 고르기: �
   const dev = await device(browser, server.origin, { width: 1366 }), { p } = dev;
   const key = await save51(dev, 'mind', 4); await memo(dev, key, 'v51-moment-00002', '첫 줄\n둘째 줄');
   await p.evaluate((key) => account.change(key, 'v51-moment-00003', { shape: '' }), key);
-  await open51(dev, key); await p.locator('#seeBig').click(); await until(p, () => Detail.open);
+  await open51(dev, key); await press51(p, '#seeBig'); await until(p, () => Detail.open);
   const was = await rows(p), card = (i) => p.locator('#mapAll .dc[data-pick="' + i + '"]');
   // 떼기 → 되돌리기
   await card(1).locator('.dn .nb').first().click(); await until(p, () => !TreePage.tree.moments[1].memo && TreePage.tree.loose.length === 1);
@@ -53,7 +53,7 @@ test('#3213 51-4 큰 지도에서 삭제 · 메모 떼기 · 느낌 고르기: �
   const shareId = 'share' + 'M'.repeat(20); await server.publish({ subjectId: 'subject-a', treeId: key, shareId });
   const other = await device(browser, server.origin, { width: 1366, as: 'subject-b' });
   await other.go('/v51/tree?t=' + shareId); await until(other.p, () => !!TreePage.tree && !!document.querySelector('#treeShape .limeBox'));
-  await other.p.locator('#seeBig').click(); await until(other.p, () => Detail.open && document.querySelectorAll('#mapAll .dc').length === 4);
+  await press51(other.p, '#seeBig'); await until(other.p, () => Detail.open && document.querySelectorAll('#mapAll .dc').length === 4);
   assert.equal(await other.p.locator('#mapAll :is(.dx, .feelDots, .dn .nb:nth-of-type(2))').count(), 0, '남의 트리에는 삭제 · 느낌 · 떼기가 없다');
   assert.deepEqual([...dev.errors, ...other.errors], [], '화면 오류 0');
 });
@@ -62,7 +62,7 @@ test('#3213 60 영상 벽: [배경 · 모양]은 재생기를 덮지 않고, [�
   const { server, browser } = await start(t);
   for (const width of [768, 1366]) {
     const dev = await device(browser, server.origin, { width }), { p } = dev, wall = p.locator('#treeShape');
-    const key = await save51(dev, 'wall', 8); await open51(dev, key); await p.locator('#seeBig').click();
+    const key = await save51(dev, 'wall', 8); await open51(dev, key); await press51(p, '#seeBig');
     await until(p, () => !!document.querySelector('#treeShape .limeBox').shadowRoot.querySelector('.wtFlat'));
     await still(p, '.node.selected .media', width + ' 영상 벽 자리', { center: true });
     await wall.locator('.wtOpen').click();
@@ -93,22 +93,22 @@ test('#3213 41-4 꾸미기: 전체 보기에서 고른 크기 · 줄기 · 배�
   const node = (p) => p.evaluate(() => { const r = document.querySelector('#treeShape .limeBox').shadowRoot, n = r.querySelector('.twig, .node'); return [n.offsetWidth, r.querySelector('.canvas').style.background]; });
   const slide = (p, i, v) => p.evaluate(([i, v]) => { const e = document.querySelectorAll('#dressBox input')[i]; e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); }, [i, v]);
   await open51(dev, key); assert.equal(await p.locator('#seeDress').isVisible(), false, '작은 화면에는 없다'); const small = await node(p);
-  await p.locator('#seeBig').click(); await p.locator('#seeDress').waitFor(); await p.waitForTimeout(300); const plain = await node(p);
+  await press51(p, '#seeBig'); await p.locator('#seeDress').waitFor(); await p.waitForTimeout(300); const plain = await node(p);
   await p.locator('#seeDress').click(); await clean51(dev, '꾸미기', '#dressBox');
   await slide(p, 0, 72); await p.locator('#dressBox [data-bg=sky]').click(); await p.waitForTimeout(700);
   const drest = await node(p); assert.ok(drest[0] < plain[0] * .85, '사진이 작아진다 ' + plain[0] + ' → ' + drest[0]); assert.match(drest[1], /linear-gradient/, '배경이 바뀐다');
   await until(p, async (key) => (await (await fetch('/api/v5/tree-extras?treeId=' + encodeURIComponent(key))).json()).extras?.looks?.dress?.love?.bg === 'sky', key);
   await p.locator('#dressBox input').first().press('Escape'); assert.deepEqual(await p.evaluate(() => [document.getElementById('dressBox').hidden, document.activeElement.id, document.getElementById('treePage').classList.contains('bigStage')]), [true, 'seeDress', true], 'Esc 는 꾸미기만 닫는다');
   await open51(dev, key); assert.deepEqual(await node(p), small, '작은 판은 늘 가지런한 기본이다');
-  await p.locator('#seeBig').click(); await p.locator('#seeDress').waitFor(); await p.waitForTimeout(500); assert.equal((await node(p))[0], drest[0], '다시 열어도 남는다');
+  await press51(p, '#seeBig'); await p.locator('#seeDress').waitFor(); await p.waitForTimeout(500); assert.equal((await node(p))[0], drest[0], '다시 열어도 남는다');
   // 남의 트리: 단추는 없고 주인이 고른 크기와 배경으로 보인다
   const shareId = 'share' + 'D'.repeat(20); await server.publish({ subjectId: 'subject-a', treeId: key, shareId });
   const other = await device(browser, server.origin, { width: 1366, as: 'subject-b' });
   await other.go('/v51/tree?t=' + shareId); await until(other.p, () => !!TreePage.tree && !!document.querySelector('#treeShape .limeBox'));
-  await other.p.locator('#seeBig').click(); await other.p.waitForFunction(() => document.getElementById('treePage').classList.contains('bigStage')); await other.p.waitForTimeout(700);
+  await press51(other.p, '#seeBig'); await other.p.waitForFunction(() => document.getElementById('treePage').classList.contains('bigStage')); await other.p.waitForTimeout(700);
   assert.deepEqual(await other.p.evaluate(() => [TreePage.tree.mine, document.getElementById('seeDress').hidden, !!document.getElementById('dressBox')]), [false, true, false], '남의 트리에는 단추가 없다');
   assert.deepEqual(await node(other.p), drest, '주인이 고른 대로 보인다');
-  const phone = await device(browser, server.origin, { width: 390 }); await open51(phone, key); await phone.p.locator('#seeBig').click(); await phone.p.waitForTimeout(400); assert.equal(await phone.p.locator('#seeDress').isVisible(), false, '휴대폰에는 없다');
+  const phone = await device(browser, server.origin, { width: 390 }); await open51(phone, key); await press51(phone.p, '#seeBig'); await phone.p.waitForTimeout(400); assert.equal(await phone.p.locator('#seeDress').isVisible(), false, '휴대폰에는 없다');
   assert.deepEqual([...dev.errors, ...other.errors, ...phone.errors], [], '화면 오류 0');
 });
 
@@ -116,7 +116,7 @@ test('#3213 55 달력(움직임 줄임): 달을 넘긴 바로 그때에도 칸�
   const { server, browser } = await start(t);
   for (const width of [768, 1366]) {
     const dev = await device(browser, server.origin, { width }), { p } = dev, key = await save51(dev, 'calendar', 6); await open51(dev, key);
-    await p.locator('#seeBig').click(); await until(p, () => !!document.querySelector('#treeShape .limeBox').shadowRoot.querySelector('.calendar.sized .cmNext'));
+    await press51(p, '#seeBig'); await until(p, () => !!document.querySelector('#treeShape .limeBox').shadowRoot.querySelector('.calendar.sized .cmNext'));
     // 다시 그린 그 자리에서 잰 칸과 그려진 뒤의 칸이 같아야 한다: 느린 기계에서는 이 사이에 누르거나 끌 수 있다
     const got = await p.evaluate(async () => { const r = document.querySelector('#treeShape .limeBox').shadowRoot, box = () => { const b = r.querySelector('.cmGrid .cd').getBoundingClientRect(); return [Math.round(b.x), Math.round(b.y), Math.round(b.width)]; }; r.querySelector('.cmNext').click(); const early = box(); await new Promise((f) => requestAnimationFrame(() => requestAnimationFrame(f))); return { early, late: box(), calm: matchMedia('(prefers-reduced-motion:reduce)').matches }; });
     assert.equal(got.calm, true); assert.deepEqual(got.early, got.late, width + ': 달을 넘긴 바로 뒤와 그려진 뒤의 칸 자리 ' + JSON.stringify(got));
@@ -128,7 +128,7 @@ test('#3213 51 큰 지도와 화면 폭: [전체 보기]로 연 지도는 좁히
   const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev, key = await save51(dev, 'mind', 4);
   // [기록에 남은 것, 큰 지도가 보이는가, 모양의 전체 보기인가, [전체 보기] 단추가 ✕ 인가]
   const at = () => p.evaluate(() => [Object.keys(history.state || {}).filter((k) => history.state[k]).sort().join(), Detail.open && !document.getElementById('mapAll').hidden, document.getElementById('treePage').classList.contains('bigStage'), document.getElementById('seeBig').classList.contains('shutX')]);
-  const size = (width, height) => p.setViewportSize({ width, height }), big = () => p.locator('#seeBig').click(), heart = () => p.evaluate(() => document.querySelector('#treeShape .limeBox').shadowRoot.querySelector('.core').click());
+  const size = (width, height) => p.setViewportSize({ width, height }), big = () => press51(p, '#seeBig'), heart = () => p.evaluate(() => document.querySelector('#treeShape .limeBox').shadowRoot.querySelector('.core').click());
   await open51(dev, key); await big(); await until(p, () => Detail.open);
   assert.deepEqual(await at(), ['big,inside,map', true, true, true], '넓은 화면: [전체 보기]는 큰 지도이고, 기록에는 전체 보기로도 남는다');
   assert.equal(await p.evaluate(() => [[innerWidth / 2, innerHeight / 2], [40, innerHeight - 40], [innerWidth - 40, innerHeight - 40], [innerWidth - 40, 200], [40, 200]].every(([x, y]) => !!document.elementFromPoint(x, y)?.closest('#mapAll'))), true, '큰 지도가 그 아래의 화면을 다 덮는다');
@@ -144,13 +144,13 @@ test('#3213 51 큰 지도와 화면 폭: [전체 보기]로 연 지도는 좁히
   assert.deepEqual(await at(), ['inside', false, false, false], '넓은 화면에서 새로 열면 작은 화면이다');
   await big(); await until(p, () => Detail.open); await size(390, 844); await open51(dev, key);
   assert.deepEqual(await at(), ['inside', false, false, false], '좁혀서 새로 열면 전처럼 작은 화면이다');
-  await p.click('#seeMenu'); await p.locator('#momentMenu').waitFor(); await p.keyboard.press('Escape');
-  await big(); await until(p, () => Detail.open);
-  assert.deepEqual(await at(), ['big,inside,map', true, true, true], '휴대폰의 [전체 보기]도 큰 지도다');
-  await p.keyboard.press('Escape'); await until(p, () => !history.state?.big);
-  await size(844, 390); await big(); await until(p, () => document.getElementById('treePage').classList.contains('bigStage'));
-  assert.deepEqual(await at(), ['big,inside', false, true, true], '눕힌 휴대폰의 [전체 보기]는 전처럼 모양의 전체 보기다');
-  await p.keyboard.press('Escape'); await until(p, () => !history.state?.big);
+  await press51(p, '#seeMenu'); await p.locator('#momentMenu').waitFor(); await p.keyboard.press('Escape');
+  await heart(); await until(p, () => Detail.open);
+  assert.equal(await p.evaluate(() => document.getElementById('mapAll').classList.contains('phone')), true, '휴대폰은 모양이 이미 화면 가득이라, 가운데 하트로 큰 지도를 연다');
+  await p.keyboard.press('Escape'); await until(p, () => !Detail.open && !history.state?.map);
+  await size(844, 390); await until(p, () => document.getElementById('treePage').classList.contains('pkLie')); await p.locator('#pkWide').click(); await until(p, () => document.getElementById('treePage').classList.contains('pkWideL'));
+  assert.equal(await p.evaluate(() => { const r = document.getElementById('treeShape').getBoundingClientRect(); return r.width > innerWidth * .9 && !Detail.open; }), true, '눕힌 휴대폰의 [전체 보기]는 지도가 아니라 모양을 넓게 편다');
+  await p.locator('#pkWide').click(); await until(p, () => !document.getElementById('treePage').classList.contains('pkWideL'));
   // 하트로 연 지도는 기록에 지도로만 남는다. 좁혀도 전처럼 휴대폰의 지도다.
   await size(1366, 900); await open51(dev, key); await heart(); await until(p, () => Detail.open);
   assert.deepEqual(await at(), ['inside,map', true, false, false], '넓은 화면: 하트로 연 지도');
@@ -166,7 +166,7 @@ test('#3281 꾸미기: 벚꽃을 거쳐 돌아온 나무는 새 칸에서만 배
   const key = await save51(dev, 'love', 6);
   await p.emulateMedia({ reducedMotion: 'no-preference' });
   await open51(dev, key);
-  await p.locator('#seeBig').click();
+  await press51(p, '#seeBig');
   await p.locator('#seeDress').click();
   await p.locator('#dressBox [data-bg=sky]').click();
   await p.locator('#dressBox .dbShut').click();
@@ -175,7 +175,7 @@ test('#3281 꾸미기: 벚꽃을 거쳐 돌아온 나무는 새 칸에서만 배
   const before = await canvas.evaluate(el => el.style.background);
   const old = await p.evaluateHandle(() => document.getElementById('treeShape').lime.el);
   for (const id of ['blossom', 'love']) {
-    await p.locator('#seeShape').click();
+    await press51(p, '#seeShape');
     const name = await p.evaluate(id => SHAPES[id].name, id);
     await p.locator('#shapeMenu').getByRole('button', { name, exact: true }).click();
     await until(p, id => TreePage.tree.skin === id, id);

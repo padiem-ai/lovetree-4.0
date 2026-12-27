@@ -28,6 +28,7 @@ import {PROFILE_WRITE_LIMIT,publicBio,readBio,readRepresentativeTreeId} from './
 import {ROLE_TESTER,ROLE_UNKNOWN,ROLE_AI_CUSTOMER,isAiTesterRole,aiTesterFor} from './admin-roles.js';
 import {koreaDay,koreaWeek} from './rank-spans.js';
 import {commentAuthorIds,loadPublicHandles,publicComment} from './public-comment.js';
+import {commentSecOf} from './comment-sec.js';
 import {buildDiscoverSummary,DISCOVER_SHELF_LIMIT,DISCOVER_VIEWS,discoverCardFields,discoverGroupLists,discoverPreview,discoverViewFields} from './discover-card.js';
 import {replyParentComment} from './comment-reply.js';
 import {assertAiReviewTarget} from './ai-auto-moderation.js';
@@ -1730,17 +1731,18 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    const oldest=parents.at(-1)||null;
    return {comments:rows.map(row=>publicComment(row,viewerSubjectId,{handles,canModerate,ownerId:share.subjectId,at:now()})),nextBefore:parents.length>=50&&oldest?`${oldest.createdAt}|${oldest.id}`:null};
   },
-  async comment(subjectId,shareId,body,key,parentId=null){
+  async comment(subjectId,shareId,body,key,parentId=null,sec=null){
    const share=await activeShare(shareId,subjectId,'comment_blocked');
    await assertAiReactionsAllowed(share.subjectId,subjectId,'comment');
    await assertCanWrite(communityRepo,{productId,subjectId,at:now()});
    await rate(subjectId,'comment',12);
    const text=clean(body,1000);
    if(!text)throw new ApiError(400,'comment_empty','댓글을 입력해 주세요.');
+   const when=commentSecOf(sec);
    // #1846 2단계: 답글은 같은 트리의 보이는 일반 댓글에만, 한 단계만 붙는다(권한·길이·횟수·숨김 규칙은 그대로).
    const parent=await replyParentComment(communityRepo,productId,parentId,{shareId,targetKind:'tree',momentId:''});
    const commentId=makeId();
-   const row=await communityRepo.createComment({productId,commentId,shareId,subjectId,body:text,clientKey:key,parentId:parent?.id||null});
+   const row=await communityRepo.createComment({productId,commentId,shareId,subjectId,body:text,clientKey:key,parentId:parent?.id||null,sec:when});
    if(row.shareId!==shareId||(row.parentId||'')!==(parent?.id||''))throw new ApiError(409,'idempotency_conflict','다른 댓글에 사용한 요청이에요.');
    if(row.id===commentId)autoModeration?.reviewComment(row);
    const handles=await loadPublicHandles(handleRepo,productId,commentAuthorIds([row]));
@@ -2769,7 +2771,7 @@ export function createCommunityHandler({authenticate,service,productId,rateLimit
   if(memberSanction&&method==='POST'){const who=await principal(request),body=jsonBody(request);return {status:201,body:{sanction:await service.sanctionMember(who,memberSanction[1],body)},headers:NO_STORE};}
   if(memberSanction&&method==='GET'){const who=await principal(request);return {status:200,body:{sanctions:await service.memberSanctions(who,memberSanction[1])},headers:NO_STORE};}
   const comments=path.match(/^\/api\/community\/shares\/([^/]+)\/comments$/);
-  if(comments){if(method==='GET'){const who=await principal(request,false);const page=await service.commentsPage(comments[1],who?.subjectId||null,{before:query.get('before')||'',includeDeleted:query.get('includeDeleted')==='1'});return {status:200,body:{comments:page.comments,nextBefore:page.nextBefore},headers:NO_STORE};}if(method==='POST'){const who=await principal(request),body=jsonBody(request);return {status:201,body:{comment:await service.comment(who.subjectId,comments[1],body.body,clientKey(request),body.parentId)},headers:NO_STORE};}}
+  if(comments){if(method==='GET'){const who=await principal(request,false);const page=await service.commentsPage(comments[1],who?.subjectId||null,{before:query.get('before')||'',includeDeleted:query.get('includeDeleted')==='1'});return {status:200,body:{comments:page.comments,nextBefore:page.nextBefore},headers:NO_STORE};}if(method==='POST'){const who=await principal(request),body=jsonBody(request);return {status:201,body:{comment:await service.comment(who.subjectId,comments[1],body.body,clientKey(request),body.parentId,body.sec)},headers:NO_STORE};}}
   const socialStats=path.match(/^\/api\/community\/shares\/([A-Za-z0-9_-]{20,64})\/stats$/);
   if(socialStats&&method==='GET'){
    const who=await principal(request,false);

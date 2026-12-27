@@ -269,7 +269,7 @@ const Share=(()=>{
  }
  const menu=$('treeRanges');
  // 휴대폰은 [나만 보기]가 트리 메뉴 ⋯ 안에 있어, 창은 그 메뉴 단추에 붙고 닫으면 그리로 돌아간다
- const rangeSeat=()=>{const b=$('treeOpen');return b.getClientRects().length?b:$('treeCare')||b};
+ const rangeSeat=()=>{const b=$('treeOpen');return [b,$('pkMore'),$('treeCare')].find(x=>x?.getClientRects().length)||b};
  function closeRanges(focus=true){
    if(menu.matches(':popover-open')){Reach.gone(menu);menu.hidePopover()}
    $('treeOpen').setAttribute('aria-expanded','false');

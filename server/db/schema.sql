@@ -399,6 +399,7 @@ CREATE TABLE IF NOT EXISTS lovetree_community_comments (
   share_id text NOT NULL,
   subject_id text NOT NULL,
   body text NOT NULL CHECK (char_length(body) BETWEEN 1 AND 1000),
+  sec double precision,
   client_key text NOT NULL,
   status text NOT NULL DEFAULT 'visible' CHECK (status IN ('visible','deleted','hidden')),
   deleted_by_role text CHECK (deleted_by_role IN ('author','tree_owner')),
@@ -412,6 +413,7 @@ CREATE TABLE IF NOT EXISTS lovetree_community_comments (
   CONSTRAINT lovetree_community_comments_client_target_key UNIQUE (product_id, subject_id, client_key, target_kind, moment_id),
   CONSTRAINT lovetree_community_comments_target_pair_check CHECK ((target_kind = 'tree' AND moment_id = '') OR (target_kind = 'moment' AND moment_id <> '')),
   CONSTRAINT lovetree_community_comments_parent_self_check CHECK (parent_id IS NULL OR parent_id <> comment_id),
+  CONSTRAINT lovetree_community_comments_sec_check CHECK (sec IS NULL OR sec >= 0),
   CONSTRAINT lovetree_community_comments_parent_fkey FOREIGN KEY (product_id, parent_id) REFERENCES lovetree_community_comments (product_id, comment_id)
 );
 -- 기존 삭제 기록은 NULL 그대로 둔다. 새 삭제만 역할을 기록한다.
@@ -420,6 +422,24 @@ ALTER TABLE lovetree_community_comments ADD COLUMN IF NOT EXISTS deleted_by_role
 -- remain valid; the same ALTER lives in
 -- server/db/migrations/community-comments-enhance-261104.sql (not auto-applied).
 DO $$ BEGIN ALTER TABLE lovetree_community_comments ADD COLUMN IF NOT EXISTS edited_at timestamptz; END $$;
+-- #3376(261227): 댓글의 초를 두는 칸. 비어 있으면(NULL) 초 없이 단 댓글이다. 기존 행과 초가 적힌 옛 댓글의 글은 건드리지 않는다.
+-- 같은 문장이 server/db/migrations/community-comment-sec-261227.sql 에도 있다(기존 적용 DB용, 자동 적용 아님).
+DO $$
+BEGIN
+  IF to_regclass('public.lovetree_community_comments') IS NULL THEN
+    RETURN;
+  END IF;
+  ALTER TABLE lovetree_community_comments ADD COLUMN IF NOT EXISTS sec double precision;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conrelid = 'lovetree_community_comments'::regclass
+      AND conname = 'lovetree_community_comments_sec_check'
+  ) THEN
+    ALTER TABLE lovetree_community_comments
+      ADD CONSTRAINT lovetree_community_comments_sec_check CHECK (sec IS NULL OR sec >= 0);
+  END IF;
+END
+$$;
 -- #1846 2단계(261201): 답글의 부모 댓글 칸. 비어 있으면 일반 댓글이고, 기존 행은 전부 NULL 이라 그대로 보인다.
 -- 같은 문장이 server/db/migrations/community-comment-replies-261201.sql 에도 있다(기존 적용 DB용, 자동 적용 아님).
 DO $$

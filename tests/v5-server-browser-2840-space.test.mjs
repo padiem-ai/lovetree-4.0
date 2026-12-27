@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { startV5Server, SITE, REQUIRE, VIDEO, device, page, launchV5BrowserWithYouTubeFake } from './helpers/v5-server-2840.mjs';
-import { openReplies, reach, tapTalk } from './helpers/v5-server-2840-tree.mjs';
+import { openReplies, reach, tapTalk, press51 } from './helpers/v5-server-2840-tree.mjs';
 
 let chromium, skip = false;
 try {
@@ -188,9 +188,9 @@ test('#3063 5.1 나의 공간: 머리 · 책장 · 이어 담기 · 오늘 담�
   const now = await p.evaluate(async () => { await Store.load(); return Store.trees.map((t) => [t.name, t.moments.length, Newly.of(t).length]).sort(); });
   assert.deepEqual(now, [['가 트리', 2, 1], ['나 트리', 2, 0], ['아주 길고 긴 이름이 붙은 트리는 어디서 잘릴까요', 3, 0]]);
   const key = await p.evaluate(() => Store.trees.find((t) => t.name === '가 트리').key);
-  await dev.go('/v51/tree?t=' + key); await p.locator('#seeNew').waitFor();
-  assert.equal(await p.locator('#seeNew').textContent(), '오늘 담은 1');
-  await p.evaluate(() => TreePage.show(TreePage.tree.moments.at(-1).momentKey)); assert.deepEqual(await p.evaluate(() => [[...document.querySelectorAll('#orderRow .putToday')].map((e) => e.hidden), document.querySelector('.dayStamp').innerText.split('\n')[0]]), [[false], '그날'], '오늘 담음 표와 도장');
+  await dev.go('/v51/tree?t=' + key); await p.waitForFunction(() => document.getElementById('seeNew')?.hidden === false);
+  await press51(p, '#seeMenu'); await p.locator('#momentMenu').getByRole('button', { name: '오늘 담은 1', exact: true }).waitFor(); await p.keyboard.press('Escape');      // 휴대폰은 ⋯ 안에 있다
+  await p.evaluate(() => TreePage.show(TreePage.tree.moments.at(-1).momentKey)); assert.deepEqual(await p.evaluate(() => [[...document.querySelectorAll('#orderRow .putToday')].map((e) => e.hidden), document.querySelector('.dayStamp').firstChild.textContent]), [[false], '그날'], '오늘 담음 표와 도장');
   assert.deepEqual(dev.errors, []);
 });
 
@@ -826,7 +826,7 @@ test('#3115 댓글에서 차단하면 새 목록이 오기 전에도 그 사람�
   await p.locator('#sidePanel .talks li', { hasText: '막은 답글' }).waitFor({ timeout: 15000 });
   // 좁은 칸에서도 글이 한 줄을 다 쓰고, 단추는 44px 로 글과 겹치지 않는다.
   for (const width of [360, 768, 1366]) {
-    await p.setViewportSize({ width, height: 900 }); await p.waitForTimeout(200);
+    await p.setViewportSize({ width, height: 900 }); await p.waitForTimeout(200); if (width !== 1366) { await tapTalk(p); await openReplies(p); await p.locator('#sidePanel .talks li', { hasText: '막은 답글' }).waitFor(); }
     const bad = await p.evaluate((f) => { const reach = new Function('return ' + f)(); return [...document.querySelectorAll('#sidePanel .talks li:is(.talkTop,.talkReply):not(.talkDeleted)')].flatMap((li) => {
       const row = li.getBoundingClientRect(), says = li.querySelector('p').getBoundingClientRect(), out = []; if (says.width < row.width * 0.6) out.push('글이 좁다 ' + Math.round(says.width) + '/' + Math.round(row.width));
       for (const b of li.querySelectorAll('button')) { const r = b.getBoundingClientRect(), [w, h] = reach(b); if (w < 43.6 || h < 43.6) out.push('작다 ' + b.textContent); if (r.left < says.right - 1 && r.right > says.left + 1 && r.top < says.bottom - 1 && r.bottom > says.top + 1) out.push('글과 겹친다 ' + b.textContent); if (r.right > row.right + 1) out.push('넘친다 ' + b.textContent); }
@@ -969,7 +969,7 @@ test('#3215 담은 순간: 날짜별로 나오고 메모로 찾아지며, 찾는
   await p.waitForFunction(() => location.pathname === '/v51/tree' && TreePage.tree?.name === '설렘 모음', null, { timeout: 20000 });
   assert.deepEqual(await p.evaluate(() => [TreePage.tree.moments.length, TreePage.tree.moments.some((m) => m.memo), TreePage.tree.open === true]), [4, false, false], '느낌 네 순간으로 나만 보는 트리가 생긴다');
   assert.deepEqual(sent.filter((x) => /사과나무|아무도 모르는/.test(x)), [], '엮을 때도 메모가 나가지 않는다');
-  await p.locator('#seeNext').click(); await p.locator('#treeBack').click(); await p.waitForFunction(() => !document.getElementById('space').hidden); await tabTo(p, '담은 순간'); await p.locator('.dayShot').last().click();
+  await press51(p, '#seeNext'); await p.locator('#treeBack').click(); await p.waitForFunction(() => !document.getElementById('space').hidden); await tabTo(p, '담은 순간'); await p.locator('.dayShot').last().click();
   await p.waitForFunction(() => TreePage.now?.note === '한참 전', null, { timeout: 15000 });
   assert.deepEqual(dev.errors, []);
 });
@@ -982,7 +982,7 @@ test('#3215 최근 본: 이 기기에 회원마다 따로 남고, 회원이 바�
   const [a] = await plantDays(p); sent.length = 0;
   await dev.go('/v51/tree?t=' + SHARE_B); await p.waitForFunction(() => TreePage.tree && Recent.list().length === 1, null, { timeout: 15000 });
   await dev.go('/v51/tree?t=' + a); await p.waitForFunction(() => TreePage.tree?.mine && Recent.list().length === 2, null, { timeout: 15000 });
-  await p.locator('#seeNext').click(); await p.waitForFunction(() => Recent.list()[0].at === TreePage.tree.moments[1].momentKey);
+  await press51(p, '#seeNext'); await p.waitForFunction(() => Recent.list()[0].at === TreePage.tree.moments[1].momentKey);
   await spaceOpen(dev); await tabTo(p, '최근 본'); await p.locator('#plots .vCard').nth(1).waitFor();
   assert.deepEqual(await p.locator('#plots .vCard strong').allTextContents(), ['하나 트리', '무대에서 웃던 날'], '마지막에 본 것부터'); await everySize(p, '#space', '최근 본'); await p.setViewportSize({ width: 390, height: 844 });
   await p.locator('#plots .vCard').first().click(); await p.waitForFunction(() => TreePage.now?.note === '이틀 전 하나', null, { timeout: 15000 });      // 보던 순간부터
@@ -1033,7 +1033,7 @@ test('#3215 홈: 줄의 차례 · 이어 보기 · 뜨는 순간 · 비슷한 �
   await everySize(p, '#flow', '빈 홈'); await p.setViewportSize({ width: 1366, height: 900 });
   await p.locator('#startCard .yes').click(); await p.locator('#address').waitFor(); await p.evaluate(() => Composer.on && document.getElementById('close').click());
   const keys = await p.evaluate(async (V) => { const m = (id, note) => ({ momentKey: newKey(), id, start: 1, hit: 2, end: 5, whole: false, out: false, note, memo: '나만 보는 메모', shape: '하트', vertical: false, videoTitle: '에이티즈 여상 직캠' }); const t = await account.save({ name: '여상 트리', skin: 'mind', moments: [m(V, '하나'), m('aaaaaaaaaaa', '둘')] }); await Store.load(); return [t.key, ...Store.trees[0].moments.map((x) => x.momentKey)]; }, VIDEO);
-  await dev.go('/v51/tree?t=' + keys[0]); await p.waitForFunction(() => TreePage.tree?.mine); await p.locator('#seeNext').click(); await p.waitForFunction((k) => Recent.list()[0]?.at === k, keys[2]);
+  await dev.go('/v51/tree?t=' + keys[0]); await p.waitForFunction(() => TreePage.tree?.mine); await press51(p, '#seeNext'); await p.waitForFunction((k) => Recent.list()[0]?.at === k, keys[2]);
   ranks = [{ momentId: 'bb-moment-1', shareId: SHARE_B, hearts: 5 }, { momentId: keys[1], shareId: 'q'.repeat(24), hearts: 3 }, { momentId: 'not-here', shareId: 'z'.repeat(24), hearts: 2 }, { momentId: 'bb-moment-0', shareId: SHARE_B, hearts: 0 }];
   await home(); assert.deepEqual(await lanes(), ['laneKeep', 'likesBar', 'laneLike', 'laneNear', 'laneHot', 'laneForYou'], '줄의 차례');
   assert.deepEqual(await p.locator('#laneHot .vCard strong').allTextContents(), ['눈이 마주쳤어 1', '하나'], '순위의 차례 그대로, 모르는 순간은 지어내지 않는다');

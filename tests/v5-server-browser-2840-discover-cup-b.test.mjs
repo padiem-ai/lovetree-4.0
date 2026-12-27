@@ -8,7 +8,7 @@ import { startV5Server, ROOT, SITE, VIDEO, REQUIRE, page, nick, device, LANGS5, 
 import { validateState } from '../public/v41/domain.mjs';
 import { installFakeYouTube } from './helpers/tree-2237.mjs';
 import { chromium, skip, launchBrowser } from './helpers/v5-server-2840-browser.mjs';
-import { tapOpen } from './helpers/v5-server-2840-tree.mjs';
+import { tapOpen, press51 } from './helpers/v5-server-2840-tree.mjs';
 import { settleRects } from './helpers/v5-steady-2840.mjs';
 
 // ================= #3063 M4b: 러브트리 5.1(/v51/) 보드 · 달력 · 길 =================
@@ -57,7 +57,7 @@ test('#3063 M4b /v51/ 보드 · 달력 · 길(1366): 도구 · 끌어 차례 바
   const shape = p.locator('#treeShape'), tool = (id) => shape.locator('[data-tool=' + id + ']');
   assert.deepEqual(await shape.locator('[data-tool]').evaluateAll((l) => l.map((b) => b.dataset.tool)), ['memo', 'text', 'paper', 'pin', 'yarn', 'feel', 'undo', 'order'], '내 보드의 도구 줄');
   assert.equal(await tool('undo').isDisabled(), true, '고친 것이 없으면 되돌리기는 잠겨 있다');
-  await p.locator('#seeBig').click(); await p.waitForTimeout(200);
+  await press51(p, '#seeBig'); await p.waitForTimeout(200);
   await clean4b(dev, '1366 보드(전체 보기)');
   // 바탕 9색 · 줄 / 민무늬 / 모눈
   await tool('paper').click();
@@ -162,7 +162,7 @@ test('#3063 M4b /v51/ 보드 · 달력 · 길(390): 꾹 눌러 끌기로 차례 
   const key = await save4b(dev, 'board', { n: 18 }), first = Array.from({ length: 18 }, (_, i) => 'M' + (i + 1)), swapped = (i, j) => { const a = [...first]; [a[i], a[j]] = [a[j], a[i]]; return a.join(''); };
   await open4b(dev, key);
   for (const id of ['board', 'calendar', 'path']) { if (id !== 'board') await wear4b(dev, id); await clean4b(dev, '390 ' + id); }
-  await p.locator('#seeBig').click(); await p.waitForTimeout(250);
+  await press51(p, '#seeBig'); await p.waitForTimeout(250);
   // 길: 그냥 밀면 굴러가고(차례 그대로), 꾹 눌러 끌면 바뀐다.
   await clean4b(dev, '390 길(전체 보기)');
   const road = p.locator('.roadOne');
@@ -215,7 +215,7 @@ test('#3063 M4b /v51/ 비공개: 메모를 공개하지 않은 트리를 남·�
     for (const id of views) {
       await wear4b(v, id); await v.p.evaluate(() => document.getElementById('treeShape').scrollIntoView({ block: 'center' })); await v.p.evaluate(() => TreePage.play(TreePage.tree.moments[1].momentKey)); await v.p.waitForTimeout(150);
       seen[id] = await v.p.evaluate(() => { const all = (r) => r.innerHTML + [...r.querySelectorAll('*')].map((e) => e.shadowRoot ? all(e.shadowRoot) : '').join(''); const el = document.getElementById('treeShape'), root = el.querySelector('.limeBox')?.shadowRoot || el; return { html: all(document.body), tools: root.querySelectorAll('[data-tool]').length, own: root.querySelectorAll('.setLove,button.dday,.loveIn,button.roadFeel,.slip.blank').length, dday: root.querySelector('.dday')?.textContent || '', walk: root.querySelector('.roadWalk')?.textContent || '', bg: root.querySelector('.pinboard') ? getComputedStyle(root.querySelector('.pinboard')).backgroundColor : '', ties: root.querySelectorAll('.tie').length }; });
-      if (who === 'guest') await clean4b(v, who + ' ' + id, '#treeShape');
+      if (who === 'guest') { if (await v.p.locator('#pkCine').isVisible()) { await v.p.locator('#pkBar [data-k=shut]').click(); await v.p.waitForTimeout(400); } await clean4b(v, who + ' ' + id, '#treeShape'); }      // 휴대폰은 보기를 닫고 모양을 잰다
     }
     await Promise.race([Promise.all(reads), v.p.waitForTimeout(2000)]);      // 끝나지 않는 응답은 기다리지 않는다
     const memory = await v.p.evaluate(() => JSON.stringify(TreePage.tree) + JSON.stringify({ ...localStorage }));
@@ -233,10 +233,10 @@ test('#3063 M4b /v51/ 비공개: 메모를 공개하지 않은 트리를 남·�
     assert.deepEqual([seen.board.bg, seen.board.ties], ['rgb(216, 232, 246)', 1], who + ': 바탕과 실은 보인다(까닭만 없음)');
     assert.match(seen.calendar.dday, v.p.viewportSize().width > 760 ? /사랑에 빠진 지 \d+일/ : /^D\+\d+$/); if (v.p.viewportSize().width > 760) {      // #3213 컴퓨터 화면: [감정길 걷기] 하나. 전체 보기로 커져 걷고, 어디까지 걸었는지 이 기기에만 남는다
       await v.p.locator('.roadGo').click(); await v.p.waitForFunction(() => document.getElementById('treePage').classList.contains('bigStage') && !!document.querySelector('.roadPal'), null, { timeout: 6000 });
-      assert.deepEqual(await v.p.evaluate(() => [TreePage.playing, Object.values(JSON.parse(localStorage.getItem('lt72.walks') || '{}'))]), [false, [1]], who + ': 감정길 걷기'); await v.p.locator('.roadGo').click(); await v.p.locator('#seeBig').click(); await v.p.waitForTimeout(150);
+      assert.deepEqual(await v.p.evaluate(() => [TreePage.playing, Object.values(JSON.parse(localStorage.getItem('lt72.walks') || '{}'))]), [false, [1]], who + ': 감정길 걷기'); await v.p.locator('.roadGo').click(); await press51(v.p, '#seeBig'); await v.p.waitForTimeout(150);
     } else {
-      assert.equal(seen.path.walk, '이 길 따라 걷기'); await v.p.locator('.roadWalk').click(); await v.p.waitForTimeout(150);
-      assert.deepEqual([await v.p.evaluate(() => TreePage.at), await v.p.locator('.roadWalk').textContent()], [0, '이어 걷기'], who + ': 따라 걷기');
+      assert.equal(seen.path.walk, '이 길 따라 걷기'); await press51(v.p, '.roadWalk'); await v.p.waitForTimeout(150);
+      assert.deepEqual([await v.p.evaluate(() => TreePage.at), await v.p.locator('.roadWalk').textContent()], [0, '이어 걷기'], who + ': 따라 걷기'); await v.p.locator('#pkBar [data-k=shut]').click(); await v.p.waitForTimeout(400);      // 이어 보기로 다음 순간에 가지 않게 끈다
     }
     // 해 보기: 나만 보이고 저장되지 않는다고 적혀 있고, 저장 요청이 없으며, 도구를 하나씩 열어도 주인이 가린 것이 드러나지 않고, 다시 열면 원래대로다.
     const wrote = [], shape = v.p.locator('#treeShape'), all = () => v.p.evaluate(() => { const text = (r) => r.innerHTML + [...r.querySelectorAll('textarea,input')].map((e) => e.value).join(' ') + [...r.querySelectorAll('*')].map((e) => e.shadowRoot ? text(e.shadowRoot) : '').join(''); return text(document.body) + JSON.stringify(TreePage.tree); });
@@ -272,7 +272,7 @@ test('#3063 M4b /v51/ 보드 · 달력 · 길: 여섯 말에서 빈 값 · 코�
   for (const lang of LANGS5) {
     const dev = await langPage(browser, server.origin, lang); await dev.p.setViewportSize({ width: 390, height: 844 });
     key ||= await save4b(dev, 'board');
-    await open4b(dev, key); await dev.p.locator('#seeBig').click(); await dev.p.waitForTimeout(200);
+    await open4b(dev, key); await press51(dev.p, '#seeBig'); await dev.p.waitForTimeout(200);
     for (const id of ['board', 'calendar', 'path']) {
       await wear4b(dev, id);
       if (id === 'board') await dev.p.locator('#treeShape [data-tool=paper]').click();
@@ -739,7 +739,7 @@ test('#3063 제재 거절: 다섯 제재 안내 한 번·쓰던 댓글 유지·�
   const { p, errors } = dev;
   p.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push('console ' + m.text()); });
   await dev.go('/v51/tree?t=' + SHARE_B);
-  await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.getElementById('seeLike').getClientRects().length > 0, null, { timeout: 20000 });
+  await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && !!document.querySelector('#pkBar [data-k=like]')?.getClientRects().length, null, { timeout: 20000 });
   await p.waitForTimeout(600);
   const momentKey = await p.evaluate(() => TreePage.tree.moments[0].momentKey);
   assert.equal(await p.evaluate(openRights), false, '처음에는 제재 안내가 없다');
@@ -780,7 +780,7 @@ test('#3063 제재 거절: 다섯 제재 안내 한 번·쓰던 댓글 유지·�
   await apply('restrict_write', '마음 되돌림 시험');
   const reactionBefore = server.calls.filter((c) => c.method === 'PUT' && /\/reaction$/.test(c.path)).length;
   const likedBefore = await p.evaluate(() => ({ text: document.getElementById('seeLike').textContent, pressed: document.getElementById('seeLike').getAttribute('aria-pressed'), liked: TreePage.now.liked, likes: TreePage.now.likes }));
-  await p.locator('#seeLike').click();
+  await press51(p, '#seeLike');
   await p.waitForFunction(openRights, null, { timeout: 10000 });
   await p.waitForFunction(() => !document.getElementById('seeLike').hasAttribute('aria-busy'), null, { timeout: 5000 });
   const likedAfter = await p.evaluate(() => ({ text: document.getElementById('seeLike').textContent, pressed: document.getElementById('seeLike').getAttribute('aria-pressed'), liked: TreePage.now.liked, likes: TreePage.now.likes }));

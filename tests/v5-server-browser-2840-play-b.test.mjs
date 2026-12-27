@@ -8,6 +8,7 @@ import { startV5Server, ROOT, SITE, VIDEO, REQUIRE, page, nick, device, LANGS5, 
 import { validateState } from '../public/v41/domain.mjs';
 import { createTreePreview } from '../functions/_lib/tree-preview.mjs';
 import { chromium, skip, launchBrowser } from './helpers/v5-server-2840-browser.mjs';
+import { press51, tapTalk } from './helpers/v5-server-2840-tree.mjs';
 
 // 여섯 말 × 360·390·1366 에서 북마크의 모든 단계: 파일 고르기 · 읽지 못한 파일 · 좋아한 해 · 고르기(펼침) · 담는 방법 셋 · 멈춤 · 다 담음.
 // #3115: 4.1 · 5 · 5.1 이 서로 오가는 통로. 실제로 눌러서 여섯 방향을 다 지나며, 같은 트리·같은 순간·같은 말로 열리는지 본다.
@@ -16,13 +17,21 @@ const PASS_BASE = { 41: '/v41/', 5: '/v5/', 51: '/v51/' };
 // 5.1 회원은 내 메뉴의 설정, 손님은 트리의 더 보기를 연다.
 async function oldLink(p) {
   if (!await p.evaluate(() => !!Store.nick)) {
-    await p.locator('#seeMenu').click();
+    await press51(p, '#seeMenu');
     return p.locator('#momentMenu [data-go41]');
+  }
+  await openSet(p);
+  return p.locator('#mine a[data-to41]');
+}
+async function openSet(p) {
+  if (await p.locator('#pkBar').isVisible()) {      // 휴대폰의 트리 화면에서는 보는 동안 나오는 안내하는 친구에서 [설정]을 연다
+    if (!await p.locator('#pkPal').isVisible()) await p.locator('#pkBar [data-k=go]').click();
+    await p.locator('#pkPal').click(); await p.locator('#pkPop nav button', { hasText: '설정' }).click(); await p.locator('#mine[open]').waitFor({ timeout: 5000 });
+    return;
   }
   await p.locator('#meGo').click();
   await p.locator('#mine[open]').waitFor({ timeout: 5000 });
   await p.locator('#mine [data-to=set]').click();
-  return p.locator('#mine a[data-to41]');
 }
 async function passTo(p, ver, tag) {
   if (new URL(p.url()).pathname.startsWith('/v51/')) {
@@ -37,7 +46,7 @@ async function passTo(p, ver, tag) {
       return;
     }
     if (!await p.evaluate(() => !!Store.nick)) { await go(async () => p.goto(new URL(await p.evaluate((v) => Ver.href(v), ver), p.url()).href)); return; }
-    await p.locator('#meGo').click(); await p.locator('#mine[open]').waitFor({ timeout: 5000 }); await p.locator('#mine [data-to=set]').click(); await go(() => p.locator('#mine a[data-ver="' + ver + '"]').click()); return;
+    await openSet(p); await go(() => p.locator('#mine a[data-ver="' + ver + '"]').click()); return;
   }
   const direct = p.locator(`#homeTop .verSwitch a[data-ver="${ver}"]`), opener = p.locator('#version-open, #homeTop .verOpen').first();
   let link = direct;
@@ -109,7 +118,7 @@ test('#3115 통로: 4.1 · 5 · 5.1 여섯 방향(손님·회원 × 390·1440)�
     if (who === 'member' && width === 390) {
       // 저장하지 않은 댓글이 있으면 먼저 묻는다: 취소하면 글이 남고, 그래도 가기를 누르면 간다.
       await p.goto(server.origin + '/v51/tree?t=' + SHARE + '&m=b-pass-0002&lang=ko'); await passSeen(p, '51', { key: SHARE, moment: 'b-pass-0002', lang: 'ko' }, '묻기');
-      await p.evaluate(() => { const i = document.getElementById('sayText'); i.scrollIntoView(); }); await p.locator('#sayText').fill('아직 안 보낸 글');
+      await tapTalk(p); await p.locator('#sayText').fill('아직 안 보낸 글'); await p.locator('#sayText').blur(); await p.locator('#pkShut').click();
       const link = await oldLink(p);
       await link.click();
       await p.locator('#ask[open]').waitFor({ timeout: 5000 });

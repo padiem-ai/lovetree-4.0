@@ -8,7 +8,7 @@ import vm from 'node:vm';
 import { startV5Server, ROOT, SITE, VIDEO, REQUIRE, page, nick, device, LANGS5, hangulLeft, langPage, MOMENTS, saveTree, openTree, tightOn, PLAY7, arcade, playMe, skipTour, arcadeAudit, F_MOMENTS, fOpenTree, fGuest, heroGuest, heroHead, V4, shapeAudit, V15, shapeAudit15, cupAudit, auditHitOwners, auditOverlapOwners, launchV5BrowserWithYouTubeFake } from './helpers/v5-server-2840.mjs';
 import { validateState } from '../public/v41/domain.mjs';
 import { chromium, skip, launchBrowser } from './helpers/v5-server-2840-browser.mjs';
-import { clean51, reach, tapTalk } from './helpers/v5-server-2840-tree.mjs';
+import { clean51, reach, tapTalk, press51 } from './helpers/v5-server-2840-tree.mjs';
 
 test('#3094 공유창: 여덟 곳·영상만 기본·비공개 메모는 응답에 없음·머리줄 공유·만지는 소리·여섯 말(1366·390)', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
   const server = await startV5Server({ root: SITE });
@@ -312,8 +312,8 @@ test('#3094 신고·차단: 트리·댓글·순간·러비, 여섯 이유, 가�
   await a.go('/v51/tree?t=' + share('B'));
   await a.p.waitForFunction(() => document.getElementById('safeTree') && !document.getElementById('safeTree').hidden && document.getElementById('safeMoment') && !document.getElementById('safeMoment').hidden, null, { timeout: 20000 });
   // 넓은 화면의 ⋯ 는 누구에게나 있지만(반복 · 넓게 · 신고) 주인의 것은 없다
-  await a.p.locator('#seeMenu').click(); assert.deepEqual((await a.p.locator('#momentMenu button').allInnerTexts()).filter((x) => /지우기|순간 고치기|다른 트리로 옮기기|언제 · 누구/.test(x)), [], '남의 트리에는 주인 모양 메뉴가 없다'); await a.p.locator('#seeMenu').click();
-  await a.p.locator('#safeTree').click();
+  await press51(a.p, '#seeMenu'); assert.deepEqual((await a.p.locator('#momentMenu button').allInnerTexts()).filter((x) => /지우기|순간 고치기|다른 트리로 옮기기|언제 · 누구/.test(x)), [], '남의 트리에는 주인 모양 메뉴가 없다'); await press51(a.p, '#seeMenu');
+  await press51(a.p, '#safeTree');
   await a.p.locator('#safe .sfRow').first().waitFor({ timeout: 10000 });
   const wide = await a.p.evaluate(auditHitOwners, { within: '#safe' });
   assert.equal(await a.p.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0, '1366 넘침 0');
@@ -353,7 +353,7 @@ test('#3094 신고·차단: 트리·댓글·순간·러비, 여섯 이유, 가�
   await b.p.waitForFunction(() => document.body.innerText.includes('secret-note'), null, { timeout: 10000 });
   assert.ok(reports().some((r) => r.reason === 'spam' && r.commentId), '댓글 신고가 남고 다시 보기와 따로다');
   await a.go('/v51/tree?t=' + share('B'));
-  await a.p.locator('#seeMenu').click(); await a.p.locator('#momentMenu button', { hasText: '이 순간 신고' }).click();
+  await press51(a.p, '#seeMenu'); await a.p.locator('#momentMenu button', { hasText: '이 순간 신고' }).click();
   await a.p.locator('#safe .sfRow').first().click();
   await a.p.locator('#safe .sfWhy button', { hasText: '욕설 · 괴롭힘' }).click();
   await a.p.locator('#safe .sfGo').click();
@@ -374,7 +374,7 @@ test('#3094 신고·차단: 트리·댓글·순간·러비, 여섯 이유, 가�
   const guest = await browser.newContext({ locale: 'ko-KR', viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
   const gp = await guest.newPage();
   await gp.goto(server.origin + '/v51/tree?t=' + share('B'), { waitUntil: 'load' });
-  await gp.locator('#safeTree').click();
+  await press51(gp, '#safeTree');
   await gp.waitForFunction(() => document.getElementById('join').open, null, { timeout: 10000 });
   await guest.close();
   await a.p.evaluate(() => Safe.open({ kind: 'lovee', who: 'lonely_one', shareId: '', text: 'lonely_one' }));
@@ -394,7 +394,7 @@ test('#3094 신고·차단: 트리·댓글·순간·러비, 여섯 이유, 가�
   assert.equal((listBefore.data.items || []).some((it) => it.shareId === share('B')), true, '차단 전에는 목록에 있다');
   assert.equal((await api(a.p, '/api/public/people/tester_b', 'GET')).status, 200, '차단 전에는 사람 화면 길이 열린다');
   await a.go('/v51/tree?t=' + share('B'));
-  await a.p.locator('#safeTree').click();
+  await press51(a.p, '#safeTree');
   await a.p.locator('#safe .sfRow.stop').click();
   await a.p.waitForFunction(() => document.getElementById('ask').open && document.getElementById('askText').textContent.includes('팔로우는 풀려요'), null, { timeout: 5000 });
   await a.p.locator('#askNo').click();
@@ -602,7 +602,7 @@ test('#3063 묶음 2: 누름 칸 44px와 글자 대비 4.5:1 — 담기 트리 �
   await p.waitForFunction(() => typeof TreePage === 'object' && TreePage.tree && TreePage.tree.key, null, { timeout: 15000 });
   await p.waitForTimeout(400);
   const pickShape = async (q, name) => {
-    if (await q.evaluate(() => document.getElementById('shapeMenu').hidden)) { await q.locator('#seeShape').click(); await q.waitForFunction(() => !document.getElementById('shapeMenu').hidden, null, { timeout: 4000 }); }
+    if (await q.evaluate(() => document.getElementById('shapeMenu').hidden)) { await press51(q, '#seeShape'); await q.waitForFunction(() => !document.getElementById('shapeMenu').hidden, null, { timeout: 4000 }); }
     await q.locator('#shapeMenu button', { hasText: name }).first().click();
     await q.waitForTimeout(800);
     await q.evaluate(() => document.getElementById('treeShape').again?.());
@@ -638,14 +638,14 @@ test('#3063 묶음 2: 누름 칸 44px와 글자 대비 4.5:1 — 담기 트리 �
   await p.waitForTimeout(600);
   assert.equal(await p.evaluate(() => ['strip', 'say'].filter((id) => document.getElementById(id).getClientRects().length).length), 0, '360 끝 화면은 메모와 댓글 칸을 접는다');
   await p.evaluate(async () => LT.swap((await Store.plantResult()).path));
-  await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree?.key && !!document.querySelector('#say [data-strip=memo]')?.getClientRects().length, null, { timeout: 20000 });
-  await p.evaluate(() => document.querySelector('#say [data-strip=memo]')?.click());
+  await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree?.key && !!document.querySelector('#pkBar [data-k=memo]')?.getClientRects().length, null, { timeout: 20000 });
+  await p.locator('#pkBar [data-k=memo]').click();
   await p.waitForTimeout(400);
   const noteForm = await p.evaluate(() => {
-    const inp = document.querySelector('#paperSlot #noteForm input'), btn = document.querySelector('#paperSlot #noteForm button');
+    const inp = document.querySelector('#pkNote textarea'), btn = document.querySelector('#pkNote .pkDone');
     if (!inp || !btn) return null;
-    const a = inp.getBoundingClientRect(), b = btn.getBoundingClientRect();
-    return { iw: a.width, ih: a.height, bw: b.width, bh: b.height };
+    const a = inp.getBoundingClientRect(), b = btn.getBoundingClientRect(), pad = getComputedStyle(btn, '::after');
+    return { iw: a.width, ih: a.height, bw: b.width, bh: b.height - parseFloat(pad.top) - parseFloat(pad.bottom) };
   });
   assert.ok(noteForm && noteForm.iw >= 43.5 && noteForm.ih >= 43.5 && noteForm.bw >= 43.5 && noteForm.bh >= 43.5, '360 놀이 결과를 심은 트리의 쪽지 입력칸·남기기 단추 44px: ' + JSON.stringify(noteForm));
 
@@ -686,7 +686,7 @@ test('#3063 묶음 2: 누름 칸 44px와 글자 대비 4.5:1 — 담기 트리 �
   await tapTalk(th.p);
   await th.p.waitForFunction(() => !document.getElementById('sidePanel').hidden && !!document.querySelector('#sidePanel header .plain'), null, { timeout: 5000 });
   await th.p.waitForTimeout(250);
-  const talkClose = await th.p.evaluate(() => { const r = document.querySelector('#sidePanel header .plain').getBoundingClientRect(); return { w: r.width, h: r.height }; });
+  const talkClose = await th.p.evaluate(() => { const b = document.getElementById('pkShut'), r = b.getBoundingClientRect(), a = getComputedStyle(b, '::after'), pad = (x) => parseFloat(x) || 0; return { w: r.width - pad(a.left) - pad(a.right), h: r.height - pad(a.top) - pad(a.bottom) }; });
   assert.ok(talkClose.w >= 43.5 && talkClose.h >= 43.5, '태국어 댓글 판 닫기 단추 44px: ' + JSON.stringify(talkClose));
   assert.deepEqual(th.errors, [], '태국어 화면 오류 0');
   await th.ctx.close();
@@ -856,7 +856,9 @@ test('#3213 쉴 때 화면 친구가 단추를 가리지 않는다(390·844·768
         const all = [...menu.querySelectorAll('button')];
         (all.find(b => b.textContent.trim() === name) || all.find(b => b.textContent.includes(name))).click();
       }, name);
-      await p.waitForFunction(() => document.getElementById('shapeMenu').hidden && Pal.layer.isConnected);
+      await p.waitForFunction(() => document.getElementById('shapeMenu').hidden);
+      if (width === 390 && ['회전 카드', '기억조각상', '영상 벽'].includes(name)) { await p.waitForFunction((s) => document.getElementById('treeShape').dataset.shape === s && !Pal.layer.isConnected, { '회전 카드': 'index', 기억조각상: 'statue', '영상 벽': 'wall' }[name]); seen.add(name); assert.equal(await p.locator('.palMe:visible,#limoBall:visible').count(), 0, tag + ' 모양 안에는 없다(보는 동안 아래 줄에 나온다)'); continue; }      // 화면 가득한 이 셋에는 친구가 들어가지 않는다(전체 보기와 같다)
+      await p.waitForFunction(() => Pal.layer.isConnected);
       await p.evaluate(() => {
         const h = document.getElementById('treeShape');
         h.again();
@@ -881,7 +883,7 @@ test('#3213 쉴 때 화면 친구가 단추를 가리지 않는다(390·844·768
       const covered = box => hit.rows.filter(row => overlap(box, row.clipBox)).map(row => row.name);
       const moved = spot.at.some((v, i) => v !== spot.base[i]);
       if (!spot.original.some(box => covered(box).length)) assert.deepEqual(spot.at, spot.base, tag + ' 빈 자리는 그대로');
-      if ((name === '길' && width !== 844) || (name === '마인드맵' && width !== 390)) assert.ok(moved, tag + ' 단추 위에서 비킨다');
+      if ((name === '길' && width > 760 && width !== 844) || (name === '마인드맵' && width !== 390)) assert.ok(moved, tag + ' 단추 위에서 비킨다');
       if (name === '마인드맵' && (width === 844 || width === 1366)) assert.equal(spot.at[1], spot.base[1], tag + ' 같은 높이 우선');
       if (name === '재생목록' && width === 390) assert.deepEqual(spot.at, spot.base, tag + ' 빈 곳이 없으면 제자리');
       if (moved) {
@@ -939,7 +941,7 @@ test('#3135 손님 신고 뒤 로그인: 같은 자리로 돌아와 신고 창�
   await g.go('/v51/tree?t=' + SHARE_B + '&m=treeb-m2');
   await p.waitForFunction(() => typeof TreePage === 'object' && TreePage.tree && TreePage.tree.moments.some((m) => m.momentKey === 'treeb-m2') && TreePage.now?.momentKey === 'treeb-m2' && !document.getElementById('safeMoment').hidden, null, { timeout: 20000 });
   // 1) 순간 신고: 손님은 로그인 창 → 돌아오면 그 순간에서 신고 창이 다시 열린다.
-  await p.locator('#safeMoment').click();
+  await press51(p, '#safeMoment');
   await p.waitForFunction(() => document.getElementById('join')?.open, null, { timeout: 10000 });
   const pendingMoment = await p.evaluate(() => { try { return JSON.parse(sessionStorage.getItem('lt51.safePending') || 'null'); } catch { return null; } });
   assert.equal(pendingMoment?.kind, 'moment', '손님이 누른 신고 대상을 적어 둔다');

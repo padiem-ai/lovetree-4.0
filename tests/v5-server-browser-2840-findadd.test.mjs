@@ -6,6 +6,7 @@ import { existsSync } from 'node:fs';
 import { startV5Server, SITE, REQUIRE, VIDEO, device, page, launchV5BrowserWithYouTubeFake, auditHitOwners } from './helpers/v5-server-2840.mjs';
 
 import { TT, ttUrl, installTikTokFake } from './helpers/tiktok-fake-791.mjs';
+import { press51, seeMemo51 } from './helpers/v5-server-2840-tree.mjs';
 
 let chromium, skip = false;
 try {
@@ -473,8 +474,7 @@ test('#3213 담기 응답을 기다릴 때만 글과 고른 느낌을 잠그고,
   await p.locator('#done').tap();
   await p.locator('#seeAt').waitFor();
   await p.reload();
-  await p.locator('#say [data-strip=memo]').tap();
-  await p.locator('#paperSlot').getByText('저장할 글에 이어서', { exact: true }).first().waitFor();
+  await seeMemo51(p, '저장할 글에 이어서');
 });
 test('#3213 담기 응답이 오지 않아도 글을 남기고, 이미 담긴 순간은 다시 눌러도 하나다', opts, async (t) => {
   const { p, server, memo, save } = await draft51(t);
@@ -504,8 +504,7 @@ test('#3213 담기 응답이 오지 않아도 글을 남기고, 이미 담긴 �
   await p.locator('#done').tap();
   await p.locator('#seeAt').waitFor();
   await p.reload();
-  await p.locator('#say [data-strip=memo]').tap();
-  await p.locator('#paperSlot').getByText('저장할 글', { exact: true }).first().waitFor();
+  await seeMemo51(p, '저장할 글');
 });
 
 for (const [step, path, method] of [['메모 보내기', '/api/v5/tree-extras', 'PUT'], ['목록 다시 읽기', '/api/workspace', 'GET']]) {
@@ -534,8 +533,7 @@ for (const [step, path, method] of [['메모 보내기', '/api/v5/tree-extras', 
     await p.locator('#done').tap();
     await p.locator('#seeAt').waitFor();
     await p.reload();
-    await p.locator('#say [data-strip=memo]').tap();
-    await p.locator('#paperSlot').getByText('저장할 글', { exact: true }).first().waitFor();
+    await seeMemo51(p, '저장할 글');
     const { trees } = (await server.workspace('subject-a')).doc;
     assert.equal(trees.length, 1);
     assert.equal(trees[0].moments.length, 1);
@@ -807,7 +805,7 @@ test('#3213 62-5 트리에서 그림을 놓으면 기본 트리로, 더 담기 �
   assert.equal((await serverState(server)).trees.length, 1);
   await save();
   await p.goto(tree, { waitUntil: 'networkidle' });
-  await p.locator('#seeAdd').click();
+  await press51(p, '#seeAdd');
   await drag('drop', { 'text/plain': ITEM_C.url, 'text/uri-list': ITEM_C.thumbnailUrl });
   assert.equal(await address.inputValue(), ITEM_C.url);
   assert.equal(await p.locator('#existingName').innerText(), '보고 있던 트리');

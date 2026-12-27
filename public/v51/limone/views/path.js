@@ -2,6 +2,7 @@
 //   구불구불한 길 위에 순간이 놓이고, 길의 색이 앞 순간의 감정 색에서 다음 순간의 감정 색으로 물들며 넘어간다(고르지 않은 순간은 기본 색).
 //   내 트리면 맨 아래 다섯 감정을 눌러 지금 순간의 감정을 고르고(다시 누르면 지움), 순간을 끌어(휴대폰은 꾹 눌러) 다른 순간에 놓으면 둘의 차례가 바뀐다.
 //   날짜는 날이 바뀌는 곳에만 적고, 90일 넘게 비면 쉰 기간을 적는다. 남의 공개 트리에는 [이 길 따라 걷기](어디까지 걸었는지 이 기기에만 기억).
+import {pocket} from './common.js';
 export function register(){
  const {el,button}=LT,DAY=864e5,GONE=new Set();let drawn=0;
  const dayOf=ms=>{if(!ms)return '';const d=new Date(ms),p=n=>String(n).padStart(2,'0');return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())};
@@ -13,7 +14,7 @@ export function register(){
   const items=tree.items,n=items.length,wide=o.mode==='full',W=host.clientWidth,sign=[tree.key,n].join(' ');
   if(host.pathSign!==sign){host.pathSign=sign;host.pathTop=null}
   const was=host.querySelector('.roadRoll');if(was)host.pathTop=was.scrollTop;
-  const own=!!o.onFeel,size=wide?W<560?66:92:58,per=clamp(Math.floor((W-24)/(size*(wide?1.62:1.5))),3,9),cell=(W-24)/per,rowH=size+(wide?74:62),rows=Math.ceil(n/per),top=size/2+(wide?44:36),full=top+(rows-1)*rowH+size/2+44;
+  const own=!!o.onFeel,pk=pocket(o.mode),size=pk?clamp((W-24)*.213,58,84):wide?W<560?66:92:58,per=pk?4:clamp(Math.floor((W-24)/(size*(wide?1.62:1.5))),3,9),cell=(W-24)/per,rowH=size+(pk?71:wide?74:62),rows=Math.ceil(n/per),top=size/2+(wide?44:36),full=top+(rows-1)*rowH+size/2+44;
   const pts=items.map((_,i)=>{const r=Math.floor(i/per),c=i%per,x=r%2?per-1-c:c;return [12+cell*(x+.5),top+r*rowH+(c%2?1:-1)*(wide?11:7)]});
   const box=el('div','roadView'),roll=el('div','roadRoll'),land=el('div','roadLand'),id='rd'+(++drawn)+'-';land.style.height=full+'px';
   // 길: 한 토막마다 앞 순간의 색에서 다음 순간의 색으로

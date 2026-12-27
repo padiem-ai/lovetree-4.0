@@ -299,7 +299,9 @@ const Ver=(()=>{
   const wireTyped=()=>document.addEventListener('input',e=>{const f=e.composedPath()[0];if(f instanceof HTMLTextAreaElement||f instanceof HTMLInputElement&&['text','url'].includes(f.type))typed.add(f)},true);
   function unsaved(){
     for(const f of typed)if(!f.isConnected)typed.delete(f);
-    return [...typed].some(f=>f.value.trim()&&f.getClientRects().length&&!f.matches('.brFind')&&!f.closest('.writer'))
+    // 휴대폰의 5.1 트리 화면은 쓰던 댓글을 접어 둔다. 속마음 칸(#pkNote)은 저절로 저장한다.
+    const kept=f=>f.id==='sayText'&&document.documentElement.classList.contains('pkOnly');
+    return [...typed].some(f=>f.value.trim()&&(f.getClientRects().length||kept(f))&&!f.matches('.brFind')&&!f.closest('.writer,#pkNote'))
   }
   async function leave(to){
     if(unsaved()&&!await LT.ask(T('verUnsaved'),{okLabel:T('verGo'),cancelLabel:T('cancel')}))return;

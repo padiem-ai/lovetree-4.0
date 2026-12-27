@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { startV5Server, SITE, REQUIRE, device } from './helpers/v5-server-2840.mjs';
 import { skip, launchBrowser } from './helpers/v5-server-2840-browser.mjs';
-import { save51, open51, tapPlay } from './helpers/v5-server-2840-tree.mjs';
+import { save51, open51, tapPlay, press51 } from './helpers/v5-server-2840-tree.mjs';
 
 const opts = { skip: REQUIRE ? false : skip, timeout: 180000 };
 const start = async (t) => { const server = await startV5Server({ root: SITE }), browser = await launchBrowser(); t.after(async () => { await browser.close(); await server.close(); }); return { server, browser }; };
@@ -52,7 +52,7 @@ const inPlace = async (p, sel, label, at) => {
   const s = await player(p); assert.deepEqual([s.n, s.playing, s.big, s.seen, s.left, await p.evaluate(onPhoto, sel)], [1, true, true, true, false, true], label + ': 재생기는 하나이고 그 사진 자리에서 보이게 돈다 ' + JSON.stringify(s));
 };
 
-test('#3213 42-2 눕힌 휴대폰(폭 844 · 높이 390): 느낌은 전처럼 보드와 길에만 붙는다 — 마인드맵에 느낌 색이 없고 축하의 색도 휴대폰과 같다', opts, async (t) => {
+test('#3213 42-2 눕힌 휴대폰(폭 844 · 높이 390): 느낌 색은 세운 휴대폰 · 컴퓨터 화면처럼 모든 모양에 붙고(디자인 11판), 축하의 색은 휴대폰과 같다', opts, async (t) => {
   const { server, browser } = await start(t);
   const look = async (width, height) => {
     const dev = await lively(browser, server.origin, { width, height }), { p } = dev;
@@ -66,7 +66,7 @@ test('#3213 42-2 눕힌 휴대폰(폭 844 · 높이 390): 느낌은 전처럼 �
   const phone = await look(390, 844), lying = await look(844, 390), desk = await look(1366, 900);
   assert.ok(phone.inks, '축하 화면이 점을 칠한다: ' + JSON.stringify(phone));
   assert.deepEqual(lying, phone, '눕힌 휴대폰은 세운 휴대폰과 같다');
-  assert.deepEqual([phone.feels, desk.feels, desk.inks !== phone.inks], ['5', '3', true], '컴퓨터 화면에서만 느낌 값이 모든 모양에 붙는다');
+  assert.deepEqual([phone.feels, desk.feels, desk.inks !== phone.inks], ['3', '3', true], '느낌 값이 휴대폰과 컴퓨터 화면의 모양에 붙는다');
 });
 
 test('#3213 56-1 LP 전체 보기: 창이 높아도 재생 단추가 재생기를 덮지 않고, [영상 크게]에서 창이 좁아도 ‹ › 가 재생기 뒤에 깔리지 않는다', opts, async (t) => {
@@ -84,7 +84,7 @@ test('#3213 56-1 LP 전체 보기: 창이 높아도 재생 단추가 재생기�
     return bad;
   });
   for (const [width, height] of [[1366, 900], [1366, 1300], [1920, 1200], [768, 1024], [1000, 900]]) {
-    await p.setViewportSize({ width, height }); await open51(dev, key); await p.locator('#seeBig').click(); await until(p, () => !!document.querySelector('#treeShape .limeBox').shadowRoot.querySelector('.lpWide .lpKeys .lpMain'));
+    await p.setViewportSize({ width, height }); await open51(dev, key); await press51(p, '#seeBig'); await until(p, () => !!document.querySelector('#treeShape .limeBox').shadowRoot.querySelector('.lpWide .lpKeys .lpMain'));
     await inShape(p, (r) => r.querySelector('.lpKeys .lpMain').click()); await until(p, shown);      // 판이 올라와 재생기가 보일 때까지
     let at = await player(p); assert.deepEqual([at.n, at.big, at.seen, await meets()], [1, true, true, []], width + '×' + height + ' 전체 보기: 재생기는 하나이고 아무것도 덮지 않는다');
     await inShape(p, (r) => r.querySelector('.lpAside .lpBigBtn:not(.obSound)').click()); await until(p, () => document.querySelector('#treeShape .limeBox').shadowRoot.querySelector('.lpWide').classList.contains('large')); await until(p, shown);
@@ -121,7 +121,7 @@ test('#3281 그림책 연필은 양쪽 보기에서 44px이고 글을 가리지 
     await book.locator('.jacket').click();
     await book.locator('.jacket').waitFor({ state: 'detached' });
     for (const mode of ['small', 'full']) {
-      if (mode === 'full') await p.locator('#seeBig').click();
+      if (mode === 'full') await press51(p, '#seeBig');
       await p.locator('#treeShape .book.' + mode).waitFor();
       for (const width of [768, 1024, 1366, 1920]) {
         await p.setViewportSize({ width, height: 900 });
@@ -163,7 +163,7 @@ test('#3281 그림책 연필은 양쪽 보기에서 44px이고 글을 가리지 
       await p.mouse.move(rect.x + rect.width * .85, rect.y + rect.height * .6, { steps: 12 });
       await p.mouse.up();
       await until(p, () => TreePage.at === 0);
-      await p.locator('#seeBig').click();
+      await press51(p, '#seeBig');
     }
   }
   assert.deepEqual(dev.errors, []);
@@ -235,7 +235,7 @@ async function calendarDraft(t) {
       window.lastMemo = null;
     });
     const response = p.waitForResponse((res) => res.request().method() === 'PATCH' && res.url().includes('/api/workspace') && res.status() === 500, { timeout: 6000 });
-    if (outside) await p.locator('#seeShape').click();
+    if (outside) await press51(p, '#seeShape');
     else await p.keyboard.press('Enter');
     const res = await response;
     await res.finished();
@@ -262,7 +262,7 @@ test('#3281 달력 저장 실패: 초점을 옮기지 않고 다시 열어 그�
   await p.keyboard.press('Escape');
   await fail('다시 저장');
   await open('다시 저장');
-  await p.locator('#seeShape').click();
+  await press51(p, '#seeShape');
   await until(p, () => TreePage.now.memo === '다시 저장');
   const saved = await p.evaluate(async (k) => (await (await fetch('/api/v5/tree-extras?treeId=' + encodeURIComponent(k))).json()).extras, key);
   assert.equal(saved.moments['v51-moment-00001'].memo, '다시 저장');
@@ -313,7 +313,7 @@ test('#3281 달력 저장 실패: 순간과 트리별로 보관하고 회원을 
 
 test('#3213 57 그림책: 사진을 길게 눌러 돋보기를 보다가 손을 떼어도 오류가 없고, 그 누름으로 영상이 시작되지 않는다(1366)', opts, async (t) => {
   const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev, key = await save51(dev, 'book', 4);
-  await open51(dev, key); await p.locator('#seeBig').click(); await until(p, () => !!document.querySelector('#treeShape .limeBox').shadowRoot.querySelector('.book.full .bkPhoto .node'));
+  await open51(dev, key); await press51(p, '#seeBig'); await until(p, () => !!document.querySelector('#treeShape .limeBox').shadowRoot.querySelector('.book.full .bkPhoto .node'));
   const c = await inShape(p, (r) => { const q = r.querySelector('.book.full .bkPhoto .node').getBoundingClientRect(); return [q.left + q.width / 2, q.top + q.height / 2]; });
   await p.mouse.move(c[0], c[1]); await p.mouse.down(); await until(p, () => !document.querySelector('#treeShape .limeBox').shadowRoot.querySelector('.lens').hidden);
   await p.mouse.up(); await p.waitForTimeout(400);
@@ -324,7 +324,7 @@ test('#3213 57 그림책: 사진을 길게 눌러 돋보기를 보다가 손을 
 test('#3213 55-7 달력 전체 보기: 사진 자리에서 도는 중에 순간이 바뀌어도(다른 날 · 끝까지 봄 · 뜯긴 더미) 재생기는 새 사진 자리에서 보이게 돈다(1366)', opts, async (t) => {
   const { server, browser } = await start(t), dev = await lively(browser, server.origin), { p } = dev, top = '.top .node';
   const key = await plant(dev, 'calendar', clips(5, (i) => ({ at: Date.UTC(2026, 11, 2 + i * 3, 3) })));
-  await open51(dev, key); await p.locator('#seeBig').click(); await until(p, () => !!document.querySelector('#treeShape .limeBox').shadowRoot.querySelector('.calendar.full.sized .top .node'));
+  await open51(dev, key); await press51(p, '#seeBig'); await until(p, () => !!document.querySelector('#treeShape .limeBox').shadowRoot.querySelector('.calendar.full.sized .top .node'));
   await watching(p);
   await inShape(p, (r) => r.querySelector('.top .node').click()); await inPlace(p, top, '사진을 누름', 0);
   await inShape(p, (r) => r.querySelector('.cd.has:not(.on)').click()); await inPlace(p, top, '다른 날을 누름', 1);
@@ -341,7 +341,7 @@ test('#3213 55-7 달력 전체 보기: 사진 자리에서 도는 중에 순간�
 
 test('#3213 57-1 그림책 전체 보기: 도는 중에 책이 다시 지어져도(연필로 메모 저장 · 책등 차례 바꾸기) 재생기는 사진 자리에서 이어 돈다(1366)', opts, async (t) => {
   const { server, browser } = await start(t), dev = await lively(browser, server.origin), { p } = dev, photo = '.left .bkPhoto .node', key = await plant(dev, 'book', clips(4));
-  await open51(dev, key); await p.locator('#seeBig').click(); await until(p, () => !!document.querySelector('#treeShape .limeBox').shadowRoot.querySelector('.book.full .bkPhoto .node'));
+  await open51(dev, key); await press51(p, '#seeBig'); await until(p, () => !!document.querySelector('#treeShape .limeBox').shadowRoot.querySelector('.book.full .bkPhoto .node'));
   await watching(p); await inPlace(p, photo, '들어옴', 0);
   // 책이 다시 지어졌는지는 앞의 자리(.bkSeat)가 화면에서 떨어졌는지로 안다.
   const mark = () => inShape(p, (r) => { window.__was = r.querySelector('.bkSeat'); }), rebuilt = () => until(p, () => !window.__was.isConnected);
@@ -358,7 +358,7 @@ test('#3213 57-1 그림책 전체 보기: 도는 중에 책이 다시 지어져�
 test('#3213 57-1 그림책 전체 보기: 끝까지 봐서 다음 순간으로 넘어갈 때, 책장이 넘어가는 동안에는 돌지 않고 자리가 보인 뒤에 돈다(1366)', opts, async (t) => {
   const { server, browser } = await start(t), dev = await lively(browser, server.origin), { p } = dev, photo = '.left .bkPhoto .node';
   const key = await plant(dev, 'book', clips(4, (i) => (i === 1 ? { whole: true, start: 0, hit: 0, end: 0 } : {})));
-  await open51(dev, key); await p.locator('#seeBig').click(); await until(p, () => !!document.querySelector('#treeShape .limeBox').shadowRoot.querySelector('.book.full .bkPhoto .node'));
+  await open51(dev, key); await press51(p, '#seeBig'); await until(p, () => !!document.querySelector('#treeShape .limeBox').shadowRoot.querySelector('.book.full .bkPhoto .node'));
   await watching(p); await inPlace(p, photo, '들어옴', 0);
   // 구간의 끝: 다음 순간으로 책장이 넘어간다
   await p.evaluate(() => TreePage.seek(TreePage.now.end - .5));
@@ -378,7 +378,7 @@ test('#3213 57-1 · 59-2 저절로 시작하는 재생은 소리 없이 시작�
   {
     const dev = await lively(browser, server.origin), { p } = dev, key = await plant(dev, 'book', clips(4)); await open51(dev, key); await until(p, () => !!window.YT); await hearing(p);
     await tapPlay(p); await until(p, () => TreePage.playing); assert.equal((await player(p)).quiet, false, '그림책: 눌러서 튼 영상은 소리가 난다');
-    await p.locator('#seeBig').click(); await until(p, () => TreePage.playing && !!document.querySelector('#treeShape .limeBox').shadowRoot.querySelector('.bkSeat iframe'));
+    await press51(p, '#seeBig'); await until(p, () => TreePage.playing && !!document.querySelector('#treeShape .limeBox').shadowRoot.querySelector('.bkSeat iframe'));
     const vox = () => inShape(p, (r) => r.querySelector('.bkSeat .bkTools button').textContent), say = await p.evaluate(() => [T('soundOn'), T('mute')]);
     let s = await player(p); assert.deepEqual([s.n, s.quiet, s.seen, await vox()], [1, true, true, say[0]], '그림책: 들어오면 사진 자리에서 소리 없이 돌고, 소리 단추는 [' + say[0] + ']다');
     await inShape(p, (r) => r.querySelector('.bkSeat .bkTools button').click()); await until(p, loud);
@@ -387,7 +387,7 @@ test('#3213 57-1 · 59-2 저절로 시작하는 재생은 소리 없이 시작�
   }
   {
     const dev = await lively(browser, server.origin), { p } = dev, key = await plant(dev, 'statue', clips(4)); await open51(dev, key); await until(p, () => !!window.YT); await hearing(p);
-    await p.locator('#seeBig').click(); await until(p, still); let s = await player(p); assert.deepEqual([s.n, s.quiet, s.big, s.left], [1, true, true, false], '기억조각상: 들어오면 가운데 그림에서 소리 없이 돈다');
+    await press51(p, '#seeBig'); await until(p, still); let s = await player(p); assert.deepEqual([s.n, s.quiet, s.big, s.left], [1, true, true, false], '기억조각상: 들어오면 가운데 그림에서 소리 없이 돈다');
     await p.evaluate(() => document.getElementById('seeSound').click()); await until(p, loud); assert.equal((await player(p)).quiet, false, '기억조각상: 소리를 켠다');
     await p.evaluate(() => document.getElementById('seeBig').click()); await until(p, () => !document.getElementById('treePage').classList.contains('held'));
     await p.evaluate(() => document.getElementById('seeNext').click()); await until(p, () => TreePage.at === 1 && !TreePage.playing);
@@ -402,7 +402,7 @@ test('#3281 그림책: 메모만 읽기에서 뒤로 가면 열린 창과 낭독
   const dev = await lively(browser, server.origin), { p } = dev;
   const key = await plant(dev, 'book', clips(6, i => ({ memo: '낭독 ' + i })));
   await open51(dev, key);
-  await p.locator('#seeBig').click();
+  await press51(p, '#seeBig');
   await p.locator('#treeShape [data-read="flow"]').click();
   await p.evaluate(() => {
     const start = window.setInterval, stop = window.clearInterval;
@@ -436,7 +436,7 @@ test('#3213 56-2: 판 전체 보기의 세 기호와 번호가 재생 상태를 
   for (const [width, height] of [[1366, 900], [768, 1024]]) {
     await p.setViewportSize({ width, height });
     await open51(dev, key);
-    await p.locator('#seeBig').click();
+    await press51(p, '#seeBig');
     const box = p.locator('#treeShape .lpWide');
     const main = box.locator('.lpKeys .lpMain');
     await main.waitFor();

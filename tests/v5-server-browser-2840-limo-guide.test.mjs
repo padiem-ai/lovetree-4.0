@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { REQUIRE, page, device } from './helpers/v5-server-2840.mjs';
 import { listData, mockLists } from './helpers/v51-lists.mjs';
-import { tapPlay } from './helpers/v5-server-2840-tree.mjs';
+import { tapPlay, press51, askFriend51 } from './helpers/v5-server-2840-tree.mjs';
 import { launchBrowser, skip, share, start, mine, up, ballUp } from './helpers/v51-limo.mjs';
 
 // ---------- 처음 안내와 화면 안내(guide.js · tips.js · pal.js) ----------
@@ -55,7 +55,7 @@ test('#3215 처음 한 번의 말풍선과 손가락: 트리를 열 때마다 �
   const at = p.locator('#tutor .ttBar b'); await p.locator('#tutor .ttBar button', { hasText: '›' }).click(); assert.match(await at.textContent(), /^2 \/ \d+$/);
   await p.keyboard.press('Escape'); await p.waitForFunction(() => !Guide51.on && !document.getElementById('tutor') && document.activeElement !== document.body, null, { timeout: 3000 });
   // 손님은 내 메뉴가 없어 AI 창에서 연다.
-  const g = await page(browser, server.origin, { width: 390 }); await up(g, '/v51/tree?g=s2'); await ballUp(g.p); await g.p.locator('#limoBall').click(); await g.p.locator('.hbFoot button', { hasText: '이 화면 안내' }).click(); await g.p.locator('#tutor').waitFor({ timeout: 8000 });
+  const g = await page(browser, server.origin, { width: 390 }); await up(g, '/v51/tree?g=s2'); await askFriend51(g.p); await g.p.locator('.hbFoot button', { hasText: '이 화면 안내' }).click(); await g.p.locator('.ltWalk').waitFor({ timeout: 8000 });      // 휴대폰의 트리 화면은 제 단추를 하나씩 짚어 준다
   assert.deepEqual([dev.errors, g.errors], [[], []]);
 });
 
@@ -97,7 +97,7 @@ test('#3215 안내: 열일곱 모양의 친구와 모든 화면에서 있는 단
     const [want, got] = [await p.evaluate((s) => T('tt_' + s).split('|'), k), await tour()];
     assert.equal(want.length, await p.evaluate((s) => Guide51.SCREEN[s].length, k), k + ': 말과 짚을 곳의 수가 같다'); assert.deepEqual(got.out.map((x) => x[0]), want, k); assert.deepEqual([got.out.filter((x) => x.includes(false)), got.clicks, got.small, got.same], [[], 0, [], true], k);
   }
-  await p.evaluate(() => Guide51.open()); await p.locator('#tutor .ttTabs [data-k=menu]').click(); assert.equal(await p.locator('#tutor .ttBar b').textContent(), '1 / 8', '메뉴 여덟 줄'); await p.setViewportSize({ width: 390, height: 844 }); await p.waitForTimeout(700); await p.evaluate(() => Guide51.close()); assert.deepEqual((await tour()).small, [], '390 의 누름 칸');
+  await p.evaluate(() => Guide51.open()); await p.locator('#tutor .ttTabs [data-k=menu]').click(); assert.equal(await p.locator('#tutor .ttBar b').textContent(), '1 / 8', '메뉴 여덟 줄'); await p.setViewportSize({ width: 390, height: 844 }); await p.waitForTimeout(700); await p.evaluate(() => Guide51.close()); await up(dev, '/v51/'); await p.waitForTimeout(700); assert.deepEqual((await tour()).small, [], '390 의 누름 칸');
   assert.deepEqual(dev.errors, []);
 });
 
@@ -118,8 +118,8 @@ test('#3215 안내: 가만히 두면 돌아다니고, 영상이 나오거나 움
   await q.evaluate(() => Guide51.open()); await q.waitForFunction(() => !TreePage.playing, null, { timeout: 4000 }); await q.keyboard.press('Escape'); await q.waitForFunction(() => TreePage.playing, null, { timeout: 6000 });
   // 재생기가 모양 안으로 들어오는 보기에서는 친구가 숨는다.
   for (const s of ['wall', 'index', 'book']) {
-    await q.evaluate(async ([k, s]) => { await account.look(k, s); await Store.load(); LT.go('/tree?t=' + k); }, [key, s]); await q.waitForFunction((s) => document.getElementById('treeShape').dataset.shape === s, s, { timeout: 8000 }); await q.waitForTimeout(400); await q.locator('#seeBig').click(); await q.waitForTimeout(900);
-    const bad = await q.evaluate(() => { const l = Pal51.layer; if (!l?.isConnected || l.hidden) return []; const hit = (a, b) => a.left < b.right - 1 && a.right > b.left + 1 && a.top < b.bottom - 1 && a.bottom > b.top + 1, frames = Limo51.films(); return [...l.querySelectorAll('.palMe,.palTalk:not([hidden])')].filter((e) => frames.some((f) => hit(e.getBoundingClientRect(), f))).map((e) => e.className); }); assert.deepEqual(bad, [], s); await q.locator('#seeBig').click(); await q.waitForTimeout(300);
+    await q.evaluate(async ([k, s]) => { await account.look(k, s); await Store.load(); LT.go('/tree?t=' + k); }, [key, s]); await q.waitForFunction((s) => document.getElementById('treeShape').dataset.shape === s, s, { timeout: 8000 }); await q.waitForTimeout(400); await press51(q, '#seeBig'); await q.waitForTimeout(900);
+    const bad = await q.evaluate(() => { const l = Pal51.layer; if (!l?.isConnected || l.hidden) return []; const hit = (a, b) => a.left < b.right - 1 && a.right > b.left + 1 && a.top < b.bottom - 1 && a.bottom > b.top + 1, frames = Limo51.films(); return [...l.querySelectorAll('.palMe,.palTalk:not([hidden])')].filter((e) => frames.some((f) => hit(e.getBoundingClientRect(), f))).map((e) => e.className); }); assert.deepEqual(bad, [], s); await press51(q, '#seeBig'); await q.waitForTimeout(300);
   }
   assert.deepEqual(d.errors, []); await d.ctx.close();
 });

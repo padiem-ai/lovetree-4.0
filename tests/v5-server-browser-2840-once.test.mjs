@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { startV5Server, SITE, REQUIRE, VIDEO, device, launchV5BrowserWithYouTubeFake } from './helpers/v5-server-2840.mjs';
+import { press51 } from './helpers/v5-server-2840-tree.mjs';
 
 let chromium, skip = false;
 try {
@@ -102,10 +103,7 @@ test('#3135 담기를 다시 누르면 같은 순간 번호이고, 공개 트리
   await dev.go('/v51/tree?t=' + encodeURIComponent(treeKey));
   await p.waitForFunction((k) => document.documentElement.classList.contains('up') && typeof TreePage === 'object' && TreePage.tree?.key === k && !document.getElementById('treePage').hidden, treeKey, { timeout: 20000 });
   const say = p.locator('#sayText');
-  if (!(await say.isVisible())) {
-    const flow = p.locator('#see [data-strip=flow]:visible, #letter [data-strip=flow]:visible, #say [data-strip=flow]:visible').first();
-    if (await flow.count()) await flow.click();
-  }
+  await press51(p, '#seeTalk');
   await say.waitFor({ state: 'visible', timeout: 10000 });
   await p.locator('#sayText').fill('같은 댓글');
   failSaid = 1;
@@ -129,7 +127,7 @@ test('#3135 담기를 다시 누르면 같은 순간 번호이고, 공개 트리
   assert.equal(said[2].body.body, '다른 댓글');
   await p.locator('#say button.yes').click();
   await p.waitForFunction(() => (document.getElementById('seeTalk')?.textContent || '').includes('1'), null, { timeout: 20000 });
-  await p.locator('#seeTalk').click();
+  await press51(p, '#seeTalk');
   await p.locator('.talkReplyOpen').click();
   await p.locator('.talkReplyForm textarea').fill('같은 답');
   failSaid = 1;

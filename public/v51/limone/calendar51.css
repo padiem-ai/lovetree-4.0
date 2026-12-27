@@ -56,3 +56,5 @@ button.dday{display:inline-flex;align-items:center;gap:6px;min-height:44px;paddi
 .calendar.oneCal.monthly .cmGrid{display:grid}.calendar.oneCal.monthly .cmNav{display:flex}.calendar.oneCal.monthly .cmTop{justify-content:space-between}
 .calendar.oneCal.monthly .loveMenu{left:0;right:auto;flex-direction:row}
 :host(.clean) .calSwap{background:var(--ink);color:var(--bg)}
+/* 폭 360 의 작은 판: 44px 일곱 칸은 308px 다. 판을 양쪽 4px 씩 넓히고(phone51.css) 안쪽 여백을 비워 토요일 칸이 판 밖으로 나가지 않게 한다 */
+@container (max-width:331px){.calendar.oneCal.monthly .calMonth{padding-inline:0}}

@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { startV5Server, SITE, VIDEO, REQUIRE, page, device, auditHitOwners } from './helpers/v5-server-2840.mjs';
 import { skip, launchBrowser } from './helpers/v5-server-2840-browser.mjs';
+import { press51 } from './helpers/v5-server-2840-tree.mjs';
 
 const OPT = { skip: REQUIRE ? false : skip, timeout: 120000 };
 const SIZES = [[390, 844], [768, 1024], [1366, 768]];
@@ -66,7 +67,7 @@ test('#3213 01-2 예전 판: 손님은 대문 맨 끝 줄, 회원은 내 메뉴�
   assert.deepEqual(await leave(guest.p, () => old.click()), ['/v41/?lang=ko', '41']);
   // 손님이 보던 공개 트리는 4.1 의 방문 책으로 이어진다
   await guest.go('/v51/tree?t=' + SHARE); await guest.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
-  await guest.p.locator('#seeMenu').click();
+  await press51(guest.p, '#seeMenu');
   assert.ok(await guest.p.locator('#momentMenu [data-go41]').isVisible());
   assert.deepEqual(await leave(guest.p, () => guest.p.locator('#momentMenu [data-go41]').click()), ['/v41/?lang=ko#visit/' + SHARE + '/book?moment=b-m-1', '41']);
   // 회원: 내 트리를 보다가 사람 단추 → 내 메뉴의 줄
@@ -147,7 +148,7 @@ test('5.1 머리줄의 4.1 줄을 뺀다: 손님·회원 390·768·1366 에서 �
     await ready(p, '');
     await p.waitForFunction(() => !!TreePage.tree, null, { timeout: 20000 });
     assert.deepEqual(await shown(p), [], width + ': 머리줄에 4.1 줄 없음');
-    const menu = p.locator('#seeMenu');
+    const menu = p.locator('#seeMenu:visible,#pkMore:visible').first();
     assert.ok(await menu.isVisible(), width + ': 손님에게 더 보기 단추가 보인다');
     await menu.click();
     const go41 = p.locator('#momentMenu [data-go41]');
@@ -158,7 +159,7 @@ test('5.1 머리줄의 4.1 줄을 뺀다: 손님·회원 390·768·1366 에서 �
         return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
       }), width + ': 안내가 4.1 줄을 가리지 않는다');
       const linkBox = await go41.boundingBox();
-      const navBox = await p.locator('#menu').boundingBox();
+      const navBox = await p.locator('#menu').boundingBox() || { y: p.viewportSize().height };      // 휴대폰의 트리 화면에는 아래 메뉴가 없다
       assert.ok(linkBox.y >= 0 && linkBox.y + linkBox.height <= navBox.y, width + ': 아래 메뉴 위로 온전히 보인다');
     }
     await Promise.all([p.waitForURL(/\/v41\//, { timeout: 15000 }), go41.click()]);

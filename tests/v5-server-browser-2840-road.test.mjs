@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { startV5Server, SITE, VIDEO, REQUIRE } from './helpers/v5-server-2840.mjs';
 import { skip, launchBrowser } from './helpers/v5-server-2840-browser.mjs';
-import { clean51 } from './helpers/v5-server-2840-tree.mjs';
+import { clean51, press51 } from './helpers/v5-server-2840-tree.mjs';
 import { settleRects } from './helpers/v5-steady-2840.mjs';
 
 const SHAPES = ['하트', '별', '물방울', '멋짐', '귀여움', ''];
@@ -35,7 +35,7 @@ test('#3213 감정길과 축하 화면: 컴퓨터 화면은 확정 디자인대�
     const d = await device(browser, server.origin, { width: 1366 }), { p } = d;
     const key = await d.save('감정길 여섯', make(6, 'road6')); await d.open(key);
     assert.deepEqual(await p.evaluate(() => [document.querySelectorAll('.roadPc').length, document.querySelectorAll('.roadName,.roadPlus,.roadGo').length]), [1, 0], '작은 판에는 순간과 느낌만 있다');
-    await p.locator('#seeBig').click(); await p.waitForFunction(() => !!document.querySelector('.roadPlus'));
+    await press51(p, '#seeBig'); await p.waitForFunction(() => !!document.querySelector('.roadPlus'));
     const big = await p.evaluate(() => ({ one: document.querySelector('.roadOne').offsetWidth, names: document.querySelectorAll('.roadName').length, memo: document.querySelector('.roadName.memo')?.textContent, sides: document.querySelectorAll('.roadSide svg').length, go: document.querySelector('.roadGo').textContent, spill: document.querySelector('.roadLand').scrollWidth - document.querySelector('.roadLand').clientWidth }));
     assert.ok(big.one >= 120, '순간이 크다: ' + big.one); assert.deepEqual([big.names, big.memo, big.go], [6, '처음 본 날의 메모', '감정길 걷기']); assert.ok(big.sides >= 3 && big.spill <= 1, JSON.stringify(big));
     const tap = await p.evaluate(() => [...document.querySelectorAll('.roadFoot button')].map((b) => { const r = b.getBoundingClientRect(), s = getComputedStyle(b, '::after'); return Math.round(r.height - parseFloat(s.top) - parseFloat(s.bottom)); }));
@@ -46,9 +46,9 @@ test('#3213 감정길과 축하 화면: 컴퓨터 화면은 확정 디자인대�
     assert.equal(await p.locator('.roadGo').textContent(), '그만 걷기');
     await p.waitForFunction(() => TreePage.at >= 1, null, { timeout: 9000 });
     assert.deepEqual([await p.evaluate(() => TreePage.playing), wrote.filter((x) => !/events|visit/.test(x))], [false, []], '걷는 동안 영상도 저장도 없다');
-    await p.locator('#seeBig').click(); await p.waitForFunction(() => !document.querySelector('.roadPal') && !document.getElementById('treeShape').walking, null, { timeout: 5000 });
+    await press51(p, '#seeBig'); await p.waitForFunction(() => !document.querySelector('.roadPal') && !document.getElementById('treeShape').walking, null, { timeout: 5000 });
     // 끌어서 차례 바꾸기는 그대로다
-    await p.locator('#seeBig').click(); await p.waitForFunction(() => !!document.querySelector('.roadPlus'));
+    await press51(p, '#seeBig'); await p.waitForFunction(() => !!document.querySelector('.roadPlus'));
     assert.ok(await p.evaluate(() => document.querySelector('.roadRoll').classList.contains('can')), '끌어서 차례를 바꿀 수 있다');
     await p.locator('.roadPlus').click(); await p.waitForFunction(() => Composer.on, null, { timeout: 5000 });
     assert.deepEqual(d.errors, []); await d.ctx.close();
@@ -57,7 +57,7 @@ test('#3213 감정길과 축하 화면: 컴퓨터 화면은 확정 디자인대�
   await t.test('감정길 꾸미기: 크기와 배경을 고르면 바로 바뀌고 트리에 남으며, 남의 트리에는 단추 없이 그대로 보인다', async () => {
     const d = await device(browser, server.origin, { width: 1366, reducedMotion: 'reduce' }), { p } = d;
     const key = await d.save('꾸밀 감정길', make(6, 'dressroad')); await d.open(key); assert.equal(await p.locator('#seeDress').isVisible(), false, '작은 판에는 없다');
-    const full = async (p) => { await p.locator('#seeBig').click(); await p.waitForFunction(() => document.getElementById('treePage').classList.contains('bigStage') && !!document.querySelector('.roadName')); };
+    const full = async (p) => { await press51(p, '#seeBig'); await p.waitForFunction(() => document.getElementById('treePage').classList.contains('bigStage') && !!document.querySelector('.roadName')); };
     const look = (p) => p.evaluate(() => { const v = document.querySelector('#treeShape>.roadView'); return [document.querySelector('.roadOne').offsetWidth, v.classList.contains('own'), v.classList.contains('night'), /rgb\(74, 74, 146\)/.test(getComputedStyle(v).backgroundImage)]; });
     await full(p); const was = await look(p); assert.deepEqual(was.slice(1), [false, false, false]); await p.locator('#seeDress').click();
     assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('#dressBox .dbRow span')].map((e) => e.textContent)), ['사진 크기']);
@@ -74,7 +74,7 @@ test('#3213 감정길과 축하 화면: 컴퓨터 화면은 확정 디자인대�
   await t.test('축하 화면: 여섯 순간에도 열리고, 소리는 처음에 꺼져 있으며 켜면 기억한다', async () => {
     const d = await device(browser, server.origin, { width: 1366 }), { p } = d;
     // 서른이 안 된 트리는 게이지의 목록에 축하 단추가 없다. 마인드맵의 [전체 보기] 가운데를 눌러 연다
-    const key = await d.save('축하 여섯', make(6, 'cheer6'), 'mind'), cheer = async () => { await d.open(key, '#treeShape .limeBox'); await p.waitForTimeout(400); if (!await p.locator('#mapAll').isVisible()) await p.locator('#seeBig').click(); await p.locator('#mapAll .mapHeart').click(); };
+    const key = await d.save('축하 여섯', make(6, 'cheer6'), 'mind'), cheer = async () => { await d.open(key, '#treeShape .limeBox'); await p.waitForTimeout(400); if (!await p.locator('#mapAll').isVisible()) await press51(p, '#seeBig'); await p.locator('#mapAll .mapHeart').click(); };
     await cheer();
     await p.waitForFunction(() => document.getElementById('cheer').open); await p.waitForFunction(() => document.getElementById('cheer').classList.contains('ready'), null, { timeout: 8000 });
     const look = () => p.evaluate(() => ({ steps: [...document.querySelectorAll('#cheerSteps button')].map((b) => b.disabled), tip: document.getElementById('cheerTip').textContent, tipOn: document.getElementById('cheerTip').offsetHeight > 0, fx: document.getElementById('cheerFx').title, box: document.getElementById('cheerFx').offsetWidth, balls: Cheer.balls }));
@@ -134,7 +134,7 @@ test('#3213 감정길과 축하 화면: 컴퓨터 화면은 확정 디자인대�
   await t.test('전체 보기의 위 줄: 오른쪽에 [꾸미기] · [모양 바꾸기] · [✕], 그 아래 게이지. 날짜 목록과 축하는 같은 날수를 말한다', async () => {
     const d = await device(browser, server.origin, { width: 1366, reducedMotion: 'reduce' }), { p } = d, first = Date.now() - 40 * 864e5;
     const key = await d.save('위 줄', make(31, 'toprow').map((m, i) => ({ ...m, at: i < 30 ? first + i * 19 / 29 * 864e5 : Date.now() }))); await d.open(key); const small = await p.locator('#gaugeText').textContent();
-    const big = async (p) => { await p.locator('#seeBig').click(); await p.waitForFunction(() => document.getElementById('treePage').classList.contains('bigStage') && !!document.querySelector('.roadName')); await settleRects(p, ['#seeTop', '#seeTop > *', '#treeName', '#seeGauge', '#treeMine', '#treeShape'], { label: '전체 보기 위 줄 자리' }); };
+    const big = async (p) => { await press51(p, '#seeBig'); await p.waitForFunction(() => document.getElementById('treePage').classList.contains('bigStage') && !!document.querySelector('.roadName')); await settleRects(p, ['#seeTop', '#seeTop > *', '#treeName', '#seeGauge', '#treeMine', '#treeShape'], { label: '전체 보기 위 줄 자리' }); };
     const row = (p) => p.evaluate(() => { const r = (e) => e.getBoundingClientRect(), on = [...document.querySelectorAll('#seeTop>*,#treeMine,#treeName')].filter((e) => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden'), line = on.filter((e) => e.matches('.line')).map(r), g = r(document.getElementById('seeGauge')), n = r(document.getElementById('treeName')); return { ids: on.map((e) => e.id), tall: line.map((b) => Math.round(b.height)), flat: new Set(line.map((b) => Math.round(b.top))).size, end: innerWidth - line.at(-1).right <= 14, tight: line.slice(1).every((b, i) => b.left - line[i].right >= 3 && b.left - line[i].right <= 12), name: n.right <= line[0].left, gauge: g.height > 0 && g.top >= line[0].bottom && g.width > innerWidth * .9 }; });
     for (const [w, h] of [[1366, 900], [768, 1024]]) {
       await p.setViewportSize({ width: w, height: h }); if (w !== 1366) await d.open(key); await big(p);
@@ -143,17 +143,17 @@ test('#3213 감정길과 축하 화면: 컴퓨터 화면은 확정 디자인대�
       // 디자인처럼 전체 보기의 게이지는 눌러도 아무것도 열리지 않는다
       await p.locator('#seeGauge').click({ force: true }); assert.deepEqual(await p.evaluate(() => [document.getElementById('seeGauge').disabled, !!document.querySelector('.dayList')?.getClientRects().length, document.getElementById('cheer').open]), [true, false, false], w + ' 게이지는 보이기만 한다');
     }
-    await p.locator('#seeBig').click(); await p.waitForFunction(() => !document.getElementById('treePage').classList.contains('bigStage')); await p.waitForTimeout(300);
+    await press51(p, '#seeBig'); await p.waitForFunction(() => !document.getElementById('treePage').classList.contains('bigStage')); await p.waitForTimeout(300);
     // 보통 화면의 게이지 → 날짜 목록 → 축하: 같은 날수
     await p.evaluate(() => { TreePage.tree.firstSavedAt = Date.now() - 90 * 864e5; }); await p.locator('#seeGauge').click(); assert.equal(await p.locator('#sidePanel h3').textContent(), '41일'); assert.equal(small, '41일');
     const thirty = p.locator('.dayTools button', { hasText: '30' }); assert.equal(await thirty.textContent(), '30 20일 만에'); await thirty.click(); await p.locator('#cheerSteps button').last().click(); assert.match(await p.locator('#cheerLine').textContent(), /\n20일 만에$/);
     // 남의 트리: [꾸미기]만 없고 나머지는 같다. [내 걸로 만들기]는 전체 보기에 없다(바꿔 본 뒤의 회전 카드는 treewide 시험이 본다)
     const { shareId } = await server.publish({ subjectId: 'subject-a', treeId: key }), o = await device(browser, server.origin, { width: 1366, reducedMotion: 'reduce', as: 'b' });
     await o.open(shareId); await big(o.p); const seen = await row(o.p); assert.deepEqual([seen.ids, seen.tall, seen.end, seen.gauge], [['treeName', 'seeShape', 'seeBig'], [36, 36], true, true], '남의 트리');
-    await o.p.locator('#seeShape').click(); await o.p.locator('#shapeMenu button', { hasText: '회전 카드' }).click(); await o.p.waitForFunction(() => document.getElementById('treePage').classList.contains('held')); assert.equal(await o.p.locator('#treeMine').isVisible(), false);
+    await press51(o.p, '#seeShape'); await o.p.locator('#shapeMenu button', { hasText: '회전 카드' }).click(); await o.p.waitForFunction(() => document.getElementById('treePage').classList.contains('held')); assert.equal(await o.p.locator('#treeMine').isVisible(), false);
     // 벚꽃: 보통 화면에는 [순서]가 있고 전체 보기의 위 줄에는 없다. 단추에는 디자인의 옅은 테두리가 있다
     const pink = await d.save('위 줄 벚꽃', make(6, 'toppink'), 'blossom'); await p.setViewportSize({ width: 1366, height: 900 }); await d.open(pink, '#treeShape>*'); assert.equal(await p.locator('#seeOrder').isVisible(), true, '보통 화면의 [순서]');
-    await p.locator('#seeBig').click(); await p.waitForFunction(() => document.getElementById('treePage').classList.contains('bigStage')); await p.waitForTimeout(300); assert.deepEqual((await row(p)).ids, ['treeName', 'seeDress', 'seeShape', 'seeBig']);
+    await press51(p, '#seeBig'); await p.waitForFunction(() => document.getElementById('treePage').classList.contains('bigStage')); await p.waitForTimeout(300); assert.deepEqual((await row(p)).ids, ['treeName', 'seeDress', 'seeShape', 'seeBig']);
     assert.equal(await p.evaluate(() => [...document.querySelectorAll('#seeTop .line')].filter((e) => e.getClientRects().length).every((e) => !/, 0\)$/.test(getComputedStyle(e).borderTopColor))), true, '단추의 테두리');
     assert.deepEqual([...d.errors, ...o.errors], []); await d.ctx.close(); await o.ctx.close();
   });
@@ -163,7 +163,7 @@ test('#3213 감정길과 축하 화면: 컴퓨터 화면은 확정 디자인대�
     const key = await d.save('휴대폰', make(6, 'phone6')); await d.open(key);
     assert.deepEqual(await p.evaluate(() => { Cheer.open(TreePage.tree); return [document.querySelectorAll('.roadPc').length, document.getElementById('cheer').open, document.getElementById('cheerFx').hidden, document.getElementById('cheerTip').hidden]; }), [0, false, true, true]);
     assert.equal(await p.evaluate(() => Cheer.days({ ...TreePage.tree, firstSavedAt: Date.now() - 4 * 864e5, moments: TreePage.tree.moments.map((m) => ({ ...m, at: Date.now() - 40 * 864e5 })) })), 5, '좁은 화면은 처음 저장한 날부터 오늘까지');
-    await p.locator('#seeBig').click(); await p.waitForTimeout(500);
+    await press51(p, '#seeBig'); await p.waitForTimeout(500);
     assert.equal(await p.locator('.roadPlus,.roadName,.roadGo,.roadSide').count(), 0, '새로 더한 것이 없다');
     assert.deepEqual(d.errors, []); await d.ctx.close();
   });

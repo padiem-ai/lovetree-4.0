@@ -7,6 +7,7 @@ import { existsSync } from 'node:fs';
 import { startV5Server, ROOT, SITE, VIDEO, REQUIRE, page, nick, device, LANGS5, hangulLeft, langPage, MOMENTS, saveTree, openTree, tightOn, PLAY7, arcade, playMe, skipTour, arcadeAudit, noThaiFont, F_MOMENTS, fOpenTree, fGuest, heroGuest, heroHead, V4, shapeAudit, V15, shapeAudit15, cupAudit, auditHitOwners, launchV5BrowserWithYouTubeFake, bookmarkFile, span, bringAudit, bringPage } from './helpers/v5-server-2840.mjs';
 import { validateState } from '../public/v41/domain.mjs';
 import { chromium, skip, launchBrowser } from './helpers/v5-server-2840-browser.mjs';
+import { press51 } from './helpers/v5-server-2840-tree.mjs';
 
 test('#2840 2 연결 화면: 4.x 로그인으로 들어가 링크를 담으면 4.1 이 읽는 같은 트리가 생기고, 로그아웃하면 나간다', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
   const server = await startV5Server({ root: SITE });
@@ -361,13 +362,14 @@ test('#2959 화면: 러브트리 4.1 단추가 홈·나의 공간·트리·둘�
       await who.go('/v51/tree?t=' + (member ? key : SHARE_B) + '&lang=ko');
       await p.waitForFunction(() => document.documentElement.classList.contains('up') && !!TreePage.tree, null, { timeout: 20000 });
       assert.equal(await p.locator('#treeTop [data-to41]:visible, #homeTop [data-to41]:visible').count(), 0);
-      if (member) {
+      const small = width <= 760;      // 휴대폰의 트리 화면에는 내 메뉴가 없다: 회원도 손님도 ⋯ 안에서 간다
+      if (member && !small) {
         await p.locator('#meGo').click();
         await p.locator('#mine[open] [data-to=set]').click();
       } else {
-        await p.locator('#seeMenu').click();
+        await press51(p, '#seeMenu');
       }
-      const link = p.locator(member ? '#mine[open] a[data-to41]' : '#momentMenu [data-go41]');
+      const link = p.locator(member && !small ? '#mine[open] a[data-to41]' : '#momentMenu [data-go41]');
       await link.waitFor({ state: 'visible' });
       const target = member ? '?account=1&lang=ko#my/tree?tree=' + key + '&moment=four-moment-0001' : '?lang=ko#visit/' + SHARE_B + '/book?moment=b-m-1';
       await Promise.all([p.waitForURL(server.origin + '/v41/' + target, { timeout: 20000 }), link.click()]);

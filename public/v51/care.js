@@ -22,7 +22,7 @@ const Care51=(()=>{
   }
   d.addEventListener('cancel',e=>{e.preventDefault();void leave()});
   // 열었던 단추가 메뉴와 함께 사라졌으면 그 메뉴를 여는 단추로 돌아간다.
-  d.addEventListener('close',()=>{const a=home;home=null;const to=a?.isConnected&&a.getClientRects().length?a:[...document.querySelectorAll('#seeMenu,#treeCare,#careGo')].find(b=>b.getClientRects().length);to?.focus({preventScroll:true})});
+  d.addEventListener('close',()=>{const a=home;home=null;const to=a?.isConnected&&a.getClientRects().length?a:[...document.querySelectorAll('#seeMenu,#treeCare,#pkMore,#careGo')].find(b=>b.getClientRects().length);to?.focus({preventScroll:true})});
   let down=false;const outside=e=>{const r=d.getBoundingClientRect();return e.target===d&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)};
   d.addEventListener('pointerdown',e=>{down=outside(e)});d.addEventListener('click',e=>{if(down&&outside(e))void leave();down=false});
   const wait=()=>{const p=el('p','careSay',T('loadingDots'));p.setAttribute('role','status');return p};
