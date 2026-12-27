@@ -236,7 +236,7 @@
 | 이름 | 뜻 |
 | --- | --- |
 | `lt72.theme`, `lt72.lang`, `lt41.lang`, `lt72.ver`, `lt72.look`, `lt72.cleanLooks` | 밝기, 언어, 고른 판, 화면 모양 |
-| `lt72.auto`, `lt72.shuffle`, `lt72.strip`, `lt72.treeView`, `lt72.treesLook`, `lt72.flow`, `lt72.mapMove`, `lt72.lpLight`, `lt72.plotSort`, `lt72.spaceSort`, `lt72.storyCover`, `lt72.storyPace`, `lt72.reelMemo`, `lt72.memoLast`, `lt.wallSet` | 보기와 재생 설정 |
+| `lt72.auto`, `lt72.shuffle`, `lt72.strip`, `lt72.treeView`, `lt72.treesLook`, `lt72.flow`, `lt72.mapMove`, `lt72.lpLight`, `lt72.plotSort`, `lt72.spaceSort`, `lt72.storyCover`, `lt72.storyPace`, `lt72.storyLook`, `lt72.reelMemo`, `lt72.memoLast`, `lt.wallSet` | 보기와 재생 설정 |
 | `lt72.newOpen`, `lt72.news`, `lt72.newsOff` | 새 트리 공개 기본값, 소식 설정 |
 | `lt72.composePlay` | 담기 창에서 주소를 넣으면 바로 재생할지(처음은 켜짐). 끄면 그 기기에만 0 으로 남긴다 |
 | `lt72.fx`, `lt72.vol`, `lt72.volWas`, `lt72.cheerFx` | 소리 설정. 축하 화면의 소리는 처음 꺼져 있고, 켜면 이 브라우저만 기억합니다. 전체 소리와는 따로입니다 |
