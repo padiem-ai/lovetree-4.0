@@ -289,7 +289,7 @@ export function setup(a) {
   function mark() { sync(); let s = pad.value, at = pad.selectionStart ?? s.length; const line = s.slice(0, at).split('\n').length - 1; ticks = [...ticks.filter((x) => x.line !== line), { line, t: Math.round(Math.max(0, secNow()) * 10) / 10 }]; owed = note.dataset.key; drawTimes(); pad.focus({ preventScroll: true }); clearTimeout(late); late = setTimeout(put, 1200); }
   async function put() {
     clearTimeout(late); if (!owed) return true; const k = owed, t = tree(), m = t?.moments.find((x) => x.momentKey === k); sync(); const text = base, l = text.trim() ? ticks : []; if (!m || String(m.memo || '') === text && JSON.stringify(m.ticks || []) === JSON.stringify(l)) { owed = ''; return true; } owed = '';
-    const ok = await Memo.put(t, m, text, l); if (!ok) { if (note.dataset.key === k && tree() === t) owed = k; LT.toast(T('pt_kept')); return false; } if (tree() === t && mode !== 'write') a.repaint(); return true;
+    const ok = await Memo.put(t, m, text, l); if (!ok) { if (tree() !== t) return false; if (note.dataset.key === k) owed = k; LT.toast(T('pt_kept')); return false; } if (tree() === t && mode !== 'write') a.repaint(); return true;
   }
   pad.oninput = () => { loan = null; owed = note.dataset.key; sync(); clearTimeout(late); late = setTimeout(put, 1200); tearB.hidden = !own() || !pad.value.trim(); }; pad.onblur = () => void put(); pad.onkeydown = (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.isComposing) { e.preventDefault(); done.click(); } }; addEventListener('pagehide', () => void put()); document.addEventListener('visibilitychange', () => { if (document.hidden) void put(); });
   // 댓글에 다는 초: 쓰기 시작한 때. ✕ 로 뺀다
@@ -379,7 +379,8 @@ export function setup(a) {
     if (own() || tree().mix || !cine() || kind() === 'wall' || tree().moments.length < 2) return; const go1 = () => { if (document.querySelector('.ltWalk')) { touched = false; setTimeout(go1, 500); return; } if (!touched && okay()) a.glide(); }; setTimeout(go1, 2300);
   }
   addEventListener('pointerdown', () => { touched = true; }, true);
-  function off() { if (!mode) return; void put(); popShut(); sheetOff(); fold(); away(false); zoomOff(); mode = ''; lie = false; key = ''; tab = 'tree'; lit = false; veiled = 0; was = null; stand.hidden = feed.hidden = none.hidden = hintB.hidden = card.hidden = black.hidden = true; a.side = ''; page.classList.remove('pkType', 'pkOn', 'pkCine', 'pkWideL'); wideL = false; fit(); dress(); for (const n of [stand, feed, none, zoom, order, bar, hintB, popB]) n.remove(); }
+  function off() { if (!mode) return; void put(); pad.value = base = ''; ticks = []; loan = null; note.dataset.key = ''; said.textContent = memo.textContent = ''; times.replaceChildren(); open.replaceChildren(); feed.replaceChildren(); lines = []; popShut();      // 떠나면 앞 트리의 글을 남기지 않는다(회원이 바뀔 때도)
+    sheetOff(); fold(); away(false); zoomOff(); mode = ''; lie = false; key = ''; tab = 'tree'; lit = false; veiled = 0; was = null; stand.hidden = feed.hidden = none.hidden = hintB.hidden = card.hidden = black.hidden = true; a.side = ''; page.classList.remove('pkType', 'pkOn', 'pkCine', 'pkWideL'); wideL = false; fit(); dress(); for (const n of [stand, feed, none, zoom, order, bar, hintB, popB]) n.remove(); }
   // 다 봤다: 트리 전체로 물러난다
   function end() { if (mode !== 'story' && mode !== 'film') return false; setTimeout(() => { if (mode === 'story' || mode === 'film') { up(); setTimeout(() => LT.toast(T('pt_end')), 600); } }, 300); return true; }
 

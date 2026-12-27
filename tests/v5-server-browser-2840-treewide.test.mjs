@@ -191,7 +191,7 @@ test('#3213 40 · 폭: 모양 고르기 창은 단추 아래 오른쪽에 붙고
   // 눕힌 휴대폰(높이 550 이하)은 폭이 761 을 넘어도 넓은 화면이 아니다
   for (const [w, h] of [[390, 844], [760, 844], [844, 390], [932, 430], [1000, 550]]) {
     await p.setViewportSize({ width: w, height: h }); await p.waitForTimeout(150);
-    assert.deepEqual(await old(), { order: ['seeStage', 'seg', 'seeFoot', 'strip', 'say'], row: ['odDay', 'feelNow', 'orderGo'], tabs: ['메모', '댓글 흘려보내기'], shape: '보기 바꾸기', say: h === 550 ? '이 순간에 댓글' : '이 순간에 댓글 남기기' }, w + ' 폭이 바뀌면 제자리로');
+    assert.deepEqual(await old(), { order: ['seeStage', 'seg', 'seeFoot', 'strip', 'say'], row: ['odDay', 'feelNow', 'orderGo'], tabs: ['메모', '댓글 흘려보내기'], shape: '보기 바꾸기', say: '이 순간에 댓글 남기기' }, w + ' 폭이 바뀌면 제자리로');
     assert.deepEqual(await shown(p, ['#treeRole', '#treeLike', '#treeMine', '#segWhole', '#seeAuto', '#dayStamp', '#seeRow', '.feelBar', '#ghostActs']), [], w + ' 넓은 화면의 것이 보이지 않는다');
   }
   await p.setViewportSize({ width: 1366, height: 900 }); await p.waitForTimeout(150); assert.deepEqual((await old()).tabs, ['댓글', '메모']);

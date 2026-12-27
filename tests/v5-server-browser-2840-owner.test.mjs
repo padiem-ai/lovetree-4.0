@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { startV5Server, SITE, REQUIRE, VIDEO } from './helpers/v5-server-2840.mjs';
 import { launchBrowser, skip } from './helpers/v5-server-2840-browser.mjs';
+import { tapTalk } from './helpers/v5-server-2840-tree.mjs';
 
 const opt = { skip: REQUIRE ? false : skip, timeout: 60000 };
 const A = 'subject-a', B = 'subject-b', NOW = { terms: '2026-12-01', privacy: '2026-12-02' };
@@ -101,7 +102,7 @@ test('#3281 다른 탭에서 나가거나 회원이 바뀌면 앞 회원의 내�
   const key = await p.evaluate(async (m) => (await account.save({ name: '탭이 지킬 트리', skin: 'mind', moments: [m] })).key, moment(1));
   await x.go(p, '/v51/tree?t=' + encodeURIComponent(key));
   await p.waitForFunction((key) => typeof TreePage === 'object' && TreePage.tree?.key === key, key, { timeout: 15000 });
-  await p.locator('#sayText').fill('가의 쓰던 댓글');
+  await tapTalk(p); await p.locator('#sayText').fill('가의 쓰던 댓글');
   await p.evaluate(() => { Ask51.open('big'); });
   await p.locator('#askInput').fill('가의 쓰던 질문');
   // 다른 탭에서 나간다.
@@ -145,7 +146,7 @@ test('#3281 회원 확인이 401(다시 받기 성공) · 503 · 연결 끊김�
   const key = await p.evaluate(async (id) => (await account.save({ name: '확인 중에도 남는 트리', skin: 'mind', moments: [{ momentKey: 'whoCheck00001', id, start: 0, hit: 0, end: 60, whole: true, out: false, note: '한 줄', memo: '', shape: '', vertical: false, videoTitle: '영상' }] })).key, VIDEO);
   await x.go(p, '/v51/tree?t=' + encodeURIComponent(key));
   await p.waitForFunction((key) => typeof TreePage === 'object' && TreePage.tree?.key === key, key, { timeout: 15000 });
-  await p.locator('#sayText').fill('확인 중에도 쓰던 댓글');
+  await tapTalk(p); await p.locator('#sayText').fill('확인 중에도 쓰던 댓글');
   const state = () => p.evaluate(() => ({ nick: Store.nick, tree: TreePage.tree?.key || null, say: document.getElementById('sayText').value, hidden: document.getElementById('treePage').hidden, away: JSON.stringify({ ...sessionStorage }).includes('확인 중에도 쓰던 댓글') }));
   const want = { nick: 'tester_a', tree: key, say: '확인 중에도 쓰던 댓글', hidden: false, away: false };
   const focus = () => p.evaluate(() => { dispatchEvent(new Event('focus')); });
