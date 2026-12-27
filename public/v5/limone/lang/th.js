@@ -522,6 +522,7 @@ globalThis.LANG={
  "treeName":"ชื่อทรี",
  "loveThisTree":"กดใจทรีนี้",
  "play2":"เล่น",
+ "playNow":"เล่นทันที",
  "liveComments":"คอมเมนต์ไหล",
  "watchOnYoutube":"ดูใน YouTube",
  "more":"ทำต่อ",

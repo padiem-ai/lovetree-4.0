@@ -522,6 +522,7 @@ globalThis.LANG={
  "treeName":"Tree name",
  "loveThisTree":"Love this tree",
  "play2":"Play",
+ "playNow":"Play immediately",
  "liveComments":"Scrolling comments",
  "watchOnYoutube":"Watch on YouTube",
  "more":"More",

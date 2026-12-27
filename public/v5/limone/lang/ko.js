@@ -598,6 +598,7 @@ globalThis.LANG={
  "treeName":"트리 이름",
  "loveThisTree":"이 트리에 마음",
  "play2":"재생",
+ "playNow":"바로 재생",
  "liveComments":"흐르는 댓글",
  "watchOnYoutube":"유튜브에서 보기",
  "openOriginalSite":"원본 사이트에서 보기",
