@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="ko" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title data-w="title">따라 하기 · 러브트리</title>
+<link rel="icon" type="image/x-icon" href="/favicon.ico">
+<link rel="stylesheet" href="/fonts/pretendard/pretendardvariable-dynamic-subset.css">
+<script type="importmap">{"imports":{}}</script>
+<link rel="stylesheet" href="/v51/dance/style.css">
+</head>
+<body>
+<canvas id="cv" aria-label="무대. 끌면 돌아가고, 두 손가락이나 휠로 가까이 봐요" data-wl="cv"></canvas>
+<header><div><h1 data-w="name">따라 하기</h1><p id="sub"></p></div><button id="helpB" class="ch" type="button" data-w="help">안내</button><button id="friendB" class="rd" type="button" aria-label="춤추는 친구 바꾸기" data-wl="friendB" aria-expanded="false"><img alt=""></button><button id="out" class="rd" type="button" aria-label="닫기" data-wl="close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.500 5.500l13 13M18.500 5.500l-13 13" fill="none" stroke="currentColor" stroke-width="2.600" stroke-linecap="round"/></svg></button></header>
+<div id="friends" role="group" aria-label="춤추는 친구" data-wl="friends" hidden></div>
+<div id="side" hidden><video id="vid" playsinline></video></div>
+<p id="say" role="status" aria-live="polite" hidden></p>
+<div id="bottom">
+  <div id="whos" role="group" aria-label="누구를 볼까" data-wl="whos" hidden></div>
+  <div id="crewP" role="group" aria-label="몇 명이 출까" data-wl="crewP" hidden><button id="crewDown" class="rd" type="button" aria-label="줄이기" data-wl="crewDown">−</button><input id="crewN" type="number" inputmode="numeric" min="1" max="100" value="1" aria-label="사람 수" data-wl="crewNo"><b data-w="crewOne">명</b><button id="crewUp" class="rd" type="button" aria-label="늘리기" data-wl="crewUp">+</button><button id="crewGo" class="ch" type="button" data-w="crewGo">하나씩 모이기</button></div>
+  <div id="views" role="group" aria-label="보는 자리" data-wl="views"></div>
+  <div id="bar"><button id="play" class="rd gold" type="button" aria-label="멈춤" data-wl="pause"></button><input id="seek" type="range" min="0" max="1000" value="0" aria-label="춤의 자리" data-wl="seek"><button id="slow" class="ch" type="button" aria-pressed="false" data-w="slow">느리게</button><button id="flip" class="ch" type="button" aria-pressed="false" data-w="flip">거울</button><button id="crew" class="ch" type="button" aria-label="같이 추는 친구 수" data-wl="crew" aria-expanded="false" data-w="solo">혼자</button><button id="roam" class="ch" type="button" aria-pressed="false" data-w="roam">뛰어다니기</button><button id="mix" class="ch" type="button" aria-label="같은 댄서로 할지 다른 댄서들로 할지" data-wl="mix" hidden data-w="mixOn">다 다르게</button></div>
+  <div id="stageW"><button id="stageL" class="rd" type="button" aria-label="왼쪽 배경 더 보기" data-wl="stageL" hidden>‹</button><div id="stageP" role="group" aria-label="배경 고르기" data-wl="stageP" hidden></div><button id="stageR" class="rd" type="button" aria-label="오른쪽 배경 더 보기" data-wl="stageR" hidden>›</button></div>
+  <div id="lampP" role="group" aria-label="조명 고르기" data-wl="lampP" hidden></div>
+  <div id="acts"><button id="castO" class="ch" type="button" data-w="castO">캐릭터 고르기</button><button id="stageO" class="ch" type="button" aria-expanded="false" data-w="stageO">배경</button><button id="rec" class="ch" type="button" data-w="rec">영상으로 저장</button></div>
+</div>
+<div id="stop" role="alert" hidden><div><img alt=""><b id="stopB"></b><p id="stopP"></p><button id="stopGo" class="big" type="button"></button></div></div>
+<script type="module" src="/v51/dance/boot.js"></script>
+</body>
+</html>

@@ -1,0 +1,46 @@
+// 빛 테두리: 팔다리의 선과 빛길, 잔상, 발이 닿는 순간의 고리
+(function(){
+  'use strict';
+  var T3 = THREE, V = function(x, y, z){ return new T3.Vector3(x || 0, y || 0, z || 0); }, UP = V(0, 1, 0), calm = function(){ return matchMedia('(prefers-reduced-motion:reduce)').matches; };
+  // 여럿이면 저마다 다른 빛(시연과 같은 차례)
+  var TONE = [0x7ff0ff, 0xff9fd0, 0x9db4ff, 0xffd76a, 0x9df29a, 0xffb07a, 0xc9a4ff, 0xf4f6ff], cyl = null, tap = null, bal = null, rings = null, disc = null;
+  function geos(){ if (cyl) return; cyl = new T3.CylinderGeometry(1, 1, 1, 12, 1, true); tap = {}; bal = new T3.SphereGeometry(1, 24, 18); rings = [.135, .3, .6].map(function(r){ return new T3.TorusGeometry(1, r, 12, 48); }); disc = new T3.RingGeometry(.86, 1, 56); disc.rotateX(-Math.PI / 2); }
+  function cone(a, b){ var k = a + '/' + b; return tap[k] = tap[k] || new T3.CylinderGeometry(b, a, 1, 22, 1, true); }
+  var d = V(), lay = function(m, a, b, r){ d.subVectors(b, a); var n = d.length() || 1e-4; m.position.addVectors(a, b).multiplyScalar(.5); m.quaternion.setFromUnitVectors(UP, d.divideScalar(n)); if (r) m.scale.set(r, n, r); else m.scale.y = n; };
+  // 몸의 점: 배운 자리에서 목 · 허리 · 정수리를 더 만든다
+  function points(){ var q = {waist: V(), neck: V(), hb: V(), ht: V(), hc: V()}, y = V(), x = V(), z = V(), n = V(); return function(p){ q.waist.copy(p.pelvis).lerp(p.chest, .5); y.subVectors(p.chest, p.pelvis).normalize(); q.neck.copy(p.chest).addScaledVector(y, .08); x.subVectors(p.earL, p.earR).normalize(); n.subVectors(p.nose, p.head).normalize(); z.crossVectors(n, x).normalize(); if (z.dot(y) < 0) z.negate(); q.hb.copy(p.head).addScaledVector(z, -.09); q.hc.copy(p.head).addScaledVector(z, .02); q.ht.copy(p.head).addScaledVector(z, .12); return q; }; }
+
+  // ---------- 빛 테두리 ----------
+  var SEG = [['shL', 'elL'], ['elL', 'wrL'], ['wrL', 'idxL'], ['shR', 'elR'], ['elR', 'wrR'], ['wrR', 'idxR'], ['hipL', 'knL'], ['knL', 'anL'], ['anL', 'toL'], ['hipR', 'knR'], ['knR', 'anR'], ['anR', 'toR'], ['shL', 'shR'], ['hipL', 'hipR'], ['shL', 'hipL'], ['shR', 'hipR']];
+  var JO = ['shL', 'shR', 'elL', 'elR', 'wrL', 'wrR', 'hipL', 'hipR', 'knL', 'knR', 'anL', 'anR', 'idxL', 'idxR', 'toL', 'toR'], TIP = ['idxL', 'idxR', 'toL', 'toR'], TL = 30;
+  function face(m){ m.onBeforeRender = function(r, s, cam){ var e = m.matrixWorld.elements, c = cam.matrixWorld.elements, k = m.scale.x, h = m.scale.y; for (var i = 0; i < 3; i++) { e[i] = c[i] * k; e[4 + i] = c[4 + i] * h; e[8 + i] = c[8 + i] * k; } }; }      // 머리 고리는 늘 보는 쪽을 향한다
+  function glow(kind, o){
+    geos(); var g = new T3.Group(), op = o.opacity || 1, many = (o.few || 1) < 1, base = new T3.Color(TONE[(o.no || 0) % TONE.length]).convertSRGBToLinear(), mat = function(c, a, add){ return new T3.MeshBasicMaterial({color: c, transparent: add || op < 1, opacity: a * op, blending: add ? T3.AdditiveBlending : T3.NormalBlending, depthWrite: !add, fog: false}); };
+    var LAY = [[.0135, mat(base.clone().lerp(new T3.Color(1, 1, 1), .28), 1)], [.03, mat(base, .2, true)]]; if (!many) LAY.push([.062, mat(base, .07, true)]);
+    var L = SEG.map(function(s){ return [s, LAY.map(function(l){ var m = new T3.Mesh(cyl, l[1]); g.add(m); return m; })]; }), J = JO.map(function(n){ return [n, LAY.map(function(l){ var m = new T3.Mesh(bal, l[1]); m.scale.setScalar(l[0]); g.add(m); return m; })]; });
+    var H = LAY.map(function(l, i){ var m = new T3.Mesh(rings[i], l[1]); m.scale.setScalar(.1); face(m); g.add(m); return m; });
+    // 속은 거의 비어 있고 아주 옅은 빛만
+    var tg = new T3.BufferGeometry(), tp = new Float32Array(18); tg.setAttribute('position', new T3.BufferAttribute(tp, 3)); var bodyM = new T3.Mesh(tg, new T3.MeshBasicMaterial({color: base, transparent: true, opacity: .1 * op, side: T3.DoubleSide, depthWrite: false, blending: T3.AdditiveBlending, fog: false})); g.add(bodyM);
+    // 빛길
+    var rib = null, rp, rc, hist = TIP.map(function(){ return []; }); if (!many) { rp = new Float32Array(TIP.length * TL * 18); rc = new Float32Array(rp.length); var rg = new T3.BufferGeometry(); rg.setAttribute('position', new T3.BufferAttribute(rp, 3)); rg.setAttribute('color', new T3.BufferAttribute(rc, 3)); rib = new T3.Mesh(rg, new T3.MeshBasicMaterial({vertexColors: true, transparent: true, opacity: .9 * op, blending: T3.AdditiveBlending, depthWrite: false, side: T3.DoubleSide, fog: false})); g.add(rib); }
+    // 잔상 넷과 바닥 고리 여섯
+    var GH = [], RI = [], gi = 0, ri = 0, lastG = -9, down = {}; if (!many) { for (var i = 0; i < 4; i++) { var gg = new T3.BufferGeometry(); gg.setAttribute('position', new T3.BufferAttribute(new Float32Array(SEG.length * 6), 3)); var gl = new T3.LineSegments(gg, new T3.LineBasicMaterial({color: base, transparent: true, opacity: 0, blending: T3.AdditiveBlending, depthWrite: false, fog: false})); gl.visible = false; g.add(gl); GH.push({m: gl, t: -9}); } }
+    if (!many) for (i = 0; i < 6; i++) { var rm = new T3.Mesh(disc, new T3.MeshBasicMaterial({color: base, transparent: true, opacity: 0, blending: T3.AdditiveBlending, depthWrite: false, side: T3.DoubleSide, fog: false})); rm.visible = false; g.add(rm); RI.push({m: rm, t: -9}); }
+    g.traverse(function(m){ m.frustumCulled = false; m.castShadow = false; }); var pt = points(), last = -1, was = V(), cut = V(), side = V();
+    return {g: g, kind: kind, update: function(p, t){ var q = pt(p), i; t = t || 0;
+      L.forEach(function(l){ var a = p[l[0][0]], b = p[l[0][1]]; l[1].forEach(function(m, i){ lay(m, a, b, LAY[i][0]); }); }); J.forEach(function(j){ j[1].forEach(function(m){ m.position.copy(p[j[0]]); }); }); H.forEach(function(m){ m.position.copy(q.hc); });
+      [p.shL, p.shR, p.hipR, p.shL, p.hipR, p.hipL].forEach(function(v, i){ tp[i * 3] = v.x; tp[i * 3 + 1] = v.y; tp[i * 3 + 2] = v.z; }); tg.attributes.position.needsUpdate = true;
+      if (many) return; var jump = last < 0 || t < last || t - last > .4, dt = jump ? .016 : t - last, still9 = t === last; last = t; if (jump) { hist.forEach(function(l){ l.length = 0; }); GH.concat(RI).forEach(function(e){ e.t = -9; }); lastG = -9; }
+      rp.fill(0); rc.fill(0); var w = 0; TIP.forEach(function(n, a){ var l = hist[a]; if (!still9 || !l.length) l.unshift(p[n].clone()); if (l.length > TL + 1) l.pop(); for (var s = 0; s < l.length - 1; s++) { var e = 1 - s / TL, f = 1 - (s + 1) / TL, w1 = .024 * e, w2 = .024 * f, A = l[s], B = l[s + 1]; side.subVectors(B, A); cut.set(-side.y, side.x, 0); if (cut.lengthSq() < 1e-8) cut.set(0, 1, 0); cut.normalize(); if (s && cut.dot(was) < 0) cut.negate(); was.copy(cut); [[A, -w1, e], [A, w1, e], [B, w2, f], [A, -w1, e], [B, w2, f], [B, -w2, f]].forEach(function(v){ rp[w] = v[0].x + cut.x * v[1]; rp[w + 1] = v[0].y + cut.y * v[1]; rp[w + 2] = v[0].z; var z = v[2] * v[2] * (a < 2 ? .8 : .45); rc[w] = base.r * z; rc[w + 1] = base.g * z; rc[w + 2] = base.b * z; w += 3; }); } }); rib.geometry.attributes.position.needsUpdate = true; rib.geometry.attributes.color.needsUpdate = true;
+      if (!calm() && t - lastG > .17) { lastG = t; var G = GH[gi++ % GH.length], ar = G.m.geometry.attributes.position; SEG.forEach(function(s, i){ var a = p[s[0]], b = p[s[1]]; ar.setXYZ(i * 2, a.x, a.y, a.z); ar.setXYZ(i * 2 + 1, b.x, b.y, b.z); }); ar.needsUpdate = true; G.t = t; }
+      GH.forEach(function(e){ var k = (t - e.t) / .62; e.m.visible = k >= 0 && k < 1; e.m.material.opacity = .42 * (1 - k) * op; });
+      // 발이 바닥에 닿는 순간
+      ['anL', 'anR'].forEach(function(n){ var y = p[n].y, w9 = down[n]; if (w9 && !jump) { var v = (y - w9.y) / Math.max(.004, dt); if (w9.up && y < w9.low + .035 && v > -.35) { w9.up = false; var e = RI[ri++ % RI.length]; e.t = t; e.m.position.set(p[n].x, .012, p[n].z); } if (y > w9.low + .07) w9.up = true; w9.low = Math.min(w9.low + dt * .04, y); w9.y = y; } else down[n] = {y: y, low: y, up: false}; });
+      RI.forEach(function(e){ var k = (t - e.t) / .8; e.m.visible = k >= 0 && k < 1; if (!e.m.visible) return; var r = .1 + .5 * (1 - Math.pow(1 - k, 2.2)); e.m.scale.set(r, 1, r); e.m.material.opacity = .6 * (1 - k) * (1 - k) * op; });
+    }};
+  }
+
+  var ico = function(body){ return "data:image/svg+xml," + encodeURIComponent("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'>" + body + '</svg>'); }, man = function(w){ return "<circle cx='20' cy='9' r='4.200'/><path d='M15.500 16h9l-1.500 10h-6z M15.500 16l-5 6 3 5M24.500 16l6-1 3-6M17.500 26l-3 10M22.500 26l4 4.500 1 5.500' />"; };
+  window.Glass = {make: glow, KIND: {glow: [VW('who_glow'), 0x7ff0ff, 0, 0, 'glow']}};
+  window.FACES = window.FACES || {}; FACES.line="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cg fill='none' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M16 15h8l-1 9h-6z' stroke='%23fff2c4'/%3E%3Cpath d='M16 15l-7 2-2-8M17 24l-6 5 1 7' stroke='%235fd4ff'/%3E%3Cpath d='M24 15l6 6 4-6M23 24l4 5 4 6' stroke='%23ff6cc4'/%3E%3Ccircle cx='20' cy='8' r='3' fill='%23fff2c4' stroke='none'/%3E%3C/g%3E%3C/svg%3E"; FACES.glow = ico("<circle cx='20' cy='20' r='20' fill='#120d20'/><g transform='translate(4 4) scale(.8)' fill='none' stroke-linecap='round' stroke-linejoin='round'><g stroke='#7ff0ff' stroke-opacity='.35' stroke-width='5'>" + man() + "</g><g stroke='#c9fbff' stroke-width='2'>" + man() + '</g></g>');
+})();

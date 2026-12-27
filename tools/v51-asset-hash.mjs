@@ -83,7 +83,7 @@ function seeds(distDir, html) {
 }
 
 // 5.1 의 문서와 따로 열리는 쪽. 그 쪽에서 닿는 파일만 모듈 주소 표에 적는다(문서의 표를 통째로 옮기지 않는다).
-const PAGES = ['v51/vip/index.html'];
+const PAGES = ['v51/vip/index.html', 'v51/dance/index.html'];
 export function rewritePage(distDir, html, pageUrl, map) {
   const need = new Set(), queue = [];
   for (const [, raw] of html.matchAll(/<(?:script|link)\b[^>]*?\b(?:src|href)="([^"]+)"/g)) {
@@ -156,7 +156,8 @@ export function hashAssets(distDir) {
   for (const [url, text] of written) writeFileSync(toDisk(distDir, url), text);
 
   // 3) 문서의 링크와 모듈 주소 표를 해시 주소로 잇는다.
-  let next = rewriteHtml(html, map);
+  //    따라 하기의 파일은 그 쪽에서만 부르므로 5.1 의 문서에는 적지 않는다(첫 화면이 받는 양이 그대로다).
+  let next = rewriteHtml(html, new Map([...map].filter(([url]) => !url.startsWith('/v51/dance/'))));
   // 이 배포의 판 번호. 열어 둔 화면이 새 배포를 알아내는 표가 된다.
   const rev = hashOf([...map].sort(([a], [b]) => a.localeCompare(b)).map(([a, b]) => a + '>' + b).join('\n'));
   next = next.replace('<meta charset="utf-8">', `<meta charset="utf-8"><meta name="lt51-asset-rev" content="${rev}">`);
