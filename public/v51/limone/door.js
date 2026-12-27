@@ -19,7 +19,7 @@ const ko=Lang.now==='ko',say=(fresh,old)=>T(ko?fresh:old),bare=s=>esc(s.replace(
 const peek=(who,id)=>'<button type="button" class="peek" data-bot="'+id+'" aria-label="'+esc(DW('say'))+'">'+lem(who)+'</button>',ttl=(text,who,k,id)=>peek(who,id)+'<b class="tx">'+bare(text)+'</b>'+ldot(k);
 // 화면 밖 그림은 가까이 갔을 때 부른다.
 const later=html=>html.replaceAll('<img ','<img loading="lazy" decoding="async" ');
-const one=(id,tone,title,who,dot,line,show)=>'<section id="'+id+'" class="'+tone+' one"><h2 class="ttl">'+ttl(title,who,dot,id)+'</h2><p class="oneSay">'+line+'</p><div id="'+show+'"></div>';
+const one=(id,tone,title,who,dot,line,show,cls='')=>'<section id="'+id+'" class="'+tone+' one"><h2 class="ttl">'+ttl(title,who,dot,id)+'</h2><p class="oneSay">'+line+'</p><div id="'+show+'"'+(cls?' class="'+cls+'"':'')+'></div>';
 root.innerHTML=`<div class="land">
 <aside id="progress" aria-label="${esc(T('goToScene'))}"></aside>
 <main>
@@ -31,7 +31,9 @@ root.innerHTML=`<div class="land">
   <button class="down" data-go="easy" aria-label="${esc(DW('easyT'))}">${icon('down')}</button></section>
  ${one('easy','dark',DW('easyT'),3,'pink',esc(DW('easyS')),'easyShow')}</section>
  ${one('chan','paper',DW('chanT'),1,'orange',esc(DW('chanS1'))+' <em>'+esc(DW('chanS2'))+'</em>','chanShow')}</section>
- ${one('vip','dark',DW('vipT'),4,'lilac',esc(DW('vipS')),'seatShow')}<div class="tools tourMake"><button type="button" class="pill primary" id="nearGo">${esc(DW('vipGo'))}</button></div></section>
+ ${one('vip','dark',DW('vipT'),4,'lilac',esc(DW('vipS1'))+' <em>'+esc(DW('vipS2'))+'</em>','vipShow','seatShow')}<div class="tools tourMake"><button type="button" class="pill primary" data-near="/v51/vip/?list=1">${esc(DW('vipGo'))}</button></div></section>
+ ${one('eye','paper',DW('eyeT'),0,'sky',esc(DW('eyeS1'))+' <em>'+esc(DW('eyeS2'))+'</em>','eyeShow','seatShow')}<div class="tools tourMake"><button type="button" class="pill primary" data-near="/v51/vip/?list=sport">${esc(DW('eyeGo'))}</button></div></section>
+ ${one('follow','dark',DW('followT'),3,'orange',esc(DW('followS1'))+' <em>'+esc(DW('followS2'))+'</em>','followShow','seatShow')}<div class="tools tourMake"><button type="button" class="pill primary" data-near="/v51/dance/">${esc(DW('followGo'))}</button></div></section>
  ${one('card','paper',DW('cardT'),1,'pink',esc(DW('cardS1'))+' <em>'+esc(DW('cardS2'))+'</em>','cardShow')}</section>
  <section id="move" class="dark"><div class="choose"><h2 class="ttl">${ttl(DW('moveT'),0,'lemon','move')}</h2><p>${esc(DW('moveS'))}</p></div><div class="moveBox"><div id="moveShow"></div><div id="shelf"></div></div></section>
  <section id="trees" class="paper"><div class="poster"><h2 lang="en">EVERY<br>MOMENT<br>MOVES${ldot('lemon')}</h2><div class="rosie">${peek(1,'trees')}<button type="button" class="come" id="come"></button></div></div>
@@ -46,7 +48,7 @@ const world=root.firstElementChild,sections=$$('section'),trees=PICKS.map(i=>SIT
 
 // ---------- 화면 옮기기 · 밝기 ----------
 const go=id=>$('#'+id).scrollIntoView({behavior:reduced()?'instant':'smooth',block:'start'});
-const SPOT={hello:()=>T('start'),easy:()=>DW('easyT'),chan:()=>DW('chanT'),vip:()=>DW('vipT'),card:()=>DW('cardT'),move:()=>DW('moveT'),trees:()=>T('someonesTree'),moment:()=>say('door51_feel','saveTheMomentsThatMoved'),plays:()=>T('door51_plays'),styles:()=>T('treeLooks')};
+const SPOT={hello:()=>T('start'),easy:()=>DW('easyT'),chan:()=>DW('chanT'),vip:()=>DW('vipT'),eye:()=>DW('eyeT'),follow:()=>DW('followT'),card:()=>DW('cardT'),move:()=>DW('moveT'),trees:()=>T('someonesTree'),moment:()=>say('door51_feel','saveTheMomentsThatMoved'),plays:()=>T('door51_plays'),styles:()=>T('treeLooks')};
 $('#progress').innerHTML=sections.map(({id})=>'<button type="button" data-go="'+id+'" aria-label="'+esc(SPOT[id]())+'"></button>').join('');
 const pref=()=>({light:'light',dark:'night'})[readLocal('theme')]||'';
 // 고르지 않았으면 장마다 어둡고 밝은 그대로 둔다.
@@ -141,7 +143,7 @@ function near(box,make,room='900px'){
 function demos(){
  near($('#easyShow'),()=>import('./door-easy.js').then(m=>m.easy($('#easyShow'),free)),'40px');
  near($('#chanShow'),()=>import('./door-chan.js').then(m=>m.chan($('#chanShow'),free,()=>void import('/v51/channel.js').then(c=>c.open(),()=>LT.toast(T('pleaseTryAgain'))))));
- near($('#seatShow'),()=>import('./door-tour.js').then(m=>m.tour($('#seatShow'),free,m.SEAT)));
+ for(const [i,id] of ['vip','eye','follow'].entries()){const box=$('#'+id+'Show');near(box,()=>import('./door-tour.js').then(m=>m.tour(box,free,m.SEAT[i])))}
  near($('#cardShow'),()=>import('./door-card.js').then(m=>m.reportCard($('#cardShow'),free)));
  near($('#moveShow'),()=>import('./door-move.js').then(m=>{m.starter($('#shelf'));return m.mover($('#moveShow'),free)}));
  near($('#tour'),()=>import('./door-tour.js').then(m=>m.tour($('#tour'),free)),'1500px');
@@ -149,7 +151,7 @@ function demos(){
  // 제목 옆 친구들의 말: 첫 그림이 선 뒤에 받는다
  (globalThis.requestIdleCallback||setTimeout)(()=>void import('./door-guide.js').then(m=>m.guides(root,()=>free()&&awake),()=>{}))
 }
-$('#nearGo').onclick=()=>LT.go('/play?c=cam');
+$$('[data-near]').forEach(b=>b.onclick=()=>{try{sessionStorage.setItem('lt72.vipFrom','/v51/play?c=cam')}catch{}location.assign(b.dataset.near)});
 $$('[data-go]').forEach(b=>b.onclick=()=>go(b.dataset.go));$('[data-notice]').onclick=()=>Mine.open('notice');
 
 // 처음 열릴 때 한 번 짓는다. 다른 화면으로 바로 들어온 사람은 대문의 그림을 받지 않는다.
