@@ -1,0 +1,2 @@
+/* 휴대폰: 시연을 보는 동안 위아래 메뉴와 구석 친구가 비켜 준다(door-tour.js 의 bars). 더 내리거나 올리면 다시 나온다 */
+@media(max-width:760px){html[data-show] #homeTop,html[data-show] #menu,html[data-show] #limoBall{opacity:0;pointer-events:none}html[data-show] :is(#homeTop,#menu) *{pointer-events:none}html[data-show] #door#door{bottom:0;height:auto;padding-bottom:0}:is(#homeTop,#menu,#limoBall){transition:opacity .25s}}

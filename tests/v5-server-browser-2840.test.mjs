@@ -1495,7 +1495,7 @@ test('#3063 M1 5.1 홈: 손님 첫 화면 골격·잠금, 로그인 홈 이유 �
     return {
       path: location.pathname, nick: Store.nick, front: vis(door) && door.classList.contains('front'), hero: vis(document.getElementById('todayHero')), pick: root.querySelector('#trees h2')?.textContent.trim() || '',
       homeMode: vis(document.getElementById('homeMode')), personal: vis(document.getElementById('personalVideos')),
-      resume: vis(document.getElementById('resume')), plays: root.querySelectorAll('#piles .pile').length, mast: vis(root.querySelector('#mast')),
+      resume: vis(document.getElementById('resume')), plays: root.querySelectorAll('#piles .pile').length, mast: !!root.querySelector('#mast'),
       laneHot: vis(document.getElementById('laneHot')), 
       ver: document.querySelectorAll('#homeTop .verSwitch,#homeTop [data-to41]').length,
       to41: root.querySelector('#styles footer [data-to41]')?.getAttribute('href') || '',
@@ -1547,12 +1547,12 @@ test('#3063 M1 5.1 홈: 손님 첫 화면 골격·잠금, 로그인 홈 이유 �
   // 대문 /v51/door 도 열리고 로고는 /v51/ 로 돌아온다.
   await g.p.evaluate(() => { const j = document.getElementById('join'); if (j.open) j.close(); });
   await g.go('/v51/door');
-  await g.p.waitForFunction(() => location.pathname === '/v51/door' && document.documentElement.classList.contains('up') && !!document.getElementById('door')?.shadowRoot?.querySelector('#mast .logo'), null, { timeout: 20000 });
+  await g.p.waitForFunction(() => location.pathname === '/v51/door' && document.documentElement.classList.contains('up') && !!document.getElementById('door')?.shadowRoot?.querySelector('#piles .pile'), null, { timeout: 20000 });
   const gDoor = await g.p.evaluate(() => {
     const root = document.getElementById('door').shadowRoot;
-    return { path: location.pathname, logo: root.querySelector('#mast .logo')?.getAttribute('href'), join: document.getElementById('join').open, nick: Store.nick, ver: [...root.querySelectorAll('#mast .verSwitch a[data-ver]')].map((a) => a.dataset.ver).join(','), overflow: document.documentElement.scrollWidth - innerWidth };
+    return { path: location.pathname, logo: document.querySelector('#homeTop .logo a')?.getAttribute('href'), front: document.getElementById('door').classList.contains('front'), join: document.getElementById('join').open, nick: Store.nick, to41: root.querySelector('#styles footer [data-to41]')?.getAttribute('href'), overflow: document.documentElement.scrollWidth - innerWidth };
   });
-  assert.deepEqual([gDoor.path, gDoor.logo, gDoor.join, gDoor.nick, gDoor.ver], ['/v51/door', '/v51/', false, '', '41,5,51'], '5.1 대문: ' + JSON.stringify(gDoor));
+  assert.deepEqual([gDoor.path, gDoor.logo, gDoor.front, gDoor.join, gDoor.nick, gDoor.to41], ['/v51/door', '/v51/', true, false, '', '/v41/?lang=ko'], '5.1 대문: ' + JSON.stringify(gDoor));
   assert.ok(gDoor.overflow <= 1, '대문 390 넘침 0: ' + gDoor.overflow);
   assert.deepEqual(listCalls(), [], '손님 홈·잠금은 공개 목록을 부르지 않는다: ' + JSON.stringify(listCalls().map((c) => c.path)));
   assert.deepEqual(g.errors, [], '손님 화면 콘솔 오류 0: ' + g.errors.join(' / '));

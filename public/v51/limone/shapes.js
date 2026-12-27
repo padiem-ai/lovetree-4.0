@@ -27,7 +27,7 @@ export const look=await sheet('/v5/limone/shape.css','/v5/limone/mind.css','/v5/
 // 넓은 화면의 보기와 겉모양은 모두 준비된 뒤에만 함께 바꾼다.
 const PC=new Set(['love','bloom','vine','statue','calendar','lp','index','book','shelf','board','list','wall']);
 let pc=null,lpBig=null,room=null,pcViews={},getting=null;
-export let cell=null,grownLook=null;
+export let cell=null;
 export const pcChange=new EventTarget();
 async function pcSheet(...names){
  const texts=await Promise.all(names.map(async name=>{
@@ -45,9 +45,9 @@ function fetchPc(){
  return getting??=Promise.all([
   pcSheet('pc-shape','pc-motion','pc-mind','pc-clean','pc-shelf','pc51'),
   pcSheet('pc-lpbig'),pcSheet('pc-shelfroom'),import('./views/pc/index.js'),
-  pcSheet('gallery-cell51'),pcSheet('grown51')
+  pcSheet('gallery-cell51')
  ]).then(sheets=>{
-  [pc,lpBig,room,pcViews,cell,grownLook]=sheets;
+  [pc,lpBig,room,pcViews,cell]=sheets;
   enableWide()
  },()=>{
   // 그릴 때마다 다시 받지 않는다. 다음에 넓어질 때만 새로 청한다.

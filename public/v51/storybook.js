@@ -363,6 +363,7 @@ const Storybook=(()=>{
    if(run.kind==='own'){const k=button('stLine',T('st_keep'),()=>keep(k));acts.append(button('stGo',T('st_send'),()=>send()),k)}
    else if(run.kind==='got'){
     acts.append(button('stGo',T('st_mineToo'),()=>{if(!Store.nick){LT.login();return}after=()=>void weave();read.close()}));
+    if(!Store.nick&&globalThis.Door?.look)acts.append(button('stLine',Door.look,()=>{after=()=>LT.go('/door');read.close()}));
     if(run.items.some(x=>x.film&&!x.m.kind)){const k=button('stLine',T('st_keepThese'),()=>keep(k));acts.append(k)}
    }
    acts.append(button('stLine',T('st_again'),()=>go(0)));c.append(face1(),el('h2','',T('st_end')),facts,acts);v.append(c)

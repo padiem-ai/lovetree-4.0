@@ -37,7 +37,7 @@ async function settle(id) {
 }
 
 // 스크립트를 차례로 받는다. 배포에서는 내용 해시 주소로 이어진다
-const urlOf = (path) => { try { return import.meta.resolve(path); } catch { return path; } };
+export const urlOf = (path) => { try { return import.meta.resolve(path); } catch { return path; } };
 export const script = (path) => new Promise((ok, bad) => { const s = document.createElement('script'); s.src = urlOf(path); s.onload = ok; s.onerror = () => { s.remove(); bad(new Error(path)); }; document.body.append(s); });
 
 // ---------- 나가기 · 회원 바뀜 ----------

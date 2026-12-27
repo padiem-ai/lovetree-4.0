@@ -35,8 +35,7 @@ const News=(()=>{
  function paint(){
    const n=unread;if(n>had&&!bell.hidden){Reach.say(T('alerts')+' '+n);bell.firstElementChild.animate([0,-16,13,-7,0].map(d=>({transform:'rotate('+d+'deg)'})),{duration:700,easing:'ease-in-out'})}had=n;
    bell.hidden=!Store.nick;$('bellCount').hidden=!n;$('bellCount').textContent=n>99?'99+':n;
-   bell.ariaLabel=T('alerts')+(n?' '+n:'');Door.news(n);
-   if(!pop.hidden&&tab==='all')draw();
+   bell.ariaLabel=T('alerts')+(n?' '+n:'');   if(!pop.hidden&&tab==='all')draw();
    watchers.forEach(f=>f(list))
  }
  // #3135 이전 회원의 알림과 늦게 도착한 응답은 다음 회원에게 넘기지 않는다.

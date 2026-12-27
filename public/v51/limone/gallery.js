@@ -1,6 +1,6 @@
-// 한 그루, 여러 모습(확정 디자인 v7.12 limone/branches.js 의 gallery)과 대문의 빈 칸(starter). 대문과 놀이 화면이 같은 것을 쓴다.
+// 한 그루, 여러 모습(디자인 limone/branches.js 의 gallery). 대문과 놀이 화면이 같은 것을 쓴다.
 // 그림은 새로 그리지 않는다. 트리 화면과 같은 보기(shapes.js)를 640×480 으로 그려 칸에 맞춰 줄인다. 가까이 온 칸만 그린다.
-import {esc,photo,icon} from '/v5/limone/views/kit.js';
+import {esc,photo} from '/v5/limone/views/kit.js';
 import {sheet} from '/v5/limone/shapes.js';
 import {views,look,motion,pcOn,viewOf,sheetsOf,cell,pcChange} from './shapes.js';
 import {wide} from './views/common.js';
@@ -57,10 +57,15 @@ async function paint(k,room){
 const css=await sheet('/v5/limone/scene.css','/v51/limone/gallery51.css');
 const dress=(host,inside)=>{const r=host.shadowRoot||host.attachShadow({mode:'open'});r.adoptedStyleSheets=[look,motion,css];r.innerHTML=inside;return r};
 const scale=r=>r.querySelectorAll('.pic').forEach(p=>{if(p.clientWidth)p.style.setProperty('--scale',(p.clientWidth/W).toFixed(4))});
-export function gallery(host,scroller){
+// more: 처음에는 여덟(휴대폰은 여섯) 칸만 두고 [모양 스무 가지 모두 보기] 로 펼친다(대문). 그 단추의 글이다
+export function gallery(host,scroller,more=''){
  const r=dress(host,'<div class="views gallery">'+LIST.map((k,i)=>'<div class="view" data-view="'+k+'"><button type="button" aria-label="'+esc(T('door51_look',{x:nameOf(k)}))+'"><span class="pic"><span class="shrink" inert></span><img class="pal" data-src="/v5/limone/assets/'+PALS[i%7]+'_48.png" alt=""></span></button><b aria-hidden="true">'+esc(nameOf(k))+'</b></div>').join('')+'</div>');
  const grid=r.firstChild,cells=[...grid.children];
  const painted=new Map();
+ if(more){
+  const few=innerWidth<=760?6:8,b=document.createElement('button');b.type='button';b.className='galMore';b.textContent=more;cells.forEach((c,i)=>{if(i>=few)c.hidden=true});r.append(b);
+  b.onclick=()=>{b.remove();cells.filter(c=>c.hidden).forEach((c,i)=>{c.classList.add('late');c.style.animationDelay=i*45+'ms';c.hidden=false});fit();cells[few].querySelector('button').focus({preventScroll:true})}
+ }
  async function draw(target){
   const k=target.dataset.view,room=target.querySelector('.shrink'),since=performance.now();
   try{
@@ -115,15 +120,16 @@ export function gallery(host,scroller){
  new ResizeObserver(fit).observe(host);fit();
  cells.forEach(c=>{eye.observe(c);c.querySelector('button').onclick=()=>open(c.dataset.view)})
 }
-// ---------- 대문의 빈 칸 하나(링크 붙이기). 담아 둔 것이 있으면 그 옆에 내 순간이 달린 나무가 선다 ----------
-export function starter(host){
- let was='';
- return ()=>{
-  const d=Store.draft(),n=d?.moments.length||0,sign=n+(d?.name||'');if(was===sign&&host.shadowRoot)return;was=sign;
-  const r=dress(host,'<div class="views start"><button type="button" class="more"><span class="pic">'+'<i>'+icon('plus')+'</i>'+'</span><b>'+esc(T('pasteLink'))+'</b></button>'+(n?'<div class="view"><button type="button" class="kept" aria-label="'+esc(d.name)+'"><span class="pic"><span class="shrink" inert></span></span></button><b aria-hidden="true">'+esc(d.name)+'</b></div>':'')+'</div>');
-  r.querySelector('.more').onclick=()=>Composer.open();
-  if(!n)return;
-  const el=document.createElement('div');r.querySelector('.shrink').append(el);views.love(el,{...asTree(d),skin:'love',characterId:0},{selected:0,onPick(){},hold(){},mode:'small',from:0});
-  r.querySelector('.kept').onclick=()=>LT.go('/new');new ResizeObserver(()=>scale(r)).observe(host);scale(r)
- }
+// ---------- 같은 트리 하나를 여러 모양의 그림으로(대문의 door-easy.js). 위의 칸과 같은 그리기다 ----------
+const fanLook=':host{display:block}.fanGrid{display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));grid-auto-rows:1fr;gap:12px 14px;height:100%}.fanOne{position:relative;min-width:0;min-height:0;display:flex;flex-direction:column;gap:5px}.fanPic{position:relative;flex:1;min-height:0;border-radius:16px;overflow:hidden;background:color-mix(in srgb,var(--ink) 8%,transparent);--scale:.4}.fanOne b{font-size:16px;font-weight:780;letter-spacing:-.045em;text-align:center}.fanPic .shrink{left:50%;top:50%;width:640px;height:480px;transform:translate(-50%,-50%) scale(var(--scale));transform-origin:50% 50%}@media(max-width:760px){.fanGrid{gap:8px}.fanOne b{font-size:14px}}';
+export function pictures(host,kinds,t,cols){
+ const r=dress(host,'<style>'+fanLook+'</style><div class="fanGrid" style="--cols:'+cols+'">'+kinds.map(()=>'<div class="fanOne"><span class="fanPic"><span class="shrink" inert></span></span><b></b></div>').join('')+'</div>');
+ const cards=[...r.querySelectorAll('.fanOne')],fit=()=>cards.forEach(c=>{const p=c.firstChild;p.style.setProperty('--scale',Math.max(p.clientWidth/W,p.clientHeight/H).toFixed(3))});
+ cards.forEach((c,i)=>{
+  const k=kinds[i],s=k.split(':')[0],el=document.createElement('div'),box=c.querySelector('.shrink');c.lastChild.textContent=SHAPES[s].name;
+  if(!views[s]){el.style.cssText='position:relative;width:640px;height:480px';box.append(el);SHAPES[s].draw(el,{...asTree(t),skin:s},{selected:0,onPick(){},mode:'small'});return}
+  if(pcOn(s)){const seat=document.createElement('span'),inner=seat.attachShadow({mode:'open'});seat.style.cssText='display:block;width:640px;height:480px';inner.adoptedStyleSheets=[...sheetsOf(s),cell];inner.append(el);box.append(seat)}else box.append(el);
+  viewOf(s)(el,{...felt(t),skin:s,characterId:Math.max(0,LEMONS.indexOf(t.characterId)),...lookOf(k)},{selected:s==='index'?1:0,onPick(){},hold(){},mode:'small',from:0})
+ });
+ new ResizeObserver(fit).observe(host);fit();return cards
 }

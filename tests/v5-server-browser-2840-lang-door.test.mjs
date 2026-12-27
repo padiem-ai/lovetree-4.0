@@ -449,25 +449,15 @@ test('#3063 M0 5.1 껍데기: 머리줄에 판 고르기가 없고 /v5/ 에서 �
   assert.deepEqual(wide.errors, [], '넓은 화면 콘솔 오류 0: ' + wide.errors.join(' / '));
   await wide.ctx.close();
 
-  // 1-2) 대문(/v51/door, 그림자 안): 넓은 화면 알약 셋·현재 5.1·로고도 /v51/ 로
+  // 1-2) 대문(/v51/door): 머리줄은 사이트의 것 하나이고, 4.1 로 가는 글은 맨 끝 줄에 지금 말로 있다
   const doorG = await page(browser, server.origin, { width: 1366, lang: 'ko' });
   await doorG.go('/v51/door');
-  // 알약은 대문이 펼쳐지기 직전에 먼저 만들어진다 — 화면에 보일 때까지 기다린 뒤 잰다.
-  await doorG.p.waitForFunction(() => [...(document.getElementById('door')?.shadowRoot?.querySelectorAll('#mast .verSwitch a[data-ver]') ?? [])].some((a) => a.getClientRects().length > 0), null, { timeout: 20000 });
+  await doorG.p.waitForFunction(() => document.documentElement.classList.contains('up') && !!document.getElementById('door')?.shadowRoot?.querySelector('#styles footer [data-to41]'), null, { timeout: 20000 });
   const doorW = await doorG.p.evaluate(() => {
     const root = document.getElementById('door').shadowRoot;
-    const links = [...root.querySelectorAll('#mast .verSwitch a[data-ver]')];
-    return {
-      logo: root.querySelector('#mast .logo')?.getAttribute('href'),
-      items: links.map(a => ({ ver: a.dataset.ver, href: a.getAttribute('href'), current: a.getAttribute('aria-current'), shown: a.getClientRects().length > 0 })),
-      overflow: document.documentElement.scrollWidth - innerWidth
-    };
+    return { top: document.getElementById('homeTop').getClientRects().length > 0, old: [...root.querySelectorAll('#styles footer [data-to41]')].map((a) => a.getAttribute('href')), overflow: document.documentElement.scrollWidth - innerWidth };
   });
-  assert.equal(doorW.logo, '/v51/', '대문 로고도 /v51/ 로 돌아온다');
-  assert.equal(doorW.items.map(x => x.ver).join(','), '41,5,51');
-  assert.equal(doorW.items.filter(x => x.shown).length, 3, '대문 넓은 화면 알약 셋');
-  assert.deepEqual(doorW.items.map(x => x.current), [null, null, 'page'], '대문에서도 5.1 이 현재');
-  assert.deepEqual(doorW.items.map(x => x.href), ['/v41/?lang=ko', '/v5/?lang=ko', '/v51/?lang=ko']);
+  assert.deepEqual([doorW.top, doorW.old], [true, ['/v41/?lang=ko']], '대문도 같은 머리줄 아래에 서고 4.1 로 가는 길이 남는다');
   assert.ok(doorW.overflow <= 0, '대문 1366 넘침 0');
   assert.deepEqual(doorG.errors, [], '대문 콘솔 오류 0: ' + doorG.errors.join(' / '));
   await doorG.ctx.close();
