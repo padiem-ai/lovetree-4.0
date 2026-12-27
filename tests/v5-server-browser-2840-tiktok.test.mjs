@@ -1,3 +1,4 @@
+import { settle, settleRects } from './helpers/v5-steady-2840.mjs';
 // #791 #3213 러브트리 5.1 의 틱톡: 확정 디자인(v7.12)처럼 누르기 전에는 그림과 ▶ 만 있고 틱톡에 아무것도 보내지 않는다. 이어 보기로 넘어와도 같다.
 // 누르면 정한 초부터 정한 초까지 틀고, 막히면 그 자리에서 알린다. 재생기는 언제나 하나다. 가짜 재생기만 쓴다.
 import test from 'node:test';
@@ -95,7 +96,7 @@ test('#791 유튜브와 틱톡을 스무 번 넘겨도 재생기는 하나, 나�
       const before = e.asked.length; if (big && width !== 390) { await q.evaluate(() => document.getElementById('seeBig').click()); await q.waitForTimeout(700); } if (big) await q.evaluate(() => TreePage.play('tk-a-000001')); else { assert.equal(await q.locator('.ttGo:visible').count(), 0, width + ' 막 연 트리'); await press51(q, '#seeStill'); }
       await q.locator('.ttGo:visible').waitFor(); assert.equal(e.asked.length, before, skin + ': 누르기 전에는 묻지 않는다');
       assert.equal(await q.evaluate(() => !!document.getElementById('bigPop') && !document.getElementById('bigPop').hidden), false, width + ' ' + skin + ': 가운데 창은 뜨지 않는다(휴대폰은 그 자리로 다가가 튼다)');
-      await press(q); await until(q, () => TreePage.playing && TreePage.time > 10.3); await q.waitForTimeout(300);
+      await press(q); await until(q, () => TreePage.playing && TreePage.time > 10.3); await settle(q, () => { let f = null; (function w(x) { for (const n of x.querySelectorAll('*')) { if (n.tagName === 'IFRAME') f = n; if (n.shadowRoot) w(n.shadowRoot); } })(document); if (!f) return null; const r = f.getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; }, null, { label: width + ' ' + skin + ' 재생기 자리' });
       const r = await q.evaluate(() => {
         let f = null; (function w(x) { for (const n of x.querySelectorAll('*')) { if (n.tagName === 'IFRAME') f = n; if (n.shadowRoot) w(n.shadowRoot); } })(document); const b = f.getBoundingClientRect(), pop = document.getElementById('bigPop'), inPop = pop && !pop.hidden, all = []; (function w(x) { for (const n of x.querySelectorAll('*')) { if (n.matches('button,a,input,.ttBox span')) all.push(n); if (n.shadowRoot) w(n.shadowRoot); } })(inPop ? pop : document);
         const over = all.filter((n) => { const c = getComputedStyle(n), z = n.getBoundingClientRect(); return !n.contains(f) && !n.closest('.ring,.node,.rail,.turns') && z.width && c.visibility !== 'hidden' && c.pointerEvents !== 'none' && z.left < b.right - 1 && z.right > b.left + 1 && z.top < b.bottom - 1 && z.bottom > b.top + 1; }).map((n) => n.id || n.className);

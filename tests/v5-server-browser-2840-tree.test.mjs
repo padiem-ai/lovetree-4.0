@@ -1,3 +1,4 @@
+import { settle, settleRects } from './helpers/v5-steady-2840.mjs';
 // #2840 (2 연결) 러브트리 5 화면 시험 — 트리·댓글·마음·쪽지·보기 C 주제.
 // 공통 준비(서버·화면 열기·공용 도움 함수)는 tests/helpers/v5-server-2840.mjs 에 있다.
 // 원래 tests/v5-server-browser-2840.test.mjs 한 파일이던 시험을 CI 파일 시간 초과를 막기 위해 주제별로 옮겼다(시험 내용·기대값은 그대로).
@@ -982,7 +983,7 @@ test('#3000 묶음 C #2952 배치: 영상 → 조작 줄 → 띠 → 입력칸 �
     // 크게 보기: [마음]·[댓글]·댓글 입력칸이 남고, 왼쪽 영상 · 오른쪽 모양 차례가 그대로
     const beforeSides = await dev.p.evaluate(() => ({ see: document.getElementById('see').getBoundingClientRect().left, tree: document.getElementById('seeTree').getBoundingClientRect().left }));
     await press51(dev.p, '#seeBig');
-    await dev.p.waitForTimeout(450);
+    await settleRects(dev.p, ['#see', '#seeTree', '#seeLike', '#seeTalk', '#say'], { visible: true, label: width + ' 크게 보기 자리' });
     const big = await dev.p.evaluate(() => {
       const vis = (id) => { const e = document.getElementById(id); return !!e && e.getClientRects().length > 0 && getComputedStyle(e).display !== 'none' && e.getBoundingClientRect().width > 10; };
       return { like: vis('seeLike'), talk: vis('seeTalk'), say: vis('say'), see: document.getElementById('see').getBoundingClientRect().left, tree: document.getElementById('seeTree').getBoundingClientRect().left, overflow: document.documentElement.scrollWidth - innerWidth };
@@ -1245,7 +1246,8 @@ test('#3063 M4a-1 /v51/ 트리 화면: 보기 17가지 전환 · 전체 보기 �
       if (await dev.p.evaluate(() => document.getElementById('shapeMenu').hidden)) await press51(dev.p, '#seeShape');
       await dev.p.waitForFunction(() => !document.getElementById('shapeMenu').hidden, null, { timeout: 5000 });
       await dev.p.locator('#shapeMenu button').nth(i).click();
-      await dev.p.waitForTimeout(180);
+      // 회전하거나 흔들리는 모양은 멈추지 않는다: 멈출 때가 아니라 순간 칸이 보일 때까지 기다린다.
+      await dev.p.waitForFunction(() => { const h = document.getElementById('treeShape'), r = h.querySelector('.limeBox')?.shadowRoot; return document.getElementById('shapeMenu').hidden && [...h.querySelectorAll('[data-pick], img, .book-slot'), ...(r ? r.querySelectorAll('[data-pick], img, .book-slot, .jacket') : [])].some((e) => { const b = e.getBoundingClientRect(); return b.width > 4 && b.height > 4; }); }, null, { timeout: 8000 });
       // 보기가 정말 그려졌는가: 보이는 순간 칸(카드·그림·책)이 하나 이상(그림자 뿌리 안까지 센다). /v5/ 시험의 innerHTML 길이 판정 대신이다.
       const got = await dev.p.evaluate(() => { const h = document.getElementById('treeShape'), r = h.querySelector('.limeBox')?.shadowRoot; const els = [...h.querySelectorAll('[data-pick], img, .book-slot'), ...(r ? r.querySelectorAll('[data-pick], img, .book-slot, .jacket') : [])]; return { seen: els.filter((e) => { const b = e.getBoundingClientRect(); return b.width > 4 && b.height > 4; }).length, overflow: document.documentElement.scrollWidth - innerWidth }; });
       assert.ok(got.seen >= 1 && got.overflow <= 1, width + ': ' + menu.items[i].text + ' 가 그려진다(보이는 순간 ' + got.seen + ', 넘침 ' + got.overflow + ')');
@@ -1265,7 +1267,7 @@ test('#3063 M4a-1 /v51/ 트리 화면: 보기 17가지 전환 · 전체 보기 �
     await clean51(dev, width + ' 회전 카드(전체 보기)');
     // 크게 볼 때 영상과 글이 가려지지 않는다: 카드 안 영상 칸 가운데가 영상 자리이고, 정면 카드 한마디가 보인다.
     await dev.p.waitForFunction(() => document.querySelector('#treeShape .limeBox').shadowRoot.querySelector('.live').classList.contains('on'), null, { timeout: 5000 });
-    await dev.p.waitForTimeout(400);
+    await settle(dev.p, () => { const r = document.querySelector('#treeShape .limeBox').shadowRoot.querySelector('.live'), b = r?.getBoundingClientRect(); return b ? [b.left, b.top, b.width, b.height] : null; }, null, { label: width + ' 카드 안 영상 자리' });
     // 카드 안 영상 칸(.live)은 누름을 카드에 넘기는 층(pointer-events:none)이라 눌림이 아니라 보임으로 잰다: 켜져 있고 · 화면 안이고 · 정면 카드의 영상 자리를 덮는다.
     const card = await dev.p.evaluate(() => { const r = document.querySelector('#treeShape .limeBox').shadowRoot, live = r.querySelector('.live'), b = live.getBoundingClientRect(), cs = getComputedStyle(live), f = r.querySelector('.page.front .film').getBoundingClientRect(); const top = live.classList.contains('on') && cs.visibility === 'visible' && Number(cs.opacity) > 0.9 && b.left >= 0 && b.right <= innerWidth && b.top >= 0 && b.bottom <= innerHeight && Math.abs(b.left - f.left) < 3 && Math.abs(b.top - f.top) < 3 && Math.abs(b.width - f.width) < 4 ? live : null; const w = r.querySelector('.page.front .words b'), q = w.getBoundingClientRect(), wt = r.elementFromPoint(q.left + Math.min(q.width / 2, 20), q.top + q.height / 2); return { video: live.contains(top), words: w.textContent, wordsSeen: !!wt && (w === wt || w.contains(wt)) }; });
     assert.deepEqual(card, { video: true, words: '순간 1', wordsSeen: true }, width + ': 회전 카드 전체 보기 — 영상 칸과 한마디가 가려지지 않는다');
