@@ -74,4 +74,11 @@ html[data-theme=dark].ltDrop body::after{background:rgba(20,24,18,.86);color:#dd
 
 /* 62-2: 넓은 화면의 담기 창 단추는 확정 디자인 v7.12 의 넷(유튜브에서 찾기 · 틱톡에서 찾기 · 북마크 가져오기 · 유튜브 재생목록 가져오기)만 둔다. 찾아서 담기 판은 AI 창에서 부른다. 휴대폰은 전처럼 그 단추를 둔다. */
 @media(min-width:761px) and (min-height:551px){#scene #findAdd{display:none}}
-
+/* #3379: 담기 창의 [바로 재생] 켜고 끄기 — 주소 칸 안 오른쪽, 누름 칸 44px. 칸의 크기와 자리는 그대로 둔다. */
+#urlBox input{min-width:0}
+#autoPlay51{flex:none;display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:44px;padding:0 11px;border:0;border-radius:22px;background:color-mix(in srgb,var(--ink) 8%,transparent);color:var(--soft);font-size:13.5px;font-weight:720;white-space:nowrap}
+#autoPlay51::after{content:"";width:26px;height:16px;border-radius:99px;background:color-mix(in srgb,var(--ink) 24%,transparent);box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--ink) 10%,transparent)}
+#autoPlay51[aria-checked=true]{color:var(--ink)}
+#autoPlay51[aria-checked=true]::after{background:var(--brand,#ffe04d);box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--ink) 65%,transparent)}
+#autoPlay51:hover{background:color-mix(in srgb,var(--ink) 13%,transparent)}
+@media(orientation:landscape) and (max-height:550px){#autoPlay51{margin-block:-2px}}

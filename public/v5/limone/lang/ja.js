@@ -522,6 +522,7 @@ globalThis.LANG={
  "treeName":"ツリーの名前",
  "loveThisTree":"このツリーにハート",
  "play2":"再生",
+ "playNow":"すぐに再生",
  "liveComments":"流れるコメント",
  "watchOnYoutube":"YouTubeで見る",
  "more":"もっと",

@@ -522,6 +522,7 @@ globalThis.LANG={
  "treeName":"Nombre del árbol",
  "loveThisTree":"Corazón a este árbol",
  "play2":"Reproducir",
+ "playNow":"Reproducir al instante",
  "liveComments":"Comentarios en movimiento",
  "watchOnYoutube":"Ver en YouTube",
  "more":"Más",
