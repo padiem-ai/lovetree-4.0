@@ -93,10 +93,11 @@ test('#3183 이건 잊어 줘: 추천에서 빠지고, 되돌릴 수 있다', op
   const s = await start(t, { moments: open, people: null }), a = await s.open({ fresh: false }), { p, box } = a;
   await a.up('/v51/'); await p.evaluate(() => Taste.put((v) => ({ ...v, on: ['p:karina', 'f:nature'] }))); await a.up();
   await p.locator('#likes [data-k="p:karina"]').click(); await shot(p, 'lane-1366');
-  const every = () => p.evaluate(() => { const b = document.querySelector('#laneForYou .fyMore'); while (!b.hidden) b.click(); return document.getElementById('laneForYou').innerText; });
+  // 홈의 [나를 위한 순간]은 여덟 개뿐이라, 추천 트리를 비워 공개된 둘만 남기고 본다
+  const every = async () => { await p.evaluate(() => { SITE.trees.splice(0); return Home.draw(); }); return p.evaluate(() => document.getElementById('laneForYou').innerText); };
   assert.match(await every(), /카리나 직캠/);
   await p.locator('.tasteForget').click(); await p.locator('#toast').getByText('잊을게요').waitFor();
-  await p.waitForFunction(() => { const b = document.querySelector('#laneForYou .fyMore'); while (!b.hidden) b.click(); const s = document.getElementById('laneForYou').innerText; return !s.includes('카리나 직캠') && s.includes('바다 산책'); });
+  await p.waitForFunction(() => { const s = document.getElementById('laneForYou').innerText; return !s.includes('카리나 직캠') && s.includes('바다 산책'); });
   assert.deepEqual([(await s.prefs()).taste.forget, (await s.prefs()).taste.on, await p.evaluate(() => Taste.keys())], [['p:karina'], ['f:nature'], ['f:nature']]);
   await a.up(); await p.waitForFunction(() => !document.getElementById('likesBar').hidden); await p.locator('#likesEdit').click();
   assert.equal(await box.locator('[data-k="p:karina"]').count(), 0); await box.getByRole('button', { name: /다시 추천받기/ }).click(); await shot(p, 'forgot-1366');

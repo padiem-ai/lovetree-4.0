@@ -5,6 +5,7 @@ const KO = {
   nick: '별명 바꾸기', nickNew: '새 별명', nickGo: '바꾸기', nickDone: '별명을 바꿨어요',
   face: '내 얼굴', taste: '내 취향', tasteNone: '좋아하는 것 고르기', tasteSay: '홈과 AI가 이걸 보고 골라요. 누르면 고쳐요.',
   sum: '{who} 빠진 지 {n}일째', n: '담은 순간', memos: '적은 속마음', felt: '고른 느낌',
+  shorts: '쇼츠', atHome: '보이기', atFirst: '들어오면 바로', atHide: '숨기기',
   sayLook: '폰에서 흐르는 댓글 모양', sayIt: '너무 좋아', solid: '하얗게', dark: '까맣게', clear: '비치게',
   back: '폰에서 영상 뒤의 트리', hide: '안 보이게', soft: '은은하게', show: '보이게',
   record: '취향과 기록', pickTaste: '내 취향 고르기', yet: '아직', recent: '최근 본 것', drop: '지우기', sure: '정말 지울까요?', dropped: '지웠어요',
@@ -56,6 +57,7 @@ export function profile() {
 
 // ---------- 설정 ----------
 const pick = (cls, title, rows, now, set) => { const w = el('div', 'mnBubble' + cls), n = el('nav', ''); n.ariaLabel = title; w.append(el('b', '', title), n); n.append(...rows.map(([k, sample]) => { const b = button('', '', () => { set(k); n.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); }), i = el('i', ''); b.dataset.v = k; i.append(el('span', '', sample)); b.append(i, ko(k)); b.setAttribute('aria-pressed', String(now === k)); return b; })); return w; };
+export const shortsRow = (seg) => { const c = el('div', 'mnPick mnThree'); c.append(el('span', '', ko('shorts')), seg(ko('shorts'), [['home', ko('atHome')], ['first', ko('atFirst')], ['hide', ko('atHide')]], readLocal('shortsAt') || 'home', (k) => { storeLocal('shortsAt', k); document.documentElement.dataset.shorts = k; if (LT.here() === '/') Home.draw(); })); return c; };
 export const sayRow = () => pick('', ko('sayLook'), ['solid', 'dark', 'clear'].map((k) => [k, ko('sayIt')]), readLocal('sayLook') || 'solid', (k) => { storeLocal('sayLook', k); document.documentElement.dataset.say = k; });
 export const backRow = () => pick(' back', ko('back'), ['hide', 'soft', 'show'].map((k) => [k, '']), readLocal('backPick') || 'soft', (k) => { storeLocal('backPick', k); document.documentElement.dataset.back = k; });
 export function record(li, away) {

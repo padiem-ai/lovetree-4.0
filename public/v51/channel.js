@@ -343,11 +343,13 @@ function draw() {
 function nudge(button) {
   document.querySelector('#moments .chNudge')?.remove();
   if (!Store.nick || !data || data.chans.length || readLocal('chNudge') === '1' || button?.getAttribute('aria-pressed') === 'true') return;
-  const row = el('div', 'chNudge'), off = () => { storeLocal('chNudge', '1'); row.remove(); };
-  row.append(el('p', '', T('ch_nudge')), buttonEl(T('ch_nudgeGo'), () => { off(); open(); }), buttonEl(T('ch_nudgeStop'), off, T('ch_nudgeStop')));
-  document.getElementById('mmChips')?.after(row);
+const chips = document.getElementById('mmChips');
+  // 모양은 한 줄 알림 하나로 같다(nudge11.js)
+  void import('/v51/nudge11.js').then(async (m) => {
+    await m.ready; if (!chips?.isConnected || document.querySelector('#moments .chNudge') || document.getElementById('moments').hidden || !data || data.chans.length || button?.getAttribute('aria-pressed') === 'true') return;
+    const row = m.row(T('ch_nudge'), T('ch_nudgeGo'), () => open(), () => storeLocal('chNudge', '1'), T('ch_nudgeStop')); row.classList.add('chNudge'); chips.after(row);
+  }, () => {});
 }
-function buttonEl(label, act, name) { const b = button('', label, act, name || label); return b; }
 export async function show(on) {
   css();
   if (!box) make();

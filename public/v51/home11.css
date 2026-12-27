@@ -1,0 +1,9 @@
+/* 회원 홈의 쇼츠 칸(home11.js). 디자인 11판 pocket.css 의 값 */
+#laneKeep .keepShorts .vPic{position:relative;display:flex;gap:3px;background:#17151a;overflow:hidden}#laneKeep .keepShorts .vPic img{flex:1;width:0;height:100%;object-fit:cover}#laneKeep .keepShorts .vPic i{position:absolute;left:50%;top:50%;translate:-50% -50%;display:grid;place-items:center;width:44px;height:44px;padding-left:3px;box-sizing:border-box;border-radius:50%;background:var(--brand,#ffe04d);color:#1c1a14;font-style:normal;font-size:15px}
+#goShorts{display:none}html[data-shorts=hide] :is(#goShorts,.keepShorts,#laneKeep:not(:has(.vCard:not(.keepShorts)))){display:none}
+@media(max-width:760px){
+ #laneKeep .keepShorts,#laneKeep:not(:has(.vCard:not(.keepShorts))){display:none}
+ html:not([data-shorts=hide]) #goShorts{display:flex;align-items:center;gap:14px;width:100%;height:78px;margin:14px 0 2px;padding:0 18px 0 12px;border:0;border-radius:24px;background:#17151a;color:#fff;text-align:left}
+ .gsPics{display:flex;flex:none}.gsPics img{width:38px;height:54px;object-fit:cover;border-radius:10px;border:2px solid #17151a}.gsPics img+img{margin-left:-12px}.gsSay{flex:1;min-width:0;display:grid;gap:3px}.gsSay b{font-size:17px;font-weight:820;letter-spacing:-.05em}.gsSay small{font-size:13.5px;font-weight:620;opacity:.72;letter-spacing:-.04em}
+ #goShorts>i{flex:none;display:grid;place-items:center;width:38px;height:38px;padding-left:3px;box-sizing:border-box;border-radius:50%;background:var(--brand,#ffe04d);color:#1c1a14;font-style:normal;font-size:14px}
+}

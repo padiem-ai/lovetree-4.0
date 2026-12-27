@@ -2876,6 +2876,7 @@ globalThis.LANG={
  "hm_whyTrees":"내가 만든 트리",
  "hm_whyNear":"방금 본 순간과 같은 사람이 나오는 순간",
  "hm_whyHot":"지금까지 마음을 많이 받은 순간",
+ "hm_moreMoments":"순간에서 더 보기 ›",
  "hm_forYou":"내 취향({x})에 맞는 순간 여섯에 새로운 순간 넷을 섞었어요",
  "hm_likeMoments":"{x} · 다른 러비가 담은 순간",
  "hm_likeTrees":"{x} · 다른 러비가 담은 트리",
