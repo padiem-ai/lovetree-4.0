@@ -1,0 +1,28 @@
+/* 나의 공간의 [체험](nearlog.js). 값은 디자인 11판 phone10.css 그대로다 */
+.my11{display:grid;gap:34px}
+.my11 h3{margin:0 0 13px;font-size:21px;font-weight:760;letter-spacing:-.055em}
+.my11 h3 small{color:var(--soft);font-size:16px;font-weight:600}
+.my11 section>div{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:16px}
+.my11 button{border:0;font:inherit;color:inherit;text-align:left;cursor:pointer;letter-spacing:-.045em}
+.my11Tk{display:flex;flex-direction:column;min-height:150px;padding:15px 16px 14px 24px;background-color:#c9ccdb;background-size:cover;color:#17171b!important;clip-path:polygon(1.500% 0,0 5%,2.200% 10%,.4% 15%,2% 20%,.3% 25%,1.800% 30%,.2% 36%,2.200% 41%,.6% 47%,2% 52%,.2% 58%,1.800% 63%,.4% 69%,2.200% 74%,.3% 80%,1.900% 85%,.4% 91%,2% 96%,1% 100%,100% 100%,100% 0)}
+.my11Tk small{font-size:14.500px;font-weight:600;opacity:.78}
+.my11Tk b{margin-top:9px;font-size:22px;font-weight:780;letter-spacing:-.06em;line-height:1.2}
+.my11Tk span{font-size:16.500px;font-weight:560}
+.my11Tk small:last-child{margin-top:auto;padding-top:10px}
+.my11Pic{padding:0;background:none}
+.my11Pic :is(img,i){display:grid;place-items:center;width:100%;aspect-ratio:16/9;border-radius:12px;object-fit:cover;background:color-mix(in srgb,var(--ink) 9%,transparent);font-size:34px;font-style:normal}
+.my11Pic b{display:block;margin-top:9px;font-size:16.500px;font-weight:680;line-height:1.35}
+.my11Pic small{color:var(--soft);font-size:15px}
+.my11Me{display:grid;justify-items:center;gap:8px;padding:0;background:none}
+.my11Me :is(img,i){display:grid;place-items:center;width:96px;height:96px;border-radius:50%;object-fit:cover;background:color-mix(in srgb,var(--ink) 9%,transparent);font-size:32px;font-style:normal}
+.my11 section>div:has(.my11Me){grid-template-columns:repeat(auto-fill,minmax(110px,1fr))}
+.my11None{grid-column:1/-1;display:grid;justify-items:center;gap:8px;padding:56px 20px;text-align:center;letter-spacing:-.045em}
+.my11None b{font-size:21px;font-weight:760}
+.my11None p{margin:0 0 14px;color:var(--soft);font-size:16.500px;word-break:keep-all}
+.my11None .yes{height:50px;padding:0 24px;border-radius:14px;font-size:16.500px}
+@media(max-width:760px){
+ .my11 section>div{grid-template-columns:1fr 1fr;gap:12px}
+ .my11Tk{min-height:168px;padding:13px 10px 12px 17px}
+ .my11Tk b{font-size:19px}
+}
+.my11Box{grid-column:1/-1;width:100%;min-width:0}

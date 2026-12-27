@@ -118,7 +118,7 @@ const VIEW = {
   end(v) {
     const t = el('div', 'mvEnd'), f = el('div', 'mvNums'), one = (a, b) => { const d = el('div'); d.append(el('b', '', a), el('span', '', b)); return d; };
     f.append(...(S.days ? [one(T('bg_days', { n: S.days }), T('mv_days1'))] : []), one(T('bg_times', { n: S.all }), T('mv_stops')), ...(S.feel ? [one(S.feel.w, T('mv_feel'))] : []));
-    const a = el('div', 'mvActs'), id = S.id, again = button(id ? 'mvLine' : 'mvGo', T('mv_again'), () => go(1)), brag = id ? button('mvGo', T('bg_open'), () => { close(); void import('./brag.mjs').then((m) => m.open(id)); }) : null;
+    const a = el('div', 'mvActs'), id = S.id, again = button(id ? 'mvLine' : 'mvGo', T('mv_again'), () => go(1)), brag = id ? button('mvGo', T('bg_open'), () => { close(); void (Lang.now === 'ko' ? import('./brag11.js') : import('./brag.mjs')).then(async (m) => { await m.ready; m.open(id); }); }) : null;
     a.append(...(brag ? [brag] : []), again, button('mvLine', T('mv_other'), () => go(0))); t.append(words('h2', '', S.title), f, a); v.append(t); return brag || again;
   }
 };

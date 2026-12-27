@@ -8,7 +8,7 @@ const Space51=(()=>{
  const {el,button}=LT,page=$('space'),plots=$('plots'),days=$('byDays'),bar=$('spaceBar'),mates=$('mates'),menu=$('spMenu'),more=$('spMore'),{mood,tints,feelName}=Feel51;
  const TONES=['#a84f5d','#4265a8','#906b5a','#6f8a76','#58728e','#8c6d83','#a06d59','#68748c'],BARE='#8fbf78';
  const pick=(k,list,d)=>list.includes(readLocal(k))?readLocal(k):d,own=()=>ServerApi.mode()==='server';
- let fold='',tab=pick('spaceTab',['recent','trees','moments'],'trees'),msort=pick('spaceMoments',['day','recent','name'],'day'),rack=readLocal('plotSort')==='shelf',sort=pick('spaceSort',['recent','name','many'],'recent'),term='',notes=false,turn=0,heads=0,who='';
+ let fold='',tab=pick('spaceTab',['recent','trees','moments',...(Lang.now==='ko'?['near']:[])],'trees'),msort=pick('spaceMoments',['day','recent','name'],'day'),rack=readLocal('plotSort')==='shelf',sort=pick('spaceSort',['recent','name','many'],'recent'),term='',notes=false,turn=0,heads=0,who='';
  const shown=t=>t.moments.filter(m=>!m.out),when=m=>m.at||m.put||0,latest=t=>Math.max(0,...t.moments.map(when)),go=(t,m)=>LT.go('/tree?t='+encodeURIComponent(t.key),m?{at:m.momentKey,play:true}:{play:true});
  const pic=m=>{const i=LT.pic(el('img'),{...m,thumb:true});i.alt='';i.loading='lazy';return i};
  // ---------- 머리 ----------
@@ -224,7 +224,8 @@ const Space51=(()=>{
    againBody.replaceChildren(...got.slice(0,3).map(({t,m})=>{const c=Card.moment(m,t,()=>go(t,m),{line:say(m)||m.videoTitle||''});c.classList.add('stamped');c.append(stamp(m));return c}))
  }
  // ---------- 내가 빠진 사람: 내가 담은 순간에서 센다. 누르면 그 사람의 기록 창(journey.js)이 열린다. AI 창의 통계도 사람은 여기서 센 것을 쓴다 ----------
- const record=(id='')=>void import('/v51/journey.js').then(async j=>{await j.ready;j.open(id)},()=>LT.toast(T('listLoadFailed'),[T('loadFailedRetry'),()=>record(id)]));
+ // 성적표 창(report11.js). 글이 한국어뿐이라 다른 말의 화면은 전의 기록 창을 그대로 쓴다
+ const record=(id='',tab='report')=>void (Lang.now==='ko'?import('/v51/report11.js'):import('/v51/journey.js')).then(async j=>{await j.ready;j.open(id,tab)},()=>LT.toast(T('listLoadFailed'),[T('loadFailedRetry'),()=>record(id,tab)]));
  const atOf=m=>when(m)||Date.now(),day0=t=>new Date(t).setHours(0,0,0,0);
  function kept(ts=Store.trees){const seen=new Set();return ts.flatMap(t=>t.moments.filter(m=>!m.out||m.memo).map(m=>({m,t,at:atOf(m),mine:true}))).filter(x=>{const k=x.m.id+' '+x.m.start;return !seen.has(k)&&seen.add(k)}).sort((a,b)=>a.at-b.at)}
  const span=l=>l.length?Math.round((day0(l.at(-1).at)-day0(l[0].at))/DAY)+1:0;
@@ -278,7 +279,7 @@ const Space51=(()=>{
  const swap=(list,now,set,label)=>{const s=el('span','swap');s.setAttribute('role','group');s.ariaLabel=label;s.append(...list.map(([k,t])=>{const b=button('',t,()=>set(k));b.setAttribute('aria-pressed',String(k===now));return b}));return s};
  function bars(){
    const row=el('div','spRow'),rows=[row],set=(k,f)=>v=>{f(v);if(k)storeLocal(k,v);draw()};
-   row.append(swap([['trees',T('myTree')],['moments',T('savedMoments')],['recent',T('recentlyViewed')]],tab,set('spaceTab',v=>{tab=v}),T('spView')));
+   row.append(swap([['trees',T('myTree')],['moments',T('savedMoments')],['recent',T('recentlyViewed')],...(Lang.now==='ko'?[['near','체험']]:[])],tab,set('spaceTab',v=>{tab=v}),T('spView')));
    if(tab==='trees'){
      const side=el('span','spSide');side.append(swap([['recent',T('sortRecent')],['name',T('name')],['many',T('sortMany')],...(own()&&rack||sort==='mine'?[['mine',T('spMine')]]:[])],sort,k=>{pickSort(k);draw()},T('order')),swap([['tree',T('trees')],['shelf',T('studyRoom')]],rack?'shelf':'tree',set('plotSort',k=>{rack=k==='shelf'}),T('spView')));row.append(side)
    }
@@ -298,9 +299,10 @@ const Space51=(()=>{
    const f=folders().find(f=>f.id===fold);if(!f||land)fold='';
    if(land){tab='trees';rack=false}
    plots.hidden=false;days.hidden=true;days.replaceChildren();
-   if(!ts.length&&!Recent.list().length){bar.hidden=true;plots.classList.remove('cards');plots.classList.add('bare');plots.replaceChildren(first());return}
-   if(!ts.length)tab='recent';
+   if(!ts.length&&!Recent.list().length&&tab!=='near'){bar.hidden=true;plots.classList.remove('cards');plots.classList.add('bare');plots.replaceChildren(first());return}
+   if(!ts.length&&tab!=='near')tab='recent';
    bar.hidden=false;Reach.hold(bar,()=>bar.replaceChildren(...bars()));
+   if(tab==='near'){const mark=turn,box=el('div','my11Box');plots.classList.remove('bare','cards');plots.replaceChildren(loading());void import('/v51/nearlog.js').then(async m=>{await m.draw(box);if(mark===turn&&tab==='near')plots.replaceChildren(box)},()=>{if(mark===turn)plots.replaceChildren(el('p','spNone',T('listLoadFailed')))});return}
    if(tab==='recent')return void recent();if(tab==='moments')return moments(ts);
    plots.classList.remove('bare','cards');const rows=order(ts.filter(t=>!fold||f.keys.includes(t.key)));if(!rows.length){put([]);return}
    if(rack)plots.replaceChildren(shelf(rows.filter(t=>shown(t).length)));else garden(rows,land)
@@ -310,5 +312,7 @@ const Space51=(()=>{
  Space.draw=land=>{shut();head();draw(land);tell()};
  // 공유로 공개 상태가 바뀌면 나의 공간이 떠 있을 때 표시를 다시 읽는다.
  const seen=()=>{if(!page.hidden&&tab==='trees'&&!rack)void locks()};
- return {draw:Space.draw,seen,fell,crowd}
+ // 내 메뉴의 [내 체험]: 나의 공간의 [체험] 칸으로 간다
+ const near=()=>{tab='near';storeLocal('spaceTab','near');if(LT.here()==='/space')draw();else LT.go('/space')};
+ return {draw:Space.draw,seen,fell,crowd,record,near}
 })();

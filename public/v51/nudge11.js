@@ -1,7 +1,10 @@
 // 한 줄 알림(디자인 11판 nudge.js): 좋은 기능을 몰라서 못 쓰지 않게, 친구가 한 줄씩만 알려 준다.
 //   창을 띄우지 않는다. 화면 맨 위에 한 줄, 내 기록에서 센 진짜 숫자로. 한 번에 하나, 해 보거나 닫으면 다시 나오지 않고 다음 것은 여섯 시간 뒤에.
-//   여기 있는 것은 모두 지금 되는 기능이다. 성적표 · 띠 · 과목표는 아직 없어 두지 않는다.
+//   여기 있는 것은 모두 지금 되는 기능이다.
 const { el, button } = LT, WAIT = 6 * 36e5, KO = {
+  report: '{who} {n}번 멈췄어. 얼마나 빠졌는지 성적표로 볼래?', reportGo: '성적표 보기',
+  band: '성적표를 게시글 맨 위에 붙이는 띠로 만들 수 있어. 글자로도 돼', bandGo: '띠 만들기',
+  subjects: '좋아하는 게 {n}가지나 되네. 과목표로 한눈에 봐', subjectsGo: '과목표 보기',
   pair: '{a} × {b}, 둘이 함께 나온 순간만 한 그루로 모아 볼까?', pairGo: '모아 보기',
   story: '네가 적은 속마음 {n}개가 책 한 권이 돼. 친구에게 보내도 돼', storyGo: '이야기책 만들기',
   near: '가장 가까운 자리에서 볼래? 티켓은 손으로 끊어. 메뉴의 [체험] 에 있어', nearGo: '공연 고르기',
@@ -24,8 +27,11 @@ function counts() {
   }
   const top = (m) => [...m].sort((a, b) => b[1] - a[1])[0] || ['', 0]; return { one: top(one), two: top(two), memos };
 }
+const last = (id) => People.name(id).split(' ').at(-1), toWho = (w) => { const c = w.charCodeAt(w.length - 1) - 44032; return w + (c >= 0 && c < 11172 && c % 28 ? '이에게' : '에게'); };
 const SPACE = [
-  (c) => { if (c.two[1] < 2) return null; const w = c.two[0].split('|'), last = (id) => People.name(id).split(' ').at(-1); return ['pair', { a: last(w[0]), b: last(w[1]) }, () => void Ask51.gather(w)]; },
+  (c) => (c.one[1] < 5 ? null : ['report', { who: toWho(last(c.one[0])), n: c.one[1] }, () => Space51.record(c.one[0])]),
+  (c) => (c.one[1] < 5 ? null : ['band', {}, () => void import('/v51/brag11.js').then(async (m) => { await m.ready; m.open(c.one[0]); }, () => LT.toast(T('listLoadFailed')))]),
+  (c) => { if (c.two[1] < 2) return null; const w = c.two[0].split('|'); return ['pair', { a: last(w[0]), b: last(w[1]) }, () => void Ask51.gather(w)]; },
   (c) => (c.memos < 5 ? null : ['story', { n: c.memos }, () => void Storybook.weave()]),
   (c) => (c.one[1] < 3 ? null : ['near', {}, () => { storeLocal('near', '0'); LT.go('/play?c=cam'); }]),
   (c) => (c.one[1] < 3 ? null : ['movie', {}, () => void import('/v51/movie.mjs').then((m) => m.open(c.one[0]), () => LT.toast(T('listLoadFailed')))])

@@ -116,10 +116,11 @@ const Mine=(()=>{
    account.follows().then(r=>{follow.lastChild.textContent=r.length},()=>{});fansOf().then(x=>{if(x)fans.lastChild.textContent=x.n},()=>{});
    const liked=li(T('mnLiked'),'','liked'),said=li(T('mnSaid'),'','said');
    acts().then(x=>{liked.lastChild.textContent=many(x.liked);said.lastChild.textContent=many(x.said)},()=>{});      // 못 읽으면 비워 둔다
+   const near=li('내 체험','',away(()=>Space51.near()));if(Lang.now==='ko')import('/v51/nearlog.js').then(async m=>{near.lastChild.textContent=m.total(await m.data())}).catch(()=>{});
    const set=li(T('settings'),'','set'),help=li(T('mine51_help'),'','help',!!Notices.left());
    if(typeof Me51==='object'&&Me51.dot)set.lastChild.before(Me51.dot());
    return [me,card(el('p','mnCap',T('mnPals')),pals,seg(T('settings'),[['light',say('mnLight','light')],['dark',say('mnDark','dark')]],document.documentElement.dataset.theme==='light'?'light':'dark',k=>LT.light(k))),
-    card(li(T('mine51_door'),'',away(()=>LT.go('/door')))),card(fans,follow),card(liked,said),card(li(T('wc_menu'),'',away(()=>Taste.welcome())),set,help),
+    card(li(T('mine51_door'),'',away(()=>LT.go('/door'))),...(Lang.now==='ko'?[li('내 성적표','',away(()=>Space51.record())),near]:[])),card(fans,follow),card(liked,said),card(li(T('wc_menu'),'',away(()=>Taste.welcome())),set,help),
     card(li(T('logOut'),'',async()=>{try{if(await Store.out()){shut();LT.swap('/')}}catch{LT.toast(T('pleaseTryAgain'))}}))]
   },
   set(){
