@@ -12,8 +12,9 @@ try {
   if (!existsSync(chromium.executablePath())) skip = 'Playwright Chromium이 없어 #2840 화면 시험을 건너뜀';
 } catch { skip = 'playwright 패키지가 없어 #2840 화면 시험을 건너뜀'; }
 
+// 순간은 길게 둔다: 느린 기계에서는 카드가 가운데에 오기 전에 짧은 순간이 끝나 다음 순간으로 넘어간다
 const moments = Array.from({ length: 7 }, (_, i) => ({
-  momentKey: 'cover-moment-' + String(i + 1).padStart(5, '0'), id: VIDEO, start: 1 + i, hit: 2 + i, end: 9 + i, whole: false, out: false,
+  momentKey: 'cover-moment-' + String(i + 1).padStart(5, '0'), id: VIDEO, start: 1 + i, hit: 2 + i, end: 50 + i, whole: false, out: false,
   note: '순간 ' + (i + 1), memo: '', shape: '하트', vertical: i === 2, videoTitle: '영상 ' + (i + 1)
 }));
 

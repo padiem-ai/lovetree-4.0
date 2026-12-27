@@ -789,8 +789,8 @@ const TreePage=(()=>{
      if(pk()&&!Pk.lie)treeRows(box);else if(pk())box.append(LT.button('menuItem',T('pt_ask'),()=>{closeMore();Ask51.open('small')}));      // 눕힌 화면은 트리의 일이 머리줄에 있다
      const flag=$('safeMoment');if((wide()||pk()&&Pk.lie)&&flag&&!flag.hidden)box.append(LT.button('menuItem',T('sfReport_moment'),()=>{closeMore();flag.click()}));
    }
-   // 설정을 열 수 없는 손님은 낮은 가로 화면에서도 같은 트리와 순간으로 간다.
-   if(!Store.nick){
+   // 설정을 열 수 없는 손님은 낮은 가로 화면에서도 같은 트리와 순간으로 간다. 휴대폰의 트리 화면에는 내 메뉴가 없어 회원도 여기서 간다.
+   if(!Store.nick||pk()){
      // 가로로 돌린 직후 뜬 전체 화면 안내만 닫는다. 다른 알림은 유지한다.
      const hint=$('toast');
      if(turned&&hint.firstChild?.textContent===T('landscapeFull'))hint.hidePopover?.();
