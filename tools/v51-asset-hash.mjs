@@ -82,6 +82,26 @@ function seeds(distDir, html) {
   return list;
 }
 
+// 5.1 의 문서와 따로 열리는 쪽. 그 쪽에서 닿는 파일만 모듈 주소 표에 적는다(문서의 표를 통째로 옮기지 않는다).
+const PAGES = ['v51/vip/index.html'];
+export function rewritePage(distDir, html, pageUrl, map) {
+  const need = new Set(), queue = [];
+  for (const [, raw] of html.matchAll(/<(?:script|link)\b[^>]*?\b(?:src|href)="([^"]+)"/g)) {
+    const at = resolveRef(raw, pageUrl);
+    if (at && !outside(at)) queue.push(at);
+  }
+  while (queue.length) {
+    const url = queue.shift();
+    if (need.has(url) || !map.has(url)) continue;
+    need.add(url);
+    if (JS_EXT.test(url)) for (const next of refsIn(readFileSync(toDisk(distDir, url), 'utf8'), url)) queue.push(next);
+  }
+  const imports = Object.fromEntries([...need].filter(url => JS_EXT.test(url)).sort().map(url => [url, map.get(url)]));
+  return html
+    .replace(/(<(?:script|link)\b[^>]*?\b(?:src|href)=")([^"]+)(")/g, (all, head, raw, tail) => { const to = map.get(resolveRef(raw, pageUrl) || ''); return to ? head + to + tail : all; })
+    .replace(/<script type="importmap">[\s\S]*?<\/script>/, () => `<script type="importmap">${JSON.stringify({ imports })}</script>`);
+}
+
 // dist 에 해시 이름의 사본을 만들고, 바뀐 문서를 돌려준다. 같은 dist 에 두 번 돌려도 안전하다.
 export function hashAssets(distDir) {
   const htmlPath = join(distDir, 'v51', 'index.html');
@@ -142,6 +162,10 @@ export function hashAssets(distDir) {
   next = next.replace('<meta charset="utf-8">', `<meta charset="utf-8"><meta name="lt51-asset-rev" content="${rev}">`);
   writeFileSync(join(distDir, 'v51', 'asset-revision.json'), JSON.stringify({ rev }) + '\n');
   writeFileSync(htmlPath, next);
+  for (const page of PAGES) {
+    const path = join(distDir, page);
+    if (existsSync(path)) writeFileSync(path, rewritePage(distDir, readFileSync(path, 'utf8'), '/' + page, map));
+  }
   return { map, html: next, rev };
 }
 

@@ -1,3 +1,4 @@
+import { settle, settleRects } from './helpers/v5-steady-2840.mjs';
 // 러브트리 5.1 트리 화면(넓은 화면): 확정 디자인 v7.12 의 32 · 33 · 34 · 38 · 40 — 머리와 단추 · 영상 칸과 재생바 · 차례 · 모양 고르기 창(#3213 #3215).
 // 휴대폰(760px 이하)의 트리 화면도 맨 아래 두 시험이 확정 디자인과 견준다. 눕힌 휴대폰은 바뀌지 않는다. 유튜브는 가짜 재생기로만 본다.
 import test from 'node:test';
@@ -82,7 +83,7 @@ test('#3213 33: 남의 트리와 손님 — 구경 중 · 내 걸로 만들기 �
   await p.keyboard.press('Tab');
   assert.deepEqual(wrote, [], '남의 트리에서는 자판으로 바꾸고 초점을 옮겨도 저장하지 않는다');
   // 바꿔 본 뒤의 회전 카드 [전체 보기]에는 [내 걸로 만들기]가 나온다(디자인의 머리줄)
-  await press51(p, '#seeShape'); await p.locator('#shapeMenu button', { hasText: '회전 카드' }).click(); await press51(p, '#seeBig'); await until(p, () => document.getElementById('treePage').classList.contains('held')); await p.waitForTimeout(400);
+  await press51(p, '#seeShape'); await p.locator('#shapeMenu button', { hasText: '회전 카드' }).click(); await press51(p, '#seeBig'); await until(p, () => document.getElementById('treePage').classList.contains('held')); await settleRects(p, ['#treeMine', '#seeShape'], { visible: true, label: '전체 보기 머리줄 자리' });
   assert.deepEqual(await p.evaluate(() => { const a = document.getElementById('treeMine').getBoundingClientRect(), b = document.getElementById('seeShape').getBoundingClientRect(); return [Math.round(a.height), a.width > 0 && a.right <= b.left]; }), [38, true], '바꿔 본 뒤의 [내 걸로 만들기]'); await press51(p, '#seeBig'); await until(p, () => !document.getElementById('treePage').classList.contains('held'));
   // 트리의 마음: 누르면 하나, 다시 누르면 없던 대로. 새로 고쳐도 남는다
   await p.locator('#treeLike').click(); await until(p, () => document.getElementById('treeLike').getAttribute('aria-pressed') === 'true'); await until(p, () => /1/.test(document.getElementById('treeLike').innerText)); await p.waitForTimeout(300); await open51(seen, SHARE); await until(p, () => document.getElementById('treeLike').getAttribute('aria-pressed') === 'true');

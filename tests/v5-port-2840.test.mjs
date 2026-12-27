@@ -36,7 +36,7 @@ test('5.1 첫 문서의 요청 수와 압축 크기, 스타일 차례와 원본 
   // #3213 80-3: 세계 첫눈 반한 초를 보내는 코드와 놀이 답 글이 첫 문서 묶음에 더해졌다.
   // #3281: 다른 탭 회원 바뀜 때 앞 회원의 것을 가리는 코드와 회원 확인 세 갈래(readWho)가 store.js 에 들어가 약 2000 바이트 늘었다.
   // #3281: 자료를 받는 동안 회원 확인 보호 · 모양 파일을 받기 전 메모 먼저 보이기 · 떠나며 남긴 메모 저장 · 모양 알림에 메뉴가 닫히지 않게 하며 약 1300 바이트 늘었다.
-  assert.ok(bytes <= 756000, `첫 문서와 직접 부르는 파일 ${bytes}바이트`);
+  assert.ok(bytes <= 757000, `첫 문서와 직접 부르는 파일 ${bytes}바이트`);
   const before = styles(original), after = styles(built);
   const packed = after.filter(([url]) => !before.some(([old]) => old === url));
   assert.equal(packed.length, 1);

@@ -1,3 +1,4 @@
+import { settle, settleRects } from './helpers/v5-steady-2840.mjs';
 // #2840 (2 연결) 러브트리 5 화면 시험 — 트리·댓글·마음·쪽지·보기 C 주제.
 // 공통 준비(서버·화면 열기·공용 도움 함수)는 tests/helpers/v5-server-2840.mjs 에 있다.
 // 원래 tests/v5-server-browser-2840.test.mjs 한 파일이던 시험을 CI 파일 시간 초과를 막기 위해 주제별로 옮겼다(시험 내용·기대값은 그대로).
@@ -191,7 +192,7 @@ test('#3063 v51 배치 9: 전체 보기의 떠 있는 댓글·메모 줄이 모�
       if (skin === 'wall') {
         // v7.3 영상 벽은 전체 보기에서 카드 안에서 틀고, 떠 있는 댓글·메모 줄 대신 전체 보기 틀(.held)을 쓴다.
         await p.waitForFunction(() => document.getElementById('treePage').classList.contains('held'), null, { timeout: 5000 });
-        await p.waitForTimeout(300);
+        await settleRects(p, ['#treeShape'], { label: 'wall ' + w + ' 전체 보기 판' });
         const wall = await p.evaluate(() => { const b = document.querySelector('.wideBar'), r = document.getElementById('treeShape').getBoundingClientRect(); return { bar: !!(b && b.getClientRects().length), held: document.getElementById('treePage').classList.contains('held'), inside: r.left >= -1 && r.right <= innerWidth + 1 }; });
         assert.deepEqual(wall, { bar: false, held: true, inside: true }, 'wall ' + w + ': 전체 보기는 벽 안에서 틀고 화면 안에 있다');
         continue;
@@ -202,7 +203,7 @@ test('#3063 v51 배치 9: 전체 보기의 떠 있는 댓글·메모 줄이 모�
       }
       // 넓은 화면은 떠 있는 단추 대신 아래의 한 줄(#bigBar)이다
       const low = w > 760 ? '#bigBar' : '.wideBar'; await p.waitForFunction((q) => document.querySelector(q)?.getClientRects().length, low, { timeout: 5000 });
-      await p.waitForTimeout(300);
+      await settleRects(p, [low, '#treeShape'], { visible: true, label: skin + ' ' + w + ' 아래 줄 자리' });
       const gap = await p.evaluate((q) => document.querySelector(q).getBoundingClientRect().top - document.getElementById('treeShape').getBoundingClientRect().bottom, low);
       assert.ok(gap >= 0, skin + ' ' + w + ': 모양 아래 끝과 떠 있는 줄 사이 ' + gap);
     }

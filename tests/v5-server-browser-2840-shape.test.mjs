@@ -1,3 +1,4 @@
+import { settle, settleRects } from './helpers/v5-steady-2840.mjs';
 // #2840 (2 연결) 러브트리 5.1 화면 시험 — 트리 모양.
 // 화면 시험 칸을 나눠 둔다: 이 파일은 5.1 트리 화면의 모양 칸이 390·1366 에서 열리고 콘솔 오류가 없는지 본다.
 import test from 'node:test';
@@ -527,7 +528,7 @@ test('#3063 5.1 달력·메모 한 줄·서른 순간: 일째와 그날 첫 영�
   const fails = [];
   for (const [width, height] of [[360, 740], [390, 844], [768, 1024], [1366, 768]]) {
     await p.setViewportSize({ width, height });
-    await p.waitForTimeout(200);
+    await settleRects(p, ['#treeShape'], { label: width + ' 달력 판 자리' });
     await wear('calendar');
     const calCheck = await p.evaluate(() => {
       const root = document.getElementById('treeShape').querySelector('.limeBox').shadowRoot, canvas = root.querySelector('.canvas'), leaf = root.querySelector('.leafday.top')?.getBoundingClientRect();
