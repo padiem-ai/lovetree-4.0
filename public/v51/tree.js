@@ -484,7 +484,7 @@ const TreePage=(()=>{
    hold('fail',again);return false
  }
  async function open(next,opt={}){
-   const {at:to,play=false,mute=false,wear:look='',comment:focus=''}=opt,mark=++turn;
+   const {at:to,play=false,mute=false,wear:look='',comment:focus='',kept=false}=opt,mark=++turn;
    loading=mark;let ready=false;
    try{
    if(typeof Safe==='object')void Safe.ready();
@@ -548,8 +548,8 @@ const TreePage=(()=>{
     // 받은 주소로 바로 들어온 남의 트리(디자인 v7.12): 처음부터 소리 없이 돌고 [소리 켜기]가 나온다. 자료 아끼기 · 움직임 줄이기에서는 멈춘 그림이다. 놀이 결과와 틱톡은 누를 때 튼다.
     const m=tree.moments[goalAt],soft=!same&&!play&&theirs(tree)&&!tree.play&&!history.state?.inside&&!talkFocus&&!autoOff()&&!m.out&&(!m.kind||m.kind==='youtube');
     if(soft)hush=true;const wantPlay=play||soft;pick(goalAt,wantPlay,soft);
-    // #3379: 담기 창에서 넘어와 바로 재생할 때는 틱톡도 누르기를 기다리지 않고 그 구간부터 튼다.
-    if(wantPlay&&!m.out&&TikTok51.is(m)&&screen.waiting)screen.press()
+    // #3379: 담기 창에서 넘어와 바로 재생할 때(kept)는 틱톡도 누르기를 기다리지 않는다. 다른 길로 연 트리의 틱톡은 전처럼 누를 때 튼다.
+    if(kept&&play&&!m.out&&TikTok51.is(m)&&screen.waiting)screen.press()
    }
    if(wants&&Store.nick)say.focus({preventScroll:true});
    wants=false;if(!same)Limone.dared(tree)

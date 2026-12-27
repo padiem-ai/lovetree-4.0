@@ -524,7 +524,7 @@ const Composer=(()=>{
    const at=stack.at(-1).momentKey;
    if(target.key){
      const play=playNow&&!autoOff();
-     LT.leave('/tree?t='+target.key,{at,play,mute:play&&composeMuted()})
+     LT.leave('/tree?t='+target.key,{at,play,mute:play&&composeMuted(),kept:play})
    }else LT.leave(base?.made?'/result':'/new',{at})
  }
 
