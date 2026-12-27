@@ -1,3 +1,4 @@
+import { settle, settleRects } from './helpers/v5-steady-2840.mjs';
 // #2840 (2 연결) 러브트리 5.1 화면 시험 — 트리 모양, 휴대폰(폭 390).
 // 휴대폰도 확정 디자인과 같아야 한다(#3213). 작은 판의 치수는 맨 아래 시험이 잰다. 이 파일은 휴대폰 폭에서만 돈다.
 // 휴대폰의 그림책(한 면씩 넘기기 · 책등 차례 · 글쇠)과 날짜 메모지(붙이기 · 고치기 · 삭제 · 실패 때 글 남김 · 200자 · 5장 · 400장)를 지금 동작 그대로 적어 둔다.
@@ -314,21 +315,21 @@ test('#3288 휴대폰 그림책: 순서 바꾸기 알림과 리모네 친구가 
     const dev = await device(browser, server.origin, { width }), { p } = dev, L = (s) => leafIn(p, s), drag = await finger(dev);
     await leafDraft(dev, LEAF_MOMENTS(n), false);
     await L('.jacket').focus(); await p.keyboard.press('Enter'); await L('.jacket').waitFor({ state: 'detached' });
-    await p.waitForTimeout(600);
+    await settle(p, () => { const r = document.querySelector('.palMe')?.getBoundingClientRect(); return r ? [r.left, r.top, r.width, r.height] : null; }, null, { label: width + ' ' + n + ' 친구 자리' });
     const spineBoxes = () => L('.pbSpines [data-pick]').evaluateAll((l) => l.map((b) => { const r = b.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; }));
     const box = (fn) => p.evaluate(fn);
     const friendBox = () => box(() => { const r = document.querySelector('.palMe').getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; });
     let spines = await spineBoxes(), friend = await friendBox();
     assert.equal(spines.reduce((s, b) => s + ovl(friend, b), 0), 0, width + ' ' + n + ': 친구가 책등을 덮지 않는다');
     // 재생기를 틀어도 친구가 재생기 위에 오지 않는다
-    await L('.pbSide.go').click(); await p.waitForTimeout(600); await L('.volume .pbGo').click(); await p.waitForTimeout(900);
+    await L('.pbSide.go').click(); await settle(p, () => { const r = document.querySelector('.palMe')?.getBoundingClientRect(); return r ? [r.left, r.top, r.width, r.height] : null; }, null, { label: width + ' ' + n + ' 펼친 뒤 친구 자리' }); await L('.volume .pbGo').click(); await settle(p, () => { const m = [...document.querySelectorAll('iframe,video')].map((e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; }); return m.length ? m.flat() : null; }, null, { label: width + ' ' + n + ' 재생기 자리' });
     const vids = await box(() => [...document.querySelectorAll('iframe,video')].map((e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; }).filter((r) => r.width > 0 && r.height > 0));
     if (vids.length) assert.equal(vids.reduce((s, v) => s + ovl(friend, v), 0), 0, width + ' ' + n + ': 친구가 재생기 위에 오지 않는다');
     // 책등 0 을 2 자리로 길게 끌어 순서를 바꾼다
     const a = await L('.pbSpines [data-pick="0"]').boundingBox(), b = await L('.pbSpines [data-pick="2"]').boundingBox();
     await drag({ x: a.x + 22, y: a.y + 24 }, { x: b.x + 24, y: b.y + 24 }, { hold: 550 });
     await leafUntil(p, () => !TreePage.tree.moments[0].momentKey.endsWith('00001'));
-    await p.waitForTimeout(400);
+    await settle(p, () => { const t = document.getElementById('toast'), r = t?.getClientRects().length ? t.getBoundingClientRect() : null; return r ? [r.left, r.top, r.width, r.height] : null; }, null, { label: width + ' ' + n + ' 알림 자리' });
     const toast = await box(() => { const t = document.getElementById('toast'); const r = t.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height, text: (t.innerText || '').replace(/\s+/g, ' ') }; });
     spines = await spineBoxes();
     assert.match(toast.text, /순서를 바꿨어요/, width + ' ' + n + ': 알림이 떴다');

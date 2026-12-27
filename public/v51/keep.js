@@ -3,8 +3,9 @@
 // 주인은 바뀌지 않는 계정 값으로 견준다. 그 값을 그대로 두지 않고 되돌릴 수 없는 표시(mark)만 적는다.
 //   lt72.draft : 손님이 담은 것({…, guest:true}). guest 가 없으면 이 규칙이 생기기 전의 값이다.
 //   lt72.drafts: 회원이 아직 심지 못한 것 [{id, owner, wait, …초안}]. wait 는 손님 화면을 한 번 지나 로그인할 때까지 심지 않는 옛 값이다.
-export async function markOf(who) {
-  const id = who ? ServerApi.subject?.() || 'name:' + who.name : ''; if (!id) return '';
+export const markOf = (who) => tagOf(who ? ServerApi.subject?.() || 'name:' + who.name : '');
+export async function tagOf(id) {
+  if (!id) return '';
   try { const b = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('lt51 ' + id))); return Array.from(b.slice(0, 16), (x) => x.toString(16).padStart(2, '0')).join(''); }
   catch { let h = 0x811c9dc5; for (const c of 'lt51 ' + id) h = Math.imul(h ^ c.charCodeAt(0), 0x01000193) >>> 0; return 'f' + h.toString(36); }
 }
@@ -41,6 +42,15 @@ const CHOICES = ['lt41.myArtists', 'lt41.momentArtist', 'lt41.quickAddTarget', '
 // 따라 하기(/v51/dance/)에서 고른 캐릭터 · 배경 · 조명 · 음악과 주인 표시(lt72.dance.*). 이 회원이 고른 것이라 나가면 함께 삭제한다.
 const danceKeys = () => { try { return Object.keys(localStorage).filter((k) => k.startsWith('lt72.dance.')); } catch { return []; } };
 const dropKey = (k) => { try { localStorage.removeItem(k); } catch {} };
+// 다가가기(/v51/vip/)가 vip1633.* 에 적는 것. 보기 설정 말고는 모두 회원의 것이다: 순간 · 티켓 · 붙인 자리 · 남긴 말 · 공연 기록 · 본 자리 · 부른 이름.
+// 치워 둔 것(vip1633.away.<주인>)은 그 회원이 나갈 때만 삭제한다.
+const VIP_SET = /^vip1633\.(?:ahead|loop|sort|ticketMat|autoTold|stickTold|turned|walked|entered|enteredT|away\..*)$/;
+export const vipKeys = (box) => Object.keys(box).filter((k) => k.startsWith('vip1633.') && !VIP_SET.test(k));
+export function dropVip(mark = '') {
+  for (const kind of ['localStorage', 'sessionStorage']) try {
+    const box = globalThis[kind]; for (const k of [...vipKeys(box), 'lt72.seenVip', 'lt72.vipFrom', 'vip1633.away.' + mark]) box.removeItem(k);
+  } catch {}
+}
 // 이 회원의 것을 이 기기에서 삭제한다(나가기 · 탈퇴).
 export function forget(s) {
   const mark = s.mark(); s.setHeld(s.held().filter((x) => x.owner !== mark)); if (!readJson('result', null)?.guest) put('result', null); put('pendingPlay', null);
@@ -48,8 +58,9 @@ export function forget(s) {
   // #3213: 체험 기록(/v51/keep11.js)도 나가면 이 기기에서 비운다. 체험 화면을 거치지 않고 나가도 지워지게 여기서 함께 지운다.
   try {
     for (const key of [...Object.keys(localStorage)]) if (key.startsWith('lt72.keep11.')) localStorage.removeItem(key);
-    for (const key of ['vip1633.stubs', 'vip1633.moments', 'vip1633.seats', 'lt72.dance.chars', 'lt72.dance.list', 'lt72.me.taste']) localStorage.removeItem(key);
+    for (const key of ['lt72.dance.chars', 'lt72.dance.list', 'lt72.me.taste']) localStorage.removeItem(key);
   } catch {}
+  dropVip(mark);
   dispatchEvent(new Event('lt:left'));
 }
 // 나가기: 아직 심지 못한 순간이 있으면 먼저 한 번 심어 본다. 그래도 남으면 묻고, 머무르면 false 를 돌려준다.

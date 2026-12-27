@@ -1,3 +1,4 @@
+import { settle, settleRects } from './helpers/v5-steady-2840.mjs';
 // 러브트리 5.1 트리 화면(넓은 화면): 확정 디자인 v7.12 의 36-7 · 39 · 41-3 — 전체 보기의 아래 줄 · 메모 종이와 크게 읽기 · 순간 단추 줄(#3213 #3215).
 // 760px 이하와 눕힌 휴대폰의 전체 보기와 순간의 ⋯ 는 바뀌지 않는다.
 import test from 'node:test';
@@ -24,7 +25,7 @@ test('#3213 41: 전체 보기 — 아래 한 줄에서 느낌과 메모를 바�
   const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev; await dev.go('/v51/');
   const key = await save(dev, make(4, (i) => i ? {} : { memo: '첫 줄\n둘째 줄', ticks: [{ line: 1, t: 12 }] })); await server.publish({ subjectId: 'subject-a', treeId: key, shareId: SHARE }); await open51(dev, key); await big(p);
   for (const [w, h] of [[1366, 900], [768, 1024]]) {
-    await p.setViewportSize({ width: w, height: h }); await p.waitForTimeout(250);
+    await p.setViewportSize({ width: w, height: h }); await settleRects(p, ['#treeShape', '#bigBar'], { label: w + ' 전체 보기 자리' });
     const m = await p.evaluate(() => { const r = (q) => document.querySelector(q).getBoundingClientRect(), t = r('#treeShape'), b = r('#bigBar'); return { order: t.bottom <= b.top + 1 && b.bottom <= innerHeight, old: document.querySelector('.wideBar').getClientRects().length, over: document.documentElement.scrollWidth <= innerWidth }; });
     assert.deepEqual(m, { order: true, old: 0, over: true }, w + ' 전체 보기의 아래 줄'); await clean51(dev, w + ' 아래', '#bigBar');
   }
