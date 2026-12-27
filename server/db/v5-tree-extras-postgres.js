@@ -254,11 +254,11 @@ export function createV5TreeExtrasRepo(pool) {
         }
         for (const update of plan.updates) {
           const params = [productId, subjectId, update.treeId];
-          const set = [`extra = jsonb_set(COALESCE(extra, '{}'::jsonb), '{moments}', $${params.push(JSON.stringify(update.moments))}::jsonb, true)`];
-          if (Object.hasOwn(update, 'loose')) set.push(`extra = jsonb_set(extra, '{loose}', $${params.push(JSON.stringify(update.loose))}::jsonb, true)`);
-          if (Object.hasOwn(update, 'looks')) set.push(`extra = jsonb_set(extra, '{looks}', $${params.push(JSON.stringify(update.looks))}::jsonb, true)`);
+          let expr = `jsonb_set(COALESCE(extra, '{}'::jsonb), '{moments}', $${params.push(JSON.stringify(update.moments))}::jsonb, true)`;
+          if (Object.hasOwn(update, 'loose')) expr = `jsonb_set(${expr}, '{loose}', $${params.push(JSON.stringify(update.loose))}::jsonb, true)`;
+          if (Object.hasOwn(update, 'looks')) expr = `jsonb_set(${expr}, '{looks}', $${params.push(JSON.stringify(update.looks))}::jsonb, true)`;
           await client.query(
-            `UPDATE ${V5_TREE_EXTRAS_TABLE} SET ${set.join(', ')}, updated_at = now()
+            `UPDATE ${V5_TREE_EXTRAS_TABLE} SET extra = ${expr}, updated_at = now()
               WHERE product_id = $1 AND subject_id = $2 AND tree_id = $3`,
             params
           );
