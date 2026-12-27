@@ -407,7 +407,12 @@ test('#3376 받은 링크를 끝까지 본 손님에게만 대문을 한 번 이
   const { server, browser } = await start(t);
   for (const width of [1366, 390]) {
     const g = await page(browser, server.origin, { width }), { p } = g, got = []; p.on('request', (r) => { if (/doorway\.(js|css)/.test(r.url())) got.push(r.url()); });
-    const watch = async () => { await p.evaluate(() => { const m = TreePage.tree.moments.filter((x) => !x.out).at(-1); TreePage.play(m.momentKey); }); await p.waitForFunction(() => (window.__yt?.players || []).some((x) => !x.destroyed && x.iframe?.isConnected), null, { timeout: 10000 }); await p.evaluate(() => { document.dispatchEvent(new Event('lt-treedone')); TreePage.rest(); }); };
+    // 마지막 순간의 끝까지 틀어 둔다. 끝난 것은 트리 화면이 스스로 알린다
+    const watch = async () => {
+      const [from, end] = await p.evaluate(() => { const m = TreePage.tree.moments.filter((x) => !x.out).at(-1); window.done9 = 0; document.addEventListener('lt-treedone', () => { window.done9 = 1; }, { once: true }); TreePage.play(m.momentKey); return [m.start, m.end]; }); assert.ok(end > from);
+      await p.waitForFunction((from) => (window.__yt?.players || []).some((x) => !x.destroyed && x.state === 1 && x.getCurrentTime() > from + .8), from, { timeout: 15000 });
+      await p.evaluate((end) => window.__yt.players.filter((x) => !x.destroyed).at(-1).seekTo(end - .4), end); await p.waitForFunction(() => window.done9, null, { timeout: 15000 });
+    };
     await g.go('/v51/tree?g=s3'); await p.waitForFunction(() => TreePage.tree?.given === 's3', null, { timeout: 15000 }); await p.waitForTimeout(500); assert.deepEqual(got, [], '다 보기 전에는 받지 않는다');
     await watch(); const card = p.locator('#doorway'); await card.waitFor({ timeout: 8000 });
     assert.deepEqual([await card.locator('b').innerText(), await card.locator('button').allTextContents()], ['이 나무가 자란 곳, 러브트리', ['구경하기', '다시 보기', '✕']]);
