@@ -586,7 +586,7 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
   },
   async getComment({productId,commentId}){const row=comments.get(key(productId,commentId));return row?copy(row):null;},
   async updateComment({productId,commentId,subjectId,body}){const row=comments.get(key(productId,commentId));if(!row||row.status!=='visible'||row.subjectId!==subjectId)return null;row.body=body;row.updatedAt=now();row.editedAt=row.updatedAt;return copy(row);},
-  async createComment(input){const existing=[...comments.values()].find(v=>v.productId===input.productId&&v.subjectId===input.subjectId&&v.clientKey===input.clientKey&&(v.targetKind??'tree')==='tree');if(existing)return copy(existing);const at=now(),row={id:input.commentId,...input,parentId:input.parentId||'',status:'visible',deletedByRole:null,createdAt:at,updatedAt:at,editedAt:null};comments.set(key(input.productId,input.commentId),row);return copy(row);},
+  async createComment(input){const existing=[...comments.values()].find(v=>v.productId===input.productId&&v.subjectId===input.subjectId&&v.clientKey===input.clientKey&&(v.targetKind??'tree')==='tree');if(existing)return copy(existing);const at=now(),row={id:input.commentId,...input,parentId:input.parentId||'',sec:input.sec??null,status:'visible',deletedByRole:null,createdAt:at,updatedAt:at,editedAt:null};comments.set(key(input.productId,input.commentId),row);return copy(row);},
   // 지울 수 있는 사람은 PostgreSQL 저장소와 같다 — 작성자, 그 공유 행의 주인(둘 다 'deleted'), admin 표시가 붙은 운영자('hidden'과 감사 기록).
   // 주인은 다른 메서드와 같이 seedShares로 넣은 공유 행의 subjectId로 가린다(운영의 lovetree_shares.subject_id에 해당).
   async deleteComment({productId,commentId,subjectId,admin=false,reason=null}){
@@ -680,7 +680,7 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
    const existing=[...comments.values()].find(v=>v.productId===input.productId&&v.subjectId===input.subjectId&&v.clientKey===input.clientKey&&v.targetKind==='moment'&&v.momentId===input.momentId);
    if(existing)return copy(existing);
    // 시각은 한 번만 잰다. 두 번 재면 흐르는 시계에서 만든 때와 고친 때가 달라져, 고치지 않은 댓글에 "수정됨"이 붙는다.
-   const at=now(),row={id:input.commentId,...input,parentId:input.parentId||'',targetKind:'moment',status:'visible',deletedByRole:null,createdAt:at,updatedAt:at,editedAt:null};
+   const at=now(),row={id:input.commentId,...input,parentId:input.parentId||'',sec:input.sec??null,targetKind:'moment',status:'visible',deletedByRole:null,createdAt:at,updatedAt:at,editedAt:null};
    comments.set(key(input.productId,input.commentId),row);
    return copy(row);
   },

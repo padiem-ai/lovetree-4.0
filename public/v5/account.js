@@ -71,7 +71,8 @@ const account=(()=>{
    carry:(treeKey,from,to)=>call('carry',{treeKey,from,to}),
    loose:(treeKey,memoKey,text)=>call('loose',{treeKey,memoKey,text}),
    // 댓글과 마음은 트리 번호와 순간 번호를 따른다.
-   comment:(treeKey,momentKey,text,parentId)=>call('comment',{treeKey,momentKey,text,...(parentId?{parentId}: {})}),
+   // #3376: 넷째는 부모 댓글 번호(옛 호출) 또는 {parentId, sec}, 수면 초(디자인 account.js), 다섯째는 초.
+   comment:(treeKey,momentKey,text,extra,sec)=>{const opt=extra&&typeof extra==='object'?extra:typeof extra==='number'?{sec:extra}:{parentId:extra,sec};const parentId=opt.parentId,at=opt.sec===undefined?sec:opt.sec;return call('comment',{treeKey,momentKey,text,...(parentId?{parentId}:{}),...(at!==undefined?{sec:at}:{})})},
    comments:(treeKey,momentKey,opt)=>call('comments',{treeKey,momentKey,...(opt?.includeDeleted?{includeDeleted:true}:{})}),
    editComment:(treeKey,momentKey,id,text)=>call('editComment',{treeKey,momentKey,id,text}),
    uncomment:id=>call('uncomment',{id}),

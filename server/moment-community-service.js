@@ -12,6 +12,7 @@ import {createAiReactionGuard,createAiReactionSettingsReader} from './ai-reactio
 import {replyParentComment} from './comment-reply.js';
 import {assertCanWrite} from './member-sanctions.js';
 import {commentAuthorIds,loadPublicHandles,publicComment} from './public-comment.js';
+import {commentSecOf} from './comment-sec.js';
 
 // #1098 2단계 — 순간 단위 ♡·댓글 서버 규칙(러브버드 규칙 — 코드는 옮기지 않고 규칙만 가져왔다).
 // · 트리와 그 순간이 둘 다 공개일 때만 남이 쓸 수 있다. 4.1에는 순간 단위 공개 값이 없으므로
@@ -126,17 +127,18 @@ export function createMomentCommunityService({communityRepo,shareRepo,workspaceR
    const handles=await loadPublicHandles(handleRepo,productId,commentAuthorIds(rows));
    return rows.map(row=>publicComment(row,viewerSubjectId,{handles,canModerate,ownerId:share.subjectId,at:now()}));
   },
-  async comment(subjectId,shareId,momentId,body,key,parentId=null){
+  async comment(subjectId,shareId,momentId,body,key,parentId=null,sec=null){
    const {share}=await publicMoment(shareId,momentId,subjectId,'comment_blocked');
    await assertAiReactionsAllowed(share.subjectId,subjectId,'comment');
    await assertCanWrite(communityRepo,{productId,subjectId,at:now()});
    await rate(subjectId,'comment',12);
    const text=clean(body,1000);
    if(!text)throw new ApiError(400,'comment_empty','댓글을 입력해 주세요.');
+   const when=commentSecOf(sec);
    // #1846 2단계: 답글은 같은 순간의 보이는 일반 댓글에만, 한 단계만 붙는다(권한·길이·횟수·숨김 규칙은 그대로).
    const parent=await replyParentComment(communityRepo,productId,parentId,{shareId,targetKind:'moment',momentId});
    const commentId=makeId();
-   const row=await communityRepo.createMomentComment({productId,commentId,shareId,momentId,subjectId,body:text,clientKey:key,parentId:parent?.id||null});
+   const row=await communityRepo.createMomentComment({productId,commentId,shareId,momentId,subjectId,body:text,clientKey:key,parentId:parent?.id||null,sec:when});
    if(row.shareId!==shareId||row.momentId!==momentId||(row.parentId||'')!==(parent?.id||''))throw new ApiError(409,'idempotency_conflict','다른 댓글에 사용한 요청이에요.');
    if(row.id===commentId)autoModeration?.reviewComment(row);
    const handles=await loadPublicHandles(handleRepo,productId,commentAuthorIds([row]));
@@ -206,7 +208,7 @@ export function createMomentCommunityHandler({authenticate,service,productId,fal
   }
   if(rest==='/comments'){
    if(method==='GET'){const who=await principal(request,false);return {status:200,body:{comments:await service.comments(shareId,momentId,who?.subjectId||null,{includeDeleted:request?.query?.get?.('includeDeleted')==='1'})},headers:NO_STORE};}
-   if(method==='POST'){const who=await principal(request),body=jsonBody(request);return {status:201,body:{comment:await service.comment(who.subjectId,shareId,momentId,body.body,clientKey(request),body.parentId)},headers:NO_STORE};}
+   if(method==='POST'){const who=await principal(request),body=jsonBody(request);return {status:201,body:{comment:await service.comment(who.subjectId,shareId,momentId,body.body,clientKey(request),body.parentId,body.sec)},headers:NO_STORE};}
   }
   const report=rest.match(/^\/comments\/([A-Za-z0-9_-]{1,80})\/report$/);
   if(report&&method==='POST'){const who=await principal(request),body=jsonBody(request);return {status:201,body:{report:await service.reportComment(who.subjectId,shareId,momentId,report[1],body.reason,clientKey(request))},headers:NO_STORE};}

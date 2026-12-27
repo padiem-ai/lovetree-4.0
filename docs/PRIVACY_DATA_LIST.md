@@ -117,7 +117,7 @@
 | `lovetree_community_favorites` | 담은 공유 | 담기 | 계정 번호 | 삭제 |
 | `lovetree_community_votes` | 표(대상의 종류와 번호, 시각, 세는지 여부) | 이번 주 담은 수 | 계정 번호 | 삭제 |
 | `lovetree_community_reactions` | 마음(대상 공유와 순간, 종류) | 공감 | 계정 번호 | 삭제 |
-| `lovetree_community_comments` | 댓글 글, 상태, 대상, 부모 댓글, 고친 시각 | 댓글 | 계정 번호 | 삭제. 남의 답글이 달린 댓글은 **자리만 남음**(3절) |
+| `lovetree_community_comments` | 댓글 글, 상태, 대상, 부모 댓글, 초, 고친 시각 | 댓글 | 계정 번호 | 삭제. 남의 답글이 달린 댓글은 **자리만 남음**(3절) |
 | `lovetree_community_my_news_reads` | 내 소식을 읽은 시각 | 새 소식 표시 | 계정 번호 | 삭제 |
 | `lovetree_community_follows` | 팔로우한 사람과 받은 사람, 시각 | 팔로우 | 두 사람의 계정 번호 | 삭제(양쪽) |
 | `lovetree_community_blocks` | 차단한 사람과 당한 사람 | 차단 | 두 사람의 계정 번호 | 삭제(양쪽) |

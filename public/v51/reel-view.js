@@ -3,7 +3,7 @@
 // 움직임은 4.1 사이트의 쇼츠를 따랐다: 끝나면 저절로 다음, 막힌 영상은 건너뜀, 끝 값이 없으면 30초, 위아래로 밀거나 글쇠로 다음. 재생기 위에는 아무것도 얹지 않는다.
 import '/v51/reel-words.js';
 import {ownTree,textOf,flush} from '/v51/look12.js';
-import {ReelSide,secondChip,timed,stamp,Unsent,wide} from '/v51/reel12.js';
+import {ReelSide,secondChip,saidOf,Unsent,wide} from '/v51/reel12.js';
 import {films} from '/v51/reel-film.js';
 let css=null;
 export const ready=()=>css??=new Promise((ok,no)=>{const l=document.createElement('link');l.rel='stylesheet';l.href='/v51/reel12.css';l.onload=ok;l.onerror=()=>{css=null;l.remove();no(new Error('css'))};document.head.append(l)});
@@ -202,7 +202,7 @@ export function view({names,lent}){
        if(r.parentId){const parent=visible.get(r.parentId);if(!parent||parent.parentId)continue;if(!byParent.has(parent.id))byParent.set(parent.id,[]);byParent.get(parent.id).push(r)}
        else tops.push(r)
      }
-     const sec=r=>r.deleted?null:timed(r.text).sec,marked=tops.filter(r=>sec(r)!=null).sort((a,b)=>sec(a)-sec(b));
+     const sec=r=>r.deleted?null:saidOf(r).sec,marked=tops.filter(r=>sec(r)!=null).sort((a,b)=>sec(a)-sec(b));
      return [...marked,...tops.filter(r=>sec(r)==null).reverse()].map(parent=>({parent,replies:byParent.get(parent.id)||[]}))
    };
    const flatOf=list=>{const out=[];for(const t of threadsOf(list))out.push(t.parent,...t.replies);return out};
@@ -240,7 +240,7 @@ export function view({names,lent}){
        submit.disabled=true;
        try{
          const got=await account.comment(x.t.key,x.m.momentKey,text,parent.id);
-         rows.push({...(got&&typeof got==='object'?got:{}),id:got?.id||'',parentId:parent.id,deleted:false,who:got?.who||Store.nick,text:got?.text||text,mine:true,edited:false,canEdit:true,canDelete:true,canRestore:false,createdAt:got?.createdAt||'',authorHandle:got?.authorHandle||'',authorLabel:got?.authorLabel||'',aiTester:got?.aiTester===true,isOwner:got?.isOwner===true,shareId:x.t.key,momentId:x.m.momentKey});
+         rows.push({...(got&&typeof got==='object'?got:{}),id:got?.id||'',parentId:parent.id,deleted:false,who:got?.who||Store.nick,text:got?.text||text,sec:typeof got?.sec==='number'?got.sec:null,mine:true,edited:false,canEdit:true,canDelete:true,canRestore:false,createdAt:got?.createdAt||'',authorHandle:got?.authorHandle||'',authorLabel:got?.authorLabel||'',aiTester:got?.aiTester===true,isOwner:got?.isOwner===true,shareId:x.t.key,momentId:x.m.momentKey});
          draw();
        }catch(err0){submit.disabled=false;if(!['member_write_restricted','account_suspended'].includes(String(err0?.code||''))){const said=T(String(err0?.message)==='503'?'saveUnsure':'pleaseTryAgain');noteOf(box,said);LT.toast(said)}}
      };
@@ -279,8 +279,8 @@ export function view({names,lent}){
      const box=LT.el('div','talkBody'),head=LT.el('div','talkHead'),when=Date.parse(r.createdAt||'');
      head.append(LT.el('b','',r.who));if(when)head.append(LT.el('small','talkAgo',LT.ago(when)));
      if(r.edited)head.append(LT.el('small','talkEdited',T('commentEdited')));
-     const said=timed(r.text),p=LT.el('p','',said.text);p.dir='auto';
-     if(said.sec!=null&&said.sec<=x.clip.end+1){const b=LT.button('spot',cutTime(said.sec),()=>film.seek(Math.max(+x.clip.start||0,said.sec-.3)),T('r12_secGo',{x:cutTime(said.sec)}));head.querySelector('b').after(b)}else p.textContent=r.text;
+     const said=saidOf(r),p=LT.el('p','',said.text);p.dir='auto';
+     if(said.sec!=null&&said.sec<=x.clip.end+1){const label=cutTime(Math.floor(said.sec));const b=LT.button('spot',label,()=>film.seek(Math.max(+x.clip.start||0,said.sec-.3)),T('r12_secGo',{x:label}));head.querySelector('b').after(b)}else p.textContent=r.text;
      box.append(head,p);li.append(talkFace(r),box);
      const acts=LT.el('div','talkActs');
      if(long(p.textContent)){const b=actBtn('',()=>{wideOnes.has(r.id)?wideOnes.delete(r.id):wideOnes.add(r.id);say()},'talkAct'),say=()=>{const on=wideOnes.has(r.id);p.classList.toggle('cut',!on);b.setAttribute('aria-expanded',on);b.textContent=on?T('fold'):T('readMore')};say();acts.append(b)}
@@ -314,12 +314,12 @@ export function view({names,lent}){
    }
    form.onsubmit=async e=>{
      e.preventDefault();if(!Store.nick){enter();return}
-     const plain=input.value.trim();if(!plain)return;const full=stamp(sec.peek(),plain),text=full.length>1000?plain:full;      // 초를 붙여 한도를 넘으면 쓴 글을 자르지 않고 초를 뺀다
+     const plain=input.value.trim();if(!plain)return;const at=sec.peek(),text=plain;      // #3376: 초는 글에 넣지 않고 서버의 초 칸으로 보낸다
 
      try{
-       const got=await account.comment(x.t.key,x.m.momentKey,text);
+       const got=await account.comment(x.t.key,x.m.momentKey,text,{sec:at});
        if(input.value.trim()===plain){input.value='';Unsent.set(kept,'');sec.clear()}
-       rows.push({...(got&&typeof got==='object'?got:{}),id:got?.id||'',parentId:'',deleted:false,who:got?.who||Store.nick,text:got?.text||text,mine:true,edited:false,canEdit:true,canDelete:true,canRestore:false,createdAt:got?.createdAt||'',authorHandle:got?.authorHandle||'',authorLabel:got?.authorLabel||'',aiTester:got?.aiTester===true,isOwner:got?.isOwner===true,shareId:x.t.key,momentId:x.m.momentKey});
+       rows.push({...(got&&typeof got==='object'?got:{}),id:got?.id||'',parentId:'',deleted:false,who:got?.who||Store.nick,text:got?.text||text,sec:typeof got?.sec==='number'?got.sec:at,mine:true,edited:false,canEdit:true,canDelete:true,canRestore:false,createdAt:got?.createdAt||'',authorHandle:got?.authorHandle||'',authorLabel:got?.authorLabel||'',aiTester:got?.aiTester===true,isOwner:got?.isOwner===true,shareId:x.t.key,momentId:x.m.momentKey});
        draw();[...ul.children].find(li=>li.dataset.commentId===got?.id)?.scrollIntoView({block:'nearest'});if(now()===x)side.reload();
      }catch(err){if(!['member_write_restricted','account_suspended'].includes(String(err?.code||'')))LT.toast(T(String(err?.message)==='503'?'saveUnsure':'pleaseTryAgain'))}
    };
