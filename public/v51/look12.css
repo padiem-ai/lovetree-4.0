@@ -1,0 +1,148 @@
+/* 속마음의 모양 넷과 종류 고르는 줄 — 넓은 트리 · 담기 · 설정이 함께 쓴다(#3376). look12.js 를 받을 때 함께 온다.
+   모양과 값은 확정 디자인 11판 reel12.css 에서 옮겼다. 보이는 크기는 디자인 그대로 두고 누름 칸만 44px 로 넓힌다. */
+/* ---------- 모양 넷 ---------- */
+.mkShapes{display:inline-flex;gap:10px;flex:none;align-items:center}
+.mkShapes button{position:relative;display:grid!important;place-items:center;width:34px!important;height:34px!important;min-width:0!important;min-height:0!important;margin:0!important;padding:0!important;border:0;border-radius:10px!important;background:none!important;color:inherit!important;opacity:.56;box-shadow:none!important}
+.mkShapes button::after{content:"";position:absolute;inset:-5px}
+.mkShapes button:hover{opacity:1}
+.mkShapes button[aria-pressed=true]{opacity:1;background:color-mix(in srgb,currentColor 14%,#0000)!important}
+.mkShapes svg{width:20px;height:20px}
+.mkShapes span{display:none}
+/* ---------- 종류 고르는 줄 ---------- */
+:is(.mkPop,.mkIn,.mnMemo) .rmKinds{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin:0 0 9px}
+:is(.mkPop,.mkIn,.mnMemo) .rmSw{position:relative;display:grid;place-items:center;flex:none;width:34px!important;height:34px!important;min-height:0!important;margin:0!important;padding:0!important;border-radius:50%!important;overflow:hidden;background:var(--pp,#ffe98f)!important;background-image:var(--pg,none)!important;background-size:var(--pz,auto)!important;box-shadow:0 0 0 1px #00000024}
+:is(.mkPop,.mkIn,.mnMemo) .rmSw::after{content:"";position:absolute;inset:-5px}
+:is(.mkPop,.mkIn,.mnMemo) .rmSw[data-view=letter]{border-radius:7px!important}
+:is(.mkPop,.mkIn,.mnMemo) .rmSw[aria-pressed=true]{box-shadow:0 0 0 2px #fff,0 0 0 4px #2b2410}
+:is(.mkPop,.mkIn,.mnMemo) .rmSw:not([data-paper]){--pp:#ffe98f;--pg:none;--pz:auto}
+:is(.mkPop,.mkIn,.mnMemo) .rmSw:is([data-view=sub],[data-view=tv]){height:34px!important;border-radius:9px!important}
+:is(.mkPop,.mkIn,.mnMemo) .rmSw[data-view=sub]{width:34px!important}
+:is(.mkPop,.mkIn,.mnMemo) .rmSw[data-view=tv]{width:38px!important}
+:is(.mkPop,.mkIn,.mnMemo) .rmSw b{font-size:16px;font-weight:880;line-height:1}
+:is(.mkPop,.mkIn,.mnMemo) .rmAll{position:relative;height:34px;min-height:0;margin:0 0 0 auto!important;padding:0 12px!important;border-radius:17px!important;background:color-mix(in srgb,currentColor 12%,#0000)!important;color:inherit!important;font-size:13.5px!important;font-weight:680;letter-spacing:-.045em;white-space:nowrap}
+:is(.mkPop,.mkIn,.mnMemo) .rmAll::after{content:"";position:absolute;inset:-5px 0}
+:is(.mkPop,.mkIn,.mnMemo) .rmSw[data-view=sub]{background:#0b0912!important}
+:is(.mkPop,.mkIn,.mnMemo) .rmSw[data-view=tv]{background:#8b93a8!important}
+:is(.mkPop,.mkIn,.mnMemo) .rmSw[data-paper=pink]{--pp:#ffe0ea;--pi:#3b1f2a;--pl:#f3b9cb;--ps:#8a5568}
+:is(.mkPop,.mkIn,.mnMemo) .rmSw[data-paper=sky]{--pp:#dcefff;--pi:#1b2c3b;--pl:#b3d5f0;--ps:#4d6b84}
+:is(.mkPop,.mkIn,.mnMemo) .rmSw[data-paper=mint]{--pp:#dcf5e6;--pi:#1c3327;--pl:#b2dfc5;--ps:#4b735c}
+:is(.mkPop,.mkIn,.mnMemo) .rmSw[data-paper=lilac]{--pp:#ebe2ff;--pi:#2c2142;--pl:#cdbcf3;--ps:#69598c}
+:is(.mkPop,.mkIn,.mnMemo) .rmSw[data-paper=white]{--pp:#fff;--pi:#24211b;--pl:#e2ddd2;--ps:#6d675a}
+:is(.mkPop,.mkIn,.mnMemo) .rmSw[data-paper=line]{--pp:#fffdf5;--pi:#2a2a33;--pl:#cfd9ea;--ps:#6a7185;--pg:repeating-linear-gradient(#0000 0 calc(var(--lh,1.7em) - 1px),#c3d2ea calc(var(--lh,1.7em) - 1px) var(--lh,1.7em))}
+:is(.mkPop,.mkIn,.mnMemo) .rmSw[data-paper=grid]{--pp:#fbfdf8;--pi:#24302a;--pl:#d3e2d6;--ps:#62756a;--pg:linear-gradient(#cfe0d380 1px,#0000 1px),linear-gradient(90deg,#cfe0d380 1px,#0000 1px);--pz:18px 18px}
+:is(.mkPop,.mkIn,.mnMemo) .rmSw[data-paper=flower]{--pp:#fdf7ec;--pi:#3a2a26;--pl:#ecd8c4;--ps:#806a5e;--pg:linear-gradient(#fdf7ecc7,#fdf7ec8f),url(/v51/limone/paper-flowers.webp);--pz:auto,cover}
+:is(.mkPop,.mkIn,.mnMemo) .rmSw[data-paper=night]{--pp:#141736;--pi:#f4f2ff;--pl:#3a3f72;--ps:#b9b9de;--pg:radial-gradient(1.5px 1.5px at 18% 30%,#fff,#0000),radial-gradient(1.5px 1.5px at 62% 18%,#fff,#0000),radial-gradient(2px 2px at 82% 66%,#ffe9a8,#0000),radial-gradient(1.5px 1.5px at 36% 78%,#fff,#0000);--pz:170px 130px}
+/* 전광판 여섯 가지 */
+:is(.mkPop,.mkIn,.mnMemo) .rmSw[data-view=sub]{--g1:#ffe08a;--g2:#ff9ecb;--g3:#ff7a3d}
+:is(.mkPop,.mkIn,.mnMemo) .rmSw[data-view=sub] b{background:linear-gradient(90deg,var(--g1),var(--g2));-webkit-background-clip:text;background-clip:text;color:#0000;filter:drop-shadow(0 0 4px var(--g3))}
+:is(.mkPop,.mkIn,.mnMemo) .rmSw[data-led=ice]{--g1:#9ff0ff;--g2:#7aa8ff;--g3:#4d6bff}
+:is(.mkPop,.mkIn,.mnMemo) .rmSw[data-led=lime]{--g1:#d8ff8f;--g2:#6ff0b4;--g3:#28c98a}
+:is(.mkPop,.mkIn,.mnMemo) .rmSw[data-led=violet]{--g1:#ffd0f2;--g2:#c79bff;--g3:#8d5bff}
+:is(.mkPop,.mkIn,.mnMemo) .rmSw[data-led=red]{--g1:#ff8a7a;--g2:#ff4a4a;--g3:#ff1f1f}
+:is(.mkPop,.mkIn,.mnMemo) .rmSw[data-led=rain]{--g1:#ff8fb0;--g2:#8fe6ff;--g3:#b98bff}
+/* 예능 자막 여섯 가지 */
+:is(.mkPop,.mkIn,.mnMemo) .rmSw[data-view=tv] b{color:#ffe14d;-webkit-text-stroke:4px #17131f;paint-order:stroke fill}
+:is(.mkPop,.mkIn,.mnMemo) .rmSw[data-tv=heart] b{color:#fff!important;-webkit-text-stroke-color:#ff4f94;filter:drop-shadow(0 3px 0 #c92a6c)}
+:is(.mkPop,.mkIn,.mnMemo) .rmSw[data-tv=news]{background:linear-gradient(90deg,#ff2d3d 0 5px,#0a2f8f 5px,#1b5cff)!important}
+:is(.mkPop,.mkIn,.mnMemo) .rmSw[data-tv=news] b{color:#fff;-webkit-text-stroke:0}
+:is(.mkPop,.mkIn,.mnMemo) .rmSw[data-tv=retro] b{color:#ffe14d!important;-webkit-text-stroke-color:#c01722;filter:drop-shadow(3px 3px 0 #3d0a10);font-style:oblique 8deg}
+:is(.mkPop,.mkIn,.mnMemo) .rmSw[data-tv=think]{background:#fff!important}
+:is(.mkPop,.mkIn,.mnMemo) .rmSw[data-tv=think] b{color:#3b3348;-webkit-text-stroke:0}
+:is(.mkPop,.mkIn,.mnMemo) .rmSw[data-tv=shock] b{color:#ff2323!important;-webkit-text-stroke-color:#fff;filter:drop-shadow(0 0 0 #111) drop-shadow(0 3px 0 #111) drop-shadow(2px 0 0 #111) drop-shadow(-2px 0 0 #111);font-style:oblique 6deg}
+/* ---------- 영상 바로 아래의 전광판 · 예능 자막 (.mkSub) ---------- */
+@keyframes ledRun{to{background-position:-220% 0}}
+.mkSub[data-view=sub]:not([hidden]),.mkSub[data-view=tv]:not([hidden]){box-sizing:border-box;width:100%;min-height:48px;margin:8px 0 2px}
+.mkSub[data-view=tv]:not([hidden]){display:grid;place-items:center}
+.mkSub[data-view=sub]:not([hidden]){--g1:#ffe08a;--g2:#ff9ecb;--g3:#ff7a3d;position:relative;display:grid;place-items:center;border-radius:13px;overflow:hidden;color:#fff;background:#0b0912;box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--g2) 85%,#0000),inset 0 0 14px color-mix(in srgb,var(--g3) 45%,#0000),0 6px 22px color-mix(in srgb,var(--g2) 26%,#0000)}
+.mkSub[data-view=sub] span{display:flex;max-width:100%;overflow:hidden;padding:8px 12px}
+.mkSub[data-view=sub] b{font-size:24px;font-weight:860;letter-spacing:-.02em;line-height:1.5;white-space:nowrap;background:linear-gradient(90deg,var(--g1),#fff 25%,color-mix(in srgb,var(--g2) 65%,#fff) 60%,var(--g1));background-size:220% 100%;-webkit-background-clip:text;background-clip:text;color:#0000;filter:brightness(1.12) drop-shadow(0 0 3px color-mix(in srgb,var(--g2) 70%,#0000)) drop-shadow(0 0 11px var(--g3));animation:ledRun 7s linear infinite}
+.mkSub[data-view=sub]:after{content:"";position:absolute;inset:4px;border-radius:9px;pointer-events:none;background:radial-gradient(circle,#0000 58%,#0b091266 78%) 0 0/2.5px 2.5px}
+.mkSub[data-view=sub].dim b{display:none}
+.mkSub[data-view=tv]:not([hidden]){background:none;box-shadow:none;overflow:visible;border-radius:0;padding:0}
+.mkSub[data-view=tv]:after{display:none}
+.mkSub[data-view=tv] span{overflow:visible;padding:8px 12px}
+.mkSub[data-view=tv] b{display:block;text-align:center;color:#fff;font-size:clamp(25px,2.5vw,33px);font-weight:880;letter-spacing:-.05em;line-height:1.25;-webkit-text-stroke:8px #17131f;paint-order:stroke fill;filter:drop-shadow(0 3px 0 #17131f)}
+.mkSub[data-view=tv] b[data-tone="1"]{color:#ffe14d}
+.mkSub[data-view=tv] b[data-tone="2"]{color:#ffa9cf}
+.mkSub[data-view=tv] b[data-tone="3"]{color:#8fe6ff}
+.mkSub[data-led=ice]{--g1:#9ff0ff;--g2:#7aa8ff;--g3:#4d6bff}
+.mkSub[data-led=lime]{--g1:#d8ff8f;--g2:#6ff0b4;--g3:#28c98a}
+.mkSub[data-led=violet]{--g1:#ffd0f2;--g2:#c79bff;--g3:#8d5bff}
+.mkSub[data-led=red]{--g1:#ff8a7a;--g2:#ff4a4a;--g3:#ff1f1f}
+.mkSub[data-led=rain]{--g1:#ff8fb0;--g2:#8fe6ff;--g3:#b98bff}
+.mkSub[data-led=rain] b{background-image:linear-gradient(90deg,#ff7d9c,#ffcf6b 20%,#b9f07a 40%,#7fe6ff 60%,#b79bff 80%,#ff7d9c)}
+.mkSub[data-tv=heart] b{color:#fff!important;-webkit-text-stroke-color:#ff4f94;filter:drop-shadow(0 3px 0 #c92a6c)}
+.mkSub[data-tv=heart] b:before{content:"\2665  "}
+.mkSub[data-tv=heart] b:after{content:"  \2665"}
+.mkSub[data-tv=news] b{padding:7px 20px 8px 18px;color:#fff!important;-webkit-text-stroke:0;background:linear-gradient(90deg,#ff2d3d 0 10px,#0a2f8f 10px,#1b5cff);border-radius:4px;font-size:clamp(20px,2vw,26px);filter:drop-shadow(0 4px 10px #0a2f8f66)}
+.mkSub[data-tv=retro] b{color:#ffe14d!important;-webkit-text-stroke-color:#c01722;filter:drop-shadow(3px 3px 0 #3d0a10);font-style:oblique 8deg}
+.mkSub[data-tv=think] b{padding:8px 24px 9px;color:#3b3348!important;-webkit-text-stroke:0;background:#fff;border-radius:28px;box-shadow:0 0 0 2.5px #3b3348,-20px 15px 0 -9px #fff,-20px 15px 0 -6.500px #3b3348;font-size:clamp(20px,2vw,26px);font-weight:760;filter:none}
+.mkSub[data-tv=think] b:before{content:"( "}
+.mkSub[data-tv=think] b:after{content:" )"}
+.mkSub[data-tv=shock] b{color:#ff2323!important;-webkit-text-stroke-color:#fff;filter:drop-shadow(0 0 0 #111) drop-shadow(0 3px 0 #111) drop-shadow(2px 0 0 #111) drop-shadow(-2px 0 0 #111);font-style:oblique 6deg}
+@media(prefers-reduced-motion:reduce){.mkSub b{animation:none!important}}
+/* ---------- 컴퓨터의 넓은 트리: 속마음 칸 ---------- */
+@media(min-width:761px) and (min-height:551px){
+ #treePage #subLine.mkSub:not([hidden]){flex:none;height:48px;min-height:0;padding:0;border:0;border-radius:13px;background:none;margin:8px 0 2px}
+ #treePage.noted2[data-memo=sub]:not(.big,.held,.scened,.lpFull) #seeStage{max-height:max(300px,calc(100dvh - 416px))}
+ #letter .ltHead{min-height:44px}
+ /* 재생하기 전에는 붙일 메모지가 없다: 대기 글만 있는 자리는 높이를 차지하지 않는다 */
+ #letter .ltSlot:has(> .stWait){min-height:0;height:0;padding:0;overflow:hidden}
+ #letter .ltSlot:has(> .stWait) .stWait{display:none}
+ #letter .mkShapes button{color:var(--pi)!important}
+ #letter .mkPop{position:fixed;left:8px;top:8px;z-index:80;max-width:calc(100vw - 16px);padding:10px 12px;border-radius:16px;background:var(--card);color:var(--ink);box-shadow:0 6px 24px #0004}
+ #letter .mkPop[hidden]{display:none}
+ #letter .mkPop .rmKinds{margin:0;gap:10px}
+ #letter .mkPop .rmSw{width:34px!important;height:34px!important}
+ #letter .mkPop .rmSw[data-view=tv]{width:38px!important}
+ #letter .mkDo{position:absolute;right:8px;top:7px;z-index:3;display:flex;gap:12px}
+ #letter .mkDo[hidden]{display:none}
+ #letter .mkDo button{position:relative;display:grid;place-items:center;width:32px;height:32px;min-width:0;min-height:0;margin:0;padding:0;border:0;border-radius:50%;background:#fffffff2;color:#2b2410!important;box-shadow:0 2px 6px #0002}
+ #letter .mkDo button::after{content:"";position:absolute;inset:-6px}
+ #letter .mkDo svg{width:17px;height:17px}
+ #letter .mkDo button:hover{background:var(--lemon);color:var(--on)!important}
+ #letter .mkDo .bin:hover{background:#ff5a5a;color:#fff!important}
+ #letter.canDo .ltRows{padding-right:88px}
+ #letter .mkEdit{flex:none;display:block;box-sizing:border-box;width:100%;height:clamp(66px,calc(100dvh - 780px),200px);margin:0;padding:9px 16px;border:0;outline:0;resize:none;background:none;color:var(--pi);font-size:17px;font-weight:640;line-height:1.45;font-family:inherit;letter-spacing:-.04em}
+ #letter .mkEdit[hidden]{display:none}
+ #letter .mkEdit::placeholder{color:inherit;opacity:.45}
+ #letter .mkActs{display:flex;align-items:center;gap:8px;margin-left:auto}
+ #letter .mkActs[hidden]{display:none}
+ #letter .mkActs button{position:relative;height:36px;min-width:0;min-height:0;margin:0;padding:0 16px;border:0;border-radius:18px;background:none;color:var(--pi)!important;font-size:15px;font-weight:700}
+ #letter .mkActs button::after{content:"";position:absolute;inset:-4px 0}
+ #letter .mkActs .on{background:var(--lemon);color:var(--on)!important}
+ #letter[data-view=stick] .ltText{font-size:17px;font-weight:680;letter-spacing:-.04em}
+ #letter.canDo[data-view=sub]{background:#15121f;--pi:#e6dff5;--pl:#3c3652;--ps:#b5afc8;box-shadow:inset 0 0 0 1.5px #ffb84d}
+ #letter.canDo[data-view=tv]{background:var(--card);--pi:var(--ink);--pl:#0000;--ps:color-mix(in srgb,var(--ink) 60%,var(--bg));box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--ink) 20%,#0000)}
+ #letter.canDo:is([data-view=sub],[data-view=tv]) :is(.ltText,.ltTime,li,input,.ltBig){color:var(--pi)!important}
+ #letter.canDo:is([data-view=sub],[data-view=tv]) li.now{background:color-mix(in srgb,var(--pi) 12%,#0000)!important}
+ #letter.canDo:is([data-view=sub],[data-view=tv]) li.now .ltTime{background:none}
+ #letter.canDo:is([data-view=sub],[data-view=tv]) .ltBig{background:color-mix(in srgb,var(--pi) 12%,#0000)!important}
+ #letter.canDo:is([data-view=sub],[data-view=tv]) .ltWrite{border-top-color:var(--pl)}
+ #letter.canDo:is([data-view=sub],[data-view=tv]) .ltSend{background:color-mix(in srgb,var(--pi) 18%,#0000)!important;color:var(--pi)!important}
+}
+/* ---------- 담기 창: 속마음 칸 아래 ---------- */
+.mkIn{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin:8px 0 2px;color:var(--ink)}
+.mkIn .mkShapes{gap:10px}
+.mkIn .mkShapes button{display:flex!important;align-items:center;justify-content:center;gap:5px;width:auto!important;padding:0 9px!important}
+.mkIn .mkShapes button[aria-pressed=true] span{display:block;font-size:14px;font-weight:700;letter-spacing:-.05em;white-space:nowrap}
+.mkIn .rmKinds{margin:0;gap:10px}
+/* ---------- 설정: 새로 쓸 때의 모양 ---------- */
+.mnMemo{display:grid;gap:12px;padding:14px 16px 16px}
+.mnMemo>b{font-weight:600}
+.mnMemo .mkShapes{gap:10px}
+.mnMemo .mkShapes button{flex:1;width:auto!important;height:58px!important;align-content:center;gap:4px;border-radius:14px!important;background:color-mix(in srgb,var(--ink) 6%,#0000)!important;opacity:.8}
+.mnMemo .mkShapes button::after{inset:-2px 0}
+.mnMemo .mkShapes span{display:block;font-size:13px;font-weight:640;letter-spacing:-.05em;white-space:nowrap}
+.mnMemo .mkShapes button[aria-pressed=true]{background:var(--lemon)!important;color:var(--on)!important}
+.mnMemo .rmKinds{margin:0;gap:14px;padding:3px}
+.mnMemo .rmSw{width:36px!important;height:36px!important}
+.mnMemo .rmSw[data-view=tv]{width:44px!important}
+.mnMemo .rmSw b{font-size:17px}
+.mkSee{display:grid;place-items:center;min-height:62px;color:var(--ink)}
+.mkSee p{margin:0;padding:13px 22px 14px;border-radius:3px 3px 15px 3px;background-color:var(--pp,#ffe98f);background-image:var(--pg,none);background-size:var(--pz,auto);color:var(--pi,#2b2410);font-size:17px;font-weight:680;letter-spacing:-.04em;box-shadow:0 5px 14px #0002;rotate:-1deg}
+.mkSee[data-view=letter] p{width:100%;box-sizing:border-box;border-radius:3px;rotate:none;background-color:var(--pp,#fffdf5);font-weight:540}
+.mkSee[data-view=sub]{padding:0}
+.mkSee[data-view=sub] p{display:none}
+.mnMemo .mkTip{margin:0;color:color-mix(in srgb,var(--ink) 62%,var(--bg));font-size:14px;line-height:1.45;letter-spacing:-.035em;word-break:keep-all}
+.mnMemo>.line{justify-self:start}
