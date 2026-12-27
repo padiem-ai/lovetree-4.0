@@ -22,9 +22,12 @@ test('5.1 첫 문서의 요청 수와 압축 크기, 스타일 차례와 원본 
   await build({ root: fileURLToPath(new URL('../', import.meta.url)), logLevel: 'silent', build: { outDir: out, emptyOutDir: true } });
   const html = await readFile(join(out, 'v51/index.html'), 'utf8');
   const original = await readFile(new URL('v51/index.html', root), 'utf8');
+  // #3135 빌드한 문서는 js·css 를 내용 해시 주소로 부른다. 해시 표시를 되돌려 원래 주소로 견준다(차례와 속성은 그대로 본다).
+  const unhashed = text => text.replace(/\/_[0-9a-f]{8}\./g, '/');
+  const built = unhashed(html);
   const styles = text => [...text.matchAll(/<link rel="stylesheet" href="([^"]+)"([^>]*)>/g)].map(m => [m[1], m[2]]);
   const scripts = text => [...text.matchAll(/<script\b[^>]*\bsrc="([^"]+)"[^>]*>/g)].map(m => m[0]);
-  assert.deepEqual(scripts(html), scripts(original), '각 스크립트의 주소·속성·실행 차례');
+  assert.deepEqual(scripts(built), scripts(original), '각 스크립트의 주소·속성·실행 차례');
   // 첫 문서와 직접 부르는 스크립트·스타일만 센다. 화면을 연 뒤 쓰는 파일은 중복해서 세지 않는다.
   const refs = [...html.matchAll(/<(?:script\b[^>]*\bsrc|link rel="stylesheet" href)="([^"]+)"/g)].map(m => m[1]);
   const initial = [Buffer.from(html), ...await Promise.all(refs.map(f => readFile(join(out, f))))];
@@ -33,18 +36,19 @@ test('5.1 첫 문서의 요청 수와 압축 크기, 스타일 차례와 원본 
   // #3213 80-3: 세계 첫눈 반한 초를 보내는 코드와 놀이 답 글이 첫 문서 묶음에 더해졌다.
   // #3281: 다른 탭 회원 바뀜 때 앞 회원의 것을 가리는 코드와 회원 확인 세 갈래(readWho)가 store.js 에 들어가 약 2000 바이트 늘었다.
   assert.ok(bytes <= 753000, `첫 문서와 직접 부르는 파일 ${bytes}바이트`);
-  const before = styles(original), after = styles(html);
+  const before = styles(original), after = styles(built);
   const packed = after.filter(([url]) => !before.some(([old]) => old === url));
   assert.equal(packed.length, 1);
   // 배포 직후 묶음이 없거나 빈 응답이면 같은 위치에 원본을 복원한다.
-  const at = html.indexOf(`<link rel="stylesheet" href="${packed[0][0]}">`);
+  const packedHref = [...html.matchAll(/<link rel="stylesheet" href="([^"]+)">/g)].map(m => m[1]).find(url => unhashed(url) === packed[0][0]);
+  const at = html.indexOf(`<link rel="stylesheet" href="${packedHref}">`);
   const fallback = html.slice(at).match(/<script>([\s\S]*?)<\/script>/)[1];
   for (const sheet of [null, { cssRules: [] }, { cssRules: [{}] }]) {
     let written = '';
     const document = { currentScript: { previousElementSibling: { sheet } }, write: s => { written += s; } };
     vm.runInNewContext(fallback, { document }, { timeout: 1000 });
     if (sheet?.cssRules.length) assert.equal(written, '');
-    else assert.deepEqual(styles(html.replace(/<link rel="stylesheet" href="\/v51\/first-[a-f0-9]+\.css">/, written)), before);
+    else assert.deepEqual(styles(built.replace(/<link rel="stylesheet" href="\/v51\/first-[a-f0-9]+\.css">/, written)), before);
   }
   const stitched = [];
   for (const [url, media] of after) stitched.push([await readFile(join(out, url), 'utf8'), media]);

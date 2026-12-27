@@ -779,7 +779,7 @@ test('#3063 v6.26 덜 열렸을 때 누른 메뉴: 마지막 하나만 다 열�
   const early = async (dev, act, { fail = false } = {}) => {
     let open; const gate = new Promise((r) => { open = r; });
     const slow = async (r) => { await gate; await r.continue(); };
-    await dev.ctx.route('**/v51/limone/main.js', slow);
+    await dev.ctx.route('**/v51/limone/{,_*.}main.js', slow);
     if (fail) await dev.ctx.route('**/api/account', (r) => r.fulfill({ status: 502, json: { error: { code: 'upstream_invalid_response' } } }));
     await dev.p.goto(server.origin + '/v51/', { waitUntil: 'commit' });
     await dev.p.waitForFunction(() => typeof LT === 'object' && typeof Rights === 'object' && typeof Calm === 'object', null, { timeout: 20000 });
@@ -787,7 +787,7 @@ test('#3063 v6.26 덜 열렸을 때 누른 메뉴: 마지막 하나만 다 열�
     await dev.p.evaluate(() => { window.__opened = 0; new MutationObserver(() => { if (!document.getElementById('composer').hidden) window.__opened++; }).observe(document.getElementById('composer'), { attributes: true, attributeFilter: ['hidden'] }); });
     await dev.p.evaluate(act); const mid = await look(dev.p);
     open(); await dev.p.waitForFunction(() => document.documentElement.classList.contains('up'), null, { timeout: 20000 }); await dev.p.waitForTimeout(500);
-    await dev.ctx.unroute('**/v51/limone/main.js'); if (fail) await dev.ctx.unroute('**/api/account');
+    await dev.ctx.unroute('**/v51/limone/{,_*.}main.js'); if (fail) await dev.ctx.unroute('**/api/account');
     return { mid, end: await look(dev.p) };
   };
   const look = (p) => p.evaluate(() => ({ path: location.pathname, composer: !document.getElementById('composer').hidden, join: document.getElementById('join').open, theme: document.documentElement.dataset.theme || 'dark', opened: window.__opened, fail: !document.getElementById('loadFail').hidden }));

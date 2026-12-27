@@ -1,0 +1,8 @@
+{
+  "ko": ["새 버전이 나왔어요. 다시 불러오면 이어서 볼 수 있어요.", "다시 불러오기"],
+  "en": ["A new version is ready. Reload to keep going.", "Reload"],
+  "ja": ["新しいバージョンがあります。再読み込みすると続けられます。", "再読み込み"],
+  "es": ["Hay una versión nueva. Recarga para seguir.", "Recargar"],
+  "pt": ["Há uma nova versão. Recarregue para continuar.", "Recarregar"],
+  "th": ["มีเวอร์ชันใหม่ โหลดใหม่เพื่อเล่นต่อ", "โหลดใหม่"]
+}
