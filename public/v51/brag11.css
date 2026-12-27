@@ -1,0 +1,45 @@
+/* 자랑 그림을 고르고 보내는 창(brag11.js · savepic.js). 값은 디자인 11판의 mv.css · phone10.css 그대로다 */
+dialog#brag{width:min(500px,94vw);max-width:none;max-height:94dvh;box-sizing:border-box;padding:0 22px 16px;border:0;border-radius:28px;background:var(--sheet,var(--card,#fffdf6));color:var(--ink);letter-spacing:-.045em;overflow:auto}
+dialog#brag[open]{display:block}
+dialog#brag::backdrop{background:#0009}
+#brag button{font:inherit;letter-spacing:inherit;cursor:pointer}
+#brag header{display:flex;align-items:center;justify-content:space-between;padding:16px 0 10px}
+#brag h2{margin:0;font-size:23px;font-weight:840}
+.bgView{display:grid;place-items:center;height:min(55dvh,540px);border-radius:20px;background:color-mix(in srgb,var(--ink) 7%,transparent);padding:12px;box-sizing:border-box}
+.bgView canvas{max-width:100%;max-height:100%;min-height:0;border-radius:12px;display:block}
+.bgFace{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:10px}
+.bgFace button{display:grid;place-items:center;aspect-ratio:1;padding:4px;border:0;border-radius:18px;background:none}
+.bgFace img{width:100%;max-width:48px;object-fit:contain}
+.bgFace [aria-pressed=true]{background:var(--c)}
+.bgSeg{display:flex;gap:6px;margin-top:8px}
+.bgSeg button{flex:1;height:40px;border:0;border-radius:20px;background:color-mix(in srgb,var(--ink) 7%,transparent);color:inherit;font-size:15px;font-weight:740}
+.bgSeg [aria-pressed=true]{background:var(--ink);color:var(--sheet,var(--card,#fffdf6))}
+.bgSay{margin:9px 0 0!important;text-align:center;font-size:14px;opacity:.7}
+.bgActs{display:flex;gap:8px;margin-top:12px}
+.bgActs button{flex:1;height:52px;border-radius:26px;font-size:16.5px;font-weight:800}
+.bgActs .yes{flex:2}
+#brag .bgView.wide{display:grid;align-content:center;gap:12px}
+#brag .bgView.wide canvas{width:100%;height:auto;max-height:none}
+#brag .bgText{margin:0;padding:12px 16px;border-radius:14px;background:color-mix(in srgb,var(--ink) 7%,transparent);font-size:16px;line-height:1.55;white-space:pre-line;text-align:left;user-select:all;overflow-wrap:anywhere}
+#brag .bgView:not(.wide) .bgText{display:none}
+#brag .bgSeg button:disabled{opacity:.35}
+#brag .bgActs{flex-wrap:wrap}
+#brag .bgActs button{flex:1 1 auto;white-space:nowrap}
+#brag .bgView.wide{height:auto;padding:14px}
+dialog#brag:has(.bgView.wide){width:min(720px,94vw)}
+#brag .bgBack{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:3px}
+#brag .bgBack[hidden]{display:none}
+#brag .bgBack button{flex:1 0 84px;padding:0;border:0;background:none;color:inherit;font:inherit;font-size:15px;font-weight:620;letter-spacing:-.04em;cursor:pointer;display:grid;gap:5px;justify-items:center}
+#brag .bgBack i{display:block;width:100%;aspect-ratio:3/1;border-radius:9px;background:var(--b) center/cover;box-shadow:0 0 0 1px color-mix(in srgb,var(--ink) 16%,transparent)}
+#brag .bgBack [aria-pressed=true] i{box-shadow:0 0 0 3px var(--ink)}
+@media(max-width:760px){
+ dialog#brag{max-height:calc(100dvh - 104px)!important}
+}
+#brag .bgText{max-height:112px;overflow:auto;scrollbar-width:thin}
+#brag :is(.mnX,.bgSeg button){position:relative}#brag .bgSeg button::after{content:"";position:absolute;inset:min(0px,calc(50% - 22px)) 0}
+#brag .mnX{margin:0;width:auto;min-width:0;height:auto;min-height:0;border-radius:0}#brag .mnX::after{content:"";position:absolute;left:50%;top:50%;width:44px;height:44px;translate:-50% -50%}
+
+dialog.savePic{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;border:0;padding:16px;box-sizing:border-box;background:#0a0910f0}dialog.savePic[open]{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px}
+.savePic img{max-width:100%;max-height:72vh;border-radius:10px;-webkit-touch-callout:default;-webkit-user-select:auto;user-select:auto;touch-action:auto;pointer-events:auto}.savePic p{margin:0;color:#faf9f3;font-size:17px;font-weight:700;letter-spacing:-.03em}.savePic button{height:46px;padding:0 26px;border:0;border-radius:23px;background:#faf9f3;color:#14121b;font:inherit;font-size:16px;font-weight:700}
+
+#brag .bgFace button{position:relative}#brag .bgFace button::after{content:"";position:absolute;inset:-1px}

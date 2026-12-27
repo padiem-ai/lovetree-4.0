@@ -122,19 +122,7 @@ test('손님 언어 단추는 보이는 글자를 읽고, 밝기는 상태를 �
   assert.equal(await light.getAttribute('aria-pressed'), null);
   await light.click();
   assert.equal(await light.getAttribute('aria-label'), was);
-  const mode = await p.evaluate(() => {
-    const b = document.getElementById('door').shadowRoot.getElementById('mode');
-    const before = b.getAttribute('aria-label');
-    b.click();
-    const after = b.getAttribute('aria-label');
-    b.click();
-    return { before, after, back: b.getAttribute('aria-label'), pressed: b.hasAttribute('aria-pressed') };
-  });
-  assert.notEqual(mode.before, mode.after);
-  assert.equal(mode.back, mode.before);
-  assert.equal(mode.pressed, false);
-  assert.match(mode.before + '\n' + mode.after, /밝게/);
-  assert.match(mode.before + '\n' + mode.after, /어둡게/);
+  assert.equal(await p.evaluate(() => !!document.getElementById('door').shadowRoot.getElementById('mode')), false, '밝기 단추는 머리줄에 하나뿐이다');
   const home = await ax(p);
   const at = (prefix) => home.order.findIndex((x) => x.startsWith(prefix));
   assert.ok(at('banner') >= 0 && at('banner') < at('navigation 메뉴'), home.order.slice(0, 8).join(' > '));

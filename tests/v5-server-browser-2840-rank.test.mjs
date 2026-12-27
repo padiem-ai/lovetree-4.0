@@ -261,7 +261,7 @@ test('#3063 순위 칸이 든 머리줄: 여섯 말 × 761~1366·1700 × 보통�
       if (wide) { await layWide(p, 'home'); await settleRects(p, ['#homeTop', '#menu', '#aiGo'], { label: lang + ' ' + w + ' 넓은 글꼴 자리' }); }
       const at = lang + ' ' + w + (wide ? ' 넓은 글꼴' : '');
       assert.deepEqual(await layBad(p, '#homeTop'), [], at);
-      const got = await p.evaluate(() => { const m = document.getElementById('menu'), k = m.querySelector('[data-do=near]'), r = k.getBoundingClientRect(), high = r.height - 2 * (parseFloat(getComputedStyle(k, '::after').top) || 0), a = document.getElementById('aiGo').getBoundingClientRect(); return { over: m.scrollWidth - m.clientWidth, near: r.width >= 43.5 && high >= 43.5, clear: m.getBoundingClientRect().right <= a.left + 0.5 }; });
+      const got = await p.evaluate(() => { const m = document.getElementById('menu'), k = m.querySelector('[data-do=near]'), r = k.getBoundingClientRect(), grown = getComputedStyle(k, '::after'), high = r.height - 2 * (parseFloat(grown.top) || 0), wide = r.width - (parseFloat(grown.left) || 0) - (parseFloat(grown.right) || 0), a = document.getElementById('aiGo').getBoundingClientRect(); return { over: m.scrollWidth - m.clientWidth, near: wide >= 43.5 && high >= 43.5, clear: m.getBoundingClientRect().right <= a.left + 0.5 }; });
       assert.deepEqual(got, { over: 0, near: true, clear: true }, at + ': 메뉴가 한 줄에 다 들고 [체험]이 44px 이다');
     }
     await dev.ctx.close();

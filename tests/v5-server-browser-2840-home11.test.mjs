@@ -56,13 +56,13 @@ test('#3376 한 줄 알림: 내 기록에서 센 것만 한 번에 하나, 닫�
   const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 390 }), { p } = dev, bar = p.locator('#space>.nudge9'), space = async () => { await dev.go('/v51/space'); await up(p); await p.waitForTimeout(700); };
   await space(); assert.equal(await bar.count(), 0, '담은 것이 없으면 없다');
   await seed(p); await space(); await bar.waitFor(); assert.equal(await bar.count(), 1); const first = await bar.locator('p').innerText();
-  assert.match(first, /둘이 함께 나온 순간만|속마음 6개가 책/); assert.ok(await bar.evaluate((e) => { const r = e.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && e.scrollWidth <= e.clientWidth; }));
+  assert.match(first, /번 멈췄어\. 얼마나 빠졌는지 성적표로 볼래\?|게시글 맨 위에 붙이는 띠|둘이 함께 나온 순간만|과목표로|속마음 6개가 책/); assert.ok(await bar.evaluate((e) => { const r = e.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && e.scrollWidth <= e.clientWidth; }));
   await bar.locator('.nudgeX').click(); assert.equal(await bar.count(), 0); await space(); assert.equal(await bar.count(), 0, '여섯 시간 안에는 다음 것도 없다');
   const later = () => p.evaluate(() => { const v = JSON.parse(localStorage.getItem('lt72.nudged')); for (const k in v) v[k] -= 7 * 36e5; localStorage.setItem('lt72.nudged', JSON.stringify(v)); });
-  const said = [first]; for (let i = 0; i < 5; i += 1) { await later(); await space(); if (!await bar.count()) break; said.push(await bar.locator('p').innerText()); await bar.locator('.nudgeX').click(); }
-  assert.equal(new Set(said).size, said.length, '같은 말은 다시 하지 않는다'); assert.ok(said.some((x) => x.includes('[체험]')) && said.some((x) => x.includes('뮤비'))); assert.equal(said.some((x) => /성적표|과목표/.test(x)), false, '없는 기능은 말하지 않는다');
+  const said = [first]; for (let i = 0; i < 8; i += 1) { await later(); await space(); if (!await bar.count()) break; said.push(await bar.locator('p').innerText()); await bar.locator('.nudgeX').click(); }
+  assert.equal(new Set(said).size, said.length, '같은 말은 다시 하지 않는다'); assert.ok(said.some((x) => x.includes('[체험]')) && said.some((x) => x.includes('뮤비'))); assert.ok(said.some((x) => x.includes('성적표로 볼래')) && said.some((x) => x.includes('띠로 만들 수 있어')), '성적표와 띠도 알린다');
   // 단추는 그 기능을 연다
-  await p.evaluate(() => localStorage.setItem('lt72.nudged', JSON.stringify({ pair: 1, story: 1 }))); await space(); await bar.locator('.nudgeGo').click(); await until(p, () => location.pathname + location.search === '/v51/play?c=cam');
+  await p.evaluate(() => localStorage.setItem('lt72.nudged', JSON.stringify({ report: 1, band: 1, pair: 1, subjects: 1, story: 1 }))); await space(); await bar.locator('.nudgeGo').click(); await until(p, () => location.pathname + location.search === '/v51/play?c=cam');
   // 찾기에도 한 줄, 한 번만
   await dev.go('/v51/find'); await up(p); await p.locator('#browse .nudge9').waitFor(); await p.locator('#browse .nudgeGo').click(); await dev.go('/v51/find'); await up(p); await p.waitForTimeout(700); assert.equal(await p.locator('#browse .nudge9').count(), 0); assert.deepEqual(dev.errors, []);
 });
