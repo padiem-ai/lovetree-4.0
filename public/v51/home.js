@@ -162,6 +162,6 @@ const Late11=(page,none,get)=>{
   async draw(force){const mark=++turn;if(m)return m.draw(force);const n=$(none);n.hidden=false;n.textContent=T('loadingDots');
    try{await load()}catch{if(mark===turn&&!$(page).hidden)n.replaceChildren(LT.el('span','',T('listLoadFailed')),LT.button('line small',T('loadFailedRetry'),()=>this.draw(force)));return}
    if(want){m.pick?.(want);want=''}if(mark===turn&&!$(page).hidden)return m.draw(force)},
-  again(){m?.again()},drop(){++turn;m?.drop()},pick(k){m?m.pick?.(k):want=k},get list(){return m?.now()||[]}}
+  trees(){return this.draw(true)},get rows(){return m?.now()||[]},again(){m?.again()},drop(){++turn;m?.drop()},pick(k){m?m.pick?.(k):want=k},get list(){return m?.now()||[]}}
 };
 const Moments=Late11('moments','mmNone',()=>import('/v51/moments11.js')),Browse=Late11('treesPage','trNone',()=>import('/v51/trees11.js'));

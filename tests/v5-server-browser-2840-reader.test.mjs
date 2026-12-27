@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { startV5Server, SITE, REQUIRE, MOMENTS } from './helpers/v5-server-2840.mjs';
 import { skip, launchBrowser } from './helpers/v5-server-2840-browser.mjs';
+import { setAt } from './helpers/v51-mine.mjs';
 
 const OPT = { skip: REQUIRE ? false : skip, timeout: 90000 };
 let opened;
@@ -111,6 +112,7 @@ test('손님 언어 단추는 보이는 글자를 읽고, 밝기는 상태를 �
   const name = await lang.getAttribute('aria-label');
   assert.equal(visible, 'KO');
   assert.ok(name.includes(visible) && name.includes('한국어'), name);
+  await p.setViewportSize({ width: 768, height: 1024 });      // 밝기 단추는 넓은 화면의 머리줄에 있다(휴대폰은 설정의 [화면])
   const light = p.locator('#homeTop [data-do=light]');
   const was = await light.getAttribute('aria-label');
   assert.equal(await light.getAttribute('aria-pressed'), null);
@@ -122,10 +124,11 @@ test('손님 언어 단추는 보이는 글자를 읽고, 밝기는 상태를 �
   assert.equal(await light.getAttribute('aria-pressed'), null);
   await light.click();
   assert.equal(await light.getAttribute('aria-label'), was);
+  await p.setViewportSize({ width: 390, height: 844 }); await p.waitForFunction(() => document.getElementById('menu').parentElement === document.body);
   assert.equal(await p.evaluate(() => !!document.getElementById('door').shadowRoot.getElementById('mode')), false, '밝기 단추는 머리줄에 하나뿐이다');
   const home = await ax(p);
   const at = (prefix) => home.order.findIndex((x) => x.startsWith(prefix));
-  assert.ok(at('banner') >= 0 && at('banner') < at('navigation 메뉴'), home.order.slice(0, 8).join(' > '));
+  assert.ok(at('banner') >= 0 && at('banner') < at('main') && at('main') < at('navigation 메뉴'), home.order.slice(0, 8).join(' > '));
   const en = await context(browser, server.origin, { width: 390, lang: 'en', member: false });
   t.after(() => en.context().close());
   const enText = (await en.locator('#langGo').innerText()).trim();
@@ -243,7 +246,7 @@ test('화면마다 이름 없는 단추가 없다', OPT, async (t) => {
   if (book) await openMember('회원 이야기책', async () => { await member.goto(server.origin + '/v51/story?b=' + book, { waitUntil: 'load' }); await member.waitForFunction(() => !!document.querySelector('dialog[open]'), null, { timeout: 10000 }); });
   await openMember('회원 알림', async () => { await member.goto(server.origin + '/v51/', { waitUntil: 'load' }); await up(member); await member.locator('#homeTop #bell').click(); await member.waitForFunction(() => !document.getElementById('bellPop').hidden, null, { timeout: 10000 }); });
   await member.keyboard.press('Escape');
-  await openMember('회원 설정', async () => { await member.evaluate(() => Mine.open('set')); await member.waitForFunction(() => document.getElementById('mine')?.open && document.querySelector('#mine .mnSw'), null, { timeout: 8000 }); });
+  await openMember('회원 설정', async () => { await setAt(member, 'play'); await member.waitForFunction(() => document.getElementById('mine')?.open && document.querySelector('#mine .mnSw'), null, { timeout: 8000 }); });
   const pressed = await member.locator('#mine .mnSw').first().getAttribute('aria-pressed');
   assert.ok(pressed === 'true' || pressed === 'false');
   await member.keyboard.press('Escape');

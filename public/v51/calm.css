@@ -119,5 +119,5 @@ html:has(#door:not([hidden])) #homeTop #aiGo:not(:hover,[aria-expanded=true]){ba
 body:has(#door:not([hidden]),#myhome:not([hidden]),#loadFail:not([hidden])) #boot{display:none}
 @media(max-width:374px){#homeTop .round{width:33px}#homeTop #meGo::after{right:-11.5px}#homeTop .logo{font-size:17px}}
 /* 11판: 머리줄 단추 높이는 40 하나. 휴대폰에서는 밝기 단추를 설정에만 둔다. 누름 칸은 44 */
-html body #homeTop :is(#aiGo,.round,#homeLogin){height:40px;min-height:40px}html body #homeTop .round{width:40px;min-width:40px}#homeTop .round::after{inset:-2px}#homeTop :is(#aiGo,#homeLogin)::after{inset:-2px 0}
-@media(max-width:760px){html body #homeTop .round{width:38px;min-width:38px}html body #homeTop>[data-do=light]{display:none}html body #homeTop #aiGo{min-width:40px;padding:0 8px;margin-right:4px}#homeTop .round::after{inset:-2px -1px}#homeTop #aiGo::after{inset:-2px -4px -2px -2px}}
+html body #homeTop :is(#aiGo,.round,#homeLogin){height:40px;min-height:40px}html body #homeTop .round{width:40px;min-width:40px}#homeTop .round::after{inset:-3px}#homeTop #aiGo::after{inset:-2px 0}#homeTop #homeLogin::after{inset:-3px 0}
+@media(max-width:760px){html body #homeTop .round{width:38px;min-width:38px}html body #homeTop>[data-do=light]{display:none}html body #homeTop #aiGo{min-width:40px;padding:0 8px;margin-right:4px}#homeTop .round::after{inset:-3px -1.5px}#homeTop #meGo::after{right:-7.5px}#homeTop #aiGo::after{inset:-2px -4px -2px -1px}}

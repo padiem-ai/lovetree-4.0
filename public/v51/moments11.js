@@ -8,8 +8,8 @@ const channel=()=>import('/v51/channel.js');let onAir=false;
 const air=on=>{if(!on&&!onAir)return;onAir=on;void channel().then(m=>m.show(on))};
 async function load(){
  await Safe.ready();rev=Safe.rev;
- const [got,given]=await Promise.all([Store.nick?account.browse():{trees:[],follows:[]},F.shelf()]),pub=(Array.isArray(got.trees)?got.trees:[]).filter(t=>t&&Array.isArray(t.moments)&&F.shown(t).length&&Safe.shows(t)),others=pub.filter(t=>t.who!==Store.nick),every=[...Store.trees,...Store.got(),...given,...pub];
- follows=new Set((Array.isArray(got.follows)?got.follows:[]).map(f=>f.who).filter(Boolean));
+ const [got,given]=await Promise.all([F.pool(),F.shelf()]),pub=got.trees,others=pub.filter(t=>t.who!==Store.nick),every=[...Store.trees,...Store.got(),...given,...pub];
+ follows=new Set(got.follows);
  all=[...given,...pub].flatMap(t=>F.shown(t).filter(m=>!Taste.forgets(m,t)).map(m=>({m,t,tall:!!m.vertical||TikTok51.is(m),likes:m.likes||0})));
  for(let i=all.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[all[i],all[j]]=[all[j],all[i]]}
  const want=Store.nick?Taste.keys():[];for(const x of all)x.s=Math.log2(1+x.likes)*.6+Math.min(3,want.filter(k=>F.fits(k,x.m,x.t)).length)*1.6;
@@ -50,17 +50,17 @@ function pour(){
  const ch=chip==='channel';air(ch);drawn=0;grid.replaceChildren();page.scrollTop=0;if(ch){list=[];tall=[];say();return}
  const seen=Recent.clips(),line=['new','seen'].includes(chip),l=(chip==='seen'?all.filter(x=>seen.has(x.m.id)):all.filter(fitsNow)).filter(x=>Safe.shows(x.t,x.m)).sort(chip==='seen'?(a,b)=>seen.get(b.m.id)-seen.get(a.m.id):chip==='new'?(a,b)=>(b.m.at||0)-(a.m.at||0):(a,b)=>b.s-a.s);
  const mix=l=>{if(line)return l;const n=new Map;return l.map(x=>{const c=n.get(x.t.key)||0;n.set(x.t.key,c+1);return {x,s:x.s-c*.9}}).sort((a,b)=>b.s-a.s).map(o=>o.x)},wide=mix(l.filter(x=>!x.tall)),up=mix(l.filter(x=>x.tall)),by=x=>x.t.key;
- // 넓은 영상이 거의 없으면 세로 영상도 같이 편다(빈 화면이 되지 않게)
- if(chip==='seen'){list=once(l);tall=[]}else if(wide.length<4){list=F.spread(once(l),by);tall=[]}else{list=F.spread(once(wide),by);tall=F.spread(once(up),by)}
+ // 넓은 영상이 거의 없으면 세로 영상도 같이 편다(빈 화면이 되지 않게). 세로 영상이 쇼츠 한 줄을 만들지 못할 때도 같다
+ if(chip==='seen'){list=once(l);tall=[]}else if(wide.length<4||up.length<4&&document.documentElement.dataset.shorts!=='hide'){list=F.spread(once(mix(l)),by);tall=[]}else{list=F.spread(once(wide),by);tall=F.spread(once(up),by)}
  say(...(list.length?[]:[el('span','',chip==='follow'?FW('noFollow'):T('noMomentsYet'))]));more()
 }
 page.addEventListener('scroll',more,{passive:true});addEventListener('resize',()=>{if(!page.hidden)more()});
 export async function draw(force=false){
  const mark=++turn,nick=Store.nick||'';
- if(!force&&!failed&&all.length&&owner===nick&&rev===Safe.rev&&performance.now()-loaded<180000){if(liveChips().join()!==cs.join())build();if(chip==='channel')air(true);else if(!grid.firstChild)pour();else more();return}      // 보고 돌아오면 칩만 새로
+ if(!force&&!failed&&all.length&&owner===nick&&rev===Safe.rev&&performance.now()-loaded<180000){if(liveChips().join()!==cs.join())build();if(chip==='channel')air(true);else if(!grid.firstChild)pour();else more();Taste.ask();return}      // 보고 돌아오면 칩만 새로
  if(owner!==nick){chip='';all=[];list=[];tall=[];rows={};grid.replaceChildren()}
  if(!grid.firstChild&&chip!=='channel')say(el('span','',T('loadingDots')));
- try{await F.ready;await load();failed=false}catch{if(mark!==turn||page.hidden)return;failed=true;grid.replaceChildren();say(el('span','',T('listLoadFailed')),button('line small',T('loadFailedRetry'),()=>void draw(true)));return}
+ try{await F.ready;await load();failed=false}catch{if(mark!==turn||page.hidden)return;failed=true;say(el('span','',T('listLoadFailed')),button('line small',T('loadFailedRetry'),()=>void draw(true)));return}
  if(mark!==turn||page.hidden)return;build();pour();Taste.ask()
 }
 export const again=()=>{loaded=-1e9;if(!page.hidden)void draw()};

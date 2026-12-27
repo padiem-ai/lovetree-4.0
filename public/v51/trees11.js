@@ -21,8 +21,8 @@ function card(t,i=0){
  d.append(b,div('coverFoot',who,el('b','treeN',FW('count',{n:F.shown(t).length})),...(t.who&&t.who!==Store.nick&&Pool.live()?[star(t)]:[])));if(most||say)d.append(div('coverInfo',...(most?[el('i','feel',most)]:[]),...(say?[el('small','',say)]:[])));return d
 }
 async function load(){
- await Safe.ready();rev=Safe.rev;const [got,given]=await Promise.all([Store.nick?account.browse():{trees:[],follows:[]},F.shelf(),Store.nick?Pool.favorites().catch(()=>{}):0]);
- follows=new Set((Array.isArray(got.follows)?got.follows:[]).map(f=>f.who).filter(Boolean));all=[...given,...(Array.isArray(got.trees)?got.trees:[]).filter(t=>t&&Array.isArray(t.moments)&&F.shown(t).length&&Safe.shows(t))];
+ await Safe.ready();rev=Safe.rev;const [got,given]=await Promise.all([F.pool(),F.shelf(),Store.nick?Pool.favorites().catch(()=>{}):0]);
+ follows=new Set(got.follows);all=[...given,...got.trees];
  loaded=performance.now();owner=Store.nick||''
 }
 const inTaste=(k,t)=>F.shown(t).some(m=>F.fits(k,m,t));

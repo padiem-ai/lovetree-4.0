@@ -230,4 +230,4 @@ const KO = {
 };
 const MORE = {};
 export const keys = Object.keys(KO);
-export const DW = (k, v = {}) => (MORE[globalThis.Lang?.now]?.[k] ?? KO[k] ?? k).replace(/\{(\w+)\}/g, (_, x) => v[x] ?? '');
+export const DW = (k, v = {}) => (MORE[typeof Lang==='object'?Lang.now:'']?.[k] ?? KO[k] ?? k).replace(/\{(\w+)\}/g, (_, x) => v[x] ?? '');

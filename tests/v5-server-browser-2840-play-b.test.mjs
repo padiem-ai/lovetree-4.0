@@ -9,6 +9,7 @@ import { validateState } from '../public/v41/domain.mjs';
 import { createTreePreview } from '../functions/_lib/tree-preview.mjs';
 import { chromium, skip, launchBrowser } from './helpers/v5-server-2840-browser.mjs';
 import { press51, tapTalk } from './helpers/v5-server-2840-tree.mjs';
+import { mineRow, turnTo, oldHome } from './helpers/v51-mine.mjs';
 
 // 여섯 말 × 360·390·1366 에서 북마크의 모든 단계: 파일 고르기 · 읽지 못한 파일 · 좋아한 해 · 고르기(펼침) · 담는 방법 셋 · 멈춤 · 다 담음.
 // #3115: 4.1 · 5 · 5.1 이 서로 오가는 통로. 실제로 눌러서 여섯 방향을 다 지나며, 같은 트리·같은 순간·같은 말로 열리는지 본다.
@@ -21,7 +22,7 @@ async function oldLink(p) {
     return p.locator('#momentMenu [data-go41]');
   }
   await openSet(p);
-  return p.locator('#mine a[data-to41]');
+  return mineRow(p, 'a[data-to41]');
 }
 async function openSet(p) {
   if (await p.locator('#pkBar').isVisible()) {      // 휴대폰의 트리 화면에서는 보는 동안 나오는 안내하는 친구에서 [설정]을 연다
@@ -46,7 +47,7 @@ async function passTo(p, ver, tag) {
       return;
     }
     if (!await p.evaluate(() => !!Store.nick)) { await go(async () => p.goto(new URL(await p.evaluate((v) => Ver.href(v), ver), p.url()).href)); return; }
-    await openSet(p); await go(() => p.locator('#mine a[data-ver="' + ver + '"]').click()); return;
+    await openSet(p); const a = await mineRow(p, 'a[data-ver="' + ver + '"]'); await go(() => a.click()); return;
   }
   const direct = p.locator(`#homeTop .verSwitch a[data-ver="${ver}"]`), opener = p.locator('#version-open, #homeTop .verOpen').first();
   let link = direct;
@@ -129,10 +130,10 @@ test('#3115 통로: 4.1 · 5 · 5.1 여섯 방향(손님·회원 × 390·1440)�
       await p.locator('#askYes').click();
       await p.waitForURL((u) => u.pathname === '/v41/', { timeout: 20000 });
       // 첫 방문 말풍선이 떠 있는 동안에도 내 메뉴에서 두 번 안에 다른 두 판으로 간다.
-      await p.goto(server.origin + '/v51/?lang=ko'); await p.evaluate(() => localStorage.removeItem('lt72.brandHintSeen')); await p.reload(); await p.locator('#brandHint').waitFor({ timeout: 10000 });
-      await p.locator('#meGo').click(); await p.locator('#mine[open]').waitFor({ timeout: 5000 }); await p.locator('#mine [data-to=set]').click();
+      await p.goto(server.origin + '/v51/?lang=ko'); await p.evaluate(() => localStorage.removeItem('lt72.brandHintSeen')); await p.reload(); await p.waitForFunction(() => typeof Store === 'object' && !!Store.nick && document.documentElement.classList.contains('up'), null, { timeout: 20000 }); await oldHome(p); await p.locator('#brandHint').waitFor({ timeout: 10000 });
+      await p.locator('#meGo').click(); await p.locator('#mine[open]').waitFor({ timeout: 5000 }); await mineRow(p, 'a[data-to41]');
       assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('#mine :is(a[data-to41],a[data-ver])')].map((a) => [a.getAttribute('href').split('?')[0], a.getBoundingClientRect().height >= 44])), [['/v41/', true], ['/v5/', true]]);
-      await p.locator('#mine a[data-ver="5"]').click(); await p.waitForURL((u) => u.pathname.startsWith('/v5/'), { timeout: 20000 });
+      await (await turnTo(p, 'a[data-ver="5"]')).click(); await p.waitForURL((u) => u.pathname.startsWith('/v5/'), { timeout: 20000 });
     }
     // 4.1 판 고르기: 여섯 말 · 밤과 정원에서 넘침 0 · 44px · 지금 판 하나.
     if (who === 'guest') for (const theme of ['night', 'garden']) for (const l of LANGS5) {
@@ -256,13 +257,13 @@ test('#3115 5.1 내 권리: 제재 다섯 종류 안내·이의 신청(성공·�
   await p.waitForTimeout(350);
   assert.equal(await p.evaluate(() => document.getElementById('rightsDialog').open), false, '제재가 없으면 자동 안내 없음');
   await p.locator('#meGo').click();
-  await p.locator('#mine[open]').waitFor({ timeout: 5000 }); await p.locator('#mine [data-to=set]').click();
+  await p.locator('#mine[open]').waitFor({ timeout: 5000 }); await mineRow(p, '#rtMenuSanction');
   const menu = await p.evaluate(() => ({
-    headings: [...document.querySelectorAll('#mine .mnG')].map((x) => x.textContent.trim()),
+    headings: [document.querySelector('#mine h2').textContent.trim()],
     items: ['rtMenuSanction', 'rtMenuAi', 'rtMenuHides'].map((id) => document.getElementById(id)?.innerText.replace(/\s+/g, ' ').trim() || ''),
     hasMyData: !!document.getElementById('mdExport')
   }));
-  assert.equal(menu.headings.at(-1), '그 밖에', '디자인에 없는 기능은 설정 맨 아래 한 묶음');
+  assert.equal(menu.headings.at(-1), '안전', '디자인에 없는 기능은 설정의 [안전]에 있다');
   assert.deepEqual(menu.items, ['이의 신청', 'AI 회원의 반응', '안 보기로 한 것'], '내 권리 세 항목');
   assert.ok(menu.hasMyData, '기존 내 자료와 도움은 그대로');
   await p.locator('#rtMenuSanction').click();
@@ -339,7 +340,7 @@ test('#3115 5.1 내 권리: 제재 다섯 종류 안내·이의 신청(성공·�
   await repo.setAiReactionSettings({ productId: P, subjectId: S, receiveAi: true, scope: 'all' });
   await up(dev);
   await p.locator('#meGo').click();
-  await p.locator('#mine [data-to=set]').click(); await p.locator('#rtMenuAi').click();
+  await mineRow(p, '#rtMenuAi'); await p.locator('#rtMenuAi').click();
   await p.waitForFunction(() => document.getElementById('rightsDialog')?.dataset.view === 'ai' && !!document.getElementById('rtAiSwitch'), null, { timeout: 8000 });
   const ai0 = await p.evaluate(() => ({
     checked: document.getElementById('rtAiSwitch').getAttribute('aria-checked'), label: document.getElementById('rtAiSwitch').innerText.trim(), role: document.getElementById('rtAiSwitch').getAttribute('role'),
@@ -367,7 +368,7 @@ test('#3115 5.1 내 권리: 제재 다섯 종류 안내·이의 신청(성공·�
   assert.deepEqual(await repo.getAiReactionSettings({ productId: P, subjectId: S }), { receiveAi: false, scope: 'no_comments' });
   await up(dev);
   await p.locator('#meGo').click();
-  await p.locator('#mine [data-to=set]').click(); await p.locator('#rtMenuAi').click();
+  await mineRow(p, '#rtMenuAi'); await p.locator('#rtMenuAi').click();
   await p.waitForFunction(() => document.getElementById('rightsDialog')?.dataset.view === 'ai' && !!document.getElementById('rtAiSwitch'), null, { timeout: 8000 });
   assert.equal(await p.locator('#rtAiSwitch').getAttribute('aria-checked'), 'false', '다시 열어도 안 받음이 남는다');
   await p.locator('#rtAiSwitch').click();
@@ -387,7 +388,7 @@ test('#3115 5.1 내 권리: 제재 다섯 종류 안내·이의 신청(성공·�
   await p.evaluate(() => Safe.ready());
   await p.waitForFunction(() => Safe.hidesTree('hide-tree-1') && Safe.hidesMoment('hide-moment-1') && Safe.hidesComment('hide-comment-1') && Safe.hidesWho('hidden_lovee'), null, { timeout: 8000 });
   await p.locator('#meGo').click();
-  await p.locator('#mine [data-to=set]').click(); await p.locator('#rtMenuHides').click();
+  await mineRow(p, '#rtMenuHides'); await p.locator('#rtMenuHides').click();
   await p.waitForFunction(() => document.getElementById('rightsDialog')?.dataset.view === 'hides' && document.querySelectorAll('#rightsDialog .rtHideRow').length === 4, null, { timeout: 8000 });
   const hidesUi = await p.evaluate(() => {
     const dlg = document.getElementById('rightsDialog'), note = dlg.querySelector('.rtNote')?.textContent || '';
@@ -432,7 +433,7 @@ test('#3115 5.1 내 권리: 제재 다섯 종류 안내·이의 신청(성공·�
   await p.locator('#meGo').focus();
   await p.keyboard.press('Enter');
   await p.locator('#mine[open]').waitFor({ timeout: 5000 });
-  await p.locator('#mine [data-to=set]').click(); await p.locator('#rtMenuAi').focus();
+  await mineRow(p, '#rtMenuAi'); await p.locator('#rtMenuAi').focus();
   await p.keyboard.press('Enter');
   await p.waitForFunction(() => document.getElementById('rightsDialog')?.open && document.getElementById('rightsDialog').dataset.view === 'ai' && !!document.getElementById('rtAiSwitch'), null, { timeout: 8000 });
   assert.equal(await p.evaluate(() => document.getElementById('rightsDialog').contains(document.activeElement)), true, '키보드로 연 창 안에 초점');
@@ -498,7 +499,7 @@ test('#3115 5.1 내 권리: 제재 다섯 종류 안내·이의 신청(성공·�
     const mineHits = await q.evaluate(auditHitOwners, { within: '#mine' });
     assert.ok(mineHits.count >= 8 && mineHits.overflowX <= 0, width + ': 내 메뉴 누름 칸 수·넘침');
     assert.deepEqual([mineHits.small, mineHits.misses, mineHits.overlaps], [[], [], []], width + ': 내 메뉴 44px·가림·겹침 0');
-    await q.locator('#mine [data-to=set]').click(); await q.locator('#rtMenuAi').click();
+    await mineRow(q, '#rtMenuAi'); await q.locator('#rtMenuAi').click();
     await q.waitForFunction(() => document.getElementById('rightsDialog')?.dataset.view === 'ai' && !!document.getElementById('rtAiSwitch'), null, { timeout: 8000 });
     await q.mouse.move(0, 0);
     const aAudit = await dialogAudit(q);
@@ -514,7 +515,7 @@ test('#3115 5.1 내 권리: 제재 다섯 종류 안내·이의 신청(성공·�
     await q.keyboard.press('Escape');
     await q.waitForFunction(() => !document.getElementById('rightsDialog').open, null, { timeout: 3000 });
     await q.locator('#meGo').click();
-    await q.locator('#mine [data-to=set]').click(); await q.locator('#rtMenuHides').click();
+    await mineRow(q, '#rtMenuHides'); await q.locator('#rtMenuHides').click();
     await q.waitForFunction(() => document.getElementById('rightsDialog')?.dataset.view === 'hides' && document.querySelectorAll('#rightsDialog .rtHideRow').length === 3, null, { timeout: 8000 });
     await q.mouse.move(0, 0);
     const hAudit = await dialogAudit(q);

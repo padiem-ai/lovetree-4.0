@@ -9,6 +9,7 @@ import { startV5Server, ROOT, SITE, VIDEO, REQUIRE, page, nick, device, LANGS5, 
 import { validateState } from '../public/v41/domain.mjs';
 import { chromium, skip, launchBrowser } from './helpers/v5-server-2840-browser.mjs';
 import { clean51, reach, tapTalk, press51 } from './helpers/v5-server-2840-tree.mjs';
+import { mineRow, noShelf } from './helpers/v51-mine.mjs';
 
 test('#3094 공유창: 여덟 곳·영상만 기본·비공개 메모는 응답에 없음·머리줄 공유·만지는 소리·여섯 말(1366·390)', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
   const server = await startV5Server({ root: SITE });
@@ -359,7 +360,7 @@ test('#3094 신고·차단: 트리·댓글·순간·러비, 여섯 이유, 가�
   await a.p.locator('#safe .sfGo').click();
   await a.p.waitForFunction(() => document.getElementById('toast').textContent.includes('취소되지 않아요'), null, { timeout: 10000 });
   assert.ok(reports().some((r) => String(r.reason || '').includes('hate')), '순간 신고');
-  await a.p.locator('#meGo').click(); await a.p.locator('#mine [data-to=set]').click(); await a.p.locator('#rtMenuHides').click();
+  await a.p.locator('#meGo').click(); await mineRow(a.p, '#rtMenuHides'); await a.p.locator('#rtMenuHides').click();
   await a.p.waitForFunction(() => document.getElementById('rightsDialog')?.dataset.view === 'hides' && document.querySelectorAll('#rightsDialog .rtHideRow').length === 1, null, { timeout: 8000 });
   assert.equal(await a.p.locator('#rightsDialog .rtHideRow b').first().textContent(), 'one b', '안 보기 목록에 순간 제목이 보인다(제목 없음이 아니다)');
   await a.p.keyboard.press('Escape');
@@ -417,7 +418,7 @@ test('#3094 신고·차단: 트리·댓글·순간·러비, 여섯 이유, 가�
   const back = await api(b.p, '/api/public/people/tester_a', 'GET');
   assert.equal(back.status, 404, '상대도 나를 사람 화면에서 못 본다');
   // 차단한 러비: 얼굴 → 차단한 러비, 두 번 안에 닿는다.
-  await a.p.locator('#meGo').click(); await a.p.locator('#mine [data-to=set]').click(); await a.p.locator('#mine [data-to=blocks]').click();
+  await a.p.locator('#meGo').click(); await mineRow(a.p, '[data-to=blocks]'); await a.p.locator('#mine [data-to=blocks]').click();
   await a.p.waitForFunction(() => document.getElementById('safeBlocks') && document.getElementById('safeBlocks').innerText.includes('tester_b'), null, { timeout: 10000 });
   await a.p.locator('#safeBlocks .line').click();
   await a.p.waitForFunction(() => document.getElementById('safeBlocks').innerText.includes('차단한 러비가 없어요'), null, { timeout: 10000 });
@@ -460,14 +461,14 @@ test('#3094 신고·차단: 트리·댓글·순간·러비, 여섯 이유, 가�
 
 // #3094: 공개 트리가 없는 사람·별명 없는 사람의 차단과 풀기, 새 순간 목록 카드와 릴의 ⋯.
 test('#3094 신고·차단 2: 순간 목록 카드·릴의 ⋯(내 것에는 없음), 차단하면 바로 빠지고 릴은 다음으로, 댓글·별명으로 차단, 이름 없는 러비 풀기(390)', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
-  const share = (c) => 'share' + c.repeat(20), stamp = '2026-12-20T00:00:00.000Z', mk = (c, n) => 'tree' + c + '-m' + n;
-  const feed = (c, n, handle) => ({ id: mk(c, n), videoId: VIDEO, shareId: share(c.toUpperCase()), treeTitle: 'tree ' + c, title: 'clip ' + c + n, note: 'note ' + c + n, startSeconds: 4, endSeconds: 12, owner: { handle } });
+  const share = (c) => 'share' + c.repeat(20), stamp = '2026-12-20T00:00:00.000Z', mk = (c, n) => 'tree' + c + '-m' + n, film = (c, n) => 'safeClip0' + c + n;      // 같은 영상은 목록에 한 번만 나오므로 서로 다른 영상으로 둔다
+  const feed = (c, n, handle) => ({ id: mk(c, n), videoId: film(c, n), shareId: share(c.toUpperCase()), treeTitle: 'tree ' + c, title: 'clip ' + c + n, note: 'note ' + c + n, startSeconds: 4, endSeconds: 12, owner: { handle } });
   const server = await startV5Server({ root: SITE, handles: { 'subject-a': 'tester_a', 'subject-b': 'tester_b', 'subject-c': 'tester_c' },
     moments: [feed('a', 1, 'tester_a'), feed('b', 1, 'tester_b'), feed('b', 2, 'tester_b'), feed('d', 1, '')] });
   const browser = await launchBrowser();
   t.after(async () => { await browser.close(); await server.close(); });
   for (const c of ['a', 'b', 'd']) {
-    const id = 'tree' + c, subjectId = 'subject-' + c, m = (n, parentId) => ({ id: mk(c, n), url: 'https://www.youtube.com/watch?v=' + VIDEO, title: 'clip ' + c + n, note: 'note ' + c + n, emotion: '', date: '2026-12-20', relation: '', links: [], createdAt: stamp, parentId });
+    const id = 'tree' + c, subjectId = 'subject-' + c, m = (n, parentId) => ({ id: mk(c, n), url: 'https://www.youtube.com/watch?v=' + film(c, n), title: 'clip ' + c + n, note: 'note ' + c + n, emotion: '', date: '2026-12-20', relation: '', links: [], createdAt: stamp, parentId });
     assert.equal((await server.repo.commit({ productId: 'lovetree', subjectId, doc: { version: 1, prefs: {}, trees: [{ id, subject: 'x', title: 'tree ' + c, createdAt: stamp, updatedAt: stamp, coverMomentId: mk(c, 1), moments: [m(1, null), m(2, mk(c, 1))] }] }, expectedRevision: 0, clientKey: 's2-' + id, requestHash: 'h2-' + id })).status, 'saved');
     await server.publish({ subjectId, treeId: id, shareId: share(c.toUpperCase()) });
   }
@@ -481,8 +482,9 @@ test('#3094 신고·차단 2: 순간 목록 카드·릴의 ⋯(내 것에는 없
   const yes = async () => { await p.evaluate(() => { document.getElementById('toast').textContent = ''; }); await p.locator('#safe .sfRow.stop').click(); await p.locator('#askYes').click(); await p.waitForFunction(() => document.getElementById('toast').textContent.includes('차단했어요'), null, { timeout: 8000 }); };
   const cards = () => p.locator('#mmGrid .mCard small').allTextContents(), grid = (n) => p.waitForFunction((n) => !document.getElementById('moments').hidden && document.querySelectorAll('#mmGrid .mCard').length === n, n, { timeout: 15000 });
   const cell = (name) => p.locator('#mmGrid .mmCell', { hasText: name });
-  const list = async () => { await p.locator('#meGo').click(); await p.locator('#mine [data-to=set]').click(); await p.locator('#mine [data-to=blocks]').click(); await p.locator('#safeBlocks .sfLine').first().waitFor({ timeout: 8000 }); };
+  const list = async () => { await p.locator('#meGo').click(); await mineRow(p, '[data-to=blocks]'); await p.locator('#mine [data-to=blocks]').click(); await p.locator('#safeBlocks .sfLine').first().waitFor({ timeout: 8000 }); };
 
+  await noShelf(p);
   // 1) 순간 목록: 남의 것에만 ⋯. 별명 없는 D 를 차단하면 그 카드만 바로 빠진다.
   await dev.go('/v51/moments'); await grid(4);
   assert.equal(await cell('tree a').locator('.sfDots').count(), 0, '내 카드에는 ⋯ 가 없다'); assert.equal(await p.locator('#mmGrid .sfDots').count(), 3, '남의 카드 셋에 ⋯');
@@ -568,7 +570,7 @@ test('#3063 묶음 2: 누름 칸 44px와 글자 대비 4.5:1 — 담기 트리 �
 
   // 360: 담기 트리 이름 칸(4) · 홈 가지·트리 목록 팔로우(5) · 보드 핀(11) · 결과 쪽지 입력칸(5) · 토스트(10)
   const dev = await deviceAt(360, 640);
-  const { p } = dev;
+  const { p } = dev; await noShelf(p);
   await installRatio(p);
   const key = await p.evaluate(async ([V, ms]) => (await account.save({ name: '묶음2 트리', skin: 'love', moments: ms })).key, [VIDEO, MOMENTS3(VIDEO)]);
   for (const base of ['/v51/', '/v5/']) {
@@ -672,14 +674,14 @@ test('#3063 묶음 2: 누름 칸 44px와 글자 대비 4.5:1 — 담기 트리 �
   }
   await dev.ctx.close();
 
-  // 360 태국어: 순간 목록 랜덤 단추(5) · 댓글 판 닫기(5)
+  // 360 태국어: 순간 목록의 칩(5) · 댓글 판 닫기(5)
   const th = await deviceAt(360, 640, { lang: 'th' });
   await th.go('/v51/moments');
-  await th.p.waitForFunction(() => !document.getElementById('moments').hidden && document.getElementById('mmRandom'), null, { timeout: 15000 });
+  await th.p.waitForFunction(() => !document.getElementById('moments').hidden && document.querySelector('#mmChips .chips11 button'), null, { timeout: 15000 });
   await th.p.waitForTimeout(400);
   // 보이는 높이는 디자인대로 40 이고, 보이지 않는 누름 칸까지 더해 44 다
-  const randW = await th.p.evaluate(() => { const b = document.getElementById('mmRandom'), r = b.getBoundingClientRect(), a = getComputedStyle(b, '::after'); return { w: r.width, h: r.height - parseFloat(a.top) - parseFloat(a.bottom) }; });
-  assert.ok(randW.w >= 43.5 && randW.h >= 43.5, '태국어 순간 목록 랜덤 단추 44px: ' + JSON.stringify(randW));
+  const randW = await th.p.evaluate(() => { const b = document.querySelector('#mmChips .chips11 button'), r = b.getBoundingClientRect(), a = getComputedStyle(b, '::after'); return { w: r.width, h: r.height - parseFloat(a.top) - parseFloat(a.bottom) }; });
+  assert.ok(randW.w >= 43.5 && randW.h >= 43.5, '태국어 순간 목록의 첫 칩 44px: ' + JSON.stringify(randW));
   await th.go('/v51/tree?t=' + encodeURIComponent(key));
   await th.p.waitForFunction(() => typeof TreePage === 'object' && TreePage.tree && TreePage.tree.key, null, { timeout: 15000 });
   await th.p.waitForTimeout(400);
@@ -733,7 +735,7 @@ test('#3063 묶음 2: 누름 칸 44px와 글자 대비 4.5:1 — 담기 트리 �
   await installRatio(pw);
   for (const path of ['/v51/moments', '/v51/trees']) {
     await wide.go(path);
-    await pw.waitForFunction(() => typeof Store === 'object' && Store.nick === 'tester_a' && (document.querySelectorAll('#moments .siftSort button').length > 0 || document.querySelectorAll('#treesPage #trSort button').length > 0), null, { timeout: 15000 });
+    await pw.waitForFunction(() => typeof Store === 'object' && Store.nick === 'tester_a' && (document.querySelectorAll('#mmChips .chips11 button').length > 0 || document.querySelectorAll('#trTools .chips11 button').length > 0), null, { timeout: 15000 });
     await installRatio(pw);
     await pw.waitForTimeout(400);
     for (const theme of ['light', 'dark']) {
@@ -741,7 +743,7 @@ test('#3063 묶음 2: 누름 칸 44px와 글자 대비 4.5:1 — 담기 트리 �
         const m = await pw.evaluate(([hex, theme, path]) => {
           document.documentElement.dataset.theme = theme;
           document.documentElement.style.setProperty('--brand', hex);
-          const sel = path.includes('moments') ? '#moments .siftSort button' : '#treesPage #trSort button';
+          const sel = path.includes('moments') ? '#mmChips .chips11 button' : '#trTools .chips11 button';
           const btns = [...document.querySelectorAll(sel)];
           const cs = (b) => getComputedStyle(b);
           const on = btns.find((b) => b.getAttribute('aria-pressed') === 'true'), off = btns.find((b) => b.getAttribute('aria-pressed') === 'false');
@@ -1075,7 +1077,7 @@ test('#3135 신고한 댓글은 서버 안 보기 기록으로 남아 다른 탭
   assert.ok((await talkText(author)).includes('secret-note'), '댓글을 쓴 사람에게는 그대로 보인다');
   // 안 보기 목록에서도 풀 수 있고 무엇을 가렸는지 보인다.
   await otherDevice.p.locator('#meGo').click();
-  await otherDevice.p.locator('#mine [data-to=set]').click(); await otherDevice.p.locator('#rtMenuHides').click();
+  await mineRow(otherDevice.p, '#rtMenuHides'); await otherDevice.p.locator('#rtMenuHides').click();
   await otherDevice.p.waitForFunction(() => document.getElementById('rightsDialog')?.dataset.view === 'hides' && document.querySelectorAll('#rightsDialog li[data-kind="comment"]').length === 1, null, { timeout: 10000 });
   const rowTitle = await otherDevice.p.locator('#rightsDialog li[data-kind="comment"] b').innerText();
   assert.match(rowTitle, /secret-note/, '안 보기 목록에 가린 댓글이 보인다');
@@ -1171,7 +1173,7 @@ test('#3094 5.1 내 메뉴 유지: 사용법을 다녀와도 보던 자리와 �
   assert.equal(back.focus, 'use', '누른 줄로 돌아온다');
   assert.equal(back.seen, true, '누른 줄이 창 안에 보인다 — ' + JSON.stringify(back));
   // 언어: 바꿔 화면을 다시 그려도 창이 남고, 고르던 화면과 자리로
-  await p.locator('#mine .mnBack').click(); await p.locator('#mine [data-to=set]').click(); await p.locator('#mine [data-to=lang]').click();
+  await p.locator('#mine .mnBack').click(); await mineRow(p, '[data-to=lang]'); await p.locator('#mine [data-to=lang]').click();
   await p.waitForFunction(() => document.querySelector('#mine h2')?.textContent === '언어');
   await p.locator('#mine button[lang=en]').click();
   // 언어를 고르면 화면을 다시 그린다 — 다시 그린 뒤 창이 다시 열릴 때까지 기다린다.
@@ -1183,6 +1185,6 @@ test('#3094 5.1 내 메뉴 유지: 사용법을 다녀와도 보던 자리와 �
   assert.equal(lang.page, 'Language', '고르던 언어 화면 그대로');
   await p.locator('#mine .mnX').click(); await p.waitForTimeout(200);
   await p.locator('#meGo').click(); await p.locator('#mine[open]').waitFor({ timeout: 5000 });
-  assert.deepEqual(await p.evaluate(() => ({ page: document.querySelector('#mine h2')?.textContent, scroll: document.getElementById('mine').scrollTop })), { page: 'My menu', scroll: 0 }, '닫았다 열면 처음 화면 위에서');
+  assert.deepEqual(await p.evaluate(() => ({ page: document.getElementById('mine').dataset.page, name: document.querySelector('#mine h2 b')?.textContent, scroll: document.getElementById('mine').scrollTop })), { page: 'main', name: 'tester_a', scroll: 0 }, '닫았다 열면 처음 화면 위에서');
   assert.deepEqual(errors, [], '화면 오류 0');
 });

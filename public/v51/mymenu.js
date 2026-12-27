@@ -51,13 +51,14 @@ const Mine=(()=>{
   t.append(el('b','',big),el('small','',small));b.append(img,t);return b
  }
  function actPage(kind,row){
-  const c=card(none(T('loadingDots')));c.dataset.acts=kind;let first=true;
+  const c=card(none(T('loadingDots')));c.dataset.acts=kind;let first=true,old=null;
   const load=async cursor=>{
-   const old=c.querySelector('.mnNext');if(old)old.disabled=true;
+   if(old)old.disabled=true;
    try{
     const got=await acts('/'+kind+(cursor?'?cursor='+encodeURIComponent(cursor):'')),rows=got.items.map(row);
-    if(first){first=false;c.replaceChildren(...rows)}else{old?.remove();c.append(...rows);rows[0]?.focus()}
-    if(got.nextCursor)c.append(press('line mnNext',T('readMore'),()=>load(got.nextCursor)));else if(!c.children.length)c.append(none(T('mnNothing')))
+    if(first){first=false;c.replaceChildren(...rows)}else{old?.remove();c.append(...rows)}
+    old=got.nextCursor?press('line mnNext',T('readMore'),()=>load(got.nextCursor)):null;if(old)c.append(old);else if(!c.children.length)c.append(none(T('mnNothing')));
+    if(cursor&&rows[0]&&d.open&&blocks.includes(c)){lay(true);const i=sheet.pages.findIndex(p=>p.contains(rows[0]));if(i>=0)turn(i);rows[0].focus()}      // 이어진 첫 줄이 있는 장으로
    }catch{if(first)c.replaceChildren(failed(()=>{c.replaceChildren(none(T('loadingDots')));void load('')}));else{old.disabled=false;LT.toast(T('pleaseTryAgain'))}}
   };
   void load('');return [c]
@@ -231,7 +232,7 @@ const Mine=(()=>{
    const pad=h-rows.reduce((n,x)=>n+x[1],0);if(h<=room&&left<room*.45||left<pad+rows[0][1]+(rows[1]?.[1]||0)){if(cur.childElementCount)fresh();if(h<=room){cur.append(b);left-=h+gap;return}}
    b.rows=rows.map(x=>x[0]);let box=null,sum=pad;for(const [x,xh] of rows){if(!box||sum+xh>left){if(box){fresh();box=b.cloneNode(false);box.removeAttribute('id');box.className=b.className}else box=b;cur.append(box);sum=pad}if(x.parentNode!==box||box!==b)box.append(x);sum+=xh}b.first=[...b.children];left-=sum+gap
   });
-  if(pages.length>1&&!tight){foot.hidden=false;return lay(stay,true)}
+  if(pages.length>1&&!tight){foot.hidden=false;body.replaceChildren(...pages);return lay(stay,true)}      // 나눈 줄이 화면에 있어야 다시 모을 때 빠지지 않는다
   body.replaceChildren(...pages);sheet.pages=pages;const spot=held?pages.findIndex(p=>p.contains(held)):-1;turn(spot>=0?spot:keep);if(held&&held.isConnected)held.focus({preventScroll:true});seen()
  }
  function turn(i,way=0){
@@ -254,12 +255,12 @@ const Mine=(()=>{
  function draw(k,from='',page=0){
   const ext=typeof Me51==='object'?Me51:null,make=PAGES[k]||(ext&&ext.pages?ext.pages[k]:null),main=k==='main'||!Store.nick&&!PARENT[k],mine=main&&!!Store.nick;name=k;
   const head=el('header'),h=el('h2','',mine?'':titleOf(k)),x=press('mnX','✕',shut,T('close'));h.id='mineTitle';
-  const lead=mine?press('mnLead','',away(()=>LT.me()),T('meEdit')):main?el('span','mnLead'):press('mnBack','‹',toBack,T('goBack'));
+  const lead=mine?press('mnLead','',away(()=>LT.me()),say('meEdit','me')):main?el('span','mnLead'):press('mnBack','‹',toBack,T('goBack'));
   if(main){const i=el('img');i.alt='';i.src=LT.lemon(Store.me?.characterId||Brand.now);lead.append(i)}
-  if(mine){const me=press('mnMe','',away(()=>LT.me()));me.append(el('b','',Store.nick),el('small','',T('meEdit')+' ›'));h.append(me)}
+  if(mine){const me=press('mnMe','',away(()=>LT.me()));me.append(el('b','',Store.nick),el('small','',say('meEdit','myMenu')+' ›'));h.append(me)}
   head.append(lead,h,x);
   const body=el('div','mnBody'),foot=el('footer','mnFoot'),dots=el('nav','mnDots'),next=press('mnNext','',()=>turn(at+1,1)),prev=press('mnPrev','',()=>at?turn(at-1,-1):main?shut():toBack());
-  next.textContent=(Lang.now==='ko'?'다음':T('next'))+' ›';prev.textContent='‹ '+(Lang.now==='ko'?'앞으로':T('back'));foot.append(prev,dots,next);dots.ariaLabel=titleOf(k);
+  next.textContent=(Lang.now==='ko'?'다음':T('next2'))+' ›';prev.textContent='‹ '+(Lang.now==='ko'?'앞으로':T('goBack'));foot.append(prev,dots,next);dots.ariaLabel=titleOf(k);
   blocks=(make?make():[]).filter(Boolean);sheet={body,foot,dots,next,pages:[]};at=page;const one=el('div','mnPg');one.append(...blocks);sheet.pages=[one];body.append(one);foot.hidden=true;d.replaceChildren(head,body,foot);d.dataset.page=k;
   const mark=sheet;if(d.open){lay(true);const to=from&&body.querySelector('[data-to='+from+']');if(to){const i=sheet.pages.findIndex(p=>p.contains(to));if(i>=0)turn(i)}(to||(lead.matches('button')?lead:x)).focus()}else requestAnimationFrame(()=>{if(mark===sheet&&d.open)lay(true)});seen()
  }

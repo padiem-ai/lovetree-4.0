@@ -3,16 +3,18 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { startV5Server, SITE, REQUIRE, device, auditHitOwners } from './helpers/v5-server-2840.mjs';
 import { skip, launchBrowser } from './helpers/v5-server-2840-browser.mjs';
+import { oldHome, setAt, turnTo } from './helpers/v51-mine.mjs';
 
 const OPT = { skip: REQUIRE ? false : skip, timeout: 150000 };
 const start = async (t) => { const server = await startV5Server({ root: SITE }), browser = await launchBrowser(); t.after(async () => { await browser.close(); await server.close(); }); return { server, browser }; };
 const until = (p, fn, arg) => p.waitForFunction(fn, arg, { timeout: 15000 });
 const up = (p) => until(p, () => typeof Store === 'object' && !!Store.nick && document.documentElement.classList.contains('up'));
 const lanes = (p) => p.evaluate(() => [...document.getElementById('flow').children].filter((e) => e.getClientRects().length).map((e) => e.id));
-const home = async (dev) => { await dev.go('/v51/'); await up(dev.p); await until(dev.p, () => !document.getElementById('likesBar').hidden && !!document.querySelector('#laneForYou .vCard')); };
+const home = async (dev) => { await dev.go('/v51/'); await up(dev.p); await oldHome(dev.p); await until(dev.p, () => !document.getElementById('likesBar').hidden && !!document.querySelector('#laneForYou .vCard')); };
 const seed = (p, n = 6, memo = true) => p.evaluate(async ([n, memo]) => { await Data51.full('s4'); const l = SITE.trees[4].moments.filter((m) => /^[\w-]{11}$/.test(m.id)).slice(0, n); await account.save({ name: '여상 트리', kind: 'basic', skin: 'mind', moments: l.map((m, i) => ({ ...m, momentKey: 'home11-' + String(i).padStart(4, '0'), memo: memo ? '멈췄다 ' + i : '', out: false })) }); await Store.load(); }, [n, memo]);
 
-test('#3376 홈: 막 가입한 회원과 이어 볼 것이 있는 회원의 차례, 나를 위한 순간 여덟, 컴퓨터의 화살표, 누름 칸과 넘침', OPT, async (t) => {
+// 홈은 대문이다(11판). 아래 셋은 화면에서 부르지 않는 전의 회원 홈을 직접 그려, 남겨 둔 코드가 그대로 도는지 본다.
+test('#3376 전의 회원 홈: 막 가입한 회원과 이어 볼 것이 있는 회원의 차례, 나를 위한 순간 여덟, 컴퓨터의 화살표, 누름 칸과 넘침', OPT, async (t) => {
   const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev;
   await home(dev); await p.locator('.keepShorts').waitFor(); assert.deepEqual(await lanes(p), ['startCard', 'laneKeep', 'heroSlot', 'likesBar', 'laneForYou'], '막 가입한 회원');
   await p.setViewportSize({ width: 390, height: 844 }); await home(dev); await p.locator('#goShorts').waitFor(); assert.deepEqual(await lanes(p), ['startCard', 'heroSlot', 'goShorts', 'likesBar', 'laneForYou'], '휴대폰: 볼 것이 없으면 이어 보기 줄이 없다');
@@ -28,24 +30,24 @@ test('#3376 홈: 막 가입한 회원과 이어 볼 것이 있는 회원의 차�
   await p.locator('#laneForYou .fyMore').click(); await until(p, () => location.pathname === '/v51/moments'); assert.deepEqual(dev.errors, []);
 });
 
-test('#3376 쇼츠: 홈에서 세로 영상만 이어 보고, 본 뒤에는 이름이 바뀌며, 설정에서 숨기거나 들어오면 바로 열리게 한다', OPT, async (t) => {
+test('#3376 쇼츠: 전의 회원 홈에서 세로 영상만 이어 보고, 본 뒤에는 이름이 바뀌며, 설정에서 숨기거나 들어오면 바로 열리게 한다', OPT, async (t) => {
   const { server, browser } = await start(t);
   for (const width of [1366, 390]) {
     const dev = await device(browser, server.origin, { width }), { p } = dev, card = p.locator(width > 760 ? '.keepShorts' : '#goShorts'); await home(dev); await card.waitFor();
     assert.match(await card.innerText(), /쇼츠 보기/); assert.equal(await card.locator('img').count(), 3); assert.ok((await card.locator('img').evaluateAll((l) => l.map((i) => i.getBoundingClientRect()).map((r) => [r.width, r.height]))).every(([w, h]) => w >= 30 && h >= 50), width + ': 그림 셋이 보인다'); assert.equal(new Set(await card.locator('img').evaluateAll((l) => l.map((i) => i.src))).size, 3, '서로 다른 셋');
     await card.click(); await until(p, () => location.pathname + location.search === '/v51/reel?shorts' && !!Reel.now); assert.equal(await p.evaluate(() => Reel.list.length > 2 && Reel.list.every((x) => x.m.vertical)), true, '세로 영상만');
     await home(dev); await card.waitFor(); assert.match(await card.innerText(), /쇼츠 이어 보기/);
-    const pick = async (name) => { await p.evaluate(() => Mine.open('set')); const seg = p.locator('#mine .mnThree'); await seg.waitFor(); await seg.getByRole('button', { name }).click(); assert.equal(await seg.locator('[aria-pressed=true]').innerText(), name); await p.evaluate(() => Mine.shut()); };
+    const pick = async (name) => { await setAt(p, 'play'); const seg = p.locator('#mine .mnThree'); await turnTo(p, seg); await seg.getByRole('button', { name }).click(); assert.equal(await seg.locator('[aria-pressed=true]').innerText(), name); await p.evaluate(() => Mine.shut()); };
     await pick('숨기기'); await home(dev); await p.waitForTimeout(600); assert.equal(await p.locator('.keepShorts,#goShorts').count(), 0, width + ': 숨기면 없다'); assert.ok(!(await lanes(p)).includes('laneKeep'), '보여 줄 것이 없는 줄은 만들지 않는다');
-    await pick('들어오면 바로'); await dev.go('/v51/'); await until(p, () => location.pathname + location.search === '/v51/reel?shorts'); await p.evaluate(() => LT.go('/')); await until(p, () => location.pathname === '/v51/' && !document.getElementById('flow').hidden, null); await p.waitForTimeout(300); assert.equal(await p.evaluate(() => location.pathname), '/v51/', '홈을 누르면 홈이 나온다');
+    await pick('들어오면 바로'); await dev.go('/v51/'); await until(p, () => location.pathname + location.search === '/v51/reel?shorts'); await p.evaluate(() => LT.go('/')); await until(p, () => location.pathname === '/v51/' && !document.getElementById('door').hidden, null); await p.waitForTimeout(300); assert.equal(await p.evaluate(() => location.pathname), '/v51/', '홈을 누르면 홈이 나온다');
     assert.deepEqual(dev.errors, []); await dev.ctx.close();
   }
 });
 
-test('#3376 홈에서 도는 재생기는 하나뿐이고, 담기 창이나 메뉴가 열리면 멈춘다', OPT, async (t) => {
+test('#3376 전의 회원 홈에서 도는 재생기는 하나뿐이고, 담기 창이나 메뉴가 열리면 멈춘다', OPT, async (t) => {
   const { server, browser } = await start(t), ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width: 1366, height: 900 }, reducedMotion: 'no-preference' }), p = await ctx.newPage(), errors = []; p.on('pageerror', (e) => errors.push(String(e)));
   await ctx.addCookies([{ name: 'lt5test', value: 'subject-a', url: server.origin }]); await p.addInitScript(() => { localStorage.setItem('lt72.lang', 'ko'); localStorage.setItem('lt72.taste51', JSON.stringify({ tester_a: { asked: true } })); localStorage.setItem('lt72.brandPin', 'wave'); });
-  await p.goto(server.origin + '/v51/'); await up(p); await p.evaluate(() => document.querySelectorAll('dialog[open]').forEach((d) => d.close())); await p.evaluate(() => document.getElementById('heroSlot').scrollIntoView({ block: 'center' }));
+  await p.goto(server.origin + '/v51/'); await up(p); await oldHome(p); await p.evaluate(() => document.querySelectorAll('dialog[open]').forEach((d) => d.close())); await p.evaluate(() => document.getElementById('heroSlot').scrollIntoView({ block: 'center' }));
   const live = () => p.evaluate(() => (window.__yt?.players || []).filter((x) => !x.destroyed && x.iframe?.isConnected).length);
   await until(p, () => (window.__yt?.players || []).some((x) => !x.destroyed && x.iframe?.isConnected && x.state === 1)); for (let i = 0; i < 4; i += 1) { await p.locator('#todayHero .heroDots button').nth(i).click(); await p.waitForTimeout(200); assert.ok(await live() <= 1, '하나뿐: ' + i); }
   const box = await p.evaluate(() => { const f = [...document.querySelectorAll('#todayHero iframe')].at(-1).getBoundingClientRect(); return [f.width, f.height]; }); assert.ok(box.every((x) => x >= 200), box.join());

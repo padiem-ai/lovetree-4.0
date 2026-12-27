@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { startV5Server, SITE, VIDEO, REQUIRE, page, device, auditHitOwners } from './helpers/v5-server-2840.mjs';
 import { skip, launchBrowser } from './helpers/v5-server-2840-browser.mjs';
 import { press51 } from './helpers/v5-server-2840-tree.mjs';
+import { mineRow, setAt, turnTo } from './helpers/v51-mine.mjs';
 
 const OPT = { skip: REQUIRE ? false : skip, timeout: 120000 };
 const SIZES = [[390, 844], [768, 1024], [1366, 768]];
@@ -18,13 +19,13 @@ test('#3213 01·02 머리줄과 아래 메뉴: 390·768·1366 에서 단추의 �
   await guest.go('/v51/'); await ready(guest.p, ''); await me.go('/v51/trees'); await ready(me.p, 'tester_a');
   const HEAD = '#homeTop>button:not(#brandHint)', fails = [];
   for (const [width, height] of SIZES) {
-    const phone = width === 390, ai = phone ? [44, 44] : [44, 38], round = phone ? [37, 38] : [40, 40];
+    const phone = width === 390, ai = phone ? [40, 40] : [44, 40], round = phone ? [38, 40] : [40, 40];
     for (const [p, who] of [[guest.p, '손님'], [me.p, '회원']]) {
       await p.setViewportSize({ width, height }); await p.evaluate(() => { document.getElementById('brandHint')?.remove(); Calm.fit(); }); await p.waitForTimeout(150);
       const tag = who + ' ' + width;
       assert.deepEqual(await line(p, HEAD), who === '손님'
-        ? [['aiGo', 'AI', ...ai], ...(phone ? [] : [['findGo', '', ...round]]), ['langGo', 'KO', ...round], ['light', '', ...round], ['homeLogin', '로그인', 79, 42]]
-        : [['aiGo', 'AI', ...ai], ['findGo', '', ...round], ['bell', '', ...round], ['light', '', ...round], ['meGo', '', ...round]], tag + ': 머리줄 단추');
+        ? [['aiGo', 'AI', ...ai], ...(phone ? [] : [['findGo', '', ...round]]), ['langGo', 'KO', ...round], ...(phone ? [] : [['light', '', ...round]]), ['homeLogin', '로그인', 79, 40]]
+        : [['aiGo', 'AI', ...ai], ['findGo', '', ...round], ['bell', '', ...round], ...(phone ? [] : [['light', '', ...round]]), ['meGo', '', ...round]], tag + ': 머리줄 단추');
       const menu = await line(p, '#menu button');
       assert.deepEqual(menu.map((x) => x[1]), phone ? ['홈', '순간', '체험', '놀이', '담기', '나의 공간'] : ['홈', '순간', '트리', '놀이', '체험', '담기', '나의 공간'], tag + ': 메뉴의 차례와 글');
       assert.ok(menu.every((x) => x[3] === (phone ? 56 : 42)), tag + ': 메뉴 높이 ' + JSON.stringify(menu));
@@ -74,7 +75,7 @@ test('#3213 01-2 예전 판: 손님은 대문 맨 끝 줄, 회원은 내 메뉴�
   const key = await me.p.evaluate(async (id) => (await account.save({ name: '이어 볼 트리', skin: 'mind', moments: [{ momentKey: 'frame-moment-01', id, start: 1, hit: 2, end: 5, whole: false, out: false, note: '순간', memo: '', shape: '하트', vertical: false, videoTitle: '영상' }] })).key, VIDEO);
   await me.p.setViewportSize({ width: 1366, height: 768 });
   await me.go('/v51/tree?t=' + key); await ready(me.p, 'tester_a'); await me.p.waitForFunction(() => !!TreePage.tree, null, { timeout: 20000 });
-  await me.p.locator('#meGo').click(); await me.p.locator('#mine[open]').waitFor(); await me.p.locator('#mine [data-to=set]').click();
+  await me.p.locator('#meGo').click(); await me.p.locator('#mine[open]').waitFor(); await mineRow(me.p, 'a[data-to41]');
   assert.deepEqual(await leave(me.p, () => me.p.locator('#mine [data-to41]').click()), ['/v41/?account=1&lang=ko#my/tree?tree=' + key + '&moment=frame-moment-01', '41']);
   assert.deepEqual([guest.errors, me.errors], [[], []], '화면 오류 0');
 });
@@ -136,7 +137,7 @@ test('5.1 머리줄의 4.1 줄을 뺀다: 손님·회원 390·768·1366 에서 �
   // 회원: 내 메뉴 → 설정의 4.1 줄로 간다
   await me.p.setViewportSize({ width: 1366, height: 768 });
   await me.go('/v51/tree?t=' + encodeURIComponent(key)); await ready(me.p, 'tester_a');
-  await me.p.locator('#meGo').click(); await me.p.locator('#mine[open]').waitFor(); await me.p.locator('#mine [data-to=set]').click();
+  await me.p.locator('#meGo').click(); await me.p.locator('#mine[open]').waitFor(); await mineRow(me.p, 'a[data-to41]');
   assert.equal(await me.p.locator('#mine [data-to41]').isVisible(), true, '회원: 내 메뉴 설정에 4.1 줄이 보인다');
   await Promise.all([me.p.waitForURL(/\/v41\//, { timeout: 15000 }), me.p.locator('#mine [data-to41]').click()]);
   assert.match(me.p.url(), /\/v41\/\?account=1&lang=ko#my\/tree\?tree=/);

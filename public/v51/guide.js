@@ -6,9 +6,9 @@ import { Tip, Walk } from '/v51/tips.js';
 const { el, button } = LT;
 // 화면마다 짚을 곳. 말은 사전의 tt_<화면> 에 같은 차례로 있다.
 const SCREEN = {
-  home: ['#likes button', '#likesEdit', '#laneKeep .rail>*', '#laneForYou .cardGrid>*', '#menu .add'],
-  moments: ['#moments .siftSort', '#mmWho', '#mmLand', '#mmGrid .vCard', '#mmRandom'],
-  trees: ['#treesPage .siftSort', '#trBody .trStar', '#trWho', '#treesPage .siftLooks', '#trBody .vCard'],
+  home: ['#menu [data-do=browse]', '#menu [data-do=near]', '#menu .add'],
+  moments: ['#moments .chips11', '#mmGrid .mmCell .vCard', '#moments .short11'],
+  trees: ['#treesPage .chips11', '#trBody .cover', '#treesPage .pick11', '#trBody .trStar'],
   lovees: ['#lvBody .lvStrip button', '#lvBody .lvName', '#lvBody .cardFollow'],
   tree: ['#seeNext', '#feelNow:not(:disabled)', '#say [data-strip=memo]', '#seeShape', '#seeBig', '#treeSend', '#seeLike'],
   plays: ['#plChips', '#plBody button'],

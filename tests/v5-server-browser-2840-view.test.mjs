@@ -8,6 +8,7 @@ import { startV5Server, ROOT, SITE, VIDEO, REQUIRE, page, nick, device, hangulLe
 import { validateState } from '../public/v41/domain.mjs';
 import { guardWorkspaceState } from '../public/v41/workspace-guard.mjs';
 import { settle, settleRects } from './helpers/v5-steady-2840.mjs';
+import { mineRow, setAt } from './helpers/v51-mine.mjs';
 
 let chromium, skip = false;
 try {
@@ -450,13 +451,13 @@ test('#3115 5.1 내 자료와 도움: 약관 링크·의견 보내기(성공·�
 
   // 1) 내 메뉴: '내 자료와 도움'·약관 링크(4.1 과 같은 주소, 새 창, noopener)·탈퇴 안내와 5.1 안 탈퇴 단추·가져오기 칸
   await p.locator('#meGo').click();
-  await p.locator('#mine[open]').waitFor({ timeout: 5000 }); await p.locator('#mine [data-to=set]').click();
+  await p.locator('#mine[open]').waitFor({ timeout: 5000 }); await setAt(p, 'safe');
   const menu = await p.evaluate(() => {
     const mine = document.getElementById('mine');
     const wb = document.getElementById('mdWithdrawGo');
-    return { text: mine.innerText, withdraw: wb ? { tag: wb.tagName, type: wb.type, text: wb.textContent.trim() } : null, exportBtn: !!document.getElementById('mdExport'), importBtn: !!document.getElementById('mdImport'), feedbackBtn: !!document.getElementById('mdFeedbackBtn'), missing: document.querySelector('#mine .mdWarn')?.textContent || '' };
+    return { text: mine.textContent, withdraw: wb ? { tag: wb.tagName, type: wb.type, text: wb.textContent.trim() } : null, exportBtn: !!document.getElementById('mdExport'), importBtn: !!document.getElementById('mdImport'), feedbackBtn: !!document.getElementById('mdFeedbackBtn'), missing: document.querySelector('#mine .mdWarn')?.textContent || '' };
   });
-  assert.ok(menu.text.includes('그 밖에'), '설정 맨 아래 한 묶음');
+  assert.ok(menu.text.includes('안전'), '설정의 [안전] 갈래');
   await p.evaluate(() => Mine.go('policy'));
   const [terms, privacy] = await p.locator('#mine .mnBody a').evaluateAll((l) => l.map((el) => ({ href: el.getAttribute('href'), target: el.getAttribute('target'), rel: el.getAttribute('rel') }))); Object.assign(menu, { terms, privacy }); await p.evaluate(() => Mine.go('set'));
   assert.ok(menu.feedbackBtn && menu.exportBtn && menu.importBtn, '의견 보내기·기록 내보내기·기록 가져오기 칸');
@@ -471,8 +472,8 @@ test('#3115 5.1 내 자료와 도움: 약관 링크·의견 보내기(성공·�
   assert.equal(menu.missing.includes('5.1에서만 쓰는 값'), false, '5 값이 파일에 빠진다는 옛 안내를 두지 않는다');
 
   // 2) 기록 내보내기: 4.1 백업과 같은 파일(이름·내용) · 줄이지 않은 원래 기록 전체 · 남의 글/이메일/토큰 0
-  const dlP = p.waitForEvent('download', { timeout: 10000 });
-  await p.locator('#mdExport').click();
+  const save = await mineRow(p, '#mdExport'), dlP = p.waitForEvent('download', { timeout: 10000 });
+  await save.click();
   const dl = await dlP;
   assert.equal(dl.suggestedFilename(), 'lovetree-draft.json', '4.1 과 같은 파일 이름');
   const exportedText = await readFile(await dl.path(), 'utf8');
@@ -528,7 +529,7 @@ test('#3115 5.1 내 자료와 도움: 약관 링크·의견 보내기(성공·�
   await p.waitForFunction(() => !document.getElementById('myFeedback').open);
 
   // 4) 실패: 쓴 글이 남고 까닭을 쉬운 말로 알린다 · 다시 보내 성공
-  await p.locator('#meGo').click(); await p.locator('#mine [data-to=set]').click();
+  await p.locator('#meGo').click(); await mineRow(p, '#mdFeedbackBtn');
   await p.locator('#mdFeedbackBtn').click();
   await p.locator('#myFeedback[open]').waitFor({ timeout: 5000 });
   F.mode = 'fail';
@@ -556,7 +557,7 @@ test('#3115 5.1 내 자료와 도움: 약관 링크·의견 보내기(성공·�
   await p.waitForFunction(() => !document.getElementById('myFeedback').open);
 
   // 5) 두 번 눌러도 한 번만 · 한글 조합 중 Enter 로 보내지 않는다
-  await p.locator('#meGo').click(); await p.locator('#mine [data-to=set]').click();
+  await p.locator('#meGo').click(); await mineRow(p, '#mdFeedbackBtn');
   await p.locator('#mdFeedbackBtn').click();
   await p.locator('#myFeedback[open]').waitFor({ timeout: 5000 });
   await p.locator('#myFbCategory').selectOption('other');
@@ -571,7 +572,7 @@ test('#3115 5.1 내 자료와 도움: 약관 링크·의견 보내기(성공·�
   // 한글 조합 중 Enter
   await p.locator('#myFbDone .mdBtn').click();
   await p.waitForFunction(() => !document.getElementById('myFeedback').open);
-  await p.locator('#meGo').click(); await p.locator('#mine [data-to=set]').click();
+  await p.locator('#meGo').click(); await mineRow(p, '#mdFeedbackBtn');
   await p.locator('#mdFeedbackBtn').click();
   await p.locator('#myFeedback[open]').waitFor({ timeout: 5000 });
   await p.locator('#myFbCategory').selectOption('bug');
@@ -593,7 +594,7 @@ test('#3115 5.1 내 자료와 도움: 약관 링크·의견 보내기(성공·�
   // 6) 키보드로 열고 닫기: Enter 로 내 메뉴 → 의견 창, Escape 로 닫으면 연 자리로 초점이 돌아온다
   await p.locator('#meGo').focus();
   await p.keyboard.press('Enter');
-  await p.locator('#mine[open]').waitFor({ timeout: 5000 }); await p.locator('#mine [data-to=set]').click();
+  await p.locator('#mine[open]').waitFor({ timeout: 5000 }); await mineRow(p, '#mdFeedbackBtn');
   await p.locator('#mdFeedbackBtn').focus();
   await p.keyboard.press('Enter');
   await p.locator('#myFeedback[open]').waitFor({ timeout: 5000 });
@@ -612,7 +613,7 @@ test('#3115 5.1 내 자료와 도움: 약관 링크·의견 보내기(성공·�
 
   // 7) 탈퇴 단추는 4.1 이 아니라 5.1 안에서 탈퇴 창을 연다
   await p.locator('#meGo').click();
-  await p.locator('#mine[open]').waitFor({ timeout: 5000 }); await p.locator('#mine [data-to=set]').click();
+  await p.locator('#mine[open]').waitFor({ timeout: 5000 }); await mineRow(p, '#mdWithdrawGo');
   await p.locator('#mdWithdrawGo').click();
   await p.locator('#myWithdraw[open]').waitFor({ timeout: 5000 });
   await p.waitForFunction(() => document.getElementById('wdConfirm') && !document.getElementById('wdConfirm').disabled, null, { timeout: 10000 });
@@ -655,7 +656,7 @@ test('#3115 5.1 내 자료와 도움: 약관 링크·의견 보내기(성공·�
     assert.deepEqual(mineHits.small, [], width + ': 내 메뉴 누름 칸 44px');
     assert.deepEqual(mineHits.misses, [], width + ': 내 메뉴 누름 칸을 가리는 것 0');
     assert.deepEqual(mineHits.overlaps, [], width + ': 내 메뉴 누름 칸 겹침 0');
-    await q.locator('#mdFeedbackBtn').click();
+    await (await mineRow(q, '#mdFeedbackBtn')).click();
     await q.locator('#myFeedback[open]').waitFor({ timeout: 5000 });
     await q.mouse.move(0, 0);
     const fbOver = await q.evaluate(() => {
@@ -974,9 +975,9 @@ test('#3115 5.1 내 메뉴: 운영 공지·내 의견·공개 아이디·프로�
   // 1) 운영 공지 띠: 머리줄 바로 아래, 화면과 단추를 덮지 않는다 · 중요 공지·닫을 수 없음
   await p.waitForFunction(() => { const b = document.getElementById('opNoticeBanner'); return b && !b.hidden; }, null, { timeout: 10000 });
   const firstBanner = await p.evaluate(() => {
-    const b = document.getElementById('opNoticeBanner'), h = document.getElementById('homeTop'), f = document.getElementById('flow'), close = document.getElementById('opNoticeBannerClose'), link = document.getElementById('opNoticeBannerLink');
+    const b = document.getElementById('opNoticeBanner'), h = document.getElementById('homeTop'), f = document.getElementById('door'), close = document.getElementById('opNoticeBannerClose'), link = document.getElementById('opNoticeBannerLink');
     const r = b.getBoundingClientRect(), hr = h.getBoundingClientRect(), fr = f.getBoundingClientRect();
-    const hit = [...document.querySelectorAll('#homeTop button,#homeTop a,#flow button,#flow a')].filter((e) => e.getClientRects().length).filter((e) => { const x = e.getBoundingClientRect(); return x.left < r.right - 0.5 && x.right > r.left + 0.5 && x.top < r.bottom - 0.5 && x.bottom > r.top + 0.5; }).map((e) => e.id || e.textContent.trim().slice(0, 12));
+    const hit = [...document.querySelectorAll('#homeTop button,#homeTop a,#door>button,#door>footer a')].filter((e) => e.getClientRects().length).filter((e) => { const x = e.getBoundingClientRect(); return x.left < r.right - 0.5 && x.right > r.left + 0.5 && x.top < r.bottom - 0.5 && x.bottom > r.top + 0.5; }).map((e) => e.id || e.textContent.trim().slice(0, 12));
     return { text: b.innerText.replace(/\s+/g, ' '), role: b.getAttribute('role'), closeHidden: close.hidden, linkText: link.textContent.trim(), linkHidden: link.hidden, top: r.top, bottom: r.bottom, headerBottom: hr.bottom, flowTop: fr.top, hit, over: document.documentElement.scrollWidth - innerWidth };
   });
   assert.ok(firstBanner.text.includes('서비스 점검 안내') && firstBanner.text.includes('점검 안내'), '중요 공지 띠 제목·링크');
@@ -988,7 +989,7 @@ test('#3115 5.1 내 메뉴: 운영 공지·내 의견·공개 아이디·프로�
   assert.ok(firstBanner.over <= 0, '띠 때문에 가로 넘침 0');
 
   // 2) 내 메뉴: 안 읽은 공지 점 → 공지 목록(태그·날짜·안 읽음 점·펼치면 seen) → 점 사라짐
-  await p.locator('#meGo').click(); await p.locator('#mine[open]').waitFor({ timeout: 5000 }); await p.locator('#mine [data-to=set]').click();
+  await p.locator('#meGo').click(); await p.locator('#mine[open]').waitFor({ timeout: 5000 }); await mineRow(p, '#opNoticeBtn');
   await p.waitForFunction(() => { const d = document.querySelector('#opNoticeBtn [data-me51-dot="notices"]'); return d && !d.hidden; }, null, { timeout: 8000 });
   assert.match(await p.locator('#opNoticeBtn').getAttribute('aria-label'), /새 공지 2개/, '안 읽은 공지 수를 이름에 알린다');
   await p.locator('#opNoticeBtn').click();
@@ -1032,7 +1033,7 @@ test('#3115 5.1 내 메뉴: 운영 공지·내 의견·공개 아이디·프로�
   // 4) 내 의견: 안 읽은 운영 답변 점 → 목록·답변·내 덧붙임 도구 → 점 사라짐(lt41.replySeen)
   await p.goto(server.origin + '/v51/', { waitUntil: 'load' });
   await p.waitForFunction(() => typeof Store === 'object' && Store.nick === 'tester_a' && document.documentElement.classList.contains('up') && typeof Me51 === 'object', null, { timeout: 20000 });
-  await p.locator('#meGo').click(); await p.locator('#mine[open]').waitFor({ timeout: 5000 }); await p.locator('#mine [data-to=set]').click();
+  await p.locator('#meGo').click(); await p.locator('#mine[open]').waitFor({ timeout: 5000 }); await mineRow(p, '#opMyPostsBtn');
   await p.waitForFunction(() => { const d = document.querySelector('#opMyPostsBtn [data-me51-dot="posts"]'); return d && !d.hidden; }, null, { timeout: 8000 });
   assert.match(await p.locator('#opMyPostsBtn').getAttribute('aria-label'), /새 답변 2개/, '운영 답변 두 개를 안 읽음으로 알린다');
   await p.locator('#opMyPostsBtn').click();
@@ -1165,20 +1166,20 @@ test('#3115 5.1 내 메뉴: 운영 공지·내 의견·공개 아이디·프로�
     await p.waitForFunction(() => typeof Store === 'object' && !!Store.nick && document.documentElement.classList.contains('up') && typeof Me51 === 'object', null, { timeout: 20000 });
     await p.waitForFunction(() => { const b = document.getElementById('opNoticeBanner'); return b && !b.hidden; }, null, { timeout: 10000 });
     const band = await p.evaluate(() => {
-      const b = document.getElementById('opNoticeBanner').getBoundingClientRect(), h = document.getElementById('homeTop').getBoundingClientRect(), f = document.getElementById('flow').getBoundingClientRect();
+      const b = document.getElementById('opNoticeBanner').getBoundingClientRect(), h = document.getElementById('homeTop').getBoundingClientRect(), f = document.getElementById('door').getBoundingClientRect();
       const overlap = (x, y) => x.left < y.right - 0.5 && x.right > y.left + 0.5 && x.top < y.bottom - 0.5 && x.bottom > y.top + 0.5;
-      const hit = [...document.querySelectorAll('#homeTop button,#homeTop a,#flow button,#flow a')].filter((e) => e.getClientRects().length).filter((e) => overlap(b, e.getBoundingClientRect())).length;
+      const hit = [...document.querySelectorAll('#homeTop button,#homeTop a,#door>button,#door>footer a')].filter((e) => e.getClientRects().length).filter((e) => overlap(b, e.getBoundingClientRect())).length;
       return { headerGap: b.top - h.bottom, flowTop: f.top, bottom: b.bottom, hit, over: document.documentElement.scrollWidth - innerWidth };
     });
     assert.ok(Math.abs(band.headerGap) <= 1 && band.flowTop >= band.bottom - 1 && band.hit === 0 && band.over <= 0, width + ' 띠 자리·겹침');
-    await p.locator('#meGo').click(); await p.locator('#mine[open]').waitFor(); await p.locator('#mine [data-to=set]').click();
+    await p.locator('#meGo').click(); await p.locator('#mine[open]').waitFor();
     for (const [btn, ready] of [
       ['opNoticeBtn', '#mine .opNoticeItem'],
       ['opMyPostsBtn', '#mine .opPost'],
       ['opHandleBtn', '#opHandleCurrent'],
       ['opProfileBtn', '#opProfForm:not([hidden])']
     ]) {
-      await p.locator('#mine #' + btn).click();
+      await (await mineRow(p, '#' + btn)).click();
       await p.waitForFunction((sel) => { const el = document.querySelector(sel); return !!el && (sel !== '#opHandleCurrent' || (el.textContent && el.textContent !== '불러오는 중…')); }, ready, { timeout: 8000 });
       const a = await p.evaluate(auditHitOwners, { within: '#mine' });
       const over = await p.evaluate(() => { const d = document.getElementById('mine'), r = d.getBoundingClientRect(); return { doc: document.documentElement.scrollWidth - innerWidth, box: d.scrollWidth - d.clientWidth, out: r.left < -0.5 || r.right > innerWidth + 0.5, texts: [...d.querySelectorAll('button,a,input,select,span,b,p')].filter((e) => e.getClientRects().length && e.clientWidth && (e.scrollWidth > e.clientWidth + 2 || e.getBoundingClientRect().right > r.right + 1)).map((e) => (e.id || e.textContent || '').trim().slice(0, 18)).slice(0, 5) }; });

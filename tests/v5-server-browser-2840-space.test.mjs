@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { startV5Server, SITE, REQUIRE, VIDEO, device, page, launchV5BrowserWithYouTubeFake } from './helpers/v5-server-2840.mjs';
 import { openReplies, reach, tapTalk, press51 } from './helpers/v5-server-2840-tree.mjs';
+import { mineRow, noShelf, oldHome } from './helpers/v51-mine.mjs';
 
 let chromium, skip = false;
 try {
@@ -470,7 +471,7 @@ test('#3115 유튜브가 아닌 순간 목록·릴: 공개 순간 카드와 릴�
     if (/\.jpe?g$/.test(url)) return route.fulfill({ status: 200, contentType: 'image/png', body: OTHER_PNG });
     return route.fulfill({ status: 404, body: '' });
   });
-  await dev.go('/v51/moments');
+  await noShelf(dev.p); await dev.go('/v51/moments');
   await dev.p.waitForFunction(() => document.querySelectorAll('#mmGrid .vCard').length === 4, null, { timeout: 20000 });
   const cards = await dev.p.evaluate(() => ({ text: [...document.querySelectorAll('#mmGrid .vCard')].map((b) => b.textContent), broken: [...document.querySelectorAll('#mmGrid img')].filter((i) => i.complete && i.naturalWidth === 0).length }));
   assert.equal(cards.broken, 0, '목록 카드에 깨진 그림 0');
@@ -578,7 +579,7 @@ test('#1846 5.1 댓글 답글·고치기·삭제 되돌리기·차단·신고 �
 
   // 3) 릴 댓글에도 답글·고치기·삭제 자리 표시·되돌리기가 있다.
   await p.setViewportSize({ width: 390, height: 844 });
-  await a.go('/v51/moments');
+  await noShelf(p); await a.go('/v51/moments');
   await p.waitForFunction(() => !document.getElementById('moments').hidden && document.querySelectorAll('#mmGrid .mCard').length > 0, null, { timeout: 15000 });
   await p.locator('#mmGrid .mCard').first().click();
   await p.waitForFunction(() => !document.getElementById('reel').hidden && Reel.now && Reel.now.m && Reel.now.m.note === 'note b', null, { timeout: 15000 });
@@ -868,7 +869,7 @@ test('#3115 5.1 앱으로 설치: 매니페스트·서비스 워커가 /v51/이�
     e.userChoice = Promise.resolve({ outcome: 'accepted' });
     window.dispatchEvent(e);
   });
-  await p.locator('#meGo').click(); await p.locator('#mine[open]').waitFor(); await p.locator('#mine [data-to=set]').click();
+  await p.locator('#meGo').click(); await p.locator('#mine[open]').waitFor(); await mineRow(p, '#installApp');
   await p.locator('#installApp').waitFor({ state: 'visible', timeout: 5000 });
   assert.match(await p.locator('#installApp').innerText(), /앱으로 설치/);
   await p.locator('#installApp').click();
@@ -1024,7 +1025,7 @@ test('#3215 홈: 줄의 차례 · 이어 보기 · 뜨는 순간 · 비슷한 �
   const { server, browser } = await begin(t, { moments: FEED.map((m) => ({ ...m, title: '에이티즈 여상 직캠' })) }); await seedB(server);
   const dev = await device(browser, server.origin, { width: 1366 }), p = dev.p, sent = [];
   await dev.ctx.route('**/api/community/ranks**', (r) => (ranks ? r.fulfill({ json: { items: ranks } }) : r.fulfill({ status: 503, json: {} })));
-  const home = async () => { sent.length = 0; await dev.go('/v51/'); await up(p); await p.waitForFunction(() => !document.getElementById('likesBar').hidden, null, { timeout: 15000 }); await p.locator('.keepShorts').waitFor({ state: 'attached' }); await p.waitForTimeout(300); };
+  const home = async () => { sent.length = 0; await dev.go('/v51/'); await up(p); await oldHome(p); await p.waitForFunction(() => !document.getElementById('likesBar').hidden, null, { timeout: 15000 }); await p.locator('.keepShorts').waitFor({ state: 'attached' }); await p.waitForTimeout(300); };
   const lanes = () => p.evaluate(() => [...document.getElementById('flow').children].filter((e) => e.getClientRects().length).map((e) => e.id));
   p.on('request', (r) => { const u = new URL(r.url()); if (u.pathname.startsWith('/api/')) sent.push(u.pathname + u.search); });
   // 트리가 없을 때: 담기 칸이 맨 위, 그다음 놀이 배너. 순위를 못 받으면 뜨는 순간 줄이 없다.

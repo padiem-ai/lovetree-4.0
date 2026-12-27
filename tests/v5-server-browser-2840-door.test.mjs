@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { startV5Server, SITE, VIDEO, REQUIRE, page, device, launchV5BrowserWithYouTubeFake } from './helpers/v5-server-2840.mjs';
 import { settle, settleRects } from './helpers/v5-steady-2840.mjs';
+import { setAt, oldHome } from './helpers/v51-mine.mjs';
 
 let chromium, skip = false;
 try {
@@ -81,7 +82,7 @@ test('#3063 5.1 손님 첫 화면은 대문이다: 11판의 열두 칸 · 스무
     assert.deepEqual(said.parts, ['hello', 'easy', 'chan', 'vip', 'eye', 'follow', 'card', 'move', 'trees', 'moment', 'plays', 'styles'], '대문의 칸 차례');
     assert.deepEqual(said.tiles, ['blossom', 'starry', 'love:0', 'love:8', 'love:9', 'bloom', 'vine', 'mind:ring', 'mind:line', 'index', 'board', 'calendar', 'lp', 'book', 'shelf', 'statue', 'wall', 'list', 'love:1', 'love:2'], '한 그루, 여러 모습 스무 칸의 차례');
     assert.deepEqual(said.names.filter((n) => / · /.test(n)), ['나무 · 라임', '나무 · 해', '나무 · 꽃', '마인드맵 · 가운데', '마인드맵 · 감정별', '나무 · 서른 순간 축하', '나무 · 서른 순간 별']);
-    assert.deepEqual([said.marks, said.first], [[46, 46], '입덕까지 딱 10초'], '추천 트리 마흔여섯에 모두 추천 표: ' + JSON.stringify(said));
+    assert.deepEqual([said.marks, said.first], [[46, 46], '산, 무대 위 다른 사람'], '추천 트리 마흔여섯에 모두 추천 표: ' + JSON.stringify(said));
     for (const [width, height] of [[320, 640], [360, 740], [390, 844], [768, 1024], [844, 390], [1366, 768], [1920, 1080]]) {
       if (theme === 'light' && ![390, 1366].includes(width)) continue;
       await g.p.setViewportSize({ width, height }); await g.p.waitForTimeout(200); await walk(g.p);
@@ -132,39 +133,38 @@ test('#3063 5.1 내 취향: 처음 한 번만 묻고, 손대지 않으면 들어
   const browser = await launchBrowser();
   t.after(async () => { await browser.close(); await server.close(); });
   const dev = await device(browser, server.origin, { width: 390 }), { p } = dev;
-  const box = p.locator('dialog.tasteBox'), ready = () => p.waitForFunction(() => document.documentElement.classList.contains('up') && Store.nick === 'tester_a' && !document.getElementById('likesBar').hidden, null, { timeout: 20000 });
+  const box = p.locator('dialog.tasteBox'), ready = () => p.waitForFunction(() => document.documentElement.classList.contains('up') && Store.nick === 'tester_a', null, { timeout: 20000 }), edit = async () => { await setAt(p, 'record'); await p.locator('#mine .mnLi', { hasText: '내 취향 고르기' }).click(); await box.waitFor({ timeout: 15000 }); };
   const kept = () => p.evaluate(() => JSON.parse(localStorage.getItem('lt72.taste51')).tester_a), keys = () => p.evaluate(() => Taste.keys());
   await p.evaluate(async (VIDEO) => { await account.save({ name: '내 트리', skin: 'mind', moments: ['카리나 직캠', 'KARINA 직캠', '에스파 직캠'].map((v, i) => ({ momentKey: 'taste-0000' + i, id: VIDEO, start: 1 + i * 5, hit: 2 + i * 5, end: 5 + i * 5, whole: false, out: false, note: v, memo: '', shape: '별', vertical: false, videoTitle: v })) }); localStorage.setItem('lt72.taste51', '{}'); }, VIDEO);
   // #3213 처음에는 여섯 물음의 창이 뜬다. 모두 건너뛰어도 들어온 것은 그대로다.
-  const wel = p.locator('#welcome'); await dev.go('/v51/'); await wel.locator('.wcPals').waitFor({ timeout: 15000 }); assert.equal(await wel.evaluate((d) => d.contains(document.activeElement)), true, '초점이 창 안으로');
+  const wel = p.locator('#welcome'); await dev.go('/v51/'); await ready(); await p.waitForTimeout(700); assert.equal(await wel.count(), 0, '홈은 대문이라 묻지 않는다'); await dev.go('/v51/moments'); await wel.locator('.wcPals').waitFor({ timeout: 15000 }); assert.equal(await wel.evaluate((d) => d.contains(document.activeElement)), true, '초점이 창 안으로');
   const SIZES3 = [[320, 640], [360, 740], [390, 844], [768, 1024], [844, 390], [1366, 768], [1920, 1080]], fit = (d) => { const r = d.getBoundingClientRect(), m = d.querySelector('.tasteMain,.wcBody'); return { out: r.left < -0.5 || r.top < -0.5 || r.right > innerWidth + 0.5 || r.bottom > innerHeight + 0.5, over: Math.max(0, m.scrollWidth - m.clientWidth), small: [...d.querySelectorAll('button')].filter((b) => { const x = b.getBoundingClientRect(), a = getComputedStyle(b, '::after'), more = a.content !== 'none' && a.position === 'absolute'; return Math.max(x.width, more ? parseFloat(a.width) : 0) < 43.5 || Math.max(x.height, more ? parseFloat(a.height) : 0) < 43.5; }).map((b) => b.textContent) }; };
   for (let i = 0; i < 6; i++) { for (const [width, height] of SIZES3) { await p.setViewportSize({ width, height }); await p.waitForTimeout(40); assert.deepEqual(await wel.evaluate(fit), { out: false, over: 0, small: [] }, '물음 ' + (i + 1) + ' ' + width); } await wel.locator('footer .line').click(); }
   await p.setViewportSize({ width: 390, height: 844 }); await wel.locator('.wcFace.big').waitFor(); await wel.locator('footer .line').click(); assert.deepEqual(await kept(), { on: [], off: [], asked: true }); assert.deepEqual((await keys()).sort(), ['f:kpop', 'm:1', 'p:karina']);
-  await dev.go('/v51/'); await ready(); await p.waitForFunction(() => document.querySelector('#likesEdit').textContent === '취향 고치기'); await p.locator('#likesEdit').click(); await box.waitFor({ timeout: 15000 });
+  await dev.go('/v51/'); await ready(); await edit();
   assert.equal(await box.evaluate((d) => d.contains(document.activeElement)), true, '초점이 창 안으로');
   assert.deepEqual(await box.locator('[aria-pressed=true]').evaluateAll((b) => [...new Set(b.map((x) => x.dataset.k))].sort()), ['f:kpop', 'm:1', 'p:karina'], '이미 들어온 것이 켜져 있다');
   for (const [width, height] of SIZES3) { await p.setViewportSize({ width, height }); await p.waitForTimeout(80); assert.deepEqual(await box.evaluate(fit), { out: false, over: 0, small: [] }, width + ': 창이 잘리지 않고 누름 칸 44px'); }
   await p.setViewportSize({ width: 390, height: 844 });
   await box.getByText('다 골랐어요').click(); await box.waitFor({ state: 'detached' });
   assert.deepEqual(await kept(), { on: [], off: [], asked: true }); assert.deepEqual((await keys()).sort(), ['f:kpop', 'm:1', 'p:karina'], '[다 골랐어요]만 눌러도 그대로');
-  await dev.go('/v51/'); await ready(); await p.waitForTimeout(900); assert.equal(await p.locator('dialog[open]').count(), 0, '두 번 묻지 않는다');
-  // 고치기: 하나 빼고 하나 넣는다. 닫으면 연 단추로.
-  const edit = p.locator('#likesEdit'); await p.waitForFunction(() => document.querySelector('#likesEdit').textContent === '취향 고치기'); await edit.click();
+  await dev.go('/v51/moments'); await ready(); await p.locator('#mmGrid .mmCell').first().waitFor(); await p.waitForTimeout(900); assert.equal(await p.locator('dialog[open]').count(), 0, '두 번 묻지 않는다');
+  // 고치기: 하나 빼고 하나 넣는다. 
+  await edit();
   await box.locator('[data-k="p:karina"]').first().click(); await box.locator('[data-k="f:music"]').click(); await box.getByText('다 골랐어요').click(); await box.waitFor({ state: 'detached' });
   assert.deepEqual(await kept(), { on: ['f:music'], off: ['p:karina'], asked: true }); assert.deepEqual(await keys(), ['f:music', 'f:kpop', 'm:1']);
-  await p.waitForFunction(() => document.activeElement?.id === 'likesEdit', null, { timeout: 5000 });
   await dev.go('/v51/'); await ready(); assert.deepEqual(await keys(), ['f:music', 'f:kpop', 'm:1'], '다시 열어도 그대로');
   // 고르다 닫으면 아무것도 바뀌지 않는다.
-  await p.waitForFunction(() => document.querySelector('#likesEdit').textContent === '취향 고치기'); await edit.click(); await box.locator('[data-k="f:kpop"]').first().click(); await p.keyboard.press('Escape'); await box.waitFor({ state: 'detached' });
+  await edit(); await box.locator('[data-k="f:kpop"]').first().click(); await p.keyboard.press('Escape'); await box.waitFor({ state: 'detached' });
   assert.deepEqual(await keys(), ['f:music', 'f:kpop', 'm:1'], '닫으면 바뀌지 않는다');
   // 저장이 안 되면 사실대로 알리고, 고른 것을 지킨 채 다시 시도한다.
-  await edit.click(); await p.evaluate(() => { const real = Storage.prototype.setItem; window.heal = () => { Storage.prototype.setItem = real; }; Storage.prototype.setItem = () => { throw new Error('full'); }; });
+  await edit(); await p.evaluate(() => { const real = Storage.prototype.setItem; window.heal = () => { Storage.prototype.setItem = real; }; Storage.prototype.setItem = () => { throw new Error('full'); }; });
   await box.locator('[data-k="f:sport"]').click(); await box.locator('footer .yes').click();
   assert.match(await box.locator('.tasteFail').innerText(), /저장하지 못했어요/); assert.equal(await box.locator('footer .yes').innerText(), '다시 시도'); assert.equal(await box.locator('[data-k="f:sport"]').getAttribute('aria-pressed'), 'true');
   await p.evaluate(() => window.heal()); await box.locator('footer .yes').click(); await box.waitFor({ state: 'detached' });
   assert.deepEqual((await kept()).on, ['f:music', 'f:sport'], '다시 시도하면 저장된다');
   // 목록을 못 불러와도 고치는 단추는 남는다.
-  await p.route('**/api/discover**', (r) => r.abort()); await dev.go('/v51/'); await ready(); assert.equal(await edit.isVisible(), true);
+  await p.route('**/api/discover**', (r) => r.abort()); await dev.go('/v51/'); await ready(); await setAt(p, 'record'); assert.equal(await p.locator('#mine .mnLi', { hasText: '내 취향 고르기' }).isVisible(), true);
   assert.deepEqual(dev.errors, [], '화면 오류 0');
   await dev.ctx.close();
 });
@@ -195,6 +195,7 @@ test('#3063 대문 제목과 말풍선: 360 여섯 말에서 제목이 잘리지
       await dev.p.evaluate(() => localStorage.removeItem('lt72.brandHintSeen'));
       await dev.go('/v51/?lang=' + lang);
       await dev.p.waitForFunction(() => document.documentElement.classList.contains('up') && !!document.getElementById('brandHint'), null, { timeout: 20000 });
+      assert.equal(await dev.p.locator('#brandHint').isVisible(), false, '홈은 대문이라 첫 방문 말풍선이 나오지 않는다'); await oldHome(dev.p);
       await dev.p.evaluate(() => document.fonts.ready);
       await settle(dev.p, () => {
         const tip = document.getElementById('brandHint'), top = document.getElementById('homeTop');
@@ -313,7 +314,7 @@ test('#3376 대문 첫 줄: 일곱 친구의 차례와 한마디, 누르면 그 
   assert.deepEqual([look.title, look.lead], ['좋아하는 마음이 자라요.', '스쳐 가는 순간의 감정을 붙잡아 쉽고 빠르게 소장하고 즐기기']);
   assert.deepEqual(look.names, ['팡이', '또리', '루나', '라임', '모니', '레미', '로지']);
   assert.deepEqual(look.says, ['방금 입꼬리 봤어!', '아, 나 여기서 반했지.', '한 편만 더… 진짜로.', '잠깐, 왼쪽 눈썹!', '답장은 이 장면으로!', '난 이거! 넌?', '너도 딱 여기서 쿵?']);
-  assert.deepEqual([look.floats, look.n], [['입덕까지 딱 10초', '정국, 이 눈빛 반칙', '다시 봐도 명장면'], 12]);
+  assert.deepEqual([look.floats, look.n], [['산, 무대 위 다른 사람', '원이, 웃는 순간 끝났다', '정국, 이 눈빛 반칙'], 12]);
   assert.deepEqual(look.low, [22, 22], '멈춤과 아래 화살표는 메뉴 바로 위 22px'); assert.ok(look.foot >= 60, '아래 메뉴가 있다');
   await inDoor(p, '#family [data-guide="2"]').click();
   await p.waitForFunction(() => document.getElementById('door').shadowRoot.querySelector('#family .hi em')?.textContent.startsWith('루나'), null, { timeout: 5000 });
@@ -409,11 +410,15 @@ test('#3376 대문의 단추는 이미 있는 기능으로 간다: 담기 · 내
   assert.deepEqual(g.errors, []);
 });
 
-test('#3376 로그인한 뒤에도 /door 에서 같은 대문을 보고, 홈은 그대로다', DOOR, async (t) => {
+test('#3376 로그인한 뒤에도 홈은 대문이고, /door 와 같으며, 약관과 의견은 맨 아래에 있고, 전의 회원 홈은 나오지 않는다', DOOR, async (t) => {
   const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev;
   await dev.go('/v51/door'); await front(p); await p.waitForFunction(() => Store.nick === 'tester_a');
   assert.deepEqual(await p.evaluate(() => [document.getElementById('door').shadowRoot.querySelectorAll('section').length, document.getElementById('flow').hidden, document.getElementById('homeTop').getClientRects().length > 0]), [12, true, true]);
-  await dev.go('/v51/'); await p.waitForFunction(() => document.documentElement.classList.contains('up') && Store.nick === 'tester_a'); assert.equal(await p.evaluate(() => document.getElementById('door').hidden), true, '회원의 첫 화면은 홈');
+  await dev.go('/v51/'); await p.waitForFunction(() => document.documentElement.classList.contains('up') && Store.nick === 'tester_a'); await front(p);
+  assert.deepEqual(await p.evaluate(() => [document.getElementById('flow').hidden, document.querySelector('#menu .now')?.dataset.do, [...document.querySelectorAll('#door>#myDataFoot :is(a,button)')].map((e) => e.textContent), document.getElementById('door').shadowRoot.querySelector('#come b').textContent.length > 0]), [true, 'top', ['의견 보내기', '개인정보 처리방침', '이용약관'], true]);
+  // 다른 화면에 갔다가 [홈]을 누르면 대문이고, 한 번 더 누르면 첫 칸으로 올라간다
+  await p.locator('#menu [data-do=browse]').click(); await p.waitForFunction(() => !document.getElementById('moments').hidden); await p.locator('#menu [data-do=top]').click(); await front(p); await p.evaluate(() => { document.getElementById('door').scrollTop = 1500; }); await p.locator('#menu [data-do=top]').click(); await p.waitForFunction(() => document.getElementById('door').scrollTop < 40);
+  await p.locator('#meGo').click(); assert.equal(await p.locator('#mine', { hasText: '대문 보기' }).count(), 0, '[대문 보기]는 없앴다');
   assert.deepEqual(dev.errors, []);
 });
 
