@@ -22,3 +22,5 @@ html[data-say=dark]{--twb:#1d1b24f2;--twi:#f6f3ea}#rlFlow{--twb:var(--card);--tw
 #pkPop .twMenu b{font-size:14px;font-weight:740;line-height:1.35}#pkPop .twOpen b{font-weight:900}
 /* 쓰는 줄에 [댓글 보기]가 더해져도 한 줄이다. 좁으면 쓰는 칸이 줄어든다 */
 @media(min-width:761px){#treePage:not(.pocket) #say{flex-wrap:nowrap}#treePage:not(.pocket) #say .sayRow{min-width:0}#treePage:not(.pocket) #say .sayRow input{flex:1 1 60px;width:60px;min-width:60px}}
+/* 글이 긴 다른 언어의 좁은 화면에서는 그림만 두어 쓰는 칸을 120 이상으로 지킨다 */
+@media(min-width:761px) and (max-width:1000px){html:not(:lang(ko)) #twGo{min-width:44px;justify-content:center;padding:0 10px}html:not(:lang(ko)) #twGo span{display:none}}
