@@ -121,20 +121,3 @@ hooks.whothis=(k,r)=>{
  if(pick){lobby();void load()}else ask()
 };
 document.getElementById('arcade').shadowRoot.adoptedStyleSheets.push(css);
-
-// ---------- 분류 그림 상자 ----------
-// 놀이가 하나뿐인 분류는 바로 그 놀이를, 여럿이면 아래 목록을 그 분류로 바꾼다. 이름은 놀이·분류의 이름 그대로다.
-const BOXES=[['crush','catCrush'],['scene','catScene'],['laugh','','laugh'],['quiz','','v'],['back','','past'],['talk','','talk'],['together','catTogether']];
-export function mountBoxes(){
- const root=document.getElementById('door').shadowRoot,filters=root?.getElementById('filters');if(!filters||root.querySelector('.pboxes'))return;
- root.adoptedStyleSheets.push(css);
- const nav=LT.el('div','pboxes');nav.setAttribute('role','group');nav.setAttribute('aria-label',T('plays'));
- for(const [box,cat,play] of BOXES){
-  const b=LT.el('button'),pic=LT.el('span'),img=LT.el('img');b.type='button';b.dataset.box=box;
-  img.src='/v5/limone/assets/play/box_'+box+'_icon.svg';img.alt='';pic.style.setProperty('--pic','url(/v5/limone/assets/play/box_'+box+'_bg.svg)');
-  pic.append(img);b.append(pic,LT.el('b','',play?Arcade.name(play):T(cat)));
-  b.onclick=()=>{if(play)return Arcade.open(play);root.querySelector('#filters [data-kind='+box+']')?.click();root.getElementById('filters').scrollIntoView({block:'start',behavior:reduced()?'instant':'smooth'})};
-  nav.append(b)
- }
- filters.before(nav)
-}

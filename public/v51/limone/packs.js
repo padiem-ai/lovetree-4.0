@@ -135,17 +135,6 @@ function route(q){
 }
 const link=id=>location.origin+'/v51/door?p='+encodeURIComponent(id);
 
-// ---------- 놀이 메뉴의 '누구랑 놀까요?' ----------
-function whoRow(){
- const s=LT.el('div','plWho'),r=LT.el('div','pkRail');s.append(LT.el('h2','',T('pk_with')),r);
- for(const [k,w] of Object.entries(WHO)){
-  if(w.of||!mine(k).length)continue;const b=LT.button('pkWho','',()=>lobby('',k)),im=LT.el('img'),f=LT.el('span');
-  im.src=src({id:w.face});im.alt='';im.loading='lazy';f.append(im);b.dataset.who=k;b.append(f,LT.el('b','',w.n),LT.el('small','',T('pk_games',mine(k).length)));r.append(b)
- }
- return s
-}
-export function mountWho(){if(!ko())return;const root=document.getElementById('door').shadowRoot,filters=root?.getElementById('filters');if(filters&&!root.querySelector('.plWho')){root.adoptedStyleSheets.push(css);filters.before(whoRow())}}
-
 // ---------- 끝 화면: 친구의 한마디 · 다른 사람들 · 다음 놀이 ----------
 function chat(p,play){
  const turns=(play.turns||[]).filter(x=>typeof x.correct==='boolean'),hit=turns.filter(x=>x.correct).length;
@@ -180,21 +169,6 @@ function end(tree){
  box.append(pal,talks,say,h,rail);void import('./plays.js').then(m=>{if(box.isConnected)m.rail(rail)}).catch(()=>{});
  told(p).then(t=>{if(mark===turn&&t){say.textContent=t;say.hidden=false}}).catch(()=>{})      // 못 읽으면 적지 않는다
 }
-// ---------- 친구들이 해 봤어요: 내가 보낸 놀이를 받아서 한 사람들의 수(놀이 메뉴의 줄) ----------
-let heard=0;
-async function echo(){
- const root=document.getElementById('door').shadowRoot,row=root?.querySelector('.plWho');if(!ko()||!row||location.pathname!=='/v51/door')return;
- const mark=++heard,old=root.querySelector('.plEcho');if(!Store.nick){old?.remove();return}
- let list=[];try{list=await account.plays({echo:true})}catch{return}      // 못 읽으면 전에 보이던 줄을 그대로 둔다
- if(mark!==heard)return;old?.remove();
- const rows=list.map(x=>({x,t:Store.trees.find(t=>t.key===x.treeId)})).filter(({x,t})=>t&&x.people>0);if(!rows.length)return;
- const s=LT.el('div','plWho plEcho'),r=LT.el('div','pkRail');s.append(LT.el('h2','',T('pk_echo')),r);
- for(const {x,t} of rows){
-  const said=x.game==='laugh'?LT.list(x.held?T('pk_echoHeld',x.held):'',x.top?T('pk_echoTop',{n:x.top.at,a:x.top.people}):''):x.game==='v'?T('pk_echoBest',x.best||0):'';
-  const b=LT.button('pkEcho','',()=>LT.go('/tree?t='+encodeURIComponent(t.key))),im=LT.el('img'),w=LT.el('span');im.src=src(t.moments[0]);im.alt='';im.loading='lazy';w.append(LT.el('b','',T('playedN',{n:x.people})),LT.el('small','',t.name));if(said)w.append(LT.el('em','',said));b.append(im,w);r.append(b)
- }
- row.before(s)
-}
 // ---------- 순위의 [놀이] 칸 ----------
 async function ranked(){await count(true);return PACKS.filter(did).sort((a,b)=>did(b)-did(a)||PACKS.indexOf(a)-PACKS.indexOf(b)).map(p=>({play:p.p,name:full(p),sub:size(p),score:did(p),pic:p.pic}))}
 
@@ -204,7 +178,7 @@ function make(t){
  if(!can(t))return false;const p=baseOf(t),kept=t.play.data?.rows||[],all=rowsOf(p.p);
  void remake({base:p.p,name:t.play.byHand?t.name:'',rows:t.play.byHand?t.moments:(p.g==='cup'||p.pool)&&all.length&&kept.length?kept.map(i=>all[i]).filter(Boolean):null});return true
 }
-globalThis.Packs51={has,can,make,rows:id=>rowsOf(id),route,echo,link,lobby,hello,start,end,ranked,src,prepare:async g=>{if(by.has(g))await data().catch(()=>{})},
+globalThis.Packs51={has,can,make,rows:id=>rowsOf(id),route,link,lobby,hello,start,end,ranked,src,prepare:async g=>{if(by.has(g))await data().catch(()=>{})},
  // 공유 그림에 쓸 것: 그 순간의 장면(어느 그림이 가까운지)과 이름
  art:async tree=>{const p=by.get(tree?.play?.pack);if(!p||!ko()||!tree.play.result||!['laugh','cup','v'].includes(p.g))return null;await data().catch(()=>{});
   return {game:p.g,by:titleOf(p),play:tree.play,moments:tree.moments.map(m=>({...m,still:rowsOf(p.p).find(x=>x.id===m.id&&Math.abs(x.start-m.start)<1)?.still||0}))}},

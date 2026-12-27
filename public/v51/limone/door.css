@@ -1,3 +1,4 @@
+/* 5.1 의 대문. 앞은 디자인 11판 limone/door.css 의 값이고, 뒤는 5.1 에만 있는 것이다. 사이트 머리줄 아래에 앉는다(front.css). */
 :host{scrollbar-width:thin;scrollbar-color:#8885 transparent}
 :host,.land{background:#0d0e10}.land.light{background:#faf9f3}
 main{display:block}
@@ -8,45 +9,40 @@ main{display:block}
 .sky figure button{pointer-events:none}.sky figure:hover{opacity:1}
 .intro{pointer-events:none}.intro :is(button,form,input){pointer-events:auto}
 #hello .intro h1{margin-top:0}#draftBack{margin:16px auto 0}
-#family{padding-top:22px}
-#bell b{position:absolute;right:-6px;top:-5px;min-width:19px;height:19px;padding:0 5px;border-radius:10px;background:#fa699b;color:#fff;font-size:12px;line-height:19px;text-align:center}#bell svg{width:20px;height:20px}
-#account{white-space:nowrap}
-/* #3073(#3076 /v5/ 고침): 사람 그림은 좁은 머리줄(600px 이하)에서만 보인다 — 넓은 화면은 글자만 있는 알약 그대로 */
-#account .accountUser{display:none;width:19px;height:19px;flex:none}
+#family{padding-top:22px}.famBit{position:absolute;z-index:3;pointer-events:none}.famBit svg{display:block;width:100%;height:100%;filter:drop-shadow(0 1px 1px #0003)}#family .buddy em{z-index:6}#family .buddy.hi{z-index:5}#move .choose p{margin:0 0 20px;font-size:clamp(17px,1.5vw,23px);font-weight:640;opacity:.78}.moveBox{display:grid;grid-template-columns:minmax(0,1fr) clamp(250px,23vw,330px);gap:24px;align-items:stretch;width:min(100%,1440px)}.moveBox>*{min-width:0}@media(max-width:760px){.moveBox{grid-template-columns:minmax(0,1fr);gap:16px}#move .choose p{margin-bottom:14px}}.land{--sub:clamp(24px,2.050vw,34px);--lead:clamp(17px,1.300vw,21px);--card:clamp(17px,1.250vw,20px);--bot:calc(var(--ttl)*1.160)}.land .ttl.mid{font-size:var(--sub)!important}.land :is(#move .choose p,#moment .mHead p){font-size:var(--lead);line-height:1.6}.land #moment .mHead em{font-size:1.300em}#piles .pile b{font-size:var(--card)}#piles .pile small{font-size:15px}
+.land .peek{position:relative;width:var(--bot)!important;height:var(--bot)!important;padding:0;border:0;background:none;color:inherit;font:inherit;cursor:pointer;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}.land .peek:focus-visible{outline:3px solid var(--lemon);outline-offset:2px;border-radius:50%}.land .ttl:hover .peek.say{animation:none}
+.gSay{position:absolute;right:calc(100% + 10px);top:50%;z-index:9;width:max-content;max-width:290px;padding:10px 16px;border-radius:18px 18px 5px 18px;background:color-mix(in srgb,var(--bg,#111115) 80%,#fff);color:var(--ink);box-shadow:0 6px 20px #0002,0 0 0 1.500px color-mix(in srgb,var(--ink) 13%,transparent);font-size:17px;font-weight:760;line-height:1.35;letter-spacing:-.04em;text-align:left;word-break:keep-all;opacity:0;visibility:hidden;translate:8px -50%;rotate:9deg;transition:opacity .2s,translate .25s,visibility .2s;pointer-events:none}.peek.say .gSay{opacity:1;visibility:visible;translate:0 -50%}
+.rosie{position:absolute;left:calc(100% - 2.200vw);top:-1.200vw;display:flex;align-items:center;gap:10px;width:max-content;text-align:left}.rosie .peek{display:block;flex:none;rotate:10deg;width:clamp(112px,9.200vw,176px)!important;height:clamp(112px,9.200vw,176px)!important;filter:drop-shadow(0 6px 6px #0002)}.rosie .peek .lemon{width:100%;height:100%}.come{display:grid;gap:2px;padding:13px 20px;border:0;border-radius:20px 20px 20px 6px;background:var(--lemon);color:#1d1b12;font:inherit;letter-spacing:-.045em;text-align:left;cursor:pointer;transition:opacity .2s}.come b{font-size:clamp(18px,1.300vw,22px);font-weight:830}.poster .come span{color:#1d1b12;font-size:clamp(16px,1.100vw,19px);font-weight:720}.come:hover{filter:brightness(1.04)}.rosie .gSay{box-shadow:none;right:auto;left:calc(100% + 14px);rotate:-10deg;translate:0 -50%;padding:14px 20px;background:var(--lemon);font-size:clamp(17px,1.200vw,20px);border-radius:20px 20px 20px 6px}.poster .gSay{color:#1d1b12}.rosie .peek.say .gSay{translate:0 -50%}.rosie .peek.say+.come{visibility:hidden}.rosie .gSay{transition:none}
+#draftBack{display:flex;align-items:center;gap:9px;width:max-content;height:48px;padding:0 18px 0 8px;border-radius:24px;font-size:16px}#draftBack[hidden]{display:none}#draftBack b{font-weight:800}#draftBack small{font-size:15px;font-weight:660;opacity:.75}.dbPics{display:flex}.dbPics>*{position:relative;display:block;width:34px!important;height:34px!important;margin:0 0 0 -9px;border-radius:50%;overflow:hidden;border:2px solid var(--bg,#111115)}.dbPics>:first-child{margin-left:0}.dbPics img{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;transform:none!important;object-fit:cover}
+.land :is(h1,h2,h3,p,b,span,small,em,button,a,footer,figure){caret-color:transparent}
+@media(max-width:1100px){.rosie{position:static;justify-content:center;width:100%;margin-top:18px}}@media(max-width:760px){.land{--sub:23px;--lead:16.500px;--card:16px}.gSay{right:auto;left:0;top:auto;bottom:calc(100% + 6px);translate:0 6px;border-radius:16px 16px 16px 5px;font-size:15px}.peek.say .gSay{translate:0 0}.peek.down .gSay{bottom:auto;top:calc(100% + 6px);border-radius:5px 16px 16px 16px}.rosie .gSay{left:calc(100% + 10px);top:50%;bottom:auto}.come{padding:10px 16px}.come b{font-size:16px}.come span{font-size:15px}#draftBack{height:44px;font-size:15px}#draftBack small{font-size:14px}}
+.land .one{padding-block:clamp(40px,6vh,72px)}.one .ttl{margin:0 0 .22em!important;text-align:center}.oneSay{margin:0 0 clamp(16px,2.600vh,30px);font-size:var(--lead);font-weight:640;letter-spacing:-.045em;color:var(--muted);text-align:center}#seatShow{width:min(100%,1320px)}.lead{margin:.5em 0 0;font-size:clamp(17px,1.500vw,24px);font-weight:640;letter-spacing:-.045em;text-align:center;opacity:.78;word-break:keep-all}.lead:empty{display:none}#hello h1:after{left:39.500%!important;width:20%!important}.way{margin-left:14px;font-size:var(--lead);font-weight:640;letter-spacing:-.045em;opacity:.68}
+@media(max-width:760px){.way{display:block;margin:4px 0 0;font-size:15.500px}#hello h1{font-size:9.600vw!important}.oneSay{word-break:keep-all}}
+.gHey{position:absolute;left:50%;bottom:calc(100% - 4px);z-index:8;width:max-content;color:var(--ink);font-size:15px;font-style:normal;font-weight:780;line-height:1.2;letter-spacing:-.04em;translate:-50% 0;rotate:-6deg;pointer-events:none;animation:gHey 2.400s ease-in-out infinite}@keyframes gHey{0%,100%{transform:none}50%{transform:translateY(-4px)}}.peek.say .gHey,.buddy:is(:hover,.hi) .gHey{opacity:0}.rosie .gHey{font-size:19px;rotate:-14deg;bottom:calc(100% - 8px);left:26%}.gHey.kid{font-size:16px;bottom:calc(100% + 2px)}
+.land .peek{background:none!important}.gSay{padding:0!important;background:none!important;box-shadow:none!important;color:var(--ink)!important;font-size:18px}.rosie .gSay{font-size:clamp(20px,1.500vw,25px);font-weight:820}
+@media(prefers-reduced-motion:reduce){.gHey{animation:none}}@media(max-width:760px){.gHey{font-size:14px}.rosie .gHey{font-size:17px}.gSay{font-size:16px;max-width:86vw}.peek{z-index:4}.gHey.kid{font-size:14px}}
+#easyShow,#chanShow{width:100%}.oneSay em,.land #hello .lead em{display:inline-block;padding:.04em .42em .08em;border-radius:.42em .5em .46em .12em;rotate:-2deg;background:var(--lemon);color:#1c1a10;font-style:normal;font-size:1.260em;font-weight:870;letter-spacing:-.055em;line-height:1.3}
+.land main>section:not(#hello){overflow:clip visible}.peek.up .gSay{right:auto;left:0;top:auto;bottom:calc(100% + 6px);translate:0 0!important}.tourMake{display:flex;justify-content:center;margin-top:22px}.tourMake .pill{height:54px;padding:0 26px;font-size:18px;font-weight:800}#tour{width:100%}
 /* 그림 위에는 글을 얹지 않는다 */
 .frame>img{inset:0;height:100%;transform:none}.stack .frame>img{inset:0;height:100%}
 .node u{top:calc(100% - 4px);translate:-50% 0}.vinyl .node u,.rom .node u,.volume .node u,.leafday .node u{display:none}.slip{display:none}
-#growing .canvas{touch-action:pan-y}.calm :is(.twig,.resident,.field path){animation:none}
-#growing .zoom{display:none}
-.spread{gap:8px}#reelRow span{margin-right:auto}#reelRow .chip{min-height:34px;padding:6px 13px;position:relative}#reelRow .chip::after{content:"";position:absolute;inset:-6px 0}
-#feature .screen{border-radius:0;background:#000;min-height:200px}#feature .screen iframe{border:0}
-#reelLine{min-height:1.35em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#samples>button>div{height:clamp(188px,18vw,318px)}#samples .stuck{width:50px}#samples *{scrollbar-width:none}
-#seeStyles{margin-top:6px}
-@media(max-width:600px){.sky figure{touch-action:pan-y}#feature .screen{margin-inline:calc(-1*var(--pad));width:auto}#samples>button>div{height:162px}#family{padding-top:0}}
-#samples :is(.node u,.zoom,.variant,.books,.tear,.turn,.flip,.slip,.torn-pile){display:none}#samples .volume{height:74%;margin:0}#samples .pad{width:min(64cqw,180px);margin:0}#samples .leafday{gap:8px;padding:6% 5%;border-top-width:12px}#samples .leafday b{font-size:clamp(13px,6cqw,19px)}#samples .canvas{cursor:inherit}#samples .pinboard{cursor:inherit}#samples .wall .node,#samples .wall .canvas .node{border-radius:12px;padding:4px}
-/* 둘러보기: 트리 | 순간 */
-/* #3045: 트리/순간 고르개(높이 42px·좁은 화면 36px)는 두 단추가 맞닿아 있어 위아래로만 4px씩 넓혀 누름 높이 44px(좁은 화면 44px)로. */
-.look2{display:inline-flex;padding:4px;border-radius:26px;background:#8882;margin-right:14px}.look2 button{height:42px;padding:0 20px;border-radius:22px;font-size:17px;font-weight:720;position:relative}.look2 button::after{content:"";position:absolute;inset:-4px 0}.look2 [aria-pressed=true]{background:#ffe143;color:#191a11}.shelfTop h3{margin-right:auto}
-@media(max-width:600px){.look2{margin-right:9px}.look2 button{height:36px;padding:0 14px;font-size:15px}}
-.land .sky figure{transition:opacity .25s,box-shadow .25s,scale .5s cubic-bezier(.18,.78,.18,1),rotate .5s}.land .sky figure.front{scale:1.18;z-index:3;opacity:1;box-shadow:0 0 0 4px #ffe143,0 22px 50px #000a}
+.spread{gap:8px}
+@media(max-width:600px){.sky figure{touch-action:pan-y}#family{padding-top:0}}
+.shelfTop h3{margin-right:auto}.shelfTop .arrows{margin-left:auto}#piles small i{font-style:normal;display:inline}:host(:not(:lang(ko))) #piles small i{display:none}
+@media(max-width:600px){#piles small i,:host(:not(:lang(ko))) .shelfTop h3{display:none}.shelfTop h3{white-space:nowrap;font-size:16px}}
+.land .sky figure{transition:opacity .25s,box-shadow .25s,scale .5s cubic-bezier(.18,.78,.18,1),rotate .5s}.land .sky figure.front{scale:1.18;z-index:3;opacity:1;box-shadow:0 0 0 4px var(--lemon),0 22px 50px #000a}
+/* 템플릿 상자 */
+#styles{padding-block:34px 0!important;gap:0;justify-content:flex-start}.land #styles .choose h2{font-size:clamp(30px,3.5vw,60px);margin-bottom:clamp(10px,2vh,22px)}#shelf{width:min(100%,1440px)}#styles footer{position:static;width:100%;padding:16px 0;margin-top:auto}
+.buddy em{position:absolute;bottom:calc(100% - 2px);left:50%;transform:translate(-50%,6px);z-index:4;background:var(--c);color:#191817;border-radius:22px 22px 22px 5px;padding:8px 15px;font-size:15px;line-height:1.28;font-style:normal;font-weight:620;letter-spacing:-.04em;white-space:nowrap;text-align:left;opacity:0;pointer-events:none;transition:opacity .2s,transform .25s cubic-bezier(.2,.8,.2,1.2);box-shadow:0 6px 20px #0003}.buddy em b{display:block;font-weight:830}.buddy:is(:hover,:focus-visible,.hi) em{opacity:1;transform:translate(-50%,-4px)}.land .buddy:after{content:none}
+.buddy:first-child em{left:0;transform:translate(0,6px)}.buddy:first-child:is(:hover,:focus-visible,.hi) em{transform:translate(0,-4px)}.buddy:last-child em{left:auto;right:0;transform:translate(0,6px);border-radius:22px 22px 5px 22px}.buddy:last-child:is(:hover,:focus-visible,.hi) em{transform:translate(0,-4px)}
+@media(max-width:600px){.land #styles .choose h2{font-size:8.2vw}#shelf{--pad:20px}.buddy:nth-child(2) em{left:0;transform:translate(0,6px)}.buddy:nth-child(2):is(:hover,:focus-visible,.hi) em{transform:translate(0,-4px)}.buddy:nth-child(6) em{left:auto;right:0;transform:translate(0,6px)}.buddy:nth-child(6):is(:hover,:focus-visible,.hi) em{transform:translate(0,-4px)}}
 /* LIMONE 76 · 대문 · 여기부터 이 파일 끝까지 */
-:host{--black:#0e0e13;--paper:#fffaf1;--lemon:#ffe04d}
+:host{--black:#0e0e13;--paper:#fffaf1;--lemon:var(--brand,#ffe04d)}
 .land{--ink:#fffdf7;--muted:#b4b4c2}
-#mast{height:82px;background:linear-gradient(#0e0e13de,#0e0e1300)}
-/* #3045: 머리줄 단추들의 누름 칸을 44px로 넓힌다 — 보이는 크기는 그대로다(로고·글 단추는 위아래, 동그란 단추는 좌우 4.5px·위아래 5px, 로그인은 위아래 4px). */
-#mast .logo{position:relative}#mast .logo::after{content:"";position:absolute;inset:-7px 0}
-#mast nav [data-go]{position:relative}#mast nav [data-go]::after{content:"";position:absolute;inset:-12px -8px}
-#mast nav .circle{position:relative}#mast nav .circle::after{content:"";position:absolute;inset:-5.5px}
-#account{position:relative}#account::after{content:"";position:absolute;inset:-5px 0}
-#mast.light{background:linear-gradient(#fffaf1ed,#fffaf100)}
-.logo{font-size:28px;gap:7px;letter-spacing:-.077em}
-.logo img{width:37px;height:37px;transition:rotate .36s}
-.logo:hover img{rotate:16deg}
-#mast nav{font-size:16px;gap:23px;font-weight:670}
-#mast nav .circle,#account,#motion,.down{background:color-mix(in srgb,var(--black) 58%,transparent);backdrop-filter:blur(18px);border:1px solid #ffffff29}
-#mast.light nav :is(.circle,#account),.light :is(#motion,.down){background:#fff9;border-color:#37282823}
-#account{font-size:15px;font-weight:740;margin-left:-9px;height:42px;padding:0 21px}
+#motion,.down{background:color-mix(in srgb,var(--black) 58%,transparent);backdrop-filter:blur(18px);border:1px solid #ffffff29}
+.light :is(#motion,.down){background:#fff9;border-color:#37282823}
+/* 머리줄은 사이트의 것 하나라 이 안의 화면은 그 아래부터 선다 */
+section{min-height:min(calc(100svh - 64px),1080px);padding-block:46px 46px}#hello{padding:30px 0 78px}#styles{min-height:calc(100svh - 64px)}.shelfTop h3{margin:0 18px 0 0}#styles #shelf{--pic:clamp(96px,calc((100svh - 400px)/3),232px)}
 #hello{background:radial-gradient(ellipse at 46% 50%,#23212d 0%,#131219 46%,#0c0d11 81%)}
 .land.light #hello{background:radial-gradient(ellipse at 53% 51%,#fffef8,#fff7ed 58%,#f5f0ff)}
 .land .sky figure:nth-child(n){border-radius:22px;background:#27272d;padding:4px;box-shadow:inset 0 0 0 1px #ffffff45,0 16px 40px #0004;opacity:.67}
@@ -61,149 +57,128 @@ main{display:block}
 .intro:after{width:9.82em;aspect-ratio:960/490;background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20960%20490%22%3E%3Cg%20fill%3D%22none%22%20stroke%3D%22%23ae9ce0%22%20opacity%3D%22.24%22%20stroke-width%3D%221%22%3E%3Cpath%20d%3D%22M96%20141Q460%20-31%20860%20135%22%20stroke-dasharray%3D%223%207%22%2F%3E%3Cpath%20d%3D%22M156%20377Q454%20508%20819%20382%22%20stroke-dasharray%3D%223%207%22%2F%3E%3C%2Fg%3E%3Cpath%20fill%3D%22%23ffdf62%22%20transform%3D%22translate(84%20145)%20scale(1.5)%22%20d%3D%22M0%20-10C1%20-3%202%20-1%209%200C2%201%201%203%200%2010C-1%203%20-2%201%20-9%200C-2%20-1%20-1%20-3%200%20-10Z%22%2F%3E%3Cpath%20fill%3D%22%23f490b6%22%20transform%3D%22translate(122%2096)%20scale(0.55)%22%20d%3D%22M0%20-10C1%20-3%202%20-1%209%200C2%201%201%203%200%2010C-1%203%20-2%201%20-9%200C-2%20-1%20-1%20-3%200%20-10Z%22%2F%3E%3Cpath%20fill%3D%22%23cab1ff%22%20transform%3D%22translate(321%2071)%20scale(0.78)%22%20d%3D%22M0%20-10C1%20-3%202%20-1%209%200C2%201%201%203%200%2010C-1%203%20-2%201%20-9%200C-2%20-1%20-1%20-3%200%20-10Z%22%2F%3E%3Cpath%20fill%3D%22%23fff1ad%22%20transform%3D%22translate(536%2058)%20scale(1.15)%22%20d%3D%22M0%20-10C1%20-3%202%20-1%209%200C2%201%201%203%200%2010C-1%203%20-2%201%20-9%200C-2%20-1%20-1%20-3%200%20-10Z%22%2F%3E%3Cpath%20fill%3D%22%23fc8cad%22%20transform%3D%22translate(729%2089)%20scale(0.66)%22%20d%3D%22M0%20-10C1%20-3%202%20-1%209%200C2%201%201%203%200%2010C-1%203%20-2%201%20-9%200C-2%20-1%20-1%20-3%200%20-10Z%22%2F%3E%3Cpath%20fill%3D%22%23ffe57d%22%20transform%3D%22translate(865%20145)%20scale(1.3)%22%20d%3D%22M0%20-10C1%20-3%202%20-1%209%200C2%201%201%203%200%2010C-1%203%20-2%201%20-9%200C-2%20-1%20-1%20-3%200%20-10Z%22%2F%3E%3Cpath%20fill%3D%22%23cab1ff%22%20transform%3D%22translate(884%20107)%20scale(0.7)%22%20d%3D%22M0%20-10C1%20-3%202%20-1%209%200C2%201%201%203%200%2010C-1%203%20-2%201%20-9%200C-2%20-1%20-1%20-3%200%20-10Z%22%2F%3E%3Cpath%20fill%3D%22%23ffaaac%22%20transform%3D%22translate(785%20396)%20scale(0.85)%22%20d%3D%22M0%20-10C1%20-3%202%20-1%209%200C2%201%201%203%200%2010C-1%203%20-2%201%20-9%200C-2%20-1%20-1%20-3%200%20-10Z%22%2F%3E%3Cpath%20fill%3D%22%23b3dbf4%22%20transform%3D%22translate(138%20363)%20scale(1.06)%22%20d%3D%22M0%20-10C1%20-3%202%20-1%209%200C2%201%201%203%200%2010C-1%203%20-2%201%20-9%200C-2%20-1%20-1%20-3%200%20-10Z%22%2F%3E%3Cpath%20fill%3D%22%23ffdf62%22%20transform%3D%22translate(221%20403)%20scale(0.78)%22%20d%3D%22M0%20-10C1%20-3%202%20-1%209%200C2%201%201%203%200%2010C-1%203%20-2%201%20-9%200C-2%20-1%20-1%20-3%200%20-10Z%22%2F%3E%3Ccircle%20cx%3D%22423%22%20cy%3D%2262%22%20r%3D%223.1%22%20fill%3D%22%23d6ed76%22%2F%3E%3Ccircle%20cx%3D%22654%22%20cy%3D%22434%22%20r%3D%223.3%22%20fill%3D%22%23a583f9%22%2F%3E%3Ccircle%20cx%3D%22288%22%20cy%3D%22424%22%20r%3D%222.5%22%20fill%3D%22%23ff8dac%22%2F%3E%3C%2Fsvg%3E") center/contain no-repeat;font-size:var(--size)}
 .land.light .intro:before{background:radial-gradient(ellipse at 31% 47%,#ffdfe963,transparent 45%),radial-gradient(ellipse at 68% 56%,#ffe78042,transparent 49%)}
 #family{width:max-content;gap:.025em;font-size:var(--size);padding:0;margin-bottom:.24em}
-#family .buddy{width:1.18em;font-size:inherit;isolation:isolate}
+#family .buddy{width:1.05em;font-size:inherit;isolation:isolate}
 .buddy:before{content:"";position:absolute;inset:17% 5%;border-radius:50%;background:var(--c);opacity:0;filter:blur(22px);transition:opacity .24s;z-index:-1}
 .buddy:is(.hi,:hover,:focus-visible):before{opacity:.42}
 .buddy:after{line-height:1.2;top:-34px;box-shadow:0 4px 20px #21172b22;padding:7px 14px;border-radius:16px 16px 16px 5px}
-#family .buddy:is(:first-child,:last-child){translate:0 .13em}
-#family .buddy:nth-child(2),#family .buddy:nth-child(5){translate:0 -.015em}
-#family .buddy:is(:nth-child(3),:nth-child(4)){translate:0 -.09em}
+#family .buddy:is(:first-child,:last-child){translate:0 .15em}
+#family .buddy:is(:nth-child(2),:nth-child(6)){translate:0 .01em}
+#family .buddy:is(:nth-child(3),:nth-child(5)){translate:0 -.075em}
+#family .buddy:nth-child(4){translate:0 -.11em}
 #family .lemon{filter:drop-shadow(0 8px 8px #08061130)}
-#hello .intro h1{position:relative;font-size:var(--size);letter-spacing:-.068em;word-spacing:.01em;line-height:1.11;font-weight:870;white-space:nowrap}
-#hello .intro h1.wrap{white-space:normal;line-height:1.06}
+#hello .intro h1{position:relative;font-size:calc(var(--size)*var(--tight,1));letter-spacing:-.068em;word-spacing:.01em;line-height:1.11;font-weight:870;white-space:nowrap}
 #hello h1:after{content:"";position:absolute;top:96%;left:48.5%;width:24%;height:.21em;background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20202%2020%22%3E%3Cpath%20fill%3D%22%23ffde49%22%20d%3D%22M3%2016Q68%20-7%20191%207Q205%209%20193%2013Q100%205%2018%2019Q0%2022%203%2016Z%22%2F%3E%3C%2Fsvg%3E") center/contain no-repeat;rotate:-2deg}
 #hello h1 span{position:relative;color:var(--lemon)}
 #hello h1 span:after{content:"";position:absolute;bottom:.395em;left:.09em;width:.16em;height:.092em;border-radius:100% 0 95% 0;rotate:-9deg;background:#92cb68}
 #first{width:min(570px,85vw);max-width:100%;padding:7px 7px 7px 24px;gap:13px;margin-top:clamp(34px,5.4vh,62px);border:1px solid #ffffff30;background:linear-gradient(114deg,#ffffff18,#ffffff09),#1d1c25e8;box-shadow:inset 0 1px #ffffff08,0 12px 42px #06051040}
 #first:before{content:"";display:block;width:23px;height:23px;background:var(--muted);mask:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20fill%3D%22none%22%20stroke%3D%22%23000%22%20stroke-linecap%3D%22round%22%20stroke-width%3D%222.2%22%20d%3D%22m9%2015%206-6m-3-2%202-2a4.95%204.95%200%201%201%207%207l-4%204a5%205%200%200%201-6%200m1%201-2%202a4.95%204.95%200%200%201-7-7l4-4a5%205%200%200%201%206%200%22%2F%3E%3C%2Fsvg%3E") no-repeat center/contain}
-/* #3045: 링크 입력칸은 글자만 보이는 칸이라 상자 높이만 44px로 맞춘다(폼 높이는 옆 단추가 정하므로 보이는 변화 없음). */
-#first input{font-size:18px;font-weight:540;min-height:44px}
+#first input{font-size:18px;font-weight:540}
 #first input::placeholder{color:#bdbbc7}
-#first:focus-within{outline:none;border-color:#ffe04d;box-shadow:0 0 0 5px #ffdc4817}
+#first:focus-within{outline:none;border-color:var(--lemon);box-shadow:0 0 0 5px #ffdc4817}
 #first .primary{height:54px;min-width:108px;font-size:18px;font-weight:800;justify-content:center;padding:0 20px;gap:6px}
 #first .primary:before{content:"";width:20px;height:20px;background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22M12%2021v-7M12%2015C12%207%2017%204%2022%204Q22%2015%2012%2015ZM12%2018C11%2012%209%209%202%209Q2%2018%2012%2018Z%22%20stroke-width%3D%222%22%20stroke%3D%22%23191912%22%20fill%3D%22none%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fsvg%3E") center/contain no-repeat}
 .land.light #first{background:#fffe;box-shadow:0 9px 28px #7a463417,inset 0 1px #fff;border-color:#25172b24}
 .land.light #first input::placeholder{color:#75717d}
 .land.light #first:focus-within{border-color:#eec742;box-shadow:0 0 0 4px #f9c62e2a}
-/* #3045: 움직이기·트리 보러 가기(42px·좁은 화면 37px)는 보이는 크기 그대로 두고 누름 칸만 위아래좌우 5px씩 넓혀 44px 이상으로. */
 #motion,.down{width:42px;height:42px;bottom:26px;border-radius:50%}
-#motion::after,.down::after{content:"";position:absolute;inset:-5px}
 #progress button[aria-current=true]:before{background:#ffc744}
 .land:not(.paused) .intro:after{animation:starlight 3.6s ease-in-out infinite alternate}
 @keyframes starlight{from{opacity:.55}to{opacity:1}}
 #trees{background:radial-gradient(ellipse at 43% 33%,#fff4e3,transparent 56%),var(--paper)}
-.night #trees,#styles,.night #friends{background:#101015}
+.night #trees,.night #styles{background:#101015}
 .land.light #styles{background:#fffaf1}
 .poster h2{font-weight:900;letter-spacing:-.08em;line-height:.813}
-/* #3022: 영문 장식 문장 대신 예시 표시 */
-.poster h2.pick{font-size:clamp(34px,6vw,88px);line-height:1.08;letter-spacing:-.055em}
-.poster .sticker{filter:drop-shadow(0 12px 8px #75445222)}
 #piles .stack small{background:#fa719a;border:3px solid white;box-shadow:0 4px 12px #a32f572b}
 .pile b{font-weight:760}
-/* #3045: 좁은 화면 '나도 만들어 볼래요'·'트리 열기' 알약(41px)은 보이는 크기 그대로 두고 누름 높이만 위아래 2px씩 넓혀 45px로. */
-#moment .tools .pill{position:relative}#moment .tools .pill::after{content:"";position:absolute;inset:-2.5px 0}
-.look2{background:#8881;border:1px solid var(--line)}
-.look2 [aria-pressed=true]{background:var(--ink);color:var(--paper)}.night .look2 [aria-pressed=true]{color:#111115}
-#feature .screen{box-shadow:0 14px 32px #0002}
-#feature em{color:#f1ca36}
-.light #feature em{color:#448350}
-#friends{padding-block:92px 54px;gap:26px}
-#friends .choose h2,#styles .choose h2{font-size:clamp(35px,4.5vw,69px)}
-#bigAdd{width:min(920px,100%);background:linear-gradient(120deg,#ffdc3e,#fff29b);padding:22px 6%;border-radius:30px;box-shadow:0 12px 28px #9a761018}
-#bigAdd b{font-size:clamp(23px,2.35vw,36px)}
-#filters .chip{font-size:15px;border-color:transparent;background:var(--surface);position:relative}#filters .chip::after{content:"";position:absolute;inset:-6px 0}
-#filters .chip[aria-pressed=true]{background:var(--ink)}
-/* #3060 A-2·A-3(혜림 확정 1차): 놀이 메뉴는 여섯 분류 칩(두 줄로 접히면 칩 누름 칸이 서로 닿지 않게 줄 사이를 띄운다)과 열두 장 한 판—컴퓨터 4칸·폰 2칸. */
-#filters{gap:14px 6px}
-/* #3045: 넓은 화면에서 놀이 카드 판이 오른쪽 장 안내 점 줄(고정, 44px) 아래까지 뻗어 겹쳤다 — 판 최대 폭을 줄여 점 줄 왼쪽에서 끝나게 한다. */
-#choices{max-width:1240px;overflow:visible;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;padding:12px 3px 19px}
-#choices .choiceWrap{position:relative;min-width:0}
-/* #790: 이름이 두세 줄이 되어도 같은 줄의 카드 높이를 맞춘다. */
-#choices .choice{position:relative;width:100%;height:100%;border-radius:26px;gap:4px;padding:13px 5px 19px;background:radial-gradient(ellipse at 50% 9%,#fffc,transparent 68%),var(--c);box-shadow:inset 0 0 0 1px #190c1b09}
-#choices .choice .lemon{width:clamp(80px,8.2vw,136px)}
-#choices .choice b{font-size:clamp(16px,1.42vw,23px);margin-top:6px}
-#choices .choice small{font-size:14px}
-/* 놀이 카드 오른쪽 위 작은 흰 동그라미 +(보이는 28px, 누름 칸 44px) = 내 영상으로 만들기 */
-#choices .makePlus{position:absolute;right:8px;top:8px;z-index:3;width:28px;height:28px;padding:0;display:grid;place-items:center;border-radius:50%;border:1px solid #8888;background:#fff;color:#111;font-size:18px;line-height:1}
-#choices .makePlus::after{content:"";position:absolute;inset:-9px}
-#styles{padding-top:95px;gap:34px}
 @media(max-width:600px){
- /* #3045: 좁은 머리줄은 좌우 여백을 19→10px 로 줄여(14px 확보) 누름 칸을 넓혀도 단추들이 서로 닿지 않게 한다. */
- #mast{height:66px;padding-inline:10px}#mast nav{gap:8px}.logo{font-size:23px;gap:4px}.logo img{height:30px;width:30px}
- #account{margin-left:0}
- /* #3073(#3076 /v5/ 고침): 좁은 대문 머리줄 — 여섯 말과 글꼴 폭이 달라져도(넓은 대체 글꼴) 넘침·겹침 0.
-    로고는 그림만 남기고(44px 누름 칸, 홈 머리줄 #3055 와 같은 규칙), 로고·메뉴 사이에 고정 틈을 둔다.
-    로그인(내 공간) 단추는 긴 말(태국어·일본어 등)에서 글자가 길어지지 않도록 사람 그림만으로 두고(여섯 말이 같은 모양, 모양은 #mast nav .circle 과 같은 동그라미) 글은 읽기 이름에 둔다. */
- #mast{gap:10px}
- #mast .logo{font-size:0;gap:0;min-width:44px;min-height:44px;justify-content:center}
- #mast nav{gap:10px}
- #mast .to41{padding:0 8px}
- #account{width:35px;height:35px;min-width:35px;padding:0;justify-content:center;gap:0;font-size:0}
- #account::after{inset:-5.5px}
- #account .accountUser{display:block}
- #account .accountSay{display:none}
+ section{min-height:calc(100svh - 120px);padding-block:30px 34px}#hello{padding:26px 0 74px}#styles{min-height:calc(100svh - 120px);padding-block:26px 0}.shelfTop h3{margin-right:10px}
  .land .sky figure:nth-child(n){border-radius:16px;padding:3px}
  .sky figure button,.sky figure .frame{border-radius:13px}
  .intro{--size:11.4vw}
  .intro:after{width:103vw;top:47%}
- #family .buddy{width:1.3em}
+ #family .buddy{width:1.12em}
  #family{margin-bottom:.44em}
  #first{width:87.5vw;gap:9px;margin-top:35px;padding:5px 5px 5px 17px}
  #first:before{width:19px;height:19px}
  #first input{font-size:16px}
  #first .primary{min-width:78px;padding:0 14px;height:46px;font-size:16px;gap:4px}
  #first .primary:before{width:17px;height:17px}
- #friends{gap:21px;padding-block:78px 42px}#friends .choose h2{font-size:9vw}
- #choices{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}#choices .choice{border-radius:19px;padding:14px 6px}
- #choices .choice small{font-size:12px}#choices .choice b{font-size:16px}
- #bigAdd{padding:12px;border-radius:21px;gap:5px}#bigAdd div{width:88%}
- #filters{gap:13px 4px}#filters .chip{font-size:14px;padding:7px 10px}
  #motion,.down{width:37px;height:37px;bottom:22px}
 }
 @media(prefers-reduced-motion:reduce){.land .intro:after{animation:none!important}}
-
-#mast #mode{margin-right:0}
 @media(max-width:600px){
  .land .sky figure:is(:nth-child(4),:nth-child(5)):not(.front,.held){opacity:.23}
  .land .sky:after{background:radial-gradient(ellipse 75% 31%,#17161ff5 30%,#1312199e 56%,transparent 95%)}
  .land.light .sky:after{background:radial-gradient(ellipse 76% 34%,#fffaf1f5 27%,#fffaf1b3 52%,transparent 94%)}
-}/* 러브트리 5: 4.1로 돌아가는 작은 링크 */
-#mast .to41{position:relative;display:inline-flex;align-items:center;height:44px;min-height:44px;padding:0 14px;border-radius:99px;border:1px solid currentColor;font-size:14px;font-weight:680;color:inherit;white-space:nowrap;text-decoration:none}#mast .to41::after{content:"";position:absolute;left:0;right:0;top:0;bottom:0}#mast .to41:hover{background:color-mix(in srgb,currentColor 14%,transparent)}
-@media(max-width:600px){#mast .to41{font-size:12px;padding:0 10px;height:44px}#mast .to41::after{top:0;bottom:0}}
-
-/* #3000: 대문 머리줄의 언어 고르기 단추 */
-/* #3073(#3076 /v5/ 고침): 지구본 그림 + 지금 언어 이름(자기 말로) 알약 단추. 좁은 머리줄(600px 이하)은 지구본만(35px 동그라미, ::after 로 누름 칸 44px). */
-#mast #langGo,#mast [data-lang-go]{display:inline-flex;align-items:center;justify-content:center;gap:5px;width:auto;min-width:44px;height:38px;padding:0 12px;border-radius:999px;font-size:12px;font-weight:760;letter-spacing:-.02em;white-space:nowrap}
-#mast [data-lang-go] .langGlobe{width:17px;height:17px;flex:none}
-@media(max-width:600px){#mast #langGo,#mast [data-lang-go]{gap:0;width:35px;min-width:0;height:35px;padding:0}#mast [data-lang-go] .langName{display:none}}
-/* #3073: 아주 좁은 머리줄(380px 이하) — 여백·간격을 줄이고 두 동그라미 단추를 33px 로 하고 ::after 를 7px 넓혀 누름 칸 45px 을 지킨다. */
-@media(max-width:380px){
- #mast{gap:8px;padding-inline:8px}
- #mast nav{gap:13px}
- #mast nav .circle,#mast [data-lang-go]{width:33px;height:33px}
- #mast nav .circle::after{inset:-7px}
- #mast .to41{padding:0 6px}
- #account{width:33px;height:33px;min-width:33px}
- #account::after{inset:-7px}
 }
-/* #3063 M0: 대문 머리줄 판 고르기 — 넓은 화면 알약 셋. 좁은 대문 머리줄은 이미 꽉 차서(#3045) 대문에서는 넓은 화면에만 둔다. */
-#mast .verSwitch{display:inline-flex;align-items:center;gap:6px;flex:none}
-#mast .verSwitch>a{box-sizing:border-box;position:relative;display:inline-flex;align-items:center;justify-content:center;min-width:44px;height:28px;padding:0 8px;border-radius:99px;border:1px solid currentColor;font-size:12px;font-weight:680;color:inherit;text-decoration:none;white-space:nowrap;flex:none}
-#mast .verSwitch>a::after{content:"";position:absolute;left:0;right:0;top:-10px;bottom:-10px}
-#mast .verSwitch>a:hover{background:color-mix(in srgb,currentColor 14%,transparent)}
-#mast .verSwitch>a[aria-current=page]{background:color-mix(in srgb,currentColor 16%,transparent);font-weight:800}
-#mast .verSwitch .verOpen{display:none}
-@media(max-width:640px){#mast .verSwitch{display:none}}
-/* #3094 묶음 ㄴ: 휴대폰에서는 대문에도 아래 메뉴(64px)가 있어 첫 칸의 ▷·↓ 를 그만큼 올린다 */
+/* 11차(105번 2-1): 누군가의 트리 카드 위에 마우스 · 손가락을 올리면 살짝 떠오름(누르면 그 트리로) */
+.pile{transition:transform .22s ease,box-shadow .22s ease}
+.pile:hover,.pile:focus-visible{transform:translateY(-6px);box-shadow:0 14px 26px #0005}
+@media(prefers-reduced-motion:reduce){.pile{transition:none}}
+.oneTree{margin-top:34px}.oneTree h3{font:800 clamp(20px,2.4vw,30px)/1.2 inherit;margin:0 0 14px;color:inherit}
+.pile{position:relative}.pile .rec{position:absolute;left:8px;top:8px;z-index:2;font:600 11px/1 inherit;padding:4px 7px;border-radius:999px;background:#fff;color:#111}
+/* 12차(108번 2 · 18:10): 한 그루 칸은 대문 가로 전체를 쓴다(#styles 가 flex 라서 칸이 줄어들던 것) */
+.oneTree{flex:0 0 100%;width:100%;min-width:0}
+/* 21차(117번): 같이 놀아요 제목을 다른 칸 제목(내 순간 담기)과 같은 크기로 */
+.land #plays h2{font-size:clamp(30px,3.5vw,60px);font-weight:840;letter-spacing:-.03em;margin-bottom:clamp(16px,2.6vh,30px)}
+@media(max-width:600px){.land #plays h2{font-size:8.2vw}}
+/* 22차(122번): 대문 제목을 "좋아하는 순간부터" 와 같은 글씨로 맞추고, 캐릭터와 레몬 점을 붙인다 */
+.land{--ttl:clamp(34px,min(4.300vw,7vh),76px)}
+.land .ttl{position:relative;display:block;width:max-content;max-width:100%;margin:0 auto clamp(18px,2.800vh,34px)!important;font-size:var(--ttl)!important;font-weight:870!important;letter-spacing:-.066em!important;word-spacing:.02em;line-height:1.14!important;text-align:center;text-wrap:balance;color:var(--ink)}
+.ttl .tx{font-weight:inherit}#saveTitle span{display:none}
+.ldot{display:inline-block;width:.46em;height:.46em;margin-left:.1em;vertical-align:-.05em;font-style:normal;transition:rotate .3s,scale .3s}.ldot svg{display:block;width:100%;height:100%;overflow:visible}
+.poster .ldot{width:.32em;height:.32em;margin-left:.05em;vertical-align:-.01em}
+.ttl .peek{display:inline-block;width:1.160em;height:1.160em;margin:-.3em .16em -.24em 0;vertical-align:middle;rotate:-9deg;filter:drop-shadow(0 6px 6px #0002)}
+.ttl .peek .lemon{width:100%;height:100%}
+.ttl:hover .ldot{rotate:24deg;scale:1.200}.land:not(.paused) .ttl:hover .peek{animation:peekaboo .6s ease-in-out}
+@keyframes peekaboo{35%{translate:0 -12%;rotate:7deg}70%{translate:0 0;rotate:-13deg}}
+.land .ttl.mid{--ttl:var(--sub);margin:0!important;text-align:left}
+.land .shelfTop .ttl{margin-right:auto!important}
+/* 마음이 움직인: 첫 줄은 크게, 다음 줄은 작게, 나만의 이야기는 스티커처럼 */
+#moment .mHead{width:100%;margin-bottom:clamp(22px,3.600vh,46px);text-align:center}#moment .mHead .ttl{margin-bottom:.22em!important}
+#moment .mHead p{margin:0;font-size:clamp(18px,1.900vw,32px);font-weight:640;letter-spacing:-.045em;line-height:1.7;color:var(--muted)}
+#moment .mHead em{display:inline-block;margin:0 .05em 0 .08em;padding:.06em .42em .1em;border-radius:.42em .5em .46em .12em;rotate:-2deg;background:var(--lemon);color:#1c1a10;font-style:normal;font-size:1.360em;font-weight:870;letter-spacing:-.06em;line-height:1.28;box-shadow:0 8px 20px #0003}
+/* 추천 딱지: 캐릭터 얼굴 + 추천 */
+.pile .rec{left:2px;top:0;display:flex;align-items:center;gap:3px;height:32px;padding:0 12px 0 34px;border-radius:18px 18px 18px 5px;background:var(--c,#ffeb97);color:#2a2418;font-style:normal;font-size:14px;font-weight:800;letter-spacing:-.03em;box-shadow:0 5px 14px #0002}
+.pile .rec .lemon{position:absolute;left:-7px;bottom:-4px;width:42px;height:42px;rotate:-10deg}
+/* 칸 사이: 세로로 긴 모니터에서 비던 것. 첫 화면만 화면 높이를 다 쓴다 */
+section:not(#hello){min-height:min(calc(100svh - 64px),58vw)}
+.land #moment{padding-block:clamp(44px,6vh,72px)}
+.land #trees{gap:clamp(24px,4vh,54px);padding-bottom:clamp(30px,5vh,60px)}
+.land #plays{padding-block:clamp(40px,6vh,72px)}
+.land #styles{min-height:0;padding-block:clamp(40px,6vh,72px) 0!important}
+.land .oneTree{margin-top:clamp(34px,6vh,70px)}
+#styles footer{margin-top:28px}
+@media(max-width:600px){
+ .land{--ttl:8.400vw}.land .ttl.mid{--ttl:7.200vw}.shelfTop h3.ttl{font-size:var(--ttl)!important}
+ section:not(#hello){min-height:0}
+ #moment .mHead p{font-size:4.500vw}
+}
+/* ---------- 37차(139번): 놀이 상자 그림(아스트라 2C) ---------- */
+      /* 대문의 .cover 와 이름이 겹쳐 LP 커버가 늘어나던 것 */
+/* 10판 12/25 11:50: 설명 글을 더 밝게, 폰에서는 폭에 맞춰 줄을 바꾼다 */
+.land #hello .lead{opacity:1;color:#f1ede6;line-height:1.5}.land.light #hello .lead{color:#3f3a35}@media(max-width:760px){.land #hello .lead{padding:0 18px;text-wrap:balance}.land #hello .lead br{display:none}}
+/* 10판 12/25 오후 */
+@media(max-width:760px){.land #moment{padding-block:28px}.land #moment .mHead{margin-bottom:14px}}
+@container style(--lite:1){.land :is(#motion,.down,.circle){backdrop-filter:none!important}}
+/* 대문 첫 줄: 아래 칸의 "바로바로 업데이트"처럼 붙임딱지로 힘을 준다 */.land #hello .lead em{margin-top:.24em;background:#ffb4c6}
+@media(max-width:760px){.land #hello .lead br{display:inline!important}}
+#playGrid{width:100%}
+#cardShow{width:100%}
+
+/* ---------- 5.1 에만 있는 것 ---------- */
+/* 누름 칸: 보이는 크기는 디자인 그대로 두고 보이지 않게만 넓힌다. 오른쪽 점은 점 사이가 24px 이라 옆으로만 넓힌다. */
+#progress button{position:relative;width:24px;height:24px}#progress button::after{content:"";position:absolute;inset:0 -10px}
+.arrows{gap:7px}.arrows .circle::after{inset:-6px -4.5px -6px -7.5px}.arrows .circle:last-child::after{inset:-6px -7.5px -6px -4.5px}      /* 사이가 7px 이라 바깥쪽으로 더 넓혀 서로 닿지 않는다 */
+#motion,.down{position:absolute}#motion::after,.down::after{content:"";position:absolute;inset:-5px}
+#styles footer button{position:relative}#styles footer button::after{content:"";position:absolute;inset:-14px 0}      /* 글마다 너비가 44 를 넘어 위아래로만 넓힌다 */
+#styles footer .old41{display:inline-flex;align-items:center;min-height:44px;margin-block:-12px;font-size:15px;font-weight:600;color:inherit}
+/* 휴대폰은 대문에도 아래 메뉴가 있어 첫 칸의 멈춤 · 아래로를 그만큼 올린다 */
 @media(max-width:760px){#motion,.down{bottom:calc(86px + env(safe-area-inset-bottom,0px))}}
-/* #3063 v51 배치 18: 대문 머리줄 — 말이 길거나 글꼴이 넓어 넘치면 door.js 가 t1 → t6 을 차례로 더한다. 글자는 14px 아래로 줄이지 않고 누름 칸은 44px 을 지킨다. */
-@media(min-width:601px){#mast{gap:12px}#mast :is(.logo,nav,nav>*){flex:none}}
-#mast.t1 .to41{display:none}#mast.t1 .verSwitch{display:inline-flex}      /* 4.1 은 판 고르기 안에도 있다 */
-#mast.t1 nav{gap:16px}#mast.t1 #account{margin-left:0}
-#mast.t2 .langName{display:none}#mast.t2 [data-lang-go]{width:38px;min-width:0;padding:0;gap:0}
-#mast .verOpen{position:relative;align-items:center;justify-content:center;min-width:44px;height:30px;padding:0 6px;border:1px solid currentColor;border-radius:99px;font-size:14px;font-weight:760;color:inherit}#mast .verOpen::after{content:"";position:absolute;inset:-8px 0}
-#mast.t3 .verSwitch>a{display:none}#mast.t3 .verSwitch .verOpen{display:inline-flex}#mast.t3 nav{gap:12px}
-#mast.t4 .logo{font-size:0;gap:0;min-width:44px;min-height:44px;justify-content:center}
-#mast.t5 #account{width:38px;height:38px;min-width:0;padding:0;justify-content:center;gap:0;font-size:0}#mast.t5 #account::after{inset:-3.5px}#mast.t5 #account .accountUser{display:block}#mast.t5 #account .accountSay{display:none}
-#mast.t6{gap:4px;padding-inline:6px}#mast.t6 nav{flex:0 1 auto;gap:10px;min-width:0;font-size:14px}#mast.t6 nav [data-go]{flex:0 1 auto;white-space:normal;line-height:1.1;min-width:0;overflow-wrap:anywhere}#mast.t6 nav [data-go]::after{inset:-14px -3px}
-@media(max-width:640px){#mast.t1 .verSwitch>a{display:none}#mast.t1 .verSwitch .verOpen{display:inline-flex}#mast.t1 nav{gap:10px}}
+/* 디자인에 없는 아주 좁은 화면: 친구 일곱의 누름 칸 */
+@media(max-width:345px){#family{gap:0}#family .buddy{width:44px}}
+#hello .intro h1.wrap{white-space:normal;text-wrap:balance}
+::slotted(footer){color:var(--muted)}
+/* 시연을 받기 전의 자리: 다 선 뒤의 높이와 같다 */
+#easyShow.wait{min-height:calc(clamp(390px,calc(100svh - 400px),620px) + 70px)}#chanShow.wait{min-height:calc(clamp(400px,calc(100svh - 390px),620px) + 141px)}#seatShow.wait{min-height:clamp(450px,calc(100svh - 330px),780px)}#cardShow.wait{min-height:clamp(320px,calc(100svh - 400px),620px)}#moveShow.wait{min-height:max(495px,clamp(430px,58svh,600px))}#tour.wait{min-height:calc(clamp(552px,calc(100svh - 345px),740px) + 120px)}#playGrid.wait{min-height:calc(clamp(300px,calc(100svh - 440px),640px) + 188px)}
+@media(max-width:760px){#easyShow.wait{min-height:calc(min(50svh,400px) + 211px)}#chanShow.wait{min-height:calc(min(54svh,440px) + 283px)}#seatShow.wait{min-height:calc(clamp(420px,calc(100svh - 136px),700px) + 46px)}#cardShow.wait{min-height:calc(clamp(410px,calc(100svh - 392px),540px) + 52px)}#moveShow.wait{min-height:calc(clamp(330px,53svh,400px) + 64px)}#tour.wait{min-height:calc(clamp(440px,calc(100svh - 188px),720px) + 106px)}#playGrid.wait{min-height:calc(clamp(320px,calc(100svh - 478px),520px) + 303px)}}
