@@ -147,3 +147,43 @@ export function say(n, text, typing = false) {
     if (over > 4) b.animate([{ transform: 'none' }, { transform: 'none', offset: .18 }, { transform: 'translateX(' + -(over + 10) + 'px)', offset: .86 }, { transform: 'translateX(' + -(over + 10) + 'px)' }], { duration: Math.max(3600, over * 16 + 2200), iterations: Infinity });
   });
 }
+
+// ---------- 새로 쓸 때의 모양 (담기 · 설정) ----------
+export const fresh = (ui) => ({ now: last() || ['stick', ''], ui, set: (v, k) => setLast(v, k), was: (v) => kept[v] ?? '' });
+let picked = false;
+// 담기 창에서 담은 순간: 고른 모양이 있으면 그것, 아니면 지난번에 고른 모양(first)으로 남는다.
+export const done = (x) => { const p = last(), v = picked; picked = false; return v && p ? choose(x, ...p) : first(x); };
+// 설정: 새로 쓸 때의 모양 고르는 줄 · [지금 있는 속마음도 모두] · 되돌리기
+export function setting() {
+  const w = el('div', 'mnMemo'), row = el('div', 'mkShapes'), kb = el('div', ''), see = el('div', 'mkSee'), ui = { open: true };
+  let sure = false, last = null;
+  row.setAttribute('role', 'group'); row.ariaLabel = T('r12_shapes');
+  const all = button('line small', T('r12_settingAll'), () => void wholeAll()), said = el('p', 'mkTip', ''), und = button('line small', T('undo'), () => { if (!last) return; const was = last; last = null; for (const [t, o] of was) look({ t, m: {} }, { memoView: o.memoView, [DEF[o.v]]: o[o.def], all: o.mv }); said.hidden = und.hidden = true; paint(); });
+  said.setAttribute('role', 'status'); said.hidden = und.hidden = true; und.type = 'button';
+  function paint() {
+    sure = false; const st = fresh(ui), [v, k] = st.now; ui.open = true;
+    const at0 = document.activeElement, had = at0 && w.contains(at0) ? at0.dataset.pick : '';
+    row.replaceChildren(...shapes(st, paint)); kb.replaceChildren(kinds(st, paint));
+    see.className = 'mkSee' + (under(v) ? ' mkSub' : ''); wear(see, v, k);
+    if (under(v)) say(see, T('r12_settingSample'), true); else see.replaceChildren(el('p', '', T('r12_settingSample')));
+    all.textContent = T('r12_settingAll');
+    if (had) w.querySelector('[data-pick="' + CSS.escape(had) + '"]')?.focus({ preventScroll: true });
+  }
+  async function wholeAll() {
+    if (!sure) { sure = true; all.textContent = T('r12_settingSure'); return; }
+    sure = false; const [v, k] = fresh(ui).now, was = Store.trees.map((t) => [t, { v, def: DEF[v], memoView: t.looks?.memoView || '', [DEF[v]]: t.looks?.[DEF[v]] || '', mv: t.looks?.mv || {} }]);
+    for (const [t] of was) look({ t, m: {} }, { memoView: v, [DEF[v]]: k, all: {} });
+    last = was.map(([t, o]) => [t, o]); paint();
+    said.textContent = T('r12_allDone', { x: nameOf(v) }); said.hidden = false; und.hidden = false;      // 설정 창 안에서 바로 누를 수 있는 되돌리기
+  }
+  paint(); w.append(el('b', '', T('r12_settingHead')), row, kb, see, el('p', 'mkTip', T('r12_settingTip')), all, said, und); return w;
+}
+// 담기 창: 속마음 칸 아래에도 같은 줄. 여기서 고르면 그 순간에, 안 고르면 지난번 모양으로 남는다.
+{ const ta = typeof document !== 'undefined' && document.getElementById('memo');
+  if (ta && !ta.dataset.look12) {
+    ta.dataset.look12 = '1'; const w = el('div', 'mkIn'), row = el('span', 'mkShapes'), kb = el('div', ''), ui = { open: false };
+    row.setAttribute('role', 'group'); row.ariaLabel = T('r12_shapes');
+    const fill = () => { const at0 = document.activeElement, had = at0 && w.contains(at0) ? at0.dataset.pick : ''; const st = { ...fresh(ui), set(v, k) { picked = true; setLast(v, k); } }; row.replaceChildren(...shapes(st, fill)); kb.replaceChildren(...(ui.open ? [kinds(st, fill)] : [])); if (had) w.querySelector('[data-pick="' + CSS.escape(had) + '"]')?.focus({ preventScroll: true }); };
+    w.append(row, kb); ta.after(w); fill(); ta.addEventListener('focus', fill); dispatchEvent(new Event('resize'));
+  }
+}

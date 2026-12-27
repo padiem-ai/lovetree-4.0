@@ -10,7 +10,7 @@
 .mkShapes span{display:none}
 /* ---------- 종류 고르는 줄 ---------- */
 :is(.mkPop,.mkIn,.mnMemo) .rmKinds{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin:0 0 9px}
-:is(.mkPop,.mkIn,.mnMemo) .rmSw{position:relative;display:grid;place-items:center;flex:none;width:34px!important;height:34px!important;min-height:0!important;margin:0!important;padding:0!important;border-radius:50%!important;overflow:hidden;background:var(--pp,#ffe98f)!important;background-image:var(--pg,none)!important;background-size:var(--pz,auto)!important;box-shadow:0 0 0 1px #00000024}
+:is(.mkPop,.mkIn,.mnMemo) .rmSw{position:relative;display:grid;place-items:center;flex:none;width:34px!important;height:34px!important;min-height:0!important;margin:0!important;padding:0!important;border-radius:50%!important;overflow:visible;background:var(--pp,#ffe98f)!important;background-image:var(--pg,none)!important;background-size:var(--pz,auto)!important;box-shadow:0 0 0 1px #00000024}
 :is(.mkPop,.mkIn,.mnMemo) .rmSw::after{content:"";position:absolute;inset:-5px}
 :is(.mkPop,.mkIn,.mnMemo) .rmSw[data-view=letter]{border-radius:7px!important}
 :is(.mkPop,.mkIn,.mnMemo) .rmSw[aria-pressed=true]{box-shadow:0 0 0 2px #fff,0 0 0 4px #2b2410}
@@ -122,11 +122,11 @@
  #letter.canDo:is([data-view=sub],[data-view=tv]) .ltSend{background:color-mix(in srgb,var(--pi) 18%,#0000)!important;color:var(--pi)!important}
 }
 /* ---------- 담기 창: 속마음 칸 아래 ---------- */
-.mkIn{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin:8px 0 2px;color:var(--ink)}
+.mkIn{display:flex;flex-wrap:wrap;align-items:center;gap:12px 14px;margin:8px 0 2px;color:var(--ink)}
 .mkIn .mkShapes{gap:10px}
 .mkIn .mkShapes button{display:flex!important;align-items:center;justify-content:center;gap:5px;width:auto!important;padding:0 9px!important}
 .mkIn .mkShapes button[aria-pressed=true] span{display:block;font-size:14px;font-weight:700;letter-spacing:-.05em;white-space:nowrap}
-.mkIn .rmKinds{margin:0;gap:10px}
+.mkIn .rmKinds{margin:0;gap:12px}
 /* ---------- 설정: 새로 쓸 때의 모양 ---------- */
 .mnMemo{display:grid;gap:12px;padding:14px 16px 16px}
 .mnMemo>b{font-weight:600}
@@ -142,7 +142,16 @@
 .mkSee{display:grid;place-items:center;min-height:62px;color:var(--ink)}
 .mkSee p{margin:0;padding:13px 22px 14px;border-radius:3px 3px 15px 3px;background-color:var(--pp,#ffe98f);background-image:var(--pg,none);background-size:var(--pz,auto);color:var(--pi,#2b2410);font-size:17px;font-weight:680;letter-spacing:-.04em;box-shadow:0 5px 14px #0002;rotate:-1deg}
 .mkSee[data-view=letter] p{width:100%;box-sizing:border-box;border-radius:3px;rotate:none;background-color:var(--pp,#fffdf5);font-weight:540}
-.mkSee[data-view=sub]{padding:0}
-.mkSee[data-view=sub] p{display:none}
+.mkSee.mkSub[data-view=tv]{padding:0}
+.mkSee[data-paper=pink]{--pp:#ffe0ea;--pi:#3b1f2a;--pl:#f3b9cb;--ps:#8a5568}
+.mkSee[data-paper=sky]{--pp:#dcefff;--pi:#1b2c3b;--pl:#b3d5f0;--ps:#4d6b84}
+.mkSee[data-paper=mint]{--pp:#dcf5e6;--pi:#1c3327;--pl:#b2dfc5;--ps:#4b735c}
+.mkSee[data-paper=lilac]{--pp:#ebe2ff;--pi:#2c2142;--pl:#cdbcf3;--ps:#69598c}
+.mkSee[data-paper=white]{--pp:#fff;--pi:#24211b;--pl:#e2ddd2;--ps:#6d675a}
+.mkSee[data-paper=line]{--pp:#fffdf5;--pi:#2a2a33;--pl:#cfd9ea;--ps:#6a7185;--pg:repeating-linear-gradient(#0000 0 calc(var(--lh,1.7em) - 1px),#c3d2ea calc(var(--lh,1.7em) - 1px) var(--lh,1.7em))}
+.mkSee[data-paper=grid]{--pp:#fbfdf8;--pi:#24302a;--pl:#d3e2d6;--ps:#62756a;--pg:linear-gradient(#cfe0d380 1px,#0000 1px),linear-gradient(90deg,#cfe0d380 1px,#0000 1px);--pz:18px 18px}
+.mkSee[data-paper=flower]{--pp:#fdf7ec;--pi:#3a2a26;--pl:#ecd8c4;--ps:#806a5e;--pg:linear-gradient(#fdf7ecc7,#fdf7ec8f),url(/v51/limone/paper-flowers.webp);--pz:auto,cover}
+.mkSee[data-paper=night]{--pp:#141736;--pi:#f4f2ff;--pl:#3a3f72;--ps:#b9b9de;--pg:radial-gradient(1.5px 1.5px at 18% 30%,#fff,#0000),radial-gradient(1.5px 1.5px at 62% 18%,#fff,#0000),radial-gradient(2px 2px at 82% 66%,#ffe9a8,#0000),radial-gradient(1.5px 1.5px at 36% 78%,#fff,#0000);--pz:170px 130px}
 .mnMemo .mkTip{margin:0;color:color-mix(in srgb,var(--ink) 62%,var(--bg));font-size:14px;line-height:1.45;letter-spacing:-.035em;word-break:keep-all}
 .mnMemo>.line{justify-self:start}
+.mnMemo :is(.mkTip,.line)[hidden]{display:none}
