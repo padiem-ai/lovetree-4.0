@@ -62,3 +62,5 @@
 .lovees .avatar{display:grid;place-items:center;flex:none;width:46px;height:46px;border-radius:50%;color:#2b2613;font-size:20px;font-weight:820;font-style:normal;line-height:1}
 .lovees .lvHue0{background-color:#ffd4d7}.lovees .lvHue1{background-color:#e3dbff}.lovees .lvHue2{background-color:#ffdbad}.lovees .lvHue3{background-color:#ddefa1}.lovees .lvHue4{background-color:#bfece7}.lovees .lvHue5{background-color:#cedffd}.lovees .lvHue6{background-color:#ffeb97}
 .lovees .avatar.faced{background-size:86% auto;background-position:50% 60%;background-repeat:no-repeat;font-size:0;color:transparent}
+/* #3213: 세계 첫눈 '내 초' — 놀이판의 #panel small 색(옅은 회색)에 묻히지 않고 초를 담은 판의 글자 빛을 따른다 */
+#panel .sc-two b small{color:inherit;font-size:15px;font-weight:760;line-height:1.15;letter-spacing:-.02em}

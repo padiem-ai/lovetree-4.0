@@ -76,6 +76,10 @@ export const REQUEST_RATE_LIMITS = Object.freeze({
   v5CountWrite: Object.freeze({
     account: Object.freeze([{limit:10,windowMs:10_000},{limit:30,windowMs:60_000}])
   }),
+  // #3213 80-3: 세계 첫눈 반한 초 — 손님도 노는 놀이라 IP 기준으로 센다(한 영상 한 손님 한 줄).
+  v5Taps: Object.freeze({
+    ip: Object.freeze([{limit:60,windowMs:10_000},{limit:240,windowMs:60_000}])
+  }),
   // #3000 묶음 E: 2인 방 — 만들기·들어가기·차례·나가기(로그인한 참가자만).
   v5Room: Object.freeze({
     account: Object.freeze([{limit:60,windowMs:10_000},{limit:240,windowMs:60_000}])

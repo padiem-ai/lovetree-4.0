@@ -18,7 +18,7 @@ const TikTok51=(()=>{
  // direct: 담기 창. 주소를 붙인 사람이 장면을 고르려는 것이라 바로 튼다. 막히면 그 창이 알린다.
  function make(slot,m,on){
    const start=Math.max(0,Number(m.start)||0),at=Math.floor(start),when=Math.floor(at/60)+':'+String(at%60).padStart(2,'0');
-   let frame=null,talk=null,gone=false,live=false,waiting=false,muted=!!on.quiet,vol=100,want=true,ready=false,landed=!(start>0),tries=0,asked=0,hold=null,held=0,late=0,stuck=0,prev=0,ran=0,id=idOf(m);
+   let frame=null,talk=null,gone=false,live=false,waiting=false,muted=!!on.quiet,vol=100,want=on.paused!==true,ready=false,landed=!(start>0),tries=0,asked=0,hold=null,held=0,late=0,stuck=0,prev=0,ran=0,id=idOf(m);
    const box=document.createElement('div');box.className='ttBox';box.style.cssText='position:relative;width:100%;height:100%;background:#000;overflow:hidden';slot.replaceChildren(box);
    const clock=()=>performance.now(),stop=()=>{live=false;ready=false;clearTimeout(late);clearTimeout(stuck);talk?.destroy();talk=null;frame=null};
    const hush=()=>{if(ready)talk.send(muted||vol===0?'mute':'unMute')};
@@ -61,7 +61,7 @@ const TikTok51=(()=>{
    // 누른 뒤: 그때 틱톡 재생기를 부른다
    async function open(){
      const had=box.contains(document.activeElement)||box.contains(box.getRootNode().activeElement);
-     waiting=false;live=true;want=true;ready=false;landed=!(start>0);tries=0;prev=0;ran=0;
+     waiting=false;live=true;want=on.paused!==true;ready=false;landed=!(start>0);tries=0;prev=0;ran=0;
      box.replaceChildren();if(had)slot.focus?.({preventScroll:true});on.state({data:-1});
      const mine=late=setTimeout(blocked,READY_MS);
      try{
@@ -70,11 +70,11 @@ const TikTok51=(()=>{
        if(gone||!live||late!==mine)return;
        const src=player.tiktokEmbedUrl(id);if(!src){blocked();return}
        frame=document.createElement('iframe');frame.className='tikFrame';
-       frame.src=src+'?autoplay=1&loop=0&rel=0&music_info=0&description=0&native_context_menu=0&closed_caption=0&fullscreen_button=0&controls=1&progress_bar=1&play_button=1&volume_control=1&timestamp=1';      // 디자인 tiktok.js 의 url() 과 같은 설정frame.title='TikTok';
+       frame.src=src+'?autoplay='+(want?1:0)+'&loop=0&rel=0&music_info=0&description=0&native_context_menu=0&closed_caption=0&fullscreen_button=0&controls=1&progress_bar=1&play_button=1&volume_control=1&timestamp=1';      // 디자인 tiktok.js 의 url() 과 같은 설정frame.title='TikTok';
        frame.allow='autoplay; encrypted-media; fullscreen; picture-in-picture';frame.allowFullscreen=true;frame.referrerPolicy='strict-origin-when-cross-origin';
        frame.style.cssText='position:absolute;inset:0;width:100%;height:100%;min-width:200px;min-height:200px;border:0;display:block;background:#000';
        talk=player.bindTiktokFrame(frame,{start,onTime:time,onSoftError:soft,onError:code=>{if(gone)return;if(code===2001)blocked();else on.error(on.direct?'tiktok-gone':code||5)},onState:s=>{if(s===1)want=true;on.state({data:s})},
-         onReady(){if(ready)return;ready=true;clearTimeout(late);asked=clock();if(start>0){hold=start;held=clock()}hush();if(want)talk.play()}});
+         onReady(){if(ready)return;ready=true;clearTimeout(late);asked=clock();if(start>0){hold=start;held=clock()}hush();if(want)talk.play();else{talk.seekTo(start);talk.pause()}}});
        box.replaceChildren(frame)
      }catch{blocked()}
    }

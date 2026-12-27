@@ -1,25 +1,39 @@
 'use strict';
-// 넓은 화면(761px 이상)의 메모: 확정 디자인 v7.12 의 notes.js · memobig.js · ease.js(느낌 한꺼번에 고르기)를 옮겼다. 좁은 화면은 /v5/memo.js 그대로다.
-//   편지지(기본) · 붙이기 · 자막. 한 줄 = 그 초에 남긴 한마디(ticks 의 {line, t}). 저장하는 길은 지금의 메모와 같다(Memo.put).
-//   유튜브 재생기 위에는 아무것도 얹지 않는다. 테이프와 자막은 재생기 바로 아래의 제자리를 차지한다.
+// 넓은 화면(761px 이상)의 메모: 확정 디자인 11판의 notes.js · look12.js · memobig.js · ease.js(느낌 한꺼번에 고르기)를 옮겼다. 좁은 화면은 /v5/memo.js 그대로다.
+//   모양 넷(포스트잇 · 편지지 · 전광판 · 예능 자막)과 종류는 look12.js 한 벌을 쓴다(#3376). 고르면 그 순간에만 남고 [이 트리 모두]는 트리 전체에 남는다.
+//   고치기와 삭제도 그 종이 위에서 한다. 저장하지 못하면 쓴 글은 칸에 그대로 둔다.
+//   한 줄 = 그 초에 남긴 한마디(ticks 의 {line, t}). 저장하는 길은 지금의 메모와 같다(Memo.put).
+//   유튜브 재생기 위에는 아무것도 얹지 않는다. 테이프 · 전광판 · 예능 자막은 재생기 바로 아래의 제자리를 차지한다.
 const NoteWide=(()=>{
  const {el,button}=LT,on=()=>TreeWide.on(),page=$('treePage');
- const VIEWS=['stick','letter','sub'],NAMES={stick:'memoStick',letter:'memoLetter',sub:'memoSub'},TAPE=['#f4ff4f','#ff7eb6','#7dff9b','#ffb257'],SUBSEC=6,MOST=2000;
+ const TAPE=['#f4ff4f','#ff7eb6','#7dff9b','#ffb257'],MOST=2000;
  const PEN='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1.200-4.300L16.600 4.300l3.100 3.100L8.300 18.800Z"/><path d="M14.500 6.400l3.100 3.100"/></svg>';
  const WIDE='<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></svg>';
  const box=el('section','letter');box.id='letter';box.ariaLabel=T('note');
- const by=el('p','ltBy'),slot=el('div','ltSlot'),list=el('ol','ltRows'),none=el('p','ltNone',T('nw_none')),form=el('form','ltWrite'),head=el('span','ltHead'),views=el('span','ltViews'),tools=el('span','ltTools'),input=el('input'),big=button('ltBig','',()=>openPad(m.momentKey),T('writeBig')),send=el('button','ltSend');
- input.maxLength=200;input.autocomplete='off';input.spellcheck=false;send.type='submit';send.innerHTML=PEN;send.ariaLabel=T('note');big.type='button';big.innerHTML=WIDE;big.append(T('nw_pad'));views.setAttribute('role','group');views.ariaLabel=T('note');
- head.append(views,tools);form.append(head,input,big,send);box.append(by,slot,list,none,form);
- const rail=el('div'),sub=el('div');rail.id='tapeRail';sub.id='subLine';rail.hidden=sub.hidden=true;sub.append(el('p'));$('seeStage').after(rail,sub);
+ const by=el('p','ltBy'),slot=el('div','ltSlot'),list=el('ol','ltRows'),none=el('p','ltNone',T('nw_none')),form=el('form','ltWrite'),head=el('span','ltHead'),shapes=el('span','mkShapes'),tools=el('span','ltTools'),input=el('input'),big=button('ltBig','',()=>openPad(m.momentKey),T('writeBig')),send=el('button','ltSend');
+ input.maxLength=200;input.autocomplete='off';input.spellcheck=false;send.type='submit';send.innerHTML=PEN;send.ariaLabel=T('note');big.type='button';big.innerHTML=WIDE;big.append(T('nw_pad'));shapes.setAttribute('role','group');shapes.ariaLabel=T('r12_shapes');
+ // 모양 종류 고르는 판 · 고치기와 삭제 · 고치는 칸과 저장/취소
+ const mkPop=el('div','mkPop'),mkDo=el('span','mkDo'),mkActs=el('span','mkActs'),mkTa=el('textarea','mkEdit');
+ const pen=button('mkPen','',()=>void editStart(),T('r12_edit')),bin=button('mkBin','',()=>void wipeMemo(),T('r12_del'));
+ pen.type=bin.type='button';pen.className='mkPen';bin.className='mkBin';mkDo.append(pen,bin);mkDo.hidden=true;mkPop.hidden=true;mkActs.hidden=true;
+ mkTa.maxLength=MOST;mkTa.placeholder=T('r12_ph');mkTa.ariaLabel=T('r12_memo');mkTa.spellcheck=false;mkTa.hidden=true;
+ const okB=button('on',T('commentSave'),()=>void saveEdit()),noB=button('',T('cancel'),()=>cancelEdit());okB.type=noB.type='button';mkActs.append(noB,okB);
+ head.append(shapes,mkActs,tools);form.append(head,input,big,send);box.append(by,slot,list,none,form,mkPop,mkDo);list.after(mkTa);
+ const rail=el('div'),sub=el('div');rail.id='tapeRail';sub.id='subLine';rail.hidden=sub.hidden=true;$('seeStage').after(rail,sub);
  const swap=$('say').querySelector('.swap');
- let tree=null,m=null,rows=[],view='letter',lit=-2,froze=null,sig='';
+ let tree=null,m=null,rows=[],view='letter',lit=-2,froze=null,sig='',shown=false,said9='\0',ui={open:false},editing='',editText='';
+ // look12.js 는 이 화면을 처음 그릴 때에만 받는다(첫 문서의 크기는 그대로다).
+ let Look=null,lookJob=null;
+ const getLook=()=>lookJob??=import('/v51/look12.js').then(got=>{Look=got;if(tree&&shown&&on())draw(tree,m,true);return got},err=>{lookJob=null;throw err});
+ // 저장하지 못했거나 쓰다 만 고친 글. 이 탭에만 두고, 저장하거나 그만두면 비운다.
+ const Unsent=(()=>{const KEY='lt51.noteEdit',read=()=>{try{return JSON.parse(sessionStorage.getItem(KEY)||'{}')||{}}catch{return{}}};return{get:k=>{const v=read()[k];return typeof v==='string'?v:''},set(k,v){const all=read();if(v)all[k]=v;else delete all[k];try{if(Object.keys(all).length)sessionStorage.setItem(KEY,JSON.stringify(all));else sessionStorage.removeItem(KEY)}catch{}}}})();
+ const eSlot=()=>(Store.nick||'')+'|'+(m?.momentKey||'');
  const own=()=>!!tree&&tree.mine&&!tree.mix,canWrite=()=>!!tree&&!tree.mix&&(tree.mine||!tree.key);
  const rowsOf=x=>{const at=new Map((Array.isArray(x.ticks)?x.ticks:[]).map(k=>[k.line,k]));return String(x.memo||'').split('\n').map((text,i)=>({i,text:text.trim(),t:at.has(i)?at.get(i).t:null,who:at.get(i)?.who||''})).filter(r=>r.text)};
  // 시간 차례: 초를 찍지 않은 줄은 순간의 시작에 있는 것으로 본다.
  const tOf=r=>r.t??(m.whole?0:m.start||0),sorted=x=>rowsOf(x).map((r,n)=>({...r,n})).sort((a,b)=>(a.t??-1)-(b.t??-1)||a.n-b.n);
  const tint=i=>TAPE[i%TAPE.length],stamp=t=>cutTime(Math.max(0,Math.floor(t))),keyOf=r=>String(Math.round(tOf(r)*10)/10)+'|'+r.i;
- // 고른 모양과 떼어 둔 테이프는 내 트리에만 남는다. 남의 트리에서는 보는 동안만이다.
+ // 떼어 둔 테이프는 내 트리에만 남는다. 남의 트리에서는 보는 동안만이다.
  const keep=part=>{if(own())TreePage.look(part);else tree.looks={...tree.looks,...part}};
  const peeled=()=>new Set((tree.looks?.tape?.[m.momentKey]||[]).map(String));
  function setPeeled(set){const tape={...(tree.looks?.tape||{})};if(set.size)tape[m.momentKey]=[...set];else delete tape[m.momentKey];keep({tape})}
@@ -36,8 +50,10 @@ const NoteWide=(()=>{
   }
   const x=m,home=tree,base=String(x.memo||'').replace(/\s+$/,''),line=base?base.split('\n').length:0,memo=(base?base+'\n':'')+text;
   if(memo.length>MOST){LT.toast(T('memoIsFull'));return false}
+  const wasEmpty=!String(x.memo||'').trim();
   const ok=await Memo.put(home,x,memo,[...(Array.isArray(x.ticks)?x.ticks:[]).filter(k=>k.line<line),{line,t:Math.max(0,Math.round((Number(t)||0)*10)/10)}]);
   if(ok&&TreePage.tree===home){
+   if(wasEmpty&&Look)try{Look.first({t:home,m:x})}catch{}      // 처음 쓰는 순간은 마지막에 고른 모양으로
    TreePage.repaint();
    Reach.say(T('settingsSaved'))
   }
@@ -66,27 +82,51 @@ const NoteWide=(()=>{
  }
 
  // ---------- 그리기 ----------
+ // 종류 판은 화면(창) 기준으로 띄워 모양 줄을 가리지 않게 한다(종이 상자가 overflow:hidden 이라 안에 두면 잘린다).
+ function placePop(){
+  if(mkPop.hidden)return;const r=shapes.getBoundingClientRect(),w=Math.max(220,Math.min(470,innerWidth-16));
+  mkPop.style.width=w+'px';mkPop.style.left=Math.max(8,Math.min(r.left,innerWidth-w-8))+'px';
+  const h=mkPop.offsetHeight||56;
+  mkPop.style.top=(r.top-h-8>=8?r.top-h-8:Math.min(innerHeight-h-8,r.bottom+8))+'px';
+ }
+ addEventListener('resize',()=>{if(!mkPop.hidden)placePop()});
+ document.addEventListener('pointerdown',e=>{if(!mkPop.hidden&&!mkPop.contains(e.target)&&!shapes.contains(e.target)){ui.open=false;mkPop.hidden=true;mkPop.replaceChildren()}},true);
+ // 모양 · 종류를 고른 뒤: 다시 그리고, 누르던 단추 자리를 지킨다. 종이 색이 바뀌면 html[data-paper] 도 함께 맞춘다.
+ function again(pick){
+  if(tree&&m&&on()&&shown)draw(tree,m,true);
+  try{if(typeof BigWide==='object'&&BigWide.sync)BigWide.sync(tree)}catch{}
+  if(pick)box.querySelector('[data-pick="'+CSS.escape(pick)+'"]')?.focus({preventScroll:true});
+ }
  function draw(t,now,show){
   if(!on()){out();return}
   // 쓰다 만 한 줄은 그 순간의 것이다. 다른 순간으로 가면 비운다(새로 읽은 같은 순간이면 그대로 둔다)
-  const was=here();tree=t;m=now;if(here()!==was){[input.value,froze]=unsent.get(here())||['',null];unsent.delete(here())}if(pad)follow(pad);
+  const was=here();tree=t;m=now;shown=!!show;
+  if(here()!==was){[input.value,froze]=unsent.get(here())||['',null];unsent.delete(here());if(editing&&editing!==m.momentKey){editing='';editText=''}}if(pad)follow(pad);
   page.classList.toggle('noted2',show);
   if(!show){const typing=form.contains(document.activeElement)&&document.activeElement.closest('.swap');$('say').prepend(swap);if(typing)swap.querySelector('[aria-pressed=true]')?.focus({preventScroll:true});rail.hidden=sub.hidden=true;return}
+  if(!Look){void getLook().catch(()=>{});return}      // 모양 규칙(look12.js)을 받은 뒤에 그린다
+  pen.innerHTML=Look.svg('pen');bin.innerHTML=Look.svg('bin');
   if(box.parentElement!==$('paperSlot'))$('paperSlot').replaceChildren(box);
   if(swap.parentElement!==form){const back=swap.contains(document.activeElement);form.prepend(swap);if(back)swap.querySelector('[aria-pressed=true]')?.focus({preventScroll:true})}
-  view=VIEWS.includes(t.looks?.memoView)?t.looks.memoView:'letter';rows=sorted(m);const w=canWrite(),mine=own();
-  page.dataset.memo=view;
-  const tab=views.contains(document.activeElement)?document.activeElement.dataset.view:'';
-  views.replaceChildren(...VIEWS.map(v=>{const b=button('',T(NAMES[v]),async()=>{if(view===v)return;if(input.value.trim())await commit();keep({memoView:v});TreePage.repaint()});b.type='button';b.dataset.view=v;b.setAttribute('aria-pressed',String(view===v));return b}));if(tab)views.querySelector('[data-view="'+tab+'"]')?.focus({preventScroll:true});
+  const x={t,m},w=canWrite(),mine=own(),ed=!!editing&&editing===m.momentKey,memo=String(m.memo||'').trim(),[v,k]=Look.lookOf(x,memo);
+  view=v;rows=sorted(m);page.dataset.memo=v==='tv'?'sub':v;Look.wear(box,v,k);Look.wear(sub,v,k);sub.className='mkSub';said9='\0';
+  box.classList.toggle('canDo',mine&&!!rows.length);box.classList.toggle('edit9',ed);
+  const pick=shapes.contains(document.activeElement)?document.activeElement.dataset.pick:'',pick2=mkPop.contains(document.activeElement)?document.activeElement.dataset.pick:'';
+  if(mine){const st=Look.picker(x,ui,ed?editText:memo);shapes.replaceChildren(...Look.shapes(st,again));if(ui.open){mkPop.hidden=false;mkPop.replaceChildren(Look.kinds(st,again));placePop()}else{mkPop.hidden=true;mkPop.replaceChildren()}}
+  else{shapes.replaceChildren();mkPop.hidden=true;mkPop.replaceChildren()}      // 남의 트리: 주인이 고른 그대로 보이고 바꾸는 줄은 없다
+  if(pick)shapes.querySelector('[data-pick="'+CSS.escape(pick)+'"]')?.focus({preventScroll:true});if(pick2)mkPop.querySelector('[data-pick="'+CSS.escape(pick2)+'"]')?.focus({preventScroll:true});
   tools.replaceChildren();
   if(mine&&t.key&&ServerApi.mode()==='server'){const b=button('ltOpen',T('note')+' · '+T(t.memoOpen?'public':'onlyMe'),()=>toggleOpen(t));b.type='button';b.setAttribute('aria-pressed',String(!!t.memoOpen));tools.append(b)}
-  input.hidden=send.hidden=!w;
-  big.hidden=!(w&&TreePage.can().edit);
+  input.hidden=send.hidden=!w||ed;
+  big.hidden=!(w&&TreePage.can().edit)||ed;
+  mkActs.hidden=!ed;mkTa.hidden=!ed;mkDo.hidden=!mine||!rows.length||ed;
+  if(ed){if(mkTa.dataset.for!==m.momentKey){mkTa.dataset.for=m.momentKey;mkTa.value=editText}}else{mkTa.removeAttribute('data-for');mkTa.value=''}
   input.placeholder=T(w&&!t.mine?'nw_toMine':'leaveAWord');input.ariaLabel=input.placeholder;
   // 남의 트리: 주인이 공개한 메모. 누구의 것인지 적는다
   by.hidden=w||!rows.length;if(!by.hidden){const who=typeof t.who==='string'?t.who:'',pal=who.startsWith('lemon:'),i=el('img');i.alt='';i.src=LT.lemon(t.characterId||(pal?who.slice(6):'wave'));const o=el('span','ltOwner');o.append(i,pal?'':who);by.replaceChildren(o)}
   none.hidden=w||!!rows.length;
-  list.hidden=view!=='letter'||!rows.length;lit=-2;
+  // 포스트잇은 줄 목록을 함께 보여 준다(남의 트리도 글을 읽을 수 있게). 전광판 · 예능 자막은 내 트리에서만 줄을 함께 보인다.
+  list.hidden=(!rows.length||ed||(Look.under(v)&&!mine));lit=-2;
   list.replaceChildren(...rows.map((r,i)=>{
    const li=el('li');li.dataset.line=String(r.i);
    if(r.t!=null){const b=button('ltTime',stamp(r.t),()=>{jump(tOf(r));mark(i,true)},T('playFrom',stamp(r.t)));b.type='button';li.append(b)}
@@ -94,13 +134,13 @@ const NoteWide=(()=>{
    if(mine&&TreePage.can().tray){const off=button('ltOff',T('tearOff'),()=>{void Memo.tearLine(m.momentKey,r.i,li.getBoundingClientRect())});off.type='button';li.append(off)}
    if(w&&TreePage.can().edit)li.addEventListener('dblclick',e=>{if(!e.target.closest('button'))openPad(m.momentKey)});return li
   }));
-  rail.hidden=slot.hidden=view!=='stick';sub.hidden=view!=='sub';sig='';if(view!=='stick'){rail.replaceChildren();slot.replaceChildren()}
+  rail.hidden=slot.hidden=v!=='stick';sub.hidden=(v!=='sub'&&v!=='tv')||(!rows.length&&!ed);sig='';if(v!=='stick'){rail.replaceChildren();slot.replaceChildren()}
   live()
  }
  // 좁은 화면으로 돌아간다: 고르는 칸을 제자리에 두고 넓은 화면의 것은 거둔다
  function out(){
   page.classList.remove('noted2');delete page.dataset.memo;if(swap.parentElement!==$('say'))$('say').prepend(swap);swap.querySelector('[data-strip=flow]').hidden=false;
-  if(box.isConnected)box.remove();rail.hidden=sub.hidden=true;if(pad)void closePad(true)
+  if(box.isConnected)box.remove();rail.hidden=sub.hidden=true;editing='';editText='';mkTa.hidden=true;mkPop.hidden=true;if(pad)void closePad(true)
  }
  function mark(i,go=false){
   if(i===lit&&!go)return;lit=i;[...list.children].forEach((li,k)=>li.classList.toggle('now',k===i));
@@ -119,9 +159,39 @@ const NoteWide=(()=>{
  function live(){
   if(!box.isConnected||!m||$('paperSlot').hidden)return;const t=TreePage.on?TreePage.time:0;let cur=-1;rows.forEach((r,i)=>{if(tOf(r)<=t+.25)cur=i});
   if(view==='letter')mark(TreePage.on?cur:-1);
-  else if(view==='sub'){const r=rows[cur],text=r&&t-tOf(r)<SUBSEC?r.text:'',p=sub.firstElementChild;if(p.textContent!==text)p.textContent=text}
+  else if(view==='sub'||view==='tv'){
+   if(editing&&editing===m.momentKey)return;      // 고치는 동안에는 쓰고 있는 줄을 그대로 보여 준다(아래 oninput)
+   const text=rows.length?Look.rowAt(rows,t,m.start||0):'';if(text!==said9){said9=text;Look.say(sub,text)}
+  }
   else tapes(cur)
  }
+ // ---------- 그 자리에서 고치고 삭제한다 ----------
+ async function editStart(){
+  if(!m||!tree||!own()||editing||!Look)return;
+  if(input.value.trim())await commit();if(!m||!tree)return;
+  const x={t:tree,m};editing=m.momentKey;editText=Unsent.get(eSlot())||String(m.memo||'');
+  if(!String(m.memo||'').trim())Look.first(x);      // 처음 쓰는 순간은 마지막에 고른 모양으로
+  draw(tree,m,true);mkTa.focus({preventScroll:true});mkTa.setSelectionRange(mkTa.value.length,mkTa.value.length)
+ }
+ function cancelEdit(){if(!editing)return;Unsent.set(eSlot(),'');editing='';editText='';if(tree&&m&&on()&&shown)draw(tree,m,true)}
+ async function saveEdit(){
+  if(!editing||!m||!tree||!Look)return false;
+  const x={t:tree,m},v=Look.tidy(mkTa.value),was=String(m.memo||'').trim();editText=mkTa.value;
+  if(v===was){Unsent.set(eSlot(),'');editing='';editText='';if(on())draw(tree,m,true);return true}
+  const empty=!was;let ok=false;
+  if(empty&&v)Look.first(x);
+  ok=await Look.put(x,v,v?undefined:[]);
+  if(ok){Unsent.set(eSlot(),'');editing='';editText='';if(tree&&m&&on()&&shown)draw(tree,m,true);try{if(typeof BigWide==='object'&&BigWide.sync)BigWide.sync(tree)}catch{}}
+  else{Unsent.set(eSlot(),mkTa.value);LT.toast(T('r12_kept'))}      // 저장하지 못하면 쓴 글은 칸에 그대로 둔다
+  return ok
+ }
+ async function wipeMemo(){
+  if(!m||!tree||!own()||!Look)return;if(editing)return;
+  if(input.value.trim())await commit();if(!m||!tree)return;
+  const x={t:tree,m};Look.erase(x,()=>{if(tree&&m&&on()&&shown)draw(tree,m,true)})
+ }
+ mkTa.addEventListener('input',()=>{editText=mkTa.value;if(m)Unsent.set(eSlot(),mkTa.value);if(m&&!sub.hidden){const l=mkTa.value.slice(0,mkTa.selectionStart).split('\n').at(-1).trim();said9=l;Look?.say(sub,l,true)}});
+ mkTa.addEventListener('keydown',e=>{e.stopPropagation();if(e.isComposing)return;if(e.key==='Escape'){e.preventDefault();cancelEdit()}if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();void saveEdit()}});
 
  // ---------- 메모장: 트리 자리에 펼쳐지는 큰 종이. 쓰는 동안 영상은 멈추지 않는다 ----------
  // 표시는 ticks 의 줄 번호로 남고, 쓰는 동안에는 글자 자리(at)로 들고 있다가 저장할 때 줄 번호로 바꾼다.
@@ -228,7 +298,7 @@ const NoteWide=(()=>{
  document.addEventListener('pointerdown',e=>{if(on()&&tray.classList.contains('open')&&!tray.contains(e.target))$('trayTab').click()});
 
  return {draw,out,live,fit,tray:drawTray,commit,openPad,moved:(a,b,ticks)=>Array.isArray(ticks)&&ticks.length?toLine(b,shift(a,b,toAt(a,ticks))):[],near:t=>{if(view==='letter'&&rows.length&&box.isConnected){let best=0;rows.forEach((r,i)=>{if(Math.abs(tOf(r)-t)<Math.abs(tOf(rows[best])-t))best=i});mark(best,true)}},
-  get typing(){return box.isConnected&&!!input.value.trim()||!!pad},
+  get typing(){return box.isConnected&&!!input.value.trim()||!!pad||!!editing},
   // 쓰던 글: 폭이 넘나들 때 좁은 화면의 칸과 주고받는다. 종이가 보일 때의 것만 건넨다
-  word(v){if(v==null)return page.classList.contains('noted2')?input.value:'';input.value=v;froze=v.trim()?time():null},get padKey(){return pad?.key||''},drop(){input.value='';froze=null;if(pad)void closePad(true);if(ask.open)ask.close();out();tree=m=null}}
+  word(v){if(v==null)return page.classList.contains('noted2')?input.value:'';input.value=v;froze=v.trim()?time():null},get padKey(){return pad?.key||''},drop(){input.value='';froze=null;editing='';editText='';ui.open=false;if(pad)void closePad(true);if(ask.open)ask.close();out();tree=m=null}}
 })();
