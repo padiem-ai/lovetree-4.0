@@ -12,7 +12,7 @@ async function start(t, { path = '/v51/', width = 1366 } = {}) {
   const dev = await device(browser, server.origin, { width }), { p } = dev;
   await p.evaluate(() => localStorage.setItem('lt72.taste51', '{}'));
   let free, asks = 0; const gate = new Promise((ok) => { free = ok; }), box = p.locator('#welcome[open]');
-  await p.route('**/v51/welcome.js*', async (r) => { asks += 1; await gate; await r.continue(); });
+  await p.route('**/v51/{,_*.}welcome.js*', async (r) => { asks += 1; await gate; await r.continue(); });
   const wait = p.waitForRequest(/\/v51\/welcome\.js/, { timeout: 20000 }).catch(() => null);
   await dev.go(path); await p.waitForFunction(() => document.documentElement.classList.contains('up') && !!Store.nick, null, { timeout: 20000 });
   // 받기가 끝나고 창을 열 틈까지 지난 뒤
@@ -78,7 +78,7 @@ test('#3213 처음 고르기: 받는 동안 글을 쓰거나 회원이 바뀌면
 test('#3213 처음 고르기: 받지 못하면 한 번 알리고 물어본 것으로 남기지 않는다', opt, async (t) => {
   const server = await startV5Server({ root: SITE, people: [] }), browser = await launchBrowser(); t.after(async () => { await browser.close(); await server.close(); });
   const { p, go } = await device(browser, server.origin, { width: 390 }); await p.evaluate(() => localStorage.setItem('lt72.taste51', '{}'));
-  let asks = 0; await p.route('**/v51/welcome.js*', (r) => { asks += 1; return r.abort(); });
+  let asks = 0; await p.route('**/v51/{,_*.}welcome.js*', (r) => { asks += 1; return r.abort(); });
   await go('/v51/'); await p.locator('#toast').getByText('다시').first().waitFor({ timeout: 20000 });
   await p.evaluate(() => { Home.draw(); Home.draw(); }); await p.waitForTimeout(300);
   assert.deepEqual([asks, await p.evaluate(() => Taste.saved().asked), await p.locator('#welcome[open]').count()], [1, false, 0]);
