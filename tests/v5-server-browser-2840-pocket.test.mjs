@@ -2,6 +2,7 @@
 // 한 화면에 하나만: 트리가 화면 가득이고, 순간을 누르면 그리로 다가가 영상 카드가 핀다. 아래는 순서 줄과 단추 한 줄뿐이다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { serverTrees } from './helpers/v5-server-2840.mjs';
 import { clean51 } from './helpers/v5-server-2840-tree.mjs';
 import { POCKET_MOMENTS, until, pocketSave, pocketOpen, pocketPlay, settled, rects, films, markFilm, sameFilm, KEPT, opts, start, phone, bar, near, one } from './helpers/v51-pocket.mjs';
 

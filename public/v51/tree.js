@@ -3,12 +3,18 @@
 // 우리 고침(#2951 #2953 #2954 #2955 #2972 #2978 · 재생 실패 안내 …)은 /v5/ 와 같은 줄 그대로다. 공용 재생기(/v5/player.js)에는 아래 얇은 껍질로 '자리 옮기기'만 더한다.
 // 재생기가 앉는 자리를 옮긴다(회전 카드 안 · 가운데 작은 창 · 왼쪽 칸). v6.17 player.js 의 move 와 같다: 옮기면 거두고 새 자리에 새로 만든다.
 const makeSeatPlayer=(slot,opts)=>{
- let at=slot,cur=makePlayer(slot,opts);
+ let at=slot,cur=makePlayer(slot,opts),lent=false;      // lent: 틀을 살린 채 옮겨 온 재생기. 거두거나 유튜브가 아닌 것을 틀 때 지금 자리에서 새로 만든다
+ const anew=()=>{cur.drop();cur=makePlayer(at,opts);lent=false};
  return {
-  play:m=>cur.play(m),drop:()=>cur.drop(),playing:()=>cur.playing(),get time(){return cur.time},get state(){return cur.state},length:()=>cur.length(),
+  play:m=>{if(lent&&playerKindOf(m)!=='youtube')anew();return cur.play(m)},drop:()=>{if(lent)anew();else cur.drop()},playing:()=>cur.playing(),get time(){return cur.time},get state(){return cur.state},length:()=>cur.length(),
   seek:t=>cur.seek(t),pause:()=>cur.pause(),resume:()=>cur.resume(),sound:v=>cur.sound(v),loosen:()=>cur.loosen(),volume:()=>cur.volume(),press:()=>cur.press(),get waiting(){return cur.waiting},
   get clip(){return cur.clip},get on(){return cur.on},get ready(){return cur.ready},
-  move(to){if(to===at)return;cur.drop();at=to;cur=makePlayer(to,opts)},get slot(){return at}
+  // keep: 휴대폰과 넓은 화면을 넘나들 때. 보던 유튜브 틀을 끊지 않고 옮겼으면 true(브라우저가 못 하면 거두고 새로 만든다)
+  move(to,keep=false){
+   if(to===at)return true;const f=at.firstElementChild;
+   if(keep&&cur.on&&cur.ready&&playerKindOf(cur.clip)==='youtube'&&f?.tagName==='IFRAME'&&to.isConnected&&typeof to.moveBefore==='function')try{to.replaceChildren();to.moveBefore(f,null);at=to;lent=true;return true}catch{}
+   cur.drop();at=to;cur=makePlayer(to,opts);lent=false;return false
+  },get slot(){return at}
  }
 };
 // 순간의 댓글을 읽어 둔다. 다음 순간 것은 미리 한 번 읽어 둔다(영상은 미리 틀지 않는다).
@@ -256,7 +262,7 @@ const TreePage=(()=>{
  const tight=()=>{if(pk())return false;const to=cast()?.slot||(Detail.open?Detail.slot():null)||nook();return !!to&&TikTok51.is(now())&&!TikTok51.fits(to,now())};
  const popWanted=()=>!!tree&&!pk()&&(tight()||!cast()&&!nook()&&($('treePage').classList.contains('bigStage')||Detail.open));
  // 재생기가 앉을 자리: 가운데 작은 창 → 회전 카드 안 → 전체 지도의 작은 칸(#3063 M4a-2) → 왼쪽 칸
- const seat=()=>{const to=(popped&&popBox?popBox.querySelector('.bpSlot'):null)||cast()?.slot||(Detail.open?Detail.slot():null)||nook()||$('seeSlot');if(screen.slot===to)return false;screen.move(to);return true};
+ const seat=()=>{const to=(popped&&popBox?popBox.querySelector('.bpSlot'):null)||cast()?.slot||(Detail.open?Detail.slot():null)||nook()||$('seeSlot');if(screen.slot===to)return false;const own=[$('seeSlot'),Pk?.cast.slot];return !screen.move(to,own.includes(to)&&own.includes(screen.slot))};
  // [전체 보기] 에 들어가면 회전 카드 안에서 지금 순간이 소리 없이 돈다. 영상 벽은 움직임 줄이기 · 데이터 절약에서는 저절로 틀지 않는다. 기억조각상은 여기서 틀지 않는다: 폭 760px 이하에서는 누를 때만 틀고, 컴퓨터 화면에서는 제 보기(views/statue.js)가 TreePage.play(순간, true) 로 소리 없이 튼다(그림책의 전체 보기도 같다: views/pc/book.js).
  const autoOff=()=>{try{return (typeof reduced==='function'&&reduced())||!!navigator.connection?.saveData||matchMedia('(prefers-reduced-data: reduce)').matches}catch{return false}};
  function glide(){if(!tree||popped||now().out||tight())return;if(pk()){if(autoOff())return;hush=true;loud=false;pick(at,true,true);return}if(skin()==='statue'||(skin()==='wall'&&autoOff()))return;hush=true;loud=false;pick(at,true,true)}
@@ -496,13 +502,13 @@ const TreePage=(()=>{
    loading=mark;let ready=false;
    try{
    if(typeof Safe==='object')void Safe.ready();
-   const ready=pocket();
+   const seat11=pocket();
    flushTrim();
    if(trims.size){
      await line;
      if(mark!==turn)return;
    }
-   let same=next===src&&!!tree,found=same&&tried?tree:await read(next,same);await ready;
+   let same=next===src&&!!tree,found=same&&tried?tree:await read(next,same);await seat11;
    if(mark!==turn)return;
    if(found&&found.key&&!found.mix&&Store.trees.some(x=>x&&x.key===found.key))found={...found,mine:true};      // 내 트리를 남의 트리로 잘못 알지 않는다
    if(theirs(found)&&found.moments.length){

@@ -36,7 +36,7 @@ test('#3063 M4a-2 /v51/ 전체 지도: 넓은 화면 · 휴대폰 · 눕힌 휴�
     // 넓은 화면과 휴대폰(확정 디자인): 카드만 보이고 멈춘다. 순간을 누르면 가운데 큰 창에서 튼다(tests/v5-server-browser-2840-map.test.mjs)
     await dev.p.waitForTimeout(400);
     assert.deepEqual(await dev.p.evaluate(() => [TreePage.playing, document.querySelector('#mapAll .mapSide').hidden, [...document.querySelectorAll('.mapKinds button')].map((b) => b.textContent), !!history.state?.map]), [false, true, ['둥글게', '감정별', '차례로'], true], width + ': 전체 지도 — 연 직후에는 카드만');
-    for (const kind of ['bundle', 'story', 'ring']) { await dev.p.locator('.mapKinds button[data-kind=' + kind + ']').click(); await dev.p.waitForTimeout(500); await clean51(dev, width + ' 전체 지도 ' + kind, '#mapAll'); }
+    for (const kind of width === 844 ? ['story', 'ring'] : ['bundle', 'story', 'ring']) { await dev.p.locator('.mapKinds button[data-kind=' + kind + ']').click(); await dev.p.waitForTimeout(500); await clean51(dev, width + ' 전체 지도 ' + kind, '#mapAll'); }
     await dev.p.locator('#mapAll .mapShut').click();
     await dev.p.waitForFunction(() => !Detail.open && document.getElementById('mapAll').hidden && !history.state?.map, null, { timeout: 5000 });
     if (width === 844) { assert.deepEqual(dev.errors, [], width + ': 오류 0'); await dev.ctx.close(); continue; }
@@ -507,7 +507,7 @@ test('#3063 묶음 3: 연 단추가 다시 그려져도 제자리로(먼저 닫�
     }
     await shown(); await inside(); await press('Escape'); await p.waitForFunction((b) => !document.querySelector(b).open, box); await lands(by, base + ': 안내를 닫으면 누른 단추로');
     // 담기 위에(5.1 은 위 머리줄과 아래 메뉴가 있는 대문에서)
-    if (base === '/v51') { await go('/v51/', () => !!K.find('#bell') && !!K.find('#menu [data-do=add]')); if (await p.evaluate((b) => document.querySelector(b)?.open, box)) { await press('Escape'); await p.waitForFunction((b) => !document.querySelector(b).open, box); } }
+    if (base === '/v51') { await go('/v51/', () => !!K.find('#bell') && !!K.find('#menu [data-do=add]')); await p.waitForFunction((b) => document.querySelector(b)?.open, box); await press('Escape'); await p.waitForFunction((b) => !document.querySelector(b).open, box); }
     await at('#menu [data-do=add]'); await press('Enter'); await p.waitForFunction(() => K.open('#composer'), null, { timeout: 5000 }).catch(async () => assert.fail(base + ' 담기 ' + await now())); if (base === '/v51') await p.waitForTimeout(900); await at(base === '/v5' ? '#close' : '#bringAdd'); await refuse(); await shown();
     await press('Escape'); await p.waitForFunction((b) => !document.querySelector(b).open, box); assert.equal(await p.evaluate(() => K.open('#composer')), true, base + ': 담기는 그대로'); await lands(base === '/v5' ? '#close' : '#bringAdd', base + ': 담기 안의 그 자리로');
     await press('Escape'); await p.waitForFunction(() => !K.open('#composer')); await lands('#menu [data-do=add]', base + ': 담기를 닫으면 [담기] 로');

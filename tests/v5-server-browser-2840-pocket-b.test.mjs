@@ -71,7 +71,7 @@ test('11판 휴대폰: 그림책은 글 면에서도 틀고, 넘기면 쉬며, �
   const dev = await phone(browser, server, [390, 844], 'subject-b'), { p } = dev; await dev.go('/v51/tree?t=' + sid); await until(p, () => !!TreePage.tree && !!document.querySelector('#pkBar')?.getClientRects().length && !!document.getElementById('treeShape').lime?.el.querySelector('.volume'));
   const face = (v) => until(p, (v) => document.getElementById('treeShape').lime.el.querySelector('.volume').dataset.face === v, v), book = (s) => p.locator('#treeShape').locator(s);
   if (await p.evaluate(() => TreePage.playing)) { await p.locator('#pkBar [data-k=shut]').click(); await until(p, () => !TreePage.playing); }
-  await book('.pbSide.go').click(); await face('R'); await p.locator('#pkBar [data-k=go]').click(); await face('L'); await until(p, () => TreePage.playing); await one(p, '그림책'); await book('.pbSide.go').click(); await face('R'); await until(p, () => !TreePage.playing);
+  await book('.pbSide.go').click(); await face('R'); await p.locator('#pkBar [data-k=go]').click(); await face('L'); await until(p, () => TreePage.playing && document.getElementById('pkCard').getBoundingClientRect().width > 199); await p.waitForTimeout(300); await one(p, '그림책'); await book('.pbSide.go').click(); await face('R'); await until(p, () => !TreePage.playing);
   // 댓글: [이 순간]과 [이 트리 전체]. 쓰던 댓글은 닫고 같은 순간을 틀어도 남는다
   await p.locator('#pkBar [data-k=talk]').click(); await p.locator('#pkPop [data-k=all]').click(); await p.locator('#sidePanel [data-comment-id=said-one]').waitFor(); assert.equal(await p.locator('#sidePanel [data-comment-id=said-tree]').count(), 0);
   await p.locator('#sidePanel [data-chip=all]').click(); await p.locator('#sidePanel [data-comment-id=said-tree]').waitFor(); assert.equal(await p.locator('#sidePanel [data-chip=all]').getAttribute('aria-pressed'), 'true');
@@ -79,4 +79,11 @@ test('11판 휴대폰: 그림책은 글 면에서도 틀고, 넘기면 쉬며, �
   // 보는 순서는 ⋯ 안에 있다
   await p.locator('#pkMore').click(); await p.locator('#momentMenu').getByRole('button', { name: /^보는 순서/ }).click(); await p.locator('.odMenu button', { hasText: '느낌끼리' }).click(); await until(p, () => Order51.way(TreePage.tree) === 'feel'); assert.equal(await p.locator('.odMenu').count(), 0);
   assert.deepEqual(dev.errors, []);
+});
+
+test('11판 휴대폰: 화면을 돌리거나 폭이 760 을 넘나들어도 보던 영상이 끊기지 않고, 떠나면 재생기가 남지 않는다', opts(90000), async (t) => {
+  const { server, browser } = await start(t), dev = await phone(browser, server), { p } = dev; await pocketOpen(dev, await pocketSave(p, POCKET_MOMENTS(5).map((m) => ({ ...m, end: 90 }))));
+  await pocketPlay(p); assert.equal(await markFilm(p), 1);
+  for (const [w, h] of [[844, 390], [390, 844], [768, 1024], [390, 844], [1366, 900], [390, 844]]) { await p.setViewportSize({ width: w, height: h }); await p.waitForTimeout(500); await one(p, w + 'x' + h); assert.deepEqual(await sameFilm(p), KEPT, w + 'x' + h); }
+  await p.evaluate(() => LT.go('/space')); await until(p, () => !window.__yt.players.some((x) => !x.destroyed) && !document.querySelector('iframe')); assert.deepEqual(dev.errors, []);
 });
