@@ -2,6 +2,45 @@
 //   유튜브 규칙: 영상 위에는 아무것도 얹지 않고, 자르거나 기울이지 않고, 소리를 바꾸거나 덧대지 않는다. 재생기는 하나다. 내려받거나 파일로 굽지 않는다.
 //   그래서 꾸밈은 모두 영상의 둘레와 영상 사이에만 둔다. 사이 장면이 도는 동안에는 다음 영상을 소리도 재생도 없이 걸어만 둔다(player.js 의 warm).
 import { gather } from './story-weave.mjs';
+// 이 창에서만 쓰는 말. 첫 화면이 받지 않게 창을 열 때 함께 온다
+for (const [k, s] of Object.entries({
+ mv_night: "밤에 피는 꽃",
+ mv_nightSay: "순간마다 꽃이 한 겹씩 피어요",
+ mv_tape: "마음 테이프",
+ mv_tapeSay: "감정길을 따라 테이프가 돌아요",
+ mv_film: "시네마틱",
+ mv_filmSay: "영화 예고편처럼 크게",
+ mv_spring: "봄 편지",
+ mv_springSay: "꽃잎과 메모가 편지가 돼요",
+ mv_title: "{x|이|}에게 빠진 {n}일",
+ mv_mine: "내가 멈춘 {n}일",
+ mv_mineAt: "내가 멈춘 순간",
+ mv_info: "순간 {n}개에서 고른 {k}장면 · {t}쯤",
+ mv_sec: "{n}초",
+ mv_min: "{n}분",
+ mv_play: "▶ 틀기",
+ mv_no: "{n}번째 순간",
+ mv_day: "{n}일째",
+ mv_same: "같은 날, 또",
+ mv_d1: "다음 날",
+ mv_d2: "이틀 뒤",
+ mv_d3: "사흘 뒤",
+ mv_d4: "나흘 뒤",
+ mv_d5: "닷새 뒤",
+ mv_days: "{n}일 뒤",
+ mv_months: "{n}달 뒤",
+ mv_years: "{n}년 뒤",
+ mv_days1: "빠진 날",
+ mv_stops: "멈춘 순간",
+ mv_feel: "가장 많은 느낌",
+ mv_again: "다시 보기",
+ mv_other: "다른 분위기로",
+ mv_nth: "{n}번째 장면",
+ mv_few: "순간이 셋은 있어야 뮤비로 엮을 수 있어요",
+ mv_soundOn: "소리 켜기",
+ mv_soundOff: "소리 끄기",
+ mv_ai: "배경 AI 그림"
+})) (globalThis.LT_LANG_FALLBACK?.ko || LANG)[k] ??= s;
 const { el, button } = LT, { tints, mood, feelName } = Feel51, A = '/v51/mv/', DAY = 864e5, SKINS = ['night', 'tape', 'film', 'spring'], YT = /^[\w-]{11}$/;
 const box = el('dialog'); box.id = 'movie'; box.setAttribute('aria-labelledby', 'mvTitle'); document.body.append(box);
 const low = new Set(), slot = el('div', 'mvSlot');      // low: 큰 그림이 없는 영상(없으면 회색 그림이 오므로 작은 것을 쓴다)
