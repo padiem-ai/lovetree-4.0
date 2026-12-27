@@ -146,12 +146,13 @@ const TreePage=(()=>{
  const spot=(m=now())=>m.home?.key||tree.key||shelf();            // 댓글 · 마음 · 메모가 붙는 트리 번호
  const index=key=>tree.moments.findIndex(m=>m.momentKey===key);
  // 소리 단추: 좁은 화면은 소리 없이 나올 때만 [소리 켜기], 넓은 화면은 튼 뒤에 [소리 끄기] · [소리 켜기]
- const soundKey=()=>{const b=$('seeSound');b.hidden=wide()?!screen.on:!still()||!screen.on;b.textContent=T(wide()&&!still()?'mute':'soundOn')};
+ const soundKey=()=>{const b=$('seeSound');b.classList.toggle('given',theirs(tree)||still());b.hidden=wide()?!screen.on:!still()||!screen.on;b.textContent=T(wide()&&!still()?'mute':'soundOn')};
  const writing=()=>document.activeElement===say||!!say.value.trim()||Memo.busy||wide()&&NoteWide.typing;
  // #3075: 재생기는 Tab 순서에서 빼고, 마우스로 눌러 초점이 들어가도 우리 단추(#seePlay)로 돌아온다.
  const screen=makeSeatPlayer($('seeSlot'),{
    quiet:still,
    focusBack:()=>$('seePlay'),
+   blocked(){hush=true;loud=false},      // #3379: 소리 있는 저절로 재생이 막히면 소리 없이 이어 가고 소리 켜는 단추를 보인다
    // #791: 누르기를 기다리는 틱톡. 모양 안의 자리가 200×200 보다 작으면 가운데 작은 창으로 옮겨 튼다.
    press(){if(popped||!tight())return false;popUp(true);loud=true;screen.press();return true},
    state(){$('seeStill').hidden=screen.on;if(screen.waiting)cast()?.lit(true);$('treeShape').classList.toggle('playing',screen.on);$('treeShape').classList.toggle('spin',screen.playing());$('treeShape').lime?.el.lit?.(screen.on,screen.playing());soundKey();paintPlay();restill();if(!screen.on){bound=0;TreeWide.rest();$('segGo').hidden=true;drawSeg(0,0);cast()?.lit(false)}},
@@ -526,6 +527,7 @@ const TreePage=(()=>{
    }
    const stay=same?now().momentKey:'';
    if(!same){tried=false;side='';trial=look;hush=mute;loud=false;filmOn=false}
+   else if(opt&&(Object.hasOwn(opt,'play')||Object.hasOwn(opt,'mute'))){hush=!!mute;loud=false}
    src=next;tree=found;
    if(typeof focus==='string'&&focus){talkFocus=focus;talkFocused='';talkFocusScrolled=false;side='talk'}
    else if(!same){talkFocus='';talkFocused='';talkFocusScrolled=false}
@@ -545,7 +547,9 @@ const TreePage=(()=>{
    else{
     // 받은 주소로 바로 들어온 남의 트리(디자인 v7.12): 처음부터 소리 없이 돌고 [소리 켜기]가 나온다. 자료 아끼기 · 움직임 줄이기에서는 멈춘 그림이다. 놀이 결과와 틱톡은 누를 때 튼다.
     const m=tree.moments[goalAt],soft=!same&&!play&&theirs(tree)&&!tree.play&&!history.state?.inside&&!talkFocus&&!autoOff()&&!m.out&&(!m.kind||m.kind==='youtube');
-    if(soft)hush=true;pick(goalAt,play||soft,soft)
+    if(soft)hush=true;const wantPlay=play||soft;pick(goalAt,wantPlay,soft);
+    // #3379: 담기 창에서 넘어와 바로 재생할 때는 틱톡도 누르기를 기다리지 않고 그 구간부터 튼다.
+    if(wantPlay&&!m.out&&TikTok51.is(m)&&screen.waiting)screen.press()
    }
    if(wants&&Store.nick)say.focus({preventScroll:true});
    wants=false;if(!same)Limone.dared(tree)
@@ -1014,7 +1018,7 @@ const TreePage=(()=>{
    $('say').querySelectorAll('[data-strip]').forEach(b=>b.setAttribute('aria-pressed',(b.dataset.strip==='flow')===(flow||strip==='flow')));
    // 메모와 함께 받은 트리에서는 누구의 메모인지 적는다(디자인 v7.12 ease.js)
    if(!wide()){const b=$('say').querySelector('[data-strip=memo]'),who=Lang.now==='ko'&&theirs(tree)&&tree.moments.some(m=>m.memo)&&tree.who||'';b.textContent=who?T('memoOf',{x:who.length>7?who.slice(0,6)+'…':who}):T('note')}
-   $('seeSound').classList.toggle('given',theirs(tree));
+   $('seeSound').classList.toggle('given',theirs(tree)||still());
    $('treePage').classList.toggle('folded',noteFolded()&&!flow);
    stripTick=null;
    if(flow||!tree)return;

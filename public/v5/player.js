@@ -60,8 +60,14 @@ const HotPlayer=(()=>{
  }
  return {warm,cool,take,get id(){return hot?.id||''},get ready(){return !!hot?.ready}}
 })();
-const makePlayer=(slot,{end,state,tick,fail,quiet=()=>false,focusBack=null,press=null})=>{
- let engine=null,player=null,ready=false,turn=0,last=0,clip=null,loaded='',since=0,over=false,media=null,mediaKind='';
+const makePlayer=(slot,{end,state,tick,fail,quiet=()=>false,focusBack=null,press=null,blocked=null})=>{
+ let engine=null,player=null,ready=false,turn=0,last=0,clip=null,loaded='',since=0,over=false,media=null,mediaKind='',soundBlockedOnce=false;
+ // #3379: 브라우저가 소리 있는 저절로 재생을 막으면 소리 없이 다시 틀고, 화면이 소리 켜는 단추를 보이게 알린다.
+ function soundBlocked(){
+  if(quiet()||soundBlockedOnce)return; soundBlockedOnce=true;
+  try{player?.mute?.()}catch{} try{player?.playVideo?.()}catch{}
+  blocked?.(); state?.()
+ }
  // #3075: 바깥 출처(유튜브) 재생기는 Tab 순서에서 뺀다. 마우스로 재생기를 눌러 초점이 그 안으로 들어가도
  // 다음 차례에 우리 화면(초점 돌아갈 단추)으로 데려온다 — 바깥 문서 안의 Esc 는 우리가 받을 수 없기 때문이다.
  let frameObs=null,blurBack=null;
@@ -116,11 +122,12 @@ const makePlayer=(slot,{end,state,tick,fail,quiet=()=>false,focusBack=null,press
    if(engine===eng&&ready&&clip?.momentKey===m.momentKey&&player.holds(m)){clip=m;loaded=m.id;if(quiet())player.mute();else player.unMute();player.loadVideoById({startSeconds:m.start});state?.();return}
    const mark=++turn;clearPlayer();clearMedia();unguardFrames();slot.replaceChildren();
    clip=m;engine=eng;guardFrames();
-   player=eng.make(slot,m,{quiet:quiet(),press:()=>!!press?.(),ready(){if(mark!==turn)return;ready=true;loaded=m.id;since=performance.now();lockFrames();level();state?.()},
+   player=eng.make(slot,m,{quiet:quiet(),press:()=>!!press?.(),blocked(){blocked?.();state?.()},ready(){if(mark!==turn)return;ready=true;loaded=m.id;since=performance.now();lockFrames();level();state?.()},
      state(e){if(mark!==turn)return;state?.();if(e.data===0&&clip&&last>0)finish()},error(code){if(mark===turn)fail?.(code)}});
    state?.()
  }
  async function play(m){
+   soundBlockedOnce=false;
    const kind=playerKindOf(m),eng=makePlayer.engines[kind];
    if(eng?.fits(slot,m)){engage(m,eng);return}
    if(kind!=='youtube'){
@@ -147,7 +154,7 @@ const makePlayer=(slot,{end,state,tick,fail,quiet=()=>false,focusBack=null,press
    if(had){player=had.player;guardFrames();if(had.ready)to.ready();return}
    const spot=LT.el('div');slot.replaceChildren(spot);guardFrames();
    await apiReady;if(mark!==turn)return;
-   player=new YT.Player(spot,playerOptions(m,quiet(),{onReady:to.ready,onStateChange:to.state,onError:to.error}))
+   player=new YT.Player(spot,playerOptions(m,quiet(),{onReady:to.ready,onStateChange:to.state,onError:to.error,onAutoplayBlocked:soundBlocked}))
  }
  function finish(){if(!over){over=true;end?.()}}
  setInterval(()=>{
@@ -181,7 +188,7 @@ const makePlayer=(slot,{end,state,tick,fail,quiet=()=>false,focusBack=null,press
    // 누르기를 기다리는 재생기(틱톡의 ▶)를 사람이 우리 단추로 눌렀을 때. 기다리는 중이 아니면 거짓이다.
    press(){return !!player?.press?.()},get waiting(){return !!player?.waiting},
    volume(){level()},
-   sound(v){if(media){if(media.tagName==='VIDEO')media.muted=!v;return}if(ready&&player){if(v)player.unMute();else player.mute()}},
+   sound(v){if(v)soundBlockedOnce=false;if(media){if(media.tagName==='VIDEO')media.muted=!v;return}if(ready&&player){if(v)player.unMute();else player.mute()}},
    get clip(){return clip},get on(){return !!clip},get ready(){return ready},get iframe(){return slot.querySelector('iframe')}};
  return me
 };
