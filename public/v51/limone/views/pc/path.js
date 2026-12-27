@@ -2,7 +2,7 @@
 //   구불구불한 길 위에 순간이 놓이고, 길의 색이 다음 순간의 느낌 색으로 물들며 넘어간다. 날짜는 날이 바뀌는 곳에만, 90일 넘게 비면 쉰 기간을 적는다.
 //   [전체 보기]에서는 칸을 가장 크게 채우는 줄 수를 고르고, 한마디나 메모 · [출발] · 열 번째마다의 푯말 · 길가의 꽃과 나무 · 끝의 [+] · [감정길 걷기] 가 나온다.
 //   이어 붙인 기능: 끌어서 차례 바꾸기, 없어진 영상 흐리게, 남의 트리에서 어디까지 걸었는지 이 기기에 기억하기([이 길 따라 걷기]가 [감정길 걷기] 하나로 합쳐졌다).
-const {el,button}=LT,DAY=864e5,GONE=new Set(),{mood,tints,glyphs,feelName}=Feel51;let drawn=0;
+const {el,button}=LT,DAY=864e5,GONE=new Set(),{mood,tints,glyphs,feelName,feelWord,word,more,FEELS,ETC}=Feel51;let drawn=0;
 const GREY=tints[5],tint=m=>tints[mood(m)],n1=v=>v.toFixed(1);
 const dayOf=ms=>{if(!ms)return '';const d=new Date(ms),p=n=>String(n).padStart(2,'0');return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())};
 const short=k=>k?k.slice(2).replaceAll('-','.'):'';
@@ -25,14 +25,14 @@ function walker(host,land,pts,i,tree){
  const m=tree.items[i],k=mood(m),b=el('div','roadSay'),memo=String(m.memo||'').replace(/\s+/g,' ').trim(),mine=!!TreePage.tree?.mine&&!TreePage.tree.mix,text=host.walkEnd||memo.slice(0,120)+(memo.length>120?'…':''),W=land.clientWidth,low=p[1]<(memo.length>60?290:200);
  if(host.dueAt!==i){host.dueAt=i;host.due=performance.now()+(memo?clamp(1700+Math.min(120,memo.length)*70,2300,9500):2100)}
  if(!text&&k>4&&!mine)return;
- b.setAttribute('role','status');if(!host.walkEnd&&k<5)b.append(el('b','',feelName(k)));b.classList.toggle('roadLong',memo.length>60);
+ b.setAttribute('role','status');if(!host.walkEnd&&k<5)b.append(el('b','',feelWord(m)));b.classList.toggle('roadLong',memo.length>60);
  if(text)b.append(text);else if(mine){b.classList.add('quiet');b.append(T('roadNoMemo'))}
  if(memo.length>120&&!host.walkEnd)b.append(el('u','',T('roadMore')));
  if(!host.walkEnd&&(memo||mine))b.onclick=()=>{halt(host);host.again();readMemo()};
  if(k<5)b.style.setProperty('--c',tints[k]);b.classList.toggle('below',low);land.append(b);
  const half=b.offsetWidth/2+8;b.style.left=n1(clamp(p[0],half,Math.max(half,W-half)))+'px';b.style.top=n1(low?p[1]+34:p[1]-96)+'px'
 }
-function told(items){const n=[0,0,0,0,0];for(const m of items){const k=mood(m);if(k<5)n[k]++}const most=Math.max(...n),k=n.indexOf(most);return most?T('roadTold',{n:items.length,f:feelName(k),k:most}):T('roadToldNone',items.length)}
+function told(items){const x=Feel51.top(items,feelName);return x?T('roadTold',{n:items.length,f:x.w,k:x.n}):T('roadToldNone',items.length)}
 function halt(host){clearInterval(host.walking);host.walking=0;host.walkAt=undefined;host.walkEnd='';host.dueAt=undefined;host.due=0}
 function walk(host,n,from){
  if(host.walking){halt(host);host.again();return}
@@ -73,12 +73,12 @@ export function draw(host,tree,o){
  if(wide)sides(land,items,pts,per,size);
  let prev='';
  items.forEach((m,i)=>{
-  const [x,y]=pts[i],k=mood(m),d=dayOf(m.at),b=button('roadOne','',()=>o.onPick(i),LT.list(m.label||T('momentNo',i+1),k<5?feelName(k):'',short(d))),pic=LT.pic(el('img'),{...m,thumb:true}),dot=el('i','');
+  const [x,y]=pts[i],k=mood(m),d=dayOf(m.at),b=button('roadOne','',()=>o.onPick(i),LT.list(m.label||T('momentNo',i+1),k<5?feelWord(m):'',short(d))),pic=LT.pic(el('img'),{...m,thumb:true}),dot=el('i','');
   pic.alt='';pic.draggable=false;pic.loading='lazy';
   // 없어진 영상(회색 기본 그림으로 온 것)은 흐리게
   pic.addEventListener('load',()=>{if(pic.naturalWidth<=120)GONE.add(m.id);b.classList.toggle('gone',GONE.has(m.id))});b.classList.toggle('gone',GONE.has(m.id)||!!m.out);
   dot.append(pic);b.append(dot);b.style.cssText='left:'+n1(x)+'px;top:'+n1(y)+'px;--z:'+size+'px;--c:'+tint(m);b.dataset.k=k;b.dataset.i=i;b.title=m.label||'';
-  if(k<5)b.append(el('em','',feelName(k)));
+  if(k<5)b.append(el('em','',feelWord(m)));
   if(wide&&(m.memo||m.label)){const t=el('span','roadName'+(m.memo?' memo':''),String(m.memo||m.label).replace(/\s+/g,' ').trim());t.style.cssText='left:'+n1(x)+'px;top:'+n1(y+size/2+extra+(k<5?18:8)+(i===o.selected?9:0))+'px;width:'+n1(cell-14)+'px';land.append(t)}
   if(wide&&(i+1)%10===0&&i+1<n){const t=el('small','roadMile',T('roadMile',i+1));t.style.cssText='left:'+n1(Math.min(W-42,x+size*.62))+'px;top:'+n1(y-size*.5)+'px';land.append(t)}
   if(dated&&d)b.append(el('small','roadDate',d.slice(5).replace('-','.')));if(m.memo)b.append(el('u','','✎'));
@@ -94,10 +94,10 @@ export function draw(host,tree,o){
  const foot=el('div','roadFoot'),m=items[o.selected],away=!own&&!!tree.key,w=away?walks():{};
  if(away&&tree.key in w&&o.selected>(+w[tree.key]||0))keepWalk(tree.key,o.selected);
  if(own&&m){
-  const cur=mood(m);
-  foot.append(...[0,1,2,3,4].map(k=>{const b=button('roadFeel',feelName(k),()=>{host.pathTop=roll.scrollTop;o.onFeel(m.momentKey,k===cur?'':glyphs[k])});b.style.setProperty('--c',tints[k]);b.prepend(el('i',''));b.setAttribute('aria-pressed',k===cur);return b}))
+  const cur=mood(m),had=word(m),other=!!had||cur===ETC;
+  foot.append(...[0,1,2,3,4].map(k=>{const b=button('roadFeel',feelName(k),()=>{host.pathTop=roll.scrollTop;o.onFeel(m.momentKey,k===cur&&!had?'':glyphs[k])});b.style.setProperty('--c',tints[k]);b.prepend(el('i',''));b.setAttribute('aria-pressed',k===cur&&!had);return b}),(()=>{const b=button('roadFeel',other?feelWord(m):T('feelMore'),()=>more(had,(s,w)=>{host.pathTop=roll.scrollTop;o.onFeel(m.momentKey,s,w)}));b.style.setProperty('--c',tints[other?cur:ETC]);b.prepend(el('i',''));b.setAttribute('aria-pressed',other);return b})())
  }else if(!own){
-  foot.append(...[0,1,2,3,4].map(k=>[k,items.filter(x=>mood(x)===k).length]).filter(x=>x[1]).map(([k,c])=>{const s=el('span','roadFeel',feelName(k)+' '+c);s.style.setProperty('--c',tints[k]);s.prepend(el('i',''));return s}));
+  foot.append(...FEELS.map(k=>[k,items.filter(x=>mood(x)===k).length]).filter(x=>x[1]).map(([k,c])=>{const s=el('span','roadFeel',feelName(k)+' '+c);s.style.setProperty('--c',tints[k]);s.prepend(el('i',''));return s}));
   // 작은 칸에서 누르면 전체 보기로 커지고, 거기서 걷는다
   if(!wide&&n>1&&$('seeBig'))foot.append(button('roadGo',T('roadGo'),()=>{$('seeBig').click();setTimeout(()=>{if(!host.walking)$('treeShape').querySelector('.roadGo')?.click()},700)}))
  }

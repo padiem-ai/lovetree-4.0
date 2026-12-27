@@ -7,7 +7,7 @@
 // 그 칸은 이 화면에서 가장 위에 있고 200 × 200 보다 작아지지 않는다. 창이 그 자리에 걸치면 창이 떠 있는 동안 영상이 쉬고 칸이 비켜 준다(veil).
 import './pocket-words.js';
 { const got = await fetch('/v51/pocket51.css'), text = got.ok ? await got.text() : ''; if (!text.trim() || text.trimStart().startsWith('<')) throw new Error('pocket51'); const s = new CSSStyleSheet(); s.replaceSync(text); document.adoptedStyleSheets = [...document.adoptedStyleSheets, s]; }
-const { el, button } = LT, { glyphs, tints, mood, feelName } = Feel51;
+const { el, button } = LT, { glyphs, tints, mood, feelName, feelWord, word, ETC } = Feel51;
 const page = $('treePage'), host = $('treeShape'), panel = $('seeTree'), slim = matchMedia('(max-width:760px)');
 // 디자인은 폭 600 부터 눕힌 배치인데, 폭이 760 이하면 세운 배치가 함께 걸려 아래 줄이 재생기를 덮는다(667 × 375). 우리는 눕힌 휴대폰이면 눕힌 배치만 쓴다.
 const flat = matchMedia('(orientation:landscape) and (max-height:500px) and (min-width:560px)');
@@ -159,8 +159,8 @@ export function setup(a) {
   function sheetOn(cls, title, say, kids, by) { sheetOff(); const n = el('div', cls), w = el('div'), g = el('nav'), h = el('b', '', title); n.id = 'pkFeelBox'; n.setAttribute('role', 'dialog'); h.id = 'pkSheetName'; n.setAttribute('aria-labelledby', h.id); g.append(...kids); w.append(h, el('p', '', say), g); n.append(w); page.append(n); sheet = { n, by, open: veil(w) }; if (document.documentElement.dataset.keys) (g.querySelector('[aria-pressed=true]') || g.firstChild).focus(); if (!reduced()) w.animate([{ translate: '0 40px', opacity: 0.4 }, { translate: '0 0', opacity: 1 }], { duration: 220, easing: 'cubic-bezier(.2,.8,.2,1)' }); }
   function packs() { const l = tree().moments, n = Math.ceil(l.length / 30), at = Math.floor(a.at / 30); sheetOn('packs', T('pt_packAsk'), T('pt_packSay'), Array.from({ length: n }, (_, i) => { const b = button('', '', () => { sheetOff(true); if (i !== at) jump(i - at); }), im = LT.pic(el('img'), { ...l[i * 30], thumb: true }); b.type = 'button'; im.alt = ''; b.append(im, (i * 30 + 1) + '~' + Math.min(l.length, i * 30 + 30)); b.setAttribute('aria-pressed', String(i === at)); return b; }), packT); }
   function pickFeel(by) {
-    const m = now(), cur = mood(m); if (!m || !own() && tree().key) return;
-    sheetOn('', T('pt_feelAsk'), T(cur < 5 ? 'pt_feelHad' : 'pt_feelNew'), [0, 1, 2, 3, 4].map((k) => { const b = button('', '', () => { sheetOff(true); a.feel(m.momentKey, k === cur ? '' : glyphs[k]); }); b.type = 'button'; b.style.setProperty('--c', tints[k]); b.append(el('i'), feelName(k)); b.setAttribute('aria-pressed', String(k === cur)); return b; }), by);
+    const m = now(), cur = mood(m); if (!m || !own() && tree().key) return; const had = word(m), other = !!had || cur === ETC;
+    sheetOn('', T('pt_feelAsk'), T(cur < 5 ? 'pt_feelHad' : 'pt_feelNew'), [0, 1, 2, 3, 4].map((k) => { const b = button('', '', () => { sheetOff(true); a.feel(m.momentKey, k === cur && !had ? '' : glyphs[k]); }); b.type = 'button'; b.style.setProperty('--c', tints[k]); b.append(el('i'), feelName(k)); b.setAttribute('aria-pressed', String(k === cur && !had)); return b; }).concat((() => { const b = button('', '', () => { sheetOff(true); Feel51.more(had, (s, w) => a.feel(m.momentKey, s, w)); }); b.type = 'button'; b.style.setProperty('--c', tints[other ? cur : ETC]); b.append(el('i'), other ? feelWord(m) : T('feelMore')); b.setAttribute('aria-pressed', String(other)); return b; })()), by);
   }
 
   // ---------- 작은 창: 댓글 고르기 · 소리 · 안내 ----------
@@ -215,7 +215,7 @@ export function setup(a) {
   async function eraseMemo(m) { const t = tree(), was = { memo: m.memo, ticks: m.ticks || [] }; if (!await Memo.put(t, m, '', [])) return; if (tree() === t) a.repaint(); LT.toast(T('pt_memoGone'), [T('undo'), async () => { await Memo.put(t, t.moments.find((x) => x.momentKey === m.momentKey) || m, was.memo, was.ticks); if (tree()?.key === t.key) a.repaint(); }]); }
   function face() {
     const m = now(), k = mood(m), t = txt(m), i = BACK.findIndex((b) => b[0] === backNow()); document.documentElement.dataset.back = backNow(); LT.pic(pic, m, true); shot.hidden = !!m.out; card.classList.toggle('tall', !!m.vertical); card.style.setProperty('--c', k < 5 ? tints[k] : '#fffdf6'); stand.style.setProperty('--c', k < 5 ? tints[k] : '#fffdf6'); stand.classList.toggle('up', !!m.vertical);
-    feel.hidden = !can() && k > 4; feel.disabled = !can(); feel.classList.toggle('none', k > 4); feel.replaceChildren(...(k < 5 ? [feelName(k)] : (() => { const x = el('i'); x.innerHTML = svg(PIC.smile); return [x]; })())); feel.ariaLabel = T('feelPick') + (k < 5 ? '. ' + feelName(k) : '');
+    feel.hidden = !can() && k > 4; feel.disabled = !can(); feel.classList.toggle('none', k > 4); feel.replaceChildren(...(k < 5 ? [feelWord(m)] : (() => { const x = el('i'); x.innerHTML = svg(PIC.smile); return [x]; })())); feel.ariaLabel = T('feelPick') + (k < 5 ? '. ' + feelWord(m) : '');
     memo.hidden = !t && !can() && (both(m) || m.comments > 0 || lines.length > 0 || $('say').hidden); memo.classList.toggle('none', !t); memo.classList.toggle('both', both(m)); memo.textContent = t || T(can() ? 'pt_write' : 'pt_firstTalk'); if (open.dataset.key !== m.momentKey) fold();
     back.replaceChildren(T('pt_back'), ...[0, 1, 2].map((n) => el('i', i > n ? 'on' : ''))); back.ariaLabel = T('pt_backNow', { x: T(BACK[i][1]) });
   }
@@ -314,7 +314,7 @@ export function setup(a) {
   function side(k) { if (tab === 'memo') void put(); tab = k; a.side = k === 'talk' ? 'talk' : ''; a.repaint(); }
   function paintLie() {
     if (tab === 'talk' && !a.side) tab = 'tree'; if (tab !== 'tree') wideL = false; page.classList.toggle('pkWideL', wideL); wideB.setAttribute('aria-pressed', String(wideL)); $('treeOpen').title = $('treeOpen').textContent; $('seeShape').title = $('seeShape').textContent; const m = now(), k = mood(m), c = m.comments || 0; TB[1].hidden = $('say').hidden; TB[1].lastChild.textContent = few(c) || T('pt_talk'); TB[2].hidden = !can() && !txt(m); TB.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.k === tab))); page.dataset.tab = tab;
-    feelB.hidden = !can() && k > 4; feelB.disabled = !can(); feelB.style.setProperty('--c', k < 5 ? tints[k] : 'var(--ink)'); feelB.classList.toggle('none', k > 4); if (k < 5) feelB.replaceChildren(el('i'), feelName(k)); else { feelB.replaceChildren(el('i')); feelB.firstChild.innerHTML = svg(PIC.smile); } feelB.ariaLabel = T('feelPick') + (k < 5 ? '. ' + feelName(k) : '');
+    feelB.hidden = !can() && k > 4; feelB.disabled = !can(); feelB.style.setProperty('--c', k < 5 ? tints[k] : 'var(--ink)'); feelB.classList.toggle('none', k > 4); if (k < 5) feelB.replaceChildren(el('i'), feelWord(m)); else { feelB.replaceChildren(el('i')); feelB.firstChild.innerHTML = svg(PIC.smile); } feelB.ariaLabel = T('feelPick') + (k < 5 ? '. ' + feelWord(m) : '');
   }
 
   // ---------- 키우고 줄이기: 두 손가락 · 단추. 나무 · 꽃 나무 · 밤 덩굴 · LP · 영상 벽은 제 것이 있다 ----------

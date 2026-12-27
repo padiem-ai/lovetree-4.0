@@ -177,3 +177,6 @@ div.wheel img{display:block;width:100%;height:100%;object-fit:cover;border-radiu
 @media(prefers-reduced-motion:reduce){.lvStrip.lvStrip button img,div.wheel button,.spine,.spine .front,#treesPage div.cover>button:first-child>img{transition:none}}
 /* ---------- 휴대폰: 순위는 [트리] 안의 큰 글씨 탭에 있다 ---------- */
 @media(max-width:760px){#lookTabs{overflow-x:auto;scrollbar-width:none}}
+/* 내 채널 칩: 본문(channel.js)을 받기 전에도 제 모양으로 서 있는다 */
+#mmChannel{flex:none;height:44px;padding:0 16px;border:1.5px solid var(--line);border-radius:13px;background:none;color:var(--ink);font:inherit;font-size:16px;font-weight:700;cursor:pointer}
+#mmChannel[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:transparent}

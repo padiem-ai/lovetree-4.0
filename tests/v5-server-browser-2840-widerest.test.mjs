@@ -163,12 +163,12 @@ test('#3213 62-2 · 62-7: 담기 창 머리줄은 디자인 크기(40 · 38)이�
     assert.deepEqual([got.close[2], got.close[3]], [38, 38], w + ' 닫기 38×38');
     assert.ok(got.personHit[0] >= 44 && got.personHit[1] >= 44, w + ' 이름 칸 누름 44 이상: ' + JSON.stringify(got.personHit));
     assert.deepEqual(got.closeHit, [44, 44], w + ' 닫기 누름 44');
-    assert.deepEqual(got.btns, ['유튜브에서 찾기', '틱톡에서 찾기', '북마크 가져오기', '유튜브 재생목록 가져오기'], w + ' 찾기·가져오기 네 단추');
+    assert.deepEqual(got.btns, ['유튜브에서 찾기', '틱톡에서 찾기'], w + ' 찾기 둘. 가져오기는 그 아래의 타일이다');
     assert.equal(got.findAddVisible, false, w + ' 넓은 화면에는 찾아서 담기 단추가 없다');
   }
-  // 휴대폰은 전처럼 찾아서 담기 단추가 있다(휴대폰 규칙은 손대지 않는다)
+  // 휴대폰에도 디자인 11판에 없는 [찾아서 담기]는 보이지 않는다. 판은 AI 창에서 부른다
   await p.setViewportSize({ width: 390, height: 844 }); await p.waitForTimeout(400);
-  assert.equal(await p.evaluate(() => { const b = document.getElementById('findAdd'); return b.getClientRects().length > 0 && getComputedStyle(b).display !== 'none'; }), true, '휴대폰에는 [찾아서 담기]');
+  assert.equal(await p.evaluate(() => { const b = document.getElementById('findAdd'); return b.getClientRects().length > 0 && getComputedStyle(b).display !== 'none'; }), false, '휴대폰에도 [찾아서 담기] 단추가 없다');
   assert.deepEqual(dev.errors, []);
   await dev.ctx.close();
 });

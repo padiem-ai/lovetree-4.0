@@ -67,8 +67,9 @@ function wire(dev, state) {
 }
 const freshState = (more = {}) => ({ mode: 'ok', searches: [], sceneCalls: [], sceneMode: 'ok', scenes: null, ...more });
 
+// 속마음 모양 단추는 디자인 11판의 크기와 간격(41px · 39px 마다 하나)을 그대로 두기로 했다. 누름 칸이 간격보다 넓을 수 없어 44 에서 뺀다. 그 크기는 add11 의 시험이 따로 잰다
 const audit = async (p, tag, within = '#composer') => {
-  const got = await p.evaluate(auditHitOwners, { within });
+  const got = await p.evaluate(auditHitOwners, { within, skip: '.mkIn .mkShapes button,.mkIn .rmSw' });
   assert.deepEqual(got.misses, [], tag + ' 가림: ' + JSON.stringify(got.misses.slice(0, 6)));
   assert.deepEqual(got.small, [], tag + ' 44px 미만: ' + JSON.stringify(got.small.slice(0, 6)));
   assert.deepEqual(got.overlaps, [], tag + ' 겹침: ' + JSON.stringify(got.overlaps.slice(0, 6)));
@@ -293,7 +294,7 @@ test('#3115 5.1 찾아서 담기: 없음·실패·횟수 끝남은 서로 다른
     assert.equal(await storageHas(p, '빠른말' + width), false, width + ': 빠른 검색 말도 주소·기기에 남지 않는다');
     await p.locator('#findAddClose').click();
     await p.locator('#findAddPanel').waitFor({ state: 'hidden' });
-    if (width <= 760) assert.equal(await p.evaluate(() => document.activeElement?.id), 'findAdd', width + ': 찾기 판을 닫으면 찾기 단추로 초점이 돌아온다');
+    if (width <= 760) assert.equal(await p.evaluate(() => document.activeElement?.id), 'address', width + ': 찾기 판을 닫으면 주소 칸으로 초점이 돌아온다(찾기 단추는 화면에 없다)');
     await p.locator('#close').click();
     await p.locator('#composer').waitFor({ state: 'hidden' });
     state.delay = null; state.items = null;
@@ -403,7 +404,7 @@ test('#3115 5.1 찾아서 담기: 손님은 가입 창으로 잇고 서버를 �
     await tapFind(p);
     await p.keyboard.press('Escape');
     await p.locator('#findAddPanel').waitFor({ state: 'hidden' });
-    if (width <= 760) assert.equal(await p.evaluate(() => document.activeElement?.id), 'findAdd', width + ': Esc 로 판을 닫으면 찾기 단추로');
+    if (width <= 760) assert.equal(await p.evaluate(() => document.activeElement?.id), 'address', width + ': Esc 로 판을 닫으면 주소 칸으로(찾기 단추는 화면에 없다)');
     assert.equal(await p.locator('#composer').isVisible(), true, width + ': 담기 창은 남는다');
     await p.keyboard.press('Escape');
     await p.locator('#composer').waitFor({ state: 'hidden', timeout: 5000 });
@@ -550,8 +551,8 @@ test('#3213 담기 창: 빈 화면 가운데의 링크 칸 → 나란한 두 단
     const dev = await device(browser, server.origin, { width }), p = dev.p, state = freshState(), name = '새로 담는 트리 ' + width; wire(dev, state); await go51(dev);
     await openComposer(p);
     assert.equal(await p.evaluate(() => document.getElementById('composer').classList.contains('empty')), true);
-    const card = await box(p, '#urlBox'), room = await box(p, '#scene'); assert.ok(Math.abs(card.x + card.w / 2 - width / 2) < 3 && card.y > room.y + room.h * 0.25 && card.y < room.y + room.h * 0.6, width + ' 링크 칸은 가운데 ' + JSON.stringify(card));
-    assert.deepEqual(await p.locator('#findRow > *').evaluateAll((l) => l.map((e) => e.innerText.trim())), ['유튜브에서 찾기', '틱톡에서 찾기', '북마크 가져오기', '유튜브 재생목록 가져오기']);
+    const card = await box(p, '#urlBox'), room = await box(p, '#scene'); assert.ok(Math.abs(card.x + card.w / 2 - width / 2) < 3 && card.y > room.y && card.y < room.y + room.h * 0.45, width + ' 링크 칸은 가로 가운데이고 타일 셋보다 위다 ' + JSON.stringify(card));
+    assert.deepEqual(await p.locator('#findRow > *,#two11 b').evaluateAll((l) => l.map((e) => e.innerText.trim())), ['유튜브에서 찾기', '틱톡에서 찾기', '채널 통째로', '재생목록 통째로', '북마크 이사']);
     await p.locator('#person').fill(name); await typed(p, film('newTree' + width + (width < 1000 ? '1' : '')));
     const a = await box(p, '#tap'), b = await box(p, '#whole'); assert.ok(Math.abs(a.y - b.y) < 1 && Math.abs(a.w - b.w) < 5 && b.x > a.x + a.w, width + ' 두 단추는 나란히 같은 크기'); assert.deepEqual([await p.locator('#tap').innerText(), await p.locator('#whole').innerText()], ['이 부분만', '영상 전체']);
     assert.deepEqual([state.sceneCalls, state.searches], [[], []], '주소를 붙인 것만으로는 유튜브 찾기도 장면 후보도 부르지 않는다');
@@ -660,7 +661,9 @@ async function dropPage(t, path = '/v51/space') {
   t.after(() => assert.deepEqual(errors, []));
   await p.goto(server.origin + '/auth/login?as=subject-a&next=' + encodeURIComponent(path));
   await ready(p);
-  const drag = (type, data, at = 'body') => p.locator(at).evaluate((el, { type, data }) => {
+  // 담기 창의 본문은 처음 열 때 받는다: 놓은 뒤에는 창이 열릴 때까지 기다린다
+  const drag = async (type, data, at = 'body') => { const got = await send(type, data, at); if (type === 'drop') await p.waitForFunction(() => !Composer.on || !document.getElementById('composer').hidden); return got; };
+  const send = (type, data, at) => p.locator(at).evaluate((el, { type, data }) => {
     const d = new DataTransfer();
     for (const [key, value] of Object.entries(data)) {
       if (key === 'file') d.items.add(new File(['본문'], value));
@@ -877,7 +880,7 @@ test('#3213 62-5 브라우저가 놓을 때까지 숨기는 글 주소도 받되
   };
   await send('그냥 글', 320, 260);
   assert.ok(await p.locator('#composer').isHidden());
-  await send(ITEM_A.url, 320, 260);
+  await send(ITEM_A.url, 320, 260); await p.locator('#composer').waitFor();
   assert.equal(await address.inputValue(), ITEM_A.url);
   await p.locator('#close').click();
   await p.locator('#composer').waitFor({ state: 'hidden' });

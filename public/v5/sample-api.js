@@ -61,6 +61,7 @@ const SampleApi=(()=>{
    vertical:m.vertical===true,videoTitle:tidy(m.videoTitle,titleMost()),...cleanTik(m)};
   // #3000 묶음 C: 쪽지 줄별 시각(ticks) · 담은 날(at) · 사람 · 연도 — 서버 표(lovetree_v5_tree_extras)와 같은 모양.
   const ticks=cleanTicks(m.ticks,memo);if(ticks.length)outRow.ticks=ticks;
+  const feel=tidy(m.feel,8);if(feel&&outRow.shape)outRow.feel=feel;      // '다른 마음'의 낱말. 색이 없으면 두지 않는다
   if(Number.isFinite(m.at)&&m.at>1500000000000)outRow.at=Math.round(m.at/1000)*1000;
   if(Array.isArray(m.people))outRow.people=m.people.filter(x=>typeof x==='string').slice(0,6).map(x=>tidy(x,24)).filter(Boolean);
   if(Number.isInteger(m.year)&&m.year>=1900&&m.year<=2100)outRow.year=m.year;
@@ -196,8 +197,9 @@ const SampleApi=(()=>{
   change(db,name,p){
    const [key,tree]=myTree(db,name,p);
    const m=find(tree,p.momentKey),change=p.change;
-   if(!change||typeof change!=='object'||Array.isArray(change)||!Object.keys(change).every(k=>['note','memo','start','hit','end','shape','ticks','people','year','at'].includes(k)))throw bad();
-   Object.assign(m,cleanMoment({...m,...change},new Set()));
+   if(!change||typeof change!=='object'||Array.isArray(change)||!Object.keys(change).every(k=>['note','memo','start','hit','end','shape','feel','ticks','people','year','at'].includes(k)))throw bad();
+   const next=cleanMoment({...m,...change,...('shape' in change&&!('feel' in change)&&change.shape!==m.shape?{feel:''}:{})},new Set());
+   Object.assign(m,next);if(!next.feel)delete m.feel;
    put(db,key,tree);
    return true;
   },

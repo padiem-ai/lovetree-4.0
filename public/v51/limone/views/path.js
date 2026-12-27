@@ -8,7 +8,7 @@ export function register(){
  const dayOf=ms=>{if(!ms)return '';const d=new Date(ms),p=n=>String(n).padStart(2,'0');return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())};
  const short=k=>k?k.slice(2).replaceAll('-','.'):'';
  const rest=(a,b)=>{const [y1,m1,d1]=a.split('-').map(Number),[y2,m2,d2]=b.split('-').map(Number),all=(y2-y1)*12+m2-m1-(d2<d1?1:0),y=Math.floor(all/12),m=all%12;return y&&m?T('restYM',{y,m}):y?T('restY',y):T('restM',Math.max(1,m))};
- const {mood,tints,glyphs,feelName,theme}=Feel51,n1=v=>v.toFixed(1);
+ const {mood,tints,glyphs,feelName,feelWord,word,more,FEELS,ETC,theme}=Feel51,n1=v=>v.toFixed(1);
  SHAPES.path={name:T(Lang.now==='ko'?'path51':'pathView'),draw(host,tree,o){
   if(host.lifting)return;      // 들고 있는 동안에는 다시 그리지 않는다
   const items=tree.items,n=items.length,wide=o.mode==='full',W=host.clientWidth,sign=[tree.key,n].join(' ');
@@ -28,12 +28,12 @@ export function register(){
   land.innerHTML='<svg width="'+W+'" height="'+full+'" aria-hidden="true"><defs>'+defs+'</defs><g class="roadEdge" stroke-width="'+(wide?40:26)+'">'+edge+'</g><g class="roadInk" stroke-width="'+(wide?32:20)+'">'+road+'</g><g class="roadMid">'+mid+'</g></svg>';
   let prev='';
   items.forEach((m,i)=>{
-   const [x,y]=pts[i],k=mood(m),d=dayOf(m.at),b=button('roadOne','',()=>o.onPick(i),LT.list(m.label||T('momentNo',i+1),k<5?feelName(k):'',short(d))),pic=LT.pic(el('img'),{...m,thumb:true}),dot=el('i','');
+   const [x,y]=pts[i],k=mood(m),d=dayOf(m.at),b=button('roadOne','',()=>o.onPick(i),LT.list(m.label||T('momentNo',i+1),k<5?feelWord(m):'',short(d))),pic=LT.pic(el('img'),{...m,thumb:true}),dot=el('i','');
    pic.alt='';pic.draggable=false;pic.loading='lazy';
    // 없어진 영상(회색 기본 그림으로 온 것)은 흐리게
    pic.addEventListener('load',()=>{if(pic.naturalWidth<=120)GONE.add(m.id);b.classList.toggle('gone',GONE.has(m.id))});b.classList.toggle('gone',GONE.has(m.id)||!!m.out);
    dot.append(pic);b.append(dot);b.style.cssText='left:'+n1(x)+'px;top:'+n1(y)+'px;--z:'+size+'px;--c:'+theme(m);b.dataset.k=k;b.dataset.i=i;
-   if(k<5)b.append(el('em','',feelName(k)));if(m.memo)b.append(el('u','','✎'));
+   if(k<5)b.append(el('em','',feelWord(m)));if(m.memo)b.append(el('u','','✎'));
    b.setAttribute('aria-pressed',i===o.selected);land.append(b);
    if(d&&d!==prev){
     const t=el('small','roadDay',(d===tree.anniversaryDate?'♥ ':'')+(prev&&prev.slice(0,4)===d.slice(0,4)?d.slice(5).replace('-','.'):short(d)));t.style.cssText='left:'+n1(x)+'px;top:'+n1(y-size/2-5)+'px';land.append(t);
@@ -44,10 +44,10 @@ export function register(){
   roll.append(land);box.append(roll);
   const foot=el('div','roadFoot'),m=items[o.selected];
   if(own&&m){
-   const cur=mood(m);
-   foot.append(...[0,1,2,3,4].map(k=>{const b=button('roadFeel',feelName(k),()=>{host.pathTop=roll.scrollTop;o.onFeel(m.momentKey,k===cur?'':glyphs[k])});b.style.setProperty('--c',tints[k]);b.prepend(el('i',''));b.setAttribute('aria-pressed',k===cur);return b}))
+   const cur=mood(m),had=word(m),other=!!had||cur===ETC;
+   foot.append(...[0,1,2,3,4].map(k=>{const b=button('roadFeel',feelName(k),()=>{host.pathTop=roll.scrollTop;o.onFeel(m.momentKey,k===cur&&!had?'':glyphs[k])});b.style.setProperty('--c',tints[k]);b.prepend(el('i',''));b.setAttribute('aria-pressed',k===cur&&!had);return b}),(()=>{const b=button('roadFeel',other?feelWord(m):T('feelMore'),()=>more(had,(s,w)=>{host.pathTop=roll.scrollTop;o.onFeel(m.momentKey,s,w)}));b.style.setProperty('--c',tints[other?cur:ETC]);b.prepend(el('i',''));b.setAttribute('aria-pressed',other);return b})())
   }else if(!own){
-   foot.append(...[0,1,2,3,4].map(k=>[k,items.filter(x=>mood(x)===k).length]).filter(x=>x[1]).map(([k,c])=>{const s=el('span','roadFeel',feelName(k)+' '+c);s.style.setProperty('--c',tints[k]);s.prepend(el('i',''));return s}));
+   foot.append(...FEELS.map(k=>[k,items.filter(x=>mood(x)===k).length]).filter(x=>x[1]).map(([k,c])=>{const s=el('span','roadFeel',feelName(k)+' '+c);s.style.setProperty('--c',tints[k]);s.prepend(el('i',''));return s}));
    // 따라 걷기: 남의 공개 트리에서만
    if(tree.key){
     const walks=readJson('walks',{}),at=+walks[tree.key]||0;

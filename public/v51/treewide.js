@@ -65,9 +65,9 @@ const TreeWide=(()=>{
  // 느낌 모듈이 마지막 단추까지 만든 뒤에만 첫 자리를 잡는다. 다시 그릴 때는 직접 옮긴 자리를 보존한다.
  let openedBar=null;
  // [모두 n] [설렘 n] …: 트리 칸과 휴대폰의 큰 지도가 함께 쓴다
- const chips=(n,all,at,pick)=>[-1,0,1,2,3,4].filter(f=>f<0||n[f]).map(f=>{
-  const b=button('feelOne','',()=>pick(f));b.type='button';if(f>=0){b.style.setProperty('--c',tints[f]);b.append(el('i'))}
-  b.append(f<0?T('tw_all'):feelName(f),el('small','',String(f<0?all:n[f])));b.setAttribute('aria-pressed',String(f===at));return b
+ const chips=(n,all,at,pick)=>[-1,...Feel51.FEELS].filter(f=>f===-1||n[f]).map(f=>{
+  const b=button('feelOne','',()=>pick(f));b.type='button';if(f!==-1){b.style.setProperty('--c',tints[f]);b.append(el('i'))}
+  b.append(f===-1?T('tw_all'):feelName(f),el('small','',String(f===-1?all:n[f])));b.setAttribute('aria-pressed',String(f===at));return b
  });
  function drawBar(t){
   if(!asked&&on()){asked=true;import('/v51/ease51.js').then(f=>{ease=f;sig='';if(TreePage.tree)TreePage.repaint()},()=>{asked=false})}
@@ -76,10 +76,10 @@ const TreeWide=(()=>{
    k=-1;
    openedBar=null;
   }
-  const n=[0,0,0,0,0];for(const m of t.moments){const f=mood(m);if(f<5)n[f]++}
-  if(k>=0&&!n[k])k=-1;
-  bar.hidden=!on()||t.moments.length<3;const lack=ease?ease.feelLeft(t):0,s=[n,k,id,t.moments.length,lack,glyphs.map((_,f)=>feelName(f))].join('|');if(sig===s)return;sig=s;
-  const some=n.filter(Boolean).length;bar.querySelectorAll('.feelOne,.feelMany').forEach(b=>b.remove());
+  const n=Feel51.zero();for(const m of t.moments){const f=mood(m);if(f<5)n[f]++}
+  if(k!==-1&&!n[k])k=-1;
+  bar.hidden=!on()||t.moments.length<3;const lack=ease?ease.feelLeft(t):0,s=[n,n[Feel51.ETC],k,id,t.moments.length,lack,glyphs.map((_,f)=>feelName(f))].join('|');if(sig===s)return;sig=s;
+  const some=Feel51.FEELS.filter(f=>n[f]).length;bar.querySelectorAll('.feelOne,.feelMany').forEach(b=>b.remove());
   if(some>1)bar.append(...chips(n,t.moments.length,k,f=>{k=f;api.only?.(f)}));
   if(lack){const b=button('feelMany','',()=>{TreePage.rest();void ease.feelAll(t)});b.type='button';b.append(T('feelPick'),el('small','',String(lack)));bar.append(b)}
   if(!bar.hidden&&ease&&openedBar!==id){

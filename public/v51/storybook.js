@@ -334,7 +334,7 @@ const Storybook=(()=>{
   },
   one(v,{x,i}){
    const m=x.m,text=el('div','stSay srText'),meta=el('p','stMeta'),help=el('div','stHelp srHelp'),mineNow=run.kind==='own';help.setAttribute('role','status');
-   if(x.feel<5){const d=el('i','');d.style.background=Feel51.tints[x.feel];meta.append(d,Feel51.feelName(x.feel)+(x.at?' · ':''))}if(x.at)meta.append(dot(x.at));if(meta.childNodes.length)text.append(meta);
+   if(x.feel<5){const d=el('i','');d.style.background=Feel51.tints[x.feel];meta.append(d,(x.m&&Feel51.word(x.m)||Feel51.feelName(x.feel))+(x.at?' · ':''))}if(x.at)meta.append(dot(x.at));if(meta.childNodes.length)text.append(meta);
    // 받은 책에는 메모가 없는 까닭을 모르므로 영상 제목만 적는다. 메모가 있는 쪽에는 메모만 적는다(한마디는 메모가 없는 옛 책에서만 그 자리에 선다)
    if(x.note&&!x.memo&&!mineNow)text.append(el('blockquote','',x.note));if(x.memo)text.append(el('blockquote','',x.memo));
    if(!x.memo&&(mineNow||!x.note))text.append(el('blockquote','none',mineNow&&x.film?T('st_noMemo'):m.videoTitle||T('sb_noTitle')));
@@ -355,9 +355,9 @@ const Storybook=(()=>{
    v.append(text)
   },
   end(v){
-   const c=el('div','stEnd srEnd'),n=[0,0,0,0,0],facts=el('div','stFacts'),fact=(a,b)=>{const d=el('div','');d.append(el('b','',a),el('span','',b));return d},acts=el('div','stActs');
-   run.items.forEach(x=>{if(x.feel<5)n[x.feel]++});const most=Math.max(...n),top=n.indexOf(most);
-   facts.append(fact(String(run.items.length),T('st_f1')),...(most?[fact(Feel51.feelName(top),T('st_f2',most))]:[]),...(run.word?[fact(run.word.word,T('st_f3',run.word.at.length))]:[]));
+   const c=el('div','stEnd srEnd'),facts=el('div','stFacts'),fact=(a,b)=>{const d=el('div','');d.append(el('b','',a),el('span','',b));return d},acts=el('div','stActs');
+   const top=Feel51.top(run.items.map(x=>x.m||{shape:Feel51.shapeOf(x.feel)}),Feel51.feelName);
+   facts.append(fact(String(run.items.length),T('st_f1')),...(top?[fact(top.w,T('st_f2',top.n))]:[]),...(run.word?[fact(run.word.word,T('st_f3',run.word.at.length))]:[]));
    const more1=run.vols&&run.vol<run.vols.length-1;
    if(more1){const on=()=>{run.turn(run.vol+1);go(1)};acts.append(button('stGo',T('st_volNext',run.vol+2),on));if(auto())timer=setTimeout(on,5000)}
    if(run.kind==='own'){const k=button('stLine',T('st_keep'),()=>keep(k));acts.append(button('stGo',T('st_send'),()=>send()),k)}

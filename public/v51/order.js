@@ -3,7 +3,7 @@
 //   보는 순서: put 담은 차례 · day 담은 날짜순 · feel 느낌끼리. 앞 · 뒤와 이어 보기가 따르는 길만 바뀌고, 저장된 차례(moments)는 그대로다.
 //   내 트리에서 고른 것은 이미 있는 looks 안(seeOrder)에 남고, 남의 트리에서는 보는 동안만이다.
 const Order51=(()=>{
- const {el,button}=LT,{glyphs,tints,mood,feelName,first}=Feel51,WAYS=['put','day','feel'],here=new Map(),NONE=5;
+ const {el,button}=LT,{glyphs,tints,mood,feelName,feelWord,first,word,more,FEELS,ETC}=Feel51,WAYS=['put','day','feel'],here=new Map(),NONE=5;
  // 문구 열쇠는 통째로 적는다(사전에 있는지 시험이 본다).
  const LONG={put:'ord_put',day:'ord_day',feel:'ord_feel'},SHORT={put:'ordNow_put',day:'ordNow_day',feel:'ordNow_feel'};
  const idOf=t=>t?.key||t?.name||'',own=t=>!!t&&!!t.mine&&!t.mix,lang=()=>document.documentElement.lang||undefined;
@@ -14,7 +14,7 @@ const Order51=(()=>{
  const able=t=>WAYS.filter(w=>w==='put'||(w==='day'?t.moments.some(m=>when2(t,m)):kinds(t)>0));
  const way=t=>{if(!t)return 'put';const w=here.get(idOf(t))||t.looks?.seeOrder;return able(t).includes(w)?w:'put'};
  // 느낌의 차례: 고른 것(looks.feelOrder)이 없으면 다섯 느낌의 차례. 느낌이 없는 순간은 맨 뒤
- const seqOf=t=>[...new Set([...(Array.isArray(t?.looks?.feelOrder)?t.looks.feelOrder.filter(k=>[0,1,2,3,4].includes(k)):[]),0,1,2,3,4])];
+ const seqOf=t=>[...new Set([...(Array.isArray(t?.looks?.feelOrder)?t.looks.feelOrder.filter(k=>FEELS.includes(k)):[]),...FEELS])];
  const wide=()=>typeof TreeWide==='object'&&TreeWide.on();
  // route: 담은 차례(또는 이은 차례)의 순번들. 날짜나 느낌이 없는 순간은 맨 뒤에, 같은 것끼리는 원래 차례로.
  function sort(t,route){
@@ -95,12 +95,13 @@ const Order51=(()=>{
     if(on.length===have.length){save();fresh=true}draw(k)
    });
    b.type='button';b.dataset.k=k;b.style.setProperty('--c',tints[k]);b.append(el('b','',n<0?'':String(n+1)),feelName(k));b.setAttribute('aria-pressed',String(n>=0));return b
-  }));if(focus>=0)row.querySelector('[data-k="'+focus+'"]')?.focus({preventScroll:true})};
+  }));if(focus!==-1)row.querySelector('[data-k="'+focus+'"]')?.focus({preventScroll:true})};
   draw();box.append(el('p','',T('tw_seq')),row);save();pop(at,T(LONG.feel),[box])
  }
  function feels(){
   const t=TreePage.tree,m=TreePage.now;if(!own(t)||!m)return;const cur=mood(m);
-  const rows=glyphs.map((g,k)=>choice(feelName(k),k===cur,()=>TreePage.feel(m.momentKey,k===cur?'':g),k));
+  const had=word(m),rows=glyphs.map((g,k)=>choice(feelName(k),k===cur&&!had,()=>TreePage.feel(m.momentKey,k===cur&&!had?'':g),k)),other=!!had||cur===ETC;
+  rows.push(choice(other?feelWord(m):T('feelMore')+' ＋',other,()=>more(had,(s,w)=>TreePage.feel(m.momentKey,s,w)),other?cur:ETC));
   if(wide()){const b=button('feelEdit',T('nw_rename'),()=>rename(t));b.type='button';rows.push(b)}
   pop(feel,T('feelPick'),rows)
  }
@@ -128,7 +129,7 @@ const Order51=(()=>{
   if(from&&!menu?.isConnected)shut();
   stamp(t,m);
   feel.hidden=!mine&&k===NONE;feel.disabled=!mine;feel.classList.toggle('none',k===NONE);
-  feel.replaceChildren(...(k<NONE?[dot(k),feelName(k)]:[T('feelPick')]));feel.ariaLabel=mine?LT.list(T('feelPick'),k<NONE?feelName(k):''):feelName(k);
+  feel.replaceChildren(...(k<NONE?[dot(k),feelWord(m)]:[T('feelPick')]));feel.ariaLabel=mine?LT.list(T('feelPick'),k<NONE?feelWord(m):''):feelWord(m);
   if(mine&&wide())feel.insertAdjacentHTML('beforeend',TreeWide.DOWN);
   if(mine)feel.setAttribute('aria-expanded',String(from===feel));else feel.removeAttribute('aria-expanded');
   go.hidden=some.length<2||t.moments.length<2;go.replaceChildren(wide()&&w==='put'?T('tw_put'):T(SHORT[w]),el('b','odMore',wide()?'':'▾'));go.lastChild.setAttribute('aria-hidden','true');if(wide())go.lastChild.innerHTML=TreeWide.DOWN;      // 기호는 따로 둔다: 사전의 글이 한 덩어리로 남아야 번역을 기다리는 글로 센다
@@ -158,7 +159,7 @@ const Order51=(()=>{
  // 느낌 하나만 볼 때 그 느낌이 아닌 순간의 그림은 흐려진다(넓은 화면의 느낌 줄). 되돌릴 때는 우리가 흐리게 한 것만 푼다.
  function dim(t,roots){
   const k=wide()?TreeWide.only:-1,keep=new Set();
-  if(t&&k>=0){
+  if(t&&k!==-1){
    const by=new Map();t.moments.forEach((m,i)=>by.set(m.id,[...(by.get(m.id)||[]),i]));
    for(const r of roots)for(const im of r.querySelectorAll('img')){const i=whose(im,t,by);if(i<0||mood(t.moments[i])===k)continue;const b=im.closest('[data-pick],button')||im;if(b!==r){keep.add(b);if(!b.dataset.dim){b.dataset.dim='1';b.style.transition='opacity .25s';b.style.opacity='.16'}}}
   }
@@ -170,7 +171,7 @@ const Order51=(()=>{
    const by=new Map();t.moments.forEach((m,i)=>by.set(m.id,[...(by.get(m.id)||[]),i]));
    for(const r of roots)for(const im of r.querySelectorAll('img')){
     const i=whose(im,t,by);if(i<0)continue;
-    const m=t.moments[i],k=mood(m),text=w==='day'?when2(t,m)?small(when2(t,m)):'':k<NONE?feelName(k):'';if(!text)continue;
+    const m=t.moments[i],k=mood(m),text=w==='day'?when2(t,m)?small(when2(t,m)):'':k<NONE?feelWord(m):'';if(!text)continue;
     // 자리를 차지하지 않는 감싸개(display:contents)면 그 바깥 칸에 붙인다. 접혀 있어 보이지 않는 그림은 건너뛴다.
     let box=im.closest('.frame,.thumb,.film')||im.closest('button,[data-pick]')||im.parentElement;while(box&&!box.offsetWidth&&box!==r&&!box.matches('button,[data-pick]'))box=box.parentElement;
     if(!box?.offsetWidth||box===r||keep.has(box))continue;keep.add(box);

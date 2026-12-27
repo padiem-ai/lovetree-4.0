@@ -21,7 +21,7 @@ const Playlist=(()=>{
  async function view(next){
   if(!on())return null;
   const q=new URLSearchParams(next.split('?')[1]||'');await read();
-  if(q.has('feel')){const k=/^[0-4]$/.test(q.get('feel'))?+q.get('feel'):-1,moments=k<0?[]:feeling(k);return moments.length?{...base(),name:T('pl_only',feelName(k)),moments}:null}
+  if(q.has('feel')){const k=/^([0-4]|-2)$/.test(q.get('feel'))?+q.get('feel'):-1,moments=k===-1?[]:feeling(k);return moments.length?{...base(),name:T('pl_only',feelName(k)),moments}:null}
   const list=lists.find(l=>l.id===q.get('list'));if(!list)return null;
   const moments=lib.resolve(list,lib.index(Store.trees));
   return moments.length?{...base(),name:list.name,list:list.id,moments,reorder:keys=>void reorder(list.id,moments.map(m=>m.momentKey),keys)}:null
@@ -71,7 +71,7 @@ const Playlist=(()=>{
   if(mark===job)home()
  }
  function home(note=''){
-  const by=lib.index(Store.trees),feels=[0,1,2,3,4].map(k=>[k,feeling(k).length]).filter(([,n])=>n),said=say('sbSaid',note);said.setAttribute('role','status');
+  const by=lib.index(Store.trees),feels=Feel51.FEELS.map(k=>[k,feeling(k).length]).filter(([,n])=>n),said=say('sbSaid',note);said.setAttribute('role','status');
   const auto=el('div','plFeels');auto.append(...feels.map(([k,n])=>{const b=button('plFeel','',()=>show('feel='+k)),i=el('i');i.style.background=tints[k];b.append(i,el('b','',T('pl_only',feelName(k))),el('small','',T('momentsN',n)));return b}));
   const rows=el('ul','sbList');rows.append(...lists.map(l=>{
    const ms=lib.resolve(l,by),li=el('li','plRow'),face=el('span','sbFace'),words=el('span','plWords'),acts=el('div','sbActs'),go=button('yes',T('pl_play'),()=>show('list='+encodeURIComponent(l.id)),T('pl_play')+' · '+l.name);

@@ -203,7 +203,7 @@
     panel.hidden = true;
     trigger.setAttribute('aria-expanded', 'false');
     resetSearch();
-    if (restoreFocus && trigger.getClientRects().length) trigger.focus({ preventScroll: true });
+    if (restoreFocus) (trigger.getClientRects().length ? trigger : address).focus({ preventScroll: true });      // 찾기 단추는 화면에서 뺐다. 그때는 주소 칸으로 돌아간다
   }
   function openPanel() {
     if (!signedIn()) { LT.login(); return; }
@@ -562,8 +562,7 @@
     };
     const opening = !(typeof Composer === 'object' && Composer && Composer.on);
     if (opening) {
-      Composer.open();
-      setTimeout(show, 0);      // 담기 창을 열 때의 빈 칸 초기화가 끝난 뒤에 찾는 말을 채운다
+      void Composer.open().then((ok) => ok && setTimeout(show, 0));      // 담기 창을 열 때의 빈 칸 초기화가 끝난 뒤에 찾는 말을 채운다
     } else show();
     return true;
   }

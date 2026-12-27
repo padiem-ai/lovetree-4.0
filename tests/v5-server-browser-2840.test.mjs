@@ -2104,6 +2104,8 @@ test('#3063 5.1 내 메뉴와 담기 창: 낮은 화면에서 끝까지 구르�
     await p.locator('#address').fill('https://youtu.be/dQw4w9WgXcQ'); await p.locator('#tap:not([disabled])').click({ timeout: 15000 });
     await topRow(p, '390x' + height);
     await p.locator('#memo').fill('긴 메모를 적어요 '.repeat(60));
+    // 쓰는 동안(자판이 올라온 동안)에는 영상과 메모와 담기만 남는다(디자인 11판). 다 쓰고 나오면 다시 고르기도 돌아온다
+    await p.locator('#memo').blur(); await p.waitForFunction(() => !document.documentElement.classList.contains('capType'));
     await p.locator('#save').scrollIntoViewIfNeeded(); assert.deepEqual(await own('#save,#undo'), [true, true], height + ' 긴 메모에서도 담기 단추를 누를 수 있다');
     await p.locator('#memo').focus(); await p.setViewportSize({ width: 390, height: height - 300 });   // 자판이 올라와 화면이 줄었다
     await p.waitForFunction(() => { const r = document.getElementById('memo').getBoundingClientRect(); return r.top < innerHeight - 60 && r.bottom <= innerHeight + 1; }, null, { timeout: 5000 });

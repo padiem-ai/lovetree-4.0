@@ -40,7 +40,7 @@ function makeIt(q) { maker((m) => { const node = el('div', 'mkIn'); api.inline(q
 
 // ---------- 고른 순간으로 트리 만들기: 단추를 누른 때에만 저장한다 ----------
 // 메모는 옮기지 않는다. 메모의 첫머리가 옮겨 간 한마디도 비운다(새 트리에는 견줄 메모가 없어 나중에 가려지지 않는다).
-const bare = (m) => ({ id: m.id, momentKey: newKey(), start: m.start || 0, hit: m.hit ?? m.start ?? 0, end: m.end || 0, whole: !!m.whole, out: false, note: openNote(m), memo: '', shape: m.shape || '', vertical: !!m.vertical, videoTitle: m.videoTitle || '' });
+const bare = (m) => ({ id: m.id, momentKey: newKey(), start: m.start || 0, hit: m.hit ?? m.start ?? 0, end: m.end || 0, whole: !!m.whole, out: false, note: openNote(m), memo: '', shape: m.shape || '', ...(Feel51.word(m) ? { feel: Feel51.word(m) } : {}), vertical: !!m.vertical, videoTitle: m.videoTitle || '' });
 // memo: 내 순간의 메모와 적어 둔 사람을 함께 옮긴다(골라서 만드는 트리). 남의 것은 언제나 옮기지 않는다.
 const whole = (m) => ({ ...bare(m), note: m.note || '', memo: m.memo || '', ...(m.ticks?.length ? { ticks: m.ticks } : {}), ...(m.people?.length ? { people: m.people } : {}), ...(m.at ? { at: m.at } : {}) });
 // 내 순간과 추천 순간은 한 번에, 남의 공개 순간은 지금의 [담기]와 같은 길로 트리마다 한 번씩 담는다(어느 트리에서 왔는지가 그 길의 규칙대로 남는다).
@@ -131,18 +131,18 @@ async function pitch() {
 }
 async function five(id) {
   const all = once(mix(known([...own(), ...(await shelf())]).filter((r) => hit(r, id)))), out = []; for (const k of [2, 1, 4, 0, 3]) { const r = all.find((x) => mood(x.m) === k && !out.includes(x)); if (r) out.push(r); } for (const r of all) if (out.length < 5 && !out.includes(r)) out.push(r);
-  const rows = out.slice(0, 5), n = People.name(id); api.put(n, say('pitch'), rows.map((r) => row(r, feelName(mood(r.m)) || r.t.name)), [planted(rows, T('hb_pitchTree', { x: n }), T('hb_pitchSend'), true), [T('hb_pitchAgain'), () => void five(id)]]);
+  const rows = out.slice(0, 5), n = People.name(id); api.put(n, say('pitch'), rows.map((r) => row(r, Feel51.feelWord(r.m) || r.t.name)), [planted(rows, T('hb_pitchTree', { x: n }), T('hb_pitchSend'), true), [T('hb_pitchAgain'), () => void five(id)]]);
 }
 const barsOf = (n) => {
-  const w = el('div', 'hbBars'), most = Math.max(...n);
-  n.forEach((c, k) => { if (!c) return; const r = el('div'), b = el('i'); b.style.setProperty('--c', tints[k]); b.style.setProperty('--w', Math.max(6, c / most * 100) + '%'); r.append(el('span', '', feelName(k)), b, el('em', '', String(c))); w.append(r); });
+  const w = el('div', 'hbBars'), most = Math.max(...Feel51.FEELS.map((k) => n[k]));
+  Feel51.FEELS.forEach((k) => { const c = n[k]; if (!c) return; const r = el('div'), b = el('i'); b.style.setProperty('--c', tints[k]); b.style.setProperty('--w', Math.max(6, c / most * 100) + '%'); r.append(el('span', '', feelName(k)), b, el('em', '', String(c))); w.append(r); });
   return w;
 };
 export function look() {
   const ms = Limo51.own(); if (ms.length < 3) { api.put(T('hb_look'), T('hb_lookFew', { n: ms.length }), [], [[T('hb_lookAdd'), () => { if (innerWidth <= 760) Ask51.close(); if (Store.nick) Composer.open(); else LT.login(); }]]); return; }
-  const n = [0, 0, 0, 0, 0]; for (const r of ms) { const k = mood(r.m); if (k < 5) n[k]++; }
-  const sum = n.reduce((a, b) => a + b, 0), most = Math.max(...n), top = n.indexOf(most), best = Space51.crowd()[0], first = ms.slice().sort((a, b) => (a.m.at || 0) - (b.m.at || 0))[0], w = barsOf(n);
-  const line = [sum ? T('hb_lookN', { n: ms.length, x: end(feelName(top), '이', '가') }) : T('hb_lookN0', { n: ms.length }), best && T('hb_lookWho', { x: People.name(best[0]), n: best[1] }), T('hb_lookFirst', { x: String(first.m.note || first.m.memo || first.m.videoTitle || '').slice(0, 24) })].filter(Boolean).join(' ');
+  const n = Feel51.zero(); for (const r of ms) { const k = mood(r.m); if (k < 5) n[k]++; }
+  const top = Feel51.top(ms.map((r) => r.m)), best = Space51.crowd()[0], first = ms.slice().sort((a, b) => (a.m.at || 0) - (b.m.at || 0))[0], w = barsOf(n);
+  const line = [top ? T('hb_lookN', { n: ms.length, x: end(top.w, '이', '가') }) : T('hb_lookN0', { n: ms.length }), best && T('hb_lookWho', { x: People.name(best[0]), n: best[1] }), T('hb_lookFirst', { x: String(first.m.note || first.m.memo || first.m.videoTitle || '').slice(0, 24) })].filter(Boolean).join(' ');
   // #3213 74 · 75
   const open = (file) => void import('/v51/' + file + '.mjs').then((m) => m.open(best[0]), () => LT.toast(T('listLoadFailed')));
   api.put(T('hb_look'), line, [], [...(best?.[1] > 2 ? [[T('mv_open'), () => { if (innerWidth <= 760) Ask51.close(); open('movie'); }]] : []), ...(best ? [[T('bg_open'), () => open('brag')]] : [])], w, true);
@@ -198,8 +198,8 @@ export async function answer(text) {
   }
   if (/(언제|며칠|처음).*(빠|담|좋아|시작)|처음 ?담/.test(s)) { const f = set.filter((r) => r.m.at).sort((a, b) => a.m.at - b.m.at)[0]; return f ? { content: T('al_first', { x: name ? T('al_todayWho', { x: name }) : T('al_moment'), d: day(f.m.at), n: Math.floor((Date.now() - f.m.at) / DAY) + 1 }), rows: [row(f)] } : { content: T('al_noFirst') }; }
   if (/(가장|제일|많이).*(담|좋아|멈|누구|사람|느낌)|누구를? 좋아|내 취향/.test(s)) {
-    if (!mine.length) return { content: T('al_noTaste') }; const p = new Map(), f = [0, 0, 0, 0, 0]; for (const r of known(mine)) { for (const x of of(r)) p.set(x, (p.get(x) || 0) + 1); const k = mood(r.m); if (k < 5) f[k]++; }
-    const ps = [...p].sort((a, b) => b[1] - a[1]).slice(0, 4), fs = f.map((n, k) => [k, n]).filter((x) => x[1]).sort((a, b) => b[1] - a[1]).slice(0, 3);
+    if (!mine.length) return { content: T('al_noTaste') }; const p = new Map(), f = Feel51.zero(); for (const r of known(mine)) { for (const x of of(r)) p.set(x, (p.get(x) || 0) + 1); const k = mood(r.m); if (k < 5) f[k]++; }
+    const ps = [...p].sort((a, b) => b[1] - a[1]).slice(0, 4), fs = Feel51.FEELS.map((k) => [k, f[k]]).filter((x) => x[1]).sort((a, b) => b[1] - a[1]).slice(0, 3);
     return { content: [T('al_taste', { n: mine.length }), ps.length && '- ' + T('al_tasteWho') + ': ' + ps.map(([x, n]) => '**' + People.name(x) + '** ' + T('al_ea', { n })).join(', '), fs.length && '- ' + T('al_tasteFeel') + ': ' + fs.map(([k, n]) => feelName(k) + ' ' + T('al_times', { n })).join(', ')].filter(Boolean).join('\n') };
   }
   if (how && !seek) { const g = guide(s); if (g) return g; }

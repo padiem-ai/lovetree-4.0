@@ -853,7 +853,7 @@ test('#3281 느린 기기에서 트리를 읽는 동안 누른 단추는 잃지 
   hold = 1; await p.evaluate((key) => { LT.go('/tree?t=' + encodeURIComponent(key)); }, key);
   await p.waitForFunction(() => !document.getElementById('treePage').hidden && typeof TreePage === 'object' && TreePage.tree === null);
   await p.locator('#seeAdd').click();
-  await p.waitForFunction((key) => Composer.on && TreePage.tree?.key === key, key, { timeout: 10000 });
+  await p.waitForFunction((key) => Composer.on && !document.getElementById('composer').hidden && TreePage.tree?.key === key, key, { timeout: 10000 });
   const first = await p.evaluate(() => ({ plant: Planting.on, composer: Composer.on, mine: TreePage.tree.mine, name: document.getElementById('existingName')?.textContent || '' }));
   assert.deepEqual([first.plant, first.composer, first.mine], [false, true, true], '읽는 동안 누른 [더 담기]가 내 트리 더 담기 창을 연다');
   assert.match(first.name, /느린 내 트리/);
@@ -864,7 +864,7 @@ test('#3281 느린 기기에서 트리를 읽는 동안 누른 단추는 잃지 
   await p.waitForFunction((share) => typeof TreePage === 'object' && TreePage.tree?.key === share, share, { timeout: 15000 });
   hold = 1; await p.evaluate((key) => { LT.go('/tree?t=' + encodeURIComponent(key)); }, key);
   await p.locator('#seeAdd').click();
-  await p.waitForFunction((key) => Composer.on && TreePage.tree?.key === key, key, { timeout: 10000 });
+  await p.waitForFunction((key) => Composer.on && !document.getElementById('composer').hidden && TreePage.tree?.key === key, key, { timeout: 10000 });
   assert.equal(await p.evaluate(() => Planting.on), false, '내 트리를 남의 트리로 잘못 알고 내 공간에 심기로 가지 않는다');
   await p.evaluate(() => { Composer.shut(); LT.swap('/'); }); await home();
 

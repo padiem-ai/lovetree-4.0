@@ -18,11 +18,11 @@ const Taste=(()=>{
   ['study',{say:()=>T('taste_f_study'),find:/공부|강의|수업|영어|인공지능|lecture|study|lesson|chatgpt|language model|\bLLM\b/i}],
   ['money',{say:()=>T('taste_f_money'),find:/투자|주식|경제|부동산|재테크|금리|환율|stock|invest|economy|finance/i}]
  ]);
- const name=k=>{const v=k.slice(2);return k[0]==='p'?People.name(v):k[0]==='f'?FIELDS.get(v)?.say()||(/^x:./.test(v)?v.slice(2):''):k[0]==='m'?Feel51.feelName(+v):''};
+ const name=k=>{const v=k.slice(2);return k[0]==='p'?People.name(v):k[0]==='f'?FIELDS.get(v)?.say()||(/^x:./.test(v)?v.slice(2):''):k[0]==='m'?isNaN(+v)?Feel51.plain(v):Feel51.feelName(+v):''};
  function fits(k,m,t){
   const v=k.slice(2);
   if(k[0]==='p')return People.of(m).includes(v)||Folks.hit(v,People.wide(m,t));
-  if(k[0]==='m')return Feel51.mood(m)===+v;
+  if(k[0]==='m')return isNaN(+v)?Feel51.word(m)===v:Feel51.mood(m)===+v;
   const say=[t.name,t.subject,m.videoTitle,m.note].filter(Boolean).join(' ');if(/^x:./.test(v))return say.toLowerCase().includes(v.slice(2).toLowerCase());
   return !!FIELDS.get(v)?.find.test(say)&&!(v==='music'&&KPOP.test(say))
  }
@@ -59,7 +59,7 @@ const Taste=(()=>{
    if(m.out)continue;
    for(const p of new Set([...People.of(m),...People.wide(m,t)]))add('p:'+p);
    for(const f of FIELDS.keys())if(fits('f:'+f,m,t))add('f:'+f);
-   const k=Feel51.mood(m);if(k<5)add('m:'+k)
+   const k=Feel51.mood(m),w=Feel51.word(m);if(k>=0&&k<5)add('m:'+k);if(w)add('m:'+w)
   }
   return n
  }
@@ -77,18 +77,20 @@ const Taste=(()=>{
  function open(){
   if(box)return;
   const n=count(),self=auto(n),s=saved(),on=new Set(keys(n)),touched=new Set(),home=Reach.mark(()=>edit),tally=new Map(),plus=k=>tally.set(k,(tally.get(k)||0)+1),has=k=>tally.get(k)||0;
-  for(const {m,t} of things()){for(const p of new Set(People.wide(m,t)))plus('p:'+p);const k=Feel51.mood(m);if(k<5)plus('m:'+k)}
+  for(const {m,t} of things()){for(const p of new Set(People.wide(m,t)))plus('p:'+p);const k=Feel51.mood(m),w=Feel51.word(m);if(k>=0&&k<5)plus('m:'+k);if(w)plus('m:'+w)}
   const d=box=el('dialog','tasteBox'),h=el('h2','',T('taste_title'));h.id='tasteTitle';d.setAttribute('aria-labelledby',h.id);
   const chip=k=>{
    const b=button('',name(k),()=>{on.has(k)?on.delete(k):on.add(k);touched.add(k);d.querySelectorAll('[data-k="'+CSS.escape(k)+'"]').forEach(x=>x.setAttribute('aria-pressed',on.has(k)))});
    b.dataset.k=k;b.setAttribute('aria-pressed',on.has(k));if(n.get(k))b.append(el('small','',String(n.get(k))));return b
   };
-  const part=(title,say,list,seek)=>{
+  const part=(title,say,list,seek,more)=>{
    if(!list.length)return '';
    const x=el('section'),t=el('h3','',title),g=el('div','tasteChips');if(say)t.append(el('small','',say));g.append(...list.map(chip));x.append(t);
    if(seek){const i=el('input','tasteSeek');i.type='search';i.placeholder=i.ariaLabel=T('taste_seek');i.oninput=()=>{const q=i.value.trim().toLowerCase();g.querySelectorAll('button').forEach(b=>b.hidden=!!q&&!b.textContent.toLowerCase().includes(q))};x.append(i)}
-   x.append(g);return x
+   if(more)more(g);x.append(g);return x
   };
+  // [＋ 다른 마음]: 낱말을 고르거나 적으면 켜진 칩으로 들어온다
+  const other=g=>{const b=button('tastePlus','＋ '+T('feelMore'),()=>Feel51.more('',(s,w)=>{const k='m:'+(w||Feel51.mood({shape:s}));if(!good(k))return;on.add(k);touched.add(k);let c=[...g.querySelectorAll('[data-k]')].find(x=>x.dataset.k===k);if(!c){c=chip(k);g.insertBefore(c,b)}c.setAttribute('aria-pressed','true')}));b.type='button';g.append(b)};
   const gone=new Set(forgotten()),live=k=>!gone.has(k),back=new Set();
   const base=People.all(),front=k=>{const i=base.indexOf(k.slice(2));return i<0?base.length:i};
   const folks=[...new Set([...tally.keys(),...on].filter(k=>k[0]==='p'))].filter(live).sort((a,b)=>(n.get(b)||0)-(n.get(a)||0)||front(a)-front(b));
@@ -101,7 +103,7 @@ const Taste=(()=>{
   };
   const head=el('header'),main=el('div','tasteMain'),foot=el('footer'),fail=el('p','tasteFail');fail.setAttribute('role','alert');fail.hidden=true;
   head.append(h,button('mnX','✕',()=>d.close(),T('close')));
-  main.append(el('p','tasteSay',T('taste_note')),part(T('taste_auto'),T('taste_autoSay'),self),part(T('taste_field'),'',[...DATA.fields.map(f=>'f:'+f),...own].filter(live)),part(T('taste_feel'),'',DATA.feels.map(k=>'m:'+k).filter(k=>live(k)&&(has(k)>=3||on.has(k)))),part(T('taste_people'),'',folks,folks.length>8),lost());
+  main.append(el('p','tasteSay',T('taste_note')),part(T('taste_auto'),T('taste_autoSay'),self),part(T('taste_field'),'',[...DATA.fields.map(f=>'f:'+f),...own].filter(live)),part(T('taste_feel'),'',[...new Set([...DATA.feels.map(k=>'m:'+k),...[...n.keys(),...on].filter(k=>k[0]==='m'&&isNaN(+k.slice(2)))])].filter(live),false,other),part(T('taste_people'),'',folks,folks.length>8),lost());
   const wrong=key=>{fail.textContent=T(key);fail.hidden=false;done.textContent=T('loadFailedRetry');done.disabled=false};
   const done=button('yes',T('taste_done'),async()=>{
    const add={on:[],off:[]},drop={on:[],off:[]};

@@ -372,12 +372,7 @@ export function watch(button) {
 }
 export async function composer(shut) {
   await css();
-  if (document.getElementById('chanGo')) return;
-  const row = document.getElementById('findRow'); if (!row) return;
-  const b = button('', ''); b.type = 'button'; b.id = 'chanGo';
-  b.append(el('b', '', T('ch_whole')), el('small', '', T('ch_wholeSay')));
-  b.onclick = () => { shut(); open(); };
-  row.after(b);
+  const go = document.getElementById('chanGo'); if (go) go.onclick = () => { shut(); open(); };      // 단추는 담기 창(compose-view.js)이 만든다
   const address = document.getElementById('address');
   if (!address || address.dataset.chan) return;
   address.dataset.chan = '1';
