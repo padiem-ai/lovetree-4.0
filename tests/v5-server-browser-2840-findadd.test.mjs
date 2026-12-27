@@ -909,3 +909,24 @@ test('#3213 62-5 놀이 취소 뒤 일반 화면에 그림과 틱톡 주소를 �
   await p.locator('#inputs[data-film=tiktok] #whole:enabled').waitFor();
   assert.deepEqual(writes, []);
 });
+
+test('#3376 담기 창: 속마음을 쓸 때 모양 넷과 종류를 고르고, 담은 순간에 그 모양이 남으며 새로 쓸 때의 모양은 마지막에 고른 것이다', opts, async (t) => {
+  const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 1366 }), p = dev.p; wire(dev, freshState()); await go51(dev);
+  await p.evaluate(() => { try { localStorage.removeItem('lt72.memoLast'); } catch {} });
+  await openComposer(p); await p.locator('#person').fill('모양 담기');
+  await typed(p, film('shapeAdd001')); await p.locator('#tap').click(); await p.locator('#detail').waitFor({ state: 'visible' });
+  const shapes = p.locator('#detail .mkIn .mkShapes'); await shapes.waitFor({ timeout: 10000 });
+  assert.deepEqual(await shapes.locator('button').evaluateAll((l) => l.map((b) => b.dataset.pick)), ['shape:stick', 'shape:letter', 'shape:sub', 'shape:tv']);
+  await shapes.locator('[data-pick="shape:letter"]').click(); await shapes.locator('[data-pick="shape:letter"]').click();
+  await p.locator('#detail .mkIn .rmKinds [data-pick="kind:sky"]').click();
+  await audit(p, '담기 모양 줄', '#detail');
+  await p.locator('#memo').fill('모양 고른 한 줄'); await p.locator('#save').click(); await until(p, () => document.getElementById('detail').hidden);
+  const key = await p.evaluate(() => Store.trees.find((x) => x.name === '모양 담기')?.key || '');
+  await p.waitForFunction(async (key) => { const t = Store.trees.find((x) => x.key === key), m = t?.moments.at(-1); return JSON.stringify((await ServerApi.extrasNow(key))?.looks?.mv?.[m?.momentKey]) === '["letter","sky"]'; }, key, { timeout: 10000 });
+  // 두 번째 순간: 모양을 다시 고르지 않아도 마지막에 고른 모양이 남는다
+  await typed(p, film('shapeAdd002')); await p.locator('#tap').click(); await p.locator('#detail').waitFor({ state: 'visible' }); await p.locator('#memo').focus(); await p.locator('#detail .mkIn .mkShapes').waitFor();
+  await p.waitForFunction(() => document.querySelector('#detail .mkIn .mkShapes [aria-pressed=true]')?.dataset.pick === 'shape:letter', null, { timeout: 5000 });
+  await p.locator('#memo').fill('두 번째 한 줄'); await p.locator('#save').click(); await until(p, () => document.getElementById('detail').hidden);
+  await p.waitForFunction(async (key) => { const t = Store.trees.find((x) => x.key === key), ms = t?.moments || []; return ms.length === 2 && JSON.stringify((await ServerApi.extrasNow(key))?.looks?.mv?.[ms[1].momentKey]) === '["letter","sky"]'; }, key, { timeout: 10000 });
+  assert.deepEqual(dev.errors, []);
+});

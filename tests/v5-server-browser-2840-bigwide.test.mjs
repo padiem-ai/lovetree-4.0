@@ -55,7 +55,7 @@ test('#3213 36-7: 메모의 종이는 트리에 남고 보는 사람이 고른 �
   await dev.go('/v51/'); assert.equal(await p.evaluate(() => document.documentElement.dataset.paper || ''), '', '트리를 나가면 걷는다');
   const b = await device(browser, server.origin, { as: 'subject-b', width: 1366 }), q = b.p, writes = []; b.p.on('request', (r) => { if (!['GET', 'HEAD'].includes(r.method()) && new URL(r.url()).origin === server.origin) writes.push(r.method() + ' ' + new URL(r.url()).pathname); }); await b.go('/v51/'); await open51(b, SHARE); await big(q);
   // 남의 트리: 메모는 없고 [종이] · [크게]는 보인다. 메모 칸은 읽기만 되고 메모가 없으면 숨는다
-  assert.deepEqual(await q.evaluate(() => [document.documentElement.dataset.paper, document.body.innerText.includes('크게 고친 메모'), [...document.querySelectorAll('#bigBar :is(textarea,.ppTools button)')].filter((e) => e.getClientRects().length).map((e) => e.textContent)]), ['pink', false, ['댓글', '종이', '크게']], '남에게는 주인이 고른 종이 그대로, 메모와 고치는 단추는 없고 [종이] · [크게]는 보인다');
+  assert.deepEqual(await q.evaluate(() => [document.documentElement.dataset.paper || '', document.body.innerText.includes('크게 고친 메모'), [...document.querySelectorAll('#bigBar :is(textarea,.ppTools button)')].filter((e) => e.getClientRects().length).map((e) => e.textContent)]), ['', false, ['댓글', '종이', '크게']], '남에게는 주인이 고른 순간 종이가 가지 않고(속마음 공개 전), 메모와 고치는 단추는 없고 [종이] · [크게]는 보인다');
   assert.equal(await q.locator('#bigBar textarea').evaluate((e) => e.getClientRects().length), 0, '남의 트리에서 메모가 없으면 메모 칸은 숨는다');
   await clean51(b, '남의 아래 줄', '#bigBar');
   // [종이]를 누르면 열 가지가 열리고, 고르면 지금 화면에서만 바뀐다. 저장 요청은 0번이고 주인의 값은 그대로다
@@ -67,7 +67,7 @@ test('#3213 36-7: 메모의 종이는 트리에 남고 보는 사람이 고른 �
   await q.waitForTimeout(400); assert.deepEqual(writes, [], '남이 종이를 바꿔도 저장 요청이 없다');
   await q.keyboard.press('Escape'); await q.waitForTimeout(200);
   // 다시 열면 주인이 고른 종이로 돌아오고, 주인의 트리도 그대로다
-  await b.go('/v51/'); await open51(b, SHARE); await big(q); assert.equal(await q.evaluate(() => document.documentElement.dataset.paper), 'pink', '다시 열면 주인의 종이로 돌아온다');
+  await b.go('/v51/'); await open51(b, SHARE); await big(q); assert.equal(await q.evaluate(() => document.documentElement.dataset.paper || ''), '', '다시 열어도 속마음을 열기 전에는 순간 종이가 보이지 않는다');
   await dev.go('/v51/'); await open51(dev, key); await big(p); assert.equal(await p.evaluate(() => document.documentElement.dataset.paper), 'pink', '주인의 종이는 그대로다'); await dev.go('/v51/');
   // [크게]는 늘 보이고 읽기만 된다. 앞뒤 넘기기의 개수에도 나만 보는 메모가 드러나지 않는다
   writes.length = 0;

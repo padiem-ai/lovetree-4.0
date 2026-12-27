@@ -87,3 +87,33 @@ test('11판 휴대폰: 화면을 돌리거나 폭이 760 을 넘나들어도 보
   for (const [w, h] of [[844, 390], [390, 844], [768, 1024], [390, 844], [1366, 900], [390, 844]]) { await p.setViewportSize({ width: w, height: h }); await p.waitForTimeout(500); await one(p, w + 'x' + h); assert.deepEqual(await sameFilm(p), KEPT, w + 'x' + h); }
   await p.evaluate(() => LT.go('/space')); await until(p, () => !window.__yt.players.some((x) => !x.destroyed) && !document.querySelector('iframe')); assert.deepEqual(dev.errors, []);
 });
+
+test('11판 휴대폰: ⋯ 에서도 다른 트리로 옮기고, 메뉴는 바깥 · 재생기 자리 · Esc · 뒤로 가기로 닫히며, 메뉴에서 연 창과 재생은 그대로 이어진다', opts(150000), async (t) => {
+  const { server, browser } = await start(t), dev = await phone(browser, server), { p } = dev, key = await pocketSave(p, POCKET_MOMENTS(4)), menu = p.locator('#momentMenu'), more = p.locator('#pkMore');
+  await p.evaluate(async (ms) => { for (let n = 1; n <= 13; n += 1) await account.save({ name: '옮길 트리 ' + String(n).padStart(2, '0'), skin: 'mind', moments: ms.map((m) => ({ ...m, momentKey: 'mv' + n + '-' + m.momentKey })) }); }, POCKET_MOMENTS(1));
+  const shut = () => until(p, () => document.getElementById('momentMenu').hidden && !history.state?.momentMenu), fits = async (say) => { const r = await menu.evaluate((e) => { const b = e.getBoundingClientRect(); return [b.height / innerHeight, b.left, b.top, innerWidth - b.right, innerHeight - b.bottom]; }); assert.ok(r[0] <= 0.701 && r.slice(1).every((v) => v >= 0), say + ' ' + r); };
+  await pocketOpen(dev, key); const depth = await p.evaluate(() => history.length);
+  // 닫는 길 넷
+  await more.click(); await fits('⋯'); await p.mouse.click(60, 400); await shut(); assert.equal(await p.evaluate(() => TreePage.at), 0);
+  await more.click(); await p.keyboard.press('Escape'); await shut(); await more.click(); await p.goBack(); await shut(); assert.equal(await p.evaluate((k) => TreePage.tree?.key === k, key), true, '뒤로 가기는 메뉴만 닫는다');
+  // 메뉴에서 연 창은 메뉴가 쓰던 기록 한 칸을 거두는 동안에도 열려 있다
+  await more.click(); await menu.getByRole('button', { name: /^나만 보기/ }).click(); await shut(); await p.waitForTimeout(400); assert.equal(await p.locator('#treeRanges').isVisible(), true, '공개 범위 창이 남아 있다'); await p.keyboard.press('Escape');
+  // 보는 동안: 재생기 자리를 누르면 메뉴만 닫히고 영상은 이어진다. 뒤로 가기 한 번이면 트리다
+  await pocketPlay(p); assert.equal(await markFilm(p), 1); const spot = await p.locator('#pkCard').boundingBox(); await more.click(); await fits('보는 동안의 ⋯'); await p.mouse.click(spot.x + 24, spot.y + spot.height - 24); await shut(); await settled(p); await one(p, '메뉴를 닫은 뒤'); assert.deepEqual(await sameFilm(p), KEPT);
+  await p.goBack(); await until(p, () => document.getElementById('pkCine').hidden); assert.equal(await p.evaluate((k) => TreePage.tree?.key === k, key), true);
+  // 옮기기: [+ 새 트리]가 맨 위, 열두 개가 넘으면 찾기, 적던 이름은 바깥 누름으로 잃지 않는다
+  await more.click(); await menu.getByRole('button', { name: '다른 트리로 옮기기' }).click(); await menu.locator('.menuScroll [data-tree]').first().waitFor(); await fits('옮기기'); await clean51(dev, '옮기기', '#momentMenu');
+  assert.equal(await menu.locator('button').first().innerText(), '+ 새 트리'); assert.equal(await menu.locator('[data-tree]').count(), 13); assert.equal(await menu.locator('.menuScroll').evaluate((e) => e.scrollHeight > e.clientHeight), true, '목록만 안에서 내려간다');
+  await menu.locator('.menuFind').fill('13'); assert.equal(await menu.locator('[data-tree]:visible').count(), 1); await menu.getByRole('button', { name: '+ 새 트리' }).click(); const name = menu.locator('.menuName'); await name.fill('휴대폰 새 트리'); await p.mouse.click(60, 700); await p.waitForTimeout(150); assert.equal(await name.inputValue(), '휴대폰 새 트리');
+  await menu.getByRole('button', { name: '만들기' }).click(); await until(p, () => TreePage.tree.moments.length === 3 && Store.trees.some((x) => x.name === '휴대폰 새 트리' && x.moments.length === 1)); await shut();
+  await p.locator('#toast button', { hasText: '되돌리기' }).click(); await until(p, () => TreePage.tree.moments.length === 4 && TreePage.tree.moments[0].momentKey === 'pocket-00001');
+  assert.ok(await p.evaluate(() => history.length) <= depth + 1, '메뉴가 기록을 쌓지 않는다'); assert.deepEqual(dev.errors, []);
+});
+
+test('11판 휴대폰: 처음 쓴 속마음은 마지막에 고른 모양으로 남고, 이미 고른 모양은 고쳐 써도 그대로다', opts(90000), async (t) => {
+  const { server, browser } = await start(t), dev = await phone(browser, server), { p } = dev, key = await pocketSave(p, POCKET_MOMENTS(3)); await p.evaluate(async (k) => { await account.looks(k, { mv: { 'pocket-00001': ['tv', 'retro'] } }); localStorage.setItem('lt72.memoLast', 'sub|ice'); }, key); await pocketOpen(dev, key);
+  const write = async (text) => { await p.locator('#pkBar [data-k=memo]').click(); await p.locator('#pkNote textarea').fill(text); await p.locator('#pkNote .pkDone').click(); await until(p, () => !document.querySelector('#pkNote')?.getClientRects().length); };
+  await write('고쳐 쓴 속마음'); await p.evaluate(() => TreePage.show('pocket-00002')); await until(p, () => TreePage.at === 1); await write('처음 쓴 속마음');
+  const saved = async () => (await server.extrasRepo.get({ productId: 'lovetree', subjectId: 'subject-a', treeId: key })); for (let i = 0; i < 60 && !(await saved())?.looks?.mv?.['pocket-00002']; i += 1) await p.waitForTimeout(150);
+  const got = await saved(); assert.deepEqual(got.looks.mv, { 'pocket-00001': ['tv', 'retro'], 'pocket-00002': ['sub', 'ice'] }); assert.deepEqual([got.moments['pocket-00001'].memo, got.moments['pocket-00002'].memo], ['고쳐 쓴 속마음', '처음 쓴 속마음']); assert.deepEqual(dev.errors, []);
+});

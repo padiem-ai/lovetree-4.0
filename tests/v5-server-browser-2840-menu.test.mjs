@@ -26,8 +26,8 @@ test('#3213 19 · 20 내 메뉴와 설정: 디자인의 차례, 화면 친구는
   await p.locator('#mine .mnPals [data-id=laugh]').click();
   assert.deepEqual(await p.evaluate(() => [Brand.pin, Brand.now, localStorage.getItem('lt72.brandPin'), document.querySelector('#brandChoices [data-friend=laugh]').getAttribute('aria-pressed')]), ['laugh', 'laugh', 'laugh', 'true'], '로고 옆 고르기와 같은 값');
   await p.locator('#mine .mnPals [data-id=laugh]').click(); assert.equal(await p.evaluate(() => Brand.pin), '', '다시 누르면 계속 바뀐다');
-  await p.locator('#mine [data-to=set]').click();
-  assert.deepEqual(await p.locator('#mine .mnG').allTextContents(), ['공개 범위', '재생', '알림', '안전', '도움말', '그 밖에']);
+  await p.locator('#mine [data-to=set]').click(); await p.locator('#mine .mnMemo').waitFor({ timeout: 10000 });      // 속마음 설정(look12.js)을 받은 뒤
+  assert.deepEqual(await p.locator('#mine .mnG').allTextContents(), ['공개 범위', '재생', '속마음', '알림', '안전', '도움말', '그 밖에']);
   assert.deepEqual(await p.locator('#mine .mnSw span').allTextContents(), ['이어 보기', '흐르는 댓글', '만지는 소리', '영상 소리', '안내 리모네가 돌아다니게', '구석에 AI 친구 두기', '댓글', '마음', '퍼감', '팔로우'], '기능이 없는 스위치는 두지 않는다');
   assert.equal(await p.locator('#mine .mnPick', { hasText: '새 트리' }).locator('[aria-pressed=true]').textContent(), '나만 보기', '처음 값');
   const flips = ['이어 보기', '흐르는 댓글', '영상 소리', '안내 리모네가 돌아다니게', '마음'], was = {};
@@ -231,4 +231,31 @@ test('#3063 v6.27 사용법: 모든 줄·놀이 열둘·모양 열다섯, 적힌
     await g.p.evaluate(() => Mine.open()); await g.p.locator('#join[open]').waitFor(); assert.equal(await g.p.evaluate(() => document.getElementById('mine').open), false, width + ': 손님에게는 내 메뉴가 열리지 않는다');
     assert.deepEqual(g.errors, [], width + ': 손님 오류 0'); await g.ctx.close();
   }
+});
+
+test('#3376 설정: 새로 쓸 때의 속마음 모양을 고르고, [지금 있는 속마음도 모두]로 바꾸고 되돌린다', OPT, async (t) => {
+  const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev; await go(dev);
+  const key = await p.evaluate(async () => {
+    const { key } = await account.save({ name: '모양 설정 트리', skin: 'mind', moments: [
+      { momentKey: 'setMoment001', id: 'setVideo001', start: 5, hit: 6, end: 20, whole: false, out: false, note: '하나', memo: '속마음 하나', shape: '하트', vertical: false, videoTitle: '영상 하나' },
+      { momentKey: 'setMoment002', id: 'setVideo002', start: 5, hit: 6, end: 20, whole: false, out: false, note: '둘', memo: '속마음 둘', shape: '하트', vertical: false, videoTitle: '영상 둘' }
+    ] });
+    await account.looks(key, { mv: { setMoment001: ['tv', 'heart'] } }); await Store.load(); return key;
+  });
+  await p.evaluate(() => { try { localStorage.removeItem('lt72.memoLast'); } catch {} });
+  await open(p, 'set');
+  const box = p.locator('#mine .mnMemo'); await box.waitFor({ timeout: 10000 });
+  assert.equal(await box.locator('.mkShapes button').count(), 4);
+  assert.equal(await box.locator('.mkShapes [aria-pressed=true]').getAttribute('data-pick'), 'shape:stick');
+  await box.locator('[data-pick="shape:sub"]').click(); await box.locator('[data-pick="kind:ice"]').click();
+  assert.deepEqual(await p.evaluate(() => [localStorage.getItem('lt72.memoLast'), document.querySelector('#mine .mkSee').dataset.view, document.querySelector('#mine .mkSee').dataset.led]), ['sub|ice', 'sub', 'ice']);
+  const audit = await p.evaluate(auditHitOwners, { within: '#mine' }); assert.deepEqual([audit.misses, audit.small, audit.overlaps], [[], [], []], '모양 줄 누름 칸과 겹침');
+  const all = box.locator('button.line').first(); assert.match(await all.innerText(), /지금 있는 속마음도 모두/);
+  await all.click(); assert.match(await all.innerText(), /정말 모두 바꿀까요/);
+  await all.click();
+  await p.waitForFunction(async (key) => { const ex = await ServerApi.extrasNow(key); return ex?.looks?.memoView === 'sub' && ex?.looks?.led9 === 'ice' && Object.keys(ex?.looks?.mv || {}).length === 0; }, key, { timeout: 10000 });
+  await box.locator('button', { hasText: /^되돌리기$/ }).click();
+  await p.waitForFunction(async (key) => { const ex = await ServerApi.extrasNow(key); return (ex?.looks?.memoView || '') === '' && JSON.stringify(ex?.looks?.mv || {}) === JSON.stringify({ setMoment001: ['tv', 'heart'] }); }, key, { timeout: 10000 });
+  await p.locator('#mine .mnX').click();
+  assert.deepEqual(dev.errors, []);
 });
