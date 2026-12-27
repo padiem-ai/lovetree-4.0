@@ -103,25 +103,20 @@ test('#3376 따라 하기: [안내]가 열리고 뒤로 가기는 안내만 닫�
   const { p, got } = await visitor(browser, origin); await p.goto(origin + '/v51/', { waitUntil: 'load' }); await until(p, () => typeof Store === 'object' && document.readyState === 'complete'); await p.waitForTimeout(1500); assert.deepEqual(got.filter((u) => u.startsWith('/v51/dance/')), []);
 });
 
-test('#3376 대문의 따라 하기 시연: 다가가기 다음에 예시 춤으로 돌며 사람 수 · 캐릭터 · 무대가 바뀌고, 멈춤이 듣고, 이 기기에 아무것도 남기지 않으며, 그릴 수 없으면 넘어간다', opts(180000), async (t) => {
+test('#3376 체험의 따라 하기 시연: 예시 춤으로 돌며 사람 수 · 캐릭터 · 무대가 바뀌고, 멈춤이 듣고, 이 기기에 아무것도 남기지 않으며, 그릴 수 없으면 치운다', opts(180000), async (t) => {
   const { browser, origin } = await start(t);
   const open = async (before) => {
     const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width: 1366, height: 860 } }), p = await ctx.newPage(), errors = []; p.on('pageerror', (e) => errors.push(String(e)));
-    await ctx.route(/^https:/, (r) => r.abort()); await p.addInitScript(() => localStorage.setItem('lt72.lang', 'ko')); if (before) await p.addInitScript(before);
-    await p.goto(origin + '/v51/', { waitUntil: 'load' }); await p.waitForFunction(() => { const d = document.getElementById('door'); return document.documentElement.classList.contains('up') && !d.hidden && !!d.shadowRoot?.getElementById('seatShow'); }, null, { timeout: 20000 });
-    const see = () => p.evaluate(() => document.getElementById('door').shadowRoot.getElementById('seatShow').scrollIntoView({ block: 'center', behavior: 'instant' }));
-    await see(); await p.waitForFunction(() => document.getElementById('door').shadowRoot.getElementById('seatShow').shadowRoot, null, { timeout: 15000 }); await see();
-    const box = p.locator('#door #seatShow'); await box.locator('.tour.live').waitFor({ timeout: 20000 }); return { ctx, p, errors, box };
+    await ctx.route(/^https:/, (r) => r.abort()); await p.addInitScript(() => { localStorage.setItem('lt72.lang', 'ko'); localStorage.setItem('lt72.near', '2'); }); if (before) await p.addInitScript(before);
+    await p.goto(origin + '/v51/play?c=cam', { waitUntil: 'load' }); await p.locator('.nrStage').waitFor({ timeout: 20000 }); return { ctx, p, errors };
   };
-  const a = await open(), { p, box } = a;
-  assert.deepEqual(await box.locator('.tourTabs button').allTextContents(), ['다가가기', '따라 하기'], '아직 없는 이해하기는 두지 않는다');
-  await box.locator('.tourTabs button').nth(1).click(); await p.waitForFunction(() => [...document.getElementById('door').shadowRoot.getElementById('seatShow').shadowRoot.querySelectorAll('iframe')].some((f) => f.contentWindow?.dance?.M), null, { timeout: 40000 });
-  const f = p.frames().find((x) => /\/v51\/dance\//.test(x.url()));
+  const a = await open(), { p } = a; await p.waitForFunction(() => !!document.querySelector('.nrStage iframe')?.contentWindow?.dance?.M, null, { timeout: 40000 });
+  const f = p.frames().find((x) => /\/v51\/dance\//.test(x.url())), hold = (on) => p.evaluate((on) => document.querySelector('.nrStage iframe').contentWindow.postMessage({ tour: 'hold', on }, location.origin), on);
   await f.waitForFunction(() => window.dance.crew === 5, null, { timeout: 20000 }); assert.equal(await f.locator('#demoBar .on').innerText(), '여러 명도 한 번에'); assert.equal(await f.locator('#bottom').isVisible(), false);
   await f.waitForFunction(() => window.dance.kind !== 'wave' && document.querySelector('#demoBar .on')?.textContent === '캐릭터도 내 마음대로', null, { timeout: 20000 });
-  await box.locator('.tourCtl .main').click(); await f.waitForFunction(() => !window.dance.playing, null, { timeout: 5000 }); await box.locator('.tourCtl .main').click(); await f.waitForFunction(() => window.dance.playing, null, { timeout: 5000 });
+  await hold(true); await f.waitForFunction(() => !window.dance.playing, null, { timeout: 5000 }); await hold(false); await f.waitForFunction(() => window.dance.playing, null, { timeout: 5000 });
   await f.waitForFunction(() => window.dance.room !== 'slate' && document.querySelector('#demoBar .on')?.textContent === '무대도 내 마음대로', null, { timeout: 30000 });
   assert.deepEqual(await p.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('lt72.dance.'))), [], '고른 것이 남지 않는다'); assert.deepEqual(a.errors, []); await a.ctx.close();
   const b = await open(() => { const was = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (k, ...x) { return /webgl/.test(k) ? null : was.call(this, k, ...x); }; });
-  await b.box.locator('.tourTabs button').nth(1).click(); await b.box.locator('.tour[data-k=vip]').waitFor({ timeout: 15000 }); assert.deepEqual(b.errors, []); await b.ctx.close();
+  await b.p.waitForFunction(() => !document.querySelector('.nrStage iframe'), null, { timeout: 20000 }); assert.deepEqual(b.errors, []); await b.ctx.close();
 });
