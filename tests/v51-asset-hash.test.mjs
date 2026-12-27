@@ -85,6 +85,12 @@ test('#3135 빌드한 5.1 문서: js·css 가 모두 해시 주소이고, import
     if (/\.m?js$/.test(url)) assert.ok(values.has(url) || moduleRefs.includes(url), '해시 모듈이 문서·모듈 주소 표에 없다: ' + url);
   }
 
+  // 따로 열리는 쪽(다가가기)도 제 파일과 저장 코드를 모두 해시 주소로 부른다.
+  const vip = await readFile(join(out, 'v51/vip/index.html'), 'utf8');
+  for (const url of [...vip.matchAll(/<(?:script|link)\b[^>]*?\b(?:src|href)="([^"]+\.(?:js|css))"/g)].map(m => m[1]).filter(url => !url.startsWith('/fonts/'))) { assert.ok(HASHED.test(url), '다가가기: 해시 주소가 아닌 링크 ' + url); assert.ok(existsSync(join(out, url)), url); }
+  const vipTable = JSON.parse(vip.match(/<script type="importmap">([\s\S]*?)<\/script>/)[1]).imports;
+  for (const name of ['/v51/vip/app.js', '/v51/vip/words-ko.js', '/v51/vip/guide.js', '/v51/keep11.js', '/v5/store.js', '/v5/limone/lang/ko.js']) { assert.ok(HASHED.test(vipTable[name] || ''), '다가가기: 주소 표에 없다 ' + name); assert.ok(existsSync(join(out, vipTable[name]))); }
+
   // 4) 오래 저장하는 머리말은 해시 주소에만 붙는다.
   const rules = readHeaders(await readFile(join(out, '_headers'), 'utf8'));
   const cached = rules.filter(rule => /immutable/.test(rule.headers['cache-control'] || ''));

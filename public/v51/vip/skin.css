@@ -1,0 +1,55 @@
+
+:root{--ivory:#faf9f3;--mist:rgba(250,249,243,.66);--hair:rgba(250,249,243,.16);--glass:rgba(16,16,20,.72);--sheet:rgba(20,20,25,.95);--vio:#faf9f3;--gold:#faf9f3}
+.btn,.btn.ghost,.mo,.pk,#pitI{border:1px solid var(--hair);background:var(--glass);color:var(--ivory);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+.btn{border-radius:12px;font-weight:650;letter-spacing:-.04em}.btn:hover,.pk:hover,.chip:hover{border-color:rgba(250,249,243,.4)}
+.btn.big{background:var(--ivory);color:#121216;border-color:var(--ivory);font-size:17px;font-weight:740;padding:0 26px}
+.btn[aria-expanded="true"],.mo:hover,.mo[aria-expanded="true"]{background:var(--ivory);color:#121216}.mo{border-radius:12px}
+input{border:1px solid var(--hair);background:rgba(250,249,243,.07);color:var(--ivory);border-radius:12px;height:50px;padding:0 16px}input::placeholder{color:var(--mist)}input:focus-visible{outline:0;border-color:var(--ivory)}
+.vipB{letter-spacing:.02em}
+/* 창 */
+#paste{background:rgba(4,4,6,.62);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+.box{width:min(460px,100%);gap:12px;padding:26px;border:1px solid var(--hair);border-radius:20px;background:var(--sheet);color:var(--ivory);box-shadow:0 30px 80px #000c}.box h2{font-size:23px;font-weight:760;letter-spacing:-.055em}
+#pHint{color:var(--mist);order:-1}.box h2{order:-2}#pErr{color:#ffb3a7}.row{margin-top:8px}
+/* 자리 바꾸기: 알약 여러 개가 아니라 한 줄 글씨 */
+#seatRow{gap:2px;padding:4px;border-radius:16px;background:var(--glass);border:1px solid var(--hair);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+.chip{border:0;border-radius:12px;background:none;color:var(--mist);font-weight:620;letter-spacing:-.045em}.chip:hover{color:var(--ivory)}.seatc.cur{background:rgba(250,249,243,.16);color:var(--ivory);font-weight:760}
+.chip.feelGo{background:var(--ivory)!important;color:#121216!important;font-weight:760}
+#swapSay,#swapSay b{color:var(--mist)!important;font-weight:560}
+/* 더 보기 */
+#side{border:1px solid var(--hair);background:var(--sheet);color:var(--ivory);border-radius:18px}.tool{color:var(--ivory);font-size:14px;font-weight:600}.tool:hover,.tool[aria-expanded="true"]{background:rgba(250,249,243,.1)}
+#map{background:rgba(250,249,243,.05)}.stg{background:rgba(250,249,243,.14);color:var(--ivory)}.ms{border-color:var(--hair);background:rgba(250,249,243,.06);color:var(--mist)}.ms.lit{border:1px solid var(--hair);background:rgba(250,249,243,.16);color:var(--ivory)}.ms.cur{background:var(--ivory);color:#121216;box-shadow:none}
+.sl,#syncMsg,#lT,.ic.ghost{color:var(--mist)}#syncMsg{font-size:16px;line-height:1.45;word-break:keep-all}#offV{color:var(--ivory)}
+#lineRow{border:1px solid var(--hair);background:var(--sheet);border-radius:16px}#lineRow .ic:not(.ghost){background:var(--ivory);color:#121216;border-radius:12px}#line{color:var(--ivory);background:none}#lineRow:focus-within{box-shadow:0 8px 20px #0009}
+/* 객석 */
+.pk{border-radius:12px;font-weight:620;letter-spacing:-.04em}#pitI{border-radius:12px}#pitI:focus-visible{border-color:var(--ivory)}#pitGo{width:48px}#pitQ[aria-pressed="true"],#pitAct[aria-expanded="true"]{background:var(--ivory);color:#121216}
+.pn.mine,.pe b,#pitTk b{color:var(--ivory)}.pb{background:rgba(250,249,243,.94);border-radius:14px}.pb.mine{background:var(--c)}
+#pitH,#pitP,#pitM,#pitS{background:var(--sheet);color:var(--ivory);border:1px solid var(--hair);border-radius:18px}#pitH .hh{border-color:var(--hair)}#pitH .hh button,#pitP .px,#pitM button,#pitS button{border:1px solid var(--hair);background:rgba(250,249,243,.08);color:var(--ivory);border-radius:12px}#pitS button.go{background:var(--ivory);color:#121216}#pitS input{border:1px solid var(--hair);background:rgba(250,249,243,.07);color:var(--ivory)}#pitH p.mine b{color:var(--c)}
+#pitP .pr button{color:var(--ivory)}#pitP .pr button[aria-pressed="true"]{border-color:var(--ivory);background:rgba(250,249,243,.14)}
+#addMy{position:absolute;left:50%;translate:-50% 0;bottom:max(18px,env(safe-area-inset-bottom));z-index:2}#hall .hint{bottom:78px!important}body[data-room=sport] #addMy{display:none}html.tour #addMy{display:none}
+.tkA{--vio:#6a35f0}.hint{color:var(--mist)!important}.vx{border-radius:12px!important;border:1px solid var(--hair)!important;background:var(--glass)!important}
+.mk{border:1px solid var(--hair)!important;border-radius:12px!important;background:var(--glass)!important;color:var(--ivory)!important;font-weight:620!important}
+#rowBox{display:flex;gap:8px;align-items:center;justify-content:center;max-width:100%}#rowBox #seatRow{min-width:0}#bigB{height:52px;border-radius:16px}body:not(.big9) #bigB,body[data-room=sport] :is(#bigB,#bigT),html.tour :is(#bigB,#bigT){display:none}#bigT{gap:7px}@media(max-width:480px){#seat .bar #bigT{padding:0 11px;font-size:15px;gap:5px}#bigT span{letter-spacing:-.06em}}
+/* 크게 보기: 영상이 화면을 가득, 멤버 줄은 그 아래 */
+body.big9{background:#000}body.big9 :is(#cv,#glow,#pit,#marks,#walkTip,#swapSay,#feelRow,#sitNear,#side,.vx){display:none!important}body.big9 #seat>.bar{display:none}
+body.big9 #seat #frame{position:absolute;left:0!important;right:0;top:0!important;width:100vw!important;height:calc(100dvh - 76px)!important;align-items:center;justify-content:center;padding:0}
+body.big9 #seat #screen{transform:none!important;width:auto;height:min(100%,calc(100vw*9/16));aspect-ratio:16/9}body.big9 #seat[data-tall="1"] #screen{height:100%;width:auto;aspect-ratio:9/16}
+body.big9 #seat #dock{position:absolute;left:0;right:0;bottom:0;top:auto;height:76px;margin:0;padding:0 12px;display:flex;align-items:center;justify-content:center;translate:none;transform:none;width:auto}body.big9 #under{display:none}
+body[data-room=sport] #rowBox{display:contents}
+body[data-room=sport] #seatRow{background:none;border:0;backdrop-filter:none;-webkit-backdrop-filter:none}
+/* 한 곡의 모든 카메라: 갈래 이름(방송 · 방송 직캠 · 팬 직캠 · 해외 방송 · 해외 콘서트 · 안무) */
+#seatRow .grp9{flex:none;align-self:center;padding:0 4px 0 12px;margin-left:6px;border-left:1px solid var(--hair);color:#ffdf4a;font-size:14px;font-weight:700;letter-spacing:-.04em;white-space:nowrap}#seatRow .grp9:first-of-type{border-left:0;margin-left:0}
+/* 11판 12/27 03:14: 폰은 보는 것이 먼저 */
+@media (max-width:900px) and (orientation:portrait){
+  html:not(.tour) #pit#pit{height:172px}html:not(.tour) #pitF{transition:opacity .3s,translate .3s}html:not(.tour,[data-learning]) #seat:not(.cheer9) #pitF{opacity:0;pointer-events:none;translate:-50% 14px}html:not(.tour,[data-learning]) #seat:not(.cheer9) #pit:after{content:'톡 누르면 응원 · 말하기';position:absolute;left:0;right:0;bottom:6px;text-align:center;font-size:14.5px;font-weight:650;letter-spacing:-.04em;color:#ffffffa6;pointer-events:none}
+  html:not(.tour) #seat.chat #swapSay{display:none}
+}
+@media(max-width:560px){#seat .bar #bigT span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}#seat .bar #bigT{width:46px;padding:0;justify-content:center}
+  #exit .bar{flex-wrap:wrap;row-gap:10px}#exit .bar .exT{order:9;flex:1 0 100%;text-align:center}#exit .bar #again{margin-left:auto}
+  body[data-room=sport] #dock .loop9.rep9{flex:none;position:static!important}
+  html #tkHelp#tkHelp{position:static;height:46px}
+}
+#whoRow{position:absolute;z-index:2;left:10px;right:10px;bottom:calc(76px + env(safe-area-inset-bottom,0px));display:flex;flex-wrap:wrap;justify-content:center;gap:7px 6px;max-height:196px;overflow-y:auto;scrollbar-width:none;touch-action:pan-y}#whoRow p{flex:0 0 100%;margin:0 0 4px;text-align:center;font-size:16px;font-weight:600;color:var(--mist)}#whoRow .chip{height:44px;padding:0 15px;border-radius:14px;background:var(--glass);border:1px solid var(--hair);color:#fff;font-size:16px;font-weight:650}#hall.who9 .hint{display:none}
+#auto9#auto9{color:inherit;opacity:1}#auto9#auto9[aria-pressed=true]{color:#ffdf4a}@media(min-height:501px){#tools{display:grid!important;grid-template-columns:repeat(4,1fr);gap:6px 2px}}#auto9[hidden]{display:none!important}
+#tkWho .pk9:not([aria-pressed=true]){color:#ffdf4a}
+#tkCat{position:sticky;top:0;z-index:4;padding:10px 0!important;background:#07060b;box-shadow:0 0 0 14px #07060b}@media(max-width:760px){#tkCat{width:calc(100% - 58px)!important;align-self:flex-start}}#tkCat[hidden]{display:none}#tkCat button{background:#141418!important}.tkH{scroll-margin-top:96px}
+body[data-room=sport] #tkCat#tkCat:not([hidden]){display:flex}
