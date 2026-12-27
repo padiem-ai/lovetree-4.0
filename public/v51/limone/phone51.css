@@ -27,3 +27,5 @@
  #treePage:not(.bigStage) #treeShape .sc-bud{min-width:0;min-height:0;overflow:visible}#treePage:not(.bigStage) #treeShape .sc-bud img{border-radius:inherit}
  #treePage:not(.bigStage) #treeShape .sc-bud:before{content:"";position:absolute;z-index:-1;inset:min(0px,calc((44px - 100%) / -2)) min(0px,calc((44px - 100%) / -2))}
 }
+/* 작은 달력(calendar51.css): 폭 360 에서도 44px 일곱 칸이 판 안에 든다 */
+@media(max-width:374px){#treePage:not(.bigStage,.pkInn) #treeShape[data-shape=calendar]{margin-inline:-4px}}

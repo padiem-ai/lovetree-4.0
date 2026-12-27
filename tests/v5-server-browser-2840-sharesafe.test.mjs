@@ -6,7 +6,7 @@ import { startV5Server, SITE, REQUIRE, page, device, saveTree, VIDEO } from './h
 import { skip, launchBrowser } from './helpers/v5-server-2840-browser.mjs';
 
 import { installStubs, serverState, waitState, cutShare, openShare } from './helpers/v5-server-2840-share.mjs';
-import { tapOpen } from './helpers/v5-server-2840-tree.mjs';
+import { tapOpen, press51 } from './helpers/v5-server-2840-tree.mjs';
 
 test('#3213 5 공개 끄기: 응답만 잃으면 다시 읽고 공유 주소도 모두 닫는다', { skip: REQUIRE ? false : skip, timeout: 60000 }, async (t) => {
   const server = await startV5Server({ root: SITE });
@@ -347,7 +347,7 @@ test('#3213 공유 창과 받은 링크: 차례는 그림 · 글 · 메모 한 �
     const b = await device(browser, server.origin, { width, as: 'subject-b' }), q = b.p, up = () => q.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree, null, { timeout: 20000 }), tab = () => q.locator('#say [data-strip=memo]').innerText();
     await b.go(plain); await up(); await q.waitForTimeout(500); assert.equal(await q.evaluate(() => TreePage.playing), false, width + ' 움직임 줄이기'); assert.equal(await tab(), '메모');
     await q.emulateMedia({ reducedMotion: 'no-preference' }); await b.go('/v51/'); await b.go(memo); await up(); await q.waitForFunction(() => TreePage.playing, null, { timeout: 10000 });
-    assert.equal(await q.locator('#seeSound').innerText(), '소리 켜기'); assert.equal(await tab(), 'tester…의 메모'); await q.locator('#seeSound').click();
+    assert.equal(await q.locator('#seeSound').innerText(), '소리 켜기'); assert.equal(await tab(), 'tester…의 메모'); await press51(q, '#seeSound');
     // 넓은 화면은 트는 동안 [소리 끄기]가 남는다(확정 디자인 v7.12)
     assert.deepEqual([await q.locator('#seeSound').isVisible() && await q.locator('#seeSound').innerText(), await q.evaluate(() => TreePage.playing)], [width > 760 ? '소리 끄기' : false, true]);
     await q.addInitScript(() => Object.defineProperty(navigator, 'connection', { configurable: true, value: { saveData: true } })); await b.go('/v51/'); await b.go(plain); await up(); await q.waitForTimeout(500); assert.equal(await q.evaluate(() => TreePage.playing), false, width + ' 자료 아끼기');
@@ -549,11 +549,12 @@ test('#3213 공개 범위 여섯 방향: 실패하면 원래 상태, 성공하�
     await p.setViewportSize({ width, height });
     await p.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));      // 창 크기가 바뀌면 열린 범위 칸을 닫는다. 그 신호가 지난 뒤에 연다
     const phone = !await p.locator('#treeOpen').isVisible();      // 휴대폰은 트리 메뉴 ⋯ 안에서 고른다
-    if (phone) { await p.locator('#treeCare').press('Enter'); await p.locator('#care').getByRole('button', { name: ranges.private, exact: true }).press('Enter'); await p.waitForFunction(() => document.activeElement?.dataset.range === 'private'); } else await p.locator('#treeOpen').press('Enter');
+    const pocket = width <= 760;
+    if (pocket) { await p.locator('#pkMore').press('Enter'); await p.locator('#momentMenu').getByRole('button', { name: ranges.private, exact: true }).press('Enter'); await p.waitForFunction(() => document.activeElement?.dataset.range === 'private'); } else if (phone) { await p.locator('#treeCare').press('Enter'); await p.locator('#care').getByRole('button', { name: ranges.private, exact: true }).press('Enter'); await p.waitForFunction(() => document.activeElement?.dataset.range === 'private'); } else await p.locator('#treeOpen').press('Enter');
     await p.keyboard.press('ArrowDown');
     assert.equal(await p.evaluate(() => document.activeElement.dataset.range), 'link');
     await p.keyboard.press('Escape');
-    assert.equal(await p.evaluate(() => document.activeElement.id), phone ? 'treeCare' : 'treeOpen');
+    assert.equal(await p.evaluate(() => document.activeElement.id), pocket ? 'pkMore' : phone ? 'treeCare' : 'treeOpen');
     await checkRange(p, key, 'private');
     for (const to of directions) {
       clock += 60_001;

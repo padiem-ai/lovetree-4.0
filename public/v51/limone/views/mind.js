@@ -3,6 +3,7 @@
 // 칸의 실제 크기로 자리를 잡는다. 같은 감정은 같이 빛나고, 이어 보기 차례가 감정 색 선으로 이어진다.
 // 카드를 길게 누르면(오른쪽 단추도) 감정 다섯이 뜨고, 고르면 그 가지로 옮겨 간다. 끌어 놓으면 자리를 바꾸고, 옆의 점을 끌면 잇는다.
 import {esc,photo} from '/v5/limone/views/kit.js';
+import {pocket} from './common.js';
 // #3063 M4a-2: 디자인 v6.17 의 마인드맵. 감정 다섯 가지는 /v51/feel.js(/v5/ 전역은 감정 셋), 이은 순서(routeOf)는 v6.17 shape.js 의 것을 이 파일 안에 둔다.
 const {mood,feelName,tints,glyphs}=Feel51;
 const routeOf=(items,links)=>{
@@ -88,7 +89,7 @@ function bow(a,b,cx,cy,lift=.17){const mx=(a.x+b.x)/2,my=(a.y+b.y)/2,dx=mx-cx,dy
 
 export function draw(host,tree,o){
  const frame=host.parentNode?.host||host.parentNode,W=frame?.clientWidth,H=frame?.clientHeight;if(!(W>60&&H>60))return;
- const items=tree.items,start=o.from??Math.floor((o.selected||0)/30)*30,rows=items.slice(start,start+30),n=rows.length,can=!!o.onAdd&&n<30,way=tree.way==='line'?'line':'ring',now=(o.selected||0)-start,old=host.mind,key=(tree.key||tree.title)+' '+start,same=old?.key===key,full=n===30,links=tree.links||[];
+ const items=tree.items,start=o.from??Math.floor((o.selected||0)/30)*30,rows=items.slice(start,start+30),n=rows.length,can=!!o.onAdd&&n<30,way=tree.way==='line'?'line':'ring',now=(o.selected||0)-start,old=host.mind,key=(tree.key||tree.title)+' '+start,same=old?.key===key,full=n===30,links=tree.links||[],pk=pocket(o.mode);      // pk: 휴대폰의 트리 화면. 감정 점은 하트와 붙어 있어 누르지 않고, 쪽지 자국도 누름을 받지 않는다
  const hasFoot=H>230,area=H-(hasFoot?40:0);
  // 감정마다 묶는다. 고르지 않은 순간은 맨 뒤, 빈 자리(+)는 그 끝.
  const groups=[0,1,2,3,4,5].map(k=>({k,list:rows.map((m,i)=>mood(m)===k?i:-1).filter(i=>i>=0)})).filter(g=>g.list.length);groups.forEach(g=>g.n=g.list.length);
@@ -99,9 +100,9 @@ export function draw(host,tree,o){
  let flow='';order.forEach((b,q)=>{const a=order[q-1];if(!q||!p.seats[a]||!p.seats[b]||a>=n||b>=n||a<0||b<0)return;const id=rows[a].momentKey+' '+rows[b].momentKey,hit=tied.has(id),live=q===spot||q===spot+1;if(way==='line'&&!live&&!hit)return;const d=bow(p.seats[a],p.seats[b],p.cx,p.cy);flow+='<g class="flow'+(live?' live':'')+(hit?' tied':'')+'" style="--c:'+hue(b)+'"><path d="'+d+'"/>'+(live?'<path class="run" d="'+d+'"/>':'')+(hit&&o.onLook?'<path class="hit" data-knot="'+id+'" d="'+d+'"/>':'')+'</g>'});
  const card=(m,i)=>{const s=p.seats[i],g=grown(items.length-1-start-i,full),k=mood(m);return '<div class="leafy" data-i="'+i+'" data-k="'+k+'" style="left:'+f(s.x-p.w/2)+'px;top:'+f(s.y-(p.h+p.s)/2)+'px;width:'+f(p.w)+'px;--h:'+f(p.h)+'px;--s:'+p.s+'px;--c:'+color(k)+';--at:'+(.15+.5*i/n).toFixed(3)+'s"><button class="node" data-pick="'+(start+i)+'" aria-label="'+esc(m.label||T('nthMoment',start+i+1))+'" aria-pressed="'+(i===now)+'">'+photo(m)+'</button><svg class="mark" data-g="'+g+'" viewBox="0 0 24 24" aria-hidden="true">'+marks[g]+'</svg>'+(m.memo?'<em class="slip corner" data-slip="'+m.momentKey+'">'+esc(m.memo)+'</em>':'')+(o.onLook&&n>1?'<i class="dot" data-dot="'+i+'" title="'+esc(T('dragToLink'))+'"></i>':'')+'</div>'};
  const plus=44,bud=can?'<button class="bud" data-add aria-label="'+esc(T('saveOnAnEmptyBranch'))+'" style="left:'+f(p.seats[n].x-plus/2)+'px;top:'+f(p.seats[n].y-plus/2)+'px;width:'+f(plus)+'px">+</button>':'';
- const hubs=p.hubs.map(u=>u.w?'<button class="hub wide" data-feel="'+u.k+'" style="left:'+f(u.x)+'px;top:'+f(u.y)+'px;width:'+u.w+'px;--c:'+color(u.k)+'"><b>'+feelName(u.k)+'</b>'+u.n+'</button>':'<button class="hub" data-feel="'+u.k+'" aria-label="'+esc(feelName(u.k))+'" style="left:'+f(u.x)+'px;top:'+f(u.y)+'px;--c:'+color(u.k)+'"></button>').join('');
+ const hubs=p.hubs.map(u=>u.w?'<button class="hub wide" data-feel="'+u.k+'" style="left:'+f(u.x)+'px;top:'+f(u.y)+'px;width:'+u.w+'px;--c:'+color(u.k)+'"><b>'+feelName(u.k)+'</b>'+u.n+'</button>':pk?'<i class="hub" data-k="'+u.k+'" style="left:'+f(u.x)+'px;top:'+f(u.y)+'px;--c:'+color(u.k)+'"></i>':'<button class="hub" data-feel="'+u.k+'" aria-label="'+esc(feelName(u.k))+'" style="left:'+f(u.x)+'px;top:'+f(u.y)+'px;--c:'+color(u.k)+'"></button>').join('');
  const foot=hasFoot?'<div class="mapLine"><span class="ways">'+['ring','line'].map(w=>'<button data-way="'+w+'" aria-pressed="'+(w===way)+'">'+T(w==='ring'?'center':'listWay')+'</button>').join('')+'</span><span class="feels">'+groups.filter(g=>g.k<5).map(g=>'<button data-feel="'+g.k+'" style="--c:'+color(g.k)+'">'+feelName(g.k)+'</button>').join('')+'</span></div>':'';
- host.className='shape mmap '+(o.mode||'small')+(o.onLook?' can':'')+(same?' still':'');host._ro?.disconnect();
+ host.className='shape mmap '+(o.mode||'small')+(pk?' pk':'')+(o.onLook?' can':'')+(same?' still':'');host._ro?.disconnect();
  host.innerHTML='<div class="room"><svg class="wires" viewBox="0 0 '+W+' '+area+'" style="height:'+area+'px">'+stems+flow+'</svg><button class="core" data-full style="left:'+f(p.cx)+'px;top:'+f(p.cy)+'px;width:'+p.hr*2+'px" aria-label="'+esc(T('wholeMap'))+'"><svg viewBox="0 0 24 24"><path d="'+HEART+'"/></svg><b>'+items.length+'</b></button>'+hubs+rows.map(card).join('')+bud+'</div>'+foot;
  const room=host.firstChild,all=s=>[...host.querySelectorAll(s)],quick=reduced(),me=host.mind={key,way,n:items.length,seats:new Map(rows.map((m,i)=>[m.momentKey,{...p.seats[i],w:p.w,g:+host.querySelector('[data-i="'+i+'"] .mark').dataset.g}]))};
 

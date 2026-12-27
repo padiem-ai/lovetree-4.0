@@ -4,6 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { startV5Server, SITE, REQUIRE, page } from './helpers/v5-server-2840.mjs';
 import { launchBrowser, skip } from './helpers/v5-server-2840-browser.mjs';
+import { press51 } from './helpers/v5-server-2840-tree.mjs';
 
 const up = async (dev, path) => { await dev.go(path); await dev.p.waitForFunction(() => document.documentElement.classList.contains('up') && !!TreePage.tree, null, { timeout: 20000 }); };
 const fresh = async (t) => {
@@ -67,7 +68,7 @@ test('#3194 화면: 트리 열 때 순간 전체가 차고 words 줄이 댓글 �
   assert.equal(got.full, true); assert.equal(got.n, 5); assert.equal(got.board, 'p2_rsc0'); assert.equal(got.given, 's14');
   assert.ok(await g.p.evaluate(() => document.getElementById('treeWho').getBoundingClientRect().height) < 34, '주인 줄은 얼굴까지 한 줄이다');
   assert.match(got.who, /^러브트리 추천/); assert.ok(got.who.includes('로지'), '주인 자리에는 캐릭터 이름: ' + got.who); assert.ok(got.who.includes('리센느 원이'), '누구의 순간인지 그대로: ' + got.who);
-  await g.p.locator('#seeTalk').click();
+  await press51(g.p, '#seeTalk');
   await g.p.waitForSelector('#sidePanel .talks li.wordRow', { timeout: 8000 });
   const row = await g.p.evaluate(() => { const li = document.querySelector('#sidePanel .talks li.wordRow'); return { name: li.querySelector('b').textContent, text: li.querySelector('p').textContent, face: li.querySelector('img.face').getAttribute('src'), buttons: li.querySelectorAll('button,a').length }; });
   assert.equal(row.name, '레미'); assert.equal(row.text, '손끝까지 보라더니 진짜였어');
@@ -100,7 +101,7 @@ test('#3194·#3181 화면: 추천 트리 55 를 모두 열고 틀어도 재생�
   const g = await fresh(t), { p } = g;
   await up(g, '/v51/tree?g=s0');
   const count = () => p.evaluate(() => {
-    const seat = document.getElementById('ltWarm')?.shadowRoot, slot = document.getElementById('seeSlot');
+    const seat = document.getElementById('ltWarm')?.shadowRoot, slot = document.getElementById('pkCard')?.querySelector('iframe') ? document.getElementById('pkCard') : document.getElementById('seeSlot');
     return { live: window.__yt.players.filter((x) => !x.destroyed && x.iframe?.isConnected).length, warm: seat?.querySelectorAll('iframe').length || 0, slot: slot.querySelectorAll('iframe').length };
   });
   const bad = [], outside = []; let warmed = 0, tiks = 0; p.on('request', (r) => { if (/tiktok/.test(new URL(r.url()).host)) outside.push(r.url()); });
@@ -112,7 +113,7 @@ test('#3194·#3181 화면: 추천 트리 55 를 모두 열고 틀어도 재생�
     if (open.live > 1 || open.warm + open.slot > 1) bad.push(['열기', i, open]);
     await p.evaluate(() => TreePage.play(TreePage.now.momentKey));
     // 틱톡 순간은 확정 디자인대로 그림과 [▶] 를 먼저 보이고 누르기 전에는 틱톡을 부르지 않는다
-    if (await p.evaluate(() => TikTok51.is(TreePage.now))) { tiks++; await p.locator('#seeSlot .ttGo').waitFor({ timeout: 8000 }); const gate = await count(); if (gate.live || gate.slot) bad.push(['틱톡', i, gate]); continue; }
+    if (await p.evaluate(() => TikTok51.is(TreePage.now))) { tiks++; await p.locator('.ttGo:visible').waitFor({ timeout: 8000 }); const gate = await count(); if (gate.live || gate.slot) bad.push(['틱톡', i, gate]); continue; }
     await p.waitForFunction((k) => TreePage.playing && document.getElementById('treeName').textContent === SITE.trees[k].name, i, { timeout: 8000 });
     const play = await count(); if (play.live !== 1 || play.warm + play.slot > 1) bad.push(['틀기', i, play]);
     if (i % 5 === 0 || i === 54) {

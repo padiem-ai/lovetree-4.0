@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { chromium } from 'playwright';
 import { REQUIRE, SITE, device, launchV5BrowserWithYouTubeFake, startV5Server } from './helpers/v5-server-2840.mjs';
-import { clean51, open51 } from './helpers/v5-server-2840-tree.mjs';
+import { clean51, open51, press51 } from './helpers/v5-server-2840-tree.mjs';
 
 const skip = existsSync(chromium.executablePath()) ? false : 'Chromium 이 없어 건너뜁니다', SKIP = (ms) => ({ skip: REQUIRE ? false : skip, timeout: ms });
 const SHARE = 'share' + 'G'.repeat(20), id = (i) => 'big-moment-' + String(i).padStart(4, '0');
@@ -18,7 +18,7 @@ const start = async (t) => {
 const until = (p, fn, arg) => p.waitForFunction(fn, arg, { timeout: 10000 });
 const save = (dev, moments, skin = 'cells') => dev.p.evaluate(async ({ moments, skin }) => (await account.save({ name: '큰 트리', skin, moments })).key, { moments, skin });
 const doc = async (server, key) => (await server.workspace('subject-a')).doc.trees.find((x) => x.id === key);
-const big = async (p) => { await p.locator('#seeBig').click(); await until(p, () => document.getElementById('treePage').classList.contains('bigStage') && !document.getElementById('bigBar').hidden); };
+const big = async (p) => { await press51(p, '#seeBig'); await until(p, () => document.getElementById('treePage').classList.contains('bigStage') && !document.getElementById('bigBar').hidden); };
 
 test('#3213 41: 전체 보기 — 아래 한 줄에서 느낌과 메모를 바로 고친다', SKIP(150000), async (t) => {
   const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev; await dev.go('/v51/');
@@ -40,7 +40,7 @@ test('#3213 41: 전체 보기 — 아래 한 줄에서 느낌과 메모를 바�
   // 쓰던 메모가 있는 채로 다른 화면으로 가도 남는다(초점을 잃기 전에 떠날 때)
   await memo.click(); await memo.pressSequentially('떠나며 쓴 글'); await p.evaluate(() => LT.go('/space')); await until(p, () => document.getElementById('treePage').hidden); await open51(dev, key); await until(p, () => TreePage.tree.moments[2].memo === '떠나며 쓴 글'); await big(p);
   // 나가면 느낌 단추가 제자리로
-  await p.locator('#seeBig').click(); await until(p, () => !document.getElementById('treePage').classList.contains('bigStage')); assert.deepEqual(await p.evaluate(() => [document.getElementById('bigBar').hidden, document.getElementById('feelNow').parentElement.id]), [true, 'seeWords']);
+  await press51(p, '#seeBig'); await until(p, () => !document.getElementById('treePage').classList.contains('bigStage')); assert.deepEqual(await p.evaluate(() => [document.getElementById('bigBar').hidden, document.getElementById('feelNow').parentElement.id]), [true, 'seeWords']);
   await open51(dev, key); assert.deepEqual(await p.evaluate(() => [TreePage.tree.moments[0].memo, TreePage.tree.moments[0].shape]), ['맨 앞\n첫 줄\n둘째 줄', '물방울'], '새로 고쳐도 남는다');
   // 760 이하와 눕힌 휴대폰은 하던 대로
   await big(p); for (const [width, height] of [[390, 844], [844, 390]]) { await p.setViewportSize({ width, height }); await p.waitForTimeout(300); assert.deepEqual(await p.evaluate(() => [document.getElementById('bigBar').getClientRects().length, document.querySelector('.wideBar').getClientRects().length > 0, document.getElementById('feelNow').parentElement.id]), [0, true, 'orderRow'], width + ''); } assert.deepEqual(dev.errors, []);
@@ -105,6 +105,7 @@ test('#3213 67-3: 넓은 화면과 휴대폰에서는 유튜브도 틱톡도 [�
     for (const [mk, out] of [[id(0), wide ? '원본 보기' : '유튜브에서 보기'], [id(8), wide ? '원본 보기' : '원본 사이트에서 보기']]) {
       await dev.p.evaluate((k) => TreePage.show(k), mk); await dev.p.waitForTimeout(150);
       const got = await dev.p.evaluate(() => { const b = document.getElementById('seeOut'); return [b.textContent, b.hidden, b.getClientRects().length > 0, b.href]; });
+      if (w === 390 || h === 390) { assert.equal(got[2], false, '휴대폰의 원본 보기는 ⋯ 안에 있다'); await dev.p.locator(w === 390 ? '#pkMore' : '#seeMenu').click(); got[2] = await dev.p.locator('#momentMenu').getByRole('button', { name: out, exact: true }).isVisible(); await dev.p.keyboard.press('Escape'); }
       assert.deepEqual(got.slice(0, 3), [out, false, true], w + 'x' + h + ' ' + mk + ' 원본 단추 글');
       assert.equal(got[3], mk === id(8) ? ttUrl : 'https://www.youtube.com/watch?v=bigvideo000', w + 'x' + h + ' 원본 단추 주소');
     }
@@ -118,9 +119,9 @@ test('#3213 39: 순간 단추 줄 — 언제 누구 · 삭제와 되돌리기 ·
   await until(p, () => !document.getElementById('seeSwap').hidden);      // 영상 바꾸기는 ease51.js 를 받은 뒤에 나온다
   assert.deepEqual(await row(), ['원본 보기', '마음', '이어 보기 켬', '영상 바꾸기', '가위 편집', '언제 · 누구', '지우기', '⋯']);
   for (const w of [1366, 768]) { await p.setViewportSize({ width: w, height: w === 768 ? 1024 : 900 }); await p.waitForTimeout(200); await clean51(dev, w + ' 순간 단추 줄', '#seeActs'); } await p.setViewportSize({ width: 1366, height: 900 });
-  await p.locator('#seeMenu').click(); assert.deepEqual((await p.locator('#momentMenu button').allInnerTexts()).slice(0, 3), ['순간 고치기', '다른 트리로 옮기기', '목록에 담기'], '단추 줄에 나온 것은 ⋯ 에 두 번 두지 않는다'); await p.keyboard.press('Escape');
+  await press51(p, '#seeMenu'); assert.deepEqual((await p.locator('#momentMenu button').allInnerTexts()).slice(0, 3), ['순간 고치기', '다른 트리로 옮기기', '목록에 담기'], '단추 줄에 나온 것은 ⋯ 에 두 번 두지 않는다'); await p.keyboard.press('Escape');
   // 놀이 그림으로 보는 트리(.scened)에서는 단추 줄의 넷이 숨는다. 그때는 [언제 · 누구]와 [지우기]가 ⋯ 안에 있다
-  await p.evaluate(() => document.getElementById('treePage').classList.add('scened')); await p.locator('#seeMenu').click(); const scene = await p.locator('#momentMenu button').allInnerTexts(); assert.ok(scene.includes('언제 · 누구') && scene.includes('지우기'), scene.join(' | ')); await p.keyboard.press('Escape'); await p.evaluate(() => document.getElementById('treePage').classList.remove('scened'));
+  await p.evaluate(() => document.getElementById('treePage').classList.add('scened')); await press51(p, '#seeMenu'); const scene = await p.locator('#momentMenu button').allInnerTexts(); assert.ok(scene.includes('언제 · 누구') && scene.includes('지우기'), scene.join(' | ')); await p.keyboard.press('Escape'); await p.evaluate(() => document.getElementById('treePage').classList.remove('scened'));
   await p.locator('#seeJot').click(); await p.locator('dialog[open]', { hasText: '언제, 누구' }).waitFor(); await p.keyboard.press('Escape'); await p.waitForTimeout(200);
   // 가위 편집은 내 트리에서 열린다
   await p.locator('#seeScissor').click(); await p.locator('#cutEdit[open]').waitFor(); await p.keyboard.press('Escape'); await p.locator('#cutEdit').waitFor({ state: 'hidden' });

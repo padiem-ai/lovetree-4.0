@@ -4,6 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { startV5Server, SITE, VIDEO, REQUIRE, page, device, MOMENTS, auditHitOwners, auditOverlapOwners, launchV5BrowserWithYouTubeFake, serverTrees } from './helpers/v5-server-2840.mjs';
+import { press51 } from './helpers/v5-server-2840-tree.mjs';
 
 let chromium, skip = false;
 try {
@@ -82,7 +83,7 @@ async function hitAuditViews(browser, server, width, themes) {
     await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree, null, { timeout: 20000 });
     await p.waitForTimeout(600);
     for (const name of HIT_ALL_VIEWS) {
-      if (await p.evaluate(() => document.getElementById('shapeMenu').hidden)) { await p.locator('#seeShape').click(); await p.waitForTimeout(200); }
+      if (await p.evaluate(() => document.getElementById('shapeMenu').hidden)) { await press51(p, '#seeShape'); await p.waitForTimeout(200); }
       await p.locator('#shapeMenu button', { hasText: name }).first().click();
       await p.waitForTimeout(60);
       await hitSettle(p);
@@ -110,7 +111,7 @@ async function hitAuditViews(browser, server, width, themes) {
         if (s.overflowX > 0) fails.push([lab, 'overflowX', s.overflowX]);
       }
     }
-    if (!(await p.evaluate(() => document.getElementById('shapeMenu').hidden))) { await p.locator('#seeShape').click(); await p.waitForTimeout(200); }
+    if (!(await p.evaluate(() => document.getElementById('shapeMenu').hidden))) { await press51(p, '#seeShape'); await p.waitForTimeout(200); }
     if (errors.length) fails.push([tag + ' errors', errors.slice(0, 3)]);
     await ctx.close();
   }
@@ -126,7 +127,7 @@ async function hitAuditViews(browser, server, width, themes) {
     await go('/v5/tree?t=' + encodeURIComponent(key2));
     await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree, null, { timeout: 20000 });
     await p.waitForTimeout(600);
-    await p.locator('#seeShape').click();
+    await press51(p, '#seeShape');
     await p.waitForFunction(() => !document.getElementById('shapeMenu').hidden, null, { timeout: 5000 });
     await p.waitForTimeout(200);
     await p.locator('#shapeMenu button', { hasText: '서재' }).first().click();
@@ -356,8 +357,12 @@ test('#3063 5.1 그림책·서재·LP: 320·360·390·768·844×390·1366·1920 
   for (const [width, height] of [[320, 700], [360, 740], [390, 844], [768, 1024], [844, 390], [1366, 768], [1920, 1080]]) {
     await p.setViewportSize({ width, height });
     const look = async (where) => { await p.waitForTimeout(180); const bad = await leafBad(p); if (bad.length) fails.push([width + 'x' + height + ' ' + where, bad.slice(0, 6)]); };
+    if (width <= 760) {      // 휴대폰(디자인 11판)은 모양이 늘 화면 가득이다
+      await leafOpen(dev, key, 'book'); await L('.volume').waitFor(); await look('그림책'); await leafWear(p, 'shelf'); await look('서재'); await L('.is-selected').click(); await L('.obBook').waitFor(); await look('펼친 책'); await L('.obBack').click(); await L('.sh-stage').waitFor(); await leafWear(p, 'lp'); await look('LP'); continue;
+    }
     await leafOpen(dev, key, 'book'); await look('그림책 표지');
     await L('.jacket').click(); await L('.jacket').waitFor({ state: 'detached' }); await look('그림책 펼침');
+    if (height === 390) { await leafWear(p, 'shelf'); await look('서재'); await leafWear(p, 'lp'); await look('LP'); await p.locator('#pkWide').click(); await look('LP 넓게'); await p.locator('#pkWide').click(); continue; }      // 눕힌 휴대폰
     await p.click('#seeBig'); await look('그림책 전체'); await leafSmall(p);
     await leafWear(p, 'shelf'); await look('서재');
     await p.click('#seeBig'); await look('서재 전체'); await L('.is-selected').click(); await L('.obBook').waitFor(); await look('펼친 책 전체'); await L('.obBack').click(); await L('.sh-stage').waitFor(); await leafSmall(p);
@@ -531,6 +536,13 @@ test('#3063 5.1 달력·메모 한 줄·서른 순간: 일째와 그날 첫 영�
     });
     if (calCheck.overflow > 1 || calCheck.canvas > 1 || !calCheck.inside || !/일째$/.test(calCheck.head)) fails.push([width + ' 달력', calCheck]);
     await p.evaluate(() => TreePage.show('cal-m-1'));
+    if (width <= 760) {      // 휴대폰은 속마음 칸에서 커서가 있는 줄을 떼고, 떼어 둔 메모는 창으로 연다
+      await press51(p, '#pkBar [data-k=memo]'); await p.locator('#pkNote textarea').waitFor(); const tear = p.locator('#pkNote .pkTear'), box = await tear.evaluate(reach); assert.ok(box[2] >= 43.5 && box[3] >= 43.5 && box[1] <= width, width + ' [떼기] ' + JSON.stringify(box));
+      const text = await p.locator('#pkNote textarea').inputValue(); await tear.click(); await p.waitForFunction(() => TreePage.tree.loose.length === 1 && document.querySelector('#pkNote textarea').value === '', null, { timeout: 5000 });
+      await p.locator('#pkNote .pkTray').click(); await p.locator('#pkFeelBox.tray .tnote').waitFor(); const acts = await p.locator('#pkFeelBox.tray .tnActs button').evaluateAll((l) => l.map((b) => [b.textContent, b.offsetWidth >= 44 && b.offsetHeight >= 44])); assert.deepEqual(acts, [['여기에 붙이기', true], ['지우기', true]]);
+      await p.locator('#pkFeelBox.tray .stickHere').click(); await p.waitForFunction((t) => !TreePage.tree.loose.length && document.querySelector('#pkNote textarea').value === t && !document.getElementById('pkFeelBox'), text, { timeout: 5000 }); assert.equal(await p.locator('#memoTray #trayList').count(), 1, '목록은 제자리로 돌아간다');
+      if (await p.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)) fails.push([width + ' 속마음 넘침']); await p.locator('#pkShut').click(); continue;
+    }
     await showMemo();
     await p.waitForTimeout(150);
     const memoCheck = await p.evaluate((f) => {
@@ -565,7 +577,7 @@ test('#3063 5.1 달력·메모 한 줄·서른 순간: 일째와 그날 첫 영�
   assert.equal(await p.locator('.dayTools button').count(), 0, '두 순간 트리: 축하를 여는 단추가 없다');
   assert.equal(await p.evaluate(() => document.getElementById('cheer').open), false);
   // 디자인의 다른 길: 전체 보기의 큰 지도 가운데를 누르면 몇 개든 열린다(#3213 의 42-3 · 42-6)
-  await p.locator('.dayList').waitFor(); await p.locator('#seeGauge').click(); await p.locator('#seeBig').click(); await p.locator('#mapAll .mapHeart').click();
+  await p.locator('.dayList').waitFor(); await p.locator('#seeGauge').click(); await press51(p, '#seeBig'); await p.locator('#mapAll .mapHeart').click();
   await p.waitForTimeout(250);
   assert.deepEqual(await p.evaluate(() => [document.getElementById('cheer').open, [...document.querySelectorAll('#cheerSteps button')].map((b) => b.disabled)]), [true, [false, false, true, true]], '두 순간 트리: 컴퓨터 화면에서는 그 수만큼의 단계까지 열린다(#3213)');
   await p.keyboard.press('Escape');

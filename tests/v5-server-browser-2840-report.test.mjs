@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { startV5Server, SITE, REQUIRE, device, saveTree, VIDEO } from './helpers/v5-server-2840.mjs';
 import { skip, launchBrowser } from './helpers/v5-server-2840-browser.mjs';
+import { press51, tapTalk } from './helpers/v5-server-2840-tree.mjs';
 
 let browser;
 test.after(async () => {
@@ -33,7 +34,7 @@ async function openReport(t, width, moment) {
     if (moment === 'reel') await p.evaluate(() => Reel.film.pause());
   } else {
     await viewer.go('/v51/tree?t=' + shareId);
-    await p.locator(moment ? '#safeMoment' : '#safeTree').click();
+    await press51(p, moment ? '#safeMoment' : '#safeTree');
   }
   await p.locator('#safe .sfRow').first().click();
   return { p, server, shareId, choices: p.locator('#safe .sfWhy button'), send: p.locator('#safe .sfGo'),
@@ -259,7 +260,7 @@ test('#3135 신고 창 닫기: 처리 중 같은 대상을 다시 눌러도 한 
   await duringReport(flow, async () => {
     await p.locator('#safe .mnX').click();
     await p.locator('#safe').waitFor({ state: 'hidden' });
-    await p.locator('#safeTree').click();
+    await press51(p, '#safeTree');
     reopened = await p.locator('#safe').isVisible();
   });
   await p.locator('#toast button', { hasText: '다시 보기' }).waitFor({ timeout: 5000 });
@@ -268,7 +269,7 @@ test('#3135 신고 창 닫기: 처리 중 같은 대상을 다시 눌러도 한 
   assert.equal(reports().length, 1);
   await p.locator('#toast button').click();
   await p.waitForURL(tree);
-  await p.locator('#safeTree').click();
+  await press51(p, '#safeTree');
   await p.locator('#safe .sfRow').first().click();
   await choices.nth(3).click();
   await send.click();
@@ -303,7 +304,7 @@ for (const moved of [false, true]) {
         await p.locator('#treeBack').click();
         await p.locator('#space').waitFor();
       } else {
-        await p.locator('#seeMenu').click();
+        await press51(p, '#seeMenu');
         await p.locator('#momentMenu button', { hasText: '이 순간 신고' }).click();
         await p.locator('#safe .sfRow').first().click();
         await choices.first().click();
@@ -356,7 +357,7 @@ test('#3135 신고 뒤 이어서: 닫은 뒤 저장 응답만 끊겨 새로 열�
   await p.locator('#toast', { hasText: '다시 시도' }).waitFor();
   assert.equal(saved.status(), 201);
   assert.equal(reports().length, 1);
-  await p.locator('#safeTree').click();
+  await press51(p, '#safeTree');
   await p.locator('#safe .sfRow').first().click();
   await choices.nth(3).click();
   await send.click();
@@ -495,5 +496,5 @@ async function viewTree(p, shareId, version = '/v51') {
   await p.goto(new URL(version + '/tree?t=' + shareId, p.url()).href);
   const talk = p.locator('#seeTalk', { hasText: /[0-9]/ });
   await talk.waitFor({ state: 'attached' });
-  await talk.evaluate(b => b.click());   // 넓은 화면에서는 단추가 숨어 있고 같은 판을 연다
+  if (await p.evaluate(() => innerWidth <= 760) && version === '/v51') await tapTalk(p); else await talk.evaluate(b => b.click());   // 넓은 화면에서는 단추가 숨어 있고 같은 판을 연다
 }

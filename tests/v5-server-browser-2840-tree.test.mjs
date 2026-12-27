@@ -7,7 +7,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { startV5Server, ROOT, SITE, VIDEO, REQUIRE, page, nick, device, LANGS5, hangulLeft, langPage, MOMENTS, saveTree, openTree, tightOn, PLAY7, arcade, playMe, skipTour, arcadeAudit, F_MOMENTS, fOpenTree, fGuest, heroGuest, heroHead, V4, shapeAudit, V15, shapeAudit15, cupAudit, launchV5BrowserWithYouTubeFake, auditHitOwners, auditOverlapOwners, layTree, layOpen, laySize, layBad } from './helpers/v5-server-2840.mjs';
 import { validateState } from '../public/v41/domain.mjs';
 import { chromium, skip, launchBrowser } from './helpers/v5-server-2840-browser.mjs';
-import { save51, open51, clean51, tapTalk, tapOpen, pickMore } from './helpers/v5-server-2840-tree.mjs';
+import { save51, open51, clean51, tapTalk, tapOpen, pickMore, press51, draftTree51 } from './helpers/v5-server-2840-tree.mjs';
 
 // #2884 ① 화면: 로그인한 채로 놀이를 끝내면 판 요약이 서버에 남고, 다른 기기(빈 저장소)에서 그 트리를 열면 결과와 [이 놀이 다시 하기]가 보인다.
 test('#2884 ① 화면: 끝난 놀이 기록이 서버에 남아 다른 기기의 트리 화면에 결과·다시 하기가 보인다(1280·390)', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
@@ -196,12 +196,12 @@ test('#2950 화면: 나만 보기 트리에서 누른 마음이 저장되고 새
   await a.go('/v5/tree?t=' + key);
   await a.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.getElementById('seeLike').textContent === '마음' && !document.getElementById('seeLike').hidden, null, { timeout: 20000 });
   assert.equal(await a.p.evaluate(() => TreePage.tree.open), false, '나만 보기 트리');
-  await a.p.locator('#seeLike').click();
+  await press51(a.p, '#seeLike');
   await a.p.waitForFunction(() => document.getElementById('seeLike').textContent === '마음 1' && document.getElementById('seeLike').getAttribute('aria-pressed') === 'true', null, { timeout: 20000 });
   assert.ok(!(await likeState()).toast.includes('다시 시도'), '실패 안내가 뜨지 않는다');
   await a.p.reload({ waitUntil: 'load' });
   await a.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.getElementById('seeLike').textContent === '마음 1' && document.getElementById('seeLike').getAttribute('aria-pressed') === 'true', null, { timeout: 20000 });
-  await a.p.locator('#seeLike').click();
+  await press51(a.p, '#seeLike');
   await a.p.waitForFunction(() => document.getElementById('seeLike').textContent === '마음' && document.getElementById('seeLike').getAttribute('aria-pressed') === 'false', null, { timeout: 20000 });
   await a.p.reload({ waitUntil: 'load' });
   await a.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.getElementById('seeLike').textContent === '마음' && document.getElementById('seeLike').getAttribute('aria-pressed') === 'false', null, { timeout: 20000 });
@@ -247,7 +247,7 @@ test('#2953 화면: 댓글에 역할 표시·공개 아이디가 보이고, 화�
   const band = await a.p.evaluate(() => document.getElementById('band').innerText.replace(/\s+/g, ' '));
   assert.ok(band.includes('AI 명예회원 @tester_b · This stage is amazing'), '흐르는 댓글에 AI 명예회원·공개 아이디 표시: ' + band);
   assert.ok(band.includes('@tester_c · 무대 진짜 멋져요'), '흐르는 댓글에 공개 아이디: ' + band);
-  await a.p.locator('#seeTalk').click();
+  await press51(a.p, '#seeTalk');
   await a.p.waitForFunction(() => { const p = document.getElementById('sidePanel'); return !p.hidden && p.textContent.includes('This stage is amazing') && p.textContent.includes('무대 진짜 멋져요') && !!p.querySelector('.talks small'); }, null, { timeout: 20000 });
   await a.p.waitForFunction(() => document.querySelectorAll('#sidePanel .talks .xlate').length === 1, null, { timeout: 20000 });
   const side = await a.p.evaluate(() => ({
@@ -299,7 +299,7 @@ test('#2954 화면: ⋯ 안의 다른 트리로 옮기기·지우기가 4.1 워�
   assert.equal(await a.p.evaluate(() => !!document.getElementById('seeCut')), false, '휴지통 자리가 없다');
   assert.equal(await a.p.locator('#seeMenu').isVisible(), true, '⋯ 단추가 보인다');
   assert.equal(await a.p.locator('#seeMenu').innerText(), '⋯');
-  await a.p.locator('#seeMenu').click();
+  await press51(a.p, '#seeMenu');
   await a.p.waitForFunction(() => !document.getElementById('momentMenu').hidden, null, { timeout: 20000 });
   assert.deepEqual(await a.p.evaluate(() => [...document.querySelectorAll('#momentMenu button')].map((b) => b.textContent)), ['다른 트리로 옮기기', '지우기'], '⋯ 메뉴');
   await a.p.locator('#momentMenu button', { hasText: '다른 트리로 옮기기' }).click();
@@ -322,7 +322,7 @@ test('#2954 화면: ⋯ 안의 다른 트리로 옮기기·지우기가 4.1 워�
   await a.p.reload({ waitUntil: 'load' });
   await a.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.getElementById('seeAt').textContent === '1 / 2', null, { timeout: 20000 });
   // 지우기는 지금처럼(⋯ 안) — 되돌리면 같은 자리·같은 번호
-  await a.p.locator('#seeMenu').click();
+  await press51(a.p, '#seeMenu');
   await a.p.locator('#momentMenu button', { hasText: '지우기' }).click();
   await a.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && TreePage.tree.moments.length === 1, null, { timeout: 20000 });
   await a.p.locator('#toast button').click();
@@ -343,7 +343,7 @@ test('#2954 화면: ⋯ 안의 다른 트리로 옮기기·지우기가 4.1 워�
   await b.go('/v5/tree?t=' + keys.t1);
   await b.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.getElementById('seeMenu') && !document.getElementById('seeMenu').hidden, null, { timeout: 20000 });
   assert.equal(await b.p.locator('#seeMenu').isVisible(), true, '390 에서도 ⋯ 단추가 보인다');
-  await b.p.locator('#seeMenu').click();
+  await press51(b.p, '#seeMenu');
   await b.p.waitForFunction(() => !document.getElementById('momentMenu').hidden, null, { timeout: 20000 });
   const menu390 = await b.p.evaluate(() => { const r = document.getElementById('momentMenu').getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, w: r.width, overflow: document.documentElement.scrollWidth - innerWidth, items: [...document.querySelectorAll('#momentMenu button')].map((x) => x.textContent) }; });
   assert.ok(menu390.left >= 0 && menu390.right <= 391 && menu390.top >= 0 && menu390.bottom <= 845, '390 메뉴가 화면 안 ' + JSON.stringify(menu390));
@@ -358,9 +358,9 @@ test('#2954 화면: ⋯ 안의 다른 트리로 옮기기·지우기가 4.1 워�
   });
   await a.go('/v5/tree?t=' + undoKeys.t1);
   await a.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.getElementById('seeAt').textContent === '1 / 3', null, { timeout: 20000 });
-  await a.p.locator('#seeNext').click();
+  await press51(a.p, '#seeNext');
   await a.p.waitForFunction(() => document.getElementById('seeAt').textContent === '2 / 3', null, { timeout: 20000 });
-  await a.p.locator('#seeMenu').click();
+  await press51(a.p, '#seeMenu');
   await a.p.locator('#momentMenu button', { hasText: '다른 트리로 옮기기' }).click();
   await a.p.waitForFunction(() => [...document.querySelectorAll('#momentMenu button')].some((b) => b.textContent === '되돌림 받는 트리'), null, { timeout: 20000 });
   await a.p.locator('#momentMenu button', { hasText: '되돌림 받는 트리' }).click();
@@ -427,11 +427,11 @@ test('#2951·#2955 화면: 끝↔처음 넘기기·번호로 가기·첫 흐르�
     await waitTree(dev.p);
     const at = () => dev.p.locator('#seeAt').textContent();
     assert.equal(await at(), '1 / 4', width + ': 처음');
-    await dev.p.locator('#seePrev').click();
+    await press51(dev.p, '#seePrev');
     assert.equal(await at(), '4 / 4', width + ': 처음에서 ‹ → 마지막');
-    await dev.p.locator('#seeNext').click();
+    await press51(dev.p, '#seeNext');
     assert.equal(await at(), '1 / 4', width + ': 마지막에서 › → 처음');
-    await dev.p.locator('#seePrev').click();
+    await press51(dev.p, '#seePrev');
     assert.equal(await dev.p.locator('#seePrev').isDisabled(), false, width + ': ‹는 끝에서도 켜져 있다');
     assert.equal(await dev.p.locator('#seeNext').isDisabled(), false, width + ': ›는 끝에서도 켜져 있다');
     // 번호로 바로 가기
@@ -603,7 +603,7 @@ test('#2972 화면: 흐르는 댓글을 끄면 띠가 숨고, 보기 바꾸기�
   await a.p.waitForFunction(() => !document.getElementById('band').hidden && document.querySelector('#say [data-strip=flow]').getAttribute('aria-pressed') === 'true', null, { timeout: 10000 });
 
   // 보기 바꾸기: 이 순간 댓글 ↔ 트리 모양
-  await a.p.locator('#seeShape').click();
+  await press51(a.p, '#seeShape');
   await a.p.waitForFunction(() => !document.getElementById('shapeMenu').hidden && !!document.querySelector('#shapeMenu .talk'), null, { timeout: 10000 });
   const menu = await a.p.evaluate(() => {
     const m = document.getElementById('shapeMenu'), r = m.getBoundingClientRect();
@@ -616,7 +616,7 @@ test('#2972 화면: 흐르는 댓글을 끄면 띠가 숨고, 보기 바꾸기�
   await a.p.locator('#shapeMenu .talk').click();
   await a.p.waitForFunction(() => { const p = document.getElementById('sidePanel'); return !p.hidden && document.getElementById('treeShape').hidden && p.textContent.includes('이 순간 댓글'); }, null, { timeout: 10000 });
   assert.equal(await a.p.evaluate(() => document.getElementById('shapeMenu').hidden), true, '고르면 메뉴가 닫힌다');
-  await a.p.locator('#seeShape').click();
+  await press51(a.p, '#seeShape');
   await a.p.locator('#shapeMenu button', { hasText: '보드' }).click();
   await a.p.waitForFunction(() => { const s = document.getElementById('treeShape'); return !s.hidden && s.dataset.shape === 'board' && document.getElementById('sidePanel').hidden; }, null, { timeout: 10000 });
   assert.equal(await a.p.evaluate(() => TreePage.tree.skin), 'board', '모양을 고르면 오른쪽 칸이 트리 모양으로 돌아오고 그 모양이 된다');
@@ -670,7 +670,7 @@ test('#2995 화면: 옮기기 판의 트리 목록이 늦게 와도 결국 표�
 
   // 늦게 오는 목록: 0.9초 시점에도 제목만 있는 빈 판이 아니라 '불러오는 중'이 보인다.
   mode = 'slow';
-  await a.p.locator('#seeMenu').click();
+  await press51(a.p, '#seeMenu');
   await a.p.locator('#momentMenu button', { hasText: '다른 트리로 옮기기' }).click();
   await a.p.waitForFunction(() => document.getElementById('momentMenu').textContent.includes('불러오는 중'), null, { timeout: 20000 });
   await a.p.waitForTimeout(900);
@@ -716,7 +716,7 @@ test('#3000 묶음 C 화면: 보기 15종(2판)이 열리고 · 넘침 0 · 누�
     await dev.p.waitForTimeout(250);
     assert.deepEqual(await tightOn(dev.p), [], width + ': 트리 화면 누름 칸 44px 미만 0');
     assert.ok((await dev.p.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 1, width + ': 가로 넘침 0');
-    await dev.p.locator('#seeShape').click();
+    await press51(dev.p, '#seeShape');
     await dev.p.waitForFunction(() => !document.getElementById('shapeMenu').hidden, null, { timeout: 5000 });
     const menu = await dev.p.evaluate(() => {
       const box = document.getElementById('shapeMenu'), r = box.getBoundingClientRect();
@@ -730,7 +730,7 @@ test('#3000 묶음 C 화면: 보기 15종(2판)이 열리고 · 넘침 0 · 누�
     assert.equal(menu.inside, true, width + ': 메뉴가 화면 안');
     for (let i = 0; i < menu.items.length; i += 1) {
       if (menu.items[i].cls.includes('talk')) continue;
-      if (await dev.p.evaluate(() => document.getElementById('shapeMenu').hidden)) await dev.p.locator('#seeShape').click();
+      if (await dev.p.evaluate(() => document.getElementById('shapeMenu').hidden)) await press51(dev.p, '#seeShape');
       await dev.p.waitForFunction(() => !document.getElementById('shapeMenu').hidden, null, { timeout: 5000 });
       await dev.p.locator('#shapeMenu button').nth(i).click();
       await dev.p.waitForTimeout(220);
@@ -842,7 +842,7 @@ test('#3000 묶음 C 수정목록: ① 보드 도구(첫 방문에도 눌림·�
   await openTree(dev, key);
 
   // ① 보드: 첫 방문 안내가 도구를 막지 않고, 도구 여섯이 이 보드 안에서만 동작한다.
-  await dev.p.locator('#seeShape').click();
+  await press51(dev.p, '#seeShape');
   await dev.p.locator('#shapeMenu button', { hasText: '보드' }).click();
   await dev.p.waitForTimeout(350);
   // 보드 그림은 #treeShape 안 그림자(shadow) 안에 그려진다 — 그림자까지 찾는 작은 도우미.
@@ -862,7 +862,7 @@ test('#3000 묶음 C 수정목록: ① 보드 도구(첫 방문에도 눌림·�
   await dev.p.waitForTimeout(500);
 
   // ② 쪽지 입력 중 모양 메뉴가 가리지 않는다 + 입력값이 저장된다
-  await dev.p.locator('#seeShape').click();
+  await press51(dev.p, '#seeShape');
   await dev.p.locator('#shapeMenu button', { hasText: '서재' }).click();
   await dev.p.waitForTimeout(400);
   // 서재: 책을 연다(가운데 책 → 그림책/열기 단추)
@@ -878,7 +878,7 @@ test('#3000 묶음 C 수정목록: ① 보드 도구(첫 방문에도 눌림·�
   await dev.p.locator('#say [data-strip=memo]').click();
   await dev.p.waitForTimeout(250);
   await dev.p.locator('#noteForm input').fill('메뉴를 열어도 남을 글');
-  await dev.p.locator('#seeShape').click();
+  await press51(dev.p, '#seeShape');
   await dev.p.waitForFunction(() => !document.getElementById('shapeMenu').hidden, null, { timeout: 5000 });
   const hits = await dev.p.evaluate(() => [...document.querySelectorAll('#shapeMenu button')].map((b) => { const q = b.getBoundingClientRect(); return document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2) === b || b.contains(document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2)); }));
   assert.ok(hits.every(Boolean), '쪽지 입력 중에도 모양 메뉴가 앞에 떠 눌린다');
@@ -887,7 +887,7 @@ test('#3000 묶음 C 수정목록: ① 보드 도구(첫 방문에도 눌림·�
   await dev.p.waitForTimeout(400);
   const savedMemo = await dev.p.evaluate(() => TreePage.now.memo);
   assert.match(savedMemo || '', /메뉴를 열어도 남을 글/, '모양을 바꾸기 전에 입력값이 저장된다');
-  await dev.p.locator('#seeShape').click();
+  await press51(dev.p, '#seeShape');
   await dev.p.locator('#shapeMenu button', { hasText: '서재' }).click();
   await dev.p.waitForTimeout(500);
   const backShelf = await dev.p.evaluate(() => ({ open: !!window.__inShape('.shelfOpen')[0], no: window.__inShape('.svNo')[0]?.textContent || '' }));
@@ -910,7 +910,7 @@ test('#3000 묶음 C 수정목록: ① 보드 도구(첫 방문에도 눌림·�
   assert.equal(memoCard, '첫 순간의 메모\n메뉴를 열어도 남을 글', '카드에 순간의 메모가 함께 보인다(앞서 남긴 두 줄)');
 
   // ⑤ 달력: 순서 단추가 없고, 없던 날짜를 오늘로 지어내지 않으며, 기념일 설정이 된다
-  await dev.p.locator('#seeShape').click();
+  await press51(dev.p, '#seeShape');
   await dev.p.locator('#shapeMenu button', { hasText: '달력' }).click();
   await dev.p.waitForTimeout(450);
   assert.equal(await dev.p.locator('#seeOrder').isVisible(), false, '달력에는 [순서] 단추가 없다');
@@ -937,11 +937,11 @@ test('#3000 묶음 C 수정목록: ① 보드 도구(첫 방문에도 눌림·�
   await g.goto(server.origin + '/v5/tree?t=' + encodeURIComponent(shareId), { waitUntil: 'load' });
   await g.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree, null, { timeout: 20000 });
   await g.waitForTimeout(300);
-  await g.locator('#seeShape').click();
+  await press51(g, '#seeShape');
   await g.locator('#shapeMenu button', { hasText: '보드' }).click();
   await g.waitForTimeout(400);
   assert.equal(await g.evaluate(() => { const host = document.getElementById('treeShape'), box = host.querySelector('.limeBox'), root = box?.shadowRoot; return [...host.querySelectorAll('[data-tool]'), ...(root ? root.querySelectorAll('[data-tool]') : [])].length; }), 0, '남의 트리에는 보드 도구가 없다(담기용 도구만 — 편집 도구 없음)');
-  await g.locator('#seeShape').click();
+  await press51(g, '#seeShape');
   await g.locator('#shapeMenu button', { hasText: '달력' }).click();
   await g.waitForTimeout(350);
   assert.equal(await g.locator('#seeOrder').isVisible(), false, '남의 트리 달력에도 순서 단추 없음');
@@ -981,7 +981,7 @@ test('#3000 묶음 C #2952 배치: 영상 → 조작 줄 → 띠 → 입력칸 �
     assert.equal(await dev.p.evaluate(() => document.getElementById('seeLoop').getAttribute('aria-pressed')), 'false', width + ': 이어 보기 끔');
     // 크게 보기: [마음]·[댓글]·댓글 입력칸이 남고, 왼쪽 영상 · 오른쪽 모양 차례가 그대로
     const beforeSides = await dev.p.evaluate(() => ({ see: document.getElementById('see').getBoundingClientRect().left, tree: document.getElementById('seeTree').getBoundingClientRect().left }));
-    await dev.p.locator('#seeBig').click();
+    await press51(dev.p, '#seeBig');
     await dev.p.waitForTimeout(450);
     const big = await dev.p.evaluate(() => {
       const vis = (id) => { const e = document.getElementById(id); return !!e && e.getClientRects().length > 0 && getComputedStyle(e).display !== 'none' && e.getBoundingClientRect().width > 10; };
@@ -1017,7 +1017,7 @@ test('#3044 후속 영상 재생 실패 조건(트리): 유튜브가 임베드�
   assert.match(await p.evaluate(() => document.getElementById('toast').textContent), /여기서는 재생이 막힌 영상이에요/, '트리: 재생 실패 안내 문구');
   await p.waitForFunction(() => TreePage.at === 1, null, { timeout: 8000 });
   assert.equal(await p.evaluate(() => TreePage.at), 1, '트리: 막힌 순간은 안내 뒤 다음 순간으로 넘어간다');
-  await p.locator('#seePrev').click();
+  await press51(p, '#seePrev');
   await p.waitForFunction(() => TreePage.at === 0, null, { timeout: 5000 });
   assert.equal(await p.evaluate(() => TreePage.at), 0, '트리: 이전/다음 단추는 그대로 동작한다');
   assert.deepEqual(dev.errors, [], '트리: 재생 실패 조건 페이지 오류 0');
@@ -1039,7 +1039,7 @@ test('#3075 트리·전체 보기 재생기: 유튜브 재생기는 Tab 순서�
   await p.goto(server.origin + '/v5/tree?t=' + encodeURIComponent(saved.key), { waitUntil: 'load' });
   await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && !!Store.nick, null, { timeout: 20000 });
   // 우리 재생 단추로 연다.
-  await p.locator('#seePlay').click();
+  await press51(p, '#seePlay');
   await p.waitForFunction(() => !!document.querySelector('#seeSlot iframe'), null, { timeout: 8000 });
   await p.waitForTimeout(250);
   const first = await p.evaluate(() => ({
@@ -1058,27 +1058,27 @@ test('#3075 트리·전체 보기 재생기: 유튜브 재생기는 Tab 순서�
   assert.ok(!seq.includes('IFRAME'), '트리: Tab이 재생기 안으로 들어가지 않는다 — ' + JSON.stringify(seq));
   assert.ok(seq.includes('seeNext') && seq.includes('seePrev'), '트리: Tab으로 이전·다음 단추에 닿는다 — ' + JSON.stringify(seq));
   // 재생·멈춤을 우리 단추로 다룬다.
-  await p.locator('#seePlay').click();
+  await press51(p, '#seePlay');
   await p.waitForFunction(() => document.getElementById('seePlay').getAttribute('aria-pressed') === 'false', null, { timeout: 5000 });
-  await p.locator('#seePlay').click();
+  await press51(p, '#seePlay');
   await p.waitForFunction(() => document.getElementById('seePlay').getAttribute('aria-pressed') === 'true', null, { timeout: 5000 });
   // 마우스로 재생기를 눌러도 초점이 우리 단추로 돌아온다.
   const box = await p.locator('#seeSlot iframe').boundingBox();
   await p.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await p.waitForFunction(() => document.activeElement?.id === 'seePlay', null, { timeout: 5000 });
   // 이전·다음 단추로 순간을 옮긴다.
-  await p.locator('#seeNext').click();
+  await press51(p, '#seeNext');
   await p.waitForFunction(() => TreePage.at === 1, null, { timeout: 5000 });
-  await p.locator('#seePrev').click();
+  await press51(p, '#seePrev');
   await p.waitForFunction(() => TreePage.at === 0, null, { timeout: 5000 });
   // 크게 보기
-  await p.locator('#seeBig').click();
+  await press51(p, '#seeBig');
   await p.waitForFunction(() => document.getElementById('treePage').classList.contains('big'), null, { timeout: 5000 });
   assert.equal(await p.evaluate(() => document.querySelector('#seeSlot iframe')?.getAttribute('tabindex')), '-1', '크게 보기: 재생기는 Tab 순서에서 빠진다');
   const bigBox = await p.locator('#seeSlot iframe').boundingBox();
   await p.mouse.click(bigBox.x + bigBox.width / 2, bigBox.y + bigBox.height / 2);
   await p.waitForFunction(() => document.activeElement?.id === 'seePlay', null, { timeout: 5000 });
-  await p.locator('#seeBig').click();
+  await press51(p, '#seeBig');
   await p.waitForFunction(() => !document.getElementById('treePage').classList.contains('big'), null, { timeout: 5000 });
   // 전체 보기(넓은 화면): 오른쪽 위 작은 영상 창
   await p.locator('#seeViewWide').click();
@@ -1139,25 +1139,25 @@ test('#3075 공개 트리 마음: AI 회원·사람 회원 트리·순간 여럿
   for (const [share, name] of [[SHARE_AI, 'AI 트리'], [SHARE_H, '사람 트리']]) {
     await openShare(share, name);
     assert.deepEqual(await readLike().then((s) => [s.text, s.pressed]), ['마음', 'false'], name + ': 처음에는 마음 0');
-    await p.locator('#seeLike').click();
+    await press51(p, '#seeLike');
     await p.waitForFunction(() => document.getElementById('seeLike').getAttribute('aria-pressed') === 'true', null, { timeout: 8000 });
     assert.deepEqual(await readLike().then((s) => [s.text, s.pressed]), ['마음 1', 'true'], name + ': 누르면 마음 1');
     // 순간 여럿: 다음 순간에서도 따로 눌리고, 돌아오면 처음 순간의 마음이 남아 있다.
-    await p.locator('#seeNext').click();
+    await press51(p, '#seeNext');
     await p.waitForFunction(() => TreePage.at === 1, null, { timeout: 5000 });
     await p.waitForFunction(() => document.getElementById('seeLike').getAttribute('aria-pressed') === 'false', null, { timeout: 5000 });
-    await p.locator('#seeLike').click();
+    await press51(p, '#seeLike');
     await p.waitForFunction(() => document.getElementById('seeLike').getAttribute('aria-pressed') === 'true', null, { timeout: 5000 });
-    await p.locator('#seePrev').click();
+    await press51(p, '#seePrev');
     await p.waitForFunction(() => TreePage.at === 0 && document.getElementById('seeLike').getAttribute('aria-pressed') === 'true', null, { timeout: 5000 });
   }
   // 연속 누름: 느린 서버에서 두 번 눌러도 요청은 한 번만 가고 화면은 한 번만 켜진다.
-  await p.locator('#seeLike').click();
+  await press51(p, '#seeLike');
   await p.waitForFunction(() => document.getElementById('seeLike').getAttribute('aria-pressed') === 'false', null, { timeout: 5000 });
   delayMs = 450;
   const beforeHits = reactionHits.length;
-  await p.locator('#seeLike').click();
-  await p.locator('#seeLike').click();
+  await press51(p, '#seeLike');
+  await press51(p, '#seeLike');
   await p.waitForFunction(() => document.getElementById('seeLike').getAttribute('aria-pressed') === 'true' && !document.getElementById('seeLike').hasAttribute('aria-busy'), null, { timeout: 8000 });
   assert.equal(reactionHits.length - beforeHits, 1, '연속 누름: 서버 요청은 한 번만');
   assert.deepEqual(await readLike().then((s) => [s.text, s.pressed]), ['마음 1', 'true'], '연속 누름: 결과는 한 번 켜짐');
@@ -1172,7 +1172,7 @@ test('#3075 공개 트리 마음: AI 회원·사람 회원 트리·순간 여럿
   for (const [code, text, before] of cases) {
     await p.waitForFunction(() => document.getElementById('seeLike').getAttribute('aria-pressed') === 'true', null, { timeout: 5000 });
     reject = code;
-    await p.locator('#seeLike').click();
+    await press51(p, '#seeLike');
     await p.waitForFunction((want) => (document.getElementById('toast')?.textContent || '').includes(want), text, { timeout: 8000 });
     const st = await readLike();
     assert.equal(st.pressed, before, code + ': 거절되면 원래 상태로 되돌린다');
@@ -1227,7 +1227,7 @@ test('#3063 M4a-1 /v51/ 트리 화면: 보기 17가지 전환 · 전체 보기 �
     await open51(dev, key);
     assert.equal(await dev.p.evaluate(() => location.pathname), '/v51/tree', width + ': /v51/ 에서 열렸다');
     // 1) 보기 메뉴: 그림 + 이름 17개(M4a-2 에서 벚꽃 나무 · 별밤을 더함), 모두 눌리고 화면 안, 44px
-    await dev.p.locator('#seeShape').click();
+    await press51(dev.p, '#seeShape');
     await dev.p.waitForFunction(() => !document.getElementById('shapeMenu').hidden, null, { timeout: 5000 });
     const menu = await dev.p.evaluate(() => {
       const box = document.getElementById('shapeMenu'), r = box.getBoundingClientRect();
@@ -1235,14 +1235,14 @@ test('#3063 M4a-1 /v51/ 트리 화면: 보기 17가지 전환 · 전체 보기 �
       return { items, inside: r.left >= 0 && r.right <= innerWidth + 1 && r.top >= 0 && r.bottom <= innerHeight + 1 };
     });
     assert.deepEqual(menu.items.filter((x) => !x.cls.includes('talk')).map((x) => x.text), width > 760 ? V51_NAMES17.with(-1, '감정길') : V51_NAMES17, width + ': 보기 17가지 이름과 차례');
-    assert.equal(menu.items.filter((x) => x.cls.includes('talk')).length, width > 760 ? 0 : 1, width + ': 이 순간 댓글 칸(#2972)은 좁은 화면에만 있다(#3213 의 40-1)');
+    assert.equal(menu.items.filter((x) => x.cls.includes('talk')).length, 0, width + ': 이 순간 댓글 칸(#2972)은 모양이 아니다. 휴대폰은 아래 줄의 [댓글]이다');
     assert.deepEqual(menu.items.filter((x) => !x.cls.includes('talk') && !x.icon).map((x) => x.text), [], width + ': 보기마다 작은 그림');
     assert.deepEqual(menu.items.filter((x) => !x.hit).map((x) => x.text), [], width + ': 17가지 모두 누를 수 있다');
     assert.deepEqual(menu.items.filter((x) => x.w < 43.6 || x.h < 43.6).map((x) => x.text), [], width + ': 메뉴 누름 칸 44px 이상');
     assert.equal(menu.inside, true, width + ': 메뉴가 화면 안');
     for (let i = 0; i < menu.items.length; i += 1) {
       if (menu.items[i].cls.includes('talk')) continue;
-      if (await dev.p.evaluate(() => document.getElementById('shapeMenu').hidden)) await dev.p.locator('#seeShape').click();
+      if (await dev.p.evaluate(() => document.getElementById('shapeMenu').hidden)) await press51(dev.p, '#seeShape');
       await dev.p.waitForFunction(() => !document.getElementById('shapeMenu').hidden, null, { timeout: 5000 });
       await dev.p.locator('#shapeMenu button').nth(i).click();
       await dev.p.waitForTimeout(180);
@@ -1250,13 +1250,15 @@ test('#3063 M4a-1 /v51/ 트리 화면: 보기 17가지 전환 · 전체 보기 �
       const got = await dev.p.evaluate(() => { const h = document.getElementById('treeShape'), r = h.querySelector('.limeBox')?.shadowRoot; const els = [...h.querySelectorAll('[data-pick], img, .book-slot'), ...(r ? r.querySelectorAll('[data-pick], img, .book-slot, .jacket') : [])]; return { seen: els.filter((e) => { const b = e.getBoundingClientRect(); return b.width > 4 && b.height > 4; }).length, overflow: document.documentElement.scrollWidth - innerWidth }; });
       assert.ok(got.seen >= 1 && got.overflow <= 1, width + ': ' + menu.items[i].text + ' 가 그려진다(보이는 순간 ' + got.seen + ', 넘침 ' + got.overflow + ')');
     }
+    // 저장한 트리는 휴대폰에서 디자인 11판으로 열린다(pocket 시험). 작은 판 · [전체 보기] · 가운데 창은 심기 전 트리에서 본다
+    if (width <= 760) await draftTree51(dev.p, { moments: await dev.p.evaluate(() => TreePage.tree.moments.map((m) => ({ ...m }))) });
     // 2) 회전 카드: 작은 판 → [전체 보기] 에서 재생기가 카드 안에 앉아 소리 없이 돈다. 넘겨도 카드 안, 닫으면 왼쪽 칸에서 같은 순간
-    await dev.p.locator('#seeShape').click();
+    await press51(dev.p, '#seeShape');
     await dev.p.locator('#shapeMenu button', { hasText: '회전 카드' }).click();
     await dev.p.waitForFunction(() => document.getElementById('treeShape').dataset.shape === 'index', null, { timeout: 5000 });
     await dev.p.waitForTimeout(400);
-    await clean51(dev, width + ' 회전 카드(작은 판)');
-    await dev.p.locator('#seeBig').click();
+    await clean51(dev, width + ' 회전 카드(작은 판)', width > 760 ? '' : '#treeShape');
+    await press51(dev.p, '#seeBig');
     await dev.p.waitForFunction(() => document.getElementById('treePage').classList.contains('held') && (window.__yt?.players || []).some((p) => !p.destroyed && document.querySelector('#treeShape .limeBox').shadowRoot.querySelector('.live').contains(p.iframe)), null, { timeout: 8000 });
     let s = await state51(dev);
     assert.deepEqual([s.held, s.inCard, s.inSee, s.playing, s.big], [true, true, false, true, '✕'], width + ': 회전 카드 전체 보기 — 카드 안에서 재생');
@@ -1280,27 +1282,27 @@ test('#3063 M4a-1 /v51/ 트리 화면: 보기 17가지 전환 · 전체 보기 �
     assert.deepEqual([s.at, s.inCard, s.playing], [1, true, true], width + ': 정면 카드를 누르면 카드 안에서 재생');
     await dev.p.evaluate(() => document.querySelector('#treeShape .limeBox').shadowRoot.querySelector('.growTop .shut').click());
     await dev.p.evaluate(() => TreePage.show(TreePage.now.momentKey));      // 이어 보기로 다음 순간에 가지 않게 멈춘다
-    await dev.p.locator('#seeBig').click();
+    await press51(dev.p, '#seeBig');
     await dev.p.waitForFunction(() => !document.getElementById('treePage').classList.contains('held'), null, { timeout: 5000 });
     await dev.p.waitForTimeout(400);
     s = await state51(dev);
     assert.deepEqual([s.at, s.held, s.inCard, s.seeShown, s.big], [1, false, false, true, '전체 보기'], width + ': 전체 보기를 닫아도 같은 순간(2번째)·왼쪽 영상 칸이 돌아온다');
     // 3) 나무: [전체 보기] → 순간을 누르면 가운데 작은 창, ✕ 로 닫으면 멈추고, 전체 보기를 바꿔도 같은 순간
-    await dev.p.locator('#seeShape').click();
+    await press51(dev.p, '#seeShape');
     await dev.p.locator('#shapeMenu button').filter({ hasText: /^나무$/ }).click();
     await dev.p.waitForFunction(() => document.getElementById('treeShape').dataset.shape === 'love', null, { timeout: 5000 });
-    await dev.p.locator('#seeBig').click();
+    await press51(dev.p, '#seeBig');
     await dev.p.waitForFunction(() => document.getElementById('treePage').classList.contains('bigStage'), null, { timeout: 5000 });
     await dev.p.waitForTimeout(500);
     s = await state51(dev);
     assert.deepEqual([s.stage, s.wide, s.seeShown, s.at], [true, false, false, 1], width + ': 나무 전체 보기 — 화면 가득(bigStage), 영상 보기 4종의 wide 와 겹치지 않는다');
     await clean51(dev, width + ' 나무(전체 보기)');
-    // 전체 보기에서 💬 를 누르면 댓글 칸과 입력칸이 가려지지 않고 보인다. 다시 누르면 닫힌다.
-    await dev.p.locator(width > 760 ? '#bigBar .bwTalk' : '.wideBar .wTalk').click();
+    // 전체 보기에서 💬 를 누르면 댓글 칸과 입력칸이 가려지지 않고 보인다. 다시 누르면 닫힌다. 심기 전 트리에는 댓글이 없다
+    if (width > 760) { await dev.p.locator(width > 760 ? '#bigBar .bwTalk' : '.wideBar .wTalk').click();
     await dev.p.waitForFunction(() => !document.getElementById('sidePanel').hidden, null, { timeout: 5000 });
     const talk = await dev.p.evaluate(() => { const hit = (el) => { const b = el.getBoundingClientRect(), t = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); return b.width > 10 && (el === t || el.contains(t)); }; return { panel: hit(document.getElementById('sidePanel')), input: hit(document.getElementById('sayText')) }; });
     assert.deepEqual(talk, { panel: true, input: true }, width + ': 전체 보기 💬 — 댓글 칸과 입력칸이 가려지지 않는다');
-    await dev.p.locator(width > 760 ? '#bigBar .bwTalk' : '.wideBar .wTalk').click();
+    await dev.p.locator(width > 760 ? '#bigBar .bwTalk' : '.wideBar .wTalk').click(); }
     await dev.p.waitForTimeout(250);
     await pickCard51(dev, 3);
     await dev.p.waitForFunction(() => { const p = document.getElementById('bigPop'); return p && !p.hidden && (window.__yt?.players || []).some((x) => !x.destroyed && p.querySelector('.bpSlot').contains(x.iframe)); }, null, { timeout: 8000 });
@@ -1313,7 +1315,7 @@ test('#3063 M4a-1 /v51/ 트리 화면: 보기 17가지 전환 · 전체 보기 �
     await dev.p.waitForFunction(() => document.getElementById('bigPop').hidden, null, { timeout: 5000 });
     s = await state51(dev);
     assert.deepEqual([s.popOpen, s.playing, s.at], [false, false, 3], width + ': ✕ 로 닫으면 멈추고 같은 순간');
-    await dev.p.locator('#seeBig').click();
+    await press51(dev.p, '#seeBig');
     await dev.p.waitForFunction(() => !document.getElementById('treePage').classList.contains('bigStage'), null, { timeout: 5000 });
     s = await state51(dev);
     assert.deepEqual([s.stage, s.seeShown, s.at], [false, true, 3], width + ': 전체 보기를 닫아도 같은 순간(4번째)');
@@ -1334,9 +1336,9 @@ test('#3063 M4a-1 /v51/ 트리 화면: 우리 고침이 /v51/ 에서도 지켜�
   // #2951: 끝 ↔ 처음 넘기기(넓은 화면은 ⋯ 의 [반복]을 켰을 때, #3213 의 38-5) · 번호 판
   assert.equal(await p.locator('#seePrev').isDisabled(), true, '첫 순간에서는 ‹ 가 눌리지 않는다');
   await pickMore(p, '반복');
-  await p.locator('#seePrev').click();
+  await press51(p, '#seePrev');
   await p.waitForFunction(() => TreePage.at === 2, null, { timeout: 5000 });
-  await p.locator('#seeNext').click();
+  await press51(p, '#seeNext');
   await p.waitForFunction(() => TreePage.at === 0, null, { timeout: 5000 });
   await pickMore(p, '반복');
   await p.locator('#seeAt').click();
@@ -1346,10 +1348,10 @@ test('#3063 M4a-1 /v51/ 트리 화면: 우리 고침이 /v51/ 에서도 지켜�
   // #2955: 영상 보기 4종이 그대로 있고(넓은 화면은 ⋯ 안, #3213 의 34-1), 전체 보기와 클래스가 섞이지 않는다
   await pickMore(p, '넓게');
   assert.equal(await p.evaluate(() => document.getElementById('treePage').classList.contains('wide')), true, '#2955: 넓게 보기는 wide');
-  await p.locator('#seeBig').click();
+  await press51(p, '#seeBig');
   await p.waitForFunction(() => document.getElementById('treePage').classList.contains('bigStage'), null, { timeout: 5000 });
   assert.equal(await p.evaluate(() => document.getElementById('treePage').classList.contains('bigStage') && document.getElementById('treePage').classList.contains('wide')), true, '#2955: 전체 보기(bigStage)는 넓게 보기(wide) 설정을 지우지 않는다');
-  await p.locator('#seeBig').click();
+  await press51(p, '#seeBig');
   await p.waitForFunction(() => !document.getElementById('treePage').classList.contains('bigStage'), null, { timeout: 5000 });
   await pickMore(p, '넓게');
   assert.equal(await p.evaluate(() => document.getElementById('treePage').classList.contains('wide')), false, '#2955: 다시 누르면 보통으로');
@@ -1362,17 +1364,17 @@ test('#3063 M4a-1 /v51/ 트리 화면: 우리 고침이 /v51/ 에서도 지켜�
   await pickMore(p, '전체 화면');
   await p.waitForFunction(() => !document.getElementById('see').classList.contains('fs'), null, { timeout: 5000 });
   // #2972: 이 순간 댓글은 [댓글] 칸을 한 번 더 눌러 연다. 모양 바꾸기에는 모양만 있다(40-1)
-  await p.locator('#seeShape').click();
+  await press51(p, '#seeShape');
   assert.equal(await p.locator('#shapeMenu .talk').count(), 0);
   await p.keyboard.press('Escape');
   await tapTalk(p);
   await p.waitForFunction(() => !document.getElementById('sidePanel').hidden, null, { timeout: 5000 });
   // #2954 · #2978: ⋯ 로 가운데 순간을 다른 트리로 옮겼다가 되돌리면 같은 자리
   await tapTalk(p);
-  await p.locator('#seePrev').click();
+  await press51(p, '#seePrev');
   await p.waitForFunction(() => TreePage.at === 1, null, { timeout: 5000 });
   const want = await p.evaluate(() => TreePage.tree.moments.map((m) => m.momentKey));
-  await p.locator('#seeMenu').click();
+  await press51(p, '#seeMenu');
   assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('#momentMenu button')].map((b) => b.textContent)), ['순간 고치기', '다른 트리로 옮기기', '목록에 담기', '반복', '섞기', '넓게', '영상만', '전체 화면'], '#2954: ⋯ 메뉴(언제 누구 · 지우기는 단추 줄에)');
   await p.locator('#momentMenu button', { hasText: '다른 트리로 옮기기' }).click();
   await p.locator('#momentMenu button', { hasText: '받는 트리' }).click();

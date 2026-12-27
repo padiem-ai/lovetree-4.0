@@ -36,7 +36,7 @@ export function setup(a) {
   const tree = () => a.tree, now = () => a.now, kind = () => a.skin(), cine = () => CINE.has(kind()), own = () => !!tree()?.mine && !tree().mix, can = () => own() || !tree()?.key && !tree()?.mix && !tree()?.shelf;
   const idOf = (t = tree()) => t?.key || t?.given || t?.name || '';
   // 심기 전의 트리와 놀이의 결과는 그 화면에만 있는 단추(심기 · 다시 하기 · 도전)가 있어 전의 배치를 쓴다. 깔끔하게 보기도 디자인처럼 제 배치다.
-  const fits = (t) => !!t && (slim.matches || flat.matches) && !t.play && !t.draft && !(typeof Clean !== 'undefined' && Clean.on());
+  const fits = (t) => !!t && (slim.matches || flat.matches) && (!t.play || !!t.key) && !t.draft && !(typeof Clean !== 'undefined' && Clean.on());
 
   // ---------- 재생기 칸 ----------
   const card = el('div', 'pcCard'), shot = button('pcShot', '', () => play(), T('play2')), pic = el('img'), slot = el('div', 'pcSlot'), black = el('div');
@@ -77,7 +77,10 @@ export function setup(a) {
     if (!b) return; if (!sameBox(b, was)) { was = b; card.style.cssText = 'left:' + b.x.toFixed(1) + 'px;top:' + b.y.toFixed(1) + 'px;width:' + b.w.toFixed(1) + 'px;height:' + b.h.toFixed(1) + 'px;rotate:' + (b.r || 0) + 'deg'; }
     if (mode === 'story') { const o = area(); stand.style.setProperty('--py', b.y - o.top + b.h + 'px'); stand.style.setProperty('--mh', Math.max(56, b.H - b.top - b.h - 62) + 'px'); }
   }
-  const run = () => { cancelAnimationFrame(raf); const f = () => { if (!mode || page.hidden) { raf = 0; return; } if (mode === 'tree' || lie || mode === 'write') place(); raf = requestAnimationFrame(f); }; raf = requestAnimationFrame(f); };
+  const run = () => { cancelAnimationFrame(raf); const f = () => { if (!mode || page.hidden) { raf = 0; return; } if (mode === 'tree' || lie || mode === 'write') place();
+    // 그림책: 보던 사진 면을 넘겨 글 면으로 가면 소리만 남지 않게 쉰다
+    if (mode === 'tree' && !lie && kind() === 'book' && a.screen.on && a.screen.playing() && root().querySelector('.volume[data-face=R]')) a.screen.pause();
+    raf = requestAnimationFrame(f); }; raf = requestAnimationFrame(f); };
   // tree.js 가 재생기를 앉히는 자리. when: 모양이 넘어가는 동안 기다렸다가 자리가 멈추면 튼다
   const cast = {
     pocket: true, get slot() { return slot; }, get on() { return lit; }, grown: false, inPlace: true,
@@ -99,11 +102,14 @@ export function setup(a) {
     shape: mk('shape', T('pt_shape'), T('changeView'), () => a.shapes()), prev: mk('prev', '', T('previousMoment2'), () => turn(-1)), no, next: mk('next', '', T('nextMoment'), () => turn(1)), sound: mk('sound', T('pt_sound'), T('volume'), () => soundPop()),
     full: mk('full', T('pt_full'), T('pt_fullSay'), () => { if (!a.screen.on) play(); go('film'); }), shut: mk('shut', T('pt_shut'), T('pt_shutSay'), () => close()), go: mk('go', T('pt_go'), T('pt_goSay'), () => play())
   };
-  bar.append(...Object.values(v)); bar.removeAttribute('aria-label');
+  bar.append(...Object.values(v)); bar.removeAttribute('aria-label'); v.shape.setAttribute('aria-expanded', 'false'); v.shape.setAttribute('aria-controls', 'shapeMenu');
   const turn = (d) => { const i = a.beside(d); if (i >= 0) a.pick(i, a.screen.on); };
   // 서재는 책을 꺼내 펼친 다음에 튼다
   function play() {
-    const m = now(); if (!m || m.out) return; if (kind() !== 'shelf' || spotOf()) { a.choose(a.at); return; }
+    const m = now(); if (!m || m.out) return;
+    // 그림책의 글 면을 보고 있으면 사진 면으로 넘겨서 튼다
+    if (kind() === 'book' && root().querySelector('.volume[data-face=R]')) { root().querySelector('.pbSide:not(.go)')?.click(); const id = idOf(); let n = 0; const t = setInterval(() => { if (!mode || idOf() !== id || kind() !== 'book' || ++n > 30) clearInterval(t); else if (root().querySelector('.volume[data-face=L]')) { clearInterval(t); a.choose(a.at); } }, 100); return; }
+    if (kind() !== 'shelf' || spotOf()) { a.choose(a.at); return; }
     root().querySelector('.book-slot.is-selected')?.click(); const id = idOf(); let n = 0; const t = setInterval(() => { if (!mode || idOf() !== id || kind() !== 'shelf' || ++n > 60) clearInterval(t); else if (spotOf()) { clearInterval(t); if (!a.screen.on) a.choose(a.at); } }, 100);
   }
   function close() { if (mode === 'film' || mode === 'write' || mode === 'story') up(); else a.halt(); }
@@ -149,7 +155,7 @@ export function setup(a) {
   $('treeName').after(pack); $('treeSend').before(take, more);
   function paintTop() { const n = Math.ceil(tree().moments.length / 30), g = Math.floor(a.at / 30); pack.hidden = n < 2; packT.textContent = (g + 1) + ' / ' + n; pack.firstChild.disabled = !g; pack.lastChild.disabled = g >= n - 1; take.hidden = $('treeMine').hidden; $('treeName').classList.toggle('long', [...$('treeName').textContent].length > 14); const s = $('treeSend'), t = $('treeTop'); s.classList.remove('thin'); if (!lie && (t.scrollWidth > t.clientWidth + 1 || $('treeName').clientWidth < 48)) s.classList.add('thin'); }      // 말이 길어 자리가 모자라면 [공유]는 그림만 둔다
   // 아래에서 올라오는 판(느낌 · 묶음). 판 바깥은 어둡게만 하고 재생기는 그 위에 그대로 둔다
-  let sheet = null; const sheetOff = (back = false) => { if (!sheet) return; const s = sheet; sheet = null; s.open?.(); s.n.remove(); if (back) s.by?.focus({ preventScroll: true }); };
+  let sheet = null; const sheetOff = (back = false) => { if (!sheet) return; const s = sheet; sheet = null; s.open?.(); const list = s.n.querySelector('#trayList'); if (list) $('memoTray').append(list); s.n.remove(); if (back) s.by?.focus({ preventScroll: true }); };
   function sheetOn(cls, title, say, kids, by) { sheetOff(); const n = el('div', cls), w = el('div'), g = el('nav'), h = el('b', '', title); n.id = 'pkFeelBox'; n.setAttribute('role', 'dialog'); h.id = 'pkSheetName'; n.setAttribute('aria-labelledby', h.id); g.append(...kids); w.append(h, el('p', '', say), g); n.append(w); page.append(n); sheet = { n, by, open: veil(w) }; if (document.documentElement.dataset.keys) (g.querySelector('[aria-pressed=true]') || g.firstChild).focus(); if (!reduced()) w.animate([{ translate: '0 40px', opacity: 0.4 }, { translate: '0 0', opacity: 1 }], { duration: 220, easing: 'cubic-bezier(.2,.8,.2,1)' }); }
   function packs() { const l = tree().moments, n = Math.ceil(l.length / 30), at = Math.floor(a.at / 30); sheetOn('packs', T('pt_packAsk'), T('pt_packSay'), Array.from({ length: n }, (_, i) => { const b = button('', '', () => { sheetOff(true); if (i !== at) jump(i - at); }), im = LT.pic(el('img'), { ...l[i * 30], thumb: true }); b.type = 'button'; im.alt = ''; b.append(im, (i * 30 + 1) + '~' + Math.min(l.length, i * 30 + 30)); b.setAttribute('aria-pressed', String(i === at)); return b; }), packT); }
   function pickFeel(by) {
@@ -189,8 +195,8 @@ export function setup(a) {
   let onFor = 0; const beat = () => { const s = LT.lemon(Brand.now); if (palI.getAttribute('src') !== s) palI.src = s; if (!mode || lie || page.hidden || mode === 'film' || mode === 'write' || !a.screen.playing()) { onFor = 0; return; } if (++onFor < 4 || !popB.hidden || sheet || document.querySelector('dialog[open],#shapeMenu:not([hidden]),.ltWalk')) return; const k = 'how.' + (HOW[kind()] ? kind() : 'cine'); if (readLocal(k) || readLocal('how.all') === '1') return; storeLocal(k, '1'); hint(how()); };
   // 화면마다 처음 한 번 단추를 하나씩 짚어 준다(tips.js 의 Walk)
   function guide(again = false) {
-    if (!mode || lie || mode === 'film' || mode === 'write') return; const k = mode === 'story' ? 'story' : 'tree', G = k === 'tree' ? [[() => v.go.hidden ? null : v.go, 'pt_g1'], [() => order, 'pt_g2'], [() => v.shape, 'pt_g3'], ...(own() ? [[() => v.memo, 'pt_g4'], [() => sort, 'pt_g5']] : [[() => take, 'pt_g6']])] : [[() => order, 'pt_g2'], [() => feed.hidden ? null : feed.firstChild, 'pt_g7'], [() => v.shape, 'pt_g3'], [() => v.shut, 'pt_g8']];
-    if (again) storeLocal('walk.ph.' + k, ''); void import('/v51/tips.js').then(({ Walk }) => { if (mode && !Walk.on) Walk.run('ph.' + k, G.map(([f, t]) => [f, T(t)]), { films: () => (a.screen.on ? [card.getBoundingClientRect()] : []) }); }, () => {});
+    if (!mode || lie || mode === 'film' || mode === 'write') return false; const k = mode === 'story' ? 'story' : 'tree', G = k === 'tree' ? [[() => v.go.hidden ? null : v.go, 'pt_g1'], [() => order, 'pt_g2'], [() => v.shape, 'pt_g3'], ...(own() ? [[() => v.memo, 'pt_g4'], [() => sort, 'pt_g5']] : [[() => take, 'pt_g6']])] : [[() => order, 'pt_g2'], [() => feed.hidden ? null : feed.firstChild, 'pt_g7'], [() => v.shape, 'pt_g3'], [() => v.shut, 'pt_g8']];
+    if (again) storeLocal('walk.ph.' + k, ''); void import('/v51/tips.js').then(({ Walk }) => { if (mode && !Walk.on) Walk.run('ph.' + k, G.map(([f, t]) => [f, T(t)]), { films: () => (a.screen.on ? [card.getBoundingClientRect()] : []), asked: again }); }, () => {}); return true;
   }
 
   // ---------- 이야기: 트리로 다가가며 본다 ----------
@@ -238,7 +244,7 @@ export function setup(a) {
   const secOf = (t) => { const m = /^(\d{1,3}):([0-5]\d)\s+/.exec(t); return m ? { t: m[1] * 60 + +m[2], name: m[1] + ':' + m[2], text: t.slice(m[0].length) } : { t: -1, text: t }; };
   function setDemo(on) { demo = on ? idOf() : ''; talk(a.rows()); }
   function talk(rows) {
-    real = rows.length; if (demo && (demo !== idOf() || real)) demo = ''; lines = (demo ? [1, 2, 3, 4, 5, 6, 7].map((i) => ({ id: 'demo' + i, who: '', demo: true, text: T('pt_d' + i) })) : rows).slice(-40);
+    real = rows.length; if (demo && (demo !== idOf() || real)) demo = ''; lines = (demo ? ['pt_d1', 'pt_d2', 'pt_d3', 'pt_d4', 'pt_d5', 'pt_d6', 'pt_d7'].map((k) => ({ id: k, who: '', demo: true, text: T(k) })) : rows).slice(-40);
     feedNew(); if (mode && tree()) { face(); paintBar(); place(); }
   }
   function room() {
@@ -264,9 +270,16 @@ export function setup(a) {
   // ---------- 쓰기: 위에 영상, 아래에 속마음과 댓글 ----------
   const hole = el('div'), head = el('header'), name = el('b'), nav = el('span'), navN = el('b'), nP = mk('prev', '', T('previousMoment2'), () => turn(-1)), nN = mk('next', '', T('nextMoment'), () => turn(1)), grow = mk('full', '', T('pt_fullSay'), () => { if (!a.screen.on) play(); go('film'); }), shutB = mk('shut', '', T('close'), () => close());
   hole.id = 'pkHole'; head.id = 'pkHead'; name.id = 'pkName'; nav.id = 'pkNav'; grow.id = 'pkGrow'; shutB.id = 'pkShut'; nav.append(nP, navN, nN); head.append(name, nav, grow, shutB);
-  const note = el('div'), pad = el('textarea'), said = el('p'), times = el('div', 'tmRow'), stampB = button('tmGo', '', () => mark()), done = button('pkDone', T('pt_done'), async () => { if (await put()) { pad.blur(); close(); } }), foot = el('footer'); note.id = 'pkNote'; pad.maxLength = 2000; pad.placeholder = pad.ariaLabel = T('pt_padWrite'); stampB.type = done.type = 'button'; foot.append(stampB, done); note.append(times, pad, said, foot);
+  const note = el('div'), pad = el('textarea'), said = el('p'), times = el('div', 'tmRow'), stampB = button('tmGo', '', () => mark()), done = button('pkDone', T('pt_done'), async () => { const had = !!owed; if (await put()) { if (had) Reach.say(T('settingsSaved')); pad.blur(); close(); } }), foot = el('footer'); note.id = 'pkNote'; pad.maxLength = 2000; pad.placeholder = pad.ariaLabel = T('pt_padWrite'); stampB.type = done.type = 'button'; 
+  // 한 줄 떼기(커서가 있는 줄)와 떼어 둔 메모: 다른 순간에 붙이거나 삭제한다. 목록은 memo.js 의 #trayList 를 그대로 빌려 쓴다
+  const tearB = button('pkTear', T('tearOff'), async () => { const m = now(), at = pad.value.slice(0, pad.selectionStart ?? 0).split('\n').length - 1; if (!await put()) return; const l = String(m.memo || '').split('\n'); let i = Math.min(at, l.length - 1); if (!l[i]?.trim()) i = l.findIndex((x) => x.trim()); if (i >= 0 && await Memo.tearLine(m.momentKey, i, note.getBoundingClientRect())) { note.dataset.key = ''; if (mode && tree()) lower(); } });
+  const trayB = button('pkTray', '', () => { sheetOn('tray', T('looseNotes'), '', [$('trayList')], trayB); }); tearB.type = trayB.type = 'button';
+  const tornFace = () => { const n = own() ? (tree().loose || []).length : 0; trayB.hidden = !n; trayB.textContent = T('looseNotes') + ' ' + n; tearB.hidden = !own() || !pad.value.trim(); if (sheet?.n.classList.contains('tray') && !n) sheetOff(); };
+  foot.append(stampB, tearB, trayB, done); note.append(times, pad, said, foot);
   let owed = '', late = 0, ticks = [], base = ''; const clock = (t) => cutTime(Math.max(0, Math.floor(t))), secNow = () => (a.screen.on ? a.screen.time : now()?.start || 0);
-  function fill(m) { base = String(m.memo || ''); ticks = (m.ticks || []).map((x) => ({ ...x })); pad.value = base; owed = ''; drawTimes(); }
+  // loan: 넓은 화면에서 쓰다 만 글. 폭이 바뀌어 넘어오면 끝줄에 얹어 보이고, 이어 쓰기 전에는 저장하지 않는다
+  let loan = null; const lent = (m) => (loan && loan.k === m?.momentKey ? loan.text : ''), whole = (m) => [String(m.memo || ''), lent(m)].filter(Boolean).join('\n');
+  function fill(m) { base = String(m.memo || ''); ticks = (m.ticks || []).map((x) => ({ ...x })); pad.value = whole(m); owed = ''; drawTimes(); }
   function drawTimes() { times.hidden = !ticks.length; times.replaceChildren(...[...ticks].sort((x, y) => x.t - y.t).map((x) => { const b = button('', clock(x.t), () => a.screen.on ? a.screen.seek(x.t) : play(), T('pt_toSec', { x: clock(x.t) })); b.type = 'button'; return b; })); }
   const drawStamp = () => { const s = clock(secNow()); if (stampB.dataset.t === s) return; stampB.dataset.t = s; stampB.replaceChildren(el('i'), T('pt_stamp', { x: s })); };
   // 글이 바뀌면 초는 그 줄을 따라다닌다(notewide.js 의 moved)
@@ -276,7 +289,7 @@ export function setup(a) {
     clearTimeout(late); if (!owed) return true; const k = owed, t = tree(), m = t?.moments.find((x) => x.momentKey === k); sync(); const text = base, l = text.trim() ? ticks : []; if (!m || String(m.memo || '') === text && JSON.stringify(m.ticks || []) === JSON.stringify(l)) { owed = ''; return true; } owed = '';
     const ok = await Memo.put(t, m, text, l); if (!ok) { if (note.dataset.key === k && tree() === t) owed = k; LT.toast(T('pt_kept')); return false; } if (tree() === t && mode !== 'write') a.repaint(); return true;
   }
-  pad.oninput = () => { owed = note.dataset.key; sync(); clearTimeout(late); late = setTimeout(put, 1200); }; pad.onblur = () => void put(); pad.onkeydown = (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.isComposing) { e.preventDefault(); done.click(); } }; addEventListener('pagehide', () => void put()); document.addEventListener('visibilitychange', () => { if (document.hidden) void put(); });
+  pad.oninput = () => { loan = null; owed = note.dataset.key; sync(); clearTimeout(late); late = setTimeout(put, 1200); tearB.hidden = !own() || !pad.value.trim(); }; pad.onblur = () => void put(); pad.onkeydown = (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.isComposing) { e.preventDefault(); done.click(); } }; addEventListener('pagehide', () => void put()); document.addEventListener('visibilitychange', () => { if (document.hidden) void put(); });
   // 댓글에 다는 초: 쓰기 시작한 때. ✕ 로 뺀다
   const sec = el('span'), secT = el('b'), secX = button('', '✕', () => { sec.dataset.off = '1'; secFace(); }, T('pt_noSec')); sec.id = 'pkSec'; secX.type = 'button'; sec.append(secT, secX); $('say').querySelector('.sayRow').prepend(sec); let secAt = -1;
   const secFace = () => { sec.hidden = !mode || mode !== 'write' && !lie || !!sec.dataset.off || TalkWide.aim === 'tree' || !a.screen.on && secAt < 0; secT.textContent = clock(secAt >= 0 ? secAt : secNow()); };
@@ -284,7 +297,7 @@ export function setup(a) {
   const stampSay = () => { const s = !sec.hidden && secAt >= 0 ? clock(secAt) + ' ' : ''; return s; }, saidIt = (sent = false) => { secAt = -1; delete sec.dataset.off; secFace(); if (sent && page.classList.contains('pkType')) $('sayText').blur(); };
   function lower() {
     const m = now(), n = own() ? Store.total(tree()) : m.comments || 0; name.textContent = T(own() ? 'pt_both' : 'comment') + (n ? ' ' + few(n) : ''); navN.textContent = (a.at + 1) + ' / ' + tree().moments.length; nP.disabled = a.beside(-1) < 0; nN.disabled = a.beside(1) < 0; pad.hidden = foot.hidden = !can(); said.hidden = can(); said.textContent = txt(m) || T('pt_noNote'); times.classList.toggle('gone', !can());
-    if (note.dataset.key !== m.momentKey || note.dataset.tree !== idOf()) { void put(); note.dataset.key = m.momentKey; note.dataset.tree = idOf(); fill(m); secAt = -1; } else if (document.activeElement !== pad && !owed && pad.value !== String(m.memo || '')) fill(m); drawStamp(); secFace();
+    if (note.dataset.key !== m.momentKey || note.dataset.tree !== idOf()) { void put(); note.dataset.key = m.momentKey; note.dataset.tree = idOf(); fill(m); secAt = -1; } else if (!owed && (document.activeElement === pad ? pad.value.trim() !== whole(m).trim() : pad.value !== whole(m))) fill(m); drawStamp(); secFace(); tornFace();
   }
   // 쓰는 동안 화면은 자판 위에 보이는 만큼만: 영상이 늘 위에 보인다
   const fit = () => { const vv = visualViewport, on = !!mode && !lie && page.classList.contains('pkType') && vv; if (on) { page.style.setProperty('inset', Math.round(vv.offsetTop) + 'px 0 auto 0', 'important'); page.style.setProperty('height', Math.round(vv.height) + 'px', 'important'); } else if (page.style.height) { page.style.removeProperty('inset'); page.style.removeProperty('height'); } place(); };
@@ -377,7 +390,7 @@ export function setup(a) {
   for (const q of [slim, flat]) q.addEventListener('change', () => { if (tree()) a.repaint(); });
   document.addEventListener('ltvolume', () => { if (mode && tree()) paintBar(); });
   return {
-    fits, cast, paint, start, end, talk, veil, off, stampSay, saidIt, more, go, get mode() { return mode; }, get on() { return !!mode; }, get lie() { return lie; }, get writing() { return !!mode && (!!owed || document.activeElement === pad && !!pad.value.trim()); },
+    fits, cast, paint, start, end, talk, veil, off, stampSay, saidIt, more, shape: v.shape, go, sorter, learn: () => guide(true), word(v) { if (v === undefined) return lent(now()); loan = v ? { k: now()?.momentKey, text: v } : null; if (now() && !owed) fill(now()); return v; }, get mode() { return mode; }, get on() { return !!mode; }, get lie() { return lie; }, get writing() { return !!mode && (!!owed || document.activeElement === pad && !!pad.value.trim()); },
     escape() { if (sheet) sheetOff(true); else if (!popB.hidden) popShut(true); else if (!open.hidden) fold(true); else if (mode && mode !== 'tree') up(); else return false; return true; }
   };
 }

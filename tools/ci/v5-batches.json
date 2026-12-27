@@ -42,6 +42,8 @@
     "tests/v5-server-browser-2840-playlist.test.mjs": { "batch": 3, "seconds": 70 },
     "tests/v5-server-browser-2840-plays.test.mjs": { "batch": 6, "seconds": 38 },
     "tests/v5-server-browser-2840-plays51.test.mjs": { "batch": 7, "seconds": 157 },
+    "tests/v5-server-browser-2840-pocket-b.test.mjs": { "batch": 10, "seconds": 50 },
+    "tests/v5-server-browser-2840-pocket.test.mjs": { "batch": 5, "seconds": 65 },
     "tests/v5-server-browser-2840-rank.test.mjs": { "batch": 15, "seconds": 112 },
     "tests/v5-server-browser-2840-reader.test.mjs": { "batch": 4, "seconds": 16 },
     "tests/v5-server-browser-2840-report.test.mjs": { "batch": 12, "seconds": 35 },

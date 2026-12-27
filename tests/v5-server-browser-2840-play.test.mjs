@@ -8,7 +8,7 @@ import { startV5Server, ROOT, SITE, VIDEO, REQUIRE, page, nick, device, LANGS5, 
 import { validateState } from '../public/v41/domain.mjs';
 import { createTreePreview } from '../functions/_lib/tree-preview.mjs';
 import { chromium, skip, launchBrowser } from './helpers/v5-server-2840-browser.mjs';
-import { tapOpen } from './helpers/v5-server-2840-tree.mjs';
+import { tapOpen, press51 } from './helpers/v5-server-2840-tree.mjs';
 
 // #2917: 같은 놀이 두 판 카드는 언제 한 판인지(방금·오늘 시각·어제)로 서로 구분되고, 결과 화면 뒤로가기는 홈 카드→홈, 놀이 목록→목록으로 간다.
 test('#2917 화면: 같은 놀이 두 판 카드 글자가 서로 다르고, 결과 뒤로가기가 홈 카드→홈·놀이 목록→목록으로 간다(1280·390)', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
@@ -489,7 +489,7 @@ test('#3000 묶음 F 화면: 감정의 길 축하(네 단계) · 축하 모양 �
     const want = await dev.p.evaluate(() => (typeof SHAPES !== 'undefined' && SHAPES.list) ? 'list' : TreePage.tree.skin);
     assert.equal(clean.shape, want, width + ': 깔끔하게는 재생목록(보기 없으면 저장한 보기)으로 연다');
     // 깔끔하게에서 모양을 고르면 화면만 바뀌고 저장한 모양은 그대로다.
-    await dev.p.locator('#seeShape').click();
+    await press51(dev.p, '#seeShape');
     await dev.p.waitForFunction(() => !document.getElementById('shapeMenu').hidden, null, { timeout: 5000 });
     await dev.p.locator('#shapeMenu button', { hasText: '보드' }).click();
     await dev.p.waitForTimeout(400);

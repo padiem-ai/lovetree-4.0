@@ -6,7 +6,7 @@ import { startV5Server, SITE, REQUIRE, device, serverTrees, auditHitOwners, laun
 import { normalizePrefs, MAX_UNKNOWN_PREF_BYTES } from '../src/domain.js';
 import { projectPublicVisitPrefs } from '../server/public-projection.js';
 import * as M from '../public/v51/playlist-model.mjs';
-import { pickMore } from './helpers/v5-server-2840-tree.mjs';
+import { pickMore, press51, tapPlay } from './helpers/v5-server-2840-tree.mjs';
 
 let chromium, skip = false;
 try {
@@ -64,7 +64,8 @@ test('#3105 느낌 하나만: 만들지 않아도 있고, 고르지 않은 순�
   await p.locator('.plFeel').first().click(); await until(p, () => TreePage.tree?.mix && TreePage.playing);
   assert.deepEqual([await seen(p), await p.locator('#treeName').innerText(), await p.evaluate(() => document.getElementById('treeShape').dataset.shape)], [[3, 5, 0], '설렘만', 'list']);
   assert.equal(await p.evaluate(() => window.__yt.players.filter((x) => !x.destroyed).length), 1, '재생기는 하나');
-  assert.deepEqual([await p.locator('#plCut').isVisible(), await p.locator('#plPut').isVisible(), await p.locator('#treeSend').isVisible(), await p.locator('#treeOpen').isVisible()], [false, true, false, false], '저절로 있는 목록은 빼지 않고, 공유와 공개가 없다');
+  assert.deepEqual([await p.locator('#plCut').isVisible(), await p.locator('#pkBar [data-k=shut]').click().then(() => press51(p, '#seeMenu')).then(() => p.locator('#momentMenu').getByRole('button', { name: '목록에 담기' }).isVisible()), await p.locator('#treeSend').isVisible(), await p.locator('#treeOpen').isVisible()], [false, true, false, false], '저절로 있는 목록은 빼지 않고, 공유와 공개가 없다');
+  await p.keyboard.press('Escape'); await until(p, () => document.getElementById('momentMenu').hidden); if (!await p.evaluate(() => TreePage.playing)) await tapPlay(p); await until(p, () => TreePage.playing);
   // 이어 보기 · 끝에서 처음으로
   await p.evaluate(() => TreePage.seek(29.8)); await until(p, () => TreePage.at === 1 && TreePage.playing); 
   assert.match(await p.evaluate(() => document.getElementById('seeSub').textContent), /둘째 트리/, '어느 트리의 순간인지');
@@ -91,7 +92,7 @@ test('#3105 목록 만들기: 여러 트리에서 골라 이름 붙이고, 차�
   const turned = [first[1], first[0], first[2]]; await until(p, (w) => TreePage.tree.moments.map((m) => +m.momentKey.slice(-4)).join() === w, turned.join()); assert.deepEqual((await lists(server))[0].moments, turned.map(id));
   await p.locator('#toast button').click(); await until(p, (w) => TreePage.tree.moments.map((m) => +m.momentKey.slice(-4)).join() === w, first.join());
   // 섞기 · 반복은 트리 화면의 것
-  await p.locator('#seeMenu').click(); assert.deepEqual(await p.locator('#momentMenu button[aria-pressed]').allInnerTexts().then((x) => x.slice(0, 2)), ['반복', '섞기']); await p.keyboard.press('Escape');
+  await press51(p, '#seeMenu'); assert.deepEqual(await p.locator('#momentMenu button[aria-pressed]').allInnerTexts().then((x) => x.slice(0, 2)), ['반복', '섞기']); await p.keyboard.press('Escape');
   // 이 순간 빼기 → 원래 순간은 그대로, 되돌리면 제자리
   await p.evaluate((k) => TreePage.show(k), id(first[1])); await pickMore(p, '이 순간 빼기'); await until(p, () => TreePage.tree.moments.length === 2); assert.equal(JSON.stringify(await serverTrees(server)), before, '원래 순간은 그대로');
   await p.locator('#toast button').click(); await until(p, () => TreePage.tree.moments.length === 3); assert.deepEqual(await seen(p), first);
@@ -180,7 +181,7 @@ test('#3105 재생목록 화면: 360·390·768·1366, 밝고 어두운 화면에
       await p.locator('#plBox .sbActs .line').first().click(); await title(p, '순간 더 고르기'); await look(tag + ' pick'); await p.keyboard.press('Escape'); await until(p, () => !document.getElementById('plBox').open);
       await look(tag + ' space', '#space header'); assert.ok(await p.evaluate(() => document.querySelector('.spName').getClientRects().length === 1 && document.querySelector('.spName').offsetHeight < 40), tag + ' 별명이 눌리지 않는다');
     }
-    await dev.go('/v51/mix?list=pl-look'); await until(p, () => !!TreePage.tree?.list); await look(width + ' view', width > 760 ? '#seeFoot' : '#orderRow'); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await dev.go('/v51/mix?list=pl-look'); await until(p, () => !!TreePage.tree?.list); await look(width + ' view', width > 760 ? '#seeFoot' : '#pkBar'); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   }
   // Tab 은 창 안에 머문다
   await space(dev); for (let i = 0; i < 10; i += 1) { await p.keyboard.press(i % 4 === 3 ? 'Shift+Tab' : 'Tab'); assert.equal(await p.evaluate(() => document.getElementById('plBox').contains(document.activeElement)), true); }

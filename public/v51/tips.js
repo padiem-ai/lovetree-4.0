@@ -115,8 +115,8 @@ export const Walk = (() => {
     off?.(); const n = rows[at][0](), gone = () => stop(); n.addEventListener('click', gone, { once: true }); off = () => n.removeEventListener('click', gone);
     say.querySelector('p').textContent = rows[at][1]; say.querySelector('.nx').textContent = T(at < rows.length - 1 ? 'gd_next1' : 'gp_ok'); say.querySelector('.sk').hidden = at === rows.length - 1; put();
   }
-  function run(key, list, { who = '', into = null, films: seats = null } = {}) {
-    if (all() || readLocal('walk.' + key) === '1') return false; const ok = list.filter(([f]) => seen(f())); if (!ok.length) return false;
+  function run(key, list, { who = '', into = null, films: seats = null, asked = false } = {}) {
+    if (!asked && (all() || readLocal('walk.' + key) === '1')) return false; const ok = list.filter(([f]) => seen(f())); if (!ok.length) return false;
     stop(); storeLocal('walk.' + key, '1'); rows = ok; at = 0; path = LT.here(); home = into; mine = seats; host = el('div', 'ltWalk'); const r = host.attachShadow({ mode: 'open' });
     r.innerHTML = '<style>' + CSS + '</style><i class="ring"></i><div class="say" role="status"><img alt=""><div class="b"><p></p><div class="f"><button type="button" class="sk"></button><button type="button" class="nx"></button></div></div></div>';
     ring = r.querySelector('.ring'); say = r.querySelector('.say'); r.querySelector('img').src = LT.lemon(who || Brand.now); r.querySelector('.sk').textContent = T('gd_skip'); for (const e of ['pointerdown', 'click']) r.addEventListener(e, (v) => v.stopPropagation()); r.querySelector('.sk').onclick = stop; r.querySelector('.nx').onclick = () => step(1);

@@ -7,6 +7,7 @@ import { existsSync } from 'node:fs';
 import { startV5Server, ROOT, SITE, VIDEO, REQUIRE, page, nick, device, LANGS5, hangulLeft, langPage, MOMENTS, saveTree, openTree, tightOn, PLAY7, arcade, playMe, skipTour, arcadeAudit, noThaiFont, F_MOMENTS, fOpenTree, fGuest, heroGuest, heroHead, V4, shapeAudit, V15, shapeAudit15, cupAudit, auditHitOwners, launchV5BrowserWithYouTubeFake, bookmarkFile, span, bringAudit, bringPage } from './helpers/v5-server-2840.mjs';
 import { validateState } from '../public/v41/domain.mjs';
 import { chromium, skip, launchBrowser } from './helpers/v5-server-2840-browser.mjs';
+import { press51 } from './helpers/v5-server-2840-tree.mjs';
 
 // #3094: 여섯 말 × 세 너비에서 북마크의 모든 단계(놀이 파일이 길어져 이 짧은 파일에 둔다).
 for (const width of [360, 390, 1366]) test('#3094 5.1 북마크 가져오기 ' + width + ': 여섯 말 모든 단계에서 칸이 화면 안에 있고 단추 글이 잘리지 않는다', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
@@ -92,7 +93,7 @@ test('#3135 처음 온 사람: 유튜브가 아닌 글 · 빈 내 영상 · 공�
     await p.waitForFunction(() => !document.getElementById('share').open, null, { timeout: 8000 });
     assert.deepEqual(await shareState(), { open: '링크로만 공유', pressed: 'true', visibility: 'public', shares: 1 }, width + ': [링크 복사]를 누르면 공개로 바뀌고 링크가 생긴다');
     // 날짜 메모지: 쓰는 동안 [메모지 붙이기]를 다시 눌러 쓰던 글을 잃지 않는다.
-    await p.locator('#seeBig').click();
+    await press51(p, '#seeBig');
     await p.locator('#treeShape .dmAdd').click();
     if (width === 390) {
       await p.locator('#treeShape .dmInput').fill('처음 담은 날');

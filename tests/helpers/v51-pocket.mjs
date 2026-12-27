@@ -1,5 +1,7 @@
 // 휴대폰 트리 화면(디자인 11판) 시험이 함께 쓰는 도움 함수
-import { VIDEO } from './v5-server-2840.mjs';
+import assert from 'node:assert/strict';
+import { VIDEO, startV5Server, SITE, REQUIRE, device } from './v5-server-2840.mjs';
+import { skip, launchBrowser } from './v5-server-2840-browser.mjs';
 export const POCKET_MOMENTS = (n, { tall = false, k = 'pocket' } = {}) => Array.from({ length: n }, (_, i) => ({
   momentKey: k + '-' + String(i + 1).padStart(5, '0'), id: VIDEO, start: 2 + i % 5, hit: 3 + i % 5, end: 50, whole: false, out: false,
   note: '순간 ' + (i + 1), memo: i === 0 ? '여기서 처음 빠졌다' : '', shape: ['하트', '별', '물방울', '멋짐', '귀여움', ''][i % 6], vertical: tall, videoTitle: '영상 ' + (i + 1)
@@ -28,3 +30,9 @@ export const films = (p) => p.evaluate(() => {
 export const markFilm = (p) => p.evaluate(() => { const live = window.__yt.players.filter((x) => !x.destroyed && x.state === 1); window.__film = { at: live[0], n: live.length, made: window.__yt.players.length, loads: window.__yt.loads.length, t: TreePage.time }; return live.length; });
 export const sameFilm = (p) => p.evaluate(() => { const f = window.__film, live = window.__yt.players.filter((x) => !x.destroyed && x.state === 1); const out = { same: live.length === 1 && live[0] === f.at, back: TreePage.time < f.t - .05, loads: window.__yt.loads.length - f.loads, playing: TreePage.playing }; f.t = TreePage.time; return out; });
 export const KEPT = { same: true, back: false, loads: 0, playing: true };
+export const opts = (timeout) => ({ skip: REQUIRE ? false : skip, timeout });
+export const start = async (t) => { const server = await startV5Server({ root: SITE }), browser = await launchBrowser(); t.after(async () => { await browser.close(); await server.close(); }); return { server, browser }; };
+export const phone = async (browser, server, [width, height] = [390, 844], as) => { const dev = await device(browser, server.origin, { width: 390, ...(as ? { as } : {}) }); await dev.p.setViewportSize({ width, height }); return dev; };
+export const bar = (p) => p.locator('#pkBar button').evaluateAll((l) => l.filter((e) => e.getClientRects().length).map((e) => e.dataset.k));
+export const near = (a, b, d, say) => { assert.ok(a && a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) <= d), say + ' ' + JSON.stringify(a) + ' ≠ ' + JSON.stringify(b)); };
+export const one = async (p, say) => { const l = await films(p); assert.equal(l.length, 1, say + ': 보이는 재생기는 하나 ' + JSON.stringify(l)); const f = l[0]; assert.ok(f.w >= 199.5 && f.h >= 199.5, say + ': 200×200 이상 ' + JSON.stringify(f)); assert.deepEqual([f.in, f.over], [true, []], say + ': 화면 안에 있고 위에 아무것도 없다'); return f; };

@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
+import { press51, draftTree51 } from './helpers/v5-server-2840-tree.mjs';
 import {
   startV5Server, SITE, VIDEO, REQUIRE, MOMENTS,
   auditHitOwners, auditOverlapOwners, launchV5BrowserWithYouTubeFake
@@ -31,7 +32,7 @@ async function openDev(browser, origin, { width = 390, reducedMotion = 'reduce',
   const p = await ctx.newPage();
   const errors = [];
   p.on('pageerror', (e) => errors.push(String(e)));
-  p.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  p.on('console', (m) => { if (m.type() === 'error' && !/status of 401/.test(m.text())) errors.push(m.text()); });      // 손님으로 여는 심기 전 트리는 회원 정보를 물어 401 을 받는다
   const go = (path) => p.goto(origin + path, { waitUntil: 'load' });
   await go('/auth/login?next=%2Fv5%2F');
   await p.waitForFunction(() => typeof Store === 'object' && Store.nick === 'tester_a', null, { timeout: 20000 });
@@ -48,9 +49,12 @@ const makeMoments = (n, { prefix = 'v73', vertical = -1, out = -1 } = {}) => Arr
 async function saveTree(dev, name, skin, moments) {
   const key = await dev.p.evaluate(async ({ name, skin, moments }) => (await account.save({ name, skin, moments })).key, { name, skin, moments });
   await dev.p.evaluate(({ key, n }) => { try { const all = JSON.parse(localStorage.getItem('lt72.grown') || '{}'); all[key] = Math.max(all[key] || 0, n); localStorage.setItem('lt72.grown', JSON.stringify(all)); } catch { } }, { key, n: moments.length });
+  (dev.saved ||= new Map()).set(key, { name, skin, moments });
   return key;
 }
+// 휴대폰 폭의 작은 판과 [전체 보기]는 심기 전 트리에 남아 있다. dev.draft 면 같은 순간을 심기 전 트리로 연다
 async function openTree(dev, key) {
+  if (dev.draft && dev.p.viewportSize().width <= 760) return draftTree51(dev.p, dev.saved.get(key));
   await dev.go('/v51/tree?t=' + encodeURIComponent(key));
   await dev.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && !!document.getElementById('treeShape').lime, null, { timeout: 20000 });
   await dev.p.waitForTimeout(280);
@@ -155,7 +159,7 @@ async function waitLooks(p, key, want, label) {
 
 async function setSkinViaMenu(p, name) {
   if (await p.evaluate(() => document.getElementById('shapeMenu').hidden)) {
-    await p.locator('#seeShape').click();
+    await press51(p, '#seeShape');
     await p.waitForFunction(() => !document.getElementById('shapeMenu').hidden, null, { timeout: 5000 });
     await p.waitForTimeout(150);
   }
@@ -165,11 +169,11 @@ async function setSkinViaMenu(p, name) {
 
 // ---------- 1. 조각상 ----------
 test('#3063 v7.3 5.1 기억조각상: 넘기기는 틀지 않고 눌러야 재생 · 7개·세로 영상·전체 보기 (360·390·768·1366)', { skip: REQUIRE ? false : skip, timeout: 220000 }, async (t) => {
-  const server = await startV5Server({ root: SITE });
+  const server = await startV5Server({ root: SITE, people: [] });
   const browser = await launchBrowser();
   t.after(async () => { await browser.close(); await server.close(); });
   for (const width of [360, 390, 768, 1366]) {
-    const dev = await openDev(browser, server.origin, { width, reducedMotion: 'reduce' });
+    const dev = await openDev(browser, server.origin, { width, reducedMotion: 'reduce' }); dev.draft = true;
     const key = await saveTree(dev, '조각상 7 ' + width, 'statue', makeMoments(7, { prefix: 'st7', vertical: 2, out: 4 }));
     await openTree(dev, key);
     let s = await treeInfo(dev.p);
@@ -190,7 +194,7 @@ test('#3063 v7.3 5.1 기억조각상: 넘기기는 틀지 않고 눌러야 재�
     assert.equal(s.playing, false, width + ': 점으로 넘긴 뒤 멈춰 있다');
     if (width === 390 || width === 1366) await cleanTree(dev, width + ' 조각상 작게');
     // 전체 보기: 들어와도 저절로 틀지 않고, 휠은 넘기기만, 장면을 눌러야 튼다. 이 기기는 움직임을 줄였다 — 움직임을 줄이지 않은 컴퓨터 화면에서는 저절로 소리 없이 돈다(tests/v5-server-browser-2840-seat.test.mjs 의 59-2).
-    await dev.p.locator('#seeBig').click();
+    await press51(dev.p, '#seeBig');
     await until(dev.p, () => document.getElementById('treePage').classList.contains('held'), null, width + ' 전체 보기', 5000);
     await dev.p.waitForTimeout(700);
     s = await treeInfo(dev.p);
@@ -232,10 +236,10 @@ test('#3063 v7.3 5.1 기억조각상: 넘기기는 틀지 않고 눌러야 재�
 });
 
 test('#3063 v7.3 5.1 기억조각상: 순간 1개·30개·200개에서 점과 넘기기 (390)', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
-  const server = await startV5Server({ root: SITE });
+  const server = await startV5Server({ root: SITE, people: [] });
   const browser = await launchBrowser();
   t.after(async () => { await browser.close(); await server.close(); });
-  const dev = await openDev(browser, server.origin, { width: 390, reducedMotion: 'reduce' });
+  const dev = await openDev(browser, server.origin, { width: 390, reducedMotion: 'reduce' }); dev.draft = true;
   for (const n of [1, 30, 200]) {
     const key = await saveTree(dev, '조각상 ' + n, 'statue', makeMoments(n, { prefix: 'stc' + n }));
     await openTree(dev, key);
@@ -253,7 +257,7 @@ test('#3063 v7.3 5.1 기억조각상: 순간 1개·30개·200개에서 점과 �
       await dev.p.waitForTimeout(300);
       assert.equal(await dev.p.evaluate(() => TreePage.at), 0, '1개: 넘겨도 그대로');
     }
-    await dev.p.locator('#seeBig').click();
+    await press51(dev.p, '#seeBig');
     await until(dev.p, () => document.getElementById('treePage').classList.contains('held'), null, n + '개 전체', 5000);
     await dev.p.waitForTimeout(n === 200 ? 800 : 500);
     s = await treeInfo(dev.p);
@@ -263,7 +267,7 @@ test('#3063 v7.3 5.1 기억조각상: 순간 1개·30개·200개에서 점과 �
       await clickTree(dev.p, '.scene.active .film');
       await until(dev.p, () => TreePage.playing && (window.__yt?.players || []).some((x) => !x.destroyed), null, '1개 클릭 재생', 8000);
     }
-    await dev.p.locator('#seeBig').click();
+    await press51(dev.p, '#seeBig');
     await dev.p.waitForTimeout(200);
   }
   assert.deepEqual(dev.errors, [], '조각상 개수 화면 오류 0');
@@ -272,11 +276,11 @@ test('#3063 v7.3 5.1 기억조각상: 순간 1개·30개·200개에서 점과 �
 
 // ---------- 2. 영상 벽 ----------
 test('#3063 v7.3 5.1 영상 벽: 저절로 재생(소리 없이·하나)·⚙ 설정·세로 영상·화면 밖·창 열림 정지 (390·1366)', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
-  const server = await startV5Server({ root: SITE });
+  const server = await startV5Server({ root: SITE, people: [] });
   const browser = await launchBrowser();
   t.after(async () => { await browser.close(); await server.close(); });
   for (const width of [390, 1366]) {
-    const dev = await openDev(browser, server.origin, { width, reducedMotion: 'no-preference' });
+    const dev = await openDev(browser, server.origin, { width, reducedMotion: 'no-preference' }); dev.draft = true;
     const key = await saveTree(dev, '벽 7 ' + width, 'wall', makeMoments(7, { prefix: 'wl7', vertical: 2 }));
     await openTree(dev, key);
     let s = await treeInfo(dev.p);
@@ -286,7 +290,7 @@ test('#3063 v7.3 5.1 영상 벽: 저절로 재생(소리 없이·하나)·⚙ �
     const tune = await rootEval(dev.p, (root) => { const hit = (x) => { const r = x.getBoundingClientRect(), a = getComputedStyle(x, '::after'), o = (v) => a.content === 'none' ? 0 : Math.max(0, -parseFloat(v) || 0); return [Math.round(r.width + o(a.left) + o(a.right)), Math.round(r.height + o(a.top) + o(a.bottom))]; }; const [w, h] = hit(root.querySelector('.wtOpen')); return { w, h, hidden: root.querySelector('.wtBox').hidden }; });      // 보이지 않는 누름 칸까지
     assert.deepEqual([tune.w >= 44, tune.h >= 44, tune.hidden], [true, true, true], width + ': ⚙ 단추 44px, 설정 칸은 닫혀 있다');
     // 전체 보기: 저절로 소리 없이 하나만, 재생기 위에 아무것도 없다.
-    await dev.p.locator('#seeBig').click();
+    await press51(dev.p, '#seeBig');
     await until(dev.p, () => document.getElementById('treePage').classList.contains('held'), null, width + ' 벽 전체', 5000);
     await until(dev.p, () => TreePage.playing && (window.__yt?.players || []).some((x) => !x.destroyed), null, width + ' 벽 자동재생', 8000);
     await wallRest(dev.p, width + ' 벽 자동재생');
@@ -371,7 +375,7 @@ test('#3063 v7.3 5.1 영상 벽: 저절로 재생(소리 없이·하나)·⚙ �
 });
 
 test('#3063 v7.3 5.1 영상 벽: 설정 판·⚙·안내 친구가 재생기와 겹치지 않는다 (360·390·768·1366·740×360, 작은 보기·전체 보기·세로)', { skip: REQUIRE ? false : skip, timeout: 240000 }, async (t) => {
-  const server = await startV5Server({ root: SITE });
+  const server = await startV5Server({ root: SITE, people: [] });
   const browser = await launchBrowser();
   t.after(async () => { await browser.close(); await server.close(); });
   for (const [width, height, label] of [[360, 740, '360'], [390, 844, '390'], [768, 1024, '768'], [1366, 900, '1366'], [740, 360, '740x360']]) {
@@ -380,13 +384,13 @@ test('#3063 v7.3 5.1 영상 벽: 설정 판·⚙·안내 친구가 재생기와 
     const p = await ctx.newPage();
     const errors = [];
     p.on('pageerror', (e) => errors.push(String(e)));
-    p.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+    p.on('console', (m) => { if (m.type() === 'error' && !/status of 401/.test(m.text())) errors.push(m.text()); });      // 손님으로 여는 심기 전 트리는 회원 정보를 물어 401 을 받는다
     await p.goto(server.origin + '/auth/login?next=%2Fv5%2F', { waitUntil: 'load' });
     await p.waitForFunction(() => typeof Store === 'object' && Store.nick === 'tester_a', null, { timeout: 20000 });
     await p.waitForFunction(() => document.documentElement.classList.contains('up'), null, { timeout: 20000 });
     const key = await p.evaluate(async ({ name, moments }) => (await account.save({ name, skin: 'wall', moments })).key, { name: '벽 겹침 ' + label, moments: makeMoments(7, { prefix: 'wf' + label, vertical: 2 }) });
     await p.evaluate(({ key, n }) => { try { const all = JSON.parse(localStorage.getItem('lt72.grown') || '{}'); all[key] = Math.max(all[key] || 0, n); localStorage.setItem('lt72.grown', JSON.stringify(all)); } catch { } }, { key, n: 7 });
-    await p.goto(server.origin + '/v51/tree?t=' + encodeURIComponent(key), { waitUntil: 'load' });
+    if (width <= 760) await draftTree51(p, { skin: 'wall', moments: makeMoments(7, { prefix: 'wf' + label, vertical: 2 }) }); else await p.goto(server.origin + '/v51/tree?t=' + encodeURIComponent(key), { waitUntil: 'load' });
     await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && !!document.getElementById('treeShape').lime && !!globalThis.Pal51?.layer?.isConnected, null, { timeout: 20000 });
     await p.waitForTimeout(900);
     const clickGear = () => p.evaluate(() => document.getElementById('treeShape').querySelector('.limeBox').shadowRoot.querySelector('.wtOpen').click());
@@ -444,7 +448,7 @@ test('#3063 v7.3 5.1 영상 벽: 설정 판·⚙·안내 친구가 재생기와 
     assert.deepEqual([x.openSel, x.boxSel, x.boxOpenOver, x.boxInside], [0, 0, 0, true], label + ' 세로 작은 열림: 겹침 0');
     await clickGear(); await p.waitForTimeout(180);
     // 전체 보기 + 세로 영상: 재생기가 있으면 겹침 0, 자리가 없으면 재생기를 거두고 그림만 보인다.
-    await p.locator('#seeBig').click();
+    await press51(p, '#seeBig');
     await until(p, () => document.getElementById('treePage').classList.contains('held'), null, label + ' 전체 보기', 5000);
     await until(p, () => TreePage.playing && (window.__yt?.players || []).some((y) => !y.destroyed), null, label + ' 세로 자동재생', 8000);
     await wallRest(p, label + ' 세로 자동재생');
@@ -503,15 +507,15 @@ test('#3063 v7.3 5.1 영상 벽: 설정 판·⚙·안내 친구가 재생기와 
 });
 
 test('#3063 v7.3 5.1 영상 벽: 움직임 줄이기·데이터 절약에서는 저절로 틀지 않고 눌러야 튼다 (390·1366)', { skip: REQUIRE ? false : skip, timeout: 150000 }, async (t) => {
-  const server = await startV5Server({ root: SITE });
+  const server = await startV5Server({ root: SITE, people: [] });
   const browser = await launchBrowser();
   t.after(async () => { await browser.close(); await server.close(); });
   for (const width of [390, 1366]) {
     for (const mode of ['reduce', 'saveData']) {
-      const dev = await openDev(browser, server.origin, { width, reducedMotion: mode === 'reduce' ? 'reduce' : 'no-preference', saveData: mode === 'saveData' });
+      const dev = await openDev(browser, server.origin, { width, reducedMotion: mode === 'reduce' ? 'reduce' : 'no-preference', saveData: mode === 'saveData' }); dev.draft = true;
       const key = await saveTree(dev, '벽 ' + mode + ' ' + width, 'wall', makeMoments(7, { prefix: 'wlm' }));
       await openTree(dev, key);
-      await dev.p.locator('#seeBig').click();
+      await press51(dev.p, '#seeBig');
       await until(dev.p, () => document.getElementById('treePage').classList.contains('held'), null, width + ' ' + mode + ' 전체', 5000);
       await dev.p.waitForTimeout(1000);
       let s = await treeInfo(dev.p);
@@ -531,28 +535,28 @@ test('#3063 v7.3 5.1 영상 벽: 움직임 줄이기·데이터 절약에서는 
 });
 
 test('#3063 v7.3 5.1 영상 벽: 순간 1개·30개·200개와 못 보는 영상 (390)', { skip: REQUIRE ? false : skip, timeout: 150000 }, async (t) => {
-  const server = await startV5Server({ root: SITE });
+  const server = await startV5Server({ root: SITE, people: [] });
   const browser = await launchBrowser();
   t.after(async () => { await browser.close(); await server.close(); });
-  const dev = await openDev(browser, server.origin, { width: 390, reducedMotion: 'no-preference' });
+  const dev = await openDev(browser, server.origin, { width: 390, reducedMotion: 'no-preference' }); dev.draft = true;
   // 1개·30개
   for (const n of [1, 30]) {
     const key = await saveTree(dev, '벽 ' + n, 'wall', makeMoments(n, { prefix: 'wlc' + n }));
     await openTree(dev, key);
     assert.equal((await treeInfo(dev.p)).nodes, n, n + '개: 작은 화면 카드 ' + n + '장');
-    await dev.p.locator('#seeBig').click();
+    await press51(dev.p, '#seeBig');
     await until(dev.p, () => TreePage.playing && (window.__yt?.players || []).some((x) => !x.destroyed), null, n + '개 자동재생', 8000);
     await dev.p.waitForTimeout(250);
     const s = await treeInfo(dev.p);
     assert.deepEqual([s.nodes, s.players, s.muted, s.playing], [n === 1 ? 28 : n, 1, [1], true], n + '개: 카드 ' + (n === 1 ? 28 : n) + '장·재생기 하나·소리 없이 재생');
-    await dev.p.locator('#seeBig').click();
+    await press51(dev.p, '#seeBig');
     await dev.p.waitForTimeout(180);
   }
   // 200개: 89장씩 돌며 고른 순간(150번째)이 있는 자리로 간다.
   const key200 = await saveTree(dev, '벽 200', 'wall', makeMoments(200, { prefix: 'wl200', vertical: 150 }));
   await openTree(dev, key200);
   assert.equal((await treeInfo(dev.p)).nodes, 89, '200개: 카드 89장까지');
-  await dev.p.locator('#seeBig').click();
+  await press51(dev.p, '#seeBig');
   await until(dev.p, () => TreePage.playing && (window.__yt?.players || []).some((x) => !x.destroyed), null, '200개 자동재생', 8000);
   assert.equal((await treeInfo(dev.p)).nodes, 89, '200개: 전체 보기 카드 89장');
   const at150 = await dev.p.evaluate(() => TreePage.tree.moments[150].momentKey);
@@ -573,7 +577,7 @@ test('#3063 v7.3 5.1 영상 벽: 순간 1개·30개·200개와 못 보는 영상
   // 못 보는 영상(out): 저절로 틀지 않고, 눌러도 재생기를 만들지 않는다.
   const keyOut = await saveTree(dev, '벽 out', 'wall', makeMoments(4, { prefix: 'wlout', out: 1 }));
   await openTree(dev, keyOut);
-  await dev.p.locator('#seeBig').click();
+  await press51(dev.p, '#seeBig');
   await until(dev.p, () => TreePage.playing && (window.__yt?.players || []).some((x) => !x.destroyed), null, 'out 자동재생', 8000);
   const outKey = await dev.p.evaluate(() => TreePage.tree.moments[1].momentKey);
   await dev.p.evaluate((k) => TreePage.show(k), outKey);
@@ -602,7 +606,7 @@ test('#3063 v7.3 5.1 영상 벽: 순간 1개·30개·200개와 못 보는 영상
 
 // ---------- 3. 아스트라 나무 넷 ----------
 test('#3063 v7.3 5.1 나무 넷: 고르면 바로 바뀌고 기억한다 · 이미 고른 나무 그대로 · 전체 보기 (360·390·768·1366)', { skip: REQUIRE ? false : skip, timeout: 200000 }, async (t) => {
-  const server = await startV5Server({ root: SITE });
+  const server = await startV5Server({ root: SITE, people: [] });
   const browser = await launchBrowser();
   t.after(async () => { await browser.close(); await server.close(); });
   for (const width of [360, 390, 768, 1366]) {
@@ -645,9 +649,9 @@ test('#3063 v7.3 5.1 나무 넷: 고르면 바로 바뀌고 기억한다 · 이�
     await setSkinViaMenu(dev.p, '나무');
     await until(dev.p, () => document.getElementById('treeShape')?.dataset.shape === 'love' && !!document.getElementById('treeShape')?.querySelector('.limeBox')?.shadowRoot?.querySelector('.field.ast.k2'), null, width + ' 나무로 돌아오기', 6000);
     assert.equal((await serverLooks(dev.p, key)).variety, 2, width + ': 이미 고른 나무가 그대로 보인다');
-    // 전체 보기(하늘 포함)
-    await dev.p.locator('#seeBig').click();
-    await until(dev.p, () => document.getElementById('treePage').classList.contains('bigStage') || document.getElementById('treePage').classList.contains('held'), null, width + ' 나무 전체', 5000);
+    // 전체 보기(하늘 포함). 휴대폰은 늘 화면 가득이다
+    if (width > 760) { await press51(dev.p, '#seeBig');
+    await until(dev.p, () => document.getElementById('treePage').classList.contains('bigStage') || document.getElementById('treePage').classList.contains('held'), null, width + ' 나무 전체', 5000); }
     await dev.p.waitForTimeout(300);
     const full = await rootEval(dev.p, (root) => { const c = root.querySelector('.canvas'), f = root.querySelector('.field.ast'); return { ast: !!f, svgs: f ? f.querySelectorAll('svg').length : 0, sky: c.style.getPropertyValue('--sky'), bg: getComputedStyle(c).backgroundImage }; });
     assert.ok(full.ast && full.svgs === 2 && full.sky.includes('radial-gradient'), width + ': 전체 보기에도 아스트라 나무와 하늘');
@@ -657,7 +661,7 @@ test('#3063 v7.3 5.1 나무 넷: 고르면 바로 바뀌고 기억한다 · 이�
 });
 
 test('#3063 v7.3 5.1 나무 넷: 순간 1개·30개·200개에서도 그려지고 고른 나무를 지킨다 (390)', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
-  const server = await startV5Server({ root: SITE });
+  const server = await startV5Server({ root: SITE, people: [] });
   const browser = await launchBrowser();
   t.after(async () => { await browser.close(); await server.close(); });
   const dev = await openDev(browser, server.origin, { width: 390, reducedMotion: 'reduce' });
@@ -691,7 +695,7 @@ test('#3063 v7.3 5.1 나무 넷: 순간 1개·30개·200개에서도 그려지�
 });
 
 test('#3213 폭 761px 이상의 모양은 디자인 v7.12 와 같다: 느낌 색 · 이어진 덩굴 · 벚꽃의 이름과 꽃 · 축하 색, 760px 이하는 전과 같다', { skip: REQUIRE ? false : skip, timeout: 90000 }, async (t) => {
-  const server = await startV5Server({ root: SITE });
+  const server = await startV5Server({ root: SITE, people: [] });
   const browser = await launchBrowser();
   t.after(async () => { await browser.close(); await server.close(); });
   const dev = await openDev(browser, server.origin, { width: 1366, reducedMotion: 'reduce' }), { p } = dev;
@@ -710,7 +714,7 @@ test('#3213 폭 761px 이상의 모양은 디자인 v7.12 와 같다: 느낌 색
   await dev.go('/v51/tree?t=' + encodeURIComponent(await saveTree(dev, '벚꽃', 'blossom', make(12, 'pcblos'))));      // 벚꽃은 그림자 칸을 쓰지 않는다
   await until(p, () => !!document.querySelector('#treeShape .sc-over')?.querySelector('path'), null, '꽃이 그림보다 앞에 있다', 6000);
   assert.deepEqual(await p.evaluate(() => [getComputedStyle(document.querySelector('#treeShape .sc-cap')).display, getComputedStyle(document.querySelector('#treeShape .sc-bud'), '::after').display]), ['none', 'none'], '작은 판에는 이름과 번호가 없다');
-  await p.locator('#seeBig').click();
+  await press51(p, '#seeBig');
   await until(p, () => document.getElementById('treePage').classList.contains('dark'), null, '벚꽃 전체 보기', 6000);
   assert.equal(await p.evaluate(() => getComputedStyle(document.getElementById('treeName')).color), 'rgb(255, 250, 242)', '어두운 전체 보기의 이름은 밝은 글자다');
   // 축하: 고르지 않은 순간을 설렘 색으로 칠하지 않는다.

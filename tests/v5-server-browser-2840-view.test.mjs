@@ -64,11 +64,11 @@ test('#3029 고침: 390 쪽지 접기·결과 쪽지 줄·댓글 자리 셋 이�
     assert.deepEqual([labels.ph, labels.aria], ['이 순간에 댓글 남기기', '이 순간에 댓글 남기기'], width + ': 입력칸은 쓰기 이름');
     assert.match(labels.talk, /^이 순간 댓글 보기/, width + ': 재생 줄 댓글 단추 읽기 이름');
     assert.equal(labels.hint, '재생하면 이 순간에 남긴 댓글이 재생 시각에 맞춰 흘러가요', width + ': 흐르는 댓글 띠 안내');
-    await dev.p.locator('#seeShape').click();
+    await press51(dev.p, '#seeShape');
     await dev.p.waitForFunction(() => !document.getElementById('shapeMenu').hidden, null, { timeout: 5000 });
     const talkMenu = await dev.p.evaluate(() => document.querySelector('#shapeMenu .talk')?.textContent || '');
     assert.match(talkMenu, /^이 순간 댓글 보기/, width + ': 보기 바꾸기 안 댓글 이름 ' + talkMenu);
-    await dev.p.locator('#seeShape').click();
+    await press51(dev.p, '#seeShape');
     // 재생이 시작되면 안내는 사라지고 댓글이 흐른다(띠 시계를 재생으로 바꿔 확인).
     const played = await dev.p.evaluate(async () => {
       Band.clear(); const t0 = performance.now(); Band.watch(() => ({ on: true, t: (performance.now() - t0) / 1000, len: 21 })); Band.fill([{ id: 'h1', text: '댓글 하나', mine: false }]);
@@ -78,7 +78,7 @@ test('#3029 고침: 390 쪽지 접기·결과 쪽지 줄·댓글 자리 셋 이�
     assert.deepEqual(played, { hint: 0, flying: true }, width + ': 재생 중에는 안내가 사라지고 댓글이 흐른다');
     // (5) 보기 4종: 글자 겹침 0 · 누름 칸 44px 이상 · 잘린 글자 0
     for (const name of V4) {
-      if (await dev.p.evaluate(() => document.getElementById('shapeMenu').hidden)) await dev.p.locator('#seeShape').click();
+      if (await dev.p.evaluate(() => document.getElementById('shapeMenu').hidden)) await press51(dev.p, '#seeShape');
       await dev.p.waitForTimeout(200);
       await dev.p.locator('#shapeMenu button', { hasText: name }).first().click();
       await dev.p.waitForTimeout(500);
@@ -150,7 +150,7 @@ test('#3029 후속 보기 15종: 1366·390 모두 누름 칸 44px 이상·글자
     })) })).key);
     await openTree(dev, key);
     for (const name of V15) {
-      if (await dev.p.evaluate(() => document.getElementById('shapeMenu').hidden)) await dev.p.locator('#seeShape').click();
+      if (await dev.p.evaluate(() => document.getElementById('shapeMenu').hidden)) await press51(dev.p, '#seeShape');
       await dev.p.waitForTimeout(120);
       await dev.p.locator('#shapeMenu button', { hasText: name }).first().click();
       await dev.p.waitForTimeout(250);
@@ -191,6 +191,7 @@ test('#3029 후속 보기 15종: 1366·390 모두 누름 칸 44px 이상·글자
 });
 
 import { auditHitOwners, auditOverlapOwners } from './helpers/v5-server-2840.mjs';
+import { press51, draftTree51 } from './helpers/v5-server-2840-tree.mjs';
 
 test('#3063 /v5/ 보드 꾸밈 지키기: 실 색이 새로 고친 뒤에도 남고 · 5.1 의 바탕·줄·실 묶음을 /v5/ 에서 고쳐도 지우지 않고 · 바탕을 바꾸면 5.1 에도 보이고 · 잘못된 값·비공개(1366)', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
   const server = await startV5Server({ root: SITE });
@@ -276,7 +277,7 @@ test('#3113 긴 글은 보여주는 곳에서만 줄고, 160자 이하는 한 �
   assert.equal(brief.long, false, '160자 이하는 줄이지 않는다');
   assert.equal(brief.white, 'nowrap', '짧은 글은 한 줄');
   assert.ok(brief.h < 40, '짧은 글은 한 줄 높이다 ' + brief.h.toFixed(0));
-  await p.locator('#seeNext').click();
+  await press51(p, '#seeNext');
   await p.waitForFunction((want) => document.getElementById('seeLine').textContent === want, long);
   const full = await lineOf();
   assert.equal(full.text, long, '감상에는 한마디가 잘리지 않고 들어 있다');
@@ -285,7 +286,7 @@ test('#3113 긴 글은 보여주는 곳에서만 줄고, 160자 이하는 한 �
   assert.ok(full.h > brief.h + 20 && full.h < 220, '긴 글은 여러 줄로 접히고 칸을 넘지 않는다 ' + full.h.toFixed(0));
   assert.ok(full.sw <= 2 && full.right <= full.iw + 1 && full.page <= 1, '긴 글이 화면 안에 있다 ' + full.right + '/' + full.iw);
   assert.equal(full.next, true, '다음 순간 단추를 누를 수 있다');
-  await p.locator('#seeShape').click();
+  await press51(p, '#seeShape');
   await p.locator('#shapeMenu button', { hasText: '그림책' }).first().click();
   await p.waitForFunction(() => !!document.getElementById('treeShape').querySelector('.limeBox')?.shadowRoot?.querySelector('.volume'));
   const book = await p.evaluate((want) => {
@@ -298,7 +299,7 @@ test('#3113 긴 글은 보여주는 곳에서만 줄고, 160자 이하는 한 �
   assert.equal(book.long, true, '그림책의 긴 글만 줄을 제한한다');
   assert.equal(book.clamp, '8');
   assert.ok(book.right <= 391 && book.w < 220, '그림책 글이 쪽 안에 있다 ' + book.w.toFixed(0));
-  await p.locator('#seeShape').click();
+  await press51(p, '#seeShape');
   await p.locator('#shapeMenu button', { hasText: '서재' }).first().click();
   await p.waitForFunction(() => !!document.getElementById('treeShape').querySelector('.limeBox')?.shadowRoot?.querySelector('.shelfOpenBtn,.book-slot'));
   await p.evaluate(() => {
@@ -319,13 +320,15 @@ test('#3113 긴 글은 보여주는 곳에서만 줄고, 160자 이하는 한 �
   assert.ok(shelf.right <= 391 && shelf.w < 360, '서재 제목이 칸 안에 있다 ' + shelf.w.toFixed(0) + ' right ' + shelf.right.toFixed(0));
   await dev.go('/v51/tree?t=' + encodeURIComponent(key));
   await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree, null, { timeout: 20000 });
-  await p.locator('#seeNext').click();
+  await press51(p, '#seeNext');
   await p.waitForFunction((want) => document.getElementById('seeLine').textContent === want, long);
   const on51 = await lineOf();
   assert.equal(on51.long, true, '5.1 감상도 긴 글만 줄을 바꾼다');
   assert.equal(on51.text, long);
+  await press51(p, '#seeMenu'); const said = await p.locator('#momentMenu .menuNote').first().evaluate((e) => { const r = e.getBoundingClientRect(); return { text: e.textContent, sw: e.scrollWidth - e.clientWidth, right: r.right, h: r.height, iw: innerWidth, page: document.documentElement.scrollWidth - innerWidth }; }); await p.keyboard.press('Escape');      // 휴대폰은 순간의 말이 ⋯ 안의 첫 줄이다
+  assert.equal(said.text, long); Object.assign(on51, said);
   assert.ok(on51.sw <= 2 && on51.right <= on51.iw + 1 && on51.h > 40 && on51.h < 220 && on51.page <= 1, '5.1 긴 글이 화면 안에 있다 ' + on51.right + '/' + on51.iw);
-  await p.locator('[data-do=add]').click();
+  await press51(p, '#seeAdd');
   await p.waitForFunction(() => !document.getElementById('composer').hidden);
   await p.evaluate(() => { document.getElementById('detail').hidden = false; });
   await p.waitForFunction(() => document.getElementById('memo')?.getClientRects().length);
@@ -403,7 +406,7 @@ test('#3063 5.1 릴 단추 여섯이 낮은 화면에서도 눌리고(360×640·
   await open(d, 'treed', true); assert.deepEqual(await dots(d.p), [false, false], '내 트리에는 없다');
   await d.ctx.close();
   await open(dev, share('D'), false);
-  await p.locator('#safeTree').click(); await p.locator('#safe .sfRow').nth(1).waitFor();
+  await press51(p, '#safeTree'); await p.locator('#safe .sfRow').nth(1).waitFor();
   await p.locator('#safe .sfRow.stop').click(); await p.locator('#askYes').click();
   await p.waitForFunction(() => document.getElementById('toast').textContent.includes('차단했어요'), null, { timeout: 8000 });
   const blocks = await p.evaluate(async () => (await (await fetch('/api/community/me/blocks')).json()).items);
@@ -810,7 +813,8 @@ test('#3063 v6.26 덜 열렸을 때 누른 메뉴: 마지막 하나만 다 열�
     assert.deepEqual(me.errors, [], tag + '덜 열렸을 때 Esc 를 눌러도 오류 0');
     // 전체 보기: 긴 이름이 옆의 것과 겹치지 않고(좁은 화면은 [순간 n/m], 넓은 화면은 확정 디자인대로 그 글이 없고 [꾸미기]가 온다), 끌어도 글자가 골라지지 않는다.
     const key = await saveTree(me, { name: '오래 두고 보는 우리 트리 이름이 아주 길어요', skin: 'love' }); await me.go('/v51/tree?t=' + key);
-    await me.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree); await me.p.evaluate(() => document.getElementById('seeBig').click());
+    await me.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree); if (width <= 760) await draftTree51(me.p, { name: '오래 두고 보는 우리 트리 이름이 아주 길어요', skin: 'love', moments: await me.p.evaluate(() => TreePage.tree.moments.map((m) => ({ ...m }))) });      // 휴대폰의 [전체 보기]는 심기 전 트리에 있다
+    await me.p.evaluate(() => document.getElementById('seeBig').click());
     await me.p.waitForFunction(() => document.getElementById('treePage').classList.contains('bigStage'));
     await settleRects(me.p, ['#treeTop', '#see', '#seeTop', '#seeTop > *', '#treeShape', '#treeName', '#seeGauge'], { label: tag + ' 전체 보기 위 줄 자리' });
     const next = width > 760 ? '#seeDress' : '#seeCount', [a, b, s, g, top] = await me.p.evaluate((next) => ['#treeName', next, '#treeShape', '#seeGauge', [...document.getElementById('seeTop').children].find((e) => e.getClientRects().length)].map((q) => typeof q === 'string' ? document.querySelector(q) : q).map((q) => { const x = q.getBoundingClientRect(); return { l: x.left, t: x.top, r: x.right, b: x.bottom }; }), next);

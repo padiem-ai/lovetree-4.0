@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { startV5Server, SITE, REQUIRE, device, saveTree, auditHitOwners, launchV5BrowserWithYouTubeFake } from './helpers/v5-server-2840.mjs';
-import { pickMore, tapOpen } from './helpers/v5-server-2840-tree.mjs';
+import { pickMore, tapOpen, press51 } from './helpers/v5-server-2840-tree.mjs';
 import * as d from '../src/domain.js';
 import * as tm from '../public/v41/tag-model.mjs';
 import { videoKey } from '../public/v41/same-stage.mjs';
@@ -176,7 +176,7 @@ test('#3115 트리 메뉴에서 정리를 열고, 하나씩 삭제와 같은 말
   await one('tidy-a2'); assert.deepEqual((await seenIn(p)).slice(0, 2), [B2, A3], '삭제한 순간은 목록에서 빠진다'); await p.locator('#toast button').click(); await until(p, () => TreePage.tree.moments.length === 5); assert.deepEqual((await seenIn(p)).slice(0, 3), [A2, B2, A3], '되돌리면 있던 자리로'); assert.deepEqual(await bin(server), []);
   await one('tidy-a5'); assert.equal((await trees(server))[0].moments.some((m) => m.id === 'tidy-a5'), false, '유튜브가 아닌 순간도 삭제된다'); assert.equal((await seenIn(p)).length, 3); await p.locator('#toast button').click(); await until(p, () => TreePage.tree.moments.length === 5); assert.equal((await trees(server))[0].moments.find((m) => m.id === 'tidy-a5').url, 'https://example.com/photo.jpg');
   // 트리 메뉴 → 한꺼번에 정리: 그 트리가 펼쳐진 채 열리고, 닫으면 메뉴 단추로 돌아온다
-  await p.locator('#treeCare').click(); await p.locator('#care').getByRole('button', { name: '한꺼번에 정리' }).click(); await p.locator('.tdTree[open] summary b', { hasText: '첫 트리' }).waitFor(); assert.equal(await p.evaluate(() => document.getElementById('care').open), false);
+  await press51(p, '#treeCare'); await p.locator('#care').getByRole('button', { name: '한꺼번에 정리' }).click(); await p.locator('.tdTree[open] summary b', { hasText: '첫 트리' }).waitFor(); assert.equal(await p.evaluate(() => document.getElementById('care').open), false);
   await pick(p, '첫 트리', ['말 tidy-a2', '말 tidy-a3', '말 tidy-a5']); await press(p, '삭제'); await p.locator('#askYes').click(); await said(p, /순간 3개를 삭제했어요/); assert.equal(await count(), 2); assert.deepEqual(await seenIn(p), [B2]);
   await undo(p, /순간 3개를 되돌렸어요/); assert.deepEqual((await seenIn(p)).slice(0, 3), [A2, B2, A3]); assert.deepEqual(await bin(server), []);
   // 옮긴 순간은 번호가 그대로라 새 트리의 것으로 따라가고, 복사본은 목록에 끼어들지 않는다
@@ -185,7 +185,7 @@ test('#3115 트리 메뉴에서 정리를 열고, 하나씩 삭제와 같은 말
   await p.keyboard.press('Escape'); await until(p, () => !document.getElementById('tdBox').open && document.activeElement?.id === 'treeCare');
   // 하나씩 옮기기(⋯ 메뉴)와 트리 삭제 · 되돌리기
   await p.evaluate(() => account.move('tidyTreeA', 'tidy-a3', 'tidyTreeC')); assert.deepEqual((await seenIn(p)).slice(0, 3), [A2, B2, ['tidy-a3', 'tidyTreeC']]);
-  await p.locator('#treeCare').click(); await p.locator('#care').getByRole('button', { name: '이 트리 삭제' }).click(); await p.locator('.careBad').click(); await until(p, () => location.pathname.endsWith('/space')); assert.deepEqual(await seenIn(p), [B2, ['tidy-a3', 'tidyTreeC']]);
+  await press51(p, '#treeCare'); await p.locator('#care').getByRole('button', { name: '이 트리 삭제' }).click(); await p.locator('.careBad').click(); await until(p, () => location.pathname.endsWith('/space')); assert.deepEqual(await seenIn(p), [B2, ['tidy-a3', 'tidyTreeC']]);
   await p.locator('#toast button').click(); await until(p, () => location.pathname.endsWith('/tree') && TreePage.tree?.key === 'tidyTreeA'); assert.deepEqual((await seenIn(p)).slice(0, 3), [A2, B2, ['tidy-a3', 'tidyTreeC']]); assert.deepEqual(await bin(server), []); assert.deepEqual(dev.errors, []);
 });
 

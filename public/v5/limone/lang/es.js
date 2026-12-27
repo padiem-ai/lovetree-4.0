@@ -1140,6 +1140,7 @@ globalThis.LANG={
  "useSave":"Pulsa [Guardar] y pega un enlace de YouTube|Puedes guardarlo entero o recortar solo la mejor parte|Si escribes una impresión en una línea al guardar, es más fácil encontrarlo después",
  "useSeeT":"Ver un árbol",
  "useSee":"En [Árboles], toca un árbol para verlo desde el primer momento|Con [Cambiar vista] ves el mismo árbol en forma de árbol · libro · LP|Toca [Ampliar] para ver el árbol a pantalla completa",
+ "use51_seeP":"En ⋯ puedes cambiar el orden para ver por fecha o por emoción|Toca [Ver] para acercarte a un momento y reproducirlo|Con [Forma] ves el mismo árbol en forma de árbol · libro · LP",
  "useLookT":"Ver a otros Lovees",
  "useFeelT":"Notas y comentarios",
  "useFeel":"La [Nota] debajo de un momento al principio solo la ves tú|Los comentarios se ven con los Lovees que ven ese momento",

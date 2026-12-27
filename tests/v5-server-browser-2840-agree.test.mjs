@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { startV5Server, SITE, REQUIRE, VIDEO, device } from './helpers/v5-server-2840.mjs';
 import { launchBrowser, skip } from './helpers/v5-server-2840-browser.mjs';
+import { press51 } from './helpers/v5-server-2840-tree.mjs';
 
 const opt = { skip: REQUIRE ? false : skip, timeout: 120000 };
 const SHOTS = process.env.LT_AGREE_SHOTS || '';
@@ -32,7 +33,7 @@ async function seed({ server, p }) {
 const comments = (p) => p.evaluate(async () => (await (await fetch('/api/community/shares/share' + 'D'.repeat(20) + '/moments/mo-agree-00001/comments')).json()).comments.map((c) => c.body));
 const comment = async (p, words) => {
   const field = p.locator('#sayText');
-  if (!await field.isVisible()) await p.locator('[data-strip=flow]').click();
+  if (!await field.isVisible()) await press51(p, '[data-strip=flow]');
   await field.fill(words); await field.press('Enter');
 };
 // 담기 창에서 [통째로]를 누른다.
