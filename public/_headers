@@ -32,6 +32,8 @@
   Cache-Control: public, max-age=31536000, immutable
 /v5/limone/games/_*
   Cache-Control: public, max-age=31536000, immutable
+/v5/limone/games/:game/_*
+  Cache-Control: public, max-age=31536000, immutable
 /v5/limone/lang/_*
   Cache-Control: public, max-age=31536000, immutable
 /v5/limone/views/_*
