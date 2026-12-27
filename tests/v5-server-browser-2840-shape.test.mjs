@@ -885,7 +885,7 @@ test('#3281 넓은 화면: 순간을 서른 번 넘기고 모양을 열 번 바�
 async function memoBook(t, name) {
   const { browser, server } = await leafPage(t);
   const dev = await device(browser, server.origin, { width: 1366 }), { p } = dev;
-  const key = await leafSave(p, name, LEAF_MOMENTS(3)), path = '**/api/workspace**';
+  const key = await leafSave(p, name, LEAF_MOMENTS(3)), path = '**/api/v5/tree-extras**', isMemo = (req) => req.method() === 'PUT' && req.url().includes('/api/v5/tree-extras') && (req.postData() || '').includes('"memo"');
   await leafOpen(dev, key, 'book');
   const pad = leafIn(p, '.volume .pad'), field = p.locator('#memoPad textarea'), done = p.locator('#memoPad .padDone');
   const paper = () => p.evaluate(() => [...document.getElementById('treeShape').lime.el.querySelectorAll('.volume .pad p')].map((e) => e.textContent).join(''));
@@ -903,14 +903,14 @@ async function memoBook(t, name) {
     assert.equal(await field.inputValue(), expected, '큰 메모장에 그 순간의 글이 열린다');
   };
   let patches = 0;
-  p.on('request', (req) => { if (req.method() === 'PATCH' && req.url().includes('/api/workspace')) patches += 1; });
-  // 메모 PATCH 만 500 으로 돌려준다(모양 저장은 서버까지 간다). newer: 보내는 사이 다른 곳에서 그 순간의 메모가 바뀐 것처럼 만든다.
+  p.on('request', (req) => { if (isMemo(req)) patches += 1; });
+  // 메모 저장만 500 으로 돌려준다(모양 저장은 서버까지 간다). newer: 보내는 사이 다른 곳에서 그 순간의 메모가 바뀐 것처럼 만든다.
   const fail = async (text, { newer, retry, how = 'done' } = {}) => {
     const was = await paper();
     await pen(retry ? text : was);
     if (!retry) await field.fill(text);
     await p.route(path, async (route) => {
-      if (route.request().method() !== 'PATCH') return route.continue();
+      if (!isMemo(route.request())) return route.continue();
       if (newer) await p.evaluate((s) => { TreePage.now.memo = s; }, newer);
       return route.fulfill({ status: 500, json: { error: { code: 'internal_error' } } });
     });

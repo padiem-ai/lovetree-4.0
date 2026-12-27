@@ -194,6 +194,6 @@ void ready.then(() => {
     ta.dataset.look12 = '1'; const w = el('div', 'mkIn'), row = el('span', 'mkShapes'), kb = el('div', ''), ui = { open: false };
     row.setAttribute('role', 'group'); row.ariaLabel = T('r12_shapes');
     const fill = () => { const at0 = document.activeElement, had = at0 && w.contains(at0) ? at0.dataset.pick : ''; const st = { ...fresh(ui), set(v, k) { picked = true; setLast(v, k); } }; row.replaceChildren(...shapes(st, fill)); kb.replaceChildren(...(ui.open ? [kinds(st, fill)] : [])); if (had) w.querySelector('[data-pick="' + CSS.escape(had) + '"]')?.focus({ preventScroll: true }); };
-    w.append(row, kb); ta.after(w); fill(); ta.addEventListener('focus', fill); dispatchEvent(new Event('resize'));
+    w.append(row, kb); ta.after(w); fill(); ta.addEventListener('focus', fill); if (ta.getClientRects().length) dispatchEvent(new Event('resize'));      // #3281: 숨은 담기 창(#memo)에 붙일 때는 화면 잡을 깨우지 않는다 — 열린 순서 메뉴 등이 닫히지 않게
   }
 });

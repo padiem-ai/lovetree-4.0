@@ -20,6 +20,7 @@ const until = (p, fn, arg) => p.waitForFunction(fn, arg, { timeout: 10000 });
 const save = (dev, moments, skin = 'cells') => dev.p.evaluate(async ({ moments, skin }) => (await account.save({ name: '큰 트리', skin, moments })).key, { moments, skin });
 const doc = async (server, key) => (await server.workspace('subject-a')).doc.trees.find((x) => x.id === key);
 const big = async (p) => { await press51(p, '#seeBig'); await until(p, () => document.getElementById('treePage').classList.contains('bigStage') && !document.getElementById('bigBar').hidden); };
+const booted = (p) => p.waitForFunction(() => typeof Store === 'object' && Store.nick === 'tester_a' && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
 
 test('#3213 41: 전체 보기 — 아래 한 줄에서 느낌과 메모를 바로 고친다', SKIP(150000), async (t) => {
   const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev; await dev.go('/v51/');
@@ -38,8 +39,10 @@ test('#3213 41: 전체 보기 — 아래 한 줄에서 느낌과 메모를 바�
   await p.locator('#treeShape .cell').nth(2).click(); await until(p, () => document.querySelector('#bigBar > b').textContent === '3 · 장면 2'); assert.equal(await memo.inputValue(), ''); if (await p.locator('#bigPop:not([hidden]) .bpX').count()) await p.locator('#bigPop .bpX').click();
   // 댓글은 하던 대로 열린다
   await p.locator('#bigBar .bwTalk').click(); await until(p, () => document.getElementById('sayText').getClientRects().length > 0); await p.locator('#sayText').fill('전체 보기의 댓글'); await p.locator('#sayText').press('Enter'); await until(p, () => TreePage.now.comments === 1); await p.locator('#bigBar .bwTalk').click(); await until(p, () => !document.getElementById('treePage').classList.contains('wTalk'));
-  // 쓰던 메모가 있는 채로 다른 화면으로 가도 남는다(초점을 잃기 전에 떠날 때)
-  await memo.click(); await memo.pressSequentially('떠나며 쓴 글'); await p.evaluate(() => LT.go('/space')); await until(p, () => document.getElementById('treePage').hidden); await open51(dev, key); await until(p, () => TreePage.tree.moments[2].memo === '떠나며 쓴 글'); await big(p);
+  // 쓰던 메모가 있는 채로 다른 화면으로 가도 남는다(초점을 잃기 전에 떠날 때). 서버가 느려도 바로 다시 열 때 남아야 한다
+  const slowExtras = async (r) => { await new Promise((ok) => setTimeout(ok, 600)); return r.fallback(); };
+  await dev.ctx.route('**/api/v5/tree-extras**', slowExtras);
+  await memo.click(); await memo.pressSequentially('떠나며 쓴 글'); await p.evaluate(() => LT.go('/space')); await until(p, () => document.getElementById('treePage').hidden); await open51(dev, key); await until(p, () => TreePage.tree.moments[2].memo === '떠나며 쓴 글'); await dev.ctx.unroute('**/api/v5/tree-extras**', slowExtras); await big(p);
   // 나가면 느낌 단추가 제자리로
   await press51(p, '#seeBig'); await until(p, () => !document.getElementById('treePage').classList.contains('bigStage')); assert.deepEqual(await p.evaluate(() => [document.getElementById('bigBar').hidden, document.getElementById('feelNow').parentElement.id]), [true, 'seeWords']);
   await open51(dev, key); assert.deepEqual(await p.evaluate(() => [TreePage.tree.moments[0].memo, TreePage.tree.moments[0].shape]), ['맨 앞\n첫 줄\n둘째 줄', '물방울'], '새로 고쳐도 남는다');
@@ -69,7 +72,7 @@ test('#3213 36-7: 메모의 종이는 트리에 남고 보는 사람이 고른 �
   await q.keyboard.press('Escape'); await q.waitForTimeout(200);
   // 다시 열면 주인이 고른 종이로 돌아오고, 주인의 트리도 그대로다
   await b.go('/v51/'); await open51(b, SHARE); await big(q); assert.equal(await q.evaluate(() => document.documentElement.dataset.paper || ''), '', '다시 열어도 속마음을 열기 전에는 순간 종이가 보이지 않는다');
-  await dev.go('/v51/'); await open51(dev, key); await big(p); assert.equal(await p.evaluate(() => document.documentElement.dataset.paper), 'pink', '주인의 종이는 그대로다'); await dev.go('/v51/');
+  await dev.go('/v51/'); await open51(dev, key); await big(p); assert.equal(await p.evaluate(() => document.documentElement.dataset.paper), 'pink', '주인의 종이는 그대로다'); await dev.go('/v51/'); await booted(p);
   // [크게]는 늘 보이고 읽기만 된다. 앞뒤 넘기기의 개수에도 나만 보는 메모가 드러나지 않는다
   writes.length = 0;
   await q.locator('#bigBar .ppTools button', { hasText: '크게' }).click(); await q.locator('#paperBig[open]').waitFor();
