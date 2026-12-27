@@ -140,6 +140,8 @@ let retry = 0;
 async function moved(id) {
   if (gone) return; gone = true;
   document.documentElement.classList.add('gone9'); window.vip?.stop();
+  // 다른 탭이 나가며 이미 비웠다면(주인 표시가 없다) 그 뒤에 이 화면이 한 번 더 적은 것도 삭제한다
+  if (!get(local, OWNER)) try { const { vipKeys } = await rules(); for (const k of vipKeys(localStorage)) localStorage.removeItem(k); } catch { /* 저장할 수 없는 브라우저 */ }
   await settle(id).catch(() => {});
   location.replace('/v51/vip/?list=1');
 }

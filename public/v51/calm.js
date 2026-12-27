@@ -46,10 +46,12 @@ const Calm=(()=>{
  // 휴대폰 아래 메뉴: 글자를 크게 키워 이름이 칸을 넘을 때만 bigtext.js 가 맞춘다.
  let big=null;
  const label=()=>{big?.(menu,phone.matches);if(!big&&phone.matches&&[...menu.querySelectorAll('span')].some(s=>s.getBoundingClientRect().bottom>innerHeight+.5||s.scrollWidth>s.clientWidth+1)){big=()=>{};import('/v51/bigtext.js').then(m=>{big=m.fit;label()},()=>{big=null})}};
+ // 가운데에 띄운 메뉴(880~999)는 줄이 넘치는지로는 모른다. 옆의 것과 겹치면 줄 안으로 되돌려 좁힌다.
+ const bump=()=>{if(getComputedStyle(menu).position!=='absolute')return false;const m=menu.getBoundingClientRect();return [...bar.children].some(e=>{if(e===menu||!e.getClientRects().length||getComputedStyle(e).position==='absolute')return false;const r=e.getBoundingClientRect();return r.left<m.right-.5&&r.right>m.left+.5})};
  function fit(){
    delete bar.dataset.tight;delete tabs.dataset.tight;
    const [box,over]=phone.matches?[tabs,tabs]:[bar,menu];
-   for(let n=1;n<7&&over.scrollWidth>over.clientWidth;n++)box.dataset.tight=n;
+   for(let n=1;n<7&&(over.scrollWidth>over.clientWidth||!phone.matches&&bump());n++)box.dataset.tight=n;
    if(phone.matches)for(let n=1;n<3&&spill();n++)bar.dataset.tight=n;
    label();
    seat()
