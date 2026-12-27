@@ -32,7 +32,7 @@ async function openDev(browser, origin, { width = 390, reducedMotion = 'reduce',
   const p = await ctx.newPage();
   const errors = [];
   p.on('pageerror', (e) => errors.push(String(e)));
-  p.on('console', (m) => { if (m.type() === 'error' && !/status of 401/.test(m.text())) errors.push(m.text()); });      // 손님으로 여는 심기 전 트리는 회원 정보를 물어 401 을 받는다
+  p.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   const go = (path) => p.goto(origin + path, { waitUntil: 'load' });
   await go('/auth/login?next=%2Fv5%2F');
   await p.waitForFunction(() => typeof Store === 'object' && Store.nick === 'tester_a', null, { timeout: 20000 });
@@ -54,7 +54,7 @@ async function saveTree(dev, name, skin, moments) {
 }
 // 휴대폰 폭의 작은 판과 [전체 보기]는 심기 전 트리에 남아 있다. dev.draft 면 같은 순간을 심기 전 트리로 연다
 async function openTree(dev, key) {
-  if (dev.draft && dev.p.viewportSize().width <= 760) return draftTree51(dev.p, dev.saved.get(key));
+  if (dev.draft && dev.p.viewportSize().width <= 760) return draftTree51(dev.p, { ...dev.saved.get(key), guest: false });
   await dev.go('/v51/tree?t=' + encodeURIComponent(key));
   await dev.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && !!document.getElementById('treeShape').lime, null, { timeout: 20000 });
   await dev.p.waitForTimeout(280);
@@ -384,13 +384,13 @@ test('#3063 v7.3 5.1 영상 벽: 설정 판·⚙·안내 친구가 재생기와 
     const p = await ctx.newPage();
     const errors = [];
     p.on('pageerror', (e) => errors.push(String(e)));
-    p.on('console', (m) => { if (m.type() === 'error' && !/status of 401/.test(m.text())) errors.push(m.text()); });      // 손님으로 여는 심기 전 트리는 회원 정보를 물어 401 을 받는다
+    p.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
     await p.goto(server.origin + '/auth/login?next=%2Fv5%2F', { waitUntil: 'load' });
     await p.waitForFunction(() => typeof Store === 'object' && Store.nick === 'tester_a', null, { timeout: 20000 });
     await p.waitForFunction(() => document.documentElement.classList.contains('up'), null, { timeout: 20000 });
     const key = await p.evaluate(async ({ name, moments }) => (await account.save({ name, skin: 'wall', moments })).key, { name: '벽 겹침 ' + label, moments: makeMoments(7, { prefix: 'wf' + label, vertical: 2 }) });
     await p.evaluate(({ key, n }) => { try { const all = JSON.parse(localStorage.getItem('lt72.grown') || '{}'); all[key] = Math.max(all[key] || 0, n); localStorage.setItem('lt72.grown', JSON.stringify(all)); } catch { } }, { key, n: 7 });
-    if (width <= 760) await draftTree51(p, { skin: 'wall', moments: makeMoments(7, { prefix: 'wf' + label, vertical: 2 }) }); else await p.goto(server.origin + '/v51/tree?t=' + encodeURIComponent(key), { waitUntil: 'load' });
+    if (width <= 760) await draftTree51(p, { guest: false, skin: 'wall', moments: makeMoments(7, { prefix: 'wf' + label, vertical: 2 }) }); else await p.goto(server.origin + '/v51/tree?t=' + encodeURIComponent(key), { waitUntil: 'load' });
     await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && !!document.getElementById('treeShape').lime && !!globalThis.Pal51?.layer?.isConnected, null, { timeout: 20000 });
     await p.waitForTimeout(900);
     const clickGear = () => p.evaluate(() => document.getElementById('treeShape').querySelector('.limeBox').shadowRoot.querySelector('.wtOpen').click());

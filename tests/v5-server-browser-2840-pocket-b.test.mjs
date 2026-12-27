@@ -75,7 +75,7 @@ test('11판 휴대폰: 그림책은 글 면에서도 틀고, 넘기면 쉬며, �
   // 댓글: [이 순간]과 [이 트리 전체]. 쓰던 댓글은 닫고 같은 순간을 틀어도 남는다
   await p.locator('#pkBar [data-k=talk]').click(); await p.locator('#pkPop [data-k=all]').click(); await p.locator('#sidePanel [data-comment-id=said-one]').waitFor(); assert.equal(await p.locator('#sidePanel [data-comment-id=said-tree]').count(), 0);
   await p.locator('#sidePanel [data-chip=all]').click(); await p.locator('#sidePanel [data-comment-id=said-tree]').waitFor(); assert.equal(await p.locator('#sidePanel [data-chip=all]').getAttribute('aria-pressed'), 'true');
-  await p.locator('#sayText').fill('쓰던 댓글'); await p.locator('#sayText').blur(); await p.locator('#pkShut').click(); await until(p, () => !document.getElementById('treePage').classList.contains('pocket')); await p.locator('#pkBar [data-k=go]').click(); await until(p, () => TreePage.playing); assert.equal(await p.locator('#sayText').inputValue(), '쓰던 댓글');
+  await p.locator('#sayText').fill('쓰던 댓글'); await p.locator('#sayText').blur(); await p.locator('#pkShut').click(); await until(p, () => !document.getElementById('treePage').classList.contains('pocket')); await p.locator('#pkBar [data-k=shut]').click(); await p.locator('#pkBar [data-k=go]').click(); await until(p, () => TreePage.playing); assert.equal(await p.locator('#sayText').inputValue(), '쓰던 댓글');
   // 보는 순서는 ⋯ 안에 있다
   await p.locator('#pkMore').click(); await p.locator('#momentMenu').getByRole('button', { name: /^보는 순서/ }).click(); await p.locator('.odMenu button', { hasText: '느낌끼리' }).click(); await until(p, () => Order51.way(TreePage.tree) === 'feel'); assert.equal(await p.locator('.odMenu').count(), 0);
   assert.deepEqual(dev.errors, []);

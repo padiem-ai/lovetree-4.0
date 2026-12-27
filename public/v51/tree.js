@@ -744,7 +744,7 @@ const TreePage=(()=>{
  function treeRows(box){
    const who=$('treeWho'),face=who.querySelector('button,a'),said=who.textContent.trim();
    if(said&&!ownTree())box.append(face?LT.button('menuItem',said,()=>{closeMore();face.click()}):LT.el('span','menuNote',said));      // 누구의 트리인가
-   const rows=[],walk=$('treeShape').querySelector('.roadWalk');if(walk)rows.push(LT.button('menuItem',walk.textContent,()=>{closeMore();walk.click()}));for(const [id,text] of [['nameGo',T('rename')],['treeOpen'],['treeBook'],['treeOwn'],['treeCare',T('cr_treeMenu')],['safeMoment',T('sfReport_moment')],['safeTree',T('sfReport_tree')]]){const b=$(id);if(b&&!b.hidden)rows.push(LT.button('menuItem',text||b.textContent,()=>{closeMore();b.click()}))}
+   const rows=[],walk=$('treeShape').querySelector('.roadWalk');if(walk)rows.push(LT.button('menuItem',walk.textContent,()=>{closeMore();walk.click()}));for(const [id,text] of [['nameGo',T('rename')],['treeOpen'],['treeBook'],['treeOwn'],['treeAgain'],['treeDare'],['treeCare',T('cr_treeMenu')],['safeMoment',T('sfReport_moment')],['safeTree',T('sfReport_tree')]]){const b=$(id);if(b&&!b.hidden)rows.push(LT.button('menuItem',text||b.textContent,()=>{closeMore();b.click()}))}
    if(rows.length)box.append(LT.el('b','menuHead',T('trees')),...rows);
    box.append(LT.button('menuItem',T('pt_ask'),()=>{closeMore();Ask51.open('small')}))      // 보는 동안에는 순서 줄의 친구에게도 있다
  }

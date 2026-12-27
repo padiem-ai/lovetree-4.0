@@ -813,7 +813,7 @@ test('#3063 v6.26 덜 열렸을 때 누른 메뉴: 마지막 하나만 다 열�
     assert.deepEqual(me.errors, [], tag + '덜 열렸을 때 Esc 를 눌러도 오류 0');
     // 전체 보기: 긴 이름이 옆의 것과 겹치지 않고(좁은 화면은 [순간 n/m], 넓은 화면은 확정 디자인대로 그 글이 없고 [꾸미기]가 온다), 끌어도 글자가 골라지지 않는다.
     const key = await saveTree(me, { name: '오래 두고 보는 우리 트리 이름이 아주 길어요', skin: 'love' }); await me.go('/v51/tree?t=' + key);
-    await me.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree); if (width <= 760) await draftTree51(me.p, { name: '오래 두고 보는 우리 트리 이름이 아주 길어요', skin: 'love', moments: await me.p.evaluate(() => TreePage.tree.moments.map((m) => ({ ...m }))) });      // 휴대폰의 [전체 보기]는 심기 전 트리에 있다
+    await me.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree); if (width <= 760) await draftTree51(me.p, { name: '오래 두고 보는 우리 트리 이름이 아주 길어요', skin: 'love', guest: false, moments: await me.p.evaluate(() => TreePage.tree.moments.map((m) => ({ ...m }))) });      // 휴대폰의 [전체 보기]는 심기 전 트리에 있다
     await me.p.evaluate(() => document.getElementById('seeBig').click());
     await me.p.waitForFunction(() => document.getElementById('treePage').classList.contains('bigStage'));
     await settleRects(me.p, ['#treeTop', '#see', '#seeTop', '#seeTop > *', '#treeShape', '#treeName', '#seeGauge'], { label: tag + ' 전체 보기 위 줄 자리' });

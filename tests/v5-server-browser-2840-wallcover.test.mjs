@@ -88,7 +88,7 @@ for (const [width, height, panel] of [[360, 740, false], [390, 844, false], [740
     await ctx.addInitScript(() => { try { localStorage.setItem('lt72.theme', 'light'); localStorage.setItem('lt72.lang', 'ko'); localStorage.setItem('lt72.taste51', JSON.stringify({ tester_a: { asked: true } })); localStorage.setItem('lt.wallTold', '1'); } catch { } });
     const p = await ctx.newPage(), errors = [];
     p.on('pageerror', (e) => errors.push(String(e)));
-    p.on('console', (m) => { if (m.type() === 'error' && !/status of 401/.test(m.text())) errors.push(m.text()); });      // 손님으로 여는 심기 전 트리는 회원 정보를 물어 401 을 받는다
+    p.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
     await p.goto(server.origin + '/auth/login?next=%2Fv5%2F', { waitUntil: 'load' });
     await p.waitForFunction(() => typeof Store === 'object' && Store.nick === 'tester_a' && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
     const key = await p.evaluate(async (moments) => {
@@ -96,7 +96,7 @@ for (const [width, height, panel] of [[360, 740, false], [390, 844, false], [740
       localStorage.setItem('lt72.grown', JSON.stringify({ [key]: moments.length }));
       return key;
     }, moments);
-    if (width <= 760) await draftTree51(p, { skin: 'wall', moments }); else await p.goto(server.origin + '/v51/tree?t=' + encodeURIComponent(key), { waitUntil: 'load' });      // 휴대폰 폭의 [전체 보기]는 심기 전 트리에 있다
+    if (width <= 760) await draftTree51(p, { guest: false, skin: 'wall', moments }); else await p.goto(server.origin + '/v51/tree?t=' + encodeURIComponent(key), { waitUntil: 'load' });      // 휴대폰 폭의 [전체 보기]는 심기 전 트리에 있다
     await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && !!document.getElementById('treeShape').lime && !!globalThis.Pal51?.layer?.isConnected, null, { timeout: 20000 });
     await p.evaluate(watchFrames);
     const wait = (fn, label, timeout = 20000) => p.waitForFunction(fn, null, { timeout }).catch(async (e) => { throw new Error(what + ' ' + label + ': ' + e.message + ' ' + JSON.stringify(await p.evaluate(() => window.__cover))); });
