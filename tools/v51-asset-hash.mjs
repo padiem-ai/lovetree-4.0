@@ -228,13 +228,12 @@ export function rewriteHtml(html, map) {
   if (tag) {
     const prior = { ...(table.imports || {}) };
     table.imports = table.imports || {};
-    // 문서가 /v51/ 아래에 있으므로 그 아래 주소는 문서 기준 상대 주소로 적어 문서를 가볍게 한다.
-    const short = url => (url.startsWith('/v51/') ? `.${url.slice(4)}` : url);
+    // 같은 문서가 /v51/p/이름 처럼 더 깊은 주소로도 나간다. 문서 기준 상대 주소로 적으면 그곳에서 파일을 찾지 못하니 늘 / 로 시작하게 적는다.
     for (const [from, to] of sorted) {
       if (!JS_EXT.test(from) || /^\/v5\/limone\/lang\//.test(from)) continue;
       // 문서가 이미 가리킨 곳(5.1 놀이판처럼 판마다 다르게 고른 것)을 먼저 따른다.
       const target = prior[from] || from;
-      table.imports[short(from)] = short(map.get(target.split('?')[0]) || target);
+      table.imports[from] = map.get(target.split('?')[0]) || target;
     }
     out = out.replace(tag, `<script type="importmap">${JSON.stringify(table)}</script>`);
   }
