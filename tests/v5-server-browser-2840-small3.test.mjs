@@ -38,3 +38,55 @@ test('#3135 회원의 5.1 첫 화면은 내 놀이 기록을 한 번만 묻고, 
   assert.deepEqual(await p.evaluate(() => Store.unplanted().map((x) => x.result).sort()), ['먼저 끝낸 놀이', '방금 끝낸 놀이']);
   assert.deepEqual(dev.errors, []);
 });
+
+async function heartSetup(t, { shareId, failLeft = 1 } = {}) {
+  const server = await startV5Server({ root: SITE });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  const SHARE = shareId || 'share' + 'S'.repeat(20);
+  const dev = await device(browser, server.origin, { width: 1366 }), { p } = dev;
+  await dev.go('/v51/space');
+  await until(p, () => document.documentElement.classList.contains('up') && typeof Store === 'object' && Store.nick === 'tester_a', null, 20000);
+  const key = await p.evaluate(async () => (await account.save({ name: '마음 트리', skin: 'mind', moments: [{ momentKey: 'small3Heart01', id: 'dQw4w9WgXcQ', start: 1, hit: 2, end: 5, whole: false, out: false, note: '순간', memo: '', shape: '하트', vertical: false, videoTitle: '영상' }] })).key);
+  await server.publish({ subjectId: 'subject-a', treeId: key, shareId: SHARE });
+  const state = { calls: 0, failLeft, reactions: [] };
+  await p.route('**/api/community/me/public-trees', (route) => {
+    state.calls += 1;
+    if (state.failLeft-- > 0) return route.fulfill({ status: 503, contentType: 'application/json', body: '{"error":{"code":"unavailable"}}' });
+    return route.continue();
+  });
+  p.on('request', (r) => { if (/\/api\/community\/shares\/[^/]+\/moments\/[^/]+\/reaction$/.test(r.url()) && r.method() !== 'GET') state.reactions.push(r.method()); });
+  await dev.go('/v51/tree?t=' + key);
+  await until(p, (key) => typeof TreePage === 'object' && TreePage.tree?.key === key && document.getElementById('seeLike').getClientRects().length > 0, key, 20000);
+  await p.waitForTimeout(350);
+  return { server, browser, dev, p, key, shareId: SHARE, state };
+}
+
+test('#3135 내 공개 주소를 처음 못 읽어도 마음을 누를 때 다시 읽어 공개 주소를 알면 서버에 저장한다', SKIP(90000), async (t) => {
+  const { dev, p, key, state } = await heartSetup(t, { failLeft: 1000 });
+  const before = state.calls;
+  state.failLeft = 1;   // 마음을 누를 때 첫 읽기는 실패하고 두 번째 읽기는 된다
+  await p.locator('#seeLike').click();
+  await until(p, () => { const b = document.getElementById('seeLike'); return !b.hasAttribute('aria-busy') && b.getAttribute('aria-pressed') === 'true' && /마음\s*1/.test(b.textContent); }, null, 12000);
+  assert.equal(state.calls - before, 2, '못 읽으면 한 번 다시 읽는다');
+  assert.equal(state.reactions.length, 1, '다시 읽어 공개 주소를 알면 서버에 마음을 저장한다');
+  assert.deepEqual(dev.errors, []);
+});
+
+test('#3135 내 공개 주소를 다시 읽어도 못 읽으면 마음을 저장하지 않고 누르기 전으로 되돌리며 알린다', SKIP(90000), async (t) => {
+  const { dev, p, key, state } = await heartSetup(t, { failLeft: 1000 });
+  const before = state.calls;
+  await p.locator('#seeLike').click();
+  await until(p, () => /마음을 남기지 못했어요/.test(document.getElementById('toast').textContent), null, 12000);
+  assert.equal(state.calls - before, 2, '마음을 누를 때도 한 번 다시 읽어 본다');
+  assert.equal(state.reactions.length, 0, '저장하지 못했으면 서버에 보내지 않는다');
+  assert.equal(await p.evaluate(() => document.getElementById('seeLike').getAttribute('aria-pressed')), 'false', '누르기 전으로 되돌린다');
+  assert.equal(await p.evaluate(() => document.getElementById('seeLike').textContent), '마음', '마음 수와 표시도 되돌린다');
+  assert.equal(await p.evaluate(() => TreePage.tree.moments[0].liked), false, '화면의 값도 되돌린다');
+  state.failLeft = 0;
+  await p.reload({ waitUntil: 'load' });
+  await until(p, (key) => typeof TreePage === 'object' && TreePage.tree?.key === key && document.getElementById('seeLike').getClientRects().length > 0, key, 20000);
+  await p.waitForTimeout(250);
+  assert.equal(await p.evaluate(() => document.getElementById('seeLike').getAttribute('aria-pressed')), 'false', '새로 열어도 저장된 것처럼 보이지 않는다');
+  assert.deepEqual(dev.errors, []);
+});

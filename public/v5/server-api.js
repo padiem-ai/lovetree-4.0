@@ -1023,10 +1023,13 @@ async function http(path,{method='GET',body,retry=true,headers={},silent=false,k
  }
  async function like(p){
   await ready();
-  const shareId=await shareFor(p.treeKey);
-  const on=p.on===true;
-  // #3209: 공개 주소 목록을 못 읽었으면 나만 보기 트리인지 알 수 없다. 기기에만 남기지 않고 실패로 알려 화면이 되돌리게 한다.
-  if(!shareId&&!shares&&FIVE_ONE()&&(doc?.trees||[]).some(t=>t.id===p.treeKey))throw fail(503);
+  const on=p.on===true,mineTree=()=>FIVE_ONE()&&(doc?.trees||[]).some(t=>t.id===p.treeKey);
+  let shareId=await shareFor(p.treeKey);
+  // #3135: 공개 주소 목록을 못 읽으면 한 번 다시 읽어 보고, 그래도 못 읽으면 저장하지 않은 채 실패로 알려 화면이 누르기 전으로 되돌리게 한다.
+  if(!shareId&&!shares&&mineTree()){
+   shareId=await shareFor(p.treeKey);
+   if(!shareId&&!shares)throw fail(503);
+  }
   // #2950: 나만 보기 트리(공개 주소 없음)에서 누른 마음은 4.1 반응 저장소에 넣을 수 없다 — 이 기기에 '내 마음'으로 남긴다.
   if(!shareId){
    const tree=(doc?.trees||[]).find(t=>t.id===p.treeKey);
