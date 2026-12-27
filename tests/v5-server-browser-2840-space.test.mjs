@@ -1020,11 +1020,11 @@ test('#3215 홈: 줄의 차례 · 이어 보기 · 뜨는 순간 · 비슷한 �
   const { server, browser } = await begin(t, { moments: FEED.map((m) => ({ ...m, title: '에이티즈 여상 직캠' })) }); await seedB(server);
   const dev = await device(browser, server.origin, { width: 1366 }), p = dev.p, sent = [];
   await dev.ctx.route('**/api/community/ranks**', (r) => (ranks ? r.fulfill({ json: { items: ranks } }) : r.fulfill({ status: 503, json: {} })));
-  const home = async () => { sent.length = 0; await dev.go('/v51/'); await up(p); await p.waitForFunction(() => !document.getElementById('likesBar').hidden, null, { timeout: 15000 }); await p.waitForTimeout(300); };
+  const home = async () => { sent.length = 0; await dev.go('/v51/'); await up(p); await p.waitForFunction(() => !document.getElementById('likesBar').hidden, null, { timeout: 15000 }); await p.locator('.keepShorts').waitFor({ state: 'attached' }); await p.waitForTimeout(300); };
   const lanes = () => p.evaluate(() => [...document.getElementById('flow').children].filter((e) => e.getClientRects().length).map((e) => e.id));
   p.on('request', (r) => { const u = new URL(r.url()); if (u.pathname.startsWith('/api/')) sent.push(u.pathname + u.search); });
   // 트리가 없을 때: 담기 칸이 맨 위, 그다음 놀이 배너. 순위를 못 받으면 뜨는 순간 줄이 없다.
-  await home(); assert.deepEqual(await lanes(), ['startCard', 'heroSlot', 'likesBar', 'laneForYou'], '트리가 없는 홈');
+  await home(); assert.deepEqual(await lanes(), ['startCard', 'laneKeep', 'heroSlot', 'likesBar', 'laneForYou'], '트리가 없는 홈');
   assert.equal(await p.locator('#todayHero .heroDoor').count(), 0);
   // 배너: 놀이 메뉴의 놀이에서 날짜로 섞은 다섯. 이름은 작게, 소개는 크게. 같은 날에는 같은 차례다.
   const five = await p.evaluate(async () => { const { MENU, catalog, menuName } = await import('/v5/limone/arcade.js'), names = MENU.flatMap((x) => x[2]).map((id) => menuName(catalog.get(id))), s = Hero.slides; return [s.length, new Set(s.map((x) => x.name)).size, s.every((x) => names.includes(x.name) && x.title && x.title !== x.name), document.querySelector('#todayHero h1').textContent === s[0].title, document.querySelector('#todayHero .kicker span').textContent === s[0].name, s.map((x) => x.id).join()]; });
@@ -1041,12 +1041,12 @@ test('#3215 홈: 줄의 차례 · 이어 보기 · 뜨는 순간 · 비슷한 �
   assert.equal(await p.locator('#laneKeep .goBar').evaluate((e) => e.style.getPropertyValue('--done')), '1.000'); assert.equal(await p.locator('#flow').innerText().then((s) => s.includes('나만 보는 메모')), false, '메모는 카드에 없다');
   const n = (re) => sent.filter((x) => re.test(x)).length; assert.ok(n(/\/api\/v5\/plays/) <= 2, '불러올 때 읽은 놀이 기록을 홈이 다시 묻지 않는다 ' + n(/plays/)); assert.equal(n(/community\/ranks/), 1); assert.equal(n(/api\/public\/moments/), 1); assert.equal(n(/community\/people/), 1);
   await everySize(p, '#flow', '홈'); await p.setViewportSize({ width: 1366, height: 900 });
-  await p.locator('#laneKeep .vCard').click(); await p.waitForFunction(() => TreePage.now?.note === '둘', null, { timeout: 15000 });
-  await p.setViewportSize({ width: 390, height: 844 }); await home(); assert.deepEqual(await lanes(), ['laneKeep', 'likesBar', 'laneLike', 'laneTrees', 'laneNear', 'laneHot', 'laneForYou'], '휴대폰에는 내 트리 줄이 있다');
+  await p.locator('#laneKeep .vCard').last().click(); await p.waitForFunction(() => TreePage.now?.note === '둘', null, { timeout: 15000 });
+  await p.setViewportSize({ width: 390, height: 844 }); await home(); assert.deepEqual(await lanes(), ['laneKeep', 'goShorts', 'likesBar', 'laneLike', 'laneTrees', 'laneNear', 'laneHot', 'laneForYou'], '휴대폰에는 쇼츠 한 줄과 내 트리 줄이 있다');
   // 취향 줄: 추천 트리까지 세어 다섯 그루가 넘으면 트리로 보인다. 추천 트리에는 표시가 붙는다.
   await p.evaluate(async (V) => { await account.save({ name: '정국 트리', skin: 'mind', moments: [{ momentKey: newKey(), id: V, start: 1, hit: 2, end: 5, whole: false, out: false, note: '셋', memo: '', shape: '', vertical: false, videoTitle: '방탄소년단 정국 직캠' }] }); }, VIDEO);
   await home(); await p.waitForFunction(() => SITE.trees.every((x) => !x.boardId || x.full), null, { timeout: 15000 }); await p.locator('#likes button', { hasText: '방탄소년단 정국' }).click(); assert.equal(await p.locator('#laneLikeName').textContent(), '방탄소년단 정국 · 다른 러비가 담은 트리');
-  assert.deepEqual(await p.evaluate(() => { const c = [...document.querySelectorAll('#laneLike .vCard')]; return [c.length >= 5, c.every((x) => x.classList.contains('pile') && x.querySelector('.pickTag'))]; }), [true, true]);
+  assert.deepEqual(await p.evaluate(() => { const c = [...document.querySelectorAll('#laneLike .vCard')]; return [c.length >= 5, c.every((x) => x.classList.contains('pile') && !x.querySelector('.pickTag'))]; }), [true, true]);
   // 심지 않은 놀이는 맨 아래에서 다시 찾는다.
   await p.evaluate(() => { Store.unplanted = () => [{ playId: 'p1', name: '세계 첫눈', result: '결과 글', characterId: 'wave', createdAt: new Date().toISOString(), local: false }]; Home.draw(); });
   await p.waitForFunction(() => !document.getElementById('laneUnplanted').hidden); assert.equal((await lanes()).at(-1), 'laneUnplanted', '안 심은 놀이는 맨 아래'); assert.match(await p.locator('#laneUnplanted').innerText(), /세계 첫눈/);

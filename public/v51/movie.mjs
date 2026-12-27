@@ -2,6 +2,7 @@
 //   유튜브 규칙: 영상 위에는 아무것도 얹지 않고, 자르거나 기울이지 않고, 소리를 바꾸거나 덧대지 않는다. 재생기는 하나다. 내려받거나 파일로 굽지 않는다.
 //   그래서 꾸밈은 모두 영상의 둘레와 영상 사이에만 둔다. 사이 장면이 도는 동안에는 다음 영상을 소리도 재생도 없이 걸어만 둔다(player.js 의 warm).
 import { gather } from './story-weave.mjs';
+import './movie-words.js';
 const { el, button } = LT, { tints, mood, feelName } = Feel51, A = '/v51/mv/', DAY = 864e5, SKINS = ['night', 'tape', 'film', 'spring'], YT = /^[\w-]{11}$/;
 const box = el('dialog'); box.id = 'movie'; box.setAttribute('aria-labelledby', 'mvTitle'); document.body.append(box);
 const low = new Set(), slot = el('div', 'mvSlot');      // low: 큰 그림이 없는 영상(없으면 회색 그림이 오므로 작은 것을 쓴다)

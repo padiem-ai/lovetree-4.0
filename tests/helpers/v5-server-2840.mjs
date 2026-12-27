@@ -566,7 +566,7 @@ export const heroHead = (p) => p.evaluate(() => {
   const btns = [...hero.querySelectorAll('button, a')].filter((e) => e.getClientRects().length && !e.hidden);
   return {
     fontB: hero.classList.contains('fontB'), h1: h.textContent.trim(), size: parseFloat(cs.fontSize), weight: Number(cs.fontWeight),
-    kicker: hero.querySelector('.kicker span').textContent, pick: hero.querySelector('.pick').textContent,
+    kicker: hero.querySelector('.kicker span').textContent,
     primary: hero.querySelector('.primary').textContent, door: hero.querySelector('.heroDoor').textContent,
     dots: [...hero.querySelectorAll('.heroDots button')].map((d) => ({ sel: d.getAttribute('aria-selected'), label: d.ariaLabel })),
     tight: btns.map((e) => ({ cls: e.className || 'dot', ...hit(e) })).filter((x) => x.w < 43.6 || x.h < 43.6).map((x) => x.cls + ' ' + x.w.toFixed(0) + 'x' + x.h.toFixed(0)),

@@ -125,10 +125,12 @@ const LT=(()=>{
    if(!Store.nick)return me();
    Mine.open()   // #3094 묶음 ㄴ: 두 칸은 내 메뉴(mymenu.js) 안에 있다
  }
- let part='',lit='';
+ let part='',lit='',entered=false;
  function show(opt={}){
    shutQuick();
    if(typeof Ver==='object'&&Ver&&Ver.sync)Ver.sync();   // #3063 M0: 주소가 바뀐 뒤 현재 판 표시를 맞춘다
+   // 설정 [쇼츠 · 들어오면 바로]: 들어온 뒤 한 번만. 홈을 누르면 홈이 나온다
+   if(Store.nick&&!entered){entered=true;if(route()==='/'&&readLocal('shortsAt')==='first')return go('/reel?shorts',{range:{kind:Taste.keys().length?'taste':'all',short:true,fromGrid:true}})}
    const playView=route()==='/result'&&!!new URLSearchParams(location.search).get('play');   // #2896: 다른 기기의 서버 기록으로 연 결과 화면
    if(route()==='/door'&&opt.part==='friends')history.replaceState(history.state,'',at('/play'));      // 전에 대문 안에 있던 놀이 목록은 이제 놀이 화면이다
    // #3060 A-1: 손님이 잠긴 곳으로 오면(주소로 바로 열어도) 첫 화면에 두고 로그인 창을 띄운다.

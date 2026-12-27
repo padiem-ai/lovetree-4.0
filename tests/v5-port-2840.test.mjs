@@ -342,7 +342,7 @@ test('#3000 T(): 값 넣기 · 하나/여러 · 조사 · 없는 열쇠', async 
 test('#3000 쓰이는 열쇠: ko 사전에 없으면 실패, 다른 말에 없으면 보고만', async () => {
   const { readdirSync, readFileSync } = await import('node:fs');
   const dicts = {};
-  for (const code of LANGS5) dicts[code] = { ...(await reelWords(code)), ...(await lateWords(code, 'pocket-words')), ...(await langDict(code)) };
+  for (const code of LANGS5) dicts[code] = { ...(await reelWords(code)), ...(await lateWords(code, 'pocket-words')), ...(code === 'ko' ? { ...(await lateWords(code, 'movie-words')), ...(await lateWords(code, 'journey-words')) } : {}), ...(await langDict(code)) };
   const files = [];
   for (const [label, url] of [['v5/', new URL('v5/', root)], ['v51/', new URL('v51/', root)]]) {
     const base = fileURLToPath(url);

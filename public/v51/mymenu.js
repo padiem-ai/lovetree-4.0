@@ -33,7 +33,7 @@ const Mine=(()=>{
  // [디자인의 줄, 다른 말에 이미 있는 글]
  const USES=[['use51_save','useSave'],['al_bring','useBring'],['al_feel','useFeel'],['use51_see','useSee'],['al_share','useShare'],['al_story',''],['use51_ask','useAsk'],['al_safe','useSafe'],['use51_make',''],['use51_list','']];
  const failed=again=>{const x=el('div','mnNone');x.append(el('p','',T('listLoadFailed')),press('line small',T('loadFailedRetry'),again));return x};
- const flow=()=>{document.documentElement.dataset.flow=readLocal('flow')==='0'?'off':'on';document.documentElement.dataset.say=readLocal('sayLook')||'solid'};flow();
+ const flow=()=>{document.documentElement.dataset.flow=readLocal('flow')==='0'?'off':'on';document.documentElement.dataset.say=readLocal('sayLook')||'solid';document.documentElement.dataset.shorts=readLocal('shortsAt')||'home'};flow();
  // 이어 보기: 트리를 보고 있으면 그 화면의 단추를 눌러 바로 바뀌고, 아니면 적어 두었다가 다음 트리에서 쓴다.
  const auto=v=>{const b=$('seeLoop');if(TreePage.tree&&(readLocal('auto')!=='0')!==v)b.click();storeLocal('auto',v?'1':'0')};
  // 영상 소리: 소리 크기(volume.js) 하나를 같이 쓴다. 끄기 전 크기를 기억했다가 켤 때 돌려놓는다.
@@ -66,7 +66,7 @@ const Mine=(()=>{
  const sentBooks=()=>book().then(x=>x?.books||[]),dropBook=id=>book('/'+encodeURIComponent(id),'DELETE').catch(e=>{if(e.status!==404)throw e});
  const finger=()=>{const b=li(say('mine51_finger','gd_open'),'',away(()=>Guide51.open()));b.classList.add('mnGuide');return b};
  const ask=(arrow=true)=>{const b=li(T('hb_ask'),'',()=>{shut();MyData.openFeedback(go)});b.dataset.ask='';if(!arrow)b.lastChild.remove();return b};
- const again=()=>{const b=li(T('tourAgain'),'',()=>{try{for(const k of Object.keys(localStorage))if(/^lt72\.(how|tip|walk)\.|^lt72\.pal2\.(?!rest$)|^lt72\.brandHintSeen$/.test(k))localStorage.removeItem(k)}catch{}b.lastChild.textContent=T('mine51_again')});b.classList.add('mnAgain');return b};
+ const again=()=>{const b=li(T('tourAgain'),'',()=>{try{for(const k of Object.keys(localStorage))if(/^lt72\.(how|tip|walk)\.|^lt72\.pal2\.(?!rest$)|^lt72\.brandHintSeen$|^lt72\.(nudged|chNudge)$/.test(k))localStorage.removeItem(k)}catch{}b.lastChild.textContent=T('mine51_again')});b.classList.add('mnAgain');return b};
  // 디자인에 없는 우리 기능은 설정 맨 아래 한 묶음에 모은다(확인받은 것, docs/design-51.md).
  function rest(){
   const to41=el('a','mnLi'),to5=el('a','mnLi'),c=card();c.classList.add('mnMore');
@@ -126,7 +126,7 @@ const Mine=(()=>{
    const g=(t,...k)=>[el('h3','mnG',t),card(...k)],pick=(text,s)=>{const c=el('div','mnPick');c.append(el('span','',text),s);return c};
    const news=readLocal('news')==='daily'?'daily':'now';
    return [...g(T('setOpen'),pick(T('setNewTree'),seg(T('setNewTree'),[['0',T('onlyMe')],['1',T('setAll')]],readLocal('newOpen')==='1'?'1':'0',k=>storeLocal('newOpen',k)))),
-    ...g(T('setPlay'),sw(T('setAuto'),readLocal('auto')!=='0',auto),sw(T('setFlow'),readLocal('flow')!=='0',v=>{storeLocal('flow',v?'1':'0');flow()}),sw(T('setTouch'),Sound.on,v=>Sound.set(v)),
+    ...g(T('setPlay'),more(m=>m.shortsRow(seg)),sw(T('setAuto'),readLocal('auto')!=='0',auto),sw(T('setFlow'),readLocal('flow')!=='0',v=>{storeLocal('flow',v?'1':'0');flow()}),sw(T('setTouch'),Sound.on,v=>Sound.set(v)),
       more(m=>m.sayRow()),more(m=>m.backRow()),sw(T('mine51_sound'),Volume.now>0,loud),sw(T('mine51_walk'),readLocal('pal2.rest')!=='1'&&readLocal('limoRest')!=='1',walk),sw(T('setPal'),readLocal('limoOut')!=='0',v=>{storeLocal('limoOut',v?'1':'0');globalThis.Limo51?.out()})),
     ...memoSettings(),group(m=>m.record(li,away)),group(m=>m.cam()),
     ...g(T('alerts'),pick(T('setWhen'),seg(T('setWhen'),[['now',T('rightAway')],['daily',T('onceADay')]],news,k=>{storeLocal('news',k);News.look()})),

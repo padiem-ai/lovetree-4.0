@@ -5,6 +5,8 @@
 //   · 남의 느낌은 공개되지 않아 견주는 것은 러브트리가 골라 둔 순간뿐이다.
 import { split } from './limo-find.mjs';
 
+import './journey-words.js';
+
 const { el, button } = LT, { tints, mood, feelName } = Feel51, { fell, crowd } = Space51, call = People.call, DAY = 864e5;
 export const ready = new Promise((ok) => { const l = el('link'); l.rel = 'stylesheet'; l.href = '/v51/journey.css'; l.onload = l.onerror = ok; document.head.append(l); });
 const d = el('dialog'); d.id = 'journey'; document.body.append(d);

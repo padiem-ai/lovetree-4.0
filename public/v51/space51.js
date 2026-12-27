@@ -305,7 +305,9 @@ const Space51=(()=>{
    plots.classList.remove('bare','cards');const rows=order(ts.filter(t=>!fold||f.keys.includes(t.key)));if(!rows.length){put([]);return}
    if(rack)plots.replaceChildren(shelf(rows.filter(t=>shown(t).length)));else garden(rows,land)
  }
- Space.draw=land=>{shut();head();draw(land)};
+ // 한 줄 알림(nudge11.js): 담은 것이 있을 때만 받아서, 할 말이 있으면 머리 아래에 한 줄
+ const tell=()=>{if(Lang.now==='ko'&&Store.trees.length)void import('/v51/nudge11.js').then(async m=>{await m.ready;if(!page.hidden&&Store.nick)m.space()},()=>{});else page.querySelector('.nudge9')?.remove()};
+ Space.draw=land=>{shut();head();draw(land);tell()};
  // 공유로 공개 상태가 바뀌면 나의 공간이 떠 있을 때 표시를 다시 읽는다.
  const seen=()=>{if(!page.hidden&&tab==='trees'&&!rack)void locks()};
  return {draw:Space.draw,seen,fell,crowd}

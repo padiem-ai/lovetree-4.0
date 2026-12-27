@@ -536,8 +536,8 @@ test('#3000 머리줄: 2판 모양·로고 친구 7명·메뉴 7개에 4.1 단�
     // #3000 묶음 B 나머지: 게스트 첫 화면('/')은 2판 게스트 홈 hero 다 — 대문은 '/door' 로 따로 연다.
     await p.goto(server.origin + '/v5/', { waitUntil: 'load' });
     await p.waitForFunction(() => { const h = document.querySelector('#todayHero h1'); return h && h.textContent.trim() && !document.getElementById('heroSlot').hidden; }, null, { timeout: 20000 });
-    const guestHome = await p.evaluate(() => ({ door: !document.getElementById('door').hidden, myhome: !document.getElementById('myhome').hidden, nick: Store.nick, hero: !document.getElementById('todayHero').hidden, pick: document.querySelector('#todayHero .pick').textContent, to41: document.querySelector('#homeTop a[data-to41]')?.textContent || '' }));
-    assert.deepEqual(guestHome, { door: false, myhome: true, nick: '', hero: true, pick: '러브트리 추천', to41: '러브트리 4.1' }, '게스트 첫 화면은 hero(러브트리 추천 표시), 머리줄 4.1 단추 그대로');
+    const guestHome = await p.evaluate(() => ({ door: !document.getElementById('door').hidden, myhome: !document.getElementById('myhome').hidden, nick: Store.nick, hero: !document.getElementById('todayHero').hidden, to41: document.querySelector('#homeTop a[data-to41]')?.textContent || '' }));
+    assert.deepEqual(guestHome, { door: false, myhome: true, nick: '', hero: true, to41: '러브트리 4.1' }, '게스트 첫 화면은 hero, 머리줄 4.1 단추 그대로');
     // 대문은 hero 의 [대문 구경하기] 로 들어간다
     await p.locator('#todayHero .heroDoor').click();
     // #3021: 대문 그림자 속 단추는 대문 스크립트가 뜨자마자 생긴다 — 앱이 화면을 고른 뒤(up)에 잰다.
@@ -1158,9 +1158,9 @@ test('#3060 A-1 손님 잠금: 순간·트리·러비·사람 화면은 로그�
       await go('/v5/');
       await p.waitForFunction(() => typeof Store === 'object' && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
       await p.waitForFunction(() => { const h = document.querySelector('#todayHero h1'); return h && h.textContent.trim() && !document.getElementById('heroSlot').hidden; }, null, { timeout: 20000 });
-      const home = await p.evaluate(() => ({ nick: Store.nick, hero: !document.getElementById('todayHero').hidden, pick: document.querySelector('#todayHero .pick').textContent, path: location.pathname }));
+      const home = await p.evaluate(() => ({ nick: Store.nick, hero: !document.getElementById('todayHero').hidden, path: location.pathname }));
       if (home.nick !== '') fails.push([width, 'guest-home-nick', home.nick]);
-      if (!home.hero || home.pick !== '러브트리 추천') fails.push([width, 'guest-home-hero', home]);
+      if (!home.hero) fails.push([width, 'guest-home-hero', home]);
       // #3071: 불러오기 실패 안내는 손님 첫 화면에 잘못 뜨지 않는다(정상일 때는 숨어 있다).
       const failBox = await p.evaluate(() => ({ hidden: document.getElementById('loadFail')?.hidden !== false, shown: !!document.getElementById('loadFail') && document.getElementById('loadFail').getClientRects().length > 0 }));
       if (!failBox.hidden || failBox.shown) fails.push([width, 'guest-loadfail', failBox]);
@@ -1569,7 +1569,7 @@ test('#3063 M1 5.1 홈: 손님 첫 화면 골격·잠금, 로그인 홈 이유 �
   assert.deepEqual((await p.evaluate(() => account.follow('tester_b', true))).map((f) => f.who), ['tester_b'], 'B 를 팔로우');
   await dev.go('/v51/');
   await p.waitForFunction(() => document.documentElement.classList.contains('up') && Store.nick === 'tester_a' && !document.getElementById('laneTrees').hidden, null, { timeout: 20000 });
-  await p.waitForFunction(() => !document.getElementById('laneFresh').hidden && !document.getElementById('laneForYou').hidden && document.querySelectorAll('#laneForYou .cardGrid > *').length > 0, null, { timeout: 10000 });
+  await p.waitForFunction(() => !document.getElementById('laneFresh').hidden && !document.getElementById('laneForYou').hidden && document.querySelectorAll('#laneForYou .cardGrid > *').length > 0 && !!document.querySelector('.keepShorts'), null, { timeout: 10000 });
   const home = await p.evaluate(() => {
     const vis = (el) => !!el && el.getClientRects().length > 0 && getComputedStyle(el).display !== 'none' && getComputedStyle(el).visibility !== 'hidden';
     const el = (id) => document.getElementById(id);
@@ -1589,8 +1589,8 @@ test('#3063 M1 5.1 홈: 손님 첫 화면 골격·잠금, 로그인 홈 이유 �
   assert.equal(home.resumeHidden, true, '맨 위 바로 재생 없음(hidden)');
   assert.equal(home.resumeDisplay, 'none', '맨 위 바로 재생 없음(display none)');
   const shownLanes = home.lanes.filter((l) => l.shown);
-  assert.deepEqual(shownLanes.map((l) => l.id), ['laneLike', 'laneFresh', 'laneForYou'], '보여 줄 자료가 있는 줄만 순서대로');
-  for (const l of shownLanes) {
+  assert.deepEqual(shownLanes.map((l) => l.id), ['laneKeep', 'laneLike', 'laneFresh', 'laneForYou'], '보여 줄 자료가 있는 줄만 순서대로(이어 보기에는 쇼츠 칸이 선다)');
+  for (const l of shownLanes.filter((x) => x.id !== 'laneKeep')) {
     assert.ok(l.cards > 0, l.id + ' 자료 카드 있음');
     assert.ok(l.why.length > 0, l.id + ' 이유 한 줄');
     assert.equal(l.whyShown, true, l.id + ' 이유 줄 보임');
@@ -1600,7 +1600,7 @@ test('#3063 M1 5.1 홈: 손님 첫 화면 골격·잠금, 로그인 홈 이유 �
   assert.equal(whyOf.laneTrees.why, '내가 만든 트리');
   assert.equal(whyOf.laneFresh.why, '팔로우한 러비가 새로 담은 트리');
   assert.equal(whyOf.laneForYou.why, '내 취향(에스파 카리나)에 맞는 순간 여섯에 새로운 순간 넷을 섞었어요', '나를 위한 순간 이유(사람 이름)');
-  for (const id of ['laneKeep', 'laneNear', 'laneHot', 'laneGot', 'laneUnplanted']) assert.equal(whyOf[id].shown, false, id + ' 자료 없으면 숨김');
+  for (const id of ['laneNear', 'laneHot', 'laneGot', 'laneUnplanted']) assert.equal(whyOf[id].shown, false, id + ' 자료 없으면 숨김');
   assert.deepEqual(home.treeNames, ['Mine tree'], '내 트리 실제 자료');
   assert.deepEqual(home.freshNames, ['Public tree'], '팔로우한 공개 트리 실제 자료');
   assert.ok(home.forYouLines.length > 0, '나를 위한 순간 카드');
@@ -1641,7 +1641,7 @@ test('#3063 M1 5.1 홈: 손님 첫 화면 골격·잠금, 로그인 홈 이유 �
   assert.ok(narrow.overflow <= 1 && narrow.flowOverflow <= 1 && narrow.headerOverflow <= 1, '로그인 390 넘침 0 — ' + JSON.stringify([narrow.overflow, narrow.flowOverflow, narrow.headerOverflow]));
   assert.equal(narrow.cols, 2, '나를 위한 순간 390 두 칸');
   assert.ok(narrow.overflowX <= 1, '나를 위한 순간 칸 넘침 0: ' + narrow.overflowX);
-  assert.deepEqual(narrow.lanes.map((l) => l.id), ['laneLike', 'laneTrees', 'laneFresh', 'laneForYou']);
+  assert.deepEqual(narrow.lanes.map((l) => l.id), ['laneLike', 'laneTrees', 'laneFresh', 'laneForYou']); assert.equal(await p.locator('#goShorts').isVisible(), true, '휴대폰에는 쇼츠 한 줄');
   for (const l of narrow.lanes) assert.ok(l.cards > 0 && l.why.length > 0 && l.whyShown, '390 줄 이유·카드: ' + JSON.stringify(l));
   assert.deepEqual(await pressables(p, '#flow'), [], '로그인 390 누름 칸 44px');
   await p.setViewportSize({ width: 1366, height: 900 }); await p.waitForTimeout(200);
@@ -1672,7 +1672,7 @@ test('#3063 M1 5.1 홈: 손님 첫 화면 골격·잠금, 로그인 홈 이유 �
     await devB.go('/v51/?lang=' + lang);
     await pB.waitForFunction(() => document.documentElement.classList.contains('up') && typeof Store === 'object' && Store.nick === 'tester_b' && !document.getElementById('laneTrees').hidden, null, { timeout: 20000 });
     await pB.waitForFunction(() => !document.getElementById('likesBar').hidden, null, { timeout: 10000 });
-    const ko = lang === 'ko';      // 추천 트리는 한국어뿐이라 다른 말의 홈에는 넣지 않는다. 이 자료에는 B 의 것이 아닌 공개 순간이 없다
+    const ko = lang === 'ko'; if (ko) await pB.locator('.keepShorts').waitFor();      // 추천 트리는 한국어뿐이라 다른 말의 홈에는 넣지 않는다. 이 자료에는 B 의 것이 아닌 공개 순간이 없다
     const wide = await pB.evaluate(() => {
       const vis = (e) => !!e && e.getClientRects().length > 0 && getComputedStyle(e).display !== 'none' && getComputedStyle(e).visibility !== 'hidden';
       const el = (id) => document.getElementById(id);
@@ -1691,8 +1691,8 @@ test('#3063 M1 5.1 홈: 손님 첫 화면 골격·잠금, 로그인 홈 이유 �
     assert.equal(wide.resume, 'none', tag + ': 바로 재생 없음');
     assert.ok(wide.overflow <= 1 && wide.flowOverflow <= 1 && wide.headerOverflow <= 1, tag + ' 넘침 0 — ' + JSON.stringify([wide.overflow, wide.flowOverflow, wide.headerOverflow]));
     const shown = wide.lanes.filter((l) => l.shown);
-    assert.deepEqual(shown.map((l) => l.id), ko ? ['laneForYou'] : [], tag + ': 자료 있는 줄만(팔로우 없음 → laneFresh 숨김)');
-    for (const l of shown) assert.ok(l.cards > 0 && l.why.length > 0 && l.whyShown, tag + ' 줄 이유 한 줄: ' + JSON.stringify(l));
+    assert.deepEqual(shown.map((l) => l.id), ko ? ['laneKeep', 'laneForYou'] : [], tag + ': 자료 있는 줄만(팔로우 없음 → laneFresh 숨김)');
+    for (const l of shown.filter((x) => x.id !== 'laneKeep')) assert.ok(l.cards > 0 && l.why.length > 0 && l.whyShown, tag + ' 줄 이유 한 줄: ' + JSON.stringify(l));
     if (ko) assert.ok(wide.forYouCards > 0 && wide.forYouWhy.length > 0, tag + ': 나를 위한 순간 이유·카드');
     if (ko) assert.equal(wide.forYouCols, 4, tag + ': 나를 위한 순간 넷 칸');
     if (lang !== 'ko') {
