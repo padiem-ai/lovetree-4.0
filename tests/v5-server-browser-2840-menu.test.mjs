@@ -21,7 +21,7 @@ const isOn = async (p, name) => (await sw(p, name).getAttribute('aria-pressed'))
 test('#3213 19 · 20 내 메뉴와 설정: 디자인의 차례, 화면 친구는 로고와 같은 값, 고른 것은 새로 고쳐도 남고 실제로 바뀐다', OPT, async (t) => {
   const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 390 }), { p } = dev;
   await go(dev); await open(p);
-  assert.deepEqual(await p.locator('#mine .mnLi span').allTextContents(), ['대문 보기', '나를 팔로우한 러비', '내가 팔로우한 러비', '마음 누른 순간', '내가 쓴 댓글', '내 친구와 취향', '설정', '도움말', '나가기']);
+  assert.deepEqual(await p.locator('#mine .mnLi span').allTextContents(), ['대문 보기', '내 성적표', '내 체험', '나를 팔로우한 러비', '내가 팔로우한 러비', '마음 누른 순간', '내가 쓴 댓글', '내 친구와 취향', '설정', '도움말', '나가기']);
   assert.equal(await p.locator('#mine', { hasText: /포인트|출석/ }).count(), 0, '포인트는 숨긴 채로 둔다');
   await p.locator('#mine .mnPals [data-id=laugh]').click();
   assert.deepEqual(await p.evaluate(() => [Brand.pin, Brand.now, localStorage.getItem('lt72.brandPin'), document.querySelector('#brandChoices [data-friend=laugh]').getAttribute('aria-pressed')]), ['laugh', 'laugh', 'laugh', 'true'], '로고 옆 고르기와 같은 값');

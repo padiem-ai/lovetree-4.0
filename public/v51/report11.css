@@ -295,6 +295,6 @@ html[data-tour] #journey{max-height:none!important;width:100%!important;max-widt
 .rpOld b{font-size:16px;font-weight:780}
 .rpOld small{font-size:13.5px;color:var(--soft)}
 /* 누름 칸 */
-#journey :is(.mnX,.rpTabs button,.rpOpen,.rpFaces button,.tmSeg button){position:relative}#journey :is(.mnX,.rpTabs button,.rpOpen,.tmSeg button)::after{content:"";position:absolute;inset:min(0px,calc(50% - 22px)) 0}
+#journey :is(.mnX,.rpTabs button,.rpOpen,.rpFaces button,.tmSeg button){position:relative}#journey :is(.rpTabs button,.rpOpen,.tmSeg button)::after{content:"";position:absolute;inset:min(0px,calc(50% - 22px)) 0}#journey .mnX::after{content:"";position:absolute;inset:-1px}
 
 @media(prefers-reduced-motion:reduce){#journey *{animation:none!important}}

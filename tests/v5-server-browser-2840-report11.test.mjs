@@ -27,15 +27,15 @@ test('#3376 성적표: 점수는 실제로 센 것만 더하고, 다섯 칸이 �
     const dev = await device(browser, server.origin, { width, as: width === 390 ? 'subject-b' : 'subject-a' }), { p } = dev, sent = []; await seed(dev); p.on('request', (r) => sent.push(decodeURIComponent(r.url()) + ' ' + (r.postData() || '')));
     await p.evaluate(() => Space51.record()); await p.locator('#journey[open] .rpScore').waitFor();
     // 순간 여섯(6점) + 고른 느낌 넷(8점) + 속마음 하나(3점)
-    assert.equal(await p.locator('.rpSum h2').innerText(), '여상이에게 빠진 지 10일째'); assert.equal((await p.locator('.rpScore').innerText()).replace(/\s/g, ''), '17점');
+    assert.equal(await p.locator('.rpSum h2').innerText(), '여상이에게 빠진 지 10일째'); await until(p, () => document.querySelector('.rpScore').innerText.replace(/\s/g, '') === '17점');
     assert.deepEqual((await p.locator('.rpHow > div').allInnerTexts()).map((x) => x.replace(/\s+/g, ' ')), ['순간 6개 6점', '느낌 4번 8점', '속마음 1번 3점']);
     assert.deepEqual(await p.locator('.rpTabs button').allInnerTexts(), ['성적표', '과목표', '기록', '최애 비교', '취향 지도']);
-    for (const [name, sel] of [['성적표', '.rpHeart'], ['과목표', '.rpSubs .rpSub'], ['기록', '.rpLog .rpDay'], ['최애 비교', '.rpDuo canvas'], ['취향 지도', '#journey svg']]) {
+    for (const [name, sel] of [['성적표', '.rpHeart'], ['과목표', '.rpSubs .rpSub'], ['기록', '.rpLog .rpDay'], ['최애 비교', '.rpDuo canvas'], ['취향 지도', '.tmTwo']]) {
       await tab(p, name); await p.locator(sel).first().waitFor(); assert.ok(await fits(p, '#journey'), width + ' ' + name + ': 넘침');
       const a = await p.evaluate(auditHitOwners, { within: '#journey' }); assert.deepEqual([a.small, a.overlaps], [[], []], width + ' ' + name + ': 누름 칸');
     }
     // 과목표의 한 줄을 누르면 그 과목의 성적표
-    await tab(p, '과목표'); await p.locator('.rpSub', { hasText: '스포츠' }).click(); assert.equal((await p.locator('.rpScore').innerText()).replace(/\s/g, ''), '5점', '순간 셋과 느낌 하나');
+    await tab(p, '과목표'); await p.locator('.rpSub', { hasText: '스포츠' }).click(); await until(p, () => document.querySelector('.rpScore').innerText.replace(/\s/g, '') === '5점');      // 순간 셋과 느낌 하나. 숫자는 세면서 올라간다
     // 기록: 속마음은 이 화면에서만 펼쳐지고, 사진을 누르면 그 순간이 나온다
     await p.evaluate(() => { document.getElementById('journey').close(); }); await p.evaluate(() => Space51.record(Space51.crowd()[0][0], 'log')); await p.locator('.rpOpen', { hasText: '속마음 1개' }).click(); await p.locator('.rpFull', { hasText: SECRET }).waitFor();
     await p.locator('.rpPics button').first().click(); await until(p, () => location.pathname === '/v51/tree' && !document.getElementById('journey').open);
@@ -74,7 +74,7 @@ test('#3376 성적표로 들어가는 길: 내 프로필의 숫자, 내 메뉴�
   await go(dev, '/'); const got = []; p.on('request', (r) => got.push(new URL(r.url()).pathname)); await p.reload(); await up(p); await p.waitForTimeout(800); assert.deepEqual(got.filter((x) => /report|brag11|nearlog|savepic|tastemap11/.test(x)), [], '첫 화면은 성적표를 받지 않는다');
   await p.evaluate(() => Space51.record()); await until(p, () => /성적표가 생겨요/.test(document.getElementById('toast').textContent)); assert.equal(await p.locator('#journey[open]').count(), 0, '담은 것이 없으면 까닭을 말한다');
   await seed(dev);
-  await p.evaluate(() => LT.me()); await until(p, () => document.getElementById('meSum').ariaLabel === '여상이에게 빠진 지 10일째 성적표 보기'); assert.deepEqual((await p.locator('#meSum .meNums > span').allInnerTexts()).map((x) => x.replace(/\s+/g, ' ')), ['6 담은 순간', '1 적은 속마음', '4 고른 느낌']); await p.locator('#meSum').click(); await open(); await shut();
+  await p.evaluate(() => LT.me()); await until(p, () => document.getElementById('meSum')?.ariaLabel === '여상이에게 빠진 지 10일째 성적표 보기'); assert.deepEqual((await p.locator('#meSum .meNums > span').allInnerTexts()).map((x) => x.replace(/\s+/g, ' ')), ['6 담은 순간', '1 적은 속마음', '4 고른 느낌']); await p.locator('#meSum').click(); await open(); await shut();
   await p.locator('#meGo').click(); await p.locator('#mine').getByRole('button', { name: /^내 성적표/ }).click(); await open(); await shut();
   await p.evaluate(async () => { const j = await (await fetch('/v51/vip/data.json')).json(), m = j.무대.find((x) => !x.종류); localStorage.setItem('vip1633.stubs', JSON.stringify({ [m.이름 + '|' + m.곳 + '|' + m.날 + (m.팀 ? '|' + m.누구 : '')]: { at: Date.now(), last: Date.now(), m: 1 } })); });
   await p.locator('#meGo').click(); await p.locator('#mine').getByRole('button', { name: /^내 체험/ }).click(); await until(p, () => location.pathname === '/v51/space'); await p.locator('.my11 .my11Tk').waitFor(); assert.equal(await p.locator('.my11 .my11Tk').count(), 1);

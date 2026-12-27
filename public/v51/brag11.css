@@ -41,3 +41,5 @@ dialog#brag:has(.bgView.wide){width:min(720px,94vw)}
 
 dialog.savePic{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;border:0;padding:16px;box-sizing:border-box;background:#0a0910f0}dialog.savePic[open]{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px}
 .savePic img{max-width:100%;max-height:72vh;border-radius:10px;-webkit-touch-callout:default;-webkit-user-select:auto;user-select:auto;touch-action:auto;pointer-events:auto}.savePic p{margin:0;color:#faf9f3;font-size:17px;font-weight:700;letter-spacing:-.03em}.savePic button{height:46px;padding:0 26px;border:0;border-radius:23px;background:#faf9f3;color:#14121b;font:inherit;font-size:16px;font-weight:700}
+
+#brag .bgFace button{position:relative}#brag .bgFace button::after{content:"";position:absolute;inset:-1px}

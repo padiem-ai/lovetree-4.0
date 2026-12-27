@@ -382,7 +382,8 @@ test('#3376 대문의 단추는 이미 있는 기능으로 간다: 담기 · 내
   const dialog = () => p.waitForFunction(() => !!document.querySelector('dialog[open]') || Composer.on, null, { timeout: 8000 });
   await home();
   const said = await p.evaluate(() => { const all = [], go = (r) => { for (const e of r.querySelectorAll('*')) { if (e.shadowRoot) go(e.shadowRoot); if (e.matches('button,a') && e.checkVisibility()) all.push(e.textContent.trim() || e.getAttribute('aria-label')); } }; go(document.getElementById('door').shadowRoot); return all; });
-  for (const gone of ['이해하기', '내 성적표 보기', '맡겨 보기', '내 점수표', '발표 자료']) assert.equal(said.some((x) => x?.includes(gone)), false, '아직 없는 기능의 단추: ' + gone);
+  for (const gone of ['이해하기', '맡겨 보기', '내 점수표', '발표 자료']) assert.equal(said.some((x) => x?.includes(gone)), false, '아직 없는 기능의 단추: ' + gone);
+  assert.ok(said.includes('내 성적표 보기')); await p.locator('#door #cardShow').getByRole('button', { name: '내 성적표 보기' }).click(); await p.waitForFunction(() => document.getElementById('join').open, null, { timeout: 8000 }); await home();      // 손님은 들어온 뒤에
   await p.locator('#door #chanShow').getByRole('button', { name: '내 채널 담기' }).click(); await dialog(); await home();
   await p.locator('#door #shelf button').first().click(); await dialog(); await home();
   await p.locator('#door #shelf button').nth(1).click(); await dialog(); await home();
