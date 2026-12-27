@@ -32,7 +32,7 @@ const BigWide=(()=>{
  // ---------- 종이 ----------
  const put=(n,k)=>{if(k)n.dataset.paper=k;else delete n.dataset.paper},valid=k=>SET.some(s=>s[0]===k)?k:'',
  nowOf=(t,m=TreePage.now)=>paperTree===t&&paperView!==null?paperView:(()=>{if(Look&&m){const [v,k]=Look.lookOf({t,m},String(m.memo||'').trim());return Look.under(v)?valid(t?.looks?.paper):valid(k)}return valid(t?.looks?.paper)})();
- function sync(t,m=TreePage.now){if(!Look)void getLook().catch(()=>{});put(document.documentElement,on()&&t&&!page.hidden?nowOf(t,m):'')}
+ function sync(t,m=TreePage.now){if(!Look&&on())void getLook().catch(()=>{});put(document.documentElement,on()&&t&&!page.hidden?nowOf(t,m):'')}
  function pickPaper(t,k){
   if(own(t)){
    const m=TreePage.now||t.moments?.[0];if(Look&&m){const [v]=Look.lookOf({t,m},String(m.memo||'').trim());Look.choose({t,m},v==='letter'?'letter':'stick',k);sync(t,m);try{TreePage.repaint()}catch{}}

@@ -486,6 +486,7 @@ test('#3376 두 기기: 서로 다른 순간의 모양을 바꿔도 둘 다 남�
   const { server, browser } = await start(t), a = await device(browser, server.origin, { width: 1366 }); await a.go('/v51/');
   const key = await save(a, make(3, (i) => ({ memo: '모양 메모 ' + i }))); await open51(a, key);
   const b = await device(browser, server.origin, { width: 1366 }); await open51(b, key);
+  const puts = []; for (const d of [a, b]) d.p.on('request', (r) => { if (r.method() === 'PUT' && r.url().includes('/api/v5/tree-extras')) puts.push([d === a ? 'a' : 'b', r.postData()]); });
   await showShape(a.p, 'shape:letter'); await openKinds(a.p); await a.p.locator('#letter .mkPop [data-pick="kind:sky"]').click();
   await a.p.waitForFunction(async (k) => JSON.stringify((await ServerApi.extrasNow(TreePage.tree.key))?.looks?.mv?.[k]) === '["letter","sky"]', id(0), { timeout: 10000 });
   await b.p.locator('#seeNext').click(); await until(b.p, () => TreePage.at === 1);
@@ -494,7 +495,7 @@ test('#3376 두 기기: 서로 다른 순간의 모양을 바꿔도 둘 다 남�
   await a.p.waitForFunction(async ({ x, y }) => { const mv = (await ServerApi.extrasNow(TreePage.tree.key))?.looks?.mv || {}; return JSON.stringify(mv[x]) === '["letter","sky"]' && JSON.stringify(mv[y]) === '["tv","heart"]'; }, { x: id(0), y: id(1) }, { timeout: 10000 });
   await open51(a, key); await a.p.waitForFunction(() => { const n = document.getElementById('letter'); return n?.dataset.view === 'letter' && n?.dataset.paper === 'sky'; }, null, { timeout: 10000 });
   await open51(b, key); await b.p.locator('#seeNext').click(); await until(b.p, () => TreePage.at === 1);
-  await b.p.waitForFunction(() => { const n = document.getElementById('letter'); return n?.dataset.view === 'tv' && n?.dataset.tv === 'heart'; }, null, { timeout: 10000 }).catch(async (e) => { const info = await b.p.evaluate(() => ({ at: TreePage.at, now: TreePage.now?.momentKey, looks: TreePage.tree?.looks, store: Store.trees.find((t) => t.key === TreePage.tree?.key)?.looks, letter: !!document.getElementById('letter'), ds: document.getElementById('letter')?.dataset, strip: document.querySelector('#say .swap [aria-pressed=true]')?.dataset.strip, memo: TreePage.now?.memo, hidden: document.getElementById('paperSlot')?.hidden })); throw new Error('DEBUG ' + JSON.stringify(info)); });
+  await b.p.waitForFunction(() => { const n = document.getElementById('letter'); return n?.dataset.view === 'tv' && n?.dataset.tv === 'heart'; }, null, { timeout: 10000 }).catch(async (e) => { const info = await b.p.evaluate(async () => ({ server: (await ServerApi.readTreeExtras({ treeId: TreePage.tree?.key }))?.looks, ls: localStorage.getItem('lt5.extra.' + (globalThis.ServerApi?.subject?.() || 'guest')), at: TreePage.at, now: TreePage.now?.momentKey, looks: TreePage.tree?.looks, store: Store.trees.find((t) => t.key === TreePage.tree?.key)?.looks, letter: !!document.getElementById('letter'), ds: document.getElementById('letter')?.dataset, strip: document.querySelector('#say .swap [aria-pressed=true]')?.dataset.strip, memo: TreePage.now?.memo, hidden: document.getElementById('paperSlot')?.hidden })); throw new Error('DEBUG ' + JSON.stringify({ ...info, puts })); });
   assert.deepEqual([...a.errors, ...b.errors], []);
 });
 
@@ -569,6 +570,10 @@ test('#3376 look12.js 와 look12.css 는 첫 화면에서 받지 않고 넓은 �
   const key = await save(dev, make(2, (i) => ({ memo: '속마음 ' + i }))); await open51(dev, key);
   await p.waitForFunction(() => !!document.querySelector('#letter .mkShapes button'), null, { timeout: 10000 });
   assert.deepEqual([...new Set(got)].sort(), ['/v51/look12.css', '/v51/look12.js', '/v51/reel-words.js']);
+  // 좁은 화면 트리는 모양 줄이 없으니 look12.js 를 받지 않는다
+  const narrow = await device(browser, server.origin, { width: 390 }), got2 = []; narrow.p.on('request', (r) => { const f2 = new URL(r.url()).pathname; if (f2 === '/v51/look12.js' || f2 === '/v51/look12.css' || f2 === '/v51/reel-words.js') got2.push(f2); });
+  await open51(narrow, key); await narrow.p.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  assert.deepEqual(got2, [], '좁은 화면 트리에서는 받지 않는다'); await narrow.ctx.close();
   assert.deepEqual(dev.errors, []);
 });
 
