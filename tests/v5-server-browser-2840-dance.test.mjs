@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { REQUIRE, SITE, startV5Server } from './helpers/v5-server-2840.mjs';
 import { launchBrowser, skip } from './helpers/v5-server-2840-browser.mjs';
 
-const SLOW = !!process.env.GITHUB_ACTIONS;      // GitHub 의 컴퓨터에는 그림 장치가 없어 캐릭터 하나에 10초쯤 걸린다. 거기서는 셋만 보고, 열둘은 그림 장치가 있는 컴퓨터에서 다 본다
+const SLOW = !!process.env.GITHUB_ACTIONS;      // GitHub 의 컴퓨터에는 그림 장치가 없어 캐릭터 하나에 10초쯤 걸린다. 거기서는 휴대폰 폭에서 셋만 보고, 두 폭과 열둘은 그림 장치가 있는 컴퓨터에서 다 본다
 const opts = (timeout) => ({ skip: REQUIRE ? false : skip, timeout });
 const until = (p, fn, arg) => p.waitForFunction(fn, arg, { timeout: 40000 });
 const start = async (t) => { const server = await startV5Server({ root: SITE }), browser = await launchBrowser(); t.after(async () => { await browser.close(); await server.close(); }); return { browser, origin: server.origin }; };
@@ -21,7 +21,7 @@ const still = async (p) => { const a = await p.evaluate(() => [dance.t, dance.ra
 const settings = (p) => p.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('lt72.dance.')).sort());
 
 // 그림 장치가 없는 컴퓨터에서는 한 폭에 2분이 넘게 걸려 폭마다 따로 잰다
-for (const width of [1366, 390]) test('#3376 따라 하기 ' + width + ': 예시 춤을 돌려 보고, 느리게 · 거울 · 보는 자리 · 사람 수 · 배경 · 캐릭터를 바꾸며 따라 한다', opts(240000), async (t) => {
+for (const width of SLOW ? [390] : [1366, 390]) test('#3376 따라 하기 ' + width + ': 예시 춤을 돌려 보고, 느리게 · 거울 · 보는 자리 · 사람 수 · 배경 · 캐릭터를 바꾸며 따라 한다', opts(240000), async (t) => {
   const { browser, origin } = await start(t);
   {
     const phone = width === 390, { ctx, p, errors, out, got, open } = await visitor(browser, origin, { width, height: phone ? 844 : 820 }), tap = (s) => p.locator(s).click(), sheet = async (k) => { if (phone) { await p.keyboard.press('Shift'); /* 저절로 사라진 아래 줄을 부른다 */ await p.locator('#tabs [data-t=' + k + ']').click(); } };
