@@ -247,7 +247,7 @@
 | `lt72.nearEye`, `lt72.nearBot0`, `lt72.nearBot1`, `vol9` | 이해하기에서 마지막에 본 첫 장면, 처음 안내를 보았다는 표시, 재생기에서 맞춘 소리 크기 |
 | `lt72.doorSeen`, `lt72.tourSound` | 대문을 보았다는 표시(받은 링크의 끝에서 대문을 다시 권하지 않으려고), 대문의 다가가기 시연에서 소리를 켤지 |
 | `lt72.how.…`, `lt72.tip.…`, `lt72.walk.…`, `lt72.brandHintSeen`, `lt72.rlHint`, `lt.wallTold` | 안내를 이미 보았다는 표시 |
-| `vip1633.ahead`, `vip1633.loop`, `vip1633.sort`, `vip1633.ticketMat`, `vip1633.autoTold`, `vip1633.stickTold`, `vip1633.turned` | 다가가기의 보기 설정(영상이 뜨는 데 걸린 시간, 반복, 공연 차례, 티켓 종이)과 안내를 보았다는 표시 |
+| `vip1633.ahead`, `vip1633.loop`, `vip1633.sort`, `vip1633.ticketMat`, `vip1633.autoTold`, `vip1633.stickTold`, `vip1633.howTold`, `vip1633.turned` | 다가가기의 보기 설정(영상이 뜨는 데 걸린 시간, 반복, 공연 차례, 티켓 종이)과 안내를 보았다는 표시 |
 | `lt5.preview.settings`, `lt5.sample.db`, `lt5.sample.session` | 서버 없이 도는 미리 보기 층의 값(7절) |
 
 ### 4.3 탭을 닫으면 사라지는 값 (sessionStorage)
@@ -260,7 +260,7 @@
 | `lt72.lang` | 주소로 고른 언어 |
 | `lt72.make51`, `lt72.remake` | 만들던 놀이와 다시 만들기의 초안 |
 | `lt51.owner` | 위 값들의 주인 표시(계정 번호의 요약값). 로그아웃 · 탈퇴하면 삭제 |
-| `vip1633.me`, `vip1633.visited`, `vip1633.stay`, `vip1633.cuts`, `vip1633.view`, `vip1633.since`, `vip1633.team`, `vip1633.kind`, `vip1633.owner`, `lt72.vipFrom` | 다가가기에서 부를 이름과 캐릭터, 앉아 본 자리와 시간, 고른 컷, 보던 자리, 돌아갈 주소와 주인 표시(계정 번호의 요약값). 로그아웃하거나 회원이 바뀌면 삭제 |
+| `vip1633.me`, `vip1633.visited`, `vip1633.stay`, `vip1633.cuts`, `vip1633.view`, `vip1633.since`, `vip1633.team`, `vip1633.kind`, `vip1633.eye`, `vip1633.owner`, `lt72.vipFrom` | 다가가기에서 부를 이름과 캐릭터, 앉아 본 자리와 시간, 고른 컷, 보던 자리, 돌아갈 주소와 주인 표시(계정 번호의 요약값). 로그아웃하거나 회원이 바뀌면 삭제 |
 | `vip1633.door`, `vip1633.pit.name`, `vip1633.pit.sid`, `vip1633.pit.x`, `vip1633.pit.y` | 이 탭에서 고른 문(콘서트 가기 · 내가 PD · 첫눈에 반하기), 객석의 내 이름과 자리 |
 | `lt72.doorway`, `lt72.doorAt` | 대문을 권하는 카드를 이미 보인 링크의 번호, 대문에서 체험으로 갔다가 돌아올 칸 |
 | `lt51.mine` | 내 메뉴에서 열어 둔 자리 |

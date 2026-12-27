@@ -44,7 +44,7 @@ const danceKeys = () => { try { return Object.keys(localStorage).filter((k) => k
 const dropKey = (k) => { try { localStorage.removeItem(k); } catch {} };
 // 다가가기(/v51/vip/)가 vip1633.* 에 적는 것. 보기 설정 말고는 모두 회원의 것이다: 순간 · 티켓 · 붙인 자리 · 남긴 말 · 공연 기록 · 본 자리 · 부른 이름.
 // 치워 둔 것(vip1633.away.<주인>)은 그 회원이 나갈 때만 삭제한다.
-const VIP_SET = /^vip1633\.(?:ahead|loop|sort|ticketMat|autoTold|stickTold|turned|walked|entered|enteredT|away\..*)$/;
+const VIP_SET = /^vip1633\.(?:ahead|loop|sort|ticketMat|autoTold|stickTold|howTold|turned|walked|entered|enteredT|away\..*)$/;
 export const vipKeys = (box) => Object.keys(box).filter((k) => k.startsWith('vip1633.') && !VIP_SET.test(k));
 export function dropVip(mark = '') {
   for (const kind of ['localStorage', 'sessionStorage']) try {

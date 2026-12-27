@@ -3,7 +3,7 @@
 //     재생기는 둘을 번갈아 쓴다. 위에 아무것도 덮지 않고, 새 자리가 움직이기 시작하면 앞 자리를 끈다. 200px 보다 작으면 틀지 않는다.
 //   이해하기: 한 장면을 저마다의 눈으로. 한순간이면 눈을 바꿔도 시간이 이어지고, 여러 순간이면 눈마다 새로 시작한다. 장면은 처음 열 때 받는다(near-eyes.js · vip/eyes.json).
 //   따라 하기: 우리 무대가 들어 있는 예시 춤으로 돈다(/v51/dance/demo.js).
-import {STAGES} from './near-data.js';
+import {STAGES,inAct} from './near-data.js';
 import {NW} from './near-words.js';
 import {sheet} from '/v5/limone/shapes.js';
 document.adoptedStyleSheets=[...document.adoptedStyleSheets,await sheet('/v51/limone/near.css')];
@@ -14,15 +14,18 @@ const seat=(v,ball,inside)=>{from();location.assign('/v51/vip/'+(v?'?v='+v+(insi
 const photo=(img,v)=>{const low='https://i.ytimg.com/vi/'+v+'/mqdefault.jpg';img.alt='';img.decoding='async';img.onload=()=>{if(img.naturalWidth<200&&img.src!==low)img.src=low;else img.classList.add('in')};img.onerror=()=>{if(img.src!==low)img.src=low};img.src='https://i.ytimg.com/vi/'+v+'/maxresdefault.jpg'};
 let ytP=null;const api=()=>ytP||(ytP=new Promise(ok=>{if(window.YT?.Player)return ok();const was=window.onYouTubeIframeAPIReady;window.onYouTubeIframeAPIReady=()=>{was?.();ok()};if(!document.querySelector('script[src*="iframe_api"]')){const s=document.createElement('script');s.src='https://www.youtube.com/iframe_api';document.head.append(s)}}));
 // 처음 보이는 공연: 한 노래를 여러 카메라로 담은 것 가운데 하나
-const FROM=38,SPAN=80,many=STAGES.map((x,i)=>x[4]?i:-1).filter(i=>i>=0);const start=[many[Math.floor(Math.random()*many.length)]??0,0],loud=()=>+localStorage.getItem('vol9')||100;let E=null,moreEyes=null,tag9='',sound=readLocal('nearQuiet')!=='1',live=0;      // 처음부터 소리로. 끄면 기억한다
+const FROM=38,SPAN=80,many=STAGES.map((x,i)=>x[4]?i:-1).filter(i=>i>=0);const start=[many[Math.floor(Math.random()*many.length)]??0,0],loud=()=>+localStorage.getItem('vol9')||100;let E=null,moreEyes=null,pick=[-1,-1],sound=readLocal('nearQuiet')!=='1',live=0;      // 처음부터 소리로. 끄면 기억한다
 const clock=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');
 // 이해하기의 자료. 처음 온 사람은 대표 장면, 다시 오면 지난번과 다른 한순간 장면부터
 const eyes=()=>import('./near-eyes.js').then(m=>{if(E)return;E=m;const was=readLocal('nearEye'),l=E.EYES.map((x,i)=>x[3]&&x[2][0][1]!==was?i:-1).filter(i=>i>=0);start[1]=was==null?0:l[Math.floor(Math.random()*l.length)]??0;storeLocal('nearEye',E.EYES[start[1]][2][0][1])});
 const eyesMore=()=>moreEyes||(moreEyes=fetch('/v51/vip/eyes.json').then(r=>r.ok?r.json():[]).then(l=>{const had=new Set(E.EYES.map(x=>x[2][0][1]));E.EYES.push(...l.filter(x=>!had.has(x[2][0][1])))}).catch(()=>{moreEyes=null}));
 // 누구야 · 뭐야: 미리 모아 둔 자료로 답하는 말풍선 창. 열려 있는 동안 영상은 쉰다
 const about=o=>void Promise.all([import('/v51/know.js'),new Promise(ok=>{if(document.getElementById('knowCss'))return ok();const c=Object.assign(document.createElement('link'),{id:'knowCss',rel:'stylesheet',href:import.meta.resolve('/v51/know.css')});c.onload=c.onerror=ok;document.head.append(c)})]).then(()=>Know.open(o),()=>LT.toast(T('listLoadFailed')));
+// 세 화면이 같은 자리에 같은 줄을 갖는다: 갈래 단추와 찾기
+function finder(say,go){const f=el('form','nrFind'),i=el('input','');i.type='search';i.placeholder=say;i.ariaLabel=say;i.autocomplete='off';i.enterKeyHint='search';f.innerHTML='<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>';f.append(i);f.onsubmit=e=>{e.preventDefault();const q=i.value.trim();if(q)go(q);else i.focus()};return f}
+const bar9=(label,chips,find)=>{const w=el('div','nrBar'),n=el('nav','nrCat');n.ariaLabel=label;n.append(...chips);w.append(n,find);w.nav=n;return w};
 function hall(ball=false){
- let L=ball?E.EYES.filter(x=>E.inTag(x,tag9)):STAGES;const k=ball?1:0,s=el('section','nr'),row=el('div','nrRow'),foot=el('footer','nrFoot'),name=el('div','nrName'),act=el('div','nrAct'),line=el('i','nrLine'),num=el('span','nrNum'),me=++live;
+ const k=ball?1:0,has=ball?E.inTag:inAct;let L=(ball?E.EYES:STAGES).filter(x=>has(x,pick[k]));const s=el('section','nr'),row=el('div','nrRow'),foot=el('footer','nrFoot'),name=el('div','nrName'),act=el('div','nrAct'),line=el('i','nrLine'),num=el('span','nrNum'),me=++live;
  let on=0,list=[],panels=[],touched=still(),cam=[],front=null,ask=0,base=null,turnAt=0,want=0,touchAt=0;
  const now=()=>base===null?0:(performance.now()-base)/1000;      // 공연이 흐른 시간. 자리를 바꿔도 멈추지 않는다
  const song=()=>ball?0:FROM+now()%SPAN;
@@ -46,7 +49,7 @@ function hall(ball=false){
    setTimeout(()=>{put(c,lay());c.box.classList.add('on');front=c;turnAt=performance.now();if(old&&old!==c){old.box.classList.remove('on');setTimeout(()=>{if(front!==old)try{old.p.pauseVideo()}catch{}},400)}if(sound&&(navigator.userActivation?.hasBeenActive??true))try{old&&old!==c&&old.p.mute();c.p.unMute();c.p.setVolume(loud())}catch{}},ball?260:0)};
  const turn=i=>{on=i;panels.forEach((p,j)=>p.classList.toggle('on',j===i));lay();front?.box.classList.remove('on')};
  const open=(i,soon)=>{if(i===on)return;turn(i);turnAt=performance.now();clearTimeout(want);want=setTimeout(()=>prep(i),soon?60:320)};
- const paint=()=>{if(!L[start[k]])start[k]=0;const [who,what,l,same,tags]=L[start[k]],mix=ball&&(tags[0]===E.REAL||tags[0]===E.JOB),solo=ball&&!mix&&(E.BALL.has(who)||tags[0]===E.FOOT&&same);list=l;
+ const paint=()=>{if(!L[start[k]])start[k]=0;const [who,what,l0,same,tags]=L[start[k]],l=ball&&pick[1]===3?E.outer(l0):l0,mix=ball&&(tags[0]===E.REAL||tags[0]===E.JOB),solo=ball&&!mix&&(E.BALL.has(who)||tags[0]===E.FOOT&&same);list=l;
   const sub=el('span','',mix?who:ball?solo?NW('player',{ball:E.BALL.has(who)?E.BASKET:E.FOOT,who}):tags[0]+' · '+who:what),names=mix?[]:String(who).split(' · ');
   sub.append(el('i','nrMood',' · '+NW(ball?same?'on':mix?tags[0]===E.JOB?'job':'real':'each':tags?'one':'same')),button('nrWho',NW(mix?'what':'who'),()=>{const z=l[on]||l[0];about({id:z[1],name:who+' '+what,who:names.map(n=>({n,team:ball?'':n,sport:ball})),first:names[0]||''})}));sub.lastChild.ariaLabel=who+' '+NW(mix?'what':'who');
   const h9=el('b','',ball?what:who);if(ball)h9.append(el('i','nrSame'+(same?' one':''),same?E.SAME:E.EACH));name.replaceChildren(h9,sub);num.textContent=(start[k]+1)+' / '+L.length;ask++;base=null;on=0;cam.forEach(c=>{c.box.classList.remove('on');try{c.p.pauseVideo()}catch{}});front=null;
@@ -55,8 +58,10 @@ function hall(ball=false){
  const snd=button('nrMore nrSnd','',()=>{sound=!sound;storeLocal('nearQuiet',sound?'0':'1');hear();try{const p=front?.p;if(p)sound?(p.unMute(),p.setVolume(loud())):p.mute()}catch{}}),hear=()=>{snd.textContent=NW(sound?'hush':'loud');snd.setAttribute('aria-pressed',sound)};hear();if(still())snd.hidden=true;
  act.append(ar('‹',-1,NW(ball?'prevE':'prev')),num,ar('›',1,NW(ball?'nextE':'next')),snd,button('nrMore nrAll',NW(ball?'allE':'all'),()=>seat('',ball)),button('nrGo',NW('go'),()=>seat(list[on][1],ball,true)));
  const time=el('time','nrTime');line.append(el('i',''));foot.append(line,time,name,act);
- // 종목 줄: 늘 보이는 목록. 누르면 그 종목만 넘겨 본다
- if(ball){const bar=el('nav','nrCat');bar.ariaLabel=NW('cat');const fill=()=>{bar.replaceChildren(...['',...E.TAGS].map(t=>{const n=E.EYES.filter(x=>E.inTag(x,t)).length;if(!n)return '';const b=button(t===E.SAME||t===E.EACH?'two':'',t||NW('every'),()=>{if(tag9===t&&t)t='';tag9=t;L=E.EYES.filter(x=>E.inTag(x,t));start[k]=0;touched=still();fill();paint();[...bar.children].find(x=>x.getAttribute('aria-pressed')==='true')?.scrollIntoView({block:'nearest',inline:'center',behavior:'smooth'})});b.append(el('small','',String(n)));b.setAttribute('aria-pressed',String(tag9===t));return b}).filter(Boolean))};fill();s.append(bar);eyesMore().then(()=>{if(me!==live)return;L=E.EYES.filter(x=>E.inTag(x,tag9));num.textContent=(start[k]+1)+' / '+L.length;fill()})}
+ // 갈래 줄: 늘 보이는 목록. 누르면 그 갈래만 넘겨 보고, 한 번 더 누르면 모두로 돌아간다
+ {const say=ball?['c0','c1','c2','c3','c4']:['a0','a1','a2'],all=()=>ball?E.EYES:STAGES,find=finder(NW(ball?'find':'findAct'),q=>{from();location.assign('/v51/vip/?list='+(ball?'sport':'1')+'&q='+encodeURIComponent(q))}),bar=bar9(NW(ball?'cat':'act'),[],find);
+  const fill=()=>{const now=pick[k];bar.nav.replaceChildren(...[-1,...say.keys()].map(t=>{if(t>=0&&!all().some(x=>has(x,t)))return '';const b=button('',t<0?NW('every'):NW(say[t]),()=>{pick[k]=now===t?-1:t;L=all().filter(x=>has(x,pick[k]));start[k]=0;touched=still();fill();paint();[...bar.nav.children].find(x=>x.getAttribute('aria-pressed')==='true')?.scrollIntoView({block:'nearest',inline:'center',behavior:'smooth'})});b.setAttribute('aria-pressed',String(now===t));return b}).filter(Boolean))};
+  fill();s.append(bar);if(ball)eyesMore().then(()=>{if(me!==live)return;L=E.EYES.filter(x=>has(x,pick[k]));num.textContent=(start[k]+1)+' / '+L.length;fill()})}
  s.append(row,foot);paint();if(!still())setTimeout(()=>me===live&&show()&&walk(s,ball),1800);
  new ResizeObserver(()=>{const A=lay();if(A&&front)put(front,A)}).observe(row);
  const id=setInterval(()=>{if(me!==live||s.dataset.up&&!s.isConnected){clearInterval(id);cam.forEach(c=>{try{c.p.destroy()}catch{}});return}if(!s.isConnected)return;s.dataset.up='1';
@@ -86,7 +91,9 @@ function lines(){
   let on=true;const tell=v=>show.contentWindow?.postMessage({tour:'hold',on:v},location.origin);
   const eye=setInterval(()=>{if(!stage.isConnected){clearInterval(eye);return}const v=!document.hidden&&stage.getClientRects().length>0&&!document.querySelector('dialog[open]');if(v!==on){on=v;tell(!v)}},400);
   const again=e=>{if(!stage.isConnected){removeEventListener('message',again);return}if(e.source===show.contentWindow&&e.origin===location.origin&&e.data?.tour==='skip')show.remove()};addEventListener('message',again)}
- name.append(el('b','',NW('dance')),el('span','',NW('danceSay')));act.append(button('nrGo',NW('danceGo'),dance));foot.append(el('i','nrLine'),name,act);s.append(stage,foot);return s
+ name.append(el('b','',NW('dance')),el('span','',NW('danceSay')));act.append(button('nrGo',NW('danceGo'),dance));foot.append(el('i','nrLine'),name,act);
+ const room=k=>button('',NW(k),()=>{try{localStorage.setItem('lt72.dance.room',JSON.stringify(k))}catch{}dance()});
+ s.append(bar9(NW('room'),[...['wood','tv','arena','club'].map(room),button('nrAsk',NW('line'),()=>{from();location.assign('/v51/vip/?list=1&who='+encodeURIComponent('@연습'))})],finder(NW('findDance'),q=>LT.go('/find?q='+encodeURIComponent(NW('danceQ',{q}))))),stage,foot);return s
 }
 // 이해하기의 자료를 받는 동안 다른 칸으로 옮기면 그리지 않는다
 const PARTS=[()=>hall(),()=>{const w=el('div','');void eyes().then(()=>{if(w.isConnected)w.replaceWith(hall(true))},()=>LT.toast(T('listLoadFailed')));return w},lines],page=document.getElementById('plays');

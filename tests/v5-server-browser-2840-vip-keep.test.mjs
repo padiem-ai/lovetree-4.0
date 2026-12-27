@@ -76,7 +76,7 @@ test('#3376 다가가기: 로그인이 풀리면 손님에게 보이지 않게 �
 test('#3376 다가가기: [안내]가 열리고, 그동안 재생기는 비켜 쉬며, 뒤로 가기는 안내만 닫는다', opts(120000), async (t) => {
   const { browser, origin } = await start(t);
   for (const [width, height] of [[1366, 900], [390, 844]]) {
-    const { p, errors } = await visitor(browser, origin, { width, height }); await p.locator('.helpB:visible').first().click(); await p.locator('.g11').waitFor(); assert.equal(await p.locator('.g11 details').count(), 7);
+    const { p, errors } = await visitor(browser, origin, { width, height }); await p.locator('.helpB:visible').first().click(); await p.locator('.g11').waitFor(); assert.equal(await p.locator('.g11 details').count(), 9);
     const small = await p.locator('.g11 :is(button,summary)').evaluateAll((l) => l.map((e) => e.getBoundingClientRect()).filter((r) => r.height < 43.5 || r.width < 43.5).length); assert.equal(small, 0, '누름 칸 44px'); assert.ok(await p.evaluate(() => document.querySelector('.g11>div').scrollWidth <= document.querySelector('.g11>div').clientWidth + 1));
     await p.keyboard.press('Escape'); await until(p, () => !document.querySelector('.g11') && !history.state?.guide);
     await sit(p); await at(p, 33); await p.locator('#more').click(); await p.locator('#seat .helpB').click(); await p.locator('.g11').waitFor(); assert.deepEqual(await p.evaluate(() => [vip.p.getPlayerState(), getComputedStyle(document.querySelector('#screen iframe')).visibility]), [2, 'hidden']);
