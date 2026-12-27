@@ -240,3 +240,18 @@ test('#3379 휴대폰 옮기기 판: 360 · 390 · 430 폭과 눕힌 화면에�
     await until(p, () => document.getElementById('momentMenu').hidden);
   }
 });
+
+test('#3379 메뉴를 닫자마자 다른 화면으로 가도 늦게 온 뒤로 가기가 새 화면을 되돌리지 않고, 메뉴만 닫으면 기록이 한 칸 돌아온다', SKIP(90000), async (t) => {
+  const { p, tree, menu } = await open(t, 390);
+  const key = await p.evaluate(async (video) => {
+    const t = await account.save({ name: '메뉴 기록', skin: 'mind', moments: [1, 2].map((n) => ({ momentKey: 'mv51-hist-000' + n, id: video, start: n * 10, hit: n * 10 + 1, end: n * 10 + 8, whole: false, out: false, note: '순간 ' + n, memo: '', shape: '', vertical: false, videoTitle: '영상' })) });
+    await Store.load(); return t.key;
+  }, VIDEO);
+  await tree(key);
+  await menu(); assert.equal(await p.evaluate(() => history.state?.momentMenu === true), true);
+  await p.evaluate(() => TreePage.escape()); await until(p, () => !history.state?.momentMenu);
+  await menu();
+  await p.evaluate(() => { TreePage.escape(); LT.go('/space'); });
+  await p.waitForTimeout(700);      // 늦게 오는 뒤로 가기가 있으면 이 사이에 온다
+  assert.equal(await p.evaluate(() => location.pathname.endsWith('/space')), true, '새로 연 화면에 그대로 있다');
+});
