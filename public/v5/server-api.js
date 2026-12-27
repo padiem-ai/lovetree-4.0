@@ -202,7 +202,21 @@ async function http(path,{method='GET',body,retry=true,headers={},silent=false,k
  }
  // 기기에서 고친 칸을 최신 기기 값에 얹고 '아직 안 보냄'으로 적는다(읽기와 쓰기 사이에 기다림이 없다).
  // 기기 칸에 적지 못했으면(저장 공간 없음) 보낼 값을 돌려준다.
+ // 어느 칸을 마지막으로 고친 것이 어느 저장인지 센다. 늦게 온 답이 그 뒤에 고친 칸을 옛 값으로 되돌리지 않게 한다(#3281).
+ const touch=new Map();let touchN=0;
+ const cells=part=>[...Object.keys(part||{}).filter(k=>k!=='moments').map(k=>[k]),...Object.entries(part?.moments||{}).flatMap(([k,m])=>m&&typeof m==='object'?Object.keys(m).map(f=>['moments',k,f]):[['moments',k]])];
+ const touched=(id,part)=>{const n=++touchN;for(const c of cells(part))touch.set(JSON.stringify([id,...c]),n);return n};
+ function lastTouched(id,part,n){
+  const out={};
+  for(const c of cells(part)){
+   if(touch.get(JSON.stringify([id,...c]))!==n)continue;
+   if(c.length===1)out[c[0]]=part[c[0]];
+   else{out.moments??={};if(c.length===2)out.moments[c[1]]=part.moments[c[1]];else(out.moments[c[1]]??={})[c[2]]=part.moments[c[1]][c[2]]}
+  }
+  return out
+ }
  function keepExtras(id,part){
+  touched(id,part);
   const all=extras(),had=!!all.trees[id]?.kind;
   all.trees[id]=patchExtras(all.trees[id],part);
   // 서버에 줄이 없거나 처음 올리기 전이면 기기 값을 통째로, 아니면 바뀐 칸만 보낸다 — 다른 기기가 고친 칸을 옛 값으로 덮지 않게.
@@ -1784,14 +1798,18 @@ async function http(path,{method='GET',body,retry=true,headers={},silent=false,k
  async function saveExtrasStrict(treeId,part){
   await ready();
   const id=String(treeId??''),extra=part&&typeof part==='object'&&!Array.isArray(part)?part:{};
-  const key=extraKey(),all=extras(key),mark=all.unsent?.[id]?.n,pending=all.unsent?.[id]?.body,body=pending?patchExtras(pending,extra):extra;
+  const key=extraKey(),all=extras(key),mark=all.unsent?.[id]?.n,rev=all.rev?.[id],turn=touched(id,extra),pending=all.unsent?.[id]?.body,body=pending?patchExtras(pending,extra):extra;
   const got=await http('/api/v5/tree-extras',{method:'PUT',body:{treeId:id,extras:body},keepalive:true});
   const row=got?.extras??null;
   if(row){
    const here=extras(key),local=here.trees[id];
-   const newer=here.unsent?.[id]&&here.unsent[id].n!==mark?here.unsent[id].body:null;      // 보내는 사이에 또 고친 칸(느낌 등)은 서버의 옛 값으로 덮지 않고 '안 보냄' 표시도 남긴다
-   here.trees[id]=newer?patchExtras(fromServerExtras(row,local),newer):fromServerExtras(row,local);
-   if(!newer&&here.unsent&&here.unsent[id]){const left={...here.unsent};delete left[id];if(Object.keys(left).length)here.unsent=left;else delete here.unsent}
+   // 보내는 사이에 이 트리를 또 고쳤으면(느낌 등) 이 답은 옛 것일 수 있다. 이번에 보낸 칸만 얹고, 안 보낸 표시는 남긴다.
+   const left0=here.unsent?.[id],moved=here.rev?.[id]!==rev||!!left0&&left0.n!==mark;
+   if(moved){
+    const mine=lastTouched(id,extra,turn);here.trees[id]=patchExtras(local,mine);
+    if(left0)here.unsent={...here.unsent,[id]:{...left0,body:patchExtras(left0.body,mine)}};
+   }else here.trees[id]=fromServerExtras(row,local);
+   if(!moved&&here.unsent&&here.unsent[id]){const left={...here.unsent};delete left[id];if(Object.keys(left).length)here.unsent=left;else delete here.unsent}
    here.rev={...(here.rev||{}),[id]:stamp()};setExtras(here,key);pulled.add(id);bare.delete(id)
   }
   return row
