@@ -157,10 +157,12 @@ function sync(fresh) {
 }
 
 // ---------- 나가기 · 회원 바뀜 ----------
-let retry = 0;
+let retry = 0, leaving = false;      // leaving: 로그인이 풀린 것이 아니라 [나가기]를 눌렀다
 async function moved(id) {
   if (gone) return; gone = true;
   document.documentElement.classList.add('gone9'); window.vip?.stop();
+  // 나간 회원의 것은 치워 두지 않고 삭제한다. 다른 탭이 비운 뒤에 이 화면이 한 번 더 적은 것도 함께다
+  if (leaving) try { const { tagOf, dropVip } = await rules(); dropVip(await tagOf(known)); } catch { /* 저장할 수 없는 브라우저 */ }
   await settle(id).catch(() => {});
   location.replace('/v51/vip/?list=1');
 }
@@ -172,17 +174,18 @@ async function check() {
   if (id === known) return;
   if (known) { await moved(id); return; }
   // 손님이 로그인했다: 지금까지 만든 것은 이 회원의 것이 되고, 보던 화면은 그대로 둔다
-  known = id; if (await settle(id)) say('vip:fresh'); say('vip:me'); void sync(true);
+  known = id; leaving = false; if (await settle(id)) say('vip:fresh'); say('vip:me'); void sync(true);
 }
 addEventListener('storage', (e) => {
   if (e.storageArea && e.storageArea !== localStorage) return;
+  if (e.key === null || e.key === LEFT || e.key === HINT && e.newValue === null) leaving = true;      // 로그인 표시는 나갈 때만 지워진다
   if ((e.key === null || e.key === LEFT) && known) { void moved(''); return; }      // 다른 탭에서 나갔다
   if (e.key === HINT && e.newValue !== known) void check();
 });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) void check(); });
 for (const k of ['focus', 'online']) addEventListener(k, () => void check());
 addEventListener('pageshow', (e) => { if (e.persisted) void check(); });
-addEventListener('lt:left', () => { if (known) void moved(''); });
+addEventListener('lt:left', () => { leaving = true; if (known) void moved(''); });
 
 // ---------- 처음 ----------
 let settled = false;
