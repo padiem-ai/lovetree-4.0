@@ -65,6 +65,13 @@ export const WORDS = {
   r12_t_think: ['속으로', 'Thinking', '心の声', 'Pensando', 'Pensando', 'คิดในใจ'],
   r12_t_shock: ['충격', 'Shock', '衝撃', 'Impacto', 'Choque', 'ช็อก'],
   r12_sample: ['가', 'A', 'あ', 'A', 'A', 'ก'],
+  // 설정과 담기의 새로 쓸 때의 모양
+  r12_settingHead: ['새로 쓸 때의 모양', 'Look for new notes', '新しく書くときの見た目', 'Aspecto al escribir nuevas', 'Aparência ao escrever novas', 'รูปแบบเมื่อเขียนใหม่'],
+  r12_settingSample: ['여기서 심장 멈춤', 'My heart stopped here', 'ここで心臓が止まった', 'Aquí se me paró el corazón', 'Aqui meu coração parou', 'หัวใจหยุดตรงนี้'],
+  r12_settingTip: ['순간마다 다르게 바꿀 수도 있어요. 순간이나 트리를 보다가 속마음 옆의 그림을 누르세요.', 'You can change each moment separately. Tap the pictures next to a heart note while viewing a moment or a tree.', '瞬間ごとに変えることもできます。瞬間やツリーで本音の横の絵を押してください。', 'También puedes cambiarlo en cada momento. Toca los dibujos junto a la nota al ver un momento o un árbol.', 'Você também pode mudar em cada momento. Toque os desenhos ao lado da nota ao ver um momento ou uma árvore.', 'เปลี่ยนแยกแต่ละโมเมนต์ก็ได้ แตะรูปข้างความในใจขณะดูโมเมนต์หรือทรี'],
+  r12_settingAll: ['지금 있는 속마음도 모두 이 모양으로', 'Apply to every heart note now', '今ある本音もすべてこの見た目に', 'Aplicar a todas las notas actuales', 'Aplicar a todas as notas atuais', 'ใช้กับความในใจที่มีอยู่ทั้งหมด'],
+  r12_settingSure: ['정말 모두 바꿀까요?', 'Change them all?', '本当にすべて変えますか？', '¿Cambiar todas?', 'Mudar todas?', 'เปลี่ยนทั้งหมดจริงไหม'],
+  r12_allDone: ['내 트리의 속마음을 모두 {x|으로|로} 바꿨어요', 'Every heart note in your trees is now: {x}', 'あなたのツリーの本音をすべて{x}に変えました', 'Todas las notas de tus árboles ahora son: {x}', 'Todas as notas das suas árvores agora são: {x}', 'เปลี่ยนความในใจในทรีของคุณทั้งหมดเป็น {x} แล้ว'],
   // 흐르는 댓글과 초
   r12_flow: ['톡처럼 흐르기', 'Flow like chat', 'トークのように流す', 'Fluir como un chat', 'Fluir como um chat', 'ไหลแบบแชต'],
   r12_me: ['나', 'Me', '私', 'Yo', 'Eu', 'ฉัน'],

@@ -176,6 +176,7 @@ const LT=(()=>{
  }
  window.addEventListener('popstate',()=>{
    if(location.hash)return;
+   if(typeof TreePage==='object'&&TreePage.menuBack?.()){after=null;return}
    if(Composer.on&&Composer.step()){history.pushState({inside:true,compose:true},'',location.href);return}
    document.querySelectorAll('dialog[open]').forEach(d=>d.close());
    Composer.shut();Planting.shut();

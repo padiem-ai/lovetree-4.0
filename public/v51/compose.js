@@ -82,7 +82,13 @@ function choose(j){
 
 const Composer=(()=>{
  const deck=decks[0],spots=new Map();       // spots: 영상마다 마지막으로 본 자리
+ // 속마음의 모양 넷과 종류(look12.js): 담기 창을 열 때에만 받는다. 모양 줄은 look12.js 가 #memo 아래에 붙인다.
+ let Look=null,lookJob=null;const lookNow=()=>lookJob??=import('/v51/look12.js').then(async m=>{await m.ready;Look=m;return m},e=>{lookJob=null;throw e});
  let on=false,base=null,target={},stack=[],film=null,editing=-1,saving=false,give=null;
+ // #3379: 주소를 넣으면 바로 재생할지. 처음은 켜짐이고 고른 것은 이 기기에 남긴다(lt72.composePlay).
+ let playNow=readLocal('composePlay')!=='0';
+ const paintPlayNow=()=>{const b=document.getElementById('autoPlay51');if(b)b.setAttribute('aria-checked',String(playNow))};
+ paintPlayNow();
  let after=false,tried=null;               // 영상 전체를 담은 바로 뒤에 느낌을 묻는 중 · 담지 못한 순간
  // #3222: 저장은 누른 그때의 트리로 간다. 창을 다시 연 뒤에 온 답은 새 창의 트리와 글을 바꾸지 않는다.
  let visit=0,pressing=false,puts=Promise.resolve();
@@ -177,6 +183,7 @@ const Composer=(()=>{
  // one 을 주면 순간 하나만 담아 one(순간) 으로 돌려주고 닫는다(놀이).
  function open({url='',tree=null,fresh=false,one=null}={}){
    import('/v51/channel.js').then(m=>m.composer(()=>{if(on)shut()}));
+   void lookNow().catch(()=>{});
    if(on&&give&&url&&!tree&&!one){$('address').value=url;load();wrongLink();return}      // 놀이에 넣을 순간을 받는 창이 떠 있으면 그 창이 받는다
    const home=Reach.mark(()=>document.querySelector('#menu [data-do=add]'));      // #3063 묶음 3: 닫으면 돌아갈 자리
    visit++;pressing=false;holdDetail(false);
@@ -318,21 +325,28 @@ const Composer=(()=>{
    if(isTik(v)&&!await tikReady(film))return;
    $('screen').classList.remove('blank');
    // 재생기가 오는 동안에는 그 영상의 그림이 자리를 지키고, [이 부분만] 에서 점 셋이 움직인다.
-   if(isTik(v)){const f=film;deck.cue(f.id,from,(el,on)=>Tik51().make(el,{...f,start:from},{...on,direct:true}));visible(deck)}else{deck.cue(v.id,from);showCover(film);LT.pic($('photo'),{...film,thumb:true})}
+   if(isTik(v)){const f=film;deck.cue(f.id,from,(el,on)=>Tik51().make(el,{...f,start:from},{...on,direct:true,paused:!playNow}));visible(deck)}else{deck.cue(v.id,from);showCover(film);LT.pic($('photo'),{...film,thumb:true})}
    $('tap').classList.add('wait');
    const serial=deck.rev,mine=()=>on&&deck.rev===serial;
    const ok=await deck.waitFor(()=>deck.ready,20000,serial);
    if(!mine())return;
    if(!ok){failed();return}
    visible(deck);
-   if(saved)deck.player.mute();
-   deck.player.playVideo();
    if(saved){
-     const playing=await deck.waitFor(()=>[1,2].includes(deck.state)&&deck.duration>0,10000,serial);
-     if(!mine())return;
-     if(playing&&editing>=0)cut(saved);else{unedit();watch()}
-     deck.player.unMute()
-   }
+     if(playNow){
+       deck.player.mute();
+       deck.player.playVideo();
+       const playing=await deck.waitFor(()=>[1,2].includes(deck.state)&&deck.duration>0,10000,serial);
+       if(!mine())return;
+       if(playing&&editing>=0)cut(saved);else{unedit();watch()}
+       deck.player.unMute()
+     }else{
+       // 꺼 두면 불러오기만 하고 멈춰 둔다. 길이를 못 읽으면 고르지 못하므로 잠깐 기다린다.
+       await deck.waitFor(()=>deck.duration>0,3000,serial);
+       if(!mine())return;
+       if(editing>=0&&deck.duration>0)cut(saved);else{unedit();watch()}
+     }
+   }else if(playNow)deck.player.playVideo();
  }
  // 틱톡: 제목과 그림은 서버에 묻는다. 긴 주소는 기다리지 않고 틀고, 짧은 주소는 영상 번호를 알아야 틀 수 있어 먼저 기다린다.
  async function tikReady(f){
@@ -366,7 +380,8 @@ const Composer=(()=>{
    else if(deck.error){failed();return}
    if(!$('detail').hidden)return;
    if(deck.state===1)spots.set(film.id,deck.time);
-   $('tap').disabled=saving||!deck.ready||![1,2].includes(deck.state)||!(deck.duration>0);$('tap').classList.toggle('wait',$('tap').disabled&&!saving);
+   // #3379: 바로 재생을 꺼 두면 재생하지 않아도 [이 부분만] · [영상 전체]를 고를 수 있다.
+   $('tap').disabled=saving||!deck.ready||!(deck.duration>0)||(playNow&&![1,2].includes(deck.state));$('tap').classList.toggle('wait',$('tap').disabled&&!saving);
    $('whole').disabled=saving||pressing||!deck.ready||!(deck.duration>0||title()||isTik(film))
  },120);
 
@@ -419,6 +434,7 @@ const Composer=(()=>{
        else Store.edit(base,d=>{d.moments=[...d.moments,m]});
        recHere(m.momentKey);stack.push(m);recWho=null
      }
+     if(m.memo&&target.key){try{const L=Look||await lookNow();L.done({t:{key:target.key,mine:true},m})}catch{}}      // 담은 순간에 고른 모양(없으면 지난번 모양)을 남긴다
      return true
    }catch(err){
      if(['member_write_restricted','account_suspended'].includes(String(err?.code||'')))return false;
@@ -489,7 +505,7 @@ const Composer=(()=>{
  function flow(m){
    if(!film||film.out||!deck.ready)return;
    if(m&&!m.whole&&deck.id===m.id&&(deck.time<m.hit||deck.time>m.end+1))deck.player.seekTo(m.hit,true);
-   deck.player.playVideo()
+   if(playNow)deck.player.playVideo()
  }
  // 구간을 고르던 중이면 한 걸음 뒤로. 쓰던 글은 남긴다.
  function step(){
@@ -518,6 +534,8 @@ const Composer=(()=>{
  $('undo').onclick=step;
  $('done').onclick=done;
  $('composePlay').onclick=()=>{if(!film||film.out||!deck.ready)return;if(deck.state===1)deck.player.pauseVideo();else deck.player.playVideo();setTimeout(updateComposePlay,60)};
+ // #3379: 바로 재생 켜고 끄기 — 지금 보던 영상에도 바로 적용하고 기기에 기억한다.
+ $('autoPlay51').onclick=()=>{playNow=!playNow;storeLocal('composePlay',playNow?'1':'0');paintPlayNow();if(!film||film.out||!deck.ready)return;if(playNow)deck.player.playVideo();else deck.player.pauseVideo();setTimeout(updateComposePlay,60)};
  $('close').onclick=async()=>{
    if(!$('detail').hidden&&(saving||pressing))return;
    if(after&&touched()&&!await save())return;
