@@ -1246,7 +1246,8 @@ test('#3063 M4a-1 /v51/ 트리 화면: 보기 17가지 전환 · 전체 보기 �
       if (await dev.p.evaluate(() => document.getElementById('shapeMenu').hidden)) await press51(dev.p, '#seeShape');
       await dev.p.waitForFunction(() => !document.getElementById('shapeMenu').hidden, null, { timeout: 5000 });
       await dev.p.locator('#shapeMenu button').nth(i).click();
-      await settle(dev.p, () => { const h = document.getElementById('treeShape'), r = h?.querySelector('.limeBox')?.shadowRoot; const els = h && r ? [...h.querySelectorAll('*'), ...r.querySelectorAll('*')].filter((e) => e.getClientRects().length) : []; return els.length >= 1 ? [els.length, Math.round(els[0].getBoundingClientRect().top)] : null; }, null, { label: width + ' 모양 그려짐' });
+      // 회전하거나 흔들리는 모양은 멈추지 않는다: 멈출 때가 아니라 순간 칸이 보일 때까지 기다린다.
+      await dev.p.waitForFunction(() => { const h = document.getElementById('treeShape'), r = h.querySelector('.limeBox')?.shadowRoot; return document.getElementById('shapeMenu').hidden && [...h.querySelectorAll('[data-pick], img, .book-slot'), ...(r ? r.querySelectorAll('[data-pick], img, .book-slot, .jacket') : [])].some((e) => { const b = e.getBoundingClientRect(); return b.width > 4 && b.height > 4; }); }, null, { timeout: 8000 });
       // 보기가 정말 그려졌는가: 보이는 순간 칸(카드·그림·책)이 하나 이상(그림자 뿌리 안까지 센다). /v5/ 시험의 innerHTML 길이 판정 대신이다.
       const got = await dev.p.evaluate(() => { const h = document.getElementById('treeShape'), r = h.querySelector('.limeBox')?.shadowRoot; const els = [...h.querySelectorAll('[data-pick], img, .book-slot'), ...(r ? r.querySelectorAll('[data-pick], img, .book-slot, .jacket') : [])]; return { seen: els.filter((e) => { const b = e.getBoundingClientRect(); return b.width > 4 && b.height > 4; }).length, overflow: document.documentElement.scrollWidth - innerWidth }; });
       assert.ok(got.seen >= 1 && got.overflow <= 1, width + ': ' + menu.items[i].text + ' 가 그려진다(보이는 순간 ' + got.seen + ', 넘침 ' + got.overflow + ')');
