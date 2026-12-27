@@ -148,8 +148,10 @@ html #treePage#treePage.pkLie #seeTurn #seeAt{display:none}html #treePage#treePa
 html #treePage#treePage.pkLie :is(#seeActs,#seeTurn){flex:0 0 auto}#treePage#treePage.pkLie #treeTop#treeTop>.grow{display:block;flex:1 1 0}
 #treePage#treePage.pkLie #treeTop#treeTop :is(#treeOpen,#treeSend)::after{content:"";position:absolute;inset:-6px -3px}#treePage#treePage.pkLie #treeTop#treeTop :is(#treeOpen,#treeSend):not([hidden]){position:relative}#treePage#treePage.pkLie #treeTop#treeTop>.grow{flex:1 1 auto!important;width:auto!important}
 #treePage#treePage.pkLie #seeTop #seeShape#seeShape{position:relative}#treePage#treePage.pkLie #seeTop #seeShape#seeShape::after{content:"";position:absolute;inset:-6px -2px}
-html.pkOnly:has(#treePage.pkLie) #momentMenu:not([hidden]){display:grid;grid-template-columns:auto auto;max-height:calc(100dvh - 16px)}html.pkOnly:has(#treePage.pkLie) #momentMenu>:is(.menuHead,.menuNote){grid-column:1/-1}
+html.pkOnly:has(#treePage.pkLie) #momentMenu:not([hidden]){display:grid;grid-template-columns:auto auto;width:max-content;max-width:calc(100vw - 16px);max-height:calc(100dvh - 16px)}html.pkOnly:has(#treePage.pkLie) #momentMenu>:is(.menuHead,.menuNote){grid-column:1/-1}
 #pkNote footer{overflow-x:auto;scrollbar-width:none}#pkNote footer button{flex:none}#pkNote footer :is(.pkTear,.pkTray){background:#2b271821;color:inherit}
 #pkFeelBox.tray p:empty{margin:0 0 10px}#pkFeelBox.tray nav{display:block}#pkFeelBox.tray #trayList{position:static;display:grid;gap:13px;max-height:56dvh;padding:4px!important;overflow-y:auto;border:0;background:none;transform:none}#pkFeelBox.tray .tnote{rotate:none;touch-action:auto;cursor:auto}#pkFeelBox.tray .tnote p{margin:0;opacity:1;font-size:17px}#pkFeelBox.tray .tnote .from{display:flex;justify-items:initial;padding:0;background:none;border-radius:0;min-height:44px}#treePage #pkFeelBox.tray .tnActs button{display:block;min-height:44px;padding:0 8px;border:1px solid #7b6b3440;border-radius:10px;background:#fffdf2;color:#4d3d16;font-size:14px}
 html.pkOnly #momentMenu .menuNote{display:block;max-width:min(300px,calc(100vw - 48px));overflow-wrap:anywhere}
 #treePage.pocket #sidePanel .talkFoot .talkAct{min-width:36px}
+/* 떼어 둔 메모의 서랍은 이 화면에 없다: 그 자리를 비워 두지 않는다(/v5/tree.css 의 .traying) */
+#treePage:is(.pkInn,.pocket,.pkLie).traying{padding-bottom:0!important}

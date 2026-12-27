@@ -10,7 +10,7 @@ const TalkWide=(()=>{
   const can=near()&&!!t&&!t.mix&&!!t.key&&ServerApi.mode()==='server';if(!can)aim='now';to.hidden=!can||!on();      // 휴대폰은 댓글 목록 위의 [이 순간 · 이 트리 전체]에서 고른 곳에 단다
 
   if(can&&on()){const back=to.contains(document.activeElement);to.replaceChildren(...[['now','thisMoment'],['tree','wholeTree2']].map(([k,x])=>{const b=button('',T(x),()=>{aim=k;only='';hear()});b.type='button';b.dataset.to=k;b.setAttribute('aria-pressed',String(aim===k));return b}));if(back)to.querySelector('[aria-pressed=true]').focus({preventScroll:true})}
-  if(near()){const i=$('sayText');i.placeholder=i.ariaLabel=T(aim==='tree'?'commentOnThisTree':'tw_say')}
+  if(near()){const i=$('sayText');i.placeholder=i.ariaLabel=T(aim==='tree'?'commentOnThisTree':on()?'tw_say':'commentOnThisMoment')}
  }
  // 내 트리는 공개된 주소를 물어 온다. 남의 트리는 열쇠가 곧 공개 주소다.
  async function base(t){const id=t.mine?await account.treeShare(t.key):t.key;if(!id)throw Object.assign(Error('404'),{status:404});return ['/api/community/shares/'+encodeURIComponent(id)+'/comments',id]}

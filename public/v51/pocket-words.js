@@ -100,7 +100,27 @@ export const WORDS = {
   pt_g5: ['순서는 여기서 바꿔', 'Change the order here', '順番はここで変えられるよ', 'Cambia el orden aquí', 'Mude a ordem aqui', 'เปลี่ยนลำดับตรงนี้'],
   pt_g6: ['마음에 들면 눌러 봐. 네 트리로 가져가서 고칠 수 있어', 'Like it? Press to take it into your own tree', '気に入ったら押して。自分のツリーにして直せるよ', '¿Te gusta? Llévalo a tu árbol y edítalo', 'Gostou? Leve para a sua árvore e edite', 'ถูกใจก็กดเลย เอาไปแก้ในทรีของเธอได้'],
   pt_g7: ['댓글이 채팅처럼 올라와. 누르면 모두 볼 수 있어', 'Comments rise like chat. Tap to see them all', 'コメントがチャットみたいに流れるよ。押すと全部見える', 'Los comentarios suben como un chat. Toca para verlos todos', 'Os comentários sobem como um chat. Toque para ver tudo', 'คอมเมนต์ไหลเหมือนแชต แตะเพื่อดูทั้งหมด'],
-  pt_g8: ['영상을 끄고 트리로 돌아갈 때', 'Close the video and go back to the tree', '動画を閉じてツリーに戻るとき', 'Para cerrar el video y volver al árbol', 'Para fechar o vídeo e voltar à árvore', 'ใช้ปิดวิดีโอแล้วกลับไปที่ทรี']
+  pt_g8: ['영상을 끄고 트리로 돌아갈 때', 'Close the video and go back to the tree', '動画を閉じてツリーに戻るとき', 'Para cerrar el video y volver al árbol', 'Para fechar o vídeo e voltar à árvore', 'ใช้ปิดวิดีโอแล้วกลับไปที่ทรี'],
+  // 공용 사전에서 아직 번역을 기다리는 글 가운데 이 화면에 나오는 것. 번역이 사전에 들어오면 그것이 먼저다
+  gd_friend: ['안내 리모네', 'Guide Limone', '案内のリモネ', 'Limone, tu guía', 'Limone, seu guia', 'ลิโมเน่ผู้นำทาง'],
+  tw_memo: ['메모 쓰기', 'Write a note', 'メモを書く', 'Escribir una nota', 'Escrever uma nota', 'เขียนโน้ต'],
+  rc_menu: ['언제 · 누구', 'When · who', 'いつ · 誰', 'Cuándo · quién', 'Quando · quem', 'เมื่อไร · ใคร'],
+  cr_editMoment: ['순간 고치기', 'Edit moment', '瞬間を直す', 'Editar momento', 'Editar momento', 'แก้ไขโมเมนต์'],
+  cr_treeMenu: ['트리 고치기 · 삭제', 'Edit · delete tree', 'ツリーを直す · 削除', 'Editar · eliminar árbol', 'Editar · excluir árvore', 'แก้ไข · ลบทรี'],
+  ordName: ['보는 순서', 'Viewing order', '見る順番', 'Orden para ver', 'Ordem para ver', 'ลำดับการดู'],
+  ord_put: ['담은 차례대로', 'As saved', '入れた順', 'Como se guardaron', 'Como foram salvos', 'ตามที่บันทึก'],
+  ord_day: ['담은 날짜순', 'By date', '日付順', 'Por fecha', 'Por data', 'ตามวันที่'],
+  ord_feel: ['느낌끼리 이어서', 'Same feelings together', '気持ちごとに', 'Por emoción', 'Por emoção', 'ตามความรู้สึก'],
+  pl_put: ['목록에 담기', 'Add to a playlist', 'リストに入れる', 'Añadir a una lista', 'Adicionar a uma lista', 'เพิ่มในเพลย์ลิสต์'],
+  pl_cut: ['목록에서 빼기', 'Remove from the playlist', 'リストから外す', 'Quitar de la lista', 'Tirar da lista', 'เอาออกจากเพลย์ลิสต์'],
+  sb_book: ['이야기책', 'Storybook', '物語の本', 'Libro de historias', 'Livro de histórias', 'หนังสือเรื่องราว'],
+  stickHere: ['여기에 붙이기', 'Stick here', 'ここに貼る', 'Pegar aquí', 'Colar aqui', 'ติดที่นี่'],
+  noteStuck: ['지금 순간에 붙였어요', 'Stuck on this moment', 'この瞬間に貼りました', 'Pegada en este momento', 'Colada neste momento', 'ติดที่โมเมนต์นี้แล้ว'],
+  feelPick: ['느낌 고르기', 'Pick a feeling', '気持ちを選ぶ', 'Elegir emoción', 'Escolher emoção', 'เลือกความรู้สึก'],
+  volume: ['소리 크기', 'Volume', '音量', 'Volumen', 'Volume', 'ระดับเสียง'],
+  segGo: ['이어서 보기', 'Keep watching', '続けて見る', 'Seguir viendo', 'Continuar vendo', 'ดูต่อ'],
+  loOpen: ['이 러비 보기', 'See this lovee', 'このラビーを見る', 'Ver a esta persona', 'Ver esta pessoa', 'ดูเลิฟวี่คนนี้'],
+  todayN: ['오늘 담은 {n}', 'Saved today {n}', '今日入れた {n}', 'Guardados hoy {n}', 'Salvos hoje {n}', 'บันทึกวันนี้ {n}'],
 };
 // 고른 언어의 사전에 없는 것만 얹는다. 같은 열쇠가 공용 사전에 들어오면 그것이 먼저다.
 const at = Math.max(0, CODES.indexOf(Lang.now));
