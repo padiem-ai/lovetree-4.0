@@ -1998,7 +1998,7 @@ async function http(path,{method='GET',body,retry=true,headers={},silent=false,k
   for(const [k,m] of Object.entries(e?.moments||{}))if(out&&Number.isFinite(m?.put)){out.moments??={};out.moments[k]={...out.moments[k],put:m.put}}
   return out
  }
- function resetSession(){mode='';trouble='';me=null;doc=null;shares=null;shareVideo=null;pulled.clear();bare.clear()}
+ function resetSession(){mode='';trouble='';me=null;doc=null;shares=null;shareVideo=null;playsHeld=null;pulled.clear();bare.clear()}
  function setBlocked(on){writesBlocked=!!on}
  return Object.freeze({call,probe,patient,momentStats,treeMoments,agreement,agree,tasteNow,changeTaste,shelfOrder,saveShelfOrder,back,mode:()=>mode,subject:()=>doc?.subject||'',resetSession,setBlocked,record,editRecord,removeRecord,trashList,trashAction,sweepTrash,treeTies,extrasNow,cachedExtras,trouble:()=>trouble,notifySanction,readTreeExtras,saveTreeExtras,importLocalExtras,readExtras,saveExtras,saveExtrasStrict,
   savePlayFull,playCounts,countPlay,taps,room,roomPeek,shareState,saveShareState,shareStamp,shareTree,shareOf,savePlayVisibility,revokeShare,listMyShares,treeVisibilityAll,getTreeVisibility,treeAccess,setTreeVisibility,setTreeDiscover,
