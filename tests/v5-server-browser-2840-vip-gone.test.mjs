@@ -29,9 +29,9 @@ test('#3376 빠진 영상: 티켓 · 순간 · 본 기록이 빠진 영상을 �
   await p.locator('.walGo').click(); await p.locator('.walGo').waitFor(); await p.keyboard.press('Escape');
   await p.goto(origin + '/v51/vip/?list=sport', { waitUntil: 'load' }); await list(p); await kept(p, '이해하기 목록');
   // 빠진 영상을 가리키는 옛 주소는 목록을 연다. 재생기를 만들지 않는다
-  for (const q of ['?v=' + WHOLE, '?v=' + SEAT + '&t=351', '?v=' + WHOLE2 + '&hall=1']) { await p.goto(origin + '/v51/vip/' + q, { waitUntil: 'load' }); await list(p); assert.equal(await p.evaluate(() => vip.s.n), 0, q); await kept(p, q); }
+  for (const q of ['?v=' + WHOLE, '?v=' + SEAT + '&t=351', '?v=' + WHOLE2 + '&hall=1']) { await p.goto(origin + '/v51/vip/' + q, { waitUntil: 'load' }); await list(p); await until(p, () => !!window.vip); assert.equal(await p.evaluate(() => vip.s.n), 0, q); await kept(p, q); }
   // 자리 하나가 빠진 장면은 남은 눈으로 열린다
-  const left = DATA.find((m) => m.이름 === '메시와 아르헨티나의 월드컵 우승').자리들; await p.goto(origin + '/v51/vip/?v=' + left[0].id, { waitUntil: 'load' }); await until(p, () => vip.s.state === 'seat' && vip.s.ready); assert.equal(await p.evaluate((v) => vip.seats().some((s) => s.v === v), SEAT), false); await kept(p, '남은 눈', false);
+  const left = DATA.find((m) => m.이름 === '메시와 아르헨티나의 월드컵 우승').자리들; await p.goto(origin + '/v51/vip/?v=' + left[0].id, { waitUntil: 'load' }); await until(p, () => window.vip?.s.state === 'seat' && vip.s.ready); assert.equal(await p.evaluate((v) => vip.seats().some((s) => s.v === v), SEAT), false); await kept(p, '남은 눈', false);
   // 나의 공간의 [체험]
   await p.goto(origin + '/v51/space', { waitUntil: 'load' }); await until(p, () => typeof Space51 === 'object' && typeof Store === 'object' && Store.nick === 'tester_a'); await p.evaluate(() => Space51.near()); await p.locator('.my11Tk').first().waitFor(); assert.equal(await p.locator('.my11Tk').count(), 1); await kept(p, '나의 공간', false);
   // 다른 기기에도 넷이 다 온다
