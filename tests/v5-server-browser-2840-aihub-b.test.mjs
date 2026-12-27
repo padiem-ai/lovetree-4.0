@@ -52,7 +52,7 @@ test('#3213 첫 화면과 답 390·768·1366: 누름 칸 44px · 넘침 0 · 그
   const { server, browser } = await start(t); server.assist.enabled = false; const thin = new Set();
   for (const [width, height] of [[390, 844], [768, 1024], [1366, 768]]) {
     const dev = await device(browser, server.origin, { width }), { p } = dev; await p.setViewportSize({ width, height }); await save(p, '내 바다', [['여상 하나', '메모', 0, 0, '여상 직캠'], ['여상 둘', '', 1, 1, '여상 직캠'], ['여상 셋', '', 2, 2, '여상 직캠']]); await p.route('**/i.ytimg.com/**', (r) => r.fulfill({ status: 404, body: '' })); await up(dev, '/v51/');
-    if (width === 390) { await p.route('**/v51/hub.js', (r) => r.abort()); await p.evaluate(() => Ask51.open('small')); await p.locator('.akHi .akActs button').waitFor(); await p.unroute('**/v51/hub.js'); await up(dev, '/v51/'); }
+    if (width === 390) { await p.route('**/v51/{,_*.}hub.js', (r) => r.abort()); await p.evaluate(() => Ask51.open('small')); await p.locator('.akHi .akActs button').waitFor(); await p.unroute('**/v51/{,_*.}hub.js'); await up(dev, '/v51/'); }
     const see = async (tag) => { await audit(p, tag); if (width !== 768) for (const x of await low(p)) thin.add(x.split(' ')[2]); };
     await openHub(p); await see('첫 화면'); if (width > 760) { await p.locator('#askBig').click(); await p.waitForTimeout(200); await audit(p, '첫 화면 크게'); }
     for (const k of ['find', 'feel', 'today', 'pitch', 'look']) { await card(p, k); await see(k); } await home(p); await ask(p, '코끼리코끼리 찾아 줘'); await see('없음'); if (width > 760) { await p.locator('#askPast').click(); await p.locator('.akPast').waitFor(); await see('지난 대화'); }

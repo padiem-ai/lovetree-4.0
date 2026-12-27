@@ -66,6 +66,20 @@
 <link rel="stylesheet" href="/v51/cheer51.css" media="(min-width:761px) and (min-height:551px)">
 <script>try{const t=localStorage.getItem('lt72.theme');if(t)document.documentElement.dataset.theme=t}catch{}</script>
 
+<script>(()=>{
+  const H=/\/_[0-9a-f]{8}\.[\w.-]+$/,m=()=>import('/v51/recover.js'),hit=()=>{m().then(x=>x.hit(),()=>{})},
+    path=u=>new URL(u,location.href).pathname;
+  addEventListener('error',e=>{const el=e.target;if(el&&(el.tagName==='SCRIPT'||el.tagName==='LINK')&&(el.src||el.href)){
+    try{if(H.test(path(el.src||el.href)))hit()}catch{}}},true);
+  try{new PerformanceObserver(l=>{for(const e of l.getEntries()){try{if((e.responseStatus||0)>=400&&H.test(path(e.name)))hit()}catch{}}}).observe({type:'resource',buffered:true})}catch{}
+  let at=0;
+  const look=async()=>{if(Date.now()-at<60000||document.visibilityState==='hidden')return;at=Date.now();
+    try{const mine=document.querySelector('meta[name="lt51-asset-rev"]')?.content||'',r=mine&&await fetch('/v51/asset-revision.json',{cache:'no-store'});
+      const rev=r&&r.ok?String((await r.json()).rev||''):'';
+      if(rev&&rev!==mine){try{sessionStorage.setItem('lt51.newRev',rev)}catch{} m().then(x=>x.watch(),()=>{})}
+    }catch{}};
+  for(const n of ['focus','visibilitychange'])document.addEventListener(n,look);
+})()</script>
 </head>
 <body class="site" data-mode="idle">
 <!-- 불러오는 화면(디자인 v7.12): 스크립트를 받기 전부터 보이게 언어와 캐릭터 파일보다 앞에 둔다. 대문이나 홈이 열리면 calm.css 가 숨긴다 -->

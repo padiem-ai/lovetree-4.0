@@ -565,14 +565,14 @@ test('#3376 남의 트리 · 공유 링크: 주인이 고른 그대로 보이고
 
 test('#3376 look12.js 와 look12.css 는 첫 화면에서 받지 않고 넓은 트리를 열 때 받는다', SKIP(90000), async (t) => {
   const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev, got = [];
-  p.on('request', (r) => { const f = new URL(r.url()).pathname; if (/^\/v51\/(look12\.js|look12\.css|reel-words\.js)$/.test(f)) got.push(f); });
+  p.on('request', (r) => { const f = new URL(r.url()).pathname.replace(/\/_[0-9a-f]{8}\./, '/'); if (/^\/v51\/(look12\.js|look12\.css|reel-words\.js)$/.test(f)) got.push(f); });
   await dev.go('/v51/'); await p.waitForFunction(() => typeof Store === 'object' && document.documentElement.classList.contains('up'), null, { timeout: 20000 }); await p.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   assert.deepEqual(got, [], '첫 화면에서는 받지 않는다');
   const key = await save(dev, make(2, (i) => ({ memo: '속마음 ' + i }))); await open51(dev, key);
   await p.waitForFunction(() => !!document.querySelector('#letter .mkShapes button'), null, { timeout: 10000 });
   assert.deepEqual([...new Set(got)].sort(), ['/v51/look12.css', '/v51/look12.js', '/v51/reel-words.js']);
   // 좁은 화면 트리는 모양 줄이 없으니 look12.js 를 받지 않는다
-  const narrow = await device(browser, server.origin, { width: 390 }), got2 = []; narrow.p.on('request', (r) => { const f2 = new URL(r.url()).pathname; if (f2 === '/v51/look12.js' || f2 === '/v51/look12.css' || f2 === '/v51/reel-words.js') got2.push(f2); });
+  const narrow = await device(browser, server.origin, { width: 390 }), got2 = []; narrow.p.on('request', (r) => { const f2 = new URL(r.url()).pathname.replace(/\/_[0-9a-f]{8}\./, '/'); if (f2 === '/v51/look12.js' || f2 === '/v51/look12.css' || f2 === '/v51/reel-words.js') got2.push(f2); });
   await open51(narrow, key); await narrow.p.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   assert.deepEqual(got2, [], '좁은 화면 트리에서는 받지 않는다'); await narrow.ctx.close();
   assert.deepEqual(dev.errors, []);
