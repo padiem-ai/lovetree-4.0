@@ -53,7 +53,6 @@
 <link rel="stylesheet" href="/v51/findadd.css">
 <link rel="stylesheet" href="/v51/tiktok.css">
 <link rel="stylesheet" href="/v51/find.css">
-<link rel="stylesheet" href="/v51/compose.css">
 <link rel="stylesheet" href="/v51/reel51.css">
 <link rel="stylesheet" href="/v51/treewide.css">
 <link rel="stylesheet" href="/v51/notewide.css">
@@ -224,21 +223,20 @@
       <div id="inputs">
         <div class="videoSource">
           <label id="urlBox"><i><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 15l6-6M8 9l-3 3a5 5 0 007 7l3-3M16 15l3-3a5 5 0 00-7-7L9 8"/></svg></i><input id="address" aria-describedby="videoError" type="text" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="유튜브 링크 붙여넣기" aria-label="유튜브 링크" data-tp="pasteAYoutubeLink" data-tl="youtubeLink"></label>
-          <div id="playRow"><button id="autoPlay51" class="playNow" type="button" role="switch" aria-checked="true" data-t="playNow" data-tl="playNow">바로 재생</button></div>
           <p id="videoError" role="status" hidden><span id="videoWhy"></span><a id="original" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" data-t="original">원본 보기</a></p>
-          <div id="findRow"><a id="findVideo" href="https://www.youtube.com/" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer"><i data-icon="youtube"></i><span data-t="findOnYoutube">유튜브에서 찾기</span></a><a id="findTok" href="https://www.tiktok.com/" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer"><span data-t="findOnTiktok">틱톡에서 찾기</span></a><button id="bringAdd" type="button"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-6-4.5L6 21Z"/></svg><span data-t="br_title">북마크 가져오기</span></button><button id="listGo" type="button"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h11M4 12h11M4 18h7M17 13v6l5-3Z"/></svg><span data-t="pli_bring">유튜브 재생목록 가져오기</span></button></div>
+          <div id="findRow"><a id="findVideo" href="https://www.youtube.com/" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer"><i data-icon="youtube"></i><span data-t="findOnYoutube">유튜브에서 찾기</span></a><a id="findTok" href="https://www.tiktok.com/" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer"><span data-t="findOnTiktok">틱톡에서 찾기</span></a></div><div id="two11"><button id="listGo"></button><button id="bringAdd"></button></div>
         </div>
         <div id="two"><button class="bright" id="tap" disabled data-t="thisPartOnly">이 부분만</button><button id="whole" disabled data-t="allOfVideo">영상 전체</button></div>
       </div>
       <div id="detail" hidden>
-        <div id="cut" hidden><output id="cutText" for="startHandle endHandle"></output>
+        <div id="cut" hidden><button type="button" id="startNow"></button><output id="cutText" for="startHandle endHandle"></output>
           <div id="railRow"><div id="track"><div id="trackBase"><i id="kept"></i><i id="hitMark" aria-hidden="true"></i></div>
             <button type="button" class="grip" id="startHandle" role="slider" aria-label="시작" data-tl="segStart"></button>
             <button type="button" class="grip" id="endHandle" role="slider" aria-label="끝" data-tl="segEnd"></button></div>
-            <button id="endNow" disabled data-t="endHere">여기까지</button></div></div>
-        <div id="capFeel"></div>
+            </div><button id="endNow" type="button" disabled data-t="endHere">여기까지</button></div>
+        <div id="capFeel"></div><div id="capTimes" class="tmRow" hidden></div>
         <textarea id="memo" class="text" maxlength="2000" placeholder="지금 든 마음을 한 줄로" aria-label="메모" data-tp="memoAsk" data-tl="note" rows="2" autocomplete="off"></textarea>
-        <div id="buttons"><button class="circle" id="undo" data-icon="replay" title="다시 고르기" aria-label="다시 고르기" data-tt="pickAgain" data-tl="pickAgain"></button><button id="save" class="bright pill" data-t="save">담기</button></div>
+        <div id="buttons"><button class="circle" id="undo" data-icon="replay" title="다시 고르기" aria-label="다시 고르기" data-tt="pickAgain" data-tl="pickAgain"></button><button id="capStamp" class="tmGo"></button><button id="save" class="bright pill" data-t="save">담기</button></div>
       </div>
       <div id="stackRow" hidden><div id="stacked"></div><button class="bright" id="done"><i id="doneTree"></i><span id="doneText"></span></button></div>
     </div>

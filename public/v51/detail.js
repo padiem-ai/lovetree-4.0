@@ -12,7 +12,7 @@ const Detail=(()=>{
  // 8차(101번 3): 아래 세 단추는 아이콘 + 두세 글자(둥글게 · 감정별 · 차례로). 고른 것은 그 트리 리모네 친구의 색.
  const KICON={ring:'<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.2"/>',bundle:'<path d="M12 20V11M12 11 6 5M12 11l6-6M12 15l-5-3M12 15l5-3"/>',story:'<rect x="3" y="8" width="5" height="8" rx="1.5"/><rect x="10" y="8" width="5" height="8" rx="1.5"/><path d="M18 9l3 3-3 3"/>'},PAL={laugh:'#ffdbad',rewind:'#cedffd',sleep:'#e3dbff',glasses:'#ddefa1',phones:'#bfece7',wave:'#ffeb97',heart:'#ffd4d7'};      // limone/friends.js 의 친구 색(hex) 그대로
  const HEART='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.7s-7.7-4.7-9.4-9.6C1.4 7.6 3.5 4.3 7 4.3c2 0 3.6 1 5 2.9 1.4-1.9 3-2.9 5-2.9 3.5 0 5.6 3.3 4.4 6.8-1.7 4.900-9.400 9.600-9.400 9.600z"/></svg>';
- const feel=m=>feelName(mood(m)),name=(m,i)=>LT.line(m)||T('momentNo',i+1);
+ const feel=m=>Feel51.feelWord(m),name=(m,i)=>LT.line(m)||T('momentNo',i+1);
  const whyOf=(t,m)=>t.looks?.whys?.[m.momentKey]||t.looks?.board?.ties?.find(x=>x.b===m.momentKey)?.why||'';
  // 마인드맵에서 이은 선이 있으면 그 선을, 없으면 차례를 따라 잇는다. 첫 순간은 하트에서 나온다.
  const before=(t,i)=>{const links=t.looks?.links||[],k=t.moments[i].momentKey;return links.length?links.find(([,b])=>b===k)?.[0]||'':i?t.moments[i-1].momentKey:''};
@@ -35,7 +35,7 @@ const Detail=(()=>{
  // 고른 느낌의 순간만 또렷하다. 어느 폭에서나 트리 화면과 한 값(TreeWide.only)이다.
  function sift(){
    const ms=now.t.moments,k=TreeWide.only;
-   cards.forEach(c=>c.classList.toggle('away',k>=0&&mood(ms[+c.dataset.pick]||{})!==k))
+   cards.forEach(c=>c.classList.toggle('away',k!==-1&&mood(ms[+c.dataset.pick]||{})!==k))
  }
  foot.append(kinds,groves,LT.el('span','grow'),...zooms);
  svg.setAttribute('class','mapLinks');heart.innerHTML='<svg class="ring" viewBox="0 0 100 100" aria-hidden="true"><circle class="rt" cx="50" cy="50" r="48.4"/><circle class="rp" cx="50" cy="50" r="48.4" pathLength="100"/></svg>'+HEART.replace('<svg','<svg class="hi"')+'<span class="hn"></span><span class="hc"></span>';
@@ -60,7 +60,7 @@ const Detail=(()=>{
    return c
  }
  // 아직 느낌이 없는 순간: 카드에서 바로 색 점을 누른다
- function dots(m){const w=LT.el('span','feelDots');w.append(...[0,1,2,3,4].map(k=>{const b=LT.button('','',()=>now.api.feel(m.momentKey,glyphs[k]),feelName(k));b.title=feelName(k);b.style.setProperty('--c',tints[k]);b.append(LT.el('i',''));return b}));return w}
+ function dots(m){const w=LT.el('span','feelDots');w.append(...[0,1,2,3,4].map(k=>{const b=LT.button('','',()=>now.api.feel(m.momentKey,glyphs[k]),feelName(k));b.title=feelName(k);b.style.setProperty('--c',tints[k]);b.append(LT.el('i',''));return b}),(()=>{const b=LT.button('dotPlus','＋',()=>Feel51.more('',(s,w)=>now.api.feel(m.momentKey,s,w)),T('feelMore'));b.type='button';b.title=T('feelMore');return b})());return w}
  // 메모를 통째로 떼어 서랍에 넣는다. 되돌리면 초 표시까지 그대로 돌아온다
  async function tear(key){
    const t=TreePage.tree,find=x=>x.moments.find(m=>m.momentKey===key),m=t&&find(t);if(!m?.memo)return;
@@ -105,17 +105,17 @@ const Detail=(()=>{
  function drawFeelBar(t){
   if(!TreeWide.on()&&!TreeWide.phone()){feelBar.hidden=true;return}
   if(!asked){asked=true;import('/v51/ease51.js').then(f=>{ease=f;sig='';if(open&&now)draw()},()=>{asked=false})}
-  const only=TreeWide.only,id=t.key||t.given||t.name,n=[0,0,0,0,0];for(const m of t.moments){const f=mood(m);if(f<5)n[f]++}
-  if(only>=0&&!n[only])TreeWide.setOnly(-1);
-  const lack=ease?ease.feelLeft(t):0,key=[n,only,id,t.moments.length,lack,Feel51.glyphs.map((_,f)=>feelName(f))].join('|');
+  const only=TreeWide.only,id=t.key||t.given||t.name,n=Feel51.zero();for(const m of t.moments){const f=mood(m);if(f<5)n[f]++}
+  if(only!==-1&&!n[only])TreeWide.setOnly(-1);
+  const lack=ease?ease.feelLeft(t):0,key=[n,n[Feel51.ETC],only,id,t.moments.length,lack,Feel51.glyphs.map((_,f)=>feelName(f))].join('|');
   if(sig===key){feelBar.hidden=t.moments.length<3;return}
   sig=key;feelBar.hidden=t.moments.length<3;feelBar.ariaLabel=T('ordName');
-  const some=n.filter(Boolean).length,w=Order51.way(t),k={day:['ordNow_day','ord_day'],feel:['ordNow_feel','ord_feel'],put:['ordNow_put','ord_put']}[w],ord=LT.button('','',()=>now.api.ways?.(ord));
+  const some=Feel51.FEELS.filter(f=>n[f]).length,w=Order51.way(t),k={day:['ordNow_day','ord_day'],feel:['ordNow_feel','ord_feel'],put:['ordNow_put','ord_put']}[w],ord=LT.button('','',()=>now.api.ways?.(ord));
   ord.type='button';ord.className='ordGo';ord.replaceChildren(T(k[0]),LT.el('b','odMore',''));ord.lastChild.setAttribute('aria-hidden','true');ord.lastChild.innerHTML=TreeWide.DOWN;
   ord.ariaLabel=T('ordName')+' '+T(k[1]);ord.setAttribute('aria-expanded','false');if(now.api.bind)Order51.bind(ord);
-  feelBar.replaceChildren(ord,...(some<2?[]:[-1,0,1,2,3,4]).filter(f=>f<0||n[f]).map(f=>{
-   const b=LT.button('','',()=>{TreeWide.setOnly(only===f?-1:f);if(open&&now)draw()});b.type='button';if(f>=0){b.style.setProperty('--c',tints[f]);b.append(LT.el('i'))}
-   b.append(f<0?T('tw_all'):feelName(f),LT.el('small','',String(f<0?t.moments.length:n[f])));b.setAttribute('aria-pressed',String(f===only));return b
+  feelBar.replaceChildren(ord,...(some<2?[]:[-1,...Feel51.FEELS]).filter(f=>f===-1||n[f]).map(f=>{
+   const b=LT.button('','',()=>{TreeWide.setOnly(only===f?-1:f);if(open&&now)draw()});b.type='button';if(f!==-1){b.style.setProperty('--c',tints[f]);b.append(LT.el('i'))}
+   b.append(f===-1?T('tw_all'):feelName(f),LT.el('small','',String(f===-1?t.moments.length:n[f])));b.setAttribute('aria-pressed',String(f===only));return b
   }));
   if(lack){const b=LT.button('','',()=>{TreePage.rest();void ease.feelAll(t)});b.type='button';b.className='feelMany';b.append(T('feelPick'),LT.el('small','',String(lack)));feelBar.append(b)}
  }

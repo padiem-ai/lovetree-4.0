@@ -210,8 +210,8 @@ const TreePage=(()=>{
  }
  // 앞 · 뒤: 고른 보는 순서대로 한 순간. 끝에서는 처음으로(#2951). 넘기기만 하고 영상은 눌러야 나온다.
  // 보이는 차례(느낌 하나만 보는 중이면 그 느낌의 순간들). 넓은 화면의 beside 는 갈 곳이 없으면 -1 이다.
- const seen=()=>{const k=TreeWide.only,r=Order51.sort(tree,route());return k<0?r:r.filter(i=>Feel51.mood(tree.moments[i])===k)};
- const beside=(d,i=at)=>{const n=tree.moments.length;if(both()){const s=seen(),p=s.indexOf(i),q=p+d,m=s.length;if(p<0)return s[d>0?0:m-1]??-1;return s[q]??(m>1&&(loop||TreeWide.only>=0)?s[(q+m)%m]:-1)}if(Order51.way(tree)==='put')return (i+d+n)%n;const r=Order51.sort(tree,route());return r[(r.indexOf(i)+d+n)%n]};
+ const seen=()=>{const k=TreeWide.only,r=Order51.sort(tree,route());return k===-1?r:r.filter(i=>Feel51.mood(tree.moments[i])===k)};
+ const beside=(d,i=at)=>{const n=tree.moments.length;if(both()){const s=seen(),p=s.indexOf(i),q=p+d,m=s.length;if(p<0)return s[d>0?0:m-1]??-1;return s[q]??(m>1&&(loop||TreeWide.only!==-1)?s[(q+m)%m]:-1)}if(Order51.way(tree)==='put')return (i+d+n)%n;const r=Order51.sort(tree,route());return r[(r.indexOf(i)+d+n)%n]};
  const turnBy=d=>{const i=tree.moments.length>1?beside(d):-1;if(i>=0){pick(i,false);rest()}};
  // 모양 안에서 넘길 때는 늘 돈다
  const around=(d,i)=>{if(!both())return beside(d,i);const s=seen(),p=s.indexOf(i);return s.length?s[((p<0?0:p+d)%s.length+s.length)%s.length]:i};
@@ -646,7 +646,7 @@ const TreePage=(()=>{
  }
  // 남의 트리에서는 순서와 꾸밈을 내 화면에서만 바꿔 본다(orderHere · lookHere). 이어 보기 묶음에는 둘 다 없다.
  const orderWay=()=>tree.mix?tree.reorder||null:canAdd()?order:orderHere;
- const ways=mode=>({at,pick:i=>choose(i),nextOf:(i,d)=>Order51.way(tree)==='put'&&TreeWide.only<0?null:around(d,i),add:canAdd()?add:null,order:orderWay(),look:tree.mix?null:canAdd()?look:lookHere,feel:canAdd()?feel:null,anniversary:canAdd()?setAnniversary:null,grow,moving,mode,full:()=>full(true)});
+ const ways=mode=>({at,pick:i=>choose(i),nextOf:(i,d)=>Order51.way(tree)==='put'&&TreeWide.only===-1?null:around(d,i),add:canAdd()?add:null,order:orderWay(),look:tree.mix?null:canAdd()?look:lookHere,feel:canAdd()?feel:null,anniversary:canAdd()?setAnniversary:null,grow,moving,mode,full:()=>full(true)});
  // 심은 트리는 서버에, 심기 전이면 이 브라우저에 고친다.
  // #3063 M4b: 심은 트리의 저장은 누른 차례대로 하나씩 보낸다 — 순서를 바꾸고 바로 되돌리거나 감정을 잇달아 고를 때 앞 저장과 부딪히지 않게.
  let line=Promise.resolve();
@@ -677,10 +677,11 @@ const TreePage=(()=>{
  // 남의 트리의 꾸밈은 저장 길(look · flush)을 거치지 않고 화면의 값에만 얹는다.
  function lookHere(part){const first=!tried;tried=true;tree.looks={...tree.looks,...part};Order51.paint(tree,now(),tried);if(first)LT.toast(T('triedNote'))}
  // #3063 M4b: 길 위에서 고르는 감정(하트 · 별 · 물방울 · 멋짐 · 귀여움, 빈 글자는 고르지 않음). 순간의 shape 칸에 남는다.
- function feel(key,shape){
+ //   word 는 [다른 마음]의 낱말이다. 다섯 가운데 하나면 비운다.
+ function feel(key,shape,word=''){
    const m=tree.moments.find(x=>x.momentKey===key);if(!m)return;
-   m.shape=shape;paint();
-   change(k=>account.change(k,key,{shape}),d=>{const x=d.moments.find(y=>y.momentKey===key);if(x)x.shape=shape})
+   const put=x=>{x.shape=shape;if(word&&shape)x.feel=word;else delete x.feel};put(m);paint();
+   change(k=>account.change(k,key,{shape,feel:shape?word:''}),d=>{const x=d.moments.find(y=>y.momentKey===key);if(x)put(x)})
  }
  // 모양에 남기는 것(보드의 자리와 글, 나무의 빛깔 …). 잇달아 고치면 마지막 것만 보낸다.
  let later=0,owed=null;
@@ -1594,7 +1595,7 @@ function commentHeadFor(r){
  TalkWide.use(()=>{if(tree)paint();say.focus({preventScroll:true})});
  TreeWide.use({said(t){if(tree?.key===t.key)paintTalkCount()},make:()=>more(),whole:wholeFilm,auto:toggleLoop,days(){if(!tree)return;side=side==='days'?'':'days';paint()},
    jot:()=>jotNow(),
-   only(k){if(!tree)return;if(k>=0&&Feel51.mood(now())!==k)turnBy(1);else paint()}});
+   only(k){if(!tree)return;if(k!==-1&&Feel51.mood(now())!==k)turnBy(1);else paint()}});
  // 순간 단추 줄(39)과 전체 보기의 아래 줄: 누르면 하는 일은 지금까지의 길 그대로다. 영상 바꾸기는 ease51.js 의 swapFilm 이다(유튜브 영상인 내 순간만)
  const jotNow=()=>{if(ownTree()&&tree.key){const t=tree,m=now();void import('/v51/folkpick.js').then(f=>f.jot(t,m),()=>LT.toast(T('pleaseTryAgain')))}};
  BigWide.use({talk:()=>wideBar?.querySelector('.wTalk').click(),seeJot:jotNow,seeCut:cutMoment,seeSwap:()=>{if(ownTree())TreeWide.ease?.swapFilm(tree,now())},seeScissor:()=>{screen.pause();void Cut51.scissors(tree,at)}});

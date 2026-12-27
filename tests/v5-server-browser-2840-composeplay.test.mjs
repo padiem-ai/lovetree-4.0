@@ -12,12 +12,15 @@ const THUMB = 'https://p16-sign.tiktokcdn-us.com/';
 const until = (p, fn, arg = null, timeout = 12000) => p.waitForFunction(fn, arg, { timeout });
 const paste = async (p, url) => { await p.locator('#address').fill(url); await p.locator('#address').press('Enter'); };
 
+// [바로 재생]을 켜고 끄는 단추는 디자인 11판에 없어 화면에서 뺐다. 켜고 끄는 코드는 남겨 두었으므로, 단추를 놓고 창을 처음 열어 전과 같이 본다.
+const withSwitch = (p) => p.evaluate(() => { if (document.getElementById('autoPlay51')) return; const b = document.createElement('button'); b.id = 'autoPlay51'; b.type = 'button'; b.setAttribute('role', 'switch'); b.textContent = '바로 재생'; document.getElementById('urlBox').after(b); });
 async function open(t, width = 1366) {
   const server = await startV5Server({ root: SITE }), browser = await launchBrowser();
   t.after(async () => { await browser.close(); await server.close(); });
   const d = await device(browser, server.origin, { width });
   await d.go('/v51/space');
   await until(d.p, () => document.documentElement.classList.contains('up') && typeof Composer === 'object' && !!Store.nick);
+  assert.equal(await d.p.locator('#autoPlay51').count(), 0, '화면에는 단추가 없다'); await withSwitch(d.p);
   await d.p.evaluate(() => Composer.open());
   await d.p.locator('#composer:not([hidden]) #address').waitFor();
   return { server, browser, d, p: d.p };

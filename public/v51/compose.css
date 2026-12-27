@@ -1,22 +1,18 @@
 /* 5.1 담기 창. 확정 디자인 v7.12 의 compose.css · social.css · limone76.css · film.css · feel.css · bring.css · hub.css · how.css 에서 담기에 걸린 것을 차례대로 옮겼다.
    5 와 함께 쓰는 /v5/compose/compose.css · /v5/limone76.css 와 다른 것만 적는다. 맨 뒤에 실린다. */
 /* 머리줄: 이름 칸은 테두리가 없다. 보이지 않는 테두리로 누름 칸만 44 로 넓힌다. */
-/* 62-7: 넓은 화면(폭 761px 이상이면서 높이 551px 이상)만. 휴대폰은 /v5/compose/compose.css 의 44px 그대로다. */
-@media(min-width:761px) and (min-height:551px){
 /* 이름 칸: 보이는 40px, 누름 칸은 44px(투명 테두리 2px 은 배경 밖이라 보이지 않는다) */
-#composerTop #person{height:44px;border:2px solid transparent;background:color-mix(in srgb,var(--ink) 6%,transparent);background-clip:padding-box;border-radius:15px}
-#composerTop #close{position:relative;width:38px;height:38px;margin:0 0 0 auto;border:1px solid transparent;background:color-mix(in srgb,var(--ink) 6%,transparent);background-clip:padding-box}#composerTop #close::after{content:"";position:absolute;inset:-4px}
-}
+#composerTop #person{height:44px;padding:0 19px;border:0 solid transparent;border-width:2px 0;background:color-mix(in srgb,var(--ink) 6%,transparent);background-clip:padding-box;border-radius:15px/17px}
+#composerTop #close{position:relative;width:38px;height:38px;margin:0 0 0 auto;border:0;background:color-mix(in srgb,var(--ink) 6%,transparent);background-clip:padding-box}#composerTop #close::after{content:"";position:absolute;inset:-3px}
 #composerTop #person:focus,[data-theme=light] #composerTop #person:focus{border-color:transparent;box-shadow:inset 0 0 0 1.5px var(--lemon)}[data-theme=light] #composerTop #person:focus{box-shadow:inset 0 0 0 1.5px var(--ink)}
-/* 재생 · 멈춤: 디자인에는 없다(영상을 누른다). 글쇠로만 쓰는 사람에게 글쇠로 왔을 때만 보인다. */
+/* 재생 · 멈춤: 디자인에는 없다(영상을 누른다). 재생기는 글쇠 차례에서 빠져 있어, 글쇠로만 쓰는 사람에게 글쇠로 왔을 때만 보인다. */
 #composerTop #composePlay{position:absolute;right:max(66px,calc(2.4vw + 48px));margin:0;z-index:1;border-radius:50%;background:var(--card)}#composerTop #composePlay:not(:focus-visible){opacity:0;pointer-events:none}#composerTop:has(#composePlay:not([hidden])) #close{margin-left:auto}
 /* 판과 링크 칸 */
 #screen.blank{border:0}#composer #inputs{border-color:transparent;background:var(--card)}
 #urlBox{border-color:transparent;background:color-mix(in srgb,var(--ink) 6%,transparent)}#urlBox .icon{color:var(--soft)}#urlBox:focus-within,[data-theme=light] #urlBox:focus-within{border-color:var(--brand,#ffe04d)}#urlBox:has(input[aria-invalid=true]){border-color:var(--warn)}
 /* 찾는 단추 넷 */
 #findRow{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:10px}#findRow>*{position:relative;margin:0;min-height:0;height:44px;display:inline-flex;align-items:center;gap:8px;padding:0 15px;border-radius:15px;border:0;background:color-mix(in srgb,var(--ink) 6%,transparent);color:var(--ink);font-size:15px;font-weight:700;letter-spacing:-.04em;text-decoration:none;white-space:nowrap}
-#scene #findRow>button{gap:8px}#scene #findAdd{position:absolute;left:50%;top:calc(100% + 10px);translate:-50% 0;height:44px;padding:0 15px;border-radius:15px;background:color-mix(in srgb,var(--ink) 6%,transparent);color:var(--ink);font-size:15px;font-weight:700;letter-spacing:-.04em;white-space:nowrap}#composer #inputs{position:relative}#findRow>[hidden],#inputs:not([data-has=""]) #findRow>#findVideo,#inputs:not([data-has=""]) #findAdd{display:none}#scene #findRow>:is(#bringAdd,#listGo){padding:0 16px;border-radius:14px;font-size:16px;font-weight:740}#bringAdd svg{width:18px;height:18px}#listGo svg{width:20px;height:20px}
-#composer:has(#existingName:not([hidden])) #findRow>:is(#bringAdd,#listGo){display:inline-flex}
+#findRow>[hidden],#inputs:not([data-has=""]) #findRow>#findVideo{display:none}
 /* [이 부분만] [영상 전체]: 같은 줄, 같은 크기 */
 #two{flex-direction:row;align-items:stretch;gap:12px;width:100%}
 #scene #tap,#scene #whole{position:relative;flex:1 1 0;width:auto;min-width:0;aspect-ratio:auto;height:58px;margin:0;padding:0 10px;border-radius:30px;font-size:18px;font-weight:780!important;white-space:nowrap}
@@ -32,7 +28,7 @@
 textarea#memo,textarea#memo.tall{width:100%;height:calc(2.7em + 30px);min-height:0;margin:0;padding:14px 14px 14px 46px;font-size:clamp(18px,1.4vw,24px);font-weight:650;line-height:1.35;text-align:left;letter-spacing:-.035em;resize:none;outline:0;overflow:auto;color:var(--ink);border:1px solid transparent;border-radius:16px;box-shadow:none;background:var(--bg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M4 4h16v11l-5 5H4Z' fill='%23ffe143'/%3E%3Cpath d='M20 15h-5v5Z' fill='%23d9b400'/%3E%3C/svg%3E") 14px 16px/21px no-repeat}
 #memo{scroll-margin-block:12px 78px}#memo::placeholder{color:var(--soft)}textarea#memo:focus{border-color:var(--lemon);box-shadow:0 0 0 3px var(--wash)}[data-theme=light] textarea#memo:focus{border-color:var(--ink)}
 /* 오늘 · 누구인지 적기 */
-#scene .recLine{position:relative;display:flex;align-items:center;justify-content:center;gap:9px;flex-wrap:wrap;width:100%;min-height:38px;padding:4px 10px;border:0;border-radius:12px;background:none;color:var(--ink);font:inherit;font-size:14.5px;font-weight:680;letter-spacing:-.04em;cursor:pointer;opacity:.86}.recLine:after{content:"";position:absolute;inset:-3px 0}
+#scene .recLine{position:relative;display:flex;align-items:center;justify-content:center;gap:9px;flex-wrap:wrap;width:100%;min-height:38px;padding:4px 10px;border:0;border-radius:12px;background:none;color:var(--ink);font:inherit;font-size:14.5px;font-weight:740;letter-spacing:-.04em;cursor:pointer;opacity:.86}.recLine:after{content:"";position:absolute;inset:-3px 0}
 #scene .recLine:hover{opacity:1;background:color-mix(in srgb,var(--ink) 6%,transparent)}#scene .recLine[hidden]{display:none}.recLine span{display:inline-flex;align-items:center;gap:6px}.recLine svg{width:18px;height:18px;flex:none}
 #scene #save:after{content:"";position:absolute;inset:-3px 0}#scene #save{position:relative;min-height:0}
 @media(max-height:730px){#scene #buttons #undo{width:44px;height:44px;margin:-1px;border:1px solid transparent;background-clip:padding-box;box-shadow:inset 0 0 0 1px var(--line)}}@media(orientation:landscape) and (max-height:550px){#scene #buttons #undo{margin:-3px;border-width:3px}}
@@ -51,11 +47,12 @@ textarea#memo,textarea#memo.tall{width:100%;height:calc(2.7em + 30px);min-height
 .examples{scrollbar-width:none}
 @media(max-width:760px){
  #composerTop{gap:8px;padding-inline:12px}#composerTop #person,#composerTop #existingName{flex:1 1 0;min-width:0}
- #composerTop #person{height:44px;border-width:4.5px 2px;font-size:15px;padding-inline:10px;border-radius:17px}#composerTop #close{flex:none;width:44px;height:44px;margin:0 -5px;border-width:5px}
+ #composerTop #person{height:45px;border-width:5px 0;font-size:16px;padding-inline:13px;border-radius:13px/18px}#composerTop #close{flex:none;width:34px;height:34px}#composerTop #close::after{inset:-5px}
  #composer #inputs,#composer #detail{min-height:290px}#cutText:before{width:32px;height:32px}
  textarea#memo,textarea#memo.tall{font-size:17px;height:calc(2.7em + 24px);padding-top:11px;background-position:14px 13px}
  #screen[data-tall="1"]~#writer #inputs{padding:8px 12px;gap:8px;border:0;background:none}#screen[data-tall="1"]~#writer #two{gap:10px}#screen[data-tall="1"]~#writer :is(#tap,#whole){height:52px}#screen[data-tall="1"]~#writer #urlBox{height:42px}#screen[data-tall="1"]~#writer #stackRow{margin-top:6px}
 }
+@media(max-width:760px){#track{height:44px}#scene #capFeel:not([hidden]){display:grid;grid-template-columns:repeat(5,1fr);gap:5px}#scene #capFeel button{min-width:0;padding:0 2px;gap:5px;font-size:14px;letter-spacing:-.06em;white-space:nowrap;justify-content:center}#scene #capSide #capFeel{display:grid;grid-template-columns:minmax(0,1fr);gap:7px}#scene #capSide #capFeel button{padding:0 9px;justify-content:flex-start;font-size:16px}}
 @media(orientation:portrait){#screen[data-tall="1"]~#writer #detail{gap:min(1.8dvh,15px)}}
 @media(orientation:portrait) and (max-height:720px){#scene #tap,#scene #whole{height:50px}}
 @media(orientation:portrait) and (max-height:760px){#two,#buttons{position:sticky;bottom:0;z-index:2;background:var(--bg);box-shadow:0 0 0 8px var(--bg)}}
@@ -66,23 +63,111 @@ textarea#memo,textarea#memo.tall{width:100%;height:calc(2.7em + 30px);min-height
 #composer.empty #inputs{width:min(94%,720px);gap:22px;padding:28px clamp(18px,3vw,40px)}#composer.empty #inputs[data-has=""]:before{width:40px;margin-bottom:-6px}
 #composer.empty #urlBox{height:72px;border-radius:22px;padding-inline:22px;gap:14px;border-width:2px}#composer.empty #urlBox i{transform:scale(1.25)}#composer.empty #urlBox input{font-size:20px}
 @media(max-width:760px){#composer.empty #urlBox{height:60px;padding-inline:16px}#composer.empty #urlBox input{font-size:17px}#composer.empty #inputs{padding:20px 14px}}
-/* 그림을 끌고 들어올 때 보이는 판(누르기를 막지 않음) */
-html.ltDrop body::after{content:attr(data-drop);position:fixed;inset:14px;display:grid;place-items:center;border:3px dashed #9abb39;border-radius:24px;background:rgba(255,255,255,.84);color:#354711;font:800 24px/1.4 'Pretendard Variable',Pretendard,sans-serif;z-index:2147483000;pointer-events:none}
-html[data-theme=dark].ltDrop body::after{background:rgba(20,24,18,.86);color:#ddefa1}
 /* 대문의 안내(steps.js). 말풍선의 모양은 guide.css 의 .hwTip · .hwSay 를 함께 쓴다 */
 @media(prefers-reduced-motion:reduce){#tap.wait:after,#done.got #doneTree,#done.got .newLeaf{animation:none}}
 
-/* 62-2: 넓은 화면의 담기 창 단추는 확정 디자인 v7.12 의 넷(유튜브에서 찾기 · 틱톡에서 찾기 · 북마크 가져오기 · 유튜브 재생목록 가져오기)만 둔다. 찾아서 담기 판은 AI 창에서 부른다. 휴대폰은 전처럼 그 단추를 둔다. */
-@media(min-width:761px) and (min-height:551px){#scene #findAdd{display:none}}
-/* #3379: 담기 창의 [바로 재생] 켜고 끄기 — 주소 칸 바로 아래, 누름 칸 44px. */
-#playRow{display:flex;justify-content:flex-end;width:100%;margin:-2px 0 -2px}
-#autoPlay51{flex:none;display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 14px;border:0;border-radius:22px;background:color-mix(in srgb,var(--ink) 8%,transparent);color:var(--soft);font-size:14.5px;font-weight:720;white-space:nowrap}
-#autoPlay51::after{content:"";width:28px;height:17px;border-radius:99px;background:color-mix(in srgb,var(--ink) 24%,transparent);box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--ink) 10%,transparent)}
-#autoPlay51[aria-checked=true]{color:var(--ink)}
-#autoPlay51[aria-checked=true]::after{background:var(--brand,#ffe04d);box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--ink) 65%,transparent)}
-#autoPlay51:hover{background:color-mix(in srgb,var(--ink) 13%,transparent)}
-/* 찾기 판 · 장면 후보 · 안내가 뜨는 동안에는 주소 칸 옆 단추를 접어 그 판들이 겹치지 않게 한다. */
-#inputs:has(#findAddPanel:not([hidden]),#findAddScenes:not([hidden]),#findAddNote:not([hidden])) #playRow{display:none}
-/* 링크를 넣기 전 빈 화면에서도 링크 칸은 가운데에 둔다. */
-#composer.empty .videoSource{transform:translateY(6px)}
-@media(orientation:landscape) and (max-height:550px){#playRow{margin:-4px 0 -6px}#autoPlay51{min-height:44px;position:relative}#autoPlay51::before{content:"";position:absolute;inset:-2px 0}}
+/* 찾아서 담기 단추는 디자인에 없어 화면에서 뺐다. 판은 AI 창에서 부른다. */
+#scene #findAdd{display:none}
+/* ---------- 디자인 11판(phone10.css)의 값: 첫 화면의 타일 셋, [여기부터] · [여기까지], 초 찍기, 폰의 세로 영상 옆 칸 ---------- */
+.tmRow{display:flex;gap:6px;width:100%;overflow-x:auto;scrollbar-width:none;flex:none}
+.tmRow[hidden]{display:none!important}
+.tmRow button{flex:none;min-width:48px;height:32px;padding:0 11px;border:0;border-radius:16px;background:color-mix(in srgb,currentColor 13%,transparent);color:inherit;font:760 14.5px/1 inherit;font-family:inherit;font-variant-numeric:tabular-nums;letter-spacing:-.02em;cursor:pointer}
+.tmRow [aria-pressed=true]{background:var(--brand,#ffe04d);color:#1c1a10}
+.tmGo{display:inline-flex;align-items:center;justify-content:center;gap:6px;flex:none;font-variant-numeric:tabular-nums;white-space:nowrap}
+.tmGo[hidden]{display:none!important}
+.tmGo i{width:10px;height:10px;border-radius:50%;background:#ff4d5e}
+.tmGo b{font:inherit}
+#scene #capStamp{height:50px;padding:0 16px;border-radius:25px;background:color-mix(in srgb,var(--ink) 11%,transparent);color:var(--ink);font-size:16px;font-weight:760}
+#capTimes{justify-content:safe flex-start}
+#cut:not([hidden]){display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:4px 8px}
+#startNow{grid-area:1/1}
+#cutText#cutText{grid-area:1/2;line-height:1.25;min-height:0;font-size:clamp(14.5px,1.15vw,18px);word-break:keep-all}
+#endNow{grid-area:1/3}
+#railRow{grid-area:2/1/3/-1;margin-top:0!important;width:100%}
+#cutText:before{display:none!important}
+#scene #startNow,#scene #endNow{height:42px;min-width:0;padding:0 14px;border-radius:21px;border:1px solid var(--line);background:var(--surface,color-mix(in srgb,var(--ink) 9%,transparent));color:var(--ink);font-size:15px;font-weight:740;white-space:nowrap}
+#scene :is(#startNow,#endNow):disabled{opacity:.45}
+#capSide{position:absolute;display:flex;flex-direction:column;justify-content:center;gap:8px;overflow:hidden auto;scrollbar-width:none}
+#capSide[hidden]{display:none}
+#capSide #capFeel{display:grid;gap:7px;width:100%}
+#capSide #capFeel button{width:100%;justify-content:flex-start;height:44px;font-size:16px}
+#capSide .recLine{flex-direction:column;align-items:flex-start;gap:5px;padding:6px 4px;font-size:14px;text-align:left}
+#capSide .recLine span{align-items:flex-start;word-break:keep-all}
+@media(max-width:760px){
+ #detail:not([hidden])~#stackRow{display:none!important}
+ #writer:has(#detail:not([hidden])){justify-content:flex-start}
+ #detail#detail{gap:9px;padding:9px 12px 10px}
+ #detail #memo{height:58px;padding:8px 12px 8px 42px;background-position:12px 11px;line-height:1.3}
+ #scene #buttons .circle{width:44px;height:44px}
+ #scene :is(#capStamp,#save){height:46px}
+ #buttons{gap:8px}
+}
+.capType #composerTop,.capType #detail :is(#cut,#capFeel,.recLine,#undo),.capType #capSide{display:none!important}
+.capType #composer{overflow:hidden}
+.capType #writer{overflow:hidden!important;justify-content:flex-start!important}
+.capType #detail#detail{height:100%;flex:1 1 0;min-height:0;padding:8px 10px;gap:7px;border:0;background:none!important}
+.capType #detail #memo{flex:1 1 0;min-height:44px;height:auto}
+.capType #buttons{flex:none}
+@media(max-width:760px){
+ #cutText{white-space:nowrap;font-size:13px!important;letter-spacing:-.05em}
+}
+#two11{display:grid;grid-template-columns:1fr 1fr;gap:16px;width:min(660px,100%);margin:26px auto 0}
+#two11 .tile11{display:grid!important;justify-items:start;align-content:start;gap:3px;height:auto!important;margin:0!important;padding:14px 16px 18px!important;border:0;border-radius:24px!important;background:color-mix(in srgb,var(--ink) 5.5%,transparent)!important;color:var(--ink);text-align:left;cursor:pointer;transition:transform .25s}
+#two11 .tile11:hover{transform:translateY(-3px)}
+.tile11 b{font-size:20px;font-weight:840;letter-spacing:-.05em}
+.tile11 small{font-size:16px;font-weight:620;line-height:1.4;color:var(--soft);letter-spacing:-.04em;word-break:keep-all}
+.art11{display:flex;align-items:center;justify-content:center;gap:14px;width:100%;height:132px;margin-bottom:10px}
+.art11 em{font-style:normal;font-size:24px;font-weight:800;opacity:.45}
+.art11 img{width:118px;height:118px;object-fit:contain}
+.art11 .v{position:relative;display:block;width:62px;height:25px;border-radius:7px;background:var(--c)}
+.art11 .v:after{content:'';position:absolute;left:50%;top:50%;translate:-35% -50%;border:5px solid transparent;border-left:8px solid #fff;border-right:0}
+.a1 .list{display:grid;gap:5px}
+.a2 .pile{position:relative;width:118px;height:104px}
+.a2 .pile .v{position:absolute}
+.a2 .pile .v:nth-child(1){left:4px;top:6px;rotate:-14deg}
+.a2 .pile .v:nth-child(2){left:46px;top:0;rotate:9deg}
+.a2 .pile .v:nth-child(3){left:18px;top:30px;rotate:6deg}
+.a2 .pile .v:nth-child(4){left:54px;top:34px;rotate:-18deg}
+.a2 .pile .v:nth-child(5){left:0;top:56px;rotate:15deg}
+.a2 .pile .v:nth-child(6){left:44px;top:60px;rotate:-5deg}
+.a2 .pile .v:nth-child(7){left:14px;top:80px;rotate:-10deg}
+.a2 .pile .v:nth-child(8){left:58px;top:80px;rotate:12deg}
+.dirs{display:grid;gap:7px}
+.dirs i{position:relative;display:block;width:58px;height:27px;border-radius:3px 7px 7px 7px;background:var(--c)}
+.dirs i:before{content:'';position:absolute;left:0;top:-5px;width:24px;height:8px;border-radius:5px 5px 0 0;background:var(--c)}
+@media(max-width:760px){
+ #two11{gap:10px;margin-top:18px}
+ #two11 .tile11{padding:10px 12px 16px!important}
+ .art11{height:104px;gap:6px}
+ .art11 em{font-size:18px}
+ .art11 img{width:58px;height:58px}
+ .art11 .v{width:38px;height:19px}
+ .a2 .pile{scale:.62;margin:0 -24px}
+ .dirs{scale:.82}
+ .tile11 b{font-size:18px}
+}
+#two11 .tile11{min-width:0;white-space:normal!important;width:100%!important;max-width:none!important}
+#two11 .tile11 *{max-width:100%}
+#two11 .tile11 small,#two11 .tile11 b{white-space:normal}
+html:has(#inputs[data-has="video"],#inputs[data-has="out"]) #two11{display:none!important}
+#two11{grid-template-columns:repeat(3,minmax(0,1fr))!important;width:min(760px,100%)!important;gap:14px!important}
+#two11 .tile11{justify-items:stretch!important}
+#two11 .art11{gap:4px;height:108px;zoom:.78}
+#two11 .a2 .pile{flex:none}
+.chan11{flex:none;display:grid;place-items:center;width:74px;height:74px;border-radius:50%;background:#ff5c63}
+.chan11:after{content:'';border:13px solid transparent;border-left:21px solid #fff;border-right:0;translate:3px 0}
+@media(max-width:760px){
+ #two11{grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important;gap:10px!important}
+ #two11 .art11{zoom:1;height:92px}
+ #two11 #chanGo{grid-column:1/-1}
+ .chan11{width:58px;height:58px}
+ #two11 .a2:not(.a3) .pile{margin:0 -30px}
+}
+.wall11{display:grid;grid-template-columns:repeat(2,auto);gap:7px 6px}
+.wall11 .new{overflow:visible}
+.wall11 .new:before{content:'새';position:absolute;right:-9px;top:-10px;min-width:21px;height:21px;border-radius:11px;background:#ff3f5b;color:#fff;font:800 12.5px/21px "Pretendard Variable",Pretendard,sans-serif;text-align:center;box-shadow:0 0 0 2.5px var(--card,#24262c)}
+#scene :is(#listGo,#bringAdd){letter-spacing:-.04em;font-size:16px}
+/* 누름 칸만 44px 로 넓힌다. 보이는 크기는 디자인 그대로다 */
+#scene :is(#startNow,#endNow){position:relative}#scene :is(#startNow,#endNow)::after{content:"";position:absolute;inset:-2px -1px}.tmRow button{position:relative}.tmRow button::after{content:"";position:absolute;inset:-6px 0}
+/* 380px 보다 좁은 화면: 디자인은 390 부터 맞춰져 있어 타일의 그림과 구간 글이 넘친다. 그만큼만 줄인다 */
+@media(max-width:380px){#two11 .art11{zoom:.74;height:124px}#cut:not([hidden]){gap:4px}#scene #startNow,#scene #endNow{padding:0 9px;font-size:14px}#cutText#cutText{font-size:11.5px!important}#scene #capFeel{grid-template-columns:repeat(3,1fr)}}

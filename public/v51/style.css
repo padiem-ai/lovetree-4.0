@@ -440,3 +440,6 @@ html:not(.up) :is(button,.round,.yes,.line):empty{visibility:hidden}
  #mmFol{padding:0 11px;font-size:13.5px}
  #mmRandom{padding:0 11px;font-size:13.5px}
 }
+/* 그림을 끌고 들어올 때 보이는 판(누르기를 막지 않음) */
+html.ltDrop body::after{content:attr(data-drop);position:fixed;inset:14px;display:grid;place-items:center;border:3px dashed #9abb39;border-radius:24px;background:rgba(255,255,255,.84);color:#354711;font:800 24px/1.4 'Pretendard Variable',Pretendard,sans-serif;z-index:2147483000;pointer-events:none}
+html[data-theme=dark].ltDrop body::after{background:rgba(20,24,18,.86);color:#ddefa1}

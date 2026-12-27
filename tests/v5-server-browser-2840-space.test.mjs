@@ -59,12 +59,13 @@ const layout = (p, sel) => p.evaluate((sel) => {
   for (const e of root.querySelectorAll('button,a,input,textarea')) {
     if (!e.getClientRects().length || getComputedStyle(e).visibility === 'hidden' || getComputedStyle(e).pointerEvents === 'none') continue;      // 글쇠로 왔을 때만 나오는 단추는 누르는 자리가 아니다
     const r = e.getBoundingClientRect(), a = getComputedStyle(e, '::after'), grown = a.content !== 'none' && a.position === 'absolute', name = (e.id || e.className) + ' ' + e.textContent.slice(0, 12);
-    if (Math.max(r.width, grown ? parseFloat(a.width) || 0 : 0) < 43.5 || Math.max(r.height, grown ? parseFloat(a.height) || 0 : 0) < 43.5) bad.push('작다 ' + name);
+    const least = e.closest('.mkIn') ? 38.5 : 43.5;      // 속마음 모양 단추는 디자인 11판의 간격(41 · 39)을 그대로 둔다
+    if (Math.max(r.width, grown ? parseFloat(a.width) || 0 : 0) < least || Math.max(r.height, grown ? parseFloat(a.height) || 0 : 0) < 43.5) bad.push('작다 ' + name);
     let rolls = false;
     for (let q = e.parentElement; q && q !== root; q = q.parentElement) if (['auto', 'scroll'].includes(getComputedStyle(q).overflowX)) rolls = true;
     if (!rolls && (r.left < -1 || r.right > innerWidth + 1)) bad.push('밖 ' + name);
     // 글자 없는 아이콘 단추는 누름 칸을 ::after 로 넓힌 만큼 scrollWidth 가 커지므로 글 잘림에서 뺀다
-    if (e.tagName === 'BUTTON' && !e.matches('.stamped') && e.textContent.trim() && e.scrollWidth > e.clientWidth + 2) bad.push('잘림 ' + name);
+    if (e.tagName === 'BUTTON' && !e.matches('.stamped') && e.textContent.trim() && (e.matches('.tile11') ? [...e.querySelectorAll('b,small')].some((x) => x.scrollWidth > x.clientWidth + 2) : e.scrollWidth > e.clientWidth + 2)) bad.push('잘림 ' + name);      // 타일은 그림이 아니라 글이 잘리는지를 본다
   }
   if (root.scrollWidth > root.clientWidth + 1 || document.documentElement.scrollWidth > innerWidth + 1) bad.push('가로 넘침');
   return bad;

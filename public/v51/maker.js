@@ -109,6 +109,6 @@ export async function gather(first = []) {
 
 // ---------- 재생목록 주소: 지금 있는 재생목록 담기 화면을 연다 ----------
 export function playlist(text) {
-  const url = listUrl(text); Ask51.close(); if (!Composer.on) Composer.open();
-  setTimeout(() => { const a = document.getElementById('address'); a.value = url; a.dispatchEvent(new Event('input', { bubbles: true })); }, 40);
+  const url = listUrl(text); Ask51.close(); const put = () => { const a = document.getElementById('address'); a.value = url; a.dispatchEvent(new Event('input', { bubbles: true })); };
+  if (Composer.on) put(); else void Composer.open().then((ok) => ok && put());
 }

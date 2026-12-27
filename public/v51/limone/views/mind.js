@@ -5,7 +5,7 @@
 import {esc,photo} from '/v5/limone/views/kit.js';
 import {pocket} from './common.js';
 // #3063 M4a-2: 디자인 v6.17 의 마인드맵. 감정 다섯 가지는 /v51/feel.js(/v5/ 전역은 감정 셋), 이은 순서(routeOf)는 v6.17 shape.js 의 것을 이 파일 안에 둔다.
-const {mood,feelName,tints,glyphs}=Feel51;
+const {mood,feelName,feelWord,word,tints,glyphs,FEELS,ETC}=Feel51;
 const routeOf=(items,links)=>{
  const all=items.map((_,i)=>i);if(!links?.length)return all;
  const spot=new Map(items.map((m,i)=>[m.momentKey,i])),to=new Map(),into=new Set(),seen=new Set(),out=[];
@@ -92,7 +92,7 @@ export function draw(host,tree,o){
  const items=tree.items,start=o.from??Math.floor((o.selected||0)/30)*30,rows=items.slice(start,start+30),n=rows.length,can=!!o.onAdd&&n<30,way=tree.way==='line'?'line':'ring',now=(o.selected||0)-start,old=host.mind,key=(tree.key||tree.title)+' '+start,same=old?.key===key,full=n===30,links=tree.links||[],pk=pocket(o.mode);      // pk: 휴대폰의 트리 화면. 감정 점은 하트와 붙어 있어 누르지 않고, 쪽지 자국도 누름을 받지 않는다
  const hasFoot=H>230,area=H-(hasFoot?40:0);
  // 감정마다 묶는다. 고르지 않은 순간은 맨 뒤, 빈 자리(+)는 그 끝.
- const groups=[0,1,2,3,4,5].map(k=>({k,list:rows.map((m,i)=>mood(m)===k?i:-1).filter(i=>i>=0)})).filter(g=>g.list.length);groups.forEach(g=>g.n=g.list.length);
+ const groups=[...FEELS,5].map(k=>({k,list:rows.map((m,i)=>mood(m)===k?i:-1).filter(i=>i>=0)})).filter(g=>g.list.length);groups.forEach(g=>g.n=g.list.length);
  if(can){const last=groups.at(-1);if(last?.k===5)last.list.push(n);else groups.push({k:5,n:0,list:[n]})}
  const p=way==='line'?linePlan(W,area,groups):ringPlan(W,area,groups,n+Number(can)),color=k=>k<5?tints[k]:'var(--none)',hue=i=>rows[i]?color(mood(rows[i])):'var(--none)';
  const order=routeOf(items,links).map(i=>i-start),spot=order.indexOf(now),tied=new Set(links.map(l=>l.join(' ')));
@@ -116,12 +116,14 @@ export function draw(host,tree,o){
 
  // ---------- 감정 고르기 ----------
  const shutPick=()=>host.querySelector('.feelPick')?.remove();
- function choose(leaf){
-  shutPick();if(!o.onFeel||!leaf)return;const m=rows[+leaf.dataset.i],box=document.createElement('div'),cur=mood(m);box.className='feelPick';box.setAttribute('role','menu');
-  box.innerHTML=[0,1,2,3,4].map(k=>'<button role="menuitemradio" aria-checked="'+(k===cur)+'" data-set="'+k+'">'+glyph(k)+'<b>'+feelName(k)+'</b></button>').join('');room.append(box);
+ async function choose(leaf){
+  shutPick();if(!o.onFeel||!leaf)return;let glyph;try{glyph=(await import('/v51/feel-glyph.js')).glyph51}catch{return}      // 느낌 여섯의 그림은 누를 때 받는다
+  if(!leaf.isConnected)return;shutPick();const m=rows[+leaf.dataset.i],box=document.createElement('div'),cur=mood(m),had=word(m),other=!!had||cur===ETC;box.className='feelPick';box.setAttribute('role','menu');
+  box.innerHTML=[0,1,2,3,4].map(k=>'<button role="menuitemradio" aria-checked="'+(k===cur&&!had)+'" data-set="'+k+'">'+glyph(k)+'<b>'+feelName(k)+'</b></button>').join('')+'<button role="menuitemradio" aria-checked="'+other+'" data-more>'+glyph(other?cur:ETC)+'<b>'+esc(other?feelWord(m):T('feelMore'))+'</b></button>';room.append(box);
   const w=box.offsetWidth,h=box.offsetHeight,x=leaf.offsetLeft+leaf.offsetWidth/2,top=leaf.offsetTop-h-7;box.style.left=clamp(x-w/2,3,W-w-3)+'px';box.style.top=clamp(top>2?top:leaf.offsetTop+leaf.offsetHeight+5,3,H-h-3)+'px';
   if(!quick)box.animate([{opacity:0,scale:.8},{opacity:1,scale:1}],{duration:160,easing:'cubic-bezier(.3,1.5,.5,1)'});
-  box.querySelectorAll('[data-set]').forEach(b=>b.onclick=()=>{const k=+b.dataset.set;shutPick();o.onFeel(m.momentKey,k===cur?'':glyphs[k])});
+  box.querySelectorAll('[data-set]').forEach(b=>b.onclick=()=>{const k=+b.dataset.set;shutPick();o.onFeel(m.momentKey,k===cur&&!had?'':glyphs[k])});
+  box.querySelector('[data-more]').onclick=()=>{shutPick();Feel51.more(had,(s,w)=>o.onFeel(m.momentKey,s,w))};
   const away=e=>{if(!box.isConnected){removeEventListener('pointerdown',away,true);return}if(!e.composedPath().includes(box)){shutPick();removeEventListener('pointerdown',away,true)}};setTimeout(()=>addEventListener('pointerdown',away,true))
  }
  room.addEventListener('contextmenu',e=>{const leaf=e.target.closest('.leafy');if(leaf&&o.onFeel&&e.pointerType!=='touch'){e.preventDefault();choose(leaf)}});

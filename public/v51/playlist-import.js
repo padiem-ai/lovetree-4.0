@@ -865,8 +865,8 @@ const PlaylistImport=(()=>{
   const info=parseInput(raw);
   if(!info){store.clear();return}
   store.clear();
-  if(typeof Composer==='object'&&!Composer.on)Composer.open();
-  setTimeout(()=>{const a=address();if(!a)return;a.value=raw;state=fresh();openInput(info)},40);
+  const put=()=>setTimeout(()=>{const a=address();if(!a)return;a.value=raw;state=fresh();openInput(info)},40);
+  if(typeof Composer==='object'&&!Composer.on)void Composer.open().then(ok=>ok&&put());else put();
  }
  dialog.addEventListener('cancel',e=>{if(state.busy){e.preventDefault();e.stopPropagation()}});
  dialog.addEventListener('close',()=>{if(!state.busy)clear()});

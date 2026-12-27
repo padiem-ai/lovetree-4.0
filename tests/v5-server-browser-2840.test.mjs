@@ -1615,6 +1615,7 @@ test('#3063 M1 5.1 홈: 손님 첫 화면 골격·잠금, 로그인 홈 이유 �
   assert.deepEqual([await p.locator('#mine .mnMe').innerText(), await p.locator('#mine button.mnLi').last().innerText()].map((x) => x.replace(/\s+/g, ' ').trim()), ['tester_a 프로필 고치기 ›', '나가기'], '맨 위 줄과 맨 아래 줄');
   await p.locator('#mine .mnMe').click();
   await p.waitForFunction(() => document.getElementById('me')?.open === true && !document.getElementById('mine').open, null, { timeout: 5000 });
+  await p.waitForFunction(() => { const b = document.getElementById('meNickGo'), r = b?.getBoundingClientRect(); return !!r?.width && b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); });
   const meBox = await p.evaluate(() => { const d = document.getElementById('me'), r = d.getBoundingClientRect(), b = document.getElementById('meNickGo'), pen = b.getBoundingClientRect(), x = pen.x + pen.width / 2, y = pen.y + pen.height / 2, on = (dx, dy) => b.contains(document.elementFromPoint(x + dx, y + dy)); return { open: d.open, leave: !!document.getElementById('leave'), hit: [on(-21, 0), on(21, 0), on(0, -21), on(0, 21)], top: r.top, bottom: r.bottom - innerHeight }; });
   assert.equal(meBox.open, true); assert.equal(meBox.leave, false, '나가기는 내 메뉴 한 곳에만 있다'); assert.deepEqual(meBox.hit, [true, true, true, true], '별명 바꾸기 누름 칸 44px'); assert.ok(meBox.top >= 0 && meBox.bottom <= 0, '창이 화면 안에 있다');
   await p.evaluate(() => { const d = document.getElementById('me'); if (d.open) d.close(); });
@@ -2104,6 +2105,8 @@ test('#3063 5.1 내 메뉴와 담기 창: 낮은 화면에서 끝까지 구르�
     await p.locator('#address').fill('https://youtu.be/dQw4w9WgXcQ'); await p.locator('#tap:not([disabled])').click({ timeout: 15000 });
     await topRow(p, '390x' + height);
     await p.locator('#memo').fill('긴 메모를 적어요 '.repeat(60));
+    // 쓰는 동안(자판이 올라온 동안)에는 영상과 메모와 담기만 남는다(디자인 11판). 다 쓰고 나오면 다시 고르기도 돌아온다
+    await p.locator('#memo').blur(); await p.waitForFunction(() => !document.documentElement.classList.contains('capType'));
     await p.locator('#save').scrollIntoViewIfNeeded(); assert.deepEqual(await own('#save,#undo'), [true, true], height + ' 긴 메모에서도 담기 단추를 누를 수 있다');
     await p.locator('#memo').focus(); await p.setViewportSize({ width: 390, height: height - 300 });   // 자판이 올라와 화면이 줄었다
     await p.waitForFunction(() => { const r = document.getElementById('memo').getBoundingClientRect(); return r.top < innerHeight - 60 && r.bottom <= innerHeight + 1; }, null, { timeout: 5000 });

@@ -187,6 +187,7 @@ async function http(path,{method='GET',body,retry=true,headers={},silent=false,k
    const old=was.moments?.[k];
    if(!old){ms[k]=m;continue}
    const row={};for(const f of Object.keys(m))if(!same(old[f],m[f]))row[f]=m[f];
+   if(old.feel&&!m.feel)row.feel='';      // 낱말을 뺀 것도 보낸다
    if(['start','hit','end','whole'].some(f=>f in row))for(const f of ['start','hit','end','whole'])row[f]=m[f];
    if(Object.keys(row).length)ms[k]=row;
   }
@@ -247,7 +248,7 @@ async function http(path,{method='GET',body,retry=true,headers={},silent=false,k
    const ms={};
    for(const [k,m] of Object.entries(e.moments)){
     if(!m||typeof m!=='object'||Array.isArray(m))continue;
-    const row={};for(const f of ['start','hit','end','whole','out','memo','ticks','shape','vertical','people','year','at'])if(m[f]!==undefined)row[f]=m[f];
+    const row={};for(const f of ['start','hit','end','whole','out','memo','ticks','shape','feel','vertical','people','year','at'])if(m[f]!==undefined)row[f]=m[f];
     if(Object.keys(row).length)ms[k]=row
    }
    if(Object.keys(ms).length)out.moments=ms
@@ -556,7 +557,7 @@ async function http(path,{method='GET',body,retry=true,headers={},silent=false,k
   const yt=videoOf(m);
   const tail={out:!!e.out,note:cut(m.note,NOTE_MOST),memo:cut(e.memo,MEMO_MOST),
    keywords:Array.isArray(m.keywords)?m.keywords.filter(x=>typeof x==='string').slice(0,12):[],
-   shape:typeof e.shape==='string'&&e.shape?e.shape:'',vertical:typeof e.vertical==='boolean'?e.vertical:(m.mediaMetadata?.vertical===true||/\/shorts\//.test(m.url||'')),
+   shape:typeof e.shape==='string'&&e.shape?e.shape:'',...(typeof e.feel==='string'&&e.feel&&e.shape?{feel:cut(e.feel,8)}:{}),vertical:typeof e.vertical==='boolean'?e.vertical:(m.mediaMetadata?.vertical===true||/\/shorts\//.test(m.url||'')),
    videoTitle:seenTitle(m,yt),liked:!!e.liked,
    // #3000 묶음 C: 쪽지 줄별 시각 · 사람 · 연도 · 담은 날
    ticks:Array.isArray(e.ticks)?e.ticks:[],...(Array.isArray(e.people)?{people:e.people}:{}),...(Number.isInteger(e.year)?{year:e.year}:{}),...(Number.isFinite(e.at)?{at:e.at}:{}),...(putOf(m,e)?{put:putOf(m,e)}:{})};
@@ -737,6 +738,7 @@ async function http(path,{method='GET',body,retry=true,headers={},silent=false,k
   const moments={};
   for(const m of v5.moments){
    const row={start:m.start,hit:m.hit,end:m.end,whole:!!m.whole,out:!!m.out,shape:m.shape||'',vertical:!!m.vertical,memo:m.memo||'',liked:!!m.liked};
+   if(m.feel&&m.shape)row.feel=m.feel;
    if(Array.isArray(m.ticks)&&m.ticks.length)row.ticks=m.ticks;
    if(Array.isArray(m.people)&&m.people.length)row.people=m.people;
    if(Number.isInteger(m.year))row.year=m.year;
@@ -866,7 +868,7 @@ async function http(path,{method='GET',body,retry=true,headers={},silent=false,k
     if(ex.anniversaryDate)v.anniversaryDate=ex.anniversaryDate;
     if(ex.looks&&typeof ex.looks==='object')v.looks={...(v.looks||{}),...ex.looks};
     if(ex.moments&&typeof ex.moments==='object')v.moments=v.moments.map(m=>{const x=ex.moments[m.momentKey];if(!x)return m;
-     return {...m,...(typeof x.memo==='string'?{memo:cut(x.memo,MEMO_MOST)}:{}),...(Array.isArray(x.ticks)?{ticks:x.ticks}:{}),...(Number.isFinite(x.at)?{at:x.at}:{}),...(FIVE_ONE()&&typeof x.shape==='string'&&x.shape?{shape:x.shape}:{})}})
+     return {...m,...(typeof x.memo==='string'?{memo:cut(x.memo,MEMO_MOST)}:{}),...(Array.isArray(x.ticks)?{ticks:x.ticks}:{}),...(Number.isFinite(x.at)?{at:x.at}:{}),...(FIVE_ONE()&&typeof x.shape==='string'&&x.shape?{shape:x.shape,...(typeof x.feel==='string'&&x.feel?{feel:cut(x.feel,8)}:{})}:{})}})
    }else if(got2)v.skinFree=true;
   }catch{}
   return withStats(decorate(key,v,false,got.share?.owner?.handle||''),key);
@@ -1268,7 +1270,7 @@ async function http(path,{method='GET',body,retry=true,headers={},silent=false,k
     if(!m||typeof m!=='object'||Array.isArray(m))continue;
     if(treeMomentIds&&!treeMomentIds.has(k))continue;
     const row={};
-    for(const f of ['start','hit','end','whole','out','memo','ticks','shape','vertical','people','year','at'])if(m[f]!==undefined)row[f]=m[f];
+    for(const f of ['start','hit','end','whole','out','memo','ticks','shape','feel','vertical','people','year','at'])if(m[f]!==undefined)row[f]=m[f];
     if(Object.keys(row).length)ms[k]=row;
    }
    if(Object.keys(ms).length)out.moments=ms;

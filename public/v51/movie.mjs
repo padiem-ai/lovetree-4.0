@@ -3,7 +3,7 @@
 //   그래서 꾸밈은 모두 영상의 둘레와 영상 사이에만 둔다. 사이 장면이 도는 동안에는 다음 영상을 소리도 재생도 없이 걸어만 둔다(player.js 의 warm).
 import { gather } from './story-weave.mjs';
 import './movie-words.js';
-const { el, button } = LT, { tints, mood, feelName } = Feel51, A = '/v51/mv/', DAY = 864e5, SKINS = ['night', 'tape', 'film', 'spring'], YT = /^[\w-]{11}$/;
+const { el, button } = LT, { tints, mood } = Feel51, A = '/v51/mv/', DAY = 864e5, SKINS = ['night', 'tape', 'film', 'spring'], YT = /^[\w-]{11}$/;
 const box = el('dialog'); box.id = 'movie'; box.setAttribute('aria-labelledby', 'mvTitle'); document.body.append(box);
 const low = new Set(), slot = el('div', 'mvSlot');      // low: 큰 그림이 없는 영상(없으면 회색 그림이 오므로 작은 것을 쓴다)
 let S = null, at = 0, timer = 0, player = null, sent = false, bg, page, bar, mute, skin = 'night', turn = 0, loudest = 60;
@@ -112,12 +112,12 @@ const VIEW = {
   },
   shot(v, g) {
     const x = S.items[g.i], [w, h] = size(x.m), t = el('div', 'mvShot' + (x.m.vertical ? ' up' : '')), memo = said(x), side = el('div', 'mvSay'); slot.style.width = w + 'px'; slot.style.height = h + 'px';
-    if (x.feel < 5) { const f = el('span', 'mvFeel', feelName(x.feel)); f.style.setProperty('--c', tints[x.feel]); side.append(f); t.style.setProperty('--c', tints[x.feel]); }
+    if (x.feel < 5) { const f = el('span', 'mvFeel', Feel51.feelWord(x.m)); f.style.setProperty('--c', tints[x.feel]); side.append(f); t.style.setProperty('--c', tints[x.feel]); }
     if (memo) side.append(words('blockquote', memo.length > 60 ? 'mvLong' : '', memo.slice(0, 140))); if (x.at) side.append(el('small', '', md(x.at))); t.append(slot, ...(side.children.length ? [side] : [])); v.append(t); roll(g.i);
   },
   end(v) {
-    const top = Math.max(...S.feels) ? S.feels.indexOf(Math.max(...S.feels)) : -1, t = el('div', 'mvEnd'), f = el('div', 'mvNums'), one = (a, b) => { const d = el('div'); d.append(el('b', '', a), el('span', '', b)); return d; };
-    f.append(...(S.days ? [one(T('bg_days', { n: S.days }), T('mv_days1'))] : []), one(T('bg_times', { n: S.all }), T('mv_stops')), ...(top < 0 ? [] : [one(feelName(top), T('mv_feel'))]));
+    const t = el('div', 'mvEnd'), f = el('div', 'mvNums'), one = (a, b) => { const d = el('div'); d.append(el('b', '', a), el('span', '', b)); return d; };
+    f.append(...(S.days ? [one(T('bg_days', { n: S.days }), T('mv_days1'))] : []), one(T('bg_times', { n: S.all }), T('mv_stops')), ...(S.feel ? [one(S.feel.w, T('mv_feel'))] : []));
     const a = el('div', 'mvActs'), id = S.id, again = button(id ? 'mvLine' : 'mvGo', T('mv_again'), () => go(1)), brag = id ? button('mvGo', T('bg_open'), () => { close(); void import('./brag.mjs').then((m) => m.open(id)); }) : null;
     a.append(...(brag ? [brag] : []), again, button('mvLine', T('mv_other'), () => go(0))); t.append(words('h2', '', S.title), f, a); v.append(t); return brag || again;
   }
@@ -140,9 +140,9 @@ export async function open(id = '', n = 8) {
   const got = gather(trees, { who: id ? [id] : [], days: 0, from: '', to: '', tree: '', n }, how), kept = (await Promise.all(got.items.map(async (x) => { if (await alive(x.m)) return x; for (const a of x.alts.slice(0, 3)) if (await alive(a.m)) return a; return null; }))).filter(Boolean).sort((a, b) => (a.at || Infinity) - (b.at || Infinity) || 0);
   if (mark !== turn || box.open) return false; if (kept.length < 3) { LT.toast(T('mv_few')); return false; }
   await Promise.all(kept.filter((x) => tube(x.m)).map((x) => look(pic(x.m, true), false, (i) => { if (i === false || i && i.naturalWidth <= 120) low.add(x.m.id); }))); if (mark !== turn || box.open) return false;
-  const dates = got.all.map((x) => x.at).filter(Boolean), days = dates.length ? gap(Math.min(...dates), Math.max(...dates)) + 1 : 0, half = Math.floor(kept.length / 2), feels = [0, 0, 0, 0, 0]; for (const x of got.all) { const k = mood(x.m); if (k < 5) feels[k]++; }
+  const dates = got.all.map((x) => x.at).filter(Boolean), days = dates.length ? gap(Math.min(...dates), Math.max(...dates)) + 1 : 0, half = Math.floor(kept.length / 2), feel = Feel51.top(got.all.map((x) => x.m));
   const peak = kept.reduce((b, x, i) => (i >= kept.length / 2 && said(x).length >= said(kept[b]).length ? i : b), half), name = id ? People.call(id) : '';
-  S = { id, items: kept, peak, all: got.all.length, feels, days, ft: 0, title: name ? T(days ? 'mv_title' : 'bg_fellAt', { x: name, n: days }) : T(days ? 'mv_mine' : 'mv_mineAt', { n: days }), list: [{ k: 'open' }, ...kept.flatMap((x, i) => [{ k: 'bridge', i }, { k: 'shot', i }]), { k: 'end' }] };
+  S = { id, items: kept, peak, all: got.all.length, feel, days, ft: 0, title: name ? T(days ? 'mv_title' : 'bg_fellAt', { x: name, n: days }) : T(days ? 'mv_mine' : 'mv_mineAt', { n: days }), list: [{ k: 'open' }, ...kept.flatMap((x, i) => [{ k: 'bridge', i }, { k: 'shot', i }]), { k: 'end' }] };
   skin = SKINS.includes(readLocal('movieSkin')) ? readLocal('movieSkin') : 'night';
   const top = el('header'), h = el('b', '', S.title); h.id = 'mvTitle'; mute = button('mvBtn', '', () => { if (quiet()) Volume.set(loudest); else { loudest = Volume.now; Volume.set(0); } tone(); }); top.append(h, mute, button('mvBtn mvX', '✕', close, T('close'))); tone();
   bg = el('div', 'mvBg'); page = el('div', 'mvBody'); bar = el('footer'); bar.append(...kept.map((x, i) => { const b = button('', '', () => go(1 + i * 2), T('mv_nth', { n: i + 1 })); b.append(el('i')); return b; }));

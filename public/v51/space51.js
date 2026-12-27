@@ -167,7 +167,7 @@ const Space51=(()=>{
  async function weave(b,i){
    if(b.disabled)return;b.disabled=true;
    try{
-     const {key}=await account.save({name:i.name,kind:'basic',skin:'mind',moments:i.list.slice(0,30).map(({m})=>({id:m.id,start:m.start||0,hit:m.hit??m.start??0,end:m.end||0,whole:!!m.whole,out:false,note:m.note||'',memo:'',shape:m.shape||'',vertical:!!m.vertical,videoTitle:m.videoTitle||'',momentKey:newKey()}))});
+     const {key}=await account.save({name:i.name,kind:'basic',skin:'mind',moments:i.list.slice(0,30).map(({m})=>({id:m.id,start:m.start||0,hit:m.hit??m.start??0,end:m.end||0,whole:!!m.whole,out:false,note:m.note||'',memo:'',shape:m.shape||'',...(Feel51.word(m)?{feel:Feel51.word(m)}:{}),vertical:!!m.vertical,videoTitle:m.videoTitle||'',momentKey:newKey()}))});
      await Store.load();LT.go('/tree?t='+encodeURIComponent(key))
    }catch{b.disabled=false;LT.toast(T('pleaseTryAgain'))}
  }
@@ -230,7 +230,7 @@ const Space51=(()=>{
  const span=l=>l.length?Math.round((day0(l.at(-1).at)-day0(l[0].at))/DAY)+1:0;
  const crowd=()=>{const by=new Map();for(const x of kept())for(const p of People.wide(x.m,x.t))by.set(p,(by.get(p)||0)+1);return [...by].sort((a,b)=>b[1]-a[1])};      // [[사람, 순간 수]] 많은 차례
  function fell(id){
-   const list=kept().filter(x=>Folks.hit(id,People.wide(x.m,x.t))),feels=[0,0,0,0,0],by=new Map();
+   const list=kept().filter(x=>Folks.hit(id,People.wide(x.m,x.t))),feels=Feel51.zero(),by=new Map();
    for(const x of list){const k=mood(x.m),d=day0(x.at);if(k<5)feels[k]++;by.set(d,[...(by.get(d)||[]),x])}
    return {id,list,days:span(list),feels,by,peak:[...by].sort((a,b)=>b[1].length-a[1].length)[0],memos:list.filter(x=>x.m.memo).length}
  }

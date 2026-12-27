@@ -41,7 +41,10 @@ async function seed(p, name = '담은 뒤 트리') {
     await Store.load(); return t.key;
   }, { name, video: VIDEO });
 }
+// [바로 재생]을 끄는 단추는 화면에서 뺐고 코드만 남았다. 끈 상태는 단추를 놓고 창을 처음 열어 본다.
+const withSwitch = (p) => p.evaluate(() => { if (document.getElementById('autoPlay51')) return; const b = document.createElement('button'); b.id = 'autoPlay51'; b.type = 'button'; b.setAttribute('role', 'switch'); b.textContent = '바로 재생'; document.getElementById('urlBox').after(b); });
 async function composerFor(p, key) {
+  if (await p.evaluate(() => localStorage.getItem('lt72.composePlay') === '0')) await withSwitch(p);
   await p.evaluate((key) => Composer.open({ tree: Store.trees.find((t) => t.key === key) }), key);
   await p.locator('#composer:not([hidden]) #address').waitFor();
 }

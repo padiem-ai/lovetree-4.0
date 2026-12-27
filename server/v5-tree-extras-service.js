@@ -28,7 +28,7 @@ export const V5_TREE_SKINS = Object.freeze([
 ]);
 export const V5_TREE_GENRES = Object.freeze(['night', 'romance', 'thriller', 'comedy', 'fantasy', 'music']);
 export const V5_TREE_KINDS = Object.freeze(['basic', 'play', 'mix']);
-export const V5_MOMENT_SHAPES = Object.freeze(['하트', '별', '물방울', '멋짐', '귀여움']);
+export const V5_MOMENT_SHAPES = Object.freeze(['하트', '별', '물방울', '멋짐', '귀여움', '마음']);      // 마음: 다섯 색 밖의 '다른 마음'
 export const V5_TREE_EXTRAS_LIMITS = Object.freeze({
   extraBytes: 512 * 1024,
   looksChars: 120000,
@@ -38,6 +38,7 @@ export const V5_TREE_EXTRAS_LIMITS = Object.freeze({
   ticks: 60,
   people: 6,
   peopleChars: 24,
+  feelChars: 8,
   momentEntries: 1000,
   importTrees: 200,
   importBytes: 1024 * 1024,
@@ -49,7 +50,7 @@ const DATE_SHAPE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const NO_STORE = { 'cache-control': 'no-store, max-age=0', pragma: 'no-cache', 'x-content-type-options': 'nosniff' };
 const UNPRINTABLE = /[\p{Cc}\p{Cf}\p{Co}\p{Cn}\p{Cs}\p{Zl}\p{Zp}]|(?! )\p{Zs}/u;
 const TOP_KEYS = ['skin', 'genre', 'memoOpen', 'memoTake', 'anniversaryDate', 'stayMomentKey', 'kind', 'play', 'looks', 'loose', 'moments'];
-const MOMENT_KEYS = ['start', 'hit', 'end', 'whole', 'out', 'memo', 'ticks', 'shape', 'vertical', 'people', 'year', 'at', 'put'];
+const MOMENT_KEYS = ['start', 'hit', 'end', 'whole', 'out', 'memo', 'ticks', 'shape', 'feel', 'vertical', 'people', 'year', 'at', 'put'];
 const PUT_OLDEST = 1500000000000;
 const PUT_NEWEST = 4102444800000;
 const PUT_FUTURE_SKEW_MS = 120000;
@@ -229,6 +230,11 @@ function cleanMomentPatch(raw, at) {
     if (raw.shape !== '' && !V5_MOMENT_SHAPES.includes(raw.shape)) throw invalid();
     out.shape = raw.shape;
   }
+  // '다른 마음'의 낱말. 색(shape)과 함께 순간의 값에 둔다. 빈 글이나 null 은 낱말을 비운다.
+  if (has(raw, 'feel')) {
+    if (raw.feel !== null && typeof raw.feel !== 'string') throw invalid();
+    out.feel = tidyLine((raw.feel || '').replace(/[<>|]/g, ' ').replace(/\s+/g, ' '), V5_TREE_EXTRAS_LIMITS.feelChars);
+  }
   if (has(raw, 'people')) {
     if (raw.people === null) out.people = null;
     else {
@@ -272,6 +278,10 @@ function mergeMoment(existing, patch, at, createdAt) {
   for (const key of ['start', 'hit', 'end', 'whole', 'out', 'shape', 'vertical']) {
     if (has(patch, key)) next[key] = patch[key];
   }
+  // 낱말을 모르는 화면(4.1 · 5 · 전에 열어 둔 화면)이 색만 바꾸면 앞 색의 낱말은 남기지 않는다. 색이 그대로면 낱말도 그대로다.
+  if (has(patch, 'feel')) { if (patch.feel) next.feel = patch.feel; else delete next.feel; }
+  else if (has(patch, 'shape') && patch.shape !== (base.shape || '')) delete next.feel;
+  if (!next.shape) delete next.feel;
   for (const key of ['people', 'year', 'at']) {
     if (!has(patch, key)) continue;
     if (patch[key] === null) delete next[key];
@@ -432,8 +442,8 @@ function viewOf(row, momentIds, { publicView = false, hiddenIds = null, videoOnl
     if (!isPlainObject(value) || !momentIds.has(key)) continue;
     if (publicView && hiddenIds && hiddenIds.has(key)) continue;
     const entry = clone(value);
-    if (publicView && !memoOpen && !linkMemo) { delete entry.memo; delete entry.ticks; }
-    if (videoOnly) { delete entry.memo; delete entry.ticks; delete entry.at; }
+    if (publicView && !memoOpen && !linkMemo) { delete entry.memo; delete entry.ticks; delete entry.feel; }      // 직접 적은 낱말(feel)은 회원의 글이라 메모와 같이 다룬다
+    if (videoOnly) { delete entry.memo; delete entry.ticks; delete entry.feel; delete entry.at; }
     if (publicView) delete entry.put;
     moments[key] = entry;
   }

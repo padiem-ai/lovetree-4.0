@@ -37,7 +37,7 @@ function chart(g) {
   w.append(...cols.map(([t, l], i) => {
     const c = el('div', 'jnCol' + (l.length ? '' : ' none')), s = el('span');
     if (month || most > 12) {
-      const n = [0, 0, 0, 0, 0, 0]; for (const x of l) n[Math.min(5, mood(x.m))]++; c.classList.add('tower'); s.style.height = (l.length ? Math.max(8, l.length / most * 130) : 0) + 'px';
+      const n = [0, 0, 0, 0, 0, 0]; for (const x of l) n[mood(x.m) < 0 ? 5 : mood(x.m)]++; c.classList.add('tower'); s.style.height = (l.length ? Math.max(8, l.length / most * 130) : 0) + 'px';
       s.append(...n.map((v, k) => [v, k < 5 ? tints[k] : '']).filter((x) => x[0]).map(([v, cl]) => { const b = el('i'); b.style.flex = String(v); if (cl) b.style.background = cl; return b; }));
     } else s.append(...l.map((x) => { const b = el('i'), k = mood(x.m); if (k < 5) b.style.background = tints[k]; return b; }));
     c.append(el('em', '', l.length ? String(l.length) : ''), s, el('small', '', i % step ? '' : t)); c.title = t + ' · ' + T('itemsN', l.length); return c;
