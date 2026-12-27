@@ -1,0 +1,68 @@
+// 내 프로필 창의 머리와 설정의 새 줄들(디자인 11판 app.js 의 me · realm.js · mymenu.js). 창을 처음 열 때 받는다.
+//   수는 모두 내 트리에서 센 것이다. 성적표는 아직 없어 숫자 칸은 누를 수 없는 글로 둔다.
+const { el, button } = LT, ko = (k, v = {}) => (KO[k] ?? k).replace(/\{(\w+)\}/g, (_, x) => v[x] ?? '');
+const KO = {
+  nick: '별명 바꾸기', nickNew: '새 별명', nickGo: '바꾸기', nickDone: '별명을 바꿨어요',
+  face: '내 얼굴', taste: '내 취향', tasteNone: '좋아하는 것 고르기', tasteSay: '홈과 AI가 이걸 보고 골라요. 누르면 고쳐요.',
+  sum: '{who} 빠진 지 {n}일째', n: '담은 순간', memos: '적은 속마음', felt: '고른 느낌',
+  sayLook: '폰에서 흐르는 댓글 모양', sayIt: '너무 좋아', solid: '하얗게', dark: '까맣게', clear: '비치게',
+  back: '폰에서 영상 뒤의 트리', hide: '안 보이게', soft: '은은하게', show: '보이게',
+  record: '취향과 기록', pickTaste: '내 취향 고르기', yet: '아직', recent: '최근 본 것', drop: '지우기', sure: '정말 지울까요?', dropped: '지웠어요',
+  cam: '체험', paper: '티켓 종이', paper1: '검은 종이', paper2: '홀로그램', paper3: '아크릴', paper4: '오래된 종이',
+  room: '따라 하기 배경', slate: '잿빛 연습실', wood: '밝은 나무 연습실', grid: '격자 조명 연습실', white: '새하얀 연습실', amber: '노란 조명 연습실', ballet: '발레 연습실', pilates: '필라테스', fitness: '헬스장', court: '체육관', tv: '음악방송', arena: '콘서트장', club: '클럽'
+};
+export const keys = Object.keys(KO);
+const css = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: import.meta.resolve('/v51/mine11.css') });
+export const ready = new Promise((ok) => { css.onload = css.onerror = ok; document.head.append(css); });
+
+// ---------- 내 프로필 ----------
+const last = (id) => People.name(id).split(' ').at(-1), batchim = (s) => { const c = s.charCodeAt(s.length - 1) - 44032; return c >= 0 && c < 11172 && c % 28 > 0; };
+const toWho = (n) => n + (batchim(n) ? '이에게' : '에게');      // 여상이에게 · 뷔에게
+const day = (t) => { const d = new Date(t); return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5; };
+// 가장 많이 담은 사람과 그 사람의 순간들. 때를 모르는 순간은 며칠째인지에 쓰지 않는다
+function best() {
+  const by = new Map(), seen = new Set();
+  for (const t of Store.trees) for (const m of t.moments) { if (m.out || seen.has(m.momentKey)) continue; seen.add(m.momentKey); const x = { m, at: Number(m.at) || Number(m.put) || Number(t.firstSavedAt) || 0 }; for (const p of People.of(m, t)) by.set(p, [...(by.get(p) || []), x]); }
+  const [id, list] = [...by].sort((a, b) => b[1].length - a[1].length)[0] || []; if (!id) return null;
+  const at = list.map((x) => x.at).filter(Boolean); if (!at.length) return null;
+  return { id, n: list.length, memos: list.filter((x) => x.m.memo).length, felt: list.filter((x) => Feel51.mood(x.m) < 5).length, since: day(Date.now()) - day(Math.min(...at)) + 1 };
+}
+export function profile() {
+  const d = document.getElementById('me'), name = document.getElementById('meName'), who = Store.nick;
+  let head = d.querySelector('.meNick');
+  if (!head) {
+    head = el('div', 'meNick'); name.before(head); head.append(name); const pen = button('', '', null, ko('nick')); pen.id = 'meNickGo'; pen.title = ko('nick'); pen.innerHTML = icon('pen'); head.append(pen);
+    const form = el('form', 'meNickForm'), input = el('input'), go = el('button', '', ko('nickGo')), why = el('p', 'meWhy'); form.id = 'meNickForm'; form.hidden = why.hidden = true; input.id = 'meNickIn'; input.maxLength = 20; input.autocomplete = 'off'; input.autocapitalize = 'off'; input.spellcheck = false; input.ariaLabel = ko('nickNew'); go.type = 'submit'; why.id = 'meNickWhy'; why.setAttribute('role', 'status'); form.append(input, go); head.after(form, why);
+    const sum = el('div', ''); sum.id = 'meSum'; why.after(sum); const cap = el('p', 'meCap', ko('face')); sum.after(cap);
+    const mine = el('p', 'meCap', ko('taste')), taste = button('meTaste', '', null), say = el('p', 'meWhy', ko('tasteSay')); taste.id = 'meTaste'; document.getElementById('meFaceSay').after(mine, taste, say);
+    pen.onclick = () => { why.hidden = false; why.textContent = T('me51_handle_rule'); form.hidden = false; input.value = Store.nick; input.focus(); input.select(); };
+    // 별명은 공개 아이디다. 저장과 규칙(언제 바꿀 수 있는지 · 이미 있는지)은 있는 길이 답한다
+    form.onsubmit = async (e) => {
+      e.preventDefault(); const to = input.value.trim(), me = Store.nick; if (!to || to === me || go.disabled) return; go.disabled = true;
+      let status = 0, code = '', handle = '';
+      try { const r = await fetch('/api/account/handle', { method: 'PUT', credentials: 'same-origin', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify({ handle: to }) }), j = await r.json().catch(() => null); status = r.status; code = j?.error?.code || j?.code || ''; handle = r.ok ? j?.handle || to.toLowerCase() : ''; } catch { /* 이어지지 않음 */ }
+      go.disabled = false; if (Store.nick !== me) return;
+      if (!handle) { const m = await import('/v51/me51-core.mjs'); why.textContent = T(m.handleErrorKey({ status, code })); return; }
+      LT.toast(ko('nickDone')); await Store.load().catch(() => {}); if (d.open) LT.me(); LT.swap(LT.here());
+    };
+    taste.onclick = () => { d.close(); Taste.open(); };
+  }
+  document.getElementById('meNickForm').hidden = document.getElementById('meNickWhy').hidden = true;
+  const b = best(), sum = document.getElementById('meSum'); sum.hidden = !b;
+  if (b) { const nums = el('span', 'meNums'); nums.append(...[['n', b.n], ['memos', b.memos], ['felt', b.felt]].map(([k, n]) => { const x = el('span', ''); x.append(el('strong', '', String(n)), el('small', '', ko(k))); return x; })); sum.replaceChildren(el('b', '', ko('sum', { who: toWho(last(b.id)), n: b.since })), nums); }
+  const likes = Taste.keys().map(Taste.name); document.getElementById('meTaste').replaceChildren(...(likes.length ? likes.slice(0, 12) : [ko('tasteNone')]).map((x) => el('span', '', x)));
+  return who;
+}
+
+// ---------- 설정 ----------
+const pick = (cls, title, rows, now, set) => { const w = el('div', 'mnBubble' + cls), n = el('nav', ''); n.ariaLabel = title; w.append(el('b', '', title), n); n.append(...rows.map(([k, sample]) => { const b = button('', '', () => { set(k); n.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); }), i = el('i', ''); b.dataset.v = k; i.append(el('span', '', sample)); b.append(i, ko(k)); b.setAttribute('aria-pressed', String(now === k)); return b; })); return w; };
+export const sayRow = () => pick('', ko('sayLook'), ['solid', 'dark', 'clear'].map((k) => [k, ko('sayIt')]), readLocal('sayLook') || 'solid', (k) => { storeLocal('sayLook', k); document.documentElement.dataset.say = k; });
+export const backRow = () => pick(' back', ko('back'), ['hide', 'soft', 'show'].map((k) => [k, '']), readLocal('backPick') || 'soft', (k) => { storeLocal('backPick', k); document.documentElement.dataset.back = k; });
+export function record(li, away) {
+  const c = el('div', 'mnPick'), b = button('line small', ko('drop'), () => { if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = ko('sure'); return; } Recent.keep([]); b.textContent = ko('dropped'); b.disabled = true; if (LT.here() === '/') Home.draw(); });
+  b.disabled = !Recent.list().length; c.append(el('span', '', ko('recent')), b);
+  return [ko('record'), li(ko('pickTaste'), Taste.keys().slice(0, 2).map((k) => Taste.name(k).split(' ').at(-1)).join(' · ') || ko('yet'), away(() => Taste.open())), c];
+}
+const raw = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch { return d; } }, put = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* 저장할 수 없는 브라우저 */ } };
+const choose = (title, rows, now, set) => { const c = el('label', 'mnPick mnLand'), s = el('select'); s.ariaLabel = title; s.append(...rows.map(([v, k]) => Object.assign(el('option', '', ko(k)), { value: String(v) }))); s.value = String(now); s.onchange = () => set(s.value); c.append(el('span', '', title), s); return c; };
+export const cam = () => [ko('cam'), choose(ko('paper'), [1, 2, 3, 4].map((n) => [n, 'paper' + n]), raw('vip1633.ticketMat', 1), (v) => put('vip1633.ticketMat', +v)), choose(ko('room'), ['slate', 'wood', 'grid', 'white', 'amber', 'ballet', 'pilates', 'fitness', 'court', 'tv', 'arena', 'club'].map((k) => [k, k]), raw('lt72.dance.room', 'slate'), (v) => put('lt72.dance.room', v))];

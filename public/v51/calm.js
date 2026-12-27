@@ -1,10 +1,10 @@
 'use strict';
-// #3094 묶음 ㄴ(디자인 v6.24 calm.js): 휴대폰 아래 메뉴 다섯(홈 · 트리 · 담기 · 놀이 · 나의 공간)과 [트리] 안의 큰 글씨 탭(트리 · 순간 · 러비).
+// #3094 묶음 ㄴ(디자인 v6.24 calm.js): 휴대폰 아래 메뉴 여섯(홈 · 순간 · 체험 · 놀이 · 담기 · 나의 공간)과 [순간] 안의 큰 글씨 탭 둘: 순간(한 장면) · 트리(순간을 엮은 것). 러비와 순위는 메뉴에 없고 주소로만 연다(디자인 11판).
 // 모양은 calm.css 에 있다. 느낌별로 보기와 영상 옆 색은 트리 묶음에서 한다.
 const Calm=(()=>{
  const root=document.documentElement,phone=matchMedia('(max-width:760px)'),menu=$('menu'),home=menu.previousElementSibling,door=$('door'),mine=$('myhome');
- const item=k=>menu.querySelector('[data-do='+k+']'),KEYS=[['trees','trees'],['browse','menuBrowse'],['lovees','menuLovees'],['rank','ranking']];
- const tabs=LT.el('nav');tabs.id='lookTabs';tabs.ariaLabel=T('trees');Reach.row(tabs);
+ const item=k=>menu.querySelector('[data-do='+k+']'),KEYS=[['browse','menuBrowse'],['trees','trees']];
+ const tabs=LT.el('nav');tabs.id='lookTabs';tabs.ariaLabel=T('menuBrowse');Reach.row(tabs);
  tabs.append(...KEYS.map(([k,t])=>{const b=LT.button('',T(t),()=>item(k).click());b.type='button';b.dataset.k=k;return b}));mine.append(tabs);
  // 휴대폰에서는 메뉴를 문서 맨 뒤에 둔다. 아래 고정이라 그림은 같고, 머리줄보다 나중에 읽힌다.
  function place(){
@@ -14,14 +14,15 @@ const Calm=(()=>{
  }
  function paint(){
    const route=LT.here().split('?')[0],inDoor=!door.hidden&&mine.hidden;      // 손님 첫 화면의 대문은 [홈]이다
-   item('games').classList.toggle('now',inDoor||route==='/play'||['plays','door'].includes(LT.lit));      // 놀이에서 들어간 트리 · 사람 · 러비 화면에서도 켜진 채로 남는다(app.js 의 lit)
+   const near=LT.here()==='/play?c=cam';item('near').classList.toggle('now',near);
+   item('games').classList.toggle('now',!near&&(inDoor||route==='/play'||LT.lit==='plays'));      // 놀이에서 들어간 트리 · 사람 · 러비 화면에서도 켜진 채로 남는다(app.js 의 lit)
    // 릴(/reel)도 순간의 큰 글씨 탭에 둔다. 목록에서 이어 보는 동안 아래 메뉴의 [트리] 안 [순간]이 켜져 있다.
    const lookRoute=route==='/reel'?'/moments':route;
-   const now=menu.querySelector('.now')?.dataset.do||'',look=['/trees','/moments','/lovees','/rank'].includes(lookRoute)&&KEYS.some(([k])=>k===now)?now:'';
+   const now=menu.querySelector('.now')?.dataset.do||'',look=['/trees','/moments'].includes(lookRoute)&&KEYS.some(([k])=>k===now)?now:'';
    if(look)root.dataset.looks=look;else delete root.dataset.looks;
    menu.hidden=door.hidden&&mine.hidden;
-   // 휴대폰에서는 순간 · 러비 단추가 [트리] 안에 있으니, 그때 '지금 화면'은 [트리]다.
-   const shown=phone.matches&&KEYS.some(([k])=>k===now)?'trees':now;
+   // 휴대폰에서는 [트리]가 [순간] 안에 있으니, 그때 '지금 화면'은 [순간]이다.
+   const shown=phone.matches&&KEYS.some(([k])=>k===now)?'browse':now;
    menu.querySelectorAll('button').forEach(b=>{if(b.dataset.do===shown)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});
    tabs.querySelectorAll('button').forEach(b=>{if(b.dataset.k===look)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')})
  }

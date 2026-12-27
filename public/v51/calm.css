@@ -47,8 +47,8 @@
  body:not(:has(#flow[hidden])):not(:has(#resume:not([hidden]))) #myhome:not(.guest) #homeTop:has(#brandHint) .logo>a{visibility:hidden}
  /* ---------- 아래 메뉴 다섯 ---------- */
  #menu{z-index:5;height:var(--foot);background:var(--bg);border-top:1px solid var(--rule)}
- #menu :is([data-do=browse],[data-do=lovees]){display:none}
- #menu [data-do=top]{order:1}#menu [data-do=trees]{order:2}#menu .add{order:3}#menu [data-do=games]{order:4}#menu [data-do=space]{order:5}
+ #menu [data-do=trees]{display:none}
+ #menu [data-do=top]{order:0}#menu [data-do=browse]{order:1}#menu [data-do=near]{order:2}#menu [data-do=games]{order:3}#menu .add{order:4}#menu [data-do=space]{order:5}
  #menu button,#menu .add{font-size:12px;letter-spacing:-.04em;background:none;box-shadow:none}#menu .add{color:inherit}#menu button:not([aria-current=page]):not(.add){color:color-mix(in srgb,var(--ink) 62%,transparent)}
  #menu button.now{background:none}
  #menu span{max-width:100%;white-space:normal;text-align:center;overflow-wrap:anywhere}html:not(:lang(ko)) #menu span{line-height:1.12}

@@ -3,14 +3,14 @@
 //   그림 안의 빈칸에는 내가 담은 순간과 내가 고른 사람의 순간만 사진으로 넣고, 모자란 칸은 친구가 채운다.
 import {boards,moments} from '/v5/limone/data.js';
 import {MENU,catalog} from '/v5/limone/arcade.js';
-const {el,button}=LT,ko=()=>Lang.now==='ko',PALS=Brand.ids;
+const {el,button}=LT,PALS=Brand.ids;
 export const cats=MENU.map(([id,key,ids])=>({id,key,ids:ids.filter(x=>catalog.has(x))}));
 export const catName=c=>T(c.key);
 // ---------- 놀이 상자 일곱 ----------
 const TINT={crush:'#ff9dbb',scene:'#a9b8ff',laugh:'#ffc861',quiz:'#8fdcc0',back:'#d3b3ff',talk:'#8fd0ff',together:'#ffb08f'};
 const cat=id=>()=>LT.go('/play?c='+id),play=id=>()=>Arcade.open(id);
-// [열쇠, 친구, 이름, 하는 일]. 새 이름 둘은 한국어 사전에만 있어 다른 말에서는 분류 이름을 쓴다.
-const BOX=[['crush','heart',()=>T('catCrush'),cat('crush')],['scene','sleep',()=>T(ko()?'play51_scene':'catScene'),cat('scene')],['laugh','laugh',()=>Arcade.name('laugh'),play('laugh')],['quiz','glasses',()=>Arcade.name('v'),play('v')],['back','rewind',()=>Arcade.name('past'),play('past')],['talk','phones',()=>Arcade.name('talk'),play('talk')],['together','wave',()=>T(ko()?'play51_together':'catTogether'),cat('together')]];
+// [열쇠, 친구]. 이름과 가는 곳은 분류의 것 그대로다(위의 칩과 같은 이름). 러비톡만 그 놀이를 바로 연다.
+const BOX=[['crush','heart'],['scene','sleep'],['laugh','laugh'],['quiz','glasses'],['back','rewind'],['talk','phones',()=>Arcade.name('talk'),play('talk')],['together','wave']].map(([k,pal,name,act])=>[k,pal,name||(()=>catName(cats.find(c=>c.id===k))),act||cat(k)]);
 export function boxes(){
  const n=el('nav','pboxes');n.setAttribute('aria-label',T('plays'));
  for(const [k,pal,name,act] of BOX){const b=button('','',act),s=el('span','pal'),i=el('img','bxPal');b.dataset.box=k;i.alt='';i.src='/v5/lemon/'+pal+'.png';s.style.setProperty('--c',TINT[k]);s.append(i);b.append(s,name());n.append(b)}

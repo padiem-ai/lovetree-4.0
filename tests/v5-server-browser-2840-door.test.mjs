@@ -378,7 +378,6 @@ test('#3376 자료 아끼기와 움직임 줄이기: 영상 시연은 받지도 
 
 test('#3376 대문의 단추는 이미 있는 기능으로 간다: 담기 · 내 채널 · 체험 · 북마크 · 재생목록 · 놀이 · 트리, 갈 곳이 없는 단추는 없다', { ...DOOR, timeout: 180000 }, async (t) => {
   const { server, browser } = await start(t), g = await page(browser, server.origin, { width: 1366 }), { p } = g;
-  await g.p.route((u) => u.pathname.startsWith('/v51/vip/') && u.pathname.endsWith('/'), (r) => r.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: '<!doctype html><title>vip</title>' }));
   const home = async () => { await g.go('/v51/'); await front(p); await walk(p); };
   const dialog = () => p.waitForFunction(() => !!document.querySelector('dialog[open]') || Composer.on, null, { timeout: 8000 });
   await home();
@@ -391,7 +390,7 @@ test('#3376 대문의 단추는 이미 있는 기능으로 간다: 담기 · 내
   const names = await p.locator('#door #playGrid').getByRole('button').allTextContents(); for (const n of ['뭐야, 이 사람?', '취향 월드컵', '러비톡']) assert.ok(names.some((x) => x.includes(n)), n + ' ' + names.join());
   await p.locator('#door #playGrid').getByRole('button', { name: /해 보기/ }).first().click(); await p.waitForFunction(() => Arcade.on, null, { timeout: 8000 }); await p.evaluate(() => Arcade.shut()); await home();
   await inDoor(p, '#piles .pile').nth(1).click(); await p.waitForFunction(() => location.pathname === '/v51/tree' && TreePage.tree?.given, null, { timeout: 8000 }); await home();
-  await inDoor(p, '#nearGo').click(); await p.waitForURL(/\/v51\/vip\//, { timeout: 8000 });
+  await inDoor(p, '#nearGo').click(); await p.locator('.nrTabs').waitFor({ timeout: 8000 }); assert.equal(await p.evaluate(() => location.pathname + location.search), '/v51/play?c=cam');
   assert.deepEqual(g.errors, []);
 });
 

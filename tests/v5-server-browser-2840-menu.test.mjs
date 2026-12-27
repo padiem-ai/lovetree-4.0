@@ -21,14 +21,14 @@ const isOn = async (p, name) => (await sw(p, name).getAttribute('aria-pressed'))
 test('#3213 19 · 20 내 메뉴와 설정: 디자인의 차례, 화면 친구는 로고와 같은 값, 고른 것은 새로 고쳐도 남고 실제로 바뀐다', OPT, async (t) => {
   const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 390 }), { p } = dev;
   await go(dev); await open(p);
-  assert.deepEqual(await p.locator('#mine .mnLi span').allTextContents(), ['나를 팔로우한 러비', '내가 팔로우한 러비', '마음 누른 순간', '내가 쓴 댓글', '내 친구와 취향', '설정', '도움말', '나가기']);
+  assert.deepEqual(await p.locator('#mine .mnLi span').allTextContents(), ['대문 보기', '나를 팔로우한 러비', '내가 팔로우한 러비', '마음 누른 순간', '내가 쓴 댓글', '내 친구와 취향', '설정', '도움말', '나가기']);
   assert.equal(await p.locator('#mine', { hasText: /포인트|출석/ }).count(), 0, '포인트는 숨긴 채로 둔다');
   await p.locator('#mine .mnPals [data-id=laugh]').click();
   assert.deepEqual(await p.evaluate(() => [Brand.pin, Brand.now, localStorage.getItem('lt72.brandPin'), document.querySelector('#brandChoices [data-friend=laugh]').getAttribute('aria-pressed')]), ['laugh', 'laugh', 'laugh', 'true'], '로고 옆 고르기와 같은 값');
   await p.locator('#mine .mnPals [data-id=laugh]').click(); assert.equal(await p.evaluate(() => Brand.pin), '', '다시 누르면 계속 바뀐다');
-  await p.locator('#mine [data-to=set]').click(); await p.locator('#mine .mnMemo').waitFor({ timeout: 10000 });      // 속마음 설정(look12.js)을 받은 뒤
-  assert.deepEqual(await p.locator('#mine .mnG').allTextContents(), ['공개 범위', '재생', '속마음', '알림', '안전', '도움말', '그 밖에']);
-  assert.deepEqual(await p.locator('#mine .mnSw span').allTextContents(), ['이어 보기', '흐르는 댓글', '만지는 소리', '영상 소리', '안내 리모네가 돌아다니게', '구석에 AI 친구 두기', '댓글', '마음', '퍼감', '팔로우'], '기능이 없는 스위치는 두지 않는다');
+  await p.locator('#mine [data-to=set]').click(); await p.locator('#mine .mnMemo').waitFor({ timeout: 10000 }); await p.waitForFunction(() => !document.querySelector('#mine .mnLate'), null, { timeout: 10000 });      // 늦게 받는 줄(look12.js · mine11.js)이 온 뒤
+  assert.deepEqual(await p.locator('#mine .mnG').allTextContents(), ['공개 범위', '재생', '속마음', '취향과 기록', '체험', '알림', '안전', '도움말', '그 밖에']);
+  assert.deepEqual(await p.locator('#mine .mnSw span').allTextContents(), ['이어 보기', '흐르는 댓글', '만지는 소리', '영상 소리', '안내 리모네가 돌아다니게', '구석에 덕질친구 두기', '댓글', '마음', '퍼감', '팔로우'], '기능이 없는 스위치는 두지 않는다');
   assert.equal(await p.locator('#mine .mnPick', { hasText: '새 트리' }).locator('[aria-pressed=true]').textContent(), '나만 보기', '처음 값');
   const flips = ['이어 보기', '흐르는 댓글', '영상 소리', '안내 리모네가 돌아다니게', '마음'], was = {};
   for (const n of flips) { was[n] = await isOn(p, n); await sw(p, n).click(); assert.equal(await isOn(p, n), !was[n], n); }
@@ -124,8 +124,8 @@ test('#3213 21 · 23 손님도 도움말 · 공지사항 · 사용법 · 약관�
   assert.deepEqual(await p.locator('#mine .mnLi span').allTextContents(), ['손가락으로 보기', '사용법', '공지사항', '문의', '약관과 정책']);
   await p.locator('#mine [data-to=notice]').click(); assert.equal(await p.locator('#mine h2').textContent(), '공지사항');
   const told = await p.locator('#mine').innerText(); assert.ok(told.indexOf('내 순간이 뮤비가 돼요') > 0 && told.indexOf('내 통계를 그림 한 장으로 자랑해요') > told.indexOf('내 순간이 뮤비가 돼요'), '뮤비와 통계 자랑의 소식이 디자인의 차례로 있다');
-  assert.doesNotMatch(told, /종이|초안|4\.1\.\d/, '없는 기능의 소식과 4.1 의 소식은 없다');
-  await p.locator('#mine button.mnRow').first().click(); assert.equal(await p.locator('#mine h2').textContent(), '사용법', '소식을 누르면 그 사용법으로');
+  assert.doesNotMatch(told, /초안|4\.1\.\d/, '초안 글과 4.1 의 소식은 없다');
+  await p.locator('#mine button.mnRow', { hasText: '유튜브 재생목록이' }).click(); assert.equal(await p.locator('#mine h2').textContent(), '사용법', '소식을 누르면 그 사용법으로');
   await p.locator('#mine .mnBack').click(); await p.locator('#mine [data-to=policy]').click();
   assert.deepEqual(await p.locator('#mine .mnLi span').allTextContents(), ['이용약관', '개인정보 처리방침', '문의']); assert.doesNotMatch(await p.locator('#mine').innerText(), /초안|14세|저작권/);
   await p.locator('#mine [data-ask]').click(); await p.locator('#myFeedback[open]').waitFor(); assert.equal(await p.evaluate(() => Mine.on), false);
@@ -135,7 +135,7 @@ test('#3213 21 · 23 손님도 도움말 · 공지사항 · 사용법 · 약관�
 // 아래 둘은 limo · view 파일에 있던 것을 그대로 옮겼다(파일마다 240초 한도).
 test('#3213 친구 숨기고 다시 부르기: 전에 숨긴 사람은 그대로 숨겨져 있고, 설정의 스위치로 끄고 켜며, 처음의 말풍선은 한 번만 나온다', { skip: REQUIRE ? false : skip, timeout: 60000 }, async (t) => {
   const { server, browser } = await start(t);
-  const dev = await device(browser, server.origin, { width: 390 }), { p } = dev, seen = () => p.evaluate(() => !!document.getElementById('limoBall').getClientRects().length), sw = p.locator('#mine .mnSw', { hasText: '구석에 AI 친구 두기' });
+  const dev = await device(browser, server.origin, { width: 390 }), { p } = dev, seen = () => p.evaluate(() => !!document.getElementById('limoBall').getClientRects().length), sw = p.locator('#mine .mnSw', { hasText: '구석에 덕질친구 두기' });
   await go(dev, '/v51/'); await p.locator('.tipOnce').waitFor({ timeout: 9000 }); assert.equal(await p.locator('.tipOnce').innerText(), '꾹 잡고 끌면 자리를 옮길 수 있어요.');
   await p.mouse.click(4, 400); assert.equal(await p.locator('.tipOnce').count(), 0, '누르면 사라진다');
   // 설정의 [재생] 묶음에 있는 스위치

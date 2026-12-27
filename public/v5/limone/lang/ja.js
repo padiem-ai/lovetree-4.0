@@ -656,6 +656,7 @@ globalThis.LANG={
  "remove":"外す",
  "noRank":"まだありません",
  "menuSpaceS":"マイ",
+ "menuNear":"近づく",
  "feelCool":"かっこいい",
  "feelCute":"かわいい",
  "center":"中心",

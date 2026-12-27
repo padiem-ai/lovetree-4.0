@@ -931,7 +931,7 @@ test('#3094 5.1 머리줄·아래 메뉴 다섯·내 메뉴: 여섯 말 × 360·
   const browser = await launchBrowser();
   t.after(async () => { await browser.close(); await server.close(); });
   server.assist.screen = true;
-  const fails = [], SIZES = [[360, 640], [390, 844], [1366, 768]], FIVE = ['top', 'trees', 'add', 'games', 'space'];
+  const fails = [], SIZES = [[360, 640], [390, 844], [1366, 768]], SIX = ['top', 'browse', 'near', 'games', 'add', 'space'];
   const wide = (p, on) => p.evaluate((on) => {
     document.getElementById('ltWide')?.remove(); if (!on) return;
     const s = document.createElement('style'); s.id = 'ltWide';
@@ -958,7 +958,7 @@ test('#3094 5.1 머리줄·아래 메뉴 다섯·내 메뉴: 여섯 말 × 360·
       await wide(p, on);
       const name = tag + ' ' + width + (on ? ' 넓은 글꼴' : '');
       await sound(p, '#homeTop', name); await sound(p, '#menu', name);
-      if (width < 761) assert.deepEqual(await seen(p, '#menu button'), FIVE, name + ': 아래 메뉴 다섯');
+      if (width < 761) assert.deepEqual(await seen(p, '#menu button'), SIX, name + ': 아래 메뉴 여섯');
     }
   };
 
@@ -1058,13 +1058,13 @@ test('#3094 5.1 머리줄·아래 메뉴 다섯·내 메뉴: 여섯 말 × 360·
   await snd.click(); assert.notEqual(await snd.getAttribute('aria-pressed'), was); assert.equal(await p.evaluate(() => String(Sound.on)), await snd.getAttribute('aria-pressed'), '소리 켜고 끄기');
   await p.locator('#mine .mnX').click(); assert.equal(await p.locator('#me #touchFx, #me #safeBlocks').count(), 0);
 
-  // 지금 화면 표시: 순간·러비는 [트리] 안, 놀이(대문)에서도 메뉴가 남는다.
+  // 지금 화면 표시: 트리는 [순간] 안, 놀이와 체험은 저마다 켜진다.
   const now = () => p.evaluate(() => [document.querySelector('#menu [aria-current]')?.dataset.do || '', document.querySelector('#lookTabs [aria-current]')?.dataset.k || '']);
-  for (const [k, tab] of [['trees', 'trees'], ['games', ''], ['space', ''], ['top', '']]) { await p.locator('#menu [data-do=' + k + ']').click(); await p.waitForFunction((k) => document.querySelector('#menu [aria-current]')?.dataset.do === k, k, { timeout: 5000 }); assert.deepEqual(await now(), [k, tab]); await sound(p, '#menu', k); }
-  await p.locator('#menu [data-do=trees]').click();
-  for (const k of ['browse', 'lovees', 'trees']) {
+  for (const [k, tab] of [['browse', 'browse'], ['games', ''], ['near', ''], ['space', ''], ['top', '']]) { await p.locator('#menu [data-do=' + k + ']').click(); await p.waitForFunction((k) => document.querySelector('#menu [aria-current]')?.dataset.do === k, k, { timeout: 5000 }); assert.deepEqual(await now(), [k, tab]); await sound(p, '#menu', k); }
+  await p.locator('#menu [data-do=browse]').click();
+  for (const k of ['trees', 'browse']) {
     await p.locator('#lookTabs [data-k=' + k + ']').click(); await p.waitForFunction((k) => document.querySelector('#lookTabs [aria-current]')?.dataset.k === k, k, { timeout: 5000 });
-    assert.deepEqual(await now(), ['trees', k], '[트리] 안 ' + k); await sound(p, '#lookTabs', k);
+    assert.deepEqual(await now(), ['browse', k], '[순간] 안 ' + k); await sound(p, '#lookTabs', k);
   }
   // 알림 줄은 아래 메뉴와 겹치지 않고, 종 안의 [공지사항]은 5.1 의 소식이다.
   assert.ok(await p.evaluate(() => { LT.toast('가'.repeat(60)); return document.getElementById('toast').getBoundingClientRect().bottom <= document.getElementById('menu').getBoundingClientRect().top; }), '알림 줄이 메뉴 위');
@@ -1074,7 +1074,7 @@ test('#3094 5.1 머리줄·아래 메뉴 다섯·내 메뉴: 여섯 말 × 360·
   await sound(p, '#bellPop', '종'); await p.keyboard.press('Escape');
 
   // 자판: 글 쓰는 칸에 들어가 화면이 줄면 메뉴를 치우고, 끝나면 돌아온다.
-  await p.locator('#menu [data-do=trees]').click(); await p.locator('#lookTabs [data-k=lovees]').click();
+  await p.evaluate(() => LT.go('/lovees'));
   await p.locator('.loveeFind input').focus(); await p.setViewportSize({ width: 390, height: 460 });
   await p.locator('#menu').waitFor({ state: 'hidden', timeout: 5000 });
   await p.setViewportSize({ width: 390, height: 844 }); await p.locator('#menu').waitFor({ state: 'visible', timeout: 5000 });

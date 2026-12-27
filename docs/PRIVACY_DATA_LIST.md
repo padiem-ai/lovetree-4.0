@@ -240,6 +240,7 @@
 | `lt72.composePlay` | 담기 창에서 주소를 넣으면 바로 재생할지(처음은 켜짐). 끄면 그 기기에만 0 으로 남긴다 |
 | `lt72.fx`, `lt72.vol`, `lt72.volWas`, `lt72.cheerFx` | 소리 설정. 축하 화면의 소리는 처음 꺼져 있고, 켜면 이 브라우저만 기억합니다. 전체 소리와는 따로입니다 |
 | `lt72.askSide`, `lt72.limoSpot`, `lt72.limoOut`, `lt72.limoRest`, `lt72.pal2.…`, `lt72.brandPin`, `lt72.brandLast`, `lt72.brandBag` | 도우미 창과 친구 캐릭터의 자리와 설정 |
+| `lt72.near`, `lt72.nearQuiet`, `lt72.sayLook`, `lt72.backPick` | 체험에서 보던 칸, 체험 화면의 소리를 껐는지, 휴대폰에서 흐르는 댓글 모양, 영상 뒤에 트리를 얼마나 보일지 |
 | `lt72.doorSeen`, `lt72.tourSound` | 대문을 보았다는 표시(받은 링크의 끝에서 대문을 다시 권하지 않으려고), 대문의 다가가기 시연에서 소리를 켤지 |
 | `lt72.how.…`, `lt72.tip.…`, `lt72.walk.…`, `lt72.brandHintSeen`, `lt72.rlHint`, `lt.wallTold` | 안내를 이미 보았다는 표시 |
 | `vip1633.ahead`, `vip1633.loop`, `vip1633.sort`, `vip1633.ticketMat`, `vip1633.autoTold`, `vip1633.stickTold`, `vip1633.turned` | 다가가기의 보기 설정(영상이 뜨는 데 걸린 시간, 반복, 공연 차례, 티켓 종이)과 안내를 보았다는 표시 |

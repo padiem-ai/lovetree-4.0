@@ -1527,8 +1527,8 @@ test('#3063 M1 5.1 홈: 손님 첫 화면 골격·잠금, 로그인 홈 이유 �
   const gTightNarrow = (await g.p.evaluate(auditHitOwners, { within: '#homeTop' })).small;      // 휴대폰 머리줄은 옆 단추와 가운데에서 나눈 칸만 너비가 좁다
   assert.deepEqual(gTightNarrow, [], '손님 390 누름 칸 44px: ' + JSON.stringify(gTightNarrow));
   // 머리줄 메뉴 [순간]·[트리]·[러비] 는 손님을 잠그고 첫 화면에 둔 채 로그인 창만 띄운다.
-  // #3094 묶음 ㄴ: 휴대폰 아래 메뉴는 다섯이라 [순간]·[러비]는 [트리] 안에 있다 — 390 은 [트리], 1366 은 셋 다 누른다.
-  for (const [doName, label, width] of [['trees', '트리 390', 390], ['browse', '순간', 1366], ['trees', '트리', 1366], ['lovees', '러비', 1366]]) {
+  // #3094 묶음 ㄴ: 휴대폰 아래 메뉴에서는 [트리]가 [순간] 안에 있다 — 390 은 [순간], 1366 은 둘 다 누른다. 러비는 메뉴에 없고 주소로만 연다(디자인 11판).
+  for (const [doName, label, width] of [['browse', '순간 390', 390], ['browse', '순간', 1366], ['trees', '트리', 1366]]) {
     await g.p.evaluate(() => { const j = document.getElementById('join'); if (j.open) j.close(); });
     await g.p.setViewportSize({ width, height: 844 });
     await g.p.locator('#menu [data-do="' + doName + '"]').click();
@@ -1611,12 +1611,12 @@ test('#3063 M1 5.1 홈: 손님 첫 화면 골격·잠금, 로그인 홈 이유 �
   // 얼굴 → 내 메뉴: 맨 위 [프로필 고치기] 줄이 내 창을, 맨 아래 [나가기]가 로그아웃을 연다(#3213)
   await p.locator('#meGo').click();
   await p.locator('#mine[open]').waitFor({ timeout: 5000 });
-  assert.equal(await p.evaluate(() => document.getElementById('me').open || !document.getElementById('quickOut').hidden), false, '내 메뉴가 먼저이고 전의 두 칸은 없다');
+  assert.equal(await p.evaluate(() => document.getElementById('me').open || !!document.getElementById('quickOut')), false, '내 메뉴가 먼저이고 전의 두 칸은 없다');
   assert.deepEqual([await p.locator('#mine .mnMe').innerText(), await p.locator('#mine button.mnLi').last().innerText()].map((x) => x.replace(/\s+/g, ' ').trim()), ['tester_a 프로필 고치기 ›', '나가기'], '맨 위 줄과 맨 아래 줄');
   await p.locator('#mine .mnMe').click();
   await p.waitForFunction(() => document.getElementById('me')?.open === true && !document.getElementById('mine').open, null, { timeout: 5000 });
-  const meBox = await p.evaluate(() => { const el = document.getElementById('leave'), r = el.getBoundingClientRect(); return { open: document.getElementById('me').open, text: el.textContent.trim(), w: r.width, h: r.height }; });
-  assert.equal(meBox.open, true); assert.equal(meBox.text, '로그아웃'); assert.ok(meBox.w >= 44 && meBox.h >= 44, '로그아웃 단추 44px');
+  const meBox = await p.evaluate(() => { const d = document.getElementById('me'), r = d.getBoundingClientRect(), b = document.getElementById('meNickGo'), pen = b.getBoundingClientRect(), x = pen.x + pen.width / 2, y = pen.y + pen.height / 2, on = (dx, dy) => b.contains(document.elementFromPoint(x + dx, y + dy)); return { open: d.open, leave: !!document.getElementById('leave'), hit: [on(-21, 0), on(21, 0), on(0, -21), on(0, 21)], top: r.top, bottom: r.bottom - innerHeight }; });
+  assert.equal(meBox.open, true); assert.equal(meBox.leave, false, '나가기는 내 메뉴 한 곳에만 있다'); assert.deepEqual(meBox.hit, [true, true, true, true], '별명 바꾸기 누름 칸 44px'); assert.ok(meBox.top >= 0 && meBox.bottom <= 0, '창이 화면 안에 있다');
   await p.evaluate(() => { const d = document.getElementById('me'); if (d.open) d.close(); });
   // 4.1 로 가기: 누르면 지금 말을 붙여 4.1 주소로 간다.
   await p.route('**/v41/**', (route) => route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: '<!doctype html><title>41</title>' }));
@@ -1656,7 +1656,7 @@ test('#3063 M1 5.1 홈: 손님 첫 화면 골격·잠금, 로그인 홈 이유 �
   await p.locator('#mine button.mnLi', { hasText: '나가기' }).click();
   await p.waitForFunction(() => typeof Store === 'object' && Store.nick === '' && location.pathname === '/v51/' && document.documentElement.classList.contains('up') && getComputedStyle(document.getElementById('homeLogin')).display !== 'none', null, { timeout: 20000 });
   await p.waitForFunction(() => { const d = document.getElementById('door'); return !d.hidden && d.classList.contains('front') && !!d.shadowRoot?.querySelector('#piles .pile'); }, null, { timeout: 20000 });
-  const gone = await p.evaluate(() => ({ path: location.pathname, nick: Store.nick, front: document.getElementById('door').classList.contains('front'), pick: document.getElementById('door').shadowRoot.querySelector('#trees h2').textContent.trim(), quickHidden: document.getElementById('quickOut').hidden, meDisplay: getComputedStyle(document.getElementById('meGo')).display }));
+  const gone = await p.evaluate(() => ({ path: location.pathname, nick: Store.nick, front: document.getElementById('door').classList.contains('front'), pick: document.getElementById('door').shadowRoot.querySelector('#trees h2').textContent.trim(), quickHidden: !document.getElementById('quickOut') && !document.querySelector('dialog[open]'), meDisplay: getComputedStyle(document.getElementById('meGo')).display }));
   assert.equal(gone.path, '/v51/', '로그아웃 뒤 /v51/ 손님 첫 화면');
   assert.equal(gone.nick, ''); assert.equal(gone.front, true); assert.match(gone.pick, /^EVERY/);
   assert.equal(gone.quickHidden, true); assert.equal(gone.meDisplay, 'none');

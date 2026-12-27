@@ -1,0 +1,29 @@
+/* 체험 화면(near.js). 디자인 11판의 값 그대로 */
+.near{max-width:1480px;margin:0 auto;padding:34px 8px 40px;color:var(--ink)}
+.nrTabs{display:flex;flex-wrap:wrap;gap:0 34px;margin:0}.nrTabs button{padding:0;border:0;background:none;color:color-mix(in srgb,var(--ink) 26%,transparent);font:inherit;font-size:clamp(38px,4.400vw,64px);font-weight:760;line-height:1.200;letter-spacing:-.065em;cursor:pointer;transition:color .25s}.nrTabs button:hover{color:color-mix(in srgb,var(--ink) 55%,transparent)}.nrTabs [aria-pressed=true]{color:var(--ink)!important}
+.nrHead p{margin:10px 2px 28px;font-size:18px;font-weight:560;letter-spacing:-.04em;color:var(--soft)}
+.nrRow{position:relative}
+.nrP{position:absolute;display:flex;flex-direction:column;gap:10px;padding:0;border:0;background:none;color:var(--ink);font:inherit;text-align:left;cursor:pointer;transition:left .75s cubic-bezier(.22,.8,.2,1),top .75s cubic-bezier(.22,.8,.2,1),width .75s cubic-bezier(.22,.8,.2,1),height .75s cubic-bezier(.22,.8,.2,1)}
+.nrF{flex:1;min-height:0;width:100%;position:relative;overflow:hidden;border-radius:6px;background:color-mix(in srgb,var(--ink) 9%,var(--bg));container-type:size}
+.nrF img{--w:max(100cqw,177.780cqh);position:absolute;width:var(--w);height:auto;max-width:none;aspect-ratio:16/9;object-fit:cover;left:clamp(100cqw - var(--w),50cqw - var(--f,.5)*var(--w),0px);top:calc((100cqh - var(--w)*.5625)/2);opacity:0;transition:opacity .5s,filter .6s}.nrF img.in{opacity:1}.nrP:not(.on) .nrF img{filter:saturate(.3) brightness(.72)}.nrP:not(.on):hover .nrF img{filter:none}
+.nrN{flex:none;height:26px;font-size:16px;font-weight:600;letter-spacing:-.045em;line-height:26px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--soft)}.nrP.on .nrN{color:var(--ink);font-weight:760}
+.nrLive{position:absolute;z-index:2;opacity:0;pointer-events:none;border-radius:6px;overflow:hidden;background:#000;transition:opacity .35s}.nrLive.on{opacity:1;pointer-events:auto}.nrLive iframe{display:block;width:100%;height:100%;border:0}
+.nrP:focus-visible .nrF,.nrStage:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+.nrFoot{position:relative;display:flex;align-items:center;justify-content:space-between;gap:20px 30px;margin-top:16px;padding-top:24px}.nrLine{position:absolute;left:0;right:0;top:0;height:1px;background:color-mix(in srgb,var(--ink) 18%,transparent)}.nrLine i{display:block;height:2px;margin-top:-.5px;background:var(--ink);transform:scaleX(0);transform-origin:0 50%;transition:transform .2s linear}
+.nrTime{position:absolute;right:0;top:5px;font-size:13px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--soft)}
+.nrName b{display:block;font-size:26px;font-weight:760;letter-spacing:-.055em;line-height:1.250}.nrName span{display:block;word-break:keep-all;text-wrap:pretty;margin-top:3px;font-size:17px;font-weight:540;letter-spacing:-.04em;color:var(--soft)}
+.nrAct{display:flex;align-items:center;gap:6px;flex:none}.nrAct button{border:0;background:none;color:var(--ink);font:inherit;letter-spacing:-.04em;cursor:pointer}
+.nrArrow{width:44px;height:44px;font-size:26px!important;line-height:1}.nrNum{min-width:52px;text-align:center;font-size:16px;font-weight:600;color:var(--soft);font-variant-numeric:tabular-nums}.nrMore{height:52px;padding:0 20px;font-size:17px;font-weight:640}
+.nrAct .nrGo{height:54px;padding:0 34px;border-radius:6px;background:var(--ink);color:var(--bg);font-size:18px;font-weight:740}.nrAct .nrGo:hover{opacity:.86}
+.nrStage{display:block;width:100%;height:clamp(338px,calc(48vh + 38px),598px);padding:0;border:0;border-radius:6px;overflow:hidden;background:#0c0c0e;cursor:pointer}.nrStage{position:relative}.nrStage canvas{position:absolute;inset:0;width:100%;height:100%}
+@media(max-width:760px){.near{padding:14px 0 26px}.nrTabs{gap:0 13px;flex-wrap:nowrap}.nrTabs button{font-size:clamp(24px,7vw,30px);min-height:44px;white-space:nowrap}.nrHead p{margin:2px 0 16px;font-size:16px;line-height:1.450;word-break:keep-all}
+ .nrN{font-size:16px;letter-spacing:-.06em}
+ .nrFoot{display:grid;justify-content:stretch;gap:16px;margin-top:16px;padding-top:16px}.nrName b{font-size:23px}.nrName span{font-size:16px}.nrAct{display:grid;grid-template-columns:44px auto 44px 1fr auto;gap:0 2px}.nrMore{justify-self:end;padding:0 0 0 14px;font-size:16px}.nrAct .nrGo{grid-column:1/-1;width:100%;max-width:none;height:54px;margin-top:10px}.nrStage+.nrFoot .nrAct{grid-template-columns:1fr}.nrStage+.nrFoot .nrMore{grid-row:2;justify-self:center;margin-top:6px}
+ .nrStage{height:min(50vh,430px)}}
+@media(prefers-reduced-motion:reduce){.nrP,.nrF img,.nrLive,.nrLine i{transition:none}}
+.nrName .nrMood{font-style:normal}.nrName .nrWho{margin-left:10px;padding:0;border:0;background:none;color:var(--ink);font:inherit;font-weight:720;text-decoration:underline;text-underline-offset:5px;text-decoration-thickness:1px;cursor:pointer;min-height:32px}
+@media(max-width:760px){.nrName .nrMood{display:none}.nrName .nrWho{min-height:44px}}
+/* 5.1: 무대는 작은 창이라 누르는 것은 단추가 받는다 */
+.near{padding:20px 0 40px}.nrStage iframe{position:absolute;inset:0;width:100%;height:100%;border:0;pointer-events:none}
+.nrStage:not(:has(iframe)){background:#0c0c0e url(/v5/lemon/laugh.png) center/110px no-repeat}
+@media(max-width:760px){.near{padding:14px 0 26px}}

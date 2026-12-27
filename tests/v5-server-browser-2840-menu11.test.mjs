@@ -1,0 +1,79 @@
+// #3376 디자인 11판의 메뉴 · 체험 · 내 프로필 · 내 메뉴. 재생기는 시험 가짜이고 바깥으로 나가지 않는다.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { startV5Server, SITE, REQUIRE, page, device, saveTree, auditHitOwners } from './helpers/v5-server-2840.mjs';
+import { skip, launchBrowser } from './helpers/v5-server-2840-browser.mjs';
+
+const OPT = { skip: REQUIRE ? false : skip, timeout: 150000 };
+const start = async (t) => { const server = await startV5Server({ root: SITE }), browser = await launchBrowser(); t.after(async () => { await browser.close(); await server.close(); }); return { server, browser }; };
+const until = (p, fn, arg) => p.waitForFunction(fn, arg, { timeout: 15000 });
+const up = (p) => until(p, () => typeof Store === 'object' && document.documentElement.classList.contains('up'));
+const seen = (p, sel) => p.evaluate((sel) => [...document.querySelectorAll(sel)].filter((e) => e.getClientRects().length).sort((a, b) => a.getBoundingClientRect().x - b.getBoundingClientRect().x).map((e) => e.innerText.trim()), sel);
+// 움직임을 줄이지 않은 창(영상이 저절로 도는 화면을 본다)
+const lively = async (browser, server, width) => { const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height: width < 761 ? 844 : 900 }, reducedMotion: 'no-preference', isMobile: width < 761, hasTouch: width < 761 }), p = await ctx.newPage(), errors = []; p.on('pageerror', (e) => errors.push(String(e))); await p.addInitScript(() => { localStorage.setItem('lt72.lang', 'ko'); localStorage.setItem('lt72.brandPin', 'wave'); }); return { ctx, p, errors }; };
+
+test('#3376 메뉴: 컴퓨터는 일곱, 휴대폰은 여섯이고 [순간] 안에 순간 · 트리 둘뿐이다. 러비와 순위는 메뉴에 없고 주소로는 열린다', OPT, async (t) => {
+  const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev; await dev.go('/v51/'); await up(p);
+  assert.deepEqual(await seen(p, '#menu button'), ['홈', '순간', '트리', '놀이', '체험', '담기', '나의 공간']);
+  const lit = () => p.evaluate(() => document.querySelector('#menu [aria-current]')?.dataset.do || '');
+  for (const [k, path] of [['browse', '/v51/moments'], ['trees', '/v51/trees'], ['games', '/v51/play'], ['near', '/v51/play?c=cam'], ['space', '/v51/space'], ['top', '/v51/']]) { await p.locator('#menu [data-do=' + k + ']').click(); await until(p, (x) => location.pathname + location.search === x, path); await until(p, (x) => document.querySelector('#menu [aria-current]')?.dataset.do === x, k); assert.equal(await lit(), k); }
+  for (const [path, id] of [['/v51/lovees', 'loveesPage'], ['/v51/rank', 'rankPage']]) { await dev.go(path); await up(p); await until(p, (id) => !document.getElementById(id).hidden, id); assert.equal(await lit(), '', path + ': 켜지는 칸이 없다'); }
+  await p.setViewportSize({ width: 390, height: 844 }); await dev.go('/v51/trees'); await up(p);
+  assert.deepEqual([await seen(p, '#menu button'), await seen(p, '#lookTabs button'), await lit()], [['홈', '순간', '체험', '놀이', '담기', '나의 공간'], ['순간', '트리'], 'browse']);
+  await dev.go('/v51/lovees'); await up(p); assert.deepEqual(await seen(p, '#lookTabs button'), []);
+  for (const width of [320, 360, 390, 761, 768, 1024, 1366]) { await p.setViewportSize({ width, height: 844 }); await p.evaluate(() => Calm.fit()); const a = await p.evaluate(auditHitOwners, { within: '#menu' }); assert.deepEqual([a.misses, a.small, a.overlaps], [[], [], []], width + ': 누름 칸'); assert.ok(await p.evaluate(() => { const m = document.getElementById('menu'); return m.scrollWidth <= m.clientWidth && document.documentElement.scrollWidth <= innerWidth; }), width + ': 넘침 0'); }
+  assert.deepEqual(dev.errors, []);
+});
+
+test('#3376 체험: 다가가기는 한 공연의 자리들을 이어 틀고, 누르면 그 자리로 들어가며, 따라 하기는 예시 춤이 돈다. 이해하기는 없다', OPT, async (t) => {
+  const { server, browser } = await start(t);
+  for (const width of [1366, 390]) {
+    const a = await lively(browser, server, width), { p } = a, got = []; p.on('request', (r) => { if (/limone\/near|\/v51\/dance\//.test(r.url())) got.push(new URL(r.url()).pathname); });
+    await p.goto(server.origin + '/v51/play'); await up(p); await p.locator('#plBody .pboxes').waitFor(); assert.deepEqual(got, [], width + ': 체험을 열기 전에는 받지 않는다');
+    await p.evaluate(() => LT.light('light')); await p.locator('#menu [data-do=near]').click(); await p.locator('.nrTabs').waitFor();
+    assert.deepEqual(await p.locator('.nrTabs button').allTextContents(), ['다가가기', '따라 하기']); assert.equal(await p.evaluate(() => document.documentElement.dataset.theme), 'dark', '공연장처럼 불을 끈다');
+    await p.locator('.nrLive.on iframe').waitFor({ timeout: 25000 });
+    const film = await p.evaluate(() => { const f = document.querySelector('.nrLive.on iframe').getBoundingClientRect(), top = [[.5, .5], [.1, .1], [.9, .9]].every(([x, y]) => document.elementFromPoint(f.left + f.width * x, f.top + f.height * y)?.closest('.nrLive')); return { w: f.width, h: f.height, top, on: document.querySelectorAll('.nrLive.on').length }; });
+    assert.ok(film.w >= 200 && film.h >= 200 && film.top && film.on === 1, width + ': 200px 이상이고 위에 아무것도 없다 ' + JSON.stringify(film));
+    const small = await p.evaluate(() => [...document.querySelectorAll('.near button')].filter((b) => b.offsetHeight < 44 || b.offsetWidth < 44).map((b) => b.className + ' ' + b.offsetWidth + 'x' + b.offsetHeight)); assert.deepEqual(small, []); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.getElementById('plays').scrollWidth <= document.getElementById('plays').clientWidth), width + ': 넘침 0');
+    const was = await p.locator('.nrName').innerText(); await p.locator('.nrArrow').nth(1).click(); await until(p, (w) => document.querySelector('.nrName').innerText !== w, was);
+    await p.locator('.nrTabs button').nth(1).click(); await until(p, () => !!document.querySelector('.nrStage iframe')?.contentWindow?.dance?.M); assert.equal(await p.locator('.nrLive').count(), 0, '앞의 재생기는 없다');
+    await p.locator('#menu [data-do=browse]').click().catch(() => {}); await until(p, () => document.getElementById('join').open || document.getElementById('plays').hidden); await p.evaluate(() => { document.getElementById('join').close(); LT.go('/'); }); await until(p, () => document.getElementById('plays').hidden); assert.equal(await p.evaluate(() => document.documentElement.dataset.theme), 'light', '나가면 고른 밝기로 돌아온다');
+    assert.deepEqual(a.errors, [], width + ''); await a.ctx.close();
+  }
+  const g = await page(browser, server.origin, { width: 1366 }); await g.go('/v51/play?c=cam'); await g.p.locator('.nrGo').waitFor(); await g.p.waitForTimeout(900); assert.equal(await g.p.locator('.nrLive').count(), 0, '움직임 줄이기에서는 틀지 않는다');
+  const v = await g.p.locator('.nrP.on img').getAttribute('src'); await g.p.locator('.nrGo').click(); await g.p.waitForURL(/\/v51\/vip\/\?v=[\w-]{11}&hall=1/, { timeout: 15000 }); assert.ok(g.p.url().includes(/vi\/([^/]+)/.exec(v)[1]), '보던 자리로 들어간다'); assert.equal(await g.p.evaluate(() => sessionStorage.getItem('lt72.vipFrom')), '/v51/play?c=cam');
+  await g.ctx.close();
+});
+
+test('#3376 내 프로필: 가장 많이 담은 사람과 숫자 셋, 취향 낱말, 별명 바꾸기는 있는 길로 저장하고 까닭을 말한다', OPT, async (t) => {
+  const { server, browser } = await start(t);
+  for (const width of [1366, 390]) {
+    const dev = await device(browser, server.origin, { width }), { p } = dev, sent = []; await dev.go('/v51/'); await up(p);
+    await p.evaluate(() => LT.me()); await p.locator('#me .meTaste span').first().waitFor(); if (width === 1366) assert.equal(await p.locator('#meSum').isVisible(), false, '담은 것이 없으면 숫자 칸이 없다'); await p.evaluate(() => document.getElementById('me').close());
+    await p.evaluate(async (w) => { await Data51.full('s4'); const l = SITE.trees[4].moments.filter((m) => /^[\w-]{11}$/.test(m.id)).slice(0, 4); await account.save({ name: '여상 ' + w, kind: 'basic', skin: 'mind', moments: l.map((m, i) => ({ ...m, momentKey: 'me11-' + w + '-' + i, memo: i ? '' : '또 멈췄다', shape: i < 2 ? '하트' : '', out: false })) }); await Store.load(); }, width);
+    await p.evaluate(() => LT.me()); await p.locator('#meSum b').waitFor();
+    assert.match(await p.locator('#meSum b').innerText(), /^여상이에게 빠진 지 1일째$/); const nums = await p.locator('.meNums > span').allInnerTexts(); assert.deepEqual(nums.map((x) => x.replace(/\d+\s*/, '')), ['담은 순간', '적은 속마음', '고른 느낌']); assert.ok(nums.every((x) => /^\d+/.test(x))); assert.equal(await p.evaluate(() => document.getElementById('meSum').tagName), 'DIV', '갈 화면이 없는 숫자는 단추가 아니다');
+    assert.ok((await p.locator('#me .meTaste span').allTextContents()).some((x) => x.includes('여상'))); assert.equal(await p.locator('#me #meCountrySelect').count(), 1, '나라와 동의는 그대로 있다');
+    await p.route('**/api/account/handle', (r) => { if (r.request().method() !== 'PUT') return r.continue(); sent.push(r.request().postDataJSON()); return sent.length === 1 ? r.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ error: { code: 'handle_taken' } }) }) : r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ handle: 'new_name' }) }); });
+    await p.locator('#meNickGo').click(); assert.equal(await p.locator('#meNickIn').inputValue(), 'tester_a'); await p.locator('#meNickIn').fill('tester_b'); await p.locator('#meNickForm button').click();
+    await until(p, () => document.getElementById('meNickWhy').textContent === T('me51_handle_taken')); await p.locator('#meNickIn').fill('new_name'); await p.locator('#meNickIn').press('Enter'); await until(p, () => /별명을 바꿨어요/.test(document.getElementById('toast').textContent)); assert.deepEqual(sent, [{ handle: 'tester_b' }, { handle: 'new_name' }]);
+    const a = await p.evaluate(() => { const d = document.getElementById('me'); return [d.scrollWidth <= d.clientWidth, document.documentElement.scrollWidth <= innerWidth]; }); assert.deepEqual(a, [true, true], width + ': 넘침 0');
+    await p.locator('#me .meTaste').click(); await until(p, () => !document.getElementById('me').open && !!document.querySelector('dialog.tasteBox[open]')); assert.deepEqual(dev.errors, []); await dev.ctx.close();
+  }
+});
+
+test('#3376 내 메뉴: [대문 보기]로 대문에 가고, 설정의 새 줄은 고른 대로 남으며, 종의 공지 글이 칸 밖으로 나가지 않는다', OPT, async (t) => {
+  const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 390 }), { p } = dev; await dev.go('/v51/'); await up(p); await saveTree(dev);
+  await p.locator('#meGo').click(); await p.locator('#mine .mnLi', { hasText: '대문 보기' }).click(); await until(p, () => location.pathname === '/v51/door' && !document.getElementById('door').hidden && !document.getElementById('mine').open);
+  await p.evaluate(() => Mine.open('set')); await until(p, () => !document.querySelector('#mine .mnLate') && !!document.querySelector('#mine .mnBubble'));
+  await p.locator('.mnBubble:not(.back) [data-v=dark]').click(); await p.locator('.mnBubble.back [data-v=show]').click(); await p.locator('.mnLand', { hasText: '티켓 종이' }).locator('select').selectOption('3'); await p.locator('.mnLand', { hasText: '따라 하기 배경' }).locator('select').selectOption('tv');
+  assert.deepEqual(await p.evaluate(() => [document.documentElement.dataset.say, ...['lt72.sayLook', 'lt72.backPick', 'vip1633.ticketMat', 'lt72.dance.room'].map((k) => localStorage.getItem(k))]), ['dark', 'dark', 'show', '3', '"tv"']);
+  await dev.go('/v51/'); await up(p); await p.evaluate(() => { Recent.note('g=s3', ''); Mine.open('set'); }); await until(p, () => !document.querySelector('#mine .mnLate')); assert.deepEqual(await p.evaluate(() => [document.documentElement.dataset.say, document.querySelector('.mnBubble:not(.back) [aria-pressed=true]').dataset.v, [...document.querySelectorAll('.mnLand select')].map((s) => s.value)]), ['dark', 'dark', ['3', 'tv']]);
+  const drop = p.locator('#mine .mnPick', { hasText: '최근 본 것' }).locator('button'); await drop.click(); assert.equal(await drop.innerText(), '정말 지울까요?'); assert.equal(await p.evaluate(() => Recent.list().length), 1); await drop.click(); assert.equal(await p.evaluate(() => Recent.list().length), 0);
+  for (const width of [320, 390, 1366]) {
+    await p.setViewportSize({ width, height: 844 }); await p.evaluate(() => Mine.shut()); await p.locator('#bell').click(); await p.locator('#bellPop .bellTabs button').nth(2).click(); await p.locator('#bellPop .mnRow').first().waitFor();
+    assert.deepEqual(await p.evaluate(() => { const box = document.getElementById('bellPop').getBoundingClientRect(); return [...document.querySelectorAll('#bellPop .mnRow')].filter((r) => { const g = document.createRange(); g.selectNodeContents(r); const q = g.getBoundingClientRect(); return q.right > box.right + .5 || q.left < box.left - .5 || r.scrollWidth > r.clientWidth + 1; }).map((r) => r.innerText.slice(0, 20)); }), [], width + ': 공지 글'); await p.keyboard.press('Escape');
+  }
+  assert.deepEqual(dev.errors, []);
+});

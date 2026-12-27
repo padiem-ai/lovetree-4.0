@@ -656,6 +656,7 @@ globalThis.LANG={
  "remove":"เอาออก",
  "noRank":"ยังไม่มี",
  "menuSpaceS":"พื้นที่ฉัน",
+ "menuNear":"เข้าไปใกล้",
  "feelCool":"เท่",
  "feelCute":"น่ารัก",
  "center":"ตรงกลาง",

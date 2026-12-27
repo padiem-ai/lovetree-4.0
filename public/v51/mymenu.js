@@ -4,7 +4,7 @@
 const Notices=(()=>{
  // 소식은 디자인 v7.12 의 글이다. 새 글은 맨 위에 한 줄 더한다(글은 ko.js 의 nt51_번호). 5.1 에 아직 없는 기능의 소식은 넣지 않는다.
  const {el,button}=LT,LIST=[
-  ['20261224e','new','phones',''],['20261224d','new','heart',''],
+  ['20261226c','new','laugh',''],['20261226b','new','phones','set'],['20261224j','new','glasses',''],['20261224e','new','phones',''],['20261224c','new','wave',''],['20261224d','new','heart',''],
   ['20261224b','new','glasses','use'],['20261223c','new','heart','use'],['20261223e','new','phones','use'],['20261223a','new','laugh','use'],
   ['20261222i','new','wave','use'],['20261222h','new','glasses','use'],['20261222g','new','heart','use'],['20261222e','new','laugh','use'],
   ['20261222d','new','glasses','use'],['20261222c','new','wave',''],['20261222b','new','heart','']
@@ -33,7 +33,7 @@ const Mine=(()=>{
  // [디자인의 줄, 다른 말에 이미 있는 글]
  const USES=[['use51_save','useSave'],['al_bring','useBring'],['al_feel','useFeel'],['use51_see','useSee'],['al_share','useShare'],['al_story',''],['use51_ask','useAsk'],['al_safe','useSafe'],['use51_make',''],['use51_list','']];
  const failed=again=>{const x=el('div','mnNone');x.append(el('p','',T('listLoadFailed')),press('line small',T('loadFailedRetry'),again));return x};
- const flow=()=>{document.documentElement.dataset.flow=readLocal('flow')==='0'?'off':'on'};flow();
+ const flow=()=>{document.documentElement.dataset.flow=readLocal('flow')==='0'?'off':'on';document.documentElement.dataset.say=readLocal('sayLook')||'solid'};flow();
  // 이어 보기: 트리를 보고 있으면 그 화면의 단추를 눌러 바로 바뀌고, 아니면 적어 두었다가 다음 트리에서 쓴다.
  const auto=v=>{const b=$('seeLoop');if(TreePage.tree&&(readLocal('auto')!=='0')!==v)b.click();storeLocal('auto',v?'1':'0')};
  // 영상 소리: 소리 크기(volume.js) 하나를 같이 쓴다. 끄기 전 크기를 기억했다가 켤 때 돌려놓는다.
@@ -81,6 +81,9 @@ const Mine=(()=>{
   import('/v51/look12.js').then(async m=>{await m.ready;h.textContent=T('r12_memo');c.replaceChildren(m.setting());dispatchEvent(new Event('resize'))},()=>{h.textContent=T('r12_memo');c.replaceChildren(none(T('pleaseTryAgain')))});
   return [h,c]
  };
+ // 11판의 새 줄(mine11.js): 설정을 열 때 받는다. 자리는 미리 잡아 두고, 못 받으면 그 줄이 없다
+ const more=make=>{const x=el('div','mnLate');x.hidden=true;import('/v51/mine11.js').then(async m=>{await m.ready;const got=make(m);x.replaceWith(...(Array.isArray(got)?got:[got]))},()=>x.remove());return x};
+ const group=make=>more(m=>{const [t,...k]=make(m);return [el('h3','mnG',t),card(...k)]});
  const how=id=>{const k='pal_'+id,s=String(T(k)||'');return s===k?'':s},shapes=()=>{const all=Object.keys(SHAPES).filter(id=>how(id)&&!HIDE.includes(id)),put=Object.values(GROUPS).flat();return [...Object.entries(GROUPS),['new',all.filter(id=>!put.includes(id))]].map(([k,ids])=>({k,ids:ids.filter(id=>all.includes(id))})).filter(g=>g.ids.length)};
  let plays=()=>[];      // 놀이 목록은 놀이판이 실린 뒤 limone/main.js 가 넘긴다
  // #3115: 앱으로 설치 — 5.1 매니페스트·서비스 워커로 홈 화면에 더한다. 4.1 설치 안내와 따로 산다.
@@ -116,7 +119,7 @@ const Mine=(()=>{
    const set=li(T('settings'),'','set'),help=li(T('mine51_help'),'','help',!!Notices.left());
    if(typeof Me51==='object'&&Me51.dot)set.lastChild.before(Me51.dot());
    return [me,card(el('p','mnCap',T('mnPals')),pals,seg(T('settings'),[['light',say('mnLight','light')],['dark',say('mnDark','dark')]],document.documentElement.dataset.theme==='light'?'light':'dark',k=>LT.light(k))),
-    card(fans,follow),card(liked,said),card(li(T('wc_menu'),'',away(()=>Taste.welcome())),set,help),
+    card(li(T('mine51_door'),'',away(()=>LT.go('/door')))),card(fans,follow),card(liked,said),card(li(T('wc_menu'),'',away(()=>Taste.welcome())),set,help),
     card(li(T('logOut'),'',async()=>{try{if(await Store.out()){shut();LT.swap('/')}}catch{LT.toast(T('pleaseTryAgain'))}}))]
   },
   set(){
@@ -124,8 +127,8 @@ const Mine=(()=>{
    const news=readLocal('news')==='daily'?'daily':'now';
    return [...g(T('setOpen'),pick(T('setNewTree'),seg(T('setNewTree'),[['0',T('onlyMe')],['1',T('setAll')]],readLocal('newOpen')==='1'?'1':'0',k=>storeLocal('newOpen',k)))),
     ...g(T('setPlay'),sw(T('setAuto'),readLocal('auto')!=='0',auto),sw(T('setFlow'),readLocal('flow')!=='0',v=>{storeLocal('flow',v?'1':'0');flow()}),sw(T('setTouch'),Sound.on,v=>Sound.set(v)),
-      sw(T('mine51_sound'),Volume.now>0,loud),sw(T('mine51_walk'),readLocal('pal2.rest')!=='1'&&readLocal('limoRest')!=='1',walk),sw(T('setPal'),readLocal('limoOut')!=='0',v=>{storeLocal('limoOut',v?'1':'0');globalThis.Limo51?.out()})),
-    ...memoSettings(),
+      more(m=>m.sayRow()),more(m=>m.backRow()),sw(T('mine51_sound'),Volume.now>0,loud),sw(T('mine51_walk'),readLocal('pal2.rest')!=='1'&&readLocal('limoRest')!=='1',walk),sw(T('setPal'),readLocal('limoOut')!=='0',v=>{storeLocal('limoOut',v?'1':'0');globalThis.Limo51?.out()})),
+    ...memoSettings(),group(m=>m.record(li,away)),group(m=>m.cam()),
     ...g(T('alerts'),pick(T('setWhen'),seg(T('setWhen'),[['now',T('rightAway')],['daily',T('onceADay')]],news,k=>{storeLocal('news',k);News.look()})),
       ...KINDS.map(([k,t])=>sw(T(t),!offs().includes(k),v=>{storeLocal('newsOff',JSON.stringify(v?offs().filter(x=>x!==k):[...offs(),k]));News.look()}))),
     ...g(T('sf_title'),li(T('sfBlockedTitle'),'','blocks'),li(T('sentLinks'),'','sent')),
