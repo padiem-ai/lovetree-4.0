@@ -32,7 +32,8 @@ export function ownTree(x) {
 // 트리 하나를 통째로(순간을 정하지 않고) 다룰 때의 내 트리. 심기 전 초안(key 없음)도 내 것으로 본다.
 const ownOfTree = (t) => (!t || t.shelf || t.mix || !t.mine ? null : t.key ? (Store.trees.find((o) => o.key === t.key) || (typeof TreePage === 'object' && TreePage?.tree?.key === t.key ? TreePage.tree : null) || t) : t);
 const targetOf = (x) => (x.m && x.m.momentKey !== undefined ? ownTree(x) : ownOfTree(x.t));
-const treeOf = (x) => ownTree(x) || x.t;
+// 트리 화면에서는 지금 열린 트리(x.t)의 꾸미기가 가장 새롭다(다른 기기에서 바꿔 새로 연 값).
+const treeOf = (x) => (x.t && x.t.mine && typeof TreePage === 'object' && TreePage?.tree === x.t ? x.t : ownTree(x) || x.t);
 export const momOf = (x) => treeOf(x).moments?.find((m) => m.momentKey === x.m.momentKey) || x.m;
 export const textOf = (x) => String(momOf(x).memo || '').trim();
 export const wear = (n, v, k) => { n.dataset.view = v; for (const [d, on] of [['paper', !under(v)], ['led', v === 'sub'], ['tv', v === 'tv']]) if (on && k) n.dataset[d] = k; else delete n.dataset[d]; return n; };
@@ -61,9 +62,11 @@ function look(x, { mv = {}, all = null, ...part }) {
   }
   const due = owed.get(own.key) || { part: {}, mv: {}, all: null };
   if (all) { due.all = all; due.mv = {}; } Object.assign(due.part, part); Object.assign(due.mv, mv);
-  own.looks = { ...own.looks, ...part, mv: { ...(all || own.looks?.mv), ...mv } };
+  const live = typeof TreePage === 'object' && TreePage.tree && TreePage.tree.key === own.key && TreePage.tree !== own ? TreePage.tree : null;
+  const src = live ? { ...own.looks, ...(live.looks || {}) } : own.looks;
+  own.looks = { ...src, ...part, mv: { ...(all || src?.mv), ...mv } };
   known.set(own.key, own.looks);
-  if (typeof TreePage === 'object' && TreePage.tree && TreePage.tree !== own && TreePage.tree.key === own.key) TreePage.tree.looks = own.looks;
+  if (live) live.looks = own.looks;
   clearTimeout(due.timer); due.timer = setTimeout(() => void flush(own.key), 350); owed.set(own.key, due);
 }
 // hurry: 화면을 떠날 때. 새로 읽지 않고 바로 이 기기에 적어 두면, 못 보낸 것은 다음에 열 때 이어 보낸다.
@@ -77,7 +80,7 @@ export async function flush(only = '', hurry = false) {
 addEventListener('pagehide', () => void flush('', true)); document.addEventListener('visibilitychange', () => { if (document.hidden) void flush('', true); });
 export const choose = (x, v, k = '') => { setLast(v, k); look(x, { mv: { [x.m.momentKey]: [v, k] } }); };
 function whole(x, v, k, then) {
-  const L = targetOf(x)?.looks || {}, old = { memoView: L.memoView || '', [DEF[v]]: L[DEF[v]] || '', all: { ...L.mv } };
+  const L = treeOf(x).looks || {}, old = { memoView: L.memoView || '', [DEF[v]]: L[DEF[v]] || '', all: { ...L.mv } };
   look(x, { memoView: v, [DEF[v]]: k, all: {} });
   LT.toast(T('r12_wholeDone', { x: nameOf(v) }), [T('undo'), () => { look(x, old); then(); }]);
 }

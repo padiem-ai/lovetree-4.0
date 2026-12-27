@@ -125,7 +125,8 @@ const NoteWide=(()=>{
   // 남의 트리: 주인이 공개한 메모. 누구의 것인지 적는다
   by.hidden=w||!rows.length;if(!by.hidden){const who=typeof t.who==='string'?t.who:'',pal=who.startsWith('lemon:'),i=el('img');i.alt='';i.src=LT.lemon(t.characterId||(pal?who.slice(6):'wave'));const o=el('span','ltOwner');o.append(i,pal?'':who);by.replaceChildren(o)}
   none.hidden=w||!!rows.length;
-  list.hidden=((v!=='letter'&&!mine)||!rows.length||ed);lit=-2;
+  // 포스트잇은 줄 목록을 함께 보여 준다(남의 트리도 글을 읽을 수 있게). 전광판 · 예능 자막은 내 트리에서만 줄을 함께 보인다.
+  list.hidden=(!rows.length||ed||(Look.under(v)&&!mine));lit=-2;
   list.replaceChildren(...rows.map((r,i)=>{
    const li=el('li');li.dataset.line=String(r.i);
    if(r.t!=null){const b=button('ltTime',stamp(r.t),()=>{jump(tOf(r));mark(i,true)},T('playFrom',stamp(r.t)));b.type='button';li.append(b)}

@@ -86,6 +86,9 @@
  #treePage #subLine.mkSub:not([hidden]){flex:none;height:48px;min-height:0;padding:0;border:0;border-radius:13px;background:none;margin:8px 0 2px}
  #treePage.noted2[data-memo=sub]:not(.big,.held,.scened,.lpFull) #seeStage{max-height:max(300px,calc(100dvh - 416px))}
  #letter .ltHead{min-height:44px}
+ /* 재생하기 전에는 붙일 메모지가 없다: 대기 글만 있는 자리는 높이를 차지하지 않는다 */
+ #letter .ltSlot:has(> .stWait){min-height:0;height:0;padding:0;overflow:hidden}
+ #letter .ltSlot:has(> .stWait) .stWait{display:none}
  #letter .mkShapes button{color:var(--pi)!important}
  #letter .mkPop{position:fixed;left:8px;top:8px;z-index:80;max-width:calc(100vw - 16px);padding:10px 12px;border-radius:16px;background:var(--card);color:var(--ink);box-shadow:0 6px 24px #0004}
  #letter .mkPop[hidden]{display:none}

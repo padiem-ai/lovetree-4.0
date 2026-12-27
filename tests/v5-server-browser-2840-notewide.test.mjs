@@ -40,7 +40,7 @@ test('#3213 36: 메모 종이 — 메모가 있으면 먼저 보이고, 적은 �
   const mark = await p.evaluate(() => TreePage.now.ticks.find((x) => x.line === 2)); assert.ok(mark.t >= 10 && mark.t < 40, JSON.stringify(mark));
   await open51(dev, key); assert.deepEqual((await lines(p)).sort(), ['<b>셋째</b>', '둘째 줄', '첫 줄']);
   // 붙이기 · 자막: 고른 모양이 남는다. 재생기 위에는 아무것도 없다
-  await p.locator('#letter .stWait').waitFor(); await tapPlay(p); await until(p, () => !!document.querySelector('#letter .stNote'));
+  await p.locator('#letter .stWait').waitFor({ state: 'attached' }); await tapPlay(p); await until(p, () => !!document.querySelector('#letter .stNote'));
   await p.evaluate(() => document.getElementById('seeStage').scrollIntoView({ block: 'center' })); await p.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   const over = await p.evaluate(() => { const f = document.getElementById('seeSlot').getBoundingClientRect(), out = []; for (let i = 1; i < 12; i += 1) for (let j = 1; j < 12; j += 1) { const e = document.elementFromPoint(f.left + f.width * i / 12, f.top + f.height * j / 12); if (!e?.closest('#seeSlot')) out.push(e?.id || e?.className); } return [out, f.width >= 200 && f.height >= 200]; });
   assert.deepEqual(over, [[], true]);
@@ -236,10 +236,10 @@ test('#3213 32-1: 넓은 트리의 메모 밑 여백과 단추 줄, 모양 칸�
       };
       if (who === dev) {
         await p.locator('#letter').waitFor();
-        await check('속마음', width === 1366 ? 930.06 : 765.14);      // 11판: 짧은 속마음은 포스트잇이 기본이고 줄 목록이 함께 보인다
+        await check('속마음', width === 1366 ? 846.06 : 681.14);      // 11판: 짧은 속마음은 포스트잇이 기본이고, 줄 목록을 포스트잇 글씨로 보여 준다
         await p.keyboard.press('ArrowRight');
         await until(p, () => TreePage.now.note === '장면 1' && !TreePage.now.memo);
-        await check('빈 줄', width === 1366 ? 840.06 : 675.14);
+        await check('빈 줄', width === 1366 ? 756.06 : 591.14);
         await open51(dev, plain);
         await p.locator('#say').waitFor();
         await check('댓글', width === 1366 ? 671 : 506);
@@ -253,10 +253,10 @@ test('#3213 32-1: 넓은 트리의 메모 밑 여백과 단추 줄, 모양 칸�
         // 좁은 폭에서는 초점이 오면 댓글 대상 줄이 열리므로 자판으로 탭을 전환한다.
         await p.locator('#see [data-strip=memo]:visible').first().press('Enter');
         await p.locator('#letter .ltBy').waitFor();
-        await check('공개 메모', width === 1366 ? 872.06 : 703.14);
+        await check('공개 메모', width === 1366 ? 868.59 : 699.67);
         await p.keyboard.press('ArrowRight');
         await until(p, () => TreePage.now.note === '장면 1' && !TreePage.now.memo);
-        await check('구경 빈 줄', width === 1366 ? 869.31 : 700.39);
+        await check('구경 빈 줄', width === 1366 ? 785.31 : 616.39);
         assert.equal(await p.locator('#letter .ltWrite input:visible, #letter .ltSend:visible').count(), 0);
       }
     }
