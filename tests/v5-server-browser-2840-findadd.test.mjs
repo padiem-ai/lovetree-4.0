@@ -338,7 +338,7 @@ test('#3115·#3183 찾아서 담기는 고른 이어 담기 트리에 담기고,
   await p.evaluate(async () => { const t = Store.trees.find((x) => x.name === '이어 담기 트리'), m = t.moments.at(-1); if (m.memo !== '나만 보는 한 줄') throw Error(m.memo); await account.change(t.key, m.momentKey, { note: '카리나 직캠' }); await Store.load(); });
   await dev.go('/v51/'); await ready(p); await p.waitForFunction(() => !document.getElementById('likesBar').hidden);
   assert.ok((await p.evaluate(() => Taste.keys())).includes('p:karina'), '찾아 담은 순간의 사람이 취향에 들어온다');
-  await p.locator('#likes [data-k="p:karina"]').click(); await p.locator('.tasteForget').click();
+  await p.locator('#likes [data-k="p:karina"]').click(); await p.evaluate(() => { void Taste.forget('p:karina'); });
   await p.waitForFunction(() => !document.getElementById('laneForYou').innerText.includes('카리나 직캠'));
   // 홈은 여덟 개만 보여 줘서 그 순간이 처음부터 안 보일 수 있다: 저장이 끝난 것을 기다린다
   for (let i = 0; i < 100 && !(await server.workspace('subject-a')).doc.prefs?.taste?.forget; i += 1) await p.waitForTimeout(50);

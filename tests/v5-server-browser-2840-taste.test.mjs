@@ -96,7 +96,7 @@ test('#3183 이건 잊어 줘: 추천에서 빠지고, 되돌릴 수 있다', op
   // 홈의 [나를 위한 순간]은 여덟 개뿐이라, 추천 트리를 비워 공개된 둘만 남기고 본다
   const every = async () => { await p.evaluate(() => { SITE.trees.splice(0); return Home.draw(); }); return p.evaluate(() => document.getElementById('laneForYou').innerText); };
   assert.match(await every(), /카리나 직캠/);
-  await p.locator('.tasteForget').click(); await p.locator('#toast').getByText('잊을게요').waitFor();
+  assert.equal(await p.locator('.tasteForget').count(), 0, '디자인에 없는 단추는 화면에 없다'); await p.evaluate(() => { void Taste.forget(document.querySelector('#likes [aria-pressed=true]').dataset.k); }); await p.locator('#toast').getByText('잊을게요').waitFor();
   await p.waitForFunction(() => { const s = document.getElementById('laneForYou').innerText; return !s.includes('카리나 직캠') && s.includes('바다 산책'); });
   assert.deepEqual([(await s.prefs()).taste.forget, (await s.prefs()).taste.on, await p.evaluate(() => Taste.keys())], [['p:karina'], ['f:nature'], ['f:nature']]);
   await a.up(); await p.waitForFunction(() => !document.getElementById('likesBar').hidden); await p.locator('#likesEdit').click();

@@ -2,7 +2,7 @@
 // 트리가 없는 회원의 홈에 서는 놀이 배너. 고르는 법 · 제목 · 넘기는 시간은 확정 디자인 v7.12 의 hero.js 그대로다(#3213 #3215).
 //   놀이 메뉴의 놀이에서 앞의 열 가지를 두고, 날짜로 섞어 날마다 다른 다섯을 고른다. 같은 날에는 같은 차례다.
 //   디자인은 공개 트리 가운데 그 놀이로 만든 트리 수로 열 가지를 추린다. 우리 서버는 공개 트리가 어느 놀이인지 주지 않아 디자인의 바탕 차례(TEN)만 쓴다.
-//   장마다: 놀이 이름(작게) · 한 줄 소개(크게) · 소리 없는 예시 순간 · [바로 해 보기]. 예시라서 '러브트리 추천' 표시를 남긴다(#3021).
+//   장마다: 놀이 이름(작게) · 한 줄 소개(크게) · 소리 없는 예시 순간 · [바로 해 보기].
 //   3초마다(STEP) 넘어간다. 마우스를 올린 동안 멈추고, 막대 · 배너를 누르거나 밀면 그 장에서 8초(HOLD) 머문다. 움직임 줄이기면 저절로 넘기지 않고 영상도 틀지 않는다.
 const Hero=(()=>{
  const STEP=3000,HOLD=8000,TEN=['binge','laugh','talk','v','past','stop','first','yeo','relay'];
@@ -22,9 +22,8 @@ const Hero=(()=>{
   if(box)return;
   box=LT.el('section','hero guestHero playHero');box.id='todayHero';box.setAttribute('aria-label',T('plays'));
   box.innerHTML='<div class="heroFilm"><div class="heroStill" aria-hidden="true"></div><div class="heroSlot2"></div></div>'
-   +'<div class="heroText"><small class="kicker"><i></i> <span></span><b class="pick"></b></small><h1></h1><span class="heroBtns"></span></div>'
+   +'<div class="heroText"><small class="kicker"><i></i> <span></span></small><h1></h1><span class="heroBtns"></span></div>'
    +'<div class="heroDots" role="tablist"></div>';
-  q('.pick').textContent=T('lovetreePick');
   box.addEventListener('pointerenter',e=>{if(e.pointerType!=='mouse')return;hover=true;clearTimeout(timer);left=Math.max(0,runFor-(Date.now()-runAt));cur()?.classList.add('pause')});
   box.addEventListener('pointerleave',e=>{
    if(e.pointerType!=='mouse')return;hover=false;if(reduced()||document.hidden||slides.length<2)return;

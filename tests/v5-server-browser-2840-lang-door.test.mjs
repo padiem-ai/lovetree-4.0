@@ -65,7 +65,6 @@ test('#3000 묶음 B 게스트 홈 hero: 로그인 안 한 첫 화면 · ?font=a
     assert.equal(b0.fontB, true, width + ': 기본은 글꼴 판 b');
     assert.ok(Math.abs(b0.size - (width === 1366 ? 50.54 : 29.25)) < 1, width + ': font b 큰 제목 ' + b0.size.toFixed(2) + 'px');
     assert.equal(b0.weight, 320, width + ': font b 제목 굵기 320');
-    assert.equal(b0.pick, '러브트리 추천', width + ': 예시에 러브트리 추천 표시');
     assert.equal(b0.door, '대문 구경하기', width + ': 대문으로 가는 길');
     assert.ok(b0.primary.includes('바로 해 보기'), width + ': 바로 해 보기 단추');
     assert.equal(b0.digits, false, width + ': hero 에 지어낸 숫자 없음 — ' + b0.text);

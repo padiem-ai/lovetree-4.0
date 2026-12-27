@@ -383,12 +383,12 @@ test('#3063 예시 트리와 순간 카드, 5 의 뭐야 이 사람 예시에 �
   assert.equal(exampleTree.shelf, true);
   assert.match(exampleTree.who, /^러브트리 추천/);
   assert.match(exampleTree.who, /리센느 원이/);
-  // 2) 예시 순간 카드: 카드마다 추천 표시가 보인다.
+  // 2) 예시 순간 카드: 디자인대로 추천 표시가 없다.
   await go('/v51/moments');
   await p.waitForFunction(() => document.querySelectorAll('#mmGrid .mCard').length > 0, null, { timeout: 20000 });
   const exampleCards = await p.evaluate(() => [...document.querySelectorAll('#mmGrid .mCard')].map((b) => ({ tag: b.querySelector('.pickTag')?.textContent || '', text: b.textContent })));
   assert.ok(exampleCards.length > 0, '예시 순간 카드가 있다');
-  assert.ok(exampleCards.every((c) => c.tag === '러브트리 추천'), '예시 카드 모두 러브트리 추천 표시 — ' + JSON.stringify(exampleCards.slice(0, 2)));
+  assert.ok(exampleCards.every((c) => c.tag === ''), '카드에 디자인에 없는 표시를 더하지 않는다 — ' + JSON.stringify(exampleCards.slice(0, 2)));
   // 3) 5 의 뭐야 이 사람?: 예시 판 첫 화면과 장면에 같은 표시가 보인다.
   await go('/v5/');
   await p.waitForFunction(() => typeof Arcade === 'object' && typeof Store === 'object' && Store.nick === 'tester_a', null, { timeout: 20000 });

@@ -536,8 +536,8 @@ test('#3000 머리줄: 2판 모양·로고 친구 7명·메뉴 7개에 4.1 단�
     // #3000 묶음 B 나머지: 게스트 첫 화면('/')은 2판 게스트 홈 hero 다 — 대문은 '/door' 로 따로 연다.
     await p.goto(server.origin + '/v5/', { waitUntil: 'load' });
     await p.waitForFunction(() => { const h = document.querySelector('#todayHero h1'); return h && h.textContent.trim() && !document.getElementById('heroSlot').hidden; }, null, { timeout: 20000 });
-    const guestHome = await p.evaluate(() => ({ door: !document.getElementById('door').hidden, myhome: !document.getElementById('myhome').hidden, nick: Store.nick, hero: !document.getElementById('todayHero').hidden, pick: document.querySelector('#todayHero .pick').textContent, to41: document.querySelector('#homeTop a[data-to41]')?.textContent || '' }));
-    assert.deepEqual(guestHome, { door: false, myhome: true, nick: '', hero: true, pick: '러브트리 추천', to41: '러브트리 4.1' }, '게스트 첫 화면은 hero(러브트리 추천 표시), 머리줄 4.1 단추 그대로');
+    const guestHome = await p.evaluate(() => ({ door: !document.getElementById('door').hidden, myhome: !document.getElementById('myhome').hidden, nick: Store.nick, hero: !document.getElementById('todayHero').hidden, to41: document.querySelector('#homeTop a[data-to41]')?.textContent || '' }));
+    assert.deepEqual(guestHome, { door: false, myhome: true, nick: '', hero: true, to41: '러브트리 4.1' }, '게스트 첫 화면은 hero, 머리줄 4.1 단추 그대로');
     // 대문은 hero 의 [대문 구경하기] 로 들어간다
     await p.locator('#todayHero .heroDoor').click();
     // #3021: 대문 그림자 속 단추는 대문 스크립트가 뜨자마자 생긴다 — 앱이 화면을 고른 뒤(up)에 잰다.
@@ -1158,9 +1158,9 @@ test('#3060 A-1 손님 잠금: 순간·트리·러비·사람 화면은 로그�
       await go('/v5/');
       await p.waitForFunction(() => typeof Store === 'object' && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
       await p.waitForFunction(() => { const h = document.querySelector('#todayHero h1'); return h && h.textContent.trim() && !document.getElementById('heroSlot').hidden; }, null, { timeout: 20000 });
-      const home = await p.evaluate(() => ({ nick: Store.nick, hero: !document.getElementById('todayHero').hidden, pick: document.querySelector('#todayHero .pick').textContent, path: location.pathname }));
+      const home = await p.evaluate(() => ({ nick: Store.nick, hero: !document.getElementById('todayHero').hidden, path: location.pathname }));
       if (home.nick !== '') fails.push([width, 'guest-home-nick', home.nick]);
-      if (!home.hero || home.pick !== '러브트리 추천') fails.push([width, 'guest-home-hero', home]);
+      if (!home.hero) fails.push([width, 'guest-home-hero', home]);
       // #3071: 불러오기 실패 안내는 손님 첫 화면에 잘못 뜨지 않는다(정상일 때는 숨어 있다).
       const failBox = await p.evaluate(() => ({ hidden: document.getElementById('loadFail')?.hidden !== false, shown: !!document.getElementById('loadFail') && document.getElementById('loadFail').getClientRects().length > 0 }));
       if (!failBox.hidden || failBox.shown) fails.push([width, 'guest-loadfail', failBox]);
