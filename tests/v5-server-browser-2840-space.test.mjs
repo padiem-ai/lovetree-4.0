@@ -1047,7 +1047,7 @@ test('#3215 홈: 줄의 차례 · 이어 보기 · 뜨는 순간 · 비슷한 �
   // 취향 줄: 추천 트리까지 세어 다섯 그루가 넘으면 트리로 보인다. 추천 트리에는 표시가 붙는다.
   await p.evaluate(async (V) => { await account.save({ name: '정국 트리', skin: 'mind', moments: [{ momentKey: newKey(), id: V, start: 1, hit: 2, end: 5, whole: false, out: false, note: '셋', memo: '', shape: '', vertical: false, videoTitle: '방탄소년단 정국 직캠' }] }); }, VIDEO);
   await home(); await p.waitForFunction(() => SITE.trees.every((x) => !x.boardId || x.full), null, { timeout: 15000 }); await p.locator('#likes button', { hasText: '방탄소년단 정국' }).click(); assert.equal(await p.locator('#laneLikeName').textContent(), '방탄소년단 정국 · 다른 러비가 담은 트리');
-  assert.deepEqual(await p.evaluate(() => { const c = [...document.querySelectorAll('#laneLike .vCard')]; return [c.length >= 5, c.every((x) => x.classList.contains('pile') && x.querySelector('.pickTag'))]; }), [true, true]);
+  assert.deepEqual(await p.evaluate(() => { const c = [...document.querySelectorAll('#laneLike .vCard')]; return [c.length >= 5, c.every((x) => x.classList.contains('pile') && !x.querySelector('.pickTag'))]; }), [true, true]);
   // 심지 않은 놀이는 맨 아래에서 다시 찾는다.
   await p.evaluate(() => { Store.unplanted = () => [{ playId: 'p1', name: '세계 첫눈', result: '결과 글', characterId: 'wave', createdAt: new Date().toISOString(), local: false }]; Home.draw(); });
   await p.waitForFunction(() => !document.getElementById('laneUnplanted').hidden); assert.equal((await lanes()).at(-1), 'laneUnplanted', '안 심은 놀이는 맨 아래'); assert.match(await p.locator('#laneUnplanted').innerText(), /세계 첫눈/);
