@@ -140,7 +140,7 @@ test('#3063 v51 배치 2: 좁은 트리 — 댓글 칸 120px 이상 · 반복·�
   const own = await device(browser, server.origin, { width: 390 }), { p } = own;
   await layOpen(own, key);
   await press51(p, '#seeMenu');
-  assert.deepEqual(await items(p), ['언제 · 누구', '순간 고치기', '다른 트리로 옮기기', '지우기', '보는 순서 · 담은 차례대로', '원본 보기', '목록에 담기', '반복:false:', '섞기:false:', '이름 바꾸기', '모두에게 공개', '이야기책', '내 순간으로 놀기', '트리 고치기 · 삭제', '덕질친구에게 묻기'], '주인의 [더보기]');
+  assert.deepEqual(await items(p), ['언제 · 누구', '순간 고치기', '다른 트리로 옮기기', '지우기', '보는 순서 · 담은 차례대로', '원본 보기', '목록에 담기', '반복:false:', '섞기:false:', '이름 바꾸기', '모두에게 공개', '이야기책', '내 순간으로 놀기', '트리 고치기 · 삭제', '덕질친구에게 묻기', '러브트리 4.1'], '주인의 [더보기]');
   await p.locator('#momentMenu button', { hasText: '섞기' }).click();
   await press51(p, '#seeMenu');
   assert.ok((await items(p)).includes('섞기:true:✓'), '켜진 것이 메뉴 안에서 보이고 읽힌다');
@@ -168,7 +168,7 @@ test('#3063 v51 배치 2: 좁은 트리 — 댓글 칸 120px 이상 · 반복·�
   await guest.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
   for (const who of [other, guest]) {
     await press51(who.p, '#seeMenu');
-    assert.deepEqual(await items(who.p), ['보는 순서 · 담은 차례대로', '순서 바꾸기', '원본 보기', '반복:false:', '섞기:false:', 'tester_a', '이 순간 신고하기', '이 트리 신고하기', '덕질친구에게 묻기', ...(who === guest ? ['러브트리 4.1'] : [])], '주인용 항목 없이 손님만 4.1로 간다');
+    assert.deepEqual(await items(who.p), ['보는 순서 · 담은 차례대로', '순서 바꾸기', '원본 보기', '반복:false:', '섞기:false:', 'tester_a', '이 순간 신고하기', '이 트리 신고하기', '덕질친구에게 묻기', '러브트리 4.1'], '주인용 항목이 없다. 휴대폰의 트리 화면에는 내 메뉴가 없어 회원도 여기서 4.1 로 간다');
     await laySize(who.p, 1280, 900);
     assert.deepEqual(await who.p.evaluate(() => ['seeMenu', 'momentMenu', 'seeLoop', 'seeMix'].map((id) => document.getElementById(id).getClientRects().length > 0)), [true, false, false, false], '넓은 화면은 ⋯ 하나에 모은다');
     await press51(who.p, '#seeMenu'); assert.deepEqual(await items(who.p), ['반복:false:', '섞기:false:', '넓게:false:', '영상만:false:', '전체 화면:false:', '이 순간 신고하기', ...(who === guest ? ['러브트리 4.1'] : [])], '넓은 화면의 ⋯ 에도 주인의 것이 없다'); await press51(who.p, '#seeMenu');

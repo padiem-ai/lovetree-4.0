@@ -151,7 +151,7 @@ html #treePage#treePage.pkLie :is(#seeActs,#seeTurn){flex:0 0 auto}#treePage#tre
 html.pkOnly:has(#treePage.pkLie) #momentMenu:not([hidden],.withList){display:grid;grid-template-columns:auto auto;width:max-content;max-width:calc(100vw - 16px);max-height:calc(100dvh - 16px)}html.pkOnly:has(#treePage.pkLie) #momentMenu>:is(.menuHead,.menuNote){grid-column:1/-1}
 #pkNote footer{overflow-x:auto;scrollbar-width:none}#pkNote footer button{flex:none}#pkNote footer :is(.pkTear,.pkTray){background:#2b271821;color:inherit}
 #pkFeelBox.tray p:empty{margin:0 0 10px}#pkFeelBox.tray nav{display:block}#pkFeelBox.tray #trayList{position:static;display:grid;gap:13px;max-height:56dvh;padding:4px!important;overflow-y:auto;border:0;background:none;transform:none}#pkFeelBox.tray .tnote{rotate:none;touch-action:auto;cursor:auto}#pkFeelBox.tray .tnote p{margin:0;opacity:1;font-size:17px}#pkFeelBox.tray .tnote .from{display:flex;justify-items:initial;padding:0;background:none;border-radius:0;min-height:44px}#treePage #pkFeelBox.tray .tnActs button{display:block;min-height:44px;padding:0 8px;border:1px solid #7b6b3440;border-radius:10px;background:#fffdf2;color:#4d3d16;font-size:14px}
-html.pkOnly #momentMenu .menuNote{display:block;max-width:min(300px,calc(100vw - 48px));overflow-wrap:anywhere}
+html.pkOnly #momentMenu a.menuItem{color:inherit;text-decoration:none}html.pkOnly #momentMenu .menuNote{display:block;max-width:min(300px,calc(100vw - 48px));overflow-wrap:anywhere}
 #treePage.pocket #sidePanel .talkFoot .talkAct{min-width:36px}
 /* 떼어 둔 메모의 서랍은 이 화면에 없다: 그 자리를 비워 두지 않는다(/v5/tree.css 의 .traying) */
 #treePage:is(.pkInn,.pocket,.pkLie).traying{padding-bottom:0!important}
