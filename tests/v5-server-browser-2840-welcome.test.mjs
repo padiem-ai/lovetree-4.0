@@ -13,7 +13,7 @@ async function start(t, { path = '/v51/', width = 1366 } = {}) {
   await p.evaluate(() => localStorage.setItem('lt72.taste51', '{}'));
   let free, asks = 0; const gate = new Promise((ok) => { free = ok; }), box = p.locator('#welcome[open]');
   await p.route('**/v51/{,_*.}welcome.js*', async (r) => { asks += 1; await gate; await r.continue(); });
-  const wait = p.waitForRequest(/\/v51\/welcome\.js/, { timeout: 20000 }).catch(() => null);
+  const wait = p.waitForRequest(/\/v51\/(?:_[0-9a-f]{8}\.)?welcome\.js/, { timeout: 20000 }).catch(() => null);
   await dev.go(path); await p.waitForFunction(() => document.documentElement.classList.contains('up') && !!Store.nick, null, { timeout: 20000 });
   // 받기가 끝나고 창을 열 틈까지 지난 뒤
   const land = async () => { free(); await p.evaluate(async () => { await (await import('/v51/welcome.js')).ready; }); await p.waitForTimeout(300); };

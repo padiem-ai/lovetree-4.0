@@ -354,7 +354,7 @@ for (const part of ['pc-shape.css', 'gallery-cell51.css', 'views/pc/index.js', '
     const dev = await device(browser, server.origin, { width: 1366 }), { p } = dev;
     const key = await p.evaluate(async moments => (await account.save({ name: '다시 받기', skin: 'book', moments })).key, LEAF_MOMENTS(4));
     let requests = 0;
-    await p.route(u => u.pathname === '/v51/limone/' + part, route => {
+    await p.route(u => u.pathname.replace(/\/_[0-9a-f]{8}\./, '/') === '/v51/limone/' + part, route => {
       requests += 1;
       if (requests > 1) return route.continue();
       if (part === 'pc-shape.css') return route.fulfill({ status: 503, body: 'unavailable' });
