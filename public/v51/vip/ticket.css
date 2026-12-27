@@ -24,8 +24,8 @@ body[data-room=stage] :is(.mineGo,#mySeats){display:none!important}html.tour .wa
 @media(max-width:700px){.wOne{grid-template-columns:1fr;gap:16px}.wStub{width:min(300px,100%)}.wPics{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(prefers-reduced-motion:reduce){.tkHold,.hT,.walGo,.wStub,.tkHold.done .hM{transition:none}}
 /* 고르는 목록도 같은 티켓: 검은 종이 + 홀로그램 반쪽 */
-#tkList .tkA{position:relative;background:#131315 url(/limone/assets/play/ticket1.webp) 40% 50%/150% auto;color:var(--ivory);border:1px solid var(--hair);border-right:0;border-radius:10px 0 0 10px}#tkList .tkA small{color:var(--mist)}#tkList .tkT b{font-weight:760}#tkList .tkT .sg{color:inherit;font-weight:560;opacity:.82}
-#tkList .tkB{background:url(/limone/assets/play/ticket2.webp) 50% 40%/420px auto;border-left:0;border-radius:0 10px 10px 0;position:relative;color:#17171b}#tkList .tkB:before{content:"";position:absolute;left:-1px;top:4px;bottom:4px;width:3px;background:radial-gradient(circle,#0a0a0c 0 1.400px,#0000 1.700px) 0 0/3px 8px}
+#tkList .tkA{position:relative;background:#131315 url(/v51/vip/ticket1.webp) 40% 50%/150% auto;color:var(--ivory);border:1px solid var(--hair);border-right:0;border-radius:10px 0 0 10px}#tkList .tkA small{color:var(--mist)}#tkList .tkT b{font-weight:760}#tkList .tkT .sg{color:inherit;font-weight:560;opacity:.82}
+#tkList .tkB{background:url(/v51/vip/ticket2.webp) 50% 40%/420px auto;border-left:0;border-radius:0 10px 10px 0;position:relative;color:#17171b}#tkList .tkB:before{content:"";position:absolute;left:-1px;top:4px;bottom:4px;width:3px;background:radial-gradient(circle,#0a0a0c 0 1.400px,#0000 1.700px) 0 0/3px 8px}
 #tkList .tkF .fc{border-color:#fff}#tkList .tkF em{color:#17171b}#tkList .tkGo{color:#17171b;font-weight:760;letter-spacing:-.05em}#tkList .tk{border-radius:10px}
 .th h1{letter-spacing:-.06em}.th .vipB{background:var(--ivory)!important;color:#121216!important;border-radius:8px!important}
 #tkHelp{margin-top:10px;flex:none}html.tour .helpB{display:none}

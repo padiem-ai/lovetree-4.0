@@ -15,4 +15,6 @@ globalThis.Plays51={draw(){if(playPage)return playPage.draw();import('./plays.js
 Mine.plays(()=>MENU.map(([,name,ids])=>({name:T(name),ids:ids.filter(id=>catalog.has(id)).map(id=>({id,name:menuName(catalog.get(id)),said:descOf(catalog.get(id))}))})));
 // 대문의 시연 창 안(/v51/tree?…&tour=1)에서만: 저절로 도는 장면을 맡는 코드를 먼저 세운다
 if(window.top!==window&&new URLSearchParams(location.search).has('tour'))await import('./tourin.js');
+// 받은 링크의 트리를 끝까지 본 손님에게 대문을 이어 준다. 대문을 본 사람은 받지 않는다
+if(Lang.now==='ko'&&window.top===window)document.addEventListener('lt-treedone',()=>{if(!Store.nick&&readLocal('doorSeen')!=='1')setTimeout(()=>void import('./doorway.js').then(m=>m.show(),()=>{}),900)});
 LT.begin();

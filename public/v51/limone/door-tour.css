@@ -14,8 +14,14 @@ button{font:inherit;color:inherit;letter-spacing:inherit;border:0;background:non
 /* 10판 12/25 오후: 폰에서는 시연이 화면을 거의 다 쓴다(위아래 메뉴는 비켜 준다). 달력의 빨간 글씨와 그림책 메모가 잘리지 않게 */
 @media(max-width:760px){.tourStage{height:clamp(440px,calc(100svh - 188px),720px)}.solo .tourStage{height:clamp(420px,calc(100svh - 136px),700px)}.tourTabs{padding-right:2px!important}.tourHead span{display:none}.tourHead b{font-size:22px}}
 .tourCtl .tourEar{width:auto!important;height:42px;padding:0 17px;border:0;border-radius:21px;background:var(--lemon,#ffe04d);color:#1c1a10;font:inherit;font-size:16px;font-weight:820;letter-spacing:-.05em;white-space:nowrap}.tourCtl .tourEar[aria-pressed=true]{background:color-mix(in srgb,var(--ink,#fffaf2) 10%,transparent);color:inherit}.tourCtl .tourEar[hidden]{display:none}@media(max-width:760px){.tourCtl .tourEar{height:38px;padding:0 13px;font-size:15px}}
-/* 따라 하기 시연: 왼쪽은 유튜브의 원본, 오른쪽은 우리 무대. 재생기 위에는 아무것도 얹지 않는다 */
 /* 누름 칸 44px: 보이는 크기는 그대로 */
-.tourCtl button,.tourTabs button{position:relative}.tourCtl button:after{content:"";position:absolute;inset:-4px -2.5px}.tourTabs button:after{content:"";position:absolute;inset:-2px 0}
+.tourCtl button,.tourTabs button{position:relative}.tourCtl button:after{content:"";position:absolute;inset:-4px -3px}.tourTabs button:after{content:"";position:absolute;inset:-2px 0}
 /* 우리 트리 화면은 높이 551px 부터 넓은 화면의 배치다. 그보다 낮으면 재생기 자리가 200px 보다 작아져, 컴퓨터에서는 시연 칸을 조금 높인다 */
-@media(min-width:761px){.tour:not(.solo) .tourStage{height:clamp(552px,calc(100svh - 345px),740px)}}
+@media(min-width:761px){.tour:not(.solo,.trio) .tourStage{height:clamp(552px,calc(100svh - 345px),740px)}}
+/* 지금 체험하기: 제목과 단추까지 한 화면에 */
+@media(min-width:761px){.trio .tourStage{height:clamp(340px,calc(100svh - 474px),720px)}}
+@media(max-width:760px){.trio .tourStage{height:clamp(380px,calc(100svh - 372px),620px)}}
+/* 움직임 줄이기 · 데이터 절약: 누르면 그때부터 돈다 */
+.tourPoke{position:absolute;inset:0;z-index:3;display:grid;place-items:center;border:0;background:none;color:inherit;cursor:pointer}.tourPoke svg{width:76px;height:76px;padding:18px;box-sizing:border-box;border-radius:50%;background:var(--ink,#fffaf2);color:var(--bg,#111115);translate:0 86px}
+@media(prefers-reduced-motion:reduce){.tourStage:before{animation:none}}
+@media(min-width:761px){.tourCtl{gap:8px}.tourCtl button:after{inset:-4px}}

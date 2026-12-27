@@ -196,7 +196,15 @@ const KO = {
   tiN1: "친구한테 영업 성공!",
   tiN2: "콘서트 가고 싶다",
   tiN3: "퇴근하고 세 번 봄",
-  tiN4: "다음 달엔 꼭 직접 보기"
+  tiN4: "다음 달엔 꼭 직접 보기",
+  tr_dance: "따라 하기",
+  tr_dance_say: "여러 명도, 캐릭터도, 무대도 내 마음대로",
+  vipS: "다가가고, 따라 하고. 사랑하면 닮고 싶으니까",
+  look: "러브트리 구경하기",
+  dwT: "이 나무가 자란 곳, 러브트리",
+  dwS: "스쳐 가는 순간의 감정을 붙잡아 소장하고 즐겨요",
+  dwGo: "구경하기",
+  dwAgain: "다시 보기"
 };
 const MORE = {};
 export const keys = Object.keys(KO);

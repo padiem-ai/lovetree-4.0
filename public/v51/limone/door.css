@@ -72,7 +72,7 @@ section{min-height:min(calc(100svh - 64px),1080px);padding-block:46px 46px}#hell
 #hello h1 span:after{content:"";position:absolute;bottom:.395em;left:.09em;width:.16em;height:.092em;border-radius:100% 0 95% 0;rotate:-9deg;background:#92cb68}
 #first{width:min(570px,85vw);max-width:100%;padding:7px 7px 7px 24px;gap:13px;margin-top:clamp(34px,5.4vh,62px);border:1px solid #ffffff30;background:linear-gradient(114deg,#ffffff18,#ffffff09),#1d1c25e8;box-shadow:inset 0 1px #ffffff08,0 12px 42px #06051040}
 #first:before{content:"";display:block;width:23px;height:23px;background:var(--muted);mask:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20fill%3D%22none%22%20stroke%3D%22%23000%22%20stroke-linecap%3D%22round%22%20stroke-width%3D%222.2%22%20d%3D%22m9%2015%206-6m-3-2%202-2a4.95%204.95%200%201%201%207%207l-4%204a5%205%200%200%201-6%200m1%201-2%202a4.95%204.95%200%200%201-7-7l4-4a5%205%200%200%201%206%200%22%2F%3E%3C%2Fsvg%3E") no-repeat center/contain}
-#first input{font-size:18px;font-weight:540}
+#first input{min-height:44px;font-size:18px;font-weight:540}
 #first input::placeholder{color:#bdbbc7}
 #first:focus-within{outline:none;border-color:var(--lemon);box-shadow:0 0 0 5px #ffdc4817}
 #first .primary{height:54px;min-width:108px;font-size:18px;font-weight:800;justify-content:center;padding:0 20px;gap:6px}
@@ -168,17 +168,16 @@ section:not(#hello){min-height:min(calc(100svh - 64px),58vw)}
 
 /* ---------- 5.1 에만 있는 것 ---------- */
 /* 누름 칸: 보이는 크기는 디자인 그대로 두고 보이지 않게만 넓힌다. 오른쪽 점은 점 사이가 24px 이라 옆으로만 넓힌다. */
+.land .peek::after{content:"";position:absolute;inset:min(0px,calc((var(--bot,1.16em) - 46px)/2))}
 #progress button{position:relative;width:24px;height:24px}#progress button::after{content:"";position:absolute;inset:0 -10px}
 .arrows{gap:7px}.arrows .circle::after{inset:-6px -4.5px -6px -7.5px}.arrows .circle:last-child::after{inset:-6px -7.5px -6px -4.5px}      /* 사이가 7px 이라 바깥쪽으로 더 넓혀 서로 닿지 않는다 */
 #motion,.down{position:absolute}#motion::after,.down::after{content:"";position:absolute;inset:-5px}
 #styles footer button{position:relative}#styles footer button::after{content:"";position:absolute;inset:-14px 0}      /* 글마다 너비가 44 를 넘어 위아래로만 넓힌다 */
 #styles footer .old41{display:inline-flex;align-items:center;min-height:44px;margin-block:-12px;font-size:15px;font-weight:600;color:inherit}
-/* 휴대폰은 대문에도 아래 메뉴가 있어 첫 칸의 멈춤 · 아래로를 그만큼 올린다 */
-@media(max-width:760px){#motion,.down{bottom:calc(86px + env(safe-area-inset-bottom,0px))}}
 /* 디자인에 없는 아주 좁은 화면: 친구 일곱의 누름 칸 */
 @media(max-width:345px){#family{gap:0}#family .buddy{width:44px}}
 #hello .intro h1.wrap{white-space:normal;text-wrap:balance}
 ::slotted(footer){color:var(--muted)}
 /* 시연을 받기 전의 자리: 다 선 뒤의 높이와 같다 */
-#easyShow.wait{min-height:calc(clamp(390px,calc(100svh - 400px),620px) + 70px)}#chanShow.wait{min-height:calc(clamp(400px,calc(100svh - 390px),620px) + 141px)}#seatShow.wait{min-height:clamp(450px,calc(100svh - 330px),780px)}#cardShow.wait{min-height:clamp(320px,calc(100svh - 400px),620px)}#moveShow.wait{min-height:max(495px,clamp(430px,58svh,600px))}#tour.wait{min-height:calc(clamp(552px,calc(100svh - 345px),740px) + 120px)}#playGrid.wait{min-height:calc(clamp(300px,calc(100svh - 440px),640px) + 188px)}
-@media(max-width:760px){#easyShow.wait{min-height:calc(min(50svh,400px) + 211px)}#chanShow.wait{min-height:calc(min(54svh,440px) + 283px)}#seatShow.wait{min-height:calc(clamp(420px,calc(100svh - 136px),700px) + 46px)}#cardShow.wait{min-height:calc(clamp(410px,calc(100svh - 392px),540px) + 52px)}#moveShow.wait{min-height:calc(clamp(330px,53svh,400px) + 64px)}#tour.wait{min-height:calc(clamp(440px,calc(100svh - 188px),720px) + 106px)}#playGrid.wait{min-height:calc(clamp(320px,calc(100svh - 478px),520px) + 303px)}}
+#easyShow.wait{min-height:calc(clamp(390px,calc(100svh - 400px),620px) + 70px)}#chanShow.wait{min-height:calc(clamp(400px,calc(100svh - 390px),620px) + 141px)}#seatShow.wait{min-height:calc(clamp(340px,calc(100svh - 474px),720px) + 124px)}#cardShow.wait{min-height:clamp(320px,calc(100svh - 400px),620px)}#moveShow.wait{min-height:max(495px,clamp(430px,58svh,600px))}#tour.wait{min-height:calc(clamp(552px,calc(100svh - 345px),740px) + 120px)}#playGrid.wait{min-height:calc(clamp(300px,calc(100svh - 440px),640px) + 188px)}
+@media(max-width:760px){#easyShow.wait{min-height:calc(min(50svh,400px) + 211px)}#chanShow.wait{min-height:calc(min(54svh,440px) + 283px)}#seatShow.wait{min-height:calc(clamp(380px,calc(100svh - 372px),620px) + 140px)}#cardShow.wait{min-height:calc(clamp(410px,calc(100svh - 392px),540px) + 52px)}#moveShow.wait{min-height:calc(clamp(330px,53svh,400px) + 64px)}#tour.wait{min-height:calc(clamp(440px,calc(100svh - 188px),720px) + 106px)}#playGrid.wait{min-height:calc(clamp(320px,calc(100svh - 478px),520px) + 303px)}}

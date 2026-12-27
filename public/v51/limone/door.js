@@ -31,7 +31,7 @@ root.innerHTML=`<div class="land">
   <button class="down" data-go="easy" aria-label="${esc(DW('easyT'))}">${icon('down')}</button></section>
  ${one('easy','dark',DW('easyT'),3,'pink',esc(DW('easyS')),'easyShow')}</section>
  ${one('chan','paper',DW('chanT'),1,'orange',esc(DW('chanS1'))+' <em>'+esc(DW('chanS2'))+'</em>','chanShow')}</section>
- ${one('vip','dark',DW('vipT'),4,'lilac',esc(DW('tr_vip_say')),'seatShow')}<div class="tools tourMake"><button type="button" class="pill primary" id="nearGo">${esc(DW('vipGo'))}</button></div></section>
+ ${one('vip','dark',DW('vipT'),4,'lilac',esc(DW('vipS')),'seatShow')}<div class="tools tourMake"><button type="button" class="pill primary" id="nearGo">${esc(DW('vipGo'))}</button></div></section>
  ${one('card','paper',DW('cardT'),1,'pink',esc(DW('cardS1'))+' <em>'+esc(DW('cardS2'))+'</em>','cardShow')}</section>
  <section id="move" class="dark"><div class="choose"><h2 class="ttl">${ttl(DW('moveT'),0,'lemon','move')}</h2><p>${esc(DW('moveS'))}</p></div><div class="moveBox"><div id="moveShow"></div><div id="shelf"></div></div></section>
  <section id="trees" class="paper"><div class="poster"><h2 lang="en">EVERY<br>MOMENT<br>MOVES${ldot('lemon')}</h2><div class="rosie">${peek(1,'trees')}<button type="button" class="come" id="come"></button></div></div>
@@ -139,7 +139,7 @@ function near(box,make,room='900px'){
  eye.observe(box)
 }
 function demos(){
- near($('#easyShow'),()=>import('./door-easy.js').then(m=>m.easy($('#easyShow'),free)),'300px');
+ near($('#easyShow'),()=>import('./door-easy.js').then(m=>m.easy($('#easyShow'),free)),'40px');
  near($('#chanShow'),()=>import('./door-chan.js').then(m=>m.chan($('#chanShow'),free,()=>void import('/v51/channel.js').then(c=>c.open(),()=>LT.toast(T('pleaseTryAgain'))))));
  near($('#seatShow'),()=>import('./door-tour.js').then(m=>m.tour($('#seatShow'),free,m.SEAT)));
  near($('#cardShow'),()=>import('./door-card.js').then(m=>m.reportCard($('#cardShow'),free)));
@@ -182,11 +182,11 @@ function stay(el){let on=true;const off=()=>{on=false};for(const e of ['pointerd
 
 requestAnimationFrame(drift);
 Lang.carry41();
-globalThis.Door={go,rest,wake,dress,
+globalThis.Door={go,rest,wake,dress,look:ko?DW('look'):'',
  drop(){awake=false;for(const s of shows)(s.drop||s.rest)?.()},
  show(id){requestAnimationFrame(()=>$('#'+id)?.scrollIntoView({block:'start'}))},
  draw(){
-   build();plain();
+   build();plain();if(readLocal('doorSeen')!=='1')storeLocal('doorSeen','1');
    let at='';try{at=sessionStorage.getItem('lt72.doorAt')||'';sessionStorage.removeItem('lt72.doorAt')}catch{}if(/^\w+$/.test(at)&&$('#'+at))stay($('#'+at));
    const foot=document.getElementById('myDataFoot');if(foot&&!Store.nick&&foot.parentNode!==host){foot.slot='foot';host.append(foot)}      // 약관 · 처리방침 · 의견: 손님 첫 화면의 맨 아래
    const t=Store.draft();$('#draftBack').hidden=!t;if(t)$('#draftBack').innerHTML='<span class="dbPics">'+t.moments.slice(0,3).map(m=>photo(m,true)).join('')+'</span><b>'+esc(DW('draft',{n:t.moments.length}))+'</b><small>'+esc(DW(Store.nick?'draftIn':'draftOut'))+'</small>';

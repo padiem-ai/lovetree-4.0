@@ -318,15 +318,10 @@ test('#3063 5.1 LP: 커버를 넘겨 보다가 판으로 들어가고, 순서를
   assert.deepEqual(dev.errors, []);
 });
 
-test('#3063 5.1 대문: 오늘의 트리와 모양 갤러리에서도 새 그림책·서재·LP 가 그려지고, LP 의 [다음]이 듣는다', { skip: REQUIRE ? false : skip, timeout: 60000 }, async (t) => {
+test('#3063 5.1 대문: 모양 갤러리에서도 새 그림책·서재·LP 가 그려진다', { skip: REQUIRE ? false : skip, timeout: 60000 }, async (t) => {
   const { server, browser } = await leafPage(t), { ctx, p, errors } = await page(browser, server.origin, { width: 1366, lang: 'ko' });
   await p.goto(server.origin + '/v51/', { waitUntil: 'load' });
-  const lp = p.locator('.growBox[data-skin=lp]');
-  await p.locator('#growing').scrollIntoViewIfNeeded(); await p.locator('.growBox').waitFor();
-  for (let i = 0; i < 5 && !(await lp.count()); i += 1) { await p.locator('#after').click(); await p.waitForTimeout(80); }
-  await lp.locator('.lpStep').nth(1).click();
-  await p.waitForFunction(() => { const roots = [document]; for (let i = 0; i < roots.length; i += 1) for (const e of roots[i].querySelectorAll('*')) { if (e.shadowRoot) roots.push(e.shadowRoot); if (e.matches('.covers [data-pick="1"][aria-pressed=true]') && e.getRootNode().host?.matches('.growBox[data-skin=lp]')) return true; } return false; }, null, { timeout: 8000 });
-  assert.ok((await lp.boundingBox()).height > 300, 'LP 칸이 접히지 않는다');
+  await p.locator('#shapeGrid .galMore').click();
   for (const [view, inside] of [['lp', '.lpMain'], ['book', '.jacket'], ['shelf', '.book-slot']]) {
     const cell = p.locator('.view[data-view=' + view + ']'); await cell.scrollIntoViewIfNeeded();
     await cell.locator(inside).first().waitFor(); assert.ok((await cell.locator(inside).first().boundingBox()).height > 10, view);

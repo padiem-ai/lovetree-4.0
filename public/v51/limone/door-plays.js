@@ -26,7 +26,7 @@ const CSS=`.ps{--ink9:#1c1a20;display:grid;gap:14px;width:min(100%,1180px);margi
 export function playshow(host,free){
  const calm=matchMedia('(prefers-reduced-motion:reduce)').matches,E=(t,c,x)=>{const n=document.createElement(t);n.className=c;if(x!=null)n.textContent=x;return n};
  const box=E('div','ps'),st=E('style',''),head=E('div','psHead'),name=E('b',''),say=E('span',''),stage=E('button','psStage'),tabs=E('div','psTabs'),go=E('div','psGo'),yes=E('button','pill primary',DW('psGo')),own=E('button','pill',DW('psOwn'));
- st.textContent=CSS;head.append(name,say);stage.type='button';go.append(yes,own);box.append(head,stage,tabs,go);host.replaceChildren(st,box);tabs.setAttribute('role','group');tabs.setAttribute('aria-label',T('playTogether'));
+ st.textContent=CSS;head.append(name,say);stage.type='button';go.append(yes,own);box.append(head,stage,tabs,go);host.replaceChildren(st,box);tabs.setAttribute('role','group');tabs.setAttribute('aria-label',T('door51_plays'));
  let at=0,run=0,on=false,seen=false,rail=null;const open=()=>Arcade.open(SHOW[at][0]);stage.onclick=yes.onclick=open;own.onclick=()=>Arcade.make(SHOW[at][0]);
  const chips=SHOW.map(([id],i)=>{const b=E('button','',Arcade.name(id));b.type='button';b.append(E('i',''));b.onclick=()=>{at=i;if(on)loop();else face()};tabs.append(b);return b});
  let W=0,H=0,ph=false;

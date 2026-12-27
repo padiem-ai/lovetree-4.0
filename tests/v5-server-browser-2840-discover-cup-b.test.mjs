@@ -562,13 +562,13 @@ test('#3063 v51 배치 18: 대문 머리줄이 넘치지 않고 계정 단추가
   for (const lang of LANGS5) {
     const dev = await langPage(browser, server.origin, lang), { p } = dev;
     await dev.go('/v51/door?lang=' + lang);
-    await p.waitForFunction(() => document.documentElement.classList.contains('up') && document.getElementById('door').shadowRoot?.querySelector('#account')?.getClientRects().length, null, { timeout: 20000 });
+    await p.waitForFunction(() => document.documentElement.classList.contains('up') && document.getElementById('door').shadowRoot?.querySelector('#styles footer [data-to41]') && ['homeLogin', 'meGo'].some((id) => document.getElementById(id).getClientRects().length), null, { timeout: 20000 });
     for (const wide of [false, true]) {
-      if (wide) await layWide(p, 'door');
+      if (wide) await layWide(p);
       for (const w of wide ? [360, 640, 768] : [360, 640, 768, 844, 1366]) {
         await laySize(p, w, 900);
-        assert.deepEqual(await layBad(p, 'door'), [], lang + ' ' + w + (wide ? ' 넓은 글꼴' : ''));
-        assert.equal(await p.evaluate(() => [...document.getElementById('door').shadowRoot.querySelectorAll('#mast .to41,#mast .verSwitch a[data-ver="41"],#mast .verOpen')].some((e) => e.getClientRects().length > 0)), true, lang + ' ' + w + ': 4.1 로 가는 길이 남는다');
+        assert.deepEqual(await layBad(p, '#homeTop'), [], lang + ' ' + w + (wide ? ' 넓은 글꼴' : ''));
+        assert.equal(await p.evaluate(() => [...document.getElementById('door').shadowRoot.querySelectorAll('#styles footer [data-to41]')].some((e) => e.getClientRects().length > 0)), true, lang + ' ' + w + ': 4.1 로 가는 길이 남는다');
       }
     }
     await dev.ctx.close();
