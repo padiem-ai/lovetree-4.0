@@ -22,14 +22,14 @@ test('11판 휴대폰: 있던 일이 모두 새 자리에 있다 — 내 트리�
   assert.deepEqual([...dev.errors, ...other.errors, ...guest.errors], []);
 });
 
-test('11판 휴대폰: 댓글 — 흐르게 · 모두 보기 · 안 보기, 쓰면 바로 올라오고 신고와 차단이 그 줄에 있다', opts(120000), async (t) => {
+test('11판 휴대폰: 댓글 — 안 보기 · 쌓이게 · 흐르게 · 전체 보기, 쓰면 바로 올라오고 신고와 차단이 그 줄에 있다', opts(120000), async (t) => {
   const { server, browser } = await start(t), dev = await phone(browser, server), key = await pocketSave(dev.p, POCKET_MOMENTS(3)), shareId = 'sharepocket1100000001'; await server.publish({ subjectId: 'subject-a', treeId: key, shareId });
   const other = await phone(browser, server, [390, 844], 'subject-b'), q = other.p; await pocketOpen(other, shareId); await pocketPlay(q);
-  await q.locator('#pkBar [data-k=talk]').click(); assert.deepEqual(await q.locator('#pkPop button').evaluateAll((l) => l.map((e) => e.dataset.k)), ['flow', 'all', 'off']); await clean51(other, '댓글 고르기', '#pkPop'); await q.locator('#pkPop [data-k=all]').click();
+  await q.locator('#pkBar [data-k=talk]').click(); assert.deepEqual(await q.locator('#pkPop button').evaluateAll((l) => l.map((e) => e.dataset.k)), ['off', 'chat', 'line', 'all', 'open']); await clean51(other, '댓글 고르기', '#pkPop'); await q.locator('#pkPop [data-k=open]').click();
   assert.equal(await q.locator('#pkNote').isVisible(), false, '남의 트리에는 속마음 칸이 없다'); await q.locator('#sayText').fill('여기 진짜 좋다'); await q.locator('#say .yes').click(); await q.locator('#sidePanel .talks', { hasText: '여기 진짜 좋다' }).waitFor(); await one(q, '댓글 화면');
   await q.locator('#pkShut').click(); await settled(q); await q.locator('#pkFeed .pcSay', { hasText: '여기 진짜 좋다' }).waitFor(); await one(q, '흐르는 댓글');
   await q.locator('#pkBar [data-k=talk]').click(); await q.locator('#pkPop [data-k=off]').click(); await until(q, () => document.getElementById('pkFeed').hidden);
-  const { p } = dev; await pocketOpen(dev, key); await p.locator('#pkBar [data-k=talk]').click(); await p.locator('#pkPop [data-k=all]').click(); const row = p.locator('#sidePanel .talks li', { hasText: '여기 진짜 좋다' }); await row.waitFor(); await row.locator('.sfDots').click(); const said = await p.evaluate(() => document.body.innerText); assert.ok(/신고/.test(said) && /차단/.test(said), '받은 댓글을 신고하고 차단할 수 있다');
+  const { p } = dev; await pocketOpen(dev, key); await p.locator('#pkBar [data-k=talk]').click(); await p.locator('#pkPop [data-k=open]').click(); const row = p.locator('#sidePanel .talks li', { hasText: '여기 진짜 좋다' }); await row.waitFor(); await row.locator('.sfDots').click(); const said = await p.evaluate(() => document.body.innerText); assert.ok(/신고/.test(said) && /차단/.test(said), '받은 댓글을 신고하고 차단할 수 있다');
   assert.deepEqual([...dev.errors, ...other.errors], []);
 });
 
@@ -73,7 +73,7 @@ test('11판 휴대폰: 그림책은 글 면에서도 틀고, 넘기면 쉬며, �
   if (await p.evaluate(() => TreePage.playing)) { await p.locator('#pkBar [data-k=shut]').click(); await until(p, () => !TreePage.playing); }
   await book('.pbSide.go').click(); await face('R'); await p.locator('#pkBar [data-k=go]').click(); await face('L'); await until(p, () => TreePage.playing && document.getElementById('pkCard').getBoundingClientRect().width > 199); await p.waitForTimeout(300); await one(p, '그림책'); await book('.pbSide.go').click(); await face('R'); await until(p, () => !TreePage.playing);
   // 댓글: [이 순간]과 [이 트리 전체]. 쓰던 댓글은 닫고 같은 순간을 틀어도 남는다
-  await p.locator('#pkBar [data-k=talk]').click(); await p.locator('#pkPop [data-k=all]').click(); await p.locator('#sidePanel [data-comment-id=said-one]').waitFor(); assert.equal(await p.locator('#sidePanel [data-comment-id=said-tree]').count(), 0);
+  await p.locator('#pkBar [data-k=talk]').click(); await p.locator('#pkPop [data-k=open]').click(); await p.locator('#sidePanel [data-comment-id=said-one]').waitFor(); assert.equal(await p.locator('#sidePanel [data-comment-id=said-tree]').count(), 0);
   await p.locator('#sidePanel [data-chip=all]').click(); await p.locator('#sidePanel [data-comment-id=said-tree]').waitFor(); assert.equal(await p.locator('#sidePanel [data-chip=all]').getAttribute('aria-pressed'), 'true');
   await p.locator('#sayText').fill('쓰던 댓글'); await p.locator('#sayText').blur(); await p.locator('#pkShut').click(); await until(p, () => !document.getElementById('treePage').classList.contains('pocket')); await p.locator('#pkBar [data-k=shut]').click(); await p.locator('#pkBar [data-k=go]').click(); await until(p, () => TreePage.playing); assert.equal(await p.locator('#sayText').inputValue(), '쓰던 댓글');
   // 보는 순서는 ⋯ 안에 있다

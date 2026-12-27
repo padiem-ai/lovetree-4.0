@@ -44,7 +44,7 @@ test('11판 휴대폰: 이야기 · 크게 · 쓰기를 오가도 재생기는 �
     assert.equal(await markFilm(p), 1, '도는 것은 하나');
     await p.locator('#pkBar [data-k=full]').click(); await until(p, () => document.querySelector('#pkBar [data-k=full]')?.getClientRects().length === 0); await one(p, motion + ' 크게'); assert.deepEqual(await sameFilm(p), KEPT, motion + ': 크게');
     await p.goBack(); await settled(p); assert.deepEqual(await sameFilm(p), KEPT, motion + ': 뒤로 가면 이야기로');
-    await p.locator('#pkBar [data-k=talk]').click(); await p.locator('#pkPop [data-k=all]').click(); await until(p, () => !!document.querySelector('#pkShut')?.getClientRects().length); await one(p, motion + ' 쓰기'); assert.deepEqual(await sameFilm(p), KEPT, motion + ': 쓰기');
+    await p.locator('#pkBar [data-k=talk]').click(); await p.locator('#pkPop [data-k=open]').click(); await until(p, () => !!document.querySelector('#pkShut')?.getClientRects().length); await one(p, motion + ' 쓰기'); assert.deepEqual(await sameFilm(p), KEPT, motion + ': 쓰기');
     await p.locator('#pkNote textarea').fill('이 표정'); await one(p, motion + ' 적는 중'); assert.deepEqual(await sameFilm(p), KEPT, motion + ': 적는 중');
     await p.locator('#pkNote .pkDone').click(); await settled(p); assert.deepEqual(await sameFilm(p), KEPT, motion + ': 닫으면 이야기로');
     await p.locator('#pkBar [data-k=shape]').click(); await p.locator('#shapeMenu').waitFor(); await one(p, motion + ' 모양 창'); await p.locator('#shapeMenu button', { hasText: '별밤' }).click(); await settled(p); assert.deepEqual(await sameFilm(p), KEPT, motion + ': 모양을 바꿔도');

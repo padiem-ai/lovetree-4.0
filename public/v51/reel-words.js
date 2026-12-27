@@ -73,7 +73,6 @@ export const WORDS = {
   r12_settingSure: ['정말 모두 바꿀까요?', 'Change them all?', '本当にすべて変えますか？', '¿Cambiar todas?', 'Mudar todas?', 'เปลี่ยนทั้งหมดจริงไหม'],
   r12_allDone: ['내 트리의 속마음을 모두 {x|으로|로} 바꿨어요', 'Every heart note in your trees is now: {x}', 'あなたのツリーの本音をすべて{x}に変えました', 'Todas las notas de tus árboles ahora son: {x}', 'Todas as notas das suas árvores agora são: {x}', 'เปลี่ยนความในใจในทรีของคุณทั้งหมดเป็น {x} แล้ว'],
   // 흐르는 댓글과 초
-  r12_flow: ['톡처럼 흐르기', 'Flow like chat', 'トークのように流す', 'Fluir como un chat', 'Fluir como um chat', 'ไหลแบบแชต'],
   r12_me: ['나', 'Me', '私', 'Yo', 'Eu', 'ฉัน'],
   r12_seeTalk: ['댓글 보기', 'See comments', 'コメントを見る', 'Ver comentarios', 'Ver comentários', 'ดูความเห็น'],
   r12_secGo: ['{x} 장면 보기', 'Watch the scene at {x}', '{x} のシーンを見る', 'Ver la escena en {x}', 'Ver a cena em {x}', 'ดูฉากที่ {x}'],
@@ -127,3 +126,5 @@ export const WORDS = {
 // 고른 언어의 사전에 없는 것만 얹는다. 같은 열쇠가 공용 사전에 들어오면 그것이 먼저다.
 const at = Math.max(0, CODES.indexOf(Lang.now));
 for (const [key, row] of Object.entries(WORDS)) if (LANG[key] === undefined && row[at]) LANG[key] = row[at];
+// 영상 전체 보기(디자인 11판). 아직 한국어만 있어 다른 말에서는 단추가 나오지 않는다.
+export const FULL = { whole: '전체 보기', part: '이 순간만', wholeSay: '이 영상을 처음부터 끝까지 보기', partSay: '담은 순간만 보기', wholeRow: '이 영상 처음부터 끝까지', rowSay: '지금 영상을 여기서 다 봐요' };
