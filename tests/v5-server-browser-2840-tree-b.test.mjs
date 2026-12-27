@@ -607,7 +607,8 @@ test('#3135 댓글 삭제 되돌리기: 트리·릴에서 [되돌리기], 되돌
   assert.equal((await comments()).some((c) => c.body.endsWith('릴 되돌릴 댓글')), false, '릴 삭제도 서버에 반영');
   await p.locator('#rlPanel .community-comment-undo button').click();
   await p.waitForFunction(() => document.getElementById('rlPanel')?.textContent.includes('릴 되돌릴 댓글'), null, { timeout: 10000 });
-  assert.equal((await comments()).some((c) => /^0:\d\d 릴 되돌릴 댓글$/.test(c.body)), true, '릴 되돌리면 서버에도 남는다');
+  const restored = (await comments()).find((c) => c.body === '릴 되돌릴 댓글');
+  assert.ok(restored && typeof restored.sec === 'number' && restored.sec >= 0, '릴 되돌리면 서버에도 남는다 — 글은 본문만, 초는 따로 ' + JSON.stringify(restored));
   failRule = (path, method) => method === 'POST' && /\/api\/community\/comments\/[^/]+\/restore$/.test(path);
   await p.locator('#rlPanel .talks li', { hasText: '릴 되돌릴 댓글' }).locator('button.plain').click();
   await p.waitForFunction(() => !!document.querySelector('#rlPanel .community-comment-undo'), null, { timeout: 10000 });
