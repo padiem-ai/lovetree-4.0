@@ -28,10 +28,10 @@ async function draw(s,face,W,H){
  const tail=H-(big?84:62);text('LoveTree',M,tail,900,big?56:46);const rk=s.span==='year'||s.span==='today'?null:await rank(s.id,s.n);if(rk&&rk.at<4)text('러비 '+rk.of+'명 가운데 '+rk.at+'등',M,tail-(big?72:58),720,big?36:31,ink);else if(s.felt>2){text('가장 많이 느낀 마음은 '+s.top.w,M,tail-(big?72:58),720,big?36:31,ink)}
  if(pic){const w=big?230:176,h=w*pic.height/pic.width;c.drawImage(pic,W-w-M+10,H-h-(big?52:28),w,h)}return cv
 }
-// 11판(혜림 12/26 09:18): 게시글 맨 위에 붙이는 띠. 사진 없이 숫자와 색만. 글 칸에 줄여 넣어도 읽히게 글씨를 크게
+// 게시글 맨 위에 붙이는 띠. 사진 없이 숫자와 색만. 글 칸에 줄여 넣어도 읽히게 글씨를 크게
 function pen(W,H,color,bg){const cv=document.createElement('canvas'),c=cv.getContext('2d');cv.width=W;cv.height=H;const text=(t,x,y,w,z,max=9999,al='left',col='#231f17')=>{for(;z>22;z-=2){c.font=F(w,z);c.letterSpacing=z*-.05+'px';if(c.measureText(t).width<=max)break}c.textAlign=al;c.fillStyle=H<500?tone(col):col;c.fillText(t,x,y);return c.measureText(t).width},box=(x,y,w,h,r,f)=>{c.fillStyle=H<500?tone(f):f;c.beginPath();c.roundRect(x,y,w,h,r);c.fill()};c.fillStyle=color;c.beginPath();c.roundRect(0,0,W,H,34);c.fill();if(H<500&&bg){c.save();c.clip();c.drawImage(bg,0,0,W,H);c.restore()}return {cv,c,text,box}}
 const wall=()=>back?load('/v51/limone/band'+back+'.webp'):null;
-// 혜림 12/26 10:32: 처음 보는 사람이 읽어도 알게. 센 수만 적지 않고 성적표의 내용(점수 · 순위 · 네 과목과 그 까닭)을 문장으로 담는다. 0 인 것은 뺀다
+// 처음 보는 사람이 읽어도 알게. 센 수만 적지 않고 성적표의 내용(점수 · 순위 · 네 과목과 그 까닭)을 문장으로 담는다. 0 인 것은 뺀다
 async function facts(s){
  const study=kind(fieldFor(s))==='learn',a=[study?'영상에서 '+s.n+'개를 배우며 담았어요':'영상 보다가 '+s.n+'번 멈춰서 담았어요'],r=s.span==='all'?await rank(s.id,s.n):null;if(r&&r.at<4)a.push('러비 '+r.of+'명 가운데 '+r.at+'등');
  else{const x=(await cells(s))[2];if(x&&x[1]&&!/느낌|한 줄/.test(x[0]))a.push(x[0]+' '+x[1]+(/티켓/.test(x[0])?'장':'번'))}
@@ -48,7 +48,7 @@ async function band(s,face,W,H){
 }
 // 그림을 못 올리는 게시판에는 글자로
 async function asText(s){const {said,marks}=await facts(s);return head9(s,s.span)+'\n내 마음의 크기 '+s.score+'점 · '+s.stage+' 단계\n'+said.join(' · ')+'\n'+marks.map(([a,k,t])=>a+' '+line9(k)+' '+t).join('\n')+'\n러브트리'}
-// 최애 비교 자랑하기(혜림 12/26 10:32). 화면에서 본 두 하트와 줄다리기를 그대로 담는다
+// 최애 비교 자랑하기. 화면에서 본 두 하트와 줄다리기를 그대로 담는다
 export function versus(s,o,win,rows){
  const PINK='#ff5c96',BLUE='#5b9dff',top=Math.max(s.score,o.score)*1.04;
  show({head:words().versus[0]+' 자랑하기',band:true,file:s.name+'_'+o.name+'_러브트리.png',title:win,text:async()=>win+'\n'+s.name+' '+s.score+'점 vs '+o.name+' '+o.score+'점\n'+rows.map(([n,a,b,u])=>n+' '+a+u+' : '+b+u).join('\n')+'\n러브트리',async draw(face,W,H){

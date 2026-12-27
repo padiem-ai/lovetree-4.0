@@ -8,7 +8,7 @@ import KO from '../public/v51/vip/words-ko.js';
 const root = new URL('../public/v51/vip/', import.meta.url), text = (name) => readFile(new URL(name, root), 'utf8');
 const KOREAN = /[가-힣]/, CODE = (await readdir(root)).filter((n) => n.endsWith('.js') && !['words-ko.js', 'enter.js'].includes(n));
 // 화면의 글이 아니라 공연 자료(data.json)와 견주는 말: 자료의 칸 · 묶음 · 응원봉 모양 · 느낌 · 가수와 노래의 다른 이름
-const DATA = new Set(['전체', '올린 곳', '|가림', '연습', '무대', '옷', '맞음', '어림', '하트', '꽃', '별', '잎', '물방울', '반짝', '레몬', '공연장', '카리나', '에스파', '한 곡', '멤버', '카메라', '해외', '안무', '챌린지', '세대', '경연', '트로트', '발굴', '일본', '신인', '해외 팝', '이어 부르기', '90년대', '2000년대', '2010년대', '@한 곡', '@무대', '@연습', '에이티즈', '방탄소년단', '농구', '느낌 색', '각도', '방송 화면', '산', '로', '설렘', '웃음', '뭉클', '멋짐', '귀여움']);
+const DATA = new Set(['전체', '올린 곳', '|가림', '연습', '무대', '옷', '맞음', '어림', '하트', '꽃', '별', '잎', '물방울', '반짝', '레몬', '공연장', '카리나', '에스파', '한 곡', '멤버', '카메라', '해외', '안무', '챌린지', '세대', '경연', '트로트', '발굴', '일본', '신인', '해외 팝', '이어 부르기', '90년대', '2000년대', '2010년대', '@한 곡', '@무대', '@연습', '에이티즈', '방탄소년단', '농구', '느낌 색', '각도', '방송 화면', '산', '로', '설렘', '웃음', '뭉클', '멋짐', '귀여움', '@해외', '손님', '|', '가림']);
 const NAMES = /var (?:EN9|WHO|SONG|SOLO) = /;
 
 test('다가가기의 코드에 박힌 한국어 글이 없고, 쓰는 열쇠는 모두 표에 있으며, 표에 안 쓰는 열쇠가 없다', async () => {
@@ -26,7 +26,7 @@ test('다가가기의 코드에 박힌 한국어 글이 없고, 쓰는 열쇠는
     for (const [, key] of code.matchAll(/\bVW\('([^']+)'/g)) assert.ok(key in KO, name + ': 표에 없는 열쇠 ' + key);
   }
   assert.deepEqual(stray, []);
-  const html = await text('index.html'); for (const [, key] of html.matchAll(/data-w[lp]?="([^"]+)"/g)) { assert.ok(key in KO, 'index.html: ' + key); used.add(key); }
+  const html = await text('index.html') + await text('split/index.html'); for (const [, key] of html.matchAll(/data-w[lp]?="([^"]+)"/g)) { assert.ok(key in KO, 'index.html: ' + key); used.add(key); }
   assert.deepEqual(Object.keys(KO).filter((k) => !used.has(k) && !k.startsWith('g_')), [], '안 쓰는 열쇠');
   for (const [key, value] of Object.entries(KO)) assert.equal((value.match(/[{}]/g) || []).length % 2, 0, key);
 });

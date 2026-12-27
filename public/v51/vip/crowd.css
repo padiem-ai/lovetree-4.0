@@ -1,0 +1,97 @@
+/* 184번: 같이 보는 자리(객석). 영상 아래 띠에만 그린다. 영상 위에는 아무것도 올리지 않는다 */
+#pit{position:absolute;left:0;right:0;bottom:0;height:310px;z-index:1;pointer-events:none;--c:#b699ff}
+#pit[hidden]{display:none}
+#pitC{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:auto;touch-action:none;cursor:pointer}
+#pitB{position:absolute;inset:0;pointer-events:none}
+.pn{position:absolute;left:0;top:0;font-size:16px;font-weight:750;line-height:20px;color:#fff9ed;text-shadow:0 1px 2px #000,0 0 8px #000,0 0 3px #000;white-space:nowrap;will-change:transform}
+.pn.mine{color:#ffdf4a}
+.pn.lost{opacity:0}
+.pb{position:absolute;left:0;top:0;width:max-content;max-width:min(288px,66vw);padding:7px 13px;border-radius:17px;background:#fff9ed;color:#14121b;font-size:16px;font-weight:650;line-height:1.3;overflow-wrap:anywhere;word-break:keep-all;box-shadow:0 5px 16px #0009;transition:opacity .7s;will-change:transform}
+.pb::after{content:"";position:absolute;left:50%;bottom:-6px;width:12px;height:12px;margin-left:-6px;background:inherit;rotate:45deg;border-radius:0 0 3px 0}
+.pb.mine{background:#ffdf4a}
+.pb.old{opacity:.5}
+.pb.lost,.pe.lost{opacity:0!important}
+.pb.pop{animation:pbIn .22s cubic-bezier(.3,1.5,.5,1) both}
+@keyframes pbIn{from{scale:.6;opacity:0}}
+/* 그 초의 말: 전에 누가 이 초에 남긴 말. 지금 있는 사람의 말과 다르게 — 점선, 비치는 바탕, 시각과 이름이 앞에 */
+.pe{position:absolute;left:0;top:0;width:max-content;max-width:min(288px,66vw);padding:6px 12px;border-radius:14px;background:rgba(20,18,27,.62);color:#fff9ed;border:1.5px dashed rgba(255,249,237,.75);font-size:16px;font-weight:550;line-height:1.3;overflow-wrap:anywhere;word-break:keep-all;transition:opacity .8s;will-change:transform}
+.pe b{display:block;font-weight:750;color:#ffdf4a}
+#pitF{position:absolute;left:50%;translate:-50% 0;bottom:var(--pf,96px);width:min(560px,calc(100% - 24px));display:flex;gap:6px;align-items:center;pointer-events:auto}
+#pitI{flex:1;min-width:0;height:48px;border-radius:24px;border:1.5px solid rgba(246,239,226,.38);background:rgba(20,18,27,.94);color:#fff9ed;padding:0 16px;font-size:16px;outline:0}
+#pitI::placeholder{color:#c9c0b3}
+#pitI:focus-visible{border-color:#ffdf4a}
+.pk{flex:none;height:48px;min-width:48px;padding:0 14px;border-radius:24px;border:1.5px solid rgba(246,239,226,.38);background:rgba(20,18,27,.94);color:#fff9ed;font-size:16px;font-weight:750;white-space:nowrap;touch-action:none;user-select:none;-webkit-user-select:none}
+#pitUp.on{background:var(--c);color:#14121b;border-color:transparent;box-shadow:0 0 22px var(--c)}
+#pitQ[aria-pressed="true"]{background:#fff9ed;color:#14121b}
+#pitGo{padding:0;width:48px;font-size:20px}
+/* 입력 칸 바로 위 한 줄: 올라가는 채팅(누르면 지난 말) + 공연장 전체 사람 수 */
+#pitT{position:absolute;left:50%;translate:-50% 0;bottom:calc(var(--pf,96px) + 54px);width:min(560px,calc(100% - 24px));height:26px;display:flex;gap:10px;align-items:center;pointer-events:none}
+#pitTk{flex:1;min-width:0;height:44px;margin:-9px 0;padding:0 4px;border:0;background:none;color:#fff9ed;font-size:16px;line-height:26px;text-align:left;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;pointer-events:auto;text-shadow:0 1px 2px #000,0 0 8px #000;transition:opacity .6s}
+#pitTk[hidden]{display:none}
+#pitTk.dim{opacity:.6}
+#pitTk b{font-weight:800;color:#ffdf4a}
+#pitTk .ln{display:inline-block;animation:lnUp .22s ease-out both}
+@keyframes lnUp{from{translate:0 16px;opacity:0}}
+#pitAll{flex:none;margin-left:auto;font-size:16px;font-weight:750;line-height:26px;color:#fff2be;white-space:nowrap;text-shadow:0 1px 2px #000,0 0 8px #000}
+#pitH{position:absolute;left:50%;translate:-50% 0;bottom:calc(var(--pf,96px) + 54px);width:min(560px,calc(100% - 16px));max-height:calc(100% - 156px);z-index:4;display:flex;flex-direction:column;border-radius:18px;background:#fff9ed;color:#14121b;box-shadow:0 10px 30px #000a;pointer-events:auto;overflow:hidden}
+#pitH[hidden]{display:none}
+#pitH .hh{flex:none;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 6px 6px 14px;border-bottom:1px solid #14121b22}
+#pitH .hh b{font-size:16px;font-weight:800}
+#pitH .hh button{min-height:44px;padding:0 16px;border-radius:22px;border:1.5px solid #14121b33;background:#fff;color:#14121b;font-size:16px;font-weight:750}
+#pitH .hl{overflow-y:auto;padding:8px 14px 10px;display:flex;flex-direction:column;gap:4px;overscroll-behavior:contain}
+#pitH p{margin:0;font-size:16px;line-height:1.35;overflow-wrap:anywhere}
+#pitH p b{font-weight:800}
+#pitH p.mine b{color:#a05a00}
+/* 친구 고르기: 일곱이 한 줄로 */
+#pitP{position:absolute;left:50%;translate:-50% 0;bottom:calc(var(--pf,96px) + 54px);width:min(560px,calc(100% - 16px));z-index:5;display:flex;flex-direction:column;gap:8px;padding:12px 10px 10px;border-radius:18px;background:#fff9ed;color:#14121b;box-shadow:0 10px 30px #000a;pointer-events:auto}
+#pitP[hidden]{display:none}
+#pitP>b{font-size:17px;font-weight:800;text-align:center}
+#pitP .pr{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+#pitP .pr button{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:0;min-height:76px;padding:6px 0 4px;border-radius:14px;border:2px solid transparent;background:none;color:#14121b;font-size:16px;font-weight:700;letter-spacing:-.04em}
+#pitP .pr button[aria-pressed="true"]{border-color:#14121b;background:#ffdf4a}
+#pitP .pr img{width:min(44px,100%);aspect-ratio:1;object-fit:contain;pointer-events:none}
+#pitP .pr button:hover img,#pitP .pr button:focus-visible img{animation:pkHop .5s ease}
+@keyframes pkHop{40%{translate:0 -7px}}
+#pitP .px{align-self:center;min-height:44px;padding:0 20px;border-radius:22px;border:1.5px solid #14121b33;background:#fff;color:#14121b;font-size:16px;font-weight:750}
+/* 몸짓 네 가지 */
+#pitM{position:absolute;left:0;top:0;z-index:4;display:flex;gap:6px;padding:8px;border-radius:26px;background:#fff9ed;box-shadow:0 10px 30px #000a;pointer-events:auto}
+#pitM[hidden]{display:none}
+#pitM button{min-width:60px;min-height:48px;padding:0 12px;border-radius:24px;border:1.5px solid #14121b33;background:#fff;color:#14121b;font-size:16px;font-weight:750;white-space:nowrap}
+#pitAct[aria-expanded="true"]{background:#fff9ed;color:#14121b}
+#pitL{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+#pitS{position:absolute;left:0;top:0;z-index:3;display:flex;flex-direction:column;gap:8px;min-width:200px;max-width:calc(100% - 16px);padding:12px;border-radius:18px;background:#fff9ed;color:#14121b;box-shadow:0 10px 30px #000a;pointer-events:auto}
+#pitS[hidden]{display:none}
+#pitS b{font-size:17px;font-weight:800}
+#pitS .r{display:flex;gap:6px}
+#pitS input{flex:1;min-width:0;height:44px;border-radius:12px;border:1.5px solid #14121b44;background:#fff;color:#14121b;padding:0 12px;font-size:16px}
+#pitS button{flex:1;min-height:44px;padding:0 14px;border-radius:22px;border:1.5px solid #14121b33;background:#fff;color:#14121b;font-size:16px;font-weight:750;white-space:nowrap}
+#pitS button.go{background:#14121b;color:#fff9ed}
+/* 객석이 들어설 자리만큼 영상을 줄인다(컴퓨터) */
+#seat.chat{--vw:min(calc(100vw - 300px),calc((100dvh - 402px)*16/9))}
+#seat.chat #under{top:calc(var(--pt,72%) + 2px)}
+#seat.chat #dock{z-index:2}
+@media (max-width:900px) and (orientation:portrait),(max-width:900px) and (min-height:501px){
+  #pit{position:relative;flex:none;height:236px;bottom:auto}
+  #seat.lining #pit{height:196px}
+  #pitF{bottom:4px;width:calc(100% - 16px)}
+  #pitT{bottom:56px;width:calc(100% - 20px)}
+  #pitH{bottom:56px;max-height:calc(100% - 60px)}
+  .pk{padding:0 10px}
+  #pitF{gap:5px}
+  #pitP{bottom:56px}
+  #seat.chat[data-tall="1"] #screen{height:max(356px,min(128vw,100cqh - 16px))}
+  #seat.chat:not([data-open=""]) #pit{display:none}
+}
+@media (orientation:landscape) and (max-height:500px){#pit{display:none}}
+#seat.chat #feelRow{display:none!important}
+#swapTip{margin:0;font-size:16px;font-weight:700;line-height:22px;color:#fff2be;white-space:nowrap;text-align:center;text-shadow:0 1px 3px #000}
+#seatRow .feelGo.gold{display:block;position:sticky;left:0;z-index:1;background:#ffdf4a;color:#14121b;border-color:transparent;font-weight:800;box-shadow:8px 0 10px -2px #0b0916}
+/* 내 말풍선이 뜨는 동안에는 [자리로 가기]와 "폰을 눕히면" 안내를 숨긴다 */
+#seat.talking #under :is(.tipB,#sitNear),#seat.talking #walkTip{visibility:hidden}
+@media (max-width:900px){.pb,.pe{max-width:min(236px,60vw)}}
+@media (prefers-reduced-motion:reduce){#pitP .pr img{animation:none!important}#pitTk .ln{animation:none}.pb.pop{animation:none}.pb,.pe{transition:none}}
+
+#pitM .mx{min-width:40px;padding:0;font-size:16px}
+@media(min-width:760px){html:not(.tour) body:not([data-room=sport]) #pitM{gap:5px}}
+#pitM button[data-a]:active{scale:.93}
+#pitM button[data-a]{min-width:52px;padding:0 10px}

@@ -441,7 +441,10 @@ export function view(){
  const tiles=()=>{const two=$('two11'),vid=c=>'<i class="v" style="--c:'+c+'"></i>',C=['#ffd86b','#ff9db8','#b9a8ff','#7fe0c8','#8fb8ff'],art=(html,k)=>{const s=makeNode('span','art11 '+k);s.setAttribute('aria-hidden','true');s.innerHTML=html;return s},put=(b,pic,name,say)=>{b.type='button';b.classList.add('tile11');b.replaceChildren(pic,makeNode('b','',T(name)),makeNode('small','',T(say)))},ch=makeNode('button');ch.id='chanGo';
   put($('listGo'),art('<span class="list">'+C.slice(0,4).map(vid).join('')+'</span><em>→</em><img src="/v51/limone/list-tree.webp" alt="">','a1'),'cp_list','cp_listSay');
   put($('bringAdd'),art('<span class="pile">'+[...C,...C.slice(0,3)].map(vid).join('')+'</span><em>→</em><span class="dirs"><i style="--c:#ffd86b"></i><i style="--c:#ff9db8"></i><i style="--c:#8fb8ff"></i></span>','a2'),'cp_bring','cp_bringSay');
-  put(ch,art('<span class="chan11"></span><em>→</em><span class="wall11">'+[C[1],C[0],C[4],C[3],C[2],C[1]].map((c,i)=>'<i class="v'+(i?'':' new')+'" style="--c:'+c+'"></i>').join('')+'</span>','a3'),'ch_whole','ch_wholeSay');two.prepend(ch);$('startNow').textContent=T('cp_from');
+  put(ch,art('<span class="chan11"></span><em>→</em><span class="wall11">'+[C[1],C[0],C[4],C[3],C[2],C[1]].map((c,i)=>'<i class="v'+(i?'':' new')+'" style="--c:'+c+'"></i>').join('')+'</span>','a3'),'ch_whole','ch_wholeSay');two.prepend(ch);
+  // 공연에서 골라 담기: 다가가기의 고르기로 가서, 고른 공연을 한 번에. 트리에서 연 담기 창이면 그 트리로
+  const sh=makeNode('button');sh.id='showGo';sh.onclick=()=>{try{sessionStorage.setItem('lt72.vipFrom',location.pathname+location.search)}catch{}location.assign('/v51/vip/?list=1&pick=1'+(target?.key?'&to='+encodeURIComponent(target.key):''))};
+  put(sh,art('<span class="list"><i class="tk11"></i><i class="tk11"></i><i class="tk11"></i></span><em>→</em><img src="/v51/limone/list-tree.webp" alt="">','a4'),'cp_show','cp_showSay');two.prepend(sh);$('startNow').textContent=T('cp_from');
   // 채널 주소를 붙이거나 [채널 통째로]를 누르면 내 채널로 잇는다(channel.js)
   void import('/v51/channel.js').then(m=>m.composer(()=>{if(on)shut()}),()=>{})};tiles();
  $('tap').onclick=e=>{
