@@ -1,3 +1,4 @@
+import { settle, settleRects } from './helpers/v5-steady-2840.mjs';
 // #3215 러브트리 5.1 의 처음 안내와 화면 안내(/v51/guide.js · tips.js · pal.js): 말풍선과 손가락, 돌아다니는 친구. 친구와 찾기는 limo 파일이 본다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -118,7 +119,10 @@ test('#3215 안내: 가만히 두면 돌아다니고, 영상이 나오거나 움
   await q.evaluate(() => Guide51.open()); await q.waitForFunction(() => !TreePage.playing, null, { timeout: 4000 }); await q.keyboard.press('Escape'); await q.waitForFunction(() => TreePage.playing, null, { timeout: 6000 });
   // 재생기가 모양 안으로 들어오는 보기에서는 친구가 숨는다.
   for (const s of ['wall', 'index', 'book']) {
-    await q.evaluate(async ([k, s]) => { await account.look(k, s); await Store.load(); LT.go('/tree?t=' + k); }, [key, s]); await q.waitForFunction((s) => document.getElementById('treeShape').dataset.shape === s, s, { timeout: 8000 }); await q.waitForTimeout(400); await press51(q, '#seeBig'); await q.waitForTimeout(900);
+    await q.evaluate(async ([k, s]) => { await account.look(k, s); await Store.load(); LT.go('/tree?t=' + k); }, [key, s]); await q.waitForFunction((s) => document.getElementById('treeShape').dataset.shape === s, s, { timeout: 8000 });
+    await settle(q, () => { const l = Pal51.layer, r = l?.isConnected && !l.hidden ? l.querySelector('.palMe')?.getBoundingClientRect() : null; return r ? [r.left, r.top, r.width, r.height] : null; }, null, { label: s + ' 친구 자리' });
+    await press51(q, '#seeBig');
+    await settle(q, () => { const l = Pal51.layer, f = Limo51.films() || []; const els = l ? [...l.querySelectorAll('.palMe,.palTalk')].filter((e) => e.getClientRects().length) : []; return [els.length, ...els.flatMap((e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; }), ...f.flatMap((x) => [x.left, x.top, x.width, x.height])]; }, null, { label: s + ' 친구·재생기 자리' });
     const bad = await q.evaluate(() => { const l = Pal51.layer; if (!l?.isConnected || l.hidden) return []; const hit = (a, b) => a.left < b.right - 1 && a.right > b.left + 1 && a.top < b.bottom - 1 && a.bottom > b.top + 1, frames = Limo51.films(); return [...l.querySelectorAll('.palMe,.palTalk:not([hidden])')].filter((e) => frames.some((f) => hit(e.getBoundingClientRect(), f))).map((e) => e.className); }); assert.deepEqual(bad, [], s); await press51(q, '#seeBig'); await q.waitForTimeout(300);
   }
   assert.deepEqual(d.errors, []); await d.ctx.close();
