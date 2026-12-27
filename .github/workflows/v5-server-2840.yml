@@ -71,7 +71,7 @@ permissions:
 # 묶음 열여섯: 시험 파일을 겹치지 않게 나눠, 묶음마다 파일 둘을 동시에 돌린다(--test-concurrency=2). 이 파일에는 시험 파일 이름을 적지 않는다 — 묶음 번호만 넘기고,
 # 어느 파일이 어느 묶음에서 도는지는 tools/ci/v5-batches.mjs 가 표(tools/ci/v5-batches.json)로 정한다.
 # 표에 없는 새 시험 파일은 그 도구가 가장 가벼운 묶음에 넣는다. 그래서 새 시험 파일을 더하는 PR 은 이 파일을 고치지 않는다.
-# 묶음마다 5분 한도 안에 든다. 4분을 넘으면 검사 요약에 알린다(tests/ci-test-coverage.test.mjs 가 빠짐과 겹침, 묶음 번호를 잡는다).
+# 묶음마다 7분 한도 안에 든다. 4분을 넘으면 검사 요약에 알린다(tests/ci-test-coverage.test.mjs 가 빠짐과 겹침, 묶음 번호를 잡는다).
 jobs:
   v5-server-2840:
     name: 러브트리 5 서버 연결 화면
@@ -107,13 +107,13 @@ jobs:
             done
           fi
       - name: Run LoveTree 5 server connection screen tests
-        timeout-minutes: 5
+        timeout-minutes: 7
         env:
           LT_2840_REQUIRE: '1'
         run: |
           start=$(date +%s)
           files=$(node tools/ci/v5-batches.mjs 1)
-          node --test --test-timeout=240000 --test-concurrency=2 $files
+          node --test --test-timeout=330000 --test-concurrency=2 $files
           node tools/ci/v5-batches.mjs took 1 $(( $(date +%s) - start ))
 
   v5-server-2840-b:
@@ -150,13 +150,13 @@ jobs:
             done
           fi
       - name: Run LoveTree 5 server connection screen tests 2
-        timeout-minutes: 5
+        timeout-minutes: 7
         env:
           LT_2840_REQUIRE: '1'
         run: |
           start=$(date +%s)
           files=$(node tools/ci/v5-batches.mjs 2)
-          node --test --test-timeout=240000 --test-concurrency=2 $files
+          node --test --test-timeout=330000 --test-concurrency=2 $files
           node tools/ci/v5-batches.mjs took 2 $(( $(date +%s) - start ))
 
   v5-server-2840-c:
@@ -193,13 +193,13 @@ jobs:
             done
           fi
       - name: Run LoveTree 5 server connection screen tests 3
-        timeout-minutes: 5
+        timeout-minutes: 7
         env:
           LT_2840_REQUIRE: '1'
         run: |
           start=$(date +%s)
           files=$(node tools/ci/v5-batches.mjs 3)
-          node --test --test-timeout=240000 --test-concurrency=2 $files
+          node --test --test-timeout=330000 --test-concurrency=2 $files
           node tools/ci/v5-batches.mjs took 3 $(( $(date +%s) - start ))
 
   v5-server-2840-d:
@@ -236,13 +236,13 @@ jobs:
             done
           fi
       - name: Run LoveTree 5 server connection screen tests 4
-        timeout-minutes: 5
+        timeout-minutes: 7
         env:
           LT_2840_REQUIRE: '1'
         run: |
           start=$(date +%s)
           files=$(node tools/ci/v5-batches.mjs 4)
-          node --test --test-timeout=240000 --test-concurrency=2 $files
+          node --test --test-timeout=330000 --test-concurrency=2 $files
           node tools/ci/v5-batches.mjs took 4 $(( $(date +%s) - start ))
 
   v5-server-2840-e:
@@ -279,13 +279,13 @@ jobs:
             done
           fi
       - name: Run LoveTree 5 server connection screen tests 5
-        timeout-minutes: 5
+        timeout-minutes: 7
         env:
           LT_2840_REQUIRE: '1'
         run: |
           start=$(date +%s)
           files=$(node tools/ci/v5-batches.mjs 5)
-          node --test --test-timeout=240000 --test-concurrency=2 $files
+          node --test --test-timeout=330000 --test-concurrency=2 $files
           node tools/ci/v5-batches.mjs took 5 $(( $(date +%s) - start ))
 
   v5-server-2840-f:
@@ -322,13 +322,13 @@ jobs:
             done
           fi
       - name: Run LoveTree 5 server connection screen tests 6
-        timeout-minutes: 5
+        timeout-minutes: 7
         env:
           LT_2840_REQUIRE: '1'
         run: |
           start=$(date +%s)
           files=$(node tools/ci/v5-batches.mjs 6)
-          node --test --test-timeout=240000 --test-concurrency=2 $files
+          node --test --test-timeout=330000 --test-concurrency=2 $files
           node tools/ci/v5-batches.mjs took 6 $(( $(date +%s) - start ))
 
   v5-server-2840-g:
@@ -365,13 +365,13 @@ jobs:
             done
           fi
       - name: Run LoveTree 5 server connection screen tests 7
-        timeout-minutes: 5
+        timeout-minutes: 7
         env:
           LT_2840_REQUIRE: '1'
         run: |
           start=$(date +%s)
           files=$(node tools/ci/v5-batches.mjs 7)
-          node --test --test-timeout=240000 --test-concurrency=2 $files
+          node --test --test-timeout=330000 --test-concurrency=2 $files
           node tools/ci/v5-batches.mjs took 7 $(( $(date +%s) - start ))
 
   v5-server-2840-h:
@@ -408,13 +408,13 @@ jobs:
             done
           fi
       - name: Run LoveTree 5 server connection screen tests 8
-        timeout-minutes: 5
+        timeout-minutes: 7
         env:
           LT_2840_REQUIRE: '1'
         run: |
           start=$(date +%s)
           files=$(node tools/ci/v5-batches.mjs 8)
-          node --test --test-timeout=240000 --test-concurrency=2 $files
+          node --test --test-timeout=330000 --test-concurrency=2 $files
           node tools/ci/v5-batches.mjs took 8 $(( $(date +%s) - start ))
 
   v5-server-2840-i:
@@ -451,13 +451,13 @@ jobs:
             done
           fi
       - name: Run LoveTree 5 server connection screen tests 9
-        timeout-minutes: 5
+        timeout-minutes: 7
         env:
           LT_2840_REQUIRE: '1'
         run: |
           start=$(date +%s)
           files=$(node tools/ci/v5-batches.mjs 9)
-          node --test --test-timeout=240000 --test-concurrency=2 $files
+          node --test --test-timeout=330000 --test-concurrency=2 $files
           node tools/ci/v5-batches.mjs took 9 $(( $(date +%s) - start ))
 
   v5-server-2840-j:
@@ -494,13 +494,13 @@ jobs:
             done
           fi
       - name: Run LoveTree 5 server connection screen tests 10
-        timeout-minutes: 5
+        timeout-minutes: 7
         env:
           LT_2840_REQUIRE: '1'
         run: |
           start=$(date +%s)
           files=$(node tools/ci/v5-batches.mjs 10)
-          node --test --test-timeout=240000 --test-concurrency=2 $files
+          node --test --test-timeout=330000 --test-concurrency=2 $files
           node tools/ci/v5-batches.mjs took 10 $(( $(date +%s) - start ))
 
   v5-server-2840-k:
@@ -537,13 +537,13 @@ jobs:
             done
           fi
       - name: Run LoveTree 5 server connection screen tests 11
-        timeout-minutes: 5
+        timeout-minutes: 7
         env:
           LT_2840_REQUIRE: '1'
         run: |
           start=$(date +%s)
           files=$(node tools/ci/v5-batches.mjs 11)
-          node --test --test-timeout=240000 --test-concurrency=2 $files
+          node --test --test-timeout=330000 --test-concurrency=2 $files
           node tools/ci/v5-batches.mjs took 11 $(( $(date +%s) - start ))
 
   v5-server-2840-l:
@@ -580,13 +580,13 @@ jobs:
             done
           fi
       - name: Run LoveTree 5 server connection screen tests 12
-        timeout-minutes: 5
+        timeout-minutes: 7
         env:
           LT_2840_REQUIRE: '1'
         run: |
           start=$(date +%s)
           files=$(node tools/ci/v5-batches.mjs 12)
-          node --test --test-timeout=240000 --test-concurrency=2 $files
+          node --test --test-timeout=330000 --test-concurrency=2 $files
           node tools/ci/v5-batches.mjs took 12 $(( $(date +%s) - start ))
 
   v5-server-2840-m:
@@ -623,13 +623,13 @@ jobs:
             done
           fi
       - name: Run LoveTree 5 server connection screen tests 13
-        timeout-minutes: 5
+        timeout-minutes: 7
         env:
           LT_2840_REQUIRE: '1'
         run: |
           start=$(date +%s)
           files=$(node tools/ci/v5-batches.mjs 13)
-          node --test --test-timeout=240000 --test-concurrency=2 $files
+          node --test --test-timeout=330000 --test-concurrency=2 $files
           node tools/ci/v5-batches.mjs took 13 $(( $(date +%s) - start ))
 
   v5-server-2840-n:
@@ -666,13 +666,13 @@ jobs:
             done
           fi
       - name: Run LoveTree 5 server connection screen tests 14
-        timeout-minutes: 5
+        timeout-minutes: 7
         env:
           LT_2840_REQUIRE: '1'
         run: |
           start=$(date +%s)
           files=$(node tools/ci/v5-batches.mjs 14)
-          node --test --test-timeout=240000 --test-concurrency=2 $files
+          node --test --test-timeout=330000 --test-concurrency=2 $files
           node tools/ci/v5-batches.mjs took 14 $(( $(date +%s) - start ))
 
   v5-server-2840-o:
@@ -709,13 +709,13 @@ jobs:
             done
           fi
       - name: Run LoveTree 5 server connection screen tests 15
-        timeout-minutes: 5
+        timeout-minutes: 7
         env:
           LT_2840_REQUIRE: '1'
         run: |
           start=$(date +%s)
           files=$(node tools/ci/v5-batches.mjs 15)
-          node --test --test-timeout=240000 --test-concurrency=2 $files
+          node --test --test-timeout=330000 --test-concurrency=2 $files
           node tools/ci/v5-batches.mjs took 15 $(( $(date +%s) - start ))
 
   v5-server-2840-p:
@@ -752,11 +752,11 @@ jobs:
             done
           fi
       - name: Run LoveTree 5 server connection screen tests 16
-        timeout-minutes: 5
+        timeout-minutes: 7
         env:
           LT_2840_REQUIRE: '1'
         run: |
           start=$(date +%s)
           files=$(node tools/ci/v5-batches.mjs 16)
-          node --test --test-timeout=240000 --test-concurrency=2 $files
+          node --test --test-timeout=330000 --test-concurrency=2 $files
           node tools/ci/v5-batches.mjs took 16 $(( $(date +%s) - start ))

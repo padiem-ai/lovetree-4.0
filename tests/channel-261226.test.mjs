@@ -10,6 +10,7 @@ import { applySchema } from '../server/db/postgres.js';
 import { createAccountRepo } from '../server/db/account-postgres.js';
 import { subjectHash } from '../server/account-service.js';
 import { assertIsolatedTestDatabase } from '../server/testing/isolated-test-database.js';
+import { CHANNEL_PACE } from '../public/v51/channel-pace.js';
 
 const CID = 'UC' + 'a'.repeat(22);
 const feed = (id, title, videos) => `<?xml version="1.0"?><feed><title>${title}</title>${videos.map((v) => `<entry><yt:videoId>${v.id}</yt:videoId><title>${v.title}</title><published>${v.up}</published><link rel="alternate" href="${v.shorts ? 'https://www.youtube.com/shorts/' + v.id : 'https://www.youtube.com/watch?v=' + v.id}"/></entry>`).join('')}</feed>`;
@@ -139,28 +140,10 @@ test('표가 없으면 목록은 비고 다른 예외는 그대로다', async ()
   await assert.rejects(service.act({ subjectId: 'alice', body: { seen: true } }), (e) => e.status === 503);
 });
 
-test('알림은 켠 회원만 하루 뒤에 한 번 모은다', async () => {
-  let clock = Date.parse('2026-12-26T00:00:00Z');
-  let round = 0;
-  const { service } = world((url) => {
-    if (url.includes('/feeds/')) {
-      round += 1;
-      const up = round === 1 ? '2026-12-20T00:00:00Z' : '2026-12-27T00:00:00Z';
-      const id = round === 1 ? 'abcdefghijk' : 'zzzxxxxcccc';
-      return { body: feed(CID, 'Sample', [{ id, title: 'V' + round, up }]) };
-    }
-    return { body: page(CID) };
-  }, () => clock);
-  await service.act({ subjectId: 'alice', body: { url: CID, alert: true } });
-  await service.act({ subjectId: 'bob', body: { url: CID } });
-  clock += 2 * 86400000;
-  const first = await service.daily();
-  assert.equal(first.noted, 1);
-  const line = await service.digest({ subjectId: 'alice', after: null });
-  assert.equal(line.kind, 'channel');
-  assert.ok(line.count >= 1);
-  assert.equal(await service.digest({ subjectId: 'bob', after: null }), null);
-  assert.equal(await service.digest({ subjectId: 'alice', after: line.lastAt }), null);
+test('내 채널을 연 뒤 새 영상은 1초 안에 다시 묻고, 아직 읽는 중이면 간격을 늘려 몇 번만 더 묻는다', () => {
+  assert.ok(CHANNEL_PACE.length >= 2 && CHANNEL_PACE.length <= 5);
+  assert.ok(CHANNEL_PACE[0] > 0 && CHANNEL_PACE[0] < 1000);
+  for (let i = 1; i < CHANNEL_PACE.length; i += 1) assert.ok(CHANNEL_PACE[i] > CHANNEL_PACE[i - 1]);
 });
 
 test('목록에서 빠진 새 영상은 한 시간을 기다리고, 하루 지난 빠짐은 삭제한다', () => {

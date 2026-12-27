@@ -399,7 +399,7 @@ function withoutDayNotes(looks) {
 function bareLooks(looks) {
   if (!isPlainObject(looks)) return {};
   const out = withoutDayNotes(looks);
-  delete out.fold; delete out.pins; delete out.whys;
+  delete out.fold; delete out.pins; delete out.whys; delete out.mv;      // mv: 순간마다 고른 속마음의 모양. 어느 순간에 속마음이 있는지도 알리지 않는다
   if (isPlainObject(out.board)) {
     const board = { ...out.board, words: [] };
     if (Array.isArray(board.ties)) board.ties = board.ties.filter(isPlainObject).map(tie => ({ ...tie, why: '' }));

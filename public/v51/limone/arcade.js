@@ -32,7 +32,9 @@ const $=s=>root.querySelector(s),$$=s=>[...root.querySelectorAll(s)];
 export const hooks={};
 const ruleLine=(r,at)=>{const t=hooks.rule?.(r,at);return t?'<p class="stRule">'+esc(t)+'</p>':''};
 const world=root.firstElementChild,modal=$('#modal'),panel=$('#panel');
-let film=null,shown='',scene=0,poll=0,now=null,sound=false,hush=false,hook=null,set=null;
+let film=null,shown='',scene=0,poll=0,now=null,sound=false,hush=false,hook=null,set=null,inRoom='';
+// #3213 36: 둘의 방에서 먼저 나가면 친구에게 알린다(11판). 페이지를 떠날 때도 보내도록 keepalive 로 보낸다.
+const bye=()=>{if(!inRoom)return;const key=inRoom;inRoom='';try{fetch('/api/v5/rooms',{method:'POST',keepalive:true,credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'join',key,bye:true})}).catch(()=>{})}catch{}};
 // 편의 장면에는 가까운 그림의 번호(still)가 있다.
 const photo=(m,big)=>m.still?'<span class="frame"><img src="https://i.ytimg.com/vi/'+String(m.id).replace(/[^\w-]/g,'')+'/'+(big?'hq':'mq')+m.still+'.jpg" draggable="false" alt=""></span>':plain(m,big);
 // 저절로 넘어간 직후 0.7초는 다음 눌림을 막는다. 넘어가기 전에 누르기 시작한 손도 새 장면을 건너뛰지 않는다(디자인 player.js 의 nextGuard).
@@ -54,10 +56,10 @@ function raise(style){
  else if(!history.state?.arcade)history.pushState({inside:true,arcade:true,...(history.state?.from?{from:history.state.from}:{})},'',location.pathname+location.search);
  LT.quiet();modal.className=style;if(!modal.open)modal.showModal()
 }
-function halt(){clearInterval(poll);++scene;hook=null;film?.drop();film=null;shown='';set?.stop();set=null;makePlayer.cool?.();hooks.remakeStop?.()}
+function halt(){bye();clearInterval(poll);++scene;hook=null;film?.drop();film=null;shown='';set?.stop();set=null;makePlayer.cool?.();hooks.remakeStop?.()}
 const shutButton='<button class="circle exit" aria-label="'+T('close')+'">'+icon('close')+'</button>';
 function pop(content,style=''){
- halt();panel.innerHTML=shutButton+content;$('.exit').onclick=leave;raise(style);modal.scrollTop=0
+ const room=inRoom;inRoom='';halt();inRoom=room;panel.innerHTML=shutButton+content;$('.exit').onclick=leave;raise(style);modal.scrollTop=0
 }
 const still=m=>'<a href="https://www.youtube.com/watch?v='+m.id+'&amp;t='+Math.floor(m.start)+'s" target="_blank" rel="noopener noreferrer" aria-label="'+T('original')+'">'+photo(m,true)+'</a>';
 // 장면: 위아래의 글만 바꾸고 재생기는 그대로 둔다.
@@ -527,6 +529,8 @@ function halting(r,m){
 const TALK=[['zzKUi17erkM',12,18,14,'이 사람 알아?',true,'일본을 뒤흔든 한국산 AI 등장 #ATEEZ #여상 #yeosang'],['aiPG4oxDTDo',14,24,16,'여상! 이 표정 봐',true,'어느 각도로 봐도 조각상 #여상 #ATEEZ'],['puaWQmU58II',112,119,115,'우리 둘 다 여기에서 멈췄네',false,"[4K] 261212 ATEEZ YEOSANG 여상 'DRIP' Fancam 직캠"]];
 const official=g=>{const rows=moments(boards[g.board]||[]);return g.id==='talk'?TALK.map(([id,start,end,hit,,vertical,videoTitle],i)=>({memo:'',whole:false,out:false,...rows[i],id,start,end,hit,vertical,videoTitle,momentKey:newKey()})):rows};
 const call=(fields)=>account.room({...fields,visitor:visitor()});
+// 친구가 먼저 나갔으면 '친구가 나갔어요', 돌아오면 '둘 다 들어왔어요'.
+const both=of=>!of.paired?T('waitingForYourFriend'):of.role>=0&&of.bye?.includes(1-of.role)?T('roomAway'):T('youreBothIn');
 // #3063 제재 거절은 server-api http 가 이미 신호를 보낸다 — 놀이 화면은 일반 오류 알림을 겹쳐 띄우지 않는다.
 const sanctionErr=e=>{const code=String(e?.code||'');if(code!=='member_write_restricted'&&code!=='account_suspended')return false;if(!e.signaled&&typeof ServerApi==='object'&&ServerApi&&typeof ServerApi.notifySanction==='function')ServerApi.notifySanction(code,e?.status||403);return true};
 // #3000 묶음 E: 방은 로그인한 참가자만 — 게스트에게는 로그인 안내를 띄운다.
@@ -582,6 +586,7 @@ async function two(g,key='',mine=[]){
  history.replaceState({...history.state,inside:true,arcade:true,root:history.state?.arcade?!!history.state.root:!!key},'','/v51/room?k='+room.key);
  const r={g:spec,id:spec.id,rows:[],log:[],at:0,custom:false,genre:'',room:true,incoming:null},opts=mine.length?mine:official(spec);
  function refresh(v,at=-1){
+   inRoom=v.done||v.role<0?'':v.key;
    const rows=r.rows=v.turns.filter(x=>x.item).map((x,i)=>({...x.item,momentKey:'t'+i+x.item.momentKey}));
    if(v.done)return finish({g:spec,id:spec.id,rows,log:v.turns,at:rows.length-1,mode:'둘이서',score:0,big:null,genre:r.genre},T('meFriendN',rows.length));
    const active=v.role===v.rev%2;
@@ -591,7 +596,7 @@ async function two(g,key='',mine=[]){
    // 내 차례에는 고르고 있는 순간이 다음 자리에 미리 놓인다.
    r.deck=active?[...rows,{...opts[at],momentKey:'pick'+opts[at].momentKey}]:rows;
    stage(r,{m:active?opts[at]:rows.at(-1)||null,at:Math.max(0,r.deck.length-1),label:who+' · '+v.rev+' / 6',say:spec.id==='talk'?undefined:active?spec.id==='duel'?T('whichMomentWillYouAnswer'):T('whichMomentWillYouPlant'):T('yourFriendIsChoosing'),
-    extra:'<span id="paired">'+(v.paired?T('youreBothIn'):T('waitingForYourFriend'))+'</span><button class="chip" id="invite">'+esc(T('inviteAFriend'))+' '+icon('share')+'</button>',
+    extra:'<span id="paired">'+both(v)+'</span><button class="chip" id="invite">'+esc(T('inviteAFriend'))+' '+icon('share')+'</button>',
     tail:active?pickList(opts,at)+'<input type="text" maxlength="44" placeholder="'+T('note')+'" aria-label="'+T('note')+'">':rows.length?'':'<div class="waitFirst"><img src="/v5/lemon/phones.png" alt="">'+T('yourFriendIsChoosing')+'</div>',
     answers:active?'<button id="write">'+T('writeMine')+'</button>'+(v.rev?'<button id="done">'+(spec.id==='duel'?T('iLose'):T('finishTree'))+'</button>':'')+'<button class="main" id="send">'+({duel:T('andOneMore'),talk:T('reply'),duo:T('pickThisMoment')}[spec.id])+'</button>':''});
    if($('#alter'))$('#alter').onclick=()=>ownRoom(spec,v.key);
@@ -627,7 +632,7 @@ async function two(g,key='',mine=[]){
        return;
      }
      if(u.rev!==v.rev)refresh(u);
-     else if(v.paired!==u.paired){v.paired=u.paired;$('#paired').textContent=T('youreBothIn')}
+     else if(both(v)!==both(u)){const was=both(v);v.paired=u.paired;v.bye=u.bye;const of=$('#paired');if(of)of.textContent=both(v);if(both(v)!==was&&both(v)===T('roomAway'))LT.toast(T('roomAwaySay'))}
    },900)
  }
  refresh(room)
@@ -672,6 +677,7 @@ const kit={$,$$,pop,stage,renderRound,finish,record,write,shut,guide,bindGuide,b
 const kinds=rounds(kit);
 hooks.kit=kit;
 document.addEventListener('visibilitychange',()=>{if(document.hidden)film?.pause()});
+addEventListener('pagehide',()=>{const k=inRoom;bye();inRoom=k});
 export const Arcade={open,guide,own,make,shut,visitor,restore,
  menuName,
  room:key=>two(null,key),

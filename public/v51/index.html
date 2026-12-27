@@ -66,6 +66,20 @@
 <link rel="stylesheet" href="/v51/cheer51.css" media="(min-width:761px) and (min-height:551px)">
 <script>try{const t=localStorage.getItem('lt72.theme');if(t)document.documentElement.dataset.theme=t}catch{}</script>
 
+<script>(()=>{
+  const H=/\/_[0-9a-f]{8}\.[\w.-]+$/,m=()=>import('/v51/recover.js'),hit=()=>{m().then(x=>x.hit(),()=>{})},
+    path=u=>new URL(u,location.href).pathname;
+  addEventListener('error',e=>{const el=e.target;if(el&&(el.tagName==='SCRIPT'||el.tagName==='LINK')&&(el.src||el.href)){
+    try{if(H.test(path(el.src||el.href)))hit()}catch{}}},true);
+  try{new PerformanceObserver(l=>{for(const e of l.getEntries()){try{if((e.responseStatus||0)>=400&&H.test(path(e.name)))hit()}catch{}}}).observe({type:'resource',buffered:true})}catch{}
+  let at=0;
+  const look=async()=>{if(Date.now()-at<60000||document.visibilityState==='hidden')return;at=Date.now();
+    try{const mine=document.querySelector('meta[name="lt51-asset-rev"]')?.content||'',r=mine&&await fetch('/v51/asset-revision.json',{cache:'no-store'});
+      const rev=r&&r.ok?String((await r.json()).rev||''):'';
+      if(rev&&rev!==mine){try{sessionStorage.setItem('lt51.newRev',rev)}catch{} m().then(x=>x.watch(),()=>{})}
+    }catch{}};
+  for(const n of ['focus','visibilitychange'])document.addEventListener(n,look);
+})()</script>
 </head>
 <body class="site" data-mode="idle">
 <!-- 불러오는 화면(디자인 v7.12): 스크립트를 받기 전부터 보이게 언어와 캐릭터 파일보다 앞에 둔다. 대문이나 홈이 열리면 calm.css 가 숨긴다 -->
@@ -212,6 +226,7 @@
       <div id="inputs">
         <div class="videoSource">
           <label id="urlBox"><i><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 15l6-6M8 9l-3 3a5 5 0 007 7l3-3M16 15l3-3a5 5 0 00-7-7L9 8"/></svg></i><input id="address" aria-describedby="videoError" type="text" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="유튜브 링크 붙여넣기" aria-label="유튜브 링크" data-tp="pasteAYoutubeLink" data-tl="youtubeLink"></label>
+          <div id="playRow"><button id="autoPlay51" class="playNow" type="button" role="switch" aria-checked="true" data-t="playNow" data-tl="playNow">바로 재생</button></div>
           <p id="videoError" role="status" hidden><span id="videoWhy"></span><a id="original" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" data-t="original">원본 보기</a></p>
           <div id="findRow"><a id="findVideo" href="https://www.youtube.com/" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer"><i data-icon="youtube"></i><span data-t="findOnYoutube">유튜브에서 찾기</span></a><a id="findTok" href="https://www.tiktok.com/" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer"><span data-t="findOnTiktok">틱톡에서 찾기</span></a><button id="bringAdd" type="button"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-6-4.5L6 21Z"/></svg><span data-t="br_title">북마크 가져오기</span></button><button id="listGo" type="button"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h11M4 12h11M4 18h7M17 13v6l5-3Z"/></svg><span data-t="pli_bring">유튜브 재생목록 가져오기</span></button></div>
         </div>

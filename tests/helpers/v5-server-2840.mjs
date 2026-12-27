@@ -31,10 +31,12 @@ import { openWorkspaceRepo } from '../../server/memo-heads.js';
 import { createV5TreeExtrasService, createV5TreeExtrasHandler } from '../../server/v5-tree-extras-service.js';
 import { createMemoryV5PlayCountsRepo } from '../../server/testing/memory-v5-play-counts-repo.js';
 import { createMemoryV5RoomsRepo } from '../../server/testing/memory-v5-rooms-repo.js';
+import { createMemoryV5TapsRepo } from '../../server/testing/memory-v5-taps-repo.js';
 import { createMemoryV5ShareStateRepo } from '../../server/testing/memory-v5-share-state-repo.js';
 import {
   createV5PlayCountService, createV5PlayCountHandler, createV5RoomService, createV5RoomHandler
 } from '../../server/v5-play-social-service.js';
+import { createV5TapsService, createV5TapsHandler } from '../../server/v5-taps-service.js';
 import { createV5ShareStateService, createV5ShareStateHandler } from '../../server/v5-share-state-service.js';
 import { createMemoryV5DiscoveriesRepo } from '../../server/testing/memory-v5-discoveries-repo.js';
 import { createV5DiscoveryService, createV5DiscoveryHandler } from '../../server/v5-discovery-service.js';
@@ -165,6 +167,8 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
   const allowedOrigins = candidate => !!origin && candidate === origin;
   const v5PlayCountHandler = createV5PlayCountHandler({ authenticate, service: playCountService, productId: PRODUCT, rateLimiter, allowedOrigins });
   const v5RoomHandler = createV5RoomHandler({ authenticate, service: roomService, productId: PRODUCT, rateLimiter, allowedOrigins });
+  const tapsRepo = createMemoryV5TapsRepo(), tapsService = createV5TapsService({ repo: tapsRepo, productId: PRODUCT });
+  const tapsHandler = createV5TapsHandler({ service: tapsService, productId: PRODUCT, rateLimiter, allowedOrigins });
   const v5ShareStateHandler = createV5ShareStateHandler({ authenticate, service: shareStateService, productId: PRODUCT, rateLimiter, allowedOrigins });
   // #3021: 발견 게시물·반응(메모리 저장소) + 계정별 동의(나라 공개·닮은 러비 매칭).
   const consentsRepo = createMemoryV5ConsentsRepo({ now });
@@ -193,7 +197,7 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
   // 내 소식 → 순간 → 트리 커뮤니티 순서의 처리기 사슬(운영 server/index.js 와 같은 차례).
   const channelService = createChannelService({ repo: createMemoryChannelRepo(), reader: createYouTubeReader({ fetch: channelFetch }), productId: PRODUCT, now: () => { const v = now(); return v instanceof Date ? v.getTime() : Number(v) || Date.now(); } });
   const channelHandler = createChannelHandler({ authenticate, service: channelService, productId: PRODUCT, rateLimiter, allowedOrigins });
-  const newsService = createMyNewsService({ communityRepo, workspaceRepo: openRepo, productId: PRODUCT, shareRepo, handleRepo, channelDigest: (q) => channelService.digest(q) });
+  const newsService = createMyNewsService({ communityRepo, workspaceRepo: openRepo, productId: PRODUCT, shareRepo, handleRepo });
   const shareHandler = createShareHandler({ authenticate, service: shareService, workspace: service, productId: PRODUCT, visitProxyTrusted: () => true, proxyProofTrusted: () => true });
   const communityHandler = createMyActsHandler({ authenticate, productId: PRODUCT, rateLimiter, service: createMyActsService({ communityRepo, viewableTrees: momentService.viewableTrees, handleRepo, productId: PRODUCT }), fallback: createMyNewsHandler({ authenticate, service: newsService, productId: PRODUCT, fallback: createMomentCommunityHandler({ authenticate, service: momentService, productId: PRODUCT, fallback: createCommunityHandler({ authenticate, service: treeService, productId: PRODUCT, rateLimiter }) }) }) });
   // #3000 묶음 D: 5 사람 모으기·빠졌다·러비 목록(메모리 저장소). Origin 검사는 이 시험 서버 주소만 허용한다.
@@ -319,7 +323,7 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
         calls.push({ path, method: req.method });
         const request = { method: req.method, path, query: url.searchParams, headers: req.headers, body };
         const kind = handlerForPath(path);
-        const out = kind === 'share' ? await shareHandler(request) : kind === 'community' ? await communityHandler(request) : kind === 'v5Play' ? await playHandler(request) : kind === 'v5Extras' ? await v5TreeExtrasHandler(request) : kind === 'v5People' ? await peopleHandler(request) : kind === 'v5Count' ? await v5PlayCountHandler(request) : kind === 'v5Room' ? await v5RoomHandler(request) : kind === 'v5ShareState' ? await v5ShareStateHandler(request) : kind === 'v5Discovery' ? await discoveryHandler(request) : kind === 'v5Cup' ? await cupHandler(request) : kind === 'v5Consent' ? await consentHandler(request) : kind === 'v5Character' ? await characterHandler(request) : kind === 'v5Keep' ? await keepHandler(request) : kind === 'v5Channel' ? await channelHandler(request) : kind === 'agreement' ? await agreementHandler(request) : kind === 'v5Story' ? await storyHandler(request) : await api(request);
+        const out = kind === 'share' ? await shareHandler(request) : kind === 'community' ? await communityHandler(request) : kind === 'v5Play' ? await playHandler(request) : kind === 'v5Extras' ? await v5TreeExtrasHandler(request) : kind === 'v5People' ? await peopleHandler(request) : kind === 'v5Count' ? await v5PlayCountHandler(request) : kind === 'v5Room' ? await v5RoomHandler(request) : kind === 'v5Taps' ? await tapsHandler(request) : kind === 'v5ShareState' ? await v5ShareStateHandler(request) : kind === 'v5Discovery' ? await discoveryHandler(request) : kind === 'v5Cup' ? await cupHandler(request) : kind === 'v5Consent' ? await consentHandler(request) : kind === 'v5Character' ? await characterHandler(request) : kind === 'v5Keep' ? await keepHandler(request) : kind === 'v5Channel' ? await channelHandler(request) : kind === 'agreement' ? await agreementHandler(request) : kind === 'v5Story' ? await storyHandler(request) : await api(request);
         return send(res, out.status, out.body, out.headers || {});
       }
       // #3063 M0: 정적 경로는 먼저 풀어 본 뒤 '..'·NUL·루트 밖을 막는다(경로 이탈 403).
@@ -355,7 +359,7 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
     return { shareId: id, treeId, subjectId };
   };
   return { origin, openRepo, handleRepo, admin, calls, assist, feedback, rateLimiter, repo, playRepo, playService, shareService, extrasRepo, extrasService: v5TreeExtrasService, peopleRepo, peopleService,
-    playCountRepo, playCountService, roomRepo, roomService, shareStateRepo, shareStateService,
+    playCountRepo, playCountService, roomRepo, roomService, tapsRepo, tapsService, shareStateRepo, shareStateService,
     agreementsRepo, discoveriesRepo, discoveryService, consentsRepo, consentService, cupRepo, cupService, storyRepo,
     workspace, shareRepo, visibilityRepo, discoverRepo, communityRepo, followRepo, characters, publish, close: () => new Promise((resolve) => { server.closeAllConnections?.(); server.close(() => resolve()); }) };
 }

@@ -547,6 +547,7 @@ test('#3213 공개 범위 여섯 방향: 실패하면 원래 상태, 성공하�
   };
   for (const [width, height] of sizes) {
     await p.setViewportSize({ width, height });
+    await p.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));      // 창 크기가 바뀌면 열린 범위 칸을 닫는다. 그 신호가 지난 뒤에 연다
     const phone = !await p.locator('#treeOpen').isVisible();      // 휴대폰은 트리 메뉴 ⋯ 안에서 고른다
     if (phone) { await p.locator('#treeCare').press('Enter'); await p.locator('#care').getByRole('button', { name: ranges.private, exact: true }).press('Enter'); await p.waitForFunction(() => document.activeElement?.dataset.range === 'private'); } else await p.locator('#treeOpen').press('Enter');
     await p.keyboard.press('ArrowDown');

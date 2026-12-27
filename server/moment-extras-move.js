@@ -55,15 +55,16 @@ function copyLoose(list) {
 }
 
 function readStored(value, present) {
-  if (!present) return { moments: {}, memoOpen: false, loose: [] };
+  if (!present) return { moments: {}, memoOpen: false, loose: [], looks: {} };
   if (isPlain(value) && (typeof value.memoOpen === 'boolean' || Array.isArray(value.loose))) {
     return {
       moments: isPlain(value.moments) ? { ...value.moments } : {},
       memoOpen: value.memoOpen === true,
-      loose: copyLoose(value.loose)
+      loose: copyLoose(value.loose),
+      looks: isPlain(value.looks) ? structuredClone(value.looks) : {}
     };
   }
-  return { moments: isPlain(value) ? { ...value } : {}, memoOpen: false, loose: [] };
+  return { moments: isPlain(value) ? { ...value } : {}, memoOpen: false, loose: [], looks: {} };
 }
 
 function withoutPrivate(value) {
@@ -108,7 +109,7 @@ export function planMomentValueMoves(rows, moves, { liveTreeIds = null } = {}) {
     if (!next.has(treeId)) {
       const present = rows.has(treeId);
       const read = readStored(rows.get(treeId), present);
-      next.set(treeId, { ...read, present, inserted: !present, dirty: false, looseDirty: false });
+      next.set(treeId, { ...read, present, inserted: !present, dirty: false, looseDirty: false, looksDirty: false });
     }
     return next.get(treeId);
   };
@@ -120,7 +121,7 @@ export function planMomentValueMoves(rows, moves, { liveTreeIds = null } = {}) {
     if (!source.present || !Object.hasOwn(source.moments, move.id) || !isPlain(source.moments[move.id])) continue;
     let dest = bag(move.to);
     if (!dest.present) {
-      dest = { moments: {}, memoOpen: false, loose: [], present: true, inserted: true, dirty: false, looseDirty: false };
+      dest = { moments: {}, memoOpen: false, loose: [], looks: {}, present: true, inserted: true, dirty: false, looseDirty: false, looksDirty: false };
       next.set(move.to, dest);
     }
     const raw = source.moments[move.id];
@@ -143,14 +144,32 @@ export function planMomentValueMoves(rows, moves, { liveTreeIds = null } = {}) {
       delete source.moments[move.id];
       source.dirty = true;
     }
+    // #3379: 순간마다 고른 속마음 모양(looks.mv)도 그 순간을 따라간다. 받는 트리에 이미 있으면 덮지 않는다.
+    if (isPlain(source.looks?.mv) && Object.hasOwn(source.looks.mv, move.id)) {
+      const value = source.looks.mv[move.id];
+      const destLooks = isPlain(dest.looks) ? dest.looks : {};
+      const destMv = isPlain(destLooks.mv) ? { ...destLooks.mv } : {};
+      if (!Object.hasOwn(destMv, move.id)) {
+        destMv[move.id] = structuredClone(value);
+        dest.looks = { ...destLooks, mv: destMv };
+        dest.looksDirty = true;
+      }
+      const sourceLooks = isPlain(source.looks) ? source.looks : {};
+      const sourceMv = isPlain(sourceLooks.mv) ? { ...sourceLooks.mv } : {};
+      delete sourceMv[move.id];
+      source.looks = { ...sourceLooks, mv: sourceMv };
+      source.looksDirty = true;
+    }
   }
   const updates = [];
   const inserts = [];
-  for (const treeId of [...next.keys()].filter((id) => next.get(id).dirty || next.get(id).looseDirty).sort()) {
+  for (const treeId of [...next.keys()].filter((id) => next.get(id).dirty || next.get(id).looseDirty || next.get(id).looksDirty).sort()) {
     const row = next.get(treeId);
     const loose = row.looseDirty ? row.loose : undefined;
-    if (row.inserted) inserts.push({ treeId, moments: row.moments, ...(loose ? { loose } : {}) });
-    else updates.push({ treeId, moments: row.moments, ...(loose ? { loose } : {}) });
+    const hasLooks = isPlain(row.looks) && Object.keys(row.looks).length > 0;
+    const looks = row.looksDirty && hasLooks ? row.looks : undefined;
+    if (row.inserted) inserts.push({ treeId, moments: row.moments, ...(loose ? { loose } : {}), ...(hasLooks ? { looks: row.looks } : {}) });
+    else updates.push({ treeId, moments: row.moments, ...(loose ? { loose } : {}), ...(looks ? { looks } : {}) });
   }
   if (refused.length) return { updates: [], inserts: [], refused };
   return { updates, inserts, refused };

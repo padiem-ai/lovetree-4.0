@@ -54,6 +54,8 @@ export function handlerForPath(path) {
  if (p === '/api/v5/channels') return 'v5Channel';   // #3213 내 채널
  if (p === '/api/v5/play-counts') return 'v5Count';
   if (p === '/api/v5/rooms') return 'v5Room';
+  // #3213 80-3: 세계 첫눈 반한 초(11판 taps) — 5 전용, 손님도 보낸다.
+  if (p === '/api/taps') return 'v5Taps';
   if (p === '/api/v5/share-state') return 'v5ShareState';
   // #3135: 공유로 온 흐름 합계. 받기와 운영센터 읽기는 같은 핸들러다.
   if (p === '/api/share-flow' || p === '/api/admin/share-flow') return 'shareFlow';
