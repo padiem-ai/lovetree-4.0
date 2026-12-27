@@ -945,6 +945,7 @@ test('#3094 5.1 머리줄·아래 메뉴 다섯·내 메뉴: 여섯 말 × 360·
       const box = document.querySelector(w), r = box.getBoundingClientRect();
       return { doc: document.documentElement.scrollWidth - innerWidth, box: box.scrollWidth - box.clientWidth, out: r.left < -0.5 || r.right > innerWidth + 0.5 || r.bottom > innerHeight + 0.5 && !(box.closest('#writer') && box.closest('#writer').scrollHeight > box.closest('#writer').clientHeight), cut: [...box.querySelectorAll('button,a,span,b')].filter((e) => {
         if (!e.textContent.trim() || !e.getClientRects().length || !e.clientWidth) return false;
+        if (e.matches('.tile11')) { const q = e.getBoundingClientRect(); return [...e.querySelectorAll('b,small')].some((x) => { const g = document.createRange(); g.selectNodeContents(x); const w = g.getBoundingClientRect(); return w.left < q.left - 1 || w.right > q.right + 1 || x.scrollWidth > x.clientWidth + 1; }); }      // 타일은 그림이 아니라 글이 잘리는지를 본다
         if (getComputedStyle(e, '::after').position !== 'absolute') return e.scrollWidth > e.clientWidth + 1;
         // 누름 칸을 보이지 않게 넓힌 단추는 scrollWidth 에 그 칸이 들어간다 — 글이 단추 밖으로 나갔는지를 바로 잰다.
         const g = document.createRange(); g.selectNodeContents(e); const t = g.getBoundingClientRect(), q = e.getBoundingClientRect(); return t.width > 0 && (t.left < q.left - 1 || t.right > q.right + 1);

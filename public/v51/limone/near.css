@@ -35,3 +35,5 @@
 .near{padding:20px 0 40px}.nrStage iframe{position:absolute;inset:0;width:100%;height:100%;border:0;pointer-events:none}
 .nrStage:not(:has(iframe)){background:#0c0c0e url(/v5/lemon/laugh.png) center/110px no-repeat}
 @media(max-width:760px){.near{padding:14px 0 26px}}
+/* 누름 칸만 44px 로 넓힌다. 보이는 크기는 디자인 그대로다 */
+.near :is(.nrWho,.nrCat button,.nrBotX,.nrBotSay){position:relative}.near :is(.nrWho,.nrCat button,.nrBotSay)::after{content:"";position:absolute;inset:min(0px,calc(50% - 22px)) 0}.near .nrBotX::after{content:"";position:absolute;inset:-6px}

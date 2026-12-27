@@ -14,13 +14,13 @@ const film = async (p, url = 'https://youtu.be/' + VIDEO) => { await p.locator('
 const extrasOf = async (server, key) => (await (await fetch(server.origin + '/api/v5/tree-extras?treeId=' + key, { headers: { cookie: 'lt5test=subject-a' } })).json()).extras;
 const seen = (p, sel) => p.locator(sel).evaluateAll((l) => l.filter((e) => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden').length);
 
-test('#3376 담기 창의 첫 화면: 처음 열 때 받고, 링크 칸 · 찾기 둘 · 타일 셋이 차례대로 있으며, 우리가 더했던 단추는 화면에 없다', OPT, async (t) => {
+test('#3376 담기 창의 첫 화면: 처음 열 때 받고, 링크 칸 · 찾기 둘 · 타일 넷이 차례대로 있으며, 우리가 더했던 단추는 화면에 없다', OPT, async (t) => {
   const { server, browser } = await start(t);
   for (const width of [390, 1366]) {
     const dev = await device(browser, server.origin, { width }), { p } = dev, got = []; p.on('request', (r) => got.push(new URL(r.url()).pathname)); await home(dev); await p.waitForTimeout(400);
     const late = (l) => l.filter((x) => /compose-view|timememo|v51\/(_\w+\.)?compose\.css/.test(x)); assert.deepEqual(late(got), [], width + ': 첫 화면은 담기 창의 본문과 모양을 받지 않는다');
     await openAdd(p); assert.ok(late(got).length >= 2, '열 때 받는다');
-    assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('#urlBox,#findVideo,#findTok,#two11>button')].filter((e) => e.getClientRects().length).map((e) => e.id + (e.querySelector('b') ? ':' + e.querySelector('b').textContent : ''))), ['urlBox', 'findVideo', 'findTok', 'chanGo:채널 통째로', 'listGo:재생목록 통째로', 'bringAdd:북마크 이사']);
+    assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('#urlBox,#findVideo,#findTok,#two11>button')].filter((e) => e.getClientRects().length).map((e) => e.id + (e.querySelector('b') ? ':' + e.querySelector('b').textContent : ''))), ['urlBox', 'findVideo', 'findTok', 'showGo:공연에서 담기', 'chanGo:채널 통째로', 'listGo:재생목록 통째로', 'bringAdd:북마크 이사']);
     for (const id of ['#autoPlay51', '#findAdd', '#two']) assert.equal(await seen(p, id), 0, id + ' 는 첫 화면에 없다');
     const a = await p.evaluate(auditHitOwners, { within: '#composer' }); assert.deepEqual([a.small, a.overlaps], [[], []], width + ': 누름 칸'); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), width + ': 넘침 0');
     // 채널 주소를 붙이면 알아보고 내 채널로 잇는다

@@ -25,19 +25,22 @@ test('#3376 메뉴: 컴퓨터는 일곱, 휴대폰은 여섯이고 [순간] 안�
   assert.deepEqual(dev.errors, []);
 });
 
-test('#3376 체험: 다가가기는 한 공연의 자리들을 이어 틀고, 누르면 그 자리로 들어가며, 따라 하기는 예시 춤이 돈다. 이해하기는 없다', OPT, async (t) => {
+test('#3376 체험: 다가가기는 한 공연의 자리들을 이어 틀고, 누르면 그 자리로 들어가며, 이해하기는 눈마다 열리고, 따라 하기는 예시 춤이 돈다', OPT, async (t) => {
   const { server, browser } = await start(t);
   for (const width of [1366, 390]) {
     const a = await lively(browser, server, width), { p } = a, got = []; p.on('request', (r) => { if (/limone\/near|\/v51\/dance\//.test(r.url())) got.push(new URL(r.url()).pathname); });
     await p.goto(server.origin + '/v51/play'); await up(p); await p.locator('#plBody .pboxes').waitFor(); assert.deepEqual(got, [], width + ': 체험을 열기 전에는 받지 않는다');
     await p.evaluate(() => LT.light('light')); await p.locator('#menu [data-do=near]').click(); await p.locator('.nrTabs').waitFor();
-    assert.deepEqual(await p.locator('.nrTabs button').allTextContents(), ['다가가기', '따라 하기']); assert.equal(await p.evaluate(() => document.documentElement.dataset.theme), 'dark', '공연장처럼 불을 끈다');
+    assert.deepEqual(await p.locator('.nrTabs button').allTextContents(), ['다가가기', '이해하기', '따라 하기']); assert.equal(await p.evaluate(() => document.documentElement.dataset.theme), 'dark', '공연장처럼 불을 끈다');
     await p.locator('.nrLive.on iframe').waitFor({ timeout: 25000 });
     const film = await p.evaluate(() => { const f = document.querySelector('.nrLive.on iframe').getBoundingClientRect(), top = [[.5, .5], [.1, .1], [.9, .9]].every(([x, y]) => document.elementFromPoint(f.left + f.width * x, f.top + f.height * y)?.closest('.nrLive')); return { w: f.width, h: f.height, top, on: document.querySelectorAll('.nrLive.on').length }; });
     assert.ok(film.w >= 200 && film.h >= 200 && film.top && film.on === 1, width + ': 200px 이상이고 위에 아무것도 없다 ' + JSON.stringify(film));
-    const small = await p.evaluate(() => [...document.querySelectorAll('.near button')].filter((b) => b.offsetHeight < 44 || b.offsetWidth < 44).map((b) => b.className + ' ' + b.offsetWidth + 'x' + b.offsetHeight)); assert.deepEqual(small, []); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.getElementById('plays').scrollWidth <= document.getElementById('plays').clientWidth), width + ': 넘침 0');
+    const small = await p.evaluate(() => [...document.querySelectorAll('.near button')].filter((b) => { const a = getComputedStyle(b, '::after'), on = a.content !== 'none' && a.position === 'absolute'; return b.offsetWidth && (Math.max(b.offsetHeight, on ? parseFloat(a.height) : 0) < 43.5 || Math.max(b.offsetWidth, on ? parseFloat(a.width) : 0) < 43.5); }).map((b) => b.className + ' ' + b.offsetWidth + 'x' + b.offsetHeight)); assert.deepEqual(small, []); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.getElementById('plays').scrollWidth <= document.getElementById('plays').clientWidth), width + ': 넘침 0');
     const was = await p.locator('.nrName').innerText(); await p.locator('.nrArrow').nth(1).click(); await until(p, (w) => document.querySelector('.nrName').innerText !== w, was);
-    await p.locator('.nrTabs button').nth(1).click(); await until(p, () => !!document.querySelector('.nrStage iframe')?.contentWindow?.dance?.M); assert.equal(await p.locator('.nrLive').count(), 0, '앞의 재생기는 없다');
+    // 이해하기: 종목 줄과 한순간 이름표, 자료를 마저 받으면 수가 는다
+    await p.locator('.nrTabs button').nth(1).click(); await p.locator('.nrCat button').first().waitFor(); await until(p, () => +document.querySelector('.nrCat small').textContent > 90); assert.equal(await p.locator('.nrSame').innerText(), '한순간');
+    await p.locator('.nrCat button', { hasText: '알바' }).click(); await until(p, () => document.querySelector('.nrSame').textContent === '여러 순간'); assert.equal(await p.locator('.nrWho').innerText(), '이거 뭐야?'); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), width + ': 이해하기 넘침 0');
+    await p.locator('.nrTabs button').nth(2).click(); await until(p, () => !!document.querySelector('.nrStage iframe')?.contentWindow?.dance?.M); assert.equal(await p.locator('.nrLive').count(), 0, '앞의 재생기는 없다');
     await p.locator('#menu [data-do=browse]').click().catch(() => {}); await until(p, () => document.getElementById('join').open || document.getElementById('plays').hidden); await p.evaluate(() => { document.getElementById('join').close(); LT.go('/'); }); await until(p, () => document.getElementById('plays').hidden); assert.equal(await p.evaluate(() => document.documentElement.dataset.theme), 'light', '나가면 고른 밝기로 돌아온다');
     assert.deepEqual(a.errors, [], width + ''); await a.ctx.close();
   }
