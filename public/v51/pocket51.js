@@ -242,8 +242,8 @@ export function setup(a) {
   // ---------- 흐르는 댓글: 빈자리를 재서 그만큼 채운다. 넘치면 맨 위 것이 밀려 나간다 ----------
   const feed = el('div'), none = el('div'); feed.id = 'pkFeed'; feed.hidden = true; feed.setAttribute('role', 'log'); feed.ariaLabel = T('liveComments'); feed.ariaLive = 'off'; none.id = 'pkNone'; none.hidden = true; { const x = button('', T('pt_demo'), () => setDemo(true)), y = button('', T('pt_send'), () => $('treeSend').click()); x.type = y.type = 'button'; none.append(el('p', '', T('pt_none')), el('small', '', T('pt_noneSay')), x, y); }
   let feedKey = '', feedAt = 0, feedNo = 0, feedFull = false; const feedNew = () => { feed.replaceChildren(); feedNo = 0; feedFull = false; feedAt = 0; };
-  // 초를 적은 댓글은 글 앞에 0:42 꼴로 적혀 있다(순간 화면과 같다)
-  const secOf = (t) => { const m = /^(\d{1,3}):([0-5]\d)\s+/.exec(t); return m ? { t: m[1] * 60 + +m[2], name: m[1] + ':' + m[2], text: t.slice(m[0].length) } : { t: -1, text: t }; };
+  // #3376: 초는 서버 sec 칸이 있으면 그것, 없으면 옛 댓글 글 앞의 0:42 를 /v51/commentsec.js 규칙으로 읽는다(순간 화면 · 트리 목록과 한 곳).
+  const saidOfLine = (x) => { const s = CommentSec.saidOf(x), text = String(s.text || '').replace(/\s+/g, ' ').trim(), sec = typeof s.sec === 'number' && Number.isFinite(s.sec) && s.sec >= 0 && (!x.momentId || x.momentId === a.now?.momentKey) ? s.sec : null; return { text, sec, name: sec == null ? '' : cutTime(Math.floor(sec)) }; };
   function setDemo(on) { demo = on ? idOf() : ''; talk(a.rows()); }
   function talk(rows) {
     real = rows.length; if (demo && (demo !== idOf() || real)) demo = ''; lines = (demo ? ['pt_d1', 'pt_d2', 'pt_d3', 'pt_d4', 'pt_d5', 'pt_d6', 'pt_d7'].map((k) => ({ id: k, who: '', demo: true, text: T(k) })) : rows).slice(-40);
@@ -251,7 +251,7 @@ export function setup(a) {
   }
   function room() {
     if (!mode || lie || page.hidden || mode === 'film' || mode === 'write' || !flowing() || !open.hidden || sheet || a.side) return null;
-    if (mode === 'story') { if (stand.hidden || flying) return null; const y = memo.hidden ? feel.offsetTop + 42 : memo.offsetTop + memo.offsetHeight + 10; return { x: 14, y, w: panel.clientWidth - 28, h: panel.clientHeight - bar.offsetHeight - order.offsetHeight - y - 8 }; }
+    if (mode === 'story') { if (stand.hidden || flying) return null; const y = memo.hidden ? (feel.hidden ? card.offsetTop + card.offsetHeight + 53 : feel.offsetTop + 42) : memo.offsetTop + memo.offsetHeight + 10; return { x: 14, y, w: panel.clientWidth - 28, h: panel.clientHeight - bar.offsetHeight - order.offsetHeight - y - 8 }; }
     const n = root().querySelector('.page.front [data-feed],.obPage.right [data-feed]') || root().querySelector('[data-feed]'); if (!n || !a.screen.on) return null; const o = area(), q = n.getBoundingClientRect(); return { x: q.left - o.left, y: q.top - o.top, w: q.width, h: q.height };
   }
   function stream() {
@@ -263,8 +263,8 @@ export function setup(a) {
     while (feed.childElementCount > 1 && (feed.firstChild.getBoundingClientRect().bottom < top - 2 || thin && feed.lastChild.offsetTop + feed.lastChild.offsetHeight - feed.firstChild.offsetTop > H + 1)) { feed.firstChild.remove(); feedFull = true; }
     { const x = feed.firstChild, z = feed.lastChild; if (x && z.offsetTop + z.offsetHeight - x.offsetTop > H) feedFull = true; feed.classList.toggle('full', feedFull); }
     const t = performance.now(); if (feedNo >= lines.length && !feedFull || lines.length < 2 && feedNo || t - feedAt < (feedFull ? 2600 : 460)) return; feedAt = t;
-    const x = lines[feedNo++ % lines.length], c = secOf(String(x.text || '').replace(/\s+/g, ' ').trim()); if (!c.text) return; const row = el('div', 'pcRow' + (x.mine ? ' me' : feedNo % 2 ? '' : ' alt')), b = button('pcSay', c.text, () => go('write'), T('pt_seeTalk') + '. ' + c.text); b.type = 'button'; b.dir = 'auto';
-    if (thin) row.append(b); else { const w = el('div', 'pcWho'), who = x.demo ? T('pt_demo') : a.label(x) || T('comment'); w.append(el('small', '', who)); if (c.t >= 0) { const s = button('pcSec', c.name, () => a.screen.seek(c.t), T('pt_toSec', { x: c.name })); s.type = 'button'; w.append(s); } w.append(b); row.append(TalkWide.face(x), w); }
+    const x = lines[feedNo++ % lines.length], c = saidOfLine(x); if (!c.text) return; const row = el('div', 'pcRow' + (x.mine ? ' me' : feedNo % 2 ? '' : ' alt')), b = button('pcSay', c.text, () => go('write'), T('pt_seeTalk') + '. ' + c.text); b.type = 'button'; b.dir = 'auto';
+    if (thin) row.append(b); else { const w = el('div', 'pcWho'), who = x.demo ? T('pt_demo') : a.label(x) || T('comment'); w.append(el('small', '', who)); if (c.sec != null) { const s = button('pcSec', c.name, () => a.screen.seek(c.sec), T('pt_toSec', { x: c.name })); s.type = 'button'; w.append(s); } w.append(b); row.append(TalkWide.face(x), w); }
     feed.append(row); if (reduced()) return; const h = row.offsetHeight + 7;
     if (feed.classList.contains('few')) row.animate([{ opacity: 0, translate: '0 16px' }, { opacity: 1, translate: '0 0' }], { duration: 380, easing: 'cubic-bezier(.2,.8,.2,1)' }); else { for (const n of feed.children) n.animate([{ translate: '0 ' + h + 'px' }, { translate: '0 0' }], { duration: 420, easing: 'cubic-bezier(.22,.8,.24,1)' }); row.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260 }); }
   }
@@ -297,7 +297,7 @@ export function setup(a) {
   const sec = el('span'), secT = el('b'), secX = button('', '✕', () => { sec.dataset.off = '1'; secFace(); }, T('pt_noSec')); sec.id = 'pkSec'; secX.type = 'button'; sec.append(secT, secX); $('say').querySelector('.sayRow').prepend(sec); let secAt = -1;
   const secFace = () => { sec.hidden = !mode || mode !== 'write' && !lie || !!sec.dataset.off || TalkWide.aim === 'tree' || !a.screen.on && secAt < 0; secT.textContent = clock(secAt >= 0 ? secAt : secNow()); };
   $('sayText').addEventListener('input', () => { if ($('sayText').value && secAt < 0 && a.screen.on) secAt = secNow(); if (!$('sayText').value) { secAt = -1; } secFace(); });
-  const stampSay = () => { const s = !sec.hidden && secAt >= 0 ? clock(secAt) + ' ' : ''; return s; }, saidIt = (sent = false) => { secAt = -1; delete sec.dataset.off; secFace(); if (sent && page.classList.contains('pkType')) $('sayText').blur(); };
+  const saySec = () => !sec.hidden && secAt >= 0 && Number.isFinite(secAt) ? Math.round(Math.max(0, secAt) * 10) / 10 : null, saidIt = (sent = false) => { secAt = -1; delete sec.dataset.off; secFace(); if (sent && page.classList.contains('pkType')) $('sayText').blur(); };
   function lower() {
     const m = now(), n = own() ? Store.total(tree()) : m.comments || 0; name.textContent = T(own() ? 'pt_both' : 'comment') + (n ? ' ' + few(n) : ''); navN.textContent = (a.at + 1) + ' / ' + tree().moments.length; nP.disabled = a.beside(-1) < 0; nN.disabled = a.beside(1) < 0; pad.hidden = foot.hidden = !can(); said.hidden = can(); said.textContent = txt(m) || T('pt_noNote'); times.classList.toggle('gone', !can());
     if (note.dataset.key !== m.momentKey || note.dataset.tree !== idOf()) { void put(); note.dataset.key = m.momentKey; note.dataset.tree = idOf(); fill(m); secAt = -1; } else if (!owed && (document.activeElement === pad ? pad.value.trim() !== whole(m).trim() : pad.value !== whole(m))) fill(m); drawStamp(); secFace(); tornFace();
@@ -397,7 +397,7 @@ export function setup(a) {
   for (const q of [slim, flat]) q.addEventListener('change', () => { if (tree()) a.repaint(); });
   document.addEventListener('ltvolume', () => { if (mode && tree()) paintBar(); });
   return {
-    fits, cast, paint, start, end, talk, veil, off, stampSay, saidIt, more, shape: v.shape, go, sorter, learn: () => guide(true), word(v) { if (v === undefined) return lent(now()); loan = v ? { k: now()?.momentKey, text: v } : null; if (now() && !owed) fill(now()); return v; }, get mode() { return mode; }, get on() { return !!mode; }, get lie() { return lie; }, get writing() { return !!mode && (!!owed || document.activeElement === pad && !!pad.value.trim()); },
+    fits, cast, paint, start, end, talk, veil, off, saySec, saidIt, more, shape: v.shape, go, sorter, learn: () => guide(true), word(v) { if (v === undefined) return lent(now()); loan = v ? { k: now()?.momentKey, text: v } : null; if (now() && !owed) fill(now()); return v; }, get mode() { return mode; }, get on() { return !!mode; }, get lie() { return lie; }, get writing() { return !!mode && (!!owed || document.activeElement === pad && !!pad.value.trim()); },
     escape() { if (sheet) sheetOff(true); else if (!popB.hidden) popShut(true); else if (!open.hidden) fold(true); else if (mode && mode !== 'tree') up(); else return false; return true; }
   };
 }
