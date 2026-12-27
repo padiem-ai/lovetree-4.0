@@ -29,7 +29,7 @@ test('#3376 성적표: 점수는 실제로 센 것만 더하고, 다섯 칸이 �
     const dev = await device(browser, server.origin, { width, as: width === 390 ? 'subject-b' : 'subject-a' }), { p } = dev, sent = []; await seed(dev); p.on('request', (r) => sent.push(decodeURIComponent(r.url()) + ' ' + (r.postData() || '')));
     await p.evaluate(() => Space51.record()); await p.locator('#journey[open] .rpScore').waitFor();
     // 순간 여섯(6점) + 고른 느낌 넷(8점) + 속마음 하나(3점)
-    assert.equal(await p.locator('.rpSum h2').innerText(), '여상이에게 빠진 지 10일째'); await until(p, () => document.querySelector('.rpScore').innerText.replace(/\s/g, '') === '17점');
+    assert.equal(await p.locator('.rpSum h2').innerText(), '여상이에게 빠진 지 10일째'); await until(p, () => (document.querySelector('.rpScore')?.innerText || '').replace(/\s/g, '') === '17점');
     assert.deepEqual((await p.locator('.rpHow > div').allInnerTexts()).map((x) => x.replace(/\s+/g, ' ')), ['순간 6개 6점', '느낌 4번 8점', '속마음 1번 3점']);
     assert.deepEqual(await p.locator('.rpTabs button').allInnerTexts(), ['성적표', '과목표', '기록', '최애 비교', '취향 지도']);
     for (const [name, sel] of [['성적표', '.rpHeart'], ['과목표', '.rpSub'], ['기록', '.rpDay'], ['최애 비교', '.rpDuo canvas'], ['취향 지도', '.tmTwo']]) {
@@ -37,7 +37,7 @@ test('#3376 성적표: 점수는 실제로 센 것만 더하고, 다섯 칸이 �
       const a = await p.evaluate(auditHitOwners, { within: '#journey', skip: '.mnDots button' }); assert.deepEqual([a.small, a.overlaps], [[], []], width + ' ' + name + ': 누름 칸');
     }
     // 과목표의 한 줄을 누르면 그 과목의 성적표
-    await tab(p, '과목표'); await (await see(p, p.locator('.rpSub', { hasText: '스포츠' }))).click(); await until(p, () => document.querySelector('.rpScore').innerText.replace(/\s/g, '') === '5점');      // 순간 셋과 느낌 하나. 숫자는 세면서 올라간다
+    await tab(p, '과목표'); await (await see(p, p.locator('.rpSub', { hasText: '스포츠' }))).click(); await until(p, () => (document.querySelector('.rpScore')?.innerText || '').replace(/\s/g, '') === '5점');      // 순간 셋과 느낌 하나. 숫자는 세면서 올라간다
     // 기록: 속마음은 이 화면에서만 펼쳐지고, 사진을 누르면 그 순간이 나온다
     await p.evaluate(() => { document.getElementById('journey').close(); }); await p.evaluate(() => Space51.record(Space51.crowd()[0][0], 'log')); await p.locator('#journey[open]').waitFor(); await (await see(p, p.locator('.rpOpen', { hasText: '속마음 1개' }))).click(); await p.locator('.rpFull', { hasText: SECRET }).waitFor();
     await p.locator('.rpPics button').first().click(); await until(p, () => location.pathname === '/v51/tree' && !document.getElementById('journey').open);
