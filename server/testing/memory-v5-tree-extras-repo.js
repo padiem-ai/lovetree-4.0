@@ -70,7 +70,7 @@ export function createMemoryV5TreeExtrasRepo({ now = () => new Date() } = {}) {
       const stored = new Map();
       for (const row of rows) {
         if (row.productId === productId && row.subjectId === subjectId) {
-          stored.set(row.treeId, { moments: row.moments || {}, memoOpen: row.memoOpen === true, loose: Array.isArray(row.loose) ? row.loose : [] });
+          stored.set(row.treeId, { moments: row.moments || {}, memoOpen: row.memoOpen === true, loose: Array.isArray(row.loose) ? row.loose : [], looks: row.looks || {} });
         }
       }
       const plan = planMomentValueMoves(stored, moves, { liveTreeIds });
@@ -82,11 +82,13 @@ export function createMemoryV5TreeExtrasRepo({ now = () => new Date() } = {}) {
         if (!row) continue;
         row.moments = update.moments;
         if (Object.hasOwn(update, 'loose')) row.loose = update.loose;
+        if (Object.hasOwn(update, 'looks')) row.looks = update.looks;
         touched(row);
       }
       for (const insert of plan.inserts) {
         const extra = { moments: insert.moments };
         if (insert.loose) extra.loose = insert.loose;
+        if (insert.looks) extra.looks = insert.looks;
         rows.push(store({ productId, subjectId, treeId: insert.treeId, extras: { extra } }));
       }
       return { updates: plan.updates.length, inserts: plan.inserts.length };

@@ -245,33 +245,28 @@ export function createV5TreeExtrasRepo(pool) {
           const extra = row.extra && typeof row.extra === 'object' && !Array.isArray(row.extra) ? row.extra : {};
           const moments = extra.moments && typeof extra.moments === 'object' && !Array.isArray(extra.moments) ? extra.moments : {};
           const loose = Array.isArray(extra.loose) ? extra.loose : [];
-          stored.set(row.tree_id, { moments, memoOpen: row.memo_open === true, loose });
+          const looks = extra.looks && typeof extra.looks === 'object' && !Array.isArray(extra.looks) ? extra.looks : {};
+          stored.set(row.tree_id, { moments, memoOpen: row.memo_open === true, loose, looks });
         }
         const plan = planMomentValueMoves(stored, moves, { liveTreeIds });
         if (plan.refused?.length) {
           throw new ApiError(409, 'memo_park_full', '받는 트리에 떼어 둔 메모가 가득 차 비공개 메모를 남길 곳이 없어요. 저장하지 않았어요.');
         }
         for (const update of plan.updates) {
-          if (Object.hasOwn(update, 'loose')) {
-            await client.query(
-              `UPDATE ${V5_TREE_EXTRAS_TABLE}
-                  SET extra = jsonb_set(jsonb_set(COALESCE(extra, '{}'::jsonb), '{moments}', $4::jsonb, true), '{loose}', $5::jsonb, true),
-                      updated_at = now()
-                WHERE product_id = $1 AND subject_id = $2 AND tree_id = $3`,
-              [productId, subjectId, update.treeId, JSON.stringify(update.moments), JSON.stringify(update.loose)]
-            );
-          } else {
-            await client.query(
-              `UPDATE ${V5_TREE_EXTRAS_TABLE}
-                  SET extra = jsonb_set(COALESCE(extra, '{}'::jsonb), '{moments}', $4::jsonb, true), updated_at = now()
-                WHERE product_id = $1 AND subject_id = $2 AND tree_id = $3`,
-              [productId, subjectId, update.treeId, JSON.stringify(update.moments)]
-            );
-          }
+          const params = [productId, subjectId, update.treeId];
+          let expr = `jsonb_set(COALESCE(extra, '{}'::jsonb), '{moments}', $${params.push(JSON.stringify(update.moments))}::jsonb, true)`;
+          if (Object.hasOwn(update, 'loose')) expr = `jsonb_set(${expr}, '{loose}', $${params.push(JSON.stringify(update.loose))}::jsonb, true)`;
+          if (Object.hasOwn(update, 'looks')) expr = `jsonb_set(${expr}, '{looks}', $${params.push(JSON.stringify(update.looks))}::jsonb, true)`;
+          await client.query(
+            `UPDATE ${V5_TREE_EXTRAS_TABLE} SET extra = ${expr}, updated_at = now()
+              WHERE product_id = $1 AND subject_id = $2 AND tree_id = $3`,
+            params
+          );
         }
         for (const insert of plan.inserts) {
           const extra = { moments: insert.moments };
           if (insert.loose) extra.loose = insert.loose;
+          if (insert.looks) extra.looks = insert.looks;
           await client.query(
             `INSERT INTO ${V5_TREE_EXTRAS_TABLE}
                (product_id, subject_id, tree_id, skin, genre, memo_open, memo_take, stay_moment_key, extra, updated_at)

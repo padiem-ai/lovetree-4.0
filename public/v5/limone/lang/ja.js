@@ -870,6 +870,7 @@ globalThis.LANG={
  "aiHonorMember":"AI名誉会員",
  "moveToOtherTree":"別のツリーへ移す",
  "chooseTreeToMove":"どのツリーへ移しますか？",
+ "findTreeName":"名前で探す",
  "loadingDots":"読み込み中…",
  "cantLoadList":"リストを読み込めませんでした",
  "tryAgain":"もう一度",

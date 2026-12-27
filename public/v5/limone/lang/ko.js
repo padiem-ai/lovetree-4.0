@@ -995,6 +995,7 @@ globalThis.LANG={
  "aiHonorMember":"AI 명예회원",
  "moveToOtherTree":"다른 트리로 옮기기",
  "chooseTreeToMove":"어느 트리로 옮길까요?",
+ "findTreeName":"이름으로 찾기",
  "loadingDots":"불러오는 중…",
  "cantLoadList":"목록을 불러오지 못했어요",
  "tryAgain":"다시 시도",

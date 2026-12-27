@@ -870,6 +870,7 @@ globalThis.LANG={
  "aiHonorMember":"สมาชิกกิตติมศักดิ์ AI",
  "moveToOtherTree":"ย้ายไปทรีอื่น",
  "chooseTreeToMove":"จะย้ายไปทรีไหน",
+ "findTreeName":"ค้นหาด้วยชื่อ",
  "loadingDots":"กำลังโหลด…",
  "cantLoadList":"โหลดรายการไม่สำเร็จ",
  "tryAgain":"ลองอีกครั้ง",

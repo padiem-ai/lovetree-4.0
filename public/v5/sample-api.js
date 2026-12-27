@@ -333,9 +333,30 @@ const SampleApi=(()=>{
    const m=find(from,p.momentKey);
    from.moments.splice(from.moments.indexOf(m),1);
    toRow.data.moments.push(m);
+   // #3379: 속마음 모양과 이 기기의 댓글 · 마음도 옮긴 순간을 따라간다.
+   const movedLook=from.looks?.mv?.[p.momentKey];
+   if(movedLook!==undefined){toRow.data.looks={...(toRow.data.looks||{}),mv:{...(toRow.data.looks?.mv||{}),[p.momentKey]:movedLook}};from.looks={...from.looks,mv:{...from.looks.mv}};delete from.looks.mv[p.momentKey]}
+   for(const c of db.comments)if(c.tree===fromKey&&c.moment===p.momentKey)c.tree=toKey;
+   for(const l of db.likes)if(l.tree===fromKey&&l.moment===p.momentKey)l.tree=toKey;
    put(db,toKey,toRow.data);
    if(from.moments.length)put(db,fromKey,from);else delete db.trees[fromKey];
    return {key:toKey};
+  },
+  // #3379: 순간 하나로 새 트리를 만들어 옮긴다(이름을 비우면 화면이 Store.freeName 을 보낸다).
+  moveToNewTree(db,name,p){
+   if(!name)throw new Stop(401);
+   const [fromKey,from]=myTree(db,name,p);
+   const subject=tidy(p.name,60);if(!subject)throw bad();
+   const m=find(from,p.momentKey);
+   from.moments.splice(from.moments.indexOf(m),1);
+   const looks={};
+   const movedLook=from.looks?.mv?.[p.momentKey];
+   if(movedLook!==undefined){looks.mv={[p.momentKey]:movedLook};from.looks={...from.looks,mv:{...from.looks.mv}};delete from.looks.mv[p.momentKey]}
+   const key=newTree(db,subject,{kind:'basic',name:subject,title:subject,skin:from.skin||'mind',moments:[m],looks,loose:[]});
+   for(const c of db.comments)if(c.tree===fromKey&&c.moment===p.momentKey)c.tree=key;
+   for(const l of db.likes)if(l.tree===fromKey&&l.moment===p.momentKey)l.tree=key;
+   if(from.moments.length)put(db,fromKey,from);else delete db.trees[fromKey];
+   return {key,name:subject};
   },
   like(db,name,p){
    if(!name)throw new Stop(401);
