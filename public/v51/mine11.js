@@ -62,11 +62,11 @@ export function profile() {
 
 // ---------- 설정 ----------
 const pick = (cls, title, rows, now, set) => { const w = el('div', 'mnBubble' + cls), n = el('nav', ''); n.ariaLabel = title; w.append(el('b', '', title), n); n.append(...rows.map(([k, sample]) => { const b = button('', '', () => { set(k); n.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); }), i = el('i', ''); b.dataset.v = k; i.append(el('span', '', sample)); b.append(i, ko(k)); b.setAttribute('aria-pressed', String(now === k)); return b; })); return w; };
-export const shortsRow = (seg) => { const c = el('div', 'mnPick mnThree'); c.append(el('span', '', ko('shorts')), seg(ko('shorts'), [['home', ko('atHome')], ['first', ko('atFirst')], ['hide', ko('atHide')]], readLocal('shortsAt') || 'home', (k) => { storeLocal('shortsAt', k); document.documentElement.dataset.shorts = k; if (LT.here() === '/') Home.draw(); })); return c; };
+export const shortsRow = (seg) => { const c = el('div', 'mnPick mnThree'); c.append(el('span', '', ko('shorts')), seg(ko('shorts'), [['home', ko('atHome')], ['first', ko('atFirst')], ['hide', ko('atHide')]], readLocal('shortsAt') || 'home', (k) => { storeLocal('shortsAt', k); document.documentElement.dataset.shorts = k; Home.again(); })); return c; };
 export const sayRow = () => pick('', ko('sayLook'), ['solid', 'dark', 'clear'].map((k) => [k, ko('sayIt')]), readLocal('sayLook') || 'solid', (k) => { storeLocal('sayLook', k); document.documentElement.dataset.say = k; });
 export const backRow = () => pick(' back', ko('back'), ['hide', 'soft', 'show'].map((k) => [k, '']), readLocal('backPick') || 'soft', (k) => { storeLocal('backPick', k); document.documentElement.dataset.back = k; });
 export function record(li, away) {
-  const c = el('div', 'mnPick'), b = button('line small', ko('drop'), () => { if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = ko('sure'); return; } Recent.keep([]); b.textContent = ko('dropped'); b.disabled = true; if (LT.here() === '/') Home.draw(); });
+  const c = el('div', 'mnPick'), b = button('line small', ko('drop'), () => { if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = ko('sure'); return; } Recent.keep([]); b.textContent = ko('dropped'); b.disabled = true; Home.again(); });
   b.disabled = !Recent.list().length; c.append(el('span', '', ko('recent')), b);
   return [ko('record'), li(ko('pickTaste'), Taste.keys().slice(0, 2).map((k) => Taste.name(k).split(' ').at(-1)).join(' · ') || ko('yet'), away(() => Taste.open())), c];
 }

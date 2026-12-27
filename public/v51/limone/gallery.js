@@ -9,7 +9,10 @@ import './data51.js';
 // 5 와 함께 쓰는 site.js 는 그대로 둔다. 값은 SITE.trees 의 번호다. 번호는 나눈 주소와 댓글이 가리키므로 바꾸지 않고, 대문에 서는 차례만 여기서 정한다.
 const at=id=>SITE.trees.findIndex(t=>t.boardId===id),run=(a,b)=>Array.from({length:b-a+1},(_,i)=>a+i);
 const DENY=1,BINGE=3;      // 옛 열하나 가운데 디자인에도 있는 둘
-export const PICKS=[...run(at('p2_intro'),at('p2_atz7')),DENY,BINGE,...['tt_all','mx_bts','tt_girl','tt_boy','sc_shA','sc_shB','sc_lime','sc_sun','sc_flw','sc_blm','sc_vin','sc_mnA','sc_mnB','sc_brd','sc_cal','sc_lp','sc_book','sc_wall'].map(at)];
+const ALL=[...run(at('p2_intro'),at('p2_atz7')),DENY,BINGE,...['tt_all','mx_bts','tt_girl','tt_boy','sc_shA','sc_shB','sc_lime','sc_sun','sc_flw','sc_blm','sc_vin','sc_mnA','sc_mnB','sc_brd','sc_cal','sc_lp','sc_book','sc_wall'].map(at)];
+// 대문에 보이는 차례(디자인 11판): 케이팝 먼저, 한 팀이 몰리지 않게. 고전 영화와 팝은 뒤로
+const FIRST=['p2_atz4','p2_rsc0','p2_bts0','p2_rsc1','p2_atz3','p2_rsc2','p2_drama','p2_atz0','p2_animal','p2_sport','p2_rsc4','p2_atz1'].map(at),BACK=[at('p2_movie'),at('p2_live'),at('p2_toon'),DENY];
+export const PICKS=[...FIRST,...ALL.filter(i=>!FIRST.includes(i)&&!BACK.includes(i)),...BACK];
 // 한 그루, 여러 모습의 칸마다 여는 예시
 const EXAMPLE={blossom:DENY,starry:BINGE,'love:0':at('sc_lime'),'love:1':at('sc_sun'),'love:2':at('sc_flw'),bloom:at('sc_blm'),vine:at('sc_vin'),'mind:ring':at('sc_mnA'),'mind:line':at('sc_mnB'),index:at('sc_shA'),statue:at('sc_shB'),board:at('sc_brd'),calendar:at('sc_cal'),lp:at('sc_lp'),book:at('sc_book'),shelf:at('sc_book'),wall:at('sc_wall'),'love:8':at('sc_shB'),'love:9':at('tt_girl'),list:at('tt_all')};
 // 보드 예시의 실

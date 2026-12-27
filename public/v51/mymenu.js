@@ -28,7 +28,7 @@ const Mine=(()=>{
  const seg=(label,rows,now,set)=>{const s=el('div','mnSeg');s.setAttribute('role','group');s.ariaLabel=label;s.append(...rows.map(([k,t])=>{const b=press('',t,()=>{set(k);s.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)))});b.setAttribute('aria-pressed',String(k===now));return b}));return s};
  const sw=(text,on,act)=>{const b=press('mnLi mnSw','',()=>{on=!on;b.setAttribute('aria-pressed',String(on));act(on)});b.append(el('span','',text),el('i','mnKnob'));b.setAttribute('aria-pressed',String(on));return b};
  // 사용법(#3063 v6.27): 모양은 비슷한 것끼리 묶는다. 묶음에 없는 새 모양은 쓰는 법 글(pal_<모양>)이 있으면 맨 끝 묶음에 들어간다.
- const GROUPS={tree:['blossom','starry','love','bloom','vine'],flip:['index','book','shelf','lp','calendar'],wide:['mind','board','wall','statue','path']},HIDE=['list','cells'],GROUP_NAME={tree:T('useG_tree'),flip:T('useG_flip'),wide:T('useG_wide'),new:T('useG_new')},PARENT={notice:'help',use:'help',policy:'help',lang:'set',blocks:'set',sent:'set',usePlay:'use',useShape:'use',opNotice:'set',opMyPosts:'set',opHandle:'set',opProfile:'set'};
+ const GROUPS={tree:['blossom','starry','love','bloom','vine'],flip:['index','book','shelf','lp','calendar'],wide:['mind','board','wall','statue','path']},HIDE=['list','cells'],GROUP_NAME={tree:T('useG_tree'),flip:T('useG_flip'),wide:T('useG_wide'),new:T('useG_new')},PARENT={notice:'help',use:'help',policy:'help',lang:'set10',blocks:'set9',sent:'set9',usePlay:'use',useShape:'use',opNotice:'set10',opMyPosts:'set10',opHandle:'set10',opProfile:'set10',near:'main',...Object.fromEntries([...Array(11)].map((_,i)=>['set'+i,'set']))};
  const LANGS=['ko','en','es','pt','ja','th'],KINDS=[['comment','comment'],['like','heart2'],['take','setTake'],['follow','follow']],offs=()=>{const v=readJson('newsOff',[]);return Array.isArray(v)?v:[]};
  // [디자인의 줄, 다른 말에 이미 있는 글]
  const USES=[['use51_save','useSave'],['al_bring','useBring'],['al_feel','useFeel'],['use51_see','useSee'],['al_share','useShare'],['al_story',''],['use51_ask','useAsk'],['al_safe','useSafe'],['use51_make',''],['use51_list','']];
@@ -67,23 +67,19 @@ const Mine=(()=>{
  const finger=()=>{const b=li(say('mine51_finger','gd_open'),'',away(()=>Guide51.open()));b.classList.add('mnGuide');return b};
  const ask=(arrow=true)=>{const b=li(T('hb_ask'),'',()=>{shut();MyData.openFeedback(go)});b.dataset.ask='';if(!arrow)b.lastChild.remove();return b};
  const again=()=>{const b=li(T('tourAgain'),'',()=>{try{for(const k of Object.keys(localStorage))if(/^lt72\.(how|tip|walk)\.|^lt72\.pal2\.(?!rest$)|^lt72\.brandHintSeen$|^lt72\.(nudged|chNudge)$/.test(k))localStorage.removeItem(k)}catch{}b.lastChild.textContent=T('mine51_again')});b.classList.add('mnAgain');return b};
- // 디자인에 없는 우리 기능은 설정 맨 아래 한 묶음에 모은다(확인받은 것, docs/design-51.md).
- function rest(){
+ // 디자인에 자리가 없는 우리 줄: 신고 · 이의 신청 · 내 자료 · 탈퇴는 [안전]에, 운영 공지 · 앱 설치 · 다른 판으로 가기는 [언어와 안내]에 둔다. 갈래의 수는 디자인과 같은 열하나다
+ const rowsOf=l=>l.filter(x=>x.classList.contains('mnCard')).flatMap(x=>[...x.children]);
+ function ways(){
   const to41=el('a','mnLi'),to5=el('a','mnLi'),c=card();c.classList.add('mnMore');
   to41.href='/v41/';to41.dataset.to41='';to41.ariaLabel=T('to41goLabel');to41.append(el('span','',T('to41go')),el('em'));
   to5.href=Ver.href('5');to5.dataset.ver='5';to5.ariaLabel=T('ver5Label');to5.append(el('span','',T('ver5Name')),el('em'));
-  const rows=[...MyData.menu(),...(typeof Me51==='object'&&Me51.menu?Me51.menu():[]),...Rights.menu(),...MyData.legal()].filter(x=>x.classList.contains('mnCard')).flatMap(x=>[...x.children]);
-  c.append(to41,to5,installCard(),...rows);return [el('h3','mnG',T('mine51_more')),c]
+  c.append(...rowsOf(typeof Me51==='object'&&Me51.menu?Me51.menu():[]),installCard(),to41,to5);return c
  }
+ const guard=()=>{const c=card(...rowsOf([...Rights.menu(),...MyData.menu(),...MyData.legal()]));c.classList.add('mnMore');return c};
  // #3376 속마음 설정: 새로 쓸 때의 모양 고르는 줄(look12.js). 설정 쪽을 열 때에만 받는다.
- const memoSettings=()=>{
-  const h=el('h3','mnG',''),c=card(el('div',''));
-  import('/v51/look12.js').then(async m=>{await m.ready;h.textContent=T('r12_memo');c.replaceChildren(m.setting());dispatchEvent(new Event('resize'))},()=>{h.textContent=T('r12_memo');c.replaceChildren(none(T('pleaseTryAgain')))});
-  return [h,c]
- };
+ const memoSettings=()=>{const c=card(none(T('loadingDots')));import('/v51/look12.js').then(async m=>{await m.ready;c.replaceChildren(m.setting());dispatchEvent(new Event('resize'))},()=>c.replaceChildren(none(T('pleaseTryAgain'))));return c};
  // 11판의 새 줄(mine11.js): 설정을 열 때 받는다. 자리는 미리 잡아 두고, 못 받으면 그 줄이 없다
  const more=make=>{const x=el('div','mnLate');x.hidden=true;import('/v51/mine11.js').then(async m=>{await m.ready;const got=make(m);x.replaceWith(...(Array.isArray(got)?got:[got]))},()=>x.remove());return x};
- const group=make=>more(m=>{const [t,...k]=make(m);return [el('h3','mnG',t),card(...k)]});
  const how=id=>{const k='pal_'+id,s=String(T(k)||'');return s===k?'':s},shapes=()=>{const all=Object.keys(SHAPES).filter(id=>how(id)&&!HIDE.includes(id)),put=Object.values(GROUPS).flat();return [...Object.entries(GROUPS),['new',all.filter(id=>!put.includes(id))]].map(([k,ids])=>({k,ids:ids.filter(id=>all.includes(id))})).filter(g=>g.ids.length)};
  let plays=()=>[];      // 놀이 목록은 놀이판이 실린 뒤 limone/main.js 가 넘긴다
  // #3115: 앱으로 설치 — 5.1 매니페스트·서비스 워커로 홈 화면에 더한다. 4.1 설치 안내와 따로 산다.
@@ -107,34 +103,19 @@ const Mine=(()=>{
  addEventListener('appinstalled',()=>{installEvent=null;installDone=true;paintInstall();if(typeof LT.toast==='function')LT.toast(T('appInstalled'))});
  const PAGES={
   main(){
-   const me=press('mnMe','',away(()=>LT.me())),img=el('img'),t=el('span');
-   img.alt='';img.src=LT.lemon(Store.me.characterId);const edit=el('small');edit.append(T('meEdit'),' ›');t.append(el('b','',Store.nick),edit);me.append(img,t);
-   // 화면 친구: 로고 옆 고르기와 같은 값(brand.js)이다
-   const pals=el('div','mnPals'),paint=()=>pals.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.id===Brand.pin)));
-   pals.append(...Brand.ids.map(id=>{const name=T(Brand.nameKey(id)),b=press('','',()=>{Brand.fix(Brand.pin===id?'':id);paint()},name),i=el('img');i.alt='';i.src=LT.lemon(id);b.title=name;b.dataset.id=id;b.style.setProperty('--c',Brand.color(id));b.append(i);return b}));paint();
-   const fans=li(T('mine51_fans'),'','fans'),follow=li(T('mine51_follow'),'','follow');
-   account.follows().then(r=>{follow.lastChild.textContent=r.length},()=>{});fansOf().then(x=>{if(x)fans.lastChild.textContent=x.n},()=>{});
-   const liked=li(T('mnLiked'),'','liked'),said=li(T('mnSaid'),'','said');
-   acts().then(x=>{liked.lastChild.textContent=many(x.liked);said.lastChild.textContent=many(x.said)},()=>{});      // 못 읽으면 비워 둔다
-   const near=li('내 체험','',away(()=>Space51.near()));if(Lang.now==='ko')import('/v51/nearlog.js').then(async m=>{near.lastChild.textContent=m.total(await m.data())}).catch(()=>{});
-   const set=li(T('settings'),'','set'),help=li(T('mine51_help'),'','help',!!Notices.left());
-   if(typeof Me51==='object'&&Me51.dot)set.lastChild.before(Me51.dot());
-   return [me,card(el('p','mnCap',T('mnPals')),pals,seg(T('settings'),[['light',say('mnLight','light')],['dark',say('mnDark','dark')]],document.documentElement.dataset.theme==='light'?'light':'dark',k=>LT.light(k))),
-    card(li(T('mine51_door'),'',away(()=>LT.go('/door'))),...(Lang.now==='ko'?[li('내 성적표','',away(()=>Space51.record())),near]:[])),card(fans,follow),card(liked,said),card(li(T('wc_menu'),'',away(()=>Taste.welcome())),set,help),
-    card(li(T('logOut'),'',async()=>{try{if(await Store.out()){shut();LT.swap('/')}}catch{LT.toast(T('pleaseTryAgain'))}}))]
+   const tile=(text,to)=>{const b=press('mnTile','',()=>draw(to));b.dataset.to=to;b.append(el('b','','·'),el('span','',text));return b},num=(b,n)=>{b.firstChild.textContent=n};
+   const fans=tile(ko('fans','mine51_fans'),'fans'),follow=tile(ko('follow','mine51_follow'),'follow'),liked=tile(ko('liked','mnLiked'),'liked'),said=tile(ko('said','mnSaid'),'said'),four=el('div','mnTiles');four.append(fans,follow,liked,said);
+   account.follows().then(r=>num(follow,r.length),()=>{});fansOf().then(x=>{if(x)num(fans,x.n)},()=>{});      // 공개한 트리가 없거나 못 읽으면 수를 지어내지 않고 점으로 둔다
+   acts().then(x=>{num(liked,many(x.liked));num(said,many(x.said))},()=>{});
+   const here=Lang.now==='ko',near=li('내 체험','','near');if(here)import('/v51/nearlog.js').then(async m=>{near.lastChild.textContent=m.total(await m.data())}).catch(()=>{});
+   const set=li(T('settings'),'','set'),help=li(T('mine51_help'),'','help',!!Notices.left()),full=document.fullscreenElement;if(typeof Me51==='object'&&Me51.dot)set.lastChild.before(Me51.dot());
+   return [four,card(here&&li('내 성적표','',away(()=>Space51.record())),here&&near,li(T('wc_menu'),'',away(()=>Taste.welcome())),
+    here&&innerWidth<=760&&document.documentElement.requestFullscreen&&li(full?'주소창 다시 보기':'전체 화면으로 보기','',away(()=>full?document.exitFullscreen():document.documentElement.requestFullscreen({navigationUI:'hide'}).catch(()=>LT.toast('이 브라우저에서는 안 돼요')))),
+    set,help,li(T('logOut'),'',async()=>{try{if(await Store.out()){shut();LT.swap('/')}}catch{LT.toast(T('pleaseTryAgain'))}}))]
   },
-  set(){
-   const g=(t,...k)=>[el('h3','mnG',t),card(...k)],pick=(text,s)=>{const c=el('div','mnPick');c.append(el('span','',text),s);return c};
-   const news=readLocal('news')==='daily'?'daily':'now';
-   return [...g(T('setOpen'),pick(T('setNewTree'),seg(T('setNewTree'),[['0',T('onlyMe')],['1',T('setAll')]],readLocal('newOpen')==='1'?'1':'0',k=>storeLocal('newOpen',k)))),
-    ...g(T('setPlay'),more(m=>m.shortsRow(seg)),sw(T('setAuto'),readLocal('auto')!=='0',auto),sw(T('setFlow'),readLocal('flow')!=='0',v=>{storeLocal('flow',v?'1':'0');flow()}),sw(T('setTouch'),Sound.on,v=>Sound.set(v)),
-      more(m=>m.sayRow()),more(m=>m.backRow()),sw(T('mine51_sound'),Volume.now>0,loud),sw(T('mine51_walk'),readLocal('pal2.rest')!=='1'&&readLocal('limoRest')!=='1',walk),sw(T('setPal'),readLocal('limoOut')!=='0',v=>{storeLocal('limoOut',v?'1':'0');globalThis.Limo51?.out()})),
-    ...memoSettings(),group(m=>m.record(li,away)),group(m=>m.cam()),
-    ...g(T('alerts'),pick(T('setWhen'),seg(T('setWhen'),[['now',T('rightAway')],['daily',T('onceADay')]],news,k=>{storeLocal('news',k);News.look()})),
-      ...KINDS.map(([k,t])=>sw(T(t),!offs().includes(k),v=>{storeLocal('newsOff',JSON.stringify(v?offs().filter(x=>x!==k):[...offs(),k]));News.look()}))),
-    ...g(T('sf_title'),li(T('sfBlockedTitle'),'','blocks'),li(T('sentLinks'),'','sent')),
-    ...g(T('mine51_help'),li(T('language'),Lang.code,'lang'),again()),...rest()]
-  },
+  near(){const c=card(none(T('loadingDots')));c.classList.add('mnNear');import('/v51/nearlog.js').then(m=>m.draw(c)).catch(()=>c.replaceChildren(failed(()=>draw('near'))));return [c]},
+  // 설정: 갈래 열하나를 먼저 고르고, 고르면 그 갈래만 한 화면에. 길면 넘긴다
+  set:()=>[card(...SETS.map(([k,old],i)=>{const b=li(ko(k,old),k==='lang'?Lang.code:'','set'+i);b.dataset.set=k;if(k==='lang'&&typeof Me51==='object'&&Me51.dot)b.lastChild.before(Me51.dot());return b}))],
   help:()=>[card(finger(),li(T('howTo'),'','use')),card(li(say('door51_notices','notices'),'','notice',!!Notices.left()),ask()),card(li(T('hb_policy'),'','policy'))],
   lang(){const c=card(...Lang.rows().sort((a,b)=>LANGS.indexOf(a.lang)-LANGS.indexOf(b.lang)).map(b=>{const pick=b.onclick;b.type='button';b.className='';if(b.lang==='pt')b.textContent='Português (Brasil)';b.onclick=e=>{keep('lang');pick&&pick(e)};return b}));c.classList.add('mnLang');return [c]},
   blocks:()=>Safe.blocked(),
@@ -203,16 +184,84 @@ const Mine=(()=>{
       if(on)return;b.setAttribute('aria-expanded','true');o.replaceChildren(...how(id).split('|').filter(t=>!matchMedia('(max-width:760px)').matches||!t.includes('['+T('fullView')+']')&&!t.includes('[‹ ')).map(t=>el('li','',t)));o.hidden=false;o.scrollIntoView({block:'nearest'})});b.dataset.shape=id;b.setAttribute('aria-expanded','false');b.setAttribute('aria-controls',o.id);return b}));
     c.append(w,o);return [el('h3','mnG',GROUP_NAME[g.k]),c]})}
  };
+ // 갈래마다의 줄. 차례는 SETS 와 같다. 한국어 밖의 말은 이미 옮겨 둔 가까운 이름을 쓴다
+ const KO={screen:'화면',memo:'속마음',light:'밝기',pal:'AI 와 친구',record:'취향과 기록',near:'체험',land:'나라',lang:'언어와 안내',landSay:'내 나라',fans:'나를 팔로우',follow:'내가 팔로우',liked:'마음 누른 순간',said:'내가 쓴 댓글'},ko=(k,old)=>Lang.now==='ko'&&KO[k]||T(old);
+ const SETS=[['screen','settings'],['open','setOpen'],['play','setPlay'],['pal','setPal'],['memo','note'],['record','taste_title'],['near','menuNear'],['land','country'],['news','alerts'],['safe','sf_title'],['lang','language']];
+ const pick=(text,s)=>{const c=el('div','mnPick');c.append(el('span','',text),s);return c};
+ const SET={
+  screen(){
+   // 화면 친구: 로고 옆 고르기와 같은 값(brand.js)이다
+   const w=el('div','mnPick mnFriend'),pals=el('div','mnPals'),paint=()=>pals.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.id===Brand.pin)));
+   pals.append(...Brand.ids.map(id=>{const name=T(Brand.nameKey(id)),b=press('','',()=>{Brand.fix(Brand.pin===id?'':id);paint()},name),i=el('img');i.alt='';i.src=LT.lemon(id);b.title=name;b.dataset.id=id;b.style.setProperty('--c',Brand.color(id));b.append(i);return b}));paint();w.append(el('p','mnCap',T('mnPals')),pals);
+   return [card(w,pick(ko('light','light'),seg(ko('light','light'),[['light',say('mnLight','light')],['dark',say('mnDark','dark')]],document.documentElement.dataset.theme==='light'?'light':'dark',k=>LT.light(k))))]
+  },
+  open:()=>[card(pick(T('setNewTree'),seg(T('setNewTree'),[['0',T('onlyMe')],['1',T('setAll')]],readLocal('newOpen')==='1'?'1':'0',k=>storeLocal('newOpen',k))))],
+  play:()=>[card(more(m=>m.shortsRow(seg)),sw(T('setAuto'),readLocal('auto')!=='0',auto),sw(T('setFlow'),readLocal('flow')!=='0',v=>{storeLocal('flow',v?'1':'0');flow()}),sw(T('setTouch'),Sound.on,v=>Sound.set(v)),more(m=>m.sayRow()),more(m=>m.backRow()),sw(T('mine51_sound'),Volume.now>0,loud))],
+  pal:()=>[card(sw(T('mine51_walk'),readLocal('pal2.rest')!=='1'&&readLocal('limoRest')!=='1',walk),sw(T('setPal'),readLocal('limoOut')!=='0',v=>{storeLocal('limoOut',v?'1':'0');globalThis.Limo51?.out()}))],
+  memo:()=>[memoSettings()],
+  record:()=>[card(more(m=>m.record(li,away).slice(1)))],
+  near:()=>[card(more(m=>m.cam().slice(1)))],
+  land:()=>[card(li(ko('landSay','country'),'',away(()=>LT.me())))],
+  news(){
+   const now=readLocal('news')==='daily'?'daily':'now';
+   return [card(pick(T('setWhen'),seg(T('setWhen'),[['now',T('rightAway')],['daily',T('onceADay')]],now,k=>{storeLocal('news',k);News.look()})),...KINDS.map(([k,t])=>sw(T(t),!offs().includes(k),v=>{storeLocal('newsOff',JSON.stringify(v?offs().filter(x=>x!==k):[...offs(),k]));News.look()})))]
+  },
+  safe:()=>[card(li(T('sfBlockedTitle'),'','blocks'),li(T('sentLinks'),'','sent')),guard()],
+  lang:()=>[card(li(T('language'),Lang.code,'lang'),again()),ways()]
+ };
+ SETS.forEach(([k],i)=>{PAGES['set'+i]=SET[k]});
  const NAMES={main:'myMenu',set:'settings',help:'mine51_help',fans:'mine51_fans',follow:'mine51_follow',liked:'mnLiked',said:'mnSaid',lang:'language',blocks:'sfBlockedTitle',sent:'sentLinks',notice:Lang.now==='ko'?'door51_notices':'notices',use:'howTo',usePlay:'plays',useShape:'useShapeT',policy:'hb_policy'};
  // #3063: 언어를 바꿔 화면을 다시 그린 뒤에도 내 메뉴를 열어 둔 채 그 자리로 돌아온다.
  const KEEP='lt51.mine';
- const keep=k=>{try{sessionStorage.setItem(KEEP,JSON.stringify({page:k,scroll:d.scrollTop}))}catch{}};
- function draw(k,from='',scroll=null){
-   const ext=typeof Me51==='object'?Me51:null,page=PAGES[k]||(ext&&ext.pages?ext.pages[k]:null);
-   const head=el('header'),h=el('h2','',T(NAMES[k]||(ext&&ext.names?ext.names[k]:''))),x=press('mnX','✕',shut,T('close'));h.id='mineTitle';
-   const back=k!=='main'&&(Store.nick||PARENT[k])&&press('mnBack','‹',()=>draw(PARENT[k]||'main',k),T('goBack'));if(back)head.append(back);head.append(h,x);
-   const body=el('div','mnBody');body.append(...(page?page():[]));d.replaceChildren(head,body);d.scrollTop=scroll||0;
-   if(d.open)(from&&body.querySelector('[data-to='+from+']')||back||x).focus()
+ const keep=k=>{try{sessionStorage.setItem(KEEP,JSON.stringify({page:k,at}))}catch{}};
+ // ---------- 창 ----------
+ // 어느 화면이든 같은 크기의 창이다. 길면 스크롤하지 않고 장으로 나눠 넘기고, 앞으로 가기는 위와 아래에 다 있다(아래 줄은 넘길 장이 있을 때만).
+ let sheet=null,at=0,blocks=[],name='main';
+ const titleOf=k=>{const ext=typeof Me51==='object'?Me51:null,s=/^set(\d+)$/.exec(k);return s?ko(...SETS[+s[1]]):k==='near'?'내 체험':T(NAMES[k]||(ext&&ext.names?ext.names[k]:''))};
+ const toBack=()=>draw(PARENT[name]||'main',name);
+ // 나눠 담은 줄을 처음 칸으로 되돌린다. 그사이 새로 온 줄(늦게 받은 목록 · 더 보기)은 뒤에 잇고, 통째로 바뀐 칸은 새것만 남긴다
+ function whole(c){if(!c.rows)return;const now=[...c.children],fresh=now.filter(x=>!c.rows.includes(x)),had=c.first.some(x=>x.isConnected);const rows=had?[...c.rows.filter(x=>x.isConnected),...fresh]:now;c.rows=c.first=null;c.append(...rows)}
+ function lay(stay,tight){
+  const {body,foot}=sheet;if(!tight)foot.hidden=true;const room=body.clientHeight;if(!room)return;const keep=stay?at:0,held=d.contains(document.activeElement)?document.activeElement:null;
+  for(const b of blocks)whole(b);const one=el('div','mnPg');one.append(...blocks);body.replaceChildren(one);
+  const gap=11,sizes=blocks.map(b=>({b,h:b.offsetHeight,rows:b.classList.contains('mnCard')&&b.children.length>1?[...b.children].map(x=>[x,x.offsetHeight]):null})),pages=[];let cur=null,left=0;const fresh=()=>{cur=el('div','mnPg');pages.push(cur);left=room};fresh();
+  sizes.forEach(({b,h,rows},i)=>{
+   const next=sizes[i+1],head=b.classList.contains('mnG')&&next?gap+Math.min(next.h,next.rows?next.rows[0][1]*2+20:next.h):0;if(h+head<=left){cur.append(b);left-=h+gap;return}
+   if(!rows||head){if(cur.childElementCount)fresh();cur.append(b);left-=h+gap;return}
+   const pad=h-rows.reduce((n,x)=>n+x[1],0);if(h<=room&&left<room*.45||left<pad+rows[0][1]+(rows[1]?.[1]||0)){if(cur.childElementCount)fresh();if(h<=room){cur.append(b);left-=h+gap;return}}
+   b.rows=rows.map(x=>x[0]);let box=null,sum=pad;for(const [x,xh] of rows){if(!box||sum+xh>left){if(box){fresh();box=b.cloneNode(false);box.removeAttribute('id');box.className=b.className}else box=b;cur.append(box);sum=pad}if(x.parentNode!==box||box!==b)box.append(x);sum+=xh}b.first=[...b.children];left-=sum+gap
+  });
+  if(pages.length>1&&!tight){foot.hidden=false;return lay(stay,true)}
+  body.replaceChildren(...pages);sheet.pages=pages;const spot=held?pages.findIndex(p=>p.contains(held)):-1;turn(spot>=0?spot:keep);if(held&&held.isConnected)held.focus({preventScroll:true});seen()
+ }
+ function turn(i,way=0){
+  const {pages,body,foot,dots,next}=sheet;at=Math.max(0,Math.min(pages.length-1,i));pages.forEach((p,j)=>{p.hidden=j!==at});body.scrollTop=0;
+  if(way&&!reduced())pages[at].animate([{opacity:0,translate:way*26+'px 0'},{opacity:1,translate:'0 0'}],{duration:210,easing:'ease-out'});
+  dots.replaceChildren(...(pages.length>1?pages.map((_,j)=>{const b=press('','',()=>turn(j,j>at?1:-1),String(j+1)+' / '+pages.length);b.setAttribute('aria-pressed',String(j===at));return b}):[]));next.style.visibility=at<pages.length-1?'':'hidden';foot.classList.toggle('paged',pages.length>1);egg()
+ }
+ // 빈 곳에는 화면 친구가 앉아 있다가, 누르면 가장 많이 담은 사람의 사진을 꺼내 준다
+ function egg(){
+  const {body,pages}=sheet,p=pages[at];body.querySelector('.mnEgg')?.remove();if(!Store.nick||body.clientHeight-p.offsetHeight<170)return;
+  const by=new Map();for(const t of Store.trees)for(const m of t.moments)if(!m.out&&/^[\w-]{11}$/.test(m.id))for(const w of People.wide(m,t))by.set(w,[...(by.get(w)||[]),m]);
+  const top=[...by].sort((a,b)=>b[1].length-a[1].length)[0],f=el('img','mnEggF'),b=press('mnEgg','',()=>{if(top)b.setAttribute('aria-pressed',String(b.classList.toggle('see')))},top&&Lang.now==='ko'?People.call(top[0])+' 사진 꺼내기':T('mnPals'));f.alt='';f.src=LT.lemon(Brand.now);b.append(f);
+  if(top){b.setAttribute('aria-pressed','false');const c=el('span','mnEggP'),i=LT.pic(el('img'),{...top[1].at(-1),thumb:true});i.alt='';c.append(i,el('b','',People.call(top[0])),el('small','',Lang.now==='ko'?top[1].length+'번 멈춤':T('momentsN',top[1].length)));b.append(c)}
+  body.append(b)
+ }
+ // 늦게 오는 줄이 생기면 다시 나눈다
+ let wait=0;const eye=new MutationObserver(()=>{if(!wait)wait=requestAnimationFrame(()=>{wait=0;if(d.open&&sheet)lay(true)})}),seen=()=>{eye.takeRecords();eye.disconnect();for(const b of blocks)eye.observe(b,{childList:true})};
+ addEventListener('resize',()=>{if(d.open&&sheet)lay(true)});
+ d.addEventListener('toggle',e=>{if(e.target.matches?.('details.mnUse'))lay(true)},true);
+ function draw(k,from='',page=0){
+  const ext=typeof Me51==='object'?Me51:null,make=PAGES[k]||(ext&&ext.pages?ext.pages[k]:null),main=k==='main'||!Store.nick&&!PARENT[k],mine=main&&!!Store.nick;name=k;
+  const head=el('header'),h=el('h2','',mine?'':titleOf(k)),x=press('mnX','✕',shut,T('close'));h.id='mineTitle';
+  const lead=mine?press('mnLead','',away(()=>LT.me()),T('meEdit')):main?el('span','mnLead'):press('mnBack','‹',toBack,T('goBack'));
+  if(main){const i=el('img');i.alt='';i.src=LT.lemon(Store.me?.characterId||Brand.now);lead.append(i)}
+  if(mine){const me=press('mnMe','',away(()=>LT.me()));me.append(el('b','',Store.nick),el('small','',T('meEdit')+' ›'));h.append(me)}
+  head.append(lead,h,x);
+  const body=el('div','mnBody'),foot=el('footer','mnFoot'),dots=el('nav','mnDots'),next=press('mnNext','',()=>turn(at+1,1)),prev=press('mnPrev','',()=>at?turn(at-1,-1):main?shut():toBack());
+  next.textContent=(Lang.now==='ko'?'다음':T('next'))+' ›';prev.textContent='‹ '+(Lang.now==='ko'?'앞으로':T('back'));foot.append(prev,dots,next);dots.ariaLabel=titleOf(k);
+  blocks=(make?make():[]).filter(Boolean);sheet={body,foot,dots,next,pages:[]};at=page;const one=el('div','mnPg');one.append(...blocks);sheet.pages=[one];body.append(one);foot.hidden=true;d.replaceChildren(head,body,foot);d.dataset.page=k;
+  const mark=sheet;if(d.open){lay(true);const to=from&&body.querySelector('[data-to='+from+']');if(to){const i=sheet.pages.findIndex(p=>p.contains(to));if(i>=0)turn(i)}(to||(lead.matches('button')?lead:x)).focus()}else requestAnimationFrame(()=>{if(mark===sheet&&d.open)lay(true)});seen()
  }
  // #3184: AI 창의 아래 줄에서 사용법 · 새 소식을 바로 연다. 사용법 · 새 소식 · 약관과 정책은 손님도 본다.
  const GUEST=['help','use','usePlay','useShape','notice','policy'];
@@ -226,7 +275,7 @@ const Mine=(()=>{
   const want=JSON.parse(sessionStorage.getItem(KEEP)||'null');
   if(want&&want.page){sessionStorage.removeItem(KEEP);
    // 앱이 첫 화면을 다 그린 뒤(up)에 연다 — 그 전에 열면 첫 화면 그리기가 닫아 버린다.
-   const again=()=>{if(!Store.nick||!document.documentElement.classList.contains('up'))return requestAnimationFrame(again);LT.quiet();draw(want.page,want.from||'',want.scroll||0);go.setAttribute('aria-expanded','true');if(!d.open)d.showModal();if(want.page==='lang'){const on=d.querySelector('.mnBody button[aria-pressed=true]');on?.focus({preventScroll:true})}};
+   const again=()=>{if(!Store.nick||!document.documentElement.classList.contains('up'))return requestAnimationFrame(again);LT.quiet();draw(want.page,want.from||'',want.at||0);go.setAttribute('aria-expanded','true');if(!d.open)d.showModal();if(want.page==='lang'){const on=d.querySelector('.mnBody button[aria-pressed=true]');on?.focus({preventScroll:true})}};
    requestAnimationFrame(again)
   }
  }catch{}
