@@ -168,6 +168,6 @@ html:has(#inputs[data-has="video"],#inputs[data-has="out"]) #two11{display:none!
 .wall11 .new:before{content:'새';position:absolute;right:-9px;top:-10px;min-width:21px;height:21px;border-radius:11px;background:#ff3f5b;color:#fff;font:800 12.5px/21px "Pretendard Variable",Pretendard,sans-serif;text-align:center;box-shadow:0 0 0 2.5px var(--card,#24262c)}
 #scene :is(#listGo,#bringAdd){letter-spacing:-.04em;font-size:16px}
 /* 누름 칸만 44px 로 넓힌다. 보이는 크기는 디자인 그대로다 */
-#scene :is(#startNow,#endNow){position:relative}#scene :is(#startNow,#endNow)::after{content:"";position:absolute;inset:-1px 0}.tmRow button{position:relative}.tmRow button::after{content:"";position:absolute;inset:-6px 0}
+#scene :is(#startNow,#endNow){position:relative}#scene :is(#startNow,#endNow)::after{content:"";position:absolute;inset:-2px -1px}.tmRow button{position:relative}.tmRow button::after{content:"";position:absolute;inset:-6px 0}
 /* 380px 보다 좁은 화면: 디자인은 390 부터 맞춰져 있어 타일의 그림과 구간 글이 넘친다. 그만큼만 줄인다 */
 @media(max-width:380px){#two11 .art11{zoom:.74;height:124px}#cut:not([hidden]){gap:4px}#scene #startNow,#scene #endNow{padding:0 9px;font-size:14px}#cutText#cutText{font-size:11.5px!important}#scene #capFeel{grid-template-columns:repeat(3,1fr)}}

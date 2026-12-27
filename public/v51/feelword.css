@@ -13,4 +13,4 @@ dialog#feelMore{box-sizing:border-box;width:min(520px,calc(100vw - 28px));max-he
 #feelMore form button{flex:none;height:50px;padding:0 19px;border-radius:16px;font-size:16px}
 @media(max-width:760px){dialog#feelMore{max-height:calc(100dvh - 104px)!important}}
 #feelMore section button{position:relative}#feelMore section button::after{content:"";position:absolute;inset:-1px 0}
-#feelMore .mnX{position:relative}#feelMore .mnX::after{content:"";position:absolute;inset:calc(50% - 22px)}
+#feelMore .mnX{position:relative}#feelMore .mnX::after{content:"";position:absolute;left:50%;top:50%;width:44px;height:44px;translate:-50% -50%}

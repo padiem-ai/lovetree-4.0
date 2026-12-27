@@ -55,6 +55,7 @@ function moveCut(e){
 }
 for(const id of ['startHandle','endHandle'])$(id).onpointermove=moveCut;
 
+let stampNow=()=>{};      // 적는 칸이 열리면 [0:12 찍기]의 초를 바로 적는다
 export function view(){
  const deck=decks[0],spots=new Map();       // spots: 영상마다 마지막으로 본 자리
  // 속마음의 모양 넷과 종류(look12.js): 담기 창을 열 때에만 받는다. 모양 줄은 look12.js 가 #memo 아래에 붙인다.
@@ -144,7 +145,7 @@ export function view(){
  const recOf=()=>({...(recAt?{at:recAt}:editing>=0&&stack[editing].at&&!isToday(stack[editing].at)?{at:Date.now()}:{}),...(recWho?{people:recWho.filter(id=>!Folks.only(id))}:{})}),recHere=key=>{if(recWho)People.note(key,recWho.filter(id=>Folks.only(id)))};
  // 보면서 쓰기: 메모 칸을 누르면 영상이 이어서 나오고, 줄마다 그 초가 찍힌다. 놀이의 한마디(give)에는 찍지 않는다
  const stamp=attach($('memo'),{time:()=>deck.ready?deck.time:NaN,seek:t=>{if(deck.ready){deck.player.seekTo(t,true);deck.player.playVideo()}},can:()=>!give&&!!film&&!film.out,row:$('capTimes'),btn:$('capStamp')});
- const typing=v=>{const to=v&&$('scene').clientWidth<=760;if(document.documentElement.classList.toggle('capType',to)!==to)return;layout()};let typeLate=0;
+ stampNow=stamp.live;const typing=v=>{const to=v&&$('scene').clientWidth<=760;if(document.documentElement.classList.toggle('capType',to)!==to)return;layout()};let typeLate=0;
  $('memo').addEventListener('focus',()=>{clearTimeout(typeLate);typing(true);if(playNow&&!give&&film&&!film.out&&deck.ready&&deck.state!==1)deck.player.playVideo()});
  $('memo').addEventListener('blur',()=>{typeLate=setTimeout(()=>typing(false),160)});
  const wipe=()=>{stamp.set('');capK=noFeel;capW='';recWho=null;capDraw()};
@@ -520,6 +521,6 @@ for(const k of ['resize','scroll'])window.visualViewport?.addEventListener(k,()=
 window.addEventListener('resize',()=>{layout();const a=document.activeElement;if(mode==='write'&&a&&$('writer').contains(a)&&a.matches('input,textarea'))requestAnimationFrame(()=>a.scrollIntoView({block:'nearest'}))});
 new MutationObserver(()=>layout()).observe($('screen'),{attributes:true,attributeFilter:['class']});
 // 쇼츠는 고르는 동안 화면 높이의 7할, 적는 동안에는 쓰는 칸에 자리를 내준다.
-new MutationObserver(()=>layout()).observe($('detail'),{attributes:true,attributeFilter:['hidden']});
+new MutationObserver(()=>{layout();stampNow()}).observe($('detail'),{attributes:true,attributeFilter:['hidden']});
 // 쓰는 칸의 높이가 바뀌면 폰에서는 영상 높이를 다시 맞춘다.
 for(const id of ['inputs','detail','stackRow'])new ResizeObserver(()=>{if(mode==='write'&&$('scene').clientWidth<=innerHeight)layout()}).observe($(id));
