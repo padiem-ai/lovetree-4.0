@@ -102,7 +102,7 @@ ourBoard.s1 = 'deny'; ourBoard.s2 = 'woni'; ourBoard.s3 = 'binge';
 const remapped = [], dropped = [];
 for (const r of words) {
   const k = MAP[r[0]];
-  if (!k) { dropped.push(r); continue; }
+  if (!k || r[1] === 's-p2_dram00') { dropped.push(r); continue; }      // 드라마 트리의 첫 순간이 다른 영상으로 바뀌어 그 말은 맞지 않는다
   remapped.push([k, r[1], r[2], r[3]]);
 }
 // #3194: 옛 11 의 woni 행은 남긴다 — 디자인에 woni 트리가 없어 대응표에 없다(p2_rsc0 행, 즉 woni 와 같은 영상의 말은 s14 로 갔다).

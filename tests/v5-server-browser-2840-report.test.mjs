@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { startV5Server, SITE, REQUIRE, device, saveTree, VIDEO } from './helpers/v5-server-2840.mjs';
 import { skip, launchBrowser } from './helpers/v5-server-2840-browser.mjs';
 import { press51, tapTalk } from './helpers/v5-server-2840-tree.mjs';
+import { noShelf } from './helpers/v51-mine.mjs';
 
 let browser;
 test.after(async () => {
@@ -28,7 +29,7 @@ async function openReport(t, width, moment) {
       moments.push({ id, title, note, shareId, treeTitle: tree.title, videoId: VIDEO,
         startSeconds: 4, endSeconds: 30, owner: { handle: 'tester_a' } });
     }
-    await viewer.go('/v51/moments');
+    await noShelf(p); await viewer.go('/v51/moments');
     await p.locator('#mmGrid .mCard').first().click();
     await p.locator('#rlWho').click(); await p.locator('#rl_safe').click();
     if (moment === 'reel') await p.evaluate(() => Reel.film.pause());

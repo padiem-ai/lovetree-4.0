@@ -20,7 +20,7 @@ const seed = async (dev) => {
 };
 const tab = (p, name) => p.locator('#journey .rpTabs').getByRole('button', { name, exact: true }).click();
 // 길면 장으로 나뉜다: 보일 때까지 [다음]을 누른다
-const see = async (p, row) => { await row.waitFor({ state: 'attached' }); for (let i = 0; i < 12 && !await row.isVisible(); i += 1) await p.locator('#journey .rpFoot .mnNext').click(); return row; };
+const see = async (p, row) => { await row.waitFor({ state: 'attached' }); await p.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))); for (let i = 0; i < 12 && !await row.isVisible(); i += 1) await p.locator('#journey .rpFoot .mnNext').click(); return row; };
 const fits = (p, sel) => p.evaluate((sel) => { const d = document.querySelector(sel); return d.scrollWidth <= d.clientWidth + 1 && document.documentElement.scrollWidth <= innerWidth; }, sel);
 
 test('#3376 성적표: 점수는 실제로 센 것만 더하고, 다섯 칸이 열리며, 누름 칸과 넘침이 맞고, 속마음은 어떤 요청에도 없다', OPT, async (t) => {
@@ -40,7 +40,7 @@ test('#3376 성적표: 점수는 실제로 센 것만 더하고, 다섯 칸이 �
     await tab(p, '과목표'); await (await see(p, p.locator('.rpSub', { hasText: '스포츠' }))).click(); await until(p, () => (document.querySelector('.rpScore')?.innerText || '').replace(/\s/g, '') === '5점');      // 순간 셋과 느낌 하나. 숫자는 세면서 올라간다
     // 기록: 속마음은 이 화면에서만 펼쳐지고, 사진을 누르면 그 순간이 나온다
     await p.evaluate(() => { document.getElementById('journey').close(); }); await p.evaluate(() => Space51.record(Space51.crowd()[0][0], 'log')); await p.locator('#journey[open]').waitFor(); await (await see(p, p.locator('.rpOpen', { hasText: '속마음 1개' }))).click(); await p.locator('.rpFull', { hasText: SECRET }).waitFor();
-    await p.locator('.rpPics button').first().click(); await until(p, () => location.pathname === '/v51/tree' && !document.getElementById('journey').open);
+    await (await see(p, p.locator('.rpPics button').first())).click(); await until(p, () => location.pathname === '/v51/tree' && !document.getElementById('journey').open);
     assert.deepEqual(sent.filter((x) => x.includes('자두나무')), [], '속마음은 나가지 않는다'); assert.deepEqual(dev.errors, []); await dev.ctx.close();
   }
 });

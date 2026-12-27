@@ -20,7 +20,7 @@ test('#3194 화면: 추천 트리 46 — 옛 11 의 이름·주인·캐릭터 �
   await g.go('/v51/');
   await g.p.waitForFunction(() => !!document.getElementById('door')?.shadowRoot?.querySelector('#piles'), null, { timeout: 20000 });
   const got = await g.p.evaluate(() => {
-    const keys = (id, i) => 's-' + (id + '0000000').slice(0, 7) + String(i).padStart(2, '0');
+    const keys = (id, i) => id === 'p2_drama' && !i ? 's-p2_sunj00' : 's-' + (id + '0000000').slice(0, 7) + String(i).padStart(2, '0');
     const old = SITE.trees.slice(0, 11).map((tr) => [tr.name, tr.who, tr.characterId, tr.moments.length, tr.n, tr.full === undefined, !!tr.boardId, tr.moments.every((m) => /^s-/.test(m.momentKey))]);
     const neu = SITE.trees.slice(11).map((tr) => [!!tr.boardId, tr.n >= 3, tr.rich >= 1 && tr.rich <= tr.n, tr.moments.length === 3, tr.moments.every((m, i) => m.momentKey === keys(tr.boardId, i) && m.note !== undefined && m.videoTitle !== undefined), LEMONS.includes(tr.characterId) || tr.characterId === 'rewind', !!tr.name && !!tr.who]);
     return { n: SITE.trees.length, old, neu, rewind: SITE.trees.slice(11).filter((tr) => tr.characterId === 'rewind').length };
@@ -53,7 +53,7 @@ test('#3194 화면: words 줄 전부 — 각 줄이 실제 트리의 실제 순�
     }
     return { total: rows.length, bad };
   });
-  assert.equal(got.total, 123, '디자인 대응표 122줄 + 옛 woni 1줄');
+  assert.equal(got.total, 122, '디자인 대응표 122줄 + 옛 woni 1줄 가운데, 다른 영상으로 바뀐 드라마 첫 순간의 한 줄은 뺐다');
   assert.deepEqual(got.bad, [], '뺀 줄·어긋난 줄 없이 전부 실제 자리');
   assert.deepEqual(g.errors, []);
   await g.ctx.close();

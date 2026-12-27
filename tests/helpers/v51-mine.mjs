@@ -2,9 +2,11 @@
 export const until = (p, fn, arg) => p.waitForFunction(fn, arg, { timeout: 15000 });
 // 갈래: screen open play pal memo record near land news safe lang
 const WHERE = [[/to41|data-ver|installApp|mnAgain|opNotice|opMyPosts|opHandle|opProfile|to=lang/, 'lang'], [/rtMenu|mdFeedback|mdExport|mdImport|mdWithdraw|to=blocks|to=sent/, 'safe']];
+// 늦게 온 줄이 생기면 다음 그림에서 장을 다시 나눈다. 다 나뉜 뒤에 본다
+const still = (p) => p.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r)))));
 // 지금 열린 화면에서 sel 이 있는 장까지 넘긴다. 돌려주는 것은 그 줄이다
 export async function turnTo(p, sel) {
-  const row = typeof sel === 'string' ? p.locator('#mine ' + sel).first() : sel.first(); await row.waitFor({ state: 'attached' });
+  const row = typeof sel === 'string' ? p.locator('#mine ' + sel).first() : sel.first(); await row.waitFor({ state: 'attached' }); await still(p);
   for (let i = 0; i < 12 && !await row.isVisible(); i += 1) { const next = p.locator('#mine .mnFoot .mnNext'), prev = p.locator('#mine .mnFoot .mnPrev'); if (await next.isVisible()) await next.click(); else { for (let k = 0; k < 12 && await p.locator('#mine .mnDots [aria-pressed=true]').evaluate((b) => !!b.previousElementSibling); k += 1) await prev.click(); if (await row.isVisible()) break; } }
   return row;
 }
