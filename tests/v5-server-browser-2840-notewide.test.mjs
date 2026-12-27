@@ -616,3 +616,23 @@ test('#3281 모양 파일을 늦게 받아도 넓은 트리의 메모 줄이 먼
   assert.deepEqual(await lines(p), ['첫 줄', '둘째 줄'], '모양을 받은 뒤에도 글은 그대로다');
   assert.deepEqual(dev.errors, []);
 });
+
+test('#3281 메모를 보내는 사이에 고른 느낌을 늦게 온 답이 옛 값으로 덮지 않는다', SKIP(90000), async (t) => {
+  const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev;
+  await p.waitForFunction(() => typeof Store === 'object' && Store.nick === 'tester_a' && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
+  const key = await save(dev, make(3, () => ({ shape: '' })));
+  let first = true;
+  await dev.ctx.route('**/api/v5/tree-extras', async (r) => {
+    if (r.request().method() !== 'PUT' || !first) return r.fallback();
+    first = false; const got = await r.fetch(); await new Promise((ok) => setTimeout(ok, 1200)); return r.fulfill({ response: got });
+  });
+  const seen = await p.evaluate(async (key) => {
+    const at = (await account.tree(key)).moments[0].momentKey;
+    const memo = account.saveTreeExtrasStrict(key, { moments: { [at]: { memo: '보내는 메모', ticks: [] } } });
+    await new Promise((ok) => setTimeout(ok, 300));
+    const feel = account.change(key, at, { shape: '물방울' });
+    await Promise.all([memo, feel]);
+    const x = (await account.treeExtras(key)).moments[at]; return [x.memo, x.shape];
+  }, key);
+  assert.deepEqual(seen, ['보내는 메모', '물방울']); assert.deepEqual(dev.errors, []);
+});

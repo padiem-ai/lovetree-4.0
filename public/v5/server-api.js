@@ -1784,13 +1784,14 @@ async function http(path,{method='GET',body,retry=true,headers={},silent=false,k
  async function saveExtrasStrict(treeId,part){
   await ready();
   const id=String(treeId??''),extra=part&&typeof part==='object'&&!Array.isArray(part)?part:{};
-  const key=extraKey(),all=extras(key),pending=all.unsent?.[id]?.body,body=pending?patchExtras(pending,extra):extra;
+  const key=extraKey(),all=extras(key),mark=all.unsent?.[id]?.n,pending=all.unsent?.[id]?.body,body=pending?patchExtras(pending,extra):extra;
   const got=await http('/api/v5/tree-extras',{method:'PUT',body:{treeId:id,extras:body},keepalive:true});
   const row=got?.extras??null;
   if(row){
    const here=extras(key),local=here.trees[id];
-   here.trees[id]=fromServerExtras(row,local);
-   if(here.unsent&&here.unsent[id]){const left={...here.unsent};delete left[id];if(Object.keys(left).length)here.unsent=left;else delete here.unsent}
+   const newer=here.unsent?.[id]&&here.unsent[id].n!==mark?here.unsent[id].body:null;      // 보내는 사이에 또 고친 칸(느낌 등)은 서버의 옛 값으로 덮지 않고 '안 보냄' 표시도 남긴다
+   here.trees[id]=newer?patchExtras(fromServerExtras(row,local),newer):fromServerExtras(row,local);
+   if(!newer&&here.unsent&&here.unsent[id]){const left={...here.unsent};delete left[id];if(Object.keys(left).length)here.unsent=left;else delete here.unsent}
    here.rev={...(here.rev||{}),[id]:stamp()};setExtras(here,key);pulled.add(id);bare.delete(id)
   }
   return row
