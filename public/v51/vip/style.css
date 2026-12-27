@@ -61,7 +61,6 @@ body[data-scr="seat"] #who{display:none}
 .exb{position:absolute;left:0;right:0;bottom:76px;display:flex;flex-direction:column;align-items:center;gap:10px}
 #exNote{font-size:16px;font-weight:600;color:#fff2be;text-shadow:0 1px 6px #000}
 
-/* 자리(174-2 · 12/25 오후): 영상 → 느낌 다섯 → 한 줄 → 이름 줄. 나머지는 [⋯] 하나에. 웹 */
 #seat{--side:0px;--vw:min(calc(100vw - 300px),calc((100dvh - 304px)*16/9))}
 #seat .bar{right:12px}
 #frame{position:absolute;left:calc((100vw - var(--vw))/2);top:84px;width:var(--vw);height:calc(var(--vw)*9/16);display:flex;justify-content:center;pointer-events:none}
@@ -107,7 +106,8 @@ body[data-scr="seat"] #who{display:none}
 .tool:hover,.tool[aria-expanded="true"]{background:#efe6ff}
 .tool[aria-pressed="false"]{opacity:.42}
 .pane{display:none;padding:2px 14px 14px}
-#seat[data-open="map"] #pMap,#seat[data-open="sync"] #pSync{display:block}
+#seat[data-open="map"] #pMap,#seat[data-open="sync"] #pSync,#seat[data-open="who"] #pWho{display:block}
+#pWho>b{display:block;margin:4px 0 6px;font-size:18px;font-weight:800}#pWho>p{margin:0;font-size:16px;line-height:1.55;word-break:keep-all;overflow-wrap:anywhere}#pWho>small{display:block;margin-top:6px;font-size:13px;opacity:.72}:is(.whoN,.whoL){display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.whoN [aria-pressed=true]{outline:2px solid currentColor}#tWho[hidden]{display:none!important}#seat[data-open="who"] #tools{display:none!important}#seat[data-open="who"] #side{overflow-y:auto;background:#15131b}#pWho{padding-top:12px}#pWho>button.x9{float:right}
 #map{position:relative;height:214px;background:#f6edd8;border-radius:14px;overflow:hidden}
 #map svg{position:absolute;inset:0;width:100%;height:100%}
 .stg{position:absolute;left:50%;top:0;transform:translateX(-50%);background:var(--ink);color:var(--cream);font-size:15px;font-weight:700;padding:1px 24px 2px;border-radius:0 0 12px 12px}
@@ -143,7 +143,7 @@ body[data-scr="seat"] #who{display:none}
   #seatRow{width:100%;touch-action:pan-x}
   #seat.kb #seatRow{display:none}
   #seat:not([data-open=""]) #dock{display:none}
-  #seat:is([data-open="map"],[data-open="sync"]) #under{display:none}
+  #seat:is([data-open="map"],[data-open="sync"],[data-open="who"]) #under{display:none}
   #side{position:static;flex:none;width:auto;border-radius:18px 18px 0 0;border-width:1.5px 0 0;box-shadow:none}
   #map{height:190px}
   #lineRow{width:100%}
@@ -197,7 +197,6 @@ body[data-scr="seat"] #who{display:none}
 @media(max-width:699px){.sb .ph{width:58px;height:58px}.sb.photo{font-size:14px;gap:3px}}
 html.tour :is(#who,.hint){display:none!important}
 
-/* 159번(12/25 08:15): 옆 판을 덜 붙게. 시간 맞추기는 어긋난 사람만 펼친다(전체 모양은 나중에 다시) */
 #syncGo{border-color:transparent;background:none;color:#6b5f55;padding:0;min-height:32px;font-weight:650;text-decoration:underline;text-underline-offset:3px}
 .sync{gap:8px;margin-top:8px}.sl{font-weight:600;margin-bottom:2px}#syncMsg:empty{display:none}
 #talkNone{line-height:1.5;word-break:keep-all}#shape{display:none}
@@ -209,7 +208,6 @@ html.tour :is(#syncGo,.sync,#syncMsg,#pTalk h2 small){display:none!important}
 html.tour #hall :is(#toTk,#out){display:none!important}
 .sb.photo:not([style*="left"]){visibility:hidden}
 
-/* 12/25 10:13: 걸어 다니는 공연장 */
 #seat{touch-action:none;cursor:grab;overflow:hidden}#seat.walking{cursor:grabbing}#seat>:is(.bar,#dock,#side,#under){cursor:auto}#side{touch-action:auto}#seatRow{touch-action:pan-x}
 #screen{transform-origin:50% 50%;will-change:transform}
 #marks{position:absolute;inset:0;overflow:hidden;pointer-events:none}.mk{position:absolute;left:0;top:0;height:34px;padding:0 13px;border:1.5px solid #ffe98a;border-radius:17px;background:rgba(20,18,27,.82);color:#fff2be;font-size:14.5px;font-weight:750;letter-spacing:-.03em;white-space:nowrap;visibility:hidden;opacity:0;transition:opacity .25s}.mk.on{visibility:visible;opacity:1;pointer-events:auto}.mk:hover{background:#ffdf4a;color:#14121b}
@@ -221,14 +219,11 @@ html.tour #hall :is(#toTk,#out){display:none!important}
 html.tour :is(#marks,#walkTip,#sitNear){display:none!important}
 .mk{min-width:104px}.mk[data-way=l]:before{content:'‹ '}.mk[data-way=r]:after{content:' ›'}
 
-/* 10판 12/25 11:50: 대문 시연 안에서는 따로 밀리지 않는다(스크롤이 둘로 겹치지 않게) */
 html.tour #tickets{overflow:hidden!important}
 @media(max-height:520px) and (min-width:760px){html.tour #tickets{zoom:.72}}
 
-/* 10판 12/25 12:20: 표가 여덟 장이라 컴퓨터에서는 두 줄로 */
 @media(min-width:901px){html:not(.tour) #tkList{display:grid;grid-template-columns:1fr 1fr;width:min(1120px,100%)}}
 
-/* 10판 12/25 오후: 대문의 VIP 시연. 폰에서도 자리를 옮길 수 있게 이름 줄을 보이고, 위아래로 밀면 대문이 움직인다 */
 .tk{transition:scale .3s,box-shadow .3s}.tk.pick{scale:1.03;box-shadow:0 0 0 3px #ffdf4a,0 14px 40px #000a}
 @media(max-width:900px){html.tour #seat #seatRow{display:flex!important}html.tour :is(#hall,#seat,#cv,#tickets){touch-action:pan-y!important}html.tour #seat #src{display:none}html.tour #seat #act{padding-bottom:10px}
  html.tour #tkList .tk:nth-child(n+6){display:none}}
@@ -241,7 +236,6 @@ html.tour #msg{display:none}html.tour #seat[data-tall="1"] #under{min-height:62p
 #mySeats{width:min(1120px,100%);margin:0 auto 16px;color:#fff6e0}#mySeats[hidden]{display:none}#mySeats>b{display:block;margin:0 4px 8px;font-size:17px;font-weight:800;letter-spacing:-.045em}#mySeats>div{display:flex;gap:10px;overflow-x:auto;scrollbar-width:none;padding:2px}#mySeats a{flex:none;display:flex;align-items:center;gap:10px;padding:6px 16px 6px 6px;border-radius:18px;background:#ffffff1c;color:inherit;text-decoration:none;font-size:15.5px;font-weight:760;letter-spacing:-.04em}#mySeats img{width:72px;height:44px;object-fit:cover;border-radius:12px}#mySeats span{display:grid;max-width:170px}#mySeats small{font-size:14px;font-weight:620;opacity:.75;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#hSay{margin:-4px 0 8px;font-size:15px;font-weight:620;opacity:.7}
 #msg a.btn{text-decoration:none;display:inline-flex;align-items:center}
 
-/* 174번(12/25 오후): 오늘의 공연 기록 · 담는 순간 · 안내는 영상 아래에 하나씩 */
 #recWrap{position:absolute;left:0;right:0;top:66px;bottom:128px;display:flex;align-items:center;justify-content:center;pointer-events:none;opacity:0;transform:translateY(46px) scale(.93);transition:opacity .45s,transform .6s cubic-bezier(.2,.9,.3,1)}
 #rec{display:block;width:auto;height:auto;max-height:100%;max-width:92vw;min-height:0;border-radius:18px;filter:drop-shadow(0 18px 44px #000c)}
 #exit.rec #recWrap{opacity:1;transform:none}
@@ -274,7 +268,7 @@ html.tour :is(#tSync,#src){display:none!important}
 @media(min-width:901px){.th h1{font-size:42px}.th p{font-size:18px}}
 
 #glow,.feelGo{display:none}
-.tkH{grid-column:1/-1;margin:10px 4px 0;font-size:19px;font-weight:800;letter-spacing:-.04em;color:#d9ffe6}.tkH[hidden]{display:none}
+.tkH{grid-column:1/-1;display:flex;align-items:center;gap:14px;margin:54px 2px 6px;font-size:clamp(28px,3.4vw,38px);line-height:1.15;font-weight:850;letter-spacing:-.055em;color:#fff}.tkH::before{content:'';flex:none;width:8px;height:.95em;border-radius:4px;background:var(--hd,#7dffb0)}.tkH::after{content:'';flex:1;height:1px;background:#ffffff2b}.tkH i{font-style:normal;font-size:17px;font-weight:650;letter-spacing:-.02em;color:#c9c7d3}.tkH:first-child{margin-top:16px}.tkW{--hd:#ffdf4a}.tkH[hidden]{display:none}
 body[data-room=sport]{background:radial-gradient(90% 70% at 50% 0,#17352a,#07060f 70%)}
 body[data-room=sport] :is(#cv,#marks,#walkTip,#sitNear,#up,#tMap){display:none!important}
 body[data-room=sport][data-scr=seat] #glow{display:block;position:fixed;inset:-60px;background:#000 center/cover;filter:blur(46px) brightness(.34) saturate(1.2)}
@@ -378,3 +372,5 @@ body[data-room=sport] .loop9[aria-pressed=true]{background:#fff;color:#17141f;bo
 #tickets:not(.mine) #mySeats{display:none!important}#tickets.mine :is(#tkList,.th p){display:none!important}
 #tickets.mine #mySeats>b{display:none}#tickets.mine #mySeats>div{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(260px,100%),1fr));gap:12px;overflow:visible;margin-top:22px}
 @media(max-width:560px){#tickets .th{padding-top:52px}}
+
+#tkCat~#tkList .tkH,.tkH{scroll-margin-top:106px!important}@media(max-width:760px){.tkH{margin-top:44px;scroll-margin-top:112px!important}}

@@ -13,11 +13,15 @@
   var GLYPH = {'설렘': '하트', '웃음': '별', '뭉클': '물방울', '멋짐': '멋짐', '귀여움': '귀여움'}, chain = Promise.resolve();
   function keyOf(){ var a = crypto.getRandomValues(new Uint8Array(8)), s = ''; a.forEach(function(x){ s += String.fromCharCode(x); }); return btoa(s).slice(0, 11).replace(/\+/g, '-').replace(/\//g, '_'); }
   // m: {id, t(영상의 초), len, feel, memo, line, seat, tall} · tree: 트리 이름
-  function toMoment(m, tree){ var t = Math.max(0, m.t), end = t + 8; if (m.len) end = Math.min(m.len, end); var st = Math.max(0, t - 4); if (end <= t) { t = Math.max(0, end - 1); st = Math.max(0, t - 4); } var text = (m.memo || '').trim(), r = function(x){ return Math.round(x * 10) / 10; };
+  function toMoment(m, tree){ var t = Math.max(0, m.t), end = t + 8; if (m.len) end = Math.min(m.len, end); var st = Math.max(0, t - 4); if (m.to > m.from) { st = Math.max(0, m.from); end = m.len ? Math.min(m.len, m.to) : m.to; t = Math.min(end - 1, Math.max(st, t)); } if (end <= t) { t = Math.max(0, end - 1); st = Math.max(0, t - 4); } var text = (m.memo || '').trim(), r = function(x){ return Math.round(x * 10) / 10; };
     return {momentKey: keyOf(), id: m.id, start: r(st), hit: r(t), end: r(end), whole: false, out: false, note: (m.line || '').trim() || m.seat, memo: text, ticks: text ? [{line: 0, t: r(t)}] : [], shape: GLYPH[m.feel] || '', vertical: !!m.tall, videoTitle: ((m.title || tree) + ' ' + m.seat).slice(0, 64), at: Date.now()}; }
   window.러브트리 = {
     // 한 번에 하나씩 차례로(빠르게 두 번 눌러도 트리가 둘 생기지 않게)
     내트리담기: function(tree, m){ return chain = chain.catch(function(){}).then(function(){ return VipMember.save(tree, toMoment(m, tree)); }); },
+    // 공연 한 편이나 여럿을 한 번에: 이미 있는 순간은 빼고 나머지를 담는다. key 가 있으면 그 트리에
+    내트리심기: function(tree, l, key){ return chain = chain.catch(function(){}).then(function(){ return VipMember.saveAll(tree, l.map(function(m){ return toMoment(m, tree); }), key || ''); }); },
+    내트리들: function(){ return VipMember.trees().catch(function(){ return []; }); },
+    소리알리기: function(text){ return VipMember.report(text); },
     // 같은 장면을 다시 누르면 새로 적지 않고 있던 것을 돌려준다. kept: 이 기기에 적혔는가
     순간담기: function(m){ var a = get('moments', []), old = a.filter(function(x){ return x.id === m.id && x.seat === m.seat && Math.abs((x.hit != null ? x.hit : x.start) - m.hit) < 1.5; })[0]; if (old) return {at: old.at, kept: true, had: true}; a.push(m); var ok = set('moments', a); tell({t: 'moment'}); return {at: m.at, kept: ok, had: false}; },
     순간들: function(){ return get('moments', []); },

@@ -552,7 +552,7 @@ test('#3213 담기 창: 빈 화면 가운데의 링크 칸 → 나란한 두 단
     await openComposer(p);
     assert.equal(await p.evaluate(() => document.getElementById('composer').classList.contains('empty')), true);
     const card = await box(p, '#urlBox'), room = await box(p, '#scene'); assert.ok(Math.abs(card.x + card.w / 2 - width / 2) < 3 && card.y > room.y && card.y < room.y + room.h * 0.45, width + ' 링크 칸은 가로 가운데이고 타일 셋보다 위다 ' + JSON.stringify(card));
-    assert.deepEqual(await p.locator('#findRow > *,#two11 b').evaluateAll((l) => l.map((e) => e.innerText.trim())), ['유튜브에서 찾기', '틱톡에서 찾기', '채널 통째로', '재생목록 통째로', '북마크 이사']);
+    assert.deepEqual(await p.locator('#findRow > *,#two11 b').evaluateAll((l) => l.map((e) => e.innerText.trim())), ['유튜브에서 찾기', '틱톡에서 찾기', '공연에서 담기', '채널 통째로', '재생목록 통째로', '북마크 이사']);
     await p.locator('#person').fill(name); await typed(p, film('newTree' + width + (width < 1000 ? '1' : '')));
     const a = await box(p, '#tap'), b = await box(p, '#whole'); assert.ok(Math.abs(a.y - b.y) < 1 && Math.abs(a.w - b.w) < 5 && b.x > a.x + a.w, width + ' 두 단추는 나란히 같은 크기'); assert.deepEqual([await p.locator('#tap').innerText(), await p.locator('#whole').innerText()], ['이 부분만', '영상 전체']);
     assert.deepEqual([state.sceneCalls, state.searches], [[], []], '주소를 붙인 것만으로는 유튜브 찾기도 장면 후보도 부르지 않는다');

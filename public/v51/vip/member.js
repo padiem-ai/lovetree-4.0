@@ -110,6 +110,27 @@ async function save(name, x) {
   if (!s.trees.some((y) => y.moments.some((m) => m.momentKey === x.momentKey))) throw new Error('503');
   return { key, url: '/v51/tree?t=' + encodeURIComponent(key), momentKey: x.momentKey };
 }
+// 여러 장면을 한 번에. 이름이 같은 내 트리(또는 key 의 트리)에 없는 것만 잇는다. 같은 규칙으로 다시 읽어 확인한다
+async function saveAll(name, xs, key = '') {
+  const s = await open(), lack = (have) => { const out = []; for (const x of xs) if (![...have, ...out].some((y) => same(x, y))) out.push(x); return out; };
+  if (!s.nick) {
+    const d = s.draft() || { name, skin: '', skinFree: true, moments: [], looks: {}, loose: [] }, more = lack(d.moments);
+    if (more.length) { s.setDraft({ ...d, moments: [...d.moments, ...more] }); if (!holds(more.at(-1).momentKey)) throw new Error('full'); }
+    return { guest: true, url: '/v51/new', n: d.moments.length + more.length };
+  }
+  const t = s.trees.find((y) => y.kind === 'basic' && !y.play && !y.copied && (key ? y.key === key : y.name === name)); if (key && !t) throw new Error('404');
+  const more = lack(t?.moments || []), at = (k) => '/v51/tree?t=' + encodeURIComponent(k); if (!more.length) return { key: t.key, url: at(t.key), n: t.moments.length };
+  const saved = await s.put({ key: t?.key, name: t?.name || name, fresh: !t, skin: '' }, more); loadedAt = Date.now();
+  const now = s.trees.find((y) => y.key === saved); if (!now || !more.every((x) => now.moments.some((m) => m.momentKey === x.momentKey))) throw new Error('503');
+  return { key: saved, url: at(saved), n: now.moments.length };
+}
+const trees = async () => { const s = await open(); return s.nick ? s.trees.filter((y) => y.kind === 'basic' && !y.play && !y.copied) : []; };
+// [소리가 안 맞아요]: 의견 보내기와 같은 곳에 남긴다
+async function report(text) {
+  await first; if (!known) throw new Error('401');
+  const r = await fetch('/api/feedback', { method: 'POST', credentials: 'same-origin', headers: { accept: 'application/json', 'content-type': 'application/json' }, body: JSON.stringify({ category: 'bug', body: text, context: {} }) });
+  if (!r.ok) throw new Error(String(r.status));
+}
 // 담은 뒤에 쓴 한 줄. 손님일 때 담고 그사이 로그인했으면 심긴 순간을 찾아 적는다
 async function line(saved, text) {
   if (!saved?.momentKey || !text) return false;
@@ -177,6 +198,6 @@ const first = (async () => {
 export const owned = !!(get(local, OWNER) || get(tab, OWNER) || get(local, 'lt72.keep11.owner'));
 export { first };
 window.VipMember = {
-  save, line, sync, get gone() { return gone; }, get id() { return known; },
+  save, saveAll, trees, report, line, sync, get gone() { return gone; }, get id() { return known; },
   async me() { await first; if (!known) return null; await code(); if (!Store.nick) await load(); return Store.nick ? { name: Store.nick, characterId: Store.me.characterId } : null; }
 };

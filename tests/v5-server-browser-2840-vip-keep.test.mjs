@@ -34,8 +34,8 @@ test('#3376 다가가기: 저장이 안 되면 담겼다고 말하지 않고, �
   await sit(p); await at(p, 50); await pick(p); await said(p, '지금은 내 트리에 못 담았어'); assert.equal(await p.locator('#msg a').count(), 0, '[트리 보기]가 없다'); assert.equal((await vipTrees(server)).length, 0);
   // 공연을 나와 심기: 못 심으면 심겼다고 말하지 않고 단추가 남는다
   await p.evaluate(() => document.getElementById('up').click()); await until(p, () => vip.s.state === 'hall' && !vip.s.busy); await p.locator('#out').click(); await until(p, () => vip.s.state === 'exit' && !vip.s.busy);
-  await p.locator('#plant').click(); await until(p, () => /못 심었어/.test(document.getElementById('exS').textContent)); assert.equal(await p.locator('#plant').isVisible(), true);
-  down = false; await until(p, () => !vip.s.busy); await p.locator('#plant').click(); await until(p, () => /나무 한 그루가 됐어/.test(document.getElementById('exS').textContent)); const mine = await vipTrees(server); assert.deepEqual([mine.length, mine[0].moments.length], [1, 1]);
+  const seen = p.locator('#exNote').getByRole('button', { name: /^내가 본 자리만 1$/ }); await p.locator('#plant').click(); await seen.click(); await until(p, () => /못 심었어/.test(document.getElementById('exS').textContent)); assert.equal(await p.locator('#plant').isVisible(), true);
+  down = false; await until(p, () => !vip.s.busy); await p.locator('#plant').click(); await seen.click(); await until(p, () => /나무 한 그루가 됐어/.test(document.getElementById('exS').textContent)); const mine = await vipTrees(server); assert.deepEqual([mine.length, mine[0].moments.length], [1, 1]);
   assert.deepEqual(errors, []);
 });
 
