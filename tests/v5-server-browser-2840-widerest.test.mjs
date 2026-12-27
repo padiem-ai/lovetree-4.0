@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { chromium } from 'playwright';
 import { REQUIRE, SITE, device, launchV5BrowserWithYouTubeFake, startV5Server } from './helpers/v5-server-2840.mjs';
-import { clean51, open51 } from './helpers/v5-server-2840-tree.mjs';
+import { clean51, open51, press51 } from './helpers/v5-server-2840-tree.mjs';
 
 const skip = existsSync(chromium.executablePath()) ? false : 'Chromium 이 없어 건너뜁니다', SKIP = (ms) => ({ skip: REQUIRE ? false : skip, timeout: ms });
 const start = async (t) => {
@@ -32,7 +32,7 @@ test('#3213 41-1 · 51-4: 큰 지도 아래줄에 느낌 줄이 서고, 고른 �
   await dev.go('/v51/'); const key = await save(dev); await open51(dev, key);
   for (const [w, h] of [[1366, 900], [768, 1024]]) {
     await p.setViewportSize({ width: w, height: h }); await p.waitForTimeout(250);
-    await open51(dev, key); await p.locator('#seeBig').click();
+    await open51(dev, key); await press51(p, '#seeBig');
     await until(p, () => Detail.open && !document.getElementById('mapAll').hidden && document.querySelectorAll('#mapAll .dc').length === 6);
     await p.evaluate(clean); await p.waitForTimeout(300);
     const got = await p.evaluate((w) => {
@@ -55,7 +55,7 @@ test('#3213 41-1 · 51-4: 큰 지도 아래줄에 느낌 줄이 서고, 고른 �
   }
   // 느낌 고르기: 한 느낌만 남기고, 다시 누르면 모두로 돌아온다
   await p.setViewportSize({ width: 1366, height: 900 }); await p.waitForTimeout(200);
-  await open51(dev, key); await p.locator('#seeBig').click();
+  await open51(dev, key); await press51(p, '#seeBig');
   await until(p, () => Detail.open && !document.getElementById('mapAll').hidden);
   await p.waitForTimeout(300);
   await p.locator('#mapAll .feelBar button', { hasText: '웃음' }).click();
@@ -80,7 +80,7 @@ test('#3213 51-5: 큰 지도 카드를 누르면 가운데 창이 디자인 자�
   await dev.go('/v51/'); const key = await save(dev); await open51(dev, key);
   for (const [w, h, box] of [[1366, 900, [163, 129, 1040, 585]], [768, 1024, [48, 294, 672, 378]]]) {
     await p.setViewportSize({ width: w, height: h }); await p.waitForTimeout(250);
-    await open51(dev, key); await p.locator('#seeBig').click();
+    await open51(dev, key); await press51(p, '#seeBig');
     await until(p, () => Detail.open && !document.getElementById('mapAll').hidden);
     await p.waitForTimeout(300); await p.locator('#mapAll .dc').first().click();
     await until(p, () => { const f = document.querySelector('.bigPop iframe'); return !!f; });
@@ -182,7 +182,7 @@ test('#3213 57-2: 큰 메모장이 덮는 동안 재생기는 멈추고, 닫으�
   await p.goto(server.origin + '/auth/login?next=%2Fv5%2F', { waitUntil: 'load' }); await p.waitForFunction(() => typeof Store === 'object' && Store.nick === 'tester_a', null, { timeout: 20000 });
   const dev = { ctx, p, errors, go: (path) => p.goto(server.origin + path, { waitUntil: 'load' }) };
   await dev.go('/v51/'); const key = await save(dev, six, 'book'); await open51(dev, key);
-  await p.locator('#seeBig').click();
+  await press51(p, '#seeBig');
   await until(p, () => !!document.querySelector('#treeShape .limeBox').shadowRoot.querySelector('.book.full .bkPhoto .node'));
   await p.waitForTimeout(900);
   await p.evaluate(() => { document.querySelector('#treeShape .limeBox').shadowRoot.querySelector('.book.full .bkPhoto .node').click(); TreePage.play(TreePage.now.momentKey); });
@@ -223,7 +223,7 @@ test('#3213 57-2: 메모장이 덮는 동안의 여러 경우에도 재생기는
   await p.goto(server.origin + '/auth/login?next=%2Fv5%2F', { waitUntil: 'load' }); await p.waitForFunction(() => typeof Store === 'object' && Store.nick === 'tester_a', null, { timeout: 20000 });
   const dev = { ctx, p, errors, go: (path) => p.goto(server.origin + path, { waitUntil: 'load' }) };
   await dev.go('/v51/'); const key = await save(dev, six, 'book'); await open51(dev, key);
-  await p.locator('#seeBig').click();
+  await press51(p, '#seeBig');
   await until(p, () => !!document.querySelector('#treeShape .limeBox').shadowRoot.querySelector('.book.full .bkPhoto .node'));
   const probe = () => p.evaluate(() => {
     const sr = document.querySelector('#treeShape .limeBox').shadowRoot, ph = sr.querySelector('.bkPhoto .node')?.getBoundingClientRect(), seat = sr.querySelector('.bkSeat');

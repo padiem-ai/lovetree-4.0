@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { startV5Server, SITE, REQUIRE, VIDEO, device } from './helpers/v5-server-2840.mjs';
 import { launchBrowser, skip } from './helpers/v5-server-2840-browser.mjs';
+import { press51 } from './helpers/v5-server-2840-tree.mjs';
 
 const SKIP = (timeout) => ({ skip: REQUIRE ? false : skip, timeout });
 const OLD = Date.UTC(2025, 0, 2, 3, 4, 5);
@@ -17,7 +18,7 @@ async function open(t, width = 1280) {
     await d.go('/v51/tree?t=' + key);
     await until(d.p, (k) => document.documentElement.classList.contains('up') && typeof TreePage === 'object' && TreePage.tree?.key === k, key, 20000);
   };
-  const menu = async () => { await d.p.locator('#seeMenu').click(); await until(d.p, () => !document.getElementById('momentMenu').hidden); };
+  const menu = async () => { await press51(d.p, '#seeMenu'); await until(d.p, () => !document.getElementById('momentMenu').hidden); };
   const chooser = async () => { await d.p.locator('#momentMenu button', { hasText: '다른 트리로 옮기기' }).click(); await until(d.p, () => [...document.querySelectorAll('#momentMenu button')].some((b) => b.textContent === '+ 새 트리')); };
   return { server, browser, d, p: d.p, tree, menu, chooser };
 }

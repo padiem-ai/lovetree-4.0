@@ -1142,6 +1142,7 @@ globalThis.LANG={
  "useSave":"Tap [Save] and paste a YouTube link|You can save the whole video or trim just the good part|Add a one-line impression when saving to find it more easily later",
  "useSeeT":"Viewing a tree",
  "useSee":"Tap [Trees] and tap a tree to watch from the first moment|Use [Change view] to see the same tree as a tree · book · LP look|Tap [Expand] to see the tree fill the screen",
+ "use51_seeP":"In ⋯, open the viewing order to sort by date or by feeling|Tap [Watch] to move in on a moment and play it|Use [Shape] to see the same tree as a tree · book · LP",
  "useLookT":"Browsing other Lovees",
  "useFeelT":"Notes and comments",
  "useFeel":"The [Note] under a moment is visible only to you at first|Comments are shared with the Lovees watching that moment",

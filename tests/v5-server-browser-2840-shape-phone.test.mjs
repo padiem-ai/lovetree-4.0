@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { startV5Server, SITE, VIDEO, REQUIRE, device, serverTrees } from './helpers/v5-server-2840.mjs';
 import { skip, launchBrowser } from './helpers/v5-server-2840-browser.mjs';
 import { LEAF_MOMENTS, leafSave, leafIn, leafUntil, phoneShape } from './helpers/v5-server-2840-phone.mjs';
+import { press51, draftTree51 } from './helpers/v5-server-2840-tree.mjs';
 
 const PHONE = 390;
 const opts = (timeout) => ({ skip: REQUIRE ? false : skip, timeout });
@@ -36,6 +37,11 @@ async function leafOpen(dev, key) {
   await dev.p.evaluate(() => { document.getElementById('seeShape').click(); [...document.querySelectorAll('#shapeMenu button')].find((b) => b.textContent === SHAPES.book.name).click(); });
   await leafIn(dev.p, '.volume').waitFor();
 }
+// 심기 전 트리: 휴대폰에서도 작은 판과 구석의 친구가 그대로인 화면이다(저장한 트리는 디자인 11판의 화면으로 열린다)
+async function leafDraft(dev, moments, guest = true) {
+  await draftTree51(dev.p, { skin: 'book', moments, guest });
+  await leafIn(dev.p, '.volume').waitFor();
+}
 const leafNow = (p) => p.evaluate(() => {
   const el = document.getElementById('treeShape').lime.el, a = el.getRootNode().activeElement;
   return { at: TreePage.at, on: TreePage.playing, frames: document.querySelectorAll('iframe').length + el.querySelectorAll('iframe').length, focus: a ? String(a.className || a.dataset.pick || a.tagName) : '' };
@@ -47,7 +53,7 @@ const leafSaved = async (server, name) => (await serverTrees(server)).find((t) =
 const leafFace = (p) => p.evaluate(() => { const v = document.getElementById('treeShape').lime.el.querySelector('.volume'); return [TreePage.at, v.dataset.face, v.hasAttribute('data-single')]; });
 const leafFaceIs = (p, at, face) => leafUntil(p, ([at, face]) => TreePage.at === at && document.getElementById('treeShape').lime.el.querySelector('.volume').dataset.face === face, [at, face]);
 
-test('#3063 5.1 그림책 390: 표지로 닫혀 있고, 한 면씩 넘겨도 영상이 나오지 않으며, 책등을 길게 눌러 순서를 바꾼다', opts(60000), async (t) => {
+test('#3063 5.1 그림책 390: 펼친 채 열리고, 한 면씩 넘겨도 영상이 나오지 않으며, 책등을 길게 눌러 순서를 바꾼다', opts(60000), async (t) => {
   const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: PHONE }), { p } = dev, L = (s) => leafIn(p, s), drag = await finger(dev);
   const key = await leafSave(p, '그림책 시험', LEAF_MOMENTS(5));
   // 4.x 에서 가지를 친 트리: 뒤의 셋이 첫 순간에서 갈라져 나온다.
@@ -58,12 +64,11 @@ test('#3063 5.1 그림책 390: 표지로 닫혀 있고, 한 면씩 넘겨도 영
     if (!res.ok) throw new Error('가지 넣기 ' + res.status + ' ' + await res.text());
   }, key);
   await leafOpen(dev, key);
-  assert.equal(await L('.jacket').count(), 1, '들어오면 표지로 닫혀 있다');
-  await L('.jacket').focus(); await p.keyboard.press('Enter'); await L('.jacket').waitFor({ state: 'detached' });
-  // 휴대폰은 한 면씩 본다: 글 면 → 사진 면 → 다음 순간의 글 면. [한 장 넘기기]는 두 면일 때의 단추라 없고, 책 옆의 › 에 초점이 선다.
-  await leafUntil(p, () => document.getElementById('treeShape').lime.el.getRootNode().activeElement?.matches('.pbSide.go'));
+  assert.equal(await L('.jacket').count(), 0, '휴대폰(디자인 11판)은 화면 가득 펼친 책으로 연다');
+  // 휴대폰은 한 면씩 본다: 글 면 → 사진 면 → 다음 순간의 글 면. [한 장 넘기기]는 두 면일 때의 단추라 없고, 책 옆의 › 로 넘긴다.
+  await L('.pbSide.go').focus();
   assert.deepEqual(await leafFace(p), [0, 'L', true], '펼치면 첫 순간의 글 면이고 한 면씩 본다');
-  assert.deepEqual([await L('.pbTurn').first().isVisible(), await L('.pbSide').count(), await L('.pbGo').first().isVisible()], [false, 2, false], '[한 장 넘기기]는 없고 책 옆에 ‹ › 가 있다. [이 순간]은 사진 면에 있다');
+  assert.deepEqual([await L('.pbTurn').first().isVisible(), await L('.pbSide').count(), await L('.pbGo').first().isVisible()], [false, 2, true], '[한 장 넘기기]는 없고 책 옆에 ‹ › 가 있다. 화면 가득한 책에는 [이 순간]이 바로 보인다');
   // 글쇠 ← →
   await p.keyboard.press('ArrowRight'); await leafFaceIs(p, 0, 'R');
   let now = await leafNow(p);
@@ -78,11 +83,12 @@ test('#3063 5.1 그림책 390: 표지로 닫혀 있고, 한 면씩 넘겨도 영
   now = await leafNow(p);
   assert.deepEqual([now.on, now.frames], [false, 0], '밀어 넘겨도 영상이 나오지 않는다');
   await p.waitForTimeout(150);      // 민 뒤 80ms 안의 누름은 밀기의 끝으로 보고 받지 않는다
-  // 사진 면의 [이 순간]을 눌러야 재생기가 돈다. › 로 넘기면 멈춘다.
-  await L('.volume .pbGo').tap(); await leafPlaying(p, true);
-  assert.equal((await leafNow(p)).frames, 1, '[이 순간]을 누르면 재생기 하나가 돈다');
-  await L('.pbSide.go').tap(); await leafFaceIs(p, 1, 'L'); await leafPlaying(p, false);
-  await L('.pbSide').first().tap(); await leafFaceIs(p, 0, 'R');
+  // [보기]나 글 면의 [이 순간]을 눌러야 재생기가 돈다. › 로 넘기면 멈춘다.
+  await p.locator('#pkBar [data-k=go]').tap(); await leafPlaying(p, true);
+  assert.equal((await leafNow(p)).frames, 1, '[보기]를 누르면 재생기 하나가 돈다');
+  assert.deepEqual(await leafFace(p), [0, 'L', true], '글 면에서 [보기]를 누르면 사진 면으로 넘겨 그 자리에서 튼다');
+  await L('.pbSide.go').tap(); await leafFaceIs(p, 0, 'R'); await leafPlaying(p, false);
+  await L('.pbSide').first().tap(); await leafFaceIs(p, 0, 'L');
   // 책등: 손가락으로 길게 눌러 끌기, 그리고 글쇠
   const before = await leafSaved(server, '그림책 시험');
   const a = await L('.pbSpines [data-pick="0"]').boundingBox(), b = await L('.pbSpines [data-pick="2"]').boundingBox();
@@ -96,9 +102,8 @@ test('#3063 5.1 그림책 390: 표지로 닫혀 있고, 한 면씩 넘겨도 영
   const after = await leafSaved(server, '그림책 시험'), by = (tree) => Object.fromEntries(tree.moments.map(({ updatedAt, ...m }) => [m.id, m]));
   assert.deepEqual(by(after), by(before), '순서를 바꿔도 순간의 가지와 다른 칸은 그대로다');
   await leafOpen(dev, key);
-  assert.equal(await L('.jacket').count(), 1, '다시 들어오면 또 표지로 닫혀 있다');
+  assert.equal(await L('.jacket').count(), 0, '다시 들어와도 펼친 책이다');
   assert.deepEqual(await leafOrder(p), [2, 3, 1, 5, 4], '바꾼 순서가 저장돼 있다');
-  await p.click('#seeBig'); await L('.jacket').waitFor({ state: 'detached' });
   assert.ok(await L('.pbCap').first().isVisible(), '전체 화면은 펼친 스케치북이다');
   assert.deepEqual(await leafFace(p), [0, 'L', true], '전체 화면도 한 면씩 본다');
   assert.deepEqual(dev.errors, []);
@@ -120,12 +125,10 @@ test('#3063 날짜 메모지 390: 달력에서 붙이기·고치기·삭제, 실
     await dev.go('/v51/tree?t=' + encodeURIComponent(key));
     await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
     await p.waitForTimeout(200);
-    // 마인드맵의 [전체 보기]는 큰 지도라(#3213 의 41-6), 달력을 먼저 고르고 연다
+    // 휴대폰(디자인 11판)은 모양이 늘 화면 가득이다
     await p.evaluate(() => { document.getElementById('seeShape').click(); [...document.querySelectorAll('#shapeMenu button')].find((b) => b.textContent === SHAPES.calendar.name).click(); });
     await p.waitForFunction(() => document.getElementById('treeShape').dataset.shape === 'calendar', null, { timeout: 5000 });
     await p.waitForTimeout(400);
-    await p.click('#seeBig');
-    await p.waitForFunction(() => document.getElementById('treePage').classList.contains('bigStage'));
     await shape.locator('.dayMemo').waitFor({ timeout: 5000 });
   };
   const says = (re) => p.waitForFunction((src) => new RegExp(src).test(document.querySelector('#treeShape').querySelector('.limeBox').shadowRoot.querySelector('.dmMsg')?.textContent || ''), re.source, { timeout: 5000 });
@@ -237,8 +240,7 @@ test('5.1 휴대폰 그림책: 기본 자리의 AI 친구만 책등 위로 비�
   for (const width of [360, 390]) for (const n of [5, 8, 20]) {
     const dev = await device(browser, server.origin, { width }), { p } = dev;
     if (width === 360) await p.setViewportSize({ width, height: 800 });
-    const key = await leafSave(p, '그림책 자리', LEAF_MOMENTS(n, 'seat' + width + 'x' + n));
-    await leafOpen(dev, key);
+    await leafDraft(dev, LEAF_MOMENTS(n, 'seat' + width + 'x' + n), false);
     const L = (s) => leafIn(p, s), ball = p.locator('#limoBall');
     const cover = async () => {
       await L('.pbShut').click();
@@ -310,8 +312,7 @@ test('#3288 휴대폰 그림책: 순서 바꾸기 알림과 리모네 친구가 
   const { server, browser } = await start(t);
   for (const width of [360, 390]) for (const n of [5, 8, 20]) {
     const dev = await device(browser, server.origin, { width }), { p } = dev, L = (s) => leafIn(p, s), drag = await finger(dev);
-    const key = await leafSave(p, '그림책 잼', LEAF_MOMENTS(n));
-    await leafOpen(dev, key);
+    await leafDraft(dev, LEAF_MOMENTS(n), false);
     await L('.jacket').focus(); await p.keyboard.press('Enter'); await L('.jacket').waitFor({ state: 'detached' });
     await p.waitForTimeout(600);
     const spineBoxes = () => L('.pbSpines [data-pick]').evaluateAll((l) => l.map((b) => { const r = b.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; }));
@@ -386,12 +387,12 @@ test('#3281 넓은 묶음 실패: 저장한 꾸미기와 마인드맵 색도 휴
   await p.route('**/limone/{,_*.}pc-shape.css', route => route.abort(), { times: 1 });
   await dev.go('/v51/tree?t=' + encodeURIComponent(key));
   await leafIn(p, '.love .canvas').waitFor();
-  await p.locator('#seeBig').click();
+  await press51(p, '#seeBig');
   await leafIn(p, '.love.full .canvas').waitFor();
   assert.equal(await p.evaluate(() => TreePage.tree.looks.dress.love.bg), 'sky');
   const button = await p.locator('#seeDress').isVisible();
   const bg = await leafIn(p, '.love .canvas').evaluate(e => e.style.background);
-  await p.locator('#seeShape').click();
+  await press51(p, '#seeShape');
   const name = await p.evaluate(() => SHAPES.mind.name);
   await p.locator('#shapeMenu').getByRole('button', { name, exact: true }).click();
   const leaves = leafIn(p, '.leafy');
@@ -420,12 +421,12 @@ const phoneLook = (p) => p.evaluate(() => {
     film: one('.statue .scene.active .film'), wall };
 });
 const near = (a, b, d, say) => assert.ok(Math.abs(a - b) <= d, say + ': ' + a + ' 은 ' + b + ' 과 ' + d + ' 안에서 같아야 한다');
-test('#3213 휴대폰의 작은 판: 높이와 여섯 모양이 확정 디자인의 치수이고, 낮은 화면과 긴 이름에서도 넘치거나 겹치지 않는다', opts(150000), async (t) => {
+test('#3213 휴대폰의 작은 판(심기 전 트리): 높이와 여섯 모양이 확정 디자인의 치수이고, 낮은 화면과 긴 이름에서도 넘치거나 겹치지 않는다', opts(150000), async (t) => {
   const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: PHONE }), { p } = dev, long = '아주 길게 적은 순간의 이름이 두 줄을 넘겨도 단추를 덮지 않는지 보는 이름 '.repeat(3).trim();
   const make = (n, k) => LEAF_MOMENTS(n, k).map((m, i) => ({ ...m, vertical: false, memo: i ? m.memo : '이 장면에서 처음 빠졌다' }));
-  const key = await leafSave(p, '휴대폰 판', make(20, 'ph')), full = await leafSave(p, '서른 판', make(30, 'pf').map((m, i) => i ? m : { ...m, note: long }));
+  const key = make(20, 'ph'), full = make(30, 'pf').map((m, i) => i ? m : { ...m, note: long });      // 작은 판은 심기 전 트리에 남아 있다
   await p.setViewportSize({ width: 390, height: 844 });
-  await leafOpen(dev, key);
+  await leafDraft(dev, key);
   for (const id of ['blossom', 'cells', 'index', 'lp', 'statue', 'wall']) {
     await phoneShape(p, id);
     const v = await phoneLook(p);
@@ -439,7 +440,7 @@ test('#3213 휴대폰의 작은 판: 높이와 여섯 모양이 확정 디자인
   }
   // 낮은 화면(360×640)의 서른 순간과 긴 이름
   await p.setViewportSize({ width: 360, height: 640 });
-  await leafOpen(dev, full);
+  await leafDraft(dev, full);
   for (const id of ['blossom', 'cells', 'index', 'lp']) {
     await phoneShape(p, id);
     const v = await phoneLook(p);

@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { startV5Server, SITE, REQUIRE, page, device, saveTree } from './helpers/v5-server-2840.mjs';
-import { open51, tapTalk } from './helpers/v5-server-2840-tree.mjs';
+import { open51, tapTalk, press51 } from './helpers/v5-server-2840-tree.mjs';
 import { launchBrowser, skip } from './helpers/v5-server-2840-browser.mjs';
 
 const up = async (dev, path) => { await dev.go(path); await dev.p.waitForFunction(() => document.documentElement.classList.contains('up') && !!TreePage.tree, null, { timeout: 20000 }); };
@@ -26,7 +26,7 @@ test('#3185 화면: 추천 트리 댓글 칸 — 친구의 말이 이름·얼굴
     assert.ok(owner.text.includes('러브트리 추천') && owner.text.includes('로지'), width + ': 주인은 캐릭터 이름으로 ' + JSON.stringify(owner));
     assert.match(owner.face, /\/v5\/limone\/assets\/rosie_(64|96)\.png$/, width + ': 주인 얼굴은 확정 디자인 그대로');
     assert.equal(owner.links, 0, width + ': 주인이 회원 화면으로 이어지지 않는다');
-    await g.p.locator('#treeWho').click();
+    if (width <= 760) { await press51(g.p, '#seeMenu'); const said = g.p.locator('#momentMenu .menuNote', { hasText: '러브트리 추천' }); await said.click(); assert.equal(await g.p.locator('#momentMenu button', { hasText: '러브트리 추천' }).count(), 0, '휴대폰은 ⋯ 안에 이름만 있다'); await g.p.keyboard.press('Escape'); } else await g.p.locator('#treeWho').click();
     assert.equal(new URL(g.p.url()).searchParams.get('g'), 's1', width + ': 주인을 눌러도 화면 이동이 없다');
     // 댓글 칸은 추천 트리에서도 열린다.
     assert.equal(await g.p.evaluate(() => document.getElementById('seeTalk').hidden), false, width + ': 추천 트리에도 댓글 칸이 있다');
@@ -44,7 +44,7 @@ test('#3185 화면: 추천 트리 댓글 칸 — 친구의 말이 이름·얼굴
     // 수: 진짜 댓글만 세린다 — words 줄은 수에 안 들어간다.
     assert.equal((await g.p.evaluate(() => document.getElementById('seeTalk').textContent)).trim(), '댓글', width + ': 수에 안 들어간다 — 진짜 댓글만');
     // 다른 순간의 말도 그 자리에: 다음 순간 네 번 → '나도 여기서 멈췄어'(레미).
-    for (let i = 0; i < 4; i++) await g.p.locator('#seeNext').click();
+    for (let i = 0; i < 4; i++) await press51(g.p, '#seeNext');
     await g.p.waitForFunction(() => document.querySelector('#sidePanel .talks li.wordRow b')?.textContent === '레미', null, { timeout: 8000 });
     const moved = await g.p.evaluate(() => { const li = document.querySelector('#sidePanel .talks li.wordRow'); return { name: li.querySelector('b').textContent, text: li.querySelector('p').textContent }; });
     assert.deepEqual(moved, { name: '레미', text: '나도 여기서 멈췄어' }, width + ': 순간마다 그 순간의 말');

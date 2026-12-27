@@ -8,7 +8,7 @@ import vm from 'node:vm';
 import { startV5Server, ROOT, SITE, VIDEO, REQUIRE, page, nick, device, LANGS5, hangulLeft, langPage, MOMENTS, saveTree, openTree, tightOn, PLAY7, arcade, playMe, skipTour, arcadeAudit, F_MOMENTS, fOpenTree, fGuest, heroGuest, heroHead, V4, shapeAudit, V15, shapeAudit15, cupAudit, auditHitOwners , launchV5BrowserWithYouTubeFake } from './helpers/v5-server-2840.mjs';
 import { validateState } from '../public/v41/domain.mjs';
 import { chromium, skip, launchBrowser } from './helpers/v5-server-2840-browser.mjs';
-import { tapTalk } from './helpers/v5-server-2840-tree.mjs';
+import { tapTalk, press51 } from './helpers/v5-server-2840-tree.mjs';
 import { settleRects } from './helpers/v5-steady-2840.mjs';
 
 test('#3000 언어 잇기: 4.1 에서 고른 언어(lt41.lang)를 v5 가 따르고, v5 에서 고르면 4.1 저장값도 바뀌며, 4.1 링크는 ?lang 을 단다', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
@@ -306,11 +306,11 @@ async function hitAuditScreens(browser, server, width, themes) {
     await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree, null, { timeout: 20000 });
     await p.waitForTimeout(600);
     await run(p, tag + ' tree');
-    await p.locator('#seeShape').click();
+    await press51(p, '#seeShape');
     await p.waitForFunction(() => !document.getElementById('shapeMenu').hidden, null, { timeout: 5000 });
     await p.waitForTimeout(250);
     await run(p, tag + ' shape-menu', { within: '#shapeMenu' });
-    await p.locator('#seeShape').click();
+    await press51(p, '#seeShape');
     await p.waitForTimeout(200);
     await tapTalk(p);
     await p.waitForFunction(() => !document.getElementById('sidePanel').hidden, null, { timeout: 8000 });

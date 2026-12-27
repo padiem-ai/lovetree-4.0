@@ -8,7 +8,7 @@ import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { startV5Server, SITE, REQUIRE, device, page } from './helpers/v5-server-2840.mjs';
 import { skip, launchBrowser } from './helpers/v5-server-2840-browser.mjs';
-import { open51 } from './helpers/v5-server-2840-tree.mjs';
+import { open51, press51 } from './helpers/v5-server-2840-tree.mjs';
 
 const opts = { skip: REQUIRE ? false : skip, timeout: 120000 };
 const until = (p, fn, arg) => p.waitForFunction(fn, arg, { timeout: 10000 });
@@ -107,7 +107,7 @@ const publish = async (key) => (await server.publish({
   subjectId: 'subject-a', treeId: key, shareId: ('widePlayShare' + String(++shareSeq).padStart(11, '0'))
 })).shareId;
 const openFull = async (p) => {
-  await p.locator('#seeBig').click();
+  await press51(p, '#seeBig');
   await until(p, () => document.getElementById('treePage').classList.contains('bigStage'));
 };
 
@@ -348,7 +348,7 @@ test('#3213 그림책·달력 [전체 보기] 첫 누름: 사진(마우스·Ente
     dev.errors.length = 0;
     // 그림책: 들어가면 저절로 재생하지 않고, 사진을 처음 누르면 그 순간이 사진 자리에서 소리와 함께 돈다
     await open51(dev, role === 'own' ? bookKey : bookShare);
-    await p.locator('#seeBig').click();
+    await press51(p, '#seeBig');
     await bookFull(p);
     assert.equal(await p.evaluate(() => TreePage.playing), false, tag + ' 그림책: 움직임 줄이기에서는 들어가자마자 저절로 재생하지 않는다');
     assert.deepEqual(await playersIn(p), [], tag + ' 그림책: 누르기 전 재생기 0');
@@ -361,9 +361,9 @@ test('#3213 그림책·달력 [전체 보기] 첫 누름: 사진(마우스·Ente
     assert.equal(await p.evaluate(() => TreePage.quiet), false, tag + ' 그림책: 소리 켜짐');
     // 같은 책에서 전체 보기를 나갔다 들어와 자판 Enter · Space 로 처음 눌러도 같다
     for (const key of ['Enter', 'Space']) {
-      await p.locator('#seeBig').click();
+      await press51(p, '#seeBig');
       await until(p, () => !document.getElementById('treePage').classList.contains('bigStage'));
-      await p.locator('#seeBig').click();
+      await press51(p, '#seeBig');
       await bookFull(p);
       assert.equal(await p.evaluate(() => TreePage.playing), false, tag + ' ' + key + ' 그림책: 누르기 전 멈춰 있다');
       await inShape(p, (r) => r.querySelector('.book.full .bkPhoto .node').focus());
