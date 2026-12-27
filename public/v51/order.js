@@ -74,7 +74,7 @@ const Order51=(()=>{
   if(e.key==='Tab'){e.preventDefault();shut(true);return}
   if(to===undefined)return;e.preventDefault();e.stopPropagation();all[(to+all.length)%all.length].focus()
  },true);
- addEventListener('resize',()=>shut());
+ let vw=innerWidth,vh=innerHeight;addEventListener('resize',()=>{if(innerWidth===vw&&innerHeight===vh)return;vw=innerWidth;vh=innerHeight;shut()});      // #3281: 크기가 그대로인 알림에는 열린 메뉴를 닫지 않는다
  const choice=(text,on,act,k=NONE)=>{const b=button('',text,()=>{shut(true);act()});b.type='button';if(k<NONE)b.prepend(dot(k));b.setAttribute('aria-pressed',String(on));return b};
  function ways(at=go){
   const t=TreePage.tree;if(!t)return;const cur=way(t);

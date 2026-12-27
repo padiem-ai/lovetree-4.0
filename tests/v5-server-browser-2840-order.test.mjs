@@ -229,3 +229,16 @@ test('#3063 남의 트리: 순서 바꾸기와 꾸미기를 해 볼 수 있고, 
   }
   assert.deepEqual(dev.errors, []);
 });
+
+test('#3281 순서 메뉴를 연 뒤 모양 파일이 다 와도 메뉴와 초점이 그대로다', opts, async (t) => {
+  const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev;
+  await dev.go('/v51/'); const key = await save(dev, five, { skin: 'index' });
+  await dev.ctx.route(/look12\.js/, async (r) => { await new Promise((ok) => setTimeout(ok, 900)); return r.fallback(); });
+  await dev.go('/v51/tree?t=' + encodeURIComponent(key));
+  await until(p, () => typeof TreePage === 'object' && !!TreePage.tree && !!document.getElementById('treeShape').firstElementChild);
+  await p.locator('#orderGo').focus(); await p.keyboard.press('Enter');
+  assert.equal(await p.evaluate(() => document.activeElement.getAttribute('aria-pressed')), 'true');
+  await p.waitForTimeout(1500);
+  assert.deepEqual(await p.evaluate(() => [!!document.querySelector('.odMenu'), document.activeElement.getAttribute('aria-pressed')]), [true, 'true'], '모양 파일이 늦게 와도 열린 메뉴를 닫지 않는다');
+  await p.keyboard.press('Escape'); assert.deepEqual(dev.errors, []);
+});

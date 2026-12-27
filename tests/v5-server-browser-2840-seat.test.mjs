@@ -213,17 +213,17 @@ async function calendarDraft(t) {
     assert.equal(await line.evaluate((el) => el.isContentEditable), true);
     assert.equal(await line.textContent(), text);
   };
-  const path = '**/api/workspace**';
+  const path = '**/api/v5/tree-extras**', isMemo = (req) => req.method() === 'PUT' && req.url().includes('/api/v5/tree-extras') && (req.postData() || '').includes('"memo"');
   const fail = async (text, { newer, retry = false, outside = false } = {}) => {
     await open(retry ? text : '앞 글');
     if (!retry) await line.fill(text);
     const block = async (route) => {
-      if (route.request().method() !== 'PATCH') return route.continue();
+      if (!isMemo(route.request())) return route.continue();
       if (newer) await p.evaluate((value) => { TreePage.now.memo = value; }, newer);
       await route.fulfill({ status: 500, json: { error: { code: 'internal_error' } } });
     };
     await p.route(path, block);
-    // 메모는 부가 자료다. 먼저 실패시킨 작업 공간 요청에는 글 자체가 들어가지 않는다.
+    // 메모는 트리 전용 값으로 바로 보낸다(#3281). 그 저장을 실패시킨다.
     await p.evaluate(() => {
       const put = Memo.put;
       Memo.put = async (...args) => {
@@ -234,7 +234,7 @@ async function calendarDraft(t) {
       };
       window.lastMemo = null;
     });
-    const response = p.waitForResponse((res) => res.request().method() === 'PATCH' && res.url().includes('/api/workspace') && res.status() === 500, { timeout: 6000 });
+    const response = p.waitForResponse((res) => isMemo(res.request()) && res.status() === 500, { timeout: 6000 });
     if (outside) await press51(p, '#seeShape');
     else await p.keyboard.press('Enter');
     const res = await response;

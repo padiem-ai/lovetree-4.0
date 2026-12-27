@@ -32,6 +32,8 @@ const NoteWide=(()=>{
  const rowsOf=x=>{const at=new Map((Array.isArray(x.ticks)?x.ticks:[]).map(k=>[k.line,k]));return String(x.memo||'').split('\n').map((text,i)=>({i,text:text.trim(),t:at.has(i)?at.get(i).t:null,who:at.get(i)?.who||''})).filter(r=>r.text)};
  // 시간 차례: 초를 찍지 않은 줄은 순간의 시작에 있는 것으로 본다.
  const tOf=r=>r.t??(m.whole?0:m.start||0),sorted=x=>rowsOf(x).map((r,n)=>({...r,n})).sort((a,b)=>(a.t??-1)-(b.t??-1)||a.n-b.n);
+ // #3281: 모양 파일(look12.js)을 받기 전에도 글은 먼저 보여 준다. 기본 모양은 짧은 글 포스트잇 · 긴 글 편지지다.
+ const plain=(t,m,memo)=>{const L=t?.looks||{},mv=m&&Array.isArray(L.mv?.[m.momentKey])?L.mv[m.momentKey]:null,ok=v=>v==='stick'||v==='letter'||v==='sub'||v==='tv';return [ok(mv?.[0])?mv[0]:ok(L.memoView)?L.memoView:memo.length>90||memo.split('\n').length>4?'letter':'stick','']};
  const tint=i=>TAPE[i%TAPE.length],stamp=t=>cutTime(Math.max(0,Math.floor(t))),keyOf=r=>String(Math.round(tOf(r)*10)/10)+'|'+r.i;
  // 떼어 둔 테이프는 내 트리에만 남는다. 남의 트리에서는 보는 동안만이다.
  const keep=part=>{if(own())TreePage.look(part);else tree.looks={...tree.looks,...part}};
@@ -104,29 +106,32 @@ const NoteWide=(()=>{
   if(here()!==was){[input.value,froze]=unsent.get(here())||['',null];unsent.delete(here());if(editing&&editing!==m.momentKey){editing='';editText=''}}if(pad)follow(pad);
   page.classList.toggle('noted2',show);
   if(!show){const typing=form.contains(document.activeElement)&&document.activeElement.closest('.swap');$('say').prepend(swap);if(typing)swap.querySelector('[aria-pressed=true]')?.focus({preventScroll:true});rail.hidden=sub.hidden=true;return}
-  if(!Look){void getLook().catch(()=>{});return}      // 모양 규칙(look12.js)을 받은 뒤에 그린다
-  pen.innerHTML=Look.svg('pen');bin.innerHTML=Look.svg('bin');
+  const ready=!!Look;if(!ready)void getLook().catch(()=>{});      // 모양 규칙(look12.js)을 받는 동안에도 글은 먼저 그린다
+  if(ready){pen.innerHTML=Look.svg('pen');bin.innerHTML=Look.svg('bin')}
   if(box.parentElement!==$('paperSlot'))$('paperSlot').replaceChildren(box);
   if(swap.parentElement!==form){const back=swap.contains(document.activeElement);form.prepend(swap);if(back)swap.querySelector('[aria-pressed=true]')?.focus({preventScroll:true})}
-  const x={t,m},w=canWrite(),mine=own(),ed=!!editing&&editing===m.momentKey,memo=String(m.memo||'').trim(),[v,k]=Look.lookOf(x,memo);
-  view=v;rows=sorted(m);page.dataset.memo=v==='tv'?'sub':v;Look.wear(box,v,k);Look.wear(sub,v,k);sub.className='mkSub';said9='\0';
-  box.classList.toggle('canDo',mine&&!!rows.length);box.classList.toggle('edit9',ed);
-  const pick=shapes.contains(document.activeElement)?document.activeElement.dataset.pick:'',pick2=mkPop.contains(document.activeElement)?document.activeElement.dataset.pick:'';
-  if(mine){const st=Look.picker(x,ui,ed?editText:memo);shapes.replaceChildren(...Look.shapes(st,again));if(ui.open){mkPop.hidden=false;mkPop.replaceChildren(Look.kinds(st,again));placePop()}else{mkPop.hidden=true;mkPop.replaceChildren()}}
-  else{shapes.replaceChildren();mkPop.hidden=true;mkPop.replaceChildren()}      // 남의 트리: 주인이 고른 그대로 보이고 바꾸는 줄은 없다
+  const x={t,m},w=canWrite(),mine=own(),ed=!!editing&&editing===m.momentKey,memo=String(m.memo||'').trim();
+  const [v,k]=ready?Look.lookOf(x,memo):plain(t,m,memo);
+  view=v;rows=sorted(m);page.dataset.memo=v==='tv'?'sub':v;
+  if(ready){Look.wear(box,v,k);Look.wear(sub,v,k)}else{box.dataset.view=v;delete box.dataset.paper;delete box.dataset.led;delete box.dataset.tv}
+  sub.className='mkSub';said9='\0';
+  box.classList.toggle('canDo',ready&&mine&&!!rows.length);box.classList.toggle('edit9',ready&&ed);
+  const pick=ready&&shapes.contains(document.activeElement)?document.activeElement.dataset.pick:'',pick2=ready&&mkPop.contains(document.activeElement)?document.activeElement.dataset.pick:'';
+  if(ready&&mine){const st=Look.picker(x,ui,ed?editText:memo);shapes.replaceChildren(...Look.shapes(st,again));if(ui.open){mkPop.hidden=false;mkPop.replaceChildren(Look.kinds(st,again));placePop()}else{mkPop.hidden=true;mkPop.replaceChildren()}}
+  else{shapes.replaceChildren();mkPop.hidden=true;mkPop.replaceChildren()}      // 남의 트리이거나 모양 규칙을 받기 전: 주인이 고른 그대로 보이고 바꾸는 줄은 없다
   if(pick)shapes.querySelector('[data-pick="'+CSS.escape(pick)+'"]')?.focus({preventScroll:true});if(pick2)mkPop.querySelector('[data-pick="'+CSS.escape(pick2)+'"]')?.focus({preventScroll:true});
   tools.replaceChildren();
   if(mine&&t.key&&ServerApi.mode()==='server'){const b=button('ltOpen',T('note')+' · '+T(t.memoOpen?'public':'onlyMe'),()=>toggleOpen(t));b.type='button';b.setAttribute('aria-pressed',String(!!t.memoOpen));tools.append(b)}
   input.hidden=send.hidden=!w||ed;
   big.hidden=!(w&&TreePage.can().edit)||ed;
-  mkActs.hidden=!ed;mkTa.hidden=!ed;mkDo.hidden=!mine||!rows.length||ed;
-  if(ed){if(mkTa.dataset.for!==m.momentKey){mkTa.dataset.for=m.momentKey;mkTa.value=editText}}else{mkTa.removeAttribute('data-for');mkTa.value=''}
+  mkActs.hidden=!ed||!ready;mkTa.hidden=!ed||!ready;mkDo.hidden=!ready||!mine||!rows.length||ed;
+  if(ed&&ready){if(mkTa.dataset.for!==m.momentKey){mkTa.dataset.for=m.momentKey;mkTa.value=editText}}else{mkTa.removeAttribute('data-for');mkTa.value=''}
   input.placeholder=T(w&&!t.mine?'nw_toMine':'leaveAWord');input.ariaLabel=input.placeholder;
   // 남의 트리: 주인이 공개한 메모. 누구의 것인지 적는다
   by.hidden=w||!rows.length;if(!by.hidden){const who=typeof t.who==='string'?t.who:'',pal=who.startsWith('lemon:'),i=el('img');i.alt='';i.src=LT.lemon(t.characterId||(pal?who.slice(6):'wave'));const o=el('span','ltOwner');o.append(i,pal?'':who);by.replaceChildren(o)}
   none.hidden=w||!!rows.length;
   // 포스트잇은 줄 목록을 함께 보여 준다(남의 트리도 글을 읽을 수 있게). 전광판 · 예능 자막은 내 트리에서만 줄을 함께 보인다.
-  list.hidden=(!rows.length||ed||(Look.under(v)&&!mine));lit=-2;
+  list.hidden=(!rows.length||ed||(ready&&Look.under(v)&&!mine));lit=-2;      // 모양 파일을 받기 전에는 남의 전광판·자막 글도 줄로 먼저 보여 준다
   list.replaceChildren(...rows.map((r,i)=>{
    const li=el('li');li.dataset.line=String(r.i);
    if(r.t!=null){const b=button('ltTime',stamp(r.t),()=>{jump(tOf(r));mark(i,true)},T('playFrom',stamp(r.t)));b.type='button';li.append(b)}
@@ -134,6 +139,7 @@ const NoteWide=(()=>{
    if(mine&&TreePage.can().tray){const off=button('ltOff',T('tearOff'),()=>{void Memo.tearLine(m.momentKey,r.i,li.getBoundingClientRect())});off.type='button';li.append(off)}
    if(w&&TreePage.can().edit)li.addEventListener('dblclick',e=>{if(!e.target.closest('button'))openPad(m.momentKey)});return li
   }));
+  if(!ready){rail.hidden=slot.hidden=true;sub.hidden=true;return}
   rail.hidden=slot.hidden=v!=='stick';sub.hidden=(v!=='sub'&&v!=='tv')||(!rows.length&&!ed);sig='';if(v!=='stick'){rail.replaceChildren();slot.replaceChildren()}
   live()
  }
@@ -157,7 +163,7 @@ const NoteWide=(()=>{
  }
  // 재생을 따라간다
  function live(){
-  if(!box.isConnected||!m||$('paperSlot').hidden)return;const t=TreePage.on?TreePage.time:0;let cur=-1;rows.forEach((r,i)=>{if(tOf(r)<=t+.25)cur=i});
+  if(!Look||!box.isConnected||!m||$('paperSlot').hidden)return;const t=TreePage.on?TreePage.time:0;let cur=-1;rows.forEach((r,i)=>{if(tOf(r)<=t+.25)cur=i});
   if(view==='letter')mark(TreePage.on?cur:-1);
   else if(view==='sub'||view==='tv'){
    if(editing&&editing===m.momentKey)return;      // 고치는 동안에는 쓰고 있는 줄을 그대로 보여 준다(아래 oninput)
