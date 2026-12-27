@@ -602,3 +602,17 @@ test('#3376 넓은 트리의 속마음 줄: 1366 · 768 폭, 밝게 · 어둡게
   }
   assert.deepEqual(wrong, []); assert.deepEqual(dev.errors, []);
 });
+
+test('#3281 모양 파일을 늦게 받아도 넓은 트리의 메모 줄이 먼저 보이고, 받은 뒤 모양 줄이 붙는다', SKIP(90000), async (t) => {
+  const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev;
+  await p.waitForFunction(() => typeof Store === 'object' && Store.nick === 'tester_a' && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
+  const key = await save(dev, make(4, (i) => i ? {} : { memo: '첫 줄\n둘째 줄', ticks: [{ line: 1, t: 12 }] }));
+  await dev.ctx.route(/look12\.(js|css)/, async (r) => { await new Promise((ok) => setTimeout(ok, 1400)); return r.fallback(); });
+  await open51(dev, key);
+  assert.deepEqual(await lines(p), ['첫 줄', '둘째 줄'], '모양 파일을 받기 전에도 글을 먼저 보여 준다');
+  assert.equal(await p.locator('#letter').isVisible(), true);
+  await p.locator('#letter .mkShapes button').first().waitFor({ timeout: 10000 });
+  assert.deepEqual(await p.locator('#letter .mkShapes button').evaluateAll((l) => l.map((b) => b.dataset.pick)), ['shape:stick', 'shape:letter', 'shape:sub', 'shape:tv']);
+  assert.deepEqual(await lines(p), ['첫 줄', '둘째 줄'], '모양을 받은 뒤에도 글은 그대로다');
+  assert.deepEqual(dev.errors, []);
+});

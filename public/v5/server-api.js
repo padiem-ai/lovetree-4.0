@@ -77,7 +77,7 @@ async function http(path,{method='GET',body,retry=true,headers={},silent=false,k
   const init={method,credentials:'same-origin',headers:{accept:'application/json',...headers}};
   if(body!==undefined){init.headers['content-type']='application/json';init.body=JSON.stringify(body)}
   // 이탈 직전의 구간 저장도 이어 보낸다. 큰 트리는 전송 한도 때문에 일반 저장을 유지한다.
-  if(keepalive&&new Blob([init.body]).size<=65536)init.keepalive=true;
+  if(keepalive&&(typeof Blob!=='function'?String(init.body??'').length<=20000:new Blob([init.body]).size<=65536))init.keepalive=true;
   let res;
   // 5.1 담기는 순간과 메모를 보내고 목록을 다시 읽어야 끝난다. 응답이 끊겨도 창을 계속 잠가 두지 않는다.
   if(FIVE_ONE()&&typeof Composer==='object'&&Composer.saving&&typeof AbortSignal!=='undefined'&&typeof AbortSignal.timeout==='function'){
@@ -793,7 +793,9 @@ async function http(path,{method='GET',body,retry=true,headers={},silent=false,k
   const send=[];
   if(upsert.length){
    const range=method==='change'&&FIVE_ONE()&&(p.change.start!=null||p.change.end!=null);
-   try{if(!ONLY_EXTRAS.has(method))await write(upsert,[],range,attempt)}
+   // #3281: 떠나며 남긴 메모도 화면이 바로 바뀌어도 서버에 닿게 한다(작은 저장은 keepalive, 64KB 넘으면 http 가 거른다).
+   const keep=range||(method==='change'&&p.change&&('memo' in p.change||'ticks' in p.change));
+   try{if(!ONLY_EXTRAS.has(method))await write(upsert,[],keep,attempt)}
    catch(e){
     // 다른 기기(4.1 포함)가 먼저 저장했으면 새로 읽어 한 번 더 한다. 같은 표로 다시 보내 순간을 새로 만들지 않는다.
     if(again&&e.status===409&&(e.code==='revision_conflict'||e.code==='client_key_conflict')){
@@ -1780,7 +1782,7 @@ async function http(path,{method='GET',body,retry=true,headers={},silent=false,k
   await ready();
   const id=String(treeId??''),extra=part&&typeof part==='object'&&!Array.isArray(part)?part:{};
   const key=extraKey(),all=extras(key),pending=all.unsent?.[id]?.body,body=pending?patchExtras(pending,extra):extra;
-  const got=await http('/api/v5/tree-extras',{method:'PUT',body:{treeId:id,extras:body}});
+  const got=await http('/api/v5/tree-extras',{method:'PUT',body:{treeId:id,extras:body},keepalive:true});
   const row=got?.extras??null;
   if(row){
    const here=extras(key),local=here.trees[id];

@@ -178,3 +178,20 @@ test('#3281 회원 확인이 401(다시 받기 성공) · 503 · 연결 끊김�
   assert.deepEqual(await state(), want, '연결이 돌아오면 저절로 되돌아온다');
   assert.deepEqual(x.errors, []);
 });
+
+test('#3281 자료를 받는 동안 회원 확인이 같은 회원을 바뀐 것으로 보지 않아 보던 트리와 쓰던 글이 그대로다', { ...opt, timeout: 120000 }, async (t) => {
+  const x = await start(t), { p } = x;
+  await x.login(p);
+  const key = await p.evaluate(async (id) => (await account.save({ name: '자료를 받는 동안 남는 트리', skin: 'mind', moments: [{ momentKey: 'loadWho000001', id, start: 0, hit: 0, end: 60, whole: true, out: false, note: '한 줄', memo: '', shape: '', vertical: false, videoTitle: '영상' }] })).key, VIDEO);
+  await x.go(p, '/v51/tree?t=' + encodeURIComponent(key));
+  await p.waitForFunction((key) => typeof TreePage === 'object' && TreePage.tree?.key === key, key, { timeout: 15000 });
+  await tapTalk(p); await p.locator('#sayText').fill('자료를 받는 동안 쓰던 댓글');
+  await p.route('**/api/workspace**', async (r) => { await new Promise((ok) => setTimeout(ok, 1000)); return r.continue(); });
+  await p.evaluate(() => { ServerApi.resetSession(); Store.load(); setTimeout(() => dispatchEvent(new Event('focus')), 60); setTimeout(() => document.dispatchEvent(new Event('visibilitychange')), 120); });
+  const state = () => p.evaluate(() => ({ nick: Store.nick, tree: TreePage.tree?.key || null, hidden: document.getElementById('treePage').hidden, say: document.getElementById('sayText')?.value || '' }));
+  await p.waitForTimeout(350);
+  assert.deepEqual(await state(), { nick: 'tester_a', tree: key, hidden: false, say: '자료를 받는 동안 쓰던 댓글' }, '자료를 받는 동안 화면을 비우지 않는다');
+  await p.waitForTimeout(1600);
+  assert.deepEqual(await state(), { nick: 'tester_a', tree: key, hidden: false, say: '자료를 받는 동안 쓰던 댓글' }, '자료를 다 받은 뒤에도 그대로다');
+  assert.deepEqual(x.errors, []);
+});
