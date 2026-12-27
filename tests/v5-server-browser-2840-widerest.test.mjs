@@ -266,27 +266,27 @@ test('#3213 57-2: 메모장이 덮는 동안의 여러 경우에도 재생기는
 
   // 4) 저장 중에 닫기를 또 누른 경우: 한 번만 저장하고 한 번만 돌아온다
   await p.evaluate(() => TreePage.show(TreePage.tree.moments[0].momentKey)); await until(p, () => { const sh = document.querySelector('#treeShape .limeBox').shadowRoot.querySelector('.volume .sheet'); return !sh || sh.hidden; }); await p.waitForTimeout(200); await playNow2();
-  let patches = 0; p.on('request', (req) => { if (req.method() === 'PATCH' && req.url().includes('/api/workspace')) patches += 1; });
+  let patches = 0; p.on('request', (req) => { if (req.method() === 'PUT' && req.url().includes('/api/v5/tree-extras')) patches += 1; });
   await pen(); await p.locator('#memoPad textarea').waitFor({ state: 'visible' });
   await p.locator('#memoPad textarea').fill('저장 중에 닫기');
   let release; const gate = new Promise((ok) => { release = ok; });
-  await p.route('**/api/workspace**', async (route) => { if (route.request().method() !== 'PATCH') return route.continue(); await gate; return route.continue(); });
+  await p.route('**/api/v5/tree-extras**', async (route) => { if (route.request().method() !== 'PUT') return route.continue(); await gate; return route.continue(); });
   await done(); await p.waitForTimeout(150); await done().catch(() => {}); await p.waitForTimeout(100);
   release();
   await p.locator('#memoPad').waitFor({ state: 'detached', timeout: 8000 });
   await p.waitForTimeout(1200);
-  await p.unroute('**/api/workspace**');
+  await p.unroute('**/api/v5/tree-extras**');
   await playNow();
   s = await probe(); const memoNow = await p.evaluate(() => TreePage.now.memo);
   assert.deepEqual([patches, s.n, s.hiddenRun, s.onPhoto, memoNow], [1, 1, 0, true, '저장 중에 닫기'], '저장 중에 닫기 여러 번: 한 번만 저장하고 사진 자리에서 하나만 돈다 ' + JSON.stringify({ patches, s, memoNow }));
 
   // 5) 저장이 실패한 경우: 메모장은 열린 채, 재생기는 멈춘 채 가려진 자리에 없고, 다시 저장하면 돌아온다
-  await p.route('**/api/workspace**', async (route) => { if (route.request().method() !== 'PATCH') return route.continue(); return route.fulfill({ status: 500, json: { error: { code: 'internal_error' } } }); });
+  await p.route('**/api/v5/tree-extras**', async (route) => { if (route.request().method() !== 'PUT') return route.continue(); return route.fulfill({ status: 500, json: { error: { code: 'internal_error' } } }); });
   await pen(); await p.locator('#memoPad textarea').waitFor({ state: 'visible' });
   await p.locator('#memoPad textarea').fill('실패한 글');
   await done(); await p.waitForTimeout(400);
   s = await probe(); assert.deepEqual([s.pad, s.playing, s.running, s.hiddenRun], [true, false, 0, 0], '저장 실패: 메모장은 열린 채 멈추고 가려진 재생기 없음 ' + JSON.stringify(s));
-  await p.unroute('**/api/workspace**');
+  await p.unroute('**/api/v5/tree-extras**');
   await done(); await p.locator('#memoPad').waitFor({ state: 'detached', timeout: 8000 });
   await playNow();
   s = await probe(); assert.deepEqual([s.n, s.onPhoto, s.seatHidden, await p.evaluate(() => TreePage.now.memo)], [1, true, false, '실패한 글'], '다시 저장: 사진 자리에서 하나만 돈다 ' + JSON.stringify(s));

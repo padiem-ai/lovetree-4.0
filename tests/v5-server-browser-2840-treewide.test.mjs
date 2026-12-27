@@ -191,7 +191,8 @@ test('#3213 40 · 폭: 모양 고르기 창은 단추 아래 오른쪽에 붙고
   const old = async () => p.evaluate(() => ({ order: [...document.getElementById('see').children].map((e) => e.id).filter((x) => ['seeStage', 'seg', 'strip', 'say', 'seeFoot'].includes(x)), row: [...document.getElementById('orderRow').children].map((e) => e.id || e.classList[0]).filter((x) => x !== 'putToday').slice(0, 3), tabs: [...document.querySelectorAll('#see .swap button')].map((b) => b.textContent), shape: document.getElementById('seeShape').textContent, say: document.getElementById('sayText').placeholder }));
   // 눕힌 휴대폰(높이 550 이하)은 폭이 761 을 넘어도 넓은 화면이 아니다
   for (const [w, h] of [[390, 844], [760, 844], [844, 390], [932, 430], [1000, 550]]) {
-    await p.setViewportSize({ width: w, height: h }); await p.waitForTimeout(150);
+    await p.setViewportSize({ width: w, height: h });
+    await until(p, (w) => innerWidth === w && [...document.getElementById('see').children].map((e) => e.id).filter((x) => ['seeStage', 'seg', 'strip', 'say', 'seeFoot'].includes(x)).join() === 'seeStage,seg,seeFoot,strip,say' && !document.querySelector('#treeRole').getClientRects().length, w);
     assert.deepEqual(await old(), { order: ['seeStage', 'seg', 'seeFoot', 'strip', 'say'], row: ['odDay', 'feelNow', 'orderGo'], tabs: ['메모', '댓글 흘려보내기'], shape: '보기 바꾸기', say: '이 순간에 댓글 남기기' }, w + ' 폭이 바뀌면 제자리로');
     assert.deepEqual(await shown(p, ['#treeRole', '#treeLike', '#treeMine', '#segWhole', '#seeAuto', '#dayStamp', '#seeRow', '.feelBar', '#ghostActs']), [], w + ' 넓은 화면의 것이 보이지 않는다');
   }
@@ -577,7 +578,7 @@ test('#44 메모와 댓글을 저장하면 기존 상태 영역에서 한 번만
     const memo = width === 390 ? p.locator('#pkNote textarea') : p.locator('.ltWrite input:visible, #noteForm input:visible, #paperSlot input:visible').first();
     await memo.fill('저장할 한 줄');
     await observe(p);
-    await failure(p, memo, '**/api/workspace', 'PATCH');
+    await failure(p, memo, '**/api/v5/tree-extras', 'PUT');
     await memo.fill('저장할 한 줄');
     await memo.press(width === 390 ? 'Control+Enter' : 'Enter');      // 휴대폰의 속마음 칸에서 Enter 는 줄바꿈이다
     await p.waitForFunction(() => TreePage.tree.moments.some((m) => m.memo?.includes('저장할 한 줄')));
