@@ -311,7 +311,7 @@ test('#3063 M3 5.1 러비·사람 화면: 바로 부르기·팔로우 왕복·�
   // 가로 넘침 0 · 누름 칸 44px · 빈 값 글자 0 · 내부 번호와 이메일 0
   const fits = async (p, scope, at) => {
     await p.evaluate((s) => { document.querySelector(s).scrollTop = 0; }, scope);
-    const hits = await p.evaluate(auditHitOwners, { within: scope });
+    const hits = await p.evaluate(auditHitOwners, { within: scope, skip: '.railGo' });      // 옆으로 넘기는 화살표는 디자인대로 카드 끝에 얹혀 있다(순위 화면의 시험과 같은 규칙)
     assert.ok(hits.count > 3, at + ': 잰 단추 ' + hits.count);
     assert.ok(hits.overflowX <= 0, at + ': 가로 넘침 ' + hits.overflowX);
     assert.deepEqual(hits.small, [], at + ': 누름 칸 44px');
@@ -388,7 +388,9 @@ test('#3063 M3 5.1 러비·사람 화면: 바로 부르기·팔로우 왕복·�
     await personReady(p);
     assert.equal(await p.locator('#pnName').textContent(), '에스파 카리나');
     assert.ok(await p.locator('#pnRail .pnCard').count() >= 1, width + ': 그 사람 순간');
-    assert.deepEqual(await p.locator('#pnWith .pnFace').allTextContents(), ['리센느 원이'], width + ': 같이 나온 사람');
+    // 회원의 트리에 함께 나온 사람이 먼저이고, 그 뒤에 추천 트리와 친구들의 트리에서 함께 나온 사람이 이어진다. 함께 나온 적 없는 이름은 없다
+    const beside = await p.evaluate(async () => { const rows = await (await import('/v51/flow11.js')).shelf(); return [...new Set(rows.flatMap((t) => t.moments.filter((m) => !m.out).map((m) => People.here(m, t)).filter((w) => Folks.hit('karina', w)).flat()))].filter((x) => x !== 'karina').map((x) => People.name(x)); });
+    assert.deepEqual(await p.locator('#pnWith .pnFace').allTextContents(), ['리센느 원이', ...beside.filter((x) => x !== '리센느 원이')], width + ': 같이 나온 사람');
     assert.ok((await p.locator('#pnLovees b').allTextContents()).includes('tester_b'), width + ': 모으는 러비');
     await p.locator('#pnSlot iframe').waitFor({ timeout: 10000 });
     await fits(p, '#personPage', width + ' 사람');
