@@ -14,15 +14,19 @@ test('#3404 내 영상으로 배우기: 누를 때만 받고, 끊기면 다시 �
   await p.route('**/pose_web.binarypb', (r) => r.abort()); await p.locator('#file').setInputFiles(CLIP); await until(p, () => document.getElementById('wP').textContent === '인터넷 연결을 확인하고 다시 해 주세요'); assert.equal(await p.locator('#wT').innerText(), '준비하지 못했어요'); await p.locator('#wX').click(); await moves(p);
   assert.equal(await p.evaluate(() => localStorage.getItem('lt72.dance.lv2')), SLOW ? '0' : null, '끊긴 것을 기계가 느린 것으로 여기지 않는다');
   await p.unroute('**/pose_web.binarypb'); const from = got.length, writes = sent.length; await p.locator('#file').setInputFiles(CLIP); await until(p, () => !document.getElementById('work').hidden);
-  await p.waitForFunction(() => window.dance.M.learned || /못|멈/.test(document.getElementById('wT').textContent), null, { timeout: 140000 });
-  assert.equal(await p.evaluate(() => document.getElementById('wT').textContent + (window.__why || '')), '춤을 배우는 중' + await p.evaluate(() => window.__why || '')); assert.equal(await p.evaluate(() => !!dance.M.learned), true);
+  await p.waitForFunction(() => document.getElementById('sub').textContent === 'dance-one' || /못|멈/.test(document.getElementById('wT').textContent), null, { timeout: 140000 });
+  assert.equal(await p.evaluate(() => document.getElementById('wT').textContent + (window.__why || '')), '춤을 배우는 중' + await p.evaluate(() => window.__why || '')); assert.equal(await p.locator('#sub').textContent(), 'dance-one');
   const m = await p.evaluate(() => ({ dur: dance.M.dur, n: dance.M.q.length === dance.M.T * dance.M.N * 3, real: dance.M.q.every(Number.isFinite), hand: dance.M.h.length === dance.M.T * 42, found: dance.M.score.found, sub: document.getElementById('sub').textContent, say: document.getElementById('say').textContent }));
   assert.ok(m.dur > 1.4 && m.dur < 2.6, String(m.dur)); assert.ok(m.n && m.real && m.hand && m.found > .7, JSON.stringify(m)); assert.equal(m.sub, 'dance-one'); assert.match(m.say, /다 배웠어요|어림이에요/);
   // 배우는 동안: 우리 서버의 배우는 파일(과 화면의 글꼴 · 캐릭터)만 받고, 보낸 것은 없다. 같은 파일을 두 번 받지 않는다
   const asked = got.slice(from); assert.deepEqual(asked.filter((u) => !LEARN.test(u) && !/\.data$|\/face\/|^\/fonts\/.+\.woff2$/.test(u)), []); assert.deepEqual(out, []); assert.deepEqual(sent.slice(writes), []);
   const pose = got.filter((u) => u.includes('/_pose1/') && !u.endsWith('pose_web.binarypb')); assert.ok(pose.length > 10); assert.equal(new Set(pose).size, pose.length, '한 번 받은 것은 다시 받지 않는다');
-  // 남는 것: 영상 · 장면 · 제목은 이 기기의 저장소에도 없다
-  assert.deepEqual(await p.evaluate(async () => ({ ls: Object.entries(localStorage).filter(([k, v]) => /dance-one/.test(k + v)), db: (await indexedDB.databases()).filter((d) => d.name === 'lt-dance').length, peek: document.getElementById('workC').width })), { ls: [], db: 0, peek: 1 });
+  // 남는 것: 이 기기의 [내 춤]에 이름과 움직임 숫자만. 영상 · 장면은 없고 서버에는 보내지 않는다
+  const left = await p.evaluate(async () => { const all = await new Promise((ok) => { const r = indexedDB.open('lt-dance'); r.onsuccess = () => { const q = r.result.transaction('d').objectStore('d').getAll(); q.onsuccess = () => { r.result.close(); ok(q.result); }; }; }); const [one] = all; return { n: all.length, keys: Object.keys(one).sort(), name: one.name, numbers: one.q instanceof Int16Array, media: Object.values(one).some((v) => v instanceof Blob || v instanceof ImageData || v instanceof HTMLElement), ls: Object.entries(localStorage).filter(([k, v]) => /dance-one/.test(k + v)).map(([k]) => k), peek: document.getElementById('workC').width }; });
+  assert.deepEqual(left, { n: 1, keys: ['all', 'at', 'box', 'dur', 'fps', 'h', 'hand', 'J', 'name', 'q', 't0', 'T', 'yt'].sort(), name: 'dance-one', numbers: true, media: false, ls: [], peek: 1 });
+  await until(p, () => document.getElementById('mine').textContent === '내 춤 1');
+  // 다시 열면 마지막에 보던 내 춤으로 연다
+  await p.reload(); await ready(p); await until(p, () => document.getElementById('sub').textContent === 'dance-one'); await p.locator('#file').setInputFiles(CLIP); await p.waitForFunction(() => !document.getElementById('side').hidden, null, { timeout: 140000 });
   // 원본과 나란히
   const seen = () => p.locator('#side').isVisible(); assert.equal(await seen(), true); assert.equal(await p.locator('#pair').getAttribute('aria-pressed'), 'true'); await p.locator('#sideX').click(); assert.equal(await seen(), false); await p.locator('#pair').evaluate((b) => b.click()); assert.equal(await seen(), true); await moves(p);
   assert.deepEqual(errors, []);

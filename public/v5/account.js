@@ -15,12 +15,16 @@ const account=(()=>{
    if(!api)api=await layer();
    return api
  }
+ // 배우기의 연습 트리는 보내지 않는다
+ const practice=(method,data)=>data?.treeKey==='ex'||data?.treeId==='ex'?method==='comments'?{rows:[],part:false}:method==='near'?[]:{}:null;
  async function call(method,data={}){
+   const play=practice(method,data);if(play)return play;
    const a=await engine();
    return a.call(method,data)
  }
  // #3000 묶음 E: 서버 층(server-api.js)에 함수가 있으면 그것을, 없으면(미리 보기) 샘플 층의 같은 이름 길을 부른다.
  async function via(fn,method,data){
+   const play=practice(method,data);if(play)return play;
    const a=await engine();
    return a===ServerApi&&typeof ServerApi[fn]==='function'?ServerApi[fn](data):a.call(method,data)
  }
@@ -182,9 +186,9 @@ const account=(()=>{
    },
    setTreeVisibility:async(treeKey,vis)=>{if(!ServerApi.mode())await ServerApi.probe();return ServerApi.mode()==='server'?ServerApi.setTreeVisibility(treeKey,vis):false},
    // #3000 묶음 C: 트리 전용 값(서버 표 lovetree_v5_tree_extras). 서버가 없는 곳(샘플 층)에서는 null 을 돌려준다.
-   treeExtras:(treeId)=>ServerApi.mode()==='server'?ServerApi.readExtras({treeId}):Promise.resolve(null),
-   saveTreeExtras:async(treeId,part)=>{if(!ServerApi.mode())await ServerApi.probe();return ServerApi.mode()==='server'?ServerApi.saveExtras(treeId,part):null},
-   saveTreeExtrasStrict:async(treeId,part)=>{if(!ServerApi.mode())await ServerApi.probe();return ServerApi.mode()==='server'?ServerApi.saveExtrasStrict(treeId,part):null},
+   treeExtras:(treeId)=>treeId==='ex'?Promise.resolve(null):ServerApi.mode()==='server'?ServerApi.readExtras({treeId}):Promise.resolve(null),
+   saveTreeExtras:async(treeId,part)=>{if(treeId==='ex')return {};if(!ServerApi.mode())await ServerApi.probe();return ServerApi.mode()==='server'?ServerApi.saveExtras(treeId,part):null},
+   saveTreeExtrasStrict:async(treeId,part)=>{if(treeId==='ex')return {};if(!ServerApi.mode())await ServerApi.probe();return ServerApi.mode()==='server'?ServerApi.saveExtrasStrict(treeId,part):null},
    importExtras:()=>ServerApi.mode()==='server'?ServerApi.importLocalExtras():Promise.resolve(null)
  })
 })();

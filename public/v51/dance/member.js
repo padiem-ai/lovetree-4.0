@@ -1,5 +1,5 @@
 // 따라 하기의 회원 층. 5.1 과 따로 열리는 쪽이라 회원인지만 가볍게 묻는다(GET /api/subject).
-//   이 기기에 적는 것은 lt72.dance.* 의 고른 값(캐릭터 · 배경 · 조명 · 음악)뿐이고, 계정으로 보내는 것은 없다.
+//   이 기기에 적는 것은 lt72.dance.* 의 고른 값과 내 춤(IndexedDB lt-dance, 움직임 숫자)이다. 서버에는 [공유]를 누른 춤만 보낸다.
 //   나가기 · 회원 바뀜: 앞 회원이 고른 것을 비우고 새로 연다. 5.1 에서 나가면 /v51/keep.js 가 함께 비운다.
 const OWNER = 'lt72.dance.owner', HINT = 'lovetree.v41.login-subject', LEFT = 'lt51.left';
 const KEPT = ['lt72.dance.chars', 'lt72.dance.list'];      // 계정에 맞추는 것은 keep11.js 가 맡는다
@@ -31,7 +31,7 @@ async function tagOf(id) {
 async function settle(id) {
   const now = await tagOf(id), was = get(OWNER) || ''; if (was === now) return;
   try {
-    if (was) for (const k of Object.keys(localStorage)) if (k.startsWith('lt72.dance.') && !KEPT.includes(k)) localStorage.removeItem(k);
+    if (was) { for (const k of Object.keys(localStorage)) if (k.startsWith('lt72.dance.') && !KEPT.includes(k)) localStorage.removeItem(k); indexedDB.deleteDatabase('lt-dance'); }
     if (now) localStorage.setItem(OWNER, now);
   } catch { /* 저장할 수 없는 브라우저 */ }
 }
@@ -73,4 +73,4 @@ export const first = (async () => {
   if (id === null) { retry = setTimeout(check, 4000); return; }
   known = id; await settle(id);
 })();
-window.DanceMember = { script, urlOf, get gone() { return gone; }, get id() { return known; } };
+window.DanceMember = { script, urlOf, first, get gone() { return gone; }, get id() { return known; } };
