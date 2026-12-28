@@ -8,7 +8,7 @@ const makeSeatPlayer=(slot,opts)=>{
  return {
   play:m=>{if(lent&&playerKindOf(m)!=='youtube')anew();return cur.play(m)},drop:()=>{if(lent)anew();else cur.drop()},playing:()=>cur.playing(),get time(){return cur.time},get state(){return cur.state},length:()=>cur.length(),
   seek:t=>cur.seek(t),pause:()=>cur.pause(),resume:()=>cur.resume(),sound:v=>cur.sound(v),loosen:()=>cur.loosen(),volume:()=>cur.volume(),press:()=>cur.press(),get waiting(){return cur.waiting},
-  get clip(){return cur.clip},get on(){return cur.on},get ready(){return cur.ready},
+  get clip(){return cur.clip},get yt(){return cur.yt},get on(){return cur.on},get ready(){return cur.ready},
   // keep: 휴대폰과 넓은 화면을 넘나들 때. 보던 유튜브 틀을 끊지 않고 옮겼으면 true(브라우저가 못 하면 거두고 새로 만든다)
   move(to,keep=false){
    if(to===at)return true;const f=at.firstElementChild;
@@ -183,6 +183,7 @@ const TreePage=(()=>{
    }
  });
  function ended(){
+   if(hand.again?.())return;
    bound=0;if(span==='whole')span='cut';
    if(wide()&&screen.on&&NoteWide.padKey===now().momentKey){screen.seek(now().start||0);screen.resume();return}      // 메모장에 쓰는 동안에는 이 순간을 다시 튼다
    if(pk()&&Pk.mode==='write'&&screen.on){screen.seek(now().start||0);screen.resume();return}
@@ -1772,7 +1773,8 @@ function commentHeadFor(r){
  },700);
  // 휴대폰의 트리 화면(pocket51.js)이 쓰는 손잡이
  const hand={get tree(){return tree},get at(){return at},get now(){return tree?now():null},screen,skin,beside,pick,choose,feel,still,autoOff,glide,label:whoLabel,get side(){return side},set side(v){side=v},order:keys=>orderWay()?.(keys),repaint(){if(tree)paint()},sound:toggleSound,halt(){screen.drop();hush=false;loud=false},
-   shapes:()=>menu(),menu:()=>momentMenu(),add:()=>more(),cut(){screen.pause();void Cut51.scissors(tree,at)},rows:()=>shownTalk(),talked:()=>!talkLoading&&!talkFailed&&!!rowsAt};
+   shapes:()=>menu(),menu:()=>momentMenu(),add:()=>more(),cut(){screen.pause();void Cut51.scissors(tree,at)},rows:()=>shownTalk(),wrap(){loop=!loop;storeLocal('loop',loop?'1':'0');paint()},talked:()=>!talkLoading&&!talkFailed&&!!rowsAt};
+ import('/v51/playbar51.js').then(f=>f.setup(hand),()=>{});      // #3378 재생바 아래의 조절 줄
  // 열린 트리를 화면과 기억에서 비운다.
  function wipe(){
    mountSaySec(false);flushTrim();Pk?.off();

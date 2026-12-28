@@ -189,7 +189,7 @@ const makePlayer=(slot,{end,state,tick,fail,quiet=()=>false,focusBack=null,press
    press(){return !!player?.press?.()},get waiting(){return !!player?.waiting},
    volume(){level()},
    sound(v){if(v)soundBlockedOnce=false;if(media){if(media.tagName==='VIDEO')media.muted=!v;return}if(ready&&player){if(v)player.unMute();else player.mute()}},
-   get clip(){return clip},get on(){return !!clip},get ready(){return ready},get iframe(){return slot.querySelector('iframe')}};
+   get clip(){return clip},get on(){return !!clip},get ready(){return ready},get iframe(){return slot.querySelector('iframe')},get yt(){return !media&&ready?player:null}};
  return me
 };
 // 유튜브 말고 다른 공식 재생기를 꽂는 자리: engines[종류]={fits(자리,순간),make(자리,순간,{quiet,ready,state,error})}. make 는 YT.Player 와 같은 이름의 일을 가진 것을 돌려준다.

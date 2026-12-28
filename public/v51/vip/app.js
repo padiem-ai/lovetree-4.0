@@ -114,7 +114,7 @@
   // 공연장의 큰 화면: 전체 영상이 있으면 그 그림, 없으면 멤버들을 나란히
   function hallPic(){ if (show && show.sport) { var tv = SE.filter(function(s){ return s.v && /중계/.test(s.raw); })[0] || SE[0]; return tv ? tv.v : ''; } var full = seatBy('b1'); if (full && full.v) return full.v; var mem = SE.filter(function(s){ return s.v && s.id.charAt(0) === 'f'; }).map(function(s){ return s.v; }); return mem.length > 1 ? mem.join('+') : (mem[0] || ''); }
   var EYE9 = [[VW('appn34'), VW('appn65')], [VW('appn66'), VW('appn67')], [VW('appn68'), VW('appn69')], [VW('appn70'), VW('appn71')], [VW('appn72'), VW('appn73')]], eye9 = store(sessionStorage, 'eye', -1), CROWD9 = /관중|중계|해설|같이 보|함성/;
-  function eyeOf(s){ var t = [s.who, s.song, s.where].join(' '); return s.kind === '알바' ? 1 : s.kind === '게임' ? 2 : s.kind !== '진짜 1인칭' ? 0 : /주방|소방|불 끄기|피트/.test(t) ? 1 : /게임/.test(t) ? 2 : /축구|격투|야구|골프|농구|배드민턴/.test(t) ? 0 : 4; }
+  function eyeOf(s){ var t = [s.who, s.song, s.where].join(' '); return s.kind === '알바' ? 1 : s.kind === '게임' ? 2 : s.kind !== '진짜 1인칭' ? 0 : /주방|소방|불 끄기|피트/.test(t) ? 1 : /게임/.test(t) ? 2 : /축구|격투|야구|골프|농구|배드민턴|심판|골키퍼|테니스|배구|럭비|크리켓|하키|당구|쇼트트랙/.test(t) ? 0 : 4; }
   function eyeIn(s, k){ return k < 0 || (k === 3 ? s.list.some(function(x){ return CROWD9.test(x.자리); }) : eyeOf(s) === k); }
   function drop9(name, say, get, on, pick){ var w = el('div', 'dd9'), b = el('button', 'ddB'), pn = null, all = false, q = ''; b.type = 'button'; b.setAttribute('aria-haspopup', 'listbox');
     var shut = function(e){ if (!pn || e && w.contains(e.target)) return; pn.remove(); pn = null; b.setAttribute('aria-expanded', 'false'); removeEventListener('pointerdown', shut, true); };

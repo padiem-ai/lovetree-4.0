@@ -1,5 +1,5 @@
 // #3376: 디자인 11판의 새 자료를 5.1 에 합친다. 앞 판과 새 판, 지금 우리 자료를 셋이 견주어, 우리가 고쳐 둔 것은 디자인이 그 뒤에 다시 고쳤을 때만 바꾼다.
-//   public/v51/vip/data.json · sync.json · count.json · says-N.json — 다가가기의 공연. 이해하기는 있던 것의 고침만 가져오고 여기서 늘리지 않는다
+//   public/v51/vip/data.json · sync.json · count.json · says-N.json — 다가가기의 공연. 이해하기의 새 묶음과 늘어난 자리도 가져온다
 //   public/v51/know/vN.json — 영상마다의 설명(디자인이 고치거나 뺀 것만)
 //   public/v51/know/who.json — 가수와 팀의 소개      public/v51/guess/songs.js — 뮤비 맞히기의 노래      public/v51/pal/says.js — 이 말 누가 했을까의 말(뒤에만 더한다)
 // 실행: 저장소 루트에서 node tools/merge-lab51.mjs <앞 판 실행본 폴더> <새 판 실행본 폴더>
@@ -16,7 +16,7 @@ const both = [], pick = (k, a, b, o) => { if (o === undefined) return b; if (S(a
   const [a, b, o] = three('vip/data.json'), names = new Map(), key = (m) => names.get(m);
   // 같은 무대를 묶음만 달리해 두 번 싣는 공연이 있어, 같은 이름이면 몇 번째인지를 붙인다
   const at = (j) => { const n = {}; return new Map(j.무대.map((m) => { const k = S([m.종류 || '', m.누구, m.이름, m.곳, m.날, m.묶음 || '']), i = n[k] = (n[k] || 0) + 1; names.set(m, k + i); return [k + i, m]; })); }, was = at(a), fresh = at(b), mine = at(o);
-  const sport = o.무대.filter((m) => m.종류 && fresh.has(key(m))).map((m) => { const k = key(m), r = pick(k, was.get(k), fresh.get(k), m); names.set(r, k); return r; }), shows = b.무대.filter((m) => !m.종류).map((m) => pick(key(m), was.get(key(m)), m, mine.get(key(m)))), gone = o.무대.filter((m) => !fresh.has(key(m)));
+  const sport = b.무대.filter((m) => m.종류).map((m) => { const k = key(m), o1 = mine.get(k); if (!o1) return m; const r = pick(k, was.get(k), m, o1), in9 = new Set(m.자리들.map((x) => x.id)), r9 = m.자리들.length > r.자리들.length && r.자리들.every((x) => in9.has(x.id)) ? m : r; names.set(r9, k); return r9; }), shows = b.무대.filter((m) => !m.종류).map((m) => pick(key(m), was.get(key(m)), m, mine.get(key(m)))), gone = o.무대.filter((m) => !fresh.has(key(m)));
   // 차례는 디자인의 것. 이해하기는 우리에게 있는 것만 제자리에 둔다
   const next = new Map([...b.무대.filter((m) => !m.종류).map((m, i) => [key(m), shows[i]]), ...sport.map((m) => [key(m), m])]), all = b.무대.map((m) => next.get(key(m))).filter(Boolean); if (all.length !== next.size) throw new Error('자리를 잃은 공연이 있다');
   writeFileSync(O + 'vip/data.json', out({ ...b, 무대: all }, text(O + 'vip/data.json')));

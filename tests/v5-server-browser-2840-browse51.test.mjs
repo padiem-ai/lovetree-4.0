@@ -131,7 +131,8 @@ test('#3213 25 릴: 어떤 판도 재생기를 덮지 않고, 재생기는 200×
   for (const [w, h] of [[320, 640], [360, 740], [390, 844], [768, 1024], [844, 390], [1024, 768], [1366, 900]]) {
     await p.setViewportSize({ width: w, height: h });
     await dev.go('/v51/moments'); await p.locator('#mmGrid .mCard').nth(3).waitFor({ timeout: 20000 });
-    await p.locator('#mmGrid .mCard').first().click(); await p.locator('#rlSlot iframe').waitFor({ timeout: 15000 });
+    // #3376 첫 자리는 친구들 것이고 회원의 것은 3번째부터다
+    await p.locator('#mmGrid [data-k$=" mo-4-4"]').click(); await p.locator('#rlSlot iframe').waitFor({ timeout: 15000 });
     assert.equal(await p.evaluate(() => Reel.now.m.momentKey), 'mo-4-4', w + ': 순위에서만 온 순간도 릴에서 이어 본다');
     assert.ok(await p.evaluate(() => Reel.list.length) > 10);
     const stages = [];
