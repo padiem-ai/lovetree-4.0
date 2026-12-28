@@ -252,7 +252,7 @@ const Mine=(()=>{
  function egg(){
   const {body,pages}=sheet,p=pages[at];body.querySelector('.mnEgg')?.remove();if(!Store.nick||body.clientHeight-p.offsetHeight<170)return;
   const by=new Map();for(const t of Store.trees)for(const m of t.moments)if(!m.out&&/^[\w-]{11}$/.test(m.id))for(const w of People.wide(m,t))by.set(w,[...(by.get(w)||[]),m]);
-  const top=[...by].sort((a,b)=>b[1].length-a[1].length)[0],f=el('img','mnEggF'),b=press('mnEgg','',()=>{if(top)b.setAttribute('aria-pressed',String(b.classList.toggle('see')))},top&&Lang.now==='ko'?People.call(top[0])+' 사진 꺼내기':T('mnPals'));f.alt='';f.src=LT.lemon(Brand.now);b.append(f);
+  const top=[...by].sort((a,b)=>b[1].length-a[1].length)[0],f=el('img','mnEggF'),b=press('mnEgg','',()=>{if(top)b.setAttribute('aria-pressed',String(b.classList.toggle('see')))},top&&Lang.now==='ko'?People.call(top[0])+' 사진 꺼내기':Lang.now==='ko'?'화면 친구':T('mnPals'));f.alt='';f.src=LT.lemon(Brand.now);b.append(f);
   if(top){b.setAttribute('aria-pressed','false');const c=el('span','mnEggP'),i=LT.pic(el('img'),{...top[1].at(-1),thumb:true});i.alt='';c.append(i,el('b','',People.call(top[0])),el('small','',Lang.now==='ko'?top[1].length+'번 멈춤':T('momentsN',top[1].length)));b.append(c)}
   body.append(b)
  }
