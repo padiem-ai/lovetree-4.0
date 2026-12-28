@@ -30,6 +30,7 @@ test('#3376 새 가수는 소개를 바로 답하고, 트리에 없거나 몇 �
   turn = await ask(p, '드렁큰 타이거 찾아 줘'); assert.match(await turn.innerText(), /러브트리에 \d+개 있어요/, '친구들의 트리에 있는 가수는 없다고 하지 않는다'); assert.equal(boxes(), 0);
   turn = await ask(p, '브라운아이드걸스 보여 줘'); assert.match(await turn.innerText(), /트리에는 아직 없고, 에이전트가 찾아 둔 영상이 \d+개 있어요/); let l = await rows(turn); assert.equal(l.length, 6); assert.ok(l.every((x) => /^브라운아이드걸스 · /.test(x[0]))); assert.deepEqual(await acts(turn), ['에이전트에게 모아 달라고 하기']); await audit(p, '에이전트의 영상'); assert.ok(boxes() > 1);
   turn = await ask(p, '박화요비 찾아 줘'); assert.match(await turn.innerText(), /러브트리에서 1개, 에이전트가 찾아 둔 영상에서 \d+개 찾았어요/); l = await rows(turn); assert.equal(l[0][0], '박화요비 어떤가요', '내 순간이 먼저다'); assert.ok(l.length > 1);
+  const seen = boxes(); turn = await ask(p, '오늘 저녁 메뉴 어때?'); assert.doesNotMatch(await turn.innerText(), /러브트리에|에이전트가/, '물음의 흔한 말로는 친구들의 트리와 상자를 찾지 않는다'); assert.equal(boxes(), seen);
   turn = await ask(p, '쀍뛟쒉 찾아 줘'); assert.match(await turn.innerText(), /아직 없어요/); assert.equal(sent.filter((r) => /youtube\/search/.test(r.path)).length, 0, '유튜브 찾기는 쓰지 않는다');
   turn = await ask(p, '브라운아이드걸스 보여 줘'); await turn.locator('.akActs button').click(); await p.waitForURL(/\/v51\/agent\/\?q=/); await p.locator('.vd').first().waitFor({ timeout: 20000 }); assert.deepEqual(dev.errors, []);
 });

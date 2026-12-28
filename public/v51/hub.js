@@ -4,6 +4,7 @@
 //   · [내 이야기 엮기]는 지금 있는 이야기 엮기를 연다 · 메모와 메모에서 옮겨 온 한마디는 화면 안에서만 쓴다.
 import { openNote } from '/v41/memo-heads.mjs';
 import { asked, listUrl } from './maker-read.mjs';
+import { kindOf } from './limo-find.mjs';
 
 const { el, button } = LT, { tints, mood, feelName } = Feel51, PLAN = 'lt5.hubPlan', VIDEO = /^[\w-]{11}$/, DAY = 864e5;
 export const ready = new Promise((ok) => { const l = el('link'); l.rel = 'stylesheet'; l.href = '/v51/hub.css'; l.onload = l.onerror = ok; document.head.append(l); });
@@ -207,11 +208,13 @@ export async function answer(text) {
   }
   if (how && !seek) { const g = guide(s); if (g) return g; }
   if (deep(s)) return { content: word('al_deep'), acts: K && mine.length ? K.deepActs(who) : [], miss: true };
+  // 친구들의 트리와 에이전트의 상자는 찾아 달라는 말일 때만 본다. "이 트리 어때?" 같은 물음의 흔한 말이 거기에 걸리면 AI 에게 갈 말을 가로챈다
+  const wide = seek || !!who || kindOf(s) === 'find';
   if (q.words.length) {
-    const { rows, failed } = await find(q), miss = failed ? '\n' + word('hb_openFail') : '', again = failed ? [[word('loadFailedRetry'), () => api.say(text)]] : [];
+    const { rows, failed } = await find(q, { friends: wide }), miss = failed ? '\n' + word('hb_openFail') : '', again = failed ? [[word('loadFailedRetry'), () => api.say(text)]] : [];
     if (rows.length) {
       // 몇 없으면 에이전트가 찾아 둔 영상까지 잇는다(디자인 11판). 한국어 화면에만 있다
-      const cr = K && !failed && rows.length < 4 ? await K.crew(s) : null;
+      const cr = K && wide && !failed && rows.length < 4 ? await K.crew(s) : null;
       if (cr) { const got = new Set(rows.map((r) => r.m.id)); return { content: '러브트리에서 **' + rows.length + '개**, 에이전트가 찾아 둔 영상에서 **' + cr.n + '개** 찾았어요.', rows: [...rows.map((r) => row(r)), ...cr.rows.filter((r) => !got.has(r.moment.id))], show: 6, acts: cr.acts }; }
       const a = rows.filter((r) => r.mine), b = rows.filter((r) => !r.mine); return { content: (a.length ? word('al_found', { n: a.length }) + (b.length ? ' ' + word('al_foundMore', { n: b.length }) : '') : word('al_foundOut', { n: b.length })) + miss, rows: [...a, ...b].map((r) => row(r)), acts: failed ? again : rows.length < 4 ? bring(s) : [] };
     }
