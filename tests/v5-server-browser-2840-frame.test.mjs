@@ -20,13 +20,13 @@ test('#3213 01·02 머리줄과 아래 메뉴: 390·768·1366 에서 단추의 �
   await guest.go('/v51/'); await ready(guest.p, ''); await me.go('/v51/trees'); await ready(me.p, 'tester_a');
   const HEAD = '#homeTop>button:not(#brandHint)', fails = [];
   for (const [width, height] of SIZES) {
-    const phone = width === 390, ai = phone ? [40, 40] : [44, 40], round = phone ? [38, 40] : [40, 40], agent = phone ? [['agentGo', '에이전트', 64, 40]] : [];
+    const phone = width === 390, ai = phone ? [40, 40] : [44, 40], round = phone ? [38, 40] : [40, 40], agent = phone ? [['agentGo', '에이전트', 64, 40]] : [], how = width > 1080 ? [['learnGo', '', ...round]] : [];
     for (const [p, who] of [[guest.p, '손님'], [me.p, '회원']]) {
       await p.setViewportSize({ width, height }); await p.evaluate(() => { document.getElementById('brandHint')?.remove(); Calm.fit(); }); await p.waitForTimeout(150);
       const tag = who + ' ' + width;
       assert.deepEqual(await line(p, HEAD), who === '손님'
-        ? [['aiGo', 'AI', ...ai], ...agent, ...(phone ? [] : [['findGo', '', ...round]]), ['langGo', 'KO', ...round], ...(phone ? [] : [['light', '', ...round]]), ['homeLogin', '로그인', width === 768 ? 70 : 79, 40]]
-        : [['aiGo', 'AI', ...ai], ...agent, ['findGo', '', ...round], ['bell', '', ...round], ...(phone ? [] : [['light', '', ...round]]), ['meGo', '', ...round]], tag + ': 머리줄 단추');
+        ? [['aiGo', 'AI', ...ai], ...agent, ...(phone ? [] : [['findGo', '', ...round]]), ['langGo', 'KO', ...round], ...how, ...(phone ? [] : [['light', '', ...round]]), ['homeLogin', '로그인', width === 768 ? 70 : 79, 40]]
+        : [['aiGo', 'AI', ...ai], ...agent, ['findGo', '', ...round], ...how, ['bell', '', ...round], ...(phone ? [] : [['light', '', ...round]]), ['meGo', '', ...round]], tag + ': 머리줄 단추');
       const menu = await line(p, '#menu button');
       assert.deepEqual(menu.map((x) => x[1]), phone ? ['홈', '순간', '체험', '놀이', '담기', '나의 공간'] : ['홈', '순간', '트리', '놀이', '체험', '에이전트', '담기', '나의 공간'], tag + ': 메뉴의 차례와 글');
       assert.ok(menu.every((x) => x[3] === (phone ? 56 : 42)), tag + ': 메뉴 높이 ' + JSON.stringify(menu));

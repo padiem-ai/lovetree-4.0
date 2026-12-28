@@ -61,7 +61,7 @@ window.DanceLearn = function(X){
     v.pause(); v.remove(); window.__took = {hands: HE && [HE.seen, HE.tried, Math.round(HE.ms * 10) / 10], crew: CR && CR.tracks.length, cuts: CR && CR.cuts, swaps: CR && CR.swaps, sec: Math.round((performance.now() - began) / 100) / 10, n: n, per: Math.round(per * 10) / 10, lv: LV, fps: Math.round(1 / step), crop: crop.map(function(x){ return Math.round(x * 100) / 100; }), miss: miss}; if (job.stop === 'none') job.stop = false;
     if (job.stop) { quit(); return; }
     var m = CR ? crewEnd(CR, W, H) : withHand(DanceSolve.run(rows, W, H), rows); if (m.bad || m.score.found < (CR ? .3 : .55)) { fail(VW('lnNone'), VW('lnNoneSay')); return; }
-    unvid(); X.vidURL = u; X.vid.src = u; X.vid.muted = false; X.hasVid = true; $('side').hidden = false; $('pair').hidden = false; $('pair').setAttribute('aria-pressed', 'true'); $('work').hidden = true; X.busy = null; var name = file.name.replace(/\.[^.]+$/, '').replace(/#\w+/g, '').trim().slice(0, 40) || VW('lnMine'); m.learned = true; wear(m, name); seek(0); run(true);
+    unvid(); X.vidURL = u; X.vid.src = u; X.vid.muted = false; X.hasVid = true; $('side').hidden = false; $('pair').hidden = false; $('pair').setAttribute('aria-pressed', 'true'); $('work').hidden = true; X.busy = null; var name = file.name.replace(/\.[^.]+$/, '').replace(/#\w+/g, '').trim().slice(0, 40) || VW('lnMine'); X.keepDance(name, m, ''); wear(m, name); seek(0); run(true);
     var weak = m.score.legs < .7; say(weak ? VW('lnWeak') : VW('lnDone'), 4200); }
 
   // ── 유튜브 링크로 배우기 ──
@@ -132,14 +132,14 @@ window.DanceLearn = function(X){
     X.vid.playbackRate = X.speed; window.__took = {link: true, hands: HE && [HE.seen, HE.tried, Math.round(HE.ms * 10) / 10], crew: CR && CR.tracks.length, came: CR && CR.came, back: CR && CR.back, per: Math.round(PER), gap: Math.round(gap9 * 1000), cuts: CR && CR.cuts, swaps: CR && CR.swaps, rate: quick, sec: Math.round((performance.now() - began) / 100) / 10, n: n, miss: miss, span: Math.round((last - from) * 10) / 10, W: Math.round(W), H: Math.round(H), cropped: cropped};
     if (!n) { quit(VW('lkEmpty')); return; }
     var m = CR ? crewEnd(CR, W, H) : rows.length > 12 ? withHand(DanceSolve.run(rows, W, H), rows) : {bad: 'none', score: {found: 0}}; if (m.bad || m.score.found < (CR ? .3 : .5)) { quit(VW('lkNone')); return; }
-    quit(''); var name = ''; try { name = (X.vid.p.getVideoData() || {}).title || ''; } catch (e) {} name = name.replace(/#\S+/g, '').trim().slice(0, 40) || VW('lkMine'); lkEnd(); m.ytid = id; m.learned = true; wear(m, name); seek(0); run(true); say(VW('lnDone'), 4200); }
+    quit(''); var name = ''; try { name = (X.vid.p.getVideoData() || {}).title || ''; } catch (e) {} name = name.replace(/#\S+/g, '').trim().slice(0, 40) || VW('lkMine'); lkEnd(); X.keepDance(name, m, id); wear(m, name); seek(0); run(true); say(VW('lnDone'), 4200); }
 
   return {
     learn: learn, beside: beside,
     // 창을 여는 동안 미리 준비한다. 안 되면 배울 때 다시 한다
     warm: function(){ poser().then(hander).catch(function(){}); },
     // 붙인 글에서 유튜브 번호를 읽어 연다. 링크가 아니면 거짓
-    link: function(text, start){ var k = YTID.exec(text) || /^([\w-]{11})$/.exec(text.trim()); if (!k) return false; var s = /[?&](?:t|start)=(\d+)/.exec(text); openLink(k[1], start != null ? start : s ? +s[1] : 0); return true; },
+    link: function(text, start){ var k = YTID.exec(text) || /^([\w-]{11})$/.exec(text.trim()); if (!k) return false; var s = /[?&](?:t|start)=(\d+)/.exec(text); /* 전에 배운 춤이면 다시 배우지 않고 바로 춘다(시작 자리를 붙이면 새로 배운다) */ X.oldOf(k[1]).then(function(old){ if (old && start == null && !s) { $('add').hidden = true; lkEnd(); X.playMine(old); say(VW('myBefore'), 2600); } else openLink(k[1], start != null ? start : s ? +s[1] : 0); }); return true; },
     // 화면을 떠날 때: 배우기와 화면 공유를 멈춘다
     leave: function(){ if (X.busy) { X.busy.stop = true; if (X.busy.prep) X.busy.prep(); } if (LIVE) LIVE.getTracks().forEach(function(k){ k.stop(); }); LIVE = null; }
   };
