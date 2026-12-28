@@ -19,7 +19,7 @@ const CARDS = () => document.querySelectorAll('#trBody .cover[data-k^="s1"]').le
 
 test('#3376 친구들의 트리 자료: 묶음마다 말이 있고, 번호와 순간이 어긋나지 않는다', () => {
   const crew = JSON.parse(readFileSync(ROOT + 'public/v51/crew/trees.json', 'utf8')).crew; assert.equal(crew.length, 38, '친구 서른여덟');
-  const read = (n) => JSON.parse(readFileSync(ROOT + 'public/v51/crew/' + n + '.json', 'utf8')), all = JSON.stringify(read('trees'));
+  const read = (n) => JSON.parse(readFileSync(ROOT + 'public/v51/crew/' + n + '.json', 'utf8')), all = JSON.stringify([read('trees').trees, read('rest')]);
   assert.ok(!/undefined|NaN/.test(all.replace(/"[\w-]{11}"/g, '""')), '영상 번호 말고는 빈 값의 글자가 없다');
   assert.ok(!/[\w.]+@[\w-]+\.[a-z]+|[A-Z]:\\/.test(all), '주소나 경로가 들어 있지 않다');
   for (const i of [0, 15, 30]) assert.ok(JSON.stringify(read('says-' + String(i).padStart(2, '0'))).length > 1000);
