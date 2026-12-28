@@ -121,7 +121,7 @@ const Places=(()=>{
   if(withFollows)follows=new Set((Array.isArray(got.follows)?got.follows:[]).map(f=>f.who).filter(Boolean));
   return trees
  }
- // ---------- 트리 목록 ----------
+ // 트리 목록
  function pickTrees(){
   const rows=trees.slice();
   if(sort==='new')return rows.sort((a,b)=>(b.firstSavedAt||0)-(a.firstSavedAt||0));
@@ -146,14 +146,14 @@ const Places=(()=>{
   try{await catalog()}catch{if(mark!==turn)return;drawTrees(true);return}
   if(mark!==turn)return;drawTrees();[...document.querySelectorAll('#trSort .swap button')].forEach(b=>b.setAttribute('aria-pressed',b.textContent===(sort==='hot'?T('popular'):sort==='new'?T('sortNew'):T('sortAgain'))))
  }
- // ---------- 러비 목록 ----------
+ // 러비 목록
  // 열자마자 '불러오는 중'을 보이고 러비 · 팔로우 · 공개 트리를 함께 부른다. 러비가 오면 바로 그리고, 트리가 오면 표지와 좋아하는 사람을 채운다.
  let lvRows=[],lvKnown=false,lvDraw=()=>{};
  function chips(){
   if(!lvUi){
    const where=Sift.lands(()=>lvLand,k=>{lvLand=k;lvOpen.n=0;lvTurn()});where.id='lvLand';
    $id('lvSort').remove();
-   lvUi=Sift.bar({sorts:[['followers',Sift.say('sortRank','popular')],['new',T('sortNew')],['mine',T('following')]],now:()=>lvSort,set:k=>{lvSort=k;lvOpen.n=0;lvTurn()},id:'lvSort',form:$id('lvFind'),drops:[where]});
+   lvUi=Sift.bar({sorts:[['followers',Sift.say('sortRank','popular')],['new',Sift.say('sortMoved','sortNew')],['mine',T('following')]],now:()=>lvSort,set:k=>{lvSort=k;lvOpen.n=0;lvTurn()},id:'lvSort',form:$id('lvFind'),drops:[where]});
    $id('lvTop').after(lvUi.node);$id('loveesPage').classList.add('sifted')
   }
   lvUi.paint();lvUi.node.querySelectorAll('.siftDrop').forEach(b=>b.paint());
@@ -258,7 +258,7 @@ const Places=(()=>{
    else{rows=null;lvRows=[];following();body.replaceChildren(trouble(loveesPage))}
   }}
  }
- // ---------- 사람 화면 ----------
+ // 사람 화면
  let personId='',personOn=false,personKnown=false,list=[],cur=null,film=null,loud=false,asking=false,pnSort='new',loveeNums=null;
  const lineOf=x=>LT.line(x.m)||x.t?.name||'';
  // 재생: 소리 없이 시작한다. 못 트는 영상은 다음 순간으로, 다 못 틀면 그림만 남는다.

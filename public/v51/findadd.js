@@ -86,7 +86,7 @@
   }
 
   // ---------- 화면 ----------
-  const trigger = el('button', 'faTrigger', T('fa_open'));
+  const trigger = el('button', 'faTrigger', T('findOnYoutube'));
   trigger.type = 'button';
   trigger.id = 'findAdd';
   trigger.setAttribute('aria-expanded', 'false');
@@ -99,7 +99,7 @@
   panel.setAttribute('aria-labelledby', 'findAddTitle');
 
   const head = el('div', 'faHead');
-  const heading = el('strong', '', T('fa_open'));
+  const heading = el('strong', '', T('findOnYoutube'));
   heading.id = 'findAddTitle';
   const closeBtn = el('button', 'faX', '✕');
   closeBtn.type = 'button';

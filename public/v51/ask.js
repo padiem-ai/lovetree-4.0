@@ -206,7 +206,7 @@ const api = {
   write() { inp.focus({ preventScroll: true }); },
   // 트리 만들어 줘: 대화 안의 자리를 주고, 그 자리에 그린다
   inline(q, node) { making = false; view = ''; now ??= blank(); now.title ||= q.slice(0, 40); now.at = Date.now(); now.turns.push({ role: 'user', content: q }, { role: 'assistant', content: '', node }); draw(); save(); },
-  say: (q) => void ask(q), last, home, holds: (n) => !!now?.turns.some((t) => t.node?.contains(n)), low
+  say: (q) => void ask(q), last, home, past: () => void past(), holds: (n) => !!now?.turns.some((t) => t.node?.contains(n)), low
 };
 function loadHub() {
   hubJob ??= import('/v51/hub.js').then(async (m) => { await m.ready; hub = m; hubBad = false; m.bind(api); }, () => { hubJob = null; hubBad = true; }).then(() => { if (on && !now?.turns.length && !view) draw(); });
