@@ -108,7 +108,6 @@ const LT=(()=>{
  const here=()=>route()+location.search;
  const open=()=>['/door','/room','/tree','/new','/result','/moments','/reel','/trees','/lovees','/rank','/story','/play'].includes(route())||route().startsWith('/p/');      // 가입하지 않고 보는 곳
  // #3060 A-1: 손님이 못 여는 곳 — 누르면 대문(첫 화면)에 그대로 두고 로그인 창을 띄운다.
- // 대문 · 놀이 해 보기 · 예시 트리(러브트리 추천) · 받은 공유 링크(/tree)는 손님도 열린다.
  // #3063 M2: 5.1 은 /moments(검색 포함) · /reel · /trees 도 같은 잠금을 탄다. 검색(/find)·순위·쇼츠도 미리 적어 둔다.
  const LOCK=['/moments','/reel','/shorts','/rank','/trees','/lovees','/find','/lovee','/space'];
  const locked=()=>!Store.nick&&LOCK.includes(route());      // 사람 화면(/p/이름)은 디자인대로 손님도 본다(#3213)
@@ -399,7 +398,7 @@ const LT=(()=>{
  // 로그인을 취소했거나 끝내지 못하고 돌아왔다(functions/auth).
  function loginNotice(){
    const u=new URL(location.href),why=u.searchParams.get('loginNotice');if(why===null)return;
-   try{sessionStorage.removeItem('lt51.share')}catch{}      // #789 ①: 로그인을 그만두면 받아 둔 공유 주소를 지운다
+   if(why==='cancel')try{sessionStorage.removeItem('lt51.share')}catch{}
    u.searchParams.delete('loginNotice');history.replaceState(history.state,'',u.pathname+u.search+u.hash);
    if(!Store.nick)toast(T(why==='cancel'?'loginCancelled':'loginFailed'),[T('logIn'),()=>login()])
  }
