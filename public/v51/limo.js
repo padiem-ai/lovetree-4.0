@@ -1,6 +1,6 @@
 // #3063 리모네: 구석의 내 친구와 순간 찾기. #3184 부터 창은 하나다 — 친구를 누르면 통통 튀고 AI 창(ask.js 의 #askBox)이 작게 열린다.
 //   여기서 하는 일은 셋이다: 친구가 앉을 자리, 창이 재생기를 덮는 동안 영상을 쉬게 하는 것(cover), 순간 찾기의 재료(내 순간 · 추천 트리 · 공개 순간). 답을 그리는 것은 hub.js 와 ask.js 다.
-import { split, rank, order } from './limo-find.mjs';
+import { split, rank } from './limo-find.mjs';
 
 const { el, button } = LT;
 const root = document.documentElement;
@@ -280,6 +280,6 @@ function forget() { live.clear(); held = null; mark(false); }
 
 // 안내 친구(guide.js)도 같은 자리 규칙을 쓴다: 단추 · 칸 · 재생기를 가리지 않는 곳인가
 const fits = (x, y, s) => { host.classList.add('probe'); try { return free(x, y, s, films()); } finally { host.classList.remove('probe'); } };
-globalThis.Limo51 = { shot, shows, watch, cover, hush, out, sit, resting, atFoot, fits, forget, settle, films, boing, full, visit, own: ownRows, shelf: shelfRows, shelfReady, openRows, split: (text) => split(text, asked), rank: (q, rows) => rank(q, rows, opt), order: (q, rows) => order(q, rows, opt) };
+globalThis.Limo51 = { shot, shows, watch, cover, hush, out, sit, resting, atFoot, fits, forget, settle, films, boing, full, visit, own: ownRows, shelf: shelfRows, shelfReady, openRows, split: (text) => split(text, asked), rank: (q, rows) => rank(q, rows, opt) };
 dress(); soon(0);
 document.fonts?.ready.then(() => soon());

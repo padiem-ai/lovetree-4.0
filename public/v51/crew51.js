@@ -21,11 +21,11 @@ let crew = [];
 export const isCrew = (key) => /^s\d{4,}$/.test(String(key || ''));
 let head = null; const texts = () => (head ??= json('trees').catch((e) => { head = null; throw e; }));
 export const load = () => (got ??= Promise.all([texts(), json('rest')]).then(([d, r]) => build(d, r)).catch((e) => { got = null; throw e; }));
-// AI 창의 찾기: 찾는 글만 먼저 받는다. 줄의 at(트리 차례, 순간 차례)으로 나머지를 채운다. 이미 모두 받았으면 그것을 쓴다
+// AI 창의 찾기: 찾는 글만 먼저 받는다. 줄의 at(트리 차례, 순간 차례)으로 나머지를 채운다. 그 전의 id 는 줄을 가르는 자리 표시일 뿐이다. 이미 모두 받았으면 그것을 쓴다
 export async function lines() {
   if (list) return list.flatMap((t) => t.moments.map((m) => ({ m, t })));
   const d = await texts();
-  return d.trees.flatMap((h, i) => { if (!h) return []; const t = { key: 's' + (FIRST + i), name: h[0], who: '', shelf: true }; return h[1].map(([title = '', memo = '', note = ''], j) => ({ m: { videoTitle: title, memo, note, momentKey: '' }, t, at: [i, j] })); });
+  return d.trees.flatMap((h, i) => { if (!h) return []; const t = { key: 's' + (FIRST + i), name: h[0], who: '', shelf: true }; return h[1].map(([title = '', memo = '', note = ''], j) => ({ m: { id: i + '.' + j, videoTitle: title, memo, note, momentKey: '' }, t, at: [i, j] })); });
 }
 // 결과에 들 줄만 온전하게: 그 트리가 든 묶음(32그루씩)만 받는다. 차례는 그대로다
 const parts = new Map(), made = new Map();

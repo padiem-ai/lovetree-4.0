@@ -97,8 +97,12 @@ async function find(all, { loose = false, heart = false, skip = '', sent = null,
   const need = loose || q.words.length < 2 ? 1 : 2, good = (r) => (r.hit >= need || r.n >= 12) && (!heart || r.why === 'memo' || r.why === 'note'), spot = (r) => r.m.id + ' ' + Math.round(r.m.start || 0);
   const open = far.map((r) => ({ ...r, fields: { note: r.m.note, title: r.m.videoTitle, tree: r.t.name } }));
   // 친구들의 트리는 찾는 글만 먼저 받았다. 차례대로 채우되, 답에 들 수 있는 서로 다른 자리가 스물넷이 되면 그만 받는다
-  const pals = [], want = crew9.length ? Limo51.order(q, crew9).filter(good) : [], taken = new Set([...near, ...open].map(spot));
-  for (let n = 0, more = 0; n < want.length && more < 24; n += 24) for (const r of known(await K.fill(want.slice(n, n + 24)))) if (VIDEO.test(r.m.id) && r.m.momentKey !== skip) { pals.push(r); if (!taken.has(spot(r))) { taken.add(spot(r)); more++; } }
+  const pals = [], taken = new Set([...near, ...open].map(spot));
+  for (let left = crew9, more = 0; more < 24 && left.length;) {
+    const top = Limo51.rank(q, left).filter(good); if (!top.length) break;
+    for (const r of known(await K.fill(top))) if (VIDEO.test(r.m.id) && r.m.momentKey !== skip) { pals.push(r); if (!taken.has(spot(r))) { taken.add(spot(r)); more++; } }
+    const done = new Set(top.map((r) => r.m)); left = left.filter((r) => !done.has(r.m));
+  }
   const pool = [...known([...near, ...open]).filter((r) => r.m.momentKey !== skip), ...pals];
   // 답에는 스물넷까지만 나온다. 친구들의 트리에 흔한 말이 많아도 내가 담은 순간이 밀려나지 않게 내 것을 먼저 채운다
   const mine = own1st ? Limo51.rank(q, pool.filter((r) => r.mine)).filter(good) : [], had = new Set(mine.map(spot));
