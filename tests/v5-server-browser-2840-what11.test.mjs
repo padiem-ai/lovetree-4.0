@@ -31,8 +31,8 @@ test('#3376 순간의 [이거 뭐야]: 옆 단추에 있고(좁은 휴대폰은 
 
 test('#3376 순간의 [이거 뭐야]: 모아 둔 글이 한국어뿐이라 다른 말에서는 보이지 않고, 못 받으면 말해 주고 다시 누르면 열린다', opts, async (t) => {
   const w = await reelWorld(t, chromium), { a } = w, { p } = a; await p.evaluate(() => localStorage.setItem('lt72.rlHint', '1')); await openReel(a, '/v51/reel?memo=1', T1);
-  let broken = true; await a.ctx.route('**/v51/{,_*.}know.css', (r) => (broken ? r.abort() : r.fallback())); await Promise.all([p.waitForEvent('load'), p.locator('#rlAsk').click()]); await p.waitForFunction(() => typeof Reel === 'object' && !!Reel.now, null, { timeout: 15000 }); // 배포 복구가 한 번 다시 연다. 그래도 못 받으면 말한다
-  await p.locator('#rlAsk').click(); await p.getByText('지금은 불러오지 못했어요').first().waitFor(); assert.equal(await p.locator('#rlPanel').isVisible(), false); broken = false; await p.locator('#rlAsk').click(); await p.locator('#rlPanel .knSay p').first().waitFor();
+  let broken = true; await a.ctx.route('**/v51/{,_*.}know.css', (r) => (broken ? r.abort() : r.fallback())); // 배포 복구가 이미 한 번 다시 연 뒤로 친다(해시 이름으로 돌 때만 다시 연다). 그래도 못 받으면 말한다
+  await p.evaluate(() => sessionStorage.setItem('lt51.hashRecovery|' + (document.querySelector('meta[name="lt51-asset-rev"]')?.content || ''), '1')); await p.locator('#rlAsk').click(); await p.getByText('지금은 불러오지 못했어요').first().waitFor(); assert.equal(await p.locator('#rlPanel').isVisible(), false); broken = false; await p.locator('#rlAsk').click(); await p.locator('#rlPanel .knSay p').first().waitFor();
   await a.ctx.addInitScript(() => localStorage.setItem('lt72.lang', 'en')); await openReel(a, '/v51/reel?memo=1', T1); assert.equal(await p.locator('#rlAsk').isVisible(), false); assert.deepEqual(a.errors, []);
 });
 
