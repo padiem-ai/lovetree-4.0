@@ -26,7 +26,7 @@ function parseVideo(raw){
 const Composer=(()=>{
  let view=null,job=null,want=null;
  const any=raw=>parseVideo(raw)||(typeof TikTok51==='object'&&!(view?.on&&view.give)?TikTok51.parse(raw):undefined);      // 놀이에 넣을 순간은 유튜브만 받는다
- const get=()=>job??=import('/v51/compose-view.js').then(async m=>{await m.ready;return view=m.view()}).catch(e=>{job=null;throw e});
+ const get=()=>job??=Promise.all([import('/v51/compose-view.js'),PlaylistImport.load?.().catch(()=>{})]).then(async([m])=>{await m.ready;return view=m.view()}).catch(e=>{job=null;throw e});
  // tree 를 주면 그 트리에, 주지 않으면 내 트리(들어오지 않았으면 초안)에 담는다. one 을 주면 순간 하나만 돌려준다(놀이).
  // 창이 열린 뒤에 끝나는 약속을 돌려준다(이어서 주소를 넣는 곳이 기다린다).
  function open(o={}){
