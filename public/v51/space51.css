@@ -116,3 +116,4 @@ html:not([data-more]) #space header :is(#spMore,#spGather),html:not([data-more])
 @media(max-height:550px) and (orientation:landscape){#capSay{font-size:17px}}
 
 @media(max-width:350px){#loveePage .loveeTop{gap:6px}#loveePage .loveeTop>.avatar{width:48px;height:48px;font-size:21px}}
+@media(max-width:359px){#space:lang(ko) .spSide{flex-wrap:wrap}}

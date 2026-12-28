@@ -71,7 +71,7 @@ const Space51=(()=>{
  page.addEventListener('scroll',()=>{
    if(!menu.hidden&&page.scrollTop!==menuScroll)shut()
  },{passive:true});
- $('spGather').onclick=()=>void Ask51.gather();$('mixGo').onclick=()=>ko?void import('/v51/playtrees11.js').then(async m=>{await m.ready;m.open()},()=>LT.toast(T('listLoadFailed'))):LT.go('/mix',{at:0,play:true});if(ko){$('mixGo').removeAttribute('data-t');$('mixGo').textContent='▶ 트리 골라서 재생'}
+ $('spGather').onclick=()=>void Ask51.gather();$('mixGo').onclick=()=>ko&&!TreeWide.old?void import('/v51/playtrees11.js').then(async m=>{await m.ready;m.open()},()=>LT.toast(T('listLoadFailed'))):LT.go('/mix',{at:0,play:true});if(ko&&!TreeWide.old){$('mixGo').removeAttribute('data-t');$('mixGo').textContent='▶ 트리 골라서 재생'}
  // ---------- 빈 화면과 불러오는 동안(디자인 card.js 의 Loader) ----------
  const first=()=>{const box=el('div','ltEmpty'),im=el('img');im.src='/v5/lemon/wave.png';im.alt='';im.draggable=false;box.append(im,button('yes',T('save2'),()=>Composer.open({fresh:true})));return box};
  function loading(){

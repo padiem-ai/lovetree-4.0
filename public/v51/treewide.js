@@ -22,11 +22,10 @@ const TreeWide=(()=>{
  let api={};
  // ---------- 영상 바로 아래의 한 줄(디자인 11판 tidy.js): 공감 · 느낌 다섯 · [⋯] · 휴지통 · 이름 · 앞뒤 · 그날 ----------
  // 일은 원래의 것이 그대로 한다. 전에 있던 단추(원본 보기 · 이어 보기 · 영상 바꾸기 · 가위 · 언제누구 · 지우기 · 내 트리 …)는 코드에 남아 있고 화면에서만 내렸다(treewide.css 의 [data-more])
- const ko=Lang.now==='ko',I=d=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+d+'</svg>';
- const PIC={ask:'<circle cx="12" cy="12" r="8.800"/><path d="M9.600 9.700c.100-1.500 1.100-2.400 2.500-2.400s2.400.900 2.400 2.200c0 1.800-2.400 2-2.400 3.900M12.100 16.600v.100"/>',cut:'<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.100 15.900M14.500 14.500 20 20M8.100 8.100 12 12"/>',when:'<rect x="4" y="5.500" width="16" height="14.500" rx="3"/><path d="M4 10h16M8.500 3.500v4M15.500 3.500v4"/>',out:'<path d="M14 5h5v5M19 5l-8.500 8.500M10 6H6.500A1.500 1.500 0 0 0 5 7.500v10A1.500 1.500 0 0 0 6.500 19h10a1.500 1.500 0 0 0 1.500-1.500V14"/>',eye:'<path d="M2.500 12s3.500-6.500 9.500-6.500 9.500 6.500 9.500 6.500-3.500 6.500-9.500 6.500S2.500 12 2.500 12Z"/><circle cx="12" cy="12" r="3"/>',bin:'<path d="M4.500 7h15M9.500 7V4.500h5V7M6.500 7l1 12.500h9l1-12.500M10 10.500v6M14 10.500v6"/>',move:'<path d="M4 12h14M13 7l5 5-5 5"/>',pen:'<path d="M4 20l1.200-4.300L16.600 4.300l3.100 3.100L8.300 18.800Z"/>',flag:'<path d="M6 21V4h11l-2 4 2 4H6"/>'};
+ const ko=Lang.now==='ko',BIN='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.500 7h15M9.500 7V4.500h5V7M6.500 7l1 12.500h9l1-12.500M10 10.500v6M14 10.500v6"/></svg>';
  const CUT1=ko?'이 영상 지우기':T('delete'),CUTALL=ko?'트리 전체 지우기':T('cr_delTree');
  const feels=put('tdFeels',el('span')),etc=put('tdMore',button('round','',()=>rowsOn(etc),T('showMore'))),one=put('tdBin',button('round','',()=>cutOne(),CUT1)),bin=put('nameBin',button('','',()=>cutTree(),CUTALL));
- feels.setAttribute('role','group');feels.ariaLabel=T('feelPick');etc.type=one.type=bin.type='button';etc.innerHTML='<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke="currentColor" stroke-width="3.600" stroke-linecap="round"/></svg>';one.innerHTML=bin.innerHTML=I(PIC.bin);one.title=CUT1;bin.title=CUTALL;etc.setAttribute('aria-haspopup','menu');etc.setAttribute('aria-expanded','false');
+ feels.setAttribute('role','group');feels.ariaLabel=T('feelPick');etc.type=one.type=bin.type='button';etc.innerHTML='<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke="currentColor" stroke-width="3.600" stroke-linecap="round"/></svg>';one.innerHTML=bin.innerHTML=BIN;one.title=CUT1;bin.title=CUTALL;etc.setAttribute('aria-haspopup','menu');etc.setAttribute('aria-expanded','false');
  $('seeTurn').after(feels);$('seeActs').append(etc,one);$('nameGo').after(bin);if(ko&&!old)$('treeBack').textContent='‹ 이전';
  const cutTree=()=>{const t=TreePage.tree;if(own(t)&&t.key)void Care51.cut(t)},cutOne=()=>{const t=TreePage.tree;if(!own(t))return;if(t.moments.length<2){if(t.key)void Care51.cut(t);return}api.cut?.()};
  function drawRow(t,m){
@@ -35,26 +34,8 @@ const TreeWide=(()=>{
   const plus=dot(word?cur:5,word||T('feelMore'),!!word,()=>Feel51.more(word||'',(s,w)=>api.feel?.(m.momentKey,s,w)),'feelPlus');if(!word)plus.textContent='＋';
   feels.replaceChildren(...[0,1,2,3,4].map(k=>dot(k,feelName(k),k===cur&&!word,()=>api.feel?.(m.momentKey,k===cur&&!word?'':glyphs[k]))),plus);feels.classList.toggle('some',cur<5);if(held>=0)feels.children[held]?.focus({preventScroll:true})
  }
- // [⋯] 안의 일. 휴대폰의 머리줄 ⋯ 도 같은 것을 연다. 남의 트리의 신고는 언제나 여기에 있다
- let list=null,listBy=null;
- function rowsOff(back=false){if(!list)return;list.remove();list=null;listBy?.setAttribute('aria-expanded','false');if(back)listBy?.focus({preventScroll:true});listBy=null}
- document.addEventListener('pointerdown',e=>{if(list&&!list.contains(e.target)&&!listBy?.contains(e.target))rowsOff()},true);
- document.addEventListener('keydown',e=>{if(!list)return;if(e.key==='Escape'){e.preventDefault();e.stopPropagation();rowsOff(true);return}const step={ArrowDown:1,ArrowUp:-1}[e.key];if(!step)return;e.preventDefault();const l=[...list.children],i=l.indexOf(document.activeElement);l[(i+step+l.length)%l.length].focus()},true);
- for(const n of ['resize','popstate'])addEventListener(n,()=>rowsOff());
- function rowsOn(by){
-  if(list){rowsOff();return}const t=TreePage.tree,m=TreePage.now;if(!t||!m)return;const mine=own(t),kept=mine&&!!t.key,rows=[],add=(k,name,f,cls='',why='')=>{const b=button(cls,'',()=>{rowsOff(true);f()}),s=el('span','',name);b.type='button';b.innerHTML=I(PIC[k]);if(why)s.append(el('small','tdWhy',why));b.append(s);b.setAttribute('role','menuitem');rows.push(b)};
-  if(phone()&&mine){if(!$('nameGo').hidden)add('pen',T('rename'),()=>$('nameGo').click());if(!$('treeOpen').hidden)add('eye',$('treeOpen').textContent,()=>$('treeOpen').click())}
-  if(kept&&!phone()&&Cut51.can(t))add('cut',ko?'가위로 자르기':T('scissors'),()=>api.scissors?.());if(kept)add('when',T('rc_menu'),()=>api.jot?.(),'',ko?'성적표 · 1년 전 오늘에 나와요':'');
-  if(ko&&!m.out)add('ask','이거 뭐야? 누구야?',()=>void Ask51.about({id:m.id,t:m.start,name:m.videoTitle||m.note||'',hold:()=>TreePage.rest?.()}));
-  if(!$('seeOut').hidden)add('out',!m.kind||m.kind==='youtube'?T('watchOnYoutube'):T('openOriginalSite'),()=>{TreePage.rest?.();window.open($('seeOut').href,'_blank','noopener,noreferrer')});
-  if(kept&&ServerApi.mode()==='server'&&t.moments.some(x=>x.memo))add('eye',ko?(t.memoOpen?'속마음 나만 보기로':'속마음도 공개하기'):T('note')+' · '+T(t.memoOpen?'onlyMe':'public'),()=>NoteWide.open(t));
-  if(kept)add('move',T('moveToOtherTree'),()=>api.move?.(by));
-  if(phone()&&!mine&&!t.mix&&t.key&&t.moments.length>1)add('move',T('pt_sortTitle'),()=>api.sorter?.());
-  if(kept){add('bin',CUT1,cutOne,'bad');if(Care51.on())add('bin',CUTALL,cutTree,'bad')}
-  for(const [id,name] of [['safeMoment','sfReport_moment'],['safeTree','sfReport_tree']]){const b=$(id);if(b&&!b.hidden)add('flag',T(name),()=>b.click())}
-  if(!rows.length)return;list=el('div');list.id='tdMenu';list.setAttribute('role','menu');list.ariaLabel=T('showMore');list.append(...rows);document.body.append(list);listBy=by;by.setAttribute('aria-expanded','true');
-  const r=by.getBoundingClientRect(),w=list.offsetWidth,h=list.offsetHeight;list.style.left=clamp(r.right-w,10,Math.max(10,innerWidth-w-10))+'px';list.style.top=(r.bottom+h+12>innerHeight?Math.max(10,r.top-h-8):r.bottom+8)+'px';rows[0].focus({preventScroll:true})
- }
+ // [⋯] 안의 일은 treemenu11.js 에 있다. 처음 누를 때 받는다. 휴대폰의 머리줄 ⋯ 도 같은 것을 연다
+ let menu=null;const rowsOff=()=>menu?.off(),rowsOn=by=>void import('/v51/treemenu11.js').then(async m=>{await m.ready;menu=m;m.on(by,{api,own,phone,ko,CUT1,CUTALL,cutOne,cutTree})},()=>LT.toast(T('pleaseTryAgain')));
  const strips=()=>{const s=$('see').querySelector('.swap');return [s,s.querySelector('[data-strip=memo]'),s.querySelector('[data-strip=flow]')]};
  // 재생바 → 댓글 · 메모 → 이름과 단추(넓은 화면) / 재생바 → 단추 → 댓글 · 메모(좁은 화면)
  // [오늘 담은 순간] 표(newly.js): 넓은 화면은 이름 앞, 좁은 화면은 날짜와 느낌 줄의 맨 앞
