@@ -294,7 +294,7 @@ test('#3063 이야기책 보내기: 너무 자주 · 서른 권 · 서버 실패
   const { server, browser } = await start(t, { fail: (path, method) => (method === 'POST' && path === '/api/v5/story-books' ? broken : 0) });
   const dev = await device(browser, server.origin, { width: 390 }), { p } = dev;
   const key = await plant(dev); await openTree(dev, key);
-  const again = async () => { await p.evaluate(() => { for (const id of ['share', 'storyMake', 'storyRead']) document.getElementById(id).close(); }); await weave(p); await toSend(p); };
+  const again = async () => { await p.evaluate(() => { for (const id of ['share', 'storyMake', 'storyRead']) document.getElementById(id)?.close(); }); await weave(p); await toSend(p); };
   const go = () => ask(p, '영상만 보내기').click(), said = () => text(p, '#storyRead .stAsk .sbTrouble');
   await again(); broken = 503; await go(); await read(p, '.sbTrouble').waitFor(); assert.match(await said(), /보내지 못했어요/); assert.equal((await server.storyRepo.countByOwner({ productId: 'lovetree', subjectId: 'subject-a' })).n, 0);
   broken = 0; await read(p, '.sbTrouble button').filter({ hasText: '다시 시도' }).click(); await sentLink(p);

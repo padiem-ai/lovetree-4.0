@@ -1,4 +1,5 @@
 'use strict';
+// 담기 창을 열거나 재생목록을 부를 때 받는 모듈이다(later.js · compose.js).
 // #3193 러브트리 5.1 유튜브 재생목록 담기. 담기 칸(#address)에 붙인 유튜브 재생목록 주소를 알아보고,
 // 고른 영상을 한 트리(새 트리 또는 있던 트리)에 나누어 담는다. 새 표는 만들지 않는다.
 // · 4.1 의 /api/youtube/playlist 를 쓰고, 저장은 작업 공간(4.1 문서)에 날짜(올라온 날)와 importedFrom 을 남긴다.
@@ -7,7 +8,7 @@
 // · 나누어 담다 끊기면 담긴 수와 남은 수를 사실대로 알리고, 다시 하면 담긴 영상은 건너뛴다(두 번 담기지 않는다).
 // · 주소를 여러 개(줄바꿈·빈칸) 붙이면 목록마다 트리 한 그루를 차례로 읽어 [심기] 때 한꺼번에 심는다(스무 개까지).
 // · 손님은 지금 담기처럼 가입 창으로 잇고, 붙인 주소는 모두 이 탭에 남겨 로그인 뒤 그대로 이어 간다.
-const PlaylistImport=(()=>{
+export const PlaylistImport=(()=>{
  const {el,button}=LT,MAX=1000,LIMIT=50,PENDING='lt51.playlistPending',MAX_LIST=20,SYNC_ROWS=200,CHUNK=60;
  const VT=/^[\w-]{11}$/,LIST=/^[A-Za-z0-9_-]{8,128}$/,DATE=/^\d{4}-\d{2}-\d{2}$/,YT_MK=/^yt([\w-]{11})$/;
  const cut=(v,n)=>Array.from(String(v??'')).slice(0,n).join('').trim();
