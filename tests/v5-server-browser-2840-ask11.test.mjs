@@ -24,9 +24,10 @@ test('#3376 누구야 · 티켓 · 부르면 열기 · 쓰는 법은 AI 가 켜�
 });
 
 test('#3376 새 가수는 소개를 바로 답하고, 트리에 없거나 몇 없는 가수는 에이전트가 찾아 둔 영상까지 보여 준다. 찾는 말과 상자는 그때만 받고, 누르면 에이전트로 간다', opts(120000), async (t) => {
-  const { server, browser } = await start(t); server.assist.enabled = false; const dev = await device(browser, server.origin, { width: 390 }), { p } = dev; await save(p, '옛 노래', [['박화요비 어떤가요', '', 2, 1, '박화요비 어떤가요 무대']]); await up(dev, '/v51/'); const sent = spy(p), boxes = () => sent.filter((r) => /agent\/box/.test(r.path)).length; await openHub(p, 'big');
+  const { server, browser } = await start(t); server.assist.enabled = false; const dev = await device(browser, server.origin, { width: 390 }), { p } = dev; await save(p, '옛 노래', [['박화요비 어떤가요', '', 2, 1, '박화요비 어떤가요 무대'], ['여기 있는 내 것', '', 0, 2, '에이티즈 무대']]); await up(dev, '/v51/'); const sent = spy(p), boxes = () => sent.filter((r) => /agent\/box/.test(r.path)).length; await openHub(p, 'big');
   for (const [q, word] of [['박효신 누구야?', '야생화'], ['셀린 디온 누구야?', '타이타닉'], ['이소라 누구야?', '바람이 분다']]) { const turn = await ask(p, q); assert.match(await turn.innerText(), new RegExp(word)); if (/박효신/.test(q)) assert.match(await turn.innerText(), /영상 \d+개를 찾았어요/, '이름 책에 없는 가수도 친구들의 트리에 있으면 영상이 함께 온다'); const l = await acts(turn); assert.deepEqual([l.filter((x) => /나무위키/.test(x)), l.includes('유튜브에서 더 찾기')], [['나무위키에서 보기'], true], q); }
   let turn = await ask(p, '여상 찾아 줘'); assert.equal(boxes(), 0, '있는 것을 찾을 때는 상자를 받지 않는다');
+  turn = await ask(p, '에이티즈 찾아 줘'); assert.equal((await rows(turn))[0][0], '여기 있는 내 것', '친구들의 트리에 많이 있어도 내 순간이 밀려나지 않는다');
   turn = await ask(p, '드렁큰 타이거 찾아 줘'); assert.match(await turn.innerText(), /러브트리에 \d+개 있어요/, '친구들의 트리에 있는 가수는 없다고 하지 않는다'); assert.equal(boxes(), 0);
   turn = await ask(p, '브라운아이드걸스 보여 줘'); assert.match(await turn.innerText(), /트리에는 아직 없고, 에이전트가 찾아 둔 영상이 \d+개 있어요/); let l = await rows(turn); assert.equal(l.length, 6); assert.ok(l.every((x) => /^브라운아이드걸스 · /.test(x[0]))); assert.deepEqual(await acts(turn), ['에이전트에게 모아 달라고 하기']); await audit(p, '에이전트의 영상'); assert.ok(boxes() > 1);
   turn = await ask(p, '박화요비 찾아 줘'); assert.match(await turn.innerText(), /러브트리에서 1개, 에이전트가 찾아 둔 영상에서 \d+개 찾았어요/); l = await rows(turn); assert.equal(l[0][0], '박화요비 어떤가요', '내 순간이 먼저다'); assert.ok(l.length > 1);

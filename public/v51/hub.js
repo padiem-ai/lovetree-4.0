@@ -89,13 +89,16 @@ export function resume() {
 // ---------- 순간 찾기: 내 순간 · 추천 트리 · 공개 순간 ----------
 // 낱말이 둘 이상이면 둘은 맞아야 한다(loose 면 하나도 된다). 못 읽은 것(failed)과 없는 것을 가른다. 서버로 가는 것은 sent 의 낱말뿐이다.
 const longs = (q) => { const l = q.words.filter((w) => w.who || w.alt[0].length > 1); return l.length ? { ...q, words: l } : q; };      // 한 글자 낱말(눈 · 비)은 다른 낱말이 없을 때만 본다
-async function find(all, { loose = false, heart = false, skip = '', sent = null, friends = true } = {}) {
+async function find(all, { loose = false, heart = false, skip = '', sent = null, friends = true, own1st = false } = {}) {
   const q = longs(all);
   const words = sent || [...new Set(q.words.map((w) => String(w.alt[0] || '').trim()).filter(Boolean))].slice(0, 8); let far = [], failed = false;
   const near = [...own(), ...(await shelf())], pals = K && friends ? (await K.friends()).filter((r) => VIDEO.test(r.m.id)) : [];      // 러브트리 친구들의 트리는 똑같이 맞으면 러비의 순간 뒤에 온다
   if (words.length) { try { far = (await Limo51.openRows(words)) || []; } catch { failed = true; } }
   const pool = known([...near, ...far.map((r) => ({ ...r, fields: { note: r.m.note, title: r.m.videoTitle, tree: r.t.name } })), ...pals]).filter((r) => r.m.momentKey !== skip);
-  const need = loose || q.words.length < 2 ? 1 : 2, got = Limo51.rank(q, pool).filter((r) => (r.hit >= need || r.n >= 12) && (!heart || r.why === 'memo' || r.why === 'note'));
+  // 답에는 스물넷까지만 나온다. 친구들의 트리에 흔한 말이 많아도 내가 담은 순간이 밀려나지 않게 내 것을 먼저 채운다
+  const need = loose || q.words.length < 2 ? 1 : 2, good = (r) => (r.hit >= need || r.n >= 12) && (!heart || r.why === 'memo' || r.why === 'note');
+  const mine = own1st ? Limo51.rank(q, pool.filter((r) => r.mine)).filter(good) : [], spot = (r) => r.m.id + ' ' + Math.round(r.m.start || 0), had = new Set(mine.map(spot));
+  const got = [...mine, ...Limo51.rank(q, own1st ? pool.filter((r) => !r.mine && !had.has(spot(r))) : pool).filter(good)].slice(0, 24);
   return { rows: got, failed };
 }
 
@@ -211,7 +214,7 @@ export async function answer(text) {
   // 친구들의 트리와 에이전트의 상자는 찾아 달라는 말일 때만 본다. "이 트리 어때?" 같은 물음의 흔한 말이 거기에 걸리면 AI 에게 갈 말을 가로챈다
   const wide = seek || !!who || kindOf(s) === 'find';
   if (q.words.length) {
-    const { rows, failed } = await find(q, { friends: wide }), miss = failed ? '\n' + word('hb_openFail') : '', again = failed ? [[word('loadFailedRetry'), () => api.say(text)]] : [];
+    const { rows, failed } = await find(q, { friends: wide, own1st: true }), miss = failed ? '\n' + word('hb_openFail') : '', again = failed ? [[word('loadFailedRetry'), () => api.say(text)]] : [];
     if (rows.length) {
       // 몇 없으면 에이전트가 찾아 둔 영상까지 잇는다(디자인 11판). 한국어 화면에만 있다
       const cr = K && wide && !failed && rows.length < 4 ? await K.crew(s) : null;
