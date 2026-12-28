@@ -12,7 +12,7 @@ const P = 'lovetree';
 const wide = (p) => p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), shown = (p, sel) => p.locator(sel).filter({ visible: true }).count();
 const cards = (p) => p.locator('#cast .card h3').allTextContents(), onair = async (p, origin) => { await p.goto(origin + ONAIR); await p.locator('#pals .card').first().waitFor(); };
 const save = async (p, title, open) => { await p.locator('#title').waitFor(); await p.locator('#title').fill(title); await p.locator('#open').setChecked(open); await p.locator('#save').click(); };
-const hall = async (p, origin) => { await p.goto(origin + '/v51/vip/?v=' + SHOW.자리들[1].id); await until(p, () => vip.s.state === 'seat' && vip.s.ready && !vip.s.busy); await p.locator('#seat .vx').click(); await until(p, () => vip.s.state === 'hall' && !vip.s.busy); };
+const hall = async (p, origin) => { await p.goto(origin + '/v51/vip/?v=' + SHOW.자리들[1].id); await until(p, () => window.vip?.s.state === 'seat' && vip.s.ready && !vip.s.busy); await p.locator('#seat .vx').click(); await until(p, () => vip.s.state === 'hall' && !vip.s.busy); };
 
 test('#3376 표가 아직 없으면: 단추도 자리도 보이지 않고, 주소로 와도 공연 목록으로 돌아간다', opts(150000), async (t) => {
   const { browser, origin } = await start(t, { noTables: true });
@@ -86,7 +86,7 @@ test('#3376 단짝의 수: 다섯 명이 모이기 전에는 자리가 없고, �
 test('#3376 자리에서: 소리가 안 맞는 자리는 요청으로 가고, 내가 붙인 직캠은 확인 뒤에 모두의 자리가 되며, 기록이 없던 회원의 첫 저장도 이어진다', opts(150000), async (t) => {
   const { server, browser, origin } = await start(t, { needsRecord: true }), A = await visitor(browser, origin, { as: 'subject-b' }), { p } = A;
   await p.goto(origin + EDIT); await save(p, '첫 저장', false); await p.locator('#msg', { hasText: '나만 보게 저장했어요' }).waitFor();
-  await p.goto(origin + '/v51/vip/?v=' + SHOW.자리들[1].id); await until(p, () => vip.s.state === 'seat' && vip.s.ready && !vip.s.busy); await p.locator('#more').click(); await p.locator('#tOff').click(); await until(p, async () => (await (await fetch('/api/v5/show-asks')).json()).asks?.length === 1);
+  await p.goto(origin + '/v51/vip/?v=' + SHOW.자리들[1].id); await until(p, () => window.vip?.s.state === 'seat' && vip.s.ready && !vip.s.busy); await p.locator('#more').click(); await p.locator('#tOff').click(); await until(p, async () => (await (await fetch('/api/v5/show-asks')).json()).asks?.length === 1);
   assert.equal((await server.asksRepo.mine({ productId: P, subjectId: 'subject-b', limit: 9 })).rows[0].kind, 'sync');
   const made = await p.evaluate(async (stage) => (await VipPost.call('POST', '/api/v5/fan-seats', { stage, video: 'fancam00001', title: '왼쪽 자리', song: '노래', gap: 1.5, own: true })), STAGE); assert.ok(made);
   const G = await visitor(browser, origin), seats = () => G.p.evaluate(async (stage) => { const l = await (await import('/v51/vip/cut9.js')).shows(); return l.find((x) => x.자리들[0].id === stage).자리들.filter((x) => x.id === 'fancam00001').map((x) => [x.자리, x.차이]); }, STAGE);
