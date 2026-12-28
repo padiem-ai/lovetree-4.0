@@ -1,5 +1,5 @@
 // #3180 놀이의 편: 놀이 여덟에서 누구와 놀지(그룹 · 멤버 · 섞어서) 먼저 고른다. 편마다 주소가 하나 있다(/v51/door?p=laugh-bts).
-//   이름표는 packs-index.mjs, 장면은 packs-data.mjs 와 11판에서 더한 packs-more.mjs(편을 열 때만 받는다). 판을 하는 것은 놀이판(arcade.js)이고 여기는 hooks 에 끼운다.
+//   이름표는 packs-index.mjs, 장면은 packs-data.mjs 와 11판에서 더한 packs-more.mjs · packs-fan.mjs(편을 열 때만 받는다). 판을 하는 것은 놀이판(arcade.js)이고 여기는 hooks 에 끼운다.
 //   해 본 수와 다른 사람 결과는 서버가 센 것만 쓴다. 다섯 사람이 안 되면 서버가 주지 않고, 화면도 적지 않는다.
 //   문구가 한국어 사전에만 있어 한국어 화면에서만 나온다. 다른 말에서는 전처럼 그 놀이가 바로 열린다.
 import {PACKS,WHO,MORE} from './packs-index.mjs';
@@ -23,7 +23,7 @@ hooks.still=m=>pic(m,true);
 
 // ---------- 장면 자료: 처음 여는 편에서 한 번만 받는다 ----------
 let rows=null,loading=null;
-const data=()=>rows?Promise.resolve(rows):loading??=Promise.all([import('./packs-data.mjs'),import('./packs-more.mjs')]).then(l=>rows=Object.assign({},...l.map(m=>m.ROWS)),e=>{loading=null;throw e});
+const data=()=>rows?Promise.resolve(rows):loading??=Promise.all([import('./packs-data.mjs'),import('./packs-more.mjs'),import('./packs-fan.mjs')]).then(l=>rows=Object.assign({},...l.map(m=>m.ROWS)),e=>{loading=null;throw e});
 const rowsOf=id=>(rows?.[id]||[]).map((m,k)=>({...m,k}));
 
 // ---------- 해 본 수: 서버가 센 그대로. 1분에 한 번만 묻는다 ----------
@@ -45,7 +45,7 @@ async function start(id,{many=0,incoming=null}={}){
  try{await data()}catch{LT.toast(T('listLoadFailed'),[T('loadFailedRetry'),()=>void start(id,{many,incoming})]);return}
  // 친구가 보낸 판이면 그 장면 그대로
  const same=incoming?incoming.moments.map(m=>rowsOf(id).find(x=>x.id===m.id&&Math.abs(x.start-m.start)<1)).filter(Boolean):[];
- const list=same.length&&(p.g!=='cup'||same.length===round8(same.length))?p.g==='cup'?same.sort((a,b)=>a.k-b.k):same:choose(p,many);
+ const list=p.g==='stop'?choose(p,many):same.length&&(p.g!=='cup'||same.length===round8(same.length))?p.g==='cup'?same.sort((a,b)=>a.k-b.k):same:choose(p,many);
  hooks.kit.play(p.g,{rows:list,pack:{p:p.p,by:titleOf(p),name:full(p)},incoming})
 }
 // 막힌 편에서 넘어갈 다음 편. 잇달아 막히면 고르는 창으로 돌아간다.
@@ -62,6 +62,7 @@ function hello(id,from=null){
  if(!rows)data().then(()=>{if(last==='hello '+id&&k.$('.pkIntro .pkPile'))k.$('.pkPile').innerHTML=pile(rowsOf(id).slice(0,5))}).catch(()=>{})
 }
 // ---------- 편 고르기: 놀이로(g) 또는 한 그룹으로(w) ----------
+export const flat=x=>String(x||'').toLowerCase().replace(/\s/g,'');
 const KIND=[['','all'],['m','pk_men'],['f','pk_women'],['solo'],['old'],['show'],['pov'],['pet'],['one','pk_member'],['mix','pk_mix']];
 // [전체]: 처음의 편 둘에 11판에서 더한 편 하나씩 섞어 놓는다
 const blend=l=>{const a=l.filter(p=>!extra.has(p)),b=l.filter(p=>extra.has(p)),o=[];while(a.length||b.length)o.push(...a.splice(0,2),...b.splice(0,1));return o};
@@ -71,20 +72,23 @@ function lobby(g='',w='',kind='',keep=null){
  const k=hooks.kit,all=g?blend(PACKS.filter(p=>p.g===g)):mine(w),kinds=KIND.filter(([x])=>!x||all.some(p=>kindOf(p)===x)),on=all.filter(p=>!kind||kindOf(p)===kind),mark=last=[g,w,kind].join();stuck=0;void data().catch(()=>{});
  const card=p=>'<button type="button" class="pk" data-p="'+p.p+'"><span class="pkPic">'+k.photo(g?p.pic:p.pic2||p.pic)+(g?'':'<i>'+lemon(PAL[p.g][0])+'</i>')+'</span><b>'+esc(g?titleOf(p):p.t&&who(p)?p.t.replace(who(p).n+' ',''):(who(p)?.of?titleOf(p)+' ':'')+gameName(p.g))+'</b><small>'+esc(line(p))+'</small></button>';
  const own=g&&!kind?'<button type="button" class="pk pkMine"><span class="pkPic"><i>+</i></span><b>'+esc(T('makeWithMyVideo'))+'</b><small>'+esc(T('pk_makeSay'))+'</small></button>':'';
- k.pop('<div class="findBox pkBox"><div class="fbTop"><span class="friend">'+lemon(g?PAL[g][0]:0)+'</span><h2 id="dialogTitle">'+esc(g?gameName(g):WHO[w].n)+'</h2></div><p>'+esc(g?T(`pk_rule.${g}`):T('pk_pickGame'))+'</p>'+(g&&kinds.length>2?'<div class="fbKinds" role="group" aria-label="'+esc(T('pk_with'))+'">'+kinds.map(([x,t])=>'<button type="button" data-kind="'+x+'" aria-pressed="'+(x===kind)+'">'+esc(t?T(t):PW(x))+'</button>').join('')+'</div>':'')+'<div class="pkGrid">'+on.map(card).join('')+own+'</div></div>','round finding packs plain712');
+ k.pop('<div class="findBox pkBox"><div class="fbTop"><span class="friend">'+lemon(g?PAL[g][0]:0)+'</span><h2 id="dialogTitle">'+esc(g?gameName(g):WHO[w].n)+'</h2></div><p>'+esc(g?T(`pk_rule.${g}`):T('pk_pickGame'))+'</p>'+(g&&kinds.length>2?'<div class="fbKinds" role="group" aria-label="'+esc(T('pk_with'))+'">'+kinds.map(([x,t])=>'<button type="button" data-kind="'+x+'" aria-pressed="'+(x===kind)+'">'+esc(t?T(t):PW(x))+'</button>').join('')+'</div>':'')+(on.length>24?'<input type="search" class="pkSeek" placeholder="'+esc(PW('seek'))+'" aria-label="'+esc(PW('seek'))+'">':'')+'<div class="pkGrid">'+on.map(card).join('')+own+'</div></div>','round finding packs plain712');
  // 편을 누르면 바로 시작한다(누른 것이라 소리가 난다). 8강과 16강을 고르는 월드컵만 첫 화면이 나온다.
  k.$$('[data-p]').forEach(b=>b.onclick=()=>{const p=by.get(b.dataset.p);if(sixteen(p))hello(p.p,()=>lobby(g,w,kind));else void start(p.p)});k.$$('[data-kind]').forEach(b=>b.onclick=()=>lobby(g,w,b.dataset.kind,b.dataset.kind));
  const make=k.$('.pkMine');if(make)make.onclick=()=>Arcade.make(g);
+ const seek=k.$('.pkSeek');if(seek)seek.oninput=()=>{const v=flat(seek.value);k.$$('[data-p]').forEach(b=>{const p=by.get(b.dataset.p);b.hidden=!!v&&!flat(titleOf(p)).includes(v)&&!flat(who(p)?.n).includes(v)})};
  if(keep!==null){const b=k.$('[data-kind="'+keep+'"]');b?.scrollIntoView({block:'nearest',inline:'nearest'});b?.focus({preventScroll:true})}
  // 수를 늦게 받았으면 글자만 채운다(고르던 자리와 초점은 그대로).
  const had=people;count().then(now=>{if(now!==had&&last===mark)k.$$('[data-p]').forEach(b=>{b.querySelector('small').textContent=line(by.get(b.dataset.p))})}).catch(()=>{})
 }
+// 어디서 멈출래: 결과에 적힌 '몇 초 차이'. 없으면 NaN
+const apart=s=>+(/([\d.]+)초 차이/.exec(String(s||''))||[])[1];
 // ---------- 친구가 보낸 놀이의 첫 화면: 친구의 결과를 알려 주고 [시작]. 눌러야 소리가 난다 ----------
 let begun='';
 function got(id,tree){
  const key=tree.key||tree.name;if(begun===key)return true;
  const k=hooks.kit,r=tree.play.byHand?'':String(tree.play.result||''),no=r.match(/\d+/g)||[],b=keeper(id);
- const say=!r?T('pk_got.own'):id==='laugh'?no.length?T('pk_got.laugh',no[0]):T('pk_got.held'):id==='v'&&no.length>1?T('pk_got.v',{a:no[0],b:no[1]}):id==='cup'?T('pk_got.cup'):T(`pk_rule.${id}`);
+ const say=!r?T('pk_got.own'):id==='laugh'?no.length?T('pk_got.laugh',no[0]):T('pk_got.held'):id==='v'&&no.length>1?T('pk_got.v',{a:no[0],b:no[1]}):id==='cup'?T('pk_got.cup'):id==='stop'&&apart(r)>=0?PW('gotStop',{n:apart(r)}):T(`pk_rule.${id}`);
  k.pop('<div class="pkHello" style="--pk:'+b.hex+';--pki:'+b.ink+'"><span class="friend">'+lemon(b.idx)+'</span><h2 id="dialogTitle"><small>'+esc(T('pk_got.sent'))+'</small>'+esc(tree.name)+'</h2><p>'+esc(say)+'</p><div class="pkPile">'+tree.moments.slice(0,5).map((m,i)=>'<span style="--i:'+i+'">'+k.photo(m)+'</span>').join('')+'</div><div class="answers"><button class="main" id="gotGo">'+esc(T('pk_start'))+'</button></div></div>','round finding pkIntro plain712');
  k.$('#gotGo').onclick=()=>{begun=key;Arcade.open(id,{incoming:tree})};k.$('#gotGo').focus({preventScroll:true});return false
 }
@@ -93,11 +97,20 @@ function versus(p,play,tree){
  const f=String(tree.versus||play.versus||''),r=String(play.result||'');if(!f)return '';
  const no=s=>+(s.match(/\d+/)||[99])[0],a=no(f),b=no(r),who=s=>s.split(' · ').slice(1).join(' · ');
  if(p.g==='laugh'||p.g==='v')return T(`pk_vs.${p.g}${a===b?'Same':b>a?'Win':'Lose'}`);
+ if(p.g==='stop'){const x=apart(f),y=apart(r);return x>=0&&y>=0?PW(x===y?'stopSame':y<x?'stopWin':'stopLose'):''}
  if(p.g==='cup'&&who(f))return who(f)===who(r)?T('pk_vs.cupSame'):T('pk_vs.cup',{x:who(f)});
  return ''
 }
+// 어디서 멈출래: 내가 멈춘 자리와 사람들이 제일 많이 돌려 본 자리의 차이
+hooks.far=n=>PW(n<=1?'far1':n<=3?'far3':'far',{n:n.toFixed(1)});
+// 러비톡: 누구 이야기로 시작할지 고르는 첫 화면(talk51.js)과 방의 안내 한 줄. 장면은 편의 것을 쓴다
+const talk=async()=>{const [m]=await Promise.all([import('./talk51.js'),data()]);return m};
+hooks.talkScenes=async w=>ko()&&WHO[w]&&!WHO[w].of?(await talk()).scenes(w):[];
+hooks.talkTip=(v,active)=>ko()?PW(active?v.rev?'tipReply':'tipFirst':v.paired?'tipWait':'tipInvite'):'';
 hooks.open=(id,{incoming,own})=>{
- if(!ko())return false;const k=incoming?.play?.pack;
+ if(!ko())return false;
+ if(id==='talk'&&!incoming&&!own){talk().then(m=>m.lobby(hooks.kit),()=>LT.toast(T('listLoadFailed'),[T('loadFailedRetry'),()=>Arcade.open('talk')]));return true}
+ const k=incoming?.play?.pack;
  if(incoming&&!incoming.mine&&has(id)&&(k&&by.has(k)||incoming.play.byHand)&&!got(id,incoming))return true;
  if((incoming||own)?.play?.byHand&&has(id)){playMade(incoming||own,incoming);return true}
  if(k&&by.has(k)){void start(k,{incoming});return true}
@@ -142,7 +155,7 @@ const link=id=>location.origin+'/v51/door?p='+encodeURIComponent(id);
 function chat(p,play){
  const turns=(play.turns||[]).filter(x=>typeof x.correct==='boolean'),hit=turns.filter(x=>x.correct).length;
  if(p.g==='laugh')return play.big===0?PW('early'):T(play.big==null?'pk_say.held':'pk_say.long',(play.big??0)+1);
- if(p.g==='binge'&&play.data?.stop)return PW('bed');if(p.g==='stop'&&/초/.test(String(play.result||'')))return PW('near');
+ if(p.g==='binge'&&play.data?.stop)return PW('bed');if(p.g==='stop'){const x=apart(play.result);return x<=1?PW('near1'):x<=3?PW('near3'):T('pk_say.stop')}
  if(p.g==='v')return T(hit===turns.length?'pk_say.all':hit*2>=turns.length?'pk_say.half':'pk_say.few');
  return T(`pk_say.${p.g}`)
 }

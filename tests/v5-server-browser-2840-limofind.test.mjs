@@ -33,7 +33,7 @@ test('#3063 순간 찾기: 많이 맞은 것이 위로, 나만 보기 트리와 
 });
 
 test('#3063 순간 찾기: AI 가 꺼져 있으면 손님도 추천 트리와 공개 순간을 찾고, 추천 트리 전체는 쓸 때 한 번만 받는다', opts(), async (t) => {
-  const { server, browser } = await start(t); server.assist.enabled = false; await publish(browser, server, 'subject-b', 'B 공개', [['무대 장악 이거지', '', 0, 1], ['강가 산책', '', 0, 2]], share('B')); const g = await page(browser, server.origin, { width: 1366 }), { p } = g, boards = []; p.on('request', (r) => { if (r.url().endsWith('/v51/limone/boards51.js')) boards.push(1); });
+  const { server, browser } = await start(t); server.assist.enabled = false; await publish(browser, server, 'subject-b', 'B 공개', [['무대 장악 이거지', '', 0, 1], ['강가 산책', '', 0, 2]], share('B')); const g = await page(browser, server.origin, { width: 1366 }), { p } = g, boards = []; p.on('request', (r) => { if (/\/v51\/limone\/(_[0-9a-f]+\.)?boards51\.js$/.test(r.url())) boards.push(1); });
   await up(g, '/v51/'); assert.equal(boards.length, 0, '첫 화면에서는 받지 않는다'); const n = server.calls.length; await openHub(p); const turn = await ask(p, '무대 장악'); assert.match(await turn.innerText(), /내 순간에는 아직 없고, 러브트리에 \d+개 있어요/); assert.ok((await texts(turn)).length > 1); const once = boards.length; assert.ok(once >= 1); await ask(p, '눈 마주친'); assert.equal(boards.length, once);
   assert.deepEqual(server.calls.slice(n).filter((c) => /public\/moments$|workspace|ai-assist\/ask/.test(c.path)), []); await home(p); await ask(p, '무대 장악'); await last(p).locator('.akCards button').first().click(); await p.waitForFunction(() => location.pathname.endsWith('/tree') && !!TreePage.tree, null, { timeout: 10000 }); assert.deepEqual(g.errors, []);
 });

@@ -258,7 +258,7 @@
 | `lt72.near`, `lt72.nearQuiet`, `lt72.sayLook`, `lt72.backPick` | 체험에서 보던 칸, 체험 화면의 소리를 껐는지, 휴대폰에서 흐르는 댓글 모양, 영상 뒤에 트리를 얼마나 보일지 |
 | `lt72.nearEye`, `lt72.nearBot0`, `lt72.nearBot1`, `vol9` | 이해하기에서 마지막에 본 첫 장면, 처음 안내를 보았다는 표시, 재생기에서 맞춘 소리 크기 |
 | `lt72.doorSeen`, `lt72.tourSound`, `lt72.tourVol`, `lt72.bgm` | 대문을 보았다는 표시(받은 링크의 끝에서 대문을 다시 권하지 않으려고), 대문의 시연에서 소리를 켤지와 그 크기, 대문의 음악을 켤지 |
-| `lt72.door.pull`, `lt72.door.tap`, `lt72.door.logo` | 대문의 사진을 끌어 본 적, 친구를 눌러 본 적, 로고를 눌러 본 적이 있는지(같은 안내를 다시 하지 않으려고) |
+| `lt72.door.pull`, `lt72.door.tap` | 대문의 사진을 끌어 본 적, 친구를 눌러 본 적이 있는지(같은 안내를 다시 하지 않으려고) |
 | `lt72.how.…`, `lt72.tip.…`, `lt72.walk.…`, `lt72.brandHintSeen`, `lt72.rlHint`, `lt.wallTold` | 안내를 이미 보았다는 표시 |
 | `vip1633.ahead`, `vip1633.loop`, `vip1633.sort`, `vip1633.ticketMat`, `vip1633.autoTold`, `vip1633.stickTold`, `vip1633.howTold`, `vip1633.eyeTap`, `vip1633.turned` | 다가가기의 보기 설정(영상이 뜨는 데 걸린 시간, 반복, 공연 차례, 티켓 종이)과 안내를 보았다는 표시 |
 | `lt5.preview.settings`, `lt5.sample.db`, `lt5.sample.session` | 서버 없이 도는 미리 보기 층의 값(7절) |
@@ -269,7 +269,7 @@
 | `lt5.next` | 로그인하러 가기 전에 보던 주소 |
 | `lt5.askSaid`, `lt5.hubPlan` | 로그인하기 전에 도우미에게 쓰던 글과 고르던 순간 목록 |
 | `lt5.linkMemo` | 메모도 함께 받은 링크의 열쇠(공유 번호마다) |
-| `lt72.guest`, `lt72.host.<방>` | 이 탭의 손님 번호(무작위)와 내가 방장이라는 표시 |
+| `lt72.guest`, `lt72.host.<방>`, `lt72.own.<방>` | 이 탭의 손님 번호(무작위), 내가 방장이라는 표시, 러비톡에서 고른 그룹의 이름표 |
 | `lt72.lang` | 주소로 고른 언어 |
 | `lt72.make51`, `lt72.remake` | 만들던 놀이와 다시 만들기의 초안 |
 | `lt51.owner` | 위 값들의 주인 표시(계정 번호의 요약값). 로그아웃 · 탈퇴하면 삭제 |

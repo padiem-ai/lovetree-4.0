@@ -105,6 +105,8 @@ window.VTicket = (function(){
   function sayBox(s, ask){ var o = el('div', 'wSay'), t = el('textarea'), st = el('small'), tm = 0, save = function(){ clearTimeout(tm); var v = t.value.trim(); if (sayOf(s) === v) return; window.러브트리.메모쓰기('say|' + s.key, v); st.textContent = sayOf(s) === v ? v ? VW('book12') : '' : VW('book13'); };
     t.rows = 2; t.maxLength = 300; t.value = sayOf(s); t.placeholder = ask; t.setAttribute('aria-label', VW('book14')); st.setAttribute('aria-live', 'polite'); t.oninput = function(){ t.style.height = 'auto'; t.style.height = Math.min(240, t.scrollHeight + 2) + 'px'; clearTimeout(tm); tm = setTimeout(save, 700); }; t.onblur = save; t.onkeydown = function(e){ if (e.key !== 'Escape') e.stopPropagation(); };
     o.append(el('b', '', VW('book14')), t, st); return o; }
+  // 모두의 속마음은 티켓북을 처음 열 때 받는다. 못 받으면 내 것만 보인다
+  var said = null; function says(){ return said || (said = Promise.all([import('/v51/vip/says9.js'), new Promise(function(ok, no){ var l = el('link'); l.rel = 'stylesheet'; l.href = '/v51/vip/says9.css'; l.onload = ok; l.onerror = function(){ l.remove(); no(new Error('says9.css')); }; document.head.append(l); })]).then(function(a){ return a[0]; }).catch(function(){ said = null; return null; })); }
   function wallet(){
     closeWallet(); var w = wal = el('div', 'tkWal'), h = el('header'), g = el('div', 'wList'), l = list(); w.setAttribute('role', 'dialog'); w.setAttribute('aria-modal', 'true'); w.setAttribute('aria-label', VW('wallet'));
     h.append(btn('btn ghost', VW('near7'), closeWallet), el('h2', '', VW('wallet'))); var gd = el('div', 'wGuide'); [['1', VW('near51')], ['2', VW('near52')], ['3', VW('near53')]].forEach(function(q){ var i = el('span', '', q[1]); i.dataset.n = q[0]; gd.append(i); }); w.append(h, gd, g);
@@ -113,12 +115,13 @@ window.VTicket = (function(){
       b.append(el('small', '', s.where + ' · ' + s.day), el('b', '', s.who), el('span', '', s.song), el('small', 'wGo', VW('ticket18'))); var r = el('div', 'wMs');
       r.append(el('p', '', x.stub ? VW('ticket20', {when: when(x.stub.at), v: x.stub.n > 1 ? VW('ticket19', {n: x.stub.n}) : ''}) : VW('ticket21')));
       if (x.ms.length) { r.append(el('p', 'wCap', VW('near54'))); var k = el('div', 'wPics'); x.ms.slice(0, 12).forEach(function(q){ var a = el('a'), i = el('img'); a.href = location.pathname + '?v=' + q.id + '&t=' + q.start; i.alt = ''; i.src = 'https://i.ytimg.com/vi/' + q.id + '/mqdefault.jpg'; a.append(i, el('b', '', q.seat ? q.seat.replace(/ ?앞자리$/, '') + ' ' + mmss(q.start) : mmss(q.start)), el('small', '', q.line || q.memo || '')); k.append(a); }); r.append(k); }
-      r.append(sayBox(s, ASK9[l.indexOf(x) % ASK9.length]));
+      var ask = ASK9[l.indexOf(x) % ASK9.length], own = sayBox(s, ask); r.append(own);
+      says().then(function(m){ if (m && w.isConnected) r.append(m.few(s, function(){ return {box: sayBox(s, ask), done: function(){ var n = sayBox(s, ask); own.replaceWith(n); own = n; }}; })); });
       var sv = btn('btn wSave', VW('near48'), function(){ sheet(x); }), left = el('div', 'wLeft'); left.append(b, sv); c.append(left, r); g.append(c);
     });
     document.body.append(w); h.firstChild.focus({preventScroll: true});
   }
-  addEventListener('keydown', function(e){ if (e.key !== 'Escape' || (!on && !wal) || document.querySelector('.tkSh')) return; e.stopImmediatePropagation(); e.preventDefault(); if (wal) closeWallet(); else on.shut(); }, true);
+  addEventListener('keydown', function(e){ if (e.key !== 'Escape' || (!on && !wal) || document.querySelector('.tkSh,#says9')) return; e.stopImmediatePropagation(); e.preventDefault(); if (wal) closeWallet(); else on.shut(); }, true);
   addEventListener('popstate', function(){ if (on) on.shut(); closeWallet(); });
   return {bind: function(a){ api = a; var g = btn('walGo', '', wallet); document.getElementById('tickets').append(g); paintGo(); }, hold: hold, has: has, note: note, paint: paintGo, wallet: wallet, get on(){ return !!on; }};
 })();

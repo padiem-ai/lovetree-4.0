@@ -517,6 +517,28 @@ const PlaylistImport=(()=>{
    try{await Store.load()}catch{}
   }
  }
+ // 끊긴 뒤: 이미 심긴 영상을 트리에서 다시 세어, 다시 할 때 건너뛴다
+ function countKept(it){
+  const tree=treeOf(it.treeKey);
+  if(tree)for(const v of it.videos){const mk='yt'+v.videoId;if(tree.moments.some(m=>m.momentKey===mk||m.id===mk)){if(!it.addedIds.has(mk)){it.metaDirty=true;it.addedIds.add(mk);it.addedVideos.push(v);it.picked.delete(v.id)}}}
+ }
+ // ---------- AI 창이 쓰는 길(maker.js): 읽기와 심기만 하고, 그리는 것은 그쪽에서 한다 ----------
+ async function readList(raw){
+  const p=parseYoutube(raw);if(!p||p.invalid)return {error:T('pli_badUrl')};
+  let ok=false,status=0,data=null;
+  try{const res=await fetch('/api/youtube/playlist?url='+encodeURIComponent(p.url),{headers:{accept:'application/json'},credentials:'same-origin'});status=res.status;data=await res.json().catch(()=>null);ok=res.ok}catch{}
+  if(!ok)return {error:errorText(status,data)};
+  if(!data||!Array.isArray(data.items))return {error:T('pli_unavailable')};
+  const got=collectVideos(data);if(!got.videos.length)return {error:got.unreadable>0?T('pli_noneReadable',{n:got.unreadable}):T('pli_empty')};
+  return {item:Object.assign(freshItem(p),{title:cut(data.title,60),videos:got.videos,unreadable:got.unreadable,remaining:got.remaining,limited:got.truncated})};
+ }
+ // 고른 영상 번호로 새 트리 한 그루. 끊겼으면 던지고, 같은 item 으로 다시 부르면 남은 것만 잇는다
+ async function plantList(it,ids,name){
+  await storeReady();it.name=name;it.picked=new Set(ids.filter(id=>!it.addedIds.has('yt'+id)));
+  try{if(it.metaDirty&&it.treeKey){await repairMeta(it.treeKey,it.addedVideos);it.metaDirty=false}await plantOne(it)}
+  catch(e){try{await Store.load()}catch{}if(it.treeKey)countKept(it);throw e}
+  return it.treeKey;
+ }
  async function plantAll(){
   if(state.saving||state.view!=='multi')return;
   if(!plantJobs().length){state.error=T('pli_m_needOne');paintMultiFoot();return}
@@ -537,8 +559,7 @@ const PlaylistImport=(()=>{
     try{await Store.load()}catch{}
     refreshExisting();
     if(it.treeKey){
-     const tree=treeOf(it.treeKey);
-     if(tree)for(const v of it.videos){const mk='yt'+v.videoId;if(tree.moments.some(m=>m.momentKey===mk||m.id===mk)){if(!it.addedIds.has(mk)){it.metaDirty=true;it.addedIds.add(mk);it.addedVideos.push(v);it.picked.delete(v.id)}}}
+     countKept(it);
      if(!state.planted.some(p=>p.key===it.treeKey))state.planted.push({key:it.treeKey,name:it.treeName||it.name||it.title||T('pli_defaultName')});
     }
     it.error=T('pli_m_saveFail');
@@ -874,7 +895,7 @@ const PlaylistImport=(()=>{
  if(typeof Store==='object'&&Store.ready)Store.ready().then(()=>setTimeout(restorePending,30));
 
  return {
-  parseYoutube,ask,open:()=>{if(!Composer.on)Composer.open()},close:closeDialog,
+  parseYoutube,readList,plantList,ask,open:()=>{if(!Composer.on)Composer.open()},close:closeDialog,
   opened(){lastRaw='';},
   shut(){closeDialog();if(!state.busy)clear();else clear()},
   state:()=>state,

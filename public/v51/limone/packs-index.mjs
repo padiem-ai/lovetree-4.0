@@ -462,4 +462,67 @@ export const MORE=[
  {"p":"binge-rkb","g":"binge","by":"rkb","t":"처음 보는 팀 이어 보기","n":5,"pic":{"id":"p1vNN9UzVvI"},"pic2":{"id":"iiHXtBLfMcw"}}
 ];
 Object.assign(WHO,MORE_WHO);PACKS.push(...MORE);
+// 그룹별 편(#3376): 놀이마다 '누구:장면 수:대표 그림[:둘째 그림][:문제 수 또는 처음 해와 끝 해]'. tools/make-packs-fan51.mjs 가 아래 두 줄 사이를 만든다.
+// FAN 시작
+const FAN_WHO={"h01":{"n":"소녀시대","s":"f","face":"U7mPqycQ0tQ","a":"SM"},
+ "h02":{"n":"빅뱅","s":"m","face":"NeDeZUqNiVo","a":"YG"},
+ "h03":{"n":"뉴진스","s":"f","face":"js1CtxSY38I","a":"하이브"},
+ "h04":{"n":"동방신기","s":"m","face":"xQ635vE2RQI","a":"SM"},
+ "h05":{"n":"슈퍼주니어","s":"m","face":"x6QA3m58DQw","a":"SM"},
+ "h06":{"n":"신화","s":"m","face":"hvX3wWKOEa8","a":"그 밖"},
+ "h07":{"n":"투애니원","s":"f","face":"j7_lSP8Vc3o","a":"YG"},
+ "h08":{"n":"H.O.T.","s":"m","face":"3NUaXU1d-NY","a":"SM"},
+ "h09":{"n":"god","s":"m","face":"I3FHA_qASro","a":"그 밖"},
+ "h10":{"n":"젝스키스","s":"m","face":"gvWgrlcwK54","a":"그 밖"},
+ "h11":{"n":"SS501","s":"m","face":"QNycfS3NbXE","a":"그 밖"},
+ "h12":{"n":"2PM","s":"m","face":"u2pFB1dCSo4","a":"JYP"},
+ "h13":{"n":"인피니트","s":"m","face":"DTdhfPSPVVU","a":"그 밖"},
+ "h14":{"n":"하이라이트","s":"m","face":"olPe8g7A32E","a":"그 밖"},
+ "h15":{"n":"갓세븐","s":"m","face":"O57jr1oZDIw","a":"JYP"},
+ "h16":{"n":"워너원","s":"m","face":"EVaV7AwqBWg","a":"그 밖"},
+ "h17":{"n":"아이즈원","s":"f","face":"WZwr2a_lFWY","a":"그 밖"},
+ "h18":{"n":"여자친구","s":"f","face":"0VKcLPdY9lI","a":"그 밖"},
+ "h19":{"n":"하이키","s":"f","face":"vfUAckewh_8","a":"그 밖"},
+ "h20":{"n":"빌리","s":"f","face":"YKKh8d4wZbU","a":"그 밖"},
+ "h21":{"n":"우주소녀","s":"f","face":"FjbCwQ7hliw","a":"스타쉽"},
+ "h22":{"n":"드림캐쳐","s":"f","face":"MZ4JGye4dQU","a":"그 밖"},
+ "h23":{"n":"러블리즈","s":"f","face":"v7qisJ_KuYI","a":"그 밖"},
+ "h24":{"n":"EXID","s":"f","face":"hfXZ6ydgZyo","a":"그 밖"},
+ "h25":{"n":"AOA","s":"f","face":"1pBgMBBsv4k","a":"그 밖"},
+ "h26":{"n":"모모랜드","s":"f","face":"JQGRg8XBnB4","a":"그 밖"},
+ "h27":{"n":"씨스타","s":"f","face":"E0ZHXVp_wUE","a":"스타쉽"},
+ "h28":{"n":"카라","s":"f","face":"XwcK-twSXB4","a":"그 밖"},
+ "h29":{"n":"원더걸스","s":"f","face":"PYGODWJgR-c","a":"JYP"},
+ "h30":{"n":"티아라","s":"f","face":"3Xolk2cFzlo","a":"그 밖"},
+ "h31":{"n":"브라운아이드걸스","s":"f","face":"OsSlxBluwc0","a":"그 밖"},
+ "h32":{"n":"위너","s":"m","face":"4tBnF46ybZk","a":"YG"},
+ "h33":{"n":"아이콘","s":"m","face":"vecSVX1QYbQ","a":"YG"},
+ "h34":{"n":"블락비","s":"m","face":"o0WCva5Stk4","a":"그 밖"},
+ "h35":{"n":"펜타곤","s":"m","face":"Nu2yQ1zYDYU","a":"그 밖"},
+ "h36":{"n":"뉴이스트","s":"m","face":"gyXy0m-4bvE","a":"그 밖"},
+ "h37":{"n":"B1A4","s":"m","face":"3PZhjDO5Xbc","a":"그 밖"},
+ "h38":{"n":"틴탑","s":"m","face":"hHd_8iZFvK8","a":"그 밖"},
+ "h39":{"n":"원어스","s":"m","face":"2k-s-vez_H0","a":"그 밖"},
+ "h40":{"n":"온앤오프","s":"m","face":"0pwBFTUJBzQ","a":"그 밖"},
+ "h41":{"n":"에이비식스","s":"m","face":"skB6UDjrc7c","a":"그 밖"},
+ "h42":{"n":"핑클","s":"f","face":"CRR9Wsqf8Ls","a":"그 밖"},
+ "h43":{"n":"S.E.S.","s":"f","face":"u8NqTFZ4_TE","a":"SM"},
+ "h44":{"n":"베이비복스","s":"f","face":"v3wjTlawmfE","a":"그 밖"},
+ "h46":{"n":"룰라","s":"m","face":"6KmeldG_uFM","a":"그 밖"},
+ "h47":{"n":"쥬얼리","s":"f","face":"jWD2unl5658","a":"그 밖"}},FAN_NAME={"v-h45":"NRG 연도 맞히기"},FAN_LIST={
+ stop:'bp:1:2S24-y0Ij3Y g21:1:nQ6wLuYvGd4 g20:1:W3iSnJ663II g01:1:4vbDFu0PUew g37:1:yuk0LHFSlR8 g25:1:_psXn_VJ_AE g26:1:fwmvF5ffmhg g27:1:IKlkZZv76Ho g28:1:gAal8xHfV0c g03:1:FyG21rXCxlY h01:1:U7mPqycQ0tQ g29:1:VTASffPQGhY h02:1:NeDeZUqNiVo h03:1:js1CtxSY38I g04:1:MjCZfZfucEc g08:1:7HDeem-JaSY g22:1:jizAb-SLvtM g23:1:hVAc1Vf2ITU g36:1:trzeUClQIIg g31:1:R55VGD7aYUI g32:1:ykFHzr0oVog h04:1:xQ635vE2RQI h05:1:x6QA3m58DQw h06:1:hvX3wWKOEa8 h07:1:j7_lSP8Vc3o h08:1:3NUaXU1d-NY h09:1:I3FHA_qASro h10:1:gvWgrlcwK54 h11:1:QNycfS3NbXE h12:1:u2pFB1dCSo4 h13:1:DTdhfPSPVVU h14:1:olPe8g7A32E h15:1:O57jr1oZDIw h16:1:EVaV7AwqBWg h17:1:WZwr2a_lFWY g15:1:KhTeiaCezwM h18:1:0VKcLPdY9lI g17:1:fNaKSu73w60 g18:1:WqzTRK5GPWQ g40:1:vnS_jn2uibs g44:1:A8d2Gx91zwk g02:1:7F1ET2XHQfk g05:1:wlHwjkYpSr0 g06:1:hAEfi_SKTEU g07:1:aHM2RKeMaeM g09:1:MZm4qcvbvbQ g10:1:2fyFx2u5fbU g11:1:IajeQM00yfE g12:1:z-xfGoabprU g13:1:1ZX1vEDTfY4 g14:1:aKyt6Ahxwss g16:1:0LiQp7y8Wwc g39:1:8L001YT4k6k g24:1:KqE0P1qMtQg g30:1:eebhl4lGv_Y g33:1:SksA5JlCtI8 g34:1:HefrSFeMyPs g35:1:wDkjWSt3HOM g38:1:m18dRRu9-V4 g65:1:VjvzYjU1mY0 g41:1:fGubAEGT8f4 h19:1:vfUAckewh_8 h20:1:YKKh8d4wZbU h21:1:FjbCwQ7hliw h22:1:MZ4JGye4dQU h23:1:v7qisJ_KuYI h24:1:hfXZ6ydgZyo h25:1:1pBgMBBsv4k h26:1:JQGRg8XBnB4 h27:1:E0ZHXVp_wUE h28:1:XwcK-twSXB4 h29:1:PYGODWJgR-c h30:1:3Xolk2cFzlo h31:1:OsSlxBluwc0 h32:1:4tBnF46ybZk h33:1:vecSVX1QYbQ h34:1:o0WCva5Stk4 h35:1:Nu2yQ1zYDYU h36:1:gyXy0m-4bvE h37:1:3PZhjDO5Xbc h38:1:hHd_8iZFvK8 h39:1:2k-s-vez_H0 h40:1:0pwBFTUJBzQ h41:1:skB6UDjrc7c h42:1:CRR9Wsqf8Ls h43:1:u8NqTFZ4_TE h44:1:v3wjTlawmfE h46:1:6KmeldG_uFM h47:1:jWD2unl5658',
+ first:'g21:1:Fc7-Oe0tj5k g20:1:6yWPfUz0z94 g01:1:UBURTj20HXI g37:1:Ty_3Vyqrlr4 g25:1:WkuHLzMMTZM g26:1:4pUc7SD0PmU g27:1:1o5O2YvV3HU g28:1:TI0DGvqKZTI g03:1:xlyrt5eAtKI h01:1:nVCubhQ454c g29:1:8kyG5tTZ1iE h02:1:8OAQ6RuYFGE h03:1:BlHv3BbBv6A g04:1:pNfTK39k55U g08:1:Jh4QFaPmdss g22:1:97_-_WugRFA g23:1:NRgZuuwD2WY g36:1:AZoZbtI67Yk g31:1:ZJaKdBBzUYk g32:1:-ToHbHcolfA h04:1:2ZxK60hbX-s h05:1:tSOSxwEWFA4 h06:1:43C_CB_xi2c h07:1:4MgAxMO1KD0 h08:1:h1y1PjPVcCg h09:1:HjbWCbmb97g h10:1:btnPHeLTsZo h11:1:3x-1JxrfSDw h12:1:cUgReo37ECw h13:1:ybKMxNMl3JY h14:1:ZAzWT8mRoR0 h15:1:As_DdE1_TwI h16:1:pmMjkMtpnTc h17:1:eDEFolvLn0A g15:1:BVDKhNGMSQ0 h18:1:YYHyAIFG3iI g17:1:kem-5ZzniMA g18:1:971MMDUBspA g40:1:BS7tz2rAOSA g44:1:ImuWa3SJulY g02:1:CjnB56tSCQI g05:1:gFPwmSwpW8c g06:1:zhHB4dZTChw g07:1:jpLHg-AsQV0 g09:1:VjOHYXzlZcM g10:1:88GkYKvnvvI g11:1:mIfpVrYIhvM g12:1:W8ml4ryPwic g13:1:1ZX1vEDTfY4 g14:1:iHCYK-og-70 g16:1:r1QapH1SIAI g39:1:gQlMMD8auMs g24:1:RjJTiajpyrA g30:1:JY0UTOgh8M8 g33:1:nnBiA1iq8r0 g34:1:wcig2Rn9Rak g35:1:KLNr84h5qL4 g38:1:1EKcXRcGE_I g65:1:9nOrPNxjvck g41:1:CL6wr7jozs8 h19:1:KL_sDu1N_Ts h20:1:z8Eu-HU0sWQ h21:1:tp5wCQjKSZg h22:1:A6_rurG6uGM h23:1:vDxD4HwEFdY h24:1:egqDPipqIAg h25:1:q6f-LLM1H6U h26:1:txWmd7QKFe8 h27:1:9txzvu6eQuw h28:1:EIEs57WH5WE h29:1:yz9LQy0rmq0 h30:1:d70FQdraoYI h31:1:QT4fRKguwO0 h32:1:gEqlF5N8UMs h33:1:ZS6vfv4sszg h34:1:83Yscg5vtVQ h35:1:W7ZIz4w9Edo h36:1:Y9XXGztRM4Y h37:1:wmwD3tLH3hg h38:1:EKtxtDG2NkY h39:1:vVOqVeYrIxY h40:1:lExT4lS02CU h41:1:skB6UDjrc7c h42:1:oVZN84cEPac h43:1:f7Vy_dP1zFY h44:1:3i4tdNxiCcM h46:1:uZttfSimJM0 h47:1:jWD2unl5658',
+ v:'g21:9:R6e4tBWxIxE:qedonJosQ3g:8 g20:10:ISnyONG1dEc:80SH8Z_DOnY:8 g01:6:pyf8cbqyfPs:4vbDFu0PUew:6 g37:8:c_e-IC0VwZM:sQTGAggO0Gw:8 g25:6:2OvyA2__Eas:_psXn_VJ_AE:6 g26:10:qQOj-oKhItw:wvtNmMmcAYw:8 g27:5:28dAfmIAlCo:LNETckymbzk:5 g28:10:KSH-FVVtTf0:pSudEWBAYRE:8 g03:6:R9At2ICm4LQ:xlyrt5eAtKI:6 h01:4:U7mPqycQ0tQ:TGbwL8kSpEk:4 g29:9:p6OoY6xneI0:Dww9UjJ4Dt8:8 h02:10:NeDeZUqNiVo:2GRP1rkE4O0:8 h03:5:Q3K0TOvTOno:js1CtxSY38I:5 g04:4:MjCZfZfucEc:1KhOhW_O8-k:4 g22:9:B4mLKcVIERs:ic31SJ4uK4Y:8 g23:7:-XHCYeCGlgw:TzbGBkEh9ms:7 g36:6:trzeUClQIIg:2hwiRN8t8Ok:6 g31:4:aPd9exmH17o:gxeyC1cPJsA:4 g32:4:ykFHzr0oVog:2zXg8CbymYc:4 h04:8:2rU_RZy2XhI:xQ635vE2RQI:8 h08:4:JHeNiUy6wH4:3NUaXU1d-NY:4 h14:8:ckIGhwQtd-c:olPe8g7A32E:8 h17:4:6eEZ7DJMzuk:eDEFolvLn0A:4 h18:4:0VKcLPdY9lI:YYHyAIFG3iI:4 g16:4:BjmmvBMXbSU:r1QapH1SIAI:4 g39:4:FxB6_qaqHlY:gQlMMD8auMs:4 h27:4:9txzvu6eQuw:x9-TIy7WPQI:4 h45:4:L0qK9XfiToo:9faVClytagc:4',
+ past:'g21:6:R6e4tBWxIxE:2020:2026 g20:6:IcwHopeT5gY:2019:2025 g37:5:Nzk-n7lZ7J4:2017:2023 g25:6:MA_B8RU9BsQ:2016:2024 g26:6:wG7pnZttup8:2016:2026 g28:6:BWfKkqo1Mk8:2013:2026 g03:6:FyG21rXCxlY:2017:2024 h01:4:nVCubhQ454c:2009:2015 g29:6:lrDeQ4sF0zo:2009:2023 h02:6:mBvBccjtu38:2008:2025 g04:4:1KhOhW_O8-k:2019:2025 g22:4:zGsj0fDHB_s:2023:2026 g23:4:MiO16KlMPaU:2013:2026 g32:4:ykFHzr0oVog:2020:2025 h04:4:4Yp5pFMixeI:2009:2026 h14:6:3kfhoikVzUc:2010:2025 g16:4:r1QapH1SIAI:2021:2025',
+ laugh:'g21:8:bbIgj2rBTqM g20:8:LHNp7bj1iak g01:8:G48gtKyGqok g37:8:Z6SJ6e7Vka8 g25:8:4lHu45pgboY g26:8:rMGgq_Bj7kI g27:8:ZRjSPzRcH-0 g28:7:_k0UepfrGQM g03:8:pUQolMpmeSc h01:8:koD-sEqt8VU h02:5:-NpSXdOb3Dw h03:8:GmAwsAB7nhw g04:7:-Kp1_S1sLgE g08:7:CU4A9WmzbAg g22:8:MEQRzBVkSJ8 g23:8:cvL54F3cQoI g36:8:qA8mBeggQ-E g31:8:lYt_68awLC0 g32:8:ZGxXKF3Xt-I h04:6:6rMbpu8faz0 h05:8:_T1XqJ38TmY h06:7:5cGHqrWv0Z0 h07:6:tx_PoWIO1-U h08:7:E2azUNaXx9M h09:8:MAxKge5ydyE h10:8:IwpmBoNIhp4 h11:8:TTFdS40kHXw h12:8:rzfOsjnqj18 h13:6:vaGoC5EeTCw h15:8:Nirf6pEjmC8 h16:8:QregO650hbs h17:8:YXscP4t9btw g15:8:CNR4yUg_Z58 h18:8:zXkP_QklWKA g17:8:XsFdoHfNCGs g18:8:3cMcaJWhf2A g40:8:JycJakneQVI g44:7:3lk6EKkSR74 g02:8:3aQdKakCYHI g05:8:s98YbClCmPE g06:8:lDccjTLtTUc g07:8:T-Ppn4qImoE g09:8:RP0mWYFuayA g10:8:iRBUfXCrV5k g11:8:0yADNgx84_E g12:8:cVIGSyz4IY0 g13:8:vKrPFY0Cv40 g14:8:J19JQjTkmwc g16:8:yYl5ppb3sXM g39:8:s7BT8gxLM9k g24:8:HH1GgcdPsHU g30:8:mAfBSkGWqDw g33:8:QFCd0xL7z_4 g34:8:vmuem4JdlO0 g35:8:MGrOeLqDAHk g38:8:6LLzuJB_vws g65:8:jf0pDyt2Ecs g41:8:O3A_ciH5dHw h19:8:nPiTl2u0fIE h20:8:zr37cXszVF8 h21:8:cPk9PRvtliE h22:8:cGiN6Jrorws h23:8:yHPp2k9wxkY h24:8:hV4_bi-87Ys h25:8:Us6QyoWJrUo h26:8:0VbviI3uUdc h27:8:6lugXATVIjU h28:8:D3DrTcAoV08 h29:8:XPRblj2ZhOg h30:8:YPW1ZqV213o h31:8:eNnFOvP6B9k h32:8:KAiYI9JUQX0 h33:8:7vaNimSvImc h34:7:UjMkD_TBFzM h35:8:-YAqOCNHzwE h36:8:9CFnTNC_UN4 h37:8:SaD32t-Nno8 h38:7:9motOjYHJT4 h39:8:sT5KaG5p9qU h40:8:_ip9duGnA6k h41:8:wPpMGUMye5c h42:8:thJkzBnH-gc h43:6:jrlJ3mGUFEk h44:8:Zi_hdyCcWNs',
+ yeo:'g21:5:nQ6wLuYvGd4:Fc7-Oe0tj5k g20:5:W3iSnJ663II:6yWPfUz0z94 g01:5:4vbDFu0PUew:UBURTj20HXI g37:5:yuk0LHFSlR8:Ty_3Vyqrlr4 g25:5:_psXn_VJ_AE:WkuHLzMMTZM g26:5:fwmvF5ffmhg:4pUc7SD0PmU g27:5:1o5O2YvV3HU:LNETckymbzk g28:5:gAal8xHfV0c:TI0DGvqKZTI g03:5:FyG21rXCxlY:xlyrt5eAtKI h01:5:U7mPqycQ0tQ:nVCubhQ454c g29:5:VTASffPQGhY:8kyG5tTZ1iE h02:5:NeDeZUqNiVo:8OAQ6RuYFGE h03:5:js1CtxSY38I:VOmIplFAGeg g04:5:MjCZfZfucEc:pNfTK39k55U g08:5:7HDeem-JaSY:Jh4QFaPmdss g22:5:jizAb-SLvtM:97_-_WugRFA g23:5:hVAc1Vf2ITU:NRgZuuwD2WY g36:5:trzeUClQIIg:AZoZbtI67Yk g31:5:R55VGD7aYUI:ZJaKdBBzUYk g32:5:ykFHzr0oVog:-ToHbHcolfA h04:5:xQ635vE2RQI:2ZxK60hbX-s h05:5:x6QA3m58DQw:tSOSxwEWFA4 h06:5:hvX3wWKOEa8:43C_CB_xi2c h07:5:j7_lSP8Vc3o:4MgAxMO1KD0 h08:5:3NUaXU1d-NY:h0ZPY1BXufQ h11:5:QNycfS3NbXE:3x-1JxrfSDw h12:5:cUgReo37ECw:bKtvDv7eykg h16:5:EVaV7AwqBWg:pmMjkMtpnTc h17:5:WZwr2a_lFWY:eDEFolvLn0A h18:5:0VKcLPdY9lI:YYHyAIFG3iI g07:5:aHM2RKeMaeM:jpLHg-AsQV0 g09:5:MZm4qcvbvbQ:VjOHYXzlZcM g10:5:2fyFx2u5fbU:88GkYKvnvvI g11:5:IajeQM00yfE:mIfpVrYIhvM g12:5:z-xfGoabprU:W8ml4ryPwic g16:5:0LiQp7y8Wwc:r1QapH1SIAI g39:5:8L001YT4k6k:gQlMMD8auMs g24:5:KqE0P1qMtQg:RjJTiajpyrA g30:5:eebhl4lGv_Y:JY0UTOgh8M8 g33:5:SksA5JlCtI8:nnBiA1iq8r0 g38:5:m18dRRu9-V4:1EKcXRcGE_I g41:5:fGubAEGT8f4:CL6wr7jozs8 h20:5:YKKh8d4wZbU:z8Eu-HU0sWQ h23:5:v7qisJ_KuYI:vDxD4HwEFdY h24:5:hfXZ6ydgZyo:egqDPipqIAg h25:5:1pBgMBBsv4k:q6f-LLM1H6U h27:5:E0ZHXVp_wUE:9txzvu6eQuw h28:5:XwcK-twSXB4:EIEs57WH5WE h32:5:4tBnF46ybZk:gEqlF5N8UMs h33:5:vecSVX1QYbQ:ZS6vfv4sszg h37:5:3PZhjDO5Xbc:tBUDRysyuMI h38:5:hHd_8iZFvK8:EKtxtDG2NkY h43:5:u8NqTFZ4_TE:f7Vy_dP1zFY',
+ cup:'h01:4:nVCubhQ454c h02:8:mBvBccjtu38 h03:4:Q3K0TOvTOno h04:8:4Yp5pFMixeI h08:4:3NUaXU1d-NY h14:8:3kfhoikVzUc h17:4:eDEFolvLn0A h18:4:_XyBa8QsVQU h27:4:x9-TIy7WPQI',
+ binge:'h02:7:mBvBccjtu38:2ips2mM7Zqw h03:5:Q3K0TOvTOno:VOmIplFAGeg h04:7:4Yp5pFMixeI:djJb5iSL0Do h14:7:3kfhoikVzUc:ZJy8tsVEo9I'
+};
+// FAN 끝
+export const FAN=Object.entries(FAN_LIST).flatMap(([g,l])=>l.split(' ').map(x=>{
+ const [by,n,pic,...o]=x.split(':'),two='v yeo binge'.includes(g)?{id:o.shift()}:null,p=g+'-'+by;
+ return {p,g,by,...(g==='v'?{t:FAN_NAME[p]||FAN_WHO[by]?.n&&FAN_WHO[by].n+' 연도 맞히기'||WHO[by].n+' 연도 맞히기',pool:+o[0]}:{}),...(g==='past'?{y:o.map(Number)}:{}),n:+n,pic:{id:pic},...(two?{pic2:two}:{})}
+}));
+Object.assign(WHO,FAN_WHO);PACKS.push(...FAN);
 for(const [k,a] of Object.entries({"bts":"하이브","svt":"하이브","illit":"하이브","cortis":"하이브","aespa":"SM","riize":"SM","h2h":"SM","twice":"JYP","skz":"JYP","nmixx":"JYP","bp":"YG","ive":"스타쉽","atz":"KQ","rsc":"그 밖"}))WHO[k].a=a;
