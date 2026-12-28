@@ -21,3 +21,9 @@ body.stand #row{flex-wrap:wrap;align-content:center;overflow-y:auto}body.stand .
 /* 창이 떠 있는 동안 재생기는 멈추고 비켜 준다: 재생기 위에는 아무것도 두지 않는다 */
 .veil #row .v{visibility:hidden}.many button:disabled{opacity:.36;cursor:default}
 .who button,.many button,#back{position:relative}.many button::after,.who button::after{content:"";position:absolute;inset:min(0px,calc(50% - 22px)) 0}
+/* [‹ 이전]은 다른 화면과 같은 자리, 같은 모양 */
+header #back{width:auto;height:44px;padding:0 16px 0 13px;border-radius:12px;font-size:16px;font-weight:700;letter-spacing:-.045em;white-space:nowrap}
+@media(min-width:761px){body{padding-left:24px;padding-right:24px}}
+
+header #back{align-self:flex-start}
+@media(max-width:760px){body{padding:14px 14px calc(10px + env(safe-area-inset-bottom))}}
