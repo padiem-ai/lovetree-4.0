@@ -76,7 +76,7 @@ const Mine=(()=>{
   to5.href=Ver.href('5');to5.dataset.ver='5';to5.ariaLabel=T('ver5Label');to5.append(el('span','',T('ver5Name')),el('em'));
   c.append(...rowsOf(typeof Me51==='object'&&Me51.menu?Me51.menu():[]),installCard(),to41,to5);return c
  }
- const guard=()=>{const c=card(...rowsOf([...Rights.menu(),...MyData.menu(),...MyData.legal()]));c.classList.add('mnMore');return c};
+ const guard=()=>{const c=card(...rowsOf([...Rights.menu(),...MyData.menu(),...MyData.legal()]),!!Store.nick&&Care51.on()&&li(T('cr_trash'),'',away(()=>Care51.trash())));c.classList.add('mnMore');return c};
  // #3376 속마음 설정: 새로 쓸 때의 모양 고르는 줄(look12.js). 설정 쪽을 열 때에만 받는다.
  const memoSettings=()=>{const c=card(none(T('loadingDots')));import('/v51/look12.js').then(async m=>{await m.ready;c.replaceChildren(m.setting());dispatchEvent(new Event('resize'))},()=>c.replaceChildren(none(T('pleaseTryAgain'))));return c};
  // 11판의 새 줄(mine11.js): 설정을 열 때 받는다. 자리는 미리 잡아 두고, 못 받으면 그 줄이 없다

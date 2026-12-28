@@ -4,12 +4,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { startV5Server, ROOT, SITE, VIDEO, REQUIRE, page, nick, device, LANGS5, hangulLeft, langPage, MOMENTS, saveTree, openTree, tightOn, PLAY7, arcade, playMe, skipTour, arcadeAudit, F_MOMENTS, fOpenTree, fGuest, heroGuest, heroHead, V4, shapeAudit, V15, shapeAudit15, cupAudit, launchV5BrowserWithYouTubeFake, auditHitOwners, bookmarkFile, bringId, span, bringAudit, bringPage, giveFile, bringText, serverTrees } from './helpers/v5-server-2840.mjs';
+import { startV5Server, ROOT, SITE, VIDEO, REQUIRE, page, nick, device, LANGS5, hangulLeft, langPage, MOMENTS, saveTree, openTree, tightOn, PLAY7, arcade, playMe, skipTour, arcadeAudit, F_MOMENTS, fOpenTree, fGuest, heroGuest, heroHead, V4, shapeAudit, V15, shapeAudit15, cupAudit, launchV5BrowserWithYouTubeFake, auditHitOwners, bookmarkFile, bringId, span, bringAudit, bringPage, giveFile, bringText, serverTrees, Down } from './helpers/v5-server-2840.mjs';
 import { validateState } from '../public/v41/domain.mjs';
 import { createTreePreview } from '../functions/_lib/tree-preview.mjs';
 import { chromium, skip, launchBrowser } from './helpers/v5-server-2840-browser.mjs';
 import { press51, tapTalk } from './helpers/v5-server-2840-tree.mjs';
 import { mineRow, turnTo, oldHome } from './helpers/v51-mine.mjs';
+Down.show = true;      // 이 파일은 화면에서 내린 단추의 기능을 본다(코드는 그대로 있다)
 
 // 여섯 말 × 360·390·1366 에서 북마크의 모든 단계: 파일 고르기 · 읽지 못한 파일 · 좋아한 해 · 고르기(펼침) · 담는 방법 셋 · 멈춤 · 다 담음.
 // #3115: 4.1 · 5 · 5.1 이 서로 오가는 통로. 실제로 눌러서 여섯 방향을 다 지나며, 같은 트리·같은 순간·같은 말로 열리는지 본다.
@@ -599,7 +600,8 @@ test('#3063 5.1 놀이: 메뉴와 안의 이름이 같고, 규칙은 첫 장면�
   await a.p.evaluate(() => account.discoverCreate({ source: 'link', videoId: 'padiem00002', start: 3, end: 9, title: '이 소품 뭐야', subjectName: '', subjectType: 'etc', reason: '', visibility: 'public' }));
   const q = b.p;
   failList = true; await lobby63(q);
-  assert.match(await inArcade63(q, '.fbNote').textContent(), /다시 시도/);
+  // 추천은 바로 보이고, 못 불러왔다는 말은 요청이 실패한 뒤에 뜬다. 그 말이 뜰 때까지 기다린다
+  await inArcade63(q, '.fbNote').filter({ hasText: /다시 시도/ }).waitFor({ timeout: 10000 });
   failList = false; await inArcade63(q, '#findRetry').click();
   await q.waitForFunction(() => /러비/.test(document.getElementById('arcade').shadowRoot.querySelector('[data-find="0"] small').textContent), null, { timeout: 10000 });
   assert.equal((await inArcade63(q, '.fbList').textContent()).includes('카리나'), false, '목록에는 이름이 없다');

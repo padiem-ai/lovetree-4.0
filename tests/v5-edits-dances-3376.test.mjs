@@ -159,6 +159,7 @@ test('쓰기는 로그인한 회원만, 우리 화면에서만. 쓰기 제한 �
 test('표가 아직 없으면 읽기는 꺼짐, 쓰기는 503 이다. 기록을 저장한 적 없는 회원은 409 다', async () => {
   const w = world({ missing: true }), read = async path => (await w.call('bob', 'GET', path)).body;
   assert.deepEqual([await read(EDITS), await read(CASTS), await read(DANCES)], [{ on: false, edits: [] }, { on: false, casts: [] }, { on: false, dances: [], used: 0, room: 0 }]);
+  assert.deepEqual([(await w.call('', 'GET', CASTS)).body, (await world().call('', 'GET', CASTS)).body], [{ on: false, casts: [] }, { on: true, casts: [] }], '손님에게는 켜졌는지만 답한다');
   assert.deepEqual([codeOf(await w.save('bob')), codeOf(await w.send('bob'))], [[503, 'v5_edits_unavailable'], [503, 'v5_dances_unavailable']]);
   assert.equal((await w.call('bob', 'GET', DANCES + '/dn.' + 'a'.repeat(24))).status, 404);
   const fresh = world({ hasWorkspace: () => false });

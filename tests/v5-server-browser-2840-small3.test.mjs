@@ -67,7 +67,7 @@ test('#3135 내 공개 주소를 처음 못 읽어도 마음을 누를 때 다�
   const before = state.calls;
   state.failLeft = 1;   // 마음을 누를 때 첫 읽기는 실패하고 두 번째 읽기는 된다
   await p.locator('#seeLike').click();
-  await until(p, () => { const b = document.getElementById('seeLike'); return !b.hasAttribute('aria-busy') && b.getAttribute('aria-pressed') === 'true' && /마음\s*1/.test(b.textContent); }, null, 12000);
+  await until(p, () => { const b = document.getElementById('seeLike'); return !b.hasAttribute('aria-busy') && b.getAttribute('aria-pressed') === 'true' && /공감\s*1/.test(b.textContent); }, null, 12000);
   assert.equal(state.calls - before, 2, '못 읽으면 한 번 다시 읽는다');
   assert.equal(state.reactions.length, 1, '다시 읽어 공개 주소를 알면 서버에 마음을 저장한다');
   assert.deepEqual(dev.errors, []);
@@ -81,7 +81,7 @@ test('#3135 내 공개 주소를 다시 읽어도 못 읽으면 마음을 저장
   assert.equal(state.calls - before, 2, '마음을 누를 때도 한 번 다시 읽어 본다');
   assert.equal(state.reactions.length, 0, '저장하지 못했으면 서버에 보내지 않는다');
   assert.equal(await p.evaluate(() => document.getElementById('seeLike').getAttribute('aria-pressed')), 'false', '누르기 전으로 되돌린다');
-  assert.equal(await p.evaluate(() => document.getElementById('seeLike').textContent), '마음', '마음 수와 표시도 되돌린다');
+  assert.equal(await p.evaluate(() => document.getElementById('seeLike').textContent), '공감', '마음 수와 표시도 되돌린다');
   assert.equal(await p.evaluate(() => TreePage.tree.moments[0].liked), false, '화면의 값도 되돌린다');
   state.failLeft = 0;
   await p.reload({ waitUntil: 'load' });

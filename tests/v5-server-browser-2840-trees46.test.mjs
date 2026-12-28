@@ -67,7 +67,7 @@ test('#3194 화면: 트리 열 때 순간 전체가 차고 words 줄이 댓글 �
   assert.equal(got.len, 5, 'p2_rsc0 순간 다섯이 찬다');
   assert.equal(got.full, true); assert.equal(got.n, 5); assert.equal(got.board, 'p2_rsc0'); assert.equal(got.given, 's14');
   assert.ok(await g.p.evaluate(() => document.getElementById('treeWho').getBoundingClientRect().height) < 34, '주인 줄은 얼굴까지 한 줄이다');
-  assert.match(got.who, /^러브트리 추천/); assert.ok(got.who.includes('로지'), '주인 자리에는 캐릭터 이름: ' + got.who); assert.ok(got.who.includes('리센느 원이'), '누구의 순간인지 그대로: ' + got.who);
+  assert.equal(got.who, '리센느 원이', '11판: 주인 자리에는 누구의 순간인지 그대로'); assert.equal(await g.p.locator('#treeWho :is(a,button)').count(), 0);
   await press51(g.p, '#seeTalk');
   await g.p.waitForSelector('#sidePanel .talks li.wordRow', { timeout: 8000 });
   const row = await g.p.evaluate(() => { const li = document.querySelector('#sidePanel .talks li.wordRow'); return { name: li.querySelector('b').textContent, text: li.querySelector('p').textContent, face: li.querySelector('img.face').getAttribute('src'), buttons: li.querySelectorAll('button,a').length }; });

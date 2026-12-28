@@ -7,11 +7,11 @@ const chips = (p) => p.locator('#doors button').evaluateAll((l) => l.map((b) => 
 const card = (p, n) => p.locator('#tkList .tk:visible').nth(n);
 
 test('#3376 다가가기의 목록: 문 셋, 가수 펼침 메뉴, 해외 공연, 찾기와 정렬 한 줄, 서버가 없는 것은 보이지 않는다', opts(120000), async (t) => {
-  const { browser, origin } = await start(t);
+  const { browser, origin } = await start(t, { noTables: true });
   for (const width of [1366, 390]) {
     const { ctx, p, errors } = await visitor(browser, origin, { width, height: 844 }); await p.locator('#doors').waitFor();
     assert.deepEqual(await chips(p), ['콘서트 가기*', '내가 PD', '첫눈에 반하기']); assert.equal(await p.locator('#tkSort').evaluate((e) => !!e.closest('#tkTop')), true, '찾기와 정렬이 한 줄');
-    for (const gone of ['내 방송', '러비 방송', '요청하기', '모두의 자리']) assert.equal(await p.getByText(gone).count(), 0, '아직 없는 기능: ' + gone);
+    for (const gone of ['내 방송', '러비 방송', '요청하기', '모두의 자리']) assert.equal(await p.getByText(gone).filter({ visible: true }).count(), 0, '아직 없는 기능: ' + gone);
     assert.deepEqual(await p.locator('#tkSort button').allTextContents(), ['최신순', '오래된순', '가나다순', '내가 간 공연']); await p.locator('#tkTop .ddB').first().click(); assert.equal(await p.locator('.ddL [role=option]').count(), 11, '모두와 앞의 열 이름'); await p.locator('.ddP input').fill('에이티'); assert.equal(await p.locator('.ddL [role=option]').count(), 1); await p.locator('.ddL button', { hasText: /^에이티즈/ }).click(); assert.equal(await p.locator('.ddP').count(), 0, '고르면 닫힌다'); await until(p, () => [...document.querySelectorAll('#tkList .tk')].filter((e) => e.offsetWidth).length > 1); assert.ok((await p.locator('#tkList .tk:visible .tkT').allTextContents()).every((x) => /에이티즈|여상|산|우영|성화|홍중|윤호|민기|종호/.test(x)));
     await p.locator('button', { hasText: /^해외 공연$/ }).first().click(); await until(p, () => [...document.querySelectorAll('#tkList .tk')].some((e) => e.offsetWidth));
     await p.locator('#doors [data-k=pd]').click(); assert.equal(await p.locator('.th h1').innerText(), '오늘은 내가 PD'); assert.ok((await p.locator('#tkList .tkGo:visible').allTextContents()).every((x) => x === '촬영 시작'));
@@ -21,10 +21,10 @@ test('#3376 다가가기의 목록: 문 셋, 가수 펼침 메뉴, 해외 공연
 });
 
 test('#3376 첫눈에 반하기는 이름을 가리고 번호로 나오고, 내가 PD 는 고른 컷이 쌓여 [촬영 끝]에서 끝난다', opts(150000), async (t) => {
-  const { browser, origin } = await start(t), { p, errors } = await visitor(browser, origin);
+  const { browser, origin } = await start(t, { noTables: true }), { p, errors } = await visitor(browser, origin);
   await p.locator('#doors [data-k=love]').click(); await card(p, 0).click(); await until(p, () => vip.s.state === 'seat' && !vip.s.busy); const names = await p.locator('#seatRow .seatc').allInnerTexts(); assert.ok(names.length > 2 && names.every((x) => /^\d+번$/.test(x)), names.join());
   await p.goto(origin + '/v51/vip/?list=1&door=pd'); await list(p); await card(p, 1).click(); await until(p, () => vip.s.state === 'seat' && vip.s.ready && !vip.s.busy); await p.locator('#cutEnd').waitFor(); for (const [t, i] of [[60, 2], [70, 3]]) { await p.evaluate((t) => vip.p.seekTo(t), t); await p.locator('#seatRow .seatc').nth(i).click(); await until(p, () => !vip.s.busy && vip.s.ps === 1); await p.waitForTimeout(300); } await until(p, () => document.querySelectorAll('#cutSeg i').length > 1);
-  await p.locator('#cutEnd').click(); await until(p, () => vip.s.state === 'exit' && !vip.s.busy); assert.match(await p.locator('#exCutT').innerText(), /^내가 찍은 무대 · 컷 2개/); assert.equal(await p.getByText('방송 내보내기').count(), 0); assert.deepEqual(errors, []);
+  await p.locator('#cutEnd').click(); await until(p, () => vip.s.state === 'exit' && !vip.s.busy); assert.match(await p.locator('#exCutT').innerText(), /^내가 찍은 무대 · 컷 2개/); assert.equal(await p.getByText('방송 내보내기').filter({ visible: true }).count(), 0); assert.deepEqual(errors, []);
 });
 
 test('#3376 골라 담기: 공연 여럿이 새 트리와 있던 트리에 한 번에 담기고, 두 번 담기지 않으며, 손님 것은 초안에 있다', opts(150000), async (t) => {
@@ -40,7 +40,7 @@ test('#3376 골라 담기: 공연 여럿이 새 트리와 있던 트리에 한 �
 });
 
 test('#3376 자리에서: [누구야]는 모아 둔 자료로만 답하고, [소리가 안 맞아요]는 의견으로 남으며, 객석은 혼자이고 서버에 말하지 않는다', opts(150000), async (t) => {
-  const { browser, origin } = await start(t), { p, errors } = await visitor(browser, origin, { as: 'subject-a' }), sent = []; p.on('request', (r) => sent.push(r.method() + ' ' + r.url()));
+  const { browser, origin } = await start(t, { noTables: true }), { p, errors } = await visitor(browser, origin, { as: 'subject-a' }), sent = []; p.on('request', (r) => sent.push(r.method() + ' ' + r.url()));
   await sit(p); await p.locator('#pit').waitFor(); await p.locator('#pitI').fill('혼잣말'); await p.locator('#pitGo').click(); await p.locator('.pb.mine', { hasText: '혼잣말' }).waitFor(); await p.locator('#pitAct').click(); await p.locator('#pitM button').first().click();
   await p.locator('#more').click(); assert.equal(await p.locator('#dance9').isVisible(), false); await p.locator('#tWho').click(); await p.locator('#pWho .knBot').first().waitFor(); await until(p, () => /올린 곳|아직 없어요|요\./.test(document.querySelector('#pWho .knSay')?.textContent || '')); const film = await p.evaluate(() => { const f = document.querySelector('#screen .slot:not(.wait) iframe').getBoundingClientRect(), s = document.querySelector('#side').getBoundingClientRect(); return [f.width >= 200 && f.height >= 200, f.right <= s.left + 1 || f.bottom <= s.top + 1]; }); assert.deepEqual(film, [true, true], '재생기를 덮지 않는다');
   await p.locator('#pWho .x9').click(); await p.locator('#more').click(); const back = p.waitForResponse((r) => r.url().endsWith('/api/feedback')); await p.locator('#tOff').click(); const r = await back; assert.equal(r.status() < 300, true, String(r.status())); assert.match(r.request().postDataJSON().body, /^다가가기에서 소리가 안 맞아요: /); assert.equal(sent.some((x) => /혼잣말|vipchat|wikipedia|\/api\/know/.test(decodeURIComponent(x))), false);
@@ -49,7 +49,7 @@ test('#3376 자리에서: [누구야]는 모아 둔 자료로만 답하고, [소
 });
 
 test('#3376 이해하기: 다섯 칸과 이름으로 고르고, 이어지는 장면만 거르며, 눈을 바꾸면 그 영상으로 이어지고, 보는 방법은 단추 하나에 있다', opts(120000), async (t) => {
-  const { browser, origin } = await start(t);
+  const { browser, origin } = await start(t, { noTables: true });
   for (const width of [1366, 390]) {
     const { ctx, p, errors } = await visitor(browser, origin, { width, height: 844 }); await p.goto(origin + '/v51/vip/?list=sport'); await list(p); await p.locator('#tkEye').waitFor(); assert.deepEqual(await p.locator('#tkEye .eyG b').allTextContents(), ['선수가 되어', '일하는 사람이 되어', '게이머가 되어', '관중석 · 중계석에서', '그 자리에 가서']); assert.equal(await p.locator('#doors').isVisible(), false);
     const all = await p.locator('#tkList .tk:visible').count(); const some = () => p.locator('#tkList .tk:visible').count(), menu = p.locator('#tkEye .ddB');

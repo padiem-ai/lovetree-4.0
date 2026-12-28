@@ -2,27 +2,28 @@
 //   처음 열 때 받는다. 전의 차례 · 나라 · 기간 · 찾기 · 보는 모양 다섯은 browse.js 에 남아 있다(화면에서는 부르지 않는다).
 import {FW} from './flow11-words.js';
 import * as F from './flow11.js';
+import * as Shelf from './shelf-star.js';
 const page=$('treesPage'),body=$('trBody'),tools=$('trTools'),none=$('trNone'),{el,button}=LT,PAGE=12;
 let all=[],follows=new Set(),turn=0,loaded=0,owner='',rev=0,chip='',cs=[],open={n:0},rows=[],failed=false,held='';
 Back51.keep('트리 칩',()=>chip,v=>{chip=held=String(v)});Back51.keep('트리 쪽',()=>open.n,v=>{open.n=Math.max(0,v|0)});
 const div=(cls,...n)=>{const d=el('div',cls);d.append(...n);return d},likes=t=>(t.moments||[]).reduce((n,m)=>n+(m.likes||0),0),says=t=>(t.moments||[]).reduce((n,m)=>n+(m.comments||0),0),born=t=>{const l=[t.firstSavedAt,...(t.moments||[]).map(m=>m.at)].filter(x=>x>0);return l.length?Math.min(...l):0};
-const starred=t=>!t.shelf&&Pool.starred(t.key),person=who=>LT.go(who===Store.nick?'/space':'/lovee?n='+encodeURIComponent(who));
+const starred=t=>t.shelf?Shelf.has(t):Pool.starred(t.key),canStar=t=>t.shelf?Shelf.live():!!t.who&&t.who!==Store.nick&&Pool.live(),person=who=>LT.go(who===Store.nick?'/space':'/lovee?n='+encodeURIComponent(who));
 function star(t){
  const b=button('star trStar','',async e=>{      // trStar · vCard: 안내 친구(guide.js)가 짚는 이름
   e.stopPropagation();if(b.disabled)return;b.disabled=true;
-  try{await Pool.star(t.key,!Pool.starred(t.key))}catch(e){if(!['member_write_restricted','account_suspended'].includes(String(e?.code||'')))LT.toast(T('pleaseTryAgain'))}
+  try{await(t.shelf?Shelf.flip(t):Pool.star(t.key,!Pool.starred(t.key)))}catch(e){if(!['member_write_restricted','account_suspended'].includes(String(e?.code||'')))LT.toast(T('pleaseTryAgain'))}
   b.disabled=false;paint();if(chip==='star'&&!page.hidden)list()
- },T('favorites')+' · '+t.name),paint=()=>b.setAttribute('aria-pressed',String(Pool.starred(t.key)));
+ },T('favorites')+' · '+t.name),paint=()=>b.setAttribute('aria-pressed',String(starred(t)));
  b.innerHTML='<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.700 5.800 6.300.800-4.600 4.300 1.200 6.200L12 17l-5.600 3.100 1.200-6.200L3 9.600l6.300-.800Z"/></svg>';paint();return b
 }
 function card(t,i=0){
  const d=el('div','cover '+(i%2?'odd':'')),b=button('vCard','',()=>Card.openTree(t)),img=LT.pic(el('img'),F.shown(t)[0]||{}),who=t.who?button('by','',()=>person(t.who)):el('span','by'),say=LT.list(likes(t)&&T('heartsN',likes(t)),says(t)&&T('commentsN',says(t))),most=t.study?'':Feel51.top(F.shown(t),k=>Feel51.plain(t.looks?.feelNames?.[k])||Feel51.first(k))?.w||'';img.alt='';
  b.append(img,el('strong','',t.name));b.title=t.name;d.dataset.k=t.key;
  if(t.who){who.append(Lovee.avatar(t.who),el('span','',t.who===Store.nick?t.who:Sift.say('treeOf','',t.who)||t.who));who.title=t.who}else if(t.shelf){const f=el('img','face');f.src=LT.lemon(t.characterId);f.alt='';who.append(f);if(t.crew){if(t.room)who.append(el('span','',Sift.say('treeOf','',t.crew)||t.crew));who.title='러브트리 친구 · '+t.crew}}
- const tg=F.tagRow(t);d.append(b,...(tg?[tg]:[]),div('coverFoot',who,el('b','treeN',FW('count',{n:F.shown(t).length})),...(t.who&&t.who!==Store.nick&&Pool.live()?[star(t)]:[])));if(most||say)d.append(div('coverInfo',...(most?[el('i','feel',most)]:[]),...(say?[el('small','',say)]:[])));return d
+ const tg=F.tagRow(t);d.append(b,...(tg?[tg]:[]),div('coverFoot',who,el('b','treeN',FW('count',{n:F.shown(t).length})),...(canStar(t)?[star(t)]:[])));if(most||say)d.append(div('coverInfo',...(most?[el('i','feel',most)]:[]),...(say?[el('small','',say)]:[])));return d
 }
 async function load(){
- await Safe.ready();rev=Safe.rev;const [got,given]=await Promise.all([F.pool(),F.shelf(),Store.nick?Pool.favorites().catch(()=>{}):0]);
+ await Safe.ready();rev=Safe.rev;const [got,given]=await Promise.all([F.pool(),F.shelf(),Store.nick?Pool.favorites().catch(()=>{}):0,Shelf.load(!!Store.nick&&Lang.now==='ko'&&Pool.live())]);
  follows=new Set(got.follows);all=[...given,...got.trees];
  loaded=performance.now();owner=Store.nick||''
 }

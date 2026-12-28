@@ -4,11 +4,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { startV5Server, ROOT, SITE, VIDEO, REQUIRE, page, nick, device, LANGS5, hangulLeft, langPage, MOMENTS, saveTree, openTree, tightOn, PLAY7, arcade, playMe, skipTour, arcadeAudit, noThaiFont, F_MOMENTS, fOpenTree, fGuest, heroGuest, heroHead, V4, shapeAudit, V15, shapeAudit15, cupAudit, auditHitOwners, launchV5BrowserWithYouTubeFake, bookmarkFile, span, bringAudit, bringPage } from './helpers/v5-server-2840.mjs';
+import { startV5Server, ROOT, SITE, VIDEO, REQUIRE, page, nick, device, LANGS5, hangulLeft, langPage, MOMENTS, saveTree, openTree, tightOn, PLAY7, arcade, playMe, skipTour, arcadeAudit, noThaiFont, F_MOMENTS, fOpenTree, fGuest, heroGuest, heroHead, V4, shapeAudit, V15, shapeAudit15, cupAudit, auditHitOwners, launchV5BrowserWithYouTubeFake, bookmarkFile, span, bringAudit, bringPage, Down } from './helpers/v5-server-2840.mjs';
 import { validateState } from '../public/v41/domain.mjs';
 import { chromium, skip, launchBrowser } from './helpers/v5-server-2840-browser.mjs';
 import { press51 } from './helpers/v5-server-2840-tree.mjs';
 import { mineRow, setAt, oldHome, turnTo } from './helpers/v51-mine.mjs';
+Down.show = true;      // 이 파일은 화면에서 내린 단추의 기능을 본다(코드는 그대로 있다)
 
 test('#2840 2 연결 화면: 4.x 로그인으로 들어가 링크를 담으면 4.1 이 읽는 같은 트리가 생기고, 로그아웃하면 나간다', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
   const server = await startV5Server({ root: SITE });
@@ -1617,6 +1618,8 @@ test('#3063 M1 5.1 홈: 손님 첫 화면 골격·잠금, 로그인 홈 이유 �
   await p.locator('#mine[open]').waitFor({ timeout: 5000 });
   assert.equal(await p.evaluate(() => document.getElementById('me').open || !!document.getElementById('quickOut')), false, '내 메뉴가 먼저이고 전의 두 칸은 없다');
   assert.deepEqual([await p.locator('#mine .mnMe').innerText(), await p.locator('#mine button.mnLi').last().innerText()].map((x) => x.replace(/\s+/g, ' ').trim()), ['tester_a 프로필 고치기 ›', '나가기'], '맨 위 줄과 맨 아래 줄');
+  // 모양 파일이 늦게 와도, 연필은 모양과 함께 나온다(늦으면 크기 없는 단추가 먼저 보이고 누름 칸이 없었다)
+  await p.route(/mine11[^/]*\.css/, async (r) => { await new Promise((ok) => setTimeout(ok, 500)); await r.fallback(); });
   await p.locator('#mine .mnMe').click();
   await p.waitForFunction(() => document.getElementById('me')?.open === true && !document.getElementById('mine').open, null, { timeout: 5000 });
   await p.waitForFunction(() => { const b = document.getElementById('meNickGo'), r = b?.getBoundingClientRect(); return !!r?.width && b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); });

@@ -53,11 +53,13 @@ window.Know=(()=>{
  const sort9=q=>{for(const [k,r] of KIND)if(r.test(q))return k;return ''};
  let songs=null;const song9=()=>songs||(songs=load('/v51/know/song.json').then(j=>j||{})),songSay=x=>[x.s,x.w,x.y&&(x.b?x.y+'에 나온 노래예요. 실린 앨범은 '+x.b+'.':x.y+'에 나온 노래예요.')].filter(Boolean).join('\n');
  // 어디가 좋은지 말할 거리가 있는가. 없으면 그 물음을 권하지 않는다
- const spot9=async o=>!!o.f&&(o.f.scene!=null||!o.f.sport&&!!(await song9())[o.f.key]?.w);
+ const spot9=async o=>!!o.f&&(o.f.scene!=null||!o.f.sport&&!!(await song9())[o.f.key]?.w||!!(await stops(o)).length);
+ // 러비들이 멈춘 초: 같은 공연을 찍은 영상들에서 많이 멈춘 자리 셋. 몇 초인지와 몇 명인지만 온다. 서버가 없거나 답이 없으면 빈 채로 둔다
+ const stopped=new Map();function stops(o){const q=(o.f?.own?.length?o.f.own:[[o.id,0]]).slice(0,60).map(([v,gap])=>v+':'+Math.round(gap*1000)/1000).join();if(!stopped.has(q)){const p=fetch('/api/v5/stops?videos='+encodeURIComponent(q),{credentials:'same-origin'}).then(r=>r.ok&&(r.headers.get('content-type')||'').includes('json')?r.json():null).then(v=>v?.on===true&&Array.isArray(v.spots)?v.spots:[]).catch(()=>[]);stopped.set(q,p);setTimeout(()=>stopped.delete(q),60000)}return stopped.get(q)}
  async function ready(kind,o){const f=o.f||{},v=await video(o.id),yt=t=>'https://www.youtube.com/watch?v='+o.id+(t?'&t='+Math.max(0,Math.floor(t))+'s':''),day=f.day&&!f.sport?f.day.replace(/^(\d+)\.0?(\d+)\.0?(\d+)$/,'$1년 $2월 $3일'):'';
   if(kind==='no')return {text:'사생활은 찾아 주지 않아요. 무대와 장면 이야기를 물어봐 주세요.',links:[]};
   if(kind==='words')return {text:'가사와 말은 여기에 옮겨 적지 않아요. 유튜브에서 열면 자막(CC)을 켜고 우리말로 바꿔 볼 수 있는 영상이 많아요.',links:[['유튜브에서 자막으로 보기',yt(0)]]};
-  if(kind==='hook'){const w=f.key&&!f.sport?(await song9())[f.key]?.w||'':'',spots=f.scene!=null?[{t:f.scene,own:'이 장면이 시작되는 곳'}]:[];return spots.length||w?{text:[w,spots.length&&'여기부터 보면 돼요.'].filter(Boolean).join('\n'),spots,links:[]}:null}
+  if(kind==='hook'){const [l,sg]=await Promise.all([stops(o),song9()]),w=f.key&&!f.sport?sg[f.key]?.w||'':'',spots=[...(f.scene!=null?[{t:f.scene,own:'이 장면이 시작되는 곳'}]:[]),...l.map(x=>({t:Math.max(0,x.at),own:x.n+'명이 멈췄어요'}))];if(l.length)return {text:'러비들이 멈춘 곳이에요. 누르면 그 장면으로 가요.',spots,links:[]};return spots.length||w?{text:[w,spots.length&&'여기부터 보면 돼요.'].filter(Boolean).join('\n'),spots,links:[]}:null}
   if(kind==='len')return f.len?{text:(m=>(m>59?Math.floor(m/60)+'분 ':'')+(m%60?m%60+'초':''))(Math.round(f.len)).trim()+'짜리 영상이에요.',links:[]}:null;
   if(kind==='more')return f.more?.length?{text:'이어서 볼 만한 것이에요.',links:f.more}:null;
   const si=f.key&&!f.sport?(await song9())[f.key]:null;

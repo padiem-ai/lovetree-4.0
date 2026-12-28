@@ -2,9 +2,10 @@
 // 진짜 유튜브와 AI 는 부르지 않는다. 유튜브 찾기는 화면 앞의 대역이, 공개 순간 찾기와 담기는 실제 서버 코드가 답한다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { device, VIDEO } from './helpers/v5-server-2840.mjs';
+import { device, VIDEO, Down } from './helpers/v5-server-2840.mjs';
 import { asked, listUrl, read, pick, seek } from '../public/v51/maker-read.mjs';
 import { opts, start, save, up, publish, openHub, home, last, settled, spy, share, audit, low } from './helpers/v5-aihub-3184.mjs';
+Down.show = true;      // 이 파일은 화면에서 내린 단추의 기능을 본다(코드는 그대로 있다)
 
 const tube = async (p, answer) => { const asked = []; await p.route('**/api/youtube/search**', (r) => { asked.push(new URL(r.request().url()).searchParams.get('q')); const a = answer(asked.length); return r.fulfill({ status: a.status || 200, contentType: 'application/json', body: JSON.stringify(a.body) }); }); return asked; };
 const made = (p, text) => p.waitForFunction((x) => { const u = [...document.querySelectorAll('#askLog .akTurn.user')].at(-1), n = [...document.querySelectorAll('#askLog .mkIn')].at(-1); return u?.textContent === x && !!n && n.querySelectorAll('.crLine').length > 2 && !n.querySelector('.crLine.on'); }, text, { timeout: 12000 });

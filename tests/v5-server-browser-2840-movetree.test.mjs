@@ -1,9 +1,10 @@
 // #3379 1·2: 다른 트리로 옮기기(새 트리 · 목록 전체 · 이름 찾기)와 순간 메뉴 닫기(바깥 · 재생기 · Esc · 뒤로 가기 · 높이).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { startV5Server, SITE, REQUIRE, VIDEO, device } from './helpers/v5-server-2840.mjs';
+import { startV5Server, SITE, REQUIRE, VIDEO, device, Down } from './helpers/v5-server-2840.mjs';
 import { launchBrowser, skip } from './helpers/v5-server-2840-browser.mjs';
 import { press51 } from './helpers/v5-server-2840-tree.mjs';
+Down.show = true;      // 이 파일은 화면에서 내린 단추의 기능을 본다(코드는 그대로 있다)
 
 const SKIP = (timeout) => ({ skip: REQUIRE ? false : skip, timeout });
 const OLD = Date.UTC(2025, 0, 2, 3, 4, 5);

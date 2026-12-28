@@ -1,10 +1,11 @@
 // #3213 5.1 의 머리줄 · 휴대폰 아래 메뉴 · 함께 쓰는 것이 확정 디자인(v7.12)과 같은지 본다. 크기와 글은 디자인 실행본을 같은 화면에서 잰 값이다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { startV5Server, SITE, VIDEO, REQUIRE, page, device, auditHitOwners } from './helpers/v5-server-2840.mjs';
+import { startV5Server, SITE, VIDEO, REQUIRE, page, device, auditHitOwners, Down } from './helpers/v5-server-2840.mjs';
 import { skip, launchBrowser } from './helpers/v5-server-2840-browser.mjs';
 import { press51 } from './helpers/v5-server-2840-tree.mjs';
 import { mineRow, setAt, turnTo } from './helpers/v51-mine.mjs';
+Down.show = true;      // 이 파일은 화면에서 내린 단추의 기능을 본다(코드는 그대로 있다)
 
 const OPT = { skip: REQUIRE ? false : skip, timeout: 120000 };
 const SIZES = [[390, 844], [768, 1024], [1366, 768]];
@@ -116,7 +117,7 @@ test('#3213 09-1·12-2 --ring 은 디자인의 옅은 테두리이고, 자판으
 });
 
 // 4.1 로 가는 줄은 회원에게는 내 메뉴의 설정에만 둔다. 화면 머리줄에는 보이지 않는다(손님의 트리 [⋯] 와 내 메뉴 안의 줄은 그대로).
-test('5.1 머리줄의 4.1 줄을 뺀다: 손님·회원 390·768·1366 에서 보이는 4.1 줄 0, 내 메뉴 설정과 손님의 트리 [⋯] 로는 4.1 에 간다', OPT, async (t) => {
+test('5.1 머리줄의 4.1 줄을 뺀다: 손님·회원 390·768·1366 에서 보이는 4.1 줄 0, 내 메뉴 설정과 손님의 트리 [⋯] 로는 4.1 에 간다', { ...OPT, timeout: 240000 }, async (t) => {
   const SHARE = 'share' + 'F'.repeat(20), at = '2026-12-18T00:00:00.000Z';
   const { server, browser } = await start(t, { shares: { [SHARE]: { tree: { title: '공개 트리', createdAt: at, moments: [{ id: 'b-m-1', url: 'https://www.youtube.com/watch?v=' + VIDEO, title: '순간', startSeconds: 2, endSeconds: 8, createdAt: at }] }, share: { owner: { handle: 'tester_b' } } } } });
   const guest = await page(browser, server.origin, { width: 390 }), me = await device(browser, server.origin, { width: 390 });

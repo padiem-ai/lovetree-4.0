@@ -8,7 +8,7 @@ const KO = {
   shorts: '쇼츠', atHome: '보이기', atFirst: '들어오면 바로', atHide: '숨기기',
   sayLook: '폰에서 흐르는 댓글 모양', sayIt: '너무 좋아', solid: '하얗게', dark: '까맣게', clear: '비치게',
   back: '폰에서 영상 뒤의 트리', hide: '안 보이게', soft: '은은하게', show: '보이게',
-  record: '취향과 기록', pickTaste: '내 취향 고르기', yet: '아직', recent: '최근 본 것', drop: '지우기', sure: '정말 지울까요?', dropped: '지웠어요',
+  record: '취향과 기록', pickTaste: '내 취향 고르기', yet: '아직', recent: '최근 본 것과 찾은 말', drop: '지우기', sure: '정말 지울까요?', dropped: '지웠어요',
   cam: '체험', paper: '티켓 종이', paper1: '검은 종이', paper2: '홀로그램', paper3: '아크릴', paper4: '오래된 종이',
   room: '따라 하기 배경', slate: '잿빛 연습실', wood: '밝은 나무 연습실', grid: '격자 조명 연습실', white: '새하얀 연습실', amber: '노란 조명 연습실', ballet: '발레 연습실', pilates: '필라테스', fitness: '헬스장', court: '체육관', tv: '음악방송', arena: '콘서트장', club: '클럽'
 };
@@ -66,8 +66,8 @@ export const shortsRow = (seg) => { const c = el('div', 'mnPick mnThree'); c.app
 export const sayRow = () => pick('', ko('sayLook'), ['solid', 'dark', 'clear'].map((k) => [k, ko('sayIt')]), readLocal('sayLook') || 'solid', (k) => { storeLocal('sayLook', k); document.documentElement.dataset.say = k; });
 export const backRow = () => pick(' back', ko('back'), ['hide', 'soft', 'show'].map((k) => [k, '']), readLocal('backPick') || 'soft', (k) => { storeLocal('backPick', k); document.documentElement.dataset.back = k; });
 export function record(li, away) {
-  const c = el('div', 'mnPick'), b = button('line small', ko('drop'), () => { if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = ko('sure'); return; } Recent.keep([]); b.textContent = ko('dropped'); b.disabled = true; Home.again(); });
-  b.disabled = !Recent.list().length; c.append(el('span', '', ko('recent')), b);
+  const c = el('div', 'mnPick'), b = button('line small', ko('drop'), () => { if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = ko('sure'); return; } Recent.keep([]); try { for (const k of Object.keys(localStorage)) if (k.startsWith('lt72.finds.')) localStorage.removeItem(k); } catch {} b.textContent = ko('dropped'); b.disabled = true; Home.again(); });
+  b.disabled = !Recent.list().length && !Object.keys(localStorage).some((k) => k.startsWith('lt72.finds.')); c.append(el('span', '', ko('recent')), b);
   return [ko('record'), li(ko('pickTaste'), Taste.keys().slice(0, 2).map((k) => Taste.name(k).split(' ').at(-1)).join(' · ') || ko('yet'), away(() => Taste.open())), c];
 }
 const raw = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch { return d; } }, put = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* 저장할 수 없는 브라우저 */ } };

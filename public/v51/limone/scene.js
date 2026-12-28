@@ -179,13 +179,13 @@ const kinds={
  // 연도 띠: 지금에서 옛날로 감으며 하나씩 꽂는다.
  years:{cap:s=>s.result||s.name,draw(c){
    const {w,h,n,idx,end,s}=c,ys=c.rows.map(m=>m.year||0),now=Math.max(new Date().getFullYear(),...ys),old=Math.min(...ys.filter(Boolean),now),span=Math.max(1,now-old),y=h*.72,x=v=>w*(.93-.86*(now-v)/span),cw=Math.min(w*.24,h*.34,w*.8/Math.max(1,n)*1.5),ch=cw*.62;let o='<path d="M0 '+f(y)+'H'+f(w)+'" stroke="currentColor" stroke-width="'+f(Math.max(24,h*.11))+'" opacity=".09"/>';
-   // 해 이름표가 서로 붙지 않게: 지금 해부터 왼쪽으로 자리를 넓혀 가며 겹치는 이름표는 건너뛴다.
-   const ysLabel=clamp(w*.034,12,20),lw=String(now).length*ysLabel*.64+8,kept=[];
-   for(let v=now;v>=old;v--)if(ys.includes(v)||v===now){const cx=x(v),a=cx-lw/2,b=cx+lw/2;if(kept.some(k=>a<k.b&&b>k.a))continue;kept.push({v,a,b})}
-   const named=new Set(kept.map(k=>k.v));
-   for(let v=old;v<=now;v++){const big=ys.includes(v)||v===now;o+='<path d="M'+f(x(v))+' '+f(y-h*.055)+'v'+(big?f(h*.11):10)+'" stroke="currentColor" stroke-width="'+(big?3:1.5)+'" opacity="'+(big?.85:.35)+'"/>'+(named.has(v)?words(x(v),y+h*.055+21,String(v),ysLabel,'currentColor','text-anchor="middle" font-weight="800"'):'')}
+   // 가까운 해끼리 글씨가 겹치면 처음·지금·보고 있는 해를 먼저 적고 나머지는 자리가 있을 때만 적는다
+   const fs=clamp(w*.034,12,20),put=[];for(const v of new Set([ys[idx]||old,old,now,...ys]))if(v&&put.every(q=>Math.abs(x(q)-x(v))>=fs*2.7))put.push(v);
+   for(let v=old;v<=now;v++){const big=ys.includes(v)||v===now;o+='<path d="M'+f(x(v))+' '+f(y-h*.055)+'v'+(big?f(h*.11):10)+'" stroke="currentColor" stroke-width="'+(big?3:1.5)+'" opacity="'+(big?.85:.35)+'"/>'+(put.includes(v)?words(x(v),y+h*.055+21,String(v),fs,'currentColor','text-anchor="middle" font-weight="800"'):'')}
    const at=end?old:ys[idx]||old,from=end?now:idx?ys[idx-1]||now:now;o+='<path d="M'+f(x(at))+' '+f(y)+'H'+f(x(now))+'" stroke="#ffb627" stroke-width="7"'+(c.fresh?' class="sc-grow" pathLength="1"':'')+'/><path d="M'+f(x(at))+' '+f(y-h*.08)+'l-9-15h18Z" fill="#ffb627"/>';
-   const buds=c.rows.map((m,i)=>{if(!end&&i>idx)return null;const z=clamp(x(ys[i]||old),cw/2+4,w-cw/2-4),lane=i%2;o+='<path d="M'+f(x(ys[i]||old))+' '+f(y)+'V'+f(h*(lane?.42:.2))+'" stroke="#ffb627" stroke-width="2.500" opacity=".7"/>';return [z,h*(lane?.45:.2),cw,ch,'#ffb627','']});
+   const zs=c.rows.map((_,i)=>clamp(x(ys[i]||old),cw/2+4,w-cw/2-4));
+   for(const lane of [0,1]){const q=zs.map((_,i)=>i).filter(i=>i%2===lane).sort((a,b)=>zs[a]-zs[b]),g=Math.min(cw+6,(w-8-cw)/Math.max(1,q.length-1));for(let k=1;k<q.length;k++)zs[q[k]]=Math.max(zs[q[k]],zs[q[k-1]]+g);for(let k=q.length-1,m=w-cw/2-4;k>=0;k--){zs[q[k]]=Math.min(zs[q[k]],m);m=zs[q[k]]-g}}
+   const buds=c.rows.map((m,i)=>{if(!end&&i>idx)return null;const z=zs[i],lane=i%2;o+='<path d="M'+f(x(ys[i]||old))+' '+f(y)+'L'+f(z)+' '+f(h*(lane?.42:.2))+'" stroke="#ffb627" stroke-width="2.500" opacity=".7"/>';return [z,h*(lane?.45:.2),cw,ch,'#ffb627','']});
    return {ink:o,buds,board:end?'':'<b class="sc-reel" style="--from:'+from+';--to:'+at+'"></b>'}
   }},
  // 그때 그 사람: 왼쪽은 그때, 오른쪽은 지금. 둘씩 짝이다.
