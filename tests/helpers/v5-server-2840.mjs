@@ -111,7 +111,7 @@ function channelTestFetch(url) {
   else if (target.pathname === '/missing') status = 404;
   return Promise.resolve({ status, headers: { get: () => null }, arrayBuffer: async () => Buffer.from(body) });
 }
-export async function startV5Server({ root, loginAs = 'subject-a', handles = { 'subject-a': 'tester_a', 'subject-b': 'tester_b' }, moments = [], shares = {}, people = null, roles = {}, delay = null, fail = null, now = () => new Date(), oembed = null, agreement = null, realFeed = false, checkDiscover = false, characters = {}, characterColumn = true, channelFetch = channelTestFetch, needsRecord = false } = {}) {
+export async function startV5Server({ root, loginAs = 'subject-a', handles = { 'subject-a': 'tester_a', 'subject-b': 'tester_b' }, moments = [], shares = {}, people = null, roles = {}, delay = null, fail = null, now = () => new Date(), oembed = null, agreement = null, realFeed = false, checkDiscover = false, characters = {}, characterColumn = true, channelFetch = channelTestFetch, needsRecord = false, noTables = false } = {}) {
   const repo = createMemoryWorkspaceRepo();
   // #3376: 운영의 표처럼 기록 줄이 없는 회원의 저장을 막는다(needsRecord). 메모리 저장소에는 외래키가 없다.
   const bound = (box, table, names) => { if (needsRecord) for (const name of names) { const work = box[name].bind(box); box[name] = async (input) => { if (!await repo.load({ productId: PRODUCT, subjectId: input.subjectId })) throw Object.assign(new Error('foreign key'), { code: '23503', constraint: table + '_workspace_fk' }); return work(input); }; } return box; };
@@ -208,10 +208,10 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
   const storyService = createV5StoryBookService({ repo: storyRepo, workspaceRepo: repo, extrasRepo, communityRepo, productId: PRODUCT });
   const storyHandler = createV5StoryBookHandler({ authenticate, service: storyService, productId: PRODUCT, rateLimiter, allowedOrigins });
   // #3376: 회원이 모두에게 보이는 짧은 글(메모리 저장소).
-  const saysRepo = createMemoryV5ShowSaysRepo({ now }), seatsRepo = createMemoryV5FanSeatsRepo({ now }), editsRepo = createMemoryV5EditsRepo({ now }), dancesRepo = createMemoryV5DancesRepo({ now }), postStores = { say: saysRepo, seat: seatsRepo, edit: editsRepo, dance: dancesRepo };
+  const saysRepo = createMemoryV5ShowSaysRepo({ now, missing: noTables }), seatsRepo = createMemoryV5FanSeatsRepo({ now, missing: noTables }), editsRepo = createMemoryV5EditsRepo({ now, missing: noTables }), dancesRepo = createMemoryV5DancesRepo({ now, missing: noTables }), postStores = { say: saysRepo, seat: seatsRepo, edit: editsRepo, dance: dancesRepo };
   const memberGate = createMemberGate({ communityRepo, handleRepo, admin, productId: PRODUCT, now }), postReport = createPostReporter({ communityRepo, admin, productId: PRODUCT });
   const showSayHandler = createV5ShowSayHandler({ authenticate, service: createV5ShowSayService({ repo: saysRepo, gate: memberGate, report: postReport, productId: PRODUCT }), productId: PRODUCT, rateLimiter, allowedOrigins });
-  const small = { authenticate, productId: PRODUCT, rateLimiter, allowedOrigins }, picksRepo = createMemoryV5PicksRepo(), asksRepo = createMemoryV5ShowAsksRepo({ now });
+  const small = { authenticate, productId: PRODUCT, rateLimiter, allowedOrigins }, picksRepo = createMemoryV5PicksRepo({ missing: noTables }), asksRepo = createMemoryV5ShowAsksRepo({ now, missing: noTables });
   // 멈춘 초의 후보: 메모리에서는 공개한 공유를 모두 준다. 볼 수 있는지는 서비스가 공개 목록으로 다시 거른다.
   const stopsRepo = { stops: createMemoryV5KinRepo({ consentsRepo, shareRepo, workspaceRepo: repo, extrasRepo, communityRepo }).stops,
     candidates: async ({ trees }) => (communityRepo.shares || []).filter((share) => share.status === 'active').slice(0, trees).map((share) => ({ subjectId: share.subjectId, treeId: share.treeId, shareId: share.shareId, momentIds: null })) };

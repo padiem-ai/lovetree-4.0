@@ -1,11 +1,12 @@
 // 말 놀이 둘(디자인 11판 pal.js). 주소는 /v51/pal/ 과 /v51/pal/?m=who, 친구가 보낸 결과는 ?r=친구.
 //   이 말, 누구한테 끌려?: 이름과 얼굴을 가리고 말만 보고 열 번 고르면 단짝이 나온다. 친구마다 나온 횟수가 비슷하게 섞고, 나온 것에 견줘 얼마나 골랐는지로 정한다.
 //   이 말, 누가 했을까?: 자막으로 확인한 말만 쓴다. 고르면 그 자리에서 공식 재생기로 그 장면이 나오고, 끝나면 같은 문제를 친구에게 보낸다.
-//   서버를 부르지 않는다. 여러 사람의 수(가장 많이 고른 단짝)는 셀 표가 생길 때까지 자리를 두지 않는다.
+//   서버에 적는 것은 끝에 나온 단짝 하나뿐이고 회원만 적는다. 여러 사람의 수는 서버가 켜지고 다섯 명이 넘을 때만 보인다.
 import { CLIPS, ASKS, PALS } from './words.js';
 import { SAYS } from './says.js';
 import { row as shotRow } from '../shot9.js';
 import { leaveBy } from '../goback.js';
+import { call } from '../vip/post9.js';
 
 const N = 10, IDS = Object.keys(PALS), box = document.getElementById('pal');
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -60,7 +61,7 @@ function show(id, two, gift, k) {
   s.style.setProperty('--c', p[5]); pic.src = '/v51/pal/' + id + '-hi.webp'; pic.alt = p[0];
   s.append(el('p', 'on', gift ? '친구가 고른 단짝' : '내 덕질 단짝은'), pic, el('h1', '', p[0]), el('p', 'job', p[1]), el('q', '', p[4]));
   for (const [a, b] of [['성격', p[2]], ['약점', p[3]], ...(two ? [['두 번째', PALS[two][0] + ' · ' + PALS[two][1]]] : [])]) dl.append(el('dt', '', a), el('dd', '', b));
-  s.append(dl, act);
+  s.append(dl, act); void many(gift ? '' : id).then((t) => { if (t && s.isConnected) dl.after(el('p', 'cnt', t)); });
   if (gift) act.append(button('big', '나도 해 보기', start));
   else {
     // 이 친구로 바꾸기: 누르면 5.1 화면의 친구가 이 친구가 된다(brand.js 와 같은 기억)
@@ -70,6 +71,15 @@ function show(id, two, gift, k) {
     s.append(shotRow(() => ({ title: '내 덕질 단짝은 ' + p[0], sub: p[1], lines: ['“' + p[4] + '”', p[2], '약점: ' + p[3]], face: pic.src, bg: p[5], ink: '#221d14', tone: '#221d14', text: '내 덕질 단짝은 ' + p[0] + '. 너는 누구한테 끌려?', url: location.origin + '/v51/pal/?r=' + id, file: '내 덕질 단짝 ' + p[0] }), tell));
   }
   put(s, k); scrollTo(0, 0);
+}
+
+// 지금까지 몇 명이 했고 누가 가장 많이 나왔는지. 회원이면 내 단짝을 먼저 적는다. 표가 없거나 다섯 명이 안 되면 자리를 두지 않는다
+const signed = () => { try { return !!localStorage.getItem('lovetree.v41.login-subject'); } catch { return false; } };
+async function many(id) {
+  const got = (id && signed() ? await call('PUT', '/api/v5/pals', { pal: id }, { silent: true }).catch(() => null) : null) || await call('GET', '/api/v5/pals').catch(() => null);
+  if (got?.on !== true || !got.pals) return '';
+  const top = IDS.slice().sort((a, b) => (got.pals[b] || 0) - (got.pals[a] || 0))[0];
+  return got.total + '명이 했고, 지금까지 제일 많이 고른 단짝은 ' + PALS[top][0] + ' (' + got.pals[top] + '명)';
 }
 
 // ---------- 이 말, 누가 했을까? ----------

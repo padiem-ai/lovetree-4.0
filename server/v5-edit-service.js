@@ -21,12 +21,12 @@ export function createV5EditService({ repo, gate, report, autoModeration = null,
       const got = await repo.mine({ productId, subjectId, stage: stageOf(stage), limit: V5_EDIT_LIMITS.list });
       return got.missing ? { on: false, edits: [] } : { on: true, edits: got.rows.map(mineOf) };
     },
-    // 손님에게는 회원의 글을 주지 않는다(발견 목록과 같은 규칙).
+    // 손님에게는 회원의 글을 주지 않는다(발견 목록과 같은 규칙). 켜졌는지만 답한다.
     async casts({ subjectId, stage }) {
       const which = stageOf(stage);
-      if (!subjectId) return { on: true, casts: [] };
-      const got = await repo.casts({ productId, viewerSubjectId: subjectId, stage: which, limit: which ? V5_EDIT_LIMITS.stageList : V5_EDIT_LIMITS.list });
+      const got = await repo.casts({ productId, viewerSubjectId: subjectId, stage: which, limit: !subjectId ? 1 : which ? V5_EDIT_LIMITS.stageList : V5_EDIT_LIMITS.list });
       if (got.missing) return { on: false, casts: [] };
+      if (!subjectId) return { on: true, casts: [] };
       const { people, hiddenPosts } = await gate.look(subjectId, got.rows.map(row => row.subjectId));
       return { on: true, casts: got.rows.filter(row => people.has(row.subjectId) && !hiddenPosts.has(row.id))
         .map(row => ({ ...shown(row), ...people.get(row.subjectId), mine: row.subjectId === subjectId, hearted: row.hearted })) };

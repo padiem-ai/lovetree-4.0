@@ -26,13 +26,13 @@ test('다가가기의 코드에 박힌 한국어 글이 없고, 쓰는 열쇠는
     for (const [, key] of code.matchAll(/\bVW\('([^']+)'/g)) assert.ok(key in KO, name + ': 표에 없는 열쇠 ' + key);
   }
   assert.deepEqual(stray, []);
-  const html = await text('index.html') + await text('split/index.html'); for (const [, key] of html.matchAll(/data-w[lp]?="([^"]+)"/g)) { assert.ok(key in KO, 'index.html: ' + key); used.add(key); }
+  const html = (await Promise.all(['index.html', 'split/index.html', 'onair/index.html', 'edit/index.html'].map(text))).join(''); for (const [, key] of html.matchAll(/data-w[lp]?="([^"]+)"/g)) { assert.ok(key in KO, 'index.html: ' + key); used.add(key); }
   assert.deepEqual(Object.keys(KO).filter((k) => !used.has(k) && !k.startsWith('g_')), [], '안 쓰는 열쇠');
   for (const [key, value] of Object.entries(KO)) assert.equal((value.match(/[{}]/g) || []).length % 2, 0, key);
 });
 
 test('다가가기의 index.html 에 적힌 글은 표와 같다', async () => {
-  const html = await text('index.html');
+  const html = (await Promise.all(['index.html', 'onair/index.html', 'edit/index.html'].map(text))).join('');
   for (const [, key, said] of html.matchAll(/ data-w="([^"]+)">([^<]*)</g)) assert.equal(said, KO[key], key);
   for (const [tag] of html.matchAll(/<[a-z][^>]*data-w[lp]="[^>]*>/g)) for (const [at, attr] of [['aria-label', 'data-wl'], ['placeholder', 'data-wp']]) { const key = tag.match(new RegExp(' ' + attr + '="([^"]+)"'))?.[1]; if (key) assert.equal(tag.match(new RegExp(' ' + at + '="([^"]*)"'))?.[1], KO[key], key); }
 });
