@@ -292,7 +292,7 @@ async function fromAi(q, kind, mine, hist, c, node) {
   const stamp = wire ? JSON.stringify(wire) : '', kept = wire && signed?.stamp === stamp ? signed : null, before = wire ? (kept ? kept.history : []) : hist; let part = '', got = null;
   try {
     got = await streamAiAssist({
-      payload: { question: q.slice(0, 500), history: before, locale: (globalThis.Lang && Lang.now) || 'ko', ...(wire || {}), ...tasteCard(), ...(kept ? { history_proof: kept.proof } : {}) }, signal: c.signal, ask: true,
+      payload: { question: q.slice(0, 500), history: before, locale: typeof Lang === 'undefined' ? 'ko' : Lang.now, ...(wire || {}), ...tasteCard(), ...(kept ? { history_proof: kept.proof } : {}) }, signal: c.signal, ask: true,
       onText: (x) => { if (g !== gen) return; part = (part + String(x || '')).slice(0, 8000); const stay = log.scrollHeight - log.scrollTop - log.clientHeight < 90; write(node, part); if (stay) low(); }
     });
   } catch { got = { status: 'unavailable' }; }
