@@ -176,7 +176,7 @@ const mk51 = (id, r, i, ti) => ({ id: r[0], start: r[1], end: r[2], hit: r[3], n
 const fillOne = (t, B) => { const rows = B.B51[t.boardId] || []; t.moments.length = 0; for (let j = 0; j < rows.length; j++) t.moments.push(mk51(t.boardId, rows[j], j, B.TT51)); t.full = true };
 let bp = null;
 const boards51 = () => (bp ??= import('./boards51.js'));
-for (const t of SITE.trees) t.n = t.moments.length;      // 순간 수 — 대문 쌓기와 갤러리가 쓴다(지어낸 수 없음)
+for (const t of SITE.trees) { t.n = t.moments.length; t.skinFree = true; }      // 모양은 고르지 않은 트리의 규칙(order.js), 디자인 11판의 skin 'auto' 와 같다. n 은 순간 수 — 대문 쌓기와 갤러리가 쓴다(지어낸 수 없음)
 for (const [id, name, who, c, n, rich, rows] of N51) SITE.trees.push({ name, who, kind: 'basic', skin: 'mind', skinFree: true, characterId: L51[c], boardId: id, n, rich, moments: rows.map((r, i) => mk51(id, r, i, PT51)) });
 const Data51 = {
   // 트리 하나: 그 트리의 순간 전체를 제 자리 배열에 채운다(번호는 그대로 — 댓글·마음이 가리키는 자리가 바뀌지 않는다).

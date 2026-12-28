@@ -1513,7 +1513,7 @@ function commentHeadFor(r){
 
  // 크게 보기: 넓은 모양과 그 안의 재생기. 재생기는 옮겨 심지 않으므로 보던 자리에서 그대로 이어진다.
  function setBig(v){
-   big=v;$('seeBig').textContent=v?'✕':T('fullView');$('seeBig').classList.toggle('shutX',v);if(v)$('seeBig').ariaLabel=T('close');else $('seeBig').removeAttribute('aria-label');      // [전체 보기] ↔ [✕]
+   big=v;$('seeBig').textContent=v?'✕':T('bigger');$('seeBig').classList.toggle('shutX',v);if(v)$('seeBig').ariaLabel=T('close');else $('seeBig').removeAttribute('aria-label');      // [전체 보기] ↔ [✕]
    if(v){side='';$('treePage').scrollTop=0}
  }
  function toggleBig(){
