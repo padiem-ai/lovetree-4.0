@@ -14,9 +14,9 @@ const seen = (p, sel) => p.evaluate((sel) => [...document.querySelectorAll(sel)]
 // 움직임을 줄이지 않은 창(영상이 저절로 도는 화면을 본다)
 const lively = async (browser, server, width) => { const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height: width < 761 ? 844 : 900 }, reducedMotion: 'no-preference', isMobile: width < 761, hasTouch: width < 761 }), p = await ctx.newPage(), errors = []; p.on('pageerror', (e) => errors.push(String(e))); await p.addInitScript(() => { localStorage.setItem('lt72.lang', 'ko'); localStorage.setItem('lt72.brandPin', 'wave'); }); return { ctx, p, errors }; };
 
-test('#3376 메뉴: 컴퓨터는 일곱, 휴대폰은 여섯이고 [순간] 안에 순간 · 트리 둘뿐이다. 러비와 순위는 메뉴에 없고 주소로는 열린다', OPT, async (t) => {
+test('#3376 메뉴: 컴퓨터는 여덟, 휴대폰은 여섯이고 [순간] 안에 순간 · 트리 둘뿐이다. 러비와 순위는 메뉴에 없고 주소로는 열린다', OPT, async (t) => {
   const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev; await dev.go('/v51/'); await up(p);
-  assert.deepEqual(await seen(p, '#menu button'), ['홈', '순간', '트리', '놀이', '체험', '담기', '나의 공간']);
+  assert.deepEqual(await seen(p, '#menu button'), ['홈', '순간', '트리', '놀이', '체험', '에이전트', '담기', '나의 공간']);
   const lit = () => p.evaluate(() => document.querySelector('#menu [aria-current]')?.dataset.do || '');
   for (const [k, path] of [['browse', '/v51/moments'], ['trees', '/v51/trees'], ['games', '/v51/play'], ['near', '/v51/play?c=cam'], ['space', '/v51/space'], ['top', '/v51/']]) { await p.locator('#menu [data-do=' + k + ']').click(); await until(p, (x) => location.pathname + location.search === x, path); await until(p, (x) => document.querySelector('#menu [aria-current]')?.dataset.do === x, k); assert.equal(await lit(), k); }
   for (const [path, id] of [['/v51/lovees', 'loveesPage'], ['/v51/rank', 'rankPage']]) { await dev.go(path); await up(p); await until(p, (id) => !document.getElementById(id).hidden, id); assert.equal(await lit(), '', path + ': 켜지는 칸이 없다'); }

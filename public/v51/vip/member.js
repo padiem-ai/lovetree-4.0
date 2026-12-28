@@ -166,7 +166,7 @@ async function moved(id) {
   await settle(id).catch(() => {});
   // 새로 열 때까지 사이에 늦게 적힌 것도 새 화면이 한 번 더 비운다
   if (leaving) try { const { tagOf } = await rules(); sessionStorage.setItem(BYE, await tagOf(known)); } catch { /* 저장할 수 없는 브라우저 */ }
-  location.replace('/v51/vip/?list=1');
+  location.replace(/^\/v51\/agent\//.test(location.pathname) ? '/v51/agent/' : '/v51/vip/?list=1');
 }
 async function check() {
   if (gone || known === undefined && !settled) return;

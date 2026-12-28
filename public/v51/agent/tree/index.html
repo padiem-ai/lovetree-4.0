@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="ko" class="real">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>에이전트 · 러브트리</title>
+<link rel="icon" type="image/x-icon" href="/favicon.ico">
+<link rel="preconnect" href="https://www.youtube.com"><link rel="preconnect" href="https://i.ytimg.com">
+<link rel="stylesheet" href="/fonts/pretendard/pretendardvariable-dynamic-subset.css">
+<script type="importmap">{"imports":{}}</script>
+<link rel="stylesheet" href="/v51/agent/tree.css">
+</head>
+<body>
+<div id="app">
+ <main id="stage">
+  <aside id="dock" hidden aria-label="지금 보는 순간">
+   <div id="screen" class="wide"></div>
+   <div id="dinfo">
+    <b id="dt"></b>
+    <span id="dfeel" hidden></span>
+    <p id="dnote" aria-live="polite"></p>
+    <div id="dbtn"><a id="dyt" class="btn" target="_blank" rel="noopener">유튜브에서 보기</a><button id="dx" class="btn" type="button">닫기</button></div>
+   </div>
+  </aside>
+  <div id="tbox">
+   <div id="thead"><a id="back" class="xtra" href="/v51/agent/">‹ 이전</a><h1 id="tname"></h1><button id="fit" type="button" class="xtra" hidden>나무 전체</button></div>
+   <div id="tview"><div id="world"><svg id="wood" aria-hidden="true"></svg><button id="rosie" type="button" aria-label="로지"><svg viewBox="0 0 100 100" class="ring" aria-hidden="true"><circle class="rb" cx="50" cy="50" r="46"/><circle class="rp" cx="50" cy="50" r="46"/></svg><img src="/v5/lemon/heart.png" alt=""></button></div></div>
+  </div>
+ </main>
+ <section id="talk" aria-label="로지와 나누는 말">
+  <button id="grip" type="button" aria-expanded="true" aria-label="말 내리기"><i></i></button>
+  <p id="peek"></p>
+  <div id="log" role="log" aria-live="polite"></div>
+  <div id="quick" hidden></div>
+  <form id="f" autocomplete="off"><label class="vh" for="i">로지에게 맡길 말</label><input id="i" type="text" enterkeyhint="send" maxlength="80" placeholder="로지에게 맡길 말"><button id="go" type="submit" aria-label="맡기기"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 19V6M6 11l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button></form>
+ </section>
+</div>
+<script type="module" src="/v51/agent/screen.js"></script>
+</body>
+</html>
