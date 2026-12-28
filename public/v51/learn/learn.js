@@ -25,8 +25,8 @@ const beat = new Map(), resting = new Map();      // 재생기가 보낸 마지�
 addEventListener('message', (e) => { if (e.source && typeof e.data === 'string' && e.data.includes('"currentTime"')) beat.set(e.source, performance.now()); });
 const tell = (f, what) => { try { f.contentWindow.postMessage(JSON.stringify({ event: 'command', func: what, args: '' }), new URL(f.src, location.href).origin); } catch { /* 사라진 재생기 */ } };
 function rest(list) {
-  for (const f of list) if (!resting.has(f)) { resting.set(f, performance.now() - (beat.get(f.contentWindow) || -1e9) < 1200); tell(f, 'pauseVideo'); }
-  for (const [f, was] of resting) if (!list.includes(f)) { resting.delete(f); if (was && f.isConnected) tell(f, 'playVideo'); }
+  for (const f of list) if (!resting.has(f)) { resting.set(f, performance.now() - (beat.get(f.contentWindow) || -1e9) < 1200); tell(f, 'pauseVideo'); f.dataset.lnRest = '1'; }
+  for (const [f, was] of resting) if (!list.includes(f)) { resting.delete(f); delete f.dataset.lnRest; if (was && f.isConnected) tell(f, 'playVideo'); }
 }
 const look = () => { films = all('iframe').filter((n) => show(n) && n.offsetWidth > 120 && n.offsetHeight > 60); };
 const cross = (a, b) => a.l < b.r && a.r > b.l && a.t < b.b && a.b > b.t;
@@ -92,15 +92,15 @@ function leave(to, at, card) {
   location.assign(outside(to) ? to : '/v51' + to);
 }
 const away = (to) => !app() || outside(to);
-async function step(i, prev = false) {
+async function step(i, prev = false, miss = false) {
   const my = ++mine; clearTimeout(tick); if (!box) return; if (i < 0) i = 0; if (i >= rows.length) { end(); return; }
   let s = rows[i]; if (s.pre && !s.card && !(s.go && here() !== s.go)) try { s.pre(); } catch (e) { console.warn(e); }
   now.at = i; pressed = false; lost = 0; nums.textContent = (i + 1) + ' / ' + rows.length;
   if (s.card) { if (prev && i > 0) void step(i - 1, true); else void chapter(i, my); return; }
   if (s.go && here() !== s.go || !find(s)) { node = null; gone(); }      // 다음 자리를 찾는 동안 앞의 표시를 남겨 두지 않는다
   if (s.go && here() !== s.go) { if (away(s.go)) { leave(s.go, i); return; } LT.go(s.go); await nap(350); if (my !== mine) return; if (s.pre) try { s.pre(); } catch (e) { console.warn(e); } }
-  let n = null; const till = performance.now() + (prev ? 300 : s.wait || 2600); while (!(n = find(s)) && performance.now() < till) { await nap(120); if (my !== mine || !box) return; }
-  if (!n) { void step(prev ? i - 1 : i + 1, prev && i > 0); return; }
+  let n = null; const till = performance.now() + (prev ? 300 : s.wait || (miss ? 350 : 2600)); while (!(n = find(s)) && performance.now() < till) { await nap(120); if (my !== mine || !box) return; }
+  if (!n) { void step(prev ? i - 1 : i + 1, prev && i > 0, !s.go); return; }
   for (const d of document.querySelectorAll('dialog[open]')) if (d.id !== 'learnPick' && !d.contains(n)) { if (d.contains(box)) document.body.append(box); d.close(); }      // 다른 창이 앞을 막고 있으면 닫는다
   if (typeof s.say === 'function') s = rows[i] = { ...s, say: s.say() };
   node = n; if (bring(n)) { await nap(90); if (my !== mine) return; }
