@@ -927,11 +927,15 @@ test('#3115 같은 노래를 담은 다른 러비: 공개 순간 정보에서 �
   });
   await dev.go('/v51/reel'); await up(p);
   await p.waitForFunction(() => typeof Reel === 'object' && Reel.now?.m?.momentKey === 'song-m1', null, { timeout: 15000 });
-  await p.locator('#rlWho').click(); await p.locator('#rlPanel .row', { hasText: '순간 정보' }).click();
+  // 한국어 화면에서는 그 자리가 [이거 뭐야]다. 원본과 같은 노래로 가는 길은 다른 말의 화면에 남아 있다
+  await p.locator('#rlWho').click(); assert.equal(await p.locator('#rlPanel .row', { hasText: '이거 뭐야' }).count(), 1); assert.equal(await p.locator('#rlPanel .row', { hasText: '순간 정보' }).count(), 0);
+  await p.locator('#rlPanel .row', { hasText: '이거 뭐야' }).click(); await p.locator('#rlPanel .knSay p').first().waitFor(); assert.equal(calls.length, 0);
+  await dev.ctx.addInitScript(() => localStorage.setItem('lt72.lang', 'en')); await dev.go('/v51/reel'); await up(p); await p.waitForFunction(() => Lang.now === 'en' && Reel.now?.m?.momentKey === 'song-m1', null, { timeout: 15000 });
+  await p.locator('#rlWho').click(); await p.locator('#rlPanel .row', { hasText: await p.evaluate(() => T('info')) }).click();
   await p.waitForFunction(() => document.querySelectorAll('#rlPanel .fanRow').length === 2, null, { timeout: 8000 });
   assert.ok(calls.some((u) => u.includes('/api/public/tag-moments?tag=' + encodeURIComponent(songTag))), '노래 꼬리표로 다른 러비를 묻는다');
   const box = await p.locator('#rlPanel .fanBox').innerText();
-  assert.match(box, /같은 노래를 담은 다른 러비/);
+  assert.ok(box.toLowerCase().includes((await p.evaluate(() => T('sameSongLovees'))).toLowerCase()), box);
   assert.match(box, /다른 러비 무대/);
   assert.match(box, /다른 사이트 무대/, '유튜브가 아닌 순간이 섞여도 같은 노래 목록이 깨지지 않는다');
   assert.equal(await p.locator('#rlPanel .fanRow img:not([hidden])').evaluateAll((imgs) => imgs.filter((i) => i.complete && i.naturalWidth === 0).length), 0, '깨진 그림 0');
