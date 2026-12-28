@@ -18,7 +18,7 @@
 #rlPanel .talkBody,#rlPanel .talkEditForm{flex:1;min-width:0}#rlPanel .talkBody p{margin:0;white-space:pre-line;overflow-wrap:anywhere}
 #rlPanel .talkHead{display:flex;align-items:center;flex-wrap:wrap;gap:8px}#rlPanel .talkHead b{color:var(--soft);font-size:14.5px;font-weight:inherit}#rlPanel .talkHead small{min-height:0;margin:0;font-size:13.5px;font-weight:inherit}
 #rlPanel .talks .face{flex:none;width:38px;height:38px;object-fit:contain}#rlPanel .talks .dotFace{display:block;width:30px;height:30px;margin:3px 4px 0;border-radius:50%}#rlPanel .talkReply .face{width:22px;height:22px}.rfRow .dotFace{display:block}
-#rlOut,#rlFull,#rlHint,#rlNote,#rlSub,#rlFlow,#rlFlowSw{display:none}
+#rlOut,#rlFull,#rlAsk,#rlHint,#rlNote,#rlSub,#rlFlow,#rlFlowSw{display:none}
 .rlMemoBig{margin:4px 16px 24px;padding:20px 20px 22px;border-radius:4px 4px 22px 4px;background-color:var(--pp,#ffe98f);background-image:var(--pg,none);background-size:var(--pz,auto);color:var(--pi,#2b2410)}
 .rlMemoBig p{margin:0;font-size:18px;font-weight:640;letter-spacing:-.035em;line-height:1.6;white-space:pre-wrap;word-break:keep-all;overflow-wrap:anywhere}
 .rlMemoBig[data-view=letter]{background-color:var(--pp,#fffdf5);border-radius:4px}
@@ -183,10 +183,12 @@
  #reel:not(:has(#rlPanel:not([hidden]))) #rlCard#rlCard.tall{grid-template-columns:minmax(0,1fr) var(--full9) minmax(0,1fr)}
  #reel #rlCard#rlCard:not(.tall){--cap:58px!important;align-content:start;padding-top:max(17px,calc((100cqh - var(--w9)*.5625 - 122px)/2));box-sizing:border-box}
  #reel #rlCard:not(.tall) #rlActs#rlActs{grid-row:1/2;transform:translateY(max(0px,calc(7*(clamp(34px,5.2vh,50px) + 22px + clamp(0px,.7vh,10px)) - var(--w9)*.5625)))}
- #reel #rlActs :is(#rlOut,#rlFull:not([hidden])){display:grid;justify-items:center;gap:3px;width:62px;height:auto;margin:0;padding:0;background:none;text-decoration:none}
- #reel #rlActs :is(#rlOut,#rlFull) .icon{box-sizing:border-box;width:clamp(34px,5.2vh,48px);height:clamp(34px,5.2vh,48px);padding:clamp(8px,1.3vh,13px);color:color-mix(in srgb,var(--ink) 62%,var(--bg))}
- #reel #rlActs :is(#rlOut,#rlFull):hover .icon{color:var(--ink)}
- #reel #rlActs :is(#rlOut,#rlFull):after{content:attr(data-w);font-size:13.5px;font-weight:560;letter-spacing:-.03em;color:color-mix(in srgb,var(--ink) 66%,var(--bg))}
+ /* 이거 뭐야가 더해져 아홉이면 맨 위의 공감이 머리줄(64) 밑으로 들어가지 않을 만큼만 더 내린다 */
+ #reel #rlCard:not(.tall) #rlActs#rlActs:has(#rlAsk:not([hidden])){transform:translateY(max(0px,calc(7*(clamp(34px,5.2vh,50px) + 22px + clamp(0px,.7vh,10px)) - var(--w9)*.5625),calc(9*(clamp(34px,5.2vh,50px) + 22px + clamp(0px,.7vh,10px)) + var(--ask,117px) - 50dvh - var(--w9)*.28125)))}
+ #reel #rlActs :is(#rlOut,:is(#rlFull,#rlAsk):not([hidden])){display:grid;justify-items:center;gap:3px;width:62px;height:auto;margin:0;padding:0;background:none;text-decoration:none}
+ #reel #rlActs :is(#rlOut,#rlFull,#rlAsk) .icon{box-sizing:border-box;width:clamp(34px,5.2vh,48px);height:clamp(34px,5.2vh,48px);padding:clamp(8px,1.3vh,13px);color:color-mix(in srgb,var(--ink) 62%,var(--bg))}
+ #reel #rlActs :is(#rlOut,#rlFull,#rlAsk):hover .icon{color:var(--ink)}
+ #reel #rlActs :is(#rlOut,#rlFull,#rlAsk):after{content:attr(data-w);font-size:13.5px;font-weight:560;letter-spacing:-.03em;color:color-mix(in srgb,var(--ink) 66%,var(--bg))}
  #reel #rlActs#rlActs{gap:clamp(0px,.7vh,10px)}
  #reel #rlActs button .icon{padding:clamp(8px,1.3vh,13px);width:clamp(34px,5.2vh,50px);height:clamp(34px,5.2vh,50px)}
 }
@@ -327,6 +329,10 @@
  #reel#reel #rlPanel{position:absolute;inset:auto 0 0;border-radius:20px 20px 0 0}
  #reel#reel #rlDone{background:#000;z-index:3}#reel#reel .empty #rlTop #rlGrid{z-index:4}#reel #rlSteps{display:none}
 }
+/* 높이 640 아래의 넓은 화면: 아홉 단추가 머리줄과 아래 끝 사이에 들도록 사이를 없앤다 */
+@media(min-width:761px) and (min-height:601px) and (max-height:640px){#reel#reel #rlActs#rlActs:has(#rlAsk:not([hidden])){gap:0;--ask:64px}}
+/* 폭 384 아래의 휴대폰과 낮은 가로 화면: 단추가 여덟이면 44 보다 좁아지거나 카드 밖으로 나간다. 이거 뭐야는 보는 범위의 맨 위에 그대로 있다 */
+@media(max-width:383px),(max-height:600px) and (orientation:landscape) and (min-width:560px){#reel#reel#reel #rlActs #rlAsk{display:none}}
 /* ---------- 낮은 가로 화면(844×390): 영상 옆에 나란히(calm.css) ---------- */
 @media(max-height:600px) and (orientation:landscape) and (min-width:560px){
  #reel #rlRoll{display:contents}#reel .rlPeek{display:none}#rlTools{display:flex;flex-wrap:wrap;gap:7px;min-width:0;max-width:100%}
