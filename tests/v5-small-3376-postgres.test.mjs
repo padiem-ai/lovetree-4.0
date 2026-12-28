@@ -96,7 +96,7 @@ test('PostgreSQL: 작은 것들의 표 셋 — 적용 · 한도 · 가시성 · 
     await accounts.cancelPendingDeletion({ productId, subjectHash: subjectHash(bob) });
     const reported = await seats.report({ subjectId: alice, id: made.id, body: { why: 'copy' } });
     const community = createCommunityService({ communityRepo, shareRepo: {}, workspaceRepo: {}, productId, admin, postStores: { seat: seatsRepo } });
-    assert.deepEqual((await community.reports(ops)).find(row => row.id === reported.id).post, { missing: false, text: '왼쪽 자리 · 노래' });
+    assert.deepEqual((await community.reports(ops)).find(row => row.id === reported.id).post, { missing: false, text: '왼쪽 자리 · 노래', stage: 'stage000001', video: 'fancam00001', gap: 1.25 });
     assert.equal((await community.moderate(ops, reported.id, { status: 'resolved', visibility: 'hidden' })).hidden, true);
     assert.deepEqual(await seen(carol), []);
     const at = new Date().toISOString();
