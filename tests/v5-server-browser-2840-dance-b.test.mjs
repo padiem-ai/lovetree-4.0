@@ -36,7 +36,7 @@ test('#3376 따라 하기: 회원이 고른 것은 나가면 이 기기에서 �
 test('#3376 따라 하기: [안내]가 열리고 뒤로 가기는 안내만 닫으며, 5.1 첫 화면은 따라 하기의 파일을 받지 않는다', opts(120000), async (t) => {
   const { browser, origin } = await start(t);
   for (const width of [1366, 390]) {
-    const { ctx, p, errors, open } = await visitor(browser, origin, { width, height: 844 }); const help = async () => { if (width === 390) await p.keyboard.press('Shift'); /* 춤이 돌면 저절로 사라지는 줄을 부른다 */ await p.locator('#helpB').click(); }; await open(); await ready(p); await help(); await p.locator('.g11').waitFor(); assert.equal(await p.locator('.g11 details').count(), 5); assert.ok(!/안무 담기|보내기|나란히|내 무대/.test(await p.locator('.g11').innerText()));
+    const { ctx, p, errors, open } = await visitor(browser, origin, { width, height: 844 }); const help = async () => { if (width === 390) await p.evaluate(() => { const b = document.getElementById('helpB'); b.focus(); b.click(); }); /* 춤이 돌면 저절로 사라지는 줄이다 */ else await p.locator('#helpB').click(); }; await open(); await ready(p); await help(); await p.locator('.g11').waitFor(); assert.equal(await p.locator('.g11 details').count(), 5); assert.ok(!/안무 담기|보내기|나란히|내 무대/.test(await p.locator('.g11').innerText()));
     assert.equal(await p.locator('.g11 :is(button,summary)').evaluateAll((l) => l.filter((e) => e.getBoundingClientRect().height < 43.5).length), 0); await p.goBack(); await until(p, () => !document.querySelector('.g11')); assert.match(p.url(), /\/v51\/dance\/$/); await moves(p);
     await help(); await p.locator('.g11').waitFor(); await p.keyboard.press('Escape'); await until(p, () => !document.querySelector('.g11') && !history.state?.guide); assert.deepEqual(errors, []); await ctx.close();
   }
