@@ -20,7 +20,7 @@ test('#3194 화면: 추천 트리 46 — 옛 11 의 이름·주인·캐릭터 �
   await g.go('/v51/');
   await g.p.waitForFunction(() => !!document.getElementById('door')?.shadowRoot?.querySelector('#piles'), null, { timeout: 20000 });
   const got = await g.p.evaluate(() => {
-    const keys = (id, i) => id === 'p2_drama' && !i ? 's-p2_sunj00' : 's-' + (id + '0000000').slice(0, 7) + String(i).padStart(2, '0');
+    const keys = (id, i) => id === 'p2_drama' && !i ? 's-p2_sunj00' : 's-' + (({ sc_lp: 'sc_lpen', sc_book: 'sc_bknm' }[id] || id) + '0000000').slice(0, 7) + String(i).padStart(2, '0');
     const old = SITE.trees.slice(0, 11).map((tr) => [tr.name, tr.who, tr.characterId, tr.moments.length, tr.n, tr.full === undefined, !!tr.boardId, tr.moments.every((m) => /^s-/.test(m.momentKey))]);
     const neu = SITE.trees.slice(11).map((tr) => [!!tr.boardId, tr.n >= 3, tr.rich >= 1 && tr.rich <= tr.n, tr.moments.length === 3, tr.moments.every((m, i) => m.momentKey === keys(tr.boardId, i) && m.note !== undefined && m.videoTitle !== undefined), LEMONS.includes(tr.characterId) || tr.characterId === 'rewind', !!tr.name && !!tr.who]);
     return { n: SITE.trees.length, old, neu, rewind: SITE.trees.slice(11).filter((tr) => tr.characterId === 'rewind').length };
