@@ -252,7 +252,7 @@ test('#3215 신고의 여섯 까닭은 서버가 받는 값과 하나씩 짝이 
   await dev.go('/v51/'); await p.waitForFunction(() => document.documentElement.classList.contains('up') && !!Store.nick);
   const pairs = [['욕설 · 괴롭힘', 'hate'], ['성적인 내용', 'sexual'], ['남의 개인정보', 'privacy'], ['광고 · 도배', 'spam'], ['남의 것을 베낌', 'copyright'], ['그 밖의 이유', '직접 적은 까닭']];
   for (const [word] of pairs) {
-    await p.evaluate((share) => Safe.open({ kind: 'tree', shareId: share, who: 'tester_c', text: '남의 트리' }), share); await p.locator('#safe .sfRow').first().click(); const b = p.locator('#safe .sfWhy button', { hasText: word }); await b.click();
+    await p.waitForFunction((share) => { const on = () => !!document.getElementById('safe')?.open; if (!on()) Safe.open({ kind: 'tree', shareId: share, who: 'tester_c', text: '남의 트리' }); return on(); }, share); /* 앞의 신고가 가는 동안에는 같은 트리를 다시 열지 않는다 */ await p.locator('#safe .sfRow').first().click(); const b = p.locator('#safe .sfWhy button', { hasText: word }); await b.click();
     assert.equal(await b.evaluate((e) => getComputedStyle(e).backgroundColor !== getComputedStyle([...e.parentNode.children].find((x) => x !== e)).backgroundColor), true, word + ': 고른 것이 보인다');
     if (word === '그 밖의 이유') { assert.equal(await p.locator('#safe .sfGo').isDisabled(), true); await p.locator('#safe .sfDetail').fill('직접 적은 까닭'); }
     await p.locator('#safe .sfGo').click(); await p.locator('#safe').waitFor({ state: 'hidden' });
