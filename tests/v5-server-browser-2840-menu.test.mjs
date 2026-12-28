@@ -35,11 +35,11 @@ test('#3213 19 · 20 내 메뉴와 설정: 디자인의 차례, 화면 친구는
   await p.locator('#mine .mnBack').click();
   assert.deepEqual(await p.locator('#mine .mnLi span').allTextContents(), ['화면', '공개 범위', '재생', 'AI 와 친구', '속마음', '취향과 기록', '체험', '나라', '알림', '안전', '언어와 안내'], '갈래 열하나');
   const all = []; for (const k of ['play', 'pal', 'news']) { await setAt(p, k); all.push(...await p.locator('#mine .mnSw span').allTextContents()); }
-  assert.deepEqual(all, ['이어 보기', '흐르는 댓글', '만지는 소리', '영상 소리', '안내 리모네가 돌아다니게', '구석에 덕질친구 두기', '댓글', '마음', '퍼감', '팔로우'], '기능이 없는 스위치는 두지 않는다');
+  assert.deepEqual(all, ['이어 보기', '만지는 소리', '영상 소리', '안내 리모네가 돌아다니게', '구석에 덕질친구 두기', '댓글', '마음', '퍼감', '팔로우'], '기능이 없는 스위치는 두지 않는다');
   await setAt(p, 'open'); assert.equal(await p.locator('#mine .mnPick', { hasText: '새 트리' }).locator('[aria-pressed=true]').textContent(), '나만 보기', '처음 값');
-  const flips = ['이어 보기', '흐르는 댓글', '영상 소리', '안내 리모네가 돌아다니게', '마음'], was = {};
+  const flips = ['이어 보기', '영상 소리', '안내 리모네가 돌아다니게', '마음'], was = {};
   for (const n of flips) { was[n] = await isOn(p, n); await (await sw(p, n)).click(); assert.equal(await isOn(p, n), !was[n], n); }
-  assert.deepEqual(await p.evaluate(() => [document.documentElement.dataset.flow, Volume.now, Limo51.resting(), localStorage.getItem('lt72.pal2.rest')]), ['off', 0, true, '1'], '바로 바뀐다');
+  assert.deepEqual(await p.evaluate(() => [Volume.now, Limo51.resting(), localStorage.getItem('lt72.pal2.rest')]), [0, true, '1'], '바로 바뀐다');
   await go(dev); for (const n of flips) assert.equal(await isOn(p, n), !was[n], n + ': 새로 고쳐도 남는다');
   // 사용법 다시 보기: 본 안내의 표시만 걷고 쉬게 한 것은 그대로다
   await p.evaluate(() => { localStorage.setItem('lt72.how.tree', '1'); localStorage.setItem('lt72.tip.feel', '1'); }); await (await mineRow(p, '.mnAgain')).click(); assert.match(await p.locator('#mine .mnAgain').innerText(), /켰어요/);
