@@ -8,7 +8,7 @@ const Order51=(()=>{
  const LONG={put:'ord_put',day:'ord_day',feel:'ord_feel'},SHORT={put:'ordNow_put',day:'ordNow_day',feel:'ordNow_feel'};
  const idOf=t=>t?.key||t?.name||'',own=t=>!!t&&!!t.mine&&!t.mix,lang=()=>document.documentElement.lang||undefined;
  // 모양을 고르지 않은 트리(server-api 의 skinFree): 순간 15개까지 벚꽃, 16개부터 나무. 고른 모양은 그대로.
- const skin=t=>t?.skinFree?(t.moments.length>15?'love':'blossom'):t?.skin||'mind';
+ const skin=t=>t?.skinFree?(Math.max(t.moments.length,t.shelf&&t.n||0)>15?'love':'blossom'):t?.skin||'mind';
  const kinds=t=>new Set(t.moments.map(mood).filter(k=>k<NONE)).size;
  // 날짜도 느낌도 없는 트리에는 고를 것이 없다. 서버가 주지 않은 값은 짐작하지 않는다.
  const able=t=>WAYS.filter(w=>w==='put'||(w==='day'?t.moments.some(m=>when2(t,m)):kinds(t)>0));

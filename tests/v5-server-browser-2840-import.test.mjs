@@ -4,11 +4,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { startV5Server, ROOT, SITE, VIDEO, REQUIRE, page, nick, device, LANGS5, hangulLeft, langPage, MOMENTS, saveTree, openTree, tightOn, PLAY7, arcade, playMe, skipTour, arcadeAudit, noThaiFont, F_MOMENTS, fOpenTree, fGuest, heroGuest, heroHead, V4, shapeAudit, V15, shapeAudit15, cupAudit, auditHitOwners, launchV5BrowserWithYouTubeFake, bookmarkFile, span, bringAudit, bringPage } from './helpers/v5-server-2840.mjs';
+import { startV5Server, ROOT, SITE, VIDEO, REQUIRE, page, nick, device, LANGS5, hangulLeft, langPage, MOMENTS, saveTree, openTree, tightOn, PLAY7, arcade, playMe, skipTour, arcadeAudit, noThaiFont, F_MOMENTS, fOpenTree, fGuest, heroGuest, heroHead, V4, shapeAudit, V15, shapeAudit15, cupAudit, auditHitOwners, launchV5BrowserWithYouTubeFake, bookmarkFile, span, bringAudit, bringPage, Down } from './helpers/v5-server-2840.mjs';
 import { validateState } from '../public/v41/domain.mjs';
 import { chromium, skip, launchBrowser } from './helpers/v5-server-2840-browser.mjs';
 import { press51 } from './helpers/v5-server-2840-tree.mjs';
 import { oldHome } from './helpers/v51-mine.mjs';
+Down.show = true;      // 이 파일은 화면에서 내린 단추의 기능을 본다(코드는 그대로 있다)
 
 // #3094: 여섯 말 × 세 너비에서 북마크의 모든 단계(놀이 파일이 길어져 이 짧은 파일에 둔다).
 for (const width of [360, 390, 1366]) test('#3094 5.1 북마크 가져오기 ' + width + ': 여섯 말 모든 단계에서 칸이 화면 안에 있고 단추 글이 잘리지 않는다', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {

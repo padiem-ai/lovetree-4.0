@@ -1,10 +1,11 @@
 // #3213 19 · 20 · 05 · 06 · 21 · 23: 내 메뉴 · 설정 · 종 · 공지사항 · 사용법 · 약관과 정책은 확정 디자인(v7.12)의 차례이고, 설정은 새로 고쳐도 남으며, 있던 기능은 전처럼 된다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { startV5Server, SITE, REQUIRE, page, device, saveTree, auditHitOwners, LANGS5, noThaiFont } from './helpers/v5-server-2840.mjs';
+import { startV5Server, SITE, REQUIRE, page, device, saveTree, auditHitOwners, LANGS5, noThaiFont, Down } from './helpers/v5-server-2840.mjs';
 import { skip, launchBrowser } from './helpers/v5-server-2840-browser.mjs';
 import { press51 } from './helpers/v5-server-2840-tree.mjs';
 import { turnTo, setAt, mineRow } from './helpers/v51-mine.mjs';
+Down.show = true;      // 이 파일은 화면에서 내린 단추의 기능을 본다(코드는 그대로 있다)
 
 
 const OPT = { skip: REQUIRE ? false : skip, timeout: 120000 };

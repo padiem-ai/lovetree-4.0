@@ -111,7 +111,7 @@ function channelTestFetch(url) {
   else if (target.pathname === '/missing') status = 404;
   return Promise.resolve({ status, headers: { get: () => null }, arrayBuffer: async () => Buffer.from(body) });
 }
-export async function startV5Server({ root, loginAs = 'subject-a', handles = { 'subject-a': 'tester_a', 'subject-b': 'tester_b' }, moments = [], shares = {}, people = null, roles = {}, delay = null, fail = null, now = () => new Date(), oembed = null, agreement = null, realFeed = false, checkDiscover = false, characters = {}, characterColumn = true, channelFetch = channelTestFetch, needsRecord = false } = {}) {
+export async function startV5Server({ root, loginAs = 'subject-a', handles = { 'subject-a': 'tester_a', 'subject-b': 'tester_b' }, moments = [], shares = {}, people = null, roles = {}, delay = null, fail = null, now = () => new Date(), oembed = null, agreement = null, realFeed = false, checkDiscover = false, characters = {}, characterColumn = true, channelFetch = channelTestFetch, needsRecord = false, noTables = false } = {}) {
   const repo = createMemoryWorkspaceRepo();
   // #3376: 운영의 표처럼 기록 줄이 없는 회원의 저장을 막는다(needsRecord). 메모리 저장소에는 외래키가 없다.
   const bound = (box, table, names) => { if (needsRecord) for (const name of names) { const work = box[name].bind(box); box[name] = async (input) => { if (!await repo.load({ productId: PRODUCT, subjectId: input.subjectId })) throw Object.assign(new Error('foreign key'), { code: '23503', constraint: table + '_workspace_fk' }); return work(input); }; } return box; };
@@ -208,10 +208,10 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
   const storyService = createV5StoryBookService({ repo: storyRepo, workspaceRepo: repo, extrasRepo, communityRepo, productId: PRODUCT });
   const storyHandler = createV5StoryBookHandler({ authenticate, service: storyService, productId: PRODUCT, rateLimiter, allowedOrigins });
   // #3376: 회원이 모두에게 보이는 짧은 글(메모리 저장소).
-  const saysRepo = createMemoryV5ShowSaysRepo({ now }), seatsRepo = createMemoryV5FanSeatsRepo({ now }), editsRepo = createMemoryV5EditsRepo({ now }), dancesRepo = createMemoryV5DancesRepo({ now }), postStores = { say: saysRepo, seat: seatsRepo, edit: editsRepo, dance: dancesRepo };
+  const saysRepo = createMemoryV5ShowSaysRepo({ now, missing: noTables }), seatsRepo = createMemoryV5FanSeatsRepo({ now, missing: noTables }), editsRepo = createMemoryV5EditsRepo({ now, missing: noTables }), dancesRepo = createMemoryV5DancesRepo({ now, missing: noTables }), postStores = { say: saysRepo, seat: seatsRepo, edit: editsRepo, dance: dancesRepo };
   const memberGate = createMemberGate({ communityRepo, handleRepo, admin, productId: PRODUCT, now }), postReport = createPostReporter({ communityRepo, admin, productId: PRODUCT });
   const showSayHandler = createV5ShowSayHandler({ authenticate, service: createV5ShowSayService({ repo: saysRepo, gate: memberGate, report: postReport, productId: PRODUCT }), productId: PRODUCT, rateLimiter, allowedOrigins });
-  const small = { authenticate, productId: PRODUCT, rateLimiter, allowedOrigins }, picksRepo = createMemoryV5PicksRepo(), asksRepo = createMemoryV5ShowAsksRepo({ now });
+  const small = { authenticate, productId: PRODUCT, rateLimiter, allowedOrigins }, picksRepo = createMemoryV5PicksRepo({ missing: noTables }), asksRepo = createMemoryV5ShowAsksRepo({ now, missing: noTables });
   // 멈춘 초의 후보: 메모리에서는 공개한 공유를 모두 준다. 볼 수 있는지는 서비스가 공개 목록으로 다시 거른다.
   const stopsRepo = { stops: createMemoryV5KinRepo({ consentsRepo, shareRepo, workspaceRepo: repo, extrasRepo, communityRepo }).stops,
     candidates: async ({ trees }) => (communityRepo.shares || []).filter((share) => share.status === 'active').slice(0, trees).map((share) => ({ subjectId: share.subjectId, treeId: share.treeId, shareId: share.shareId, momentIds: null })) };
@@ -1266,12 +1266,15 @@ async function installYouTubeFake(context, { fail = null, code = 150 } = {}) {
 
 // 브라우저를 띄우고, 문맥마다 유튜브 대역을 기본으로 건다 — 여섯 화면 시험 파일이 이 런처로 브라우저를 시작한다.
 // 브라우저를 띄우는 한 줄은 시험 파일이 넘기고(openBrowser), 이 도우미에는 브라우저를 띄우는 낱말을 두지 않는다(#1925 브라우저 도우미로 잡히지 않게).
+// 디자인 11판에 없어 화면에서 내린 단추(⋯ 안의 기능 · 트리 고치기 · 정리 · 재생목록 …)는 코드가 남아 있다. 그 기능의 시험은 파일 앞에서 Down.show = true 로 스위치(lt72.more)를 켜고 전의 모습에서 돈다.
+export const Down = { show: false };
 export async function launchV5BrowserWithYouTubeFake(openBrowser) {
   const browser = await openBrowser();
   const nativeNewContext = browser.newContext.bind(browser);
   browser.newContext = async (options) => {
     const context = await nativeNewContext(options);
     await installYouTubeFake(context);
+    if (Down.show) await context.addInitScript(() => { try { localStorage.setItem('lt72.more', '1'); } catch {} });
     // #3063 처음 안내: 5.1 은 처음 한 번 말풍선과 시범을 저절로 보인다. 다른 시험은 모두 본 사람으로 둔다(limo · sound 파일의 시험이 '0' 으로 바꿔 따로 본다).
     await context.addInitScript(() => { try { if (localStorage.getItem('lt72.how.all') === null) localStorage.setItem('lt72.how.all', '1'); } catch {} });
     return context;

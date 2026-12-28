@@ -83,7 +83,7 @@ function seeds(distDir, html) {
 }
 
 // 5.1 의 문서와 따로 열리는 쪽. 그 쪽에서 닿는 파일만 모듈 주소 표에 적는다(문서의 표를 통째로 옮기지 않는다).
-const PAGES = ['v51/vip/index.html', 'v51/vip/split/index.html', 'v51/dance/index.html', 'v51/pal/index.html', 'v51/guess/index.html', 'v51/agent/index.html', 'v51/agent/tree/index.html', 'v51/docs/index.html'];
+const PAGES = ['v51/vip/index.html', 'v51/vip/split/index.html', 'v51/vip/onair/index.html', 'v51/vip/edit/index.html', 'v51/dance/index.html', 'v51/pal/index.html', 'v51/guess/index.html', 'v51/agent/index.html', 'v51/agent/tree/index.html', 'v51/docs/index.html'];
 export function rewritePage(distDir, html, pageUrl, map) {
   const need = new Set(), queue = [];
   for (const [, raw] of html.matchAll(/<(?:script|link)\b[^>]*?\b(?:src|href)="([^"]+)"/g)) {

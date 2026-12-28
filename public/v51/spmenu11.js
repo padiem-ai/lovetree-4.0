@@ -41,7 +41,7 @@ export function draw(page) {
     w = el('nav', ''); w.id = 'spFun11';
     for (const [t, l] of MENU) { const s = el('section', ''), r = el('div', ''); s.append(el('h2', '', t), r); for (const [k, a, f, c] of l) { const b = button('', '', f), i = el('i', ''), x = el('span', ''); b.type = 'button'; b.dataset.k = k; i.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + P[k] + '</svg>'; x.append(el('b', '', a), el('small', '', c || '')); b.append(i, x); r.append(b); } w.append(s); }
   }
-  const W = words(), of = (k, q) => w.querySelector('[data-k=' + k + '] ' + q), say = (k, t) => { of(k, 'small').textContent = t; };
+  const W = words(); Space51.called(W.folk); const of = (k, q) => w.querySelector('[data-k=' + k + '] ' + q), say = (k, t) => { of(k, 'small').textContent = t; };
   for (const k of ['versus', 'pitch', 'pair']) { of(k, 'b').textContent = W[k][0]; say(k, W[k][1]); }
   const l = own(), now = ymd(Date.now()), day = l.filter((x) => ymd(x.at) === now).length, mon = l.filter((x) => ymd(x.at).slice(0, 7) === now.slice(0, 7)).length, ago = Math.max(0, Math.floor((Date.now() - l.at(-1).at) / DAY));
   say('report', to9(sheet(ps[0][0])) + ' ' + ps[0][1] + '번 멈췄어요'); say('log', day ? '오늘 ' + day + '개 담았어요' : mon ? '이번 달 ' + mon + '개 담았어요' : ago + '일 전에 담았어요'); if (ps[1]) say('versus', call(ps[0][0]) + ' ' + ps[0][1] + ' · ' + call(ps[1][0]) + ' ' + ps[1][1]);

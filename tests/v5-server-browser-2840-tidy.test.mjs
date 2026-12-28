@@ -2,12 +2,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { startV5Server, SITE, REQUIRE, device, saveTree, auditHitOwners, launchV5BrowserWithYouTubeFake } from './helpers/v5-server-2840.mjs';
+import { startV5Server, SITE, REQUIRE, device, saveTree, auditHitOwners, launchV5BrowserWithYouTubeFake, Down } from './helpers/v5-server-2840.mjs';
 import { pickMore, tapOpen, press51 } from './helpers/v5-server-2840-tree.mjs';
 import * as d from '../src/domain.js';
 import * as tm from '../public/v41/tag-model.mjs';
 import { videoKey } from '../public/v41/same-stage.mjs';
 import * as M from '../public/v51/tidy-model.mjs';
+Down.show = true;      // 이 파일은 화면에서 내린 단추의 기능을 본다(코드는 그대로 있다)
 
 let chromium, skip = false;
 try {
@@ -209,7 +210,8 @@ test('#3213 공개 표시가 붙은 목록에서 더보기를 열기 전의 스�
   });
   assert.equal(stayed, true);
   assert.equal(await p.locator('#spTidy').isVisible(), true);
-  await p.locator('#space').evaluate((e) => { e.scrollTop = e.scrollTop ? 0 : 12; });
+  // 조금 밀린 것(40px 까지)은 굴린 것이 아니다. 정말 굴리면 닫힌다
+  await p.locator('#space').evaluate((e) => { e.scrollTop += 120; });
   await p.locator('#spMenu').waitFor({ state: 'hidden' });
   assert.deepEqual(dev.errors, []);
 });

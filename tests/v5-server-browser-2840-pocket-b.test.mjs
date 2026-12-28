@@ -1,9 +1,10 @@
 // 러브트리 5.1 휴대폰 트리 화면(디자인 11판) 두 번째 — 있던 일의 새 자리 · 댓글 · 눕힌 화면 · 큰 지도 · 여섯 언어. 묶음의 시간 때문에 둘로 나누었다(#3213)
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { LANGS5, page } from './helpers/v5-server-2840.mjs';
+import { LANGS5, page, Down } from './helpers/v5-server-2840.mjs';
 import { clean51 } from './helpers/v5-server-2840-tree.mjs';
 import { POCKET_MOMENTS, until, pocketSave, pocketOpen, pocketPlay, settled, rects, markFilm, sameFilm, KEPT, opts, start, phone, bar, near, one } from './helpers/v51-pocket.mjs';
+Down.show = true;      // 이 파일은 화면에서 내린 단추의 기능을 본다(코드는 그대로 있다)
 
 test('11판 휴대폰: 있던 일이 모두 새 자리에 있다 — 내 트리의 ⋯ · 남의 트리 · 서른 순간이 넘는 트리', opts(180000), async (t) => {
   const { server, browser } = await start(t), dev = await phone(browser, server), { p } = dev, key = await pocketSave(p, POCKET_MOMENTS(40, { k: 'many' })); await pocketOpen(dev, key);

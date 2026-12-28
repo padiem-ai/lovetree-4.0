@@ -126,3 +126,6 @@ body>#shapeMenu,#myhome #shapeMenu{overflow-y:auto;grid-template-columns:repeat(
 @media(min-width:761px) and (min-height:551px) and (max-width:900px){#treePage:not(.wide,.solo,.folded,.held,.bigStage):has(#treeShape:is([data-shape=calendar],[data-shape=wall],[data-shape=cells])) #see{width:min(57vw,calc((100dvh - var(--under))*16/9))}#treePage:not(.held,.bigStage,.scened) #treeShape[data-shape=wall]{min-height:440px}}
 @media(min-width:1600px) and (min-height:551px){#treePage:not(.wide,.solo,.folded,.held,.bigStage) #see{width:min(62vw,calc((100dvh - 424px)*16/9))}}
 @media(prefers-reduced-motion:reduce){#segTrack.inside :is(.sel,.mate),.hitPin.strike svg,#dayStamp.thud{animation:none}}
+/* 한 줄(treerow11.js)이 오기 전에는 전의 단추를 보이지 않고 자리만 잡아 둔다 */
+@media(min-width:761px) and (min-height:551px){html:not([data-more],.row11) #treePage :is(#seeFoot,#treeRole,#treeCare,#treeLike){visibility:hidden}}
+[data-more]{--mapFeels:flex}

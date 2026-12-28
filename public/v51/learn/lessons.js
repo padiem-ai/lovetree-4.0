@@ -1,7 +1,7 @@
 // 즐기는 법의 단원(디자인 11판 learn.js 의 LESSONS). 고칠 곳은 이 파일 하나다.
 //   mean = [이 메뉴의 뜻, 까닭]. 걸음 = { q 짚을 곳, say 말, why 왜 있는지, tap 눌러 보이기, go 먼저 갈 주소, type 적어 볼 글, act 누르는 대신 할 일, pre 짚기 전에 할 일, wait 나올 때까지 기다릴 시간, after 누른 뒤 볼 시간 }
 //   진짜로 남는 일(담기 · 보내기 · 공감 · 팔로우 · 로그인)은 짚기만 하고 누르지 않는다. 지금 화면에 없는 걸음은 건너뛴다.
-//   디자인의 방송국과 찍은 무대 고치기 단원은 그 화면이 아직 없어 넣지 않았다. 수는 적어 두지 않고 그 자리에서 센다.
+//   방송국과 찍은 무대 고치기 단원은 서버가 켜졌다고 답할 때만 목록에 넣는다(station). 수는 적어 두지 않고 그 자리에서 센다.
 import { now, app, ph, who, $, all, vis, show, inView, inView2, text, said, textish, textOf, concert, turn, again, box, EX, wear, tapPin, sample, count, guest, flag } from '/v51/learn/reach.js';
 let chats = null, room9 = -1, way9 = null;
 // 다른 문서로 넘어가는 단추를 눌러 보일 때: 다음 걸음부터 이어 본다
@@ -636,6 +636,30 @@ export const LESSONS = {
    {q:()=>all('#mine button,#mine label,#mine .mnPick,#mine .mnBubble').find(n=>show(n)&&/^나가기/.test(said(n))),wait:600,say:'나가기는 맨 아래에 있어요. 다시 들어와도 내 트리는 그대로예요'},
    {q:'#mine .mnX',tap:1,say:'✕로 닫아요'}]:[
    {go:'/',q:'#homeLogin',say:'내 메뉴는 로그인하면 생겨요'}]},
+  onair:{name:'러브트리 방송국',line:'찍은 무대 내보내기',face:'laugh',
+   mean:['같은 무대, 다른 PD','방송은 한 사람이 고른 화면이에요. 여기서는 러비마다 자기 눈으로 찍은 무대를 내보내요. 누가 찍었느냐에 따라 전혀 다른 공연이 돼요.'],steps:()=>[
+   {go:'/v51/vip/onair/',q:'#hero9 .yes',wait:7000,say:'러브트리 방송국이에요. 공연을 고르고 멤버를 누르면 그대로 내 방송이 돼요'},
+   {q:'#how9',say:'이렇게 만들어요. 누르는 순서대로 화면이 이어져요'},
+   {q:'#sort',wait:4000,say:'러비들의 방송이에요. 최신순, 공감 많은 순으로 봐요'},
+   {q:'#cast .see,#pals .see',say:'방송 보기예요. 찍은 사람의 눈으로 무대를 봐요'},
+   {q:'#cast .fix,#pals .fix',say:'내 최애로 바꿔 보기예요. 같은 방송을 내 최애가 제일 많이 나오게 바꿔요'},
+   {q:'#cast .heart',say:'마음에 들면 공감을 눌러요'},
+   {q:'#pals',say:'레몬 친구들도 성격대로 찍었어요'},
+   {q:'#next',say:'다음에 열 공연을 골라요. 뽑히면 다가가기에 열려요'},
+   {q:'#askF',say:'찾는 공연이 없으면 여기에 적어요'},
+   {q:'#mine',say:'내 방송이에요. 저장한 것, 내보낸 것이 다 여기 있어요'}]},
+  edit:{name:'내가 찍은 무대 고치기',line:'칸 바꾸기, 저장, 방송하기',face:'glasses',
+   mean:['편집을 몰라도 PD','영상을 자르거나 붙이지 않아요. 누구를 언제 보여 줄지만 정하면, 공식 영상이 그 순서대로 나와요.'],steps:()=>[
+   {go:'/v51/vip/onair/',q:'#pals .fix,#cast .fix',tap:1,wait:9000,act(n){carry();n.click()},after:4000,say:'방송국에서 내 최애로 바꿔 보기를 누르면 그대로 가져와 고칠 수 있어요'},
+   {q:'#cams,.cams',wait:12000,say:'내 최애가 제일 많이 나오게. 이름만 누르면 저절로 다시 짜 줘요'},
+   {q:()=>all('#bar button').filter(show)[2],tap:1,wait:3000,after:1500,say:'색깔 칸 하나가 한 컷이에요. 칸을 누르면'},
+   {q:'#pop,#cell,#stop',wait:900,say:'그 칸의 카메라를 바꾸거나 지울 수 있어요'},
+   {q:'#play',say:'방송 보기를 누르면 내가 짠 순서대로 나와요'},
+   {q:'#title',say:'방송 이름을 붙여요'},
+   {q:'#open',say:'켜면 다른 러비도 방송국에서 봐요. 끄면 나만 봐요'},
+   {q:'#save',say:'저장해 두면 언제든 다시 고쳐요'},
+   {q:'#send',say:'친구에게 보내면 내가 찍은 눈으로 무대를 봐요'},
+   {q:()=>all('.ed').filter(show)[0],wait:900,say:'같은 노래를 다른 러비는 어떻게 찍었는지 견줘 봐요'}]},
   crew:{name:'에이전트에게 시키기',line:'말하면 친구들이 모아 와요',face:'wave',
    mean:['찾는 건 우리가 할게','“에이티즈 산 직캠” 이라고만 하면 일곱 친구가 뛰어다니며 모아 와요. 여기 없으면 유튜브까지 다녀와요.'],end(){if($('play')&&!$('play').hidden)$('pC')?.click()},steps:()=>[
    {go:'/v51/agent/',q:'#act .lm',wait:9000,say:'레몬 친구들이에요. 콕 찌르면 대답해요'},
@@ -693,6 +717,9 @@ export const LESSONS = {
    {go:'/',q:'#menu .add',say:'이제 내 차례예요. 링크 하나로 첫 순간을 담아 봐요'}]}
 };
 export const ORDER = ['menu', 'moments', 'tree', 'shapes', 'care', 'note', 'add', 'many', 'plays', 'say', 'mv', 'near', 'vip', 'split', 'ticket', 'eyes', 'dance', 'blind', 'crew', 'ai', 'find', 'space', 'book', 'mine', 'lovees'];
+// 방송국의 표가 아직 없으면 그 화면은 공연 목록으로 돌아간다. 물어보고, 켜졌을 때만 디자인의 자리에 넣는다. 늦으면 기다리지 않는다
+const station = import('/v51/vip/post9.js').then((m) => m.open('casts')).then((v) => { if (v) ORDER.splice(ORDER.indexOf('crew'), 0, 'onair', 'edit'); }, () => {});
+export const ready = Promise.race([station, new Promise((r) => setTimeout(r, 1200))]);
 // 단원마다 다른 그림
 const PIC = { moments: 'night', note: 'book', plays: 'laugh', say: 'photo', near: 'stick', vip: 'tear', split: 'split', ticket: 'ticket', mv: 'clock', dance: 'beat', find: 'find', book: 'album' };
 export const pic = (k) => PIC[k] ? '/v51/learn/how-' + PIC[k] + '.webp' : '/v5/lemon/' + (LESSONS[k]?.face || 'wave') + '.png';

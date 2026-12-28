@@ -1,6 +1,7 @@
 // [순간]과 [트리]가 함께 쓰는 것(디자인 11판 moments.js · browse.js · home.js): 칩 한 줄, 옆으로 넘기는 줄, 이어 보기 · 비슷한 순간 · 지금 뜨는 순간 · 팔로우한 러비의 새 트리.
 //   전의 회원 홈에 있던 줄이 여기로 왔다. 순간은 낱개 영상, 트리는 엮은 것이다. 두 화면 가운데 하나를 처음 열 때 받는다.
 import {FW} from './flow11-words.js';
+import {siteKey} from './shelf-star.js';
 const {el,button}=LT,css=Object.assign(document.createElement('link'),{rel:'stylesheet',href:import.meta.resolve('/v51/flow11.css')});
 export const ready=new Promise(ok=>{css.onload=css.onerror=ok;document.head.append(css)});
 // 둘러보기의 트리: account.browse 는 한 러비의 트리를 하나만 받아 온다. 최근 공개 트리 가운데 빠진 것은 그 트리의 순간을 받아 잇는다
@@ -15,7 +16,7 @@ export const shown=t=>(t.moments||[]).filter(m=>!m.out),latest=t=>Math.max(0,...
 //   러브트리 친구들이 심은 트리(crew51.js)가 앞에 선다. 못 받아도 나머지는 보인다
 export async function shelf(){
  if(Lang.now!=='ko')return [];const [,crew]=await Promise.all([Data51.all().catch(()=>{}),import('/v51/crew51.js').then(m=>m.load()).catch(()=>[])]);
- return [...crew,...SITE.trees.map((t,i)=>({...t,key:'s'+i,given:'s'+i,shelf:true,name:t.title||t.name,who:'',moments:t.moments.filter(m=>/^[\w-]{11}$/.test(m.id||'')&&!TikTok51.is(m)&&!m.tt&&(!m.kind||m.kind==='youtube')).map(m=>m.at?{...m,at:0}:m)})).filter(t=>shown(t).length)]      // 달력 예시의 날짜는 올라온 날이 아니다
+ return [...crew,...SITE.trees.map((t,i)=>({...t,key:'s'+i,given:'s'+i,shelf:true,starKey:siteKey(t),name:t.title||t.name,who:'',moments:t.moments.filter(m=>/^[\w-]{11}$/.test(m.id||'')&&!TikTok51.is(m)&&!m.tt&&(!m.kind||m.kind==='youtube')).map(m=>m.at?{...m,at:0}:m)})).filter(t=>shown(t).length)]      // 달력 예시의 날짜는 올라온 날이 아니다
 }
 // 카드의 한 줄. 친구들의 속마음은 제목이 되지 않는다(트리 안에서 따로 보인다)
 export const line=x=>x.t.crew?x.m.note||x.m.videoTitle:LT.line(x.m);

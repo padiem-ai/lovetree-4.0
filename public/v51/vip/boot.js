@@ -2,6 +2,7 @@
 import { videoStart, songSecond, countsInRecord } from './song.js';
 import { VW, dress, lang, ready } from './words.js';
 import { first, owned, script } from './member.js';
+import './post9.js';
 
 window.VW = VW;
 window.VipSong = { videoStart, songSecond, countsInRecord };

@@ -87,7 +87,7 @@ test('#3215 안내: 열일곱 모양의 친구와 모든 화면에서 있는 단
   //   짚기만 하는 화면 안내는 한국어가 아닌 화면의 것이다(한국어는 즐기는 법이 맡는다)
   await mockLists(dev.ctx, listData({ trees: 12 })); await dev.ctx.addInitScript(() => localStorage.setItem('lt72.lang', 'en'));
   const tour = () => p.evaluate(async () => {
-    const out = [], was = LT.here() + ' ' + (TreePage.tree ? TreePage.at : ''); let clicks = 0; Guide51.open(); const box = document.getElementById('tutor'), count = (e) => { if (!e.composedPath().includes(box)) clicks++; }; document.addEventListener('click', count, true); const nums = box.querySelector('.ttBar b'), n = +nums.textContent.split('/')[1];
+    const out = [], was = LT.here() + ' ' + (TreePage.tree ? TreePage.at : ''); let clicks = 0; await Guide51.open(); const box = document.getElementById('tutor'), count = (e) => { if (!e.composedPath().includes(box)) clicks++; }; document.addEventListener('click', count, true); const nums = box.querySelector('.ttBar b'), n = +nums.textContent.split('/')[1];
     for (let i = 0; i < n; i++) {
       const r = box.querySelector('.ttSpot').getBoundingClientRect(), s = box.querySelector('.ttSay').getBoundingClientRect(), bar = box.querySelector('.ttBar').getBoundingClientRect(), e = document.elementFromPoint(Math.max(1, Math.min(innerWidth - 2, (r.left + r.right) / 2)), Math.max(1, Math.min(innerHeight - 2, (r.top + r.bottom) / 2)));
       out.push([box.querySelector('.ttSay').textContent, r.width > 8 && !!e && !box.contains(e), s.left >= 0 && s.right <= innerWidth && s.top >= 0 && s.bottom <= innerHeight, bar.left >= 0 && bar.right <= innerWidth]); if (i < n - 1) box.querySelectorAll('.ttBar>button')[2].click();

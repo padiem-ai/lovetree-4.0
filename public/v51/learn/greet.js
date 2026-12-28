@@ -1,12 +1,12 @@
 // 메뉴에 처음 왔을 때 한 번만 나오는 작은 줄. 저절로 시작하지 않는다. 체험 화면만 처음 한 번 안내봇이 저절로 나와 눌러 보인다.
 //   배우기(learn.js)는 여기서 받지 않는다: 누르거나 저절로 나올 때 받는다.
 import { app, ph, get, put, all, page, ko } from '/v51/learn/reach.js';
-const AUTO = ['near', 'vip', 'eyes', 'dance', 'crew'], QUIET = ['blind', 'say', 'mv', 'split'];
+const AUTO = ['near', 'vip', 'eyes', 'dance', 'onair', 'crew'], QUIET = ['blind', 'say', 'mv', 'split', 'edit'];
 const NAME = { menu: '러브트리', moments: '순간', tree: '트리', plays: '놀이', find: '찾기', space: '나의 공간', lovees: '러비' };
 let hi = null, seen = '', since = 0;
 const learn = () => import('/v51/learn/learn.js');
 const off = () => { hi?.remove(); hi = null; };
-const busy = () => document.hidden || !!globalThis.Learn51?.on || all('dialog').some((d) => d.open) || (location.pathname.startsWith('/v51/vip') && document.body.dataset.scr !== 'tickets');
+const busy = () => document.hidden || !!globalThis.Learn51?.on || all('dialog').some((d) => d.open) || (/^\/v51\/vip\/$/.test(location.pathname) && document.body.dataset.scr !== 'tickets');
 function look() {
   const k = page(); if (k !== seen) { seen = k; since = Date.now(); off(); return; }
   if (busy() || !ko()) return; const stood = Date.now() - since;

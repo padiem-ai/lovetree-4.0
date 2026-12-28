@@ -3,7 +3,8 @@
 //   디자인과 다른 것: 어두운 막은 짚은 곳과 재생기 자리를 비우고 선다. 말풍선과 조작 줄도 재생기를 피하고, 피할 자리가 없거나 소개 창이 뜨는 동안에는 영상을 쉬게 했다가 잇는다. 움직임을 줄인 설정에서는 저절로 넘기지 않는다.
 import '/v51/learn/cover.js';
 import { now, app, ph, $, get, put, flag, guest, all, show, vis, page, here, outside } from '/v51/learn/reach.js';
-import { LESSONS, ORDER, pic } from '/v51/learn/lessons.js';
+import { LESSONS, ORDER, pic, ready } from '/v51/learn/lessons.js';
+await ready;
 
 const sheet = new CSSStyleSheet(); sheet.replaceSync(await (await fetch('/v51/learn/learn.css')).text());
 export const dress = (root = document) => { if (!root.adoptedStyleSheets.includes(sheet)) root.adoptedStyleSheets = [...root.adoptedStyleSheets, sheet]; };

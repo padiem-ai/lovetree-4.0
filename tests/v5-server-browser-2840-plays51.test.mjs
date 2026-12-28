@@ -395,7 +395,7 @@ test('#3213 49·50·38 끝 화면: [다시 하기]와 [내 공간에 심기]는 
   assert.deepEqual(narrowHits, [], '좁은 화면 누름 높이 44'); assert.equal(narrow.plantBelow, true, '좁은 화면 [내 공간에 심기]는 그림 아래');
   // 38: 놀이 결과 안내 말은 한 줄로 짧다(짚기만 하는 안내는 한국어가 아닌 화면의 것이라 그때처럼 연다)
   await p.setViewportSize({ width: 1366, height: 900 }); await p.waitForTimeout(150);
-  await p.evaluate(() => { const was = Lang.now; Lang.now = 'en'; Guide51.open(); Lang.now = was; });
+  await p.evaluate(async () => { const was = Lang.now; Lang.now = 'en'; await Guide51.open(); Lang.now = was; });
   const lines = await p.evaluate(() => { const box = document.getElementById('tutor'), say = box.querySelector('.ttSay'), n = +box.querySelector('.ttBar b').textContent.split('/')[1], out = []; for (let i = 0; i < n; i += 1) { const range = document.createRange(); range.selectNodeContents(say); const rects = [...range.getClientRects()].filter((r) => r.width > 0 && r.height > 0); out.push([say.textContent, rects.length]); if (i < n - 1) box.querySelectorAll('.ttBar>button')[2].click(); } return out; });
   assert.ok(lines.length >= 3, '놀이 결과 안내 줄 ' + JSON.stringify(lines));
   for (const [text, count] of lines) assert.equal(count, 1, '안내 말이 한 줄이다: ' + text);
