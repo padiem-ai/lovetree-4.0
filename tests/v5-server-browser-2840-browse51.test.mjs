@@ -82,7 +82,7 @@ test('#3213 26 · 27 트리와 러비: 카드 모양 · 차례 셋 · 더 보기
     const more = p.locator('#trBody .brMore'), was = await p.locator('#trBody div.cover').count();
     assert.equal(was % cols, 0, w + ': 첫 쪽은 줄이 꽉 찬다'); assert.ok(was < 20); await more.click(); assert.ok(await p.locator('#trBody div.cover').count() > was, w + ': 더 보기');
     await dev.go('/v51/lovees'); await p.locator('#lvBody .lvStrip').nth(3).waitFor({ timeout: 20000 }); assert.deepEqual(await over('loveesPage'), [0, 0], w + ' 러비');
-    assert.deepEqual(await p.locator('#lvSort button').allTextContents(), ['인기 순위', '새로', '팔로우 중']);
+    assert.deepEqual(await p.locator('#lvSort button').allTextContents(), ['인기 순위', '최근에 움직인', '팔로우 중']);
     assert.equal(await p.locator('#lvBody .avatar').count(), 0, w + ': 카드에 얼굴이 없다'); assert.equal(await p.locator('#lvFollowing .lfDot').count(), 1);
     await p.locator('#lvSort [data-k="mine"]').click(); await p.waitForFunction(() => document.querySelectorAll('#lvBody .lvOne').length === 1 && document.getElementById('lvFollowing').hidden, null, { timeout: 5000 });
     assert.equal(await p.locator('#loveesPage .siftSay').textContent(), '내가 팔로우한 러비. 러비는 러브트리를 쓰는 사람이에요');
