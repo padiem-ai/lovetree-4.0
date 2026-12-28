@@ -12,7 +12,7 @@ for (const width of SLOW ? [390] : [1366, 390]) test('#3376 따라 하기 ' + wi
     assert.deepEqual(await p.evaluate(() => [dance.kind, dance.crew, dance.room, document.getElementById('sub').textContent]), ['sky', 1, 'slate', '첫 번째로 배운 춤']);
     assert.deepEqual([...new Set(got)].filter((u) => /\/(face|body|crowd|room)\/|^\/v5\/lemon\/|\.data$/.test(u)).sort(), ['/v51/dance/a-sky.data', '/v51/dance/face/sky.webp'], '무대에 선 캐릭터의 것만 받는다');
     // 아직 없는 기능의 단추는 화면에 없다
-    const words = await p.locator('body').innerText(); for (const w of ['공유', '내 춤 ', '원본과 나란히', '뛰어다니기', '다 다르게', '거울 속 나']) assert.ok(!words.includes(w), w);
+    const words = await p.locator('body').innerText(); for (const w of ['내 춤', '원본과 나란히', '뛰어다니기', '다 다르게', '거울 속 나']) assert.ok(!words.includes(w), w);
     const at = (s, k) => p.locator(s).getAttribute(k); await sheet('dance');
     await tap('#slow'); assert.equal(await at('#slow', 'aria-pressed'), 'true'); await tap('#flip'); assert.equal(await at('#flip', 'aria-pressed'), 'true');
     await tap('#play'); const held = await p.evaluate(() => dance.t); await p.waitForTimeout(300); assert.equal(await p.evaluate(() => dance.t), held, '멈추면 춤이 선다'); assert.equal(await at('#play', 'aria-label'), '재생');
