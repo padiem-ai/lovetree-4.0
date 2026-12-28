@@ -195,7 +195,10 @@ function stay(el){let on=true;const off=()=>{on=false};for(const e of ['pointerd
 
 requestAnimationFrame(drift);
 Lang.carry41();
-globalThis.Door={go,rest,wake,dress,look:ko?DW('look'):'',
+globalThis.Door={go,rest,wake,dress,
+ // 지금 보는 칸의 이름. 체험에서 돌아올 때 그 칸으로(sessionStorage 의 lt72.doorAt)
+ at(){const H=host.getBoundingClientRect(),y=H.top+H.height*.45;return host.hidden?'':[...root.querySelectorAll('section')].find(s=>{const r=s.getBoundingClientRect();return s.id&&r.height>10&&r.top<=y&&r.bottom>y})?.id||''},
+ look:ko?DW('look'):'',
  drop(){awake=false;for(const s of shows)(s.drop||s.rest)?.()},
  show(id){requestAnimationFrame(()=>$('#'+id)?.scrollIntoView({block:'start'}))},
  draw(){
