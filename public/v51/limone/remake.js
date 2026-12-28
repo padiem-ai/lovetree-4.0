@@ -7,6 +7,7 @@ import {esc} from '/v5/limone/views/kit.js';
 import {lemon} from './pals51.js';
 import {bring as pick,dressed} from './make51.js';
 import {Walk} from '/v51/tips.js';
+import {PW} from './play-words.js';
 const CUP=[4,8,16],MAX={laugh:8,cup:16,past:8,stop:1,first:1,yeo:6,v:10,binge:10},MIN={laugh:3,cup:4,past:2,stop:1,first:1,yeo:2,v:1,binge:2},DRAFT='lt72.remake',LONG=60;
 const clock=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0'),tenth=t=>Math.round(t*10)/10;
 let st=null,tool=null;addEventListener('lt:left',()=>{st=null});
@@ -53,7 +54,7 @@ function draw(focus=''){
  k.pop('<div class="rmBox"><h2 id="dialogTitle" class="rmHide">'+esc(T('rm_title'))+'</h2><div class="rmTop"><span class="friend">'+lemon(tool.pal[0])+'</span><p class="rmSay" role="status">'+esc(tell())+'</p></div><ol class="rmSteps">'+['rm_step1','tryIt','rm_send'].map((t,i)=>'<li'+(i?'':' aria-current="step"')+'>'+(i+1)+' '+esc(T(t))+'</li>').join('')+'</ol><div class="rmMid"><label class="rmName"><span>'+esc(T('rm_name'))+'</span><input type="text" id="rmName" maxlength="40" value="'+esc(st.name)+'" autocomplete="off"></label>'
   +'<div class="rmGrid">'+st.rows.map((x,i)=>'<div class="rmTile'+(i===st.at?' on':'')+(x.fresh?' fresh':'')+'"><button type="button" data-i="'+i+'" aria-pressed="'+(i===st.at)+'" aria-label="'+esc(LT.list(T('rm_scene',i+1),x.note||x.videoTitle))+'">'+tool.pic(x)+'<i>'+(i+1)+'</i>'+(x.fresh?'<u>'+esc(T('rm_fresh'))+'</u>':'')+'</button><b>'+esc(x.note||x.videoTitle||T('rm_noWord'))+'</b><small>'+clock(x.start)+' ~ '+clock(x.end)+'</small></div>').join('')+(n()<most()?'<div class="rmTile rmAdd"><button type="button" id="rmAdd" aria-label="'+esc(T('rm_add'))+'"><em>+</em></button><b>'+esc(T('rm_add'))+'</b></div>':'')+'</div>'+bar+'</div>'
   +(cutOut===null?'':'<p class="rmUndo" role="status"><span>'+esc(T('rm_outSay',cutOut+1))+'</span><button type="button" id="rmBack">'+esc(T('undo'))+'</button></p>')
-  +'<p class="rmNote">'+esc(T('rm_public'))+'</p><div class="answers rmGo"><button type="button" id="rmTry"'+(bad?' disabled':'')+'>'+esc(T('tryIt'))+'</button><button type="button" class="main" id="rmSend"'+(bad?' disabled':'')+'>'+esc(T('rm_send'))+'</button></div></div>','round finding remake plain712');
+  +'<p class="rmNote">'+esc(T('rm_public'))+'</p><div class="answers rmGo"><button type="button" id="rmTry"'+(bad?' disabled':'')+'>'+esc(T('tryIt'))+'</button><button type="button" class="main" id="rmSend"'+(bad?' disabled':'')+'>'+esc(Lang.now==='ko'?PW('share'):T('rm_send'))+'</button></div></div>','round finding remake plain712');
  dressed();$('.rmMid').scrollTop=top;
  // 뺀 것은 알림에서 되돌린다. 다른 것을 고치거나 잠시 지나면 사라진다(초점이 와 있으면 그대로 둔다).
  if(cutOut!==null){const fade=()=>{const p=$('.rmUndo');if(!p)return;if(p.contains($('#panel').getRootNode().activeElement)){cutTimer=setTimeout(fade,6000);return}cutOut=null;p.remove()};cutTimer=setTimeout(fade,6000)}

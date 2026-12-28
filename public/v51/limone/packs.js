@@ -3,7 +3,7 @@
 //   해 본 수와 다른 사람 결과는 서버가 센 것만 쓴다. 다섯 사람이 안 되면 서버가 주지 않고, 화면도 적지 않는다.
 //   문구가 한국어 사전에만 있어 한국어 화면에서만 나온다. 다른 말에서는 전처럼 그 놀이가 바로 열린다.
 import {PACKS,WHO,MORE} from './packs-index.mjs';
-import {PW} from './play-words.js';
+import {PW,DARE} from './play-words.js';
 import {hooks} from './arcade.js';
 import {esc} from '/v5/limone/views/kit.js';
 import {lemon,keeper} from './pals51.js';
@@ -141,9 +141,15 @@ const link=id=>location.origin+'/v51/door?p='+encodeURIComponent(id);
 // ---------- 끝 화면: 친구의 한마디 · 다른 사람들 · 다음 놀이 ----------
 function chat(p,play){
  const turns=(play.turns||[]).filter(x=>typeof x.correct==='boolean'),hit=turns.filter(x=>x.correct).length;
- if(p.g==='laugh')return T(play.big==null?'pk_say.held':play.big<2?'pk_say.early':'pk_say.long',(play.big??0)+1);
+ if(p.g==='laugh')return play.big===0?PW('early'):T(play.big==null?'pk_say.held':'pk_say.long',(play.big??0)+1);
+ if(p.g==='binge'&&play.data?.stop)return PW('bed');if(p.g==='stop'&&/초/.test(String(play.result||'')))return PW('near');
  if(p.g==='v')return T(hit===turns.length?'pk_say.all':hit*2>=turns.length?'pk_say.half':'pk_say.few');
  return T(`pk_say.${p.g}`)
+}
+// 약 올리는 한마디와 [직접 만들기]. 볼 때마다 다음 말이 나온다(이 기기에 차례만 적는다)
+function dare(p,play){
+ const w=String(play.result||'').split(' · ').slice(1).join(' · '),n=Number(readLocal('pkDare'))||0,l=DARE[p.g]||DARE.rest,s=l[n%l.length];storeLocal('pkDare',String(n+1));
+ return w?s.replace('{w}',()=>w):s.replace('우승이 {w}? ','')
 }
 async function told(p){
  if(!['laugh','cup','v'].includes(p.g))return '';
@@ -160,6 +166,7 @@ function end(tree){
  const sign=[p.p,play.result,tree.key||tree.clientKey||''].join('|');if(box?.dataset.k===sign)return;box?.remove();
  const mark=++turn,{el,button}=LT;box=el('section');box.id='packEnd';box.dataset.k=sign;box.setAttribute('aria-label',T('pk_next'));document.getElementById('treePage').append(box);
  const pal=el('p','pkPal'),face=el('img'),say=el('p','pkTold');face.src=LT.lemon(PAL[p.g][1]);face.alt='';{const won=versus(p,play,tree);pal.append(face,el('b','',T(PAL[p.g][2])),el('span','',won||chat(p,play)));if(won)pal.append(button('pkBack',T('pk_giveBack'),()=>document.getElementById('treeSend').click()))}say.hidden=true;say.setAttribute('role','status');
+ const dr=el('p','pkPal pkDare'),df=el('img');df.src=LT.lemon(PAL[p.g][1]==='glasses'?'laugh':'glasses');df.alt='';dr.append(df,el('span','',dare(p,play)),button('pkBack',PW('make'),()=>make(tree)));
  // 그 무대에 붙는 말 셋: 편의 자료에 적힌 말이고 사람이 쓴 댓글이 아니다. 친구 얼굴과 함께 보인다.
  const talks=el('div','pkTalk'),no=PACKS.indexOf(p),speak=()=>{
   const seen=new Set(),all=rowsOf(p.p),said=(p.g==='cup'?tree.moments:all).map(m=>all.find(x=>x.id===m.id&&Math.abs(x.start-m.start)<1)).filter(m=>m?.talk&&!seen.has(m.id)&&seen.add(m.id)).slice(0,3);
@@ -169,7 +176,7 @@ function end(tree){
  const w=who(p),same=PACKS.filter(x=>x.p!==p.p&&(x.by===p.by||who(x)?.of===p.by||w?.of&&(x.by===w.of||who(x)?.of===w.of&&x.g===p.g))),list=[...same.slice(0,3),...PACKS.filter(x=>x.p!==p.p&&x.g===p.g&&!same.includes(x)&&kindOf(x)===kindOf(p)).sort((x,y)=>(PACKS.indexOf(x)<no)-(PACKS.indexOf(y)<no))].slice(0,8);
  const h=el('header'),rail=el('div','pkRail');h.append(el('h3','',T('pk_next')),button('',T('pk_seeAll')+' ›',()=>lobby(p.g)));
  rail.append(...list.map(x=>{const b=button('pkNext','',()=>hello(x.p)),s=el('span','pkPic'),im=el('img');im.src=src(x.pic);im.alt='';im.loading='lazy';s.append(im);b.dataset.p=x.p;b.append(s,el('b','',titleOf(x)),el('small','',gameName(x.g)));return b}));
- box.append(pal,talks,say,h,rail);void import('./plays.js').then(m=>{if(box.isConnected)m.rail(rail)}).catch(()=>{});
+ box.append(pal,dr,talks,say,h,rail);void import('./plays.js').then(m=>{if(box.isConnected)m.rail(rail)}).catch(()=>{});
  told(p).then(t=>{if(mark===turn&&t){say.textContent=t;say.hidden=false}}).catch(()=>{})      // 못 읽으면 적지 않는다
 }
 // ---------- 순위의 [놀이] 칸 ----------

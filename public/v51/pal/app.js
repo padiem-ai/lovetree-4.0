@@ -3,6 +3,7 @@
 //   이 말, 누가 했을까?: 공식 채널이 영상 제목에 적은 말만 쓰고, 맞힌 다음 그 영상으로 간다.
 //   서버를 부르지 않는다. 여러 사람의 수(가장 많이 고른 단짝)는 셀 표가 생길 때까지 자리를 두지 않는다.
 import { CLIPS, ASKS, QUOTES, PALS } from './words.js';
+import { leaveBy } from '../goback.js';
 
 const N = 10, IDS = Object.keys(PALS), box = document.getElementById('pal');
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -106,3 +107,4 @@ function who() {
 
 const q = new URLSearchParams(location.search), gift = q.get('r');
 if (gift && Object.hasOwn(PALS, gift)) show(gift, '', true); else if (q.get('m') === 'who') who(); else start();
+leaveBy(document.getElementById('out'));

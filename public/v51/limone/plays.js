@@ -71,7 +71,7 @@ async function echo(mark){
   const b=button('pkEcho','',()=>LT.go('/tree?t='+encodeURIComponent(t.key))),im=LT.pic(el('img'),{...t.moments[0],thumb:true}),w=el('span');im.alt='';w.append(el('b','',T('playedN',{n:x.people})),el('small','',t.name));if(said)w.append(el('em','',said));b.append(im,w);return b}));
  who.before(s);rail(r)
 }
-// ---------- 놀이 칸의 맨 위 셋: 이름 가리고 보기(다가가기) · 말 놀이 둘(/v51/pal/). 글이 한국어뿐이라 편처럼 한국어 화면에서만 나온다 ----------
+// ---------- 놀이 칸의 맨 위 넷: 이름 가리고 보기(다가가기) · 말 놀이 둘(/v51/pal/) · 뮤비 맞히기(/v51/guess/). 글이 한국어뿐이라 편처럼 한국어 화면에서만 나온다 ----------
 const away=to=>{try{sessionStorage.setItem('lt72.vipFrom','/v51/play')}catch{}location.assign(to)};
 const face=k=>{const i=el('i'),m=el('img');m.src='/v5/lemon/'+k+'.png';m.alt='';i.append(m);return i};
 function wide(cls,title,say,row,to){
@@ -81,7 +81,8 @@ function wide(cls,title,say,row,to){
 const tops=()=>[
  wide('',PW('blindT'),PW('blindS'),[1,2,3,4,5].map(n=>el('i',n===3?'on':'',PW('no',{n}))),'/v51/vip/?list=1&blind=1'),
  wide('plPal',PW('palT'),PW('palS'),['wave','heart','sleep','laugh','glasses'].map(face),'/v51/pal/'),
- wide('plSay',PW('sayT'),PW('sayS'),['“','”'].map(k=>el('i','',k)),'/v51/pal/?m=who')];
+ wide('plSay',PW('sayT'),PW('sayS'),['“','”'].map(k=>el('i','',k)),'/v51/pal/?m=who'),
+ wide('plMv',PW('mvT'),PW('mvS'),[el('i','',PW('mvN'))],'/v51/guess/')];
 export function draw(){
  const mark=++turn,inCam=new URLSearchParams(location.search).get('c')==='cam';page.classList.toggle('camOn',inCam);if(inCam)return void cam(mark);
  const c=cur(),sign=(c?.id||'all')+'|'+(Store.nick||'');
