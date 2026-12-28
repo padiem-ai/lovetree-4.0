@@ -27,6 +27,13 @@ test('#3376 자리마다의 물음에는 그 자리의 답이 있고, 노래의 
   for (const x of [...Object.values(SONG), ...Object.values(WHO), ...Object.values(KNOW)]) assert.doesNotMatch(JSON.stringify(x), /undefined|"null"|NaN/);
 });
 
+test('#3376 가수와 팀의 소개는 말이 겹치지 않고, 찾는 이름마다 소개가 있다', () => {
+  const book = read('know/who.json');
+  for (const [k, x] of Object.entries(book.p)) assert.doesNotMatch(x.s || '', /(\S+(?: \S+)*[은는]) \1/, k);
+  assert.deepEqual(Object.entries(book.alias).filter(([, k]) => !book.p[k]), []);
+  for (const n of ['보아', '성시경', '비틀즈', '이영지']) assert.ok(book.p[book.alias['|' + n]]?.s, n);
+});
+
 test('#3376 영상 제목과 맞지 않아 비운 설명은 비어 있고, 나간 사람을 지금 멤버라고 하지 않는다', () => {
   for (const id of ['DS_ZNHPsmaI', 'L71jctspPyY']) assert.deepEqual([KNOW[id].s, KNOW[id].a, KNOW[id].b], [undefined, undefined, undefined], id);
   for (const id of ['-gz1rBCHLLY', 'H1vnAlIX5fU', 'vXGoXsKUSFo', 'EydArXIsXl4']) assert.deepEqual([!!KNOW[id].s, KNOW[id].a, KNOW[id].b], [true, undefined, undefined], id);
