@@ -16,7 +16,8 @@ const Invite=(()=>{
   if(id==='cup'){const lead=T(play.pack?'pk_myWin':'myType',{x:''});return !play.custom&&res.startsWith(lead)&&res.length>lead.length?T(play.pack?'playDid.cupPack':'playDid.cup',{x:res.slice(lead.length)}):T('playDid.cupMine')}
   return ''
  }
- function lines({play='',tree=null,done=null}){
+ function lines({play='',tree=null,done=null,story=null}){
+  if(story)return story;
   if(play)return [did(play,tree?.play),...(ASKED.includes(play)?T(`playAsk.${play}`):T('playAsk.any')).split('|')].filter(Boolean);
   if(done?.days)return T('shareSay.done',{n:done.k,d:done.days}).split('|');
   const n=(tree?.moments||[]).filter(m=>!m.out).length;

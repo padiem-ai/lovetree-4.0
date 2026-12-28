@@ -1,0 +1,167 @@
+/* 이야기책 템플릿 다섯과 표지 아래 [템플릿 입혀 보기] 한 줄(디자인 11판 storylook.css 그대로, #3376).
+   기본 책(storybook.css)은 그대로 두고 #storyRead[data-look] 일 때만 옷을 입힌다. 꾸밈은 재생기 바깥에만 있다. 책을 처음 열 때 받는다. */
+
+/* ---------- [템플릿 입혀 보기] 한 줄 (만드는 사람의 표지에만) ---------- */
+.slStrip{grid-column:1/-1;min-width:0;display:grid;gap:8px}
+.slStrip>b{font-size:16px;font-weight:800;letter-spacing:-.04em}
+.slRow{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px}
+#storyRead .slTile{display:grid;gap:6px;min-width:0;padding:6px 6px 8px;border-radius:16px;background:none;text-align:center;font-size:16px;font-weight:700;white-space:nowrap}
+#storyRead .slTile:hover{background:var(--sl-chip,#211d160d)}
+#storyRead .slTile[aria-pressed=true]{background:var(--sl-card,#fff);box-shadow:0 0 0 2.5px var(--sl-acc,#211d16);font-weight:850}
+#storyRead .slTile:focus-visible{outline:3px solid var(--sl-acc,#211d16);outline-offset:2px}
+.slMini{position:relative;display:flex;align-items:center;height:58px;padding:0 10px;border-radius:10px;overflow:hidden;background:#fbf6ec;box-shadow:inset 0 0 0 1px #00000021}
+.slMini img{flex:none;width:50px;height:38px;object-fit:cover;border-radius:6px;display:block}
+.slMini img.up{object-view-box:inset(1% 34.4%)}
+.slMini i{position:absolute;left:70px;right:10px;top:20px;height:6px;border-radius:3px;background:#211d1633}
+.slMini i+i{top:33px;right:36%}
+.slMini[data-mini=letter]{background:repeating-linear-gradient(135deg,#d2452f 0 6px,#fffdf7 6px 12px,#2f5fa8 12px 18px,#fffdf7 18px 24px) 0 0/100% 5px no-repeat,#efe3cf}
+.slMini[data-mini=letter] img{border:3px solid #fffdf7;border-radius:2px;rotate:-4deg;box-shadow:0 2px 6px #4a3b1f40}
+.slMini[data-mini=letter] i{background:#2b211838}
+.slMini[data-mini=film]{background:repeating-linear-gradient(90deg,#0000 0 5px,#f4efe6d9 5px 12px,#0000 12px 17px) 0 4px/100% 5px no-repeat,repeating-linear-gradient(90deg,#0000 0 5px,#f4efe6d9 5px 12px,#0000 12px 17px) 0 calc(100% - 4px)/100% 5px no-repeat,#08080a}
+.slMini[data-mini=film] img{height:34px;border-radius:2px}
+.slMini[data-mini=film] i{top:22px;background:#ffb84d}.slMini[data-mini=film] i+i{top:33px;background:#f4efe666}
+.slMini[data-mini=mag]{background:linear-gradient(#111,#111) 0 0/100% 7px no-repeat,#fff}
+.slMini[data-mini=mag] img{border-radius:0;margin-top:5px}
+.slMini[data-mini=mag] i{top:22px;height:9px;border-radius:0;background:#111}.slMini[data-mini=mag] i+i{top:37px;height:6px;background:#e4002b}
+.slMini[data-mini=cook]{background:repeating-linear-gradient(0deg,#ec5a2440 0 6px,#0000 6px 12px) 0 0/100% 12px no-repeat,repeating-linear-gradient(90deg,#ec5a2440 0 6px,#0000 6px 12px) 0 0/100% 12px no-repeat,#fff6e6}
+.slMini[data-mini=cook] img{width:40px;height:40px;margin:8px 5px 0;border-radius:50%;border:3px solid #fffdf8;box-shadow:0 2px 6px #6b3f1a40}
+.slMini[data-mini=cook] i{top:26px;background:#ec5a2480}.slMini[data-mini=cook] i+i{top:39px;background:#3a2a1c30}
+.slMini[data-mini=study]{background:linear-gradient(#2a62f526 1px,#0000 1px) 0 0/100% 10px,linear-gradient(90deg,#2a62f526 1px,#0000 1px) 0 0/10px 100%,#f6f8fc}
+.slMini[data-mini=study] img{border:3px solid #fff;border-radius:4px;box-shadow:0 0 0 1px #1b254033}
+.slMini[data-mini=study] i{height:10px;border-radius:2px;background:#ffe45c}.slMini[data-mini=study] i+i{top:37px;height:6px;background:#2a62f566}
+/* 줄이 들어간 표지: 줄 한 칸을 아래에 두고, 사진 부채는 남은 높이에 맞춘다 */
+.st-cover:has(.slStrip){grid-template-rows:minmax(0,1fr) auto;row-gap:12px;padding-bottom:4px}
+.st-cover:has(.slStrip) .stFan{max-height:100%;container-type:size}
+.st-cover:has(.slStrip) .stFan>img:not(.stFace){width:min(30%,220px,46cqh)}
+@media(max-width:760px){
+ .st-cover:has(.slStrip){grid-template-rows:minmax(0,1fr) auto auto;padding-bottom:6px;overflow:hidden auto}
+ .st-cover:has(.slStrip) .stFan{min-height:170px}
+ .st-cover:has(.slStrip) .stFan>img:not(.stFace){width:min(34%,46cqh)}
+ .st-cover:has(.slStrip) .stTitle p{margin:8px 0 14px}
+ .slRow{display:flex;gap:8px;margin:0 -18px;padding:3px 18px 6px;overflow-x:auto;scrollbar-width:none}.slRow::-webkit-scrollbar{display:none}
+ #storyRead .slTile{flex:none;width:100px}
+}
+
+/* ---------- 다섯 옷이 함께 쓰는 것: 색 바꿔 끼우기 · 글자 16px 이상 ---------- */
+#storyRead[data-look]{background:var(--sl-p);color:var(--sl-ink)}
+#storyRead[data-look] .stAsk{color:#211d16}
+#storyRead[data-look]>header .sfDots,#storyRead[data-look] .stBody :where(.stTitle p,.stMeta,.stPart small,.stFacts span,.stTag,.stSay .none){color:var(--sl-soft)}
+#storyRead[data-look] .stBody :is(.stOff,.stPickGo,.stMore button){color:var(--sl-soft)}
+#storyRead[data-look] :is(header,footer,.stBody) :is(.stArrow,.stLine,.stTag,.stOff,.stMute,.stPace,.stMore button,.stVols button){background:var(--sl-chip)}
+#storyRead[data-look] .stBody .stOff.on,#storyRead[data-look] .stBody .stVols [aria-pressed=true]{background:var(--sl-ink);color:var(--sl-p)}
+#storyRead[data-look]>header .stPace button{background:none;color:var(--sl-soft);font-size:16px}
+#storyRead[data-look]>header .stPace button[aria-pressed=true]{background:var(--sl-ink);color:var(--sl-p);box-shadow:none}
+#storyRead[data-look]>header .stMute{font-size:16px}
+#storyRead[data-look] .stBody .stGo{background:var(--sl-acc);color:var(--sl-accInk)}
+#storyRead[data-look] .stBar i{background:var(--sl-chip2)}#storyRead[data-look] .stBar .was{background:var(--sl-soft)}#storyRead[data-look] .stBar .now{background:var(--sl-acc);box-shadow:none}
+#storyRead[data-look] .stFacts div{background:var(--sl-card)}
+#storyRead[data-look] .stBody .stWord{background:color-mix(in srgb,var(--sl-acc) 24%,var(--sl-card));font-size:16.5px}
+#storyRead[data-look] .stBody .stWord:hover{background:var(--sl-acc);color:var(--sl-accInk)}
+#storyRead[data-look] .stBody .stPickGo{box-shadow:inset 0 0 0 1.5px var(--sl-chip2);font-size:16px}
+#storyRead[data-look] .stBody :is(.stTag,.stFacts span,.stVols button){font-size:16px}
+#storyRead[data-look] .stBody :is(.stOff,.stMore button){font-size:16px}
+@media(max-width:760px){
+ #storyRead[data-look] .stBody .stMeta{font-size:16px}
+ #storyRead[data-look]>header .stPace button{padding:0 9px}#storyRead[data-look]>header .stMute{padding:0 9px}
+}
+
+/* ---------- 1. 편지 봉투: 항공 우편 띠, 봉투에서 나오는 사진, 줄 편지지 ---------- */
+#storyRead[data-look=letter]{--sl-p:#efe3cf;--sl-ink:#2b2118;--sl-soft:#6f5e49;--sl-card:#fffdf7;--sl-acc:#c93f2a;--sl-accInk:#fff;--sl-chip:#2b211812;--sl-chip2:#2b21182b;--sl-mail:repeating-linear-gradient(135deg,#d2452f 0 16px,#fffdf7 16px 32px,#2f5fa8 32px 48px,#fffdf7 48px 64px);
+ background:var(--sl-mail) 0 0/100% 9px no-repeat,var(--sl-mail) 0 100%/100% 9px no-repeat,var(--sl-p)}
+#storyRead[data-look=letter] .stFan::before{content:"";position:absolute;left:7%;right:7%;bottom:3%;height:56%;border-radius:10px;background:#dfcdae;box-shadow:0 18px 40px #4a3b1f33}
+#storyRead[data-look=letter] .stFan::after{content:"";position:absolute;z-index:4;left:7%;right:7%;bottom:3%;height:56%;border-radius:0 0 10px 10px;clip-path:polygon(0 0,50% 52%,100% 0,100% 100%,0 100%);
+ background:linear-gradient(to top right,#0000 49.4%,#c9b58d 49.7% 50.3%,#0000 50.6%) left bottom/50% 48% no-repeat,linear-gradient(to top left,#0000 49.4%,#c9b58d 49.7% 50.3%,#0000 50.6%) right bottom/50% 48% no-repeat,linear-gradient(#f3e8d2,#e9d9bc)}
+#storyRead[data-look=letter] .stFan>img:not(.stFace){top:36%;border-radius:3px;border-color:#fffdf7}
+#storyRead[data-look=letter] .stFan .stFace{z-index:5;bottom:9%;height:24%}
+#storyRead[data-look=letter] .stTitle p{color:var(--sl-acc);font-weight:750}
+#storyRead[data-look=letter] .stSay{position:relative;padding:clamp(30px,3vw,46px) clamp(20px,2.6vw,40px) clamp(20px,2.6vw,36px);border-radius:3px;background:var(--sl-mail) 0 0/100% 8px no-repeat,var(--sl-card);box-shadow:0 14px 34px #4a3b1f29;rotate:-.6deg}
+#storyRead[data-look=letter] .stSay blockquote{font-size:clamp(26px,2.7vw,46px);font-weight:760;line-height:1.5;background:repeating-linear-gradient(#0000 0 calc(1.5em - 2px),#2b211826 calc(1.5em - 2px) 1.5em)}
+#storyRead[data-look=letter] .stSay blockquote.none{font-size:22px;background:none}
+#storyRead[data-look=letter] .stPart small{color:var(--sl-acc);font-weight:800}
+#storyRead[data-look=letter] .stRow img{border:5px solid #fffdf7;border-radius:3px;box-shadow:0 8px 18px #4a3b1f2e}
+#storyRead[data-look=letter] .stRow img:nth-child(odd){rotate:-3deg}#storyRead[data-look=letter] .stRow img:nth-child(even){rotate:2.5deg}
+#storyRead[data-look=letter] .stFacts div{border-radius:4px;outline:2px dashed #2b211838;outline-offset:-8px}
+@media(min-width:761px){#storyRead[data-look=letter] .stStage{border-radius:3px;box-shadow:0 0 0 10px #fffdf7,0 0 0 11px #2b21181f,0 22px 44px #4a3b1f33}}
+
+/* ---------- 2. 필름 사진첩: 검은 앨범, 필름 띠, 호박색 날짜 ---------- */
+#storyRead[data-look=film]{--sl-p:#17161b;--sl-ink:#f4efe6;--sl-soft:#b0a99c;--sl-card:#27252d;--sl-acc:#ffb84d;--sl-accInk:#1c1a10;--sl-chip:#ffffff17;--sl-chip2:#ffffff30;--sl-holes:repeating-linear-gradient(90deg,#0000 0 9px,#f4efe6d9 9px 21px,#0000 21px 30px)}
+#storyRead[data-look=film] .st-cover{grid-template-columns:minmax(0,1fr) minmax(0,1.05fr)}
+@media(max-width:760px),(min-width:761px) and (max-aspect-ratio:1/1){#storyRead[data-look=film] .st-cover{grid-template-columns:minmax(0,1fr)}}
+#storyRead[data-look=film] .stFan{display:flex;align-items:center;gap:8px;min-width:0;height:auto;min-height:0;align-self:center;padding:34px 12px;border-radius:6px;container-type:normal;background:var(--sl-holes) 0 10px/100% 12px no-repeat,var(--sl-holes) 0 calc(100% - 10px)/100% 12px no-repeat,#08080a;box-shadow:0 22px 50px #000a}
+#storyRead[data-look=film] .stFan>img:not(.stFace){position:static;translate:none;rotate:0deg;flex:1 1 0;min-width:0;width:0;height:auto;aspect-ratio:3/4;border:0;border-radius:3px;box-shadow:none}
+#storyRead[data-look=film] .stFan .stFace{left:auto;right:-6px;bottom:-26px;height:84px;translate:none}
+#storyRead[data-look=film] .stBody :is(.stTitle p,.stMeta,.stPart small){color:var(--sl-acc)}
+#storyRead[data-look=film] .stStage{box-sizing:content-box;border-radius:0;border-block:30px solid #0000;background:var(--sl-holes) 0 9px/100% 12px no-repeat,var(--sl-holes) 0 calc(100% - 9px)/100% 12px no-repeat,#08080a;background-origin:border-box;background-clip:border-box;box-shadow:0 22px 50px #0009}
+#storyRead[data-look=film] .stStage.up{height:calc(min(100%,740px) - 60px)}
+#storyRead[data-look=film] .stSay{padding-left:clamp(16px,1.8vw,28px);border-left:3px solid var(--sl-acc)}
+#storyRead[data-look=film] .stRow{display:inline-flex;padding:28px 12px;gap:8px;border-radius:4px;background:var(--sl-holes) 0 8px/100% 12px no-repeat,var(--sl-holes) 0 calc(100% - 8px)/100% 12px no-repeat,#08080a}
+#storyRead[data-look=film] .stRow img{border-radius:2px}
+#storyRead[data-look=film] .stFacts b{color:var(--sl-acc)}
+@media(max-width:760px){
+ #storyRead[data-look=film] .stFan>img:nth-child(n+4):not(.stFace){display:none}
+ #storyRead[data-look=film] .stStage.up{height:calc(min(56dvh,560px) - 60px)}
+}
+
+/* ---------- 3. 잡지: 흰 종이, 굵은 검정 줄, 빨간 띠, 큰 따옴표 ---------- */
+#storyRead[data-look=mag]{--sl-p:#fff;--sl-ink:#111;--sl-soft:#5c5c5c;--sl-card:#f2f2ef;--sl-acc:#e4002b;--sl-accInk:#fff;--sl-chip:#11111110;--sl-chip2:#11111129}
+#storyRead[data-look=mag] .stBody :is(.stGo,.stLine,.stPickGo,.stWord,.stTag,.stMore button),#storyRead[data-look=mag] .stBar i{border-radius:0}
+#storyRead[data-look=mag] .stTitle{border-top:12px solid #111;padding-top:20px}
+#storyRead[data-look=mag] .stTitle h1{font-weight:900;letter-spacing:-.085em;line-height:1.05}
+#storyRead[data-look=mag] .stBody .stTitle p{display:inline-block;margin:20px 0 28px;padding:7px 14px;background:var(--sl-acc);color:#fff;font-weight:800}
+#storyRead[data-look=mag] .stFan{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:minmax(0,1fr) auto;gap:8px}
+#storyRead[data-look=mag] .stFan>img:not(.stFace){position:static;translate:none;rotate:0deg;width:100%;aspect-ratio:1;border:0;border-radius:0;box-shadow:none;z-index:auto}
+#storyRead[data-look=mag] .stFan>img:first-child{grid-column:1/-1;grid-row:1;height:100%;min-height:0;aspect-ratio:auto}
+#storyRead[data-look=mag] .stFan .stFace{left:auto;right:-8px;bottom:-14px;height:84px;translate:none}
+#storyRead[data-look=mag] .stStage{border-radius:0}
+#storyRead[data-look=mag] .stSay{border-top:10px solid #111;padding-top:18px}
+#storyRead[data-look=mag] .stBody .stMeta{color:var(--sl-acc);font-weight:800}
+#storyRead[data-look=mag] .stSay blockquote{font-weight:900;letter-spacing:-.075em;line-height:1.24}
+#storyRead[data-look=mag] .stSay blockquote:not(.none)::before{content:"\201C";display:block;height:.5em;font-size:2.4em;line-height:1;color:var(--sl-acc)}
+#storyRead[data-look=mag] .stBody .stPart small{display:inline-block;padding:6px 14px;background:#111;color:#fff}
+#storyRead[data-look=mag] .stPart h2{font-weight:900}
+#storyRead[data-look=mag] .stPart h2::after{content:"";display:block;width:120px;height:12px;margin:18px auto 0;background:var(--sl-acc)}
+#storyRead[data-look=mag] .stRow img{border-radius:0}
+#storyRead[data-look=mag] .stFacts div{background:none;border-radius:0;border-top:8px solid #111;padding:16px 6px;text-align:left}
+@media(max-width:760px){#storyRead[data-look=mag] .stBody .stTitle p{margin:10px 0 16px}}
+
+/* ---------- 4. 요리 노트: 체크 식탁보, 접시 사진, 구멍 난 레시피 카드 ---------- */
+#storyRead[data-look=cook]{--sl-p:#fff6e6;--sl-ink:#3a2a1c;--sl-soft:#7c6650;--sl-card:#fffdf8;--sl-acc:#e2521d;--sl-accInk:#fff;--sl-chip:#3a2a1c10;--sl-chip2:#3a2a1c29;
+ background:repeating-linear-gradient(0deg,#ec5a2433 0 13px,#0000 13px 26px) 0 0/100% 52px no-repeat,repeating-linear-gradient(90deg,#ec5a2433 0 13px,#0000 13px 26px) 0 0/100% 52px no-repeat,var(--sl-p)}
+#storyRead[data-look=cook] .stTitle h1{text-decoration:underline wavy var(--sl-acc);text-decoration-thickness:4px;text-underline-offset:.14em;padding-bottom:.12em}
+#storyRead[data-look=cook] .stFan>img:not(.stFace){rotate:0deg;aspect-ratio:1;border-radius:50%;border:8px solid #fffdf8;box-shadow:0 14px 30px #6b3f1a33;width:min(30%,200px,40cqh)}
+#storyRead[data-look=cook] .stFan>img:nth-child(1){left:20%;top:32%}#storyRead[data-look=cook] .stFan>img:nth-child(2){left:50%;top:24%}#storyRead[data-look=cook] .stFan>img:nth-child(3){left:80%;top:32%}
+#storyRead[data-look=cook] .stFan>img:nth-child(4):not(.stFace){left:33%;top:68%}#storyRead[data-look=cook] .stFan>img:nth-child(5):not(.stFace){left:67%;top:68%}
+#storyRead[data-look=cook] .stFan .stFace{height:24%}
+#storyRead[data-look=cook] .stSay{position:relative;padding:clamp(20px,2.4vw,36px) clamp(20px,2.4vw,36px) clamp(20px,2.4vw,36px) clamp(48px,4vw,64px);border-radius:22px;background:var(--sl-card);box-shadow:inset 0 0 0 2px #ec5a2447,0 12px 30px #6b3f1a1f}
+#storyRead[data-look=cook] .stSay::before{content:"";position:absolute;left:16px;top:24px;bottom:24px;width:14px;background:radial-gradient(circle,var(--sl-p) 0 5px,#3a2a1c38 5px 6px,#0000 6.5px) 50% 0/14px 34px repeat-y}
+#storyRead[data-look=cook] .stBody .stMeta{display:inline-flex;padding:6px 14px;border-radius:999px;background:#ec5a241f;color:#9a3a12;font-weight:750}
+#storyRead[data-look=cook] .stSay blockquote{font-size:clamp(26px,2.7vw,46px);font-weight:780;line-height:1.5;background:radial-gradient(circle at 50% calc(100% - 3px),#3a2a1c47 0 1.3px,#0000 1.8px) 0 0/9px 1.5em}
+#storyRead[data-look=cook] .stSay blockquote.none{font-size:22px;background:none}
+#storyRead[data-look=cook] .stBody .stPart small{color:var(--sl-acc);font-weight:800}
+#storyRead[data-look=cook] .stPart h2{text-decoration:underline wavy var(--sl-acc);text-decoration-thickness:4px;text-underline-offset:.14em}
+#storyRead[data-look=cook] .stRow img{border-radius:50%;border:5px solid #fffdf8;box-shadow:0 8px 18px #6b3f1a2b}
+#storyRead[data-look=cook] .stFacts div{box-shadow:inset 0 0 0 2px #ec5a2447}
+@media(min-width:761px){#storyRead[data-look=cook] .stStage{box-shadow:0 0 0 8px #fffdf8,0 0 0 10px #ec5a2455,0 20px 40px #6b3f1a26}}
+
+/* ---------- 5. 공부 노트: 모눈종이, 빨간 여백 줄, 형광펜, 단어 카드 ---------- */
+#storyRead[data-look=study]{--sl-p:#f6f8fc;--sl-ink:#1b2540;--sl-soft:#515e7a;--sl-card:#fff;--sl-acc:#2458e6;--sl-accInk:#fff;--sl-chip:#1b254010;--sl-chip2:#1b25402b;--sl-hl:#ffe45c;
+ background:linear-gradient(#ff5d5d73,#ff5d5d73) clamp(8px,2.4vw,44px) 0/2px 100% no-repeat,linear-gradient(#2a62f51a 1px,#0000 1px) 0 0/100% 28px,linear-gradient(90deg,#2a62f51a 1px,#0000 1px) 0 0/28px 100%,var(--sl-p)}
+#storyRead[data-look=study] .stTitle h1{display:inline;background:linear-gradient(#0000 60%,var(--sl-hl) 60% 93%,#0000 93%);-webkit-box-decoration-break:clone;box-decoration-break:clone}
+#storyRead[data-look=study] .stFan{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;align-content:center}
+#storyRead[data-look=study] .stFan>img:not(.stFace){position:static;translate:none;rotate:0deg;grid-column:span 2;width:100%;aspect-ratio:4/3;border:6px solid #fff;border-radius:8px;box-shadow:0 0 0 1.5px #1b254026,0 8px 18px #1b25401a;z-index:auto}
+#storyRead[data-look=study] .stFan>img:nth-child(4):not(.stFace){grid-column:2/span 2}
+#storyRead[data-look=study] .stFan .stFace{left:auto;right:0;bottom:0;height:24%;translate:none}
+#storyRead[data-look=study] .stSay blockquote:not(.none){display:inline;background:linear-gradient(#0000 56%,var(--sl-hl) 56% 92%,#0000 92%);-webkit-box-decoration-break:clone;box-decoration-break:clone}
+#storyRead[data-look=study] .stBody .stMeta{color:var(--sl-acc);font-weight:800}
+#storyRead[data-look=study] .stBody .stPart small{display:table;margin:0 auto 12px;padding:6px 16px;border-radius:10px 10px 0 0;background:var(--sl-acc);color:#fff}
+#storyRead[data-look=study] .stPart h2{display:inline;background:linear-gradient(#0000 60%,var(--sl-hl) 60% 93%,#0000 93%);-webkit-box-decoration-break:clone;box-decoration-break:clone}
+#storyRead[data-look=study] .stRow{margin-top:36px}
+#storyRead[data-look=study] .stRow img{border:5px solid #fff;border-radius:8px;box-shadow:0 0 0 1.5px #1b254026}
+#storyRead[data-look=study] .stFacts div{box-shadow:inset 0 0 0 1.5px #1b254026}#storyRead[data-look=study] .stFacts b{color:var(--sl-acc)}
+#storyRead[data-look=study] .stStage{border-radius:10px}
+@media(min-width:761px){#storyRead[data-look=study] .stStage{box-shadow:0 0 0 8px #fff,0 0 0 9.5px #1b254033,0 18px 36px #1b254022}}
+
+/* 우리 책에만 있는 자리(원본 링크 · 막힌 영상의 도움말 · 자판 테두리)도 옷의 색을 따른다. 위에 뜨는 판은 늘 밝은 종이 그대로다 */
+#storyRead[data-look]{--word:var(--sl-ink);--dim:var(--sl-soft)}#storyRead[data-look] .stAsk{--word:#211d16;--dim:#746b5a}
+#storyRead[data-look] .stHelp{background:var(--sl-chip)}
+#storyRead[data-look][data-keys] :is(header,.stBody,footer) :focus-visible{outline-color:var(--sl-ink)}

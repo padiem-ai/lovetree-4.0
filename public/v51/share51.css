@@ -14,7 +14,7 @@
 #shareBare button:after{content:'';position:absolute;inset:-6px 0}
 #share.busy #shareBare{opacity:.35;pointer-events:none}
 /* 앱 여덟: 네 칸 두 줄, 둥근 바탕 46 */
-#shareActs{grid-template-columns:repeat(4,minmax(0,1fr));row-gap:2px;margin-top:16px}
+#shareActs{grid-template-columns:repeat(4,minmax(0,1fr));row-gap:2px;margin-top:6px}
 #shareActs button{font-size:13px}
 /* 맨 아래: 한 줄에 하나씩 */
 #shareMore{grid-template-columns:1fr;gap:6px;margin-top:6px}
