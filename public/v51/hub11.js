@@ -83,13 +83,29 @@ async function films(name, id, more = '') {
   const me = [name, id ? People.name(id) : '', more].map(flat).filter(Boolean), out = [], seen = new Set(), push = (r) => { if (!seen.has(r.moment.id)) { seen.add(r.moment.id); out.push(r); } };
   for (const [list, ball] of [[await eyes(), true], [await stages().catch(() => []), false]]) for (const [who, what, seats] of list) { const all = me.includes(flat(who)); for (const [n, v] of seats) if (all || me.includes(flat(who + n)) || (!id && me.includes(flat(n)))) push({ moment: { id: v, note: ball ? what : all && who !== n ? n + ' · ' + what : what, videoTitle: who + ' ' + what }, tree: who, reason: ball ? n : '가장 가까운 자리', go: seat(v, false) }); }
   if (id) for (const r of [...H.own(), ...H.known(await H.shelf())]) if (H.hit(r, id)) push(H.row(r, r.t.name));
+  // 이름 책에 없는 가수도 친구들의 트리에 그 이름이 적혀 있으면 함께 보인다
+  if (out.length < 24) { const w = me.filter((x) => x.length > 1); for (const r of await friends()) if (id ? H.hit(r, id) : w.some((x) => flat(r.m.videoTitle + ' ' + r.t.name).includes(x))) push(H.row(r, r.t.name)); }
   return out.slice(0, 24);
 }
 async function who(name, id) {
   const K = await know(), say = id ? People.name(id) : name, w = say.split(' '), one = w.at(-1), team = w.slice(0, -1).join(' '), my = (await K.person(one, team)) || (await K.person(say, '')), rows = await films(name, id, my?.n);
   const links = K.wikis(bare(one), team, String(my?.key || '').startsWith('s:'), my?.w || '').map(([t, u]) => [t, web(u)]);
   if (!my?.s) return { content: '“' + say + '”에 대한 소개는 아직 못 찾았어요.' + (rows.length ? ' 영상은 여기 있어요.' : ''), rows, show: 6, acts: [...links, tube(say)], miss: !rows.length };
-  return { slow: true, content: '**' + (my.n || say) + '**' + (my.y ? ' · ' + my.y : '') + '\n' + my.s + '\n' + (K.SRC[my.from || 'us'] || K.SRC.us) + (rows.length ? (rows.length > 23 ? '\n**영상**도 모아 봤어요.' : '\n**영상 ' + rows.length + '개**를 찾았어요.') : ''), rows, show: 6, acts: [...links, tube(say)] };
+  return { slow: true, content: '**' + (my.n || say) + '**' + (my.y ? ' · ' + my.y : '') + '\n' + my.s + '\n' + (K.SRC[my.from || 'us'] || K.SRC.us) + (rows.length ? (rows.length > 23 ? '\n**영상**도 모아 봤어요.' : '\n**영상 ' + rows.length + '개**를 찾았어요.') : ''), rows, show: 6, acts: [...links.filter(([t]) => t !== '나무위키'), ['나무위키에서 보기', web('https://namu.wiki/Go?q=' + encodeURIComponent(bare(my.w || my.n || say)))], tube(say)] };
+}
+// 러브트리 친구들이 심은 트리의 순간. 찾을 때만 받는다. 적힌 글은 모두 캐릭터의 공개된 말이다
+let planted9 = null;
+export const friends = () => (planted9 ??= import('/v51/crew51.js').then((m) => m.load()).then((l) => l.flatMap((t) => t.moments.map((m) => ({ m, t, mine: false, fields: { memo: m.memo, note: m.note, title: m.videoTitle, tree: t.name } })))).catch(() => { planted9 = null; return []; }));
+// ---------- 트리에 없거나 적을 때: 에이전트의 상자까지 찾아본다. 상자가 커서 여기까지 왔을 때만 받는다. 찾는 말은 어디로도 보내지 않는다 ----------
+export async function crew(text) {
+  try {
+    const box = await (await import('/v51/agent/box.js')).openBox(), F = box.ears, p = F.read(text); if (!p.words.length || p.lost?.length) return null;
+    const r = F.find(p); if (!r.ids.length || r.part) return null;
+    const l = [], seen = new Set(); for (const again of [0, 1]) for (const i of r.ids) { const x = F.row(i), k = x[1] + '|' + x[2]; if (l.length > 5 || l.includes(i) || !again && seen.has(k)) continue; seen.add(k); l.push(i); }
+    const to = (q) => () => location.assign('/v51/agent/?q=' + encodeURIComponent(q.slice(0, 200))), n = r.ids.length, got = (await box.fill(l)).filter((x) => /^[\w-]{11}$/.test(x[0]));
+    return { content: '트리에는 아직 없고, 에이전트가 찾아 둔 영상이 **' + n + '개** 있어요.', n, show: 6, acts: [['에이전트에게 모아 달라고 하기', to(text)]],
+      rows: got.map((x) => ({ moment: { id: x[0], start: x[4], hit: x[4], end: x[5], note: [x[1], x[2]].filter(Boolean).join(' · '), videoTitle: (x[1] + ' ' + x[2]).trim() }, tree: x[1], reason: x[3] + (x[7] ? ' ' + x[7].slice(0, 4) : ''), go: to((x[1] + ' ' + x[2]).trim()) })) };
+  } catch { return null; }
 }
 // 지금 보는 영상의 "이거 뭐야?". ctx 는 누른 자리가 알려 주고, 없으면 트리에서 보던 순간
 let ctx = null;

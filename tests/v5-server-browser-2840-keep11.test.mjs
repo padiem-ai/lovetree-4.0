@@ -36,7 +36,7 @@ test('#3213 체험 기록: 두 기기가 번갈아 고치고, 한쪽에서 삭�
     let res = await sync(A);
     assert.equal(res.synced, true, '첫 기기가 보낸다');
     let far = await serverKeep(A);
-    assert.deepEqual(Object.keys(far.data).sort(), ['chars', 'dances', 'moments', 'seats', 'stubs', 'taste'], '서버에는 여섯 칸이 선다');
+    assert.deepEqual(Object.keys(far.data).sort(), ['chars', 'dances', 'moments', 'says', 'seats', 'stubs', 'taste'], '서버에는 일곱 칸이 선다');
     assert.deepEqual(far.data.stubs, stubs);
     // 둘째 기기가 받아 간다.
     await sync(B);

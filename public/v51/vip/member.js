@@ -144,14 +144,14 @@ async function line(saved, text) {
   await account.change(t.key, saved.momentKey, { note: text }); return true;
 }
 
-// ---------- 계정에 맞추기 ---------- 티켓 · 순간 · 붙인 자리. 다른 기기의 것이 들어오면 화면이 다시 읽게 알린다
-const shape = () => SYNCED.map((k) => get(local, k)).join('\n');
+// ---------- 계정에 맞추기 ---------- 티켓 · 순간 · 붙인 자리 · 나만 보는 속마음. 다른 기기의 것이 들어오면 화면이 다시 읽게 알린다
+const shape = () => SYNCED.map((k) => get(local, k)).join('\n'), said = () => get(local, 'vip1633.memos');
 let job = Promise.resolve();
 function sync(fresh) {
   job = job.then(async () => {
     await first; if (!known || gone) return;
     await code(); if (!Store.nick) await load(); if (!Store.nick || gone) return;
-    const was = shape(); await (await keep11()).sync(!!fresh); if (!gone && shape() !== was) say('vip:fresh');
+    const was = shape(), had = said(); await (await keep11()).sync(!!fresh); if (gone) return; if (said() !== had) say('vip:says'); if (shape() !== was) say('vip:fresh');
   }).catch(() => {});
   return job;
 }
