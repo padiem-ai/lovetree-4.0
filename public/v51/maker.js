@@ -1,10 +1,10 @@
 // #3184 #3213: 트리 만들어 줘(대화 안에서) · 골라서 모으기(따로 뜨는 창). 모양 · 차례 · 글은 확정 디자인 v7.12 의 maker.js · gather.js 그대로다.
 //   말에서 누구 · 느낌 · 낱말을 규칙으로 읽고(maker-read.mjs) 내 순간 · 추천 트리 · 공개 순간에서 모은다. AI 를 부르지 않는다.
 //   친구들이 일하는 줄은 정말 그 일을 하는 동안에만 움직인다(일부러 기다리게 하지 않는다).
-//   디자인과 다른 것(정해진 것만): 유튜브는 저절로 찾지 않고 [유튜브에서 더 찾기]를 누른 때 한 번만 찾는다. 재생목록 주소는 지금 있는 재생목록 담기 화면을 연다.
+//   디자인과 다른 것(정해진 것만): 유튜브는 저절로 찾지 않고 [유튜브에서 더 찾기]를 누른 때 한 번만 찾는다. 재생목록 주소는 한국어면 대화 안에서 펴고(디자인 11판), 다른 말이면 재생목록 담기 화면을 연다.
 //   저장은 [n개로 트리 만들기]를 누른 때에만 한다. 남의 메모는 보지도 옮기지도 않는다. 이 파일은 쓸 때 받는다.
 import { read, pick, seek, once, listUrl } from './maker-read.mjs';
-import { crew, own, shelf, known, plant, call, end } from './hub.js';
+import { crew, own, shelf, known, plant, call, end, word } from './hub.js';
 
 const { el, button } = LT, { tints, mood, feelName } = Feel51, SHOW = 30, MOST = 60;
 export const ready = new Promise((ok) => { const l = el('link'); l.rel = 'stylesheet'; l.href = '/v51/maker.css'; l.onload = l.onerror = ok; document.head.append(l); });
@@ -54,14 +54,15 @@ export async function start(text, node) {
   steps.append(weave); node.append(out); told(); const bottom = () => { const log = node.closest('.akLog'); if (log) log.scrollTop = log.scrollHeight; }; requestAnimationFrame(bottom);
 }
 // 고른 순간들: 그림을 누르면 빠지고 다시 누르면 들어온다
-function show(out, rows, title) {
-  const grid = el('div', 'mkGrid'), foot = el('div', 'mkFoot'), name = el('input', 'wcSeek'), off = new Set(); let list = rows.slice();
+//   o.off 처음에 꺼 둘 것 · o.make(고른 것, 이름, 단추) 따로 심는 길
+function show(out, rows, title, o = {}) {
+  const grid = el('div', 'mkGrid'), foot = el('div', 'mkFoot'), name = el('input', 'wcSeek'), off = o.off || new Set(); let list = rows.slice();
   name.value = title; name.maxLength = 40; name.ariaLabel = T('mk_name'); name.autocomplete = 'off'; quietKeys(name); grid.setAttribute('role', 'group'); grid.ariaLabel = T('mk_done');
   const kept = () => list.filter((r) => !off.has(r.m.momentKey) && (r.mine || r.yt || Limo51.shows(r)));
-  const make = button('yes', '', async () => { const l = kept(); if (!l.length) return; if (!await plant(l, name.value.trim() || title, { memo: true, wait: (v) => { make.disabled = v; } })) count(); }), count = () => { const n = kept().length; make.textContent = T('mk_make', { n }); make.disabled = !n; };
+  const make = button('yes', '', async () => { const l = kept(); if (!l.length) return; if (o.make) { await o.make(l, name.value.trim() || title, make); if (make.isConnected) count(); return; } if (!await plant(l, name.value.trim() || title, { memo: true, wait: (v) => { make.disabled = v; } })) count(); }), count = () => { const n = kept().length; make.textContent = T('mk_make', { n }); make.disabled = !n; };
   const one = (r) => {
     const k = r.m.momentKey, b = button('', '', () => { if (off.has(k)) off.delete(k); else off.add(k); b.classList.toggle('off', off.has(k)); b.setAttribute('aria-pressed', String(!off.has(k))); count(); });
-    b.setAttribute('aria-pressed', 'true'); b.append(Limo51.shot(r.m), el('small', '', r.m.note || r.m.videoTitle || r.t.name)); if (r.yt) b.append(el('em', '', T('mk_yt'))); else if (!r.mine) Limo51.watch(b, r, () => { list = list.filter((x) => x !== r); count(); }); return b;
+    b.setAttribute('aria-pressed', String(!off.has(k))); b.classList.toggle('off', off.has(k)); const pic = Limo51.shot(r.m); if (r.yt) pic.loading = 'lazy'; b.append(pic, el('small', '', r.m.note || r.m.videoTitle || r.t.name)); if (r.yt) b.append(el('em', '', T('mk_yt'))); else if (!r.mine) Limo51.watch(b, r, () => { list = list.filter((x) => x !== r); count(); }); return b;
   };
   const draw = (l) => { if (!l.length) return; grid.append(...l.map(one)); if (!grid.isConnected) out.append(grid, foot); count(); };
   foot.append(name, make); draw(list);
@@ -75,7 +76,7 @@ d.addEventListener('close', () => { sweep++; d.replaceChildren(); const f = back
 export async function gather(first = []) {
   await ready; if (!Store.nick) { LT.login(T('in_gather')); return; }
   const mark = ++sweep, nick = Store.nick, o = { who: first.slice(), both: true, feels: [], words: '', wide: false }, off = new Set(), live = () => mark === sweep && d.open && Store.nick === nick; let rest = null, far = [], state = '', all = false, asked = 0, timer = 0;
-  const head = el('header'), h2 = el('h2', '', T('gt_title')), body = el('div', 'rcBody'), foot = el('footer'), who = el('div', 'fpGrid'), both = el('span', 'swap gtSwap'), feels = el('div', 'gtFeels'), inp = el('input', 'wcSeek'), where = el('span', 'swap gtSwap'), tell = el('p', 'gtSay'), strip = el('div', 'gtStrip'), go = button('yes', T('gt_make'), () => void make());
+  const head = el('header'), h2 = el('h2', '', word('gt_title')), body = el('div', 'rcBody'), foot = el('footer'), who = el('div', 'fpGrid'), both = el('span', 'swap gtSwap'), feels = el('div', 'gtFeels'), inp = el('input', 'wcSeek'), where = el('span', 'swap gtSwap'), tell = el('p', 'gtSay'), strip = el('div', 'gtStrip'), go = button('yes', T('gt_make'), () => void make());
   h2.id = 'gatherTitle'; d.setAttribute('aria-labelledby', h2.id); head.append(h2, button('mnX', '✕', () => d.close(), T('close'))); tell.setAttribute('role', 'status');
   inp.placeholder = T('gt_wordSay'); inp.ariaLabel = T('gt_word'); inp.maxLength = 30; inp.autocomplete = 'off'; quietKeys(inp); inp.oninput = () => { o.words = inp.value; off.clear(); clearTimeout(timer); timer = setTimeout(change, o.wide ? 350 : 0); };
   const query = () => ({ who: o.who, both: o.both && o.who.length > 1, feels: o.feels, words: Limo51.split(o.words).words }), any = () => o.who.length || o.feels.length || o.words.trim();
@@ -107,7 +108,25 @@ export async function gather(first = []) {
   home = Reach.mark(() => document.querySelector('.hbStory[data-k=gather]'), () => document.getElementById('spGather')); d.replaceChildren(head, body, foot); if (!d.open) { back = Limo51.hush(); d.showModal(); } h2.tabIndex = -1; h2.focus({ preventScroll: true }); void change();
 }
 
-// ---------- 재생목록 주소: 지금 있는 재생목록 담기 화면을 연다 ----------
+// ---------- 재생목록 주소: 대화 안에서 편다(한국어). 이미 담은 영상은 꺼 두고, 누른 때에만 심는다 ----------
+export async function unfold(text, node) {
+  await ready; const mark = ++turn, live = () => mark === turn && Ask51.holds(node), steps = el('div', 'mkSteps'), out = el('div', 'mkOut'); node.replaceChildren(steps, out);
+  const step = (id, t) => { const l = crew(id, t); steps.append(l); Reach.say(l.textContent); return l; }, low = () => { const log = node.closest('.akLog'); if (log) log.scrollTop = log.scrollHeight; };
+  if (new Set([...text.matchAll(/[?&]list=([\w-]+)/g)].map((m) => m[1])).size > 1) { step('laugh', '주소를 보는 중').done('재생목록은 한 번에 하나씩 가져와. 하나만 남겨 줘', false); return; }
+  const l = step('laugh', '재생목록을 펼치는 중'), got = await PlaylistImport.readList(listUrl(text)); if (!live()) return;
+  if (got.error) { l.done(got.error, false, () => void unfold(text, node)); requestAnimationFrame(low); return; }
+  const it = got.item, n = it.videos.length, left = it.remaining; l.done('재생목록에서 ' + n + '개 가져왔어' + (it.unreadable ? ' · 볼 수 없는 ' + it.unreadable + '개는 뺐어' : '') + (left ? ' · 뒤의 ' + left + '개는 아직 못 가져왔어' : it.limited ? ' · 뒤에 더 있는 것은 아직 못 가져왔어' : ''));
+  const rows = it.videos.map((v) => ({ yt: true, mine: false, t: { key: '', name: word('mk_yt'), who: '' }, m: { id: v.id, momentKey: 'yt' + v.id, start: 0, hit: 0, end: 0, whole: true, out: false, note: '', memo: '', shape: '', vertical: false, videoTitle: v.title } })), had = new Set(own().map((r) => r.m.id)), off = new Set(rows.filter((r) => had.has(r.m.id)).map((r) => r.m.momentKey));
+  if (off.size === rows.length) off.clear();
+  step('phones', '').done('다 엮었어. ' + (off.size ? '이미 담은 ' + off.size + '개는 꺼 뒀어' : '빼고 싶은 건 눌러 줘'));
+  show(out, rows, (it.title || '재생목록').slice(0, 40), { off, async make(l, name, go) {
+    const all = l.length, tell = () => { go.textContent = Math.min(all, it.addedIds.size) + ' / ' + all + ' 심는 중'; }, timer = setInterval(tell, 300), nick = Store.nick; go.disabled = true; tell();
+    try { const key = await PlaylistImport.plantList(it, l.map((r) => r.m.id), name); if (!key || Store.nick !== nick) return; if (innerWidth <= 760) Ask51.close(); LT.go('/tree?t=' + encodeURIComponent(key), { at: 0, play: true }); }
+    catch { LT.toast(T('pleaseTryAgain')); } finally { clearInterval(timer); }
+  } });
+  requestAnimationFrame(low);
+}
+// ---------- 재생목록 주소(다른 말): 지금 있는 재생목록 담기 화면을 연다 ----------
 export function playlist(text) {
   const url = listUrl(text); Ask51.close(); const put = () => { const a = document.getElementById('address'); a.value = url; a.dispatchEvent(new Event('input', { bubbles: true })); };
   if (Composer.on) put(); else void Composer.open().then((ok) => ok && put());
