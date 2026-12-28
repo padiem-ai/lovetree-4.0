@@ -32,14 +32,15 @@ const People=(()=>{
  const by=new Map(LIST.map(([id,key,find,plain])=>[id,{id,key,find,plain}]));
  const name=id=>{const p=by.get(id);return p?p.plain||T(p.key):Folks.has(id)?Folks.name(id):''};
  const has=id=>by.has(id);
- const match=text=>{const s=String(text||'');return s?LIST.filter(([, ,find])=>find.some(r=>r.test(s))).map(x=>x[0]):[]};
+ const heard=new Map,match=text=>{const s=String(text||'');if(!s)return [];let a=heard.get(s);if(!a){a=LIST.filter(([, ,find])=>find.some(r=>r.test(s))).map(x=>x[0]);if(heard.size>30000)heard.clear();heard.set(s,a)}return a.slice()};
  // 이 순간에 나오는 사람들: 담을 때 적어 둔 사람(people)이 이름표에 있으면 그것, 아니면 적어 둔 이름·영상 제목·한마디에서 찾는다
  const of=m=>{const said=Array.isArray(m.people)?m.people:[],ids=said.filter(has);return ids.length?ids:match([...said,m.videoTitle,m.note].filter(Boolean).join(' · '))};
  // #3213 고르기 · 찾기 · 내 취향에서 쓰는 넓은 보기: 이름 책(folks.js)의 사람까지. 적어 둔 사람이 있으면 그것만, 없으면 영상 제목에서 찾는다(디자인의 People.of).
  //   멤버를 적지 않는 그룹의 사람은 여기서 고르지 않는다. 순위 · 사람 화면 · 사람 수는 위의 of 를 그대로 쓴다.
  const KIDS=new Set(['ian']),knows=id=>by.has(id)||Folks.has(id),noted=()=>readJson('who.'+(Store.nick||''),{})||{};
  let extra=null;const local=k=>{if(!extra){extra=noted();queueMicrotask(()=>{extra=null})}return Array.isArray(extra[k])?extra[k]:[]};
- const inText=text=>{const s=String(text||'');return s?[...new Set([...LIST.filter(([id,key,find,plain])=>!KIDS.has(id)&&(find.some(r=>r.test(s))||s.includes(plain||T(key)))).map(x=>x[0]),...Folks.match(s)])]:[]};
+ //   같은 글은 한 번만 찾는다(순간과 트리를 열 때 수천 줄을 거듭 본다)
+ const firsts=new Map,inText=text=>{const s=String(text||'');if(!s)return [];let a=firsts.get(s);if(!a){a=LIST.filter(([id,key,find,plain])=>!KIDS.has(id)&&(find.some(r=>r.test(s))||s.includes(plain||T(key)))).map(x=>x[0]);if(firsts.size>30000)firsts.clear();firsts.set(s,a)}return [...new Set([...a,...Folks.match(s)])]};
  const wide=(m,t)=>{const said=[...(Array.isArray(m.people)?m.people:[]),...local(m.momentKey)].filter(id=>knows(id)&&!KIDS.has(id));return said.length?[...new Set(said)]:inText([m.who,...(Array.isArray(m.opponent)?m.opponent:[]),m.videoTitle,t?.shelf?t.who:''].filter(Boolean).join(' · '))};
  // 말에서 부른 사람과 그룹. 아무도 못 찾으면 이름 하나만 똑 떨어지게 부른 것인지 이름 책에서 본다.
  const call=id=>Folks.isGroup(id)?name(id):name(id).split(' ').at(-1);

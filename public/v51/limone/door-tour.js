@@ -104,7 +104,7 @@ export function tour(host,free,SHOW=ALL){
  let poke=null;if(calm){name.textContent=SHOW[0][1];say.textContent=SHOW[0][2];hear();chips.forEach((b,n)=>b.setAttribute('aria-pressed',n===0));stop.innerHTML=RUN;stop.title=DW('go');stop.setAttribute('aria-label',stop.title);poke=LT.button('tourPoke','',()=>stop.click(),DW('go'));poke.innerHTML=RUN;stage.append(poke)}
  // 폰에서 시연을 보는 동안 위아래 메뉴와 구석 친구가 비켜 준다. 더 내리거나 올리면 다시 나온다
  const bars=v=>{const R=document.documentElement;if(v&&innerWidth<=760){R.dataset.show=SHOW[0][0]}else if(R.dataset.show===SHOW[0][0])delete R.dataset.show};
- new IntersectionObserver(([e])=>{seen=e.intersectionRatio>=.6;bars(seen&&!!free());seen?play():rest()},{threshold:[0,.6]}).observe(stage);
+ new IntersectionObserver(l=>{const e=l.at(-1);seen=e.intersectionRatio>=.6;bars(seen&&!!free());seen?play():rest()},{threshold:[0,.6]}).observe(stage);
  // 폰: 멀리 지나가면 안에서 돌던 화면을 치운다(폰이 느려지는 까닭). 가까워지면 다시 불러 둔다
  if(inner&&matchMedia('(pointer:coarse) and (max-width:760px)').matches)new IntersectionObserver(l=>{const e=l.at(-1);if(e.isIntersecting)open();else if(frame&&!on){shut();frame.remove();frame=null;ready=false;box.classList.remove('live')}},{rootMargin:'2400px'}).observe(stage);
  // 가까워지면 미리 불러 둔다(닿았을 때 빈 칸으로 기다리지 않게)

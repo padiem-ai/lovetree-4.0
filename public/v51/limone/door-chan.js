@@ -40,6 +40,6 @@ export function chan(host,free,go){
  }
  const play=()=>{if(on||!seen||!free())return;on=true;loop()},rest=()=>{on=false;run++;K.hold(false)};
  new ResizeObserver(()=>{const w=G.w;fit();if(w!==G.w)lay(stage.classList.contains('p2'))}).observe(stage);
- new IntersectionObserver(([e])=>{seen=e.intersectionRatio>=.45;seen?play():rest()},{threshold:[0,.45]}).observe(stage);
+ new IntersectionObserver(l=>{const e=l.at(-1);seen=e.intersectionRatio>=.45;seen?play():rest()},{threshold:[0,.45]}).observe(stage);
  return {play,rest}
 }

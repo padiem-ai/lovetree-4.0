@@ -1,6 +1,7 @@
 // 따라 하기를 여는 순서: 글 → 누구인가(필요할 때만 기다린다) → 입체 그림을 그릴 수 있는가 → 화면. 화면 코드는 묶지 않은 스크립트라 차례로 받는다.
 import { VW, dress } from './words.js';
 import { first, owned, script, urlOf } from './member.js';
+import '../goback11.js';
 
 const $ = (id) => document.getElementById(id), body = document.body;
 window.VW = VW;
@@ -9,7 +10,7 @@ dress();
 // 나가기: 다가가기에서 왔으면 다가가기로, 5.1 의 다른 자리에서 왔으면 그 자리로
 window.DanceOut = () => {
   let from = ''; try { from = sessionStorage.getItem('lt72.vipFrom') || ''; } catch { /* 저장할 수 없는 브라우저 */ }
-  location.href = new URLSearchParams(location.search).get('from') === 'vip' ? '/v51/vip/' : /^\/v51\/[a-z?]/i.test(from) ? from : '/v51/';
+  if (new URLSearchParams(location.search).get('from') === 'vip') location.href = '/v51/vip/'; else window.GoBack11(/^\/v51\/[a-z?]/i.test(from) ? from : '/v51/');
 };
 $('out').onclick = window.DanceOut;
 

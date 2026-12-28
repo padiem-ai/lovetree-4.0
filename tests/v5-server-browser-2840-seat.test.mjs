@@ -422,6 +422,10 @@ test('#3281 그림책: 메모만 읽기에서 뒤로 가면 열린 창과 낭독
   const state = () => p.evaluate(() => [reduced(), MemoPages.on, document.querySelectorAll('dialog.memoPages').length, readTimers.size]);
   assert.deepEqual(await state(), [false, true, 1, 1]);
   await until(p, () => document.querySelector('.mpCount')?.textContent === '2 / 6');
+  // 첫 [뒤로]는 창만 닫고(#3376), 그다음 [뒤로]가 크게 보기에서 나온다
+  await p.goBack();
+  await until(p, () => !document.querySelector('dialog.memoPages'));
+  assert.deepEqual([await state(), await p.evaluate(() => document.getElementById('treePage').classList.contains('bigStage'))], [[false, false, 0, 0], true]);
   await p.goBack();
   await until(p, () => !document.getElementById('treePage').classList.contains('bigStage'));
   assert.deepEqual(await state(), [false, false, 0, 0]);

@@ -12,9 +12,16 @@ export async function pool(){
 }
 export const shown=t=>(t.moments||[]).filter(m=>!m.out),latest=t=>Math.max(0,...(t.moments||[]).map(m=>Number(m.at)||0));
 // 러브트리 추천 트리. 이름과 한마디가 한국어뿐이라 다른 말에는 넣지 않는다. 틱톡 그림은 끊기면 서버에 다시 묻게 되어 넣지 않는다
+//   러브트리 친구들이 심은 트리(crew51.js)가 앞에 선다. 못 받아도 나머지는 보인다
 export async function shelf(){
- if(Lang.now!=='ko')return [];await Data51.all().catch(()=>{});
- return SITE.trees.map((t,i)=>({...t,key:'s'+i,given:'s'+i,shelf:true,name:t.title||t.name,who:'',moments:t.moments.filter(m=>/^[\w-]{11}$/.test(m.id||'')&&!TikTok51.is(m)&&!m.tt&&(!m.kind||m.kind==='youtube'))})).filter(t=>shown(t).length)
+ if(Lang.now!=='ko')return [];const [,crew]=await Promise.all([Data51.all().catch(()=>{}),import('/v51/crew51.js').then(m=>m.load()).catch(()=>[])]);
+ return [...crew,...SITE.trees.map((t,i)=>({...t,key:'s'+i,given:'s'+i,shelf:true,name:t.title||t.name,who:'',moments:t.moments.filter(m=>/^[\w-]{11}$/.test(m.id||'')&&!TikTok51.is(m)&&!m.tt&&(!m.kind||m.kind==='youtube')).map(m=>m.at?{...m,at:0}:m)})).filter(t=>shown(t).length)]      // 달력 예시의 날짜는 올라온 날이 아니다
+}
+// 카드의 한 줄. 친구들의 속마음은 제목이 되지 않는다(트리 안에서 따로 보인다)
+export const line=x=>x.t.crew?x.m.note||x.m.videoTitle:LT.line(x.m);
+// 트리 이름 아래: 누구 · 무엇. 누르면 그 말로 찾는다
+export function tagRow(t){
+ const l=Lang.now==='ko'?Topic.tags(t):[];if(!l.length)return null;const r=el('div','tagRow');r.append(...l.map(x=>button('',x,e=>{e.stopPropagation();LT.go('/find?q='+encodeURIComponent(x))})));return r
 }
 // 분야: 트리 이름 · 주제 · 영상 제목 · 한마디에 든 말로 가른다. 내 취향(taste.js)의 아홉 분야보다 잘게 나눈 것이라 칩에서만 쓴다
 const KPOP=/방탄|\bBTS\b|에이티즈|ATEEZ|에스파|aespa|아이브|\bIVE\b|아일릿|ILLIT|라이즈|RIIZE|리센느|RESCENE|엔믹스|NMIXX|하츠투하츠|블랙핑크|BLACKPINK|스키즈|스트레이키즈|stray ?kids|\bTXT\b|코르티스|CORTIS|세븐틴|뉴진스|아이돌|직캠|k-?pop|fancam/i;
