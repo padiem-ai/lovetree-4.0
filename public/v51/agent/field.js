@@ -22,7 +22,7 @@ function lay(){ W = innerWidth; H = innerHeight; PH = W < 700; gy = PH ? H * .71
 // ── 친구들 ───────────────────────────────────
 const L = KS.map((k, i) => { const b = el('button', 'lm'), im = el('img'); b.setAttribute('aria-label', S.name[k] + ' 콕 찌르기'); im.src = pre(k)('hi'); im.alt = ''; b.append(el('i', 'sh'), im, el('span', 'nm', S.name[k])); act.append(b);
   const l = {k, b, im, x: 0, y: 0, tx: null, ty: 0, dir: 1, pose: 'hi', ph: Math.random() * 6, hop: 0, tip: 0, tipT: 0, carry: null, busy: false, dance: 0, got: 0, say: null}; b.onclick = () => poke(l); return l; });
-const face = (l, p) => { /* 넘어지는 세 모습(아스트라 12/28 02:26): 엎드림 · 옆으로 · 뒤로 */ if (p === 'flop') p = any(['falla', 'fallb', 'fallc']); if (l.pose !== p) { l.pose = p; l.im.src = pre(l.k)(p); } };
+const face = (l, p) => { /* 넘어지는 세 모습: 엎드림 · 옆으로 · 뒤로 */ if (p === 'flop') p = any(['falla', 'fallb', 'fallc']); if (l.pose !== p) { l.pose = p; l.im.src = pre(l.k)(p); } };
 function talk(l, t, ms){ if (l.say) l.say.remove(); const s = l.say = el('div', 'say', t); act.append(s); const old = [...document.querySelectorAll('.say')]; while (old.length > (PH ? 1 : 2)) { const o = old.shift(); if (o === s) break; L.forEach(z => { if (z.say === o) z.say = null; }); o.remove(); } setTimeout(() => { if (l.say === s) { l.say = null; } s.remove(); }, ms || 1700); }
 function go(l, x, y){ return new Promise(ok => { if (l.done9) l.done9(); l.tx = x; l.ty = y; l.done9 = ok; }); }
 let last = performance.now(); function tick(t){ const dt = Math.min(1.5, Math.max(0, (t - last) / 1000)); last = t; const V = (PH ? 190 : Math.max(330, W * .27)) * pace;
