@@ -36,8 +36,8 @@ let last = performance.now(); function tick(t){ const dt = Math.min(1.5, Math.ma
   requestAnimationFrame(tick); }
 const put = (c, r, s) => { c.e.style.transform = 'translate3d(' + c.x.toFixed(1) + 'px,' + c.y.toFixed(1) + 'px,0) rotate(' + (r || 0).toFixed(1) + 'deg) scale(' + (s || 1) + ')'; };
 function home(i, n){ // 서로 겹치지 않게: 컴퓨터는 한 줄, 폰은 뒤에 셋 앞에 넷
-  if (PH) { const b = i % 2, m = b ? Math.floor(n / 2) : Math.ceil(n / 2), k = Math.floor(i / 2), w = Math.min(W * .98, sz * 1.18 * m); return [W / 2 - w / 2 + w * (k + .5) / m, gy + (b ? -H * .006 : H * .088)]; }
-  const L0 = CR[2].x + CR[2].e.offsetWidth / 2, R0 = CR[1].x - CR[1].e.offsetWidth / 2, w = Math.min(R0 - L0 - 12, sz * 1.2 * n); return [(L0 + R0) / 2 - w / 2 + w * (i + .5) / n, gy + H * .025]; }
+  if (PH) { act.style.removeProperty('--hit'); const b = i % 2, m = b ? Math.floor(n / 2) : Math.ceil(n / 2), k = Math.floor(i / 2), w = Math.min(W * .98, sz * 1.18 * m); return [W / 2 - w / 2 + w * (k + .5) / m, gy + (b ? -H * .006 : H * .088)]; }
+  const L0 = CR[2].x + CR[2].e.offsetWidth / 2, R0 = CR[1].x - CR[1].e.offsetWidth / 2, w = Math.min(R0 - L0 - 12, sz * 1.2 * n); act.style.setProperty('--hit', Math.max(44, w / n) + 'px'); return [(L0 + R0) / 2 - w / 2 + w * (i + .5) / n, gy + H * .025]; }
 function poke(l){ if (l.tipT) return; l.rest = /^fall/.test(l.pose) ? 'hi' : l.pose; l.tipT = performance.now() + 1150; face(l, 'flop'); talk(l, any(S.poke[l.k]), 1500); if (l.carry) { const c = l.carry; l.carry = null; fly(c, l.x + l.dir * sz, l.y - 10, 420).then(() => { setTimeout(() => { if (c.e.isConnected && !c.hung) l.carry = c; }, 800); }); } }
 // 영상 조각을 포물선으로
 function fly(c, x, y, ms, r){ return new Promise(ok => { const x0 = c.x, y0 = c.y, t0 = performance.now(), up = Math.min(160, 60 + Math.abs(x - x0) * .3); ms = RM ? 1 : ms / pace; (function f(){ const k = Math.min(1, (performance.now() - t0) / ms), e = k * k * (3 - 2 * k); c.x = x0 + (x - x0) * e; c.y = y0 + (y - y0) * e - Math.sin(Math.PI * k) * up; put(c, (r || 0) * e + Math.sin(Math.PI * k) * 14, .86 + .14 * e); if (k < 1) requestAnimationFrame(f); else ok(); })(); }); }
