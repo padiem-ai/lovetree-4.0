@@ -65,7 +65,7 @@ const Mine=(()=>{
  }
  const book=async(path='',method='GET')=>{const r=await fetch('/api/v5/story-books'+path,{method,credentials:'same-origin',headers:{accept:'application/json'}});if(!r.ok)throw Object.assign(Error('books'),{status:r.status});return method==='GET'?r.json():null};
  const sentBooks=()=>book().then(x=>x?.books||[]),dropBook=id=>book('/'+encodeURIComponent(id),'DELETE').catch(e=>{if(e.status!==404)throw e});
- const finger=()=>{const b=li(say('mine51_finger','gd_open'),'',away(()=>Guide51.open()));b.classList.add('mnGuide');return b};
+ const finger=()=>{const b=li(Lang.now==='ko'?'눌러서 배우기':T('gd_open'),'',away(()=>Lang.now==='ko'?Guide51.pick():Guide51.open()));b.classList.add('mnGuide');return b};
  const ask=(arrow=true)=>{const b=li(T('hb_ask'),'',()=>{shut();MyData.openFeedback(go)});b.dataset.ask='';if(!arrow)b.lastChild.remove();return b};
  const again=()=>{const b=li(T('tourAgain'),'',()=>{try{for(const k of Object.keys(localStorage))if(/^lt72\.(how|tip|walk)\.|^lt72\.pal2\.(?!rest$)|^lt72\.brandHintSeen$|^lt72\.(nudged|chNudge)$/.test(k))localStorage.removeItem(k)}catch{}b.lastChild.textContent=T('mine51_again')});b.classList.add('mnAgain');return b};
  // 디자인에 자리가 없는 우리 줄: 신고 · 이의 신청 · 내 자료 · 탈퇴는 [안전]에, 운영 공지 · 앱 설치 · 다른 판으로 가기는 [언어와 안내]에 둔다. 갈래의 수는 디자인과 같은 열하나다
@@ -123,7 +123,7 @@ const Mine=(()=>{
   near(){const c=card(none(T('loadingDots')));c.classList.add('mnNear');import('/v51/nearlog.js').then(m=>m.draw(c)).catch(()=>c.replaceChildren(failed(()=>draw('near'))));return [c]},
   // 설정: 갈래 열하나를 먼저 고르고, 고르면 그 갈래만 한 화면에. 길면 넘긴다
   set:()=>[card(...SETS.map(([k,old],i)=>{const b=li(ko(k,old),k==='lang'?Lang.code:'','set'+i);b.dataset.set=k;if(k==='lang'&&typeof Me51==='object'&&Me51.dot)b.lastChild.before(Me51.dot());return b}))],
-  help:()=>[card(finger(),li(T('howTo'),'','use'),Lang.now==='ko'&&!!Store.nick&&li('무엇이 있는지 카드로 보기','',away(()=>Taste.look()))),card(li(say('door51_notices','notices'),'','notice',!!Notices.left()),ask()),card(li(T('hb_policy'),'','policy'))],
+  help:()=>[card(finger(),li(T('howTo'),'','use'),Lang.now==='ko'&&li('사용 설명서 한곳에서 보기','',()=>window.open('/v51/docs/','_blank','noopener'))),card(li(say('door51_notices','notices'),'','notice',!!Notices.left()),ask()),card(li(T('hb_policy'),'','policy'))],
   lang(){const c=card(...Lang.rows().sort((a,b)=>LANGS.indexOf(a.lang)-LANGS.indexOf(b.lang)).map(b=>{const pick=b.onclick;b.type='button';b.className='';if(b.lang==='pt')b.textContent='Português (Brasil)';b.onclick=e=>{keep('lang');pick&&pick(e)};return b}));c.classList.add('mnLang');return [c]},
   blocks:()=>Safe.blocked(),
   // 보낸 트리와 이야기책을 한 곳에서 본다. 메모를 담은 트리 링크는 맨 위에 그렇다고 적는다(#3192). 없앤 링크는 받은 사람도 더 볼 수 없다.
