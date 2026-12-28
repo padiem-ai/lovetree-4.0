@@ -191,7 +191,7 @@ const renderLog = () => Reach.hold(log, drawLog, toWrite);
 function draw() { view = ''; paintWith(); paintHead(); face(); renderLog(); if (now?.turns.length) requestAnimationFrame(now.turns.at(-1)?.show ? atAsk : low); }
 // 카드가 여럿인 답(누구야)은 물은 말이 위에 오게 놓는다. 아래로 끌어 읽는다
 const atAsk = () => { const u = [...log.querySelectorAll('.akTurn.user')].at(-1); if (u) log.scrollTop += u.getBoundingClientRect().top - log.getBoundingClientRect().top - 8; };
-const grow = () => { inp.style.height = 'auto'; inp.style.height = Math.min(160, inp.scrollHeight || 42) + 'px'; paintWith(); };
+const grow = () => { inp.style.height = 'auto'; inp.style.height = Math.min(160, inp.scrollHeight || 44) + 'px'; paintWith(); };
 function home() { making = false; busy?.abort(); busy = null; now = blank(); draw(); }
 function fresh() { home(); if (!narrow()) inp.focus({ preventScroll: true }); }
 
@@ -393,7 +393,7 @@ function closeAsk() { if (!on) return; on = false; box.hidden = true; seat(); Re
 function checkOwner() { if (owner !== null && owner !== (Store.nick || '')) wipe(); }
 
 form.onsubmit = (e) => { e.preventDefault(); if (busy) { try { busy.abort(); } catch { /* 무시 */ } return; } const v = inp.value.trim(); if (!v) return; inp.value = ''; grow(); void ask(v); };
-inp.oninput = grow; form.onclick = (e) => { if (e.target === form) inp.focus({ preventScroll: true }); };      // 보이는 칸은 디자인의 42, 누르는 칸은 둥근 판 전체
+inp.oninput = grow;      // 보이는 줄은 디자인의 42, 누르는 칸은 위아래 1px 씩 더한 44
 inp.addEventListener('compositionstart', () => { composing = true; }); inp.addEventListener('compositionend', () => { composing = false; });
 inp.addEventListener('keydown', (e) => {
   e.stopPropagation(); if (e.isComposing || composing || e.keyCode === 229) return;      // 한글을 조합하는 중에는 보내지도 닫지도 않는다

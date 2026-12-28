@@ -3,7 +3,7 @@ import { oldHome } from './helpers/v51-mine.mjs';
 // #3215 러브트리 5.1 의 처음 안내와 화면 안내(/v51/guide.js · tips.js · pal.js): 말풍선과 손가락, 돌아다니는 친구. 친구와 찾기는 limo 파일이 본다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { REQUIRE, page, device } from './helpers/v5-server-2840.mjs';
+import { REQUIRE, device } from './helpers/v5-server-2840.mjs';
 import { listData, mockLists } from './helpers/v51-lists.mjs';
 import { tapPlay, press51, askFriend51 } from './helpers/v5-server-2840-tree.mjs';
 import { launchBrowser, skip, share, start, mine, up, ballUp } from './helpers/v51-limo.mjs';
@@ -56,8 +56,8 @@ test('#3215 처음 한 번의 말풍선과 손가락: 트리를 열 때마다 �
   assert.deepEqual(await p.evaluate(() => [document.activeElement.classList.contains('ttGo'), !!document.getElementById('brandHint')?.getClientRects().length]), [true, false], '불러서 열면 초점이 안으로');
   const at = p.locator('#tutor .ttBar b'); await p.locator('#tutor .ttBar button', { hasText: '›' }).click(); assert.match(await at.textContent(), /^2 \/ \d+$/);
   await p.keyboard.press('Escape'); await p.waitForFunction(() => !Guide51.on && !document.getElementById('tutor') && document.activeElement !== document.body, null, { timeout: 3000 });
-  // 손님은 내 메뉴가 없어 AI 창에서 연다.
-  const g = await page(browser, server.origin, { width: 390 }); await up(g, '/v51/tree?g=s2'); await askFriend51(g.p); await g.p.locator('.hbFoot button', { hasText: '이 화면 배우기' }).click(); await g.p.locator('.ltWalk').waitFor({ timeout: 8000 });      // 휴대폰의 트리 화면은 제 단추를 하나씩 짚어 준다
+  // AI 창에서도 연다(손님의 AI 창은 로그인 안내다).
+  const g = await device(browser, server.origin, { width: 390 }); await mine(g.p, '내 바다', [['파도 하나']]); await up(g, '/v51/tree?g=s2'); await askFriend51(g.p); await g.p.locator('.hbFoot button', { hasText: '이 화면 배우기' }).click(); await g.p.locator('.ltWalk').waitFor({ timeout: 8000 });      // 휴대폰의 트리 화면은 제 단추를 하나씩 짚어 준다
   assert.deepEqual([dev.errors, g.errors], [[], []]);
 });
 
