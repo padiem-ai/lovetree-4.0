@@ -330,12 +330,13 @@ const Places=(()=>{
   $id('pnCollect').hidden=$id('pnActs').hidden=Folks.only(next);      // 직접 적은 이름은 이 기기에만 있어 모으거나 셀 수 없다
   $id('pnName').textContent=People.name(next);document.title=People.name(next)+' · LoveTree';
   refreshPerson(next);
+  const busy=v=>$id('personPage').setAttribute('aria-busy',String(v));busy(true);      // 추천 트리까지 다 이은 뒤에 거둔다
   const tr=$id('pnTrouble');if(tr)tr.hidden=true;
-  try{await catalog()}catch{if(mark!==turn)return;$id('pnWait').hidden=true;personTrouble(()=>personPage(next));return}
+  try{await catalog()}catch{if(mark!==turn)return;$id('pnWait').hidden=true;busy(false);personTrouble(()=>personPage(next));return}
   if(mark!==turn)return;
   const near=[...trees.filter(t=>!Store.nick||who2(t)!==Store.nick),...Store.trees];joining=false;if(!shelfNow){fillPerson(next,near,false);joining=list.length>0}      // 회원의 것부터 보이고, 추천 트리는 받는 대로 뒤에 잇는다
   const picks=await picksOf();if(mark!==turn)return;
-  $id('pnWait').hidden=true;fillPerson(next,[...near,...picks],true)
+  $id('pnWait').hidden=true;fillPerson(next,[...near,...picks],true);busy(false)
  }
  function fillPerson(next,pool,done){
   // 공개 트리와 내 트리. 내가 공개한 트리는 내 트리 쪽 하나만 센다.

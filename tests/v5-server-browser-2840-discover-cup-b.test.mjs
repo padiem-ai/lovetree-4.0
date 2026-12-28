@@ -324,7 +324,7 @@ test('#3063 M3 5.1 러비·사람 화면: 바로 부르기·팔로우 왕복·�
   };
   const follow = (who) => '#lvBody .lvOne[data-lovee="' + who + '"] .cardFollow';
   const pressed = (p, who, on) => p.waitForFunction(({ s, on }) => { const b = document.querySelector(s); return b && getComputedStyle(b).visibility === 'visible' && b.getAttribute('aria-pressed') === String(on); }, { s: follow(who), on }, { timeout: 10000 });
-  const personReady = (p) => p.waitForFunction(() => document.querySelectorAll('#pnRail .pnCard').length > 0 && document.getElementById('pnCollect').hasAttribute('aria-pressed'), null, { timeout: 20000 });
+  const personReady = (p) => p.waitForFunction(() => document.querySelectorAll('#pnRail .pnCard').length > 0 && document.getElementById('pnCollect').hasAttribute('aria-pressed') && document.getElementById('personPage').getAttribute('aria-busy') === 'false', null, { timeout: 20000 });
 
   for (const width of [1366, 390]) {
     const dev = await device(browser, server.origin, { width });
@@ -494,7 +494,7 @@ test('#3063 v51 배치 1: 768×1024 사람 화면의 글 칸과 담기·소리·
   const { p } = dev;
   await p.setViewportSize({ width: 768, height: 1024 });
   await dev.go('/v51/p/karina');
-  await p.waitForFunction(() => !document.getElementById('personPage').hidden && document.querySelectorAll('#pnRail .pnCard').length > 0 && document.getElementById('pnCollect').hasAttribute('aria-pressed'), null, { timeout: 20000 });
+  await p.waitForFunction(() => !document.getElementById('personPage').hidden && document.querySelectorAll('#pnRail .pnCard').length > 0 && document.getElementById('pnCollect').hasAttribute('aria-pressed') && document.getElementById('personPage').getAttribute('aria-busy') === 'false', null, { timeout: 20000 });
   await settleRects(p, ['#pnNow', '#pnLine', '#pnKeep', '#pnSound', '#pnTree'], { label: '768 사람 화면 자리' });
   const got = await p.evaluate(() => {
     const box = (sel) => { const e = document.querySelector(sel), r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height, right: r.right, bottom: r.bottom }; };
