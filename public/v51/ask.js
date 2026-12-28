@@ -191,7 +191,7 @@ const renderLog = () => Reach.hold(log, drawLog, toWrite);
 function draw() { view = ''; paintWith(); paintHead(); face(); renderLog(); if (now?.turns.length) requestAnimationFrame(now.turns.at(-1)?.show ? atAsk : low); }
 // 카드가 여럿인 답(누구야)은 물은 말이 위에 오게 놓는다. 아래로 끌어 읽는다
 const atAsk = () => { const u = [...log.querySelectorAll('.akTurn.user')].at(-1); if (u) log.scrollTop += u.getBoundingClientRect().top - log.getBoundingClientRect().top - 8; };
-const grow = () => { inp.style.height = 'auto'; inp.style.height = Math.min(160, inp.scrollHeight || 44) + 'px'; paintWith(); };
+const grow = () => { inp.style.height = 'auto'; inp.style.height = Math.min(160, inp.scrollHeight || 42) + 'px'; paintWith(); };
 function home() { making = false; busy?.abort(); busy = null; now = blank(); draw(); }
 function fresh() { home(); if (!narrow()) inp.focus({ preventScroll: true }); }
 
@@ -367,7 +367,17 @@ function seat() {
   if (on && !tiny && !narrow()) root.dataset.limoSide = side; else delete root.dataset.limoSide;
   press(); dispatchEvent(new Event('resize')); globalThis.Limo51?.cover(on ? box : null);
 }
+// 손님: AI 가 켜져 있으면 로그인 안내가 먼저다(디자인 11판). 꺼져 있으면 창을 열어 순간을 찾을 수 있게 둔다.
+let gate = null;
 function openAsk(how = 'big') {
+  if (on || Store.nick) { show(how); return Promise.resolve(); }
+  return (gate ??= (async () => {
+    await Store.ready().catch(() => {}); if (!Store.nick && engine !== true) await checkStatus();
+    if (Store.nick || engine !== true) { show(how); return; }
+    if (!document.querySelector('dialog[open]')) await import('/v51/ask-guest.js').then((m) => m.hello(), () => LT.login());
+  })().finally(() => { gate = null; }));
+}
+function show(how) {
   const tiny = how === 'small'; if (on) { if (small !== tiny) resize(how); return; }
   if (stale) { location.reload(); return; }      // 앞사람의 화면이 남아 있다 — 지금 회원으로 새로 읽는다
   const back = Reach.mark(() => document.getElementById('limoBall'), () => aiGo, () => document.getElementById('brandToggle')), nick = Store.nick || '';
@@ -377,13 +387,13 @@ function openAsk(how = 'big') {
   setTimeout(() => { if (on && (!document.activeElement || document.activeElement === document.body)) Reach.put(toWrite()); }, 0);
   if (nick) void confirmWho(); void checkStatus();
 }
-const withHub = async (act) => { openAsk('small'); if (!on) return; await loadHub(); if (on && hub) act(hub); };
+const withHub = async (act) => { await openAsk('small'); if (!on) return; await loadHub(); if (on && hub) act(hub); };
 function resize(how) { small = how === 'small'; seat(); if (small) low(); }
 function closeAsk() { if (!on) return; on = false; box.hidden = true; seat(); Reach.uncover(box); globalThis.Limo51?.settle(); }
 function checkOwner() { if (owner !== null && owner !== (Store.nick || '')) wipe(); }
 
 form.onsubmit = (e) => { e.preventDefault(); if (busy) { try { busy.abort(); } catch { /* 무시 */ } return; } const v = inp.value.trim(); if (!v) return; inp.value = ''; grow(); void ask(v); };
-inp.oninput = grow;
+inp.oninput = grow; form.onclick = (e) => { if (e.target === form) inp.focus({ preventScroll: true }); };      // 보이는 칸은 디자인의 42, 누르는 칸은 둥근 판 전체
 inp.addEventListener('compositionstart', () => { composing = true; }); inp.addEventListener('compositionend', () => { composing = false; });
 inp.addEventListener('keydown', (e) => {
   e.stopPropagation(); if (e.isComposing || composing || e.keyCode === 229) return;      // 한글을 조합하는 중에는 보내지도 닫지도 않는다

@@ -30,7 +30,7 @@ export async function hints() {
 let turn = 0;
 // node: 대화 안의 자리. 새 창을 띄우지 않고 거기에 그린다.
 export async function start(text, node) {
-  await ready; const mark = ++turn, live = () => mark === turn && Ask51.holds(node), steps = el('div', 'mkSteps'), q = readIt(text), mine = known(own()); node.replaceChildren(steps);
+  await ready; const mark = ++turn, live = () => mark === turn && Ask51.holds(node), steps = el('div', 'mkSteps'), q = readIt(text), mine = known(own()), out = el('div', 'mkOut'); out.append(steps); node.replaceChildren(out);
   const step = (id, t) => { const l = crew(id, t); steps.append(l); Reach.say(l.textContent); return l; };
   step('glasses', T('mk_reading')).done(q.who.length || q.feels.length || q.words.length ? [q.who.map(call).join(' · ') || (q.words.length && !q.feels.length ? '' : T('mk_anyone')), q.both ? T('mk_together') : '', q.feels.map(feelName).join(' · '), q.words.map((w) => w.alt[0]).join(' · ')].filter(Boolean).join(' · ') : T('mk_noWho'));
   const some = q.who.length || q.feels.length || q.words.length, look = step('wave', T('mk_finding')); let far = [], failed = false; const rest = known(await shelf()); if (!live()) return;
@@ -38,7 +38,7 @@ export async function start(text, node) {
   const all = [...mine, ...rest, ...far]; let rows = some ? near(all, q) : [];
   if (!rows.length && q.words.length) rows = q.who.length || q.feels.length ? near(all, { ...q, words: [] }) : near(all, q, Math.ceil(q.words.length / 2));      // 낱말까지 맞는 것이 없으면 누구와 느낌만 본다
   if (failed) look.done((rows.length ? T('mk_foundN', { n: rows.length }) + ' · ' : '') + T('hb_openFail'), rows.length > 0, () => void start(text, node)); else look.done(T(rows.length ? 'mk_foundN' : 'mk_foundNone', { n: rows.length }));
-  const picked = once([...rows.filter((r) => r.mine), ...rows.filter((r) => !r.mine)]).slice(0, SHOW), out = el('div', 'mkOut'), weave = crew('phones', '');
+  const picked = once([...rows.filter((r) => r.mine), ...rows.filter((r) => !r.mine)]).slice(0, SHOW), weave = crew('phones', '');
   const board = show(out, picked, nameOf(q)), told = () => weave.done(board.count() ? T('mk_done') : T(q.who.length ? 'mk_none' : 'mk_more'), board.count() > 0);
   if (Store.nick && some) { const more = button('mkMore', T('mk_ytMore'), () => void youtube()); more.type = 'button'; steps.append(more);
     // 누른 때 한 번만. 모든 회원이 하루에 쓸 수 있는 수를 나눠 쓴다.
@@ -51,7 +51,7 @@ export async function start(text, node) {
         .filter((r) => { const w = of(r); return !q.who.length || (q.both ? q.who.every((p) => Folks.hit(p, w)) : q.who.some((p) => Folks.hit(p, w))); }).slice(0, SHOW - board.count());
       board.add(fit); l.done(T(fit.length ? 'mk_ytN' : 'mk_ytNone', { n: fit.length })); told(); bottom();
     }; }
-  steps.append(weave); node.append(out); told(); const bottom = () => { const log = node.closest('.akLog'); if (log) log.scrollTop = log.scrollHeight; }; requestAnimationFrame(bottom);
+  steps.append(weave); told(); const bottom = () => { const log = node.closest('.akLog'); if (log) log.scrollTop = log.scrollHeight; }; requestAnimationFrame(bottom);
 }
 // 고른 순간들: 그림을 누르면 빠지고 다시 누르면 들어온다
 //   o.off 처음에 꺼 둘 것 · o.make(고른 것, 이름, 단추) 따로 심는 길
@@ -110,7 +110,7 @@ export async function gather(first = []) {
 
 // ---------- 재생목록 주소: 대화 안에서 편다(한국어). 이미 담은 영상은 꺼 두고, 누른 때에만 심는다 ----------
 export async function unfold(text, node) {
-  await ready; const mark = ++turn, live = () => mark === turn && Ask51.holds(node), steps = el('div', 'mkSteps'), out = el('div', 'mkOut'); node.replaceChildren(steps, out);
+  await ready; const mark = ++turn, live = () => mark === turn && Ask51.holds(node), steps = el('div', 'mkSteps'), out = el('div', 'mkOut'); out.append(steps); node.replaceChildren(out);
   const step = (id, t) => { const l = crew(id, t); steps.append(l); Reach.say(l.textContent); return l; }, low = () => { const log = node.closest('.akLog'); if (log) log.scrollTop = log.scrollHeight; };
   if (new Set([...text.matchAll(/[?&]list=([\w-]+)/g)].map((m) => m[1])).size > 1) { step('laugh', '주소를 보는 중').done('재생목록은 한 번에 하나씩 가져와. 하나만 남겨 줘', false); return; }
   const l = step('laugh', '재생목록을 펼치는 중'), got = await PlaylistImport.readList(listUrl(text)); if (!live()) return;
