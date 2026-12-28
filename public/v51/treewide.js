@@ -20,22 +20,10 @@ const TreeWide=(()=>{
  gauge.innerHTML='<i id="gaugeMark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.700s-7.700-4.700-9.400-9.600C1.400 7.600 3.500 4.300 7 4.300c2 0 3.600 1 5 2.900 1.400-1.900 3-2.900 5-2.900 3.500 0 5.600 3.300 4.400 6.800-1.700 4.900-9.400 9.600-9.400 9.600z"/></svg></i><span id="gaugeBar"><i></i></span><b id="gaugeText"></b>';
  row.append(gauge);$('seeTop').after(row,bar);
  let api={};
- // ---------- 영상 바로 아래의 한 줄(디자인 11판 tidy.js): 공감 · 느낌 다섯 · [⋯] · 휴지통 · 이름 · 앞뒤 · 그날 ----------
- // 일은 원래의 것이 그대로 한다. 전에 있던 단추(원본 보기 · 이어 보기 · 영상 바꾸기 · 가위 · 언제누구 · 지우기 · 내 트리 …)는 코드에 남아 있고 화면에서만 내렸다(treewide.css 의 [data-more])
- const ko=Lang.now==='ko',BIN='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.500 7h15M9.500 7V4.500h5V7M6.500 7l1 12.500h9l1-12.500M10 10.500v6M14 10.500v6"/></svg>';
- const CUT1=ko?'이 영상 지우기':T('delete'),CUTALL=ko?'트리 전체 지우기':T('cr_delTree');
- const feels=put('tdFeels',el('span')),etc=put('tdMore',button('round','',()=>rowsOn(etc),T('showMore'))),one=put('tdBin',button('round','',()=>cutOne(),CUT1)),bin=put('nameBin',button('','',()=>cutTree(),CUTALL));
- feels.setAttribute('role','group');feels.ariaLabel=T('feelPick');etc.type=one.type=bin.type='button';etc.innerHTML='<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke="currentColor" stroke-width="3.600" stroke-linecap="round"/></svg>';one.innerHTML=bin.innerHTML=BIN;one.title=CUT1;bin.title=CUTALL;etc.setAttribute('aria-haspopup','menu');etc.setAttribute('aria-expanded','false');
- $('seeTurn').after(feels);$('seeActs').append(etc,one);$('nameGo').after(bin);if(ko&&!old)$('treeBack').textContent='‹ 이전';
- const cutTree=()=>{const t=TreePage.tree;if(own(t)&&t.key)void Care51.cut(t)},cutOne=()=>{const t=TreePage.tree;if(!own(t))return;if(t.moments.length<2){if(t.key)void Care51.cut(t);return}api.cut?.()};
- function drawRow(t,m){
-  if(old)return;const mine=own(t),cur=mood(m),word=Feel51.word(m);rowsOff();$('treePage').classList.toggle('ours',mine&&!t.draft);etc.hidden=false;one.hidden=!mine||!!t.draft;bin.hidden=!(mine&&t.key&&Care51.on());feels.hidden=!mine;if(!mine)return;
-  const dot=(k,name,press,go,cls='')=>{const b=button(cls,'',go,name);b.type='button';b.style.setProperty('--c',k<5?tints[k]:'transparent');b.dataset.n=name;b.setAttribute('aria-pressed',String(press));return b},held=feels.contains(document.activeElement)?[...feels.children].indexOf(document.activeElement):-1;
-  const plus=dot(word?cur:5,word||T('feelMore'),!!word,()=>Feel51.more(word||'',(s,w)=>api.feel?.(m.momentKey,s,w)),'feelPlus');if(!word)plus.textContent='＋';
-  feels.replaceChildren(...[0,1,2,3,4].map(k=>dot(k,feelName(k),k===cur&&!word,()=>api.feel?.(m.momentKey,k===cur&&!word?'':glyphs[k]))),plus);feels.classList.toggle('some',cur<5);if(held>=0)feels.children[held]?.focus({preventScroll:true})
- }
- // [⋯] 안의 일은 treemenu11.js 에 있다. 처음 누를 때 받는다. 휴대폰의 머리줄 ⋯ 도 같은 것을 연다
- let menu=null,opening=false;const rowsOff=()=>menu?.off(),rowsOn=by=>{if(opening)return;opening=true;void import('/v51/treemenu11.js').then(async m=>{await m.ready;opening=false;menu=m;m.on(by,{api,own,phone,ko,CUT1,CUTALL,cutOne,cutTree})},()=>{opening=false;LT.toast(T('pleaseTryAgain'))})};
+ // 영상 바로 아래의 한 줄과 [⋯](디자인 11판 tidy.js)는 treerow11.js 에 있다. 트리를 처음 열 때 받고, 오기 전에는 줄의 자리만 잡아 둔다(treewide.css). 못 받으면 전의 단추가 그대로 나온다
+ const ko=Lang.now==='ko';if(ko&&!old)$('treeBack').textContent='‹ 이전';
+ let bar11=null,job11=null;const here11=()=>document.documentElement.classList.add('row11'),get11=()=>job11??=import('/v51/treerow11.js').then(async m=>{await m.ready;bar11=m.make({own,phone,ko,put,api:()=>api});here11();return bar11},e=>{job11=null;here11();throw e});
+ const drawRow=(t,m)=>{if(old)return;if(bar11)bar11.draw(t,m);else get11().then(r=>{if(TreePage.tree&&TreePage.now)r.draw(TreePage.tree,TreePage.now)},()=>{})},rowsOff=()=>bar11?.off(),rowsOn=by=>void get11().then(r=>r.menu(by),()=>LT.toast(T('pleaseTryAgain')));
  const strips=()=>{const s=$('see').querySelector('.swap');return [s,s.querySelector('[data-strip=memo]'),s.querySelector('[data-strip=flow]')]};
  // 재생바 → 댓글 · 메모 → 이름과 단추(넓은 화면) / 재생바 → 단추 → 댓글 · 메모(좁은 화면)
  // [오늘 담은 순간] 표(newly.js): 넓은 화면은 이름 앞, 좁은 화면은 날짜와 느낌 줄의 맨 앞

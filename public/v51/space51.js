@@ -190,19 +190,8 @@ const Space51=(()=>{
  }
  // ---------- 폴더 ----------
  const nest=()=>'folders.'+(ServerApi.subject()||Store.nick),folders=()=>{const v=readJson(nest(),[]);return Array.isArray(v)?v.filter(f=>f&&f.id&&typeof f.name==='string'&&Array.isArray(f.keys)):[]},keepFolders=v=>storeLocal(nest(),v.length?JSON.stringify(v):null);
- function sheet(title,...kids){
-   const s=el('dialog','spAsk'),h=el('h2','',title),home=Reach.mark(()=>more);h.id='spAskTitle';s.setAttribute('aria-labelledby',h.id);s.append(h,...kids);s.onclick=e=>{if(e.target===s)s.close()};
-   s.addEventListener('close',()=>{s.remove();Reach.back(home,true)});document.body.append(s);s.showModal();return s
- }
- function newFolder(){
-   const i=el('input'),make=button('yes wide',T('make'),()=>{const n=i.value.trim().slice(0,20);if(!n)return;const id='f'+Date.now().toString(36);keepFolders([...folders(),{id,name:n,keys:[]}]);tab='trees';fold=id;s.close();draw()});
-   i.maxLength=20;i.placeholder=i.ariaLabel=T('folderName');i.autocomplete='off';i.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();make.click()}};const s=sheet(T('newFolder'),i,make);i.focus()
- }
- function fillFolder(){
-   const f=folders().find(f=>f.id===fold);if(!f)return;const on=new Set(f.keys),list=el('div','spPick');
-   list.append(...Store.trees.map(t=>{const b=button('mineRow','',()=>{on.has(t.key)?on.delete(t.key):on.add(t.key);b.setAttribute('aria-pressed',String(on.has(t.key)))}),s=el('span');s.append(el('b','',t.name),el('small','',T('momentsN',shown(t).length)));b.setAttribute('aria-pressed',String(on.has(t.key)));b.append(pic(shown(t)[0]||t.moments[0]),s);return b}));
-   const s=sheet(f.name,list,button('yes wide',T('doneChoosing'),()=>s.close()));s.addEventListener('close',()=>{keepFolders(folders().map(x=>x.id===f.id?{...x,keys:[...on]}:x));if(!page.hidden)draw()})
- }
+ // 폴더를 만들고 채우는 창은 누를 때 받는다(spfolder.js)
+ const folderAct=k=>void import('/v51/spfolder.js').then(m=>m[k]({folders,keepFolders,shown,pic,more,fold,open(id){tab='trees';fold=id;draw()},again(){if(!page.hidden)draw()}}),()=>LT.toast(T('listLoadFailed'))),newFolder=()=>folderAct('make'),fillFolder=()=>folderAct('fill');
  // ---------- 1년 전 오늘(디자인 11판 tidy.js 의 YearAgo): 다른 해의 오늘과 같은 날짜가 있는 날에만. 셋까지, 없으면 줄도 없다 ----------
  // 자리는 디자인의 차례다: 머리 · 메뉴 · 1년 전 오늘 · 내가 빠진 사람 · 칸 줄 · 나무 · 날짜별 · 알림 · 모으는 사람
  const againRow=el('section','lane'),againBody=el('div'),fellHead=el('h2','jnHead'),fellGo=button('line small jnAll','',()=>record()),fellRow=el('div'),pals=el('div'),DAY=864e5,againTitle=el('h2');
@@ -226,7 +215,7 @@ const Space51=(()=>{
    for(const x of list){const k=mood(x.m),d=day0(x.at);if(k<5)feels[k]++;by.set(d,[...(by.get(d)||[]),x])}
    return {id,list,days:span(list),feels,by,peak:[...by].sort((a,b)=>b[1].length-a[1].length)[0],memos:list.filter(x=>x.m.memo).length}
  }
- // 여럿이 나온 영상이 마지막이면 모두 같은 사진이 된다(디자인 11판 faceOf): 그 사람만 나온 순간 → 제목에 이름이 있는 순간 → 아직 안 쓴 순간
+ // 얼굴(디자인 11판 faceOf): 그 사람만 나온 순간 → 제목에 이름이 있는 순간 → 아직 안 쓴 순간
  function faceOf(list,p,used){
    const l=list.slice().reverse(),n=People.name(p).split(' ').at(-1),x=l.find(x=>People.wide(x.m,x.t).length===1&&!used.has(x.m.id))||l.find(x=>(x.m.videoTitle||'').includes(n)&&!used.has(x.m.id))||l.find(x=>!used.has(x.m.id))||l[0];used.add(x.m.id);return x.m
  }
@@ -257,7 +246,7 @@ const Space51=(()=>{
    days.replaceChildren(...[...by.values()].map(rows=>{const s=el('section','daySet'),h=el('h4','',dayName(when(rows[0].m))),r=el('div','dayRow');h.append(el('small','',String(rows.length)));r.append(...rows.map(shot));s.append(h,r);return s}))
  }
  const put=(nodes,none=first)=>{const l=nodes.length?nodes:[none()];plots.classList.toggle('bare',!nodes.length&&none===first);plots.classList.toggle('cards',!!nodes.length||none!==first);plots.replaceChildren(...l)};
- const unseen=()=>{if(!ko)return first();const e=el('div','my11None');e.append(el('b','','아직 본 것이 없어요'),el('p','','순간이나 트리를 보면 여기에 차례대로 남아요'),button('yes','순간 보러 가기',()=>LT.go('/moments')));return e};
+ const unseen=()=>{if(!ko)return first();void import('/v51/nearlog.js');const e=el('div','my11None');e.append(el('b','','아직 본 것이 없어요'),el('p','','순간이나 트리를 보면 여기에 차례대로 남아요'),button('yes','순간 보러 가기',()=>LT.go('/moments')));return e};
  function moments(ts){
    const on=!!term.trim()||notes,has=Topic.query(term);plots.hidden=!on&&msort==='day';days.hidden=!plots.hidden;
    if(plots.hidden){byDay(ts);return}
@@ -323,7 +312,7 @@ const Space51=(()=>{
  const tell=()=>{if(Lang.now==='ko'&&Store.trees.length)return import('/v51/nudge11.js').then(async m=>{await m.ready;if(!page.hidden&&Store.nick)m.space()},()=>{});else page.querySelector('.nudge9')?.remove()};
  // 맨 위 메뉴(spmenu11.js): 담은 것이 있을 때만 받는다. 글이 한국어뿐이라 다른 말의 화면에는 없다
  const fun=()=>{if(Lang.now==='ko'&&Store.trees.length)return import('/v51/spmenu11.js').then(async m=>{await m.ready;if(!page.hidden&&Store.nick)m.draw(page)},()=>{});else $('spFun11')?.remove()};
- // 맨 위 메뉴와 한 줄 알림은 처음에 늦게 온다. 그사이 아래의 나무와 책장을 먼저 보이면, 누르려던 것이 메뉴만큼(약 350px) 밀린다. 둘이 정해질 때까지 자리만 잡아 두고, 2초가 지나면 기다리지 않는다
+ // 메뉴와 한 줄 알림이 늦게 끼어들어 아래가 약 350px 밀리지 않게, 둘이 정해질 때까지(길어도 2초) 자리만 잡아 둔다
  let settling=0;
  function settle(jobs){
    if($('spFun11')||!jobs.some(Boolean))return;const mark=++settling,done=()=>{if(mark===settling)page.classList.remove('settling')};
