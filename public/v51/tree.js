@@ -1774,7 +1774,7 @@ function commentHeadFor(r){
  // 휴대폰의 트리 화면(pocket51.js)이 쓰는 손잡이
  const hand={get tree(){return tree},get at(){return at},get now(){return tree?now():null},screen,skin,beside,pick,choose,feel,still,autoOff,glide,label:whoLabel,get side(){return side},set side(v){side=v},order:keys=>orderWay()?.(keys),repaint(){if(tree)paint()},sound:toggleSound,halt(){screen.drop();hush=false;loud=false},
    shapes:()=>menu(),menu:()=>momentMenu(),add:()=>more(),cut(){screen.pause();void Cut51.scissors(tree,at)},rows:()=>shownTalk(),wrap(){loop=!loop;storeLocal('loop',loop?'1':'0');paint()},talked:()=>!talkLoading&&!talkFailed&&!!rowsAt};
- import('/v51/playbar51.js').then(f=>f.setup(hand),()=>{});      // #3378 재생바 아래의 조절 줄
+ import('/v51/playbar51.js').then(f=>f.setup(hand),()=>{});
  // 열린 트리를 화면과 기억에서 비운다.
  function wipe(){
    mountSaySec(false);flushTrim();Pk?.off();
