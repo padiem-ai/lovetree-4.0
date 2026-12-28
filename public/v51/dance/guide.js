@@ -2,7 +2,7 @@
 // 뒤로 가기는 안내만 닫는다.
 import { VW } from './words.js';
 
-const LIST = [['learn', 4, 'more'], ['back', 3], ['look', 3], ['view', 3], ['play', 5], ['send', 1]];      // [열쇠, 순서의 수, 덧붙이는 말]
+const LIST = [['learn', 4, 'more'], ['back', 3], ['look', 3], ['view', 3], ['play', 5], ['send', 2]];      // [열쇠, 순서의 수, 덧붙이는 말]
 const el = (t, c, x) => { const n = document.createElement(t); if (c) n.className = c; if (x != null) n.textContent = x; return n; };
 let box = null, back = null;
 function drop() {

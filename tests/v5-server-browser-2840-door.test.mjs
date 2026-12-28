@@ -194,7 +194,7 @@ test('#3376 대문의 단추는 이미 있는 기능으로 간다: 담기 · 내
   const dialog = () => p.waitForFunction(() => !!document.querySelector('dialog[open]') || Composer.on, null, { timeout: 8000 });
   await home();
   const said = await p.evaluate(() => { const all = [], go = (r) => { for (const e of r.querySelectorAll('*')) { if (e.shadowRoot) go(e.shadowRoot); if (e.matches('button,a') && e.checkVisibility()) all.push(e.textContent.trim() || e.getAttribute('aria-label')); } }; go(document.getElementById('door').shadowRoot); return all; });
-  for (const gone of ['맡겨 보기', '나도 시켜 보기', '사용 설명서']) assert.equal(said.some((x) => x?.includes(gone)), false, '아직 없는 기능의 단추: ' + gone);
+  for (const gone of ['맡겨 보기', '나도 시켜 보기']) assert.equal(said.some((x) => x?.includes(gone)), false, '아직 없는 기능의 단추: ' + gone);
   assert.ok(said.includes('내 성적표 보기')); await p.locator('#door #cardShow').getByRole('button', { name: '내 성적표 보기' }).click(); await p.waitForFunction(() => document.getElementById('join').open, null, { timeout: 8000 }); await home();      // 손님은 들어온 뒤에
   await p.locator('#door #chanShow').getByRole('button', { name: '내 채널 담기' }).click(); await dialog(); await home();
   await p.locator('#door #shelf button').first().click(); await dialog(); await home();
@@ -251,7 +251,7 @@ test('#3213 11 손님도 약관과 처리방침 · 공지사항에 닿고, 이�
     assert.ok(api.length <= 4 && !api.includes('/api/v5/play-counts'), width + ': 서버 요청 ' + api.join(' ')); assert.ok(pics <= 47, width + ': 그림 요청 ' + pics); assert.equal(asked.some((u) => /playcard|boards51/.test(u.pathname)), false, width + ': 아래 칸의 자료는 나중에');
     await walk(p); await p.evaluate(() => { document.getElementById('door').scrollTop = 1e6; }); await p.waitForTimeout(300);
     const foot = p.locator('#myDataFoot'); for (const name of ['개인정보 처리방침', '이용약관', '의견 보내기']) assert.equal(await foot.getByText(name, { exact: true }).isVisible(), true, width + ': ' + name);
-    assert.deepEqual(await p.evaluate(() => [...document.getElementById('door').shadowRoot.querySelectorAll('#styles footer > *')].map((e) => e.textContent.trim())), ['LoveTree by Limone', '사용법공지사항러브트리 4.1', '맨 위로']);
+    assert.deepEqual(await p.evaluate(() => [...document.getElementById('door').shadowRoot.querySelectorAll('#styles footer > *')].map((e) => e.textContent.trim())), ['LoveTree by Limone', '사용법사용 설명서공지사항러브트리 4.1', '맨 위로']);
     for (const [name, key] of [['이용약관', 'terms'], ['개인정보 처리방침', 'privacy']]) { const href = await foot.getByText(name, { exact: true }).getAttribute('href'); assert.equal(href, await p.evaluate((k) => MyData.links[k], key)); assert.match(href, /^(https:\/\/|\/)/); await foot.getByText(name, { exact: true }).click({ trial: true }); }
     await g.go('/v51/'); await front(p); await p.evaluate(() => { document.getElementById('door').shadowRoot.querySelector('[data-notice]').click(); }); await p.waitForFunction(() => !!document.querySelector('dialog[open]'), null, { timeout: 6000 }); assert.equal(await p.evaluate(() => document.getElementById('join').open), false, width + ': 공지사항은 로그인 없이');
     assert.deepEqual(g.errors, []); await g.ctx.close();
