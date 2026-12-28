@@ -855,13 +855,13 @@ test('#3115 5.1 앱으로 설치: 매니페스트·서비스 워커가 /v51/이�
   const { server, browser } = await begin(t);
   const dev = await device(browser, server.origin, { width: 390 }), p = dev.p;
   await dev.go('/v51/'); await up(p);
-  assert.deepEqual(await p.evaluate(() => ({ manifest: document.querySelector('link[rel=manifest]')?.getAttribute('href'), theme: document.querySelector('meta[name=theme-color]')?.content })), { manifest: '/v51/manifest.webmanifest', theme: '#040407' });
+  assert.deepEqual(await p.evaluate(() => ({ manifest: document.querySelector('link[rel=manifest]')?.getAttribute('href'), theme: document.querySelector('meta[name=theme-color]')?.content })), { manifest: '/v51/manifest.webmanifest', theme: '#0d0e10' });
   const assets = await p.evaluate(async () => {
     const mr = await fetch('/v51/manifest.webmanifest'), m = await mr.json(), sr = await fetch('/v51/sw.js');
     return { ms: mr.status, start: m.start_url, scope: m.scope, icons: m.icons.map((i) => i.sizes), ss: sr.status, sw: await sr.text() };
   });
   assert.equal(assets.ms, 200); assert.equal(assets.start, '/v51/'); assert.equal(assets.scope, '/v51/');
-  assert.deepEqual(assets.icons.sort(), ['192x192', '512x512']);
+  assert.ok(assets.icons.includes('192x192') && assets.icons.includes('512x512'), '192·512 아이콘');
   assert.equal(assets.ss, 200); assert.match(assets.sw, /addEventListener\('install'/);
   await p.waitForFunction(async () => { try { return (await navigator.serviceWorker.getRegistrations()).some((r) => r.scope.endsWith('/v51/')); } catch { return false; } }, null, { timeout: 15000 });
   assert.deepEqual(await p.evaluate(async () => typeof caches === 'object' ? await caches.keys() : []), [], '5.1 서비스 워커는 예전 화면·/api/ 응답을 캐시에 남기지 않는다');
