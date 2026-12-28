@@ -1536,7 +1536,7 @@ test('#3063 M1 5.1 홈: 손님 첫 화면 골격·잠금, 로그인 홈 이유 �
     await g.p.locator('#menu [data-do="' + doName + '"]').click();
     await g.p.waitForFunction(() => document.getElementById('join')?.open === true, null, { timeout: 5000 }).catch(() => {});
     const s = await g.p.evaluate(() => ({ path: location.pathname, join: document.getElementById('join').open, nick: Store.nick, title: document.getElementById('joinName').textContent, myhome: !document.getElementById('myhome').hidden }));
-    assert.deepEqual([s.path, s.join, s.nick, s.title, s.myhome], ['/v51/', true, '', '로그인', true], '손님 잠금 ' + label + ': ' + JSON.stringify(s));
+    assert.deepEqual([s.path, s.join, s.nick, s.title, s.myhome], ['/v51/', true, '', doName === 'browse' ? '러비들이 멈춘 순간' : '누군가의 트리', true], '손님 잠금 ' + label + ': ' + JSON.stringify(s));
   }
   await g.p.setViewportSize({ width: 390, height: 844 });
   // 주소로 직접 열어도 /v51/ 첫 화면에 두고 로그인 창을 띄운다.
@@ -1832,7 +1832,7 @@ test('#3063 M2 5.1 목록·릴·트리: 손님 잠금, 순간 카드 목록(검�
   // 카드를 누르면 그 순간부터 그 칩의 순간만 이어진다 → [목록]으로 돌아오면 고른 칩 그대로
   await p.locator('#mmGrid .mmCell .mCard').first().click();
   await p.waitForFunction(() => location.pathname === '/v51/reel' && !document.getElementById('reel').hidden && document.getElementById('rlRange').textContent.trim() === '팔로우' && Reel.list.length === 2, null, { timeout: 15000 });
-  assert.equal(await p.locator('#rlGrid').textContent(), '목록', '릴의 목록 단추'); assert.deepEqual(await pressables(p, '#reel #rlTop'), [], '릴 1366 머리줄 누름 칸 44px');
+  assert.equal(await p.locator('#rlGrid').textContent(), '이전', '릴의 목록 단추'); assert.deepEqual(await pressables(p, '#reel #rlTop'), [], '릴 1366 머리줄 누름 칸 44px');
   await p.waitForFunction(() => Recent.clips().size === 1, null, { timeout: 15000 });      // 6초 넘게 보면 방금 본 것이 된다
   await p.locator('#rlGrid').click();
   await p.waitForFunction(() => location.pathname === '/v51/moments' && !document.getElementById('moments').hidden && document.querySelectorAll('#mmGrid .mmCell').length === 2 && !!document.querySelector('#mmChips [data-k=seen]'), null, { timeout: 10000 });

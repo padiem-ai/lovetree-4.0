@@ -224,7 +224,8 @@ test('#3213 28 · 29 러비 한 사람과 사람 화면: 카드 · 차례 · 넘
     const hits = await p.evaluate(auditHitOwners, { within: '#personPage' }); assert.deepEqual(hits.small, [], w + ': 누름 칸 44');
   }
   assert.deepEqual(await p.locator('#pnSort button').allTextContents(), ['최신', '많이 담긴']);
-  const at = Object.fromEntries(data.flatMap((x) => x.moments.map((m) => [m.id, m.at]))), keys = () => p.locator('#pnRail .pnCard').evaluateAll((l) => l.map((e) => e.dataset.k)), was = await keys();
+  const at = Object.fromEntries(data.flatMap((x) => x.moments.map((m) => [m.id, m.at]))), keys = () => p.locator('#pnRail .pnCard').evaluateAll((l) => l.map((e) => e.dataset.k)), was = (await keys()).filter((k) => at[k]);      // 추천 트리의 순간은 날짜가 없어 뒤에 선다
+  assert.deepEqual((await keys()).slice(0, was.length), was, '회원의 것이 먼저');
   assert.deepEqual(was, was.slice().sort((a, b) => (at[a] < at[b] ? 1 : -1)), '처음은 최신');
   await p.locator('#pnTrees .railGo.next').click(); await p.waitForFunction(() => document.querySelector('#pnTrees .rail').scrollLeft > 100 && !document.querySelector('#pnTrees .railGo.prev').hidden, null, { timeout: 5000 });
   await p.locator('#pnSort button').nth(1).click(); assert.equal(await p.locator('#pnSort button').nth(1).getAttribute('aria-pressed'), 'true'); assert.ok(['mo-4-4', 'mo-9-same'].includes((await keys())[0]), '둘이 담은 자리가 맨 앞');

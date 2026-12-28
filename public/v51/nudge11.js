@@ -9,7 +9,7 @@ const { el, button } = LT, WAIT = 6 * 36e5, KO = {
   story: '네가 적은 속마음 {n}개가 책 한 권이 돼. 친구에게 보내도 돼', storyGo: '이야기책 만들기',
   near: '가장 가까운 자리에서 볼래? 티켓은 손으로 끊어. 메뉴의 [체험] 에 있어', nearGo: '공연 고르기',
   movie: '네 순간이 뮤비가 돼. 속마음이 가사처럼 나와', movieGo: '뮤비 보기',
-  find: '이름, 느낌, 속마음에 적은 말까지 다 찾아 줄게', findGo: '알겠어',
+  find: '이름, 느낌, 속마음에 적은 말까지 다 찾아 줄게. 찾은 다음엔 몇 개만 골라 달라고 해도 돼', findGo: '알겠어',
   off: '그만 보기'
 };
 export const keys = Object.keys(KO);
@@ -42,9 +42,9 @@ export function row(words, go, act, off, name = say('off')) {
   const stop = () => { off(); w.remove(); }; w.append(i, el('p', '', words), button('nudgeGo', go, () => { stop(); act(); }), button('nudgeX', '✕', stop, name)); return w;
 }
 const free = () => Date.now() - Math.max(0, ...Object.values(done()).map(Number).filter(Number.isFinite)) >= WAIT;
-function line(list, core) {
+function line(list, core, shut = () => {}) {
   const had = done(); if (Lang.now !== 'ko' || !Store.nick || list === SPACE && !free()) return null;
-  const c = list === SPACE ? counts() : null; if (c) { c.fields = core.fields(); c.top = core.people()[0] || c.fields[0]; c.to = c.top && core.to9(core.sheet(c.top[0])); } for (const f of list) { const x = f(c); if (x && !had[x[0]]) return row(say(x[0], x[1]), say(x[0] + 'Go'), x[2], () => end(x[0])); } return null;
+  const c = list === SPACE ? counts() : null; if (c) { c.fields = core.fields(); c.top = core.people()[0] || c.fields[0]; c.to = c.top && core.to9(core.sheet(c.top[0])); } for (const f of list) { const x = f(c); if (x && !had[x[0]]) return row(say(x[0], x[1]), say(x[0] + 'Go'), x[2], () => { end(x[0]); shut(); }); } return null;
 }
 // 나의 공간: 머리 바로 아래. 이미 떠 있으면 그대로 둔다
 let busy = false;
@@ -53,4 +53,5 @@ export async function space() {
   busy = true; const core = await import('/v51/report-core.js').catch(() => null); busy = false; const head = find(); if (!core || !head) return;      // 수는 성적표와 같은 셈으로
   const w = line(SPACE, core); if (w) head.after(w);
 }
-export function find(host) { host.querySelector('.nudge9')?.remove(); const w = line([() => ['find', {}, () => {}]]); if (w) host.append(w); }
+// 찾기의 첫 화면 맨 위. 놓는 일은 find.js 가 한다. shut: 닫거나 알겠다고 했을 때
+export const find = (shut) => line([() => ['find', {}, () => {}]], null, shut);

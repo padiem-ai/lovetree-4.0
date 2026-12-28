@@ -210,8 +210,9 @@ dialog>strong{font-size:25px;font-weight:820;letter-spacing:-.055em;line-height:
 #sprout svg{display:block;width:100%;margin-top:2px}
 #sprout path{stroke:#93b340;stroke-width:4;stroke-linecap:round;stroke-dasharray:1;animation:root .85s .18s ease-out both}
 @keyframes root{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+#joinSay{margin:-6px auto 4px;max-width:17em;text-align:center;font-size:15px;line-height:1.5;font-weight:600;opacity:.7;word-break:var(--wrap,keep-all);text-wrap:balance;white-space:pre-line}#joinSay:empty{display:none}
 #joinLemon,#mePic{height:74px}
-#joinName{text-wrap:balance}#joinSay{margin:-6px auto 4px;max-width:17em;text-align:center;font-size:15px;line-height:1.5;font-weight:600;opacity:.7;word-break:keep-all;white-space:pre-line;text-wrap:balance}#joinSay:empty{display:none}
+#joinName{text-wrap:balance}
 #sprout:not([hidden])~#joinLemon{position:absolute;left:20px;top:18px;height:58px}
 .step{display:none;width:100%;gap:9px;margin-top:8px}
 [data-step=who] .who,[data-step=nick] .nick{display:grid}
