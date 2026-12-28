@@ -154,7 +154,7 @@ test('#3063 Mㅁ 5.1 AI에게 묻기: 흘러나옴·멈춤·끊김·다시 묻�
   assert.equal(await p.locator('#askBox').isHidden(), true, '닫기 단추로 닫는다');
   await p.evaluate(() => { document.getElementById('seeShape').focus(); window.openAsk(); });
   await p.locator('#askBox:not([hidden])').waitFor({ timeout: 5000 });
-  await p.waitForFunction(() => document.getElementById('askNote').textContent.includes('러브트리에 담긴 순간에서 바로 찾아요'), null, { timeout: 6000 });
+  await p.waitForFunction(() => document.getElementById('askNote').textContent.includes('지어내지 않아요. 모아 둔 정보를 먼저 보고'), null, { timeout: 6000 });
   await backBtn.click();
   assert.ok((await logText()).includes('limited 뒤 답'), '닫았다 열면 첫 화면이고, 이번 대화는 [아까 대화 이어서] 로 돌아간다');
   const n3 = askedCount(), t3 = await turns();

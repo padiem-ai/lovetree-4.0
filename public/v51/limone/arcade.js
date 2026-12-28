@@ -131,6 +131,8 @@ function blocked(m){
  $('.after')?.insertAdjacentHTML('afterbegin','<p class="stRule pkMissed" role="status">'+esc(T('pk_missed'))+'</p>');
  setTimeout(()=>{if(scene===mark&&now===r&&modal.open)r.skip()},2200);return true
 }
+// 11판부터 장면에 적는 말은 '속마음' 이다. 다른 말에서는 사전의 말 그대로
+const noteWord=()=>Lang.now==='ko'?PW('note'):T('note');
 const allMissed=r=>r.rows.every(m=>m.missed);
 // 창을 닫는다. 주소로 바로 들어온 방이면 대문으로 간다.
 function leave(){hooks.remakeStop?.();if(history.state?.root||!history.state?.arcade&&atRoom()){shut();LT.swap('/')}else history.back()}
@@ -200,7 +202,7 @@ function guide(i){
 function open(id,{incoming=null,own=null,plain=false}={}){
  const g=catalog.get(id);if(!g)return LT.toast(T('playNotFound'));
  if(!plain&&hooks.open?.(id,{incoming,own}))return;
- if(pairs.includes(id))return two(g);
+ if(pairs.includes(id))return two(g,'',own?.moments||[],own?.play?.who||'');
  if(NEW7.includes(id))return newRound(id,{g,incoming,own});
  const chosen=own||(incoming?.play.custom?incoming:null);
  const rows=chosen?chosen.moments.filter(canPlay).slice(0,30).map(m=>({...m,note:openNote(m),end:m.whole?Math.max(m.end,1):m.end,momentKey:newKey(),memo:''})):moments(boards[g.board]);
@@ -267,7 +269,7 @@ function renderRound(r){
  const {id,g,rows,at,log,score}=r,n=rows.length,m=rows[at],last=at===n-1,cus=r.custom||!!r.pack;now=r;r.choose=null;
  let say=m.note||(at?'':r.word)||(cus?'':descOf(g)),options=[last?T('results2'):T('nextMoment')],tail='',label=at+1+' / '+n,spot=at,main=-1;
  const range=(v,min=0,max=100,step=1)=>'<div class="slide"><input type="range" aria-label="'+T('heart2')+'" min="'+min+'" max="'+max+'" value="'+v+'" step="'+step+'"><output></output></div>';
- const msg='<input type="text" maxlength="44" placeholder="'+T('note')+'" aria-label="'+T('note')+'">',me=r.who||(cus?T('me'):T('suga'));
+ const msg='<input type="text" maxlength="44" placeholder="'+esc(noteWord())+'" aria-label="'+esc(noteWord())+'">',me=r.who||(cus?T('me'):T('suga'));
  if(id==='laugh'){say=r.pack&&m.note||T('didYouLaugh');options=[T('heldIt'),T('iLaughed')]}
  else if(id==='woni'){options=[T('notYet'),T('iFell')];tail=range(r.score)}
  else if(id==='men'){say=r.custom?m.note:r.reveal?m.who+' · '+m.note:m.country;options=r.custom||r.reveal?[T('heldOut'),T('lostHere')]:[T('showName')]}
@@ -511,7 +513,8 @@ async function facesPlay(r){
 // ---------- 멈춰 봐 ----------
 // 영상이 흐르는 동안 [여기] 한 번. 내 빛 → 친구 빛 → 몇 초 차이인지 → 친구의 앞뒤 7초.
 function halting(r,m){
- const friend=r.incoming?T('friend'):r.custom?T('first'):T(r.pack?'pk_all':'lovetreePick'),sc=r.sc,cord=line(m,friend,sc.film),box=$('.answers'),mark=scene,word=document.createElement('p');word.className='hush';
+ // 편의 자리는 사람들이 제일 많이 돌려 본 순간이다. 친구가 보낸 편도 같은 문제를 풀어 몇 초 차이인지로 견준다
+ const most=!!r.pack&&!!hooks.far&&(!r.incoming||!!r.incoming.play?.pack),friend=most?T('pk_all'):r.incoming?T('friend'):r.custom?T('first'):T('lovetreePick'),sc=r.sc,cord=line(m,friend,sc.film),box=$('.answers'),mark=scene,word=document.createElement('p');word.className='hush';
  sc.el.querySelector('.sc-board').append(cord.el);const note=sc.notes[1];note.dataset.hand=1;note.replaceChildren(word);sc.el.classList.add('corded');
  const live=()=>scene===mark;
  const tell=text=>{const n=document.createElement('strong');n.className='bang';n.textContent=text;word.replaceChildren(n);bang(n)};
@@ -521,8 +524,8 @@ function halting(r,m){
  const here=box.firstElementChild;here.removeAttribute('data-answer');box.classList.add('here');here.onclick=()=>{
   const t=film?.time;if(!film?.ready||!t||t<m.start-.5)return;
   const at=Math.min(m.end,Math.max(m.start,t));film.pause();hook=null;here.disabled=true;r.stop=at;
-  cord.set(at,text=>{if(!live())return;tell(text);const s=document.createElement('span');s.textContent=friend+' '+stamp(m.hit)+' · '+T('me')+' '+stamp(at);word.append(s)});
-  setTimeout(()=>{if(!live())return;box.classList.remove('here');pick([T('onceMore'),again],[T('results2'),()=>{const own={...m,momentKey:newKey(),start:Math.max(0,at-4),end:at+4,hit:at,note:''};r.log.push({at:0,choice:stamp(at)});finish({...r,rows:[own,m]},(Math.abs(at-m.hit)<=3?T('secApart',(Math.round(Math.abs(at-m.hit)*10)/10).toFixed(1)):T('stoppedAtX',stamp(at))),0)}]);theirs()},3400)
+  cord.set(at,text=>{if(!live())return;tell(most?hooks.far(Math.round(Math.abs(at-m.hit)*10)/10):text);const s=document.createElement('span');s.textContent=(most?PW('mostSeen'):friend)+' '+stamp(m.hit)+' · '+T('me')+' '+stamp(at);word.append(s)});
+  setTimeout(()=>{if(!live())return;box.classList.remove('here');pick([T('onceMore'),again],[T('results2'),()=>{const own={...m,momentKey:newKey(),start:Math.max(0,at-4),end:at+4,hit:at,note:''};r.log.push({at:0,choice:stamp(at)});finish({...r,rows:[own,m]},(most||Math.abs(at-m.hit)<=3?T('secApart',(Math.round(Math.abs(at-m.hit)*10)/10).toFixed(1)):T('stoppedAtX',stamp(at))),0)}]);theirs()},3400)
  };
  hook={tick:(v,t)=>cord.tick(t),end(){if(!live())return;hook=null;tell(T('friendHere',friend));cord.el.querySelector('.you').classList.add('on');box.classList.remove('here');pick([T('onceMore'),again]);theirs()}}
 }
@@ -551,12 +554,13 @@ function roomNotice(title,note=''){
  $('#roomHome').onclick=()=>{shut();LT.swap('/')};
 }
 // #3050: 손님이 둘이서 놀이 카드를 누르면 로그인 창 대신 예시 판으로 바로 해 본다.
-function pairExample(g){
- const rows=official(g);
+function pairExample(g,mine=[]){
+ const rows=mine.length?mine:official(g);
  if(!rows.length)return LT.toast(T('noSavedMoments'));
  renderRound({g,id:g.id,incoming:null,custom:false,rows,at:0,log:[],score:0,mode:'중계',big:null})
 }
-async function two(g,key='',mine=[]){
+// of: 러비톡에서 고른 그룹. 다시 들어와도 같은 장면에서 고르게 이 탭에 그룹 이름표만 적는다
+async function two(g,key='',mine=[],of=''){
  // #3311: 코드 없이 연 방 주소 — 회원도 손님도 안내와 [홈으로]를 보고, 방을 묻지 않는다. 회원에게는 다른 방 오류처럼 알림도 띄운다.
  if(!g&&!key){if(Store.nick)LT.toast(T('cantOpenTheRoom'));return roomNotice(T('cantOpenTheRoom'))}
  // #3034 5): 저장 불러오기가 끝나기 전에 눌러도 로그인 여부를 먼저 기다린다(로그인한 사람에게 로그인 안내가 뜨지 않게).
@@ -569,7 +573,7 @@ async function two(g,key='',mine=[]){
      if(state==='expired')return roomNotice(T('roomExpired'));
      return loginGate(g?.id||null);
    }
-   return pairExample(g);
+   return pairExample(g,mine);
  }}
  if(!key){raise('round staged')}
  const mark=++scene;let room;
@@ -584,8 +588,9 @@ async function two(g,key='',mine=[]){
    leave();return
  }
  if(mark!==scene)return;
- if(!key){sessionStorage.setItem('lt72.host.'+room.key,'1');storeLocal('rooms',JSON.stringify([room.key,...readJson('rooms',[])].slice(0,60)))}
+ if(!key){sessionStorage.setItem('lt72.host.'+room.key,'1');storeLocal('rooms',JSON.stringify([room.key,...readJson('rooms',[])].slice(0,60)));if(of)sessionStorage.setItem('lt72.own.'+room.key,of)}
  const spec=g||catalog.get(room.game);if(!spec)return LT.swap('/');
+ if(key&&!mine.length&&spec.id==='talk'&&sessionStorage.getItem('lt72.own.'+key)){mine=await hooks.talkScenes?.(sessionStorage.getItem('lt72.own.'+key)).catch(()=>[])||[];if(mark!==scene)return}
  history.replaceState({...history.state,inside:true,arcade:true,root:history.state?.arcade?!!history.state.root:!!key},'','/v51/room?k='+room.key);
  const r={g:spec,id:spec.id,rows:[],log:[],at:0,custom:false,genre:'',room:true,incoming:null},opts=mine.length?mine:official(spec);
  function refresh(v,at=-1){
@@ -596,12 +601,14 @@ async function two(g,key='',mine=[]){
    // 처음 골라 놓는 칸은 지금까지 가장 덜 담긴 영상이다(늘 첫 칸이면 여섯 칸이 모두 같은 영상이 된다).
    if(at<0){const used=m=>rows.filter(x=>x.id===m.id).length;at=opts.reduce((b,m,i)=>used(m)<used(opts[b])?i:b,0)}
    const who=v.role===-1?T('watchingTogether'):active?T('myTurn'):T('friendsTurn');
+   const tip=spec.id==='talk'&&v.role!==-1?hooks.talkTip?.(v,active)||'':'';r.tipped=!!tip;
    // 내 차례에는 고르고 있는 순간이 다음 자리에 미리 놓인다.
    r.deck=active?[...rows,{...opts[at],momentKey:'pick'+opts[at].momentKey}]:rows;
    stage(r,{m:active?opts[at]:rows.at(-1)||null,at:Math.max(0,r.deck.length-1),label:who+' · '+v.rev+' / 6',say:spec.id==='talk'?undefined:active?spec.id==='duel'?T('whichMomentWillYouAnswer'):T('whichMomentWillYouPlant'):T('yourFriendIsChoosing'),
     extra:'<span id="paired">'+both(v)+'</span><button class="chip" id="invite">'+esc(T('inviteAFriend'))+' '+icon('share')+'</button>',
-    tail:active?pickList(opts,at)+'<input type="text" maxlength="44" placeholder="'+T('note')+'" aria-label="'+T('note')+'">':rows.length?'':'<div class="waitFirst"><img src="/v5/lemon/phones.png" alt="">'+T('yourFriendIsChoosing')+'</div>',
-    answers:active?'<button id="write">'+T('writeMine')+'</button>'+(v.rev?'<button id="done">'+(spec.id==='duel'?T('iLose'):T('finishTree'))+'</button>':'')+'<button class="main" id="send">'+({duel:T('andOneMore'),talk:T('reply'),duo:T('pickThisMoment')}[spec.id])+'</button>':''});
+    tail:(tip?'<p class="stRule">'+esc(tip)+'</p>':'')+(active?pickList(opts,at)+'<input type="text" maxlength="44" placeholder="'+esc(noteWord())+'" aria-label="'+esc(noteWord())+'">':rows.length?'':'<div class="waitFirst"><img src="/v5/lemon/phones.png" alt="">'+T('yourFriendIsChoosing')+'</div>'),
+    answers:active?'<button id="write">'+T('writeMine')+'</button>'+(v.rev?'<button id="done">'+(spec.id==='duel'?T('iLose'):T('finishTree'))+'</button>':'')+'<button class="main" id="send">'+({duel:T('andOneMore'),talk:v.rev||!tip?T('reply'):PW('send'),duo:T('pickThisMoment')}[spec.id])+'</button>':''});
+   if(tip&&v.rev===1&&!v.paired&&!active)$('#invite').classList.add('yes');
    if($('#alter'))$('#alter').onclick=()=>ownRoom(spec,v.key);
    const token=scene,typed=$('#panel input[type=text]');let busy=false;
    // 놀이별 안내: 둘이 하는 놀이도 처음 한 번만(방을 만든 사람에게).

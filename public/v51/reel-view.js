@@ -390,7 +390,7 @@ export function view({names,lent}){
    // #3021: 예시 트리의 레몬 친구는 실제 회원이 아니므로 팔로우 단추를 두지 않는다.
    if(!mine&&!t.shelf&&t.who)rows.append(row(on?T('following'):T('followThisPerson'),()=>follow(t.owner,!on),'',on?'on':''));
    if(dots){const b=row(T('sfReportBlock'),()=>{const go=dots;shut();go.click()});b.id='rl_safe';rows.append(b)}
-   rows.append(row(T('whatToWatch'),ranges),row(T('info'),info),row(T('afterX',{x:again?T('repeat'):T('next2')}),()=>{again=!again;shut();paint();queue()}));
+   rows.append(row(T('whatToWatch'),ranges),askOf(x)?row(WHAT.name,()=>void what(),WHAT.rowSay):row(T('info'),info),row(T('afterX',{x:again?T('repeat'):T('next2')}),()=>{again=!again;shut();paint();queue()}));
    slide('who',t.shelf?T('lovetreePick'):t.person||t.name,rows)
  }
  const fansCache=new Map();let fanSeq=0;
