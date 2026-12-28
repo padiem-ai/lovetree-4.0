@@ -600,7 +600,8 @@ test('#3063 5.1 놀이: 메뉴와 안의 이름이 같고, 규칙은 첫 장면�
   await a.p.evaluate(() => account.discoverCreate({ source: 'link', videoId: 'padiem00002', start: 3, end: 9, title: '이 소품 뭐야', subjectName: '', subjectType: 'etc', reason: '', visibility: 'public' }));
   const q = b.p;
   failList = true; await lobby63(q);
-  assert.match(await inArcade63(q, '.fbNote').textContent(), /다시 시도/);
+  // 추천은 바로 보이고, 못 불러왔다는 말은 요청이 실패한 뒤에 뜬다. 그 말이 뜰 때까지 기다린다
+  await inArcade63(q, '.fbNote').filter({ hasText: /다시 시도/ }).waitFor({ timeout: 10000 });
   failList = false; await inArcade63(q, '#findRetry').click();
   await q.waitForFunction(() => /러비/.test(document.getElementById('arcade').shadowRoot.querySelector('[data-find="0"] small').textContent), null, { timeout: 10000 });
   assert.equal((await inArcade63(q, '.fbList').textContent()).includes('카리나'), false, '목록에는 이름이 없다');

@@ -1618,6 +1618,8 @@ test('#3063 M1 5.1 홈: 손님 첫 화면 골격·잠금, 로그인 홈 이유 �
   await p.locator('#mine[open]').waitFor({ timeout: 5000 });
   assert.equal(await p.evaluate(() => document.getElementById('me').open || !!document.getElementById('quickOut')), false, '내 메뉴가 먼저이고 전의 두 칸은 없다');
   assert.deepEqual([await p.locator('#mine .mnMe').innerText(), await p.locator('#mine button.mnLi').last().innerText()].map((x) => x.replace(/\s+/g, ' ').trim()), ['tester_a 프로필 고치기 ›', '나가기'], '맨 위 줄과 맨 아래 줄');
+  // 모양 파일이 늦게 와도, 연필은 모양과 함께 나온다(늦으면 크기 없는 단추가 먼저 보이고 누름 칸이 없었다)
+  await p.route(/mine11[^/]*\.css/, async (r) => { await new Promise((ok) => setTimeout(ok, 500)); await r.fallback(); });
   await p.locator('#mine .mnMe').click();
   await p.waitForFunction(() => document.getElementById('me')?.open === true && !document.getElementById('mine').open, null, { timeout: 5000 });
   await p.waitForFunction(() => { const b = document.getElementById('meNickGo'), r = b?.getBoundingClientRect(); return !!r?.width && b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); });
