@@ -56,7 +56,7 @@ const Share=(()=>{
   if(!(box.open&&now?.tree?.key===tree.key))sayRange(null);
   hideFail();hideLink();Invite.fill({play,tree,done});if(typeof Storybook==='object')Storybook.shared(tree);
   $('shareName').textContent=name;$('sharePic').removeAttribute('src');
-  $('shareForms').hidden=!canShape;$('formPick').hidden=!canShape;
+  $('shareSave').hidden=false;$('shareForms').hidden=!canShape;$('formPick').hidden=!canShape;
   $('formPick').querySelectorAll('button').forEach(b=>{b.setAttribute('aria-pressed',String(b.value===f));b.onclick=()=>{if(b.value!==f)open(tree,{skin,at,form:b.value,bare,asked,persist:true})}});
   if(revokeBtn){
    revokeBtn.hidden=true;
@@ -132,6 +132,16 @@ const Share=(()=>{
    w.loading=false;
    if(w===now)paintRevoke()
   }
+ }
+ // #3376: 이미 만든 주소 하나(이야기책)를 이 창으로 보낸다. 서버에 새로 남기는 것은 없다. 그림은 보여 주기만 하고 저장하는 단추는 두지 않는다.
+ async function link({url,name,draw,say=[],note=''}){
+  clearTimeout(wait);hideFail();hideLink();sayRange(null);Invite.fill({story:say});if(typeof Storybook==='object')Storybook.shared(null);
+  for(const id of ['shareMemo','shareForms','formPick','shareSave'])$(id).hidden=true;
+  const w=now={tree:{moments:[]},name,url,pic:null,sid:'',told:'',ready:true,loading:false,sending:0};paintRevoke();
+  $('shareName').textContent=name;$('sharePic').removeAttribute('src');if(note)showFail(note);
+  box.classList.add('busy');if(!box.open)box.showModal();
+  const cv=await Promise.resolve().then(draw).catch(()=>null);if(!current(w))return;
+  if(cv)$('sharePic').src=cv.toDataURL('image/jpeg',.86);box.classList.remove('busy')
  }
  // 열람 권한과 둘러보기 소개는 별개다. 둘 중 하나를 못 읽으면 공개로 짐작하지 않는다.
  const turns=new Map(),turn=key=>turns.get(key)||0;
@@ -677,5 +687,5 @@ const Share=(()=>{
  // 서버가 바쁘거나 연결이 안 되거나 차단 여부를 읽지 못했을 때: 볼 수 없는 트리라고 하지 않고 [다시 시도]를 보인다.
  function unavailable(retry){deadBox(T('cantOpenThisTree'),{retry})}
  $('shareDeadGo').onclick=()=>{dead.close();if(typeof LT.swap==='function')LT.swap('/');else location.href='/v51/'};
- return {open,syncOpen,rangeOf,label,paintRange,showRanges,dare,revoke,view,notice,unviewable,unavailable,urlOf,plainLooks,pack,get url(){return now?.url||''},get shareId(){return now?.sid||''}}
+ return {open,link,syncOpen,rangeOf,label,paintRange,showRanges,dare,revoke,view,notice,unviewable,unavailable,urlOf,plainLooks,pack,get url(){return now?.url||''},get shareId(){return now?.sid||''}}
 })();

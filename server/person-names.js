@@ -141,7 +141,10 @@ const Folks=(()=>{
  const hit=(id,who)=>who.includes(id)||isGroup(id)&&kidsOf(id).some(k=>who.includes(k));
  // 부탁하는 말에서: 이름을 부른 그룹도 함께(제목에서 찾을 때는 고른 그룹만 본다). 그 그룹의 멤버를 불렀으면 멤버만.
  const called=s=>{const out=match(s);for(const g of groups)if(g.test(s)&&!out.includes(g.id)&&!g.kids.some(k=>out.includes(k)))out.push(g.id);return out.filter(id=>!isGroup(id)||!kidsOf(id).some(k=>out.includes(k)))};
- return {book,match,called,only,add,own,land,groups,isGroup,hit,clean,things:()=>THINGS.split(',').map(one),world:()=>land(''),
+ // 발표회의 영어 · 일본어 이름 [이름 모두, 부르는 이름](디자인 11판 folks.js)
+ const bareOf=s=>String(s||'').split('|')[0].replace(/\(.*?\)\??|\[.*?\]\??/g,'').replace(/ \?/g,' ').trim();
+ function callOf(id,l){const row=g=>GROUPS.split('\n').find(r=>r.startsWith(g.name+'|'))?.split('|')[1].split(',')[0]||g.name,h=groups.find(g=>g.id===id);if(h)return [row(h),row(h)];const g=groups.find(g=>g.kids.includes(id)),n=book.get(id)?.name||clean(id.slice(2));if(!g)return [n,n];const s=bareOf((l==='ja'?JPN:ENG).get(g.name)?.[g.kids.indexOf(id)])||bareOf(ENG.get(g.name)?.[g.kids.indexOf(id)]);return s?[row(g)+' '+s,s]:[n,n.split(' ').at(-1)]}
+ return {book,match,call:callOf,called,only,add,own,land,groups,isGroup,hit,clean,things:()=>THINGS.split(',').map(one),world:()=>land(''),
    // 이름 찾기: 이름에 그 글이 들었거나, 다른 이름(영어 · 그룹 이름)이 맞는 것
    find(q){const w=flat(q).toLowerCase();if(!w)return [];const g=groups.filter(g=>g.name.toLowerCase().includes(w)||w.length>1&&g.al.includes(w));return [...new Set([...g.flatMap(x=>[x.id,...x.kids]),...[...book.values()].filter(b=>b.name.toLowerCase().includes(w)||w.length>1&&!b.group&&b.al?.includes(w)).map(b=>b.id),...own().filter(id=>id.toLowerCase().slice(2).includes(w))])]},has:id=>typeof id==='string'&&id.startsWith('u:')&&id.length>2,name:id=>book.get(id)?.name||clean(id.slice(2)),group:id=>groups.find(g=>g.kids.includes(id))?.id||'',kidsOf}
 })();

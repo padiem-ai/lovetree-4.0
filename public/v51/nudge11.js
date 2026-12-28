@@ -35,7 +35,7 @@ const SPACE = [
   (c) => (c.fields.length < 2 ? null : ['subjects', { n: c.fields.length }, () => Space51.record(c.fields[0][0], 'subjects')]),
   (c) => (c.memos < 5 ? null : ['story', { n: c.memos }, () => void Storybook.weave()]),
   (c) => (c.one[1] < 3 ? null : ['near', {}, () => { storeLocal('near', '0'); LT.go('/play?c=cam'); }]),
-  (c) => (c.one[1] < 3 ? null : ['movie', {}, () => void import('/v51/movie.mjs').then((m) => m.open(c.one[0]), () => LT.toast(T('listLoadFailed')))])
+  (c) => (c.one[1] < 3 ? null : ['movie', {}, () => void import('/v51/movie11.js').then((m) => m.open(c.one[0]), () => LT.toast(T('listLoadFailed')))])
 ];
 export function row(words, go, act, off, name = say('off')) {
   const w = el('div', 'nudge9'), i = el('img'); i.alt = ''; i.src = LT.lemon(Brand.now);

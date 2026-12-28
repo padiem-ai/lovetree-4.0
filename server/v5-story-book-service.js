@@ -58,6 +58,8 @@ export const STORY_LIMITS = Object.freeze({
   // 표지 모양은 넷(0~3), 사진으로 고르는 순간은 셋까지(public/v51/storyart.mjs).
   artCovers: 4,
   artPhotos: 3,
+  // 책의 옷 다섯(public/v51/storylook.mjs). 옷을 고르지 않은 책에는 이 값이 없다.
+  looks: Object.freeze(['letter', 'film', 'mag', 'cook', 'study']),
   // 한 권에 섞을 수 있는 트리 수. 트리마다 전용 값을 한 번씩 읽으므로 한도를 둔다.
   // 화면이 한 권에 담는 순간은 서른까지라(public/v51/story-weave.mjs 의 volumes) 트리도 서른을 넘지 않는다.
   trees: 30,
@@ -210,6 +212,8 @@ function publicBook(row, moments) {
     // 누구의 이야기인지와 표지(모양과 사진). 보낸 사람이 함께 보낸 책에만 있다.
     ...(typeof row.book?.who === 'string' && row.book.who ? { who: row.book.who } : {}),
     ...(art ? { art } : {}),
+    // 보낸 사람이 입힌 옷. 모르는 이름은 내보내지 않는다(기본 책으로 열린다).
+    ...(STORY_LIMITS.looks.includes(row.book?.look) ? { look: row.book.look } : {}),
     moments
   };
 }
@@ -345,8 +349,12 @@ export function createV5StoryBookService({
     return { moments: out, slots };
   }
 
-  // 엮은 제목 · 누구의 이야기인지 · 표지를 사본에 둔다. 두 요청이 함께 쓴다.
+  // 엮은 제목 · 누구의 이야기인지 · 옷 · 표지를 사본에 둔다. 두 요청이 함께 쓴다.
   function dress(book, body, slots) {
+    if (body.look !== undefined) {
+      if (!STORY_LIMITS.looks.includes(body.look)) throw invalid('책의 옷을 확인해 주세요.');
+      book.look = body.look;
+    }
     if (body.title !== undefined) book.title = wovenText(body.title, STORY_LIMITS.title, '제목을 확인해 주세요.');
     if (body.who !== undefined) book.who = wovenText(body.who, STORY_LIMITS.who, '누구의 이야기인지 확인해 주세요.');
     if (body.art !== undefined) {
@@ -362,7 +370,7 @@ export function createV5StoryBookService({
 
   async function buildBook(subjectId, body) {
     if (isPlainObject(body) && has(body, 'moments')) return buildWoven(subjectId, body);
-    checkKeys(body, ['treeId', 'memoIds', 'momentIds', 'coverId', 'title', 'who', 'art']);
+    checkKeys(body, ['treeId', 'memoIds', 'momentIds', 'coverId', 'title', 'who', 'art', 'look']);
     // 표지는 한 가지 길로만 고른다.
     if (body.coverId !== undefined && body.art !== undefined) throw invalid('표지로 고른 순간을 확인해 주세요.');
     const tree = (await ownTrees(subjectId, [body.treeId])).get(body.treeId);
@@ -400,13 +408,14 @@ export function createV5StoryBookService({
 
   // 엮은 책: (트리 번호, 순간 번호) 짝을 보낸 차례대로 담는다. memo 가 참인 짝만 글(메모, 메모가 없으면 한마디)을 함께 보낸다.
   async function buildWoven(subjectId, body) {
-    checkKeys(body, ['moments', 'title', 'who', 'art']);
+    checkKeys(body, ['moments', 'title', 'who', 'art', 'look']);
     const pairs = body.moments;
     if (!Array.isArray(pairs) || !pairs.length || pairs.length > STORY_LIMITS.moments) throw invalid('고른 순간을 확인해 주세요.');
     const seen = new Set();
     for (const pair of pairs) {
-      // 짝에는 번호와 메모 고르기만 온다. 날짜 · 느낌 · 세로 같은 값은 요청으로 받지 않는다.
-      checkKeys(pair, ['treeId', 'momentId', 'memo']);
+      // 짝에는 번호와 메모 고르기, 그리고 이 책에서만 자른 구간(start · end)이 온다. 날짜 · 느낌 · 세로 같은 값은 요청으로 받지 않는다.
+      checkKeys(pair, ['treeId', 'momentId', 'memo', 'start', 'end']);
+      if ((pair.start !== undefined || pair.end !== undefined) && !(Number.isFinite(pair.start) && Number.isFinite(pair.end) && pair.start >= 0 && pair.end - pair.start >= 0.1 && pair.end <= STORY_LIMITS.endMax)) throw invalid('장면의 구간을 확인해 주세요.');
       if (typeof pair.treeId !== 'string' || !TREE_ID.test(pair.treeId)) throw invalid('트리를 확인해 주세요.');
       if (typeof pair.momentId !== 'string' || !MOMENT_ID.test(pair.momentId)) throw invalid('고른 순간을 확인해 주세요.');
       if (pair.memo !== undefined && typeof pair.memo !== 'boolean') throw invalid('고른 메모를 확인해 주세요.');
@@ -437,6 +446,8 @@ export function createV5StoryBookService({
       const extra = isPlainObject(own.moments[moment.id]) ? own.moments[moment.id] : {};
       const item = momentItem(moment, extra, own.memos.get(moment.id), pair.memo === true, true);
       if (!item) { slots.push(''); return; }
+      // 책에서만 자른 구간은 유튜브 순간에만 쓴다. 트리의 순간은 그대로다.
+      if (pair.end !== undefined && item.videoId) { item.start = seconds(pair.start); item.end = seconds(pair.end); delete item.whole; }
       first ??= trees.get(pair.treeId);
       const id = 'm' + (moments.length + 1);
       moments.push(storedMoment(pair.treeId, moment.id, item));

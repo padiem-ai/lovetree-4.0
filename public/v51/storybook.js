@@ -79,7 +79,7 @@ const Storybook=(()=>{
  let job=0;
  make.addEventListener('close',()=>{++job});
  const row=items=>{const ul=el('ul','sbList');ul.append(...items);return ul};
- const fresh=()=>({who:null,days:0,from:'',to:'',tree:'',n:12}),how={whoOf:(m,t)=>People.wide(m,t),hit:(...a)=>Folks.hit(...a),mood:m=>Feel51.mood(m)};
+ const fresh=()=>({who:null,days:0,from:'',to:'',tree:'',n:12}),how={whoOf:(m,t)=>People.wide(m,t),hit:(...a)=>Folks.hit(...a),mood:m=>Feel51.mood(m),gone:id=>!!sc?.Gone.has(id)};
  const own=t=>!!(t&&t.mine!==false&&t.key&&!t.mix),mine=()=>Store.trees.filter(own);
  const call1=id=>Folks.isGroup(id)?People.name(id):People.name(id).split(' ').at(-1);
  const dot=t=>new Date(t).toLocaleDateString('ko-KR',{year:'numeric',month:'numeric',day:'numeric'}).replace(/\.$/,'');
@@ -89,16 +89,30 @@ const Storybook=(()=>{
  async function weave(tree=null,person=''){
   if(!Store.nick){LT.login();return}
   LT.quiet();const token=++seq;
-  try{await tools()}catch{LT.toast(T('pleaseTryAgain'));return}
+  // 장면 고르기(scenes11)는 만드는 사람의 한국어 화면에서만 받는다. 못 받아도 책은 엮인다
+  try{await tools();sc??=ko()?await import('/v51/scenes11.js').then(async m=>{await m.ready9;return m},()=>null):null}catch{LT.toast(T('pleaseTryAgain'));return}
   if(token!==seq)return;
-  bind({...fresh(),...(person?{who:[person]}:{}),...(tree?.key?{tree:tree.key,who:[]}:{})})
+  const o={...fresh(),...(person?{who:[person]}:{}),...(tree?.key?{tree:tree.key,who:[]}:{})};if(!tree?.key)o.who=web.pickWho(o,web.pool(mine(),o,how)).slice(0,1);
+  const kept=tree?.key?null:sc?.saved(one(o),'st');bind(o,kept?.length>1?kept.map(scene):null)
  }
- function bind(o){
-  const {who,items}=web.gather(mine(),o,how);if(items.length<2){LT.toast(T(web.pool(mine(),fresh(),how).length<2?'st_few':'st_fit'));return false}
+ // 한 사람의 책이면 그 사람, 아니면 빈 글자: 고른 장면을 기억하는 이름
+ const one=o=>o.who?.length===1?o.who[0]:'';
+ // 장면 고르기에서 온 장면. 가위로 자른 것은 이 책에만 쓰이고, 고른 대로 끝까지 보인다
+ const scene=x=>({m:x.m,tree:x.tree,at:x.at0??x.at,feel:Feel51.mood(x.m),memo:x.m.memo||'',film:x.film??true,...(x.links?{links:x.links}:{}),cut:!!x.cut,long:!!x.cut,alts:[]});
+ function again(){sc.keep(one(opt),'st',null);bind(opt)}
+ function choose(){
+  const o=opt,n=run.items.length;
+  sc.edit({id:one(o),kind:'st',items:run.items.map(x=>({...x})),n:[4,8,12,16,24].find(k=>k>=n)||24,sizes:[4,8,12,16,24],least:2,title:'이야기책에 넣을 장면',done:l=>bind(o,l.map(scene))})
+ }
+ function bind(o,given=null){
+  const g=given?null:web.gather(mine(),o,how),who=given?web.pickWho(o,web.pool(mine(),o,how)):g.who,items=given||g.items;if(items.length<2){LT.toast(T(web.pool(mine(),fresh(),how).length<2?'st_few':'st_fit'));return false}
   opt=o;const vols=web.volumes(items,o.n),n=who.map(call1),nv=vols.length,whole=n.length&&n.length<3?fell(n.join(' · '),items):loved(items);
   const names=n.length>2?T('st_andMore',{x:n[0],n:n.length-1}):n.join(' · ')||T('st_all');
   const turn=k=>show({kind:'own',items:vols[k],vol:k,vols:nv>1?vols:null,turn,names,who:n.length?n.slice(0,2).join(' · '):T('st_me'),title:nv>1?whole+' · '+T('st_vol',k+1):whole});
-  turn(0);return true
+  turn(0);const mark=run;
+  // 볼 수 없는 영상이 섞였는지 미리 알아보고, 있으면 표지를 보는 동안에만 다시 뽑는다
+  void sc?.Gone.check(items.slice(0,60).filter(x=>x.film&&!x.m.kind).map(x=>x.m.id)).then(b=>{if(!b.size||run!==mark||run.at||layer||document.getElementById('scenes')?.open)return;const rest=items.filter(x=>!sc.Gone.has(x.m.id));if(!given||rest.length>1)bind(o,given?rest:null)});
+  return true
  }
  const whenOf=o=>o.days==='pick'?(o.from||T('st_from'))+' ~ '+(o.to||T('st_to')):o.days==='year'?T('st_dYear'):o.days?T('st_recent',o.days):T('st_d0');
  const told=()=>[run.names,whenOf(opt),T('st_scenes',run.items.length)].join(' · ')+'  '+T('st_pick');
@@ -148,13 +162,13 @@ const Storybook=(()=>{
   const memos=items.filter(x=>x.memo).length;
   const out=el('div');out.setAttribute('role','alert');
   const go2=(withMemo,b)=>{if(lay1.busy)return;storeLocal('storyCover',String(pick));post({r,items,withMemo,cover:pick,photos,b,out,lay1,again:()=>go2(withMemo,b),pic:()=>paint(pick)})};
-  const plain=button('stGo',T(memos?'st_noMemoSend':'st_go'),()=>go2(false,plain)),both=memos?button('stLine',T('st_withMemo'),()=>go2(true,both)):null;
+  const plain=button(memos?'stLine':'stGo',T(memos?'st_noMemoSend':'st_go'),()=>go2(false,plain)),both=memos?button('stGo',W('st_withMemo'),()=>go2(true,both)):null;
   // 담은 날과 느낌은 메모를 함께 보내든 영상만 보내든 책에 들어간다. 누르기 전에 읽도록 단추 위에 늘 적는다
   lay1.w.append(el('h2','',T('st_coverAsk')),grid,...(strip.children.length?[el('p','stPhotoSay',T('st_photos')),strip]:[]),
-   ...(memos?[say('',T('st_askSay',memos))]:[]),
+   ...(memos?[say('',W('st_askSay',memos))]:[]),
    say('stDates',T('st_datesToo')),
-   out,plain,...(both?[both]:[]),button('stNo',T('st_cancel'),()=>lay1.shut()));
-  redraw();plain.focus({preventScroll:true});lay1.w.scrollTop=0
+   out,...(both?[both]:[]),plain,button('stNo',T('st_cancel'),()=>lay1.shut()));
+  redraw();lay1.w.focus({preventScroll:true});lay1.w.scrollTop=0
  }
  // 여러 트리의 순간도 서버가 한 권으로 묶는다. 트리를 새로 만들지 않고 (트리, 순간) 짝을 책의 차례대로 보낸다.
  async function post({r,items,withMemo,cover,photos,b,out,lay1,again,pic}){
@@ -168,11 +182,11 @@ const Storybook=(()=>{
    // 메모는 글이 아니라 함께 보낼지만 알린다(글은 서버가 내 트리에서 읽는다). 고르지 않은 메모는 표시조차 싣지 않고, 뺀 쪽은 짝도 가지 않는다.
    //   제목은 늘 보낸다(빼면 첫 순간의 트리 제목이 책 이름이 된다). 표지 사진은 책 안의 자리로 보낸다. 누구의 이야기인지는 서버가 받는 길이일 때만 싣는다.
    const who=typeof r.who==='string'&&r.who.trim()&&r.who.length<=24?r.who:'';
-   body={moments:items.map(x=>({treeId:x.tree,momentId:x.m.momentKey,...(withMemo&&x.memo?{memo:true}:{})})),title:r.title.slice(0,100),...(who?{who}:{}),art:{cover,photos:[...photos]}};
+   body={moments:items.map(x=>({treeId:x.tree,momentId:x.m.momentKey,...(withMemo&&x.memo?{memo:true}:{}),...(x.cut&&!x.m.kind&&x.m.end>x.m.start?{start:x.m.start,end:x.m.end}:{})})),title:r.title.slice(0,100),...(who?{who}:{}),art:{cover,photos:[...photos]},...(r.look?{look:r.look}:{})};
    got=(await call(BASE,{method:'POST',body,wait:45000})).book
   }catch(e){
    free();if(layer!==lay1){if(!blocked(e))LT.toast(T(e.status?'sb_sendFail':'sb_unsure'),[T('sb_sentGo'),()=>sent()]);return}
-   const said=e.status===409?T('sb_full',30):e.status===413?T('sb_tooBig'):e.status===429?T('sb_often')+' '+reason(e):!e.status?T('sb_unsure'):e.status===400||e.status===404?T('sb_changed'):reason(e,'sb_sendFail');
+   const said=e.status===409?T('sb_full',30):e.status===413?W('sb_tooBig'):e.status===429?T('sb_often')+' '+reason(e):!e.status?T('sb_unsure'):e.status===400||e.status===404?T('sb_changed'):reason(e,'sb_sendFail');
    out.replaceChildren(trouble(said,[400,404,409,413].includes(e.status)||blocked(e)?null:again,...(e.status===401?[button('yes',T('logIn'),()=>LT.login())]:[]),...([0,409].includes(e.status)?[button('line',T('sb_sentGo'),()=>sent())]:[])));
    out.scrollIntoView({block:'nearest'});return
   }
@@ -180,13 +194,10 @@ const Storybook=(()=>{
   const wrote=x=>!!(x.memo||x.note);
   done(got,lay1,pic,got.moments.length!==items.length||got.moments.some((x,i)=>wrote(x)!==!!body.moments[i].memo))
  }
+ // 디자인처럼 공유 창으로 이어진다. 그림에는 유튜브 사진이 들어가므로 보여 주기만 한다
  function done(book,lay1,pic,differs){
-  const said=say('sbSaid','');said.setAttribute('role','status');
-  const field=el('input','sbLink'),acts=el('div','stActs'),shot=el('canvas');field.readOnly=true;field.value=urlOf(book.bookId);field.setAttribute('aria-label',T('sb_linkLabel'));field.onfocus=()=>field.select();
-  acts.append(button('stGo',T('copyLink'),()=>copy(book.bookId,said)),button('stLine',T('sb_openAgain'),()=>{lay1.shut();reopen(book.bookId)}));
-  lay1.w.className='stCover stGot';lay1.w.setAttribute('aria-label',T('sb_done'));
-  lay1.w.replaceChildren(el('h2','',T('sb_done')),shot,...(differs?[trouble(T('sb_differs'))]:[]),field,said,acts,say('',T('st_picOnly')),say('',T('sb_doneNote')),button('stNo',T('sb_sentGo'),()=>sent()),button('stNo',T('close'),()=>lay1.shut()));
-  pic()?.then(cv=>shot.replaceWith(cv)).catch(()=>shot.remove());lay1.w.scrollTop=0;acts.firstChild.focus({preventScroll:true})
+  lay1.shut();
+  void Share.link({url:urlOf(book.bookId),name:book.title,draw:pic,say:look?.ASK||[],note:differs?T('sb_differs'):''})
  }
  // 트리로 두기 · 이 영상들 담기: 이 책의 순간으로 나만 보는 트리를 만든다. 메모는 메모 칸에 그대로 둔다(한마디로 옮기지 않는다).
  async function keep(b){
@@ -245,14 +256,16 @@ const Storybook=(()=>{
  // ---------- 책 보기(73): 확정 디자인 v7.12 의 story.js ----------
  // 재생기는 하나만 만들어 쪽마다 다시 쓴다(player.js 가 유튜브 공식 재생기를 만든다). 다음 영상은 재생기가 없는 쪽(표지 · 장)에서만 하나 미리 준비한다.
  const slot=el('div','stSlot srSlot');
- let run=null,lib=null,web=null,player=null,timer=0,watch=0,after=null,seq=0,layer=null,loudest=60;
- const tools=async()=>{[lib,web]=await Promise.all([model(),import('/v51/story-weave.mjs')])};
+ let run=null,lib=null,web=null,look=null,sc=null,player=null,timer=0,watch=0,after=null,seq=0,layer=null,loudest=60;
+ // 옷(storylook)을 못 받아도 책은 기본 모양으로 열린다
+ const tools=async()=>{[lib,web,look]=await Promise.all([model(),import('/v51/story-weave.mjs'),import('/v51/storylook.mjs').then(async m=>{await m.ready;return m},()=>null)])};
+ const ko=()=>Lang.now==='ko'&&!!look,W=(k,v)=>ko()&&look.SAY[k]?look.SAY[k].replace('{n}',v):T(k,v);
  const quick=()=>readLocal('storyPace')!=='full',auto=()=>!run.held&&!still.matches,page=()=>run?.pages?.[run.at],onVideo=()=>!!page()?.x?.film;
  const full=m=>m.whole||!(m.end>m.start),clip=x=>{const c=web.short(x,quick());return {...(x.m.kind==='tiktok'?x.m:{id:x.m.id}),start:c.start,end:c.end}};
  // #3181: 닫기를 시작하자마자 멈추고 재생기를 거둔다. 판을 닫은 뒤에 오는 close 이벤트만 기다리면 그 사이에도 소리와 재생기가 남는다.
  function stopRead(){
   ++seq;clearTimeout(timer);timer=0;clearTimeout(watch);watch=0;
-  player?.drop();makePlayer.cool();layer=null;run=null;read.replaceChildren();
+  player?.drop();makePlayer.cool();layer=null;run=null;look?.wear(read,'');read.replaceChildren();
  }
  const nativeClose=read.close.bind(read);
  read.close=(...a)=>{stopRead();if(read.open)nativeClose(...a)};
@@ -272,7 +285,7 @@ const Storybook=(()=>{
  }
  function pace(){
   const w=el('span','stPace');w.setAttribute('role','group');w.setAttribute('aria-label',T('sb_pace'));
-  const all=[['quick','st_short','st_shortSay'],['full','st_asis','st_asisSay']].map(([v,k,tip])=>{const b=button('',T(k),()=>{if((v==='quick')===quick())return;storeLocal('storyPace',v);press();if(page().k==='one')go(run.at);else ready()});b.title=T(tip);b.value=v;return b});
+  const all=[['quick','st_short','st_shortSay'],['full','st_asis','st_asisSay']].map(([v,k,tip])=>{const b=button('',T(k),()=>{if((v==='quick')===quick())return;storeLocal('storyPace',v);press();if(page().k==='one')go(run.at);else ready()});b.title=W(tip);b.value=v;return b});
   const press=()=>all.forEach(b=>b.setAttribute('aria-pressed',String((b.value==='quick')===quick())));press();w.append(...all);return w
  }
  function tone(){
@@ -290,6 +303,8 @@ const Storybook=(()=>{
   bar.append(...r.pages.map(g=>{const i=el('i','');if(g.k==='part')i.dataset.cut='1';return i}));
   const back=button('stArrow srArrow','‹',()=>go(run.at-1),T('previousMoment2')),hold=button('stArrow srArrow srHold','',toggle),next=button('stArrow srArrow','›',()=>go(run.at+1),T('nextMoment'));
   foot.append(back,bar,hold,next);Object.assign(r,{body,foot,bar,back,hold,next,said});
+  // 받은 책과 보낸 책은 책에 든 옷, 내 책은 내가 고른 옷
+  r.look=look?.wear(read,r.kind==='own'?look.mine():r.look)||'';
   read.dataset.kind=r.kind;read.replaceChildren(...frame(r.title,r.kind),body,said,foot);
   player??=makePlayer(slot,{end:ended,state:follow,tick,fail:code=>{const r=run,at=run?.at;setTimeout(()=>{if(run&&run===r&&run.at===at)broke(code)},0)},focusBack:()=>run?.hold});
   if(!read.open)read.showModal();
@@ -305,7 +320,7 @@ const Storybook=(()=>{
   run.at=Math.max(0,Math.min(run.pages.length-1,n));Object.assign(run,{ended:false,started:false,failed:false,loose:false,long:null});
   const p=page(),v=el('div','stPage st-'+p.k);
   run.body.replaceChildren(v);run.body.scrollTop=0;VIEW[p.k](v,p);
-  run.back.disabled=run.at===0;run.next.disabled=run.at===run.pages.length-1;run.foot.hidden=p.k==='cover';
+  run.back.disabled=run.at===0;run.foot.hidden=p.k==='cover';
   [...run.bar.children].forEach((b,i)=>{b.className=i<run.at?'was':i===run.at?'now':''});
   run.said.textContent=p.k==='one'?T('momentNo',p.i+1)+(p.x.m.videoTitle?' · '+p.x.m.videoTitle:''):p.k==='end'?T('st_end'):'';
   paintHold();
@@ -322,11 +337,13 @@ const Storybook=(()=>{
    t.append(el('h1','',run.title),say('',e?dot(e[0])+' ~ '+dot(e[1]):[T('momentsN',run.items.length),run.sentAt?T('sb_sentOn',day(run.sentAt)):''].filter(Boolean).join(' · ')),acts);
    acts.append(button('stGo srGo',T('sb_unfold'),()=>go(1)),...(mineNow?[button('stLine',T('st_send'),()=>send())]:[]));
    if(run.vols){const w=el('div','stVols');w.append(...run.vols.map((x,k)=>{const b=button('',T('st_vol',k+1)+(x[0].at?' · '+new Date(x[0].at).toLocaleDateString('ko-KR',{month:'numeric',day:'numeric'}).replace(/\.$/,''):''),()=>run.turn(k));b.setAttribute('aria-pressed',String(k===run.vol));return b}));t.append(w)}
+   if(mineNow&&sc){const w=el('div','stAgain');w.append(button('stLine','다시 뽑기',again),button('stLine','장면 고르기',choose));t.append(w)}
    if(mineNow)t.append(button('stPickGo',told(),picker,T('st_pickSay')+' · '+told()));
    if(still.matches)t.append(say('stSoft',T('sb_stillNote')));
    // 받은 책은 보낸 사람이 고른 표지가 가운데 맨 앞. 고르지 않은 책은 앞쪽 영상 다섯
    const five=mineNow?films.filter((x,i,a)=>i%Math.max(1,Math.floor(a.length/5))===0).slice(0,5):lead?films.filter(x=>x!==lead).slice(0,4):films.slice(0,5);if(lead)five.splice(2,0,lead);
-   fan.append(...five.map(x=>pic1(x.m,x===lead?'stFront':'')),face1());v.append(t,fan)
+   fan.append(...five.map(x=>pic1(x.m,x===lead?'stFront':'')),face1());v.append(t,fan);
+   if(mineNow&&ko()){const r=run;v.append(look.strip(films,m=>pic1(m),r.look,k=>{r.look=look.wear(read,k);look.keep(k)}))}
   },
   part(v,g){
    const t=el('div','stPart'),rowOf=el('div','stRow');rowOf.append(...g.items.filter(x=>x.film).slice(0,5).map(x=>pic1(x.m)));t.append(el('small','',T('st_part',g.p+1)),el('h2','',T(`st_c${g.p+1}`)),rowOf);v.append(t);
@@ -337,7 +354,7 @@ const Storybook=(()=>{
    if(x.feel<5){const d=el('i','');d.style.background=Feel51.tints[x.feel];meta.append(d,(x.m&&Feel51.word(x.m)||Feel51.feelName(x.feel))+(x.at?' · ':''))}if(x.at)meta.append(dot(x.at));if(meta.childNodes.length)text.append(meta);
    // 받은 책에는 메모가 없는 까닭을 모르므로 영상 제목만 적는다. 메모가 있는 쪽에는 메모만 적는다(한마디는 메모가 없는 옛 책에서만 그 자리에 선다)
    if(x.note&&!x.memo&&!mineNow)text.append(el('blockquote','',x.note));if(x.memo)text.append(el('blockquote','',x.memo));
-   if(!x.memo&&(mineNow||!x.note))text.append(el('blockquote','none',mineNow&&x.film?T('st_noMemo'):m.videoTitle||T('sb_noTitle')));
+   if(!x.memo&&(mineNow||!x.note))text.append(el('blockquote','none',mineNow&&x.film?W('st_noMemo'):m.videoTitle||T('sb_noTitle')));
    const w=run.word;if(w&&w.at.length>1&&w.at.includes(i)){const n=w.at.indexOf(i),next=w.at[(n+1)%w.at.length];text.append(button('stWord',T('st_word',{word:w.word,n:n+1}),()=>go(run.pages.findIndex(p=>p.i===next)),T('st_wordNext',w.word)))}
    if(x.links?.length){const box=el('div','stLinks srLinks');box.append(...x.links.map(u=>link('',u,u)));text.append(box)}
    text.append(help);
@@ -350,7 +367,7 @@ const Storybook=(()=>{
    }
    if(acts.childNodes.length)text.append(acts);
    if(x.film){
-    const stage=el('div','stStage srStage'+(m.kind==='tiktok'?' srTik':'')+(m.vertical?' up':'')),pic=thumb(m,'stStill srStill');if(!m.kind)stage.style.setProperty('--glow','url("'+pic.src+'")');stage.append(pic,slot);v.append(stage)
+    const stage=el('div','stStage srStage'+(m.kind==='tiktok'?' srTik':'')+(m.vertical?' up':'')),pic=thumb(m,'stStill srStill');if(!m.kind)stage.style.setProperty('--glow','url("'+pic.src+'")');stage.append(el('i','stGlow'),pic,slot);v.append(stage)
    }else v.classList.add('stBare');
    v.append(text)
   },
@@ -366,7 +383,7 @@ const Storybook=(()=>{
     if(!Store.nick&&globalThis.Door?.look)acts.append(button('stLine',Door.look,()=>{after=()=>LT.go('/door');read.close()}));
     if(run.items.some(x=>x.film&&!x.m.kind)){const k=button('stLine',T('st_keepThese'),()=>keep(k));acts.append(k)}
    }
-   acts.append(button('stLine',T('st_again'),()=>go(0)));c.append(face1(),el('h2','',T('st_end')),facts,acts);v.append(c)
+   acts.append(button('stLine',T('st_again'),()=>go(0)));c.append(face1(),el('h2','',T('st_end')),facts,...(run.kind==='own'&&ko()?[el('p','stTell',look.tell(run.who))]:[]),acts);v.append(c)
   }
  };
  // 가위(44): 이 장면의 처음과 끝을 여기서 자른다. 저장하면 내 트리의 그 순간도 바뀐다
@@ -375,7 +392,7 @@ const Storybook=(()=>{
   if(!await Cut51.scissors(home,home.moments.findIndex(m=>m.momentKey===key)))return;
   document.getElementById('cutEdit').addEventListener('close',()=>{
    const m=Store.trees.find(t=>t.key===x.tree)?.moments.find(m=>m.momentKey===key);if(!m||run!==r)return;
-   Object.assign(x,{m,memo:m.memo||'',feel:Feel51.mood(m),long:false});r.held=false;if(r.at===at)go(at)
+   Object.assign(x,{m,memo:m.memo||'',feel:Feel51.mood(m),cut:false,long:false});r.held=false;if(r.at===at)go(at)
   },{once:true})
  }
  function start(){
@@ -439,7 +456,7 @@ const Storybook=(()=>{
  function received(b,kind,id){
   const items=web.parts(b.moments.map(v=>({at:v.at>0?v.at:0,feel:Feel51.mood(v),note:v.note||'',memo:v.memo||'',links:v.links||[],film:!!(v.videoId||v.tiktok),
    m:{key:v.id,id:v.videoId||v.id,...(v.tiktok?{kind:'tiktok',videoId:v.tiktok}:{}),vertical:!!v.tiktok||v.vertical===true,start:v.start||0,hit:v.start||0,end:v.end||0,whole:v.whole===true||!(v.end>v.start),videoTitle:v.title||''}})));
-  return {kind,id,title:b.title||T('sb_book'),who:typeof b.who==='string'?b.who:'',cover:b.cover||'',sentAt:b.sentAt,items}
+  return {kind,id,title:b.title||T('sb_book'),who:typeof b.who==='string'?b.who:'',cover:b.cover||'',look:b.look||'',sentAt:b.sentAt,items}
  }
 
  // 책 하나를 서버에서 읽어 연다. 없는 책 · 삭제된 책 · 볼 수 없는 책을 서버는 모두 같은 404 로 답하므로 더 짐작해 적지 않는다.
