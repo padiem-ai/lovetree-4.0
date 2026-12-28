@@ -344,7 +344,7 @@ const LT=(()=>{
    }));
    if(!$('meFaceSay')){const say=el('p','meHint',T('meFaceSay'));say.id='meFaceSay';$('meLemons').after(say)}      // #3213 고른 얼굴은 서버에 두고 남에게도 보인다
    void paintMeSettings(opt);
-   void import('/v51/mine11.js').then(m=>{m.profile();return m.ready},()=>{});      // 이름 옆 연필 · 나를 보여 주는 숫자 · 취향 낱말(디자인 11판)
+   void import('/v51/mine11.js').then(async m=>{await m.ready;if($('me').open)m.profile()},()=>{});      // 이름 옆 연필 · 나를 보여 주는 숫자 · 취향 낱말(디자인 11판)
    if(!$('me').open)$('me').showModal()
  }
  // 링크 칸: 붙이면 바로 담기 창
