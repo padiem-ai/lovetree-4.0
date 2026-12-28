@@ -5,6 +5,8 @@
 // · 빠졌다 수는 사람별 합계만 공개한다(누가 눌렀는지는 저장하지도 내보내지도 않는다).
 // · 표가 아직 없는 구간에는 읽기는 빈 값, 쓰기는 503으로 알린다.
 import { ApiError } from './errors.js';
+import { firstSaveError } from './first-save.js';
+import { ownerHiddenBy } from './viewer-hides.js';
 import { parsePrincipal } from './principal.js';
 import { rateRequest, retryAfterHeaders, REQUEST_RATE_LIMITS, trustedClientIp } from './rate-limit.js';
 import { ROLE_TESTER, ROLE_UNKNOWN, isAiTesterRole } from './admin-roles.js';
@@ -51,13 +53,7 @@ export function createV5PeopleService({
     if (a) return true;
     return !!(await communityRepo.isBlocked({ productId, blockerSubjectId: subjectId, blockedSubjectId: viewerSubjectId }));
   }
-  async function hiddenByViewer(viewerSubjectId, subjectId) {
-    if (!viewerSubjectId || !communityRepo?.listViewerHides) return false;
-    try {
-      const rows = await communityRepo.listViewerHides({ productId, subjectId: viewerSubjectId });
-      return (Array.isArray(rows) ? rows : []).some(row => row && row.kind === 'owner' && String(row.itemId || '') === subjectId);
-    } catch { return false; }
-  }
+  const hiddenByViewer = (viewerSubjectId, subjectId, handle) => ownerHiddenBy(communityRepo, { productId, viewerSubjectId, subjectId, handle });
   const testerRole = async subjectId => {
     if (!admin?.roleFor) return false;
     try {
@@ -74,7 +70,7 @@ export function createV5PeopleService({
     try { row = (await handleRepo.handlesFor({ productId, subjectIds: [subjectId] }))?.get?.(subjectId) || null; handle = String(row?.handle || ''); } catch { handle = ''; }
     if (!handle) return '';
     if (await blockedWith(viewerSubjectId, subjectId)) return '';
-    if (await hiddenByViewer(viewerSubjectId, subjectId)) return '';
+    if (await hiddenByViewer(viewerSubjectId, subjectId, handle)) return '';
     if (await publicSanctionHidden(communityRepo, { productId, subjectId, at: now() })) return '';
     if (await testerRole(subjectId)) return '';
     faces?.set(subjectId, characterField(row?.characterId));
@@ -122,7 +118,7 @@ export function createV5PeopleService({
         const handle = String(handles?.get?.(row.subjectId)?.handle || '');
         if (!handle) continue;
         if (await blockedWith(viewerSubjectId, row.subjectId)) continue;
-        if (await hiddenByViewer(viewerSubjectId, row.subjectId)) continue;
+        if (await hiddenByViewer(viewerSubjectId, row.subjectId, handle)) continue;
         if (await publicSanctionHidden(communityRepo, { productId, subjectId: row.subjectId, at: now() })) continue;
         if (await testerRole(row.subjectId)) continue;
         collectors.push({ handle, ...characterField(handles?.get?.(row.subjectId)?.characterId) });
@@ -282,7 +278,8 @@ export function createV5PeopleHandler({
       const mine = await handle(request);
       if (mine) return mine;
       return { status: 404, body: { error: { code: 'not_found', message: '요청을 찾을 수 없어요.' } }, headers: NO_STORE };
-    } catch (error) {
+    } catch (caught) {
+      const error = firstSaveError(caught);
       if (error instanceof ApiError) {
         return {
           status: error.status,

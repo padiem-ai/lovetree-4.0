@@ -117,7 +117,7 @@ const GAME_TEXT={laugh:['laughAndYouLose','theMomentYouLaughedGrows'],woni:['inL
 export const titleOf=g=>hooks.name?.(g?.id)?hooks.name(g.id):GAME_TEXT[g?.id]?T(GAME_TEXT[g.id][0]):String(g?.title||'');
 export const descOf=g=>GAME_TEXT[g?.id]?T(GAME_TEXT[g.id][1]):String(g?.desc||'');
 export const titleByName=name=>{for(const g of catalog.values())if(g.title===name)return titleOf(g);return name};
-// #3060 A-2·A-3(혜림 확정 1차): 놀이 메뉴에는 열두 놀이만 보인다. 분류는 여섯(입덕 순간·명장면·웃참·덕력 테스트·다시 피어난 순간·같이 하기).
+// #3060 A-2·A-3: 놀이 메뉴에는 열두 놀이만 보인다. 분류는 여섯(입덕 순간·명장면·웃참·덕력 테스트·다시 피어난 순간·같이 하기).
 // 나머지 열여덟은 메뉴에서만 숨고 서버 놀이 표·옛 트리는 그대로 둔다. 새 이름은 메뉴 카드 제목만 바뀐다(놀이 안 제목은 titleOf 그대로).
 export const MENU=[['crush','catCrush',['whothis','first','cup','kin']],['scene','catScene',['binge','yeo']],['laugh','dontLaugh',['laugh']],['quiz','catQuiz',['v']],['back','rewind',['past']],['together','catTogether',['talk','stop','relay']]];
 export const MENU_NAME={binge:'menuPlay.binge',yeo:'menuPlay.yeo',laugh:'menuPlay.laugh',v:'menuPlay.v',past:'menuPlay.past',talk:'menuPlay.talk',stop:'menuPlay.stop',relay:'menuPlay.relay'};

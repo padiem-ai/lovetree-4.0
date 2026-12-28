@@ -52,7 +52,13 @@ for (const width of [390, 768, 1366]) {
 
 test('#3183 하던 일이 있으면 끼어들지 않고, 그 일이 끝난 뒤 홈에서 한 번 나온다', opt, async (t) => {
   const s = await start(t), a = await s.open(), { p } = a, box = p.locator('#welcome[open]');
-  await a.up('/v51/'); await p.evaluate(() => Composer.open()); await p.locator('#composer').waitFor({ state: 'visible' }); await p.waitForTimeout(400);
+  // 두 창의 파일을 붙들어, 처음 고르기를 다 받은 때에 담기 창은 아직 여는 중이게 한다
+  const hold = async (name) => { let free; const gate = new Promise((ok) => { free = ok; }); await p.route('**/v51/{,_*.}' + name + '.js*', async (r) => { await gate; await r.continue(); }); return free; };
+  const welcome = await hold('welcome'), composer = await hold('compose-view'), asked = p.waitForRequest(/\/v51\/(?:_[0-9a-f]{8}\.)?welcome\.js/);
+  await a.up('/v51/'); await asked; await p.evaluate(() => { void Composer.open(); }); assert.equal(await p.locator('#composer').isVisible(), false, '담기 창은 아직 받는 중이다');
+  welcome(); await p.evaluate(async () => { await (await import('/v51/welcome.js')).ready; }); await p.waitForTimeout(300);
+  assert.equal(await box.count(), 0, '담기 창이 열리는 중이면 처음 고르기 창이 먼저 뜨지 않는다');
+  composer(); await p.locator('#composer').waitFor({ state: 'visible' }); await p.waitForTimeout(1200);
   await p.evaluate(() => { document.activeElement?.blur?.(); Home.again(); }); await p.waitForTimeout(300);
   assert.equal(await box.count(), 0, '담기 창 위에 처음 고르기 창이 겹치지 않는다');
   // 62-2: 넓은 화면에는 찾아서 담기 단추가 없다. 판은 FindAdd.open() 으로 연다.

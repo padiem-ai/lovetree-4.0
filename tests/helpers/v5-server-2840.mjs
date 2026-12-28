@@ -111,8 +111,10 @@ function channelTestFetch(url) {
   else if (target.pathname === '/missing') status = 404;
   return Promise.resolve({ status, headers: { get: () => null }, arrayBuffer: async () => Buffer.from(body) });
 }
-export async function startV5Server({ root, loginAs = 'subject-a', handles = { 'subject-a': 'tester_a', 'subject-b': 'tester_b' }, moments = [], shares = {}, people = null, roles = {}, delay = null, fail = null, now = () => new Date(), oembed = null, agreement = null, realFeed = false, checkDiscover = false, characters = {}, characterColumn = true, channelFetch = channelTestFetch } = {}) {
+export async function startV5Server({ root, loginAs = 'subject-a', handles = { 'subject-a': 'tester_a', 'subject-b': 'tester_b' }, moments = [], shares = {}, people = null, roles = {}, delay = null, fail = null, now = () => new Date(), oembed = null, agreement = null, realFeed = false, checkDiscover = false, characters = {}, characterColumn = true, channelFetch = channelTestFetch, needsRecord = false } = {}) {
   const repo = createMemoryWorkspaceRepo();
+  // #3376: 운영의 표처럼 기록 줄이 없는 회원의 저장을 막는다(needsRecord). 메모리 저장소에는 외래키가 없다.
+  const bound = (box, table, names) => { if (needsRecord) for (const name of names) { const work = box[name].bind(box); box[name] = async (input) => { if (!await repo.load({ productId: PRODUCT, subjectId: input.subjectId })) throw Object.assign(new Error('foreign key'), { code: '23503', constraint: table + '_workspace_fk' }); return work(input); }; } return box; };
   // #2884 ①: 5 놀이 기록(메모리 저장소) — 워크스페이스 트리를 지우면 그 트리의 판도 지운다(onCommit 훅).
   const playRepo = createMemoryV5PlaysRepo();
   // #3021: 공개 범위(listPublic)용 저장소 의존은 아래(communityRepo·handleRepo·admin)에서 채운다.
@@ -188,7 +190,7 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
   const consentsRepo = createMemoryV5ConsentsRepo({ now });
   const consentService = createV5ConsentService({ repo: consentsRepo, workspaceRepo: repo, visibilityRepo, productId: PRODUCT });
   const characterHandler = createV5CharacterHandler({ authenticate, service: createV5CharacterService({ handleRepo, communityRepo, productId: PRODUCT }), productId: PRODUCT, rateLimiter, allowedOrigins });      // #3213
-  const keepHandler = createV5KeepHandler({ authenticate, service: createV5KeepService({ repo: createMemoryV5KeepsRepo({ now }), productId: PRODUCT }), productId: PRODUCT, rateLimiter, allowedOrigins });      // #3213
+  const keepHandler = createV5KeepHandler({ authenticate, service: createV5KeepService({ repo: bound(createMemoryV5KeepsRepo({ now }), 'lovetree_v5_keeps', ['save']), productId: PRODUCT }), productId: PRODUCT, rateLimiter, allowedOrigins });      // #3213
   const kinService = createV5KinService({ repo: createMemoryV5KinRepo({ consentsRepo, shareRepo, workspaceRepo: repo, extrasRepo, communityRepo }), consentsRepo, communityRepo, handleRepo, admin, productId: PRODUCT });      // #3213
   const consentHandler = createV5ConsentHandler({ authenticate, service: consentService, kinService, productId: PRODUCT, rateLimiter, allowedOrigins });
   // #3182: 약관 동의. 시험이 지금 판({ terms, privacy })을 넘길 때만 켜진다. 기본은 운영과 같이 꺼짐이다.
@@ -232,7 +234,7 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
   const shareHandler = createShareHandler({ authenticate, service: shareService, workspace: service, productId: PRODUCT, visitProxyTrusted: () => true, proxyProofTrusted: () => true });
   const communityHandler = createMyActsHandler({ authenticate, productId: PRODUCT, rateLimiter, service: createMyActsService({ communityRepo, viewableTrees: momentService.viewableTrees, handleRepo, productId: PRODUCT }), fallback: createMyNewsHandler({ authenticate, service: newsService, productId: PRODUCT, fallback: createMomentCommunityHandler({ authenticate, service: momentService, productId: PRODUCT, fallback: createCommunityHandler({ authenticate, service: treeService, productId: PRODUCT, rateLimiter }) }) }) });
   // #3000 묶음 D: 5 사람 모으기·빠졌다·러비 목록(메모리 저장소). Origin 검사는 이 시험 서버 주소만 허용한다.
-  const peopleRepo = createMemoryV5PeopleRepo();
+  const peopleRepo = bound(createMemoryV5PeopleRepo(), 'lovetree_v5_collects', ['addCollect']);
   const peopleService = createV5PeopleService({ repo: peopleRepo, followRepo, communityRepo, handleRepo, admin, productId: PRODUCT });
   const peopleHandler = createV5PeopleHandler({ authenticate, service: peopleService, productId: PRODUCT, rateLimiter, allowedOrigins: (origin) => /^http:\/\/127\.0\.0\.1:\d+$/.test(String(origin || '')) });
   const playHandler = createV5PlayHandler({ authenticate, service: playService, productId: PRODUCT, rateLimiter });
