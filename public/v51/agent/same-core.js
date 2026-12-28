@@ -48,6 +48,26 @@ export async function sameTime(text, member) {
     return { who, team, day, items: pick(Array.isArray(found.items) ? found.items : [], { id, who, team, day, word, rivals: list.filter(([n]) => n === who).map(([, t]) => t) }) };
   } catch (e) { return { why: e.status === 401 ? 'login' : e.code === 'youtube_search_limit' ? 'limit' : 'off' }; }
 }
+// 상자에 없는 것을 유튜브에서 찾는다(디자인 11판 same.py 의 hunt). 제목에 부탁한 말이 있는 것만, 많이 맞는 차례로. 부탁 하나에 찾기는 한 번이다.
+// 답: { items } 또는 { why: 'login' · 'limit' · 'off' · 'skip' }. skip 은 찾을 말이 없거나 찾지 않는 말이라 다녀오지 않은 것이다
+const ADULT = /19금|성인|노출|야한|섹시|벗방|nude|sexy|엉덩|가슴|허벅|속옷|비키니/i;
+const DULL = new Set('영상 순간 장면 무대 모아 모아줘 찾아 찾아줘 보여 보여줘 가져와 골라 골라줘 줘 좀 다 전부 개 여러 제일 가장 많이 나오는 나온 있는 하는 하는거 거 것 내 나 유튜브 유튜브에서'.split(' '));
+export const wordsOf = (text) => String(text || '').replace(/\d+\s*(개|편|장면)|[?!.,~"“”]/g, ' ').trim().slice(0, 80).split(/\s+/).map((w) => (w.length > 2 ? w.replace(/(에서|에게|이랑|랑|하고|의|을|를|은|는|이|가|도|만)$/, '') : w)).filter((w) => w.length > 1 && !DULL.has(w)).slice(0, 6);
+export function choose(found, words) {
+  const flat = (s) => String(s || '').replace(/\s+/g, '').toLowerCase(), seen = new Set(), out = [];
+  found.forEach((x, i) => {
+    const t = String(x.title || ''), len = Number(x.durationSeconds) || 0, all = flat(t + (x.channelTitle || '')), hit = words.filter((w) => all.includes(flat(w))).length;
+    if (!/^[\w-]{11}$/.test(x.videoId || '') || seen.has(x.videoId) || PAID.test(t) || ADULT.test(t) || len > 5400 || !hit) return;
+    seen.add(x.videoId); out.push([-hit, i, { id: x.videoId, title: t.slice(0, 120), by: String(x.channelTitle || '').slice(0, 60), len }]);
+  });
+  return out.sort((a, b) => a[0] - b[0] || a[1] - b[1]).slice(0, 12).map((x) => x[2]);
+}
+export async function hunt(text, member) {
+  const words = wordsOf(text); if (!words.length || ADULT.test(text) || PAID.test(text)) return { why: 'skip' };
+  if (!await member()) return { why: 'login' };
+  try { const found = await get('/api/youtube/search?q=' + encodeURIComponent(words.join(' '))); return { items: choose(Array.isArray(found.items) ? found.items : [], words) }; }
+  catch (e) { return { why: e.status === 401 ? 'login' : e.code === 'youtube_search_limit' ? 'limit' : 'off' }; }
+}
 export const WHY = {
   login: '유튜브에서 찾는 건 로그인하면 해 줄 수 있어.', limit: '오늘은 유튜브에서 찾을 수 있는 만큼 다 찾았어. 내일 다시 해 줘.',
   when: '제목에 날짜가 없어서 언제인지 모르겠어. 무슨 무대인지 같이 적어 줘.', off: '지금은 유튜브에서 못 찾았어. 잠깐 뒤에 다시 해 줘.'
