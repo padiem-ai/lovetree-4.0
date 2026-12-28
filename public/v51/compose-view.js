@@ -106,7 +106,7 @@ export function view(){
    if(tree||one)wipe();
    $('address').value='';$('screen').classList.add('blank');$('cover').hidden=true;$('done').classList.remove('coming','got');tell('');videos();watch();layout();
    if(url){$('address').value=url;load();wrongLink()}
-   restoreKept();      // #789 ①: 공유로 창이 새로 열려도 담던 글은 이어서
+   restoreKept();      // #789 ①: 공유로 창이 새로 열려도 담던 글을 이어서 채운다
    // 휴대폰에서는 자판이 저절로 올라오지 않게 닫기 단추에 초점을 둔다.
    Reach.cover($('composer'),home,{first:$('close')});if(!url&&!Reach.quiet())aim()
    globalThis.PlaylistImport?.opened?.()      // #3193
