@@ -86,7 +86,7 @@ test('#3376 공연장과 공연 끝의 속마음: 적은 한 줄과 느낌이 �
   const { browser, origin } = await start(t);
   for (const width of [1366, 390]) {
     const { ctx, p, errors } = await visitor(browser, origin, { as: 'subject-a', width, height: 844 }), sent = [], box = p.locator('#says9'); p.on('request', (r) => { if (r.method() !== 'GET') sent.push(r.postData() || ''); });
-    await p.goto(origin + '/v51/vip/?v=' + MEMBER + '&hall=1'); await p.locator('#hallSay').click(); await box.waitFor(); await box.locator('textarea').fill('무대 한 줄 ' + width); await box.locator('.syFs button', { hasText: '멋짐' }).click(); await box.locator('.sySt', { hasText: '저장했어' }).waitFor();
+    await sit(p); await p.locator('#seat .vx').click(); await until(p, () => vip.s.state === 'hall' && !vip.s.busy); await p.locator('#hallSay').click(); await box.waitFor(); await box.locator('textarea').fill('무대 한 줄 ' + width); await box.locator('.syFs button', { hasText: '멋짐' }).click(); await box.locator('.sySt', { hasText: '저장했어' }).waitFor();
     for (const gone of ['모두에게 보이기', '공감', '신고']) assert.equal(await box.locator('button', { hasText: gone }).count(), 0, '아직 없는 기능: ' + gone);
     await box.locator('.syX').click(); assert.equal(await box.count(), 0); await p.locator('#out').click(); await until(p, () => document.body.dataset.scr === 'exit' && !vip.s.busy);
     await p.locator('#exSay').click(); await box.waitFor(); assert.equal(await box.locator('textarea').inputValue(), '무대 한 줄 ' + width); assert.deepEqual(await box.locator('.syFs [aria-pressed=true]').allTextContents(), ['멋짐']);
