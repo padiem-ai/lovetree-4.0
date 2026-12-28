@@ -37,8 +37,7 @@ test('5.1 첫 문서의 요청 수와 압축 크기, 스타일 차례와 원본 
   // #3281: 다른 탭 회원 바뀜 때 앞 회원의 것을 가리는 코드와 회원 확인 세 갈래(readWho)가 store.js 에 들어가 약 2000 바이트 늘었다.
   // #3281: 자료를 받는 동안 회원 확인 보호 · 모양 파일을 받기 전 메모 먼저 보이기 · 떠나며 남긴 메모 저장 · 모양 알림에 메뉴가 닫히지 않게 하며 약 1300 바이트 늘었다.
   // #3376: 댓글의 초 규칙과 초 칩을 트리 화면과 함께 쓰는 commentsec.js 와 넓은 화면 초 칩 CSS 가 첫 문서 묶음에 더해졌다(약 2600 바이트).
-  // #3378: 재생바 아래의 조절 줄(playbar51.js 는 따로 받는다)을 트리 화면이 부르는 줄과 공용 재생기를 내주는 한 줄로 약 200 바이트 늘었다. 그 전이 760879 바이트였다.
-  assert.ok(bytes <= 761500, `첫 문서와 직접 부르는 파일 ${bytes}바이트`);
+  assert.ok(bytes <= 761000, `첫 문서와 직접 부르는 파일 ${bytes}바이트`);
   const before = styles(original), after = styles(built);
   const packed = after.filter(([url]) => !before.some(([old]) => old === url));
   assert.equal(packed.length, 1);

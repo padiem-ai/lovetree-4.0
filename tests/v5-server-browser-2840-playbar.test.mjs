@@ -95,3 +95,23 @@ test('#3378 [⋯] 에서 내린 것이 이 줄에서 모두 된다: 트리 반�
   }
   assert.deepEqual(errors, []);
 });
+
+test('#3378 둥근 재생 단추에 초점이 있을 때 바로 다른 단추를 눌러도 줄이 밀리지 않고 눌린다', SKIP(90000), async (t) => {
+  const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 1366 }), { p, errors } = dev; await p.setViewportSize({ width: 768, height: 800 }); await dev.go('/v51/'); const key = await save(p, [tube(1), tube(2)]); await open51(dev, key); await tapPlay(p); await until(p, () => !!document.querySelector('#playbar [data-k=back]:not([disabled])'));
+  const box = () => p.locator('#seeNext').evaluate((e) => Math.round(e.getBoundingClientRect().x)); await p.locator('#seePlay').focus(); await p.keyboard.press('Shift+Tab'); await p.keyboard.press('Tab'); const x = await box(); await p.locator('#seeNext').click(); assert.equal(await p.evaluate(() => TreePage.at), 1); assert.equal(await box(), x); assert.deepEqual(errors, []);
+});
+
+test('#3378 줄이 차지한 높이만큼 다른 것이 밀리지 않는다: 펴든 접든 재생바 아래 · 모양 칸의 자리가 같고, 재생기는 200×200 이상이며 펴기 단추는 다른 것에 가리지 않는다', SKIP(120000), async (t) => {
+  const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 1366 }), { p, errors } = dev; await dev.go('/v51/'); const key = await save(p, [tube(1), tube(2)]);
+  for (const [width, height] of [[1366, 900], [1366, 768], [768, 1024]]) {
+    await p.setViewportSize({ width, height }); await open51(dev, key); await p.evaluate(() => TreePage.play(TreePage.now.momentKey)); await until(p, () => !!document.querySelector('#playbar [data-k=back]:not([disabled])')); await p.waitForTimeout(700);
+    const places = () => p.evaluate(() => ['seeFoot', 'say', 'seeTree'].map((id) => { const r = document.getElementById(id).getBoundingClientRect(); return [id, Math.round(r.y), Math.round(r.height)]; }));
+    const film = () => p.locator('#seeStage').evaluate((e) => Math.round(e.getBoundingClientRect().height));
+    const open = await places(), small = await film(); await tap(p, 'fold'); await p.waitForTimeout(600); assert.deepEqual(await places(), open, width + 'x' + height + ' 접어도 같은 자리'); const folded = await film(); assert.ok(folded > small && small >= 200, width + 'x' + height + ' ' + small + ' → ' + folded);
+    assert.deepEqual(await bar(p, 'fold').evaluate((b) => { const r = b.getBoundingClientRect(), out = []; for (const [x, y] of [[.5, .1], [.5, .5], [.5, .9], [.1, .5], [.9, .5]]) { const e = document.elementFromPoint(r.left + r.width * x, r.top + r.height * y); if (!b.contains(e)) out.push(e?.id || e?.tagName); } return [r.width >= 43.5 && r.height >= 43.5, out]; }), [true, []]);
+    // 줄이 아예 없는 화면과 견준다
+    await p.evaluate(() => { const b = document.getElementById('playbar'); window.__bar = [b.parentNode, b]; b.hidden = true; }); await p.addStyleTag({ content: '#playbar{display:none!important}#see>#seg{height:28px!important}' }); await p.evaluate(() => { document.getElementById('seeStage').style.height = ''; }); const none = await p.evaluate(() => { document.getElementById('seeStage').style.height = ''; return ['seeFoot', 'say', 'seeTree'].map((id) => { const r = document.getElementById(id).getBoundingClientRect(); return [id, Math.round(r.y), Math.round(r.height)]; }); });
+    assert.deepEqual(open, none, width + 'x' + height + ' 줄이 없을 때와 같은 자리'); await p.evaluate(() => localStorage.removeItem('lt72.playbar')); await p.reload(); await until(p, () => typeof TreePage === 'object' && !!TreePage.tree);
+  }
+  assert.deepEqual(errors, []);
+});

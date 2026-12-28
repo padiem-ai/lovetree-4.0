@@ -171,7 +171,7 @@ const TreePage=(()=>{
    blocked(){hush=true;loud=false},      // #3379: 소리 있는 저절로 재생이 막히면 소리 없이 이어 가고 소리 켜는 단추를 보인다
    // #791: 누르기를 기다리는 틱톡. 모양 안의 자리가 200×200 보다 작으면 가운데 작은 창으로 옮겨 튼다.
    press(){if(popped||!tight())return false;popUp(true);loud=true;screen.press();return true},
-   state(){if(screen.on)redraw9();$('seeStill').hidden=screen.on;if(screen.waiting)cast()?.lit(true);$('treeShape').classList.toggle('playing',screen.on);$('treeShape').classList.toggle('spin',screen.playing());$('treeShape').lime?.el.lit?.(screen.on,screen.playing());soundKey();paintPlay();restill();if(!screen.on){bound=0;TreeWide.rest();$('segGo').hidden=true;drawSeg(0,0);cast()?.lit(false)}},
+   state(){$('seeStill').hidden=screen.on;if(screen.waiting)cast()?.lit(true);$('treeShape').classList.toggle('playing',screen.on);$('treeShape').classList.toggle('spin',screen.playing());$('treeShape').lime?.el.lit?.(screen.on,screen.playing());soundKey();paintPlay();restill();if(!screen.on){bound=0;TreeWide.rest();$('segGo').hidden=true;drawSeg(0,0);cast()?.lit(false)}},
    tick(t,d){const c=cast();if(c&&!c.on&&screen.playing()&&$('shapeMenu').hidden)c.lit(true);drawSeg(t,d);if(bound&&t>=bound&&screen.playing()){bound=0;screen.pause();ended();return}goOn(t,d);const m=now(),end=m.end>0?m.end:d;stripTick?.();$('treeShape').style.setProperty('--groove',clamp((t-m.start)/Math.max(1,end-m.start),0,1).toFixed(3))},
    // 댓글을 쓰는 동안에는 다음 순간으로 넘기지 않는다.
    end(){ended()},      // #3063 M4a-2: 지도의 [차례로] 는 넘길 때 재생기가 다음 카드로 옮겨 앉으므로, 공용 재생기의 시계가 이번 차례를 끝낸 뒤에 넘긴다
@@ -182,12 +182,8 @@ const TreePage=(()=>{
      LT.toast(code===101||code===150?T('thisVideoCantPlayHere'):T('thisVideoIsntAvailable'));pass()
    }
  });
- let Bar=null;
- import('/v51/playbar51.js').then(f=>{Bar=f.setup({screen,view:()=>view,setView:v=>setView(view!==v?v:v==='solo'?beforeSolo:'normal'),full:toggleFs,fs:()=>fs,small:pk,lie:()=>Pk?.lie,wraps:()=>loop,wrap:wrap9,whole:()=>span==='whole'||longer,redraw:redraw9});redraw9()},()=>{});
- function wrap9(){loop=!loop;storeLocal('loop',loop?'1':'0');paint()}
- function redraw9(){if(tree)drawSeg(screen.time,screen.length())}
  function ended(){
-   if(Bar?.again())return;
+   if(hand.again?.())return;
    bound=0;if(span==='whole')span='cut';
    if(wide()&&screen.on&&NoteWide.padKey===now().momentKey){screen.seek(now().start||0);screen.resume();return}      // 메모장에 쓰는 동안에는 이 순간을 다시 튼다
    if(pk()&&Pk.mode==='write'&&screen.on){screen.seek(now().start||0);screen.resume();return}
@@ -359,7 +355,6 @@ const TreePage=(()=>{
  function drawSeg(t,d){
    const m=tree&&now();
    if(!m)return;
-   Bar?.draw(m,t,d);
    const track=$('segTrack'),total=Math.max(0,Math.round(d||0)),at=Math.min(total,Math.max(0,Math.round(t||0)));
    if(wide()){TreeWide.seg(track,{m,tree,t,d,seek:x=>screen.seek(x),trim,free:longer||span==='whole'});segA11y(track,total,at);return}
    const part=(a,b,cls)=>{const i=LT.el('i',cls);i.style.left=a/d*100+'%';i.style.width=Math.max(.6,(b-a)/d*100)+'%';return i};
@@ -809,10 +804,10 @@ const TreePage=(()=>{
      if(wide()){
        for(const c of typeof Playlist==='object'?Playlist.chips:[])if(!c.hidden)box.append(LT.button('menuItem',c.textContent,()=>{closeMore();$('seeMenu').focus({preventScroll:true});c.click()}));
        if(!tree.key&&!$('treeOwn').hidden)box.append(LT.button('menuItem',$('treeOwn').textContent,()=>{closeMore();$('treeOwn').click()}));
-       row(T('repeat'),loop,wrap9);row(T('shuffle'),shuffled,toggleMix);
+       row(T('repeat'),loop,()=>{loop=!loop;storeLocal('loop',loop?'1':'0');paint()});row(T('shuffle'),shuffled,toggleMix);
        row(T('viewWide'),view==='wide',()=>setView(view==='wide'?'normal':'wide'));row(T('viewSolo'),view==='solo',()=>setView(view==='solo'?beforeSolo:'solo'));row(T('fullscreen'),fs,toggleFs)
      }else{
-       if(pk()){for(const c of typeof Playlist==='object'?Playlist.chips:[])if(!c.hidden)box.append(LT.button('menuItem',{plPut:T('pl_put'),plCut:T('pl_cut')}[c.id]||c.textContent,()=>{closeMore();c.click()}));row(T('repeat'),loop,wrap9)}else row(T('repeat'),auto,toggleLoop);
+       if(pk()){for(const c of typeof Playlist==='object'?Playlist.chips:[])if(!c.hidden)box.append(LT.button('menuItem',{plPut:T('pl_put'),plCut:T('pl_cut')}[c.id]||c.textContent,()=>{closeMore();c.click()}));row(T('repeat'),loop,()=>{loop=!loop;storeLocal('loop',loop?'1':'0');paint()})}else row(T('repeat'),auto,toggleLoop);
        row(T('shuffle'),shuffled,toggleMix);
        if(screen.on&&!pk())row(T('soundOn'),!still(),toggleSound)
      }
@@ -1778,7 +1773,8 @@ function commentHeadFor(r){
  },700);
  // 휴대폰의 트리 화면(pocket51.js)이 쓰는 손잡이
  const hand={get tree(){return tree},get at(){return at},get now(){return tree?now():null},screen,skin,beside,pick,choose,feel,still,autoOff,glide,label:whoLabel,get side(){return side},set side(v){side=v},order:keys=>orderWay()?.(keys),repaint(){if(tree)paint()},sound:toggleSound,halt(){screen.drop();hush=false;loud=false},
-   shapes:()=>menu(),menu:()=>momentMenu(),add:()=>more(),cut(){screen.pause();void Cut51.scissors(tree,at)},rows:()=>shownTalk(),talked:()=>!talkLoading&&!talkFailed&&!!rowsAt};
+   shapes:()=>menu(),menu:()=>momentMenu(),add:()=>more(),cut(){screen.pause();void Cut51.scissors(tree,at)},rows:()=>shownTalk(),wrap(){loop=!loop;storeLocal('loop',loop?'1':'0');paint()},talked:()=>!talkLoading&&!talkFailed&&!!rowsAt};
+ import('/v51/playbar51.js').then(f=>f.setup(hand),()=>{});      // #3378 재생바 아래의 조절 줄
  // 열린 트리를 화면과 기억에서 비운다.
  function wipe(){
    mountSaySec(false);flushTrim();Pk?.off();
