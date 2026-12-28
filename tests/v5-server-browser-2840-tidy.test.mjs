@@ -210,7 +210,8 @@ test('#3213 공개 표시가 붙은 목록에서 더보기를 열기 전의 스�
   });
   assert.equal(stayed, true);
   assert.equal(await p.locator('#spTidy').isVisible(), true);
-  await p.locator('#space').evaluate((e) => { e.scrollTop = e.scrollTop ? 0 : 12; });
+  // 조금 밀린 것(40px 까지)은 굴린 것이 아니다. 정말 굴리면 닫힌다
+  await p.locator('#space').evaluate((e) => { e.scrollTop += 120; });
   await p.locator('#spMenu').waitFor({ state: 'hidden' });
   assert.deepEqual(dev.errors, []);
 });
