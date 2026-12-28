@@ -44,6 +44,7 @@ import {createYoutubeThumbSizeClient} from './youtube-oembed.js';
 import {safePublicThumbnail} from '../public/v41/public-thumbnail.mjs';
 import {orderTreeMoments} from '../public/v41/community-moments-order.mjs';
 import {groupFanScenes,momentStartSeconds} from './scene-fan-picks.js';
+import {hidesOwner,readViewerHides} from './viewer-hides.js';
 
 export const REACTION_KINDS=PUBLIC_REACTION_KINDS;
 function sharedTreeFrom(doc,share,hidden=null,autoTags=null){
@@ -536,21 +537,13 @@ export function createCommunityService({communityRepo,shareRepo,workspaceRepo,vi
   const scope=await publicScope({viewerSubjectId}),shares=await rankShares(scope,viewerSubjectId);
   if(!shares.length)return {items:[]};
   const trees=await scope.trees(),handles=await scope.handles(),roles=scope.roles;
-  const hiddenTrees=new Set(),hiddenMoments=new Set(),hiddenOwners=new Set();
-  if(viewerSubjectId&&typeof communityRepo.listViewerHides==='function'){
-   for(const row of await communityRepo.listViewerHides({productId,subjectId:viewerSubjectId})||[]){
-    if(row?.kind==='tree'&&row.id)hiddenTrees.add(String(row.id));
-    else if(row?.kind==='moment'&&row.id)hiddenMoments.add(String(row.id));
-    else if(row?.kind==='owner'&&row.id)hiddenOwners.add(String(row.id).toLowerCase());
-   }
-  }
+  const hides=await readViewerHides(communityRepo,{productId,subjectId:viewerSubjectId});
   return scope.same(JSON.stringify(['find',words]),async()=>{
   // #3063: 화면과 같이 낱말 하나라도 맞으면 찾는다(일부만 맞아도 보여 주고 많이 맞은 것이 위로).
   const found=[],matchers=words.map(searchMatcher),phrase=words.join('').replace(/\s+/g,'');
   for(const share of shares){
-   if(hiddenTrees.has(String(share.shareId)))continue;
-   const handle=handles.get(share.subjectId)||'';
-   if(handle&&hiddenOwners.has(handle.toLowerCase()))continue;
+   if(hides.trees.has(String(share.shareId)))continue;
+   if(hidesOwner(hides,{subjectId:share.subjectId,handle:handles.get(share.subjectId)}))continue;
    const cached=trees.get(publicTreeKey(share));
    if(!cached)continue;
    const role=admin?await listedRole(share.subjectId,roles):null;
@@ -558,7 +551,7 @@ export function createCommunityService({communityRepo,shareRepo,workspaceRepo,vi
    const owner=ownerOf(share.subjectId,handles),treeField=searchField(cached.treeTitle);
    for(const entry of cached.moments){
     if(!entry.videoId)continue; // 공개 순간 목록과 같이 영상 순간만 찾는다.
-    if(hiddenMoments.has(String(entry.moment.id)))continue;
+    if(hides.moments.has(String(entry.moment.id)))continue;
     const match=searchFieldsMatch(entry.find,treeField,matchers,phrase);
     if(!match.hits)continue;
     found.push({shareId:share.shareId,momentId:String(entry.moment.id),share,entry,match,aiTester,owner,treeTitle:cached.treeTitle});
@@ -1257,14 +1250,11 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
      if(Array.isArray(share.viewerHiddenMoments))for(const id of share.viewerHiddenMoments)if(id)hiddenMoments.add(String(id));
      if(Array.isArray(share.viewerHiddenOwnerItems))for(const item of share.viewerHiddenOwnerItems){const id=String(item||'').trim().toLowerCase();if(id)ownerHideItems.add(id)}
     }
-    if(!embedded&&shares.length&&typeof communityRepo.listViewerHides==='function'){
-     for(const row of await communityRepo.listViewerHides({productId,subjectId:viewerSubjectId})||[]){
-      const id=String(row?.id||'');
-      if(!id)continue;
-      if(row.kind==='tree')hiddenTrees.add(id);
-      else if(row.kind==='moment')hiddenMoments.add(id);
-      else if(row.kind==='owner')ownerHideItems.add(id.toLowerCase());
-     }
+    if(!embedded&&shares.length){
+     const hides=await readViewerHides(communityRepo,{productId,subjectId:viewerSubjectId});
+     for(const id of hides.trees)hiddenTrees.add(id);
+     for(const id of hides.moments)hiddenMoments.add(id);
+     for(const id of hides.owners)ownerHideItems.add(id);
     }
     // 주인 가림은 직접 적은 계정 번호와 공개 아이디 둘 다 맞춘다. 가림이 있을 때만 공개 아이디를 묻는다.
     for(const share of shares){const subject=String(share.subjectId).toLowerCase();if(ownerHideItems.has(subject))hiddenOwners.add(subject)}
@@ -2301,8 +2291,8 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
  // 트리 재차단에서만 내가 작성자를 막은 사실을 빼고, 목록에서 빠진 개인 가림과 다른 차단은 다시 확인한다.
  async function recheckTreeBlock(subjectId,comment,share){
   await visibleTreeComment(null,{comment,share});
-  const hides=await communityRepo.listViewerHides({productId,subjectId});
-  if(hides.some(({kind,id})=>kind==='comment'&&(id===comment.id||id===comment.parentId)))throw commentMissing();
+  const hides=await readViewerHides(communityRepo,{productId,subjectId});
+  if([comment.id,comment.parentId].some(id=>id&&hides.comments.has(id)))throw commentMissing();
   if(await blockedByMe(comment.subjectId,subjectId))throw commentMissing();
   const parent=comment.parentId?await communityRepo.getComment({productId,commentId:comment.parentId}):null;
   if(comment.parentId&&!parent)throw commentMissing();
@@ -2479,17 +2469,11 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
   const empty=()=>({items:[],nextCursor:null,counts:{people:0}});
   if(followOnly&&!viewerSubjectId)return empty();
   // 보는 사람이 그만 보기로 가린 사람·트리(회원은 서버 목록) — 그 사람에게만 뺀다.
-  const hiddenTrees=new Set(),hiddenOwners=new Set();
-  if(viewerSubjectId&&typeof communityRepo.listViewerHides==='function'){
-   for(const row of await communityRepo.listViewerHides({productId,subjectId:viewerSubjectId})||[]){
-    if(row?.kind==='tree')hiddenTrees.add(String(row.id));
-    else if(row?.kind==='owner')hiddenOwners.add(String(row.id).toLowerCase());
-   }
-  }
+  const hides=await readViewerHides(communityRepo,{productId,subjectId:viewerSubjectId});
   const at=now();
   const arrange=async rows=>{
-   const visible=hiddenTrees.size||hiddenOwners.size
-    ?rows.filter(row=>!hiddenTrees.has(row.shareId)&&!(row.handle&&hiddenOwners.has(row.handle.toLowerCase())))
+   const visible=hides.trees.size||hides.owners.size
+    ?rows.filter(row=>!hides.trees.has(row.shareId)&&!hidesOwner(hides,row))
     :rows;
    const mixed=mixPeople(groupPeople(visible,{popular}),{limit:size,now:at,cursor:typeof cursor==='string'?cursor:'',mode});
    // #2824 C: 고른 사람들의 프로필만 읽어(기본 키) 주인이 고른 대표 트리가 지금 보이면 그것으로 바꾼다.

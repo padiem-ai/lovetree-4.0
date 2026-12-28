@@ -14,6 +14,8 @@
 // · 표가 아직 없는 구간에는 읽기는 빈 목록, 쓰기는 503으로 알린다.
 import { randomBytes } from 'node:crypto';
 import { ApiError } from './errors.js';
+import { firstSaveError } from './first-save.js';
+import { ownerHiddenBy } from './viewer-hides.js';
 import { readStoredDocument } from './workspace-service.js';
 import { parsePrincipal } from './principal.js';
 import { rateRequest, retryAfterHeaders, REQUEST_RATE_LIMITS, trustedClientIp } from './rate-limit.js';
@@ -81,13 +83,7 @@ export function createV5CupService({
     if (await communityRepo.isBlocked({ productId, blockerSubjectId: viewerSubjectId, blockedSubjectId: subjectId })) return true;
     return !!(await communityRepo.isBlocked({ productId, blockerSubjectId: subjectId, blockedSubjectId: viewerSubjectId }));
   }
-  async function hiddenByViewer(viewerSubjectId, subjectId) {
-    if (!viewerSubjectId || !communityRepo?.listViewerHides) return false;
-    try {
-      const rows = await communityRepo.listViewerHides({ productId, subjectId: viewerSubjectId });
-      return (Array.isArray(rows) ? rows : []).some(row => row && row.kind === 'owner' && String(row.itemId || '') === subjectId);
-    } catch { return false; }
-  }
+  const hiddenByViewer = (viewerSubjectId, subjectId, handle) => ownerHiddenBy(communityRepo, { productId, viewerSubjectId, subjectId, handle });
   // #3045: 4.1 둘러보기(listedRole)와 같은 규칙 — 역할을 못 읽으면 '모름'으로 닫고, 시험 계정(tester)·모름만 빼고 AI 고객은 'AI' 표시와 함께 보인다.
   async function roleOf(subjectId) {
     if (!admin?.roleFor) return null;
@@ -105,7 +101,7 @@ export function createV5CupService({
     const handle = await handleOf(subjectId);
     if (!handle) return null;
     if (await blockedWith(viewerSubjectId, subjectId)) return null;
-    if (await hiddenByViewer(viewerSubjectId, subjectId)) return null;
+    if (await hiddenByViewer(viewerSubjectId, subjectId, handle)) return null;
     if (await publicSanctionHidden(communityRepo, { productId, subjectId, at: new Date(now()).getTime() })) return null;
     const role = await roleOf(subjectId);
     if (role === ROLE_TESTER || role === ROLE_UNKNOWN) return null;
@@ -406,7 +402,8 @@ export function createV5CupHandler({
       const mine = await handle(request);
       if (mine) return mine;
       return { status: 404, body: { error: { code: 'not_found', message: '요청을 찾을 수 없어요.' } }, headers: NO_STORE };
-    } catch (error) {
+    } catch (caught) {
+      const error = firstSaveError(caught);
       if (error instanceof ApiError) {
         return { status: error.status, body: { error: { code: error.code, message: error.message, ...(error.details || {}) } }, headers: retryAfterHeaders(NO_STORE, error) };
       }

@@ -54,6 +54,12 @@ test('PostgreSQL: 체험 기록 표 적용 두 번·되돌리기 두 번·판 �
       assert.equal(saved.status, 'saved');
     }
     const repo = createV5KeepsRepo(pool);
+    // #3376: 기록 줄이 없는 회원의 저장은 이 실패로 오고, 서비스가 409 workspace_required 로 바꾼다. 회원 표의 외래키 이름이 모두 같은 꼴이어야 한다.
+    const { noWorkspace } = await import('../server/first-save.js');
+    await assert.rejects(repo.save({ productId, subjectId: 'fresh' + tag, expectedRev: 0, data: {} }), error => noWorkspace(error));
+    const keys = await pool.query("SELECT conname FROM pg_constraint WHERE contype = 'f' AND confrelid = 'lovetree_workspaces'::regclass AND conrelid::regclass::text LIKE 'lovetree_v5_%'");
+    assert.ok(keys.rows.length >= 8);
+    assert.deepEqual(keys.rows.map(row => row.conname).filter(name => !noWorkspace({ code: '23503', constraint: name })), []);
     assert.deepEqual(await repo.read({ productId, subjectId: owner }), { missing: false, subjectId: owner, rev: 0, data: {}, updatedAt: null });
     const data = { stubs: { '노래|무대|2026-12-01': { at: 1700000000000, last: 1700000001000, n: 1, m: 2 } }, taste: { v: { on: ['p:레미'], off: [] } } };
     const saved = await repo.save({ productId, subjectId: owner, expectedRev: 0, data });
