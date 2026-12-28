@@ -9,7 +9,9 @@ function wrap(g, t, w) { const out = []; let line = ''; for (const x of String(t
 
 export async function draw(o) {
   const W = 1080, H = 1350, c = document.createElement('canvas'), g = c.getContext('2d'), ink = o.ink || '#fbfaf6', tone = o.tone || '#ffd84a'; c.width = W; c.height = H;
-  try { await Promise.all([document.fonts.load(F(850, 90)), document.fonts.load(F(600, 40))]); } catch { /* 글꼴 없이 */ }
+  // 글꼴이 글자마다 조각나 있다. 그림에 쓸 글자의 조각을 먼저 받는다
+  const all = [o.title, o.big, o.unit, o.sub, ...(o.lines || []), ...(o.rows || []).flat(), 'LoveTree…'].join('');
+  try { await Promise.all([document.fonts.load(F(850, 90), all), document.fonts.load(F(600, 40), all)]); } catch { /* 글꼴 없이 */ }
   g.fillStyle = o.bg || '#17141f'; g.fillRect(0, 0, W, H); g.textBaseline = 'alphabetic'; g.textAlign = 'center'; try { g.letterSpacing = '-2px'; } catch { /* 모르는 브라우저 */ }
   const im = await load(o.face); let y = 150; g.fillStyle = ink; g.font = F(840, 68); for (const t of wrap(g, o.title, W - 160).slice(0, 2)) { g.fillText(t, W / 2, y); y += 82; }
   if (im) { const s = o.rows ? 190 : 330; g.drawImage(im, W / 2 - s / 2, y - 26, s, s); y += s + 24; }
