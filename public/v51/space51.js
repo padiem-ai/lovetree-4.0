@@ -208,19 +208,12 @@ const Space51=(()=>{
  const againRow=el('section','lane'),againBody=el('div'),fellHead=el('h2','jnHead'),fellGo=button('line small jnAll','',()=>record()),fellRow=el('div'),pals=el('div'),DAY=864e5,againTitle=el('h2');
  againRow.id='againRow';againBody.id='againBody';fellRow.id='jnRow';pals.id='pals';{const h=el('header');h.append(againTitle);againRow.append(h,againBody)}page.querySelector(':scope>header').after(againRow,fellHead,fellRow);days.after(mates,pals);againRow.hidden=fellHead.hidden=fellRow.hidden=pals.hidden=true;
  const say=m=>String(m.memo||'').split('\n')[0].trim()||m.note||'';
+ let dayJob=null;      // 그리는 일은 그날이 있을 때만 받는 yearago11.js 에 있다
  function sameDay(ts){
    const now=new Date(),y=now.getFullYear(),rows=[];
    for(const t of ts)for(const m of shown(t)){if(!m.at)continue;const d=new Date(m.at);if(d.getFullYear()>=y||d.getMonth()!==now.getMonth()||d.getDate()!==now.getDate())continue;rows.push({t,m,year:d.getFullYear()})}
-   // 같은 트리의 같은 날은 카드 하나: 그날 적은 말이 있는 순간이 먼저
-   const seen=new Map;for(const r of rows){const k=r.t.key+' '+r.year,had=seen.get(k);if(!had||!say(had.m)&&say(r.m))seen.set(k,r)}
-   const got=[...seen.values()].sort((a,b)=>b.year-a.year).slice(0,3),ago=r=>y-r.year;
-   againRow.hidden=!got.length;againTitle.textContent=got.length&&ko?ago(got[0])+'년 전 오늘':T('thatDayAgain');
-   againBody.replaceChildren(...got.map((r,i)=>{
-     const {t,m}=r,b=button('yaCard'+(i?'':' first'),'',()=>go(t,m)),p=LT.pic(el('img'),m,!i),x=el('span'),word=say(m),who=ko?People.wide(m,t)[0]:'',day=new Date(m.at).toLocaleDateString(tongue,{year:'numeric',month:'long',day:'numeric'});p.alt='';
-     x.append(el('small','',(ko&&i&&ago(r)!==ago(got[0])?ago(r)+'년 전 · ':'')+day),el('b','',word?'“'+word.slice(0,70)+'”':who?end(People.name(who).split(' ').at(-1),'이')+'에게 멈춘 날':LT.line(m)||t.name),el('em','',t.name));b.append(p,x);return b
-   }))
+   againRow.hidden=true;dayJob=rows.length?import('/v51/yearago11.js').then(async m=>{await m.ready;if(ts===Store.trees&&!page.hidden)m.draw({rows,y,say,go,tongue,ko,againRow,againTitle,againBody})},()=>{}):null
  }
- const end=(w,a,b='')=>{const c=w.charCodeAt(w.length-1)-44032;return w+(c>=0&&c<11172&&c%28?a:b)};
  // ---------- 내가 빠진 사람: 내가 담은 순간에서 센다. 누르면 그 사람의 기록 창(journey.js)이 열린다. AI 창의 통계도 사람은 여기서 센 것을 쓴다 ----------
  // 성적표 창(report11.js). 글이 한국어뿐이라 다른 말의 화면은 전의 기록 창을 그대로 쓴다
  const record=(id='',tab='report')=>void (Lang.now==='ko'?import('/v51/report11.js'):import('/v51/journey.js')).then(async j=>{await j.ready;j.open(id,tab)},()=>LT.toast(T('listLoadFailed'),[T('loadFailedRetry'),()=>record(id,tab)]));
@@ -336,7 +329,7 @@ const Space51=(()=>{
    if($('spFun11')||!jobs.some(Boolean))return;const mark=++settling,done=()=>{if(mark===settling)page.classList.remove('settling')};
    page.classList.add('settling');const late=setTimeout(done,2000);void Promise.allSettled(jobs).then(()=>{clearTimeout(late);done()})
  }
- Space.draw=land=>{shut();head();draw(land);settle([fun(),tell()])};
+ Space.draw=land=>{shut();head();draw(land);settle([fun(),tell(),dayJob])};
  // 공유로 공개 상태가 바뀌면 나의 공간이 떠 있을 때 표시를 다시 읽는다.
  const seen=()=>{if(!page.hidden&&tab==='trees'&&!rack)void locks()};
  // 내 메뉴의 [내 체험]: 나의 공간의 [체험] 칸으로 간다
