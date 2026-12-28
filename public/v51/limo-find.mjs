@@ -77,12 +77,16 @@ export function score(q, fields, { people = () => [], also = () => false } = {})
 }
 
 // 낱말 여럿 가운데 일부만 맞아도 보여 준다. 많이 맞은 것 · 무거운 곳(메모·한마디)에서 맞은 것 · 내 것 · 먼저 온 것 차례.
-export function rank(q, rows, opt = {}) {
+export function order(q, rows, opt = {}) {
   const short = q.words.filter((w) => w.nm), got = rows.filter((r) => short.every((w) => called(w, r))).map((r) => ({ ...r, ...(score(q, r.fields, opt) || { hit: 0 }) })).filter((r) => r.hit);
   const sorted = got.map((r, i) => ({ r, i })).sort((a, b) => b.r.hit - a.r.hit || b.r.n - a.r.n || Number(b.r.mine) - Number(a.r.mine) || a.i - b.i).map((x) => x.r);
-  const seen = new Set();
-  return sorted.filter((r) => { const k = r.m.id + ' ' + Math.round(r.m.start || 0); if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 24);
+  return sorted;
 }
+export function rank(q, rows, opt = {}) {
+  const seen = new Set();
+  return order(q, rows, opt).filter((r) => { const k = spot(r.m); if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 24);
+}
+export const spot = (m) => m.id + ' ' + Math.round(m.start || 0);
 
 // 맞은 낱말이 보이게 글을 자른다: [앞, 맞은 글, 뒤]
 export function cut(text, q) {

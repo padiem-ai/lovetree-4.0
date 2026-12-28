@@ -84,7 +84,10 @@ async function films(name, id, more = '') {
   for (const [list, ball] of [[await eyes(), true], [await stages().catch(() => []), false]]) for (const [who, what, seats] of list) { const all = me.includes(flat(who)); for (const [n, v] of seats) if (all || me.includes(flat(who + n)) || (!id && me.includes(flat(n)))) push({ moment: { id: v, note: ball ? what : all && who !== n ? n + ' · ' + what : what, videoTitle: who + ' ' + what }, tree: who, reason: ball ? n : '가장 가까운 자리', go: seat(v, false) }); }
   if (id) for (const r of [...H.own(), ...H.known(await H.shelf())]) if (H.hit(r, id)) push(H.row(r, r.t.name));
   // 이름 책에 없는 가수도 친구들의 트리에 그 이름이 적혀 있으면 함께 보인다
-  if (out.length < 24) { const w = me.filter((x) => x.length > 1); for (const r of await friends()) if (id ? H.hit(r, id) : w.some((x) => flat(r.m.videoTitle + ' ' + r.t.name).includes(x))) push(H.row(r, r.t.name)); }
+  if (out.length < 24) {
+    const w = me.filter((x) => x.length > 1), l = (await friends()).filter((r) => (id ? H.hit(r, id) : w.some((x) => flat(r.m.videoTitle + ' ' + r.t.name).includes(x))));
+    for (let n = 0; n < l.length && out.length < 24; n += 24) for (const r of await fill(l.slice(n, n + 24))) push(H.row(r, r.t.name));
+  }
   return out.slice(0, 24);
 }
 async function who(name, id) {
@@ -95,7 +98,10 @@ async function who(name, id) {
 }
 // 러브트리 친구들이 심은 트리의 순간. 찾을 때만 받는다. 적힌 글은 모두 캐릭터의 공개된 말이다
 let planted9 = null;
-export const friends = () => (planted9 ??= import('/v51/crew51.js').then((m) => m.load()).then((l) => l.flatMap((t) => t.moments.map((m) => ({ m, t, mine: false, fields: { memo: m.memo, note: m.note, title: m.videoTitle, tree: t.name } })))).catch(() => { planted9 = null; return []; }));
+const asRow = ({ m, t, at }) => ({ m, t, at, mine: false, fields: { memo: m.memo, note: m.note, title: m.videoTitle, tree: t.name } });
+// 찾는 글만 먼저 받는다(crew51.js). 결과에 들 줄은 fill 로 채운다
+export const friends = () => (planted9 ??= import('/v51/crew51.js').then((m) => m.lines()).then((l) => l.map(asRow)).catch(() => { planted9 = null; return []; }));
+export const fill = async (rows) => { try { return (await (await import('/v51/crew51.js')).fill(rows)).map(asRow); } catch { planted9 = null; return []; } };
 // ---------- 트리에 없거나 적을 때: 에이전트의 상자까지 찾아본다. 상자가 커서 여기까지 왔을 때만 받는다. 찾는 말은 어디로도 보내지 않는다 ----------
 export async function crew(text) {
   try {
