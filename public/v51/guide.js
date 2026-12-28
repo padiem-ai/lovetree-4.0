@@ -51,7 +51,10 @@ function load(k) {
   kind = k; rows = stepsOf(k).filter((s) => find(s[0])); at = 0; run = !reduced(); tabs.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.k === 'menu') === (k === 'menu'))));
   if (!rows.length) { if (k !== 'menu') load('menu'); else close(); return; } face(); step();
 }
+// 한국어 화면은 즐기는 법(learn/)이 맡는다: 손가락이 진짜 단추를 눌러 보인다. 부른 때 처음 받는다.
+const learn = (act) => void import('/v51/learn/learn.js').then((m) => { Tip.shut(); Walk.stop(); act(m); }, () => LT.toast(T('pleaseTryAgain')));
 function open() {
+  if (Lang.now === 'ko') { learn(() => Learn51.here()); return; }
   close(); Tip.shut(); Walk.stop(); if (Ask51.on) Ask51.close(); if (typeof Sift === 'object') Sift.close(); if (page() === 'tree' && TreePage.learn?.()) return; path = LT.here(); home = Reach.mark(() => document.getElementById('limoBall'), () => document.getElementById('meGo'), () => document.getElementById('brandToggle')); wake = Limo51.hush();
   box = el('div'); box.id = 'tutor'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', T('gd_title')); spot = el('i', 'ttSpot'); hand = el('i', 'ttHand'); hand.innerHTML = FG; say = el('p', 'ttSay'); say.setAttribute('aria-live', 'polite'); nums = el('b'); tabs = el('span', 'ttTabs');
   const here = page(), bar = el('div', 'ttBar'), one = (t, x) => { const b = button('', T(t), () => load(x === 'menu' ? 'menu' : here)); b.dataset.k = x; return b; }; tabs.append(...(here === 'menu' ? [] : [one('gd_here', 'here')]), one('gd_menu', 'menu'));
@@ -67,7 +70,13 @@ function close() {
 addEventListener('popstate', () => close());
 // 아래에서 쉬는 친구를 누르면(limo.js): 이 화면의 말을 한 줄만 단추 옆에서 해 준다. 누를 때마다 다음 줄이다.
 function peek() { const list = stepsOf(page()), ok = (list.some((s) => find(s[0])) ? list : stepsOf('menu')).filter((s) => find(s[0])); for (let i = 0; i < ok.length; i++) { const [q, text] = ok[turn++ % ok.length]; if (Tip.say(find(q), text)) return true; } return false; }
-globalThis.Guide51 = { open, close, peek, page, SCREEN, get on() { return !!box; }, get kind() { return kind; } };
+globalThis.Guide51 = { open, close, peek, page, SCREEN, pick: () => learn((m) => m.pick()), get on() { return !!box || !!globalThis.Learn51?.on; }, get kind() { return kind; } };
+
+if (Lang.now === 'ko') {
+  // 머리줄의 펼친 책 [사용법]. 휴대폰에서는 자리가 없어 AI 창과 내 메뉴에 있다
+  const b = button('round', '', Guide51.pick, '사용법'); b.id = 'learnGo'; b.title = '사용법'; b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.900" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6.600C10.400 5.300 7.800 4.700 4 4.800v13c3.800-.1 6.400.5 8 1.800 1.600-1.300 4.200-1.900 8-1.800v-13c-3.800-.1-6.400.5-8 1.800Zm0 0v13"/></svg>'; document.getElementById('bell').before(b);
+  setTimeout(() => void import('/v51/learn/greet.js').then((m) => m.begin(), () => {}), 2500);      // 처음 온 메뉴에서 한 번만 나오는 작은 줄
+}
 
 // 모양 안의 친구는 트리 화면을 처음 열 때 받는다.
 let pal = null;

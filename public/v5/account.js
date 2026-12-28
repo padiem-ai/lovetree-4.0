@@ -15,12 +15,16 @@ const account=(()=>{
    if(!api)api=await layer();
    return api
  }
+ // 배우기의 연습 트리(v51/learn/practice.js)에 한 일은 서버에도 기기에도 보내지 않는다
+ const practice=(method,data)=>data?.treeKey==='ex'?{comments:{rows:[],part:false},near:[]}[method]||{}:null;
  async function call(method,data={}){
+   const play=practice(method,data);if(play)return play;
    const a=await engine();
    return a.call(method,data)
  }
  // #3000 묶음 E: 서버 층(server-api.js)에 함수가 있으면 그것을, 없으면(미리 보기) 샘플 층의 같은 이름 길을 부른다.
  async function via(fn,method,data){
+   const play=practice(method,data);if(play)return play;
    const a=await engine();
    return a===ServerApi&&typeof ServerApi[fn]==='function'?ServerApi[fn](data):a.call(method,data)
  }

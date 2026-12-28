@@ -40,4 +40,4 @@ else {
     if (window.dance) { await script('/v51/dance/phone.js'); body.classList.add('on9'); void demo?.run(); }
   } catch { window.DanceStop('net'); }
 }
-$('helpB').onclick = () => import('/v51/dance/guide.js').then((m) => m.open(), () => {});
+$('helpB').onclick = () => (document.documentElement.lang === 'ko' ? import('/v51/learn/learn.js').then((m) => m.start('dance', 0, true)) : import('/v51/dance/guide.js').then((m) => m.open())).catch(() => {});

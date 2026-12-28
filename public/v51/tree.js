@@ -474,6 +474,7 @@ const TreePage=(()=>{
  async function read(next,same){
    const q=new URLSearchParams(next.split('?')[1]||''),key=q.get('t');
    if(key){readErr=null;try{return await account.tree(key)}catch(e){readErr=e;return null}}
+   if(q.get('g')==='ex')return (await import('/v51/learn/practice.js')).tree();      // 배우기의 연습 트리: 어디에도 남지 않는다
    if(/^s\d{4,}$/.test(q.get('g')||''))return (await import('/v51/crew51.js')).open(q.get('g'));      // 러브트리 친구가 심은 트리
    if(q.get('g')){if(typeof Data51==='object')await Data51.full(q.get('g'));return Store.given(q.get('g'))}   // #3194: 추천 트리 자료는 트리를 열 때 채워진다
    if(next==='/new')return Store.draft();
@@ -1568,7 +1569,7 @@ function commentHeadFor(r){
    const t=tree,was=t.skin,free=t.skinFree;fold();side='';
     if(Detail.open&&id!=='mind')full(false);      // #3063 M4a-2: 전체 지도에서 다른 모양을 고르면 지도를 닫고 그 모양으로
    if(cleanOn()&&typeof Clean!=='undefined'){Clean.keep(t,id);paint();return}
-   if(!t.draft&&!(t.mine&&t.key)){trial=id;paint();return}
+   if(t.key==='ex'||!t.draft&&!(t.mine&&t.key)){trial=id;paint();return}
    trial='';t.skin=id;t.skinFree=false;paint();
    if(t.draft){Store.edit(t,d=>{d.skin=id;d.skinFree=false});return}
    try{await account.look(t.key,id);await Store.load()}
@@ -1776,7 +1777,7 @@ function commentHeadFor(r){
  return {open,refresh,can,change,look,talkSide,feel,twinkle,play:(key,quiet=false)=>{const i=index(key);if(i<0)return;if(quiet){hush=true;loud=false;jumped=0}pick(i,true,quiet)},playAt:(key,t)=>{const i=index(key);if(i<0)return;atFrom=t;pick(i,true,false)},get quiet(){return !!tree&&screen.on&&still()},repaint:()=>{if(tree)paint()},      // play 의 quiet: 저절로 시작하는 재생 — 앞서 소리를 켰어도 소리 없이, 가운데 창을 띄우지 않고 그 자리에서 튼다. quiet: 지금 소리 없이 도는 중인가(모양 안의 소리 단추가 읽는다)
    rest:()=>screen.pause(),resume(){if(screen.on)screen.resume();return screen.on},show:key=>{const i=index(key);if(i>=0){pick(i,false);rest()}},get tried(){return tried},
    drop(){++turn;loading=0;waiting=[];hold('');leaveTree()},
-   menuBack,get menuDue(){return ignorePop>0},
+   menuBack,get menuDue(){return ignorePop>0},peek:id=>{if(tree?.key==='ex'&&SHAPES[id]){fold();side='';trial=id;paint()}},      // 연습 트리의 모양만 잠깐 바꾼다
    escape(){if(popped)popUp(false,true);else if(!$('momentMenu').hidden)closeMore();else if(!$('shapeMenu').hidden)fold();else if(Detail.open&&Pk?.mode!=='film')full(false);else if(pk()&&Pk.escape());else if(!atBox.hidden)toggleAt(false);else if(fs)toggleFs();else if(cast()?.grown)cast().grow(false);else if($('treeShape').lime?.box.isConnected&&$('treeShape').lime.el.esc?.());else if(big)toggleBig()},
    learn:()=>pk()&&Pk.learn(),      // [이 화면 안내]: 휴대폰의 트리 화면은 제 단추를 짚어 준다
    find:key=>tree?.moments.find(m=>m.momentKey===key)||null,
