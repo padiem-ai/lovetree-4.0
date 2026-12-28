@@ -109,8 +109,13 @@ test('#3376 자리에서: 소리가 안 맞는 자리는 요청으로 가고, �
   await G.p.goto(origin + ONAIR); await G.p.locator('#pals .card').first().waitFor(); assert.deepEqual(await seats(), [], '확인 전에는 나만 안다');
   const row = (await server.seatsRepo.all({ productId: P, state: 'wait', limit: 9 })).rows[0]; await server.seatsRepo.judge({ productId: P, id: row.id, state: 'ok', at: new Date().toISOString() });
   await G.p.reload(); await G.p.locator('#pals .card').first().waitFor(); assert.deepEqual(await seats(), [['왼쪽 자리', 1.5]]);
-  // 폰에서 처음 앉아 [눕혀서 보기] 안내가 떠 있어도, 누른 것의 답이 보인다
-  const F = await visitor(browser, origin, { width: 390, height: 844 }); await F.p.goto(origin + '/v51/vip/?v=' + SHOW.자리들[1].id); await F.p.locator('.turnTip').waitFor({ timeout: 20000 }); await F.p.locator('#more').click(); await F.p.locator('#tOff').click(); await F.p.locator('.tipB', { hasText: '별명으로 들어온 다음에' }).waitFor(); assert.equal(await F.p.locator('.turnTip').count(), 0); assert.deepEqual(F.errors, []); await F.ctx.close();
+  // 폰에서 처음 앉아 [눕혀서 보기] 안내가 나와 있거나 다른 말이 떠 있어도, 누른 것의 답이 보인다. 답이 사라지면 떠 있던 말이 돌아온다
+  const F = await visitor(browser, origin, { width: 390, height: 844 }), said = F.p.locator('.tipB', { hasText: '별명으로 들어온 다음에' }), msg = () => F.p.locator('#msg').evaluate((e) => getComputedStyle(e).display);
+  await F.p.goto(origin + '/v51/vip/?v=' + SHOW.자리들[1].id); await F.p.locator('#msg button').waitFor({ state: 'attached', timeout: 20000 }); await F.p.locator('.turnTip').waitFor({ state: 'attached', timeout: 20000 });
+  const off = async () => { await F.p.locator('#tOff').click(); await said.waitFor(); };
+  await F.p.locator('#more').click(); await off(); assert.equal(await F.p.locator('.turnTip').count(), 0); await said.waitFor({ state: 'detached' });
+  await F.p.evaluate(() => { document.getElementById('msg').textContent = '떠 있던 말'; }); await off(); assert.equal(await msg(), 'none');
+  await said.waitFor({ state: 'detached' }); assert.equal(await msg(), 'flex'); assert.deepEqual(F.errors, []); await F.ctx.close();
   for (const v of [A, G]) { assert.deepEqual(v.errors, []); await v.ctx.close(); }
 });
 

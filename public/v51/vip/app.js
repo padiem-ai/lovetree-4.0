@@ -183,8 +183,8 @@
     else { V.Q = look(s); var f = V.fly(V.poseSeat(s), 820, {km: 'in', lum: 1, arc: 130}); await wait(RM ? 0 : 440); setScr('seat'); await f; hist('seat'); mount(s, song, o); if (!TOUR && !isWeb()) { if (walkTip9) { tip(walkTip9); walkTip9 = ''; keep(sessionStorage, 'walked', 1); } if (!store(localStorage, 'stickTold', 0)) { keep(localStorage, 'stickTold', 1); if (!show.sport) tip(VW('app91')); } } }
     busy = false; save(); tell(); V.dirty = true; if (want2) { var w2 = want2; want2 = null; if (w2 !== s) sit(w2); } }
   var tipEl = null, tipQ = [], walkTip9 = '';
-  function tip(text, ms, said){ if (TOUR) return; if (said) { var t9 = document.querySelector('.turnTip'); if (t9) t9.remove(); tipClear(); } tipQ.push([text, ms || 4200]); tipNext(); }
-  function tipNext(){ if (tipEl || !tipQ.length) return; var t = tipQ.shift(); tipEl = el('p', 'tipB', t[0]); $('under').append(tipEl); setTimeout(function(){ if (tipEl) tipEl.remove(); tipEl = null; tipNext(); }, t[1]); }
+  function tip(text, ms, said){ if (TOUR) return; if (said) { var t9 = document.querySelector('.turnTip'); if (t9) t9.remove(); tipClear(); } tipQ.push([text, ms || 4200, said]); tipNext(); }
+  function tipNext(){ if (tipEl || !tipQ.length) return; var t = tipQ.shift(); tipEl = el('p', t[2] ? 'tipB tipNow' : 'tipB', t[0]); $('under').append(tipEl); setTimeout(function(){ if (tipEl) tipEl.remove(); tipEl = null; tipNext(); }, t[1]); }
   function tipClear(){ tipQ = []; if (tipEl) { tipEl.remove(); tipEl = null; } }
   async function stand(fromHist){ if (busy || !at) return; if (AUTO9) autoSet(false); if (!fromHist && history.state && history.state.s === 'seat') { history.back(); return; }
     if (show.sport) { closePaste(); lineClose(); setOpen(''); tipClear(); flowHide(); kill(); at = null; V.at = null; setScr('hall'); toTickets(true); return; }
