@@ -8,6 +8,7 @@
 // · 작은 그림(icon)은 data:image 안의 그림 자료만 받고, 풀었을 때 64KB까지다.
 // · 표가 아직 없으면 읽기도 쓰기도 503(v5_keep_unavailable)으로 답한다. 다른 화면은 계속 돈다.
 import { ApiError } from './errors.js';
+import { firstSaveError } from './first-save.js';
 import { parsePrincipal } from './principal.js';
 import { rateRequest, retryAfterHeaders, REQUEST_RATE_LIMITS, trustedClientIp } from './rate-limit.js';
 
@@ -238,7 +239,8 @@ export function createV5KeepHandler({ authenticate, service, productId, rateLimi
   }
   return async (request) => {
     try { return await handle(request); }
-    catch (error) {
+    catch (caught) {
+      const error = firstSaveError(caught);
       if (error instanceof ApiError) {
         return { status: error.status, body: { error: { code: error.code, message: error.message, ...(error.details || {}) } }, headers: retryAfterHeaders(NO_STORE, error) };
       }

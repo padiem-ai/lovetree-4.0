@@ -19,6 +19,7 @@
 // 표가 아직 없으면 목록은 빈 배열, 보내기는 503. 서버가 먼저여도 프로세스는 죽지 않는다.
 import { randomBytes } from 'node:crypto';
 import { ApiError } from './errors.js';
+import { firstSaveError } from './first-save.js';
 import { closedMemos, memoHeadFields } from './memo-heads.js';
 import { assertViewerAllowed } from './public-share-access.js';
 import { readStoredDocument } from './workspace-service.js';
@@ -613,7 +614,8 @@ export function createV5StoryBookHandler({
       const mine = await handle(request);
       if (mine) return mine;
       return { status: 404, body: { error: { code: 'not_found', message: '요청을 찾을 수 없어요.' } }, headers: NO_STORE };
-    } catch (error) {
+    } catch (caught) {
+      const error = firstSaveError(caught);
       if (error instanceof ApiError) {
         return { status: error.status, body: { error: { code: error.code, message: error.message, ...(error.details || {}) } }, headers: retryAfterHeaders(NO_STORE, error) };
       }
