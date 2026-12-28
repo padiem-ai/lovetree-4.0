@@ -20,7 +20,7 @@ export function setup(a){
  const time=el('span','pbTime'),now9=el('b'),all9=el('i');time.append(now9,all9);
  const jump=d=>{const s=a.screen,m=clip;if(!m||!s.on||!length)return;let to=Math.max(0,Math.min(length-.5,s.time+d));
   if(!a.whole()&&!m.whole&&m.end>0&&to>=m.end){if(loop)to=m.start;else s.loosen()}
-  s.jump(to);a.redraw()};
+  const was=s.playing();s.seek(to);if(!was)s.pause();a.redraw()};   // 옮겨도 멈춰 있던 것은 멈춘 채로
  const back=btn('back','round','5초 뒤로',()=>jump(-STEP)),play=btn('play','round','재생',()=>{$('seePlay').click();setTimeout(a.redraw,60)}),next=btn('next','round','5초 앞으로',()=>jump(STEP));
  back.textContent='-'+STEP;next.textContent='+'+STEP;
  const again=btn('loop','round','구간 반복',()=>{loop=!loop;a.redraw()});again.innerHTML=svg('M17 2l4 4-4 4M3 11v-1a4 4 0 0 1 4-4h14M7 22l-4-4 4-4M21 13v1a4 4 0 0 1-4 4H3');
@@ -31,21 +31,22 @@ export function setup(a){
  for(const b of [rate,view,dots])b.setAttribute('aria-controls','pbMore');
  row.append(time,back,play,next,again,rate,view,dots,fold);bar.append(row,more);
 
+ const speed=()=>a.screen.yt?.getPlaybackRate?.()||1;
  // 더 보기 줄: 배속(재생기가 된다고 알려 준 값만)과 영상 보기
  let drawn='';
  function options(rates){
   // 휴대폰의 트리 화면(세로 · 눕힘)에는 넓게 · 영상만의 자리가 없다
-  const pocket=a.pocket(),views=[['all','트리 반복',a.wraps()],...(a.small()?[]:[...(narrow.matches?[]:[['wide','넓게',a.view()==='wide']]),['solo','영상만',a.view()==='solo']]),['full','전체 화면',a.fs()]];
-  const now=a.screen.rate(),want=open==='rate'?['rate']:open==='view'?['view']:['rate','view'],sig=JSON.stringify([open,rates,now,views]);
+  const pocket=(a.small()&&!a.lie()),views=[['all','트리 반복',a.wraps()],...(a.small()?[]:[...(narrow.matches?[]:[['wide','넓게',a.view()==='wide']]),['solo','영상만',a.view()==='solo']]),['full','전체 화면',a.fs()]];
+  const now=speed(),want=open==='rate'?['rate']:open==='view'?['view']:['rate','view'],sig=JSON.stringify([open,rates,now,views]);
   if(sig===drawn)return;drawn=sig;const had=more.contains(document.activeElement)?document.activeElement.dataset.k:'';more.replaceChildren();
-  if(want.includes('rate')&&rates.length>1)for(const r of rates){const b=btn('r'+r,'line','배속 '+r+'배',()=>{a.screen.rate(r);open='';a.redraw();(dots.hidden?rate:dots).focus({preventScroll:true})});b.textContent=r+'×';b.setAttribute('aria-pressed',String(r===now));more.append(b)}
+  if(want.includes('rate')&&rates.length>1)for(const r of rates){const b=btn('r'+r,'line','배속 '+r+'배',()=>{a.screen.yt?.setPlaybackRate(r);open='';a.redraw();(dots.hidden?rate:dots).focus({preventScroll:true})});b.textContent=r+'×';b.setAttribute('aria-pressed',String(r===now));more.append(b)}
   if(want.includes('view'))for(const [k,name,on] of views){const b=btn(k,'line',name,()=>{open='';if(k==='all')a.wrap();else if(k==='full'){if(pocket)document.querySelector('#pkBar [data-k=full]')?.click();else a.full()}else a.setView(k);a.redraw()});b.textContent=name;if(k!=='full'||!pocket)b.setAttribute('aria-pressed',String(on));more.append(b)}
   if(had)more.querySelector('[data-k="'+had+'"]')?.focus({preventScroll:true});
  }
 
  // 자리: 재생바가 보이면 그 바로 아래, 휴대폰 세로(영상 카드)는 카드 아래 칸
  function seat(){
-  const stand=$('pkCine'),card=a.pocket()&&stand&&!stand.hidden&&$('treePage').classList.contains('pkCine');
+  const stand=$('pkCine'),card=(a.small()&&!a.lie())&&stand&&!stand.hidden&&$('treePage').classList.contains('pkCine');
   const home=card?stand:$('see'),seg=$('seg');
   if(card){if(bar.parentNode!==stand)stand.append(bar)}else if(bar.previousElementSibling!==seg)seg.after(bar);
   const page=$('treePage');bar.classList.toggle('onCard',!!card);page.classList.toggle('pbOn',!!card&&!bar.hidden);if(card)page.style.setProperty('--pbh',bar.offsetHeight+4+'px');
@@ -55,11 +56,11 @@ export function setup(a){
   const kind=m&&!m.out?playerKindOf(m):'',can=['youtube','tiktok','video'].includes(kind);
   if(m&&m.momentKey!==key){key=m.momentKey;loop=false;open='';drawn=''}
   clip=m;bar.hidden=!can;if(!can){seat();return}
-  const s=a.screen,on=s.on&&d>0,playing=s.on&&s.playing(),rates=on?s.rates():[];length=on?d:0;
+  const s=a.screen,on=s.on&&d>0,playing=s.on&&s.playing(),rates=on&&s.yt?.getAvailablePlaybackRates?.()||[];length=on?d:0;
   now9.textContent=clock(on?t:m.start||0);all9.textContent=' / '+(on?clock(d):'-:--');
   if(play.dataset.on!==String(playing)){play.dataset.on=String(playing);play.textContent=playing?'❚❚':'▶';play.setAttribute('aria-label',playing?'멈춤':'재생');play.title=playing?'멈춤':'재생'}
   back.disabled=next.disabled=!on;again.disabled=!on;again.setAttribute('aria-pressed',String(loop));
-  const slim=narrow.matches||a.small();rate.hidden=slim||rates.length<2;view.hidden=slim;dots.hidden=!slim;if(rates.length>1)rate.textContent=s.rate()+'×';
+  const slim=narrow.matches||a.small();rate.hidden=slim||rates.length<2;view.hidden=slim;dots.hidden=!slim;if(rates.length>1)rate.textContent=speed()+'×';
   if(slim&&(open==='rate'||open==='view'))open='all';
   rate.setAttribute('aria-expanded',String(open==='rate'));view.setAttribute('aria-expanded',String(open==='view'));dots.setAttribute('aria-expanded',String(!!open));
   bar.classList.toggle('folded',folded);fold.setAttribute('aria-expanded',String(!folded));fold.setAttribute('aria-label',folded?'조절 줄 펴기':'조절 줄 접기');fold.title=folded?'조절 줄 펴기':'조절 줄 접기';

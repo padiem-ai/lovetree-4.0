@@ -180,9 +180,6 @@ const makePlayer=(slot,{end,state,tick,fail,quiet=()=>false,focusBack=null,press
  const me={play,drop,playing,get time(){if(media)return media.tagName==='VIDEO'?Number(media.currentTime)||0:0;return ready&&player?player.getCurrentTime():0},get state(){return now()},length:()=>{if(media)return media.tagName==='VIDEO'?Number(media.duration)||0:0;return ready&&player?player.getDuration()||0:0},
    // 막대를 눌러 옮긴다. 구간 밖으로 가면 끝에서 멈추지 않고 자유롭게 본다.
    seek(t){if(media){if(media.tagName==='VIDEO'){try{media.currentTime=Number(t)||0}catch{};media.play?.().catch(()=>{})}return}if(ready&&player&&clip){last=t;over=false;player.seekTo(t,true);player.playVideo()}},
-   // 조절 줄(/v51/playbar51.js): 재생 · 멈춤을 바꾸지 않고 옮기기, 재생기가 알려 주는 배속만 고르기
-   jump(t){if(media){if(media.tagName==='VIDEO'){try{media.currentTime=Number(t)||0}catch{}}return}if(ready&&player&&clip){last=t;over=false;player.seekTo(t,true)}},
-   rates(){return !media&&ready&&player?.getAvailablePlaybackRates?.()||[]},rate(v){if(media||!ready||!player)return 1;if(v)player.setPlaybackRate?.(v);return v||player.getPlaybackRate?.()||1},
    // 아직 만드는 중이면 나중에 저절로 틀지 않게 거둔다.
    pause(){if(media){if(media.tagName==='VIDEO')media.pause();return}if(ready&&player)player.pauseVideo();else if(clip)drop()},
    resume(){if(media){if(media.tagName==='VIDEO')media.play?.().catch(()=>{});return}if(ready&&player){if(over&&clip){load();return}player.playVideo()}},
@@ -192,7 +189,7 @@ const makePlayer=(slot,{end,state,tick,fail,quiet=()=>false,focusBack=null,press
    press(){return !!player?.press?.()},get waiting(){return !!player?.waiting},
    volume(){level()},
    sound(v){if(v)soundBlockedOnce=false;if(media){if(media.tagName==='VIDEO')media.muted=!v;return}if(ready&&player){if(v)player.unMute();else player.mute()}},
-   get clip(){return clip},get on(){return !!clip},get ready(){return ready},get iframe(){return slot.querySelector('iframe')}};
+   get clip(){return clip},get on(){return !!clip},get ready(){return ready},get iframe(){return slot.querySelector('iframe')},get yt(){return !media&&ready?player:null}};
  return me
 };
 // 유튜브 말고 다른 공식 재생기를 꽂는 자리: engines[종류]={fits(자리,순간),make(자리,순간,{quiet,ready,state,error})}. make 는 YT.Player 와 같은 이름의 일을 가진 것을 돌려준다.
