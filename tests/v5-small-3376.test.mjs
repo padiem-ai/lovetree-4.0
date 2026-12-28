@@ -128,7 +128,7 @@ test('직캠 추천: 차단 · 정지 · 탈퇴 대기한 회원의 것은 보�
   assert.equal(report.status, 201);
   assert.deepEqual([await seen('alice'), await seen('carol')], [0, 1]);
   const row = (await w.ops.reports({ subjectId: 'admin' })).find(item => item.id === report.body.id);
-  assert.deepEqual([row.targetKind, row.post], ['seat', { missing: false, text: '왼쪽 자리' }]);
+  assert.deepEqual([row.targetKind, row.post], ['seat', { missing: false, text: '왼쪽 자리', stage: STAGE, video: FAN, gap: 0 }]);
   assert.equal((await w.ops.moderate({ subjectId: 'admin' }, report.body.id, { status: 'resolved', visibility: 'hidden' })).hidden, true);
   assert.equal(await seen('carol'), 0);
   assert.equal((await w.call('bob', 'GET', SEAT)).body.mine[0].hidden, true);

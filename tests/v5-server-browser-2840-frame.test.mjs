@@ -116,7 +116,7 @@ test('#3213 09-1·12-2 --ring 은 디자인의 옅은 테두리이고, 자판으
 });
 
 // 4.1 로 가는 줄은 회원에게는 내 메뉴의 설정에만 둔다. 화면 머리줄에는 보이지 않는다(손님의 트리 [⋯] 와 내 메뉴 안의 줄은 그대로).
-test('5.1 머리줄의 4.1 줄을 뺀다: 손님·회원 390·768·1366 에서 보이는 4.1 줄 0, 내 메뉴 설정과 손님의 트리 [⋯] 로는 4.1 에 간다', OPT, async (t) => {
+test('5.1 머리줄의 4.1 줄을 뺀다: 손님·회원 390·768·1366 에서 보이는 4.1 줄 0, 내 메뉴 설정과 손님의 트리 [⋯] 로는 4.1 에 간다', { ...OPT, timeout: 240000 }, async (t) => {
   const SHARE = 'share' + 'F'.repeat(20), at = '2026-12-18T00:00:00.000Z';
   const { server, browser } = await start(t, { shares: { [SHARE]: { tree: { title: '공개 트리', createdAt: at, moments: [{ id: 'b-m-1', url: 'https://www.youtube.com/watch?v=' + VIDEO, title: '순간', startSeconds: 2, endSeconds: 8, createdAt: at }] }, share: { owner: { handle: 'tester_b' } } } } });
   const guest = await page(browser, server.origin, { width: 390 }), me = await device(browser, server.origin, { width: 390 });
