@@ -62,7 +62,7 @@ test('#3376 에이전트: 자료는 열 때 나눠 받고, 물어 온 것이 그
 
 test('#3376 에이전트의 심기: 손님의 것은 초안에 두고, 저장하지 못하면 심었다고 말하지 않는다. 없는 것은 없다고 말한다', opts(150000), async (t) => {
   const { server, browser, origin } = await start(t), G = await visitor(browser, origin), g = G.p;
-  await field(g, origin); await order(g, '쀍뛟쒉'); await until(g, () => /아직 러브트리에 없는/.test(document.getElementById('hint').textContent)); assert.deepEqual([await g.locator('.vd').count(), await g.locator('#done button').allTextContents()], [0, ['다른 걸 시키기']]);
+  await field(g, origin); await order(g, '쀍뛟쒉'); await until(g, () => /아직 러브트리에 없는.*로그인하면/.test(document.getElementById('hint').textContent)); assert.deepEqual([await g.locator('.vd').count(), await g.locator('#done button').allTextContents()], [0, ['다른 걸 시키기']]);
   await order(g, '르세라핌 안무 세 개'); await fetched(g); await g.locator('#done button').filter({ hasText: '내 트리에 심기' }).click(); await g.locator('#done a').filter({ hasText: '들어가서 내 트리로 만들기' }).waitFor();
   const draft = JSON.parse(await local(g, 'lt72.draft')); assert.deepEqual([draft.guest, draft.moments.length], [true, 3]); assert.equal(await g.locator('#done a').getAttribute('href'), '/v51/new'); assert.deepEqual(G.errors, []);
   const { p, errors } = await visitor(browser, origin, { as: 'subject-a' }); await p.goto(origin + '/v51/agent/tree/?q=' + encodeURIComponent('방탄 콘서트 직캠 두 개'), { waitUntil: 'load' }); await asked(p);
@@ -87,4 +87,27 @@ test('#3376 에이전트의 기억은 그 회원의 것: 다시 열면 이어지
   await order(p, '응원봉 49000원 적어 줘'); await heard(p, '이번 달은 모두 49,000원');
   const q = await ctx.newPage(); await q.goto(origin + '/v51/pal/'); await q.evaluate(() => localStorage.setItem('lt51.left', String(Date.now()))); await p.waitForURL('**/v51/agent/'); await ready(p); assert.equal(await local(p, 'vip1633.agent'), null, '나가면 비워진다');
   await p.goto(at, { waitUntil: 'load' }); await heard(p, '말만 해'); assert.deepEqual([await p.locator('.mo').count(), await p.locator('#log .b.me').count()], [0, 0]); assert.deepEqual(errors, []);
+});
+
+test('#3376 여기 없는 것은 유튜브까지 찾는다: 제목에 부탁한 말이 있는 것만, 찾기는 한 번. 못 찾거나 못 다녀오면 그렇다고 말한다', opts(150000), async (t) => {
+  const { browser, origin } = await start(t), M = await visitor(browser, origin, { as: 'subject-a' }), { p } = M, asks = []; let mode = 'ok'; const it = (videoId, title, durationSeconds = 100) => ({ videoId, title, durationSeconds, channelTitle: '채널' });
+  await p.route('**/api/youtube/**', (r) => { asks.push(new URL(r.request().url()).searchParams.get('q')); return mode === 'limit' ? r.fulfill({ status: 429, json: { error: { code: 'youtube_search_limit', message: 'x' } } }) : mode === 'off' ? r.fulfill({ status: 503, json: { error: { code: 'x' } } }) : r.fulfill({ json: { items: mode === 'none' ? [it('zzzzzzzzzzz', '전혀 다른 것')] : mode === 'two' ? [it('hhhhhhhhhhh', '쀍뛟쒉 새벽')] : [it('aaaaaaaaaaa', '쀍뛟쒉 공연'), it('bbbbbbbbbbb', '쀍뛟쒉 노을 공연'), it('ccccccccccc', '상관없는 영상'), it('ddddddddddd', '쀍뛟쒉 멤버십 유료'), it('eeeeeeeeeee', '쀍뛟쒉 아주 긴 것', 9000)] } }); });
+  await field(p, origin); assert.equal(await p.locator('#i').getAttribute('placeholder'), '적어 줘', '말하기가 없으니 약속하지 않는다'); assert.equal(await p.locator('#mic').count(), 0);
+  await order(p, '쀍뛟쒉 노을 찾아 줘'); await fetched(p); assert.deepEqual(asks, ['쀍뛟쒉 노을']); assert.equal((await p.locator('.vd').count()), 2); assert.deepEqual((await p.locator('.vd img').evaluateAll((l) => l.map((i) => i.src.split('/')[4]))).sort(), ['aaaaaaaaaaa', 'bbbbbbbbbbb']);
+  await p.waitForURL('**/v51/agent/tree/**'); await asked(p); assert.equal(await p.locator('.mo').count(), 2); asks.length = 0;
+  mode = 'two'; await order(p, '쀍뛟쒉 새벽 모아 줘'); await heard(p, '유튜브에서 지금 찾아온 거라'); assert.deepEqual(asks, ['쀍뛟쒉 새벽']);
+  for (const [m, said] of [['none', '유튜브에도 다녀왔는데 못 찾았어'], ['limit', '오늘은 유튜브에서 찾을 수 있는 만큼'], ['off', '지금은 유튜브에서 못 찾았어']]) { mode = m; await order(p, '뷁뷁뷁 쀍' + { none: '뛟', limit: '쒉', off: '쮉' }[m] + '쀍'); await heard(p, said); }
+  asks.length = 0; mode = 'ok'; await order(p, '뷁뷁뷁 벗방'); await heard(p, '그건 내가 가진 데 없어. 누구를'); assert.deepEqual(asks, [], '이런 말로는 찾으러 가지 않는다'); assert.deepEqual(M.errors, []);
+});
+
+test('#3376 찾아 달라는 말이 아니면 알아듣고 볼 것을 권한다. 많이 힘든 말에는 들판에서도 상담 전화부터 알린다', opts(120000), async (t) => {
+  const { browser, origin } = await start(t);
+  for (const width of [390, 1366]) {
+    const G = await visitor(browser, origin, { width }), { p } = G, asks = []; p.on('request', (r) => { if (/\/api\/youtube/.test(r.url())) asks.push(r.url()); }); const hint = () => p.locator('#hint').innerText(), done = () => p.locator('#done > *').allInnerTexts();
+    await field(p, origin); await order(p, '안녕'); assert.equal(await hint(), '안녕! 누구 보러 왔어?'); assert.deepEqual(await done(), ['여상이 웃는 순간', '손흥민 골 여러 눈으로', '고양이']); assert.equal(await p.locator('.vd').count(), 0);
+    await order(p, '심심해'); assert.match(await hint(), /웃긴 거지/); await order(p, '너무 힘들어서 죽고 싶어'); assert.match(await hint(), /자살예방 상담전화 109/); assert.deepEqual([await done(), await p.locator('#done a').getAttribute('href')], [['109 에 전화하기'], 'tel:109']);
+    assert.ok(await p.evaluate(() => { const a = document.getElementById('hint').getBoundingClientRect(), b = document.getElementById('done').getBoundingClientRect(); return document.documentElement.scrollWidth <= innerWidth && a.left >= 0 && a.right <= innerWidth && a.bottom <= innerHeight && b.top >= 0; }), width + ': 넘치지 않는다');
+    await order(p, '뭐 볼까'); await p.locator('#done button').nth(2).click(); await fetched(p); assert.ok(await p.locator('.vd').count() > 0); assert.deepEqual([asks, G.errors], [[], []]); await G.ctx.close();
+  }
+  const T = await visitor(browser, origin); await T.p.goto(origin + '/v51/agent/tree/', { waitUntil: 'load' }); await heard(T.p, '말만 해'); await order(T.p, '배고파'); await heard(T.p, '먹는 건 나도 못 가져와'); assert.deepEqual(T.errors, []);
 });

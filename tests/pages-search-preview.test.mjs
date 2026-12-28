@@ -597,3 +597,13 @@ test('#3376 /v51/guess/ 도전장 미리보기: 보낸 사람의 평균과 첫 �
   const plain = await (await go('?q=xxxxxxxxxxx.yyyyyyyyyyy.zzzzzzzzzzz&t=1.2.3')).text(); assert.match(plain, /<title>뮤비 한 장면, 몇 초 만에\? · /); assert.equal(plain.includes('xxxxxxxxxxx'), false);
   assert.equal(await (await go('', 'Mozilla/5.0 Chrome/140', 'GET', { ASSETS: { fetch: async () => new Response('doc') } })).text(), 'doc'); assert.equal((await go('', 'kakaotalk 10.0', 'POST')).status, 405);
 });
+
+test('#3376 /v51/pal/ 미리보기: 친구가 맞힌 수만 보이고 문제의 말과 정답은 적지 않는다. 모르는 값은 주소에 싣지 않는다', async () => {
+  const { onPal } = await import('../functions/_lib/guess-preview.mjs'), { SAYS } = await import('../public/v51/pal/says.js');
+  const go = (search, ua = 'kakaotalk 10.0', method = 'GET', env = {}) => onPal({ request: new Request('https://lovetree-4-0.pages.dev/v51/pal/' + search, { method, headers: { 'user-agent': ua } }), env, next: async () => new Response('app') });
+  const three = SAYS.slice(0, 3), html = await (await go('?m=who&k=bts&h=9&l=' + three.map((x) => x[0]).join('.'))).text();
+  assert.match(html, /친구는 3개 가운데 3개 맞혔어요\. 너는\?/); assert.match(html, /방탄소년단이 정말로 한 말만/); for (const x of three) { assert.equal(html.includes(x[1]), false); assert.equal(html.includes(x[3]), false); }
+  assert.match(await (await go('?m=who')).text(), /이 말, 누가 했을까\?/); assert.match(await (await go('')).text(), /이 말, 누구한테 끌려\?/);
+  const bad = await (await go('?m=who&k=%22%3E%3Cscript%3Ealert(1)&h=x&l=1.%3Cb%3E.2&r=%3Cscript%3E')).text(); assert.equal(/alert\(1\)|<b>|%3Cscript/i.test(bad), false);
+  assert.equal(await (await go('?m=who', 'Mozilla/5.0')).text(), 'app'); assert.equal((await go('', 'kakaotalk 10.0', 'POST')).status, 405);
+});

@@ -33,6 +33,7 @@ import {buildDiscoverSummary,DISCOVER_SHELF_LIMIT,DISCOVER_VIEWS,discoverCardFie
 import {replyParentComment} from './comment-reply.js';
 import {assertAiReviewTarget} from './ai-auto-moderation.js';
 import {reportTargetKind} from './report-target-kind.js';
+import {postKindOf,postPrefixOf,postStoreOf} from './post-kinds.js';
 import {storyPages} from './story-pages.js';
 import {createAiReactionGuard,createAiReactionSettingsReader,isAiReactionScope} from './ai-reaction-settings.js';
 // 꼬리표 판정은 화면과 같은 한 벌 — 서버에 규칙을 복사하지 않는다(#627 3단계 '다른 팬 보기').
@@ -198,6 +199,14 @@ function clientKey(request){const value=String(request?.headers?.['idempotency-k
 // #2440 2단계: 고른 지역의 트리 수가 이 값보다 적으면 '적은 지역'으로 보고 전 세계를 이어 붙인다(기준은 여기 한 곳).
 const REGION_FEW_MIN_TREES=3;
 const REGION_TOTALS_TTL_MS=30000;
+// #3376: 회원의 짧은 글 신고에는 그 글과 숨김 여부를 붙인다. 운영자가 글을 보고 정한다.
+async function attachPostReports(stores,productId,rows){
+ return Promise.all(rows.map(async row=>{
+  if(!postKindOf(row.shareId)||row.commentId||row.momentId)return row;
+  const post=await postStoreOf(stores,row.shareId)?.find({productId,id:row.shareId});
+  return post?{...row,hidden:!!post.hiddenAt,post:{missing:false,text:post.text}}:{...row,post:{missing:true}};
+ }));
+}
 async function attachStoryReports(repo,productId,rows){
  if(!repo||typeof repo.find!=='function')return rows;
  const out=[];
@@ -218,7 +227,7 @@ async function attachStoryReports(repo,productId,rows){
  }
  return out;
 }
-export function createCommunityService({communityRepo,shareRepo,workspaceRepo,visibilityRepo=null,productId,admin=null,accountService=null,stageIndex=null,stageVoteRepo=null,sameMomentRepo=null,now=()=>Date.now(),makeId=()=>randomUUID(),signupAtFor=null,random=Math.random,validateDocument=readStoredDocument,rateLimiter=null,handleRepo=null,discoverListing=null,followRepo=null,profileRepo=null,readVisit=null,opsNotify=null,autoModeration=null,videoAutoTagsRepo=null,aiReactionSettings=null,unlimited=null,storyBooksRepo=null,shareStateRepo=null,hasRealCustomers=false,openTrees=null}){
+export function createCommunityService({communityRepo,shareRepo,workspaceRepo,visibilityRepo=null,productId,admin=null,accountService=null,stageIndex=null,stageVoteRepo=null,sameMomentRepo=null,now=()=>Date.now(),makeId=()=>randomUUID(),signupAtFor=null,random=Math.random,validateDocument=readStoredDocument,rateLimiter=null,handleRepo=null,discoverListing=null,followRepo=null,profileRepo=null,readVisit=null,opsNotify=null,autoModeration=null,videoAutoTagsRepo=null,aiReactionSettings=null,unlimited=null,storyBooksRepo=null,shareStateRepo=null,hasRealCustomers=false,openTrees=null,postStores=null}){
  // 속도 제한은 공용 한 벌(server/rate-limit.js)로 — 커뮤니티 창구는 1분 창을 쓴다(#1073 B-19).
  const limiter=rateLimiter||createRateLimiter({now});
  const rate=(subjectId,kind,limit=20)=>limiter.rate([productId,'community',kind,subjectId].join('\0'),limit);
@@ -1887,7 +1896,7 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
      return {id,shareId,reason,status,commentId,momentId,targetKind,createdAt,resolvedAt,hidden,...(decoded?{reportReasonCode:decoded.code,reportReasonDetail:decoded.detail}:{}),
      ...(commentId?{commentAuthorHandle:handle,commentAuthorLabel:row.commentDeleted?'':handle?'@'+handle:'떠난 회원'}:{})};
    });
-   return attachStoryReports(storyBooksRepo,productId,mapped);
+   return attachPostReports(postStores,productId,await attachStoryReports(storyBooksRepo,productId,mapped));
   },
   // #2351 4단계: 자동 판단 목록도 사람의 기존 숨기기·복원 경로와 같은 권한을 쓴다.
   async aiReviews(principal){
@@ -1915,6 +1924,16 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    if(note.length>500)throw new ApiError(400,'moderation_reason_invalid','사유는 500자까지만 적을 수 있어요.');
    // #3063: 이야기책 신고는 같은 처리 길이다. 책을 내리고, 트리나 다른 공유는 숨기지 않는다.
    const currentStory=await communityRepo.getReport?.({productId,reportId});
+   // #3376: 회원의 짧은 글 신고는 그 글만 가리거나 되돌린다.
+   if(currentStory&&postKindOf(currentStory.shareId)&&!currentStory.commentId&&!currentStory.momentId){
+    const id=currentStory.shareId,store=postStoreOf(postStores,id);
+    if(!store||typeof communityRepo.moderateStoryReport!=='function')throw new ApiError(503,'moderation_unavailable','숨기기 기능을 사용할 수 없어요.');
+    const hidden=visibility==='hidden',changed=await store.setHidden({productId,id,hidden,at:new Date(now()).toISOString()});
+    if(changed.changed)await communityRepo.recordAiModerationAudit?.({productId,targetType:'comment',targetId:id,action:hidden?'hide_comment':'restore_comment',actorSubjectId:principal.subjectId,reason:note||null});
+    const row=await communityRepo.moderateStoryReport({productId,reportId,status,visibility,actorSubjectId:principal.subjectId,reason:note||null,prefix:postPrefixOf(id)});
+    if(!row)throw new ApiError(404,'report_not_found','신고를 찾을 수 없어요.');
+    return {id:row.id,status:row.status,hidden:!!(await store.find({productId,id}))?.hiddenAt,resolvedAt:row.resolvedAt};
+   }
    if(currentStory&&reportTargetKind(currentStory)==='story'){
     if(typeof communityRepo.moderateStoryReport!=='function')throw new ApiError(503,'moderation_unavailable','숨기기 기능을 사용할 수 없어요.');
     let operatorHidden=false;
@@ -2742,7 +2761,7 @@ export function createCommunityHandler({authenticate,service,productId,rateLimit
   if(momentReport&&method==='POST'){const who=await principal(request),body=jsonBody(request);return {status:201,body:{report:await service.reportMoment(who.subjectId,momentReport[1],momentReport[2],body.reason,clientKey(request))},headers:NO_STORE};}
   if(path==='/api/community/admin/reports'&&method==='GET'){const who=await principal(request);return {status:200,body:{reports:await service.reports(who)},headers:NO_STORE};}
   if(path==='/api/community/admin/ai-reviews'&&method==='GET'){const who=await principal(request);return {status:200,body:{reviews:await service.aiReviews(who)},headers:NO_STORE};}
-  const aiReview=path.match(/^\/api\/community\/admin\/ai-reviews\/(share|moment|comment)\/([A-Za-z0-9_-]{1,128})\/resolve$/);
+  const aiReview=path.match(/^\/api\/community\/admin\/ai-reviews\/(share|moment|comment)\/((?:[a-z]{2}\.)?[A-Za-z0-9_-]{1,128})\/resolve$/);
   if(aiReview&&method==='POST'){const who=await principal(request),body=jsonBody(request);return {status:200,body:{review:await service.resolveAiReview(who,aiReview[1],aiReview[2],body)},headers:NO_STORE};}
   const moderate=path.match(/^\/api\/community\/admin\/reports\/([^/]+)$/);
   if(moderate&&method==='PATCH'){const who=await principal(request),body=jsonBody(request);return {status:200,body:{report:await service.moderate(who,moderate[1],body)},headers:NO_STORE};}

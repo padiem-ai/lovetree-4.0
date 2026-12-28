@@ -2,4 +2,6 @@
 import { first } from '../vip/member.js';
 import * as core from './same-core.js';
 export const { dayOf, whoIn, pick, WHY } = core;
-export const sameTime = (text) => core.sameTime(text, async () => { await first; return !!window.VipMember?.id; });
+const member = async () => { await first; return !!window.VipMember?.id; };
+export const sameTime = (text) => core.sameTime(text, member);
+export const hunt = (text) => core.hunt(text, member);
