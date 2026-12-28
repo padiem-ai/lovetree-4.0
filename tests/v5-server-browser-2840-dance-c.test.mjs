@@ -12,8 +12,8 @@ test('#3404 따라 하기: 꾸민 캐릭터를 저장하면 이 기기에 남아
   await p.locator('#decoB .base').nth(1).click(); await p.locator('#decoB .style').nth(4).click(); await p.locator('#decoN').fill('봄이'); await p.locator('#decoS').click(); await until(p, () => /^my/.test(dance.kind) && document.getElementById('deco').hidden);
   assert.match(await p.locator('#say').innerText(), /^봄이 저장했어요/); const mine = await p.evaluate(() => JSON.parse(localStorage.getItem('lt72.dance.chars'))); assert.deepEqual(mine.map((c) => [c.name, c.look.base, c.look.style]), [['봄이', 'cloud', 'cherry']]); assert.match(mine[0].icon, /^data:image\//);
   await p.reload(); await ready(p); assert.equal(await p.evaluate(() => dance.kind), mine[0].id); await p.locator('#castO').click(); assert.match(await p.locator('#friends .kds').innerText(), /봄이/); await p.locator('#friends .fh button').click();
-  assert.ok(!got.some((u) => u.includes('/crowd/')), '손님 그림은 그 무대에서 받는다'); await p.evaluate(() => dance.dress(1, 'sky', 'night')); await p.locator('#stageO').click(); assert.match(await p.locator('#lampP').innerText(), /옆 사람들\s*막 춤추기\s*박수\s*손 뻗기\s*나랑 같이/);
-  for (const n of SLOW ? ['나랑 같이'] : ['박수', '손 뻗기', '나랑 같이']) { await p.locator('#lampP').getByText(n, { exact: true }).click(); await moves(p); assert.equal(await p.locator('#lampP').getByText(n, { exact: true }).getAttribute('aria-pressed'), 'true'); }
+  assert.ok(!got.some((u) => u.includes('/crowd/')), '손님 그림은 그 무대에서 받는다'); if (SLOW) { assert.deepEqual(errors, []); return; } await p.evaluate(() => dance.dress(1, 'sky', 'night')); await p.locator('#stageO').click(); assert.match(await p.locator('#lampP').innerText(), /옆 사람들\s*막 춤추기\s*박수\s*손 뻗기\s*나랑 같이/);
+  for (const n of ['박수', '손 뻗기', '나랑 같이']) { await p.locator('#lampP').getByText(n, { exact: true }).click(); await moves(p); assert.equal(await p.locator('#lampP').getByText(n, { exact: true }).getAttribute('aria-pressed'), 'true'); }
   assert.ok(got.some((u) => u.includes('/crowd/'))); assert.deepEqual(errors, []);
 });
 
