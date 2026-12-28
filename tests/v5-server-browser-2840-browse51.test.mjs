@@ -135,6 +135,8 @@ test('#3213 25 릴: 어떤 판도 재생기를 덮지 않고, 재생기는 200×
     await p.locator('#mmGrid [data-k$=" mo-4-4"]').click(); await p.locator('#rlSlot iframe').waitFor({ timeout: 15000 });
     assert.equal(await p.evaluate(() => Reel.now.m.momentKey), 'mo-4-4', w + ': 순위에서만 온 순간도 릴에서 이어 본다');
     assert.ok(await p.evaluate(() => Reel.list.length) > 10);
+    // 이름이 바뀌는 단추(소리 끄기 · 켜기)는 눌림 상태를 말하지 않는다
+    assert.equal(await p.locator('#rl_sound').getAttribute('aria-pressed'), null);
     const stages = [];
     for (const step of [0, 1]) {
       if (step) { await p.waitForTimeout(450); const was = await p.evaluate(() => document.getElementById('rlCard').classList.contains('tall')); for (let i = 0; i < 6 && await p.evaluate((was) => document.getElementById('rlCard').classList.contains('tall') === was, was); i++) { await p.evaluate(() => document.getElementById('rlDown').click()); await p.waitForTimeout(450); } }
