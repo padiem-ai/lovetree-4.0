@@ -163,9 +163,10 @@ test('#3063 #3213 리모네 친구: 끌면 가장자리에 붙어 기억하고, 
   // 크기마다: 넓은 화면의 친구는 디자인의 자리(오른쪽 아래)에 있고 스스로 비키지 않는다(#3213). 휴대폰에서는 단추를 덮지 않는 빈자리에 제 크기나 44px 로 앉는다(corner). 재생기 위에는 없다 — 겹치는 화면에서는 숨는다. 아래 메뉴도 덮지 않는다.
   for (const [w, h] of [[360, 740], [390, 844], [768, 1024], [1366, 768], [740, 360], [844, 390]]) {
     const d = await device(browser, server.origin, { width: w }), q = d.p, tag = w + '×' + h; await q.setViewportSize({ width: w, height: h });
+    // 11판의 나의 공간은 메뉴와 빠진 사람이 첫 화면을 채운다. 가장 좁은 폭(360)에는 단추를 덮지 않는 빈자리가 없어, 정한 규칙대로 친구가 나오지 않는다
     for (const path of ['/v51/', '/v51/moments', '/v51/space', '/v51/tree?t=' + key]) {
       await up(d, path);
-      const alone = w <= 760 && path.includes('tree'), mustShow = h > 500 && !alone, frames = w <= 760 ? 48 : 9;      // 휴대폰은 limoseat 이 고른 뒤 settle() 타이머(최대 0.4초)까지 기다린다
+      const alone = w <= 760 && path.includes('tree'), full = w === 360 && path.includes('space'), mustShow = h > 500 && !alone && !full, frames = w <= 760 ? 48 : 9;      // 휴대폰은 limoseat 이 고른 뒤 settle() 타이머(최대 0.4초)까지 기다린다
       await settle(q, (must) => { const b = document.getElementById('limoBall'); if (!b) return null; if (must && (b.hidden || !b.getClientRects().length)) return null; const r = b.getBoundingClientRect(), m = document.getElementById('menu'); return [b.hidden ? 1 : 0, r.left, r.top, r.width, r.height, ...(m ? [m.getBoundingClientRect().top, m.getBoundingClientRect().height] : [])]; }, mustShow, { label: tag + ' ' + path + ' 친구 자리', frames });
       if (path.includes('tree')) {
         await q.evaluate(() => { document.getElementById('seePlay').click(); });

@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { device, fGuest } from './helpers/v5-server-2840.mjs';
+import { device, fGuest, Down } from './helpers/v5-server-2840.mjs';
 import { clean51, pickMore } from './helpers/v5-server-2840-tree.mjs';
 import { opts, start, save, up, openHub, home, ask, last, settled, rows, more, spy, publish, share, IDS } from './helpers/v5-aihub-3184.mjs';
 
@@ -55,6 +55,7 @@ for (const width of [390, 1366]) test('#3213 여섯 물음 ' + width + ': 건너
 });
 
 test('#3213 언제 · 누구 적기: 날짜와 사람을 고쳐 남기고, 직접 적은 이름은 이 기기에만 둔다', opts(), async (t) => {
+  Down.show = true; t.after(() => { Down.show = false; });      // 화면에서 내린 [언제 · 누구] 단추로 연다
   const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 390 }), { p } = dev; const key = await save(p, '내 바다', [['하나', '', 1, 0, '무대 영상'], ['둘', '', 0, 1, '에이티즈 여상 직캠']]); await up(dev, '/v51/tree?t=' + key); const sent = spy(p), box = p.locator('#record');
   await pickMore(p, '언제 · 누구'); await box.locator('h2').waitFor(); assert.equal(await box.locator('h2').textContent(), '언제, 누구였어?'); assert.equal(await box.locator('.fpTile').first().textContent(), '에이티즈 여상', '이 트리에 나온 사람이 먼저');
   await box.locator('.rcDays input').fill('2026-12-13'); await box.locator('.fpTile', { hasText: '에이티즈 여상' }).first().click(); await box.locator('.wcSeek').fill('나만아는이름'); await box.locator('.fpAdd').click(); await box.locator('footer .yes').click(); await p.locator('#toast', { hasText: '적어 뒀어요' }).waitFor({ timeout: 8000 });

@@ -1,0 +1,20 @@
+/* 다가가기의 안내(guide.js). 공연 목록과 방송국, 내 방송이 같이 쓴다 */
+.g11{position:fixed;inset:0;z-index:80;display:flex;justify-content:flex-end;background:rgba(4,4,6,.6);opacity:0;transition:opacity .2s}.g11.in{opacity:1}.g11>div{width:min(500px,100%);height:100%;overflow:auto;overscroll-behavior:contain;background:#131317;color:#faf9f3;padding:0 26px 50px;translate:40px 0;transition:translate .3s cubic-bezier(.2,.8,.2,1);letter-spacing:-.045em;word-break:keep-all;font-size:17px;line-height:1.55}.g11.in>div{translate:0 0}
+.g11 header{position:sticky;top:0;z-index:1;display:flex;align-items:center;justify-content:space-between;padding:20px 0 12px;background:#131317}
+.g11 h2{margin:0;font-size:27px;font-weight:780;letter-spacing:-.065em}
+.g11 button{min-height:44px;padding:0 17px;border:1px solid rgba(250,249,243,.18);border-radius:12px;background:none;color:inherit;font:inherit;font-size:16px;font-weight:650;letter-spacing:-.045em;cursor:pointer}
+.g11 details{border-top:1px solid rgba(250,249,243,.14)}
+.g11 summary{list-style:none;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 14px;padding:17px 0;cursor:pointer}
+.g11 summary::-webkit-details-marker{display:none}
+.g11 summary b{font-size:19.500px;font-weight:720;letter-spacing:-.055em}
+.g11 summary span{grid-column:1;color:rgba(250,249,243,.66);font-size:16px}
+.g11 summary:after{content:"+";grid-area:1/2/3/3;align-self:center;font-size:25px;font-weight:300;opacity:.7}
+.g11 details[open] summary:after{content:"−"}
+.g11 ol{margin:0 0 14px;padding:0;list-style:none;counter-reset:n}
+.g11 li{counter-increment:n;display:grid;grid-template-columns:27px 1fr;margin:8px 0}
+.g11 li:before{content:counter(n);font-weight:750;opacity:.55}
+.g11 details p{margin:0 0 16px;color:rgba(250,249,243,.66);font-size:16px}
+.g11 .go{margin:0 0 18px;background:#faf9f3;color:#121216}
+@media(max-width:700px){.g11{align-items:flex-end}.g11>div{height:86dvh;border-radius:20px 20px 0 0;padding:0 20px 40px;translate:0 40px}}
+@media(prefers-reduced-motion:reduce){.g11,.g11>div{transition:none}}
+.g11 header{max-width:none;margin:0}

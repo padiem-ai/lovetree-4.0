@@ -10,7 +10,7 @@ const SCREEN = {
   moments: ['#moments .chips11', '#mmGrid .mmCell .vCard', '#moments .short11'],
   trees: ['#treesPage .chips11', '#trBody .cover', '#treesPage .pick11', '#trBody .trStar'],
   lovees: ['#lvBody .lvStrip button', '#lvBody .lvName', '#lvBody .cardFollow'],
-  tree: ['#seeNext', '#feelNow:not(:disabled)', '#say [data-strip=memo]', '#seeShape', '#seeBig', '#treeSend', '#seeLike'],
+  tree: ['#seeNext', '#tdFeels:not([hidden]),#feelNow:not(:disabled)', '#say [data-strip=memo]', '#seeShape', '#seeBig', '#treeSend', '#seeLike'],
   plays: ['#plChips', '#plBody button'],
   space: ['#spaceBar .swap', '#plots :is(.plot[data-key],.vCard,.spBook),#byDays .dayShot', '#menu .add'],
   rank: ['.rkTabs', '.rkChip', '.rkTopOne,.rkLine'],

@@ -5,8 +5,8 @@ import { existsSync } from 'node:fs';
 import { press51, draftTree51 } from './helpers/v5-server-2840-tree.mjs';
 import {
   startV5Server, SITE, VIDEO, REQUIRE, MOMENTS,
-  auditHitOwners, auditOverlapOwners, launchV5BrowserWithYouTubeFake
-} from './helpers/v5-server-2840.mjs';
+  auditHitOwners, auditOverlapOwners, launchV5BrowserWithYouTubeFake, Down } from './helpers/v5-server-2840.mjs';
+Down.show = true;      // 이 파일은 화면에서 내린 단추의 기능을 본다(코드는 그대로 있다)
 
 let chromium, skip = false;
 try {

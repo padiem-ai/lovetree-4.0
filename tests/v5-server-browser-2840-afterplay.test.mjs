@@ -1,9 +1,10 @@
 // #3379 담은 뒤 트리에서도 바로 재생: 담기 창에서 나던 소리 상태 · [바로 재생] 스위치 · 움직임 줄이기/데이터 아끼기 · 소리 재생 막힘 · 유튜브와 틱톡.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { startV5Server, SITE, REQUIRE, VIDEO } from './helpers/v5-server-2840.mjs';
+import { startV5Server, SITE, REQUIRE, VIDEO, Down } from './helpers/v5-server-2840.mjs';
 import { launchBrowser, skip } from './helpers/v5-server-2840-browser.mjs';
 import { TT, ttUrl, installTikTokFake } from './helpers/tiktok-fake-791.mjs';
+Down.show = true;      // 이 파일은 화면에서 내린 단추의 기능을 본다(코드는 그대로 있다)
 
 const SKIP = (timeout) => ({ skip: REQUIRE ? false : skip, timeout });
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');

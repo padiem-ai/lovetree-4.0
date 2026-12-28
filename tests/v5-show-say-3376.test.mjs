@@ -122,7 +122,7 @@ test('쓰기 제한 중에는 보이기와 공감을 막고, 삭제 · 공감 �
 
 test('표가 아직 없으면 읽기는 꺼짐, 쓰기는 503 이다. 기록을 저장한 적 없는 회원은 409 다', async () => {
   const w = world({ missing: true });
-  assert.deepEqual((await w.call('alice', 'GET', OF)).body, { on: false, says: [], mine: null });
+  for (const who of ['alice', '']) assert.deepEqual((await w.call(who, 'GET', OF)).body, { on: false, says: [], mine: null }, '회원과 손님 모두');
   assert.deepEqual(codeOf(await w.call('alice', 'PUT', AT, { show: SHOW, text: '글' })), [503, 'v5_says_unavailable']);
   assert.deepEqual(codeOf(await w.call('alice', 'DELETE', OF)), [503, 'v5_says_unavailable']);
   assert.equal((await w.call('alice', 'PUT', AT + '/sy.' + 'a'.repeat(24) + '/heart', { on: true })).status, 404);

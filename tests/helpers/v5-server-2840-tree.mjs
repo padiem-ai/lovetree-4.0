@@ -39,7 +39,7 @@ export const press51 = async (p, sel) => {
   if (sel === '#seeTalk' || sel.includes('data-strip')) return pocketTalk(p);
   if (sel === '#seeBig') return undefined;      // 모양은 이미 화면 가득이다
   if (sel === '#seeSound') { await p.locator('#pkBar [data-k=sound]').click(); await p.locator('#pkPop [data-k=sound]').click(); return p.keyboard.press('Escape'); }
-  if (sel in IN_MORE) { const name = IN_MORE[sel] || await p.locator(sel).evaluate((e) => (e.id.startsWith('safe') || e.id === 'orderGo' ? e.ariaLabel : e.textContent.trim())); await p.locator('#pkMore').click(); return p.locator('#momentMenu').getByRole('button', { name, exact: true }).first().click(); }
+  if (sel in IN_MORE) { const name = IN_MORE[sel] || await p.locator(sel).evaluate((e) => (e.id.startsWith('safe') || e.id === 'orderGo' ? e.ariaLabel : e.textContent.trim())); await p.locator('#pkMore').click(); return p.locator('#tdMenu button, #momentMenu button').filter({ hasText: new RegExp('^\\s*' + name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*$') }).first().click(); }      // 디자인 11판의 ⋯(#tdMenu)와 스위치를 켠 전의 ⋯(#momentMenu)
   throw new Error('휴대폰의 새 자리를 모른다: ' + sel);
 };
 

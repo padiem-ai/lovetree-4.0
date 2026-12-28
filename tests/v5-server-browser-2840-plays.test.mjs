@@ -119,9 +119,9 @@ test('#3376 누구랑 놀까요?를 묶음으로 고르고, 맨 위 넷은 저�
   assert.deepEqual(g.errors, []);
 });
 
-test('#3376 말 놀이 둘: 열 번 고르면 단짝이 나오고 내 친구로 바꾼다. 일곱 번 맞히면 결과가 나온다. 서버를 부르지 않고 나온 질문은 다 돌 때까지 다시 나오지 않는다', OPT, async (t) => {
+test('#3376 말 놀이 둘: 열 번 고르면 단짝이 나오고 내 친구로 바꾼다. 일곱 번 맞히면 결과가 나온다. 손님은 단짝의 수만 읽고 적지 않으며 나온 질문은 다 돌 때까지 다시 나오지 않는다', OPT, async (t) => {
   const { server, browser } = await start(t), g = await page(browser, server.origin, { width: 390 }), { p } = g, asked = [], titles = [];
-  p.on('request', (r) => { if (/\/api\//.test(r.url())) asked.push(r.url()); });
+  p.on('request', (r) => { if (/\/api\//.test(r.url())) asked.push(r.method() + ' ' + new URL(r.url()).pathname); });
   const round = async () => { for (let i = 1; i <= 10; i += 1) { await until(p, (i) => document.querySelector('.no')?.textContent === i + ' / 10', i); titles.push(await p.locator('.ask h1').innerText()); assert.equal(await p.locator('.say').count(), 3); await p.locator('.say').first().click(); } await p.locator('.end').waitFor(); };
   await g.go('/v51/pal/'); await round();
   assert.equal(new Set(titles).size, 10); const hit = await p.evaluate(auditHitOwners, { within: 'body' }); assert.deepEqual([hit.misses, hit.small], [[], []]);
@@ -134,7 +134,7 @@ test('#3376 말 놀이 둘: 열 번 고르면 단짝이 나오고 내 친구로 
   await g.go('/v51/pal/?m=who');
   for (let i = 1; i <= 7; i += 1) { await until(p, (i) => document.querySelector('.no')?.textContent === i + ' / 7', i); assert.equal(await p.locator('.say').count(), 4); await p.locator('.say').first().click(); assert.equal(await p.locator('.say.right').count(), 1); assert.match(await p.locator('.see9').first().getAttribute('href'), /^\/v51\/\?link=https%3A%2F%2Fyoutu\.be%2F[\w-]{11}/); assert.match(await p.locator('.see9').nth(1).getAttribute('href'), /^\/v51\/find\?q=/); await p.locator('.who9 .big').click(); }
   assert.match(await p.locator('.end h1').innerText(), /^[0-7]개 맞혔어$/); await p.locator('#out').click(); await p.waitForURL('**/v51/play'); await up(p); await onPlay(p);
-  assert.deepEqual([asked.filter((u) => /pal/.test(u)), g.errors], [[], []]);
+  assert.deepEqual([[...new Set(asked.filter((u) => /pal/.test(u)))], g.errors], [['GET /api/v5/pals'], []]);
 });
 
 test('#3376 휴대폰의 놀이판은 도구를 [··] 안에 접고, 누르면 편다. 넓은 화면에는 [··] 가 없고, 디자인에 없는 멈춤 단추는 자판으로 왔을 때만 보인다', OPT, async (t) => {

@@ -1,10 +1,11 @@
 // 신고 창은 새 시험마다 독립된 서버와 브라우저 문맥을 쓴다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { startV5Server, SITE, REQUIRE, device, saveTree } from './helpers/v5-server-2840.mjs';
+import { startV5Server, SITE, REQUIRE, device, saveTree, Down } from './helpers/v5-server-2840.mjs';
 import { skip, launchBrowser } from './helpers/v5-server-2840-browser.mjs';
 import { press51, tapTalk } from './helpers/v5-server-2840-tree.mjs';
 import { noShelf } from './helpers/v51-mine.mjs';
+Down.show = true;      // 이 파일은 화면에서 내린 단추의 기능을 본다(코드는 그대로 있다)
 
 let browser;
 test.after(async () => {

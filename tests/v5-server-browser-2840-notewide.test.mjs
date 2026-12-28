@@ -4,9 +4,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { chromium } from 'playwright';
-import { REQUIRE, SITE, LANGS5, device, launchV5BrowserWithYouTubeFake, startV5Server } from './helpers/v5-server-2840.mjs';
+import { REQUIRE, SITE, LANGS5, device, launchV5BrowserWithYouTubeFake, startV5Server, Down } from './helpers/v5-server-2840.mjs';
 import { clean51, open51, tapPlay, press51 } from './helpers/v5-server-2840-tree.mjs';
 import { reelWorld, openReel, toMoment, MINE } from './helpers/v51-reel11.mjs';
+Down.show = true;      // 이 파일은 화면에서 내린 단추의 기능을 본다(코드는 그대로 있다)
 
 const skip = existsSync(chromium.executablePath()) ? false : 'Chromium 이 없어 건너뜁니다', SKIP = (ms) => ({ skip: REQUIRE ? false : skip, timeout: ms });
 const SHARE = 'share' + 'N'.repeat(20), SECRET = '아무에게도 보이지 않는 메모', LOOSE = '떼어 둔 비밀', id = (i) => 'note-moment-' + String(i).padStart(4, '0');

@@ -14,3 +14,10 @@
 #space #spFun11#spFun11#spFun11 h2{font-size:var(--t1);font-weight:800;letter-spacing:-.055em}
 #space #spFun11#spFun11#spFun11 small,#journey .jnWho .jnFace.jnFace small{font-size:var(--t3);font-weight:540;letter-spacing:-.04em}
 #space #spFun11#spFun11#spFun11 b,#journey .jnWho .jnFace.jnFace b{font-size:var(--t2);font-weight:720;letter-spacing:-.045em}
+/* 메뉴 아래의 글자와 빠진 사람의 줄: 이 파일은 나의 공간의 아래 내용이 보이기 전에 온다(space51.js 의 settle) */
+#space{--t1:26px;--t2:17px;--t3:15px}#space :is(.lane h2,.jnHead){font-size:var(--t1);font-weight:800;letter-spacing:-.055em;line-height:1.35}#space .jnHead{margin:4px 0 13px}#space .jnHead small{margin-left:12px;color:var(--soft);font-size:var(--t3);font-weight:540;letter-spacing:-.04em}
+#space #jnRow .jnFace b{font-size:var(--t2);font-weight:720;letter-spacing:-.045em}#space #jnRow .jnFace small{font-size:var(--t3);font-weight:540;letter-spacing:-.04em}.tallFace{object-view-box:inset(0 34.3%)}#jnRow img.tallFace{object-position:50% 22%}
+.spWhat{margin:-2px 0 0;color:var(--soft);font-size:16px;font-weight:540;letter-spacing:-.04em;word-break:keep-all}
+/* 담은 순간과 최근 본의 카드: 그림은 16:9, 글자는 다른 줄과 같은 두 크기 */
+#space #plots .vCard img{aspect-ratio:16/9;object-fit:cover}#space #plots .vCard strong{font-size:var(--t2);font-weight:720;letter-spacing:-.045em;line-height:1.3}#space #plots .vCard small{font-size:var(--t3);font-weight:540;letter-spacing:-.04em;line-height:1.35}
+@media(max-width:760px){#space{--t1:20px;--t2:16px;--t3:14.5px}#space .jnHead small{display:block;margin:3px 0 0}}

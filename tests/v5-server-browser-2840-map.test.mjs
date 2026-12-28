@@ -1,10 +1,11 @@
 // #3213 41-1 · 51 · 54 · 60 컴퓨터 화면의 큰 지도 · 보드 · 영상 벽(확정 디자인). 유튜브는 대역이다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { startV5Server, SITE, REQUIRE, device } from './helpers/v5-server-2840.mjs';
+import { startV5Server, SITE, REQUIRE, device, Down } from './helpers/v5-server-2840.mjs';
 import { skip, launchBrowser } from './helpers/v5-server-2840-browser.mjs';
 import { save51, open51, clean51, press51 } from './helpers/v5-server-2840-tree.mjs';
 import { settle, still } from './helpers/v5-steady-2840.mjs';
+Down.show = true;      // 이 파일은 화면에서 내린 단추의 기능을 본다(코드는 그대로 있다)
 
 const opts = { skip: REQUIRE ? false : skip, timeout: 180000 };
 const start = async (t) => { const server = await startV5Server({ root: SITE }), browser = await launchBrowser(); t.after(async () => { await browser.close(); await server.close(); }); return { server, browser }; };
