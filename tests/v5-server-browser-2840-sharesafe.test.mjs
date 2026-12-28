@@ -614,6 +614,7 @@ test('#3213 5.1 이전 요청에서 만든 링크도 표시하고, 나만 보기
   const link = server.origin + '/api/public/shares/' + shareId;
   await dev.go('/v51/space');
   const badge = p.locator('#plots .plot[data-key="' + key + '"] .spVis');
+  await badge.waitFor({ timeout: 10000 });      // 맨 위 메뉴가 정해질 때까지(길어도 2초) 나의 공간의 아래는 자리만 잡고 보이지 않는다(space51.js 의 settle)
   assert.equal(await badge.innerText(), ranges.link);
   await dev.go(path);
   await p.waitForFunction(() => !document.getElementById('treeOpen').hidden && !!document.getElementById('treeOpen').textContent);
