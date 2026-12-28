@@ -185,6 +185,11 @@ export const REQUEST_RATE_LIMITS = Object.freeze({
   v5PostWrite: Object.freeze({
     account: Object.freeze([{limit:20,windowMs:10_000},{limit:60,windowMs:60_000}])
   }),
+  // 러비들이 멈춘 초: 공개 순간을 견주는 읽기라 조금 낮게 둔다.
+  v5StopsRead: Object.freeze({
+    account: Object.freeze([{limit:20,windowMs:10_000},{limit:60,windowMs:60_000}]),
+    ip: Object.freeze([{limit:20,windowMs:10_000},{limit:60,windowMs:60_000}])
+  }),
   // 쓰는 동안 저절로 저장되는 글이라 한 시간의 수로도 막는다. 가장 긴 창(한 시간)은 늘리지 않는다.
   v5SaySave: Object.freeze({
     account: Object.freeze([{limit:20,windowMs:10_000},{limit:120,windowMs:60*60_000}])

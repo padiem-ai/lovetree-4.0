@@ -323,6 +323,7 @@ export async function startMemoryWorld() {
     load(['account-guard', 'account-service', 'http', 'workspace-service', 'share-service', 'community-service', 'moment-community-service',
       'my-news-service', 'my-acts-service', 'v5-play-service', 'v5-people-service', 'v5-tree-extras-service', 'v5-play-social-service', 'v5-share-state-service',
       'v5-discovery-service', 'v5-cup-service', 'v5-story-book-service', 'v5-consent-service', 'v5-character-service', 'v5-kin-service', 'agreement-service', 'v5-member-post', 'v5-show-say-service',
+      'v5-picks-service', 'v5-show-ask-service', 'v5-fan-seat-service', 'v5-stops-service',
       'feedback-service', 'admin-tier', 'share-flow-service', 'ai-auto-moderation', 'rate-limit', 'text-translation'], '../../server/'),
     load(['memory-account-repo', 'memory-feedback-repo', 'memory-member-tier-repo', 'memory-admin-customers-repo', 'memory-share-flow-repo', 'memory-people-profile-repo', 'memory-v5-kin-repo', 'memory-translation-repo'], '../../server/testing/')
   ]);
@@ -360,6 +361,7 @@ export async function startMemoryWorld() {
   const translation = m.createTextTranslationService({ repo: r.createMemoryTranslationRepo(), shareRepo, communityRepo, workspaceRepo: openRepo, visibilityRepo, productId, admin, rateLimiter, log: () => {},
     gateway: { userHashSecret: SECRET, genericUrl: 'https://assist.guard.test/v1/tasks/generic', genericKey: 'guard-assist-key',
       fetchImpl: async () => new Response(JSON.stringify({ status: 'ok', text: JSON.stringify({ detected_lang: 'ko', target_lang: 'en', translated_text: 'open tree' }) })) } });
+  const gate = m.createMemberGate({ communityRepo, handleRepo, admin, productId, now }), postReport = m.createPostReporter({ communityRepo, admin, productId });
   const handlers = {
     translate: m.createTextTranslationHandler({ ...on, service: translation }),
     storage: m.createApiHandler({ ...on, accountDeleteAuthenticate: signedIn, service: workspace, admin, account,
@@ -373,8 +375,11 @@ export async function startMemoryWorld() {
     v5Room: m.createV5RoomHandler({ ...on, service: base.roomService }), v5ShareState: m.createV5ShareStateHandler({ ...on, service: base.shareStateService }),
     v5Discovery: m.createV5DiscoveryHandler({ ...on, service: base.discoveryService }), v5Cup: m.createV5CupHandler({ ...on, service: base.cupService }),
     v5Story: m.createV5StoryBookHandler({ ...on, service: m.createV5StoryBookService({ repo: base.storyRepo, workspaceRepo: base.repo, extrasRepo: base.extrasRepo, communityRepo, productId, admin }) }),
-    v5Say: m.createV5ShowSayHandler({ ...on, service: m.createV5ShowSayService({ repo: base.saysRepo, productId, report: m.createPostReporter({ communityRepo, admin, productId }),
-      gate: m.createMemberGate({ communityRepo, handleRepo, admin, productId, now }) }) }),
+    v5Say: m.createV5ShowSayHandler({ ...on, service: m.createV5ShowSayService({ repo: base.saysRepo, productId, report: postReport, gate }) }),
+    v5Picks: m.createV5PicksHandler({ ...on, service: m.createV5PicksService({ repo: base.picksRepo, gate, productId }) }),
+    v5Ask: m.createV5ShowAskHandler({ ...on, service: m.createV5ShowAskService({ repo: base.asksRepo, handleRepo, admin, productId }) }),
+    v5Seat: m.createV5FanSeatHandler({ ...on, service: m.createV5FanSeatService({ repo: base.seatsRepo, gate, report: postReport, handleRepo, admin, productId }) }),
+    v5Stops: m.createV5StopsHandler({ ...on, service: m.createV5StopsService({ repo: base.stopsRepo, communityRepo, productId }) }),
     v5Consent: m.createV5ConsentHandler({ ...on, service: base.consentService, kinService: kin }),
     v5Character: m.createV5CharacterHandler({ ...on, service: m.createV5CharacterService({ handleRepo, communityRepo, productId }) }),
     agreement: m.createAgreementHandler({ ...on, service: m.createAgreementService({ repo: base.agreementsRepo, productId, enabled: true, terms, privacy: terms }) }),

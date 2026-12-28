@@ -3,7 +3,7 @@
 // 회원의 글은 서버 기록에 남기지 않는다(기록에는 길과 방법만 적는다).
 import { randomBytes, randomUUID } from 'node:crypto';
 import { ApiError } from './errors.js';
-import { ROLE_TESTER, ROLE_UNKNOWN, isAiTesterRole } from './admin-roles.js';
+import { ROLE_ADMIN, ROLE_TESTER, ROLE_UNKNOWN, isAiTesterRole } from './admin-roles.js';
 import { characterField } from './handles.js';
 import { assertCanWrite, publicSanctionHidden } from './member-sanctions.js';
 import { createReportNotifier } from './ops-notify.js';
@@ -33,6 +33,11 @@ export const switchOn = (body, code = 'invalid_request') => {
   if (typeof onlyKeys(body, ['on'], code).on !== 'boolean') throw new ApiError(400, code, '보낸 값을 확인해 주세요.');
   return body.on;
 };
+/** 운영센터 길: 관리자만. */
+export async function assertAdmin(admin, principal) {
+  if (typeof admin?.roleFor !== 'function') throw new ApiError(503, 'admin_roles_unavailable', '역할 확인을 아직 켜지 않았어요.');
+  if (await admin.roleFor(principal) !== ROLE_ADMIN) throw new ApiError(403, 'admin_forbidden', '관리자만 볼 수 있어요.');
+}
 export const workspaceRequired = () => new ApiError(409, 'workspace_required', '기록을 한 번 저장한 뒤에 쓸 수 있어요.');
 
 /** 누가 볼 수 있나. visibleRepo 가 있으면 차단 · 정지 · 탈퇴 대기를 한 번에 묻고, 없으면 한 사람씩 묻는다. */
