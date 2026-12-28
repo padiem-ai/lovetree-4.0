@@ -26,6 +26,8 @@ export const publish = async (browser, server, as, name, rows, id) => {
   await p.waitForFunction((n) => typeof Store === 'object' && Store.nick === n, HANDLES[as], { timeout: 20000 });
   const key = await save(p, name, rows); await ctx.close(); await server.publish({ subjectId: as, treeId: key, shareId: id, discoverable: true }); return key;
 };
+// 심은 순간만 세는 시험: 러브트리 친구들의 트리와 에이전트의 상자를 비운다(늘 있는 자료라 흔한 말이 거기에도 걸린다). 그 둘은 ask11 시험이 본다
+export const onlySeeded = async (p) => { await p.route('**/v51/crew/trees.json*', (r) => r.fulfill({ json: { crew: [], skins: [], trees: [] } })); await p.route('**/v51/agent/box/text.json*', (r) => r.fulfill({ json: { v: 'x', size: 1024, count: [0, 0, 0], who: [], title: [], seat: [], day: [], kind: [], tall: '', group: '' } })); };
 export const openHub = async (p, how = 'small') => { await p.evaluate((how) => Ask51.open(how), how); await p.locator('#askLog .hub').waitFor({ timeout: 8000 }); };
 // 마지막 답. 답은 찾는 줄(.crLine.on)이 멎고 보내기 단추가 돌아왔을 때 다 온 것이다.
 export const last = (p) => p.locator('#askLog .akTurn.assistant').last();

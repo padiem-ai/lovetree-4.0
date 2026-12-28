@@ -11,18 +11,30 @@ const low = (s) => String(s || '').normalize('NFKC').toLowerCase();
 const flat = (s) => low(s).replace(/\s+/g, '');
 // 짧은 영어 낱말(ai, rm)은 다른 낱말 속 글자로 걸리지 않게 낱말째로 본다.
 const has = (text, w) => (/^[a-z0-9]{1,3}$/.test(w) ? new RegExp('(?:^|[^a-z0-9])' + w + '(?=$|[^a-z0-9])').test(low(text)) : flat(text).includes(flat(w)));
+// 뷔 · 산 · 진 · RM 처럼 짧은 이름은 다른 낱말 속 글자(부산 · 사진 · VVV)에 걸리지 않게 이름으로 쓰인 것만 본다(디자인 11판)
+const SHORT = /^([a-z0-9]{1,2}|[가-힣])$/, safe = (w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const alone = (text, w) => new RegExp(/^[a-z0-9]/.test(w) ? '(?:^|[^a-z0-9])' + safe(w) + '(?:$|[^a-z0-9])' : w.length > 1 ? safe(w) : '(?:^|[^가-힣])' + w + '(?:$|[^가-힣]|(?:이랑|이가|이는|한테|에게|[이가은는을를의도야와랑])(?![가-힣]))').test(low(text));
+// 짧은 이름을 부른 말이면, 그 이름이 있는 순간인가. 트리 이름에서는 한글 이름만 본다
+const called = (word, r) => word.alt.some((w) => ['memo', 'note', 'title'].some((k) => r.fields[k] && alone(r.fields[k], w)) || /[가-힣]/.test(w) && !!r.fields.tree && alone(r.fields.tree, w)) || !!r.m.people?.includes?.(word.who);
 
-// 말 → 찾을 낱말. people = 글에서 사람을 찾는 함수(이름 열쇠 목록을 돌려준다), nameOf = 열쇠의 이름.
-// 낱말 하나 = { alt: [같은 뜻의 꼴], who: 사람 열쇠 }. 같은 낱말은 한 번만 센다.
-export function split(text, { people = () => [], nameOf = (id) => id } = {}) {
+// 말 → 찾을 낱말. people = 글에서 사람을 찾는 함수(이름 열쇠 목록을 돌려준다), nameOf = 열쇠의 이름, one = 한 글자 이름의 열쇠.
+// 낱말 하나 = { alt: [같은 뜻의 꼴], who: 사람 열쇠, nm: 짧은 이름인가 }. 같은 낱말은 한 번만 센다.
+export function split(text, { people = () => [], nameOf = (id) => id, one = () => '' } = {}) {
   const raw = low(text).replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim().split(' ').filter((w) => w && !STOP.test(w));
   const words = [], seen = new Set();
   const push = (word) => { const key = word.who ? 'who:' + word.who : 'word:' + (word.alt[0] || ''); if (!key || seen.has(key)) return; seen.add(key); words.push(word); };
+  const name1 = (id, alt) => { const nm = alt.some((w) => SHORT.test(w)); push(nm ? { who: id, nm, alt: [...new Set([...alt, ...(/^[a-z0-9]+$/.test(id) ? [id] : [])])] } : { who: id, alt }); };
   for (const id of people(text)) {
     const name = low(nameOf(id)), alt = [...new Set([name.split(' ').at(-1), name])].filter(Boolean);
-    if (alt.length) push({ who: id, alt });
+    if (alt.length) name1(id, alt);
   }
   for (const w of raw) {
+    const b = w.length < 3 ? w.replace(/(?<=.)[이가은는을를의]$/, '') : '';
+    if (!/^[가-힣]$/.test(b) || words.some((x) => x.alt.includes(b))) continue;
+    const id = one(b); if (id) name1(id, [...new Set([b, low(nameOf(id))])]);
+  }
+  for (const w of raw) {
+    if (words.some((x) => x.nm && x.alt.includes(w.replace(/(?<=.)[이가은는을를의]$/, '')))) continue;
     let base = w.length > 2 ? w.replace(JOSA, '') : w;
     if (base.length < 2) base = w;
     if (base.length < 2 && !/[\u3040-\u30ff\u4e00-\u9fff가-힣]/.test(base)) continue;
@@ -56,7 +68,7 @@ export function score(q, fields, { people = () => [], also = () => false } = {})
     for (const k of Object.keys(WEIGHT)) {
       const text = fields[k];
       if (!text || WEIGHT[k] <= top) continue;
-      if (word.who && people(text).includes(word.who) || word.alt.some((w) => has(text, w)) || !word.who && also(word.alt[0], text)) { top = WEIGHT[k]; if (top > best) { best = top; why = k; } }
+      if (word.nm ? word.alt.some((w) => (k !== 'tree' || /[가-힣]/.test(w)) && alone(text, w)) : word.who && people(text).includes(word.who) || word.alt.some((w) => has(text, w)) || !word.who && also(word.alt[0], text)) { top = WEIGHT[k]; if (top > best) { best = top; why = k; } }
     }
     if (top) { hit++; n += top; }
   }
@@ -66,7 +78,7 @@ export function score(q, fields, { people = () => [], also = () => false } = {})
 
 // 낱말 여럿 가운데 일부만 맞아도 보여 준다. 많이 맞은 것 · 무거운 곳(메모·한마디)에서 맞은 것 · 내 것 · 먼저 온 것 차례.
 export function rank(q, rows, opt = {}) {
-  const got = rows.map((r) => ({ ...r, ...(score(q, r.fields, opt) || { hit: 0 }) })).filter((r) => r.hit);
+  const short = q.words.filter((w) => w.nm), got = rows.filter((r) => short.every((w) => called(w, r))).map((r) => ({ ...r, ...(score(q, r.fields, opt) || { hit: 0 }) })).filter((r) => r.hit);
   const sorted = got.map((r, i) => ({ r, i })).sort((a, b) => b.r.hit - a.r.hit || b.r.n - a.r.n || Number(b.r.mine) - Number(a.r.mine) || a.i - b.i).map((x) => x.r);
   const seen = new Set();
   return sorted.filter((r) => { const k = r.m.id + ' ' + Math.round(r.m.start || 0); if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 24);
