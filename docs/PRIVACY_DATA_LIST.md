@@ -209,6 +209,7 @@
 | `lt5.keep.<계정 번호>` | 최근 삭제 보관: 삭제한 트리와 순간을 되살리려고 둔 사본 |
 | `lt72.askWith.<별명>` | 도우미에게 화면을 보여 줄지와 알려 줄지 고른 것 |
 | `lt72.scenes11`, `lt72.pitch11` | 뮤비 · 이야기책 · 발표회에 넣으려고 고른 장면(순간 번호와 구간)과, 발표회에서 고친 글 · 뺀 장 · 더한 장. 서버로 보내지 않는다. 로그아웃하면 따로 치워 두고, 나가면 삭제 |
+| `lt72.firstLook` | 친구 고르기를 마친 뒤 "처음이지?" 안내를 아직 보여 주지 않았다는 표시. 한 번 보여 주거나 나가면 삭제 |
 | `lt72.limoWait.<별명>` | 도우미에게 찾던 말 가운데 아직 없던 것(최근 열두 개). 생기면 한 번 알려 주려고 둠 |
 | `lt72.got` | 예전 링크로 받은 트리(별명마다) |
 | `lt72.draft`, `lt72.result`, `lt72.pendingPlay` | 로그인하기 전에 담은 트리 초안, 끝낸 놀이 결과, 서버에 아직 못 보낸 놀이 기록 |
@@ -222,7 +223,7 @@
 | `lt41.myArtists`, `lt41.momentArtist`, `lt41.quickAddTarget`, `lt41.quickAddTreeId` | 4.1 의 관심 아티스트, 마지막으로 고른 아티스트, 쉬운 추가의 늘 열릴 트리. 로그아웃하면 삭제 |
 | `lt41.momentScope`, `lt41.lastAddPlace`, `lt41.lastAddPlaceOrigin`, `lt41.detailedAddTreeId` | 4.1 의 마지막 보기 범위(공유 번호가 들 수 있다)와 마지막으로 담은 자리의 트리 번호. 로그아웃하면 삭제 |
 | `vip1633.stubs`, `vip1633.moments`, `vip1633.seats` | 다가가기(`/v51/vip/`)에서 끊은 티켓, 남긴 순간, 붙인 직캠 자리. 회원이면 계정의 체험 기록(`lovetree_v5_keeps`)과 맞춘다. 로그아웃 · 탈퇴하면 삭제 |
-| `vip1633.records`, `vip1633.trees`, `vip1633.memos`, `vip1633.talk`, `vip1633.stays`, `vip1633.off`, `vip1633.tall`, `lt72.seenVip` | 다가가기의 공연 기록, 심은 공연, 자리 메모, 남긴 한마디(이름과 글), 멤버마다 머문 시간, 영상마다 맞춘 시간과 방향, 최근 본 자리. 이 기기에만 두고, 로그아웃 · 탈퇴하면 삭제 |
+| `vip1633.records`, `vip1633.trees`, `vip1633.memos`, `vip1633.talk`, `vip1633.stays`, `vip1633.off`, `vip1633.tall`, `lt72.seenVip` | 다가가기의 공연 기록, 심은 공연, 자리 메모와 티켓북에 적은 내 속마음, 남긴 한마디(이름과 글), 멤버마다 머문 시간, 영상마다 맞춘 시간과 방향, 최근 본 자리. 이 기기에만 두고, 로그아웃 · 탈퇴하면 삭제 |
 | `vip1633.ord`, `vip1633.pit.char`, `vip1633.pit.charBase`, `vip1633.pit.hide`, `vip1633.pit.quiet` | 다가가기에서 내가 정한 카메라 차례, 객석의 친구 캐릭터와 가린 사람, 말풍선을 껐는지. 서버로 보내지 않고 나가면 삭제 |
 | `vip1633.owner`, `vip1633.away.…` | 위 값들의 주인 표시(계정 번호의 요약값)와, 로그인이 풀리거나 다른 회원이 왔을 때 치워 둔 사본. 같은 회원이 돌아오면 되돌리고, 그 회원이 로그아웃 · 탈퇴하면 삭제 |
 | `lt72.keep11.owner`, `lt72.keep11.left.…`, `lt72.keep11.base.…`, `lt72.keep11.rev.…` | 체험 기록을 계정과 맞추려고 둔 주인 표시 · 치워 둔 사본 · 지난번에 맞춘 모습의 요약값과 판 번호. 로그아웃 · 탈퇴하면 삭제 |
@@ -230,7 +231,8 @@
 따라 하기(`/v51/dance/`)에서 고른 것. 이 기기에만 둡니다
 | 이름 | 뜻 |
 | --- | --- |
-| `lt72.dance.friend4`, `lt72.dance.mix`, `lt72.dance.cast.…`, `lt72.dance.room`, `lt72.dance.lamp`, `lt72.dance.dim`, `lt72.dance.beat`, `lt72.dance.beatA`, `lt72.dance.beatC`, `lt72.dance.beatT` | 고른 캐릭터와 다 다르게 출지, 사람마다의 캐릭터, 배경, 조명 세기와 어둡기, 배경마다 음악을 켤지. 로그아웃하거나 회원이 바뀌면 삭제 |
+| `lt72.dance.friend4`, `lt72.dance.cast1`, `lt72.dance.cast.…`, `lt72.dance.room`, `lt72.dance.lamp`, `lt72.dance.dim`, `lt72.dance.beat`, `lt72.dance.beatA`, `lt72.dance.beatC`, `lt72.dance.beatT`, `lt72.dance.song9`, `lt72.dance.beatV`, `lt72.dance.cheer`, `lt72.dance.cheerV` | 고른 캐릭터, 사람마다의 캐릭터, 배경, 조명 세기와 어둡기, 배경마다 음악을 켤지, 고른 노래와 음악 크기, 팬 환호를 켤지와 그 크기. 로그아웃하거나 회원이 바뀌면 삭제 |
+| `lt72.dance.chars` | 꾸미기에서 만든 내 캐릭터(지은 이름, 고른 옷 · 머리 · 색, 캐릭터의 얼굴 그림). 회원이면 체험 기록과 함께 계정과 맞춘다. 로그아웃 · 탈퇴하면 이 기기에서 삭제 |
 | `lt72.dance.owner` | 위 값들의 주인 표시(계정 번호의 요약값). 로그아웃하거나 회원이 바뀌면 삭제 |
 
 화면 설정과 안내
@@ -253,7 +255,7 @@
 | `lt72.doorSeen`, `lt72.tourSound`, `lt72.tourVol`, `lt72.bgm` | 대문을 보았다는 표시(받은 링크의 끝에서 대문을 다시 권하지 않으려고), 대문의 시연에서 소리를 켤지와 그 크기, 대문의 음악을 켤지 |
 | `lt72.door.pull`, `lt72.door.tap`, `lt72.door.logo` | 대문의 사진을 끌어 본 적, 친구를 눌러 본 적, 로고를 눌러 본 적이 있는지(같은 안내를 다시 하지 않으려고) |
 | `lt72.how.…`, `lt72.tip.…`, `lt72.walk.…`, `lt72.brandHintSeen`, `lt72.rlHint`, `lt.wallTold` | 안내를 이미 보았다는 표시 |
-| `vip1633.ahead`, `vip1633.loop`, `vip1633.sort`, `vip1633.ticketMat`, `vip1633.autoTold`, `vip1633.stickTold`, `vip1633.howTold`, `vip1633.turned` | 다가가기의 보기 설정(영상이 뜨는 데 걸린 시간, 반복, 공연 차례, 티켓 종이)과 안내를 보았다는 표시 |
+| `vip1633.ahead`, `vip1633.loop`, `vip1633.sort`, `vip1633.ticketMat`, `vip1633.autoTold`, `vip1633.stickTold`, `vip1633.howTold`, `vip1633.eyeTap`, `vip1633.turned` | 다가가기의 보기 설정(영상이 뜨는 데 걸린 시간, 반복, 공연 차례, 티켓 종이)과 안내를 보았다는 표시 |
 | `lt5.preview.settings`, `lt5.sample.db`, `lt5.sample.session` | 서버 없이 도는 미리 보기 층의 값(7절) |
 
 ### 4.3 탭을 닫으면 사라지는 값 (sessionStorage)

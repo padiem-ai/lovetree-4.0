@@ -5,7 +5,7 @@ import '../goback11.js';
 
 const $ = (id) => document.getElementById(id), body = document.body;
 window.VW = VW;
-dress();
+dress(); $('decoN').placeholder = VW('decoN');
 
 // 나가기: 다가가기에서 왔으면 다가가기로, 5.1 의 다른 자리에서 왔으면 그 자리로
 window.DanceOut = () => {
@@ -16,7 +16,7 @@ $('out').onclick = window.DanceOut;
 
 // 대문의 시연 창이면(top 이 아니고 ?tour=1) 시연 조각을 먼저 받는다
 const demo = window.top !== window && new URLSearchParams(location.search).has('tour') ? await import('/v51/dance/demo.js') : null;
-const FILES = ['/v51/dance/three-min.js', '/v51/dance/glass.js', '/v51/dance/doll.js', '/v51/dance/rooms.js', '/v51/dance/roompics.js', '/v51/dance/nightbeat.js', '/v51/dance/together.js', '/v51/dance/app.js'];
+const FILES = ['/v51/dance/three-min.js', '/v51/dance/calm.js', '/v51/dance/turn.js', '/v51/dance/gltf.js', '/v51/dance/pics.js', '/v51/dance/look.js', '/v51/dance/flow.js', '/v51/dance/avatar.js', '/v51/dance/wear.js', '/v51/dance/glass.js', '/v51/dance/doll.js', '/v51/dance/fingers.js', '/v51/dance/rooms.js', '/v51/dance/nightbeat.js', '/v51/dance/cheer.js', '/v51/dance/together.js', '/v51/dance/app.js'];
 
 // 못 여는 까닭을 말한다. g3 입체 그림을 그릴 수 없다 · lost 그리던 것이 끊겼다 · net 파일을 받지 못했다 · '' 다시 된다
 window.DanceStop = (why) => {
@@ -35,7 +35,6 @@ if (demo) await demo.ready(FILES.map(urlOf));
 if (owned) await first;
 if (!can3d()) window.DanceStop('g3');
 else {
-  $('say').textContent = VW('wait'); $('say').hidden = false;
   try {
     for (const path of FILES) await script(path);
     if (window.dance) { await script('/v51/dance/phone.js'); body.classList.add('on9'); void demo?.run(); }

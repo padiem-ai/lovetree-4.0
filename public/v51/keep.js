@@ -10,7 +10,7 @@ export async function tagOf(id) {
   catch { let h = 0x811c9dc5; for (const c of 'lt51 ' + id) h = Math.imul(h ^ c.charCodeAt(0), 0x01000193) >>> 0; return 'f' + h.toString(36); }
 }
 // 순간 말고 회원마다 달라야 하는 값. 로그인이 풀리면 따로 치워 두었다가 같은 회원이 돌아오면 되돌리고, 다른 회원이 오면 삭제한다.
-const KEPT = [['local', 'lt72.owner', ['lt72.rooms', 'lt72.newOpen', 'lt72.news', 'lt72.newsOff', 'lt72.walks', 'lt72.scenes11', 'lt72.pitch11']],
+const KEPT = [['local', 'lt72.owner', ['lt72.rooms', 'lt72.newOpen', 'lt72.news', 'lt72.newsOff', 'lt72.walks', 'lt72.scenes11', 'lt72.pitch11', 'lt72.firstLook']],
   ['session', 'lt51.owner', ['lt72.make51', 'lt72.remake', 'lt5.hubPlan', 'lt5.askSaid', 'lt5.linkMemo', 'lt51.playlistPending', 'lt51.safeComments', 'lt51.safePending', 'lt51.mine', 'lt72.guest', 'lt51.reelText', 'lt51.noteEdit']]];
 function eachStore(work) { for (const [kind, name, keys] of KEPT) try { work(kind === 'local' ? localStorage : sessionStorage, name, keys); } catch {} }
 const read = (box, name) => { try { return JSON.parse(box.getItem(name) || '{}') || {}; } catch { return {}; } };
@@ -44,7 +44,7 @@ const danceKeys = () => { try { return Object.keys(localStorage).filter((k) => k
 const dropKey = (k) => { try { localStorage.removeItem(k); } catch {} };
 // 다가가기(/v51/vip/)가 vip1633.* 에 적는 것. 보기 설정 말고는 모두 회원의 것이다: 순간 · 티켓 · 붙인 자리 · 남긴 말 · 공연 기록 · 본 자리 · 부른 이름.
 // 치워 둔 것(vip1633.away.<주인>)은 그 회원이 나갈 때만 삭제한다.
-const VIP_SET = /^vip1633\.(?:ahead|loop|sort|ticketMat|autoTold|stickTold|howTold|turned|walked|entered|enteredT|away\..*)$/;
+const VIP_SET = /^vip1633\.(?:ahead|loop|sort|ticketMat|autoTold|stickTold|howTold|eyeTap|turned|walked|entered|enteredT|away\..*)$/;
 export const vipKeys = (box) => Object.keys(box).filter((k) => k.startsWith('vip1633.') && !VIP_SET.test(k));
 export function dropVip(mark = '') {
   for (const kind of ['localStorage', 'sessionStorage']) try {
