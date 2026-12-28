@@ -35,7 +35,7 @@ test('#3376 트리: 친구들의 트리가 앞에 서고, 이름 아래의 말�
   assert.equal(got.names, 14, '트리를 심은 친구 열넷'); assert.equal(got.trees, 977); assert.equal(got.keys, 977); assert.equal(got.dup, 0); assert.ok(got.tag >= 44); assert.ok(!/undefined|null|NaN/.test(got.text)); assert.ok(got.over <= 0);
   const word = await p.locator('.tagRow button').first().textContent();
   await p.locator('.tagRow button').first().click(); await until(p, () => !document.getElementById('browse').hidden && document.querySelectorAll('#browse .findPic').length > 1);
-  assert.equal(await p.locator('#findWords').inputValue(), word);
+  assert.equal(await p.locator('#findWords').inputValue(), word); assert.equal(await path(p), '/v51/find', '찾는 말은 주소에 남지 않는다');
   await p.goBack(); await until(p, () => !document.getElementById('treesPage').hidden);
   // 칩을 고르고 내려간 뒤 다른 문서로 갔다가 돌아온다
   const chip = p.locator('#trTools button', { hasText: 'K팝' }).first(); await chip.click();
@@ -79,6 +79,9 @@ test('#3376 뒤로 가기: 창이 떠 있으면 창만 닫고, 어느 화면에�
   assert.equal(await dlg(), 0); assert.equal(await path(p), at);
   // ✕ 로 닫은 창은 기록에 남지 않는다
   await p.evaluate(() => { const d = document.getElementById('probe11'); d.showModal(); d.close(); }); await p.waitForTimeout(400); assert.equal(await p.evaluate(() => !!history.state?.dlg), false);
+  // 창 둘이 한꺼번에 닫혀도 한 칸만 거두고, 거두는 사이에 다른 창이 떠도 [뒤로]는 그 창만 닫는다
+  await p.evaluate(() => { const d = document.getElementById('probe11'), e = document.createElement('dialog'); e.id = 'probe12'; document.body.append(e); d.showModal(); e.showModal(); e.close(); d.close(); }); await p.waitForTimeout(400); assert.equal(await path(p), at);
+  await p.evaluate(() => { document.getElementById('probe11').showModal(); document.getElementById('probe11').close(); setTimeout(() => document.getElementById('probe12').showModal(), 1); }); await p.waitForTimeout(400); assert.equal(await dlg(), 1); await p.goBack(); await p.waitForTimeout(300); assert.equal(await dlg(), 0); assert.equal(await path(p), at);
   // 창을 닫으며 다른 화면으로 간 뒤에도 한 번에 돌아온다
   await p.evaluate(() => { const d = document.getElementById('probe11'); d.showModal(); d.close(); LT.go('/trees'); }); await p.waitForTimeout(400); await p.goBack(); await p.waitForTimeout(500); assert.equal(await path(p), at);
   for (const r of road.slice(0, -1).reverse()) { await p.goBack(); await p.waitForTimeout(400); assert.equal(await path(p), '/v51' + r); }
@@ -98,6 +101,15 @@ test('#3376 체험에서 나가면 들어오기 바로 전 자리로 가고, 뒤
   // 바로 연 체험에는 지나온 길이 없다: 정해 둔 자리로
   const q = await dev.ctx.newPage(); await q.goto(new URL('/v51/dance/', p.url()).href, { waitUntil: 'load' }); await until(q, () => typeof window.DanceOut === 'function'); await q.evaluate(() => window.DanceOut()); await until(q, () => /^\/v51\/?$/.test(location.pathname));
   assert.deepEqual(dev.errors, []);
+});
+
+test('#3376 순간: 길게 펼쳐 내려간 뒤 다른 문서에 다녀와도 같은 차례, 같은 높이다', opts, async (t) => {
+  const dev = await start(t, 390), { p } = dev, st = () => p.evaluate(() => { const g = document.getElementById('moments'); return [Math.round(g.scrollTop), [...document.querySelectorAll('#mmGrid .mmCell .vCard')].slice(0, 30).map((b) => b.dataset.k).join()]; });
+  await dev.go('/v51/moments'); await until(p, () => document.querySelectorAll('#mmGrid .mmCell').length > 10);
+  for (let i = 0; i < 5; i += 1) { await p.evaluate(() => { document.getElementById('moments').scrollTop += 900; }); await p.waitForTimeout(350); }
+  await p.waitForTimeout(500); const was = await st(); assert.ok(was[0] > 3000, String(was[0]));
+  await p.evaluate(() => { location.href = '/v51/dance/'; }); await until(p, () => location.pathname.startsWith('/v51/dance') && document.readyState === 'complete'); await p.goBack();
+  await until(p, (y) => Math.abs((document.getElementById('moments')?.scrollTop || 0) - y) < 4, was[0]); assert.deepEqual(await st(), was); assert.deepEqual(dev.errors, []);
 });
 
 test('#3376 나가면 보던 높이와 고른 칩의 기록이 이 탭에 남지 않는다', opts, async (t) => {

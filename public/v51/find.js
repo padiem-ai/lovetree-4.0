@@ -75,9 +75,9 @@ const Find=(()=>{
    body.replaceChildren(...out)
  }
  function draw(){
-   if(owner!==Store.nick)wipe();owner=Store.nick;const mark=++turn,q=new URLSearchParams(location.search).get('q');if(q)words=q.trim().slice(0,60);      // 트리 이름 아래의 말을 누르고 왔다
+   if(owner!==Store.nick)wipe();owner=Store.nick;const mark=++turn,q=new URLSearchParams(location.search).get('q');if(q){words=q.trim().slice(0,60);history.replaceState(history.state,'',location.pathname)}      // 트리 이름 아래의 말을 누르고 왔다. 찾는 말은 주소에 남기지 않는다
    const form=el('form','brFind'),input=el('input'),sign=el('i');sign.innerHTML=icon('find');input.type='search';input.id='findWords';input.value=words;input.placeholder=T('search2');input.ariaLabel=T('search2');input.autocomplete='off';input.spellcheck=false;input.setAttribute('autocapitalize','off');form.setAttribute('role','search');form.append(sign,input);form.onsubmit=e=>e.preventDefault();
-   const typed=()=>{const v=input.value.trim();if(/youtu/i.test(v)&&parseVideo(v)){input.value=words='';ask();Composer.open({url:v});return}if(v===words)return;words=v;if(location.search)history.replaceState(history.state,'',location.pathname);page.scrollTop=0;ask();seek()};
+   const typed=()=>{const v=input.value.trim();if(/youtu/i.test(v)&&parseVideo(v)){input.value=words='';ask();Composer.open({url:v});return}if(v===words)return;words=v;page.scrollTop=0;ask();seek()};
    input.oninput=e=>{if(!e.isComposing)typed()};input.addEventListener('compositionend',typed);
    tools.replaceChildren(form);if(Lang.now==='ko')void import('/v51/nudge11.js').then(async m=>{await m.ready;if(mark===turn&&form.isConnected)m.find(tools)},()=>{});known=false;failed=false;paint();input.focus();if(words)ask();load(mark)
  }

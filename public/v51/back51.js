@@ -10,13 +10,15 @@
   raw.call(this);if(this.getRootNode()!==document)return;
   // ⋯ 메뉴가 쓰던 칸이 맨 위에 있으면(tree.js 가 곧 거둔다) 그 칸을 이어 쓴다
   const {momentMenu,...st}=history.state||{};if(!st.dlg)history[momentMenu?'replaceState':'pushState']({...st,dlg:1},'',location.href);
-  if(!heard.has(this)){heard.add(this);this.addEventListener('close',()=>setTimeout(()=>{if(!off&&!open().length&&history.state?.dlg){mute++;history.back()}},0))}
+  // 창이 화면에서 통째로 빠지면 닫혔다는 소식이 없다. 다음 창이 그 칸을 이어 쓴다
+  if(!heard.has(this)){heard.add(this);this.addEventListener('close',()=>setTimeout(()=>{if(!off&&!mute&&!open().length&&history.state?.dlg){mute++;history.back()}},0))}
  };
  addEventListener('popstate',e=>{
-  if(mute){mute--;e.stopImmediatePropagation();return}
+  if(mute){mute--;e.stopImmediatePropagation();if(open().length&&!history.state?.dlg)history.pushState({...history.state,dlg:1},'',location.href);return}      // 거두는 사이에 다른 창이 떴으면 그 창의 칸을 다시 둔다
   if(typeof TreePage==='object'&&TreePage.menuDue)return;      // 메뉴가 제 칸을 거두는 소식이다
   if(history.state?.dlg){if(!open().length){e.stopImmediatePropagation();history.back()}return}
-  const l=open();if(l.length){e.stopImmediatePropagation();l.reverse().forEach(d=>d.close())}
+  // 화면은 그대로 두게 app.js 에 알린다(shut51). 창마다 제 뒤처리(낭독 멈춤 · 재생기 거두기)는 이 소식을 듣고 한다
+  const l=open();if(l.length){e.shut51=true;l.reverse().forEach(d=>d.close())}
  });
 })();
 // 둘: 돌아오면 보던 높이 그대로. 화면마다 스크롤한 칸의 높이를 적어 두고 돌아올 때만 되돌린다. 손이 닿으면 그만둔다
@@ -25,7 +27,7 @@
  const keep=()=>{clearTimeout(timer);timer=setTimeout(()=>{try{sessionStorage.setItem(K,JSON.stringify(all))}catch{}},250)};
  addEventListener('scroll',e=>{const n=e.target,id=n===document?'':n.id;if(want||n!==document&&(!id||/^(rl|pk|see|side)/.test(id)||n.closest?.('dialog,#treePage,#reel')||n.clientHeight<innerHeight*.5))return;(all[here()]??={})[id]=n===document?scrollY:n.scrollTop;keep()},{capture:true,passive:true});
  const put=()=>{if(!want)return;if(performance.now()>until){want=null;return}let ok=true;
-  for(const [id,y] of Object.entries(want)){if(!id){if(Math.abs(scrollY-y)>2){ok=false;scrollTo(0,y)}continue}const n=document.getElementById(id);if(n&&n.clientHeight&&Math.abs(n.scrollTop-y)>2){ok=false;if(n.scrollHeight-n.clientHeight>=y-2)n.scrollTop=y}}
+  for(const [id,y] of Object.entries(want)){if(!id){if(Math.abs(scrollY-y)>2){ok=false;scrollTo(0,y)}continue}const n=document.getElementById(id);if(n&&n.clientHeight&&Math.abs(n.scrollTop-y)>2){ok=false;n.scrollTop=y}}      // 아직 그만큼 길지 않으면 끝까지 내려가 다음 쪽이 이어지게 한다
   // 목록이 늦게 올 수 있다: 제자리에 온 뒤로 3초만 붙들고, 그때까지는 20초를 기다린다
   if(!ok)held=0;else if(!held)held=performance.now();else if(performance.now()-held>3000){want=null;return}setTimeout(put,90)};
  const go=()=>{want={...all[here()]};if(!Object.values(want).some(y=>y>4)){want=null;return}until=performance.now()+20000;held=0;put()};

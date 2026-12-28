@@ -374,6 +374,8 @@ export const VIDEO = 'dQw4w9WgXcQ';
 
 export const REQUIRE = process.env.LT_2840_REQUIRE === '1';
 
+// 창을 막 닫았으면 더한 기록 한 칸을 거둘 때까지(back51.js) 기다린 뒤 연다. 거두는 뒤로 가기와 새 주소 열기가 같은 때 겹치면 브라우저가 여는 쪽을 끊는다.
+const goCalm = async (p, url) => { await p.evaluate(() => new Promise((ok) => { let n = 0; const look = () => (!history.state?.dlg || document.querySelector('dialog[open]') || ++n > 20 ? ok() : setTimeout(look, 20)); look(); })).catch(() => {}); return p.goto(url, { waitUntil: 'load' }); };
 export async function page(browser, origin, { width = 1440, theme = 'dark', lang = 'ko' } = {}) {
   const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce', deviceScaleFactor: 1, isMobile: width === 390, hasTouch: width === 390 });
   // #3000: 화면이 다섯 언어로 바뀌어, 기존 시험은 한국어 화면으로 고정한다(브라우저 기본 말이 영어라도).
@@ -381,7 +383,7 @@ export async function page(browser, origin, { width = 1440, theme = 'dark', lang
   const p = await ctx.newPage();
   const errors = [];
   p.on('pageerror', (e) => errors.push(String(e)));
-  return { ctx, p, errors, go: (path) => p.goto(origin + path, { waitUntil: 'load' }) };
+  return { ctx, p, errors, go: (path) => goCalm(p, origin + path) };
 }
 
 export const nick = (p) => p.evaluate(() => Store.nick);
@@ -397,7 +399,7 @@ export async function device(browser, origin, { width = 1280, as = 'subject-a' }
   p.on('pageerror', (e) => errors.push(String(e)));
   await p.goto(origin + '/auth/login?next=%2Fv5%2F' + (as === 'subject-b' ? '&as=subject-b' : ''), { waitUntil: 'load' });
   await p.waitForFunction((want) => typeof Store === 'object' && Store.nick === want, as === 'subject-b' ? 'tester_b' : 'tester_a', { timeout: 20000 });
-  return { ctx, p, errors, go: (path) => p.goto(origin + path, { waitUntil: 'load' }) };
+  return { ctx, p, errors, go: (path) => goCalm(p, origin + path) };
 }
 
 // ---------- #3000 다섯 언어와 4.1 언어 고르기 잇기 ----------
@@ -435,7 +437,7 @@ export async function langPage(browser, origin, lang) {
   p.on('pageerror', (e) => errors.push(String(e)));
   await p.goto(origin + '/auth/login?next=%2Fv5%2F%3Flang%3D' + lang, { waitUntil: 'load' });
   await p.waitForFunction(() => typeof Store === 'object' && Store.nick === 'tester_a', null, { timeout: 20000 });
-  return { ctx, p, errors, go: (path) => p.goto(origin + path, { waitUntil: 'load' }) };
+  return { ctx, p, errors, go: (path) => goCalm(p, origin + path) };
 }
 
 // ================= #3000 묶음 C: 2판 트리 화면 · 보기 15종 · 쪽지(#2815 v5 쪽) · 수정목록 ①·②·⑤·⑥ · 누름 칸 44px(#2929) ==========

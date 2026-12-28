@@ -168,7 +168,7 @@ const LT=(()=>{
    if(path&&path!==here())swap(path,opt);else{after=opt||{};history.back()}
  }
  window.addEventListener('popstate',e=>{
-   if(location.hash)return;
+   if(location.hash||e.shut51)return;      // shut51: 떠 있던 창만 닫혔다(back51.js)
    // 메뉴만 닫힌 것이라 화면은 그대로다: 메뉴에서 막 연 창(공개 범위 · 안내)이 이 소식에 닫히지 않게 여기서 멈춘다.
    if(typeof TreePage==='object'&&TreePage.menuBack?.()){after=null;e.stopImmediatePropagation();return}
    if(Composer.on&&Composer.step()){history.pushState({inside:true,compose:true},'',location.href);return}

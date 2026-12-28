@@ -13,7 +13,7 @@ const book = (on = []) => {
 };
 test('#3213 이름 책: 미성년 멤버가 있는 그룹은 멤버를 적지 않고, 그룹은 고른 것만 제목에서 보며, 멤버가 나와도 그룹에 맞다', () => {
   const f = book(), g = book(['p:u:세븐틴']), kids = (n) => [...f.groups.find((x) => x.name === n).kids];
-  assert.equal(f.groups.length, 35); for (const n of ['코르티스', '베이비몬스터', '하츠투하츠', '키키']) assert.deepEqual(kids(n), [], n);
+  assert.equal(f.groups.length, 64); for (const n of ['트레저', '이즈나']) assert.deepEqual(kids(n), [], n + ': 새로 더한 그룹도 멤버를 적지 않는다'); for (const n of ['코르티스', '베이비몬스터', '하츠투하츠', '키키']) assert.deepEqual(kids(n), [], n);
   assert.deepEqual([...f.match('SEVENTEEN 호시 직캠')], ['u:세븐틴 호시']); assert.deepEqual([...g.match('SEVENTEEN 무대')], ['u:세븐틴']); assert.deepEqual([...f.match('SEVENTEEN 무대')], [], '고르지 않은 그룹으로 몰지 않는다');
   assert.equal(f.hit('u:세븐틴', ['u:세븐틴 호시']), true); assert.equal(f.hit('u:에이티즈', ['yeosang']), true); assert.equal(f.hit('u:세븐틴', ['yeosang']), false);
   assert.deepEqual([...f.called('세븐틴 웃는 순간')], ['u:세븐틴']); assert.deepEqual([...f.called('에이티즈 여상 무대')], ['yeosang'], '멤버를 불렀으면 멤버만'); assert.deepEqual([...f.match('가을 하늘과 공유하기')], [], '흔한 말을 사람으로 보지 않는다');
