@@ -20,7 +20,7 @@ export function cleanShow(value) {
 
 export function createV5ShowSayService({ repo, gate, report, autoModeration = null, productId, makeId = () => makePostId('sy.') }) {
   if (!repo || !gate) throw new Error('v5 show say repo and gate are required');
-  const mineOf = row => row ? { id: row.id, text: row.text, feel: row.feel, at: row.createdAt, hearts: row.hearts || 0, ...(row.hiddenAt ? { hidden: true } : {}) } : null;
+  const mineOf = row => row ? { id: row.id, text: row.text, feel: row.feel, at: row.createdAt, edited: row.updatedAt, hearts: row.hearts || 0, ...(row.hiddenAt ? { hidden: true } : {}) } : null;
   return {
     async list({ subjectId, show }) {
       const showKey = cleanShow(show);

@@ -16,7 +16,7 @@ test('#3213 AI 가 꺼져 있어도 여섯이 모두 되고, 내 메모는 어�
   await openHub(p); assert.equal(sent.filter((r) => /\/v51\/(?:_[0-9a-f]{8}\.)?hub\.js$/.test(r.path)).length, 1, '창을 처음 열 때 받는다'); assert.equal(await p.locator('#askNote').textContent(), '지어내지 않아요. 모아 둔 정보를 먼저 보고, 없으면 위키백과에서 찾아요');
   // 첫 화면의 차례: 인사 · 트리 만들어 줘 · 여섯 · 이야기와 모으기 · 아래 줄
   assert.deepEqual(await p.locator('#askLog .hub > :not([hidden])').evaluateAll((l) => l.map((e) => e.className)), ['hbTop', 'hbMake', 'hbCards', 'hbTwo', 'hbFoot', 'hbNote']); assert.deepEqual(await p.locator('.hbCards b').allTextContents(), ['기억나는 말로 찾기', '지금 기분으로 보기', '같은 마음으로 멈춘 순간', '오늘 볼 것 셋', '친구한테 최애 영업하기', '내 성적표 보기']);
-  assert.deepEqual([await p.locator('.hbTwo b').allTextContents(), await p.locator('.hbFoot button').allTextContents()], [['이야기책', '최애 조합'], ['이 화면 배우기', '설정', '사용법', '새 소식', '약관과 정책', '문의']]);
+  assert.deepEqual([await p.locator('.hbTwo b').allTextContents(), await p.locator('.hbFoot button').allTextContents()], [['이야기책', '최애 조합'], ['지난 대화', '이 화면 배우기', '설정', '사용법', '새 소식', '약관과 정책', '문의']]);
   // 1) 보기로 내놓은 말은 모두 정말 찾아진다.
   let turn = await card(p, 'find'); const tries = await turn.locator('button').allTextContents(); assert.ok(tries.length > 0, tries.join()); await turn.locator('button').first().click(); await settled(p, 1); assert.ok((await rows(last(p))).length > 0, tries[0] + ' ' + await last(p).innerText());
   // 2) 기분: 고른 느낌의 순간만

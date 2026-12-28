@@ -1941,6 +1941,8 @@ globalThis.LANG={
  "sayLvHot":"팔로워와 공감이 많은 순서. 러비는 러브트리를 쓰는 사람이에요",
  "sayLvNew":"최근에 움직인 러비부터. 러비는 러브트리를 쓰는 사람이에요",
  "sortRank":"인기 순위",
+ "sortMoved":"최근에 움직인",
+ "openOneYet":"순간이 둘이 되면 둘러보기에도 나와요",
  "treeOf":"{n}의 트리",
  "siftWhoMm":"누구의 순간",
  "siftFollowMm":"내가 팔로우한 러비가 담은 순간",

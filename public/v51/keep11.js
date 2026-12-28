@@ -5,6 +5,7 @@
 //   vip1633.stubs          끊은 티켓 {key:{at,last,n,m}}
 //   vip1633.moments        체험에서 남긴 순간 배열 [{at,id,start,hit,end,feel,memo,line,seat,songAt}]
 //   vip1633.seats          붙인 직캠 자리 {공연:{자리:{v,name}}}
+//   vip1633.memos          그 안의 나만 보는 공연 속마음 {say|공연, feel|공연, at|공연}. 모두에게 보이는 것(open|공연)은 여기서 맞추지 않는다
 //   lt72.dance.chars       내 캐릭터 배열 [{id,name,look,icon}]
 //   lt72.dance.list        배운 춤 목록 {at:{at,name,yt,dev}}
 //   lt72.me.taste          고른 취향 {on:[],off:[]}
@@ -30,7 +31,52 @@ const text = () => {
 };
 
 // 칸마다: 기기에서 읽어 {열쇠: 값} 으로, 다시 기기에 적기
+// 나만 보는 공연 속마음은 메모 칸(vip1633.memos)에 다른 메모와 함께 있다. 모두에게 보이는 것은 서버의 다른 표에 있으므로 빼고,
+// 보이기로 골랐지만 아직 한 번도 못 보낸 것(wait 가 '1')은 아직 나만 보는 글이라 넣는다.
+const MEMO = 'vip1633.memos', SAY = ['say|', 'feel|', 'at|', 'open|', 'wait|'], SAY_MOST = 1000, SAY_BAD = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/;
+const shared = (o, key) => !!o['open|' + key] && o['wait|' + key] !== '1';
+const says = {
+  get() {
+    const o = obj(raw(MEMO, {})), out = {};
+    for (const name of Object.keys(o)) {
+      const cut = name.indexOf('|'), key = name.slice(cut + 1);
+      if (!key || !['say', 'feel'].includes(name.slice(0, cut)) || out[key] || shared(o, key)) continue;
+      const text = String(o['say|' + key] || ''), feel = String(o['feel|' + key] || '');
+      if (key.length > 200 || Array.from(text).length > 300 || SAY_BAD.test(text + key) || !text.trim() && !feel) continue;
+      out[key] = { at: Number(o['at|' + key]) || 0, text, feel };
+    }
+    return out;
+  },
+  set(next) {
+    const o = obj(raw(MEMO, {})), mine = says.get(), drop = (key) => { for (const kind of SAY) delete o[kind + key]; };
+    for (const key of Object.keys(mine)) if (!(key in next)) drop(key);
+    for (const [key, v] of Object.entries(next)) {
+      const was = mine[key];
+      if (was && was.text === v.text && was.feel === v.feel) { if (v.at) o['at|' + key] = String(v.at); continue; }
+      // 이 기기에서는 모두에게 보이는 글인데 계정에는 나만 보는 글이 있다: 나중 것을 둔다
+      if (!was && shared(o, key) && (Number(o['at|' + key]) || 0) >= v.at) continue;
+      // 다른 기기에서 온 나만 보는 글이다. 보이기로 골라 둔 표시를 남기면 이 글이 모두에게 나간다
+      drop(key); if (v.text) o['say|' + key] = v.text; if (v.feel) o['feel|' + key] = v.feel; if (v.at) o['at|' + key] = String(v.at);
+    }
+    return put(MEMO, o);
+  },
+  when: x => x?.at || 0,
+  // 메모 칸의 주인은 다가가기의 표시(vip1633.owner)이고 치워 두고 되돌리는 일도 그쪽(vip/member.js)이 한다. 주인이 이 회원일 때만 맞춘다.
+  // 주인이 없으면 이 회원의 것으로 적고 맞춘다. 치워 둔 것이 있으면 다가가기가 되돌린 뒤에 한다
+  mine(mark) {
+    const who = localStorage.getItem('vip1633.owner'); if (who) return who === mark;
+    if (localStorage.getItem('vip1633.away.' + mark) !== null || !ServerApi.subject?.()) return false;
+    localStorage.setItem('vip1633.owner', mark); return true;
+  },
+  // 끝을 넘으면 계정에 있던 것을 먼저 두고 나머지는 이 기기에만 둔다
+  fit(all, far) {
+    const keys = Object.keys(all); if (keys.length <= SAY_MOST) return all;
+    keys.sort((a, b) => (b in far) - (a in far) || all[b].at - all[a].at); return Object.fromEntries(keys.slice(0, SAY_MOST).map(key => [key, all[key]]));
+  }
+};
+
 const PARTS = {
+  says,
   stubs: {
     get: () => obj(raw('vip1633.stubs', {})),
     set: o => put('vip1633.stubs', o),
@@ -91,11 +137,7 @@ const mark = value => {
 };
 const marksByEntries = columns => Object.fromEntries(Object.entries(columns).map(([column, value]) =>
   [column, Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, mark(entry)]))]));
-const same = (a, b) => {
-  const x = marksByEntries(a ?? {}), y = marksByEntries(b ?? {});
-  const key = Object.keys(x);
-  return key.length === Object.keys(y).length && key.every(k => x[k] === y[k]);
-};
+const same = (a, b) => mark(a ?? {}) === mark(b ?? {});
 
 // 디자인 keep.js 의 join: 지난번에 맞춘 모습(base)과 견줘 이 기기에서 바뀐 것과 서버에서 바뀐 것을 각각 옮긴다.
 // 지운 것도 지운 대로 간다. 둘 다 바뀌면 when 이 있는 칸은 나중 것, 없는 칸은 이 기기 것.
@@ -184,8 +226,10 @@ const OWNER = 'lt72.keep11.owner';
 const LEFT = 'lt72.keep11.left.';
 const BASE = 'lt72.keep11.base.';
 const REV = 'lt72.keep11.rev.';
-const snapshot = () => Object.fromEntries(Object.entries(PARTS).map(([key, part]) => [key, part.get()]));
-const restore = stored => { const saved = obj(stored); for (const [key, part] of Object.entries(PARTS)) part.set(obj(saved[key])); };
+// 나만 보는 속마음은 다른 메모와 함께 다가가기가 치워 둔다. 여기서 옮기면 다른 회원의 메모에 섞일 수 있다
+const MINE = Object.entries(PARTS).filter(([key]) => key !== 'says');
+const snapshot = () => Object.fromEntries(MINE.map(([key, part]) => [key, part.get()]));
+const restore = stored => { const saved = obj(stored); for (const [key, part] of MINE) part.set(obj(saved[key])); };
 function clearAll() {
   for (const part of Object.values(PARTS)) part.set({});
   try {
@@ -198,11 +242,11 @@ async function switchOwner(mark) {
   if (was) {
     // 다른 회원이 쓰던 기기: 그 회원의 기기 값을 옆에 치워 두고 새 회원 것으로 바꾼다.
     put(LEFT + was, snapshot());
-    for (const part of Object.values(PARTS)) part.set({});
+    for (const [, part] of MINE) part.set({});
   }
   const mine = raw(LEFT + mark, null);
   // 치워 둔 것을 되돌린다. 그사이 손님으로 만든 것이 있으면 그것도 이 회원의 것이 된다.
-  if (mine) { const now = snapshot(); restore(Object.fromEntries(Object.keys(PARTS).map(key => [key, { ...obj(obj(mine)[key]), ...now[key] }]))); try { localStorage.removeItem(LEFT + mark); } catch {} }
+  if (mine) { const now = snapshot(); restore(Object.fromEntries(MINE.map(([key]) => [key, { ...obj(obj(mine)[key]), ...now[key] }]))); try { localStorage.removeItem(LEFT + mark); } catch {} }
   put(OWNER, mark);
 }
 
@@ -211,7 +255,7 @@ export function asGuest() {
   const was = raw(OWNER, '');
   if (!was) return;
   put(LEFT + was, snapshot());
-  for (const part of Object.values(PARTS)) part.set({});
+  for (const [, part] of MINE) part.set({});
   try { localStorage.removeItem(OWNER); } catch {}
   last = 0;
 }
@@ -233,18 +277,22 @@ async function work() {
   let far = obj(remote.data), rev = Number(remote.rev) || 0;
   const baseKey = BASE + mark, revKey = REV + mark;
   const base = obj(raw(baseKey, {}));
+  // 서버가 이 칸을 모르거나 받지 않으면 빼고 보낸다. 티켓과 순간은 그대로 맞춘다
+  let parts = Object.entries(PARTS).filter(([, part]) => !part.mine || part.mine(mark));
+  const kept = next => ({ ...base, ...marksByEntries(next) });
   for (let attempt = 0; attempt < 4; attempt += 1) {
-    const next = {};
+    const next = {}, here = {};
     let up = false;
-    for (const [key, part] of Object.entries(PARTS)) {
-      const mine = part.get(), f = obj(far[key]);
-      const merged = join(mine, obj(base[key]), f, part.when);
-      next[key] = merged;
-      if (!same(merged, mine)) part.set(merged);
-      if (!same(merged, f)) up = true;
+    for (const [key, part] of parts) {
+      // 계정에 속마음 칸이 통째로 없으면 삭제한 것이 아니라 아직 올린 적이 없는 것이다
+      const mine = part.get(), f = obj(far[key]), b = key === 'says' && !far.says ? {} : obj(base[key]);
+      here[key] = join(mine, b, f, part.when);
+      next[key] = part.fit ? part.fit(here[key], f) : here[key];
+      if (!same(here[key], mine)) part.set(here[key]);
+      if (!same(next[key], f)) up = true;
     }
     if (!up) {
-      put(baseKey, marksByEntries(next));
+      put(baseKey, kept(next));
       put(revKey, rev);
       last = Date.now();
       return { synced: true, rev, changed: false };
@@ -253,13 +301,14 @@ async function work() {
       const saved = await saveKeep(next, rev);
       if (!saved || typeof saved !== 'object' || gone(mark)) return { synced: false };
       const returned = obj(saved.data);
-      for (const [key, part] of Object.entries(PARTS)) {
-        const value = obj(returned[key]);
-        if (!same(value, part.get())) part.set(value);
+      for (const [key, part] of parts) {
+        const value = obj(returned[key]), now = part.get(), extra = Object.fromEntries(Object.entries(here[key]).filter(([k]) => !(k in next[key])));
+        // 보내는 사이 이 기기에서 또 고쳤으면 덮지 않는다. 다음에 맞출 때 간다
+        if (same(now, here[key]) && !same({ ...value, ...extra }, now)) part.set({ ...value, ...extra });
         next[key] = value;
       }
       rev = Number(saved.rev) || rev + 1;
-      put(baseKey, marksByEntries(next));
+      put(baseKey, kept(next));
       put(revKey, rev);
       last = Date.now();
       return { synced: true, rev, changed: true };
@@ -271,6 +320,7 @@ async function work() {
         rev = Number(error.detail.rev) || 0;
         continue;
       }
+      if ((error?.status === 400 || error?.status === 413) && parts.some(([key]) => key === 'says')) { parts = parts.filter(([key]) => key !== 'says'); continue; }
       return { synced: false, offline: true, status: error?.status || 0 };
     }
   }
