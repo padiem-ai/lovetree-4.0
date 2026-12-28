@@ -5,7 +5,7 @@ import { setAt } from './helpers/v51-mine.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { startV5Server, SITE, REQUIRE, VIDEO, page, device, auditHitOwners, launchV5BrowserWithYouTubeFake } from './helpers/v5-server-2840.mjs';
+import { startV5Server, SITE, REQUIRE, VIDEO, page, device, auditHitOwners, launchV5BrowserWithYouTubeFake, Down } from './helpers/v5-server-2840.mjs';
 import { createV5StoryBookService, STORY_LIMITS, storyPages } from '../server/v5-story-book-service.js';
 import { readStoredDocument } from '../server/workspace-service.js';
 import { createMemoryV5StoryBooksRepo } from '../server/testing/memory-v5-story-books-repo.js';
@@ -14,6 +14,7 @@ import { snapshot, clipOf, readSeconds, bytesOf, LIMITS } from '../public/v51/st
 import { gather, volumes, ends, span, often, short } from '../public/v51/story-weave.mjs';
 import { TT, ttUrl } from './helpers/tiktok-fake-791.mjs';
 import { tapBook } from './helpers/v5-server-2840-tree.mjs';
+Down.show = true;      // 이 파일은 화면에서 내린 단추의 기능을 본다(코드는 그대로 있다)
 
 let chromium, skip = false;
 try {

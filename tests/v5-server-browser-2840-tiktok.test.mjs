@@ -4,10 +4,11 @@ import { settle, settleRects } from './helpers/v5-steady-2840.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { startV5Server, SITE, REQUIRE, VIDEO, device, fGuest, launchV5BrowserWithYouTubeFake } from './helpers/v5-server-2840.mjs';
+import { startV5Server, SITE, REQUIRE, VIDEO, device, fGuest, launchV5BrowserWithYouTubeFake, Down } from './helpers/v5-server-2840.mjs';
 import { TT, ttUrl, installTikTokFake } from './helpers/tiktok-fake-791.mjs';
 import { films } from './helpers/v51-pocket.mjs';
 import { tapPlay, press51 } from './helpers/v5-server-2840-tree.mjs';
+Down.show = true;      // 이 파일은 화면에서 내린 단추의 기능을 본다(코드는 그대로 있다)
 
 let chromium, skip = false;
 try {

@@ -5,9 +5,8 @@
 //   디자인에 없는 기능(한꺼번에 정리 · 내 재생목록 · 최근 삭제 · 보낸 이야기책 · 북마크 가져오기 · 러브트리 4.1)은 [⋯] 하나에 모아 둔다. 디자인을 받을 때까지의 임시 자리다.
 //   메모 찾기는 이 화면 안에서만 한다. 메모는 어떤 요청에도 넣지 않는다.
 const Space51=(()=>{
- // 디자인에 없어 화면에서 내린 단추의 스위치: 코드는 그대로 두고, 이 기기 저장값 lt72.more 가 1 일 때만 다시 나온다(space51.css · tidy11.css 의 [data-more], #3376)
- if(readLocal('more')==='1')document.documentElement.dataset.more='';
- const ko=Lang.now==='ko',spare=()=>'more' in document.documentElement.dataset;
+ // 디자인에 없어 화면에서 내린 단추의 스위치는 treewide.js 의 old 다(space51.css 의 [data-more])
+ const ko=Lang.now==='ko',spare=()=>TreeWide.old;
  const {el,button}=LT,page=$('space'),plots=$('plots'),days=$('byDays'),bar=$('spaceBar'),mates=$('mates'),menu=$('spMenu'),more=$('spMore'),{mood,tints,feelName}=Feel51;
  const TONES=['#a84f5d','#4265a8','#906b5a','#6f8a76','#58728e','#8c6d83','#a06d59','#68748c'],BARE='#8fbf78';
  const pick=(k,list,d)=>list.includes(readLocal(k))?readLocal(k):d,own=()=>ServerApi.mode()==='server';

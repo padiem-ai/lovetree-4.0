@@ -1,5 +1,5 @@
 /* 트리 골라서 재생 창(playtrees11.js). 디자인 11판 phone10.css 의 값 */
-dialog.ptBox{width:min(460px,calc(100vw - 24px));max-width:none;max-height:min(720px,calc(100dvh - 24px));margin:auto;padding:18px 16px 14px;border:0;border-radius:26px;background:var(--card,var(--bg));color:var(--ink);box-shadow:0 24px 70px #0007;overflow:hidden;text-align:left}
+dialog.ptBox{width:min(460px,calc(100vw - 24px));max-height:min(720px,calc(100dvh - 24px));margin:auto;padding:18px 16px 14px;border:0;border-radius:26px;background:var(--card,var(--bg));color:var(--ink);box-shadow:0 24px 70px #0007;overflow:hidden;text-align:left}
 dialog.ptBox[open]{display:flex;flex-direction:column;align-items:stretch;gap:12px}dialog.ptBox::backdrop{background:#0008}
 .ptBox header{display:flex;align-items:center;gap:8px;width:100%;margin:0;padding:0}.ptBox h2{flex:1;margin:0;font-size:20px;font-weight:820;letter-spacing:-.045em}
 .ptBox button{position:relative}.ptX{width:40px;height:40px;padding:0;border:0;border-radius:50%;background:none;color:var(--soft);font-size:18px}

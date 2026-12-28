@@ -2,9 +2,10 @@
 // 추천 트리에 보임 · 회원 트리에 안 보임 · 수에 안 셈 · 단추 없음 · 자료 못 읽으면 조용히 비움. 자료는 추천 트리를 열 때만 불러 온다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { startV5Server, SITE, REQUIRE, page, device, saveTree } from './helpers/v5-server-2840.mjs';
+import { startV5Server, SITE, REQUIRE, page, device, saveTree, Down } from './helpers/v5-server-2840.mjs';
 import { open51, tapTalk, press51 } from './helpers/v5-server-2840-tree.mjs';
 import { launchBrowser, skip } from './helpers/v5-server-2840-browser.mjs';
+Down.show = true;      // 이 파일은 화면에서 내린 단추의 기능을 본다(코드는 그대로 있다)
 
 const up = async (dev, path) => { await dev.go(path); await dev.p.waitForFunction(() => document.documentElement.classList.contains('up') && !!TreePage.tree, null, { timeout: 20000 }); };
 const wordsGets = (dev) => { let n = 0; dev.p.on('request', (r) => { if (r.url().endsWith('/v51/words.json')) n++; }); return () => n; };

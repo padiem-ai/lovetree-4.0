@@ -7,10 +7,11 @@ import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { createServer, request as httpRequest } from 'node:http';
 import { onRequest, rootVersionScript, DEFAULT_EDITION } from '../functions/index.js';
-import { startV5Server, SITE, ROOT, REQUIRE, page, device, LANGS5, langPage, saveTree, launchV5BrowserWithYouTubeFake, bookmarkFile, bringAudit, bringId, bringPage, span, serverTrees } from './helpers/v5-server-2840.mjs';
+import { startV5Server, SITE, ROOT, REQUIRE, page, device, LANGS5, langPage, saveTree, launchV5BrowserWithYouTubeFake, bookmarkFile, bringAudit, bringId, bringPage, span, serverTrees, Down } from './helpers/v5-server-2840.mjs';
 import { audit } from './helpers/v5-aihub-3184.mjs';
 import { settle, settleRects } from './helpers/v5-steady-2840.mjs';
 import { mineRow } from './helpers/v51-mine.mjs';
+Down.show = true;      // 이 파일은 화면에서 내린 단추의 기능을 본다(코드는 그대로 있다)
 
 let chromium, skip = false;
 try {

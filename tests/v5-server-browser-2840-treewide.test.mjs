@@ -5,9 +5,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { chromium } from 'playwright';
-import { REQUIRE, SITE, VIDEO, device, launchV5BrowserWithYouTubeFake, page, startV5Server } from './helpers/v5-server-2840.mjs';
+import { REQUIRE, SITE, VIDEO, device, launchV5BrowserWithYouTubeFake, page, startV5Server, Down } from './helpers/v5-server-2840.mjs';
 import { clean51, open51, pickMore, tapPlay, press51, draftTree51, tapTalk } from './helpers/v5-server-2840-tree.mjs';
 import { LEAF_MOMENTS, leafSave, leafIn, leafUntil, phoneShape } from './helpers/v5-server-2840-phone.mjs';
+Down.show = true;      // 이 파일은 화면에서 내린 단추의 기능을 본다(코드는 그대로 있다)
 
 const skip = existsSync(chromium.executablePath()) ? false : 'Chromium 이 없어 건너뜁니다', SKIP = (ms) => ({ skip: REQUIRE ? false : skip, timeout: ms });
 const SHARE = 'share' + 'W'.repeat(20), FEELS = ['하트', '별', '물방울', '하트', '', '귀여움'], id = (i) => 'wide-moment-' + String(i).padStart(4, '0');

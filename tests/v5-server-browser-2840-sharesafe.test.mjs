@@ -2,11 +2,12 @@
 //  공유 취소 뒤 [나만 보기] 되돌리기 묻기 · 차단된 공유 링크는 한 가지 말 · 5.1 나의 공간 공개 상태.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { startV5Server, SITE, REQUIRE, page, device, saveTree, VIDEO } from './helpers/v5-server-2840.mjs';
+import { startV5Server, SITE, REQUIRE, page, device, saveTree, VIDEO, Down } from './helpers/v5-server-2840.mjs';
 import { skip, launchBrowser } from './helpers/v5-server-2840-browser.mjs';
 
 import { installStubs, serverState, waitState, cutShare, openShare } from './helpers/v5-server-2840-share.mjs';
 import { tapOpen, press51 } from './helpers/v5-server-2840-tree.mjs';
+Down.show = true;      // 이 파일은 화면에서 내린 단추의 기능을 본다(코드는 그대로 있다)
 
 test('#3213 5 공개 끄기: 응답만 잃으면 다시 읽고 공유 주소도 모두 닫는다', { skip: REQUIRE ? false : skip, timeout: 60000 }, async (t) => {
   const server = await startV5Server({ root: SITE });

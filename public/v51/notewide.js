@@ -26,7 +26,7 @@ const NoteWide=(()=>{
  let Look=null,lookJob=null;
  const getLook=()=>lookJob??=import('/v51/look12.js').then(async got=>{await got.ready;Look=got;named();if(tree&&shown&&on())draw(tree,m,true);return got},err=>{lookJob=null;throw err});
  // 이 이름들은 look12.js 와 함께 오는 낱말이라, 받은 뒤에 다시 붙인다
- const named=()=>{if(Lang.now==='ko')send.ariaLabel='속마음';shapes.ariaLabel=T('r12_shapes');pen.ariaLabel=pen.title=T('r12_edit');bin.ariaLabel=bin.title=T('r12_del');mkTa.placeholder=T('r12_ph');mkTa.ariaLabel=T('r12_memo')};
+ const named=()=>{if(Lang.now==='ko'&&!TreeWide.old)send.ariaLabel='속마음';shapes.ariaLabel=T('r12_shapes');pen.ariaLabel=pen.title=T('r12_edit');bin.ariaLabel=bin.title=T('r12_del');mkTa.placeholder=T('r12_ph');mkTa.ariaLabel=T('r12_memo')};
  // 저장하지 못했거나 쓰다 만 고친 글. 이 탭에만 두고, 저장하거나 그만두면 비운다.
  const Unsent=(()=>{const KEY='lt51.noteEdit',read=()=>{try{return JSON.parse(sessionStorage.getItem(KEY)||'{}')||{}}catch{return{}}};return{get:k=>{const v=read()[k];return typeof v==='string'?v:''},set(k,v){const all=read();if(v)all[k]=v;else delete all[k];try{if(Object.keys(all).length)sessionStorage.setItem(KEY,JSON.stringify(all));else sessionStorage.removeItem(KEY)}catch{}}}})();
  const eSlot=()=>(Store.nick||'')+'|'+(m?.momentKey||'');

@@ -3,6 +3,8 @@
 // 넓은 화면은 폭 761px 이상이면서 높이 551px 이상이다. 눕힌 휴대폰은 좁은 화면과 같이 전의 모습 그대로다.
 // 그 밖에서는 여기서 만든 것이 하나도 보이지 않고(treewide.css), 자리를 옮긴 것도 제자리로 돌아간다.
 const TreeWide=(()=>{
+ // 디자인에 없어 화면에서 내린 단추의 스위치: 코드는 그대로 두고, 이 기기 저장값 lt72.more 가 1 일 때만 전의 모습으로 다시 나온다(#3376)
+ const old=readLocal('more')==='1';if(old)document.documentElement.dataset.more='';
  const {el,button}=LT,{glyphs,tints,mood,feelName}=Feel51,mm=matchMedia('(min-width:761px) and (min-height:551px)'),on=()=>mm.matches,slim=matchMedia('(max-width:760px)'),phone=()=>slim.matches;
  const DOWN='<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.500 4.500 6 8l3.500-3.500" fill="none" stroke="currentColor" stroke-width="1.800" stroke-linecap="round" stroke-linejoin="round"/></svg>';
  const own=t=>!!t?.mine&&!t.mix,put=(id,node)=>{node.id=id;node.hidden=true;return node};
@@ -25,10 +27,10 @@ const TreeWide=(()=>{
  const CUT1=ko?'이 영상 지우기':T('delete'),CUTALL=ko?'트리 전체 지우기':T('cr_delTree');
  const feels=put('tdFeels',el('span')),etc=put('tdMore',button('round','',()=>rowsOn(etc),T('showMore'))),one=put('tdBin',button('round','',()=>cutOne(),CUT1)),bin=put('nameBin',button('','',()=>cutTree(),CUTALL));
  feels.setAttribute('role','group');feels.ariaLabel=T('feelPick');etc.type=one.type=bin.type='button';etc.innerHTML='<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke="currentColor" stroke-width="3.600" stroke-linecap="round"/></svg>';one.innerHTML=bin.innerHTML=I(PIC.bin);one.title=CUT1;bin.title=CUTALL;etc.setAttribute('aria-haspopup','menu');etc.setAttribute('aria-expanded','false');
- $('seeTurn').after(feels);$('seeActs').append(etc,one);$('nameGo').after(bin);if(ko)$('treeBack').textContent='‹ 이전';
+ $('seeTurn').after(feels);$('seeActs').append(etc,one);$('nameGo').after(bin);if(ko&&!old)$('treeBack').textContent='‹ 이전';
  const cutTree=()=>{const t=TreePage.tree;if(own(t)&&t.key)void Care51.cut(t)},cutOne=()=>{const t=TreePage.tree;if(!own(t))return;if(t.moments.length<2){if(t.key)void Care51.cut(t);return}api.cut?.()};
  function drawRow(t,m){
-  const mine=own(t),cur=mood(m),word=Feel51.word(m);rowsOff();$('treePage').classList.toggle('ours',mine&&!t.draft);etc.hidden=false;one.hidden=!mine||!!t.draft;bin.hidden=!(mine&&t.key&&Care51.on());feels.hidden=!mine;if(!mine)return;
+  if(old)return;const mine=own(t),cur=mood(m),word=Feel51.word(m);rowsOff();$('treePage').classList.toggle('ours',mine&&!t.draft);etc.hidden=false;one.hidden=!mine||!!t.draft;bin.hidden=!(mine&&t.key&&Care51.on());feels.hidden=!mine;if(!mine)return;
   const dot=(k,name,press,go,cls='')=>{const b=button(cls,'',go,name);b.type='button';b.style.setProperty('--c',k<5?tints[k]:'transparent');b.dataset.n=name;b.setAttribute('aria-pressed',String(press));return b},held=feels.contains(document.activeElement)?[...feels.children].indexOf(document.activeElement):-1;
   const plus=dot(word?cur:5,word||T('feelMore'),!!word,()=>Feel51.more(word||'',(s,w)=>api.feel?.(m.momentKey,s,w)),'feelPlus');if(!word)plus.textContent='＋';
   feels.replaceChildren(...[0,1,2,3,4].map(k=>dot(k,feelName(k),k===cur&&!word,()=>api.feel?.(m.momentKey,k===cur&&!word?'':glyphs[k]))),plus);feels.classList.toggle('some',cur<5);if(held>=0)feels.children[held]?.focus({preventScroll:true})
@@ -42,7 +44,7 @@ const TreeWide=(()=>{
  function rowsOn(by){
   if(list){rowsOff();return}const t=TreePage.tree,m=TreePage.now;if(!t||!m)return;const mine=own(t),kept=mine&&!!t.key,rows=[],add=(k,name,f,cls='',why='')=>{const b=button(cls,'',()=>{rowsOff(true);f()}),s=el('span','',name);b.type='button';b.innerHTML=I(PIC[k]);if(why)s.append(el('small','tdWhy',why));b.append(s);b.setAttribute('role','menuitem');rows.push(b)};
   if(phone()&&mine){if(!$('nameGo').hidden)add('pen',T('rename'),()=>$('nameGo').click());if(!$('treeOpen').hidden)add('eye',$('treeOpen').textContent,()=>$('treeOpen').click())}
-  if(kept&&Cut51.can(t))add('cut',T('scissors'),()=>api.scissors?.());if(kept)add('when',T('rc_menu'),()=>api.jot?.(),'',ko?'성적표 · 1년 전 오늘에 나와요':'');
+  if(kept&&!phone()&&Cut51.can(t))add('cut',ko?'가위로 자르기':T('scissors'),()=>api.scissors?.());if(kept)add('when',T('rc_menu'),()=>api.jot?.(),'',ko?'성적표 · 1년 전 오늘에 나와요':'');
   if(ko&&!m.out)add('ask','이거 뭐야? 누구야?',()=>void Ask51.about({id:m.id,t:m.start,name:m.videoTitle||m.note||'',hold:()=>TreePage.rest?.()}));
   if(!$('seeOut').hidden)add('out',!m.kind||m.kind==='youtube'?T('watchOnYoutube'):T('openOriginalSite'),()=>{TreePage.rest?.();window.open($('seeOut').href,'_blank','noopener,noreferrer')});
   if(kept&&ServerApi.mode()==='server'&&t.moments.some(x=>x.memo))add('eye',ko?(t.memoOpen?'속마음 나만 보기로':'속마음도 공개하기'):T('note')+' · '+T(t.memoOpen?'onlyMe':'public'),()=>NoteWide.open(t));
@@ -63,10 +65,10 @@ const TreeWide=(()=>{
  const care=()=>{const go=$('treeCare');if(!go)return;if(phone()&&!$('treePage').classList.contains('pkLie'))$('seeMore').append(go);else if(go.previousElementSibling!==$('nameGo'))$('nameGo').after(go)};
  function fit(){
   const v=on(),[box,memo,flow]=strips(),name=(b,k)=>{b.dataset.t=k;b.textContent=T(k)};
-  $('seg').after($('seeFoot'));rowsOff();
+  if(v&&old)$('say').after($('seeFoot'));else $('seg').after($('seeFoot'));rowsOff();
   if(phone())$('say').after(make);else $('treePlant').after(make);care();
   if(v)box.append(memo);else{box.prepend(memo);memo.hidden=false}
-  name(flow,v?'comment':'flowComments');name(memo,'note');if(v&&ko)memo.textContent='속마음';name($('seeShape'),v?'changeView':'shapeSwitch');
+  name(flow,v?'comment':'flowComments');name(memo,'note');if(v&&ko&&!old)memo.textContent='속마음';name($('seeShape'),v?'changeView':'shapeSwitch');
   today(v);Order51.fit(v,bar);if(!v){shutSay();k=-1}
  }
 
@@ -119,7 +121,7 @@ const TreeWide=(()=>{
   if(lack){const b=button('feelMany','',()=>{TreePage.rest();void ease.feelAll(t)});b.type='button';b.append(T('feelPick'),el('small','',String(lack)));bar.append(b)}
   if(!bar.hidden&&ease&&openedBar!==id){
    openedBar=id;
-   bar.scrollLeft=bar.scrollWidth;
+   bar.scrollLeft=lack?bar.scrollWidth:0;      // 고를 것이 남은 내 트리만 끝의 [느낌 고르기]가 먼저 보인다
   }
  }
 
@@ -149,7 +151,7 @@ const TreeWide=(()=>{
   ghosts.hidden=!ghost;if(ghost&&!ghosts.firstChild)ghosts.append(...SAY.map(([name,text])=>{const b=button('vLock','',e=>tell(text,e.currentTarget));b.type='button';b.innerHTML=LOCK;b.append(name);return b}));
   if(!on())return;
   // 남의 트리의 [메모]: 주인이 공개한 메모가 있을 때만, 누구의 메모인지 적는다
-  const who=typeof t.who==='string'&&!t.who.startsWith('lemon:')?t.who:'';memo.hidden=noMemo(t);memo.textContent=ko?'속마음':ghost&&who&&!memo.hidden?T('memoOf',who.length>7?who.slice(0,6)+'…':who):T('note')
+  const who=typeof t.who==='string'&&!t.who.startsWith('lemon:')?t.who:'';memo.hidden=noMemo(t);memo.textContent=ko&&!old?'속마음':ghost&&who&&!memo.hidden?T('memoOf',who.length>7?who.slice(0,6)+'…':who):T('note')
  }
 
  // ---------- 트리 전체의 마음: 서버에 자리가 있는 트리(공개된 것)에만 ----------
@@ -163,7 +165,7 @@ const TreeWide=(()=>{
  const spot=id=>'/api/community/shares/'+encodeURIComponent(id),counts=s=>({n:Math.max(0,Number(s?.hearts)||0),mine:s?.hearted===true});
  function drawLike(){
   like.hidden=!love.share;if(like.hidden)return;
-  const w=el('span','lk');like.innerHTML=icon('heart');w.append(el('span','long'+(love.n?' unseen':''),T('heart2')));if(love.n)w.append(el('b','',String(love.n)));like.append(w);like.ariaLabel=T('loveThisTree')+(love.n?' '+love.n:'');like.setAttribute('aria-pressed',String(!!love.mine))
+  const w=el('span','lk');like.innerHTML=icon('heart');w.append(el('span','long'+(love.n&&(old||!ko)?' unseen':''),ko&&!old?'트리 공감':T('heart2')));if(love.n)w.append(el('b','',String(love.n)));like.append(w);like.ariaLabel=T('loveThisTree')+(love.n?' '+love.n:'');like.setAttribute('aria-pressed',String(!!love.mine))
  }
  async function readLike(t){
   const key=!on()||!t.key||t.mix||ServerApi.mode()!=='server'||own(t)&&!t.open?'':t.key;
@@ -301,5 +303,5 @@ const TreeWide=(()=>{
   whole.hidden=!!m.whole||!!m.out||!!m.kind&&m.kind!=='youtube'&&!TikTok51.is(m);whole.setAttribute('aria-pressed',String(span==='whole'));
   origin()
  }
- return {on,phone,care,menu:rowsOn,chips,ask,fit,frame,paint,seg,seat,daysPanel,noMemo,DOWN,watch:f=>turns.push(f),use(a){api=a},get only(){return on()||phone()?k:-1},get ease(){return ease},setOnly(v,quiet=false){if(k===v)return;k=v;sig='';if(!quiet)api.only?.(v);else if(on())drawBar(TreePage.tree)},free(){k=-1;sig=''},rest(){aside.hidden=true;lit='';$('segTrack').classList.remove('inside')},drop(){shutSay();rowsOff();k=-1;mark='';love={key:''};like.hidden=true}}
+ return {on,phone,old,care,menu:rowsOn,chips,ask,fit,frame,paint,seg,seat,daysPanel,noMemo,DOWN,watch:f=>turns.push(f),use(a){api=a},get only(){return on()||phone()?k:-1},get ease(){return ease},setOnly(v,quiet=false){if(k===v)return;k=v;sig='';if(!quiet)api.only?.(v);else if(on())drawBar(TreePage.tree)},free(){k=-1;sig=''},rest(){aside.hidden=true;lit='';$('segTrack').classList.remove('inside')},drop(){shutSay();rowsOff();k=-1;mark='';love={key:''};like.hidden=true}}
 })();

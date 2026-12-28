@@ -1264,12 +1264,15 @@ async function installYouTubeFake(context, { fail = null, code = 150 } = {}) {
 
 // 브라우저를 띄우고, 문맥마다 유튜브 대역을 기본으로 건다 — 여섯 화면 시험 파일이 이 런처로 브라우저를 시작한다.
 // 브라우저를 띄우는 한 줄은 시험 파일이 넘기고(openBrowser), 이 도우미에는 브라우저를 띄우는 낱말을 두지 않는다(#1925 브라우저 도우미로 잡히지 않게).
+// 디자인 11판에 없어 화면에서 내린 단추(⋯ 안의 기능 · 트리 고치기 · 정리 · 재생목록 …)는 코드가 남아 있다. 그 기능의 시험은 파일 앞에서 Down.show = true 로 스위치(lt72.more)를 켜고 전의 모습에서 돈다.
+export const Down = { show: false };
 export async function launchV5BrowserWithYouTubeFake(openBrowser) {
   const browser = await openBrowser();
   const nativeNewContext = browser.newContext.bind(browser);
   browser.newContext = async (options) => {
     const context = await nativeNewContext(options);
     await installYouTubeFake(context);
+    if (Down.show) await context.addInitScript(() => { try { localStorage.setItem('lt72.more', '1'); } catch {} });
     // #3063 처음 안내: 5.1 은 처음 한 번 말풍선과 시범을 저절로 보인다. 다른 시험은 모두 본 사람으로 둔다(limo · sound 파일의 시험이 '0' 으로 바꿔 따로 본다).
     await context.addInitScript(() => { try { if (localStorage.getItem('lt72.how.all') === null) localStorage.setItem('lt72.how.all', '1'); } catch {} });
     return context;

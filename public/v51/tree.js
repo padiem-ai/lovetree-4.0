@@ -1009,7 +1009,7 @@ const TreePage=(()=>{
    else $('seePrev').disabled=$('seeNext').disabled=n<2;
    if(!atBox.hidden)atBox.querySelectorAll('button').forEach((b,i)=>b.setAttribute('aria-pressed',String(i===at)));
    Newly.paint(tree,at,i=>choose(i));      // 오늘 담은 것: 내 트리에만(newly.js)
-   if(wide()){const h=LT.el('span');h.innerHTML=icon('heart');$('seeLike').replaceChildren(h.firstElementChild,LT.el('span','',Lang.now==='ko'?'공감':T('heart2')),LT.el('b','n',m.likes?String(m.likes):''))}else $('seeLike').textContent=T('heart2')+(m.likes?' '+m.likes:'');$('seeLike').setAttribute('aria-pressed',!!m.liked);
+   if(wide()&&TreeWide.old)$('seeLike').replaceChildren(T('heart2'),LT.el('b','n',m.likes?String(m.likes):''));else if(wide()){const h=LT.el('span');h.innerHTML=icon('heart');$('seeLike').replaceChildren(h.firstElementChild,LT.el('span','',Lang.now==='ko'?'공감':T('heart2')),LT.el('b','n',m.likes?String(m.likes):''))}else $('seeLike').textContent=T('heart2')+(m.likes?' '+m.likes:'');$('seeLike').setAttribute('aria-pressed',!!m.liked);
    $('seeTalk').textContent=T('comment')+(said?' '+said:'');$('seeTalk').ariaLabel=T('talkSeeMoment')+(said?' '+said:'');$('seeTalk').setAttribute('aria-pressed',side==='talk');
    $('seeLoop').setAttribute('aria-pressed',String(auto));$('seeMix').setAttribute('aria-pressed',String(shuffled));paintOrder(m,n);$('treePage').classList.toggle('folded',noteFolded()&&strip==='memo');
    const outUrl=m.kind&&m.kind!=='youtube'?((['link','tiktok','vimeo','video'].includes(m.kind)&&/^https?:\/\//i.test(m.openUrl||''))?m.openUrl:''):(m.out?'https://www.youtube.com/watch?v='+m.id:'');
@@ -1513,7 +1513,7 @@ function commentHeadFor(r){
 
  // 크게 보기: 넓은 모양과 그 안의 재생기. 재생기는 옮겨 심지 않으므로 보던 자리에서 그대로 이어진다.
  function setBig(v){
-   big=v;$('seeBig').textContent=v?'✕':T('bigger');$('seeBig').classList.toggle('shutX',v);if(v)$('seeBig').ariaLabel=T('close');else $('seeBig').removeAttribute('aria-label');      // [전체 보기] ↔ [✕]
+   big=v;$('seeBig').textContent=v?'✕':T(TreeWide.old?'fullView':'bigger');$('seeBig').classList.toggle('shutX',v);if(v)$('seeBig').ariaLabel=T('close');else $('seeBig').removeAttribute('aria-label');      // [전체 보기] ↔ [✕]
    if(v){side='';$('treePage').scrollTop=0}
  }
  function toggleBig(){
