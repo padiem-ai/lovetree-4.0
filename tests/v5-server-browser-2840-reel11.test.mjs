@@ -41,7 +41,7 @@ test('#3213 11판 자리: 재생기는 200×200 이상이고 위에 아무것도
     for (const key of [T1, T2, M1]) {
       await toMoment(p, key); const tag = W + '×' + H + ' ' + key, slot = await rect(p, '#rlSlot');
       assert.ok(slot[2] >= 200 && slot[3] >= 200, tag + ' 재생기 ' + slot); assert.deepEqual(await bare(p), [], tag + ': 재생기 위');
-      const hits = await p.evaluate(auditHitOwners, { within: '#reel', skip: ASIS }); assert.deepEqual([hits.small, hits.misses, hits.overlaps], [[], [], []], tag + ': 누름 칸');
+      const hits = await p.evaluate(auditHitOwners, { within: '#reel', skip: ASIS }); assert.deepEqual([hits.small, hits.misses, hits.overlaps], [[], [], []], tag + ': 누름 칸 ');
       const note = await p.evaluate(() => [...document.querySelectorAll('#rlNote button,.rlHas,#rlTreeGo')].filter((b) => b.checkVisibility()).filter((b) => { const r = b.getBoundingClientRect(); return !b.contains(document.elementFromPoint(Math.min(r.x + r.width / 2, r.x + 90), r.y + r.height / 2)); }).map((b) => b.ariaLabel || b.textContent)); assert.deepEqual(note, [], tag + ': 눌리지 않는 단추');
       for (const id of ['rl_talk', 'rlWho', 'rlRange']) {
         await press(p, id); await p.waitForFunction(() => !document.getElementById('rlPanel').hidden); const s = await rect(p, '#rlSlot'), n = await rect(p, '#rlPanel');
@@ -258,8 +258,8 @@ test('#3376 댓글 보기 네 가지: 순간과 트리가 같은 단추와 같�
 test('#3376 순간에서 영상 전체 보기: 그 자리에서 처음부터 끝까지 틀고, 다시 누르면 담은 순간만 튼다. 휴대폰은 보는 범위의 맨 위에 있다', opts, async (t) => {
   const w = await reelWorld(t, chromium), { a } = w, { p } = a; await p.evaluate(() => localStorage.setItem('lt72.rlHint', '1')); await openReel(a, '/v51/reel?memo=1', T1); await p.waitForFunction(() => Reel.film.playing());
   const at = () => p.evaluate(() => [document.getElementById('rlFull').dataset.w, document.getElementById('rlFull').getAttribute('aria-pressed'), Reel.now.clip.start]);
-  assert.deepEqual(await at(), ['전체 보기', 'false', 10]); await p.locator('#rlFull').click(); await p.waitForFunction(() => Reel.film.playing() && Reel.film.time < 8); assert.deepEqual(await at(), ['이 순간만', 'true', 0]);
-  assert.equal(await p.evaluate(() => location.pathname), '/v51/reel'); await p.locator('#rlFull').click(); await p.waitForFunction(() => Reel.film.time >= 9.5); assert.deepEqual(await at(), ['전체 보기', 'false', 10]);
+  assert.deepEqual(await at(), ['영상 전체', 'false', 10]); await p.locator('#rlFull').click(); await p.waitForFunction(() => Reel.film.playing() && Reel.film.time < 8); assert.deepEqual(await at(), ['이 순간만', 'true', 0]);
+  assert.equal(await p.evaluate(() => location.pathname), '/v51/reel'); await p.locator('#rlFull').click(); await p.waitForFunction(() => Reel.film.time >= 9.5); assert.deepEqual(await at(), ['영상 전체', 'false', 10]);
   const b = await w.device({ width: 390 }), q = b.p; await openReel(b, '/v51/reel?memo=1', T1); await q.locator('#rlRange').click(); const row = q.locator('#rlPanel .rows button').first(); assert.match(await row.innerText(), /이 영상 처음부터 끝까지/); await row.click(); await q.waitForFunction(() => Reel.now.clip.start === 0);
   assert.deepEqual([a.errors, b.errors], [[], []]);
 });

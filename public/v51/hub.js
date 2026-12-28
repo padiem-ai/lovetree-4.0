@@ -222,6 +222,7 @@ export function wants(text, making) {
   if (making || asked(text)) { makeIt(text); return true; }
   return false;
 }
+export { feel };      // 찾기의 [지금 어떤 기분이에요?] 가 부른다
 export function forget() { looking = false; document.querySelector('dialog#gather[open]')?.close(); }
 
 // ---------- 첫 화면 ----------

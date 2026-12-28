@@ -27,6 +27,8 @@ ${list.trim()}
 const KIDS=new Set(${kids}),NAMES=${JSON.stringify(names)};
 const FIRST=new Map(LIST.map(([id,key,find,plain])=>[id,s=>find.some(r=>r.test(s))||s.includes(plain||NAMES[key])]));
 
+// 이름 책에 있는 사람과 그룹의 번호. 직접 적은 이름은 여기에 없다.
+export const PERSON_BOOK = Object.freeze([...Folks.book.keys()]);
 // 이 사람(그룹이면 그 멤버까지)이 제목에 나오는지 보는 함수. 이름 책에 없는 사람(직접 적은 이름)은 null 이다.
 export function personTest(id) {
   if (typeof id !== 'string' || KIDS.has(id) || !(FIRST.has(id) || Folks.book.has(id))) return null;

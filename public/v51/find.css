@@ -1,12 +1,19 @@
 /* 찾기(주소 /find): 디자인 v7.12 의 social.css · people.css · calm.css 에서 찾기 화면의 것만 그대로 옮긴다. */
 #browse{position:absolute;inset:64px 0 0;overflow-y:auto;overflow-x:hidden;padding:0 max(26px,3vw) 28px;scrollbar-width:thin;scrollbar-color:var(--rule) transparent;scrollbar-gutter:stable}
-#brTop{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px 12px;padding:10px 0 6px;min-height:58px}#brTools{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+#brTop{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px 12px;padding:10px 0 6px;min-height:58px}#brTools{display:flex;flex-wrap:wrap;align-items:center;gap:8px}#brTools:has(.brFind){flex:1 1 100%;width:100%}
 /* 북마크 창(bring.css)의 .brFind 값이 뒤에서 덮은 모습까지 디자인에서 보이는 그대로다. */
-#browse .brFind{display:flex;align-items:center;gap:12px;flex:none;width:min(560px,calc(100vw - 32px));height:50px;margin:0 24px 14px;padding:0 18px;border:0;border-radius:16px;background:var(--card);color:var(--ink);font-size:17px;font-weight:680;letter-spacing:-.04em}#browse .brFind .icon{width:20px;height:20px;color:var(--soft)}#browse .brFind input{flex:1;min-width:0;height:100%;font-size:18px;outline:0}
+#browse .brFind{display:flex;align-items:center;gap:12px;flex:none;width:min(560px,100%);box-sizing:border-box;height:50px;margin:0 auto 14px;padding:0 18px;border:0;border-radius:16px;background:var(--card);color:var(--ink);font-size:17px;font-weight:680;letter-spacing:-.04em}#browse .brFind .icon{width:20px;height:20px;color:var(--soft)}#browse .brFind input{flex:1;min-width:0;height:100%;font-size:18px;outline:0}
 [data-keys] #browse .brFind:focus-within{outline:2px solid var(--focus);outline-offset:0}
 .finds{display:grid;grid-template-columns:repeat(auto-fill,minmax(236px,1fr));gap:26px 20px;padding-top:8px}
 .finds h2{grid-column:1/-1;font-size:20px;font-weight:800;letter-spacing:-.055em;margin-bottom:-14px}.finds+.finds{margin-top:28px}
 .findPic{text-align:left;min-width:0;white-space:normal}.findPic img{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:14px;background:#26292a}.findPic b{display:block;margin-top:8px;font-size:16px;font-weight:730;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.findPic small{display:block;font-size:14px;color:var(--soft);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#browse .brFind .brBack{display:none;flex:none;position:relative;width:38px;height:38px;margin-left:-8px;padding:0 0 4px;border:0;border-radius:50%;background:color-mix(in srgb,var(--ink) 9%,transparent);color:inherit;font-size:26px;line-height:1;cursor:pointer}#browse .brFind .brBack::after{content:"";position:absolute;inset:-4px -3px}#browse .brFind.on9 .brBack{display:grid;place-items:center}.brFind.on9>i{display:none}
+/* 아직 적지 않았을 때(디자인 11판 phone10.css) */
+#brBody.find{display:grid;gap:34px;align-content:start}.findStart{min-width:0}
+.findStart h2{display:flex;align-items:baseline;gap:14px;margin:0 0 14px;font-size:26px;font-weight:800;letter-spacing:-.055em;line-height:1.35}.findStart .findWipe{position:relative;border:0;background:none;color:var(--soft);font:inherit;font-size:15px;font-weight:560;cursor:pointer}.findStart .findWipe::after{content:"";position:absolute;inset:-12px -9px}
+.findStart .chips11{flex:1;min-width:0;display:flex;flex-wrap:wrap;gap:9px}.findStart .chips11 button{position:relative;flex:none;height:40px;padding:0 15px;border:0;border-radius:13px;background:color-mix(in srgb,var(--ink) 8%,transparent);color:var(--ink);font:inherit;font-size:16px;font-weight:700;letter-spacing:-.045em;white-space:nowrap;cursor:pointer}.findStart .chips11 button::after{content:"";position:absolute;inset:-3px 0}.findStart .chips11 button:hover{background:color-mix(in srgb,var(--ink) 14%,transparent)}
+.feels9 button{display:inline-flex;align-items:center;gap:8px}.feels9 button::before{content:'';width:11px;height:11px;border-radius:50%;background:var(--c)}
+#browse .findStart button.line{height:48px;padding:0 20px;border-radius:14px;background:var(--surface)}#browse .pnFace .tallFace{object-view-box:inset(0 34.3%);object-position:50% 22%}
 #browse .brMore{position:relative;grid-column:1/-1;justify-self:center;margin:14px auto 4px;flex:none}
 .findFolk{display:flex;flex-wrap:wrap;gap:12px;grid-column:1/-1}
 #browse .pnFace{flex:none;display:grid;justify-items:center;align-content:start;gap:8px;width:104px}#browse .pnFace img{width:84px;height:84px;aspect-ratio:auto;border-radius:50%;object-fit:cover;background:#26292a}#browse .pnFace span{margin:0;font-size:14.5px;font-weight:700;text-align:center;line-height:1.25;white-space:normal}
@@ -16,7 +23,7 @@
 @media(max-width:760px){
  .guest #homeTop #findGo{display:none}
  #browse{inset:56px 0 calc(64px + env(safe-area-inset-bottom,0px));padding:0 16px 18px}.typing #browse{bottom:0}
- #brTools{width:100%;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}#browse .brFind{margin-inline:16px}
+ .findStart h2{font-size:20px}.findStart .chips11{margin-right:-16px;padding-right:16px}.findStart .chips11 button{height:38px;padding:0 13px}
  .finds{grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 12px}.finds.lvFinds{grid-template-columns:minmax(0,1fr);gap:30px}
  #browse .pnFace{width:88px}#browse .pnFace img{width:72px;height:72px}
 }
