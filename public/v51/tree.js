@@ -184,7 +184,7 @@ const TreePage=(()=>{
  });
  // #3378 재생바 아래의 조절 줄
  let Bar=null;
- import('/v51/playbar51.js').then(f=>{Bar=f.setup({screen,view:()=>view,setView:v=>setView(v==='solo'?view==='solo'?beforeSolo:'solo':view==='wide'?'normal':'wide'),full:()=>toggleFs(),fs:()=>fs,pocket:()=>pk()&&!Pk.lie,whole:()=>span==='whole'||longer,redraw:()=>{if(tree)drawSeg(screen.time,screen.length())}});if(tree)drawSeg(screen.time,screen.length())},()=>{});
+ import('/v51/playbar51.js').then(f=>{Bar=f.setup({screen,view:()=>view,setView:v=>setView(v==='solo'?view==='solo'?beforeSolo:'solo':view==='wide'?'normal':'wide'),full:()=>toggleFs(),fs:()=>fs,pocket:()=>pk()&&!Pk.lie,small:()=>pk(),wraps:()=>loop,wrap:()=>{loop=!loop;storeLocal('loop',loop?'1':'0');paint()},whole:()=>span==='whole'||longer,redraw:()=>{if(tree)drawSeg(screen.time,screen.length())}});if(tree)drawSeg(screen.time,screen.length())},()=>{});
  function ended(){
    if(Bar?.again())return;
    bound=0;if(span==='whole')span='cut';

@@ -1,5 +1,6 @@
 // #3378 재생바 아래의 조절 줄: 진행 시간 · 5초 뒤로 · 재생/멈춤 · 5초 앞으로 · 구간 반복 · 배속 · 영상 보기 · 접기.
 //   재생바가 있는 화면은 그 바로 아래, 휴대폰 세로의 트리 화면은 영상 카드 바로 아래에 둔다. 재생기 위에는 아무것도 올리지 않는다.
+//   영상 보기 안에는 트리 반복(끝까지 보면 처음으로)도 둔다: [⋯] 에서 내린 반복 · 넓게 · 영상만 · 전체 화면은 이 줄이 하나뿐인 길이다.
 //   휴대폰 폭에서는 배속과 영상 보기를 [더 보기] 줄로 보낸다. 새 글은 한국어만이라 다른 언어에서는 줄을 두지 않는다.
 //   구간은 저장하지 않는다: 지금 순간의 구간을 보는 동안만 되풀이한다. 접은 것은 이 기기에 기억한다(lt72.playbar).
 const KEY='lt72.playbar',STEP=5,$=id=>document.getElementById(id);
@@ -16,7 +17,7 @@ export function setup(a){
  const bar=el('div');bar.id='playbar';bar.setAttribute('role','group');bar.setAttribute('aria-label','재생 조절');bar.hidden=true;
  const row=el('div','pbRow'),more=el('div','pbMore');more.id='pbMore';
  const btn=(k,cls,say,run)=>{const b=el('button',cls);b.type='button';b.dataset.k=k;if(say){b.setAttribute('aria-label',say);b.title=say}b.onclick=e=>{e.stopPropagation();run(b)};return b};
- const time=el('span','pbTime');
+ const time=el('span','pbTime'),now9=el('b'),all9=el('i');time.append(now9,all9);
  const jump=d=>{const s=a.screen,m=clip;if(!m||!s.on||!length)return;let to=Math.max(0,Math.min(length-.5,s.time+d));
   if(!a.whole()&&!m.whole&&m.end>0&&to>=m.end){if(loop)to=m.start;else s.loosen()}
   s.jump(to);a.redraw()};
@@ -33,11 +34,12 @@ export function setup(a){
  // 더 보기 줄: 배속(재생기가 된다고 알려 준 값만)과 영상 보기
  let drawn='';
  function options(rates){
-  const pocket=a.pocket(),views=pocket?[['full','전체 화면',false]]:[...(narrow.matches?[]:[['wide','넓게',a.view()==='wide']]),['solo','영상만',a.view()==='solo'],['full','전체 화면',a.fs()]];
+  // 휴대폰의 트리 화면(세로 · 눕힘)에는 넓게 · 영상만의 자리가 없다
+  const pocket=a.pocket(),views=[['all','트리 반복',a.wraps()],...(a.small()?[]:[...(narrow.matches?[]:[['wide','넓게',a.view()==='wide']]),['solo','영상만',a.view()==='solo']]),['full','전체 화면',a.fs()]];
   const now=a.screen.rate(),want=open==='rate'?['rate']:open==='view'?['view']:['rate','view'],sig=JSON.stringify([open,rates,now,views]);
   if(sig===drawn)return;drawn=sig;const had=more.contains(document.activeElement)?document.activeElement.dataset.k:'';more.replaceChildren();
-  if(want.includes('rate')&&rates.length>1)for(const r of rates){const b=btn('r'+r,'line','배속 '+r+'배',()=>{a.screen.rate(r);open='';a.redraw();(narrow.matches?dots:rate).focus({preventScroll:true})});b.textContent=r+'×';b.setAttribute('aria-pressed',String(r===now));more.append(b)}
-  if(want.includes('view'))for(const [k,name,on] of views){const b=btn(k,'line',name,()=>{open='';if(k==='full'){if(pocket)document.querySelector('#pkBar [data-k=full]')?.click();else a.full()}else a.setView(k);a.redraw()});b.textContent=name;if(k!=='full'||!pocket)b.setAttribute('aria-pressed',String(on));more.append(b)}
+  if(want.includes('rate')&&rates.length>1)for(const r of rates){const b=btn('r'+r,'line','배속 '+r+'배',()=>{a.screen.rate(r);open='';a.redraw();(dots.hidden?rate:dots).focus({preventScroll:true})});b.textContent=r+'×';b.setAttribute('aria-pressed',String(r===now));more.append(b)}
+  if(want.includes('view'))for(const [k,name,on] of views){const b=btn(k,'line',name,()=>{open='';if(k==='all')a.wrap();else if(k==='full'){if(pocket)document.querySelector('#pkBar [data-k=full]')?.click();else a.full()}else a.setView(k);a.redraw()});b.textContent=name;if(k!=='full'||!pocket)b.setAttribute('aria-pressed',String(on));more.append(b)}
   if(had)more.querySelector('[data-k="'+had+'"]')?.focus({preventScroll:true});
  }
 
@@ -54,10 +56,10 @@ export function setup(a){
   if(m&&m.momentKey!==key){key=m.momentKey;loop=false;open='';drawn=''}
   clip=m;bar.hidden=!can;if(!can){seat();return}
   const s=a.screen,on=s.on&&d>0,playing=s.on&&s.playing(),rates=on?s.rates():[];length=on?d:0;
-  time.textContent=clock(on?t:m.start||0)+' / '+(on?clock(d):'-:--');
+  now9.textContent=clock(on?t:m.start||0);all9.textContent=' / '+(on?clock(d):'-:--');
   if(play.dataset.on!==String(playing)){play.dataset.on=String(playing);play.textContent=playing?'❚❚':'▶';play.setAttribute('aria-label',playing?'멈춤':'재생');play.title=playing?'멈춤':'재생'}
   back.disabled=next.disabled=!on;again.disabled=!on;again.setAttribute('aria-pressed',String(loop));
-  const slim=narrow.matches;rate.hidden=slim||rates.length<2;view.hidden=slim;dots.hidden=!slim;if(rates.length>1)rate.textContent=s.rate()+'×';
+  const slim=narrow.matches||a.small();rate.hidden=slim||rates.length<2;view.hidden=slim;dots.hidden=!slim;if(rates.length>1)rate.textContent=s.rate()+'×';
   if(slim&&(open==='rate'||open==='view'))open='all';
   rate.setAttribute('aria-expanded',String(open==='rate'));view.setAttribute('aria-expanded',String(open==='view'));dots.setAttribute('aria-expanded',String(!!open));
   bar.classList.toggle('folded',folded);fold.setAttribute('aria-expanded',String(!folded));fold.setAttribute('aria-label',folded?'조절 줄 펴기':'조절 줄 접기');fold.title=folded?'조절 줄 펴기':'조절 줄 접기';
