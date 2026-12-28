@@ -41,8 +41,8 @@ test('#3376 에이전트: 자료는 열 때 나눠 받고, 물어 온 것이 그
     const { ctx, p, errors } = await visitor(browser, origin, { as: width === 390 ? 'subject-b' : 'subject-a', width }), box = [], out = [];
     p.on('request', (r) => { const u = new URL(r.url()); if (/\/agent\/box\//.test(u.pathname)) box.push(u.pathname.split('/').at(-1)); if (/\/api\//.test(u.pathname) || !/^(127\.0\.0\.1|i\.ytimg\.com|www\.youtube\.com)$/.test(u.hostname)) out.push(u.pathname); });
     await p.goto(origin + '/v51/play', { waitUntil: 'load' }); await until(p, () => document.documentElement.classList.contains('up')); assert.deepEqual(box, [], '에이전트를 열기 전에는 자료를 받지 않는다');
-    await p.locator(width < 761 ? '#agentGo' : '#menu [data-do=agent]').click(); await p.waitForURL('**/v51/agent/?who=*'); await ready(p); assert.deepEqual(box, ['text.json'], '열 때는 찾을 글만 받는다');
-    out.length = 0; await order(p, '에이티즈 산 직캠'); await fetched(p); assert.ok(box.length > 1 && box.length <= 8, '고른 영상이 든 조각만 받는다: ' + box); assert.deepEqual(out, [], '시키는 말은 어디로도 보내지 않는다');
+    await p.locator(width < 761 ? '#agentGo' : '#menu [data-do=agent]').click(); await p.waitForURL('**/v51/agent/?who=*'); await ready(p); assert.deepEqual(box, ['head.json'], '열 때는 상자의 수만 받는다'); await p.locator('#i').focus(); await until(p, () => performance.getEntriesByType('resource').some((r) => /box\/text\.json/.test(r.name))); assert.deepEqual(box, ['head.json', 'text.json'], '찾을 글은 적으려 할 때 받는다');
+    out.length = 0; await order(p, '에이티즈 산 직캠'); await fetched(p); assert.ok(box.length > 2 && box.length <= 9 && box.filter((x) => x === 'text.json').length === 1, '고른 영상이 든 조각만 받는다: ' + box); assert.deepEqual(out, [], '시키는 말은 어디로도 보내지 않는다');
     // 하나를 눌러 보는 동안에는 넘어가지 않고, 재생기 위에는 아무것도 없다
     await p.locator('.vd').first().click(); await p.locator('#scr iframe').waitFor(); assert.deepEqual(await clear(p), OK, width + ' 들판의 재생기'); await p.locator('#pC').click();
     const picked = await p.locator('#act .vd img').evaluateAll((l) => l.map((i) => i.src.split('/')[4])); await p.locator('#done .big').click(); await p.waitForURL('**/v51/agent/tree/?bag=1*'); await asked(p);
