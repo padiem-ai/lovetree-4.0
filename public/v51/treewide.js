@@ -21,7 +21,7 @@ const TreeWide=(()=>{
  row.append(gauge);$('seeTop').after(row,bar);
  let api={};
  // 영상 바로 아래의 한 줄과 [⋯](디자인 11판 tidy.js)는 treerow11.js 에 있다. 트리를 처음 열 때 받고, 오기 전에는 줄의 자리만 잡아 둔다(treewide.css). 못 받으면 전의 단추가 그대로 나온다
- const ko=Lang.now==='ko';if(ko&&!old)$('treeBack').textContent='‹ 이전';
+ const ko=Lang.now==='ko';
  let bar11=null,job11=null;const here11=()=>document.documentElement.classList.add('row11'),get11=()=>job11??=import('/v51/treerow11.js').then(async m=>{await m.ready;bar11=m.make({own,phone,ko,put,api:()=>api});here11();return bar11},e=>{job11=null;here11();throw e});
  const drawRow=(t,m)=>{if(old)return;if(bar11)bar11.draw(t,m);else get11().then(r=>{if(TreePage.tree&&TreePage.now)r.draw(TreePage.tree,TreePage.now)},()=>{})},rowsOff=()=>bar11?.off(),rowsOn=by=>void get11().then(r=>r.menu(by),()=>LT.toast(T('pleaseTryAgain')));
  const strips=()=>{const s=$('see').querySelector('.swap');return [s,s.querySelector('[data-strip=memo]'),s.querySelector('[data-strip=flow]')]};
@@ -34,7 +34,7 @@ const TreeWide=(()=>{
  const care=()=>{const go=$('treeCare');if(!go)return;if(phone()&&!$('treePage').classList.contains('pkLie'))$('seeMore').append(go);else if(go.previousElementSibling!==$('nameGo'))$('nameGo').after(go)};
  function fit(){
   const v=on(),[box,memo,flow]=strips(),name=(b,k)=>{b.dataset.t=k;b.textContent=T(k)};
-  if(v&&old)$('say').after($('seeFoot'));else $('seg').after($('seeFoot'));rowsOff();
+  if(v&&old)$('say').after($('seeFoot'));else $('seg').after($('seeFoot'));rowsOff();$('treeBack').textContent=v&&ko&&!old?'‹ 이전':'‹';      // 글은 넓은 화면에만. 휴대폰은 화살표만 있다
   if(phone())$('say').after(make);else $('treePlant').after(make);care();
   if(v)box.append(memo);else{box.prepend(memo);memo.hidden=false}
   name(flow,v?'comment':'flowComments');name(memo,'note');if(v&&ko&&!old)memo.textContent='속마음';name($('seeShape'),v?'changeView':'shapeSwitch');

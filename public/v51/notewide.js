@@ -8,7 +8,7 @@ const NoteWide=(()=>{
  const {el,button}=LT,on=()=>TreeWide.on(),page=$('treePage');
  const TAPE=['#f4ff4f','#ff7eb6','#7dff9b','#ffb257'],MOST=2000;
  const PEN='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1.200-4.300L16.600 4.300l3.100 3.100L8.300 18.800Z"/><path d="M14.500 6.400l3.100 3.100"/></svg>';
- const WIDE='<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></svg>';
+ const WIDE='<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/></svg>';
  const box=el('section','letter');box.id='letter';box.ariaLabel=T('note');
  const by=el('p','ltBy'),slot=el('div','ltSlot'),list=el('ol','ltRows'),none=el('p','ltNone',T('nw_none')),form=el('form','ltWrite'),head=el('span','ltHead'),shapes=el('span','mkShapes'),tools=el('span','ltTools'),input=el('input'),big=button('ltBig','',()=>openPad(m.momentKey),T('writeBig')),send=el('button','ltSend');
  input.maxLength=200;input.autocomplete='off';input.spellcheck=false;send.type='submit';send.innerHTML=PEN;send.ariaLabel=T('note');big.type='button';big.innerHTML=WIDE;big.append(T('nw_pad'));shapes.setAttribute('role','group');shapes.ariaLabel=T('r12_shapes');
