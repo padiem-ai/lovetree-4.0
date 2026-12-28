@@ -140,6 +140,13 @@ const MyData=(()=>{
   }
   return res
  }
+ // 계정에 둔 나만 보는 공연 속마음(/api/v5/keep). 본인만 읽는다. 아직 저장하지 않는 서버면 비어 있고, 읽지 못하면 빠진 채로 받았다고 하지 않는다
+ async function ownSays(){
+  const res=await fetch('/api/v5/keep',{credentials:'same-origin',headers:{accept:'application/json'}});
+  if(res.status===503||res.status===404)return [];
+  if(!res.ok)throw new Error('keep');
+  return Object.entries((await res.json())?.data?.says||{}).map(([show,x])=>({show,text:x.text,feel:x.feel,at:x.at?new Date(x.at).toISOString():''}))
+ }
  async function exportRecords(trigger,statusEl=null){
   if(exporting)return;
   if(typeof Store!=='object'||!Store.nick){if(typeof LT.toast==='function')LT.toast(T('md_export_login'));return}
@@ -174,7 +181,8 @@ const MyData=(()=>{
     return;
    }
    const agreed=await Agree.mine();if(agreed)file.agreement=agreed;      // #3182 내 동의 기록. 되가져올 때는 읽지 않는다
-   if(fileContainsPrivateMemo(file)&&!window.confirm(T('md_export_private'))){
+   const said=await ownSays();if(said.length)file.showSays=said;      // 나만 보는 공연 속마음. 되가져올 때는 읽지 않는다
+   if((said.length||fileContainsPrivateMemo(file))&&!window.confirm(T('md_export_private'))){
     if(status)status.textContent=T('md_export_note');
     return;
    }

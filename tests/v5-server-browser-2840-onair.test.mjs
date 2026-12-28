@@ -96,9 +96,9 @@ test('#3376 자리에서: 소리가 안 맞는 자리는 요청으로 가고, �
   for (const v of [A, G]) { assert.deepEqual(v.errors, []); await v.ctx.close(); }
 });
 
-test('#3376 속마음: [나만 보기]는 서버로 가지 않고, [모두에게 보이기]만 다른 회원에게 보이며, 캐릭터와 회원이 구분되고, 공감 · 신고 · 차단이 맞는다', opts(200000), async (t) => {
+test('#3376 속마음: [나만 보기]는 모두의 속마음 자리로 가지 않고, [모두에게 보이기]만 다른 회원에게 보이며, 캐릭터와 회원이 구분되고, 공감 · 신고 · 차단이 맞는다', opts(200000), async (t) => {
   const { server, browser, origin } = await start(t), A = await visitor(browser, origin, { as: 'subject-a' }), B = await visitor(browser, origin, { as: 'subject-b', width: 390, height: 844 }), G = await visitor(browser, origin, { width: 390, height: 844 }), sent = [];
-  A.p.on('request', (r) => { if (r.method() !== 'GET') sent.push(r.postData() || ''); });
+  A.p.on('request', (r) => { if (r.method() !== 'GET' && !r.url().endsWith('/api/v5/keep')) sent.push(r.postData() || ''); });
   const say = async (v) => { await hall(v.p, origin); await v.p.locator('#hallSay').click(); await v.p.locator('#says9 .syOpen').waitFor(); await v.p.locator('#says9 h3').waitFor(); }, two = (p) => p.locator('#says9 .syOpen button').evaluateAll((l) => l.map((b) => b.getAttribute('aria-pressed'))), said = (p, text) => p.locator('#says9 .sySt', { hasText: text }).waitFor(), rows = (p) => p.locator('#says9 .syOne:has(.syA)');
   const { p } = A; await say(A); assert.deepEqual(await two(p), ['true', 'false'], '처음에는 나만 본다'); await p.locator('#says9 .syOpen button').last().click(); await said(p, '한 줄 적으면'); await p.locator('#says9 textarea').fill('나만 아는 말'); await said(p, '저장했어'); assert.deepEqual(sent.filter((x) => x.includes('나만 아는 말')), []);
   await p.locator('#says9 textarea').fill('모두에게 하는 말'); await p.locator('#says9 .syFs button').first().click(); await p.locator('#says9 .syOpen button').last().click(); await p.locator('#says9 .syOne', { hasText: '모두에게 하는 말' }).waitFor(); assert.equal(await p.locator('#says9 .syOne .syH b').first().innerText(), '나'); assert.equal(await rows(p).count(), 0, '내 것과 캐릭터의 것에는 공감도 신고도 없다');
