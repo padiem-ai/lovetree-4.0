@@ -3,6 +3,7 @@
 //   English: PowerPoint party · thesis defense · courtroom · keynote · investor pitch · show and tell
 //   日本語: 推しプレゼン大会 · 学会発表 · 就活の面接 · 深夜の通販番組 · 投資家向け説明会 · おゆうぎ会
 //   화면(fan · univ · rookie · promo · invest · show)은 세 나라가 함께 쓰고 말만 다르다. 사이트의 언어 파일과는 상관이 없다.
+export const INKS = [['paper', '하얀 화면'], ['board', '칠판'], ['color', '친구 색']];      // 발표 화면의 색
 export const PitchWords=(()=>{
  const EN=['January','February','March','April','May','June','July','August','September','October','November','December'],D=t=>{const x=new Date(t);return [x.getFullYear(),x.getMonth(),x.getDate()]};
  const DATE={ko:[t=>{const [y,m,d]=D(t);return y+'년 '+(m+1)+'월 '+d+'일'},t=>{const [,m,d]=D(t);return (m+1)+'월 '+d+'일'}],en:[t=>{const [y,m,d]=D(t);return EN[m]+' '+d+', '+y},t=>{const [,m,d]=D(t);return EN[m]+' '+d}],ja:[t=>{const [y,m,d]=D(t);return y+'年'+(m+1)+'月'+d+'日'},t=>{const [,m,d]=D(t);return (m+1)+'月'+d+'日'}]};

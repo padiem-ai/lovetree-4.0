@@ -15,6 +15,8 @@ const seen = (p) => p.evaluate(() => Object.fromEntries([...document.querySelect
 async function start(t, opt = {}) {
   const server = await startV5Server({ root: SITE, handles: HANDLES, realFeed: true, ...opt }), browser = await launchBrowser();
   t.after(async () => { await browser.close(); await server.close(); });
+  // 여기서는 회원의 것이 어떻게 찾아지는지 본다. 러브트리 친구들의 트리(crew51.js)는 list11 이 따로 본다
+  const open = browser.newContext.bind(browser); browser.newContext = async (o) => { const c = await open(o); await c.route('**/v51/crew/trees*.json', (r) => r.fulfill({ json: { crew: [], skins: [], trees: [] } })); return c; };
   const b = await device(browser, server.origin, { as: 'subject-b' });
   const key = await save(b.p, '밤바다 친구', [row('b-find-0001', '등대 앞에서'), row('b-find-0002', '파도 소리')]);
   await server.publish({ subjectId: 'subject-b', treeId: key, shareId: SHARE }); await b.ctx.close();

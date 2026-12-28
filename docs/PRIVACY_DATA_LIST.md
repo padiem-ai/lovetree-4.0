@@ -209,6 +209,7 @@
 | `lt5.keep.<계정 번호>` | 최근 삭제 보관: 삭제한 트리와 순간을 되살리려고 둔 사본 |
 | `lt72.askWith.<별명>` | 도우미에게 화면을 보여 줄지와 알려 줄지 고른 것 |
 | `lt72.scenes11`, `lt72.pitch11` | 뮤비 · 이야기책 · 발표회에 넣으려고 고른 장면(순간 번호와 구간)과, 발표회에서 고친 글 · 뺀 장 · 더한 장. 서버로 보내지 않는다. 로그아웃하면 따로 치워 두고, 나가면 삭제 |
+| `lt72.firstLook` | 친구 고르기를 마친 뒤 "처음이지?" 안내를 아직 보여 주지 않았다는 표시. 한 번 보여 주거나 나가면 삭제 |
 | `lt72.limoWait.<별명>` | 도우미에게 찾던 말 가운데 아직 없던 것(최근 열두 개). 생기면 한 번 알려 주려고 둠 |
 | `lt72.got` | 예전 링크로 받은 트리(별명마다) |
 | `lt72.draft`, `lt72.result`, `lt72.pendingPlay` | 로그인하기 전에 담은 트리 초안, 끝낸 놀이 결과, 서버에 아직 못 보낸 놀이 기록 |
@@ -230,7 +231,8 @@
 따라 하기(`/v51/dance/`)에서 고른 것. 이 기기에만 둡니다
 | 이름 | 뜻 |
 | --- | --- |
-| `lt72.dance.friend4`, `lt72.dance.mix`, `lt72.dance.cast.…`, `lt72.dance.room`, `lt72.dance.lamp`, `lt72.dance.dim`, `lt72.dance.beat`, `lt72.dance.beatA`, `lt72.dance.beatC`, `lt72.dance.beatT` | 고른 캐릭터와 다 다르게 출지, 사람마다의 캐릭터, 배경, 조명 세기와 어둡기, 배경마다 음악을 켤지. 로그아웃하거나 회원이 바뀌면 삭제 |
+| `lt72.dance.friend4`, `lt72.dance.cast1`, `lt72.dance.cast.…`, `lt72.dance.room`, `lt72.dance.lamp`, `lt72.dance.dim`, `lt72.dance.beat`, `lt72.dance.beatA`, `lt72.dance.beatC`, `lt72.dance.beatT`, `lt72.dance.song9`, `lt72.dance.beatV`, `lt72.dance.cheer`, `lt72.dance.cheerV` | 고른 캐릭터, 사람마다의 캐릭터, 배경, 조명 세기와 어둡기, 배경마다 음악을 켤지, 고른 노래와 음악 크기, 팬 환호를 켤지와 그 크기. 로그아웃하거나 회원이 바뀌면 삭제 |
+| `lt72.dance.chars` | 꾸미기에서 만든 내 캐릭터(지은 이름, 고른 옷 · 머리 · 색, 캐릭터의 얼굴 그림). 회원이면 체험 기록과 함께 계정과 맞춘다. 로그아웃 · 탈퇴하면 이 기기에서 삭제 |
 | `lt72.dance.owner` | 위 값들의 주인 표시(계정 번호의 요약값). 로그아웃하거나 회원이 바뀌면 삭제 |
 
 화면 설정과 안내
@@ -269,6 +271,7 @@
 | `vip1633.me`, `vip1633.visited`, `vip1633.stay`, `vip1633.cuts`, `vip1633.view`, `vip1633.since`, `vip1633.team`, `vip1633.kind`, `vip1633.eye`, `vip1633.owner`, `lt72.vipFrom` | 다가가기에서 부를 이름과 캐릭터, 앉아 본 자리와 시간, 고른 컷, 보던 자리, 돌아갈 주소와 주인 표시(계정 번호의 요약값). 로그아웃하거나 회원이 바뀌면 삭제 |
 | `vip1633.door`, `vip1633.pit.name`, `vip1633.pit.sid`, `vip1633.pit.x`, `vip1633.pit.y` | 이 탭에서 고른 문(콘서트 가기 · 내가 PD · 첫눈에 반하기), 객석의 내 이름과 자리 |
 | `lt72.doorway`, `lt72.doorAt` | 대문을 권하는 카드를 이미 보인 링크의 번호, 대문에서 체험으로 갔다가 돌아올 칸 |
+| `lt72.at`, `lt72.sel` | 화면마다 보던 높이, 순간과 트리에서 고른 칩과 차례(뒤로 가기로 돌아올 때만 씀). 로그아웃하면 삭제 |
 | `lt51.mine` | 내 메뉴에서 열어 둔 자리 |
 | `lt51.playlistPending` | 로그인 전에 붙여 둔 재생목록 주소 |
 | `lt51.safePending` | 로그인 전에 누른 신고(종류 · 대상 번호 · 쓰던 글). 로그인 뒤 그 창을 다시 엶 |

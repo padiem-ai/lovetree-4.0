@@ -74,11 +74,11 @@ test('#3213 직접 만들기의 첫 안내: 놀이의 친구가 셋을 차례로
   await dev.go('/v51/'); await until(p, () => document.documentElement.classList.contains('up')); await mineRow(p, '.mnAgain'); await p.locator('#mine .mnAgain').click(); await open(); await shown(true); await p.evaluate(() => Arcade.shut()); await shown(false); assert.deepEqual(dev.errors, []);
 });
 
-test('#3213 직접 만들기에서 연 가위: 가위의 안내가 창이 열려 있는 동안 남고 닫으면 꺼지며, 뒤로 가면 두 창이 함께 닫히고 다시 열리지 않는다', OPT, async (t) => {
+test('#3213 직접 만들기에서 연 가위: 가위의 안내가 창이 열려 있는 동안 남고 닫으면 꺼지며, 뒤로 가면 가위, 직접 만들기의 차례로 하나씩 닫히고 다시 열리지 않는다', OPT, async (t) => {
   const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev; await seen(p); await p.addInitScript(() => { localStorage.removeItem('lt72.how.all'); localStorage.setItem('lt72.walk.remake', '1'); });
   const said = () => p.evaluate(() => document.querySelector('#cutEdit .ltWalk')?.shadowRoot.querySelector('p').textContent.slice(0, 6) || ''), open = async () => { await dev.go('/v51/door?p=laugh-bts'); await box(p).locator('.pkHello .answers .main').click(); await box(p).locator('#alter').click(); await box(p).locator('[data-i="0"]').click(); await box(p).locator('[data-act=cut]').click(); await cut(p, '.cph iframe').waitFor(); };
   await open(); await until(p, () => !!document.querySelector('#cutEdit .ltWalk')); await p.waitForTimeout(3000); assert.equal(await said(), '가운데 색칠'); await cut(p, '.xb').click(); assert.equal(await p.locator('.ltWalk').count(), 0); assert.equal(await box(p).locator('.rmTile.on').count(), 1, '고르던 장면으로 돌아온다');
-  await open(); await p.goBack(); await until(p, () => !document.getElementById('cutEdit').open && !Arcade.on); await p.waitForTimeout(400); assert.equal(await p.evaluate(() => Arcade.on || Cut51.on || (window.__yt?.players || []).some((x) => !x.destroyed && x.slot?.isConnected)), false); assert.deepEqual(dev.errors, []);
+  await open(); await p.goBack(); await until(p, () => !document.getElementById('cutEdit').open); assert.equal(await p.evaluate(() => Arcade.on), true, '첫 [뒤로]는 가위만 닫는다(#3376)'); await p.goBack(); await until(p, () => !Arcade.on); await p.waitForTimeout(400); assert.equal(await p.evaluate(() => Arcade.on || Cut51.on || (window.__yt?.players || []).some((x) => !x.destroyed && x.slot?.isConnected)), false); assert.deepEqual(dev.errors, []);
 });
 
 test('#3213 93-1 손님은 만들어 보고 심을 때 로그인하며, 돌아오면 이어진다. 네 크기에서 넘치지 않고 누름 칸이 44다', OPT, async (t) => {
