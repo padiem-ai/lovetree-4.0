@@ -16,7 +16,7 @@ const account=(()=>{
    return api
  }
  // 배우기의 연습 트리(v51/learn/practice.js)에 한 일은 서버에도 기기에도 보내지 않는다
- const practice=(method,data)=>data?.treeKey==='ex'?{comments:{rows:[],part:false},near:[]}[method]||{}:null;
+ const practice=(method,data)=>data?.treeKey==='ex'||data?.treeId==='ex'?{comments:{rows:[],part:false},near:[]}[method]||{}:null;
  async function call(method,data={}){
    const play=practice(method,data);if(play)return play;
    const a=await engine();
@@ -186,9 +186,9 @@ const account=(()=>{
    },
    setTreeVisibility:async(treeKey,vis)=>{if(!ServerApi.mode())await ServerApi.probe();return ServerApi.mode()==='server'?ServerApi.setTreeVisibility(treeKey,vis):false},
    // #3000 묶음 C: 트리 전용 값(서버 표 lovetree_v5_tree_extras). 서버가 없는 곳(샘플 층)에서는 null 을 돌려준다.
-   treeExtras:(treeId)=>ServerApi.mode()==='server'?ServerApi.readExtras({treeId}):Promise.resolve(null),
-   saveTreeExtras:async(treeId,part)=>{if(!ServerApi.mode())await ServerApi.probe();return ServerApi.mode()==='server'?ServerApi.saveExtras(treeId,part):null},
-   saveTreeExtrasStrict:async(treeId,part)=>{if(!ServerApi.mode())await ServerApi.probe();return ServerApi.mode()==='server'?ServerApi.saveExtrasStrict(treeId,part):null},
+   treeExtras:(treeId)=>treeId==='ex'?Promise.resolve(null):ServerApi.mode()==='server'?ServerApi.readExtras({treeId}):Promise.resolve(null),
+   saveTreeExtras:async(treeId,part)=>{if(treeId==='ex')return {};if(!ServerApi.mode())await ServerApi.probe();return ServerApi.mode()==='server'?ServerApi.saveExtras(treeId,part):null},
+   saveTreeExtrasStrict:async(treeId,part)=>{if(treeId==='ex')return {};if(!ServerApi.mode())await ServerApi.probe();return ServerApi.mode()==='server'?ServerApi.saveExtrasStrict(treeId,part):null},
    importExtras:()=>ServerApi.mode()==='server'?ServerApi.importLocalExtras():Promise.resolve(null)
  })
 })();
