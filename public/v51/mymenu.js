@@ -189,6 +189,8 @@ const Mine=(()=>{
  const KO={screen:'화면',memo:'속마음',light:'밝기',pal:'AI 와 친구',record:'취향과 기록',near:'체험',land:'나라',lang:'언어와 안내',landSay:'내 나라',fans:'나를 팔로우',follow:'내가 팔로우',liked:'마음 누른 순간',said:'내가 쓴 댓글'},ko=(k,old)=>Lang.now==='ko'&&KO[k]||T(old);
  const SETS=[['screen','settings'],['open','setOpen'],['play','setPlay'],['pal','setPal'],['memo','note'],['record','taste_title'],['near','menuNear'],['land','country'],['news','alerts'],['safe','sf_title'],['lang','language']];
  const pick=(text,s)=>{const c=el('div','mnPick');c.append(el('span','',text),s);return c};
+ // 댓글 보기: 트리 · 순간과 같은 네 가지, 같은 기억(talkwide.js)
+ const talk=()=>{const c=el('div','mnPick mnTalk');c.append(el('span','',TalkWay.SEE),TalkWay.menu());return c};
  const SET={
   screen(){
    // 화면 친구: 로고 옆 고르기와 같은 값(brand.js)이다
@@ -197,7 +199,7 @@ const Mine=(()=>{
    return [card(w,pick(ko('light','light'),seg(ko('light','light'),[['light',say('mnLight','light')],['dark',say('mnDark','dark')]],document.documentElement.dataset.theme==='light'?'light':'dark',k=>LT.light(k))))]
   },
   open:()=>[card(pick(T('setNewTree'),seg(T('setNewTree'),[['0',T('onlyMe')],['1',T('setAll')]],readLocal('newOpen')==='1'?'1':'0',k=>storeLocal('newOpen',k))))],
-  play:()=>[card(more(m=>m.shortsRow(seg)),sw(T('setAuto'),readLocal('auto')!=='0',auto),sw(T('setFlow'),readLocal('flow')!=='0',v=>{storeLocal('flow',v?'1':'0');flow()}),sw(T('setTouch'),Sound.on,v=>Sound.set(v)),more(m=>m.sayRow()),more(m=>m.backRow()),sw(T('mine51_sound'),Volume.now>0,loud))],
+  play:()=>[card(more(m=>m.shortsRow(seg)),sw(T('setAuto'),readLocal('auto')!=='0',auto),talk(),sw(T('setTouch'),Sound.on,v=>Sound.set(v)),more(m=>m.sayRow()),more(m=>m.backRow()),sw(T('mine51_sound'),Volume.now>0,loud))],
   pal:()=>[card(sw(T('mine51_walk'),readLocal('pal2.rest')!=='1'&&readLocal('limoRest')!=='1',walk),sw(T('setPal'),readLocal('limoOut')!=='0',v=>{storeLocal('limoOut',v?'1':'0');globalThis.Limo51?.out()}))],
   memo:()=>[memoSettings()],
   record:()=>[card(more(m=>m.record(li,away).slice(1)))],

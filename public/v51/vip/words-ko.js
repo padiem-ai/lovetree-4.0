@@ -503,6 +503,7 @@ export default {
   crowdn45: '말풍선 켜기',
   crowdn46: '말풍선을 모두 껐어',
   crowdn47: '말풍선을 켰어',
+  who4: '설명 닫기',
   whon1: '이 영상이 무엇이고 누구인지 보기',
   whon2: '이거 뭐야?',
   splitn1: '유튜브를 불러오지 못했어요',

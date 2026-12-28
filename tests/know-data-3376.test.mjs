@@ -1,0 +1,34 @@
+// 다가가기 · 이해하기의 미리 모아 둔 설명(#3376): 장면이 밀리지 않았는지, 물음마다 답이 있는지, 틀린 설명을 다시 넣지 않았는지 본다
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const read = (p) => JSON.parse(readFileSync(new URL('../public/v51/' + p, import.meta.url), 'utf8'));
+const SHOWS = read('vip/data.json').무대, SONG = read('know/song.json'), WHO = read('know/who.json').p, KNOW = Object.assign({}, ...Array.from({ length: 64 }, (_, i) => read('know/v' + i + '.json')));
+const shard = (id) => { let n = 0; for (const c of id) n = (n * 31 + c.charCodeAt(0)) % 64; return n; };
+const sport = SHOWS.filter((m) => m.종류), name = (m) => m.누구 + '|' + m.이름;
+
+test('#3376 영상마다 설명 칸이 있고, 찾는 파일에 들어 있다', () => {
+  for (let i = 0; i < 64; i += 1) for (const id of Object.keys(read('know/v' + i + '.json'))) assert.equal(shard(id), i, id);
+  assert.deepEqual(SHOWS.flatMap((m) => m.자리들).filter((x) => !KNOW[x.id]).map((x) => x.id), []);
+});
+
+test('#3376 이해하기의 설명은 제 장면의 것이다: 한 영상이 여러 장면에 있을 때만 다른 장면의 이름이 붙는다', () => {
+  const homes = new Map(); for (const m of sport) for (const x of m.자리들) homes.set(x.id, [...(homes.get(x.id) || []), name(m)]);
+  const lost = []; for (const [id, l] of homes) if (KNOW[id].g && !l.includes(KNOW[id].g)) lost.push([id, KNOW[id].g, l]);
+  assert.deepEqual(lost, []);
+  // 한 장면의 설명이 다른 장면에 통째로 붙어 있지 않다
+  const first = new Map(); for (const m of sport) for (const x of m.자리들) { const k = KNOW[x.id], s = k.s?.slice(0, 40); if (!s) continue; if (first.has(s)) assert.equal(first.get(s), k.g, k.g); else first.set(s, k.g); }
+});
+
+test('#3376 자리마다의 물음에는 그 자리의 답이 있고, 노래의 물음에는 노래 이야기가 있다', () => {
+  for (const m of sport) { assert.ok(m.물음, name(m)); for (const x of m.자리들) if (x.물음) assert.ok(KNOW[x.id].a && KNOW[x.id].b, x.id + ' ' + x.물음); }
+  for (const m of SHOWS) if (m.곡물음) { const s = SONG[name(m)]; assert.ok(s?.s, name(m)); assert.equal(s.q, m.곡물음); }
+  for (const x of [...Object.values(SONG), ...Object.values(WHO), ...Object.values(KNOW)]) assert.doesNotMatch(JSON.stringify(x), /undefined|"null"|NaN/);
+});
+
+test('#3376 영상 제목과 맞지 않아 비운 설명은 비어 있고, 나간 사람을 지금 멤버라고 하지 않는다', () => {
+  for (const id of ['DS_ZNHPsmaI', 'L71jctspPyY']) assert.deepEqual([KNOW[id].s, KNOW[id].a, KNOW[id].b], [undefined, undefined, undefined], id);
+  for (const id of ['-gz1rBCHLLY', 'H1vnAlIX5fU', 'vXGoXsKUSFo', 'EydArXIsXl4']) assert.deepEqual([!!KNOW[id].s, KNOW[id].a, KNOW[id].b], [true, undefined, undefined], id);
+  for (const k of ['엔믹스|지니', '프로미스나인|장규리', '프로미스나인|이새롬', '프로미스나인|노지선', '프로미스나인|이서연']) assert.equal(WHO['p:' + k].s, undefined, k);
+});

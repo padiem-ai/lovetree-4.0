@@ -60,18 +60,20 @@ const Home=(()=>{
  }
  // #2896·#2917: 아직 안 심은 놀이 — 누르면 그 결과 화면(이 기기 초안 또는 서버 기록으로 되살린 결과)이 열린다.
  function pendingCard(p,when=playedAt(p.createdAt)){
-  const open=()=>LT.go(p.local?'/result':'/result?play='+encodeURIComponent(p.playId),{from:'home'});
+  const open=()=>LT.go(p.local?'/result':'/result?play='+encodeURIComponent(p.playId),{from:LT.here()==='/space'?'space':'home'});
   const b=button('unplantedCard','',open);
   const art=el('span','art'),img=el('img');img.src=LT.lemon(p.characterId);img.alt='';art.append(img);
   b.append(art,el('strong','',p.name),el('span','sub',p.result||T('notPlantedYet')),el('span','when',LT.list(when,T('notPlantedYet'))));
   return b
  }
- function pending(){
+ // 나의 공간의 [아직 안 심은 놀이]도 이 카드를 쓴다
+ function waiting(){
    const list=Store.unplanted?Store.unplanted():[],now=Date.now();
    const labels=list.map(p=>playedAt(p.createdAt,now)),seen={};
    for(const l of labels)if(l)seen[l]=(seen[l]||0)+1;
-   lane('laneUnplanted',list.map((p,i)=>pendingCard(p,seen[labels[i]]>1?playedAt(p.createdAt,now,true):labels[i])),T('whyUnplantedPlays'));
+   return list.map((p,i)=>pendingCard(p,seen[labels[i]]>1?playedAt(p.createdAt,now,true):labels[i]))
  }
+ const pending=()=>lane('laneUnplanted',waiting(),T('whyUnplantedPlays'));
  // 줄마다 제목 옆에 ‹ › 가 있고 한 번에 한 쪽씩 넘어간다. 다 보이면 화살표는 없다.
  document.querySelectorAll('#flow .lane').forEach(s=>{
    const r=s.querySelector('.rail');if(!r)return;
@@ -152,7 +154,7 @@ const Home=(()=>{
  }
  // 취향이나 가림이 바뀌면 [순간]과 [트리]를 다음에 볼 때 새로 센다. 회원의 홈은 대문이라 위의 draw 는 부르지 않는다(#3376)
  const again=()=>{Moments.again();Browse.again()};
- return {draw,again,treeCard,signed,momentCard,playedAt,fromText,top(){flow.scrollTo({top:0,behavior:'smooth'})}}
+ return {draw,again,treeCard,signed,momentCard,playedAt,waiting,fromText,top(){flow.scrollTo({top:0,behavior:'smooth'})}}
 })();
 // [순간]과 [트리]의 본문(moments11.js · trees11.js)은 처음 열 때 받는다. 첫 문서에는 이 얇은 겉만 둔다.
 const Late11=(page,none,get)=>{
