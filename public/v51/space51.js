@@ -69,7 +69,7 @@ const Space51=(()=>{
  document.addEventListener('pointerdown',e=>{if(!menu.contains(e.target)&&!more.contains(e.target))shut()});addEventListener('resize',shut);addEventListener('popstate',shut);
  // 공개 표시가 붙으면서 생긴 앞선 스크롤 알림이 메뉴를 연 뒤에 올 수 있다.
  page.addEventListener('scroll',()=>{
-   if(!menu.hidden&&page.scrollTop!==menuScroll)shut()
+   if(!menu.hidden&&Math.abs(page.scrollTop-menuScroll)>40)shut()      // 머리줄의 글이 늦게 와서 조금 밀린 것은 굴린 것이 아니다
  },{passive:true});
  $('spGather').onclick=()=>void Ask51.gather();$('mixGo').onclick=()=>ko&&!TreeWide.old?void import('/v51/playtrees11.js').then(async m=>{await m.ready;m.open()},()=>LT.toast(T('listLoadFailed'))):LT.go('/mix',{at:0,play:true});if(ko&&!TreeWide.old){$('mixGo').removeAttribute('data-t');$('mixGo').textContent='▶ 트리 골라서 재생'}
  // ---------- 빈 화면과 불러오는 동안(디자인 card.js 의 Loader) ----------
