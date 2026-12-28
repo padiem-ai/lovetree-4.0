@@ -32,7 +32,7 @@ export function ReelSide({ card, page, film, slide, close, now, isMine, memoOf, 
      text = (x) => (writing && x === cur ? draft : memoOf(x)), slot = (x) => 'm:' + x.m.momentKey;
   const rows = (x) => Look.rowsOf(text(x), Look.momOf(x).ticks || x.m.ticks);
   const look = (x) => lookOf(x, text(x), writing && x === cur), view = (x) => look(x)[0], ui = { open: false }, picker = (x) => Look.picker(x, ui, text(x), writing && x === cur);
-  const label = (x) => isMine(x) ? T('r12_mine') : x.t.person && !x.t.shelf ? T('r12_of', { x: x.t.person }) : T('r12_memo');
+  const label = (x) => isMine(x) ? T('r12_mine') : x.t.person ? T('r12_of', { x: x.t.person }) : T('r12_memo');
   const again = (pick) => { draw(); if (pick && !memo.hidden) memo.querySelector('[data-pick="' + CSS.escape(pick) + '"]')?.focus({ preventScroll: true }); };      // 다시 그려도 자판의 자리는 그대로다
   function toggle(v = !opened()) {
     if (writing) return; if (cur && isMine(cur) && !memoOf(cur)) { write(); return; }
@@ -158,7 +158,10 @@ export function ReelSide({ card, page, film, slide, close, now, isMine, memoOf, 
   let shown = new Set(), reach = 0, prev = null, born = 0, last = null;
   const restart = () => { shown = new Set(); reach = film().time || 0; at = 0; last = null; flow.replaceChildren(); };
   async function load(x) {
-    const me = ++turn; said = []; prev = null; anew(); if (!(x?.m.comments > 0)) return; let list = []; try { list = await account.comments(x.t.key, x.m.momentKey); } catch { return; }
+    const me = ++turn; said = []; prev = null; anew(); if (!x || !x.t.shelf && !(x.m.comments > 0)) return; let list = [];
+    // 추천 트리와 친구들의 트리: 친구들이 주고받은 말(words.js). 댓글이 아니라 화면 자료라 수에는 세지 않는다
+    if (x.t.shelf) { try { await Words.load(x.t.key); list = Words.rowsFor(x.t.key, x.m.momentKey).map((r, i) => ({ id: 'w' + i, who: Words.nameOf(r[2]), friend: r[2], text: r[3] })); } catch { return; } }
+    else try { list = await account.comments(x.t.key, x.m.momentKey); } catch { return; }
     if (me !== turn) return; list = list.filter((r) => r && !r.deleted && !Safe.hidesComment(r.id) && !Safe.hidesWho(r.authorHandle)).map((r) => ({ ...r, ...saidOf(r) }));
     const s0 = +x.clip.start || 0, e0 = +x.clip.end || 1e9, sec = (r) => (r.sec != null && r.sec <= e0 ? Math.max(s0, r.sec) : null), out = [];
     for (const r of list.filter((r) => !r.parentId).slice(-30)) { const t = sec(r); out.push({ ...r, t, back: false }); list.filter((q) => q.parentId === r.id).slice(0, 3).forEach((q) => out.push({ ...q, t: sec(q) ?? t, back: true })); }

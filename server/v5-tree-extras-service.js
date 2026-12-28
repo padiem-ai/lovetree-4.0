@@ -9,6 +9,7 @@
 // · 표가 아직 없는 구간에는 읽기는 null, 쓰기는 503으로 알린다.
 import { randomBytes } from 'node:crypto';
 import { ApiError } from './errors.js';
+import { firstSaveError } from './first-save.js';
 import { readStoredDocument } from './workspace-service.js';
 import { loadPublicShare } from './public-share-access.js';
 import { hiddenMomentIds } from './hidden-moments.js';
@@ -746,7 +747,8 @@ export function createV5TreeExtrasHandler({
       const mine = await handle(request);
       if (mine) return mine;
       return { status: 404, body: { error: { code: 'not_found', message: '요청을 찾을 수 없어요.' } }, headers: NO_STORE };
-    } catch (error) {
+    } catch (caught) {
+      const error = firstSaveError(caught);
       if (error instanceof ApiError) {
         return {
           status: error.status,

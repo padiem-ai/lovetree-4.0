@@ -135,7 +135,9 @@ const Taste=(()=>{
  // 처음 한 번만 묻는다: 담은 것이 아직 적은 사람이 홈에 왔고, 다른 창이 떠 있지 않을 때. 답하지 않고 닫아도 다시 묻지 않는다.
  // busy: 지금 물으면 안 되는가. 이미 무언가 하고 있으면 끼어들지 않고 다음에 묻는다. 창을 받기 전과, 다 받아 열기 바로 전에 두 번 본다.
  //   차례는 디자인 11판과 같다: 가입 → 홈에서 친구 고르기 → "처음이지?" 한 번(firstlook.js). 하던 일이 있으면 그 일이 끝난 뒤에 나온다.
- const doing=()=>!!(LT.here().split('?')[0]!=='/'||$('door').hidden||!document.getElementById('composer')?.hidden||!document.getElementById('findAddPanel')?.hidden||globalThis.Arcade?.on||globalThis.Guide51?.on||document.querySelector('dialog[open],#askBox:not([hidden]),.ltWalk')||document.activeElement?.matches('input,textarea,select,iframe,[contenteditable]'));
+ //   담기 창은 본문을 받는 동안에도 여는 중으로 친다(Composer.on). 다른 창도 처음 열 때 파일을 받으므로, 방금 누르거나 친 뒤에는 잠잠해질 때까지 기다린다.
+ let pressed=-1e9;for(const k of ['pointerdown','keydown'])addEventListener(k,()=>{pressed=performance.now()},{capture:true,passive:true});
+ const doing=()=>!!(performance.now()-pressed<1500||Composer.on||LT.here().split('?')[0]!=='/'||$('door').hidden||!document.getElementById('composer')?.hidden||!document.getElementById('findAddPanel')?.hidden||globalThis.Arcade?.on||globalThis.Guide51?.on||document.querySelector('dialog[open],#askBox:not([hidden]),.ltWalk')||document.activeElement?.matches('input,textarea,select,iframe,[contenteditable]'));
  const busy=()=>!!(!Store.nick||saved().asked||Store.trees.length>1||doing());
  let coming=false;
  function ask(){

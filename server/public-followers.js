@@ -1,5 +1,6 @@
 import { ROLE_TESTER, ROLE_UNKNOWN } from './admin-roles.js';
 import { characterOf } from './handles.js';
+import { readViewerHides, hidesOwner } from './viewer-hides.js';
 
 // #3001: 팔로워 수·목록은 공개 아이디만 내보낸다. 내부 계정 ID는 응답에 넣지 않는다.
 // 차단(양쪽)·제재·탈퇴 대기·공개 아이디 없음은 저장소가 먼저 거르고, 여기서는
@@ -26,20 +27,15 @@ export async function publicFollowers({
   }
   if (!Array.isArray(rows) || !rows.length) return { count: 0, handles: [] };
 
-  const hiddenOwners = new Set();
-  if (viewerSubjectId && communityRepo && typeof communityRepo.listViewerHides === 'function') {
-    try {
-      for (const row of await communityRepo.listViewerHides({ productId, subjectId: viewerSubjectId }) || []) {
-        if (row?.kind === 'owner') hiddenOwners.add(String(row.id ?? '').toLowerCase());
-      }
-    } catch { /* 숨김 목록을 못 읽으면 공개 목록 그대로 */ }
-  }
+  let hides = null;
+  try { hides = await readViewerHides(communityRepo, { productId, subjectId: viewerSubjectId }); }
+  catch { /* 숨김 목록을 못 읽으면 공개 목록 그대로 */ }
 
   const candidates = [];
   for (const row of rows) {
     const handle = typeof row?.handle === 'string' ? row.handle.trim() : '';
     const subjectId = typeof row?.subjectId === 'string' ? row.subjectId : '';
-    if (!handle || !subjectId || hiddenOwners.has(handle.toLowerCase())) continue;
+    if (!handle || !subjectId || (hides && hidesOwner(hides, { subjectId, handle }))) continue;
     candidates.push({ subjectId, handle, characterId: characterOf(row.characterId) });
   }
   if (!candidates.length) return { count: 0, handles: [] };
