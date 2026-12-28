@@ -38,7 +38,8 @@ test('#3180 편 고르기: 놀이를 누르면 편부터, 갈래를 거르고, �
   // 공유: 결과 그림과 편 주소
   await p.locator('#treeSend').click(); await until(p, () => !document.getElementById('share').classList.contains('busy') && !!document.getElementById('sharePic').src); assert.equal(await p.evaluate(() => Share.url), server.origin + '/v51/door?p=laugh-jk'); assert.match(await p.locator('#shareText').inputValue(), /2번째에서 웃었어/); await p.keyboard.press('Escape');
   // 심어도 편이 남고, 다시 하기는 같은 편이다
-  await p.locator('#treePlant').click(); await p.waitForSelector('#plantActs button'); const key = (await plays(server))[0].treeId; assert.ok(key); await dev.go('/v51/tree?t=' + key); await until(p, () => TreePage.tree?.play?.pack === 'laugh-jk' && !!document.getElementById('packEnd'));
+  await p.locator('#treePlant').click(); await p.waitForSelector('#plantActs button'); let key = ''; for (let i = 0; i < 100 && !key; i += 1) { key = (await plays(server))[0].treeId; if (!key) await p.waitForTimeout(100); }      // 놀이 기록에 트리를 잇는 것은 심은 뒤에 따로 저장된다
+  assert.ok(key); await dev.go('/v51/tree?t=' + key); await until(p, () => TreePage.tree?.play?.pack === 'laugh-jk' && !!document.getElementById('packEnd'));
   await p.locator('#treeAgain').click(); await until(p, () => /정국/.test(document.getElementById('arcade').shadowRoot?.querySelector('#dialogTitle')?.textContent) && /1 \/ 8/.test(document.getElementById('arcade').shadowRoot?.querySelector('.bar .count')?.textContent)); assert.deepEqual(dev.errors, []);
 });
 
