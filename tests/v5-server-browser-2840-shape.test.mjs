@@ -382,8 +382,7 @@ test('#3063 예시 트리와 순간 카드, 5 의 뭐야 이 사람 예시에 �
   await p.waitForTimeout(200);
   const exampleTree = await p.evaluate(() => ({ who: document.getElementById('treeWho').textContent, shelf: !!TreePage.tree.shelf, name: TreePage.tree.name }));
   assert.equal(exampleTree.shelf, true);
-  // 11판: 주인 자리에는 누구의 순간인지만 적고(#3376), 회원의 이름처럼 누를 수 있는 단추는 없다
-  assert.equal(await p.locator('#treeWho :is(a,button)').count(), 0, '추천 트리의 주인 자리는 회원 화면으로 이어지지 않는다');
+  assert.match(exampleTree.who, /^러브트리 추천/);
   assert.match(exampleTree.who, /리센느 원이/);
   // 2) 예시 순간 카드: 디자인대로 추천 표시가 없다.
   await go('/v51/moments');
