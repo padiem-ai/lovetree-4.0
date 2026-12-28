@@ -25,7 +25,7 @@
 #plays .plLabels button{position:relative;flex:none;height:36px;padding:0 14px;border:0;border-radius:18px;background:color-mix(in srgb,var(--ink) 8%,transparent);color:var(--ink);font:inherit;font-size:14.5px;font-weight:700;letter-spacing:-.04em}#plays .plLabels [aria-pressed=true]{background:var(--ink);color:var(--bg)}
 /* 보이는 크기는 디자인 그대로 두고 누름 칸만 44 로 넓힌다 */
 #plays .plLabels button::after{content:"";position:absolute;inset:-4px 0}
-#plays .plWho header{gap:16px;flex-wrap:wrap}#plays .plSeek{flex:0 1 280px;height:44px;padding:0 18px;border:1px solid rgba(255,255,255,.14);border-radius:14px;background:rgba(255,255,255,.07);color:inherit;font:inherit;font-size:16px;letter-spacing:-.03em}#plays .plSeek::placeholder{color:#a9a9b6}
+#plays .plWho header{gap:16px;flex-wrap:wrap}#plays .plSeek{flex:0 1 280px;height:44px;padding:0 18px;border:1px solid color-mix(in srgb,currentColor 30%,transparent);border-radius:14px;background:color-mix(in srgb,currentColor 7%,transparent);color:inherit;font:inherit;font-size:16px;letter-spacing:-.03em}#plays .plSeek::placeholder{color:color-mix(in srgb,currentColor 66%,transparent)}
 #plays .plWho .rail{padding:6px 2px 4px}
 #plays .pkWho{flex:none;width:126px;display:grid;justify-items:center;gap:3px;padding:0;border:0;background:none;color:var(--ink)}
 #plays .pkWho u{position:relative;display:block;margin-bottom:8px;text-decoration:none}
