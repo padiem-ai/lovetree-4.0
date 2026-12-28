@@ -644,7 +644,7 @@ test('운영센터 탭 셋(#888) + 사용 일지 탭 + 의견 갈래 칩 + 옛 �
     await page.goto(`${base}/admin.html#board`, { waitUntil: 'domcontentloaded' });
     await page.waitForSelector('.lt-post', { timeout: 8000 });
     const opinion = await read();
-    assert.deepEqual(opinion.tabs, ['한눈에', '고객', '의견 3', '사용 일지', '신고', 'AI 확인 대기', '제재', '고치는 일'], '탭 여덟(#888 + #2351 제재 + AI 확인 대기) — 의견 탭에 새 글 3');
+    assert.deepEqual(opinion.tabs, ['한눈에', '고객', '의견 3', '사용 일지', '신고', 'AI 확인 대기', '제재', '공연', '고치는 일'], '탭 아홉(#888 + #2351 제재 + AI 확인 대기 + #3376 공연) — 의견 탭에 새 글 3');
     assert.equal(opinion.activeTab, '의견');
     assert.deepEqual(opinion.catChips.map(c => c.label), ['전체', '고장·불편', '요청'], '갈래 칩은 의견 탭 안에');
     assert.deepEqual(opinion.catCounts, ['5', '3', '2'], '칩 숫자 전체 5·고장 3·요청 2');
