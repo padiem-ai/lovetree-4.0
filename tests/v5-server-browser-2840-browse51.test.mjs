@@ -208,19 +208,19 @@ test('#3213 29-4 · 29-6 사람 화면은 순간과 트리 그림을 16:9로 자
   }
 });
 
-test('#3213 28 · 29 러비 한 사람과 사람 화면: 카드 · 차례 · 넘기는 단추가 디자인과 같고 320~1366 에서 넘치지 않으며, 빠진 사람이 없으면 수를 적지 않는다', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
+test('#3213 28 · 29 러비 한 사람과 사람 화면: 카드 · 차례 · 넘기는 단추가 디자인과 같고 320~1366 에서 넘치지 않으며, 빠진 사람이 있어도 [빠졌어]와 수를 두지 않는다', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
   const server = await startV5Server({ root: SITE });
   const browser = await launchBrowser();
   t.after(async () => { await browser.close(); await server.close(); });
   const data = listData({ trees: 12 }), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev; await mockLists(dev.ctx, data);
   data[9].moments.push({ ...data[4].moments[4], id: 'mo-9-same', at: '2026-12-01T00:00:00.000Z', note: '카리나 다시 담은 순간' });      // 같은 영상의 같은 자리를 둘이 담았다
-  let falls = 0; await dev.ctx.route(/\/api\/v5\/people\?/, (r) => r.fulfill({ json: { person: 'karina', on: false, fallsToday: falls, collectors: [] } }));
+  await dev.ctx.route(/\/api\/v5\/people\?/, (r) => r.fulfill({ json: { person: 'karina', on: false, fallsToday: 3, collectors: [] } }));
   const ready = () => p.waitForFunction(() => document.querySelectorAll('#pnRail .pnCard').length > 1 && document.getElementById('pnCollect').hasAttribute('aria-pressed'), null, { timeout: 20000 });
   for (const [w, h] of [[320, 640], [390, 844], [768, 1024], [1366, 900]]) {
     await p.setViewportSize({ width: w, height: h }); await dev.go('/v51/p/karina'); await ready();
-    const got = await p.evaluate(() => { const b = (id) => document.getElementById(id).getBoundingClientRect(), e = document.getElementById('personPage'); return { over: e.scrollWidth - e.clientWidth, gap: b('pnCollect').left - b('pnName').right, stage: [b('pnStage').left, innerWidth - b('pnStage').right], falls: document.getElementById('pnFalls').textContent, bars: document.querySelectorAll('#pnRail .mBar').length, cards: document.querySelectorAll('#pnRail .pnCard').length, pile: document.querySelectorAll('#pnTrees .vCard.pile').length }; });
-    assert.ok(got.over <= 0, w + ': 넘침 ' + got.over); assert.ok(got.gap >= 0 && got.gap < 14, w + ': 모으기는 이름 바로 옆 ' + got.gap); assert.equal(got.falls, '', w + ': 0 명이면 적지 않는다');
-    assert.equal(await p.evaluate(() => document.getElementById('pnStage').getBoundingClientRect().top), w <= 760 ? 108 : 126, w + ': 영상의 자리가 디자인과 같다'); assert.equal(await p.locator('#pnPlay button').last().getAttribute('id'), 'pnFall', w + ': 빠졌어는 단추 줄의 끝'); assert.equal(await p.locator('#personPage [data-to41]').count(), 0);
+    const got = await p.evaluate(() => { const b = (id) => document.getElementById(id).getBoundingClientRect(), e = document.getElementById('personPage'); return { over: e.scrollWidth - e.clientWidth, gap: b('pnCollect').left - b('pnName').right, stage: [b('pnStage').left, innerWidth - b('pnStage').right], falls: !!document.getElementById('pnFalls') || !!document.getElementById('pnFall'), bars: document.querySelectorAll('#pnRail .mBar').length, cards: document.querySelectorAll('#pnRail .pnCard').length, pile: document.querySelectorAll('#pnTrees .vCard.pile').length }; });
+    assert.ok(got.over <= 0, w + ': 넘침 ' + got.over); assert.ok(got.gap >= 0 && got.gap < 14, w + ': 모으기는 이름 바로 옆 ' + got.gap); assert.equal(got.falls, false, w + ': 사람 화면에는 [빠졌어]와 오늘 빠진 수가 없다(디자인 물음의 답 46)');
+    assert.equal(await p.evaluate(() => document.getElementById('pnStage').getBoundingClientRect().top), w <= 760 ? 108 : 126, w + ': 영상의 자리가 디자인과 같다'); assert.equal(await p.locator('#pnPlay button').last().getAttribute('id'), 'pnTree', w + ': 단추 줄의 끝은 트리 열기'); assert.equal(await p.locator('#personPage [data-to41]').count(), 0);
     if (w <= 760) assert.deepEqual(got.stage, [0, 0], w + ': 영상이 화면 폭을 채운다'); assert.equal(got.bars, got.cards); assert.ok(got.pile > 0);
     const hits = await p.evaluate(auditHitOwners, { within: '#personPage' }); assert.deepEqual(hits.small, [], w + ': 누름 칸 44');
   }
@@ -229,9 +229,7 @@ test('#3213 28 · 29 러비 한 사람과 사람 화면: 카드 · 차례 · 넘
   assert.deepEqual((await keys()).slice(0, was.length), was, '회원의 것이 먼저');
   assert.deepEqual(was, was.slice().sort((a, b) => (at[a] < at[b] ? 1 : -1)), '처음은 최신');
   await p.locator('#pnTrees .railGo.next').click(); await p.waitForFunction(() => document.querySelector('#pnTrees .rail').scrollLeft > 100 && !document.querySelector('#pnTrees .railGo.prev').hidden, null, { timeout: 5000 });
-  await p.locator('#pnSort button').nth(1).click(); assert.equal(await p.locator('#pnSort button').nth(1).getAttribute('aria-pressed'), 'true'); assert.ok(['mo-4-4', 'mo-9-same'].includes((await keys())[0]), '둘이 담은 자리가 맨 앞');
-  falls = 2; await p.locator('#pnFall').click(); await p.waitForFunction(() => document.getElementById('pnFalls').textContent === '오늘 빠진 사람 2', null, { timeout: 8000 });
-  assert.deepEqual(dev.errors, []);
+  await p.locator('#pnSort button').nth(1).click(); assert.equal(await p.locator('#pnSort button').nth(1).getAttribute('aria-pressed'), 'true'); assert.ok(['mo-4-4', 'mo-9-same'].includes((await keys())[0]), '둘이 담은 자리가 맨 앞');  assert.deepEqual(dev.errors, []);
 });
 
 test('#3213 사람 화면: 모으는 러비의 수는 러비 목록이 준 것만 적고 누르면 그 러비로 가며, 단추는 테두리가 있고, 머리줄은 들어온 칸이 남는다(390 · 1366)', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
@@ -245,7 +243,7 @@ test('#3213 사람 화면: 모으는 러비의 수는 러비 목록이 준 것�
     const cards = () => p.locator('#pnLovees .pnLovee > span').evaluateAll((l) => l.map((e) => [...e.children].map((x) => x.textContent))), ready = () => p.locator('#pnLovees .pnLovee').nth(1).waitFor({ timeout: 20000 }), lit = () => p.evaluate(() => [...document.querySelectorAll('#menu .now')].map((b) => b.dataset.do));
     await dev.go('/v51/p/karina'); await ready(); await p.waitForFunction(() => document.querySelector('#pnLovees small'), null, { timeout: 8000 });
     assert.deepEqual(await cards(), [['lovee_06', '팔로워 4 · 트리 3'], ['not_listed']], width + ': 목록에 없는 러비의 수는 지어내지 않는다'); assert.deepEqual(await lit(), [], width + ': 주소로 바로 열면 켜진 칸이 없다');
-    const look = await p.evaluate(() => ['#pnSound', '#pnTree', '#pnFall', '.pnSave', '#pnBack'].map((q) => { const c = getComputedStyle(document.querySelector(q)), probe = document.createElement('i'); probe.style.cssText = 'position:absolute;background:var(--surface);border:1px solid var(--line)'; document.getElementById('personPage').append(probe); const w = getComputedStyle(probe), same = c.backgroundColor === w.backgroundColor && c.borderTopColor === w.borderTopColor && c.borderTopWidth === '1px'; probe.remove(); return same; })); assert.deepEqual(look, [true, true, true, true, true], width + ': 테두리가 있는 밝은 단추');
+    const look = await p.evaluate(() => ['#pnSound', '#pnTree', '.pnSave', '#pnBack'].map((q) => { const c = getComputedStyle(document.querySelector(q)), probe = document.createElement('i'); probe.style.cssText = 'position:absolute;background:var(--surface);border:1px solid var(--line)'; document.getElementById('personPage').append(probe); const w = getComputedStyle(probe), same = c.backgroundColor === w.backgroundColor && c.borderTopColor === w.borderTopColor && c.borderTopWidth === '1px'; probe.remove(); return same; })); assert.deepEqual(look, [true, true, true, true], width + ': 테두리가 있는 밝은 단추');
     const hits = await p.evaluate(auditHitOwners, { within: '#personPage' }); assert.deepEqual([hits.small, hits.overflowX], [[], 0], width + ': 누름 칸과 넘침');
     await p.locator('#pnLovees .pnLovee').first().click(); await p.waitForFunction(() => location.pathname === '/v51/lovee' && location.search === '?n=lovee_06', null, { timeout: 8000 }); assert.deepEqual(await lit(), [], width + ': 러비 한 사람도 같다');
     for (const [from, key] of [['/moments', 'browse'], ['/trees', 'trees'], ['/', 'top']]) { await dev.go('/v51' + from); await p.waitForFunction((key) => document.querySelector('#menu .now')?.dataset.do === key, key, { timeout: 8000 }); await p.evaluate(() => LT.go('/p/karina')); await ready(); assert.deepEqual(await lit(), [key], width + ': 들어온 칸 ' + from); }
@@ -253,7 +251,7 @@ test('#3213 사람 화면: 모으는 러비의 수는 러비 목록이 준 것�
   }
 });
 
-test('#3213 손님의 사람 화면: 로그인 창 없이 열리고, 담기 · 모으기 · 빠졌어를 누를 때만 로그인 창이 뜬다. 다른 잠긴 화면은 그대로다(390 · 1366)', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
+test('#3213 손님의 사람 화면: 로그인 창 없이 열리고, 담기 · 모으기를 누를 때만 로그인 창이 뜬다. 다른 잠긴 화면은 그대로다(390 · 1366)', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
   const server = await startV5Server({ root: SITE });
   const browser = await launchBrowser();
   t.after(async () => { await browser.close(); await server.close(); });
@@ -264,7 +262,7 @@ test('#3213 손님의 사람 화면: 로그인 창 없이 열리고, 담기 · �
     assert.deepEqual(await p.evaluate(() => [location.pathname, document.getElementById('join').open, document.getElementById('door').hidden, document.getElementById('personPage').hidden, Store.nick]), ['/v51/p/karina', false, true, false, '']);
     const empty = await p.evaluate(() => [...document.querySelectorAll('#personPage .lane')].filter((s) => !s.hidden && !s.querySelector('.rail').children.length).map((s) => s.id)); assert.deepEqual(empty, [], width + ': 빈 줄은 숨는다');
     const hits = await p.evaluate(auditHitOwners, { within: '#personPage' }); assert.deepEqual([hits.small, hits.overflowX], [[], 0], width + ': 누름 칸과 넘침');
-    for (const q of ['#pnKeep', '#pnCollect', '#pnFall', '#pnRail .pnSave']) {
+    for (const q of ['#pnKeep', '#pnCollect', '#pnRail .pnSave']) {
       await p.locator(q).first().click(); await p.locator('#join[open]').waitFor({ timeout: 8000 });
       assert.equal(await p.locator('#composer').isVisible(), false, q); await p.keyboard.press('Escape'); await p.locator('#join[open]').waitFor({ state: 'detached', timeout: 5000 });
     }
