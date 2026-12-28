@@ -560,14 +560,12 @@ test('#3063 5.1 놀이: 메뉴와 안의 이름이 같고, 규칙은 첫 장면�
   t.after(async () => { await browser.close(); await server.close(); });
   const guest = await page(browser, server.origin, { width: 390 });
   const { p, errors } = guest;
-  await guest.go('/v51/play'); await p.locator('#plBody .pboxes').waitFor({ timeout: 20000 });      // 11판부터 상자와 놀이 목록은 놀이 화면에만 있다
-  await p.evaluate(() => document.querySelector('#plBody .pboxes').scrollIntoView({ block: 'center' }));
-  await p.waitForFunction(() => [...document.querySelectorAll('#plBody .pboxes img')].every((i) => i.naturalWidth > 0), null, { timeout: 10000 });
+  await guest.go('/v51/play'); await p.locator('#plBody .plCards').waitFor({ timeout: 20000 });      // 11판부터 놀이 목록은 놀이 화면에만 있다
+  await p.evaluate(() => document.querySelector('#plBody .plCards').scrollIntoView({ block: 'center' }));
+  await p.waitForFunction(() => [...document.querySelectorAll('#plBody .vPic img')].every((i) => i.naturalWidth > 0), null, { timeout: 10000 });
   const menu = await p.evaluate(() => { const r = document.getElementById('plays'); return {
-    boxes: [...r.querySelectorAll('.pboxes button')].map((b) => [b.textContent, b.offsetWidth >= 44 && b.offsetHeight >= 44]),
     chips: [...r.querySelectorAll('#plChips button')].map((b) => b.textContent),
     plays: [...r.querySelectorAll('.plCards .gameCard')].map((b) => [b.dataset.game, b.querySelector('strong').textContent]) }; });
-  assert.deepEqual(menu.boxes, ['입덕 순간', '명장면', '웃참', '덕력 테스트', '다시 피어난 순간', '러비톡', '같이 하기'].map((n) => [n, true]), '그림 상자 일곱이 모두 보인다');
   assert.deepEqual(menu.chips, ['전체', '입덕 순간', '명장면', '웃참', '덕력 테스트', '다시 피어난 순간', '같이 하기'], '고르는 칩의 이름과 차례');
   assert.equal(menu.plays.length, 12, '메뉴의 놀이 열둘');
   // 메뉴에서 누른 이름이 놀이 안에서도 그대로이고, 규칙은 답 단추보다 위에 있다.
