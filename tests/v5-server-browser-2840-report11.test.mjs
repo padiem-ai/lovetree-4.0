@@ -83,3 +83,23 @@ test('#3376 성적표로 들어가는 길: 내 프로필의 숫자, 내 메뉴�
   await p.evaluate(() => Space51.near()); await until(p, () => location.pathname === '/v51/space'); await p.locator('.my11Box .my11Tk').waitFor(); assert.equal(await p.locator('.my11Box .my11Tk').count(), 1, '나의 공간의 [체험]');
   await go(dev, '/door'); const card = p.locator('#cardShow'), see = card.getByRole('button', { name: '내 성적표 보기' }); await card.waitFor({ state: 'attached' }); for (let i = 0; i < 40 && !(await see.count()); i += 1) { await card.evaluate((e) => e.scrollIntoView({ block: 'center' })); await p.waitForTimeout(200); } await see.click(); await open(); assert.deepEqual(dev.errors, []);
 });
+
+test('#3376 나의 공간의 맨 위 메뉴: 성적표 셋과 꺼내서 즐기기 넷, 누구로 할지 고르고, 발표회와 뮤비와 이야기책이 그 사람으로 열리고, 닫으면 눌렀던 자리로', OPT, async (t) => {
+  const { server, browser } = await start(t);
+  for (const width of [1366, 390]) {
+    const dev = await device(browser, server.origin, { width, as: width === 390 ? 'subject-b' : 'subject-a' }), { p } = dev, menu = p.locator('#spFun11'), box = p.locator('#journey[open]'), shut = async (id) => { await p.keyboard.press('Escape'); await until(p, (id) => !document.getElementById(id)?.open, id); };
+    await go(dev, '/space'); await p.waitForTimeout(500); assert.equal(await menu.count(), 0, '담은 것이 없으면 메뉴도 없다');
+    await seed(dev); await go(dev, '/space'); await menu.waitFor();
+    assert.deepEqual(await menu.locator('h2').allInnerTexts(), ['내 마음 보기', '꺼내서 즐기기']); assert.deepEqual(await menu.locator('button b').allInnerTexts(), ['성적표', '기록', '최애 비교', '최애 발표회', '뮤비', '이야기책', '최애 조합']);
+    assert.equal(await menu.locator('[data-k=report] small').innerText(), '여상이에게 6번 멈췄어요'); assert.equal(await menu.locator('[data-k=versus] small').innerText(), '여상 6 · 뷔 3');
+    const a = await p.evaluate(auditHitOwners, { within: '#spFun11' }); assert.deepEqual([a.small, a.overlaps], [[], []], width + ': 누름 칸'); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), width + ': 넘침');
+    for (const [k, name] of [['report', '성적표'], ['log', '기록'], ['versus', '최애 비교']]) { await menu.locator('[data-k=' + k + ']').click(); await until(p, (name) => document.querySelector('#journey[open] .rpTabs [aria-pressed=true]')?.innerText === name, name); await shut('journey'); }
+    // 발표회: 순간 둘부터라 둘 다 나온다
+    await menu.locator('[data-k=pitch]').click(); await box.locator('h2', { hasText: '최애 발표회' }).waitFor(); assert.deepEqual((await box.locator('.jnFace').allInnerTexts()).map((x) => x.replace(/\s+/g, ' ')), ['여상 6개', '뷔 3개']); const b = await p.evaluate(auditHitOwners, { within: '#journey' }); assert.deepEqual([b.small, b.overlaps], [[], []], width + ': 고르는 창의 누름 칸');
+    await box.locator('.jnFace').nth(1).click(); await until(p, () => /뷔/.test(document.querySelector('#pitchBox[open]')?.innerText || '')); assert.equal(await box.count(), 0); await shut('pitchBox'); await until(p, () => document.activeElement?.dataset.k === 'pitch');
+    await menu.locator('[data-k=movie]').click(); await box.locator('h2', { hasText: '뮤비' }).waitFor(); await box.locator('.jnFace').first().click(); await until(p, () => /여상/.test(document.querySelector('#mw11')?.innerText || '')); await p.keyboard.press('Escape'); await until(p, () => document.activeElement?.dataset.k === 'movie');
+    await menu.locator('[data-k=story]').click(); await box.locator('h2', { hasText: '이야기책' }).waitFor(); await box.locator('.jnFace').first().click(); await until(p, () => /여상/.test(document.querySelector('#storyBook[open],#story[open],dialog[open]')?.innerText || '') && !document.getElementById('journey')?.open); await p.evaluate(() => document.querySelectorAll('dialog[open]').forEach((d) => d.close()));
+    await go(dev, '/space'); await menu.locator('[data-k=pair]').click(); await p.locator('dialog#gather[open]').waitFor(); await shut('gather');
+    assert.deepEqual(dev.errors, []); await dev.ctx.close();
+  }
+});

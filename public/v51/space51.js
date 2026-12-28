@@ -309,7 +309,9 @@ const Space51=(()=>{
  }
  // 한 줄 알림(nudge11.js): 담은 것이 있을 때만 받아서, 할 말이 있으면 머리 아래에 한 줄
  const tell=()=>{if(Lang.now==='ko'&&Store.trees.length)void import('/v51/nudge11.js').then(async m=>{await m.ready;if(!page.hidden&&Store.nick)m.space()},()=>{});else page.querySelector('.nudge9')?.remove()};
- Space.draw=land=>{shut();head();draw(land);tell()};
+ // 맨 위 메뉴(spmenu11.js): 담은 것이 있을 때만 받는다. 글이 한국어뿐이라 다른 말의 화면에는 없다
+ const fun=()=>{if(Lang.now==='ko'&&Store.trees.length)void import('/v51/spmenu11.js').then(async m=>{await m.ready;if(!page.hidden&&Store.nick)m.draw(page)},()=>{});else $('spFun11')?.remove()};
+ Space.draw=land=>{shut();head();draw(land);fun();tell()};
  // 공유로 공개 상태가 바뀌면 나의 공간이 떠 있을 때 표시를 다시 읽는다.
  const seen=()=>{if(!page.hidden&&tab==='trees'&&!rack)void locks()};
  // 내 메뉴의 [내 체험]: 나의 공간의 [체험] 칸으로 간다
