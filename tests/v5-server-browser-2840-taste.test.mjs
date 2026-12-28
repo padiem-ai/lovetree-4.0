@@ -112,6 +112,7 @@ test('#3183 책장: 끌거나 키보드로 바꾼 차례가 4.1 과 같은 트�
   const names = (q) => q.locator('.spBook .spCover b').allTextContents(), was = await names(p);
   // 맨 위 메뉴가 늦게 와서 책장이 내려갈 수 있다. 자리가 멎은 뒤에 잰다
   await p.evaluate(async () => { const at = () => document.querySelector('.spBook .spCover').getBoundingClientRect().top; let was = at(), same = 0; for (let i = 0; i < 40 && same < 4; i += 1) { await new Promise((r) => setTimeout(r, 120)); const now = at(); same = now === was ? same + 1 : 0; was = now; } });
+  await p.locator('.spBook .spCover').first().scrollIntoViewIfNeeded();      // 책장은 메뉴와 빠진 사람 아래라 첫 화면 밖일 수 있다. 화면 밖의 책은 마우스로 끌 수 없다
   const [x, y] = await Promise.all([0, 2].map((i) => p.locator('.spBook .spCover').nth(i).boundingBox()));
   await p.mouse.move(x.x + 40, x.y + 40); await p.mouse.down(); await p.mouse.move(x.x + 80, x.y + 44, { steps: 4 }); await p.mouse.move(y.x + 70, y.y + 50, { steps: 14 }); await p.waitForTimeout(150); await p.mouse.move(y.x + 74, y.y + 52, { steps: 3 }); await p.mouse.up();
   const want = [was[1], was[2], was[0]]; await p.waitForFunction((w) => [...document.querySelectorAll('.spBook .spCover b')].map((e) => e.textContent).join() === w.join(), want);

@@ -65,6 +65,7 @@ dialog.spAsk{width:min(440px,calc(100vw - 32px));max-height:min(620px,calc(100dv
 #space #jnRow .jnFace b{font-size:var(--t2);font-weight:720;letter-spacing:-.045em}#space #jnRow .jnFace small{font-size:var(--t3);font-weight:540;letter-spacing:-.04em}.tallFace{object-view-box:inset(0 34.3%)}#jnRow img.tallFace{object-position:50% 22%}
 .spWhat{margin:-2px 0 0;color:var(--soft);font-size:16px;font-weight:540;letter-spacing:-.04em;word-break:keep-all}
 .my11None{grid-column:1/-1;display:grid;justify-items:center;gap:8px;padding:56px 20px;text-align:center;letter-spacing:-.045em}.my11None b{font-size:21px;font-weight:760}.my11None p{margin:0 0 14px;color:var(--soft);font-size:16.5px;word-break:keep-all}.my11None .yes{height:50px;padding:0 24px;border-radius:14px;font-size:16.5px}
+#space.settling>:not(header){visibility:hidden}
 /* 디자인에 없어 내린 것: [⋯](새 폴더 · 정리 · 재생목록 · 보낸 이야기책 · 북마크 · 4.1 · 최근 본 지우기), [골라서 모으기], 나무 아래의 공개 범위 글. 코드는 그대로이고 lt72.more 가 1 이면 다시 나온다(space51.js) */
 html:not([data-more]) #space header :is(#spMore,#spGather),html:not([data-more]) #plots .plot .spVis{display:none}
 #space .jnHead .jnAll{margin-left:10px;height:34px;padding:0 14px;border-radius:17px;font-size:14px;font-weight:740;vertical-align:middle}

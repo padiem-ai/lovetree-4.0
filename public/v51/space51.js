@@ -327,10 +327,16 @@ const Space51=(()=>{
    if(rack)plots.replaceChildren(shelf(rows.filter(t=>shown(t).length)));else garden(rows,land)
  }
  // 한 줄 알림(nudge11.js): 담은 것이 있을 때만 받아서, 할 말이 있으면 머리 아래에 한 줄
- const tell=()=>{if(Lang.now==='ko'&&Store.trees.length)void import('/v51/nudge11.js').then(async m=>{await m.ready;if(!page.hidden&&Store.nick)m.space()},()=>{});else page.querySelector('.nudge9')?.remove()};
+ const tell=()=>{if(Lang.now==='ko'&&Store.trees.length)return import('/v51/nudge11.js').then(async m=>{await m.ready;if(!page.hidden&&Store.nick)m.space()},()=>{});else page.querySelector('.nudge9')?.remove()};
  // 맨 위 메뉴(spmenu11.js): 담은 것이 있을 때만 받는다. 글이 한국어뿐이라 다른 말의 화면에는 없다
- const fun=()=>{if(Lang.now==='ko'&&Store.trees.length)void import('/v51/spmenu11.js').then(async m=>{await m.ready;if(!page.hidden&&Store.nick)m.draw(page)},()=>{});else $('spFun11')?.remove()};
- Space.draw=land=>{shut();head();draw(land);fun();tell()};
+ const fun=()=>{if(Lang.now==='ko'&&Store.trees.length)return import('/v51/spmenu11.js').then(async m=>{await m.ready;if(!page.hidden&&Store.nick)m.draw(page)},()=>{});else $('spFun11')?.remove()};
+ // 맨 위 메뉴와 한 줄 알림은 처음에 늦게 온다. 그사이 아래의 나무와 책장을 먼저 보이면, 누르려던 것이 메뉴만큼(약 350px) 밀린다. 둘이 정해질 때까지 자리만 잡아 두고, 2초가 지나면 기다리지 않는다
+ let settling=0;
+ function settle(jobs){
+   if($('spFun11')||!jobs.some(Boolean))return;const mark=++settling,done=()=>{if(mark===settling)page.classList.remove('settling')};
+   page.classList.add('settling');const late=setTimeout(done,2000);void Promise.allSettled(jobs).then(()=>{clearTimeout(late);done()})
+ }
+ Space.draw=land=>{shut();head();draw(land);settle([fun(),tell()])};
  // 공유로 공개 상태가 바뀌면 나의 공간이 떠 있을 때 표시를 다시 읽는다.
  const seen=()=>{if(!page.hidden&&tab==='trees'&&!rack)void locks()};
  // 내 메뉴의 [내 체험]: 나의 공간의 [체험] 칸으로 간다
