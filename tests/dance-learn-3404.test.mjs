@@ -21,7 +21,7 @@ async function room(act = () => null) {
   const whole = Buffer.from('0123456789'), list = { big: { size: 10, sha256: createHash('sha256').update(whole).digest('hex'), parts: 2 }, one: { size: 3, sha256: '' } };
   const disk = { 'files.json': JSON.stringify(list), 'big.0': '012345', 'big.1': '6789', one: 'abc' }, asked = [], blobs = [];
   const fetch = async (url, o = {}) => { const n = url.split('/').pop(); asked.push(n + (o.cache ? '!' : '')); const x = act(n, asked); if (x === 'cut') throw new TypeError('끊김'); return new Response(x ?? disk[n]); };
-  const w = { fetch, crypto: webcrypto, setTimeout: (f) => setTimeout(f, 0), TextDecoder, Uint8Array, Array, JSON, Promise, Error, Blob, URL: { createObjectURL: (b) => 'blob:' + blobs.push(b), revokeObjectURL: () => {} } }; w.window = w;
+  const w = { AbortController, fetch, crypto: webcrypto, setTimeout: (f) => setTimeout(f, 0), TextDecoder, Uint8Array, Array, JSON, Promise, Error, Blob, URL: { createObjectURL: (b) => 'blob:' + blobs.push(b), revokeObjectURL: () => {} } }; w.window = w;
   vm.runInNewContext(await text('eyes.js'), w); return { F: w.DanceFiles, asked, blobs };
 }
 const said = async (p) => Buffer.from(await p).toString();
@@ -41,3 +41,9 @@ test('끊기면 더 해 보고, 안 되면 알리며, 다시 부르면 이어서
   await assert.rejects(F.need(['one']), (e) => e.net === true); assert.equal(asked.filter((n) => n.startsWith('one')).length, 3);
   line = true; await F.need(['one']); assert.equal(asked.filter((n) => n === 'files.json').length, 1); assert.equal(F.at('one'), 'blob:1');
 });
+
+test('받은 만큼을 알리고, 저장되지 않은 것만 받을 양으로 세며, 멈추면 다시 해 보지 않고 다음에 다시 받는다', async () => {
+  const { F, asked } = await room(); const seen = []; await F.watch(['big'], (got, total) => seen.push([got, total])); await F.data('big'); assert.deepEqual(seen.at(-1), [10, 10]); assert.ok(seen.every(([g, t]) => t === 10 && g <= 10)); await F.watch(null);
+  const got = []; let hold; const slow = await room((n) => (n === 'one' && !hold ? 'cut' : null)); const job = slow.F.need(['one']); slow.F.stop(); await assert.rejects(job, (e) => e.net === true && e.stopped === true); assert.ok(slow.asked.filter((n) => n.startsWith('one')).length <= 1, got.join()); hold = true; await slow.F.need(['one']); assert.equal(slow.F.at('one'), 'blob:1'); assert.equal(asked.length, 3);
+});
+

@@ -20,7 +20,7 @@ async function start(t, { path = '/v51/', width = 1366 } = {}) {
   const asked = () => p.evaluate(() => Taste.saved().asked);
   // 하던 일이 끝나고 홈이 다시 그려지면 그때 한 번 묻는다
   const later = async () => { await p.evaluate(() => document.activeElement?.blur?.()); await box.waitFor(); assert.equal(await p.locator('dialog[open]').count(), 1); assert.equal(await asked(), true); };
-  return { server, dev, p, box, wait, land, asked, later, asks: () => asks };
+  return { server, dev, p, box, wait, free: () => free(), land, asked, later, asks: () => asks };
 }
 
 test('#3213 처음 고르기: 받는 동안 내 메뉴를 열면 그 위로 뜨지 않고, 닫은 뒤 다시 묻는다', opt, async (t) => {
@@ -71,8 +71,10 @@ test('#3213 처음 고르기: 받는 동안 글을 쓰거나 회원이 바뀌면
   assert.deepEqual([await s.box.count(), await s.asked()], [0, false], '글을 쓰는 중');
   await p.evaluate(() => document.getElementById('typing').remove()); await s.later();
   const b = await start(t); assert.ok(await b.wait);
-  await b.p.evaluate(() => { Store.me.name = 'tester_c'; }); await b.land();
-  assert.deepEqual([await b.box.count(), await b.p.evaluate(() => JSON.parse(localStorage.getItem('lt72.taste51')))], [0, {}], '회원이 바뀜');
+  // 1초마다 다시 묻는 타이머가 있어 바뀐 회원에게는 곧 정상으로 또 묻는다. 앞 회원 때 받던 창의 일은 받기가 끝난 바로 그때 화면 안에서 읽는다
+  await b.p.evaluate(() => { Store.me.name = 'tester_c'; globalThis.got = (async () => { await (await import('/v51/welcome.js')).ready; await null; return [document.querySelectorAll('#welcome[open]').length, JSON.parse(localStorage.getItem('lt72.taste51'))]; })(); });
+  b.free(); assert.deepEqual(await b.p.evaluate(() => got), [0, {}], '회원이 바뀜');
+  await b.box.waitFor(); assert.deepEqual(await b.p.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('lt72.taste51')))), ['tester_c'], '바뀐 회원에게 다시 묻고 그 회원 몫만 남는다');
 });
 
 test('#3213 처음 고르기: 받지 못하면 한 번 알리고 물어본 것으로 남기지 않는다', opt, async (t) => {
