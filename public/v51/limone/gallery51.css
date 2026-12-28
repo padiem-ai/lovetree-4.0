@@ -38,6 +38,7 @@ button{font:inherit;color:inherit;letter-spacing:inherit;border:0;padding:0;back
 @media(prefers-reduced-motion:reduce){:is(.bloom,.vine) .field .br{stroke-dashoffset:0!important}}
 /* 컴퓨터 화면: 마인드맵 칸 아래의 [가운데 · 목록]과 느낌 이름도 디자인처럼 보인다 */
 @media(min-width:761px) and (min-height:551px){.shrink .mapLine{display:flex!important}}
-/* 대문: 나머지 모양 펼치기(디자인 11판) */
+/* 이름은 대문의 카드 글자와 같은 크기이고 구석의 얼굴은 없다. 나머지 모양 펼치기(디자인 11판) */
+.views.gallery b{font-size:var(--card,18px)}.views.gallery .pal{display:none}
 .galMore{display:block;height:48px;margin:20px auto 0;padding:0 26px;border:0;border-radius:24px;background:color-mix(in srgb,var(--ink) 9%,transparent);color:var(--ink);font:inherit;font-size:17px;font-weight:760;letter-spacing:-.045em;cursor:pointer}
 .gallery .late{animation:galIn .45s both cubic-bezier(.2,.9,.3,1)}@keyframes galIn{from{opacity:0;transform:translateY(18px) scale(.96)}}@media(prefers-reduced-motion:reduce){.gallery .late{animation:none}}

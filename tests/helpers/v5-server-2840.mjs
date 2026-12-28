@@ -1172,6 +1172,7 @@ function fakeYouTubeApi() {
     }
     mute() {}
     unMute() {}
+    setVolume() {}
     seekTo(sec) { this.offset = Number(sec) || 0; this.t0 = Date.now(); }
     loadVideoById(arg) {
       if (this.destroyed) return;

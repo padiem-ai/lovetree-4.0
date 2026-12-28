@@ -294,7 +294,18 @@ const Space51=(()=>{
    }
    return rows
  }
+ // 아직 안 심은 놀이: 심지 않은 결과를 다시 찾는 유일한 길이라 [내 트리]의 맨 아래에 둔다. 없으면 자리도 없다(디자인에 없는 줄)
+ const wait=el('section','lane'),waitRail=el('div','rail');let playsAt=0;
+ {const h=el('header');h.append(el('h2','',T('laneUnplanted')));wait.id='spWait';wait.hidden=true;wait.append(h,el('p','laneWhy',T('whyUnplantedPlays')),waitRail);days.after(wait)}
+ function waiting(){
+   const list=tab==='trees'||!Store.trees.length?Home.waiting():[];wait.hidden=!list.length;waitRail.replaceChildren(...list);
+   // 다른 기기에서 끝낸 판도 보이게 1분이 지난 뒤 다시 오면 다시 묻는다
+   if(Store.nick&&Date.now()-playsAt>60000){playsAt=Date.now();const was=Store.nick;Store.refreshPlays().then(()=>{if(!page.hidden&&Store.nick===was)waiting()},()=>{})}
+ }
  function draw(land=''){
+   paint(land);waiting()
+ }
+ function paint(land){
    ++turn;const ts=Store.trees;$('mixGo').hidden=$('spGather').hidden=!ts.length;Tidy.go.textContent=T('td_title');Tidy.go.hidden=!Tidy.on()||!ts.length;books.textContent=T('sb_sentGo');lists.textContent=T('pl_title');forget.textContent=T('sp_recentCut');folder.textContent=T('newFolder');folder.hidden=!ts.length;sameDay(ts);people();
    const f=folders().find(f=>f.id===fold);if(!f||land)fold='';
    if(land){tab='trees';rack=false}
@@ -309,7 +320,9 @@ const Space51=(()=>{
  }
  // 한 줄 알림(nudge11.js): 담은 것이 있을 때만 받아서, 할 말이 있으면 머리 아래에 한 줄
  const tell=()=>{if(Lang.now==='ko'&&Store.trees.length)void import('/v51/nudge11.js').then(async m=>{await m.ready;if(!page.hidden&&Store.nick)m.space()},()=>{});else page.querySelector('.nudge9')?.remove()};
- Space.draw=land=>{shut();head();draw(land);tell()};
+ // 맨 위 메뉴(spmenu11.js): 담은 것이 있을 때만 받는다. 글이 한국어뿐이라 다른 말의 화면에는 없다
+ const fun=()=>{if(Lang.now==='ko'&&Store.trees.length)void import('/v51/spmenu11.js').then(async m=>{await m.ready;if(!page.hidden&&Store.nick)m.draw(page)},()=>{});else $('spFun11')?.remove()};
+ Space.draw=land=>{shut();head();draw(land);fun();tell()};
  // 공유로 공개 상태가 바뀌면 나의 공간이 떠 있을 때 표시를 다시 읽는다.
  const seen=()=>{if(!page.hidden&&tab==='trees'&&!rack)void locks()};
  // 내 메뉴의 [내 체험]: 나의 공간의 [체험] 칸으로 간다
