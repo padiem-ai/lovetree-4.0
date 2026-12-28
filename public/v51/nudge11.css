@@ -1,5 +1,5 @@
 /* 한 줄 알림(nudge11.js). 디자인 11판 phone10.css 의 값 */
 .nudge9{display:flex;align-items:center;gap:12px;margin:4px 0 22px;padding:9px 10px 9px 12px;border-radius:18px;background:color-mix(in srgb,var(--brand,#ffb457) 24%,transparent);letter-spacing:-.045em}.nudge9 img{flex:none;width:42px;height:42px;object-fit:contain}.nudge9 p{flex:1;min-width:0;margin:0;font-size:16.5px;font-weight:600;line-height:1.4;word-break:var(--wrap,keep-all);text-align:left}.nudge9 button{position:relative;flex:none;border:0;font:inherit;letter-spacing:inherit;color:inherit}.nudge9 .nudgeGo{height:42px;padding:0 17px;border-radius:14px;background:var(--ink);color:var(--bg,#fff);font-size:16px;font-weight:680}.nudge9 .nudgeX{width:36px;height:36px;border-radius:50%;background:none;font-size:15px;opacity:.75}
 .nudge9 .nudgeGo::after{content:"";position:absolute;inset:-1px 0}.nudge9 .nudgeX::after{content:"";position:absolute;inset:-4px}
-#browse .nudge9{margin:14px 0 0;width:min(760px,100%);box-sizing:border-box}#moments .nudge9{margin:0 0 20px}
+#browse .nudge9{margin:0;width:min(760px,100%);box-sizing:border-box}#moments .nudge9{margin:0 0 20px}
 @media(max-width:760px){.nudge9{flex-wrap:wrap;gap:8px 10px;margin-bottom:18px}.nudge9 p{flex:1 1 calc(100% - 108px);font-size:16px}.nudge9 .nudgeGo{order:4;margin-left:52px}.nudge9 .nudgeX{align-self:flex-start}}

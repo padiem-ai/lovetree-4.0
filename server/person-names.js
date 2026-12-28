@@ -203,6 +203,8 @@ const LIST=[
 const KIDS=new Set(['ian']),NAMES={"aespaKarina":"에스파 카리나","resceneWoni":"리센느 원이","resceneMinami":"리센느 미나미","iveJangWonyoung":"아이브 장원영","illitWonhee":"아일릿 원희","nmixxSullyoon":"엔믹스 설윤","hearts2heartsIan":"하츠투하츠 이안","riizeWonbin":"라이즈 원빈","ateezYeosang":"에이티즈 여상","ateezSan":"에이티즈 산","btsJungKook":"방탄소년단 정국","btsV":"방탄소년단 뷔","suga":"슈가","btsJimin":"방탄소년단 지민","iuName":"아이유","leonardoDicaprio":"레오나르도 디카프리오","wernerSchreyer":"베르너 슈라이어","alainDelon":"알랭 드롱","riverPhoenix":"리버 피닉스","bradPitt":"브래드 피트"};
 const FIRST=new Map(LIST.map(([id,key,find,plain])=>[id,s=>find.some(r=>r.test(s))||s.includes(plain||NAMES[key])]));
 
+// 이름 책에 있는 사람과 그룹의 번호. 직접 적은 이름은 여기에 없다.
+export const PERSON_BOOK = Object.freeze([...Folks.book.keys()]);
 // 이 사람(그룹이면 그 멤버까지)이 제목에 나오는지 보는 함수. 이름 책에 없는 사람(직접 적은 이름)은 null 이다.
 export function personTest(id) {
   if (typeof id !== 'string' || KIDS.has(id) || !(FIRST.has(id) || Folks.book.has(id))) return null;
