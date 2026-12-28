@@ -46,16 +46,17 @@ const mine=w=>PACKS.filter(p=>p.by===w||WHO[p.by]?.of===w);
 const LABELS=['신인','하이브','SM','JYP','YG','스타쉽','KQ','더블랙레이블','큐브','웨이크원','그 밖','솔로 · 밴드','트로트'];
 function groups(){
  const r=el('div','rail'),labels=el('div','plLabels'),s=lane('plWho',T('pk_with'),labels,r);let label='',people=new Map();
+ const seek=el('input','plSeek');let word='';seek.type='search';seek.placeholder=PW('seek');seek.setAttribute('aria-label',PW('seek'));seek.oninput=()=>{word=seek.value.toLowerCase().replace(/\s/g,'');fill();r.scrollLeft=0};
  labels.setAttribute('role','group');labels.setAttribute('aria-label',T('pk_with'));
  labels.append(...['',...LABELS,'rest'].map(v=>{const b=button('',v?v==='rest'?PW('rest'):v:PW('everyone'),()=>{label=v;fill();r.scrollLeft=0});b.dataset.label=v;return b}));
  const fill=()=>{
   for(const b of labels.children)b.setAttribute('aria-pressed',String(b.dataset.label===label));
-  const all=Object.entries(WHO).filter(([k,w])=>!w.of&&mine(k).length&&(!label||(w.a||'rest')===label)).map(([k,w],i)=>({k,w,i,n:mine(k).reduce((a,p)=>a+(people.get(p.p)||0),0)})).sort((a,b)=>b.n-a.n||a.i-b.i);
+  const all=Object.entries(WHO).filter(([k,w])=>!w.of&&mine(k).length&&(!word||w.n.toLowerCase().replace(/\s/g,'').includes(word))&&(!label||(w.a||'rest')===label)).map(([k,w],i)=>({k,w,i,n:mine(k).reduce((a,p)=>a+(people.get(p.p)||0),0)})).sort((a,b)=>b.n-a.n||a.i-b.i);
   r.replaceChildren(...all.map((x,i)=>{
    const b=button('pkWho','',()=>Packs51.lobby('',x.k)),im=el('img'),f=el('span'),box=el('u');b.dataset.who=x.k;im.alt='';im.draggable=false;im.src=Packs51.src({id:x.w.face});
    f.append(im);box.append(f);if(x.n>=ENOUGH&&i<3)box.append(el('i','',String(i+1)));b.append(box,el('b','',x.w.n),el('small','',T('pk_games',mine(x.k).length)));return b}))
  };
- fill();rail(r);
+ fill();s.querySelector('header').append(seek);rail(r);
  account.playCounts({packs:true}).then(l=>{const got=new Map((Array.isArray(l)?l:[]).map(x=>[x?.pack,Number(x?.people)||0]));if(got.size&&s.isConnected){people=got;fill()}}).catch(()=>{});
  return s
 }

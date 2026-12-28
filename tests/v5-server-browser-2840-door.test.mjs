@@ -314,7 +314,7 @@ test('#3376 대문 첫 줄: 일곱 친구의 차례와 한마디, 누르면 그 
   assert.deepEqual([look.title, look.lead], ['좋아하는 마음이 자라요.', '스쳐 가는 순간의 감정을 붙잡아 쉽고 빠르게 소장하고 즐기기']);
   assert.deepEqual(look.names, ['팡이', '또리', '루나', '라임', '모니', '레미', '로지']);
   assert.deepEqual(look.says, ['방금 입꼬리 봤어!', '아, 나 여기서 반했지.', '한 편만 더… 진짜로.', '잠깐, 왼쪽 눈썹!', '답장은 이 장면으로!', '난 이거! 넌?', '너도 딱 여기서 쿵?']);
-  assert.deepEqual([look.floats, look.n], [['산, 무대 위 다른 사람', '원이, 웃는 순간 끝났다', '정국, 이 눈빛 반칙'], 12]);
+  assert.deepEqual([look.floats, look.n], [['산, 무대 위 다른 사람', '원이, 웃는 순간 끝났다', '여상, 어제까지 이름도 몰랐는데'], 12]);
   assert.deepEqual(look.low, [22, 22], '멈춤과 아래 화살표는 메뉴 바로 위 22px'); assert.ok(look.foot >= 60, '아래 메뉴가 있다');
   await inDoor(p, '#family [data-guide="2"]').click();
   await p.waitForFunction(() => document.getElementById('door').shadowRoot.querySelector('#family .hi em')?.textContent.startsWith('루나'), null, { timeout: 5000 });

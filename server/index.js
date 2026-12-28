@@ -69,6 +69,22 @@ import { createWorkspaceAfterCommit } from './workspace-after-commit.js';
 import { createShareService, createShareHandler } from './share-service.js';
 import { createShareFlowRepo } from './db/share-flow-postgres.js';
 import { createShareFlowService, createShareFlowHandler } from './share-flow-service.js';
+import { createMemberGate, createPostReporter } from './v5-member-post.js';
+import { createV5MemberGateRepo } from './db/v5-member-gate-postgres.js';
+import { createV5ShowSaysRepo } from './db/v5-show-says-postgres.js';
+import { createV5ShowSayService, createV5ShowSayHandler } from './v5-show-say-service.js';
+import { createV5PicksRepo } from './db/v5-picks-postgres.js';
+import { createV5PicksService, createV5PicksHandler } from './v5-picks-service.js';
+import { createV5ShowAsksRepo } from './db/v5-show-asks-postgres.js';
+import { createV5ShowAskService, createV5ShowAskHandler } from './v5-show-ask-service.js';
+import { createV5FanSeatsRepo } from './db/v5-fan-seats-postgres.js';
+import { createV5FanSeatService, createV5FanSeatHandler } from './v5-fan-seat-service.js';
+import { createV5StopsRepo } from './db/v5-stops-postgres.js';
+import { createV5StopsService, createV5StopsHandler } from './v5-stops-service.js';
+import { createV5EditsRepo } from './db/v5-edits-postgres.js';
+import { createV5EditService, createV5EditHandler } from './v5-edit-service.js';
+import { createV5DancesRepo } from './db/v5-dances-postgres.js';
+import { createV5DanceService, createV5DanceHandler } from './v5-dance-service.js';
 import { createCommunityService, createCommunityHandler } from './community-service.js';
 import { createMomentCommunityService, createMomentCommunityHandler } from './moment-community-service.js';
 import { createMomentCommunityRepo } from './db/moment-community-postgres.js';
@@ -307,8 +323,14 @@ const usageCounter = createUsageCounter({
 });
 // #2407 3단계: 호출 지점은 개수 이름만 넘긴다. 세기 실패는 원래 기능을 막지 않는다.
 const recordUsage = (metric, count = 1) => { try { usageCounter.record(metric, count); } catch { /* 무시 */ } };
+// #3376: 회원이 모두에게 보이는 짧은 글. 신고 처리와 자동 검사가 이 저장소들을 함께 쓴다.
+const v5ShowSaysRepo = createV5ShowSaysRepo(pool);
+const v5FanSeatsRepo = createV5FanSeatsRepo(pool);
+const v5EditsRepo = createV5EditsRepo(pool), v5DancesRepo = createV5DancesRepo(pool);
+const postStores = { say: v5ShowSaysRepo, seat: v5FanSeatsRepo, edit: v5EditsRepo, dance: v5DancesRepo };
 const aiModerationSettings = readAiModerationSettings(process.env);
 const autoModeration = createAutoModerator({
+  postStores,
   communityRepo,
   shareRepo,
   workspaceRepo: openRepo,
@@ -325,6 +347,9 @@ const autoModeration = createAutoModerator({
   dailyLimit: aiModerationSettings.dailyLimit,
   onUsage: recordUsage
 });
+const v5MemberGate = createMemberGate({ communityRepo, handleRepo, admin, visibleRepo: createV5MemberGateRepo(pool), productId: LOVETREE_PRODUCT_ID });
+const v5PostReport = createPostReporter({ communityRepo, admin, opsNotify, autoModeration, productId: LOVETREE_PRODUCT_ID });
+const v5ShowSayService = createV5ShowSayService({ repo: v5ShowSaysRepo, gate: v5MemberGate, report: v5PostReport, autoModeration, productId: LOVETREE_PRODUCT_ID });
 const shareService = createShareService({
   openTrees,
   shareStateRepo: v5ShareStateRepo,
@@ -498,7 +523,7 @@ const communityService = createCommunityService({
   rateLimiter, communityRepo, aiReactionSettings, discoverListing, stageVoteRepo: createStageVoteRepo(pool, rankingPolicy),
   sameMomentRepo: createSameMomentRepo(pool),
   shareRepo, workspaceRepo: openRepo, visibilityRepo, stageIndex,
-  productId: LOVETREE_PRODUCT_ID, admin, accountService, handleRepo, followRepo, profileRepo: peopleProfileRepo, opsNotify, autoModeration, videoAutoTagsRepo, unlimited, storyBooksRepo: v5StoryBooksRepo, shareStateRepo: v5ShareStateRepo,
+  productId: LOVETREE_PRODUCT_ID, admin, accountService, handleRepo, followRepo, profileRepo: peopleProfileRepo, opsNotify, autoModeration, videoAutoTagsRepo, unlimited, storyBooksRepo: v5StoryBooksRepo, shareStateRepo: v5ShareStateRepo, postStores,
   hasRealCustomers: rankingPolicy.hasRealCustomers,
   // 방문 모드(#1443 2단계) — 기존 공개 방문 읽기를 재사용하되 이 서비스의 주인 공개·차단 규칙을 먼저 적용.
   readVisit: input => shareService.readVisit(input.shareId, input.visitor),
@@ -578,6 +603,19 @@ const v5StoryBookHandler = createV5StoryBookHandler({
   authenticate: guardedAuthenticate, service: v5StoryBookService, productId: LOVETREE_PRODUCT_ID,
   rateLimiter, allowedOrigins: publicOrigins, clientIpTrusted: proxyProofTrusted
 });
+const v5ShowSayHandler = createV5ShowSayHandler({
+  authenticate: guardedAuthenticate, service: v5ShowSayService, productId: LOVETREE_PRODUCT_ID,
+  rateLimiter, allowedOrigins: publicOrigins, clientIpTrusted: proxyProofTrusted
+});
+// #3376 작은 것들. 멈춘 초는 새 표 없이 공개 순간 색인을 읽는다.
+const v5SmallOptions = { authenticate: guardedAuthenticate, productId: LOVETREE_PRODUCT_ID, rateLimiter, allowedOrigins: publicOrigins, clientIpTrusted: proxyProofTrusted };
+const v5PicksHandler = createV5PicksHandler({ ...v5SmallOptions, service: createV5PicksService({ repo: createV5PicksRepo(pool), gate: v5MemberGate, productId: LOVETREE_PRODUCT_ID }) });
+const v5ShowAskHandler = createV5ShowAskHandler({ ...v5SmallOptions, service: createV5ShowAskService({ repo: createV5ShowAsksRepo(pool), handleRepo, admin, productId: LOVETREE_PRODUCT_ID }) });
+const v5FanSeatHandler = createV5FanSeatHandler({ ...v5SmallOptions, service: createV5FanSeatService({ repo: v5FanSeatsRepo, gate: v5MemberGate, report: v5PostReport, handleRepo, admin, productId: LOVETREE_PRODUCT_ID }) });
+// 내 편집과 방송국, 내 춤.
+const v5EditHandler = createV5EditHandler({ ...v5SmallOptions, service: createV5EditService({ repo: v5EditsRepo, gate: v5MemberGate, report: v5PostReport, autoModeration, productId: LOVETREE_PRODUCT_ID }) });
+const v5DanceHandler = createV5DanceHandler({ ...v5SmallOptions, service: createV5DanceService({ repo: v5DancesRepo, gate: v5MemberGate, report: v5PostReport, autoModeration, productId: LOVETREE_PRODUCT_ID }) });
+const v5StopsHandler = createV5StopsHandler({ ...v5SmallOptions, service: createV5StopsService({ repo: createV5StopsRepo(pool), communityRepo, productId: LOVETREE_PRODUCT_ID }) });
 const v5ConsentHandler = createV5ConsentHandler({
   authenticate: guardedAuthenticate, service: v5ConsentService, kinService: v5KinService, productId: LOVETREE_PRODUCT_ID,
   rateLimiter, allowedOrigins: publicOrigins, clientIpTrusted: proxyProofTrusted
@@ -790,6 +828,13 @@ const handlers = {
   v5Discovery: (request) => v5DiscoveryHandler(request),
   v5Cup: (request) => v5CupHandler(request),
   v5Story: (request) => v5StoryBookHandler(request),
+  v5Say: (request) => v5ShowSayHandler(request),
+  v5Picks: (request) => v5PicksHandler(request),
+  v5Ask: (request) => v5ShowAskHandler(request),
+  v5Seat: (request) => v5FanSeatHandler(request),
+  v5Stops: (request) => v5StopsHandler(request),
+  v5Edit: (request) => v5EditHandler(request),
+  v5Dance: (request) => v5DanceHandler(request),
   v5Consent: (request) => v5ConsentHandler(request),
   v5Character: (request) => v5CharacterHandler(request),
   v5Keep: (request) => v5KeepHandler(request),

@@ -14,7 +14,7 @@ const KEPT = [['local', 'lt72.owner', ['lt72.rooms', 'lt72.newOpen', 'lt72.news'
   ['session', 'lt51.owner', ['lt72.make51', 'lt72.remake', 'lt5.hubPlan', 'lt5.askSaid', 'lt5.linkMemo', 'lt51.playlistPending', 'lt51.safeComments', 'lt51.safePending', 'lt51.mine', 'lt72.guest', 'lt51.reelText', 'lt51.noteEdit']]];
 function eachStore(work) { for (const [kind, name, keys] of KEPT) try { work(kind === 'local' ? localStorage : sessionStorage, name, keys); } catch {} }
 const read = (box, name) => { try { return JSON.parse(box.getItem(name) || '{}') || {}; } catch { return {}; } };
-const putAway = (box, keys) => { const out = {}; for (const k of [...keys, ...Object.keys(box).filter((k) => k.startsWith('lt72.host.'))]) { const v = box.getItem(k); if (v !== null) out[k] = v; box.removeItem(k); } return out; };
+const putAway = (box, keys) => { const out = {}; for (const k of [...keys, ...Object.keys(box).filter((k) => k.startsWith('lt72.host.') || k.startsWith('lt72.own.'))]) { const v = box.getItem(k); if (v !== null) out[k] = v; box.removeItem(k); } return out; };
 const put = (key, v) => storeLocal(key, v ? JSON.stringify(v) : null);
 // 불러온 직후: 로그인한 회원이면 주인을 적고, 확인된 손님이면 손님 것으로 표시한다.
 export function settle(s, guest) {
