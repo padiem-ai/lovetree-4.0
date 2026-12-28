@@ -322,9 +322,9 @@
  #reel#reel #rlTools{grid-area:2/3;align-self:center;display:flex;padding:0 12px 0 6px}
  #reel#reel #rlTools #rlRange{position:relative;max-width:112px;height:34px;min-height:0;font-size:13.5px;padding:0 13px;border:1px solid #ffffff3d;background:none;color:#fff;overflow-x:clip;overflow-y:visible;text-overflow:ellipsis}#rlRange::after{content:"";position:absolute;inset:-5px 0}
  #reel#reel #rlFoot{grid-area:2/2;align-self:center;display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto auto;align-content:center;align-items:center;gap:0 9px;padding:0;min-width:0;width:auto}
- #reel#reel #rlWho{grid-row:1/3;flex:none;width:30px;height:44px;margin-left:2px;justify-content:flex-start}#reel#reel #rlWho #rlFace{margin-left:-2px}#reel#reel #rlWho{z-index:1}#reel#reel #rlWho::after{inset:0 -14px 0 0}#reel#reel #rlWho>span{display:none}#reel#reel #rlFace{width:32px;height:32px}
+ #reel#reel #rlWho{grid-row:1/3;flex:none;width:32px;height:44px;margin:0 -2px 0 2px;justify-content:flex-start}#reel#reel #rlWho{z-index:1}#reel#reel #rlWho::after{inset:0 -14px 0 0}#reel#reel #rlWho>span{display:none}#reel#reel #rlFace{width:32px;height:32px}
  #reel#reel #rlLine{align-self:end;flex:1;min-width:0;margin:0;font-size:15px;line-height:1.25;font-weight:700;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
- #reel#reel #rlTreeGo{align-self:start;margin:1px 0 0;font-size:12.5px;line-height:1.3;min-height:36px;letter-spacing:-.04em}
+ #reel#reel #rlTreeGo{align-self:start;margin:1px 0 0;font-size:12.5px;line-height:1.3;min-height:34px;letter-spacing:-.04em}
  #reel#reel #rlActs{grid-area:3/1/4/-1;align-self:center;display:flex;justify-content:space-between;gap:0;position:relative;width:auto;padding:0 16px}#reel#reel #rlActs button{height:44px;width:48px;margin:0;background:none;color:#fff}#reel#reel #rlActs #rl_add{background:none;color:#fff}#reel#reel #rl_like[aria-pressed=true]{color:#ff5f90}
  #reel#reel>#rlCard.talking{grid-template-rows:max(300px,42dvh) 46px minmax(0,1fr)}#reel#reel .talking :is(#rlFoot,#rlActs){visibility:hidden}
  #reel#reel #rlPanel{position:absolute;inset:auto 0 0;border-radius:20px 20px 0 0}
