@@ -33,7 +33,7 @@ export const Tip = (() => {
 // 내 트리는 느낌 단추부터, 남의 트리는 보는 순서부터
 function tips() {
   const t = TreePage.tree; if (!t || t.play || t.draft) return false; const own = !!t.mine && !t.mix, room = t.key || t.given || t.name;
-  return own && Tip.once('feel', document.getElementById('feelNow'), room) || Tip.once('order', document.getElementById('orderGo'), room) || own && t.moments.length > 1 && $('treeShape').dataset.shape === 'book' && Tip.once('spine', shapeIn('.pbSpines [aria-pressed=true]'), room);
+  return own && Tip.once('feel', document.querySelector('#tdFeels:not([hidden])') || document.getElementById('feelNow'), room) || Tip.once('order', document.getElementById('orderGo'), room) || own && t.moments.length > 1 && $('treeShape').dataset.shape === 'book' && Tip.once('spine', shapeIn('.pbSpines [aria-pressed=true]'), room);
 }
 
 // ---------- Hint ----------

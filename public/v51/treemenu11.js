@@ -16,6 +16,7 @@ export function on(by,{api,own,phone,ko,CUT1,CUTALL,cutOne,cutTree}){
  if(ko&&!m.out)add('ask','이거 뭐야? 누구야?',()=>void Ask51.about({id:m.id,t:m.start,name:m.videoTitle||m.note||'',hold:()=>TreePage.rest?.()}));
  if(!$('seeOut').hidden)add('out',!m.kind||m.kind==='youtube'?T('watchOnYoutube'):T('openOriginalSite'),()=>{TreePage.rest?.();window.open($('seeOut').href,'_blank','noopener,noreferrer')});
  if(kept&&ServerApi.mode()==='server'&&t.moments.some(x=>x.memo))add('eye',ko?(t.memoOpen?'속마음 나만 보기로':'속마음도 공개하기'):T('note')+' · '+T(t.memoOpen?'onlyMe':'public'),()=>NoteWide.open(t));
+ {const walk=phone()&&$('treeShape').querySelector('.roadWalk');if(walk)add('move',walk.textContent,()=>walk.click())}      // 길 모양의 [이 길 따라 걷기]
  if(kept)add('move',T('moveToOtherTree'),()=>api.move?.(by));
  if(phone()&&!mine&&!t.mix&&t.key&&t.moments.length>1)add('move',T('pt_sortTitle'),()=>api.sorter?.());
  if(kept){add('bin',CUT1,cutOne,'bad');if(Care51.on())add('bin',CUTALL,cutTree,'bad')}
