@@ -135,7 +135,7 @@ test('#3213 11판 댓글: 쓰기 시작한 초가 함께 저장되고, 그 초�
   await p.waitForFunction(() => [...document.querySelectorAll('.rfSay')].some((n) => n.textContent === '여기 표정 진짜 최고'), null, { timeout: 15000 });
   assert.ok(await p.evaluate(() => Reel.film.time) >= 11.8); assert.equal(await p.evaluate(() => [...document.querySelectorAll('.rfSay')].some((n) => n.textContent.includes('손짓 하나까지'))), false); assert.deepEqual(await bare(p), []);
   await p.evaluate(() => Reel.film.seek(20)); await p.waitForFunction(() => [...document.querySelectorAll('.rfSay')].some((n) => n.textContent === '손짓 하나까지 다 보여'), null, { timeout: 15000 });
-  await p.locator('#rlFlowSw button').click(); await p.waitForFunction(() => document.getElementById('rlFlow').hidden); assert.equal(await p.evaluate(() => localStorage.getItem('lt72.flow')), '0', '트리 화면의 흐르는 댓글과 같은 기억');
+  await p.locator('#rlFlowSw button').click(); await p.locator('.rlTwPop [data-k=off]').click(); await p.waitForFunction(() => document.getElementById('rlFlow').hidden); assert.equal(await p.evaluate(() => localStorage.getItem('lt72.flow')), '0', '트리 화면의 흐르는 댓글과 같은 기억');
   // 판: 초가 적힌 것이 차례대로 먼저
   await press(p, 'rl_talk'); await p.waitForFunction(() => document.querySelectorAll('#rlPanel .talkTop').length === 3);
   assert.deepEqual(await p.locator('#rlPanel .talkTop').evaluateAll((l) => l.map((n) => [n.querySelector('.spot')?.textContent || '', n.querySelector('p').textContent])), [['0:12', '여기 표정 진짜 최고'], ['0:20', '손짓 하나까지 다 보여'], ['', '이 장면 보려고 하루를 견뎠다']]);
@@ -230,4 +230,36 @@ test('#3213 11판 여섯 언어: 한국어가 새어 나오지 않고 단추와 
     await press(p, 'rlRange'); assert.doesNotMatch(await p.locator('#rlPanel .rows').innerText(), /[가-힣]|r12_/, lang + ' 범위'); await shut(p);
   }
   assert.deepEqual(a.errors, []);
+});
+
+test('#3376 댓글 보기 네 가지: 순간과 트리가 같은 단추와 같은 기억을 쓰고, 고르는 창도 흐르는 말도 재생기를 덮지 않는다(1366 · 390)', opts, async (t) => {
+  const w = await reelWorld(t, chromium), NAMES = ['안 보기', '쌓이게', '흐르게', '전체 보기'];
+  const over = (p, sel) => p.evaluate((sel) => { const f = document.querySelector('#reel:not([hidden]) #rlSlot,#treePage:not([hidden]) iframe')?.getBoundingClientRect(); return [...document.querySelectorAll(sel)].filter((e) => e.getClientRects().length).filter((e) => { const r = e.getBoundingClientRect(); return f && r.left < f.right - 1 && r.right > f.left + 1 && r.top < f.bottom - 1 && r.bottom > f.top + 1; }).length; }, sel);
+  const kept = (p) => p.evaluate(() => [localStorage.getItem('lt72.talkWay'), localStorage.getItem('lt72.flow')]);
+  // 넓은 화면의 순간
+  const { a } = w, { p } = a; await p.evaluate(() => localStorage.setItem('lt72.rlHint', '1')); await openReel(a, '/v51/reel?memo=1', T1); await p.locator('#rlFlowSw button').waitFor();
+  assert.equal(await p.locator('#rlFlowSw button').innerText(), '댓글 · 쌓이게');
+  await p.locator('#rlFlowSw button').click(); assert.deepEqual(await p.locator('.rlTwPop b').allTextContents(), NAMES); assert.equal(await over(p, '.rlTwPop'), 0); await p.locator('.rlTwPop [data-k=all]').click();
+  await p.locator('#rlFlow .twRow').first().waitFor(); assert.equal(await p.locator('#rlFlow .twRow').count(), 3); assert.deepEqual(await kept(p), ['all', '1']); assert.equal(await over(p, '#rlFlow'), 0); assert.equal(await p.locator('.rlTwPop').count(), 0);
+  await p.locator('#rlFlowSw button').click(); await p.keyboard.press('Escape'); assert.equal(await p.locator('.rlTwPop').count(), 0); assert.equal(await p.evaluate(() => Reel.on), true, 'Esc 는 고르는 창만 닫는다');
+  await p.locator('#rlFlowSw button').click(); await p.locator('.rlTwPop [data-k=line]').click(); await p.locator('#rlFlow .twPill').first().waitFor(); assert.equal(await over(p, '#rlFlow'), 0);
+  // 트리도 같은 기억에서 시작한다
+  await a.go('/v51/tree?t=' + w.share); await p.waitForFunction(() => !!TreePage.tree); await p.locator('#twGo').click(); assert.deepEqual(await p.locator('#twPop b').allTextContents(), NAMES); assert.equal(await p.locator('#twPop [aria-pressed=true]').getAttribute('data-k'), 'line'); assert.equal(await over(p, '#twPop'), 0);
+  await p.locator('#twPop [data-k=chat]').click(); await p.locator('#twChat .twSay').first().waitFor(); assert.equal(await p.locator('#band').isVisible(), false); await p.locator('#sidePanel header .plain').click(); assert.deepEqual(await kept(p), ['off', '0'], '댓글 칸을 닫으면 안 보기'); assert.equal(await p.locator('#sidePanel').isVisible(), false);
+  // 설정의 [흐르는 댓글]을 다시 켜면 처음 모양으로 돌아온다
+  assert.deepEqual(await p.evaluate(() => { storeLocal('flow', '1'); return [TalkWay.picked, TalkWay.way, TalkWay.wideWay]; }), ['', 'chat', 'line']);
+  // 휴대폰의 순간: 고르기 전에는 비워 두고, 고르면 영상이 그만큼 줄어 자리를 낸다
+  const b = await w.device({ width: 390 }), q = b.p; await openReel(b, '/v51/reel?memo=1', T1); await q.waitForTimeout(700); assert.equal(await q.locator('#rlFlow').isVisible(), false);
+  await press(q, 'rl_talk'); await q.locator('#rlPanel .twMenu [data-k=all]').click(); await q.locator('#rlPanel header .plain').click(); await q.locator('#rlFlow .twRow').first().waitFor(); assert.equal(await over(q, '#rlFlow'), 0);
+  const film = await q.locator('#rlSlot').boundingBox(); assert.ok(film.width >= 200 && film.height >= 200, JSON.stringify(film));
+  assert.deepEqual([a.errors, b.errors], [[], []]);
+});
+
+test('#3376 순간에서 영상 전체 보기: 그 자리에서 처음부터 끝까지 틀고, 다시 누르면 담은 순간만 튼다. 휴대폰은 보는 범위의 맨 위에 있다', opts, async (t) => {
+  const w = await reelWorld(t, chromium), { a } = w, { p } = a; await p.evaluate(() => localStorage.setItem('lt72.rlHint', '1')); await openReel(a, '/v51/reel?memo=1', T1); await p.waitForFunction(() => Reel.film.playing());
+  const at = () => p.evaluate(() => [document.getElementById('rlFull').dataset.w, document.getElementById('rlFull').getAttribute('aria-pressed'), Reel.now.clip.start]);
+  assert.deepEqual(await at(), ['전체 보기', 'false', 10]); await p.locator('#rlFull').click(); await p.waitForFunction(() => Reel.film.playing() && Reel.film.time < 8); assert.deepEqual(await at(), ['이 순간만', 'true', 0]);
+  assert.equal(await p.evaluate(() => location.pathname), '/v51/reel'); await p.locator('#rlFull').click(); await p.waitForFunction(() => Reel.film.time >= 9.5); assert.deepEqual(await at(), ['전체 보기', 'false', 10]);
+  const b = await w.device({ width: 390 }), q = b.p; await openReel(b, '/v51/reel?memo=1', T1); await q.locator('#rlRange').click(); const row = q.locator('#rlPanel .rows button').first(); assert.match(await row.innerText(), /이 영상 처음부터 끝까지/); await row.click(); await q.waitForFunction(() => Reel.now.clip.start === 0);
+  assert.deepEqual([a.errors, b.errors], [[], []]);
 });

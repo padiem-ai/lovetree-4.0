@@ -27,7 +27,7 @@ const arrived = (p, sel) => p.waitForFunction((s) => {
   if (location.pathname.startsWith('/v51/') && page && !page.hidden && tree.key && innerWidth <= 760 && !(typeof Clean !== 'undefined' && Clean.on())) return false;
   return [...document.querySelectorAll(s)].some((e) => e.checkVisibility({ visibilityProperty: true }));
 }, sel, { timeout: 15000 }).catch(() => {});
-export const pocketTalk = async (p) => { if (await p.locator('#treePage.pocket').count()) return; await p.locator('#pkBar [data-k=talk]').click(); await p.locator('#pkPop [data-k=all]').click(); await p.locator('#treePage.pocket').waitFor(); };
+export const pocketTalk = async (p) => { if (await p.locator('#treePage.pocket').count()) return; await p.locator('#pkBar [data-k=talk]').click(); await p.locator('#pkPop [data-k=open]').click(); await p.locator('#treePage.pocket').waitFor(); };
 export const press51 = async (p, sel) => {
   await arrived(p, sel);
   if (sel === '#seeBig' && await p.locator('#pkWide').isVisible()) return p.locator('#pkWide').click();      // 눕힌 휴대폰

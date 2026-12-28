@@ -345,7 +345,7 @@ test('#3115·#3183 찾아서 담기는 고른 이어 담기 트리에 담기고,
   // 홈은 여덟 개만 보여 줘서 그 순간이 처음부터 안 보일 수 있다: 저장이 끝난 것을 기다린다
   for (let i = 0; i < 100 && !(await server.workspace('subject-a')).doc.prefs?.taste?.forget; i += 1) await p.waitForTimeout(50);
   assert.deepEqual((await server.workspace('subject-a')).doc.prefs.taste.forget, ['p:karina']);
-  assert.equal((await p.evaluate(() => Taste.keys())).includes('p:karina'), false);
+  await p.waitForFunction(() => !Taste.keys().includes('p:karina'));      // 서버가 적은 뒤 답이 화면에 닿기까지 한 박자 늦다
   assert.equal(await p.evaluate(() => { const t = Store.trees.find((x) => x.name === '이어 담기 트리'); return Taste.forgets(t.moments.find((m) => m.note === '카리나 직캠'), t); }), true, '찾아 담은 순간에도 잊어 줘가 적용된다');
   assert.deepEqual(dev.errors, []);
 });

@@ -693,8 +693,8 @@ test('#3063 묶음 2: 누름 칸 44px와 글자 대비 4.5:1 — 담기 트리 �
   assert.deepEqual(th.errors, [], '태국어 화면 오류 0');
   await th.ctx.close();
 
-  // 재생바의 [영상 전체]와 그 아래 [달기]는 확정 디자인의 간격이 10px 이라 누름 칸 끝이 6px 겹친다. 재생기 위로는 넓히지 않는다. 그 한 쌍만 뺀다.
-  const apart = (hit) => hit.overlaps.filter((o) => !(/^#segWhole /.test(o.a) && / 달기$/.test(o.b) && o.h <= 7));
+  // 재생바의 [영상 전체]와 그 아래 [달기]는 확정 디자인의 간격이 10px 이라 누름 칸 끝이 6px 겹친다. 재생기 위로는 넓히지 않는다. 그 한 쌍과, 11판에서 그 자리에 온 [댓글 보기]만 뺀다.
+  const apart = (hit) => hit.overlaps.filter((o) => !(/^#segWhole /.test(o.a) && / (?:달기|댓글 보기)$/.test(o.b) && o.h <= 7));
   // 768: 서른 칸 · 달력 · 마인드맵 빈 가지(5)
   const d768 = await deviceAt(768, 1024);
   const p768 = d768.p;

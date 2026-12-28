@@ -49,7 +49,7 @@ const openPanel = async (p) => {
 };
 const openTalkAll = async (p) => {
   await p.locator('#pkBar [data-k=talk]').click();
-  await p.locator('#pkPop [data-k=all]').click();
+  await p.locator('#pkPop [data-k=open]').click();
   await p.locator('#sidePanel .wideTalks').waitFor({ timeout: 15000 });
 };
 const logSeeks = (p) => p.evaluate(() => {
