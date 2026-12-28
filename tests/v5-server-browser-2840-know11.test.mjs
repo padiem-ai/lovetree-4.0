@@ -30,11 +30,12 @@ test('#3376 이해하기: 자리마다 제 물음과 답이 나오고, 다른 �
   }
 });
 
-test('#3376 다가가기: 노래의 물음에 노래 이야기로 답하고, 설명을 비운 영상은 없다고 말한다', opts(150000), async (t) => {
+test('#3376 다가가기: 노래의 물음에 노래 이야기로 답하고, 모아 둔 설명이 없는 영상은 없다고 말한다', opts(150000), async (t) => {
   const { browser, origin } = await start(t), { p, errors } = await visitor(browser, origin, { as: 'subject-a' });
   const show = SHOWS.find((m) => m.곡물음 && !m.팀 && m.자리들.length > 4), song = SONG[show.누구 + '|' + show.이름]; await open(p, origin, show.자리들[0].id); await panel(p);
   assert.equal(await last(p, '.knMe'), song.q); assert.ok((await last(p, '.knSay')).startsWith(song.s)); await ask(p, '언제 나온 노래야?', 2); assert.match(await last(p, '.knSay'), /한 무대예요/);
-  await open(p, origin, 'DS_ZNHPsmaI'); await panel(p); assert.match(await last(p, '.knSay'), /^이 영상의 설명은 아직 없어요\./); assert.deepEqual(errors, []);
+  const bare = SHOWS.find((m) => !m.종류 && !SONG[m.누구 + '|' + m.이름] && !KNOW[m.자리들[0].id]).자리들[0].id;
+  await open(p, origin, bare); await panel(p); assert.match(await last(p, '.knSay'), /^이 영상의 설명은 아직 없어요\./); assert.deepEqual(errors, []);
 });
 
 test('#3376 나의 공간: 아직 안 심은 놀이가 [내 트리] 아래에 있고, 다른 기기에서도 보이며, 누르면 그 결과가 열린다', opts(150000), async (t) => {

@@ -96,7 +96,7 @@ test('#3213 78-5 누구랑 놀까요?: 서버가 센 수로만 차례와 1·2·3
   for (const id of ['subject-a', 'subject-b', 'subject-c', 'subject-d']) await post(few.server, id, 'laugh-aespa');
   const counted = (p) => p.waitForResponse((r) => r.url().includes('/api/v5/play-counts?packs=1'));
   const f = await page(few.browser, few.server.origin, { width: 1366 }), none = counted(f.p); await f.go('/v51/play'); await none; await onPlay(f.p); await f.p.waitForTimeout(200);
-  const plain = await rows(f.p); assert.equal(plain.length, 143); assert.deepEqual(plain.slice(0, 3), [['bts', ''], ['skz', ''], ['atz', '']], '넷이면 자료의 차례이고 표가 없다'); assert.equal(plain.some((x) => x[1]), false);
+  const plain = await rows(f.p); assert.equal(plain.length, 222); assert.deepEqual(plain.slice(0, 3), [['bts', ''], ['skz', ''], ['atz', '']], '넷이면 자료의 차례이고 표가 없다'); assert.equal(plain.some((x) => x[1]), false);
   for (const id of ['subject-a', 'subject-b', 'subject-c', 'subject-d', 'subject-e', 'subject-f']) { await post(server, id, 'laugh-aespa'); if (id !== 'subject-f') await post(server, id, 'laugh-ive'); }
   const g = await page(browser, server.origin, { width: 1366 }), { p } = g, got = counted(p); await g.go('/v51/play'); await got; await until(p, () => !!document.querySelector('.pkWho i'));
   assert.deepEqual((await rows(p)).slice(0, 4), [['aespa', '1'], ['ive', '2'], ['bts', ''], ['skz', '']], '많이 한 그룹부터, 수가 있는 그룹에만 표');

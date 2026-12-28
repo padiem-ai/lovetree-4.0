@@ -25155,7 +25155,7 @@
    "자리": "같이 보는 사람들"
   },
   "vXGoXsKUSFo": {
-   "자리": "coldzera의 눈"
+   "자리": "상대 선수들의 눈"
   },
   "XJyqQW1sdk0": {
    "자리": "중계석"
@@ -25518,7 +25518,7 @@
    "자리": "선수들 목소리"
   },
   "-gz1rBCHLLY": {
-   "자리": "선수들 목소리 2"
+   "자리": "예선 날의 무전"
   },
   "3mJ2InyQ71E": {
    "자리": "중계석"
@@ -25530,7 +25530,7 @@
    "자리": "해설석"
   },
   "H1vnAlIX5fU": {
-   "자리": "해설석 2"
+   "자리": "노리스의 무전"
   },
   "98VBjks2E-o": {
    "자리": "같이 보는 사람들"
@@ -60578,6 +60578,3106 @@
   },
   "W9gafTkxmfk": {
    "자리": "RM",
+   "세로": false
+  },
+  "gYTQo3WN7mY": {
+   "자리": "정국",
+   "세로": false
+  },
+  "h-aaVBSEeaw": {
+   "자리": "뷔",
+   "세로": false
+  },
+  "t1Ym_vXH0GI": {
+   "자리": "제이홉",
+   "세로": false
+  },
+  "6nyr08_VhZg": {
+   "자리": "고척",
+   "세로": false
+  },
+  "X2-kA0XbdWw": {
+   "자리": "공연장 15.12",
+   "세로": false
+  },
+  "y1t4pfOyYXw": {
+   "자리": "서울가요대상",
+   "세로": false
+  },
+  "WdSUtXCTU18": {
+   "자리": "공연장 16.3",
+   "세로": false
+  },
+  "0-1yR1k-g0c": {
+   "자리": "공연장 16.4",
+   "세로": false
+  },
+  "8KO6L8fIVy0": {
+   "자리": "일산 4.9",
+   "세로": false
+  },
+  "syfbGRZMxTY": {
+   "자리": "일산 4.11",
+   "세로": false
+  },
+  "FkWmW7QocT4": {
+   "자리": "일산 4.12",
+   "세로": false
+  },
+  "Ph1sJ4JFjsc": {
+   "자리": "부산",
+   "세로": false
+  },
+  "7BMuuUj0duI": {
+   "자리": "공연장 16.6",
+   "세로": false
+  },
+  "LvUtW9boOEk": {
+   "자리": "공연장 16.7.21",
+   "세로": false
+  },
+  "GVwQzqXczMg": {
+   "자리": "공연장 16.7.23",
+   "세로": false
+  },
+  "G6HJVwZUbNs": {
+   "자리": "울산",
+   "세로": false
+  },
+  "33dDnVUv0Gc": {
+   "자리": "부산",
+   "세로": false
+  },
+  "SwQ83EQwK94": {
+   "자리": "AAA",
+   "세로": false
+  },
+  "pbFDhJjYt08": {
+   "자리": "가요대전",
+   "세로": false
+  },
+  "CPzIHz6ngvQ": {
+   "자리": "공연장 17.9",
+   "세로": false
+  },
+  "QJfuLalR2sI": {
+   "자리": "엠카운트다운",
+   "세로": false
+  },
+  "SSnWhCHh-0Q": {
+   "자리": "공연장 16.6",
+   "세로": false
+  },
+  "Ak5onoXdRjY": {
+   "자리": "공연장 16.10",
+   "세로": false
+  },
+  "BEkXDwM2da4": {
+   "자리": "공연장 18.6",
+   "세로": false
+  },
+  "PInPqn5T-ic": {
+   "자리": "공연장 21.6",
+   "세로": false
+  },
+  "jhMzlC9-r9Y": {
+   "자리": "공연장",
+   "세로": false
+  },
+  "7JbuIsXefBE": {
+   "자리": "드림콘서트",
+   "세로": false
+  },
+  "LVhMzQc9Jh0": {
+   "자리": "공연장 5.30",
+   "세로": false
+  },
+  "Mq1LWSzzApI": {
+   "자리": "공연장 10.31",
+   "세로": false
+  },
+  "8FoBX2qVe-I": {
+   "자리": "공연장 11.6",
+   "세로": false
+  },
+  "y8tj4k6KQ3k": {
+   "자리": "서울",
+   "세로": false
+  },
+  "6__xlWaaN9k": {
+   "자리": "공연장 10.31",
+   "세로": false
+  },
+  "w-jB1tCveSI": {
+   "자리": "고척",
+   "세로": false
+  },
+  "iSnL7tlJZIQ": {
+   "자리": "가요대제전",
+   "세로": false
+  },
+  "KKSPxorrObE": {
+   "자리": "공연장 18.6",
+   "세로": false
+  },
+  "kmnueg9M77E": {
+   "자리": "로스앤젤레스",
+   "세로": false
+  },
+  "d-5CQgG38Bw": {
+   "자리": "공연장 26.3",
+   "세로": false
+  },
+  "a_H3wP9MVac": {
+   "자리": "음악중심 10.29",
+   "세로": false
+  },
+  "f2NUe8pFTs4": {
+   "자리": "AAA",
+   "세로": false
+  },
+  "znlbo4I4BI8": {
+   "자리": "음악중심 12.24",
+   "세로": false
+  },
+  "41Gr29yM40Y": {
+   "자리": "가요대전",
+   "세로": false
+  },
+  "rP0S4UYh1rU": {
+   "자리": "공연장",
+   "세로": false
+  },
+  "lEUzMAqZr_g": {
+   "자리": "공연장 나",
+   "세로": false
+  },
+  "MIUvXrLFLbk": {
+   "자리": "서울",
+   "세로": false
+  },
+  "pmhXfMmG9K0": {
+   "자리": "라스베이거스 4.8",
+   "세로": false
+  },
+  "B5ObVOWb_AE": {
+   "자리": "라스베이거스 4.9",
+   "세로": false
+  },
+  "0JSUpjlc0os": {
+   "자리": "공연장 22.3",
+   "세로": false
+  },
+  "e9N2F_4Ajfk": {
+   "자리": "서울 22.3",
+   "세로": false
+  },
+  "1sdE7ajEzWI": {
+   "자리": "공연장",
+   "세로": false
+  },
+  "V9vm-ZYgd10": {
+   "자리": "공연장 나",
+   "세로": false
+  },
+  "J2_385mRfXk": {
+   "자리": "서울",
+   "세로": false
+  },
+  "4FazK1kA5f4": {
+   "자리": "울산",
+   "세로": false
+  },
+  "zoHUcwVv-1A": {
+   "자리": "대학 축제",
+   "세로": false
+  },
+  "T2vzGPxOGHE": {
+   "자리": "서울",
+   "세로": false
+  },
+  "A2k7i95_ORU": {
+   "자리": "부산",
+   "세로": false
+  },
+  "vHg-U6KQ_h4": {
+   "자리": "가요대제전",
+   "세로": false
+  },
+  "b4x7beOGE9Y": {
+   "자리": "공연장 12.2",
+   "세로": false
+  },
+  "zo0dT5CO4Fc": {
+   "자리": "공연장 12.25",
+   "세로": false
+  },
+  "ZtVr76DUYxA": {
+   "자리": "인기가요",
+   "세로": false
+  },
+  "76g7LY7lBCg": {
+   "자리": "공연장",
+   "세로": false
+  },
+  "4hTC_VyumZQ": {
+   "자리": "공연장 21.12",
+   "세로": false
+  },
+  "Flggoucn_-o": {
+   "자리": "공연장 26.3",
+   "세로": false
+  },
+  "nqFV2usNY3Y": {
+   "자리": "일산",
+   "세로": false
+  },
+  "R2FhQg57LaE": {
+   "자리": "공연장",
+   "세로": false
+  },
+  "jOlcXg_NO4U": {
+   "자리": "공연장 나",
+   "세로": true
+  },
+  "NkvIw2KKFx4": {
+   "자리": "뮤직뱅크 6.1",
+   "세로": false
+  },
+  "0Te7aagAcEQ": {
+   "자리": "음악중심",
+   "세로": false
+  },
+  "ntjg4JAOOTI": {
+   "자리": "뮤직뱅크 6.8",
+   "세로": false
+  },
+  "ZRUzfLyAiwQ": {
+   "자리": "공연장 6.22",
+   "세로": false
+  },
+  "W9l__AQC_sk": {
+   "자리": "AAA",
+   "세로": false
+  },
+  "kRMGJSabkOM": {
+   "자리": "서울 18.8",
+   "세로": false
+  },
+  "PnPq43LBfYM": {
+   "자리": "로스앤젤레스",
+   "세로": false
+  },
+  "79zPddqpfeI": {
+   "자리": "공연장 18.10",
+   "세로": false
+  },
+  "EZ11if6EZP0": {
+   "자리": "서울 19.10",
+   "세로": false
+  },
+  "8rjsUbIwvu8": {
+   "자리": "로스앤젤레스",
+   "세로": false
+  },
+  "SWpLsRE4QEw": {
+   "자리": "공연장 18.10",
+   "세로": false
+  },
+  "5KrxirAzLVg": {
+   "자리": "오사카",
+   "세로": false
+  },
+  "k7_mOtOOn5I": {
+   "자리": "공연장 19.10",
+   "세로": false
+  },
+  "0RrhAfcXVzo": {
+   "자리": "공연장 18.5",
+   "세로": false
+  },
+  "XrO_usdmIGo": {
+   "자리": "파리",
+   "세로": false
+  },
+  "8qiw5h_FSmM": {
+   "자리": "후쿠오카",
+   "세로": false
+  },
+  "GTpZWvkuZrA": {
+   "자리": "공연장 19.10",
+   "세로": false
+  },
+  "V8hINHrU9fM": {
+   "자리": "광주",
+   "세로": false
+  },
+  "an10yJsrMV0": {
+   "자리": "로스앤젤레스 5.4",
+   "세로": false
+  },
+  "KRzKPHwqGDY": {
+   "자리": "오사카",
+   "세로": false
+  },
+  "z5fjR0WVn44": {
+   "자리": "인기가요",
+   "세로": false
+  },
+  "WDVL0kBHZIg": {
+   "자리": "로스앤젤레스",
+   "세로": false
+  },
+  "oEW1K46lOIE": {
+   "자리": "로스앤젤레스 5.5",
+   "세로": false
+  },
+  "j_9-j_wNvVs": {
+   "자리": "공연장 7.7",
+   "세로": false
+  },
+  "S27HJHZn97I": {
+   "자리": "공연장 12.6",
+   "세로": false
+  },
+  "0Cv0BuWXaLk": {
+   "자리": "인기가요",
+   "세로": false
+  },
+  "U25NMKZMyr8": {
+   "자리": "로스앤젤레스",
+   "세로": false
+  },
+  "OIy8aob_QaM": {
+   "자리": "광주",
+   "세로": false
+  },
+  "W_Bu8KcfXPc": {
+   "자리": "인기가요",
+   "세로": false
+  },
+  "Yykzi3nCwGM": {
+   "자리": "공연장",
+   "세로": false
+  },
+  "y9wpbzRw3Pw": {
+   "자리": "일산",
+   "세로": false
+  },
+  "cXnlvVNGTV8": {
+   "자리": "부산 6.12",
+   "세로": false
+  },
+  "zmzLmTPSZAo": {
+   "자리": "부산 6.13",
+   "세로": false
+  },
+  "TBMm6c2p2-c": {
+   "자리": "싱가포르 12.17",
+   "세로": false
+  },
+  "XlTB6lLo8XI": {
+   "자리": "싱가포르 12.19",
+   "세로": false
+  },
+  "X6jLBBnQU48": {
+   "자리": "싱가포르 12.20",
+   "세로": false
+  },
+  "XY76oprGTkc": {
+   "자리": "서울 15.10",
+   "세로": false
+  },
+  "tkROHFxpiHU": {
+   "자리": "공연장 15.10",
+   "세로": false
+  },
+  "FyJD_87qwHc": {
+   "자리": "고척",
+   "세로": false
+  },
+  "ckeoPVmUr1I": {
+   "자리": "엠카운트다운",
+   "세로": false
+  },
+  "7ydt7P7N5aY": {
+   "자리": "서울 16.9",
+   "세로": false
+  },
+  "ArfvMcRhml8": {
+   "자리": "공연장 16.9",
+   "세로": false
+  },
+  "noU2qq4AOdA": {
+   "자리": "부산",
+   "세로": false
+  },
+  "HrCCDFC8ZcM": {
+   "자리": "공연장",
+   "세로": false
+  },
+  "NtTHcHh9JN4": {
+   "자리": "공연장 15.10.23",
+   "세로": false
+  },
+  "zQnRX2jz8PA": {
+   "자리": "공연장 15.10.31",
+   "세로": false
+  },
+  "NZ4umzftfbM": {
+   "자리": "공연장 15.11",
+   "세로": false
+  },
+  "EKSU3F07IUY": {
+   "자리": "공연장 16.4",
+   "세로": false
+  },
+  "R8REFBWamCk": {
+   "자리": "공연장 16.12",
+   "세로": false
+  },
+  "vD5VsV8XhRc": {
+   "자리": "공연장",
+   "세로": false
+  },
+  "fMtDfmo0_9Q": {
+   "자리": "음악중심 07.6.16",
+   "세로": false
+  },
+  "EsJvorpuegI": {
+   "자리": "음악중심 07.6.23",
+   "세로": false
+  },
+  "J6nfxl9KGj8": {
+   "자리": "음악중심 07.7.21",
+   "세로": false
+  },
+  "8278SiFFF4M": {
+   "자리": "음악중심 07.8.4",
+   "세로": false
+  },
+  "wDxQgLz4Dts": {
+   "자리": "불후의 명곡 25.8.2",
+   "세로": false
+  },
+  "Y5EJs1a6Z-M": {
+   "자리": "ONCE",
+   "세로": false
+  },
+  "Y9x2fPsWopE": {
+   "자리": "아름다운 콘서트",
+   "세로": false
+  },
+  "RiNRAPkNjKU": {
+   "자리": "KBS 라디오 빅 콘서트",
+   "세로": false
+  },
+  "id3i-Gb3yl8": {
+   "자리": "타임캡슐 빅콘서트",
+   "세로": false
+  },
+  "I8XlC4ASKqQ": {
+   "자리": "음악중심 09.7.25",
+   "세로": false
+  },
+  "4Fj7WhiY1wk": {
+   "자리": "음악중심 09.8.1",
+   "세로": false
+  },
+  "83P80tFvbIE": {
+   "자리": "음악중심 09.9.12",
+   "세로": false
+  },
+  "iFRCzJQxw4c": {
+   "자리": "Korean Music Wave in Bangkok",
+   "세로": false
+  },
+  "rdQ0x_tedwQ": {
+   "자리": "두시탈출 컬투쇼",
+   "세로": false
+  },
+  "yEfAikYrnqk": {
+   "자리": "음악중심 06.10.14",
+   "세로": false
+  },
+  "7pz-sl0-OVw": {
+   "자리": "콘서트7080 06.10.21",
+   "세로": false
+  },
+  "FImgd1OjsXQ": {
+   "자리": "For You 06.11.1",
+   "세로": false
+  },
+  "W3OgVQtSYQE": {
+   "자리": "음악중심 06.11.4",
+   "세로": false
+  },
+  "-ouFmVEk8f4": {
+   "자리": "For You 07.2.21",
+   "세로": false
+  },
+  "1auCTJHBBfI": {
+   "자리": "놀면 뭐하니? 22.1.22",
+   "세로": false
+  },
+  "Kjaghw-BZ1I": {
+   "자리": "서울 연말콘서트 22.12.23",
+   "세로": false
+  },
+  "MeNVu510Lqg": {
+   "자리": "성시경 콘서트 25.12.28",
+   "세로": false
+  },
+  "TbzauDoHqnU": {
+   "자리": "IBK 입크콘서트 in 서울 26.11.8",
+   "세로": false
+  },
+  "_b1Jy9LBBEo": {
+   "자리": "CHANEL Festival 26.11.23",
+   "세로": false
+  },
+  "ak5eW8oJZxU": {
+   "자리": "서울대학교 축제 15.9.17",
+   "세로": false
+  },
+  "i2aRMXZR1k0": {
+   "자리": "유희열의 스케치북 21.5.28",
+   "세로": false
+  },
+  "CnSYamWBPZ0": {
+   "자리": "엠카운트다운 21.6.3",
+   "세로": false
+  },
+  "QTNx9Io-PsA": {
+   "자리": "성시경 연말콘서트 25.12.25",
+   "세로": false
+  },
+  "oZeLzvcTba8": {
+   "자리": "더 시즌즈 26.3.27",
+   "세로": false
+  },
+  "5sPFZ2qBYpY": {
+   "자리": "티키타카",
+   "세로": false
+  },
+  "scgRccUhfUI": {
+   "자리": "NOL FESTIVAL 26.10.18",
+   "세로": false
+  },
+  "ykYfsesk2oo": {
+   "자리": "유희열의 스케치북",
+   "세로": false
+  },
+  "XfaS5_izoyw": {
+   "자리": "두시탈출 컬투쇼",
+   "세로": false
+  },
+  "jdqMUjAJOSQ": {
+   "자리": "시티라이브",
+   "세로": false
+  },
+  "qEr38nAs4_M": {
+   "자리": "여기어때 콘서트팩 부여",
+   "세로": false
+  },
+  "0EDGFdjqP_E": {
+   "자리": "규현 팬미팅 17.5.20",
+   "세로": false
+  },
+  "pnJuLBYkvOU": {
+   "자리": "유희열의 스케치북 17.5.27",
+   "세로": false
+  },
+  "tip_vm6zTY4": {
+   "자리": "썸데이 씨어터 19.11.16",
+   "세로": false
+  },
+  "VSW5H2c55SU": {
+   "자리": "The Classic 콘서트 25.12.19",
+   "세로": false
+  },
+  "HzJp5K4MYVs": {
+   "자리": "The Classic 콘서트 25.12.20",
+   "세로": false
+  },
+  "OPif4pgsyOk": {
+   "자리": "라디오스타",
+   "세로": false
+  },
+  "3ISH_NVtp14": {
+   "자리": "뮤직뱅크 16.4.22",
+   "세로": false
+  },
+  "2lXfjnAuBPA": {
+   "자리": "음악중심 16.4.23",
+   "세로": false
+  },
+  "5EhpE80Nmc8": {
+   "자리": "뮤직뱅크 16.4.29",
+   "세로": false
+  },
+  "3bIZB3n7ej4": {
+   "자리": "음악중심 16.4.30",
+   "세로": false
+  },
+  "ik2-90u8_IQ": {
+   "자리": "창원 문화복합타운 17.5.24",
+   "세로": false
+  },
+  "nGwZ1OFGZqw": {
+   "자리": "챔피언",
+   "세로": false
+  },
+  "ALdRuLcP-IY": {
+   "자리": "두시탈출 컬투쇼",
+   "세로": false
+  },
+  "owkrXTPesrk": {
+   "자리": "엠카운트다운 16.1.28",
+   "세로": false
+  },
+  "4s3wa2iblH4": {
+   "자리": "뮤직뱅크 16.1.29",
+   "세로": false
+  },
+  "5GfAAYRaK4c": {
+   "자리": "유희열의 스케치북 16.1.29",
+   "세로": false
+  },
+  "o2q_Wmh7tf8": {
+   "자리": "슈퍼주니어의 키스 더 라디오 16.1.29",
+   "세로": false
+  },
+  "bgZvyz2rK_4": {
+   "자리": "음악중심 16.1.30",
+   "세로": false
+  },
+  "6qtpM25hHBw": {
+   "자리": "음악중심 16.2.6",
+   "세로": false
+  },
+  "LdR_A2lOdWc": {
+   "자리": "뮤직뱅크 16.2.12",
+   "세로": false
+  },
+  "-QUGvhnOb6Q": {
+   "자리": "DIVE TO BLUE in TAIPEI 26.7.31",
+   "세로": false
+  },
+  "_wwb3kVdOpI": {
+   "자리": "두시탈출 컬투쇼",
+   "세로": false
+  },
+  "yBfbcUkkEu0": {
+   "자리": "뮤직뱅크 20.6.12",
+   "세로": false
+  },
+  "m68Mp3odKnY": {
+   "자리": "유희열의 스케치북 20.6.12",
+   "세로": false
+  },
+  "ShVN-5PNmcM": {
+   "자리": "음악중심 20.6.13",
+   "세로": false
+  },
+  "zssbkLrH11w": {
+   "자리": "인기가요 20.6.14",
+   "세로": false
+  },
+  "A48mapmG14w": {
+   "자리": "아는 형님 20.12.12",
+   "세로": false
+  },
+  "rJxvSO8Ykls": {
+   "자리": "SMTOWN Live Culture Humanity 21.1.1",
+   "세로": false
+  },
+  "VuNt18yY7gs": {
+   "자리": "주간아이돌",
+   "세로": false
+  },
+  "Z3BDtiNkA7c": {
+   "자리": "SUPER JUNIOR-K.R.Y. THE STAGE",
+   "세로": false
+  },
+  "scJ7bi0BVf0": {
+   "자리": "K.R.Y. The 1st Concert 11.2.11",
+   "세로": false
+  },
+  "sTyM18wmSXY": {
+   "자리": "KAOHSIUNG PARK MUSIC FESTIVAL 26.10.10",
+   "세로": false
+  },
+  "r2W2v5PPk6g": {
+   "자리": "음악중심 가",
+   "세로": false
+  },
+  "4drRZ6bdifU": {
+   "자리": "음악중심 나",
+   "세로": false
+  },
+  "PCPYA9Fy5yI": {
+   "자리": "One Love Concert",
+   "세로": false
+  },
+  "MekuoDXMP0I": {
+   "자리": "Phonograph in Seoul",
+   "세로": false
+  },
+  "tCkxT8-rZ9k": {
+   "자리": "뮤직뱅크 12.8.17",
+   "세로": false
+  },
+  "UnOiIYhapZo": {
+   "자리": "음악중심 12.8.18",
+   "세로": false
+  },
+  "MwvygdtFPsc": {
+   "자리": "음악중심 12.8.25",
+   "세로": false
+  },
+  "UNsbL6japN0": {
+   "자리": "뮤직뱅크 12.8.31",
+   "세로": false
+  },
+  "bGRH2Vm84Zs": {
+   "자리": "아름다운 콘서트 12.9.4",
+   "세로": false
+  },
+  "Wj7UdPD0so8": {
+   "자리": "K-909 22.11.26",
+   "세로": false
+  },
+  "lGRb06o2Mw0": {
+   "자리": "라이브 온 언플러그드",
+   "세로": false
+  },
+  "bs0fEvhQX2M": {
+   "자리": "Weverse Con Festival",
+   "세로": false
+  },
+  "jFL2HutjRFY": {
+   "자리": "KMW",
+   "세로": false
+  },
+  "Sam37qGyHgw": {
+   "자리": "SMTOWN 30주년",
+   "세로": false
+  },
+  "F2dT8D04ans": {
+   "자리": "음악캠프 03.6.14",
+   "세로": false
+  },
+  "VRgYq2orXpM": {
+   "자리": "음악캠프 03.6.21",
+   "세로": false
+  },
+  "WZmReaiyuFE": {
+   "자리": "음악캠프 03.7.12",
+   "세로": false
+  },
+  "HVG5ENSVle8": {
+   "자리": "인기가요",
+   "세로": false
+  },
+  "rXLUWUVgBHs": {
+   "자리": "춘천MBC",
+   "세로": false
+  },
+  "U_fSEP9SuDk": {
+   "자리": "음악캠프 02.4.20",
+   "세로": false
+  },
+  "49pFcmZ7gv8": {
+   "자리": "윤도현의 러브레터 02.5.26",
+   "세로": false
+  },
+  "_yhBHj8sKu0": {
+   "자리": "음악캠프 02.12.28",
+   "세로": false
+  },
+  "5CnAPi-jf4o": {
+   "자리": "2023 K-Link Festival",
+   "세로": false
+  },
+  "0nddsN44veU": {
+   "자리": "SBS 가요대전",
+   "세로": false
+  },
+  "Xl5koEfagEA": {
+   "자리": "아름다운 콘서트 12.5.15",
+   "세로": false
+  },
+  "8b26XZ2_-Jw": {
+   "자리": "유희열의 스케치북 16.8.26",
+   "세로": false
+  },
+  "Eoci-dPCIng": {
+   "자리": "유희열의 스케치북 21.9.17",
+   "세로": false
+  },
+  "rHYrnO5gjyQ": {
+   "자리": "뉴페스타 22.7.5",
+   "세로": false
+  },
+  "lW2-Qzs-MUA": {
+   "자리": "NELL'S ROOM 2017",
+   "세로": false
+  },
+  "83IfZhO4Pd0": {
+   "자리": "온스테이지",
+   "세로": false
+  },
+  "O-XGHvIw_9A": {
+   "자리": "2024 G-KPOP Concert",
+   "세로": false
+  },
+  "HW5HU6o1eMA": {
+   "자리": "Official Live",
+   "세로": false
+  },
+  "TntA4zf3YRc": {
+   "자리": "유희열의 스케치북 19.3.22",
+   "세로": false
+  },
+  "cB5Jf-qo46s": {
+   "자리": "놀면 뭐하니? 20.3.28",
+   "세로": false
+  },
+  "uw_I6ZqoV-Y": {
+   "자리": "더 시즌즈-최정훈의 밤의공원 23.5.14",
+   "세로": false
+  },
+  "DEx2GOhBWn8": {
+   "자리": "불후의 명곡 23.11.18",
+   "세로": false
+  },
+  "cUsBCraO1vM": {
+   "자리": "코리아 온 스테이지 인 런던 23.11.23",
+   "세로": false
+  },
+  "CDIU5Hi6ikM": {
+   "자리": "연세대학교 아카라카 26.5.23",
+   "세로": false
+  },
+  "9vcheAADvjg": {
+   "자리": "2024 인천 펜타포트 락페스티벌",
+   "세로": false
+  },
+  "UJWd9JBGVC4": {
+   "자리": "스페이스 공감",
+   "세로": false
+  },
+  "40vynd0KsHg": {
+   "자리": "비긴어게인 오픈마이크",
+   "세로": false
+  },
+  "8H3dX5P9gHE": {
+   "자리": "2022 부산국제록페스티벌",
+   "세로": false
+  },
+  "b8-3EcMq4jM": {
+   "자리": "유희열의 스케치북 17.2.18",
+   "세로": false
+  },
+  "BsAJAVJphQg": {
+   "자리": "유희열의 스케치북 18.8.25",
+   "세로": false
+  },
+  "U11VHbpEN-g": {
+   "자리": "놀면 뭐하니? 20.3.28",
+   "세로": false
+  },
+  "PjS91UkHja8": {
+   "자리": "더 시즌즈-최정훈의 밤의공원 23.8.18",
+   "세로": false
+  },
+  "2_UBZBt7eyc": {
+   "자리": "코리아 온 스테이지 인 런던 23.11.23",
+   "세로": false
+  },
+  "pK6mNDPP62U": {
+   "자리": "2022 부산국제록페스티벌",
+   "세로": false
+  },
+  "rflQ9bi8qj0": {
+   "자리": "비긴어게인",
+   "세로": false
+  },
+  "pHqwYmAvYVo": {
+   "자리": "음악중심 23.2.25",
+   "세로": false
+  },
+  "j8MCY09OZyQ": {
+   "자리": "열린음악회 23.5.7",
+   "세로": false
+  },
+  "vGTUBa28O04": {
+   "자리": "DREAM CONCERT 24.10.27",
+   "세로": false
+  },
+  "xv_Bwyl8BUE": {
+   "자리": "더 시즌즈-박보검의 칸타빌레 25.4.25",
+   "세로": false
+  },
+  "wWc_ltaT3I0": {
+   "자리": "쇼챔피언",
+   "세로": false
+  },
+  "ws2sq4QWHMQ": {
+   "자리": "2025 MBC 대학가요제",
+   "세로": false
+  },
+  "B8xwa_YTZvI": {
+   "자리": "2026 Weverse Con Festival",
+   "세로": false
+  },
+  "519u98digTc": {
+   "자리": "2026 울산케이팝페스티벌",
+   "세로": false
+  },
+  "1GLSNV2yKZA": {
+   "자리": "2023 INSERT COIN 콘서트",
+   "세로": false
+  },
+  "7866peXFV6s": {
+   "자리": "유희열의 스케치북 21.8.20",
+   "세로": false
+  },
+  "8oMVP0Y5zic": {
+   "자리": "열린음악회 25.4.27",
+   "세로": false
+  },
+  "cbvyVtXE5TM": {
+   "자리": "라이브와이어 25.8.8",
+   "세로": false
+  },
+  "8ZmMIlLl58M": {
+   "자리": "버스킹",
+   "세로": false
+  },
+  "hlv5N6bT8W4": {
+   "자리": "SERIES.L",
+   "세로": false
+  },
+  "san8TyNMBCs": {
+   "자리": "스페셜클립",
+   "세로": false
+  },
+  "WmG7KWFyP5c": {
+   "자리": "음악캠프 04.6.5",
+   "세로": false
+  },
+  "EG2cQBR8DCg": {
+   "자리": "음악캠프 04.7.3",
+   "세로": false
+  },
+  "F9PX0qflB4Y": {
+   "자리": "음악캠프 04.9.4",
+   "세로": false
+  },
+  "b7OHkL9kPCQ": {
+   "자리": "음악캠프 04.9.18",
+   "세로": false
+  },
+  "-lu98r_Ppr8": {
+   "자리": "열린음악회 26.6.14",
+   "세로": false
+  },
+  "Z_71bu_RZj0": {
+   "자리": "음악캠프 데뷔 무대",
+   "세로": false
+  },
+  "2ppfh1m-yW4": {
+   "자리": "인기가요",
+   "세로": false
+  },
+  "tldAZayJk_o": {
+   "자리": "이승기의 포차라이브",
+   "세로": false
+  },
+  "MW_1B1LAlXQ": {
+   "자리": "음악캠프 04.10.23",
+   "세로": false
+  },
+  "g3F8lmCwSoQ": {
+   "자리": "음악캠프 04.11.13",
+   "세로": false
+  },
+  "cH2m3N_U4aU": {
+   "자리": "음악캠프 04.12.4",
+   "세로": false
+  },
+  "PxzNmj2cst4": {
+   "자리": "라이브와이어 25.8.1",
+   "세로": false
+  },
+  "lfghEk26SA0": {
+   "자리": "무대 25.8.30",
+   "세로": false
+  },
+  "fj7G0iCBpkc": {
+   "자리": "MBC K-pop 콘서트",
+   "세로": false
+  },
+  "ntdQnRwEafs": {
+   "자리": "K-메가아일랜드 페스티벌",
+   "세로": false
+  },
+  "y5F6ICPtg0E": {
+   "자리": "잠골버스",
+   "세로": false
+  },
+  "SxZWVecjdGo": {
+   "자리": "음악중심 08.11.29",
+   "세로": false
+  },
+  "jt6IgeE4njQ": {
+   "자리": "콘서트7080 08.12.7",
+   "세로": false
+  },
+  "v7iGyEOZ-Ik": {
+   "자리": "이하나의 페퍼민트 08.12.26",
+   "세로": false
+  },
+  "Dp8l2I6BIb0": {
+   "자리": "음악중심 08.12.27",
+   "세로": false
+  },
+  "CHM8VZBDOKA": {
+   "자리": "음악중심 09.1.10",
+   "세로": false
+  },
+  "EdzeepQZCls": {
+   "자리": "열린음악회 26.11.29",
+   "세로": false
+  },
+  "cPi0N7x-KhQ": {
+   "자리": "봄이 온다",
+   "세로": false
+  },
+  "MLg4sV0Ra3s": {
+   "자리": "GO BAEK 콘서트",
+   "세로": false
+  },
+  "hAhFilrnyhQ": {
+   "자리": "열린음악회 16.1.3",
+   "세로": false
+  },
+  "V01myyKeQGA": {
+   "자리": "유희열의 스케치북 17.8.19",
+   "세로": false
+  },
+  "QilnJMcIJYo": {
+   "자리": "열린음악회 21.10.17",
+   "세로": false
+  },
+  "xph8Io7a4X4": {
+   "자리": "열린음악회 25.2.9",
+   "세로": false
+  },
+  "E4C3jIHBsaM": {
+   "자리": "열린음악회 25.11.2",
+   "세로": false
+  },
+  "5q6-DV3gMZ0": {
+   "자리": "사상강변가요제 26.10.24",
+   "세로": false
+  },
+  "YGXFS0cMZtU": {
+   "자리": "봄이 온다",
+   "세로": false
+  },
+  "DtA84-Jn1XM": {
+   "자리": "음악중심 09.3.21",
+   "세로": false
+  },
+  "-xivIijQFu4": {
+   "자리": "음악중심 09.4.4",
+   "세로": false
+  },
+  "2V6wD33d-24": {
+   "자리": "아름다운 콘서트 11.12.6",
+   "세로": false
+  },
+  "2Qv4ebiq3Co": {
+   "자리": "유희열의 스케치북 16.7.16",
+   "세로": false
+  },
+  "PFkK9GYIx7I": {
+   "자리": "열린음악회 18.2.11",
+   "세로": false
+  },
+  "YlYWI8Gjx8Y": {
+   "자리": "두시탈출 컬투쇼 21.4.15",
+   "세로": false
+  },
+  "LnZf-yVHJOE": {
+   "자리": "데이식스의 키스 더 라디오 24.3.26",
+   "세로": false
+  },
+  "JEY3qpzcpvA": {
+   "자리": "2025 에픽하이 콘서트 25.12.26",
+   "세로": false
+  },
+  "x4_Etgzm9IU": {
+   "자리": "인기가요",
+   "세로": false
+  },
+  "ADwrUQYt7-w": {
+   "자리": "2009 KMF",
+   "세로": false
+  },
+  "bk9XokoYKI0": {
+   "자리": "뮤직뱅크 16.4.8",
+   "세로": false
+  },
+  "Pvay8qYwmJQ": {
+   "자리": "올림픽공원 평화의광장 16.10.8",
+   "세로": false
+  },
+  "aRc2z7E6u7A": {
+   "자리": "충주 19.8.30",
+   "세로": false
+  },
+  "akUDsGACw6Q": {
+   "자리": "경주문화관 1918 콘서트 23.8.26",
+   "세로": false
+  },
+  "UqC2XNnm_NM": {
+   "자리": "천안 K-CULTURE 박람회 26.9.2",
+   "세로": false
+  },
+  "vx5yvKkoKO4": {
+   "자리": "올해도 글렀나 추 콘서트 26.9.13",
+   "세로": false
+  },
+  "DiVa_ebNAKo": {
+   "자리": "KCON 2016 LA",
+   "세로": false
+  },
+  "04LcmT2rxDI": {
+   "자리": "KBS 가요대축제",
+   "세로": false
+  },
+  "_x-KK4rLd5Q": {
+   "자리": "일산 DLive 콘서트",
+   "세로": false
+  },
+  "gtl20tWrejU": {
+   "자리": "뮤직플러스 02.10.19",
+   "세로": false
+  },
+  "j1mX4eANFXw": {
+   "자리": "음악캠프 02.10.26",
+   "세로": false
+  },
+  "wb3eQmrZyJY": {
+   "자리": "음악캠프 02.11.9",
+   "세로": false
+  },
+  "yRAB8AgRH1k": {
+   "자리": "윤도현의 러브레터 02.11.30",
+   "세로": false
+  },
+  "c9jYMjesxXw": {
+   "자리": "윤도현의 러브레터 03.10.4",
+   "세로": false
+  },
+  "AeivrtjErNI": {
+   "자리": "윤도현의 러브레터 04.11.5",
+   "세로": false
+  },
+  "MihuRDtae2M": {
+   "자리": "윤도현의 러브레터 06.3.17",
+   "세로": false
+  },
+  "qojApzVEwQ4": {
+   "자리": "유희열의 스케치북 20.5.22",
+   "세로": false
+  },
+  "wbq3xB-Nt78": {
+   "자리": "열린예술무대 뒤란 23.11.17",
+   "세로": false
+  },
+  "LTH_DQXsw9M": {
+   "자리": "무대 04.10.17",
+   "세로": false
+  },
+  "W0bbNG6__ss": {
+   "자리": "열린음악회 22.7.31",
+   "세로": false
+  },
+  "09USiWlEtIE": {
+   "자리": "전설의 무대 아카이브K",
+   "세로": false
+  },
+  "l-akjxWL-1w": {
+   "자리": "음악캠프 03.10.18",
+   "세로": false
+  },
+  "qWwf9Z2t7oA": {
+   "자리": "음악캠프 03.10.25",
+   "세로": false
+  },
+  "ByJ4lWldjMI": {
+   "자리": "음악캠프 03.11.8",
+   "세로": false
+  },
+  "05opW6Gp5UY": {
+   "자리": "윤도현의 러브레터 03.11.21",
+   "세로": false
+  },
+  "gFZhmrwLeAs": {
+   "자리": "2003 KMA",
+   "세로": false
+  },
+  "Fn5QdsJli_4": {
+   "자리": "윤도현의 러브레터 04.10.15",
+   "세로": false
+  },
+  "z65N7ddlbto": {
+   "자리": "음악캠프 04.10.30",
+   "세로": false
+  },
+  "93HTBR5rGno": {
+   "자리": "무대 08.11.7",
+   "세로": false
+  },
+  "C-UnYe3APfc": {
+   "자리": "RAIN IS BACK 17.12.3",
+   "세로": false
+  },
+  "fG0ZTt18Myo": {
+   "자리": "KCON:TACT HI 5",
+   "세로": false
+  },
+  "syqkx44GDvE": {
+   "자리": "서울 콘서트",
+   "세로": false
+  },
+  "zbrjbgAECyg": {
+   "자리": "음악중심 08.7.19",
+   "세로": false
+  },
+  "d8lcuMSPnMM": {
+   "자리": "무대 08.7.20",
+   "세로": false
+  },
+  "ezLvny3DvLs": {
+   "자리": "음악중심 08.7.26",
+   "세로": false
+  },
+  "MF-rKK4sM3Y": {
+   "자리": "인기가요 08.8.3",
+   "세로": false
+  },
+  "szm2e3X3k7Q": {
+   "자리": "음악중심 08.8.9",
+   "세로": false
+  },
+  "iXCkuWrdCaM": {
+   "자리": "음악중심 08.8.16",
+   "세로": false
+  },
+  "QkjT2YuwMms": {
+   "자리": "음악중심 08.8.30",
+   "세로": false
+  },
+  "SYlXtyAO73M": {
+   "자리": "댄스가수유랑단 광양 23.6.15",
+   "세로": false
+  },
+  "6ALtqACYyM4": {
+   "자리": "악뮤 10주년 콘서트 24.6.15",
+   "세로": false
+  },
+  "6qJEOhpLZ3U": {
+   "자리": "하이! 5 03.8.23",
+   "세로": false
+  },
+  "Oxx0xqw5ecY": {
+   "자리": "무대 03.8.29",
+   "세로": false
+  },
+  "9Pa_S17KiLk": {
+   "자리": "음악캠프 03.8.30",
+   "세로": false
+  },
+  "djqchoFwQvA": {
+   "자리": "음악캠프 03.9.20",
+   "세로": false
+  },
+  "-HZQJ-mUA8Y": {
+   "자리": "New York Korean Festival 12.10.3",
+   "세로": false
+  },
+  "7mMt9KXcb14": {
+   "자리": "MBC Top Music 95.10.13",
+   "세로": false
+  },
+  "eIrdAdwp150": {
+   "자리": "MBC Top Music 95.10.27",
+   "세로": false
+  },
+  "IRFfPZQeJuo": {
+   "자리": "MBC Top Music 95.11.24",
+   "세로": false
+  },
+  "KFro6x8jOxo": {
+   "자리": "가요톱10",
+   "세로": false
+  },
+  "KenTs6bOPXA": {
+   "자리": "음악캠프 00.4.15",
+   "세로": false
+  },
+  "gIOZ9pdPqm4": {
+   "자리": "음악캠프 00.5.20",
+   "세로": false
+  },
+  "tmbc8UzXECg": {
+   "자리": "음악캠프 00.5.27",
+   "세로": false
+  },
+  "QCw_oTiHu6Q": {
+   "자리": "이소라의 프로포즈 00.6.3",
+   "세로": false
+  },
+  "N_A2gxrW9Bc": {
+   "자리": "음악캠프 00.6.3",
+   "세로": false
+  },
+  "knrJQhrtAWE": {
+   "자리": "콘서트7080",
+   "세로": false
+  },
+  "1zVE4An9lpE": {
+   "자리": "MBC Top Music 96.6.29",
+   "세로": false
+  },
+  "AGL2NzuQ470": {
+   "자리": "MBC Top Music 96.7.13",
+   "세로": false
+  },
+  "LxQEFnfMSMc": {
+   "자리": "가요톱10",
+   "세로": false
+  },
+  "OcHs6LrMCPg": {
+   "자리": "브라보신세대 98.4.1",
+   "세로": false
+  },
+  "CsTp0ZgSgvE": {
+   "자리": "브라보신세대 98.4.15",
+   "세로": false
+  },
+  "K6fCOwRi-bI": {
+   "자리": "브라보신세대 98.4.29",
+   "세로": false
+  },
+  "z0enJKBqMNU": {
+   "자리": "열린음악회 24.8.11",
+   "세로": false
+  },
+  "HUH_DPz4ktI": {
+   "자리": "열린음악회 25.4.27",
+   "세로": false
+  },
+  "HFpUpvZDRE4": {
+   "자리": "슈가맨3",
+   "세로": false
+  },
+  "Md6Yy-mPKYA": {
+   "자리": "MBC Top Music 98.1.10",
+   "세로": false
+  },
+  "Th7O_Ux7hnk": {
+   "자리": "열린음악회 24.8.11",
+   "세로": false
+  },
+  "yyLOx7Weiow": {
+   "자리": "열린음악회 25.4.27",
+   "세로": false
+  },
+  "fUhHoSK6IP8": {
+   "자리": "MBC 대학가요제 부산대회",
+   "세로": false
+  },
+  "92Zbd55ymRE": {
+   "자리": "무대 가",
+   "세로": false
+  },
+  "TqKz4fl09dA": {
+   "자리": "무대 나",
+   "세로": false
+  },
+  "k5blYVV5PqA": {
+   "자리": "춘천MBC 99.8.20",
+   "세로": false
+  },
+  "ssr8QlVpzkk": {
+   "자리": "음악캠프 99.8.21",
+   "세로": false
+  },
+  "4Zg-U2GolHY": {
+   "자리": "음악캠프 99.8.28",
+   "세로": false
+  },
+  "0SpufpviS70": {
+   "자리": "더 시즌즈 25.1.24",
+   "세로": false
+  },
+  "DEtz7gNoe2M": {
+   "자리": "두시탈출 컬투쇼 25.6.17",
+   "세로": false
+  },
+  "gomMcrWXc0o": {
+   "자리": "열린음악회 25.9.7",
+   "세로": false
+  },
+  "KyM1zy-dPyo": {
+   "자리": "열린음악회 26.8.23",
+   "세로": false
+  },
+  "09wueTgaoDg": {
+   "자리": "쇼 토요특급",
+   "세로": false
+  },
+  "bgZlE5XUc14": {
+   "자리": "타슈켄트 공연",
+   "세로": false
+  },
+  "KZQr2KKk5iM": {
+   "자리": "스페이스 공감",
+   "세로": false
+  },
+  "7S5xnzM651M": {
+   "자리": "쇼특급 87.11.7",
+   "세로": false
+  },
+  "lg-pGruRAjM": {
+   "자리": "토요일 토요일은 즐거워 88.1.30",
+   "세로": false
+  },
+  "Mj3lnUIG3bM": {
+   "자리": "무대",
+   "세로": false
+  },
+  "IJecw7C7Y0M": {
+   "자리": "MBC 그랜드쇼",
+   "세로": false
+  },
+  "QvUGx8xv4Uk": {
+   "자리": "윤도현의 러브레터 05.5.13",
+   "세로": false
+  },
+  "7F_NWBIA8zU": {
+   "자리": "춘천MBC 05.6.16",
+   "세로": false
+  },
+  "0_WAhct8_9s": {
+   "자리": "For You 06.6.8",
+   "세로": false
+  },
+  "fXtbS-XiqsI": {
+   "자리": "엠카운트다운",
+   "세로": false
+  },
+  "mNZvtYajjuE": {
+   "자리": "음악캠프 05.6.4",
+   "세로": false
+  },
+  "LSD3Rqkl1oE": {
+   "자리": "유희열의 스케치북 16.7.16",
+   "세로": false
+  },
+  "XnVaCNBYXqU": {
+   "자리": "2005 스퀘어 콘서트",
+   "세로": false
+  },
+  "oZSJQ-attfU": {
+   "자리": "무대",
+   "세로": false
+  },
+  "2wqMfTMrrq4": {
+   "자리": "이소라의 프로포즈 97.6.1",
+   "세로": false
+  },
+  "x7qWbZtBk3o": {
+   "자리": "MBC 인기가요 베스트 50 97.6.21",
+   "세로": false
+  },
+  "2T2ff6tujw0": {
+   "자리": "TV가요20 97.6.29",
+   "세로": false
+  },
+  "2OkVXn6jWPc": {
+   "자리": "가요톱10",
+   "세로": false
+  },
+  "0nbYskszOw8": {
+   "자리": "MBC Top Music 97.2.1",
+   "세로": false
+  },
+  "Lq_9PZeayC4": {
+   "자리": "MBC Top Music 97.6.21",
+   "세로": false
+  },
+  "hY7Vq6jGhcY": {
+   "자리": "가요톱10",
+   "세로": false
+  },
+  "msN2MsGqtG8": {
+   "자리": "무대",
+   "세로": false
+  },
+  "rPpPw5qunVc": {
+   "자리": "브라보신세대 98.3.25",
+   "세로": false
+  },
+  "tSSg3zIsyUQ": {
+   "자리": "브라보신세대 98.4.8",
+   "세로": false
+  },
+  "tMCMp82F0VY": {
+   "자리": "브라보신세대 98.5.6",
+   "세로": false
+  },
+  "6Em42ZJIDH0": {
+   "자리": "윤도현의 러브레터 03.8.9",
+   "세로": false
+  },
+  "z9BGWiio53M": {
+   "자리": "젊은 그대",
+   "세로": false
+  },
+  "Vyo8YI-S_yU": {
+   "자리": "MBC Top Music 97.7.12",
+   "세로": false
+  },
+  "c9Tiu_iTPGA": {
+   "자리": "MBC Top Music 97.8.9",
+   "세로": false
+  },
+  "6-iLyixyceo": {
+   "자리": "MBC Top Music 97.8.23",
+   "세로": false
+  },
+  "_woHXtnoD-U": {
+   "자리": "가요톱10",
+   "세로": false
+  },
+  "4YYjX6JSQto": {
+   "자리": "MBC Top Music 95.12.22",
+   "세로": false
+  },
+  "nNMiHVtcDtY": {
+   "자리": "MBC Top Music 96.1.5",
+   "세로": false
+  },
+  "ACwMZCXvTyk": {
+   "자리": "MBC Top Music 96.1.19",
+   "세로": false
+  },
+  "KiuH4jzuMLc": {
+   "자리": "MBC Top Music 96.1.26",
+   "세로": false
+  },
+  "9mO6v1SFrEM": {
+   "자리": "MBC Top Music 96.8.17",
+   "세로": false
+  },
+  "Ngyjoe86hPg": {
+   "자리": "MBC Top Music 96.8.31",
+   "세로": false
+  },
+  "OJMbKW_YJBI": {
+   "자리": "MBC Top Music 96.9.7",
+   "세로": false
+  },
+  "6Ayl15SzDNw": {
+   "자리": "가요톱10",
+   "세로": false
+  },
+  "qvDljGOWc5g": {
+   "자리": "열린음악회 22.9.4",
+   "세로": false
+  },
+  "mBNuDgmZM0Q": {
+   "자리": "월간 더 스테이지 23.3.25",
+   "세로": false
+  },
+  "voy7anLq0Ow": {
+   "자리": "열린음악회 25.9.28",
+   "세로": false
+  },
+  "TIJTggeBSOw": {
+   "자리": "열린음악회 26.3.8",
+   "세로": false
+  },
+  "IL0vCbyc3iA": {
+   "자리": "2026 보령머드축제 K-POP SUPER LIVE 26.8.4",
+   "세로": false
+  },
+  "cunXyCzUP1c": {
+   "자리": "열린음악회 26.10.18",
+   "세로": false
+  },
+  "W37Or_-wTpw": {
+   "자리": "뮤직뱅크",
+   "세로": false
+  },
+  "oE0Y59O7zrM": {
+   "자리": "인기가요",
+   "세로": false
+  },
+  "E32VqPkSCDQ": {
+   "자리": "전주얼티밋뮤직페스티벌",
+   "세로": false
+  },
+  "QvE1gLbUUf0": {
+   "자리": "노영심의 작은 음악회 91.12.25",
+   "세로": false
+  },
+  "VeEaV-heXuI": {
+   "자리": "이소라의 프로포즈 96.11.30",
+   "세로": false
+  },
+  "hezGNu6KiRM": {
+   "자리": "이소라의 프로포즈 99.1.16",
+   "세로": false
+  },
+  "Df4qXlicA3E": {
+   "자리": "유희열의 스케치북 11.9.30",
+   "세로": false
+  },
+  "qCSgrL-DKWU": {
+   "자리": "이소라의 두 번째 프로포즈 18.8.2",
+   "세로": false
+  },
+  "AAnfzbqledE": {
+   "자리": "유희열의 스케치북 20.10.2",
+   "세로": false
+  },
+  "JG2DqTNr4uA": {
+   "자리": "MBC 21.1.2",
+   "세로": false
+  },
+  "Xo2YNTQTnHo": {
+   "자리": "숲속음악회",
+   "세로": false
+  },
+  "aDTb6yS-Wl4": {
+   "자리": "이소라의 프로포즈 00.4.8",
+   "세로": false
+  },
+  "HDRw9Zdu5ho": {
+   "자리": "콘서트 12.7.25",
+   "세로": false
+  },
+  "eAnTsZgzW44": {
+   "자리": "무대 가",
+   "세로": false
+  },
+  "eAQbJwsR4EI": {
+   "자리": "가요톱10",
+   "세로": false
+  },
+  "1x6dATbfXQQ": {
+   "자리": "인기가요",
+   "세로": false
+  },
+  "CeFMhbE9u3E": {
+   "자리": "무대 나",
+   "세로": false
+  },
+  "oEHdZnCDyeA": {
+   "자리": "이소라의 프로포즈 98.10.17",
+   "세로": false
+  },
+  "ksXHTeNOwcw": {
+   "자리": "더 시즌즈 25.5.9",
+   "세로": false
+  },
+  "Gl-CxgzwL64": {
+   "자리": "뮤직탱크",
+   "세로": false
+  },
+  "luoWNqxXf6Q": {
+   "자리": "1998 KMF",
+   "세로": false
+  },
+  "9ld5saQ04tU": {
+   "자리": "음악캠프",
+   "세로": false
+  },
+  "uKHJCJpD_w8": {
+   "자리": "볼륨을 높여요 드라마 콘서트",
+   "세로": false
+  },
+  "E2LALxHB6Gs": {
+   "자리": "불후의 명곡",
+   "세로": false
+  },
+  "H9kQn2aSinw": {
+   "자리": "열린예술무대 뒤란 24.10.25",
+   "세로": false
+  },
+  "TVs1LKKYbAs": {
+   "자리": "열린예술무대 뒤란 26.2.6",
+   "세로": false
+  },
+  "0C4elZUY0EY": {
+   "자리": "방송대 학위수여식",
+   "세로": false
+  },
+  "_100nGULzu0": {
+   "자리": "윤도현의 러브레터 03.5.17",
+   "세로": false
+  },
+  "uGMoKM34HkU": {
+   "자리": "유희열의 스케치북 16.3.25",
+   "세로": false
+  },
+  "rwht4huPrFA": {
+   "자리": "무대",
+   "세로": false
+  },
+  "huBFGZF6Xxk": {
+   "자리": "뮤직뱅크 16.4.15",
+   "세로": false
+  },
+  "eiGZqx9e-Ms": {
+   "자리": "더 시즌즈 23.11.17",
+   "세로": false
+  },
+  "lMT1rN7AVYA": {
+   "자리": "불후의 명곡 23.12.30",
+   "세로": false
+  },
+  "Ffv2Xsr7tuc": {
+   "자리": "열린음악회 24.3.3",
+   "세로": false
+  },
+  "rh0ovvHvnvo": {
+   "자리": "더 시즌즈 26.4.24",
+   "세로": false
+  },
+  "LVT2BV9vuNU": {
+   "자리": "열린음악회 26.10.18",
+   "세로": false
+  },
+  "r7gcaT1B3xw": {
+   "자리": "신의 목소리",
+   "세로": false
+  },
+  "ix79GjWJcFc": {
+   "자리": "아는 형님",
+   "세로": false
+  },
+  "l98Q7TGdxTw": {
+   "자리": "무대",
+   "세로": false
+  },
+  "1OfO9IPt2Vc": {
+   "자리": "음악캠프 04.9.25",
+   "세로": false
+  },
+  "OITvIzqCYPA": {
+   "자리": "윤도현의 러브레터 04.10.1",
+   "세로": false
+  },
+  "i_zMMIBYg78": {
+   "자리": "음악캠프 04.11.6",
+   "세로": false
+  },
+  "UXouC6ixXZM": {
+   "자리": "춘천MBC 05.9.29",
+   "세로": false
+  },
+  "NZbTpyhiips": {
+   "자리": "윤도현의 러브레터 05.10.7",
+   "세로": false
+  },
+  "jwAu5jKHRGE": {
+   "자리": "뉴페스타 22.7.19",
+   "세로": false
+  },
+  "8Vn8LEmVjdI": {
+   "자리": "더 시즌즈 25.1.17",
+   "세로": false
+  },
+  "DKvduYWoHU0": {
+   "자리": "EBS 1045회",
+   "세로": false
+  },
+  "v8zUecpaxyg": {
+   "자리": "GUMMY Tour Concert LOVE",
+   "세로": false
+  },
+  "3Mw1ATq61BU": {
+   "자리": "윤도현의 러브레터 04.5.7",
+   "세로": false
+  },
+  "dpeJ7Su7TRg": {
+   "자리": "음악캠프 04.6.5",
+   "세로": false
+  },
+  "bPoW8wnaAeA": {
+   "자리": "윤도현의 러브레터 05.7.1",
+   "세로": false
+  },
+  "EmHcVVXqJNU": {
+   "자리": "열린음악회 16.4.24",
+   "세로": false
+  },
+  "a8Qn-zEElR4": {
+   "자리": "열린음악회 25.1.12",
+   "세로": false
+  },
+  "gQfjmuyRuIs": {
+   "자리": "더 시즌즈 26.1.23",
+   "세로": false
+  },
+  "r-2I3DMsxTE": {
+   "자리": "ITU 텔레콤 아시아 2004 경축전야제",
+   "세로": false
+  },
+  "H0pYziChjTQ": {
+   "자리": "김제동의 톡투유",
+   "세로": false
+  },
+  "xEOyVWFryoY": {
+   "자리": "2022 새만금 K-POP 페스티벌",
+   "세로": false
+  },
+  "AcipjtTz4Ag": {
+   "자리": "무대 12.5.18",
+   "세로": false
+  },
+  "JiyFerowGOM": {
+   "자리": "코리아 온 스테이지 남원 광한루 21.8.12",
+   "세로": false
+  },
+  "fQDGD8fR28E": {
+   "자리": "한일수교 60주년 기념 우정콘서트 25.4.13",
+   "세로": false
+  },
+  "y-h0ojYe5jg": {
+   "자리": "불후의 명곡 25.10.7",
+   "세로": false
+  },
+  "Ek3d2eauooc": {
+   "자리": "두시탈출 컬투쇼",
+   "세로": false
+  },
+  "gCRnNwXpEB8": {
+   "자리": "한일톱텐쇼",
+   "세로": false
+  },
+  "Gzt2DQi351I": {
+   "자리": "유희열의 스케치북 18.11.9",
+   "세로": false
+  },
+  "VFRCgeS5Sqc": {
+   "자리": "열린음악회 20.9.6",
+   "세로": false
+  },
+  "fGzKxxLOklw": {
+   "자리": "KBS 가요대축제 20.12.18",
+   "세로": false
+  },
+  "Z8i_ldFG_Gc": {
+   "자리": "더 시즌즈 23.2.26",
+   "세로": false
+  },
+  "PYAtbcXjwwM": {
+   "자리": "불후의 명곡 24.8.17",
+   "세로": false
+  },
+  "bOgkQnLJbXc": {
+   "자리": "더 시즌즈 25.1.31",
+   "세로": false
+  },
+  "CHY6RRFyVrM": {
+   "자리": "한일수교 60주년 기념 우정콘서트 25.4.13",
+   "세로": false
+  },
+  "1dAJULBS-wk": {
+   "자리": "두시탈출 컬투쇼",
+   "세로": false
+  },
+  "TL1-4Fy5yvw": {
+   "자리": "비긴어게인",
+   "세로": false
+  },
+  "PDgDrkHgxt4": {
+   "자리": "유희열의 스케치북 18.11.9",
+   "세로": false
+  },
+  "aA2xaSAwx1Q": {
+   "자리": "유희열의 스케치북 19.12.20",
+   "세로": false
+  },
+  "ja0rpd0X0QQ": {
+   "자리": "라이브와이어 25.9.5",
+   "세로": false
+  },
+  "pNAxNn3u6B4": {
+   "자리": "영등포 타임스퀘어 뮤직스퀘어 26.2.21",
+   "세로": false
+  },
+  "LlYYDSSfe2g": {
+   "자리": "서울뮤직페스티벌 26.10.24",
+   "세로": false
+  },
+  "3Hq99_EGWPQ": {
+   "자리": "더 시즌즈 26.12.11",
+   "세로": false
+  },
+  "iJjkoYIhLm8": {
+   "자리": "아임라이브",
+   "세로": false
+  },
+  "pRh2vxwuKP8": {
+   "자리": "HallyuPopFest London 2022",
+   "세로": false
+  },
+  "jXDaYqLztIQ": {
+   "자리": "MBC 20.12.26",
+   "세로": false
+  },
+  "ukNNtneG9CQ": {
+   "자리": "이수영의 12시에 만납시다",
+   "세로": false
+  },
+  "P_RfoVB2HH0": {
+   "자리": "해인사 음악회",
+   "세로": false
+  },
+  "j-yWnhKS8EE": {
+   "자리": "사랑의 콜센타",
+   "세로": false
+  },
+  "n1-yOQ_OVNo": {
+   "자리": "음악캠프 01.4.14",
+   "세로": false
+  },
+  "Q_IytMnmtJo": {
+   "자리": "음악캠프 01.4.21",
+   "세로": false
+  },
+  "y8o5qNM5JtA": {
+   "자리": "음악캠프 01.5.5",
+   "세로": false
+  },
+  "o-tVp8QEpxw": {
+   "자리": "뮤직플러스 01.5.19",
+   "세로": false
+  },
+  "gcWGifURkwE": {
+   "자리": "음악캠프 01.6.2",
+   "세로": false
+  },
+  "yNCGDD2C3eg": {
+   "자리": "뮤직플러스 01.6.9",
+   "세로": false
+  },
+  "T9do2oB-Ad8": {
+   "자리": "윤도현의 러브레터 04.8.13",
+   "세로": false
+  },
+  "B0PVPQfD9pY": {
+   "자리": "EBS 스페이스 공감",
+   "세로": false
+  },
+  "bc0fkJkhdPQ": {
+   "자리": "무대 01.4.14",
+   "세로": false
+  },
+  "Bb9CIgDfib8": {
+   "자리": "윤도현의 러브레터 05.8.12",
+   "세로": false
+  },
+  "tYQnU8KCJbI": {
+   "자리": "무대 08.11.14",
+   "세로": false
+  },
+  "WaV1ELshFW0": {
+   "자리": "두유노탑골힙합",
+   "세로": false
+  },
+  "HLxR4RsMoxc": {
+   "자리": "EBS 스페이스 공감",
+   "세로": false
+  },
+  "8KvLnMKo7RQ": {
+   "자리": "음악중심 07.5.19",
+   "세로": false
+  },
+  "DCaYcs5lyxk": {
+   "자리": "윤도현의 러브레터 07.8.24",
+   "세로": false
+  },
+  "X4xddcKRtR0": {
+   "자리": "경희대학교 축제 22.9.29",
+   "세로": false
+  },
+  "X984CwKjHME": {
+   "자리": "2019 하이원쿨썸머콘서트",
+   "세로": false
+  },
+  "SmsbZRz8zM4": {
+   "자리": "BLACK MUSIC FESTIVAL 2019",
+   "세로": false
+  },
+  "-iNnA9zPAHs": {
+   "자리": "무대 01.10.27",
+   "세로": false
+  },
+  "KYoH5Qpcq7k": {
+   "자리": "무대 01.12.8",
+   "세로": false
+  },
+  "2FffpauXAOE": {
+   "자리": "음악캠프 01.12.15",
+   "세로": false
+  },
+  "MRB5klEpnu4": {
+   "자리": "음악중심 13.7.6",
+   "세로": false
+  },
+  "MhN1p9yz9vQ": {
+   "자리": "엠카운트다운 13.8.29",
+   "세로": false
+  },
+  "uDmTGPPdEqQ": {
+   "자리": "KCON 2018 LA 18.8.24",
+   "세로": false
+  },
+  "3xEOHrEew5Q": {
+   "자리": "K-909 22.11.12",
+   "세로": false
+  },
+  "m_1H6ihaNyU": {
+   "자리": "KCON 2013 USA",
+   "세로": false
+  },
+  "LUQfgIglddk": {
+   "자리": "3rd Gaon Chart K-Pop Awards",
+   "세로": false
+  },
+  "dckDK_fOtzU": {
+   "자리": "2022 서울뮤직페스티벌",
+   "세로": false
+  },
+  "nFa2HfNN6jg": {
+   "자리": "2023 부산 팬텀 콘서트",
+   "세로": false
+  },
+  "Akhp6S6Odvg": {
+   "자리": "유희열의 스케치북 18.6.2",
+   "세로": false
+  },
+  "U5qZx6qxy84": {
+   "자리": "더 시즌즈-성시경의 고막남친 26.10.16",
+   "세로": false
+  },
+  "Yx4nmdF8Ho8": {
+   "자리": "비빔팝",
+   "세로": false
+  },
+  "V26Y2a3yTRs": {
+   "자리": "2025 MBC 대학가요제",
+   "세로": false
+  },
+  "9V06kyZ9ktA": {
+   "자리": "음악중심 05.10.29",
+   "세로": false
+  },
+  "9DNFStYcBMw": {
+   "자리": "음악중심 05.11.5",
+   "세로": false
+  },
+  "Ws9bdG3OAbY": {
+   "자리": "윤도현의 러브레터 06.1.20",
+   "세로": false
+  },
+  "40eOHYDtiA0": {
+   "자리": "음악여행 라라라 09.9.17",
+   "세로": false
+  },
+  "Pu8H-CUHN9k": {
+   "자리": "유희열의 스케치북 21.1.22",
+   "세로": false
+  },
+  "q4clxUI0AOI": {
+   "자리": "화사쇼 23.1.28",
+   "세로": false
+  },
+  "muin43BOwW0": {
+   "자리": "에픽하이 20주년 콘서트 23.12.15",
+   "세로": false
+  },
+  "RarVWi7PqY4": {
+   "자리": "2025 에픽하이 콘서트 25.12.28",
+   "세로": false
+  },
+  "IRJIH69RG1w": {
+   "자리": "인기가요 08.7.20",
+   "세로": false
+  },
+  "riwBaIxlKP8": {
+   "자리": "음악중심 08.7.26",
+   "세로": false
+  },
+  "pkzrHPhDP1s": {
+   "자리": "윤도현의 러브레터 08.8.1",
+   "세로": false
+  },
+  "L1EP4aC6R1A": {
+   "자리": "타블로와 꿈꾸는 라디오 15.2.11",
+   "세로": false
+  },
+  "HxDmv0rXtPs": {
+   "자리": "푸른음악회 23.5.31",
+   "세로": false
+  },
+  "lLQK7fmztbI": {
+   "자리": "EPIK HIGH ASIA TOUR 2025 TOKYO 25.9.7",
+   "세로": false
+  },
+  "6SJAdx9xOZo": {
+   "자리": "음악캠프 01.2.17",
+   "세로": false
+  },
+  "FbalYCnQkgk": {
+   "자리": "음악캠프 01.2.24",
+   "세로": false
+  },
+  "8vWG-HdgQew": {
+   "자리": "음악캠프 01.3.10",
+   "세로": false
+  },
+  "L4jIAfREmaM": {
+   "자리": "음악캠프 01.3.17",
+   "세로": false
+  },
+  "Jxl0mwxIhqg": {
+   "자리": "음악캠프 01.3.24",
+   "세로": false
+  },
+  "jD3QKBM87sQ": {
+   "자리": "음악캠프 01.3.31",
+   "세로": false
+  },
+  "YIk35IvR34w": {
+   "자리": "음악캠프 01.12.29",
+   "세로": false
+  },
+  "VVwmJ_2cSaU": {
+   "자리": "2024 KBS 가요대축제 24.12.20",
+   "세로": false
+  },
+  "TQl32dm8zXA": {
+   "자리": "인기가요",
+   "세로": false
+  },
+  "F-Eszujv-8o": {
+   "자리": "MBC Top Music 97.10.11",
+   "세로": false
+  },
+  "j-hY1RB3Dq0": {
+   "자리": "MBC Top Music 97.10.18",
+   "세로": false
+  },
+  "V7bBrPKpnkE": {
+   "자리": "2024 KBS 가요대축제 24.12.20",
+   "세로": false
+  },
+  "YtzH52KXhDY": {
+   "자리": "불후의 명곡 26.5.23",
+   "세로": false
+  },
+  "w3eEJPE1aBg": {
+   "자리": "가요톱10",
+   "세로": false
+  },
+  "F7_zeUePINE": {
+   "자리": "1997 가요대상",
+   "세로": false
+  },
+  "w_r9E_VbLI4": {
+   "자리": "무대 16.5.18",
+   "세로": false
+  },
+  "_qRSSqm9eZI": {
+   "자리": "유희열의 스케치북 16.11.5",
+   "세로": false
+  },
+  "Bkg6LxKhXpY": {
+   "자리": "핑크플레이콘서트 17.4.23",
+   "세로": false
+  },
+  "kOGnTc1mICE": {
+   "자리": "상명대학교 축제 17.9.21",
+   "세로": false
+  },
+  "b07QjsjzX-A": {
+   "자리": "그랜드민트페스티벌 17.10.21",
+   "세로": false
+  },
+  "5Yy8vsxZlgI": {
+   "자리": "나이키 Nike 2018 Just do it 17.12.29",
+   "세로": false
+  },
+  "_gsd61XBYkI": {
+   "자리": "더 시즌즈-박재범의 드라이브 23.4.23",
+   "세로": false
+  },
+  "j7kTUVBXO20": {
+   "자리": "中国说唱巅峰对决2023",
+   "세로": false
+  },
+  "h0YGoOtmJOg": {
+   "자리": "더 스테이지 빅 플레저 17.9.13",
+   "세로": false
+  },
+  "GemSlnVg7EI": {
+   "자리": "경기도 DMZ 콘서트 다시, 평화 21.5.29",
+   "세로": false
+  },
+  "0r4ezNXU40c": {
+   "자리": "DMC Festival 2016",
+   "세로": false
+  },
+  "ylG47WSDi-I": {
+   "자리": "2016 MAMA",
+   "세로": false
+  },
+  "29QfgExo5YM": {
+   "자리": "HIDDEN STAGE",
+   "세로": false
+  },
+  "nxYlWksVcTA": {
+   "자리": "위즈칼리파 내한공연",
+   "세로": false
+  },
+  "9yA00sIRUSU": {
+   "자리": "HIPHOPPLAYA SHOW Vol.53",
+   "세로": false
+  },
+  "1DEDJ7hwbOI": {
+   "자리": "피날레쇼",
+   "세로": false
+  },
+  "K8LltsLOIr8": {
+   "자리": "쇼미더머니 5 16.7.1",
+   "세로": false
+  },
+  "Iw38xMFk1b8": {
+   "자리": "유희열의 스케치북 16.8.26",
+   "세로": false
+  },
+  "8722RnMqmEw": {
+   "자리": "2016 DMC Festival 16.10.12",
+   "세로": false
+  },
+  "7xkS6_-fxgM": {
+   "자리": "더 스테이지 빅 플레저 17.9.13",
+   "세로": false
+  },
+  "qd49FHAS6d8": {
+   "자리": "Busan One Asia Festival 2017",
+   "세로": false
+  },
+  "rMHJkkB7lgU": {
+   "자리": "유희열의 스케치북 17.7.22",
+   "세로": false
+  },
+  "LjWmF2oANg0": {
+   "자리": "유희열의 스케치북 18.8.4",
+   "세로": false
+  },
+  "sn7viFK033A": {
+   "자리": "SBS 라디오",
+   "세로": false
+  },
+  "wPX9QKCVByU": {
+   "자리": "Love Your W",
+   "세로": false
+  },
+  "snE2hnmB0Qc": {
+   "자리": "유희열의 스케치북 20.3.13",
+   "세로": false
+  },
+  "epAeXZLtHuk": {
+   "자리": "놀면 뭐하니? 20.3.21",
+   "세로": false
+  },
+  "jlL79SiZk_k": {
+   "자리": "한양대 서울캠퍼스 축제 22.5.27",
+   "세로": false
+  },
+  "z5ld5epDJpc": {
+   "자리": "고려대학교 축제 23.5.25",
+   "세로": false
+  },
+  "TzKjvi9Rrz4": {
+   "자리": "M2 LIVE",
+   "세로": false
+  },
+  "gxu2Hu8gIrI": {
+   "자리": "무대",
+   "세로": false
+  },
+  "macoK-hIVmU": {
+   "자리": "무대 19.12.24",
+   "세로": false
+  },
+  "htVp09AfzgY": {
+   "자리": "고려대학교 대동제 24.5.22",
+   "세로": false
+  },
+  "zKYvu7cSHPs": {
+   "자리": "RIDE THE BEAT 2019",
+   "세로": false
+  },
+  "mNbfzvGN0Do": {
+   "자리": "IDOL RADIO",
+   "세로": false
+  },
+  "ExzEa_Popns": {
+   "자리": "뚝섬 한강공원 버스킹 24.6.20",
+   "세로": false
+  },
+  "Go3hpuac_BE": {
+   "자리": "DOH KYUNG SOO ASIA FAN CONCERT TOUR BLOOM in TAIPEI 24.6.23",
+   "세로": false
+  },
+  "pfGgdMJJUO0": {
+   "자리": "더 시즌즈-지코의 아티스트 24.7.5",
+   "세로": false
+  },
+  "HvBQsdZp9qc": {
+   "자리": "2024 MBC 가요대제전 25.1.29",
+   "세로": false
+  },
+  "QTqK7PrZfVc": {
+   "자리": "라이브와이어 25.6.20",
+   "세로": false
+  },
+  "lwCaxk0h-vs": {
+   "자리": "2024 KGMA",
+   "세로": false
+  },
+  "HELJtK9lHNM": {
+   "자리": "MMA2024",
+   "세로": false
+  },
+  "ziFU4vVB6Ug": {
+   "자리": "2026 울산뮤직페스티벌",
+   "세로": false
+  },
+  "dp8fgSykQZQ": {
+   "자리": "쇼미더머니 11 22.12.16",
+   "세로": false
+  },
+  "3XbFIDAL96E": {
+   "자리": "코리아 온 스테이지 인 런던 23.11.23",
+   "세로": false
+  },
+  "lTY5n6j09Qo": {
+   "자리": "2024 KBS 연예대상 24.12.21",
+   "세로": false
+  },
+  "N5BialgOjWw": {
+   "자리": "더 시즌즈-이영지의 레인보우 25.2.21",
+   "세로": false
+  },
+  "z5EhZP7GR8Q": {
+   "자리": "DMZ OPEN 콘서트 25.9.6",
+   "세로": false
+  },
+  "F1XMeQJpNq0": {
+   "자리": "이영지 콘서트 26.3.7",
+   "세로": false
+  },
+  "ZftrspVdA0c": {
+   "자리": "HIPHOPPLAYA FESTIVAL 2024",
+   "세로": false
+  },
+  "t7gy3G_Dl3c": {
+   "자리": "MyK FESTA",
+   "세로": false
+  },
+  "71pXmq8Azmk": {
+   "자리": "인기가요 20.8.2",
+   "세로": false
+  },
+  "6-szbJtedw4": {
+   "자리": "인기가요 20.8.9",
+   "세로": false
+  },
+  "wxDuj3NXqcM": {
+   "자리": "유희열의 스케치북 20.8.21",
+   "세로": false
+  },
+  "Llnm23Ceoqs": {
+   "자리": "2020 KBS 가요대축제",
+   "세로": false
+  },
+  "PJfIR3eKUs4": {
+   "자리": "2020 SBS 연예대상",
+   "세로": false
+  },
+  "M2Xu__1Qktc": {
+   "자리": "2020 SBS 가요대전",
+   "세로": false
+  },
+  "JUBQ5Eh302g": {
+   "자리": "네이버 NOW. XR라이브",
+   "세로": false
+  },
+  "jAPV5Fb4WEM": {
+   "자리": "뮤직뱅크 22.4.15",
+   "세로": false
+  },
+  "a3GktasrdaQ": {
+   "자리": "유희열의 스케치북 22.4.15",
+   "세로": false
+  },
+  "NGPIwd667kg": {
+   "자리": "인기가요 22.4.17",
+   "세로": false
+  },
+  "alrchePnaoQ": {
+   "자리": "Concert Tour 2022 My Favorite Singles & Best Songs",
+   "세로": false
+  },
+  "ps7yH-Q_aXw": {
+   "자리": "Concert Tour 2023 Parade",
+   "세로": false
+  },
+  "xBlKKGcskww": {
+   "자리": "Concert Tour 2024 lolli♡pop",
+   "세로": false
+  },
+  "33FSBb0sjwo": {
+   "자리": "45th Anniversary Concert Tour 2025",
+   "세로": false
+  },
+  "fRjVgJDx9xM": {
+   "자리": "COUNTDOWN LIVE 2000-2001 A",
+   "세로": false
+  },
+  "LbfKbU5qMis": {
+   "자리": "STADIUM TOUR 2002 A",
+   "세로": false
+  },
+  "-r1b01U4ql4": {
+   "자리": "ARENA TOUR 2002 A",
+   "세로": false
+  },
+  "s91Ey_aSz-w": {
+   "자리": "ASIA TOUR 2007 A ~Tour of Secret~",
+   "세로": false
+  },
+  "ijB9zjShoN4": {
+   "자리": "POWER of MUSIC 2011 A",
+   "세로": false
+  },
+  "1ulh7auL_oI": {
+   "자리": "15th Anniversary TOUR A BEST LIVE",
+   "세로": false
+  },
+  "sxnGNtvNA4I": {
+   "자리": "COUNTDOWN LIVE 2016-2017 A",
+   "세로": false
+  },
+  "xjOuk3BG2zg": {
+   "자리": "A museum 30th single collection live",
+   "세로": false
+  },
+  "zZB4zZizOJg": {
+   "자리": "Best Artist",
+   "세로": false
+  },
+  "wWRK7ZV0d_g": {
+   "자리": "Summer Sonic Bangkok 25.8.23",
+   "세로": false
+  },
+  "LNSh0JHUfgg": {
+   "자리": "Snow Man ASIA TOUR 2D.2D.",
+   "세로": false
+  },
+  "1lNuSVyZkBo": {
+   "자리": "Best Artist 19.11.27",
+   "세로": false
+  },
+  "DcZ8cKeVXL4": {
+   "자리": "M.FAIR 20.1.11",
+   "세로": false
+  },
+  "XV-rdJgQ71c": {
+   "자리": "YOSHIKI 협연",
+   "세로": false
+  },
+  "aojayKgm_cQ": {
+   "자리": "LIQUIDROOM 07.11.8",
+   "세로": false
+  },
+  "KAr_ybi8_sk": {
+   "자리": "9th Tour PLASMA",
+   "세로": false
+  },
+  "QF_bLVsJLlY": {
+   "자리": "Perfume LIVE @東京ドーム",
+   "세로": false
+  },
+  "qb2omm4JK7Q": {
+   "자리": "4th Tour in DOME LEVEL3",
+   "세로": false
+  },
+  "EwtL_5s-3Jk": {
+   "자리": "그래미 시상식",
+   "세로": false
+  },
+  "xnn2j1b5cGA": {
+   "자리": "VH1 Divas Live",
+   "세로": false
+  },
+  "I3Qe8D7FPng": {
+   "자리": "파리 라이브",
+   "세로": false
+  },
+  "vVERJiNSJ2Y": {
+   "자리": "WCD 2002",
+   "세로": false
+  },
+  "7e5BRFqyP4k": {
+   "자리": "빌보드 뮤직 어워즈",
+   "세로": false
+  },
+  "IAuRoAUV19o": {
+   "자리": "Taking Chances World Tour",
+   "세로": false
+  },
+  "Ekrb1-u4cio": {
+   "자리": "Pavarotti & Friends",
+   "세로": false
+  },
+  "AX8aVeITgH4": {
+   "자리": "Top of the Pops",
+   "세로": false
+  },
+  "Ja-chJZ9TUk": {
+   "자리": "일본 데이비드 포스터 특집",
+   "세로": false
+  },
+  "KdcLFXvj5ZQ": {
+   "자리": "American Music Awards",
+   "세로": false
+  },
+  "7qA-6zX0QQU": {
+   "자리": "파리 Le Zénith",
+   "세로": false
+  },
+  "GwE8K7G62R8": {
+   "자리": "CBS TV 특집",
+   "세로": false
+  },
+  "pvYvC4Iprjs": {
+   "자리": "Stade de France",
+   "세로": false
+  },
+  "0xEB1wIy4OE": {
+   "자리": "라스베이거스 A New Day",
+   "세로": false
+  },
+  "wP4nlOcyou8": {
+   "자리": "라스베이거스 공연",
+   "세로": false
+  },
+  "Q5bX5K76Hag": {
+   "자리": "Taking Chances World Tour",
+   "세로": false
+  },
+  "rlB5WM2-tUE": {
+   "자리": "Center Stage",
+   "세로": false
+  },
+  "pFg0FCx4FGs": {
+   "자리": "One Night Only 라스베이거스",
+   "세로": false
+  },
+  "A2gpb7pD_vE": {
+   "자리": "An Audience With.. ITV",
+   "세로": false
+  },
+  "vywJpdSjt2I": {
+   "자리": "Estadio Boca Juniors",
+   "세로": false
+  },
+  "P672Ht0EUE4": {
+   "자리": "Stadium Australia",
+   "세로": false
+  },
+  "LVfdR0RiSnQ": {
+   "자리": "Parkinson",
+   "세로": false
+  },
+  "acjAreSaCwM": {
+   "자리": "호주 공연",
+   "세로": false
+  },
+  "xZxtKWu7MT4": {
+   "자리": "One Night Only 라스베이거스",
+   "세로": false
+  },
+  "3p48rQewlSo": {
+   "자리": "An Audience With.. ITV",
+   "세로": false
+  },
+  "mjoQSVjHyWs": {
+   "자리": "Stadium Australia",
+   "세로": false
+  },
+  "zOZMdaoNo5A": {
+   "자리": "ABBA Down Under",
+   "세로": false
+  },
+  "7IqIXajrVHY": {
+   "자리": "Det låg ett skimmer över Gustavs dagar",
+   "세로": false
+  },
+  "_UJUWWyDnhg": {
+   "자리": "The Midnight Special",
+   "세로": false
+  },
+  "WbHfwjyfSgE": {
+   "자리": "일본 TV 방송",
+   "세로": false
+  },
+  "zS_RCjaeLGU": {
+   "자리": "Shivaree",
+   "세로": false
+  },
+  "8fp-Gyw-oJw": {
+   "자리": "Where The Action Is",
+   "세로": false
+  },
+  "QkLMQNxGfX8": {
+   "자리": "Shebang!",
+   "세로": false
+  },
+  "hlSLkxL_qCo": {
+   "자리": "Late Night with David Letterman",
+   "세로": false
+  },
+  "R7yHYe9sbjo": {
+   "자리": "런던 iTunes Festival",
+   "세로": false
+  },
+  "75JlMYyTnuU": {
+   "자리": "Capital Jingle Bell Ball",
+   "세로": false
+  },
+  "7ET-7gYxX0M": {
+   "자리": "데이비드 레터맨 쇼",
+   "세로": false
+  },
+  "sW_7ILc8A-U": {
+   "자리": "Apple Music Live 홀리데이 무도회",
+   "세로": false
+  },
+  "PXYXa32mMbg": {
+   "자리": "Música Sí 99.6.12",
+   "세로": false
+  },
+  "x-a2vMpxdNU": {
+   "자리": "MTV TRL 99.9.17",
+   "세로": false
+  },
+  "dpj5omXf5kE": {
+   "자리": "Bravo Super Show",
+   "세로": false
+  },
+  "Jw0Ipm98tn0": {
+   "자리": "Top of the Pops",
+   "세로": false
+  },
+  "2wZXCQ8lYwo": {
+   "자리": "Disney Summer Jam",
+   "세로": false
+  },
+  "_5OWRr2Zyso": {
+   "자리": "A Home for the Holidays",
+   "세로": false
+  },
+  "V341gpBW6L0": {
+   "자리": "뉴욕 아폴로",
+   "세로": false
+  },
+  "6uEwYCgq6fM": {
+   "자리": "라이브",
+   "세로": false
+  },
+  "VirB3-tkFKk": {
+   "자리": "The Song",
+   "세로": false
+  },
+  "tZr5-kZbiT0": {
+   "자리": "족자카르타 데이비드 포스터 공연",
+   "세로": false
+  },
+  "Y0-mjRhGgOg": {
+   "자리": "BRIT Awards",
+   "세로": false
+  },
+  "42TzlDnye7c": {
+   "자리": "뮌헨 콘서트 24.8.10",
+   "세로": false
+  },
+  "kkFmaCTRb6w": {
+   "자리": "데이비드 레터맨 쇼",
+   "세로": false
+  },
+  "PaEhQ51BvSw": {
+   "자리": "런던 로열 앨버트 홀",
+   "세로": false
+  },
+  "1_S0JYS4KT4": {
+   "자리": "3FM 라이브",
+   "세로": false
+  },
+  "dXYefg1ZM5w": {
+   "자리": "One Night Only",
+   "세로": false
+  },
+  "2kRaPCY70-U": {
+   "자리": "An Audience with Adele",
+   "세로": false
+  },
+  "Ew-9r_6MABg": {
+   "자리": "iTunes Festival",
+   "세로": false
+  },
+  "ks_TWcupE6w": {
+   "자리": "데이비드 레터맨 쇼",
+   "세로": false
+  },
+  "JS2kenvaIuo": {
+   "자리": "Largo",
+   "세로": false
+  },
+  "-7OGQ8FkZn8": {
+   "자리": "일본 공연",
+   "세로": false
+  },
+  "4i8bs6AgS7M": {
+   "자리": "Montreux",
+   "세로": false
+  },
+  "Po-KUPfCD4Q": {
+   "자리": "North Sea Jazz Festival",
+   "세로": false
+  },
+  "-jMa2fe3yYk": {
+   "자리": "Chateau Ste. Michelle Winery 25.6.20",
+   "세로": false
+  },
+  "OTAQamYKH9A": {
+   "자리": "시애틀 Climate Pledge Arena 26.8.3",
+   "세로": false
+  },
+  "slfL_yWkjm8": {
+   "자리": "Live by request",
+   "세로": false
+  },
+  "6odMZh_2JaE": {
+   "자리": "Musikladen",
+   "세로": false
+  },
+  "Kb-l4HCh3Gw": {
+   "자리": "ZDF Disco 76.10.9",
+   "세로": false
+  },
+  "rYoALQp7BfY": {
+   "자리": "Die aktuelle Schaubude 76.10.30",
+   "세로": false
+  },
+  "XcQeW5x07Qg": {
+   "자리": "Ein Kessel Buntes 76.12.26",
+   "세로": false
+  },
+  "doL-_eWN7W4": {
+   "자리": "ZDF Pariser Charme und viel Musik 76.12.26",
+   "세로": false
+  },
+  "ECUL8tPCH5s": {
+   "자리": "Jetzt geht die Party richtig los 76.12.31",
+   "세로": false
+  },
+  "YNKXidWl9jk": {
+   "자리": "Tempo 76.12.31",
+   "세로": false
+  },
+  "mqlITTAWv04": {
+   "자리": "TVE Esta Noche Fiesta 77.1.11",
+   "세로": false
+  },
+  "FYGTT7YhywA": {
+   "자리": "Sopot Festival",
+   "세로": false
+  },
+  "jSxQJUv1e8k": {
+   "자리": "Musikladen",
+   "세로": false
+  },
+  "jYFl7FGFgUw": {
+   "자리": "Auf los geht's los 78.3.4",
+   "세로": false
+  },
+  "Ici8cpI2Jog": {
+   "자리": "Top club 78.4.26",
+   "세로": false
+  },
+  "lwqXe6Brt0M": {
+   "자리": "Little And Large 78.5.1",
+   "세로": false
+  },
+  "rpDj1UTIn4Y": {
+   "자리": "ZDF Disco 78.6.12",
+   "세로": false
+  },
+  "l3QxT-w3WMo": {
+   "자리": "Sopot Festival",
+   "세로": false
+  },
+  "2ag5Qbc1O-c": {
+   "자리": "Wogan",
+   "세로": false
+  },
+  "nrYk0TqUWMg": {
+   "자리": "Top of the Pops",
+   "세로": false
+  },
+  "kufh8YJCMZs": {
+   "자리": "Razzmatazz",
+   "세로": false
+  },
+  "kiMfP0ZLahk": {
+   "자리": "Top of the Pops",
+   "세로": false
+  },
+  "URGORB-B5Z4": {
+   "자리": "A Diamond in the Mind",
+   "세로": false
+  },
+  "_rDLajpcVtY": {
+   "자리": "Lollapalooza",
+   "세로": false
+  },
+  "fKt_Yv6yEs4": {
+   "자리": "Radio 2 In Concert",
+   "세로": false
+  },
+  "s6cGNeDfgNs": {
+   "자리": "Global Citizen",
+   "세로": false
+  },
+  "AbhqjHxs-1s": {
+   "자리": "Austin City Limits",
+   "세로": false
+  },
+  "IDEGVuixjTc": {
+   "자리": "벨파스트 The O2",
+   "세로": false
+  },
+  "aZHCmKvLlF8": {
+   "자리": "런던 라이브",
+   "세로": false
+  },
+  "ZsyoiebhT4g": {
+   "자리": "런던 로열 앨버트 홀",
+   "세로": false
+  },
+  "G9JzDbvKHxE": {
+   "자리": "Lotta på Liseberg",
+   "세로": false
+  },
+  "07-DMPC96xU": {
+   "자리": "Good Morning America 여름 콘서트",
+   "세로": false
+  },
+  "F30px8QyFYE": {
+   "자리": "One Night in Malibu",
+   "세로": false
+  },
+  "EReFODQ_at4": {
+   "자리": "One Life to Live",
+   "세로": false
+  },
+  "7QcxcGz1kKo": {
+   "자리": "Glastonbury (2010)",
+   "세로": false
+  },
+  "Yrc9BsQiVQw": {
+   "자리": "iTunes Festival",
+   "세로": false
+  },
+  "g_Vs_lmt_wY": {
+   "자리": "Radio 1 Live Lounge",
+   "세로": false
+  },
+  "JtpUXA-SQv8": {
+   "자리": "로마 올림픽 스타디움",
+   "세로": false
+  },
+  "zO7k53pXw-o": {
+   "자리": "The Mayan",
+   "세로": false
+  },
+  "UTo-682HTVA": {
+   "자리": "Glastonbury (2016)",
+   "세로": false
+  },
+  "jdSkWnlafSA": {
+   "자리": "포르투 공연",
+   "세로": false
+  },
+  "OomeEqG3bfw": {
+   "자리": "Later with Jools Holland",
+   "세로": false
+  },
+  "Cix6xLpJS7w": {
+   "자리": "MTV EMA",
+   "세로": false
+  },
+  "4ggNOb2oFn8": {
+   "자리": "웸블리 스타디움",
+   "세로": false
+  },
+  "7DbvHwNQrmQ": {
+   "자리": "밀라노 산 시로",
+   "세로": false
+  },
+  "pPZKLgY9sEE": {
+   "자리": "Radio 1 Live Lounge",
+   "세로": false
+  },
+  "aalRL1xD_m0": {
+   "자리": "경가금곡 계절 선발",
+   "세로": false
+  },
+  "OnIYaI9BT6g": {
+   "자리": "장쑤위성TV 춘절 특집",
+   "세로": false
+  },
+  "xcX2cz0aWVg": {
+   "자리": "광저우 콘서트 24.10.26",
+   "세로": false
+  },
+  "Fe4lVppoW2s": {
+   "자리": "말레이시아 콘서트",
+   "세로": false
+  },
+  "gjiiNwBdfq8": {
+   "자리": "포산 콘서트 25.8.23",
+   "세로": false
+  },
+  "9SrXmEgxuhs": {
+   "자리": "Metro Live 2.0 타이베이",
+   "세로": false
+  },
+  "4fMjUYu2YaI": {
+   "자리": "Kia Forum 24.12.14",
+   "세로": false
+  },
+  "UbuzEuf73pg": {
+   "자리": "Saturday Night Live",
+   "세로": false
+  },
+  "YH6HJb_F-LE": {
+   "자리": "Amazon Music Songline",
+   "세로": false
+  },
+  "m_uBbDkiAIA": {
+   "자리": "LA28 Olympic Handover",
+   "세로": false
+  },
+  "ceOjTNrMHj4": {
+   "자리": "GRAMMYs",
+   "세로": false
+  },
+  "7CsHcqDsqIM": {
+   "자리": "Dublin",
+   "세로": false
+  },
+  "Qcj7C2hOzYE": {
+   "자리": "VEVO LIFT",
+   "세로": false
+  },
+  "r-skZimFOOI": {
+   "자리": "무대",
+   "세로": false
+  },
+  "oCgRNOBIRhw": {
+   "자리": "SiriusXM",
+   "세로": false
+  },
+  "kmmgHlIMQGI": {
+   "자리": "San Siro Stadium",
+   "세로": false
+  },
+  "w-ZEFt9ZTWo": {
+   "자리": "Capital Summertime Ball",
+   "세로": false
+  },
+  "RTM2b3iYhtE": {
+   "자리": "X Factor",
+   "세로": false
+  },
+  "R2h6KIpBums": {
+   "자리": "One Direction: The TV Special",
+   "세로": false
+  },
+  "VVLo8SM7Ec0": {
+   "자리": "RTL Late Night",
+   "세로": false
+  },
+  "sCH3siqTkiY": {
+   "자리": "Pepsi Pop",
+   "세로": false
+  },
+  "vLlV69imdPc": {
+   "자리": "Dublin",
+   "세로": false
+  },
+  "voSQYTi0984": {
+   "자리": "Croke Park",
+   "세로": false
+  },
+  "JrzW7EpmhkA": {
+   "자리": "Wembley",
+   "세로": false
+  },
+  "KL-O3NEaDA0": {
+   "자리": "The O2",
+   "세로": false
+  },
+  "loOPQ_Cr5PQ": {
+   "자리": "Top of the Pops",
+   "세로": false
+  },
+  "nQzAOxyuCCM": {
+   "자리": "Wembley",
+   "세로": false
+  },
+  "Fss0jGJ0as0": {
+   "자리": "The O2",
    "세로": false
   }
  },

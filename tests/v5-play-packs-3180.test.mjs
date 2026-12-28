@@ -12,6 +12,7 @@ import { PACKS, WHO, MORE, FAN } from '../public/v51/limone/packs-index.mjs';
 import { ROWS as BASE_ROWS } from '../public/v51/limone/packs-data.mjs';
 import { ROWS as MORE_ROWS } from '../public/v51/limone/packs-more.mjs';
 import { ROWS as FAN_ROWS } from '../public/v51/limone/packs-fan.mjs';
+import { SONGS } from '../public/v51/guess/songs.js';
 
 const P = 'lovetree', bad = (f) => assert.throws(f, (e) => e.status === 400);
 const ROWS = { ...BASE_ROWS, ...MORE_ROWS, ...FAN_ROWS };
@@ -33,6 +34,22 @@ test('#3180 화면의 편과 서버 목록이 같다: 번호 · 놀이 · 장면
     // 이름표의 그림과 해는 장면 자료와 같은 것이다(이름표는 따로 줄여 적는다)
     if (FAN.includes(p)) { const r = ROWS[p.p], ids = r.map((m) => m.id); assert.equal(p.pic.id, ids[0], p.p); if (p.pic2) assert.ok(ids.includes(p.pic2.id), p.p); if (p.y) assert.deepEqual(p.y, [Math.min(...r.map((m) => m.year)), Math.max(...r.map((m) => m.year))], p.p); if (p.g === 'v') assert.ok(p.pool <= p.n && p.t, p.p); }
   }
+});
+
+test('#3376 해를 맞히는 문제: 정답은 그 노래가 나온 해이고, 올린 해가 정답이 되지 않는다. 먼저 나온 노래는 보기에 하나뿐이다', () => {
+  const song = new Map(SONGS.map((x) => [x[0], x])), year = (a, s) => SONGS.find((x) => x[2] === a && x[1] === s)?.[3];
+  let asked = 0; for (const p of FAN.filter((x) => x.g === 'v')) for (const m of ROWS[p.p]) {
+    const x = song.get(m.id), right = m.opts[0][m.answer]; assert.ok(x?.[3], p.p + ' ' + m.note + ': 해를 아는 노래만 묻는다'); asked += 1;
+    if (/나온 해는/.test(m.q[0])) assert.equal(right, x[3] + '년', p.p + ' ' + m.note);
+    else assert.deepEqual(m.opts[0].filter((s) => year(x[2], s) < x[3]), [right], p.p + ' ' + m.note);
+  }
+  assert.ok(asked > 500);
+  // 편의 뮤비는 그 편의 가수 것이다(이름을 달리 적는 가수는 여기에)
+  const same = { 'NCT 127': ['엔시티 127'], 'NCT 드림': ['엔시티 드림'], 'NCT 위시': ['엔시티 위시'], 하이라이트: ['하이라이트', '비스트'], B1A4: ['비원에이포'] };
+  for (const p of FAN) for (const m of ROWS[p.p]) { const a = song.get(m.id)?.[2], n = WHO[p.by].n; if (a) assert.ok((same[n] || [n]).includes(a), p.p + ' ' + n + ' ≠ ' + a); }
+  // 유튜브에 올린 해가 적혀 있던 것(12-28 에 바로잡음)과 다른 가수의 뮤비
+  for (const [a, s, y] of [['H.O.T.', 'Candy', 1996], ['동방신기', 'Hug', 2004], ['빅뱅', '거짓말', 2007], ['샤이니', '누난 너무 예뻐', 2008], ['Queen', 'Bohemian Rhapsody', 1975], ['NRG', '할 수 있어', 1997]]) assert.equal(year(a, s), y, s);
+  for (const id of ['Eo-KmOd3i7s', '4Yp5pFMixeI']) assert.equal(song.has(id), false, id);
 });
 
 test('#3180 서버는 목록에 있는 편만 받는다', () => {
