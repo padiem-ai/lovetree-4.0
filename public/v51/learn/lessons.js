@@ -107,6 +107,7 @@ export const LESSONS = {
    {q:'#feelNow,.pcFeel',say:'이 순간의 느낌이에요. 내 트리에서는 내가 골라요'},
    ...(ph()?[{q:'.pcSay',say:'댓글이에요. 누르면 톡처럼 주고받아요'},{q:'.pcBack',say:'영상 뒤 배경이에요. 단색, 안 보이게, 트리 가운데 골라요'},{q:'#pkBar [data-k=sound]',say:'소리를 켜고 꺼요'}]:[]),
    {q:'#segWhole',say:'이 부분만 볼지, 영상 전체를 볼지 골라요'},
+   {q:'#playbar .pbRow',wait:1,say:'재생 조절 줄이에요. 5초 앞뒤로 가고, 구간을 되풀이하고, 배속을 바꿔요'},
    {q:()=>vis('[data-strip=memo]')||vis('#pkBar [data-k=memo]'),tap:1,say:'속마음이에요. 내 트리에서는 포스트잇, 편지지, 전광판, 예능 자막 중에 골라 적어요',why:'같은 장면도 내가 적은 한 줄이 있으면 나만의 장면이 돼요'},
    {q:()=>vis('[data-strip=flow]')||vis('#pkBar [data-k=talk]')||vis('#sayText'),tap:1,say:'댓글이에요. 톡처럼 주고받아요'},
    {q:'#twGo',say:'댓글 보는 방법이에요. 안 보기, 쌓이게, 흐르게, 전체 보기 가운데 골라요'},
