@@ -422,6 +422,7 @@ const LT=(()=>{
    if(pending){MyData.openPending();return}
    // 다른 화면(뮤비 맞히기)의 [+ 담기]: /v51/?link=유튜브 주소 → 담기 창
    {const u=new URLSearchParams(location.search).get('link');if(u&&route()==='/'&&parseVideo(u)){history.replaceState(history.state,'',at('/'));Composer.open({url:u})}}
+   {const k=new URLSearchParams(location.search).get('do');if(k)void import('/v51/docs/try.js').then(m=>m.run(k),()=>{})}      // 사용 설명서의 [바로 해 보기]
    // #3021 6번: /v5/?cup=<번호> 로 열면 그 월드컵 화면을 연다.
    try{const cupId=new URLSearchParams(location.search).get('cup');if(cupId&&typeof CupUi!=='undefined')CupUi.openPlay(cupId)}catch{}
    // #3063: /v51/door?play=<놀이> 로 받은 링크는 그 놀이를 바로 연다(손님도).
