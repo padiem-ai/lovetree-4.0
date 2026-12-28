@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { startV5Server, SITE, REQUIRE, VIDEO, device, launchV5BrowserWithYouTubeFake, bookmarkFile, giveFile, bringText, bringAudit, serverTrees, span } from './helpers/v5-server-2840.mjs';
+import { startV5Server, SITE, REQUIRE, VIDEO, device, launchV5BrowserWithYouTubeFake, bookmarkFile, giveFile, bringText, bringAudit, serverTrees, span, Down } from './helpers/v5-server-2840.mjs';
 import { TT, ttUrl, installTikTokFake } from './helpers/tiktok-fake-791.mjs';
 import { addMoment, createTree } from '../public/v41/domain.mjs';
 import { tiktokSaveFields } from '../public/v41/video-title.mjs';
@@ -91,6 +91,7 @@ test('#791 4.1 과 5.1 을 오가도 기록이 같다: 이름 · 차례 · 한�
 });
 
 test('#791 북마크: 틱톡도 하나씩 차례로 물어 담고, 횟수에 걸리면 기다린다고 알리며, 다시 넣으면 새것만 담는다', SKIP(90000), async (t) => {
+  Down.show = true; t.after(() => { Down.show = false; });      // 화면에서 내린 [⋯] 안의 북마크 가져오기
   const { server, d, p } = await open(t, 390, null, { limit: 1 }), link = (u, name) => '<DT><A HREF="' + u + '" ADD_DATE="1700000000">' + name + '</A>\n';
   const extra = '<DT><H3>틱톡 모음</H3>\n<DL><p>\n' + link(ttUrl(TT(1)), '첫 틱톡 | TikTok') + link('https://vm.tiktok.com/abc/', '') + link('https://vt.tiktok.com/nope/', '') + link(ttUrl(TT(2)), '') + '</DL><p>\n';
   await up(d, '/v51/space'); await giveFile(p, bookmarkFile('chrome', [[['무대'], ...span(1, 2)]], extra)); assert.match(await bringText(p), /틱톡 4개도 담을 수 있어요/); assert.equal(d.info.asks.length, 0, '고르기 전에는 묻지 않는다');
