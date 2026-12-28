@@ -18,8 +18,8 @@ test('#3404 내 영상으로 배우기: 누를 때만 받고, 끊기면 다시 �
   assert.equal(await p.evaluate(() => document.getElementById('wT').textContent + (window.__why || '')), '춤을 배우는 중' + await p.evaluate(() => window.__why || '')); assert.equal(await p.evaluate(() => !!dance.M.learned), true);
   const m = await p.evaluate(() => ({ dur: dance.M.dur, n: dance.M.q.length === dance.M.T * dance.M.N * 3, real: dance.M.q.every(Number.isFinite), hand: dance.M.h.length === dance.M.T * 42, found: dance.M.score.found, sub: document.getElementById('sub').textContent, say: document.getElementById('say').textContent }));
   assert.ok(m.dur > 1.4 && m.dur < 2.6, String(m.dur)); assert.ok(m.n && m.real && m.hand && m.found > .7, JSON.stringify(m)); assert.equal(m.sub, 'dance-one'); assert.match(m.say, /다 배웠어요|어림이에요/);
-  // 배우는 동안: 우리 서버의 배우는 파일만 받고, 보낸 것은 없다. 같은 파일을 두 번 받지 않는다
-  const asked = got.slice(from); assert.deepEqual(asked.filter((u) => !LEARN.test(u) && !/\.data$|\/face\//.test(u)), []); assert.deepEqual(out, []); assert.deepEqual(sent.slice(writes), []);
+  // 배우는 동안: 우리 서버의 배우는 파일(과 화면의 글꼴 · 캐릭터)만 받고, 보낸 것은 없다. 같은 파일을 두 번 받지 않는다
+  const asked = got.slice(from); assert.deepEqual(asked.filter((u) => !LEARN.test(u) && !/\.data$|\/face\/|^\/fonts\/.+\.woff2$/.test(u)), []); assert.deepEqual(out, []); assert.deepEqual(sent.slice(writes), []);
   const pose = got.filter((u) => u.includes('/_pose1/') && !u.endsWith('pose_web.binarypb')); assert.ok(pose.length > 10); assert.equal(new Set(pose).size, pose.length, '한 번 받은 것은 다시 받지 않는다');
   // 남는 것: 영상 · 장면 · 제목은 이 기기의 저장소에도 없다
   assert.deepEqual(await p.evaluate(async () => ({ ls: Object.entries(localStorage).filter(([k, v]) => /dance-one/.test(k + v)), db: (await indexedDB.databases()).filter((d) => d.name === 'lt-dance').length, peek: document.getElementById('workC').width })), { ls: [], db: 0, peek: 1 });
