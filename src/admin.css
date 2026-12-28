@@ -117,6 +117,11 @@ body {
 .lt-kind-bundle { display: flex; gap: 6px; flex-wrap: wrap; }
 .lt-status-row { margin-bottom: 4px; }
 .lt-report-card .lt-actions { margin-top: 4px; }
+/* #3376 직캠 미리 틀어 보기: 직캠과 공연 영상을 나란히, 좁으면 위아래로. */
+.lt-seat-preview { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: 10px; }
+.lt-seat-preview[hidden] { display: none; }
+.lt-seat-video { display: grid; gap: 6px; margin: 0; }
+.lt-seat-video iframe { width: 100%; aspect-ratio: 16 / 9; border: 0; border-radius: var(--lt-r-card); }
 
 .lt-post-list { display: grid; gap: 10px; }
 .lt-post { display: grid; gap: 6px; text-align: left; width: 100%; border: 1px solid var(--lt-line); border-radius: var(--lt-r-card); background: var(--lt-glass); padding: 14px 16px; color: inherit; cursor: pointer; }

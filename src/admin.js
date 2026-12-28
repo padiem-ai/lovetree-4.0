@@ -15,6 +15,7 @@ import {
 } from './admin-view.js';
 import { memberSanctionBarHtml, sanctionHistoryLine, sanctionsPageHtml, sanctionsPageModel } from './admin-sanctions.js';
 import { profileTextBarHtml, runProfileTextAct } from './admin-profile-text.js';
+import { POST_REPORT_KINDS, postReportBody, postReportLabels, runShowAct, showsPageHtml, showsPageModel, showsPath, toggleSeatPreview } from './admin-shows.js';
 import { aiReviewsPageHtml, aiReviewsPageModel, AI_REVIEW_PAGE_SIZE } from './admin-ai-reviews.js';
 
 /**
@@ -167,6 +168,7 @@ async function render() {
   if (route.view === 'customers') { await renderCustomers(); return; }
   if (route.view === 'sanctions') { await renderSanctions(); return; }
   if (route.view === 'ai-reviews') { await renderAiReviews(); return; }
+  if (route.view === 'shows') { await renderShows(); return; }
   if (route.view === 'customer' && route.id) { await renderCustomerDetail(route.id); return; }
   if (route.view === 'issues') { await renderIssues(); return; }
   if (route.view === 'feedback' && route.id) { await renderDetail(route.id); return; }
@@ -593,8 +595,10 @@ function storyReportBody(report) {
 
 function reportCard(report) {
   const isStory = report.targetKind === 'story';
+  // #3376: 회원의 짧은 글은 그 글만 가린다. 트리 단추를 두지 않는다.
+  const post = POST_REPORT_KINDS.includes(report.targetKind) ? postReportLabels(report) : null;
   const stateLabel = report.status === 'open' ? '검토 대기' : report.status === 'resolved' ? '처리 완료' : '기각';
-  const visibility = isStory ? (report.hidden ? '운영자가 내린 책' : '책 공개') : (report.hidden ? '발견 숨김' : '발견 노출');
+  const visibility = post ? post.state : isStory ? (report.hidden ? '운영자가 내린 책' : '책 공개') : (report.hidden ? '발견 숨김' : '발견 노출');
   const hide = report.hidden ? 'disabled' : '';
   const restore = !report.hidden && report.status === 'dismissed' ? 'disabled' : '';
   const shareId = escapeText(report.shareId || '');
@@ -609,14 +613,14 @@ function reportCard(report) {
     <div class="lt-post-top"><span class="lt-badge">${escapeText(stateLabel)}</span><span class="lt-badge">${escapeText(visibility)}</span><span class="lt-post-date">${escapeText(formatTime(report.createdAt))}</span></div>
     <h3 class="lt-post-title">${escapeText(reportReasonText(report))}</h3>
     ${report.reportReasonCode ? `<div class="lt-post-meta">${escapeText(t('report.reasonLabel'))}: ${escapeText(reportReasonText(report))}</div>` : ''}
-    ${isStory ? `<div class="lt-post-meta">이야기책 ${shareId}</div>${storyReportBody(report)}` : `<div class="lt-post-meta">공유 ${shareId}</div>`}
+    ${post ? postReportBody(report) : isStory ? `<div class="lt-post-meta">이야기책 ${shareId}</div>${storyReportBody(report)}` : `<div class="lt-post-meta">공유 ${shareId}</div>`}
     ${isStory ? '' : momentMeta}
     ${report.commentAuthorLabel ? `<div class="lt-post-meta">댓글 작성자 ${escapeText(report.commentAuthorLabel)}</div>` : ''}
     <div class="lt-actions">
-      <button type="button" class="lt-btn" data-report-act="hide" data-id="${escapeText(report.id)}" ${hide}>${isStory ? '검토 완료·책 내리기' : '검토 완료·발견 숨김'}</button>
-      <button type="button" class="lt-btn" data-report-act="restore" data-id="${escapeText(report.id)}" ${restore}>${isStory ? '신고 기각·책 다시 열기' : '신고 기각·발견 복구'}</button>
+      <button type="button" class="lt-btn" data-report-act="hide" data-id="${escapeText(report.id)}" ${hide}>${post ? escapeText(post.hide) : isStory ? '검토 완료·책 내리기' : '검토 완료·발견 숨김'}</button>
+      <button type="button" class="lt-btn" data-report-act="restore" data-id="${escapeText(report.id)}" ${restore}>${post ? escapeText(post.restore) : isStory ? '신고 기각·책 다시 열기' : '신고 기각·발견 복구'}</button>
     </div>
-    ${isStory ? '' : `<label class="lt-field">바로 숨기기 사유<input data-direct-reason maxlength="500" placeholder="사유 (선택)"></label>
+    ${isStory || post ? '' : `<label class="lt-field">바로 숨기기 사유<input data-direct-reason maxlength="500" placeholder="사유 (선택)"></label>
     <div class="lt-actions">
       ${momentButtons}
       <button type="button" class="lt-btn" data-direct-act="hide-tree" data-share="${shareId}">트리 숨기기</button>
@@ -663,6 +667,14 @@ async function renderAiReviews() {
   aiReviewFilter = '';
   aiReviewPage = 1;
   paintAiReviews();
+}
+
+/** #3376 '공연' 탭 — 공연 요청 · 직캠 추천. 늦게 온 답이 다른 탭 위에 그려지지 않게 한다. */
+async function renderShows() {
+  const {kind: list, status: state} = route;
+  const res = await read(showsPath(list, state));
+  if (route.view !== 'shows' || route.kind !== list || route.status !== state) return;
+  host.innerHTML = `${head()}${showsPageHtml(showsPageModel(res, list), { list, state })}`;
 }
 
 async function renderDetail(id) {
@@ -826,6 +838,13 @@ document.addEventListener('click', async (event) => {
     render();
     return;
   }
+  // #3376: 공연 탭 — 목록 고르기 · 처리 · 미리 틀어 보기(신고 탭의 직캠 카드도 같은 단추).
+  const showTab = event.target.closest('[data-show-tab]');
+  if (showTab) { navigate('shows', null, {kind: showTab.dataset.showTab, status: showTab.dataset.state}); return; }
+  const showAct = event.target.closest('[data-show-act]');
+  if (showAct) { await runShowAct(showAct, read, render); return; }
+  const seatPreview = event.target.closest('[data-seat-preview]');
+  if (seatPreview) { toggleSeatPreview(seatPreview); return; }
   const reportAct = event.target.closest('[data-report-act]');
   if (reportAct) {
     const hide = reportAct.dataset.reportAct === 'hide';

@@ -26,6 +26,11 @@ test('주소 해시를 화면 상태로 바꾼다(#564 2)', () => {
   // 2026-11-17: 없어진 탭의 옛 주소는 고객 글 거르기로 연다.
   assert.deepEqual(parseHash('#reports'), {view: 'board', id: null, status: 'pending', kind: 'report'});
   assert.deepEqual(parseHash('#ai-reviews'), {view: 'ai-reviews', id: null, status: '', kind: ''});
+  // #3376: 공연 탭 — 목록과 상태가 주소에 남고, 모르는 값은 기다리는 공연 요청으로 연다.
+  assert.deepEqual(parseHash('#shows'), {view: 'shows', id: null, status: 'wait', kind: 'asks'});
+  assert.deepEqual(parseHash('#shows?list=asks&status=no'), {view: 'shows', id: null, status: 'wait', kind: 'asks'});
+  assert.deepEqual(parseHash(viewHash('shows', null, {kind: 'seats', status: 'no'})), {view: 'shows', id: null, status: 'no', kind: 'seats'});
+  assert.equal(viewToTab('shows'), 'shows');
   assert.deepEqual(parseHash('#issues'), {view: 'issues', id: null, status: '', kind: ''});
   assert.deepEqual(parseHash('#issues?status=closed'), {view: 'issues', id: null, status: 'closed', kind: ''});
   assert.deepEqual(parseHash('#feedback/abc'), {view: 'feedback', id: 'abc', status: '', kind: ''});
@@ -93,7 +98,7 @@ test('상단 탭 여섯을 누르면 각자의 화면·거르기로 열린다(#8
   // 탭 주소가 서로 달라야 한다(전부 #board로 붙던 것이 회귀).
   const hashes = new Set(MENU_TABS.map((t) => click(t).hash));
   assert.equal(hashes.size, MENU_TABS.length, '탭의 주소가 모두 달라야 한다');
-  assert.equal(MENU_TABS.length, 8);
+  assert.equal(MENU_TABS.length, 9);
 });
 
 test('글·페르소나 화면은 고객 글 탭이 눌려 있다', () => {
@@ -839,8 +844,8 @@ test('AI 확인 대기 모델은 목록을 정규화하고 빈 상태·거르기
   assert.match(aiReviewsPageHtml(many, { page: 2 }), /트리 10/, '둘째 쪽에 마지막 항목');
 });
 
-test('머리줄 탭은 한눈에·고객·의견·사용 일지·신고·AI 확인 대기·제재·고치는 일 여덟이다(#888, 2026-11-18 · #2351 제재·AI 확인 대기 탭)', () => {
-  assert.deepEqual(MENU_TABS.map(t => t.label), ['한눈에', '고객', '의견', '사용 일지', '신고', 'AI 확인 대기', '제재', '고치는 일']);
+test('머리줄 탭은 한눈에·고객·의견·사용 일지·신고·AI 확인 대기·제재·공연·고치는 일 아홉이다(#888, 2026-11-18 · #2351 제재·AI 확인 대기 탭 · #3376 공연 탭)', () => {
+  assert.deepEqual(MENU_TABS.map(t => t.label), ['한눈에', '고객', '의견', '사용 일지', '신고', 'AI 확인 대기', '제재', '공연', '고치는 일']);
   assert.deepEqual(MENU_TABS.filter(t => t.kind).map(t => t.kind), ['opinion', 'journal', 'report']);
   assert.deepEqual(MENU_TABS.find(t => t.view === 'issues').label, '고치는 일');
 });

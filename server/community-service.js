@@ -204,7 +204,7 @@ async function attachPostReports(stores,productId,rows){
  return Promise.all(rows.map(async row=>{
   if(!postKindOf(row.shareId)||row.commentId||row.momentId)return row;
   const post=await postStoreOf(stores,row.shareId)?.find({productId,id:row.shareId});
-  return post?{...row,hidden:!!post.hiddenAt,post:{missing:false,text:post.text}}:{...row,post:{missing:true}};
+  return post?{...row,hidden:!!post.hiddenAt,post:{missing:false,text:post.text,...(post.stage&&post.video?{stage:post.stage,video:post.video,gap:post.gap}:{})}}:{...row,post:{missing:true}};
  }));
 }
 async function attachStoryReports(repo,productId,rows){
