@@ -110,7 +110,7 @@ const Find=(()=>{
  function draw(){
    if(owner!==Store.nick)wipe();owner=Store.nick;const mark=++turn,q=new URLSearchParams(location.search).get('q');
    // 찾은 화면은 기록 한 칸이다(state.find). 뒤로 가면 찾기 첫 화면이고, 고른 것을 보고 돌아오면 찾던 그대로다
-   if(q){words=q.trim().slice(0,60);history.replaceState({...history.state,...(history.state?.inside?{find:1}:{})},'',location.pathname)}      // 트리 이름 아래의 말을 누르고 왔다. 찾는 말은 주소에 남기지 않는다
+   if(q){words=q.trim().slice(0,60);history.replaceState({...history.state,...(history.state?.inside||history.length>1?{find:1}:{})},'',location.pathname)}      // 트리 이름 아래의 말을 누르고 왔다. 찾는 말은 주소에 남기지 않는다
    else if(!history.state?.find)words='';
    const form=el('form','brFind'),input=el('input'),sign=el('i');sign.innerHTML=icon('find');input.type='search';input.id='findWords';input.value=words;input.placeholder=SW('seek')||T('search2');input.ariaLabel=T('search2');input.autocomplete='off';input.spellcheck=false;input.setAttribute('autocapitalize','off');form.setAttribute('role','search');const back=button('brBack','‹',()=>{if(history.state?.find)history.back();else{input.value='';type('');input.focus()}},T('goBack'));form.append(back,sign,input);form.onsubmit=e=>e.preventDefault();
    const typed=()=>type(input.value.trim());
