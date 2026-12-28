@@ -12,9 +12,13 @@ import Guide from '/v5/limone/guide.js';
  for(const [k,v] of [['how.all','1'],['tasteAsked','1'],['pal.rest','1'],['pitchInk','paper'],['pitchLang','ko'],['pitchKind','fan'],['limoOut','0'],['how.doorDone','1']])mem.set('lt72.'+k,v);
  const put=history.replaceState.bind(history);history.pushState=(s,t,u)=>put({...s,big:undefined,film:undefined},t,u);history.back=()=>{};
  // 소리: 대문의 소리 단추와 크기를 그대로 따른다. 여기서 켜고 끈 것도 대문에 알려 다음 장면까지 이어진다
+ let hand9=-1e9;addEventListener('pointerdown',()=>{hand9=performance.now()},true);
  const touched=()=>{try{return parent.navigator.userActivation?.hasBeenActive!==false}catch{return true}};let on9=read.call(localStorage,'lt72.tourSound')!=='0'&&touched(),mineV=true;
  mem.set('lt72.voice',on9?'1':'0');Volume.set(Number(read.call(localStorage,'lt72.tourVol')??40));mineV=false;
- {const S=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){S.call(this,k,v);if(mineV)return;if(k==='lt72.voice'&&(v==='1')!==on9){on9=v==='1';tell({tour:'voice',on:on9})}else if(k==='lt72.vol')tell({tour:'voice',on:on9,vol:+v})}}
+ {const S=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){S.call(this,k,v);if(mineV)return;if(k==='lt72.voice'&&(v==='1')!==on9){
+   // 우리가 멈추거나 늦게 켜져 소리가 꺼진 것을 사람이 끈 것으로 알고 그 뒤 장면까지 모두 음소거되던 것: 방금 이 창을 눌렀거나 유튜브 칸을 눌러 둔 때만 사람의 뜻으로 본다
+   if(v!=='1'&&performance.now()-hand9>1600&&document.activeElement?.tagName!=='IFRAME'){mineV=true;S.call(this,k,'1');mineV=false;return}
+   on9=v==='1';tell({tour:'voice',on:on9})}else if(k==='lt72.vol')tell({tour:'voice',on:on9,vol:+v})}}
  const every=f=>document.querySelectorAll('iframe[src*="youtube"]').forEach(n=>{try{const p=YT.get(n.id);if(p&&!n.closest('[aria-hidden=true]'))f(p,n)}catch{}});
  // 켜기로 했으면 보이고 도는 것만 소리를 내고, 끄기로 했으면 모두 소리 없이
  const even=()=>every((p,n)=>{if(!on9){if(p.isMuted?.()===false)p.mute();return}if([1,3].includes(p.getPlayerState())&&p.isMuted()&&n.checkVisibility({opacityProperty:true}))p.unMute()});
@@ -76,7 +80,7 @@ import Guide from '/v5/limone/guide.js';
  }
  // 재생기가 앉는 자리: 책은 가득 펴면 스스로 소리 없이 튼다. 달력과 LP 는 그 안의 사진과 ▶ 를 눌러야 그 자리에서 돈다(TreePage.play 로 틀면 가운데 창이 모양을 가린다)
  async function film(k,ok){
-   const l=TreePage.tree.moments,i={index:1,calendar:9,vine:4,wall:Math.max(0,l.findIndex(m=>m.id===D.h2h?.[0]?.[0]))}[k]||0;
+   const l=TreePage.tree.moments,i={calendar:9,vine:4,wall:Math.max(0,l.findIndex(m=>m.id===D.h2h?.[0]?.[0]))}[k]||0;
    if(k==='calendar'){TreePage.show(l[9].momentKey);await wait(1100);if(ok())deep('.leafday.top .node',$('treeShape'))[0]?.click()}
    else if(k==='lp'){await wait(300);if(ok())deep('.lpMain',$('treeShape'))[0]?.click()}
    else if(k==='book'&&innerWidth>760){await wait(1100);if(ok()&&!TreePage.on)deep('.bkPhoto .node',$('treeShape'))[0]?.click()}      // 이미 폈던 책은 다시 저절로 틀지 않는다
@@ -100,7 +104,7 @@ import Guide from '/v5/limone/guide.js';
    ($('journey')?.open?$('journey'):document.body).append(box)
  }
  async function scene(d){
-   const me=++run,ok=()=>me===run,k=d.tour;back();root.dataset.scene=k;if(['pitch','report','grow','play'].includes(k))TreePage.rest();
+   soonK='';lit9=performance.now()+(d.tour==='mind'?4000:d.tour==='vine'?2500:0);const me=++run,ok=()=>me===run,k=d.tour;back();root.dataset.scene=k;if(['pitch','report','grow','play'].includes(k))TreePage.rest();
    if(k==='pitch'){pitch??=await import('/v51/show11.js');await pitch.ready9;if(!ok())return;const [who]=lend([['bp',DW('bp'),18,40,6]]);await pitch.open(who,{kind:'fan',lang:'ko'});if(!ok())return;tell({tour:'on',scene:k});for(let n=0;n<8;n++){await wait(n?1500:1700);if(!ok())return;if(pitch.live.playing)await wait(3200);if(!ok())return;pitch.next()}return}      // 영상이 든 장은 노래가 들리게 조금 더 머문다
    if(k==='report'){book??={report:await import('/v51/report11.js'),brag:await import('/v51/brag11.js')};await book.report.ready;if(!ok())return;const ids=lend([['enha',DW('enha'),10,52,9],['nmixx',DW('nmixx'),10,24,9],['bnd',DW('bnd'),10,9,3]]);book.report.open(ids[0]);tell({tour:'on',scene:k});await wait(3900);if(ok())await fan(ids,ok);return}
    if(k==='grow'){TreePage.rest();const t=SITE.trees[+made.grow.slice(1)];Cheer.open(t,T('n30ThisTreeIsFull'));tell({tour:'on',scene:k});for(const [i,ms] of [[1,350],[2,800],[3,850]]){await wait(ms);if(!ok())return;$('cheerSteps').children[i]?.click()}return}
@@ -113,16 +117,23 @@ import Guide from '/v5/limone/guide.js';
      // 다 피고 나면 하나를 눌러 영상까지. 마인드맵은 둥글게 → 감정별 → 차례로를 보여 준 뒤
      await wait(k==='mind'?1050:900);if(!ok())return;if(k==='mind')for(const w of [T('mapByFeel'),T('mapInOrder')]){deep('button').find(n=>n.textContent.includes(w)&&n.getAttribute('aria-pressed')==='false'&&n.getClientRects().length)?.click();await wait(850);if(!ok())return}
      if(innerWidth<=760&&k==='vine')return;void film(k,ok);return}
-   if(k==='wall')TreePage.rest();tell({tour:'on',scene:k});if(k==='path')await wait(700);if(!ok())return;if(k==='wall'&&innerWidth<=760)return;      // 폰의 영상 벽: 틀지 않고 벽이 도는 것을 보여 준다. 손으로 밀면 따라 돈다
+   if(k==='wall'){TreePage.rest();if(innerWidth>760){makePlayer.last?.drop();prime('wall')}}tell({tour:'on',scene:k});if(k==='path')await wait(700);if(!ok())return;if(k==='wall'&&innerWidth<=760)return;      // 폰의 영상 벽: 틀지 않고 벽이 도는 것을 보여 준다. 손으로 밀면 따라 돈다
    if(k==='wall'){await wait(2200);if(!ok())return}void film(k,ok)      // 영상 벽은 돌다가 하나가 앞으로 나온다
  }
+ // 다음 장면의 영상을 소리 없이 그 초에 걸어 둔다. 차례가 오면 사진을 거치지 않고 바로 나온다. 그동안 트리 화면이 준비하거나 거두는 것은 막는다
+ const SPOT9={book:0,lp:0,calendar:9,vine:4,mind:0,index:0,path:0,wall:-1},warm0=makePlayer.warm,cool0=makePlayer.cool;let prime9='';
+ makePlayer.warm=(m,quiet)=>prime9&&prime9!==m?.id?Promise.resolve(false):warm0(m,quiet);makePlayer.cool=()=>{if(!prime9)cool0()};
+ function prime(k){if(innerWidth<=760&&['wall','vine'].includes(k))return;const t=SITE.trees[+String(made[k]||'').slice(1)],m=t?.moments[k==='wall'?t.moments.findIndex(x=>x.id===D.h2h?.[0]?.[0]):SPOT9[k]];if(!m)return;prime9=m.id;void warm0(m,!on9)}
+ // 지금 장면의 영상이 나온 다음에 준비한다(먼저 하면 지금 것이 밀린다)
+ let soonK='',lit9=0;setInterval(()=>{if(soonK&&!held&&(makePlayer.last?.playing()&&performance.now()-lit9>1200||performance.now()-lit9>9000)){const k=soonK;soonK='';prime(k)}},300);
  // 지나간 뒤에는 이 창의 어떤 재생기도 다시 켜지지 않게 붙잡는다
- let rest9=false;setInterval(()=>{if(!rest9||!window.YT?.get)return;const all=r=>{r.querySelectorAll('iframe[src*="youtube"]').forEach(f=>{try{const p=YT.get(f.id),z=p.getPlayerState();if(z===1||z===3){p.mute();p.pauseVideo()}}catch{}})};all(document);document.querySelectorAll('*').forEach(n=>{if(n.shadowRoot)all(n.shadowRoot)})},400);
+ let rest9=false;setInterval(()=>{if(!rest9||!window.YT?.get)return;const all=r=>{r.querySelectorAll('iframe[src*="youtube"]').forEach(f=>{try{const p=YT.get(f.id),z=p.getPlayerState();if(z===1||z===3)p.pauseVideo()}catch{}})};all(document);document.querySelectorAll('*').forEach(n=>{if(n.shadowRoot)all(n.shadowRoot)})},400);
  addEventListener('message',e=>{if(e.origin!==location.origin||e.source!==parent||!e.data?.tour)return;const k=e.data.tour;
   if(k==='sound'){tone9(!!e.data.on,e.data.vol);return}
+  if(k==='soon'){soonK=String(e.data.k||'');return}
   if(k==='hold'){held=!!e.data.on;document.querySelectorAll('iframe[src*="youtube"]').forEach(f=>{try{const p=YT.get(f.id),s=p.getPlayerState();if(held&&(s===1||s===3)){p.pauseVideo();f.dataset.held='1'}else if(!held&&f.dataset.held){delete f.dataset.held;p.playVideo()}}catch{}});return}
   held=false;rest9=k==='rest';if(k==='rest'){run++;folded.forEach(n=>n.style.scale='');folded=[];back();TreePage.rest()}
   else{if('on' in e.data)tone9(!!e.data.on,e.data.vol);void scene(e.data)}});
  addEventListener('pointerdown',()=>tell({tour:'touch'}),true);
- until(()=>SITE.trees.length&&TreePage.tree,20000).then(()=>{TreePage.rest();garden();tell({tour:'ready'});setTimeout(()=>SITE.trees[+made.grow.slice(1)].moments.forEach(m=>new Image().src='https://i.ytimg.com/vi/'+m.id+'/mqdefault.jpg'),5000)})      // 아직 안 보이는 동안에는 틀지 않는다
+ until(()=>SITE.trees.length&&TreePage.tree,20000).then(()=>{TreePage.rest();garden();prime('book');tell({tour:'ready'});setTimeout(()=>SITE.trees[+made.grow.slice(1)].moments.forEach(m=>new Image().src='https://i.ytimg.com/vi/'+m.id+'/mqdefault.jpg'),5000)})      // 아직 안 보이는 동안에는 틀지 않는다
 }
