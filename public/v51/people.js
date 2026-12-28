@@ -276,14 +276,20 @@ const Places=(()=>{
  }
  // 내 트리에 담기: 담기 창이 그 영상을 그 순간 자리에서 연다(담는 길은 어디서나 하나)
  const keep=m=>{if(!Store.nick){LT.join({run:async()=>null});return}const at=Math.max(0,Math.floor(m.hit>m.start?m.hit-4:m.start));Composer.open({url:TikTok51.is(m)?m.url:m.vertical?'https://www.youtube.com/shorts/'+m.id+'?t='+at:'https://www.youtube.com/watch?v='+m.id+'&t='+at})};
+ // 뒤에 이어 붙일 때는 이미 보이는 카드를 그대로 두고 새 것만 끼운다(누르던 카드가 바뀌지 않게)
+ let joining=false;
+ function lay(rail,items,key,make){
+  if(!joining){rail.replaceChildren(...items.map(x=>{const n=make(x);n.dataset.k=key(x);return n}));return}
+  const had=new Map([...rail.children].map(c=>[c.dataset.k,c])),next=items.map(x=>{const k=key(x),old=had.get(k);if(old)return old;const n=make(x);n.dataset.k=k;return n}),stay=new Set(next);
+  for(const c of [...rail.children])if(!stay.has(c))c.remove();next.forEach((n,i)=>{if(rail.children[i]!==n)rail.insertBefore(n,rail.children[i]||null)})
+ }
  function drawMoments(){
   const rows=list.slice().sort((a,b)=>pnSort==='many'?b.n-a.n:(b.m.at||0)-(a.m.at||0)),box=$id('pnSort');
   box.replaceChildren(...[['new',T('new')],['many',T('mostSaved')]].map(([k,text])=>{const b=LT.button('',text,()=>{pnSort=k;Reach.hold(box,drawMoments)});b.setAttribute('aria-pressed',String(k===pnSort));return b}));      // 많이 담긴: 같은 영상의 같은 자리를 담은 수
-  $id('pnRail').replaceChildren(...rows.slice(0,30).map(x=>{
+  lay($id('pnRail'),rows.slice(0,30),x=>x.m.momentKey,x=>{
    const d=LT.el('div','pnCard'),c=Card.moment(x.m,x.t,()=>{play(x,true);$id('personPage').scrollTo({top:0})},{line:lineOf(x)||T('moments')});
-   d.dataset.k=x.m.momentKey;
    d.append(c,LT.button('line small pnSave',T('saveToMyTree'),()=>keep(x.m)));return d
-  }));
+  });
   paintPlay()
  }
  function paintCollect(){
@@ -327,7 +333,7 @@ const Places=(()=>{
   const tr=$id('pnTrouble');if(tr)tr.hidden=true;
   try{await catalog()}catch{if(mark!==turn)return;$id('pnWait').hidden=true;personTrouble(()=>personPage(next));return}
   if(mark!==turn)return;
-  const near=[...trees.filter(t=>!Store.nick||who2(t)!==Store.nick),...Store.trees];if(!shelfNow)fillPerson(next,near,false);      // 회원의 것부터 보이고, 추천 트리는 받는 대로 뒤에 잇는다
+  const near=[...trees.filter(t=>!Store.nick||who2(t)!==Store.nick),...Store.trees];joining=false;if(!shelfNow){fillPerson(next,near,false);joining=list.length>0}      // 회원의 것부터 보이고, 추천 트리는 받는 대로 뒤에 잇는다
   const picks=await picksOf();if(mark!==turn)return;
   $id('pnWait').hidden=true;fillPerson(next,[...near,...picks],true)
  }
@@ -346,11 +352,11 @@ const Places=(()=>{
   // 같이 나온 사람: 같은 순간에 함께 나온 사람만
   const withMe=all.filter(x=>Folks.hit(next,x.who)),pals=[...new Set(withMe.flatMap(x=>x.who))].filter(p=>p!==next);
   $id('pnWith').hidden=!pals.length;
-  $id('pnWith').querySelector('.rail').replaceChildren(...pals.map(p=>{const b=LT.button('pnFace','',()=>LT.go('/p/'+p)),img=LT.pic(LT.el('img'),People.momentsOf(p,all)[0].m);img.alt='';b.append(img,LT.el('span','',People.name(p)));return b}));
+  lay($id('pnWith').querySelector('.rail'),pals,p=>p,p=>{const b=LT.button('pnFace','',()=>LT.go('/p/'+p)),img=LT.pic(LT.el('img'),People.momentsOf(p,all)[0].m);img.alt='';b.append(img,LT.el('span','',People.name(p)));return b});
   // 이 사람이 담긴 트리
   const seen=[...new Map(withMe.map(x=>[x.t.key,x.t])).values()];
   $id('pnTrees').hidden=!seen.length;
-  $id('pnTrees').querySelector('.rail').replaceChildren(...seen.map(t=>{const b=Card.tree(t,{act:()=>LT.go(Card.way(t),{play:true})}),by=who2(t);if(by)b.querySelector('small').append(LT.el('span','byLovee',by));return b}))
+  lay($id('pnTrees').querySelector('.rail'),seen,t=>t.key,t=>{const b=Card.tree(t,{act:()=>LT.go(Card.way(t),{play:true})}),by=who2(t);if(by)b.querySelector('small').append(LT.el('span','byLovee',by));return b});joining=false
  }
  async function onCollect(){
   const id=personId;

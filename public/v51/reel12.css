@@ -184,7 +184,8 @@
  #reel #rlCard#rlCard:not(.tall){--cap:58px!important;align-content:start;padding-top:max(17px,calc((100cqh - var(--w9)*.5625 - 122px)/2));box-sizing:border-box}
  #reel #rlCard:not(.tall) #rlActs#rlActs{grid-row:1/2;transform:translateY(max(0px,calc(7*(clamp(34px,5.2vh,50px) + 22px + clamp(0px,.7vh,10px)) - var(--w9)*.5625)))}
  /* 이거 뭐야가 더해져 아홉이면 맨 위의 공감이 머리줄(64) 밑으로 들어가지 않을 만큼만 더 내린다 */
- #reel #rlCard:not(.tall) #rlActs#rlActs:has(#rlAsk:not([hidden])){transform:translateY(max(0px,calc(7*(clamp(34px,5.2vh,50px) + 22px + clamp(0px,.7vh,10px)) - var(--w9)*.5625),calc(9*(clamp(34px,5.2vh,50px) + 22px + clamp(0px,.7vh,10px)) + var(--ask,117px) - 50dvh - var(--w9)*.28125)))}
+ #reel #rlActs#rlActs:has(#rlFull:not([hidden])){--nb:9}
+ #reel #rlCard:not(.tall) #rlActs#rlActs:has(#rlAsk:not([hidden])){transform:translateY(max(0px,calc(7*(clamp(34px,5.2vh,50px) + 22px + clamp(0px,.7vh,10px)) - var(--w9)*.5625),calc(var(--nb,8)*(clamp(34px,5.2vh,50px) + 22px + clamp(0px,.7vh,10px)) + var(--ask,117px) - 50dvh - var(--w9)*.28125)))}
  #reel #rlActs :is(#rlOut,:is(#rlFull,#rlAsk):not([hidden])){display:grid;justify-items:center;gap:3px;width:62px;height:auto;margin:0;padding:0;background:none;text-decoration:none}
  #reel #rlActs :is(#rlOut,#rlFull,#rlAsk) .icon{box-sizing:border-box;width:clamp(34px,5.2vh,48px);height:clamp(34px,5.2vh,48px);padding:clamp(8px,1.3vh,13px);color:color-mix(in srgb,var(--ink) 62%,var(--bg))}
  #reel #rlActs :is(#rlOut,#rlFull,#rlAsk):hover .icon{color:var(--ink)}
