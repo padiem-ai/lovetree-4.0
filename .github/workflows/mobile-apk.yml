@@ -51,7 +51,9 @@ jobs:
           tools=$(printf '%s\n' "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)
           expected=$(keytool -exportcert -keystore app/debug.keystore -storepass android -alias androiddebugkey | sha256sum | cut -d' ' -f1)
           "$tools/apksigner" verify --print-certs "$apk" > "$RUNNER_TEMP/apk-signature.txt"
-          grep -Fxi "Signer #1 certificate SHA-256 digest: $expected" "$RUNNER_TEMP/apk-signature.txt"
+          # 빌드 도구 판마다 앞말이 달라 지문만 모아 본다. 시험용 지문 하나뿐이어야 한다.
+          digests=$(grep -io 'certificate SHA-256 digest: [0-9a-f]*' "$RUNNER_TEMP/apk-signature.txt" | awk '{print tolower($NF)}' | sort -u)
+          test "$digests" = "$expected" || { cat "$RUNNER_TEMP/apk-signature.txt"; exit 1; }
           unzip -tq "$apk" assets/index.android.bundle
           cp "$apk" ../lovetree-lab.apk
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
