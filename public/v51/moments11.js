@@ -3,7 +3,8 @@
 import {FW} from './flow11-words.js';
 import * as F from './flow11.js';
 const page=$('moments'),grid=$('mmGrid'),none=$('mmNone'),bar=$('mmChips'),{el,button}=LT,PAGE=24,keyOf=x=>x.t.key+' '+x.m.momentKey;
-let all=[],list=[],tall=[],follows=new Set(),drawn=0,turn=0,loaded=0,owner='',rev=0,chip='',cs=[],rows={},failed=false;
+let all=[],list=[],tall=[],follows=new Set(),drawn=0,turn=0,loaded=0,owner='',rev=0,chip='',cs=[],rows={},failed=false,seed=Math.random()*1e9|0,held='';
+Back51.keep('순간 칩',()=>chip,v=>{chip=held=String(v)});Back51.keep('순간 차례',()=>seed,v=>{seed=v|0});
 const channel=()=>import('/v51/channel.js');let onAir=false;
 const air=on=>{if(!on&&!onAir)return;onAir=on;void channel().then(m=>m.show(on))};
 async function load(){
@@ -11,7 +12,8 @@ async function load(){
  const [got,given]=await Promise.all([F.pool(),F.shelf()]),pub=got.trees,others=pub.filter(t=>t.who!==Store.nick),every=[...Store.trees,...Store.got(),...given,...pub];
  follows=new Set(got.follows);
  all=[...given,...pub].flatMap(t=>F.shown(t).filter(m=>!Taste.forgets(m,t)).map(m=>({m,t,tall:!!m.vertical||TikTok51.is(m),likes:m.likes||0})));
- for(let i=all.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[all[i],all[j]]=[all[j],all[i]]}
+ let r9=seed;const rnd=()=>{r9=r9+0x6D2B79F5|0;let v=Math.imul(r9^r9>>>15,1|r9);v=v+Math.imul(v^v>>>7,61|v)^v;return((v^v>>>14)>>>0)/4294967296};      // 거슬러 돌아오면 같은 차례로
+ for(let i=all.length-1;i>0;i--){const j=Math.floor(rnd()*(i+1));[all[i],all[j]]=[all[j],all[i]]}
  const want=Store.nick?Taste.keys():[];for(const x of all)x.s=Math.log2(1+x.likes)*.6+Math.min(3,want.filter(k=>F.fits(k,x.m,x.t)).length)*1.6;
  rows={near:F.nearRow(every,[...given,...others]),hot:Store.nick?await F.hotRow([...Store.trees,...pub]):null};loaded=performance.now();owner=Store.nick||''
 }
@@ -27,15 +29,15 @@ function watch(x){const up=tall.includes(x),t=cs.find(c=>c[0]===chip)?.[1];open(
 // 쇼츠 한 줄. 옆으로 넘기고, [모두 보기]는 위아래로 넘기는 화면
 function shorts(){
  const s=el('section','short11'),h=el('header'),r=el('div','rail');h.append(el('h2','',FW('shorts')),button('more11',FW('more'),()=>watch(tall[0])));
- r.append(...tall.slice(0,16).map(x=>{const t=LT.line(x.m)||x.t.name,b=button('','',()=>watch(x)),i=LT.pic(el('img'),x.m);i.alt='';b.append(i,el('b','',t));b.title=t;return b}));s.append(h,r);F.rail(r);return s
+ r.append(...tall.slice(0,16).map(x=>{const t=F.line(x)||x.t.name,b=button('','',()=>watch(x)),i=LT.pic(el('img'),x.m);i.alt='';b.append(i,el('b','',t));b.title=t;return b}));s.append(h,r);F.rail(r);return s
 }
 // 이어 보기: 방금 보던 낱개 영상. 보다 만 트리는 [트리]에 있다
-function keep(){const at=Recent.clips(),l=once(all.filter(x=>at.has(x.m.id)).sort((a,b)=>at.get(b.m.id)-at.get(a.m.id))).slice(0,15);return F.row(T('keepWatching'),l.map(x=>Card.moment(x.m,x.t,()=>open(l,x,T('keepWatching')),{line:LT.line(x.m)||x.t.name})))}
+function keep(){const at=Recent.clips(),l=once(all.filter(x=>at.has(x.m.id)).sort((a,b)=>at.get(b.m.id)-at.get(a.m.id))).slice(0,15);return F.row(T('keepWatching'),l.map(x=>Card.moment(x.m,x.t,()=>open(l,x,T('keepWatching')),{line:F.line(x)||x.t.name})))}
 const near=()=>$('mmMore').getBoundingClientRect().top<innerHeight+700;
 function more(){
  let guard=0;
  while(drawn<list.length&&near()&&guard++<8){
-  const part=list.slice(drawn,drawn+PAGE),nodes=part.map(x=>{const b=Card.moment(x.m,x.t,()=>watch(x),{line:LT.line(x.m)||x.t.name}),cell=el('div','mmCell'),dots=x.t.shelf?null:Safe.spot(x.t,x.m,skim,pour);b.title=LT.list(x.t.name,LT.line(x.m));b.dataset.k=keyOf(x);cell.append(b);if(dots)cell.append(dots);return cell});
+  const part=list.slice(drawn,drawn+PAGE),nodes=part.map(x=>{const b=Card.moment(x.m,x.t,()=>watch(x),{line:F.line(x)||x.t.name}),cell=el('div','mmCell'),dots=x.t.shelf?null:Safe.spot(x.t,x.m,skim,pour);b.title=LT.list(x.t.name,F.line(x));b.dataset.k=keyOf(x);cell.append(b);if(dots)cell.append(dots);return cell});
   if(!drawn){const cols=Math.max(1,getComputedStyle(grid).gridTemplateColumns.split(' ').length),k=cols*(innerWidth>760?2:3),put=(i,n)=>{if(n)nodes.splice(Math.min(nodes.length,i),0,n)};if(!chip){put(k*2,rows.near);put(k,rows.hot)}if(tall.length>3&&document.documentElement.dataset.shorts!=='hide')put(0,shorts());if(!chip&&Store.nick)put(0,keep())}
   drawn+=part.length;grid.append(...nodes);F.sharp()
  }
@@ -58,7 +60,7 @@ page.addEventListener('scroll',more,{passive:true});addEventListener('resize',()
 export async function draw(force=false){
  const mark=++turn,nick=Store.nick||'';
  if(!force&&!failed&&all.length&&owner===nick&&rev===Safe.rev&&performance.now()-loaded<180000){if(liveChips().join()!==cs.join())build();if(chip==='channel')air(true);else if(!grid.firstChild)pour();else more();Taste.ask();return}      // 보고 돌아오면 칩만 새로
- if(owner!==nick){chip='';all=[];list=[];tall=[];rows={};grid.replaceChildren()}
+ if(owner!==nick){chip=held;held='';all=[];list=[];tall=[];rows={};grid.replaceChildren()}
  if(!grid.firstChild&&chip!=='channel')say(el('span','',T('loadingDots')));
  try{await F.ready;await load();failed=false}catch{if(mark!==turn||page.hidden)return;failed=true;say(el('span','',T('listLoadFailed')),button('line small',T('loadFailedRetry'),()=>void draw(true)));return}
  if(mark!==turn||page.hidden)return;build();pour();Taste.ask()
