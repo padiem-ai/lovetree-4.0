@@ -4,6 +4,7 @@
 //   단 공개 아이디가 있는 회원만, 차단(양쪽)·숨김(그만 보기)·제재·탈퇴(아이디 없음)는 빠진다. 응답에는 공개 아이디(handle)만 싣는다.
 // · 빠졌다 수는 사람별 합계만 공개한다(누가 눌렀는지는 저장하지도 내보내지도 않는다).
 // · 표가 아직 없는 구간에는 읽기는 빈 값, 쓰기는 503으로 알린다.
+import { createHash } from 'node:crypto';
 import { ApiError } from './errors.js';
 import { firstSaveError } from './first-save.js';
 import { ownerHiddenBy } from './viewer-hides.js';
@@ -12,12 +13,18 @@ import { rateRequest, retryAfterHeaders, REQUEST_RATE_LIMITS, trustedClientIp } 
 import { ROLE_TESTER, ROLE_UNKNOWN, isAiTesterRole } from './admin-roles.js';
 import { publicSanctionHidden } from './member-sanctions.js';
 import { characterField } from './handles.js';
+import { PERSON_BOOK } from './person-names.js';
 
-// 화면의 고정 인물 이름표(2판 people.js LIST 와 같은 21명). 없는 이름표는 받지 않는다.
+// 처음부터 있던 21명의 이름표. 그 밖의 사람과 그룹은 이름 책(person-names.js)에 있는 것만 받는다. 둘 다 아니면 받지 않는다.
 export const V5_PEOPLE_IDS = Object.freeze([
   'karina', 'woni', 'minami', 'wonyoung', 'wonhee', 'sullyoon', 'ian', 'wonbin', 'yeosang', 'san',
   'jungkook', 'v', 'suga', 'jimin', 'rm', 'iu', 'dicaprio', 'werner', 'delon', 'phoenix', 'pitt'
 ]);
+// 이름 책의 번호는 한글이 든 'u:이름' 꼴이라 표가 받는 꼴(소문자 · 숫자 24자)로 바꾸어 담고, 내보낼 때 되돌린다. 표와 제약은 그대로다.
+const codeOf = id => 'u-' + createHash('sha256').update(id).digest('hex').slice(0, 20);
+const CODES = new Map(PERSON_BOOK.filter(id => !V5_PEOPLE_IDS.includes(id)).map(id => [id, codeOf(id)])), NAMES = new Map([...CODES].map(([id, code]) => [code, id]));
+// 담긴 번호 → 화면의 번호. 이름 책에서 빠진 사람은 빈 글
+export const personOf = code => (V5_PEOPLE_IDS.includes(code) ? code : NAMES.get(code) || '');
 export const V5_PEOPLE_LIMITS = Object.freeze({ collectsPerAccount: 200, collectors: 200, fallsTop: 5, loveesList: 60 });
 const PERSON_ID = /^[a-z0-9_-]{1,24}$/;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -32,6 +39,8 @@ const isPlainObject = value => !!value && typeof value === 'object' && !Array.is
 
 export function cleanPersonId(value) {
   if (typeof value !== 'string') throw invalidPerson();
+  const said = CODES.get(value.trim());
+  if (said) return said;
   const id = value.trim().toLowerCase();
   if (!PERSON_ID.test(id)) throw invalidPerson();
   if (!V5_PEOPLE_IDS.includes(id)) throw unknownPerson();
@@ -128,13 +137,13 @@ export function createV5PeopleService({
         try { on = (await repo.listCollects({ productId, subjectId: viewerSubjectId })).includes(id); } catch { on = false; }
       }
       const fallsToday = await repo.fallCount({ productId, personId: id, day });
-      return { person: id, on, fallsToday, collectors };
+      return { person: personOf(id), on, fallsToday, collectors };
     },
 
     async collectList({ subjectId }) {
       if (!subjectId) throw new ApiError(401, 'auth_required', '로그인이 필요해요.');
       const people = await repo.listCollects({ productId, subjectId });
-      return { people };
+      return { people: people.map(personOf).filter(Boolean) };
     },
 
     // 모으기 켜기·끄기: 주인(로그인)만, 사람 이름표는 정해진 목록만.
@@ -153,7 +162,7 @@ export function createV5PeopleService({
         const saved = await repo.removeCollect({ productId, subjectId, personId });
         if (saved.missing) throw unavailable();
       }
-      return { person: personId, on, people: await repo.listCollects({ productId, subjectId }) };
+      return { person: personOf(personId), on, people: (await repo.listCollects({ productId, subjectId })).map(personOf).filter(Boolean) };
     },
 
     // [빠졌다]: 로그인한 주인만, 사람마다 하루 한 번.
@@ -164,14 +173,14 @@ export function createV5PeopleService({
       const day = dayOf(now());
       const saved = await repo.addFall({ productId, subjectId, personId, day });
       if (saved.missing) throw unavailable();
-      return { person: personId, n: await repo.fallCount({ productId, personId, day }), created: saved.created === true };
+      return { person: personOf(personId), n: await repo.fallCount({ productId, personId, day }), created: saved.created === true };
     },
 
     // 오늘 많이 빠진 사람(합계만).
     async fallsToday() {
       const day = dayOf(now());
       const rows = await repo.fallsOn({ productId, day, limit: V5_PEOPLE_LIMITS.fallsTop });
-      return { day, rows: rows.filter(row => V5_PEOPLE_IDS.includes(row.personId) && row.n > 0) };
+      return { day, rows: rows.map(row => ({ ...row, personId: personOf(row.personId) })).filter(row => row.personId && row.n > 0) };
     }
   };
 }
@@ -231,7 +240,7 @@ export function createV5PeopleHandler({
       // #3060 A-1: 손님에게는 사람 화면(수집가·빠졌다 수)도 주지 않는다 — 빈 모양 200.
       if (!who) {
         const id = cleanPersonId(query(request, 'person'));
-        return { status: 200, body: { person: id, on: false, fallsToday: 0, collectors: [] }, headers: NO_STORE };
+        return { status: 200, body: { person: personOf(id), on: false, fallsToday: 0, collectors: [] }, headers: NO_STORE };
       }
       const out = await service.person({ personId: query(request, 'person'), viewerSubjectId: who.subjectId });
       return { status: 200, body: out, headers: NO_STORE };
