@@ -294,7 +294,18 @@ const Space51=(()=>{
    }
    return rows
  }
+ // 아직 안 심은 놀이: 심지 않은 결과를 다시 찾는 유일한 길이라 [내 트리]의 맨 아래에 둔다. 없으면 자리도 없다(디자인에 없는 줄)
+ const wait=el('section','lane'),waitRail=el('div','rail');let playsAt=0;
+ {const h=el('header');h.append(el('h2','',T('laneUnplanted')));wait.id='spWait';wait.hidden=true;wait.append(h,el('p','laneWhy',T('whyUnplantedPlays')),waitRail);days.after(wait)}
+ function waiting(){
+   const list=tab==='trees'||!Store.trees.length?Home.waiting():[];wait.hidden=!list.length;waitRail.replaceChildren(...list);
+   // 다른 기기에서 끝낸 판도 보이게 1분이 지난 뒤 다시 오면 다시 묻는다
+   if(Store.nick&&Date.now()-playsAt>60000){playsAt=Date.now();const was=Store.nick;Store.refreshPlays().then(()=>{if(!page.hidden&&Store.nick===was)waiting()},()=>{})}
+ }
  function draw(land=''){
+   paint(land);waiting()
+ }
+ function paint(land){
    ++turn;const ts=Store.trees;$('mixGo').hidden=$('spGather').hidden=!ts.length;Tidy.go.textContent=T('td_title');Tidy.go.hidden=!Tidy.on()||!ts.length;books.textContent=T('sb_sentGo');lists.textContent=T('pl_title');forget.textContent=T('sp_recentCut');folder.textContent=T('newFolder');folder.hidden=!ts.length;sameDay(ts);people();
    const f=folders().find(f=>f.id===fold);if(!f||land)fold='';
    if(land){tab='trees';rack=false}
