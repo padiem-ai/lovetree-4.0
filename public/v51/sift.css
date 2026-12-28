@@ -5,7 +5,7 @@
 .siftLow[hidden],.siftDrop[hidden],.siftSay[hidden]{display:none}
 .siftSort{display:flex;flex:none;gap:22px;height:40px;align-items:center}
 :is(#treesPage,#loveesPage) .siftSort{margin-left:0}
-.siftSort button{position:relative;height:40px;padding:0;font-size:18px;font-weight:700;letter-spacing:-.04em;color:color-mix(in srgb,var(--ink) 45%,transparent);background:none;border-radius:0;white-space:nowrap}
+.siftSort button{position:relative;height:40px;padding:0;font-size:18px;font-weight:700;letter-spacing:-.04em;color:color-mix(in srgb,var(--ink) 65%,transparent);background:none;border-radius:0;white-space:nowrap}
 .siftSort button[aria-pressed=true]{color:var(--ink);font-weight:820}
 .siftSort button:hover{color:var(--ink)}
 .siftSort button::before{content:"";position:absolute;inset:-2px -10px}

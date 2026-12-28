@@ -1,5 +1,5 @@
 'use strict';
-// #3094 묶음 ㄱ: 공유창. /v5/share.js 를 갈라 8곳과 영상만/메모도 함께를 더한다.
+// #3094 공유창. /v5/share.js 에서 갈라졌다
 // #3135: 창을 여는 것만으로는 링크를 만들지도 공개로 바꾸지도 않는다. [링크 복사]나 앱 단추를 누른 때에만 만들고,
 //  누르기 전에 주소를 아는 사람에게 보인다는 것을 알린다. 미리 보기 그림은 링크 없이 기기에서 그린다.
 const Share=(()=>{
@@ -258,6 +258,7 @@ const Share=(()=>{
      // 첫 조회에 실패하면 범위는 바꾸지 않고, 화면에 보일 값만 다시 읽는다.
      if(from==='unknown')after=await readRange(key);
      else if(from!==to){
+       if(to==='public'&&Lang.now==='ko'&&readLocal('openAsked')!=='1'&&(!await (await import('/v51/openask.js')).ask(tree)||TreePage.tree!==tree))return;
        if(to==='private'&&before.activeShares.length){
          const ok=await LT.ask(T('treeCloseLinksAsk'),{okLabel:T('onlyMe'),cancelLabel:T('cancel')});
          if(!ok||TreePage.tree!==tree){after=await readRange(key);return}
@@ -274,7 +275,7 @@ const Share=(()=>{
      markOpen(tree,after)
    }
    if(TreePage.tree?.key!==key)return;
-   if(from!=='unknown'&&rangeOf(after)===to)LT.toast(T(to==='public'?'itShowsInExplore':to==='link'?'treeLinkHint':'onlyYouCanSeeThis'));
+   if(from!=='unknown'&&rangeOf(after)===to)LT.toast(T(to==='public'?tree.moments.length<2&&LANG.openOneYet?'openOneYet':'itShowsInExplore':to==='link'?'treeLinkHint':'onlyYouCanSeeThis'));
    else if(!sanctionErr(error))LT.toast(T('pleaseTryAgain'))
  }
  const menu=$('treeRanges');

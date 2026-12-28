@@ -629,7 +629,7 @@ test('#3213 휴대폰 트리 화면: 머리 한 줄 · 원본 보기 · 내 걸�
     assert.deepEqual([head.line, head.order, head.gone, head.over <= 0], [true, true, [0, 0], true], width + ': 머리는 이름 · ⋯ · 공유 한 줄이다 ' + JSON.stringify(head)); assert.ok(head.h <= 49, width + ': 머리 높이 ' + head.h);
     for (const s of ['#pkMore', '#treeSend', '#treeBack']) { const z = await p.evaluate(zone, s); assert.ok(z.hitW >= 43.5 && z.hitH >= 43.5, width + ' ' + s + ' 누름 칸 ' + JSON.stringify(z)); }
     await press51(p, '#seeMenu'); assert.deepEqual((await p.locator('#momentMenu button').allInnerTexts()).filter((x) => /나만 보기|이야기책|이름 바꾸기|트리 고치기/.test(x)), ['이름 바꾸기', '나만 보기', '이야기책', '트리 고치기 · 삭제'], width + ': 트리의 일은 ⋯ 안에 있다');
-    await p.locator('#momentMenu').getByRole('button', { name: '나만 보기', exact: true }).click(); await p.locator('#treeRanges [data-range=public]').click(); await leafUntil(p, () => document.getElementById('treeOpen').textContent === '모두에게 공개');
+    await p.locator('#momentMenu').getByRole('button', { name: '나만 보기', exact: true }).click(); await p.locator('#treeRanges [data-range=public]').click(); if (await p.evaluate(() => localStorage.getItem('lt72.openAsked') !== '1')) await p.locator('.tbAsk .yes').click(); await leafUntil(p, () => document.getElementById('treeOpen').textContent === '모두에게 공개');
     // 34-7
     await dev.go('/v51/tree?t=' + key); await leafUntil(p, () => typeof TreePage === 'object' && !!TreePage.tree && !document.getElementById('seeOut').hidden);
     await press51(p, '#seeMenu'); assert.equal(await p.locator('#momentMenu').getByRole('button', { name: '원본 보기', exact: true }).isVisible(), true); await p.keyboard.press('Escape');

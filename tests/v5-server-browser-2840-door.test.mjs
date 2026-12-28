@@ -119,7 +119,7 @@ test('#3376 대문 첫 줄: 일곱 친구의 차례와 한마디, 누르면 그 
   assert.equal(await p.evaluate(() => location.pathname), '/v51/', '친구를 눌러도 다른 화면으로 가지 않는다');
   const w = await page(browser, server.origin, { width: 1366 }); await w.go('/v51/'); await front(w.p);
   const dots = () => w.p.evaluate(() => [...document.getElementById('door').shadowRoot.querySelectorAll('#progress button')].map((b) => [b.getAttribute('aria-current') === 'true', Math.round(b.getBoundingClientRect().height)]));
-  assert.deepEqual((await dots()).map((x) => x[0]), [true, ...Array(11).fill(false)], '점은 열둘이고 첫 칸부터 켜진다'); assert.deepEqual(new Set((await dots()).map((x) => x[1])), new Set([24]));
+  assert.deepEqual((await dots()).map((x) => x[0]), [true, ...Array(11).fill(false)], '점은 열둘이고 첫 칸부터 켜진다'); assert.deepEqual(new Set((await dots()).map((x) => x[1])), new Set([44]), '누름 칸은 세로 44');
   assert.ok(await w.p.evaluate(() => parseFloat(getComputedStyle(document.getElementById('door').shadowRoot.querySelector('#progress button'), '::after').width) >= 44), '누름 칸은 가로 44');
   await inDoor(w.p, '#progress button').nth(6).click(); await w.p.waitForFunction(() => document.getElementById('door').shadowRoot.querySelectorAll('#progress button')[6].getAttribute('aria-current') === 'true', null, { timeout: 8000 });
   assert.deepEqual([g.errors, w.errors], [[], []]);

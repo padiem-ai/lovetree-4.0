@@ -21,7 +21,7 @@ export const WORDS = {
   pt_goSay: ['영상 보기', 'Watch the video', '動画を見る', 'Ver el video', 'Ver o vídeo', 'ดูวิดีโอ'],
   pt_shutSay: ['영상 끄기', 'Stop the video', '動画を閉じる', 'Cerrar el video', 'Fechar o vídeo', 'ปิดวิดีโอ'],
   pt_fullSay: ['영상을 화면 가득', 'Fill the screen with the video', '動画を画面いっぱいに', 'Video a pantalla completa', 'Vídeo em tela cheia', 'ดูวิดีโอเต็มจอ'],
-  pt_addSay: ['순간 더 담기', 'Save more moments', '瞬間をもっと保存', 'Guardar más momentos', 'Salvar mais momentos', 'เก็บโมเมนต์เพิ่ม'],
+  pt_addSay: ['이 트리에 담기', 'Save more moments', '瞬間をもっと保存', 'Guardar más momentos', 'Salvar mais momentos', 'เก็บโมเมนต์เพิ่ม'],
   pt_pack: ['묶음 고르기', 'Choose a set', 'まとまりを選ぶ', 'Elegir un grupo', 'Escolher um grupo', 'เลือกชุด'],
   pt_packPrev: ['앞 묶음', 'Previous set', '前のまとまり', 'Grupo anterior', 'Grupo anterior', 'ชุดก่อนหน้า'],
   pt_packNext: ['다음 묶음', 'Next set', '次のまとまり', 'Grupo siguiente', 'Próximo grupo', 'ชุดถัดไป'],

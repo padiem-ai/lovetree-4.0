@@ -1,0 +1,23 @@
+{
+  "expo": {
+    "name": "러브트리 시험",
+    "slug": "lovetree-lab",
+    "version": "0.1.0",
+    "platforms": [
+      "android",
+      "ios"
+    ],
+    "android": {
+      "package": "net.padiem.lovetree.lab",
+      "blockedPermissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.SYSTEM_ALERT_WINDOW"
+      ]
+    },
+    "ios": {
+      "bundleIdentifier": "net.padiem.lovetree.lab"
+    }
+  }
+}
