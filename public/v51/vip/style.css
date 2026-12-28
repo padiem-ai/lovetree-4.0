@@ -164,7 +164,7 @@ body[data-scr="seat"] #who{display:none}
   #sS{display:none}
   #seat .bar .btn{font-size:14px;padding:0 12px}
   #seat #up{order:9;margin-top:auto}
-  #seat .vx{position:static}
+  #seat .vx{position:static;order:9;margin-top:auto}
   #dock{left:auto;right:0;top:0;bottom:0;translate:none;width:var(--rw);max-width:none;justify-content:center;padding:6px;background:#0b0916}
   #feelRow{flex-direction:column;gap:8px}
   .fc5{width:52px;height:52px;font-size:13.5px}
@@ -203,7 +203,7 @@ html.tour :is(#who,.hint){display:none!important}
 .turnTip{position:static;margin:4px auto 0;display:flex;align-items:center;gap:10px;width:max-content;max-width:92vw;padding:8px 8px 8px 16px;border-radius:24px;background:#fff9ed;color:#14121b;font-size:15px;font-weight:700;letter-spacing:-.04em;box-shadow:0 8px 26px #0008}.turnTip button{min-height:44px;padding:0 15px;border:0;border-radius:22px;background:#8652ff;color:#fff;font-weight:750;font-size:14px;white-space:nowrap}
 html.tour :is(#syncGo,.sync,#syncMsg,#pTalk h2 small){display:none!important}
 @media(max-width:900px){html.tour #seat :is(#stick,#folds,#seatRow){display:none!important}html.tour #wide{display:inline-flex}}
-.vx{display:grid;place-items:center;flex:none;width:44px;height:44px;padding:0;border-radius:50%;border:1.5px solid rgba(246,239,226,.38);background:rgba(20,18,27,.78);color:#f6efe2}.vx svg{width:20px;height:20px}.vx:hover{background:#f6efe2;color:#14121b}#tickets .vx{position:fixed;right:14px;top:14px;z-index:6}
+.vx{flex:none;height:44px;padding:0 16px 0 13px;border:1px solid var(--hair);background:rgba(20,18,27,.78);color:#f6efe2;font-size:16px;font-weight:700;letter-spacing:-.045em;white-space:nowrap}.vx:hover{background:#f6efe2;color:#14121b}#tickets .vx{position:fixed;left:14px;top:14px;z-index:6}html:not(.tour) :is(#toTk,#exTk,#up){display:none!important}
 @media(max-width:900px) and (orientation:portrait){#seat #src{max-width:27vw}}
 html.tour #hall :is(#toTk,#out){display:none!important}
 .sb.photo:not([style*="left"]){visibility:hidden}
@@ -315,7 +315,7 @@ body[data-room=sport] #screen{transform:none!important}
   body[data-room=sport] #seat:not(.feeling):not(.lining) #seatRow{display:flex;flex-direction:column;align-items:stretch;overflow-y:auto;max-height:100%}
   body[data-room=sport] #seatRow .chip{padding:0 4px;letter-spacing:-.05em;font-size:15px}
 }
-@media (max-width:520px){body[data-room=sport] .th h1{font-size:27px;padding-right:44px;margin-left:-6px}}
+@media (max-width:520px){body[data-room=sport] .th h1{font-size:27px}}
 .turnTip~.tipB{display:none}
 @media (max-width:759px) and (min-height:501px){body[data-room=sport] #msg:has(.eyeN){flex-wrap:nowrap;padding-left:4px}body[data-room=sport] #msg:has(.eyeN)>span{display:none}}
 

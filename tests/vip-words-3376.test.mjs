@@ -40,7 +40,7 @@ test('다가가기의 index.html 에 적힌 글은 표와 같다', async () => {
 test('받침에 맞는 조사와 자리 값을 넣는다', async () => {
   globalThis.location ??= { search: '' }; const { VW } = await import('../public/v51/vip/words.js');
   assert.equal(VW('app28', { n: '여상' }), '여상이'); assert.equal(VW('app28', { n: '지수' }), '지수가'); assert.equal(VW('app216', { name: '산' }), '산으로 가기'); assert.equal(VW('app216', { name: '정국 앞자리' }), '정국 앞자리로 가기'); assert.equal(VW('app216', { name: '1층 왼쪽 길' }), '1층 왼쪽 길로 가기');
-  assert.equal(VW('ticket11', { n: 0 }), '티켓 지갑 0'); assert.equal(VW('없는 열쇠'), '없는 열쇠');
+  assert.equal(VW('ticket11', { n: 0 }), '티켓북 0'); assert.equal(VW('없는 열쇠'), '없는 열쇠');
 });
 
 test('다가가기가 이 기기에 적는 이름은 모두 개인정보 목록에 있고, 나가면 보기 설정만 남는다', async () => {
@@ -51,7 +51,7 @@ test('다가가기가 이 기기에 적는 이름은 모두 개인정보 목록�
   const box = (o) => { const b = Object.create({ getItem(k) { return k in this ? this[k] : null; }, setItem(k, v) { this[k] = String(v); }, removeItem(k) { delete this[k]; } }); return Object.assign(b, o); };
   const all = Object.fromEntries([...keys].filter((k) => k !== 'away').map((k) => ['vip1633.' + k, '1'])); globalThis.localStorage = box({ ...all, 'lt72.seenVip': '1', 'vip1633.away.me': '1', 'vip1633.away.other': '1', 'lt72.lang': 'ko' }); globalThis.sessionStorage = box({ ...all, 'lt72.vipFrom': '/v51/play' });
   const { dropVip } = await import('../public/v51/keep.js'); dropVip('me');
-  assert.deepEqual(Object.keys(localStorage).sort(), ['lt72.lang', 'vip1633.ahead', 'vip1633.autoTold', 'vip1633.away.other', 'vip1633.howTold', 'vip1633.loop', 'vip1633.sort', 'vip1633.stickTold', 'vip1633.ticketMat', 'vip1633.turned']); assert.equal(sessionStorage.getItem('lt72.vipFrom'), null);
+  assert.deepEqual(Object.keys(localStorage).sort(), ['lt72.lang', 'vip1633.ahead', 'vip1633.autoTold', 'vip1633.away.other', 'vip1633.eyeTap', 'vip1633.loop', 'vip1633.sort', 'vip1633.stickTold', 'vip1633.ticketMat', 'vip1633.turned']); assert.equal(sessionStorage.getItem('lt72.vipFrom'), null);
 });
 
 test('보내는 주소는 5.1 의 다가가기이고, 5.1 에 없는 주소로 가지 않는다', async () => {
