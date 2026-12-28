@@ -294,7 +294,7 @@ function place(W,H,K,tall,end,m,foot,solo,id){
  if(tall){
   // 러비톡은 세로 화면에서 영상을 위에, 대화를 아래에 둔다(11판). 아래 대화가 보이도록 영상 높이에서 대화 자리를 남긴다.
   const talk=id==='talk',keep=talk?Math.min(260,Math.max(150,H*.34)):0;
-  const fh=Math.max(200,talk?(m.vertical?Math.min(H-keep-20,innerHeight*.705):Math.min(W/r,H-keep-20)):(m.vertical?Math.min(H-44,innerHeight*.705):Math.min(H*.62,W/r))),fw=Math.min(W,fh*r),rest=H-fh,lh=K.quiet&&!end&&!u&&fit!=='under'?0:Math.min(rest*.5,u?96:clamp(H*.115,K.when?64:40,92));
+  const fh=Math.max(200,talk?(m.vertical?Math.min(H-keep-20,innerHeight*.705):Math.min(W/r,H-keep-20)):(m.vertical?Math.min(H-44,innerHeight*.705):Math.min(H*.62,W/r))),fw=Math.min(W,Math.max(200,fh*r)),rest=H-fh,lh=K.quiet&&!end&&!u&&fit!=='under'?0:Math.min(rest*.5,u?96:clamp(H*.115,K.when?64:40,92));
   return turn({film:[(W-fw)/2,0,fw,fh],line:[p,fh+4,W-2*p,lh],under:u?[p,fh+4,W-2*p,lh]:null,notes:fit==='under'?[[p,fh+6,W-2*p,lh],[p,fh+6,W-2*p,lh]]:null,art:[fit==='under'?0:p,fh+lh+8,fit==='under'?W:W-2*p,rest-lh-12]})
  }
  if(m.vertical){

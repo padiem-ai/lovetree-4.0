@@ -340,7 +340,7 @@ test('#3213 88-1 768 폭 러비톡: 답장 뒤 영상이 폭을 다 쓰고 대�
   await board(b.p).locator('#send').click(); await count(a, 2);
   await board(a.p).locator('#send').click(); await count(a, 3);
   const reply = await geo(a.p);
-  assert.match(reply.boardText, /1:55/, '셋째 장면(가로 영상)이 대화에 있다');
+  assert.match(reply.boardText, /4:12/, '셋째 장면(가로 영상)이 대화에 있다');
   assert.ok(Math.abs(reply.film[2] - reply.sc[2]) <= 4, '답장 뒤 영상이 폭을 다 쓴다 ' + JSON.stringify(reply));
   assert.ok(reply.film[3] < reply.film[2] && reply.film[3] >= 200, '가로 영상 비율 ' + reply.film);
   assert.ok(reply.board[1] >= reply.film[5] - 1, '대화는 영상 아래 ' + JSON.stringify(reply)); assert.ok(reply.board[3] >= 100, '대화 칸이 보인다 ' + JSON.stringify(reply));
