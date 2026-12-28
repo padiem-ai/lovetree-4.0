@@ -6,7 +6,7 @@ import { skip, launchBrowser } from './helpers/v5-server-2840-browser.mjs';
 
 const OPT = { skip: REQUIRE ? false : skip, timeout: 150000 };
 const NAMES = ['뭐야, 이 사람?', '세계 첫눈', '취향 월드컵', '취향 닮은 러비 찾기', '어느새 밤샘', '빠져든 하루', '어디까지 버텨?', '영상 퀴즈', '추억 역주행', '러비톡', '어디서 멈출래?', '함께 키우는 트리'];
-const SAYS = ['트리', '순간 하나', '트리 · 순간 16', '', '트리 · 순간 5', '트리 · 순간 6', '트리 · 순간 5', '트리 · 순간 6', '트리 · 순간 3', '트리 · 둘이 번갈아', '순간 하나', '트리 · 순간 6'];
+const SAYS = ['이름 모르고 먼저 보기. 궁금하면 눌러서 누구인지 봐요', '몇 초 만에 반했나? 다른 나라 팬과 견줘요', '둘 중 하나씩 골라 내 우승을 뽑아요', '나와 같은 초에 멈춘 사람을 찾아요', '딱 한 편만… 몇 편까지 보게 될까?', '이름도 몰랐다가 팬이 되는 다섯 장면', '웃으면 져요. 몇 번째까지 버틸까?', '영상을 보고 연도와 순서를 맞혀요', '요즘 무대에서 데뷔 때로 되감아요', '말 대신 영상 장면으로 답장해요', '사람들이 제일 많이 돌려 본 순간 맞히기', '친구와 한 장면씩 번갈아 이어요'];
 async function start(t, opt = {}) {
   const server = await startV5Server({ root: SITE, people: [], ...opt }), browser = await launchBrowser();
   t.after(async () => { await browser.close(); await server.close(); });

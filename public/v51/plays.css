@@ -20,7 +20,7 @@
 #plays .plBlindR{display:flex;gap:10px;flex:none}#plays .plBlindR i{display:grid;place-items:center;width:62px;height:62px;border-radius:50%;background:#ffffff1f;border:2px solid #ffffff59;font-style:normal;font-size:18px;font-weight:800;transition:transform .25s}#plays .plBlindR .on{background:#ffd66b;border-color:#ffd66b;color:#2a1d52;transform:scale(1.16)}
 #plays .plPal{background:linear-gradient(100deg,#ffe26a,#ffc65a);color:#2a2005}#plays .plPal .plBlindT small{color:#5b4812}#plays .plPal i{background:#fff6;border-color:#fff}#plays .plPal i img{width:74%;filter:brightness(0) opacity(.32)}
 #plays .plSay{font-size:13.5px}
-#plays .plMv{margin-bottom:16px;background:#1d1929;color:#fbfaf6}#plays .plMv .plBlindR i{width:auto;min-width:132px;padding:0 18px;border-radius:18px;background:#ffd84a;border-color:#ffd84a;color:#17131c;font-size:28px;font-weight:850;font-variant-numeric:tabular-nums}
+#plays .plMv{background:#1d1929;color:#fbfaf6}#plays .plMv .plBlindR i{width:auto;min-width:132px;padding:0 18px;border-radius:18px;background:#ffd84a;border-color:#ffd84a;color:#17131c;font-size:28px;font-weight:850;font-variant-numeric:tabular-nums}
 #plays .plLabels{display:flex;gap:7px;overflow-x:auto;scrollbar-width:none;padding:2px 2px 12px;margin-top:2px}#plays .plLabels::-webkit-scrollbar{display:none}
 #plays .plLabels button{position:relative;flex:none;height:36px;padding:0 14px;border:0;border-radius:18px;background:color-mix(in srgb,var(--ink) 8%,transparent);color:var(--ink);font:inherit;font-size:14.5px;font-weight:700;letter-spacing:-.04em}#plays .plLabels [aria-pressed=true]{background:var(--ink);color:var(--bg)}
 /* 보이는 크기는 디자인 그대로 두고 누름 칸만 44 로 넓힌다 */

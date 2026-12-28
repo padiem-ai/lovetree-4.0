@@ -59,6 +59,21 @@ export const DARE = {
   first: ['네 최애도 첫눈에 알아보나 친구한테 물어봐'],
   rest: ['네 최애 장면으로 바꾸면 훨씬 재밌을걸']
 };
+// 카드만 보고 무엇을 하는 놀이인지 알게 하는 한 줄(디자인 11판 card.js 의 HOW9). 한국어 화면에서만 쓴다
+export const HOW = {
+  whothis: '이름 모르고 먼저 보기. 궁금하면 눌러서 누구인지 봐요',
+  first: '몇 초 만에 반했나? 다른 나라 팬과 견줘요',
+  cup: '둘 중 하나씩 골라 내 우승을 뽑아요',
+  kin: '나와 같은 초에 멈춘 사람을 찾아요',
+  binge: '딱 한 편만… 몇 편까지 보게 될까?',
+  yeo: '이름도 몰랐다가 팬이 되는 다섯 장면',
+  laugh: '웃으면 져요. 몇 번째까지 버틸까?',
+  v: '영상을 보고 연도와 순서를 맞혀요',
+  past: '요즘 무대에서 데뷔 때로 되감아요',
+  talk: '말 대신 영상 장면으로 답장해요',
+  stop: '사람들이 제일 많이 돌려 본 순간 맞히기',
+  relay: '친구와 한 장면씩 번갈아 이어요'
+};
 const MORE = {};
 export const keys = Object.keys(KO);
 export const PW = (k, v = {}) => (MORE[globalThis.Lang?.now]?.[k] ?? KO[k] ?? k).replace(/\{(\w+)\}/g, (_, x) => v[x] ?? '');
