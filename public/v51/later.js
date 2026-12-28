@@ -13,8 +13,8 @@ const Storybook=(()=>{
 
  // ---------- 이야기책 ----------
  const load=later('/v51/storybook.js','Storybook');let book=null,seq=0;
- // 받는 사이에 다른 것을 부르거나 화면을 떠나면 앞의 것은 열지 않는다
- const call=k=>(...a)=>{const my=++seq;return book?book[k](...a):load().then(b=>{book=b;if(my===seq)return b[k](...a)},()=>{if(my===seq)lost()})};
+ // 받는 사이에 다른 것을 부르거나 다른 주소로 가면 앞의 것은 열지 않는다. 같은 화면이 다시 그려지는 것(drop)은 떠난 것이 아니다
+ const call=k=>(...a)=>{const my=++seq,at=location.pathname,same=()=>my===seq&&at===location.pathname;return book?book[k](...a):load().then(b=>{book=b;if(same())return b[k](...a)},()=>{if(same())lost()})};
  if(/\/story\/?$/.test(location.pathname))void load().catch(()=>{});      // 받은 책의 주소로 바로 열었다: 회원 확인을 기다리는 동안 함께 받는다
  // 화면이 선 뒤 한가할 때 미리 받아 두어, 처음 누를 때 기다리지 않게 한다. 데이터를 아끼는 기기에서는 누를 때 받는다
  addEventListener('load',()=>{const t=setInterval(()=>{
@@ -25,6 +25,6 @@ const Storybook=(()=>{
  const own=t=>!!(t&&t.mine&&t.key&&!t.mix),weave=call('weave');let on=null,from=null;
  const treeGo=button('line small',T('sb_book'),()=>weave(on),T('sb_title'));treeGo.id='treeBook';treeGo.hidden=true;$('treeSend').after(treeGo);
  const shareGo=button('',T('sb_title'),()=>{const t=from;$('share').close();weave(t)});shareGo.id='shareBook';shareGo.hidden=true;$('share').append(shareGo);
- return {weave,mine:call('mine'),sent:call('sent'),receive:call('receive'),drop(){seq++;book?.drop()},
+ return {weave,mine:call('mine'),sent:call('sent'),receive:call('receive'),drop(){book?.drop()},
   entry(t){on=t;treeGo.hidden=!own(t)},shared(t){from=t;shareGo.hidden=!own(t)},get at(){return book?.at??-1}}
 })();

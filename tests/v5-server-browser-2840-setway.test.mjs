@@ -57,7 +57,9 @@ test('#3376 쓸 때 받기: 화면이 서기 전에는 받지 않고, 못 받으
   // 미리 받기에 실패했어도 누르면 다시 받는다
   await p.evaluate(() => Storybook.weave()); await p.locator('#toast', { hasText: /다시/ }).waitFor({ timeout: 8000 }); assert.equal(await p.locator('#storyRead').count(), 0);
   block = false; let free; hold = new Promise((ok) => { free = ok; });
-  await p.evaluate(() => { void Storybook.weave(); Storybook.drop(); }); free(); hold = null; await p.waitForTimeout(1500); assert.equal(await p.locator('#storyRead[open]').count(), 0, '받는 사이에 떠났으면 열리지 않는다');
+  await p.evaluate(() => { void Storybook.weave(); LT.go('/trees'); }); await p.waitForFunction(() => location.pathname === '/v51/trees'); free(); hold = null; await p.waitForTimeout(1500); assert.equal(await p.locator('#storyRead[open], #storyMake[open]').count(), 0, '받는 사이에 떠났으면 열리지 않는다');
+  // 받는 사이에 같은 화면이 다시 그려져도(회원 확인 · 새 소식) 누른 것은 열린다
+  hold = new Promise((ok) => { free = ok; }); await space(dev); await p.evaluate(() => { void Storybook.sent(); Storybook.drop(); }); free(); hold = null; await p.locator('#storyMake[open]').waitFor({ timeout: 15000 }); assert.equal(await p.locator('#smTitle').innerText(), '보낸 이야기책'); await p.keyboard.press('Escape');
   await p.evaluate(() => void Storybook.weave()); await p.locator('#storyRead[open] .st-cover').waitFor({ timeout: 15000 }); await p.keyboard.press('Escape');
   await p.evaluate(() => document.getElementById('listGo').click()); await p.locator('#playlistImport[open] #pliUrl').waitFor({ timeout: 15000 });
 });
