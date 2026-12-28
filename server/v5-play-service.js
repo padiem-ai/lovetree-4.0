@@ -9,6 +9,7 @@
 // · 표가 아직 없는 구간(마이그레이션 적용 전)에는 읽기는 빈 목록, 쓰기는 503으로 알린다.
 import { randomBytes } from 'node:crypto';
 import { ApiError } from './errors.js';
+import { ownerHiddenBy } from './viewer-hides.js';
 import { keptPlan } from './kept-values.js';
 import { storedTreeIds } from './workspace-stored.js';
 import { parsePrincipal } from './principal.js';
@@ -244,12 +245,7 @@ export function createV5PlayService({ repo, productId, workspaceRepo = null, sha
       } catch {}
     }
     if (await publicSanctionHidden(communityRepo, { productId, subjectId })) return '';
-    if (communityRepo?.listViewerHides && viewerSubjectId) {
-      try {
-        const rows = await communityRepo.listViewerHides({ productId, subjectId: viewerSubjectId });
-        if ((Array.isArray(rows) ? rows : []).some(row => row && row.kind === 'owner' && String(row.itemId || '') === subjectId)) return '';
-      } catch {}
-    }
+    if (await ownerHiddenBy(communityRepo, { productId, viewerSubjectId, subjectId, handle })) return '';
     if (admin?.roleFor) { try { const role = await admin.roleFor({ productId, subjectId }); if (role === 'tester' || role === 'ai_customer' || role === 'unknown') return ''; } catch {} }
     return handle;
   }

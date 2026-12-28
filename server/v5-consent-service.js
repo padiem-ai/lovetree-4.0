@@ -8,6 +8,7 @@
 // · 계산은 server/v5-kin-service.js 가 한다(#3213). 결과는 저장하지 않는다.
 // · 표가 아직 없는 구간에는 읽기는 기본값, 쓰기는 503으로 알린다.
 import { ApiError } from './errors.js';
+import { firstSaveError } from './first-save.js';
 import { readStoredDocument } from './workspace-service.js';
 import { parsePrincipal } from './principal.js';
 import { rateRequest, retryAfterHeaders, REQUEST_RATE_LIMITS, trustedClientIp } from './rate-limit.js';
@@ -192,7 +193,8 @@ export function createV5ConsentHandler({
       const mine = await handle(request);
       if (mine) return mine;
       return { status: 404, body: { error: { code: 'not_found', message: '요청을 찾을 수 없어요.' } }, headers: NO_STORE };
-    } catch (error) {
+    } catch (caught) {
+      const error = firstSaveError(caught);
       if (error instanceof ApiError) {
         return { status: error.status, body: { error: { code: error.code, message: error.message, ...(error.details || {}) } }, headers: retryAfterHeaders(NO_STORE, error) };
       }
