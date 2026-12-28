@@ -2,7 +2,8 @@
 //   말뜻은 정해 둔 규칙으로 읽고 바깥 AI 를 부르지 않는다. 모아 둔 상자와(말로 시킬 때) 유튜브(주소를 줄 때)에서만 찾고, 없는 것을 있다고 하지 않는다.
 //   work(말, 기억, 손) 은 async generator 다. 물음(ask)의 답과 끼어든 말은 next(값) 으로 돌아온다.
 import { openBox } from './box.js';
-import { sameTime, WHY } from './same.js';
+import { sameTime, hunt, WHY } from './same.js';
+import { chat, outside, CRISIS } from './ears.js';
 
 let BOX = null, 가방 = null;
 // 들판에서 친구들이 물어 온 것. 한 번 쓰면 비운다
@@ -37,6 +38,13 @@ async function* 찾기(c, q){
   if (가방 && 가방.q === q && 가방.up && 가방.up.length) { var b9 = 가방; 가방 = null; yield* 받기(c, q, b9); return; }
   if (!BOX) { yield step('기억 상자를 여는 중', .1); try { BOX = await openBox(); } catch (e) {} if (!BOX) { yield {t: 'clear'}; yield say('지금은 상자가 안 열려. 잠깐 뒤에 다시 말해 줘.'); return; } }
   var M = c.M, F = BOX.ears, p = F.read(q), r = F.find(p), n = Math.min(12, p.n || 6); c.기억.하는중 = '모으는 중: ' + 제목지기(q);
+  var tk = chat(q); if (tk) { yield {t: 'clear'}; yield say(tk.say, tk.opts); return; }
+  // 여기 없는 것은 유튜브에서 지금 찾는다. 거기에도 없으면 없다고 하고, 다녀오지 못했으면 까닭을 말한다
+  if (outside(p, r)) {
+    yield {t: 'echo', text: "'" + 제목지기(q) + "' 은 아직 여기 없어. 유튜브에 다녀올게."}; yield* 걸(c, step('유튜브에서 찾는 중', .2)); var y = await hunt(q);
+    if (y.items && y.items.length) { var g9 = yield* 걸기(c, q, y.items.map(function(x){ return {id: x.id, 제목: x.title, 초: x.len, 날: '', 세로: false, 시작: 0, 끝: 0, 줄: [x.id, '', x.title, x.by, 0, 0, x.len, '', '유튜브', 0, 2]}; }), n, '유튜브에서 ' + y.items.length + '개 찾았어'); if (!g9) return; yield say(M.몇(g9.items.length) + ' 개 걸었어. 유튜브에서 지금 찾아온 거라, 맞는지 눌러서 봐 줘.'); yield {t: 'card', k: 'list', 가지: g9.id}; yield* 물음(c, g9); return; }
+    if (!r.ids.length || !p.words.length) { yield {t: 'clear'}; yield say(y.items ? '유튜브에도 다녀왔는데 못 찾았어. 이름이나 말을 조금 바꿔 줄래?' : y.why === 'skip' ? '그건 내가 가진 데 없어. 누구를, 어떤 장면을 모을지 말해 줘.' : '그건 내가 가진 데 없어. ' + WHY[y.why], ['여상이 웃는 순간 모아 줘', '손흥민 관중석에서 본 골']); return; }
+  }
   if (!r.ids.length) { yield {t: 'clear'}; yield say(p.lost.length ? "'" + p.lost.slice(0, 2).join(' ') + "' 는 내가 가진 데서 못 찾았어. 유튜브 주소를 주면 거기서부터 찾아볼게." : '누구를, 어떤 장면을 모을지 말해 줘.', ['여상이 웃는 순간 모아 줘', '방탄 콘서트 직캠 여섯 개', '손흥민 관중석에서 본 골']); return; }
   yield {t: 'echo', text: 읽은말(p, q) + '찾아볼게.'}; var 골; try { 골 = await BOX.fill(r.ids.slice(0, n + 4)); } catch (e) { yield {t: 'clear'}; yield say('지금은 상자가 안 열려. 잠깐 뒤에 다시 말해 줘.'); return; }
   var g = yield* 걸기(c, q, 골.map(달), n, F.n.toLocaleString('ko-KR') + '개 가운데 ' + r.ids.length.toLocaleString('ko-KR') + '개 찾았어', r.ids.slice(골.length, 골.length + 60)); if (!g) return;
@@ -127,7 +135,7 @@ async function* 명령(c, o){
   if (k === '장부지움') { 손.장부빼기(o.id); yield 돈카드(c); yield say('지웠어. 이번 달은 모두 ' + c.M.원(손.장부합(손.오늘().slice(0, 7))) + '.'); }
 }
 var 맡김 = [
-  [/죽고 ?싶|죽을래|자해|사라지고 ?싶|끝내고 ?싶|살기 ?싫|죽어 ?버리/, 곁에], [/처음부터 ?다시|다 ?지워 ?줘|초기화/, 다시묻기], [/되돌려|되돌리|취소해|원래대로/, 되돌림], [/뭐 ?하고 ?있|맡긴 ?일/, 일목록], [/나에 ?대해|뭘 ?알아/, 아는것], [/어둡게|밝게/, 밝기],
+  [CRISIS, 곁에], [/처음부터 ?다시|다 ?지워 ?줘|초기화/, 다시묻기], [/되돌려|되돌리|취소해|원래대로/, 되돌림], [/뭐 ?하고 ?있|맡긴 ?일/, 일목록], [/나에 ?대해|뭘 ?알아/, 아는것], [/어둡게|밝게/, 밝기],
   [/^(그만|멈춰)/, 쉬는중], [/[\d,]+\s*원.*(적어|썼|샀|냈)/, 돈적기], [/얼마 ?썼|쓴 ?돈/, 돈보기],
   [/youtu\.?be.*\/|https?:\/\//i, 같은때], [/힘들|우울|지쳤|지친다|속상|슬퍼|울고 ?싶|기운 ?없/, 위로], [/(내 ?트리|심어)/, 심기], [/^(더|또)( |$)|더 ?(찾아|가져|보여|줘)|\d+ ?개 ?더/, 더], [/처음부터 ?(볼|봐|보)|^(틀어|재생|볼래)/, 보기], [/(빼 ?줘|빼|치워|내려 ?줘)[.!]?$/, 빼기]];
 export const 보기말 = ['여상이 웃는 순간 모아 줘', '방탄 콘서트 직캠 여섯 개', '메시 관중석에서 본 골', '페이커 여러 눈으로 보여 줘'];

@@ -783,7 +783,8 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
    }catch(error){await client.query('ROLLBACK').catch(()=>{});throw error;}finally{client.release();}
   },
   // #3063: 이야기책 신고는 같은 신고 표와 감사 기록을 쓰되, 공유 숨김 표에는 넣지 않는다.
-  async moderateStoryReport({productId,reportId,status,visibility,actorSubjectId,reason}){
+  // prefix: 번호의 앞 세 글자. 회원의 짧은 글(#3376) 신고도 같은 길로 처리한다.
+  async moderateStoryReport({productId,reportId,status,visibility,actorSubjectId,reason,prefix='sb.'}){
    void visibility;
    const client=await pool.connect();
    try{
@@ -791,9 +792,9 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
     await client.query(`SELECT 1 FROM lovetree_community_reports WHERE product_id=$1 AND report_id=$2 FOR UPDATE`,[productId,reportId]);
     const {rows}=await client.query(
      `UPDATE lovetree_community_reports SET status=$3,resolved_at=now(),resolved_by=$4
-       WHERE product_id=$1 AND report_id=$2 AND share_id LIKE 'sb.%' AND comment_id IS NULL AND moment_id IS NULL
+       WHERE product_id=$1 AND report_id=$2 AND left(share_id,3)=$5 AND comment_id IS NULL AND moment_id IS NULL
        RETURNING *`,
-     [productId,reportId,status,actorSubjectId]
+     [productId,reportId,status,actorSubjectId,prefix]
     );
     if(!rows[0]){await client.query('ROLLBACK');return null;}
     await client.query(

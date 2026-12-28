@@ -1844,3 +1844,197 @@ CREATE INDEX IF NOT EXISTS lovetree_v5_taps_video_idx
   ON lovetree_v5_taps (product_id, video_id);
 
 COMMENT ON TABLE lovetree_v5_taps IS '러브트리 5.1 세계 첫눈: 영상마다 손님이 누른 반한 초 한 줄(손님은 무작위 기기 번호)';
+
+-- #3376 공연 속마음(마이그레이션 v5-show-says-261228 과 같은 내용).
+CREATE TABLE IF NOT EXISTS lovetree_v5_show_says (
+  product_id text NOT NULL,
+  say_id text NOT NULL,
+  subject_id text NOT NULL,
+  show_key text NOT NULL,
+  body text NOT NULL,
+  feel text NOT NULL DEFAULT '',
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  hidden_at timestamptz,
+  PRIMARY KEY (product_id, say_id),
+  CONSTRAINT lovetree_v5_show_says_one UNIQUE (product_id, show_key, subject_id),
+  CONSTRAINT lovetree_v5_show_says_workspace_fk
+    FOREIGN KEY (product_id, subject_id)
+    REFERENCES lovetree_workspaces (product_id, subject_id) ON DELETE CASCADE,
+  CONSTRAINT lovetree_v5_show_says_id_check CHECK (say_id ~ '^sy\.[A-Za-z0-9_-]{24}$'),
+  CONSTRAINT lovetree_v5_show_says_show_len CHECK (char_length(show_key) BETWEEN 3 AND 200),
+  CONSTRAINT lovetree_v5_show_says_body_len CHECK (char_length(body) BETWEEN 1 AND 300),
+  CONSTRAINT lovetree_v5_show_says_feel_check CHECK (feel IN ('', '설렘', '웃음', '뭉클', '멋짐', '귀여움'))
+);
+CREATE INDEX IF NOT EXISTS lovetree_v5_show_says_show_idx
+  ON lovetree_v5_show_says (product_id, show_key, created_at DESC);
+CREATE INDEX IF NOT EXISTS lovetree_v5_show_says_owner_idx
+  ON lovetree_v5_show_says (product_id, subject_id);
+COMMENT ON TABLE lovetree_v5_show_says IS
+  'LoveTree 5.1 show notes a member chose to show to everyone (#3376). One row per member and show. Private notes are never stored. Deleted with the account.';
+
+CREATE TABLE IF NOT EXISTS lovetree_v5_show_say_hearts (
+  product_id text NOT NULL,
+  say_id text NOT NULL,
+  subject_id text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (product_id, say_id, subject_id),
+  CONSTRAINT lovetree_v5_show_say_hearts_say_fk
+    FOREIGN KEY (product_id, say_id)
+    REFERENCES lovetree_v5_show_says (product_id, say_id) ON DELETE CASCADE,
+  CONSTRAINT lovetree_v5_show_say_hearts_workspace_fk
+    FOREIGN KEY (product_id, subject_id)
+    REFERENCES lovetree_workspaces (product_id, subject_id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS lovetree_v5_show_say_hearts_owner_idx
+  ON lovetree_v5_show_say_hearts (product_id, subject_id);
+COMMENT ON TABLE lovetree_v5_show_say_hearts IS
+  'Hearts on LoveTree 5.1 show notes (#3376). One row per member and note. Deleted with the note or the account.';
+
+-- #3376 작은 것들(마이그레이션 v5-small-261228 과 같은 내용).
+CREATE TABLE IF NOT EXISTS lovetree_v5_picks (
+  product_id text NOT NULL,
+  subject_id text NOT NULL,
+  kind text NOT NULL,
+  item text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (product_id, subject_id, kind, item),
+  CONSTRAINT lovetree_v5_picks_workspace_fk
+    FOREIGN KEY (product_id, subject_id)
+    REFERENCES lovetree_workspaces (product_id, subject_id) ON DELETE CASCADE,
+  CONSTRAINT lovetree_v5_picks_kind_check CHECK (kind IN ('next', 'pal', 'star')),
+  CONSTRAINT lovetree_v5_picks_item_len CHECK (char_length(item) BETWEEN 1 AND 64)
+);
+CREATE INDEX IF NOT EXISTS lovetree_v5_picks_count_idx
+  ON lovetree_v5_picks (product_id, kind, item) WHERE kind <> 'star';
+COMMENT ON TABLE lovetree_v5_picks IS
+  'LoveTree 5.1 member picks (#3376): next show votes, pal, starred recommended trees. Only counts are shown to others. Deleted with the account.';
+
+CREATE TABLE IF NOT EXISTS lovetree_v5_show_asks (
+  product_id text NOT NULL,
+  ask_id text NOT NULL,
+  subject_id text NOT NULL,
+  kind text NOT NULL,
+  what text NOT NULL,
+  state text NOT NULL DEFAULT 'wait',
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (product_id, ask_id),
+  CONSTRAINT lovetree_v5_show_asks_one UNIQUE (product_id, subject_id, kind, what),
+  CONSTRAINT lovetree_v5_show_asks_workspace_fk
+    FOREIGN KEY (product_id, subject_id)
+    REFERENCES lovetree_workspaces (product_id, subject_id) ON DELETE CASCADE,
+  CONSTRAINT lovetree_v5_show_asks_id_check CHECK (ask_id ~ '^ak\.[A-Za-z0-9_-]{24}$'),
+  CONSTRAINT lovetree_v5_show_asks_kind_check CHECK (kind IN ('open', 'sync')),
+  CONSTRAINT lovetree_v5_show_asks_what_len CHECK (char_length(what) BETWEEN 2 AND 200),
+  CONSTRAINT lovetree_v5_show_asks_state_check CHECK (state IN ('wait', 'ok'))
+);
+CREATE INDEX IF NOT EXISTS lovetree_v5_show_asks_state_idx
+  ON lovetree_v5_show_asks (product_id, state, created_at DESC);
+COMMENT ON TABLE lovetree_v5_show_asks IS
+  'LoveTree 5.1 show requests to the operators (#3376). Seen by the sender and operators only. Deleted with the account.';
+
+CREATE TABLE IF NOT EXISTS lovetree_v5_fan_seats (
+  product_id text NOT NULL,
+  seat_id text NOT NULL,
+  subject_id text NOT NULL,
+  stage_video text NOT NULL,
+  seat_video text NOT NULL,
+  title text NOT NULL DEFAULT '',
+  song text NOT NULL DEFAULT '',
+  gap double precision NOT NULL DEFAULT 0,
+  own boolean NOT NULL DEFAULT false,
+  state text NOT NULL DEFAULT 'wait',
+  created_at timestamptz NOT NULL DEFAULT now(),
+  hidden_at timestamptz,
+  PRIMARY KEY (product_id, seat_id),
+  CONSTRAINT lovetree_v5_fan_seats_one UNIQUE (product_id, stage_video, seat_video),
+  CONSTRAINT lovetree_v5_fan_seats_workspace_fk
+    FOREIGN KEY (product_id, subject_id)
+    REFERENCES lovetree_workspaces (product_id, subject_id) ON DELETE CASCADE,
+  CONSTRAINT lovetree_v5_fan_seats_id_check CHECK (seat_id ~ '^fs\.[A-Za-z0-9_-]{24}$'),
+  CONSTRAINT lovetree_v5_fan_seats_video_check CHECK (stage_video ~ '^[A-Za-z0-9_-]{11}$' AND seat_video ~ '^[A-Za-z0-9_-]{11}$' AND stage_video <> seat_video),
+  CONSTRAINT lovetree_v5_fan_seats_text_len CHECK (char_length(title) <= 14 AND char_length(song) <= 60),
+  CONSTRAINT lovetree_v5_fan_seats_gap_check CHECK (gap > -7200 AND gap < 14400),
+  CONSTRAINT lovetree_v5_fan_seats_state_check CHECK (state IN ('wait', 'ok', 'no'))
+);
+CREATE INDEX IF NOT EXISTS lovetree_v5_fan_seats_state_idx
+  ON lovetree_v5_fan_seats (product_id, state, created_at DESC);
+CREATE INDEX IF NOT EXISTS lovetree_v5_fan_seats_owner_idx
+  ON lovetree_v5_fan_seats (product_id, subject_id);
+COMMENT ON TABLE lovetree_v5_fan_seats IS
+  'LoveTree 5.1 fan cam suggestions for a show video (#3376). Video ids only, no media files. Shown to others only after an operator approves. Deleted with the account.';
+
+-- #3376 #3404 내 편집과 방송국의 공감, 내 춤(server/db/migrations/v5-edits-dances-261228.sql 과 같다).
+CREATE TABLE IF NOT EXISTS lovetree_v5_edits (
+  product_id text NOT NULL,
+  edit_id text NOT NULL,
+  subject_id text NOT NULL,
+  stage_video text NOT NULL,
+  title text NOT NULL DEFAULT '',
+  song text NOT NULL DEFAULT '',
+  cut text NOT NULL,
+  open boolean NOT NULL DEFAULT false,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  hidden_at timestamptz,
+  PRIMARY KEY (product_id, edit_id),
+  CONSTRAINT lovetree_v5_edits_workspace_fk
+    FOREIGN KEY (product_id, subject_id)
+    REFERENCES lovetree_workspaces (product_id, subject_id) ON DELETE CASCADE,
+  CONSTRAINT lovetree_v5_edits_id_check CHECK (edit_id ~ '^ed\.[A-Za-z0-9_-]{24}$'),
+  CONSTRAINT lovetree_v5_edits_video_check CHECK (stage_video ~ '^[A-Za-z0-9_-]{11}$'),
+  CONSTRAINT lovetree_v5_edits_text_len CHECK (char_length(title) <= 30 AND char_length(song) <= 60),
+  CONSTRAINT lovetree_v5_edits_cut_check CHECK (char_length(cut) <= 1500 AND cut ~ '^[A-Za-z0-9_.~-]+$')
+);
+CREATE INDEX IF NOT EXISTS lovetree_v5_edits_owner_idx
+  ON lovetree_v5_edits (product_id, subject_id, updated_at DESC);
+CREATE INDEX IF NOT EXISTS lovetree_v5_edits_open_idx
+  ON lovetree_v5_edits (product_id, updated_at DESC) WHERE open AND hidden_at IS NULL;
+COMMENT ON TABLE lovetree_v5_edits IS
+  'LoveTree 5.1 member camera edits (#3376): which video at which second, no media files. Shown to other members only when open. Deleted with the account.';
+
+CREATE TABLE IF NOT EXISTS lovetree_v5_edit_hearts (
+  product_id text NOT NULL,
+  edit_id text NOT NULL,
+  subject_id text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (product_id, edit_id, subject_id),
+  CONSTRAINT lovetree_v5_edit_hearts_edit_fk
+    FOREIGN KEY (product_id, edit_id)
+    REFERENCES lovetree_v5_edits (product_id, edit_id) ON DELETE CASCADE,
+  CONSTRAINT lovetree_v5_edit_hearts_workspace_fk
+    FOREIGN KEY (product_id, subject_id)
+    REFERENCES lovetree_workspaces (product_id, subject_id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS lovetree_v5_edit_hearts_owner_idx
+  ON lovetree_v5_edit_hearts (product_id, subject_id);
+COMMENT ON TABLE lovetree_v5_edit_hearts IS
+  'Hearts on open LoveTree 5.1 camera edits (#3376). One row per member and edit. Deleted with the edit or the account.';
+
+CREATE TABLE IF NOT EXISTS lovetree_v5_dances (
+  product_id text NOT NULL,
+  dance_id text NOT NULL,
+  subject_id text NOT NULL,
+  name text NOT NULL,
+  video_id text NOT NULL DEFAULT '',
+  people smallint NOT NULL,
+  open boolean NOT NULL DEFAULT false,
+  bytes integer NOT NULL,
+  digest text NOT NULL,
+  pack bytea NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  hidden_at timestamptz,
+  PRIMARY KEY (product_id, dance_id),
+  CONSTRAINT lovetree_v5_dances_one UNIQUE (product_id, subject_id, digest),
+  CONSTRAINT lovetree_v5_dances_workspace_fk
+    FOREIGN KEY (product_id, subject_id)
+    REFERENCES lovetree_workspaces (product_id, subject_id) ON DELETE CASCADE,
+  CONSTRAINT lovetree_v5_dances_id_check CHECK (dance_id ~ '^dn\.[A-Za-z0-9_-]{24}$'),
+  CONSTRAINT lovetree_v5_dances_name_len CHECK (char_length(name) BETWEEN 1 AND 40),
+  CONSTRAINT lovetree_v5_dances_video_check CHECK (video_id ~ '^([A-Za-z0-9_-]{11})?$'),
+  CONSTRAINT lovetree_v5_dances_people_check CHECK (people BETWEEN 1 AND 8),
+  CONSTRAINT lovetree_v5_dances_pack_len CHECK (octet_length(pack) = bytes AND bytes BETWEEN 1 AND 2500000)
+);
+COMMENT ON TABLE lovetree_v5_dances IS
+  'LoveTree 5.1 learned dances (#3376, #3404): joint movement numbers, characters and the video id only. No video, sound or pictures. Private unless open. Deleted with the account.';
