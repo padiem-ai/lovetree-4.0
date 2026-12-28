@@ -176,7 +176,7 @@ button{cursor:pointer}
 #mic{flex:none;display:grid;place-items:center;width:44px;height:44px;border:0;border-radius:50%;background:var(--card);color:inherit;cursor:pointer}#mic[hidden]{display:none}#mic[aria-pressed=true]{background:var(--a);color:var(--on,#fff)}
 @media(max-width:900px){#thead{padding:6px 10px 6px 14px!important}#tname{font-size:15px}}
 
-/* 진짜 화면은 들판(crew.html)과 한 곳이다: 같은 하늘, 같은 언덕. 텅 빈 바탕으로 보이지 않게(혜림 12/28 10:01) */
+/* 진짜 화면은 들판(crew.html)과 한 곳이다: 같은 하늘, 같은 언덕. 텅 빈 바탕으로 보이지 않게 */
 html.real{--sky:linear-gradient(#bfe4fa 0,#e6f5fb 46%,#fdf6dc 74%);--h1:linear-gradient(#cfe8a5,#a9d37c);--h2:linear-gradient(#c3e296,#98c96d);--h3:linear-gradient(#b4da84 0,#8fc262 60%);--sun:#fff3b8}
 html.real #stage{position:relative;background:var(--sky);overflow:hidden}
 html.real #stage:before{content:'';position:absolute;right:9%;top:9%;width:clamp(56px,7vw,100px);aspect-ratio:1;border-radius:50%;background:var(--sun);box-shadow:0 0 80px 40px color-mix(in srgb,var(--sun) 55%,transparent)}

@@ -137,7 +137,15 @@ const NOT_TREE_TEXT = [
   // 내 채널: 그 회원이 따라가는 유튜브 목록이다. 트리에 적은 글은 없고, 다른 회원은 볼 수 없다.
   '/api/v5/channels',
   // 세계 첫눈 반한 초: 손님이 보낸 영상 초와 기기 번호만 받고, 돌려주는 것은 세계 최다 초와 나라별 수다. 회원의 글은 없다.
-  '/api/taps'
+  '/api/taps',
+  // 공연 속마음: 트리에 적은 글이 아니라 회원이 그 공연에 [모두에게 보이기]로 남긴 글만 준다. 트리를 읽지 않는다.
+  '/api/v5/show-says', 'V5_SAY_HEART', 'V5_SAY_REPORT',
+  // 투표와 단짝은 수만, 즐겨찾기와 공연 요청은 내 것만, 직캠 추천은 그 길로 보낸 이름과 영상 번호만 준다. 트리를 읽지 않는다.
+  '/api/v5/next-votes', '/api/v5/pals', '/api/v5/stars', '/api/v5/show-asks', 'V5_ASK_ITEM', '/api/v5/fan-seats', 'V5_SEAT_ITEM', 'V5_SEAT_REPORT',
+  // 러비들이 멈춘 초는 공개 트리에서 초와 사람 수만 준다. 한마디와 메모는 읽지도 주지도 않는다(v5-small-3376 시험이 답의 칸을 못 박는다).
+  '/api/v5/stops',
+  // 내 편집과 방송국은 카메라 차례와 그 길로 보낸 이름만, 내 춤은 움직임 숫자와 이름만 준다. 트리를 읽지 않는다.
+  '/api/v5/edits', 'V5_EDIT_ITEM', '/api/v5/casts', 'V5_CAST_HEART', 'V5_CAST_REPORT', '/api/v5/dances', 'V5_DANCE_ITEM', 'V5_DANCE_REPORT'
 ];
 // 운영센터는 관리자만 읽는다. 같은 공개 사본(openRepo)을 쓴다.
 const ADMIN = /^(?:\/api\/admin\/|\/api\/community\/admin\/|ADMIN_|COMMUNITY_REPORT_ITEM$|\^\\\/api\\\/community\\\/admin\\\/)/;

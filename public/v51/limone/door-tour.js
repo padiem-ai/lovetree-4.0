@@ -14,8 +14,8 @@ const clips=new Map(),clip=url=>clips.get(url)||(clips.set(url,fetch(url).then(r
 const DANCE_SAY=[[0,DW('dnMyWho')],[6.4,DW('dnMyStage')]],DANCE_SAY2=[[0,DW(innerWidth<=760?'dnTop':'dnSide')],[2.4,DW('dnFive')],[8.2,DW('dnWho')],[11.2,DW('dnWhere')]];
 // 원본: 'Magnetic' 안무 연습(고정 카메라)을 공식 재생기로 그 자리에서 튼다. 우리 무대는 거기서 배운 움직임만으로 만들었다. 38초에서 8.2초를 두 번 본다
 const SRC={id:'6KIuzXYR16Y',from:38,len:8.2},BEEP=[1.600,2.800,4,5.200,6.400,8.600,10.800],BEEP2=[.27,.43,.6,.77,.93,2.42,8.22,9.72,11.22,12.92,14.62];let beeped=-1;
-// 체험 셋이 저마다 한 칸이다. 다가가기는 볼 때마다 다음 팀으로: 여자 · 남자 번갈아 멤버별, 방탄소년단은 한 곡을 여러 도시에서. 바꿀 때는 이 한 줄만
-const TEAMS=['에스파|Supernova','세븐틴|THUNDER','방탄소년단|SWIM','아이브|REBEL HEART','에이티즈|UP','스트레이 키즈|神메뉴'];let team=0,madeTeam=0;
+// 체험 셋이 저마다 한 칸이다. 다가가기는 볼 때마다 다음 팀으로: 여자 · 남자 번갈아 멤버별, 방탄소년단은 한 곡을 여러 도시에서. 요즘 뜨는 팀은 맨 뒤 한 자리에. 바꿀 때는 이 한 줄만
+const TEAMS=['에스파|Supernova','세븐틴|THUNDER','방탄소년단|SWIM','아이브|REBEL HEART','에이티즈|UP','스트레이 키즈|神메뉴','투어스|연애의 조건'];let team=0,madeTeam=0;
 export const SEAT=[[['vip',DW('tr_vip'),DW('tr_vip_say'),40000,()=>'/v51/vip/?tour=1&show='+encodeURIComponent((madeTeam=team%TEAMS.length,TEAMS[team++%TEAMS.length]))]],
  // 이해하기: 정말 그 사람의 눈으로. 축구 · 농구 · 복싱 · F1 …(door-eyes.js)
  [['sport',DW('tr_eye'),DW('tr_eye_say'),36e5,'eyes']],
@@ -82,7 +82,8 @@ export function tour(host,free,SHOW=ALL){
   return Object.assign(()=>{if(shown||!v.isConnected)return;shown=true;ext=v;beeped=-1;stage.classList.add('dn2');pre.hidden=false;t0=performance.now();requestAnimationFrame(tick);const reveal=()=>{if(!live())return;if(paused||parked)return setTimeout(reveal,150);open=true;pre.remove();left.classList.remove('soon');v.classList.remove('soon');
    if(ok){try{yt.seekTo(SRC.from,true);if(loud())v.ear9(true);yt.playVideo()}catch{}setTimeout(()=>{if(live()&&state()===1)begin()},60)}setTimeout(()=>{if(live()&&!parked&&!paused&&loud()&&ok&&state()!==1){v.ear9(false);try{yt.playVideo()}catch{}}},2200);setTimeout(begin,4200)};setTimeout(reveal,PRE*1000)},{v})}
  function run(ms){clearTimeout(timer);clearTimeout(warmT);warmT=setTimeout(heat,Math.max(1500,ms-11000));ends=Date.now()+ms;timer=setTimeout(()=>{if(!on)return;const more=hold-Date.now();if(more>0){run(Math.min(more,25000));return}go(at+1)},ms)}
- function count(ms){const c=chips[at].lastChild;c.getAnimations().forEach(a=>a.cancel());rail=c.animate([{width:'0%'},{width:'100%'}],{duration:ms,fill:'forwards'});if(paused){ends=Date.now()+ms;left=ms;rail.pause();tell(true)}else run(ms)}
+ let soon9=0;      // 다음 장면을 미리 알려, 그 장면의 영상을 준비해 두게 한다
+ function count(ms){const c=chips[at].lastChild;c.getAnimations().forEach(a=>a.cancel());rail=c.animate([{width:'0%'},{width:'100%'}],{duration:ms,fill:'forwards'});if(paused){ends=Date.now()+ms;left=ms;rail.pause();tell(true)}else run(ms);clearTimeout(soon9);if(!solo&&inner)soon9=setTimeout(()=>{if(on)frame?.contentWindow?.postMessage({tour:'soon',k:SHOW[(at+1)%SHOW.length][0]},location.origin)},Math.min(4200,ms*.45))}
  function go(i){
   poke?.remove();poke=null;sound9=readLocal('tourSound')!=='0';vol9.value=volN();at=(i+SHOW.length)%SHOW.length;++mark;if(paused){paused=false;face();tell(false)}ends=0;const [k,t,s,ms,url]=SHOW[at];name.textContent=t;say.textContent=s;hear();sing();chips.forEach((b,n)=>{b.setAttribute('aria-pressed',n===at);if(n!==at)b.lastChild.getAnimations().forEach(a=>a.cancel())});
   if(!solo){const b=chips[at];if(tabs.scrollWidth>tabs.clientWidth+4)tabs.scrollTo({left:b.offsetLeft-tabs.clientWidth/2+b.offsetWidth/2,behavior:'smooth'})}

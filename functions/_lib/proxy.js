@@ -77,6 +77,19 @@ const V5_CUP_ITEM = /^\/api\/v5\/cups\/[A-Za-z0-9_-]{16,40}$/;
 const V5_CUP_PLAYS = /^\/api\/v5\/cups\/[A-Za-z0-9_-]{16,40}\/plays$/;
 const V5_STORY_ITEM = /^\/api\/v5\/story-books\/sb\.[A-Za-z0-9_-]{43}$/;
 const V5_STORY_REPORT = /^\/api\/v5\/story-books\/sb\.[A-Za-z0-9_-]{43}\/reports$/;
+// #3376 공연 속마음 하나: 공감 · 신고.
+const V5_SAY_HEART = /^\/api\/v5\/show-says\/sy\.[A-Za-z0-9_-]{24}\/heart$/;
+const V5_SAY_REPORT = /^\/api\/v5\/show-says\/sy\.[A-Za-z0-9_-]{24}\/reports$/;
+// #3376 공연 요청 하나 없애기, 직캠 추천 하나 없애기 · 신고.
+const V5_ASK_ITEM = /^\/api\/v5\/show-asks\/ak\.[A-Za-z0-9_-]{24}$/;
+const V5_SEAT_ITEM = /^\/api\/v5\/fan-seats\/fs\.[A-Za-z0-9_-]{24}$/;
+const V5_SEAT_REPORT = /^\/api\/v5\/fan-seats\/fs\.[A-Za-z0-9_-]{24}\/reports$/;
+// #3376 내 편집 하나 없애기, 방송국의 공감 · 신고. #3404 춤 하나: 열기 · 고치기 · 없애기, 신고.
+const V5_EDIT_ITEM = /^\/api\/v5\/edits\/ed\.[A-Za-z0-9_-]{24}$/;
+const V5_CAST_HEART = /^\/api\/v5\/casts\/ed\.[A-Za-z0-9_-]{24}\/heart$/;
+const V5_CAST_REPORT = /^\/api\/v5\/casts\/ed\.[A-Za-z0-9_-]{24}\/reports$/;
+const V5_DANCE_ITEM = /^\/api\/v5\/dances\/dn\.[A-Za-z0-9_-]{24}$/;
+const V5_DANCE_REPORT = /^\/api\/v5\/dances\/dn\.[A-Za-z0-9_-]{24}\/reports$/;
 const NOTICE_RECEIPT = /^\/api\/notices\/[A-Za-z0-9_-]{1,128}\/(seen|dismiss|click)$/;
 const ADMIN_NOTICE_ITEM = /^\/api\/admin\/notices\/[A-Za-z0-9_-]{1,128}(\/(live|end|preview))?$/;
 function noticeMethods(path) {
@@ -121,7 +134,7 @@ function communityMethods(path) {
   // #2824 C: 운영센터 한마디 숨김·되살림(읽기 GET, 바꾸기 PUT).
   if(/^\/api\/community\/admin\/people\/[A-Za-z0-9_-]{1,128}\/profile-visibility$/.test(path))return new Set(['GET','PUT']);
   // #2351 4단계: 자동 판단 확인 완료. 목록 GET는 ALLOWED, 이 경로는 POST만 넘긴다.
-  if(/^\/api\/community\/admin\/ai-reviews\/(share|moment|comment)\/[A-Za-z0-9_-]{1,128}\/resolve$/.test(path))return new Set(['POST']);
+  if(/^\/api\/community\/admin\/ai-reviews\/(share|moment|comment)\/(?:[a-z]{2}\.)?[A-Za-z0-9_-]{1,128}\/resolve$/.test(path))return new Set(['POST']);
   return null;
 }
 const ALLOWED = new Map([
@@ -185,6 +198,22 @@ const ALLOWED = new Map([
   ['/api/v5/cups', new Set(['GET', 'POST'])],
   // #3063: 이야기책 — 내 목록(GET), 보내기(POST). 열기·없애기·신고는 아래 정규식.
   ['/api/v5/story-books', new Set(['GET', 'POST'])],
+  // #3376: 공연 속마음 — 한 공연의 것 읽기(GET), 내 것 저장(PUT) · 삭제(DELETE). 공감 · 신고는 아래 정규식.
+  ['/api/v5/show-says', new Set(['GET', 'PUT', 'DELETE'])],
+  // #3376 작은 것들: 다음 공연 투표 · 단짝 · 추천 트리 즐겨찾기 · 공연 요청 · 직캠 추천 · 러비들이 멈춘 초.
+  ['/api/v5/next-votes', new Set(['GET', 'PUT'])],
+  ['/api/v5/pals', new Set(['GET', 'PUT'])],
+  ['/api/v5/stars', new Set(['GET', 'PUT'])],
+  ['/api/v5/show-asks', new Set(['GET', 'POST'])],
+  ['/api/v5/fan-seats', new Set(['GET', 'POST'])],
+  ['/api/v5/stops', new Set(['GET'])],
+  // #3376 내 편집(본인 것만)과 방송국, #3404 내 춤.
+  ['/api/v5/edits', new Set(['GET', 'PUT'])],
+  ['/api/v5/casts', new Set(['GET'])],
+  ['/api/v5/dances', new Set(['GET', 'POST'])],
+  // 운영센터: 공연 요청과 직캠 추천을 보고(GET) 정한다(PUT). 관리자만 서버가 허용한다.
+  ['/api/admin/show-asks', new Set(['GET', 'PUT'])],
+  ['/api/admin/fan-seats', new Set(['GET', 'PUT'])],
   // #3182: 약관 동의 기록 — 본인 것만 읽고 더한다.
   ['/api/agreement', new Set(['GET', 'POST'])],
   // #3021 5·7번: 계정별 동의 — 나라 공개 동의와 닮은 러비 매칭 참여 동의(본인 것만).
@@ -445,6 +474,15 @@ export function createProxy({ fetcher = (...args) => fetch(...args), timeoutMs =
       || (V5_CUP_ITEM.test(incoming.pathname) ? new Set(['GET','PUT','PATCH','DELETE']) : null)
       || (V5_STORY_REPORT.test(incoming.pathname) ? new Set(['POST']) : null)
       || (V5_STORY_ITEM.test(incoming.pathname) ? new Set(['GET','DELETE']) : null)
+      || (V5_SAY_HEART.test(incoming.pathname) ? new Set(['PUT']) : null)
+      || (V5_SAY_REPORT.test(incoming.pathname) ? new Set(['POST']) : null)
+      || (V5_ASK_ITEM.test(incoming.pathname) ? new Set(['DELETE']) : null)
+      || (V5_SEAT_ITEM.test(incoming.pathname) ? new Set(['DELETE']) : null)
+      || (V5_SEAT_REPORT.test(incoming.pathname) ? new Set(['POST']) : null)
+      || (V5_EDIT_ITEM.test(incoming.pathname) ? new Set(['DELETE']) : null)
+      || (V5_CAST_HEART.test(incoming.pathname) ? new Set(['PUT']) : null)
+      || (V5_DANCE_ITEM.test(incoming.pathname) ? new Set(['GET', 'PUT', 'DELETE']) : null)
+      || (V5_CAST_REPORT.test(incoming.pathname) || V5_DANCE_REPORT.test(incoming.pathname) ? new Set(['POST']) : null)
       || noticeMethods(incoming.pathname)
       || communityMethods(incoming.pathname);
     if (!methods) return jsonError(404, 'not_proxied', '이 경로는 서버로 넘기지 않아요.');
