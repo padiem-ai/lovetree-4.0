@@ -438,3 +438,87 @@ test('#3115 5.1 앱 설치 자료: 매니페스트는 /v51/을 열고 서비스 
   assert.ok(html41.includes("serviceWorker.register('/v41/sw.js',{scope:'/v41/'}"), '4.1 서비스 워커 등록도 그대로다');
   assert.ok(html41.includes('<link rel="manifest" href="manifest.webmanifest">'));
 });
+
+// #789 ①: 유튜브 [공유]로 설치한 5.1 에서 영상을 받는다.
+test('#789 ① 5.1 공유 받기: share_target 이 /v51/share/ 로 제목·글·주소를 싣고, 작은 쪽이 5.1 로 넘긴다', async () => {
+  const m = JSON.parse(await readFile(new URL('v51/manifest.webmanifest', root), 'utf8'));
+  const st = m.share_target;
+  assert.ok(st, 'share_target 이 있다');
+  assert.equal(st.method, 'GET');
+  assert.equal(st.action, '/v51/share/');
+  assert.ok(st.action.startsWith('/v51/'), '공유 착지 경로는 /v51/ 안이다');
+  assert.deepEqual(st.params, { title: 'title', text: 'text', url: 'url' });
+  const html = await readFile(new URL('v51/share/index.html', root), 'utf8');
+  assert.ok(html.includes("from '/v51/share-in.mjs'"), '판정은 share-in.mjs 한 벌을 쓴다');
+  assert.ok(html.includes("location.replace('/v51/?do=share')"), '5.1 의 ?do= 길로 넘긴다');
+  assert.equal(/\.innerHTML\b|outerHTML|document\.write/.test(html), false, '받은 글을 HTML 로 넣지 않는다');
+  await access(new URL('v51/share-in.mjs', root));
+});
+
+test('#789 ① 공유 글에서 주소 찾기: url → text → title 순, 문장부호 제거, 상한·스크립트 글자 막기', async () => {
+  const m = await import('../public/v51/share-in.mjs');
+  assert.deepEqual(m.readShareParams('?title=%EC%A0%9C%EB%AA%A9&text=t+https%3A%2F%2Fa.test%2F1&url='), { title: '제목', text: 't https://a.test/1', url: '' });
+  assert.equal(m.pickShareUrl({ url: 'https://a.test/1', text: 'https://b.test/2', title: 'https://c.test/3' }), 'https://a.test/1');
+  assert.equal(m.pickShareUrl({ url: '', text: '제목입니다! https://youtu.be/dQw4w9WgXcQ.', title: '제목' }), 'https://youtu.be/dQw4w9WgXcQ');
+  assert.equal(m.pickShareUrl({ url: '', text: '', title: '… https://a.test/1!' }), 'https://a.test/1');
+  assert.equal(m.pickShareUrl({ url: 'ftp://a.test/x', text: 'https://b.test/2', title: '' }), 'https://b.test/2');
+  assert.equal(m.pickShareUrl({ url: '주소없음', text: '', title: '' }), '');
+  const long = 'https://a.test/' + 'a'.repeat(m.SHARE_MAX_URL_LENGTH);
+  assert.equal(m.pickShareUrl({ url: long, text: 'https://b.test/ok', title: '' }), 'https://b.test/ok', '상한 넘는 주소는 건너뛴다');
+  assert.equal(m.shareValueProblem('https://a.test/1', '좋은 글', '제목'), '');
+  assert.equal(m.shareValueProblem('x'.repeat(m.SHARE_MAX_VALUE_LENGTH + 1)), 'long');
+  assert.equal(m.shareValueProblem('', 'javascript:alert(1)', ''), 'script');
+  assert.equal(m.shareValueProblem('https://a.test/<script>', '', ''), 'script');
+  assert.equal(m.shareValueProblem('https://a.test/\u0007', '', ''), 'script');
+});
+
+test('#789 ① 담을 수 있는 영상 주소: 유튜브 보통·쇼츠·짧은 주소·시작 초, 틱톡, 다른 사이트는 거른다', async () => {
+  const m = await import('../public/v51/share-in.mjs');
+  const rows = [
+    ['https://www.youtube.com/watch?v=dQw4w9WgXcQ', { kind: 'youtube', id: 'dQw4w9WgXcQ', url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' }],
+    ['https://youtu.be/dQw4w9WgXcQ?si=abc123', { kind: 'youtube', id: 'dQw4w9WgXcQ', url: 'https://youtu.be/dQw4w9WgXcQ' }],
+    ['https://www.youtube.com/shorts/dQw4w9WgXcQ', { kind: 'youtube', id: 'dQw4w9WgXcQ', vertical: true, url: 'https://www.youtube.com/shorts/dQw4w9WgXcQ' }],
+    ['https://m.youtube.com/watch?v=dQw4w9WgXcQ&t=90', { kind: 'youtube', id: 'dQw4w9WgXcQ', url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=90' }],
+    ['https://youtu.be/dQw4w9WgXcQ?t=1m30s', { kind: 'youtube', id: 'dQw4w9WgXcQ', url: 'https://youtu.be/dQw4w9WgXcQ?t=1m30s' }],
+    ['https://www.youtube.com/live/dQw4w9WgXcQ?start=30', { kind: 'youtube', id: 'dQw4w9WgXcQ', url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=30' }],
+    ['https://www.tiktok.com/@creator/video/7371234567890123456?is_from_webapp=1', { kind: 'tiktok', videoId: '7371234567890123456', url: 'https://www.tiktok.com/@creator/video/7371234567890123456' }],
+    ['https://vm.tiktok.com/ZMabc123/', { kind: 'tiktok', videoId: '', url: 'https://vm.tiktok.com/ZMabc123' }]
+  ];
+  for (const [input, want] of rows) {
+    const got = m.videoOf(input);
+    assert.ok(got, input);
+    assert.equal(got.kind, want.kind, input);
+    assert.equal(got.url, want.url, input);
+    if (want.id) assert.equal(got.id, want.id, input);
+    if (want.videoId) assert.equal(got.videoId, want.videoId, input);
+    if (want.vertical) assert.equal(got.vertical, true, input);
+  }
+  const bad = [
+    'https://www.youtube.com/playlist?list=PL123', 'https://www.youtube.com/@channel', 'https://www.youtube.com/watch?v=short',
+    'https://www.youtube.com.evil.test/watch?v=dQw4w9WgXcQ', 'https://evil.test/?u=https://youtu.be/dQw4w9WgXcQ',
+    'https://example.com/watch?v=dQw4w9WgXcQ', 'javascript:alert(1)', 'data:text/html,<script>1</script>',
+    'https://www.tiktok.com/@creator', 'https://www.tiktok.com/@creator/video/123', 'https://vm.tiktok.com/', 'https://user:pass@youtu.be/dQw4w9WgXcQ', ''
+  ];
+  for (const input of bad) assert.equal(m.videoOf(input), null, input);
+});
+
+test('#789 ① 받은 주소는 이 탭에만 잠깐 둔다: 쓰고, 읽고, 지우고, 오래되면 사라진다', async () => {
+  const m = await import('../public/v51/share-in.mjs');
+  const store = new Map();
+  const storage = { getItem: (k) => store.has(k) ? store.get(k) : null, setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };
+  let now = 1000;
+  const slot = m.createShareSlot(storage, () => now);
+  assert.equal(slot.read(), null, '처음에는 비어 있다');
+  slot.write('https://youtu.be/dQw4w9WgXcQ');
+  assert.equal(slot.read(), 'https://youtu.be/dQw4w9WgXcQ', '같은 탭에서 읽는다');
+  slot.clear();
+  assert.equal(slot.read(), null, '지우면 사라진다');
+  slot.write('');
+  assert.equal(slot.read(), '', '빈 글은 담을 수 있는 영상이 아니라는 표시');
+  slot.clear();
+  slot.write('https://youtu.be/dQw4w9WgXcQ');
+  now += m.SHARE_SLOT_TTL_MS + 1;
+  assert.equal(slot.read(), null, '오래되면 사라진다');
+  assert.equal(store.size, 0, '오래된 값은 지운다');
+  assert.equal(m.createShareSlot(null).read(), null, '저장소가 없어도 터지지 않는다');
+});

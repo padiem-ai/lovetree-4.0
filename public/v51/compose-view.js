@@ -106,12 +106,14 @@ export function view(){
    if(tree||one)wipe();
    $('address').value='';$('screen').classList.add('blank');$('cover').hidden=true;$('done').classList.remove('coming','got');tell('');videos();watch();layout();
    if(url){$('address').value=url;load();wrongLink()}
+   restoreKept();      // #789 ①: 공유로 창이 새로 열려도 담던 글은 이어서
    // 휴대폰에서는 자판이 저절로 올라오지 않게 닫기 단추에 초점을 둔다.
    Reach.cover($('composer'),home,{first:$('close')});if(!url&&!Reach.quiet())aim()
    globalThis.PlaylistImport?.opened?.()      // #3193
  }
  function shut(){
    if(!on)return;
+   try{sessionStorage.removeItem(KEPT)}catch{}
    globalThis.PlaylistImport?.shut?.()      // #3193
    on=false;recAt=0;document.documentElement.classList.remove('capType');resetCut();stopAll();setMode('idle');film=draft=null;updateComposePlay();if(editing>=0)unedit();if(give||base)wipe();
    give=null;
@@ -149,6 +151,11 @@ export function view(){
  $('memo').addEventListener('focus',()=>{clearTimeout(typeLate);typing(true);if(playNow&&!give&&film&&!film.out&&deck.ready&&deck.state!==1)deck.player.playVideo()});
  $('memo').addEventListener('blur',()=>{typeLate=setTimeout(()=>typing(false),160)});
  const wipe=()=>{stamp.set('');capK=noFeel;capW='';recWho=null;capDraw()};
+ // #789 ①: 공유로 화면이 새로 열려도 담던 글을 잃지 않게 이 탭에만 잠깐 적어 둔다. 담기 창을 열거나 닫으면 지운다.
+ const KEPT='lt51.composeKept';
+ const keepWrite=()=>{try{if(!on)return;const v=stamp.get(),memo=String(v.memo||$('memo').value||'');if(!memo.trim())return;sessionStorage.setItem(KEPT,JSON.stringify({memo,ticks:v.ticks||[],feel:capK,word:capW,at:recAt,who:recWho}))}catch{}};
+ const restoreKept=()=>{try{const raw=sessionStorage.getItem(KEPT);if(!raw)return;sessionStorage.removeItem(KEPT);const k=JSON.parse(raw);if(!k||typeof k.memo!=='string'||!k.memo.trim())return;stamp.set(k.memo,Array.isArray(k.ticks)?k.ticks:[]);capK=Number.isInteger(k.feel)?k.feel:noFeel;capW=typeof k.word==='string'?k.word:'';recAt=Number.isFinite(k.at)?k.at:0;recWho=Array.isArray(k.who)?k.who:null;capDraw()}catch{}};
+ addEventListener('pagehide',keepWrite);
  // 쌓인 것을 고치는 동안 쓰던 글은 옆에 두었다가 돌려준다.
  let aside=null;
  const unedit=()=>{editing=-1;after=false;wipe();if(aside){stamp.set(aside.memo,aside.ticks);capK=aside.feel;capW=aside.word;recAt=aside.at;recWho=aside.who;aside=null;capDraw()}};

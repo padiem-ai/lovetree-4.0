@@ -399,6 +399,7 @@ const LT=(()=>{
  // 로그인을 취소했거나 끝내지 못하고 돌아왔다(functions/auth).
  function loginNotice(){
    const u=new URL(location.href),why=u.searchParams.get('loginNotice');if(why===null)return;
+   try{sessionStorage.removeItem('lt51.share')}catch{}      // #789 ①: 로그인을 그만두면 받아 둔 공유 주소를 지운다
    u.searchParams.delete('loginNotice');history.replaceState(history.state,'',u.pathname+u.search+u.hash);
    if(!Store.nick)toast(T(why==='cancel'?'loginCancelled':'loginFailed'),[T('logIn'),()=>login()])
  }
