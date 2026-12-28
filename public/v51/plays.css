@@ -25,12 +25,13 @@
 #plays .plLabels button{position:relative;flex:none;height:36px;padding:0 14px;border:0;border-radius:18px;background:color-mix(in srgb,var(--ink) 8%,transparent);color:var(--ink);font:inherit;font-size:14.5px;font-weight:700;letter-spacing:-.04em}#plays .plLabels [aria-pressed=true]{background:var(--ink);color:var(--bg)}
 /* 보이는 크기는 디자인 그대로 두고 누름 칸만 44 로 넓힌다 */
 #plays .plLabels button::after{content:"";position:absolute;inset:-4px 0}
+#plays .plWho header{gap:16px;flex-wrap:wrap}#plays .plSeek{flex:0 1 280px;height:44px;padding:0 18px;border:1px solid rgba(255,255,255,.14);border-radius:14px;background:rgba(255,255,255,.07);color:inherit;font:inherit;font-size:16px;letter-spacing:-.03em}#plays .plSeek::placeholder{color:#a9a9b6}
 #plays .plWho .rail{padding:6px 2px 4px}
 #plays .pkWho{flex:none;width:126px;display:grid;justify-items:center;gap:3px;padding:0;border:0;background:none;color:var(--ink)}
 #plays .pkWho u{position:relative;display:block;margin-bottom:8px;text-decoration:none}
 #plays .pkWho span{display:block;width:114px;height:114px;border-radius:50%;overflow:hidden;background:color-mix(in srgb,var(--ink) 10%,transparent);transition:scale .2s}#plays .pkWho:hover span{scale:1.04}
 #plays .pkWho img{width:100%;height:100%;object-fit:cover;display:block;scale:1.12;background:#26292a}
-#plays .pkWho b{font-size:17px;font-weight:720;letter-spacing:-.045em;white-space:nowrap}#plays .pkWho small{font-size:15px;font-weight:540;letter-spacing:-.04em;color:var(--soft)}
+#plays .pkWho{align-content:start;align-self:start}#plays .pkWho b{max-width:100%;font-size:17px;font-weight:720;line-height:1.25;letter-spacing:-.045em;word-break:keep-all;overflow-wrap:anywhere;text-wrap:balance;text-align:center}#plays .pkWho small{font-size:15px;font-weight:540;letter-spacing:-.04em;color:var(--soft)}
 #plays .pkWho i{position:absolute;left:2px;top:2px;min-width:28px;height:28px;border-radius:14px;background:var(--brand,#ffe04d);color:#1d1c1a;font-weight:830;font-size:15px;line-height:28px;font-family:inherit;text-align:center}
 #plays .pkEcho{flex:none;display:flex;align-items:center;gap:12px;width:330px;padding:10px;border:0;border-radius:18px;background:color-mix(in srgb,var(--ink) 7%,transparent);color:var(--ink);text-align:left}
 #plays .pkEcho img{flex:none;width:112px;aspect-ratio:16/9;object-fit:cover;border-radius:11px}#plays .pkEcho span{display:grid;gap:2px;min-width:0}
@@ -39,6 +40,7 @@
  #plays{inset:56px 0 calc(64px + env(safe-area-inset-bottom,0px));padding:0 16px 18px;scrollbar-width:none;scrollbar-gutter:auto}.typing #plays{bottom:0}
  #plChips{padding:10px 0 16px}#plChips button{height:38px;padding:0 14px;font-size:14px}
  #plays .lane{margin-top:26px}#plays .lane header{min-height:30px}#plays .lane h2{font-size:20px}#plays .rail{gap:12px}#plays .rail>.playWrap{width:44vw}
+ #plays .plWho header{gap:10px}#plays .plWho .plSeek{flex:1 1 100%;min-width:0}
  #plays .railGo{display:none}
  #plays .plLabels button{height:44px}#plays .plLabels button::after{inset:0}
  #plays .pkWho{width:88px}#plays .pkWho span{width:80px;height:80px}#plays .pkWho b{font-size:16px}#plays .pkWho small{font-size:14.5px}

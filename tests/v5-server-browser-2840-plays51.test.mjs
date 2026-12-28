@@ -235,7 +235,7 @@ test('#44 자판: 세계 첫눈에서 결과 보기로 이어지고 다른 단�
     const press = (k) => p.keyboard.press(k);
     const tabTo = async (selector) => {
       await p.locator(selector).first().waitFor({ state: 'visible' });
-      for (let i = 0; i < 160; i += 1) {      // 놀이 카드 앞에 묶음 칩과 그룹이 있다
+      for (let i = 0; i < 240; i += 1) {      // 놀이 카드 앞에 묶음 칩과 그룹이 있다
         if (await p.locator(selector).evaluateAll((els) => els.some((el) => el.matches(':focus')))) return;
         await press('Tab');
       }

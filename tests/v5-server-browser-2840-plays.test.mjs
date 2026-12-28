@@ -96,7 +96,7 @@ test('#3213 78-5 누구랑 놀까요?: 서버가 센 수로만 차례와 1·2·3
   for (const id of ['subject-a', 'subject-b', 'subject-c', 'subject-d']) await post(few.server, id, 'laugh-aespa');
   const counted = (p) => p.waitForResponse((r) => r.url().includes('/api/v5/play-counts?packs=1'));
   const f = await page(few.browser, few.server.origin, { width: 1366 }), none = counted(f.p); await f.go('/v51/play'); await none; await onPlay(f.p); await f.p.waitForTimeout(200);
-  const plain = await rows(f.p); assert.equal(plain.length, 97); assert.deepEqual(plain.slice(0, 3), [['bts', ''], ['skz', ''], ['atz', '']], '넷이면 자료의 차례이고 표가 없다'); assert.equal(plain.some((x) => x[1]), false);
+  const plain = await rows(f.p); assert.equal(plain.length, 143); assert.deepEqual(plain.slice(0, 3), [['bts', ''], ['skz', ''], ['atz', '']], '넷이면 자료의 차례이고 표가 없다'); assert.equal(plain.some((x) => x[1]), false);
   for (const id of ['subject-a', 'subject-b', 'subject-c', 'subject-d', 'subject-e', 'subject-f']) { await post(server, id, 'laugh-aespa'); if (id !== 'subject-f') await post(server, id, 'laugh-ive'); }
   const g = await page(browser, server.origin, { width: 1366 }), { p } = g, got = counted(p); await g.go('/v51/play'); await got; await until(p, () => !!document.querySelector('.pkWho i'));
   assert.deepEqual((await rows(p)).slice(0, 4), [['aespa', '1'], ['ive', '2'], ['bts', ''], ['skz', '']], '많이 한 그룹부터, 수가 있는 그룹에만 표');
@@ -132,7 +132,7 @@ test('#3376 말 놀이 둘: 열 번 고르면 단짝이 나오고 내 친구로 
   await p.getByRole('button', { name: '다시 하기' }).click(); const before = titles.slice(0, 10); titles.length = 0; await round(); assert.equal(titles.some((x) => before.includes(x)), false, '한 번 나온 질문은 다시 나오지 않는다');
   await g.go('/v51/pal/?r=rewind'); assert.equal(await p.locator('.end h1').innerText(), '또리'); assert.deepEqual(await texts(p, '.act button'), ['나도 해 보기']);
   await g.go('/v51/pal/?m=who');
-  for (let i = 1; i <= 7; i += 1) { await until(p, (i) => document.querySelector('.no')?.textContent === i + ' / 7', i); assert.equal(await p.locator('.say').count(), 4); await p.locator('.say').first().click(); assert.equal(await p.locator('.say.right').count(), 1); assert.match(await p.locator('.see9').getAttribute('href'), /^https:\/\/www\.youtube\.com\/watch\?v=[\w-]{11}$/); await p.locator('.who9 .big').click(); }
+  for (let i = 1; i <= 7; i += 1) { await until(p, (i) => document.querySelector('.no')?.textContent === i + ' / 7', i); assert.equal(await p.locator('.say').count(), 4); await p.locator('.say').first().click(); assert.equal(await p.locator('.say.right').count(), 1); assert.match(await p.locator('.see9').first().getAttribute('href'), /^\/v51\/\?link=https%3A%2F%2Fyoutu\.be%2F[\w-]{11}/); assert.match(await p.locator('.see9').nth(1).getAttribute('href'), /^\/v51\/find\?q=/); await p.locator('.who9 .big').click(); }
   assert.match(await p.locator('.end h1').innerText(), /^[0-7]개 맞혔어$/); await p.locator('#out').click(); await p.waitForURL('**/v51/play'); await up(p); await onPlay(p);
   assert.deepEqual([asked.filter((u) => /pal/.test(u)), g.errors], [[], []]);
 });
@@ -196,4 +196,70 @@ test('#3376 체험에서 [이전]은 들어오기 바로 전 자리로 거슬러
   }
   await g.go('/v51/?link=' + encodeURIComponent('https://youtu.be/hmE9f-TEutc')); await up(p); await until(p, () => Composer.on); assert.equal(new URL(p.url()).search, '');
   assert.deepEqual(g.errors, []);
+});
+
+// ---------- #3376 12-28 낮의 판 ----------
+const noShare = (p) => p.addInitScript(() => { Object.defineProperty(navigator, 'share', { value: undefined, configurable: true }); Object.defineProperty(navigator, 'canShare', { value: undefined, configurable: true }); Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (s) => { window.sent = s; } }, configurable: true }); });
+test('#3376 이 말, 누가 했을까?: 갈래를 고르고, 고르면 그 자리에서 공식 재생기로 나오며 200×200 이상이고 위에 아무것도 없다. 보낸 링크는 같은 문제로 견주고, 결과는 그림으로 저장된다', OPT, async (t) => {
+  const { SAYS } = await import('../public/v51/pal/says.js'), { server, browser } = await start(t), asked = [];
+  for (const width of [390, 1366]) {
+    const g = await page(browser, server.origin, { width }), { p } = g; await noShare(p); p.on('request', (r) => { if (/\/api\//.test(r.url())) asked.push(r.url()); });
+    await g.go('/v51/pal/?m=who'); await p.locator('.tabs9').waitFor(); assert.deepEqual(await texts(p, '.tabs9 button'), ['모두', '방탄소년단', '여러 스타', '드라마 대사']);
+    await p.getByRole('button', { name: '드라마 대사' }).click(); assert.equal(await p.locator('.on').innerText(), '이 대사, 어느 드라마?'); assert.equal(new URL(p.url()).search, '?m=who&k=drama');
+    const said = [];
+    for (let i = 1; i <= 7; i += 1) {
+      await until(p, (i) => document.querySelector('.no')?.textContent === i + ' / 7', i); const q = (await p.locator('.ask h1').innerText()).slice(1, -1), row = SAYS.find((x) => x[1] === q && x[5] === 'drama'); assert.ok(row, q); said.push(row[0]);
+      assert.equal(await p.locator('iframe').count(), 0, '고르기 전에는 재생기가 없다'); await p.locator('.say').filter({ hasText: new RegExp('^' + row[2].replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$') }).click(); await p.locator('.mv9 iframe').waitFor();
+      if (i > 2) { await p.locator('.who9 .big').click(); continue; }
+      const see = await p.evaluate(() => { const f = document.querySelector('.mv9 iframe'), on = (r) => [[.03, .03], [.5, .5], [.97, .97], [.03, .97]].every(([x, y]) => { const a = r.left + r.width * x, b = r.top + r.height * y; return b < 0 || b >= innerHeight || document.elementFromPoint(a, b) === f; }), r = f.getBoundingClientRect(), top = on(r); scrollTo(0, 9999); const low = on(f.getBoundingClientRect()); scrollTo(0, 0); return [r.width >= 200, r.height >= 200, top, low, document.documentElement.scrollWidth <= innerWidth]; });
+      assert.deepEqual(see, [true, true, true, true, true], width + ''); const l = await p.evaluate(() => { const y = window.__yt.players.filter((x) => !x.destroyed); return [y.length, y.at(-1).video, y.at(-1).opts?.playerVars?.start]; }); assert.deepEqual(l, [1, row[3], Math.floor(row[4])]);
+      const hit = await p.evaluate(auditHitOwners, { within: 'body' }); assert.deepEqual([hit.misses, hit.small], [[], []]); await p.locator('.who9 .big').click();
+    }
+    assert.equal(await p.locator('.end h1').innerText(), '7개 맞혔어'); assert.equal(await p.locator('iframe').count(), 0);
+    if (width === 1366) { const [file] = await Promise.all([p.waitForEvent('download'), p.getByRole('button', { name: '그림으로 저장' }).click()]); assert.equal(file.suggestedFilename(), '이 말 누가 했을까.png'); await until(p, () => /저장했어요/.test(document.getElementById('msg9').textContent)); }
+    else { await p.getByRole('button', { name: '그림으로 저장' }).click(); await p.locator('dialog.savePic img').waitFor(); assert.deepEqual(await p.locator('dialog.savePic img').evaluate(async (i) => { await i.decode(); return [i.naturalWidth, i.naturalHeight]; }), [1080, 1350]); await p.keyboard.press('Escape'); assert.equal(await p.locator('dialog.savePic').count(), 0); }
+    await p.getByRole('button', { name: '공유하기' }).click(); await until(p, () => window.sent); const url = new URL((await p.evaluate(() => window.sent)).split('\n').at(-1));
+    assert.equal(url.pathname + url.search, '/v51/pal/?m=who&k=drama&h=7&l=' + said.join('.'));
+    // 받은 사람: 같은 문제, 갈래 고르기는 없다
+    const f = await page(browser, server.origin, { width }); await f.go(url.pathname + url.search); assert.equal(await f.p.locator('.from9').innerText(), '친구는 7개 가운데 7개 맞혔어요. 이길 수 있어요?'); assert.equal(await f.p.locator('.tabs9').count(), 0); const got = [];
+    for (let i = 1; i <= 7; i += 1) { await until(f.p, (i) => document.querySelector('.no')?.textContent === i + ' / 7', i); const q = (await f.p.locator('.ask h1').innerText()).slice(1, -1), row = SAYS.find((x) => x[1] === q && x[5] === 'drama'); got.push(row[0]); await f.p.locator('.say').filter({ hasNotText: row[2] }).first().click(); await f.p.locator('.who9 .big').click(); }
+    assert.deepEqual(got, said); assert.equal(await f.p.locator('.vs9').innerText(), '친구가 더 맞혔네. 다시 해 볼래?'); assert.deepEqual([g.errors, f.errors], [[], []]); await g.ctx.close(); await f.ctx.close();
+  }
+  const bad = await page(browser, server.origin, { width: 390 }); await bad.go('/v51/pal/?m=who&h=99&l=1.1.1.x.99999'); await bad.p.locator('.tabs9').waitFor(); assert.equal(await bad.p.locator('.from9').count(), 0, '셋이 안 되는 링크는 보통 첫 화면이다'); assert.deepEqual(bad.errors, []); assert.deepEqual(asked, []);
+});
+
+test('#3376 최애 이름으로 찾기: 누구랑 놀까요와 편 고르기, 어디서 멈출래?는 몇 초 차이인지 알리고 친구와 견준다', OPT, async (t) => {
+  const { server, browser } = await start(t), g = await page(browser, server.origin, { width: 1366 }), { p } = g; await p.addInitScript(() => { for (const x of ['stop', 'laugh']) localStorage.setItem('lt72.how.tpl.' + x, '1'); });
+  await g.go('/v51/play'); await onPlay(p); const names = () => p.locator('#plays .pkWho b').allInnerTexts(); assert.ok((await names()).length > 130); await p.locator('#plays .plSeek').fill('소녀 시대'); assert.deepEqual(await names(), ['소녀시대']); await p.locator('#plays .plSeek').fill(''); assert.ok((await names()).length > 130);
+  await p.evaluate(() => Arcade.open('stop')); await box(p).locator('.pkSeek').waitFor(); assert.equal(await box(p).locator('.findBox > p').innerText(), '사람들이 제일 많이 돌려 본 순간은 언제일까요? 거기다 싶을 때 [여기]를 눌러요');
+  await box(p).locator('.pkSeek').fill('빅뱅'); assert.deepEqual(await box(p).locator('.pk[data-p]:visible b').allInnerTexts(), ['빅뱅']); await box(p).locator('.pk[data-p]:visible').click();
+  const at = async (sec) => { await box(p).getByRole('button', { name: '여기', exact: true }).waitFor(); await until(p, () => window.__yt?.players.some((x) => !x.destroyed)); await p.evaluate((s) => { const y = window.__yt.players.filter((x) => !x.destroyed).at(-1); y.seekTo(s); }, sec); await box(p).getByRole('button', { name: '여기', exact: true }).click(); };
+  const hit = await p.evaluate(() => Packs51.rows('stop-h02')[0].hit); await at(hit); await until(p, () => /초 차이/.test(document.getElementById('arcade').shadowRoot.querySelector('.bang')?.textContent || '')); const said = await box(p).locator('.hush').innerText(); assert.match(said, /초 차이/); assert.match(said, /제일 많이 본 순간 \d+:\d\d · 나 \d+:\d\d/);
+  await box(p).getByRole('button', { name: '결과 보기', exact: true }).click(); await p.waitForURL('**/result'); assert.match(await p.locator('#treeOutcome').innerText(), /^[\d.]+초 차이$/); assert.deepEqual(g.errors, []);
+});
+
+test('#3376 뭐야, 이 사람?: 얼굴 여덟을 볼 때마다 다르게 놓고, 이름과 소개는 [누군지 보기]에서만 나온다', OPT, async (t) => {
+  const { FACES } = await import('../public/v51/limone/faces51.mjs'), { server, browser } = await start(t);
+  for (const width of [390, 1366]) {
+    const g = await page(browser, server.origin, { width }), { p } = g; await p.addInitScript(() => localStorage.setItem('lt72.how.tpl.whothis', '1')); await g.go('/v51/play'); await onPlay(p); await p.evaluate(() => Arcade.open('whothis')); await box(p).locator('[data-find]').nth(7).waitFor();
+    const ids = () => box(p).locator('[data-find] img').evaluateAll((l) => l.map((i) => i.src.split('/')[4])), first = await ids(); assert.equal(first.length, 8); assert.ok(first.every((i) => FACES.some((f) => f[0] === i)));
+    const text = await box(p).locator('.findBox').innerText(); for (const i of first) assert.equal(text.includes(FACES.find((f) => f[0] === i)[4].slice(0, 12)), false, '목록에 소개가 없다'); assert.match(text, /궁금한 얼굴을 골라 보세요/); assert.equal(await box(p).locator('.fbKinds').isVisible(), false);
+    await box(p).getByRole('button', { name: '다른 얼굴 보기' }).click(); assert.notDeepEqual(await ids(), first); const now = await ids(); await box(p).locator('[data-find="0"]').click(); await box(p).getByRole('button', { name: '누군지 보기' }).waitFor(); assert.equal(await box(p).locator('.face9').count(), 0); await box(p).getByRole('button', { name: '누군지 보기' }).click();
+    const f = FACES.find((x) => x[0] === now[0]); assert.deepEqual(await box(p).locator('.face9 > *').allInnerTexts(), [f[2], f[3], f[4]]);
+    assert.ok(await p.evaluate(() => { const r = document.getElementById('arcade').shadowRoot, a = r.querySelector('.face9').getBoundingClientRect(), b = r.querySelector('.sc-film').getBoundingClientRect(), c = r.querySelector('.after').getBoundingClientRect(); const cross = (x, y) => x.left < y.right - 1 && y.left < x.right - 1 && x.top < y.bottom - 1 && y.top < x.bottom - 1; return !cross(a, b) && !cross(a, c) && b.width >= 200 && b.height >= 200; }), '소개가 재생기와 단추를 덮지 않는다 ' + width);
+    assert.deepEqual(g.errors, []); await g.ctx.close();
+  }
+});
+
+test('#3376 러비톡의 첫 화면: 시연이 돌고, 이름으로 찾아 고르면 그 사람의 장면으로 시작한다. 손님은 예시 판, 회원은 방이 열리고 다시 들어와도 같은 장면이다', OPT, async (t) => {
+  const { server, browser } = await start(t);
+  for (const user of [null, 'subject-a']) for (const width of [390, 1366]) {
+    const g = await (user ? device : page)(browser, server.origin, { width }), { p } = g; await p.addInitScript(() => { localStorage.setItem('lt72.how.tpl.talk', '1'); localStorage.setItem('lt72.how.room', '1'); });
+    await g.go('/v51/play'); await onPlay(p); await p.evaluate(() => Arcade.open('talk')); await box(p).locator('.tkBox .pk[data-k]').first().waitFor(); assert.ok(await box(p).locator('.pk[data-k]').count() >= 95); assert.equal(await box(p).locator('.tkSteps li').count(), 3);
+    await box(p).locator('.pkSeek').fill('뉴진스'); assert.deepEqual(await box(p).locator('.pk[data-k]:visible b').allInnerTexts(), ['뉴진스']); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); await box(p).locator('.pk[data-k]:visible').click();
+    if (!user) { await box(p).locator('.sc-film iframe').waitFor(); assert.equal(new URL(p.url()).pathname, '/v51/play'); assert.deepEqual(g.errors, []); await g.ctx.close(); continue; }
+    await p.waitForURL('**/v51/room?k=*'); await box(p).locator('#send').waitFor(); assert.equal(await box(p).locator('#send').innerText(), '보내기'); assert.match(await box(p).locator('.after .stRule').innerText(), /장면을 하나 골라/);
+    const pics = () => box(p).locator('.picker img').evaluateAll((l) => l.map((i) => i.src)), was = await pics(); assert.ok(was.length >= 4); await box(p).locator('#send').click(); await until(p, () => /친구 초대/.test(document.getElementById('arcade').shadowRoot.querySelector('.after .stRule')?.textContent || ''));
+    assert.ok(await box(p).locator('#invite').evaluate((e) => e.classList.contains('yes'))); assert.deepEqual(g.errors, []); await g.ctx.close();
+  }
 });
