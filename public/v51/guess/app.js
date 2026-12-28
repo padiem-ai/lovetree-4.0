@@ -2,6 +2,7 @@
 //   재생기는 틀 때와 멈출 때 제목을 보여 주고 재생기는 가릴 수 없다. 그래서 문제는 유튜브가 주는 장면 그림 셋으로 내고, 정답만 공식 재생기로 튼다.
 //   점수판은 없다. 가장 빠른 평균만 이 기기에 남고, 서버에는 아무것도 보내지 않는다.
 import { SONGS } from './songs.js';
+import { row as shotRow } from '../shot9.js';
 import { leaveBy } from '../goback.js';
 
 const $ = (s) => document.querySelector(s), G = $('#g');
@@ -141,16 +142,18 @@ function finish() {
   run.ids.forEach((id, i) => { const x = byId.get(id), r = el('div'), u = el('u'), b = el('i'); b.style.width = Math.max(3, t[i] / MAX * 100) + '%'; u.append(b); r.append(el('span', '', x.s + ' · ' + x.a), u, el('b', '', t[i] >= MAX ? '못 맞힘' : f1(t[i]))); rows.append(r); }); s.append(rows);
   const g = el('div', 'guess'), nums = el('div', 'nums'); let bet = 0; g.append(el('h2', '', '친구는 몇 초 걸릴까요?'), nums);
   for (const v of [3, 5, 8, 12, 20]) { const b = el('button', '', v + '초'); b.setAttribute('aria-pressed', 'false'); b.onclick = () => { bet = v; for (const q of nums.children) q.setAttribute('aria-pressed', String(q === b)); }; nums.append(b); }
-  const send = el('button', 'big', '같은 장면으로 도전장 보내기'); send.onclick = () => void share(bet, avg); g.append(send); s.append(g);
-  const act = el('div', 'act'), again = el('button', 'line', '다른 장면으로'); again.onclick = () => { history.replaceState(null, '', location.pathname); Q = new URLSearchParams(); home(); }; act.append(again); s.append(act, pal(avg < 8 ? 'good' : 'ok'));
+  const send = el('button', 'big', '같은 장면으로 도전장 보내기'); send.onclick = () => void share(bet, avg); g.append(send);
+  const act = el('div', 'act'), again = el('button', 'line', '다른 장면으로'); again.onclick = () => { history.replaceState(null, '', location.pathname); Q = new URLSearchParams(); home(); }; act.append(again);
+  const side = el('div', 'side9'); side.append(g, shotRow(() => ({ title: '뮤비 한 장면, 몇 초 만에?', big: f1(avg), unit: '초', sub: run.ids.length + '장면 가운데 ' + hit + '장면을 맞혔어요', rows: run.ids.map((id, i) => { const x = byId.get(id); return [x.s + ' · ' + x.a, t[i] / MAX, t[i] >= MAX ? '못 맞힘' : f1(t[i])]; }), text: '뮤비 ' + run.ids.length + '장면, 나는 평균 ' + f1(avg) + '초. 너는 몇 초?', url: dareUrl(bet), file: '뮤비 맞히기 ' + f1(avg) + '초' }), say), act); s.append(side);
   void who();
 }
 // 도전장에 적을 내 별명. 이 기기에 로그인 표시가 있을 때만 묻는다. 못 받으면 이름 없이 보낸다
 async function who() {
   try { if (me || !localStorage.getItem('lovetree.v41.login-subject')) return; const r = await fetch('/api/account/handle', { credentials: 'same-origin', headers: { accept: 'application/json' } }); if (r.ok) me = String((await r.json())?.handle || '').slice(0, 12); } catch { /* 이름 없이 */ }
 }
+const dareUrl = (bet) => location.origin + '/v51/guess/?q=' + run.ids.join('.') + '&t=' + run.t.map((x) => Math.round(x * 10)).join('.') + (me ? '&n=' + encodeURIComponent(me) : '') + (bet ? '&b=' + bet : '');
 async function share(bet, avg) {
-  const u = location.origin + '/v51/guess/?q=' + run.ids.join('.') + '&t=' + run.t.map((x) => Math.round(x * 10)).join('.') + (me ? '&n=' + encodeURIComponent(me) : '') + (bet ? '&b=' + bet : '');
+  const u = dareUrl(bet);
   const text = '뮤비 ' + run.ids.length + '장면, 나는 평균 ' + f1(avg) + '초.' + (bet ? ' 너는 ' + bet + '초쯤 걸릴 것 같은데?' : ' 너는 몇 초?');
   try {
     if (navigator.share && matchMedia('(pointer:coarse)').matches) await navigator.share({ title: '뮤비 한 장면, 몇 초 만에?', text, url: u });

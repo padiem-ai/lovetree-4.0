@@ -10,6 +10,7 @@
 #browse .brMore{position:relative;grid-column:1/-1;justify-self:center;margin:14px auto 4px;flex:none}
 .findFolk{display:flex;flex-wrap:wrap;gap:12px;grid-column:1/-1}
 #browse .pnFace{flex:none;display:grid;justify-items:center;align-content:start;gap:8px;width:104px}#browse .pnFace img{width:84px;height:84px;aspect-ratio:auto;border-radius:50%;object-fit:cover;background:#26292a}#browse .pnFace span{margin:0;font-size:14.5px;font-weight:700;text-align:center;line-height:1.25;white-space:normal}
+.ask9{display:flex;align-items:center;gap:13px;width:min(560px,100%);padding:11px 18px 11px 12px;border:0;border-radius:18px;background:color-mix(in srgb,var(--brand,#ffb457) 26%,transparent);color:inherit;font:inherit;text-align:left;letter-spacing:-.045em;cursor:pointer}.ask9:hover{background:color-mix(in srgb,var(--brand,#ffb457) 40%,transparent)}.ask9 img{width:46px;height:46px;object-fit:contain}.ask9 span{display:grid;gap:1px;min-width:0}.ask9 b{font-size:17px;font-weight:720}.ask9 small{font-size:15px;opacity:.78}
 .finds.lvFinds{grid-template-columns:repeat(auto-fill,minmax(min(100%,360px),1fr));gap:32px 24px}
 #browse .brNone{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;min-height:0;padding:44px 0;text-align:center;width:100%;color:inherit;font-size:inherit}#browse .brNone img{height:104px}#browse .brNone strong{font-size:20px;font-weight:780;letter-spacing:-.05em}#browse .findFail .line{height:44px}
 @media(min-width:1600px){#browse{top:76px}}
