@@ -506,7 +506,7 @@ test('#3063 묶음 3: 연 단추가 다시 그려져도 제자리로(먼저 닫�
       await p.waitForFunction(() => document.activeElement?.dataset.range === 'private');
       await press('Tab'); await press('Tab');
       assert.equal(await p.evaluate(() => document.activeElement?.dataset.range), 'public');
-      await press('Enter');
+      await press('Enter'); await p.waitForFunction(() => document.activeElement?.matches('.tbAsk .yes')); await press('Enter');      // 처음 공개할 때 한 번 묻는다
     }
     await shown(); await inside(); await press('Escape'); await p.waitForFunction((b) => !document.querySelector(b).open, box); await lands(by, base + ': 안내를 닫으면 누른 단추로');
     // 담기 위에(5.1 은 위 머리줄과 아래 메뉴가 있는 대문에서)

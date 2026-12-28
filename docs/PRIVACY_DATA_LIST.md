@@ -268,6 +268,7 @@
 | `lt72.nearEye`, `lt72.nearBot0`, `lt72.nearBot1`, `vol9` | 이해하기에서 마지막에 본 첫 장면, 처음 안내를 보았다는 표시, 재생기에서 맞춘 소리 크기 |
 | `lt72.doorSeen`, `lt72.tourSound`, `lt72.tourVol`, `lt72.bgm` | 대문을 보았다는 표시(받은 링크의 끝에서 대문을 다시 권하지 않으려고), 대문의 시연에서 소리를 켤지와 그 크기, 대문의 음악을 켤지 |
 | `lt72.door.pull`, `lt72.door.tap` | 대문의 사진을 끌어 본 적, 친구를 눌러 본 적이 있는지(같은 안내를 다시 하지 않으려고) |
+| `lt72.openAsked` | 트리를 모두에게 공개하기 전에 한 번 물었다는 표시 |
 | `lt72.how.…`, `lt72.tip.…`, `lt72.walk.…`, `lt72.brandHintSeen`, `lt72.rlHint`, `lt.wallTold`, `lt72.aiSay` | 안내를 이미 보았다는 표시와 다음에 보일 한마디의 차례 |
 | `lt72.learn.did`, `lt72.learn.hi`, `lt72.learn.auto`, `lt72.learn.chain`, `lt72.learn.speed`, `lt72.learn.turn` | 처음 배우기(즐기는 법): 다 본 단원, "처음이죠?"를 보인 메뉴, 안내가 저절로 나온 체험 화면, 이어 보던 단원, 손가락 빠르기, 다음에 보여 줄 공연의 차례. 서버로 보내지 않음 |
 | `vip1633.ahead`, `vip1633.loop`, `vip1633.sort`, `vip1633.ticketMat`, `vip1633.autoTold`, `vip1633.stickTold`, `vip1633.howTold`, `vip1633.eyeTap`, `vip1633.turned` | 다가가기의 보기 설정(영상이 뜨는 데 걸린 시간, 반복, 공연 차례, 티켓 종이)과 안내를 보았다는 표시 |
