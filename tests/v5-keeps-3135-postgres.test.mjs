@@ -71,6 +71,16 @@ test('PostgreSQL: 체험 기록 표 적용 두 번·되돌리기 두 번·판 �
     assert.deepEqual((await repo.read({ productId, subjectId: owner })).data, next);
     assert.deepEqual((await repo.read({ productId, subjectId: other })).data, {}, '다른 회원은 자기 것만 본다');
 
+    // #3376 나만 보는 공연 속마음: 이 칸을 모르는 옛 화면의 저장에도 남고, 운영센터의 고객 화면에는 나오지 않는다.
+    const { createV5KeepService } = await import('../server/v5-keep-service.js');
+    const { createAdminCustomersRepo } = await import('../server/db/admin-customers-postgres.js');
+    const keeps = createV5KeepService({ repo, productId }), secret = '나만 보는 말 ' + tag, says = { '노래|무대|2026-12-01': { at: 1700000003000, text: secret, feel: '뭉클' } };
+    assert.equal((await keeps.save({ subjectId: owner, body: { data: { ...next, says }, rev: 2 } })).rev, 3);
+    assert.deepEqual((await keeps.save({ subjectId: owner, body: { data: next, rev: 3 } })).data.says, says);
+    assert.deepEqual((await keeps.read({ subjectId: other })).data, {});
+    const customers = createAdminCustomersRepo(pool);
+    for (const shown of [await customers.list({ productId }), await customers.detail({ productId, subjectId: owner })]) assert.ok(!JSON.stringify(shown).includes(secret));
+
     // 탈퇴는 워크스페이스보다 먼저 이 표의 줄을 지운다.
     const accounts = createAccountRepo(pool);
     await accounts.deleteAll({ productId, subjectId: owner, subjectHash: subjectHash(owner), at: '2026-12-01T00:00:00.000Z' });

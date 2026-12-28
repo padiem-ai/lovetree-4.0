@@ -23,7 +23,8 @@ const sample = () => ({
   seats: { '무대|곳|2026-12-01\na1': { v: 'dQw4w9WgXcQ', name: '앞자리' } },
   chars: { 'my1': { id: 'my1', name: '내 캐릭터', look: { base: 'sky', style: 'sky', hair: '#17141a' }, v: 2, icon: PNG } },
   dances: { '1700000002000': { at: 1700000002000, name: '춤 이름', yt: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', dev: 'dev1' } },
-  taste: { v: { on: ['p:레미', 'f:kpop'], off: ['m:3'] } }
+  taste: { v: { on: ['p:레미', 'f:kpop'], off: ['m:3'] } },
+  says: { '노래|방송|2026-12-01': { at: 1700000003000, text: '나만 보는 말', feel: '뭉클' } }
 });
 
 function build({ missing = false } = {}) {
@@ -74,7 +75,7 @@ test('#3213 내 체험 기록 읽기·쓰기와 판 번호, 판이 어긋나면 
   assert.equal((await call(handler, 'POST', '/api/v5/keep', { account: 'alice', body: {} })).status, 405);
 });
 
-test('#3213 받는 내용은 여섯 칸만, 칸마다 모양과 길이, 작은 그림은 그림 자료와 크기', async () => {
+test('#3213 받는 내용은 일곱 칸만, 칸마다 모양과 길이, 작은 그림은 그림 자료와 크기', async () => {
   const { handler } = build();
   let rev = 0;
   const send = async data => {

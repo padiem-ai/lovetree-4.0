@@ -174,7 +174,8 @@ const MyData=(()=>{
     return;
    }
    const agreed=await Agree.mine();if(agreed)file.agreement=agreed;      // #3182 내 동의 기록. 되가져올 때는 읽지 않는다
-   if(fileContainsPrivateMemo(file)&&!window.confirm(T('md_export_private'))){
+   const said=await (await import('/v51/own-says.mjs')).ownSays(file);
+   if((said.length||fileContainsPrivateMemo(file))&&!window.confirm(T('md_export_private'))){
     if(status)status.textContent=T('md_export_note');
     return;
    }
