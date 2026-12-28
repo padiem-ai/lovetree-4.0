@@ -138,12 +138,23 @@ body.linking :is(#bottom,#friendB,#friends,#say:empty,header){display:none}body.
 #lkBar{position:fixed;left:50%;bottom:max(12px,env(safe-area-inset-bottom));translate:-50% 0;z-index:5;display:flex;align-items:center;gap:12px;max-width:calc(100vw - 28px)}#lkBar p{margin:0;font-size:17px;font-weight:750;line-height:1.4;word-break:keep-all}
 @media(max-width:759px){#lkBar{flex-wrap:wrap;justify-content:center;width:100%}}body:not(.linking) #lkBar{display:none}
 /* 배우는 동안: 왼쪽은 영상, 오른쪽은 멤버마다 한 칸씩 막대 캐릭터 */
-#lkF{position:fixed;z-index:5;background:none}#lkM{position:fixed;z-index:6;pointer-events:none}body.crewing #cv{opacity:0}body:not(.crewing) :is(#lkF,#lkM){display:none}
+#lkF{position:fixed;z-index:5;background:none}#lkM{position:fixed;z-index:6;pointer-events:none}body.crewing #cv{opacity:0}body:not(.picking,.crewing) :is(#lkF,#lkM){display:none}
 body.crewing{--foot:118px;--pw:min(calc(100vw - 330px),calc((100dvh - var(--foot))*16/9))}body.crewing #side.yt.learn{left:0;translate:none;width:var(--pw)}body.crewing #lkF{left:calc(var(--pw) + 10px);top:10px;width:calc(100vw - var(--pw) - 20px);height:calc(100dvh - 94px)}
 @media(max-aspect-ratio:13/10){body.crewing{--pw:min(100vw,calc((100dvh - var(--foot) - 34dvh)*16/9))}body.crewing #side.yt.learn{left:50%;translate:-50% 0}body.crewing #lkF{left:10px;width:calc(100vw - 20px);top:auto;bottom:84px;height:calc(100dvh - 142px - var(--pw)*9/16)}}
 /* 알림이 뜬 동안에는 플레이어를 그만큼 줄여 겹치지 않게 한다 */
 body.linking:has(#say:not([hidden])){--foot:170px}body.linking:not(.crewing):has(#say:not([hidden])) #side.yt.learn{width:min(100vw,calc((100dvh - 170px)*16/9))}
 #music{position:fixed;z-index:4;left:50%;top:calc(max(14px,env(safe-area-inset-top)) + 70px);translate:-50% 0;box-shadow:0 10px 30px #0008}
+
+/* 여러 사람: 누구를 배울지 고르기 */
+#whoBar{position:fixed;z-index:7;left:50%;bottom:max(26px,env(safe-area-inset-bottom));translate:-50% 0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;max-width:calc(100vw - 28px);width:max-content}
+#whoBar .ch{min-width:46px;justify-content:center}#whoBar .ch[style]{border-color:var(--c);color:var(--c);font-weight:850}#whoBar .ch[style][aria-pressed=true]{background:var(--c);color:#17131f}
+.who9{display:grid;justify-items:center;gap:10px;max-width:100%}.who9 p{margin:0;font-size:17px;font-weight:750}.who9 .ppl{flex-wrap:wrap;gap:14px;padding:0 8px 6px}
+#whoBar .kds{max-width:min(940px,calc(100vw - 28px));justify-content:safe center;overflow-x:auto;padding:6px 10px;border-radius:22px;background:var(--pop);border:1.5px solid var(--line)}
+#workC.pick{cursor:pointer;max-height:min(56vh,480px)}#work>div:has(.pick){width:min(760px,100%);margin-bottom:70px}
+#workF{width:100%;height:min(34vh,280px)}#work>div:has(#workF:not([hidden])){width:min(860px,100%);gap:8px}#work>div:has(#workF:not([hidden])) #workC{max-height:min(30vh,280px)}
+#pkC{position:fixed;z-index:5;left:75%;top:24px;translate:-50% 0;width:min(47vw,calc((100dvh - 370px)*16/9));height:auto;border-radius:16px;cursor:pointer;background:var(--deep)}
+body.picking #cv{opacity:0}body.picking #side.yt.learn{left:25%;top:24px;width:min(47vw,calc((100dvh - 370px)*16/9));border-radius:12px}
+body.picking #lkF{left:calc(50vw + 14px);top:24px;width:calc(50vw - 40px);height:calc(min(47vw*9/16,100dvh - 370px) + 34px)}
 
 /* 못 여는 까닭을 말하는 칸(입체 화면을 그릴 수 없는 기기 · 끊긴 파일). 위의 닫기는 그대로 눌린다 */
 #stop{position:fixed;inset:0;z-index:2;display:grid;place-items:center;padding:84px 20px 20px;background:var(--bg)}#stop>div{width:min(420px,100%);padding:26px 24px;border-radius:28px;background:var(--box);border:1.5px solid var(--line);display:grid;gap:12px;justify-items:center;text-align:center}#stop img{width:96px;height:96px;object-fit:contain}#stop b{font-size:20px;word-break:keep-all}#stop p{margin:0;line-height:1.55;word-break:keep-all}body.stopped>header{z-index:3}body.stopped :is(#helpB,#friendB,#bottom,#say,#friends){display:none}
