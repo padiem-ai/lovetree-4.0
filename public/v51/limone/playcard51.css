@@ -24,4 +24,6 @@
 /* 보이는 크기는 디자인 그대로 두고 누름 칸만 44 로 넓힌다 */
 .playWrap>.makePlus::after{content:"";position:absolute;inset:-9px}
 @media(max-width:760px){.playWrap strong{font-size:16px}.playWrap small{font-size:14.5px}}
+/* 하는 일 한 줄: 폰에서는 두 줄까지(디자인 11판 phone10.css) */
+#plays .plCards .playWrap small{white-space:normal;overflow:visible;text-overflow:clip;line-height:1.4;word-break:keep-all;text-wrap:balance}@media(max-width:700px){#plays .plCards .playWrap small{min-height:2.8em;font-size:14px}}
 @media(prefers-reduced-motion:reduce){.pboxes img{transition:none}.pboxes button:hover img{scale:none}}

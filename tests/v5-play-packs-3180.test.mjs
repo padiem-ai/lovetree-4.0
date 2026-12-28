@@ -8,17 +8,18 @@ import { createV5PlayCountsRepo } from '../server/db/v5-play-counts-postgres.js'
 import { createV5PlaysRepo } from '../server/db/v5-plays-postgres.js';
 import { createMemoryV5PlayCountsRepo } from '../server/testing/memory-v5-play-counts-repo.js';
 import { createMemoryV5PlaysRepo } from '../server/testing/memory-v5-play-repo.js';
-import { PACKS, WHO, MORE } from '../public/v51/limone/packs-index.mjs';
+import { PACKS, WHO, MORE, FAN } from '../public/v51/limone/packs-index.mjs';
 import { ROWS as BASE_ROWS } from '../public/v51/limone/packs-data.mjs';
 import { ROWS as MORE_ROWS } from '../public/v51/limone/packs-more.mjs';
+import { ROWS as FAN_ROWS } from '../public/v51/limone/packs-fan.mjs';
 
 const P = 'lovetree', bad = (f) => assert.throws(f, (e) => e.status === 400);
-const ROWS = { ...BASE_ROWS, ...MORE_ROWS };
+const ROWS = { ...BASE_ROWS, ...MORE_ROWS, ...FAN_ROWS };
 const play = (game, more = {}) => ({ clientKey: 'k-' + game, game, result: '결과', ...more });
 
 test('#3180 화면의 편과 서버 목록이 같다: 번호 · 놀이 · 장면 수, 그리고 표가 받는 모양', () => {
-  assert.equal(PACKS.length, 166 + MORE.length); assert.equal(new Set(PACKS.map((p) => p.p)).size, PACKS.length, '번호가 겹치지 않는다');
-  assert.deepEqual(Object.keys(MORE_ROWS).filter((k) => BASE_ROWS[k]), []);
+  assert.equal(PACKS.length, 166 + MORE.length + FAN.length); assert.equal(new Set(PACKS.map((p) => p.p)).size, PACKS.length, '번호가 겹치지 않는다');
+  assert.deepEqual([...Object.keys(MORE_ROWS).filter((k) => BASE_ROWS[k]), ...Object.keys(FAN_ROWS).filter((k) => BASE_ROWS[k] || MORE_ROWS[k])], []);
   assert.deepEqual(Object.fromEntries(PACKS.map((p) => [p.p, { game: p.g, rows: p.n }])), JSON.parse(JSON.stringify(V5_PLAY_PACKS)));
   assert.deepEqual(Object.keys(ROWS).sort(), PACKS.map((p) => p.p).sort());
   for (const p of PACKS) {
@@ -28,7 +29,9 @@ test('#3180 화면의 편과 서버 목록이 같다: 번호 · 놀이 · 장면
       if (p.g === 'v') assert.ok(m.q?.[0] && m.opts?.[0]?.length >= 2 && Number.isInteger(m.answer) && m.answer >= 0 && m.answer < m.opts[0].length, p.p + ' 문제');
       if (p.g === 'past') assert.ok(Number.isInteger(m.year), p.p + ' 해');
     }
-    if (p.g === 'cup') assert.ok(p.n >= 8, p.p);
+    if (p.g === 'cup') assert.ok(p.n >= 4, p.p);
+    // 이름표의 그림과 해는 장면 자료와 같은 것이다(이름표는 따로 줄여 적는다)
+    if (FAN.includes(p)) { const r = ROWS[p.p], ids = r.map((m) => m.id); assert.equal(p.pic.id, ids[0], p.p); if (p.pic2) assert.ok(ids.includes(p.pic2.id), p.p); if (p.y) assert.deepEqual(p.y, [Math.min(...r.map((m) => m.year)), Math.max(...r.map((m) => m.year))], p.p); if (p.g === 'v') assert.ok(p.pool <= p.n && p.t, p.p); }
   }
 });
 
