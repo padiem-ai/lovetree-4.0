@@ -1,3 +1,4 @@
 * text=auto eol=lf
 *.ps1 text eol=crlf
+public/v51/dance/_pose1/** -text
 reference/originals/*.html -text

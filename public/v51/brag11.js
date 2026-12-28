@@ -5,7 +5,7 @@ import { savePic } from './savepic.js';
 const css = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: import.meta.resolve('/v51/brag11.css') });
 export const ready = new Promise((ok) => { css.onload = css.onerror = ok; document.head.append(css); });
 const {el,button}=LT,SIZES=[['band','글 위에 띠',1080,360],['post','게시물 크기',1080,1350],['tall','스토리 크기',1080,1920]],SPANS=[['all','지금까지'],['today','오늘'],['year','올해 결산']];
-// 띠의 바탕(아스트라 193번 그림). 셋째 값이 있으면 밤 바탕이라 글씨를 희게 바꾼다. 글씨가 앉을 자리는 그림이 비워 두었다
+// 띠의 바탕(193번 그림). 셋째 값이 있으면 밤 바탕이라 글씨를 희게 바꾼다. 글씨가 앉을 자리는 그림이 비워 두었다
 const BACKS=[['','기본'],['1','티켓'],['2','필름'],['3','경기장',1],['4','화장대'],['5','공책'],['6','겨울밤',1]];let back='';const dark=()=>!!BACKS.find(b=>b[0]===back)?.[2],tone=c=>!dark()?c:c.startsWith('#231f17')?'#ffffff'+(c.slice(7)?({'26':'3d','55':'66'}[c.slice(7)]||'d9'):''):c==='#ffffffc4'?'#ffffff21':c==='#ffffffa6'?'#ffffff1c':c;
 const d=document.getElementById('brag')||el('dialog','');d.id='brag';document.body.append(d);d.addEventListener('click',e=>{if(e.target===d)d.close()});
 const load=s=>new Promise(r=>{const i=new Image;i.onload=()=>r(i);i.onerror=()=>r(null);i.src=s}),F=(w,s)=>w+' '+s+'px "Pretendard Variable",Pretendard,sans-serif',last=call;

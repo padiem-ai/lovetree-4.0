@@ -88,6 +88,35 @@ test('#3213 체험 기록: 두 기기가 번갈아 고치고, 한쪽에서 삭�
   } finally { await A.ctx.close(); await B.ctx.close(); }
 });
 
+test('#3376 기록을 한 번도 저장하지 않은 회원: 체험 기록과 사람 모으기가 빈 기록을 먼저 만들고 이어서 저장된다', opts, async t => {
+  const server = await startV5Server({ root: SITE, needsRecord: true }), browser = await launchV5BrowserWithYouTubeFake(() => chromium.launch({ headless: true, args: ['--mute-audio'] }));
+  t.after(async () => { await browser.close(); await server.close(); });
+  const revision = dev => dev.p.evaluate(async () => (await (await fetch('/api/workspace', { credentials: 'same-origin' })).json()).revision);
+  const A = await device(browser, server.origin, { width: 1366 });
+  try {
+    await A.go('/v51/');
+    await A.p.waitForFunction(() => typeof Store === 'object' && Store.nick === 'tester_a', null, { timeout: 20000 });
+    assert.equal(await revision(A), 0, '아직 저장한 기록이 없다');
+    await load(A);
+    const stubs = { '노래|무대|2026-12-01': { at: 1000, last: 1000, n: 1, m: 1 } };
+    await putLocal(A, 'vip1633.stubs', stubs);
+    assert.equal((await sync(A)).synced, true, '체험 기록이 이어서 저장된다');
+    assert.deepEqual((await serverKeep(A)).data.stubs, stubs);
+    assert.equal(await revision(A), 1, '빈 기록은 한 번만 만든다');
+    // 기록 줄이 없는 다른 회원이 화면의 공통 저장 길로 사람을 모은다.
+    const B = await device(browser, server.origin, { width: 1366, as: 'subject-b' });
+    try {
+      await B.go('/v51/');
+      await B.p.waitForFunction(() => typeof Store === 'object' && Store.nick === 'tester_b', null, { timeout: 20000 });
+      const people = await B.p.evaluate(async () => (await ServerApi.call('collect', { person: 'karina', on: true })).people);
+      assert.deepEqual(people, ['karina'], '모으기가 이어서 저장된다');
+      assert.equal(await revision(B), 1);
+      assert.deepEqual(B.errors, []);
+    } finally { await B.ctx.close(); }
+    assert.deepEqual(A.errors, []);
+  } finally { await A.ctx.close(); }
+});
+
 test('#3213 체험 기록: 응답이 끊겨도 기기에 두었다가 다시 보내고 같은 것이 두 번 생기지 않는다', opts, async t => {
   const { server, browser } = await start(t);
   const A = await device(browser, server.origin, { width: 1366 });

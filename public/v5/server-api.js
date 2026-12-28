@@ -70,7 +70,7 @@ const ServerApi=(()=>{
   return spot()===from?send():res;
  }
  let playsHeld=null;   // #3135: 막 받은 내 놀이 기록 한 벌. 무엇이든 쓰면 버린다.
-async function http(path,{method='GET',body,retry=true,headers={},silent=false,keepalive=false,beforeSend}={}){
+async function http(path,{method='GET',body,retry=true,first=true,headers={},silent=false,keepalive=false,beforeSend}={}){
   if(writesBlocked&&method!=='GET'){const e=fail(401);e.code='session_moved';throw e}
   // #3182: 5.1 은 처음 담거나 쓰기 전에 약관 동의를 한 번 묻는다(/v51/agree.js). 5 에는 Agree 가 없어 그대로 지나간다.
   if(globalThis.Agree&&!await globalThis.Agree.gate(path,{method,body,silent}))throw Object.assign(fail(503),{code:'agreement_needed'});
@@ -90,10 +90,15 @@ async function http(path,{method='GET',body,retry=true,headers={},silent=false,k
   beforeSend?.(); // 약관 확인을 기다렸거나 다시 보내는 경우에도 전송 직전에 검사한다.
   try{res=method==='GET'?await patient(()=>fetch(path,init)):await fetch(path,init)}catch{throw fail(503)}finally{if(method!=='GET')playsHeld=null}
   // 4.1 과 같이: 접속 열쇠가 끝났으면 한 번만 새로 받아 다시 묻는다.
-  if(res.status===401&&retry&&path.startsWith('/api/')&&await refresh())return http(path,{method,body,retry:false,headers,silent,keepalive,beforeSend});
+  if(res.status===401&&retry&&path.startsWith('/api/')&&await refresh())return http(path,{method,body,retry:false,first,headers,silent,keepalive,beforeSend});
   const type=res.headers.get('content-type')||'';
   const data=type.includes('application/json')?await res.json().catch(()=>null):null;
   if(init.signal?.aborted)throw fail(503);
+  // #3376 처음 저장하는 회원: 빈 기록을 먼저 만들고 같은 것을 한 번만 다시 보낸다(5.1).
+  if(first&&FIVE_ONE()&&method!=='GET'&&res.status===409&&data?.error?.code==='workspace_required'){
+   const made=await import('/v51/first-record.mjs').then(m=>m.firstRecord({silent})).catch(()=>0);
+   if(made){if(doc&&!doc.revision)doc.revision=made;return http(path,{method,body,retry,first:false,headers,silent,keepalive,beforeSend})}
+  }
   if(!res.ok){const e=fail(res.status);e.code=data?.error?.code||'';e.detail=data?.error||null;if(!silent&&SANCTION_CODES.has(e.code)){e.signaled=true;notifySanction(e.code,res.status)}throw e}
   // #3213: 남의 별명이 오는 공개 응답에서 함께 온 캐릭터를 기억한다(5.1). 내 기록처럼 큰 답은 훑지 않는다.
   if(data&&FIVE_ONE()&&/^\/api\/(?:community|public|v5\/(?:lovees|people|kin))(?:[/?]|$)/.test(path))learn(data);

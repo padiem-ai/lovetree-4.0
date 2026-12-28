@@ -164,12 +164,17 @@ async function readKeep() {
 async function saveKeep(data, rev) {
   const payload = { data, rev: Number(rev) || 0 };
   if (globalThis.Agree && typeof Agree.gate === 'function') await Agree.gate('/api/v5/keep', { method: 'PUT', body: payload });
-  const response = await fetch('/api/v5/keep', {
-    method: 'PUT', credentials: 'same-origin',
-    headers: { accept: 'application/json', 'content-type': 'application/json' },
-    body: JSON.stringify(payload)
-  });
-  const body = await jsonOf(response);
+  const send = async () => {
+    const response = await fetch('/api/v5/keep', {
+      method: 'PUT', credentials: 'same-origin',
+      headers: { accept: 'application/json', 'content-type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    return [response, await jsonOf(response)];
+  };
+  let [response, body] = await send();
+  // 기록을 한 번도 저장하지 않은 회원: 빈 기록을 먼저 만들고 이어서 한 번만 다시 보낸다(#3376).
+  if (body?.error?.code === 'workspace_required' && await (await import('/v51/first-record.mjs')).firstRecord({ silent: true })) [response, body] = await send();
   if (!response.ok) throw failed(response, body);
   return body;
 }
