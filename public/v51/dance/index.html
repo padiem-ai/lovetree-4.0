@@ -14,7 +14,7 @@
 <canvas id="cv" aria-label="무대. 끌면 돌아가고, 두 손가락이나 휠로 가까이 봐요" data-wl="cv"></canvas>
 <header><button id="out" class="ch" type="button" data-w="back">‹ 이전</button><div><h1 data-w="name">따라 하기</h1><p id="sub"></p></div><button id="helpB" class="ch" type="button" data-w="help">안내</button><button id="friendB" class="rd" type="button" aria-label="춤추는 친구 바꾸기" data-wl="friendB" aria-expanded="false"><img alt=""></button></header>
 <div id="friends" role="group" aria-label="춤추는 친구" data-wl="friends" hidden></div>
-<div id="side" hidden><video id="vid" playsinline></video></div>
+<div id="side" hidden><video id="vid" playsinline preload="auto"></video><div id="ytBox"></div><button id="sideX" class="mini" type="button" aria-label="원본 숨기기" data-wl="sideX">✕</button></div>
 <p id="say" role="status" aria-live="polite" hidden></p>
 <div id="bottom">
   <div id="whos" role="group" aria-label="누구를 볼까" data-wl="whos" hidden></div>
@@ -23,9 +23,14 @@
   <div id="bar"><button id="play" class="rd gold" type="button" aria-label="멈춤" data-wl="pause"></button><input id="seek" type="range" min="0" max="1000" value="0" aria-label="춤의 자리" data-wl="seek"><button id="slow" class="ch" type="button" aria-pressed="false" data-w="slow">느리게</button><button id="flip" class="ch" type="button" aria-pressed="false" data-w="flip">거울 모드</button><button id="crew" class="ch" type="button" aria-label="같이 추는 친구 수" data-wl="crew" aria-expanded="false" data-w="solo">혼자</button></div>
   <div id="stageW"><button id="stageL" class="rd" type="button" aria-label="왼쪽 배경 더 보기" data-wl="stageL" hidden>‹</button><div id="stageP" role="group" aria-label="배경 고르기" data-wl="stageP" hidden></div><button id="stageR" class="rd" type="button" aria-label="오른쪽 배경 더 보기" data-wl="stageR" hidden>›</button></div>
   <div id="lampP" role="group" aria-label="조명 고르기" data-wl="lampP" hidden></div>
-  <div id="acts"><button id="castO" class="ch" type="button" data-w="castO">캐릭터 고르기</button><button id="decoO" class="ch" type="button" data-w="deco">꾸미기</button><button id="stageO" class="ch" type="button" aria-expanded="false" data-w="stageO">배경</button><button id="rec" class="ch" type="button" data-w="rec">영상으로 저장</button></div>
+  <div id="acts"><button id="pick" class="big" type="button" data-w="pick">+ 안무 담기</button><button id="pair" class="ch" type="button" aria-pressed="false" data-w="pair" hidden>원본과 나란히</button><button id="castO" class="ch" type="button" data-w="castO">캐릭터 고르기</button><button id="decoO" class="ch" type="button" data-w="deco">꾸미기</button><button id="stageO" class="ch" type="button" aria-expanded="false" data-w="stageO">배경</button><button id="rec" class="ch" type="button" data-w="rec">영상으로 저장</button></div>
 </div>
+<input id="file" type="file" accept="video/*" hidden>
+<canvas id="lkF" aria-label="멤버마다 안무를 따라 추는 막대 캐릭터" data-wl="lkF" hidden></canvas><canvas id="lkM" aria-hidden="true" hidden></canvas><div id="lkBar" hidden><p id="lkT" aria-live="polite"></p><button id="lkR" class="ch" type="button" aria-pressed="false" data-w="lkR" hidden>2배 빠르게</button><button id="lkGo" class="big" type="button"></button><button id="lkX" class="ch" type="button" data-w="close">닫기</button></div>
+<div id="add" role="dialog" aria-label="춤 넣기" data-wl="add" hidden><div><b data-w="addB">어떤 춤을 배울까요</b><div class="lnk"><input id="addL" type="text" inputmode="url" autocomplete="off" placeholder="유튜브 링크 붙이기" aria-label="유튜브 링크" data-wl="addL"><button id="addGo" class="big" type="button" data-w="addGo">배우기</button></div><p id="addS" role="status"></p><button id="addF" class="ch" type="button" data-w="addF">내 영상 고르기</button><button id="addX" class="ch" type="button" data-w="close">닫기</button></div></div>
 <div id="deco" role="dialog" aria-label="꾸미기" data-wl="deco" hidden><header><input id="decoN" type="text" maxlength="8" autocomplete="off" placeholder="이름" aria-label="캐릭터 이름" data-wl="decoNo"><button id="decoR" class="ch" type="button" data-w="decoR">아무거나</button><button id="decoX" class="rd" type="button" aria-label="닫기" data-wl="close">✕</button></header><div id="decoB"></div><footer><button id="decoDel" class="ch" type="button" data-w="decoDel" hidden>지우기</button><button id="decoS" class="big" type="button" data-w="decoS">내 캐릭터로 저장</button></footer></div>
+<button id="music" class="big" type="button" data-w="music" hidden>음악 켜기</button>
+<div id="work" role="dialog" aria-label="춤 배우는 중" data-wl="work" hidden><div><img alt=""><canvas id="workC" aria-hidden="true" hidden></canvas><b id="wT" data-w="lnNow">춤을 배우는 중</b><i><u></u></i><p id="wP"></p><button id="wX" class="ch" type="button" data-w="my_stop">그만하기</button></div></div>
 <div id="stop" role="alert" hidden><div><img alt=""><b id="stopB"></b><p id="stopP"></p><button id="stopGo" class="big" type="button"></button></div></div>
 <script type="module" src="/v51/dance/boot.js"></script>
 </body>

@@ -5,7 +5,7 @@ import '../goback11.js';
 
 const $ = (id) => document.getElementById(id), body = document.body;
 window.VW = VW;
-dress(); $('decoN').placeholder = VW('decoN');
+dress(); $('decoN').placeholder = VW('decoN'); $('addL').placeholder = VW('addLp');
 
 // 나가기: 다가가기에서 왔으면 다가가기로, 5.1 의 다른 자리에서 왔으면 그 자리로
 window.DanceOut = () => {
