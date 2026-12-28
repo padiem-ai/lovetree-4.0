@@ -1,19 +1,19 @@
 // #3376 공연 속마음 저장소(표 lovetree_v5_show_says · lovetree_v5_show_say_hearts). 표가 아직 없으면 missing 이다.
-import { countedSql, iso, noWorkspace, tableMissing } from './v5-post-sql.js';
+import { iso, noWorkspace, postHearts, tableMissing } from './v5-post-sql.js';
 
 export const V5_SHOW_SAYS_TABLE = 'lovetree_v5_show_says';
 export const V5_SHOW_SAY_HEARTS_TABLE = 'lovetree_v5_show_say_hearts';
 
 const rowOf = row => row && ({ id: row.say_id, subjectId: row.subject_id, showKey: row.show_key, text: row.body, feel: row.feel,
   createdAt: iso(row.created_at), updatedAt: iso(row.updated_at), hiddenAt: iso(row.hidden_at), hearts: Number(row.hearts) || 0, hearted: row.hearted === true });
-const heartsSql = `(SELECT count(*)::int FROM ${V5_SHOW_SAY_HEARTS_TABLE} h WHERE h.product_id=s.product_id AND h.say_id=s.say_id AND ${countedSql('h')})`;
 
 export function createV5ShowSaysRepo(pool) {
   if (!pool || typeof pool.query !== 'function') throw new Error('PostgreSQL pool is required');
-  const heartsOf = async (productId, id) => Number((await pool.query(`SELECT ${heartsSql} AS hearts FROM ${V5_SHOW_SAYS_TABLE} s WHERE s.product_id=$1 AND s.say_id=$2`, [productId, id])).rows[0]?.hearts) || 0;
+  const { countSql, mineSql, count: heartsOf, heart } = postHearts(pool, { posts: V5_SHOW_SAYS_TABLE, hearts: V5_SHOW_SAY_HEARTS_TABLE, key: 'say_id' });
   return {
+    heart,
     async list({ productId, showKey, viewerSubjectId, limit }) {
-      const columns = `s.*, ${heartsSql} AS hearts, EXISTS (SELECT 1 FROM ${V5_SHOW_SAY_HEARTS_TABLE} m WHERE m.product_id=s.product_id AND m.say_id=s.say_id AND m.subject_id=$3) AS hearted`;
+      const columns = `s.*, ${countSql} AS hearts, ${mineSql('$3')} AS hearted`;
       try {
         const [all, own] = await Promise.all([
           pool.query(`SELECT ${columns} FROM (SELECT * FROM ${V5_SHOW_SAYS_TABLE} WHERE product_id=$1 AND show_key=$2 AND hidden_at IS NULL AND subject_id<>$3
@@ -55,22 +55,6 @@ export function createV5ShowSaysRepo(pool) {
         const { rowCount } = await pool.query(`DELETE FROM ${V5_SHOW_SAYS_TABLE} WHERE product_id=$1 AND subject_id=$2 AND show_key=$3`, [productId, subjectId, showKey]);
         return { missing: false, removed: rowCount > 0 };
       } catch (error) { if (tableMissing(error)) return { missing: true, removed: false }; throw error; }
-    },
-    async heart({ productId, id, subjectId, on, most }) {
-      try {
-        if (on) {
-          await pool.query(`INSERT INTO ${V5_SHOW_SAY_HEARTS_TABLE} (product_id, say_id, subject_id) SELECT $1::text, $2::text, $3::text
-            WHERE (SELECT count(*) FROM ${V5_SHOW_SAY_HEARTS_TABLE} WHERE product_id=$1 AND subject_id=$3) < $4 ON CONFLICT DO NOTHING`, [productId, id, subjectId, most]);
-          const kept = await pool.query(`SELECT 1 FROM ${V5_SHOW_SAY_HEARTS_TABLE} WHERE product_id=$1 AND say_id=$2 AND subject_id=$3`, [productId, id, subjectId]);
-          if (!kept.rows[0]) return { missing: false, full: true };
-        } else await pool.query(`DELETE FROM ${V5_SHOW_SAY_HEARTS_TABLE} WHERE product_id=$1 AND say_id=$2 AND subject_id=$3`, [productId, id, subjectId]);
-        return { missing: false, hearts: await heartsOf(productId, id) };
-      } catch (error) {
-        if (tableMissing(error)) return { missing: true };
-        if (noWorkspace(error)) return { missing: false, noWorkspace: true };
-        if (error?.code === '23503') return { missing: false, gone: true };
-        throw error;
-      }
     },
     // text 를 주면 그 글일 때만 가린다. 판단하는 사이 고쳐 쓴 글은 다시 본다.
     async setHidden({ productId, id, hidden, at, text = null }) {

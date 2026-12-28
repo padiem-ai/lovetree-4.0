@@ -185,6 +185,14 @@ export const REQUEST_RATE_LIMITS = Object.freeze({
   v5PostWrite: Object.freeze({
     account: Object.freeze([{limit:20,windowMs:10_000},{limit:60,windowMs:60_000}])
   }),
+  // 내 춤: 한 번에 몇 MB 가 오가므로 저장과 열기를 따로 낮게 둔다.
+  v5DanceSave: Object.freeze({
+    account: Object.freeze([{limit:6,windowMs:60_000},{limit:40,windowMs:60*60_000}])
+  }),
+  v5DanceRead: Object.freeze({
+    account: Object.freeze([{limit:30,windowMs:60_000},{limit:300,windowMs:60*60_000}]),
+    ip: Object.freeze([{limit:30,windowMs:60_000},{limit:300,windowMs:60*60_000}])
+  }),
   // 러비들이 멈춘 초: 공개 순간을 견주는 읽기라 조금 낮게 둔다.
   v5StopsRead: Object.freeze({
     account: Object.freeze([{limit:20,windowMs:10_000},{limit:60,windowMs:60_000}]),

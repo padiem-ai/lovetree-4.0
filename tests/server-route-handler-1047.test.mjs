@@ -56,6 +56,7 @@ const EXPECTED = new Map([
   ['/api/v5/show-says', 'v5Say'],
   ['/api/v5/next-votes', 'v5Picks'], ['/api/v5/pals', 'v5Picks'], ['/api/v5/stars', 'v5Picks'], ['/api/v5/show-asks', 'v5Ask'], ['/api/admin/show-asks', 'v5Ask'],
   ['/api/v5/fan-seats', 'v5Seat'], ['/api/admin/fan-seats', 'v5Seat'], ['/api/v5/stops', 'v5Stops'],
+  ['/api/v5/edits', 'v5Edit'], ['/api/v5/casts', 'v5Edit'], ['/api/v5/dances', 'v5Dance'],
   // #3135: 공유로 온 흐름 합계와 운영센터 읽기.
   ['/api/share-flow', 'shareFlow'], ['/api/admin/share-flow', 'shareFlow'],
   // #3135: 내 트리 공개 상태 일괄 읽기도 공유 핸들러가 받는다.

@@ -1,5 +1,5 @@
 // #3122 5 전용 길마다 쓰기 제한 중인 회원을 막는지(block) 두는지(allow) 적은 표와, 그 표를 하나씩 덮는 요청. member-sanction-2351 시험이 쓴다.
-export const V5_READ_ONLY_PATHS = new Set(['/api/v5/lovees', '/api/v5/people', '/api/v5/discoveries/countries', '/api/v5/kin', '/api/v5/stops']);
+export const V5_READ_ONLY_PATHS = new Set(['/api/v5/lovees', '/api/v5/people', '/api/v5/discoveries/countries', '/api/v5/kin', '/api/v5/stops', '/api/v5/casts']);
 export const V5_WRITE_POLICY = [
   { path: '/api/v5/plays', methods: { POST: 'conditional', PATCH: 'conditional', PUT: 'conditional' } },
   { path: '/api/v5/play-counts', methods: { POST: 'block' } },
@@ -33,7 +33,14 @@ export const V5_WRITE_POLICY = [
   { path: '/api/v5/show-asks/:id', methods: { DELETE: 'allow' } },
   { path: '/api/v5/fan-seats', methods: { POST: 'block' } },
   { path: '/api/v5/fan-seats/:id', methods: { DELETE: 'allow' } },
-  { path: '/api/v5/fan-seats/:id/reports', methods: { POST: 'allow' } }
+  { path: '/api/v5/fan-seats/:id/reports', methods: { POST: 'allow' } },
+  { path: '/api/v5/edits', methods: { PUT: 'conditional' } },
+  { path: '/api/v5/edits/:id', methods: { DELETE: 'allow' } },
+  { path: '/api/v5/casts/:id/heart', methods: { PUT: 'conditional' } },
+  { path: '/api/v5/casts/:id/reports', methods: { POST: 'allow' } },
+  { path: '/api/v5/dances', methods: { POST: 'conditional' } },
+  { path: '/api/v5/dances/:id', methods: { PUT: 'conditional', DELETE: 'allow' } },
+  { path: '/api/v5/dances/:id/reports', methods: { POST: 'allow' } }
 ];
 export const policyRe = p => new RegExp('^' + p.split('/').map(seg => seg.startsWith(':') ? '[^/]+' : seg.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('/') + '$');
 export const V5_WRITE_CASES = [
@@ -99,5 +106,17 @@ export const V5_WRITE_CASES = [
   { name: '공연 요청 없애기', method: 'DELETE', path: '/api/v5/show-asks/ak.' + 'a'.repeat(24), restrict: 'allow' },
   { name: '직캠 추천', method: 'POST', path: '/api/v5/fan-seats', body: { stage: 'aaaaaaaaaaa', video: 'bbbbbbbbbbb' }, restrict: 'block' },
   { name: '직캠 추천 없애기', method: 'DELETE', path: '/api/v5/fan-seats/fs.' + 'a'.repeat(24), restrict: 'allow' },
-  { name: '직캠 신고', method: 'POST', path: '/api/v5/fan-seats/fs.' + 'a'.repeat(24) + '/reports', body: { why: 'rude' }, restrict: 'allow' }
+  { name: '직캠 신고', method: 'POST', path: '/api/v5/fan-seats/fs.' + 'a'.repeat(24) + '/reports', body: { why: 'rude' }, restrict: 'allow' },
+  { name: '편집 방송국에 열기', method: 'PUT', path: '/api/v5/edits', body: { open: true }, restrict: 'block' },
+  { name: '편집 나만 보게 저장', method: 'PUT', path: '/api/v5/edits', body: { open: false }, restrict: 'allow' },
+  { name: '편집 없애기', method: 'DELETE', path: '/api/v5/edits/ed.' + 'a'.repeat(24), restrict: 'allow' },
+  { name: '방송 공감', method: 'PUT', path: '/api/v5/casts/ed.' + 'a'.repeat(24) + '/heart', body: { on: true }, restrict: 'block' },
+  { name: '방송 공감 거두기', method: 'PUT', path: '/api/v5/casts/ed.' + 'a'.repeat(24) + '/heart', body: { on: false }, restrict: 'allow' },
+  { name: '방송 신고', method: 'POST', path: '/api/v5/casts/ed.' + 'a'.repeat(24) + '/reports', body: { why: 'rude' }, restrict: 'allow' },
+  { name: '춤 열어서 저장', method: 'POST', path: '/api/v5/dances', body: { open: true }, restrict: 'block' },
+  { name: '춤 나만 보게 저장', method: 'POST', path: '/api/v5/dances', body: { name: '춤' }, restrict: 'allow' },
+  { name: '춤 이름 고치기', method: 'PUT', path: '/api/v5/dances/dn.' + 'a'.repeat(24), body: { name: '춤' }, restrict: 'block' },
+  { name: '춤 닫기', method: 'PUT', path: '/api/v5/dances/dn.' + 'a'.repeat(24), body: { open: false }, restrict: 'allow' },
+  { name: '춤 없애기', method: 'DELETE', path: '/api/v5/dances/dn.' + 'a'.repeat(24), restrict: 'allow' },
+  { name: '춤 신고', method: 'POST', path: '/api/v5/dances/dn.' + 'a'.repeat(24) + '/reports', body: { why: 'rude' }, restrict: 'allow' }
 ];

@@ -53,6 +53,10 @@ import { createV5ShowAskService, createV5ShowAskHandler } from '../../server/v5-
 import { createMemoryV5FanSeatsRepo } from '../../server/testing/memory-v5-fan-seats-repo.js';
 import { createV5FanSeatService, createV5FanSeatHandler } from '../../server/v5-fan-seat-service.js';
 import { createV5StopsService, createV5StopsHandler } from '../../server/v5-stops-service.js';
+import { createMemoryV5EditsRepo } from '../../server/testing/memory-v5-edits-repo.js';
+import { createV5EditService, createV5EditHandler } from '../../server/v5-edit-service.js';
+import { createMemoryV5DancesRepo } from '../../server/testing/memory-v5-dances-repo.js';
+import { createV5DanceService, createV5DanceHandler } from '../../server/v5-dance-service.js';
 import { createMemberGate, createPostReporter } from '../../server/v5-member-post.js';
 import { createMemoryV5ConsentsRepo } from '../../server/testing/memory-v5-consents-repo.js';
 import { createV5ConsentService, createV5ConsentHandler } from '../../server/v5-consent-service.js';
@@ -202,7 +206,7 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
   const storyService = createV5StoryBookService({ repo: storyRepo, workspaceRepo: repo, extrasRepo, communityRepo, productId: PRODUCT });
   const storyHandler = createV5StoryBookHandler({ authenticate, service: storyService, productId: PRODUCT, rateLimiter, allowedOrigins });
   // #3376: 회원이 모두에게 보이는 짧은 글(메모리 저장소).
-  const saysRepo = createMemoryV5ShowSaysRepo({ now }), seatsRepo = createMemoryV5FanSeatsRepo({ now }), postStores = { say: saysRepo, seat: seatsRepo };
+  const saysRepo = createMemoryV5ShowSaysRepo({ now }), seatsRepo = createMemoryV5FanSeatsRepo({ now }), editsRepo = createMemoryV5EditsRepo({ now }), dancesRepo = createMemoryV5DancesRepo({ now }), postStores = { say: saysRepo, seat: seatsRepo, edit: editsRepo, dance: dancesRepo };
   const memberGate = createMemberGate({ communityRepo, handleRepo, admin, productId: PRODUCT, now }), postReport = createPostReporter({ communityRepo, admin, productId: PRODUCT });
   const showSayHandler = createV5ShowSayHandler({ authenticate, service: createV5ShowSayService({ repo: saysRepo, gate: memberGate, report: postReport, productId: PRODUCT }), productId: PRODUCT, rateLimiter, allowedOrigins });
   const small = { authenticate, productId: PRODUCT, rateLimiter, allowedOrigins }, picksRepo = createMemoryV5PicksRepo(), asksRepo = createMemoryV5ShowAsksRepo({ now });
@@ -214,6 +218,8 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
     v5Picks: createV5PicksHandler({ ...small, service: createV5PicksService({ repo: picksRepo, gate: memberGate, productId: PRODUCT }) }),
     v5Ask: createV5ShowAskHandler({ ...small, service: createV5ShowAskService({ repo: asksRepo, handleRepo, admin, productId: PRODUCT }) }),
     v5Seat: createV5FanSeatHandler({ ...small, service: createV5FanSeatService({ repo: seatsRepo, gate: memberGate, report: postReport, handleRepo, admin, productId: PRODUCT }) }),
+    v5Edit: createV5EditHandler({ ...small, service: createV5EditService({ repo: editsRepo, gate: memberGate, report: postReport, productId: PRODUCT }) }),
+    v5Dance: createV5DanceHandler({ ...small, service: createV5DanceService({ repo: dancesRepo, gate: memberGate, report: postReport, productId: PRODUCT }) }),
     v5Stops: createV5StopsHandler({ ...small, service: createV5StopsService({ repo: stopsRepo, communityRepo, productId: PRODUCT }) })
   };
   const shareService = createShareService({ shareStateRepo, shareRepo, workspaceRepo: openRepo, visibilityRepo, discoverRepo, communityRepo, productId: PRODUCT, admin, makeId, rateLimiter, handleRepo, playForShare: async (subjectId, treeId) => { try { const rows = await playRepo.list({ productId: PRODUCT, subjectId, treeId, limit: 1 }); return projectSharePlay(rows[0]); } catch { return null; } } });
@@ -385,7 +391,7 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
   };
   return { origin, openRepo, handleRepo, admin, calls, assist, feedback, rateLimiter, repo, playRepo, playService, shareService, extrasRepo, extrasService: v5TreeExtrasService, peopleRepo, peopleService,
     playCountRepo, playCountService, roomRepo, roomService, tapsRepo, tapsService, shareStateRepo, shareStateService,
-    agreementsRepo, discoveriesRepo, discoveryService, consentsRepo, consentService, cupRepo, cupService, storyRepo, saysRepo, seatsRepo, picksRepo, asksRepo, stopsRepo, postStores,
+    agreementsRepo, discoveriesRepo, discoveryService, consentsRepo, consentService, cupRepo, cupService, storyRepo, saysRepo, seatsRepo, picksRepo, asksRepo, stopsRepo, editsRepo, dancesRepo, postStores,
     workspace, shareRepo, visibilityRepo, discoverRepo, communityRepo, followRepo, characters, publish, close: () => new Promise((resolve) => { server.closeAllConnections?.(); server.close(() => resolve()); }) };
 }
 
