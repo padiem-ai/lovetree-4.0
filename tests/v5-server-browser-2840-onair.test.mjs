@@ -21,6 +21,7 @@ test('#3376 표가 아직 없으면: 단추도 자리도 보이지 않고, 주�
     assert.equal(await p.locator('#doors button').count(), 3); for (const gone of ['#tkEdits', '#askB', '#askB2']) assert.equal(await shown(p, gone), 0, gone);
     for (const to of [ONAIR, EDIT, '/v51/vip/edit/']) { await p.goto(origin + to); await p.waitForURL('**/v51/vip/?list=1'); await list(p); }
     await sit(p); await p.locator('#more').click(); assert.equal(await shown(p, '#give'), 0);
+    const units = await p.evaluate(async () => (await import('/v51/learn/learn.js'), Learn51.ORDER)); assert.ok(units.length > 20 && !units.includes('onair') && !units.includes('edit'), '배우기 목록에도 없다');
     if (as) { await p.goto(origin + '/v51/trees'); await p.locator('#trBody .vCard').first().waitFor(); assert.equal(await p.evaluate(async () => (await import('/v51/shelf-star.js')).live()), false); assert.equal(await p.locator('#trBody .cover[data-k^="s"] .trStar').count(), 0); }
     assert.deepEqual(errors, []); await ctx.close();
   }
@@ -28,6 +29,7 @@ test('#3376 표가 아직 없으면: 단추도 자리도 보이지 않고, 주�
 
 test('#3376 방송국: 회원이 내보낸 방송을 다른 회원이 보고 공감하며, 손님에게는 회원의 방송이 가지 않고, 차단한 사이에서는 보이지 않는다', opts(200000), async (t) => {
   const { server, browser, origin } = await start(t), A = await visitor(browser, origin, { as: 'subject-a' }), B = await visitor(browser, origin, { as: 'subject-b', width: 390, height: 844 }), G = await visitor(browser, origin);
+  await onair(G.p, origin); await G.p.locator('#guide').click(); await G.p.locator('#learn').waitFor(); assert.deepEqual(await G.p.evaluate(() => [Learn51.id, Learn51.ORDER.filter((k) => k === 'onair' || k === 'edit').length]), ['onair', 2]); await G.p.keyboard.press('Escape'); await until(G.p, () => !document.querySelector('#learn'));
   await A.p.goto(origin + EDIT); await save(A.p, '나만 볼 것', false); await A.p.locator('#msg', { hasText: '나만 보게 저장했어요' }).waitFor(); await A.p.goto(origin + EDIT); await save(A.p, '첫 방송', true); await A.p.waitForURL('**/onair/?id=ed.*'); await A.p.locator('#cast .card.new9').waitFor();
   assert.deepEqual(await cards(A.p), ['첫 방송'], '나만 보기로 둔 것은 방송국에 없다'); assert.equal(await A.p.locator('#cast .heart').count(), 0, '내 방송에는 공감 단추가 없다');
   await onair(B.p, origin); assert.deepEqual(await cards(B.p), ['첫 방송']); assert.equal(await B.p.locator('#cast .by').innerText(), 'tester_a PD'); const h = B.p.locator('#cast .heart'); await h.click(); await until(B.p, () => document.querySelector('#cast .heart').getAttribute('aria-pressed') === 'true'); assert.equal((await h.innerText()).trim(), '공감 1');

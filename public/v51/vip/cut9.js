@@ -40,6 +40,6 @@ export function seg(p, S, words) {
 }
 /** [안내]: 다가가기의 안내를 그대로 연다. 뒤로 가기는 안내만 닫는다. */
 export function guide(button) {
-  let g = null; button.onclick = async () => { g ??= await import('./guide.js').catch(() => null); g?.open(); };
+  let g = null; button.onclick = async () => { if (document.documentElement.lang === 'ko') { void import('/v51/learn/learn.js').then(() => globalThis.Learn51.here(), () => {}); return; } g ??= await import('./guide.js').catch(() => null); g?.open(); };
   addEventListener('popstate', () => g?.pop());
 }
