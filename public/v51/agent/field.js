@@ -2,7 +2,8 @@
 //   찾는 일은 ears.js, 하는 말은 says.js, 상자는 box.js. 여기는 뛰어다니는 것만. [내 트리에 심기]는 다가가기와 같은 길로 심고, 다시 읽어 확인한 뒤에만 심었다고 말한다.
 import { openBox } from './box.js';
 import { SAY } from './says.js';
-import { sameTime, WHY } from './same.js';
+import { sameTime, hunt, WHY } from './same.js';
+import { chat, outside, CRISIS } from './ears.js';
 import { ready as member, BAG } from './boot.js';
 import { leaveBy } from '../goback.js';
 
@@ -34,7 +35,7 @@ let last = performance.now(); function tick(t){ const dt = Math.min(1.5, Math.ma
   L.forEach(l => { const free = l.tx == null && !l.tipT && !l.say && !l.carry && !l.dance && !L.some(o => o !== l && Math.abs(o.x - l.x) < 62 && Math.abs(o.y - l.y) < sz * .5) && !box9.some(b => l.x + 30 > b[0] && l.x - 30 < b[2] && l.y + 22 > b[1] && l.y < b[3]); if (l.nmOn !== free) { l.nmOn = free; l.b.classList.toggle('nn', !free); } });
   requestAnimationFrame(tick); }
 const put = (c, r, s) => { c.e.style.transform = 'translate3d(' + c.x.toFixed(1) + 'px,' + c.y.toFixed(1) + 'px,0) rotate(' + (r || 0).toFixed(1) + 'deg) scale(' + (s || 1) + ')'; };
-function home(i, n){ // 서로 겹치지 않게: 컴퓨터는 한 줄, 폰은 뒤에 셋 앞에 넷(혜림 12/28 00:45 "이름이 겹치고 글씨가 겹치네")
+function home(i, n){ // 서로 겹치지 않게: 컴퓨터는 한 줄, 폰은 뒤에 셋 앞에 넷
   if (PH) { const b = i % 2, m = b ? Math.floor(n / 2) : Math.ceil(n / 2), k = Math.floor(i / 2), w = Math.min(W * .98, sz * 1.18 * m); return [W / 2 - w / 2 + w * (k + .5) / m, gy + (b ? -H * .006 : H * .088)]; }
   const L0 = CR[2].x + CR[2].e.offsetWidth / 2, R0 = CR[1].x - CR[1].e.offsetWidth / 2, w = Math.min(R0 - L0 - 12, sz * 1.2 * n); return [(L0 + R0) / 2 - w / 2 + w * (i + .5) / n, gy + H * .025]; }
 function poke(l){ if (l.tipT) return; l.rest = /^fall/.test(l.pose) ? 'hi' : l.pose; l.tipT = performance.now() + 1150; face(l, 'flop'); talk(l, any(S.poke[l.k]), 1500); if (l.carry) { const c = l.carry; l.carry = null; fly(c, l.x + l.dir * sz, l.y - 10, 420).then(() => { setTimeout(() => { if (c.e.isConnected && !c.hung) l.carry = c; }, 800); }); } }
@@ -63,13 +64,19 @@ async function work(l, me){ while (me === job && now.queue.length) { l.busy = tr
 function send(){ const me = job; L.forEach((l, i) => { if (!l.busy) setTimeout(() => { if (me === job) work(l, me); }, 90 * i / pace); }); }
 const NM = q => q.replace(/\s*(좀|만)?\s*(다 ?)?(모아|찾아|가져|골라|보여|물어)\s*(와|다|줘|줄래|주라|봐)*\s*(줘|주라|줄래|요)?[.!~?]*$/, '').trim().slice(0, 50) || q.slice(0, 50);
 async function start(q, more, pre){ if (!F) try { await ready; } catch (e) { hint('상자를 열지 못했어요. 새로고침해 주세요'); return; } const p = pre ? {q, kinds: [], not: [], words: [], lost: [], n: pre.ids.length} : F.read(q), r = pre || F.find(p), want = Math.min(p.n || 7, PH ? 12 : 15, r.ids.length); stopPlay(); document.body.classList.add('on'); $('done').hidden = true; document.body.classList.remove('fin');
+  const tk = pre ? null : chat(q); if (tk) { job++; clear(); now = null; count(); $('job').textContent = ''; hint(tk.say); L.forEach(l => face(l, 'smile')); talk(L[0], '골라 봐', 2200); const d = $('done'); d.replaceChildren(...tk.opts.map(t => { const b = el('button', '', t); b.onclick = () => hear(t); return b; })); d.hidden = false; document.body.classList.add('fin'); return; }
+  // 여기 없으면 유튜브에 다녀온다. 거기에도 없으면 없다고 하고, 다녀오지 못했으면 까닭을 말한다. 손님은 다녀올 수 없어 있는 것부터 가져온다
+  if (!pre && outside(p, r)) { const me = ++job; clear(); now = null; count(); $('job').textContent = NM(q); hint('“' + NM(q) + '”' + (/[가-힣]$/.test(NM(q)) && (NM(q).charCodeAt(NM(q).length - 1) - 44032) % 28 === 0 ? '는' : '은') + ' 아직 여기 없어. 유튜브에 다녀올게'); L.forEach(l => { face(l, 'wow'); }); talk(L[4], '잠깐, 밖에 갔다 올게', 2400);
+    const y = await hunt(q); if (me !== job) return;
+    if (y.items?.length) { const ids = y.items.map(x => BOX.add([x.id, '', x.title, x.by, 0, 0, x.len, '', '유튜브', 0, 2])); start(q, 0, {ids, near: [], part: false, say: '유튜브에서 ' + ids.length + '개 찾아왔어. 눌러서 맞는지 봐 줘'}); return; }
+    if (!r.ids.length || !p.words.length) { $('job').textContent = ''; none(q, p, y.items ? '유튜브에도 갔다 왔는데 못 찾았어요. 이름이나 말을 조금 바꿔 볼까요?' : y.why === 'skip' ? '' : '아직 러브트리에 없는 영상이에요. ' + WHY[y.why]); return; } }
   if (!r.ids.length) { job++; clear(); now = null; $('job').textContent = ''; count(); none(q, p); return; }
   const me = ++job; clear(); try { await BOX.fill(r.ids.slice(0, want)); } catch (e) { if (me === job) { now = null; hint('상자를 열지 못했어요. 잠시 뒤에 다시 시켜 주세요'); L.forEach(l => face(l, 'tear')); } return; } if (me !== job) return; L.forEach(l => { l.got = 0; }); now = {q, p, all: r.ids, at: want, want, queue: r.ids.slice(0, want), up: [], wrong: !RM && p.kinds.length && !r.part && r.near.length ? any(r.near.slice(0, 12)) : null, sp: []}; now.sp = spots(want); crown(); $('job').textContent = NM(q); count();
   const lost = p.lost.filter(x => x.length > 1); hint(pre ? pre.say : typeof r.part === 'string' ? (r.part + '(으)로 적힌 건 아직 없어. 나머지에 맞는 걸 가져올게').replace('(으)', /[가-힣]$/.test(r.part) && (r.part.charCodeAt(r.part.length - 1) - 44032) % 28 % 8 ? '으' : '') : lost.length ? '“' + lost.join(', ') + '”은 아직 상자에 없어. 나머지로 찾아볼게' : r.part ? '딱 맞는 건 없어서, 비슷한 걸 가져올게' : r.ids.length > want ? '상자에 ' + r.ids.length + '개가 있어. 먼저 ' + want + '개!' : '');
   const s = L.slice().sort(() => Math.random() - .5).slice(0, PH ? 2 : 3); s.forEach((l, i) => setTimeout(() => talk(l, any(S.start[l.k]), 1500), i * 260)); send(); }
 function clear(){ act.querySelectorAll('.vd').forEach(e => e.remove()); L.forEach(l => { l.carry = null; l.busy = false; l.dance = 0; }); CR.forEach(c => c.e.classList.remove('dig')); }
-function none(q, p){ L.forEach((l, i) => { const h = home(i, L.length); face(l, 'tear'); go(l, h[0], h[1]); }); talk(L[4], S.none[0], 3200); setTimeout(() => talk(L[3], S.none[1], 3200), 900); hint(p.words.length || p.lost.length ? '아직 러브트리에 없는 영상이에요' : '누구의 어떤 순간인지 말해 주면 찾을 수 있어요'); const d = $('done'); d.replaceChildren(); const b = el('button', '', '다른 걸 시키기'); b.onclick = () => { $('i').value = ''; $('i').focus(); }; d.append(b); d.hidden = false; document.body.classList.add('fin'); }
-// 다 물어 오면 그대로 들고 나무로 간다(혜림 12/28 10:01 "여기에 밑에 누르면 지금 홈에 나온 모양이 나오는 게 더 나아 보여"). 하나를 눌러 보는 중이면 기다린다
+function none(q, p, line){ L.forEach((l, i) => { const h = home(i, L.length); face(l, 'tear'); go(l, h[0], h[1]); }); talk(L[4], S.none[0], 3200); setTimeout(() => talk(L[3], S.none[1], 3200), 900); hint(line || (p.words.length || p.lost.length ? '아직 러브트리에 없는 영상이에요' : '누구의 어떤 순간인지 말해 주면 찾을 수 있어요')); const d = $('done'); d.replaceChildren(); const b = el('button', '', '다른 걸 시키기'); b.onclick = () => { $('i').value = ''; $('i').focus(); }; d.append(b); d.hidden = false; document.body.classList.add('fin'); }
+// 다 물어 오면 그대로 들고 나무로 간다. 하나를 눌러 보는 중이면 기다린다
 let going = 0; const pack = () => ({q: now.q, all: now.all.length, up: now.up.map(c => c.r9), rest: now.all.slice(now.at, now.at + 60).filter(i => i < BOX.n)});
 function toTree(){ clearTimeout(going); if (!now || !now.up.length) return; try { sessionStorage.setItem(BAG, JSON.stringify(pack())); } catch (e) { return; } document.body.classList.add('leave'); setTimeout(() => { location.href = '/v51/agent/tree/?bag=1&who=' + (Q.get('who') || any(L).k) + (Q.get('mode') ? '&mode=' + Q.get('mode') : ''); }, RM ? 0 : 420); }
 addEventListener('pageshow', e => { if (e.persisted) location.reload(); });
@@ -90,6 +97,7 @@ $('pN').onclick = next; $('pC').onclick = stopPlay; $('pX').onclick = () => { co
 // ── 말 알아듣기 ────────────────────────────────
 const hint = t => { $('hint').textContent = t || ''; }, all = (list, pose, ms) => { L.forEach((l, i) => { if (pose && !l.busy) face(l, pose); if (list && i % 2 === 0) setTimeout(() => talk(l, any(list), ms || 1600), i * 110); }); };
 function hear(q){ q = q.replace(/\s+/g, ' ').trim(); if (!q) { $('i').focus(); return; } $('i').value = ''; $('i').blur(); const who = L.find(l => new RegExp('^' + S.name[l.k] + '(야|아|이|,|$)').test(q));
+  if (CRISIS.test(q)) { job++; stopPlay(); clear(); now = null; count(); $('job').textContent = ''; document.body.classList.add('on', 'fin'); L.forEach(l => face(l, 'hi')); hint('많이 힘들구나. 혼자 버티지 말고, 믿을 만한 사람한테 지금 말해 보자. 자살예방 상담전화 109 는 밤에도 받아.'); const a = el('a', 'big', '109 에 전화하기'); a.href = 'tel:109'; $('done').replaceChildren(a); $('done').hidden = false; return; }
   if (/^(더 ?)?(빨리|서둘러|뛰어|얼른|빨랑)/.test(q)) { pace = Math.min(2.4, pace * 1.5); all(S.fast, null); hint(''); return; } if (/^(천천히|살살)/.test(q)) { pace = 1; all(['휴', '고마워…'], null); return; }
   if (/^(좀 ?)?(쉬어|쉬자|밥 ?먹어|퇴근|자도 ?돼|자라)/.test(q)) { all(S.rest, 'flop', 2400); L.forEach(l => { if (!l.busy) { l.tipT = performance.now() + 3200; l.rest = 'smile'; } }); return; } if (/춤 ?춰|춤춰|댄스|흔들어/.test(q) && q.length < 12) { all(S.dance, 'stick'); L.forEach(l => { if (!l.busy) { l.dance = 1; setTimeout(() => { l.dance = 0; }, 5200); } }); return; }
   if (/^(고마워|잘했어|최고|수고|착하|귀여워|이쁘|예쁘|사랑해)/.test(q)) { all(S.praise, 'smile'); return; } if (/^(똑바로|제대로|왜 ?이래|이게 ?뭐|별로|다시 ?해|틀렸)/.test(q)) { all(S.scold, 'tear', 2000); if (/다시/.test(q) && now) setTimeout(() => start(now.q), 1200); return; }
@@ -98,7 +106,7 @@ function hear(q){ q = q.replace(/\s+/g, ' ').trim(); if (!q) { $('i').focus(); r
     const p = F.read(q), only = /만( |$|요|으로|남)/.test(q) && !p.not.length && q.length < 16, ids = c => c.i; if (p.not.length && !p.words.length) { const z = F.find({words: [], kinds: [[0, '', () => true]], not: p.not, many: false}), left = new Set(z.ids), out = now.up.filter(c => !left.has(ids(c))); if (out.length) { drop(out, '치울게!'); hint(out.length + '개를 뺐어요'); } else hint('그건 여기 안 걸려 있어요'); return; }
     if (only && (p.kinds.length || p.words.length)) { const mix = now.q.replace(/\s*(만)?\s*(모아|찾아|가져|보여).*$/, '') + ' ' + q.replace(/만.*$/, ''); start(mix); return; } }
   if (/youtu\.?be/i.test(q) && /https?:\/\//.test(q)) { same(q); return; } start(q); }
-// 영상 하나를 던지고 "이때 여상이 다 골라 줘"(혜림 12/28 06:32). 언제의 누구인지 알아내서(same.py) 같은 때의 그 사람만 물어 온다
+// 영상 하나를 던지고 "이때 여상이 다 골라 줘". 언제의 누구인지 알아내서(same.py) 같은 때의 그 사람만 물어 온다
 async function same(q){ if (!F) try { await ready; } catch (e) { hint('상자를 열지 못했어요. 새로고침해 주세요'); return; } stopPlay(); hint('이 영상이 언제인지 보고 있어요'); L.forEach(l => { if (!l.busy) face(l, 'wow'); }); talk(L[4], '어디 보자, 이게 언제지?', 2200); let r;
   r = await sameTime(q); if (r.why) { hint(WHY[r.why]); L.forEach(l => face(l, 'tear')); return; }
   if (!r.who) { hint('누구를 찾을지 이름을 같이 적어 주세요. 보기: 주소 + 여상이 다 골라 줘'); $('i').value = q; $('i').focus(); return; }
