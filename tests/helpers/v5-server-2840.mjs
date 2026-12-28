@@ -210,6 +210,8 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
   // #3376: 회원이 모두에게 보이는 짧은 글(메모리 저장소).
   const saysRepo = createMemoryV5ShowSaysRepo({ now }), seatsRepo = createMemoryV5FanSeatsRepo({ now }), editsRepo = createMemoryV5EditsRepo({ now }), dancesRepo = createMemoryV5DancesRepo({ now }), postStores = { say: saysRepo, seat: seatsRepo, edit: editsRepo, dance: dancesRepo };
   const memberGate = createMemberGate({ communityRepo, handleRepo, admin, productId: PRODUCT, now }), postReport = createPostReporter({ communityRepo, admin, productId: PRODUCT });
+  // #3404 내 춤: 기록 줄이 없는 회원의 첫 저장을 막는다(needsRecord)
+  if (needsRecord) { const add = dancesRepo.add.bind(dancesRepo); dancesRepo.add = async (input) => (await repo.load({ productId: PRODUCT, subjectId: input.subjectId }) ? add(input) : { noWorkspace: true }); }
   const showSayHandler = createV5ShowSayHandler({ authenticate, service: createV5ShowSayService({ repo: saysRepo, gate: memberGate, report: postReport, productId: PRODUCT }), productId: PRODUCT, rateLimiter, allowedOrigins });
   const small = { authenticate, productId: PRODUCT, rateLimiter, allowedOrigins }, picksRepo = createMemoryV5PicksRepo(), asksRepo = createMemoryV5ShowAsksRepo({ now });
   // 멈춘 초의 후보: 메모리에서는 공개한 공유를 모두 준다. 볼 수 있는지는 서비스가 공개 목록으로 다시 거른다.

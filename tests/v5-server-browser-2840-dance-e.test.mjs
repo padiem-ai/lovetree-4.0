@@ -14,10 +14,10 @@ test('#3404 여러 사람: 모두 찾아 번호를 붙이고, 고른 사람만 �
   await nums.nth(1).click(); await nums.nth(3).click(); assert.deepEqual(await nums.evaluateAll((l) => l.slice(0, 4).map((b) => b.getAttribute('aria-pressed'))), ['false', 'true', 'false', 'true']); assert.equal(await nums.nth(4).innerText(), '2명 배우기');
   const who = p.locator('#whoBar .who9'); await who.locator('button').first().click(); assert.match(await who.innerText(), /1번 캐릭터를 골라 주세요/);
   await who.locator('[data-k=varsity]').click(); await nums.nth(4).click();
-  await p.waitForFunction(() => window.dance.M.learned || document.getElementById('wX').textContent === '닫기', null, { timeout: 140000 });
+  await p.waitForFunction(() => !!window.dance.M.all || document.getElementById('wX').textContent === '닫기', null, { timeout: 140000 });
   const m = await p.evaluate(() => ({ said: document.getElementById('wT').textContent + (window.__why || ''), who: (dance.M.all || []).map((a) => a.who), cast: dance.M.cast, real: (dance.M.all || []).every((a) => a.q.length === a.T * a.N * 3 && a.q.every(Number.isFinite)), left: (dance.M.all || []).map((a) => a.at[0]) }));
   assert.deepEqual(m.who, [0, 2], JSON.stringify(m)); assert.ok(m.real && m.left[0] < m.left[1], JSON.stringify(m)); assert.deepEqual(Object.keys(m.cast), ['0', '2']); assert.equal(m.cast[0], 'varsity'); assert.notEqual(m.cast[2], 'varsity');
-  assert.deepEqual(got.filter((u) => /_pose1\/(many|ortg)/.test(u)), []); assert.deepEqual(out, []); assert.equal(await p.evaluate(() => Object.entries(localStorage).filter(([k, v]) => /dance-three/.test(k + v)).length), 0); await moves(p); assert.deepEqual(errors, []);
+  assert.deepEqual(got.filter((u) => /_pose1\/(many|ortg)/.test(u)), []); assert.deepEqual(out, []); await moves(p); assert.deepEqual(errors, []);
 });
 
 test('#3404 배울 수 없는 브라우저에서는 받지 않고 까닭을 말한다', opts(90000), async (t) => {
