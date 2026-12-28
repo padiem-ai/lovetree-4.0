@@ -1,7 +1,7 @@
 // 다가가기의 안내(디자인 11판 guide11.js 의 VIP 부분). [안내]를 처음 누를 때 받는다. 글은 words-ko.js 의 g_* 에 있다.
 // 여는 동안에는 영상이 쉬고 재생기 칸이 비켜 준다: 재생기 위에는 아무것도 두지 않는다. 뒤로 가기는 안내만 닫는다.
 const W = window.VW;
-const LIST = [['ticket',3,true],['seat',3,true],['big',2,false],['mine',4,true],['sync',3,false],['keep',3,false],['light',1,true]];      // [열쇠, 순서의 수, 덧붙임이 있는가]
+const LIST = [['ticket',3,true],['seat',3,true],['big',2,false],['mine',4,true],['pd',3,true],['gather',3,false],['sync',2,false],['keep',3,false],['light',1,true]];      // [열쇠, 순서의 수, 덧붙임이 있는가]
 const el = (t, c, x) => { const n = document.createElement(t); if (c) n.className = c; if (x != null) n.textContent = x; return n; };
 const btn = (c, x, f) => { const b = el('button', c, x); b.type = 'button'; b.onclick = f; return b; };
 let box = null, back = null, rest = null, own = 0;

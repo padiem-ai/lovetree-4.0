@@ -16,3 +16,6 @@ export const STAGES=[
  ["에스파","Supernova",[["카리나","bK8us7amT7w",66,0,0],["윈터","ZzMEapcwFM4",69,-0.6,0],["지젤","oF7qvTS_qDE",75,-0.6,0],["닝닝","deFcqGNQIIg",66,11.8,0]]],
  ["에이티즈","BOUNCY",[["여상","zA_kyzck4Ns",50,0,1],["산","BXMpJObR33w",49,0,1],["우영","XeLOsptxRmQ",53,0,1],["성화","gWHY_zvmt74",50,0,1],["윤호","tg4HCEHDhWo",50,0,1],["민기","vTx21XgBaDc",46,0,1],["종호","rQshutWQHsY",50,0,1]]]
 ];
+// 다가가기의 갈래: 0 남자 팀 · 1 여자 팀 · 2 한 노래를 여러 카메라로
+const GIRL=new Set(['에스파','카리나','소녀시대','트와이스','아이브','르세라핌','리센느','블랙핑크','뉴진스','엔믹스','아일릿','있지']);
+export const inAct=(x,i)=>i<0||(i===2?!!x[4]:GIRL.has(x[0])===(i===1));

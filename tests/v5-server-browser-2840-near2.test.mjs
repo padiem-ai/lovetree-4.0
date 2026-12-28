@@ -6,14 +6,14 @@ import { opts, until, start, visitor, list, sit, trees } from './helpers/v51-vip
 const chips = (p) => p.locator('#doors button').evaluateAll((l) => l.map((b) => b.querySelector('b').textContent + (b.getAttribute('aria-pressed') === 'true' ? '*' : '')));
 const card = (p, n) => p.locator('#tkList .tk:visible').nth(n);
 
-test('#3376 다가가기의 목록: 문 셋, 그룹별 보기, 해외 공연, 찾기와 정렬 한 줄, 서버가 없는 것은 보이지 않는다', opts(120000), async (t) => {
+test('#3376 다가가기의 목록: 문 셋, 가수 펼침 메뉴, 해외 공연, 찾기와 정렬 한 줄, 서버가 없는 것은 보이지 않는다', opts(120000), async (t) => {
   const { browser, origin } = await start(t);
   for (const width of [1366, 390]) {
     const { ctx, p, errors } = await visitor(browser, origin, { width, height: 844 }); await p.locator('#doors').waitFor();
     assert.deepEqual(await chips(p), ['콘서트 가기*', '내가 PD', '첫눈에 반하기']); assert.equal(await p.locator('#tkSort').evaluate((e) => !!e.closest('#tkTop')), true, '찾기와 정렬이 한 줄');
     for (const gone of ['내 방송', '러비 방송', '요청하기', '모두의 자리']) assert.equal(await p.getByText(gone).count(), 0, '아직 없는 기능: ' + gone);
-    await p.locator('#tkSort [data-k=team]').click(); await p.locator('.tkG button').first().waitFor(); await p.locator('.tkG button', { hasText: /^에이티즈/ }).click(); await until(p, () => [...document.querySelectorAll('#tkList .tk')].filter((e) => e.offsetWidth).length > 1); assert.ok((await p.locator('#tkList .tk:visible .tkT').allTextContents()).every((x) => /에이티즈|여상|산|우영|성화|홍중|윤호|민기|종호/.test(x)));
-    await p.locator('#tkSort [data-k=new]').click(); await p.locator('button', { hasText: /^해외 공연$/ }).first().click(); await until(p, () => [...document.querySelectorAll('#tkList .tk')].some((e) => e.offsetWidth));
+    assert.deepEqual(await p.locator('#tkSort button').allTextContents(), ['최신순', '내가 간 공연']); await p.locator('#tkTop .ddB').click(); assert.equal(await p.locator('.ddL [role=option]').count(), 11, '모두와 앞의 열 이름'); await p.locator('.ddP input').fill('에이티'); assert.equal(await p.locator('.ddL [role=option]').count(), 1); await p.locator('.ddL button', { hasText: /^에이티즈/ }).click(); assert.equal(await p.locator('.ddP').count(), 0, '고르면 닫힌다'); await until(p, () => [...document.querySelectorAll('#tkList .tk')].filter((e) => e.offsetWidth).length > 1); assert.ok((await p.locator('#tkList .tk:visible .tkT').allTextContents()).every((x) => /에이티즈|여상|산|우영|성화|홍중|윤호|민기|종호/.test(x)));
+    await p.locator('button', { hasText: /^해외 공연$/ }).first().click(); await until(p, () => [...document.querySelectorAll('#tkList .tk')].some((e) => e.offsetWidth));
     await p.locator('#doors [data-k=pd]').click(); assert.equal(await p.locator('.th h1').innerText(), '오늘은 내가 PD'); assert.ok((await p.locator('#tkList .tkGo:visible').allTextContents()).every((x) => x === '촬영 시작'));
     await p.locator('#doors [data-k=love]').click(); assert.equal(await p.locator('.th h1').innerText(), '첫눈에 반한 사람은?'); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), width + ': 넘침 0');
     assert.deepEqual(errors, []); await ctx.close();
@@ -48,12 +48,19 @@ test('#3376 자리에서: [누구야]는 모아 둔 자료로만 답하고, [소
   await p.locator('.ordB').click().catch(() => {}); assert.deepEqual(errors, []);
 });
 
-test('#3376 이해하기: 종목 줄과 한순간 · 여러 순간으로 거르고, 눈을 바꾸면 그 영상으로 이어진다', opts(120000), async (t) => {
+test('#3376 이해하기: 다섯 칸과 이름으로 고르고, 이어지는 장면만 거르며, 눈을 바꾸면 그 영상으로 이어지고, 보는 방법은 단추 하나에 있다', opts(120000), async (t) => {
   const { browser, origin } = await start(t);
   for (const width of [1366, 390]) {
-    const { ctx, p, errors } = await visitor(browser, origin, { width, height: 844 }); await p.goto(origin + '/v51/vip/?list=sport'); await list(p); await p.locator('#tkCat').waitFor(); assert.equal(await p.locator('#doors').isVisible(), false);
-    const all = await p.locator('#tkList .tk:visible').count(); await p.locator('#tkCat .same9').first().click(); const same = await p.locator('#tkList .tk:visible').count(); assert.ok(same > 3 && same < all); assert.ok((await p.locator('#tkList .tkSame:visible').allTextContents()).every((x) => x === '한순간'));
-    await card(p, 0).click(); await until(p, () => vip.s.state === 'seat' && vip.s.ready && !vip.s.busy); const v = await p.evaluate(() => vip.p.getVideoData().video_id); await p.locator('#seatRow .seatc').nth(1).click(); await until(p, (v) => !vip.s.busy && vip.p.getVideoData().video_id !== v, v); assert.match(await p.locator('#sS').innerText(), /한순간/); assert.deepEqual(errors, []); await ctx.close();
+    const { ctx, p, errors } = await visitor(browser, origin, { width, height: 844 }); await p.goto(origin + '/v51/vip/?list=sport'); await list(p); await p.locator('#tkEye').waitFor(); assert.deepEqual(await p.locator('#tkEye .eyG b').allTextContents(), ['선수가 되어', '일하는 사람이 되어', '게이머가 되어', '관중석 · 중계석에서', '그 자리에 가서']); assert.equal(await p.locator('#doors').isVisible(), false);
+    const all = await p.locator('#tkList .tk:visible').count(); const some = () => p.locator('#tkList .tk:visible').count(), menu = p.locator('#tkEye .ddB');
+    for (const i of [1, 2, 4]) { await p.locator('#tkEye .eyG button').nth(i).click(); const n = await some(); assert.ok(n > 0 && n < all, width + ': 칸 ' + i); } await p.locator('#tkEye .eyG button').nth(4).click(); assert.equal(await some(), all, '한 번 더 누르면 모두');
+    await menu.nth(1).click(); assert.match(await p.locator('.ddL [role=option]').nth(1).innerText(), /^리오넬 메시/); assert.ok(await p.locator('.ddM').isVisible()); await p.locator('.ddP input').fill('손흥민'); await p.locator('.ddP input').press('Enter'); const son = await some(); assert.ok(son > 1 && son < 12); await menu.nth(1).click(); await p.locator('.ddL [role=option]').first().click();
+    await p.locator('#tkEye .eyF input').fill('없는 장면 이름'); assert.equal(await some(), 0); assert.equal(await p.locator('.tkNil9').isVisible(), true); await p.locator('#tkEye .eyF input').fill(''); assert.equal(await p.getByText('요청하기').count(), 0); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), width + ': 넘침 0');
+    await p.locator('#tkEye .eyS').click(); const same = await p.locator('#tkList .tk:visible').count(); assert.ok(same > 3 && same < all); assert.ok((await p.locator('#tkList .tkSame:visible').allTextContents()).every((x) => x === '한순간'));
+    await card(p, 0).click(); await until(p, () => vip.s.state === 'seat' && vip.s.ready && !vip.s.busy); const v = await p.evaluate(() => vip.p.getVideoData().video_id); await p.locator('#seatRow .seatc').nth(1).click(); await until(p, (v) => !vip.s.busy && vip.p.getVideoData().video_id !== v, v); assert.match(await p.locator('#sS').innerText(), /한순간/);
+    // 보는 방법: 다섯 가지를 한 단추로. 재생기를 덮으면 영상이 쉰다
+    const how = p.locator('#seatRow .howB'); assert.equal(await how.innerText(), '보는 방법'); await how.click(); assert.deepEqual(await p.locator('#how9 .hwR b').allTextContents(), ['눌러서 이어 보기', '차례로 다 보기', '내 순서로 보기', '이 눈만 반복', '느리게']); assert.equal(await p.evaluate(() => { const o = document.getElementById('how9').getBoundingClientRect(), f = document.getElementById('screen').getBoundingClientRect(), on = o.left < f.right - 2 && o.right > f.left + 2 && o.top < f.bottom - 2 && o.bottom > f.top + 2; return !on || vip.s.ps !== 1 && document.body.classList.contains('veil9'); }), true, '덮을 자리면 재생기가 비켜 쉰다');
+    await p.locator('#how9 .hwR').nth(3).click(); assert.equal(await p.locator('#how9').count(), 0); assert.equal(await how.innerText(), '이 눈 반복'); assert.equal(await p.evaluate(() => localStorage.getItem('vip1633.loop')), '1'); await how.click(); await p.keyboard.press('Escape'); assert.equal(await p.locator('#how9').count(), 0); await until(p, () => vip.s.ps === 1 && !document.body.classList.contains('veil9')); assert.deepEqual(errors, []); await ctx.close();
   }
 });
 
@@ -69,4 +76,17 @@ test('#3376 나란히 보기: 한 칸은 200px 이상이고 소리는 하나이�
   // 보내는 창이 떠 있는 동안 재생기는 멈추고 비켜 준다
   await p.setViewportSize({ width: 1366, height: 860 }); await p.goto(origin + url); await p.locator('#go').click(); await until(p, () => !!document.querySelector('#row .v .pl.on')); await p.locator('#send').click(); await p.locator('#sheet').waitFor(); assert.equal(await p.locator('#row .v').first().evaluate((e) => getComputedStyle(e).visibility), 'hidden'); assert.match(await p.locator('#sheet .act a').getAttribute('href'), /\/v51\/vip\/split\/\?v=/);
   await p.route('**/vip/*switch.js', (r) => r.fulfill({ contentType: 'text/javascript', body: 'window.SPLIT_OFF = true;' })); await p.goto(origin + url); await p.waitForURL(/\/v51\/vip\/\?list=1/); assert.deepEqual(errors, []);
+});
+
+test('#3376 자리에서: [꽂힌 4초]는 방금 그 4초를 다른 카메라에서 다시 보여 주고, 크게 보기는 위의 ‹ 와 ✕ 로 닫히며 고르기 줄이 영상 밖에 있다', opts(150000), async (t) => {
+  const { browser, origin } = await start(t);
+  for (const width of [1366, 390]) {
+    const { ctx, p, errors } = await visitor(browser, origin, { width, height: 844 }); await sit(p); assert.equal(await p.getByText('옆자리 초대').count(), 0, '아직 없는 기능');
+    await p.evaluate(() => vip.p.seekTo(60)); const was = await p.evaluate(() => vip.s.at), song = await p.evaluate(() => vip.s.song); await p.locator('#more').click(); await p.locator('#tSpot').click(); await until(p, (s) => Math.abs(vip.s.song - (s - 3)) < 1.2, song);
+    await p.waitForTimeout(2700); await p.evaluate(() => vip.p.seekTo(vip.p.getCurrentTime() + 4.5)); await until(p, (w) => vip.s.at !== w && !vip.s.busy, was); assert.ok(Math.abs(await p.evaluate(() => vip.s.song) - (song - 3)) < 2.5, '같은 4초로 돌아간다');
+    await p.locator('#more').click(); assert.equal(await p.locator('#tSpot').getAttribute('aria-pressed'), 'true'); assert.equal(await p.locator('#tSpot').innerText(), '그만 돌리기'); await p.locator('#tSpot').click(); assert.equal(await p.locator('#tSpot').getAttribute('aria-pressed'), null);
+    await p.evaluate(() => vip.big ? vip.big(true) : document.getElementById('bigB').click()); await until(p, () => document.body.classList.contains('big9')); await p.locator('#bigX').waitFor(); await p.waitForTimeout(400);
+    const at = await p.evaluate(() => { const r = (s) => document.querySelector(s).getBoundingClientRect(), f = r('#frame'), top = r('#bigTop'), row = r('#seatRow'); return [f.top >= top.bottom - 1, row.top >= f.bottom - 1, f.width >= 200 && f.height >= 200, document.getElementById('bigN').textContent.length > 2]; }); assert.deepEqual(at, [true, true, true, true], width + ': 재생기 위에 아무것도 없다');
+    await p.locator('#bigX').click(); await until(p, () => !document.body.classList.contains('big9')); assert.deepEqual(errors, []); await ctx.close();
+  }
 });
