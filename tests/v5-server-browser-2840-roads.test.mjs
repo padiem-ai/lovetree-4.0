@@ -34,8 +34,8 @@ test('#3376 회원: 사람 단추부터 눌러 신고 · 이의 신청 · 약관
     // 신고와 차단: 다른 회원의 순간 카드 모서리의 점
     await dev.go('/v51/moments'); await up(p); await p.locator('#mmChips [data-k=new]').click(); const dot = p.locator('#mmGrid .mmCell .sfSpot').first(); await p.locator('#mmGrid .mmCell').first().waitFor({ timeout: 20000 }); for (let i = 0; i < 40 && !await dot.count(); i += 1) { await p.evaluate(() => { const e = document.getElementById('moments'); e.scrollTop = e.scrollHeight; }); await p.waitForTimeout(100); } await dot.scrollIntoViewIfNeeded(); await dot.click(); await shown('#safe[open]'); assert.match(await p.locator('#safe').innerText(), /신고[\s\S]*차단/);
     // 나가기: 이 기기의 회원 것이 비고 손님의 대문이 된다
-    await home(); await p.evaluate(() => localStorage.setItem('lt72.seen.' + Store.nick, JSON.stringify([['clip', 1]]))); await p.locator('#meGo').click(); await (await real(await turnTo(p, p.locator('#mine .mnLi', { hasText: '나가기' })), tag + '나가기')).click();
-    await until(p, () => !Store.nick && document.documentElement.classList.contains('up') && !document.getElementById('door').hidden); assert.equal(await p.evaluate(() => Object.keys(localStorage).some((k) => k.startsWith('lt72.seen.'))), false, '본 것은 남지 않는다');
+    await home(); await p.evaluate(() => { localStorage.setItem('lt72.seen.' + Store.nick, JSON.stringify([['clip', 1]])); localStorage.setItem('lt72.recent.' + Store.nick, JSON.stringify([{ tree: 't', at: 1 }])); }); await p.locator('#meGo').click(); await (await real(await turnTo(p, p.locator('#mine .mnLi', { hasText: '나가기' })), tag + '나가기')).click();
+    await until(p, () => !Store.nick && document.documentElement.classList.contains('up') && !document.getElementById('door').hidden); assert.equal(await p.evaluate(() => Object.keys(localStorage).some((k) => /^lt72\.(seen|recent)\./.test(k))), false, '본 것은 남지 않는다');
     assert.deepEqual(dev.errors, []); await dev.ctx.close();
   }
 });
