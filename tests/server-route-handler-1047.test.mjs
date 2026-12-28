@@ -52,6 +52,11 @@ const EXPECTED = new Map([
   ['/api/agreement', 'agreement'],
   // #3063: 이야기책 보내기·목록.
   ['/api/v5/story-books', 'v5Story'],
+  // #3376: 공연 속마음.
+  ['/api/v5/show-says', 'v5Say'],
+  ['/api/v5/next-votes', 'v5Picks'], ['/api/v5/pals', 'v5Picks'], ['/api/v5/stars', 'v5Picks'], ['/api/v5/show-asks', 'v5Ask'], ['/api/admin/show-asks', 'v5Ask'],
+  ['/api/v5/fan-seats', 'v5Seat'], ['/api/admin/fan-seats', 'v5Seat'], ['/api/v5/stops', 'v5Stops'],
+  ['/api/v5/edits', 'v5Edit'], ['/api/v5/casts', 'v5Edit'], ['/api/v5/dances', 'v5Dance'],
   // #3135: 공유로 온 흐름 합계와 운영센터 읽기.
   ['/api/share-flow', 'shareFlow'], ['/api/admin/share-flow', 'shareFlow'],
   // #3135: 내 트리 공개 상태 일괄 읽기도 공유 핸들러가 받는다.
@@ -76,6 +81,7 @@ test('프록시 허용 경로 전체가 기대한 핸들러로 간다(빠진 경
  assert.equal(handlerForPath('/api/v5/discoveries/' + 'd'.repeat(24) + '/reactions'), 'v5Discovery');
  assert.equal(handlerForPath('/api/v5/cups/' + 'c'.repeat(24)), 'v5Cup');
  assert.equal(handlerForPath('/api/v5/cups/' + 'c'.repeat(24) + '/plays'), 'v5Cup');
+ assert.equal(handlerForPath('/api/v5/show-says/sy.' + 'a'.repeat(24) + '/heart'), 'v5Say');
  const storyId = 'sb.' + 'a'.repeat(43);
  assert.equal(handlerForPath('/api/v5/story-books'), 'v5Story');
  assert.equal(handlerForPath('/api/v5/story-books/' + storyId), 'v5Story');

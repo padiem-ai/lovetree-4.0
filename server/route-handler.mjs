@@ -46,6 +46,16 @@ export function handlerForPath(path) {
  if (p === '/api/v5/cups' || p.startsWith('/api/v5/cups/')) return 'v5Cup';
  // #3063: 이야기책 사본 — 보내기·목록·열기·없애기·신고. 5 전용 표(4.1 경로를 받지 않는다).
  if (p === '/api/v5/story-books' || p.startsWith('/api/v5/story-books/')) return 'v5Story';
+ // #3376: 공연 속마음 — 모두에게 보이기를 켠 것만. 5 전용 표.
+ if (p === '/api/v5/show-says' || p.startsWith('/api/v5/show-says/')) return 'v5Say';
+ // #3376 작은 것들: 투표 · 단짝 · 즐겨찾기, 공연 요청, 직캠 추천(운영센터 확인 포함), 러비들이 멈춘 초.
+ if (p === '/api/v5/next-votes' || p === '/api/v5/pals' || p === '/api/v5/stars') return 'v5Picks';
+ if (p === '/api/v5/show-asks' || p.startsWith('/api/v5/show-asks/') || p === '/api/admin/show-asks') return 'v5Ask';
+ if (p === '/api/v5/fan-seats' || p.startsWith('/api/v5/fan-seats/') || p === '/api/admin/fan-seats') return 'v5Seat';
+ if (p === '/api/v5/stops') return 'v5Stops';
+ // #3376 내 편집과 방송국, #3404 내 춤.
+ if (p === '/api/v5/edits' || p.startsWith('/api/v5/edits/') || p === '/api/v5/casts' || p.startsWith('/api/v5/casts/')) return 'v5Edit';
+ if (p === '/api/v5/dances' || p.startsWith('/api/v5/dances/')) return 'v5Dance';
  // #3021 5·7번: 계정별 동의 — 나라 공개 동의와 닮은 러비 매칭 참여 동의(5 전용 표).
  if (p === '/api/agreement') return 'agreement';   // #3182
  if (p === '/api/v5/country-consent' || p === '/api/v5/match-prefs' || p === '/api/v5/kin') return 'v5Consent';
