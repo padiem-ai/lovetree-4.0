@@ -82,6 +82,11 @@ const Find=(()=>{
  // 기분을 고르면 AI 창이 그 느낌의 순간을 골라 준다
  async function mood(k){Ask51.open('small');try{const m=await import('/v51/hub.js');await m.ready;await new Promise(r=>setTimeout(r));m.feel(k)}catch{LT.toast(T('listLoadFailed'),[T('loadFailedRetry'),()=>void mood(k)])}}
  const tube=()=>{const s=el('section','findStart'),x=words.trim().slice(0,20);s.append(button('line',SW('tube',{x}),()=>window.open('https://www.youtube.com/results?search_query='+encodeURIComponent(words.trim()),'_blank','noopener')));return s};
+ // 못 고르겠으면 친구에게: 찾은 그대로를 AI 창에 넘겨 까닭과 함께 넷을 고른다(디자인 11판)
+ const ask9=(ps,ms,folks)=>{
+   const id=ps.length===1?ps[0]:'',l=id?People.momentsOf(id,folks):ms,n=new Set(l.filter(x=>!x.m.gone&&/^[\w-]{11}$/.test(x.m.id||'')).map(x=>x.m.id)).size,b=button('ask9','',()=>Ask51.dig(id?People.call(id):words.slice(0,20),l,id)),i=el('img'),t=el('span');
+   i.alt='';i.src=LT.lemon(Brand.now);t.append(el('b','',T(Brand.nameKey(Brand.now))+'에게 골라 달라고 하기'),el('small','','순간 '+n+'개에서 몇 개만, 고른 까닭까지'));b.append(i,t);return b
+ };
  const seek=()=>{if(!page.hidden&&owner===Store.nick)Reach.hold(body,paint)};
  function paint(){
    const w=words.toLowerCase(),own=mine();
@@ -95,7 +100,7 @@ const Find=(()=>{
    const folks=crowd(pool),there=new Set(folks.flatMap(x=>x.who)),ps=[...new Set([...People.find(words),...People.seek(words)])].filter(id=>there.has(id));
    const folk=()=>{const s=el('section','finds'),r=el('div','findFolk');r.append(...ps.map(id=>{const b=face(id,People.momentsOf(id,folks)[0].m,People.name(id));b.firstChild.className='';return b}));s.append(el('h2','',T('people')),r);return s};
    const ls=loveePool.filter(x=>!Safe.hidesWho(x.who)&&(has(x.who)||x.likes.some(p=>has(People.name(p)))));
-   const out=[...(ps.length?[folk()]:[]),...(ts.length?[set(T('trees'),ts,book)]:[]),...(ms.length?[set(T('moments'),ms,tile)]:[]),...(ls.length?[set(T('lovees'),ls,x=>Places.card(x,follows),'finds lvFinds')]:[])];
+   const out=[...(Lang.now==='ko'&&(ms.length||ps.length)?[ask9(ps,ms,folks)]:[]),...(ps.length?[folk()]:[]),...(ts.length?[set(T('trees'),ts,book)]:[]),...(ms.length?[set(T('moments'),ms,tile)]:[]),...(ls.length?[set(T('lovees'),ls,x=>Places.card(x,follows),'finds lvFinds')]:[])];
    // 없음과 실패를 가른다: 다 찾아 보고도 없을 때만 [찾은 것이 없어요], 못 읽었으면 다시 시도.
    const bad=failed||far.bad,wait=!known||far.on;
    if(bad&&!wait)out.push(trouble());

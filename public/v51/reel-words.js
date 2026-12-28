@@ -129,3 +129,5 @@ const at = Math.max(0, CODES.indexOf(Lang.now));
 for (const [key, row] of Object.entries(WORDS)) if (LANG[key] === undefined && row[at]) LANG[key] = row[at];
 // 영상 전체 보기(디자인 11판). 아직 한국어만 있어 다른 말에서는 단추가 나오지 않는다.
 export const FULL = { whole: '영상 전체', part: '이 순간만', wholeSay: '이 영상을 처음부터 끝까지 보기', partSay: '담은 순간만 보기', wholeRow: '이 영상 처음부터 끝까지', rowSay: '지금 영상을 여기서 다 봐요' };
+// 이거 뭐야(디자인 11판): 모아 둔 설명이 한국어뿐이라 이것도 한국어 화면에서만 나온다.
+export const WHAT = { name: '이거 뭐야', say: '이 영상이 무엇이고 누구인지 보기', title: '이거 뭐야? 누구야?', rowSay: '이 영상과 나오는 사람', fail: '지금은 불러오지 못했어요. 잠시 뒤에 다시 눌러 주세요' };

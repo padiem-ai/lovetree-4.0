@@ -182,7 +182,7 @@ test('#3063 v6.27 사용법: 모든 줄·놀이 열둘·모양 열다섯, 적힌
   await me.go('/v51/'); await up(); await p.locator('#aiGo').click(); await p.locator('#askLog .hub').waitFor(); seen.push(...await labels()); seen.push(await p.evaluate(() => T('mk_make', { n: 3 }))); await p.locator('.hbCards button').first().click(); await p.locator('#askBox.deep').waitFor(); seen.push(...await labels()); await p.locator('#askClose').click();
   await open('help', 'use');
   const rows = await mine.evaluate((d) => [...d.querySelectorAll('details')].map((x) => ({ name: x.querySelector('b').textContent, open: x.open, lines: [...x.querySelectorAll('li')].map((l) => l.textContent) })));
-  assert.deepEqual(rows.map((r) => r.name), ['순간 담기', '북마크 옮기기', '느낌과 메모', '보는 순서와 전체 보기', '공유하기', '내 이야기 엮기', 'AI에게 묻기', '신고와 차단', '말로 부탁해서 트리 만들기', '유튜브 재생목록 가져오기'], '디자인의 줄에서 아직 없는 둘을 뺀 열 줄'); assert.ok(rows.every((r) => !r.open), '처음에는 모두 접혀 있다');
+  assert.deepEqual(rows.map((r) => r.name), ['순간 담기', '북마크 옮기기', '느낌과 메모', '보는 순서와 전체 보기', '공유하기', '이야기책', 'AI에게 묻기', '신고와 차단', '말로 부탁해서 트리 만들기', '유튜브 재생목록 가져오기'], '디자인의 줄에서 아직 없는 둘을 뺀 열 줄'); assert.ok(rows.every((r) => !r.open), '처음에는 모두 접혀 있다');
   for (const r of rows) { assert.ok(r.lines.length > 0, r.name); for (const m of marks(r.lines.join())) if (m !== '북마크 내보내기') assert.ok(seen.some((s) => s.includes(m.replace('+ ', ''))), r.name + ': [' + m + '] 단추가 화면에 있다'); }
   assert.doesNotMatch(rows.map((r) => r.lines.join()).join(), /포인트|블로그|\[보내기\]|크게 보기/, '5.1 에 없는 것은 적지 않는다');
   for (let i = 0; i < rows.length; i++) { await press(mine.locator('summary').nth(i)); assert.deepEqual(await mine.evaluate((d) => [...d.querySelectorAll('details')].flatMap((x, n) => (x.open ? [n] : []))), [i], rows[i].name + ' 하나만 열린다'); await audit('사용법 ' + rows[i].name); }

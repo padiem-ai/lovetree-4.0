@@ -380,10 +380,13 @@ export async function composer(shut) {
   address.addEventListener('paste', () => setTimeout(take, 0));
   address.addEventListener('keydown', (e) => { if (e.key === 'Enter' && isChan(address.value.trim())) { e.preventDefault(); e.stopPropagation(); take(); } }, true);
 }
+// 한국어 화면은 디자인 11판의 글과 묻는 말을 따른다
+const HELP = '**내 채널**\n좋아하는 유튜브 채널의 영상이 통째로 와요.\n1. [순간] 의 [내 채널] 을 눌러요.\n2. 채널 주소를 붙여요. 여기에 붙여도 돼요.\n새 영상이 올라오면 저절로 들어와요. 그만 보고 싶으면 채널 사진 위의 ✕ 를 눌러요.';
 export function fromAsk(q, tools) {
   if (isChan(q)) { if (innerWidth < 761) tools.close(); open(q); tools.put(q, T('ch_askDoing')); return true; }
-  if (/(내 ?채널|채널 주소|my channel|channel url)/i.test(q) && /(어떻게|방법|넣|따라|추가|how|add|follow)/i.test(q)) {
-    tools.put(q, T('ch_askHelp'), [], [[T('ch_askAct'), () => { if (innerWidth < 761) tools.close(); open(); }]]);
+  const ko = Lang.now === 'ko';
+  if (ko ? /채널/.test(q) && /(어떻게|어떡|방법|추가|넣|따라|구독|새 ?영상|가져|옮|통째|저절로|자동|지우|빼|\?$)/.test(q) : /(내 ?채널|채널 주소|my channel|channel url)/i.test(q) && /(어떻게|방법|넣|따라|추가|how|add|follow)/i.test(q)) {
+    tools.put(q, ko ? HELP : T('ch_askHelp'), [], [[T('ch_askAct'), () => { if (innerWidth < 761) tools.close(); open(); }]]);
     return true;
   }
   return false;

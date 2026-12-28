@@ -55,7 +55,7 @@
   function dist(e){ return Math.hypot(e.x - SC[0], e.y - SC[1], e.z - SC[2]); }
   function fitK(){ var b = V.BR; if (!b) return; var lo = Math.min(1, Math.max(.62, 200 / b.w, 200 / b.h, V.kMin || 0)), hi = V.kTop = Math.max(1, Math.min(1.45, V.roomK || 1)), k = Math.min(hi, Math.max(lo, Math.pow(440 / dist(V.E), .6)));
     var L9 = V.leftX || 8, R9 = (V.right || W) - 8; if (b.w * k > R9 - L9) k = Math.max(lo, (R9 - L9) / b.w);
-    var half = b.w * k / 2, side = Math.max(-1, Math.min(1, V.E.x / 240)), room = Math.max(0, Math.min(b.cx - L9 - half, R9 - b.cx - half)), cx = b.cx - side * Math.min(room, W * .17); cx = R9 - L9 < half * 2 ? (L9 + R9) / 2 : Math.max(L9 + half, Math.min(R9 - half, cx)); var sx = cx - b.cx;
+    var half = b.w * k / 2, side = Math.max(-1, Math.min(1, V.E.x / 240)), room = Math.max(0, Math.min(b.cx - L9 - half, R9 - b.cx - half)), cx = b.cx - side * Math.min(room, W * .17); cx = R9 - L9 < half * 2 ? (L9 + R9) / 2 : Math.max(L9 + half, Math.min(R9 - half, cx)); if (V.padL && cx - half < V.padL) { if (b.w * k > R9 - V.padL) k = Math.max(Math.min(k, Math.max(200 / b.w, 200 / b.h)), (R9 - V.padL) / b.w); half = b.w * k / 2; cx = V.padL + half; } var sx = cx - b.cx;
     if (Math.abs(k - V.k3) > .0015 || Math.abs(sx - V.sx) > .4 || !V.VR.k) { V.k3 = k; V.sx = sx; V.VR = {left: cx - half, top: b.cy - b.h * k / 2, width: b.w * k, height: b.h * k, k: k}; if (V.onK) V.onK(k, sx); } }
   V.sx = 0;
   V.fitK = function(){ V.VR.k = 0; fitK(); };
