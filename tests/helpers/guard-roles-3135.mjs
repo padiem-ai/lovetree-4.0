@@ -322,7 +322,7 @@ export async function startMemoryWorld() {
     import('./v5-server-2840.mjs'),
     load(['account-guard', 'account-service', 'http', 'workspace-service', 'share-service', 'community-service', 'moment-community-service',
       'my-news-service', 'my-acts-service', 'v5-play-service', 'v5-people-service', 'v5-tree-extras-service', 'v5-play-social-service', 'v5-share-state-service',
-      'v5-discovery-service', 'v5-cup-service', 'v5-story-book-service', 'v5-consent-service', 'v5-character-service', 'v5-kin-service', 'agreement-service',
+      'v5-discovery-service', 'v5-cup-service', 'v5-story-book-service', 'v5-consent-service', 'v5-character-service', 'v5-kin-service', 'agreement-service', 'v5-member-post', 'v5-show-say-service',
       'feedback-service', 'admin-tier', 'share-flow-service', 'ai-auto-moderation', 'rate-limit', 'text-translation'], '../../server/'),
     load(['memory-account-repo', 'memory-feedback-repo', 'memory-member-tier-repo', 'memory-admin-customers-repo', 'memory-share-flow-repo', 'memory-people-profile-repo', 'memory-v5-kin-repo', 'memory-translation-repo'], '../../server/testing/')
   ]);
@@ -351,7 +351,7 @@ export async function startMemoryWorld() {
     await base.shareService.hideStaleForSave(subjectId);
   } });
   const community = m.createCommunityService({ communityRepo, shareRepo, workspaceRepo: openRepo, visibilityRepo, productId, admin, handleRepo, followRepo, profileRepo,
-    rateLimiter, autoModeration: moderation, accountService: account, storyBooksRepo: base.storyRepo, shareStateRepo: base.shareStateRepo,
+    rateLimiter, autoModeration: moderation, accountService: account, storyBooksRepo: base.storyRepo, shareStateRepo: base.shareStateRepo, postStores: base.postStores,
     readVisit: input => base.shareService.readVisit(input.shareId, input.visitor), now: () => now().getTime() });
   const moments = m.createMomentCommunityService({ communityRepo, shareRepo, workspaceRepo: openRepo, visibilityRepo, productId, admin, handleRepo, rateLimiter, autoModeration: moderation });
   const kin = m.createV5KinService({ repo: r.createMemoryV5KinRepo({ consentsRepo: base.consentsRepo, shareRepo, workspaceRepo: base.repo, extrasRepo: base.extrasRepo, communityRepo }),
@@ -373,6 +373,8 @@ export async function startMemoryWorld() {
     v5Room: m.createV5RoomHandler({ ...on, service: base.roomService }), v5ShareState: m.createV5ShareStateHandler({ ...on, service: base.shareStateService }),
     v5Discovery: m.createV5DiscoveryHandler({ ...on, service: base.discoveryService }), v5Cup: m.createV5CupHandler({ ...on, service: base.cupService }),
     v5Story: m.createV5StoryBookHandler({ ...on, service: m.createV5StoryBookService({ repo: base.storyRepo, workspaceRepo: base.repo, extrasRepo: base.extrasRepo, communityRepo, productId, admin }) }),
+    v5Say: m.createV5ShowSayHandler({ ...on, service: m.createV5ShowSayService({ repo: base.saysRepo, productId, report: m.createPostReporter({ communityRepo, admin, productId }),
+      gate: m.createMemberGate({ communityRepo, handleRepo, admin, productId, now }) }) }),
     v5Consent: m.createV5ConsentHandler({ ...on, service: base.consentService, kinService: kin }),
     v5Character: m.createV5CharacterHandler({ ...on, service: m.createV5CharacterService({ handleRepo, communityRepo, productId }) }),
     agreement: m.createAgreementHandler({ ...on, service: m.createAgreementService({ repo: base.agreementsRepo, productId, enabled: true, terms, privacy: terms }) }),

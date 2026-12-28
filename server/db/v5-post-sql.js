@@ -1,0 +1,12 @@
+// #3376 회원의 짧은 글 저장소가 함께 쓰는 것.
+import { suspendedOwnerSql } from './social-visibility-sql.js';
+import { ROLE_TESTER } from '../admin-roles.js';
+
+export const iso = value => value instanceof Date ? value.toISOString() : value ? String(value) : null;
+/** 표가 아직 없는 구간(마이그레이션 전). */
+export const tableMissing = error => error?.code === '42P01';
+/** 기록을 한 번도 저장하지 않은 회원: 워크스페이스 줄이 없어 외래키가 막는다. */
+export const noWorkspace = error => error?.code === '23503' && /workspace_fk$/.test(String(error.constraint || ''));
+/** 공감 · 보탠 수에서 시험 계정과 정지된 회원의 것은 뺀다(댓글의 공감 수와 같은 규칙). */
+export const countedSql = alias => `NOT ${suspendedOwnerSql(`${alias}.product_id`, `${alias}.subject_id`)}
+  AND NOT EXISTS (SELECT 1 FROM lovetree_product_roles pr WHERE pr.product_id=${alias}.product_id AND pr.subject_id=${alias}.subject_id AND pr.role='${ROLE_TESTER}')`;

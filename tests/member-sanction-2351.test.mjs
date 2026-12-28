@@ -727,7 +727,10 @@ const V5_WRITE_POLICY = [
   { path: '/api/v5/channels', methods: { POST: 'allow' } },
   { path: '/api/v5/story-books', methods: { POST: 'block' } },
   { path: '/api/v5/story-books/:id', methods: { DELETE: 'allow' } },
-  { path: '/api/v5/story-books/:id/reports', methods: { POST: 'allow' } }
+  { path: '/api/v5/story-books/:id/reports', methods: { POST: 'allow' } },
+  { path: '/api/v5/show-says', methods: { PUT: 'block', DELETE: 'allow' } },
+  { path: '/api/v5/show-says/:id/heart', methods: { PUT: 'conditional' } },
+  { path: '/api/v5/show-says/:id/reports', methods: { POST: 'allow' } }
 ];
 const policyRe = p => new RegExp('^' + p.split('/').map(seg => seg.startsWith(':') ? '[^/]+' : seg.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('/') + '$');
 const V5_WRITE_CASES = [
@@ -778,7 +781,12 @@ const V5_WRITE_CASES = [
   { name: '내 채널 따라가기', method: 'POST', path: '/api/v5/channels', body: { seen: true }, restrict: 'allow' },
   { name: '이야기책 보내기', method: 'POST', path: '/api/v5/story-books', body: { treeId: 't1' }, restrict: 'block' },
   { name: '이야기책 없애기', method: 'DELETE', path: '/api/v5/story-books/sb.' + 'a'.repeat(43), restrict: 'allow' },
-  { name: '이야기책 신고', method: 'POST', path: '/api/v5/story-books/sb.' + 'a'.repeat(43) + '/reports', body: { reason: '이유' }, restrict: 'allow' }
+  { name: '이야기책 신고', method: 'POST', path: '/api/v5/story-books/sb.' + 'a'.repeat(43) + '/reports', body: { reason: '이유' }, restrict: 'allow' },
+  { name: '공연 속마음 보이기', method: 'PUT', path: '/api/v5/show-says', body: { show: '노래|방송|날짜', text: '좋다', feel: '' }, restrict: 'block' },
+  { name: '공연 속마음 삭제', method: 'DELETE', path: '/api/v5/show-says', restrict: 'allow' },
+  { name: '속마음 공감', method: 'PUT', path: '/api/v5/show-says/' + 'sy.' + 'a'.repeat(24) + '/heart', body: { on: true }, restrict: 'block' },
+  { name: '속마음 공감 거두기', method: 'PUT', path: '/api/v5/show-says/' + 'sy.' + 'a'.repeat(24) + '/heart', body: { on: false }, restrict: 'allow' },
+  { name: '속마음 신고', method: 'POST', path: '/api/v5/show-says/' + 'sy.' + 'a'.repeat(24) + '/reports', body: { why: 'rude' }, restrict: 'allow' }
 ];
 
 test('#3122 공개 숨김 판정: 살아 있는 정지·영구 정지·탈퇴 처리만 숨기고 경고·쓰기 제한·기간 지남·해제는 숨기지 않는다(실패는 그대로 올림)', async () => {

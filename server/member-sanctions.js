@@ -170,7 +170,10 @@ export const SANCTION_WRITE_ROUTES = Object.freeze([
   // #3213: 남에게 보이는 캐릭터를 고르는 것은 프로필 한마디와 같이 막는다(서비스도 한 번 더 본다).
   { name: 'v5_character', method: 'PUT', path: /^\/api\/v5\/character$/ },
   // 이야기책 보내기는 공개 링크를 만든다. 없애기와 신고는 이 표에 넣지 않는다(쓰기 제한 중에도 된다).
-  { name: 'v5_story_book_create', method: 'POST', path: /^\/api\/v5\/story-books$/ }
+  { name: 'v5_story_book_create', method: 'POST', path: /^\/api\/v5\/story-books$/ },
+  // #3376 공연 속마음: 모두에게 보이기와 공감 켜기를 막는다. 삭제 · 공감 거두기 · 신고는 쓰기 제한 중에도 된다.
+  { name: 'v5_show_say', method: 'PUT', path: /^\/api\/v5\/show-says$/ },
+  { name: 'v5_show_say_heart', method: 'PUT', path: /^\/api\/v5\/show-says\/[^/]+\/heart$/, when: request => bodyFlag(request, 'on') !== false }
 ]);
 
 export function sanctionWriteRoute(request) {

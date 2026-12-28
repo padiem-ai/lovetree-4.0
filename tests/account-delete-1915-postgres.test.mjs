@@ -240,7 +240,8 @@ const memberTables = [
   'lovetree_agreements', 'lovetree_v5_collects', 'lovetree_v5_falls', 'lovetree_v5_tree_extras',
   'lovetree_v5_country_consents', 'lovetree_v5_match_prefs', 'lovetree_v5_share_state',
   'lovetree_v5_plays', 'lovetree_v5_play_counts', 'lovetree_v5_story_books',
-  'lovetree_v5_discovery_reactions', 'lovetree_v5_discoveries', 'lovetree_v5_cup_plays', 'lovetree_v5_cups'
+  'lovetree_v5_discovery_reactions', 'lovetree_v5_discoveries', 'lovetree_v5_cup_plays', 'lovetree_v5_cups',
+  'lovetree_v5_show_say_hearts', 'lovetree_v5_show_says'
 ];
 
 async function addMemberRows(pool, productId, subject, mark, count) {
@@ -272,12 +273,14 @@ async function addMemberRows(pool, productId, subject, mark, count) {
   await run(`INSERT INTO lovetree_v5_cups(product_id, subject_id, cup_id, title, candidates)
              VALUES ($1, $2, $3, 'cup', '[{"key":"c1"},{"key":"c2"},{"key":"c3"},{"key":"c4"}]')`, share);
   await run(`INSERT INTO lovetree_v5_cup_plays(product_id, subject_id, cup_id, winner) VALUES ($1, $2, $3, 'c1')`, share);
+  await run(`INSERT INTO lovetree_v5_show_says(product_id, subject_id, say_id, show_key, body) VALUES ($1, $2, $3, 'song|tv|day', 'say')`, 'sy.' + share);
+  await run(`INSERT INTO lovetree_v5_show_say_hearts(product_id, subject_id, say_id) VALUES ($1, $2, $3)`, 'sy.' + share);
   await pool.query(`INSERT INTO lovetree_share_flow(product_id, day, surface, step, audience, share_id, count)
                     VALUES ($1, '2026-12-20', 'v51', 'open', 'guest', $2, $3)`, [productId, share, count]);
   return share;
 }
 
-test('탈퇴 전후에 새 표 16개의 회원별 기록과 방 참여, 공유 합계를 실제 PostgreSQL에서 대조한다', { skip }, async () => {
+test('탈퇴 전후에 새 표 18개의 회원별 기록과 방 참여, 공유 합계를 실제 PostgreSQL에서 대조한다', { skip }, async () => {
   assertIsolatedTestDatabase(DATABASE_URL);
   const pool = await createPool(DATABASE_URL, { max: 2 });
   const productId = 'lt-' + suffix();
