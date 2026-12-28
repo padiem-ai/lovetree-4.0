@@ -7,9 +7,9 @@ const { el, button } = LT, WAIT = 6 * 36e5, KO = {
   subjects: '좋아하는 게 {n}가지나 되네. 과목표로 한눈에 봐', subjectsGo: '과목표 보기',
   pair: '{a} × {b}, 둘이 함께 나온 순간만 한 그루로 모아 볼까?', pairGo: '모아 보기',
   story: '네가 적은 속마음 {n}개가 책 한 권이 돼. 친구에게 보내도 돼', storyGo: '이야기책 만들기',
-  near: '가장 가까운 자리에서 볼래? 티켓은 손으로 끊어. 메뉴의 [체험] 에 있어', nearGo: '공연 고르기',
+  near: '가장 가까운 자리에서 볼래? 티켓은 손으로 끊어. 끊은 건 여기 [체험] 에 모여', nearGo: '공연 고르기',
   movie: '네 순간이 뮤비가 돼. 속마음이 가사처럼 나와', movieGo: '뮤비 보기',
-  find: '이름, 느낌, 속마음에 적은 말까지 다 찾아 줄게', findGo: '알겠어',
+  find: '이름, 느낌, 속마음에 적은 말까지 다 찾아 줄게. 찾은 다음엔 몇 개만 골라 달라고 해도 돼', findGo: '알겠어',
   off: '그만 보기'
 };
 export const keys = Object.keys(KO);
@@ -34,7 +34,7 @@ const SPACE = [
   (c) => { if (c.two[1] < 2) return null; const w = c.two[0].split('|'); return ['pair', { a: last(w[0]), b: last(w[1]) }, () => void Ask51.gather(w)]; },
   (c) => (c.fields.length < 2 ? null : ['subjects', { n: c.fields.length }, () => Space51.record(c.fields[0][0], 'subjects')]),
   (c) => (c.memos < 5 ? null : ['story', { n: c.memos }, () => void Storybook.weave()]),
-  (c) => (c.one[1] < 3 ? null : ['near', {}, () => { storeLocal('near', '0'); LT.go('/play?c=cam'); }]),
+  (c) => (c.one[1] < 3 || c.main !== 'star' ? null : ['near', {}, () => { storeLocal('near', '0'); LT.go('/play?c=cam'); }]),
   (c) => (c.one[1] < 3 ? null : ['movie', {}, () => void import('/v51/movie11.js').then((m) => m.open(c.one[0]), () => LT.toast(T('listLoadFailed')))])
 ];
 export function row(words, go, act, off, name = say('off')) {
@@ -44,7 +44,7 @@ export function row(words, go, act, off, name = say('off')) {
 const free = () => Date.now() - Math.max(0, ...Object.values(done()).map(Number).filter(Number.isFinite)) >= WAIT;
 function line(list, core) {
   const had = done(); if (Lang.now !== 'ko' || !Store.nick || list === SPACE && !free()) return null;
-  const c = list === SPACE ? counts() : null; if (c) { c.fields = core.fields(); c.top = core.people()[0] || c.fields[0]; c.to = c.top && core.to9(core.sheet(c.top[0])); } for (const f of list) { const x = f(c); if (x && !had[x[0]]) return row(say(x[0], x[1]), say(x[0] + 'Go'), x[2], () => end(x[0])); } return null;
+  const c = list === SPACE ? counts() : null; if (c) { c.fields = core.fields(); c.main = core.main(); c.top = core.people()[0] || c.fields[0]; c.to = c.top && core.to9(core.sheet(c.top[0])); } for (const f of list) { const x = f(c); if (x && !had[x[0]]) return row(say(x[0], x[1]), say(x[0] + 'Go'), x[2], () => end(x[0])); } return null;
 }
 // 나의 공간: 머리 바로 아래. 이미 떠 있으면 그대로 둔다
 let busy = false;

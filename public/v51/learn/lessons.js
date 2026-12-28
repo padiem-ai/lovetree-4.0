@@ -7,6 +7,8 @@ let chats = null, room9 = -1, way9 = null;
 // 다른 문서로 넘어가는 단추를 눌러 보일 때: 다음 걸음부터 이어 본다
 // 휴대폰의 따라 하기는 단추가 아래 칸(phone.js 의 #tabs) 안에 있다. 그 칸을 먼저 연다
 const tab = (k) => () => { const b = ph() && document.querySelector('#tabs [data-t=' + k + ']'); if (b && b.getAttribute('aria-expanded') !== 'true') b.click(); };
+// 월드컵은 누구로 놀지부터 묻는다. 한 바퀴에서는 맨 앞의 것을 골라 바로 대결을 보여 준다
+const straight = () => { const t = performance.now(), f = () => { if (vis('.rival') || performance.now() - t > 7000) return; (vis('#panel .main[data-n]') || vis('#panel .pk,.pkGrid .pk'))?.click(); setTimeout(f, 500); }; setTimeout(f, 500); };
 const carry = () => flag('learnOn', JSON.stringify({ id: now.id, at: now.at + 1, t: Date.now() }));
 export const LESSONS = {
 
@@ -250,8 +252,8 @@ export const LESSONS = {
    {q:'#plBody [data-game=cup]',tap:1,after:2400,act(){Arcade.open('cup',{demo:false})},say:'취향 월드컵을 직접 해 볼게요. 누르면 바로 시작돼요'},
    {q:'#panel .pk,.pkGrid .pk',tap:1,wait:6000,after:1600,say:'누구로 놀지 골라요. 그룹도, 드라마도, 옛날 노래도 있어요'},
    {q:'#panel .main[data-n]',tap:1,wait:6000,after:2200,say:'몇 강부터 할지 고르면 시작돼요'},
-   {q:'.rival[data-do="1"]',tap:1,wait:9000,after:2400,say:'둘 중 더 끌리는 쪽을 눌러요',why:'오래 고민하지 마세요. 먼저 간 마음이 진짜예요'},
-   {q:'.rival[data-do="0"]',tap:1,wait:8000,after:2400,say:'고르면 다음 둘이 나와요. 마지막에 하나만 남아요'},
+   {q:()=>all('.rival').filter(show)[1],tap:1,wait:9000,after:2400,say:'둘 중 더 끌리는 쪽을 눌러요',why:'오래 고민하지 마세요. 먼저 간 마음이 진짜예요'},
+   {q:()=>all('.rival').filter(show)[0],tap:1,wait:8000,after:2400,say:'고르면 다음 둘이 나와요. 마지막에 하나만 남아요'},
    {q:'.cupAgain',say:'잘못 눌렀으면 다시 비교할 수 있어요'},
    {q:'#alter',say:'내가 좋아하는 영상으로 같은 놀이를 만들 수도 있어요',why:'내가 만든 놀이를 친구에게 보내면 친구 취향도 알 수 있어요'},
    {q:'.howTo',say:'놀이마다 하는 법은 여기 있어요'},
@@ -471,7 +473,8 @@ export const LESSONS = {
   ai:{name:'AI에게 묻기',line:'말로 찾고, 맡기고, 추천받기',face:'sleep',
    mean:['내 덕질을 아는 친구','영상을 설명해 주는 AI가 아니에요. 내가 무엇에 멈췄는지 기억하고, 찾고 싶은 그 장면을 같이 찾아 주는 친구예요.'],
    begin(){try{chats=Object.keys(localStorage).filter(k=>k.startsWith('lt72.askChats')).map(k=>[k,localStorage.getItem(k)])}catch{chats=null}},
-   end(){try{if(chats){for(const k of Object.keys(localStorage))if(k.startsWith('lt72.askChats')&&!chats.some(x=>x[0]===k))localStorage.removeItem(k);for(const [k,v] of chats)localStorage.setItem(k,v)}}catch{}chats=null;if(app()){Ask51.front();Ask51.close()}},steps:()=>[
+   end(){try{if(chats){for(const k of Object.keys(localStorage))if(k.startsWith('lt72.askChats')&&!chats.some(x=>x[0]===k))localStorage.removeItem(k);for(const [k,v] of chats)localStorage.setItem(k,v)}}catch{}chats=null;if(app()){Ask51.front();Ask51.close()}},steps:()=>!who()?[
+   {q:'#aiGo',say:'AI 친구예요. 로그인하면 말로 찾고, 맡기고, 추천받을 수 있어요'}]:[
    {q:'#aiGo',tap:1,act(){void Ask51.open('big')},say:'여기를 누르면 AI 친구가 나와요. 아래의 캐릭터를 눌러도 돼요'},
    {q:'#askBox .hbMake',wait:5000,say:'트리 만들기를 통째로 맡겨요. 누구의 어떤 순간인지만 말하면 돼요',why:'좋아하는 건 많은데 정리할 시간이 없을 때요'},
    {q:'#askBox .hbCards [data-k=find]',tap:1,say:'제목이 기억나지 않아도 돼요. 기억나는 말로 찾아요'},
@@ -666,8 +669,8 @@ export const LESSONS = {
    {q:'#treeSend',say:'다 자란 나무는 친구에게 보내요. 가입하지 않아도 볼 수 있어요'},
    {card:['넷. 놀다','다 좋은데, 하나만 고르라면?','놀다 보면 내가 진짜 좋아하는 게 뭔지 알게 돼요.']},
    {go:'/play',q:'#plBody .plBlind',wait:8000,say:'놀이예요. 이름을 가리고, 첫눈에 반한 사람을 찾아요'},
-   {q:'#plBody [data-game=cup]',tap:1,after:2200,act(){Arcade.open('cup',{demo:false})},say:'취향 월드컵도 바로 시작돼요'},
-   {q:'.rival[data-do="1"]',tap:1,wait:8000,after:2000,say:'먼저 간 마음이 진짜예요'},
+   {q:'#plBody [data-game=cup]',tap:1,after:2200,act(){Arcade.open('cup',{demo:false});straight()},say:'취향 월드컵도 바로 시작돼요'},
+   {q:()=>all('.rival').filter(show)[1],tap:1,wait:8000,after:2000,say:'먼저 간 마음이 진짜예요'},
    {card:['다섯. 다가가다','오늘은 내가 PD','방송이 고른 얼굴 말고, 내가 보고 싶은 얼굴을 봐요.'],pre(){LESSONS.plays.end()}},
    {go:'/v51/vip/?list=1',q:concert,tap:1,wait:12000,after:1800,act(n){turn();n.click()},say:'체험의 첫걸음, 다가가기예요. 보고 싶은 공연을 골라요'},
    {q:'.tkHold .hFoot .big',tap:1,after:4200,wait:4000,say:'티켓을 끊고 들어가요. 공연장에 가던 그 설렘처럼요'},
@@ -679,11 +682,11 @@ export const LESSONS = {
    {go:'/v51/vip/?list=sport',q:()=>all('#tkList .tk').filter(show)[0],tap:1,wait:12000,after:4200,say:'이해하기예요. 되어 보고 싶은 순간을 골라요'},
    {q:'#seat.on #seatRow button.seatc:nth-of-type(3)',tap:1,wait:9000,after:4200,say:'같은 순간도 누구의 눈이냐에 따라 달라져요'},
    {card:['일곱. 닮아 가다','사랑하면 닮고 싶으니까','보기만 하던 그 춤을 내 곁으로 데려와요.']},
-   {go:'/v51/dance/',q:'#pick,#views',wait:20000,say:'따라 하기예요. 춤 영상의 링크 하나면 그 안무를 배워 와요'},
+   {go:'/v51/dance/',q:'#pick,#views',pre:tab('view'),wait:20000,say:'따라 하기예요. 춤 영상의 링크 하나면 그 안무를 배워 와요'},
    {q:'#views button:nth-child(2)',tap:1,wait:20000,after:2600,say:'배운 춤은 옆에서도, 뒤에서도 돌려 봐요'},
-   {q:'#castO',say:'누가 출지 골라요. 투명이도 있어요'},
-   {q:'#decoO',say:'머리와 옷, 색까지 내 마음대로 꾸며요'},
-   {q:'#stageO',say:'콘서트장에도, 연습실에도 세워 봐요'},
+   {pre:tab('who'),q:'#castO',say:'누가 출지 골라요. 투명이도 있어요'},
+   {pre:tab('who'),q:'#decoO',say:'머리와 옷, 색까지 내 마음대로 꾸며요'},
+   {pre:tab('stage'),q:()=>vis('#stageO')||vis('#stageP'),say:'콘서트장에도, 연습실에도 세워 봐요'},
    {card:['여덟. 나누다','같은 데서 멈춘 사람','내가 멈춘 그 1초에 같이 멈춘 사람이 어딘가에 있어요.']},
    {go:guest()?'/':'/lovees',q:guest()?'#homeLogin':'#lvBody .lvStrip,#lvBody .up,#loveesPage',wait:9000,say:guest()?'로그인하면 나도 러비가 돼요. 나와 취향이 닮은 사람을 만나요':'러비예요. 나와 취향이 닮은 사람을 만나요'},
    {go:guest()?'/':'/space',q:()=>guest()?vis('#menu [data-do=space]'):vis('#spFun11')||vis('#spMenu'),wait:8000,say:'그리고 좋아한 시간은 전부 나의 공간에 남아요. 성적표가 되고, 이야기책이 돼요'},

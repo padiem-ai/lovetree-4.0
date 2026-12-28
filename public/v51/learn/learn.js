@@ -28,7 +28,7 @@ function rest(list) {
   for (const f of list) if (!resting.has(f)) { resting.set(f, performance.now() - (beat.get(f.contentWindow) || -1e9) < 1200); tell(f, 'pauseVideo'); f.dataset.lnRest = '1'; }
   for (const [f, was] of resting) if (!list.includes(f)) { resting.delete(f); delete f.dataset.lnRest; if (was && f.isConnected) tell(f, 'playVideo'); }
 }
-const look = () => { films = all('iframe').filter((n) => show(n) && n.offsetWidth > 120 && n.offsetHeight > 60); };
+const look = () => { films = all('iframe').filter((n) => (show(n) || resting.has(n)) && n.offsetWidth > 120 && n.offsetHeight > 60); };
 const cross = (a, b) => a.l < b.r && a.r > b.l && a.t < b.b && a.b > b.t;
 const rect = (n) => { const r = n.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom }; };
 const hole = (a, k = 14) => { const w = a.r - a.l, h = a.b - a.t, q = Math.min(k, w / 2, h / 2), f = (x) => x.toFixed(1); return 'M' + f(a.l + q) + ' ' + f(a.t) + 'H' + f(a.r - q) + 'A' + q + ' ' + q + ' 0 0 1 ' + f(a.r) + ' ' + f(a.t + q) + 'V' + f(a.b - q) + 'A' + q + ' ' + q + ' 0 0 1 ' + f(a.r - q) + ' ' + f(a.b) + 'H' + f(a.l + q) + 'A' + q + ' ' + q + ' 0 0 1 ' + f(a.l) + ' ' + f(a.b - q) + 'V' + f(a.t + q) + 'A' + q + ' ' + q + ' 0 0 1 ' + f(a.l + q) + ' ' + f(a.t) + 'Z'; };
@@ -43,7 +43,7 @@ function host(again) {
 const gone = () => { spot?.classList.add('out'); dim?.classList.add('out'); }, back = () => { spot.classList.remove('out'); dim.classList.remove('out'); };
 function place() {
   if (!box) return; look();
-  if (!node) { if (box.querySelector('.lnEnd')) rest(films); return; } host(); if (pressed) return;
+  if (!node) { if (box.querySelector('.lnEnd')) rest(films); return; } host(); if (pressed) { const b = [rect(bar), ...(spot.classList.contains('out') ? [] : [rect(say)])]; rest(films.filter((n) => b.some((r) => cross(r, rect(n))))); return; }
   if (!show(node)) { gone(); const n = rows[now.at] && find(rows[now.at]); if (n) { node = n; lost = 0; bring(n); back(); } else { if (++lost > 6) { lost = 0; void step(now.at + 1); } return; } } lost = 0;
   const r = node.getBoundingClientRect(), x = Math.max(6, r.left - 6), y = Math.max(6, r.top - 6), w = Math.max(20, Math.min(innerWidth - 6, r.right + 6) - x), h = Math.max(20, Math.min(innerHeight - 6, r.bottom + 6) - y), tall = 54;
   spot.style.left = x + 'px'; spot.style.top = y + 'px'; spot.style.width = w + 'px'; spot.style.height = h + 'px';
@@ -52,7 +52,9 @@ function place() {
   const cx = Math.max(20, Math.min(innerWidth - 40, r.left + Math.min(r.width / 2, 170))), mid = Math.max(8, r.top + Math.min(r.height / 2, 90)), at = (up) => ({ l: cx - 16, r: cx + 28, t: up ? mid - tall : mid, b: up ? mid : mid + tall });
   let up = mid + tall + 4 > innerHeight - 8; if (hit(at(up)) && !hit(at(!up)) && at(!up).t > 4 && at(!up).b < innerHeight) up = !up;
   hand.classList.toggle('flip', up); hand.style.transform = 'translate(' + (cx - 16) + 'px,' + at(up).t + 'px)';
-  bar.classList.toggle('top', y + h > innerHeight - (ph() ? 140 : 84) && y > 190); let f = rect(bar); if (hit(f)) { bar.classList.toggle('top'); const g = rect(bar); if (hit(g) || cross(g, { l: x, t: y, r: x + w, b: y + h })) bar.classList.toggle('top'); else f = g; }
+  bar.style.top = bar.style.bottom = ''; bar.classList.toggle('top', y + h > innerHeight - (ph() ? 140 : 84) && y > 190); let f = rect(bar); if (hit(f)) { bar.classList.toggle('top'); const g = rect(bar); if (hit(g) || cross(g, { l: x, t: y, r: x + w, b: y + h })) bar.classList.toggle('top'); else f = g;
+    // 위아래 두 자리가 다 막히면 재생기 바로 밑이나 짚은 곳 바로 위
+    if (hit(f)) { const tall9 = f.b - f.t, t = [...P.map((p) => p.b + 8), y - tall9 - 10, y + h + 10].find((v) => { const b = { ...f, t: v, b: v + tall9 }; return v > 8 && b.b < innerHeight - 8 && !hit(b) && !cross(b, { l: x, t: y, r: x + w, b: y + h }); }); if (t !== undefined) { bar.style.top = t + 'px'; bar.style.bottom = 'auto'; f = rect(bar); } } }
   // 말풍선: 짚은 곳 아래, 자리가 없으면 위. 재생기에 걸리면 비는 자리를 찾는다
   const sw = say.offsetWidth, sh = say.offsetHeight, side = ph() ? 70 : 92, L = Math.max(side, Math.min(innerWidth - sw - 12, cx - sw / 2)), below = Math.max(y + h, mid + tall) + 12, above = (up ? Math.min(y, mid - tall) : y) - sh - 12, by = f.t > innerHeight / 2 ? f.t - sh - 10 : f.b + 10;
   const box9 = ([l, t]) => ({ l: l - side, t, r: l + sw, b: t + sh }), fits = (p) => { const b = box9(p); return b.t >= 8 && b.b <= innerHeight - 8 && b.l >= 0 && b.r <= innerWidth && !cross(b, { l: f.l, r: f.r, t: f.t - 6, b: f.b + 6 }); };
