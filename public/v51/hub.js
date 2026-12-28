@@ -88,12 +88,12 @@ export function resume() {
 // ---------- 순간 찾기: 내 순간 · 추천 트리 · 공개 순간 ----------
 // 낱말이 둘 이상이면 둘은 맞아야 한다(loose 면 하나도 된다). 못 읽은 것(failed)과 없는 것을 가른다. 서버로 가는 것은 sent 의 낱말뿐이다.
 const longs = (q) => { const l = q.words.filter((w) => w.who || w.alt[0].length > 1); return l.length ? { ...q, words: l } : q; };      // 한 글자 낱말(눈 · 비)은 다른 낱말이 없을 때만 본다
-async function find(all, { loose = false, heart = false, skip = '', sent = null } = {}) {
+async function find(all, { loose = false, heart = false, skip = '', sent = null, friends = true } = {}) {
   const q = longs(all);
   const words = sent || [...new Set(q.words.map((w) => String(w.alt[0] || '').trim()).filter(Boolean))].slice(0, 8); let far = [], failed = false;
-  const near = [...own(), ...(await shelf())];
+  const near = [...own(), ...(await shelf())], pals = K && friends ? (await K.friends()).filter((r) => VIDEO.test(r.m.id)) : [];      // 러브트리 친구들의 트리는 똑같이 맞으면 러비의 순간 뒤에 온다
   if (words.length) { try { far = (await Limo51.openRows(words)) || []; } catch { failed = true; } }
-  const pool = known([...near, ...far.map((r) => ({ ...r, fields: { note: r.m.note, title: r.m.videoTitle, tree: r.t.name } }))]).filter((r) => r.m.momentKey !== skip);
+  const pool = known([...near, ...far.map((r) => ({ ...r, fields: { note: r.m.note, title: r.m.videoTitle, tree: r.t.name } })), ...pals]).filter((r) => r.m.momentKey !== skip);
   const need = loose || q.words.length < 2 ? 1 : 2, got = Limo51.rank(q, pool).filter((r) => (r.hit >= need || r.n >= 12) && (!heart || r.why === 'memo' || r.why === 'note'));
   return { rows: got, failed };
 }
@@ -167,7 +167,7 @@ const WAIT = () => 'limoWait.' + (Store.nick || ''), waits = () => { const v = r
 const wait = (w) => { if (!waits().includes(w)) keepWait([...waits(), w.slice(0, 120)]); };
 function wanted() { const l = waits(); api.put(word('hb_wanted'), word(l.length ? 'hb_wantedSay' : 'hb_wantedNone'), [], l.length ? [...l.map((w) => [w, () => api.say(w)]), [word('hb_wantedDrop'), () => { keepWait([]); api.home(); }], [word('hb_wantedMore'), () => void makeTree()]] : []); }
 // 친구 머리 위의 점(limo.js): 적어 둔 말 가운데 하나라도 이제 있는지만 본다. 알리는 것은 창을 열 때 한다.
-export async function came() { for (const w of waits()) { const q = Limo51.split(w); if (q.words.length && (await find(q)).rows.length) return true; } return false; }
+export async function came() { for (const w of waits()) { const q = Limo51.split(w); if (q.words.length && (await find(q, { friends: false })).rows.length) return true; } return false; }
 let looking = false;
 export async function news() {
   if (looking) return; looking = true; const nick = Store.nick;

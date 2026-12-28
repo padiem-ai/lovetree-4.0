@@ -83,6 +83,8 @@ async function films(name, id, more = '') {
   const me = [name, id ? People.name(id) : '', more].map(flat).filter(Boolean), out = [], seen = new Set(), push = (r) => { if (!seen.has(r.moment.id)) { seen.add(r.moment.id); out.push(r); } };
   for (const [list, ball] of [[await eyes(), true], [await stages().catch(() => []), false]]) for (const [who, what, seats] of list) { const all = me.includes(flat(who)); for (const [n, v] of seats) if (all || me.includes(flat(who + n)) || (!id && me.includes(flat(n)))) push({ moment: { id: v, note: ball ? what : all && who !== n ? n + ' · ' + what : what, videoTitle: who + ' ' + what }, tree: who, reason: ball ? n : '가장 가까운 자리', go: seat(v, false) }); }
   if (id) for (const r of [...H.own(), ...H.known(await H.shelf())]) if (H.hit(r, id)) push(H.row(r, r.t.name));
+  // 이름 책에 없는 가수도 친구들의 트리에 그 이름이 적혀 있으면 함께 보인다
+  if (out.length < 24) { const w = me.filter((x) => x.length > 1); for (const r of await friends()) if (id ? H.hit(r, id) : w.some((x) => flat(r.m.videoTitle + ' ' + r.t.name).includes(x))) push(H.row(r, r.t.name)); }
   return out.slice(0, 24);
 }
 async function who(name, id) {
@@ -91,6 +93,9 @@ async function who(name, id) {
   if (!my?.s) return { content: '“' + say + '”에 대한 소개는 아직 못 찾았어요.' + (rows.length ? ' 영상은 여기 있어요.' : ''), rows, show: 6, acts: [...links, tube(say)], miss: !rows.length };
   return { slow: true, content: '**' + (my.n || say) + '**' + (my.y ? ' · ' + my.y : '') + '\n' + my.s + '\n' + (K.SRC[my.from || 'us'] || K.SRC.us) + (rows.length ? (rows.length > 23 ? '\n**영상**도 모아 봤어요.' : '\n**영상 ' + rows.length + '개**를 찾았어요.') : ''), rows, show: 6, acts: [...links.filter(([t]) => t !== '나무위키'), ['나무위키에서 보기', web('https://namu.wiki/Go?q=' + encodeURIComponent(bare(my.w || my.n || say)))], tube(say)] };
 }
+// 러브트리 친구들이 심은 트리의 순간. 찾을 때만 받는다. 적힌 글은 모두 캐릭터의 공개된 말이다
+let planted9 = null;
+export const friends = () => (planted9 ??= import('/v51/crew51.js').then((m) => m.load()).then((l) => l.flatMap((t) => t.moments.map((m) => ({ m, t, mine: false, fields: { memo: m.memo, note: m.note, title: m.videoTitle, tree: t.name } })))).catch(() => { planted9 = null; return []; }));
 // ---------- 트리에 없거나 적을 때: 에이전트의 상자까지 찾아본다. 상자가 커서 여기까지 왔을 때만 받는다. 찾는 말은 어디로도 보내지 않는다 ----------
 export async function crew(text) {
   try {

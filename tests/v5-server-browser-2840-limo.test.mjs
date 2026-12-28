@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { REQUIRE, page, device } from './helpers/v5-server-2840.mjs';
 import { launchBrowser, skip, share, HANDLES, start, mine, up, ballUp, box } from './helpers/v51-limo.mjs';
-import { ask, rows, more, audit } from './helpers/v5-aihub-3184.mjs';
+import { ask, rows, more, audit, onlySeeded } from './helpers/v5-aihub-3184.mjs';
 import { split, rank, cut } from '../public/v51/limo-find.mjs';
 import { settle, settleRects } from './helpers/v5-steady-2840.mjs';
 import { askFriend51 } from './helpers/v5-server-2840-tree.mjs';
@@ -58,7 +58,7 @@ const seedSearch = async (browser, server) => {
   await put('subject-d', 'D 공개', [['파도 소리 넷'], ['바닷바람']], share('D'), 400);
 };
 const treeOf = async (server, subjectId, title) => (await server.workspace(subjectId))?.doc?.trees?.find((t) => t.title === title) || null;
-const openBall = async (dev) => { await up(dev, '/v51/'); await ballUp(dev.p); await dev.p.locator('#limoBall').click(); await dev.p.locator('#askLog .hub').waitFor({ timeout: 8000 }); };
+const openBall = async (dev) => { await onlySeeded(dev.p); await up(dev, '/v51/'); await ballUp(dev.p); await dev.p.locator('#limoBall').click(); await dev.p.locator('#askLog .hub').waitFor({ timeout: 8000 }); };
 const say = ask;
 // 물어서 마지막 답에 나온 카드의 글을 모두 읽는다.
 const find = async (p, text) => { const turn = await ask(p, text); await more(turn); return (await rows(turn)).map((x) => x[0]); };
@@ -110,7 +110,7 @@ test('#3063 리모네와 묻기는 한 대화: 어디서 열어도 이어지고 
   Object.assign(server.assist, { enabled: true, mode: 'ok', chunks: ['<b>첫</b> 대답'], gap: 5 });
   const dev = await device(browser, server.origin, { width: 1366 }), { p } = dev;
   await mine(p, '내 바다', [['파도 소리 내 것', '나만의 조개 메모']]);
-  await openBall(dev); assert.equal((await find(p, '조개 보여 줘'))[0], '파도 소리 내 것', '내 메모에서도 찾는다');      // 그 아래에는 에이전트가 찾아 둔 영상이 이어진다
+  await openBall(dev); assert.deepEqual(await find(p, '조개 보여 줘'), ['파도 소리 내 것'], '내 메모에서도 찾는다');
   // 같은 칸에 적는다. 읽고 써야 하는 부탁만 AI 로 간다.
   await say(p, '첫 물음에 글 써 줘'); const talk = () => p.locator('#askLog .akTurn .akText').allTextContents();
   assert.equal((await talk()).at(-1), '<b>첫</b> 대답', '글자로만'); assert.equal(JSON.stringify(server.assist.asked.at(-1)).includes('나만의'), false, '메모는 AI 에게 가지 않는다');
@@ -127,7 +127,7 @@ test('#3063 리모네와 묻기는 한 대화: 어디서 열어도 이어지고 
   await p.locator('#askClose').click(); await p.evaluate(() => Store.leave());
   assert.equal(await p.locator('#askLog .akTurn').count(), 0);
   // 다른 회원으로 바뀐 채 이 창에서 찾으면: 앞사람의 것은 보이지 않는다.
-  await up(dev, '/auth/login?next=%2Fv51%2F'); await ballUp(p); await p.locator('#limoBall').click(); assert.equal((await find(p, '조개 보여 줘'))[0], '파도 소리 내 것');
+  await up(dev, '/auth/login?next=%2Fv51%2F'); await ballUp(p); await p.locator('#limoBall').click(); assert.equal((await find(p, '조개 보여 줘')).length, 1);
   await dev.ctx.addCookies([{ name: 'lt5test', value: 'subject-b', url: server.origin }]);
   await p.locator('#askInput').fill('조개 보여 줘'); await p.locator('#askInput').press('Enter');
   await p.waitForFunction(() => !document.getElementById('askLog').innerText.includes('파도 소리 내 것'), null, { timeout: 8000 });
