@@ -1,0 +1,12 @@
+// 영상 한 장면에서 사람이 어디 있는지 모두 찾는다(이 기기 안에서, 다른 일을 막지 않게 따로 돈다).
+// 모델: YOLOX (Megvii, Apache-2.0) · 돌리는 도구: ONNX Runtime Web (Microsoft, MIT)
+//   도구와 모델은 people.js 가 받아서 건넨다: {ort, wasm} 이 먼저, 그다음 {model, buf}
+function boot(d){ importScripts(d.ort); ort.env.wasm.wasmPaths = {'ort-wasm-simd.wasm': d.wasm}; ort.env.wasm.numThreads = 1; ort.env.logLevel = 'error'; }
+var S = 416, c = new OffscreenCanvas(S, S), g = c.getContext('2d', {willReadFrequently: true}), X = new Float32Array(3 * S * S), GR = [];
+[8, 16, 32].forEach(function(s){ for (var y = 0; y < S / s; y++) for (var x = 0; x < S / s; x++) GR.push([x, y, s]); });
+function iou(a, b){ var w = Math.min(a[2], b[2]) - Math.max(a[0], b[0]), h = Math.min(a[3], b[3]) - Math.max(a[1], b[1]); if (w <= 0 || h <= 0) return 0; var i = w * h; return i / ((a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - i); }
+// 처음 고를 때는 정확한 모델(find), 따라가는 동안은 다섯 배쯤 빠른 가벼운 모델(find-s)
+var SES = {}, BUF = {}, open9 = function(k){ var b = BUF[k]; delete BUF[k]; return SES[k] = SES[k] || ort.InferenceSession.create(new Uint8Array(b), {executionProviders: ['wasm']}); };
+onmessage = async function(e){ if (e.data.ort) { try { boot(e.data); } catch (x) { postMessage({err: String(x)}); } return; } if (e.data.model) { BUF[e.data.model] = e.data.buf; return; } var id = e.data.id, im = e.data.img; try { var ses = await open9(e.data.fast ? 'find-s' : 'find'); if (!im) { postMessage({id: id, box: []}); return; } var W = im.width, H = im.height, k = Math.min(S / W, S / H); g.fillStyle = 'rgb(114,114,114)'; g.fillRect(0, 0, S, S); g.drawImage(im, 0, 0, W * k, H * k); im.close && im.close(); var d = g.getImageData(0, 0, S, S).data, n = S * S; for (var i = 0; i < n; i++) { X[i] = d[i * 4 + 2]; X[n + i] = d[i * 4 + 1]; X[2 * n + i] = d[i * 4]; }
+    var f = {}; f[ses.inputNames[0]] = new ort.Tensor('float32', X, [1, 3, S, S]); var o = (await ses.run(f))[ses.outputNames[0]].data, L = []; for (i = 0; i < GR.length; i++) { var q = i * 85, p = o[q + 4] * o[q + 5]; if (p < .25) continue; var r = GR[i], cx = (o[q] + r[0]) * r[2], cy = (o[q + 1] + r[1]) * r[2], w = Math.exp(o[q + 2]) * r[2], h = Math.exp(o[q + 3]) * r[2]; L.push([(cx - w / 2) / k / W, (cy - h / 2) / k / H, (cx + w / 2) / k / W, (cy + h / 2) / k / H, p]); }
+    L.sort(function(a, b){ return b[4] - a[4]; }); var out = []; L.forEach(function(b){ if (out.every(function(a){ return iou(a, b) < .55; })) out.push(b); }); postMessage({id: id, box: out.slice(0, 24)}); } catch (x) { postMessage({id: id, box: null, err: String(x)}); } };

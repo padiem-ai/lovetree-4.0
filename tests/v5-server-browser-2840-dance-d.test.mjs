@@ -1,0 +1,44 @@
+// 따라 하기의 안무 담기(#3404): 내 영상과 유튜브 링크로 배우기. 영상은 이 화면의 캐릭터가 춤추는 것을 찍은 짧은 것이다(tests/fixtures/dance-one.webm).
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { fileURLToPath } from 'node:url';
+import { SLOW, opts, until, start, visitor, ready, moves } from './helpers/v51-dance.mjs';
+
+const CLIP = fileURLToPath(new URL('./fixtures/dance-one.webm', import.meta.url)), LEARN = /\/(_pose1|(_\w+\.)?(learn|eyes|people|find|solve|frames|many)\.js)/;
+
+test('#3404 내 영상으로 배우기: 누를 때만 받고, 끊기면 다시 받고, 배우는 동안 밖으로 나가는 것이 없으며, 남는 것은 움직임뿐이다', opts(170000), async (t) => {
+  const { browser, origin } = await start(t), { p, errors, out, got, open } = await visitor(browser, origin, { width: SLOW ? 390 : 1366, height: 844, before: SLOW ? () => { localStorage.setItem('lt72.dance.lv2', '0'); } : undefined });
+  const sent = []; p.on('request', (r) => { if (r.method() !== 'GET' || r.postData()) sent.push(r.method() + ' ' + r.url()); });
+  await open(); await ready(p); assert.deepEqual(got.filter((u) => LEARN.test(u)), [], '열 때는 배우는 것을 받지 않는다');
+  // 한 파일이 끊긴다: 까닭을 말하고, 닫으면 추던 춤으로 돌아간다
+  await p.route('**/pose_web.binarypb', (r) => r.abort()); await p.locator('#file').setInputFiles(CLIP); await until(p, () => document.getElementById('wP').textContent === '인터넷 연결을 확인하고 다시 해 주세요'); assert.equal(await p.locator('#wT').innerText(), '준비하지 못했어요'); await p.locator('#wX').click(); await moves(p);
+  assert.equal(await p.evaluate(() => localStorage.getItem('lt72.dance.lv2')), SLOW ? '0' : null, '끊긴 것을 기계가 느린 것으로 여기지 않는다');
+  await p.unroute('**/pose_web.binarypb'); const from = got.length, writes = sent.length; await p.locator('#file').setInputFiles(CLIP); await until(p, () => !document.getElementById('work').hidden);
+  await p.waitForFunction(() => window.dance.M.learned || /못|멈/.test(document.getElementById('wT').textContent), null, { timeout: 140000 });
+  assert.equal(await p.evaluate(() => document.getElementById('wT').textContent + (window.__why || '')), '춤을 배우는 중' + await p.evaluate(() => window.__why || '')); assert.equal(await p.evaluate(() => !!dance.M.learned), true);
+  const m = await p.evaluate(() => ({ dur: dance.M.dur, n: dance.M.q.length === dance.M.T * dance.M.N * 3, real: dance.M.q.every(Number.isFinite), hand: dance.M.h.length === dance.M.T * 42, found: dance.M.score.found, sub: document.getElementById('sub').textContent, say: document.getElementById('say').textContent }));
+  assert.ok(m.dur > 1.4 && m.dur < 2.6, String(m.dur)); assert.ok(m.n && m.real && m.hand && m.found > .7, JSON.stringify(m)); assert.equal(m.sub, 'dance-one'); assert.match(m.say, /다 배웠어요|어림이에요/);
+  // 배우는 동안: 우리 서버의 배우는 파일만 받고, 보낸 것은 없다. 같은 파일을 두 번 받지 않는다
+  const asked = got.slice(from); assert.deepEqual(asked.filter((u) => !LEARN.test(u) && !/\.data$|\/face\//.test(u)), []); assert.deepEqual(out, []); assert.deepEqual(sent.slice(writes), []);
+  const pose = got.filter((u) => u.includes('/_pose1/') && !u.endsWith('pose_web.binarypb')); assert.ok(pose.length > 10); assert.equal(new Set(pose).size, pose.length, '한 번 받은 것은 다시 받지 않는다');
+  // 남는 것: 영상 · 장면 · 제목은 이 기기의 저장소에도 없다
+  assert.deepEqual(await p.evaluate(async () => ({ ls: Object.entries(localStorage).filter(([k, v]) => /dance-one/.test(k + v)), db: (await indexedDB.databases()).filter((d) => d.name === 'lt-dance').length, peek: document.getElementById('workC').width })), { ls: [], db: 0, peek: 1 });
+  // 원본과 나란히
+  const seen = () => p.locator('#side').isVisible(); assert.equal(await seen(), true); assert.equal(await p.locator('#pair').getAttribute('aria-pressed'), 'true'); await p.locator('#sideX').click(); assert.equal(await seen(), false); await p.locator('#pair').evaluate((b) => b.click()); assert.equal(await seen(), true); await moves(p);
+  assert.deepEqual(errors, []);
+});
+
+test('#3404 링크로 배우기: 공식 재생기로 틀고, 사용자가 화면을 공유해야 시작하며, 재생기 위에는 아무것도 없다. 휴대폰에서는 까닭을 말한다', opts(170000), async (t) => {
+  const { browser, origin } = await start(t), over = (p) => p.evaluate(() => { const a = document.getElementById('ytBox').getBoundingClientRect(), hit = []; for (let x = 1; x < 20; x += 1) for (let y = 1; y < 20; y += 1) { const e = document.elementFromPoint(a.left + a.width * x / 20, a.top + a.height * y / 20); if (e && !e.closest('#ytBox')) hit.push(e.id || e.tagName); } return { hit: [...new Set(hit)], w: a.width, h: a.height }; });
+  { const { ctx, p, errors, out, open } = await visitor(browser, origin, { height: 900, youtube: true, before: () => { window.__asked = 0; navigator.mediaDevices.getDisplayMedia = () => { window.__asked += 1; return Promise.reject(new DOMException('x', 'NotAllowedError')); }; } });
+    await p.route('**/_pose1/**', (r) => r.abort()); await open(); await ready(p); await p.locator('#pick').click(); assert.equal(await p.locator('#add b').innerText(), '어떤 춤을 배울까요');
+    await p.locator('#addL').fill('노래 제목'); await p.locator('#addGo').click(); await until(p, () => document.getElementById('addS').textContent === '유튜브 링크를 붙여 주세요');
+    await p.locator('#addL').fill('https://youtu.be/abcdefghijk?t=3'); await p.locator('#addGo').click(); await p.locator('#lkGo').waitFor(); assert.equal(await p.locator('#lkGo').innerText(), '배우기 시작'); assert.equal(await p.evaluate(() => window.__asked), 0, '누르기 전에는 공유를 묻지 않는다');
+    let at = await over(p); assert.deepEqual(at.hit, []); assert.ok(at.w >= 200 && at.h >= 200); assert.equal(await p.locator('#ytBox iframe').count(), 1);
+    await p.locator('#lkGo').click(); await until(p, () => document.getElementById('say').textContent === '[공유]를 눌러야 댄서가 볼 수 있어요'); assert.equal(await p.evaluate(() => window.__asked), 1); at = await over(p); assert.deepEqual(at.hit, [], '알림도 재생기를 덮지 않는다');
+    await p.locator('#lkX').click(); await until(p, () => !document.body.classList.contains('linking') && document.getElementById('side').hidden); await moves(p); assert.deepEqual(errors, []); assert.deepEqual(out, []); await ctx.close(); }
+  if (SLOW) return;
+  { const { p, errors, open } = await visitor(browser, origin, { width: 390, height: 844, youtube: true, before: () => { navigator.mediaDevices.getDisplayMedia = undefined; } });
+    await p.route('**/_pose1/**', (r) => r.abort()); await open(); await ready(p); await p.evaluate(() => document.querySelector('#tabs [data-t=more]').click()); await p.locator('#pick').click(); await p.locator('#addL').fill('https://youtu.be/abcdefghijk'); await p.locator('#addGo').click();
+    await until(p, () => document.getElementById('say').textContent === '링크로 배우기는 컴퓨터에서 돼요. 폰에서는 내 영상을 넣어 주세요'); assert.equal(await p.evaluate(() => document.body.classList.contains('linking')), false); await moves(p); assert.deepEqual(errors, []); }
+});
