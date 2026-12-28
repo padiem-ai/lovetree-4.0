@@ -1,7 +1,8 @@
 'use strict';
+// 쓸 때 받는 모듈이다. 부르는 이름(Storybook)과 들어가는 단추는 later.js 에 있다.
 // #3063 이야기책: 이야기 엮기(weave) · 책 보기(read) · 받은 책(receive, /v51/story?b=번호) · 보낸 책(sent). 모양은 확정 디자인 v7.12 의 story.js 그대로다(#3213 72 · 73).
 // 서버에는 번호와 엮은 제목만 보낸다(server/v5-story-book-service.js): (트리, 순간) 짝을 차례대로, 순간마다 메모를 함께 보낼지, 누구의 이야기인지, 표지 모양과 사진 자리. 책의 글 · 영상 · 느낌 · 담은 날은 서버가 저장된 트리에서 만든다.
-const Storybook=(()=>{
+export const Storybook=(()=>{
  const {el,button}=LT,BASE='/api/v5/story-books',ID=/^sb\.[A-Za-z0-9_-]{43}$/;
  const WHY=[['hate','sfHate'],['sexual','sfSexual'],['privacy','sfPrivacy'],['spam','sfSpam'],['copyright','sfCopyright'],['other','sfOther']];
  const still=matchMedia('(prefers-reduced-motion: reduce)');
@@ -53,7 +54,8 @@ const Storybook=(()=>{
  const make=sheet('storyMake','smTitle'),read=sheet('storyRead','srTitle'),tell=sheet('storyTell','stTitle');
  // 책 안의 검은 테두리는 자판을 쓰는 동안에만 보인다(storybook.css 의 [data-keys]). 링크로 막 열었거나 손가락 · 마우스로 넘길 때는
  // 초점은 그대로 옮기되 테두리를 그리지 않는다. 글을 적는 칸의 테두리는 늘 보인다.
- addEventListener('keydown',()=>read.setAttribute('data-keys',''),true);addEventListener('pointerdown',()=>read.removeAttribute('data-keys'),true);
+ // 자판으로 부른 뒤에 받아졌을 수 있어, 받아질 때의 초점으로 먼저 정한다
+ read.toggleAttribute('data-keys',!!document.activeElement?.matches(':focus-visible'));addEventListener('keydown',()=>read.setAttribute('data-keys',''),true);addEventListener('pointerdown',()=>read.removeAttribute('data-keys'),true);
  function head(d,id,title,back=null){
   const h=el('header'),t=el('h2','',title);t.id=id;t.tabIndex=-1;
   if(back)h.append(button('sbIcon','‹',back,T('goBack')));
@@ -507,12 +509,6 @@ const Storybook=(()=>{
   lay(tell,'stTitle',T('sb_reportThis'),null,[say('sbSoft',T('sfWhy')),list,area,out],[button('line',T('cancel'),()=>tell.close()),go])
  }
 
- // ---------- 들어가는 단추: 내 트리 머리줄 · 공유창 ----------
- let on=null,from=null;
- const treeGo=button('line small',T('sb_book'),()=>weave(on),T('sb_title'));treeGo.id='treeBook';treeGo.hidden=true;$('treeSend').after(treeGo);
- const shareGo=button('',T('sb_title'),()=>{const t=from;$('share').close();weave(t)});shareGo.id='shareBook';shareGo.hidden=true;$('share').append(shareGo);
  return {weave,mine:person=>weave(null,person),sent,receive,drop,
-  entry(t){on=t;treeGo.hidden=!(own(t)&&t.mine)},
-  shared(t){from=t;shareGo.hidden=!(own(t)&&t.mine)},
   get at(){return run?.at??-1}}
 })();
