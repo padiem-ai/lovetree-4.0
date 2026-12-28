@@ -145,15 +145,15 @@ async function past() {
 const last = () => { const c = chats()[0]; return c && Date.now() - c.at < 36e5 ? () => openChat(c) : null; };
 
 // ---------- 그리기 ----------
-function cards(rows) {
+function cards(rows, few = 4) {
   const w = el('div', 'akCards'), live = rows.filter((r) => !r.src || r.src.mine || !globalThis.Limo51 || Limo51.shows(r.src));
   const one = (r) => {
     const b = button('', '', () => (r.go ? r.go() : Limo51.visit(r.src))), s = el('span');
     s.append(el('b', '', openNoteOr(r)), el('small', '', r.reason || r.tree)); b.append(Limo51.shot(r.moment), s);
     if (r.src && !r.src.mine) Limo51.watch(b, r.src); return b;
   };
-  w.append(...live.slice(0, 4).map(one));
-  if (live.length > 4) { const m = button('akMore', T('showMore') + ' ' + (live.length - 4), () => { const rest = live.slice(4).map(one); m.remove(); w.append(...rest); rest[0]?.focus({ preventScroll: true }); }); w.append(m); }
+  w.append(...live.slice(0, few).map(one));
+  if (live.length > few) { const m = button('akMore', T('showMore') + ' ' + (live.length - few), () => { const rest = live.slice(few).map(one); m.remove(); w.append(...rest); rest[0]?.focus({ preventScroll: true }); }); w.append(m); }
   return w;
 }
 const openNoteOr = (r) => r.moment.note || r.moment.videoTitle || r.tree;
@@ -161,7 +161,7 @@ function bubble(t) {
   const w = el('div', 'akTurn ' + t.role);
   if (t.role === 'user') { w.append(el('p', '', t.content)); return w; }
   const b = el('div', 'akText'); write(b, t.content); w.append(b);
-  if (t.rows?.length) w.append(cards(t.rows)); if (t.node) w.append(t.node);
+  if (t.rows?.length) w.append(cards(t.rows, t.show)); if (t.node) w.append(t.node);
   if (t.picks?.length) { const a = el('div', 'hbPick'); a.append(...t.picks.map(([x, f, c]) => { const p = button('', x, f); if (c) p.style.setProperty('--c', c); return p; })); w.append(a); }
   if (t.offer && !t.offer.dropped) w.append(offerCard(t.offer));
   if (t.acts?.length) { const a = el('div', 'akActs'); a.append(...t.acts.map(([x, f]) => button('', x, f))); w.append(a); }
@@ -178,7 +178,7 @@ function paintHead() {
   const deep = !!now?.turns.length; box.classList.toggle('deep', deep); homeBtn.replaceChildren(el('span', '', deep ? '‹ ' + T('ak_first') : T('ak_title'))); homeBtn.ariaLabel = T(deep ? 'ak_first' : 'ak_title');
 }
 // 아래 한 줄: AI 가 틀릴 수 있다는 것. 함께 보내기를 켜면 무엇이 가는지도 적는다.
-const noteText = () => (!engine ? T('ak_noteOff') : [T('ak_note'), Store.nick && allow && see && T('ak_seeSay'), Store.nick && tell && T('ak_tasteSay')].filter(Boolean).join(' '));
+const said = (k) => (hub?.word || T)(k), noteText = () => (!engine ? said('ak_noteOff') : [said('ak_note'), Store.nick && allow && see && said('ak_seeSay'), Store.nick && tell && said('ak_tasteSay')].filter(Boolean).join(' '));
 function paintWith() { note.textContent = noteText(); withRow.hidden = !(Store.nick && engine === true && inp.value.trim()); seeBtn.hidden = !allow; seeBtn.setAttribute('aria-pressed', String(see)); tasteBtn.setAttribute('aria-pressed', String(tell)); }
 function drawLog() {
   if (now?.turns.length) { log.replaceChildren(...now.turns.map(bubble)); return; }
@@ -188,7 +188,9 @@ function drawLog() {
   log.replaceChildren(w);
 }
 const renderLog = () => Reach.hold(log, drawLog, toWrite);
-function draw() { view = ''; paintWith(); paintHead(); face(); renderLog(); if (now?.turns.length) requestAnimationFrame(low); }
+function draw() { view = ''; paintWith(); paintHead(); face(); renderLog(); if (now?.turns.length) requestAnimationFrame(now.turns.at(-1)?.show ? atAsk : low); }
+// 카드가 여럿인 답(누구야)은 물은 말이 위에 오게 놓는다. 아래로 끌어 읽는다
+const atAsk = () => { const u = [...log.querySelectorAll('.akTurn.user')].at(-1); if (u) log.scrollTop += u.getBoundingClientRect().top - log.getBoundingClientRect().top - 8; };
 const grow = () => { inp.style.height = 'auto'; inp.style.height = Math.min(160, inp.scrollHeight || 44) + 'px'; paintWith(); };
 function home() { making = false; busy?.abort(); busy = null; now = blank(); draw(); }
 function fresh() { home(); if (!narrow()) inp.focus({ preventScroll: true }); }
@@ -279,10 +281,16 @@ async function ask(q, kind = '') {
   let out = null;
   try { const known = hub && !kind ? await hub.answer(q) : null; if (g !== gen) return; if (c.signal.aborted) out = { content: T('ak_stopped') }; else if (known && !(known.miss && engine)) out = known; } catch { out = null; }
   if (!out) out = engine ? await fromAi(q, kind, mine, hist, c, text) : { content: T('ak_fail'), acts: [[T('ak_again'), () => again(chat, q, kind)]] };
+  if (out?.slow) await typing(text, out.content, () => g !== gen || c.signal.aborted);
   if (g !== gen || !out) return;
   if (out.failed) out = { content: out.content, acts: [[T('ak_again'), () => again(chat, q, kind)]] };
   if (busy === c) busy = null; chat.at = Date.now(); chat.turns.push({ role: 'assistant', rows: [], acts: [], ...out });
   if (now === chat) { draw(); if (on) Reach.say(String(out.content || '').replace(/\*\*/g, '')); } face(); save(chat);
+}
+// 모아 둔 소개도 말하듯 이어 쓴다. 움직임을 줄인 기기에서는 한 번에 보인다
+async function typing(node, s, stop) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return; const n = Math.max(2, Math.ceil(s.length / 36));
+  for (let i = n; i < s.length && !stop(); i += n) { write(node, s.slice(0, i).replace(/\*\*[^*]*$/, (x) => x.slice(2))); low(); await new Promise((ok) => setTimeout(ok, 22)); }
 }
 const again = (chat, q, kind) => { if (busy) return; chat.turns.splice(-2); now = chat; void ask(q, kind); };
 async function fromAi(q, kind, mine, hist, c, node) {
@@ -359,7 +367,17 @@ function seat() {
   if (on && !tiny && !narrow()) root.dataset.limoSide = side; else delete root.dataset.limoSide;
   press(); dispatchEvent(new Event('resize')); globalThis.Limo51?.cover(on ? box : null);
 }
+// 손님: AI 가 켜져 있으면 로그인 안내가 먼저다(디자인 11판). 꺼져 있으면 창을 열어 순간을 찾을 수 있게 둔다.
+let gate = null;
 function openAsk(how = 'big') {
+  if (on || Store.nick) { show(how); return Promise.resolve(); }
+  return (gate ??= (async () => {
+    await Store.ready().catch(() => {}); if (!Store.nick && engine !== true) await checkStatus();
+    if (Store.nick || engine !== true) { show(how); return; }
+    if (!document.querySelector('dialog[open]')) await import('/v51/ask-guest.js').then((m) => m.hello(), () => LT.login());
+  })().finally(() => { gate = null; }));
+}
+function show(how) {
   const tiny = how === 'small'; if (on) { if (small !== tiny) resize(how); return; }
   if (stale) { location.reload(); return; }      // 앞사람의 화면이 남아 있다 — 지금 회원으로 새로 읽는다
   const back = Reach.mark(() => document.getElementById('limoBall'), () => aiGo, () => document.getElementById('brandToggle')), nick = Store.nick || '';
@@ -369,12 +387,13 @@ function openAsk(how = 'big') {
   setTimeout(() => { if (on && (!document.activeElement || document.activeElement === document.body)) Reach.put(toWrite()); }, 0);
   if (nick) void confirmWho(); void checkStatus();
 }
+const withHub = async (act) => { await openAsk('small'); if (!on) return; await loadHub(); if (on && hub) act(hub); };
 function resize(how) { small = how === 'small'; seat(); if (small) low(); }
 function closeAsk() { if (!on) return; on = false; box.hidden = true; seat(); Reach.uncover(box); globalThis.Limo51?.settle(); }
 function checkOwner() { if (owner !== null && owner !== (Store.nick || '')) wipe(); }
 
 form.onsubmit = (e) => { e.preventDefault(); if (busy) { try { busy.abort(); } catch { /* 무시 */ } return; } const v = inp.value.trim(); if (!v) return; inp.value = ''; grow(); void ask(v); };
-inp.oninput = grow;
+inp.oninput = grow;      // 보이는 줄은 디자인의 42, 누르는 칸은 위아래 1px 씩 더한 44
 inp.addEventListener('compositionstart', () => { composing = true; }); inp.addEventListener('compositionend', () => { composing = false; });
 inp.addEventListener('keydown', (e) => {
   e.stopPropagation(); if (e.isComposing || composing || e.keyCode === 229) return;      // 한글을 조합하는 중에는 보내지도 닫지도 않는다
@@ -403,7 +422,9 @@ fitView();
 
 try { sessionStorage.removeItem('ask51.chat.v1'); } catch { /* 예전에 이 탭에 두던 대화 */ }
 globalThis.openAsk = () => openAsk('big');
-globalThis.Ask51 = { open: openAsk, close: closeAsk, resize, send: (q) => ask(q), front: home, confirm: confirmWho, away: () => gone(), rearm: () => { stale = false }, owner: checkOwner, box, holds: (n) => log.contains(n) || api.holds(n), gather: async (start) => { await loadHub(); hub?.gather(start); }, get on() { return on; }, get size() { return small ? 'small' : 'big'; }, get stale() { return stale; }, get engine() { return engine === true; } };
+globalThis.Ask51 = { open: openAsk, close: closeAsk, resize, send: (q) => ask(q), front: home, confirm: confirmWho, away: () => gone(), rearm: () => { stale = false }, owner: checkOwner, box, holds: (n) => log.contains(n) || api.holds(n), gather: async (start) => { await loadHub(); hub?.gather(start); },
+  // 찾은 것에서 골라 주기(찾기 화면) · 이거 뭐야와 누구야(영상 옆 단추). 한국어 화면에만 있다
+  dig: (...x) => void withHub((m) => m.dig(...x)), about: (o) => void withHub((m) => m.about(o)), get on() { return on; }, get size() { return small ? 'small' : 'big'; }, get stale() { return stale; }, get engine() { return engine === true; } };
 new MutationObserver(() => { if (on && !now?.turns.length && !view) draw(); }).observe(root, { attributes: true, attributeFilter: ['data-brand'] });
 // 가입하고 돌아온 때: 적던 말은 적는 칸에, 고르던 것은 그대로 다시 보인다. 한 번만, 저절로 보내거나 저장하지 않는다.
 try {

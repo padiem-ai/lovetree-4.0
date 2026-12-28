@@ -11,7 +11,7 @@ const open = async (browser, server, opt = {}, keep = {}) => {
   const g = await page(browser, server.origin, opt); await g.p.emulateMedia({ reducedMotion: 'no-preference' }); await g.ctx.addInitScript((keep) => { for (const k in keep) if (localStorage.getItem('lt72.' + k) === null) localStorage.setItem('lt72.' + k, keep[k]); }, keep);
   await g.go('/v51/'); await until(g.p, () => document.documentElement.classList.contains('up') && !!document.getElementById('door').shadowRoot?.querySelector('#shapeGrid')?.shadowRoot); return g;
 };
-const calmKeep = { 'door.pull': '1', 'door.tap': '1', 'door.logo': '1' };
+const calmKeep = { 'door.pull': '1', 'door.tap': '1' };
 // 그 칸을 화면에 맞춘다. 위의 칸이 늦게 차도 그 자리가 될 때까지
 const at = (p, id) => until(p, (id) => { const d = document.getElementById('door'), e = d.shadowRoot.getElementById(id), y = e.getBoundingClientRect().top - d.getBoundingClientRect().top; if (Math.abs(y) < 3) { window.__at = (window.__at || 0) + 1; return window.__at > 6; } window.__at = 0; d.scrollTo({ top: d.scrollTop + y, behavior: 'instant' }); return false; }, id);
 const inDoor = (p, s) => p.locator('#door ' + s);
@@ -36,10 +36,13 @@ test('#3376 대문: 영상의 출처를 세 곳에 적고, 붙여넣기의 첫 �
 
 test('#3376 대문의 친구: 뛰어가 사진을 끌어 보이고 제자리로 돌아오며, 고른 색은 그대로이고, 끌어 본 사람은 기억한다. 움직임 줄이기에서는 나오지 않는다', OPT, async (t) => {
   const { server, browser } = await start(t), g = await open(browser, server, { width: 1366 }), { p } = g;
-  await until(p, () => /이거 끌면 움직여!/.test(document.getElementById('door').shadowRoot.querySelector('.pull9 > b')?.textContent || '')); assert.equal(await inDoor(p, '.sky figure.held').count(), 1, '사진 하나를 잡고 있다'); assert.equal(await inDoor(p, '#family .buddy').evaluateAll((l) => l.filter((b) => b.style.visibility === 'hidden').length), 1, '제자리는 비어 있다');
-  await until(p, () => !!document.getElementById('door').shadowRoot.querySelector('.pull9 .fall9')); await until(p, () => /이제 나도 눌러 봐!/.test(document.getElementById('door').shadowRoot.querySelector('.pull9 > b')?.textContent || ''));
-  // 로고의 색: 다른 친구의 색을 입혀 보이고 돌려놓는다
-  const pin = await p.evaluate(() => [Brand.now, localStorage.getItem('lt72.brandPin')]); await until(p, (now) => document.documentElement.dataset.brand !== now, pin[0], 25000); await until(p, () => !document.getElementById('door').shadowRoot.querySelector('.pull9'), null, 25000); assert.deepEqual(await p.evaluate(() => [Brand.now, localStorage.getItem('lt72.brandPin')]), pin); assert.equal(await p.evaluate(() => document.documentElement.dataset.brand), pin[0]);
+  // 레미가 로고 색부터 알린다: 다른 친구의 색을 입혀 보이고 돌려놓는다
+  const pin = await p.evaluate(() => [Brand.now, localStorage.getItem('lt72.brandPin')]), talk = () => document.getElementById('door').shadowRoot.querySelector('.pull9 > b')?.textContent || '', away = () => inDoor(p, '#family .buddy').evaluateAll((l) => l.filter((b) => b.style.visibility === 'hidden').map((b) => b.dataset.guide));
+  await until(p, (f) => /여기 눌러 봐! 색이 바뀌어/.test(new Function('return (' + f + ')()')()), talk.toString()); assert.deepEqual(await away(), ['0'], '레미의 제자리가 비어 있다'); assert.equal(await inDoor(p, '.sky figure.held').count(), 0, '사진보다 로고가 먼저다');
+  await until(p, (now) => document.documentElement.dataset.brand !== now, pin[0], 25000); await until(p, (f) => /싹 바뀌지\?/.test(new Function('return (' + f + ')()')()), talk.toString()); assert.deepEqual(await p.evaluate(() => [Brand.now, localStorage.getItem('lt72.brandPin'), document.documentElement.dataset.brand]), [...pin, pin[0]]);
+  // 그다음 로지가 사진을 끌어 보인다(여상 사진이 화면에 있으면 그것을)
+  await until(p, (f) => /이거 끌면 움직여!/.test(new Function('return (' + f + ')()')()), talk.toString(), 25000); assert.deepEqual(await away(), ['1'], '로지의 제자리가 비어 있다'); assert.equal(await inDoor(p, '.sky figure.held').count(), 1, '사진 하나를 잡고 있다');
+  await until(p, () => !!document.getElementById('door').shadowRoot.querySelector('.pull9 .fall9')); await until(p, (f) => /이제 나도 눌러 봐!/.test(new Function('return (' + f + ')()')()), talk.toString()); await until(p, () => !document.getElementById('door').shadowRoot.querySelector('.pull9'), null, 25000);
   assert.equal(await inDoor(p, '#family .buddy').evaluateAll((l) => l.filter((b) => b.style.visibility === 'hidden').length), 0, '모두 제자리');
   // 직접 끌면 기억한다
   const spot = await p.evaluate(() => { const r = document.getElementById('door').shadowRoot; for (const f of r.querySelectorAll('.sky figure')) { const b = f.getBoundingClientRect(), x = b.left + b.width / 2, y = b.top + b.height / 2; if (b.left > 20 && b.right < innerWidth - 20 && r.elementFromPoint(x, y)?.closest('figure') === f) return [x, y]; } return null; });
@@ -90,4 +93,31 @@ test('#3376 대문의 놀이와 템플릿: 월드컵은 남녀를 이어 하고 
   await inner(() => document.documentElement.dataset.scene === 'book'); await tabs.nth(5).click(); await inner(() => /엔하이픈.{0,4}빠진 지/.test(document.querySelector('#journey[open]')?.innerText || '')); await inner(() => document.querySelectorAll('#tourFan canvas').length === 3);
   await tabs.nth(6).click(); await inner(() => !!document.querySelector('#pitchBox[open]') && !document.querySelector('#journey[open]')); await tabs.nth(0).click(); await inner(() => TreePage.tree?.name === '르세라핌 이야기책' && !document.querySelector('dialog[open]'));
   assert.equal(await p.evaluate(() => JSON.stringify(Object.entries(localStorage).filter(([k]) => !/brand|vis|seen/i.test(k)).sort())), before, '시연이 이 기기에 남기는 것은 없다'); assert.deepEqual(g.errors, []);
+});
+
+test('#3376 대문의 놀이 여덟: 대사 맞히기와 뮤비 맞히기가 저마다의 화면으로 가고 돌아오면 그 칸이며, 다른 말에는 여섯이다. 칸이 넘치지 않는다', OPT, async (t) => {
+  const { server, browser } = await start(t);
+  for (const width of [1366, 390]) {
+    const g = await open(browser, server, { width }, { ...calmKeep, bgm: '0' }), { p } = g; await at(p, 'plays'); const tabs = inDoor(p, '#playGrid .psTabs button'); await tabs.nth(7).waitFor();
+    assert.deepEqual(await tabs.allInnerTexts(), ['뭐야, 이 사람?', '취향 월드컵', '어디까지 버텨?', '영상 퀴즈', '추억 역주행', '러비톡', '이 말, 누가 했을까?', '뮤비 맞히기']);
+    assert.deepEqual(await tabs.evaluateAll((l) => l.filter((b) => { const r = b.getBoundingClientRect(); return b.scrollWidth > b.clientWidth + 1 || r.left < 0 || r.right > innerWidth || r.height < 43.5; }).map((b) => b.textContent)), [], width + ' 단추');
+    for (const [i, name, said, to] of [[6, '이 말, 누가 했을까?', /의 말이야/, '/v51/pal/'], [7, '뮤비 맞히기', /Supernova|봄날/, '/v51/guess/']]) {
+      await at(p, 'plays'); await tabs.nth(i).click(); assert.equal(await inDoor(p, '#playGrid .psHead b').innerText(), name); await until(p, (s) => new RegExp(s).test(document.getElementById('door').shadowRoot.querySelector('.psStage')?.innerText || ''), said.source, 20000); assert.equal(await inDoor(p, '#playGrid iframe').count(), 0);
+      const go = inDoor(p, '#playGrid .psGo button'); assert.equal(await go.nth(1).isVisible(), false, '내 걸로 만들기가 없는 놀이'); await go.first().click(); await p.waitForURL('**' + to + '*'); await p.locator('#out').click(); await p.waitForURL((u) => u.pathname === '/v51/'); await until(p, () => !!document.getElementById('door').shadowRoot?.querySelector('#playGrid .psTabs button')); await until(p, () => { const d = document.getElementById('door'), r = d.shadowRoot.getElementById('plays').getBoundingClientRect(); return r.top < innerHeight / 2 && r.bottom > innerHeight / 2; });
+    }
+    assert.deepEqual(g.errors, []); await g.ctx.close();
+  }
+  const en = await page(browser, server.origin, { width: 1366, lang: 'en' }); await en.go('/v51/?lang=en'); await until(en.p, () => !!document.getElementById('door').shadowRoot?.querySelector('#shapeGrid')?.shadowRoot); await at(en.p, 'plays'); await inDoor(en.p, '#playGrid .psTabs button').first().waitFor(); assert.equal(await inDoor(en.p, '#playGrid .psTabs button').count(), 6); assert.deepEqual(en.errors, []);
+});
+
+test('#3376 대문의 템플릿 시연: 다음 장면의 영상을 미리 걸어 두었다가 그 재생기를 그대로 쓰고, 소리는 장면이 바뀌어도 꺼지지 않으며, 다가가기 예시에 투어스가 있다', OPT, async (t) => {
+  const { server, browser } = await start(t), g = await open(browser, server, { width: 1366 }, { ...calmKeep, bgm: '0' }), { p } = g; await p.mouse.click(683, 120);
+  await at(p, 'moment'); await inDoor(p, '#tour .tourTabs button').first().waitFor(); const f = () => p.frames().find((x) => /tour=1/.test(x.url()) && /\/v51\/tree/.test(x.url()));
+  for (let i = 0; i < 200 && !f(); i += 1) await p.waitForTimeout(100); const inner = (fn, arg) => f().waitForFunction(fn, arg, { timeout: 40000 });
+  await inner(() => document.documentElement.dataset.scene === 'book' && !!makePlayer.last?.playing()); const seen = await f().evaluate(() => window.__yt.players.length);
+  // 지금 것이 나온 뒤에 다음 장면(LP)의 영상을 준비한다. 준비한 것은 돌지 않는다
+  await inner(() => !!makePlayer.hot.id && makePlayer.hot.ready); const next = await f().evaluate(() => makePlayer.hot.id); assert.equal(await f().evaluate(() => window.__yt.players.filter((x) => !x.destroyed).at(-1).state === 1), false, '미리 건 것은 멈춰 있다');
+  await inner(() => document.documentElement.dataset.scene === 'lp' && !!makePlayer.last?.playing()); assert.equal(await f().evaluate((id) => window.__yt.players.filter((x) => x.video === id && x.opts.videoId === id).length, next), 1, '새로 만들지 않고 준비한 재생기를 쓴다'); assert.ok(seen >= 1);
+  assert.deepEqual([await p.evaluate(() => localStorage.getItem('lt72.tourSound')), await inDoor(p, '#tour .tourEar').getAttribute('aria-pressed')], [null, 'true'], '사람이 끄지 않았으면 소리는 켜진 채다');
+  await at(p, 'vip'); await inDoor(p, '#vipShow').getByRole('button', { name: '앞의 것 보기' }).click(); await until(p, () => /투어스\|연애의 조건/.test(decodeURIComponent(document.getElementById('door').shadowRoot.getElementById('vipShow').shadowRoot?.querySelector('iframe.ext:not(.soon)')?.src || '')), null, 30000); assert.deepEqual(g.errors, []);
 });

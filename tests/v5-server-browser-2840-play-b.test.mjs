@@ -590,12 +590,13 @@ test('#3063 5.1 놀이: 메뉴와 안의 이름이 같고, 규칙은 첫 장면�
   // 올라온 발견이 없으면 추천만 보이고 지어내지 않는다(디자인은 빈 자리를 따로 말하지 않는다). 추천은 추천이라고 적는다.
   const b = await device(browser, server.origin, { width: 390, as: 'subject-b' });
   await door63(b); await lobby63(b.p);
-  await b.p.waitForTimeout(600); assert.deepEqual([await inArcade63(b.p, '.fbNote').isVisible(), await inArcade63(b.p, '[data-find]').count()], [false, 6]);
+  await b.p.waitForTimeout(600); assert.deepEqual([await inArcade63(b.p, '.fbNote').isVisible(), await inArcade63(b.p, '[data-find]').count()], [false, 8]);
   await lobby63(p);
-  assert.deepEqual(await inArcade63(p, '.fbList small:nth-of-type(1)').allTextContents(), Array(6).fill('러브트리 추천'), '추천에는 추천이라고 적는다');
+  assert.equal(await inArcade63(p, '.fbList small').count(), 8, '얼굴에는 구간만 적는다(11판)'); assert.equal(await inArcade63(p, '.fbKinds').isVisible(), false, '모두 사람이면 거르는 칩이 없다');
   // 못 불러오면 사실대로 알리고, 다시 시도하면 러비의 발견이 맨 위에 온다. 이름은 고르기 전에 나오지 않는다.
   const a = await device(browser, server.origin, { width: 1366 });
   await a.p.evaluate(() => account.discoverCreate({ source: 'link', videoId: 'padiem00001', start: 3, end: 9, title: '카리나 첫 무대', subjectName: '카리나', subjectType: 'person', reason: '눈빛이 좋았어요', visibility: 'public' }));
+  await a.p.evaluate(() => account.discoverCreate({ source: 'link', videoId: 'padiem00002', start: 3, end: 9, title: '이 소품 뭐야', subjectName: '', subjectType: 'etc', reason: '', visibility: 'public' }));
   const q = b.p;
   failList = true; await lobby63(q);
   assert.match(await inArcade63(q, '.fbNote').textContent(), /다시 시도/);
@@ -603,7 +604,7 @@ test('#3063 5.1 놀이: 메뉴와 안의 이름이 같고, 규칙은 첫 장면�
   await q.waitForFunction(() => /러비/.test(document.getElementById('arcade').shadowRoot.querySelector('[data-find="0"] small').textContent), null, { timeout: 10000 });
   assert.equal((await inArcade63(q, '.fbList').textContent()).includes('카리나'), false, '목록에는 이름이 없다');
   await inArcade63(q, '[data-kind="etc"]').click();
-  assert.equal(await inArcade63(q, '[data-find]').count(), 2, '이것저것만');
+  assert.equal(await inArcade63(q, '[data-find]').count(), 1, '이것저것만');
   await inArcade63(q, '[data-kind="person"]').click();
   await q.waitForFunction(() => [...document.getElementById('arcade').shadowRoot.querySelectorAll('.fbList img')].slice(0, 3).every((i) => i.naturalWidth > 0), null, { timeout: 10000 });
   for (const [width, height] of [[320, 700], [768, 1024], [844, 390], [1366, 900], [390, 844]]) {
@@ -627,16 +628,16 @@ test('#3063 5.1 놀이: 메뉴와 안의 이름이 같고, 규칙은 첫 장면�
   assert.equal(await q.evaluate(() => Arcade.on && location.pathname !== '/v51/result'), true, '화면은 그대로');
   for (let i = 0; i < 40 && !(await server.playRepo.list({ productId: 'lovetree', subjectId: 'subject-b' })).length; i += 1) await q.waitForTimeout(100);
   assert.equal((await server.playRepo.list({ productId: 'lovetree', subjectId: 'subject-b' }))[0].game, 'whothis', '결과가 서버에 남는다');
-  assert.equal(await a.p.evaluate(() => account.discoverList({}).then((l) => l[0].counts.fell)), 1);
+  assert.equal(await a.p.evaluate(() => account.discoverList({}).then((l) => l.find((x) => /첫 무대/.test(x.title)).counts.fell)), 1);
   // 손님도 공유한다: 한마디와 놀이 주소가 함께 가고, 닫으면 누른 단추로 돌아온다.
   await inArcade63(p, '[data-find="0"]').click(); await inArcade63(p, '[data-do=who]').click();
-  const who = (await inArcade63(p, '.sc-line').textContent()).split(' · ')[0];
+  const who = await inArcade63(p, '.face9 b').textContent();
   await inArcade63(p, '[data-do=share]').click();
   await p.waitForFunction(() => !!Share.pack(), null, { timeout: 10000 });
   const sent = await p.evaluate(() => Share.pack());
   assert.equal(sent.text, sent.title + '\n' + sent.url);
   assert.ok(sent.title && who && !sent.text.includes(who), '이름을 알려 주지 않는다: ' + sent.text);
-  assert.equal(sent.url, server.origin + '/v51/door?play=whothis&v=cnhel_I3UcI&a=53.7&b=61.7');
+  assert.match(sent.url.replace(server.origin, ''), /^\/v51\/door\?play=whothis&v=[\w-]{11}&a=[\d.]+&b=[\d.]+$/);
   for (const [width, height] of [[320, 700], [844, 390], [1366, 900], [390, 844]]) {
     await p.setViewportSize({ width, height }); await p.waitForTimeout(120);
     assert.deepEqual(await audit63(p, '#share'), CLEAN63, width + '×' + height + ' 공유 창');
@@ -658,7 +659,7 @@ test('#3063 5.1 놀이: 메뉴와 안의 이름이 같고, 규칙은 첫 장면�
   await door63(got, new URL(sent.url).pathname + new URL(sent.url).search);
   await got.p.waitForFunction(() => !!document.getElementById('arcade').shadowRoot.querySelector('#modal[open] #dialogTitle'), null, { timeout: 10000 });
   await skipTour(got.p); await inArcade63(got.p, '.askPlay').click();
-  assert.deepEqual([await inArcade63(got.p, '.fbList').count(), await inArcade63(got.p, 'a.original').getAttribute('href')], [0, 'https://www.youtube.com/watch?v=cnhel_I3UcI&t=53s']);
+  assert.deepEqual([await inArcade63(got.p, '.fbList').count(), await inArcade63(got.p, 'a.original').getAttribute('href')], [0, 'https://www.youtube.com/watch?v=' + new URL(sent.url).searchParams.get('v') + '&t=' + Math.floor(Number(new URL(sent.url).searchParams.get('a'))) + 's']);
   for (const x of [errors, a.errors, b.errors, got.errors]) assert.deepEqual(x, [], '화면 오류 0');
 });
 

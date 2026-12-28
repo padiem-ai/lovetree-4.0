@@ -7,6 +7,7 @@ import { hiddenMomentIds } from './hidden-moments.js';
 import { refreshStageIndex } from './stage-index-refresh.js';
 import { createGenericModerationJudge } from './ai-moderation-generic.js';
 import { logGenericFailure } from './generic-endpoint.js';
+import { postKindOf, postStoreOf } from './post-kinds.js';
 
 export const AI_MODERATION_ACTOR = 'ai-auto-moderation';
 export const AI_MODERATION_ACTOR_LABEL = 'AI 자동';
@@ -258,6 +259,10 @@ export function createAutoModerator({
   maxConcurrent = 2,
   now = () => Date.now(),
   makeId = () => randomUUID(),
+  // #3376: 회원의 짧은 글(공연 속마음 등)의 저장소. 감사 표의 종류를 늘리지 않고 댓글로 살피며, 번호의 앞 세 글자로 가른다.
+  postStores = null,
+  // 쓰는 동안 저절로 저장되는 글이라, 마지막으로 고친 뒤 이만큼 잠잠해지면 한 번만 살핀다(하루 한도를 아낀다).
+  postSettleMs = 20_000,
   // #2407 3단계: 검토 호출·꺼짐·한도 개수만 넘긴다(글 본문·해시는 넘기지 않는다). 실패해도 검토를 막지 않는다.
   onUsage = null
 } = {}) {
@@ -268,6 +273,7 @@ export function createAutoModerator({
   const queue = [];
   const pending = new Set();
   const tasks = new Set();
+  const settling = new Map();
   let running = 0;
 
   function track(promise) {
@@ -278,9 +284,25 @@ export function createAutoModerator({
 
   const stores = { communityRepo, shareRepo, workspaceRepo, visibilityRepo };
 
+  // 회원의 짧은 글은 트리에 달려 있지 않다. 글쓴이와 글만 댓글 모양으로 준다.
+  async function loadPost(id, allowHidden) {
+    const row = await postStoreOf(postStores, id)?.find({ productId, id });
+    // 쓴 사람이 나만 보기로 돌린 것은 살피지 않는다.
+    if (!row || ((row.hiddenAt || row.open === false) && !allowHidden)) return null;
+    return { targetType: 'comment', post: true, share: { shareId: id, subjectId: row.subjectId, treeId: '' }, tree: null,
+      comment: { id, body: row.text, updatedAt: row.updatedAt }, hidden: !!row.hiddenAt, publicTarget: !row.hiddenAt };
+  }
+  async function setPostHidden(loaded, hidden, actorSubjectId, reason, communityRepo) {
+    const { id, body } = loaded.comment;
+    const result = await postStoreOf(postStores, id).setHidden({ productId, id, hidden, at: new Date(now()).toISOString(), text: hidden ? body : null });
+    if (result.changed) await communityRepo.recordAiModerationAudit({ productId, targetType: 'comment', targetId: id, action: hidden ? 'hide_comment' : 'restore_comment', actorSubjectId, reason });
+    return { changed: result.changed === true };
+  }
+
   async function loadTarget(targetType, shareId, targetId, allowHidden = false, repos = stores) {
     const { communityRepo, shareRepo, workspaceRepo, visibilityRepo } = repos;
     if (!TARGET_TYPES.has(targetType) || !idOf(shareId) || !idOf(targetId)) return null;
+    if (postKindOf(targetId)) return targetType === 'comment' ? loadPost(targetId, allowHidden) : null;
     const share = await shareRepo.load({ productId, shareId });
     if (!share || share.status !== 'active') return null;
     let publication = null;
@@ -350,6 +372,7 @@ export function createAutoModerator({
   }
 
   async function applyHide(loaded, reason, actorSubjectId, communityRepo) {
+    if (loaded.post) return setPostHidden(loaded, true, actorSubjectId, reason, communityRepo);
     const { share, targetType } = loaded;
     if (targetType === 'share') {
       return communityRepo.setShareHidden({ productId, shareId: share.shareId, hidden: true, actorSubjectId, reason });
@@ -363,6 +386,7 @@ export function createAutoModerator({
 
   // #2351 묶음 A: 사람이 확인 대기에서 되돌리면 숨김을 푼다(처리 기록은 저장소가 남긴다).
   async function applyRestore(loaded, actorSubjectId, reason, communityRepo) {
+    if (loaded.post) return setPostHidden(loaded, false, actorSubjectId, reason, communityRepo);
     const { share, targetType } = loaded;
     if (targetType === 'share') {
       return communityRepo.setShareHidden({ productId, shareId: share.shareId, hidden: false, actorSubjectId, reason });
@@ -407,7 +431,7 @@ export function createAutoModerator({
   }
 
   function withTarget(scope, work) {
-    if (!communityRepo.withModerationTarget) return work({ ...stores, locked: true });
+    if (postKindOf(scope.targetId) || !communityRepo.withModerationTarget) return work({ ...stores, locked: true });
     return communityRepo.withModerationTarget(scope, repos => work({
       ...repos, visibilityRepo: visibilityRepo ? repos.visibilityRepo : null
     }));
@@ -507,9 +531,23 @@ export function createAutoModerator({
       if (!row?.shareId) return false;
       // #3063: 이야기책 신고를 트리(공유) 신고로 넘기지 않는다. 공유 숨김으로 이어지지 않는다.
       if (row.targetKind === 'story' || String(row.shareId).startsWith('sb.')) return false;
+      if (postKindOf(row.shareId)) return !!postStoreOf(postStores, row.shareId) && emit({ targetType: 'comment', shareId: row.shareId, targetId: row.shareId, trigger: 'report' });
       if (row.targetKind === 'comment') return emit({ targetType: 'comment', shareId: row.shareId, targetId: row.commentId, trigger: 'report' });
       if (row.targetKind === 'moment') return emit({ targetType: 'moment', shareId: row.shareId, targetId: row.momentId, trigger: 'report' });
       return emit({ targetType: 'share', shareId: row.shareId, targetId: row.shareId, trigger: 'report' });
+    },
+    /** 짧은 글을 새로 보이거나 고친 뒤. 잠잠해진 뒤 한 번만 살핀다. */
+    reviewPost(id) {
+      if (!enabled || !postStoreOf(postStores, id)) return false;
+      const wait = () => {
+        clearTimeout(settling.get(id));
+        // 앞의 판단이 아직 도는 중이면 새 글을 놓치지 않게 한 번 더 기다린다.
+        const timer = setTimeout(() => { settling.delete(id); if (!emit({ targetType: 'comment', shareId: id, targetId: id })) wait(); }, postSettleMs);
+        timer.unref?.();
+        settling.set(id, timer);
+      };
+      wait();
+      return true;
     },
     reviewPublicTree(shareId) {
       if (!enabled || !shareId) return Promise.resolve(false);
@@ -571,7 +609,7 @@ export function createAutoModerator({
       if (initial?.actorSubjectId !== AI_MODERATION_ACTOR) return null;
       const initialData = readAiModerationReason(initial.reason);
       if (!initialData || initialData.state === 'allow') return null;
-      const share = await shareRepo.load({ productId, shareId: initialData.shareId });
+      const share = postKindOf(targetId) ? (await loadPost(targetId, true))?.share : await shareRepo.load({ productId, shareId: initialData.shareId });
       if (!share) return null;
       const scope = targetScope(target, { share });
       const note = text(reason, 500) || null;

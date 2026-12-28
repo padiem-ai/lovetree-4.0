@@ -349,7 +349,7 @@ test('#3063 묶음 3 초점 표: 종·묻기·언어·친구·판·전체 지도
       const tree = path !== '/?lang=', bare = tree && width === 390 && base === 'v51';
       await dev.go('/' + base + (tree ? path + encodeURIComponent(who === '회원' ? key : shareId) + '&lang=' : path) + lang);
       await dev.p.waitForFunction(([v, tree, bare]) => typeof TreePage === 'object' && (!tree || !!TreePage.tree) && document.documentElement.classList.contains('up') && (bare || !!K.find('#brandToggle')) && (v === 'v5' || !tree || !!K.find('.core')), [base, tree, bare], { timeout: 20000 });
-      const rows = []; for (const r of WINDOWS) if ((tree || r[1] !== '.core') && await dev.p.evaluate((s) => !!K.find(s), r[1])) rows.push(r);
+      const rows = []; for (const r of WINDOWS) if ((tree || r[1] !== '.core') && !(who === '손님' && base === 'v51' && r[0] === '묻기') && await dev.p.evaluate((s) => !!K.find(s), r[1])) rows.push(r);
       rows.forEach((r) => seen.add(who + ' ' + base + ' ' + r[0]));
       await walkWindows(dev.p, rows, [base, who, width, lang].join(' '), width);
       }
@@ -358,7 +358,7 @@ test('#3063 묶음 3 초점 표: 종·묻기·언어·친구·판·전체 지도
     await dev.ctx.close();
   }
   // 표가 비어 지나가지 않게: 판 고르기는 5 에만 있다(5.1 은 확정 디자인에서 빠졌다). 회원은 5.1 에서 언어가 내 메뉴 안에 있고, 손님은 종이 없다.
-  assert.deepEqual([...seen].sort(), ['회원 v51 종', '회원 v51 묻기', '회원 v51 친구', '회원 v51 전체 지도', '회원 v51 담기', '손님 v51 묻기', '손님 v51 언어', '손님 v51 친구', '손님 v51 전체 지도', '손님 v51 담기', '회원 v5 종', '회원 v5 언어', '회원 v5 친구', '회원 v5 판', '회원 v5 담기', '손님 v5 언어', '손님 v5 친구', '손님 v5 판', '손님 v5 담기'].sort());
+  assert.deepEqual([...seen].sort(), ['회원 v51 종', '회원 v51 묻기', '회원 v51 친구', '회원 v51 전체 지도', '회원 v51 담기', '손님 v51 언어', '손님 v51 친구', '손님 v51 전체 지도', '손님 v51 담기', '회원 v5 종', '회원 v5 언어', '회원 v5 친구', '회원 v5 판', '회원 v5 담기', '손님 v5 언어', '손님 v5 친구', '손님 v5 판', '손님 v5 담기'].sort());
 });
 test('#3063 묶음 3: 화살표·Home·End · 한글 조합 Esc·Enter · 겹친 창 하나씩 · 연 단추가 사라짐 · 답은 한 번만 읽힘 · 누를 때는 테두리·자판 없음 · 테두리 대비(두 테마 × 일곱 친구)', { skip: REQUIRE ? false : skip, timeout: 200000 }, async (t) => {
   const server = await startV5Server({ root: SITE });

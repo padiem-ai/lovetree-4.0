@@ -85,14 +85,12 @@ test('#3063 #3213 리모네 찾기: 비공개 · 가린 순간과 트리 · 차�
   assert.deepEqual(dev.errors, []);
 });
 
-test('#3063 #3213 리모네 손님: 물음을 보내면 가입 창이 뜨고 적은 말은 남으며, 회원의 목록이나 AI 를 부르지 않는다', { skip: REQUIRE ? false : skip, timeout: 60000 }, async (t) => {
-  // #3213 전에는 손님의 찾기도 받았다. 확정 디자인대로 AI 가 켜져 있으면 보내는 순간 가입 창이 먼저 나온다. AI 가 꺼져 있을 때의 손님 찾기는 limofind 시험이 본다.
+test('#3063 #3376 리모네 손님: 구석의 친구를 누르면 로그인 안내가 뜨고, 회원의 목록이나 AI 를 부르지 않는다', { skip: REQUIRE ? false : skip, timeout: 60000 }, async (t) => {
+  // 디자인 11판: AI 가 켜져 있으면 손님에게는 창 대신 로그인 안내가 먼저 뜬다. AI 가 꺼져 있을 때의 손님 찾기는 limofind 시험이 본다.
   const server = await start(), browser = await launchBrowser();
   t.after(async () => { await browser.close(); await server.close(); }); server.assist.enabled = true;
-  const dev = await page(browser, server.origin, { width: 390 }), { p } = dev;
-  await openBall(dev); await p.waitForFunction(() => document.getElementById('askNote').textContent.trim()); const n = server.calls.length;
-  await p.locator('#askInput').fill('이 노래 가사 설명해 줘'); await p.locator('#askInput').press('Enter'); await p.locator('#join[open]').waitFor();
-  assert.equal(await p.locator('#askInput').inputValue(), '이 노래 가사 설명해 줘');
+  const dev = await page(browser, server.origin, { width: 390 }), { p } = dev; await up(dev, '/v51/'); await ballUp(p); const n = server.calls.length;
+  await p.locator('#limoBall').click(); await p.locator('#join[open]').waitFor(); assert.match(await p.locator('#joinSay').textContent(), /^“.+”$/); assert.equal(await p.locator('#askBox').isVisible(), false);
   assert.deepEqual(server.calls.slice(n).filter((c) => /public\/moments$|workspace|ai-assist\/ask/.test(c.path)), []); assert.deepEqual(dev.errors, []);
 });
 

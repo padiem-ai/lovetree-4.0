@@ -56,7 +56,63 @@ const MORE = {
   first: 'first-wooseok:1',
   laugh: 'laugh-pet:8'
 };
-export const V5_PLAY_PACKS = Object.freeze(Object.fromEntries([LIST, MORE].flatMap((set) => Object.entries(set)).flatMap(([game, list]) => list.split(' ').map((item) => {
+// 그룹별 편(#3376). tools/make-packs-fan51.mjs 가 아래 두 줄 사이를 만든다.
+// FAN 시작
+const FAN = {
+  stop: 'stop-bp:1 stop-g21:1 stop-g20:1 stop-g01:1 stop-g37:1 stop-g25:1 stop-g26:1 stop-g27:1 ' +
+    'stop-g28:1 stop-g03:1 stop-h01:1 stop-g29:1 stop-h02:1 stop-h03:1 stop-g04:1 stop-g08:1 ' +
+    'stop-g22:1 stop-g23:1 stop-g36:1 stop-g31:1 stop-g32:1 stop-h04:1 stop-h05:1 stop-h06:1 ' +
+    'stop-h07:1 stop-h08:1 stop-h09:1 stop-h10:1 stop-h11:1 stop-h12:1 stop-h13:1 stop-h14:1 ' +
+    'stop-h15:1 stop-h16:1 stop-h17:1 stop-g15:1 stop-h18:1 stop-g17:1 stop-g18:1 stop-g40:1 ' +
+    'stop-g44:1 stop-g02:1 stop-g05:1 stop-g06:1 stop-g07:1 stop-g09:1 stop-g10:1 stop-g11:1 ' +
+    'stop-g12:1 stop-g13:1 stop-g14:1 stop-g16:1 stop-g39:1 stop-g24:1 stop-g30:1 stop-g33:1 ' +
+    'stop-g34:1 stop-g35:1 stop-g38:1 stop-g65:1 stop-g41:1 stop-h19:1 stop-h20:1 stop-h21:1 ' +
+    'stop-h22:1 stop-h23:1 stop-h24:1 stop-h25:1 stop-h26:1 stop-h27:1 stop-h28:1 stop-h29:1 ' +
+    'stop-h30:1 stop-h31:1 stop-h32:1 stop-h33:1 stop-h34:1 stop-h35:1 stop-h36:1 stop-h37:1 ' +
+    'stop-h38:1 stop-h39:1 stop-h40:1 stop-h41:1 stop-h42:1 stop-h43:1 stop-h44:1 stop-h46:1 ' +
+    'stop-h47:1',
+  first: 'first-g21:1 first-g20:1 first-g01:1 first-g37:1 first-g25:1 first-g26:1 first-g27:1 first-g28:1 ' +
+    'first-g03:1 first-h01:1 first-g29:1 first-h02:1 first-h03:1 first-g04:1 first-g08:1 first-g22:1 ' +
+    'first-g23:1 first-g36:1 first-g31:1 first-g32:1 first-h04:1 first-h05:1 first-h06:1 first-h07:1 ' +
+    'first-h08:1 first-h09:1 first-h10:1 first-h11:1 first-h12:1 first-h13:1 first-h14:1 first-h15:1 ' +
+    'first-h16:1 first-h17:1 first-g15:1 first-h18:1 first-g17:1 first-g18:1 first-g40:1 first-g44:1 ' +
+    'first-g02:1 first-g05:1 first-g06:1 first-g07:1 first-g09:1 first-g10:1 first-g11:1 first-g12:1 ' +
+    'first-g13:1 first-g14:1 first-g16:1 first-g39:1 first-g24:1 first-g30:1 first-g33:1 first-g34:1 ' +
+    'first-g35:1 first-g38:1 first-g65:1 first-g41:1 first-h19:1 first-h20:1 first-h21:1 first-h22:1 ' +
+    'first-h23:1 first-h24:1 first-h25:1 first-h26:1 first-h27:1 first-h28:1 first-h29:1 first-h30:1 ' +
+    'first-h31:1 first-h32:1 first-h33:1 first-h34:1 first-h35:1 first-h36:1 first-h37:1 first-h38:1 ' +
+    'first-h39:1 first-h40:1 first-h41:1 first-h42:1 first-h43:1 first-h44:1 first-h46:1 first-h47:1',
+  v: 'v-g21:9 v-g20:10 v-g01:6 v-g37:8 v-g25:6 v-g26:10 v-g27:5 v-g28:10 ' +
+    'v-g03:6 v-h01:4 v-g29:9 v-h02:10 v-h03:5 v-g04:4 v-g22:9 v-g23:7 ' +
+    'v-g36:6 v-g31:4 v-g32:4 v-h04:8 v-h08:4 v-h14:8 v-h17:4 v-h18:4 ' +
+    'v-g16:4 v-g39:4 v-h27:4 v-h45:4',
+  past: 'past-g21:6 past-g20:6 past-g37:5 past-g25:6 past-g26:6 past-g28:6 past-g03:6 past-h01:4 ' +
+    'past-g29:6 past-h02:6 past-g04:4 past-g22:4 past-g23:4 past-g32:4 past-h04:4 past-h14:6 ' +
+    'past-g16:4',
+  laugh: 'laugh-g21:8 laugh-g20:8 laugh-g01:8 laugh-g37:8 laugh-g25:8 laugh-g26:8 laugh-g27:8 laugh-g28:7 ' +
+    'laugh-g03:8 laugh-h01:8 laugh-h02:5 laugh-h03:8 laugh-g04:7 laugh-g08:7 laugh-g22:8 laugh-g23:8 ' +
+    'laugh-g36:8 laugh-g31:8 laugh-g32:8 laugh-h04:6 laugh-h05:8 laugh-h06:7 laugh-h07:6 laugh-h08:7 ' +
+    'laugh-h09:8 laugh-h10:8 laugh-h11:8 laugh-h12:8 laugh-h13:6 laugh-h15:8 laugh-h16:8 laugh-h17:8 ' +
+    'laugh-g15:8 laugh-h18:8 laugh-g17:8 laugh-g18:8 laugh-g40:8 laugh-g44:7 laugh-g02:8 laugh-g05:8 ' +
+    'laugh-g06:8 laugh-g07:8 laugh-g09:8 laugh-g10:8 laugh-g11:8 laugh-g12:8 laugh-g13:8 laugh-g14:8 ' +
+    'laugh-g16:8 laugh-g39:8 laugh-g24:8 laugh-g30:8 laugh-g33:8 laugh-g34:8 laugh-g35:8 laugh-g38:8 ' +
+    'laugh-g65:8 laugh-g41:8 laugh-h19:8 laugh-h20:8 laugh-h21:8 laugh-h22:8 laugh-h23:8 laugh-h24:8 ' +
+    'laugh-h25:8 laugh-h26:8 laugh-h27:8 laugh-h28:8 laugh-h29:8 laugh-h30:8 laugh-h31:8 laugh-h32:8 ' +
+    'laugh-h33:8 laugh-h34:7 laugh-h35:8 laugh-h36:8 laugh-h37:8 laugh-h38:7 laugh-h39:8 laugh-h40:8 ' +
+    'laugh-h41:8 laugh-h42:8 laugh-h43:6 laugh-h44:8',
+  yeo: 'yeo-g21:5 yeo-g20:5 yeo-g01:5 yeo-g37:5 yeo-g25:5 yeo-g26:5 yeo-g27:5 yeo-g28:5 ' +
+    'yeo-g03:5 yeo-h01:5 yeo-g29:5 yeo-h02:5 yeo-h03:5 yeo-g04:5 yeo-g08:5 yeo-g22:5 ' +
+    'yeo-g23:5 yeo-g36:5 yeo-g31:5 yeo-g32:5 yeo-h04:5 yeo-h05:5 yeo-h06:5 yeo-h07:5 ' +
+    'yeo-h08:5 yeo-h11:5 yeo-h12:5 yeo-h16:5 yeo-h17:5 yeo-h18:5 yeo-g07:5 yeo-g09:5 ' +
+    'yeo-g10:5 yeo-g11:5 yeo-g12:5 yeo-g16:5 yeo-g39:5 yeo-g24:5 yeo-g30:5 yeo-g33:5 ' +
+    'yeo-g38:5 yeo-g41:5 yeo-h20:5 yeo-h23:5 yeo-h24:5 yeo-h25:5 yeo-h27:5 yeo-h28:5 ' +
+    'yeo-h32:5 yeo-h33:5 yeo-h37:5 yeo-h38:5 yeo-h43:5',
+  cup: 'cup-h01:4 cup-h02:8 cup-h03:4 cup-h04:8 cup-h08:4 cup-h14:8 cup-h17:4 cup-h18:4 ' +
+    'cup-h27:4',
+  binge: 'binge-h02:7 binge-h03:5 binge-h04:7 binge-h14:7'
+};
+// FAN 끝
+export const V5_PLAY_PACKS = Object.freeze(Object.fromEntries([LIST, MORE, FAN].flatMap((set) => Object.entries(set)).flatMap(([game, list]) => list.split(' ').map((item) => {
   const [id, rows] = item.split(':');
   return [id, Object.freeze({ game, rows: Number(rows) })];
 }))));
