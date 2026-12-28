@@ -1963,3 +1963,78 @@ CREATE INDEX IF NOT EXISTS lovetree_v5_fan_seats_owner_idx
   ON lovetree_v5_fan_seats (product_id, subject_id);
 COMMENT ON TABLE lovetree_v5_fan_seats IS
   'LoveTree 5.1 fan cam suggestions for a show video (#3376). Video ids only, no media files. Shown to others only after an operator approves. Deleted with the account.';
+
+-- #3376 #3404 내 편집과 방송국의 공감, 내 춤(server/db/migrations/v5-edits-dances-261228.sql 과 같다).
+CREATE TABLE IF NOT EXISTS lovetree_v5_edits (
+  product_id text NOT NULL,
+  edit_id text NOT NULL,
+  subject_id text NOT NULL,
+  stage_video text NOT NULL,
+  title text NOT NULL DEFAULT '',
+  song text NOT NULL DEFAULT '',
+  cut text NOT NULL,
+  open boolean NOT NULL DEFAULT false,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  hidden_at timestamptz,
+  PRIMARY KEY (product_id, edit_id),
+  CONSTRAINT lovetree_v5_edits_workspace_fk
+    FOREIGN KEY (product_id, subject_id)
+    REFERENCES lovetree_workspaces (product_id, subject_id) ON DELETE CASCADE,
+  CONSTRAINT lovetree_v5_edits_id_check CHECK (edit_id ~ '^ed\.[A-Za-z0-9_-]{24}$'),
+  CONSTRAINT lovetree_v5_edits_video_check CHECK (stage_video ~ '^[A-Za-z0-9_-]{11}$'),
+  CONSTRAINT lovetree_v5_edits_text_len CHECK (char_length(title) <= 30 AND char_length(song) <= 60),
+  CONSTRAINT lovetree_v5_edits_cut_check CHECK (char_length(cut) <= 1500 AND cut ~ '^[A-Za-z0-9_.~-]+$')
+);
+CREATE INDEX IF NOT EXISTS lovetree_v5_edits_owner_idx
+  ON lovetree_v5_edits (product_id, subject_id, updated_at DESC);
+CREATE INDEX IF NOT EXISTS lovetree_v5_edits_open_idx
+  ON lovetree_v5_edits (product_id, updated_at DESC) WHERE open AND hidden_at IS NULL;
+COMMENT ON TABLE lovetree_v5_edits IS
+  'LoveTree 5.1 member camera edits (#3376): which video at which second, no media files. Shown to other members only when open. Deleted with the account.';
+
+CREATE TABLE IF NOT EXISTS lovetree_v5_edit_hearts (
+  product_id text NOT NULL,
+  edit_id text NOT NULL,
+  subject_id text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (product_id, edit_id, subject_id),
+  CONSTRAINT lovetree_v5_edit_hearts_edit_fk
+    FOREIGN KEY (product_id, edit_id)
+    REFERENCES lovetree_v5_edits (product_id, edit_id) ON DELETE CASCADE,
+  CONSTRAINT lovetree_v5_edit_hearts_workspace_fk
+    FOREIGN KEY (product_id, subject_id)
+    REFERENCES lovetree_workspaces (product_id, subject_id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS lovetree_v5_edit_hearts_owner_idx
+  ON lovetree_v5_edit_hearts (product_id, subject_id);
+COMMENT ON TABLE lovetree_v5_edit_hearts IS
+  'Hearts on open LoveTree 5.1 camera edits (#3376). One row per member and edit. Deleted with the edit or the account.';
+
+CREATE TABLE IF NOT EXISTS lovetree_v5_dances (
+  product_id text NOT NULL,
+  dance_id text NOT NULL,
+  subject_id text NOT NULL,
+  name text NOT NULL,
+  video_id text NOT NULL DEFAULT '',
+  people smallint NOT NULL,
+  open boolean NOT NULL DEFAULT false,
+  bytes integer NOT NULL,
+  digest text NOT NULL,
+  pack bytea NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  hidden_at timestamptz,
+  PRIMARY KEY (product_id, dance_id),
+  CONSTRAINT lovetree_v5_dances_one UNIQUE (product_id, subject_id, digest),
+  CONSTRAINT lovetree_v5_dances_workspace_fk
+    FOREIGN KEY (product_id, subject_id)
+    REFERENCES lovetree_workspaces (product_id, subject_id) ON DELETE CASCADE,
+  CONSTRAINT lovetree_v5_dances_id_check CHECK (dance_id ~ '^dn\.[A-Za-z0-9_-]{24}$'),
+  CONSTRAINT lovetree_v5_dances_name_len CHECK (char_length(name) BETWEEN 1 AND 40),
+  CONSTRAINT lovetree_v5_dances_video_check CHECK (video_id ~ '^([A-Za-z0-9_-]{11})?$'),
+  CONSTRAINT lovetree_v5_dances_people_check CHECK (people BETWEEN 1 AND 8),
+  CONSTRAINT lovetree_v5_dances_pack_len CHECK (octet_length(pack) = bytes AND bytes BETWEEN 1 AND 2500000)
+);
+COMMENT ON TABLE lovetree_v5_dances IS
+  'LoveTree 5.1 learned dances (#3376, #3404): joint movement numbers, characters and the video id only. No video, sound or pictures. Private unless open. Deleted with the account.';

@@ -81,6 +81,10 @@ import { createV5FanSeatsRepo } from './db/v5-fan-seats-postgres.js';
 import { createV5FanSeatService, createV5FanSeatHandler } from './v5-fan-seat-service.js';
 import { createV5StopsRepo } from './db/v5-stops-postgres.js';
 import { createV5StopsService, createV5StopsHandler } from './v5-stops-service.js';
+import { createV5EditsRepo } from './db/v5-edits-postgres.js';
+import { createV5EditService, createV5EditHandler } from './v5-edit-service.js';
+import { createV5DancesRepo } from './db/v5-dances-postgres.js';
+import { createV5DanceService, createV5DanceHandler } from './v5-dance-service.js';
 import { createCommunityService, createCommunityHandler } from './community-service.js';
 import { createMomentCommunityService, createMomentCommunityHandler } from './moment-community-service.js';
 import { createMomentCommunityRepo } from './db/moment-community-postgres.js';
@@ -322,7 +326,8 @@ const recordUsage = (metric, count = 1) => { try { usageCounter.record(metric, c
 // #3376: 회원이 모두에게 보이는 짧은 글. 신고 처리와 자동 검사가 이 저장소들을 함께 쓴다.
 const v5ShowSaysRepo = createV5ShowSaysRepo(pool);
 const v5FanSeatsRepo = createV5FanSeatsRepo(pool);
-const postStores = { say: v5ShowSaysRepo, seat: v5FanSeatsRepo };
+const v5EditsRepo = createV5EditsRepo(pool), v5DancesRepo = createV5DancesRepo(pool);
+const postStores = { say: v5ShowSaysRepo, seat: v5FanSeatsRepo, edit: v5EditsRepo, dance: v5DancesRepo };
 const aiModerationSettings = readAiModerationSettings(process.env);
 const autoModeration = createAutoModerator({
   postStores,
@@ -607,6 +612,9 @@ const v5SmallOptions = { authenticate: guardedAuthenticate, productId: LOVETREE_
 const v5PicksHandler = createV5PicksHandler({ ...v5SmallOptions, service: createV5PicksService({ repo: createV5PicksRepo(pool), gate: v5MemberGate, productId: LOVETREE_PRODUCT_ID }) });
 const v5ShowAskHandler = createV5ShowAskHandler({ ...v5SmallOptions, service: createV5ShowAskService({ repo: createV5ShowAsksRepo(pool), handleRepo, admin, productId: LOVETREE_PRODUCT_ID }) });
 const v5FanSeatHandler = createV5FanSeatHandler({ ...v5SmallOptions, service: createV5FanSeatService({ repo: v5FanSeatsRepo, gate: v5MemberGate, report: v5PostReport, handleRepo, admin, productId: LOVETREE_PRODUCT_ID }) });
+// 내 편집과 방송국, 내 춤.
+const v5EditHandler = createV5EditHandler({ ...v5SmallOptions, service: createV5EditService({ repo: v5EditsRepo, gate: v5MemberGate, report: v5PostReport, autoModeration, productId: LOVETREE_PRODUCT_ID }) });
+const v5DanceHandler = createV5DanceHandler({ ...v5SmallOptions, service: createV5DanceService({ repo: v5DancesRepo, gate: v5MemberGate, report: v5PostReport, autoModeration, productId: LOVETREE_PRODUCT_ID }) });
 const v5StopsHandler = createV5StopsHandler({ ...v5SmallOptions, service: createV5StopsService({ repo: createV5StopsRepo(pool), communityRepo, productId: LOVETREE_PRODUCT_ID }) });
 const v5ConsentHandler = createV5ConsentHandler({
   authenticate: guardedAuthenticate, service: v5ConsentService, kinService: v5KinService, productId: LOVETREE_PRODUCT_ID,
@@ -825,6 +833,8 @@ const handlers = {
   v5Ask: (request) => v5ShowAskHandler(request),
   v5Seat: (request) => v5FanSeatHandler(request),
   v5Stops: (request) => v5StopsHandler(request),
+  v5Edit: (request) => v5EditHandler(request),
+  v5Dance: (request) => v5DanceHandler(request),
   v5Consent: (request) => v5ConsentHandler(request),
   v5Character: (request) => v5CharacterHandler(request),
   v5Keep: (request) => v5KeepHandler(request),

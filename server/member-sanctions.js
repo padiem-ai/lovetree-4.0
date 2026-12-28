@@ -177,7 +177,12 @@ export const SANCTION_WRITE_ROUTES = Object.freeze([
   // #3376 작은 것들: 남에게 수나 영상으로 보이는 것만 막는다. 즐겨찾기(내 것)와 공연 요청(운영만 봄)은 막지 않는다.
   { name: 'v5_next_vote', method: 'PUT', path: /^\/api\/v5\/next-votes$/, when: request => bodyFlag(request, 'on') !== false },
   { name: 'v5_pal', method: 'PUT', path: /^\/api\/v5\/pals$/, when: request => bodyFlag(request, 'pal') !== null },
-  { name: 'v5_fan_seat', method: 'POST', path: /^\/api\/v5\/fan-seats$/ }
+  { name: 'v5_fan_seat', method: 'POST', path: /^\/api\/v5\/fan-seats$/ },
+  // #3376 내 편집 · 내 춤: 남에게 여는 것과 방송국의 공감만 막는다. 나만 보는 저장, 닫기, 삭제, 신고는 된다.
+  { name: 'v5_edit_open', method: 'PUT', path: /^\/api\/v5\/edits$/, when: request => bodyFlag(request, 'open') === true },
+  { name: 'v5_cast_heart', method: 'PUT', path: /^\/api\/v5\/casts\/[^/]+\/heart$/, when: request => bodyFlag(request, 'on') !== false },
+  { name: 'v5_dance_open', method: 'POST', path: /^\/api\/v5\/dances$/, when: request => bodyFlag(request, 'open') === true },
+  { name: 'v5_dance_change', method: 'PUT', path: /^\/api\/v5\/dances\/[^/]+$/, when: request => bodyFlag(request, 'open') !== false }
 ]);
 
 export function sanctionWriteRoute(request) {

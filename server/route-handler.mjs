@@ -53,6 +53,9 @@ export function handlerForPath(path) {
  if (p === '/api/v5/show-asks' || p.startsWith('/api/v5/show-asks/') || p === '/api/admin/show-asks') return 'v5Ask';
  if (p === '/api/v5/fan-seats' || p.startsWith('/api/v5/fan-seats/') || p === '/api/admin/fan-seats') return 'v5Seat';
  if (p === '/api/v5/stops') return 'v5Stops';
+ // #3376 내 편집과 방송국, #3404 내 춤.
+ if (p === '/api/v5/edits' || p.startsWith('/api/v5/edits/') || p === '/api/v5/casts' || p.startsWith('/api/v5/casts/')) return 'v5Edit';
+ if (p === '/api/v5/dances' || p.startsWith('/api/v5/dances/')) return 'v5Dance';
  // #3021 5·7번: 계정별 동의 — 나라 공개 동의와 닮은 러비 매칭 참여 동의(5 전용 표).
  if (p === '/api/agreement') return 'agreement';   // #3182
  if (p === '/api/v5/country-consent' || p === '/api/v5/match-prefs' || p === '/api/v5/kin') return 'v5Consent';

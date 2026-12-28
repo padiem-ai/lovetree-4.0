@@ -323,7 +323,7 @@ export async function startMemoryWorld() {
     load(['account-guard', 'account-service', 'http', 'workspace-service', 'share-service', 'community-service', 'moment-community-service',
       'my-news-service', 'my-acts-service', 'v5-play-service', 'v5-people-service', 'v5-tree-extras-service', 'v5-play-social-service', 'v5-share-state-service',
       'v5-discovery-service', 'v5-cup-service', 'v5-story-book-service', 'v5-consent-service', 'v5-character-service', 'v5-kin-service', 'agreement-service', 'v5-member-post', 'v5-show-say-service',
-      'v5-picks-service', 'v5-show-ask-service', 'v5-fan-seat-service', 'v5-stops-service',
+      'v5-picks-service', 'v5-show-ask-service', 'v5-fan-seat-service', 'v5-stops-service', 'v5-edit-service', 'v5-dance-service',
       'feedback-service', 'admin-tier', 'share-flow-service', 'ai-auto-moderation', 'rate-limit', 'text-translation'], '../../server/'),
     load(['memory-account-repo', 'memory-feedback-repo', 'memory-member-tier-repo', 'memory-admin-customers-repo', 'memory-share-flow-repo', 'memory-people-profile-repo', 'memory-v5-kin-repo', 'memory-translation-repo'], '../../server/testing/')
   ]);
@@ -379,6 +379,8 @@ export async function startMemoryWorld() {
     v5Picks: m.createV5PicksHandler({ ...on, service: m.createV5PicksService({ repo: base.picksRepo, gate, productId }) }),
     v5Ask: m.createV5ShowAskHandler({ ...on, service: m.createV5ShowAskService({ repo: base.asksRepo, handleRepo, admin, productId }) }),
     v5Seat: m.createV5FanSeatHandler({ ...on, service: m.createV5FanSeatService({ repo: base.seatsRepo, gate, report: postReport, handleRepo, admin, productId }) }),
+    v5Edit: m.createV5EditHandler({ ...on, service: m.createV5EditService({ repo: base.editsRepo, gate, report: postReport, productId }) }),
+    v5Dance: m.createV5DanceHandler({ ...on, service: m.createV5DanceService({ repo: base.dancesRepo, gate, report: postReport, productId }) }),
     v5Stops: m.createV5StopsHandler({ ...on, service: m.createV5StopsService({ repo: base.stopsRepo, communityRepo, productId }) }),
     v5Consent: m.createV5ConsentHandler({ ...on, service: base.consentService, kinService: kin }),
     v5Character: m.createV5CharacterHandler({ ...on, service: m.createV5CharacterService({ handleRepo, communityRepo, productId }) }),

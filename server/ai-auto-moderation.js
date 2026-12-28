@@ -287,7 +287,8 @@ export function createAutoModerator({
   // 회원의 짧은 글은 트리에 달려 있지 않다. 글쓴이와 글만 댓글 모양으로 준다.
   async function loadPost(id, allowHidden) {
     const row = await postStoreOf(postStores, id)?.find({ productId, id });
-    if (!row || (row.hiddenAt && !allowHidden)) return null;
+    // 쓴 사람이 나만 보기로 돌린 것은 살피지 않는다.
+    if (!row || ((row.hiddenAt || row.open === false) && !allowHidden)) return null;
     return { targetType: 'comment', post: true, share: { shareId: id, subjectId: row.subjectId, treeId: '' }, tree: null,
       comment: { id, body: row.text, updatedAt: row.updatedAt }, hidden: !!row.hiddenAt, publicTarget: !row.hiddenAt };
   }
