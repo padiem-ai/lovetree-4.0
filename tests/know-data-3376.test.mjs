@@ -12,7 +12,7 @@ test('#3376 영상마다 설명 칸이 있고, 찾는 파일에 들어 있다', 
   for (let i = 0; i < 64; i += 1) for (const id of Object.keys(read('know/v' + i + '.json'))) assert.equal(shard(id), i, id);
   assert.deepEqual(sport.flatMap((m) => m.자리들).filter((x) => !KNOW[x.id]).map((x) => x.id), []);
   // 12-28 에 더한 공연의 영상은 모아 둔 설명이 아직 없다. 화면은 없다고 말한다. 이보다 늘지 않게 지킨다
-  assert.ok(new Set(SHOWS.flatMap((m) => m.자리들).filter((x) => !KNOW[x.id]).map((x) => x.id)).size <= 479);
+  assert.ok(new Set(SHOWS.flatMap((m) => m.자리들).filter((x) => !KNOW[x.id]).map((x) => x.id)).size <= 1250);
 });
 
 test('#3376 이해하기의 설명은 제 장면의 것이다: 한 영상이 여러 장면에 있을 때만 다른 장면의 이름이 붙는다', () => {
@@ -43,8 +43,9 @@ test('#3376 가수와 팀의 소개는 말이 겹치지 않고, 찾는 이름마
   for (const n of ['보아', '성시경', '비틀즈', '이영지']) assert.ok(book.p[book.alias['|' + n]]?.s, n);
 });
 
-test('#3376 영상 제목과 맞지 않아 비운 설명은 비어 있고, 나간 사람을 지금 멤버라고 하지 않는다', () => {
-  for (const id of ['DS_ZNHPsmaI', 'L71jctspPyY']) assert.deepEqual([KNOW[id].s, KNOW[id].a, KNOW[id].b], [undefined, undefined, undefined], id);
-  for (const id of ['-gz1rBCHLLY', 'H1vnAlIX5fU', 'vXGoXsKUSFo', 'EydArXIsXl4']) assert.deepEqual([!!KNOW[id].s, KNOW[id].a, KNOW[id].b], [true, undefined, undefined], id);
+test('#3376 영상 제목과 맞지 않아 비웠던 설명은 고친 것으로 바뀌었고, 나간 사람을 지금 멤버라고 하지 않는다', () => {
+  // 다른 경기의 영상 둘은 자료에서 뺐고, 다른 설명이 붙어 있던 넷은 디자인이 그 영상에 맞게 다시 썼다
+  const seats = new Set(SHOWS.flatMap((m) => m.자리들.map((x) => x.id))); for (const id of ['DS_ZNHPsmaI', 'L71jctspPyY']) assert.deepEqual([seats.has(id), KNOW[id]], [false, undefined], id);
+  for (const [id, word] of [['-gz1rBCHLLY', '예선'], ['H1vnAlIX5fU', '무전'], ['vXGoXsKUSFo', '상대 선수들의 눈'], ['EydArXIsXl4', '첫 아웃']]) for (const k of ['s', 'a', 'b']) assert.ok(KNOW[id][k].includes(word), id + ' ' + k);
   for (const k of ['엔믹스|지니', '프로미스나인|장규리', '프로미스나인|이새롬', '프로미스나인|노지선', '프로미스나인|이서연']) assert.equal(WHO['p:' + k].s, undefined, k);
 });

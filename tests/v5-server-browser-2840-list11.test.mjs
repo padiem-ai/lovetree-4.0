@@ -32,7 +32,7 @@ test('#3376 트리: 친구들의 트리가 앞에 서고, 이름 아래의 말�
     const m = await import('/v51/crew51.js'), l = await m.trees(), cards = [...document.querySelectorAll('#trBody .cover[data-k]')], tag = document.querySelector('.tagRow button').getBoundingClientRect();
     return { trees: l.length, names: new Set(l.map((x) => x.crew)).size, keys: new Set(l.map((x) => x.key)).size, dup: cards.length - new Set(cards.map((c) => c.dataset.k)).size, tag: tag.height, text: document.getElementById('trBody').innerText, over: document.documentElement.scrollWidth - innerWidth };
   });
-  assert.equal(got.names, 38, '트리를 심은 친구 서른여덟'); assert.equal(got.trees, 1218); assert.equal(got.keys, 1218); assert.equal(got.dup, 0); assert.ok(got.tag >= 44); assert.ok(!/undefined|null|NaN/.test(got.text)); assert.ok(got.over <= 0);
+  assert.equal(got.names, 38, '트리를 심은 친구 서른여덟'); assert.equal(got.trees, 1349); assert.equal(got.keys, 1349); assert.equal(got.dup, 0); assert.ok(got.tag >= 44); assert.ok(!/undefined|null|NaN/.test(got.text)); assert.ok(got.over <= 0);
   const word = await p.locator('.tagRow button').first().textContent();
   await p.locator('.tagRow button').first().click(); await until(p, () => !document.getElementById('browse').hidden && document.querySelectorAll('#browse .findPic').length > 1);
   assert.equal(await p.locator('#findWords').inputValue(), word); assert.equal(await path(p), '/v51/find', '찾는 말은 주소에 남지 않는다');
