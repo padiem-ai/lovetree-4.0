@@ -1,5 +1,5 @@
 // 공연의 속마음 창: 위에 내 것, 아래에 다른 러비들과 레몬 친구들이 한 말. 처음 열 때 받는다.
-//   [모두에게 보이기]를 켠 것만 서버로 간다. [나만 보기]는 이 기기에만 있고 어디로도 보내지 않는다.
+//   [모두에게 보이기]를 켠 것만 다른 회원에게 간다. [나만 보기]는 손님이면 이 기기에만, 회원이면 내 계정의 체험 기록에도 둔다(keep11.js). 나만 읽는다.
 //   캐릭터의 말은 화면의 파일에만 있고, 캐릭터라고 밝히며, 공감과 신고를 붙이지 않는다. 표가 아직 없으면 회원의 자리와 단추를 보이지 않는다.
 import { call, named, why } from './post9.js';
 const VW = window.VW, COLOR = { 설렘: '#ff98be', 웃음: '#ffb454', 뭉클: '#8aceff', 멋짐: '#c3a3ff', 귀여움: '#7fd69a' }, API = '/api/v5/show-says';
@@ -16,13 +16,17 @@ export async function load(key) {
 
 // ---------- 회원의 속마음 ---------- 같은 공연은 잠깐 담아 둔다. 꺼졌다고 답하면 이 화면에서는 더 묻지 않는다
 const talks = new Map(); let off = false;
-const put = (key) => call('PUT', API, { show: key, text: memo('say|' + key), feel: memo('feel|' + key) }).then((v) => { memo('wait|' + key, ''); return v; });
+const soon = () => window.VipKeep?.soon(true), time = (m) => Date.parse(m.edited || m.at) || 0;
+// 쓴 때: 그보다 먼저 물은 답으로는 이 기기의 글을 맞추지 않는다
+const wrote = new Map(), within = (job) => Promise.race([Promise.resolve(job).then(() => true), new Promise((ok) => setTimeout(ok, 3000, false))]);
+const put = (key) => call('PUT', API, { show: key, text: memo('say|' + key), feel: memo('feel|' + key) }).then((v) => { memo('wait|' + key, ''); wrote.set(key, Date.now()); if (memo('open|' + key) && memo('say|' + key) === v.mine.text) memo('at|' + key, String(time(v.mine))); void soon(); return v; });
 function talk(key) {
   if (off) return Promise.resolve(null);
   if (!talks.has(key)) {
-    // 보이기로 골랐는데 아직 못 보낸 것은 다음에 열 때 조용히 보낸다
-    const late = memo('open|' + key) && memo('wait|' + key) && memo('say|' + key) ? put(key).catch(() => {}) : Promise.resolve();
-    const p = late.then(() => call('GET', at(key))).then((v) => { if (v.on === true) return v; off = v.on === false; return null; }).catch(() => null);
+    // 보이기로 골랐는데 아직 못 보낸 것은 다음에 열 때 조용히 보낸다. 그사이 다른 기기에서 나만 보게 고쳤을 수 있으니 계정과 먼저 맞춘다
+    const left = () => memo('open|' + key) && memo('wait|' + key) && memo('say|' + key);
+    const late = left() ? within(window.VipKeep?.soon()).then((ok) => (ok && left() ? put(key) : null)).catch(() => {}) : Promise.resolve(); let asked = 0;
+    const p = late.then(() => { asked = Date.now(); return call('GET', at(key)); }).then((v) => { if (v.on === true) return { ...v, asked }; off = v.on === false; return null; }).catch(() => null);
     talks.set(key, p); setTimeout(() => { if (talks.get(key) === p) talks.delete(key); }, 30000);
   }
   return talks.get(key);
@@ -39,25 +43,38 @@ const whose = (x) => (x.pal ? NAME[x.pal] : x.mine ? VW('says27') : named(x));
 /** 내 속마음 칸에 [나만 보기 | 모두에게 보이기]를 붙인다. 켜지지 않았으면 붙이지 않는다. ui: { row, st, text, feel(q), save(), done() }. 저장할 때 부를 것을 돌려준다. */
 export async function share(show, ui) {
   const key = show.key; await near(ui.row); const got = await talk(key); if (!got) return null;
-  const is = () => !!memo('open|' + key), set = (v) => { memo('open|' + key, v ? '1' : ''); if (!v) memo('wait|' + key, ''); two(); }, say = (x) => { ui.st.textContent = x; };
+  const is = () => !!memo('open|' + key), set = (v) => { memo('open|' + key, v ? '1' : ''); if (!v) memo('wait|' + key, ''); two(); }, touch = () => memo('at|' + key, String(Math.max(Date.now(), seen + 1))), say = (x) => { ui.st.textContent = x; };
   const lb = el('div', 'syOpen'), b0 = el('button', '', VW('says20')), b1 = el('button', '', VW('says21')), two = () => { b0.setAttribute('aria-pressed', !is()); b1.setAttribute('aria-pressed', is()); };
-  let live = !!got.mine, chain = Promise.resolve();
-  // 서버에 있는 것이 사실이다. 다른 기기에서 고쳤으면 그것으로 맞춘다. 이 기기에만 있는 다른 글은 덮지 않는다
-  if (live && !memo('wait|' + key) && (is() || !memo('say|' + key) || memo('say|' + key) === got.mine.text) && document.activeElement !== ui.text) { memo('say|' + key, got.mine.text); memo('feel|' + key, got.mine.feel); memo('open|' + key, '1'); ui.fill(); }
-  else if (!live && is() && !memo('wait|' + key)) memo('open|' + key, '');
-  if (got.mine?.hidden) say(VW('says26'));
+  let live = !!got.mine, seen = got.mine ? time(got.mine) : 0, open = got.mine?.text || '', chain = Promise.resolve();
+  // 모두에게 보이는 글은 서버에 있는 것이 사실이다. 나만 보는 글과 부딪히면 나중에 고친 것을 남긴다. 어느 쪽이든 고르지 않은 글이 모두에게 나가지 않는다
+  const later = () => live && !is() && !!memo('say|' + key) && (Number(memo('at|' + key)) || 0) > seen;
+  const settle = async () => {
+    if (memo('wait|' + key) || got.asked <= (wrote.get(key) || 0)) return; const to = (o) => { const k = Object.keys(o).filter((k) => memo(k + key) !== o[k]); for (const x of k) memo(x + key, o[x]); if (k.length) void soon(); ui.fill(); };
+    // 나만 보기로 나중에 고쳤다: 계정과 먼저 맞춰 보고, 그래도 그러면 보이던 글을 내린다
+    if (later()) { two(); await within(soon()); if (memo('wait|' + key)) return; if (later()) { send(); return; } }
+    if (got.asked <= (wrote.get(key) || 0)) return;
+    if (live) to({ 'say|': got.mine.text, 'feel|': got.mine.feel, 'at|': String(seen), 'open|': '1' });
+    // 다른 기기에서 삭제했거나 나만 보기로 돌렸다. 나만 보는 글은 계정에서 온다
+    else if (is() && window.VipMember?.id) to({ 'say|': '', 'feel|': '', 'at|': '', 'open|': '' });
+    two();
+  };
   const send = () => { chain = chain.then(async () => {
     try {
-      if (is()) { memo('wait|' + key, '1'); await put(key); live = true; say(VW('book12')); } else { await call('DELETE', at(key)); live = false; }
+      // 나만 보기로 돌릴 때는 계정에 먼저 두고 내린다. 계정이 답하지 않아도 내리는 일은 한다
+      if (is()) { memo('wait|' + key, live ? '2' : '1'); const v = await put(key); live = true; seen = time(v.mine); open = v.mine.text; say(VW('book12')); }
+      else { await within(soon()); if (is()) return; await call('DELETE', at(key)); wrote.set(key, Date.now()); live = false; }
     } catch (e) {
       const no = /^40[0139]$/.test(e.message);      // 다시 보내도 안 되는 것. 그 밖은 다음에 보낸다
-      if (!is()) { set(live); say(why(e, VW('says22'), VW('says30'))); } else if (no) { memo('wait|' + key, ''); if (!live) set(false); say(e.message === '401' ? VW('says22') : e.say || VW('says30')); } else say(live ? VW('says30') : VW('says25'));
+      // 내리지 못했다: 아직 보이는 글 그대로일 때만 켜진 것으로 되돌린다. 그사이 고친 글은 나만 보기로 두고 다음에 열 때 다시 내린다
+      if (!is()) { if (live && memo('say|' + key) === open) set(true); say(why(e, VW('says22'), VW('says30'))); } else if (no) { memo('wait|' + key, ''); if (!live) set(false); say(e.message === '401' ? VW('says22') : e.say || VW('says30')); } else say(live ? VW('says30') : VW('says25'));
     }
-    talks.delete(key); ui.done?.();
+    talks.delete(key); void soon(); ui.done?.();
   }); };
-  b0.onclick = () => { if (!is()) return; set(false); say(VW('book12')); send(); };
-  b1.onclick = () => { if (is()) return; if (!ui.text.value.trim()) { say(VW('says23')); ui.text.focus(); return; } ui.save(); set(true); say(''); send(); };
-  lb.setAttribute('role', 'group'); lb.setAttribute('aria-label', VW('says24')); lb.append(b0, b1); two(); ui.row.prepend(lb);
+  b0.onclick = () => { if (!is()) return; set(false); touch(); say(VW('book12')); send(); };
+  b1.onclick = () => { if (is()) return; if (!ui.text.value.trim()) { say(VW('says23')); ui.text.focus(); return; } ui.save(); set(true); memo('wait|' + key, '1'); say(''); send(); };
+  lb.setAttribute('role', 'group'); lb.setAttribute('aria-label', VW('says24')); lb.append(b0, b1); two(); ui.row.prepend(lb); if (got.mine?.hidden) say(VW('says26'));
+  if (document.activeElement === ui.text) ui.text.addEventListener('blur', settle, { once: true }); else void settle();
+  addEventListener('vip:says', function come() { if (lb.isConnected) two(); else removeEventListener('vip:says', come); });
   return (text) => { if (!is()) return; if (!text) set(false); else say(''); send(); };
 }
 

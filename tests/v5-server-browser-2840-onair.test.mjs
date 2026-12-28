@@ -21,6 +21,7 @@ test('#3376 표가 아직 없으면: 단추도 자리도 보이지 않고, 주�
     assert.equal(await p.locator('#doors button').count(), 3); for (const gone of ['#tkEdits', '#askB', '#askB2']) assert.equal(await shown(p, gone), 0, gone);
     for (const to of [ONAIR, EDIT, '/v51/vip/edit/']) { await p.goto(origin + to); await p.waitForURL('**/v51/vip/?list=1'); await list(p); }
     await sit(p); await p.locator('#more').click(); assert.equal(await shown(p, '#give'), 0);
+    const units = await p.evaluate(async () => (await import('/v51/learn/learn.js'), Learn51.ORDER)); assert.ok(units.length > 20 && !units.includes('onair') && !units.includes('edit'), '배우기 목록에도 없다');
     if (as) { await p.goto(origin + '/v51/trees'); await p.locator('#trBody .vCard').first().waitFor(); assert.equal(await p.evaluate(async () => (await import('/v51/shelf-star.js')).live()), false); assert.equal(await p.locator('#trBody .cover[data-k^="s"] .trStar').count(), 0); }
     assert.deepEqual(errors, []); await ctx.close();
   }
@@ -28,6 +29,7 @@ test('#3376 표가 아직 없으면: 단추도 자리도 보이지 않고, 주�
 
 test('#3376 방송국: 회원이 내보낸 방송을 다른 회원이 보고 공감하며, 손님에게는 회원의 방송이 가지 않고, 차단한 사이에서는 보이지 않는다', opts(200000), async (t) => {
   const { server, browser, origin } = await start(t), A = await visitor(browser, origin, { as: 'subject-a' }), B = await visitor(browser, origin, { as: 'subject-b', width: 390, height: 844 }), G = await visitor(browser, origin);
+  await onair(G.p, origin); await G.p.locator('#guide').click(); await G.p.locator('#learn').waitFor(); assert.deepEqual(await G.p.evaluate(() => [Learn51.id, Learn51.ORDER.filter((k) => k === 'onair' || k === 'edit').length]), ['onair', 2]); await G.p.keyboard.press('Escape'); await until(G.p, () => !document.querySelector('#learn'));
   await A.p.goto(origin + EDIT); await save(A.p, '나만 볼 것', false); await A.p.locator('#msg', { hasText: '나만 보게 저장했어요' }).waitFor(); await A.p.goto(origin + EDIT); await save(A.p, '첫 방송', true); await A.p.waitForURL('**/onair/?id=ed.*'); await A.p.locator('#cast .card.new9').waitFor();
   assert.deepEqual(await cards(A.p), ['첫 방송'], '나만 보기로 둔 것은 방송국에 없다'); assert.equal(await A.p.locator('#cast .heart').count(), 0, '내 방송에는 공감 단추가 없다');
   await onair(B.p, origin); assert.deepEqual(await cards(B.p), ['첫 방송']); assert.equal(await B.p.locator('#cast .by').innerText(), 'tester_a PD'); const h = B.p.locator('#cast .heart'); await h.click(); await until(B.p, () => document.querySelector('#cast .heart').getAttribute('aria-pressed') === 'true'); assert.equal((await h.innerText()).trim(), '공감 1');
@@ -96,9 +98,9 @@ test('#3376 자리에서: 소리가 안 맞는 자리는 요청으로 가고, �
   for (const v of [A, G]) { assert.deepEqual(v.errors, []); await v.ctx.close(); }
 });
 
-test('#3376 속마음: [나만 보기]는 서버로 가지 않고, [모두에게 보이기]만 다른 회원에게 보이며, 캐릭터와 회원이 구분되고, 공감 · 신고 · 차단이 맞는다', opts(200000), async (t) => {
+test('#3376 속마음: [나만 보기]는 모두의 속마음 자리로 가지 않고, [모두에게 보이기]만 다른 회원에게 보이며, 캐릭터와 회원이 구분되고, 공감 · 신고 · 차단이 맞는다', opts(200000), async (t) => {
   const { server, browser, origin } = await start(t), A = await visitor(browser, origin, { as: 'subject-a' }), B = await visitor(browser, origin, { as: 'subject-b', width: 390, height: 844 }), G = await visitor(browser, origin, { width: 390, height: 844 }), sent = [];
-  A.p.on('request', (r) => { if (r.method() !== 'GET') sent.push(r.postData() || ''); });
+  A.p.on('request', (r) => { if (r.method() !== 'GET' && !r.url().endsWith('/api/v5/keep')) sent.push(r.postData() || ''); });
   const say = async (v) => { await hall(v.p, origin); await v.p.locator('#hallSay').click(); await v.p.locator('#says9 .syOpen').waitFor(); await v.p.locator('#says9 h3').waitFor(); }, two = (p) => p.locator('#says9 .syOpen button').evaluateAll((l) => l.map((b) => b.getAttribute('aria-pressed'))), said = (p, text) => p.locator('#says9 .sySt', { hasText: text }).waitFor(), rows = (p) => p.locator('#says9 .syOne:has(.syA)');
   const { p } = A; await say(A); assert.deepEqual(await two(p), ['true', 'false'], '처음에는 나만 본다'); await p.locator('#says9 .syOpen button').last().click(); await said(p, '한 줄 적으면'); await p.locator('#says9 textarea').fill('나만 아는 말'); await said(p, '저장했어'); assert.deepEqual(sent.filter((x) => x.includes('나만 아는 말')), []);
   await p.locator('#says9 textarea').fill('모두에게 하는 말'); await p.locator('#says9 .syFs button').first().click(); await p.locator('#says9 .syOpen button').last().click(); await p.locator('#says9 .syOne', { hasText: '모두에게 하는 말' }).waitFor(); assert.equal(await p.locator('#says9 .syOne .syH b').first().innerText(), '나'); assert.equal(await rows(p).count(), 0, '내 것과 캐릭터의 것에는 공감도 신고도 없다');

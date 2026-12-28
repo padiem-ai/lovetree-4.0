@@ -116,7 +116,7 @@ test('#3376 처음이지?: 도움말에서 다시 열고, [해 보기]는 그 �
   const { p, go, errors } = await device(browser, server.origin, { width: 390 }); let asked = 0; p.on('request', (r) => { if (/firstlook\.js/.test(r.url())) asked += 1; });
   await go('/v51/'); await p.waitForFunction(() => document.documentElement.classList.contains('up') && !!Store.nick); await p.waitForTimeout(1500);
   assert.deepEqual([asked, await p.locator('dialog[open]').count()], [0, 0], '전에 고른 회원에게는 나오지 않고, 열기 전에는 받지 않는다');
-  await p.evaluate(() => Mine.open('help')); await p.locator('#mine').getByText('무엇이 있는지 카드로 보기').click(); await first(p).waitFor();
+  await p.evaluate(() => Mine.open('help')); await p.locator('#mine .mnGuide').click(); await p.locator('#learnPick').getByText('무엇이 있는지 카드로 보기').click(); await first(p).waitFor();
   await p.locator('#firstLook .flCard').first().click(); await p.locator('#firstLook footer .line').click(); await p.waitForFunction(() => location.pathname === '/v51/play');
   assert.equal(await first(p).count(), 0); assert.deepEqual(errors, []);
 });
