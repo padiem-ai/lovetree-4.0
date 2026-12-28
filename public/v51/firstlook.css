@@ -14,7 +14,7 @@
 @media(max-width:760px){#firstLook{width:calc(100vw - 16px);max-height:calc(100dvh - 16px);padding:16px 14px;border-radius:26px}.flFace{width:66px;height:66px}.flSay{font-size:20px}.flGrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}.flCard{padding:7px 7px 11px;gap:7px;border-radius:18px}.flCard b{font-size:22px}.flCard strong{font-size:16px}#firstLook footer button{height:52px;font-size:16.5px}#firstLook h2{font-size:25px}}
 #firstLook[open]{display:block;text-align:left}#firstLook header,#firstLook footer{width:100%;justify-content:flex-start;margin-inline:0}#firstLook footer button{min-width:0;max-width:none}#firstLook .flSay{text-align:left}
 
-/* 열두 칸이 한 화면에(혜림 12/28 12:42) */
+/* 열두 칸이 한 화면에 */
 .flGrid{grid-auto-rows:1fr}.flCard svg{height:86px}.flCard{justify-content:space-between}
 @media(max-width:760px){.flGrid{grid-template-columns:repeat(3,minmax(0,1fr))}.flCard svg{height:min(62px,8.4dvh)}.flCard{padding:6px 6px 9px}.flCard span{padding:0 3px}.flCard b{font-size:19px}.flCard strong{font-size:14.5px;letter-spacing:-.06em}}
 @media(max-height:760px) and (min-width:761px){.flCard svg{height:66px}.flFace{width:62px;height:62px}.flGrid{margin:10px 0}}

@@ -124,9 +124,9 @@ test('#3213 다가가기: 이름 주소에서 티켓, 같은 노래 초, 보이�
   }, [next, before], { timeout: 20000 });
   const after = await p.evaluate(() => vip.s.song);
   assert.ok(Math.abs(after - before) < 1.2, '노래 ' + before + ' → ' + after);
-  const stays = await p.evaluate(() => JSON.stringify(vip.stays()));
   const third = await p.evaluate(() => vip.seats().find((s) => s.v && s.id !== vip.s.at).id);
-  await p.evaluate((id) => vip.go(id, true), third);
+  // 앉아 있는 시간은 0.5초마다 더해진다. 카메라에게 맡기는 그 순간의 값을 같은 자리에서 읽어야 사이에 더해진 것이 섞이지 않는다
+  const stays = await p.evaluate((id) => { void vip.go(id, true); return JSON.stringify(vip.stays()); }, third);
   await p.waitForFunction((id) => vip.s.at === id && !vip.s.busy, third, { timeout: 20000 });
   assert.equal(await p.evaluate(() => JSON.stringify(vip.stays())), stays);
   const kept = await p.evaluate(() => {

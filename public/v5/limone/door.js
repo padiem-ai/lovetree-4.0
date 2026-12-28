@@ -153,7 +153,7 @@ new IntersectionObserver(([e])=>{seen=e.intersectionRatio>=.97;if(seen)wake();el
 document.addEventListener('visibilitychange',()=>document.hidden?rest():wake());
 
 // ---------- 놀이 ----------
-// #3060 A-2·A-3(혜림 확정 1차): 놀이 메뉴는 열두 놀이만. 분류는 전체 + 여섯(입덕 순간·명장면·웃참·덕력 테스트·다시 피어난 순간·같이 하기).
+// #3060 A-2·A-3: 놀이 메뉴는 열두 놀이만. 분류는 전체 + 여섯(입덕 순간·명장면·웃참·덕력 테스트·다시 피어난 순간·같이 하기).
 // 카드를 누르면 바로 해 보고(손님도), 오른쪽 위 작은 + 는 내 영상으로 만들기(손님은 그때만 로그인 창).
 const kinds=[['전체',T('all')],...MENU.map(([k,key])=>[k,T(key)])];
 const menuIds=MENU.flatMap(([, ,ids])=>ids);
