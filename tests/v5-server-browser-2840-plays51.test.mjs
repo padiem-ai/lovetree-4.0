@@ -9,6 +9,8 @@ const opts = { skip: REQUIRE ? false : skip, timeout: 150000 };
 const start = async (t) => { const server = await startV5Server({ root: SITE }), browser = await launchBrowser(); t.after(async () => { await browser.close(); await server.close(); }); return { server, browser }; };
 const GAMES = ['laugh', 'cup', 'v', 'yeo', 'stop', 'first', 'past', 'binge'];
 const seen = (p) => p.addInitScript(() => { for (const g of ['laugh', 'cup', 'v', 'yeo', 'stop', 'first', 'past', 'binge', 'whothis', 'relay', 'talk']) localStorage.setItem('lt72.how.tpl.' + g, '1'); });
+// 러비톡은 누구 이야기로 할지 고르는 첫 화면을 지나 방이 열린다(11판)
+const talkRoom = async (p) => { await p.evaluate(() => Arcade.open('talk')); await board(p).locator('.tkBox [data-k=bts]').click(); await board(p).locator('#send').waitFor(); };
 const until = (p, fn, arg) => p.waitForFunction(fn, arg, { timeout: 12000 });
 const board = (p) => p.locator('#arcade #panel');
 const rows = (server, id = 'subject-a') => server.playRepo.list({ productId: 'lovetree', subjectId: id });
@@ -99,8 +101,8 @@ test('#3213 전에 만든 놀이 결과와 놀이 주소가 그대로 열리고,
 test('#3213 러비톡과 둘의 방: 새 초대 주소와 전에 보낸 주소로 들어와 여섯 번을 주고받고, 기다릴 때 말을 하며, 닫았다가 주소로 돌아온다', opts, async (t) => {
   const { server, browser } = await start(t), a = await device(browser, server.origin, { width: 1366 }), b = await device(browser, server.origin, { width: 390, as: 'subject-b' }); await seen(a.p); await seen(b.p);
   const turn = (p, n) => until(p, (n) => document.getElementById('arcade').shadowRoot?.querySelector('.bar .count')?.textContent.endsWith(n + ' / 6'), n), next = (p) => board(p).locator('#send').click();
-  await a.go('/v51/door'); await until(a.p, () => typeof Packs51 === 'object' && !!Store.nick); await a.p.evaluate(() => Arcade.open('talk')); await board(a.p).locator('#send').waitFor();
-  assert.deepEqual(await look(a.p), CLEAN); assert.equal(await board(a.p).locator('#dialogTitle').innerText(), '러비톡'); assert.equal(await board(a.p).locator('.answers button').last().innerText(), '답장하기'); assert.match(await a.p.evaluate(() => location.pathname + location.search), /^\/v51\/room\?k=./);
+  await a.go('/v51/door'); await until(a.p, () => typeof Packs51 === 'object' && !!Store.nick); await talkRoom(a.p);
+  assert.deepEqual(await look(a.p), CLEAN); assert.equal(await board(a.p).locator('#dialogTitle').innerText(), '러비톡'); assert.equal(await board(a.p).locator('.answers button').last().innerText(), '보내기'); assert.match(await a.p.evaluate(() => location.pathname + location.search), /^\/v51\/room\?k=./);
   const key = await a.p.evaluate(() => new URLSearchParams(location.search).get('k'));
   await b.go('/v51/room?k=' + key); await board(b.p).locator('.waitFirst').waitFor(); assert.match(await board(b.p).locator('.waitFirst').innerText(), /친구가 고르는 중/); assert.equal(await board(b.p).locator('#dialogTitle').innerText(), '러비톡'); assert.equal(await board(b.p).locator('.sc-film').isVisible(), false);
   await next(a.p); await turn(b.p, 1); assert.deepEqual(await look(b.p), CLEAN); await board(b.p).locator('input[type=text]').fill('나도 여기!'); await next(b.p); await turn(a.p, 2); assert.match(await board(a.p).locator('.sc-board').innerText(), /나도 여기!/);
@@ -108,7 +110,7 @@ test('#3213 러비톡과 둘의 방: 새 초대 주소와 전에 보낸 주소�
   await next(a.p); await turn(b.p, 3); await next(b.p); await turn(a.p, 4); await next(a.p); await turn(b.p, 5); await next(b.p);
   for (const x of [a, b]) await until(x.p, () => location.pathname === '/v51/result' && !Arcade.on); assert.equal(await a.p.evaluate(() => TreePage.tree.moments.length), 6);
   // 전에 보낸 5 의 초대 주소도 계속 열린다
-  await a.go('/v51/door'); await until(a.p, () => typeof Packs51 === 'object' && !!Store.nick); await a.p.evaluate(() => Arcade.open('talk')); await board(a.p).locator('#send').waitFor(); const old = await a.p.evaluate(() => new URLSearchParams(location.search).get('k'));
+  await a.go('/v51/door'); await until(a.p, () => typeof Packs51 === 'object' && !!Store.nick); await talkRoom(a.p); const old = await a.p.evaluate(() => new URLSearchParams(location.search).get('k'));
   await b.go('/v5/room?k=' + old); await until(b.p, () => !!document.getElementById('arcade').shadowRoot?.querySelector('#modal[open] #invite'));
   // 내 트리의 순간으로 답장한다
   await a.p.evaluate(() => account.save({ name: '방에 가져갈 트리', skin: 'love', moments: [{ momentKey: 'room-own-01', id: 'dQw4w9WgXcQ', start: 3, hit: 5, end: 9, note: '내 순간', memo: '나만 볼 글', shape: '하트', whole: false, out: false, vertical: false, videoTitle: '' }] }).then(() => Store.load()));
@@ -166,7 +168,7 @@ test('#3213 끝 화면: 놀이의 끝 그림과 바탕이 이어지고, 단추�
 test('#3213 가로로 눕힌 휴대폰: 모든 놀이의 재생기가 200×200 이상이고 그 위에 아무것도 없으며, 고르는 단추가 화면 안에 있다', opts, async (t) => {
   const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev; await seen(p);
   for (const g of GAMES.concat('relay', 'talk')) {
-    await p.setViewportSize({ width: 740, height: 360 }); await dev.go('/v51/play'); await until(p, () => typeof Packs51 === 'object' && !!Store.nick); await p.evaluate((g) => (g === 'relay' || g === 'talk' ? Arcade.open(g) : Packs51.start(g + '-bts')), g); await board(p).locator('.sc-film iframe').waitFor();
+    await p.setViewportSize({ width: 740, height: 360 }); await dev.go('/v51/play'); await until(p, () => typeof Packs51 === 'object' && !!Store.nick); await p.evaluate((g) => (g === 'relay' || g === 'talk' ? Arcade.open(g) : Packs51.start(g + '-bts')), g); if (g === 'talk') await board(p).locator('.tkBox [data-k=bts]').click(); await board(p).locator('.sc-film iframe').waitFor();
     for (const [width, height] of [[740, 360], [844, 390], [667, 375], [932, 430]]) { await p.setViewportSize({ width, height }); await p.waitForTimeout(120); assert.deepEqual(await look(p), CLEAN, g + ' ' + width + '×' + height); }
   }
   assert.deepEqual(dev.errors, []);
@@ -235,7 +237,7 @@ test('#44 자판: 세계 첫눈에서 결과 보기로 이어지고 다른 단�
     const press = (k) => p.keyboard.press(k);
     const tabTo = async (selector) => {
       await p.locator(selector).first().waitFor({ state: 'visible' });
-      for (let i = 0; i < 160; i += 1) {      // 놀이 카드 앞에 묶음 칩과 그룹이 있다
+      for (let i = 0; i < 240; i += 1) {      // 놀이 카드 앞에 묶음 칩과 그룹이 있다
         if (await p.locator(selector).evaluateAll((els) => els.some((el) => el.matches(':focus')))) return;
         await press('Tab');
       }
@@ -328,7 +330,7 @@ test('#3213 88-1 768 폭 러비톡: 답장 뒤 영상이 폭을 다 쓰고 대�
   const { server, browser } = await start(t), a = await device(browser, server.origin, { width: 768 }), b = await device(browser, server.origin, { width: 768, as: 'subject-b' }); await seen(a.p); await seen(b.p);
   for (const x of [a, b]) await x.p.setViewportSize({ width: 768, height: 1024 });
   const count = (x, n) => until(x.p, (n) => new RegExp(' ' + n + ' / 6$').test(document.getElementById('arcade').shadowRoot?.querySelector('.bar .count')?.textContent || ''), n);
-  await a.go('/v51/door'); await until(a.p, () => typeof Packs51 === 'object' && !!Store.nick); await a.p.evaluate(() => Arcade.open('talk')); await board(a.p).locator('#send').waitFor();
+  await a.go('/v51/door'); await until(a.p, () => typeof Packs51 === 'object' && !!Store.nick); await talkRoom(a.p);
   const key = await a.p.evaluate(() => new URLSearchParams(location.search).get('k'));
   await b.go('/v51/room?k=' + key); await board(b.p).locator('.waitFirst').waitFor();
   const geo = (x) => x.evaluate(() => { const r = document.getElementById('arcade').shadowRoot, sc = [...r.querySelectorAll('.sc')].find((e) => !e.classList.contains('sc-skybox')), film = r.querySelector('.sc-film'), board = r.querySelector('.sc-board'); const q = (e) => { const b = e.getBoundingClientRect(); return [Math.round(b.left), Math.round(b.top), Math.round(b.width), Math.round(b.height), Math.round(b.right), Math.round(b.bottom)]; }; return { sc: q(sc), film: q(film), board: q(board), boardText: board.textContent }; });
@@ -338,7 +340,7 @@ test('#3213 88-1 768 폭 러비톡: 답장 뒤 영상이 폭을 다 쓰고 대�
   await board(b.p).locator('#send').click(); await count(a, 2);
   await board(a.p).locator('#send').click(); await count(a, 3);
   const reply = await geo(a.p);
-  assert.match(reply.boardText, /1:55/, '셋째 장면(가로 영상)이 대화에 있다');
+  assert.match(reply.boardText, /4:12/, '셋째 장면(가로 영상)이 대화에 있다');
   assert.ok(Math.abs(reply.film[2] - reply.sc[2]) <= 4, '답장 뒤 영상이 폭을 다 쓴다 ' + JSON.stringify(reply));
   assert.ok(reply.film[3] < reply.film[2] && reply.film[3] >= 200, '가로 영상 비율 ' + reply.film);
   assert.ok(reply.board[1] >= reply.film[5] - 1, '대화는 영상 아래 ' + JSON.stringify(reply)); assert.ok(reply.board[3] >= 100, '대화 칸이 보인다 ' + JSON.stringify(reply));
