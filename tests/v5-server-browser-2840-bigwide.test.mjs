@@ -73,7 +73,7 @@ test('#3213 36-7: 메모의 종이는 트리에 남고 보는 사람이 고른 �
   await q.keyboard.press('Escape'); await q.waitForTimeout(200);
   // 다시 열면 주인이 고른 종이로 돌아오고, 주인의 트리도 그대로다
   await b.go('/v51/'); await open51(b, SHARE); await big(q); assert.equal(await q.evaluate(() => document.documentElement.dataset.paper || ''), '', '다시 열어도 속마음을 열기 전에는 순간 종이가 보이지 않는다');
-  await dev.go('/v51/'); await open51(dev, key); await big(p); assert.equal(await p.evaluate(() => document.documentElement.dataset.paper), 'pink', '주인의 종이는 그대로다'); await dev.go('/v51/'); await booted(p);
+  await dev.go('/v51/'); await open51(dev, key); await big(p); await until(p, () => !!document.documentElement.dataset.paper); assert.equal(await p.evaluate(() => document.documentElement.dataset.paper), 'pink', '주인의 종이는 그대로다');      // 종이의 값 파일은 늦게 받는다 await dev.go('/v51/'); await booted(p);
   // [크게]는 늘 보이고 읽기만 된다. 앞뒤 넘기기의 개수에도 나만 보는 메모가 드러나지 않는다
   writes.length = 0;
   await q.locator('#bigBar .ppTools button', { hasText: '크게' }).click(); await q.locator('#paperBig[open]').waitFor();

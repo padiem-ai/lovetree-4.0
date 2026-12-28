@@ -142,6 +142,7 @@ const shows=[];let awake=false;
 function wake(){if(!free())return;awake=true;for(const s of shows)s.play?.()}
 function rest(){awake=false;for(const s of shows)s.rest?.()}
 document.addEventListener('visibilitychange',()=>document.hidden?rest():wake());
+document.addEventListener('close',()=>setTimeout(wake,60),true);      // 다른 창 때문에 못 시작한 칸은 그 창이 닫힌 뒤에
 function near(box,make,room='900px'){
  box.classList.add('wait');      // 받기 전에도 다 선 뒤의 높이를 지킨다(door.css). 아래 칸이 밀리지 않는다
  const eye=new IntersectionObserver(l=>{if(!l.some(e=>e.isIntersecting))return;eye.disconnect();Promise.resolve(make()).then(s=>{box.classList.remove('wait');shows.push(s);if(awake)s.play?.()},()=>eye.observe(box))},{root:host,rootMargin:room});
