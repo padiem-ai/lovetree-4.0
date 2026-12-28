@@ -124,8 +124,8 @@ test('#3213 친구가 보낸 놀이: 첫 화면에서 친구의 결과를 말하
   await b.go('/v51/tree?t=' + sid); await until(p, () => TreePage.tree?.play?.pack === 'laugh-bts'); await p.locator('#treeAgain').click(); await board(p).locator('#gotGo').waitFor();
   assert.match(await board(p).innerText(), /친구가 보냈어요[\s\S]*친구는 3번째에서 웃었어요\. 이길 수 있어요\?/); assert.equal(await p.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
   await board(p).locator('#gotGo').click(); for (let i = 1; i <= 8; i += 1) { await until(p, (i) => document.getElementById('arcade').shadowRoot.querySelector('.bar .count')?.textContent === i + ' / 8', i); await board(p).getByRole('button', { name: '참았다', exact: true }).click(); }
-  await until(p, () => location.pathname === '/v51/result' && !!document.getElementById('packEnd')); assert.match(await p.locator('#packEnd .pkPal').innerText(), /네가 이겼어! 친구보다 더 버텼어/);
-  await p.locator('#packEnd .pkBack').click(); await until(p, () => document.getElementById('share').open);
+  await until(p, () => location.pathname === '/v51/result' && !!document.getElementById('packEnd')); assert.match(await p.locator('#packEnd .pkPal:not(.pkDare)').innerText(), /네가 이겼어! 친구보다 더 버텼어/);
+  await p.locator('#packEnd .pkPal:not(.pkDare) .pkBack').click(); await until(p, () => document.getElementById('share').open);
   assert.deepEqual([a.errors, b.errors], [[], []]);
 });
 

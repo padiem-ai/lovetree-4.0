@@ -7,6 +7,7 @@
     "/v41/",
     "/v51/door",
     "/v51/story",
+    "/v51/guess/",
     "/t/*",
     "/u/*",
     "/robots.txt",

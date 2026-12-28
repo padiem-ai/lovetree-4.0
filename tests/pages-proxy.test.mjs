@@ -670,6 +670,7 @@ const AUDITED_FUNCTION_FETCHES = [
   { file: 'functions/index.js', fn: 'onRequest', callee: 'env.ASSETS.fetch', kind: 'asset' },
   { file: 'functions/v41/index.js', fn: 'onRequest', callee: 'env.ASSETS.fetch', kind: 'asset' },
   { file: 'functions/_lib/play-preview.mjs', fn: 'serveApp', callee: 'env.ASSETS.fetch', kind: 'asset' },
+  { file: 'functions/_lib/guess-preview.mjs', fn: 'serveGame', callee: 'env.ASSETS.fetch', kind: 'asset' },
   { file: 'functions/_lib/story-preview.mjs', fn: 'readBook', callee: 'fetcher', kind: 'preview' },
   { file: 'functions/_lib/story-preview.mjs', fn: 'createStoryPreview', callee: 'fetch', kind: 'forwarder' },
   { file: 'functions/_lib/story-preview.mjs', fn: 'serveApp', callee: 'env.ASSETS.fetch', kind: 'asset' }
