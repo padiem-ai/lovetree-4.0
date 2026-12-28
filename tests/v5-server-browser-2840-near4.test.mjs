@@ -56,7 +56,7 @@ test('#3376 다가가기의 목록: 멤버로 찾으면 그 멤버의 공연만 
 });
 
 test('#3376 티켓북: 내 속마음은 이 기기에만 남고, 서버로 가지 않으며, 티켓 그림에 넣고 뺄 수 있고, 나가면 비워진다', opts(150000), async (t) => {
-  const { browser, origin } = await start(t);
+  const { browser, origin } = await start(t, { noTables: true });
   for (const width of [1366, 390]) {
     const { ctx, p, errors } = await visitor(browser, origin, { as: 'subject-a', width, height: 844 }), sent = []; p.on('request', (r) => { if (r.method() !== 'GET') sent.push(r.postData() || ''); });
     await sit(p); await at(p, 60 + (width < 700 ? 40 : 0)); await pick(p); await said(p, '내 트리에 담았어'); await p.goto(origin + '/v51/vip/?list=1'); await list(p); await until(p, () => !document.querySelector('.walGo').hidden); await p.locator('.walGo').click(); await p.locator('.tkWal').waitFor(); assert.equal(await p.locator('.tkWal h2').innerText(), '티켓북'); assert.equal(await p.locator('.wGuide span').count(), 3);
@@ -75,7 +75,7 @@ test('#3376 티켓북의 모두의 속마음: 티켓북을 열 때 받고, 캐�
     const { ctx, p, errors } = await visitor(browser, origin, { as: 'subject-a', width, height: 844 }), got = []; p.on('request', (r) => { if (/says/.test(new URL(r.url()).pathname)) got.push(r.url()); });
     await sit(p); await at(p, 60 + (width < 700 ? 40 : 0)); await pick(p); await said(p, '내 트리에 담았어'); await p.goto(origin + '/v51/vip/?list=1'); await list(p); assert.deepEqual(got, [], '열기 전에는 받지 않는다');
     await p.locator('.walGo').click(); const few = p.locator('.syFew').first(); await few.locator('p').nth(1).waitFor(); assert.equal(await few.locator('p').count(), 2); assert.match(await few.locator('> b').innerText(), /^모두의 속마음 \d+$/);
-    await p.locator('.sayB').first().click(); const box = p.locator('#says9'); await box.waitFor(); const n = await box.locator('.syOne').count(); assert.ok(n >= 5); assert.equal(await box.locator('.syH small', { hasText: '러브트리 캐릭터' }).count(), n);
+    await p.locator('.sayB').first().click(); const box = p.locator('#says9'); await box.locator('.syOne').first().waitFor(); const n = await box.locator('.syOne').count(); assert.ok(n >= 5); assert.equal(await box.locator('.syH small', { hasText: '러브트리 캐릭터' }).count(), n);
     const small = await box.locator('button').evaluateAll((l) => l.map((b) => { const r = b.getBoundingClientRect(), more = -2 * (parseFloat(getComputedStyle(b, '::after').top) || 0); return [r.width, r.height + more]; }).filter(([w, h]) => w < 44 || h < 44).length); assert.equal(small, 0); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.querySelector('.syC').scrollWidth <= document.querySelector('.syC').clientWidth));
     await box.locator('textarea').fill('창에서 쓴 한 줄'); await p.keyboard.press('Escape'); assert.equal(await box.count(), 0); assert.equal(await p.locator('.tkWal').count(), 1, '말 창만 닫힌다'); assert.equal(await p.locator('.wSay textarea').first().inputValue(), '창에서 쓴 한 줄'); assert.equal(await p.evaluate(() => document.activeElement.className), 'sayB');
     assert.deepEqual(errors, []); await ctx.close();
@@ -83,7 +83,7 @@ test('#3376 티켓북의 모두의 속마음: 티켓북을 열 때 받고, 캐�
 });
 
 test('#3376 공연장과 공연 끝의 속마음: 적은 한 줄과 느낌이 두 곳에서 같고, 이 기기에만 남으며, 아직 없는 단추는 없다', opts(120000), async (t) => {
-  const { browser, origin } = await start(t);
+  const { browser, origin } = await start(t, { noTables: true });
   for (const width of [1366, 390]) {
     const { ctx, p, errors } = await visitor(browser, origin, { as: 'subject-a', width, height: 844 }), sent = [], box = p.locator('#says9'); p.on('request', (r) => { if (r.method() !== 'GET') sent.push(r.postData() || ''); });
     await sit(p); await p.locator('#seat .vx').click(); await until(p, () => vip.s.state === 'hall' && !vip.s.busy); await p.locator('#hallSay').click(); await box.waitFor(); await box.locator('textarea').fill('무대 한 줄 ' + width); await box.locator('.syFs button', { hasText: '멋짐' }).click(); await box.locator('.sySt', { hasText: '저장했어' }).waitFor();

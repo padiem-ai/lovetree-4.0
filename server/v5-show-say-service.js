@@ -24,10 +24,10 @@ export function createV5ShowSayService({ repo, gate, report, autoModeration = nu
   return {
     async list({ subjectId, show }) {
       const showKey = cleanShow(show);
-      // 손님에게는 회원의 글을 주지 않는다(발견 목록과 같은 규칙).
-      if (!subjectId) return { on: true, says: [], mine: null };
-      const got = await repo.list({ productId, showKey, viewerSubjectId: subjectId, limit: V5_SAY_LIMITS.list });
+      const got = await repo.list({ productId, showKey, viewerSubjectId: subjectId, limit: subjectId ? V5_SAY_LIMITS.list : 1 });
       if (got.missing) return { on: false, says: [], mine: null };
+      // 손님에게는 회원의 글을 주지 않는다(발견 목록과 같은 규칙). 켜졌는지만 답한다.
+      if (!subjectId) return { on: true, says: [], mine: null };
       const others = got.rows.filter(row => row.subjectId !== subjectId);
       const { people, hiddenPosts } = await gate.look(subjectId, others.map(row => row.subjectId));
       return {
