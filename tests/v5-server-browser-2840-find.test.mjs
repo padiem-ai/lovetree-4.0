@@ -169,3 +169,14 @@ test('찾기의 [사람]: 그룹 이름으로 이름 책의 멤버까지 나오�
   await p.reload(); await ready(p, 'tester_a'); await p.locator('#pnCollect[aria-pressed=true]').waitFor({ timeout: 10000 }); await p.locator('#pnRail .pnCard').first().waitFor({ timeout: 10000 });
   assert.deepEqual(await p.evaluate(() => account.collects()), ['u:에이티즈 홍중'], '화면의 번호 그대로 돌아온다'); assert.deepEqual(me.errors, [], '화면 오류 0');
 });
+
+test('#3376 찾기: 찾는 말이 든 주소로 바로 들어오면 ‹ 와 브라우저의 뒤로가 앞 화면으로 간다', OPT, async (t) => {
+  const { server, browser } = await start(t);
+  const me = await device(browser, server.origin, { width: 390 }), { p } = me;
+  await save(p, '내 바다', [row('a-find-0001', '모래사장')]);
+  const enter = async () => { await me.go('/v51/trees'); await ready(p, 'tester_a'); await me.go('/v51/find?q=' + encodeURIComponent('모래')); await p.waitForFunction(() => document.querySelector('#brBody .finds b')?.textContent === '모래사장', null, { timeout: 8000 }); };
+  const out = () => p.waitForFunction(() => location.pathname === '/v51/trees', null, { timeout: 5000 });
+  await enter(); await p.locator('#browse .brBack').click(); await out();
+  await enter(); await p.locator('#findWords').fill('모래사'); await p.waitForTimeout(200); await p.goBack(); await out();
+  assert.deepEqual(me.errors, [], '화면 오류 0');
+});
