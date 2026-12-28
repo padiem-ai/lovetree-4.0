@@ -121,9 +121,10 @@ import Guide from '/v5/limone/guide.js';
    if(k==='wall'){await wait(2200);if(!ok())return}void film(k,ok)      // 영상 벽은 돌다가 하나가 앞으로 나온다
  }
  // 다음 장면의 영상을 소리 없이 그 초에 걸어 둔다. 차례가 오면 사진을 거치지 않고 바로 나온다. 그동안 트리 화면이 준비하거나 거두는 것은 막는다
- const SPOT9={book:0,lp:0,calendar:9,vine:4,mind:0,index:0,path:0,wall:-1},warm0=makePlayer.warm,cool0=makePlayer.cool;let prime9='';
+ const SPOT9={book:0,lp:0,calendar:9,vine:4,mind:0,index:0,path:0,wall:-1},warm0=makePlayer.warm,cool0=makePlayer.cool;let prime9='',late9=0;
  makePlayer.warm=(m,quiet)=>prime9&&prime9!==m?.id?Promise.resolve(false):warm0(m,quiet);makePlayer.cool=()=>{if(!prime9)cool0()};
- function prime(k){if(innerWidth<=760&&['wall','vine'].includes(k))return;const t=SITE.trees[+String(made[k]||'').slice(1)],m=t?.moments[k==='wall'?t.moments.findIndex(x=>x.id===D.h2h?.[0]?.[0]):SPOT9[k]];if(!m)return;prime9=m.id;void warm0(m,!on9)}
+ function prime(k){if(innerWidth<=760&&['wall','vine'].includes(k))return;hushYT();if(!window.YT?.Player?.hushed){clearTimeout(late9);late9=setTimeout(()=>prime(k),120);return}      // 소리 없이 만드는 장치가 선 뒤에만 건다
+  const t=SITE.trees[+String(made[k]||'').slice(1)],m=t?.moments[k==='wall'?t.moments.findIndex(x=>x.id===D.h2h?.[0]?.[0]):SPOT9[k]];if(!m)return;prime9=m.id;void warm0(m,!on9)}
  // 지금 장면의 영상이 나온 다음에 준비한다(먼저 하면 지금 것이 밀린다)
  let soonK='',lit9=0;setInterval(()=>{if(soonK&&!held&&(makePlayer.last?.playing()&&performance.now()-lit9>1200||performance.now()-lit9>9000)){const k=soonK;soonK='';prime(k)}},300);
  // 지나간 뒤에는 이 창의 어떤 재생기도 다시 켜지지 않게 붙잡는다
