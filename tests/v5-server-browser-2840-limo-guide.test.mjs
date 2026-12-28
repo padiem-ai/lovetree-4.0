@@ -52,12 +52,12 @@ test('#3215 처음 한 번의 말풍선과 손가락: 트리를 열 때마다 �
   await up(dev, '/v51/tree?t=' + key); await p.waitForTimeout(2500); assert.equal(await tip.count(), 0, '다 본 것은 다시 나오지 않는다');
   // 내 메뉴 → 사용법. 말풍선과 화면 안내는 함께 나오지 않는다.
   await p.evaluate(() => { localStorage.setItem('lt72.how.all', '1'); localStorage.removeItem('lt72.brandHintSeen'); }); await up(dev, '/v51/'); await oldHome(p); await p.locator('#brandHint').waitFor({ timeout: 5000 });
-  await p.locator('#meGo').click(); await p.locator('#mine [data-to=help]').click(); await p.locator('#mine [data-to=use]').click(); await p.locator('#mine .mnGuide').click(); await p.locator('#tutor').waitFor({ timeout: 8000 });
-  assert.deepEqual(await p.evaluate(() => [document.activeElement.classList.contains('ttGo'), !!document.getElementById('brandHint')?.getClientRects().length]), [true, false], '불러서 열면 초점이 안으로');
-  const at = p.locator('#tutor .ttBar b'); await p.locator('#tutor .ttBar button', { hasText: '›' }).click(); assert.match(await at.textContent(), /^2 \/ \d+$/);
-  await p.keyboard.press('Escape'); await p.waitForFunction(() => !Guide51.on && !document.getElementById('tutor') && document.activeElement !== document.body, null, { timeout: 3000 });
+  await p.locator('#meGo').click(); await p.locator('#mine [data-to=help]').click(); await p.locator('#mine [data-to=use]').click(); await p.locator('#mine .mnGuide').click(); await p.locator('#learnPick .c').first().click(); await p.locator('#learn .lnMean').waitFor({ timeout: 8000 });
+  assert.deepEqual(await p.evaluate(() => [document.activeElement.classList.contains('yes'), !!document.getElementById('brandHint')?.getClientRects().length]), [true, false], '불러서 열면 초점이 안으로');
+  await p.locator('#learn .yes').click(); await p.locator('#learn .lnSpot:not(.out)').waitFor({ state: 'attached' }); assert.match(await p.locator('#learn .lnBar b').textContent(), /^1 \/ \d+$/);
+  await p.keyboard.press('Escape'); await p.waitForFunction(() => !Guide51.on && !document.getElementById('learn') && document.activeElement !== document.body, null, { timeout: 3000 });
   // AI 창에서도 연다(손님의 AI 창은 로그인 안내다).
-  const g = await device(browser, server.origin, { width: 390 }); await mine(g.p, '내 바다', [['파도 하나']]); await up(g, '/v51/tree?g=s2'); await askFriend51(g.p); await g.p.locator('.hbFoot button', { hasText: '이 화면 배우기' }).click(); await g.p.locator('.ltWalk').waitFor({ timeout: 8000 });      // 휴대폰의 트리 화면은 제 단추를 하나씩 짚어 준다
+  const g = await device(browser, server.origin, { width: 390 }); await mine(g.p, '내 바다', [['파도 하나']]); await up(g, '/v51/tree?g=s2'); await askFriend51(g.p); await g.p.locator('.hbFoot button', { hasText: '이 화면 배우기' }).click(); await g.p.locator('#learn .lnMean', { hasText: '트리' }).waitFor({ timeout: 8000 });
   assert.deepEqual([dev.errors, g.errors], [[], []]);
 });
 
@@ -84,7 +84,8 @@ test('#3215 안내: 열일곱 모양의 친구와 모든 화면에서 있는 단
   await b.p.emulateMedia({ reducedMotion: 'no-preference' }); const rev = await b.p.evaluate(async () => { const before = TreePage.tree.moments.map((m) => m.momentKey).join(), end = Pal51.demo(); await new Promise((ok) => setTimeout(ok, 2600)); const ghosts = document.querySelectorAll('.palGhost').length; await end; return [ghosts, TreePage.tree.moments.map((m) => m.momentKey).join() === before, document.querySelectorAll('.palGhost,.palNote').length, document.querySelector('.palTalk').innerText.split('\n')[0]]; });
   assert.deepEqual(rev, [2, true, 0, '이제 네가 해 봐. 남의 트리라 네 화면에서만 바뀌어'], '시범은 그림만 움직인다'); await b.ctx.close();
   // 다른 화면: 짚는 곳이 모두 있고, 한 바퀴 돌아도 화면은 그대로다.
-  await mockLists(dev.ctx, listData({ trees: 12 }));
+  //   짚기만 하는 화면 안내는 한국어가 아닌 화면의 것이다(한국어는 즐기는 법이 맡는다)
+  await mockLists(dev.ctx, listData({ trees: 12 })); await dev.ctx.addInitScript(() => localStorage.setItem('lt72.lang', 'en'));
   const tour = () => p.evaluate(async () => {
     const out = [], was = LT.here() + ' ' + (TreePage.tree ? TreePage.at : ''); let clicks = 0; Guide51.open(); const box = document.getElementById('tutor'), count = (e) => { if (!e.composedPath().includes(box)) clicks++; }; document.addEventListener('click', count, true); const nums = box.querySelector('.ttBar b'), n = +nums.textContent.split('/')[1];
     for (let i = 0; i < n; i++) {
@@ -96,10 +97,10 @@ test('#3215 안내: 열일곱 모양의 친구와 모든 화면에서 있는 단
   });
   for (const [path, k] of [['', 'home'], ['moments', 'moments'], ['trees', 'trees'], ['lovees', 'lovees'], ['rank', 'rank'], ['space', 'space'], ['tree?t=' + key, 'tree']]) {
     await up(dev, '/v51/' + path); await p.waitForTimeout(1100);
-    const [want, got] = [await p.evaluate((s) => T('tt_' + s).split('|'), k), await tour()];
-    assert.equal(want.length, await p.evaluate((s) => Guide51.SCREEN[s].length, k), k + ': 말과 짚을 곳의 수가 같다'); assert.deepEqual(got.out.map((x) => x[0]), want, k); assert.deepEqual([got.out.filter((x) => x.includes(false)), got.clicks, got.small, got.same], [[], 0, [], true], k);
+    const [all, got] = [await p.evaluate((s) => T('tt_' + s).split('|'), k), await tour()];
+    assert.equal(all.length, await p.evaluate((s) => Guide51.SCREEN[s].length, k), k + ': 말과 짚을 곳의 수가 같다'); assert.deepEqual(got.out.map((x) => x[0]), all.filter((w) => got.out.some((x) => x[0] === w)), k); assert.ok(got.out.length >= all.length - 1, k + ': 지금 화면에 없는 단추만 건너뛴다'); assert.deepEqual([got.out.filter((x) => x.includes(false)), got.clicks, got.small, got.same], [[], 0, [], true], k);
   }
-  await p.evaluate(() => Guide51.open()); await p.locator('#tutor .ttTabs [data-k=menu]').click(); assert.equal(await p.locator('#tutor .ttBar b').textContent(), '1 / 8', '메뉴 여덟 줄'); await p.setViewportSize({ width: 390, height: 844 }); await p.waitForTimeout(700); await p.evaluate(() => Guide51.close()); await up(dev, '/v51/'); await p.waitForTimeout(700); assert.deepEqual((await tour()).small, [], '390 의 누름 칸');
+  await p.evaluate(() => Guide51.open()); await p.locator('#tutor .ttTabs [data-k=menu]').click(); assert.equal(await p.locator('#tutor .ttBar b').textContent(), '1 / 7', '메뉴 일곱 줄'); await p.setViewportSize({ width: 390, height: 844 }); await p.waitForTimeout(700); await p.evaluate(() => Guide51.close()); await up(dev, '/v51/'); await p.waitForTimeout(700); assert.deepEqual((await tour()).small, [], '390 의 누름 칸');
   assert.deepEqual(dev.errors, []);
 });
 
@@ -127,4 +128,49 @@ test('#3215 안내: 가만히 두면 돌아다니고, 영상이 나오거나 움
     const bad = await q.evaluate(() => { const l = Pal51.layer; if (!l?.isConnected || l.hidden) return []; const hit = (a, b) => a.left < b.right - 1 && a.right > b.left + 1 && a.top < b.bottom - 1 && a.bottom > b.top + 1, frames = Limo51.films(); return [...l.querySelectorAll('.palMe,.palTalk:not([hidden])')].filter((e) => frames.some((f) => hit(e.getBoundingClientRect(), f))).map((e) => e.className); }); assert.deepEqual(bad, [], s); await press51(q, '#seeBig'); await q.waitForTimeout(300);
   }
   assert.deepEqual(d.errors, []); await d.ctx.close();
+});
+
+test('#3376 처음 배우기: 책 단추로 목록을 열고, 손가락이 눌러 보이는 동안 재생기를 가리지 않으며, 보여 주기만 할 뿐 아무것도 저장하지 않는다', { skip: REQUIRE ? false : skip, timeout: 240000 }, async (t) => {
+  const server = await start(), browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  await Promise.all([1366, 390].map(async (width) => {
+    const dev = await device(browser, server.origin, { width }), { p } = dev, sent = [], got = []; await p.setViewportSize({ width, height: width < 500 ? 844 : 900 }); await p.emulateMedia({ reducedMotion: 'no-preference' });
+    await p.addInitScript(() => localStorage.setItem('lt72.learn.speed', '2')); p.on('request', (r) => got.push(new URL(r.url()).pathname)); await up(dev, '/v51/'); await p.waitForTimeout(1200);
+    assert.deepEqual(got.filter((x) => /learn\/(learn|lessons|practice)|\/docs\//.test(x)), [], width + ': 처음 여는 화면에서는 받지 않는다');
+    if (width > 1000) await p.locator('#learnGo').click(); else await p.evaluate(() => Guide51.pick());
+    await p.locator('#learnPick[open]').waitFor({ timeout: 8000 });
+    const list = await p.evaluate(async () => { const { ORDER } = await import('/v51/learn/lessons.js'), d = document.getElementById('learnPick'), small = [...d.querySelectorAll('button')].filter((b) => { const r = b.getBoundingClientRect(), a = getComputedStyle(b, '::after'); return Math.max(r.width, parseFloat(a.width) || 0) < 43.5 || Math.max(r.height, parseFloat(a.height) || 0) < 43.5; }).map((b) => b.textContent); return [d.querySelectorAll('.c').length === ORDER.length, d.querySelector('.ev9 small').textContent.includes('메뉴 ' + ORDER.length + '개'), small, d.scrollWidth <= d.clientWidth + 1]; });
+    assert.deepEqual(list, [true, true, [], true], width + ': 단원 수는 센 것이고 누름 칸은 44px'); await p.locator('#learnPick .x').click();
+    // 속마음과 댓글 단원: 연습 트리에 적어 보이지만 서버로는 아무것도 가지 않는다
+    p.on('request', (r) => { if (new URL(r.url()).origin === server.origin && r.method() !== 'GET') sent.push(r.method() + ' ' + new URL(r.url()).pathname); });
+    await p.evaluate(async () => (await import('/v51/learn/learn.js')).start('note', 0, true)); const seen = new Set(), over = []; let end = '';
+    for (const till = Date.now() + 150000; Date.now() < till && !end;) {
+      const s = await p.evaluate(() => {
+        const b = document.getElementById('learn'), e = b?.querySelector('.lnEnd'); if (!b || e) return { end: e?.querySelector('h2')?.textContent || '닫힘' }; if (b.querySelector('.lnSpot').classList.contains('out')) return {};
+        const hit = (x, y) => x.left < y.right - 1 && x.right > y.left + 1 && x.top < y.bottom - 1 && x.bottom > y.top + 1, films = [...document.querySelectorAll('iframe')].filter((n) => n.offsetWidth > 120 && n.getClientRects().length && getComputedStyle(n).visibility !== 'hidden').map((n) => n.getBoundingClientRect());
+        return { say: b.querySelector('.lnSay b')?.textContent, over: ['.lnBar', '.lnSay'].some((q) => films.some((f) => hit(f, b.querySelector(q).getBoundingClientRect()))) };
+      });
+      if (s.end) end = s.end; if (s.say) { seen.add(s.say); over.push(s.over); } await p.waitForTimeout(150);
+    }
+    let run = 0, most = 0; for (const x of over) { run = x ? run + 1 : 0; most = Math.max(most, run); }      // 재생기가 막 뜬 순간의 한 번(0.25초)은 바로 비켜선다
+    assert.match(end, /속마음과 댓글.*다 봤어요/); assert.ok(seen.size >= (width < 500 ? 8 : 15), width + ': 걸음 ' + seen.size); assert.ok(most <= 3, width + ': 재생기에 이어서 걸친 수 ' + most); assert.deepEqual(sent, [], width + ': 저장 0');
+    await p.keyboard.press('Escape'); await p.waitForFunction(() => !document.getElementById('learn')); assert.deepEqual(dev.errors, []); await dev.ctx.close();
+  }));
+});
+
+test('#3376 사용 설명서: 모든 쪽이 열리고 끊긴 길이 없으며, 찾기와 목차가 되고, [해 보기]는 그 창을 바로 연다', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
+  const server = await start(), browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  for (const width of [1366, 390]) {
+    const dev = await device(browser, server.origin, { width }), { p } = dev; await dev.go('/v51/docs/'); await p.locator('#dMain h1').waitFor();
+    const all = await p.evaluate(async () => {
+      const ids = DOCS.flatMap((g) => g.pages.map((x) => x.id)), bad = [];
+      for (const id of ids) { location.hash = id; await new Promise((ok) => setTimeout(ok, 25)); const m = document.getElementById('dMain'); if (!m.querySelector('h1')?.textContent || document.documentElement.scrollWidth > innerWidth) bad.push(id); for (const a of m.querySelectorAll('a[href^="#"]')) if (!ids.includes(a.getAttribute('href').slice(1))) bad.push(id + ' → ' + a.getAttribute('href')); }
+      return [new Set(ids).size === ids.length, bad];
+    });
+    assert.deepEqual(all, [true, []], String(width));
+    if (width < 500) { await p.locator('#dMenu').click(); assert.equal(await p.locator('#dNav').isVisible(), true); }
+    await p.locator('#dFind input').fill('티켓'); await p.waitForFunction(() => /티켓/.test(document.getElementById('dMain').textContent)); assert.deepEqual(dev.errors, []); await dev.ctx.close();
+  }
+  const dev = await device(browser, server.origin, { width: 1366 }); await up(dev, '/v51/?do=add'); await dev.p.waitForFunction(() => Composer.on, null, { timeout: 8000 }); assert.deepEqual(dev.errors, []);
 });

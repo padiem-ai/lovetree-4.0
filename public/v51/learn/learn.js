@@ -17,7 +17,7 @@ const SPEED = [['느리게', 1.55], ['보통', 1], ['빠르게', 0.62]]; let sp 
 const FG = '<svg viewBox="0 0 44 54" aria-hidden="true"><path d="M10 26V9a6 6 0 0 1 12 0v13l10 2a7 7 0 0 1 6 7v9a10 10 0 0 1-10 10h-8a10 10 0 0 1-8-4L4 37a4.500 4.500 0 0 1 6-6z"/></svg>';
 const IC = { play: 'M7 4.500v15l12-7.500Z', stop: 'M7 5v14M17 5v14', again: 'M4.500 12a7.500 7.500 0 1 0 2.400-5.500M4.500 4v4.500H9' }, ic = (k) => '<svg viewBox="0 0 24 24" aria-hidden="true" fill="' + (k === 'play' ? 'currentColor' : 'none') + '" stroke="currentColor" stroke-width="2.400" stroke-linecap="round" stroke-linejoin="round"><path d="' + IC[k] + '"/></svg>';
 
-let box = null, dim, spot, hand, say, nums, go, bar, spB, rows = [], run = true, tick = 0, mine = 0, self = false, node = null, pressed = false, lost = 0, watch = 0, home = null, films = [];
+let box = null, dim, spot, hand, say, nums, go, bar, spB, rows = [], run = true, tick = 0, mine = 0, self = false, node = null, pressed = false, lost = 0, watch = 0, home = null, films = [], resume = null;
 const cover = (c) => globalThis.LnCover?.(c);
 
 // ---------- 재생기: 덮지 않고, 어쩔 수 없을 때만 쉬게 한다 ----------
@@ -146,7 +146,7 @@ function stepsOf(k) {
 }
 export function start(k, from = 0, again = false) {
   if (!LESSONS[k]) return; const keep = chain.on; close(again === 'on'); chain.on = keep;
-  if (app()) { home = Reach.mark(() => $('limoBall'), () => $('meGo'), () => $('brandToggle')); try { LT.quiet(); Sift.close(); Ask51.close(); } catch { /* 닫을 것이 없다 */ } }
+  if (app()) { home = Reach.mark(() => $('limoBall'), () => $('meGo'), () => $('brandToggle')); try { resume = Limo51.hush(); Sift.close(); Ask51.close(); } catch { /* 닫을 것이 없다 */ } }
   now.id = k; rows = stepsOf(k); LESSONS[k].begin?.(); run = !still(); node = null; document.documentElement.dataset.learning = '1';
   box = el('div'); box.id = 'learn'; box.popover = 'manual'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', LESSONS[k].name);
   dim = el('i', 'lnDim out'); spot = el('i', 'lnSpot out'); spot.style.cssText = 'left:50%;top:50%;width:0;height:0'; hand = el('i', 'lnHand'); hand.innerHTML = FG; hand.style.transform = 'translate(' + innerWidth / 2 + 'px,' + innerHeight * 0.6 + 'px)'; say = el('p', 'lnSay'); say.setAttribute('role', 'status'); say.style.cssText = 'left:50%;top:-200px';
@@ -178,7 +178,7 @@ function end() {
 export function close(keep = false) {
   cancelAnimationFrame(loop); if (keep !== true) cover(null); delete document.documentElement.dataset.learning; if (!box) return;
   const live = now.at >= 0 && !box.querySelector('.lnEnd'), had = box.contains(document.activeElement), to = home; mine++; clearTimeout(tick); clearInterval(watch); removeEventListener('resize', place); document.removeEventListener('scroll', place, true); chain.on = false; box.remove(); box = null; node = null; home = null; rest([]);
-  if (live) LESSONS[now.id]?.end?.(); if (had && to) Reach.back(to);
+  if (live) LESSONS[now.id]?.end?.(); if ((had || document.activeElement === document.body) && to) Reach.back(to); const on = resume; resume = null; on?.();      // 보던 영상이 그 자리에 그대로 있으면 잇는다
 }
 // ---------- 목록 ----------
 export function pick() {
