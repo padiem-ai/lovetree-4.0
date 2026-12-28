@@ -134,7 +134,9 @@ const Taste=(()=>{
  }
  // 처음 한 번만 묻는다: 담은 것이 아직 적은 사람이 홈에 왔고, 다른 창이 떠 있지 않을 때. 답하지 않고 닫아도 다시 묻지 않는다.
  // busy: 지금 물으면 안 되는가. 이미 무언가 하고 있으면 끼어들지 않고 다음에 묻는다. 창을 받기 전과, 다 받아 열기 바로 전에 두 번 본다.
- const busy=()=>!!(!Store.nick||Store.trees.length>1||saved().asked||$('moments').hidden||$('myhome').hidden||!document.getElementById('composer')?.hidden||!document.getElementById('findAddPanel')?.hidden||document.querySelector('dialog[open],#askBox:not([hidden])')||document.activeElement&&document.activeElement!==document.body);
+ //   차례는 디자인 11판과 같다: 가입 → 홈에서 친구 고르기 → "처음이지?" 한 번(firstlook.js). 하던 일이 있으면 그 일이 끝난 뒤에 나온다.
+ const doing=()=>!!(LT.here().split('?')[0]!=='/'||$('door').hidden||!document.getElementById('composer')?.hidden||!document.getElementById('findAddPanel')?.hidden||globalThis.Arcade?.on||globalThis.Guide51?.on||document.querySelector('dialog[open],#askBox:not([hidden]),.ltWalk')||document.activeElement?.matches('input,textarea,select,iframe,[contenteditable]'));
+ const busy=()=>!!(!Store.nick||saved().asked||Store.trees.length>1||doing());
  let coming=false;
  function ask(){
   if(coming||busy())return;
@@ -142,9 +144,19 @@ const Taste=(()=>{
   coming=true;
   import('/v51/welcome.js').then(async w=>{
    await w.ready;coming=false;if(Store.nick!==who||busy())return;      // 받는 동안 다른 일을 시작했으면 열지 않는다. '물어봤다'도 남기지 않아 다음에 묻는다
-   const had=known();keep({asked:true});if(!had)w.open()      // 닫거나 건너뛰어도 계정에 '물어봤다'가 남아 다시 묻지 않는다(welcome.js)
+   const had=known();keep({asked:true});if(!had){storeLocal('firstLook','due');w.open()}      // 닫거나 건너뛰어도 계정에 '물어봤다'가 남아 다시 묻지 않는다(welcome.js)
   }).catch(()=>LT.toast(T('listLoadFailed'),[T('loadFailedRetry'),()=>welcome()]))      // 받지 못하면 coming 을 그대로 두어 이 화면에서는 한 번만 알린다
  }
+ // "처음이지?": 저절로 뜰 때는 친구 고르기를 마친 이 회원에게 한 번(firstLook 표시). 도움말에서는 look() 으로 언제든 연다.
+ let looking=false;
+ const look=()=>void import('/v51/firstlook.js').then(async f=>{await f.ready;await f.open()}).catch(()=>LT.toast(T('listLoadFailed'),[T('loadFailedRetry'),()=>look()]));
+ function first(){
+  if(looking||doing())return;
+  if(Lang.now!=='ko'){storeLocal('firstLook',null);return}
+  looking=true;const who=Store.nick;
+  import('/v51/firstlook.js').then(async f=>{await f.ready;if(await f.open(()=>Store.nick===who&&!doing()))storeLocal('firstLook',null);looking=false}).catch(()=>{})      // 못 받으면 이 화면에서는 다시 하지 않고 다음에 들어올 때 나온다
+ }
+ setInterval(()=>{if(document.hidden||!Store.nick||!document.documentElement.classList.contains('up'))return;if(readLocal('firstLook')==='due')first();else ask()},1000);
  // ---------- 홈의 취향 칩 줄과 그 아래 한 줄(확정 디자인 v7.12 home.js 의 likes): 칩을 바꾸면 다른 러비가 담은 것이 바뀐다 ----------
  const bar=$('likesBar'),chips=$('likes'),edit=$('likesEdit'),row=$('laneLike'),title=$('laneLikeName'),why=row.querySelector('.laneWhy'),rail=row.querySelector('.rail');let forgetting=false;
  edit.onclick=()=>open();      // [이건 잊어 줘]는 디자인에 없어 화면에 두지 않는다. 하는 일은 forget 에 남아 있다
@@ -180,5 +192,5 @@ const Taste=(()=>{
   };
   chips.replaceChildren(...list.map(({k})=>{const b=button('',name(k),()=>show(k));b.dataset.k=k;return b}));show(now)
  }
- return {name,fits,forgets,count,auto,keys,saved,only,open,welcome,choose,ask,paint,hide,put,forget,get mine(){return mine()}}
+ return {name,fits,forgets,count,auto,keys,saved,only,open,welcome,look,choose,ask,paint,hide,put,forget,get mine(){return mine()}}
 })();

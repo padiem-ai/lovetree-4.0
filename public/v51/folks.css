@@ -24,3 +24,13 @@ dialog#record[open]{align-items:stretch;text-align:left;gap:0}dialog#record>*{wi
 .wcMove{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;width:100%;box-sizing:border-box;margin-top:6px;padding:16px;border-radius:22px;background:color-mix(in srgb,var(--ink) 6%,transparent)}.wcMove b{width:100%;text-align:center;font-size:17px;font-weight:800;margin-bottom:4px}.wcMove button{height:46px;padding:0 20px;border-radius:23px;font-size:16px;font-weight:780}
 /* 5.1: 보이는 크기는 그대로 두고 누름 칸만 44px 로 */
 :is(.wcBack,.wcX,#record .mnX,.fp .fpGot,.fp .fpBack){position:relative}:is(button.wcBack,.wcX,#record .mnX,.fp .fpGot,.fp .fpBack)::after{content:"";position:absolute;inset:min(0px,calc(50% - 22px))}#welcome h2{outline:0}.wcFail{color:var(--ink)}#welcome .wcFail button{min-height:44px;padding:0 6px;border:0;background:none;font-weight:800;text-decoration:underline;text-underline-offset:4px}
+/* 친구 고르기: 같은 일에 저마다 하는 말(디자인 11판) */
+.wcHear{margin-top:14px;display:grid;gap:10px}
+.wcHear [hidden]{display:none!important}
+#welcome .wcAsk{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:48px;padding:0 2px;border:0;background:none;color:inherit;text-align:left;font-size:17px;font-weight:760}
+.wcAsk span{flex:none;font-size:14px;font-weight:640;opacity:.68;text-decoration:underline;text-underline-offset:4px}
+.wcHear .wcSay{margin:0;padding:14px 16px;border-radius:18px 18px 18px 5px;background:color-mix(in srgb,var(--ink) 7%,transparent);font-size:17px;line-height:1.45;font-weight:640;text-align:left}
+.wcHear .wcSay b{display:block;font-size:14px;opacity:.7;margin-bottom:2px}
+.wcBlind{display:grid;gap:7px}
+#welcome .wcBlind button{min-height:46px;padding:10px 15px;border:0;border-radius:16px 16px 16px 5px;background:color-mix(in srgb,var(--ink) 7%,transparent);color:inherit;text-align:left;font-size:16px;line-height:1.35;font-weight:620}
+#welcome .wcMode{justify-self:start;min-height:44px;padding:0 2px;border:0;background:none;color:inherit;font-size:15px;font-weight:680;text-decoration:underline;text-underline-offset:4px}
