@@ -48,7 +48,7 @@ const VIP_SET = /^vip1633\.(?:ahead|loop|sort|ticketMat|autoTold|stickTold|howTo
 export const vipKeys = (box) => Object.keys(box).filter((k) => k.startsWith('vip1633.') && !VIP_SET.test(k));
 export function dropVip(mark = '') {
   for (const kind of ['localStorage', 'sessionStorage']) try {
-    const box = globalThis[kind]; for (const k of [...vipKeys(box), 'lt72.seenVip', 'lt72.vipFrom', 'vip1633.away.' + mark]) box.removeItem(k);
+    const box = globalThis[kind]; for (const k of [...vipKeys(box), 'lt72.seenVip', 'lt72.vipFrom', 'lt72.at', 'lt72.sel', 'vip1633.away.' + mark]) box.removeItem(k);
   } catch {}
 }
 // 이 회원의 것을 이 기기에서 삭제한다(나가기 · 탈퇴).

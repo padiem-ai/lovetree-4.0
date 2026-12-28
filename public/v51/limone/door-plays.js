@@ -84,6 +84,6 @@ export function playshow(host,free){
   while(live()){face();rail?.cancel();rail=chips[at].lastChild.animate([{width:'0%'},{width:'100%'}],{duration:MS[SHOW[at][0]]+(SHOW[at][0]==='cup'?0:5000),fill:'forwards'});make9=false;try{const id9=SHOW[at][0];await PLAY[id9](live);if(id9!=='cup'&&live())await outro(id9,live)}catch(e){await nap(2500)}if(!live())return;at=(at+1)%SHOW.length}}
  const play=()=>{if(on||!seen||!free())return;on=true;loop()},rest=()=>{on=false;run++;rail?.cancel();K.hold(false)};
  face();let w0=stage.clientWidth;new ResizeObserver(()=>{if(Math.abs(stage.clientWidth-w0)<2)return;w0=stage.clientWidth;if(on)loop();else face()}).observe(stage);
- new IntersectionObserver(([e])=>{seen=e.intersectionRatio>=.45;seen?play():rest()},{threshold:[0,.45]}).observe(stage);
+ new IntersectionObserver(l=>{const e=l.at(-1);seen=e.intersectionRatio>=.45;seen?play():rest()},{threshold:[0,.45]}).observe(stage);
  return {play,rest}
 }

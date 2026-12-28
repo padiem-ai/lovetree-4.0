@@ -272,7 +272,8 @@ const Space51=(()=>{
    const mark=turn,rows=Recent.list(),far=rows.filter(r=>r.k.startsWith('t=')&&!Store.trees.some(t=>'t='+t.key===r.k)),got=new Map();
    plots.classList.remove('bare');plots.classList.add('cards');if(far.length){plots.replaceChildren(loading());let bad=0;await Pool.each(far,async r=>{try{const t=await Pool.whole(r.k.slice(2));if(t)got.set(r.k,t)}catch{bad++}});if(mark!==turn)return;
      if(bad===rows.length){const f=el('div','brNone lvTrouble');f.style.cssText='grid-column:1/-1;flex-direction:column;gap:10px';f.setAttribute('role','status');f.append(el('span','',T('listLoadFailed')),button('line small',T('loadFailedRetry'),()=>draw()));plots.replaceChildren(f);return}}
-   const find=k=>k.startsWith('t=')?Store.trees.find(t=>'t='+t.key===k)||got.get(k):Store.given(k.slice(2));
+   if(rows.some(r=>/^g=s\d{4,}$/.test(r.k)))try{const m=await import('/v51/crew51.js');await m.load();if(mark!==turn)return;for(const r of rows)if(/^g=s\d{4,}$/.test(r.k))got.set(r.k,m.one(r.k.slice(2)))}catch{}      // 러브트리 친구가 심은 트리
+   const find=k=>got.has(k)?got.get(k):k.startsWith('t=')?Store.trees.find(t=>'t='+t.key===k)||got.get(k):Store.given(k.slice(2));
    put(rows.map(r=>{const t=find(r.k),ms=t?shown(t):[];if(!ms.length)return null;const m=ms.find(m=>m.momentKey===r.at)||ms[0];return Home.signed(Card.tree(t,{m,act:()=>LT.go('/tree?'+r.k[0]+'='+encodeURIComponent(r.k.slice(2)),{at:m.momentKey,play:true})}),t)}).filter(Boolean))
  }
  // ---------- 칸 셋과 그 줄 ----------

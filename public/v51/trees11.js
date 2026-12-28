@@ -3,7 +3,8 @@
 import {FW} from './flow11-words.js';
 import * as F from './flow11.js';
 const page=$('treesPage'),body=$('trBody'),tools=$('trTools'),none=$('trNone'),{el,button}=LT,PAGE=12;
-let all=[],follows=new Set(),turn=0,loaded=0,owner='',rev=0,chip='',cs=[],open={n:0},rows=[],failed=false;
+let all=[],follows=new Set(),turn=0,loaded=0,owner='',rev=0,chip='',cs=[],open={n:0},rows=[],failed=false,held='';
+Back51.keep('트리 칩',()=>chip,v=>{chip=held=String(v)});Back51.keep('트리 쪽',()=>open.n,v=>{open.n=Math.max(0,v|0)});
 const div=(cls,...n)=>{const d=el('div',cls);d.append(...n);return d},likes=t=>(t.moments||[]).reduce((n,m)=>n+(m.likes||0),0),says=t=>(t.moments||[]).reduce((n,m)=>n+(m.comments||0),0),born=t=>{const l=[t.firstSavedAt,...(t.moments||[]).map(m=>m.at)].filter(x=>x>0);return l.length?Math.min(...l):0};
 const starred=t=>!t.shelf&&Pool.starred(t.key),person=who=>LT.go(who===Store.nick?'/space':'/lovee?n='+encodeURIComponent(who));
 function star(t){
@@ -17,8 +18,8 @@ function star(t){
 function card(t,i=0){
  const d=el('div','cover '+(i%2?'odd':'')),b=button('vCard','',()=>Card.openTree(t)),img=LT.pic(el('img'),F.shown(t)[0]||{}),who=t.who?button('by','',()=>person(t.who)):el('span','by'),say=LT.list(likes(t)&&T('heartsN',likes(t)),says(t)&&T('commentsN',says(t))),most=t.study?'':Feel51.top(F.shown(t),k=>Feel51.plain(t.looks?.feelNames?.[k])||Feel51.first(k))?.w||'';img.alt='';
  b.append(img,el('strong','',t.name));b.title=t.name;d.dataset.k=t.key;
- if(t.who){who.append(Lovee.avatar(t.who),el('span','',t.who===Store.nick?t.who:Sift.say('treeOf','',t.who)||t.who));who.title=t.who}else if(t.shelf){const f=el('img','face');f.src=LT.lemon(t.characterId);f.alt='';who.append(f)}
- d.append(b,div('coverFoot',who,el('b','treeN',FW('count',{n:F.shown(t).length})),...(t.who&&t.who!==Store.nick&&Pool.live()?[star(t)]:[])));if(most||say)d.append(div('coverInfo',...(most?[el('i','feel',most)]:[]),...(say?[el('small','',say)]:[])));return d
+ if(t.who){who.append(Lovee.avatar(t.who),el('span','',t.who===Store.nick?t.who:Sift.say('treeOf','',t.who)||t.who));who.title=t.who}else if(t.shelf){const f=el('img','face');f.src=LT.lemon(t.characterId);f.alt='';who.append(f);if(t.crew){if(t.room)who.append(el('span','',Sift.say('treeOf','',t.crew)||t.crew));who.title='러브트리 친구 · '+t.crew}}
+ const tg=F.tagRow(t);d.append(b,...(tg?[tg]:[]),div('coverFoot',who,el('b','treeN',FW('count',{n:F.shown(t).length})),...(t.who&&t.who!==Store.nick&&Pool.live()?[star(t)]:[])));if(most||say)d.append(div('coverInfo',...(most?[el('i','feel',most)]:[]),...(say?[el('small','',say)]:[])));return d
 }
 async function load(){
  await Safe.ready();rev=Safe.rev;const [got,given]=await Promise.all([F.pool(),F.shelf(),Store.nick?Pool.favorites().catch(()=>{}):0]);
@@ -45,7 +46,7 @@ function picks(){
  if(chip==='seen')return all.filter(t=>F.seenAt(t)<99).sort((a,b)=>F.seenAt(a)-F.seenAt(b));if(chip==='new')return all.slice().sort((a,b)=>born(b)-born(a));
  const want=Store.nick?Taste.keys():[],l=all.filter(t=>!chip||(chip==='follow'?follows.has(t.who):chip==='star'?starred(t):inTaste(chip,t))).map(t=>({t,s:Math.log2(1+likes(t))*.6+Math.min(3,want.filter(k=>inTaste(k,t)).length)*1.6})).sort((a,b)=>b.s-a.s||born(b.t)-born(a.t)).map(x=>x.t);
  // 같은 러비는 한 쪽에 셋까지. 넘치는 것은 다음 쪽으로
- const out=[],rest=l;let size=PAGE+3;while(rest.length){const n=new Map,now=[];for(let i=0;i<rest.length&&now.length<size;){const k=rest[i].who||rest[i].key,c=n.get(k)||0;if(c<3){n.set(k,c+1);now.push(...rest.splice(i,1))}else i++}if(now.length<size)now.push(...rest.splice(0,size-now.length));out.push(...now);size=PAGE}return out
+ const out=[],rest=l;let size=PAGE+3;while(rest.length){const n=new Map,now=[];for(let i=0;i<rest.length&&now.length<size;){const k=rest[i].who||rest[i].crew||rest[i].key,c=n.get(k)||0;if(c<3){n.set(k,c+1);now.push(...rest.splice(i,1))}else i++}if(now.length<size)now.push(...rest.splice(0,size-now.length));out.push(...now);size=PAGE}return out
 }
 function list(){
  rows=picks().filter(t=>t.shelf||Safe.shows(t));body.className='trees cover'+(Pick.on?' picking11':'');none.hidden=true;none.replaceChildren();
@@ -56,7 +57,7 @@ function list(){
 export async function draw(force=false){
  const mark=++turn,nick=Store.nick||'';
  if(!force&&!failed&&all.length&&owner===nick&&rev===Safe.rev&&performance.now()-loaded<180000){build();list();return}
- if(owner!==nick){chip='';all=[];rows=[];Pick.shut();body.replaceChildren();tools.replaceChildren()}
+ if(owner!==nick){chip=held;held='';all=[];rows=[];Pick.shut();body.replaceChildren();tools.replaceChildren()}
  if(!body.firstChild){none.hidden=false;none.textContent=T('loadingDots')}
  try{await F.ready;await load();failed=false}catch{if(mark!==turn||page.hidden)return;failed=true;none.hidden=true;const d=div('brNone lvTrouble listTrouble',el('span','',T('listLoadFailed')),button('line small',T('loadFailedRetry'),()=>void draw(true)));d.setAttribute('role','status');body.querySelector('.listTrouble')?.remove();body.prepend(d);return}
  if(mark!==turn||page.hidden)return;build();list()
