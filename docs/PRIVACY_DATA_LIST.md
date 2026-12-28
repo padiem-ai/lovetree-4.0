@@ -231,7 +231,7 @@
 | `lt41.myArtists`, `lt41.momentArtist`, `lt41.quickAddTarget`, `lt41.quickAddTreeId` | 4.1 의 관심 아티스트, 마지막으로 고른 아티스트, 쉬운 추가의 늘 열릴 트리. 로그아웃하면 삭제 |
 | `lt41.momentScope`, `lt41.lastAddPlace`, `lt41.lastAddPlaceOrigin`, `lt41.detailedAddTreeId` | 4.1 의 마지막 보기 범위(공유 번호가 들 수 있다)와 마지막으로 담은 자리의 트리 번호. 로그아웃하면 삭제 |
 | `vip1633.stubs`, `vip1633.moments`, `vip1633.seats` | 다가가기(`/v51/vip/`)에서 끊은 티켓, 남긴 순간, 붙인 직캠 자리. 회원이면 계정의 체험 기록(`lovetree_v5_keeps`)과 맞춘다. 로그아웃 · 탈퇴하면 삭제 |
-| `vip1633.records`, `vip1633.trees`, `vip1633.memos`, `vip1633.talk`, `vip1633.stays`, `vip1633.off`, `vip1633.tall`, `lt72.seenVip` | 다가가기의 공연 기록, 심은 공연, 자리 메모와 티켓북에 적은 내 속마음, 남긴 한마디(이름과 글), 멤버마다 머문 시간, 영상마다 맞춘 시간과 방향, 최근 본 자리. 이 기기에만 두고, 로그아웃 · 탈퇴하면 삭제 |
+| `vip1633.records`, `vip1633.trees`, `vip1633.memos`, `vip1633.talk`, `vip1633.stays`, `vip1633.off`, `vip1633.tall`, `lt72.seenVip` | 다가가기의 공연 기록, 심은 공연, 자리 메모와 공연장 · 공연 끝 · 티켓북에 적은 내 속마음과 느낌, 남긴 한마디(이름과 글), 멤버마다 머문 시간, 영상마다 맞춘 시간과 방향, 최근 본 자리. 이 기기에만 두고, 로그아웃 · 탈퇴하면 삭제 |
 | `vip1633.ord`, `vip1633.pit.char`, `vip1633.pit.charBase`, `vip1633.pit.hide`, `vip1633.pit.quiet` | 다가가기에서 내가 정한 카메라 차례, 객석의 친구 캐릭터와 가린 사람, 말풍선을 껐는지. 서버로 보내지 않고 나가면 삭제 |
 | `vip1633.owner`, `vip1633.away.…` | 위 값들의 주인 표시(계정 번호의 요약값)와, 로그인이 풀리거나 다른 회원이 왔을 때 치워 둔 사본. 같은 회원이 돌아오면 되돌리고, 그 회원이 로그아웃 · 탈퇴하면 삭제 |
 | `lt72.keep11.owner`, `lt72.keep11.left.…`, `lt72.keep11.base.…`, `lt72.keep11.rev.…` | 체험 기록을 계정과 맞추려고 둔 주인 표시 · 치워 둔 사본 · 지난번에 맞춘 모습의 요약값과 판 번호. 로그아웃 · 탈퇴하면 삭제 |
@@ -262,7 +262,7 @@
 | `lt72.nearEye`, `lt72.nearBot0`, `lt72.nearBot1`, `vol9` | 이해하기에서 마지막에 본 첫 장면, 처음 안내를 보았다는 표시, 재생기에서 맞춘 소리 크기 |
 | `lt72.doorSeen`, `lt72.tourSound`, `lt72.tourVol`, `lt72.bgm` | 대문을 보았다는 표시(받은 링크의 끝에서 대문을 다시 권하지 않으려고), 대문의 시연에서 소리를 켤지와 그 크기, 대문의 음악을 켤지 |
 | `lt72.door.pull`, `lt72.door.tap` | 대문의 사진을 끌어 본 적, 친구를 눌러 본 적이 있는지(같은 안내를 다시 하지 않으려고) |
-| `lt72.how.…`, `lt72.tip.…`, `lt72.walk.…`, `lt72.brandHintSeen`, `lt72.rlHint`, `lt.wallTold` | 안내를 이미 보았다는 표시 |
+| `lt72.how.…`, `lt72.tip.…`, `lt72.walk.…`, `lt72.brandHintSeen`, `lt72.rlHint`, `lt.wallTold`, `lt72.aiSay` | 안내를 이미 보았다는 표시와 다음에 보일 한마디의 차례 |
 | `vip1633.ahead`, `vip1633.loop`, `vip1633.sort`, `vip1633.ticketMat`, `vip1633.autoTold`, `vip1633.stickTold`, `vip1633.howTold`, `vip1633.eyeTap`, `vip1633.turned` | 다가가기의 보기 설정(영상이 뜨는 데 걸린 시간, 반복, 공연 차례, 티켓 종이)과 안내를 보았다는 표시 |
 | `lt5.preview.settings`, `lt5.sample.db`, `lt5.sample.session` | 서버 없이 도는 미리 보기 층의 값(7절) |
 

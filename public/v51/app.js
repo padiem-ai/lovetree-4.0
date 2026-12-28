@@ -194,7 +194,7 @@ const LT=(()=>{
    const d=$('join'),tree=next?.tree;
    d.classList.toggle('low',!!next?.planted);$('sprout').hidden=!tree||!!next?.planted;$('joinLemon').src=lemon(tree?'heart':'wave');
    if(tree)d.querySelector('.stack').replaceWith(stack(tree.moments.slice().reverse()));
-   $('joinName').textContent=tree?T('plantInMySpace'):T('logIn');$('nickGo').textContent=tree?T('plant'):T('enter');$('joinLemon').hidden=!!next?.planted;
+   $('joinName').textContent=tree?T('plantInMySpace'):T('logIn');$('nickGo').textContent=tree?T('plant'):T('enter');$('joinLemon').hidden=!!next?.planted;$('joinSay').textContent=!tree&&Lang.now==='ko'?'스쳐 가는 순간의 감정을 붙잡아\n쉽고 빠르게 소장하고 즐기기':'';
    d.dataset.step='who';if(!d.open)d.showModal()
  }
  // 2 연결: 4.x 서버에 붙어 있으면 별명 대신 4.x 로그인으로 간다(구글·이메일 고르기는 그 화면에서). 담아 둔 초안은 돌아와서 심는다.
@@ -219,7 +219,7 @@ const LT=(()=>{
    }catch{toast(T('pleaseTryAgain'))}
    finally{busy=false;$('nickGo').disabled=false}
  };
- const login=why=>{join();if(typeof why==='string')$('joinName').textContent=why};      // 디자인 v7.12: 왜 여는지 한 줄(#3213)
+ const login=(why,face='',say='')=>{join();if(typeof why!=='string')return;$('joinName').textContent=why;if(face)$('joinLemon').src=face;$('joinSay').textContent=say};      // 디자인 11판: 왜 여는지 한 줄과, 그 아래 한마디
  // 초안이나 놀이 결과를 심는다. 가입이 끼어도 같은 순간으로 간다.
  const plantSave=async tree=>(await (tree.made?Store.plantResult(tree):Store.plantDraft())).path.split('t=')[1];
  function plant(tree){
