@@ -35,7 +35,7 @@ const TreeWide=(()=>{
   feels.replaceChildren(...[0,1,2,3,4].map(k=>dot(k,feelName(k),k===cur&&!word,()=>api.feel?.(m.momentKey,k===cur&&!word?'':glyphs[k]))),plus);feels.classList.toggle('some',cur<5);if(held>=0)feels.children[held]?.focus({preventScroll:true})
  }
  // [⋯] 안의 일은 treemenu11.js 에 있다. 처음 누를 때 받는다. 휴대폰의 머리줄 ⋯ 도 같은 것을 연다
- let menu=null;const rowsOff=()=>menu?.off(),rowsOn=by=>void import('/v51/treemenu11.js').then(async m=>{await m.ready;menu=m;m.on(by,{api,own,phone,ko,CUT1,CUTALL,cutOne,cutTree})},()=>LT.toast(T('pleaseTryAgain')));
+ let menu=null,opening=false;const rowsOff=()=>menu?.off(),rowsOn=by=>{if(opening)return;opening=true;void import('/v51/treemenu11.js').then(async m=>{await m.ready;opening=false;menu=m;m.on(by,{api,own,phone,ko,CUT1,CUTALL,cutOne,cutTree})},()=>{opening=false;LT.toast(T('pleaseTryAgain'))})};
  const strips=()=>{const s=$('see').querySelector('.swap');return [s,s.querySelector('[data-strip=memo]'),s.querySelector('[data-strip=flow]')]};
  // 재생바 → 댓글 · 메모 → 이름과 단추(넓은 화면) / 재생바 → 단추 → 댓글 · 메모(좁은 화면)
  // [오늘 담은 순간] 표(newly.js): 넓은 화면은 이름 앞, 좁은 화면은 날짜와 느낌 줄의 맨 앞

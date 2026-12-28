@@ -208,7 +208,7 @@ test('#3213 36-7: 크게 읽기에서 닫기 누름 칸을 보장해도 종이 �
 // ---------- 디자인 11판의 기본 화면(스위치를 켜지 않은 모습, #3376) ----------
 const plain = (t) => { Down.show = false; t.after(() => { Down.show = true; }); };
 const seenIn = (p, q) => p.evaluate((q) => [...document.querySelectorAll(q)].filter((e) => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden').map((e) => e.ariaLabel || e.innerText.replace(/\s+/g, ' ').trim()), q);
-const rowsIn = (p) => p.evaluate(() => [...document.querySelectorAll('#tdMenu [role=menuitem]')].map((b) => b.querySelector('span').firstChild.data));
+const rowsIn = async (p) => { await p.locator('#tdMenu').waitFor({ timeout: 10000 }); return p.evaluate(() => [...document.querySelectorAll('#tdMenu [role=menuitem]')].map((b) => b.querySelector('span').firstChild.data)); };
 
 test('#3376 11판 넓은 트리: 영상 바로 아래 한 줄에서 공감 · 느낌 · ⋯ · 지우기를 하고, 디자인에 없는 단추는 없다', SKIP(150000), async (t) => {
   plain(t); const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev; await dev.go('/v51/');
