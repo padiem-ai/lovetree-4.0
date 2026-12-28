@@ -44,7 +44,8 @@ test('바깥에서 가져온 코드는 공식 배포본 그대로이고, 담은 
   assert.equal(sha, '9274bbcec8d96168626c732b5d31c775aa8cfb7eaa0599bec0c175908a2c1ce2'); assert.ok(note.includes(sha)); assert.match(await text('LICENSE-three.txt'), /The MIT License[\s\S]*three\.js authors/);
   const gltf = createHash('sha256').update((await text('gltf.js')).replaceAll('\r', '')).digest('hex'); assert.equal(gltf, '5c15967ba830918a9caea6338712c994c354bccd4edc4569bde411c3ec06a3e6'); assert.ok(note.includes(gltf));
   const PEOPLE = ['cardi', 'cherry', 'cloud', 'coco', 'hood', 'neon', 'ruby', 'sky', 'street', 'varsity'].map((k) => 'a-' + k + '.data');
-  assert.deepEqual(names.filter((n) => !/\.(js|css|html|md|txt)$/.test(n)).sort(), [...PEOPLE, 'body', 'crowd', 'face', 'room', 'sample.json'].sort(), '적어 두지 않은 파일이 있다');
+  const SOUNDS = ['crowd-bed', 'crowd-clap', 'crowd-shout', 'song2-a', 'song2-b', 'song2-c', 'song2-n'].map((k) => k + '.data'); for (const n of SOUNDS) assert.ok(note.includes(n.slice(0, -5)), 'README 에 출처가 없다: ' + n); assert.match(await text('LICENSE-fluid.txt'), /Permission is hereby granted/);
+  assert.deepEqual(names.filter((n) => !/\.(js|css|html|md|txt)$/.test(n)).sort(), [...PEOPLE, ...SOUNDS, 'body', 'crowd', 'face', 'room', 'sample.json'].sort(), '적어 두지 않은 파일이 있다');
   for (const n of PEOPLE) {
     const b = await readFile(new URL(n, root)), j = JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12))); assert.ok(note.includes(n), 'README 에 출처가 없다: ' + n);
     assert.equal(b.toString('latin1', 0, 4), 'glTF'); assert.equal(b.readUInt32LE(8), b.length); assert.ok(j.extras.hum.hips != null && j.materials.some((m) => /SKIN/.test(m.name)));

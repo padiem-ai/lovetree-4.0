@@ -231,7 +231,7 @@
 따라 하기(`/v51/dance/`)에서 고른 것. 이 기기에만 둡니다
 | 이름 | 뜻 |
 | --- | --- |
-| `lt72.dance.friend4`, `lt72.dance.cast1`, `lt72.dance.cast.…`, `lt72.dance.room`, `lt72.dance.lamp`, `lt72.dance.dim`, `lt72.dance.beat`, `lt72.dance.beatA`, `lt72.dance.beatC`, `lt72.dance.beatT` | 고른 캐릭터, 사람마다의 캐릭터, 배경, 조명 세기와 어둡기, 배경마다 음악을 켤지. 로그아웃하거나 회원이 바뀌면 삭제 |
+| `lt72.dance.friend4`, `lt72.dance.cast1`, `lt72.dance.cast.…`, `lt72.dance.room`, `lt72.dance.lamp`, `lt72.dance.dim`, `lt72.dance.beat`, `lt72.dance.beatA`, `lt72.dance.beatC`, `lt72.dance.beatT`, `lt72.dance.song9`, `lt72.dance.beatV`, `lt72.dance.cheer`, `lt72.dance.cheerV` | 고른 캐릭터, 사람마다의 캐릭터, 배경, 조명 세기와 어둡기, 배경마다 음악을 켤지, 고른 노래와 음악 크기, 팬 환호를 켤지와 그 크기. 로그아웃하거나 회원이 바뀌면 삭제 |
 | `lt72.dance.chars` | 꾸미기에서 만든 내 캐릭터(지은 이름, 고른 옷 · 머리 · 색, 캐릭터의 얼굴 그림). 회원이면 체험 기록과 함께 계정과 맞춘다. 로그아웃 · 탈퇴하면 이 기기에서 삭제 |
 | `lt72.dance.owner` | 위 값들의 주인 표시(계정 번호의 요약값). 로그아웃하거나 회원이 바뀌면 삭제 |
 
