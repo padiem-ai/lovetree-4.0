@@ -88,7 +88,7 @@ export function view({names,lent}){
  }
  function entire(){const x=now();if(!x||!cutOf(x))return;shut();x.entire=!x.entire;x.clip=x.entire?{...x.m,start:0,hit:0,end:36000,whole:true}:{...x.m,end:x.m.end>x.m.start?x.m.end:x.m.start+30};paint();film.play(x.clip);queue()}
  const originOf=m=>{const yt=!m.kind||m.kind==='youtube';return yt&&/^[\w-]{11}$/.test(String(m.id||''))?'https://www.youtube.com/watch?v='+m.id+'&t='+Math.floor(m.start)+'s':typeof m.openUrl==='string'&&/^https?:\/\//i.test(m.openUrl)?m.openUrl:''};
- const act=(k,text,label,on=false)=>{const b=$('rl_'+k);b.dataset.w=k==='sound'?T(loud?'r12_hush':'r12_loud'):k==='like'||k==='talk'?String(text||T(`r12_${k}`)):T(`r12_${k}`);b.innerHTML=icon({like:'heart',talk:'talk',add:'more',tree:'tree',share:'share',sound:loud?'loud':'hush'}[k]);b.append(el('small','',text));b.ariaLabel=b.title=label;b.setAttribute('aria-pressed',on)};
+ const act=(k,text,label,on=false)=>{const b=$('rl_'+k);b.dataset.w=k==='sound'?T(loud?'r12_hush':'r12_loud'):k==='like'||k==='talk'?String(text||T(`r12_${k}`)):T(`r12_${k}`);b.innerHTML=icon({like:'heart',talk:'talk',add:'more',tree:'tree',share:'share',sound:loud?'loud':'hush'}[k]);b.append(el('small','',text));b.ariaLabel=b.title=label;k==='sound'?b.removeAttribute('aria-pressed'):b.setAttribute('aria-pressed',on)};
  // 내 얼굴: 고른 캐릭터, 없으면 이름 첫 글자
  const myFace=()=>{if(!Store.me?.characterId)return Lovee.avatar(Store.nick);const i=el('img');i.src=LT.lemon(Store.me.characterId);i.alt='';return i};
  // 속마음과 흐르는 댓글은 reel12.js. 내 것은 나만, 남의 것은 모두에게 보이게 켠 트리만(서버가 가린다)
