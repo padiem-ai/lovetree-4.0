@@ -173,7 +173,11 @@ export const SANCTION_WRITE_ROUTES = Object.freeze([
   { name: 'v5_story_book_create', method: 'POST', path: /^\/api\/v5\/story-books$/ },
   // #3376 공연 속마음: 모두에게 보이기와 공감 켜기를 막는다. 삭제 · 공감 거두기 · 신고는 쓰기 제한 중에도 된다.
   { name: 'v5_show_say', method: 'PUT', path: /^\/api\/v5\/show-says$/ },
-  { name: 'v5_show_say_heart', method: 'PUT', path: /^\/api\/v5\/show-says\/[^/]+\/heart$/, when: request => bodyFlag(request, 'on') !== false }
+  { name: 'v5_show_say_heart', method: 'PUT', path: /^\/api\/v5\/show-says\/[^/]+\/heart$/, when: request => bodyFlag(request, 'on') !== false },
+  // #3376 작은 것들: 남에게 수나 영상으로 보이는 것만 막는다. 즐겨찾기(내 것)와 공연 요청(운영만 봄)은 막지 않는다.
+  { name: 'v5_next_vote', method: 'PUT', path: /^\/api\/v5\/next-votes$/, when: request => bodyFlag(request, 'on') !== false },
+  { name: 'v5_pal', method: 'PUT', path: /^\/api\/v5\/pals$/, when: request => bodyFlag(request, 'pal') !== null },
+  { name: 'v5_fan_seat', method: 'POST', path: /^\/api\/v5\/fan-seats$/ }
 ]);
 
 export function sanctionWriteRoute(request) {

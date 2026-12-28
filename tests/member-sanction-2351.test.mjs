@@ -571,6 +571,7 @@ test('#2351 보완: 강제 탈퇴 — 내 제재·이의 신청 두 길만 열�
 // ─────────────────────────────────────────────────────────────────────────────
 // #2351 3단계 대표 결정(12-10): 재가입 막기 HMAC 해시·정지 회원의 공감·즐겨찾기 숫자 빼기·정지 중 모든 쓰기 막기.
 import { emailHashOf, sanctionEmailHash, sanctionEmailHashCandidates } from '../server/member-sanctions.js';
+import { policyRe, V5_READ_ONLY_PATHS, V5_WRITE_CASES, V5_WRITE_POLICY } from './helpers/v5-write-policy-2351.mjs';
 
 const signUp = (d, email, token = 'good-token') => d.emailStore({ method: 'POST', path: '/internal/account/email', headers: { authorization: 'Bearer ' + token }, body: JSON.stringify({ email }) });
 
@@ -704,91 +705,6 @@ test('#2351 보완: 강제 탈퇴를 풀면 공개 트리·댓글이 그대로 �
 
 // ─────────────────────────────────────────────────────────────────────────────
 // #3122: 5 전용 기능이 4.1 과 같은 회원 제재 규칙을 따른다 — 공개 목록 숨김·5 전용 쓰기 길.
-const V5_READ_ONLY_PATHS = new Set(['/api/v5/lovees', '/api/v5/people', '/api/v5/discoveries/countries', '/api/v5/kin']);
-const V5_WRITE_POLICY = [
-  { path: '/api/v5/plays', methods: { POST: 'conditional', PATCH: 'conditional', PUT: 'conditional' } },
-  { path: '/api/v5/play-counts', methods: { POST: 'block' } },
-  { path: '/api/v5/rooms', methods: { POST: 'conditional' } },
-  { path: '/api/v5/share-state', methods: { PUT: 'block' } },
-  { path: '/api/v5/tree-extras', methods: { PUT: 'service' } },
-  { path: '/api/v5/tree-extras/import', methods: { POST: 'service' } },
-  { path: '/api/v5/discoveries', methods: { POST: 'conditional' } },
-  { path: '/api/v5/discoveries/:id', methods: { PUT: 'conditional', PATCH: 'conditional', DELETE: 'allow' } },
-  { path: '/api/v5/discoveries/:id/reactions', methods: { POST: 'conditional' } },
-  { path: '/api/v5/cups', methods: { POST: 'conditional' } },
-  { path: '/api/v5/cups/:id', methods: { PUT: 'conditional', PATCH: 'conditional', DELETE: 'allow' } },
-  { path: '/api/v5/cups/:id/plays', methods: { POST: 'block' } },
-  { path: '/api/v5/collects', methods: { PUT: 'allow', POST: 'allow' } },
-  { path: '/api/v5/falls', methods: { POST: 'block' } },
-  { path: '/api/v5/country-consent', methods: { PUT: 'allow', POST: 'allow' } },
-  { path: '/api/v5/match-prefs', methods: { PUT: 'allow', POST: 'allow' } },
-  { path: '/api/v5/character', methods: { PUT: 'block' } },
-  { path: '/api/v5/keep', methods: { PUT: 'allow' } },
-  { path: '/api/v5/channels', methods: { POST: 'allow' } },
-  { path: '/api/v5/story-books', methods: { POST: 'block' } },
-  { path: '/api/v5/story-books/:id', methods: { DELETE: 'allow' } },
-  { path: '/api/v5/story-books/:id/reports', methods: { POST: 'allow' } },
-  { path: '/api/v5/show-says', methods: { PUT: 'block', DELETE: 'allow' } },
-  { path: '/api/v5/show-says/:id/heart', methods: { PUT: 'conditional' } },
-  { path: '/api/v5/show-says/:id/reports', methods: { POST: 'allow' } }
-];
-const policyRe = p => new RegExp('^' + p.split('/').map(seg => seg.startsWith(':') ? '[^/]+' : seg.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('/') + '$');
-const V5_WRITE_CASES = [
-  { name: '놀이 비공개 저장', method: 'POST', path: '/api/v5/plays', body: { clientKey: 'k1', game: 'laugh', result: '끝' }, restrict: 'allow' },
-  { name: '놀이 공개로 저장', method: 'POST', path: '/api/v5/plays', body: { clientKey: 'k2', game: 'laugh', result: '끝', visibility: 'public' }, restrict: 'block' },
-  { name: '놀이 링크로 저장', method: 'POST', path: '/api/v5/plays', body: { clientKey: 'k3', game: 'laugh', result: '끝', visibility: 'link' }, restrict: 'block' },
-  { name: '놀이 공개로 바꾸기(PATCH)', method: 'PATCH', path: '/api/v5/plays', body: { playId: 'p1', visibility: 'public' }, restrict: 'block' },
-  { name: '놀이 링크로 바꾸기(PUT)', method: 'PUT', path: '/api/v5/plays', body: { playId: 'p1', visibility: 'link' }, restrict: 'block' },
-  { name: '놀이 비공개로 돌리기(PATCH)', method: 'PATCH', path: '/api/v5/plays', body: { playId: 'p1', visibility: 'private' }, restrict: 'allow' },
-  { name: '놀이 비공개로 돌리기(PUT)', method: 'PUT', path: '/api/v5/plays', body: { playId: 'p1', visibility: 'private' }, restrict: 'allow' },
-  { name: '놀이 수 기록', method: 'POST', path: '/api/v5/play-counts', body: { game: 'laugh' }, restrict: 'block' },
-  { name: '놀이방 만들기', method: 'POST', path: '/api/v5/rooms', body: { game: 'duo' }, restrict: 'block' },
-  { name: '놀이방 들어가기', method: 'POST', path: '/api/v5/rooms', body: { key: 'a'.repeat(24) }, restrict: 'block' },
-  { name: '놀이방 상태(POST)', method: 'POST', path: '/api/v5/rooms', body: { action: 'state', key: 'a'.repeat(24) }, restrict: 'block' },
-  { name: '놀이방 말하기', method: 'POST', path: '/api/v5/rooms', body: { key: 'a'.repeat(24), rev: 0, turn: { end: true } }, restrict: 'block' },
-  { name: '놀이방 나가기', method: 'POST', path: '/api/v5/rooms', body: { key: 'a'.repeat(24), leave: true }, restrict: 'allow' },
-  { name: '놀이방 나가기(action)', method: 'POST', path: '/api/v5/rooms', body: { action: 'leave', key: 'a'.repeat(24) }, restrict: 'allow' },
-  { name: '공유 상태 저장', method: 'PUT', path: '/api/v5/share-state', body: { shareId: 's'.repeat(24), state: { form: '' } }, restrict: 'block' },
-  { name: '트리 값 쓰기(서비스 판정)', method: 'PUT', path: '/api/v5/tree-extras', body: { treeId: 't1', extras: { skin: 'book' } }, restrict: 'allow' },
-  { name: '트리 값 첫 이전(서비스 판정)', method: 'POST', path: '/api/v5/tree-extras/import', body: { trees: {} }, restrict: 'allow' },
-  { name: '발견 비공개 만들기', method: 'POST', path: '/api/v5/discoveries', body: { source: 'link', videoId: 'dQw4w9WgXcQ', title: '제목' }, restrict: 'allow' },
-  { name: '발견 공개 만들기', method: 'POST', path: '/api/v5/discoveries', body: { source: 'link', videoId: 'dQw4w9WgXcQ', title: '제목', visibility: 'public' }, restrict: 'block' },
-  { name: '발견 링크 만들기', method: 'POST', path: '/api/v5/discoveries', body: { source: 'link', videoId: 'dQw4w9WgXcQ', title: '제목', visibility: 'link' }, restrict: 'block' },
-  { name: '발견 공개로 고치기(PUT)', method: 'PUT', path: '/api/v5/discoveries/disc00000000000001', body: { visibility: 'public' }, restrict: 'block' },
-  { name: '발견 링크로 고치기(PATCH)', method: 'PATCH', path: '/api/v5/discoveries/disc00000000000001', body: { visibility: 'link' }, restrict: 'block' },
-  { name: '발견 비공개로 돌리기', method: 'PUT', path: '/api/v5/discoveries/disc00000000000001', body: { visibility: 'private' }, restrict: 'allow' },
-  { name: '발견 지우기', method: 'DELETE', path: '/api/v5/discoveries/disc00000000000001', restrict: 'allow' },
-  { name: '발견 반응 넣기(on)', method: 'POST', path: '/api/v5/discoveries/disc00000000000001/reactions', body: { kind: 'fell', on: true }, restrict: 'block' },
-  { name: '발견 반응 넣기(기본)', method: 'POST', path: '/api/v5/discoveries/disc00000000000001/reactions', body: { kind: 'saved' }, restrict: 'block' },
-  { name: '발견 반응 빼기', method: 'POST', path: '/api/v5/discoveries/disc00000000000001/reactions', body: { kind: 'fell', on: false }, restrict: 'allow' },
-  { name: '월드컵 비공개 만들기', method: 'POST', path: '/api/v5/cups', body: { title: '제목' }, restrict: 'allow' },
-  { name: '월드컵 공개 만들기', method: 'POST', path: '/api/v5/cups', body: { title: '제목', visibility: 'public' }, restrict: 'block' },
-  { name: '월드컵 링크 만들기', method: 'POST', path: '/api/v5/cups', body: { title: '제목', visibility: 'link' }, restrict: 'block' },
-  { name: '월드컵 공개로 고치기(PUT)', method: 'PUT', path: '/api/v5/cups/cup000000000000001', body: { visibility: 'public' }, restrict: 'block' },
-  { name: '월드컵 링크로 고치기(PATCH)', method: 'PATCH', path: '/api/v5/cups/cup000000000000001', body: { visibility: 'link' }, restrict: 'block' },
-  { name: '월드컵 비공개로 돌리기', method: 'PUT', path: '/api/v5/cups/cup000000000000001', body: { visibility: 'private' }, restrict: 'allow' },
-  { name: '월드컵 지우기', method: 'DELETE', path: '/api/v5/cups/cup000000000000001', restrict: 'allow' },
-  { name: '월드컵 참여(투표)', method: 'POST', path: '/api/v5/cups/cup000000000000001/plays', body: { winner: 'c1' }, restrict: 'block' },
-  { name: '사람 모으기(PUT)', method: 'PUT', path: '/api/v5/collects', body: { person: 'karina', on: true }, restrict: 'allow' },
-  { name: '사람 모으기(POST)', method: 'POST', path: '/api/v5/collects', body: { person: 'karina', on: false }, restrict: 'allow' },
-  { name: '빠졌다', method: 'POST', path: '/api/v5/falls', body: { person: 'karina' }, restrict: 'block' },
-  { name: '나라 공개 동의(PUT)', method: 'PUT', path: '/api/v5/country-consent', body: { on: true }, restrict: 'allow' },
-  { name: '나라 공개 동의(POST)', method: 'POST', path: '/api/v5/country-consent', body: { on: true }, restrict: 'allow' },
-  { name: '매칭 참여 동의(PUT)', method: 'PUT', path: '/api/v5/match-prefs', body: { matchOn: true }, restrict: 'allow' },
-  { name: '매칭 참여 동의(POST)', method: 'POST', path: '/api/v5/match-prefs', body: { matchOn: true }, restrict: 'allow' },
-  { name: '캐릭터 고르기', method: 'PUT', path: '/api/v5/character', body: { characterId: 'wave' }, restrict: 'block' },
-  { name: '체험 기록 쓰기', method: 'PUT', path: '/api/v5/keep', body: { data: {}, rev: 0 }, restrict: 'allow' },
-  { name: '내 채널 따라가기', method: 'POST', path: '/api/v5/channels', body: { seen: true }, restrict: 'allow' },
-  { name: '이야기책 보내기', method: 'POST', path: '/api/v5/story-books', body: { treeId: 't1' }, restrict: 'block' },
-  { name: '이야기책 없애기', method: 'DELETE', path: '/api/v5/story-books/sb.' + 'a'.repeat(43), restrict: 'allow' },
-  { name: '이야기책 신고', method: 'POST', path: '/api/v5/story-books/sb.' + 'a'.repeat(43) + '/reports', body: { reason: '이유' }, restrict: 'allow' },
-  { name: '공연 속마음 보이기', method: 'PUT', path: '/api/v5/show-says', body: { show: '노래|방송|날짜', text: '좋다', feel: '' }, restrict: 'block' },
-  { name: '공연 속마음 삭제', method: 'DELETE', path: '/api/v5/show-says', restrict: 'allow' },
-  { name: '속마음 공감', method: 'PUT', path: '/api/v5/show-says/' + 'sy.' + 'a'.repeat(24) + '/heart', body: { on: true }, restrict: 'block' },
-  { name: '속마음 공감 거두기', method: 'PUT', path: '/api/v5/show-says/' + 'sy.' + 'a'.repeat(24) + '/heart', body: { on: false }, restrict: 'allow' },
-  { name: '속마음 신고', method: 'POST', path: '/api/v5/show-says/' + 'sy.' + 'a'.repeat(24) + '/reports', body: { why: 'rude' }, restrict: 'allow' }
-];
-
 test('#3122 공개 숨김 판정: 살아 있는 정지·영구 정지·탈퇴 처리만 숨기고 경고·쓰기 제한·기간 지남·해제는 숨기지 않는다(실패는 그대로 올림)', async () => {
   const d = await setup();
   const hidden = () => publicSanctionHidden(d.communityRepo, { productId: PRODUCT, subjectId: 'alice', at: now() });

@@ -1,6 +1,6 @@
 // #3376 러브트리 5.1 에서 회원이 모두에게 보이는 짧은 글의 종류. 번호의 앞 세 글자로 가른다(공유 번호에는 점이 없다).
 // 신고 표 · 감사 표에 칸을 더하지 않고, 번호만으로 무엇인지 안다.
-export const V5_POST_KINDS = Object.freeze({ 'sy.': 'say' });
+export const V5_POST_KINDS = Object.freeze({ 'sy.': 'say', 'fs.': 'seat' });
 
 export const postPrefixOf = id => { const head = typeof id === 'string' ? id.slice(0, 3) : ''; return Object.hasOwn(V5_POST_KINDS, head) ? head : ''; };
 export const postKindOf = id => V5_POST_KINDS[postPrefixOf(id)] || '';

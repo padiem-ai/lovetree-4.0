@@ -1890,3 +1890,76 @@ CREATE INDEX IF NOT EXISTS lovetree_v5_show_say_hearts_owner_idx
   ON lovetree_v5_show_say_hearts (product_id, subject_id);
 COMMENT ON TABLE lovetree_v5_show_say_hearts IS
   'Hearts on LoveTree 5.1 show notes (#3376). One row per member and note. Deleted with the note or the account.';
+
+-- #3376 작은 것들(마이그레이션 v5-small-261228 과 같은 내용).
+CREATE TABLE IF NOT EXISTS lovetree_v5_picks (
+  product_id text NOT NULL,
+  subject_id text NOT NULL,
+  kind text NOT NULL,
+  item text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (product_id, subject_id, kind, item),
+  CONSTRAINT lovetree_v5_picks_workspace_fk
+    FOREIGN KEY (product_id, subject_id)
+    REFERENCES lovetree_workspaces (product_id, subject_id) ON DELETE CASCADE,
+  CONSTRAINT lovetree_v5_picks_kind_check CHECK (kind IN ('next', 'pal', 'star')),
+  CONSTRAINT lovetree_v5_picks_item_len CHECK (char_length(item) BETWEEN 1 AND 64)
+);
+CREATE INDEX IF NOT EXISTS lovetree_v5_picks_count_idx
+  ON lovetree_v5_picks (product_id, kind, item) WHERE kind <> 'star';
+COMMENT ON TABLE lovetree_v5_picks IS
+  'LoveTree 5.1 member picks (#3376): next show votes, pal, starred recommended trees. Only counts are shown to others. Deleted with the account.';
+
+CREATE TABLE IF NOT EXISTS lovetree_v5_show_asks (
+  product_id text NOT NULL,
+  ask_id text NOT NULL,
+  subject_id text NOT NULL,
+  kind text NOT NULL,
+  what text NOT NULL,
+  state text NOT NULL DEFAULT 'wait',
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (product_id, ask_id),
+  CONSTRAINT lovetree_v5_show_asks_one UNIQUE (product_id, subject_id, kind, what),
+  CONSTRAINT lovetree_v5_show_asks_workspace_fk
+    FOREIGN KEY (product_id, subject_id)
+    REFERENCES lovetree_workspaces (product_id, subject_id) ON DELETE CASCADE,
+  CONSTRAINT lovetree_v5_show_asks_id_check CHECK (ask_id ~ '^ak\.[A-Za-z0-9_-]{24}$'),
+  CONSTRAINT lovetree_v5_show_asks_kind_check CHECK (kind IN ('open', 'sync')),
+  CONSTRAINT lovetree_v5_show_asks_what_len CHECK (char_length(what) BETWEEN 2 AND 200),
+  CONSTRAINT lovetree_v5_show_asks_state_check CHECK (state IN ('wait', 'ok'))
+);
+CREATE INDEX IF NOT EXISTS lovetree_v5_show_asks_state_idx
+  ON lovetree_v5_show_asks (product_id, state, created_at DESC);
+COMMENT ON TABLE lovetree_v5_show_asks IS
+  'LoveTree 5.1 show requests to the operators (#3376). Seen by the sender and operators only. Deleted with the account.';
+
+CREATE TABLE IF NOT EXISTS lovetree_v5_fan_seats (
+  product_id text NOT NULL,
+  seat_id text NOT NULL,
+  subject_id text NOT NULL,
+  stage_video text NOT NULL,
+  seat_video text NOT NULL,
+  title text NOT NULL DEFAULT '',
+  song text NOT NULL DEFAULT '',
+  gap double precision NOT NULL DEFAULT 0,
+  own boolean NOT NULL DEFAULT false,
+  state text NOT NULL DEFAULT 'wait',
+  created_at timestamptz NOT NULL DEFAULT now(),
+  hidden_at timestamptz,
+  PRIMARY KEY (product_id, seat_id),
+  CONSTRAINT lovetree_v5_fan_seats_one UNIQUE (product_id, stage_video, seat_video),
+  CONSTRAINT lovetree_v5_fan_seats_workspace_fk
+    FOREIGN KEY (product_id, subject_id)
+    REFERENCES lovetree_workspaces (product_id, subject_id) ON DELETE CASCADE,
+  CONSTRAINT lovetree_v5_fan_seats_id_check CHECK (seat_id ~ '^fs\.[A-Za-z0-9_-]{24}$'),
+  CONSTRAINT lovetree_v5_fan_seats_video_check CHECK (stage_video ~ '^[A-Za-z0-9_-]{11}$' AND seat_video ~ '^[A-Za-z0-9_-]{11}$' AND stage_video <> seat_video),
+  CONSTRAINT lovetree_v5_fan_seats_text_len CHECK (char_length(title) <= 14 AND char_length(song) <= 60),
+  CONSTRAINT lovetree_v5_fan_seats_gap_check CHECK (gap > -7200 AND gap < 14400),
+  CONSTRAINT lovetree_v5_fan_seats_state_check CHECK (state IN ('wait', 'ok', 'no'))
+);
+CREATE INDEX IF NOT EXISTS lovetree_v5_fan_seats_state_idx
+  ON lovetree_v5_fan_seats (product_id, state, created_at DESC);
+CREATE INDEX IF NOT EXISTS lovetree_v5_fan_seats_owner_idx
+  ON lovetree_v5_fan_seats (product_id, subject_id);
+COMMENT ON TABLE lovetree_v5_fan_seats IS
+  'LoveTree 5.1 fan cam suggestions for a show video (#3376). Video ids only, no media files. Shown to others only after an operator approves. Deleted with the account.';
