@@ -47,7 +47,8 @@
   //   크기 = vol9(이 기기에 남음) · 내가 끈 것 = off(이 화면을 나갈 때까지) · 브라우저가 막아 잠깐 끈 것 = forced(처음 누를 때 켠다)
   var S9 = {off: false, forced: false}, AC9 = null; if (!TOUR) try { AC9 = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {}
   function can9(){ if (navigator.userActivation && navigator.userActivation.hasBeenActive) return true; return !AC9 || AC9.state === 'running'; }
-  function vol9(){ var v = 0; try { v = +localStorage.getItem('vol9'); } catch (e) {} return v >= 1 && v <= 100 ? v : 100; }
+  var TV9 = TOUR && QS.get('vol') != null ? +QS.get('vol') : -1; if (TOUR) addEventListener('message', function(e){ if (e.origin === location.origin && e.data && (e.data.tour === 'sound' || e.data.tour === 'go') && e.data.vol != null) TV9 = +e.data.vol; });      // 대문의 시연: 소리 크기는 대문의 막대를 따른다
+  function vol9(){ if (TV9 >= 0) return Math.min(100, TV9 || 0); var v = 0; try { v = +localStorage.getItem('vol9'); } catch (e) {} return v >= 1 && v <= 100 ? v : 100; }
   function mute9(){ if (S9.forced && can9()) S9.forced = false; if (!S9.off && !can9()) S9.forced = true; return S9.off || S9.forced; }
   function loud9(p){ if (!p) return; p.set9at = Date.now(); try { if (S9.off || S9.forced) { p.mute(); return; } p.unMute(); p.setVolume(vol9()); } catch (e) {} }
   function hear9(p){ if (TOUR || !p || Date.now() - (p.set9at || 0) < 1300) return; try { var m = p.isMuted(), v = p.getVolume(); if (typeof m !== 'boolean' || !isFinite(v)) return; if (m || v < 1) { if (!S9.forced) S9.off = true; return; } if (S9.forced || S9.off) { S9.forced = S9.off = false; if (want) want.quiet = false; say(''); } localStorage.setItem('vol9', Math.round(v)); } catch (e) {} }

@@ -15,7 +15,7 @@ button{font:inherit;color:inherit;letter-spacing:inherit;border:0;background:non
 @media(max-width:760px){.tourStage{height:clamp(440px,calc(100svh - 188px),720px)}.solo .tourStage{height:clamp(420px,calc(100svh - 136px),700px)}.tourTabs{padding-right:2px!important}.tourHead span{display:none}.tourHead b{font-size:22px}}
 .tourCtl .tourEar{width:auto!important;height:42px;padding:0 17px;border:0;border-radius:21px;background:var(--lemon,#ffe04d);color:#1c1a10;font:inherit;font-size:16px;font-weight:820;letter-spacing:-.05em;white-space:nowrap}.tourCtl .tourEar[aria-pressed=true]{background:color-mix(in srgb,var(--ink,#fffaf2) 10%,transparent);color:inherit}.tourCtl .tourEar[hidden]{display:none}@media(max-width:760px){.tourCtl .tourEar{height:38px;padding:0 13px;font-size:15px}}
 /* 누름 칸 44px: 보이는 크기는 그대로 */
-.tourCtl button,.tourTabs button{position:relative}.tourCtl button:after{content:"";position:absolute;inset:-4px -3px}.tourTabs button:after{content:"";position:absolute;inset:-2px 0}
+.tourCtl button,.tourTabs button{position:relative}.tourCtl button:after{content:"";position:absolute;inset:-4px -3px}.tourTabs button:after{content:"";position:absolute;inset:-2px min(0px,calc(50% - 22px))}
 /* 우리 트리 화면은 높이 551px 부터 넓은 화면의 배치다. 그보다 낮으면 재생기 자리가 200px 보다 작아져, 컴퓨터에서는 시연 칸을 조금 높인다 */
 @media(min-width:761px){.tour:not(.solo) .tourStage{height:clamp(552px,calc(100svh - 345px),740px)}}
 /* 따라 하기: 원본(공식 재생기)과 우리 무대를 나란히, 그다음 캐릭터와 무대를 바꿔 보인다. 재생기 위에는 아무것도 두지 않는다 */
@@ -36,6 +36,14 @@ button{font:inherit;color:inherit;letter-spacing:inherit;border:0;background:non
 /* 움직임 줄이기 · 데이터 절약: 누르면 그때부터 돈다 */
 .tourPoke{position:absolute;inset:0;z-index:3;display:grid;place-items:center;border:0;background:none;color:inherit;cursor:pointer}.tourPoke svg{width:76px;height:76px;padding:18px;box-sizing:border-box;border-radius:50%;background:var(--ink,#fffaf2);color:var(--bg,#111115);translate:0 86px}
 @media(prefers-reduced-motion:reduce){.tourStage:before{animation:none}}
-@media(min-width:761px){.tourCtl{gap:8px}.tourCtl button:after{inset:-4px}}
-/* 체험 세 칸은 디자인의 간격(5px)을 그대로 둔다. 44px 누름 칸은 서로 겹치지 않게 빈 쪽으로 넓힌다 */
-@media(min-width:761px){.seat9 .tourCtl{gap:5px}.seat9 .tourCtl .tourEar:after{inset:-1px 0 -1px -3px}.seat9 .tourCtl .tourEar+button:after{inset:-4px -3px -4px -5px}.seat9 .tourCtl .main:after{inset:-4px -6px -4px -2px}}
+@media(min-width:761px){.tourCtl button:after{inset:-4px}}
+/* 단추 사이는 디자인의 5px 그대로다. 보이지 않는 누름 칸만 44px 로 넓혀 서로 3px 씩 겹친다 */
+@media(min-width:761px){.tourCtl .tourEar:after{inset:-1px}}
+/* 따라 하기: 링크를 먼저, 크게. 그다음 따는 모습 */
+.dnPre{position:absolute;inset:0;z-index:6;display:grid;align-content:center;justify-items:center;gap:clamp(14px,3cqh,26px);padding:0 5%;background:#0f0b1a;transition:opacity .4s,scale .4s}.dnPre[hidden]{display:none}.dnPre.gone{opacity:0;scale:1.06;pointer-events:none}.dnPre strong{color:#fff;font-size:clamp(34px,6cqw,76px);font-weight:880;letter-spacing:-.07em;line-height:1.1}.dnPre p{display:flex;align-items:center;width:min(720px,100%);height:clamp(60px,8cqw,78px);margin:0;padding:0 8px 0 clamp(18px,3cqw,32px);border-radius:40px;background:#fff;color:#1c1a20;box-sizing:border-box}.dnPre span{flex:1;min-width:0;overflow:hidden;white-space:nowrap;font-size:clamp(16px,2.300cqw,25px);font-weight:700;letter-spacing:-.03em;text-align:left}.dnPre b{flex:none;display:grid;place-items:center;height:calc(100% - 16px);padding:0 clamp(16px,2.600cqw,30px);border-radius:32px;background:var(--lemon,#ffe04d);color:#1c1a10;font-size:clamp(16px,2cqw,22px);font-weight:820;letter-spacing:-.05em;transition:scale .15s}.dnPre b.hit{scale:.92;background:#ffc93d}
+.dnLeft>span{display:none!important}
+.dnPre{grid-template-columns:minmax(0,1fr)}.tourStage video.dnV.scan{object-fit:contain}
+.tourVol{align-self:center;width:92px;height:28px;margin:0 4px;accent-color:var(--lemon,#ffe04d);cursor:pointer}.tourVol[hidden]{display:none}@media(max-width:760px){.tourVol{width:70px}}
+/* 설명 글과 같은 줄에 있던 단추 줄을 제목 줄 오른쪽으로 올린다. 소리가 켜져 있으면 동그란 음표 하나로 줄인다 */
+.tourCtl .tourEar.on9{width:42px!important;padding:0;font-size:20px}@media(min-width:761px){.solo .tourCtl{translate:0 -56px}}@media(max-width:760px){.tourCtl .tourEar.on9{width:38px!important}}
+.tourCtl{position:relative}.tourVol{position:relative}

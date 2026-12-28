@@ -8,6 +8,12 @@ import '/v5/limone/data.js';
 const L51 = [...LEMONS, 'rewind'];      // 일곱 번째 친구 토리(rewind) — 디자인 buddies 일곱 번째와 같은 자리
 // 미리보기 순간의 영상 제목(첫 화면이 쓰는 것만).
 const PT51 = {
+ "lIDfAxkwzGI": "Heavy Serenade",
+ "nH7DSu08orQ": "긴 소원",
+ "7thH4kfblMQ": "TIC TIC",
+ "seSOmL0XBZQ": "Bite Me",
+ "wrNVk-UEE94": "I Want You",
+ "7nT4-kGpLBk": "No Doubt",
  "gdZLi9oWNZg": "BTS (방탄소년단) 'Dynamite' Official MV",
  "U0G5OA6ZH5w": "ATEEZ(에이티즈) - 'BOUNCY (K-HOT CHILLI PEPPERS)' Official MV",
  "ByX8EZq8500": "RESCENE (리센느) 'Heart Drop' Official MV",
@@ -157,14 +163,16 @@ const N51 = [
  ["sc_mnB","감정별로 모은 순간","러브트리 추천",3,10,10,[["vbvyNnw8Qjg",34.3,42.3,36.3,"이 눈빛 반칙","멋짐"],["wpQKNdl9iVQ",219.1,227.1,221.1,"웃는 거 봐 ㅠㅠ","귀여움"],["LkGfzIYbtXw",310.3,318.3,312.3,"여기서 빵 터짐 ㅋㅋ","별"]]],
  ["sc_brd","실로 이은 보드","러브트리 추천",4,6,6,[["kHue-HaXXzg",143.5,151.5,145.5,"여기 소름","멋짐"],["3d91_RcGGuM",440.9,448.9,442.9,"여기서 빵 터짐 ㅋㅋ","별"],["eazNXtXuohc",46.6,54.6,48.6,"분위기 미쳤다","멋짐"]]],
  ["sc_cal","한 달의 순간","러브트리 추천",5,8,8,[["6mVRSw978io",818.5,826.5,820.5,"몇 번을 봐도 웃김","별",0,1796212800000],["tWRJB6EIQSU",79.8,87.8,81.8,"표정 봐 ㅋㅋ","별",0,1796472000000],["47Q2v_pdbqM",95.6,103.6,97.6,"타이밍 미쳤다 ㅋㅋ","별",0,1796644800000]]],
- ["sc_lp","돌려 듣는 순간","러브트리 추천",6,8,8,[["w5XxXWJrARU",193.2,201.2,195.2,"무대 장악 이거지","멋짐"],["ZbWufTiEUx8",66.4,74.4,68.4,"손끝까지 완벽","멋짐"],["hEzuW0jH6gs",298.3,306.3,300.3,"볼 콕 하고 싶다","귀여움"]]],
- ["sc_book","한 장씩 넘기는 순간","러브트리 추천",0,6,6,[["w5XxXWJrARU",193.2,201.2,195.2,"무대 장악 이거지","멋짐"],["ZbWufTiEUx8",66.4,74.4,68.4,"손끝까지 완벽","멋짐"],["hEzuW0jH6gs",298.3,306.3,300.3,"볼 콕 하고 싶다","귀여움"]]],
+ ["sc_lp","돌려 듣는 엔하이픈","엔하이픈",6,8,8,[["seSOmL0XBZQ",58,68,60,"첫 소절부터 잠 다 깼다","멋짐"],["wrNVk-UEE94",58,68,60,"이건 밤에 들어야 해","하트"],["7nT4-kGpLBk",58,68,60,"후렴에서 못 빠져나왔다","귀여움"]]],
+ ["sc_book","한 장씩 넘기는 엔믹스","엔믹스",0,6,6,[["lIDfAxkwzGI",58,68,60,"처음 넘긴 장","멋짐"],["nH7DSu08orQ",172,182,174,"이 표정 하나로 끝","하트"],["7thH4kfblMQ",58,68,60,"박자 타는 것 좀 봐","귀여움"]]],
  ["sc_wall","빙글빙글 영상 벽","러브트리 추천",1,24,24,[["I-ovzUNno7g",154.6,162.6,156.6,"몇 번을 봐도 웃김","별"],["DymJvK1Dj0s",473.2,481.2,475.2,"여기서 못 참음 ㅋㅋ","별"],["w5XxXWJrARU",193.2,201.2,195.2,"무대 장악 이거지","멋짐"]]]
 ];
 const GL = (typeof Feel51 === 'object' && Feel51.glyphs) || glyphs;
 // 틱톡 순간은 5.1 의 틱톡 재생기(tiktok.js)가 알아보는 칸을 함께 적는다.
 const tik51 = (id) => { const v = /^tt(\d{19})$/.exec(id)?.[1]; if (!v) return {}; const url = 'https://www.tiktok.com/@x/video/' + v; return { kind: 'tiktok', platform: 'tiktok', videoId: v, url, openUrl: url, site: 'TikTok', poster: '' } };
-const mk51 = (id, r, i, ti) => ({ id: r[0], start: r[1], end: r[2], hit: r[3], note: r[4], shape: GL.includes(r[5]) ? r[5] : GL[0], vertical: !!r[6], memo: '', whole: false, out: false, momentKey: r[0] === 'YXYdH60kmws' ? 's-p2_sunj00' : 's-' + (id + '0000000').slice(0, 7) + String(i).padStart(2, '0'), videoTitle: ti[r[0]] || '', ...(r[7] ? { at: r[7] } : {}), ...tik51(r[0]) });
+// 자리의 영상이 다른 것으로 바뀐 두 트리: 전의 댓글과 마음이 새 영상에 붙지 않게 순간의 열쇠도 새로 준다
+const SWAP51 = { sc_lp: 'sc_lpen', sc_book: 'sc_bknm' };
+const mk51 = (id, r, i, ti) => ({ id: r[0], start: r[1], end: r[2], hit: r[3], note: r[4], shape: GL.includes(r[5]) ? r[5] : GL[0], vertical: !!r[6], memo: '', whole: false, out: false, momentKey: r[0] === 'YXYdH60kmws' ? 's-p2_sunj00' : 's-' + ((SWAP51[id] || id) + '0000000').slice(0, 7) + String(i).padStart(2, '0'), videoTitle: ti[r[0]] || '', ...(r[7] ? { at: r[7] } : {}), ...tik51(r[0]) });
 const fillOne = (t, B) => { const rows = B.B51[t.boardId] || []; t.moments.length = 0; for (let j = 0; j < rows.length; j++) t.moments.push(mk51(t.boardId, rows[j], j, B.TT51)); t.full = true };
 let bp = null;
 const boards51 = () => (bp ??= import('./boards51.js'));

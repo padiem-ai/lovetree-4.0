@@ -13,5 +13,5 @@ export function guides(root,free){
  const eye=new IntersectionObserver(l=>l.forEach(e=>{const x=bots.find(x=>x.b===e.target);x.seen=e.isIntersecting;if(x.seen)x.next=Math.max(x.next,Date.now()+1300);else shut(x)}),{rootMargin:'-90px 0px -80px'});bots.forEach(x=>eye.observe(x.b));
  setInterval(()=>{if(talking&&Date.now()>talking.till)shut(talking)},400);
  // 첫 화면의 일곱 친구: 한 친구씩 돌아가며 "나 눌러"
- const kids=[...root.querySelectorAll('#family .buddy')];let at=2,hey=null;const next=()=>{if(!kids.length)return;hey??=Object.assign(el('i','gHey kid',DW('hey')),{ariaHidden:'true'});at=(at+3)%kids.length;kids[at].append(hey)};next();setInterval(()=>{if(free()&&!root.querySelector('#family .hi'))next()},4200)
+ const kids=[...root.querySelectorAll('#family .buddy')];let at=2,hey=null;const next=()=>{if(!kids.length)return;hey??=Object.assign(el('i','gHey kid',DW('hey')),{ariaHidden:'true'});if(readLocal('door.pull')==='1'&&readLocal('door.tap')==='1'){hey.remove();return}/* 끌어도 보고 눌러도 본 사람에게는 더 부르지 않는다 */at=(at+3)%kids.length;kids[at].append(hey)};next();setInterval(()=>{if(free()&&!root.querySelector('#family .hi'))next()},4200)
 }
