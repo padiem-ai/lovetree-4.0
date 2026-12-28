@@ -112,7 +112,7 @@ main{display:block}
 #bigAdd b{font-size:clamp(23px,2.35vw,36px)}
 #filters .chip{font-size:15px;border-color:transparent;background:var(--surface);position:relative}#filters .chip::after{content:"";position:absolute;inset:-6px 0}
 #filters .chip[aria-pressed=true]{background:var(--ink)}
-/* #3060 A-2·A-3(혜림 확정 1차): 놀이 메뉴는 여섯 분류 칩(두 줄로 접히면 칩 누름 칸이 서로 닿지 않게 줄 사이를 띄운다)과 열두 장 한 판—컴퓨터 4칸·폰 2칸. */
+/* #3060 A-2·A-3: 놀이 메뉴는 여섯 분류 칩(두 줄로 접히면 칩 누름 칸이 서로 닿지 않게 줄 사이를 띄운다)과 열두 장 한 판—컴퓨터 4칸·폰 2칸. */
 #filters{gap:14px 6px}
 /* #3045: 넓은 화면에서 놀이 카드 판이 오른쪽 장 안내 점 줄(고정, 44px) 아래까지 뻗어 겹쳤다 — 판 최대 폭을 줄여 점 줄 왼쪽에서 끝나게 한다. */
 #choices{max-width:1240px;overflow:visible;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;padding:12px 3px 19px}
