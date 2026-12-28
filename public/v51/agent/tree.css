@@ -192,3 +192,5 @@ html.real .lab.ro{color:var(--ink)}
 html.real #tbox{isolation:isolate}html.real #tbox:before,html.real #tbox:after{z-index:-1}
 /* 재생기는 200x200 아래로 줄이지 않는다 */
 #screen.wide{min-height:200px}@media(max-width:900px){#dock #screen.wide{min-width:min(356px,100%)}}
+/* 언덕이 옆의 재생기 위로 넘어가지 않게 나무 칸 안에서 자른다 */
+html.real #tbox{overflow:hidden}

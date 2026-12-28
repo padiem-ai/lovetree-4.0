@@ -47,8 +47,11 @@ test('#3376 에이전트: 자료는 열 때 나눠 받고, 물어 온 것이 그
     await p.locator('.vd').first().click(); await p.locator('#scr iframe').waitFor(); assert.deepEqual(await clear(p), OK, width + ' 들판의 재생기'); await p.locator('#pC').click();
     const picked = await p.locator('#act .vd img').evaluateAll((l) => l.map((i) => i.src.split('/')[4])); await p.locator('#done .big').click(); await p.waitForURL('**/v51/agent/tree/?bag=1*'); await asked(p);
     assert.deepEqual((await p.locator('.mo').evaluateAll((l) => l.map((b) => b.dataset.id))).sort(), [...picked].sort(), '물어 온 것이 그대로 걸린다'); assert.equal((await trees(server, width === 390 ? 'subject-b' : 'subject-a')).length, 0, '심기 전에는 서버에 없다');
-    const hits = await p.evaluate(auditHitOwners, { within: 'body', skip: '.mo' }); assert.deepEqual([hits.misses, hits.small], [[], []], width + ' 나무의 누름 칸');
-    await p.locator('.mo').first().click(); await p.locator('#screen iframe').waitFor(); assert.deepEqual(await clear(p), OK, width + ' 나무의 재생기'); await p.locator('#dx').click(); assert.equal(await p.locator('#screen iframe').count(), 0);
+    const hits = await p.evaluate(auditHitOwners, { within: 'body', skip: '.mo,.li' });      // 대화창을 밀면 목록의 줄은 손잡이 밑으로 말려 들어간다 assert.deepEqual([hits.misses, hits.small], [[], []], width + ' 나무의 누름 칸');
+    await p.locator('.mo').first().click(); await p.locator('#screen iframe').waitFor(); assert.deepEqual(await clear(p), OK, width + ' 나무의 재생기');
+    // 언덕은 누름을 받지 않는 그림이라 위의 검사에 걸리지 않는다: 나무 칸 안에서 잘리고 그 칸이 재생기와 겹치지 않아야 한다
+    assert.deepEqual(await p.evaluate(() => { const b = document.getElementById('tbox'), t = b.getBoundingClientRect(), s = document.getElementById('screen').getBoundingClientRect(); return [getComputedStyle(b).overflow, !b.getClientRects().length || t.left >= s.right - .5 || t.top >= s.bottom - .5]; }), ['hidden', true], width + ' 언덕이 재생기를 덮지 않는다');
+    await p.locator('#dx').click(); assert.equal(await p.locator('#screen iframe').count(), 0);
     await tap(p, '더 찾아와'); await until(p, (n) => document.querySelectorAll('.mo').length === n, picked.length + 3); await asked(p);
     await order(p, '되돌려'); await heard(p, '가지를 내렸어'); assert.equal(await p.locator('.mo').count(), picked.length);
     await order(p, '내 트리에 심어 줘'); await heard(p, "심었어! '에이티즈 산 직캠' 트리가 생겼어."); const mine = await trees(server, width === 390 ? 'subject-b' : 'subject-a'); assert.deepEqual([mine.length, mine[0].moments.length], [1, picked.length]); for (const id of picked) assert.ok(JSON.stringify(mine[0]).includes(id));
