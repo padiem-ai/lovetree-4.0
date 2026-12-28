@@ -12,7 +12,7 @@ dress();
 // 대문의 시연에서는 골라 담기 · 누구야 · 객석을 받지 않는다
 const tour = document.documentElement.classList.contains('tour');
 if (owned) await first;
-for (const path of ['/v51/vip/bridge.js', '/v51/vip/scene.js', '/v51/vip/record.js', '/v51/vip/check.js', '/v51/vip/ticket.js', '/v51/vip/switch.js', '/v51/vip/app.js', '/v51/vip/calm9.js', ...(tour ? [] : ['/v51/vip/gather.js', '/v51/know.js', '/v51/vip/who.js', '/v51/vip/crowd.js'])]) await script(path);
+for (const path of ['/v51/vip/bridge.js', '/v51/vip/scene.js', '/v51/vip/record.js', '/v51/vip/check.js', '/v51/vip/ticket.js', '/v51/vip/switch.js', '/v51/goback11.js', '/v51/vip/app.js', '/v51/vip/calm9.js', ...(tour ? [] : ['/v51/vip/gather.js', '/v51/know.js', '/v51/vip/who.js', '/v51/vip/crowd.js', '/v51/vip/ways9.js'])]) await script(path);
 if (!owned && await first) dispatchEvent(new Event('vip:fresh'));
 // 회원이면 화면이 다 선 뒤에 계정의 기록과 맞춘다
 (window.requestIdleCallback || setTimeout)(() => void window.VipMember.sync(false), { timeout: 2000 });

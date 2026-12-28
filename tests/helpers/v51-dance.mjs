@@ -14,7 +14,7 @@ export async function visitor(browser, origin, { width = 1366, height = 820, bef
   const p = await ctx.newPage(), errors = []; p.on('pageerror', (e) => errors.push(String(e)));
   return { ctx, p, errors, out, got, open: async (q = '') => { await p.goto(origin + '/v51/dance/' + q, { waitUntil: 'load' }); } };
 }
-export const ready = (p) => until(p, () => document.body.classList.contains('on9') && !!window.dance?.M && document.getElementById('say').hidden);
+export const ready = (p) => until(p, () => document.body.classList.contains('on9') && !!window.dance?.M && !!dance.dolls[0] && dance.dolls[0].ready !== false);
 export const moves = async (p) => { const a = await p.evaluate(() => dance.t); await until(p, (a) => dance.t !== a, a); };
 export const still = async (p) => { const a = await p.evaluate(() => [dance.t, dance.raf]); await p.waitForTimeout(500); assert.deepEqual(await p.evaluate(() => [dance.t, dance.raf]), a); assert.equal(a[1], 0); };
 export const settings = (p) => p.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('lt72.dance.')).sort());

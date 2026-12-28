@@ -36,7 +36,7 @@ export function mover(host,free){
   if(!ok())return;cards.forEach((c,n)=>c.im.animate([{opacity:1},{opacity:0}],{duration:260,fill:'forwards'}));await wait(420);cards.forEach(c=>c.im.getAnimations().forEach(a=>a.cancel()));if(ok()&&on)round()
  }
  const play=()=>{if(on||!seen||!free())return;on=true;round()},rest=()=>{on=false;run++};
- new IntersectionObserver(([e])=>{seen=e.intersectionRatio>=.35;seen?play():rest()},{threshold:[0,.35]}).observe(box);new ResizeObserver(()=>{if(on){run++;clearTimeout(box.t);box.t=setTimeout(()=>on&&round(),250)}}).observe(box);
+ new IntersectionObserver(l=>{const e=l.at(-1);seen=e.intersectionRatio>=.35;seen?play():rest()},{threshold:[0,.35]}).observe(box);new ResizeObserver(()=>{if(on){run++;clearTimeout(box.t);box.t=setTimeout(()=>on&&round(),250)}}).observe(box);
  return {play,rest}
 }
 

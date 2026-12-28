@@ -158,7 +158,7 @@ const TreePage=(()=>{
  const held=()=>!!tree&&big&&!!SHAPES[skin()]?.stage,cast=()=>pk()?Pk.cast:held()?$('treeShape').lime?.el.cast||null:null;
  const still=()=>{const c=cast();return voiceOff()||(c&&!c.pocket?!(loud||c.grown):hush)};      // 소리 없이 트는 중인가
  const now=()=>tree.moments[at];
- const shelf=()=>/^s\d{1,2}$/.test(tree?.given||'')?tree.given:'';      // #3185: 추천 트리 번호(s1…) — words 화면 자료가 이 번호에 붙는다
+ const shelf=()=>/^s\d{1,2}$|^s\d{4,}$/.test(tree?.given||'')?tree.given:'';      // #3185: 추천 트리 번호(s1…) — words 화면 자료가 이 번호에 붙는다
  const spot=(m=now())=>m.home?.key||tree.key||shelf();            // 댓글 · 마음 · 메모가 붙는 트리 번호
  const index=key=>tree.moments.findIndex(m=>m.momentKey===key);
  // 소리 단추: 좁은 화면은 소리 없이 나올 때만 [소리 켜기], 넓은 화면은 튼 뒤에 [소리 끄기] · [소리 켜기]
@@ -474,6 +474,7 @@ const TreePage=(()=>{
  async function read(next,same){
    const q=new URLSearchParams(next.split('?')[1]||''),key=q.get('t');
    if(key){readErr=null;try{return await account.tree(key)}catch(e){readErr=e;return null}}
+   if(/^s\d{4,}$/.test(q.get('g')||''))return (await import('/v51/crew51.js')).open(q.get('g'));      // 러브트리 친구가 심은 트리
    if(q.get('g')){if(typeof Data51==='object')await Data51.full(q.get('g'));return Store.given(q.get('g'))}   // #3194: 추천 트리 자료는 트리를 열 때 채워진다
    if(next==='/new')return Store.draft();
    if(next==='/result'||next.startsWith('/result?')){const playId=q.get('play');return playId?await Store.playResult(playId):Store.result()}
@@ -552,7 +553,7 @@ const TreePage=(()=>{
    src=next;tree=found;mountSaySec(true);
    if(typeof focus==='string'&&focus){talkFocus=focus;talkFocused='';talkFocusScrolled=false;side='talk'}
    else if(!same){talkFocus='';talkFocused='';talkFocusScrolled=false}
-   if(found.shelf&&typeof Words==='object')void Words.load().then(()=>{if(tree&&side==='talk')drawSide()});   // #3185: 자료는 추천 트리를 열 때만 불러 온다
+   if(found.shelf&&typeof Words==='object')void Words.load(found.given).then(()=>{if(tree&&side==='talk')drawSide()});   // #3185: 자료는 추천 트리를 열 때만 불러 온다
    if(typeof Safe==='object'&&!tree.mine&&!tree.mix&&tree.key&&Safe.hidesTree(tree.key)){
     LT.toast(T('sfStillHidden'),[T('sfShowAgain'),async()=>{try{await Safe.showTree(tree.key)}catch{}open(next)}]);
     LT.swap('/');return
@@ -1775,7 +1776,7 @@ function commentHeadFor(r){
  return {open,refresh,can,change,look,talkSide,feel,twinkle,play:(key,quiet=false)=>{const i=index(key);if(i<0)return;if(quiet){hush=true;loud=false;jumped=0}pick(i,true,quiet)},playAt:(key,t)=>{const i=index(key);if(i<0)return;atFrom=t;pick(i,true,false)},get quiet(){return !!tree&&screen.on&&still()},repaint:()=>{if(tree)paint()},      // play 의 quiet: 저절로 시작하는 재생 — 앞서 소리를 켰어도 소리 없이, 가운데 창을 띄우지 않고 그 자리에서 튼다. quiet: 지금 소리 없이 도는 중인가(모양 안의 소리 단추가 읽는다)
    rest:()=>screen.pause(),resume(){if(screen.on)screen.resume();return screen.on},show:key=>{const i=index(key);if(i>=0){pick(i,false);rest()}},get tried(){return tried},
    drop(){++turn;loading=0;waiting=[];hold('');leaveTree()},
-   menuBack,
+   menuBack,get menuDue(){return ignorePop>0},
    escape(){if(popped)popUp(false,true);else if(!$('momentMenu').hidden)closeMore();else if(!$('shapeMenu').hidden)fold();else if(Detail.open&&Pk?.mode!=='film')full(false);else if(pk()&&Pk.escape());else if(!atBox.hidden)toggleAt(false);else if(fs)toggleFs();else if(cast()?.grown)cast().grow(false);else if($('treeShape').lime?.box.isConnected&&$('treeShape').lime.el.esc?.());else if(big)toggleBig()},
    learn:()=>pk()&&Pk.learn(),      // [이 화면 안내]: 휴대폰의 트리 화면은 제 단추를 짚어 준다
    find:key=>tree?.moments.find(m=>m.momentKey===key)||null,

@@ -1,12 +1,13 @@
 // 같이 놀기
 //   run  : 추던 춤을 멈추지 않고, 방향키나 바닥 누르기로 무대를 뛰어다닌다. 서면 다시 추던 춤으로 돌아온다
+//   mob  : 나이트클럽의 옆 사람들이 나와 같은 춤을 춘다. 우리 캐릭터 몇 명을 지금 춤 그대로 작은 그림 한 장에 그려 두고 모두가 그 그림을 쓴다. 몇십 명이 되어도 계산은 몇 명 몫이다
 (function(){
   'use strict';
   var T3 = THREE, V = function(x, y, z){ return new T3.Vector3(x || 0, y || 0, z || 0); }, len = function(a, b){ return a.distanceTo(b); };
   // 달리는 몸짓 한 순간: 이 사람의 팔다리 길이로 만든다. ph 는 걸음의 자리(0~1)
   var Q = {}, A = V(), B = V();
   function pose(P, ph){
-    var sL = P.hipL.x >= P.hipR.x ? 1 : -1, th = (len(P.hipL, P.knL) + len(P.hipR, P.knR)) / 2, sh = (len(P.knL, P.anL) + len(P.knR, P.anR)) / 2, to = len(P.chest, P.pelvis), hw = len(P.hipL, P.hipR) / 2, sw = len(P.shL, P.shR) / 2, up = (len(P.shL, P.elL) + len(P.shR, P.elR)) / 2, fo = (len(P.elL, P.wrL) + len(P.elR, P.wrR)) / 2, hd = Math.max(.1, len(P.head, P.chest)), ear = len(P.earL, P.earR) / 2, no = Math.max(.08, len(P.nose, P.head)), W = ph * 2 * Math.PI, lean = .2, y0 = (th + sh) * .93 + .07 + .03 * Math.cos(W * 2), tw = .24 * Math.sin(W);
+    var sL = 1 /* 앞을 보면 왼쪽은 늘 +x. 등 돌린 동작에서 달려도 몸과 얼굴이 어긋나지 않는다 */, th = (len(P.hipL, P.knL) + len(P.hipR, P.knR)) / 2, sh = (len(P.knL, P.anL) + len(P.knR, P.anR)) / 2, to = len(P.chest, P.pelvis), hw = len(P.hipL, P.hipR) / 2, sw = len(P.shL, P.shR) / 2, up = (len(P.shL, P.elL) + len(P.shR, P.elR)) / 2, fo = (len(P.elL, P.wrL) + len(P.elR, P.wrR)) / 2, hd = Math.max(.1, len(P.head, P.chest)), ear = len(P.earL, P.earR) / 2, no = Math.max(.08, len(P.nose, P.head)), W = ph * 2 * Math.PI, lean = .2, y0 = (th + sh) * .93 + .07 + .03 * Math.cos(W * 2), tw = .24 * Math.sin(W);
     var g = function(n, x, y, z){ (Q[n] = Q[n] || V()).set(x, y, z); return Q[n]; };
     var pel = g('pelvis', 0, y0, 0), ch = g('chest', 0, y0 + to * Math.cos(lean), to * Math.sin(lean)), h = g('head', 0, ch.y + hd * .97, ch.z + hd * .2); g('nose', 0, h.y - .02, h.z + no);
     ['L', 'R'].forEach(function(E){ var s = E === 'L' ? sL : -sL, w = W + (E === 'L' ? 0 : Math.PI), a = .12 + .64 * Math.sin(w), k = .32 + 1.2 * Math.max(0, Math.cos(w)), b = a - k;
@@ -15,11 +16,18 @@
       g('idx' + E, wr.x + A.x * .06, wr.y + A.y * .06 + .02, wr.z + A.z * .06); g('pink' + E, wr.x + A.x * .06, wr.y + A.y * .06 - .02, wr.z + A.z * .06); g('th' + E, wr.x + A.x * .03 - s * .02, wr.y + A.y * .03 + .02, wr.z + A.z * .03); });
     return Q; }
   // 춤 → 옮긴 자리의 춤, 달리는 중이면 달리는 몸짓. st = {x, z, yaw, w, ph}
-  function run(P, st){ if (!st.w && !st.x && !st.z && !st.yaw) return P; var px = P.pelvis.x, pz = P.pelvis.z, c = Math.cos(st.yaw), s = Math.sin(st.yaw), q = st.w > .002 ? pose(P, st.ph) : null, w = st.w * st.w * (3 - 2 * st.w), n;
-    for (n in P) { var p = P[n]; if (!p || !p.isVector3) continue; var x = p.x - px, y = p.y, z = p.z - pz; if (q && q[n]) { x += (q[n].x - x) * w; y += (q[n].y - y) * w; z += (q[n].z - z) * w; } p.set(px + st.x + x * c + z * s, y, pz + st.z - x * s + z * c); } return P; }
+  function run(P, st){ if (!st.w && !st.x && !st.z && !st.yaw) return P; var px = P.pelvis.x, pz = P.pelvis.z, c = Math.cos(st.yaw), s = Math.sin(st.yaw), q = st.w > .002 ? pose(P, st.ph) : null, w = st.w * st.w * (3 - 2 * st.w), n, th = q ? -Math.atan2(P.hipR.z - P.hipL.z, P.hipL.x - P.hipR.x) * w : 0, tc = Math.cos(th), ts = Math.sin(th);      // 춤이 보던 쪽을 달리는 쪽으로 부드럽게 돌린다
+    for (n in P) { var p = P[n]; if (!p || !p.isVector3) continue; var x0 = p.x - px, z0 = p.z - pz, x = x0 * tc + z0 * ts, y = p.y, z = z0 * tc - x0 * ts; if (q && q[n]) { x += (q[n].x - x) * w; y += (q[n].y - y) * w; z += (q[n].z - z) * w; } p.set(px + st.x + x * c + z * s, y, pz + st.z - x * s + z * c); } return P; }
   // 움직임: 방향(보는 쪽 기준)이나 바닥의 한 점을 향해. box = {x, back, front}
   function step(st, dt, dir, box){ var gx = 0, gz = 0, go = 0; if (dir) { gx = dir[0]; gz = dir[1]; go = Math.hypot(gx, gz); st.to = null; } else if (st.to) { gx = st.to[0] - st.x; gz = st.to[1] - st.z; go = Math.hypot(gx, gz); if (go < .12) { st.to = null; go = 0; } }
     if (go) { gx /= go; gz /= go; } var want = go ? st.to ? Math.min(2.9, Math.hypot(st.to[0] - st.x, st.to[1] - st.z) * 4 + .7) : 2.9 : 0; st.v = (st.v || 0) + (want - (st.v || 0)) * (1 - Math.exp(-dt * 9)); if (go) { st.dx = gx; st.dz = gz; } var ox = st.x, oz = st.z; if (st.v > .03) { st.x += (st.dx || 0) * st.v * dt; st.z += (st.dz || 0) * st.v * dt; } st.x = Math.max(-box.x, Math.min(box.x, st.x)); st.z = Math.max(box.back, Math.min(box.front, st.z));
     var mv = Math.hypot(st.x - ox, st.z - oz) / Math.max(dt, .001), on = go && mv > .25; st.ph = (st.ph + mv * dt / 1.45) % 1; st.w += ((on ? 1 : 0) - st.w) * (1 - Math.exp(-dt * (on ? 11 : 8))); if (st.w < .003) st.w = 0; var yaw = on ? Math.atan2(gx, gz) : 0, d = yaw - st.yaw; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; st.yaw += d * (1 - Math.exp(-dt * (on ? 12 : 5))); if (!on && Math.abs(st.yaw) < .002) st.yaw = 0; }
-  window.Together = {run: run, step: step};
+  // 같은 춤을 추는 옆 사람들의 그림. 칸 n 개에 캐릭터 n 명
+  // 불투명한 옷감의 구멍(그림의 투명도)이 테두리 빛으로 새지 않게 막는다
+  function solid9(a){ if (a[3] || !a[0].g.children.length) return; var n = 0; a[0].g.traverse(function(o){ if (!o.isMesh) return; n++; var m = o.material; if (m.transparent || m.solid9) return; m.solid9 = 1; m.onBeforeCompile = function(q){ q.fragmentShader = q.fragmentShader.replace(/}\s*$/, 'gl_FragColor.a=1.;}'); }; m.needsUpdate = true; }); if (n) a[3] = 1; }
+  function mob(R, kinds){ var n = kinds.length, W = matchMedia('(pointer:coarse)').matches ? 176 : 352, H = Math.round(W * 1.67), rt = new T3.WebGLRenderTarget(W * n, H), s = new T3.Scene(), cam = new T3.OrthographicCamera(-.528 * n, .528 * n, 1.72, -.04, .1, 20), l = [], tick = 0, d = new T3.DirectionalLight(0xffffff, .7), c0 = new T3.Color(); rt.texture.encoding = T3.sRGBEncoding; rt.texture.minFilter = rt.texture.magFilter = T3.LinearFilter; rt.texture.generateMipmaps = false; cam.position.z = 6; s.add(new T3.HemisphereLight(0xffffff, 0x777788, .75)); d.position.set(1, 2, 2); s.add(d);
+    kinds.forEach(function(k, i){ var a = Avatar.make(k, {lite: true}), g = new T3.Group(); g.add(a.g); g.position.x = (i - (n - 1) / 2) * 1.056; s.add(g); l.push([a, g, (i - (n - 1) / 2) * 1.056]); });
+    return {tex: rt.texture, n: n, w: W * n, h: H, draw: function(P, t){ l.forEach(solid9); var i = tick++ % n, a = l[i]; /* 한 장면에 한 명씩 번갈아 셈한다 */ for (var k = 0; k < (tick < 40 ? n : Math.max(1, n >> 1)); k++) { a = l[(i + k * 2) % n]; a[0].update(P, t, null); a[1].position.set(a[2] - P.pelvis.x, 0, -P.pelvis.z); }
+      var o = R.getRenderTarget(), ca = R.getClearAlpha(), sh = R.shadowMap.autoUpdate; R.getClearColor(c0); R.shadowMap.autoUpdate = false; R.setRenderTarget(rt); R.setClearColor(0, 0); R.clear(); R.render(s, cam); R.setRenderTarget(o); R.setClearColor(c0, ca); R.shadowMap.autoUpdate = sh; }, free: function(){ rt.dispose(); s.traverse(function(o){ if (o.material) o.material.dispose(); }); }}; }
+  window.Together = {run: run, step: step, mob: mob};
 })();

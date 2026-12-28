@@ -158,6 +158,7 @@ export function say(n, text, typing = false) {
 }
 
 // ---------- 새로 쓸 때의 모양 (담기 · 설정) ----------
+export { KIND };
 export const fresh = (ui) => ({ now: last() || ['stick', ''], ui, set: (v, k) => setLast(v, k), was: (v) => kept[v] ?? '' });
 let picked = false;
 // 담기 창에서 담은 순간: 고른 모양이 있으면 그것, 아니면 지난번에 고른 모양(first)으로 남는다.
