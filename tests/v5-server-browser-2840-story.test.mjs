@@ -36,6 +36,20 @@ test('#3063 5.1 이야기: 390·1366 에서 열리고 콘솔 오류가 없다', 
   }
 });
 
+test('AI에게 묻기: 고른 화면 언어를 서버에 보낸다', { skip: REQUIRE ? false : skip, timeout: 90000 }, async (t) => {
+  const server = await startV5Server({ root: SITE }), browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  Object.assign(server.assist, { enabled: true, mode: 'ok', chunks: ['ok'], gap: 0 });
+  for (const [lang, say] of [['ko', '이 트리 설명해 줘'], ['ja', 'このツリーを説明して']]) {
+    const dev = await device(browser, server.origin, { width: 1366 }), { p } = dev, key = await saveTree(dev, { name: '언어 ' + lang }), n = server.assist.asked.length;
+    await dev.go('/v51/tree?t=' + encodeURIComponent(key) + '&lang=' + lang);
+    await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && typeof openAsk === 'function', null, { timeout: 20000 });
+    await p.evaluate(() => openAsk()); await p.waitForFunction(() => globalThis.Ask51?.engine, null, { timeout: 8000 });
+    await p.locator('#askInput').fill(say); await p.locator('#askInput').press('Enter');
+    for (let i = 0; i < 80 && server.assist.asked.length === n; i += 1) await p.waitForTimeout(100);
+    assert.equal(server.assist.asked.at(-1)?.locale, lang, lang + ': 화면 언어 그대로'); await dev.ctx.close();
+  }
+});
 // ================= #3063 묶음 ㅁ: 러브트리 5.1 AI에게 묻기 (/v51/ask.js) =================
 // 도우미 답은 시험 대역(tests/helpers/v5-server-2840.mjs 의 assist)이 흉내 낸다 — 진짜 모델을 부르지 않는다.
 test('#3063 Mㅁ 5.1 AI에게 묻기: 흘러나옴·멈춤·끊김·다시 묻기·한도·꺼짐·손님·닫았다 열어도 남음·한글 조합 Enter·연달아 눌러도 한 번·이름 [적용] 전 저장 없음·되돌리기·글자로만·여섯 말 390/1366 넘침 0·누름 칸 44px·자판 올라올 때 입력칸 보임·키보드 초점·콘솔 오류 0', { skip: REQUIRE ? false : skip, timeout: 240000 }, async (t) => {
