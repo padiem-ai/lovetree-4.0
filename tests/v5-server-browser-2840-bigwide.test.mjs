@@ -5,8 +5,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { chromium } from 'playwright';
-import { REQUIRE, SITE, device, launchV5BrowserWithYouTubeFake, startV5Server } from './helpers/v5-server-2840.mjs';
+import { REQUIRE, SITE, device, launchV5BrowserWithYouTubeFake, startV5Server, Down } from './helpers/v5-server-2840.mjs';
 import { clean51, open51, press51 } from './helpers/v5-server-2840-tree.mjs';
+Down.show = true;      // 이 파일은 화면에서 내린 단추의 기능을 본다(코드는 그대로 있다)
 
 const skip = existsSync(chromium.executablePath()) ? false : 'Chromium 이 없어 건너뜁니다', SKIP = (ms) => ({ skip: REQUIRE ? false : skip, timeout: ms });
 const SHARE = 'share' + 'G'.repeat(20), id = (i) => 'big-moment-' + String(i).padStart(4, '0');
@@ -202,4 +203,49 @@ test('#3213 36-7: 크게 읽기에서 닫기 누름 칸을 보장해도 종이 �
     await dialog.waitFor({ state: 'hidden' });
     await p.keyboard.press('Escape');
   }
+});
+
+// ---------- 디자인 11판의 기본 화면(스위치를 켜지 않은 모습, #3376) ----------
+const plain = (t) => { Down.show = false; t.after(() => { Down.show = true; }); };
+const seenIn = (p, q) => p.evaluate((q) => [...document.querySelectorAll(q)].filter((e) => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden').map((e) => e.ariaLabel || e.innerText.replace(/\s+/g, ' ').trim()), q);
+const rowsIn = async (p) => { await p.locator('#tdMenu').waitFor({ timeout: 10000 }); return p.evaluate(() => [...document.querySelectorAll('#tdMenu [role=menuitem]')].map((b) => b.querySelector('span').firstChild.data)); };
+
+test('#3376 11판 넓은 트리: 영상 바로 아래 한 줄에서 공감 · 느낌 · ⋯ · 지우기를 하고, 디자인에 없는 단추는 없다', SKIP(150000), async (t) => {
+  plain(t); const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev; await dev.go('/v51/');
+  const key = await save(dev, make(4, (i) => i ? {} : { memo: '첫 줄\n둘째 줄' }), 'mind'); await server.publish({ subjectId: 'subject-a', treeId: key, shareId: SHARE }); await open51(dev, key); await p.locator('#tdMore').waitFor();
+  const tops = await p.evaluate(() => ['seeStage', 'seg', 'seeFoot', 'strip', 'say'].map((id) => document.getElementById(id)).filter((e) => e.offsetHeight > 8).map((e) => Math.round(e.getBoundingClientRect().top)));
+  assert.deepEqual(tops, tops.slice().sort((a, b) => a - b), '영상 · 재생바 · 단추 줄 · 종이의 차례');
+  assert.deepEqual(await seenIn(p, '#seeActs > *'), ['공감', '더 보기', '이 영상 지우기']); assert.equal(await p.locator('#tdFeels button').count(), 6);
+  for (const q of ['#treeRole', '#treeCare', '#treeLike', '#seeOut', '#seeAuto', '#seeSwap', '#seeScissor', '#seeJot', '#seeCut', '#seeMenu', '#letter .ltOff', '#letter .ltOpen']) assert.equal(await p.evaluate((q) => [...document.querySelectorAll(q)].filter((e) => e.getClientRects().length).length, q), 0, q + ' 는 화면에 없다');
+  assert.equal(await p.evaluate(() => /r12_|undefined|NaN/.test([...document.querySelectorAll('#see *')].map((e) => (e.ariaLabel || '') + (e.title || '')).join(' ') + document.getElementById('see').innerText)), false, '낱말의 열쇠가 그대로 읽히지 않는다');
+  // 느낌: 누르면 바로 남고, 같은 것을 다시 누르면 비운다
+  await p.locator('#tdFeels button').nth(2).click(); await until(p, () => TreePage.now.shape === '물방울'); assert.equal(await p.locator('#tdFeels [aria-pressed=true]').getAttribute('aria-label'), '뭉클');
+  await p.locator('#tdFeels button').nth(2).click(); await until(p, () => !TreePage.now.shape); assert.equal(await p.locator('#tdFeels [aria-pressed=true]').count(), 0);
+  // 공감: 색과 수
+  await p.locator('#seeLike').click(); await until(p, () => document.getElementById('seeLike').getAttribute('aria-pressed') === 'true'); assert.equal((await p.locator('#seeLike').innerText()).replace(/\s+/g, ' ').trim(), '공감 1');
+  // ⋯: 디자인의 일과, 디자인에 더하기로 한 [다른 트리로 옮기기]
+  await p.locator('#tdMore').click(); assert.deepEqual(await rowsIn(p), ['가위로 자르기', '언제 · 누구', '이거 뭐야? 누구야?', '유튜브에서 보기', '속마음도 공개하기', '다른 트리로 옮기기', '이 영상 지우기', '트리 전체 지우기']);
+  const fit = await p.evaluate(() => { const r = document.getElementById('tdMenu').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight; }); assert.equal(fit, true, '메뉴가 화면 안에 있다');
+  await p.keyboard.press('ArrowDown'); assert.equal(await p.evaluate(() => document.activeElement.innerText.trim()), '언제 · 누구'); await p.keyboard.press('Escape'); assert.deepEqual(await p.evaluate(() => [!!document.getElementById('tdMenu'), document.activeElement.id, document.getElementById('tdMore').getAttribute('aria-expanded')]), [false, 'tdMore', 'false']);
+  await p.locator('#tdMore').click(); await p.locator('#tdMenu button', { hasText: '다른 트리로 옮기기' }).click(); await p.locator('#momentMenu .menuHead', { hasText: '옮길' }).waitFor(); await p.keyboard.press('Escape'); await until(p, () => document.getElementById('momentMenu').hidden);
+  // 지우고 되돌린다
+  await p.locator('#tdBin').click(); await until(p, () => TreePage.tree.moments.length === 3); await p.locator('#toast button').click(); await until(p, () => TreePage.tree.moments.length === 4);
+  await p.locator('#nameBin').click(); await p.locator('#care[open] .careBad').waitFor(); await p.locator('#care .line').first().click(); await until(p, () => !document.getElementById('care').open); assert.equal((await doc(server, key)).moments.length, 4, '묻는 창에서 그만두면 그대로다');
+  for (const [w, h] of [[1366, 900], [1024, 768], [768, 1024], [1920, 1080]]) { await p.setViewportSize({ width: w, height: h }); await settleRects(p, ['#seeFoot', '#treeShape'], { label: w + ' 단추 줄' }); await clean51(dev, w + ' 단추 줄', '#seeFoot'); await clean51(dev, w + ' 머리줄', '#treeTop'); }
+  assert.deepEqual(dev.errors, []);
+});
+
+test('#3376 11판 남의 트리와 추천 트리: ⋯ 에 신고가 있고 고치는 일은 없으며, 추천 트리는 그 주소를 보낸다', SKIP(120000), async (t) => {
+  plain(t); const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 1366 }); await dev.go('/v51/');
+  const key = await save(dev, make(4), 'mind'); await server.publish({ subjectId: 'subject-a', treeId: key, shareId: SHARE });
+  const b = await device(browser, server.origin, { as: 'subject-b', width: 1366 }), q = b.p; await b.go('/v51/'); await open51(b, SHARE); await q.locator('#tdMore').waitFor();
+  assert.deepEqual([await q.locator('#tdFeels').isVisible(), await q.locator('#tdBin').isVisible(), await q.locator('#nameBin').isVisible(), await q.locator('#ghostActs .vLock').count() ? await q.locator('#ghostActs .vLock').first().isVisible() : false], [false, false, false, false]);
+  await q.locator('#tdMore').click(); assert.deepEqual(await rowsIn(q), ['이거 뭐야? 누구야?', '유튜브에서 보기', '이 순간 신고하기', '이 트리 신고하기']); await q.keyboard.press('Escape');
+  await q.locator('#treeLike').waitFor(); assert.match(await q.locator('#treeLike').innerText(), /트리 공감/);
+  // 휴대폰: 남의 트리의 ⋯ 와 내 트리의 ⋯
+  const c = await device(browser, server.origin, { as: 'subject-b', width: 390 }), m = c.p; await c.go('/v51/'); await open51(c, SHARE); assert.deepEqual(await m.evaluate(() => { const b = document.getElementById('treeBack'), r = b.getBoundingClientRect(), n = document.getElementById('treeName').getBoundingClientRect(); return [b.textContent, b.scrollWidth <= b.clientWidth + 1, r.right <= n.left + 1]; }), ['‹', true, true], '휴대폰의 이전 단추는 화살표만 있고 제목을 덮지 않는다'); await m.locator('#pkMore').click(); { const l = await rowsIn(m); assert.deepEqual([l.slice(0, 2), l.slice(-2), l.some((x) => /지우기|자르기|옮기기/.test(x))], [['이거 뭐야? 누구야?', '유튜브에서 보기'], ['이 순간 신고하기', '이 트리 신고하기'], false]); } await m.keyboard.press('Escape');
+  // 추천 트리: 신고할 사람이 없어 ⋯ 가 없고, 숫자가 아닌 글이 없고, [공유]는 누구에게나 같은 주소를 복사한다
+  await c.go('/v51/tree?g=s0'); await until(m, () => TreePage.tree?.shelf); await m.locator('#pkBar').waitFor(); assert.equal(await m.locator('#pkMore').isVisible(), false); assert.doesNotMatch(await m.locator('#treePage').innerText(), /NaN|undefined/);
+  await b.go('/v51/tree?g=s0'); await until(q, () => TreePage.tree?.shelf); await q.evaluate(() => { navigator.clipboard.writeText = async (x) => { window.copied = x; }; }); await q.locator('#treeSend').click(); await until(q, () => window.copied); assert.equal(await q.evaluate(() => window.copied), server.origin + '/v51/tree?g=s0');
+  assert.deepEqual([...dev.errors, ...b.errors, ...c.errors], []);
 });

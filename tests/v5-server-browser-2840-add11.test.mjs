@@ -58,7 +58,7 @@ test('#3376 다른 마음: 낱말 스무 개와 직접 적기가 담기 · 트�
     await p.locator('#save').click(); await p.locator('#detail').waitFor({ state: 'hidden' }); const key = await p.evaluate(() => Store.trees[0].key), at = await p.evaluate(() => Store.trees[0].moments[0].momentKey);
     const row = () => p.evaluate(async ([k, m]) => (await (await fetch('/api/v5/tree-extras?treeId=' + k)).json()).extras.moments[m], [key, at]); assert.deepEqual([(await row()).shape, (await row()).feel], ['마음', word]);
     // 트리: 같은 낱말이 보이고, 같은 창에서 바꾼다
-    await dev.go('/v51/tree?t=' + key); await up(p); const shows = (w) => until(p, ([w, wide]) => wide ? document.getElementById('treePage').innerText.includes(w) : TreePage.tree?.moments[0]?.feel === w, [w, width > 760]);      // 폰의 트리 화면은 디자인대로 느낌 글을 두지 않는다: 읽은 값으로 본다
+    await dev.go('/v51/tree?t=' + key); await up(p); const shows = (w) => until(p, ([w, wide]) => wide ? document.querySelector('#tdFeels .feelPlus')?.ariaLabel === w && document.querySelector('#tdFeels .feelPlus').getAttribute('aria-pressed') === 'true' : TreePage.tree?.moments[0]?.feel === w, [w, width > 760]);      // 폰의 트리 화면은 디자인대로 느낌 글을 두지 않는다: 읽은 값으로 본다
     await shows(word); await p.evaluate((m) => TreePage.feel(m, '멋짐', '소름'), at); await shows('소름');
     for (let i = 0; i < 100 && (await row()).feel !== '소름'; i += 1) await p.waitForTimeout(50); assert.deepEqual([(await row()).shape, (await row()).feel], ['멋짐', '소름']);
     // 내 취향: 써 본 낱말이 칩으로 있고, 새 낱말도 넣는다

@@ -65,3 +65,4 @@
  .fvStage:not(.fvTall) .fvFrame{width:100vw;max-width:100vw;margin-left:calc(50% - 50vw);border-radius:0}
  .fvGrid{grid-template-columns:minmax(0,1fr)}
 }
+.fvTip{letter-spacing:-.04em}.fvAdd input{letter-spacing:-.03em}

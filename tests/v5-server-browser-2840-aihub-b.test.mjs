@@ -1,9 +1,10 @@
 // #3184 #3213 러브트리 5.1 AI 창 둘째 묶음: 재생기에 겹치는 동안 영상이 쉬고 비키면 잇는 것 · 보는 순간에서 · 남의 공개 순간 담기 · 자리와 크기 · 누름 칸과 대비(390·768·1366).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { device } from './helpers/v5-server-2840.mjs';
+import { device, Down } from './helpers/v5-server-2840.mjs';
 import { opts, start, save, up, publish, openHub, home, card, ask, last, settled, spy, share, rows, more, IDS, audit, low } from './helpers/v5-aihub-3184.mjs';
 import { tapPlay } from './helpers/v5-server-2840-tree.mjs';
+Down.show = true;      // 이 파일은 화면에서 내린 단추의 기능을 본다(코드는 그대로 있다)
 
 const THIN = ['hbNote'];      // 첫 화면 맨 아래 캐릭터 안내 한 줄(디자인의 흐리기 .6)
 const film = (p) => p.evaluate(() => { const b = document.getElementById('askBox'), f = document.querySelector(':is(#seeStage,#pkCard) iframe'), r = f.getBoundingClientRect(), x = b.getBoundingClientRect(); return { on: TreePage.playing, same: f === window.__film, over: !!b.getClientRects().length && x.left < r.right && x.right > r.left && x.top < r.bottom && x.bottom > r.top }; });
