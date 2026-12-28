@@ -128,7 +128,7 @@ export function view({names,lent}){
  // 다시 보기: 가렸던 것을 제자리에 돌려놓고 그 순간으로 간다.
  const back=x=>()=>{if(page.hidden)return;pour();const i=list.indexOf(x);show(i<0?at:i)};
  function show(i,way=0){
-   const live=film.set;at=i;shut();paint();const x=now();if(!x)return;if(x.m.vertical&&readLocal('shortsSeen')!=='1')storeLocal('shortsSeen','1');      // 홈의 [쇼츠 보기]가 [쇼츠 이어 보기]로 바뀐다
+   const live=film.set;at=i;shut();paint();const x=now();if(!x)return;Recent.look(x.m);if(x.m.vertical&&readLocal('shortsSeen')!=='1')storeLocal('shortsSeen','1');      // 홈의 [쇼츠 보기]가 [쇼츠 이어 보기]로 바뀐다
    // 다음 영상이 준비돼 있으면 까맣게 사라졌다 나타나지 않는다
    if(way&&!flat()&&!reduced())for(const n of [$('rlStage'),$('rlFoot')])n.animate(live&&n.id==='rlStage'?[{transform:'translateY('+way*7+'%)'},{transform:'none'}]:[{transform:'translateY('+way*46+'%)',opacity:0},{transform:'none',opacity:1}],{duration:340,easing:'cubic-bezier(.2,.8,.2,1)'});
    film.play(x.clip);queue();const near=list[at+1];if(near){LT.pic(new Image(),near.m);void hear(near)}

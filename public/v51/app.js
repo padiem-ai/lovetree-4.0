@@ -138,8 +138,8 @@ const LT=(()=>{
    // #3000 묶음 B 나머지: 게스트 홈('/')에서는 주소의 ?font=a|b 를 지우지 않는다(route 로만 판단).
    if(route()==='/new'&&!Store.draft()||route()==='/result'&&!Store.result()&&!playView||!Store.nick&&!open()&&route()!=='/'||route()==='/mix'&&!Store.trees.length)
      history.replaceState(null,'',base()+'/');
-   // #3063 대문: 5.1 의 손님 첫 화면('/')은 대문이다. 머리줄(#homeTop)은 그대로 두고 그 아래에 앉힌다(front.css).
-   const now=place(),front=now==='home'&&!Store.nick||now==='door',door=front||!Store.nick&&now!=='tree'&&now!=='reel'&&now!=='story'&&now!=='plays'&&now!=='person';
+   // #3063 대문: 5.1 의 첫 화면('/')은 대문이다. 로그인해도 같다(디자인 11판, #3376). 머리줄(#homeTop)은 그대로 두고 그 아래에 앉힌다(front.css).
+   const now=place(),front=now==='home'||now==='door',door=front||!Store.nick&&now!=='tree'&&now!=='reel'&&now!=='story'&&now!=='plays'&&now!=='person';
    document.title='LoveTree';
    $('door').hidden=!door;$('door').classList.toggle('front',front);$('myhome').hidden=door&&!front;$('myhome').classList.toggle('guest',!Store.nick);
    $('flow').hidden=now!=='home'||front;$('space').hidden=now!=='space';$('treePage').hidden=now!=='tree';$('reel').hidden=now!=='reel';$('moments').hidden=now!=='moments';
@@ -155,10 +155,10 @@ const LT=(()=>{
    if(now!=='story')Storybook.drop();
    News.look();
    meFace();
-   if(door){if(now==='home')Home.draw();Door.draw();if(opt.part)Door.show(opt.part,opt.tab);if(route()==='/room'&&!Arcade.on)Arcade.room(new URLSearchParams(location.search).get('k')||'');return}
+   if(door){Door.draw();if(opt.part)Door.show(opt.part,opt.tab);if(route()==='/room'&&!Arcade.on)Arcade.room(new URLSearchParams(location.search).get('k')||'');return}
    Door.drop();
-   if(now==='home')Home.draw();else if(now==='space')Space.draw(opt.land);else if(now==='reel')Reel.draw(opt.range);else if(now==='moments')Moments.draw();
-   else if(now==='trees')Browse.trees();else if(now==='lovees')Places.lovees();else if(now==='rank')Ranks.draw();else if(now==='find')Find.draw();else if(now==='plays')Plays51.draw();else if(now==='lovee')Lovee.draw();else if(now==='person')Places.person(decodeURIComponent(route().slice(3)));else if(now==='story')Storybook.receive();   // #3063 받은 이야기책 /v51/story?b=번호
+   if(now==='space')Space.draw(opt.land);else if(now==='reel')Reel.draw(opt.range);else if(now==='moments')Moments.draw();
+   else if(now==='trees')Browse.draw();else if(now==='lovees')Places.lovees();else if(now==='rank')Ranks.draw();else if(now==='find')Find.draw();else if(now==='plays')Plays51.draw();else if(now==='lovee')Lovee.draw();else if(now==='person')Places.person(decodeURIComponent(route().slice(3)));else if(now==='story')Storybook.receive();   // #3063 받은 이야기책 /v51/story?b=번호
    else TreePage.open(here(),opt)
  }
  // 담기 창은 기록 한 칸을 차지한다. 닫으면 그 칸을 거두고, 다른 화면으로 가면 그 칸을 바꾼다.
@@ -353,7 +353,7 @@ const LT=(()=>{
    input.oninput=()=>{if(parseVideo(input.value)||TikTok51.parse(input.value))add()};
    f.onsubmit=e=>{e.preventDefault();add()}
  });
- const acts={light:()=>light(),login,me:quickMenu,add:()=>Composer.open(),top:()=>route()!=='/'?go('/'):!$('door').hidden?Door.go('hello'):Home.top(),
+ const acts={light:()=>light(),login,me:quickMenu,add:()=>Composer.open(),top:()=>route()!=='/'?go('/'):Door.go('hello'),
    door:()=>here()==='/door'?Door.go('hello'):go('/door',{part:'hello'}),games:()=>{if(here()!=='/play')go('/play')},near:()=>{if(here()!=='/play?c=cam')go('/play?c=cam')},
    browse:()=>{if(!Store.nick)return join();if(route()!=='/moments')go('/moments')},space:()=>{if(!Store.nick)return joinTo('/space');if(route()!=='/space')go('/space')},
    trees:()=>{if(!Store.nick)return join();if(route()!=='/trees')go('/trees')},

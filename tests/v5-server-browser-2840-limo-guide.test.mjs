@@ -1,4 +1,5 @@
 import { settle, settleRects } from './helpers/v5-steady-2840.mjs';
+import { oldHome } from './helpers/v51-mine.mjs';
 // #3215 러브트리 5.1 의 처음 안내와 화면 안내(/v51/guide.js · tips.js · pal.js): 말풍선과 손가락, 돌아다니는 친구. 친구와 찾기는 limo 파일이 본다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -50,7 +51,7 @@ test('#3215 처음 한 번의 말풍선과 손가락: 트리를 열 때마다 �
   await up(dev, '/v51/tree?t=' + key); await tip.waitFor({ timeout: 15000 }); assert.equal(await tip.innerText(), '보는 순서를 고를 수 있어요.', '다음에 열면 다음 것');
   await up(dev, '/v51/tree?t=' + key); await p.waitForTimeout(2500); assert.equal(await tip.count(), 0, '다 본 것은 다시 나오지 않는다');
   // 내 메뉴 → 사용법. 말풍선과 화면 안내는 함께 나오지 않는다.
-  await p.evaluate(() => { localStorage.setItem('lt72.how.all', '1'); localStorage.removeItem('lt72.brandHintSeen'); }); await up(dev, '/v51/'); await p.locator('#brandHint').waitFor({ timeout: 5000 });
+  await p.evaluate(() => { localStorage.setItem('lt72.how.all', '1'); localStorage.removeItem('lt72.brandHintSeen'); }); await up(dev, '/v51/'); await oldHome(p); await p.locator('#brandHint').waitFor({ timeout: 5000 });
   await p.locator('#meGo').click(); await p.locator('#mine [data-to=help]').click(); await p.locator('#mine [data-to=use]').click(); await p.locator('#mine .mnGuide').click(); await p.locator('#tutor').waitFor({ timeout: 8000 });
   assert.deepEqual(await p.evaluate(() => [document.activeElement.classList.contains('ttGo'), !!document.getElementById('brandHint')?.getClientRects().length]), [true, false], '불러서 열면 초점이 안으로');
   const at = p.locator('#tutor .ttBar b'); await p.locator('#tutor .ttBar button', { hasText: '›' }).click(); assert.match(await at.textContent(), /^2 \/ \d+$/);

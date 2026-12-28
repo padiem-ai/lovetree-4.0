@@ -10,6 +10,7 @@ import { validateState } from '../public/v41/domain.mjs';
 import { chromium, skip, launchBrowser } from './helpers/v5-server-2840-browser.mjs';
 import { tapTalk, press51 } from './helpers/v5-server-2840-tree.mjs';
 import { settleRects } from './helpers/v5-steady-2840.mjs';
+import { mineRow, setAt, oldHome, turnTo } from './helpers/v51-mine.mjs';
 
 test('#3000 언어 잇기: 4.1 에서 고른 언어(lt41.lang)를 v5 가 따르고, v5 에서 고르면 4.1 저장값도 바뀌며, 4.1 링크는 ?lang 을 단다', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
   const server = await startV5Server({ root: SITE });
@@ -508,11 +509,11 @@ test('#3063 M0 5.1 껍데기: 머리줄에 판 고르기가 없고 /v5/ 에서 �
         v: { left: v.left, right: v.right, top: v.top, bottom: v.bottom },
         overlapX: Math.min(q.right, v.right) - Math.max(q.left, v.left),
         overlapY: Math.min(q.bottom, v.bottom) - Math.max(q.top, v.top),
-        buttons: [document.querySelector('#mine .mnMe'), [...document.querySelectorAll('#mine button.mnLi')].at(-1)].map(b => ({ text: b.innerText.replace(/\s+/g, ' ').trim(), w: b.getBoundingClientRect().width, h: b.getBoundingClientRect().height }))
+        buttons: [document.querySelector('#mine .mnMe'), [...document.querySelectorAll('#mine button.mnLi')].at(-1)].map(b => ({ text: b.innerText.replace(/\s+/g, ' ').trim(), w: b.getBoundingClientRect().width, h: Math.max(b.getBoundingClientRect().height, parseFloat(getComputedStyle(b, '::after').height) || 0) }))
       };
     });
     assert.equal(menu.buttons.map(b => b.text).join('|'), 'tester_a 프로필 고치기 ›|나가기', width + ' 내 메뉴의 맨 위와 맨 아래');
-    assert.ok(menu.buttons.every(b => b.h >= 44 && b.w >= 120), width + ' 프로필 메뉴 칸 44px 높이·넓이');
+    assert.ok(menu.buttons.every(b => b.h >= 44 && b.w >= 44), width + ' 프로필 메뉴 칸 44px 높이·넓이 ' + JSON.stringify(menu.buttons));
     assert.ok(menu.q.left >= 0 && menu.q.right <= width, width + ' 프로필 메뉴가 화면 안');
     if (width > 760) assert.ok(!(menu.overlapX > 0 && menu.overlapY > 0), width + ' 내 메뉴가 [AI] 와 겹치지 않는다 — ' + JSON.stringify(menu));
     await dev.p.keyboard.press('Escape');
@@ -939,7 +940,7 @@ test('#3094 5.1 머리줄·아래 메뉴 다섯·내 메뉴: 여섯 말 × 360·
   const ready = (p, nick) => p.waitForFunction((nick) => typeof Store === 'object' && Store.nick === nick && document.documentElement.classList.contains('up') && !!document.getElementById('aiGo'), nick, { timeout: 20000 });
   const seen = (p, sel) => p.evaluate((sel) => [...document.querySelectorAll(sel)].filter((e) => e.getClientRects().length).sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left).map((e) => e.dataset.do || e.id || e.className), sel);
   const sound = async (p, within, tag) => {
-    const a = await p.evaluate(auditHitOwners, { within });
+    const a = await p.evaluate(auditHitOwners, { within, skip: '.mnDots button' });      // 장을 나타내는 점은 디자인 크기 그대로다(양옆의 단추가 같은 일을 한다)
     if (a.misses.length + a.small.length + a.overlaps.length) fails.push([tag, within, '걸림·작음·겹침', a.misses, a.small, a.overlaps]);
     const over = await p.evaluate((w) => {
       const box = document.querySelector(w), r = box.getBoundingClientRect();
@@ -979,8 +980,8 @@ test('#3094 5.1 머리줄·아래 메뉴 다섯·내 메뉴: 여섯 말 × 360·
       // 내 메뉴의 화면들(공지사항 · 보낸 링크 · 차단 · 팔로우 두 목록 · 정책은 menu 시험이, 사용법은 view 시험이 본다)
       await p.locator('#meGo').click(); await p.locator('#mine[open]').waitFor();
       await p.evaluate(() => Promise.all(document.getElementById('mine').getAnimations().map((a) => a.finished)));
-      for (const [at, ...by] of [['main'], ['set'], ['lang', 'set'], ['help']]) {
-        for (const k of at === 'main' ? [] : [...by, at]) await p.locator('#mine [data-to=' + k + ']').click();
+      for (const [at, ...by] of [['main'], ['set'], ['set10', 'set'], ['help']]) {
+        for (const k of at === 'main' ? [] : [...by, at]) await (await turnTo(p, '[data-to=' + k + ']')).click();
         for (const on of [false, true]) { await wide(p, on); await sound(p, '#mine', lang + ' ' + width + ' 내 메뉴 ' + at + (on ? ' 넓은 글꼴' : '')); }
         await p.evaluate(() => { document.getElementById('mine').scrollTop = 0; });
         if (at !== 'main') { await p.locator('#mine .mnBack').click(); assert.equal(await p.evaluate(() => document.activeElement.dataset.to), at, '뒤로 가면 누른 줄로 초점이 돌아온다'); if (by.length) await p.locator('#mine .mnBack').click(); }
@@ -999,7 +1000,7 @@ test('#3094 5.1 머리줄·아래 메뉴 다섯·내 메뉴: 여섯 말 × 360·
   // 재는 동안 말풍선이 스스로 사라지지 않게 그 시계만 멈춘다.
   await f.addInitScript(() => { const later = window.setTimeout; window.setTimeout = (fn, ms, ...rest) => (ms === 6500 ? 0 : later(fn, ms, ...rest)); });
   for (const lang of LANGS5) {
-    await f.evaluate(() => localStorage.removeItem('lt72.brandHintSeen')); await first.go('/v51/?lang=' + lang); await ready(f, 'tester_a');
+    await f.evaluate(() => localStorage.removeItem('lt72.brandHintSeen')); await first.go('/v51/?lang=' + lang); await ready(f, 'tester_a'); assert.equal(await f.locator('#brandHint').isVisible(), false, '홈은 대문이라 말풍선이 나오지 않는다'); await oldHome(f);
     await f.locator('#brandHint').waitFor({ timeout: 10000 }); await f.locator('#startCard .yes, #likesEdit').first().waitFor();
     for (const [width, height] of SIZES.slice(0, 2)) {
       await f.setViewportSize({ width, height });
@@ -1017,11 +1018,11 @@ test('#3094 5.1 머리줄·아래 메뉴 다섯·내 메뉴: 여섯 말 × 360·
   }
   // 말풍선이 사라져도 [AI] 가 밀리지 않아, 떠 있을 때 눌러도 한 번에 열린다.
   for (const [width, height] of SIZES.slice(0, 2)) {
-    await f.setViewportSize({ width, height }); await f.evaluate(() => localStorage.removeItem('lt72.brandHintSeen')); await first.go('/v51/?lang=ko'); await ready(f, 'tester_a'); await f.locator('#brandHint').waitFor({ timeout: 10000 }); await f.locator('#homeTop #bell').waitFor({ timeout: 10000 });      // 종은 소식을 읽은 뒤에 뜬다
+    await f.setViewportSize({ width, height }); await f.evaluate(() => localStorage.removeItem('lt72.brandHintSeen')); await first.go('/v51/?lang=ko'); await ready(f, 'tester_a'); await oldHome(f); await f.locator('#brandHint').waitFor({ timeout: 10000 }); await f.locator('#homeTop #bell').waitFor({ timeout: 10000 });      // 종은 소식을 읽은 뒤에 뜬다
     const at = () => f.evaluate(() => document.getElementById('aiGo').getBoundingClientRect().left), was = await at();
     await f.locator('#aiGo').click(); await f.locator('#askBox:not([hidden])').waitFor({ timeout: 5000 }); await f.evaluate(() => document.getElementById('brandHint')?.remove()); assert.equal(await at(), was, width + ': 말풍선이 사라져도 [AI] 자리는 그대로');
   }
-  await f.evaluate(() => localStorage.removeItem('lt72.brandHintSeen')); await first.go('/v51/?lang=ko'); await ready(f, 'tester_a'); await f.locator('#brandHint').waitFor({ timeout: 10000 });
+  await f.evaluate(() => localStorage.removeItem('lt72.brandHintSeen')); await first.go('/v51/?lang=ko'); await ready(f, 'tester_a'); await oldHome(f); await f.locator('#brandHint').waitFor({ timeout: 10000 });
   await f.locator('#brandHint').click(); await f.locator('#brandChoices button').first().waitFor({ timeout: 5000 });
   assert.deepEqual(first.errors, [], '말풍선 화면 오류 0');
 
@@ -1048,13 +1049,13 @@ test('#3094 5.1 머리줄·아래 메뉴 다섯·내 메뉴: 여섯 말 × 360·
   await me.go('/v51/?lang=ko'); await ready(p, 'tester_a'); await p.setViewportSize({ width: 390, height: 844 });
   await p.locator('#meGo').focus(); await p.keyboard.press('Enter'); await p.locator('#mine[open]').waitFor();
   assert.equal(await p.evaluate(() => document.getElementById('mine').contains(document.activeElement)), true, '열면 초점이 내 메뉴 안');
-  await p.locator('#mine .mnSeg button').first().click(); assert.equal(await p.evaluate(() => document.documentElement.dataset.theme), 'light', '밝게');
-  await p.locator('#mine [data-to=set]').click(); await p.locator('#mine [data-to=lang]').click(); assert.deepEqual(await p.locator('#mine .mnLang button').evaluateAll((l) => l.map((b) => b.lang)), ['ko', 'en', 'es', 'pt', 'ja', 'th'], '언어는 디자인의 다섯 뒤에 태국어');
+  await setAt(p, 'screen'); await p.locator('#mine .mnSeg button').first().click(); assert.equal(await p.evaluate(() => document.documentElement.dataset.theme), 'light', '밝게');
+  await mineRow(p, '[data-to=lang]'); await p.locator('#mine [data-to=lang]').click(); assert.deepEqual(await p.locator('#mine .mnLang button').evaluateAll((l) => l.map((b) => b.lang)), ['ko', 'en', 'es', 'pt', 'ja', 'th'], '언어는 디자인의 다섯 뒤에 태국어');
   await p.keyboard.press('Escape'); await p.locator('#mine[open]').waitFor({ state: 'detached' });
   assert.equal(await p.evaluate(() => document.activeElement.id), 'meGo', '닫으면 초점이 사람 단추로 돌아온다');
 
   // 만지는 소리: 얼굴 → 줄, 두 번 안에 바뀌고 기억한다. 내 러비 창에는 같은 것이 또 있지 않다.
-  await p.locator('#meGo').click(); await p.locator('#mine [data-to=set]').click(); const snd = p.locator('#mine .mnSw', { hasText: await p.evaluate(() => T('setTouch')) }), was = await snd.getAttribute('aria-pressed');
+  await p.locator('#meGo').click(); await setAt(p, 'play'); const snd = p.locator('#mine .mnSw', { hasText: await p.evaluate(() => T('setTouch')) }), was = await snd.getAttribute('aria-pressed');
   await snd.click(); assert.notEqual(await snd.getAttribute('aria-pressed'), was); assert.equal(await p.evaluate(() => String(Sound.on)), await snd.getAttribute('aria-pressed'), '소리 켜고 끄기');
   await p.locator('#mine .mnX').click(); assert.equal(await p.locator('#me #touchFx, #me #safeBlocks').count(), 0);
 

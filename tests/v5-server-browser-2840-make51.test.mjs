@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { startV5Server, SITE, REQUIRE, device, page, auditHitOwners, launchV5BrowserWithYouTubeFake } from './helpers/v5-server-2840.mjs';
+import { mineRow, setAt, turnTo } from './helpers/v51-mine.mjs';
 
 let chromium, skip = false;
 try {
@@ -69,8 +70,8 @@ test('#3213 직접 만들기의 첫 안내: 놀이의 친구가 셋을 차례로
   await press('.nx'); assert.deepEqual(await walk(), ['다 바꿨으면 먼', '다음', false, true]); await press('.nx'); assert.deepEqual(await walk(), ['주소가 하나 생', '알겠어', true, true]); for (const [width, height] of [[390, 844], [844, 390], [1366, 900]]) { await p.setViewportSize({ width, height }); await p.waitForTimeout(700); assert.deepEqual(await free(), [true, [], 0], '셋째 ' + width + '×' + height); }
   await press('.nx'); await shown(false); await open(); await p.waitForTimeout(1300); assert.equal(await walk(), null, '한 번 본 사람에게는 나오지 않는다');
   // 설정의 [사용법 다시 보기]
-  await dev.go('/v51/'); await until(p, () => document.documentElement.classList.contains('up')); await p.evaluate(() => Mine.open('set')); await p.locator('#mine .mnAgain').click(); await open(); await shown(true); await press('.sk'); await shown(false);
-  await dev.go('/v51/'); await until(p, () => document.documentElement.classList.contains('up')); await p.evaluate(() => Mine.open('set')); await p.locator('#mine .mnAgain').click(); await open(); await shown(true); await p.evaluate(() => Arcade.shut()); await shown(false); assert.deepEqual(dev.errors, []);
+  await dev.go('/v51/'); await until(p, () => document.documentElement.classList.contains('up')); await mineRow(p, '.mnAgain'); await p.locator('#mine .mnAgain').click(); await open(); await shown(true); await press('.sk'); await shown(false);
+  await dev.go('/v51/'); await until(p, () => document.documentElement.classList.contains('up')); await mineRow(p, '.mnAgain'); await p.locator('#mine .mnAgain').click(); await open(); await shown(true); await p.evaluate(() => Arcade.shut()); await shown(false); assert.deepEqual(dev.errors, []);
 });
 
 test('#3213 직접 만들기에서 연 가위: 가위의 안내가 창이 열려 있는 동안 남고 닫으면 꺼지며, 뒤로 가면 두 창이 함께 닫히고 다시 열리지 않는다', OPT, async (t) => {

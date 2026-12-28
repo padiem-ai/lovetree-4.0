@@ -1,4 +1,5 @@
 'use strict';
+// 홈은 대문이다(디자인 11판, #3376). 아래 Home 의 줄들은 전의 회원 홈으로 코드만 남아 있고 부르지 않는다. 지금 쓰는 것은 Recent 와 카드 만들기, 맨 아래의 [순간] · [트리] 받기다.
 // 러브트리 5.1 로그인 홈. 줄의 차례 · 카드 · 까닭 글 · 빈 화면은 디자인 11판의 home.js 그대로다(#3376).
 //   이어 보기(컴퓨터는 맨 앞 칸이 쇼츠) → (트리가 없으면 담기 칸이 맨 위, 놀이 배너) → 쇼츠(폰) → 취향 칩(taste.js) → 내 트리(폰) → 팔로우한 트리 → 비슷한 순간 → 지금 뜨는 순간 → 나를 위한 순간 여덟 → 친구가 보낸 트리.
 //   맨 아래의 [아직 안 심은 놀이]는 디자인에 없지만, 심지 않은 결과를 다시 찾는 유일한 길이라 자료가 있을 때만 남긴다.
@@ -8,15 +9,20 @@
 const Recent=(()=>{
  const key=()=>Store.nick?'recent.'+(ServerApi.subject()||Store.nick):'';
  const list=()=>{const k=key(),v=k?readJson(k,[]):[];return Array.isArray(v)?v.filter(r=>r&&typeof r.k==='string'):[]};
- const keep=rows=>{const k=key();if(k)storeLocal(k,rows.length?JSON.stringify(rows.slice(0,24)):null)};
+ // 비우면 방금 본 낱개 영상도 함께 비운다. 바로 되돌리면 같이 돌아온다
+ const keep=rows=>{const k=key(),s=k.replace('recent.','seen.');if(!k)return;storeLocal(k,rows.length?JSON.stringify(rows.slice(0,24)):null);if(!rows.length){gone=readLocal(s);storeLocal(s,null)}else if(gone&&!readLocal(s)){storeLocal(s,gone);gone=null}};
+ // 방금 본 낱개 영상(6초 넘게): [순간]의 이어 보기와 [최근 본]이 쓴다. 이 기기에만 여든 개까지, 남기는 것은 영상 번호와 때뿐이다
+ let gone=null,wait='',timer=0;
+ const clips=()=>{const k=key().replace('recent.','seen.'),v=k?readJson(k,[]):[];return new Map((Array.isArray(v)?v:[]).filter(x=>Array.isArray(x)&&typeof x[0]==='string'))};
+ function look(m){if(!key()||!m||m.out||!m.id||m.id===wait)return;clearTimeout(timer);wait=m.id;timer=setTimeout(()=>{wait='';if(document.hidden||!key())return;storeLocal(key().replace('recent.','seen.'),JSON.stringify([[m.id,Date.now()],...[...clips()].filter(x=>x[0]!==m.id)].slice(0,80)))},6000)}
  function note(k,at){if(!k||!key())return;const rows=list();if(rows[0]?.k===k&&rows[0].at===(at||''))return;keep([{k,at:at||'',when:Date.now()},...rows.filter(r=>r.k!==k)])}
  function see(){
    if(typeof TreePage!=='object'||$('treePage').hidden||!/\/tree\/?$/.test(location.pathname))return;
    const t=TreePage.tree,m=TreePage.now,q=new URLSearchParams(location.search),k=q.get('g')?'g='+q.get('g'):t?.key&&q.get('t')===t.key?'t='+t.key:'';
-   if(t&&m&&!t.mix&&!t.draft)note(k,m.momentKey)
+   if(t&&m&&!t.mix&&!t.draft)note(k,m.momentKey);if(m)look(m)
  }
  const eye=new MutationObserver(see);for(const id of ['seeAt','seeLine','treeName'])eye.observe($(id),{childList:true,characterData:true,subtree:true});
- return {list,note,keep}
+ return {list,note,keep,clips,look}
 })();
 const Home=(()=>{
  const flow=$('flow'),{el,button}=LT,shown=t=>(t.moments||[]).filter(m=>!m.out);
@@ -144,5 +150,18 @@ const Home=(()=>{
    const s=$('laneFresh'),box=el('div','brNone lvTrouble');s.hidden=false;box.id='homeFail';box.style.cssText='flex-direction:column;gap:10px;min-height:0;padding:12px 0;flex:none';box.setAttribute('role','status');
    box.append(el('span','',T('listLoadFailed')),button('line small',T('loadFailedRetry'),()=>Home.draw()));s.querySelector('.rail').replaceChildren(box)
  }
- return {draw,treeCard,signed,momentCard,playedAt,fromText,top(){flow.scrollTo({top:0,behavior:'smooth'})}}
+ // 취향이나 가림이 바뀌면 [순간]과 [트리]를 다음에 볼 때 새로 센다. 회원의 홈은 대문이라 위의 draw 는 부르지 않는다(#3376)
+ const again=()=>{Moments.again();Browse.again()};
+ return {draw,again,treeCard,signed,momentCard,playedAt,fromText,top(){flow.scrollTo({top:0,behavior:'smooth'})}}
 })();
+// [순간]과 [트리]의 본문(moments11.js · trees11.js)은 처음 열 때 받는다. 첫 문서에는 이 얇은 겉만 둔다.
+const Late11=(page,none,get)=>{
+ let m=null,job=null,turn=0,want='';
+ const load=()=>job??=get().then(x=>m=x).catch(e=>{job=null;throw e});
+ return {
+  async draw(force){const mark=++turn;if(m)return m.draw(force);const n=$(none);n.hidden=false;n.textContent=T('loadingDots');
+   try{await load()}catch{if(mark===turn&&!$(page).hidden)n.replaceChildren(LT.el('span','',T('listLoadFailed')),LT.button('line small',T('loadFailedRetry'),()=>this.draw(force)));return}
+   if(want){m.pick?.(want);want=''}if(mark===turn&&!$(page).hidden)return m.draw(force)},
+  trees(){return this.draw(true)},get rows(){return m?.now()||[]},again(){m?.again()},drop(){++turn;m?.drop()},pick(k){m?m.pick?.(k):want=k},get list(){return m?.now()||[]}}
+};
+const Moments=Late11('moments','mmNone',()=>import('/v51/moments11.js')),Browse=Late11('treesPage','trNone',()=>import('/v51/trees11.js'));

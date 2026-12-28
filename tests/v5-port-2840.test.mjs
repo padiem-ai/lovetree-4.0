@@ -120,9 +120,13 @@ test('#3063 껍데기: 공용 파일은 /v51/ 에 복사하지 않고 /v5/ 것�
   for (const name of ['server-api.js', 'account.js', 'sample-api.js', 'player.js', 'lang.js']) {
     assert.ok(refs.includes('/v5/' + name), '/v5/' + name + ' 를 /v5/ 절대 경로로 부른다');
   }
-  for (const name of ['app.js', 'home.js', 'hero.js', 'hero.css', 'style.css', 'tree.js', 'tree51.css', 'people.js', 'people51.css', 'limone/main.js', 'browse.js', 'card.js', 'moments.js', 'reel.js', 'search.js']) {
+  for (const name of ['app.js', 'home.js', 'hero.js', 'hero.css', 'style.css', 'tree.js', 'tree51.css', 'people.js', 'people51.css', 'limone/main.js', 'card.js', 'reel.js', 'search.js']) {
     assert.ok(refs.includes('/v51/' + name), '/v51/' + name + ' 를 /v51/ 절대 경로로 부른다');
   }
+  // #3376 11판: [순간]과 [트리]의 본문은 처음 열 때 받는다. 앞 판의 두 파일은 코드만 남기고 부르지 않는다
+  const homeCode = await readFile(new URL('v51/home.js', root), 'utf8');
+  for (const name of ['moments11.js', 'trees11.js']) { assert.ok(homeCode.includes("import('/v51/" + name + "')"), name + ' 를 처음 열 때 받는다'); assert.equal(refs.includes('/v51/' + name), false, name + ' 는 첫 문서에 없다'); }
+  for (const name of ['browse.js', 'moments.js']) assert.equal(refs.includes('/v51/' + name), false, '앞 판의 ' + name + ' 는 부르지 않는다');
   for (const name of ['app.js', 'home.js', 'hero.js', 'hero.css', 'style.css', 'tree.js', 'people.js', 'limone/main.js', 'reel.js']) {
     assert.equal(refs.includes('/v5/' + name), false, '/v5/' + name + ' 대신 /v51/ 갈라진 파일을 부른다');
   }
@@ -180,6 +184,8 @@ test('#3063 M2 갈라진 목록·릴: /v51/moments·/v51/reel·/v51/trees 는 �
   assert.ok(reel.includes("$('rlGrid')") && reel.includes('kind===\'cat\'') && reel.includes("'/v51/tree?"), '갈라진 릴은 목록 복귀·카드 차례·/v51/ 공유 주소를 쓴다');
   const moments = await readFile(new URL('v51/moments.js', root), 'utf8');
   assert.ok(moments.includes("LT.go('/reel'") && !/account\.rank/.test(moments.replace(/\/\/.*$/gm, '')), '목록은 /reel 로 이어 보고 서버에 없는 기간별 순위를 부르지 않는다');
+  const [moments11, trees11] = await Promise.all(['moments11.js', 'trees11.js'].map((n) => readFile(new URL('v51/' + n, root), 'utf8')));
+  assert.ok(moments11.includes("LT.go('/reel'") && trees11.includes("LT.go('/reel'") && moments11.includes('Safe.spot'), '새 두 화면도 /reel 로 이어 보고, 카드의 신고는 남는다');
   const browse = await readFile(new URL('v51/browse.js', root), 'utf8');
   assert.ok(browse.includes('firstSavedAt') && browse.includes('Topic.query'), '트리 목록은 담은 날과 검색 규칙을 쓴다');
 });

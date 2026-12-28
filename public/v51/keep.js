@@ -44,7 +44,7 @@ const danceKeys = () => { try { return Object.keys(localStorage).filter((k) => k
 const dropKey = (k) => { try { localStorage.removeItem(k); } catch {} };
 // 다가가기(/v51/vip/)가 vip1633.* 에 적는 것. 보기 설정 말고는 모두 회원의 것이다: 순간 · 티켓 · 붙인 자리 · 남긴 말 · 공연 기록 · 본 자리 · 부른 이름.
 // 치워 둔 것(vip1633.away.<주인>)은 그 회원이 나갈 때만 삭제한다.
-const VIP_SET = /^vip1633\.(?:ahead|loop|sort|ticketMat|autoTold|stickTold|turned|walked|entered|enteredT|away\..*)$/;
+const VIP_SET = /^vip1633\.(?:ahead|loop|sort|ticketMat|autoTold|stickTold|howTold|turned|walked|entered|enteredT|away\..*)$/;
 export const vipKeys = (box) => Object.keys(box).filter((k) => k.startsWith('vip1633.') && !VIP_SET.test(k));
 export function dropVip(mark = '') {
   for (const kind of ['localStorage', 'sessionStorage']) try {
@@ -57,7 +57,7 @@ export function forget(s) {
   eachStore((box, name, keys) => { putAway(box, keys); box.removeItem(name); }); for (const k of [...CHOICES, ...danceKeys()]) dropKey(k);
   // #3213: 체험 기록(/v51/keep11.js)도 나가면 이 기기에서 비운다. 체험 화면을 거치지 않고 나가도 지워지게 여기서 함께 지운다.
   try {
-    for (const key of [...Object.keys(localStorage)]) if (key.startsWith('lt72.keep11.')) localStorage.removeItem(key);
+    for (const key of [...Object.keys(localStorage)]) if (key.startsWith('lt72.keep11.') || key.startsWith('lt72.seen.')) localStorage.removeItem(key);
     for (const key of ['lt72.dance.chars', 'lt72.dance.list', 'lt72.me.taste']) localStorage.removeItem(key);
   } catch {}
   dropVip(mark);

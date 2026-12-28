@@ -6,6 +6,7 @@ import { startV5Server, SITE, REQUIRE, VIDEO, device, launchV5BrowserWithYouTube
 import { TT, ttUrl, installTikTokFake } from './helpers/tiktok-fake-791.mjs';
 import { addMoment, createTree } from '../public/v41/domain.mjs';
 import { tiktokSaveFields } from '../public/v41/video-title.mjs';
+import { noShelf } from './helpers/v51-mine.mjs';
 
 let chromium, skip = false;
 try {
@@ -105,9 +106,9 @@ test('#791 둘러보기와 러비 화면: 틱톡만 있는 트리도 빠지지 �
   const { server, browser, d, p } = await open(t, 1366, [{ id: 'tik-tree-01', subject: '틱톡', title: '틱톡만 있는 트리', openView: 'book', coverMomentId: 'tk-1-000001', coverDesign: '', inbox: false, createdAt: stamp, updatedAt: stamp, moments: moments.map((m) => ({ ...m, startSeconds: 10, endSeconds: 40 })) }], undefined, { realFeed: true });
   await server.publish({ treeId: 'tik-tree-01' }); const bad = []; p.on('request', (r) => { if (/ytimg\.com\/vi\/(n0|undefined|\/)/.test(r.url())) bad.push(r.url()); });
   await up(d, '/v51/space'); const got = await p.evaluate(async () => { await Safe.ready(); const r = await Pool.shares({ sort: 'latest' }); return r.rows.map((x) => [x.name, x.moments[0].kind, x.moments[0].poster]); }); assert.deepEqual(got, [['틱톡만 있는 트리', 'tiktok', THUMB + '1.jpg']]);
-  await up(d, '/v51/trees'); await p.getByText('틱톡만 있는 트리').first().waitFor({ timeout: 15000 }); const e = await device(browser, server.origin, { width: 390, as: 'subject-b' }); await installTikTokFake(e.ctx, PNG); await up(e, '/v51/lovee?n=tester_a'); await until(e.p, (u) => [...document.querySelectorAll('#loveePage img')].some((i) => i.src.startsWith(u)), THUMB);
+  await noShelf(p); await up(d, '/v51/trees'); await p.getByText('틱톡만 있는 트리').first().waitFor({ timeout: 15000 }); const e = await device(browser, server.origin, { width: 390, as: 'subject-b' }); await installTikTokFake(e.ctx, PNG); await up(e, '/v51/lovee?n=tester_a'); await until(e.p, (u) => [...document.querySelectorAll('#loveePage img')].some((i) => i.src.startsWith(u)), THUMB);
   // 운영과 같은 공개 순간 목록에서도 빠지지 않고, 넘겨 보기는 그림에서 기다리다 누르면 정한 초부터 튼다
-  await up(e, '/v51/moments'); await until(e.p, (u) => [...document.querySelectorAll('#momentsPage img, #moments img, main img')].some((i) => i.src.startsWith(u)), THUMB, 15000);
+  await noShelf(e.p); await up(e, '/v51/moments'); await until(e.p, (u) => [...document.querySelectorAll('#momentsPage img, #moments img, main img')].some((i) => i.src.startsWith(u)), THUMB, 15000);
   const asked = await installTikTokFake(e.ctx, PNG); await up(e, '/v51/reel'); await e.p.locator('#rlSlot .ttGo').waitFor({ timeout: 15000 }); assert.equal(asked.length, 0); await e.p.locator('#rlSlot .ttGo').click(); await until(e.p, () => Reel.film.playing() && Reel.film.time >= 10); assert.equal(asked.length, 1);
   assert.deepEqual([bad, d.tt.length, d.errors, e.errors], [[], 0, [], []]);
 });

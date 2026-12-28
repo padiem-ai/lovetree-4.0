@@ -3,6 +3,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { startV5Server, SITE, REQUIRE, page, device, saveTree, auditHitOwners } from './helpers/v5-server-2840.mjs';
 import { skip, launchBrowser } from './helpers/v5-server-2840-browser.mjs';
+import { setAt, turnTo } from './helpers/v51-mine.mjs';
+
 
 const OPT = { skip: REQUIRE ? false : skip, timeout: 150000 };
 const start = async (t) => { const server = await startV5Server({ root: SITE }), browser = await launchBrowser(); t.after(async () => { await browser.close(); await server.close(); }); return { server, browser }; };
@@ -19,7 +21,7 @@ test('#3376 메뉴: 컴퓨터는 일곱, 휴대폰은 여섯이고 [순간] 안�
   for (const [k, path] of [['browse', '/v51/moments'], ['trees', '/v51/trees'], ['games', '/v51/play'], ['near', '/v51/play?c=cam'], ['space', '/v51/space'], ['top', '/v51/']]) { await p.locator('#menu [data-do=' + k + ']').click(); await until(p, (x) => location.pathname + location.search === x, path); await until(p, (x) => document.querySelector('#menu [aria-current]')?.dataset.do === x, k); assert.equal(await lit(), k); }
   for (const [path, id] of [['/v51/lovees', 'loveesPage'], ['/v51/rank', 'rankPage']]) { await dev.go(path); await up(p); await until(p, (id) => !document.getElementById(id).hidden, id); assert.equal(await lit(), '', path + ': 켜지는 칸이 없다'); }
   await p.setViewportSize({ width: 390, height: 844 }); await dev.go('/v51/trees'); await up(p);
-  assert.deepEqual([await seen(p, '#menu button'), await seen(p, '#lookTabs button'), await lit()], [['홈', '순간', '체험', '놀이', '담기', '나의 공간'], ['순간', '트리'], 'browse']);
+  assert.deepEqual([await seen(p, '#menu button'), await seen(p, '#lookTabs>button'), await lit()], [['홈', '순간', '체험', '놀이', '담기', '나의 공간'], ['순간', '트리'], 'browse']);
   await dev.go('/v51/lovees'); await up(p); assert.deepEqual(await seen(p, '#lookTabs button'), []);
   for (const width of [320, 360, 390, 761, 768, 1024, 1366]) { await p.setViewportSize({ width, height: 844 }); await p.evaluate(() => Calm.fit()); const a = await p.evaluate(auditHitOwners, { within: '#menu' }); /* 761~1100 은 디자인대로 칸이 맞붙고(틈 0) 두 글자 칸의 폭이 42px 이다. 맞닿은 옆 칸이 끝 1px 을 가져가는 것은 세지 않는다 */ const tight = width > 760 && width <= 1100, small = tight ? a.small.filter((x) => !/ 42(\.\d)?×4[4-9]/.test(x)) : a.small, misses = tight ? a.misses.filter((x) => x.miss.some((m) => !/^(left|right)$/.test(m.at))) : a.misses; assert.deepEqual([misses, small, a.overlaps], [[], [], []], width + ': 누름 칸'); assert.ok(await p.evaluate(() => { const m = document.getElementById('menu'); return m.scrollWidth <= m.clientWidth && document.documentElement.scrollWidth <= innerWidth; }), width + ': 넘침 0'); }
   assert.deepEqual(dev.errors, []);
@@ -37,10 +39,13 @@ test('#3376 체험: 다가가기는 한 공연의 자리들을 이어 틀고, �
     assert.ok(film.w >= 200 && film.h >= 200 && film.top && film.on === 1, width + ': 200px 이상이고 위에 아무것도 없다 ' + JSON.stringify(film));
     const small = await p.evaluate(() => [...document.querySelectorAll('.near button')].filter((b) => { const a = getComputedStyle(b, '::after'), on = a.content !== 'none' && a.position === 'absolute'; return b.offsetWidth && (Math.max(b.offsetHeight, on ? parseFloat(a.height) : 0) < 43.5 || Math.max(b.offsetWidth, on ? parseFloat(a.width) : 0) < 43.5); }).map((b) => b.className + ' ' + b.offsetWidth + 'x' + b.offsetHeight)); assert.deepEqual(small, []); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.getElementById('plays').scrollWidth <= document.getElementById('plays').clientWidth), width + ': 넘침 0');
     const was = await p.locator('.nrName').innerText(); await p.locator('.nrArrow').nth(1).click(); await until(p, (w) => document.querySelector('.nrName').innerText !== w, was);
-    // 이해하기: 종목 줄과 한순간 이름표, 자료를 마저 받으면 수가 는다
-    await p.locator('.nrTabs button').nth(1).click(); await p.locator('.nrCat button').first().waitFor(); await until(p, () => +document.querySelector('.nrCat small').textContent > 90); assert.equal(await p.locator('.nrSame').innerText(), '한순간');
-    await p.locator('.nrCat button', { hasText: '알바' }).click(); await until(p, () => document.querySelector('.nrSame').textContent === '여러 순간'); assert.equal(await p.locator('.nrWho').innerText(), '이거 뭐야?'); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), width + ': 이해하기 넘침 0');
-    await p.locator('.nrTabs button').nth(2).click(); await until(p, () => !!document.querySelector('.nrStage iframe')?.contentWindow?.dance?.M); assert.equal(await p.locator('.nrLive').count(), 0, '앞의 재생기는 없다');
+    // 갈래 줄과 찾기는 세 화면이 같은 자리에 있다. 휴대폰은 한 줄 소개가 두 줄이 되는 화면이 있어 높이만 본다
+    const bar = () => p.evaluate((wide) => { const r = document.querySelector('.nrBar').getBoundingClientRect(); return [wide ? Math.round(r.top) : 0, Math.round(r.height), document.querySelector('.nrFind input').placeholder]; }, width > 760), one = await bar(); assert.equal(one[2], '그룹, 멤버, 노래 찾기');
+    await p.locator('.nrCat button', { hasText: '여자 팀' }).click(); assert.equal(await p.locator('.nrCat [aria-pressed=true]').innerText(), '여자 팀'); assert.equal(await p.getByText('요청하기').count(), 0);
+    // 이해하기: 누가 되어 볼까 다섯 칸과 한순간 이름표, 자료를 마저 받으면 수가 는다
+    await p.locator('.nrTabs button').nth(1).click(); await p.locator('.nrCat button').first().waitFor(); await until(p, () => +document.querySelector('.nrNum').textContent.split('/')[1] > 90); assert.deepEqual(await p.locator('.nrCat button').allTextContents(), ['모두', '선수가 되어', '일하는 사람이 되어', '게이머가 되어', '관중석 · 중계석에서', '그 자리에 가서']); const two = await bar(); assert.deepEqual([two[0], two[1], two[2]], [one[0], one[1], '선수, 장면 찾기'], width + ': 같은 자리'); assert.equal(await p.locator('.nrSame').innerText(), '한순간');
+    await p.locator('.nrCat button', { hasText: '일하는 사람이 되어' }).click(); await until(p, () => document.querySelector('.nrSame').textContent === '여러 순간'); assert.equal(await p.locator('.nrWho').innerText(), '이거 뭐야?'); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), width + ': 이해하기 넘침 0');
+    await p.locator('.nrTabs button').nth(2).click(); await until(p, () => !!document.querySelector('.nrStage iframe')?.contentWindow?.dance?.M); assert.equal(await p.locator('.nrLive').count(), 0, '앞의 재생기는 없다'); assert.deepEqual(await bar(), [one[0], one[1], '안무 영상 찾기'], width + ': 따라 하기도 같은 자리'); assert.deepEqual(await p.locator('.nrCat button').allTextContents(), ['연습실에서', '음악방송에서', '콘서트장에서', '클럽에서', '춤선 고르기']);
     await p.locator('#menu [data-do=browse]').click().catch(() => {}); await until(p, () => document.getElementById('join').open || document.getElementById('plays').hidden); await p.evaluate(() => { document.getElementById('join').close(); LT.go('/'); }); await until(p, () => document.getElementById('plays').hidden); assert.equal(await p.evaluate(() => document.documentElement.dataset.theme), 'light', '나가면 고른 밝기로 돌아온다');
     assert.deepEqual(a.errors, [], width + ''); await a.ctx.close();
   }
@@ -66,13 +71,12 @@ test('#3376 내 프로필: 가장 많이 담은 사람과 숫자 셋, 취향 낱
   }
 });
 
-test('#3376 내 메뉴: [대문 보기]로 대문에 가고, 설정의 새 줄은 고른 대로 남으며, 종의 공지 글이 칸 밖으로 나가지 않는다', OPT, async (t) => {
+test('#3376 내 메뉴: [대문 보기]는 없고 홈이 대문이며, 설정의 새 줄은 고른 대로 남으며, 종의 공지 글이 칸 밖으로 나가지 않는다', OPT, async (t) => {
   const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 390 }), { p } = dev; await dev.go('/v51/'); await up(p); await saveTree(dev);
-  await p.locator('#meGo').click(); await p.locator('#mine .mnLi', { hasText: '대문 보기' }).click(); await until(p, () => location.pathname === '/v51/door' && !document.getElementById('door').hidden && !document.getElementById('mine').open);
-  await p.evaluate(() => Mine.open('set')); await until(p, () => !document.querySelector('#mine .mnLate') && !!document.querySelector('#mine .mnBubble'));
-  await p.locator('.mnBubble:not(.back) [data-v=dark]').click(); await p.locator('.mnBubble.back [data-v=show]').click(); await p.locator('.mnLand', { hasText: '티켓 종이' }).locator('select').selectOption('3'); await p.locator('.mnLand', { hasText: '따라 하기 배경' }).locator('select').selectOption('tv');
+  await p.locator('#meGo').click(); assert.equal(await p.locator('#mine', { hasText: '대문 보기' }).count(), 0); assert.equal(await p.evaluate(() => document.getElementById('door').hidden), false, '홈은 대문');
+  await setAt(p, 'play'); await (await turnTo(p, '.mnBubble:not(.back) [data-v=dark]')).click(); await (await turnTo(p, '.mnBubble.back [data-v=show]')).click(); await setAt(p, 'near'); await p.locator('.mnLand', { hasText: '티켓 종이' }).locator('select').selectOption('3'); await p.locator('.mnLand', { hasText: '따라 하기 배경' }).locator('select').selectOption('tv');
   assert.deepEqual(await p.evaluate(() => [document.documentElement.dataset.say, ...['lt72.sayLook', 'lt72.backPick', 'vip1633.ticketMat', 'lt72.dance.room'].map((k) => localStorage.getItem(k))]), ['dark', 'dark', 'show', '3', '"tv"']);
-  await dev.go('/v51/'); await up(p); await p.evaluate(() => { Recent.note('g=s3', ''); Mine.open('set'); }); await until(p, () => !document.querySelector('#mine .mnLate')); assert.deepEqual(await p.evaluate(() => [document.documentElement.dataset.say, document.querySelector('.mnBubble:not(.back) [aria-pressed=true]').dataset.v, [...document.querySelectorAll('.mnLand select')].map((s) => s.value)]), ['dark', 'dark', ['3', 'tv']]);
+  await dev.go('/v51/'); await up(p); await p.evaluate(() => { Recent.note('g=s3', ''); }); await setAt(p, 'play'); assert.deepEqual(await p.evaluate(() => [document.documentElement.dataset.say, document.querySelector('.mnBubble:not(.back) [aria-pressed=true]').dataset.v]), ['dark', 'dark']); await setAt(p, 'near'); assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('.mnLand select')].map((s) => s.value)), ['3', 'tv']); await setAt(p, 'record');
   const drop = p.locator('#mine .mnPick', { hasText: '최근 본 것' }).locator('button'); await drop.click(); assert.equal(await drop.innerText(), '정말 지울까요?'); assert.equal(await p.evaluate(() => Recent.list().length), 1); await drop.click(); assert.equal(await p.evaluate(() => Recent.list().length), 0);
   for (const width of [320, 390, 1366]) {
     await p.setViewportSize({ width, height: 844 }); await p.evaluate(() => Mine.shut()); await p.locator('#bell').click(); await p.locator('#bellPop .bellTabs button').nth(2).click(); await p.locator('#bellPop .mnRow').first().waitFor();

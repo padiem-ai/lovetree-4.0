@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { startV5Server, SITE, REQUIRE, VIDEO, device, launchV5BrowserWithYouTubeFake } from './helpers/v5-server-2840.mjs';
 import { pickMore, press51 } from './helpers/v5-server-2840-tree.mjs';
+import { oldHome } from './helpers/v51-mine.mjs';
 
 let chromium, skip = false;
 try {
@@ -259,7 +260,7 @@ test('#3115 담아 온 트리: 내 트리 이름과 남겨 둔 출처가 나의 
   await seed(p);
   const t41 = await treeOf(p); t41.visitSource = { shareId: 'share' + 'V'.repeat(20), handle: 'tester_b', title: '봄 트리' }; await put41(p, [t41]);
   await up(dev, '/v51/');
-  await p.waitForFunction(() => !!document.querySelector('#laneTrees .vCard'), null, { timeout: 15000 });
+  await oldHome(p); await p.waitForFunction(() => !!document.querySelector('#laneTrees .vCard'), null, { timeout: 15000 });
   const home = await p.evaluate(() => ({
     why: document.querySelector('#laneTrees .laneWhy')?.textContent || '',
     overflow: document.documentElement.scrollWidth - innerWidth

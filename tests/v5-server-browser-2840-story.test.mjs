@@ -10,6 +10,7 @@ import { onRequest, rootVersionScript, DEFAULT_EDITION } from '../functions/inde
 import { startV5Server, SITE, ROOT, REQUIRE, page, device, LANGS5, langPage, saveTree, launchV5BrowserWithYouTubeFake, bookmarkFile, bringAudit, bringId, bringPage, span, serverTrees } from './helpers/v5-server-2840.mjs';
 import { audit } from './helpers/v5-aihub-3184.mjs';
 import { settle, settleRects } from './helpers/v5-steady-2840.mjs';
+import { mineRow } from './helpers/v51-mine.mjs';
 
 let chromium, skip = false;
 try {
@@ -26,9 +27,9 @@ test('#3063 5.1 이야기: 390·1366 에서 열리고 콘솔 오류가 없다', 
     const dev = await device(browser, server.origin, { width });
     dev.p.on('console', (m) => { if (m.type() === 'error') dev.errors.push(m.text()); });
     await dev.go('/v51/');
-    await dev.p.waitForFunction(() => document.documentElement.classList.contains('up') && !document.getElementById('flow').hidden, null, { timeout: 20000 });
+    await dev.p.waitForFunction(() => document.documentElement.classList.contains('up') && !document.getElementById('door').hidden, null, { timeout: 20000 });
     await dev.p.waitForTimeout(250);
-    const got = await dev.p.evaluate(() => ({ first: !document.getElementById('flow').hidden && !document.getElementById('myhome').hidden, door: document.getElementById('door').hidden }));
+    const got = await dev.p.evaluate(() => ({ first: !document.getElementById('door').hidden && !document.getElementById('myhome').hidden, door: document.getElementById('flow').hidden }));
     assert.deepEqual(got, { first: true, door: true }, width + ': 5.1 이야기 자리(아직 전용 화면이 없어 5.1 첫 화면)가 열렸다');
     assert.deepEqual(dev.errors, [], width + ': 이야기 콘솔 오류 0');
     await dev.ctx.close();
@@ -361,11 +362,11 @@ test('#3135 공유 흐름: 받는 길이 실패해도 5.1 첫 화면이 열리�
   dev.p.on('console', (m) => { if (m.type() === 'error') dev.errors.push(m.text()); });
   await dev.p.route('**/api/share-flow', (route) => route.fulfill({ status: 500, contentType: 'application/json', body: '{"ok":false}' }));
   await dev.go('/v51/');
-  await dev.p.waitForFunction(() => document.documentElement.classList.contains('up') && !document.getElementById('flow').hidden, null, { timeout: 20000 });
+  await dev.p.waitForFunction(() => document.documentElement.classList.contains('up') && !document.getElementById('door').hidden, null, { timeout: 20000 });
   await dev.p.waitForFunction(() => typeof globalThis.ltShareFlow?.scan === 'function', null, { timeout: 20000 });
   await dev.p.evaluate(() => { globalThis.ltShareFlow.scan(); });
   await dev.p.waitForTimeout(300);
-  const open = await dev.p.evaluate(() => !document.getElementById('flow').hidden && document.getElementById('door').hidden);
+  const open = await dev.p.evaluate(() => document.getElementById('flow').hidden && !document.getElementById('door').hidden);
   assert.equal(open, true, '받는 길이 실패해도 첫 화면이 열려 있다');
   assert.deepEqual(dev.errors, [], '콘솔 오류 0');
   await dev.ctx.close();
@@ -686,7 +687,7 @@ test('#3115 5.1 계정 탈퇴: 확인 전 요청 0·두 확인 단계·실패는
   await p.locator('#meGo').focus();
   await p.keyboard.press('Enter');
   await p.locator('#mine[open]').waitFor({ timeout: 5000 });
-  await p.locator('#mine [data-to=set]').click(); await p.locator('#mdWithdrawGo').focus();
+  await mineRow(p, '#mdWithdrawGo'); await p.locator('#mdWithdrawGo').focus();
   await p.keyboard.press('Enter');
   await p.locator('#myWithdraw[open]').waitFor({ timeout: 5000 });
   await p.waitForFunction(() => document.getElementById('wdConfirm') && !document.getElementById('wdConfirm').disabled, null, { timeout: 10000 });
@@ -770,7 +771,7 @@ test('#3115 5.1 계정 탈퇴: 확인 전 요청 0·두 확인 단계·실패는
     await q.locator('#meGo').focus();
     await q.keyboard.press('Enter');
     await q.locator('#mine[open]').waitFor({ timeout: 5000 });
-    await q.locator('#mine [data-to=set]').click(); await q.locator('#mdWithdrawGo').focus();
+    await mineRow(q, '#mdWithdrawGo'); await q.locator('#mdWithdrawGo').focus();
     await q.keyboard.press('Enter');
     await q.locator('#myWithdraw[open]').waitFor({ timeout: 5000 });
     await q.waitForFunction(() => document.getElementById('wdConfirm') && !document.getElementById('wdConfirm').disabled, null, { timeout: 10000 });
@@ -833,7 +834,7 @@ test('#3115 5.1 기록 가져오기: 잘못된 파일 요청 0·미리보기 수
   const openImport = async () => {
     await p.locator('#meGo').click();
     await p.locator('#mine[open]').waitFor({ timeout: 5000 });
-    await p.locator('#mine [data-to=set]').click(); await p.locator('#mdImport').click();
+    await mineRow(p, '#mdImport'); await p.locator('#mdImport').click();
     await p.locator('#myImport[open]').waitFor({ timeout: 5000 });
   };
   const closeReload = async () => {
@@ -943,7 +944,7 @@ test('#3115 5.1 기록 가져오기: 잘못된 파일 요청 0·미리보기 수
     await q.locator('#meGo').focus();
     await q.keyboard.press('Enter');
     await q.locator('#mine[open]').waitFor({ timeout: 5000 });
-    await q.locator('#mine [data-to=set]').click(); await q.locator('#mdImport').focus();
+    await mineRow(q, '#mdImport'); await q.locator('#mdImport').focus();
     await q.keyboard.press('Enter');
     await q.locator('#myImport[open]').waitFor({ timeout: 5000 });
     await q.locator('#mdImportFile').setInputFiles({ name: 'lovetree-backup.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file1)) });

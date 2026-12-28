@@ -1444,7 +1444,7 @@ test('#3063 M1 정적 제공: 시험 서버가 /v51/ 껍데기와 /v51/·/v5/ �
     const html = await res.text();
     assert.ok(html.includes('src="/v5/lang.js"') && html.includes('src="/v5/server-api.js"') && html.includes('src="/v5/store.js"'), path + ' 는 /v5/ 공용 파일을 부른다');
     assert.ok(html.includes('src="/v51/app.js"') && html.includes('src="/v51/home.js"'), path + ' 는 /v51/ 로 갈라진 파일을 부른다');
-    assert.ok(['moments.js', 'reel.js', 'browse.js', 'card.js', 'search.js'].every((n) => html.includes('src="/v51/' + n + '"')), path + ' 는 M2 갈라진 파일을 부른다');
+    assert.ok(['reel.js', 'card.js', 'search.js'].every((n) => html.includes('src="/v51/' + n + '"')), path + ' 는 M2 갈라진 파일을 부른다');
     assert.ok(html.includes('href="/v5/limone76.css"') && html.includes('href="/v51/style.css"'), path + ' 는 공용·갈라진 스타일을 부른다');
   }
   const types = [
@@ -1455,6 +1455,9 @@ test('#3063 M1 정적 제공: 시험 서버가 /v51/ 껍데기와 /v51/·/v5/ �
     ['/v51/limone/door.js', /^text\/javascript; charset=utf-8$/],
     ['/v51/moments.js', /^text\/javascript; charset=utf-8$/],
     ['/v51/reel.js', /^text\/javascript; charset=utf-8$/],
+    ['/v51/moments11.js', /^text\/javascript; charset=utf-8$/],
+    ['/v51/trees11.js', /^text\/javascript; charset=utf-8$/],
+    ['/v51/flow11.css', /^text\/css; charset=utf-8$/],
     ['/v51/browse.js', /^text\/javascript; charset=utf-8$/],
     ['/v51/card.js', /^text\/javascript; charset=utf-8$/],
     ['/v51/search.js', /^text\/javascript; charset=utf-8$/],

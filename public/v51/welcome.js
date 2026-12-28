@@ -41,7 +41,7 @@ async function finish(cut = false) {
     busy = false; d.querySelectorAll('footer button').forEach((b) => { b.disabled = false; });
     const p = el('p', 'wcWhy wcFail', T(e?.code === 'taste_full' ? 'taste_full' : 'taste_failed')); p.setAttribute('role', 'alert'); p.append(' ', button('', T('loadFailedRetry'), () => void finish(cut)), ' ', button('', T('close'), () => d.close())); d.querySelector('footer').before(p); return;
   }
-  busy = false; Home.draw(); if (cut) { d.close(); return; }
+  busy = false; Home.again(); if (cut) { d.close(); return; }
   const n = name(pick.friend), t = [...pick.people.map((x) => 'p:' + x), ...pick.fields.map((x) => 'f:' + x), ...pick.feels.map((x) => 'm:' + x)].map(Taste.name).filter(Boolean).slice(0, 5), f = el('img', 'wcFace big'), foot = el('footer'), away = (act) => () => { d.close(); act(); }; f.src = LT.lemon(pick.friend); f.alt = '';
   foot.append(button('line', T('wc_home'), away(() => { if (!after) LT.go('/'); })), button('yes', T('wc_talk', { x: end(n, '이랑', '랑') }), away(() => Ask51.open('big'))));
   const move = el('div', 'wcMove'), tags = el('div', 'wcTags'), h = title(T('wc_know', { x: end(n, '이가', '가') })); move.append(el('b', '', T('wc_move')), button('line', T('wc_list'), away(() => PlaylistImport.open())), button('line', T('wc_marks'), away(() => document.getElementById('bringGo').click())));
