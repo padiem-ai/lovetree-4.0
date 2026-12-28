@@ -52,14 +52,14 @@ for (const width of [390, 768, 1366]) {
 
 test('#3183 하던 일이 있으면 끼어들지 않고, 그 일이 끝난 뒤 홈에서 한 번 나온다', opt, async (t) => {
   const s = await start(t), a = await s.open(), { p } = a, box = p.locator('#welcome[open]');
-  await a.up('/v51/moments'); await p.evaluate(() => Composer.open()); await p.locator('#composer').waitFor({ state: 'visible' }); await p.waitForTimeout(400);
+  await a.up('/v51/'); await p.evaluate(() => Composer.open()); await p.locator('#composer').waitFor({ state: 'visible' }); await p.waitForTimeout(400);
   await p.evaluate(() => { document.activeElement?.blur?.(); Home.again(); }); await p.waitForTimeout(300);
   assert.equal(await box.count(), 0, '담기 창 위에 처음 고르기 창이 겹치지 않는다');
   // 62-2: 넓은 화면에는 찾아서 담기 단추가 없다. 판은 FindAdd.open() 으로 연다.
   if (await p.locator('#findAdd').isVisible()) await p.locator('#findAdd').click(); else await p.evaluate(() => FindAdd.open('')); await p.locator('#findAddPanel').waitFor({ state: 'visible' });
   await p.evaluate(() => { document.activeElement?.blur?.(); Home.again(); }); await p.waitForTimeout(300);
   assert.equal(await box.count(), 0, '찾기 창 위에 처음 고르기 창이 겹치지 않는다'); assert.equal(await p.locator('#composer').isVisible(), true);
-  await p.evaluate(() => LT.leave('/moments')); await box.waitFor();
+  await p.evaluate(() => LT.leave('/')); await box.waitFor();
 });
 
 test('#3183 다른 기기에서도 같고, 이 기기에만 있던 취향은 계정으로 옮겨 온다', opt, async (t) => {
@@ -68,9 +68,9 @@ test('#3183 다른 기기에서도 같고, 이 기기에만 있던 취향은 계
   await a.up(); await a.p.waitForFunction(() => !!account.tasteNow());
   assert.deepEqual((await s.prefs()).taste, { on: ['f:sport'], off: ['m:1'], asked: true });
   await a.p.evaluate(() => Brand.fix('sleep')); await a.p.waitForFunction(() => account.tasteNow().friend === 'sleep');
-  const b = await s.open({ width: 390 }); await b.up('/v51/moments');
+  const b = await s.open({ width: 390 }); await b.up('/v51/');
   assert.deepEqual(await b.p.evaluate(() => [Taste.keys(), Brand.pin]), [['f:sport'], 'sleep']);
-  await b.p.waitForTimeout(600); assert.equal(await b.p.locator('#welcome[open]').count(), 0, '다른 기기에서 이미 고른 사람에게 다시 묻지 않는다');
+  await b.p.waitForTimeout(2500); assert.equal(await b.p.locator('#welcome[open]').count(), 0, '다른 기기에서 이미 고른 사람에게 다시 묻지 않는다');
   // 두 기기가 따로 고쳐도 서로의 것을 지키고, 재생목록과 나라도 그대로다.
   await b.p.evaluate(() => account.saveMyCountry('jp'));
   await a.p.evaluate(() => Taste.put((v) => ({ ...v, on: [...v.on, 'f:music'] })));
