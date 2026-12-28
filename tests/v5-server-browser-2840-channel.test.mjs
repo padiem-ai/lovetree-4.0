@@ -11,14 +11,14 @@ test('#3213 내 채널: 칩, 따라가기, 두 칸, 재생기, 자판, 390·768�
   const browser = await launchBrowser();
   t.after(async () => { await browser.close(); await server.close(); });
   const ctx = await browser.newContext({ viewport: { width: 1366, height: 900 }, reducedMotion: 'reduce', locale: 'ko-KR' });
-  await ctx.addInitScript(() => { try { localStorage.setItem('lt72.lang', 'ko'); localStorage.setItem('lt72.theme', 'dark'); localStorage.setItem('lt72.how.all', '1'); } catch {} });
+  await ctx.addInitScript(() => { try { localStorage.setItem('lt72.lang', 'ko'); localStorage.setItem('lt72.theme', 'dark'); localStorage.setItem('lt72.how.all', '1'); localStorage.setItem('lt72.taste51', JSON.stringify({ tester_a: { asked: true } })); } catch {} });
   const p = await ctx.newPage();
   const errors = [];
   p.on('pageerror', (e) => errors.push(String(e)));
   await p.goto(server.origin + '/auth/login?next=' + encodeURIComponent('/v51/moments'), { waitUntil: 'load' });
   await p.waitForFunction(() => typeof Store === 'object' && Store.nick === 'tester_a', null, { timeout: 20000 });
-  await p.locator('#mmChannel').waitFor({ timeout: 20000 });
-  await p.locator('#mmChannel').click();
+  await p.locator('#mmChips [data-k=channel]').waitFor({ timeout: 20000 });
+  await p.locator('#mmChips [data-k=channel]').click();
   await p.locator('#fvBox input').waitFor();
   await p.locator('#fvBox input').fill('https://www.youtube.com/@samplechan');
   await p.locator('#fvBox button[type=submit]').click();

@@ -8,6 +8,7 @@ import { startV5Server, ROOT, SITE, VIDEO, REQUIRE, page, nick, device, LANGS5, 
 import { validateState } from '../public/v41/domain.mjs';
 import { chromium, skip, launchBrowser } from './helpers/v5-server-2840-browser.mjs';
 import { press51 } from './helpers/v5-server-2840-tree.mjs';
+import { oldHome } from './helpers/v51-mine.mjs';
 
 // #3094: 여섯 말 × 세 너비에서 북마크의 모든 단계(놀이 파일이 길어져 이 짧은 파일에 둔다).
 for (const width of [360, 390, 1366]) test('#3094 5.1 북마크 가져오기 ' + width + ': 여섯 말 모든 단계에서 칸이 화면 안에 있고 단추 글이 잘리지 않는다', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
@@ -55,7 +56,7 @@ test('#3135 처음 온 사람: 유튜브가 아닌 글 · 빈 내 영상 · 공�
     await dev.go('/v51/');
     await p.waitForFunction(() => document.documentElement.classList.contains('up') && !!Store.nick, null, { timeout: 20000 });
     // 트리가 없는 홈: 맨 위의 칸에 바로 담는 단추가 있다.
-    assert.deepEqual(await p.locator('#startCard button').allTextContents(), ['+ 담기'], width + ': 담기 칸');
+    await oldHome(p); assert.deepEqual(await p.locator('#startCard button').allTextContents(), ['+ 담기'], width + ': 담기 칸');
     await p.locator('#startCard .yes').click();
     // 유튜브가 아닌 글: 치는 동안에는 말하지 않고 Enter 로 넘기면 까닭을 말한다. 맞는 주소로 바꾸면 사라진다.
     const why = () => p.evaluate(() => (document.getElementById('videoError').checkVisibility() ? document.getElementById('videoWhy').textContent : ''));

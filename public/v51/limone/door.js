@@ -190,7 +190,7 @@ globalThis.Door={go,rest,wake,dress,look:ko?DW('look'):'',
  draw(){
    build();plain();if(readLocal('doorSeen')!=='1')storeLocal('doorSeen','1');
    let at='';try{at=sessionStorage.getItem('lt72.doorAt')||'';sessionStorage.removeItem('lt72.doorAt')}catch{}if(/^\w+$/.test(at)&&$('#'+at))stay($('#'+at));
-   const foot=document.getElementById('myDataFoot');if(foot&&!Store.nick&&foot.parentNode!==host){foot.slot='foot';host.append(foot)}      // 약관 · 처리방침 · 의견: 손님 첫 화면의 맨 아래
+   const foot=document.getElementById('myDataFoot');if(foot&&foot.parentNode!==host){foot.slot='foot';host.append(foot)}      // 약관 · 처리방침 · 의견: 대문의 맨 아래(회원도 홈이 대문이다)
    const t=Store.draft();$('#draftBack').hidden=!t;if(t)$('#draftBack').innerHTML='<span class="dbPics">'+t.moments.slice(0,3).map(m=>photo(m,true)).join('')+'</span><b>'+esc(DW('draft',{n:t.moments.length}))+'</b><small>'+esc(DW(Store.nick?'draftIn':'draftOut'))+'</small>';
    cards.forEach(place);come();dress();wake()
  }};

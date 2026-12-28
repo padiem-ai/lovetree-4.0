@@ -1,4 +1,5 @@
 import { settle, settleRects } from './helpers/v5-steady-2840.mjs';
+import { setAt } from './helpers/v51-mine.mjs';
 // #3063 #3213 러브트리 5.1 이야기책: 엮기(누구 · 언제 · 어디서 · 몇 장면) · 보내기(표지 · 메모) · 받은 책 · 보낸 책 · 재생.
 // 서버 규칙은 실제 코드(server/v5-story-book-service.js)와 메모리 저장소가 답하고, 유튜브는 대역이다.
 import test from 'node:test';
@@ -256,7 +257,7 @@ test('#3213 72 이야기책이 만드는 트리는 [새 트리]를 [모두]로 �
   // 내 메뉴의 설정에서 [새 트리]를 [모두]로 바꾼다
   const allOpen = async (d) => {
     await d.go('/v51/'); await d.p.waitForFunction(() => typeof Store === 'object' && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
-    await d.p.evaluate(() => Mine.open()); await d.p.locator('#mine [data-to=set]').click();
+    await setAt(d.p, 'open');
     await d.p.locator('#mine .mnPick', { hasText: '새 트리' }).getByRole('button', { name: '모두' }).click(); await d.p.locator('#mine .mnX').click();
   };
   const toEnd = (q) => q.evaluate(() => { while (!document.querySelector('.stEnd')) document.querySelector('.srArrow:last-child').click(); });

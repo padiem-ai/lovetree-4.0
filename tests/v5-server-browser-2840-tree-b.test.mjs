@@ -1,4 +1,5 @@
 import { settle, settleRects } from './helpers/v5-steady-2840.mjs';
+import { noShelf } from './helpers/v51-mine.mjs';
 // #2840 (2 연결) 러브트리 5 화면 시험 — 트리·댓글·마음·쪽지·보기 C 주제.
 // 공통 준비(서버·화면 열기·공용 도움 함수)는 tests/helpers/v5-server-2840.mjs 에 있다.
 // 원래 tests/v5-server-browser-2840.test.mjs 한 파일이던 시험을 CI 파일 시간 초과를 막기 위해 주제별로 옮겼다(시험 내용·기대값은 그대로).
@@ -569,7 +570,7 @@ test('#3135 댓글 삭제 되돌리기: 트리·릴에서 [되돌리기], 되돌
 
   // 3) 릴: 삭제 실패 안내, 삭제 되돌리기 성공.
   await p.setViewportSize({ width: 390, height: 844 });
-  await dev.go('/v51/moments');
+  await noShelf(p); await dev.go('/v51/moments');
   await p.waitForFunction(() => !document.getElementById('moments').hidden && document.querySelectorAll('#mmGrid .mCard').length > 0, null, { timeout: 15000 });
   await p.locator('#mmGrid .mCard').first().click();
   await p.waitForFunction(() => !document.getElementById('reel').hidden && Reel.now && Reel.now.m && Reel.now.m.note === 'note b', null, { timeout: 15000 });

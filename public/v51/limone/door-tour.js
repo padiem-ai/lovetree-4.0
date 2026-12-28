@@ -14,10 +14,10 @@ const DANCE_SAY=[[0,DW('dnMyWho')],[6.4,DW('dnMyStage')]],DANCE_SAY2=[[0,DW(inne
 // 원본: 'Magnetic' 안무 연습(고정 카메라)을 공식 재생기로 그 자리에서 튼다. 우리 무대는 거기서 배운 움직임만으로 만들었다. 38초에서 8.2초를 두 번 본다
 const SRC={id:'6KIuzXYR16Y',from:38,len:8.2},BEEP=[1.600,2.800,4,5.200,6.400,8.600,10.800],BEEP2=[.27,.43,.6,.77,.93,2.42,8.22,9.72,11.22,12.92,14.62];let beeped=-1;
 // 체험 셋이 저마다 한 칸이다. 다가가기가 다섯 팀을 볼 때마다 돌아가며 보여 준다
-const TEAMS=['방탄소년단|작은 것들을 위한 시','에스파|Supernova','세븐틴|MAESTRO','스트레이 키즈|神메뉴','에이티즈|UP'],NARROW=[TEAMS[0],TEAMS[1]];let team=0;
-export const SEAT=[[['vip',DW('tr_vip'),DW('tr_vip_say'),40000,()=>'/v51/vip/?tour=1&show='+encodeURIComponent((l=>l[team++%l.length])(innerWidth<=760?NARROW:TEAMS))]],
- // 이해하기: 축구와 농구를 한 칸에서 이어 본다
- [['sport',DW('tr_eye'),DW('tr_eye_say'),33000,'/v51/vip/?tour=1&v=LT4WXFbkylg&then=Gt1dc2l2bsE']],
+const TEAMS=['리센느|LOVE ATTACK','에이티즈|UP','에스파|Supernova','스트레이 키즈|神메뉴','라이즈|Get A Guitar'];let team=0;
+export const SEAT=[[['vip',DW('tr_vip'),DW('tr_vip_say'),40000,()=>'/v51/vip/?tour=1&show='+encodeURIComponent(TEAMS[team++%TEAMS.length])]],
+ // 이해하기: 축구와 농구를 한 칸에서 이어 본다. 메시의 마지막 페널티를 관중석과 거리에서, 다음은 코트 위의 눈으로
+ [['sport',DW('tr_eye'),DW('tr_eye_say'),33000,'/v51/vip/?tour=1&v=VNcbHDMfmIA&then=Gt1dc2l2bsE']],
  // 따라 하기: 원본과 나란히(SIDE)가 먼저, 캐릭터 · 무대 바꾸기가 뒤
  [['dance',DW('tr_dance'),DW('tr_dance_say'),(DANCE1+DANCE2+3.5)*1000,innerWidth<=760?'/v51/limone/show/change-tall.mp4':'/v51/limone/show/change.mp4']]];
 const FAST=9000;      // 이만큼 기다려도 안 열리면 다음으로
