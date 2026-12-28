@@ -340,6 +340,10 @@ test('#3222 [공개]는 공개와 소개를 함께 켜고, 가운데서 실패�
   const first = await start('한 번에 공개');
   await tapOpen(p);
   await p.locator('#treeRanges [data-range="public"]').click();
+  // 처음 한 번만 묻는다. [그만]이면 그대로이고, [공개하기]를 누른 뒤로는 다시 묻지 않는다(아래의 여섯 번은 창 없이 간다)
+  await p.locator('.tbAsk').waitFor(); assert.match(await p.locator('.tbAsk').innerText(), /모두에게 공개할까요\?[\s\S]*속마음은 나만 봐요/);
+  await p.locator('.tbAsk .line').click(); await p.locator('.tbAsk').waitFor({ state: 'detached' }); assert.deepEqual(await openState(p, first), ['private', false], '[그만]은 아무것도 바꾸지 않는다');
+  await tapOpen(p); await p.locator('#treeRanges [data-range="public"]').click(); await p.locator('.tbAsk .yes').click();
   await toast('둘러보기에 보여요');
   assert.deepEqual(await openState(p, first), ['public', true], '둘 다 켠다');
   assert.equal(await p.locator('#treeOpen').textContent(), '모두에게 공개');

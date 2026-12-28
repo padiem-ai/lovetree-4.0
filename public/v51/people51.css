@@ -41,7 +41,6 @@
 #pnFrom{margin:8px 0 0;color:var(--soft);font-size:16px}
 #pnPlay{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
 #pnPlay button{height:44px;padding:0 20px;border-radius:22px;font-size:15.5px;font-weight:740;white-space:nowrap}
-#pnActs{display:flex;align-items:center;gap:12px}
 /* 사람: 순간 카드마다 담기 */
 .pnCard{flex:none;width:clamp(150px,14.2vw,264px);display:grid;gap:8px;align-content:start;scroll-snap-align:start}
 @media(max-height:550px){.pnCard{min-width:152px}}

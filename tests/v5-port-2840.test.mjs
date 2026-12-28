@@ -134,7 +134,7 @@ test('#3063 껍데기: 공용 파일은 /v51/ 에 복사하지 않고 /v5/ 것�
   assert.equal(v51.includes('/v51/limone/lang/'), false, '사전 복사본을 부르지 않는다');
   // 3) /v5/index.html 의 화면 칸(id)이 빠지지 않았다. 일부러 뺀 칸이 생기면 이유와 함께 OMITTED 에 적는다.
   // rlTrees: 5.1 릴은 트리/순간 전환 대신 목록 단추로 보던 카드 목록에 돌아간다.
-  const OMITTED = { leave: '나가기는 내 메뉴에 있다', quickOut: '두 칸은 내 메뉴 안에 있다', quickMe: '두 칸은 내 메뉴 안에 있다', quickOutGo: '두 칸은 내 메뉴 안에 있다', rlTrees: '목록으로 돌아가기', laneRecent: '나의 공간의 [담은 순간]으로 옮김', lanePlay: '놀이는 놀이 메뉴에 있다', pick: '느낌 다섯은 #capFeel 에서 고른다', sentence: '적는 칸은 메모 하나다(확정 디자인 v7.12)', memoLeft: '적는 칸은 메모 하나다' };
+  const OMITTED = { leave: '나가기는 내 메뉴에 있다', quickOut: '두 칸은 내 메뉴 안에 있다', quickMe: '두 칸은 내 메뉴 안에 있다', quickOutGo: '두 칸은 내 메뉴 안에 있다', rlTrees: '목록으로 돌아가기', pnActs: '사람 화면의 [빠졌어]는 뺐다(디자인 물음의 답 46)', pnFall: '사람 화면의 [빠졌어]는 뺐다(디자인 물음의 답 46)', pnFalls: '[빠졌어] 옆의 오늘 빠진 수도 함께 뺐다(디자인에 없다)', laneRecent: '나의 공간의 [담은 순간]으로 옮김', lanePlay: '놀이는 놀이 메뉴에 있다', pick: '느낌 다섯은 #capFeel 에서 고른다', sentence: '적는 칸은 메모 하나다(확정 디자인 v7.12)', memoLeft: '적는 칸은 메모 하나다' };
   const ids = (html) => new Set([...html.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]));
   const v51Ids = ids(v51);
   assert.deepEqual([...ids(v5)].filter((id) => !v51Ids.has(id) && !(id in OMITTED)), [], '/v5/ 화면 칸이 /v51/ 에도 있다');

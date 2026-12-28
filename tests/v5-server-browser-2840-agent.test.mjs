@@ -41,8 +41,8 @@ test('#3376 에이전트: 자료는 열 때 나눠 받고, 물어 온 것이 그
     const { ctx, p, errors } = await visitor(browser, origin, { as: width === 390 ? 'subject-b' : 'subject-a', width }), box = [], out = [];
     p.on('request', (r) => { const u = new URL(r.url()); if (/\/agent\/box\//.test(u.pathname)) box.push(u.pathname.split('/').at(-1)); if (/\/api\//.test(u.pathname) || !/^(127\.0\.0\.1|i\.ytimg\.com|www\.youtube\.com)$/.test(u.hostname)) out.push(u.pathname); });
     await p.goto(origin + '/v51/play', { waitUntil: 'load' }); await until(p, () => document.documentElement.classList.contains('up')); assert.deepEqual(box, [], '에이전트를 열기 전에는 자료를 받지 않는다');
-    await p.locator(width < 761 ? '#agentGo' : '#menu [data-do=agent]').click(); await p.waitForURL('**/v51/agent/?who=*'); await ready(p); assert.deepEqual(box, ['text.json'], '열 때는 찾을 글만 받는다');
-    out.length = 0; await order(p, '에이티즈 산 직캠'); await fetched(p); assert.ok(box.length > 1 && box.length <= 8, '고른 영상이 든 조각만 받는다: ' + box); assert.deepEqual(out, [], '시키는 말은 어디로도 보내지 않는다');
+    await p.locator(width < 761 ? '#agentGo' : '#menu [data-do=agent]').click(); await p.waitForURL('**/v51/agent/?who=*'); await ready(p); assert.deepEqual(box, ['head.json'], '열 때는 상자의 수만 받는다'); await p.locator('#i').focus(); await until(p, () => performance.getEntriesByType('resource').some((r) => /box\/text\.json/.test(r.name))); assert.deepEqual(box, ['head.json', 'text.json'], '찾을 글은 적으려 할 때 받는다');
+    out.length = 0; await order(p, '에이티즈 산 직캠'); await fetched(p); assert.ok(box.length > 2 && box.length <= 9 && box.filter((x) => x === 'text.json').length === 1, '고른 영상이 든 조각만 받는다: ' + box); assert.deepEqual(out, [], '시키는 말은 어디로도 보내지 않는다');
     // 하나를 눌러 보는 동안에는 넘어가지 않고, 재생기 위에는 아무것도 없다
     await p.locator('.vd').first().click(); await p.locator('#scr iframe').waitFor(); assert.deepEqual(await clear(p), OK, width + ' 들판의 재생기'); await p.locator('#pC').click();
     const picked = await p.locator('#act .vd img').evaluateAll((l) => l.map((i) => i.src.split('/')[4])); await p.locator('#done .big').click(); await p.waitForURL('**/v51/agent/tree/?bag=1*'); await asked(p);
@@ -110,4 +110,15 @@ test('#3376 찾아 달라는 말이 아니면 알아듣고 볼 것을 권한다.
     await order(p, '뭐 볼까'); await p.locator('#done button').nth(2).click(); await fetched(p); assert.ok(await p.locator('.vd').count() > 0); assert.deepEqual([asks, G.errors], [[], []]); await G.ctx.close();
   }
   const T = await visitor(browser, origin); await T.p.goto(origin + '/v51/agent/tree/', { waitUntil: 'load' }); await heard(T.p, '말만 해'); await order(T.p, '배고파'); await heard(T.p, '먹는 건 나도 못 가져와'); assert.deepEqual(T.errors, []);
+});
+
+test('#3376 에이전트 들판: 좁게 선 폭에서도 친구의 가운데를 누르면 그 친구다(768 · 1366 · 390)', opts(150000), async (t) => {
+  const { browser, origin } = await start(t);
+  for (const width of [768, 1366, 390]) {
+    const { ctx, p, errors } = await visitor(browser, origin, { as: 'subject-a', width });
+    await p.goto(origin + '/v51/agent/', { waitUntil: 'load' }); await until(p, () => document.querySelectorAll('button.lm').length >= 7); await p.waitForTimeout(2500);
+    const lost = () => p.evaluate(() => [...document.querySelectorAll('button.lm')].filter((b) => { const r = b.getBoundingClientRect(), at = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return at !== b && !b.contains(at); }).map((b) => b.getAttribute('aria-label')));
+    assert.deepEqual(await lost(), [], width + ': 가운데가 옆 친구에게 덮이지 않는다');
+    assert.deepEqual(errors, [], width + ': 화면 오류 0'); await ctx.close();
+  }
 });

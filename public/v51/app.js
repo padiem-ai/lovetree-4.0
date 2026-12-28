@@ -253,9 +253,7 @@ const LT=(()=>{
    let down=false;
    d.addEventListener('pointerdown',e=>{down=outside(e)});
    d.addEventListener('click',e=>{if(down&&outside(e))d.close();down=false})
- });
- $('join').addEventListener('close',()=>setTimeout(()=>{if(!$('join').open&&!$('door').hidden)Door.wake()},60));
- // #3021 5·7번: 계정 설정의 동의 칸 — 반응할 때 내 나라 보이기(기본 꺼짐)·내 나라 고르기,
+ }); // #3021 5·7번: 계정 설정의 동의 칸 — 반응할 때 내 나라 보이기(기본 꺼짐)·내 나라 고르기,
  // 취향 닮은 러비 찾기 참여(기본 꺼짐)·매칭에 쓸 내 공개 트리 고르기(최대 50).
  let meSettingsJob=0;
  async function paintMeSettings(opt={}){

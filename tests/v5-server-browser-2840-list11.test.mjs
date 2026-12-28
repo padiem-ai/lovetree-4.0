@@ -19,7 +19,7 @@ const CARDS = () => document.querySelectorAll('#trBody .cover[data-k^="s1"]').le
 
 test('#3376 친구들의 트리 자료: 묶음마다 말이 있고, 번호와 순간이 어긋나지 않는다', () => {
   const crew = JSON.parse(readFileSync(ROOT + 'public/v51/crew/trees.json', 'utf8')).crew; assert.equal(crew.length, 38, '친구 서른여덟');
-  const read = (n) => JSON.parse(readFileSync(ROOT + 'public/v51/crew/' + n + '.json', 'utf8')), all = JSON.stringify(read('trees'));
+  const read = (n) => JSON.parse(readFileSync(ROOT + 'public/v51/crew/' + n + '.json', 'utf8')), all = JSON.stringify([read('trees').trees, read('rest')]);
   assert.ok(!/undefined|NaN/.test(all.replace(/"[\w-]{11}"/g, '""')), '영상 번호 말고는 빈 값의 글자가 없다');
   assert.ok(!/[\w.]+@[\w-]+\.[a-z]+|[A-Z]:\\/.test(all), '주소나 경로가 들어 있지 않다');
   for (const i of [0, 15, 30]) assert.ok(JSON.stringify(read('says-' + String(i).padStart(2, '0'))).length > 1000);
@@ -123,4 +123,72 @@ test('#3376 나가면 보던 높이와 고른 칩의 기록이 이 탭에 남지
   await p.evaluate(() => { sessionStorage.setItem('lt72.at', '{"/v51/trees":{"":9}}'); sessionStorage.setItem('lt72.sel', '{"트리 칩":"kpop"}'); });
   const left = await p.evaluate(async () => { const { forget } = await import('/v51/keep.js'); forget({ mark: () => 'm', held: () => [], setHeld() {} }); return [sessionStorage.getItem('lt72.at'), sessionStorage.getItem('lt72.sel')]; });
   assert.deepEqual(left, [null, null]);
+});
+
+// 창5 첫 쪽: 열 개 가운데 3 · 6 · 9번째는 회원이 공개한 순간이다. 운영과 같은 커뮤니티 처리기(realFeed)로 공개 범위를 함께 본다.
+//   손님은 [순간] 목록에 들어오지 못하므로(로그인 창) 회원만 본다. 트리는 순간이 셋 이상이어야 공개 목록에 선다
+const PID = 'lovetree';
+const clip = (id, n) => ({ momentKey: 'first-' + id + '-' + n, id, start: n, hit: n + 1, end: n + 3, whole: false, out: false, note: '회원 순간 ' + id, memo: '', shape: '하트', vertical: false, videoTitle: '회원 영상 ' + id });
+const vids = (n, count = 3) => Array.from({ length: count }, (_, i) => 'ltFirst' + String(n * 10 + i).padStart(4, '0'));
+const world = async (t) => {
+  const server = await startV5Server({ root: SITE, realFeed: true, checkDiscover: true }), browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  const b = await device(browser, server.origin, { width: 1366, as: 'subject-b' });
+  const a = await device(browser, server.origin, { width: 1366 }); await a.p.addInitScript(() => { localStorage.setItem('lt72.tasteAsked', '1'); });
+  const plant = async (name, list, share) => {
+    const key = await b.p.evaluate(async ({ name, moments }) => (await account.save({ name, skin: 'mind', moments })).key, { name, moments: list.map((id, i) => clip(id, i + 1)) });
+    return share ? { key, ...(await server.publish({ subjectId: 'subject-b', treeId: key, ...share })) } : { key };
+  };
+  return { server, a, b, plant };
+};
+const grid = (p) => p.evaluate(() => [...document.querySelectorAll('#mmGrid .mmCell .vCard')].map((c) => c.dataset.k));
+// 열 개 가운데 회원 것의 자리(1부터)
+const seats = async (p, shareIds) => (await grid(p)).slice(0, 10).flatMap((k, i) => (shareIds.includes(k.split(' ')[0]) ? [i + 1] : []));
+const openList = async (dev) => { await dev.go('/v51/moments'); await until(dev.p, () => document.querySelectorAll('#mmGrid .mmCell').length > 10); await dev.p.waitForTimeout(600); };
+
+test('#3376 순간 첫 쪽: 회원이 공개한 순간이 3 · 6 · 9번째에 서고, 나만 보기 · 링크만 · 운영이 가린 것과 차단 · 그만 보기는 나오지 않는다', opts, async (t) => {
+  const { server, a, b, plant } = await world(t);
+  await openList(a); assert.ok((await grid(a.p)).length > 10, '회원의 것이 하나도 없으면 친구들 것만');
+  const one = await plant('공개 하나', Array(3).fill(vids(1)[0]), {});
+  await openList(a); assert.deepEqual(await seats(a.p, [one.shareId]), [3], '하나뿐이면 세 번째 자리만');
+  const two = await plant('공개 둘', vids(2), {}), three = await plant('공개 셋', vids(3), {});
+  const mine = await plant('나만 보기', vids(4), null), link = await plant('링크만', vids(5), { discoverable: false }), veiled = await plant('운영이 가림', vids(6), {});
+  await server.communityRepo.setShareHidden({ productId: PID, shareId: veiled.shareId, hidden: true, actorSubjectId: 'subject-z' });
+  const open = [one, two, three].map((x) => x.shareId), shut = [...vids(4), ...vids(5), ...vids(6)];
+  await openList(a);
+  const first = (await grid(a.p)).slice(0, 10);
+  assert.deepEqual(await seats(a.p, open), [3, 6, 9], first.join());
+  assert.equal(new Set(await a.p.evaluate(() => [...document.querySelectorAll('#mmGrid .mmCell img')].slice(0, 10).map((i) => i.src))).size, 10, '같은 순간이 두 번 나오지 않는다');
+  const all = (await grid(a.p)).join(), sheet = await a.p.evaluate(() => document.getElementById('moments').innerHTML);
+  for (const x of [mine.key, link.shareId, veiled.shareId]) assert.ok(!all.includes(x), '나오면 안 되는 트리 ' + x);
+  for (const id of shut) assert.ok(!sheet.includes(id), '화면 어느 줄에도 없다 ' + id);
+  const gone = async (why) => { await openList(a); assert.deepEqual(await seats(a.p, open), [], why); assert.ok(!(await grid(a.p)).join().includes('first-ltFirst'), why); };
+  await server.communityRepo.blockOwner({ productId: PID, blockerSubjectId: 'subject-a', blockedSubjectId: 'subject-b' }); await gone('내가 차단한 회원');
+  await server.communityRepo.unblockOwner({ productId: PID, blockerSubjectId: 'subject-a', blockedSubjectId: 'subject-b' });
+  await server.communityRepo.blockOwner({ productId: PID, blockerSubjectId: 'subject-b', blockedSubjectId: 'subject-a' }); await gone('나를 차단한 회원');
+  await server.communityRepo.unblockOwner({ productId: PID, blockerSubjectId: 'subject-b', blockedSubjectId: 'subject-a' });
+  await openList(a); assert.deepEqual(await seats(a.p, open), [3, 6, 9], '풀면 다시 선다');
+  const put = await a.p.evaluate(async () => (await fetch('/api/community/me/viewer-hides/owner/tester_b', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ title: 'tester_b', at: Date.now() }) })).status);
+  assert.equal(put, 200); await gone('그만 보기 한 회원');
+  // 트리 안의 단추 이름(#3380 첫째)
+  await b.go('/v51/tree?t=' + encodeURIComponent(two.key)); await until(b.p, () => document.documentElement.classList.contains('up') && !!TreePage.tree && !document.getElementById('seeAdd').hidden);
+  assert.equal(await b.p.locator('#seeAdd').textContent(), '이 트리에 담기');
+  assert.deepEqual(a.errors, []); assert.deepEqual(b.errors, []);
+});
+
+test('#3376 순간 첫 쪽: 다른 러비들의 목록이 답하지 않아도 화면이 서고, 늦게 온 답은 보던 카드를 밀지 않는다', opts, async (t) => {
+  const { server, a, plant } = await world(t);
+  const open = [(await plant('공개 하나', vids(7), {})).shareId, (await plant('공개 둘', vids(8), {})).shareId, (await plant('공개 셋', vids(9), {})).shareId];
+  const LIST = /\/api\/community\/shares\?sort=latest/;
+  await a.p.route(LIST, () => {});
+  await a.go('/v51/moments'); await a.p.waitForFunction(() => document.querySelectorAll('#mmGrid .mmCell').length > 10, null, { timeout: 15000 });
+  assert.deepEqual(await seats(a.p, open), [], '답이 없으면 친구들 것만');
+  await a.p.unroute(LIST);
+  let answered = false;
+  await a.p.route(LIST, async (route) => { await new Promise((ok) => setTimeout(ok, 8000)); await route.continue(); answered = true; });
+  await openList(a); assert.equal(answered, false, '답이 오기 전에 화면이 선다'); const before = (await grid(a.p)).slice(0, 10);
+  await a.p.waitForTimeout(6000); assert.equal(answered, true); assert.deepEqual((await grid(a.p)).slice(0, 10), before, '늦게 와도 그대로');
+  await a.p.locator('#mmChips [data-k="new"]').click(); await a.p.locator('#mmChips [data-k=""]').click();
+  await until(a.p, (open) => [...document.querySelectorAll('#mmGrid .mmCell .vCard')].slice(0, 10).some((c) => open.includes(c.dataset.k.split(' ')[0])), open);
+  assert.deepEqual(await seats(a.p, open), [3, 6, 9]); assert.deepEqual(a.errors, []);
 });

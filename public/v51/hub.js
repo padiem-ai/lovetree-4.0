@@ -4,6 +4,7 @@
 //   · [내 이야기 엮기]는 지금 있는 이야기 엮기를 연다 · 메모와 메모에서 옮겨 온 한마디는 화면 안에서만 쓴다.
 import { openNote } from '/v41/memo-heads.mjs';
 import { asked, listUrl } from './maker-read.mjs';
+import { kindOf } from './limo-find.mjs';
 
 const { el, button } = LT, { tints, mood, feelName } = Feel51, PLAN = 'lt5.hubPlan', VIDEO = /^[\w-]{11}$/, DAY = 864e5;
 export const ready = new Promise((ok) => { const l = el('link'); l.rel = 'stylesheet'; l.href = '/v51/hub.css'; l.onload = l.onerror = ok; document.head.append(l); });
@@ -88,13 +89,24 @@ export function resume() {
 // ---------- 순간 찾기: 내 순간 · 추천 트리 · 공개 순간 ----------
 // 낱말이 둘 이상이면 둘은 맞아야 한다(loose 면 하나도 된다). 못 읽은 것(failed)과 없는 것을 가른다. 서버로 가는 것은 sent 의 낱말뿐이다.
 const longs = (q) => { const l = q.words.filter((w) => w.who || w.alt[0].length > 1); return l.length ? { ...q, words: l } : q; };      // 한 글자 낱말(눈 · 비)은 다른 낱말이 없을 때만 본다
-async function find(all, { loose = false, heart = false, skip = '', sent = null } = {}) {
+async function find(all, { loose = false, heart = false, skip = '', sent = null, friends = true, own1st = false } = {}) {
   const q = longs(all);
   const words = sent || [...new Set(q.words.map((w) => String(w.alt[0] || '').trim()).filter(Boolean))].slice(0, 8); let far = [], failed = false;
-  const near = [...own(), ...(await shelf())];
+  const near = [...own(), ...(await shelf())], crew9 = K && friends ? await K.friends() : [];      // 러브트리 친구들의 트리는 똑같이 맞으면 러비의 순간 뒤에 온다
   if (words.length) { try { far = (await Limo51.openRows(words)) || []; } catch { failed = true; } }
-  const pool = known([...near, ...far.map((r) => ({ ...r, fields: { note: r.m.note, title: r.m.videoTitle, tree: r.t.name } }))]).filter((r) => r.m.momentKey !== skip);
-  const need = loose || q.words.length < 2 ? 1 : 2, got = Limo51.rank(q, pool).filter((r) => (r.hit >= need || r.n >= 12) && (!heart || r.why === 'memo' || r.why === 'note'));
+  const need = loose || q.words.length < 2 ? 1 : 2, good = (r) => (r.hit >= need || r.n >= 12) && (!heart || r.why === 'memo' || r.why === 'note'), spot = (r) => r.m.id + ' ' + Math.round(r.m.start || 0);
+  const open = far.map((r) => ({ ...r, fields: { note: r.m.note, title: r.m.videoTitle, tree: r.t.name } }));
+  // 친구들의 트리는 찾는 글만 먼저 받았다. 차례대로 채우되, 답에 들 수 있는 서로 다른 자리가 스물넷이 되면 그만 받는다
+  const pals = [], taken = new Set([...near, ...open].map(spot));
+  for (let left = crew9, more = 0; more < 24 && left.length;) {
+    const top = Limo51.rank(q, left).filter(good); if (!top.length) break;
+    for (const r of known(await K.fill(top))) if (VIDEO.test(r.m.id) && r.m.momentKey !== skip) { pals.push(r); if (!taken.has(spot(r))) { taken.add(spot(r)); more++; } }
+    const done = new Set(top.map((r) => r.m)); left = left.filter((r) => !done.has(r.m));
+  }
+  const pool = [...known([...near, ...open]).filter((r) => r.m.momentKey !== skip), ...pals];
+  // 답에는 스물넷까지만 나온다. 친구들의 트리에 흔한 말이 많아도 내가 담은 순간이 밀려나지 않게 내 것을 먼저 채운다
+  const mine = own1st ? Limo51.rank(q, pool.filter((r) => r.mine)).filter(good) : [], had = new Set(mine.map(spot));
+  const got = [...mine, ...Limo51.rank(q, own1st ? pool.filter((r) => !r.mine && !had.has(spot(r))) : pool).filter(good)].slice(0, 24);
   return { rows: got, failed };
 }
 
@@ -167,7 +179,7 @@ const WAIT = () => 'limoWait.' + (Store.nick || ''), waits = () => { const v = r
 const wait = (w) => { if (!waits().includes(w)) keepWait([...waits(), w.slice(0, 120)]); };
 function wanted() { const l = waits(); api.put(word('hb_wanted'), word(l.length ? 'hb_wantedSay' : 'hb_wantedNone'), [], l.length ? [...l.map((w) => [w, () => api.say(w)]), [word('hb_wantedDrop'), () => { keepWait([]); api.home(); }], [word('hb_wantedMore'), () => void makeTree()]] : []); }
 // 친구 머리 위의 점(limo.js): 적어 둔 말 가운데 하나라도 이제 있는지만 본다. 알리는 것은 창을 열 때 한다.
-export async function came() { for (const w of waits()) { const q = Limo51.split(w); if (q.words.length && (await find(q)).rows.length) return true; } return false; }
+export async function came() { for (const w of waits()) { const q = Limo51.split(w); if (q.words.length && (await find(q, { friends: false })).rows.length) return true; } return false; }
 let looking = false;
 export async function news() {
   if (looking) return; looking = true; const nick = Store.nick;
@@ -207,13 +219,21 @@ export async function answer(text) {
   }
   if (how && !seek) { const g = guide(s); if (g) return g; }
   if (deep(s)) return { content: word('al_deep'), acts: K && mine.length ? K.deepActs(who) : [], miss: true };
+  // 친구들의 트리와 에이전트의 상자는 찾아 달라는 말일 때만 본다. "이 트리 어때?" 같은 물음의 흔한 말이 거기에 걸리면 AI 에게 갈 말을 가로챈다
+  const wide = seek || !!who || kindOf(s) === 'find';
   if (q.words.length) {
-    const { rows, failed } = await find(q), miss = failed ? '\n' + word('hb_openFail') : '', again = failed ? [[word('loadFailedRetry'), () => api.say(text)]] : [];
-    if (rows.length) { const a = rows.filter((r) => r.mine), b = rows.filter((r) => !r.mine); return { content: (a.length ? word('al_found', { n: a.length }) + (b.length ? ' ' + word('al_foundMore', { n: b.length }) : '') : word('al_foundOut', { n: b.length })) + miss, rows: [...a, ...b].map((r) => row(r)), acts: failed ? again : rows.length < 4 ? bring(s) : [] }; }
+    const { rows, failed } = await find(q, { friends: wide, own1st: true }), miss = failed ? '\n' + word('hb_openFail') : '', again = failed ? [[word('loadFailedRetry'), () => api.say(text)]] : [];
+    if (rows.length) {
+      // 몇 없으면 에이전트가 찾아 둔 영상까지 잇는다(디자인 11판). 한국어 화면에만 있다
+      const cr = K && wide && !failed && rows.length < 4 ? await K.crew(s) : null;
+      if (cr) { const got = new Set(rows.map((r) => r.m.id)); return { content: '러브트리에서 **' + rows.length + '개**, 에이전트가 찾아 둔 영상에서 **' + cr.n + '개** 찾았어요.', rows: [...rows.map((r) => row(r)), ...cr.rows.filter((r) => !got.has(r.moment.id))], show: 6, acts: cr.acts }; }
+      const a = rows.filter((r) => r.mine), b = rows.filter((r) => !r.mine); return { content: (a.length ? word('al_found', { n: a.length }) + (b.length ? ' ' + word('al_foundMore', { n: b.length }) : '') : word('al_foundOut', { n: b.length })) + miss, rows: [...a, ...b].map((r) => row(r)), acts: failed ? again : rows.length < 4 ? bring(s) : [] };
+    }
     if (failed) return { content: word('limo_fail'), acts: again };
   }
   const g = guide(s); if (g) return g;
   if (!seek && !who) return { content: word('ak_cant'), miss: true };
+  const cr = K && (await K.crew(s)); if (cr) return cr;
   // 없으면 지어내지 않고, 가져오는 길을 알려 준다
   wait(s); return { content: word('al_none'), acts: [...bring(s), [word('al_wanted'), wanted]] };
 }
@@ -240,7 +260,7 @@ export function draw(engine = false) {
   const g = el('div', 'hbCards'); g.append(...CARDS.map(([k, act, img]) => { const b = button('', '', () => void act()), i = el('img'), s = el('span'); i.src = LT.lemon(img); i.alt = ''; s.append(el('b', '', word('hb_' + k)), el('small', '', word('hb_' + k + 'Say'))); b.dataset.k = k; b.append(i, s); return b; }));
   const two = el('div', 'hbTwo'); two.append(...[['story', () => { if (innerWidth <= 760) Ask51.close(); Storybook.weave(); }], ['gather', () => gather()]].map(([k, act]) => { const b = button('hbStory', '', act); b.dataset.k = k; b.append(el('b', '', word(k === 'story' ? 'hb_story' : 'gt_title')), el('small', '', word(k === 'story' ? 'hb_storySay' : 'gt_say'))); return b; }));
   const foot = el('nav', 'hbFoot'), link = (k, act) => { const b = button('', word(k), act); foot.append(b); return b; }; foot.ariaLabel = word('hb_foot');
-  link('hb_guide', () => { if (innerWidth < 1200) Ask51.close(); Guide51.open(); }); if (K) foot.append(button('', '설정', () => Mine.open('set'))); link('howTo', () => Mine.open('use')); const fresh = link('hb_news', () => Mine.open('notice')); link('hb_policy', () => Mine.open('policy')); const ask = link('hb_ask', () => (Store.nick ? MyData.openFeedback(ask) : LT.login()));
+  link('ak_past', () => api.past()).className = 'hbPast'; link('hb_guide', () => { if (innerWidth < 1200) Ask51.close(); Guide51.open(); }); if (K) foot.append(button('', '설정', () => Mine.open('set'))); link('howTo', () => Mine.open('use')); const fresh = link('hb_news', () => Mine.open('notice')); link('hb_policy', () => Mine.open('policy')); const ask = link('hb_ask', () => (Store.nick ? MyData.openFeedback(ask) : LT.login()));
   Notices.fresh().then((on) => { if (on) { fresh.classList.add('fresh'); fresh.ariaLabel = word('hb_news') + ' · ' + word('noticeNew'); } }, () => {});
   w.append(top, line, mk, g, two, foot, el('p', 'hbNote', word('hb_note') + (K && engine ? '. 답은 AI 가 해요. 틀릴 수 있어요' : ''))); return w;
 }

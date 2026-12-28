@@ -1,6 +1,6 @@
 // 에이전트의 들판(디자인 11판 agent/crew.js): 말하면 레몬 친구 일곱이 상자를 뒤져 영상을 물어 오고 나무에 건다. 다 걸면 그대로 들고 나무와 대화창(tree/)으로 간다.
 //   찾는 일은 ears.js, 하는 말은 says.js, 상자는 box.js. 여기는 뛰어다니는 것만. [내 트리에 심기]는 다가가기와 같은 길로 심고, 다시 읽어 확인한 뒤에만 심었다고 말한다.
-import { openBox } from './box.js';
+import { boxHead, openBox } from './box.js';
 import { SAY } from './says.js';
 import { sameTime, hunt, WHY } from './same.js';
 import { chat, outside, CRISIS } from './ears.js';
@@ -36,8 +36,8 @@ let last = performance.now(); function tick(t){ const dt = Math.min(1.5, Math.ma
   requestAnimationFrame(tick); }
 const put = (c, r, s) => { c.e.style.transform = 'translate3d(' + c.x.toFixed(1) + 'px,' + c.y.toFixed(1) + 'px,0) rotate(' + (r || 0).toFixed(1) + 'deg) scale(' + (s || 1) + ')'; };
 function home(i, n){ // 서로 겹치지 않게: 컴퓨터는 한 줄, 폰은 뒤에 셋 앞에 넷
-  if (PH) { const b = i % 2, m = b ? Math.floor(n / 2) : Math.ceil(n / 2), k = Math.floor(i / 2), w = Math.min(W * .98, sz * 1.18 * m); return [W / 2 - w / 2 + w * (k + .5) / m, gy + (b ? -H * .006 : H * .088)]; }
-  const L0 = CR[2].x + CR[2].e.offsetWidth / 2, R0 = CR[1].x - CR[1].e.offsetWidth / 2, w = Math.min(R0 - L0 - 12, sz * 1.2 * n); return [(L0 + R0) / 2 - w / 2 + w * (i + .5) / n, gy + H * .025]; }
+  if (PH) { act.style.removeProperty('--hit'); const b = i % 2, m = b ? Math.floor(n / 2) : Math.ceil(n / 2), k = Math.floor(i / 2), w = Math.min(W * .98, sz * 1.18 * m); return [W / 2 - w / 2 + w * (k + .5) / m, gy + (b ? -H * .006 : H * .088)]; }
+  const L0 = CR[2].x + CR[2].e.offsetWidth / 2, R0 = CR[1].x - CR[1].e.offsetWidth / 2, w = Math.min(R0 - L0 - 12, sz * 1.2 * n); act.style.setProperty('--hit', Math.max(44, w / n) + 'px'); return [(L0 + R0) / 2 - w / 2 + w * (i + .5) / n, gy + H * .025]; }
 function poke(l){ if (l.tipT) return; l.rest = /^fall/.test(l.pose) ? 'hi' : l.pose; l.tipT = performance.now() + 1150; face(l, 'flop'); talk(l, any(S.poke[l.k]), 1500); if (l.carry) { const c = l.carry; l.carry = null; fly(c, l.x + l.dir * sz, l.y - 10, 420).then(() => { setTimeout(() => { if (c.e.isConnected && !c.hung) l.carry = c; }, 800); }); } }
 // 영상 조각을 포물선으로
 function fly(c, x, y, ms, r){ return new Promise(ok => { const x0 = c.x, y0 = c.y, t0 = performance.now(), up = Math.min(160, 60 + Math.abs(x - x0) * .3); ms = RM ? 1 : ms / pace; (function f(){ const k = Math.min(1, (performance.now() - t0) / ms), e = k * k * (3 - 2 * k); c.x = x0 + (x - x0) * e; c.y = y0 + (y - y0) * e - Math.sin(Math.PI * k) * up; put(c, (r || 0) * e + Math.sin(Math.PI * k) * 14, .86 + .14 * e); if (k < 1) requestAnimationFrame(f); else ok(); })(); }); }
@@ -63,7 +63,7 @@ async function work(l, me){ while (me === job && now.queue.length) { l.busy = tr
   l.busy = false; if (me === job && L.every(z => !z.busy) && now.up.length >= now.want) finish(me); else if (me === job) { const h = home(L.indexOf(l), L.length); face(l, 'stick'); go(l, h[0], h[1]); } }
 function send(){ const me = job; L.forEach((l, i) => { if (!l.busy) setTimeout(() => { if (me === job) work(l, me); }, 90 * i / pace); }); }
 const NM = q => q.replace(/\s*(좀|만)?\s*(다 ?)?(모아|찾아|가져|골라|보여|물어)\s*(와|다|줘|줄래|주라|봐)*\s*(줘|주라|줄래|요)?[.!~?]*$/, '').trim().slice(0, 50) || q.slice(0, 50);
-async function start(q, more, pre){ if (!F) try { await ready; } catch (e) { hint('상자를 열지 못했어요. 새로고침해 주세요'); return; } const p = pre ? {q, kinds: [], not: [], words: [], lost: [], n: pre.ids.length} : F.read(q), r = pre || F.find(p), want = Math.min(p.n || 7, PH ? 12 : 15, r.ids.length); stopPlay(); document.body.classList.add('on'); $('done').hidden = true; document.body.classList.remove('fin');
+async function start(q, more, pre){ if (!F) try { hint('상자를 여는 중'); await ready(); hint(''); } catch (e) { hint('상자를 열지 못했어요. 새로고침해 주세요'); return; } const p = pre ? {q, kinds: [], not: [], words: [], lost: [], n: pre.ids.length} : F.read(q), r = pre || F.find(p), want = Math.min(p.n || 7, PH ? 12 : 15, r.ids.length); stopPlay(); document.body.classList.add('on'); $('done').hidden = true; document.body.classList.remove('fin');
   const tk = pre ? null : chat(q); if (tk) { job++; clear(); now = null; count(); $('job').textContent = ''; hint(tk.say); L.forEach(l => face(l, 'smile')); talk(L[0], '골라 봐', 2200); const d = $('done'); d.replaceChildren(...tk.opts.map(t => { const b = el('button', '', t); b.onclick = () => hear(t); return b; })); d.hidden = false; document.body.classList.add('fin'); return; }
   // 여기 없으면 유튜브에 다녀온다. 거기에도 없으면 없다고 하고, 다녀오지 못했으면 까닭을 말한다. 손님은 다녀올 수 없어 있는 것부터 가져온다
   if (!pre && outside(p, r)) { const me = ++job; clear(); now = null; count(); $('job').textContent = NM(q); hint('“' + NM(q) + '”' + (/[가-힣]$/.test(NM(q)) && (NM(q).charCodeAt(NM(q).length - 1) - 44032) % 28 === 0 ? '는' : '은') + ' 아직 여기 없어. 유튜브에 다녀올게'); L.forEach(l => { face(l, 'wow'); }); talk(L[4], '잠깐, 밖에 갔다 올게', 2400);
@@ -107,7 +107,7 @@ function hear(q){ q = q.replace(/\s+/g, ' ').trim(); if (!q) { $('i').focus(); r
     if (only && (p.kinds.length || p.words.length)) { const mix = now.q.replace(/\s*(만)?\s*(모아|찾아|가져|보여).*$/, '') + ' ' + q.replace(/만.*$/, ''); start(mix); return; } }
   if (/youtu\.?be/i.test(q) && /https?:\/\//.test(q)) { same(q); return; } start(q); }
 // 영상 하나를 던지고 "이때 여상이 다 골라 줘". 언제의 누구인지 알아내서(same.py) 같은 때의 그 사람만 물어 온다
-async function same(q){ if (!F) try { await ready; } catch (e) { hint('상자를 열지 못했어요. 새로고침해 주세요'); return; } stopPlay(); hint('이 영상이 언제인지 보고 있어요'); L.forEach(l => { if (!l.busy) face(l, 'wow'); }); talk(L[4], '어디 보자, 이게 언제지?', 2200); let r;
+async function same(q){ if (!F) try { await ready(); } catch (e) { hint('상자를 열지 못했어요. 새로고침해 주세요'); return; } stopPlay(); hint('이 영상이 언제인지 보고 있어요'); L.forEach(l => { if (!l.busy) face(l, 'wow'); }); talk(L[4], '어디 보자, 이게 언제지?', 2200); let r;
   r = await sameTime(q); if (r.why) { hint(WHY[r.why]); L.forEach(l => face(l, 'tear')); return; }
   if (!r.who) { hint('누구를 찾을지 이름을 같이 적어 주세요. 보기: 주소 + 여상이 다 골라 줘'); $('i').value = q; $('i').focus(); return; }
   const D = r.day ? r.day.split('-') : null, when = D ? +D[1] + '월 ' + +D[2] + '일' : '', name = (r.who + (when ? ', ' + when : '')).trim(); if (!r.items.length) { hint(name + '의 다른 영상은 아직 못 찾았어요'); L.forEach(l => face(l, 'tear')); return; }
@@ -121,9 +121,12 @@ const TIPS = ['영상 주소 붙이고 “이때 여상이 다 골라 줘”', '
 TIPS.splice(1).sort(() => Math.random() - .5).slice(0, innerWidth < 700 ? 3 : 5).concat(TIPS).forEach(t => { const b = el('button', '', t); b.onclick = () => { if (/^영상 주소/.test(t)) { $('i').value = ' 이때 여상이 다 골라 줘'; $('i').focus(); $('i').setSelectionRange(0, 0); hint('맨 앞에 영상 주소를 붙이고, 이름을 바꿔 보내 주세요'); return; } hear(t); }; $('tips').append(b); });
 L.forEach(l => { l.v = 1; }); lay(); L.forEach((l, i) => { const h = home(i, L.length); l.x = h[0]; l.y = h[1]; l.dir = i % 2 ? -1 : 1; }); addEventListener('resize', lay); requestAnimationFrame(tick);
 setInterval(() => { if (document.hidden || document.body.classList.contains('on') && L.some(l => l.busy) || L.some(l => l.say)) return; const l = any(L); talk(l, any(S.idle[l.k]), 1800); if (!now && Math.random() < .5) { const i = L.indexOf(l), h = home(i, L.length); go(l, h[0] + (Math.random() - .5) * 60, h[1]); } }, 5200);
-const ready = openBox().then(b => { BOX = b; F = b.ears; CR.forEach((c, i) => { c.e.querySelector('small').textContent = b.count[i].toLocaleString('ko-KR') + '개'; }); });
+// 열 때는 상자의 수만 받는다. 찾는 글은 무거워서, 적는 칸이나 권하는 말에 손이 갈 때 받기 시작하고 시키면 그것을 기다린다
+let filling = null; const ready = () => (filling ??= openBox().then(b => { BOX = b; F = b.ears; }).catch(e => { filling = null; throw e; })), warm = () => { ready().catch(() => {}); };
+for (const k of ['focusin', 'pointerover', 'pointerdown']) for (const id of ['f', 'tips']) $(id).addEventListener(k, warm, {once: true, passive: true});
+boxHead().then(b => CR.forEach((c, i) => { c.e.querySelector('small').textContent = b.count[i].toLocaleString('ko-KR') + '개'; }), () => hint('상자를 열지 못했어요. 새로고침해 주세요'));
 // 다른 모습의 그림은 화면이 선 뒤에 조용히 받아 둔다
 addEventListener('load', () => (window.requestIdleCallback || setTimeout)(() => L.forEach(l => ['pd', 'stick', 'wow', 'smile', 'tear', 'falla', 'fallb', 'fallc'].forEach(p => { new Image().src = pre(l.k)(p); }))), {once: true});
 // 회원이 바뀌면 새로 열릴 때까지 멈춘다. 약관을 묻는 창이 뜨면 재생기부터 닫는다
 window.vip = {stop: () => { job++; stopPlay(); }, tell: t => hint(t), veil: () => { stopPlay(); return () => {}; }};
-ready.then(() => { const q = Q.get('q'); if (q) hear(q.slice(0, 200)); }, () => hint('상자를 열지 못했어요. 새로고침해 주세요'));
+{ const q = Q.get('q'); if (q) ready().then(() => hear(q.slice(0, 200)), () => hint('상자를 열지 못했어요. 새로고침해 주세요')); }

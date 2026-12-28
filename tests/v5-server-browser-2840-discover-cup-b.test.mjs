@@ -394,16 +394,11 @@ test('#3063 M3 5.1 러비·사람 화면: 바로 부르기·팔로우 왕복·�
     assert.ok((await p.locator('#pnLovees b').allTextContents()).includes('tester_b'), width + ': 모으는 러비');
     await p.locator('#pnSlot iframe').waitFor({ timeout: 10000 });
     await fits(p, '#personPage', width + ' 사람');
-    // 6) 모으기와 '빠졌어'(하루 한 번)
+    // 6) 모으기. 사람 화면의 [빠졌어]는 뺐다(디자인 물음의 답 46)
     assert.equal(await p.locator('#pnCollect').getAttribute('aria-pressed'), 'false');
     await p.locator('#pnCollect').click();
     await p.waitForFunction(() => document.getElementById('pnCollect').getAttribute('aria-pressed') === 'true', null, { timeout: 10000 });
-    for (const say of width === 1366 ? ['빠졌어요', '오늘은 이미 눌렀어요'] : ['오늘은 이미 눌렀어요']) {
-      await p.evaluate(() => { document.getElementById('toast').textContent = ''; });
-      await p.locator('#pnFall').click();
-      await p.waitForFunction((w) => document.getElementById('toast').textContent === w, say, { timeout: 10000 });
-      assert.equal(await p.locator('#pnFalls').textContent(), '오늘 빠진 사람 1', width + ': 하루 한 번만 센다');
-    }
+    assert.equal(await p.locator('#pnFall').count(), 0, width + ': [빠졌어] 단추가 없다');
     await p.reload({ waitUntil: 'load' }); await personReady(p);
     assert.equal(await p.locator('#pnCollect').getAttribute('aria-pressed'), 'true', width + ': 새로 고쳐도 모으는 중');
     await p.locator('#pnCollect').click();
@@ -800,7 +795,7 @@ test('#3063 제재 거절: 다섯 제재 안내 한 번·쓰던 댓글 유지·�
   failRule = (path, method) => method === 'PUT' && /\/api\/trees\/[^/]+\/visibility$/.test(path) ? { status: 403, code: 'member_write_restricted' } : 0;
   const pubBefore = await p.evaluate(() => ({ text: document.getElementById('treeOpen').textContent, pressed: document.getElementById('treeOpen').getAttribute('aria-pressed'), open: TreePage.tree.open }));
   await tapOpen(p);
-  await p.locator('#treeRanges [data-range="public"]').click();
+  await p.locator('#treeRanges [data-range="public"]').click(); await p.locator('.tbAsk .yes').click();
   await p.waitForFunction(openRights, null, { timeout: 10000 });
   assert.deepEqual(await p.evaluate(() => ({ text: document.getElementById('treeOpen').textContent, pressed: document.getElementById('treeOpen').getAttribute('aria-pressed'), open: TreePage.tree.open })), pubBefore, '공개 거절: 공개 표시를 바꾸지 않는다');
   await closeRights(p);

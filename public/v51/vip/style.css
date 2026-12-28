@@ -352,7 +352,7 @@ body[data-room=sport] #swapSay,#seat.lining #swapSay{display:none}
   #seatRow .chip{padding:0 4px;letter-spacing:-.05em;font-size:15px}#swapSay{display:none}
 }
 /* 안내가 서로 겹치지 않게: 말이 떠 있는 동안 다른 안내는 숨는다 */
-#seat:has(#msg:not(:empty)) :is(#walkTip,.turnTip,.tipB){display:none}
+#seat:has(#msg:not(:empty)) :is(#walkTip,.turnTip,.tipB:not(.tipNow)){display:none}#under:has(.tipNow) #msg{display:none}
 /* 재생기 두 칸(노래가 끊기지 않게). 준비하는 칸은 아래에 깔린다 */
 #screen{position:relative}.slot{position:absolute;inset:0;z-index:2}.slot.wait{z-index:1;pointer-events:none}.slot.soon{opacity:0;pointer-events:none}.slot{transition:opacity .25s}.cover9{position:absolute;inset:0;z-index:0;background:#0b0a12 center/cover}.slot iframe,.slot>div{width:100%;height:100%;border:0;display:block}
 

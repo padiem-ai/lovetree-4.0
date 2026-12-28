@@ -5,7 +5,7 @@ async function once(method, path, body) {
   const r = await fetch(path, { method, credentials: 'same-origin', cache: 'no-store', headers: { accept: 'application/json', ...(body ? { 'content-type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
   const v = (r.headers.get('content-type') || '').includes('json') ? await r.json().catch(() => null) : null;
   if (r.ok && v) return v;
-  throw Object.assign(new Error(String(r.ok ? 503 : r.status)), { code: v?.error?.code || '', say: v?.error?.message || '' });
+  throw Object.assign(new Error(String(r.ok ? 503 : r.status)), { code: v?.error?.code || '', say: v?.error?.message || '', none: r.ok || r.status === 404 });
 }
 /** 보낸다. 기록을 한 번도 저장하지 않은 회원이면 빈 기록을 먼저 만들고 한 번만 다시 보낸다. silent: 누른 것이 아니라 뒤에서 적는 것이라 약관 창을 띄우지 않는다. */
 export async function call(method, path, body, { silent = false } = {}) {
@@ -17,9 +17,11 @@ export async function call(method, path, body, { silent = false } = {}) {
   }
 }
 // 켜졌는지: 표 묶음마다 하나씩 묻는다. 방송국은 없는 공연을 물어 목록을 받지 않는다. 투표 · 요청 · 직캠은 한 묶음이다
-const ASK = { casts: '/api/v5/casts?stage=' + '-'.repeat(11), seats: '/api/v5/fan-seats' }, had = {};
+const ASK = { casts: '/api/v5/casts?stage=' + '-'.repeat(11), seats: '/api/v5/fan-seats' }, had = {}, off = {};
 /** 켜졌으면 그 답, 꺼졌거나 서버가 없으면 null. */
-export const open = (name) => (had[name] ??= once('GET', ASK[name]).then((v) => (v.on === true ? v : null)).catch(() => { delete had[name]; return null; }));
+export const open = (name) => (had[name] ??= once('GET', ASK[name]).then((v) => { off[name] = v.on !== true; return off[name] ? null : v; }).catch((e) => { off[name] = !!e.none; delete had[name]; return null; }));
+/** 정말 꺼졌는지. 잠깐 답이 없는 것(끊김 · 너무 많이 부름 · 서버 오류)은 꺼진 것이 아니다. */
+export const gone = async (name) => !await open(name) && off[name];
 /** 막힌 까닭은 서버가 준 말로(제한 중 · 너무 많이 보냄), 나머지는 화면의 말로 알린다. */
 export const why = (e, guest, other) => (e.message === '401' ? guest : (e.message === '403' || e.message === '429') && e.say ? e.say : other);
 /** 확인이 끝난 직캠을 그 공연의 자리에 앉힌다. 손님에게는 누가 보냈는지 오지 않는다. */

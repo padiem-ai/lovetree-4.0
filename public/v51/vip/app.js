@@ -114,7 +114,7 @@
   // 공연장의 큰 화면: 전체 영상이 있으면 그 그림, 없으면 멤버들을 나란히
   function hallPic(){ if (show && show.sport) { var tv = SE.filter(function(s){ return s.v && /중계/.test(s.raw); })[0] || SE[0]; return tv ? tv.v : ''; } var full = seatBy('b1'); if (full && full.v) return full.v; var mem = SE.filter(function(s){ return s.v && s.id.charAt(0) === 'f'; }).map(function(s){ return s.v; }); return mem.length > 1 ? mem.join('+') : (mem[0] || ''); }
   var EYE9 = [[VW('appn34'), VW('appn65')], [VW('appn66'), VW('appn67')], [VW('appn68'), VW('appn69')], [VW('appn70'), VW('appn71')], [VW('appn72'), VW('appn73')]], eye9 = store(sessionStorage, 'eye', -1), CROWD9 = /관중|중계|해설|같이 보|함성/;
-  function eyeOf(s){ var t = [s.who, s.song, s.where].join(' '); return s.kind === '알바' ? 1 : s.kind === '게임' ? 2 : s.kind !== '진짜 1인칭' ? 0 : /주방|소방|불 끄기|피트/.test(t) ? 1 : /게임/.test(t) ? 2 : /축구|격투|야구|골프|농구|배드민턴/.test(t) ? 0 : 4; }
+  function eyeOf(s){ var t = [s.who, s.song, s.where].join(' '); return s.kind === '알바' ? 1 : s.kind === '게임' ? 2 : s.kind !== '진짜 1인칭' ? 0 : /주방|소방|불 끄기|피트/.test(t) ? 1 : /게임/.test(t) ? 2 : /축구|격투|야구|골프|농구|배드민턴|심판|골키퍼|테니스|배구|럭비|크리켓|하키|당구|쇼트트랙/.test(t) ? 0 : 4; }
   function eyeIn(s, k){ return k < 0 || (k === 3 ? s.list.some(function(x){ return CROWD9.test(x.자리); }) : eyeOf(s) === k); }
   function drop9(name, say, get, on, pick){ var w = el('div', 'dd9'), b = el('button', 'ddB'), pn = null, all = false, q = ''; b.type = 'button'; b.setAttribute('aria-haspopup', 'listbox');
     var shut = function(e){ if (!pn || e && w.contains(e.target)) return; pn.remove(); pn = null; b.setAttribute('aria-expanded', 'false'); removeEventListener('pointerdown', shut, true); };
@@ -183,8 +183,8 @@
     else { V.Q = look(s); var f = V.fly(V.poseSeat(s), 820, {km: 'in', lum: 1, arc: 130}); await wait(RM ? 0 : 440); setScr('seat'); await f; hist('seat'); mount(s, song, o); if (!TOUR && !isWeb()) { if (walkTip9) { tip(walkTip9); walkTip9 = ''; keep(sessionStorage, 'walked', 1); } if (!store(localStorage, 'stickTold', 0)) { keep(localStorage, 'stickTold', 1); if (!show.sport) tip(VW('app91')); } } }
     busy = false; save(); tell(); V.dirty = true; if (want2) { var w2 = want2; want2 = null; if (w2 !== s) sit(w2); } }
   var tipEl = null, tipQ = [], walkTip9 = '';
-  function tip(text, ms){ if (TOUR) return; tipQ.push([text, ms || 4200]); tipNext(); }
-  function tipNext(){ if (tipEl || !tipQ.length) return; var t = tipQ.shift(); tipEl = el('p', 'tipB', t[0]); $('under').append(tipEl); setTimeout(function(){ if (tipEl) tipEl.remove(); tipEl = null; tipNext(); }, t[1]); }
+  function tip(text, ms, said){ if (TOUR) return; if (said) { var t9 = document.querySelector('.turnTip'); if (t9) t9.remove(); tipClear(); } tipQ.push([text, ms || 4200, said]); tipNext(); }
+  function tipNext(){ if (tipEl || !tipQ.length) return; var t = tipQ.shift(); tipEl = el('p', t[2] ? 'tipB tipNow' : 'tipB', t[0]); $('under').append(tipEl); setTimeout(function(){ if (tipEl) tipEl.remove(); tipEl = null; tipNext(); }, t[1]); }
   function tipClear(){ tipQ = []; if (tipEl) { tipEl.remove(); tipEl = null; } }
   async function stand(fromHist){ if (busy || !at) return; if (AUTO9) autoSet(false); if (!fromHist && history.state && history.state.s === 'seat') { history.back(); return; }
     if (show.sport) { closePaste(); lineClose(); setOpen(''); tipClear(); flowHide(); kill(); at = null; V.at = null; setScr('hall'); toTickets(true); return; }
@@ -235,10 +235,10 @@
   // 자동으로 바꾸기(12/27): 가만히 누워서 보는 사람에게 카메라를 알아서 바꿔 준다. 다음 카메라를 미리 띄워 두어 노래가 끊기지 않는다. 자리를 누르면 다시 내가 감독
   var AUTO9 = false, auto9T = 0, autoP = 0, autoL = [];
   function autoOk(){ return !!show && !TOUR && !show.sport && !show.mix && !show.blind && open9().length > 2; }
-  var SPOT9 = null; function spotOff(q){ if (!SPOT9) return; clearInterval(SPOT9.tm); SPOT9 = null; spotPaint(); if (!q) { tipClear(); tip(VW('appn89'), 1500); } }
+  var SPOT9 = null; function spotOff(q){ if (!SPOT9) return; clearInterval(SPOT9.tm); SPOT9 = null; spotPaint(); if (!q) { tipClear(); tip(VW('appn89'), 1500, true); } }
   function spotPaint(){ var b = $('tSpot'); if (!b) return; b.hidden = !autoOk(); if (SPOT9) b.setAttribute('aria-pressed', 'true'); else b.removeAttribute('aria-pressed'); b.lastElementChild.textContent = SPOT9 ? VW('appn90') : VW('appn91'); }
   function spotNext(){ var l = open9(), i = l.indexOf(at), T = SPOT9.t; for (var k = 1; k <= l.length; k++) { var s = l[(i + k) % l.length]; if (s !== at && !blocked[s.v] && T + off(s.v) > 0 && (!s.len || s.len - off(s.v) > T + 6)) return s; } return null; }
-  function spotGo(){ if (SPOT9) { spotOff(); return; } if (!at || !autoOk()) return; autoSet(false); setOpen(''); var t = Math.max(0, songNow() - 3); SPOT9 = {t: t, key: show.key, at: at.id, on: performance.now()}; spotPaint(); tipClear(); tip(VW('appn92'), 3000); seekSong(t); var n = spotNext(); if (n) prime(n.v, t + off(n.v));
+  function spotGo(){ if (SPOT9) { spotOff(); return; } if (!at || !autoOk()) return; autoSet(false); setOpen(''); var t = Math.max(0, songNow() - 3); SPOT9 = {t: t, key: show.key, at: at.id, on: performance.now()}; spotPaint(); tip(VW('appn92'), 3000, true); seekSong(t); var n = spotNext(); if (n) prime(n.v, t + off(n.v));
     SPOT9.tm = setInterval(function(){ var q = SPOT9; if (!q) return; if (state !== 'seat' || !show || show.key !== q.key || !at) { spotOff(true); return; } if (at.id !== q.at) { spotOff(true); return; } if (busy || handing || document.hidden || pstate() !== 1) return; var c = songNow(); if (c < q.t + 4 && c > q.t - 2) return; if (performance.now() - q.on < 2600) return; q.on = performance.now(); var s = spotNext(); if (!s) { seekSong(q.t); return; } q.at = s.id; sit(s, q.t, {auto: true, fresh: true}); setTimeout(function(){ if (SPOT9 !== q) return; var n = spotNext(); if (n) prime(n.v, q.t + off(n.v)); }, 1500); }, 120); }
   function autoPaint(){ spotPaint(); var b = $('auto9'); if (!b) return; b.hidden = !autoOk(); if ($('tOrd')) $('tOrd').hidden = b.hidden; if ($('tSplit')) $('tSplit').hidden = b.hidden || !!window.SPLIT_OFF; if ($('tPick')) $('tPick').hidden = b.hidden || !!window.SPLIT_OFF; b.setAttribute('aria-pressed', AUTO9 ? 'true' : 'false'); b.lastElementChild.textContent = AUTO9 ? VW('app95') : autoNm(); }
   function autoNm(){ return show && show.pack === '무대' ? VW('mixCut') : VW('appn22'); }

@@ -185,9 +185,9 @@ section:not(#hello){min-height:min(calc(100svh - 64px),58vw)}
 .credit10{width:min(760px,90%);margin:34px auto 0;font-size:16px;line-height:1.6;letter-spacing:-.04em;text-align:center;opacity:.74;word-break:keep-all}@media(max-width:760px){.credit9{margin-top:14px;padding:10px 16px 11px 11px;gap:0 11px;border-radius:20px}.credit9 i{width:36px;height:36px}.credit9 b{font-size:16px}.credit9 small{font-size:14.5px}.credit10{font-size:15px}.credit11{grid-template-columns:1fr;gap:9px;margin-top:18px}.credit11 li{display:grid;grid-template-columns:84px 1fr;align-items:center;padding:14px 16px;border-radius:18px}.credit11 b{font-size:18px;margin:0}.credit11 span{font-size:15.5px}.credit11 br{display:none}}
 /* ---------- 5.1 에만 있는 것 ---------- */
 .bgm9:after{content:"";position:absolute;inset:-4px}.bgm9.off:before{content:"";position:absolute;width:26px;height:2.5px;border-radius:2px;background:currentColor;rotate:-45deg}.bgm9.off:after{width:auto;height:auto;border-radius:0;background:none;rotate:none}      /* 누름 칸 44: 끈 표시의 빗금은 앞의 것이 그린다 */
-/* 누름 칸: 보이는 크기는 디자인 그대로 두고 보이지 않게만 넓힌다. 오른쪽 점은 점 사이가 24px 이라 옆으로만 넓힌다. */
+/* 누름 칸: 보이는 크기는 디자인 그대로 두고 보이지 않게만 넓힌다. 오른쪽 점은 보이는 크기를 그대로 두고 사이를 벌려 누르는 자리만 넓힌다(디자인 물음 26). */
 .land .peek::after{content:"";position:absolute;inset:min(0px,calc((var(--bot,1.16em) - 46px)/2))}
-#progress button{position:relative;width:24px;height:24px}#progress button::after{content:"";position:absolute;inset:0 -10px}
+#progress button{position:relative;width:24px;height:clamp(24px,calc((100vh - 264px)/12),44px)}#progress button::after{content:"";position:absolute;inset:0 -10px}
 .arrows{gap:7px}.arrows .circle::after{inset:-6px -4.5px -6px -7.5px}.arrows .circle:last-child::after{inset:-6px -7.5px -6px -4.5px}      /* 사이가 7px 이라 바깥쪽으로 더 넓혀 서로 닿지 않는다 */
 #motion,.down{position:absolute}#motion::after,.down::after{content:"";position:absolute;inset:-5px}
 #styles footer button{position:relative}#styles footer button::after{content:"";position:absolute;inset:-14px 0}      /* 글마다 너비가 44 를 넘어 위아래로만 넓힌다 */

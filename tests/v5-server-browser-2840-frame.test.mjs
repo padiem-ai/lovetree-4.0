@@ -42,7 +42,8 @@ test('#3213 01·02 머리줄과 아래 메뉴: 390·768·1366 에서 단추의 �
   }
   assert.deepEqual(fails, [], '누름 칸 걸림·작음·겹침·넘침 0');
 
-  // 휴대폰: 담기 50×36, 지금 화면의 밑줄 없음, 큰 글씨 탭 22px 와 옅기 30%, 알림말은 아래에서 92px
+  // 휴대폰: 담기 50×36, 지금 화면의 밑줄 없음, 큰 글씨 탭 22px, 알림말은 아래에서 92px
+  // 고르지 않은 탭(pale)은 디자인의 30% 가 아니라 65%: 디자인 물음의 답 19 '글자는 잘 읽히게, 대비 4.5 이상으로'. 아래 메뉴(rest)는 디자인 값 그대로
   const { p } = me; await p.setViewportSize({ width: 390, height: 844 }); await p.waitForTimeout(150);
   const low = await p.evaluate(() => {
     const box = (q) => { const r = document.querySelector(q).getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; }, css = (q, k) => getComputedStyle(document.querySelector(q))[k], alpha = (c) => +(/\/ ([\d.]+)\)/.exec(c)?.[1] || 1);
@@ -50,7 +51,7 @@ test('#3213 01·02 머리줄과 아래 메뉴: 390·768·1366 에서 단추의 �
     return { add: box('#menu .add i'), now: css('#menu [aria-current=page] span', 'boxShadow'), tab: css('#lookTabs [aria-current=page]', 'boxShadow'), size: css('#lookTabs button', 'fontSize'), tabs: box('#lookTabs')[1],
       pale: alpha(css('#lookTabs button:not([aria-current])', 'color')), rest: alpha(css('#menu [data-do=space]', 'color')), addInk: css('#menu .add', 'color') === css('body', 'color'), toast: Math.round(innerHeight - t.bottom) };
   });
-  assert.deepEqual(low, { add: [50, 36], now: 'none', tab: 'none', size: '22px', tabs: 54, pale: 0.3, rest: 0.62, addInk: true, toast: 92 });
+  assert.deepEqual(low, { add: [50, 36], now: 'none', tab: 'none', size: '22px', tabs: 54, pale: 0.65, rest: 0.62, addInk: true, toast: 92 });
   assert.deepEqual([guest.errors, me.errors], [[], []], '화면 오류 0');
 });
 
@@ -117,22 +118,39 @@ test('#3213 09-1·12-2 --ring 은 디자인의 옅은 테두리이고, 자판으
 });
 
 // 4.1 로 가는 줄은 회원에게는 내 메뉴의 설정에만 둔다. 화면 머리줄에는 보이지 않는다(손님의 트리 [⋯] 와 내 메뉴 안의 줄은 그대로).
-test('5.1 머리줄의 4.1 줄을 뺀다: 손님·회원 390·768·1366 에서 보이는 4.1 줄 0, 내 메뉴 설정과 손님의 트리 [⋯] 로는 4.1 에 간다', { ...OPT, timeout: 240000 }, async (t) => {
-  const SHARE = 'share' + 'F'.repeat(20), at = '2026-12-18T00:00:00.000Z';
-  const { server, browser } = await start(t, { shares: { [SHARE]: { tree: { title: '공개 트리', createdAt: at, moments: [{ id: 'b-m-1', url: 'https://www.youtube.com/watch?v=' + VIDEO, title: '순간', startSeconds: 2, endSeconds: 8, createdAt: at }] }, share: { owner: { handle: 'tester_b' } } } } });
-  const guest = await page(browser, server.origin, { width: 390 }), me = await device(browser, server.origin, { width: 390 });
-  for (const d of [guest, me]) await d.p.route((u) => u.pathname === '/v41/', (r) => r.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: '<!doctype html><title>41</title>' }));
-  await guest.go('/v51/'); await ready(guest.p, '');
-  const key = await me.p.evaluate(async (id) => (await account.save({ name: '4.1 줄 시험', skin: 'mind', moments: [{ momentKey: 'link-moment-01', id, start: 1, hit: 2, end: 5, whole: false, out: false, note: '순간', memo: '', shape: '하트', vertical: false, videoTitle: '영상' }] })).key, VIDEO);
-  const SCREENS = ['/v51/', '/v51/play', '/v51/moments', '/v51/reel', '/v51/trees', '/v51/lovees', '/v51/rank', '/v51/space', '/v51/tree?t=' + encodeURIComponent(key), '/v51/tree?t=' + SHARE, '/v51/mix'];
-  const shown = (p) => p.evaluate(() => [...document.querySelectorAll('header .to41, header [data-to41], header a[href^="/v41"]')].filter((e) => e.getClientRects().length > 0).map((e) => (e.closest('header').id || '') + ' ' + (e.textContent || '').slice(0, 20)));
+// 한 시험이 화면 66곳과 메뉴 여섯 크기를 다 돌아 CI 에서 시간 제한에 걸려, 손님 · 회원 · 손님의 [⋯] 로 나눈다.
+const SHARE41 = 'share' + 'F'.repeat(20);
+const screens = (key) => ['/v51/', '/v51/play', '/v51/moments', '/v51/reel', '/v51/trees', '/v51/lovees', '/v51/rank', '/v51/space', '/v51/tree?t=' + encodeURIComponent(key), '/v51/tree?t=' + SHARE41, '/v51/mix'];
+const shown41 = (p) => p.evaluate(() => [...document.querySelectorAll('header .to41, header [data-to41], header a[href^="/v41"]')].filter((e) => e.getClientRects().length > 0).map((e) => (e.closest('header').id || '') + ' ' + (e.textContent || '').slice(0, 20)));
+// 공개 트리 하나와 회원의 트리 하나, 4.1 화면의 대역
+async function world41(t) {
+  const at = '2026-12-18T00:00:00.000Z';
+  const { server, browser } = await start(t, { shares: { [SHARE41]: { tree: { title: '공개 트리', createdAt: at, moments: [{ id: 'b-m-1', url: 'https://www.youtube.com/watch?v=' + VIDEO, title: '순간', startSeconds: 2, endSeconds: 8, createdAt: at }] }, share: { owner: { handle: 'tester_b' } } } } });
+  const stub = async (d) => { await d.p.route((u) => u.pathname === '/v41/', (r) => r.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: '<!doctype html><title>41</title>' })); return d; };
+  const member = async () => { const me = await stub(await device(browser, server.origin, { width: 390 })); const key = await me.p.evaluate(async (id) => (await account.save({ name: '4.1 줄 시험', skin: 'mind', moments: [{ momentKey: 'link-moment-01', id, start: 1, hit: 2, end: 5, whole: false, out: false, note: '순간', memo: '', shape: '하트', vertical: false, videoTitle: '영상' }] })).key, VIDEO); return { me, key }; };
+  return { server, browser, member, visitor: async () => stub(await page(browser, server.origin, { width: 390 })) };
+}
+
+test('5.1 머리줄의 4.1 줄을 뺀다(손님): 390·768·1366 의 모든 화면에서 보이는 4.1 줄 0', OPT, async (t) => {
+  const w = await world41(t), { me, key } = await w.member(); await me.ctx.close();
+  const guest = await w.visitor(); await guest.go('/v51/'); await ready(guest.p, '');
   for (const [width, height] of SIZES) {
-    await guest.p.setViewportSize({ width, height }); await me.p.setViewportSize({ width, height });
-    for (const [dev, who] of [[guest, '손님'], [me, '회원']]) {
-      for (const r of SCREENS) {
-        await dev.go(r); await dev.p.waitForTimeout(350);
-        assert.deepEqual(await shown(dev.p), [], who + ' ' + width + ' ' + r + ': 머리줄에 보이는 4.1 줄 0');
-      }
+    await guest.p.setViewportSize({ width, height });
+    for (const r of screens(key)) {
+      await guest.go(r); await guest.p.waitForTimeout(350);
+      assert.deepEqual(await shown41(guest.p), [], '손님 ' + width + ' ' + r + ': 머리줄에 보이는 4.1 줄 0');
+    }
+  }
+  assert.deepEqual(guest.errors, [], '화면 오류 0');
+});
+
+test('5.1 머리줄의 4.1 줄을 뺀다(회원): 390·768·1366 의 모든 화면에서 0 이고, 내 메뉴 설정의 4.1 줄로 간다', OPT, async (t) => {
+  const w = await world41(t), { me, key } = await w.member();
+  for (const [width, height] of SIZES) {
+    await me.p.setViewportSize({ width, height });
+    for (const r of screens(key)) {
+      await me.go(r); await me.p.waitForTimeout(350);
+      assert.deepEqual(await shown41(me.p), [], '회원 ' + width + ' ' + r + ': 머리줄에 보이는 4.1 줄 0');
     }
   }
   // 회원: 내 메뉴 → 설정의 4.1 줄로 간다
@@ -142,14 +160,19 @@ test('5.1 머리줄의 4.1 줄을 뺀다: 손님·회원 390·768·1366 에서 �
   assert.equal(await me.p.locator('#mine [data-to41]').isVisible(), true, '회원: 내 메뉴 설정에 4.1 줄이 보인다');
   await Promise.all([me.p.waitForURL(/\/v41\//, { timeout: 15000 }), me.p.locator('#mine [data-to41]').click()]);
   assert.match(me.p.url(), /\/v41\/\?account=1&lang=ko#my\/tree\?tree=/);
+  assert.deepEqual(me.errors, [], '화면 오류 0');
+});
+
+test('5.1 머리줄의 4.1 줄을 뺀다(손님의 트리 [⋯]): 눕힌 화면까지 더 보기의 4.1 줄로 같은 순간에 간다', OPT, async (t) => {
+  const w = await world41(t), guest = await w.visitor(), { server } = w; await guest.go('/v51/'); await ready(guest.p, '');
   // 손님은 가로로 돌렸을 때도 화면에 보이는 두 단추로 같은 순간에 간다.
   for (const [width, height] of [[844, 390], [740, 360], [360, 800], ...SIZES]) {
     const p = guest.p;
     await p.setViewportSize({ width, height });
-    await guest.go('/v51/tree?t=' + SHARE);
+    await guest.go('/v51/tree?t=' + SHARE41);
     await ready(p, '');
     await p.waitForFunction(() => !!TreePage.tree, null, { timeout: 20000 });
-    assert.deepEqual(await shown(p), [], width + ': 머리줄에 4.1 줄 없음');
+    assert.deepEqual(await shown41(p), [], width + ': 머리줄에 4.1 줄 없음');
     const menu = p.locator('#seeMenu:visible,#pkMore:visible').first();
     assert.ok(await menu.isVisible(), width + ': 손님에게 더 보기 단추가 보인다');
     await menu.click();
@@ -165,7 +188,7 @@ test('5.1 머리줄의 4.1 줄을 뺀다: 손님·회원 390·768·1366 에서 �
       assert.ok(linkBox.y >= 0 && linkBox.y + linkBox.height <= navBox.y, width + ': 아래 메뉴 위로 온전히 보인다');
     }
     await Promise.all([p.waitForURL(/\/v41\//, { timeout: 15000 }), go41.click()]);
-    assert.equal(p.url(), server.origin + '/v41/?lang=ko#visit/' + SHARE + '/book?moment=b-m-1');
+    assert.equal(p.url(), server.origin + '/v41/?lang=ko#visit/' + SHARE41 + '/book?moment=b-m-1');
   }
-  assert.deepEqual([guest.errors, me.errors], [[], []], '화면 오류 0');
+  assert.deepEqual(guest.errors, [], '화면 오류 0');
 });

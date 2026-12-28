@@ -26,7 +26,7 @@ function parseVideo(raw){
 const Composer=(()=>{
  let view=null,job=null,want=null;
  const any=raw=>parseVideo(raw)||(typeof TikTok51==='object'&&!(view?.on&&view.give)?TikTok51.parse(raw):undefined);      // 놀이에 넣을 순간은 유튜브만 받는다
- const get=()=>job??=import('/v51/compose-view.js').then(async m=>{await m.ready;return view=m.view()}).catch(e=>{job=null;throw e});
+ const get=()=>job??=Promise.all([import('/v51/compose-view.js'),PlaylistImport.load?.().catch(()=>{})]).then(async([m])=>{await m.ready;return view=m.view()}).catch(e=>{job=null;throw e});
  // tree 를 주면 그 트리에, 주지 않으면 내 트리(들어오지 않았으면 초안)에 담는다. one 을 주면 순간 하나만 돌려준다(놀이).
  // 창이 열린 뒤에 끝나는 약속을 돌려준다(이어서 주소를 넣는 곳이 기다린다).
  function open(o={}){
@@ -96,7 +96,7 @@ const Composer=(()=>{
    e.preventDefault();      // 지원하지 않는 링크도 이 화면을 떠나지 않는다.
    if(!url||busyDrop())return;
    if(want)return void get().then(()=>setTimeout(()=>view.on&&view.take(url)));      // 창이 열리는 사이에 놓았다: 연 다음 그 창이 받는다
-   if(!view?.on)return open({url});      // 트리에서도 기본 담기. [더 담기]로 이미 연 창은 그 트리를 유지한다.
+   if(!view?.on)return open({url});      // 트리에서도 기본 담기. [이 트리에 담기]로 이미 연 창은 그 트리를 유지한다.
    view.take(url)
  });
 

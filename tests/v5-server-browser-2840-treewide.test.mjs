@@ -235,18 +235,21 @@ test('5.1 구간 막대 자판: 좁은 화면(390)에서 이름과 slider 역할
     await seekTo(12); await p.waitForTimeout(300);
     await p.locator('#segTrack').focus();
     // 오른쪽 5초
-    const before = await p.evaluate(() => TreePage.time);
+    // 재생은 그동안에도 흐르므로, 흐른 시간을 뺀 값으로 옮긴 만큼을 잰다(느린 컴에서 0.2초 기다림이 1초를 넘긴다)
+    const base = () => p.evaluate(() => TreePage.time - performance.now() / 1000);
+    const before = await base();
     await p.keyboard.press('ArrowRight'); await p.waitForTimeout(200);
-    const right = await p.evaluate(() => TreePage.time);
+    const right = await base();
     assert.ok(right - before > 4 && right - before < 6.5, width + ': 오른쪽 5초 (' + (right - before).toFixed(1) + ')');
     await p.keyboard.press('ArrowLeft'); await p.waitForTimeout(200);
-    const left = await p.evaluate(() => TreePage.time);
+    const left = await base();
     assert.ok(right - left < 6.5 && right - left > 3, width + ': 왼쪽 5초 (' + (right - left).toFixed(1) + ')');
     await p.keyboard.press('End'); await p.waitForTimeout(200);
     const end = await p.evaluate(() => TreePage.time), len = await p.evaluate(() => TreePage.time + 0 && document.getElementById('segTrack').getAttribute('aria-valuemax'));
     assert.ok(end > 50, width + ': End 는 끝으로 (' + end.toFixed(1) + ')');
+    const pressed = await p.evaluate(() => performance.now());
     await p.keyboard.press('Home'); await p.waitForTimeout(200);
-    assert.ok(await p.evaluate(() => TreePage.time) < 1, width + ': Home 은 처음으로');
+    assert.ok(await p.evaluate((k) => TreePage.time - (performance.now() - k) / 1000, pressed) < 1, width + ': Home 은 처음으로');
     assert.equal(await p.evaluate(() => TreePage.at), at, width + ': 화면의 다른 글쇠 길(순간 넘기기)과 부딪히지 않는다');
     got = await ax(); assert.match(got.text, /^\d+:\d\d \/ \d+:\d\d$/, width + ': 값은 늘 분:초 — ' + got.text);
     // 초점 테두리는 자판으로 왔을 때만
@@ -626,7 +629,7 @@ test('#3213 휴대폰 트리 화면: 머리 한 줄 · 원본 보기 · 내 걸�
     assert.deepEqual([head.line, head.order, head.gone, head.over <= 0], [true, true, [0, 0], true], width + ': 머리는 이름 · ⋯ · 공유 한 줄이다 ' + JSON.stringify(head)); assert.ok(head.h <= 49, width + ': 머리 높이 ' + head.h);
     for (const s of ['#pkMore', '#treeSend', '#treeBack']) { const z = await p.evaluate(zone, s); assert.ok(z.hitW >= 43.5 && z.hitH >= 43.5, width + ' ' + s + ' 누름 칸 ' + JSON.stringify(z)); }
     await press51(p, '#seeMenu'); assert.deepEqual((await p.locator('#momentMenu button').allInnerTexts()).filter((x) => /나만 보기|이야기책|이름 바꾸기|트리 고치기/.test(x)), ['이름 바꾸기', '나만 보기', '이야기책', '트리 고치기 · 삭제'], width + ': 트리의 일은 ⋯ 안에 있다');
-    await p.locator('#momentMenu').getByRole('button', { name: '나만 보기', exact: true }).click(); await p.locator('#treeRanges [data-range=public]').click(); await leafUntil(p, () => document.getElementById('treeOpen').textContent === '모두에게 공개');
+    await p.locator('#momentMenu').getByRole('button', { name: '나만 보기', exact: true }).click(); await p.locator('#treeRanges [data-range=public]').click(); if (await p.evaluate(() => localStorage.getItem('lt72.openAsked') !== '1')) await p.locator('.tbAsk .yes').click(); await leafUntil(p, () => document.getElementById('treeOpen').textContent === '모두에게 공개');
     // 34-7
     await dev.go('/v51/tree?t=' + key); await leafUntil(p, () => typeof TreePage === 'object' && !!TreePage.tree && !document.getElementById('seeOut').hidden);
     await press51(p, '#seeMenu'); assert.equal(await p.locator('#momentMenu').getByRole('button', { name: '원본 보기', exact: true }).isVisible(), true); await p.keyboard.press('Escape');

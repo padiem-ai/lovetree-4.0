@@ -56,7 +56,7 @@ test('#3213 36-7: 메모의 종이는 트리에 남고 보는 사람이 고른 �
   await p.locator('#bigBar .ppTools button', { hasText: '종이' }).click(); await p.locator('#paperBig[open] .ppPick').waitFor(); assert.equal(await p.locator('#paperBig .ppPick button').count(), 10); await clean51(dev, '종이', '#paperBig');
   for (const [i, name] of [[8, 'flower'], [9, 'night'], [1, 'pink']]) { await p.locator('#paperBig .ppPick button').nth(i).click(); assert.equal(await p.evaluate(() => document.documentElement.dataset.paper), name); }
   await p.locator('#paperBig .ppGo').nth(1).click(); await until(p, () => document.querySelector('#paperBig .ppText').value === '메모 2'); assert.equal(await p.locator('#paperBig footer small').innerText(), '2 / 3'); await p.locator('#paperBig .ppText').fill('크게 고친 메모'); await p.keyboard.press('Escape'); await until(p, () => TreePage.tree.moments[2].memo === '크게 고친 메모'); await p.waitForTimeout(700);
-  await open51(dev, key); assert.deepEqual(await p.evaluate(() => [document.documentElement.dataset.paper, TreePage.tree.moments[2].memo, getComputedStyle(document.getElementById('letter')).getPropertyValue('--pp').trim()]), ['pink', '크게 고친 메모', '#ffe0ea'], '새로 고쳐도 남고 메모 종이도 같은 색이다');
+  await open51(dev, key); await until(p, () => document.documentElement.dataset.paper === 'pink'); assert.deepEqual(await p.evaluate(() => [document.documentElement.dataset.paper, TreePage.tree.moments[2].memo, getComputedStyle(document.getElementById('letter')).getPropertyValue('--pp').trim()]), ['pink', '크게 고친 메모', '#ffe0ea'], '새로 고쳐도 남고 메모 종이도 같은 색이다');
   await dev.go('/v51/'); assert.equal(await p.evaluate(() => document.documentElement.dataset.paper || ''), '', '트리를 나가면 걷는다');
   const b = await device(browser, server.origin, { as: 'subject-b', width: 1366 }), q = b.p, writes = []; b.p.on('request', (r) => { if (!['GET', 'HEAD'].includes(r.method()) && new URL(r.url()).origin === server.origin) writes.push(r.method() + ' ' + new URL(r.url()).pathname); }); await b.go('/v51/'); await open51(b, SHARE); await big(q);
   // 남의 트리: 메모는 없고 [종이] · [크게]는 보인다. 메모 칸은 읽기만 되고 메모가 없으면 숨는다
@@ -73,7 +73,7 @@ test('#3213 36-7: 메모의 종이는 트리에 남고 보는 사람이 고른 �
   await q.keyboard.press('Escape'); await q.waitForTimeout(200);
   // 다시 열면 주인이 고른 종이로 돌아오고, 주인의 트리도 그대로다
   await b.go('/v51/'); await open51(b, SHARE); await big(q); assert.equal(await q.evaluate(() => document.documentElement.dataset.paper || ''), '', '다시 열어도 속마음을 열기 전에는 순간 종이가 보이지 않는다');
-  await dev.go('/v51/'); await open51(dev, key); await big(p); assert.equal(await p.evaluate(() => document.documentElement.dataset.paper), 'pink', '주인의 종이는 그대로다'); await dev.go('/v51/'); await booted(p);
+  await dev.go('/v51/'); await open51(dev, key); await big(p); await until(p, () => !!document.documentElement.dataset.paper); assert.equal(await p.evaluate(() => document.documentElement.dataset.paper), 'pink', '주인의 종이는 그대로다'); await dev.go('/v51/'); await booted(p);      // 종이의 값 파일은 늦게 받는다
   // [크게]는 늘 보이고 읽기만 된다. 앞뒤 넘기기의 개수에도 나만 보는 메모가 드러나지 않는다
   writes.length = 0;
   await q.locator('#bigBar .ppTools button', { hasText: '크게' }).click(); await q.locator('#paperBig[open]').waitFor();

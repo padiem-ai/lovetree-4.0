@@ -225,7 +225,7 @@ function cover(e) { if (e) { mark(false); unsay(); } covers = e; clearInterval(w
 function hush() { const at = held !== null ? held : TreePage.playing ? spotNow() : null; held = null; LT.quiet(); return () => { if (at === null || at !== spotNow()) return; held = at; watchCover(); }; }
 // ---------- 찾기 ----------
 const withGroup = (text) => { const ids = [...People.inText(text), ...Folks.called(text)]; return [...ids, ...ids.map(Folks.group).filter(Boolean)]; };      // 그룹을 부르면 멤버의 순간도 나온다
-const opt = { people: withGroup, nameOf: People.name, also: (w, text) => Topic.query(w)(text) }, asked = { ...opt, people: People.asked };
+const opt = { people: withGroup, nameOf: People.name, also: (w, text) => Topic.query(w)(text) }, asked = { ...opt, people: People.asked, one: (w) => People.seek(w).find((id) => !Folks.isGroup(id) && People.call(id) === w) || '' };
 const shows = (r) => typeof Safe !== 'object' || Safe.shows(r.t, r.m);
 // 찾는 차례: ① 내 순간(화면이 이미 가진 자료, 서버를 기다리지 않는다) ② 추천 트리(회원과 손님 모두) ③ 공개 순간(서버 답을 아래에 이어 붙인다) ④ 유튜브(셋 다 없으면 바로, 결과가 있어도 맨 아래에 작게).
 const ownRows = () => (Store.nick ? Store.trees.flatMap((t) => (t.moments || []).filter((m) => !m.out).map((m) => ({ m, t, mine: true, fields: { memo: m.memo, note: m.note, title: m.videoTitle, tree: t.name } }))) : []);

@@ -119,7 +119,7 @@ test('#3376 대문 첫 줄: 일곱 친구의 차례와 한마디, 누르면 그 
   assert.equal(await p.evaluate(() => location.pathname), '/v51/', '친구를 눌러도 다른 화면으로 가지 않는다');
   const w = await page(browser, server.origin, { width: 1366 }); await w.go('/v51/'); await front(w.p);
   const dots = () => w.p.evaluate(() => [...document.getElementById('door').shadowRoot.querySelectorAll('#progress button')].map((b) => [b.getAttribute('aria-current') === 'true', Math.round(b.getBoundingClientRect().height)]));
-  assert.deepEqual((await dots()).map((x) => x[0]), [true, ...Array(11).fill(false)], '점은 열둘이고 첫 칸부터 켜진다'); assert.deepEqual(new Set((await dots()).map((x) => x[1])), new Set([24]));
+  assert.deepEqual((await dots()).map((x) => x[0]), [true, ...Array(11).fill(false)], '점은 열둘이고 첫 칸부터 켜진다'); assert.deepEqual(new Set((await dots()).map((x) => x[1])), new Set([44]), '누름 칸은 세로 44');
   assert.ok(await w.p.evaluate(() => parseFloat(getComputedStyle(document.getElementById('door').shadowRoot.querySelector('#progress button'), '::after').width) >= 44), '누름 칸은 가로 44');
   await inDoor(w.p, '#progress button').nth(6).click(); await w.p.waitForFunction(() => document.getElementById('door').shadowRoot.querySelectorAll('#progress button')[6].getAttribute('aria-current') === 'true', null, { timeout: 8000 });
   assert.deepEqual([g.errors, w.errors], [[], []]);
@@ -186,6 +186,19 @@ test('#3376 대문의 체험 셋: 저마다 한 칸이고, 따라 하기는 원�
     assert.deepEqual(seat, [true, ['IFRAME', 'IFRAME', 'IFRAME']], width + ': 재생기 ' + JSON.stringify(seat)); await inDoor(p, '#followShow .tourCtl .main').click(); await p.waitForFunction(() => document.getElementById('door').shadowRoot.getElementById('followShow').shadowRoot.querySelector('video.dnV').paused, null, { timeout: 5000 });
     assert.deepEqual(b.errors, [], width + ''); await b.ctx.close();
   }
+});
+
+test('#3376 대문의 시연 칸: 다른 창이 떠 있어서 시작하지 못했으면 그 창이 닫힌 뒤에 시작한다', { ...DOOR, timeout: 180000 }, async (t) => {
+  const { server, browser } = await start(t), b = await lively(browser, server, { width: 390 }), { p } = b;
+  await p.goto(server.origin + '/v51/'); await front(p);
+  await toShow(p, 'vipShow'); await p.waitForFunction(() => !!document.getElementById('door').shadowRoot.getElementById('vipShow').shadowRoot, null, { timeout: 20000 });
+  // 다른 창이 떠 있는 동안 다음 칸에 닿는다: 그 칸의 파일은 창 아래에서 받고, 시작은 거절된다
+  await p.evaluate(() => { const d = document.createElement('dialog'); d.id = 'other9'; document.body.append(d); d.showModal(); });
+  await toShow(p, 'eyeShow'); await p.waitForFunction(() => !!document.getElementById('door').shadowRoot.getElementById('eyeShow').shadowRoot, null, { timeout: 20000 }); await p.waitForTimeout(1200);
+  const eye = () => !!document.getElementById('door').shadowRoot.getElementById('eyeShow').shadowRoot.querySelector('.eyeReel');
+  assert.equal(await p.evaluate(eye), false, '창이 떠 있는 동안에는 시작하지 않는다');
+  await p.evaluate(() => document.getElementById('other9').close()); await p.waitForFunction(eye, null, { timeout: 15000 });
+  assert.deepEqual(b.errors, []);
 });
 
 test('#3376 대문의 단추는 이미 있는 기능으로 간다: 담기 · 내 채널 · 체험 · 북마크 · 재생목록 · 놀이 · 트리, 갈 곳이 없는 단추는 없다', { ...DOOR, timeout: 180000 }, async (t) => {
