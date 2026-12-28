@@ -28,7 +28,6 @@
 #personPage #pnTop{min-height:62px;padding-top:4px;flex-wrap:nowrap}#personPage #pnBack{position:relative;width:40px;height:40px}#personPage #pnBack::after{content:"";position:absolute;inset:-3px}
 #personPage #pnHero{margin-top:0}#personPage #pnLine{font-size:28px}#personPage #pnFrom{font-size:17px}#personPage #pnPlay{margin-top:20px}#personPage #pnPlay button{height:46px;padding:0 22px;border-radius:24px;font-size:17px}
 @media(min-width:761px) and (max-width:1000px){#personPage #pnHero{align-items:start}}
-#pnPlay #pnActs{display:contents}#pnPlay #pnFalls{align-self:center}
 #personPage #pnName{flex:0 1 auto;font-size:30px;font-weight:840;letter-spacing:-.055em}
 #personPage #pnCollect{position:relative;height:40px;padding:0 18px;border-radius:22px;font-size:16px;font-weight:740;white-space:nowrap}#personPage #pnCollect::after{content:"";position:absolute;inset:-3px 0}
 #personPage #pnSort button{position:relative;min-width:44px}#personPage #pnSort button::after{content:"";position:absolute;inset:-8px 0}
