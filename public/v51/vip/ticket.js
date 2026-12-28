@@ -101,10 +101,16 @@ window.VTicket = (function(){
     a.append(btn('btn main9', VW('page30'), function(){ if (cv) window.VIPRecord.share(cv, nm, s.who + ' ' + s.song + ' ' + link).then(function(q){ tell(q === 'copied' ? VW('near42') : q === 'shared' ? VW('near43') : q === 'saved' ? VW('near44') : ''); }); }), btn('btn', VW('page38'), function(){ if (cv) window.VIPRecord.save(cv, nm).then(function(q){ tell(q === 'saved' ? VW('ticket26') : VW('near45')); }); }), btn('btn', VW('near46'), function(){ navigator.clipboard.writeText(link).then(function(){ tell(VW('near47')); }, function(){ tell(link); }); }));
     c.append(btn('syX', '✕', shut, VW('ticket16')), el('h2', '', VW('near48')), pic, sw, a, st); if (!say) c.append(el('p', 'tkNo', VW('near49'))); w.append(c); document.body.append(w); draw(); a.firstChild.focus({preventScroll: true}); }
   var ASK9 = [VW('book7'), VW('book8'), VW('book9'), VW('book10'), VW('book11')];
-  // 한 줄 쓰는 칸. 적힌 것을 다시 읽어 확인한 뒤에만 저장했다고 말한다
-  function sayBox(s, ask){ var o = el('div', 'wSay'), t = el('textarea'), st = el('small'), tm = 0, save = function(){ clearTimeout(tm); var v = t.value.trim(); if (sayOf(s) === v) return; window.러브트리.메모쓰기('say|' + s.key, v); st.textContent = sayOf(s) === v ? v ? VW('book12') : '' : VW('book13'); };
-    t.rows = 2; t.maxLength = 300; t.value = sayOf(s); t.placeholder = ask; t.setAttribute('aria-label', VW('book14')); st.setAttribute('aria-live', 'polite'); t.oninput = function(){ t.style.height = 'auto'; t.style.height = Math.min(240, t.scrollHeight + 2) + 'px'; clearTimeout(tm); tm = setTimeout(save, 700); }; t.onblur = save; t.onkeydown = function(e){ if (e.key !== 'Escape') e.stopPropagation(); };
-    o.append(el('b', '', VW('book14')), t, st); return o; }
+  // 내 속마음 쓰는 칸: 한 줄과 느낌 하나. 처음에는 나만 본다. 적힌 것을 다시 읽어 확인한 뒤에만 저장했다고 말한다.
+  //   [나만 보기 | 모두에게 보이기]는 서버가 켜졌을 때만 이 칸 아래 줄(.syRow)에 붙는다(says9.js). done: 모두의 속마음이 바뀌었을 때 부를 것
+  var FEEL = [[VW('says14'), '#ff98be'], [VW('says15'), '#ffb454'], [VW('says16'), '#8aceff'], [VW('says17'), '#c3a3ff'], [VW('says18'), '#7fd69a']];
+  function feelOf(s){ return window.러브트리.메모읽기('feel|' + s.key); }
+  function sayBox(s, ask, done){ var link = null, o = el('div', 'syMe'), t = el('textarea'), fs = el('div', 'syFs'), row = el('div', 'syRow'), st = el('small', 'sySt'), feel = feelOf(s), tm = 0;
+    var save = function(){ clearTimeout(tm); var v = t.value.trim(), B = window.러브트리; if (sayOf(s) === v && feelOf(s) === feel) return; B.메모쓰기('say|' + s.key, v); B.메모쓰기('feel|' + s.key, feel); st.textContent = sayOf(s) === v && feelOf(s) === feel ? v || feel ? VW('book12') : '' : VW('book13'); if (link) link(v); }, grow = function(){ t.style.height = 'auto'; t.style.height = Math.min(240, t.scrollHeight + 2) + 'px'; }, press = function(){ [].forEach.call(fs.children, function(q){ q.setAttribute('aria-pressed', q.textContent === feel); }); };
+    t.rows = 2; t.maxLength = 300; t.value = sayOf(s); t.placeholder = ask || VW('says13'); t.setAttribute('aria-label', VW('says10')); st.setAttribute('aria-live', 'polite'); t.oninput = function(){ grow(); clearTimeout(tm); tm = setTimeout(save, 700); }; t.onblur = save; t.onkeydown = function(e){ if (e.key !== 'Escape') e.stopPropagation(); };
+    FEEL.forEach(function(f){ var w = f[0], b = btn('', w, function(){ feel = feel === w ? '' : w; press(); save(); }); b.style.setProperty('--c', f[1]); b.setAttribute('aria-pressed', feel === w); fs.append(b); });
+    row.append(st); o.append(t, fs, row); if (t.value) requestAnimationFrame(grow);
+    says().then(function(m){ return m && m.share(s, {row: row, st: st, text: t, save: save, done: done, fill: function(){ t.value = sayOf(s); feel = feelOf(s); press(); grow(); }}); }).then(function(f){ link = f; }); return o; }
   // 모두의 속마음은 티켓북을 처음 열 때 받는다. 못 받으면 내 것만 보인다
   var said = null; function says(){ return said || (said = Promise.all([import('/v51/vip/says9.js'), new Promise(function(ok, no){ var l = el('link'); l.rel = 'stylesheet'; l.href = '/v51/vip/says9.css'; l.onload = ok; l.onerror = function(){ l.remove(); no(new Error('says9.css')); }; document.head.append(l); })]).then(function(a){ return a[0]; }).catch(function(){ said = null; return null; })); }
   function wallet(){
@@ -115,13 +121,14 @@ window.VTicket = (function(){
       b.append(el('small', '', s.where + ' · ' + s.day), el('b', '', s.who), el('span', '', s.song), el('small', 'wGo', VW('ticket18'))); var r = el('div', 'wMs');
       r.append(el('p', '', x.stub ? VW('ticket20', {when: when(x.stub.at), v: x.stub.n > 1 ? VW('ticket19', {n: x.stub.n}) : ''}) : VW('ticket21')));
       if (x.ms.length) { r.append(el('p', 'wCap', VW('near54'))); var k = el('div', 'wPics'); x.ms.slice(0, 12).forEach(function(q){ var a = el('a'), i = el('img'); a.href = location.pathname + '?v=' + q.id + '&t=' + q.start; i.alt = ''; i.src = 'https://i.ytimg.com/vi/' + q.id + '/mqdefault.jpg'; a.append(i, el('b', '', q.seat ? q.seat.replace(/ ?앞자리$/, '') + ' ' + mmss(q.start) : mmss(q.start)), el('small', '', q.line || q.memo || '')); k.append(a); }); r.append(k); }
-      var ask = ASK9[l.indexOf(x) % ASK9.length], own = sayBox(s, ask); r.append(own);
-      says().then(function(m){ if (m && w.isConnected) r.append(m.few(s, function(){ return {box: sayBox(s, ask), done: function(){ var n = sayBox(s, ask); own.replaceWith(n); own = n; }}; })); });
+      var ask = ASK9[l.indexOf(x) % ASK9.length], q9 = el('div', 'wSay'), li = null, few = function(){ says().then(function(m){ return m && w.isConnected && m.few(s, function(){ m.open(s, function(paint){ return sayBox(s, ask, paint); }, function(){ var b = sayBox(s, ask, few); own.replaceWith(b); own = b; few(); }); }, q9); }).then(function(n){ if (!n) return; var held = li && li.contains(document.activeElement); if (li) li.replaceWith(n); else q9.append(n); li = n; if (held && n.lastChild) n.lastChild.focus({preventScroll: true}); }); }, own = sayBox(s, ask, few); q9.append(el('b', '', VW('book14')), own); r.append(q9); few();
       var sv = btn('btn wSave', VW('near48'), function(){ sheet(x); }), left = el('div', 'wLeft'); left.append(b, sv); c.append(left, r); g.append(c);
     });
     document.body.append(w); h.firstChild.focus({preventScroll: true});
   }
   addEventListener('keydown', function(e){ if (e.key !== 'Escape' || (!on && !wal) || document.querySelector('.tkSh,#says9')) return; e.stopImmediatePropagation(); e.preventDefault(); if (wal) closeWallet(); else on.shut(); }, true);
   addEventListener('popstate', function(){ if (on) on.shut(); closeWallet(); });
-  return {bind: function(a){ api = a; var g = btn('walGo', '', wallet); document.getElementById('tickets').append(g); paintGo(); }, hold: hold, has: has, note: note, paint: paintGo, wallet: wallet, get on(){ return !!on; }};
+  // 공연장과 공연이 끝난 화면의 [속마음]: 같은 창 하나. 못 받으면 못 열었다고 알린다
+  var opening = false; function say(s){ if (opening) return; opening = true; var at = document.body.dataset.scr; says().then(function(m){ opening = false; if (document.body.dataset.scr !== at) return; if (!m) { window.vip.tell(VW('says19')); return; } m.open(s, function(paint){ return sayBox(s, '', paint); }, paintGo); }); }
+  return {bind: function(a){ api = a; var g = btn('walGo', '', wallet); document.getElementById('tickets').append(g); paintGo(); }, hold: hold, has: has, note: note, paint: paintGo, wallet: wallet, say: say, get on(){ return !!on; }};
 })();

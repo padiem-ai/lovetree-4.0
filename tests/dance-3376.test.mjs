@@ -45,7 +45,7 @@ test('바깥에서 가져온 코드는 공식 배포본 그대로이고, 담은 
   const gltf = createHash('sha256').update((await text('gltf.js')).replaceAll('\r', '')).digest('hex'); assert.equal(gltf, '5c15967ba830918a9caea6338712c994c354bccd4edc4569bde411c3ec06a3e6'); assert.ok(note.includes(gltf));
   const PEOPLE = ['cardi', 'cherry', 'cloud', 'coco', 'hood', 'neon', 'ruby', 'sky', 'street', 'varsity'].map((k) => 'a-' + k + '.data');
   const SOUNDS = ['crowd-bed', 'crowd-clap', 'crowd-shout', 'song2-a', 'song2-b', 'song2-c', 'song2-n'].map((k) => k + '.data'); for (const n of SOUNDS) assert.ok(note.includes(n.slice(0, -5)), 'README 에 출처가 없다: ' + n); assert.match(await text('LICENSE-fluid.txt'), /Permission is hereby granted/);
-  assert.deepEqual(names.filter((n) => !/\.(js|css|html|md|txt)$/.test(n)).sort(), [...PEOPLE, ...SOUNDS, 'body', 'crowd', 'face', 'room', 'sample.json'].sort(), '적어 두지 않은 파일이 있다');
+  assert.deepEqual(names.filter((n) => !/\.(js|css|html|md|txt)$/.test(n)).sort(), [...PEOPLE, ...SOUNDS, '_pose1', 'body', 'crowd', 'face', 'room', 'sample.json'].sort(), '적어 두지 않은 파일이 있다');
   for (const n of PEOPLE) {
     const b = await readFile(new URL(n, root)), j = JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12))); assert.ok(note.includes(n), 'README 에 출처가 없다: ' + n);
     assert.equal(b.toString('latin1', 0, 4), 'glTF'); assert.equal(b.readUInt32LE(8), b.length); assert.ok(j.extras.hum.hips != null && j.materials.some((m) => /SKIN/.test(m.name)));
@@ -57,7 +57,7 @@ test('바깥에서 가져온 코드는 공식 배포본 그대로이고, 담은 
 });
 
 test('이 기기에 적는 이름은 모두 개인정보 목록에 있고, 나가면 남지 않는다', async () => {
-  const doc = await readFile(new URL('../docs/PRIVACY_DATA_LIST.md', import.meta.url), 'utf8'), app = await text('app.js');
+  const doc = await readFile(new URL('../docs/PRIVACY_DATA_LIST.md', import.meta.url), 'utf8'), app = await text('app.js') + await text('learn.js');
   const keys = [...new Set([...app.matchAll(/\bput\('(\w+)'/g)].map((m) => m[1]).concat([...app.matchAll(/(?:night|arena|club|cabaret): \['(\w+)'/g)].map((m) => m[1]), 'cast.', 'owner'))];
   assert.ok(keys.length >= 10, keys.join()); for (const k of keys) assert.ok(doc.includes('lt72.dance.' + k), '개인정보 목록에 없다: lt72.dance.' + k);
   const box = (o) => Object.assign(Object.create({ getItem(k) { return k in this ? this[k] : null; }, setItem(k, v) { this[k] = String(v); }, removeItem(k) { delete this[k]; } }), o);

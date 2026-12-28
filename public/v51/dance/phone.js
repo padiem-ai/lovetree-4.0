@@ -6,7 +6,7 @@
   nav.id = 'tabs'; nav.setAttribute('aria-label', VW('tabs'));
   [['view', VW('tab_view')], ['dance', VW('tab_dance')], ['stage', VW('stageO')], ['lamp', VW('tab_lamp')], ['who', VW('tab_who')], ['more', VW('tab_more')]].forEach(function(q){ var b = document.createElement('button'); b.type = 'button'; b.dataset.t = q[0]; b.setAttribute('aria-expanded', 'false'); b.innerHTML = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.900" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + I[q[0]] + '</svg><span>' + q[1] + '</span>'; b.onclick = function(){ open(sheet === q[0] ? '' : q[0]); }; nav.append(b); });
   bot.append(nav);
-  var playing = function(){ return $('play').getAttribute('aria-label') === VW('pause'); }, busy = function(){ return B.matches('.deco') || !!document.querySelector('#friends:not([hidden]),.g11'); };
+  var playing = function(){ return $('play').getAttribute('aria-label') === VW('pause'); }, busy = function(){ return B.matches('.linking,.crewing,.deco') || !!document.querySelector('#add:not([hidden]),#work:not([hidden]),#friends:not([hidden]),.g11'); };
   function stages(on){ if ($('stageP').hidden === on) $('stageO').onclick.call($('stageO')); }
   function open(k){ if (!mq.matches) return; if (sheet && !k || k !== sheet) $('friends').hidden = true; sheet = k; B.dataset.sheet = k; stages(k === 'stage' || k === 'lamp'); nav.querySelectorAll('button').forEach(function(b){ b.setAttribute('aria-expanded', b.dataset.t === k); }); $('lampNo').hidden = k !== 'lamp' || !$('lampP').hidden; room(); wake(); }
   // 서랍이 올라온 만큼 춤추는 사람을 위로 올리고 조금 멀리서 본다

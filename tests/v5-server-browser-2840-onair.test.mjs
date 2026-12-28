@@ -12,6 +12,7 @@ const P = 'lovetree';
 const wide = (p) => p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), shown = (p, sel) => p.locator(sel).filter({ visible: true }).count();
 const cards = (p) => p.locator('#cast .card h3').allTextContents(), onair = async (p, origin) => { await p.goto(origin + ONAIR); await p.locator('#pals .card').first().waitFor(); };
 const save = async (p, title, open) => { await p.locator('#title').waitFor(); await p.locator('#title').fill(title); await p.locator('#open').setChecked(open); await p.locator('#save').click(); };
+const hall = async (p, origin) => { await p.goto(origin + '/v51/vip/?v=' + SHOW.자리들[1].id); await until(p, () => vip.s.state === 'seat' && vip.s.ready && !vip.s.busy); await p.locator('#seat .vx').click(); await until(p, () => vip.s.state === 'hall' && !vip.s.busy); };
 
 test('#3376 표가 아직 없으면: 단추도 자리도 보이지 않고, 주소로 와도 공연 목록으로 돌아간다', opts(150000), async (t) => {
   const { browser, origin } = await start(t, { noTables: true });
@@ -93,4 +94,27 @@ test('#3376 자리에서: 소리가 안 맞는 자리는 요청으로 가고, �
   const row = (await server.seatsRepo.all({ productId: P, state: 'wait', limit: 9 })).rows[0]; await server.seatsRepo.judge({ productId: P, id: row.id, state: 'ok', at: new Date().toISOString() });
   await G.p.reload(); await G.p.locator('#pals .card').first().waitFor(); assert.deepEqual(await seats(), [['왼쪽 자리', 1.5]]);
   for (const v of [A, G]) { assert.deepEqual(v.errors, []); await v.ctx.close(); }
+});
+
+test('#3376 속마음: [나만 보기]는 서버로 가지 않고, [모두에게 보이기]만 다른 회원에게 보이며, 캐릭터와 회원이 구분되고, 공감 · 신고 · 차단이 맞는다', opts(200000), async (t) => {
+  const { server, browser, origin } = await start(t), A = await visitor(browser, origin, { as: 'subject-a' }), B = await visitor(browser, origin, { as: 'subject-b', width: 390, height: 844 }), G = await visitor(browser, origin, { width: 390, height: 844 }), sent = [];
+  A.p.on('request', (r) => { if (r.method() !== 'GET') sent.push(r.postData() || ''); });
+  const say = async (v) => { await hall(v.p, origin); await v.p.locator('#hallSay').click(); await v.p.locator('#says9 .syOpen').waitFor(); await v.p.locator('#says9 h3').waitFor(); }, two = (p) => p.locator('#says9 .syOpen button').evaluateAll((l) => l.map((b) => b.getAttribute('aria-pressed'))), said = (p, text) => p.locator('#says9 .sySt', { hasText: text }).waitFor(), rows = (p) => p.locator('#says9 .syOne:has(.syA)');
+  const { p } = A; await say(A); assert.deepEqual(await two(p), ['true', 'false'], '처음에는 나만 본다'); await p.locator('#says9 .syOpen button').last().click(); await said(p, '한 줄 적으면'); await p.locator('#says9 textarea').fill('나만 아는 말'); await said(p, '저장했어'); assert.deepEqual(sent.filter((x) => x.includes('나만 아는 말')), []);
+  await p.locator('#says9 textarea').fill('모두에게 하는 말'); await p.locator('#says9 .syFs button').first().click(); await p.locator('#says9 .syOpen button').last().click(); await p.locator('#says9 .syOne', { hasText: '모두에게 하는 말' }).waitFor(); assert.equal(await p.locator('#says9 .syOne .syH b').first().innerText(), '나'); assert.equal(await rows(p).count(), 0, '내 것과 캐릭터의 것에는 공감도 신고도 없다');
+  await say(B); await rows(B.p).first().waitFor(); assert.equal(await rows(B.p).count(), 1); assert.equal(await rows(B.p).locator('.syH b').innerText(), 'tester_a'); assert.equal(await rows(B.p).locator('.syH small').count(), 0); assert.equal(await rows(B.p).locator('.syF').innerText(), '설렘'); const pals = B.p.locator('#says9 .syOne:not(:has(.syA))'); assert.ok(await pals.count() > 0); assert.equal(await pals.count(), await pals.locator('.syH small', { hasText: '러브트리 캐릭터' }).count(), '캐릭터는 모두 밝힌다'); assert.ok(await wide(B.p));
+  await rows(B.p).locator('.syL').click(); await until(B.p, () => document.querySelector('.syL').getAttribute('aria-pressed') === 'true'); assert.equal(await rows(B.p).locator('.syL').innerText(), '♥ 공감 1');
+  await say(G); assert.equal(await rows(G.p).count(), 0, '손님에게 회원의 글은 가지 않는다'); await G.p.locator('#says9 textarea').fill('손님의 말'); await G.p.locator('#says9 .syOpen button').last().click(); await said(G.p, '별명으로 들어오면'); assert.deepEqual(await two(G.p), ['true', 'false'], '보이지 않으면 보인다고 하지 않는다');
+  // 차단한 사이, 나만 보기로 되돌리기, 신고
+  await server.communityRepo.blockOwner({ productId: P, blockerSubjectId: 'subject-b', blockedSubjectId: 'subject-a' }); await say(B); assert.equal(await rows(B.p).count(), 0); await server.communityRepo.unblockOwner({ productId: P, blockerSubjectId: 'subject-b', blockedSubjectId: 'subject-a' });
+  await say(B); await rows(B.p).locator('.syR').click(); assert.equal(await rows(B.p).locator('.syW button').count(), 5); await rows(B.p).locator('.syW button').last().click(); await B.p.locator('#says9', { hasText: '신고했어' }).waitFor(); await say(B); assert.equal(await rows(B.p).count(), 0);
+  await say(A); assert.deepEqual(await two(p), ['false', 'true'], '다시 열어도 그대로'); assert.equal(await p.locator('#says9 textarea').inputValue(), '모두에게 하는 말'); const gone = p.waitForResponse((r) => r.request().method() === 'DELETE' && r.url().includes('show-says')); await p.locator('#says9 .syOpen button').first().click(); assert.equal((await gone).status(), 200); assert.deepEqual(await two(p), ['true', 'false']); assert.equal(await p.locator('#says9 textarea').inputValue(), '모두에게 하는 말', '내 기기의 글은 남는다');
+  for (const v of [A, B, G]) { assert.deepEqual(v.errors, []); await v.ctx.close(); }
+});
+
+test('#3376 속마음을 못 보냈을 때: 보인다고 하지 않고 다음에 열 때 보내며, 표가 없으면 고르는 단추도 없다', opts(120000), async (t) => {
+  const { browser, origin } = await start(t), A = await visitor(browser, origin, { as: 'subject-a' }), { p } = A, go = async (q, base) => { await hall(q, base); await q.locator('#hallSay').click(); await q.locator('#says9 h3').waitFor(); };
+  await go(p, origin); await p.locator('#says9 .syOpen').waitFor(); await p.route('**/api/v5/show-says', (r) => (r.request().method() === 'PUT' ? r.abort() : r.continue())); await p.locator('#says9 textarea').fill('늦게 가는 말'); await p.locator('#says9 .syOpen button').last().click(); await p.locator('#says9 .sySt', { hasText: '아직은 나만 보여' }).waitFor(); await p.unroute('**/api/v5/show-says');
+  await go(p, origin); await p.locator('#says9 .syOne', { hasText: '늦게 가는 말' }).waitFor(); assert.deepEqual(A.errors, []); await A.ctx.close();
+  const off = await start(t, { noTables: true }), C = await visitor(off.browser, off.origin, { as: 'subject-a' }); await go(C.p, off.origin); await C.p.waitForTimeout(500); assert.equal(await C.p.locator('.syOpen').count(), 0); assert.equal(await C.p.locator('.syA').count(), 0); await C.p.locator('#says9 textarea').fill('나만'); await C.p.locator('#says9 .sySt', { hasText: '저장했어' }).waitFor(); assert.deepEqual(C.errors, []); await C.ctx.close();
 });
