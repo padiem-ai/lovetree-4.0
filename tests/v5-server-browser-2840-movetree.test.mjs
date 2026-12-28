@@ -199,6 +199,14 @@ test('#3379 순간 메뉴 닫기: 바깥과 재생기를 눌러도 닫히고, Es
   assert.equal(new URL(p.url()).pathname, new URL(url).pathname, '뒤로 가기로 메뉴만 닫고 화면은 그대로');
   assert.equal(await p.evaluate((k) => typeof TreePage === 'object' && TreePage.tree?.key === k, key), true);
   assert.equal(await p.evaluate(() => document.activeElement?.id), 'seeMenu', '뒤로 가기로 닫아도 연 단추로 초점이 돌아온다');
+  // 닫자마자 다시 열어도(거두는 뒤로 가기가 아직 가는 중) 메뉴 몫의 기록 칸이 남아, 뒤로 가기는 메뉴만 닫는다
+  for (const gap of [0, 1]) {
+    const reopened = await p.evaluate(async (gap) => { const w = (n) => new Promise((ok) => setTimeout(ok, n)), b = document.getElementById('seeMenu'); b.click(); await w(200); b.click(); await w(gap); b.click(); await w(600); return [!document.getElementById('momentMenu').hidden, !!history.state?.momentMenu]; }, gap);
+    assert.deepEqual(reopened, [true, true], gap + ': 다시 연 메뉴에 기록 한 칸');
+    await p.evaluate(() => history.back());
+    await until(p, () => document.getElementById('momentMenu').hidden);
+    assert.equal(new URL(p.url()).pathname, new URL(url).pathname, gap + ': 화면은 그대로');
+  }
   // 적던 이름은 바깥을 눌러도 잃지 않는다
   await menu(); await chooser();
   await p.locator('#momentMenu button', { hasText: '+ 새 트리' }).click();

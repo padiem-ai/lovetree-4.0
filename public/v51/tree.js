@@ -838,11 +838,12 @@ const TreePage=(()=>{
  let chooserRun=0, moveBusy=false, moveNameDraft='';
  // #3379: 메뉴를 열면 기록에 한 칸을 둔다 — 휴대폰의 뒤로 가기로 메뉴만 닫는다. 닫을 때는 그 칸을 거둔다.
  let menuHistory=false, ignorePop=0;
- const pushMenuHistory=()=>{if(menuHistory)return;try{history.pushState({...(history.state||{}),inside:true,momentMenu:true},'',location.href);menuHistory=true}catch{}};
+ // 거두는 뒤로 가기가 아직 가는 중이면 칸을 지금 더하지 않는다(그 뒤로 가기가 새 칸을 지나쳐 버린다). 돌아온 뒤 menuBack 이 더한다
+ const pushMenuHistory=()=>{if(menuHistory||ignorePop)return;try{history.state?.momentMenu||history.pushState({...(history.state||{}),inside:true,momentMenu:true},'',location.href);menuHistory=true}catch{}};
  // 메뉴의 일이 바로 다른 화면이나 창으로 옮겼으면(기록의 맨 위가 메뉴가 아니면) 거두지 않는다 — 늦게 온 뒤로 가기가 새 화면을 되돌리지 않는다.
  const dropMenuHistory=()=>{if(!menuHistory)return;menuHistory=false;setTimeout(()=>{if(menuHistory||!history.state?.momentMenu)return;ignorePop++;try{history.back()}catch{ignorePop--}},0)};
  function menuBack(){
-  if(ignorePop>0){ignorePop--;return true}
+  if(ignorePop>0){if(!--ignorePop&&!$('momentMenu').hidden)pushMenuHistory();return true}
   const box=$('momentMenu');
   if(!box.hidden&&menuHistory){menuHistory=false;closeMore(true);return true}
   menuHistory=false;return false
