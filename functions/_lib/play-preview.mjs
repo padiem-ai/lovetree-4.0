@@ -16,6 +16,7 @@ import { youtubeStageThumbUrl } from '../../public/v41/youtube-id.mjs';
 import { V5_PLAY_PACKS } from '../../server/v5-play-packs.js';
 import { PACKS, WHO } from '../../public/v51/limone/packs-index.mjs';
 import { ROWS } from '../../public/v51/limone/packs-data.mjs';
+import { ROWS as MORE_ROWS } from '../../public/v51/limone/packs-more.mjs';
 
 const GAME_TITLES = {
   laugh: { ko: '어디까지 버텨?', en: 'Can you hold it in?', ja: 'どこまで耐える？', es: '¿Hasta dónde aguantas?', pt: 'Até onde você aguenta?', th: 'ทนได้แค่ไหน?' },
@@ -35,7 +36,7 @@ const gameTitle = (game, lang) => (GAME_TITLES[game] && (GAME_TITLES[game][lang]
 
 // 첫 장면 그림: 편의 장면 목록(ROWS) 첫째를 유튜브 장면 썸네일 정본 주소로 만든다.
 function sceneImage(packId) {
-  const row = ROWS[packId]?.[0];
+  const row = (ROWS[packId] || MORE_ROWS[packId])?.[0];
   if (!row) return '';
   const stage = Number.isInteger(row.still) && row.still >= 1 && row.still <= 3 ? `mq${row.still}` : 'hqdefault';
   return youtubeStageThumbUrl(row.id, stage);
