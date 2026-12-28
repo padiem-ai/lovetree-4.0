@@ -1,4 +1,4 @@
-// 따라 하기(/v51/dance/) 화면 시험 두 파일(dance · dance-b)이 함께 쓰는 것. 바깥으로 나가는 요청은 모두 막는다.
+// 따라 하기(/v51/dance/) 화면 시험 파일들이 함께 쓰는 것. 바깥으로 나가는 요청은 모두 막는다.
 import assert from 'node:assert/strict';
 import { REQUIRE, SITE, startV5Server } from './v5-server-2840.mjs';
 import { launchBrowser, skip } from './v5-server-2840-browser.mjs';
@@ -7,10 +7,10 @@ export const SLOW = !!process.env.GITHUB_ACTIONS;      // GitHub 의 컴퓨터�
 export const opts = (timeout) => ({ skip: REQUIRE ? false : skip, timeout });
 export const until = (p, fn, arg) => p.waitForFunction(fn, arg, { timeout: 40000 });
 export const start = async (t) => { const server = await startV5Server({ root: SITE }), browser = await launchBrowser(); t.after(async () => { await browser.close(); await server.close(); }); return { browser, origin: server.origin }; };
-export async function visitor(browser, origin, { width = 1366, height = 820, before } = {}) {
+export async function visitor(browser, origin, { width = 1366, height = 820, before, youtube = false } = {}) {
   const ctx = await browser.newContext({ viewport: { width, height }, locale: 'ko-KR', isMobile: width < 700, hasTouch: width < 700 }), out = [], got = [];
   await ctx.addInitScript(() => { try { localStorage.setItem('lt72.lang', 'ko'); } catch { /* 시험 */ } }); if (before) await ctx.addInitScript(before);
-  await ctx.route('**/*', (r) => { const u = new URL(r.request().url()); if (u.hostname === '127.0.0.1') { got.push(u.pathname); return r.continue(); } out.push(u.href); return r.abort(); });
+  await ctx.route('**/*', (r) => { const u = new URL(r.request().url()); if (u.hostname === '127.0.0.1') { got.push(u.pathname); return r.continue(); } if (youtube && /(^|\.)(youtube(-nocookie)?|ytimg)\.com$/.test(u.hostname)) return r.fallback(); /* 유튜브 대역 */ out.push(u.href); return r.abort(); });
   const p = await ctx.newPage(), errors = []; p.on('pageerror', (e) => errors.push(String(e)));
   return { ctx, p, errors, out, got, open: async (q = '') => { await p.goto(origin + '/v51/dance/' + q, { waitUntil: 'load' }); } };
 }

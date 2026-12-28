@@ -260,15 +260,13 @@ test('#3063 Mㅁ 5.1 AI에게 묻기: 흘러나옴·멈춤·끊김·다시 묻�
   assert.deepEqual(six.errors, [], '여섯 말 묻기 창: 화면 오류 0');
   await six.ctx.close();
 
-  // 12) 손님: 창은 열려 순간 찾기와 첫 화면을 쓰고, 읽고 써야 하는 부탁은 로그인 창으로. 도우미 길은 부르지 않는다.
+  // 12) 손님: AI 가 켜져 있으면 로그인 안내가 먼저다(디자인 11판). 도우미 길은 부르지 않는다.
   const g = await page(browser, server.origin, { width: 390 });
   const gCalls = []; g.p.on('request', (r) => { if (r.url().includes('/api/ai-assist/ask')) gCalls.push(r.url()); });
   await g.go('/v51/');
   await g.p.waitForFunction(() => typeof openAsk === 'function' && typeof Store === 'object', null, { timeout: 20000 });
   await g.p.evaluate(() => openAsk());
-  await g.p.locator('#askLog .hub').waitFor({ timeout: 10000 }); await g.p.waitForFunction(() => Ask51.engine);
-  await g.p.locator('#askInput').fill('이 장면 설명해 줘'); await g.p.locator('#askInput').press('Enter');
-  await g.p.locator('#join[open]').waitFor({ timeout: 10000 });
+  await g.p.locator('#join[open]').waitFor({ timeout: 10000 }); assert.equal(await g.p.evaluate(() => Ask51.on), false);
   assert.deepEqual(gCalls, [], '손님은 묻는 길을 부르지 않는다');
   assert.deepEqual(g.errors, []);
   await g.ctx.close();

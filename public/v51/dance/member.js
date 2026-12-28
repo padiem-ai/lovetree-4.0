@@ -73,4 +73,4 @@ export const first = (async () => {
   if (id === null) { retry = setTimeout(check, 4000); return; }
   known = id; await settle(id);
 })();
-window.DanceMember = { get gone() { return gone; }, get id() { return known; } };
+window.DanceMember = { script, urlOf, get gone() { return gone; }, get id() { return known; } };
