@@ -1235,6 +1235,9 @@ function fakeYouTubeApi() {
     }
     getIframe() { return this.iframe; }
     getPlayerState() { return this.state; }
+    getAvailablePlaybackRates() { return window.__yt.rates || [0.5, 1, 1.5, 2]; }
+    getPlaybackRate() { return this.speed || 1; }
+    setPlaybackRate(v) { this.speed = v; }
     getCurrentTime() { return this.state === 1 ? this.offset + (Date.now() - this.t0) / 1000 : this.offset; }
     getDuration() { return 60; }
     destroy() { this.destroyed = true; try { this.iframe.remove(); } catch (e) {} }
