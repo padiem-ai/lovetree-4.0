@@ -124,7 +124,7 @@ test('#3115 5.1 찾아서 담기: 360·390·768·1366에서 찾기·고르기·�
     await p.locator('#person').fill(treeName);
     // 62-2: 넓은 화면에는 찾아서 담기 단추가 없고 디자인의 네 단추만 있다. 휴대폰에는 있다.
     if (width > 760) assert.deepEqual(await p.locator('#findRow > *').evaluateAll((l) => l.map((e) => e.innerText.trim())), ['유튜브에서 찾기', '틱톡에서 찾기'], width + ': 담기 창의 찾기 두 단추');
-    else assert.equal(await p.locator('#findAdd').innerText(), '찾아서 담기', width + ': 담기 창에 [찾아서 담기]');
+    else assert.equal(await p.locator('#findAdd').innerText(), '유튜브에서 찾기', width + ': 담기 창에 [유튜브에서 찾기]');
     await audit(p, width + ' 담기 처음');
     await tapFind(p);
     assert.equal(await p.evaluate(() => document.activeElement?.id), 'findAddQ', width + ': 열면 검색 칸에 초점');

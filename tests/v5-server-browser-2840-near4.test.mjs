@@ -55,16 +55,16 @@ test('#3376 다가가기의 목록: 멤버로 찾으면 그 멤버의 공연만 
   }
 });
 
-test('#3376 티켓북: 내 속마음은 이 기기에만 남고, 서버로 가지 않으며, 티켓 그림에 넣고 뺄 수 있고, 나가면 비워진다', opts(150000), async (t) => {
+test('#3376 티켓북: 내 속마음은 나만 읽는 내 계정 기록으로만 가고, 티켓 그림에 넣고 뺄 수 있고, 나가면 비워진다', opts(150000), async (t) => {
   const { browser, origin } = await start(t, { noTables: true });
   for (const width of [1366, 390]) {
-    const { ctx, p, errors } = await visitor(browser, origin, { as: 'subject-a', width, height: 844 }), sent = []; p.on('request', (r) => { if (r.method() !== 'GET') sent.push(r.postData() || ''); });
+    const { ctx, p, errors } = await visitor(browser, origin, { as: 'subject-a', width, height: 844 }), sent = []; p.on('request', (r) => { if (r.method() !== 'GET') sent.push([new URL(r.url()).pathname, r.postData() || '']); });
     await sit(p); await at(p, 60 + (width < 700 ? 40 : 0)); await pick(p); await said(p, '내 트리에 담았어'); await p.goto(origin + '/v51/vip/?list=1'); await list(p); await until(p, () => !document.querySelector('.walGo').hidden); await p.locator('.walGo').click(); await p.locator('.tkWal').waitFor(); assert.equal(await p.locator('.tkWal h2').innerText(), '티켓북'); assert.equal(await p.locator('.wGuide span').count(), 3);
     for (const gone of ['모두에게 보이기', '공감', '신고']) assert.equal(await p.locator('button', { hasText: gone }).count(), 0, '아직 없는 기능: ' + gone);
     const box = p.locator('.wSay textarea').first(); await box.fill('심장이 멎는 줄 ' + width); await p.locator('.wSay small', { hasText: '저장했어' }).first().waitFor(); assert.ok((await local(p, 'vip1633.memos')).includes('심장이 멎는 줄 ' + width));
     await p.locator('.wSave').first().click(); await p.locator('.tkShC').waitFor(); await until(p, () => document.querySelector('.tkShC img').src.startsWith('data:image/')); const on = await p.locator('.tkShC img').getAttribute('src'); assert.equal(await p.locator('.tkSw').getAttribute('aria-pressed'), 'true'); await p.locator('.tkSw').click(); await until(p, (was) => document.querySelector('.tkShC img').src !== was, on); assert.equal(await p.locator('.tkSw').getAttribute('aria-pressed'), 'false');
     const x = await p.locator('.syX').boundingBox(); assert.ok(x.width >= 44 && x.height >= 44); await p.keyboard.press('Escape'); assert.equal(await p.locator('.tkSh').count(), 0); assert.equal(await p.locator('.tkWal').count(), 1, '공유 칸만 닫힌다'); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), width + ': 넘침 0');
-    await p.goto(origin + '/v51/vip/?list=1'); await list(p); await p.locator('.walGo').click(); assert.equal(await p.locator('.wSay textarea').first().inputValue(), '심장이 멎는 줄 ' + width, '다시 열어도 있다'); await p.waitForTimeout(2500); assert.ok(sent.length > 0); assert.deepEqual(sent.filter((b) => b.includes('심장이 멎는 줄')), [], '서버로 보내지 않는다');
+    await p.goto(origin + '/v51/vip/?list=1'); await list(p); await p.locator('.walGo').click(); assert.equal(await p.locator('.wSay textarea').first().inputValue(), '심장이 멎는 줄 ' + width, '다시 열어도 있다'); await p.waitForTimeout(2500); assert.ok(sent.length > 0); { const to = [...new Set(sent.filter(([, b]) => b.includes('심장이 멎는 줄')).map(([path]) => path))]; assert.deepEqual(to, ['/api/v5/keep'], '나만 읽는 내 계정 기록으로만 간다'); }
     const q = await ctx.newPage(); await q.goto(origin + '/v51/'); await until(q, () => typeof Store !== 'undefined' && !!Store.leave); await q.evaluate(() => Store.leave()); await until(q, () => !(localStorage.getItem('vip1633.memos') || '').includes('심장이')); assert.deepEqual(errors, []); await ctx.close();
   }
 });
@@ -82,14 +82,14 @@ test('#3376 티켓북의 모두의 속마음: 티켓북을 열 때 받고, 캐�
   }
 });
 
-test('#3376 공연장과 공연 끝의 속마음: 적은 한 줄과 느낌이 두 곳에서 같고, 이 기기에만 남으며, 아직 없는 단추는 없다', opts(120000), async (t) => {
+test('#3376 공연장과 공연 끝의 속마음: 적은 한 줄과 느낌이 두 곳에서 같고, 나만 읽는 내 계정 기록으로만 가며, 아직 없는 단추는 없다', opts(120000), async (t) => {
   const { browser, origin } = await start(t, { noTables: true });
   for (const width of [1366, 390]) {
-    const { ctx, p, errors } = await visitor(browser, origin, { as: 'subject-a', width, height: 844 }), sent = [], box = p.locator('#says9'); p.on('request', (r) => { if (r.method() !== 'GET') sent.push(r.postData() || ''); });
+    const { ctx, p, errors } = await visitor(browser, origin, { as: 'subject-a', width, height: 844 }), sent = [], box = p.locator('#says9'); p.on('request', (r) => { if (r.method() !== 'GET') sent.push([new URL(r.url()).pathname, r.postData() || '']); });
     await sit(p); await p.locator('#seat .vx').click(); await until(p, () => vip.s.state === 'hall' && !vip.s.busy); await p.locator('#hallSay').click(); await box.waitFor(); await box.locator('textarea').fill('무대 한 줄 ' + width); await box.locator('.syFs button', { hasText: '멋짐' }).click(); await box.locator('.sySt', { hasText: '저장했어' }).waitFor();
     for (const gone of ['모두에게 보이기', '공감', '신고']) assert.equal(await box.locator('button', { hasText: gone }).count(), 0, '아직 없는 기능: ' + gone);
     await box.locator('.syX').click(); assert.equal(await box.count(), 0); await p.locator('#out').click(); await until(p, () => document.body.dataset.scr === 'exit' && !vip.s.busy);
     await p.locator('#exSay').click(); await box.waitFor(); assert.equal(await box.locator('textarea').inputValue(), '무대 한 줄 ' + width); assert.deepEqual(await box.locator('.syFs [aria-pressed=true]').allTextContents(), ['멋짐']);
-    await box.locator('.syFs [aria-pressed=true]').click(); assert.equal(await box.locator('.syFs [aria-pressed=true]').count(), 0, '한 번 더 누르면 풀린다'); await p.waitForTimeout(1500); assert.deepEqual(sent.filter((b) => b.includes('무대 한 줄')), [], '서버로 보내지 않는다'); assert.deepEqual(errors, []); await ctx.close();
+    await box.locator('.syFs [aria-pressed=true]').click(); assert.equal(await box.locator('.syFs [aria-pressed=true]').count(), 0, '한 번 더 누르면 풀린다'); await p.waitForTimeout(1500); assert.deepEqual(sent.filter(([path, b]) => path !== '/api/v5/keep' && b.includes('무대 한 줄')), [], '나만 읽는 내 계정 기록 말고는 보내지 않는다'); assert.deepEqual(errors, []); await ctx.close();
   }
 });

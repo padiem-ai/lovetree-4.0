@@ -397,6 +397,7 @@ async function chooseRange(p, to) {
   }));
   assert.equal(await p.locator('#treeRanges [aria-pressed=true]').innerText(), await p.locator('#treeOpen').innerText());
   await option.click();
+  if (to === 'public' && await p.evaluate(() => localStorage.getItem('lt72.openAsked') !== '1')) await p.locator('.tbAsk .yes').click();      // 처음 한 번만 묻는다
   if (to === 'private') {
     const ask = p.locator('#ask[open]');
     await ask.waitFor({ timeout: 4000 });

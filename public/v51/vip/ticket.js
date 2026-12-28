@@ -83,7 +83,7 @@ window.VTicket = (function(){
   
   // 맨 윗줄은 표마다 다르다: 내가 담은 순간이 가장 많은 자리. 한 줄이 있으면 표가 그만큼 길어진다
   function seatOf(x){ var n = {}; x.ms.forEach(function(q){ if (q.seat) n[q.seat] = (n[q.seat] || 0) + 1; }); return Object.keys(n).sort(function(a, b){ return n[b] - n[a]; })[0] || ''; }
-  // 내 속마음: 이 기기의 메모 칸에 둔다. 나가거나 회원이 바뀌면 함께 비워진다(member.js)
+  // 내 속마음: 이 기기의 메모 칸에 적고, 회원이면 나만 보는 것도 계정에 맞춘다(keep11.js). 나가거나 회원이 바뀌면 함께 비워진다(member.js)
   function sayOf(s){ return window.러브트리.메모읽기('say|' + s.key); }
   function ticketPic(x, say){ var s = x.show, m = (x.stub || {}).m || 1, im = new Image(); return Promise.all([new Promise(function(ok){ im.onload = im.onerror = ok; im.src = PIC + m + '.webp'; }), document.fonts ? document.fonts.load('800 60px "Pretendard Variable"', s.who + s.song).catch(function(){}) : 0]).then(function(){
     var cv = document.createElement('canvas'), g = cv.getContext('2d'), W = cv.width = 1400, F = '"Pretendard Variable",Pretendard,sans-serif', P = 40, ln = [], H;
@@ -105,12 +105,15 @@ window.VTicket = (function(){
   //   [나만 보기 | 모두에게 보이기]는 서버가 켜졌을 때만 이 칸 아래 줄(.syRow)에 붙는다(says9.js). done: 모두의 속마음이 바뀌었을 때 부를 것
   var FEEL = [[VW('says14'), '#ff98be'], [VW('says15'), '#ffb454'], [VW('says16'), '#8aceff'], [VW('says17'), '#c3a3ff'], [VW('says18'), '#7fd69a']];
   function feelOf(s){ return window.러브트리.메모읽기('feel|' + s.key); }
-  function sayBox(s, ask, done){ var link = null, o = el('div', 'syMe'), t = el('textarea'), fs = el('div', 'syFs'), row = el('div', 'syRow'), st = el('small', 'sySt'), feel = feelOf(s), tm = 0;
-    var save = function(){ clearTimeout(tm); var v = t.value.trim(), B = window.러브트리; if (sayOf(s) === v && feelOf(s) === feel) return; B.메모쓰기('say|' + s.key, v); B.메모쓰기('feel|' + s.key, feel); st.textContent = sayOf(s) === v && feelOf(s) === feel ? v || feel ? VW('book12') : '' : VW('book13'); if (link) link(v); }, grow = function(){ t.style.height = 'auto'; t.style.height = Math.min(240, t.scrollHeight + 2) + 'px'; }, press = function(){ [].forEach.call(fs.children, function(q){ q.setAttribute('aria-pressed', q.textContent === feel); }); };
+  function sayBox(s, ask, done){ var link = null, o = el('div', 'syMe'), t = el('textarea'), fs = el('div', 'syFs'), row = el('div', 'syRow'), st = el('small', 'sySt'), feel = feelOf(s), tm = 0, had = [sayOf(s), feel], dirty = function(){ return t.value.trim() !== had[0] || feel !== had[1]; };
+    // 고치지 않았으면 적지 않는다: 그사이 다른 기기에서 온 글을 이 칸의 옛 글이나 빈 글로 덮지 않는다
+    var save = function(){ clearTimeout(tm); var v = t.value.trim(), B = window.러브트리; if (!dirty()) return; had = [v, feel]; B.메모쓰기('say|' + s.key, v); B.메모쓰기('feel|' + s.key, feel); B.메모쓰기('at|' + s.key, v || feel ? String(Date.now()) : ''); if (window.VipKeep) VipKeep.soon(true); st.textContent = sayOf(s) === v && feelOf(s) === feel ? v || feel ? VW('book12') : '' : VW('book13'); if (link) link(v); }, grow = function(){ t.style.height = 'auto'; t.style.height = Math.min(240, t.scrollHeight + 2) + 'px'; }, press = function(){ [].forEach.call(fs.children, function(q){ q.setAttribute('aria-pressed', q.textContent === feel); }); };
     t.rows = 2; t.maxLength = 300; t.value = sayOf(s); t.placeholder = ask || VW('says13'); t.setAttribute('aria-label', VW('says10')); st.setAttribute('aria-live', 'polite'); t.oninput = function(){ grow(); clearTimeout(tm); tm = setTimeout(save, 700); }; t.onblur = save; t.onkeydown = function(e){ if (e.key !== 'Escape') e.stopPropagation(); };
     FEEL.forEach(function(f){ var w = f[0], b = btn('', w, function(){ feel = feel === w ? '' : w; press(); save(); }); b.style.setProperty('--c', f[1]); b.setAttribute('aria-pressed', feel === w); fs.append(b); });
     row.append(st); o.append(t, fs, row); if (t.value) requestAnimationFrame(grow);
-    says().then(function(m){ return m && m.share(s, {row: row, st: st, text: t, save: save, done: done, fill: function(){ t.value = sayOf(s); feel = feelOf(s); press(); grow(); }}); }).then(function(f){ link = f; }); return o; }
+    var fill = function(){ t.value = sayOf(s); feel = feelOf(s); had = [t.value, feel]; press(); grow(); };
+    addEventListener('vip:says', function come(){ if (!o.isConnected) { removeEventListener('vip:says', come); return; } if (!dirty() && (sayOf(s) !== had[0] || feelOf(s) !== had[1])) fill(); });
+    says().then(function(m){ return m && m.share(s, {row: row, st: st, text: t, save: save, done: done, fill: fill}); }).then(function(f){ link = f; }); return o; }
   // 모두의 속마음은 티켓북을 처음 열 때 받는다. 못 받으면 내 것만 보인다
   var said = null; function says(){ return said || (said = Promise.all([import('/v51/vip/says9.js'), new Promise(function(ok, no){ var l = el('link'); l.rel = 'stylesheet'; l.href = '/v51/vip/says9.css'; l.onload = ok; l.onerror = function(){ l.remove(); no(new Error('says9.css')); }; document.head.append(l); })]).then(function(a){ return a[0]; }).catch(function(){ said = null; return null; })); }
   function wallet(){

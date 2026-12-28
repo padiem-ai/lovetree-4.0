@@ -1,0 +1,4 @@
+/* 공개하기 전에 한 번 묻는 창(디자인 11판 phone10.css 의 tbAsk) */
+.tbAsk{width:min(380px,calc(100vw - 32px));margin:auto;padding:24px 22px 18px;border:0;border-radius:24px;background:var(--card,var(--bg));color:var(--ink);text-align:center;box-shadow:0 24px 70px #0007}.tbAsk::backdrop{background:#0008}
+.tbAsk>b{font-size:20px;font-weight:800;letter-spacing:-.04em}.tbAsk p{margin:8px 0 0;font-size:16px;line-height:1.45;word-break:keep-all}.tbAsk .tbName{font-weight:700;overflow-wrap:anywhere}
+.tbRow{display:flex;gap:10px;margin-top:20px;width:100%}.tbAsk .tbRow button{flex:1 1 0;width:auto;height:50px;min-height:50px;padding:0;border-radius:25px;font-size:16.5px;font-weight:750}

@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { REQUIRE, page, device } from './helpers/v5-server-2840.mjs';
 import { launchBrowser, skip, share, HANDLES, start, mine, up, ballUp, box } from './helpers/v51-limo.mjs';
-import { ask, rows, more, audit } from './helpers/v5-aihub-3184.mjs';
+import { ask, rows, more, audit, onlySeeded } from './helpers/v5-aihub-3184.mjs';
 import { split, rank, cut } from '../public/v51/limo-find.mjs';
 import { settle, settleRects } from './helpers/v5-steady-2840.mjs';
 import { askFriend51 } from './helpers/v5-server-2840-tree.mjs';
@@ -30,6 +30,16 @@ test('#3063 리모네 찾기 규칙: 조사와 흔한 말을 떼고, 띄어쓰�
   assert.deepEqual(cut('비 오는 날의 바다', split('바다', opt)), ['비 오는 날의 ', '바다', '']);
 });
 
+test('#3376 짧은 이름(뷔 · 산 · 진 · RM): 다른 낱말 속 글자에 걸리지 않고 이름으로 쓰인 것만 찾는다', () => {
+  const NAMES = { v: [/뷔|\bV\b/, '방탄소년단 뷔'], rm: [/알엠|\bRM\b/i, '방탄소년단 RM'] }, ONE = { 산: ['san', '에이티즈 산'], 진: ['jin', '방탄소년단 진'] }, all = { v: '방탄소년단 뷔', rm: '방탄소년단 RM', san: '에이티즈 산', jin: '방탄소년단 진' };
+  const short = { people: (s) => Object.keys(NAMES).filter((k) => NAMES[k][0].test(s)), nameOf: (k) => all[k], one: (w) => ONE[w]?.[0] || '' }, find = (text) => rank(split(text, short), rows, short).map((r) => r.t.key).sort();
+  const rows = [row('부산', { note: '부산 콘서트' }), row('산책', { note: '산책하는 날' }), row('산', { note: '산이 웃는다' }), row('산이랑', { note: '산이랑 여상' }), row('산직캠', { title: '에이티즈 산 직캠' }), row('사진', { note: '사진 찍는 날' }), row('진짜', { note: '진짜 좋아' }), row('진', { note: '진은 천재' }),
+    row('VVV', { title: 'VVV devil dance' }), row('V', { title: 'V Slow Dancing' }), row('뷔페', { note: '뷔페 가자' }), row('뷔나무', { title: '무대', tree: '뷔 모음' }), row('RM', { title: 'RM focus' }), row('harmony', { title: 'harmony form' }), row('적음', { title: '이름 없는 무대' }, { m: { id: 'video-tagged', start: 0, people: ['san'] } })];
+  assert.deepEqual(find('산 직캠 찾아 줘'), ['산', '산이랑', '산직캠'].sort()); assert.equal(rank(split('산 직캠 찾아 줘', short), rows, short)[0].t.key, '산직캠');
+  assert.deepEqual(find('진이 나오는 장면'), ['진']); assert.deepEqual(find('뷔 보여 줘'), ['V', '뷔나무'].sort()); assert.deepEqual(find('RM'), ['RM']);
+  assert.deepEqual([find('사진'), find('부산'), find('산책')], [['사진'], ['부산'], ['산책']], '이름이 아닌 낱말은 전과 같다');
+});
+
 // ---------- 화면 ----------
 // 서버 찾기(POST /api/public/moment-search)는 실제 공개 트리를 읽는다 — 공개 트리 다섯 순간을 세 사람으로 나눠 심는다.
 const seedSearch = async (browser, server) => {
@@ -48,7 +58,7 @@ const seedSearch = async (browser, server) => {
   await put('subject-d', 'D 공개', [['파도 소리 넷'], ['바닷바람']], share('D'), 400);
 };
 const treeOf = async (server, subjectId, title) => (await server.workspace(subjectId))?.doc?.trees?.find((t) => t.title === title) || null;
-const openBall = async (dev) => { await up(dev, '/v51/'); await ballUp(dev.p); await dev.p.locator('#limoBall').click(); await dev.p.locator('#askLog .hub').waitFor({ timeout: 8000 }); };
+const openBall = async (dev) => { await onlySeeded(dev.p); await up(dev, '/v51/'); await ballUp(dev.p); await dev.p.locator('#limoBall').click(); await dev.p.locator('#askLog .hub').waitFor({ timeout: 8000 }); };
 const say = ask;
 // 물어서 마지막 답에 나온 카드의 글을 모두 읽는다.
 const find = async (p, text) => { const turn = await ask(p, text); await more(turn); return (await rows(turn)).map((x) => x[0]); };
