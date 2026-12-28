@@ -14,6 +14,7 @@ test('PostgreSQL: 공연 속마음 표의 적용 · 저장 · 가시성 · 신�
   const { createV5ShowSaysRepo } = await import('../server/db/v5-show-says-postgres.js');
   const { createV5MemberGateRepo } = await import('../server/db/v5-member-gate-postgres.js');
   const { createCommunityRepo } = await import('../server/db/community-postgres.js');
+  const { createMomentCommunityRepo } = await import('../server/db/moment-community-postgres.js');
   const { createAccountRepo } = await import('../server/db/account-postgres.js');
   const { subjectHash } = await import('../server/account-service.js');
   const { createMemberGate, createPostReporter } = await import('../server/v5-member-post.js');
@@ -36,7 +37,7 @@ test('PostgreSQL: 공연 속마음 표의 적용 · 저장 · 가시성 · 신�
     const columns = await pool.query("SELECT column_name FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='lovetree_v5_show_says' ORDER BY ordinal_position");
     assert.deepEqual(columns.rows.map(row => row.column_name), ['product_id', 'say_id', 'subject_id', 'show_key', 'body', 'feel', 'created_at', 'updated_at', 'hidden_at']);
 
-    const repo = createV5ShowSaysRepo(pool), communityRepo = createCommunityRepo(pool), admin = { roleFor: async ({ subjectId }) => subjectId === 'ops' ? 'admin' : null };
+    const repo = createV5ShowSaysRepo(pool), communityRepo = createMomentCommunityRepo(createCommunityRepo(pool), pool), admin = { roleFor: async ({ subjectId }) => subjectId === 'ops' ? 'admin' : null };
     const handleRepo = { handlesFor: async ({ subjectIds }) => new Map(subjectIds.map(id => [id, { handle: id.slice(0, 12), characterId: null }])) };
     const gate = createMemberGate({ communityRepo, handleRepo, admin, visibleRepo: createV5MemberGateRepo(pool), productId });
     const service = createV5ShowSayService({ repo, gate, report: createPostReporter({ communityRepo, admin, productId }), productId });
