@@ -1,7 +1,7 @@
 // 순간 화면의 본문. 순간 화면을 처음 열 때 받는다(reel.js 가 부른다). 확정 디자인 11판의 reel.js 를 가져와 우리 서버와 저장에 이었다(#3213).
 // 예시·공개 자료 규칙(#2840·#3021)과 신고 · 차단 · 그만 보기, 담기 · 댓글(답글 · 고치기 · 되돌리기) · 마음은 전과 같다.
 // 움직임은 4.1 사이트의 쇼츠를 따랐다: 끝나면 저절로 다음, 막힌 영상은 건너뜀, 끝 값이 없으면 30초, 위아래로 밀거나 글쇠로 다음. 재생기 위에는 아무것도 얹지 않는다.
-import '/v51/reel-words.js';
+import {FULL} from '/v51/reel-words.js';
 import {ownTree,textOf,flush} from '/v51/look12.js';
 import {ReelSide,secondChip,saidOf,Unsent,wide} from '/v51/reel12.js';
 import {films} from '/v51/reel-film.js';
@@ -19,7 +19,7 @@ export function view({names,lent}){
  function updatePlay(){const b=$('rl_play'),playing=film.playing();b.innerHTML=icon(playing?'pause':'play');const label=playing?T('pause'):T('play2');b.dataset.w=b.ariaLabel=b.title=label;b.removeAttribute('aria-pressed')}
  // #3075: 재생기는 Tab 순서에서 빼고, 재생·멈춤은 자판이 닿을 때만 보이는 우리 단추(#rl_play)로 다룬다. 디자인의 화면에는 이 단추가 없다.
  const film=films($('rlSlot'),{quiet:()=>!loud,focusBack:()=>$('rl_play'),state(){updatePlay()},
-   tick(t){bad=0;const m=now()?.clip;if(m)$('rlBar').firstElementChild.style.width=clamp((t-m.start)/(m.end-m.start),0,1)*100+'%'},
+   tick(t){bad=0;const x=now(),m=x?.clip;if(x?.entire){const d=film.length();if(d>0)m.end=d}if(m)$('rlBar').firstElementChild.style.width=clamp((t-m.start)/(m.end-m.start),0,1)*100+'%'},
    end(){if(open==='memo'||open==='talk'&&$('rlSay')?.value.trim()||side.writing||again){film.play(now().clip);queue()}else next()},
    fail(){film.drop();const x=now();if(x)x.out=true;if(++bad<12)setTimeout(()=>{if(now()===x&&!page.hidden)step(1,true)},350)}});
 
@@ -61,7 +61,7 @@ export function view({names,lent}){
  function pour(stay=null){
    if(range.kind==='cat')range.order=new Map((range.keys||[]).map((k,i)=>[k,i]));
    // 섞어 보는 자리에는 10분이 넘는 긴 구간을 넣지 않는다(고른 트리 · 사람 · 카드 차례에는 그대로 나온다)
-   const mixed=['all','taste','follow'].includes(range.kind),brief=x=>!mixed||x===stay||(+x.clip.end||0)-(+x.clip.start||0)<=600;
+   const mixed=['all','taste','follow'].includes(range.kind),brief=x=>!mixed||x===stay||x.entire||(+x.clip.end||0)-(+x.clip.start||0)<=600;
    // #3021: 예시는 [전체]에서 실제 공개 순간이 하나도 없을 때만 보인다. 사람·팔로우 보기에는 예시를 섞지 않는다.
    list=all.filter(x=>!x.out&&brief(x)&&(!range.short||x.m.vertical)&&(!range.wide||!x.m.vertical)&&Safe.shows(x.t,x.m)&&(!x.t.inner||range.kind==='memo'||range.kind==='tree')&&!(x.t.shelf&&(real?['all','taste','memo'].includes(range.kind):['who','follow','memo'].includes(range.kind)))&&tests[range.kind](x));
    if(range.kind==='taste'){const w=new Map(list.map(x=>[x,Math.random()**(1/(likes(x,range.want)+(followed(x)?1:0)))]));list.sort((a,b)=>w.get(b)-w.get(a))}
@@ -76,6 +76,9 @@ export function view({names,lent}){
  const treeGo=LT.button('','',()=>visit());treeGo.id='rlTreeGo';$('rlLine').after(treeGo);
  const labels=()=>({all:T('r12_random'),memo:T('r12_withMemo'),taste:T('r12_taste'),follow:T('loveesIFollow'),tree:T('thisTreeOnly'),who:range.label,cat:range.label,artist:range.key?.length===1?range.key[0]:T('artistMore',range.key?.length)})[range.kind];
  const outGo=el('a','','');outGo.id='rlOut';outGo.target='_blank';outGo.rel='noopener noreferrer';outGo.dataset.w=T('r12_out');outGo.innerHTML='<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.500 5H19v5.500M19 5l-8.500 8.500M17 14v4a1.500 1.500 0 0 1-1.500 1.500H6A1.500 1.500 0 0 1 4.500 18V8.500A1.500 1.500 0 0 1 6 7h4"/></svg>';$('rlActs').append(outGo);
+ // 영상 전체 보기(디자인 11판): 유튜브로 나가지 않고 이 자리에서 처음부터 끝까지. 다시 누르면 담은 순간만. 휴대폰은 [보는 범위] 맨 위에 있다. 글이 한국어뿐이라 한국어 화면에서만 나온다
+ const cutOf=x=>Lang.now==='ko'&&(!x.m.kind||x.m.kind==='youtube')&&!x.m.whole&&(+x.m.start>0||+x.m.end>0),fullB=LT.button('','',()=>entire());fullB.id='rlFull';fullB.innerHTML='<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.500 7v10M20.500 7v10M7 12h10M9.500 9 6.500 12l3 3M14.500 9l3 3-3 3"/></svg>';outGo.before(fullB);
+ function entire(){const x=now();if(!x||!cutOf(x))return;shut();x.entire=!x.entire;x.clip=x.entire?{...x.m,start:0,hit:0,end:36000,whole:true}:{...x.m,end:x.m.end>x.m.start?x.m.end:x.m.start+30};paint();film.play(x.clip);queue()}
  const originOf=m=>{const yt=!m.kind||m.kind==='youtube';return yt&&/^[\w-]{11}$/.test(String(m.id||''))?'https://www.youtube.com/watch?v='+m.id+'&t='+Math.floor(m.start)+'s':typeof m.openUrl==='string'&&/^https?:\/\//i.test(m.openUrl)?m.openUrl:''};
  const act=(k,text,label,on=false)=>{const b=$('rl_'+k);b.dataset.w=k==='sound'?T(loud?'r12_hush':'r12_loud'):k==='like'||k==='talk'?String(text||T(`r12_${k}`)):T(`r12_${k}`);b.innerHTML=icon({like:'heart',talk:'talk',add:'more',tree:'leaf',share:'share',sound:loud?'loud':'hush'}[k]);b.append(el('small','',text));b.ariaLabel=b.title=label;b.setAttribute('aria-pressed',on)};
  // 내 얼굴: 고른 캐릭터, 없으면 이름 첫 글자
@@ -107,6 +110,7 @@ export function view({names,lent}){
    const href=originOf(m),yt=!m.kind||m.kind==='youtube';outGo.hidden=!href;if(href)outGo.href=href;outGo.title=outGo.ariaLabel=T(yt?'r12_outYt':'r12_outSite');
    // 신고 · 차단은 올린 사람의 판에 있다(디자인). 여는 일은 safe.js 의 ⋯ 하나가 한다.
    dots=Safe.spot(t,m,gone,back(x));
+   fullB.hidden=!cutOf(x);fullB.dataset.w=x.entire?FULL.part:FULL.whole;fullB.title=fullB.ariaLabel=x.entire?FULL.partSay:FULL.wholeSay;fullB.setAttribute('aria-pressed',String(!!x.entire));
    $('rlUp').disabled=at===0;updatePlay();void hear(x);side.paint(x);paintLine(x);hint();
    glimpse()
  }
@@ -124,7 +128,7 @@ export function view({names,lent}){
  // 다시 보기: 가렸던 것을 제자리에 돌려놓고 그 순간으로 간다.
  const back=x=>()=>{if(page.hidden)return;pour();const i=list.indexOf(x);show(i<0?at:i)};
  function show(i,way=0){
-   const live=film.set;at=i;shut();paint();const x=now();if(!x)return;if(x.m.vertical&&readLocal('shortsSeen')!=='1')storeLocal('shortsSeen','1');      // 홈의 [쇼츠 보기]가 [쇼츠 이어 보기]로 바뀐다
+   const live=film.set;at=i;shut();paint();const x=now();if(!x)return;Recent.look(x.m);if(x.m.vertical&&readLocal('shortsSeen')!=='1')storeLocal('shortsSeen','1');      // 홈의 [쇼츠 보기]가 [쇼츠 이어 보기]로 바뀐다
    // 다음 영상이 준비돼 있으면 까맣게 사라졌다 나타나지 않는다
    if(way&&!flat()&&!reduced())for(const n of [$('rlStage'),$('rlFoot')])n.animate(live&&n.id==='rlStage'?[{transform:'translateY('+way*7+'%)'},{transform:'none'}]:[{transform:'translateY('+way*46+'%)',opacity:0},{transform:'none',opacity:1}],{duration:340,easing:'cubic-bezier(.2,.8,.2,1)'});
    film.play(x.clip);queue();const near=list[at+1];if(near){LT.pic(new Image(),near.m);void hear(near)}
@@ -189,7 +193,7 @@ export function view({names,lent}){
    const x=now(),ul=LT.el('ul','talks'),form=LT.el('form','line2'),input=LT.el('input');
    input.id='rlSay';input.maxLength=1000;input.placeholder=T('comment');input.ariaLabel=T('comment');input.autocomplete='off';input.readOnly=!Store.nick;input.onclick=()=>{if(!Store.nick)enter()};
    const kept='c:'+x.m.momentKey,sec=secondChip(input,{time:()=>film.time,can:()=>film.on&&!!Store.nick});input.value=Unsent.get(kept);input.addEventListener('input',()=>Unsent.set(kept,input.value));
-   form.append(sec.el,input,LT.el('button','yes small',T('post2')));if(!slide('talk',T('comment'),ul,form))return;if(!flat())panel.querySelector('header h3').after(side.swap());
+   form.append(sec.el,input,LT.el('button','yes small',T('post2')));if(!slide('talk',T('comment'),ul,form))return;panel.querySelector('header').after(side.swap());
    let rows=[],rev=typeof Safe==='object'?Safe.rev:0;
    const expanded=new Set(),wideOnes=new Set(),long=s=>(s.match(/\n/g)||[]).length>3||[...s].reduce((n,c)=>n+(c>'\u2e80'?1.8:1),0)>176;      // 긴 글은 네 줄까지만 보이다가 펼친다(디자인 talk.js)
    const hide=r=>typeof Safe==='object'&&Safe.hidesComment(r.id);
@@ -417,6 +421,7 @@ export function view({names,lent}){
  function ranges(){
    const x=now(),box=el('div','rows'),chips=el('div','chips'),picked=new Set(range.kind==='artist'?range.key:[]),taste=liking();
    const mark=(b,on)=>{if(on){b.classList.add('on');b.setAttribute('aria-current','true')}return b};
+   if(x&&flat()&&cutOf(x))box.append(row(x.entire?FULL.partSay:FULL.wholeRow,()=>entire(),x.entire?'':FULL.rowSay));
    if(taste.length)box.append(mark(row(T('r12_taste'),()=>wear({kind:'taste'}),taste.slice(0,3).map(Taste.name).join(' · ')),range.kind==='taste'));
    // 순간 = 쇼츠(세로) + 영상(가로)
    const kind=el('div','rlKind');kind.setAttribute('role','group');kind.ariaLabel=T('r12_kind');kind.append(...[['r12_kindAll',false,false],['r12_kindTall',true,false],['r12_kindWide',false,true]].map(([k,a,b])=>{const e=LT.button('',T(k),()=>wear({...range,short:a,wide:b},x&&(!a||x.m.vertical)&&(!b||!x.m.vertical)?x:null));e.setAttribute('aria-pressed',!!range.short===a&&!!range.wide===b);return e}));box.append(kind);

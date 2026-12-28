@@ -29,7 +29,7 @@ test('#3213 07 찾기: 돋보기를 누르면 바로 쓸 수 있고, 내 것은 
   for (const [width, height] of [[390, 844], [768, 1024], [1366, 768]]) {
     await p.setViewportSize({ width, height }); await me.go('/v51/trees'); await ready(p, 'tester_a'); await p.locator('#homeTop #bell').waitFor();
     const order = await p.evaluate(() => [...document.querySelectorAll('#homeTop>button')].filter((e) => e.getClientRects().length && e.id !== 'brandHint').map((e) => [e.id || e.dataset.do, Math.round(e.getBoundingClientRect().width)]));
-    const r = width === 390 ? 37 : 40; assert.deepEqual(order, [['aiGo', 44], ['findGo', r], ['bell', r], ['light', r], ['meGo', r]], width + ': 디자인의 차례와 크기');
+    const phone = width === 390, r = phone ? 38 : 40; assert.deepEqual(order, [['aiGo', phone ? 40 : 44], ['findGo', r], ['bell', r], ...(phone ? [] : [['light', r]]), ['meGo', r]], width + ': 디자인의 차례와 크기');
     const from = await p.evaluate(() => history.length); await p.locator('#findGo').click(); await p.locator('#findWords').waitFor();
     assert.deepEqual(await p.evaluate(() => [location.pathname + location.search, document.activeElement.id, document.getElementById('findGo').classList.contains('now')]), ['/v51/find', 'findWords', true], width + ': 바로 쓸 수 있다');
     assert.deepEqual(await seen(p), { '내 트리': ['내 바다'] }, width + ': 아직 적지 않았으면 내 트리');

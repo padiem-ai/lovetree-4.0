@@ -20,7 +20,7 @@ const PT51 = {
  "VINDNiicjb4": "[입덕직캠] 리센느 원이 직캠 4K 'LOVE ATTACK' (RESCENE WONI FanCam) | @MCOUNTDOWN_2026.6.18",
  "TdXEi3nsuao": "[얼빡직캠 4K] 리센느 원이 'With' (RESCENE WONI Facecam) @뮤직뱅크(Music Bank) 261106",
  "AT_coOD7phk": "[릴레이댄스] 리센느(RESCENE) - Pretty Girl (4K)",
- "nFrDcFg4m7M": "[#도깨비] \"전생에 나라를 구하셔서요\" 환생해서 만난 전생의 부하에게 보답하는 도깨비",
+ "YXYdH60kmws": "선재 업고 튀어 · 우산 엔딩 (tvN DRAMA)",
  "p5VkQ_ZDWu4": "[#사랑의불시착] 표치수 연기력 폭발🔥  5중대 모두를 절망에 빠뜨린 총 맞은 세리",
  "fY5_jaar5Ys": "[#눈물의여왕 11화] 기자회견에서 시한부 발표한 홍해인 ㅠㅠ 쓰러진 홍해인에 지금껏 잘해 주지 못한 죄책감으로 오열하는 가족들... 💦 | #",
  "qljoDIbsImY": "[K-Fancam] 에이티즈 산 직캠 'Ice On My Teeth' (ATEEZ SAN Fancam) @뮤직뱅크(Music Bank) 2411",
@@ -120,7 +120,7 @@ const N51 = [
  ["p2_bts0","정국, 이 눈빛 반칙","방탄소년단 정국",0,6,6,[["w5XxXWJrARU",193.2,201.2,195.2,"무대 장악 이거지","멋짐"],["ZbWufTiEUx8",66.4,74.4,68.4,"손끝까지 완벽","멋짐"],["hEzuW0jH6gs",298.3,306.3,300.3,"볼 콕 하고 싶다","귀여움"]]],
  ["p2_movie","다시 봐도 명장면 · 고전 영화","고전 영화",2,6,6,[["6af1dAc9rXo",64.7,72.7,66.7,"눈 마주친 줄","하트"],["5kiNJcDG4E0",125.1,133.1,127.1,"명장면은 명장면","물방울"],["pyMU8O2B2Vs",6.2,14.2,8.2,"타이밍 미쳤다 ㅋㅋ","별"]]],
  ["p2_rsc0","원이, 웃는 순간 끝났다","리센느 원이",1,5,5,[["VINDNiicjb4",149.8,157.8,151.8,"손끝까지 완벽","멋짐"],["TdXEi3nsuao",96,104,98,"이 각도 저장","멋짐"],["AT_coOD7phk",214.3,222.3,216.3,"이 리액션 귀여워","귀여움"]]],
- ["p2_drama","밤새 본 드라마 명장면","드라마",2,6,6,[["nFrDcFg4m7M",154.4,162.4,156.4,"명장면은 명장면","물방울"],["p5VkQ_ZDWu4",926.7,934.7,928.7,"여기부터 입덕","하트"],["fY5_jaar5Ys",314.9,322.9,316.9,"오래 남는 장면","물방울"]]],
+ ["p2_drama","밤새 본 드라마 명장면","드라마",2,6,6,[["YXYdH60kmws",66,76,68,"다시 우산이 되어준 날","물방울"],["p5VkQ_ZDWu4",926.7,934.7,928.7,"여기부터 입덕","하트"],["fY5_jaar5Ys",314.9,322.9,316.9,"오래 남는 장면","물방울"]]],
  ["p2_atz4","산, 무대 위 다른 사람","에이티즈 산",6,6,6,[["qljoDIbsImY",143.6,151.6,145.6,"여기 소름","멋짐"],["AZQUhZuLx-k",183.4,191.4,185.4,"분위기 미쳤다","멋짐"],["L5B9SbqAs08",228.7,236.7,230.7,"이건 귀여움 반칙","귀여움"]]],
  ["p2_live","라이브 소름 구간","라이브",5,6,6,[["DfG6VKnjrVw",219.8,227.8,221.8,"여기 소름","멋짐"],["3iM_06QeZi8",143.6,151.6,145.6,"분위기 미쳤다","멋짐"],["vbvyNnw8Qjg",34.3,42.3,36.3,"이 눈빛 반칙","멋짐"]]],
  ["p2_bts2","뷔, 얼굴이 장르","방탄소년단 뷔",2,6,6,[["AX0CIHA2f1M",5.1,13.1,7.1,"이 각도 저장","멋짐"],["7NVQNqI8OI4",216.7,224.7,218.7,"여기 소름","멋짐"],["KyG-kG5nB3Q",50.5,58.5,52.5,"말투 너무 귀여워","귀여움"]]],
@@ -164,7 +164,7 @@ const N51 = [
 const GL = (typeof Feel51 === 'object' && Feel51.glyphs) || glyphs;
 // 틱톡 순간은 5.1 의 틱톡 재생기(tiktok.js)가 알아보는 칸을 함께 적는다.
 const tik51 = (id) => { const v = /^tt(\d{19})$/.exec(id)?.[1]; if (!v) return {}; const url = 'https://www.tiktok.com/@x/video/' + v; return { kind: 'tiktok', platform: 'tiktok', videoId: v, url, openUrl: url, site: 'TikTok', poster: '' } };
-const mk51 = (id, r, i, ti) => ({ id: r[0], start: r[1], end: r[2], hit: r[3], note: r[4], shape: GL.includes(r[5]) ? r[5] : GL[0], vertical: !!r[6], memo: '', whole: false, out: false, momentKey: 's-' + (id + '0000000').slice(0, 7) + String(i).padStart(2, '0'), videoTitle: ti[r[0]] || '', ...(r[7] ? { at: r[7] } : {}), ...tik51(r[0]) });
+const mk51 = (id, r, i, ti) => ({ id: r[0], start: r[1], end: r[2], hit: r[3], note: r[4], shape: GL.includes(r[5]) ? r[5] : GL[0], vertical: !!r[6], memo: '', whole: false, out: false, momentKey: r[0] === 'YXYdH60kmws' ? 's-p2_sunj00' : 's-' + (id + '0000000').slice(0, 7) + String(i).padStart(2, '0'), videoTitle: ti[r[0]] || '', ...(r[7] ? { at: r[7] } : {}), ...tik51(r[0]) });
 const fillOne = (t, B) => { const rows = B.B51[t.boardId] || []; t.moments.length = 0; for (let j = 0; j < rows.length; j++) t.moments.push(mk51(t.boardId, rows[j], j, B.TT51)); t.full = true };
 let bp = null;
 const boards51 = () => (bp ??= import('./boards51.js'));

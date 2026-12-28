@@ -56,6 +56,7 @@
 <link rel="stylesheet" href="/v51/reel51.css">
 <link rel="stylesheet" href="/v51/treewide.css">
 <link rel="stylesheet" href="/v51/notewide.css">
+<link rel="stylesheet" href="/v51/talkway.css">
 <link rel="stylesheet" href="/v51/bigwide.css">
 <link rel="stylesheet" href="/v51/limone/make51.css">
 <link rel="stylesheet" href="/v51/shapes51.css">
@@ -97,8 +98,7 @@
 <script type="importmap">{"imports":{"/v5/limone/arcade.js":"/v51/limone/arcade.js"}}</script>
 <script src="/v5/brand.js"></script>
 
-<!-- 대문(limone/door.js)과 놀이판(limone/arcade.js): 제 안에서만 쓰는 모양이 있어 따로 싸여 있다 -->
-<div id="door" hidden></div>
+<!-- 놀이판(limone/arcade.js): 제 안에서만 쓰는 모양이 있어 따로 싸여 있다 -->
 <div id="arcade"></div>
 
 <!-- 로그인 홈 -->
@@ -137,7 +137,7 @@
     <div id="spMenu" role="group" aria-label="더 보기" data-tl="showMore" hidden><button id="bringGo" type="button" data-t="br_title">북마크 가져오기</button><a class="to41" data-to41 href="/v41/" aria-label="러브트리 4.1 화면으로 가기" data-tl="to41goLabel" data-t="to41go">러브트리 4.1</a></div>
     <div id="mates" hidden></div><div id="spaceBar" hidden></div><div id="plots"></div><div id="byDays" hidden></div></main>
   <!-- #3063 M2: 순간 카드 목록(moments.js) — 주소 /moments. 검색·거르기·정렬 -->
-  <main id="moments" hidden><header id="mmChips" class="mmBar"></header>
+  <main id="moments" hidden><h1 class="mmTitle" data-t="moments">순간</h1><header id="mmChips" class="mmBar"></header>
     <p id="mmNone" role="status" hidden></p><div id="mmGrid" class="cardGrid"></div><i id="mmMore"></i></main>
   <!-- #3063 M2: 넘겨 보는 화면(reel.js) — 주소 /reel. 카드 목록에서 고른 차례만 이어 본다 -->
   <main id="reel" hidden><div id="rlCard">
@@ -209,6 +209,9 @@
   <div id="mapAll" role="dialog" aria-label="전체 지도" data-tl="wholeMap" hidden></div>
   <div id="momentMenu" role="group" aria-labelledby="seeMenu" hidden></div>
 </div>
+
+<!-- 대문(limone/door.js): 제 안에서만 쓰는 모양이 있어 따로 싸여 있다. 머리줄 다음에 읽히도록 여기에 둔다 -->
+<div id="door" hidden></div>
 
 <!-- 담기: 아래 이름들은 compose/ 의 코드가 찾는다 -->
 <div id="composer" role="dialog" aria-label="담기" data-tl="save" hidden>
@@ -332,8 +335,6 @@
 <script src="/v51/reel.js"></script>
 <script src="/v51/sift.js"></script>
 <script src="/v51/pool.js"></script>
-<script src="/v51/moments.js"></script>
-<script src="/v51/browse.js"></script>
 <script src="/v51/folks.js"></script>
 <script src="/v51/people.js"></script>
 <script src="/v51/ranks.js"></script>

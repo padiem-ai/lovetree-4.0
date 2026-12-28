@@ -6,7 +6,7 @@ import { launchBrowser, skip } from './helpers/v5-server-2840-browser.mjs';
 
 const opt = { skip: REQUIRE ? false : skip, timeout: 120000 };
 // 아직 묻지 않은 회원이 홈에 왔고, welcome.js 를 받는 중이다. free() 를 부르면 그때 응답이 간다.
-async function start(t, { path = '/v51/', width = 1366 } = {}) {
+async function start(t, { path = '/v51/moments', width = 1366 } = {}) {
   const server = await startV5Server({ root: SITE, people: [] }), browser = await launchBrowser();
   t.after(async () => { await browser.close(); await server.close(); });
   const dev = await device(browser, server.origin, { width }), { p } = dev;
@@ -19,7 +19,7 @@ async function start(t, { path = '/v51/', width = 1366 } = {}) {
   const land = async () => { free(); await p.evaluate(async () => { await (await import('/v51/welcome.js')).ready; }); await p.waitForTimeout(300); };
   const asked = () => p.evaluate(() => Taste.saved().asked);
   // 하던 일이 끝나고 홈이 다시 그려지면 그때 한 번 묻는다
-  const later = async () => { await p.evaluate(() => { document.activeElement?.blur?.(); Home.draw(); }); await box.waitFor(); assert.equal(await p.locator('dialog[open]').count(), 1); assert.equal(await asked(), true); };
+  const later = async () => { await p.evaluate(() => { document.activeElement?.blur?.(); Home.again(); }); await box.waitFor(); assert.equal(await p.locator('dialog[open]').count(), 1); assert.equal(await asked(), true); };
   return { server, dev, p, box, wait, land, asked, later, asks: () => asks };
 }
 
@@ -37,16 +37,16 @@ test('#3213 처음 고르기: 받는 동안 다른 화면으로 가면 뜨지 �
   const s = await start(t, { width: 390 }), { p } = s; assert.ok(await s.wait);
   await p.evaluate(() => LT.go('/space')); await p.waitForFunction(() => location.pathname === '/v51/space' && !document.getElementById('space').hidden); await s.land();
   assert.deepEqual([await s.box.count(), await s.asked()], [0, false]);
-  await p.evaluate(() => LT.go('/')); await p.waitForFunction(() => /^\/v51\/?$/.test(location.pathname)); await s.later(); assert.deepEqual(s.dev.errors, []);
+  await p.evaluate(() => LT.go('/moments')); await p.waitForFunction(() => location.pathname === '/v51/moments'); await s.later(); assert.deepEqual(s.dev.errors, []);
 });
 
 test('#3213 처음 고르기: 아무것도 하지 않으면 한 번 뜨고, 받는 동안 홈이 여러 번 그려져도 창은 하나다', opt, async (t) => {
   const s = await start(t), { p } = s; assert.ok(await s.wait);
   assert.equal(await s.asked(), false, '아직 열지 않았으면 물어본 것이 아니다');
-  await p.evaluate(() => { Home.draw(); Home.draw(); }); await p.waitForTimeout(300); await s.land(); await s.box.waitFor();
+  await p.evaluate(() => { Home.again(); Home.again(); }); await p.waitForTimeout(300); await s.land(); await s.box.waitFor();
   assert.deepEqual([await p.locator('dialog[open]').count(), await p.locator('#welcome').count(), s.asks(), await s.asked()], [1, 1, 1, true]);
   // 답하지 않고 뒤로 닫아도 다시 묻지 않는다
-  await p.evaluate(() => { document.getElementById('welcome').close(); document.activeElement?.blur?.(); Home.draw(); }); await p.waitForTimeout(400);
+  await p.evaluate(() => { document.getElementById('welcome').close(); document.activeElement?.blur?.(); Home.again(); }); await p.waitForTimeout(400);
   assert.equal(await s.box.count(), 0); assert.deepEqual(s.dev.errors, []);
 });
 
@@ -79,7 +79,7 @@ test('#3213 처음 고르기: 받지 못하면 한 번 알리고 물어본 것�
   const server = await startV5Server({ root: SITE, people: [] }), browser = await launchBrowser(); t.after(async () => { await browser.close(); await server.close(); });
   const { p, go } = await device(browser, server.origin, { width: 390 }); await p.evaluate(() => localStorage.setItem('lt72.taste51', '{}'));
   let asks = 0; await p.route('**/v51/{,_*.}welcome.js*', (r) => { asks += 1; return r.abort(); });
-  await go('/v51/'); await p.locator('#toast').getByText('다시').first().waitFor({ timeout: 20000 });
-  await p.evaluate(() => { Home.draw(); Home.draw(); }); await p.waitForTimeout(300);
+  await go('/v51/moments'); await p.locator('#toast').getByText('다시').first().waitFor({ timeout: 20000 });
+  await p.evaluate(() => { Home.again(); Home.again(); }); await p.waitForTimeout(300);
   assert.deepEqual([asks, await p.evaluate(() => Taste.saved().asked), await p.locator('#welcome[open]').count()], [1, false, 0]);
 });

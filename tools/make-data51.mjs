@@ -13,6 +13,9 @@ const titles2 = new Function('return ' + src.match(/export const titles2=(\{[\s\
 const picks2 = new Function('return ' + src.match(/export const picks2=(\[[\s\S]*?\]);\n/)[1])();
 const words = JSON.parse(readFileSync(D + 'words.json', 'utf8'));
 
+// 드라마 트리의 첫 순간은 디자인이 뒤에 바꿨다(data.js). 다른 순간이므로 열쇠도 다르다
+if (boards2.p2_drama?.[0]?.id === 'nFrDcFg4m7M') { boards2.p2_drama[0] = { ...boards2.p2_drama[0], id: 'YXYdH60kmws', start: 66, end: 76, hit: 68, note: '다시 우산이 되어준 날' }; titles2.YXYdH60kmws = '선재 업고 튀어 · 우산 엔딩 (tvN DRAMA)'; }
+
 // ---- 새 35 트리의 차례(우리 s11…s45): 분야 보드 26 → 틱톡·섞기 4 → 나무 5 ----
 const EXCL = new Set(['sc_shA', 'sc_shB', 'sc_mnA', 'sc_mnB', 'sc_brd', 'sc_cal', 'sc_lp', 'sc_book', 'sc_wall']);
 const p2 = picks2.filter((p) => !p[0].startsWith('sc_') && !/^(tt|mx)_/.test(p[0]));
@@ -66,7 +69,7 @@ ${desc.map((d) => ' ' + JSON.stringify(d)).join(',\n')}
 const GL = (typeof Feel51 === 'object' && Feel51.glyphs) || glyphs;
 // 틱톡 순간은 5.1 의 틱톡 재생기(tiktok.js)가 알아보는 칸을 함께 적는다.
 const tik51 = (id) => { const v = /^tt(\\d{19})$/.exec(id)?.[1]; if (!v) return {}; const url = 'https://www.tiktok.com/@x/video/' + v; return { kind: 'tiktok', platform: 'tiktok', videoId: v, url, openUrl: url, site: 'TikTok', poster: '' } };
-const mk51 = (id, r, i, ti) => ({ id: r[0], start: r[1], end: r[2], hit: r[3], note: r[4], shape: GL.includes(r[5]) ? r[5] : GL[0], vertical: !!r[6], memo: '', whole: false, out: false, momentKey: 's-' + (id + '0000000').slice(0, 7) + String(i).padStart(2, '0'), videoTitle: ti[r[0]] || '', ...tik51(r[0]) });
+const mk51 = (id, r, i, ti) => ({ id: r[0], start: r[1], end: r[2], hit: r[3], note: r[4], shape: GL.includes(r[5]) ? r[5] : GL[0], vertical: !!r[6], memo: '', whole: false, out: false, momentKey: r[0] === 'YXYdH60kmws' ? 's-p2_sunj00' : 's-' + (id + '0000000').slice(0, 7) + String(i).padStart(2, '0'), videoTitle: ti[r[0]] || '', ...tik51(r[0]) });
 const fillOne = (t, B) => { const rows = B.B51[t.boardId] || []; t.moments.length = 0; for (let j = 0; j < rows.length; j++) t.moments.push(mk51(t.boardId, rows[j], j, B.TT51)); t.full = true };
 let bp = null;
 const boards51 = () => (bp ??= import('./boards51.js'));
@@ -99,7 +102,7 @@ ourBoard.s1 = 'deny'; ourBoard.s2 = 'woni'; ourBoard.s3 = 'binge';
 const remapped = [], dropped = [];
 for (const r of words) {
   const k = MAP[r[0]];
-  if (!k) { dropped.push(r); continue; }
+  if (!k || r[1] === 's-p2_dram00') { dropped.push(r); continue; }      // 드라마 트리의 첫 순간이 다른 영상으로 바뀌어 그 말은 맞지 않는다
   remapped.push([k, r[1], r[2], r[3]]);
 }
 // #3194: 옛 11 의 woni 행은 남긴다 — 디자인에 woni 트리가 없어 대응표에 없다(p2_rsc0 행, 즉 woni 와 같은 영상의 말은 s14 로 갔다).

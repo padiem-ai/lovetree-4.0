@@ -113,7 +113,7 @@ const Taste=(()=>{
    if(!keep({...next,asked:true}))return wrong('taste_failed');
    try{await put(v=>({...v,on:turn(v.on||s.on,add.on,drop.on),off:turn(v.off||s.off,add.off,drop.off),forget:turn(v.forget,[],[...back]),asked:true}))}
    catch(e){keep(s);return wrong(e?.code==='taste_full'?'taste_full':'taste_failed')}
-   d.close();Home.draw()
+   d.close();Home.again()
   });
   foot.append(fail,done);d.append(head,main,foot);
   d.onclick=e=>{if(e.target!==d)return;const r=d.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)d.close()};
@@ -134,7 +134,7 @@ const Taste=(()=>{
  }
  // 처음 한 번만 묻는다: 담은 것이 아직 적은 사람이 홈에 왔고, 다른 창이 떠 있지 않을 때. 답하지 않고 닫아도 다시 묻지 않는다.
  // busy: 지금 물으면 안 되는가. 이미 무언가 하고 있으면 끼어들지 않고 다음에 묻는다. 창을 받기 전과, 다 받아 열기 바로 전에 두 번 본다.
- const busy=()=>!!(!Store.nick||Store.trees.length>1||saved().asked||location.pathname.replace(/^\/v51/,'').replace(/\/$/,'')||$('flow').hidden||$('myhome').hidden||!document.getElementById('composer')?.hidden||!document.getElementById('findAddPanel')?.hidden||document.querySelector('dialog[open],#askBox:not([hidden])')||document.activeElement&&document.activeElement!==document.body);
+ const busy=()=>!!(!Store.nick||Store.trees.length>1||saved().asked||$('moments').hidden||$('myhome').hidden||!document.getElementById('composer')?.hidden||!document.getElementById('findAddPanel')?.hidden||document.querySelector('dialog[open],#askBox:not([hidden])')||document.activeElement&&document.activeElement!==document.body);
  let coming=false;
  function ask(){
   if(coming||busy())return;
@@ -153,8 +153,8 @@ const Taste=(()=>{
  async function forget(k){
   if(!k||forgetting)return;forgetting=true;
   try{
-   await put(v=>({...v,on:turn(v.on||device().on,[],[k]),forget:turn(v.forget,[k])}));const {on}=saved();keep({on});Home.draw();
-   LT.toast(T('taste_forgotNow',{x:name(k)}),[T('undo'),()=>put(v=>({...v,forget:turn(v.forget,[],[k])})).then(()=>Home.draw()).catch(()=>LT.toast(T('pleaseTryAgain')))])
+   await put(v=>({...v,on:turn(v.on||device().on,[],[k]),forget:turn(v.forget,[k])}));const {on}=saved();keep({on});Home.again();
+   LT.toast(T('taste_forgotNow',{x:name(k)}),[T('undo'),()=>put(v=>({...v,forget:turn(v.forget,[],[k])})).then(()=>Home.again()).catch(()=>LT.toast(T('pleaseTryAgain')))])
   }catch(e){LT.toast(T(e?.code==='taste_full'?'taste_full':'pleaseTryAgain'))}
   finally{forgetting=false}
  }

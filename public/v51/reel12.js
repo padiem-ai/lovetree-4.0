@@ -28,7 +28,8 @@ export function ReelSide({ card, page, film, slide, close, now, isMine, memoOf, 
   chip.setAttribute('aria-controls', 'rlMemo'); flow.setAttribute('role', 'log'); flow.setAttribute('aria-live', 'off'); flow.setAttribute('aria-label', T('liveComments'));
   note.append(chip, pen, bin, memo, tape); note.hidden = memo.hidden = sub.hidden = flow.hidden = true; card.append(sub, flow, note);
   let cur = null, said = [], at = 0, turn = 0, lineAt = '', writing = false, draft = '', leave = null, saving = false;
-  const opened = () => readLocal('reelMemo') === '1', text = (x) => (writing && x === cur ? draft : memoOf(x)), slot = (x) => 'm:' + x.m.momentKey;
+  const opened = () => { const v = readLocal('reelMemo'); return v == null ? TalkWay.way === 'line' && !flat() : v === '1'; },      // 댓글을 영상 아래로 흘리면 오른쪽에는 속마음이 펴진다
+     text = (x) => (writing && x === cur ? draft : memoOf(x)), slot = (x) => 'm:' + x.m.momentKey;
   const rows = (x) => Look.rowsOf(text(x), Look.momOf(x).ticks || x.m.ticks);
   const look = (x) => lookOf(x, text(x), writing && x === cur), view = (x) => look(x)[0], ui = { open: false }, picker = (x) => Look.picker(x, ui, text(x), writing && x === cur);
   const label = (x) => isMine(x) ? T('r12_mine') : x.t.person && !x.t.shelf ? T('r12_of', { x: x.t.person }) : T('r12_memo');
@@ -122,22 +123,42 @@ export function ReelSide({ card, page, film, slide, close, now, isMine, memoOf, 
     }, edit = () => { ta = el('textarea', ''); ta.value = Unsent.get(slot(x)) || memoOf(x); ta.maxLength = 2000; ta.placeholder = T('r12_ph'); ta.ariaLabel = T('r12_memo'); ta.oninput = () => Unsent.set(slot(x), ta.value); ta.onkeydown = (e) => e.stopPropagation(); fill(); ta.focus(); };
     ui.open = false; fill(); slide('memo', label(x), row, kb, p, act); if (start) edit();
   }
-  // ---------- 흐르는 댓글 ---------- 트리의 [흐르는 댓글] · 설정과 같은 기억이라 어디서 꺼도 같이 꺼진다. 기본은 켜짐.
-  const sw = el('div', ''), swB = button('on9', T('r12_flow'), () => { flip(); run(); }); sw.id = 'rlFlowSw'; sw.hidden = true; sw.append(swB); card.append(sw);
-  const flowing = () => document.documentElement.dataset.flow !== 'off';
-  function flip() { const v = !flowing(); storeLocal('flow', v ? '1' : '0'); document.documentElement.dataset.flow = v ? 'on' : 'off'; if (v) restart(); }
+  // ---------- 댓글 보기 ---------- 네 가지(talkwide.js 의 TalkWay). 트리 · 설정과 같은 기억이라 어디서 골라도 같이 바뀐다.
+  const FLOW = () => T('comment') + ' · ' + TalkWay.nameOf(TalkWay.way), sw = el('div', ''), swB = button('on9', FLOW(), () => { if (pop) popShut(); else popOpen(); }); sw.id = 'rlFlowSw'; sw.hidden = true; swB.setAttribute('aria-expanded', 'false'); sw.append(swB); card.append(sw);
+  // 단추 바로 위에 뜬다
+  let pop = null; const popShut = (back = false) => { if (!pop) return; pop.remove(); pop = null; swB.setAttribute('aria-expanded', 'false'); if (back) swB.focus({ preventScroll: true }); };
+  const popOpen = () => { pop = el('div', 'rlTwPop'); pop.append(TalkWay.menu(() => popShut(true))); card.append(pop); const c = card.getBoundingClientRect(), b = swB.getBoundingClientRect(); pop.style.right = Math.max(12, c.right - b.right) + 'px'; pop.style.bottom = c.bottom - b.top + 8 + 'px'; swB.setAttribute('aria-expanded', 'true'); clearPop(); };
+  // 재생기 위에는 뜨지 않는다. 걸치면 재생기 오른쪽으로 비켜선다
+  const clearPop = () => { const c = card.getBoundingClientRect(), a = pop.getBoundingClientRect(), s = $1('rlSlot').getBoundingClientRect(); if (a.left >= s.right || a.right <= s.left || a.top >= s.bottom || a.bottom <= s.top) return; pop.style.left = s.right - c.left + 10 + 'px'; pop.style.width = 'auto'; if (c.right - s.right - 10 - parseFloat(pop.style.right) < 250) pop.style.right = '12px'; };
+  addEventListener('pointerdown', (e) => { if (pop && !pop.contains(e.target) && !swB.contains(e.target)) popShut(); }, true);
+  addEventListener('keydown', (e) => { if (e.key === 'Escape' && pop) { e.stopPropagation(); e.preventDefault(); popShut(true); } }, true);
+  const anew = () => { delete flow.dataset.tw; restart(); };
+  TalkWay.on(() => { swB.textContent = FLOW(); anew(); if (cur) draw(); run(); });
+  // 휴대폰은 보는 것이 먼저라, 고른 적이 없으면 비워 둔다
+  const flowing = () => flat() ? !!TalkWay.picked && TalkWay.picked !== 'off' : TalkWay.way !== 'off';
   // 가로 영상: 댓글이 흐르거나 속마음이 있으면 오른쪽에 자리를 낸다. 끄면 영상이 그만큼 커진다.
   // 남의 속마음을 아직 모르면(x.asking) 자리를 먼저 비워 둔다 — 글이 뒤늦게 와도 영상이 움직이지 않는다.
   const broad = () => !card.classList.contains('tall'), roomy = () => page.classList.toggle('sideOn', !!cur && broad() && !flat() && (flowing() || !note.hidden || !!cur.asking));
   function room() {
-    if (flat() || page.hidden || !cur || !$1('rlPanel').hidden || !said.length || $1('rlHint')) return null; const { c, l } = column(), r = c.width - 100, nb = note.hidden ? 0 : Math.max(note.getBoundingClientRect().bottom, memo.hidden ? 0 : memo.getBoundingClientRect().bottom) - c.top + 18;
+    const free = !page.hidden && !!cur && said.length > 0 && $1('rlPanel').hidden;
+    // 휴대폰: 영상 칸을 그만큼 줄여 영상과 아래 글 사이에 자리를 낸다
+    if (flat()) {
+      const on = free && flowing(), h = on ? { line: 42, chat: 96, all: Math.round(innerHeight * .32) }[TalkWay.way] : 0; if (page.dataset.twh !== String(h)) { page.dataset.twh = h; page.style.setProperty('--twh', h + 'px'); }
+      if (!on) return null; const f = $1('rlFoot').getBoundingClientRect(), c = card.getBoundingClientRect(); return { l: 10, w: c.width - 20, b: c.bottom - Math.min(f.top, $1('rlStage').getBoundingClientRect().bottom) + 3, h: h - 6 };
+    }
+    // 흐르게: 가로 영상 바로 아래, 제목 오른쪽부터 영상 끝까지
+    if (TalkWay.way === 'line' && broad() && free && !$1('rlHint')) {
+      const c = card.getBoundingClientRect(), st = $1('rlStage').getBoundingClientRect(), f = $1('rlFoot').getBoundingClientRect(), w = $1('rlWho').getBoundingClientRect(), l = Math.max(w.right + 22, st.left + st.width * .24) - c.left, rw = st.right - c.left - l;
+      if (rw >= 360) return { l, w: rw, b: Math.round(c.bottom - (f.top + f.height / 2) - 19), h: 38, strip: true };
+    }
+    if (!free || $1('rlHint')) return null; const { c, l } = column(), r = c.width - 100, nb = note.hidden ? 0 : Math.max(note.getBoundingClientRect().bottom, memo.hidden ? 0 : memo.getBoundingClientRect().bottom) - c.top + 18;
     if (r - l >= 150) return { l, w: Math.min(340, r - l), b: 20, h: Math.min(broad() ? 900 : 470, c.height * (broad() ? 1 : .7) - 34, c.height - 20 - Math.max(nb, 16)) };
     if (l > c.width - 142) return null; return { l, w: 130, b: 104, h: 0 };      // 흐를 자리가 없으면 켜는 단추만. 그 자리도 없으면 두지 않는다(옆 단추와 겹친다)
   }
   let shown = new Set(), reach = 0, prev = null, born = 0, last = null;
   const restart = () => { shown = new Set(); reach = film().time || 0; at = 0; last = null; flow.replaceChildren(); };
   async function load(x) {
-    const me = ++turn; said = []; prev = null; restart(); if (flat() || !(x?.m.comments > 0)) return; let list = []; try { list = await account.comments(x.t.key, x.m.momentKey); } catch { return; }
+    const me = ++turn; said = []; prev = null; anew(); if (!(x?.m.comments > 0)) return; let list = []; try { list = await account.comments(x.t.key, x.m.momentKey); } catch { return; }
     if (me !== turn) return; list = list.filter((r) => r && !r.deleted && !Safe.hidesComment(r.id) && !Safe.hidesWho(r.authorHandle)).map((r) => ({ ...r, ...saidOf(r) }));
     const s0 = +x.clip.start || 0, e0 = +x.clip.end || 1e9, sec = (r) => (r.sec != null && r.sec <= e0 ? Math.max(s0, r.sec) : null), out = [];
     for (const r of list.filter((r) => !r.parentId).slice(-30)) { const t = sec(r); out.push({ ...r, t, back: false }); list.filter((q) => q.parentId === r.id).slice(0, 3).forEach((q) => out.push({ ...q, t: sec(q) ?? t, back: true })); }
@@ -158,15 +179,19 @@ export function ReelSide({ card, page, film, slide, close, now, isMine, memoOf, 
     t.append(el('small', '', (r.mine ? T('r12_me') : r.who) + (r.sec != null ? ' · ' + cutTime(Math.floor(r.sec)) : '')), b); w.append(face(r), t); return w;
   }
   function run() {
-    if (document.hidden) return; caption(); const q = room(), on = !!q && q.h > 90 && flowing(); if (!flat() && !page.hidden) { roomy(); seat(); } if (sw.hidden === !!q) sw.hidden = !q; if (flow.hidden === on) flow.hidden = !on; if (!q) return;
-    sw.style.cssText = 'left:' + q.l.toFixed(0) + 'px;width:' + q.w.toFixed(0) + 'px;bottom:' + q.b.toFixed(0) + 'px'; if (swB.getAttribute('aria-pressed') !== String(on)) swB.setAttribute('aria-pressed', on); if (!on) return; q.b += 44; q.h -= 44;
-    flow.style.cssText = 'left:' + q.l.toFixed(0) + 'px;width:' + q.w.toFixed(0) + 'px;bottom:' + q.b.toFixed(0) + 'px;height:' + q.h.toFixed(0) + 'px'; if (!film().on) return; const clock = performance.now(), r = due(clock); if (!r) return;
+    if (document.hidden) return; caption(); const q = room(), on = !!q && (flat() || q.strip || q.h > 90) && flowing(); page.classList.toggle('strip9', !!q?.strip); if (!flat() && !page.hidden) { roomy(); seat(); } { const off = !q || flat(); if (sw.hidden !== off) { sw.hidden = off; if (off) popShut(); } } if (flow.hidden === on) flow.hidden = !on; if (!q) return;
+    sw.style.cssText = q.strip ? 'left:' + (q.l + q.w - swB.offsetWidth).toFixed(0) + 'px;bottom:' + (q.b + 2).toFixed(0) + 'px' : 'left:' + q.l.toFixed(0) + 'px;width:' + q.w.toFixed(0) + 'px;bottom:' + q.b.toFixed(0) + 'px'; if (swB.getAttribute('aria-pressed') !== String(on)) swB.setAttribute('aria-pressed', on); if (!on) return; if (q.strip) q.w -= swB.offsetWidth + 14; else if (!flat()) { q.b += 44; q.h -= 44; }
+    flow.style.cssText = 'left:' + q.l.toFixed(0) + 'px;width:' + q.w.toFixed(0) + 'px;bottom:' + q.b.toFixed(0) + 'px;height:' + q.h.toFixed(0) + 'px';
+    { const way = TalkWay.way, k = cur.m.momentKey + cur.t.key, open = () => $1('rl_talk').click(), o = { face };
+      if (way === 'line') { flow.style.height = '44px'; flow.style.bottom = (q.b - 2).toFixed(0) + 'px'; TalkWay.line(flow, said, k, film().playing(), open, o); return; }
+      if (way === 'all') { TalkWay.list(flow, said, k, open, null, o); return; } }
+    if (!film().on) return; const clock = performance.now(), r = due(clock); if (!r) return;
     at = clock; shown.add(r); const w = bubble(r); flow.append(w); while (flow.childElementCount > 1 && flow.scrollHeight > flow.clientHeight + 2) flow.firstChild.remove();
     if (reduced()) return; const h = w.offsetHeight + 9; for (const c of flow.children) c.animate([{ translate: '0 ' + h + 'px' }, { translate: '0 0' }], { duration: 420, easing: 'cubic-bezier(.22,.8,.24,1)' }); w.animate([{ opacity: 0, scale: .9 }, { opacity: 1, scale: 1 }], { duration: 300, easing: 'ease-out' });
   }
   setInterval(run, 300); addEventListener('resize', () => { if (cur && !page.hidden && !writing) draw(); });
-  // 댓글 판 머리의 [톡처럼 흐르기]: 색이 있으면 켜진 것. 켜면 판이 닫히고 바로 옆에서 흐른다.
-  const swap = () => { const b = button('rlFlowGo on9', T('r12_flow'), () => { flip(); b.setAttribute('aria-pressed', flowing()); if (flowing()) { close(); run(); } }); b.setAttribute('aria-pressed', flowing()); return b; };
+  // 댓글 판 머리에도 같은 네 가지. 넓은 화면에서 고르면 판이 닫히고 바로 옆에 나온다.
+  const swap = () => TalkWay.menu((k) => { if (!flat() && k !== 'off') { close(); run(); } });
   return {
     get writing() { return writing || ui.open && !memo.hidden; }, sheet, swap, draw, seat, reload() { if (cur) load(cur); },
     // 다른 순간으로 가면 쓰던 글은 저장한다

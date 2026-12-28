@@ -168,8 +168,8 @@ export function setup(a) {
   function popShut(back = false) { if (popB.hidden) return; popB.hidden = true; popOf = ''; popOpen?.(); popOpen = null; popBy?.setAttribute('aria-expanded', 'false'); if (back) popBy?.focus({ preventScroll: true }); popBy = null; }
   function pop(k, by, ...nodes) { const same = !popB.hidden && popOf === k; popShut(); if (same) return; popOf = k; popBy = by; popB.dataset.k = k; popB.replaceChildren(...nodes); popB.hidden = false; hintB.hidden = true; by.setAttribute('aria-expanded', 'true'); popOpen = veil(popB); if (document.documentElement.dataset.keys) popB.querySelector('button,input')?.focus({ preventScroll: true }); if (!reduced()) popB.animate([{ opacity: 0, translate: '0 14px' }, { opacity: 1, translate: '0 0' }], { duration: 200, easing: 'cubic-bezier(.2,.8,.2,1)' }); }
   addEventListener('pointerdown', (e) => { if (!popB.hidden && !popB.contains(e.target) && !popBy?.contains(e.target)) popShut(); if (sheet && !sheet.n.firstChild.contains(e.target)) { const s = sheet; e.preventDefault(); sheetOff(); hushTap(document.body); void s; } }, true);
-  const flowing = () => readLocal('flow') !== '0'; function setFlow(on) { storeLocal('flow', on ? '1' : '0'); feedNew(); paint(); }
-  const talkPop = () => pop('talk', v.talk, ...[['flow', T('pt_flow'), flowing(), () => setFlow(true)], ['all', T('pt_all'), false, () => go('write')], ['talk', T('pt_off'), !flowing(), () => setFlow(false)], ...(own() && !real ? [['demo', T('pt_demo'), !!demo, () => { if (!flowing()) setFlow(true); setDemo(!demo); }]] : [])].map(([k, t, on, f]) => { const b = mk(k === 'talk' ? 'mute' : k === 'demo' ? 'flow' : k, t, '', () => { popShut(); f(); }); b.dataset.k = k === 'talk' ? 'off' : k; b.setAttribute('aria-pressed', String(on)); return b; }));
+  const flowing = () => TalkWay.way !== 'off'; TalkWay.on(() => { feedNew(); if (mode) paint(); });
+  const talkPop = () => pop('talk', v.talk, TalkWay.menu(() => popShut(true)), ...[['open', TalkWay.WRITE, () => go('write')], ...(own() && !real ? [['demo', T('pt_demo'), () => { if (!flowing()) TalkWay.set('chat'); setDemo(!demo); }]] : [])].map(([k, t, f]) => { const b = mk('talk', t, '', () => { popShut(); f(); }); b.dataset.k = k; b.classList.add('twOpen'); if (k === 'demo') b.setAttribute('aria-pressed', String(!!demo)); return b; }));
   const vol = el('input'), volN = el('b'), volB = mk('sound', '', T('soundOn'), () => { a.sound(); if (!a.still() && !Volume.now) Volume.set(60); volFace(); paintBar(); }); vol.type = 'range'; vol.min = '0'; vol.max = '100'; vol.step = '5'; vol.ariaLabel = T('volume');
   const volFace = () => { const n = a.still() ? 0 : Volume.now; vol.value = String(n); vol.setAttribute('aria-valuetext', n + '%'); vol.style.setProperty('--v', n + '%'); volN.textContent = String(n); face0(volB, n ? 'sound' : 'quiet'); volB.ariaLabel = volB.title = T(n ? 'mute' : 'soundOn'); };
   vol.oninput = () => { const n = +vol.value; if (n) { Volume.set(n); if (a.still()) a.sound(); } else if (!a.still()) a.sound(); volFace(); vol.value = String(n); paintBar(); }; vol.onkeydown = (e) => { if (e.key !== 'Escape' && e.key !== 'Tab') e.stopPropagation(); };
@@ -246,7 +246,7 @@ export function setup(a) {
   const saidOfLine = (x) => { const s = CommentSec.saidOf(x), text = String(s.text || '').replace(/\s+/g, ' ').trim(), sec = typeof s.sec === 'number' && Number.isFinite(s.sec) && s.sec >= 0 && (!x.momentId || x.momentId === a.now?.momentKey) ? s.sec : null; return { text, sec, name: sec == null ? '' : cutTime(Math.floor(sec)) }; };
   function setDemo(on) { demo = on ? idOf() : ''; talk(a.rows()); }
   function talk(rows) {
-    real = rows.length; if (demo && (demo !== idOf() || real)) demo = ''; lines = (demo ? ['pt_d1', 'pt_d2', 'pt_d3', 'pt_d4', 'pt_d5', 'pt_d6', 'pt_d7'].map((k) => ({ id: k, who: '', demo: true, text: T(k) })) : rows).slice(-40);
+    real = rows.length; if (demo && (demo !== idOf() || real)) demo = ''; lines = (demo ? ['pt_d1', 'pt_d2', 'pt_d3', 'pt_d4', 'pt_d5', 'pt_d6', 'pt_d7'].map((k) => ({ id: k, who: '', demo: true, text: T(k) })) : [...rows].sort(TalkWide.byTime)).slice(-40);
     feedNew(); if (mode && tree()) { face(); paintBar(); place(); }
   }
   function room() {
@@ -259,6 +259,13 @@ export function setup(a) {
     if (none.hidden === empty) none.hidden = !empty; if (empty) { none.classList.toggle('slim', r.h < 112); none.style.cssText = 'left:' + r.x.toFixed(0) + 'px;top:' + r.y.toFixed(0) + 'px;width:' + r.w.toFixed(0) + 'px;max-height:' + r.h.toFixed(0) + 'px'; }
     if (feed.hidden === on) feed.hidden = !on; if (!on || document.hidden) return; const k = now().momentKey; if (k !== feedKey) { feedKey = k; feedNew(); }
     feed.style.cssText = 'left:' + q.x.toFixed(0) + 'px;top:' + q.y.toFixed(0) + 'px;width:' + q.w.toFixed(0) + 'px;height:' + q.h.toFixed(0) + 'px;--ln:' + Math.max(1, Math.min(4, Math.floor((q.h - 21) / 21)));
+    // 흐르게와 전체 보기(talkwide.js 의 TalkWay). 쌓이게는 아래에서 그대로 쌓는다
+    if (TalkWay.way === 'line' || TalkWay.way === 'all') {
+      const o = { name: (x) => (x.demo ? T('pt_demo') : a.label(x) || T('comment')) }, open = () => go('write'); feed.classList.remove('slim', 'few', 'full');
+      if (TalkWay.way === 'line') { feed.style.height = '44px'; TalkWay.line(feed, lines, k, a.screen.playing(), open, o); } else TalkWay.list(feed, lines, k, open, (t) => a.screen.seek(t), o);
+      return;
+    }
+    if (feed.dataset.tw) { delete feed.dataset.tw; feedNew(); }
     const H = q.h, thin = H < 118; feed.classList.toggle('slim', thin); feed.classList.toggle('few', lines.length < 5 && !feedFull); const top = feed.getBoundingClientRect().top;
     while (feed.childElementCount > 1 && (feed.firstChild.getBoundingClientRect().bottom < top - 2 || thin && feed.lastChild.offsetTop + feed.lastChild.offsetHeight - feed.firstChild.offsetTop > H + 1)) { feed.firstChild.remove(); feedFull = true; }
     { const x = feed.firstChild, z = feed.lastChild; if (x && z.offsetTop + z.offsetHeight - x.offsetTop > H) feedFull = true; feed.classList.toggle('full', feedFull); }

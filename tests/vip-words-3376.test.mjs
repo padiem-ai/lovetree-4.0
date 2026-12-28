@@ -8,7 +8,7 @@ import KO from '../public/v51/vip/words-ko.js';
 const root = new URL('../public/v51/vip/', import.meta.url), text = (name) => readFile(new URL(name, root), 'utf8');
 const KOREAN = /[가-힣]/, CODE = (await readdir(root)).filter((n) => n.endsWith('.js') && !['words-ko.js', 'enter.js'].includes(n));
 // 화면의 글이 아니라 공연 자료(data.json)와 견주는 말: 자료의 칸 · 묶음 · 응원봉 모양 · 느낌 · 가수와 노래의 다른 이름
-const DATA = new Set(['전체', '올린 곳', '|가림', '연습', '무대', '옷', '맞음', '어림', '하트', '꽃', '별', '잎', '물방울', '반짝', '레몬', '공연장', '카리나', '에스파', '한 곡', '멤버', '카메라', '해외', '안무', '챌린지', '세대', '경연', '트로트', '발굴', '일본', '신인', '해외 팝', '이어 부르기', '90년대', '2000년대', '2010년대', '@한 곡', '@무대', '@연습', '에이티즈', '방탄소년단', '농구', '느낌 색', '각도', '방송 화면', '산', '로', '설렘', '웃음', '뭉클', '멋짐', '귀여움', '@해외', '손님', '|', '가림']);
+const DATA = new Set(['전체', '올린 곳', '|가림', '연습', '무대', '옷', '맞음', '어림', '하트', '꽃', '별', '잎', '물방울', '반짝', '레몬', '공연장', '카리나', '에스파', '한 곡', '멤버', '카메라', '해외', '안무', '챌린지', '세대', '경연', '트로트', '발굴', '일본', '신인', '해외 팝', '이어 부르기', '90년대', '2000년대', '2010년대', '@한 곡', '@무대', '@연습', '에이티즈', '방탄소년단', '농구', '느낌 색', '각도', '방송 화면', '산', '로', '설렘', '웃음', '뭉클', '멋짐', '귀여움', '@해외', '손님', '|', '가림', '알바', '게임', '진짜 1인칭']);
 const NAMES = /var (?:EN9|WHO|SONG|SOLO) = /;
 
 test('다가가기의 코드에 박힌 한국어 글이 없고, 쓰는 열쇠는 모두 표에 있으며, 표에 안 쓰는 열쇠가 없다', async () => {
@@ -51,7 +51,7 @@ test('다가가기가 이 기기에 적는 이름은 모두 개인정보 목록�
   const box = (o) => { const b = Object.create({ getItem(k) { return k in this ? this[k] : null; }, setItem(k, v) { this[k] = String(v); }, removeItem(k) { delete this[k]; } }); return Object.assign(b, o); };
   const all = Object.fromEntries([...keys].filter((k) => k !== 'away').map((k) => ['vip1633.' + k, '1'])); globalThis.localStorage = box({ ...all, 'lt72.seenVip': '1', 'vip1633.away.me': '1', 'vip1633.away.other': '1', 'lt72.lang': 'ko' }); globalThis.sessionStorage = box({ ...all, 'lt72.vipFrom': '/v51/play' });
   const { dropVip } = await import('../public/v51/keep.js'); dropVip('me');
-  assert.deepEqual(Object.keys(localStorage).sort(), ['lt72.lang', 'vip1633.ahead', 'vip1633.autoTold', 'vip1633.away.other', 'vip1633.loop', 'vip1633.sort', 'vip1633.stickTold', 'vip1633.ticketMat', 'vip1633.turned']); assert.equal(sessionStorage.getItem('lt72.vipFrom'), null);
+  assert.deepEqual(Object.keys(localStorage).sort(), ['lt72.lang', 'vip1633.ahead', 'vip1633.autoTold', 'vip1633.away.other', 'vip1633.howTold', 'vip1633.loop', 'vip1633.sort', 'vip1633.stickTold', 'vip1633.ticketMat', 'vip1633.turned']); assert.equal(sessionStorage.getItem('lt72.vipFrom'), null);
 });
 
 test('보내는 주소는 5.1 의 다가가기이고, 5.1 에 없는 주소로 가지 않는다', async () => {

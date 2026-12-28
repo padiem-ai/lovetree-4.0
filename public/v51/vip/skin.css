@@ -62,3 +62,17 @@ body:not([data-room=sport]) .ordB{order:9}@media (min-width:760px) and (min-heig
 @media (min-width:760px) and (min-height:501px){body[data-room=sport] #seatRow:has(.grp9){gap:1px}body[data-room=sport] #seatRow .grp9{align-self:center;border:0;margin:6px 0 -2px;padding:0;font-size:14px;line-height:20px}body[data-room=sport] #seatRow:has(.grp9) .seatc{height:40px;min-height:40px}}@media (max-width:759px){body[data-room=sport] #seatRow .grp9{display:none}}
 @media (min-width:760px) and (min-height:501px) and (max-height:860px){body[data-room=sport] #seatRow:has(.grp9){gap:0}body[data-room=sport] #seatRow:has(.grp9) .seatc{height:32px;min-height:32px}body[data-room=sport] #seatRow .grp9{margin:3px 0 -3px;line-height:18px}body[data-room=sport] #seatRow:has(.grp9) :is(.feelGo,.ordB,.slo9){height:40px;min-height:40px;margin:2px 0 0}}
 @media (min-width:760px) and (min-height:501px) and (max-height:760px){body[data-room=sport] #seatRow .grp9{display:none}}
+/* 크게 보기: 폰은 고르기 줄을 엄지가 닿는 높이로 올리고, 영상은 그만큼 줄인다. 이름은 다 보이게 두 줄까지 */
+@media(max-width:900px) and (orientation:portrait){
+  body.big9{--dk:calc(156px + env(safe-area-inset-bottom,0px))}body.big9:has(#cutBar:not([hidden])){--dk:calc(196px + env(safe-area-inset-bottom,0px))}
+  body.big9 #seat #frame{height:calc(100dvh - var(--dk) - 58px)!important}body.big9 #seat #dock{height:var(--dk);padding:10px 14px calc(40px + env(safe-area-inset-bottom,0px));flex-direction:column;justify-content:flex-start;gap:10px;background:#000}
+  body.big9 #seat #dock #cutBar{width:100%;max-width:none;margin:0}body.big9 #rowBox{width:100%;flex:1;min-height:0;align-items:stretch}
+  body.big9 #rowBox #seatRow{flex:1;height:auto;max-height:none;display:flex;flex-wrap:wrap;gap:6px;overflow:hidden auto;scrollbar-width:none;padding:0;background:none;border:0;border-radius:0}
+  body.big9 #rowBox #seatRow button{flex:1 0 auto;min-width:56px;height:48px;padding:0 8px;border-radius:14px;background:#ffffff17}body.big9 #rowBox #seatRow .cur{background:#ffdf4a;color:#17171b;border-color:#ffdf4a}
+  
+}
+/* 옆자리에 다가가면 나오는 [여기 앉기]: 글자와 바탕이 같은 색이라 하얀 칸만 보였다 */
+#sitNear#sitNear{background:#ffdf4a;border-color:#ffdf4a;color:#17171b}
+/* 크게 보기의 맨 위: 앞으로 가기와 ✕. 영상 위에는 얹지 않고 그 위에 따로 한 줄 */
+#bigTop{display:none}body.big9 #bigTop{position:fixed;z-index:8;left:0;right:0;top:0;height:58px;display:flex;align-items:center;gap:10px;padding:0 10px;background:#000}#bigTop b{flex:1;min-width:0;text-align:center;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:16px;font-weight:700;letter-spacing:-.04em;color:#ffffffd0}#bigTop button{flex:none;width:44px;height:44px;border:0;border-radius:50%;background:#ffffff1f;color:#fff;font-size:18px;line-height:1;display:grid;place-items:center;cursor:pointer}#bigBack{font-size:26px!important;padding-bottom:4px}
+body.big9 #seat #frame{top:58px!important}@media not ((max-width:900px) and (orientation:portrait)){body.big9 #seat #frame{height:calc(100dvh - 176px)!important}body.big9 #seat #dock{height:112px;flex-direction:column;gap:8px}body.big9 #seat #dock #cutBar{margin:0}}body.big9 #rowBox #bigB{display:none}

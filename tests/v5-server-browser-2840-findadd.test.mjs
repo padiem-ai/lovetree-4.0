@@ -4,6 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { startV5Server, SITE, REQUIRE, VIDEO, device, page, launchV5BrowserWithYouTubeFake, auditHitOwners } from './helpers/v5-server-2840.mjs';
+import { oldHome } from './helpers/v51-mine.mjs';
 
 import { TT, ttUrl, installTikTokFake } from './helpers/tiktok-fake-791.mjs';
 import { press51, seeMemo51 } from './helpers/v5-server-2840-tree.mjs';
@@ -337,14 +338,14 @@ test('#3115·#3183 찾아서 담기는 고른 이어 담기 트리에 담기고,
   assert.equal(tree.length, 1, '새 트리를 만들지 않고 고른 트리에 담는다');
   assert.ok(tree[0].moments.some((m) => m.url === 'https://www.youtube.com/watch?v=findAdd0001' && !m.note && !JSON.stringify(m).includes('나만 보는 한 줄')), '적은 한 줄은 메모로만 남는다');
   await p.evaluate(async () => { const t = Store.trees.find((x) => x.name === '이어 담기 트리'), m = t.moments.at(-1); if (m.memo !== '나만 보는 한 줄') throw Error(m.memo); await account.change(t.key, m.momentKey, { note: '카리나 직캠' }); await Store.load(); });
-  await dev.go('/v51/'); await ready(p); await p.waitForFunction(() => !document.getElementById('likesBar').hidden);
+  await dev.go('/v51/'); await ready(p); await oldHome(p); await p.waitForFunction(() => !document.getElementById('likesBar').hidden);
   assert.ok((await p.evaluate(() => Taste.keys())).includes('p:karina'), '찾아 담은 순간의 사람이 취향에 들어온다');
-  await p.locator('#likes [data-k="p:karina"]').click(); await p.evaluate(() => { void Taste.forget('p:karina'); });
+  await p.locator('#likes [data-k="p:karina"]').click(); await p.evaluate(async () => { await Taste.forget('p:karina'); await Home.draw(); });
   await p.waitForFunction(() => !document.getElementById('laneForYou').innerText.includes('카리나 직캠'));
   // 홈은 여덟 개만 보여 줘서 그 순간이 처음부터 안 보일 수 있다: 저장이 끝난 것을 기다린다
   for (let i = 0; i < 100 && !(await server.workspace('subject-a')).doc.prefs?.taste?.forget; i += 1) await p.waitForTimeout(50);
   assert.deepEqual((await server.workspace('subject-a')).doc.prefs.taste.forget, ['p:karina']);
-  assert.equal((await p.evaluate(() => Taste.keys())).includes('p:karina'), false);
+  await p.waitForFunction(() => !Taste.keys().includes('p:karina'));      // 서버가 적은 뒤 답이 화면에 닿기까지 한 박자 늦다
   assert.equal(await p.evaluate(() => { const t = Store.trees.find((x) => x.name === '이어 담기 트리'); return Taste.forgets(t.moments.find((m) => m.note === '카리나 직캠'), t); }), true, '찾아 담은 순간에도 잊어 줘가 적용된다');
   assert.deepEqual(dev.errors, []);
 });

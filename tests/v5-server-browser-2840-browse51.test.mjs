@@ -13,6 +13,9 @@ try {
 } catch { skip = 'playwright 패키지가 없어 #2840 화면 시험을 건너뜀'; }
 const launchBrowser = () => launchV5BrowserWithYouTubeFake(() => chromium.launch({ headless: true }));
 
+// 칩 한 줄(11판): 누르면 그 칩만 켜지고 목록이 바뀐다
+const chip = async (p, k, bar = '#mmChips') => { await p.locator(bar + ' [data-k="' + k + '"]').click({ timeout: 20000 }); await p.waitForFunction(([k, bar]) => document.querySelector(bar + ' [aria-pressed=true]')?.dataset.k === k, [k, bar]); };
+
 test('#3213 24-1 가로로 담은 순간도 5.1 목록과 릴에 나오고, 5 가 부르는 값과 받는 순간은 전과 같다', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
   const server = await startV5Server({ root: SITE, realFeed: true });
   const browser = await launchBrowser();
@@ -23,14 +26,14 @@ test('#3213 24-1 가로로 담은 순간도 5.1 목록과 릴에 나오고, 5 �
   await server.publish({ subjectId: 'subject-b', treeId: 'treeB', shareId: 'shareB' + 'B'.repeat(20) });
   const dev = await device(browser, server.origin, { width: 1366 }), { p } = dev, asked = [];
   p.on('request', (r) => { const u = new URL(r.url()); if (u.pathname === '/api/public/moments') asked.push([new URL(p.url()).pathname.split('/')[1], u.searchParams.get('orientation')]); });
-  await dev.go('/v51/moments');
-  await p.waitForFunction(() => document.querySelectorAll('#mmGrid .mCard').length === 2, null, { timeout: 20000 });
-  assert.deepEqual((await p.locator('#mmGrid .mCard strong').allTextContents()).sort(), ['note tall-moment-01', 'note wide-moment-01']);
+  await dev.go('/v51/moments'); await chip(p, 'new');      // 러브트리 추천 순간과 함께 나오므로 이 시험의 순간만 센다
+  await p.waitForFunction(() => [...document.querySelectorAll('#mmGrid .mmCell .mCard strong')].filter((e) => e.textContent.startsWith('note ')).length === 2, null, { timeout: 20000 });
+  assert.deepEqual((await p.locator('#mmGrid .mmCell .mCard strong').allTextContents()).filter((x) => x.startsWith('note ')).sort(), ['note tall-moment-01', 'note wide-moment-01']);
   assert.ok(asked.length > 0 && asked.every(([at, o]) => at === 'v51' && o === 'all'), '5.1 은 방향을 모두 달라고 한다 ' + JSON.stringify(asked));
   const tall = () => p.evaluate(async () => (await account.browse()).trees.flatMap((x) => x.moments.map((m) => [m.momentKey, m.vertical, 'at' in m])).sort());
   assert.deepEqual(await tall(), [['tall-moment-01', true, true], ['wide-moment-01', false, true]], '세로와 가로를 가른다');
   // 가로 순간을 누르면 릴이 그 순간부터 가로 모양으로 튼다
-  await p.locator('#mmGrid .mCard', { hasText: 'wide' }).click();
+  await p.locator('#mmGrid .mmCell .mCard', { hasText: 'wide' }).click();
   await p.waitForFunction(() => location.pathname === '/v51/reel' && document.getElementById('rlLine').textContent === 'note wide-moment-01' && !document.getElementById('rlCard').classList.contains('tall'), null, { timeout: 15000 });
   // 5: 방향을 적지 않고, 세로만 받는다
   asked.length = 0; await dev.go('/v5/');
@@ -40,51 +43,25 @@ test('#3213 24-1 가로로 담은 순간도 5.1 목록과 릴에 나오고, 5 �
   assert.deepEqual(dev.errors, []);
 });
 
-test('#3213 24-2 · 24-9 순간의 기간 · 차례 · 누구: 서버가 센 하루 · 한 주의 수로 거르고, 다시 피어난은 일주일이 지난 순간만', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
+test('#3376 순간의 칩: [새로 올라온]은 담은 때를 아는 것만 새 차례로, [팔로우]는 팔로우한 러비의 것만, 전의 차례 · 기간 · 누구 단추는 화면에 없다', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
   const server = await startV5Server({ root: SITE });
   const browser = await launchBrowser();
   t.after(async () => { await browser.close(); await server.close(); });
   const data = listData({ trees: 8 }), DAY = 86400000;
-  data.forEach((x, i) => x.moments.forEach((m, j) => { m.at = new Date(Date.now() - (i * 2 * DAY + j * 60000 + 60000)).toISOString(); }));      // 트리마다 이틀씩 묵는다: 넷째부터 일주일이 넘는다
-  const dev = await device(browser, server.origin, { width: 1366 }), { p } = dev, state = await mockLists(dev.ctx, data);
+  data.forEach((x, i) => x.moments.forEach((m, j) => { m.at = new Date(Date.now() - (i * 2 * DAY + j * 60000 + 60000)).toISOString(); }));      // 트리마다 이틀씩 묵는다
+  const dev = await device(browser, server.origin, { width: 1366 }), { p } = dev; await mockLists(dev.ctx, data);
   await dev.ctx.route('**/api/community/me/follows*', (r) => r.request().method() === 'GET' ? r.fulfill({ json: { items: [{ handle: 'lovee_06' }] } }) : r.fallback());
-  await dev.go('/v51/moments'); await p.locator('#mmGrid .mCard').nth(3).waitFor({ timeout: 20000 });
-  const all = data.flatMap((x) => x.moments.map((m) => ({ ...m, tree: x.name, who: x.who, key: x.key + ' ' + m.id }))), by = new Map(all.map((m) => [m.key, m]));
-  const shown = async () => (await p.locator('#mmGrid .mCard').evaluateAll((l) => l.map((b) => b.dataset.k))).map((k) => by.get(k));
-  const say = (text) => p.waitForFunction((s) => document.querySelector('#moments .siftSay').textContent === s, text, { timeout: 10000 });
-  const pick = async (drop, k) => { await p.locator(drop).click(); await p.locator('.siftItem[data-k="' + k + '"]').click(); };
-  assert.equal(await p.locator('#moments .siftSay').textContent(), '공감을 많이 받은 순서');
-  assert.equal(await p.locator('#mmFol').count(), 0, '[팔로우] 단추는 [누구]와 같은 일이라 없다');
-  // 기간
-  for (const [k, text, f] of [['today', '오늘 공감을 받은 순간, 많은 순서', (h) => Math.floor(h / 4)], ['week', '이번 주에 공감을 받은 순간, 많은 순서', (h) => Math.floor(h / 2)]]) {
-    await pick('#mmSpan', k); await say(text);
-    const want = all.filter((m) => f(m.hearts) > 0);
-    await p.waitForFunction((n) => document.querySelectorAll('#mmGrid .mCard').length === n, want.length, { timeout: 10000 });
-    const got = await shown();
-    assert.deepEqual(got.slice(0, 3).map((m) => f(m.hearts)), want.map((m) => f(m.hearts)).sort((a, b) => b - a).slice(0, 3), k + ': 앞의 셋은 많이 받은 차례');
-    assert.ok(got.every((m) => f(m.hearts) > 0), k + ': 받은 것만');
-    assert.ok(state.calls.some((c) => c.includes('kind=moments&span=' + k)), k + ': 서버의 순위 길에 묻는다');
-  }
-  await pick('#mmSpan', 'all'); await say('공감을 많이 받은 순서');
-  // 새로: 담은 때 차례, 기간은 숨는다
-  await p.locator('#mmSort [data-k="new"]').click(); await say('가장 최근에 담은 순간부터');
-  await p.waitForFunction(() => !document.querySelector('#mmGrid .rkN'), null, { timeout: 10000 });
-  const at = (await shown()).map((m) => Date.parse(m.at)); assert.deepEqual(at, at.slice().sort((a, b) => b - a)); assert.equal(await p.locator('#mmSpan').isVisible(), false);
-  // 다시 피어난: 일주일이 지났고 이번 주에 공감을 받은 순간만
-  await p.locator('#mmSort [data-k="again"]').click(); await say('담은 지 일주일이 지났는데 이번 주에 다시 공감을 받은 순간');
-  const back = all.filter((m) => Date.now() - Date.parse(m.at) > 7 * DAY && Math.floor(m.hearts / 2) > 0);
-  await p.waitForFunction((n) => document.querySelectorAll('#mmGrid .mCard').length === n, back.length, { timeout: 10000 });
-  assert.deepEqual((await shown()).map((m) => m.key).sort(), back.map((m) => m.key).sort());
-  // 이번 주에 받은 것이 없으면 까닭을 적고 오래된 것을 공감이 많은 차례로 보인다
-  state.noRanks = true; await dev.go('/v51/moments'); await p.locator('#mmGrid .mCard').nth(3).waitFor({ timeout: 20000 });
-  await p.locator('#mmSort [data-k="again"]').click(); await say('이번 주에는 아직 없어서, 담은 지 일주일이 지난 순간을 공감이 많은 순서로 보여 줘요');
-  assert.ok((await shown()).every((m) => Date.now() - Date.parse(m.at) > 7 * DAY && m.hearts > 0)); state.noRanks = false;
-  // 누구: 설명이 한 줄씩 붙고, 팔로우한 러비의 것만 남는다
-  await dev.go('/v51/moments'); await p.locator('#mmGrid .mCard').nth(3).waitFor({ timeout: 20000 }); await p.locator('#mmWho').click();
-  assert.deepEqual(await p.locator('.siftMenu .siftItem small').allTextContents(), ['내가 팔로우한 러비가 담은 순간', '내가 공감을 누른 순간']);
-  await p.locator('.siftItem[data-k="follow"]').click();
-  await p.waitForFunction(() => document.querySelectorAll('#mmGrid .mCard').length === 5, null, { timeout: 10000 });
-  assert.ok((await shown()).every((m) => m.who === 'lovee_06'));
+  await dev.go('/v51/moments'); await p.locator('#mmGrid .mmCell .mCard').nth(3).waitFor({ timeout: 20000 });
+  const all = data.flatMap((x) => x.moments.map((m) => ({ ...m, who: x.who, key: x.key + ' ' + m.id }))), by = new Map(all.map((m) => [m.key, m]));
+  // 자료에 없는 것은 러브트리 추천 순간이다
+  const shown = async () => (await p.locator('#mmGrid .mmCell .mCard').evaluateAll((l) => l.map((b) => b.dataset.k))).map((k) => by.get(k));
+  assert.deepEqual(await p.evaluate(() => [document.querySelectorAll('#moments :is(.siftSort,.siftDrop,.siftSay,input)').length, document.querySelectorAll('#mmGrid .rkN').length]), [0, 0], '차례 · 기간 · 누구 · 번호는 없다');
+  // 새로 올라온: 새것이 앞이고, 같은 트리가 이어지는 열다섯 칸에 셋을 넘지 않는다
+  await chip(p, 'new'); const fresh = await shown(), mine = fresh.filter(Boolean); assert.ok(mine.length > 8, '모은 것 ' + mine.length); assert.equal(mine[0].who, data[0].who, '가장 새것이 앞');
+  for (let i = 0; i + 15 <= Math.min(fresh.length, 24); i += 1) { const n = {}; for (const m of fresh.slice(i, i + 15)) if (m) { const k = m.key.split(' ')[0]; n[k] = (n[k] || 0) + 1; } assert.ok(Object.values(n).every((x) => x <= 3), i + '번째부터 한 트리가 셋을 넘는다 ' + JSON.stringify(n)); }
+  // 팔로우: 팔로우한 러비의 것만
+  await chip(p, 'follow'); const got = await shown(); assert.equal(got.length, 5); assert.ok(got.every((m) => m?.who === 'lovee_06'));
+  await chip(p, ''); assert.ok((await shown()).length > 5, '[전체]로 돌아온다');
   assert.deepEqual(dev.errors, []);
 });
 
@@ -97,11 +74,11 @@ test('#3213 26 · 27 트리와 러비: 카드 모양 · 차례 셋 · 더 보기
   for (const [w, h, cols] of [[390, 844, 2], [768, 1024, 2], [1366, 900, 5]]) {
     await p.setViewportSize({ width: w, height: h });
     const over = (id) => p.evaluate((id) => { const e = document.getElementById(id); return [document.documentElement.scrollWidth - innerWidth, e.scrollWidth - e.clientWidth]; }, id);
-    await dev.go('/v51/moments'); await p.locator('#mmGrid .mCard').nth(3).waitFor({ timeout: 20000 }); assert.deepEqual(await over('moments'), [0, 0], w + ' 순간');
+    await dev.go('/v51/moments'); await p.locator('#mmGrid .mmCell .mCard').nth(3).waitFor({ timeout: 20000 }); assert.deepEqual(await over('moments'), [0, 0], w + ' 순간');
     assert.equal(await p.locator('#mmGrid').evaluate((e) => getComputedStyle(e).gridTemplateColumns.split(' ').length), cols, w + ': 순간 한 줄에 놓는 수');
-    await dev.go('/v51/trees'); await p.locator('#trBody div.cover').nth(3).waitFor({ timeout: 20000 }); assert.deepEqual(await over('treesPage'), [0, 0], w + ' 트리');
-    const first = p.locator('#trBody div.cover').first();
-    assert.deepEqual([await first.locator('.by > span').textContent(), await first.locator('.by > .avatar').getAttribute('aria-hidden'), await first.locator('.star').count(), await first.locator('.coverInfo').textContent()], ['tester_b의 트리', 'true', 1, '공감 79'], w + ': 표지 카드');
+    await dev.go('/v51/trees'); await p.locator('#trBody div.cover').nth(3).waitFor({ timeout: 20000 }); assert.deepEqual(await over('treesPage'), [0, 0], w + ' 트리'); await chip(p, 'new', '#trTools');
+    const first = p.locator('#trBody div.cover', { hasText: '무대 모음 1' }).first();
+    assert.deepEqual([await first.locator('.by > span').textContent(), await first.locator('.by > .avatar').getAttribute('aria-hidden'), await first.locator('.star').count(), await first.locator('.coverInfo small').textContent()], ['tester_b의 트리', 'true', 1, '공감 79'], w + ': 표지 카드');
     const more = p.locator('#trBody .brMore'), was = await p.locator('#trBody div.cover').count();
     assert.equal(was % cols, 0, w + ': 첫 쪽은 줄이 꽉 찬다'); assert.ok(was < 20); await more.click(); assert.ok(await p.locator('#trBody div.cover').count() > was, w + ': 더 보기');
     await dev.go('/v51/lovees'); await p.locator('#lvBody .lvStrip').nth(3).waitFor({ timeout: 20000 }); assert.deepEqual(await over('loveesPage'), [0, 0], w + ' 러비');
@@ -113,12 +90,12 @@ test('#3213 26 · 27 트리와 러비: 카드 모양 · 차례 셋 · 더 보기
   assert.deepEqual(dev.errors, []);
 });
 
-test('#3213 24-1 · 30 순간 목록의 모든 기간 · 이번 주 · 오늘 1 · 2 · 3 은 순위 화면과 같고, 순위를 못 읽으면 번호를 붙이지 않는다', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
+test('#3213 30 순위의 모든 기간 · 이번 주 · 오늘 1 · 2 · 3 은 서버가 센 차례이고, 순간의 [지금 뜨는 순간]도 그 차례이며, 순위를 못 읽으면 그 줄을 만들지 않는다', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
   const server = await startV5Server({ root: SITE });
   const browser = await launchBrowser();
   t.after(async () => { await browser.close(); await server.close(); });
   // 둘러보기가 받아 오지 못하는 순간(한 사람의 둘째 트리)이 1위이고, 2위와 같은 영상과 같은 수의 순간이 섞여 있다
-  const data = listData({ trees: 12 }), far = data[4];
+  const data = listData({ trees: 12 }), far = data[4]; data.forEach((x) => { x.moments.forEach((m, j) => { m.hearts = j ? 0 : m.hearts; }); });
   Object.assign(far.moments[4], { hearts: 100 }); Object.assign(data[7].moments[2], { hearts: 90 });
   Object.assign(data[8].moments[2], { hearts: 90, videoId: data[7].moments[2].videoId }); Object.assign(data[9].moments[3], { hearts: 80 }); Object.assign(data[10].moments[3], { hearts: 80 });
   const dev = await device(browser, server.origin, { width: 1366 }), { p } = dev, state = await mockLists(dev.ctx, data);
@@ -128,14 +105,15 @@ test('#3213 24-1 · 30 순간 목록의 모든 기간 · 이번 주 · 오늘 1 
     await p.waitForFunction((k) => document.querySelector('.rkSpan [data-f="s ' + k + '"]').getAttribute('aria-pressed') === 'true' && document.querySelectorAll('.rkTopOne').length === 3, k, { timeout: 20000 });
     const want = await pics('.rkTopOne');
     assert.equal(want[0], far.moments[4].videoId); assert.equal(new Set(want).size, 3);
-    await dev.go('/v51/moments'); await p.locator('#mmGrid .rkN').nth(2).waitFor({ timeout: 20000 });
-    if (k !== 'all') { await p.locator('#mmSpan').click(); await p.locator('.siftItem[data-k="' + k + '"]').click(); await p.waitForFunction((s) => document.querySelector('#moments .siftSay').textContent.startsWith(s), k === 'week' ? '이번 주' : '오늘', { timeout: 10000 }); await p.locator('#mmGrid .rkN').nth(2).waitFor({ timeout: 10000 }); }
-    assert.deepEqual(await pics('#mmGrid .mmCell.rk3'), want, k + ': 순위 화면의 1 · 2 · 3 과 같다');
     assert.ok(state.calls.some((c) => c.includes('kind=moments&span=' + k)));
   }
+  // 지금 뜨는 순간: 순위의 차례 그대로다. 둘러보기가 받아 온 트리에 있는 순간만 나온다
+  const hot = p.locator('#mmGrid .row9h', { hasText: '지금 뜨는 순간' }); await dev.go('/v51/moments'); await hot.waitFor({ timeout: 20000 });
+  const week = new Map(data.flatMap((x) => x.moments.map((m) => [m.videoId, Math.floor(m.hearts / 2)])));
+  const row = (await hot.locator('.vPic img').evaluateAll((l) => l.map((i) => /vi(?:_webp)?\/([^/]+)/.exec(i.src)?.[1]))).map((v) => week.get(v)); assert.ok(row.length > 4 && row.every((n) => n > 0), '줄에 ' + row); assert.deepEqual(row, row.slice().sort((a, b) => b - a), '이번 주에 많이 받은 차례'); assert.equal(await p.locator('#mmGrid .rkN').count(), 0, '번호는 붙이지 않는다');
   await dev.ctx.route('**/api/community/ranks*', (r) => r.fulfill({ status: 500, json: { error: { code: 'test_failure' } } }));
   await dev.go('/v51/moments'); await p.locator('#mmGrid .mCard').nth(3).waitFor({ timeout: 20000 });
-  assert.equal(await p.locator('#mmGrid .rkN').count(), 0, '못 읽은 순위를 지어내지 않는다');
+  await p.waitForTimeout(400); assert.equal(await hot.count(), 0, '못 읽은 순위를 지어내지 않는다');
   assert.deepEqual(dev.errors, []);
 });
 

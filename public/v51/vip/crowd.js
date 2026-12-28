@@ -30,7 +30,7 @@
   // ── 나 ───────────────────────────────────────────
   var sid = ss('sid') || ss('sid', rnd(20)), me = {id: '', mine: true, name: ss('name') || VW('crowdn20'), char: LEM.indexOf(ls('char')) >= 0 ? ls('char') : 'heart', x: +(ss('x') || (.3 + Math.random() * .4).toFixed(3)), y: +(ss('y') || (.6 + Math.random() * .35).toFixed(3)), tx: null, ty: null, up: false, u: 0, wt: 0, walk: false, say: null, seed: Math.random(), ox: 0, dir: 1, landAt: -1e9, hopAt: -1e9, act: null};
   var guest = true, others = {}, sec = 0, secs = 1, here = 1, all = 1, upAll = 0, quiet = ls('quiet') === true, hid = ls('hide') || {ids: {}, names: {}}, echoes = [], echoN = {}, lastN = -1, shown = [], room = '', on = false, lostAt = 0, hist = [], tq = [];
-  var wantSec = 0; try { wantSec = parseInt(new URLSearchParams(location.search).get('sec'), 10) || 0; } catch (e) {}
+  var wantSec = 0, host9 = ''; try { var q9 = new URLSearchParams(location.search); wantSec = parseInt(q9.get('sec'), 10) || 0; host9 = q9.get('with') || ''; } catch (e) {}
   // 친구: 여기서 고른 적이 있으면 그것, 아니면 들어온 사람은 내 러비의 친구 그대로, 둘 다 아니면 처음에 고른다
   //   들어온 사람이 여기서 [친구 바꾸기]를 하면 그때의 러비 친구(charBase)도 같이 적어 둔다. 나중에 러비의 친구가 바뀌면 다시 러비를 따른다
   var siteChar = '', picked = LEM.indexOf(ls('char')) >= 0, whoP = (B && B.나 ? B.나() : Promise.resolve(null)).then(function(w){ if (w && w.name) { guest = false; me.name = String(w.name).slice(0, 12); if (LEM.indexOf(w.characterId) >= 0) { siteChar = w.characterId; if (!picked || ls('charBase') !== siteChar) { me.char = siteChar; picked = true; ls('char', siteChar); ls('charBase', siteChar); } } } }, function(){});
@@ -207,6 +207,8 @@
   function fresh(now){ var n = me.say && now - me.say.at < 6000 ? 1 : 0; vis.forEach(function(o){ if (o.say && now - o.say.at < 6000) n++; }); return n; }
   function got(d){ if (!on) return; lostAt = 0; me.id = d.me; sec = d.sec; secs = d.secs; here = d.here; all = d.all; upAll = Math.max(d.up, me.up ? 1 : 0); var seen = {}, now = performance.now(), wall = Date.now(), k;
     (d.who || []).forEach(function(w){ var id = w[0]; if (id === d.me) return; seen[id] = 1; var o = others[id]; if (!o) o = others[id] = {id: id, x: w[3], y: w[4], u: 0, wt: 0, ox: 0, seed: (parseInt(id.slice(0, 6), 16) % 997) / 997, say: null, vis: false, dir: 1, landAt: -1e9, hopAt: -1e9, act: null}; o.name = w[1]; o.char = w[2]; o.sx = w[3]; o.sy = w[4]; o.up = !!w[5]; if (o.actN === undefined) o.actN = w[7] || 0; else if (w[7] && w[7] !== o.actN) { o.actN = w[7]; if (ACT_MS[w[6]]) o.act = {code: w[6], at: now}; } });
+    // 초대받아 왔으면 부른 친구 바로 옆으로 걸어간다
+    if (host9 && PERS[host9]) for (k in others) if (others[k].char === host9) { var h9 = others[k]; me.tx = clamp(h9.sx + (h9.sx > .5 ? -.07 : .07), .02, .98); me.ty = clamp(h9.sy, 0, 1); host9 = ''; break; }
     for (k in others) if (!seen[k]) delete others[k]; if (sheetFor && !others[sheetFor]) closeSheet();
     // 가까운 사람만 캐릭터로(폰 8 · PC 20). 이미 서 있던 사람은 조금 더 붙잡아 둔다(깜박이지 않게)
     var arr = []; for (k in others) { var o2 = others[k]; if (hidden(o2)) { o2.vis = false; continue; } o2.d = Math.hypot(o2.sx - me.x, (o2.sy - me.y) * .5) * (o2.vis ? .8 : 1) - (o2.say && now - o2.say.at < 6000 ? 9 : 0); arr.push(o2); }
@@ -233,7 +235,7 @@
   // 친구 고르기: 일곱이 한 줄로. 처음 들어올 때 한 번, 그 뒤에는 내 캐릭터를 눌러 [친구 바꾸기]
   function pickOpen(){ if (document.body.classList.contains('pd9')) return; closeSheet(); histClose(); actClose(); pickEl.textContent = ''; pickEl.appendChild(el('b', {}, picked ? VW('crowdn29') : VW('crowdn30'))); var row = el('div', {'class': 'pr'});
     LEM.forEach(function(c){ var b = el('button', {type: 'button', 'aria-pressed': picked && me.char === c ? 'true' : 'false', 'data-c': c}), im = el('img', {src: '/v5/lemon/' + c + '.png', alt: '', draggable: 'false'}); b.appendChild(im); b.appendChild(el('span', {}, PERS[c].name));
-      b.onclick = function(){ var first = !picked; me.char = c; ls('char', c); ls('charBase', siteChar); picked = true; pickEl.hidden = true; me.hopAt = performance.now(); if (first) tell(PERS[c].name + VW('crowdn31')); beatNow(); }; row.appendChild(b); });
+      b.onclick = function(){ var first = !picked; me.char = c; ls('char', c); ls('charBase', siteChar); picked = true; pickEl.hidden = true; me.hopAt = performance.now(); if (first) { var on9 = document.querySelector('#msg .btn'); if (on9 && on9.textContent === VW('app94')) on9.click(); } if (first) tell(PERS[c].name + VW('crowdn31')); beatNow(); }; row.appendChild(b); });
     pickEl.appendChild(row); if (picked) { var x = el('button', {type: 'button', 'class': 'px'}, VW('ticket16')); x.onclick = function(){ pickEl.hidden = true; }; pickEl.appendChild(x); } pickEl.hidden = false; var f = row.querySelector('[aria-pressed="true"]') || row.firstChild; try { f.focus({preventScroll: true}); } catch (e) {} }
   function actClose(){ actM.hidden = true; if (lift9) { lift9 = 0; size(); } actB.setAttribute('aria-expanded', 'false'); }
   function closeSheet(){ sheet.hidden = true; sheet.textContent = ''; sheetFor = ''; }
