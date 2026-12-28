@@ -10,11 +10,13 @@ const Find=(()=>{
  function wipe(){++turn;clearTimeout(timer);ctrl?.abort();ctrl=null;words='';open=[];loveePool=[];follows=new Set();known=failed=false;far={words:'',rows:[],on:false,bad:false};owner=null;tools.replaceChildren();body.replaceChildren()}
  const mine=()=>[...(Store.draft()?[{...Store.draft(),path:'/new',mine:true}]:[]),...Store.trees.map(t=>({...t,mine:true}))];
  const shelf=()=>(Array.isArray(globalThis.SITE?.trees)?SITE.trees:typeof SITE==='object'&&Array.isArray(SITE.trees)?SITE.trees:[]).map((t,i)=>({...t,key:'s'+i,shelf:true,name:t.title||t.name,who:'lemon:'+t.characterId}));
+ let crew=[];      // 러브트리 친구들이 심은 트리(한국어 화면에서만)
  const wayTo=t=>t.path||Card.way(t);
  const kept=t=>t.moments.filter(m=>!m.out&&(t.mine||Safe.shows(t,m)));
  async function load(mark){
    await Safe.ready();if(mark!==turn)return;seek();
    if(typeof Data51==='object')try{await Data51.all()}catch{}
+   if(Lang.now==='ko')try{crew=await (await import('/v51/crew51.js')).load()}catch{}
    if(mark!==turn)return;seek();
    const [got,rows]=await Promise.allSettled([account.browse(),account.lovees()]);if(mark!==turn)return;
    failed=got.status==='rejected'||rows.status==='rejected';known=true;
@@ -50,15 +52,16 @@ const Find=(()=>{
    return {t:{key,name:String(it.treeTitle||'')||T('lovetree'),who:String(it.owner?.handle||''),moments:[]},m:{momentKey:id,id:vid,start,hit:start,end:whole?0:e!==null&&e>start?e:start+60,whole,out:false,note:String(it.note||''),memo:'',videoTitle:String(it.title||''),vertical:false}}
  }
  const trouble=()=>{const d=el('div','brNone findFail');d.setAttribute('role','status');d.append(el('span','',T('listLoadFailed')),button('line small',T('loadFailedRetry'),()=>{failed=false;known=false;const mark=++turn;ask();load(mark)}));return d};
- const tile=({t,m})=>{const b=button('findPic','',()=>LT.go(wayTo(t),{at:m.momentKey,play:true}));b.append(Object.assign(pic(el('img'),m),{alt:''}),el('b','',LT.line(m)||t.name),el('small','',t.name));return b};
- const book=t=>{const b=button('findPic','',()=>LT.go(wayTo(t),{play:true}));b.append(Object.assign(pic(el('img'),kept(t)[0]||{}),{alt:''}),el('b','',t.name),el('small','',T('momentsN',kept(t).length)));return b};
+ const tile=({t,m})=>{const b=button('findPic','',()=>LT.go(wayTo(t),{at:m.momentKey,play:true}));b.append(Object.assign(pic(el('img'),m),{alt:''}),el('b','',(t.crew?m.note||m.videoTitle:LT.line(m))||t.name),el('small','',t.name));return b};
+ const book=t=>{const b=button('findPic','',()=>LT.go(wayTo(t),{play:true}));b.append(Object.assign(pic(el('img'),kept(t)[0]||{}),{alt:''}),el('b','',t.name),el('small','',[...(Lang.now==='ko'?Topic.tags(t).slice(0,2):[]),T('momentsN',kept(t).length)].join(' · ')));return b};
  const set=(text,list,draw,cls='finds')=>{const s=el('section',cls);s.append(el('h2','',text),pages(list,draw));return s};
  const seek=()=>{if(!page.hidden&&owner===Store.nick)Reach.hold(body,paint)};
  function paint(){
    const w=words.toLowerCase(),own=mine();
    if(!w){body.replaceChildren(...(own.length?[set(T('myTree'),own,book)]:[]));return}
-   const has=Topic.query(w),pool=[...own,...[...shelf(),...open].filter(t=>Safe.shows(t))].filter(t=>kept(t).length);
-   const ts=pool.filter(t=>has(t.name,t.subject,String(t.who||'').startsWith('lemon:')?'':t.who)),ms=pool.flatMap(t=>kept(t).filter(m=>has(t.subject,m.note,t.mine?m.memo:'',m.videoTitle)).map(m=>({t,m})));
+   const has=Topic.query(w),pool=[...own,...[...shelf(),...crew,...open].filter(t=>Safe.shows(t))].filter(t=>kept(t).length);
+   // 이름에 없어도 담긴 순간의 절반이 맞으면 그 트리다
+   const half=t=>{const l=t.moments.filter(m=>!m.out);return l.length>2&&l.filter(m=>has(t.subject,m.videoTitle)).length>=l.length*.5},ts=pool.filter(t=>has(t.name,t.subject,Topic.tags(t).join(' '),String(t.who||'').startsWith('lemon:')?'':t.who)||half(t)),ms=pool.flatMap(t=>kept(t).filter(m=>has(t.subject,m.note,t.mine?m.memo:'',m.videoTitle)).map(m=>({t,m})));
    const seen=new Set(ms.map(x=>x.m.momentKey));if(far.words===w)ms.push(...far.rows.filter(x=>!seen.has(x.m.momentKey)&&Safe.shows(x.t,x.m)&&(/\s/.test(w)?has(x.m.note,x.m.videoTitle):has(x.m.note,x.m.videoTitle)||!has(x.t.name))));      // 트리 이름만 맞은 것은 [트리] 칸에 있다. 낱말이 여럿이면 모두 맞은 것만
    // 사람 이름을 치면 맨 위에 그 사람 화면이 뜬다.
    const folks=pool.flatMap(t=>kept(t).map(m=>({t,m,who:People.of(m)}))),ps=People.find(words).filter(id=>folks.some(x=>x.who.includes(id)));
@@ -72,9 +75,9 @@ const Find=(()=>{
    body.replaceChildren(...out)
  }
  function draw(){
-   if(owner!==Store.nick)wipe();owner=Store.nick;const mark=++turn;
+   if(owner!==Store.nick)wipe();owner=Store.nick;const mark=++turn,q=new URLSearchParams(location.search).get('q');if(q)words=q.trim().slice(0,60);      // 트리 이름 아래의 말을 누르고 왔다
    const form=el('form','brFind'),input=el('input'),sign=el('i');sign.innerHTML=icon('find');input.type='search';input.id='findWords';input.value=words;input.placeholder=T('search2');input.ariaLabel=T('search2');input.autocomplete='off';input.spellcheck=false;input.setAttribute('autocapitalize','off');form.setAttribute('role','search');form.append(sign,input);form.onsubmit=e=>e.preventDefault();
-   const typed=()=>{const v=input.value.trim();if(/youtu/i.test(v)&&parseVideo(v)){input.value=words='';ask();Composer.open({url:v});return}if(v===words)return;words=v;page.scrollTop=0;ask();seek()};
+   const typed=()=>{const v=input.value.trim();if(/youtu/i.test(v)&&parseVideo(v)){input.value=words='';ask();Composer.open({url:v});return}if(v===words)return;words=v;if(location.search)history.replaceState(history.state,'',location.pathname);page.scrollTop=0;ask();seek()};
    input.oninput=e=>{if(!e.isComposing)typed()};input.addEventListener('compositionend',typed);
    tools.replaceChildren(form);if(Lang.now==='ko')void import('/v51/nudge11.js').then(async m=>{await m.ready;if(mark===turn&&form.isConnected)m.find(tools)},()=>{});known=false;failed=false;paint();input.focus();if(words)ask();load(mark)
  }

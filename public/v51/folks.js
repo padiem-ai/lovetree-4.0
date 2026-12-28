@@ -38,7 +38,36 @@ const Folks=(()=>{
 베이비몬스터|BABYMONSTER,베몬|
 하츠투하츠|Hearts2Hearts|
 키키|KiiiKiii|
-큐더블유이알|QWER|쵸단,마젠타,히나,시연`;
+큐더블유이알|QWER|쵸단,마젠타,히나,시연
+캣츠아이|KATSEYE|
+킥플립|KickFlip|
+트레저|TREASURE|
+크래비티|CRAVITY|
+싸이커스|xikers|
+미야오|MEOVV|
+올데이 프로젝트|ALLDAY PROJECT|
+케플러|Kep1er|
+이즈나|izna|
+알파드라이브원|ALPHA DRIVE ONE|
+키스오브라이프|KISS OF LIFE,키오프|
+스테이씨|STAYC|
+피프티피프티|FIFTY FIFTY|
+트리플에스|tripleS|
+피원하모니|P1Harmony|
+유니스|UNIS|
+마마무|MAMAMOO|
+우주소녀|WJSN|
+프로미스나인|fromis_9|
+오마이걸|OH MY GIRL|
+에이핑크|Apink|
+엔플라잉|N.Flying|
+씨엔블루|CNBLUE|
+원위|ONEWE|
+루네이트|LUN8|
+영파씨|YOUNG POSSE|
+엑스디너리 히어로즈|Xdinary Heroes|
+앤팀|&TEAM|
+비투비|BTOB|`;
  // 영상 제목에 영어로만 적힌 멤버(그룹 이름이 함께 있을 때만 본다). 차례는 위의 멤버와 같다
  const ENG=new Map(`방탄소년단:RM,Jin,SUGA,j-hope,Jimin,V,Jung ?Kook
 세븐틴:S.COUPS,JEONGHAN,JOSHUA,JUN,HOSHI,WONWOO,WOOZI,THE 8,MINGYU,DK,SEUNGKWAN,VERNON,DINO
@@ -92,7 +121,7 @@ const Folks=(()=>{
  const LONE={'에이티즈':/(?<![ァ-ヶー])(?:ヨサン|ホンジュン|ウヨン|チェサン)(?![ァ-ヶー])|(^|[^a-z])(?:yeosang|wooyoung|hongjoong)/i,'방탄소년단':/ジョングク/,'스트레이 키즈':/フィリックス|ヒョンジン/,'라이즈':/ウォンビン/,'아이브':/ウォニョン/,'더보이즈':/ジュヨン/};
  // 나라마다 먼저 적어 둔 이름. 고른 나라의 것이 맨 앞에 온다
  const PLACES={
-  KR:'아이유|IU,임영웅,성시경,박효신,태연|TAEYEON,!비비|\\bBIBI\\b,변우석,박보검,!공유|Gong Yoo;배우 공유,손석구,이정재,김태리,박은빈,유재석,문상훈|빠더너스,손흥민|Son Heung,이강인,김연아|Yuna Kim,안세영,김연경,이정후,페이커|Faker',
+  KR:'아이유|IU,이영지|Lee Young ?ji,지코|ZICO,박재범|Jay Park,화사|HWASA,우즈|WOODZ,잔나비|JANNABI,한로로|HANRORO,실리카겔|Silica Gel,십센치|10CM,악뮤|AKMU,이무진|LEE MU ?JIN,로이킴|Roy Kim,헤이즈|Heize,크러쉬|\\bCrush\\b,영탁,이찬원,장민호,송가인,박서진,임영웅,성시경,박효신,태연|TAEYEON,!비비|\\bBIBI\\b,변우석,박보검,!공유|Gong Yoo;배우 공유,손석구,이정재,김태리,박은빈,유재석,문상훈|빠더너스,손흥민|Son Heung,이강인,김연아|Yuna Kim,안세영,김연경,이정후,페이커|Faker',
   JP:'요네즈 켄시|Kenshi Yonezu;米津玄師,아도|\\bAdo\\b,요아소비|YOASOBI,후지이 카제|Fujii Kaze;藤井風,미세스 그린 애플|Mrs. GREEN APPLE,스노우맨|Snow Man,킹누|King Gnu,메구로 렌|目黒蓮,오타니 쇼헤이|Ohtani;大谷翔平',
   US:'테일러 스위프트|Taylor Swift,비욘세|Beyonc[eé],사브리나 카펜터|Sabrina Carpenter,빌리 아일리시|Billie Eilish,브루노 마스|Bruno Mars,티모시 샬라메|Chalamet,젠데이아|Zendaya,라이언 고슬링|Ryan Gosling,레오나르도 디카프리오,브래드 피트,르브론 제임스|LeBron',
   GB:'해리 스타일스|Harry Styles,아델|\\bAdele\\b,에드 시런|Ed Sheeran,두아 리파|Dua Lipa,콜드플레이|Coldplay,톰 홀랜드|Tom Holland',
@@ -135,7 +164,7 @@ const Folks=(()=>{
  function look(s){const out=[];if(!alone.length){const kids=new Set(groups.flatMap(g=>[g.id,...g.kids]));alone.push(...[...book.values()].filter(b=>!kids.has(b.id)))}
    for(const g of groups){const seen=g.test(s);if(seen)out.push(book.get(g.id));if(seen||g.stuck?.test(s))out.push(...g.kids.map(k=>book.get(k)).filter(b=>b.test(s)))}
    out.push(...alone.filter(b=>b.test(s)));return out}
- function match(s){const mine=own(),out=[];let hits=kept.get(s);if(!hits){hits=look(s);if(kept.size>4000)kept.clear();kept.set(s,hits)}for(const b of hits)if(!b.group||likes().has('p:'+b.id))out.push(b.id);for(const id of mine)if(!book.has(id)){if(!tests.has(id))tests.set(id,word(id.slice(2)));if(id.length>3&&tests.get(id).test(s))out.push(id)}return out}
+ function match(s){const mine=own(),out=[];let hits=kept.get(s);if(!hits){hits=look(s);if(kept.size>30000)kept.clear();kept.set(s,hits)}for(const b of hits)if(!b.group||likes().has('p:'+b.id))out.push(b.id);for(const id of mine)if(!book.has(id)){if(!tests.has(id))tests.set(id,word(id.slice(2)));if(id.length>3&&tests.get(id).test(s))out.push(id)}return out}
  const isGroup=id=>!!book.get(id)?.group,kidsOf=id=>groups.find(g=>g.id===id)?.kids||[];
  // 그 사람이 나오나. 그룹이면 멤버가 나와도 맞다
  const hit=(id,who)=>who.includes(id)||isGroup(id)&&kidsOf(id).some(k=>who.includes(k));
