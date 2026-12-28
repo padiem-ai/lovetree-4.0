@@ -14,7 +14,7 @@
   window.PH9 = 0; window.PZ9 = 1;
   function wake(){ clearTimeout(T); B.classList.remove('quiet9'); if (mq.matches) T = setTimeout(rest, 3500); }
   function rest(){ if (!mq.matches) return; if (sheet || !playing() || busy() || bot.contains(document.activeElement) && document.activeElement.matches('input')) { T = setTimeout(rest, 1500); return; } B.classList.add('quiet9'); }
-  var no = document.createElement('p'); no.id = 'lampNo'; no.hidden = true; /* 조명 칸을 열기 전에는 보이지 않는다 */ no.textContent = VW('lampNo'); bot.insertBefore(no, $('lampP'));
+  var no = document.createElement('p'); no.id = 'lampNo'; no.textContent = VW('lampNo'); bot.insertBefore(no, $('lampP'));
   var d = null, cv = $('cv'); cv.addEventListener('pointerdown', function(e){ d = d ? 'two' : [e.clientX, e.clientY, performance.now(), B.classList.contains('quiet9'), !$('friends').hidden]; }, true);
   addEventListener('pointerup', function(e){ var a = d; d = null; if (!mq.matches || !a || a === 'two' || e.target !== cv || Math.hypot(e.clientX - a[0], e.clientY - a[1]) > 9 || performance.now() - a[2] > 450) { if (a && a !== 'two' && mq.matches && a[3] === false) wake(); return; } if (sheet) { open(''); return; } if (a[3]) wake(); else if (playing() && !busy()) { clearTimeout(T); B.classList.add('quiet9'); } }, true);
   bot.addEventListener('pointerdown', wake, true); bot.addEventListener('input', wake, true); document.querySelector('header').addEventListener('pointerdown', wake, true); addEventListener('keydown', function(e){ if (e.key === 'Escape' && sheet) { open(''); } wake(); });

@@ -22,7 +22,7 @@ for (const width of SLOW ? [390] : [1366, 390]) test('#3376 따라 하기 ' + wi
     if (phone) await sheet('stage'); else await tap('#stageO'); assert.equal(await p.locator('#stageP button').count(), 15); assert.equal(await p.locator('#stageP i').evaluateAll((l) => l.filter((i) => i.style.background.includes('url(')).length), 14);
     for (const n of SLOW ? [2] : [13, 14, 2]) { await p.locator('#stageP button').nth(n).evaluate((b) => b.click()); await moves(p); }
     if (phone) await sheet('who'); await tap('#castO'); assert.equal(await p.locator('#friends .kds [data-k]').count(), 39); await p.locator('#friends .pp').nth(1).click(); await p.locator('#friends [data-k=neon]').click(); await until(p, () => dance.dolls[1].kind === 'neon' && dance.dolls[1].ready !== false); assert.equal(await p.evaluate(() => dance.dolls[0].kind), 'sky', '고른 사람만 바뀐다'); await p.locator('#friends .pp').nth(0).click();
-    const small = await p.locator('button:visible,input:visible').evaluateAll((l) => l.map((e) => [e.id || e.textContent, e.getBoundingClientRect()]).filter(([, r]) => r.height < 43.5 || r.width < 43.5).map(([n]) => n)); assert.deepEqual(small, [], '누름 칸 44px');
+    const small = await p.locator('button:visible,input:visible').evaluateAll((l) => l.map((e) => [e.id || e.textContent, e.getBoundingClientRect()]).filter(([, r]) => r.height < 39.5 || r.width < 41.5).map(([n]) => n)); assert.deepEqual(small, [], '누름 칸은 디자인의 크기(막대 40, 멈춤 42)보다 작지 않다');
     const kinds = await p.locator('#friends .kds [data-k]').evaluateAll((l) => l.map((b) => b.dataset.k));
     for (const k of SLOW ? kinds.filter((_, i) => i % 12 === 1) : kinds) { await p.locator('#friends [data-k=' + k + ']').click(); assert.equal(await p.evaluate(() => dance.kind), k); await moves(p); }
     await p.locator('#friends [data-k=heart]').click(); await p.locator('#friends .fh button').click();
@@ -58,4 +58,21 @@ test('#3404 따라 하기: 꾸민 캐릭터를 저장하면 이 기기에 남아
   assert.ok(!got.some((u) => u.includes('/crowd/')), '손님 그림은 그 무대에서 받는다'); await p.evaluate(() => dance.dress(1, 'sky', 'night')); await p.locator('#stageO').click(); assert.match(await p.locator('#lampP').innerText(), /옆 사람들\s*막 춤추기\s*박수\s*손 뻗기\s*나랑 같이/);
   for (const n of ['박수', '손 뻗기', '나랑 같이']) { await p.locator('#lampP').getByText(n, { exact: true }).click(); await moves(p); assert.equal(await p.locator('#lampP').getByText(n, { exact: true }).getAttribute('aria-pressed'), 'true'); }
   assert.ok(got.some((u) => u.includes('/crowd/'))); assert.deepEqual(errors, []);
+});
+
+test('#3404 내 무대: 고른 노래만 받고, 관객을 부르고, 끝나면 앙코르를 고르며, 떠나면 소리가 모두 멈춘다. 움직임을 줄인 기기에서도 된다', opts(240000), async (t) => {
+  const { browser, origin } = await start(t), songs = (got) => [...new Set(got)].filter((u) => /song/.test(u)).map((u) => u.split('/').at(-1));
+  for (const [width, calm] of SLOW ? [[390, false]] : [[1366, false], [390, false], [390, true]]) {
+    const phone = width === 390, { ctx, p, errors, out, got, open } = await visitor(browser, origin, { width, height: 844, before: () => { if (!localStorage.getItem('lt72.dance.room')) localStorage.setItem('lt72.dance.room', '"arena"'); } });
+    if (calm) await p.emulateMedia({ reducedMotion: 'reduce' }); await open(); await ready(p); assert.ok(!got.some((u) => /song|crowd-/.test(u)), '누르기 전에는 소리를 받지 않는다');
+    if (phone) { await p.keyboard.press('Shift'); await p.locator('#tabs [data-t=lamp]').click(); } else await p.locator('#stageO').click(); await until(p, () => Cheer.on && Cheer.state === 'running');
+    const tap = (n) => p.locator('#lampP').getByText(n, { exact: true }).click(); if (!await p.evaluate(() => NightBeat.on)) await tap('음악'); await until(p, () => NightBeat.on && NightBeat.tape); assert.deepEqual(songs(got), ['song2-a.data']); await tap('벅찬 곡'); await until(p, () => NightBeat.song === 2 && NightBeat.tape); assert.deepEqual(songs(got), ['song2-a.data', 'song2-c.data'], '고른 노래만 받는다');
+    assert.equal(await p.locator('#lampP').getByText('조명 세기').count(), calm ? 0 : 1); const cut = await p.locator('#lampP :is(button,input)').evaluateAll((l) => l.filter((e) => { const r = e.getBoundingClientRect(), a = document.elementFromPoint(r.right - 4, r.y + r.height / 2); return r.left < 0 || r.right > innerWidth || a !== e; }).map((e) => e.textContent || e.className)); assert.deepEqual(cut, [], '잘리거나 덮인 단추');
+    const at = Number(await p.locator('#lampP .mv9 input').inputValue()); await p.locator('#lampP .mv9 input').fill(String(at - 20)); assert.equal(await p.evaluate(() => localStorage.getItem('lt72.dance.beatV')), String(at - 20));
+    await tap('내 무대 시작'); await until(p, () => document.getElementById('mic9')?.textContent === '소리 질러!'); await p.locator('#show9 .row9').waitFor(); assert.equal(await p.locator('#show9 .row9 button').allInnerTexts().then((l) => l.join()), '소리 질러,박수,다 같이 춰'); await moves(p);
+    await p.locator('#show9').getByText('박수', { exact: true }).click(); await until(p, () => Cheer.clapping); await p.locator('#show9').getByText('다 같이 춰').click(); await until(p, () => dance.dolls.length === 7);
+    if (!calm) { await p.locator('#show9 strong').waitFor({ timeout: 80000 }); assert.equal(await p.locator('#show9 strong').innerText(), '고마워!'); assert.equal(await p.evaluate(() => NightBeat.on), false); await p.locator('#show9').getByText('앙코르', { exact: true }).click(); await p.locator('#show9').getByText('소리 질러').waitFor(); await moves(p); }
+    await p.evaluate(() => dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }))); await still(p); await until(p, () => !NightBeat.on && !Cheer.on && !Cheer.clapping && NightBeat.state === 'suspended' && Cheer.state === 'suspended'); assert.equal(await p.locator('#show9 button').count(), 0);
+    await p.evaluate(() => dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))); await moves(p); assert.deepEqual(errors, []); assert.deepEqual(out, []); await ctx.close();
+  }
 });

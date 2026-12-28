@@ -40,8 +40,16 @@ VRM 견본을 웹에서 가볍게 읽히도록 줄이고 고친 glTF 바이너�
 - 코드로 빚는 캐릭터(`doll.js` · `glass.js` · `wear.js`): 레몬 친구 일곱, 빛 댄서, 투명이, 블랙 · 화이트, 무대의상, 아저씨 셋. 무대의상과 아저씨는 위의 사람 모양 위에 옷과 머리를 빚어 입힌다.
 - 움직임(`flow.js` · `turn.js` · `calm.js` · `fingers.js`): 부드럽게 잇기, 도는 동작, 튀는 팔다리와 미끄러지는 발 바로잡기, 손가락.
 - 무대 열다섯(`rooms.js`)과 그 사진(`room/`), 캐릭터의 얼굴과 옷 사진(`face/` · `body/`), 나이트클럽 · 성인나이트의 손님(`crowd/`): 모두 이 화면의 캐릭터와 무대를 찍은 그림이다. 실제 사람 · 상표 · 가게 이름은 없다.
-- 음악(`nightbeat.js`): 음원 파일이 아니라 브라우저가 그 자리에서 만드는 박자다.
+- 노래(`song2-a` · `song2-b` · `song2-c` 콘서트장, `song2-n` 클럽 · 나이트클럽): 가락 · 화음 · 구호 · 짜임을 모두 새로 지어 프로그램으로 만들었다. 있는 노래를 가져오거나 따라 만들지 않았다. 쓴 소리는 아래 '소리의 바탕'.
+- 성인나이트의 음악(`nightbeat.js`): 음원 파일이 아니라 브라우저가 그 자리에서 만드는 박자다. 노래 파일을 받지 못한 때에도 이 박자가 나온다.
+- 객석 박수(`crowd-clap.data`): 프로그램으로 만든 소리다.
 - 예시 춤(`sample.json`): 관절의 자리만 담은 숫자다. 영상 · 그림 · 소리 · 이름은 없다.
+
+## 소리의 바탕
+
+- 팬 환호(`crowd-bed.data` · `crowd-shout.data`): freesound 의 녹음 셋을 겹쳤다. 모두 CC0 이고, 어느 가수의 공연 소리가 아니다. https://freesound.org/s/184416/ (qubodup) · https://freesound.org/s/365132/ (SoundsExciting) · https://freesound.org/s/730908/ (SoundBiterSFX). 2026-12-28 에 세 쪽의 라이선스 표시를 확인했다.
+- 노래의 북: Sonic Pi 의 소리 모음. CC0. https://github.com/sonic-pi-net/sonic-pi/blob/dev/etc/samples/README.md
+- 노래의 악기: Fluid (R3) SoundFont. MIT. 전문은 `LICENSE-fluid.txt`(https://github.com/pianobooster/fluid-soundfont 의 COPYING 그대로). 소리 모음 파일은 담지 않았고, 그것으로 만든 노래만 담았다.
 
 ## 넣지 않은 것
 
