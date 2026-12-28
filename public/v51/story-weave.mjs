@@ -14,23 +14,24 @@ function when(o, now) {
   return [o.days ? new Date(ymd(now - (o.days - 1) * DAY) + 'T00:00').getTime() : 0, Infinity];
 }
 // 내 트리에 흩어진 순간을 날짜 차례로 모은다. 같은 영상의 같은 자리는 하나로 친다
-export function pool(trees, o, { whoOf, now = Date.now() }) {
+export function pool(trees, o, { whoOf, gone = () => false, now = Date.now() }) {
   const seen = new Set(), [lo, hi] = when(o, now), all = !lo && hi === Infinity;
   return trees.filter((t) => !o.tree || t.key === o.tree)
-    .flatMap((t) => t.moments.filter((m) => !m.out && page1(m)).map((m) => ({ m, tree: t.key, who: whoOf(m, t), at: Number.isFinite(m.at) && m.at > 0 ? m.at : 0 })))
+    .flatMap((t) => t.moments.filter((m) => !m.out && page1(m) && !gone(m.id)).map((m) => ({ m, tree: t.key, who: whoOf(m, t), at: Number.isFinite(m.at) && m.at > 0 ? m.at : 0 })))
     .filter((x) => x.at ? x.at >= lo && x.at <= hi : all).sort((a, b) => (a.at || Infinity) - (b.at || Infinity) || 0)
     .filter((x) => { const k = x.m.id + ' ' + x.m.start; if (seen.has(k)) return false; seen.add(k); return true; });
 }
 export const names = (list) => { const n = new Map(); for (const x of list) for (const p of x.who) n.set(p, (n.get(p) || 0) + 1); return [...n].sort((a, b) => b[1] - a[1]); };
 // who: null 은 가장 많이 담은 한 사람, [] 는 모두
 export const pickWho = (o, list) => { if (o.who) return o.who; const n = names(list); return n[0] ? [n[0][0]] : []; };
-// 몇 장면만: 고르게 나눈 뒤 칸마다 메모가 있는 것 → 느낌을 정한 것 → 초를 짚은 것 차례
-export function gather(trees, o, how) {
+// 몇 장면만: 무작위로 뽑는다(디자인 11판). 메모 · 느낌 · 짚은 초가 있는 것이 조금 더 잘 뽑히고, 가까운 날의 다른 순간을 alts 에 남겨 둔다. 보이는 차례는 날짜 차례 그대로다
+export function gather(trees, o, how, rnd = Math.random) {
   const list = pool(trees, o, how), who = pickWho(o, list), all = who.length ? list.filter((x) => who.some((p) => how.hit(p, x.who))) : list;
   const n = Math.min(o.n || FULL, FULL, all.length), worth = (x) => (x.m.memo ? 4 : 0) + (how.mood(x.m) < 5 ? 2 : 0) + (x.m.whole ? 0 : 1), items = [];
-  for (let k = 0; k < n; k++) {
-    const part = all.slice(Math.floor(k * all.length / n), Math.floor((k + 1) * all.length / n)), best = part.reduce((a, b) => (worth(b) > worth(a) ? b : a));
-    items.push({ ...page(best, how), alts: part.filter((x) => x !== best).sort((a, b) => worth(b) - worth(a)).slice(0, 12).map((x) => page(x, how)) });
+  const got = n < all.length ? all.map((x, i) => [rnd() ** (1 / (1 + worth(x))), i]).sort((a, b) => b[0] - a[0]).slice(0, n).map((a) => a[1]).sort((a, b) => a - b) : all.map((_, i) => i), on = new Set(got);
+  for (const i of got) {
+    const alts = []; for (let d = 1; d <= 24 && alts.length < 12; d++) for (const j of [i + d, i - d]) if (all[j] && !on.has(j) && alts.length < 12) alts.push(all[j]);
+    items.push({ ...page(all[i], how), alts: alts.map((x) => page(x, how)) });
   }
   return { who, all, items };
 }

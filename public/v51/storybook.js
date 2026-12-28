@@ -79,7 +79,7 @@ const Storybook=(()=>{
  let job=0;
  make.addEventListener('close',()=>{++job});
  const row=items=>{const ul=el('ul','sbList');ul.append(...items);return ul};
- const fresh=()=>({who:null,days:0,from:'',to:'',tree:'',n:12}),how={whoOf:(m,t)=>People.wide(m,t),hit:(...a)=>Folks.hit(...a),mood:m=>Feel51.mood(m)};
+ const fresh=()=>({who:null,days:0,from:'',to:'',tree:'',n:12}),how={whoOf:(m,t)=>People.wide(m,t),hit:(...a)=>Folks.hit(...a),mood:m=>Feel51.mood(m),gone:id=>!!sc?.Gone.has(id)};
  const own=t=>!!(t&&t.mine!==false&&t.key&&!t.mix),mine=()=>Store.trees.filter(own);
  const call1=id=>Folks.isGroup(id)?People.name(id):People.name(id).split(' ').at(-1);
  const dot=t=>new Date(t).toLocaleDateString('ko-KR',{year:'numeric',month:'numeric',day:'numeric'}).replace(/\.$/,'');
@@ -89,16 +89,30 @@ const Storybook=(()=>{
  async function weave(tree=null,person=''){
   if(!Store.nick){LT.login();return}
   LT.quiet();const token=++seq;
-  try{await tools()}catch{LT.toast(T('pleaseTryAgain'));return}
+  // 장면 고르기(scenes11)는 만드는 사람의 한국어 화면에서만 받는다. 못 받아도 책은 엮인다
+  try{await tools();sc??=ko()?await import('/v51/scenes11.js').then(async m=>{await m.ready9;return m},()=>null):null}catch{LT.toast(T('pleaseTryAgain'));return}
   if(token!==seq)return;
-  bind({...fresh(),...(person?{who:[person]}:{}),...(tree?.key?{tree:tree.key,who:[]}:{})})
+  const o={...fresh(),...(person?{who:[person]}:{}),...(tree?.key?{tree:tree.key,who:[]}:{})};if(!tree?.key)o.who=web.pickWho(o,web.pool(mine(),o,how)).slice(0,1);
+  const kept=tree?.key?null:sc?.saved(one(o),'st');bind(o,kept?.length>1?kept.map(scene):null)
  }
- function bind(o){
-  const {who,items}=web.gather(mine(),o,how);if(items.length<2){LT.toast(T(web.pool(mine(),fresh(),how).length<2?'st_few':'st_fit'));return false}
+ // 한 사람의 책이면 그 사람, 아니면 빈 글자: 고른 장면을 기억하는 이름
+ const one=o=>o.who?.length===1?o.who[0]:'';
+ // 장면 고르기에서 온 장면. 가위로 자른 것은 이 책에만 쓰이고, 고른 대로 끝까지 보인다
+ const scene=x=>({m:x.m,tree:x.tree,at:x.at0??x.at,feel:Feel51.mood(x.m),memo:x.m.memo||'',film:x.film??true,...(x.links?{links:x.links}:{}),cut:!!x.cut,long:!!x.cut,alts:[]});
+ function again(){sc.keep(one(opt),'st',null);bind(opt)}
+ function choose(){
+  const o=opt,n=run.items.length;
+  sc.edit({id:one(o),kind:'st',items:run.items.map(x=>({...x})),n:[4,8,12,16,24].find(k=>k>=n)||24,sizes:[4,8,12,16,24],least:2,title:'이야기책에 넣을 장면',done:l=>bind(o,l.map(scene))})
+ }
+ function bind(o,given=null){
+  const g=given?null:web.gather(mine(),o,how),who=given?web.pickWho(o,web.pool(mine(),o,how)):g.who,items=given||g.items;if(items.length<2){LT.toast(T(web.pool(mine(),fresh(),how).length<2?'st_few':'st_fit'));return false}
   opt=o;const vols=web.volumes(items,o.n),n=who.map(call1),nv=vols.length,whole=n.length&&n.length<3?fell(n.join(' · '),items):loved(items);
   const names=n.length>2?T('st_andMore',{x:n[0],n:n.length-1}):n.join(' · ')||T('st_all');
   const turn=k=>show({kind:'own',items:vols[k],vol:k,vols:nv>1?vols:null,turn,names,who:n.length?n.slice(0,2).join(' · '):T('st_me'),title:nv>1?whole+' · '+T('st_vol',k+1):whole});
-  turn(0);return true
+  turn(0);const mark=run;
+  // 볼 수 없는 영상이 섞였는지 미리 알아보고, 있으면 표지를 보는 동안에만 다시 뽑는다
+  void sc?.Gone.check(items.slice(0,60).filter(x=>x.film&&!x.m.kind).map(x=>x.m.id)).then(b=>{if(!b.size||run!==mark||run.at||layer||document.getElementById('scenes')?.open)return;const rest=items.filter(x=>!sc.Gone.has(x.m.id));if(!given||rest.length>1)bind(o,given?rest:null)});
+  return true
  }
  const whenOf=o=>o.days==='pick'?(o.from||T('st_from'))+' ~ '+(o.to||T('st_to')):o.days==='year'?T('st_dYear'):o.days?T('st_recent',o.days):T('st_d0');
  const told=()=>[run.names,whenOf(opt),T('st_scenes',run.items.length)].join(' · ')+'  '+T('st_pick');
@@ -168,7 +182,7 @@ const Storybook=(()=>{
    // 메모는 글이 아니라 함께 보낼지만 알린다(글은 서버가 내 트리에서 읽는다). 고르지 않은 메모는 표시조차 싣지 않고, 뺀 쪽은 짝도 가지 않는다.
    //   제목은 늘 보낸다(빼면 첫 순간의 트리 제목이 책 이름이 된다). 표지 사진은 책 안의 자리로 보낸다. 누구의 이야기인지는 서버가 받는 길이일 때만 싣는다.
    const who=typeof r.who==='string'&&r.who.trim()&&r.who.length<=24?r.who:'';
-   body={moments:items.map(x=>({treeId:x.tree,momentId:x.m.momentKey,...(withMemo&&x.memo?{memo:true}:{})})),title:r.title.slice(0,100),...(who?{who}:{}),art:{cover,photos:[...photos]},...(r.look?{look:r.look}:{})};
+   body={moments:items.map(x=>({treeId:x.tree,momentId:x.m.momentKey,...(withMemo&&x.memo?{memo:true}:{}),...(x.cut&&!x.m.kind&&x.m.end>x.m.start?{start:x.m.start,end:x.m.end}:{})})),title:r.title.slice(0,100),...(who?{who}:{}),art:{cover,photos:[...photos]},...(r.look?{look:r.look}:{})};
    got=(await call(BASE,{method:'POST',body,wait:45000})).book
   }catch(e){
    free();if(layer!==lay1){if(!blocked(e))LT.toast(T(e.status?'sb_sendFail':'sb_unsure'),[T('sb_sentGo'),()=>sent()]);return}
@@ -242,7 +256,7 @@ const Storybook=(()=>{
  // ---------- 책 보기(73): 확정 디자인 v7.12 의 story.js ----------
  // 재생기는 하나만 만들어 쪽마다 다시 쓴다(player.js 가 유튜브 공식 재생기를 만든다). 다음 영상은 재생기가 없는 쪽(표지 · 장)에서만 하나 미리 준비한다.
  const slot=el('div','stSlot srSlot');
- let run=null,lib=null,web=null,look=null,player=null,timer=0,watch=0,after=null,seq=0,layer=null,loudest=60;
+ let run=null,lib=null,web=null,look=null,sc=null,player=null,timer=0,watch=0,after=null,seq=0,layer=null,loudest=60;
  // 옷(storylook)을 못 받아도 책은 기본 모양으로 열린다
  const tools=async()=>{[lib,web,look]=await Promise.all([model(),import('/v51/story-weave.mjs'),import('/v51/storylook.mjs').then(async m=>{await m.ready;return m},()=>null)])};
  const ko=()=>Lang.now==='ko'&&!!look,W=(k,v)=>ko()&&look.SAY[k]?look.SAY[k].replace('{n}',v):T(k,v);
@@ -323,6 +337,7 @@ const Storybook=(()=>{
    t.append(el('h1','',run.title),say('',e?dot(e[0])+' ~ '+dot(e[1]):[T('momentsN',run.items.length),run.sentAt?T('sb_sentOn',day(run.sentAt)):''].filter(Boolean).join(' · ')),acts);
    acts.append(button('stGo srGo',T('sb_unfold'),()=>go(1)),...(mineNow?[button('stLine',T('st_send'),()=>send())]:[]));
    if(run.vols){const w=el('div','stVols');w.append(...run.vols.map((x,k)=>{const b=button('',T('st_vol',k+1)+(x[0].at?' · '+new Date(x[0].at).toLocaleDateString('ko-KR',{month:'numeric',day:'numeric'}).replace(/\.$/,''):''),()=>run.turn(k));b.setAttribute('aria-pressed',String(k===run.vol));return b}));t.append(w)}
+   if(mineNow&&sc){const w=el('div','stAgain');w.append(button('stLine','다시 뽑기',again),button('stLine','장면 고르기',choose));t.append(w)}
    if(mineNow)t.append(button('stPickGo',told(),picker,T('st_pickSay')+' · '+told()));
    if(still.matches)t.append(say('stSoft',T('sb_stillNote')));
    // 받은 책은 보낸 사람이 고른 표지가 가운데 맨 앞. 고르지 않은 책은 앞쪽 영상 다섯
@@ -377,7 +392,7 @@ const Storybook=(()=>{
   if(!await Cut51.scissors(home,home.moments.findIndex(m=>m.momentKey===key)))return;
   document.getElementById('cutEdit').addEventListener('close',()=>{
    const m=Store.trees.find(t=>t.key===x.tree)?.moments.find(m=>m.momentKey===key);if(!m||run!==r)return;
-   Object.assign(x,{m,memo:m.memo||'',feel:Feel51.mood(m),long:false});r.held=false;if(r.at===at)go(at)
+   Object.assign(x,{m,memo:m.memo||'',feel:Feel51.mood(m),cut:false,long:false});r.held=false;if(r.at===at)go(at)
   },{once:true})
  }
  function start(){
