@@ -113,7 +113,9 @@ const LT=(()=>{
  const LOCK=['/moments','/reel','/shorts','/rank','/trees','/lovees','/find','/lovee','/space'];
  const locked=()=>!Store.nick&&LOCK.includes(route());      // 사람 화면(/p/이름)은 디자인대로 손님도 본다(#3213)
  // #3063: 손님이 나의 공간이나 러비 한 명을 누르면 가입 창을 띄우고, 들어온 뒤 그 화면을 연다.
- const joinTo=path=>join({next:path,run:async()=>({path})});
+ //   왜 들어와야 하는지 한 줄(디자인 11판). 글이 한국어뿐이라 다른 말에서는 [로그인]만 보인다
+ const WHY={'/space':['나의 공간','담은 순간과 트리가 여기에 모여요'],'/trees':['누군가의 트리','들어오면 다른 러비들의 트리를 볼 수 있어요'],'/moments':['러비들이 멈춘 순간','들어오면 이어서 볼 수 있어요'],'/lovees':['러비들','들어오면 나와 닮은 러비를 만날 수 있어요'],'/rank':['순위','들어오면 지금 뜨는 순간을 볼 수 있어요']};
+ const joinTo=path=>{join({next:path,run:async()=>({path})});const w=Lang.now==='ko'&&WHY[path];if(w){$('joinName').textContent=w[0];$('joinSay').textContent=w[1]}};
  function go(path,opt){history.pushState({inside:true,...(opt?.from?{from:opt.from}:{})},'',at(path));show(opt)}
  function swap(path,opt){history.replaceState({inside:true,...(opt?.from?{from:opt.from}:{})},'',at(path));show(opt)}
  // 머리줄의 회원 단추는 사람 모양 선 그림이다(디자인 v7.12). 로그인했을 때만 보인다
@@ -135,7 +137,7 @@ const LT=(()=>{
    const playView=route()==='/result'&&!!new URLSearchParams(location.search).get('play');   // #2896: 다른 기기의 서버 기록으로 연 결과 화면
    if(route()==='/door'&&opt.part==='friends')history.replaceState(history.state,'',at('/play'));      // 전에 대문 안에 있던 놀이 목록은 이제 놀이 화면이다
    // #3060 A-1: 손님이 잠긴 곳으로 오면(주소로 바로 열어도) 첫 화면에 두고 로그인 창을 띄운다.
-   if(locked()){const want=here();history.replaceState(null,'',base()+'/');setTimeout(()=>/^\/(space|lovee)(\?|$)/.test(want)?joinTo(want):join(),0)}
+   if(locked()){const want=here();history.replaceState(null,'',base()+'/');setTimeout(()=>/^\/lovee(\?|$)/.test(want)||WHY[want]?joinTo(want):join(),0)}
    // #3000 묶음 B 나머지: 게스트 홈('/')에서는 주소의 ?font=a|b 를 지우지 않는다(route 로만 판단).
    if(route()==='/new'&&!Store.draft()||route()==='/result'&&!Store.result()&&!playView||!Store.nick&&!open()&&route()!=='/'||route()==='/mix'&&!Store.trees.length)
      history.replaceState(null,'',base()+'/');
@@ -344,7 +346,7 @@ const LT=(()=>{
    }));
    if(!$('meFaceSay')){const say=el('p','meHint',T('meFaceSay'));say.id='meFaceSay';$('meLemons').after(say)}      // #3213 고른 얼굴은 서버에 두고 남에게도 보인다
    void paintMeSettings(opt);
-   void import('/v51/mine11.js').then(m=>{m.profile();return m.ready},()=>{});      // 이름 옆 연필 · 나를 보여 주는 숫자 · 취향 낱말(디자인 11판)
+   void import('/v51/mine11.js').then(async m=>{await m.ready;if($('me').open)m.profile()},()=>{});      // 이름 옆 연필 · 나를 보여 주는 숫자 · 취향 낱말(디자인 11판)
    if(!$('me').open)$('me').showModal()
  }
  // 링크 칸: 붙이면 바로 담기 창
@@ -358,8 +360,8 @@ const LT=(()=>{
    door:()=>here()==='/door'?Door.go('hello'):go('/door',{part:'hello'}),games:()=>{if(here()!=='/play')go('/play')},near:()=>{if(here()!=='/play?c=cam')go('/play?c=cam')},
    // 들판이 먼저, 시키면 나무로. 대문에서 왔으면 보던 칸을, 다른 화면이면 그 주소를 적어 두었다가 돌아온다
    agent:()=>{try{sessionStorage.setItem('lt72.vipFrom',location.pathname+location.search);const s=['/','/door'].includes(route())?globalThis.Door?.at?.()||'':'';if(s&&s!=='hello')sessionStorage.setItem('lt72.doorAt',s)}catch{}location.assign('/v51/agent/?who='+(readLocal('brandPin')||'heart')+'&mode='+(document.documentElement.dataset.theme==='light'?'light':'dark'))},
-   browse:()=>{if(!Store.nick)return join();if(route()!=='/moments')go('/moments')},space:()=>{if(!Store.nick)return joinTo('/space');if(route()!=='/space')go('/space')},
-   trees:()=>{if(!Store.nick)return join();if(route()!=='/trees')go('/trees')},
+   browse:()=>{if(!Store.nick)return joinTo('/moments');if(route()!=='/moments')go('/moments')},space:()=>{if(!Store.nick)return joinTo('/space');if(route()!=='/space')go('/space')},
+   trees:()=>{if(!Store.nick)return joinTo('/trees');if(route()!=='/trees')go('/trees')},
    find:()=>{if(!Store.nick)return join();if(route()!=='/find')go('/find')}};
  // [에이전트]: 넓은 화면은 위 메뉴에, 휴대폰은 머리줄에. 글이 한국어뿐이라 한국어 화면에서만 나온다(/v51/agent/)
  if(Lang.now==='ko'){const wide=button('','',null),small=button('','에이전트',null);wide.dataset.do=small.dataset.do='agent';wide.append(el('i'),el('span','','에이전트'));small.id='agentGo';document.querySelector('#menu [data-do=near]').after(wide);$('findGo').before(small)}

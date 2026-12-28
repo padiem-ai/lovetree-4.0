@@ -34,7 +34,8 @@ test('#3213 07 찾기: 돋보기를 누르면 바로 쓸 수 있고, 내 것은 
     const phone = width === 390, r = phone ? 38 : 40; assert.deepEqual(order.map(([k, w]) => [k, k === 'agentGo' && Math.abs(w - 63.5) < 2 ? 64 : w]), [['aiGo', phone ? 40 : 44], ...(phone ? [['agentGo', 64]] : []), ['findGo', r], ['bell', r], ...(phone ? [] : [['light', r]]), ['meGo', r]], width + ': 디자인의 차례와 크기');
     const from = await p.evaluate(() => history.length); await p.locator('#findGo').click(); await p.locator('#findWords').waitFor();
     assert.deepEqual(await p.evaluate(() => [location.pathname + location.search, document.activeElement.id, document.getElementById('findGo').classList.contains('now')]), ['/v51/find', 'findWords', true], width + ': 바로 쓸 수 있다');
-    assert.deepEqual(await seen(p), { '내 트리': ['내 바다'] }, width + ': 아직 적지 않았으면 내 트리');
+    // 아직 적지 않았을 때(디자인 11판): 기분을 고르는 칸이 있고, 내 트리는 늘어놓지 않는다
+    await p.locator('#brBody .feels9 button').first().waitFor({ timeout: 8000 }); assert.deepEqual([await seen(p), await p.locator('#brBody .feels9 button').count()], [{}, 5], width + ': 아직 적지 않았을 때'); await p.evaluate(() => localStorage.removeItem('lt72.finds.tester_a'));
     sent.length = 0; await p.keyboard.type('등대');
     await p.waitForFunction(() => document.querySelector('#brBody .finds b')?.textContent === '모래사장', null, { timeout: 5000 });
     await p.waitForFunction(() => [...document.querySelectorAll('#brBody .findPic b')].some((b) => b.textContent === '등대 앞에서'), null, { timeout: 8000 });
@@ -42,12 +43,17 @@ test('#3213 07 찾기: 돋보기를 누르면 바로 쓸 수 있고, 내 것은 
     await p.waitForTimeout(500);
     const ask = sent.filter((x) => x.url.includes('/api/public/moment-search')); assert.deepEqual(ask.map((x) => JSON.parse(x.body)), [{ words: ['등대'] }], width + ': 치는 동안에는 보내지 않고 본문으로 한 번');
     for (const x of sent) { assert.equal((x.url + x.body).includes(SECRET), false, width + ': 내 메모가 요청에 없다 ' + x.url); assert.equal(x.url.includes('등대'), false, width + ': 찾는 말이 주소에 없다'); }
-    assert.deepEqual(await p.evaluate((from) => [location.href.includes('%'), location.search, history.length - from, JSON.stringify(history.state).includes('등대'), JSON.stringify({ ...localStorage, ...sessionStorage }).includes('등대"')], from), [false, '', 1, false, false], width + ': 주소·기록·저장에 찾는 말이 없다');
+    assert.deepEqual(await p.evaluate((from) => [location.href.includes('%'), location.search, history.length - from, JSON.stringify(history.state).includes('등대'), Object.entries({ ...localStorage, ...sessionStorage }).some(([k, v]) => k !== 'lt72.finds.tester_a' && v.includes('"등대"'))], from), [false, '', 2, false, false], width + ': 주소와 기록에 찾는 말이 없고, 저장은 이 회원의 최근 찾은 말 하나뿐이다');
+    await p.waitForFunction(() => localStorage.getItem('lt72.finds.tester_a') === '["등대"]', null, { timeout: 5000 });
     for (const within of ['#homeTop', '#browse']) { const a = await p.evaluate(auditHitOwners, { within }); assert.deepEqual([a.misses, a.small, a.overlaps, a.overflowX > 0], [[], [], [], false], width + ' ' + within + ': 누름 칸·넘침'); }
     await p.locator('#findWords').fill('친구'); await p.waitForFunction(() => document.querySelector('#brBody .findPic b')?.textContent === '밤바다 친구', null, { timeout: 8000 }); assert.deepEqual(await seen(p), { 트리: ['밤바다 친구'] }, width + ': 트리 이름만 맞으면 트리로 나온다'); await p.locator('#findWords').fill('등대'); await p.waitForFunction(() => [...document.querySelectorAll('#brBody .findPic b')].some((b) => b.textContent === '등대 앞에서'), null, { timeout: 8000 });
     // 고르면 그 순간이 열리고, 돌아오면 찾던 것이 그대로다
     await p.locator('#brBody .findPic', { hasText: '등대 앞에서' }).first().click(); await p.waitForFunction((k) => location.pathname === '/v51/tree' && TreePage.now?.momentKey === 'b-find-0001' && TreePage.tree.key === k, SHARE, { timeout: 15000 });
     await p.goBack(); await p.locator('#findWords').waitFor(); assert.equal(await p.locator('#findWords').inputValue(), '등대', width + ': 돌아오면 그대로');
+    // 한 번 더 뒤로 가면 찾기 첫 화면이고, 최근 찾은 말을 누르면 다시 찾는다. 지우면 없어진다
+    await p.goBack(); await p.waitForFunction(() => location.pathname === '/v51/find' && document.getElementById('findWords')?.value === '', null, { timeout: 5000 });
+    const again = p.locator('#brBody .findStart .chips11 button', { hasText: '등대' }); await again.click(); await p.waitForFunction(() => document.querySelector('#brBody .findPic b')?.textContent === '모래사장', null, { timeout: 5000 });
+    await p.locator('#browse .brBack').click(); await p.locator('#brBody .findWipe').click(); assert.deepEqual([await again.count(), await p.evaluate(() => localStorage.getItem('lt72.finds.tester_a'))], [0, null], width + ': 최근 찾은 말을 지운다');
   }
   // 유튜브 주소를 붙이면 바로 담기 창
   await p.locator('#findWords').fill('https://youtu.be/' + VIDEO); await p.locator('#composer:not([hidden])').waitFor({ timeout: 5000 });
@@ -90,7 +96,7 @@ test('#3213 07 찾기: 손님은 로그인 창이 뜨고(휴대폰 손님에게�
   await me.go('/v51/find'); await ready(p, 'tester_a'); await p.locator('#findWords').fill('등대'); await p.waitForFunction(() => document.querySelector('#brBody .findPic'), null, { timeout: 8000 });
   await p.evaluate(async () => { await Store.leave(); LT.swap('/'); }); assert.equal(await p.evaluate(() => document.getElementById('browse').textContent), '', '나가면 비운다');
   await me.go('/auth/login?as=subject-c&next=%2Fv51%2F'); await ready(p, 'tester_c'); await me.go('/v51/trees'); await ready(p, 'tester_c'); await p.locator('#findGo').click(); await p.locator('#findWords').waitFor();
-  assert.deepEqual([await p.locator('#findWords').inputValue(), await seen(p), (await p.evaluate(() => document.body.innerText)).includes('모래사장')], ['', {}, false], '다음 회원에게 앞사람의 것이 없다');
+  assert.deepEqual([await p.locator('#findWords').inputValue(), await seen(p), (await p.evaluate(() => document.body.innerText)).includes('모래사장')], ['', {}, false], '다음 회원에게 앞사람의 것이 없다'); assert.equal(await p.evaluate(() => Object.keys(localStorage).some((k) => k.startsWith('lt72.finds.'))), false, '최근 찾은 말도 나가면 없다');
   assert.deepEqual(me.errors, [], '화면 오류 0');
 });
 
@@ -106,7 +112,7 @@ test('찾기에서 나가면 트리 사본과 쓰던 검색어가 정리되고 �
     await ready(p, 'tester_a');
     const words = p.locator('#findWords');
     const cards = p.locator('#brBody .findPic > b');
-    await p.locator('#brBody').getByText('초록 화분', { exact: true }).waitFor();
+    await words.fill('화분'); await p.locator('#brBody').getByText('초록 화분', { exact: true }).waitFor();
     await words.fill('햇살');
     await p.locator('#brBody').getByText('창가의 새싹', { exact: true }).waitFor();
     assert.equal(await words.inputValue(), '햇살');
@@ -137,13 +143,29 @@ test('찾기에서 나가면 트리 사본과 쓰던 검색어가 정리되고 �
     await save(p, '작은 연못', [row('other-find-0001', '잔잔한 물결')]);
     await me.go('/v51/find');
     await ready(p, 'tester_b');
-    await p.locator('#brBody').getByText('작은 연못', { exact: true }).waitFor();
-    assert.deepEqual(await cards.allTextContents(), ['작은 연못']);
     assert.equal(await words.inputValue(), '');
+    await words.fill('연못'); await p.locator('#brBody').getByText('작은 연못', { exact: true }).waitFor();
+    assert.deepEqual(await cards.allTextContents(), ['작은 연못']); await words.fill('');
     assert.doesNotMatch(await p.locator('body').innerText(), /초록 화분|창가의 새싹|오전 햇살/);
     assert.deepEqual(await saved(), [false, false, false, 'ko']);
     assert.deepEqual(me.errors, []);
   } finally {
     await browser.close();
   }
+});
+
+// 디자인 11판: [사람] 칸에 처음부터 있던 21명뿐 아니라 이름 책의 사람과 그룹까지 나온다. 누르면 그 사람 화면이 열리고 모을 수 있다
+test('찾기의 [사람]: 그룹 이름으로 이름 책의 멤버까지 나오고, 그 사람 화면에서 모으면 다시 열어도 그대로다', OPT, async (t) => {
+  const { server, browser } = await start(t); const me = await device(browser, server.origin, { width: 1366 }), { p } = me;
+  const one = (key, title) => ({ ...row(key, title), videoTitle: title });
+  await save(p, '무대', [one('a-folk-0001', '에이티즈 여상 직캠'), one('a-folk-0002', '에이티즈 홍중 직캠'), one('a-folk-0003', '에이티즈 우영 직캠')]);
+  await me.go('/v51/find'); await ready(p, 'tester_a');
+  const names = () => p.locator('#brBody .findFolk .pnFace span').allTextContents();
+  await p.locator('#brBody .findFolk .pnFace').first().waitFor({ timeout: 8000 }); assert.ok((await names()).includes('여상'), '아직 적지 않았을 때는 부르는 이름으로');
+  await p.locator('#findWords').fill('에이티즈'); await p.locator('#brBody .pnFace', { hasText: '에이티즈 홍중' }).waitFor({ timeout: 8000 });
+  for (const name of ['에이티즈 여상', '에이티즈 우영', '에이티즈 홍중']) assert.equal((await names()).filter((x) => x === name).length, 1, name);
+  await p.locator('#brBody .pnFace', { hasText: '홍중' }).click(); await p.locator('#personPage:not([hidden]) #pnName', { hasText: '에이티즈 홍중' }).waitFor({ timeout: 8000 });
+  await p.waitForFunction(() => document.getElementById('pnCollect').hasAttribute('aria-pressed'), null, { timeout: 8000 }); await p.locator('#pnCollect').click(); await p.locator('#pnCollect[aria-pressed=true]').waitFor({ timeout: 8000 });
+  await p.reload(); await ready(p, 'tester_a'); await p.locator('#pnCollect[aria-pressed=true]').waitFor({ timeout: 10000 }); await p.locator('#pnRail .pnCard').first().waitFor({ timeout: 10000 });
+  assert.deepEqual(await p.evaluate(() => account.collects()), ['u:에이티즈 홍중'], '화면의 번호 그대로 돌아온다'); assert.deepEqual(me.errors, [], '화면 오류 0');
 });

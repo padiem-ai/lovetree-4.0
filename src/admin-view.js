@@ -27,6 +27,8 @@ export const MENU_TABS = [
   {view: 'ai-reviews', get label() { return t('admin.aiReviews.tab'); }},
   // #2351 3단계: 회원 제재 탭(이름은 사전 — 화면 언어를 따른다).
   {view: 'sanctions', get label() { return t('admin.sanctions.tab'); }},
+  // #3376: 공연 탭 — 공연 요청과 직캠 추천(이름은 사전).
+  {view: 'shows', get label() { return t('admin.shows.tab'); }},
   {view: 'issues', label: '고치는 일'}
 ];
 // '받음'은 운영센터에서 '새 글'로 부른다(#570 2). 서버 값 received 는 그대로고, 고객 쪽 표시는 따로 있다.
@@ -35,6 +37,8 @@ export const STATUS_ORDER = ['received', 'reviewing', 'fixed', 'later', 'closed'
 export const PERSONA_FIELDS = [
   ['who', '누구'], ['why', '왜 쓰나'], ['how', '쓰는 모습'], ['habits', '자주 쓰는 곳·익숙한 디자인'], ['satisfied', '만족한 점'], ['disappointed', '실망한 점'], ['now', '지금 상태']
 ];
+// #3376: '공연' 탭이 보는 목록과 그 상태(서버 값 그대로).
+export const SHOW_LISTS = {asks: ['wait', 'ok'], seats: ['wait', 'ok', 'no']};
 export const GITHUB_REPO = 'skerishKang/lovetree-4.0';
 
 export const escapeText = (value) => String(value ?? '').replace(/[&<>"]/g, (ch) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]));
@@ -75,6 +79,10 @@ export function parseHash(hash) {
   if (name === 'customers') return {view: 'customers', id: null, status: '', kind: ''};
   if (name === 'sanctions') return {view: 'sanctions', id: null, status: '', kind: ''};
   if (name === 'ai-reviews') return {view: 'ai-reviews', id: null, status: '', kind: ''};
+  if (name === 'shows') {
+    const list = Object.hasOwn(SHOW_LISTS, params.get('list')) ? params.get('list') : 'asks';
+    return {view: 'shows', id: null, status: SHOW_LISTS[list].includes(params.get('status')) ? params.get('status') : 'wait', kind: list};
+  }
   // 운영센터 고객 정보(261116): #customer/<subject> — 주소에는 내부 식별자가 남지만 화면 글자는 가린 id만 본다.
   if (name === 'customer' && id) return {view: 'customer', id, status: '', kind: ''};
   if (name === 'feedback' && id) return {view: 'feedback', id, status: '', kind: ''};
@@ -114,6 +122,10 @@ export function viewHash(view, id = null, filters = {}) {
   if (view === 'customers') return '#customers';
   if (view === 'sanctions') return '#sanctions';
   if (view === 'ai-reviews') return '#ai-reviews';
+  if (view === 'shows') {
+    const parts = [filters.kind && filters.kind !== 'asks' ? 'list=' + filters.kind : '', filters.status && filters.status !== 'wait' ? 'status=' + filters.status : ''].filter(Boolean);
+    return '#shows' + (parts.length ? '?' + parts.join('&') : '');
+  }
   if (view === 'customer' && id != null) return '#customer/' + encodeURIComponent(id);
   if (view === 'persona' && id != null) return '#persona/' + encodeURIComponent(id);
   // 2026-11-17: 없어진 탭으로 가는 주소는 더 만들지 않고 고객 글 거르기로 쓴다.
@@ -134,6 +146,7 @@ export function viewToTab(view) {
   if (view === 'overview') return 'overview';
   if (view === 'sanctions') return 'sanctions';
   if (view === 'ai-reviews') return 'ai-reviews';
+  if (view === 'shows') return 'shows';
   return 'board'; // 고객 글·상세·페르소나와 옛 주소(일지·신고·고치는 일) 전부 고객 글 탭 소속
 }
 

@@ -14,7 +14,7 @@ export function view({names,lent}){
  const flat=()=>!wide.matches,rolls=()=>getComputedStyle(roll).display==='block',home=()=>{if(!rolls())return;fitPeeks();roll.style.setProperty('--at',$('rlSlot').offsetTop+'px');roll.scrollTop=$('rlSlot').offsetTop};
  const fitPeeks=()=>{const W=roll.clientWidth,H=roll.clientHeight;if(!W||!H)return;for(const p of peeks){const k=p.classList.contains('up')?9/16:16/9,w=Math.min(W,H*k),h=w/k;p.style.setProperty('--px',((W-w)/2).toFixed(1)+'px');p.style.setProperty('--py',((H-h)/2).toFixed(1)+'px')}};
  let trees=[],follows=[],all=[],list=[],real=false,at=0,range={kind:'all'},again=false,loud=true,bad=0,turn=0,open='',opener=null,locked=0;
- $('rlGrid').onclick=()=>{if(range.fromGrid&&history.state?.inside)history.back();else LT.swap('/moments')};
+ $('rlGrid').textContent=T('r12_back');$('rlGrid').onclick=()=>{if(range.fromGrid&&history.state?.inside)history.back();else LT.swap('/moments')};
  const now=()=>list[at],lemonKey=t=>'lemon:'+t.characterId;
  function updatePlay(){const b=$('rl_play'),playing=film.playing();b.innerHTML=icon(playing?'pause':'play');const label=playing?T('pause'):T('play2');b.dataset.w=b.ariaLabel=b.title=label;b.removeAttribute('aria-pressed')}
  // #3075: 재생기는 Tab 순서에서 빼고, 재생·멈춤은 자판이 닿을 때만 보이는 우리 단추(#rl_play)로 다룬다. 디자인의 화면에는 이 단추가 없다.
@@ -28,7 +28,7 @@ export function view({names,lent}){
    await Safe.ready();
    if(typeof Data51==='object')await Data51.all();   // #3194: 넘겨 보기는 추천 트리 순간 전체를 쓴다 — 미리보기 세 순간으로는 모자라다
    const got=Store.nick?await account.browse():{trees:[],shelf:{},follows:[]};follows=got.follows||[];
-   trees=[...SITE.trees.map((t,i)=>({...t,key:'s'+i,shelf:true,owner:lemonKey(t),person:names[LEMONS.indexOf(t.characterId)],artist:t.who,moments:t.moments.map(m=>{const n=got.shelf['s'+i+' '+m.momentKey]||[0,0,false];return {...m,comments:n[0],likes:n[1],liked:n[2]}})})),
+   trees=[...SITE.trees.map((t,i)=>({...t,key:'s'+i,shelf:true,owner:lemonKey(t),person:'',artist:t.who,moments:t.moments.map(m=>{const n=got.shelf['s'+i+' '+m.momentKey]||[0,0,false];return {...m,comments:n[0],likes:n[1],liked:n[2]}})})),
      ...got.trees.map(t=>({...t,owner:t.who,person:t.who,artist:''}))];
    // 속마음 있는 순간만 볼 때는 내 트리를 나만 보는 것까지 넣는다. 둘러보기에 나온 내 트리와 겹치지 않게 내 것은 이쪽 하나만 둔다.
    if(own&&Store.nick)trees=[...Store.trees.map(t=>({...t,inner:true,owner:Store.nick,who:Store.nick,person:Store.nick,artist:''})),...trees.filter(t=>t.shelf||t.who!==Store.nick)];
@@ -46,7 +46,7 @@ export function view({names,lent}){
      const [got,stat]=await Promise.all([ServerApi.treeMoments(key,{limit:30,orientation:'all'}),ServerApi.momentStats(key)].map(p=>p.catch(()=>null))),raw=new Map((got?.items||[]).map(it=>[String(it.id),it])),by=new Map((stat?.stats||[]).map(s=>[String(s.momentId),s]));
      for(const x of more)if(x.t.key===key){const it=raw.get(x.m.momentKey),s=by.get(x.m.momentKey);if(it&&(/\/shorts\//.test(it.url||'')||/\/oar[^/]*$/.test(it.thumbnail||'')))x.m.vertical=true;if(s)Object.assign(x.m,{likes:s.hearts||0,comments:s.comments||0,liked:!!s.hearted})}
    }));
-   all.push(...more.map(({m,t})=>({m,t:{...t,owner:t.who,person:t.who,artist:''},clip:{...m,end:m.end>m.start?m.end:m.start+30}})))
+   all.push(...more.map(({m,t})=>({m,t:{...t,owner:t.who,person:t.who||(t.room?t.crew:''),artist:''},clip:{...m,end:m.end>m.start?m.end:m.start+30}})))
  }
  // 남의 속마음: 공개 목록에는 글이 없다. 주인이 보이게 켠 트리만 서버가 트리 값(/api/v5/tree-extras)으로 준다. 보고 있는 것과 다음 것만 묻고, 받은 답은 잠깐 다시 쓴다. 서버가 주지 않은 글은 없는 것으로 둔다.
  const heard=new Map(),ask=key=>{const had=heard.get(key);if(had&&performance.now()-had.at<120000)return had.p;const p=ServerApi.readTreeExtras({shareId:key});heard.set(key,{p,at:performance.now()});p.catch(()=>{if(heard.get(key)?.p===p)heard.delete(key)});return p};
@@ -88,7 +88,7 @@ export function view({names,lent}){
  }
  function entire(){const x=now();if(!x||!cutOf(x))return;shut();x.entire=!x.entire;x.clip=x.entire?{...x.m,start:0,hit:0,end:36000,whole:true}:{...x.m,end:x.m.end>x.m.start?x.m.end:x.m.start+30};paint();film.play(x.clip);queue()}
  const originOf=m=>{const yt=!m.kind||m.kind==='youtube';return yt&&/^[\w-]{11}$/.test(String(m.id||''))?'https://www.youtube.com/watch?v='+m.id+'&t='+Math.floor(m.start)+'s':typeof m.openUrl==='string'&&/^https?:\/\//i.test(m.openUrl)?m.openUrl:''};
- const act=(k,text,label,on=false)=>{const b=$('rl_'+k);b.dataset.w=k==='sound'?T(loud?'r12_hush':'r12_loud'):k==='like'||k==='talk'?String(text||T(`r12_${k}`)):T(`r12_${k}`);b.innerHTML=icon({like:'heart',talk:'talk',add:'more',tree:'leaf',share:'share',sound:loud?'loud':'hush'}[k]);b.append(el('small','',text));b.ariaLabel=b.title=label;b.setAttribute('aria-pressed',on)};
+ const act=(k,text,label,on=false)=>{const b=$('rl_'+k);b.dataset.w=k==='sound'?T(loud?'r12_hush':'r12_loud'):k==='like'||k==='talk'?String(text||T(`r12_${k}`)):T(`r12_${k}`);b.innerHTML=icon({like:'heart',talk:'talk',add:'more',tree:'tree',share:'share',sound:loud?'loud':'hush'}[k]);b.append(el('small','',text));b.ariaLabel=b.title=label;b.setAttribute('aria-pressed',on)};
  // 내 얼굴: 고른 캐릭터, 없으면 이름 첫 글자
  const myFace=()=>{if(!Store.me?.characterId)return Lovee.avatar(Store.nick);const i=el('img');i.src=LT.lemon(Store.me.characterId);i.alt='';return i};
  // 속마음과 흐르는 댓글은 reel12.js. 내 것은 나만, 남의 것은 모두에게 보이게 켠 트리만(서버가 가린다)
@@ -111,9 +111,9 @@ export function view({names,lent}){
    if(!x){film.drop();side.paint(null);done();return}
    const {m,t}=x;
    card.classList.toggle('tall',!!m.vertical);
-   // #3021: 대문의 예시 트리(레몬 친구)는 실제 회원이 아니다 — 사람 이름 자리에 '러브트리 추천' 표시를 단다.
+   // 추천 트리는 회원의 것이 아니라 사람 이름 없이 트리 이름만 적는다. 친구들이 심은 트리는 그 친구의 방 이름(디자인 11판)
    const pick=!!t.shelf;card.classList.toggle('example',pick);card.dataset.example=pick?'1':'';
-   paintFace(t,pick);$('rlPerson').textContent=pick?T('lovetreePick'):t.person||t.name;$('rlTree').textContent=pick||t.person?t.name:'';$('rlWho').ariaLabel=[$('rlPerson').textContent,$('rlTree').textContent].filter(Boolean).join(' · ');
+   paintFace(t,pick);$('rlPerson').textContent=t.person||t.name;$('rlTree').textContent=t.person?t.name:'';$('rlWho').ariaLabel=[$('rlPerson').textContent,$('rlTree').textContent].filter(Boolean).join(' · ');
    act('like',m.likes||'',T('heart2'),m.liked);act('talk',m.comments||'',T('comment'),open==='talk');act('add','',T('save'),open==='add');act('tree','',T('trees'));act('share','',T('share'));act('sound','',loud?T('mute'):T('soundOn'));
    const href=originOf(m),yt=!m.kind||m.kind==='youtube';outGo.hidden=!href;if(href)outGo.href=href;outGo.title=outGo.ariaLabel=T(yt?'r12_outYt':'r12_outSite');
    // 신고 · 차단은 올린 사람의 판에 있다(디자인). 여는 일은 safe.js 의 ⋯ 하나가 한다.
@@ -321,6 +321,7 @@ export function view({names,lent}){
          b.setAttribute('aria-expanded','false');more.append(b);nodes.push(more)
        }
      }
+     if(x.t.shelf)nodes.push(...Words.rowsFor(x.t.key,x.m.momentKey).map(r=>Words.li(r)));      // 친구들이 주고받은 말. 수에는 세지 않는다
      if(!nodes.length)nodes.push(LT.el('li','nothing',T('noCommentsYet')));
      ul.replaceChildren(...nodes);
      x.m.comments=visible.length;if(now()===x)act('talk',visible.length||'',T('comment'),open==='talk')
@@ -349,6 +350,7 @@ export function view({names,lent}){
  const TINT=['#ffeb97','#ffd4d7','#e3dbff','#cedffd','#ffdbad','#ddefa1','#bfece7'];
  function talkFace(r){
    if(r.mine&&Store.me?.characterId){const i=LT.el('img','face');i.src=LT.lemon(Store.me.characterId);i.alt='';return i}
+   if(r.friend){const i=LT.el('img','face');i.src=Words.faceOf(r.friend);i.alt='';return i}
    const id=ServerApi.face(r.authorHandle);if(id){const i=LT.el('img','face');i.src=LT.lemon(id);i.alt='';return i}
    let n=0;for(const c of String(r.who||''))n=(n*31+c.codePointAt(0))>>>0;const d=LT.el('i','face dotFace');d.style.background=TINT[n%7];return d
  }
