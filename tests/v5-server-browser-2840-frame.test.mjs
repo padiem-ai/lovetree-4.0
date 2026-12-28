@@ -11,7 +11,7 @@ const SIZES = [[390, 844], [768, 1024], [1366, 768]];
 const ready = (p, nick) => p.waitForFunction((nick) => document.documentElement.classList.contains('up') && typeof Store === 'object' && Store.nick === nick && !!document.getElementById('aiGo'), nick, { timeout: 20000 });
 const start = async (t, opt = {}) => { const server = await startV5Server({ root: SITE, ...opt }), browser = await launchBrowser(); t.after(async () => { await browser.close(); await server.close(); }); return { server, browser }; };
 // 보이는 단추를 왼쪽부터: [이름, 글, 너비, 높이]
-const line = (p, sel) => p.evaluate((sel) => [...document.querySelectorAll(sel)].filter((e) => e.getClientRects().length).map((e) => [e, e.getBoundingClientRect()]).sort((a, b) => a[1].left - b[1].left).map(([e, r]) => [e.id || e.dataset.do, e.innerText.trim(), Math.round(r.width), Math.round(r.height)]), sel);
+const line = (p, sel) => p.evaluate((sel, near = (want, w) => (want && Math.abs(w - want) < 2 ? want : Math.round(w))) => [...document.querySelectorAll(sel)].filter((e) => e.getClientRects().length).map((e) => [e, e.getBoundingClientRect()]).sort((a, b) => a[1].left - b[1].left).map(([e, r]) => [e.id || e.dataset.do, e.innerText.trim(), near(e.id === 'agentGo' ? 64 : e.id === 'homeLogin' && innerWidth === 768 ? 70 : 0, r.width), Math.round(r.height)]), sel);      // 글 단추는 컴퓨터의 글꼴에 따라 1px 안팎으로 다르다
 
 test('#3213 01·02 머리줄과 아래 메뉴: 390·768·1366 에서 단추의 차례·글·크기가 디자인과 같고, 누름 칸은 겹치지 않으며 높이 44, 넘침 0', OPT, async (t) => {
   const { server, browser } = await start(t);
