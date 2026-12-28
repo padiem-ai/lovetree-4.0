@@ -157,6 +157,9 @@ test('#3213 25 릴: 어떤 판도 재생기를 덮지 않고, 재생기는 200×
   }
   // 남의 트리도 공유 창에서 연다. 여는 것만으로는 링크를 만들지 않는다
   const made = []; p.on('request', (r) => { if (r.method() !== 'GET' && /shares|visibility/.test(r.url())) made.push(r.url()); });
+  // #3376 친구 트리의 순간에서 [공유]는 창 없이 링크를 복사한다. 넘기다 어느 순간에 섰는지에 기대지 않고 회원의 순간을 다시 연다
+  await dev.go('/v51/moments'); await p.locator('#mmGrid [data-k$=" mo-4-4"]').click(); await p.locator('#rlSlot iframe').waitFor({ timeout: 15000 });
+  assert.equal(await p.evaluate(() => Reel.now.t.shelf || false), false);
   await p.locator('#rl_share').click(); await p.waitForFunction(() => document.getElementById('share').open, null, { timeout: 8000 });
   assert.equal(await p.locator('#shareName').textContent(), await p.evaluate(() => Reel.now.t.name)); assert.deepEqual(made, []);
   assert.equal(await p.evaluate(() => Reel.film.playing()), false, '공유 창이 떠 있는 동안 쉰다');

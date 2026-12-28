@@ -340,7 +340,7 @@
  #reel#reel#reel #rlTop .line{position:relative;flex:0 0 auto;max-width:100%;min-width:44px;height:36px;min-height:0;padding:0 8px;font-size:13.5px;background:var(--surface);border:1px solid var(--line);overflow-x:clip;overflow-y:visible}#reel#reel#reel #rlTop .line::after{content:"";position:absolute;inset:-5px 0}
  #reel#reel#reel #rlTop #rlRange{max-width:150px}
  #reel#reel#reel #rlGrid{position:relative;flex:none;height:auto;min-width:44px;margin:0;padding:8px 7px;border:0;border-radius:16px;background:none;color:var(--ink);font-size:15px;font-weight:730;letter-spacing:-.02em;white-space:nowrap}#rlGrid::before{content:"‹ "}#reel#reel#reel #rlGrid::after{content:"";position:absolute;inset:-6px 0 -3px}
- #reel #rlFace{width:40px;height:40px}#rlWho{position:relative;z-index:1}#rlWho::after{content:"";position:absolute;inset:-1px 0}
+ #reel #rlFace{width:40px;height:40px}#rlWho{position:relative;z-index:1}#rlWho::after{content:"";position:absolute;inset:-2px 0}
  #reel #rlStage{position:relative}
  #reel#reel>#rlCard.tall>#rlStage #rlSlot{width:auto;height:calc(100dvh - 90px);min-width:200px;min-height:200px;max-width:none;aspect-ratio:9/16}#reel#reel>#rlCard:not(.tall)>#rlStage #rlSlot{width:100%;height:auto;min-height:200px;max-height:calc(100dvh - 90px);max-width:none;margin:0}
  .talking :is(#rlFoot,#rlActs){visibility:hidden}
@@ -351,7 +351,7 @@
 #reel :is(.rmShapes button,.rmFold,.rmSave,.rmAll,.rlKind button,.on9,.spot){position:relative}
 #reel :is(.rnPen,.rmShapes button,.rmFold,.rmSave,.rmAll,.rlKind button,.on9,.spot)::after,#rlPanel .rmSw::after{content:"";position:absolute}
 #reel .rnPen::after{inset:-6px -2px -6px -10px}#reel .rnBin::after{inset:-6px -10px -6px -2px}
-#reel .rmShapes button::after{inset:-6px -1.5px}#reel .rmFold::after,#reel .rmActs button::after{inset:-7px -10px}#rlPanel .rmSw::after{inset:-3px -4px}#reel .rmAll::after{inset:-3px 0}#reel .rlKind button::after{inset:-2px 0}#reel .on9::after{inset:-5px 0}#rlPanel .spot::after{inset:-10px -4px}#reel #rlWho{position:relative}#reel #rlWho::after{content:"";position:absolute;inset:-1px 0}
+#reel .rmShapes button::after{inset:-6px -1.5px}#reel .rmFold::after,#reel .rmActs button::after{inset:-7px -10px}#rlPanel .rmSw::after{inset:-3px -4px}#reel .rmAll::after{inset:-3px 0}#reel .rlKind button::after{inset:-2px 0}#reel .on9::after{inset:-5px 0}#rlPanel .spot::after{inset:-10px -4px}#reel #rlWho{position:relative}#reel #rlWho::after{content:"";position:absolute;inset:-2px 0}
 @media(min-width:761px) and (min-height:601px){
  #reel#reel#reel #rlGrid{position:fixed;left:35px;top:calc(72px + var(--op-banner-h,0px));z-index:5;display:grid;place-items:center;grid-auto-flow:column;gap:.22em;min-width:65px;height:44px;margin:0;padding:0 16px 0 13px;border-radius:12px;background:var(--surface,var(--card));font-size:16px;line-height:1;font-weight:700;letter-spacing:-.045em;white-space:nowrap}#reel#reel#reel #rlGrid::after{content:"";position:absolute;inset:-3px 0}
  #reel#reel#reel #rl_play{position:absolute}#reel#reel#reel #rl_play:focus{left:calc(100% + 4px);bottom:10px}
