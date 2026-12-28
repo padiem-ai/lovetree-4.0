@@ -119,8 +119,8 @@ async function chapter(i, my, t0 = performance.now()) {
   if (n.go && here() !== n.go) { if (away(n.go)) { leave(n.go, i, s.card); return; } LT.go(n.go); } void opened(i, my, t0);
 }
 async function opened(i, my, t0) {
-  const s = rows[i], n = rows[i + 1], read = T9(1500 + s.card.join('').length * 62), till = performance.now() + (n.wait || 6000); let held = 0, last = performance.now(); host(true);
-  for (;;) { await nap(90); if (my !== mine || !box) return; const t = performance.now(); if (!run && !skip) held += t - last; last = t; if ((find(n) || t > till) && (skip || t - t0 - held >= read)) break; }
+  const s = rows[i], n = rows[i + 1], read = T9(1500 + s.card.join('').length * 62), till = performance.now() + (n.wait || 6000); let held = 0, last = performance.now(), ready = 0; host(true);
+  for (;;) { await nap(90); if (my !== mine || !box) return; const t = performance.now(); if (n.pre && t - ready > 900 && !find(n) && (!n.go || here() === n.go)) { ready = t; try { n.pre(); } catch { /* 아직 다 안 열렸다 */ } } if (!run && !skip) held += t - last; last = t; if ((find(n) || t > till) && (skip || t - t0 - held >= read)) break; }
   if (!find(n)) { const j = rows.findIndex((x, k) => k > i && x.card); void step(j < 0 ? rows.length : j); return; } void step(i + 1);      // 못 연 화면은 그 대목을 통째로 넘긴다
 }
 function auto(my, s) { tick = setTimeout(() => { if (my !== mine) return; if (s.tap && !pressed) { press(); tick = setTimeout(() => my === mine && void step(now.at + 1), T9(Math.max(1500, s.after || 0))); } else void step(now.at + 1); }, T9(900 + (s.say.length + (s.why || '').length) * 52)); }

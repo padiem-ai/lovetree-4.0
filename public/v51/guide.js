@@ -74,7 +74,7 @@ globalThis.Guide51 = { open, close, peek, page, SCREEN, pick: () => learn((m) =>
 
 if (Lang.now === 'ko') {
   // 머리줄의 펼친 책 [사용법]. 휴대폰에서는 자리가 없어 AI 창과 내 메뉴에 있다
-  const b = button('round', '', Guide51.pick, '사용법'); b.id = 'learnGo'; b.title = '사용법'; b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.900" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6.600C10.400 5.300 7.800 4.700 4 4.800v13c3.800-.1 6.400.5 8 1.800 1.600-1.300 4.200-1.900 8-1.800v-13c-3.800-.1-6.400.5-8 1.800Zm0 0v13"/></svg>'; document.getElementById('bell').before(b);
+  const b = button('round', '', Guide51.pick, '사용법'); b.id = 'learnGo'; b.title = '사용법'; b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.900" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6.600C10.400 5.300 7.800 4.700 4 4.800v13c3.800-.1 6.400.5 8 1.800 1.600-1.300 4.200-1.900 8-1.800v-13c-3.800-.1-6.400.5-8 1.800Zm0 0v13"/></svg>'; document.getElementById('langGo').after(b, document.getElementById('bell'));
   setTimeout(() => void import('/v51/learn/greet.js').then((m) => m.begin(), () => {}), 2500);      // 처음 온 메뉴에서 한 번만 나오는 작은 줄
 }
 
