@@ -77,8 +77,13 @@ test('#3376 뒤로 가기: 창이 떠 있으면 창만 닫고, 어느 화면에�
   const at = await path(p);
   await p.evaluate(() => document.getElementById('probe11').showModal()); await p.waitForTimeout(200); await p.goBack(); await p.waitForTimeout(300);
   assert.equal(await dlg(), 0); assert.equal(await path(p), at);
-  // ✕ 로 닫은 창은 기록에 남지 않는다
-  await p.evaluate(() => { const d = document.getElementById('probe11'); d.showModal(); d.close(); }); await p.waitForTimeout(400); assert.equal(await p.evaluate(() => !!history.state?.dlg), false);
+  // ✕ 로 닫은 창은 [뒤로]를 한 번 더 누르게 하지 않는다. 여러 번 여닫아도, 새로 고쳐도 같다
+  await p.evaluate(() => { const d = document.getElementById('probe11'); for (let i = 0; i < 3; i += 1) { d.showModal(); d.close(); } }); await p.waitForTimeout(200); await p.goBack(); await until(p, (r) => location.pathname === r, '/v51' + road.at(-2));
+  await p.evaluate((r) => LT.go(r), road.at(-1)); await p.waitForTimeout(500); assert.equal(await path(p), at);
+  // 닫자마자 다른 주소를 열어도 끊기지 않는다
+  await p.evaluate(() => { const d = document.getElementById('probe11'); d.showModal(); d.close(); }); await p.goto(new URL('/v51/play', p.url()).href, { waitUntil: 'load' }); await p.waitForTimeout(500); assert.equal(await path(p), '/v51/play');
+  await p.goBack(); await until(p, () => typeof LT === 'object' && location.search === '?g=s1000'); await p.waitForTimeout(700); assert.equal(await path(p), at);
+  await p.evaluate(() => { for (const id of ['probe11']) { const d = document.createElement('dialog'); d.id = id; document.body.append(d); } });
   // 창 둘이 한꺼번에 닫혀도 한 칸만 거두고, 거두는 사이에 다른 창이 떠도 [뒤로]는 그 창만 닫는다
   await p.evaluate(() => { const d = document.getElementById('probe11'), e = document.createElement('dialog'); e.id = 'probe12'; document.body.append(e); d.showModal(); e.showModal(); e.close(); d.close(); }); await p.waitForTimeout(400); assert.equal(await path(p), at);
   await p.evaluate(() => { document.getElementById('probe11').showModal(); document.getElementById('probe11').close(); setTimeout(() => document.getElementById('probe12').showModal(), 1); }); await p.waitForTimeout(400); assert.equal(await dlg(), 1); await p.goBack(); await p.waitForTimeout(300); assert.equal(await dlg(), 0); assert.equal(await path(p), at);
