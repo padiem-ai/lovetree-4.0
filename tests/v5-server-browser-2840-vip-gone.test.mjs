@@ -6,7 +6,7 @@ import { opts, start, visitor, until, wallet, list } from './helpers/v51-vip.mjs
 
 const DATA = JSON.parse(readFileSync(new URL('../public/v51/vip/data.json', import.meta.url), 'utf8')).무대, ids = new Set(DATA.flatMap((m) => m.자리들.map((x) => x.id)));
 // 장면째 빠진 것(F1 · 미식축구)과, 장면은 남고 그 자리만 빠진 것(축구)
-const WHOLE = 'xsFzblmGQOM', WHOLE2 = 'oQM5oRk4xqQ', SEAT = 'MCWJNOfJoSM', HALL = DATA.find((m) => !m.종류 && !m.팀), KEY = HALL.이름 + '|' + HALL.곳 + '|' + HALL.날;
+const WHOLE = 'xsFzblmGQOM', WHOLE2 = 'oQM5oRk4xqQ', SEAT = 'MCWJNOfJoSM', GAME = 'brBLaSVxd38', HALL = DATA.find((m) => !m.종류 && !m.팀), KEY = HALL.이름 + '|' + HALL.곳 + '|' + HALL.날;
 const moment = (at, id, seat) => ({ at, id, seat, start: 10, hit: 12, end: 18, feel: '설렘', memo: '', line: '빠진 영상의 한 줄 ' + at, songAt: 12 });
 const MOMENTS = [moment(1001, WHOLE, '중계석'), moment(1002, WHOLE2, '중계석'), moment(1003, SEAT, '중계석'), moment(1004, HALL.자리들[0].id, HALL.자리들[0].자리)];
 const STUBS = { [KEY]: { at: 1000, n: 2, last: 1005, m: 1 }, '없어진 공연|없어진 곳|2020-01-01': { at: 900, n: 1, last: 901, m: 2 } };
@@ -14,7 +14,7 @@ const STAYS = { [HALL.누구]: { n: { [HALL.자리들[0].자리]: 4 }, t: { [HAL
 const SEEN = [['페르스타펜 · 해밀턴', '중계석', WHOLE, 1001], ['리오넬 메시', '중계석', SEAT, 1003]];
 
 test('#3376 빠진 영상: 티켓 · 순간 · 본 기록이 빠진 영상을 가리켜도 화면이 열리고, 이 기기와 계정에 그대로 남는다', opts(180000), async (t) => {
-  for (const v of [WHOLE, WHOLE2, SEAT]) assert.ok(!ids.has(v), v + ': 틀 수 없는 영상은 자료에 없다');
+  for (const v of [WHOLE, WHOLE2, SEAT, GAME]) assert.ok(!ids.has(v), v + ': 틀 수 없는 영상은 자료에 없다');
   const { browser, origin } = await start(t), A = await visitor(browser, origin, { as: 'subject-a' }), { p, errors } = A;
   // 공연 화면은 닫힐 때 제가 들고 있던 본 기록을 적으므로, 다른 화면에서 넣는다
   await until(p, () => !!localStorage.getItem('lt72.keep11.owner')); await p.goto(origin + '/v51/space', { waitUntil: 'load' }); await until(p, () => typeof Store === 'object' && Store.nick === 'tester_a');
@@ -29,7 +29,7 @@ test('#3376 빠진 영상: 티켓 · 순간 · 본 기록이 빠진 영상을 �
   await p.locator('.walGo').click(); await p.locator('.walGo').waitFor(); await p.keyboard.press('Escape');
   await p.goto(origin + '/v51/vip/?list=sport', { waitUntil: 'load' }); await list(p); await kept(p, '이해하기 목록');
   // 빠진 영상을 가리키는 옛 주소는 목록을 연다. 재생기를 만들지 않는다
-  for (const q of ['?v=' + WHOLE, '?v=' + SEAT + '&t=351', '?v=' + WHOLE2 + '&hall=1']) { await p.goto(origin + '/v51/vip/' + q, { waitUntil: 'load' }); await list(p); await until(p, () => !!window.vip); assert.equal(await p.evaluate(() => vip.s.n), 0, q); await kept(p, q); }
+  for (const q of ['?v=' + WHOLE, '?v=' + SEAT + '&t=351', '?v=' + WHOLE2 + '&hall=1', '?v=' + GAME]) { await p.goto(origin + '/v51/vip/' + q, { waitUntil: 'load' }); await list(p); await until(p, () => !!window.vip); assert.equal(await p.evaluate(() => vip.s.n), 0, q); await kept(p, q); }
   // 자리 하나가 빠진 장면은 남은 눈으로 열린다
   const left = DATA.find((m) => m.이름 === '메시와 아르헨티나의 월드컵 우승').자리들; await p.goto(origin + '/v51/vip/?v=' + left[0].id, { waitUntil: 'load' }); await until(p, () => window.vip?.s.state === 'seat' && vip.s.ready); assert.equal(await p.evaluate((v) => vip.seats().some((s) => s.v === v), SEAT), false); await kept(p, '남은 눈', false);
   // 나의 공간의 [체험]

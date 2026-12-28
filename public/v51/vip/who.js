@@ -10,9 +10,9 @@
   tools.insertBefore(btn, tools.firstChild);
   var pane = document.createElement('div'); pane.id = 'pWho'; pane.className = 'pane'; side.appendChild(pane);
   var names = function(w){ if (!w) return []; var l = w.sport ? String(w.who).split(' · ').concat(STAR.test(w.seat) ? w.seat : []) : [].concat(w.seat || [], w.who); return l.map(function(n){ return n.trim(); }).filter(function(n, i, a){ return n && !NOT.test(n) && a.indexOf(n) === i; }); };
-  function show(){ var w = VIP9(), x = document.createElement('button'), h = document.createElement('div'); if (!w) return; x.className = 'btn sm x9'; x.type = 'button'; x.textContent = VW('ticket16'); x.onclick = function(){ VIP9.open(''); }; pane.replaceChildren(x, h);
-    Know.panel(h, {id: w.v, t: w.t, name: [w.who, w.song, w.seat].filter(Boolean).join(' '), who: names(w).map(function(n){ return {n: n, team: w.sport ? '' : w.group, sport: w.sport}; })}); }
+  function show(follow){ var w = VIP9(), x = document.createElement('button'), h = document.createElement('div'); if (!w) return; x.className = 'btn sm x9'; x.type = 'button'; x.textContent = '✕'; x.setAttribute('aria-label', VW('who4')); x.title = VW('who4'); x.onclick = function(){ VIP9.open(''); }; pane.replaceChildren(x, h);
+    Know.panel(h, {all: true, follow: !!follow, q: w.sport && w.ask || !follow && w.askS || '', id: w.v, t: w.t, f: w.f, name: [w.who, w.song, w.seat].filter(Boolean).join(' '), who: names(w).map(function(n){ return {n: n, team: w.sport ? '' : w.group, sport: w.sport}; })}); }
   btn.onclick = function(){ if (seat.dataset.open === 'who') { VIP9.open('tools'); return; } VIP9.open('who'); show(); };
   // 다른 사람 앞으로 옮기면 그 영상으로 바뀐다
-  var was = ''; new MutationObserver(function(){ var o = seat.dataset.open, w = VIP9(), k = w && w.v || ''; btn.setAttribute('aria-expanded', o === 'who' ? 'true' : 'false'); if (o === 'who' && k !== was && was) show(); was = k; }).observe(seat, {attributes: true, attributeFilter: ['data-open', 'data-el']});
+  var was = ''; new MutationObserver(function(){ var o = seat.dataset.open, w = VIP9(), k = w && w.v || ''; btn.setAttribute('aria-expanded', o === 'who' ? 'true' : 'false'); if (o === 'who' && k !== was && was) show(true); was = k; }).observe(seat, {attributes: true, attributeFilter: ['data-open', 'data-el']});
 })();
