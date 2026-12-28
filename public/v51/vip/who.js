@@ -10,9 +10,11 @@
   tools.insertBefore(btn, tools.firstChild);
   var pane = document.createElement('div'); pane.id = 'pWho'; pane.className = 'pane'; side.appendChild(pane);
   var names = function(w){ if (!w) return []; var l = w.sport ? String(w.who).split(' · ').concat(STAR.test(w.seat) ? w.seat : []) : [].concat(w.seat || [], w.who); return l.map(function(n){ return n.trim(); }).filter(function(n, i, a){ return n && !NOT.test(n) && a.indexOf(n) === i; }); };
-  function show(follow){ var w = VIP9(), x = document.createElement('button'), h = document.createElement('div'); if (!w) return; x.className = 'btn sm x9'; x.type = 'button'; x.textContent = '✕'; x.setAttribute('aria-label', VW('who4')); x.title = VW('who4'); x.onclick = function(){ VIP9.open(''); }; pane.replaceChildren(x, h);
-    Know.panel(h, {all: true, follow: !!follow, q: w.sport && w.ask || !follow && w.askS || '', id: w.v, t: w.t, f: w.f, name: [w.who, w.song, w.seat].filter(Boolean).join(' '), who: names(w).map(function(n){ return {n: n, team: w.sport ? '' : w.group, sport: w.sport}; })}); }
-  btn.onclick = function(){ if (seat.dataset.open === 'who') { VIP9.open('tools'); return; } VIP9.open('who'); show(); };
+  function show(follow){ var w = VIP9(); if (!w || w.blind) { pane.replaceChildren(); return; } var x = document.createElement('button'), h = document.createElement('div'); x.className = 'btn sm x9'; x.type = 'button'; x.textContent = '✕'; x.setAttribute('aria-label', VW('who4')); x.title = VW('who4'); x.onclick = function(){ VIP9.open(''); }; pane.replaceChildren(x, h);
+    var q9 = document.querySelector('#seat .ttl b'); Know.panel(h, {all: true, follow: !!follow, q: w.sport && w.ask || !follow && q9 && q9.dataset.q || '', id: w.v, t: w.t, f: w.f, name: [w.who, w.song, w.seat].filter(Boolean).join(' '), who: names(w).map(function(n){ return {n: n, team: w.sport ? '' : w.group, sport: w.sport}; })}); }
+  btn.onclick = function(){ if (seat.dataset.open === 'who') { VIP9.open('tools'); return; } VIP9.open('who'); show();
+    // 켜 두면 다음 영상도 이어서 나온다. 처음 두 번만 말한다
+    var n = 0; try { n = +localStorage.getItem('lt72.whoTip') || 0; if (n < 2) localStorage.setItem('lt72.whoTip', n + 1); } catch (e) {} if (n < 2 && window.VIPL9) setTimeout(function(){ if (seat.dataset.open === 'who') VIPL9.tip(VW('who5'), 4600); }, 900); };
   // 다른 사람 앞으로 옮기면 그 영상으로 바뀐다
   var was = ''; new MutationObserver(function(){ var o = seat.dataset.open, w = VIP9(), k = w && w.v || ''; btn.setAttribute('aria-expanded', o === 'who' ? 'true' : 'false'); if (o === 'who' && k !== was && was) show(true); was = k; }).observe(seat, {attributes: true, attributeFilter: ['data-open', 'data-el']});
 })();

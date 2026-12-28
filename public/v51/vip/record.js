@@ -3,7 +3,7 @@
 (function(){
   'use strict';
   var FONT = '"Pretendard Variable",Pretendard,system-ui,-apple-system,"Malgun Gothic",sans-serif';
-  var KO = {badge: 'VIP', sub: VW('app47'), stage: VW('app74'), seats: VW('record1'), kept: VW('record2'), none: VW('record3'), brand: VW('record4'), way: VW('record5'), eye: VW('record6'), eye2: VW('record7'), spot: VW('record8'), long: VW('record9'), longSpot: VW('record10'), first: VW('record11'), back: function(n, t){ return VW('record12', {n: n, v: t >= 1 ? ' · ' + span(t) : ''}); }};
+  var KO = {badge: VW('near60'), sub: VW('near61'), stage: VW('app74'), seats: VW('record1'), kept: VW('record2'), none: VW('record3'), brand: VW('record4'), way: VW('record5'), eye: VW('record6'), eye2: VW('record7'), spot: VW('record8'), long: VW('record9'), longSpot: VW('record10'), first: VW('record11'), back: function(n, t){ return VW('record12', {n: n, v: t >= 1 ? ' · ' + span(t) : ''}); }};
   function hex(c){ var n = parseInt(String(c || '#b699ff').slice(1), 16) || 0; return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
   function rgba(c, a){ return 'rgba(' + hex(c).join(',') + ',' + a + ')'; }
   function mix(c, k){ return 'rgb(' + hex(c).map(function(v){ return Math.round(k >= 0 ? v + (255 - v) * k : v * (1 + k)); }).join(',') + ')'; }
