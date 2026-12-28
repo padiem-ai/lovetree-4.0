@@ -27,7 +27,7 @@ export function rounds(k){
   const m=r.rows[0]={...r.rows[0]};r.rows=[m];let serverLands=[];r.skip=()=>k.allMissed(r)?k.next?.(r):wait();if(!Store.nick)land.code='';
   const pin=()=>{r.data={lands:r.sec!=null&&land.code?[[land.code,1]]:[],mine:land.code}};pin();
   function wait(){
-   show(r,m,{say:m.note,tail:land.code?'':'<select class="lands" aria-label="'+esc(T('country'))+'">'+landOptions('')+'</select>'},[[T('countryMap'),()=>Arcade.open('faces')],[T('iFell2'),press,true]]);$('.answers')?.classList.add('here');
+   show(r,m,{say:m.note,tail:land.code?'':'<select class="lands" aria-label="'+esc(T('country'))+'">'+landOptions('')+'</select>'},[[T('countryMap'),()=>Arcade.open('faces')],[T('iFell2'),press,true]]);
    const pick=$('.after .lands');if(pick)pick.onchange=()=>{land.code=pick.value;if(land.sent&&land.code)account.saveMyCountry(land.code.toLowerCase()).catch(()=>LT.toast(T('pleaseTryAgain')))};
    const live=alive();k.hook={end(){if(live())k.film?.play(m)}}
   }
@@ -64,7 +64,6 @@ export function rounds(k){
   const order=r.pack?[...Array(n).keys()]:mixed([...Array(n).keys()]),name=i=>r.rows[i].note||r.rows[i].videoTitle||clock(r.rows[i].hit);
   r.data={order,wins:[]};r.skip=()=>k.allMissed(r)?k.next?.(r):match(playing?0:1,true);let lv=0,pair=0,round=order.slice(),playing=0;
   function match(play,again=false){
-   if(pair*2+1>=round.length)return;      // 우승이 정해진 뒤에 늦게 누른 [다시 비교]
    playing=play;const two=[round[pair*2],round[pair*2+1]],i=two[play],year=r.rows[i].y||r.rows[i].year;
    if(again)r.rows[i]={...r.rows[i],momentKey:newKey()};
    stage(r,{m:r.rows[i],at:i,fixed:true,label:round.length===2?T('final'):T('roundOf',round.length)+' '+(pair+1)+' / '+round.length/2+(year?' · '+T('yearN',year):''),say:name(i),answers:two.map((x,j)=>'<button class="rival'+(j===play?' on':'')+'" data-pick="'+j+'">'+k.photo(r.rows[x])+'<b>'+esc(name(x))+'</b></button>').join('<em>VS</em>')});

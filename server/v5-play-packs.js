@@ -26,37 +26,7 @@ const LIST = {
     'first-h2h:1 first-svt:1 first-bp:1 first-illit:1 first-twice:1 first-nmixx:1 first-v:1 first-jimin:1 ' +
     'first-jk:1 first-jin:1 first-rm:1 first-suga:1 first-jhope:1'
 };
-// 11판에서 더한 편(#3376)
-const MORE = {
-  cup: 'cup-old:16 cup-trot:8 cup-kdrama:16 cup-pov:16 cup-ball:8 cup-pet:10 cup-live:8 cup-film:8 ' +
-    'cup-now:16 cup-movie:16 cup-sport:13 cup-g01:16 cup-g02:9 cup-g03:16 cup-g04:16 cup-g05:15 ' +
-    'cup-g07:8 cup-g08:16 cup-g09:15 cup-g11:13 cup-g12:14 cup-g13:9 cup-g14:13 cup-g15:16 ' +
-    'cup-g16:12 cup-g17:8 cup-g18:10 cup-g19:14 cup-g20:16 cup-g21:16 cup-g22:16 cup-g23:13 ' +
-    'cup-g24:16 cup-g25:13 cup-g26:16 cup-g27:12 cup-g28:12 cup-g29:16 cup-g30:10 cup-g31:16 ' +
-    'cup-g32:16 cup-g33:16 cup-g34:12 cup-g35:14 cup-g36:15 cup-g37:12 cup-g38:12 cup-g39:11 ' +
-    'cup-g40:16 cup-g41:16 cup-g42:14 cup-g43:16 cup-g44:8 cup-g45:12 cup-g46:16 cup-g47:11 ' +
-    'cup-g48:11 cup-g49:14 cup-g50:9 cup-g51:16 cup-g52:14 cup-g53:13 cup-g54:9 cup-g57:13 ' +
-    'cup-g58:16 cup-g59:12 cup-g60:12 cup-g62:14 cup-g63:10 cup-g64:16 cup-g66:13 cup-g67:9 ' +
-    'cup-g69:15 cup-rkm1:15 cup-rkm2:16 cup-rkf1:9 cup-rkf2:16',
-  v: 'who-old:18 v-old:24 scene-kdrama:15 who-pov:16 who-2002:4 scene-film:8 scene-now:16 scene-movie:16 ' +
-    'song-men:40 song-women:40 song-solo:40 song-trot:24 song-hybe:35 song-sm:35 song-jyp:20',
-  past: 'past-old:6',
-  binge: 'binge-old:7 binge-idol2:5 binge-trot:7 binge-kdrama:6 binge-pov:7 binge-cook:5 binge-live:7 binge-talk:5 ' +
-    'binge-god:5 binge-sport:6 binge-nfl:5 binge-g01:7 binge-g02:7 binge-g03:7 binge-g04:7 binge-g05:7 ' +
-    'binge-g06:7 binge-g07:7 binge-g08:7 binge-g09:7 binge-g10:6 binge-g11:7 binge-g12:7 binge-g13:7 ' +
-    'binge-g14:7 binge-g15:7 binge-g16:7 binge-g17:7 binge-g18:7 binge-g19:7 binge-g20:7 binge-g21:7 ' +
-    'binge-g22:7 binge-g23:7 binge-g24:7 binge-g25:7 binge-g26:7 binge-g27:7 binge-g28:7 binge-g29:7 ' +
-    'binge-g30:7 binge-g31:7 binge-g32:7 binge-g33:7 binge-g34:7 binge-g35:7 binge-g36:7 binge-g37:7 ' +
-    'binge-g38:7 binge-g39:7 binge-g40:7 binge-g41:7 binge-g42:7 binge-g43:7 binge-g44:7 binge-g45:7 ' +
-    'binge-g46:7 binge-g47:7 binge-g48:7 binge-g49:7 binge-g50:7 binge-g51:7 binge-g52:7 binge-g53:7 ' +
-    'binge-g54:7 binge-g55:6 binge-g56:6 binge-g57:7 binge-g58:7 binge-g59:7 binge-g60:7 binge-g61:7 ' +
-    'binge-g62:7 binge-g63:7 binge-g64:7 binge-g65:7 binge-g66:7 binge-g67:7 binge-g68:6 binge-g69:7 ' +
-    'binge-rkm1:10 binge-rkm2:10 binge-rkf1:9 binge-rkf2:10 binge-rkb:5',
-  yeo: 'yeo-wooseok:5 yeo-son:5',
-  first: 'first-wooseok:1',
-  laugh: 'laugh-pet:8'
-};
-export const V5_PLAY_PACKS = Object.freeze(Object.fromEntries([LIST, MORE].flatMap((set) => Object.entries(set)).flatMap(([game, list]) => list.split(' ').map((item) => {
+export const V5_PLAY_PACKS = Object.freeze(Object.fromEntries(Object.entries(LIST).flatMap(([game, list]) => list.split(' ').map((item) => {
   const [id, rows] = item.split(':');
   return [id, Object.freeze({ game, rows: Number(rows) })];
 }))));

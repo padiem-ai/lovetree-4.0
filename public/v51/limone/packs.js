@@ -1,9 +1,8 @@
 // #3180 놀이의 편: 놀이 여덟에서 누구와 놀지(그룹 · 멤버 · 섞어서) 먼저 고른다. 편마다 주소가 하나 있다(/v51/door?p=laugh-bts).
-//   이름표는 packs-index.mjs, 장면은 packs-data.mjs 와 11판에서 더한 packs-more.mjs(편을 열 때만 받는다). 판을 하는 것은 놀이판(arcade.js)이고 여기는 hooks 에 끼운다.
+//   이름표는 packs-index.mjs, 장면은 packs-data.mjs(편을 열 때만 받는다). 판을 하는 것은 놀이판(arcade.js)이고 여기는 hooks 에 끼운다.
 //   해 본 수와 다른 사람 결과는 서버가 센 것만 쓴다. 다섯 사람이 안 되면 서버가 주지 않고, 화면도 적지 않는다.
 //   문구가 한국어 사전에만 있어 한국어 화면에서만 나온다. 다른 말에서는 전처럼 그 놀이가 바로 열린다.
-import {PACKS,WHO,MORE} from './packs-index.mjs';
-import {PW} from './play-words.js';
+import {PACKS,WHO} from './packs-index.mjs';
 import {hooks} from './arcade.js';
 import {esc} from '/v5/limone/views/kit.js';
 import {lemon,keeper} from './pals51.js';
@@ -14,8 +13,8 @@ document.getElementById('arcade').shadowRoot.adoptedStyleSheets.push(css);
 const PAL={laugh:[3,'laugh','pangi'],cup:[1,'heart','rosie'],v:[4,'glasses','lime'],yeo:[2,'sleep','luna'],stop:[0,'wave','remi'],first:[1,'heart','rosie'],past:[6,'rewind','tori'],binge:[2,'sleep','luna']};
 const ko=()=>Lang.now==='ko',has=g=>ko()&&GAMES.includes(g),who=p=>WHO[p.by],gameName=g=>Arcade.name(g);
 const titleOf=p=>p.t||who(p)?.n||'',full=p=>(titleOf(p)+' · '+gameName(p.g)).slice(0,40),kindOf=p=>p.k||(who(p)?.of?'one':who(p)?.s||'mix');
-const extra=new Set(MORE),rule=p=>/^scene-/.test(p.p)?T('pk_rule.scene'):extra.has(p)&&(p.g==='cup'||p.g==='binge')?PW(p.g):T(`pk_rule.${p.g}`),round8=n=>2**Math.floor(Math.log2(n));
-const size=p=>extra.has(p)&&p.g==='cup'?T('pk_scenes',Math.min(16,p.n)):extra.has(p)&&p.g==='binge'?PW('videos',{n:p.n}):p.g==='laugh'?T('pk_scenes',p.n):p.g==='cup'?T('pk_stages',p.n):p.g==='v'?T('pk_questions',Math.min(p.pool||99,p.n)):p.g==='past'?p.y[0]+' → '+p.y[1]:p.g==='binge'?T('pk_songs',p.n):p.g==='yeo'?T('pk_scenesFew',T('fewN').split('|')[p.n]||p.n):T('pk_oneVideo');
+const rule=p=>/^scene-/.test(p.p)?T('pk_rule.scene'):T(`pk_rule.${p.g}`),round8=n=>2**Math.floor(Math.log2(n));
+const size=p=>p.g==='laugh'?T('pk_scenes',p.n):p.g==='cup'?T('pk_stages',p.n):p.g==='v'?T('pk_questions',Math.min(p.pool||99,p.n)):p.g==='past'?p.y[0]+' → '+p.y[1]:p.g==='binge'?T('pk_songs',p.n):p.g==='yeo'?T('pk_scenesFew',T('fewN').split('|')[p.n]||p.n):T('pk_oneVideo');
 const mixed=a=>{const l=a.slice();for(let i=l.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[l[i],l[j]]=[l[j],l[i]]}return l};
 const src=(m,big)=>'https://i.ytimg.com/vi/'+String(m.id).replace(/[^\w-]/g,'')+'/'+(m.still?(big?'hq':'mq')+m.still:big?'hqdefault':'mqdefault')+'.jpg';
 const pic=(m,big=false)=>'<span class="frame'+(big?'':' flat')+'"><img src="'+src(m,big)+'" loading="lazy" draggable="false" alt=""></span>';
@@ -23,7 +22,7 @@ hooks.still=m=>pic(m,true);
 
 // ---------- 장면 자료: 처음 여는 편에서 한 번만 받는다 ----------
 let rows=null,loading=null;
-const data=()=>rows?Promise.resolve(rows):loading??=Promise.all([import('./packs-data.mjs'),import('./packs-more.mjs')]).then(l=>rows=Object.assign({},...l.map(m=>m.ROWS)),e=>{loading=null;throw e});
+const data=()=>rows?Promise.resolve(rows):loading??=import('./packs-data.mjs').then(m=>rows=m.ROWS,e=>{loading=null;throw e});
 const rowsOf=id=>(rows?.[id]||[]).map((m,k)=>({...m,k}));
 
 // ---------- 해 본 수: 서버가 센 그대로. 1분에 한 번만 묻는다 ----------
@@ -62,16 +61,14 @@ function hello(id,from=null){
  if(!rows)data().then(()=>{if(last==='hello '+id&&k.$('.pkIntro .pkPile'))k.$('.pkPile').innerHTML=pile(rowsOf(id).slice(0,5))}).catch(()=>{})
 }
 // ---------- 편 고르기: 놀이로(g) 또는 한 그룹으로(w) ----------
-const KIND=[['','all'],['m','pk_men'],['f','pk_women'],['solo'],['old'],['show'],['pov'],['pet'],['one','pk_member'],['mix','pk_mix']];
-// [전체]: 처음의 편 둘에 11판에서 더한 편 하나씩 섞어 놓는다
-const blend=l=>{const a=l.filter(p=>!extra.has(p)),b=l.filter(p=>extra.has(p)),o=[];while(a.length||b.length)o.push(...a.splice(0,2),...b.splice(0,1));return o};
+const KIND=[['','all'],['m','pk_men'],['f','pk_women'],['one','pk_member'],['mix','pk_mix']];
 const mine=w=>PACKS.filter(p=>p.by===w||WHO[p.by]?.of===w),line=p=>LT.list(size(p),did(p)?T('pk_did',{n:did(p)}):'');
 let last='';
 function lobby(g='',w='',kind='',keep=null){
- const k=hooks.kit,all=g?blend(PACKS.filter(p=>p.g===g)):mine(w),kinds=KIND.filter(([x])=>!x||all.some(p=>kindOf(p)===x)),on=all.filter(p=>!kind||kindOf(p)===kind),mark=last=[g,w,kind].join();stuck=0;void data().catch(()=>{});
+ const k=hooks.kit,all=g?PACKS.filter(p=>p.g===g):mine(w),kinds=KIND.filter(([x])=>!x||all.some(p=>kindOf(p)===x)),on=all.filter(p=>!kind||kindOf(p)===kind),mark=last=[g,w,kind].join();stuck=0;void data().catch(()=>{});
  const card=p=>'<button type="button" class="pk" data-p="'+p.p+'"><span class="pkPic">'+k.photo(g?p.pic:p.pic2||p.pic)+(g?'':'<i>'+lemon(PAL[p.g][0])+'</i>')+'</span><b>'+esc(g?titleOf(p):p.t&&who(p)?p.t.replace(who(p).n+' ',''):(who(p)?.of?titleOf(p)+' ':'')+gameName(p.g))+'</b><small>'+esc(line(p))+'</small></button>';
  const own=g&&!kind?'<button type="button" class="pk pkMine"><span class="pkPic"><i>+</i></span><b>'+esc(T('makeWithMyVideo'))+'</b><small>'+esc(T('pk_makeSay'))+'</small></button>':'';
- k.pop('<div class="findBox pkBox"><div class="fbTop"><span class="friend">'+lemon(g?PAL[g][0]:0)+'</span><h2 id="dialogTitle">'+esc(g?gameName(g):WHO[w].n)+'</h2></div><p>'+esc(g?T(`pk_rule.${g}`):T('pk_pickGame'))+'</p>'+(g&&kinds.length>2?'<div class="fbKinds" role="group" aria-label="'+esc(T('pk_with'))+'">'+kinds.map(([x,t])=>'<button type="button" data-kind="'+x+'" aria-pressed="'+(x===kind)+'">'+esc(t?T(t):PW(x))+'</button>').join('')+'</div>':'')+'<div class="pkGrid">'+on.map(card).join('')+own+'</div></div>','round finding packs plain712');
+ k.pop('<div class="findBox pkBox"><div class="fbTop"><span class="friend">'+lemon(g?PAL[g][0]:0)+'</span><h2 id="dialogTitle">'+esc(g?gameName(g):WHO[w].n)+'</h2></div><p>'+esc(g?T(`pk_rule.${g}`):T('pk_pickGame'))+'</p>'+(g&&kinds.length>2?'<div class="fbKinds" role="group" aria-label="'+esc(T('pk_with'))+'">'+kinds.map(([x,t])=>'<button type="button" data-kind="'+x+'" aria-pressed="'+(x===kind)+'">'+esc(T(t))+'</button>').join('')+'</div>':'')+'<div class="pkGrid">'+on.map(card).join('')+own+'</div></div>','round finding packs plain712');
  // 편을 누르면 바로 시작한다(누른 것이라 소리가 난다). 8강과 16강을 고르는 월드컵만 첫 화면이 나온다.
  k.$$('[data-p]').forEach(b=>b.onclick=()=>{const p=by.get(b.dataset.p);if(sixteen(p))hello(p.p,()=>lobby(g,w,kind));else void start(p.p)});k.$$('[data-kind]').forEach(b=>b.onclick=()=>lobby(g,w,b.dataset.kind,b.dataset.kind));
  const make=k.$('.pkMine');if(make)make.onclick=()=>Arcade.make(g);
@@ -181,7 +178,7 @@ function make(t){
  if(!can(t))return false;const p=baseOf(t),kept=t.play.data?.rows||[],all=rowsOf(p.p);
  void remake({base:p.p,name:t.play.byHand?t.name:'',rows:t.play.byHand?t.moments:(p.g==='cup'||p.pool)&&all.length&&kept.length?kept.map(i=>all[i]).filter(Boolean):null});return true
 }
-globalThis.Packs51={rule:id=>by.has(id)?rule(by.get(id)):'',has,can,make,rows:id=>rowsOf(id),route,link,lobby,hello,start,end,ranked,src,prepare:async g=>{if(by.has(g))await data().catch(()=>{})},
+globalThis.Packs51={has,can,make,rows:id=>rowsOf(id),route,link,lobby,hello,start,end,ranked,src,prepare:async g=>{if(by.has(g))await data().catch(()=>{})},
  // 공유 그림에 쓸 것: 그 순간의 장면(어느 그림이 가까운지)과 이름
  art:async tree=>{const p=by.get(tree?.play?.pack);if(!p||!ko()||!tree.play.result||!['laugh','cup','v'].includes(p.g))return null;await data().catch(()=>{});
   return {game:p.g,by:titleOf(p),play:tree.play,moments:tree.moments.map(m=>({...m,still:rowsOf(p.p).find(x=>x.id===m.id&&Math.abs(x.start-m.start)<1)?.still||0}))}},

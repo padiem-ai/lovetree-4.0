@@ -31,7 +31,7 @@ test('#3376 체험: 다가가기는 한 공연의 자리들을 이어 틀고, �
   const { server, browser } = await start(t);
   for (const width of [1366, 390]) {
     const a = await lively(browser, server, width), { p } = a, got = []; p.on('request', (r) => { if (/limone\/near|\/v51\/dance\//.test(r.url())) got.push(new URL(r.url()).pathname); });
-    await p.goto(server.origin + '/v51/play'); await up(p); await p.locator('#plBody .plCards').waitFor(); assert.deepEqual(got, [], width + ': 체험을 열기 전에는 받지 않는다');
+    await p.goto(server.origin + '/v51/play'); await up(p); await p.locator('#plBody .pboxes').waitFor(); assert.deepEqual(got, [], width + ': 체험을 열기 전에는 받지 않는다');
     await p.evaluate(() => LT.light('light')); await p.locator('#menu [data-do=near]').click(); await p.locator('.nrTabs').waitFor();
     assert.deepEqual(await p.locator('.nrTabs button').allTextContents(), ['다가가기', '이해하기', '따라 하기']); assert.equal(await p.evaluate(() => document.documentElement.dataset.theme), 'dark', '공연장처럼 불을 끈다');
     await p.locator('.nrLive.on iframe').waitFor({ timeout: 25000 });

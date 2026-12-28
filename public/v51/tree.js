@@ -1347,7 +1347,7 @@ function commentHeadFor(r){
  function drawTalkWide(){
    const all=TalkWide.aim==='tree'&&!tree.mix,only=TalkWide.only,ms=tree.moments,mine=now(),count=list=>talkVisible(list).filter(r=>!r.deleted).length;
    if(all&&!moreBusy&&!moreBad&&[null,...ms.filter(m=>m!==mine&&m.comments)].some(m=>!others.has(m?m.momentKey:'')))void moreTalks();
-   const head=LT.el('header'),shut=LT.button('plain',T('close'),()=>{side='';paint();flowBtn?.focus({preventScroll:true})});head.append(LT.el('h3','',T('comment')),shut);
+   const head=LT.el('header'),shut=LT.button('plain',T('close'),()=>{side='';TalkWay.closed();paint();(wide()?$('twGo'):flowBtn)?.focus({preventScroll:true})});head.append(LT.el('h3','',T('comment')),shut);
    if(xlateOn===null&&!xlatePending)void translationOn().then(()=>{if(xlateOn&&side==='talk'&&tree)drawSide()});
    const tall=new Set(ms.filter(m=>m.vertical).map(m=>m.momentKey)),film=new Set(ms.filter(m=>m.id===mine.id).map(m=>m.momentKey)),every=[...rows,...[...others].filter(([k])=>k!==mine.momentKey).flatMap(([,l])=>l)].sort(TalkWide.byTime);
    const chips=LT.el('div','chips twChips'),chip=(k,text,n,on,f)=>{const b=LT.button('chip',text+(n?' '+n:''),f);b.type='button';b.dataset.chip=k;b.setAttribute('aria-pressed',String(on));chips.append(b)};
@@ -1396,6 +1396,7 @@ function commentHeadFor(r){
    else if(busyNow&&!threads.length)list.append(LT.el('li','nothing',T('loadingDots')));
    else if(!threads.length&&!words.length)list.append(LT.el('li','nothing',T('noCommentsYet')));
    const was=$('sidePanel').querySelector('.wideTalks')?.scrollTop||0,keepUndo=[...$('sidePanel').children].filter(n=>n.classList?.contains('community-comment-undo'));$('sidePanel').replaceChildren(head,chips,list,...keepUndo);list.scrollTop=was;
+   if(wide())TalkWay.side(list,talkVisible(show).filter(r=>!r.deleted).sort(TalkWide.byTime),tree.key+mine.momentKey+(all?'*':'')+only);      // [쌓이게]면 목록 자리에 하나씩 올라온다
    chips.querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest',inline:'nearest'});
    if(wantFocus){const target=[...list.children].find(x=>x.dataset.commentId===wantFocus);if(target){target.classList.add('talkFocus');if(talkFocus&&!talkFocusScrolled){talkFocused=wantFocus;talkFocusScrolled=true;talkFocus='';try{target.scrollIntoView({block:'center',inline:'nearest'})}catch{}}}else if(talkFocus&&!busyNow&&!bad&&rows.length)talkFocus=''}
  }
@@ -1769,7 +1770,9 @@ function commentHeadFor(r){
  function wipe(){
    mountSaySec(false);flushTrim();Pk?.off();
    BigWide.drop();NoteWide.drop();TalkWide.drop();others.clear();rowsAt='';moreRun++;moreBusy=moreBad=false;tried=false;span='cut';bound=0;TreeWide.drop();Order51.shut();stillGo?.remove();Detail.drop();endScene();flush();Memo.shut();src='';tree=null;rows=[];wants=false;side='';talkFocus='';talkFocused='';talkFocusScrolled=false;replyOpen.clear();if(popped){popped=false;popBox.hidden=true;document.documentElement.classList.remove('popOn')}loud=false;$('treePage').classList.remove('held','bigStage','wTalk','wMemo');setBig(false);toggleAt(false);exitFs();clearTimeout(jump);clearTimeout(heat);makePlayer.cool();screen.drop();Band.clear();$('momentMenu').hidden=true;$('shapeMenu').hidden=true;filmOn=false;$('film').hidden=true}
- return {open,refresh,can,change,look,feel,twinkle,play:(key,quiet=false)=>{const i=index(key);if(i<0)return;if(quiet){hush=true;loud=false;jumped=0}pick(i,true,quiet)},playAt:(key,t)=>{const i=index(key);if(i<0)return;atFrom=t;pick(i,true,false)},get quiet(){return !!tree&&screen.on&&still()},repaint:()=>{if(tree)paint()},      // play 의 quiet: 저절로 시작하는 재생 — 앞서 소리를 켰어도 소리 없이, 가운데 창을 띄우지 않고 그 자리에서 튼다. quiet: 지금 소리 없이 도는 중인가(모양 안의 소리 단추가 읽는다)
+ // 댓글 보기(talkwide.js 의 TalkWay)에서 고른 대로 오른쪽 댓글 칸을 펴고 접는다
+ const talkSide=v=>{if(!tree||!spot())return;if(v){strip='flow';if(side!=='talk'){$('seeTalk').click();return}}else if(side==='talk')side='';paint()};
+ return {open,refresh,can,change,look,talkSide,feel,twinkle,play:(key,quiet=false)=>{const i=index(key);if(i<0)return;if(quiet){hush=true;loud=false;jumped=0}pick(i,true,quiet)},playAt:(key,t)=>{const i=index(key);if(i<0)return;atFrom=t;pick(i,true,false)},get quiet(){return !!tree&&screen.on&&still()},repaint:()=>{if(tree)paint()},      // play 의 quiet: 저절로 시작하는 재생 — 앞서 소리를 켰어도 소리 없이, 가운데 창을 띄우지 않고 그 자리에서 튼다. quiet: 지금 소리 없이 도는 중인가(모양 안의 소리 단추가 읽는다)
    rest:()=>screen.pause(),resume(){if(screen.on)screen.resume();return screen.on},show:key=>{const i=index(key);if(i>=0){pick(i,false);rest()}},get tried(){return tried},
    drop(){++turn;loading=0;waiting=[];hold('');leaveTree()},
    menuBack,

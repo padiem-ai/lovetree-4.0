@@ -1,4 +1,4 @@
-// 놀이 카드 · 놀이 상자 줄(디자인 11판 card.js 의 놀이 부분. 상자 줄은 v7.12 의 것으로 11판 화면에는 나오지 않는다). 놀이 화면(plays.js)이 쓴다. 모양은 playcard51.css.
+// 놀이 카드 · 놀이 상자 줄(디자인 v7.12 card.js 의 놀이 부분과 astra.js). 놀이 화면(plays.js)이 쓴다. 모양은 playcard51.css.
 //   카드 = 그림(뜻이 보이는 그림 다섯은 /v5/limone/assets/play 의 SVG, 나머지는 친구) + 이름 + 무엇이 남는지. 누르면 그 놀이, [+] 는 내 영상으로 만들기.
 //   그림 안의 빈칸에는 내가 담은 순간과 내가 고른 사람의 순간만 사진으로 넣고, 모자란 칸은 친구가 채운다.
 import {boards,moments} from '/v5/limone/data.js';
@@ -68,16 +68,12 @@ async function art(b,p,id){
 }
 const HUE=['#ff9dbb','#a9b8ff','#ffc861','#8fdcc0','#d3b3ff','#8fd0ff','#ffb08f'];
 function pal(p,n){const i=el('img');p.style.setProperty('--c',HUE[n%7]);i.src='/v5/lemon/'+PALS[n*3%PALS.length]+'.png';i.alt='';p.replaceChildren(i)}
-// 11판: 놀이 열두 가지는 그 놀이가 어떤 모양인지 보이는 그림 한 장(/v51/limone/play/)을 쓴다.
-const SHOTS=new Set(['whothis','first','cup','kin','binge','yeo','laugh','v','past','talk','stop','relay']);
-function shot(p,id){const i=el('img');i.src='/v51/limone/play/'+id+'.webp';i.alt='';i.decoding='async';p.append(i)}
 // 놀이 카드 여러 장: 그림이 따로 없는 놀이는 차례대로 다른 친구가 선다.
 export function cards(ids){
  let turn=0;
  return ids.filter(id=>Arcade.name(id)).map(id=>{
-  const w=el('div','playWrap'),b=button('vCard pile gameCard','',()=>Arcade.open(id)),p=el('span',SHOTS.has(id)?'vPic shot':ART[id]?'vPic art':'vPic pal');b.dataset.game=id;b.append(p);
-  if(SHOTS.has(id)){shot(p,id);b.classList.add('in')}
-  else if(ART[id]){p.dataset.art=ART[id];void art(b,p,id)}else{pal(p,turn++);b.classList.add('in')}
+  const w=el('div','playWrap'),b=button('vCard pile gameCard','',()=>Arcade.open(id)),p=el('span',ART[id]?'vPic art':'vPic pal');b.dataset.game=id;b.append(p);
+  if(ART[id]){p.dataset.art=ART[id];void art(b,p,id)}else{pal(p,turn++);b.classList.add('in')}
   b.append(el('strong','',Arcade.name(id)),el('small','',leaves(id)));
   const plus=button('makePlus','+',e=>{e.stopPropagation();Arcade.make(id)},T('makeWithMyVideo'));plus.dataset.make=id;w.append(b,plus);return w
  })

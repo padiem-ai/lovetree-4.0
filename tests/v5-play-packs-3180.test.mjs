@@ -8,17 +8,14 @@ import { createV5PlayCountsRepo } from '../server/db/v5-play-counts-postgres.js'
 import { createV5PlaysRepo } from '../server/db/v5-plays-postgres.js';
 import { createMemoryV5PlayCountsRepo } from '../server/testing/memory-v5-play-counts-repo.js';
 import { createMemoryV5PlaysRepo } from '../server/testing/memory-v5-play-repo.js';
-import { PACKS, WHO, MORE } from '../public/v51/limone/packs-index.mjs';
-import { ROWS as BASE_ROWS } from '../public/v51/limone/packs-data.mjs';
-import { ROWS as MORE_ROWS } from '../public/v51/limone/packs-more.mjs';
+import { PACKS, WHO } from '../public/v51/limone/packs-index.mjs';
+import { ROWS } from '../public/v51/limone/packs-data.mjs';
 
 const P = 'lovetree', bad = (f) => assert.throws(f, (e) => e.status === 400);
-const ROWS = { ...BASE_ROWS, ...MORE_ROWS };
 const play = (game, more = {}) => ({ clientKey: 'k-' + game, game, result: '결과', ...more });
 
 test('#3180 화면의 편과 서버 목록이 같다: 번호 · 놀이 · 장면 수, 그리고 표가 받는 모양', () => {
-  assert.equal(PACKS.length, 166 + MORE.length); assert.equal(new Set(PACKS.map((p) => p.p)).size, PACKS.length, '번호가 겹치지 않는다');
-  assert.deepEqual(Object.keys(MORE_ROWS).filter((k) => BASE_ROWS[k]), []);
+  assert.equal(PACKS.length, 166);
   assert.deepEqual(Object.fromEntries(PACKS.map((p) => [p.p, { game: p.g, rows: p.n }])), JSON.parse(JSON.stringify(V5_PLAY_PACKS)));
   assert.deepEqual(Object.keys(ROWS).sort(), PACKS.map((p) => p.p).sort());
   for (const p of PACKS) {

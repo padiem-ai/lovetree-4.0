@@ -16,7 +16,6 @@ import * as Astra84 from './astra84.js';
 import {scene as draw,GENRES} from './scene.js';
 import {keeper,mood,lemon} from './pals51.js';
 import {rounds} from './rounds.js';
-import {PW} from './play-words.js';
 export const catalog=new Map();
 for(const {default:g} of await Promise.all(ids.map(id=>import('/v5/limone/games/'+id+'/index.js'))))catalog.set(g.id,g);
 export const land=await sheet('/v5/limone/land.css','/v5/limone/land-play.css','/v5/limone/land-tree.css');
@@ -95,13 +94,11 @@ function stage(r,{m=null,at=r.at,label='',say,tail='',answers='',extra='',fixed=
  const shade=()=>{world.classList.toggle('night',sc.dark);world.classList.toggle('light',!sc.dark)};shade();
  // 머리줄은 하나뿐: 작은 친구 얼굴(누르면 입버릇 한 줄), 이름, 몇 번째인지. 나머지 단추는 옆(폰은 맨 아래)에.
  const from=r.incoming?null:home(g.id);
- $('.bar').innerHTML=(from?'<button class="backTo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.300" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>'+esc(r.pack?T('otherPack'):history.state?.root?T(from[1]):PW('back'))+'</span></button>':'')+'<button class="guide" aria-label="'+esc(b.name)+'">'+lemon(b.idx)+'</button><h2 id="dialogTitle" data-board="'+g.id+'">'+titleHtml(r)+'</h2><small class="count">'+esc(label)+'</small>'+(n>1&&!r.deck&&!fixed?'<div class="steps">'+r.rows.map((_,i)=>'<i class="'+(i===at?'now':i<at?'passed':'')+'"></i>').join('')+'</div>':'');
+ $('.bar').innerHTML=(from?'<button class="backTo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.300" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>'+esc(r.pack?T('otherPack'):T(from[1]))+'</span></button>':'')+'<button class="guide" aria-label="'+esc(b.name)+'">'+lemon(b.idx)+'</button><h2 id="dialogTitle" data-board="'+g.id+'">'+titleHtml(r)+'</h2><small class="count">'+esc(label)+'</small>'+(n>1&&!r.deck&&!fixed?'<div class="steps">'+r.rows.map((_,i)=>'<i class="'+(i===at?'now':i<at?'passed':'')+'"></i>').join('')+'</div>':'');
  $('.stTools').innerHTML=(canMake(r)?'<button class="chip yes makeMine" id="alter">+ '+esc(r.pack?T('rm_go'):T('makeWithMyVideo'))+'</button>':'')+extra
   +(m?(pause?'<button class="chip" id="filmPlay"></button>':'')+'<button class="chip" id="sound"></button><label class="stVol" title="'+esc(T('volume'))+'"><input type="range" id="vol" min="0" max="100" step="5" aria-label="'+esc(T('volume'))+'"></label>'+(['stop','first'].includes(g.id)?'':'<button class="chip" id="goOn">'+esc(T('segGo'))+'</button>')+origin(m):'')
-  +(r.bare?'':'<button class="chip" id="mood" aria-expanded="false">'+esc(T('genre'))+'</button>')+(r.incoming||r.custom||r.pack?'':'<button class="chip howTo" aria-label="'+esc(T('howTo'))+'">?</button>')
+  +(r.bare?'':'<button class="chip" id="mood" aria-expanded="false">'+esc(T('genre'))+'</button>')+(r.incoming||r.custom?'':'<button class="chip howTo" aria-label="'+esc(T('howTo'))+'">?</button>')
   +'<div class="moods" hidden>'+[['',T('asItWas')],...GENRES].map(([k,t])=>'<button class="chip" data-mood="'+k+'" aria-pressed="'+((r.genre||'')===k)+'">'+esc(t)+'</button>').join('')+'</div>';
- // 휴대폰: 아래 도구 줄은 [··] 안으로(디자인 11판). 자주 쓰는 소리와 만들기만 밖에 둔다
- if(innerWidth<761){const tools=$('.stTools');tools.classList.remove('open9');if([...tools.children].filter(x=>x.id!=='filmPlay').length>3){const m9=document.createElement('button');m9.type='button';m9.className='chip more9';m9.textContent='··';m9.setAttribute('aria-label',PW('more'));m9.setAttribute('aria-expanded','false');m9.onclick=()=>m9.setAttribute('aria-expanded',String(tools.classList.toggle('open9')));tools.append(m9)}}
  if($('.backTo'))$('.backTo').onclick=()=>{if(r.pack&&globalThis.Packs51){Packs51.lobby(g.id);return}leave()};
  Astra84.bindGuide($('.bar .guide'),b);
  if($('#alter'))$('#alter').onclick=()=>{if(r.pack)hooks.remakeFrom(r);else make(g.id,r.rows)};
