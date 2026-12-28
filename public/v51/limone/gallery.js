@@ -14,7 +14,7 @@ const ALL=[...run(at('p2_intro'),at('p2_atz7')),DENY,BINGE,...['tt_all','mx_bts'
 const FIRST=['p2_atz4','p2_rsc0','p2_bts0','p2_rsc1','p2_atz3','p2_rsc2','p2_drama','p2_atz0','p2_animal','p2_sport','p2_rsc4','p2_atz1'].map(at),BACK=[at('p2_movie'),at('p2_live'),at('p2_toon'),DENY];
 export const PICKS=[...FIRST,...ALL.filter(i=>!FIRST.includes(i)&&!BACK.includes(i)),...BACK];
 // 한 그루, 여러 모습의 칸마다 여는 예시
-const EXAMPLE={blossom:DENY,starry:BINGE,'love:0':at('sc_lime'),'love:1':at('sc_sun'),'love:2':at('sc_flw'),bloom:at('sc_blm'),vine:at('sc_vin'),'mind:ring':at('sc_mnA'),'mind:line':at('sc_mnB'),index:at('sc_shA'),statue:at('sc_shB'),board:at('sc_brd'),calendar:at('sc_cal'),lp:at('sc_lp'),book:at('sc_book'),shelf:at('sc_book'),wall:at('sc_wall'),'love:8':at('sc_shB'),'love:9':at('tt_girl'),list:at('tt_all')};
+const EXAMPLE={blossom:at('p2_rsc0'),starry:BINGE,'love:0':at('sc_lime'),'love:1':at('sc_sun'),'love:2':at('sc_flw'),bloom:at('sc_blm'),vine:at('sc_vin'),'mind:ring':at('sc_mnA'),'mind:line':at('sc_mnB'),index:at('sc_shA'),statue:at('sc_shB'),board:at('sc_brd'),calendar:at('sc_cal'),lp:at('sc_lp'),book:at('sc_book'),shelf:at('sc_book'),wall:at('sc_wall'),'love:8':at('sc_shB'),'love:9':at('tt_girl'),list:at('tt_all')};
 // 보드 예시의 실
 const TIES=[[0,1,'같은 날 봤어'],[1,2,'이 표정 이어짐'],[0,3,'여기서 입덕'],[3,4,'다시 보기'],[4,5,'최애 순간']].map(([a,b,why])=>({a:'s-sc_brd00'+a,b:'s-sc_brd00'+b,why}));
 // ---------- 칸 ----------

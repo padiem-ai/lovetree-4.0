@@ -14,6 +14,8 @@ const CITRON=(c,l)=>'<g transform="rotate(-24 20 22)"><path fill="'+c+'" d="M3 2
 const SLICE=(c,l)=>'<circle cx="20" cy="21" r="16" fill="'+c+'"/><circle cx="20" cy="21" r="12.800" fill="#fffdf6"/><g fill="'+c+'">'+[0,60,120,180,240,300].map(a=>'<path d="M20 19.400 16.300 12.300Q20 8.400 23.700 12.300Z" transform="rotate('+a+' 20 21)"/>').join('')+'</g><path fill="'+l+'" d="M27 6c1-4.500 5.500-7 11-5-1 4.800-5.500 7-11 5Z"/>';
 const BLOOM=(c,l)=>CITRON(c,l)+'<g fill="#fff">'+[0,72,144,216,288].map(a=>'<ellipse cx="30" cy="25" rx="2.800" ry="4" transform="rotate('+a+' 30 29)"/>').join('')+'</g><circle cx="30" cy="29" r="2.200" fill="#ffc93c"/>';
 const DOTS={lemon:CITRON('#ffd93b','#86bf5a'),orange:SLICE('#ffab4a','#86bf5a'),sky:CITRON('#8fb8ff','#5fb98f'),mint:SLICE('#5fd0bb','#3f9d7f'),lilac:BLOOM('#b9a8ff','#86bf5a'),pink:BLOOM('#ff8fb1','#86bf5a'),lime:SLICE('#b7da4f','#5fa34a')};
+// 제목 끝의 열매: 글자마다 오른쪽 여백이 달라, 눈에 보이는 틈을 재서 모두 같게(글자 크기의 0.1) 맞춘다
+const GAP9=.1,gap9=()=>{const cv=gap9.c??=document.createElement('canvas').getContext('2d');for(const d of root.querySelectorAll('.ldot,#hello h1 span')){const h=d.closest('h1,h2');if(!h?.getClientRects().length)continue;d.style.animation='none';requestAnimationFrame(()=>{d.style.animation=''});let t=null;const w=document.createTreeWalker(h,4);for(let n;n=w.nextNode();)if(d.compareDocumentPosition(n)&2&&n.textContent.trim()&&!n.parentElement.closest('.peek')&&n.parentElement.getClientRects().length)t=n;if(!t)continue;const s=t.textContent.trimEnd(),r=document.createRange();r.setStart(t,s.length-1);r.setEnd(t,s.length);const c=getComputedStyle(t.parentElement),fs=parseFloat(c.fontSize),b=r.getBoundingClientRect(),dot=d.matches('span');cv.font=c.fontWeight+' '+fs+'px '+c.fontFamily;const ink=b.left+cv.measureText(s.at(-1)).actualBoundingBoxRight,at=dot?d.getBoundingClientRect().left-cv.measureText('.').actualBoundingBoxLeft:Math.min(...[...d.firstChild.children].map(x=>x.getBoundingClientRect()).filter(x=>x.width).map(x=>x.left));if(!isFinite(at))continue;d.style.marginLeft=(parseFloat(getComputedStyle(d).marginLeft)+GAP9*fs-(at-ink)).toFixed(2)+'px'}};
 const ldot=k=>'<i class="ldot" aria-hidden="true"><svg viewBox="0 0 40 40">'+DOTS[k]+'</svg></i>',lem=i=>i===6?'<span class="lemon rewind" aria-hidden="true"></span>':lemon(i);      // 일곱째 또리는 그림이 따로 있다
 const ko=Lang.now==='ko',say=(fresh,old)=>T(ko?fresh:old),bare=s=>esc(s.replace(/[.\u3002]$/,''));      // 새 글은 한국어 사전에만 있어 다른 말에서는 전의 글을 쓴다
 const peek=(who,id)=>'<button type="button" class="peek" data-bot="'+id+'" aria-label="'+esc(DW('say'))+'">'+lem(who)+'</button>',ttl=(text,who,k,id)=>peek(who,id)+'<b class="tx">'+bare(text)+'</b>'+ldot(k);
@@ -26,10 +28,11 @@ root.innerHTML=`<div class="land">
  <section id="hello" class="dark"><div class="sky"></div>
   <div class="intro"><div id="family"></div><h1>${ko?esc(DW('title')):bare(T('startWithAMomentYou'))}<span>.</span></h1><p class="lead">${ko?esc(DW('lead1'))+' <br><em>'+esc(DW('lead2'))+'</em>':''}</p>
    <form id="first"><input type="text" inputmode="url" placeholder="${esc(ko&&innerWidth<=760?DW('paste'):T('pasteAYoutubeLink'))}" aria-label="${esc(T('pasteAYoutubeLink'))}" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="pill primary">${esc(T('save'))}</button></form>
+   ${ko?'<button type="button" class="credit9" aria-expanded="false"><i></i><span><b>'+esc(DW('cr1'))+'</b><small>'+esc(DW('cr2'))+' <em>'+esc(DW('cr3'))+'</em>'+esc(DW('cr4'))+'</small></span></button>':''}
    <button class="chip" id="draftBack" hidden></button></div>
   <button class="circle" id="motion"></button>
   <button class="down" data-go="easy" aria-label="${esc(DW('easyT'))}">${icon('down')}</button></section>
- ${one('easy','dark',DW('easyT'),3,'pink',esc(DW('easyS')),'easyShow')}</section>
+ ${one('easy','dark',DW('easyT'),3,'pink',esc(DW('easyS')),'easyShow')}${ko?'<ul class="credit11" aria-label="'+esc(DW('crList'))+'"><li><b>'+esc(DW('crA'))+'</b><span>'+DW('crAs').split('|').map(esc).join('<br>')+'</span></li>'+[['crB','crBs'],['crC','crCs']].map(([a,b])=>'<li><b>'+esc(DW(a))+'</b><span>'+esc(DW('crBy'))+' <br><em>'+esc(DW('crCh'))+'</em>'+esc(DW(b))+'</span></li>').join('')+'</ul>':''}</section>
  ${one('chan','paper',DW('chanT'),1,'orange',esc(DW('chanS1'))+' <em>'+esc(DW('chanS2'))+'</em>','chanShow')}</section>
  ${one('vip','dark',DW('vipT'),4,'lilac',esc(DW('vipS1'))+' <em>'+esc(DW('vipS2'))+'</em>','vipShow','seatShow')}<div class="tools tourMake"><button type="button" class="pill primary" data-near="/v51/vip/?list=1">${esc(DW('vipGo'))}</button></div></section>
  ${one('eye','paper',DW('eyeT'),0,'sky',esc(DW('eyeS1'))+' <em>'+esc(DW('eyeS2'))+'</em>','eyeShow','seatShow')}<div class="tools tourMake"><button type="button" class="pill primary" data-near="/v51/vip/?list=sport">${esc(DW('eyeGo'))}</button></div></section>
@@ -41,7 +44,7 @@ root.innerHTML=`<div class="land">
  <section id="moment" class="dark"><div class="mHead"><h2 class="ttl">${ttl(say('door51_feel','saveTheMomentsThatMoved'),6,'sky','moment')}</h2><p>${esc(say('door51_link','andTheyConnectInto'))} <em>${esc(T('aStoryOfYourOwn'))}</em>${['ko','ja'].includes(Lang.now)?esc(say('door51_sign','sign')):''}</p></div><div id="tour"></div><div class="tools tourMake"><button type="button" class="pill primary" data-go="hello">${icon('plant')} ${esc(T('iWantToMakeOne'))}</button></div></section>
  <section id="plays" class="dark"><h2 class="ttl">${ttl(T('door51_plays'),5,'mint','plays')}</h2><div id="playGrid"></div></section>
  <section id="styles" class="paper"><div class="oneTree"><h2 class="ttl">${ttl(T('oneTreeManyLooks'),2,'lilac','styles')}</h2><div id="shapeGrid"></div></div>
-  <footer><span>LoveTree <small>by Limone</small></span><a class="old41" data-to41 href="/v41/" aria-label="${esc(T('to41goLabel'))}">${esc(T('to41go'))}</a><button type="button" data-notice>${esc(say('door51_notices','notices'))}</button><button type="button" data-go="hello">${esc(T('backToTop'))} ${icon('up')}</button></footer><slot name="foot"></slot></section>
+  ${ko?'<p class="credit10">'+esc(DW('crEnd'))+'</p>':''}<footer><span>LoveTree <small>by Limone</small></span><nav class="foot9">${ko?'<button type="button" data-how>'+esc(DW('how'))+'</button>':''}<button type="button" data-notice>${esc(say('door51_notices','notices'))}</button><a class="old41" data-to41 href="/v41/" aria-label="${esc(T('to41goLabel'))}">${esc(T('to41go'))}</a></nav><button type="button" data-go="hello">${esc(T('backToTop'))} ${icon('up')}</button></footer><slot name="foot"></slot></section>
 </main></div>`;
 const $=s=>root.querySelector(s),$$=s=>[...root.querySelectorAll(s)];
 const world=root.firstElementChild,sections=$$('section'),trees=PICKS.map(i=>SITE.trees[i]);      // trees: 대문에 서는 차례. 여는 번호는 PICKS 에 있다
@@ -71,7 +74,7 @@ $('#motion').onclick=()=>pause(!still);pause(still);
 const FAMILY=[[3,'pangi','iSawThatSmile','#ffdbad'],[6,'tori','ohThisIsWhereI','#cedffd'],[2,'luna','justOneMoreForReal','#e3dbff'],[4,'lime','waitTheLeftEyebrow','#ddefa1'],[5,'moni','myReplyIsThisScene','#bfece7'],[0,'remi','iPickThisYou','#ffeb97'],[1,'rosie','didItHitYouRight','#ffd4d7']],HEX=new Map(FAMILY.map(f=>[f[0],f[3]]));
 $('#family').innerHTML=FAMILY.map(([i,name,line,hex],n)=>'<button type="button" class="buddy" aria-label="'+esc(T(name)+' · '+T(line))+'" data-guide="'+i+'" style="--d:-'+n*.28+'s;--c:'+hex+'"><em aria-hidden="true"><b>'+esc(T(name))+'</b>'+esc(T(line))+'</em>'+lem(i)+'</button>').join('');
 let greet=null;const hello=(b,i)=>(greet??=import('./door-hello.js')).then(m=>m.hello(b,i),()=>{greet=null});
-$$('[data-guide]').forEach(b=>b.onclick=()=>{void hello(b,+b.dataset.guide);if(typeof Steps51==='object')Steps51.next()});
+$$('[data-guide]').forEach(b=>b.onclick=()=>{storeLocal('door.tap','1');void hello(b,+b.dataset.guide);if(typeof Steps51==='object')Steps51.next()});
 // 배경의 카드: 천천히 흐른다. 손으로 끌 수 있고, 놓으면 그 자리에서 다시 흐른다. 누르면 그 트리로 간다.
 const sky=$('.sky'),tilt=[-8,9,12,5,-7,11,4,-10,7,-5,10,-9];
 const first=[[4,14],[74,8],[11,72],[73,70],[90,41],[-9,43],[46,86],[31,-7],[57,22],[22,40],[84,88],[63,-6]];
@@ -79,8 +82,9 @@ const first=[[4,14],[74,8],[11,72],[73,70],[90,41],[-9,43],[46,86],[31,-7],[57,2
 const small=matchMedia('(max-width:600px)');
 let cards=[];const float=()=>first.map(([x,y],i)=>{
  const t=trees[i%trees.length],el=LT.el('figure');
- el.innerHTML='<button aria-label="'+esc(LT.list(T('lovetreePick'),t.name))+'">'+photo(t.moments[0],!small.matches)+'</button>';el.style.setProperty('--r',tilt[i]+'deg');sky.append(el);
- const c={el,x:x/100,y:y/100,vx:0,vy:0,speed:.0062+(i%3)*.0024,phase:i*1.7,t:i,hold:false};
+ el.innerHTML='<button aria-label="'+esc(LT.list(T('lovetreePick'),t.name))+'">'+photo(t.moments[0],!small.matches)+'</button>'+(ko?'<em class="tip9" aria-hidden="true">'+esc(DW('tipPull'))+'</em>':'');el.style.setProperty('--r',tilt[i]+'deg');sky.append(el);
+ const tip=k=>{if(ko)el.lastChild.textContent=DW(k)};
+ const c={el,tip,x:x/100,y:y/100,vx:0,vy:0,speed:.0062+(i%3)*.0024,phase:i*1.7,t:i,hold:false};
  el.onpointerdown=e=>{
    if(e.button)return;
    let last=[e.clientX,e.clientY,e.timeStamp],far=0;c.hold=true;c.vx=c.vy=0;el.classList.add('held');el.setPointerCapture(e.pointerId);
@@ -92,7 +96,7 @@ let cards=[];const float=()=>first.map(([x,y],i)=>{
      el.onpointermove=el.onpointerup=el.onpointercancel=null;c.hold=false;el.classList.remove('held');
      if(e.timeStamp-last[2]>90)c.vx=c.vy=0;
      // 원본: 12-2 리빙미디어스피어 focusMedia 48 — 한 번은 앞으로, 앞에 온 것을 또 누르면 연다. 놓으면 0.94 로 미끄러진다.
-     if(e.type==='pointerup'&&far<7){if(c.front)openTree(c.t%trees.length);else{for(const o of cards){o.front=o===c;o.el.classList.toggle('front',o.front)}c.vx=c.vy=0}}else if(far>=7&&c.front){c.front=false;el.classList.remove('front')}
+     if(e.type==='pointerup'&&far<7){if(c.front)openTree(c.t%trees.length);else{for(const o of cards){o.front=o===c;o.el.classList.toggle('front',o.front);o.tip(o.front?'tipOpen':'tipPull')}c.vx=c.vy=0}}else if(far>=7){pull?pull.moved():storeLocal('door.pull','1');if(c.front){c.front=false;el.classList.remove('front');tip('tipPull')}}
    }
  };
  // 글쇠로도 연다.
@@ -100,6 +104,8 @@ let cards=[];const float=()=>first.map(([x,y],i)=>{
  return c
 });
 const place=c=>{const bob=still||c.hold?0:Math.sin(performance.now()/(slow?5200:2600)+c.phase)*(slow?3:9);c.el.style.transform='translate('+(c.x*innerWidth).toFixed(1)+'px,'+(c.y*host.clientHeight+bob).toFixed(1)+'px) rotate(var(--r))'};
+// 사진은 끌리고 누르면 열린다는 것을 친구가 뛰어가 보여 준다(글이 한국어뿐이라 한국어에서만)
+let pull=null;if(ko)(globalThis.requestIdleCallback||setTimeout)(()=>void import('./door-pull.js').then(m=>{pull=m.pull9({root,host,cards:()=>cards,place:c=>place(c),free:()=>free()&&awake&&!still,lemon:lem})},()=>{}));      // 첫 그림이 선 뒤에 받는다
 let tick=0;
 function drift(now){
  const dt=Math.min(.05,(now-tick)/1000);tick=now;
@@ -124,8 +130,9 @@ $('#draftBack').onclick=()=>LT.go('/new');
 const come=()=>{const k=Store.nick?'comeIn':'come';$('#come').innerHTML='<b>'+esc(DW(k))+'</b><span>'+esc(DW(k+'Go'))+'</span>'};$('#come').onclick=()=>LT.go('/trees');
 
 // ---------- 누군가의 트리 ----------
-const stack=t=>{const n=t.moments.length;return '<span class="stack">'+[2,1,0].map(i=>photo(t.moments[i%n],true)).join('')+'</span>'};
-const piles=()=>{$('#piles').innerHTML=trees.map((t,i)=>{const n=t.characterId==='rewind'?6:Math.max(0,LEMONS.indexOf(t.characterId));return '<button data-tree="'+i+'" class="pile" data-example="1">'+later(stack(t))+'<em class="rec" style="--c:'+HEX.get(n)+'">'+lem(n)+'<span>'+esc(T('door51_pick'))+'</span></em><b>'+esc(t.name)+'</b><small>'+esc(t.who)+'<i>'+(t.who?' · ':'')+esc(T('momentsN',t.n||t.moments.length))+'</i></small></button>'}).join('');
+// 앞에 나온 트리와 같은 그림이 표지로 또 나오지 않게
+let shown9=new Set;const stack=t=>{const n=t.moments.length,l=[...t.moments.keys()],w=l.filter(i=>!shown9.has(t.moments[i].id)),o=[...w,...l.filter(i=>!w.includes(i))];shown9.add(t.moments[o[0]].id);return '<span class="stack">'+[2,1,0].map(i=>photo(t.moments[o[i%n]],true)).join('')+'</span>'};
+const piles=()=>{shown9=new Set;$('#piles').innerHTML=trees.map((t,i)=>{const n=t.characterId==='rewind'?6:Math.max(0,LEMONS.indexOf(t.characterId));return '<button data-tree="'+i+'" class="pile" data-example="1">'+later(stack(t))+'<em class="rec" style="--c:'+HEX.get(n)+'">'+lem(n)+'<span>'+esc(T('door51_pick'))+'</span></em><b>'+esc(t.name)+'</b><small>'+esc(t.who)+'<i>'+(t.who?' · ':'')+esc(T('momentsN',t.n||t.moments.length))+'</i></small></button>'}).join('');
 $$('[data-tree]').forEach(b=>b.onclick=()=>openTree(+b.dataset.tree))};
 $$('[data-slide]').forEach(b=>b.onclick=()=>$('#piles').scrollBy({left:+b.dataset.slide*$('#piles').clientWidth*.79,behavior:'smooth'}));
 
@@ -152,7 +159,11 @@ function demos(){
  (globalThis.requestIdleCallback||setTimeout)(()=>void import('./door-guide.js').then(m=>m.guides(root,()=>free()&&awake),()=>{}))
 }
 $$('[data-near]').forEach(b=>b.onclick=()=>{try{sessionStorage.setItem('lt72.vipFrom','/v51/play?c=cam')}catch{}location.assign(b.dataset.near)});
-$$('[data-go]').forEach(b=>b.onclick=()=>go(b.dataset.go));$('[data-notice]').onclick=()=>Mine.open('notice');
+$$('[data-go]').forEach(b=>b.onclick=()=>go(b.dataset.go));$('[data-notice]').onclick=()=>Mine.open('notice');{const h=$('[data-how]');if(h)h.onclick=()=>Guide51.open()}
+{const c=$('.credit9');if(c)c.onclick=()=>{const v=c.classList.toggle('open');c.setAttribute('aria-expanded',String(v));c.querySelector('p')?.remove();if(v)c.append(LT.el('p','',DW('crOpen')))}}
+(document.fonts?.ready||Promise.resolve()).then(()=>{gap9();setTimeout(gap9,1200)});{let w9=0;addEventListener('resize',()=>{clearTimeout(w9);w9=setTimeout(gap9,200)})}
+// 음악: 누르기 전에는 브라우저가 소리를 막으므로, 처음 누르는 순간(또는 단추를 그릴 틈이 날 때) 받는다
+if(ko)(globalThis.requestIdleCallback||setTimeout)(()=>void import('./door-music.js').then(m=>m.music({root,host,free}),()=>{}));
 
 // 처음 열릴 때 한 번 짓는다. 다른 화면으로 바로 들어온 사람은 대문의 그림을 받지 않는다.
 let built=false;
@@ -184,7 +195,10 @@ function stay(el){let on=true;const off=()=>{on=false};for(const e of ['pointerd
 
 requestAnimationFrame(drift);
 Lang.carry41();
-globalThis.Door={go,rest,wake,dress,look:ko?DW('look'):'',
+globalThis.Door={go,rest,wake,dress,
+ // 지금 보는 칸의 이름. 체험에서 돌아올 때 그 칸으로(sessionStorage 의 lt72.doorAt)
+ at(){const H=host.getBoundingClientRect(),y=H.top+H.height*.45;return host.hidden?'':[...root.querySelectorAll('section')].find(s=>{const r=s.getBoundingClientRect();return s.id&&r.height>10&&r.top<=y&&r.bottom>y})?.id||''},
+ look:ko?DW('look'):'',
  drop(){awake=false;for(const s of shows)(s.drop||s.rest)?.()},
  show(id){requestAnimationFrame(()=>$('#'+id)?.scrollIntoView({block:'start'}))},
  draw(){

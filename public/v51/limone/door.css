@@ -76,7 +76,7 @@ section{min-height:min(calc(100svh - 64px),1080px);padding-block:46px 46px}#hell
 #first input::placeholder{color:#bdbbc7}
 #first:focus-within{outline:none;border-color:var(--lemon);box-shadow:0 0 0 5px #ffdc4817}
 #first .primary{height:54px;min-width:108px;font-size:18px;font-weight:800;justify-content:center;padding:0 20px;gap:6px}
-#first .primary:before{content:"";width:20px;height:20px;background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22M12%2021v-7M12%2015C12%207%2017%204%2022%204Q22%2015%2012%2015ZM12%2018C11%2012%209%209%202%209Q2%2018%2012%2018Z%22%20stroke-width%3D%222%22%20stroke%3D%22%23191912%22%20fill%3D%22none%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fsvg%3E") center/contain no-repeat}
+#first .primary:before{content:"";width:20px;height:20px;background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22M12%205v14M5%2012h14%22%20stroke-width%3D%222%22%20stroke%3D%22%23191912%22%20fill%3D%22none%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fsvg%3E") center/contain no-repeat}
 .land.light #first{background:#fffe;box-shadow:0 9px 28px #7a463417,inset 0 1px #fff;border-color:#25172b24}
 .land.light #first input::placeholder{color:#75717d}
 .land.light #first:focus-within{border-color:#eec742;box-shadow:0 0 0 4px #f9c62e2a}
@@ -127,6 +127,7 @@ section{min-height:min(calc(100svh - 64px),1080px);padding-block:46px 46px}#hell
 .land .ttl{position:relative;display:block;width:max-content;max-width:100%;margin:0 auto clamp(18px,2.800vh,34px)!important;font-size:var(--ttl)!important;font-weight:870!important;letter-spacing:-.066em!important;word-spacing:.02em;line-height:1.14!important;text-align:center;text-wrap:balance;color:var(--ink)}
 .ttl .tx{font-weight:inherit}#saveTitle span{display:none}
 .ldot{display:inline-block;width:.46em;height:.46em;margin-left:.1em;vertical-align:-.05em;font-style:normal;transition:rotate .3s,scale .3s}.ldot svg{display:block;width:100%;height:100%;overflow:visible}
+.land:not(.paused) :is(.ldot,#hello h1 span){animation:nod9 5.2s ease-in-out infinite;transform-origin:50% 8%}#hello h1 span:after{bottom:.352em!important}#hello h1 span{display:inline-block;transition:rotate .3s,scale .3s}#hello h1:hover span{rotate:24deg;scale:1.2}@keyframes nod9{0%,62%,100%{transform:none}68%{transform:rotate(16deg)}75%{transform:rotate(-12deg)}82%{transform:rotate(7deg)}89%{transform:rotate(-3deg)}}@media(prefers-reduced-motion:reduce){.land :is(.ldot,#hello h1 span){animation:none!important}}
 .poster .ldot{width:.32em;height:.32em;margin-left:.05em;vertical-align:-.01em}
 .ttl .peek{display:inline-block;width:1.160em;height:1.160em;margin:-.3em .16em -.24em 0;vertical-align:middle;rotate:-9deg;filter:drop-shadow(0 6px 6px #0002)}
 .ttl .peek .lemon{width:100%;height:100%}
@@ -148,7 +149,7 @@ section:not(#hello){min-height:min(calc(100svh - 64px),58vw)}
 .land #plays{padding-block:clamp(40px,6vh,72px)}
 .land #styles{min-height:0;padding-block:clamp(40px,6vh,72px) 0!important}
 .land .oneTree{margin-top:clamp(34px,6vh,70px)}
-#styles footer{margin-top:28px}
+#styles footer{margin-top:28px}.foot9{display:flex;align-items:center;gap:clamp(4px,1.6vw,22px)}#styles .foot9 button{min-height:44px;padding:0 8px;font-size:16px}@media(max-width:760px){#styles footer{flex-wrap:wrap;justify-content:space-between}#styles .foot9{order:3;width:100%;justify-content:center}}
 @media(max-width:600px){
  .land{--ttl:8.400vw}.land .ttl.mid{--ttl:7.200vw}.shelfTop h3.ttl{font-size:var(--ttl)!important}
  section:not(#hello){min-height:0}
@@ -166,13 +167,31 @@ section:not(#hello){min-height:min(calc(100svh - 64px),58vw)}
 #playGrid{width:100%}
 #cardShow{width:100%}
 
+/* 사진은 끌리고, 누르면 열린다: 마우스를 올리면 사진 아래에 작게 알려 주고, 친구가 뛰어가 직접 끌어 보인다(디자인 11판) */
+@media(min-width:761px) and (max-height:800px){#hello .intro{padding-top:34px}}
+.tip9{position:absolute;left:50%;top:calc(100% + 8px);z-index:3;width:max-content;max-width:300px;padding:6px 13px;border-radius:99px;background:#17171bf2;color:#fff;font-size:14px;font-style:normal;font-weight:700;letter-spacing:-.03em;line-height:1.35;translate:-50% 0;rotate:calc(var(--r)*-1);opacity:0;pointer-events:none;transition:opacity .18s}
+@media(hover:hover){.sky figure:hover .tip9{opacity:1}}.sky figure.front .tip9{opacity:1}.sky figure.held .tip9{opacity:0!important}
+.pull9{position:absolute;left:0;top:0;z-index:7;pointer-events:none;transition:opacity .24s}.pull9.bye{opacity:0}.pull9 .lemon{display:block;width:100%}
+.pull9>b{position:absolute;left:50%;bottom:calc(100% + 6px);width:max-content;padding:9px 15px;border-radius:18px;background:#fff;color:#1b1b20;font-size:17px;font-weight:800;letter-spacing:-.04em;line-height:1.25;translate:-50% 0;box-shadow:0 8px 24px #0003;opacity:0;scale:.86;transition:opacity .16s,scale .22s cubic-bezier(.2,1.5,.4,1)}.pull9>b.on{opacity:1;scale:1}
+@media(max-width:760px){.pull9>b{font-size:15px;padding:7px 12px}.tip9{font-size:13px}}
+.land .sky figure:nth-child(n){overflow:visible}
+
+.pull9 .fall9{width:118%;max-width:none;margin-left:-9%;animation:fall9 .42s cubic-bezier(.2,1.6,.4,1)}@keyframes fall9{from{transform:translateY(-26px) rotate(-14deg)}55%{transform:translateY(4px) scale(1.08,.9)}}
+.pull9.fell>:not(b,.fall9,.poof9){display:none}
+.poof9{position:absolute;left:50%;top:78%;translate:-50% 0;font-style:normal;font-size:30px;font-weight:900;letter-spacing:-.06em;color:var(--lemon,#ffe04d);-webkit-text-stroke:5px #17131c;paint-order:stroke fill;white-space:nowrap;pointer-events:none;animation:poof9 .85s cubic-bezier(.2,1.5,.4,1) both}@keyframes poof9{0%{opacity:0;scale:.3;rotate:-14deg}22%{opacity:1;scale:1.25;rotate:6deg}60%{opacity:1;scale:1}100%{opacity:0;translate:-50% 20px}}
+/* 12/28 음악 단추: 제목 줄 오른쪽 위. 소리가 나면 막대가 박자에 맞춰 뛴다 */.bgm9{position:fixed;z-index:8;right:24px;top:calc(var(--top9,72px) + 10px);display:flex;align-items:center;justify-content:center;gap:3px;width:44px;height:44px;padding:0;border:0;border-radius:50%;background:#1d1926d9;color:#fff;cursor:pointer}.bgm9[hidden]{display:none}.bgm9 i{width:3px;height:17px;border-radius:3px;background:var(--lemon,#ffe04d);transform:scaleY(.25);transform-origin:50% 100%}.bgm9.off i{background:currentColor;opacity:.45;transform:scaleY(.18)!important}.bgm9.off:after{content:'';position:absolute;width:26px;height:2.5px;border-radius:2px;background:currentColor;rotate:-45deg}@media(max-width:760px){.bgm9{right:10px;top:62px;width:36px;height:36px;gap:2.5px}.bgm9 i{height:14px}}
+/* 12/28 08:21  */.credit9{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:0 14px;width:fit-content;max-width:min(560px,92vw);margin:20px auto 0;padding:12px 22px 13px 14px;border:0;border-radius:22px;background:color-mix(in srgb,currentColor 10%,transparent);backdrop-filter:blur(10px);color:inherit;font:inherit;text-align:left;letter-spacing:-.05em;cursor:pointer;word-break:keep-all}.credit9 i{display:grid;place-items:center;width:42px;height:42px;border-radius:50%;background:var(--lemon,#ffe04d)}.credit9 i:before{content:'';width:0;height:0;margin-left:4px;border:solid transparent;border-width:8px 0 8px 13px;border-left-color:#1c1a10}.credit9 b,.credit9 small{display:block}.credit9 b{font-size:18px;font-weight:800;line-height:1.35}.credit9 small{font-size:16px;font-weight:600;line-height:1.45;opacity:.92}.credit9 em,.credit11 em{font-style:normal;font-weight:820;color:var(--lemon,#ffe04d)}.light .credit9 em{color:inherit;text-decoration:underline;text-decoration-color:var(--lemon);text-decoration-thickness:4px;text-underline-offset:3px}.credit9 p{grid-column:1/-1;margin:10px 4px 0;font-size:15.5px;font-weight:560;line-height:1.55;opacity:.9}
+.credit11{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;width:min(100%,1000px);margin:26px auto 0;padding:0;list-style:none}.credit11 li{padding:20px 22px 21px;border-radius:22px;background:color-mix(in srgb,currentColor 8%,transparent);letter-spacing:-.05em;word-break:keep-all}.credit11 b{display:block;font-size:22px;font-weight:840;margin-bottom:6px}.credit11 span{font-size:17px;font-weight:600;line-height:1.5}.light .credit11 em{color:inherit;text-decoration:underline;text-decoration-color:var(--lemon);text-decoration-thickness:4px;text-underline-offset:3px}
+.credit10{width:min(760px,90%);margin:34px auto 0;font-size:16px;line-height:1.6;letter-spacing:-.04em;text-align:center;opacity:.74;word-break:keep-all}@media(max-width:760px){.credit9{margin-top:14px;padding:10px 16px 11px 11px;gap:0 11px;border-radius:20px}.credit9 i{width:36px;height:36px}.credit9 b{font-size:16px}.credit9 small{font-size:14.5px}.credit10{font-size:15px}.credit11{grid-template-columns:1fr;gap:9px;margin-top:18px}.credit11 li{display:grid;grid-template-columns:84px 1fr;align-items:center;padding:14px 16px;border-radius:18px}.credit11 b{font-size:18px;margin:0}.credit11 span{font-size:15.5px}.credit11 br{display:none}}
 /* ---------- 5.1 에만 있는 것 ---------- */
+.bgm9:after{content:"";position:absolute;inset:-4px}.bgm9.off:before{content:"";position:absolute;width:26px;height:2.5px;border-radius:2px;background:currentColor;rotate:-45deg}.bgm9.off:after{width:auto;height:auto;border-radius:0;background:none;rotate:none}      /* 누름 칸 44: 끈 표시의 빗금은 앞의 것이 그린다 */
 /* 누름 칸: 보이는 크기는 디자인 그대로 두고 보이지 않게만 넓힌다. 오른쪽 점은 점 사이가 24px 이라 옆으로만 넓힌다. */
 .land .peek::after{content:"";position:absolute;inset:min(0px,calc((var(--bot,1.16em) - 46px)/2))}
 #progress button{position:relative;width:24px;height:24px}#progress button::after{content:"";position:absolute;inset:0 -10px}
 .arrows{gap:7px}.arrows .circle::after{inset:-6px -4.5px -6px -7.5px}.arrows .circle:last-child::after{inset:-6px -7.5px -6px -4.5px}      /* 사이가 7px 이라 바깥쪽으로 더 넓혀 서로 닿지 않는다 */
 #motion,.down{position:absolute}#motion::after,.down::after{content:"";position:absolute;inset:-5px}
 #styles footer button{position:relative}#styles footer button::after{content:"";position:absolute;inset:-14px 0}      /* 글마다 너비가 44 를 넘어 위아래로만 넓힌다 */
+#styles .foot9 button::after{content:none}#styles .foot9 button{display:inline-flex}
 #styles footer .old41{display:inline-flex;align-items:center;min-height:44px;margin-block:-12px;font-size:15px;font-weight:600;color:inherit}
 /* 디자인에 없는 아주 좁은 화면: 친구 일곱의 누름 칸 */
 @media(max-width:345px){#family{gap:0}#family .buddy{width:44px}}

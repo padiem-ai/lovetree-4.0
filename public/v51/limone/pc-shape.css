@@ -206,6 +206,8 @@
 /* 7차(100번 3-7) 영상 벽 = 원본 12-3 리빙미디어스피어(둥근 구) */
 .sphereWall .canvas{background:radial-gradient(ellipse at 50% 45%,#fbf7f1,#ece6dc 70%,#e2dbcf);display:block}
 .sphereWall .stage{position:absolute;inset:0;overflow:hidden;cursor:grab;touch-action:none}
+/* 나오는 영상 하나만 또렷하게(디자인 11판) */
+.sphereWall .node .media{transition:border-radius .35s,box-shadow .25s,opacity .5s}.sphereWall .stage.on .node:not(.selected) .media{opacity:.22}
 .sphereWall .stage.dragging{cursor:grabbing}
 .sphereWall .sphere{position:absolute;inset:0;transform-style:preserve-3d}
 .sphereWall .node{position:absolute;left:0;top:0;padding:0;border:0;background:none;display:grid;place-items:center;will-change:transform,opacity,filter;transform-origin:center;cursor:pointer}

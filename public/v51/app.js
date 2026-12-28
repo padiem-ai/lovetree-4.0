@@ -21,6 +21,7 @@ Object.assign(iconPaths,{
  game:'<path d="M7.5 7.5h9a5 5 0 0 1 4.8 6.2l-.6 2.5a2.3 2.3 0 0 1-4 .9L15 15H9l-1.7 2.1a2.3 2.3 0 0 1-4-.9l-.6-2.5A5 5 0 0 1 7.5 7.5ZM8 9.8v3M6.5 11.3h3M15.5 10.5v.1M17.5 12.5v.1"/>',
  leaf:'<path d="M12 21v-9M12 14C6 14 4 10 4 5c5 0 8 3 8 9ZM12 11c0-5 3-7 8-7 0 5-3 8-8 8"/>',
  more:'<path d="M12 5v14M5 12h14"/>',
+ agent:'<path d="M12 4.500c4.700 0 8 3.300 8 7.700s-3.300 7.300-8 7.300-8-2.900-8-7.300 3.300-7.700 8-7.700ZM12 4.500c.2-1.500 1.300-2.500 3-2.500M9.300 11.300v1.400M14.700 11.300v1.400M10 15.300c1.200.9 2.800.9 4 0"/>',
  near:'<path d="M12 20.500C6.500 16.800 3.500 13.500 3.500 9.800A4.500 4.500 0 0 1 12 7.600a4.500 4.500 0 0 1 8.500 2.200c0 3.700-3 7-8.500 10.700Z"/><path d="M9 12.300h6M12.800 10l2.200 2.300-2.200 2.300"/>',
 });
 const LEMONS=['wave','heart','sleep','laugh','glasses','phones','rewind'];      // 디자인과 같은 일곱. /v5/ 는 여섯 그대로다
@@ -355,11 +356,15 @@ const LT=(()=>{
  });
  const acts={light:()=>light(),login,me:quickMenu,add:()=>Composer.open(),top:()=>route()!=='/'?go('/'):Door.go('hello'),
    door:()=>here()==='/door'?Door.go('hello'):go('/door',{part:'hello'}),games:()=>{if(here()!=='/play')go('/play')},near:()=>{if(here()!=='/play?c=cam')go('/play?c=cam')},
+   // 들판이 먼저, 시키면 나무로. 대문에서 왔으면 보던 칸을, 다른 화면이면 그 주소를 적어 두었다가 돌아온다
+   agent:()=>{try{sessionStorage.setItem('lt72.vipFrom',location.pathname+location.search);const s=['/','/door'].includes(route())?globalThis.Door?.at?.()||'':'';if(s&&s!=='hello')sessionStorage.setItem('lt72.doorAt',s)}catch{}location.assign('/v51/agent/?who='+(readLocal('brandPin')||'heart')+'&mode='+(document.documentElement.dataset.theme==='light'?'light':'dark'))},
    browse:()=>{if(!Store.nick)return join();if(route()!=='/moments')go('/moments')},space:()=>{if(!Store.nick)return joinTo('/space');if(route()!=='/space')go('/space')},
    trees:()=>{if(!Store.nick)return join();if(route()!=='/trees')go('/trees')},
    find:()=>{if(!Store.nick)return join();if(route()!=='/find')go('/find')}};
+ // [에이전트]: 넓은 화면은 위 메뉴에, 휴대폰은 머리줄에. 글이 한국어뿐이라 한국어 화면에서만 나온다(/v51/agent/)
+ if(Lang.now==='ko'){const wide=button('','',null),small=button('','에이전트',null);wide.dataset.do=small.dataset.do='agent';wide.append(el('i'),el('span','','에이전트'));small.id='agentGo';document.querySelector('#menu [data-do=near]').after(wide);$('findGo').before(small)}
  // 2판 머리줄: 메뉴 단추의 첫 칸(i)에 그림을 넣는다(집 · 눈 · 나무 · 놀이 · 사람 · 더하기 · 잎)
- const MENU_ICON={top:'home',browse:'eyes',trees:'tree',games:'game',near:'near',add:'more',space:'leaf'};
+ const MENU_ICON={top:'home',browse:'eyes',trees:'tree',games:'game',near:'near',agent:'agent',add:'more',space:'leaf'};
  document.querySelectorAll('#menu button').forEach(b=>{const i=b.querySelector('i');if(i&&MENU_ICON[b.dataset.do])i.innerHTML=icon(MENU_ICON[b.dataset.do])});$('findGo').innerHTML=icon('find');
  document.querySelectorAll('[data-do]').forEach(b=>b.addEventListener('click',e=>{e.preventDefault();const k=b.dataset.do;if(k!=='light'&&!document.documentElement.classList.contains('up')){late=k;return}acts[k]()}));
  document.addEventListener('keydown',e=>{
@@ -415,6 +420,8 @@ const LT=(()=>{
    }
    show();opened(true);loginNotice();again();
    if(pending){MyData.openPending();return}
+   // 다른 화면(뮤비 맞히기)의 [+ 담기]: /v51/?link=유튜브 주소 → 담기 창
+   {const u=new URLSearchParams(location.search).get('link');if(u&&route()==='/'&&parseVideo(u)){history.replaceState(history.state,'',at('/'));Composer.open({url:u})}}
    // #3021 6번: /v5/?cup=<번호> 로 열면 그 월드컵 화면을 연다.
    try{const cupId=new URLSearchParams(location.search).get('cup');if(cupId&&typeof CupUi!=='undefined')CupUi.openPlay(cupId)}catch{}
    // #3063: /v51/door?play=<놀이> 로 받은 링크는 그 놀이를 바로 연다(손님도).

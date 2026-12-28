@@ -586,3 +586,14 @@ test('#3135 /v51/door 사람·HEAD·다른 방법: 사람에게는 카드 없이
   const post = await door({ request: new Request(`${DEV}/v51/door?p=laugh-jk`, { method: 'POST', headers: { 'user-agent': bot } }), env: ENV });
   assert.equal(post.status, 405);
 });
+
+test('#3376 /v51/guess/ 도전장 미리보기: 보낸 사람의 평균과 첫 문제의 장면만 보이고 정답은 적지 않는다. 사람에게는 놀이 문서를 준다', async () => {
+  const { onGuess } = await import('../functions/_lib/guess-preview.mjs'), { SONGS } = await import('../public/v51/guess/songs.js');
+  const routes = JSON.parse(await readFile(new URL('../public/_routes.json', import.meta.url), 'utf8')); assert.ok(routes.include.includes('/v51/guess/'));
+  const go = (search, ua = 'kakaotalk 10.0', method = 'GET', env = {}) => onGuess({ request: new Request('https://lovetree-4-0.pages.dev/v51/guess/' + search, { method, headers: { 'user-agent': ua } }), env, next: () => new Response('next') });
+  const ids = SONGS.slice(0, 3).map((x) => x[0]), html = await (await go(`?q=${ids.join('.')}&t=21.48.33&n=${encodeURIComponent('수아')}&b=8`)).text();
+  assert.match(html, /<title>수아가 평균 3\.4초 만에 맞혔어요\. 너는\? · /); assert.ok(html.includes(`content="https://i.ytimg.com/vi/${ids[0]}/hq1.jpg"`)); for (const x of SONGS.slice(0, 3)) assert.equal(html.includes(x[1]), false, '정답을 적지 않는다');
+  const bad = await (await go(`?q=${ids.join('.')}&t=21.48.33&n=${encodeURIComponent('"><script>x')}`)).text(); assert.equal(bad.includes('<script>x'), false);
+  const plain = await (await go('?q=xxxxxxxxxxx.yyyyyyyyyyy.zzzzzzzzzzz&t=1.2.3')).text(); assert.match(plain, /<title>뮤비 한 장면, 몇 초 만에\? · /); assert.equal(plain.includes('xxxxxxxxxxx'), false);
+  assert.equal(await (await go('', 'Mozilla/5.0 Chrome/140', 'GET', { ASSETS: { fetch: async () => new Response('doc') } })).text(), 'doc'); assert.equal((await go('', 'kakaotalk 10.0', 'POST')).status, 405);
+});
