@@ -51,7 +51,7 @@ test('#3376 폴더를 만들어 둔 회원: [⋯]가 없어도 폴더 줄이 있
 
 test('#3376 쓸 때 받기: 화면이 서기 전에는 받지 않고, 못 받으면 알린 뒤 다시 누르면 열리며, 받는 사이에 떠나면 열리지 않는다', SKIP, async (t) => {
   const { server, browser } = await begin(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev; await space(dev); await trees(p, ['첫 트리', '둘째 트리']);
-  const got = [], late = /\/v51\/(?:_[0-9a-f]{8}\.)?(storybook|playlist-import)\.js$/; let block = true, hold = null;
+  const got = [], late = /\/v51\/(?:_[0-9a-f]{8}\.)?(storybook|playlist-import)\.js$/; let block = true, hold = null; await p.goto('about:blank');      // 앞 화면이 미리 받던 것은 세지 않는다
   await p.route(late, async (r) => { const upNow = await p.evaluate(() => document.documentElement.classList.contains('up')).catch(() => false); got.push(upNow); if (hold) await hold; return block ? r.abort() : r.fallback(); });
   await space(dev); await p.waitForTimeout(2500); assert.ok(got.length >= 2 && got.every(Boolean), '화면이 선 뒤에만 받는다 ' + got);
   // 미리 받기에 실패했어도 누르면 다시 받는다
