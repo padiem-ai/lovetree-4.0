@@ -15,8 +15,8 @@ const account=(()=>{
    if(!api)api=await layer();
    return api
  }
- // 배우기의 연습 트리(v51/learn/practice.js)에 한 일은 서버에도 기기에도 보내지 않는다
- const practice=(method,data)=>data?.treeKey==='ex'||data?.treeId==='ex'?{comments:{rows:[],part:false},near:[]}[method]||{}:null;
+ // 배우기의 연습 트리는 보내지 않는다
+ const practice=(method,data)=>data?.treeKey==='ex'||data?.treeId==='ex'?method==='comments'?{rows:[],part:false}:method==='near'?[]:{}:null;
  async function call(method,data={}){
    const play=practice(method,data);if(play)return play;
    const a=await engine();
