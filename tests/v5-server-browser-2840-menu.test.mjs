@@ -128,7 +128,7 @@ test('#3213 20-5 · 20-7 · 19-4 보낸 링크는 트리와 책이 한 곳에 �
 test('#3213 21 · 23 손님도 도움말 · 공지사항 · 사용법 · 약관과 정책을 보고, 문의는 있는 의견 창을 연다. 초안 글은 없다', OPT, async (t) => {
   const { server, browser } = await start(t), g = await page(browser, server.origin, { width: 390 }), { p } = g;
   await go(g); await p.evaluate(() => Mine.open('help'));
-  assert.deepEqual(await p.locator('#mine .mnLi span').allTextContents(), ['손가락으로 보기', '사용법', '공지사항', '문의', '약관과 정책']);
+  assert.deepEqual(await p.locator('#mine .mnLi span').allTextContents(), ['눌러서 배우기', '사용법', '사용 설명서 한곳에서 보기', '공지사항', '문의', '약관과 정책']);
   await p.locator('#mine [data-to=notice]').click(); assert.equal(await p.locator('#mine h2').textContent(), '공지사항');
   const told = await p.locator('#mine').innerText(); assert.ok(told.indexOf('내 순간이 뮤비가 돼요') > 0 && told.indexOf('내 통계를 그림 한 장으로 자랑해요') > told.indexOf('내 순간이 뮤비가 돼요'), '뮤비와 통계 자랑의 소식이 디자인의 차례로 있다');
   assert.doesNotMatch(told, /초안|4\.1\.\d/, '초안 글과 4.1 의 소식은 없다');
