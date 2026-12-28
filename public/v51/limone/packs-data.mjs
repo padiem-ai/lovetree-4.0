@@ -722,7 +722,7 @@ export const ROWS={
   {"id":"5hjfzFzyqQw","start":56,"hit":60,"end":64,"note":"산","talk":"산은 가까이서 보는 거야","shape":"하트"},
   {"id":"znPsEuRALtw","start":56,"hit":60,"end":64,"note":"우영","talk":"우영한테 걸리면 못 나가","shape":"멋짐"},
   {"id":"3wFBSvEXCxQ","start":56,"hit":60,"end":64,"note":"윤호","talk":"윤호 키는 화면이 모자라","shape":"멋짐"},
-  {"id":"X0Ph6lN6B28","start":56,"hit":60,"end":64,"note":"여상","talk":"여상 얼굴은 조용히 이긴다","shape":"하트"},
+  {"id":"puaWQmU58II","start":111,"hit":115,"end":119,"note":"여상","talk":"여상 얼굴은 조용히 이긴다","shape":"하트"},
   {"id":"M6-EyCebOug","start":56,"hit":60,"end":64,"note":"원빈","talk":"원빈 파트만 다시 듣는 중","shape":"하트"},
   {"id":"8rg-9tWMdbM","start":56,"hit":60,"end":64,"note":"성찬","talk":"큰 무대에 큰 사람","shape":"멋짐"},
   {"id":"f1pUYP-sOzc","start":56,"hit":60,"end":64,"note":"은석","talk":"은석은 볼수록 진해져","shape":"하트"},
