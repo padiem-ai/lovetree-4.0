@@ -52,7 +52,7 @@ function memoTarget() {
 const HINTS = [
   ['shape', () => mine() && $('seeShape'), 'hintLook'], ['memo', memoTarget, 'note'],
   ['book', () => tree() && $('treeShape').dataset.shape === 'book' && shapeIn('.jacket'), 'hintOpen'], ['path', () => tree() && $('treeShape').dataset.shape === 'path' && shapeIn('.roadOne'), 'hintPress'],
-  ['again', () => on('space') && q('#againRow:not([hidden]) .vCard'), 'thatDay'], ['space', () => on('space') && q('#spaceBar:not([hidden]) button'), 'hintHere'],
+  ['again', () => on('space') && q('#againRow:not([hidden]) .yaCard'), 'thatDay'], ['space', () => on('space') && q('#spaceBar:not([hidden]) button'), 'hintHere'],
   ['moments', () => on('moments') && q('#mmGrid .vCard'), 'hintPress'], ['play', () => on('plays') && q('#plBody button'), 'hintPress'],
   ['rank', () => on('browse') && q('#browse :is(.rkTopOne,.rkLine)'), 'hintPress'], ['browse', () => on('treesPage') && q('#trBody .vCard'), 'hintPress']
 ];

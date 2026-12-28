@@ -177,7 +177,7 @@ const fillOne = (t, B) => { const rows = B.B51[t.boardId] || []; t.moments.lengt
 let bp = null;
 const boards51 = () => (bp ??= import('./boards51.js'));
 for (const t of SITE.trees) t.n = t.moments.length;      // 순간 수 — 대문 쌓기와 갤러리가 쓴다(지어낸 수 없음)
-for (const [id, name, who, c, n, rich, rows] of N51) SITE.trees.push({ name, who, kind: 'basic', skin: 'mind', characterId: L51[c], boardId: id, n, rich, moments: rows.map((r, i) => mk51(id, r, i, PT51)) });
+for (const [id, name, who, c, n, rich, rows] of N51) SITE.trees.push({ name, who, kind: 'basic', skin: 'mind', skinFree: true, characterId: L51[c], boardId: id, n, rich, moments: rows.map((r, i) => mk51(id, r, i, PT51)) });
 const Data51 = {
   // 트리 하나: 그 트리의 순간 전체를 제 자리 배열에 채운다(번호는 그대로 — 댓글·마음이 가리키는 자리가 바뀌지 않는다).
   async full(key) { const t = SITE.trees[+String(key).replace(/^s/, '')]; if (!t || t.full || !t.boardId) return t; fillOne(t, await boards51()); return t },

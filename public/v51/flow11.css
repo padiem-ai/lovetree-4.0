@@ -38,3 +38,5 @@
 .tagRow button:hover{color:var(--ink)}
 /* 돌아와 높이를 되살리는 동안 목록이 자라도 자리가 밀리지 않게 */
 #moments,#browse{overflow-anchor:none}
+/* 주인 줄: 글자는 카드의 작은 글과 같다. 별이 없는 카드(추천 트리)도 별이 있는 줄과 높이가 같다 */
+#treesPage div.cover .coverFoot{min-height:36px}#treesPage div.cover .coverFoot .by span:not(.avatar){font-size:var(--t3);font-weight:540;letter-spacing:-.04em}@media(max-width:760px){#treesPage div.cover .coverFoot{min-height:30px}}

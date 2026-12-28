@@ -207,15 +207,17 @@ const Care51=(()=>{
     const row=(text,act,cls='')=>button('careRow '+cls,text,act);
     page(t.name,[typeof TreeWide==='object'&&TreeWide.phone()&&!!$('treeDays').textContent&&el('p','careDays',$('treeDays').textContent),api.tree&&row(T('cr_editTree'),()=>api.tree(t)),...(typeof TreeWide==='object'&&TreeWide.phone()?[!$('treeOpen').hidden&&row($('treeOpen').textContent,()=>{d.addEventListener('close',()=>$('treeOpen').click(),{once:true});shut()}),!$('treeBook').hidden&&row(T('sb_book'),()=>{shut();$('treeBook').click()})]:typeof TreeWide==='object'&&TreeWide.on()?[!$('treeBook').hidden&&row(T('sb_book'),()=>{shut();$('treeBook').click()}),!$('treeOwn').hidden&&row(T('playOwnMoment'),()=>{shut();$('treeOwn').click()})]:[]),typeof Tidy==='object'&&row(T('td_title'),()=>{shut();void Tidy.open(t.key)}),api.trash&&row(T('cr_trash'),()=>api.trash(()=>menu(t))),row(T('cr_delTree'),()=>ask(t),'bad')])
   }
-  async function ask(t){
-    const back=()=>menu(t);page(T('cr_delTree'),[wait()],{back});
-    let x;try{x=await ServerApi.treeTies(t.key)}catch{if(d.open)page(T('cr_delTree'),[fail(T('cr_tiesFail'),()=>ask(t))],{back});return}
+  async function ask(t,back=()=>menu(t)){
+    page(T('cr_delTree'),[wait()],{back});
+    let x;try{x=await ServerApi.treeTies(t.key)}catch{if(d.open)page(T('cr_delTree'),[fail(T('cr_tiesFail'),()=>ask(t,back))],{back});return}
     if(!d.open)return;
     const ul=el('ul','careFacts'),li=(k,v)=>ul.append(el('li','',T(k,v)));
     li('cr_f_trash',x.moments);if(x.paths)li('cr_f_paths',x.paths);if(x.shares!==0)li(x.shares?'cr_f_share':'cr_f_shareMaybe');if(x.books!==0)li(x.books?'cr_f_books':'cr_f_booksMaybe',x.books||0);li('cr_f_keep');
     const no=button('line',T('cancel'),()=>void leave()),yes=button('careBad',T('cr_delGo'),()=>work(yes,()=>remove(t,yes))),acts=el('div','careActs');acts.append(no,yes);
     page(T('cr_delAsk',{x:t.name}),[ul,acts],{back,focus:no})
   }
+  // 이름 옆 휴지통과 [⋯]의 [트리 전체 지우기]에서 바로 온다. 돌아갈 앞 화면이 없다
+  const ask0=t=>ask(t,null);
   async function remove(t,yes,anyway=false){
     const say=n=>{d.querySelector('.careFail')?.remove();d.querySelector('.careActs')?.before(n);n.querySelector('button')?.focus()};
     if(!anyway&&!await keepTree(t.key))return say(fail(T('cr_noCopySay'),()=>work(yes,()=>remove(t,yes,true)),T('cr_delAnyway')));
@@ -241,6 +243,6 @@ const Care51=(()=>{
   }
   // 순간이 정말 삭제된 뒤에 부른다. 삭제하지 못한 순간의 사본을 나중에 다시 넣지 않으려고 가른다.
   const gone=(...ones)=>keep(k=>{for(const one of ones)if(k.moments[one])k.moments[one].sure=true});
-  const api={on,entry,before,beforeAll,gone,undoneMany,undoMoment,restore,kept,keep,page,shut,leave,wait,fail,work,after,field,form};
+  const api={on,entry,cut:ask0,before,beforeAll,gone,undoneMany,undoMoment,restore,kept,keep,page,shut,leave,wait,fail,work,after,field,form};
   return api
 })();

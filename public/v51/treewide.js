@@ -18,6 +18,41 @@ const TreeWide=(()=>{
  gauge.innerHTML='<i id="gaugeMark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.700s-7.700-4.700-9.400-9.600C1.400 7.600 3.500 4.300 7 4.300c2 0 3.600 1 5 2.900 1.400-1.900 3-2.900 5-2.900 3.500 0 5.600 3.300 4.400 6.800-1.700 4.900-9.400 9.600-9.400 9.600z"/></svg></i><span id="gaugeBar"><i></i></span><b id="gaugeText"></b>';
  row.append(gauge);$('seeTop').after(row,bar);
  let api={};
+ // ---------- 영상 바로 아래의 한 줄(디자인 11판 tidy.js): 공감 · 느낌 다섯 · [⋯] · 휴지통 · 이름 · 앞뒤 · 그날 ----------
+ // 일은 원래의 것이 그대로 한다. 전에 있던 단추(원본 보기 · 이어 보기 · 영상 바꾸기 · 가위 · 언제누구 · 지우기 · 내 트리 …)는 코드에 남아 있고 화면에서만 내렸다(treewide.css 의 [data-more])
+ const ko=Lang.now==='ko',I=d=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+d+'</svg>';
+ const PIC={ask:'<circle cx="12" cy="12" r="8.800"/><path d="M9.600 9.700c.100-1.500 1.100-2.400 2.500-2.400s2.400.900 2.400 2.200c0 1.800-2.400 2-2.400 3.900M12.100 16.600v.100"/>',cut:'<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.100 15.900M14.500 14.500 20 20M8.100 8.100 12 12"/>',when:'<rect x="4" y="5.500" width="16" height="14.500" rx="3"/><path d="M4 10h16M8.500 3.500v4M15.500 3.500v4"/>',out:'<path d="M14 5h5v5M19 5l-8.500 8.500M10 6H6.500A1.500 1.500 0 0 0 5 7.500v10A1.500 1.500 0 0 0 6.500 19h10a1.500 1.500 0 0 0 1.500-1.500V14"/>',eye:'<path d="M2.500 12s3.500-6.500 9.500-6.500 9.500 6.500 9.500 6.500-3.500 6.500-9.500 6.500S2.500 12 2.500 12Z"/><circle cx="12" cy="12" r="3"/>',bin:'<path d="M4.500 7h15M9.500 7V4.500h5V7M6.500 7l1 12.500h9l1-12.500M10 10.500v6M14 10.500v6"/>',move:'<path d="M4 12h14M13 7l5 5-5 5"/>',pen:'<path d="M4 20l1.200-4.300L16.600 4.300l3.100 3.100L8.300 18.800Z"/>',flag:'<path d="M6 21V4h11l-2 4 2 4H6"/>'};
+ const CUT1=ko?'이 영상 지우기':T('delete'),CUTALL=ko?'트리 전체 지우기':T('cr_delTree');
+ const feels=put('tdFeels',el('span')),etc=put('tdMore',button('round','',()=>rowsOn(etc),T('showMore'))),one=put('tdBin',button('round','',()=>cutOne(),CUT1)),bin=put('nameBin',button('','',()=>cutTree(),CUTALL));
+ feels.setAttribute('role','group');feels.ariaLabel=T('feelPick');etc.type=one.type=bin.type='button';etc.innerHTML='<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke="currentColor" stroke-width="3.600" stroke-linecap="round"/></svg>';one.innerHTML=bin.innerHTML=I(PIC.bin);one.title=CUT1;bin.title=CUTALL;etc.setAttribute('aria-haspopup','menu');etc.setAttribute('aria-expanded','false');
+ $('seeTurn').after(feels);$('seeActs').append(etc,one);$('nameGo').after(bin);if(ko)$('treeBack').textContent='‹ 이전';
+ const cutTree=()=>{const t=TreePage.tree;if(own(t)&&t.key)void Care51.cut(t)},cutOne=()=>{const t=TreePage.tree;if(!own(t))return;if(t.moments.length<2){if(t.key)void Care51.cut(t);return}api.cut?.()};
+ function drawRow(t,m){
+  const mine=own(t),cur=mood(m),word=Feel51.word(m);rowsOff();$('treePage').classList.toggle('ours',mine&&!t.draft);etc.hidden=false;one.hidden=!mine||!!t.draft;bin.hidden=!(mine&&t.key&&Care51.on());feels.hidden=!mine;if(!mine)return;
+  const dot=(k,name,press,go,cls='')=>{const b=button(cls,'',go,name);b.type='button';b.style.setProperty('--c',k<5?tints[k]:'transparent');b.dataset.n=name;b.setAttribute('aria-pressed',String(press));return b},held=feels.contains(document.activeElement)?[...feels.children].indexOf(document.activeElement):-1;
+  const plus=dot(word?cur:5,word||T('feelMore'),!!word,()=>Feel51.more(word||'',(s,w)=>api.feel?.(m.momentKey,s,w)),'feelPlus');if(!word)plus.textContent='＋';
+  feels.replaceChildren(...[0,1,2,3,4].map(k=>dot(k,feelName(k),k===cur&&!word,()=>api.feel?.(m.momentKey,k===cur&&!word?'':glyphs[k]))),plus);feels.classList.toggle('some',cur<5);if(held>=0)feels.children[held]?.focus({preventScroll:true})
+ }
+ // [⋯] 안의 일. 휴대폰의 머리줄 ⋯ 도 같은 것을 연다. 남의 트리의 신고는 언제나 여기에 있다
+ let list=null,listBy=null;
+ function rowsOff(back=false){if(!list)return;list.remove();list=null;listBy?.setAttribute('aria-expanded','false');if(back)listBy?.focus({preventScroll:true});listBy=null}
+ document.addEventListener('pointerdown',e=>{if(list&&!list.contains(e.target)&&!listBy?.contains(e.target))rowsOff()},true);
+ document.addEventListener('keydown',e=>{if(!list)return;if(e.key==='Escape'){e.preventDefault();e.stopPropagation();rowsOff(true);return}const step={ArrowDown:1,ArrowUp:-1}[e.key];if(!step)return;e.preventDefault();const l=[...list.children],i=l.indexOf(document.activeElement);l[(i+step+l.length)%l.length].focus()},true);
+ for(const n of ['resize','popstate'])addEventListener(n,()=>rowsOff());
+ function rowsOn(by){
+  if(list){rowsOff();return}const t=TreePage.tree,m=TreePage.now;if(!t||!m)return;const mine=own(t),kept=mine&&!!t.key,rows=[],add=(k,name,f,cls='',why='')=>{const b=button(cls,'',()=>{rowsOff(true);f()}),s=el('span','',name);b.type='button';b.innerHTML=I(PIC[k]);if(why)s.append(el('small','tdWhy',why));b.append(s);b.setAttribute('role','menuitem');rows.push(b)};
+  if(phone()&&mine){if(!$('nameGo').hidden)add('pen',T('rename'),()=>$('nameGo').click());if(!$('treeOpen').hidden)add('eye',$('treeOpen').textContent,()=>$('treeOpen').click())}
+  if(kept&&Cut51.can(t))add('cut',T('scissors'),()=>api.scissors?.());if(kept)add('when',T('rc_menu'),()=>api.jot?.(),'',ko?'성적표 · 1년 전 오늘에 나와요':'');
+  if(ko&&!m.out)add('ask','이거 뭐야? 누구야?',()=>void Ask51.about({id:m.id,t:m.start,name:m.videoTitle||m.note||'',hold:()=>TreePage.rest?.()}));
+  if(!$('seeOut').hidden)add('out',!m.kind||m.kind==='youtube'?T('watchOnYoutube'):T('openOriginalSite'),()=>{TreePage.rest?.();window.open($('seeOut').href,'_blank','noopener,noreferrer')});
+  if(kept&&ServerApi.mode()==='server'&&t.moments.some(x=>x.memo))add('eye',ko?(t.memoOpen?'속마음 나만 보기로':'속마음도 공개하기'):T('note')+' · '+T(t.memoOpen?'onlyMe':'public'),()=>NoteWide.open(t));
+  if(kept)add('move',T('moveToOtherTree'),()=>api.move?.(by));
+  if(phone()&&!mine&&!t.mix&&t.key&&t.moments.length>1)add('move',T('pt_sortTitle'),()=>api.sorter?.());
+  if(kept){add('bin',CUT1,cutOne,'bad');if(Care51.on())add('bin',CUTALL,cutTree,'bad')}
+  for(const [id,name] of [['safeMoment','sfReport_moment'],['safeTree','sfReport_tree']]){const b=$(id);if(b&&!b.hidden)add('flag',T(name),()=>b.click())}
+  if(!rows.length)return;list=el('div');list.id='tdMenu';list.setAttribute('role','menu');list.ariaLabel=T('showMore');list.append(...rows);document.body.append(list);listBy=by;by.setAttribute('aria-expanded','true');
+  const r=by.getBoundingClientRect(),w=list.offsetWidth,h=list.offsetHeight;list.style.left=clamp(r.right-w,10,Math.max(10,innerWidth-w-10))+'px';list.style.top=(r.bottom+h+12>innerHeight?Math.max(10,r.top-h-8):r.bottom+8)+'px';rows[0].focus({preventScroll:true})
+ }
  const strips=()=>{const s=$('see').querySelector('.swap');return [s,s.querySelector('[data-strip=memo]'),s.querySelector('[data-strip=flow]')]};
  // 재생바 → 댓글 · 메모 → 이름과 단추(넓은 화면) / 재생바 → 단추 → 댓글 · 메모(좁은 화면)
  // [오늘 담은 순간] 표(newly.js): 넓은 화면은 이름 앞, 좁은 화면은 날짜와 느낌 줄의 맨 앞
@@ -28,10 +63,10 @@ const TreeWide=(()=>{
  const care=()=>{const go=$('treeCare');if(!go)return;if(phone()&&!$('treePage').classList.contains('pkLie'))$('seeMore').append(go);else if(go.previousElementSibling!==$('nameGo'))$('nameGo').after(go)};
  function fit(){
   const v=on(),[box,memo,flow]=strips(),name=(b,k)=>{b.dataset.t=k;b.textContent=T(k)};
-  if(v)$('say').after($('seeFoot'));else $('seg').after($('seeFoot'));
+  $('seg').after($('seeFoot'));rowsOff();
   if(phone())$('say').after(make);else $('treePlant').after(make);care();
   if(v)box.append(memo);else{box.prepend(memo);memo.hidden=false}
-  name(flow,v?'comment':'flowComments');name(memo,'note');name($('seeShape'),v?'changeView':'shapeSwitch');
+  name(flow,v?'comment':'flowComments');name(memo,'note');if(v&&ko)memo.textContent='속마음';name($('seeShape'),v?'changeView':'shapeSwitch');
   today(v);Order51.fit(v,bar);if(!v){shutSay();k=-1}
  }
 
@@ -114,7 +149,7 @@ const TreeWide=(()=>{
   ghosts.hidden=!ghost;if(ghost&&!ghosts.firstChild)ghosts.append(...SAY.map(([name,text])=>{const b=button('vLock','',e=>tell(text,e.currentTarget));b.type='button';b.innerHTML=LOCK;b.append(name);return b}));
   if(!on())return;
   // 남의 트리의 [메모]: 주인이 공개한 메모가 있을 때만, 누구의 메모인지 적는다
-  const who=typeof t.who==='string'&&!t.who.startsWith('lemon:')?t.who:'';memo.hidden=noMemo(t);memo.textContent=ghost&&who&&!memo.hidden?T('memoOf',who.length>7?who.slice(0,6)+'…':who):T('note')
+  const who=typeof t.who==='string'&&!t.who.startsWith('lemon:')?t.who:'';memo.hidden=noMemo(t);memo.textContent=ko?'속마음':ghost&&who&&!memo.hidden?T('memoOf',who.length>7?who.slice(0,6)+'…':who):T('note')
  }
 
  // ---------- 트리 전체의 마음: 서버에 자리가 있는 트리(공개된 것)에만 ----------
@@ -255,16 +290,16 @@ const TreeWide=(()=>{
 
  // 트리를 열거나 내용이 바뀔 때
  function frame(t){
-  drawVisit(t);make.hidden=!((on()||phone())&&!t.mine&&!t.mix&&!t.draft);if(on())void readLike(t)
+  rowsOff();drawVisit(t);make.hidden=!((on()||phone())&&!t.mine&&!t.mix&&!t.draft);if(on())void readLike(t)
  }
  // 순간을 고르거나 다시 그릴 때
  function paint(t,m,{side,auto:go,out,span}){
   $('treePage').classList.toggle('worn',!t.mine&&TreePage.tried);      // 남의 트리를 내 화면에서 바꿔 본 때(디자인의 tried)
-  const v=on(),origin=()=>{$('seeOut').hidden=!out;if(out){$('seeOut').href=out;$('seeOut').textContent=T('original')}};drawGauge(t,side==='days');drawBar(t);drawStamp(t,m);if(!v){if(phone())origin();return}today(true);
+  const v=on(),origin=()=>{$('seeOut').hidden=!out;if(out){$('seeOut').href=out;$('seeOut').textContent=T('original')}};drawGauge(t,side==='days');drawBar(t);drawStamp(t,m);drawRow(t,m);if(!v){if(phone())origin();return}today(true);
   $('treeDays').hidden=!gauge.hidden;$('seeCount').classList.toggle('away',!gauge.hidden);
   auto.hidden=false;auto.replaceChildren(el('span','long',T('autoLong')),el('span','brief',T('autoShort')),' '+T(go?'on':'off'));auto.setAttribute('aria-pressed',String(go));
   whole.hidden=!!m.whole||!!m.out||!!m.kind&&m.kind!=='youtube'&&!TikTok51.is(m);whole.setAttribute('aria-pressed',String(span==='whole'));
   origin()
  }
- return {on,phone,care,chips,ask,fit,frame,paint,seg,seat,daysPanel,noMemo,DOWN,watch:f=>turns.push(f),use(a){api=a},get only(){return on()||phone()?k:-1},get ease(){return ease},setOnly(v,quiet=false){if(k===v)return;k=v;sig='';if(!quiet)api.only?.(v);else if(on())drawBar(TreePage.tree)},free(){k=-1;sig=''},rest(){aside.hidden=true;lit='';$('segTrack').classList.remove('inside')},drop(){shutSay();k=-1;mark='';love={key:''};like.hidden=true}}
+ return {on,phone,care,menu:rowsOn,chips,ask,fit,frame,paint,seg,seat,daysPanel,noMemo,DOWN,watch:f=>turns.push(f),use(a){api=a},get only(){return on()||phone()?k:-1},get ease(){return ease},setOnly(v,quiet=false){if(k===v)return;k=v;sig='';if(!quiet)api.only?.(v);else if(on())drawBar(TreePage.tree)},free(){k=-1;sig=''},rest(){aside.hidden=true;lit='';$('segTrack').classList.remove('inside')},drop(){shutSay();rowsOff();k=-1;mark='';love={key:''};like.hidden=true}}
 })();

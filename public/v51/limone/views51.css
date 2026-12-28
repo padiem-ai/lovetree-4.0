@@ -35,3 +35,5 @@
 @media(max-width:760px){.ways button:first-child::after{inset:-8px 1px -8px 0}.ways button:last-child::after{inset:-8px -4px -8px -1px}}
 /* 휴대폰의 재생목록 전체 보기: 그림이 크다(디자인 178×100) */
 @media(max-width:760px){.list.full li>button{padding-block:8px}.list.full .thumb{flex:none;width:178px}.list.full .what b{font-size:19px}}
+/* 작은 지도 아래의 느낌 낱말: 디자인 11판에는 없다(위의 느낌 줄이 같은 일을 한다) */
+.mmap.small .mapLine .feels{display:none}

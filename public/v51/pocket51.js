@@ -27,7 +27,7 @@ const PIC = {
 // 그림과 작은 이름이 있는 단추. say 는 화면 낭독기가 읽는 긴 이름
 const mk = (k, name, say, f, cls = '') => { const b = button(cls, '', f, say || name); b.type = 'button'; b.dataset.k = k; b.title = say || name; const i = el('i'); i.innerHTML = svg(PIC[k] || ''); b.append(i, el('b', '', name)); return b; };
 const face0 = (b, k) => { if (b.dataset.pic === k) return; b.dataset.pic = k; b.firstChild.innerHTML = svg(PIC[k], k === 'like' && b.getAttribute('aria-pressed') === 'true' ? 'style="fill:currentColor"' : ''); };
-const few = (n) => (n < 1000 ? String(n || '') : new Intl.NumberFormat(document.documentElement.lang || undefined, { notation: 'compact', maximumFractionDigits: 1 }).format(n));
+const few = (n) => (!(n >= 1000) ? String(n || '') : new Intl.NumberFormat(document.documentElement.lang || undefined, { notation: 'compact', maximumFractionDigits: 1 }).format(n));
 const txt = (m) => String(m?.memo || '').trim();
 const sameBox = (a, b) => !!a && !!b && ['x', 'y', 'w', 'h', 'r'].every((k) => Math.abs((a[k] || 0) - (b[k] || 0)) < 0.5);
 
@@ -149,11 +149,11 @@ export function setup(a) {
   }
 
   // ---------- 머리줄: 서른 순간이 넘으면 ‹ 2 / 12 ›, [내 걸로], ⋯ ----------
-  const pack = el('span'), packT = button('', '', () => packs(), T('pt_pack')), take = button('', T('pt_take'), () => $('treeMine').click(), T('makeMine')), more = mk('more', '', T('showMore'), (e) => { e?.stopPropagation?.(); a.menu(more); });
+  const pack = el('span'), packT = button('', '', () => packs(), T('pt_pack')), take = button('', T('pt_take'), () => $('treeMine').click(), T('makeMine')), more = mk('more', '', T('showMore'), (e) => { e?.stopPropagation?.(); if ('more' in document.documentElement.dataset) a.menu(more); else TreeWide.menu(more); });
   pack.id = 'pkPack'; pack.append(mk('prev', '', T('pt_packPrev'), () => jump(-1)), packT, mk('next', '', T('pt_packNext'), () => jump(1))); take.id = 'pkTake'; more.id = 'pkMore'; more.setAttribute('aria-expanded', 'false'); more.setAttribute('aria-controls', 'momentMenu'); for (const b of [packT, take]) b.type = 'button';
   const jump = (d) => { const l = tree().moments, g = Math.floor(a.at / 30) + d; if (g < 0 || g * 30 >= l.length) return; if (a.screen.on) a.pick(g * 30, true); else a.pick(g * 30, false); };
   $('treeName').after(pack); $('treeSend').before(take, more);
-  function paintTop() { const n = Math.ceil(tree().moments.length / 30), g = Math.floor(a.at / 30); pack.hidden = n < 2; packT.textContent = (g + 1) + ' / ' + n; pack.firstChild.disabled = !g; pack.lastChild.disabled = g >= n - 1; take.hidden = $('treeMine').hidden; $('treeName').classList.toggle('long', [...$('treeName').textContent].length > 14); const s = $('treeSend'), t = $('treeTop'); s.classList.remove('thin'); if (!lie && (t.scrollWidth > t.clientWidth + 1 || $('treeName').clientWidth < 48)) s.classList.add('thin'); }      // 말이 길어 자리가 모자라면 [공유]는 그림만 둔다
+  function paintTop() { const n = Math.ceil(tree().moments.length / 30), g = Math.floor(a.at / 30); pack.hidden = n < 2; packT.textContent = (g + 1) + ' / ' + n; pack.firstChild.disabled = !g; pack.lastChild.disabled = g >= n - 1; take.hidden = $('treeMine').hidden; more.hidden = !!tree().shelf && !('more' in document.documentElement.dataset); $('treeName').classList.toggle('long', [...$('treeName').textContent].length > 14); const s = $('treeSend'), t = $('treeTop'); s.classList.remove('thin'); if (!lie && (t.scrollWidth > t.clientWidth + 1 || $('treeName').clientWidth < 48)) s.classList.add('thin'); }      // 말이 길어 자리가 모자라면 [공유]는 그림만 둔다
   // 아래에서 올라오는 판(느낌 · 묶음). 판 바깥은 어둡게만 하고 재생기는 그 위에 그대로 둔다
   let sheet = null; const sheetOff = (back = false) => { if (!sheet) return; const s = sheet; sheet = null; s.open?.(); const list = s.n.querySelector('#trayList'); if (list) $('memoTray').append(list); s.n.remove(); if (back) s.by?.focus({ preventScroll: true }); };
   function sheetOn(cls, title, say, kids, by) { sheetOff(); const n = el('div', cls), w = el('div'), g = el('nav'), h = el('b', '', title); n.id = 'pkFeelBox'; n.setAttribute('role', 'dialog'); h.id = 'pkSheetName'; n.setAttribute('aria-labelledby', h.id); g.append(...kids); w.append(h, el('p', '', say), g); n.append(w); page.append(n); sheet = { n, by, open: veil(w) }; if (document.documentElement.dataset.keys) (g.querySelector('[aria-pressed=true]') || g.firstChild).focus(); if (!reduced()) w.animate([{ translate: '0 40px', opacity: 0.4 }, { translate: '0 0', opacity: 1 }], { duration: 220, easing: 'cubic-bezier(.2,.8,.2,1)' }); }

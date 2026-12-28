@@ -24,7 +24,9 @@ const NoteWide=(()=>{
  let tree=null,m=null,rows=[],view='letter',lit=-2,froze=null,sig='',shown=false,said9='\0',ui={open:false},editing='',editText='';
  // look12.js 는 이 화면을 처음 그릴 때에만 받는다(첫 문서의 크기는 그대로다).
  let Look=null,lookJob=null;
- const getLook=()=>lookJob??=import('/v51/look12.js').then(async got=>{await got.ready;Look=got;if(tree&&shown&&on())draw(tree,m,true);return got},err=>{lookJob=null;throw err});
+ const getLook=()=>lookJob??=import('/v51/look12.js').then(async got=>{await got.ready;Look=got;named();if(tree&&shown&&on())draw(tree,m,true);return got},err=>{lookJob=null;throw err});
+ // 이 이름들은 look12.js 와 함께 오는 낱말이라, 받은 뒤에 다시 붙인다
+ const named=()=>{if(Lang.now==='ko')send.ariaLabel='속마음';shapes.ariaLabel=T('r12_shapes');pen.ariaLabel=pen.title=T('r12_edit');bin.ariaLabel=bin.title=T('r12_del');mkTa.placeholder=T('r12_ph');mkTa.ariaLabel=T('r12_memo')};
  // 저장하지 못했거나 쓰다 만 고친 글. 이 탭에만 두고, 저장하거나 그만두면 비운다.
  const Unsent=(()=>{const KEY='lt51.noteEdit',read=()=>{try{return JSON.parse(sessionStorage.getItem(KEY)||'{}')||{}}catch{return{}}};return{get:k=>{const v=read()[k];return typeof v==='string'?v:''},set(k,v){const all=read();if(v)all[k]=v;else delete all[k];try{if(Object.keys(all).length)sessionStorage.setItem(KEY,JSON.stringify(all));else sessionStorage.removeItem(KEY)}catch{}}}})();
  const eSlot=()=>(Store.nick||'')+'|'+(m?.momentKey||'');
@@ -303,7 +305,7 @@ const NoteWide=(()=>{
  }
  document.addEventListener('pointerdown',e=>{if(on()&&tray.classList.contains('open')&&!tray.contains(e.target))$('trayTab').click()});
 
- return {draw,out,live,fit,tray:drawTray,commit,openPad,moved:(a,b,ticks)=>Array.isArray(ticks)&&ticks.length?toLine(b,shift(a,b,toAt(a,ticks))):[],near:t=>{if(view==='letter'&&rows.length&&box.isConnected){let best=0;rows.forEach((r,i)=>{if(Math.abs(tOf(r)-t)<Math.abs(tOf(rows[best])-t))best=i});mark(best,true)}},
+ return {draw,open:toggleOpen,out,live,fit,tray:drawTray,commit,openPad,moved:(a,b,ticks)=>Array.isArray(ticks)&&ticks.length?toLine(b,shift(a,b,toAt(a,ticks))):[],near:t=>{if(view==='letter'&&rows.length&&box.isConnected){let best=0;rows.forEach((r,i)=>{if(Math.abs(tOf(r)-t)<Math.abs(tOf(rows[best])-t))best=i});mark(best,true)}},
   get typing(){return box.isConnected&&!!input.value.trim()||!!pad||!!editing},
   // 쓰던 글: 폭이 넘나들 때 좁은 화면의 칸과 주고받는다. 종이가 보일 때의 것만 건넨다
   word(v){if(v==null)return page.classList.contains('noted2')?input.value:'';input.value=v;froze=v.trim()?time():null},get padKey(){return pad?.key||''},drop(){input.value='';froze=null;editing='';editText='';ui.open=false;if(pad)void closePad(true);if(ask.open)ask.close();out();tree=m=null}}

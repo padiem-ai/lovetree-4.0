@@ -156,3 +156,7 @@ html.pkOnly #momentMenu a.menuItem{color:inherit;text-decoration:none}html.pkOnl
 #treePage.pocket #sidePanel .talkFoot .talkAct{min-width:36px}
 /* 떼어 둔 메모의 서랍은 이 화면에 없다: 그 자리를 비워 두지 않는다(/v5/tree.css 의 .traying) */
 #treePage:is(.pkInn,.pocket,.pkLie).traying{padding-bottom:0!important}
+/* 휴대폰의 글자 사이와 단추(디자인 11판 pocket.css): 아래 두 줄은 -.04em, 단추는 알약 모양 */
+#pkBar button,#pkFilm button{letter-spacing:-.04em}#pkBar button{border-radius:22px}#pkBar button b{line-height:1}#pkFilm>button b{line-height:1.35}
+html body #treePage#treePage:is(.pkInn,.pocket) #treeTop#treeTop #treeName:not([hidden]){font-weight:815;letter-spacing:-.057em}
+#treePage.pkInn #pkMore:has(~#treeSend:not([hidden])){margin-right:8px}

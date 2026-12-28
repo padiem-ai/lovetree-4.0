@@ -5,6 +5,9 @@
 //   디자인에 없는 기능(한꺼번에 정리 · 내 재생목록 · 최근 삭제 · 보낸 이야기책 · 북마크 가져오기 · 러브트리 4.1)은 [⋯] 하나에 모아 둔다. 디자인을 받을 때까지의 임시 자리다.
 //   메모 찾기는 이 화면 안에서만 한다. 메모는 어떤 요청에도 넣지 않는다.
 const Space51=(()=>{
+ // 디자인에 없어 화면에서 내린 단추의 스위치: 코드는 그대로 두고, 이 기기 저장값 lt72.more 가 1 일 때만 다시 나온다(space51.css · tidy11.css 의 [data-more], #3376)
+ if(readLocal('more')==='1')document.documentElement.dataset.more='';
+ const ko=Lang.now==='ko',spare=()=>'more' in document.documentElement.dataset;
  const {el,button}=LT,page=$('space'),plots=$('plots'),days=$('byDays'),bar=$('spaceBar'),mates=$('mates'),menu=$('spMenu'),more=$('spMore'),{mood,tints,feelName}=Feel51;
  const TONES=['#a84f5d','#4265a8','#906b5a','#6f8a76','#58728e','#8c6d83','#a06d59','#68748c'],BARE='#8fbf78';
  const pick=(k,list,d)=>list.includes(readLocal(k))?readLocal(k):d,own=()=>ServerApi.mode()==='server';
@@ -69,7 +72,7 @@ const Space51=(()=>{
  page.addEventListener('scroll',()=>{
    if(!menu.hidden&&page.scrollTop!==menuScroll)shut()
  },{passive:true});
- $('spGather').onclick=()=>void Ask51.gather();$('mixGo').onclick=()=>LT.go('/mix',{at:0,play:true});
+ $('spGather').onclick=()=>void Ask51.gather();$('mixGo').onclick=()=>ko?void import('/v51/playtrees11.js').then(async m=>{await m.ready;m.open()},()=>LT.toast(T('listLoadFailed'))):LT.go('/mix',{at:0,play:true});if(ko){$('mixGo').removeAttribute('data-t');$('mixGo').textContent='▶ 트리 골라서 재생'}
  // ---------- 빈 화면과 불러오는 동안(디자인 card.js 의 Loader) ----------
  const first=()=>{const box=el('div','ltEmpty'),im=el('img');im.src='/v5/lemon/wave.png';im.alt='';im.draggable=false;box.append(im,button('yes',T('save2'),()=>Composer.open({fresh:true})));return box};
  function loading(){
@@ -201,28 +204,24 @@ const Space51=(()=>{
    list.append(...Store.trees.map(t=>{const b=button('mineRow','',()=>{on.has(t.key)?on.delete(t.key):on.add(t.key);b.setAttribute('aria-pressed',String(on.has(t.key)))}),s=el('span');s.append(el('b','',t.name),el('small','',T('momentsN',shown(t).length)));b.setAttribute('aria-pressed',String(on.has(t.key)));b.append(pic(shown(t)[0]||t.moments[0]),s);return b}));
    const s=sheet(f.name,list,button('yes wide',T('doneChoosing'),()=>s.close()));s.addEventListener('close',()=>{keepFolders(folders().map(x=>x.id===f.id?{...x,keys:[...on]}:x));if(!page.hidden)draw()})
  }
- // ---------- 그날 다시(디자인 stamp.js): 다른 해의 오늘 → 없으면 앞뒤 사흘 → 없으면 서른 날 넘게 안 본 트리의 첫 순간. 셋까지, 없으면 줄도 없다 ----------
+ // ---------- 1년 전 오늘(디자인 11판 tidy.js 의 YearAgo): 다른 해의 오늘과 같은 날짜가 있는 날에만. 셋까지, 없으면 줄도 없다 ----------
+ // 자리는 디자인의 차례다: 머리 · 메뉴 · 1년 전 오늘 · 내가 빠진 사람 · 칸 줄 · 나무 · 날짜별 · 알림 · 모으는 사람
  const againRow=el('section','lane'),againBody=el('div'),fellHead=el('h2','jnHead'),fellGo=button('line small jnAll','',()=>record()),fellRow=el('div'),pals=el('div'),DAY=864e5,againTitle=el('h2');
- againRow.id='againRow';againBody.id='againBody';fellRow.id='jnRow';pals.id='pals';{const h=el('header');h.append(againTitle);againRow.append(h,againBody)}days.after(againRow,fellHead,fellRow,pals);againRow.hidden=fellHead.hidden=fellRow.hidden=pals.hidden=true;
- const say=m=>String(m.memo||'').split('\n')[0].trim()||m.note||'',p2=n=>String(n).padStart(2,'0');
- function stamp(m){
-   const i=el('i','dayStamp'),d=new Date(m.at),date=String(d.getFullYear()).slice(2)+'.'+p2(d.getMonth()+1)+'.'+p2(d.getDate());
-   i.append(el('b','',T('thatDay')),el('span','',date));i.title=i.ariaLabel=LT.list(T('thatDay'),date);i.setAttribute('role','img');return i
- }
+ againRow.id='againRow';againBody.id='againBody';fellRow.id='jnRow';pals.id='pals';{const h=el('header');h.append(againTitle);againRow.append(h,againBody)}page.querySelector(':scope>header').after(againRow,fellHead,fellRow);days.after(mates,pals);againRow.hidden=fellHead.hidden=fellRow.hidden=pals.hidden=true;
+ const say=m=>String(m.memo||'').split('\n')[0].trim()||m.note||'';
  function sameDay(ts){
-   const now=new Date(),y=now.getFullYear(),t0=new Date(y,now.getMonth(),now.getDate()).getTime(),rows=[];
-   for(const t of ts)for(const m of shown(t)){if(!m.at)continue;const d=new Date(m.at);if(d.getFullYear()>=y)continue;rows.push({t,m,gap:Math.round((new Date(y,d.getMonth(),d.getDate()).getTime()-t0)/DAY),day:d.getFullYear()*10000+d.getMonth()*100+d.getDate()})}
+   const now=new Date(),y=now.getFullYear(),rows=[];
+   for(const t of ts)for(const m of shown(t)){if(!m.at)continue;const d=new Date(m.at);if(d.getFullYear()>=y||d.getMonth()!==now.getMonth()||d.getDate()!==now.getDate())continue;rows.push({t,m,year:d.getFullYear()})}
    // 같은 트리의 같은 날은 카드 하나: 그날 적은 말이 있는 순간이 먼저
-   const one=list=>{const seen=new Map;for(const r of list){const k=r.t.key+' '+r.day,had=seen.get(k);if(!had||!say(had.m)&&say(r.m))seen.set(k,r)}return [...seen.values()]};
-   let got=one(rows.filter(r=>r.gap===0)).sort((a,b)=>b.day-a.day);
-   if(!got.length)got=one(rows.filter(r=>Math.abs(r.gap)<=3)).sort((a,b)=>Math.abs(a.gap)-Math.abs(b.gap)||b.day-a.day);
-   if(!got.length){
-     const seen=new Map(Recent.list().map(r=>[r.k,r.when||0])),old=Date.now()-30*DAY,at=t=>seen.get('t='+t.key)||0;
-     got=ts.filter(t=>shown(t).length&&Math.max(...t.moments.map(m=>m.at||0))<old&&at(t)<old).map(t=>({t,m:shown(t)[0]})).filter(r=>r.m.at).sort((a,b)=>at(a.t)-at(b.t))
-   }
-   againTitle.textContent=T('thatDayAgain');againRow.hidden=!got.length;
-   againBody.replaceChildren(...got.slice(0,3).map(({t,m})=>{const c=Card.moment(m,t,()=>go(t,m),{line:say(m)||m.videoTitle||''});c.classList.add('stamped');c.append(stamp(m));return c}))
+   const seen=new Map;for(const r of rows){const k=r.t.key+' '+r.year,had=seen.get(k);if(!had||!say(had.m)&&say(r.m))seen.set(k,r)}
+   const got=[...seen.values()].sort((a,b)=>b.year-a.year).slice(0,3),ago=r=>y-r.year;
+   againRow.hidden=!got.length;againTitle.textContent=got.length&&ko?ago(got[0])+'년 전 오늘':T('thatDayAgain');
+   againBody.replaceChildren(...got.map((r,i)=>{
+     const {t,m}=r,b=button('yaCard'+(i?'':' first'),'',()=>go(t,m)),p=LT.pic(el('img'),m,!i),x=el('span'),word=say(m),who=ko?People.wide(m,t)[0]:'',day=new Date(m.at).toLocaleDateString(tongue,{year:'numeric',month:'long',day:'numeric'});p.alt='';
+     x.append(el('small','',(ko&&i&&ago(r)!==ago(got[0])?ago(r)+'년 전 · ':'')+day),el('b','',word?'“'+word.slice(0,70)+'”':who?end(People.name(who).split(' ').at(-1),'이')+'에게 멈춘 날':LT.line(m)||t.name),el('em','',t.name));b.append(p,x);return b
+   }))
  }
+ const end=(w,a,b='')=>{const c=w.charCodeAt(w.length-1)-44032;return w+(c>=0&&c<11172&&c%28?a:b)};
  // ---------- 내가 빠진 사람: 내가 담은 순간에서 센다. 누르면 그 사람의 기록 창(journey.js)이 열린다. AI 창의 통계도 사람은 여기서 센 것을 쓴다 ----------
  // 성적표 창(report11.js). 글이 한국어뿐이라 다른 말의 화면은 전의 기록 창을 그대로 쓴다
  const record=(id='',tab='report')=>void (Lang.now==='ko'?import('/v51/report11.js'):import('/v51/journey.js')).then(async j=>{await j.ready;j.open(id,tab)},()=>LT.toast(T('listLoadFailed'),[T('loadFailedRetry'),()=>record(id,tab)]));
@@ -235,9 +234,15 @@ const Space51=(()=>{
    for(const x of list){const k=mood(x.m),d=day0(x.at);if(k<5)feels[k]++;by.set(d,[...(by.get(d)||[]),x])}
    return {id,list,days:span(list),feels,by,peak:[...by].sort((a,b)=>b[1].length-a[1].length)[0],memos:list.filter(x=>x.m.memo).length}
  }
+ // 여럿이 나온 영상이 마지막이면 모두 같은 사진이 된다(디자인 11판 faceOf): 그 사람만 나온 순간 → 제목에 이름이 있는 순간 → 아직 안 쓴 순간
+ function faceOf(list,p,used){
+   const l=list.slice().reverse(),n=People.name(p).split(' ').at(-1),x=l.find(x=>People.wide(x.m,x.t).length===1&&!used.has(x.m.id))||l.find(x=>(x.m.videoTitle||'').includes(n)&&!used.has(x.m.id))||l.find(x=>!used.has(x.m.id))||l[0];used.add(x.m.id);return x.m
+ }
+ let folk11='내가 빠진 사람';      // 담은 것이 사람이 아닌 쪽으로 많으면 이름이 다르다(report-core.js 의 words). 메뉴가 뜰 때 알려 준다
+ const called=w=>{folk11=w;if(ko&&fellHead.firstChild)fellHead.firstChild.data=w};
  function people(){
-   const top=crowd().slice(0,12);fellHead.replaceChildren(T('sp_fell'),fellGo);fellGo.textContent=T('hb_look');fellHead.hidden=fellRow.hidden=!top.length;
-   fellRow.replaceChildren(...top.map(([p])=>{const {list,days}=fell(p),b=button('jnFace','',()=>record(p));b.append(pic(list.at(-1).m),el('b','',People.call(p)),el('small','',T('sp_days',days)));return b}))
+   const top=crowd().slice(0,12);fellHead.replaceChildren(ko?folk11:T('sp_fell'),ko?el('small','','누르면 성적표가 나와요'):fellGo);fellGo.textContent=T('hb_look');fellHead.hidden=fellRow.hidden=!top.length;const used=new Set;
+   fellRow.replaceChildren(...top.map(([p])=>{const {list}=fell(p),b=button('jnFace','',()=>record(p)),m=faceOf(list,p,used),i=pic(m);if(m.vertical&&(!m.kind||m.kind==='youtube'))i.classList.add('tallFace');b.append(i,el('b','',ko?People.name(p).split(' ').at(-1):People.call(p)),el('small','',ko?'순간 '+list.length:T('momentsN',list.length)));return b}))
  }
  // ---------- 모으는 사람: 누르면 그 사람 화면. 못 읽으면 줄을 두지 않는다 ----------
  async function collected(mark){
@@ -259,7 +264,8 @@ const Space51=(()=>{
    const by=new Map();for(const x of ts.flatMap(t=>t.moments.map((m,i)=>({t,m,i}))).filter(x=>when(x.m)).sort((a,b)=>when(b.m)-when(a.m))){const k=new Date(when(x.m)).toDateString();by.set(k,[...(by.get(k)||[]),x])}
    days.replaceChildren(...[...by.values()].map(rows=>{const s=el('section','daySet'),h=el('h4','',dayName(when(rows[0].m))),r=el('div','dayRow');h.append(el('small','',String(rows.length)));r.append(...rows.map(shot));s.append(h,r);return s}))
  }
- const put=nodes=>{plots.classList.toggle('bare',!nodes.length);plots.classList.toggle('cards',!!nodes.length);plots.replaceChildren(...(nodes.length?nodes:[first()]))};
+ const put=(nodes,none=first)=>{const l=nodes.length?nodes:[none()];plots.classList.toggle('bare',!nodes.length&&none===first);plots.classList.toggle('cards',!!nodes.length||none!==first);plots.replaceChildren(...l)};
+ const unseen=()=>{if(!ko)return first();const e=el('div','my11None');e.append(el('b','','아직 본 것이 없어요'),el('p','','순간이나 트리를 보면 여기에 차례대로 남아요'),button('yes','순간 보러 가기',()=>LT.go('/moments')));return e};
  function moments(ts){
    const on=!!term.trim()||notes,has=Topic.query(term);plots.hidden=!on&&msort==='day';days.hidden=!plots.hidden;
    if(plots.hidden){byDay(ts);return}
@@ -274,20 +280,22 @@ const Space51=(()=>{
      if(bad===rows.length){const f=el('div','brNone lvTrouble');f.style.cssText='grid-column:1/-1;flex-direction:column;gap:10px';f.setAttribute('role','status');f.append(el('span','',T('listLoadFailed')),button('line small',T('loadFailedRetry'),()=>draw()));plots.replaceChildren(f);return}}
    if(rows.some(r=>/^g=s\d{4,}$/.test(r.k)))try{const m=await import('/v51/crew51.js');await m.load();if(mark!==turn)return;for(const r of rows)if(/^g=s\d{4,}$/.test(r.k))got.set(r.k,m.one(r.k.slice(2)))}catch{}      // 러브트리 친구가 심은 트리
    const find=k=>got.has(k)?got.get(k):k.startsWith('t=')?Store.trees.find(t=>'t='+t.key===k)||got.get(k):Store.given(k.slice(2));
-   put(rows.map(r=>{const t=find(r.k),ms=t?shown(t):[];if(!ms.length)return null;const m=ms.find(m=>m.momentKey===r.at)||ms[0];return Home.signed(Card.tree(t,{m,act:()=>LT.go('/tree?'+r.k[0]+'='+encodeURIComponent(r.k.slice(2)),{at:m.momentKey,play:true})}),t)}).filter(Boolean))
+   put(rows.map(r=>{const t=find(r.k),ms=t?shown(t):[];if(!ms.length)return null;const m=ms.find(m=>m.momentKey===r.at)||ms[0];return Home.signed(Card.tree(t,{m,act:()=>LT.go('/tree?'+r.k[0]+'='+encodeURIComponent(r.k.slice(2)),{at:m.momentKey,play:true})}),t)}).filter(Boolean),unseen)
  }
  // ---------- 칸 셋과 그 줄 ----------
  const swap=(list,now,set,label)=>{const s=el('span','swap');s.setAttribute('role','group');s.ariaLabel=label;s.append(...list.map(([k,t])=>{const b=button('',t,()=>set(k));b.setAttribute('aria-pressed',String(k===now));return b}));return s};
  function bars(){
-   const row=el('div','spRow'),rows=[row],set=(k,f)=>v=>{f(v);if(k)storeLocal(k,v);draw()};
+   // 셋이 헷갈리지 않게, 고른 것이 무엇인지 한 줄로(디자인 11판)
+   const what=ko?[el('p','spWhat',{trees:'순간을 엮어 만든 것',moments:'내 트리에 든 순간을 모두 펼친 것. 누르면 그 트리에서 나와요',recent:'담지 않아도 내가 본 것. 이 기기에만 남아요',near:'티켓, 배운 춤, 내 캐릭터가 모이는 곳'}[tab])]:[];
+   const row=el('div','spRow'),rows=[row,...what],set=(k,f)=>v=>{f(v);if(k)storeLocal(k,v);draw()};
    row.append(swap([['trees',T('myTree')],['moments',T('savedMoments')],['recent',T('recentlyViewed')],...(Lang.now==='ko'?[['near','체험']]:[])],tab,set('spaceTab',v=>{tab=v}),T('spView')));
    if(tab==='trees'){
-     const side=el('span','spSide');side.append(swap([['recent',T('sortRecent')],['name',T('name')],['many',T('sortMany')],...(own()&&rack||sort==='mine'?[['mine',T('spMine')]]:[])],sort,k=>{pickSort(k);draw()},T('order')),swap([['tree',T('trees')],['shelf',T('studyRoom')]],rack?'shelf':'tree',set('plotSort',k=>{rack=k==='shelf'}),T('spView')));row.append(side)
+     const side=el('span','spSide');side.append(swap([['recent',T('sortRecent')],['name',T('name')],['many',T('sortMany')],...(own()&&rack&&spare()||sort==='mine'?[['mine',T('spMine')]]:[])],sort,k=>{pickSort(k);draw()},T('order')),swap([['tree',T('trees')],['shelf',T('studyRoom')]],rack?'shelf':'tree',set('plotSort',k=>{rack=k==='shelf'}),T('spView')));row.append(side)
    }
    if(tab==='moments')row.append(swap([['day',T('byDay')],['recent',T('sortRecent')],['name',T('name')]],msort,set('spaceMoments',k=>{msort=k}),T('order')));
    if(tab==='moments'&&Store.trees.length){
-     const f=el('label','reviewSearch spFind'),i=el('input'),only=button('line small',T('note'),()=>{notes=!notes;only.setAttribute('aria-pressed',String(notes));moments(Store.trees)}),line=el('div','spFindRow');
-     i.type='search';i.autocomplete='off';i.value=term;i.maxLength=100;Topic.field(f,i);i.placeholder=i.ariaLabel=T('sp_find');f.append(i);only.setAttribute('aria-pressed',String(notes));i.oninput=()=>{term=i.value;moments(Store.trees)};line.append(f,only);rows.push(line)
+     const f=el('label','reviewSearch spFind'),i=el('input'),only=button('line small',ko?'속마음 있는 것만':T('note'),()=>{notes=!notes;only.setAttribute('aria-pressed',String(notes));moments(Store.trees)}),line=el('div','spFindRow');
+     i.type='search';i.autocomplete='off';i.value=term;i.maxLength=100;Topic.field(f,i);i.placeholder=i.ariaLabel=ko?'순간, 트리, 속마음 찾기':T('sp_find');f.append(i);only.setAttribute('aria-pressed',String(notes));i.oninput=()=>{term=i.value;moments(Store.trees)};line.append(f,only);rows.push(line)
    }
    const fs=folders();if(tab==='trees'&&fs.length){
      const nav=el('nav','spFolders'),chip=(id,n)=>{const b=button('',n,()=>{fold=id;draw()});b.setAttribute('aria-pressed',String(fold===id));return b};nav.ariaLabel=T('sp_folders');nav.append(chip('',T('all')),...fs.map(f=>chip(f.id,f.name)));rows.push(nav);
@@ -328,5 +336,5 @@ const Space51=(()=>{
  const seen=()=>{if(!page.hidden&&tab==='trees'&&!rack)void locks()};
  // 내 메뉴의 [내 체험]: 나의 공간의 [체험] 칸으로 간다
  const near=()=>{tab='near';storeLocal('spaceTab','near');if(LT.here()==='/space')draw();else LT.go('/space')};
- return {draw:Space.draw,seen,fell,crowd,record,near}
+ return {draw:Space.draw,called,seen,fell,crowd,record,near}
 })();

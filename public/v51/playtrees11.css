@@ -1,0 +1,13 @@
+/* 트리 골라서 재생 창(playtrees11.js). 디자인 11판 phone10.css 의 값 */
+dialog.ptBox{width:min(460px,calc(100vw - 24px));max-width:none;max-height:min(720px,calc(100dvh - 24px));margin:auto;padding:18px 16px 14px;border:0;border-radius:26px;background:var(--card,var(--bg));color:var(--ink);box-shadow:0 24px 70px #0007;overflow:hidden;text-align:left}
+dialog.ptBox[open]{display:flex;flex-direction:column;align-items:stretch;gap:12px}dialog.ptBox::backdrop{background:#0008}
+.ptBox header{display:flex;align-items:center;gap:8px;width:100%;margin:0;padding:0}.ptBox h2{flex:1;margin:0;font-size:20px;font-weight:820;letter-spacing:-.045em}
+.ptBox button{position:relative}.ptX{width:40px;height:40px;padding:0;border:0;border-radius:50%;background:none;color:var(--soft);font-size:18px}
+.ptList{flex:1 1 auto;width:100%;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:6px;scrollbar-width:thin}
+.ptOne{display:flex;align-items:center;gap:12px;width:100%;min-height:62px;flex:none;padding:6px 10px;border:0;border-radius:16px;background:none;color:inherit;text-align:left}.ptOne[aria-pressed=true]{background:color-mix(in srgb,var(--brand,#ffe04d) 16%,transparent)}
+.ptTick{flex:none;display:grid;place-items:center;width:26px;height:26px;border-radius:50%;border:2px solid color-mix(in srgb,var(--ink) 30%,transparent);font-style:normal;font-size:15px;font-weight:900;color:transparent}.ptOne[aria-pressed=true] .ptTick{background:var(--brand,#ffe04d);border-color:transparent;color:#1c1a14}
+.ptOne img{flex:none;width:76px;height:46px;border-radius:10px;object-fit:cover}.ptOne span{min-width:0;display:grid;gap:2px}.ptOne b{font-size:16px;font-weight:740;letter-spacing:-.04em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ptOne small{font-size:14px;opacity:.7}
+.ptSay{margin:0;text-align:center;font-size:15.5px;font-weight:650;letter-spacing:-.03em}
+.ptRow{display:flex;gap:10px;width:100%}.ptBox .ptRow button{flex:1 1 0;width:auto;height:52px;padding:0;border-radius:26px;font-size:16.5px;font-weight:800}.ptRow button:disabled{opacity:.4}
+.ptAll{align-self:center;min-height:40px;border:0;background:none;color:var(--soft);font-size:15px;font-weight:650}
+.ptBox :is(header button,.ptAll)::after{content:"";position:absolute;inset:min(0px,calc(50% - 22px))}
