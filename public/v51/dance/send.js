@@ -59,5 +59,6 @@
     shut: function(id){ return call('/' + id, 'PUT', {open: false}); },
     get: async function(id){ var j = await call('/' + id), u = Uint8Array.from(atob(j.z), function(c){ return c.charCodeAt(0); }); u = new Uint8Array(await new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()); var r = unpack(u); r.name = j.dance.name; r.mine = j.dance.mine; return r; },
     list: async function(){ try { if (!await member()) return []; var j = await call(''); return (j.dances || []).map(function(d){ return {id: d.id, name: d.name, yt: d.video}; }); } catch (e) { return []; } },
-    del: function(id){ return call('/' + id, 'DELETE'); }};
+    del: function(id){ return call('/' + id, 'DELETE'); },
+    report: function(id, why, detail){ return call('/' + id + '/reports', 'POST', {why: why, detail: detail}); }};
 })();

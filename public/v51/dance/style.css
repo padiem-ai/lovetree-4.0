@@ -146,7 +146,7 @@ body:has(#friends:not([hidden])) #zoom9{display:none}
 #sendT{font-size:18px;font-weight:700}
 #sendN{opacity:.8}
 #sendQ svg{display:block;width:240px;border-radius:18px}
-#list:not([hidden])) #zoom9{display:none}
+body:has(#friends:not([hidden])) #zoom9,body:has(#list:not([hidden])) #zoom9{display:none}
 body:has(#add:not([hidden]),#work:not([hidden]),#list:not([hidden]),#sendP:not([hidden]),.g11) #side.yt{visibility:hidden}
 #side.yt.learn{left:50%;top:0;translate:-50% 0;width:min(100vw,calc((100dvh - 84px)*16/9));border-radius:0;z-index:5}#side.yt.learn #sideX{display:none}
 body.linking :is(#bottom,#friendB,#friends,#say:empty,header){display:none}body.linking #cv{opacity:.25}body.linking #say{bottom:92px;z-index:8}
@@ -158,6 +158,8 @@ body.crewing{--foot:118px;--pw:min(calc(100vw - 330px),calc((100dvh - var(--foot
 @media(max-aspect-ratio:13/10){body.crewing{--pw:min(100vw,calc((100dvh - var(--foot) - 34dvh)*16/9))}body.crewing #side.yt.learn{left:50%;translate:-50% 0}body.crewing #lkF{left:10px;width:calc(100vw - 20px);top:auto;bottom:84px;height:calc(100dvh - 142px - var(--pw)*9/16)}}
 /* 알림이 뜬 동안에는 플레이어를 그만큼 줄여 겹치지 않게 한다 */
 body.linking:has(#say:not([hidden])){--foot:170px}body.linking:not(.crewing):has(#say:not([hidden])) #side.yt.learn{width:min(100vw,calc((100dvh - 170px)*16/9))}
+#flag{position:fixed;z-index:3;left:18px;top:calc(max(14px,env(safe-area-inset-top)) + 58px)}body:is(.deco,.linking,.picking,.crewing) #flag{display:none}
+#safe{--card:var(--box);--soft:color-mix(in srgb,var(--ink) 66%,transparent)}#safe header{position:static;padding:0;align-items:center;pointer-events:auto;opacity:1}#safe header:before{content:none}#safe header button{pointer-events:auto}#safe button,#safe input{border:0}#safe .sfWhy [aria-pressed=true]{background:var(--gold);color:#17131f}
 #music{position:fixed;z-index:4;left:50%;top:calc(max(14px,env(safe-area-inset-top)) + 70px);translate:-50% 0;box-shadow:0 10px 30px #0008}
 
 /* 여러 사람: 누구를 배울지 고르기 */
