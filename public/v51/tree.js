@@ -7,7 +7,7 @@ const makeSeatPlayer=(slot,opts)=>{
  const anew=()=>{cur.drop();cur=makePlayer(at,opts);lent=false};
  return {
   play:m=>{if(lent&&playerKindOf(m)!=='youtube')anew();return cur.play(m)},drop:()=>{if(lent)anew();else cur.drop()},playing:()=>cur.playing(),get time(){return cur.time},get state(){return cur.state},length:()=>cur.length(),
-  seek:t=>cur.seek(t),pause:()=>cur.pause(),resume:()=>cur.resume(),sound:v=>cur.sound(v),loosen:()=>cur.loosen(),volume:()=>cur.volume(),press:()=>cur.press(),get waiting(){return cur.waiting},
+  seek:t=>cur.seek(t),jump:t=>cur.jump(t),rates:()=>cur.rates(),rate:v=>cur.rate(v),pause:()=>cur.pause(),resume:()=>cur.resume(),sound:v=>cur.sound(v),loosen:()=>cur.loosen(),volume:()=>cur.volume(),press:()=>cur.press(),get waiting(){return cur.waiting},
   get clip(){return cur.clip},get on(){return cur.on},get ready(){return cur.ready},
   // keep: 휴대폰과 넓은 화면을 넘나들 때. 보던 유튜브 틀을 끊지 않고 옮겼으면 true(브라우저가 못 하면 거두고 새로 만든다)
   move(to,keep=false){
@@ -171,7 +171,7 @@ const TreePage=(()=>{
    blocked(){hush=true;loud=false},      // #3379: 소리 있는 저절로 재생이 막히면 소리 없이 이어 가고 소리 켜는 단추를 보인다
    // #791: 누르기를 기다리는 틱톡. 모양 안의 자리가 200×200 보다 작으면 가운데 작은 창으로 옮겨 튼다.
    press(){if(popped||!tight())return false;popUp(true);loud=true;screen.press();return true},
-   state(){$('seeStill').hidden=screen.on;if(screen.waiting)cast()?.lit(true);$('treeShape').classList.toggle('playing',screen.on);$('treeShape').classList.toggle('spin',screen.playing());$('treeShape').lime?.el.lit?.(screen.on,screen.playing());soundKey();paintPlay();restill();if(!screen.on){bound=0;TreeWide.rest();$('segGo').hidden=true;drawSeg(0,0);cast()?.lit(false)}},
+   state(){if(screen.on&&tree)Bar?.draw(now(),screen.time,screen.length());$('seeStill').hidden=screen.on;if(screen.waiting)cast()?.lit(true);$('treeShape').classList.toggle('playing',screen.on);$('treeShape').classList.toggle('spin',screen.playing());$('treeShape').lime?.el.lit?.(screen.on,screen.playing());soundKey();paintPlay();restill();if(!screen.on){bound=0;TreeWide.rest();$('segGo').hidden=true;drawSeg(0,0);cast()?.lit(false)}},
    tick(t,d){const c=cast();if(c&&!c.on&&screen.playing()&&$('shapeMenu').hidden)c.lit(true);drawSeg(t,d);if(bound&&t>=bound&&screen.playing()){bound=0;screen.pause();ended();return}goOn(t,d);const m=now(),end=m.end>0?m.end:d;stripTick?.();$('treeShape').style.setProperty('--groove',clamp((t-m.start)/Math.max(1,end-m.start),0,1).toFixed(3))},
    // 댓글을 쓰는 동안에는 다음 순간으로 넘기지 않는다.
    end(){ended()},      // #3063 M4a-2: 지도의 [차례로] 는 넘길 때 재생기가 다음 카드로 옮겨 앉으므로, 공용 재생기의 시계가 이번 차례를 끝낸 뒤에 넘긴다
@@ -182,7 +182,11 @@ const TreePage=(()=>{
      LT.toast(code===101||code===150?T('thisVideoCantPlayHere'):T('thisVideoIsntAvailable'));pass()
    }
  });
+ // #3378 재생바 아래의 조절 줄
+ let Bar=null;
+ import('/v51/playbar51.js').then(f=>{Bar=f.setup({screen,view:()=>view,setView:v=>setView(v==='solo'?view==='solo'?beforeSolo:'solo':view==='wide'?'normal':'wide'),full:()=>toggleFs(),fs:()=>fs,pocket:()=>pk()&&!Pk.lie,whole:()=>span==='whole'||longer,redraw:()=>{if(tree)drawSeg(screen.time,screen.length())}});if(tree)drawSeg(screen.time,screen.length())},()=>{});
  function ended(){
+   if(Bar?.again())return;
    bound=0;if(span==='whole')span='cut';
    if(wide()&&screen.on&&NoteWide.padKey===now().momentKey){screen.seek(now().start||0);screen.resume();return}      // 메모장에 쓰는 동안에는 이 순간을 다시 튼다
    if(pk()&&Pk.mode==='write'&&screen.on){screen.seek(now().start||0);screen.resume();return}
@@ -354,6 +358,7 @@ const TreePage=(()=>{
  function drawSeg(t,d){
    const m=tree&&now();
    if(!m)return;
+   Bar?.draw(m,t,d);
    const track=$('segTrack'),total=Math.max(0,Math.round(d||0)),at=Math.min(total,Math.max(0,Math.round(t||0)));
    if(wide()){TreeWide.seg(track,{m,tree,t,d,seek:x=>screen.seek(x),trim,free:longer||span==='whole'});segA11y(track,total,at);return}
    const part=(a,b,cls)=>{const i=LT.el('i',cls);i.style.left=a/d*100+'%';i.style.width=Math.max(.6,(b-a)/d*100)+'%';return i};
