@@ -69,6 +69,10 @@ import { createWorkspaceAfterCommit } from './workspace-after-commit.js';
 import { createShareService, createShareHandler } from './share-service.js';
 import { createShareFlowRepo } from './db/share-flow-postgres.js';
 import { createShareFlowService, createShareFlowHandler } from './share-flow-service.js';
+import { createMemberGate, createPostReporter } from './v5-member-post.js';
+import { createV5MemberGateRepo } from './db/v5-member-gate-postgres.js';
+import { createV5ShowSaysRepo } from './db/v5-show-says-postgres.js';
+import { createV5ShowSayService, createV5ShowSayHandler } from './v5-show-say-service.js';
 import { createCommunityService, createCommunityHandler } from './community-service.js';
 import { createMomentCommunityService, createMomentCommunityHandler } from './moment-community-service.js';
 import { createMomentCommunityRepo } from './db/moment-community-postgres.js';
@@ -307,8 +311,12 @@ const usageCounter = createUsageCounter({
 });
 // #2407 3단계: 호출 지점은 개수 이름만 넘긴다. 세기 실패는 원래 기능을 막지 않는다.
 const recordUsage = (metric, count = 1) => { try { usageCounter.record(metric, count); } catch { /* 무시 */ } };
+// #3376: 회원이 모두에게 보이는 짧은 글. 신고 처리와 자동 검사가 이 저장소들을 함께 쓴다.
+const v5ShowSaysRepo = createV5ShowSaysRepo(pool);
+const postStores = { say: v5ShowSaysRepo };
 const aiModerationSettings = readAiModerationSettings(process.env);
 const autoModeration = createAutoModerator({
+  postStores,
   communityRepo,
   shareRepo,
   workspaceRepo: openRepo,
@@ -325,6 +333,9 @@ const autoModeration = createAutoModerator({
   dailyLimit: aiModerationSettings.dailyLimit,
   onUsage: recordUsage
 });
+const v5MemberGate = createMemberGate({ communityRepo, handleRepo, admin, visibleRepo: createV5MemberGateRepo(pool), productId: LOVETREE_PRODUCT_ID });
+const v5PostReport = createPostReporter({ communityRepo, admin, opsNotify, autoModeration, productId: LOVETREE_PRODUCT_ID });
+const v5ShowSayService = createV5ShowSayService({ repo: v5ShowSaysRepo, gate: v5MemberGate, report: v5PostReport, autoModeration, productId: LOVETREE_PRODUCT_ID });
 const shareService = createShareService({
   openTrees,
   shareStateRepo: v5ShareStateRepo,
@@ -498,7 +509,7 @@ const communityService = createCommunityService({
   rateLimiter, communityRepo, aiReactionSettings, discoverListing, stageVoteRepo: createStageVoteRepo(pool, rankingPolicy),
   sameMomentRepo: createSameMomentRepo(pool),
   shareRepo, workspaceRepo: openRepo, visibilityRepo, stageIndex,
-  productId: LOVETREE_PRODUCT_ID, admin, accountService, handleRepo, followRepo, profileRepo: peopleProfileRepo, opsNotify, autoModeration, videoAutoTagsRepo, unlimited, storyBooksRepo: v5StoryBooksRepo, shareStateRepo: v5ShareStateRepo,
+  productId: LOVETREE_PRODUCT_ID, admin, accountService, handleRepo, followRepo, profileRepo: peopleProfileRepo, opsNotify, autoModeration, videoAutoTagsRepo, unlimited, storyBooksRepo: v5StoryBooksRepo, shareStateRepo: v5ShareStateRepo, postStores,
   hasRealCustomers: rankingPolicy.hasRealCustomers,
   // 방문 모드(#1443 2단계) — 기존 공개 방문 읽기를 재사용하되 이 서비스의 주인 공개·차단 규칙을 먼저 적용.
   readVisit: input => shareService.readVisit(input.shareId, input.visitor),
@@ -576,6 +587,10 @@ const v5CupHandler = createV5CupHandler({
 });
 const v5StoryBookHandler = createV5StoryBookHandler({
   authenticate: guardedAuthenticate, service: v5StoryBookService, productId: LOVETREE_PRODUCT_ID,
+  rateLimiter, allowedOrigins: publicOrigins, clientIpTrusted: proxyProofTrusted
+});
+const v5ShowSayHandler = createV5ShowSayHandler({
+  authenticate: guardedAuthenticate, service: v5ShowSayService, productId: LOVETREE_PRODUCT_ID,
   rateLimiter, allowedOrigins: publicOrigins, clientIpTrusted: proxyProofTrusted
 });
 const v5ConsentHandler = createV5ConsentHandler({
@@ -790,6 +805,7 @@ const handlers = {
   v5Discovery: (request) => v5DiscoveryHandler(request),
   v5Cup: (request) => v5CupHandler(request),
   v5Story: (request) => v5StoryBookHandler(request),
+  v5Say: (request) => v5ShowSayHandler(request),
   v5Consent: (request) => v5ConsentHandler(request),
   v5Character: (request) => v5CharacterHandler(request),
   v5Keep: (request) => v5KeepHandler(request),

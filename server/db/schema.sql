@@ -1844,3 +1844,49 @@ CREATE INDEX IF NOT EXISTS lovetree_v5_taps_video_idx
   ON lovetree_v5_taps (product_id, video_id);
 
 COMMENT ON TABLE lovetree_v5_taps IS '러브트리 5.1 세계 첫눈: 영상마다 손님이 누른 반한 초 한 줄(손님은 무작위 기기 번호)';
+
+-- #3376 공연 속마음(마이그레이션 v5-show-says-261228 과 같은 내용).
+CREATE TABLE IF NOT EXISTS lovetree_v5_show_says (
+  product_id text NOT NULL,
+  say_id text NOT NULL,
+  subject_id text NOT NULL,
+  show_key text NOT NULL,
+  body text NOT NULL,
+  feel text NOT NULL DEFAULT '',
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  hidden_at timestamptz,
+  PRIMARY KEY (product_id, say_id),
+  CONSTRAINT lovetree_v5_show_says_one UNIQUE (product_id, show_key, subject_id),
+  CONSTRAINT lovetree_v5_show_says_workspace_fk
+    FOREIGN KEY (product_id, subject_id)
+    REFERENCES lovetree_workspaces (product_id, subject_id) ON DELETE CASCADE,
+  CONSTRAINT lovetree_v5_show_says_id_check CHECK (say_id ~ '^sy\.[A-Za-z0-9_-]{24}$'),
+  CONSTRAINT lovetree_v5_show_says_show_len CHECK (char_length(show_key) BETWEEN 3 AND 200),
+  CONSTRAINT lovetree_v5_show_says_body_len CHECK (char_length(body) BETWEEN 1 AND 300),
+  CONSTRAINT lovetree_v5_show_says_feel_check CHECK (feel IN ('', '설렘', '웃음', '뭉클', '멋짐', '귀여움'))
+);
+CREATE INDEX IF NOT EXISTS lovetree_v5_show_says_show_idx
+  ON lovetree_v5_show_says (product_id, show_key, created_at DESC);
+CREATE INDEX IF NOT EXISTS lovetree_v5_show_says_owner_idx
+  ON lovetree_v5_show_says (product_id, subject_id);
+COMMENT ON TABLE lovetree_v5_show_says IS
+  'LoveTree 5.1 show notes a member chose to show to everyone (#3376). One row per member and show. Private notes are never stored. Deleted with the account.';
+
+CREATE TABLE IF NOT EXISTS lovetree_v5_show_say_hearts (
+  product_id text NOT NULL,
+  say_id text NOT NULL,
+  subject_id text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (product_id, say_id, subject_id),
+  CONSTRAINT lovetree_v5_show_say_hearts_say_fk
+    FOREIGN KEY (product_id, say_id)
+    REFERENCES lovetree_v5_show_says (product_id, say_id) ON DELETE CASCADE,
+  CONSTRAINT lovetree_v5_show_say_hearts_workspace_fk
+    FOREIGN KEY (product_id, subject_id)
+    REFERENCES lovetree_workspaces (product_id, subject_id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS lovetree_v5_show_say_hearts_owner_idx
+  ON lovetree_v5_show_say_hearts (product_id, subject_id);
+COMMENT ON TABLE lovetree_v5_show_say_hearts IS
+  'Hearts on LoveTree 5.1 show notes (#3376). One row per member and note. Deleted with the note or the account.';

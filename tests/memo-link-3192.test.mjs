@@ -137,7 +137,9 @@ const NOT_TREE_TEXT = [
   // 내 채널: 그 회원이 따라가는 유튜브 목록이다. 트리에 적은 글은 없고, 다른 회원은 볼 수 없다.
   '/api/v5/channels',
   // 세계 첫눈 반한 초: 손님이 보낸 영상 초와 기기 번호만 받고, 돌려주는 것은 세계 최다 초와 나라별 수다. 회원의 글은 없다.
-  '/api/taps'
+  '/api/taps',
+  // 공연 속마음: 트리에 적은 글이 아니라 회원이 그 공연에 [모두에게 보이기]로 남긴 글만 준다. 트리를 읽지 않는다.
+  '/api/v5/show-says', 'V5_SAY_HEART', 'V5_SAY_REPORT'
 ];
 // 운영센터는 관리자만 읽는다. 같은 공개 사본(openRepo)을 쓴다.
 const ADMIN = /^(?:\/api\/admin\/|\/api\/community\/admin\/|ADMIN_|COMMUNITY_REPORT_ITEM$|\^\\\/api\\\/community\\\/admin\\\/)/;
