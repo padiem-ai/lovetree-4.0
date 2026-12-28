@@ -209,11 +209,17 @@ export async function answer(text) {
   if (deep(s)) return { content: word('al_deep'), acts: K && mine.length ? K.deepActs(who) : [], miss: true };
   if (q.words.length) {
     const { rows, failed } = await find(q), miss = failed ? '\n' + word('hb_openFail') : '', again = failed ? [[word('loadFailedRetry'), () => api.say(text)]] : [];
-    if (rows.length) { const a = rows.filter((r) => r.mine), b = rows.filter((r) => !r.mine); return { content: (a.length ? word('al_found', { n: a.length }) + (b.length ? ' ' + word('al_foundMore', { n: b.length }) : '') : word('al_foundOut', { n: b.length })) + miss, rows: [...a, ...b].map((r) => row(r)), acts: failed ? again : rows.length < 4 ? bring(s) : [] }; }
+    if (rows.length) {
+      // 몇 없으면 에이전트가 찾아 둔 영상까지 잇는다(디자인 11판). 한국어 화면에만 있다
+      const cr = K && !failed && rows.length < 4 ? await K.crew(s) : null;
+      if (cr) { const got = new Set(rows.map((r) => r.m.id)); return { content: '러브트리에서 **' + rows.length + '개**, 에이전트가 찾아 둔 영상에서 **' + cr.n + '개** 찾았어요.', rows: [...rows.map((r) => row(r)), ...cr.rows.filter((r) => !got.has(r.moment.id))], show: 6, acts: cr.acts }; }
+      const a = rows.filter((r) => r.mine), b = rows.filter((r) => !r.mine); return { content: (a.length ? word('al_found', { n: a.length }) + (b.length ? ' ' + word('al_foundMore', { n: b.length }) : '') : word('al_foundOut', { n: b.length })) + miss, rows: [...a, ...b].map((r) => row(r)), acts: failed ? again : rows.length < 4 ? bring(s) : [] };
+    }
     if (failed) return { content: word('limo_fail'), acts: again };
   }
   const g = guide(s); if (g) return g;
   if (!seek && !who) return { content: word('ak_cant'), miss: true };
+  const cr = K && (await K.crew(s)); if (cr) return cr;
   // 없으면 지어내지 않고, 가져오는 길을 알려 준다
   wait(s); return { content: word('al_none'), acts: [...bring(s), [word('al_wanted'), wanted]] };
 }

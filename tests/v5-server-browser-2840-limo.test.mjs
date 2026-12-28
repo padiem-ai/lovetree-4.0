@@ -30,6 +30,16 @@ test('#3063 리모네 찾기 규칙: 조사와 흔한 말을 떼고, 띄어쓰�
   assert.deepEqual(cut('비 오는 날의 바다', split('바다', opt)), ['비 오는 날의 ', '바다', '']);
 });
 
+test('#3376 짧은 이름(뷔 · 산 · 진 · RM): 다른 낱말 속 글자에 걸리지 않고 이름으로 쓰인 것만 찾는다', () => {
+  const NAMES = { v: [/뷔|\bV\b/, '방탄소년단 뷔'], rm: [/알엠|\bRM\b/i, '방탄소년단 RM'] }, ONE = { 산: ['san', '에이티즈 산'], 진: ['jin', '방탄소년단 진'] }, all = { v: '방탄소년단 뷔', rm: '방탄소년단 RM', san: '에이티즈 산', jin: '방탄소년단 진' };
+  const short = { people: (s) => Object.keys(NAMES).filter((k) => NAMES[k][0].test(s)), nameOf: (k) => all[k], one: (w) => ONE[w]?.[0] || '' }, find = (text) => rank(split(text, short), rows, short).map((r) => r.t.key).sort();
+  const rows = [row('부산', { note: '부산 콘서트' }), row('산책', { note: '산책하는 날' }), row('산', { note: '산이 웃는다' }), row('산이랑', { note: '산이랑 여상' }), row('산직캠', { title: '에이티즈 산 직캠' }), row('사진', { note: '사진 찍는 날' }), row('진짜', { note: '진짜 좋아' }), row('진', { note: '진은 천재' }),
+    row('VVV', { title: 'VVV devil dance' }), row('V', { title: 'V Slow Dancing' }), row('뷔페', { note: '뷔페 가자' }), row('뷔나무', { title: '무대', tree: '뷔 모음' }), row('RM', { title: 'RM focus' }), row('harmony', { title: 'harmony form' }), row('적음', { title: '이름 없는 무대' }, { m: { id: 'video-tagged', start: 0, people: ['san'] } })];
+  assert.deepEqual(find('산 직캠 찾아 줘'), ['산', '산이랑', '산직캠'].sort()); assert.equal(rank(split('산 직캠 찾아 줘', short), rows, short)[0].t.key, '산직캠');
+  assert.deepEqual(find('진이 나오는 장면'), ['진']); assert.deepEqual(find('뷔 보여 줘'), ['V', '뷔나무'].sort()); assert.deepEqual(find('RM'), ['RM']);
+  assert.deepEqual([find('사진'), find('부산'), find('산책')], [['사진'], ['부산'], ['산책']], '이름이 아닌 낱말은 전과 같다');
+});
+
 // ---------- 화면 ----------
 // 서버 찾기(POST /api/public/moment-search)는 실제 공개 트리를 읽는다 — 공개 트리 다섯 순간을 세 사람으로 나눠 심는다.
 const seedSearch = async (browser, server) => {
@@ -100,7 +110,7 @@ test('#3063 리모네와 묻기는 한 대화: 어디서 열어도 이어지고 
   Object.assign(server.assist, { enabled: true, mode: 'ok', chunks: ['<b>첫</b> 대답'], gap: 5 });
   const dev = await device(browser, server.origin, { width: 1366 }), { p } = dev;
   await mine(p, '내 바다', [['파도 소리 내 것', '나만의 조개 메모']]);
-  await openBall(dev); assert.deepEqual(await find(p, '조개 보여 줘'), ['파도 소리 내 것'], '내 메모에서도 찾는다');
+  await openBall(dev); assert.equal((await find(p, '조개 보여 줘'))[0], '파도 소리 내 것', '내 메모에서도 찾는다');      // 그 아래에는 에이전트가 찾아 둔 영상이 이어진다
   // 같은 칸에 적는다. 읽고 써야 하는 부탁만 AI 로 간다.
   await say(p, '첫 물음에 글 써 줘'); const talk = () => p.locator('#askLog .akTurn .akText').allTextContents();
   assert.equal((await talk()).at(-1), '<b>첫</b> 대답', '글자로만'); assert.equal(JSON.stringify(server.assist.asked.at(-1)).includes('나만의'), false, '메모는 AI 에게 가지 않는다');
@@ -117,7 +127,7 @@ test('#3063 리모네와 묻기는 한 대화: 어디서 열어도 이어지고 
   await p.locator('#askClose').click(); await p.evaluate(() => Store.leave());
   assert.equal(await p.locator('#askLog .akTurn').count(), 0);
   // 다른 회원으로 바뀐 채 이 창에서 찾으면: 앞사람의 것은 보이지 않는다.
-  await up(dev, '/auth/login?next=%2Fv51%2F'); await ballUp(p); await p.locator('#limoBall').click(); assert.equal((await find(p, '조개 보여 줘')).length, 1);
+  await up(dev, '/auth/login?next=%2Fv51%2F'); await ballUp(p); await p.locator('#limoBall').click(); assert.equal((await find(p, '조개 보여 줘'))[0], '파도 소리 내 것');
   await dev.ctx.addCookies([{ name: 'lt5test', value: 'subject-b', url: server.origin }]);
   await p.locator('#askInput').fill('조개 보여 줘'); await p.locator('#askInput').press('Enter');
   await p.waitForFunction(() => !document.getElementById('askLog').innerText.includes('파도 소리 내 것'), null, { timeout: 8000 });

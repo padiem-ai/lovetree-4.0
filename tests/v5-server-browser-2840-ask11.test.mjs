@@ -23,6 +23,16 @@ test('#3376 누구야 · 티켓 · 부르면 열기 · 쓰는 법은 AI 가 켜�
   turn = await ask(p, '최애 비교 보여 줘'); await turn.locator('.akActs button').click(); await p.locator('dialog[open]').waitFor({ timeout: 9000 }); assert.deepEqual(dev.errors, []);
 });
 
+test('#3376 새 가수는 소개를 바로 답하고, 트리에 없거나 몇 없는 가수는 에이전트가 찾아 둔 영상까지 보여 준다. 찾는 말과 상자는 그때만 받고, 누르면 에이전트로 간다', opts(120000), async (t) => {
+  const { server, browser } = await start(t); server.assist.enabled = false; const dev = await device(browser, server.origin, { width: 390 }), { p } = dev; await save(p, '옛 노래', [['박화요비 어떤가요', '', 2, 1, '박화요비 어떤가요 무대']]); await up(dev, '/v51/'); const sent = spy(p), boxes = () => sent.filter((r) => /agent\/box/.test(r.path)).length; await openHub(p, 'big');
+  for (const [q, word] of [['박효신 누구야?', '야생화'], ['셀린 디온 누구야?', '타이타닉'], ['이소라 누구야?', '바람이 분다']]) { const turn = await ask(p, q); assert.match(await turn.innerText(), new RegExp(word)); const l = await acts(turn); assert.deepEqual([l.filter((x) => /나무위키/.test(x)), l.includes('유튜브에서 더 찾기')], [['나무위키에서 보기'], true], q); }
+  let turn = await ask(p, '여상 찾아 줘'); assert.equal(boxes(), 0, '있는 것을 찾을 때는 상자를 받지 않는다');
+  turn = await ask(p, '드렁큰 타이거 보여 줘'); assert.match(await turn.innerText(), /트리에는 아직 없고, 에이전트가 찾아 둔 영상이 \d+개 있어요/); let l = await rows(turn); assert.equal(l.length, 6); assert.ok(l.every((x) => /^드렁큰 타이거 · /.test(x[0]))); assert.deepEqual(await acts(turn), ['에이전트에게 모아 달라고 하기']); await audit(p, '에이전트의 영상'); assert.ok(boxes() > 1);
+  turn = await ask(p, '박화요비 찾아 줘'); assert.match(await turn.innerText(), /러브트리에서 1개, 에이전트가 찾아 둔 영상에서 \d+개 찾았어요/); l = await rows(turn); assert.equal(l[0][0], '박화요비 어떤가요', '내 순간이 먼저다'); assert.ok(l.length > 1);
+  turn = await ask(p, '쀍뛟쒉 찾아 줘'); assert.match(await turn.innerText(), /아직 없어요/); assert.equal(sent.filter((r) => /youtube\/search/.test(r.path)).length, 0, '유튜브 찾기는 쓰지 않는다');
+  turn = await ask(p, '드렁큰 타이거 보여 줘'); await turn.locator('.akActs button').click(); await p.waitForURL(/\/v51\/agent\/\?q=/); await p.locator('.vd').first().waitFor({ timeout: 20000 }); assert.deepEqual(dev.errors, []);
+});
+
 test('#3376 보고 있는 순간에서 이름을 바로 묻고, 티켓을 고르면 그 공연으로 간다', opts(), async (t) => {
   const { server, browser } = await start(t); server.assist.enabled = false; const dev = await device(browser, server.origin, { width: 1366 }), { p } = dev; const key = await save(p, '내 바다', BASE); await up(dev, '/v51/tree?t=' + key); await openHub(p, 'big');
   const face = p.locator('.hbHere [data-k=who]').first(); assert.match(await face.textContent(), /누구야\?$/); await face.click(); await settled(p); assert.match(await last(p).innerText(), /여상/);
