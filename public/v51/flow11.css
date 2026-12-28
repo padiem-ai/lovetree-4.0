@@ -31,3 +31,10 @@
 #perBox{display:flex;gap:0;margin-left:auto}#lookTabs #perBox button{display:grid;place-items:center;width:40px;height:44px;padding:0;color:color-mix(in srgb,var(--ink) 38%,transparent)}#lookTabs #perBox [aria-pressed=true]{color:var(--ink)}#perBox svg{width:23px;height:23px}
  html[data-per="1"] :is(#moments #mmGrid,#treesPage #trBody.trees){grid-template-columns:minmax(0,1fr)!important;gap:26px 0!important}html[data-per="1"] :is(#mmGrid .mmCell,#trBody .cover) strong{font-size:18px!important;line-height:1.32!important;white-space:normal!important;display:-webkit-box!important;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
  html[data-per="3"] :is(#moments #mmGrid,#treesPage #trBody.trees){grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:14px 6px!important}html[data-per="3"] :is(#mmGrid .mmCell,#trBody .cover) strong{font-size:14px!important;margin-top:5px!important}html[data-per="3"] :is(#mmGrid .mmCell .mBar,#mmGrid .mmCell small,#trBody .coverFoot,#trBody .coverInfo){display:none!important}}
+/* 트리 이름 아래: 누구 · 무엇(누르면 그 말로 찾는다). 보이는 높이는 30, 누르는 칸은 44 */
+.tagRow{display:flex;flex-wrap:nowrap;gap:0;margin:-5px 0 -7px;min-width:0;overflow:hidden;position:relative}
+.tagRow button{flex:0 1 auto;min-width:44px;text-align:left;min-height:44px;padding:0;border:0;background:none;color:var(--soft);font-size:15px;font-weight:600;letter-spacing:-.045em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
+.tagRow button+button:before{content:'·';margin:0 5px}
+.tagRow button:hover{color:var(--ink)}
+/* 돌아와 높이를 되살리는 동안 목록이 자라도 자리가 밀리지 않게 */
+#moments,#browse{overflow-anchor:none}

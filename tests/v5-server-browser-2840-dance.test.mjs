@@ -4,33 +4,33 @@ import assert from 'node:assert/strict';
 import { SLOW, opts, until, start, visitor, ready, moves, still } from './helpers/v51-dance.mjs';
 
 // 그림 장치가 없는 컴퓨터에서는 한 폭에 2분이 넘게 걸려 폭마다 따로 잰다
-for (const width of SLOW ? [390] : [1366, 390]) test('#3376 따라 하기 ' + width + ': 예시 춤을 돌려 보고, 느리게 · 거울 · 보는 자리 · 사람 수 · 배경 · 캐릭터를 바꾸며 따라 한다', opts(240000), async (t) => {
+for (const width of SLOW ? [390] : [1366, 390]) test('#3376 따라 하기 ' + width + ': 예시 춤을 돌려 보고, 느리게 · 거울 모드 · 보는 자리 · 사람 수 · 배경 · 캐릭터를 바꾸며 따라 한다', opts(240000), async (t) => {
   const { browser, origin } = await start(t);
   {
-    const phone = width === 390, { ctx, p, errors, out, got, open } = await visitor(browser, origin, { width, height: phone ? 844 : 820 }), tap = (s) => p.locator(s).click(), sheet = async (k) => { if (phone) { await p.keyboard.press('Shift'); /* 저절로 사라진 아래 줄을 부른다 */ await p.locator('#tabs [data-t=' + k + ']').click(); } };
+    const phone = width === 390, { ctx, p, errors, out, got, open } = await visitor(browser, origin, { width, height: phone ? 844 : 820 }), tap = (s) => p.locator(s).click(), sheet = async (k) => { if (phone) { await p.evaluate((k) => document.querySelector('#tabs [data-t=' + k + ']').click(), k); /* 느린 컴퓨터에서는 누르러 가는 동안 아래 줄이 저절로 사라진다 */ } };
     await open(); await ready(p); await moves(p);
-    assert.deepEqual(await p.evaluate(() => [dance.kind, dance.crew, dance.room, document.getElementById('sub').textContent]), ['wave', 1, 'slate', '첫 번째로 배운 춤']);
-    assert.deepEqual([...new Set(got)].filter((u) => u.startsWith('/v5/lemon/')), ['/v5/lemon/wave.png'], '다른 캐릭터의 얼굴은 고르는 창을 열 때 받는다');
+    assert.deepEqual(await p.evaluate(() => [dance.kind, dance.crew, dance.room, document.getElementById('sub').textContent]), ['sky', 1, 'slate', '첫 번째로 배운 춤']);
+    assert.deepEqual([...new Set(got)].filter((u) => /\/(face|body|crowd|room)\/|^\/v5\/lemon\/|\.data$/.test(u)).sort(), ['/v51/dance/a-sky.data', '/v51/dance/face/sky.webp'], '무대에 선 캐릭터의 것만 받는다');
     // 아직 없는 기능의 단추는 화면에 없다
-    const words = await p.locator('body').innerText(); for (const w of ['안무 담기', '꾸미기', '폰으로 보내기', '내 춤 ', '옆 사람들', '원본과 나란히']) assert.ok(!words.includes(w), w);
+    const words = await p.locator('body').innerText(); for (const w of ['안무 담기', '공유', '내 춤 ', '원본과 나란히', '뛰어다니기', '다 다르게', '거울 속 나']) assert.ok(!words.includes(w), w);
     const at = (s, k) => p.locator(s).getAttribute(k); await sheet('dance');
     await tap('#slow'); assert.equal(await at('#slow', 'aria-pressed'), 'true'); await tap('#flip'); assert.equal(await at('#flip', 'aria-pressed'), 'true');
     await tap('#play'); const held = await p.evaluate(() => dance.t); await p.waitForTimeout(300); assert.equal(await p.evaluate(() => dance.t), held, '멈추면 춤이 선다'); assert.equal(await at('#play', 'aria-label'), '재생');
     await p.locator('#seek').evaluate((e) => { e.value = 500; e.dispatchEvent(new Event('input', { bubbles: true })); }); assert.ok(Math.abs(await p.evaluate(() => dance.t / dance.M.dur) - .5) < .01); await tap('#play'); await moves(p);
-    await tap('#crew'); await p.locator('#crewN').fill('3'); await p.locator('#crewN').press('Enter'); await until(p, () => dance.dolls.length === 3); assert.equal(await p.evaluate(() => new Set(dance.dolls.map((d) => d.kind)).size), 3, '다 다르게'); await tap('#mix'); assert.equal(await p.evaluate(() => new Set(dance.dolls.map((d) => d.kind)).size), 1);
-    await sheet('view'); for (const v of ['side', 'back', 'top', 'seat', 'near', 'pov', 'spin', 'front']) { await tap('#views [data-v=' + v + ']'); assert.equal(await at('#views [data-v=' + v + ']', 'aria-pressed'), 'true'); }
+    await tap('#crew'); await p.locator('#crewN').fill('3'); await p.locator('#crewN').press('Enter'); await until(p, () => dance.dolls.length === 3); assert.equal(await p.evaluate(() => new Set(dance.dolls.map((d) => d.kind)).size), 3, '여럿이면 저마다 다른 캐릭터');
+    await sheet('view'); for (const v of ['side', 'back', 'top', 'seat', 'near', 'spin', 'front']) { await tap('#views [data-v=' + v + ']'); assert.equal(await at('#views [data-v=' + v + ']', 'aria-pressed'), 'true'); }
     if (phone) await sheet('stage'); else await tap('#stageO'); assert.equal(await p.locator('#stageP button').count(), 15); assert.equal(await p.locator('#stageP i').evaluateAll((l) => l.filter((i) => i.style.background.includes('url(')).length), 14);
     for (const n of SLOW ? [2] : [13, 14, 2]) { await p.locator('#stageP button').nth(n).evaluate((b) => b.click()); await moves(p); }
-    if (phone) await sheet('who'); await tap('#castO'); assert.equal(await p.locator('#friends .kds button').count(), 12);
-    const small = await p.locator('button:visible,input:visible').evaluateAll((l) => l.map((e) => [e.id || e.textContent, e.getBoundingClientRect()]).filter(([, r]) => r.height < 43.5 || r.width < 43.5).map(([n]) => n)); assert.deepEqual(small, [], '누름 칸 44px');
-    const kinds = await p.locator('#friends .kds button').evaluateAll((l) => l.map((b) => b.dataset.k));
-    for (const k of SLOW ? kinds.filter((_, i) => i % 4 === 1) : kinds) { await p.locator('#friends [data-k=' + k + ']').click(); assert.equal(await p.evaluate(() => dance.kind), k); await moves(p); }
+    if (phone) await sheet('who'); await tap('#castO'); assert.equal(await p.locator('#friends .kds [data-k]').count(), 39); await p.locator('#friends .pp').nth(1).click(); await p.locator('#friends [data-k=neon]').click(); await until(p, () => dance.dolls[1].kind === 'neon' && dance.dolls[1].ready !== false); assert.equal(await p.evaluate(() => dance.dolls[0].kind), 'sky', '고른 사람만 바뀐다'); await p.locator('#friends .pp').nth(0).click();
+    const small = await p.locator('button:visible,input:visible').evaluateAll((l) => l.map((e) => [e.id || e.textContent, e.getBoundingClientRect()]).filter(([, r]) => r.height < 39.5 || r.width < 41.5).map(([n]) => n)); assert.deepEqual(small, [], '누름 칸은 디자인의 크기(막대 40, 멈춤 42)보다 작지 않다');
+    const kinds = await p.locator('#friends .kds [data-k]').evaluateAll((l) => l.map((b) => b.dataset.k));
+    for (const k of SLOW ? kinds.filter((_, i) => i % 12 === 1) : kinds) { await p.locator('#friends [data-k=' + k + ']').click(); assert.equal(await p.evaluate(() => dance.kind), k); await moves(p); }
     await p.locator('#friends [data-k=heart]').click(); await p.locator('#friends .fh button').click();
     assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     // 고른 것은 이 기기에서 기억한다
     const room = await p.evaluate(() => dance.room); await p.reload(); await ready(p); assert.deepEqual(await p.evaluate(() => [dance.kind, dance.room]), ['heart', room]);
     await open('?who=ice'); await ready(p); await until(p, () => dance.kind === 'ice');
-    assert.deepEqual(errors, []); assert.deepEqual(out, [], '바깥으로 나가는 요청이 없다'); assert.deepEqual([...new Set(got)].filter((u) => /\.(data|mp4|wasm)$|crowd|pose/.test(u)), []); await ctx.close();
+    assert.deepEqual(errors, []); assert.deepEqual(out, [], '바깥으로 나가는 요청이 없다'); assert.deepEqual([...new Set(got)].filter((u) => /\.(mp4|wasm)$|\/pose\//.test(u)), []); await ctx.close();
   }
 });
 

@@ -15,6 +15,8 @@ const seen = (p) => p.evaluate(() => Object.fromEntries([...document.querySelect
 async function start(t, opt = {}) {
   const server = await startV5Server({ root: SITE, handles: HANDLES, realFeed: true, ...opt }), browser = await launchBrowser();
   t.after(async () => { await browser.close(); await server.close(); });
+  // 여기서는 회원의 것이 어떻게 찾아지는지 본다. 러브트리 친구들의 트리(crew51.js)는 list11 이 따로 본다
+  const open = browser.newContext.bind(browser); browser.newContext = async (o) => { const c = await open(o); await c.route('**/v51/crew/trees*.json', (r) => r.fulfill({ json: { crew: [], skins: [], trees: [] } })); return c; };
   const b = await device(browser, server.origin, { as: 'subject-b' });
   const key = await save(b.p, '밤바다 친구', [row('b-find-0001', '등대 앞에서'), row('b-find-0002', '파도 소리')]);
   await server.publish({ subjectId: 'subject-b', treeId: key, shareId: SHARE }); await b.ctx.close();
@@ -29,7 +31,7 @@ test('#3213 07 찾기: 돋보기를 누르면 바로 쓸 수 있고, 내 것은 
   for (const [width, height] of [[390, 844], [768, 1024], [1366, 768]]) {
     await p.setViewportSize({ width, height }); await me.go('/v51/trees'); await ready(p, 'tester_a'); await p.locator('#homeTop #bell').waitFor();
     const order = await p.evaluate(() => [...document.querySelectorAll('#homeTop>button')].filter((e) => e.getClientRects().length && e.id !== 'brandHint').map((e) => [e.id || e.dataset.do, Math.round(e.getBoundingClientRect().width)]));
-    const phone = width === 390, r = phone ? 38 : 40; assert.deepEqual(order, [['aiGo', phone ? 40 : 44], ['findGo', r], ['bell', r], ...(phone ? [] : [['light', r]]), ['meGo', r]], width + ': 디자인의 차례와 크기');
+    const phone = width === 390, r = phone ? 38 : 40; assert.deepEqual(order.map(([k, w]) => [k, k === 'agentGo' && Math.abs(w - 63.5) < 2 ? 64 : w]), [['aiGo', phone ? 40 : 44], ...(phone ? [['agentGo', 64]] : []), ['findGo', r], ['bell', r], ...(phone ? [] : [['light', r]]), ['meGo', r]], width + ': 디자인의 차례와 크기');
     const from = await p.evaluate(() => history.length); await p.locator('#findGo').click(); await p.locator('#findWords').waitFor();
     assert.deepEqual(await p.evaluate(() => [location.pathname + location.search, document.activeElement.id, document.getElementById('findGo').classList.contains('now')]), ['/v51/find', 'findWords', true], width + ': 바로 쓸 수 있다');
     assert.deepEqual(await seen(p), { '내 트리': ['내 바다'] }, width + ': 아직 적지 않았으면 내 트리');

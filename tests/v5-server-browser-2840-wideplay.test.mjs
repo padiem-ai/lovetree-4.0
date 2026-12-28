@@ -275,6 +275,8 @@ test('#3281 [메모만 읽기]: 한 줄씩 앞뒤로 넘기고, 열린 채 뒤�
     await until(p, () => document.querySelector('.mpCount')?.textContent === '2 / 4');
     assert.deepEqual(await read(p), { count: '2 / 4', text: '메모 2', prev: false, next: false, timer: 1, on: true, dialogs: 1, open: true }, tag + ' 앞 줄');
     // 열린 채 뒤로
+    await p.goBack(); await until(p, () => !MemoPages.on);      // 첫 [뒤로]는 창만 닫는다(#3376)
+    assert.equal(await p.evaluate(() => document.getElementById('treePage').classList.contains('bigStage')), true, tag + ' 창만 닫히고 크게 보기는 그대로');
     await p.goBack();
     await until(p, () => !document.getElementById('treePage').classList.contains('bigStage') && !MemoPages.on);
     assert.deepEqual(await p.evaluate(() => [MemoPages.on, document.querySelectorAll('dialog.memoPages').length, window.__readTimers.size]), [false, 0, 0], tag + ' 뒤로 가면 창·타이머 0');

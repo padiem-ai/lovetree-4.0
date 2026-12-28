@@ -42,7 +42,7 @@ export async function easy(host,free){
   }
  }
  const play=()=>{if(on||!seen||!free())return;on=true;loop()},rest=()=>{on=false;run++;K.hold(false)};
- new IntersectionObserver(([e])=>{seen=e.intersectionRatio>=.45;seen?play():rest()},{threshold:[0,.45]}).observe(stage);
+ new IntersectionObserver(l=>{const e=l.at(-1);seen=e.intersectionRatio>=.45;seen?play():rest()},{threshold:[0,.45]}).observe(stage);
  new IntersectionObserver((l,o)=>{if(l.some(e=>e.isIntersecting)){o.disconnect();setTimeout(make,200)}},{rootMargin:'700px'}).observe(stage);
  return {play,rest}
 }

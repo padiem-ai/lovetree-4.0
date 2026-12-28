@@ -3,10 +3,10 @@
 //   유튜브 규칙: 영상 위에는 아무것도 얹지 않는다. 발표하는 친구와 말풍선은 늘 화면 바깥이나 영상 옆에 선다. 재생기는 하나다.
 import { sheet, hill, end } from './report-core.js';
 import * as Scenes from './scenes11.js';
-import { PitchWords as W } from './show11-words.js';
+import { PitchWords as W, INKS } from './show11-words.js';
 const { Gone } = Scenes, css = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: import.meta.resolve('/v51/show11.css') });
 export const ready9 = Promise.all([new Promise((ok) => { css.onload = css.onerror = ok; document.head.append(css); }), Scenes.ready9]);
-const { el, button } = LT, { mood, tints } = Feel51, KEY = 'pitch11', INKS = [['paper', '하얀 화면'], ['board', '칠판'], ['color', '친구 색']];
+const { el, button } = LT, { mood, tints } = Feel51, KEY = 'pitch11';
 // 전체 화면은 dialog 를 받지 않아, 창 안의 칸(#pitch)을 가득 채운다
 const dlg = el('dialog'), box = el('section'); dlg.id = 'pitchBox'; dlg.setAttribute('aria-label', '최애 발표회'); box.id = 'pitch'; box.tabIndex = -1; dlg.append(box); document.body.append(dlg);
 const film = el('div', 'ptFilm'), calm = () => matchMedia('(prefers-reduced-motion:reduce)').matches;

@@ -128,3 +128,5 @@ html body #homeTop :is(#aiGo,.round,#homeLogin){height:40px;min-height:40px}html
 @media(min-width:761px) and (max-width:1100px){#homeTop:not([data-tight]) #menu [data-do=agent]{margin-left:2px;padding-left:7px}#homeTop[data-tight] #menu [data-do=near]:has(+[data-do=agent])::after{right:0}}
 /* 메뉴가 여덟이면 768 언저리에서 손님의 [로그인]이 디자인처럼 63 까지 좁아진다 */
 @media(min-width:761px) and (max-width:799px){#homeTop:has(#agentGo):not([data-tight]) #menu{flex-basis:auto}#homeTop:has(#agentGo):not([data-tight]) #homeLogin{flex:0 99999 79px;min-width:63px;padding-inline:0}}
+/* 휴대폰 머리줄에 [에이전트]가 서면 [AI]가 왼쪽으로 와 머리줄 안에 말풍선 자리가 없다: 첫 방문 말풍선을 디자인처럼 머리줄 아래에 두고, 글자 로고도 감추지 않는다 */
+@media(max-width:760px){#myhome:not(.guest) #homeTop:has(#agentGo) #brandHint{left:12px;top:calc(100% + 4px);max-width:none;white-space:nowrap}#myhome:not(.guest) #homeTop:has(#agentGo) #brandHint::before{top:-5px;left:12px}body:not(:has(#flow[hidden])):not(:has(#resume:not([hidden]))) #myhome:not(.guest) #homeTop:has(#brandHint):has(#agentGo) .logo>a{visibility:visible}}

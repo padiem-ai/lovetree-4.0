@@ -22,4 +22,4 @@ export async function mineRow(p, sel, how = '') { const k = WHERE.find(([re]) =>
 // 전의 회원 홈(11판부터 홈은 대문이다): 화면에서는 부르지 않고 코드만 남아 있다. 그 줄들이 그대로 도는지 볼 때 직접 그린다
 export const oldHome = (p) => p.evaluate(() => { const d = document.getElementById('door'); Door.drop(); d.hidden = true; d.classList.remove('front'); document.getElementById('flow').hidden = false; return Home.draw(); });
 // 순간과 트리에 함께 나오는 러브트리 추천을 빼고, 시험이 심은 것만 보이게 한다. 화면을 열기 전에 부른다
-export const noShelf = (p) => p.route(/\/v51\/(_[0-9a-f]{8}\.)?flow11\.js/, async (r) => { const res = await r.fetch(), body = (await res.text()).replace('SITE.trees.map(', '[].map('); await r.fulfill({ response: res, body }); });
+export const noShelf = (p) => p.route(/\/v51\/(_[0-9a-f]{8}\.)?flow11\.js/, async (r) => { const res = await r.fetch(), body = (await res.text()).replace('SITE.trees.map(', '[].map(').replace('...crew,', ''); await r.fulfill({ response: res, body }); });
