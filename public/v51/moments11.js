@@ -2,20 +2,23 @@
 //   처음 열 때 받는다. 차례는 공감과 내 취향으로 센다. 카드를 누르면 그 순간부터 이어서 튼다(/v51/reel). 전의 차례 · 나라 · 기간 · 찾기는 moments.js 에 남아 있다(화면에서는 부르지 않는다).
 import {FW} from './flow11-words.js';
 import * as F from './flow11.js';
-const page=$('moments'),grid=$('mmGrid'),none=$('mmNone'),bar=$('mmChips'),{el,button}=LT,PAGE=24,keyOf=x=>x.t.key+' '+x.m.momentKey;
+const page=$('moments'),grid=$('mmGrid'),none=$('mmNone'),bar=$('mmChips'),{el,button}=LT,PAGE=24,WAIT=4000,keyOf=x=>x.t.key+' '+x.m.momentKey;
 let all=[],list=[],tall=[],follows=new Set(),drawn=0,turn=0,loaded=0,owner='',rev=0,chip='',cs=[],rows={},failed=false,seed=Math.random()*1e9|0,held='';
 Back51.keep('순간 칩',()=>chip,v=>{chip=held=String(v)});Back51.keep('순간 차례',()=>seed,v=>{seed=v|0});
 const channel=()=>import('/v51/channel.js');let onAir=false;
 const air=on=>{if(!on&&!onAir)return;onAir=on;void channel().then(m=>m.show(on))};
+const soon=()=>new Promise(ok=>setTimeout(ok,WAIT)),cards=t=>F.shown(t).filter(m=>!Taste.forgets(m,t)).map(m=>({m,t,tall:!!m.vertical||TikTok51.is(m),likes:m.likes||0}));
 async function load(){
  await Safe.ready();rev=Safe.rev;
- const [got,given]=await Promise.all([F.pool(),F.shelf()]),pub=got.trees,others=pub.filter(t=>t.who!==Store.nick),every=[...Store.trees,...Store.got(),...given,...pub];
+ // 다른 러비들의 것이 늦으면 친구들 것으로 먼저 편다. 늦게 온 것은 보던 카드를 밀지 않고 다음에 다시 담을 때 쓴다
+ const job=F.pool(),mark=turn,shelved=F.shelf(),first=await Promise.race([job,shelved.then(l=>l.length?soon():job)]),given=await shelved,got=first||{trees:[],follows:[]},pub=got.trees,others=pub.filter(t=>t.who!==Store.nick),every=[...Store.trees,...Store.got(),...given,...pub];
  follows=new Set(got.follows);
- all=[...given,...pub].flatMap(t=>F.shown(t).filter(m=>!Taste.forgets(m,t)).map(m=>({m,t,tall:!!m.vertical||TikTok51.is(m),likes:m.likes||0})));
+ all=[...given,...pub].flatMap(cards);
  let r9=seed;const rnd=()=>{r9=r9+0x6D2B79F5|0;let v=Math.imul(r9^r9>>>15,1|r9);v=v+Math.imul(v^v>>>7,61|v)^v;return((v^v>>>14)>>>0)/4294967296};      // 거슬러 돌아오면 같은 차례로
  for(let i=all.length-1;i>0;i--){const j=Math.floor(rnd()*(i+1));[all[i],all[j]]=[all[j],all[i]]}
- const want=Store.nick?Taste.keys():[];for(const x of all)x.s=Math.log2(1+x.likes)*.6+Math.min(3,want.filter(k=>F.fits(k,x.m,x.t)).length)*1.6;
- rows={near:F.nearRow(every,[...given,...others]),hot:Store.nick?await F.hotRow([...Store.trees,...pub]):null};loaded=performance.now();owner=Store.nick||''
+ const want=Store.nick?Taste.keys():[];const rank=x=>x.s=Math.log2(1+x.likes)*.6+Math.min(3,want.filter(k=>F.fits(k,x.m,x.t)).length)*1.6;all.forEach(rank);
+ if(!first)void job.then(l=>{if(mark!==turn)return;follows=new Set(l.follows);const more=l.trees.flatMap(cards);more.forEach(rank);all.push(...more)}).catch(()=>{});
+ rows={near:F.nearRow(every,[...given,...others]),hot:Store.nick&&first?await Promise.race([F.hotRow([...Store.trees,...pub]),soon()]):null};loaded=performance.now();owner=Store.nick||''
 }
 const liveChips=()=>{const seen=Recent.clips(),n=k=>all.reduce((a,x)=>a+(F.fits(k,x.m,x.t)?1:0),0),a=[['',FW('all')],...(Store.nick?[['channel',FW('channel')]]:[]),...(follows.size?[['follow',FW('follow')]]:[]),...(all.some(x=>seen.has(x.m.id))?[['seen',FW('seen')]]:[])];return [...a,...F.tasteChips(n,11-a.length),['new',FW('fresh')]]};
 function build(){
@@ -25,6 +28,14 @@ function build(){
 const fitsNow=x=>!chip||(chip==='follow'?follows.has(x.t.who):chip==='new'?!!x.m.at:F.fits(chip,x.m,x.t));
 const once=l=>{const s=new Set;return l.filter(x=>!s.has(x.m.id)&&s.add(x.m.id))};
 function open(from,x,label){Reel.take(from);LT.go('/reel',{range:{kind:'cat',label,keys:from.map(keyOf),first:keyOf(x),fromGrid:true}})}
+// 첫 쪽의 열 개: 3 · 6 · 9번째는 회원이 공개한 순간, 나머지는 친구들의 것. 회원의 것이 셋이 안 되면 있는 만큼만, 하나도 없으면 그대로다.
+const member=x=>!x.t.shelf&&x.t.who!==Store.nick;
+function three(l){const who=new Set,out=[];for(const x of l){const k=x.t.who||x.t.key;if(out.length<3&&!who.has(k)){who.add(k);out.push(x)}}for(const x of l)if(out.length<3&&!out.includes(x))out.push(x);return out}
+function seat(l){
+ const picks=three(l.filter(member));if(!picks.length||!l.some(x=>x.t.shelf))return l;
+ const ids=new Set(picks.map(x=>x.m.id)),rest=l.filter(x=>!ids.has(x.m.id)),head=rest.filter(x=>x.t.shelf).slice(0,10-picks.length);
+ picks.forEach((x,i)=>head.splice(Math.min(head.length,2+i*3),0,x));const used=new Set(head);return [...head,...rest.filter(x=>!used.has(x))]
+}
 function watch(x){const up=tall.includes(x),t=cs.find(c=>c[0]===chip)?.[1];open(up?tall:list,x,up?LT.list(FW('shorts'),chip&&t):chip&&t||T('moments'))}
 // 쇼츠 한 줄. 옆으로 넘기고, [모두 보기]는 위아래로 넘기는 화면
 function shorts(){
@@ -54,6 +65,7 @@ function pour(){
  const mix=l=>{if(line)return l;const n=new Map;return l.map(x=>{const c=n.get(x.t.key)||0;n.set(x.t.key,c+1);return {x,s:x.s-c*.9}}).sort((a,b)=>b.s-a.s).map(o=>o.x)},wide=mix(l.filter(x=>!x.tall)),up=mix(l.filter(x=>x.tall)),by=x=>x.t.key;
  // 넓은 영상이 거의 없으면 세로 영상도 같이 편다(빈 화면이 되지 않게). 세로 영상이 쇼츠 한 줄을 만들지 못할 때도 같다
  if(chip==='seen'){list=once(l);tall=[]}else if(wide.length<4||up.length<4&&document.documentElement.dataset.shorts!=='hide'){list=F.spread(once(mix(l)),by);tall=[]}else{list=F.spread(once(wide),by);tall=F.spread(once(up),by)}
+ if(!chip)list=seat(list);
  say(...(list.length?[]:[el('span','',chip==='follow'?FW('noFollow'):T('noMomentsYet'))]));more()
 }
 page.addEventListener('scroll',more,{passive:true});addEventListener('resize',()=>{if(!page.hidden)more()});
