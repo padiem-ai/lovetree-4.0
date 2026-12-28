@@ -47,7 +47,7 @@ test('#3213 놀이판: 닫으면 바로 멈추고, 배경과 첫 안내도 재�
   for (const [width, height] of [[390, 844], [1366, 900]]) { await p.setViewportSize({ width, height }); await p.waitForTimeout(100); assert.deepEqual(await hole(), [[true, true, true], true], width + ' 첫 안내'); }
   await p.locator('#arcade .gskip').click();
   for (const [width, height] of [[390, 844], [768, 1024], [1366, 900]]) {
-    await p.setViewportSize({ width, height }); await board(p).locator('#mood').click(); await p.waitForTimeout(80);
+    await p.setViewportSize({ width, height }); if (width < 761) await board(p).locator('.more9').click(); await board(p).locator('#mood').click(); await p.waitForTimeout(80);
     assert.deepEqual((await look(p)).over, [], width + ' 배경을 고르는 동안'); await board(p).locator('[data-mood=comedy]').click(); assert.equal(await board(p).locator('.sc.g-comedy').count() > 0, true);
     await board(p).locator('#mood').click();
   }
@@ -124,8 +124,8 @@ test('#3213 친구가 보낸 놀이: 첫 화면에서 친구의 결과를 말하
   await b.go('/v51/tree?t=' + sid); await until(p, () => TreePage.tree?.play?.pack === 'laugh-bts'); await p.locator('#treeAgain').click(); await board(p).locator('#gotGo').waitFor();
   assert.match(await board(p).innerText(), /친구가 보냈어요[\s\S]*친구는 3번째에서 웃었어요\. 이길 수 있어요\?/); assert.equal(await p.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
   await board(p).locator('#gotGo').click(); for (let i = 1; i <= 8; i += 1) { await until(p, (i) => document.getElementById('arcade').shadowRoot.querySelector('.bar .count')?.textContent === i + ' / 8', i); await board(p).getByRole('button', { name: '참았다', exact: true }).click(); }
-  await until(p, () => location.pathname === '/v51/result' && !!document.getElementById('packEnd')); assert.match(await p.locator('#packEnd .pkPal').innerText(), /네가 이겼어! 친구보다 더 버텼어/);
-  await p.locator('#packEnd .pkBack').click(); await until(p, () => document.getElementById('share').open);
+  await until(p, () => location.pathname === '/v51/result' && !!document.getElementById('packEnd')); assert.match(await p.locator('#packEnd .pkPal:not(.pkDare)').innerText(), /네가 이겼어! 친구보다 더 버텼어/);
+  await p.locator('#packEnd .pkPal:not(.pkDare) .pkBack').click(); await until(p, () => document.getElementById('share').open);
   assert.deepEqual([a.errors, b.errors], [[], []]);
 });
 
@@ -235,7 +235,7 @@ test('#44 자판: 세계 첫눈에서 결과 보기로 이어지고 다른 단�
     const press = (k) => p.keyboard.press(k);
     const tabTo = async (selector) => {
       await p.locator(selector).first().waitFor({ state: 'visible' });
-      for (let i = 0; i < 100; i += 1) {
+      for (let i = 0; i < 160; i += 1) {      // 놀이 카드 앞에 묶음 칩과 그룹이 있다
         if (await p.locator(selector).evaluateAll((els) => els.some((el) => el.matches(':focus')))) return;
         await press('Tab');
       }

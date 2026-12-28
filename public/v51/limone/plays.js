@@ -1,9 +1,9 @@
-// [놀이] 화면(디자인 v7.12 plays.js). 주소는 /v51/play, 분야는 /v51/play?c=이름. 손님도 본다.
-//   놀이 상자 일곱 → 누구랑 놀까요? → 놀이 열두 장 → 한 그루, 여러 모습. 분야 화면은 칩 줄과 그 분야의 놀이만.
+// [놀이] 화면(디자인 11판 plays.js). 주소는 /v51/play, 분야는 /v51/play?c=이름. 손님도 본다.
+//   누구랑 놀까요?(기획사별로 고르기) → 놀이: 첫눈에 반한 사람은? · 말 놀이 둘 · 놀이 열두 장. 분야 화면은 칩 줄과 그 분야의 놀이만.
 //   예전 주소 /v51/door?p= · ?g= · ?who= · ?play= 와 새 주소의 같은 물음은 편(packs.js)과 놀이판이 그대로 연다.
 import {PACKS,WHO} from './packs-index.mjs';
-import {gallery} from './gallery.js';
-import {boxes,cards,cats,catName} from './playcard.js';
+import {cards,cats,catName} from './playcard.js';
+import {PW} from './play-words.js';
 import {sheet} from '/v5/limone/shapes.js';
 document.adoptedStyleSheets=[...document.adoptedStyleSheets,await sheet('/v51/limone/playcard51.css','/v51/plays.css')];
 const {el,button}=LT,page=document.getElementById('plays'),chipRow=document.getElementById('plChips'),body=document.getElementById('plBody'),ENOUGH=5;
@@ -42,16 +42,21 @@ async function cam(mark){
 }
 // ---------- 누구랑 놀까요?: 많이 한 그룹부터. 수는 서버가 센 것만 더하고(다섯 사람이 안 되는 편은 서버가 주지 않는다), 없으면 자료의 차례이고 표도 없다 ----------
 const mine=w=>PACKS.filter(p=>p.by===w||WHO[p.by]?.of===w);
+// 기획사별로 고르기: 누르면 그 묶음만 남는다. 묶음이 없는 것(드라마 · 스포츠 들)은 맨 끝 칩에 모인다.
+const LABELS=['신인','하이브','SM','JYP','YG','스타쉽','KQ','더블랙레이블','큐브','웨이크원','그 밖','솔로 · 밴드','트로트'];
 function groups(){
- const r=el('div','rail'),s=lane('plWho',T('pk_with'),r);
- const fill=people=>{
-  const all=Object.entries(WHO).filter(([k,w])=>!w.of&&mine(k).length).map(([k,w],i)=>({k,w,i,n:mine(k).reduce((a,p)=>a+(people.get(p.p)||0),0)})).sort((a,b)=>b.n-a.n||a.i-b.i);
+ const r=el('div','rail'),labels=el('div','plLabels'),s=lane('plWho',T('pk_with'),labels,r);let label='',people=new Map();
+ labels.setAttribute('role','group');labels.setAttribute('aria-label',T('pk_with'));
+ labels.append(...['',...LABELS,'rest'].map(v=>{const b=button('',v?v==='rest'?PW('rest'):v:PW('everyone'),()=>{label=v;fill();r.scrollLeft=0});b.dataset.label=v;return b}));
+ const fill=()=>{
+  for(const b of labels.children)b.setAttribute('aria-pressed',String(b.dataset.label===label));
+  const all=Object.entries(WHO).filter(([k,w])=>!w.of&&mine(k).length&&(!label||(w.a||'rest')===label)).map(([k,w],i)=>({k,w,i,n:mine(k).reduce((a,p)=>a+(people.get(p.p)||0),0)})).sort((a,b)=>b.n-a.n||a.i-b.i);
   r.replaceChildren(...all.map((x,i)=>{
    const b=button('pkWho','',()=>Packs51.lobby('',x.k)),im=el('img'),f=el('span'),box=el('u');b.dataset.who=x.k;im.alt='';im.draggable=false;im.src=Packs51.src({id:x.w.face});
    f.append(im);box.append(f);if(x.n>=ENOUGH&&i<3)box.append(el('i','',String(i+1)));b.append(box,el('b','',x.w.n),el('small','',T('pk_games',mine(x.k).length)));return b}))
  };
- fill(new Map());rail(r);
- account.playCounts({packs:true}).then(l=>{const got=new Map((Array.isArray(l)?l:[]).map(x=>[x?.pack,Number(x?.people)||0]));if(got.size&&s.isConnected)fill(got)}).catch(()=>{});
+ fill();rail(r);
+ account.playCounts({packs:true}).then(l=>{const got=new Map((Array.isArray(l)?l:[]).map(x=>[x?.pack,Number(x?.people)||0]));if(got.size&&s.isConnected){people=got;fill()}}).catch(()=>{});
  return s
 }
 // ---------- 친구들이 해 봤어요: 내가 보낸 놀이를 받아서 한 사람들의 수(서버 기록). 없거나 못 읽으면 줄이 없다 ----------
@@ -66,6 +71,18 @@ async function echo(mark){
   const b=button('pkEcho','',()=>LT.go('/tree?t='+encodeURIComponent(t.key))),im=LT.pic(el('img'),{...t.moments[0],thumb:true}),w=el('span');im.alt='';w.append(el('b','',T('playedN',{n:x.people})),el('small','',t.name));if(said)w.append(el('em','',said));b.append(im,w);return b}));
  who.before(s);rail(r)
 }
+// ---------- 놀이 칸의 맨 위 넷: 이름 가리고 보기(다가가기) · 말 놀이 둘(/v51/pal/) · 뮤비 맞히기(/v51/guess/). 글이 한국어뿐이라 편처럼 한국어 화면에서만 나온다 ----------
+const away=to=>{try{sessionStorage.setItem('lt72.vipFrom','/v51/play')}catch{}location.assign(to)};
+const face=k=>{const i=el('i'),m=el('img');m.src='/v5/lemon/'+k+'.png';m.alt='';i.append(m);return i};
+function wide(cls,title,say,row,to){
+ const b=button('plBlind'+(cls?' '+cls:''),'',()=>away(to)),t=el('span','plBlindT'),r=el('span','plBlindR');
+ t.append(el('b','',title),el('small','',say));r.append(...row);r.setAttribute('aria-hidden','true');b.append(t,r);return b
+}
+const tops=()=>[
+ wide('',PW('blindT'),PW('blindS'),[1,2,3,4,5].map(n=>el('i',n===3?'on':'',PW('no',{n}))),'/v51/vip/?list=1&blind=1'),
+ wide('plPal',PW('palT'),PW('palS'),['wave','heart','sleep','laugh','glasses'].map(face),'/v51/pal/'),
+ wide('plSay',PW('sayT'),PW('sayS'),['“','”'].map(k=>el('i','',k)),'/v51/pal/?m=who'),
+ wide('plMv',PW('mvT'),PW('mvS'),[el('i','',PW('mvN'))],'/v51/guess/')];
 export function draw(){
  const mark=++turn,inCam=new URLSearchParams(location.search).get('c')==='cam';page.classList.toggle('camOn',inCam);if(inCam)return void cam(mark);
  const c=cur(),sign=(c?.id||'all')+'|'+(Store.nick||'');
@@ -74,9 +91,8 @@ export function draw(){
   built=sign;
   if(c){const g=el('div','rail');body.replaceChildren(lane('',catName(c),g));g.append(...cards(c.ids));rail(g)}
   else{
-   const all=el('div','plCards'),looks=el('div','shapeGrid');all.append(...cards(cats.flatMap(x=>x.ids)));
-   body.replaceChildren(boxes(),...(Packs51.has('laugh')?[groups()]:[]),lane('plEvery',T('plays'),all),lane('plShapes',T('oneTreeManyLooks'),looks));
-   gallery(looks,page)
+   const all=el('div','plCards');all.append(...(Lang.now==='ko'?tops():[]),...cards(cats.flatMap(x=>x.ids)));
+   body.replaceChildren(...(Packs51.has('laugh')?[groups()]:[]),lane('plEvery',T('plays'),all))
   }
   page.scrollTop=0
  }

@@ -15,7 +15,7 @@
 
   // ── 자리 ─────────────────────────────────────────
   function seatsOf(sh, all9){ var mem = sh.list.filter(function(x){ return x.자리 !== '전체'; }), full = sh.list.filter(function(x){ return x.자리 === '전체'; })[0], n = mem.length, out = [], mine = added[sh.key] || {};
-    var mk = function(id, r, deg, elv, name, x){ var p = V.slot(r, deg); return {id: id, x: p.x, y: p.y, z: p.z, deg: deg, r: r, el: elv, sd: Math.max(-1, Math.min(1, deg / 58)), name: name, raw: x && x.raw || '', short: x ? x.short : '', q9: x && x.q9 || '', v: x ? x.id : '', by: x ? x.by : '', len: x ? x.len : 0, end: x && x.end || 0, mine: !!(x && x.mine), grp: x && x.grp || '', q9: x && x.q9 || ''}; };
+    var mk = function(id, r, deg, elv, name, x){ var p = V.slot(r, deg); return {id: id, x: p.x, y: p.y, z: p.z, deg: deg, r: r, el: elv, sd: Math.max(-1, Math.min(1, deg / 58)), name: name, raw: x && x.raw || '', short: x ? x.short : '', v: x ? x.id : '', by: x ? x.by : '', len: x ? x.len : 0, end: x && x.end || 0, mine: !!(x && x.mine), grp: x && x.grp || '', q9: x && x.q9 || ''}; };
     // 축구: '눈'은 잔디 위(칸), 관중석과 중계는 스탠드
     if (sh.sport) { sh.list.forEach(function(x, k){ var c = x.칸, d = x.각 || 0, el9 = c ? 0 : x.단 || .5, s = mk((c ? 'p' : 'q') + k, el9 >= 1 ? 640 : 488, d, el9, x.자리, {id: x.id, by: x['올린 곳'], len: x.길이초, short: x.짧게 || x.자리, raw: x.자리, end: x.끝, grp: x.줄, q9: x.물음}); if (c) { s.x = c[0]; s.z = c[1]; s.y = 0; s.sd = Math.max(-1, Math.min(1, c[0] / 240)); } s.ai = !!x.AI; out.push(s); }); return out; }
     mem.forEach(function(x, k){ var deg = n > 1 ? -58 + 116 * k / (n - 1) : 0; out.push(mk('f' + k, k % 2 ? 382 : 284, deg, 0, sh.ang ? sh.who + ' · ' + x.자리 : /해외|옷|세대|일본|한 곡|안무|챌린지|경연|트로트|발굴/.test(sh.pack) ? x.자리 : VW('app2', {v: x.자리}), {id: x.id, by: x['올린 곳'], len: x.길이초, short: x.짧게 || x.자리, raw: x.자리, grp: x.갈래})); });
@@ -47,7 +47,8 @@
   //   크기 = vol9(이 기기에 남음) · 내가 끈 것 = off(이 화면을 나갈 때까지) · 브라우저가 막아 잠깐 끈 것 = forced(처음 누를 때 켠다)
   var S9 = {off: false, forced: false}, AC9 = null; if (!TOUR) try { AC9 = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {}
   function can9(){ if (navigator.userActivation && navigator.userActivation.hasBeenActive) return true; return !AC9 || AC9.state === 'running'; }
-  function vol9(){ var v = 0; try { v = +localStorage.getItem('vol9'); } catch (e) {} return v >= 1 && v <= 100 ? v : 100; }
+  var TV9 = TOUR && QS.get('vol') != null ? +QS.get('vol') : -1; if (TOUR) addEventListener('message', function(e){ if (e.origin === location.origin && e.data && (e.data.tour === 'sound' || e.data.tour === 'go') && e.data.vol != null) TV9 = +e.data.vol; });      // 대문의 시연: 소리 크기는 대문의 막대를 따른다
+  function vol9(){ if (TV9 >= 0) return Math.min(100, TV9 || 0); var v = 0; try { v = +localStorage.getItem('vol9'); } catch (e) {} return v >= 1 && v <= 100 ? v : 100; }
   function mute9(){ if (S9.forced && can9()) S9.forced = false; if (!S9.off && !can9()) S9.forced = true; return S9.off || S9.forced; }
   function loud9(p){ if (!p) return; p.set9at = Date.now(); try { if (S9.off || S9.forced) { p.mute(); return; } p.unMute(); p.setVolume(vol9()); } catch (e) {} }
   function hear9(p){ if (TOUR || !p || Date.now() - (p.set9at || 0) < 1300) return; try { var m = p.isMuted(), v = p.getVolume(); if (typeof m !== 'boolean' || !isFinite(v)) return; if (m || v < 1) { if (!S9.forced) S9.off = true; return; } if (S9.forced || S9.off) { S9.forced = S9.off = false; if (want) want.quiet = false; say(''); } localStorage.setItem('vol9', Math.round(v)); } catch (e) {} }
@@ -195,7 +196,7 @@
   function makeSpare(){ if (spare || !player || !ready || !(window.YT && window.YT.Player)) return; var box = $('screen').getBoundingClientRect(); if (box.width < 200 || box.height < 200) return; var s = slot(); s.box.classList.add('wait'); spareOk = false;
     spare = new window.YT.Player(s.hole, {host: 'https://www.youtube-nocookie.com', width: '100%', height: '100%', playerVars: {fs: 0, autoplay: 0, playsinline: 1, rel: 0, mute: 1}, events: {onReady: function(e){ if (e.target !== spare) return; spareOk = true; try { spare.mute(); } catch (x) {} if (spareWait) { var f = spareWait; spareWait = null; f(); } }, onStateChange: function(e){ onState(e); }, onError: function(e){ onErr(e); }}}); spare.box = s.box; }
   function smooth(){ return show && player && ready && pstate() >= 0 && pstate() <= 3; }
-  var SND = QS.get('snd') === '1', TV9 = +(QS.get('vol') || 40);      // 대문의 시연: [소리 켜기] 를 눌렀으면 소리로
+  var SND = QS.get('snd') === '1'; if (TOUR && TV9 < 0) TV9 = 40;      // 대문의 시연: [소리 켜기] 를 눌렀으면 소리로
   function loudTry(){ var n = 0, v0 = curV || want && want.v, id = setInterval(function(){ var st = pstate(); if (state !== 'seat' || st === 1 || ++n > 24) { clearInterval(id); return; } if (n >= 12 && player && ready && (st === -1 || st === 5 || st === 2)) { clearInterval(id); S9.forced = true; if (want) want.quiet = true; try { player.set9at = Date.now(); player.mute(); player.playVideo(); } catch (e) {} quietSay(); } }, 300); }
   function quietSay(){ say(VW('app93')); var on9 = el('button', 'btn', VW('app94')); on9.onclick = function(){ S9.off = S9.forced = false; if (want) want.quiet = false; loud9(player); say(''); }; $('msg').append(on9); }
   

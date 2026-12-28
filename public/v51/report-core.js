@@ -10,11 +10,11 @@ const { el, button } = LT, { mood, tints, FEELS, ETC, zero, word } = Feel51, DAY
 export const top9 = Feel51.top, first = Feel51.first;
 
 // ---------- 창 ----------
-export const d = el('dialog'); d.id = 'journey'; document.body.append(d);
+export const d = el('dialog'); d.id = 'journey';      // 처음 열 때 붙인다: 셈만 쓰는 화면에 빈 창을 두지 않는다
 let home = null, wake = null;
 d.addEventListener('close', () => { if (d.open) return; d.replaceChildren(); const h = home, w = wake; home = wake = null; if (h) Reach.back(h, true); w?.(); });
 d.addEventListener('click', (e) => { if (e.target === d) d.close(); }); addEventListener('popstate', () => { if (d.open) d.close(); });
-export const show = () => { if (d.open) return; home = Reach.mark(() => document.querySelector('.jnAll') || document.getElementById('meGo')); wake = Limo51.hush(); d.showModal(); };
+export const show = () => { if (d.open) return; if (!d.isConnected) document.body.append(d); home = Reach.mark(() => document.querySelector('.jnAll') || document.getElementById('meGo')); wake = Limo51.hush(); d.showModal(); };
 
 // ---------- 글과 날 ----------
 const day0 = (t) => new Date(t).setHours(0, 0, 0, 0);

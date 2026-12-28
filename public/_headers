@@ -26,6 +26,12 @@
   Cache-Control: public, max-age=31536000, immutable
 /v51/vip/_*
   Cache-Control: public, max-age=31536000, immutable
+/v51/pal/_*
+  Cache-Control: public, max-age=31536000, immutable
+/v51/guess/_*
+  Cache-Control: public, max-age=31536000, immutable
+/v51/agent/_*
+  Cache-Control: public, max-age=31536000, immutable
 /v5/_*
   Cache-Control: public, max-age=31536000, immutable
 /v5/compose/_*

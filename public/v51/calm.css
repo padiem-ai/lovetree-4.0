@@ -121,3 +121,10 @@ body:has(#door:not([hidden]),#myhome:not([hidden]),#loadFail:not([hidden])) #boo
 /* 11판: 머리줄 단추 높이는 40 하나. 휴대폰에서는 밝기 단추를 설정에만 둔다. 누름 칸은 44 */
 html body #homeTop :is(#aiGo,.round,#homeLogin){height:40px;min-height:40px}html body #homeTop .round{width:40px;min-width:40px}#homeTop .round::after{inset:-3px}#homeTop #aiGo::after{inset:-2px 0}#homeTop #homeLogin::after{inset:-3px 0}
 @media(max-width:760px){html body #homeTop .round{width:38px;min-width:38px}html body #homeTop>[data-do=light]{display:none}html body #homeTop #aiGo{min-width:40px;padding:0 8px;margin-right:4px}#homeTop .round::after{inset:-3px -1.5px}#homeTop #meGo::after{right:-7.5px}#homeTop #aiGo::after{inset:-2px -4px -2px -1px}}
+/* 11판: [에이전트]는 넓은 화면에서는 위 메뉴에, 휴대폰에서는 머리줄의 [AI] 옆에 */
+#agentGo{display:none}
+@media(max-width:760px){#menu [data-do=agent]{display:none}#homeTop #agentGo{position:relative;flex:none;display:inline-flex;align-items:center;height:40px;min-height:40px;padding:0 9px;margin-right:2px;border:0;border-radius:13px;background:color-mix(in srgb,var(--ink) 8%,transparent);color:var(--ink);font-size:14px;font-weight:760;letter-spacing:-.05em;white-space:nowrap}#homeTop #agentGo::after{content:"";position:absolute;inset:-2px 0}#homeTop :is(#agentGo+.round,#agentGo~#langGo)::after{left:-3px}html body #homeTop #aiGo:has(+#agentGo){margin-right:3px}#homeTop #aiGo:has(+#agentGo)::after{inset:-2px -3px -2px -1px}}
+/* [체험]의 누름 칸은 오른쪽으로 2px 넓혀 44 를 채운다. 그만큼 옆의 [에이전트]가 글자 자리는 그대로 두고 비켜 선다. 메뉴를 좁힌 때에는 [체험]이 이미 44 다 */
+@media(min-width:761px) and (max-width:1100px){#homeTop:not([data-tight]) #menu [data-do=agent]{margin-left:2px;padding-left:7px}#homeTop[data-tight] #menu [data-do=near]:has(+[data-do=agent])::after{right:0}}
+/* 메뉴가 여덟이면 768 언저리에서 손님의 [로그인]이 디자인처럼 63 까지 좁아진다 */
+@media(min-width:761px) and (max-width:799px){#homeTop:has(#agentGo):not([data-tight]) #menu{flex-basis:auto}#homeTop:has(#agentGo):not([data-tight]) #homeLogin{flex:0 99999 79px;min-width:63px;padding-inline:0}}
