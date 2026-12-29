@@ -88,8 +88,8 @@ const LT=(()=>{
  // 기다리는 동안(디자인 card.js 의 Loader): 리모네 일곱이 1초마다 번갈아 서고 아래 점 일곱 가운데 지금 것만 노랗다.
  function loader(extra=''){
    const box=el('div',('ltLoad '+extra).trim()),host=el('span','llFace'),dots=el('span','llDots'),ids=['heart','sleep','laugh','glasses','rewind','phones','wave'];box.setAttribute('role','status');box.ariaLabel=T('loadingNow');
-   const imgs=ids.map((n,i)=>{const im=el('img');im.src=lemon(n);im.alt='';im.draggable=false;im.hidden=i>0;return im}),ds=ids.map((_,i)=>el('i',i?'':'on'));host.append(...imgs);dots.append(...ds);box.append(host,dots);
-   if(!(typeof reduced==='function'&&reduced())){let k=0;const timer=setInterval(()=>{if(!box.isConnected){clearInterval(timer);return}imgs[k].hidden=true;ds[k].className='';k=(k+1)%7;imgs[k].hidden=false;ds[k].className='on'},1000)}
+   const imgs=ids.map((n,i)=>{const im=el('img');im.src=lemon(n);im.alt='';im.draggable=false;im.hidden=i>0;return im}),ds=ids.map((_,i)=>el('i',i?'':'on'));host.append(...imgs);dots.append(...ds);box.append(host,dots,el('span','ltSay',T('loadingNow')));
+   if(!(typeof reduced==='function'&&reduced())){let k=0;const timer=setInterval(()=>{if(!box.isConnected||!box.getClientRects().length){clearInterval(timer);return}imgs[k].hidden=true;ds[k].className='';k=(k+1)%7;imgs[k].hidden=false;ds[k].className='on'},1000)}
    return box
  }
  let toastTimer=0;
@@ -100,8 +100,9 @@ const LT=(()=>{
    const slot=typeof makePlayer==='function'&&makePlayer.last?.on&&makePlayer.last.slot?makePlayer.last.slot.getBoundingClientRect():null;
    const films=[...document.querySelectorAll('iframe')].map(f=>f.getBoundingClientRect()).concat([slot]).filter(r=>r&&r.width>60&&r.height>60);
    const free=()=>{const a=t.getBoundingClientRect();return a.top>=0&&a.bottom<=innerHeight&&films.every(r=>a.right<=r.left||a.left>=r.right||a.bottom<=r.top||a.top>=r.bottom)};
+   const overControl=()=>{const a=t.getBoundingClientRect();return [...document.querySelectorAll('button,a[href],input,select,textarea')].some(e=>{if(t.contains(e))return false;const b=e.getBoundingClientRect();return b.width>0&&b.height>0&&a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top})};      // 재생기 바로 아래 자리가 단추·입력 칸을 덮으면 그 자리를 고르지 않는다
    if(free())return;t.className='slim';t.style.inset='5px auto auto 50%';if(free())return;
-   for(const r of films){t.style.inset=Math.ceil(r.bottom+8)+'px auto auto 50%';if(free())return}t.style.inset='5px auto auto 50%'
+   for(const r of films){t.style.inset=Math.ceil(r.bottom+8)+'px auto auto 50%';if(free()&&!overControl())return}t.style.inset='5px auto auto 50%'
  }
  function toast(text,act=null,ms=act?6000:2300){
    const t=$('toast');t.textContent=text;if(act)t.append(button('',act[0],()=>{try{t.hidePopover()}catch{}act[1]()}));

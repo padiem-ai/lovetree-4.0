@@ -59,7 +59,7 @@ export async function draw(force=false){
  const mark=++turn,nick=Store.nick||'';
  if(!force&&!failed&&all.length&&owner===nick&&rev===Safe.rev&&performance.now()-loaded<180000){build();list();return}
  if(owner!==nick){chip=held;held='';all=[];rows=[];Pick.shut();body.replaceChildren();tools.replaceChildren()}
- if(!body.firstChild){none.hidden=true;none.replaceChildren();body.className='';body.replaceChildren(LT.loader())}
+ if(!body.firstChild||body.firstElementChild.matches('.ltLoad')){none.hidden=true;none.replaceChildren();body.className='';body.replaceChildren(LT.loader())}
  try{await F.ready;await load();failed=false}catch{if(mark!==turn||page.hidden)return;failed=true;none.hidden=true;const d=div('brNone lvTrouble listTrouble',el('span','',T('listLoadFailed')),button('line small',T('loadFailedRetry'),()=>void draw(true)));d.setAttribute('role','status');body.querySelector('.listTrouble,.ltLoad')?.remove();body.prepend(d);return}
  if(mark!==turn||page.hidden)return;build();list()
 }

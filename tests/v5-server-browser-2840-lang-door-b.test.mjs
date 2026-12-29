@@ -481,7 +481,7 @@ test('#3094 신고·차단 2: 순간 목록 카드·릴의 ⋯(내 것에는 없
   const blocks = () => p.evaluate(async () => (await (await fetch('/api/community/me/blocks')).json()).items);
   const posts = (part) => server.calls.filter((c) => c.method === 'POST' && c.path.includes(part)).length;
   const yes = async () => { await p.evaluate(() => { document.getElementById('toast').textContent = ''; }); await p.locator('#safe .sfRow.stop').click(); await p.locator('#askYes').click(); await p.waitForFunction(() => document.getElementById('toast').textContent.includes('차단했어요'), null, { timeout: 8000 }); };
-  const cards = () => p.locator('#mmGrid .mmCell .mCard small').allTextContents(), grid = (n) => p.waitForFunction((n) => !document.getElementById('moments').hidden && document.querySelectorAll('#mmGrid .mmCell .mCard').length === n, n, { timeout: 15000 });
+  const cards = () => p.locator('#mmGrid .mCard small').allTextContents(), grid = (n) => p.waitForFunction((n) => !document.getElementById('moments').hidden && document.querySelectorAll('#mmGrid .mCard').length === n, n, { timeout: 15000 });
   const cell = (name) => p.locator('#mmGrid .mmCell', { hasText: name });
   const list = async () => { await p.locator('#meGo').click(); await mineRow(p, '[data-to=blocks]'); await p.locator('#mine [data-to=blocks]').click(); await p.locator('#safeBlocks .sfLine').first().waitFor({ timeout: 8000 }); };
 
@@ -536,7 +536,7 @@ test('#3094 신고·차단 2: 순간 목록 카드·릴의 ⋯(내 것에는 없
   }
   await safe(); await p.locator('#safe .sfRow').first().click(); await p.locator('#safe .sfWhy button').first().click(); await p.locator('#safe .sfGo').click();
   await p.waitForFunction(() => Reel.list.length === 1 && Reel.list[0].t.name === 'tree a' && (Reel.now ? true : !document.getElementById('rlDone').hidden), null, { timeout: 8000 });
-  await p.evaluate(() => LT.go('/moments')); await grid(1); assert.deepEqual(await cards(), ['tree a'], '목록에도 남지 않는다'); assert.equal((await p.locator('#mmGrid .mCard small').allTextContents()).includes('tree b'), false, '이어 보기 줄에도 남지 않는다');
+  await p.evaluate(() => LT.go('/moments')); await grid(1); assert.deepEqual(await cards(), ['tree a'], '목록에도 남지 않는다');
   await dev.go('/v51/trees'); await p.waitForFunction(() => document.querySelectorAll('#trBody .cover').length > 0, null, { timeout: 15000 }); assert.equal((await p.locator('#trBody .cover strong').allTextContents()).includes('tree b'), false, '트리 목록에도 차단한 사람의 트리가 없다');
   assert.deepEqual(dev.errors, [], '화면 오류 0');
 });

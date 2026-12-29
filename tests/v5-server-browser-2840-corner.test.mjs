@@ -127,6 +127,23 @@ test('#3376 기다리는 화면: 트리와 러비는 11판 로더(레몬 얼굴 
   await p.unroute('**/api/v5/lovees');
   await p.locator('#lvBody .lvTrouble button').click();
   await p.waitForFunction(() => !document.querySelector('#lvBody .lvTrouble') && !document.getElementById('loveesPage').classList.contains('lvWait'), null, { timeout: 10000 });
+  // 다른 화면으로 옮겨 가 화면이 숨겨지면, 숨은 화면에 남은 로더도 1초마다 얼굴을 바꾸는 반복을 멈춘다
+  await p.emulateMedia({ reducedMotion: 'no-preference' });
+  const navTimer = await p.evaluate(() => {
+    const set = window.setInterval, clr = window.clearInterval, made = [], cleared = [];
+    window.__ltTimer = { set, clr, made, cleared };
+    window.setInterval = (fn, ms, ...a) => { const id = set(fn, ms, ...a); made.push(id); return id; };
+    window.clearInterval = (id) => { cleared.push(id); return clr(id); };
+    document.getElementById('lvBody').replaceChildren(LT.loader());
+    return made.at(-1);
+  });
+  await p.evaluate(() => LT.go('/'));
+  await p.waitForFunction(() => document.getElementById('loveesPage').hidden, null, { timeout: 3000 });
+  await p.waitForTimeout(1300);
+  const stopped = await p.evaluate((id) => { const t = window.__ltTimer, out = { cleared: t.cleared.includes(id) }; window.setInterval = t.set; window.clearInterval = t.clr; return out; }, navTimer);
+  assert.ok(navTimer, '로더가 반복 작업을 시작한다');
+  assert.equal(stopped.cleared, true, '다른 화면으로 옮기면 로더의 반복이 멈춘다');
+  await p.emulateMedia({ reducedMotion: 'reduce' });
   assert.deepEqual(x.errors, []);
 });
 
