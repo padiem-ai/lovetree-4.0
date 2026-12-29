@@ -28,6 +28,14 @@ test('#3376 담기 창의 첫 화면: 처음 열 때 받고, 링크 칸 · 찾�
   }
 });
 
+test('#3376 공연 타일은 1366에서 11판의 두 열 너비를 쓴다', OPT, async t => {
+  const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev;
+  await home(dev); await openAdd(p);
+  const sizes = await p.evaluate(() => ['showGo','chanGo','listGo','bringAdd'].map(id => { const r=document.getElementById(id).getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; }));
+  assert.deepEqual(sizes.map(x => x[0]), [314,314,314,314]);
+  assert.deepEqual(dev.errors, []); await dev.ctx.close();
+});
+
 test('#3376 시작과 끝: [여기부터] · [여기까지]로 옮기고, 쓴 줄마다 그 초가 남으며, 담은 뒤에도 고친 것이 그대로다', OPT, async (t) => {
   const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev; await home(dev); await openAdd(p); await film(p);
   await p.evaluate(() => { const d = decks[0]; d.player.seekTo(30, true); }); await until(p, () => decks[0].time >= 30); await p.locator('#tap').click(); await p.locator('#detail').waitFor();
