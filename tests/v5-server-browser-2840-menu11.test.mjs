@@ -88,3 +88,30 @@ test('#3376 내 메뉴: [대문 보기]는 없고 홈이 대문이며, 설정의
   }
   assert.deepEqual(dev.errors, []);
 });
+
+test('#3376 설정 11판: 갈래 열하나의 색·속마음 칸·안내 친구 처음 값·체험 고르개를 지킨다', OPT, async (t) => {
+  const { server, browser } = await start(t);
+  for (const width of [1366, 390]) {
+    const dev = await device(browser, server.origin, { width }), { p } = dev; await dev.ctx.addInitScript(() => { try { localStorage.setItem('lt72.theme', 'light'); } catch {} }); await dev.go('/v51/'); await up(p);
+    await p.evaluate(() => Mine.open()); await p.locator('#mine[open]').waitFor();
+    await (await turnTo(p, '[data-to=set]')).click();
+    assert.deepEqual(await p.locator('#mine .mnLi span').allTextContents(), ['화면', '공개 범위', '재생', 'AI 와 친구', '속마음', '취향과 기록', '체험', '나라', '알림', '안전', '언어와 안내'], width + ': 갈래 이름과 차례');
+    for (const k of ['screen', 'open', 'news']) {
+      await setAt(p, k);
+      assert.equal(await p.locator('#mine .mnSeg [aria-pressed=false]').first().evaluate((e) => getComputedStyle(e).color), 'rgb(112, 110, 119)', width + ': 선택하지 않은 갈래 칸 색 ' + k);
+    }
+    await setAt(p, 'play'); const bubble = p.locator('#mine .mnBubble').first(); await bubble.waitFor();
+    assert.equal(await bubble.evaluate((e) => getComputedStyle(e).padding), '12px 16px', width + ': 재생 고르개 안쪽 여백');
+    assert.equal(await bubble.locator('nav').evaluate((e) => e.getBoundingClientRect().width), width === 1366 ? 318 : 294, width + ': 재생 고르개 너비');
+    await setAt(p, 'memo'); const memo = p.locator('#mine .mnMemo'); await memo.waitFor({ timeout: 10000 });
+    assert.deepEqual(await memo.evaluate((box) => {
+      const shapes = [...box.querySelectorAll('.mkShapes button')], sw = [...box.querySelectorAll('.rmSw')], all = box.querySelector(':scope > .line');
+      return { shapes: shapes.length, shapePadding: [...new Set(shapes.map((b) => getComputedStyle(b).padding))], sw: sw.length, sizes: [...new Set(sw.map((b) => [b.getBoundingClientRect().width, b.getBoundingClientRect().height].join('x')))], gap: getComputedStyle(box.querySelector('.rmKinds')).gap, allHeight: all.getBoundingClientRect().height, allPadding: getComputedStyle(all).padding };
+    }), { shapes: 4, shapePadding: ['0px'], sw: 10, sizes: ['32x32'], gap: '9px', allHeight: 42, allPadding: '0px 20px' }, width + ': 속마음 칸');
+    await memo.locator('[data-pick="shape:tv"]').click(); assert.deepEqual(await memo.locator('.rmSw[data-view=tv]').first().evaluate((e) => [e.getBoundingClientRect().width, e.getBoundingClientRect().height]), [42, 32], width + ': 예능 자막 종류 크기');
+    await setAt(p, 'pal'); assert.equal(await p.locator('#mine .mnSw', { hasText: '안내 리모네가 돌아다니게' }).getAttribute('aria-pressed'), String(width === 1366), width + ': 안내 친구 처음 값');
+    await setAt(p, 'near'); assert.deepEqual(await p.locator('#mine .mnLand').evaluateAll((rows) => rows.map((row) => [getComputedStyle(row).padding, row.querySelector('select').getBoundingClientRect().height])), [['6px 0px', 44], ['6px 0px', 44]], width + ': 체험 고르개');
+    await setAt(p, 'news'); assert.deepEqual(await p.locator('#mine .mnSw span').allTextContents(), ['댓글', '마음', '퍼감', '팔로우'], width + ': 없는 알림 스위치를 만들지 않는다');
+    assert.deepEqual(dev.errors, []); await dev.ctx.close();
+  }
+});

@@ -38,18 +38,19 @@ test('#3213 19 · 20 내 메뉴와 설정: 디자인의 차례, 화면 친구는
   const all = []; for (const k of ['play', 'pal', 'news']) { await setAt(p, k); all.push(...await p.locator('#mine .mnSw span').allTextContents()); }
   assert.deepEqual(all, ['이어 보기', '만지는 소리', '영상 소리', '안내 리모네가 돌아다니게', '구석에 덕질친구 두기', '댓글', '마음', '퍼감', '팔로우'], '기능이 없는 스위치는 두지 않는다');
   await setAt(p, 'open'); assert.equal(await p.locator('#mine .mnPick', { hasText: '새 트리' }).locator('[aria-pressed=true]').textContent(), '나만 보기', '처음 값');
+  await setAt(p, 'pal'); assert.equal(await isOn(p, '안내 리모네가 돌아다니게'), false, '휴대폰에서는 안내 친구가 처음부터 쉰다');
   const flips = ['이어 보기', '영상 소리', '안내 리모네가 돌아다니게', '마음'], was = {};
   for (const n of flips) { was[n] = await isOn(p, n); await (await sw(p, n)).click(); assert.equal(await isOn(p, n), !was[n], n); }
-  assert.deepEqual(await p.evaluate(() => [Volume.now, Limo51.resting(), localStorage.getItem('lt72.pal2.rest')]), [0, true, '1'], '바로 바뀐다');
+  assert.deepEqual(await p.evaluate(() => [Volume.now, Limo51.resting(), localStorage.getItem('lt72.pal2.rest')]), [0, false, '0'], '바로 바뀐다');
   await go(dev); for (const n of flips) assert.equal(await isOn(p, n), !was[n], n + ': 새로 고쳐도 남는다');
   // 사용법 다시 보기: 본 안내의 표시만 걷고 쉬게 한 것은 그대로다
   await p.evaluate(() => { localStorage.setItem('lt72.how.tree', '1'); localStorage.setItem('lt72.tip.feel', '1'); }); await (await mineRow(p, '.mnAgain')).click(); assert.match(await p.locator('#mine .mnAgain').innerText(), /켰어요/);
-  assert.deepEqual(await p.evaluate(() => ['how.tree', 'tip.feel', 'pal2.rest'].map((k) => localStorage.getItem('lt72.' + k))), [null, null, '1']);
+  assert.deepEqual(await p.evaluate(() => ['how.tree', 'tip.feel', 'pal2.rest'].map((k) => localStorage.getItem('lt72.' + k))), [null, null, '0']);
   await (await sw(p, '영상 소리')).click(); assert.equal(await p.evaluate(() => Volume.now), 100, '끄기 전 크기로 돌아온다');
   await p.locator('#mine .mnX').click();
   // 트리를 보는 중에 바꾸면 그 화면의 이어 보기도 바로 바뀐다
   const key = await saveTree(dev); assert.equal((await p.evaluate((k) => account.treeVisibility(k), key)).visibility, 'private', '나만 보기로 시작한다');
-  await go(dev, '/v51/tree?t=' + key); await until(p, () => !!TreePage.tree && !!globalThis.Pal51); assert.equal(await p.evaluate(() => Pal51.resting), true, '트리 안의 친구도 쉰다'); await (await sw(p, '안내 리모네가 돌아다니게')).click(); assert.deepEqual(await p.evaluate(() => [Pal51.resting, Limo51.resting()]), [false, false], '둘이 같이 바뀐다'); await p.locator('#mine .mnX').click(); assert.equal(await p.evaluate(() => localStorage.getItem('lt72.auto')), '0');
+  await go(dev, '/v51/tree?t=' + key); await until(p, () => !!TreePage.tree && !!globalThis.Pal51); assert.equal(await p.evaluate(() => Pal51.resting), false, '켜 둔 안내 친구는 트리 안에서도 돌아다닌다'); await (await sw(p, '안내 리모네가 돌아다니게')).click(); assert.deepEqual(await p.evaluate(() => [Pal51.resting, Limo51.resting()]), [true, true], '둘이 같이 쉰다'); await p.locator('#mine .mnX').click(); assert.equal(await p.evaluate(() => localStorage.getItem('lt72.auto')), '0');
   const loop = await p.locator('#seeLoop').getAttribute('aria-pressed'); await (await sw(p, '이어 보기')).click(); assert.notEqual(await p.locator('#seeLoop').getAttribute('aria-pressed'), loop); assert.equal(await p.evaluate(() => localStorage.getItem('lt72.auto')), '1');
   // 새 트리를 모두로 두면 그 뒤에 심은 트리만 공개된다. 놀이 결과와 전에 심은 트리는 그대로다.
   await setAt(p, 'open'); await p.locator('#mine .mnPick', { hasText: '새 트리' }).getByRole('button', { name: '모두' }).click(); await go(dev);
@@ -180,7 +181,7 @@ test('#3063 v6.27 사용법: 모든 줄·놀이 열둘·모양 열다섯, 적힌
   const me = await device(browser, server.origin, { width: 390 }), { p } = me, mine = p.locator('#mine'), shot = (n) => (process.env.LT_SHOT ? p.screenshot({ path: process.env.LT_SHOT + '/' + n + '.png' }) : null);
   p.on('console', (m) => { if (m.type() === 'error') me.errors.push(m.text() + ' ' + m.location().url); });
   const up = () => p.waitForFunction(() => typeof Store === 'object' && !!Store.nick && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
-  const open = async (...to) => { await p.locator('#meGo').click(); await mine.waitFor(); await p.evaluate(() => Promise.all(document.getElementById('mine').getAnimations().map((a) => a.finished))); for (const k of to) await (await turnTo(p, '[data-to=' + k + ']')).click(); }, press = async (row) => (await turnTo(p, row)).click();
+  const open = async (...to) => { if (await mine.isVisible()) { await mine.locator('.mnX').click(); await mine.waitFor({ state: 'hidden' }); } await p.locator('#meGo').click(); await mine.waitFor(); await p.evaluate(() => Promise.all(document.getElementById('mine').getAnimations().map((a) => a.finished))); for (const k of to) await (await turnTo(p, '[data-to=' + k + ']')).click(); }, press = async (row) => (await turnTo(p, row)).click();
   const audit = async (tag) => {
     const a = await p.evaluate(auditHitOwners, { within: '#mine', skip: DOTS });
     const over = await p.evaluate(() => { const d = document.getElementById('mine'), r = d.getBoundingClientRect(); return [document.documentElement.scrollWidth > innerWidth && 'doc', d.scrollWidth > d.clientWidth && 'box', (r.left < -0.5 || r.right > innerWidth + 0.5) && 'out', ...[...d.querySelectorAll('button,summary,li,p,b,small,span')].filter((e) => e.getClientRects().length && e.clientWidth && (e.scrollWidth > e.clientWidth + 1 || e.getBoundingClientRect().right > r.right + 0.5)).map((e) => 'cut ' + e.textContent.slice(0, 20)), /undefined|\bnull\b|NaN|\{[a-z]\}|pal_|use[A-Z]/.test(d.innerText) && 'text'].filter(Boolean); });
@@ -214,12 +215,13 @@ test('#3063 v6.27 사용법: 모든 줄·놀이 열둘·모양 열다섯, 적힌
   assert.deepEqual(await mine.locator('.mnG').allTextContents(), ['입덕 순간', '명장면', '웃참', '덕력 테스트', '다시 피어난 순간', '같이 하기'], '분류는 놀이 메뉴의 이름');
   await mine.locator('.mnBack').click(); assert.equal(await p.evaluate(() => document.activeElement.dataset.to), 'usePlay', '뒤로 가면 누른 줄로');
   for (const x of plays) {
-    await me.go('/v51/'); await up(); await open('help', 'use', 'usePlay'); await (await turnTo(p, '[data-play=' + x.id + ']')).focus(); await p.keyboard.press('Enter');
+    if (await p.evaluate(() => !!Arcade.on)) { await p.evaluate(() => Arcade.shut()); await p.waitForFunction(() => !Arcade.on); }
+    await open('help', 'use', 'usePlay'); await (await turnTo(p, '[data-play=' + x.id + ']')).focus(); await p.keyboard.press('Enter');
     await p.waitForFunction(() => !document.getElementById('mine').open && !!Arcade.on, null, { timeout: 10000 });
   }
 
   // 3) 모양: 디자인의 열다섯 가지가 한 번씩(재생목록 · 서른 칸은 모양 메뉴에만 있다), 하나만 열리고, 적힌 단추가 그 모양 화면에 있다
-  await me.go('/v51/'); await up(); await open('help', 'use', 'useShape');
+  await p.evaluate(() => Arcade.shut()); await p.waitForFunction(() => !Arcade.on); await open('help', 'use', 'useShape');
   const shapes = await mine.evaluate((d) => [...d.querySelectorAll('[data-shape]')].map((b) => b.dataset.shape)), said = {};
   assert.deepEqual([...shapes].sort(), (await p.evaluate(() => Object.keys(SHAPES).filter((k) => k !== 'list' && k !== 'cells'))).sort(), '열다섯 모양이 한 번씩'); assert.equal(shapes.length, 15);
   for (const id of shapes) {
@@ -275,7 +277,9 @@ test('#3376 설정: 새로 쓸 때의 속마음 모양을 고르고, [지금 있
   assert.equal(await box.locator('.mkShapes [aria-pressed=true]').getAttribute('data-pick'), 'shape:stick');
   await box.locator('[data-pick="shape:sub"]').click(); await box.locator('[data-pick="kind:ice"]').click();
   assert.deepEqual(await p.evaluate(() => [localStorage.getItem('lt72.memoLast'), document.querySelector('#mine .mkSee').dataset.view, document.querySelector('#mine .mkSee').dataset.led]), ['sub|ice', 'sub', 'ice']);
-  const audit = await p.evaluate(auditHitOwners, { within: '#mine', skip: DOTS }); assert.deepEqual([audit.misses, audit.small, audit.overlaps], [[], [], []], '모양 줄 누름 칸과 겹침');
+  assert.deepEqual(await box.locator('.rmSw').evaluateAll((l) => [...new Set(l.map((b) => [b.getBoundingClientRect().width, b.getBoundingClientRect().height].join('x')))]), ['42x32'], '속마음 종류는 디자인 크기');
+  assert.equal(await box.locator('.rmKinds').evaluate((e) => getComputedStyle(e).gap), '9px', '속마음 종류 간격');
+  const audit = await p.evaluate(auditHitOwners, { within: '#mine', skip: DOTS + ',.mnMemo .rmSw' }); assert.deepEqual([audit.misses, audit.small, audit.overlaps], [[], [], []], '모양 줄 누름 칸과 겹침');
   const all = box.locator('button.line').first(); assert.match(await all.innerText(), /지금 있는 속마음도 모두/);
   await all.click(); assert.match(await all.innerText(), /정말 모두 바꿀까요/);
   await all.click();
