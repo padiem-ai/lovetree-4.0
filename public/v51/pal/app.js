@@ -16,7 +16,7 @@ const keep = (k, v) => { try { localStorage.setItem('lt72.' + k, JSON.stringify(
 const seenOf = (k) => { const v = read(k, []); return Array.isArray(v) ? v : []; };
 const button = (cls, text, act) => { const b = el('button', cls, text); b.type = 'button'; b.onclick = act; return b; };
 // 자판으로 고른 사람은 다음 장면에서도 단추에 서 있는다
-const put = (node, keyed) => { box.replaceChildren(node); if (keyed) node.querySelector('button')?.focus({ preventScroll: true }); };
+const put = (node, keyed) => { box.replaceChildren(node); if (keyed) node.querySelector('a[href],button')?.focus({ preventScroll: true }); };
 const keyed = () => !!document.activeElement?.matches?.('button:focus-visible');
 
 // ---------- 이 말, 누구한테 끌려? ----------
@@ -64,10 +64,14 @@ function show(id, two, gift, k) {
   s.append(dl, act); void many(gift ? '' : id).then((t) => { if (t && s.isConnected) dl.after(el('p', 'cnt', t)); });
   if (gift) act.append(button('big', '나도 해 보기', start));
   else {
+    // 친구마다 처음 심은 트리의 고정 주소다. 회원 이름으로 찾지 않는다.
+    const trees = { wave: 's1000', heart: 's1001', sleep: 's1002', laugh: 's1003', glasses: 's1004', phones: 's1005', rewind: 's1006' };
+    const tree = el('a', 'big', p[0] + '의 트리 보러 가기');
+    tree.href = '/v51/tree?g=' + trees[id];
     // 이 친구로 바꾸기: 누르면 5.1 화면의 친구가 이 친구가 된다(brand.js 와 같은 기억)
     const swap = button('', withTo(p[0]) + ' 내 친구 바꾸기', () => { try { localStorage.setItem('lt72.brandPin', id); localStorage.setItem('lt72.brandHintSeen', '1'); } catch { return; } swap.textContent = '이제 내 친구는 ' + p[0]; swap.disabled = true; });
     try { swap.hidden = localStorage.getItem('lt72.brandPin') === id; } catch { swap.hidden = true; }
-    act.append(swap, button('', '다시 하기', start), button('', '이 말, 누가 했을까?', () => round('all')));
+    act.append(tree, swap, button('', '다시 하기', start), button('', '이 말, 누가 했을까?', () => round('all')));
     s.append(shotRow(() => ({ title: '내 덕질 단짝은 ' + p[0], sub: p[1], lines: ['“' + p[4] + '”', p[2], '약점: ' + p[3]], face: pic.src, bg: p[5], ink: '#221d14', tone: '#221d14', text: '내 덕질 단짝은 ' + p[0] + '. 너는 누구한테 끌려?', url: location.origin + '/v51/pal/?r=' + id, file: '내 덕질 단짝 ' + p[0] }), tell));
   }
   put(s, k); scrollTo(0, 0);
