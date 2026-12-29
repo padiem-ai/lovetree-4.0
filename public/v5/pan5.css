@@ -381,7 +381,7 @@ html:not([data-look=clean]) #seeActs #seeTalk,html:not([data-look=clean]) #treeP
 #treePage.wide.wMemo #say:has(.swap){display:none!important}
 #treePage.wide #letter .swap{display:none!important}
 #treePage.wide #seeStage{width:100%!important;height:auto!important;aspect-ratio:16/9;max-height:none!important}
-#treePage.wide.upright #seeStage,#treePage.wide #seeStage.tall{aspect-ratio:9/16;max-height:42dvh!important}
+#treePage.wide #seeStage.tall{aspect-ratio:9/16;max-height:42dvh!important}
 #treePage.wide #strip{margin:0!important;padding:4px 8px}
 #treePage.wide:not(.wTalk):not(.wMemo) #say{display:none!important}
 #treePage.wide #say{margin:0!important;padding:6px 8px 8px}
@@ -396,7 +396,7 @@ html:not([data-look=clean]) #seeActs #seeTalk,html:not([data-look=clean]) #treeP
  #treePage.wide{inset:56px 0 calc(64px + env(safe-area-inset-bottom,0px))}
  #treePage.wide #seeTop{padding-left:0;padding-top:40px}
  #treePage.wide #see{right:8px;top:auto;bottom:calc(140px + env(safe-area-inset-bottom,0px));width:40vw!important;max-height:calc(100dvh - 260px)}
- #treePage.wide.upright #seeStage,#treePage.wide #seeStage.tall{max-height:30dvh!important}
+ #treePage.wide #seeStage.tall{max-height:30dvh!important}
  #treePage.wide.wTalk #see,#treePage.wide.wMemo #see{top:112px;bottom:auto;left:8px;right:8px;width:auto!important}
  #treePage.wide:is(.wTalk,.wMemo) #seeStage{max-height:22dvh!important;aspect-ratio:auto;height:22dvh!important}
  #treePage.wide #sidePanel{left:8px;right:8px;width:auto;bottom:calc(132px + env(safe-area-inset-bottom,0px));max-height:40dvh}
