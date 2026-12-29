@@ -85,7 +85,7 @@ test('#3376 기다리는 화면: 트리와 러비는 11판 로더(레몬 얼굴 
   await p.evaluate(() => LT.go('/lovees'));
   await p.locator('#lvBody .ltLoad').waitFor({ timeout: 5000 });
   assert.deepEqual(await shape('#lvBody .ltLoad'), { role: 'status', label: '불러오는 중', faces: 7, lemons: true, shown: 1, shownLoaded: 1, dots: 7, on: 1 });
-  assert.equal(await p.locator('#loveesPage > .sift').count(), 0, '기다리는 동안 거르는 줄을 보이지 않는다');
+  const siftBox = await p.locator('#loveesPage > .sift').evaluate((s) => ({ width: s.getBoundingClientRect().width, clip: getComputedStyle(s).clipPath })); assert.ok(siftBox.width <= 1 && siftBox.clip.includes('50%'), '기다리는 동안 거르는 줄을 보이지 않는다 — ' + JSON.stringify(siftBox));
   releaseLove();
   await p.locator('#lvBody .lvOne').first().waitFor({ timeout: 10000 });
   await p.locator('#lvSort [data-k="mine"]').click();

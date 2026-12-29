@@ -218,8 +218,8 @@ const Places=(()=>{
   const mark=++turn,body=$id('lvBody'),page=$id('loveesPage'),here=()=>mark===turn,hadCards=!!body.querySelector('.lvOne');
   document.title=T('lovees')+' · LoveTree';
   lvRows=[];lvKnown=false;body.classList.add('lvAsk');
-  if(hadCards){body.querySelectorAll('.lvTrouble').forEach(x=>x.remove());following();chips()}
-  else{body.replaceChildren(wait());page.classList.add('sifted');page.querySelector(':scope>.sift')?.remove();$id('lvFollowing').hidden=true}
+  if(hadCards){page.classList.remove('lvWait');body.querySelectorAll('.lvTrouble').forEach(x=>x.remove());following();chips()}
+  else{body.replaceChildren(wait());page.classList.add('sifted','lvWait');following();chips();$id('lvFollowing').hidden=true}      // 찾기 칸에 초점을 둘 수 있게 거르는 줄은 붙여 두고 기다리는 동안만 가린다
   if(typeof Safe==='object')await Safe.ready();
   if(!here())return;
   let rows=null,byWho=new Map(),subFailed=false,pubFailed=false,ready=false,order=null,own=0,moreFailed=false,crewRows=[];scenes.clear();
@@ -233,7 +233,7 @@ const Places=(()=>{
    lvDraw()
   };
   lvDraw=()=>{
-   if(!rows)return;chips();
+   if(!rows)return;page.classList.remove('lvWait');chips();
    const all=lvRows=[...rows.map(r=>{r.ts=byWho.get(r.who)||[];r.likes=taste(r.ts);r.ready=ready;return r}),...crewRows].filter(r=>!Safe.hidesWho(r.who));
    const score=x=>x.fans+x.ts.reduce((n,t)=>n+likesOf(t),0),w=lvWords.trim().toLowerCase(),people=People.find(w);
    const list=all.filter(x=>(lvSort!=='mine'||follows.has(x.who))&&(!w||x.who.toLowerCase().includes(w)||x.likes.some(p=>people.includes(p)))).sort((a,b)=>score(b)-score(a)||b.fans-a.fans||(a.crew?(b.crew?0:1):(b.crew?-1:0))||b.trees-a.trees),place=x=>order?.get(x.who)??Infinity;      // 11판 browse.js 와 같은 차례: 점수 · 팔로워 · 트리 수. 5.1이 더한 러브트리 친구는 회원 뒤에 둔다(친구끼리는 트리 수 차례)

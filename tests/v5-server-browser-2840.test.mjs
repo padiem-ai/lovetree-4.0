@@ -1362,7 +1362,7 @@ test('#3075 러비 목록: /v5/·/v51/ 모두 불러오는 중 표시를 먼저 
   const t0 = Date.now();
   await p.locator('#menu [data-do=lovees]').click();
   // 1) 열자마자 불러오는 중 표시
-  await p.waitForFunction(() => { const b = document.getElementById('lvBody'); return b && !!b.querySelector('.lvLoading') && b.textContent.trim().length > 0; }, null, { timeout: 3000, polling: 'raf' });
+  await p.waitForFunction(() => { const b = document.getElementById('lvBody'), e = b?.querySelector('.lvLoading'); return !!e && !!(e.getAttribute('aria-label') || b.textContent.trim()); }, null, { timeout: 3000, polling: 'raf' });
   const seenLoading = Date.now() - t0;
   // 2) 대문 목록이 오기 전에 러비 카드가 먼저 그려진다.
   await p.waitForFunction(() => document.querySelectorAll('#lvBody .loveeCard2').length >= 2, null, { timeout: 5000, polling: 'raf' });
@@ -1385,7 +1385,7 @@ test('#3075 러비 목록: /v5/·/v51/ 모두 불러오는 중 표시를 먼저 
   q.on('response', (r) => { try { const path = new URL(r.url()).pathname; if (path === '/api/v5/lovees') seenResp.lovees = true; else if (path === '/api/community/me/follows') seenResp.follows = true; else if (path === '/api/community/people') seenResp.people = true; else if (path === '/api/public/moments') seenResp.moments = true; } catch {} });
   await q.goto(server.origin + '/v51/lovees', { waitUntil: 'load' });
   await q.waitForFunction(() => document.documentElement.classList.contains('up') && typeof Store === 'object' && Store.nick === 'tester_a', null, { timeout: 20000 });
-  await q.waitForFunction(() => { const b = document.getElementById('lvBody'); return b && !!b.querySelector('.lvLoading') && b.textContent.trim().length > 0; }, null, { timeout: 4000, polling: 'raf' });
+  await q.waitForFunction(() => { const b = document.getElementById('lvBody'), e = b?.querySelector('.lvLoading'); return !!e && !!(e.getAttribute('aria-label') || b.textContent.trim()); }, null, { timeout: 4000, polling: 'raf' });
   // 찾기 칸에 한글 조합 중인 글자를 넣어 둔다.
   await q.evaluate(() => {
     const i = document.getElementById('lvWords'); i.focus(); i.value = '터'; i.setSelectionRange(1, 1);

@@ -96,6 +96,7 @@ const LT=(()=>{
  // act: [글, 할 일] 이 있으면 단추 하나를 붙인다(되돌리기).
  // 알림은 재생기를 덮지 않는다: 늘 뜨는 자리가 재생기에 걸치면 맨 위, 거기도 걸치면 재생기 바로 아래(디자인 11판 app.js).
  function clearToast(t){
+   if(!$('composer')?.hidden||document.querySelector('dialog[open]'))return;      // 담기·고치기 창 안에서는 늘 뜨는 자리 그대로 둔다(창의 칸을 덮지 않게)
    const slot=typeof makePlayer==='function'&&makePlayer.last?.on&&makePlayer.last.slot?makePlayer.last.slot.getBoundingClientRect():null;
    const films=[...document.querySelectorAll('iframe')].map(f=>f.getBoundingClientRect()).concat([slot]).filter(r=>r&&r.width>60&&r.height>60);
    const free=()=>{const a=t.getBoundingClientRect();return a.top>=0&&a.bottom<=innerHeight&&films.every(r=>a.right<=r.left||a.left>=r.right||a.bottom<=r.top||a.top>=r.bottom)};
