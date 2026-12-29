@@ -59,7 +59,7 @@ textarea#memo,textarea#memo.tall{width:100%;height:calc(2.7em + 30px);min-height
 @media(max-height:730px){textarea#memo,textarea#memo.tall{height:calc(1.35em + 24px)}}
 @media(orientation:landscape) and (max-height:550px){#urlBox{height:42px;padding-inline:10px}#scene #tap,#scene #whole{height:40px;font-size:16px}#composer #inputs,#composer #detail{min-height:0}#scene #tap:before,#scene #whole:before{content:"";position:absolute;inset:-2px 0}}
 /* 링크를 넣기 전: 친구는 작게, 링크 칸을 크게(빈 화면 가운데) */
-#composer.empty #screen.blank:after{display:none}#composer.empty #writer{justify-content:center}
+#composer.empty #screen.blank:after{display:none}#composer.empty #writer{justify-content:safe center}#composer.empty #inputs{margin-block:-82px}@media(max-width:760px){#composer.empty #inputs{margin-block:-72px}}/* 다 들어가면 디자인의 자리 그대로. 화면이 낮거나 글자가 커서 넘치면 주소 칸 위의 빈 자리만 잘리고 주소 칸은 남는다 */
 #swapHint{display:none;text-wrap:balance;margin:0 0 12px;font-size:15px;line-height:1.5;color:var(--soft);text-align:center;word-break:keep-all}
 #inputs[data-swap="1"] #swapHint:not([hidden]){display:block}
 #screen[data-tall="1"]~#writer #swapHint{margin:0 0 4px;font-size:14px}
@@ -175,6 +175,6 @@ html:has(#inputs[data-has="video"],#inputs[data-has="out"]) #two11{display:none!
 /* 넷째 타일: 공연에서 담기 */
 #two11:has(#showGo){grid-template-columns:repeat(4,minmax(0,1fr))!important;width:min(900px,100%)!important}.art11 .tk11{position:relative;display:block;width:74px;height:28px;border-radius:7px;background:linear-gradient(90deg,#23212b 64%,#ffd86b 64%)}.art11 .tk11:nth-child(2){background:linear-gradient(90deg,#23212b 64%,#ff9db8 64%)}.art11 .tk11:nth-child(3){background:linear-gradient(90deg,#23212b 64%,#7fe0c8 64%)}[data-theme=dark] .art11 .tk11{outline:1px solid #ffffff2e}@media(max-width:760px){#two11:has(#showGo){grid-template-columns:repeat(2,minmax(0,1fr))!important}#two11:has(#showGo) #chanGo{grid-column:auto}.art11 .tk11{width:46px;height:20px}}
 #two11:has(#showGo){grid-template-columns:repeat(4,minmax(0,1fr))!important;width:100%!important;gap:10px!important}#two11:has(#showGo) .tile11{overflow:hidden;padding:12px 12px 16px!important}#two11:has(#showGo) .art11{zoom:.6!important;height:120px!important;gap:3px}#two11:has(#showGo) .tile11 b{font-size:18px}#two11:has(#showGo) .tile11 small{font-size:15px;word-break:keep-all}
-@media(max-width:1500px){#two11:has(#showGo){grid-template-columns:repeat(2,minmax(0,1fr))!important}#two11:has(#showGo) .art11{zoom:.82!important;height:104px!important}#two11 .chan11{flex:none}}
+@media(max-width:1500px){#two11:has(#showGo){grid-template-columns:repeat(2,minmax(0,1fr))!important;width:min(660px,100%)!important;gap:10px!important}#two11:has(#showGo) .art11{zoom:.82!important;height:104px!important}#two11 .chan11{flex:none}}
 /* 380px 보다 좁은 화면: 디자인은 390 부터 맞춰져 있어 타일의 그림과 구간 글이 넘친다. 그만큼만 줄인다 */
 @media(max-width:380px){#two11 .art11{zoom:.74;height:124px}#two11:has(#showGo) .art11{zoom:.62!important;height:136px!important}#two11:has(#showGo) .tile11{padding-inline:10px!important}#cut:not([hidden]){gap:4px}#scene #startNow,#scene #endNow{padding:0 9px;font-size:14px}#cutText#cutText{font-size:11.5px!important}#scene #capFeel{grid-template-columns:repeat(3,1fr)}}
