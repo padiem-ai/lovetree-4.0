@@ -133,8 +133,13 @@ const TreeWide=(()=>{
  }
  const spot=id=>'/api/community/shares/'+encodeURIComponent(id),counts=s=>({n:Math.max(0,Number(s?.hearts)||0),mine:s?.hearted===true});
  function drawLike(){
-  like.hidden=!love.share;if(like.hidden)return;
-  const w=el('span','lk');like.innerHTML=icon('heart');w.append(el('span','long'+(love.n&&(old||!ko)?' unseen':''),ko&&!old?'트리 공감':T('heart2')));if(love.n)w.append(el('b','',String(love.n)));like.append(w);like.ariaLabel=T('loveThisTree')+(love.n?' '+love.n:'');like.setAttribute('aria-pressed',String(!!love.mine))
+  like.hidden=!(love.share&&(!own(TreePage.tree)||love.n>0));if(like.hidden)return;
+  const w=el('span','lk');like.innerHTML=icon('heart');
+  if(old)w.append(el('span','long'+(love.n?' unseen':''),T('heart2')));
+  else if(love.n)w.append(el('b','',String(love.n)));
+  else w.append(el('span',ko?'txt':'long',ko?'트리 공감':T('heart2')));
+  if(old&&love.n)w.append(el('b','',String(love.n)));
+  like.append(w);like.title=like.ariaLabel=T('loveThisTree')+(love.n?' '+love.n:'');like.setAttribute('aria-pressed',String(!!love.mine))
  }
  async function readLike(t){
   const key=!on()||!t.key||t.mix||ServerApi.mode()!=='server'||own(t)&&!t.open?'':t.key;
