@@ -119,6 +119,30 @@ test('#3376 누구랑 놀까요?를 묶음으로 고르고, 맨 위 넷은 저�
   assert.deepEqual(g.errors, []);
 });
 
+test('#3376 단짝 결과의 첫 줄에서 그 친구가 심은 트리를 연다', OPT, async (t) => {
+  const { server, browser } = await start(t), g = await page(browser, server.origin, { width: 390 }), { p } = g;
+  await g.go('/v51/pal/');
+  for (let i = 1; i <= 10; i += 1) {
+    await until(p, (i) => document.querySelector('.no')?.textContent === i + ' / 10', i);
+    await p.locator('.say').first().click();
+  }
+  const name = await p.locator('.end h1').innerText(), first = p.locator('.end .act > :first-child');
+  // 기대값: 내 친구 바꾸기보다 먼저, 단짝의 이름을 붙인 한 줄이 나온다.
+  assert.equal(await first.innerText(), name + '의 트리 보러 가기');
+  for (const [width, height, line] of [[390, 844, 310], [1366, 900, 516]]) {
+    await p.setViewportSize({ width, height });
+    const look = await first.evaluate((e) => {
+      const c = getComputedStyle(e), r = e.getBoundingClientRect();
+      return [r.width, r.height, c.fontSize, c.borderRadius, c.backgroundColor, c.color];
+    });
+    assert.deepEqual(look, [line, 54, '17px', '18px', 'rgb(34, 29, 20)', 'rgb(255, 255, 255)']);
+  }
+  await first.click();
+  await until(p, () => typeof TreePage === 'object' && !!TreePage.tree?.crew);
+  assert.equal(await p.evaluate(() => TreePage.tree.crew), name);
+  assert.deepEqual(g.errors, []);
+});
+
 test('#3376 말 놀이 둘: 열 번 고르면 단짝이 나오고 내 친구로 바꾼다. 일곱 번 맞히면 결과가 나온다. 손님은 단짝의 수만 읽고 적지 않으며 나온 질문은 다 돌 때까지 다시 나오지 않는다', OPT, async (t) => {
   const { server, browser } = await start(t), g = await page(browser, server.origin, { width: 390 }), { p } = g, asked = [], titles = [];
   p.on('request', (r) => { if (/\/api\//.test(r.url())) asked.push(r.method() + ' ' + new URL(r.url()).pathname); });

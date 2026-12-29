@@ -168,6 +168,60 @@ test('#3213 25 릴: 어떤 판도 재생기를 덮지 않고, 재생기는 200×
   assert.deepEqual(dev.errors, []);
 });
 
+// #3376 사람 화면의 카드와 같이 나온 사람을 두 폭에서 잰다.
+async function checkPersonCards(p, area) {
+  for (const [width, height] of [[390, 844], [1366, 900]]) {
+    await p.setViewportSize({ width, height });
+    const phone = width === 390;
+    const card = p.locator(area + ' .vCard').first();
+    await card.scrollIntoViewIfNeeded();
+    const actual = await card.evaluate(async (item) => {
+      const img = item.querySelector('.vPic img');
+      await img.decode();
+      const box = img.parentElement.getBoundingClientRect();
+      const photo = img.getBoundingClientRect();
+      const title = getComputedStyle(item.querySelector('strong'));
+      const sub = getComputedStyle(item.querySelector('small'));
+      return {
+        wide: box.width > 0 && Math.abs(box.height - box.width * 9 / 16) < 0.02,
+        filled: photo.width === box.width && photo.height === box.height,
+        size: [img.naturalWidth, img.naturalHeight],
+        text: [title.fontSize, title.fontWeight, sub.fontSize, sub.fontWeight],
+      };
+    });
+    assert.deepEqual(actual, {
+      wide: true, filled: true, size: [480, 360],
+      text: [phone ? '16px' : '17px', '720', phone ? '14.5px' : '15px', '540'],
+    }, `기대값: ${area} ${width}에서 원본은 4:3, 그림 칸은 16:9이고 제목과 설명은 11판 크기`);
+  }
+}
+
+async function checkPersonRows(p) {
+  await p.locator('#pnWith .pnFace img').first().waitFor({ state: 'visible' });
+  for (const [width, height] of [[390, 844], [1366, 900]]) {
+    await p.setViewportSize({ width, height });
+    const phone = width === 390;
+    const actual = await p.evaluate(() => {
+      const box = (q) => document.querySelector(q).getBoundingClientRect();
+      const style = (q) => getComputedStyle(document.querySelector(q));
+      const img = box('#pnWith .pnFace img');
+      const sort = style('#pnSort [aria-pressed=true]');
+      return {
+        gap: box('#pnMoments').top - box('#pnHero').bottom,
+        photo: [box('#pnWith .pnFace').width, img.width, img.height, style('#pnWith .pnFace img').borderRadius],
+        label: [style('#pnWith .pnFace').rowGap, style('#pnWith .pnFace span').fontSize, style('#pnWith .pnFace span').fontWeight],
+        corners: [sort.borderRadius, style('#pnRail .pnSave').borderRadius],
+        tint: sort.backgroundColor.endsWith('/ 0.09)'),
+      };
+    });
+    assert.deepEqual(actual, {
+      gap: phone ? 20 : 26,
+      photo: phone ? [88, 72, 72, '50%'] : [104, 84, 84, '50%'],
+      label: ['8px', '14.5px', '700'], corners: ['14px', '18px'], tint: true,
+    }, `기대값: ${width}에서 같이 나온 사람은 둥근 얼굴, 차례와 담기는 11판의 색과 모서리`);
+  }
+}
+
 test('#3213 28-6 러비 한 사람의 트리와 순간은 원본 그림이 4:3이어도 16:9를 지킨다', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
   const server = await startV5Server({ root: SITE });
   const browser = await launchBrowser();
@@ -189,8 +243,10 @@ test('#3213 28-6 러비 한 사람의 트리와 순간은 원본 그림이 4:3�
   await useFourThreePicture(dev.p);
   await dev.go('/v51/lovee?n=tester_b');
   await checkCardFrame(dev.p, '#loveePage .lvBody .pile .vPic');
+  await checkPersonCards(dev.p, '#loveePage .lvBody');
   await dev.p.locator('.lvTabs button').nth(1).click();
   await checkCardFrame(dev.p, '#loveePage .lvBody .mCard .vPic');
+  await checkPersonCards(dev.p, '#loveePage .lvBody');
 });
 
 test('#3213 29-4 · 29-6 사람 화면은 순간과 트리 그림을 16:9로 자른다', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
@@ -205,7 +261,10 @@ test('#3213 29-4 · 29-6 사람 화면은 순간과 트리 그림을 16:9로 자
   await useFourThreePicture(dev.p);
   await dev.go('/v51/p/karina');
   await checkCardFrame(dev.p, '#pnMoments .mCard .vPic');
+  await checkPersonCards(dev.p, '#pnMoments');
   await checkCardFrame(dev.p, '#pnTrees .pile .vPic');
+  await checkPersonCards(dev.p, '#pnTrees');
+  await checkPersonRows(dev.p);
   const card = dev.p.locator('#pnMoments .pnCard').first();
   for (const [width, height, expected] of [[390, 844, 152], [844, 390, 152], [768, 1024, 150]]) {
     await dev.p.setViewportSize({ width, height });
@@ -289,4 +348,29 @@ test('#3213 릴 댓글의 얼굴과 지난 시간: 시간은 서버가 준 때�
   const rows = await p.locator('#rlPanel .talks li').evaluateAll((l) => l.map((e) => [e.querySelector('p').textContent, e.querySelector('.talkAgo')?.textContent || '', e.querySelectorAll('.dotFace').length, e.querySelectorAll('.sfDots').length, !!e.querySelector('.talkReplyOpen')]));
   assert.deepEqual(rows, [['첫 댓글', '2일 전', 1, 1, true], ['답글', '2시간 전', 1, 1, false], ['때를 모르는 댓글', '', 1, 1, true]]);
   assert.deepEqual((await p.evaluate(auditHitOwners, { within: '#rlPanel' })).small, []); assert.deepEqual(dev.errors, []);
+});
+
+test('#3376 27 러비 목록 폭 390 · 768 · 1366: 검색 칸은 390 에서 y≈108, 넓은 화면에서 y≈80 으로 11판 자리다', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  const dev = await device(browser, server.origin, { width: 1366 }), { p } = dev; await mockLists(dev.ctx, listData({ trees: 20 }));
+  await dev.ctx.route('**/api/community/me/follows*', (r) => r.request().method() === 'GET' ? r.fulfill({ json: { items: [{ handle: 'lovee_06' }] } }) : r.fallback());
+  for (const [width, height, top] of [[390, 844, 108], [768, 1024, 80], [1366, 900, 80]]) {
+    await p.setViewportSize({ width, height });
+    await dev.go('/v51/lovees');
+    await p.waitForFunction(() => document.querySelectorAll('#lvBody .lvStrip').length >= 4, null, { timeout: 20000 }); await p.waitForTimeout(400);
+    const box = await p.evaluate(() => {
+      const r = (e) => { const b = e.getBoundingClientRect(); return [Math.round(b.left), Math.round(b.top), Math.round(b.width), Math.round(b.height)]; };
+      const form = document.getElementById('lvFind'), input = form.querySelector('input'), sort = document.getElementById('lvSort'), page = document.getElementById('loveesPage');
+      return { form: r(form), input: r(input), sort: r(sort), doc: document.documentElement.scrollWidth - innerWidth, page: page.scrollWidth - page.clientWidth };
+    });
+    assert.ok(Math.abs(box.form[1] - top) <= 2, width + ' 러비 검색 칸 y ' + box.form[1] + ' (11판 ' + top + ') ' + JSON.stringify(box));
+    if (width === 390) {
+      assert.ok(Math.abs(box.input[1] - 106) <= 2, width + ' 검색 입력 y ' + box.input[1]);
+      assert.ok(box.sort[1] < box.form[1] && box.sort[1] + box.sort[3] <= box.form[1], width + ' 차례 줄과 검색 칸이 다른 줄 ' + JSON.stringify(box));
+    }
+    assert.deepEqual([box.doc, box.page], [0, 0], width + ' 가로 넘침');
+  }
+  assert.deepEqual(dev.errors, []);
 });

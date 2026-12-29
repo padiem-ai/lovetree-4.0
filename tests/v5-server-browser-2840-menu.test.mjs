@@ -61,6 +61,24 @@ test('#3213 19 · 20 내 메뉴와 설정: 디자인의 차례, 화면 친구는
   assert.deepEqual(dev.errors, []);
 });
 
+test('#3376 알림: ✕·Esc·바깥 누르기로 닫고 종에 초점을 돌린다', OPT, async t => {
+  const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 390 }), { p } = dev;
+  await go(dev); await p.locator('#homeTop #bell').waitFor();
+  const bell = p.locator('#homeTop #bell'), pop = p.locator('#bellPop');
+  for (const close of ['x', 'escape', 'outside']) {
+    await bell.click(); await p.waitForFunction(() => !document.getElementById('bellPop').hidden);
+    if (close === 'x') await pop.locator('.bellX').click();
+    else if (close === 'escape') await p.keyboard.press('Escape');
+    else await p.evaluate(() => document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, composed: true })));
+    await p.waitForFunction(() => document.getElementById('bellPop').hidden);
+    assert.equal(await p.evaluate(() => document.activeElement?.id), 'bell', close + ': 종으로 초점 복귀');
+  }
+  // 11판의 값: 머리줄 44, 닫기 44, 모서리 28. 창 밖의 칸을 누르면 초점은 그 칸으로 간다
+  await bell.click(); await p.waitForFunction(() => !document.getElementById('bellPop').hidden);
+  assert.deepEqual(await pop.evaluate((n) => { const x = n.querySelector('.bellX').getBoundingClientRect(); return [n.querySelector('header').offsetHeight, x.width, x.height, getComputedStyle(n).borderTopLeftRadius]; }), [44, 44, 44, '28px'], '알림 창의 크기');
+  assert.deepEqual(dev.errors, []);
+});
+
 test('#3213 05 · 06 종: 나에게 · 팔로우 · 공지사항, 팔로우 소식이 나오고 같은 순간의 마음은 한 줄, 새 표시는 닫을 때까지, 끈 종류는 빠진다', OPT, async (t) => {
   const { server, browser } = await start(t), a = await device(browser, server.origin, { width: 390 }), b = await device(browser, server.origin, { width: 390, as: 'subject-b' }), { p } = a;
   await go(a); const key = await saveTree(a), first = await p.evaluate(() => Store.load().then(() => Store.trees[0].moments[0].momentKey)), shareId = 'shareN' + 'N'.repeat(18);
