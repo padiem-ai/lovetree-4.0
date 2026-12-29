@@ -16,7 +16,8 @@ test('#3376 자리의 도구: 세 갈래로 묶이고, 아직 없는 것은 보�
   for (const [width, height] of [[1366, 900], [390, 844]]) {
     const { ctx, p, errors } = await visitor(browser, origin, { width, height }); await p.goto(origin + '/v51/vip/?v=' + MEMBER); await seated(p);
     await p.locator('#more').click(); assert.deepEqual(await p.locator('#tools .wg9:visible > b').allTextContents(), ['어떻게 볼까', '더 해 보기', '도움']); assert.deepEqual(await p.locator('#tools .wayA .tool:visible span').allTextContents(), ['내가', '저절로', '순서', '나란히']);
-    for (const gone of ['옆자리 초대', '따라 하기', '속마음', '요청하기']) assert.equal(await p.locator('#tools').getByText(gone).filter({ visible: true }).count(), 0, '아직 없는 기능: ' + gone);
+    for (const gone of ['따라 하기', '속마음', '요청하기']) assert.equal(await p.locator('#tools').getByText(gone).filter({ visible: true }).count(), 0, '아직 없는 기능: ' + gone);
+    assert.equal(await p.locator('#invite9').isVisible(), true, '옆자리 초대가 도구에 보인다');
     await p.locator('#more').click(); const q = await p.locator('#seat .ttl').getAttribute('data-q'); assert.match(q, new RegExp(await p.locator('#sN').evaluate((e) => e.textContent.replace(/ 앞자리$/, ''))), '물음에 그 사람의 이름이 있다');
     await p.locator('#seat .ttl').click(); await p.locator('#pWho .knSay p').first().waitFor(); assert.equal(await p.locator('#pWho .knMe').first().innerText(), q); await p.locator('#pWho .x9').click(); assert.equal(await p.locator('#pWho').isVisible(), false); assert.deepEqual(errors, []); await ctx.close();
   }
