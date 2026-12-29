@@ -4,9 +4,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { chromium } from 'playwright';
-import { REQUIRE, SITE, LANGS5, device, launchV5BrowserWithYouTubeFake, startV5Server, Down } from './helpers/v5-server-2840.mjs';
+import { REQUIRE, SITE, LANGS5, device, page, launchV5BrowserWithYouTubeFake, startV5Server, Down } from './helpers/v5-server-2840.mjs';
 import { clean51, open51, tapPlay, press51 } from './helpers/v5-server-2840-tree.mjs';
 import { reelWorld, openReel, toMoment, MINE } from './helpers/v51-reel11.mjs';
+import { document as storyDoc } from './helpers/v5-story-books.mjs';
 Down.show = true;      // 이 파일은 화면에서 내린 단추의 기능을 본다(코드는 그대로 있다)
 
 const skip = existsSync(chromium.executablePath()) ? false : 'Chromium 이 없어 건너뜁니다', SKIP = (ms) => ({ skip: REQUIRE ? false : skip, timeout: ms });
@@ -636,4 +637,117 @@ test('#3281 메모를 보내는 사이에 고른 느낌을 늦게 온 답이 옛
     const x = (await account.treeExtras(key)).moments[at]; return [x.memo, x.shape];
   }, key);
   assert.deepEqual(seen, ['보내는 메모', '물방울']); assert.deepEqual(dev.errors, []);
+});
+
+// #3499 첫 그림과 사전의 응답을 따로 열어, 통신 속도에 기대지 않고 순서를 본다.
+const wordTree = async (t, { width = 390, lang = 'ko', photo = true } = {}) => {
+  const { server, browser } = await start(t);
+  const doc = storyDoc('댓글 사전');
+  const tree = doc.trees[0];
+  tree.moments = tree.moments.slice(0, 1);
+  if (!photo) tree.moments[0].url = 'https://example.com/page';
+  const subjectId = 'subject-a', productId = 'lovetree';
+  const saved = await server.repo.commit({ productId, subjectId, doc, expectedRevision: 0, clientKey: 'words', requestHash: 'words' });
+  assert.equal(saved.status, 'saved');
+  const { shareId } = await server.publish({ subjectId, treeId: tree.id });
+  await server.communityRepo.createMomentComment({ productId, subjectId, shareId, momentId: tree.moments[0].id,
+    commentId: 'first-comment', clientKey: 'first-comment', body: '첫 댓글입니다' });
+  const { p, errors } = await page(browser, server.origin, { width, lang });
+  const image = Promise.withResolvers(), words = Promise.withResolvers();
+  const starts = [], first = Promise.withResolvers();
+  t.after(() => {
+    image.resolve(false);
+    words.resolve();
+    assert.deepEqual(errors, []);
+  });
+  await p.route('https://i.ytimg.com/**', async (route) => {
+    if (!await image.promise) return route.abort();
+    return route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180"><rect width="320" height="180"/></svg>' });
+  });
+  const dictionary = (url) => url.pathname.startsWith('/v41/i18n/') && url.pathname.endsWith(lang + '.mjs');
+  await p.route(dictionary, async (route) => {
+    starts.push(route.request().url());
+    first.resolve();
+    if (await words.promise === 'fail' && starts.length === 1) return route.abort();
+    return route.continue();
+  });
+  const read = p.waitForResponse((r) => r.url().includes('/moments/mRoot/comments') && r.ok());
+  await p.goto(server.origin + '/v51/tree?t=' + shareId, { waitUntil: 'domcontentloaded' });
+  await p.locator('#treeName').waitFor();
+  await (await read).finished();
+  return { p, image, words, starts, dictionary, first: first.promise };
+};
+const wordsButton = '#pkBar [data-k=talk]', wordsOpen = '#pkPop [data-k=open]';
+const ownerBadge = '#sidePanel .community-owner-badge';
+
+test('#3499 첫 영상 그림이 떠야 댓글 사전을 스스로 한 번 받는다', SKIP(60000), async (t) => {
+  const { p, image, words, starts, dictionary } = await wordTree(t);
+  const picture = p.locator('#treeShape .sc-bud.now img');
+  assert.equal(await picture.evaluate((e) => e.complete), false);
+  assert.equal(starts.length, 0, '기대값: 트리 자료와 그림을 기다리는 동안 사전을 받지 않는다');
+  const next = p.waitForRequest((r) => dictionary(new URL(r.url())));
+  image.resolve(true);
+  await next;
+  assert.ok(await picture.evaluate((e) => e.naturalWidth > 120));
+  await p.locator(wordsButton).click();
+  await p.locator(wordsOpen).click();
+  words.resolve();
+  assert.equal(await p.locator(ownerBadge).innerText(), '주인');
+  assert.equal(starts.length, 1);
+});
+
+test('#3499 그림보다 먼저 댓글을 누르면 바로 사전을 받고 기다리는 중에도 글을 읽는다', SKIP(60000), async (t) => {
+  const { p, image, words, starts, dictionary } = await wordTree(t, { lang: 'es' });
+  await p.locator(wordsButton).waitFor();
+  assert.equal(starts.length, 0, '기대값: 첫 누름 전에는 그림을 기다린다');
+  const early = p.waitForRequest((r) => dictionary(new URL(r.url())));
+  await p.locator(wordsButton).click();
+  await early;
+  await p.locator(wordsOpen).click();
+  const row = p.locator('#sidePanel [data-comment-id="first-comment"]');
+  assert.equal(await row.locator('p').innerText(), '첫 댓글입니다');
+  assert.match(await row.locator('.talkHead').innerText(), /tester_a/);
+  assert.doesNotMatch(await p.locator('#sidePanel').innerText(), /(?:comment|explore|discover)\.|undefined|null/);
+  image.resolve(true);
+  words.resolve();
+  assert.equal(await p.locator(ownerBadge).innerText(), 'Dueño');
+  assert.equal(await p.locator(ownerBadge).getAttribute('aria-label'), 'Dueño del árbol');
+  assert.equal(starts.length, 1);
+});
+
+test('#3499 그림을 못 받으면 사전을 청하고, 사전도 실패하면 댓글에서 다시 받을 수 있다', SKIP(60000), async (t) => {
+  const { p, image, words, starts, dictionary } = await wordTree(t, { lang: 'ja' });
+  assert.equal(starts.length, 0);
+  const failed = p.waitForEvent('requestfailed', (r) => dictionary(new URL(r.url())));
+  words.resolve('fail');
+  image.resolve(false);
+  await failed;
+  await p.locator(wordsButton).click();
+  await p.locator(wordsOpen).click();
+  assert.equal(await p.locator(ownerBadge).innerText(), 'オーナー');
+  assert.equal(starts.length, 2, '기대값: 실패 한 번과 성공 한 번');
+});
+
+test('#3499 넓은 화면에 댓글 쓰는 칸이 먼저 보이면 그림을 기다리지 않는다', SKIP(60000), async (t) => {
+  const { p, words, image, first } = await wordTree(t, { width: 1366, lang: 'en' });
+  await p.locator('#sayText').waitFor();
+  assert.ok(await p.locator('#sayText').getAttribute('placeholder'), '기대값: 사전이 없어도 쓰는 칸의 안내가 보인다');
+  await first;
+  await p.evaluate(() => TreePage.talkSide(true));
+  await p.locator('#sidePanel').waitFor();
+  assert.equal(await p.locator('#sidePanel li p').first().innerText({ timeout: 5000 }), '첫 댓글입니다');
+  words.resolve();
+  assert.equal(await p.locator(ownerBadge).innerText(), 'Owner');
+  image.resolve(true);
+});
+
+test('#3499 영상 그림이 없는 글 트리도 댓글 사전을 받는다', SKIP(60000), async (t) => {
+  const { p, words, starts, image, first } = await wordTree(t, { photo: false });
+  await first;
+  words.resolve();
+  await p.locator(wordsButton).click();
+  await p.locator(wordsOpen).click();
+  assert.equal(await p.locator(ownerBadge).innerText(), '주인');
+  assert.equal(starts.length, 1, '기대값: 그림 없는 트리에서도 사전을 한 번 받는다');
+  image.resolve(false);
 });
