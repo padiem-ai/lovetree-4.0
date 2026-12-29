@@ -418,10 +418,22 @@ test('#3115 5.1 앱 설치 자료: 매니페스트는 /v51/을 열고 서비스 
   assert.equal(m51.start_url, '/v51/');
   assert.equal(m51.scope, '/v51/');
   assert.equal(m51.display, 'standalone');
-  assert.equal(m51.theme_color, '#040407');
-  assert.equal(m51.background_color, '#040407');
+  assert.equal(m51.theme_color, '#0d0e10', '첫 화면(어두운 기본) 배경색과 같다');
+  assert.equal(m51.background_color, '#0d0e10', '첫 화면(어두운 기본) 배경색과 같다');
+  assert.equal(m51.lang, 'ko');
+  assert.equal(m51.dir, 'ltr');
   assert.ok(m51.icons.some((icon) => icon.sizes === '192x192'), '192 아이콘');
   assert.ok(m51.icons.some((icon) => icon.sizes === '512x512'), '512 아이콘');
+  // #789 ②: 안드로이드 둥근 아이콘(maskable)은 있는 그림에 여백만 더한 것이다. 192·512 둘 다 있다.
+  for (const size of ['192x192', '512x512']) {
+    const maskable = m51.icons.find((icon) => icon.sizes === size && String(icon.purpose || '').trim().split(/[ 	]+/).includes('maskable'));
+    assert.ok(maskable, size + ' maskable 아이콘');
+    assert.ok(maskable.src.startsWith('/v51/icons/'), 'maskable 아이콘은 /v51/icons/ 에 있다');
+    const bytes = await readFile(new URL('.' + maskable.src, root));
+    assert.deepEqual([...bytes.subarray(0, 8)], [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], maskable.src + ' PNG');
+    const width = bytes.readUInt32BE(16), height = bytes.readUInt32BE(20);
+    assert.deepEqual([width, height], size.split('x').map(Number), maskable.src + ' 그림 크기');
+  }
   const sw51 = await read('v51/sw.js');
   assert.match(sw51, /addEventListener\('install'/);
   assert.match(sw51, /addEventListener\('activate'/);
@@ -430,6 +442,13 @@ test('#3115 5.1 앱 설치 자료: 매니페스트는 /v51/을 열고 서비스 
   const html51 = await read('v51/index.html');
   assert.ok(html51.includes('<link rel="manifest" href="/v51/manifest.webmanifest">'));
   assert.ok(html51.includes("serviceWorker.register('/v51/sw.js',{scope:'/v51/'}"));
+  // #789 ②: 아이폰 홈 화면 아이콘(180)과 이름.
+  const apple = html51.match(/<link rel="apple-touch-icon" sizes="180x180" href="([^"]+)">/);
+  assert.ok(apple, '아이폰 홈 화면 아이콘 링크');
+  const appleBytes = await readFile(new URL('.' + apple[1], root));
+  assert.deepEqual([appleBytes.readUInt32BE(16), appleBytes.readUInt32BE(20)], [180, 180], '아이폰 아이콘 180x180');
+  assert.ok(html51.includes('<meta name="apple-mobile-web-app-title" content="러브트리">'), '아이폰 홈 화면 이름');
+  assert.ok(html51.includes('<meta name="theme-color" content="#0d0e10">'), '첫 화면 색');
   const m41 = JSON.parse(await read('v41/manifest.webmanifest'));
   assert.equal(m41.start_url, '/v41/', '4.1 매니페스트는 그대로 /v41/ 을 연다');
   const sw41 = await read('v41/sw.js');
