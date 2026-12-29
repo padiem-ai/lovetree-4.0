@@ -277,6 +277,51 @@ const finishPack = async (dev, pack, { width = 768, height = 1024 } = {}) => {
   await until(p, () => /\/result$/.test(location.pathname) && !Arcade.on);
 };
 
+test('#3376 놀이 결과: 휴대폰에서는 영상 다음에 다시 하기·직접 만들기·공유가 오고 넓어지면 제자리로 간다', opts, async (t) => {
+  const { server, browser } = await start(t);
+  const dev = await device(browser, server.origin, { width: 390, height: 844 });
+  const { p } = dev;
+  await seen(p);
+  await dev.go('/v51/play');
+  await until(p, () => typeof Packs51 === 'object' && !!Store.nick);
+  await p.evaluate(() => Packs51.start('first-bts'));
+  await board(p).locator('.sc-film iframe').waitFor();
+  await until(p, () => window.__yt.players.at(-1).getCurrentTime() > window.__yt.loads.at(-1).start + 0.3);
+  await board(p).locator('.answers .main').click();
+  await board(p).getByRole('button', { name: '결과 보기', exact: true }).click();
+  await until(p, () => !Arcade.on && document.getElementById('treePage').classList.contains('scened'));
+  for (const [width, height] of [[390, 844], [768, 1024], [1366, 900], [390, 844]]) {
+    await p.setViewportSize({ width, height });
+    const ids = ['treeName', 'seeStage', 'seeFoot', 'treeAgain', 'treeMake', 'treeSend', 'seeTree', 'treeShape'];
+    await settleRects(p, ids.map((id) => '#' + id), { visible: true, label: '세계 첫눈 결과 ' + width });
+    const [name, film, foot, again, make, send, tree, shape] = await p.evaluate((keys) => keys.map((id) => document.getElementById(id).getBoundingClientRect().toJSON()), ids);
+    // 기대값: 이름과 세 단추가 영상을 덮지 않고, 다시 하기는 높이 36에 누름 칸 44를 유지한다.
+    assert.ok(name.bottom <= film.top && film.width >= 200 && film.height >= 200);
+    assert.deepEqual([again.height, make.height, send.height], [36, 44, 44]);
+    assert.ok(again.right < make.left && make.right < send.left && again.top === make.top + 4 && make.top === send.top);
+    if (width === 390) {
+      // 기대값: 머리줄 48, 영상 끝에서 120 아래에 단추가 한 줄로 오고 4 아래에 그림판이 시작한다.
+      assert.equal(film.top, 48);
+      assert.ok(foot.bottom <= make.top && Math.abs(make.top - film.bottom - 120) < 2);
+      assert.equal(tree.top - make.bottom, 4);
+      assert.equal(shape.width, 358);
+      assert.equal(await p.locator('#treeSend').evaluate((b) => b.contains(document.elementFromPoint(b.getBoundingClientRect().x + 20, b.getBoundingClientRect().y + 20))), true);
+    } else if (width === 768) {
+      // 기대값: 결과 문구가 있어도 공유만 둘째 줄로 넘어가지 않고 제목을 가리지 않는다.
+      assert.ok(name.right < again.left && name.top >= send.top && name.bottom <= send.bottom);
+      assert.ok(send.bottom <= film.top && Math.abs(send.top - 67) < 2);
+    } else {
+      // 기대값: 넓게 보면 머리줄 하나에 모이고 영상 아래의 말과 조작도 한 줄이다.
+      assert.ok(send.bottom <= film.top && Math.abs(send.top - 67) < 2);
+      assert.equal(foot.height, 52);
+    }
+    assert.deepEqual((await p.evaluate(auditHitOwners, { within: '#treePage' })).small.filter((x) => /treeAgain|treePlant|treeMake|treeSend/.test(x)), []);
+  }
+  await p.locator('#treeAgain').click();
+  await until(p, () => Arcade.on);
+  assert.deepEqual(dev.errors, []);
+});
+
 test('#3213 80-3·35 세계 첫눈: [반했어] 뒤 그 자리에서 내 초와 세계 최다 초를 견주고, [한 번 더] · [결과 보기]를 고르며 내 초가 잘 보인다', opts, async (t) => {
   const { server, browser } = await start(t), got = await page(browser, server.origin, { width: 1366 }), { p } = got; await seen(p);
   await got.go('/v51/door?play=first'); await board(p).locator('.sc-film iframe').waitFor();
@@ -416,4 +461,77 @@ test('#3213 36 둘의 방: 친구가 먼저 나가면 알리고, 돌아오면 �
   // 같은 초대 링크로 다시 들어오면 둘 다 들어왔어요로 돌아온다
   await b.go('/v51/room?k=' + key); await board(b.p).locator('#invite').waitFor(); await paired(a, '둘 다 들어왔어요');
   assert.deepEqual([a.errors, b.errors], [[], []]);
+});
+
+// 정해진 끝이 대역 영상(60초) 안에 있는 결과를 연다. 일반 트리로 갈 때도 문서를 새로 열지 않는다.
+async function openPlayEnd(t, width = 390) {
+  const { server, browser } = await start(t), dev = await device(browser, server.origin, { width }), { p } = dev;
+  const { POCKET_MOMENTS } = await import('./helpers/v51-pocket.mjs');
+  await dev.go('/v51/play'); await until(p, () => typeof Result51 === 'object' && !!Store.nick);
+  await p.evaluate((moments) => {
+    Store.setResult({ kind: 'play', name: '웃으면 짐', skin: 'play', characterId: 'laugh', moments,
+      play: { id: 'laugh', name: '웃으면 짐', version: 1, mode: 'solo', turns: [{ at: 0, choice: '참았다' }], score: 0, result: '끝까지 참았다!', big: null, custom: true, made: true } });
+    LT.go('/result');
+  }, POCKET_MOMENTS(1));
+  await until(p, () => !!document.querySelector('#treePage.ended.scened:not([hidden]) #seeStage'));
+  return dev;
+}
+
+test('#3376 휴대폰 놀이 결과: 이어서 보기가 영상과 다음 조작 줄을 침범하지 않는다', opts, async (t) => {
+  const { p, errors } = await openPlayEnd(t), go = p.locator('#segGo'), fold = p.locator('#playbar [data-k=fold]');
+  await p.locator('#seeStill').click(); await until(p, () => TreePage.playing);
+  await p.evaluate(() => { TreePage.seek(TreePage.now.end - 2); TreePage.rest(); });
+  await go.waitFor();
+  for (const expanded of [false, true]) {
+    if (expanded) await fold.click();
+    await settleRects(p, ['#seeSlot iframe', '#segGo', '#playbar', '#seeFoot'], { label: '이어서 보기 ' + expanded });
+    const box = await go.evaluate((b) => {
+      const rect = (s) => document.querySelector(s).getBoundingClientRect(), film = rect('#seeSlot iframe'), g = b.getBoundingClientRect();
+      const hit = (e) => { const r = e.getBoundingClientRect(); return r.width && r.height && r.left < film.right && r.right > film.left && r.top < film.bottom && r.bottom > film.top; };
+      return { y: film.top, size: film.width >= 200 && film.height >= 200, over: [...document.querySelectorAll('#treePage button:not([hidden])')].filter(hit).map((e) => e.id || e.className),
+        gap: g.top - film.bottom, room: rect('#see > #playbar, #seeFoot').top - g.bottom, tall: g.height >= 44, owns: b.contains(document.elementFromPoint(g.left + g.width / 2, g.top + g.height / 2)) };
+    });
+    // 기대값: 390에서 영상은 위 48px, 200×200 이상이다. 조절 줄을 접거나 펴도 단추가 영상을 덮지 않고 이어서 보기의 누름 칸 44px은 다음 줄 전에 끝난다.
+    assert.equal(await fold.getAttribute('aria-expanded'), String(expanded));
+    assert.deepEqual([box.y, box.size, box.over], [48, true, []]);
+    assert.ok(box.gap >= 0 && box.room >= 0 && box.tall && box.owns, JSON.stringify(box));
+  }
+  await go.click(); assert.equal(await go.isVisible(), false); assert.deepEqual(errors, []);
+});
+
+for (const api of [true, false]) test('#3376 휴대폰 놀이 결과: 같은 단추로 전체 화면 열고 닫기 ' + (api ? '브라우저' : '대체 보기'), opts, async (t) => {
+  const { p, errors } = await openPlayEnd(t), fs = p.locator('#seeFs');
+  if (!api) await p.locator('#see').evaluate((e) => { e.requestFullscreen = undefined; });
+  await fs.click(); await until(p, () => !!document.querySelector('#see.fs'));
+  // 기대값: 브라우저 전체 화면과 대체 보기 모두 창을 채우고, 기존 닫기 단추가 영상 밖에 보여 실제로 눌린다.
+  assert.equal(await p.evaluate(() => document.fullscreenElement?.id ?? null), api ? 'see' : null);
+  assert.deepEqual(await fs.evaluate((b) => {
+    const r = b.getBoundingClientRect(), see = document.getElementById('see').getBoundingClientRect(), film = document.getElementById('seeStage').getBoundingClientRect();
+    return [see.top, see.left, see.width === innerWidth && see.height === innerHeight, r.bottom <= film.top, film.width >= 200 && film.height >= 200, b.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2))];
+  }), [0, 0, true, true, true, true]);
+  await fs.click(); await until(p, () => !document.fullscreenElement && !document.querySelector('#see.fs'));
+  // 기대값: 닫으면 영상이 원래 머리줄 바로 아래로 돌아온다.
+  assert.equal(await fs.getAttribute('aria-pressed'), 'false'); assert.equal((await p.locator('#seeStage').boundingBox()).y, 48);
+  assert.deepEqual(errors, []);
+});
+
+test('#3376 넓게 연 놀이 결과: 휴대폰으로 줄이고 일반 트리로 돌아가도 묶음을 넘길 수 있다', opts, async (t) => {
+  const { p, errors } = await openPlayEnd(t, 1366), { POCKET_MOMENTS, pocketSave } = await import('./helpers/v51-pocket.mjs');
+  const key = await pocketSave(p, POCKET_MOMENTS(31, { k: 'after-play' }));
+  await p.setViewportSize({ width: 390, height: 844 });
+  await until(p, () => !!document.querySelector('#endHeading') && !!document.getElementById('pkPack'));
+  for (const [width, height] of [[768, 1024], [1366, 900]]) {
+    await p.setViewportSize({ width, height }); await settleRects(p, ['#treeName', '#treeAgain', '#treeMake', '#treeSend'], { label: '결과 제목 복원 ' + width });
+    // 기대값: 넓히면 이름과 세 단추가 다시 한 줄에 있고 제목은 단추와 겹치지 않는다.
+    assert.equal(await p.evaluate(() => {
+      const [name, again, make, send] = ['treeName', 'treeAgain', 'treeMake', 'treeSend'].map((id) => document.getElementById(id).getBoundingClientRect());
+      return name.width > 0 && name.right < again.left && name.top >= send.top && name.bottom <= send.bottom && again.top === make.top + 4 && make.top === send.top;
+    }), true, '제목 한 줄 ' + width);
+  }
+  await p.setViewportSize({ width: 390, height: 844 }); await p.locator('#endHeading').waitFor();
+  await p.evaluate((k) => LT.go('/tree?t=' + k), key); await until(p, (k) => TreePage.tree?.key === k && !!document.querySelector('#treePage.pkInn'), key);
+  // 기대값: 일반 트리의 머리줄로 묶음 단추가 돌아오고 다음 묶음을 누르면 31번째 순간이 열린다.
+  assert.equal(await p.locator('#treeTop #pkPack').isVisible(), true);
+  await p.locator('#pkPack [data-k=next]').click(); await until(p, () => TreePage.at === 30);
+  assert.equal(await p.locator('#pkFilm .pfOne[aria-pressed=true]').innerText(), '31'); assert.deepEqual(errors, []);
 });
