@@ -5,7 +5,7 @@
 //   한 줄 = 그 초에 남긴 한마디(ticks 의 {line, t}). 저장하는 길은 지금의 메모와 같다(Memo.put).
 //   유튜브 재생기 위에는 아무것도 얹지 않는다. 테이프 · 전광판 · 예능 자막은 재생기 바로 아래의 제자리를 차지한다.
 const NoteWide=(()=>{
- const {el,button}=LT,on=()=>TreeWide.on(),page=$('treePage');
+ const {el,button}=LT,on=()=>TreeWide.on(),page=$('treePage'),phoneLayout=matchMedia('(max-width:760px), (orientation:landscape) and (max-height:500px) and (min-width:560px)');
  const TAPE=['#f4ff4f','#ff7eb6','#7dff9b','#ffb257'],MOST=2000;
  const PEN='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1.200-4.300L16.600 4.300l3.100 3.100L8.300 18.800Z"/><path d="M14.500 6.400l3.100 3.100"/></svg>';
  const WIDE='<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/></svg>';
@@ -256,21 +256,28 @@ const NoteWide=(()=>{
   const at=lineAt(pad.ta.selectionStart),i=pad.ticks.findIndex(x=>x.at===at);if(i>=0)pad.ticks.splice(i,1);else{pad.ticks.push({at,t:Math.floor(TreePage.time)});pad.ticks.sort((a,b)=>a.at-b.at)}drawPad();queue()
  }
  function paintOpen(){const t=pad.tree,b=pad.open;b.hidden=!(t.key&&t.mine&&!t.mix&&ServerApi.mode()==='server');b.replaceChildren(el('span',t.memoOpen?'unseen':'',T('onlyMe')),el('span',t.memoOpen?'':'unseen',T('public')));b.setAttribute('aria-pressed',String(!!t.memoOpen));b.ariaLabel=LT.list(T('note'),T(t.memoOpen?'public':'onlyMe'))}
+ function placePad(){
+  if(!pad)return;const node=pad.node;
+  if(!phoneLayout.matches){node.style.top=node.style.height=node.style.left=node.style.right='';return}
+  const vv=window.visualViewport,end=Math.round(vv?vv.height+vv.offsetTop:innerHeight),card=document.getElementById('pkCard'),r=card?.getBoundingClientRect();
+  const top=Math.round(r&&r.height>4?r.bottom+6:0);node.style.top=Math.max(0,top)+'px';node.style.height=Math.max(0,end-Math.max(0,top))+'px';
+ }
  function openPad0(key){
-  const t=TreePage.tree,x=t&&TreePage.find(key);if(!x||pad||!on()||!canWrite()||!TreePage.can().edit)return;
+  const t=TreePage.tree,x=t&&TreePage.find(key);if(!x||pad||(!on()&&!phoneLayout.matches)||!TreePage.can().edit)return;if(!tree)tree=t;if(!canWrite())return;
   const node=el('section','memoPad'),top=el('header','padHead'),body=el('div','padBody'),foot=el('footer','padFoot'),gut=el('div','padGutter'),open=button('padOpen','',()=>toggleOpen(t)),count=el('small','padCount'),ta=el('textarea'),mirror=el('div','padMirror'),side=el('div'),tick=button('padTick','',tickLine),said=el('small','padSaved');
   node.id='memoPad';node.ariaLabel=T('note');said.setAttribute('role','status');ta.maxLength=MOST;ta.value=x.memo||'';
   ta.placeholder=ta.ariaLabel=T('note');ta.spellcheck=false;mirror.setAttribute('aria-hidden','true');for(const b of [open,tick])b.type='button';
   pad={node,ta,mirror,rail:side,count,open,tick,said,tree:t,m:x,key,text:ta.value,ticks:toAt(ta.value,x.ticks),base:x.memo||'',marks:x.ticks||[],past:new Set(),later:0,busy:null,owed:false};
-  top.append(open,count);gut.append(side);body.append(ta,mirror,gut);tick.onpointerdown=e=>e.preventDefault();foot.append(tick,said,button('padDone',T('doneWriting'),()=>void closePad()));node.append(top,body,foot);
+  top.append(el('i','padGrip'),open,count);gut.append(side);body.append(ta,mirror,gut);tick.onpointerdown=e=>e.preventDefault();foot.append(tick,said,button('padDone',T('doneWriting'),()=>void closePad()));node.append(top,body,foot);
   ta.oninput=()=>{const was=pad.text;pad.text=ta.value;pad.ticks=shift(was,pad.text,pad.ticks);count.textContent=pad.text.length+' / '+MOST;drawPad();queue()};ta.onscroll=()=>{side.style.translate='0 '+-ta.scrollTop+'px'};ta.onkeyup=ta.onclick=ta.onselect=caret;
   ta.onkeydown=e=>{if(e.key==='Escape'&&!e.isComposing){void closePad()}e.stopPropagation()};
-  $('seeTree').append(node);$('seeTree').classList.add('memoOn');page.classList.add('padOn');paintOpen();drawPad();ta.focus({preventScroll:true});ta.setSelectionRange(pad.text.length,pad.text.length);ta.scrollTop=ta.scrollHeight;caret();if(pad.text)said.textContent=T('savedMark');
+  if(phoneLayout.matches){document.body.append(node);document.documentElement.classList.add('memoBig')}else{$('seeTree').append(node);$('seeTree').classList.add('memoOn')}
+  page.classList.add('padOn');paintOpen();drawPad();placePad();requestAnimationFrame(placePad);ta.focus({preventScroll:true});ta.setSelectionRange(pad.text.length,pad.text.length);ta.scrollTop=ta.scrollHeight;caret();if(pad.text)said.textContent=T('savedMark');
   const left=kept.get(idOf(pad));if(left){kept.delete(idOf(pad));write(pad,left.text,left.ticks);queue()}
   if(input.value.trim()&&m?.momentKey===key)void commit()      // 한 줄 칸에 쓰던 글은 메모장에 잇는다
  }
  // 저장이 된 뒤에 종이를 닫는다. 못 남겼으면 종이와 글을 그대로 두고 알린다. 화면을 떠날 때(leaving)는 먼저 거두고, 못 남긴 글은 들고 있는다
- const fold=()=>{pad=null;$('seeTree').classList.remove('memoOn');page.classList.remove('padOn')};
+ const fold=()=>{pad=null;$('seeTree').classList.remove('memoOn');page.classList.remove('padOn');document.documentElement.classList.remove('memoBig')};
  async function closePad0(leaving=false){
   if(!pad)return;const p=pad;if(leaving){fold();p.node.remove()}else if(p.closing)return;p.closing=true;
   let ok=true;do ok=await savePad(p);while(ok&&dirty(p));p.closing=false;
@@ -295,7 +302,7 @@ const NoteWide=(()=>{
    else if(big.isConnected&&!big.hidden)big.focus({preventScroll:true});
   }
  }
- addEventListener('resize',()=>drawPad());
+ addEventListener('resize',()=>{drawPad();placePad()});window.visualViewport?.addEventListener('resize',placePad);window.visualViewport?.addEventListener('scroll',placePad);
 
  // ---------- 떼어 둔 메모: 트리 아래의 노란 단추. 자리만 바꾸고 하는 일은 /v5/memo.js 그대로다 ----------
  const tray=$('memoTray'),home=document.createComment('');tray.before(home);const say=el('p','traySay',T('nw_traySay')),shut=button('trayShut','',()=>$('trayTab').click(),T('close')),name=el('span','trayName',T('nw_tray'));shut.type='button';shut.innerHTML=icon('close');
@@ -307,6 +314,6 @@ const NoteWide=(()=>{
 
  return {draw,open:toggleOpen,out,live,fit,tray:drawTray,commit,openPad,moved:(a,b,ticks)=>Array.isArray(ticks)&&ticks.length?toLine(b,shift(a,b,toAt(a,ticks))):[],near:t=>{if(view==='letter'&&rows.length&&box.isConnected){let best=0;rows.forEach((r,i)=>{if(Math.abs(tOf(r)-t)<Math.abs(tOf(rows[best])-t))best=i});mark(best,true)}},
   get typing(){return box.isConnected&&!!input.value.trim()||!!pad||!!editing},
-  // 쓰던 글: 폭이 넘나들 때 좁은 화면의 칸과 주고받는다. 종이가 보일 때의 것만 건넨다
-  word(v){if(v==null)return page.classList.contains('noted2')?input.value:'';input.value=v;froze=v.trim()?time():null},get padKey(){return pad?.key||''},drop(){input.value='';froze=null;editing='';editText='';ui.open=false;if(pad)void closePad(true);if(ask.open)ask.close();out();tree=m=null}}
+  // 쓰던 글: 폭이 넘나들 때 좁은 화면의 칸과 주고받는다. 화면이 먼저 좁아져 종이가 거둬졌어도 input 에 남은 글을 건넨다
+  word(v){if(v==null)return input.value;input.value=v;froze=v.trim()?time():null},get padKey(){return pad?.key||''},drop(){input.value='';froze=null;editing='';editText='';ui.open=false;if(pad)void closePad(true);if(ask.open)ask.close();out();tree=m=null}}
 })();

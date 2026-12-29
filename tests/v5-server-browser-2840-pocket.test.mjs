@@ -216,3 +216,81 @@ test('11판 휴대폰 안내: 다른 말에서는 한국어뿐인 걸음을 빼�
   assert.ok(!list.includes('순간을 더 담을 때는 여기'), '한국어뿐인 걸음은 뺀다');
   assert.deepEqual(dev.errors, []);
 });
+
+// #3376 디자인 11판 휴대폰 속마음: 모양과 종류 넷 · 큰 메모장 · 이야기 속마음 모양 · 댓글 초 칩
+const openNote37 = async (p, w) => {
+  if (w > 760) await p.locator('#pkTabs [data-k=memo]').click();
+  else await p.locator('#pkBar [data-k=memo]').click();
+  await p.locator('#pkNote').waitFor();
+  await p.locator('#pkNote .mkShapes button').first().waitFor({ timeout: 10000 });
+};
+const reloadTree37 = async (dev, key) => { await dev.go('/v51/tree?t=' + encodeURIComponent(key)); await until(dev.p, () => typeof TreePage === 'object' && !!TreePage.tree && document.documentElement.classList.contains('up') && (!!document.querySelector('#pkBar')?.getClientRects().length || document.getElementById('treePage').classList.contains('pkLie'))); };
+
+test('11판 휴대폰 속마음: 네 모양을 각각 고르고 새로고침해도 남고, 종류와 큰 메모장도 글을 지우지 않는다', opts(240000), async (t) => {
+  const { server, browser } = await start(t);
+  for (const [w, h] of [[390, 844], [844, 390]]) {
+    const dev = await phone(browser, server, [w, h]), { p } = dev, key = await pocketSave(p, POCKET_MOMENTS(3)); await reloadTree37(dev, key); await openNote37(p, w);
+    await p.locator('#pkNote textarea').fill('모양 글');
+    for (const v of ['stick', 'letter', 'sub', 'tv']) {
+      await p.locator('#pkNote .mkShapes [data-pick="shape:' + v + '"]').click();
+      assert.equal(await p.locator('#pkNote').getAttribute('data-view'), v, w + ': ' + v + ' 고름');
+      await p.waitForTimeout(450); await reloadTree37(dev, key); await openNote37(p, w);
+      assert.equal(await p.locator('#pkNote').getAttribute('data-view'), v, w + ': ' + v + ' 새로고침 뒤에도');
+      assert.match(await p.locator('#pkNote textarea').inputValue(), /모양 글/, w + ': ' + v + ' 글도 남는다');
+    }
+    // 종류 펼치기: 지금 모양을 한 번 더 누르면 펼쳐지고, 고른 종류가 남는다
+    await p.locator('#pkNote .mkShapes [data-pick="shape:tv"]').click();
+    await p.locator('#pkNote .rmKinds').waitFor();
+    await p.locator('#pkNote .rmKinds [data-pick="kind:heart"]').click(); await p.waitForTimeout(450);
+    await reloadTree37(dev, key); await openNote37(p, w);
+    assert.equal(await p.locator('#pkNote').getAttribute('data-view'), 'tv', w + ': 종류까지 새로고침');
+    assert.equal(await p.locator('#pkNote').getAttribute('data-tv'), 'heart', w + ': 고른 종류');
+    // 큰 메모장: 열고 닫아도 글이 남는다
+    await p.locator('#pkNote .pkWide').click(); await p.locator('#memoPad').waitFor();
+    assert.match(await p.locator('#memoPad textarea').inputValue(), /모양 글/);
+    await p.locator('#memoPad textarea').press('End'); await p.locator('#memoPad textarea').pressSequentially('\n큰 메모장 글');
+    await p.locator('#memoPad .padDone').click(); await p.locator('#memoPad').waitFor({ state: 'detached' });
+    await p.waitForTimeout(400); await reloadTree37(dev, key); await openNote37(p, w);
+    assert.match(await p.locator('#pkNote textarea').inputValue(), /모양 글\n큰 메모장 글/, w + ': 큰 메모장 글');
+    assert.deepEqual(dev.errors, []); await dev.ctx.close();
+  }
+});
+
+test('11판 휴대폰 속마음: 낮은 화면(390×500)에서도 쓰는 칸과 [다 썼어요]가 보인다', opts(120000), async (t) => {
+  const { server, browser } = await start(t), dev = await phone(browser, server, [390, 500]), { p } = dev, key = await pocketSave(p, POCKET_MOMENTS(2));
+  await pocketOpen(dev, key); await openNote37(p, 390);
+  const r = await p.evaluate(() => { const b = (s) => { const e = document.querySelector(s); return e && e.getClientRects().length ? e.getBoundingClientRect().toJSON() : null; }; return { ta: b('#pkNote textarea'), done: b('#pkNote .pkDone'), vh: innerHeight }; });
+  assert.ok(r.ta && r.ta.top >= -1 && r.ta.bottom <= r.vh + 1, '쓰는 칸이 보인다 ' + JSON.stringify(r));
+  assert.ok(r.done && r.done.top >= -1 && r.done.bottom <= r.vh + 1, '[다 썼어요]가 보인다 ' + JSON.stringify(r));
+  assert.deepEqual(dev.errors, []);
+});
+
+test('11판 휴대폰 속마음: 남의 트리와 손님에게는 모양 고르는 단추가 없고, 댓글 초 칩이 보인다', opts(180000), async (t) => {
+  const { server, browser } = await start(t), own = await phone(browser, server), key = await pocketSave(own.p, POCKET_MOMENTS(2, { k: 'shape' })), sid = 'shape' + 'S'.repeat(19); await server.publish({ subjectId: 'subject-a', treeId: key, shareId: sid });
+  const other = await phone(browser, server, [390, 844], 'subject-b'), { p } = other; await pocketOpen(other, sid); await p.locator('#pkBar [data-k=talk]').click(); await p.locator('#pkPop [data-k=open]').click(); await until(p, () => document.getElementById('treePage').classList.contains('pocket'));
+  assert.equal(await p.locator('#pkNote .mkShapes button').count(), 0, '남의 트리에는 모양 단추가 없다');
+  const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' }), g = await ctx.newPage(); const errors = []; g.on('pageerror', (e) => errors.push(String(e)));
+  await g.goto(server.origin + '/v51/tree?t=' + encodeURIComponent(sid), { waitUntil: 'load' }); await g.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.documentElement.classList.contains('up') && !!document.querySelector('#pkBar')?.getClientRects().length, null, { timeout: 20000 });
+  assert.equal(await g.locator('#pkNote .mkShapes button').count(), 0, '손님에게도 모양 단추가 없다');
+  await ctx.close();
+  // 댓글 초 칩: 재생 중에 댓글 쓰기 화면에서 보이고, 초 빼기를 누르면 사라진다
+  await pocketOpen(own, key); await pocketPlay(own.p); await own.p.locator('#pkBar [data-k=talk]').click(); await own.p.locator('#pkPop [data-k=open]').click();
+  await own.p.locator('#pkSec').waitFor(); assert.ok(await own.p.locator('#pkSec').isVisible(), '지금 초 칩');
+  assert.match(await own.p.locator('#pkSec').innerText(), /\d+:\d\d/);
+  await own.p.locator('#pkSec button').click(); await until(own.p, () => !document.getElementById('pkSec')?.getClientRects().length || document.getElementById('pkSec').hidden);
+  assert.deepEqual([...own.errors, ...other.errors, ...errors], []);
+});
+
+test('11판 휴대폰 이야기: 속마음 모양은 속마음 단추 하나로 열고, 고른 모양이 영상 아래에 남는다', opts(150000), async (t) => {
+  const { server, browser } = await start(t), dev = await phone(browser, server, [390, 844]), { p } = dev, key = await pocketSave(p, POCKET_MOMENTS(2));
+  await pocketOpen(dev, key); await pocketPlay(p); await p.locator('#pkCine .pcMemo').waitFor();
+  assert.equal(await p.locator('#pkCine .pcView').count(), 0, '속마음 모양 단추를 따로 늘리지 않는다');
+  await p.locator('#pkCine .pcMemo').click(); await p.locator('#pkMemo .mkShapes button').first().waitFor();
+  assert.equal(await p.locator('#pkMemo .mkShapes button').count(), 4);
+  await p.locator('#pkMemo .mkShapes [data-pick="shape:sub"]').click(); await p.waitForTimeout(450);
+  assert.equal(await p.locator('#pkCine .pcMemo').getAttribute('data-view'), 'sub', '고른 모양이 속마음 단추에 반영된다');
+  await p.locator('#pkMemo .mkTop button').last().click();
+  await reloadTree37(dev, key); await pocketPlay(p); await p.locator('#pkCine .pcMemo').waitFor();
+  assert.equal(await p.locator('#pkCine .pcMemo').getAttribute('data-view'), 'sub', '새로고침 뒤에도 남는다');
+  assert.deepEqual(dev.errors, []);
+});

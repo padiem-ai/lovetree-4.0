@@ -255,6 +255,24 @@ function restore(){
 
 // ── 누르기 · 창 크기 · 글쇠판 ─────────────────────
 $('#f').addEventListener('submit', e => { e.preventDefault(); submit(inp.value); });
+// 마이크: 누를 때만 듣는다. 브라우저가 받아 적어 준 글만 칸에 넣고, 소리는 우리 서버로 보내거나 남기지 않는다
+{ const SR = window.SpeechRecognition || window.webkitSpeechRecognition, m = $('#mic');
+  if (m && SR && isSecureContext) { m.hidden = false; let r = null, cancel = false;
+    const off = () => { m.setAttribute('aria-pressed', 'false'); r = null; cancel = false; };
+    const lang = () => { const k = String((typeof Lang === 'object' && Lang.now) || document.documentElement.lang || 'ko').slice(0, 2).toLowerCase(); return ({ko:'ko-KR',en:'en-US',ja:'ja-JP',es:'es-ES',pt:'pt-BR',th:'th-TH'})[k] || k + '-' + k.toUpperCase(); };
+    const shut = () => { if (cancel || !r) return; cancel = true; const x = r; try { (x.abort || x.stop).call(x); } catch (e) { if (r === x) off(); } };
+    m.onclick = () => {
+      if (r) { const x = r; try { x.stop(); } catch (e) { if (r === x) off(); } return; }
+      let rec; try { rec = r = new SR(); } catch (e) { return; }
+      cancel = false; rec.lang = lang(); rec.interimResults = true; m.setAttribute('aria-pressed', 'true'); let t = '';
+      rec.onresult = e => { if (r !== rec) return; let s = ''; try { s = Array.from(e.results).map(x => x[0] && x[0].transcript || '').join(''); } catch (x) {} if (s) { t = s; inp.value = t; } };
+      rec.onerror = () => {};
+      rec.onend = () => { if (r !== rec) return; const was = cancel; off(); if (was) return; if (t) submit(t); };
+      try { rec.start(); } catch (e) { if (r === rec) off(); }
+    };
+    addEventListener('pagehide', shut); document.addEventListener('visibilitychange', () => { if (document.hidden) shut(); });
+  } else if (m) m.hidden = true;
+}
 world.addEventListener('click', e => { const b = e.target.closest('.mo'); if (!b) return; if (S.whole && PH.matches) return; openMoment(b.dataset.id); });
 $('#dx').addEventListener('click', closeDock);
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !dock.hidden) closeDock(); });

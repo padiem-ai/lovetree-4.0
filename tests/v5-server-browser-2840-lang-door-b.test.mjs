@@ -69,7 +69,7 @@ test('#3094 공유창: 여덟 곳·영상만 기본·비공개 메모는 응답�
       shareId: Share.shareId
     };
   }, secret);
-  assert.deepEqual(wide.labels, ['link', 'kakao', 'x', 'telegram', 'facebook', 'threads', 'line', 'email', 'image', 'revoke'], '공유 차례');
+  assert.deepEqual(wide.labels, ['link', 'kakao', 'x', 'telegram', 'facebook', 'threads', 'line', 'email', 'html', 'image', 'revoke'], '공유 차례');
   assert.equal(wide.bare.find((b) => b.value === 'bare').pressed, 'true', '처음 값은 영상만');
   assert.equal(wide.secretInText, false, '미리보기 글에 메모가 없다');
   assert.equal(wide.bodyHas, false, '공유 창 글에 메모가 없다');
