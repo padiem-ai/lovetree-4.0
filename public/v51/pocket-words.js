@@ -54,8 +54,6 @@ export const WORDS = {
   pt_end: ['다 봤어. 처음부터 다시 보려면 ▶', 'That was all. Press ▶ to start over', '全部見たよ。最初から見るなら ▶', 'Eso es todo. Pulsa ▶ para empezar de nuevo', 'Acabou. Toque em ▶ para recomeçar', 'ดูครบแล้ว กด ▶ เพื่อเริ่มใหม่'],
   // 댓글
   pt_flow: ['흐르게', 'Flowing', '流す', 'Fluir', 'Fluir', 'ให้ไหล'],
-  pt_all: ['모두 보기', 'See all', '全部見る', 'Ver todo', 'Ver tudo', 'ดูทั้งหมด'],
-  pt_off: ['안 보기', 'Hide', '見ない', 'Ocultar', 'Ocultar', 'ซ่อน'],
   pt_demo: ['미리 보기', 'Preview', '見本', 'Ejemplo', 'Exemplo', 'ตัวอย่าง'],
   pt_none: ['아직 댓글이 없어', 'No comments yet', 'まだコメントがないよ', 'Aún no hay comentarios', 'Ainda sem comentários', 'ยังไม่มีคอมเมนต์'],
   pt_noneSay: ['친구에게 보내면 여기에 채팅처럼 올라와', 'Send it to a friend and they pop up here like chat', '友だちに送ると、ここにチャットみたいに流れるよ', 'Envíalo a un amigo y saldrán aquí como un chat', 'Envie a um amigo e aparecem aqui como um chat', 'ส่งให้เพื่อน แล้วจะขึ้นตรงนี้เหมือนแชต'],

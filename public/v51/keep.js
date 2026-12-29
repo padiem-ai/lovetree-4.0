@@ -60,6 +60,7 @@ export function forget(s) {
     for (const key of [...Object.keys(localStorage)]) if (key.startsWith('lt72.keep11.') || key.startsWith('lt72.seen.') || key.startsWith('lt72.recent.') || key.startsWith('lt72.finds.')) localStorage.removeItem(key);
     for (const key of ['lt72.dance.chars', 'lt72.dance.list', 'lt72.me.taste']) localStorage.removeItem(key);
     indexedDB.deleteDatabase('lt-dance');      // 따라 하기의 내 춤(움직임 숫자)
+    try { localStorage.removeItem('lt72.ytBad'); localStorage.removeItem('lt72.ytOk'); globalThis.Gone51?.clear?.() } catch {}      // #3376: 볼 수 없는 영상 확인 기록
   } catch {}
   dropVip(mark);
   dispatchEvent(new Event('lt:left'));

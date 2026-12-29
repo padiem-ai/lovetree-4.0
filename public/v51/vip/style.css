@@ -107,7 +107,7 @@ body[data-scr="seat"] #who{display:none}
 .tool[aria-pressed="false"]{opacity:.42}
 .pane{display:none;padding:2px 14px 14px}
 #seat[data-open="map"] #pMap,#seat[data-open="sync"] #pSync,#seat[data-open="who"] #pWho{display:block}
-#pWho>b{display:block;margin:4px 0 6px;font-size:18px;font-weight:800}#pWho>p{margin:0;font-size:16px;line-height:1.55;word-break:keep-all;overflow-wrap:anywhere}#pWho>small{display:block;margin-top:6px;font-size:13px;opacity:.72}:is(.whoN,.whoL){display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.whoN [aria-pressed=true]{outline:2px solid currentColor}#tWho[hidden]{display:none!important}#seat[data-open="who"] #tools{display:none!important}#seat[data-open="who"] #side{overflow-y:auto;background:#15131b}#pWho{padding-top:12px}#pWho>button.x9{float:right}
+#pWho>b{display:block;margin:4px 0 6px;font-size:18px;font-weight:800}#pWho>p{margin:0;font-size:16px;line-height:1.55;word-break:keep-all;overflow-wrap:anywhere}#pWho>small{display:block;margin-top:6px;font-size:13px;opacity:.72}:is(.whoN,.whoL){display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}#tWho[hidden]{display:none!important}#seat[data-open="who"] #tools{display:none!important}#seat[data-open="who"] #side{overflow-y:auto;background:#15131b}#pWho{padding-top:12px}#pWho>button.x9{float:right}
 #map{position:relative;height:214px;background:#f6edd8;border-radius:14px;overflow:hidden}
 #map svg{position:absolute;inset:0;width:100%;height:100%}
 .stg{position:absolute;left:50%;top:0;transform:translateX(-50%);background:var(--ink);color:var(--cream);font-size:15px;font-weight:700;padding:1px 24px 2px;border-radius:0 0 12px 12px}
@@ -197,9 +197,8 @@ body[data-scr="seat"] #who{display:none}
 @media(max-width:699px){.sb .ph{width:58px;height:58px}.sb.photo{font-size:14px;gap:3px}}
 html.tour :is(#who,.hint){display:none!important}
 
-#syncGo{border-color:transparent;background:none;color:#6b5f55;padding:0;min-height:32px;font-weight:650;text-decoration:underline;text-underline-offset:3px}
 .sync{gap:8px;margin-top:8px}.sl{font-weight:600;margin-bottom:2px}#syncMsg:empty{display:none}
-#talkNone{line-height:1.5;word-break:keep-all}#shape{display:none}
+#shape{display:none}
 .turnTip{position:static;margin:4px auto 0;display:flex;align-items:center;gap:10px;width:max-content;max-width:92vw;padding:8px 8px 8px 16px;border-radius:24px;background:#fff9ed;color:#14121b;font-size:15px;font-weight:700;letter-spacing:-.04em;box-shadow:0 8px 26px #0008}.turnTip button{min-height:44px;padding:0 15px;border:0;border-radius:22px;background:#8652ff;color:#fff;font-weight:750;font-size:14px;white-space:nowrap}
 html.tour :is(#syncGo,.sync,#syncMsg,#pTalk h2 small){display:none!important}
 @media(max-width:900px){html.tour #seat :is(#stick,#folds,#seatRow){display:none!important}html.tour #wide{display:inline-flex}}
@@ -215,7 +214,7 @@ html.tour #hall :is(#toTk,#out){display:none!important}
 #walkTip{position:absolute;z-index:4;left:calc((100vw - var(--side,0px))/2);bottom:76px;translate:-50% 0;width:max-content;max-width:88vw;padding:10px 18px;border-radius:22px;background:#fff9ed;color:#14121b;font-size:15px;font-weight:700;letter-spacing:-.04em;pointer-events:none;box-shadow:0 8px 26px #0008;animation:tipIn .5s 1.2s both,tipOut .5s 9s forwards}@keyframes tipIn{from{opacity:0;translate:-50% 12px}}@keyframes tipOut{to{opacity:0;visibility:hidden}}
 @media (max-width:900px) and (orientation:portrait){#walkTip{bottom:214px;font-size:14px;white-space:normal;text-align:center;word-break:keep-all;width:min(300px,80vw)}#seat{--side:0px}}
 @media (orientation:landscape) and (max-height:500px){#walkTip{bottom:8px;font-size:13.5px;padding:8px 14px}#seat[data-tall="1"] #walkTip{display:none}}
-.vipB{display:inline-block;padding:.12em .42em;margin-right:.12em;border-radius:.34em;background:linear-gradient(120deg,#ffe98a,#ffc84a);color:#1d1238;font-size:.62em;font-style:normal;font-weight:900;letter-spacing:.02em;vertical-align:.16em}
+
 html.tour :is(#marks,#walkTip,#sitNear){display:none!important}
 .mk{min-width:104px}.mk[data-way=l]:before{content:'‹ '}.mk[data-way=r]:after{content:' ›'}
 
@@ -230,7 +229,6 @@ html.tour #tickets{overflow:hidden!important}
 #tourSay{display:flex;align-items:center;gap:10px;max-width:min(420px,94vw);margin:2px auto 0;padding:7px 18px 7px 8px;border-radius:26px;background:#fff9ed;color:#14121b;box-shadow:0 10px 30px #0007;animation:sayIn .4s cubic-bezier(.3,1.5,.5,1)}#tourSay img{width:42px;height:42px;object-fit:contain}#tourSay p{margin:0;display:grid;font-size:16px;font-weight:720;line-height:1.3;letter-spacing:-.045em;word-break:keep-all}#tourSay b{font-size:13.5px;font-weight:800;opacity:.6}@keyframes sayIn{from{opacity:0;translate:0 14px;scale:.8}}
 html.tour #msg{display:none}html.tour #seat[data-tall="1"] #under{min-height:62px}
 /* 내 응원봉: 처음 앉았을 때 한 번 이름을 알려 준다 */
-#stickTip{position:absolute;z-index:4;right:16px;top:44%;padding:8px 14px;border-radius:17px 17px 5px 17px;background:#fff9ed;color:#14121b;font-size:15px;font-weight:730;letter-spacing:-.04em;pointer-events:none;box-shadow:0 8px 26px #0007;animation:sayIn .4s 1s both,tipOut .5s 6s forwards}html.tour #stickTip{display:none}
 
 /* 나만의 VIP 자리 */
 #mySeats{width:min(1120px,100%);margin:0 auto 16px;color:#fff6e0}#mySeats[hidden]{display:none}#mySeats>b{display:block;margin:0 4px 8px;font-size:17px;font-weight:800;letter-spacing:-.045em}#mySeats>div{display:flex;gap:10px;overflow-x:auto;scrollbar-width:none;padding:2px}#mySeats a{flex:none;display:flex;align-items:center;gap:10px;padding:6px 16px 6px 6px;border-radius:18px;background:#ffffff1c;color:inherit;text-decoration:none;font-size:15.5px;font-weight:760;letter-spacing:-.04em}#mySeats img{width:72px;height:44px;object-fit:cover;border-radius:12px}#mySeats span{display:grid;max-width:170px}#mySeats small{font-size:14px;font-weight:620;opacity:.75;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#hSay{margin:-4px 0 8px;font-size:15px;font-weight:620;opacity:.7}
@@ -251,7 +249,6 @@ html.tour #msg{display:none}html.tour #seat[data-tall="1"] #under{min-height:62p
 #hall>*{transition:opacity .45s}#hall.in>*{opacity:0;transition:none}#who{transition:opacity .45s}body.entering #who{opacity:0;transition:none}
 .mk{height:44px;border-radius:22px}
 @container style(--calm:1){#hall>*,#who{transition:none}}
-#syncGo{min-height:44px}
 
 /* 174-2: 대문 시연 안에서는 손가락이 검은 칸에 닿아도 대문이 내려간다 · 시연에서는 시간 맞추기와 원본을 감춘다 */
 html.tour,html.tour body{overscroll-behavior:auto}
@@ -259,12 +256,11 @@ html.tour :is(#tSync,#src){display:none!important}
 #walkTip{bottom:156px}
 @media (orientation:landscape) and (max-height:500px){#walkTip{bottom:8px}}
 
-
 .tk[hidden]{display:none!important}#mySeats.off{display:none!important}
 #msg .btn{min-height:40px}
 .tool[hidden]{display:none!important}
 
-.th h1{font-size:34px}.th .vipB{font-size:.78em;vertical-align:.06em}body[data-room=sport] .th .vipB{background:linear-gradient(120deg,#d9ffe6,#7fe3a4);color:#0b2e1f}
+.th h1{font-size:34px}
 @media(min-width:901px){.th h1{font-size:42px}.th p{font-size:18px}}
 
 #glow,.feelGo{display:none}
@@ -360,9 +356,8 @@ body[data-room=sport] #swapSay,#seat.lining #swapSay{display:none}
 .loop9{display:none}
 body[data-room=sport] .loop9{display:inline-flex;align-items:center;justify-content:center;gap:5px;background:rgba(20,18,27,.72);color:#fff;border:1.5px solid rgba(255,255,255,.34);font-weight:700}
 body[data-room=sport] .loop9[aria-pressed=true]{background:#fff;color:#17141f;border-color:#fff}
-@media (min-width:760px) and (min-height:501px){body[data-room=sport] .loop9{width:92px;min-height:44px;padding:0 4px;border-radius:22px}body[data-room=sport] #seatRow .slo9{order:8;margin-top:10px}}
-@media (max-width:759px),(max-height:500px){body[data-room=sport] .rep9{flex:none;order:2;width:44px;height:44px;min-width:44px;padding:0;border-radius:50%}body[data-room=sport] .rep9 span{display:none}body[data-room=sport] #dock>.nextGo{order:3}body[data-room=sport] #seat.lining .loop9{display:none}}
-
+@media (min-width:760px) and (min-height:501px){body[data-room=sport] .loop9{width:92px;min-height:44px;padding:0 4px;border-radius:22px}}
+@media (max-width:759px),(max-height:500px){body[data-room=sport] #dock>.nextGo{order:3}body[data-room=sport] #seat.lining .loop9{display:none}}
 
 
 .mineGo{position:absolute;z-index:3;top:calc(14px + env(safe-area-inset-top,0px));left:16px;height:44px;padding:0 16px;border-radius:22px;border:1.5px solid rgba(255,255,255,.3);background:rgba(20,18,27,.6);color:#fff6e0;font:inherit;font-size:16px;font-weight:750;letter-spacing:-.045em;cursor:pointer}.mineGo[hidden]{display:none}
@@ -373,4 +368,4 @@ body[data-room=sport] .loop9[aria-pressed=true]{background:#fff;color:#17141f;bo
 #tickets.mine #mySeats>b{display:none}#tickets.mine #mySeats>div{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(260px,100%),1fr));gap:12px;overflow:visible;margin-top:22px}
 @media(max-width:560px){#tickets .th{padding-top:52px}}
 
-#tkCat~#tkList .tkH,.tkH{scroll-margin-top:106px!important}@media(max-width:760px){.tkH{margin-top:44px;scroll-margin-top:112px!important}}
+.tkH{scroll-margin-top:106px!important}@media(max-width:760px){.tkH{margin-top:44px;scroll-margin-top:112px!important}}

@@ -29,3 +29,17 @@ tools/postdeploy/.profile*/
 tools/postdeploy/out/
 tools/postdeploy/package-lock.json
 .orbit-dom-dist/
+
+# #789 ③ 안드로이드(TWA): 시험 서명 열쇠·비밀번호·빌드 결과는 저장소에 넣지 않는다
+apps/android-web/*.keystore
+apps/android-web/*.jks
+apps/android-web/*.aab
+apps/android-web/*.apk
+apps/android-web/*.apks
+apps/android-web/*.idsig
+apps/android-web/keystore-pass*.txt
+apps/android-web/local.properties
+apps/android-web/.gradle/
+apps/android-web/build/
+apps/android-web/app/build/
+apps/android-web/app/release/

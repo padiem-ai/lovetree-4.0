@@ -1,7 +1,7 @@
 // 장면 뽑기와 장면 고르기(디자인 11판 scenes.js, #3376). 뮤비 · 이야기책 · 발표회가 함께 쓴다. 쓸 때 받는다.
 //   처음에는 무작위로 뽑아 주고(볼 수 없는 영상은 미리 뺀다), 내가 갯수를 정해 빈칸을 채울 수도 있다. 가위로 자른 것은 여기서만 쓰이고 원래 트리는 그대로다.
 import { data, own } from './report-core.js';
-import * as Gone from './gone-videos.js';
+const Gone=globalThis.Gone51;
 const css = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: import.meta.resolve('/v51/scenes11.css') });
 export const ready9 = new Promise((ok) => { css.onload = css.onerror = ok; document.head.append(css); });
 const { el, button } = LT, { mood, tints } = Feel51, KEY = 'scenes11';
@@ -24,7 +24,7 @@ export function random(id, n, { music = false, only = null } = {}) {
   return [...song, ...draw(all.filter((x) => !song.includes(x)), n - song.length)].sort((a, b) => a.at - b.at);
 }
 // 뽑은 것을 확인하고, 볼 수 없는 것이 있으면 다시 뽑는다
-export async function ready(id, n, o) { let l = []; for (let k = 0; k < 5; k++) { l = random(id, n, o); if (!(await Gone.check(l.map((x) => x.m.id))).size) break; } return l.filter((x) => !Gone.has(x.m.id)); }
+export async function ready(id, n, o) { let l = []; for (let k = 0; k < 5; k++) { l = random(id, n, o); if (!(await Gone.check(l.map((x) => x.m))).size) break; } return l.filter((x) => !Gone.has(x.m.id)); }
 
 // ---------- 내가 고른 것 기억하기(이 기기). 나가면 keep.js 가 비운다 ----------
 export const pack = (l) => l.map((x) => ({ k: x.m.momentKey, id: x.m.id, start: x.m.start, hit: x.m.hit, end: x.m.end, whole: !!x.m.whole, cut: !!x.cut }));
@@ -53,7 +53,7 @@ export function edit({ id = '', kind = 'mv', items = [], n = 8, sizes = [4, 6, 8
     const had = slots.findIndex((s) => s?.m.momentKey === x.m.momentKey);
     if (had >= 0) { slots[had] = null; on = had; } else {
       let i = slots[on] ? slots.findIndex((s) => !s) : on; if (i < 0) i = on; slots[i] = x; const next = slots.findIndex((s) => !s); on = next < 0 ? i : next;
-      void Gone.check([x.m.id]).then((b) => { if (!b.size || !d.open) return; slots = slots.map((s) => (s?.m.id === x.m.id ? null : s)); all = pool(id); LT.toast('지금은 볼 수 없는 영상이라 뺐어요'); paint(); });
+      void Gone.check([x.m]).then((b) => { if (!b.size || !d.open) return; slots = slots.map((s) => (s?.m.id === x.m.id ? null : s)); all = pool(id); LT.toast('지금은 볼 수 없는 영상이라 뺐어요'); paint(); });
     }
     paint();
   };

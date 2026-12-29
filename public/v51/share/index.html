@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#040407">
+<meta name="robots" content="noindex">
+<link rel="icon" type="image/x-icon" href="/favicon.ico">
+<link rel="manifest" href="/v51/manifest.webmanifest">
+<title>LoveTree</title>
+<style>html,body{margin:0;height:100%;background:#040407;color:#f4efe6;font:15px/1.5 system-ui,sans-serif}main{display:grid;place-items:center;height:100%;padding:24px;text-align:center}a{color:#ffd86b}</style>
+</head>
+<body>
+<main><p><a href="/v51/">러브트리</a></p></main>
+<script type="module">
+// #789 ①: [공유]로 받은 글에서 영상 주소만 골라 이 탭에 잠깐 두고 5.1 로 넘긴다.
+// 새 화면을 만들지 않는다 — 받은 글을 글자로만 다루고, 담기 창은 5.1 의 ?do=share 가 연다.
+import { readShareParams, shareValueProblem, findShareVideo, createShareSlot } from '/v51/share-in.mjs';
+const got = readShareParams(location.search);
+let keep = '';
+if (!shareValueProblem(got.title, got.text, got.url)) {
+  const video = findShareVideo(got);
+  if (video) keep = video.url;
+}
+createShareSlot(sessionStorage).write(keep);
+location.replace('/v51/?do=share');
+</script>
+</body>
+</html>

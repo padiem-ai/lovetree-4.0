@@ -72,21 +72,21 @@ const FAN = {
     'stop-h38:1 stop-h39:1 stop-h40:1 stop-h41:1 stop-h42:1 stop-h43:1 stop-h44:1 stop-h46:1 ' +
     'stop-h47:1',
   first: 'first-g21:1 first-g20:1 first-g01:1 first-g37:1 first-g25:1 first-g26:1 first-g27:1 first-g28:1 ' +
-    'first-g03:1 first-h01:1 first-g29:1 first-h02:1 first-g04:1 first-g08:1 first-g22:1 first-g23:1 ' +
-    'first-g36:1 first-g31:1 first-g32:1 first-h04:1 first-h05:1 first-h06:1 first-h07:1 first-h08:1 ' +
-    'first-h09:1 first-h10:1 first-h11:1 first-h12:1 first-h13:1 first-h14:1 first-h15:1 first-h16:1 ' +
-    'first-h17:1 first-g15:1 first-h18:1 first-g17:1 first-g18:1 first-g40:1 first-g44:1 first-g02:1 ' +
-    'first-g05:1 first-g06:1 first-g07:1 first-g09:1 first-g10:1 first-g11:1 first-g12:1 first-g13:1 ' +
-    'first-g14:1 first-g16:1 first-g24:1 first-g30:1 first-g33:1 first-g34:1 first-g35:1 first-g38:1 ' +
-    'first-g65:1 first-g41:1 first-h19:1 first-h20:1 first-h21:1 first-h22:1 first-h23:1 first-h24:1 ' +
-    'first-h25:1 first-h26:1 first-h27:1 first-h28:1 first-h29:1 first-h30:1 first-h31:1 first-h32:1 ' +
-    'first-h33:1 first-h34:1 first-h35:1 first-h36:1 first-h37:1 first-h38:1 first-h39:1 first-h40:1 ' +
-    'first-h41:1 first-h42:1 first-h43:1 first-h44:1 first-h46:1 first-h47:1',
+    'first-g03:1 first-h01:1 first-g29:1 first-h02:1 first-h03:1 first-g04:1 first-g08:1 first-g22:1 ' +
+    'first-g23:1 first-g36:1 first-g31:1 first-g32:1 first-h04:1 first-h05:1 first-h06:1 first-h07:1 ' +
+    'first-h08:1 first-h09:1 first-h10:1 first-h11:1 first-h12:1 first-h13:1 first-h14:1 first-h15:1 ' +
+    'first-h16:1 first-h17:1 first-g15:1 first-h18:1 first-g17:1 first-g18:1 first-g40:1 first-g44:1 ' +
+    'first-g02:1 first-g05:1 first-g06:1 first-g07:1 first-g09:1 first-g10:1 first-g11:1 first-g12:1 ' +
+    'first-g13:1 first-g14:1 first-g16:1 first-g39:1 first-g24:1 first-g30:1 first-g33:1 first-g34:1 ' +
+    'first-g35:1 first-g38:1 first-g65:1 first-g41:1 first-h19:1 first-h20:1 first-h21:1 first-h22:1 ' +
+    'first-h23:1 first-h24:1 first-h25:1 first-h26:1 first-h27:1 first-h28:1 first-h29:1 first-h30:1 ' +
+    'first-h31:1 first-h32:1 first-h33:1 first-h34:1 first-h35:1 first-h36:1 first-h37:1 first-h38:1 ' +
+    'first-h39:1 first-h40:1 first-h41:1 first-h42:1 first-h43:1 first-h44:1 first-h46:1 first-h47:1',
   v: 'v-g21:9 v-g20:10 v-g01:6 v-g37:8 v-g25:6 v-g26:10 v-g27:6 v-g28:10 ' +
     'v-g03:6 v-h01:5 v-g29:9 v-h02:10 v-h03:5 v-g04:6 v-g08:6 v-g22:9 ' +
     'v-g23:6 v-g36:6 v-g31:6 v-g32:6 v-h04:7 v-h05:6 v-h06:6 v-h07:6 ' +
     'v-h08:6 v-h09:6 v-h10:6 v-h11:5 v-h12:6 v-h13:6 v-h14:8 v-h15:6 ' +
-    'v-h16:5 v-h17:5 v-g15:6 v-h18:6 v-g17:6 v-g18:6 v-g40:6 v-g44:6 ' +
+    'v-h16:6 v-h17:5 v-g15:6 v-h18:6 v-g17:6 v-g18:6 v-g40:6 v-g44:6 ' +
     'v-g02:6 v-g05:6 v-g06:6 v-g07:6 v-g09:6 v-g10:4 v-g11:5 v-g12:6 ' +
     'v-g13:6 v-g14:6 v-g16:6 v-g39:5 v-g24:6 v-g30:6 v-g33:6 v-g34:6 ' +
     'v-g35:6 v-g38:6 v-g65:6 v-g41:6 v-h19:6 v-h20:6 v-h21:6 v-h22:6 ' +

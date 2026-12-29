@@ -47,6 +47,8 @@ const LT=(()=>{
      return img
    }
    delete img.dataset.tik;
+   const art=globalThis.Gone51?.gray?.(m.id)?globalThis.Gone51.ART:'';
+   if(art){img.onload=img.onerror=null;img.draggable=false;img.classList.add('goneArt');img.src=art;return img}img.classList.remove('goneArt');
    const base='https://i.ytimg.com/vi/'+m.id+'/',line=[big?'maxresdefault':'hq720',big?'hqdefault':'mqdefault'];
    if(m.thumb)line.shift();
    if(first)line.unshift(first);
@@ -91,7 +93,7 @@ const LT=(()=>{
    clearTimeout(toastTimer);toastTimer=setTimeout(()=>{try{t.hidePopover()}catch{}},act?6000:2300)
  }
  const isLight=()=>document.documentElement.dataset.theme==='light';
- function paintLight(){document.querySelectorAll('[data-do=light]').forEach(b=>{b.innerHTML=icon(isLight()?'moon':'sun');b.ariaLabel=b.title=isLight()?T('dark'):T('light');b.removeAttribute('aria-pressed')})}
+ function paintLight(){const m=document.querySelector('meta[name=theme-color]');if(m)m.content=isLight()?'#faf9f3':'#0d0e10';document.querySelectorAll('[data-do=light]').forEach(b=>{b.innerHTML=icon(isLight()?'moon':'sun');b.ariaLabel=b.title=isLight()?T('dark'):T('light');b.removeAttribute('aria-pressed')})}
  function light(to=isLight()?'dark':'light'){
    document.documentElement.dataset.theme=to;storeLocal('theme',to);paintLight()
  }
@@ -397,6 +399,7 @@ const LT=(()=>{
  // 로그인을 취소했거나 끝내지 못하고 돌아왔다(functions/auth).
  function loginNotice(){
    const u=new URL(location.href),why=u.searchParams.get('loginNotice');if(why===null)return;
+   if(why==='cancel')try{sessionStorage.removeItem('lt51.share')}catch{}
    u.searchParams.delete('loginNotice');history.replaceState(history.state,'',u.pathname+u.search+u.hash);
    if(!Store.nick)toast(T(why==='cancel'?'loginCancelled':'loginFailed'),[T('logIn'),()=>login()])
  }

@@ -133,8 +133,13 @@ const TreeWide=(()=>{
  }
  const spot=id=>'/api/community/shares/'+encodeURIComponent(id),counts=s=>({n:Math.max(0,Number(s?.hearts)||0),mine:s?.hearted===true});
  function drawLike(){
-  like.hidden=!love.share;if(like.hidden)return;
-  const w=el('span','lk');like.innerHTML=icon('heart');w.append(el('span','long'+(love.n&&(old||!ko)?' unseen':''),ko&&!old?'트리 공감':T('heart2')));if(love.n)w.append(el('b','',String(love.n)));like.append(w);like.ariaLabel=T('loveThisTree')+(love.n?' '+love.n:'');like.setAttribute('aria-pressed',String(!!love.mine))
+  like.hidden=!(love.share&&(!own(TreePage.tree)||love.n>0));if(like.hidden)return;
+  const w=el('span','lk');like.innerHTML=icon('heart');
+  if(old)w.append(el('span','long'+(love.n?' unseen':''),T('heart2')));
+  else if(love.n)w.append(el('b','',String(love.n)));
+  else w.append(el('span',ko?'txt':'long',ko?'트리 공감':T('heart2')));
+  if(old&&love.n)w.append(el('b','',String(love.n)));
+  like.append(w);like.title=like.ariaLabel=T('loveThisTree')+(love.n?' '+love.n:'');like.setAttribute('aria-pressed',String(!!love.mine))
  }
  async function readLike(t){
   const key=!on()||!t.key||t.mix||ServerApi.mode()!=='server'||own(t)&&!t.open?'':t.key;
@@ -229,7 +234,7 @@ const TreeWide=(()=>{
   g.onpointerdown=e=>{
    if(e.button)return;e.stopPropagation();e.preventDefault();const r=track.getBoundingClientRect(),id=e.pointerId;let v=first;g.classList.add('on');try{g.setPointerCapture(id)}catch{}
    const move=e=>{if(e.pointerId!==id)return;v=clamp((e.clientX-r.left)/r.width,0,1)*d;v=side==='start'?Math.min(v,hit):Math.max(v,Math.min(d,hit+1));const a=side==='start'?v:m.start,b=side==='end'?v:end;g.style.left=v/d*100+'%';g.setAttribute('aria-valuenow',val(v));g.setAttribute('aria-valuetext',cutTime(v));sel.style.left=a/d*100+'%';sel.style.width=(b-a)/d*100+'%'};
-   const up=e=>{if(e.pointerId!==id)return;for(const n of ['pointermove','pointerup','pointercancel'])removeEventListener(n,n==='pointermove'?move:up);g.classList.remove('on');track.dataset.k='';dragged=performance.now();if(e.type==='pointerup'&&Math.abs(v-first)>.3)trim(m,{[side]:Math.round(v*10)/10})};
+   const up=e=>{if(e.pointerId!==id)return;for(const n of ['pointermove','pointerup','pointercancel'])removeEventListener(n,n==='pointermove'?move:up);g.classList.remove('on');track.dataset.k='';if(Math.abs(v-first)>.3)dragged=performance.now();if(e.type==='pointerup'&&Math.abs(v-first)>.3)trim(m,{[side]:Math.round(v*10)/10})};
    addEventListener('pointermove',move);addEventListener('pointerup',up);addEventListener('pointercancel',up)
   };
   return g

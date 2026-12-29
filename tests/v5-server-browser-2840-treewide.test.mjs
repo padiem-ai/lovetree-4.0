@@ -77,6 +77,9 @@ test('#3213 33: 남의 트리와 손님 — 구경 중 · 내 걸로 만들기 �
   await tapPlay(p); await until(p, () => TreePage.playing && document.querySelector('#segTrack .grab.end')); wrote.length = 0;
   const b = await p.locator('#segTrack .grab.end').boundingBox(); await p.mouse.move(b.x + 2, b.y + 8); await p.mouse.down(); await p.mouse.move(b.x + 62, b.y + 8, { steps: 6 }); await p.mouse.up(); await until(p, () => TreePage.now.end > 23); await p.waitForTimeout(600);
   assert.deepEqual(wrote, [], '저장 요청이 없다'); assert.match(await p.locator('#toast').innerText(), /구간은 내 화면에서만 바뀌어요/);
+  // 받은 트리는 그 순간이 구간 시작과 같아 [시작] 손잡이가 표식을 덮는다: 끌지 않고 누르면 그 초로 간다
+  const last = () => p.evaluate(() => window.__yt.players.filter((x) => !x.destroyed).at(-1).getCurrentTime()); await p.evaluate(() => window.__yt.players.filter((x) => !x.destroyed).at(-1).seekTo(16)); await p.waitForTimeout(400);
+  const pin = await p.locator('#segTrack .hitPin').boundingBox(); await p.mouse.click(pin.x + pin.width / 2, pin.y + pin.height / 2); await p.waitForTimeout(700); const went = await last(); assert.ok(went >= 10 && went < 13, '표식 자리를 누르면 그 순간부터: ' + went);   // 저절로 구간 끝까지 가서 돌아오기 전에 본다
   const beforeKey = await p.evaluate(() => TreePage.now.end);
   await p.locator('#segTrack .grab.end').focus();
   await p.keyboard.press('ArrowLeft');
