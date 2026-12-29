@@ -127,7 +127,7 @@ test('#3213 영상 바꾸기: 고른 영상으로 새 순간을 만들어 그 �
   // 다시 바꾸고 새로 열어도 그대로다. 옛 순간은 최근 삭제에 남고, 옛 순간의 댓글과 마음은 새 순간에 붙지 않는다
   // 이번에는 한 부분만 고르고 담기 창에서 글을 적는다: 그 글이 새 순간의 한마디가 된다
   await swap('새로 적은 한마디'); const again = (await snap())[1][0]; await up(dev, '/v51/tree?t=' + key); const kept = await snap();
-  assert.deepEqual([kept.length, kept[0], kept[2], kept[1][0], kept[1][1], kept[1].slice(2, 5), kept[1].slice(6)], [3, was[0], was[2], again, IDS[3], ['새로 적은 한마디', '둘째 메모 #입덕', '별'], [DAY, 'yeosang', true, 0, 0]], '새로 열어도 같다');
+  assert.deepEqual([kept.length, kept[0], kept[2], kept[1][0], kept[1][1], kept[1].slice(2, 6), kept[1].slice(6)], [3, was[0], was[2], again, IDS[3], ['새로 적은 한마디', '둘째 메모 #입덕', '별', DAY], ['yeosang', false, 0, 0]], '새로 열어도 같다');
   assert.deepEqual(await p.evaluate(async ([k, one, old]) => { const trash = await ServerApi.trashList(), said = await account.comments(k, one).catch(() => null); return [trash.some((x) => x.kind === 'moment' && x.treeId === k && x.momentId === old), Array.isArray(said) ? said.length : said?.comments?.length ?? said]; }, [key, again, oldKey]), [true, 0], '옛 순간은 최근 삭제에 있고, 새 순간에는 댓글이 없다');
   assert.deepEqual(dev.errors, []);
 });
