@@ -22,10 +22,7 @@ test('#3376 따라 하기: 1.3배 글꼴에서 춤 넣기·연습·목록 창이
     };
     await p.locator('#pick').evaluate((e) => e.click());
     await p.locator('#add').waitFor({ state: 'visible' });
-    const before = await check('#addGo');
-    await p.locator('#add').evaluate((e) => { e.style.gridTemplateColumns = 'minmax(0,1fr)'; });
-    inside(await check('#addGo'), '#addGo 고친 뒤');
-    console.log(`폭 ${width}×${height}: 수정 전 ${before.left.toFixed(1)}–${before.right.toFixed(1)}, 수정 뒤 화면 안`);
+    inside(await check('#addGo'), '#addGo');
     await p.locator('#add').evaluate((e) => { e.hidden = true; });
     for (const [dialog, button] of [['#work', '#wX'], ['#list', '#list']]) {
       await p.locator(dialog).evaluate((e) => { e.hidden = false; });
@@ -65,8 +62,43 @@ test('#3376 따라 하기 390 과 눕힘(844×390): 펼친 메뉴 여섯을 눌�
       }
       return bad;
     }, roots);
-    const quiet = () => p.evaluate(() => document.body.classList.contains('quiet9'));
-    const tab = async (k) => { if (await quiet()) { await p.touchscreen.tap(width / 2, height / 2); await p.waitForTimeout(100); } await p.locator('#tabs [data-t=' + k + ']').evaluate((e) => e.click()); await p.waitForTimeout(60); };
+    const waitBottomSettled = () => p.waitForFunction(async () => {
+      const bottom = document.querySelector('#bottom');
+      if (bottom.getAnimations({ subtree: true }).length) return false;
+      const top = bottom.getBoundingClientRect().top;
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      const next = bottom.getBoundingClientRect().top;
+      return Math.abs(top - next) < 0.1;
+    });
+    const tab = async (k) => {
+      const target = await p.evaluate((name) => document.body.dataset.sheet === name ? '' : name, k);
+      if (await p.evaluate(() => document.body.classList.contains('quiet9'))) {
+        await p.touchscreen.tap(width / 2, height / 2);
+        await p.waitForFunction(() => !document.body.classList.contains('quiet9'));
+      }
+      await p.locator('#tabs [data-t=' + k + ']').evaluate((e) => e.click());
+      await p.waitForFunction((name) => document.body.dataset.sheet === name, target);
+      await waitBottomSettled();
+    };
+    await p.evaluate(() => document.body.classList.add('quiet9'));
+    assert.equal(await p.evaluate(() => document.body.classList.contains('quiet9')), true);
+    if (width === 844) {
+      // 긴 전환을 시험에서 강제해 예전 고정 대기가 애니메이션 중간에 재는지 확인한다.
+      const slowTransition = await p.addStyleTag({ content: '@media (max-height:500px) and (pointer:coarse) { #bottom { transition-duration: 2s !important; } }' });
+      await p.touchscreen.tap(width / 2, height / 2);
+      await p.waitForTimeout(100);
+      await p.locator('#tabs [data-t=view]').evaluate((e) => e.click());
+      await p.waitForTimeout(60);
+      assert.equal(await p.evaluate(() => document.body.dataset.sheet), 'view');
+      const oldCut = await cut();
+      assert.ok(oldCut.length > 0 || await p.locator('#bottom').evaluate((e) => e.getAnimations({ subtree: true }).length > 0), `이전 tab()의 100ms+60ms 대기가 전환 완료 전일 수 있음: ${JSON.stringify(oldCut)}`);
+      await slowTransition.evaluate((e) => e.remove());
+      await waitBottomSettled();
+      await p.locator('#tabs [data-t=view]').evaluate((e) => e.click());
+      await p.waitForFunction(() => document.body.dataset.sheet === '');
+    }
+    await p.evaluate(() => document.body.classList.add('quiet9'));
+    assert.equal(await p.evaluate(() => document.body.classList.contains('quiet9')), true);
     // 자리
     await tab('view'); assert.equal(await p.evaluate(() => document.body.dataset.sheet), 'view'); assert.deepEqual(await cut(), []);
     await press('#views [data-v=side]'); assert.equal(await p.evaluate(() => dance.view), 'side'); assert.equal(await p.locator('#views [data-v=side]').getAttribute('aria-pressed'), 'true');
@@ -105,7 +137,7 @@ test('#3376 따라 하기 390 과 눕힘(844×390): 펼친 메뉴 여섯을 눌�
     await tab('who'); await press('#castO'); assert.equal(await p.locator('#friends [data-k][aria-pressed=true]').getAttribute('data-k'), 'heart'); await press('#friends .fh button');
     // 닫기: 같은 탭을 다시 누르면 닫히고, 무대를 누르면 닫힌다
     await tab('who'); assert.equal(await p.evaluate(() => document.body.dataset.sheet), ''); assert.equal(await p.locator('#tabs [aria-expanded=true]').count(), 0);
-    await tab('more'); assert.equal(await p.evaluate(() => document.body.dataset.sheet), 'more'); await p.touchscreen.tap(width / 2, 100); await p.waitForTimeout(80); assert.equal(await p.evaluate(() => document.body.dataset.sheet), '');
+    await tab('more'); assert.equal(await p.evaluate(() => document.body.dataset.sheet), 'more'); await p.touchscreen.tap(width / 2, 100); await p.waitForFunction(() => document.body.dataset.sheet === ''); await waitBottomSettled(); assert.equal(await p.evaluate(() => document.body.dataset.sheet), '');
     assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); assert.deepEqual(errors, []); assert.deepEqual(out, []); await ctx.close();
   }
 });
