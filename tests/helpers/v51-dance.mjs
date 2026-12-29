@@ -14,7 +14,8 @@ export async function visitor(browser, origin, { width = 1366, height = 820, bef
   const p = await ctx.newPage(), errors = []; p.on('pageerror', (e) => errors.push(String(e)));
   return { ctx, p, errors, out, got, open: async (q = '') => { await p.goto(origin + '/v51/dance/' + q, { waitUntil: 'load' }); } };
 }
-export const ready = (p) => until(p, () => document.body.classList.contains('on9') && !!window.dance?.M && !!dance.dolls[0] && dance.dolls[0].ready !== false);
+// 다시 여는 동안에는 아직 document.body 가 없을 수 있다(깨진 파일 안내에서 [다시 받기]를 누르면 새로고침한다). 그때도 predicate 가 던지지 않고 기다린다
+export const ready = (p) => until(p, () => document.body?.classList.contains('on9') && !!window.dance?.M && !!dance.dolls[0] && dance.dolls[0].ready !== false);
 export const moves = async (p) => { const a = await p.evaluate(() => dance.t); await until(p, (a) => dance.t !== a, a); };
 export const still = async (p) => { const a = await p.evaluate(() => [dance.t, dance.raf]); await p.waitForTimeout(500); assert.deepEqual(await p.evaluate(() => [dance.t, dance.raf]), a); assert.equal(a[1], 0); };
 export const settings = (p) => p.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('lt72.dance.')).sort());

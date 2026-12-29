@@ -1,18 +1,26 @@
 name: 러브트리 시험 APK
 on:
   workflow_dispatch:
-  push:
-    branches: ['**']
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review, closed]
     paths:
       - 'apps/mobile/**'
+      - '.github/workflows/mobile-apk.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'apps/mobile/**'
+      - '.github/workflows/mobile-apk.yml'
 permissions:
   contents: read
 concurrency:
-  group: mobile-apk-${{ github.run_id }}
-  cancel-in-progress: false
+  group: mobile-apk-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   apk:
+    if: github.event_name != 'pull_request' || github.event.action != 'closed'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     defaults:
@@ -46,7 +54,23 @@ jobs:
           npm run prebuild:android
           cd android
           # 개발 서버 없이 실행할 수 있도록 앱에 코드를 묶되 서명은 시험용만 허용한다.
-          ./gradlew --no-daemon :app:assembleRelease
+          # gradle 이 NDK 를 내려받다가 압축이 깨지면(Error reading Zip content) 그 파일을 지우고 한 번만 다시 받는다.
+          build_once() {
+            ./gradlew --no-daemon :app:assembleRelease
+          }
+          if build_once > "$RUNNER_TEMP/gradle.log" 2>&1; then
+            tail -20 "$RUNNER_TEMP/gradle.log"
+          else
+            tail -80 "$RUNNER_TEMP/gradle.log"
+            if grep -q "Error reading Zip content from a SeekableByteChannel" "$RUNNER_TEMP/gradle.log"; then
+              echo "NDK 내려받은 압축이 깨졌습니다. 깨진 파일을 지우고 한 번만 다시 받습니다."
+              rm -rf "$ANDROID_HOME/.temp" "$ANDROID_HOME/.downloadIntermediates" "$ANDROID_HOME/ndk"
+              if ! build_once > "$RUNNER_TEMP/gradle.log" 2>&1; then tail -80 "$RUNNER_TEMP/gradle.log"; exit 1; fi
+              tail -20 "$RUNNER_TEMP/gradle.log"
+            else
+              exit 1
+            fi
+          fi
           apk=app/build/outputs/apk/release/app-release.apk
           tools=$(printf '%s\n' "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)
           expected=$(keytool -exportcert -keystore app/debug.keystore -storepass android -alias androiddebugkey | sha256sum | cut -d' ' -f1)

@@ -47,6 +47,8 @@ const LT=(()=>{
      return img
    }
    delete img.dataset.tik;
+   const art=globalThis.Gone51?.gray?.(m.id)?globalThis.Gone51.ART:'';
+   if(art){img.onload=img.onerror=null;img.draggable=false;img.classList.add('goneArt');img.src=art;return img}img.classList.remove('goneArt');
    const base='https://i.ytimg.com/vi/'+m.id+'/',line=[big?'maxresdefault':'hq720',big?'hqdefault':'mqdefault'];
    if(m.thumb)line.shift();
    if(first)line.unshift(first);

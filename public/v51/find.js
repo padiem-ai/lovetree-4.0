@@ -14,7 +14,7 @@ const Find=(()=>{
  const shelf=()=>(Array.isArray(globalThis.SITE?.trees)?SITE.trees:typeof SITE==='object'&&Array.isArray(SITE.trees)?SITE.trees:[]).map((t,i)=>({...t,key:'s'+i,shelf:true,name:t.title||t.name,who:'lemon:'+t.characterId}));
  let crew=[];      // 러브트리 친구들이 심은 트리(한국어 화면에서만)
  const wayTo=t=>t.path||Card.way(t);
- const kept=t=>t.moments.filter(m=>!m.out&&(t.mine||Safe.shows(t,m)));
+ const kept=t=>t.moments.filter(m=>!m.out&&!globalThis.Gone51?.has?.(m.id)&&(t.mine||Safe.shows(t,m)));
  async function load(mark){
    await Safe.ready();if(mark!==turn)return;seek();
    if(typeof Data51==='object')try{await Data51.all()}catch{}
@@ -40,7 +40,7 @@ const Find=(()=>{
        if(!here())return;
        const res=await ServerApi.patient(()=>fetch('/api/public/moment-search',{method:'POST',credentials:'same-origin',signal:c.signal,headers:{accept:'application/json','content-type':'application/json'},body:JSON.stringify({words:[...new Set(said.split(/\s+/))].slice(0,8)})}));      // 찾기는 POST 지만 읽기다
        if(!res.ok)throw new Error('search');const data=await res.json();if(!Array.isArray(data?.items))throw new Error('search');
-       if(!here())return;far.rows=data.items.map(row).filter(x=>x&&!own.has(x.t.key)&&!keys.has(x.m.momentKey));seek();
+       if(!here())return;far.rows=data.items.map(row).filter(x=>x&&!own.has(x.t.key)&&!keys.has(x.m.momentKey)&&!globalThis.Gone51?.has?.(x.m.id));seek();
        // 이름이 맞은 공개 트리는 둘러보기 자료에 없을 수 있다(사람마다 한 그루만 온다). 그 트리의 공개 순간을 읽어 [트리] 칸에도 보인다.
        const has=Topic.query(said),more=[...new Set(far.rows.filter(x=>has(x.t.name)&&!open.some(t=>t.key===x.t.key)).map(x=>x.t.key))].slice(0,PAGE);
        await Pool.each(more,async key=>{const t=await Pool.whole(key);if(t&&here()&&!open.some(o=>o.key===key))open.push(t)});if(!here())return;far.on=false
@@ -61,7 +61,7 @@ const Find=(()=>{
  const SAID=()=>'finds.'+Store.nick,past=()=>{const v=readJson(SAID(),[]);return Array.isArray(v)?v.filter(x=>typeof x==='string').slice(0,8):[]};
  const keepSaid=()=>{clearTimeout(said9);const w=words.trim(),mark=turn;if(w.length<2)return;said9=setTimeout(()=>{if(mark===turn&&words.trim()===w&&body.querySelector('.finds'))storeLocal(SAID(),JSON.stringify([w,...past().filter(x=>x!==w)].slice(0,8)))},1600)};
  // 한 트리의 순간과 거기 나오는 사람. 트리마다 한 번만 센다
- const heads=new WeakMap(),rowsOf=t=>{let l=heads.get(t);if(!l||l.n!==t.moments.length){l=t.moments.filter(m=>!m.out).map(m=>({t,m,who:People.here(m,t)}));l.n=t.moments.length;heads.set(t,l)}return t.mine?l:l.filter(x=>Safe.shows(t,x.m))};
+ const heads=new WeakMap(),rowsOf=t=>{let l=heads.get(t);if(!l||l.n!==t.moments.length){l=t.moments.filter(m=>!m.out&&!globalThis.Gone51?.has?.(m.id)).map(m=>({t,m,who:People.here(m,t)}));l.n=t.moments.length;heads.set(t,l)}return t.mine?l:l.filter(x=>Safe.shows(t,x.m))};
  const crowd=list=>list.flatMap(rowsOf),face=(id,m,name)=>{const b=button('pnFace','',()=>LT.go('/p/'+id)),i=pic(el('img'),m);i.alt='';if(m.vertical&&!TikTok51.is(m))i.className='tallFace';b.append(i,el('span','',name));return b};
  const chips=list=>{const c=el('div','chips11');c.append(...list.map(x=>button('',x,()=>put(x))));return c},part=(t,...n)=>{const s=el('section','findStart');s.append(el('h2','',t),...n);return s};
  function put(v){const i=$('findWords');if(!i)return;i.value=v;type(v);i.focus()}
@@ -84,7 +84,7 @@ const Find=(()=>{
  const tube=()=>{const s=el('section','findStart'),x=words.trim().slice(0,20);s.append(button('line',SW('tube',{x}),()=>window.open('https://www.youtube.com/results?search_query='+encodeURIComponent(words.trim()),'_blank','noopener')));return s};
  // 못 고르겠으면 친구에게: 찾은 그대로를 AI 창에 넘겨 까닭과 함께 넷을 고른다(디자인 11판)
  const ask9=(ps,ms,folks)=>{
-   const id=ps.length===1?ps[0]:'',l=id?People.momentsOf(id,folks):ms,n=new Set(l.filter(x=>!x.m.gone&&/^[\w-]{11}$/.test(x.m.id||'')).map(x=>x.m.id)).size,b=button('ask9','',()=>Ask51.dig(id?People.call(id):words.slice(0,20),l,id)),i=el('img'),t=el('span');
+   const id=ps.length===1?ps[0]:'',l=id?People.momentsOf(id,folks):ms,n=new Set(l.filter(x=>!x.m.gone&&!globalThis.Gone51?.has?.(x.m.id)&&/^[\w-]{11}$/.test(x.m.id||'')).map(x=>x.m.id)).size,b=button('ask9','',()=>Ask51.dig(id?People.call(id):words.slice(0,20),l,id)),i=el('img'),t=el('span');
    i.alt='';i.src=LT.lemon(Brand.now);t.append(el('b','',T(Brand.nameKey(Brand.now))+'에게 골라 달라고 하기'),el('small','','순간 '+n+'개에서 몇 개만, 고른 까닭까지'));b.append(i,t);return b
  };
  const seek=()=>{if(!page.hidden&&owner===Store.nick)Reach.hold(body,paint)};
@@ -95,7 +95,7 @@ const Find=(()=>{
    const has=Topic.query(w),pool=[...own,...[...shelf(),...crew,...open].filter(t=>Safe.shows(t))].filter(t=>kept(t).length);
    // 이름에 없어도 담긴 순간의 절반이 맞으면 그 트리다
    const half=t=>{const l=t.moments.filter(m=>!m.out);return l.length>2&&l.filter(m=>has(t.subject,m.videoTitle)).length>=l.length*.5},ts=pool.filter(t=>has(t.name,t.subject,Topic.tags(t).join(' '),String(t.who||'').startsWith('lemon:')?'':t.who)||half(t)),ms=pool.flatMap(t=>kept(t).filter(m=>has(t.subject,m.note,t.mine?m.memo:'',m.videoTitle)).map(m=>({t,m})));
-   const seen=new Set(ms.map(x=>x.m.momentKey));if(far.words===w)ms.push(...far.rows.filter(x=>!seen.has(x.m.momentKey)&&Safe.shows(x.t,x.m)&&(/\s/.test(w)?has(x.m.note,x.m.videoTitle):has(x.m.note,x.m.videoTitle)||!has(x.t.name))));      // 트리 이름만 맞은 것은 [트리] 칸에 있다. 낱말이 여럿이면 모두 맞은 것만
+   const seen=new Set(ms.map(x=>x.m.momentKey));if(far.words===w)ms.push(...far.rows.filter(x=>!seen.has(x.m.momentKey)&&Safe.shows(x.t,x.m)&&!globalThis.Gone51?.has?.(x.m.id)&&(/\s/.test(w)?has(x.m.note,x.m.videoTitle):has(x.m.note,x.m.videoTitle)||!has(x.t.name))));      // 트리 이름만 맞은 것은 [트리] 칸에 있다. 낱말이 여럿이면 모두 맞은 것만
    // 사람 이름을 치면 맨 위에 그 사람 화면이 뜬다. 이름 책의 사람과 그룹까지 찾는다
    const folks=crowd(pool),there=new Set(folks.flatMap(x=>x.who)),ps=[...new Set([...People.find(words),...People.seek(words)])].filter(id=>there.has(id));
    const folk=()=>{const s=el('section','finds'),r=el('div','findFolk');r.append(...ps.map(id=>{const b=face(id,People.momentsOf(id,folks)[0].m,People.name(id));b.firstChild.className='';return b}));s.append(el('h2','',T('people')),r);return s};

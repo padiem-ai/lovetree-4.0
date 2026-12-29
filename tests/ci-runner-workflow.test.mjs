@@ -197,7 +197,7 @@ test('pull_request 워크플로는 PR 번호 기준 그룹에서 PR 실행만 �
   }
   assert.deepEqual(prNames.sort(), [
     'board-overlay-1365.yml', 'ci.yml', 'commit-hygiene.yml', 'deploy-bundle-boot-test.yml',
-    'preview-check.yml', 'v5-server-2840.yml', 'visit-caption-1765.yml',
+    'mobile-apk.yml', 'preview-check.yml', 'v5-server-2840.yml', 'visit-caption-1765.yml',
   ].sort());
 });
 

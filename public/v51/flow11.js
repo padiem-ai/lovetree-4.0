@@ -11,7 +11,7 @@ export async function pool(){
  await Pool.each(more,async t=>{const f=await Pool.whole(t.key).catch(()=>null);if(f){await Pool.hearts(f).catch(()=>f);full.set(t.key,{...f,name:t.name,subject:t.subject})}});
  return {trees:[...trees,...more.map(t=>full.get(t.key)).filter(Boolean)].filter(t=>shown(t).length&&Safe.shows(t)),follows:new Set((Array.isArray(got.follows)?got.follows:[]).map(f=>f.who).filter(Boolean))}
 }
-export const shown=t=>(t.moments||[]).filter(m=>!m.out),latest=t=>Math.max(0,...(t.moments||[]).map(m=>Number(m.at)||0));
+export const shown=t=>(t.moments||[]).filter(m=>!m.out&&!globalThis.Gone51?.has?.(m.id)),latest=t=>Math.max(0,...(t.moments||[]).map(m=>Number(m.at)||0));
 // 러브트리 추천 트리. 이름과 한마디가 한국어뿐이라 다른 말에는 넣지 않는다. 틱톡 그림은 끊기면 서버에 다시 묻게 되어 넣지 않는다
 //   러브트리 친구들이 심은 트리(crew51.js)가 앞에 선다. 못 받아도 나머지는 보인다
 export async function shelf(){

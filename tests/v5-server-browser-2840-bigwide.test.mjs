@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { chromium } from 'playwright';
-import { REQUIRE, SITE, device, launchV5BrowserWithYouTubeFake, startV5Server, Down } from './helpers/v5-server-2840.mjs';
+import { REQUIRE, SITE, device, page, launchV5BrowserWithYouTubeFake, startV5Server, Down, auditHitOwners } from './helpers/v5-server-2840.mjs';
 import { clean51, open51, press51 } from './helpers/v5-server-2840-tree.mjs';
 Down.show = true;      // 이 파일은 화면에서 내린 단추의 기능을 본다(코드는 그대로 있다)
 
@@ -224,7 +224,7 @@ test('#3376 11판 넓은 트리: 영상 바로 아래 한 줄에서 공감 · �
   // 공감: 색과 수
   await p.locator('#seeLike').click(); await until(p, () => document.getElementById('seeLike').getAttribute('aria-pressed') === 'true'); assert.equal((await p.locator('#seeLike').innerText()).replace(/\s+/g, ' ').trim(), '공감 1');
   // ⋯: 디자인의 일과, 디자인에 더하기로 한 [다른 트리로 옮기기]
-  await p.locator('#tdMore').click(); assert.deepEqual(await rowsIn(p), ['가위로 자르기', '언제 · 누구', '이거 뭐야? 누구야?', '유튜브에서 보기', '속마음도 공개하기', '다른 트리로 옮기기', '이 영상 지우기', '트리 전체 지우기']);
+  await p.locator('#tdMore').click(); assert.deepEqual(await rowsIn(p), ['가위로 자르기', '언제 · 누구', '순간 고치기', '트리 고치기', '이거 뭐야? 누구야?', '유튜브에서 보기', '속마음도 공개하기', '다른 트리로 옮기기', '이 영상 지우기', '트리 전체 지우기']);
   const fit = await p.evaluate(() => { const r = document.getElementById('tdMenu').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight; }); assert.equal(fit, true, '메뉴가 화면 안에 있다');
   await p.keyboard.press('ArrowDown'); assert.equal(await p.evaluate(() => document.activeElement.innerText.trim()), '언제 · 누구'); await p.keyboard.press('Escape'); assert.deepEqual(await p.evaluate(() => [!!document.getElementById('tdMenu'), document.activeElement.id, document.getElementById('tdMore').getAttribute('aria-expanded')]), [false, 'tdMore', 'false']);
   await p.locator('#tdMore').click(); await p.locator('#tdMenu button', { hasText: '다른 트리로 옮기기' }).click(); await p.locator('#momentMenu .menuHead', { hasText: '옮길' }).waitFor(); await p.keyboard.press('Escape'); await until(p, () => document.getElementById('momentMenu').hidden);
@@ -236,6 +236,75 @@ test('#3376 11판 넓은 트리: 영상 바로 아래 한 줄에서 공감 · �
     const [go, bin] = await p.evaluate(() => ['nameGo', 'nameBin'].map((id) => { const e = document.getElementById(id), r = e.getBoundingClientRect(), s = getComputedStyle(e, '::after'); return [r.left + parseFloat(s.left), r.left + parseFloat(s.left) + parseFloat(s.width), parseFloat(s.height)]; }));
     assert.ok(go[1] <= bin[0] && go[1] - go[0] >= 43.9 && bin[1] - bin[0] >= 43.9 && go[2] >= 43.9 && bin[2] >= 43.9, w + ' ' + JSON.stringify([go, bin])); }
   assert.deepEqual(dev.errors, []);
+});
+
+test('#3376 11판 ⋯ 목록의 순간 고치기: 내 트리에서 제목과 꼬리표를 고치고, 남의 트리·손님에게는 없다', SKIP(150000), async (t) => {
+  plain(t); const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev; await dev.go('/v51/');
+  const key = await save(dev, make(4, (i) => i === 1 ? { shape: '하트', memo: '메모' } : {}), 'mind');
+  await server.publish({ subjectId: 'subject-a', treeId: key, shareId: SHARE });
+  await open51(dev, key); await p.locator('#tdMore').waitFor();
+  // 넓은 화면 #tdMore 의 ⋯ 목록 안에서 연다
+  await p.locator('#tdMore').click(); await p.locator('#tdMenu [role=menuitem]', { hasText: '순간 고치기' }).waitFor();
+  const item = p.locator('#tdMenu [role=menuitem]', { hasText: '순간 고치기' });
+  assert.equal(await item.count(), 1, '넓은 화면 ⋯ 목록에 순간 고치기가 있다');
+  await item.click();
+  await p.locator('.careForm').waitFor();
+  const input = (name) => p.locator('.careField', { hasText: name }).locator('input,textarea');
+  assert.ok((await input('제목').inputValue()).trim().length > 0, '지금 제목이 채워져 있다');
+  await input('제목').fill('고친 제목');
+  await p.locator('#careTag').fill('바다'); await p.locator('#careTag').press('Enter');
+  await p.locator('.careForm button[type=submit]').click();
+  await p.waitForFunction(() => !document.getElementById('care').open, null, { timeout: 15000 });
+  await p.waitForTimeout(400);
+  assert.equal((await doc(server, key)).moments.find((m) => m.id === id(0)).title, '고친 제목', '제목이 저장된다');
+  assert.ok((await doc(server, key)).moments.find((m) => m.id === id(0)).keywords.includes('바다'), '꼬리표가 저장된다');
+  // 휴대폰 #pkMore 의 ⋯ 목록에도 있다
+  const c = await device(browser, server.origin, { width: 390 }), q = c.p; await c.go('/v51/'); await open51(c, key); await q.locator('#pkMore').waitFor();
+  await q.locator('#pkMore').click(); await q.locator('#tdMenu [role=menuitem]', { hasText: '순간 고치기' }).waitFor();
+  await q.keyboard.press('Escape');
+  // 남의 트리에는 없다
+  const b = await device(browser, server.origin, { as: 'subject-b', width: 1366 }), r = b.p; await b.go('/v51/'); await open51(b, SHARE); await r.locator('#tdMore').waitFor();
+  await r.locator('#tdMore').click(); assert.equal(await r.locator('#tdMenu [role=menuitem]', { hasText: '순간 고치기' }).count(), 0, '남의 트리 ⋯ 에는 없다'); await r.keyboard.press('Escape');
+  // 서버도 거절한다
+  const refused = await r.evaluate(async ({ k, m }) => { try { await account.change(k, m, { memo: '몰래 고침' }); return 'ok'; } catch (e) { return String(e.status || e.code || e.message || e); } }, { k: key, m: id(1) });
+  assert.notEqual(refused, 'ok', '남의 트리 순간은 서버가 거절한다: ' + refused);
+  assert.notEqual((await doc(server, key)).moments.find((m) => m.id === id(1)).memo, '몰래 고침', '몰래 고친 메모가 남지 않는다');
+  // 손님에게는 없다
+  const guest = await page(browser, server.origin, { width: 1366 }); await guest.go('/v51/tree?t=' + SHARE); await guest.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree, null, { timeout: 20000 });
+  assert.equal(await guest.p.getByText('순간 고치기', { exact: true }).count(), 0, '손님 화면에 순간 고치기가 없다');
+  assert.deepEqual([...dev.errors, ...b.errors, ...c.errors, ...guest.errors], []);
+});
+
+test('#3376 11판 ⋯ 목록의 트리 고치기: 내 트리에서 주제와 표지를 고치고, 남의 트리·손님에게는 없다', SKIP(150000), async (t) => {
+  plain(t); const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev; await dev.go('/v51/');
+  const key = await save(dev, make(4), 'mind');
+  await server.publish({ subjectId: 'subject-a', treeId: key, shareId: SHARE });
+  await open51(dev, key); await p.locator('#tdMore').waitFor();
+  await p.locator('#tdMore').click(); await p.locator('#tdMenu [role=menuitem]', { hasText: '트리 고치기' }).waitFor();
+  assert.equal(await p.locator('#tdMenu [role=menuitem]', { hasText: '트리 고치기' }).count(), 1, '넓은 화면 ⋯ 목록에 트리 고치기가 있다');
+  await p.locator('#tdMenu [role=menuitem]', { hasText: '트리 고치기' }).click();
+  await p.locator('.careForm').waitFor();
+  const field = (name) => p.locator('.careField', { hasText: name }).locator('input,select');
+  await field('좋아하는 대상').fill('바다를 부르는 가수');
+  await p.locator('.careForm button[type=submit]').click();
+  await p.waitForFunction(() => !document.getElementById('care').open, null, { timeout: 15000 });
+  await p.waitForTimeout(400);
+  assert.equal((await doc(server, key)).subject, '바다를 부르는 가수', '주제가 저장된다');
+  // 휴대폰 #pkMore 의 ⋯ 목록에도 있다
+  const c = await device(browser, server.origin, { width: 390 }), q = c.p; await c.go('/v51/'); await open51(c, key); await q.locator('#pkMore').waitFor();
+  await q.locator('#pkMore').click(); await q.locator('#tdMenu [role=menuitem]', { hasText: '트리 고치기' }).waitFor();
+  await q.keyboard.press('Escape');
+  // 남의 트리에는 없다
+  const b = await device(browser, server.origin, { as: 'subject-b', width: 1366 }), r = b.p; await b.go('/v51/'); await open51(b, SHARE); await r.locator('#tdMore').waitFor();
+  await r.locator('#tdMore').click(); assert.equal(await r.locator('#tdMenu [role=menuitem]', { hasText: '트리 고치기' }).count(), 0, '남의 트리 ⋯ 에는 없다'); await r.keyboard.press('Escape');
+  // 서버도 거절한다
+  const refused = await r.evaluate(async ({ k }) => { try { await account.rename(k, '몰래 고친 이름'); return 'ok'; } catch (e) { return String(e.status || e.code || e.message || e); } }, { k: key });
+  assert.notEqual(refused, 'ok', '남의 트리는 서버가 고치기를 거절한다: ' + refused);
+  assert.equal((await doc(server, key)).title, '큰 트리', '이름이 바뀌지 않는다');
+  // 손님에게는 없다
+  const guest = await page(browser, server.origin, { width: 1366 }); await guest.go('/v51/tree?t=' + SHARE); await guest.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree, null, { timeout: 20000 });
+  assert.equal(await guest.p.getByText('트리 고치기', { exact: true }).count(), 0, '손님 화면에 트리 고치기가 없다');
+  assert.deepEqual([...dev.errors, ...b.errors, ...c.errors, ...guest.errors], []);
 });
 
 test('#3376 11판 남의 트리와 추천 트리: ⋯ 에 신고가 있고 고치는 일은 없으며, 추천 트리는 그 주소를 보낸다', SKIP(120000), async (t) => {
@@ -251,4 +320,45 @@ test('#3376 11판 남의 트리와 추천 트리: ⋯ 에 신고가 있고 고�
   await c.go('/v51/tree?g=s0'); await until(m, () => TreePage.tree?.shelf); await m.locator('#pkBar').waitFor(); assert.equal(await m.locator('#pkMore').isVisible(), false); assert.doesNotMatch(await m.locator('#treePage').innerText(), /NaN|undefined/);
   await b.go('/v51/tree?g=s0'); await until(q, () => TreePage.tree?.shelf); await q.evaluate(() => { navigator.clipboard.writeText = async (x) => { window.copied = x; }; }); await q.locator('#treeSend').click(); await until(q, () => window.copied); assert.equal(await q.evaluate(() => window.copied), server.origin + '/v51/tree?g=s0');
   assert.deepEqual([...dev.errors, ...b.errors, ...c.errors], []);
+});
+
+test('#3376 11판 내 트리의 마음: 받은 수가 있을 때만 나오고 서버 수 그대로 — 다른 회원이 누르고 거두면 맞고, 누름 칸은 1366·1024·768·390에서 44', SKIP(180000), async (t) => {
+  plain(t); const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev; await dev.go('/v51/');
+  const key = await save(dev, make(4), 'mind'); await server.publish({ subjectId: 'subject-a', treeId: key, shareId: SHARE });
+  const isLike = () => p.locator('#treeLike').isVisible();
+  // 받은 마음이 0 이면 내 트리에 마음 단추가 없다(디자인 11판)
+  await open51(dev, key); await p.locator('#tdMore').waitFor(); await p.waitForTimeout(400);
+  assert.equal(await isLike(), false, '받은 마음 0 이면 내 트리에 마음 단추가 없다');
+  // 다른 회원이 마음 하나 → 내 트리에 서버의 진짜 수 1 이 나온다
+  const b = await device(browser, server.origin, { as: 'subject-b', width: 1366 }), q = b.p; await b.go('/v51/'); await open51(b, SHARE); await q.locator('#tdMore').waitFor();
+  await q.locator('#treeLike').click(); await until(q, () => document.getElementById('treeLike').getAttribute('aria-pressed') === 'true');
+  await open51(dev, key); await p.waitForFunction(() => { const e = document.getElementById('treeLike'); return !!e && e.getClientRects().length > 0; }, null, { timeout: 10000 });
+  const likeText = async () => (await p.locator('#treeLike').innerText()).replace(/\s+/g, ' ').trim();
+  assert.deepEqual([await likeText(), await p.locator('#treeLike').getAttribute('aria-pressed')], ['1', 'false'], '서버의 진짜 받은 수 1');
+  // 머리줄: 마음 단추가 있는 내 트리에서 다른 단추와 겹치지 않고 저마다 누름 칸 44 이상 — 1366 · 1024 · 768 · 390
+  for (const [w, h] of [[1366, 900], [1024, 768], [768, 1024], [390, 844]]) {
+    await p.setViewportSize({ width: w, height: h });
+    await p.waitForFunction((w) => innerWidth === w && (w > 760 ? !document.getElementById('treePage').classList.contains('pkInn') : document.getElementById('treePage').classList.contains('pkInn')), w, { timeout: 10000 }).catch(() => {});
+    await p.waitForTimeout(500);
+    const hits = await p.evaluate(auditHitOwners, { within: '#treeTop' });
+    assert.deepEqual([hits.small, hits.misses, hits.overlaps], [[], [], []], w + ' 머리줄 누름 칸 ' + JSON.stringify({ small: hits.small, misses: hits.misses, overlaps: hits.overlaps }));
+    if (w > 760) assert.equal(await isLike(), true, w + ' 넓은 화면 내 트리에 마음 단추가 있다');
+    else assert.equal(await isLike(), false, w + ' 휴대폰 머리줄에는 마음 단추가 없다(디자인 11판)');
+  }
+  await p.setViewportSize({ width: 1366, height: 900 });
+  await p.waitForFunction(() => innerWidth === 1366 && !document.getElementById('treePage').classList.contains('pkInn'), null, { timeout: 10000 }).catch(() => {});
+  await p.waitForFunction(() => { const e = document.getElementById('treeLike'); return !!e && e.getClientRects().length > 0; }, null, { timeout: 10000 });
+  // 내 트리에서 내가 눌러도 수가 는다(디자인 11판과 같다) — 다시 누르면 되돌아온다
+  await p.locator('#treeLike').click(); await until(p, () => document.getElementById('treeLike').getAttribute('aria-pressed') === 'true'); await p.waitForTimeout(400);
+  assert.equal(await likeText(), '2', '내가 누르면 2');
+  await p.locator('#treeLike').click(); await until(p, () => document.getElementById('treeLike').getAttribute('aria-pressed') === 'false'); await p.waitForTimeout(400);
+  assert.equal(await likeText(), '1', '다시 누르면 1');
+  // 다른 회원이 거두면 0 이 되어 단추가 사라진다
+  await q.locator('#treeLike').click(); await until(q, () => document.getElementById('treeLike').getAttribute('aria-pressed') === 'false');
+  await open51(dev, key); await p.waitForTimeout(500);
+  assert.equal(await isLike(), false, '다른 회원이 거두어 0 이면 단추가 없다');
+  // 나만 보기(공유를 끊은) 트리: 받은 마음이 없어 단추가 없다
+  const priv = await save(dev, make(4), 'mind'); await open51(dev, priv); await p.waitForTimeout(400);
+  assert.equal(await isLike(), false, '나만 보기 트리에는 마음 단추가 없다');
+  assert.deepEqual([...dev.errors, ...b.errors], []);
 });

@@ -151,7 +151,7 @@ export async function first(text) {
 // ---------- 찾은 것에서 골라 주기: 까닭은 모두 센 것이다(속마음 · 내가 담음 · 마음 수 · 느낌) ----------
 //   list: [{m, t}] 찾기 화면이 찾은 그대로. id: 찾은 사람
 export function dig(label, list, id = '') {
-  const l = H.once(H.known(list.filter((x) => /^[\w-]{11}$/.test(x.m?.id || '') && !x.m.out && !x.m.gone && x.t?.key).map((x) => ({ m: x.m, t: x.t, mine: !!x.t.mine })))), rnd = H.mix(l), out = [], push = (x, why) => { if (x && out.length < 4 && !out.some((r) => r.src === x)) out.push(H.row(x, why)); }, q = label + ' 순간 골라 줘', put = H.api().put;
+  const l = H.once(H.known(list.filter((x) => /^[\w-]{11}$/.test(x.m?.id || '') && !x.m.out && !x.m.gone && !globalThis.Gone51?.has?.(x.m.id) && x.t?.key).map((x) => ({ m: x.m, t: x.t, mine: !!x.t.mine })))), rnd = H.mix(l), out = [], push = (x, why) => { if (x && out.length < 4 && !out.some((r) => r.src === x)) out.push(H.row(x, why)); }, q = label + ' 순간 골라 줘', put = H.api().put;
   if (!l.length) { put(q, '아직 맞는 순간이 없어. 조금 다르게 말해 줄래?'); return; }
   push(rnd.find((x) => x.mine && x.m.memo), '네가 속마음을 적은 순간'); push(rnd.find((x) => x.mine), '네가 담은 순간'); push(l.filter((x) => !x.mine && x.m.likes > 0).sort((a, b) => b.m.likes - a.m.likes)[0], '러비들이 마음을 많이 누른 순간');
   for (const x of rnd) push(x, Feel51.feelWord(x.m) || x.t.name);

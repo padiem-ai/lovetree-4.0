@@ -5,7 +5,7 @@
 // 그림을 못 받아도 카드를 지우지 않는다(빈 칸·검은 칸을 두지 않고 이름은 남긴다).
 const Card=(()=>{
  const {el,button}=LT;
- const shown=t=>(t.moments||[]).filter(m=>!m.out);
+ const shown=t=>(t.moments||[]).filter(m=>!m.out&&!globalThis.Gone51?.has?.(m.id));
  const way=t=>t.shelf?'/tree?g='+encodeURIComponent(t.key):'/tree?t='+encodeURIComponent(t.key);
  function openTree(t,opt={}){
    const play=opt.play!==false,q={play};

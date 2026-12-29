@@ -18,13 +18,23 @@ import {keeper,mood,lemon} from './pals51.js';
 import {rounds} from './rounds.js';
 import {PW} from './play-words.js';
 export const catalog=new Map();
-for(const {default:g} of await Promise.all(ids.map(id=>import('/v5/limone/games/'+id+'/index.js'))))catalog.set(g.id,g);
-export const land=await sheet('/v5/limone/land.css','/v5/limone/land-play.css','/v5/limone/land-tree.css');
+// 파일 사이는 기다릴 필요가 없다. 적용 순서는 응답 순서가 아니라 아래 목록 순서다.
+const [games,land,playSheet,...NEW]=await Promise.all([
+ Promise.all(ids.map(id=>import('/v5/limone/games/'+id+'/index.js'))),
+ sheet('/v5/limone/land.css','/v5/limone/land-play.css','/v5/limone/land-tree.css'),
+ sheet('/v5/limone/play.css'),
+ sheet('/v51/limone/arcade-land.css'),
+ sheet('/v51/limone/arcade-play.css'),
+ sheet('/v51/limone/arcade-scene.css'),
+ Astra84.sheet(),
+ sheet('/v51/limone/arcade51.css')
+]);
+export {land};
+for(const {default:g} of games)catalog.set(g.id,g);
 
 const root=document.getElementById('arcade').attachShadow({mode:'open'});
 // 옷이 두 벌이다. 놀이가 시작되면 디자인의 것(NEW), 편 고르기 · 직접 만들기 · 발견 올리기 같은 창은 전의 것(before)을 입는다.
-root.adoptedStyleSheets=[land,await sheet('/v5/limone/play.css')];
-const NEW=[await sheet('/v51/limone/arcade-land.css'),await sheet('/v51/limone/arcade-play.css'),await sheet('/v51/limone/arcade-scene.css'),await Astra84.sheet(),await sheet('/v51/limone/arcade51.css')];
+root.adoptedStyleSheets=[land,playSheet];
 let before=null;
 const wear=fresh=>{if(fresh===!!before)return;if(fresh){before=[...root.adoptedStyleSheets];root.adoptedStyleSheets=NEW}else{root.adoptedStyleSheets=before;before=null}};
 root.innerHTML='<div class="land play"><dialog id="modal" aria-labelledby="dialogTitle"><div id="panel" tabindex="-1"></div></dialog></div>';
