@@ -88,7 +88,7 @@ export function view({names,lent}){
  }
  function entire(){const x=now();if(!x||!cutOf(x))return;shut();x.entire=!x.entire;x.clip=x.entire?{...x.m,start:0,hit:0,end:36000,whole:true}:{...x.m,end:x.m.end>x.m.start?x.m.end:x.m.start+30};paint();film.play(x.clip);queue()}
  const originOf=m=>{const yt=!m.kind||m.kind==='youtube';return yt&&/^[\w-]{11}$/.test(String(m.id||''))?'https://www.youtube.com/watch?v='+m.id+'&t='+Math.floor(m.start)+'s':typeof m.openUrl==='string'&&/^https?:\/\//i.test(m.openUrl)?m.openUrl:''};
- const act=(k,text,label,on=false)=>{const b=$('rl_'+k);b.dataset.w=k==='sound'?T(loud?'r12_hush':'r12_loud'):k==='like'||k==='talk'?String(text||T(`r12_${k}`)):T(`r12_${k}`);b.innerHTML=icon({like:'heart',talk:'talk',add:'more',tree:'tree',share:'share',sound:loud?'loud':'hush'}[k]);b.append(el('small','',text));b.ariaLabel=b.title=label;b.setAttribute('aria-pressed',on)};
+ const act=(k,text,label,on=false)=>{const b=$('rl_'+k);b.dataset.w=k==='sound'?T(loud?'r12_hush':'r12_loud'):k==='like'||k==='talk'?String(text||T(`r12_${k}`)):T(`r12_${k}`);b.innerHTML=icon({like:'heart',talk:'talk',add:'more',tree:'tree',share:'share',sound:loud?'loud':'hush'}[k]);b.append(el('small','',text));b.ariaLabel=b.title=label;k==='sound'?b.removeAttribute('aria-pressed'):b.setAttribute('aria-pressed',on)};
  // 내 얼굴: 고른 캐릭터, 없으면 이름 첫 글자
  const myFace=()=>{if(!Store.me?.characterId)return Lovee.avatar(Store.nick);const i=el('img');i.src=LT.lemon(Store.me.characterId);i.alt='';return i};
  // 속마음과 흐르는 댓글은 reel12.js. 내 것은 나만, 남의 것은 모두에게 보이게 켠 트리만(서버가 가린다)
@@ -114,6 +114,7 @@ export function view({names,lent}){
    // 추천 트리는 회원의 것이 아니라 사람 이름 없이 트리 이름만 적는다. 친구들이 심은 트리는 그 친구의 방 이름(디자인 11판)
    const pick=!!t.shelf;card.classList.toggle('example',pick);card.dataset.example=pick?'1':'';
    paintFace(t,pick);$('rlPerson').textContent=t.person||t.name;$('rlTree').textContent=t.person?t.name:'';$('rlWho').ariaLabel=[$('rlPerson').textContent,$('rlTree').textContent].filter(Boolean).join(' · ');
+   if(t.shelf&&Store.nick&&m.liked===undefined)void import('/v51/hearts51.js').then(h=>h.fill(t.key,m,()=>{if(now()?.m===m)act('like','',T('heart2'),m.liked)}),()=>{});
    act('like',m.likes||'',T('heart2'),m.liked);act('talk',m.comments||'',T('comment'),open==='talk');act('add','',T('save'),open==='add');act('tree','',T('trees'));act('share','',T('share'));act('sound','',loud?T('mute'):T('soundOn'));
    const href=originOf(m),yt=!m.kind||m.kind==='youtube';outGo.hidden=!href;if(href)outGo.href=href;outGo.title=outGo.ariaLabel=T(yt?'r12_outYt':'r12_outSite');
    // 신고 · 차단은 올린 사람의 판에 있다(디자인). 여는 일은 safe.js 의 ⋯ 하나가 한다.

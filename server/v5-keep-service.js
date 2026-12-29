@@ -2,11 +2,12 @@
 // · 길은 /api/v5/keep 하나다. GET 은 내 것(없으면 빈 문서, 판 0), PUT 은 내 것 바꾸기다.
 // · 주인만 읽고 쓴다(로그인한 회원 번호). 남의 것을 읽거나 바꾸는 길은 없다.
 // · 판 번호(rev)가 어긋나면 409 와 지금 값(rev·data)을 돌려준다. 화면은 지금 값을 다시 받아 합친다.
-// · 받는 내용은 일곱 칸만: stubs(끊은 티켓), moments(체험에서 남긴 순간), seats(붙인 자리), chars(내 캐릭터와 작은 그림),
-//   dances(배운 춤 목록), taste(고른 취향), says(나만 보는 공연 속마음). 칸마다 3,000개까지, 문서 전체는 UTF-8 2,000,000바이트까지.
+// · 받는 내용은 여덟 칸만: stubs(끊은 티켓), moments(체험에서 남긴 순간), seats(붙인 자리), chars(내 캐릭터와 작은 그림),
+//   dances(배운 춤 목록), taste(고른 취향), says(나만 보는 공연 속마음), hearts(친구 · 추천 트리 순간의 내 공감).
+// · hearts 는 '트리 열쇠|순간 열쇠' 마다 누른 때(at) 하나다. 화면 파일에 든 트리라 서버에 순간이 없다. 수를 세지 않고 순위와 공감 수에도 넣지 않는다. 칸마다 3,000개까지, 문서 전체는 UTF-8 2,000,000바이트까지.
 //   최근 본 것(me.seen · seenVip)과 찾은 말은 받지 않는다(모르는 칸은 400).
 // · says 는 공연마다 하나, 글 300자, 1,000개까지다. 모두에게 보이는 속마음(lovetree_v5_show_says)과는 다른 자리이고 이 길 밖으로 나가지 않는다.
-//   says 를 모르는 옛 화면은 이 칸 없이 문서 전체를 보낸다. 칸이 없으면 있던 것을 그대로 둔다. 비우려면 빈 칸({})을 보낸다.
+//   says 나 hearts 를 모르는 옛 화면은 그 칸 없이 문서 전체를 보낸다. 칸이 없으면 있던 것을 그대로 둔다. 비우려면 빈 칸({})을 보낸다.
 // · 작은 그림(icon)은 data:image 안의 그림 자료만 받고, 풀었을 때 64KB까지다.
 // · 표가 아직 없으면 읽기도 쓰기도 503(v5_keep_unavailable)으로 답한다. 다른 화면은 계속 돈다.
 import { ApiError } from './errors.js';
@@ -16,7 +17,7 @@ import { V5_SAY_FEELS } from './v5-show-say-service.js';
 import { rateRequest, retryAfterHeaders, REQUEST_RATE_LIMITS, trustedClientIp } from './rate-limit.js';
 
 export const V5_KEEPS_TABLE = 'lovetree_v5_keeps';
-export const V5_KEEP_COLUMNS = Object.freeze(['stubs', 'moments', 'seats', 'chars', 'dances', 'taste', 'says']);
+export const V5_KEEP_COLUMNS = Object.freeze(['stubs', 'moments', 'seats', 'chars', 'dances', 'taste', 'says', 'hearts']);
 export const V5_KEEP_LIMITS = Object.freeze({
   entries: 3000,
   bytes: 2_000_000,
@@ -164,6 +165,10 @@ function checkColumn(column, value) {
       checkNumber(row.at, { required: true });
       checkText(row.text, V5_KEEP_LIMITS.sayText, { required: true });
       if (!FEELS.has(row.feel) || (!row.text.trim() && !row.feel)) throw invalid();
+    } else if (column === 'hearts') {
+      checkKey(key, V5_KEEP_LIMITS.key);
+      checkKeys(row, ['at']);
+      checkNumber(row.at, { required: true });
     } else if (column === 'taste') {
       checkKey(key, 1);
       if (key !== 'v') throw invalid();
@@ -203,11 +208,13 @@ export function createV5KeepService({ repo, productId, now = () => Date.now() } 
       checkKeys(body, ['data', 'rev']);
       if (typeof body.rev !== 'number' || !Number.isInteger(body.rev) || body.rev < 0) throw invalid('판 번호를 확인해 주세요.');
       let data = checkKeepData(body.data);
-      if (!has(data, 'says')) {
+      const absent = ['says', 'hearts'].filter((column) => !has(data, column));
+      if (absent.length) {
         const held = await repo.read({ productId, subjectId });
         if (held.missing) throw unavailable();
-        if (Number(held.rev) === body.rev && isPlainObject(held.data?.says)) {
-          data = { ...data, says: held.data.says };
+        const kept = Number(held.rev) === body.rev ? absent.filter((column) => isPlainObject(held.data?.[column])) : [];
+        if (kept.length) {
+          data = { ...data, ...Object.fromEntries(kept.map((column) => [column, held.data[column]])) };
           if (Buffer.byteLength(JSON.stringify(data), 'utf8') > V5_KEEP_LIMITS.bytes) throw tooLarge();
         }
       }

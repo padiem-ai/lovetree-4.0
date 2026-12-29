@@ -24,7 +24,8 @@ const sample = () => ({
   chars: { 'my1': { id: 'my1', name: '내 캐릭터', look: { base: 'sky', style: 'sky', hair: '#17141a' }, v: 2, icon: PNG } },
   dances: { '1700000002000': { at: 1700000002000, name: '춤 이름', yt: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', dev: 'dev1' } },
   taste: { v: { on: ['p:레미', 'f:kpop'], off: ['m:3'] } },
-  says: { '노래|방송|2026-12-01': { at: 1700000003000, text: '나만 보는 말', feel: '뭉클' } }
+  says: { '노래|방송|2026-12-01': { at: 1700000003000, text: '나만 보는 말', feel: '뭉클' } },
+  hearts: { 'c-abc|k-1': { at: 1700000004000 } }
 });
 
 function build({ missing = false } = {}) {
@@ -75,7 +76,17 @@ test('#3213 내 체험 기록 읽기·쓰기와 판 번호, 판이 어긋나면 
   assert.equal((await call(handler, 'POST', '/api/v5/keep', { account: 'alice', body: {} })).status, 405);
 });
 
-test('#3213 받는 내용은 일곱 칸만, 칸마다 모양과 길이, 작은 그림은 그림 자료와 크기', async () => {
+test('#3376 친구 · 추천 트리의 공감은 본인 기록에만 남고, 그 칸을 모르는 화면이 저장해도 지워지지 않는다', async () => {
+  const { handler } = build(), put = (data, rev, account = 'alice') => call(handler, 'PUT', '/api/v5/keep', { account, body: { data, rev } });
+  assert.equal((await put({ hearts: { 'g-a|m1': { at: 1 } } }, 0)).status, 200);
+  const old = await put({ stubs: {} }, 1);
+  assert.deepEqual([old.status, old.body.data.hearts], [200, { 'g-a|m1': { at: 1 } }]);
+  assert.deepEqual((await put({ hearts: {} }, 2)).body.data.hearts, {}, '빈 칸을 보내면 비운다');
+  for (const bad of [{ 'g-a|m1': {} }, { 'g-a|m1': { at: 1, n: 3 } }, { 'g-a|m1': 1 }]) assert.equal((await put({ hearts: bad }, 3)).status, 400, JSON.stringify(bad));
+  assert.deepEqual((await call(handler, 'GET', '/api/v5/keep', { account: 'bob' })).body.data, {});
+});
+
+test('#3213 받는 내용은 여덟 칸만, 칸마다 모양과 길이, 작은 그림은 그림 자료와 크기', async () => {
   const { handler } = build();
   let rev = 0;
   const send = async data => {

@@ -21,6 +21,7 @@ button,input{font:inherit;color:inherit;letter-spacing:inherit}button{cursor:poi
 .lm{position:absolute;left:0;top:0;width:var(--s);height:var(--s);margin:calc(var(--s)*-.93) 0 0 calc(var(--s)/-2);border:0;background:none;padding:0;will-change:transform;touch-action:manipulation}
 .lm .sh{position:absolute;left:18%;right:18%;bottom:1%;height:12%;border-radius:50%;background:#33501c38;filter:blur(2px)}
 .lm img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;transform-origin:50% 88%;pointer-events:none;user-select:none}
+/* 친구가 좁게 서면(768) 그림은 그대로 겹치고, 누르는 자리만 옆 친구와의 간격만큼이다: 가운데를 누르면 그 친구다 */.lm{pointer-events:none}.lm::before{content:'';position:absolute;top:0;bottom:0;left:max(0px,calc(50% - var(--hit,9999px) / 2));right:max(0px,calc(50% - var(--hit,9999px) / 2));pointer-events:auto}
 .lm:focus-visible{outline:3px solid #1d1a16;outline-offset:2px;border-radius:30px}
 .lm .nm{position:absolute;left:50%;bottom:-17px;translate:-50%;font-size:14px;font-weight:760;color:#2c4313;white-space:nowrap}
 .say{position:absolute;z-index:900;left:0;top:0;max-width:min(230px,56vw);padding:9px 14px;border-radius:18px 18px 18px 5px;background:#fffefa;box-shadow:0 6px 20px #2d431830;font-size:16px;font-weight:660;line-height:1.35;word-break:keep-all;pointer-events:none;animation:pop .25s cubic-bezier(.2,1.6,.4,1)}.say.r{border-radius:18px 18px 5px 18px}

@@ -296,12 +296,11 @@ const Places=(()=>{
   const b=$id('pnCollect');b.textContent=personOn?T('collecting'):T('collectPerson');b.className='small '+(personOn?'line':'yes');
   if(personKnown)b.setAttribute('aria-pressed',personOn?'true':'false');else b.removeAttribute('aria-pressed')
  }
- // 모으기 · 오늘 빠진 수 · 모으는 러비. 못 읽으면 0 이라고 적지 않고 비워 둔다.
+ // 모으기 · 모으는 러비. 못 읽으면 0 이라고 적지 않고 비워 둔다.
  async function refreshPerson(id=personId){
   let info=null;try{info=await account.person(id)}catch{}
   if(id!==personId)return false;
   personKnown=!!info;personOn=info?.on===true;paintCollect();
-  $id('pnFalls').textContent=info?.fallsToday>0?T('fellToday')+' '+info.fallsToday:'';
   const box=$id('pnLovees'),rows=(info?.collectors||[]).map(c=>c.who).filter(Boolean);
   box.hidden=!rows.length;
   const cards=rows.map(h=>{const s=LT.button('pnLovee','',()=>LT.go(h===Store.nick?'/space':'/lovee?n='+encodeURIComponent(h))),t=LT.el('span');t.append(LT.el('b','',h));s.append(Lovee.avatar(h),t);return s});
@@ -319,7 +318,7 @@ const Places=(()=>{
   film?.drop();film=null;cur=null;loud=false;pnSort='new';loveeNums=null;list=[];personKnown=personOn=false;
   ['pnHero','pnMoments','pnWith','pnTrees','pnLovees','pnEmpty'].forEach(k=>$id(k).hidden=true);
   const tr=$id('pnTrouble');if(tr)tr.hidden=true;
-  $id('pnFalls').textContent='';$id('pnWait').hidden=false;$id('personPage').scrollTop=0;paintCollect()
+  $id('pnWait').hidden=false;$id('personPage').scrollTop=0;paintCollect()
  }
  // 추천 트리와 친구들의 트리(글이 한국어뿐이라 한국어 화면에서만). 못 받아도 나머지는 보인다
  let shelfNow=null;const picksOf=async()=>(shelfNow??=await import('/v51/flow11.js').then(f=>f.shelf()).catch(()=>null))||[];
@@ -327,7 +326,7 @@ const Places=(()=>{
   const mark=++turn,low=String(id||'').toLowerCase(),next=People.has(low)?low:String(id||'');
   if(!People.opens(next)){LT.toast(T('personNotFound'));LT.swap(Store.nick?'/lovees':'/');return}
   if(next!==personId||!list.length){personId=next;clearPerson()}      // 담기 창을 닫고 돌아온 때는 보던 것을 그대로 둔다
-  $id('pnCollect').hidden=$id('pnActs').hidden=Folks.only(next);      // 직접 적은 이름은 이 기기에만 있어 모으거나 셀 수 없다
+  $id('pnCollect').hidden=Folks.only(next);      // 직접 적은 이름은 이 기기에만 있어 모을 수 없다
   $id('pnName').textContent=People.name(next);document.title=People.name(next)+' · LoveTree';
   refreshPerson(next);
   const busy=v=>$id('personPage').setAttribute('aria-busy',String(v));busy(true);      // 추천 트리까지 다 이은 뒤에 거둔다
@@ -345,8 +344,6 @@ const Places=(()=>{
   const was=cur?.m.momentKey;
   const had=People.momentsOf(next,all);if(!had.length&&!done)return;list=had;if(list.length)$id('pnWait').hidden=true;
   $id('pnEmpty').hidden=list.length>0;$id('pnHero').hidden=$id('pnMoments').hidden=!list.length;
-  // [빠졌어]는 단추 줄의 끝. 나오는 순간이 없어 그 줄이 없으면 안내 글 앞에 둔다
-  const acts=$id('pnActs');if(list.length)$id('pnPlay').append(acts);else $id('pnEmpty').before(acts);
   const same=list.find(x=>x.m.momentKey===was);
   drawMoments();
   if(same){cur=same;if(film?.on)film.resume();else play(same);paintPlay()}else if(list.length)play(list[0]);else{film?.drop();film=null;cur=null}
@@ -365,13 +362,6 @@ const Places=(()=>{
   if(asking)return;asking=true;
   // 지금 모으는 중인지 모르면 먼저 읽는다(반대로 바꾸지 않게)
   try{if(personKnown||await refreshPerson(id)){if(id===personId){await account.collect(id,!personOn);await refreshPerson(id)}}else LT.toast(T('pleaseTryAgain'))}catch(e){if(!['member_write_restricted','account_suspended'].includes(String(e?.code||'')))LT.toast(T('pleaseTryAgain'))}
-  asking=false
- }
- async function onFall(){
-  const id=personId;
-  if(!Store.nick){LT.join({run:async()=>{await account.crush(id);return null}});return}
-  if(asking)return;asking=true;
-  try{const got=await account.crush(id);await refreshPerson(id);LT.toast(T(got?.created===false?'fellAlready':'fellNow'))}catch(e){if(!['member_write_restricted','account_suspended'].includes(String(e?.code||'')))LT.toast(T('pleaseTryAgain'))}
   asking=false
  }
  // 카드 줄(디자인 card.js 의 rail): 화면보다 길면 오른쪽에 [›]가 늘 보이고, 넘기면 왼쪽에 [‹]도 나온다. 마우스로 끌어도 넘어가고, 손가락은 그대로 민다.
@@ -397,7 +387,7 @@ const Places=(()=>{
  }
  function mount(){
   $id('pnBack').onclick=()=>history.state?.inside?history.back():LT.go(Store.nick?'/lovees':'/');
-  $id('pnCollect').onclick=onCollect;$id('pnFall').onclick=onFall;
+  $id('pnCollect').onclick=onCollect;
   $id('pnKeep').onclick=()=>{if(cur)keep(cur.m)};
   $id('pnTree').onclick=()=>{if(cur)LT.go(Card.way(cur.t),{at:cur.m.momentKey,play:true})};
   $id('pnSound').onclick=()=>{if(!cur)return;loud=!loud;if(film?.on){film.sound(loud);paintPlay()}else play(cur)};

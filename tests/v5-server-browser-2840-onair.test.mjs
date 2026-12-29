@@ -43,6 +43,20 @@ test('#3376 방송국: 회원이 내보낸 방송을 다른 회원이 보고 공
   for (const v of [A, B, G]) { assert.deepEqual(v.errors, []); await v.ctx.close(); }
 });
 
+test('#3376 서버가 잠깐 답하지 못하면: 방송국과 내 방송은 말없이 공연 목록으로 보내지 않고 못 불러왔다고 말하며, 고치던 방송을 빈 것으로 덮지 않는다', opts(150000), async (t) => {
+  const { server, browser, origin } = await start(t), A = await visitor(browser, origin, { as: 'subject-a' }), { p } = A;
+  await p.goto(origin + EDIT); await save(p, '내보낸 방송', true); await p.waitForURL('**/onair/?id=ed.*'); const id = new URL(p.url()).searchParams.get('id'), was = () => server.editsRepo.mine({ productId: P, subjectId: 'subject-a', limit: 9 });
+  const before = JSON.stringify(await was()), busy = { status: 429, contentType: 'application/json', body: '{"error":{"code":"rate_limited","message":"잠시 뒤에 다시 해 주세요."}}' };
+  for (const how of [(r) => r.fulfill(busy), (r) => r.abort()]) {
+    await p.route(/\/api\/v5\/(casts|fan-seats|edits)/, how);
+    await onair(p, origin); assert.equal(new URL(p.url()).pathname, ONAIR); assert.match(await p.locator('#cast .none').innerText(), /불러오지 못했어요/);
+    await p.goto(origin + EDIT + '&e=' + id); await p.locator('#list .none').waitFor(); assert.match(await p.locator('#list .none').innerText(), /불러오지 못했어요/); assert.equal(await shown(p, '#save'), 0, '이름과 [방송하기]를 모르는 채로 고치게 하지 않는다');
+    await p.unroute(/\/api\/v5\/(casts|fan-seats|edits)/);
+  }
+  await p.goto(origin + EDIT + '&e=' + id); await p.locator('#title').waitFor(); assert.deepEqual([await p.locator('#title').inputValue(), await p.locator('#open').isChecked()], ['내보낸 방송', true]); assert.equal(JSON.stringify(await was()), before);
+  await A.ctx.close();
+});
+
 test('#3376 내 방송: 손님 것은 이 기기에만 있고, 들어오면 나만 보기로 계정에 옮겨지며, 고치고 거둘 수 있다', opts(150000), async (t) => {
   const { server, browser, origin } = await start(t);
   for (const width of [1366, 390]) {
@@ -95,6 +109,13 @@ test('#3376 자리에서: 소리가 안 맞는 자리는 요청으로 가고, �
   await G.p.goto(origin + ONAIR); await G.p.locator('#pals .card').first().waitFor(); assert.deepEqual(await seats(), [], '확인 전에는 나만 안다');
   const row = (await server.seatsRepo.all({ productId: P, state: 'wait', limit: 9 })).rows[0]; await server.seatsRepo.judge({ productId: P, id: row.id, state: 'ok', at: new Date().toISOString() });
   await G.p.reload(); await G.p.locator('#pals .card').first().waitFor(); assert.deepEqual(await seats(), [['왼쪽 자리', 1.5]]);
+  // 폰에서 처음 앉아 [눕혀서 보기] 안내가 나와 있거나 다른 말이 떠 있어도, 누른 것의 답이 보인다. 답이 사라지면 떠 있던 말이 돌아온다
+  const F = await visitor(browser, origin, { width: 390, height: 844 }), said = F.p.locator('.tipB', { hasText: '별명으로 들어온 다음에' }), msg = () => F.p.locator('#msg').evaluate((e) => getComputedStyle(e).display);
+  await F.p.goto(origin + '/v51/vip/?v=' + SHOW.자리들[1].id); await F.p.locator('#msg button').waitFor({ state: 'attached', timeout: 20000 }); await F.p.locator('.turnTip').waitFor({ state: 'attached', timeout: 20000 });
+  const off = async () => { await F.p.locator('#tOff').click(); await said.waitFor(); };
+  await F.p.locator('#more').click(); await off(); assert.equal(await F.p.locator('.turnTip').count(), 0); await said.waitFor({ state: 'detached' });
+  await F.p.evaluate(() => { document.getElementById('msg').textContent = '떠 있던 말'; }); await off(); assert.equal(await msg(), 'none');
+  await said.waitFor({ state: 'detached' }); assert.equal(await msg(), 'flex'); assert.deepEqual(F.errors, []); await F.ctx.close();
   for (const v of [A, G]) { assert.deepEqual(v.errors, []); await v.ctx.close(); }
 });
 

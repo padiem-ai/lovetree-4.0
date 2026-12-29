@@ -16,7 +16,7 @@ export function setup(a){
  if(typeof Lang!=='object'||Lang.now!=='ko')return;
  const css=el('link');css.rel='stylesheet';css.href=new URL('./playbar51.css',import.meta.url).href;document.head.append(css);
  const narrow=matchMedia('(max-width:760px)'),wide=matchMedia('(min-width:761px) and (min-height:551px)'),page=$('treePage');
- let folded=read()==='0',open='',loop=false,key='',length=0,clip=null,fitted='';
+ let folded=read()==='0',open='',loop=false,key='',length=0,clip=null,fitted='',aim=null,aimAt=0;
  const bar=el('div');bar.id='playbar';bar.setAttribute('role','group');bar.setAttribute('aria-label','재생 조절');bar.hidden=true;
  const row=el('div','pbRow'),more=el('div','pbMore');more.id='pbMore';more.hidden=true;
  const btn=(k,cls,say,run)=>{const b=el('button',cls);b.type='button';b.dataset.k=k;if(say){b.setAttribute('aria-label',say);b.title=say}b.onclick=e=>{e.stopPropagation();run(b)};return b};
@@ -25,9 +25,14 @@ export function setup(a){
  const small=()=>page.matches('.pkInn,.pocket,.pkLie'),upright=()=>small()&&!page.classList.contains('pkLie');
  const pressed=id=>$(id)?.getAttribute('aria-pressed')==='true';
  const speed=()=>a.screen.yt?.getPlaybackRate?.()||1;
- const jump=d=>{const s=a.screen,m=clip;if(!m||!s.on||!length)return;let to=Math.max(0,Math.min(length-.5,s.time+d));const end=s.clip?.end||0;
+ // 옮긴 직후와 '받는 중'에는 재생기가 알려 주는 시각이 늦다: 방금 정한 목표에서 이어 센다
+ const jump=d=>{const s=a.screen,m=clip;if(!m||!s.on||!length)return;const state=s.yt?.getPlayerState?.(),from=aim!=null&&(state===3||Date.now()-aimAt<700)?aim:s.time;let to=Math.max(0,Math.min(length-.5,from+d));const end=s.clip?.end||0;
   if(end>0&&to>=end){if(loop)to=m.start;else s.loosen()}
-  const was=s.playing();s.seek(to);if(!was)s.pause();draw()};   // 옮겨도 멈춰 있던 것은 멈춘 채로
+  // 정말 멈춘 것(2)만 그 자리에 둔 채 옮긴다. 옮긴 직후의 '받는 중'(3)을 멈춤으로 보면 재생하던 영상이 멈춘다
+  const yt=s.yt,now=state;aim=to;aimAt=Date.now();
+  if(now===2&&!(end>0&&s.time>=end-.3))yt.seekTo(to,true);
+  else{const was=s.playing()||now===3;s.seek(to);if(!was)s.pause()}
+  draw()};
  const back=btn('back','round','5초 뒤로',()=>jump(-STEP)),play=btn('play','round','재생',()=>{$('seePlay').click();draw()}),next=btn('next','round','5초 앞으로',()=>jump(STEP));
  back.textContent='-'+STEP;next.textContent='+'+STEP;
  const again=btn('loop','round','구간 반복',()=>{loop=!loop;draw()});again.innerHTML=svg('M17 2l4 4-4 4M3 11v-1a4 4 0 0 1 4-4h14M7 22l-4-4 4-4M21 13v1a4 4 0 0 1-4 4H3');
@@ -75,7 +80,7 @@ export function setup(a){
  function draw(){
   if(!page.getClientRects().length)return;
   const m=a.tree&&a.now,kind=m&&!m.out?playerKindOf(m):'',can=['youtube','tiktok','video'].includes(kind);
-  if(m&&m.momentKey!==key){key=m.momentKey;loop=false;open='';drawn=''}
+  if(m&&m.momentKey!==key){key=m.momentKey;loop=false;open='';drawn='';aim=null}
   clip=m;bar.hidden=!can;if(!can){seat();return}
   const s=a.screen,d=s.on?s.length()||0:0,on=d>0,playing=s.on&&s.playing(),rates=on&&s.yt?.getAvailablePlaybackRates?.()||[];length=d;
   const text=clock(on?s.time:m.start||0),total=' / '+(on?clock(d):'-:--');if(now9.textContent!==text)now9.textContent=text;if(all9.textContent!==total)all9.textContent=total;

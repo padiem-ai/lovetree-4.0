@@ -115,3 +115,15 @@ test('#3378 줄이 차지한 높이만큼 다른 것이 밀리지 않는다: 펴
   }
   assert.deepEqual(errors, []);
 });
+
+test('#3378 재생 중에 옮긴 직후의 "받는 중"에 또 옮겨도 멈추지 않는다. 멈춘 채 옮기면 재생이 스치지 않는다', SKIP(90000), async (t) => {
+  const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 1366 }), { p, errors } = dev; await dev.go('/v51/'); const key = await save(p, [tube(1, 10, 50), tube(2)]); await open51(dev, key); await tapPlay(p); await until(p, () => !!document.querySelector('#playbar [data-k=back]:not([disabled])'));
+  const last = () => p.evaluate(() => { const x = window.__yt.players.filter((y) => !y.destroyed).at(-1); return [x.getPlayerState(), Math.round(x.getCurrentTime())]; });
+  await p.evaluate(() => { const x = window.__yt.players.filter((y) => !y.destroyed).at(-1); x.offset = x.getCurrentTime(); x.state = 3; }); const [, a] = await last(); await tap(p, 'next'); const [state, b] = await last(); assert.equal(state, 1, '재생을 이어 간다'); assert.ok(b - a >= 4, a + ' → ' + b);
+  // '받는 중'이라 재생기의 시각이 그대로여도 누른 만큼 옮긴다
+  await p.evaluate(() => { const x = window.__yt.players.filter((y) => !y.destroyed).at(-1); window.__to = []; const at = x.getCurrentTime(), seek = x.seekTo.bind(x); x.getCurrentTime = () => at; x.state = 3; x.seekTo = (t) => { window.__to.push(Math.round(t - at)); seek(t); x.state = 3; }; x.playVideo = () => {}; }); await p.waitForTimeout(900); await tap(p, 'next'); await tap(p, 'next'); await tap(p, 'next'); assert.deepEqual(await p.evaluate(() => window.__to), [5, 10, 15]);
+  await p.evaluate(() => { const x = window.__yt.players.filter((y) => !y.destroyed).at(-1); delete x.getCurrentTime; delete x.seekTo; delete x.playVideo; x.state = 2; x.playVideo(); });
+  await tap(p, 'play'); await until(p, () => !TreePage.playing);
+  await p.evaluate(() => { const x = window.__yt.players.filter((y) => !y.destroyed).at(-1); window.__plays = 0; const play = x.playVideo.bind(x); x.playVideo = () => { window.__plays += 1; play(); }; }); const [, c] = await last(); await tap(p, 'next'); await tap(p, 'back'); await tap(p, 'next'); assert.deepEqual(await last(), [2, c + 5]); assert.equal(await p.evaluate(() => window.__plays), 0); assert.deepEqual(errors, []);
+});
+

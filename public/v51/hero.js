@@ -33,7 +33,7 @@ const Hero=(()=>{
   box.addEventListener('pointerdown',e=>{if(!e.target.closest('.heroDots'))schedule(HOLD)});
   let x0=null;box.addEventListener('touchstart',e=>{x0=e.touches[0].clientX},{passive:true});
   box.addEventListener('touchend',e=>{if(x0==null)return;const dx=e.changedTouches[0].clientX-x0;x0=null;if(Math.abs(dx)>48&&slides.length>1){index+=dx<0?1:-1;paint();schedule(HOLD)}},{passive:true});
-  new IntersectionObserver(([e])=>{seen=e.intersectionRatio>=.5;if(seen)roll();else film?.pause?.()},{threshold:[0,.5,1]}).observe(box);
+  new IntersectionObserver(l=>{const e=l.at(-1);seen=e.intersectionRatio>=.5;if(seen)roll();else film?.pause?.()},{threshold:[0,.5,1]}).observe(box);
   document.addEventListener('visibilitychange',()=>{if(!live())return;if(document.hidden)film?.pause?.();else roll();schedule()});
   setInterval(()=>{if(live()&&seen){if(free()){if(!film)roll()}else if(film){film.drop?.();film=null}}},1500)      // 담기 창 · 놀이판이 뜨면 거두고, 닫히면 다시 튼다
  }
