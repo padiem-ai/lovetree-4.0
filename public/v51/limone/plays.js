@@ -51,7 +51,7 @@ function groups(){
   for(const b of labels.children)b.setAttribute('aria-pressed',String(b.dataset.label===label));
   const all=Object.entries(WHO).filter(([k,w])=>!w.of&&mine(k).length&&(!word||w.n.toLowerCase().replace(/\s/g,'').includes(word))&&(!label||(w.a||'rest')===label)).map(([k,w],i)=>({k,w,i,n:mine(k).reduce((a,p)=>a+(people.get(p.p)||0),0)})).sort((a,b)=>b.n-a.n||a.i-b.i);
   r.replaceChildren(...all.map((x,i)=>{
-   const b=button('pkWho','',()=>Plays51.run(()=>Packs51.lobby('',x.k))),im=el('img'),f=el('span'),box=el('u');b.dataset.who=x.k;im.alt='';im.draggable=false;im.src=packPicture({id:x.w.face});
+   const b=button('pkWho','',()=>Plays51.play(x.k,'who')),im=el('img'),f=el('span'),box=el('u');b.dataset.who=x.k;im.alt='';im.draggable=false;im.src=packPicture({id:x.w.face});
    f.append(im);box.append(f);if(x.n>=ENOUGH&&i<3)box.append(el('i','',String(i+1)));b.append(box,el('b','',x.w.n),el('small','',T('pk_games',mine(x.k).length)));return b}))
  };
  fill();s.querySelector('header').append(seek);rail(r);

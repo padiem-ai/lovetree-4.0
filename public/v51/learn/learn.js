@@ -44,6 +44,12 @@ function host(again) {
 const gone = () => { spot?.classList.add('out'); dim?.classList.add('out'); }, back = () => { spot.classList.remove('out'); dim.classList.remove('out'); };
 function place() {
   if (!box) return; look();
+  // 취소 알림 뒤에야 앞 화면이 숨겨져도, 재시도할 카드를 놓친 걸음으로 세지 않는다.
+  if (retryOpen && (here() !== '/play' || !show(node))) {
+    node = here() === '/play' ? find(rows[now.at]) : null;
+    if (!node) { gone(); return; }
+    bring(node); back();
+  }
   if (!node) { if (box.querySelector('.lnEnd')) rest(films); return; } host(); if (pressed) { const b = [rect(bar), ...(spot.classList.contains('out') ? [] : [rect(say)])]; rest(films.filter((n) => b.some((r) => cross(r, rect(n))))); return; }
   if (!show(node)) { gone(); const n = rows[now.at] && find(rows[now.at]); if (n) { node = n; lost = 0; bring(n); back(); } else { if (++lost > 6) { lost = 0; void step(now.at + 1); } return; } } lost = 0;
   const r = node.getBoundingClientRect(), x = Math.max(6, r.left - 6), y = Math.max(6, r.top - 6), w = Math.max(20, Math.min(innerWidth - 6, r.right + 6) - x), h = Math.max(20, Math.min(innerHeight - 6, r.bottom + 6) - y), tall = 54;
@@ -66,24 +72,59 @@ function place() {
 }
 const tap = () => { for (const n of [hand, spot]) { n.classList.remove('hit'); void n.offsetWidth; n.classList.add('hit'); } };
 // 손가락이 먼저 콕 누르고, 화면이 바뀌는 바로 그때 빨간 표시도 함께 사라진다
-let opening = null;
-function press(after) {
+let opening = null, retryOpen = false;
+function cancelOpening() {
+  if (opening?.task) Plays51.cancelPlay(opening.task);
+  opening = null;
+  retryOpen = false;
+}
+function press(after, direct = false) {
   const s = rows[now.at], my = mine, n = node;
   const current = () => my === mine && !!box;
   const advance = () => { tick = setTimeout(() => current() && void step(now.at + 1), after); };
-  // 등록을 기다리는 걸음만 실제로 창을 연 뒤부터 시간을 센다.
-  let opened;
-  if (s.waitOpen && n) {
-    opening = { paused: false };
-    opened = () => {
-      if (!current() || !opening) return;
-      if (!opening.paused) advance();
+  if (s.waitOpen) {
+    // 뒤로 간 뒤에는 사용자가 다시 눌렀을 때만 목록으로 돌아온다.
+    if (here() !== '/play' || !show(n)) {
+      if (here() !== '/play') LT.go('/play');
+      if (retryOpen && !run) place();
+      else void step(now.at);
+      return;
+    }
+    retryOpen = false;
+    pressed = true;
+    tap();
+    const request = opening = { paused: false };
+    const finish = result => {
+      if (!current() || opening !== request) return;
       opening = null;
+      if (result === 'opened') {
+        if (!request.paused) advance();
+        return;
+      }
+      pressed = false;
+      run = false;
+      retryOpen = true;
+      face();
+      node = here() === '/play' ? find(s) : null;
+      if (node) back();
     };
-  } else advance();
+    const launch = () => {
+      if (!current() || opening !== request) return;
+      gone();
+      try {
+        request.task = s.act(n, current);
+        request.task.then(finish, () => finish('failed'));
+      } catch { finish('failed'); }
+    };
+    // 등록 중에는 손가락이 움직이는 사이에 들어오는 다른 선택도 앞의 예약을 취소할 수 있다.
+    if (direct || globalThis.Door?.registering) launch();
+    else setTimeout(launch, 220);
+    return;
+  }
+  advance();
   if (!n) return;
   pressed = true; tap();
-  setTimeout(() => { if (!current()) return; gone(); self = true; try { s.act ? s.act(n, current, opened) : n.click(); } catch (e) { console.warn(e); } self = false; }, 220);
+  setTimeout(() => { if (!current()) return; gone(); self = true; try { s.act ? s.act(n, current) : n.click(); } catch (e) { console.warn(e); } self = false; }, 220);
 }
 // 짚은 단추를 화면이 그려질 때마다 따라간다. 사라지면 그 순간 같이 사라지고, 밀리면 같이 밀린다
 let seen = '', loop = 0, calm = 0; const there = (n) => show(n) && (!n.checkVisibility || n.checkVisibility({ opacityProperty: true, visibilityProperty: true }));
@@ -111,7 +152,7 @@ function leave(to, at, card) {
 }
 const away = (to) => !app() || outside(to);
 async function step(i, prev = false, miss = false) {
-  const my = ++mine; opening = null; clearTimeout(tick); if (!box) return; if (i < 0) i = 0; if (i >= rows.length) { end(); return; }
+  const my = ++mine; cancelOpening(); clearTimeout(tick); if (!box) return; if (i < 0) i = 0; if (i >= rows.length) { end(); return; }
   let s = rows[i]; if (s.pre && !s.card && !(s.go && here() !== s.go)) try { s.pre(); } catch (e) { console.warn(e); }
   now.at = i; pressed = false; lost = 0; nums.textContent = (i + 1) + ' / ' + rows.length;
   if (s.card) { if (prev && i > 0) void step(i - 1, true); else void chapter(i, my); return; }
@@ -141,7 +182,24 @@ async function opened(i, my, t0) {
 }
 function auto(my, s) { tick = setTimeout(() => { if (my !== mine) return; if (s.tap && !pressed) press(T9(Math.max(1500, s.after || 0))); else void step(now.at + 1); }, T9(900 + (s.say.length + (s.why || '').length) * 52)); }
 // 내가 직접 눌러도 넘어간다
-addEventListener('click', (e) => { if (!box || self || pressed || !node || !rows[now.at]?.tap || !e.isTrusted || !e.composedPath().includes(node)) return; pressed = true; clearTimeout(tick); gone(); const my = mine; tick = setTimeout(() => my === mine && void step(now.at + 1), Math.max(900, rows[now.at].after || 0)); }, true);
+addEventListener('click', (e) => {
+  if (!box || self || !node || !rows[now.at]?.tap || !e.isTrusted || !e.composedPath().includes(node)) return;
+  if (pressed) {
+    if (opening && !opening.task) e.stopPropagation();
+    return;
+  }
+  clearTimeout(tick);
+  const after = Math.max(900, rows[now.at].after || 0);
+  if (rows[now.at].waitOpen) {
+    e.stopPropagation();
+    press(after, true);
+    return;
+  }
+  pressed = true;
+  gone();
+  const my = mine;
+  tick = setTimeout(() => my === mine && void step(now.at + 1), after);
+}, true);
 function face() { go.innerHTML = ic(run ? 'stop' : 'play'); go.ariaLabel = go.title = run ? '잠깐 멈추기' : '이어서 보기'; }
 function next() { clearTimeout(tick); const s = rows[now.at]; if (s?.card) { skip = true; return; } if (s?.tap && !pressed) press(Math.max(900, s.after || 0)); else void step(now.at + 1); }
 function speed(k) { sp = (k + 3) % 3; put('speed', sp); if (box) { box.style.setProperty('--mv', T9(300) / 1000 + 's'); spB.textContent = SPEED[sp][0]; } }
@@ -192,7 +250,7 @@ function end() {
   box.replaceChildren(w); setTimeout(() => box && host(true), 400);
 }
 export function close(keep = false) {
-  cancelAnimationFrame(loop); opening = null; if (keep !== true) cover(null); delete document.documentElement.dataset.learning; if (!box) return;
+  cancelAnimationFrame(loop); cancelOpening(); if (keep !== true) cover(null); delete document.documentElement.dataset.learning; if (!box) return;
   const live = now.at >= 0 && !box.querySelector('.lnEnd'), had = box.contains(document.activeElement), to = home; mine++; clearTimeout(tick); clearInterval(watch); removeEventListener('resize', place); document.removeEventListener('scroll', place, true); chain.on = false; box.remove(); box = null; node = null; home = null; rest([]);
   if (live) LESSONS[now.id]?.end?.(); if ((had || document.activeElement === document.body) && to) Reach.back(to); const on = resume; resume = null; on?.();      // 보던 영상이 그 자리에 그대로 있으면 잇는다
 }

@@ -9,12 +9,11 @@ let chats = null, room9 = -1, way9 = null;
 const tab = (k) => () => { const b = ph() && document.querySelector('#tabs [data-t=' + k + ']'); if (b && b.getAttribute('aria-expanded') !== 'true') b.click(); };
 // 월드컵은 누구로 놀지부터 묻는다. 한 바퀴에서는 맨 앞의 것을 골라 바로 대결을 보여 준다
 const straight = () => { const t = performance.now(), f = () => { if (vis('.rival') || performance.now() - t > 7000) return; (vis('#panel .main[data-n]') || vis('#panel .pk,.pkGrid .pk'))?.click(); setTimeout(f, 500); }; setTimeout(f, 500); };
-const cup = (quick = false) => (_, current = () => true, opened) => Plays51.run(() => {
-  if (!current()) return;
-  Arcade.open('cup', { demo: false });
-  if (quick) straight();
-  opened?.();
-});
+const cup = (quick = false) => (_, current = () => true) => {
+  const task = Plays51.play('cup');
+  if (quick) task.then(result => { if (result === 'opened' && current()) straight(); });
+  return task;
+};
 const carry = () => flag('learnOn', JSON.stringify({ id: now.id, at: now.at + 1, t: Date.now() }));
 export const LESSONS = {
 

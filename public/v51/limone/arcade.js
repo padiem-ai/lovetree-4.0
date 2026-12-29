@@ -146,7 +146,15 @@ const noteWord=()=>Lang.now==='ko'?PW('note'):T('note');
 const allMissed=r=>r.rows.every(m=>m.missed);
 // 창을 닫는다. 주소로 바로 들어온 방이면 대문으로 간다.
 function leave(){hooks.remakeStop?.();if(history.state?.root||!history.state?.arcade&&atRoom()){shut();LT.swap('/')}else history.back()}
-function shut(){if(!modal.open&&!hush)return;hush=false;now=null;halt();panel.replaceChildren();modal.close()}
+function shut(){
+ globalThis.Plays51?.cancelPlay();
+ if(!modal.open&&!hush)return;
+ hush=false;
+ now=null;
+ halt();
+ panel.replaceChildren();
+ modal.close()
+}
 modal.addEventListener('cancel',e=>{e.preventDefault();leave()});
 modal.addEventListener('pointerdown',e=>{modal.out=e.target===modal;guard.press()},true);
 modal.addEventListener('click',e=>{if(e.isTrusted&&e.target.closest?.('.staged .answers button')&&!guard.ok()){e.stopImmediatePropagation();e.preventDefault()}},true);
@@ -211,7 +219,8 @@ function guide(i){
 // plain: 편을 고르지 않고 그 놀이를 바로 연다(전부터 있던 놀이 주소 · 다시 하기).
 function open(id,{incoming=null,own=null,plain=false}={}){
  // 첫 대문에서는 놀이판이 먼저 도착해도 편과 새 놀이의 등록까지 기다린다.
- if(globalThis.Door?.defer?.(()=>open(id,{incoming,own,plain})))return;
+ if(globalThis.Door?.registering)return Door.choose(id,'play',incoming||own||plain?{incoming,own,plain}:null);
+ globalThis.Plays51?.cancel();
  const g=catalog.get(id);if(!g)return LT.toast(T('playNotFound'));
  if(!plain&&hooks.open?.(id,{incoming,own}))return;
  if(pairs.includes(id))return two(g,'',own?.moments||[],own?.play?.who||'');
@@ -223,6 +232,7 @@ function open(id,{incoming=null,own=null,plain=false}={}){
 }
 // #3060 A-3: 놀이 카드의 작은 + — 내 영상으로 만들기. 손님은 여기서만 로그인 창이 뜨고, 들어온 사람은 내 트리를 골라 그 놀이를 내 순간으로 한다.
 function make(id,from=null){
+ if(globalThis.Door?.registering)return Door.choose(id,'make',from);
  if(hooks.make?.(id,from))return;      // #3213 네 걸음 창(make51.js)
  const g=catalog.get(id);if(!g)return LT.toast(T('playNotFound'));
  if(!Store.nick)return LT.login();

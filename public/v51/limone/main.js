@@ -23,23 +23,64 @@ function load(){
   root.adoptedStyleSheets=await m.styles(root.adoptedStyleSheets.at(-1));
   full=m;
   if(built){examples();align()}
-  const run=queued;
+  const pending=queued;
   queued=null;
-  run?.()
+  pending?.run()
  }).catch(()=>{
   job=null;
+  finish('failed');
   LT.toast(T('listLoadFailed'),[T('loadFailedRetry'),()=>location.reload()])
  });
  return job
 }
 // 보기와 놀이판이 필요한 한 건만 기억한다. 대문과 놀이 목록은 그 등록을 기다리지 않는다.
 let selection=0;
-const cancel=()=>{queued=null;++selection};
+function finish(result){
+ const pending=queued;
+ queued=null;
+ ++selection;
+ pending?.resolve?.(result)
+}
+const cancel=()=>finish('cancelled');
+function cancelPlay(task){
+ if(queued?.promise&&(!task||queued.promise===task))cancel()
+}
+// 놀이판 등록 전에는 같은 주소·종류·놀이의 첫 선택만 실행한다. 나머지도 그 결과를 함께 받는다.
+function choose(id,kind='play',extra=null){
+ const here=LT.here();
+ if(queued?.promise&&queued.here===here&&queued.kind===kind&&queued.id===id){
+  const old=queued.extra;
+  if(old===extra||kind==='play'&&old?.plain===extra?.plain&&old?.own===extra?.own&&old?.incoming===extra?.incoming)return queued.promise
+ }
+ cancel();
+ const pending={here,kind,id,extra};
+ pending.promise=new Promise(resolve=>{pending.resolve=resolve});
+ pending.run=()=>{
+  if(here!==LT.here())return pending.resolve('cancelled');
+  try{
+   if(kind==='who')Packs51.lobby('',id);
+   else if(kind==='make')Arcade.make(id,extra);
+   else Arcade.open(id,extra||{});
+   pending.resolve('opened')
+  }catch{
+   pending.resolve('failed');
+   LT.toast(T('listLoadFailed'),[T('loadFailedRetry'),()=>location.reload()])
+  }
+ };
+ if(full)pending.run();
+ else{
+  queued=pending;
+  LT.toast(T('loadingDots'));
+  void load()
+ }
+ return pending.promise
+}
+addEventListener('offline',()=>{if(queued?.promise)finish('failed')});
 function defer(run,path){
  cancel();
  // 목록끼리 옮길 때는 놀이판이 필요 없다. 고른 놀이 한 건과 달리 방문은 매번 기록한다.
  if(full||!firstVisit||['/','/door','/play','/trees','/moments','/find','/lovees','/space'].includes(path?.split('?')[0]))return false;
- queued=run;
+ queued={run};
  if(!job)void load();
  return true
 }
@@ -83,12 +124,9 @@ globalThis.Plays51={
    LT.toast(T('listLoadFailed'),[T('loadFailedRetry'),()=>location.reload()])
   })
  },
- run(open){
-  if(!onList())return;
-  const here=LT.here();
-  const launch=()=>{if(LT.here()===here)open()};
-  if(!defer(launch))launch();
-  else LT.toast(T('loadingDots'))
+ cancelPlay,
+ play(id,kind){
+  return onList()?choose(id,kind):Promise.resolve('cancelled')
  }
 };
 // ---------- 추천 트리의 차례(확정 디자인 v7.12 limone/data.js · picks2.js) ----------
@@ -393,7 +431,8 @@ function stay(el){let on=true;const off=()=>{on=false};for(const e of ['pointerd
 
 requestAnimationFrame(drift);
 Lang.carry41();
-globalThis.Door={go,rest,wake,dress,defer,
+globalThis.Door={go,rest,wake,dress,defer,choose,
+ get registering(){return !full},
  // 지금 보는 칸의 이름. 체험에서 돌아올 때 그 칸으로(sessionStorage 의 lt72.doorAt)
  at(){const H=host.getBoundingClientRect(),y=H.top+H.height*.45;return host.hidden?'':[...root.querySelectorAll('section')].find(s=>{const r=s.getBoundingClientRect();return s.id&&r.height>10&&r.top<=y&&r.bottom>y})?.id||''},
  look:ko?DW('look'):'',

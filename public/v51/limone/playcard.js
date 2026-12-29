@@ -15,7 +15,7 @@ export const cats=menu.map(([id,key,ids])=>({id,key,ids}));
 export const catName=c=>T(c.key);
 // ---------- 놀이 상자 일곱 ----------
 const TINT={crush:'#ff9dbb',scene:'#a9b8ff',laugh:'#ffc861',quiz:'#8fdcc0',back:'#d3b3ff',talk:'#8fd0ff',together:'#ffb08f'};
-const cat=id=>()=>LT.go('/play?c='+id),play=id=>()=>Plays51.run(()=>Arcade.open(id));
+const cat=id=>()=>LT.go('/play?c='+id),play=id=>()=>Plays51.play(id);
 // [열쇠, 친구]. 이름과 가는 곳은 분류의 것 그대로다(위의 칩과 같은 이름). 러비톡만 그 놀이를 바로 연다.
 const BOX=[['crush','heart'],['scene','sleep'],['laugh','laugh'],['quiz','glasses'],['back','rewind'],['talk','phones',()=>gameName('talk'),play('talk')],['together','wave']].map(([k,pal,name,act])=>[k,pal,name||(()=>catName(cats.find(c=>c.id===k))),act||cat(k)]);
 export function boxes(){
@@ -85,6 +85,6 @@ export function cards(ids){
   if(games[id].shot){shot(p,id);b.classList.add('in')}
   else if(ART[id]){p.dataset.art=ART[id];void art(b,p,id)}else{pal(p,turn++);b.classList.add('in')}
   b.append(el('strong','',gameName(id)),el('small','',Lang.now==='ko'&&HOW[id]||leaves(id)));
-  const plus=button('makePlus','+',e=>{e.stopPropagation();Plays51.run(()=>Arcade.make(id))},T('makeWithMyVideo'));plus.dataset.make=id;w.append(b,plus);return w
+  const plus=button('makePlus','+',e=>{e.stopPropagation();Plays51.play(id,'make')},T('makeWithMyVideo'));plus.dataset.make=id;w.append(b,plus);return w
  })
 }
