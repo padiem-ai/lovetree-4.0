@@ -169,3 +169,16 @@ test('#3376 11판 영상 바꾸기: 저장이 실패하면 옛 순간이 남고,
   assert.equal((await doc(server, key)).moments.filter((m) => /v=twinVideo01/.test(m.url || '')).length, 1, '서버에도 하나만 남는다');
   assert.deepEqual(dev.errors, []);
 });
+
+test('#3376 11판 영상 바꾸기: 서버는 옛 순간을 뺐는데 답만 끊겨도 새 순간이 남고, 순간이 둘 다 없어지지 않는다', SKIP(120000), async (t) => {
+  const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev; await dev.go('/v51/');
+  const key = await saveTree(dev, make(3, (i) => i ? {} : RICH)); await open51(dev, key); const before = await snap(p);
+  // 새 순간을 넣은 뒤, 옛 순간을 빼는 저장은 서버에서 끝나지만 답이 오지 않는다
+  let cut = 0; const gone = async () => !JSON.stringify(await doc(server, key)).includes('swapVideo00');
+  await dev.ctx.route((x) => x.pathname === '/api/workspace', async (r) => { if (r.request().method() !== 'PATCH' || cut) return r.fallback(); const got = await r.fetch(); if (await gone()) { cut++; return r.abort(); } return r.fulfill({ response: got }); });
+  await swapTo(p, NEW); await until(p, (x) => document.getElementById('composer').hidden && TreePage.now?.id === x, NEW, 20000); for (let n = 0; n < 60 && !cut; n++) await p.waitForTimeout(250);
+  assert.equal(cut, 1, '답이 끊긴 적이 있다'); await p.waitForTimeout(2500);
+  const after = await snap(p);
+  assert.deepEqual([after.n, after.id, after.memo, after.shape], [before.n, NEW, MEMO, '하트'], '새 순간이 옛 자리에 속마음과 함께 남는다');
+  await open51(dev, key); assert.deepEqual([(await snap(p)).n, (await snap(p)).id], [before.n, NEW], '새로 열어도 그대로다'); assert.deepEqual(dev.errors, []);
+});

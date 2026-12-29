@@ -125,9 +125,14 @@ async function swap(t, old, m, next, i) {
     if (care()) Care51.gone(old.momentKey);
   } catch {
     // 저장에 실패하면 옛 순간이 그대로 남는다: 넣은 새 순간을 다시 뺀다. 고른 영상은 그대로 두고 [다시 시도]로 이어 간다
-    if (made) { try { await account.remove(t.key, next.momentKey); } catch { /* 남았으면 시험이 알려 준다 */ } }
+    // 다만 서버는 옛 순간을 이미 뺐는데 답만 끊겼을 수 있다. 그때 새 순간까지 빼면 둘 다 없어지므로, 서버의 것을 다시 읽어 옛 순간이 있을 때만 뺀다
     await fresh(t);
-    LT.toast(T('pleaseTryAgain'), [T('tryAgain'), () => void put(t, old, m, next)]); return false;
+    const now = seen(t) || (Store.trees || []).find((x) => x.key === t.key), has = (k) => !!now?.moments?.some((x) => x.momentKey === k);
+    if (!made || has(old.momentKey) || !has(next.momentKey)) {
+      if (made && has(old.momentKey)) { try { await account.remove(t.key, next.momentKey); } catch { /* 남으면 두 순간이 함께 보이고, [다시 시도]가 이어 간다 */ } await fresh(t); }
+      LT.toast(T('pleaseTryAgain'), [T('tryAgain'), () => void put(t, old, m, next)]); return false;
+    }
+    if (care()) Care51.gone(old.momentKey);
   }
   await fresh(t); if (seen(t)) TreePage.play(next.momentKey);
   LT.toast(T('videoChanged'), [T('undo'), () => void undo(t, old, next, i)]); return true;
