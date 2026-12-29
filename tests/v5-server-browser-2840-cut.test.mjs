@@ -137,3 +137,48 @@ test('#44 담기에서 자판으로 구간을 열 때만 시작 손잡이에 초
   }
   assert.deepEqual(results, [true, true, false, false]);
 });
+
+test('#3376 44-1 가위 편집 도구 자리와 첫 안내: 390 · 768 · 1366 에서 시작 · 끝 단추 자리가 11판과 같고, 768 재생기는 200px 이상이며, 처음 안내는 한 번만 나오고 저장이 막혀도 오류가 없다', opts, async (t) => {
+  const { server, browser } = await start(t);
+  const fresh = (p) => p.evaluate(() => { for (const k of Object.keys(localStorage)) if (/^lt72\.(how|tip|pal2|walk)\./.test(k)) localStorage.removeItem(k); localStorage.setItem('lt72.how.all', '0'); localStorage.setItem('lt72.brandHintSeen', '1'); });
+  const openCut = async (p) => { await p.evaluate(() => { Cut51.scissors(); }); await ready(p); };
+  const read = (p) => p.evaluate(() => {
+    const s = document.querySelector('#cutEdit .cutHost').shadowRoot, r = (el) => { if (!el) return null; const b = el.getBoundingClientRect(); return [Math.round(b.left), Math.round(b.top), Math.round(b.width), Math.round(b.height)]; };
+    const main = s.querySelector('.tb .main'), cs = main ? getComputedStyle(main) : null, sl = s.querySelector('.sl'), t = s.querySelector('.sb .t'), cpw = r(s.querySelector('.cpw')), ctl = r(s.querySelector('.ctl')), zoom = r(s.querySelector('.tbar.zoom')), tb = r(s.querySelector('.tb')), ring = r(s.querySelector('.tbar.zoom'));
+    const walk = document.querySelector('#cutEdit .ltWalk'), wsh = walk?.shadowRoot, say = wsh?.querySelector('.say'), sb = say?.getBoundingClientRect(), rg = wsh?.querySelector('.ring')?.getBoundingClientRect();
+    const hit = (a, b) => !!a && !!b && a[0] < b[0] + b[2] - 1 && a[0] + a[2] > b[0] + 1 && a[1] < b[1] + b[3] - 1 && a[1] + a[3] > b[1] + 1;
+    return { v: s.querySelector('.root')?.dataset.v, cpw, ctl, zoom, tb, main: main ? { r: r(main), mt: parseFloat(cs.marginTop), mb: parseFloat(cs.marginBottom), rad: parseFloat(cs.borderRadius) } : null, crow: r(s.querySelector('.crow')), sl: r(sl), slDisp: sl ? getComputedStyle(sl).display : null, slScroll: sl ? sl.scrollWidth > sl.clientWidth : false, tDisp: t ? getComputedStyle(t).display : null, rb: r(s.querySelector('.ctl .rb')), save: r(s.querySelector('.save')), film: r(s.querySelector('.cph iframe')),
+      walk: walk && wsh ? { text: say?.querySelector('p')?.textContent || '', vis: say ? getComputedStyle(say).visibility : null, say: sb ? [Math.round(sb.left), Math.round(sb.top), Math.round(sb.width), Math.round(sb.height)] : null, img: wsh.querySelector('img')?.getAttribute('src') || '', over: hit(sb, cpw) || hit(rg, cpw) } : null, overflow: document.querySelector('#cutEdit .cutHost').shadowRoot.querySelector('.cut').scrollWidth - document.querySelector('#cutEdit .cutHost').shadowRoot.querySelector('.cut').clientWidth };
+  });
+  for (const [width, height] of [[390, 844], [768, 1024], [1366, 900]]) {
+    const dev = await device(browser, server.origin, { width }), { p } = dev; await p.setViewportSize({ width, height });
+    const key = await plant(dev); await open51(dev, key); await fresh(p);
+    await openCut(p);
+    await p.waitForFunction(() => { const h = document.querySelector('#cutEdit .ltWalk')?.shadowRoot; const say = h?.querySelector('.say'); return !!say && getComputedStyle(say).visibility === 'visible' && !!h.querySelector('p')?.textContent; }, null, { timeout: 8000 });
+    const m = await read(p);
+    assert.deepEqual([m.v, m.walk?.text, m.walk?.vis, m.walk?.img.includes('phones'), m.walk?.over], [width < 700 ? 'tall' : 'wide', '가운데 색칠된 칸이 보여 줄 부분이야. 양쪽 손잡이를 끌어서 늘리고 줄여 봐', 'visible', true, false], width + ' 처음 안내');
+    assert.equal(m.cpw[3] >= 200 && m.cpw[2] >= 200 && m.film[2] >= 200 && m.film[3] >= 198, true, width + ' 재생기 200px 이상(틀 200, 1px 테두리 안 iframe) ' + JSON.stringify([m.cpw, m.film]));
+    assert.ok(Math.abs((m.ctl[1] - (m.cpw[1] + m.cpw[3])) - 122) <= 3, width + ' 도구 줄 아래 자리 ' + JSON.stringify(m));
+    assert.ok(Math.abs((m.tb[1] - m.zoom[1]) - 65) <= 3, width + ' 시작 · 끝 줄 자리 ' + JSON.stringify(m));
+    if (width === 390) {
+      assert.deepEqual([m.sl[3], m.slDisp, m.tDisp, m.slScroll], [59, 'grid', 'block', true], '390 목록 두 줄');
+      assert.ok(Math.abs(m.main.mt - 6.4) <= 0.4 && m.main.mb === 0 && Math.abs(m.main.rad - 10.4) <= 0.5, '390 시작·끝 단추 모서리 ' + JSON.stringify(m.main));
+    } else {
+      assert.ok(Math.abs(m.tb[3] - 62) <= 2 && Math.abs(m.crow[3] - (width === 768 ? 190 : 62)) <= 2, width + ' 아래 도구 높이 ' + JSON.stringify(m));
+      assert.ok(Math.abs(m.main.mt - 4.8) <= 0.3 && Math.abs(m.main.mb - 4.8) <= 0.3 && Math.abs(m.main.rad - 9.6) <= 0.4, width + ' 시작·끝 단추 여백·모서리 ' + JSON.stringify(m.main));
+    }
+    assert.equal(m.overflow <= 1, true, width + ' 가로 넘침');
+    assert.equal(await p.evaluate(() => localStorage.getItem('lt72.walk.cut')), '1', width + ' 한 번 본 기록');
+    await p.evaluate(() => document.querySelector('#cutEdit .ltWalk').shadowRoot.querySelector('.sk').click()); await p.waitForFunction(() => !document.querySelector('#cutEdit .ltWalk'), null, { timeout: 4000 });
+    await p.evaluate(() => Cut51.close()); await p.waitForFunction(() => !document.getElementById('cutEdit').open && Cut51.on === false, null, { timeout: 4000 });
+    await openCut(p); await p.waitForTimeout(2300);
+    assert.equal(await p.evaluate(() => !!document.querySelector('#cutEdit .ltWalk')), false, width + ' 다시 열면 첫 안내 없음');
+    if (width === 1366) {
+      await p.evaluate(() => { localStorage.removeItem('lt72.walk.cut'); const orig = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (String(k) === 'lt72.walk.cut') throw new DOMException('blocked', 'QuotaExceededError'); return orig.call(this, k, v); }; });
+      await p.evaluate(() => Cut51.close()); await p.waitForFunction(() => !document.getElementById('cutEdit').open && Cut51.on === false, null, { timeout: 4000 });
+      await openCut(p); await p.waitForFunction(() => !!document.querySelector('#cutEdit .ltWalk')?.shadowRoot?.querySelector('.say')?.textContent, null, { timeout: 8000 });
+      assert.equal(await p.evaluate(() => localStorage.getItem('lt72.walk.cut')), null, '저장 막힘');
+    }
+    assert.deepEqual(dev.errors, [], width + ' 오류 0'); await dev.ctx.close();
+  }
+});

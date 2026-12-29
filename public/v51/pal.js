@@ -363,11 +363,13 @@ export const Pal=(()=>{
  }
  // 다른 안내가 말하는 동안에는 말을 걸지 않는다. how.all 은 시험에서 모두 본 것으로 치는 표시다.
  const busy=()=>readLocal('how.all')==='1'||!!Guide51.on||!!document.querySelector('.tipOnce,.hwTip.on,.ltWalk,dialog[open]');
+ // 처음 인사(날 눌러 봐!)는 디자인 11판과 같이 다른 짧은 안내와 겹쳐도 나오고, 길잡이(Walk·Guide51)가 말하는 동안에만 쉰다.
+ const quiet=()=>!!globalThis.Guide51?.on||!!document.querySelector('.ltWalk');
  // 재생기 위에는 서지도 말하지도 않는다: 모양 안에서 영상이 나오는 동안에는 숨는다.
  const film=()=>{const a=host?.getBoundingClientRect();return !!a&&Limo51.films().some(r=>r.left<a.right-2&&r.right>a.left+2&&r.top<a.bottom-2&&r.bottom>a.top+2)};
  const veil=()=>{const v=film();if(v&&!layer.hidden){if(undo)stop();shut();layer.querySelectorAll('.palDrop').forEach(b=>b.remove())}layer.hidden=v;return v};
  let called=0;
- function hi(){if(!rest&&!pin&&!busy()&&called<2&&!seen(id)&&bub.hidden){called++;say(T('gp_hi'),{long:4200});bub.classList.add('wink')}}
+ function hi(){if(!rest&&!pin&&!quiet()&&called<2&&!seen(id)&&bub.hidden){called++;say(T('gp_hi'),{long:4200});bub.classList.add('wink')}}
  function tick(){
   if(!layer?.isConnected||!host||document.hidden||veil()||!layer.clientWidth)return;const now=performance.now();dress();if(shutAt&&now>shutAt)shut();
   if(undo){walk=now+9000;return}
@@ -389,12 +391,14 @@ export const Pal=(()=>{
  }
  function seat(h,sid,m){
   if(h.id!=='treeShape')return;
-  if(!GUIDE[sid]||!TreePage.tree||m==='full'&&SHAPES[sid]?.stage){h.lime?.box?.classList.remove('pals');if(host===h)drop();return}
+  const full=m==='full',page=$('treePage'),deskHeld=innerWidth>=761&&!!page&&page.classList.contains('held');
+  // 넓은 화면 전체 보기의 회전 카드 · 기억조각상 · 영상 벽에도 친구가 선다(디자인 11판). 휴대폰의 전체 보기와 LP 전체 보기에는 서지 않는다(재생기를 덮지 않는다).
+  if(!GUIDE[sid]||!TreePage.tree||sid==='lp'&&full||full&&SHAPES[sid]?.stage&&!deskHeld){h.lime?.box?.classList.remove('pals');if(host===h)drop();return}
   if(undo&&!held[0].n.isConnected)stop();
   cache?.invalidate();
   if(!layer)make();strip(h.lime?.box);host=h;id=sid;mode=m;if(layer.parentNode!==h)h.append(layer);else if(h.lastElementChild!==layer)h.append(layer);
   const w=layer.clientWidth+'x'+layer.clientHeight,t=TreePage.tree,k=[sid,m,t.key||t.given||t.name,w].join('|');
-  if(k!==mark){const fresh=mark.split('|').slice(0,3).join()!==k.split('|').slice(0,3).join();mark=k;if(undo)stop();if(fresh){step=-1;pin=null;shut();me.inert=true;me.style.opacity=0;born=performance.now()+6500}size();clearTimeout(hiding);hiding=setTimeout(()=>{if(!layer.isConnected)return;dress();shut();go(bub.hidden&&home()||free(fresh?[layer.clientWidth*.12,layer.clientHeight*.9]:[x+S/2,y+S/2]),true);me.style.opacity=1;allowFocus();walk=performance.now()+9000;if(fresh)setTimeout(hi,700)},fresh?480:60)}
+  if(k!==mark){const fresh=mark.split('|').slice(0,3).join()!==k.split('|').slice(0,3).join();mark=k;if(undo)stop();if(fresh){step=-1;pin=null;shut();me.inert=true;me.style.opacity=0;born=performance.now()+6500}size();clearTimeout(hiding);hiding=setTimeout(()=>{if(!layer.isConnected)return;dress();shut();go(bub.hidden&&home()||free(fresh?[layer.clientWidth*.12,layer.clientHeight*.9]:[x+S/2,y+S/2]),true);me.style.opacity=1;allowFocus();walk=performance.now()+9000;if(fresh&&m==='full')setTimeout(hi,700)},fresh?480:60)}
  }
  // 화면을 밀었을 때 글자를 가리지 않는 가까운 빈 곳으로
  const dodge=()=>{if(layer?.isConnected&&!home()&&over(x,y,rects())>S*S*.1){shut();go(free([x+S/2,y+S/2]))}};
