@@ -125,7 +125,7 @@ test('#3379 담은 뒤 트리: 담기 창에서 소리를 꺼 두었던 상태�
     const play = (await ytPlayers(p)).at(-1);
     assert.equal(play.mute, 1, '담기 창의 소리 꺼짐 상태를 이어 트리도 소리 없이 시작한다');
     await soundOn(p, width, '소리 켜는 단추가 보인다');
-    if (width === 1366) assert.equal((await p.locator('#seeSound').innerText()).trim(), '소리 끄기', '넓은 화면에는 소리 끄기가 남는다');
+    if (width === 1366) assert.equal(await p.locator('#seeSound').isVisible(), false, '넓은 화면은 소리가 켜지면 소리 단추가 사라진다');
     assert.deepEqual(errors, []);
     await p.context().close();
   }

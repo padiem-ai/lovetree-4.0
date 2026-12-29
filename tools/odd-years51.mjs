@@ -16,5 +16,11 @@ export const NAME_FIX = [
 // 다른 가수의 영상이 든 편(영상 하나짜리): [편, 디자인의 영상 번호, 바른 장면, 까닭]
 export const PACK_FIX = [
   ['first-h03', 'BlHv3BbBv6A', { id: 'ZncbtRo7RXs', start: 48, hit: 60, end: 74, note: 'Supernatural' }, '뉴진스의 편인데 영상은 원더걸스의 Tell Me'],
-  ['first-g39', 'gQlMMD8auMs', { id: 'FxB6_qaqHlY', start: 217.3, hit: 229.3, end: 245.3, note: 'WAY 4 LUV' }, '플레이브의 편인데 영상은 블랙핑크의 Pink Venom']
+  ['first-g39', 'gQlMMD8auMs', { id: 'FxB6_qaqHlY', start: 52, hit: 64, end: 80, note: 'WAY 4 LUV' }, '플레이브의 편인데 영상은 블랙핑크의 Pink Venom']
+];
+// 여러 장면이 든 편에서 한 장면의 구간만 고친다: [편, 영상 번호, 디자인의 값, 바른 값, 디자인의 한마디]
+export const SCENE_FIX = [
+  ['v-g39', 'FxB6_qaqHlY', { start: 225.3, hit: 229.3, end: 239.3, pause: 232.8 }, { start: 60, hit: 64, end: 74, pause: 67.5 }, 'WAY 4 LUV'],
+  ['past-g39', 'FxB6_qaqHlY', { start: 225.3, hit: 229.3, end: 235.3 }, { start: 60, hit: 64, end: 70 }, '2024 · WAY 4 LUV'],
+  ['yeo-g39', 'FxB6_qaqHlY', { start: 225.3, hit: 229.3, end: 233.3 }, { start: 60, hit: 64, end: 68 }, '이름을 찾아봤다']
 ];

@@ -165,7 +165,7 @@ const TreePage=(()=>{
  const onShelf=m=>/^s(\d{1,2}|\d{4,})$/.test(spot(m));
  const index=key=>tree.moments.findIndex(m=>m.momentKey===key);
  // 소리 단추: 좁은 화면은 소리 없이 나올 때만 [소리 켜기], 넓은 화면은 튼 뒤에 [소리 끄기] · [소리 켜기]
- const soundKey=()=>{const b=$('seeSound');b.classList.toggle('given',theirs(tree)||still());b.hidden=wide()?!screen.on:!still()||!screen.on;b.textContent=T(wide()&&!still()?'mute':'soundOn')};
+ const soundKey=()=>{const b=$('seeSound');b.classList.toggle('given',theirs(tree)||still());b.hidden=!still()||!screen.on;b.textContent=T('soundOn')};
  const writing=()=>document.activeElement===say||!!say.value.trim()||Memo.busy||wide()&&NoteWide.typing||!!Pk?.writing;
  // #3075: 재생기는 Tab 순서에서 빼고, 마우스로 눌러 초점이 들어가도 우리 단추(#seePlay)로 돌아온다.
  const screen=makeSeatPlayer($('seeSlot'),{
@@ -814,6 +814,7 @@ const TreePage=(()=>{
        for(const c of typeof Playlist==='object'?Playlist.chips:[])if(!c.hidden)box.append(LT.button('menuItem',c.textContent,()=>{closeMore();$('seeMenu').focus({preventScroll:true});c.click()}));
        if(!tree.key&&!$('treeOwn').hidden)box.append(LT.button('menuItem',$('treeOwn').textContent,()=>{closeMore();$('treeOwn').click()}));
        row(T('repeat'),loop,()=>{loop=!loop;storeLocal('loop',loop?'1':'0');paint()});row(T('shuffle'),shuffled,toggleMix);
+       if(screen.on&&!pk())row(T('soundOn'),!still(),toggleSound);
        row(T('viewWide'),view==='wide',()=>setView(view==='wide'?'normal':'wide'));row(T('viewSolo'),view==='solo',()=>setView(view==='solo'?beforeSolo:'solo'));row(T('fullscreen'),fs,toggleFs)
      }else{
        if(pk()){for(const c of typeof Playlist==='object'?Playlist.chips:[])if(!c.hidden)box.append(LT.button('menuItem',{plPut:T('pl_put'),plCut:T('pl_cut')}[c.id]||c.textContent,()=>{closeMore();c.click()}));row(T('repeat'),loop,()=>{loop=!loop;storeLocal('loop',loop?'1':'0');paint()})}else row(T('repeat'),auto,toggleLoop);
@@ -1613,7 +1614,7 @@ function commentHeadFor(r){
  // 폭이 760 을 넘나들면 ⋯ 만 맞춘다 — 다시 그리지 않으므로 재생과 쓰던 글이 그대로 남는다.
  // 넓은 화면과 좁은 화면은 자리가 달라 그것만 다시 놓는다. 쓰던 한마디가 있으면 메모 칸은 그대로 둔다.
  TalkWide.use(()=>{if(tree)paint();say.focus({preventScroll:true})});
- TreeWide.use({said(t){if(tree?.key===t.key)paintTalkCount()},make:()=>more(),whole:wholeFilm,auto:toggleLoop,days(){if(!tree)return;side=side==='days'?'':'days';paint()},
+ TreeWide.use({said(t){if(tree?.key===t.key)paintTalkCount()},make:()=>more(),whole:wholeFilm,auto:toggleLoop,sound:toggleSound,quiet:still,screenOn:()=>screen.on,days(){if(!tree)return;side=side==='days'?'':'days';paint()},
    jot:()=>jotNow(),feel,cut:()=>void cutMoment(),scissors:()=>{screen.pause();void Cut51.scissors(tree,at)},sorter:()=>Pk?.sorter(),move(){if($('momentMenu').hidden){momentMenu();$('momentMenu').dataset.mode='';void treeChooser()}},
    only(k){if(!tree)return;if(k!==-1&&Feel51.mood(now())!==k)turnBy(1);else paint()}});
  // 순간 단추 줄(39)과 전체 보기의 아래 줄: 누르면 하는 일은 지금까지의 길 그대로다. 영상 바꾸기는 ease51.js 의 swapFilm 이다(유튜브 영상인 내 순간만)

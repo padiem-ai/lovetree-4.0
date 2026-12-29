@@ -192,7 +192,7 @@ const Mine=(()=>{
     c.append(w,o);return [el('h3','mnG',GROUP_NAME[g.k]),c]})}
  };
  // 갈래마다의 줄. 차례는 SETS 와 같다. 한국어 밖의 말은 이미 옮겨 둔 가까운 이름을 쓴다
- const KO={screen:'화면',memo:'속마음',light:'밝기',pal:'AI 와 친구',record:'취향과 기록',near:'체험',land:'나라',lang:'언어와 안내',landSay:'내 나라',fans:'나를 팔로우',follow:'내가 팔로우',liked:'마음 누른 순간',said:'내가 쓴 댓글'},ko=(k,old)=>Lang.now==='ko'&&KO[k]||T(old);
+ const KO={screen:'화면',memo:'속마음',light:'밝기',pal:'AI 와 친구',record:'취향과 기록',near:'체험',land:'나라',lang:'언어와 안내',landSay:'내 나라',fans:'나를 팔로우',follow:'내가 팔로우',liked:'공감 누른 순간',said:'내가 쓴 댓글'},ko=(k,old)=>Lang.now==='ko'&&KO[k]||T(old);
  const SETS=[['screen','settings'],['open','setOpen'],['play','setPlay'],['pal','setPal'],['memo','note'],['record','taste_title'],['near','menuNear'],['land','country'],['news','alerts'],['safe','sf_title'],['lang','language']];
  const pick=(text,s)=>{const c=el('div','mnPick');c.append(el('span','',text),s);return c};
  // 댓글 보기: 트리 · 순간과 같은 네 가지, 같은 기억(talkwide.js)
