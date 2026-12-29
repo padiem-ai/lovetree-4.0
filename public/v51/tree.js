@@ -231,12 +231,13 @@ const TreePage=(()=>{
 
  // ---------- #3063 M4a(v6.17): 정면 재생 · 전체 보기 · 가운데 작은 창 ----------
  // 지금 순간을 튼다. 회전 카드처럼 모양 안에서 트는 보기는 넘어가는 동안 멈추고, 정면에 선 뒤에 소리 없이 시작한다.
- let atFrom=null;      // 57-2: 큰 메모장이 덮기 전에 보던 초. 다음 한 번의 roll 만 이 초에서 시작한다
+ let atFrom=null,rolls=0;      // 57-2: 큰 메모장이 덮기 전에 보던 초. 다음 한 번의 roll 만 이 초에서 시작한다
  function roll(keep=null){
    const m=now(),c=cast(),back=atFrom;atFrom=null;
    const clip=back!=null&&back>m.start&&!(m.end>0&&back>=m.end)?{...m,start:back,end:0}:keep&&keep.id===m.id?(longer||span==='whole')?{...m,start:keep.t,end:0}:keep.t>m.start+.5&&!(m.end>0&&keep.t>m.end-.5)?{...m,start:keep.t}:m:m;      // 카드 ↔ 왼쪽 칸으로 옮겨도 보던 자리에서 이어 튼다
    if(!c||popped){screen.play(clip);return}
-   screen.pause();c.lit(false);c.when(()=>{if(tree&&now()===m&&cast()===c)screen.play(clip)})
+   const turn=++rolls,live=()=>turn===rolls&&!!tree&&now()===m&&cast()===c;      // 그 사이에 닫거나 넘기면 틀지 않는다
+   screen.pause();c.lit(false);c.when(()=>{if(live())screen.play(clip)},live)
  }
  // [전체 보기] 에서 순간을 누르면 화면 가운데 작은 창에서 튼다. 바깥이나 ✕ 를 누르면 닫히고 멈춘다.
  function popUp(v,user=false){
@@ -1432,7 +1433,7 @@ function commentHeadFor(r){
  }
  function pick(i,play=true,chain=false){
    flushTrim();
-   clearTimeout(jump);if(!chain)jumped=0;longer=false;span='cut';bound=0;$('segGo').hidden=true;
+   rolls++;clearTimeout(jump);if(!chain)jumped=0;longer=false;span='cut';bound=0;$('segGo').hidden=true;
    if(!talkFocus){talkFocused='';talkFocusScrolled=false;replyOpen.clear()}
   if(play&&!chain&&popWanted())popUp(true);
    closeMore();
@@ -1773,7 +1774,7 @@ function commentHeadFor(r){
    card?.animate([{filter:'brightness(1)',scale:1},{filter:'brightness(1.7)',scale:1.12},{filter:'brightness(1)',scale:1}],{duration:620,iterations:3,easing:'ease-in-out'})
  },700);
  // 휴대폰의 트리 화면(pocket51.js)이 쓰는 손잡이
- const hand={get tree(){return tree},get at(){return at},get now(){return tree?now():null},screen,skin,beside,pick,choose,feel,still,autoOff,glide,label:whoLabel,get side(){return side},set side(v){side=v},order:keys=>orderWay()?.(keys),repaint(){if(tree)paint()},sound:toggleSound,halt(){screen.drop();hush=false;loud=false},
+ const hand={get tree(){return tree},get at(){return at},get now(){return tree?now():null},screen,skin,beside,pick,choose,feel,still,autoOff,glide,label:whoLabel,get side(){return side},set side(v){side=v},order:keys=>orderWay()?.(keys),repaint(){if(tree)paint()},sound:toggleSound,halt(){rolls++;screen.drop();hush=false;loud=false},
    shapes:()=>menu(),menu:()=>momentMenu(),add:()=>more(),cut(){screen.pause();void Cut51.scissors(tree,at)},rows:()=>shownTalk(),wrap(){loop=!loop;storeLocal('loop',loop?'1':'0');paint()},talked:()=>!talkLoading&&!talkFailed&&!!rowsAt};
  import('/v51/playbar51.js').then(f=>f.setup(hand),()=>{});
  // 열린 트리를 화면과 기억에서 비운다.

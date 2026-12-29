@@ -195,6 +195,21 @@ test('#3063 앞·뒤 단추: 모든 모양에서 넘기기만 하고 눌러야 �
   assert.deepEqual(dev.errors, []);
 });
 
+// 조각상 · 회전 카드는 카드가 정면에 선 뒤에 튼다. 서기 전에 닫거나 넘긴 것은 틀지 않는다(느린 휴대폰에서 영상이 저절로 틀렸다)
+test('#3376 휴대폰: 카드가 정면에 서기 전에 닫으면, 늦게 선 카드가 영상을 틀지 않는다', opts, async (t) => {
+  const { server, browser } = await start(t);
+  const dev = await device(browser, server.origin, { width: 1366 }), { p } = dev;
+  await dev.go('/v51/'); const key = await save(dev, five, { skin: 'love' });
+  await p.setViewportSize({ width: 390, height: 844 }); await open(dev, key); await wear(p, 'statue'); await p.evaluate((k) => TreePage.show(k), id(0));
+  await tapPlay(p); await until(p, () => TreePage.playing);
+  // 정면에 섰다는 소식을 붙잡아 두었다가 닫은 뒤에 보낸다
+  await p.evaluate(() => { const c = document.getElementById('treeShape').lime.el.cast; window.held = []; c.when = (f) => window.held.push(f); });
+  await press51(p, '#seeNext'); await until(p, () => window.held.length > 0 && !TreePage.playing);
+  await p.locator('#pkBar [data-k=shut]').click(); await p.evaluate(() => window.held.splice(0).forEach((f) => f())); await p.waitForTimeout(900);
+  assert.deepEqual(await p.evaluate(() => [TreePage.playing, document.getElementById('pkCine')?.hidden !== false, TreePage.at]), [false, true, 1]);
+  assert.deepEqual(dev.errors, []);
+});
+
 test('#3063 남의 트리: 순서 바꾸기와 꾸미기를 해 볼 수 있고, 나만 보이고 저장되지 않는다고 적으며, 저장 요청이 하나도 나가지 않는다(360·390·768·1366)', opts, async (t) => {
   const { server, browser } = await start(t, shared);
   const dev = await device(browser, server.origin, { width: 1366 }), { p } = dev, wrote = [], base = five.map((m) => m.momentKey), keys = () => p.evaluate(() => TreePage.tree.moments.map((m) => m.momentKey));
