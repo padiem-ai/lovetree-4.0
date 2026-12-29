@@ -4,7 +4,7 @@
 //   public/v51/know/who.json — 가수와 팀의 소개      public/v51/guess/songs.js — 뮤비 맞히기의 노래      public/v51/pal/says.js — 이 말 누가 했을까의 말(뒤에만 더한다)
 // 실행: 저장소 루트에서 node tools/merge-lab51.mjs <앞 판 실행본 폴더> <새 판 실행본 폴더>
 import { readFileSync, writeFileSync } from 'node:fs';
-import { ODD_YEARS } from './odd-years51.mjs';
+import { YEAR_FIX, NAME_FIX } from './odd-years51.mjs';
 
 const [A, B] = process.argv.slice(2); if (!A || !B) { console.error('앞 판과 새 판의 실행본 폴더를 적어 주세요'); process.exit(2); }
 const O = 'public/v51/', S = JSON.stringify, text = (p) => readFileSync(p, 'utf8'), json = (p) => JSON.parse(text(p)), three = (f, mine = f) => [json(A + '/' + f), json(B + '/' + f), json(O + mine)];
@@ -47,12 +47,13 @@ for (let i = 0, n = 0; i < 64; i += 1) {
 }
 
 // ---- 뮤비 맞히기의 노래 ----
-// 해가 공식 발매 기록과 다른 노래(odd-years51.mjs)는 해를 모르는 것(0)으로 적는다
+// 사실과 다른 해와 이름은 바로잡아 적는다(odd-years51.mjs)
 {
-  const b = json(B + '/guess/mv.json'), old = text(O + 'guess/songs.js'), head = old.slice(0, old.indexOf('export const SONGS')), odd = new Map(ODD_YEARS);
-  const rows = b.map((r) => { if (!odd.has(r[0])) return r; if (r[3] !== odd.get(r[0])) throw new Error('디자인이 해를 바꿨다. 목록에서 삭제한다: ' + r); odd.delete(r[0]); return [...r.slice(0, 3), 0, ...r.slice(4)]; });
-  if (odd.size) throw new Error('목록에만 있는 노래 ' + [...odd.keys()]);
-  writeFileSync(O + 'guess/songs.js', head + 'export const SONGS = [\n' + rows.map((r) => '  ' + S(r)).join(',\n') + '\n];\n'); console.log('노래', rows.length, '해를 비운 것', ODD_YEARS.length);
+  const b = json(B + '/guess/mv.json'), old = text(O + 'guess/songs.js'), head = old.slice(0, old.indexOf('export const SONGS'));
+  const fix = (r, table, at, what) => { const x = table.find((t) => t[0] === r[0]); if (!x) return r; if (r[at] !== x[1]) throw new Error('디자인이 ' + what + '를 바꿨다. 목록에서 삭제한다: ' + r); return r.map((v, i) => (i === at ? x[2] : v)); };
+  for (const [id] of [...YEAR_FIX, ...NAME_FIX]) if (!b.some((r) => r[0] === id)) throw new Error('목록에만 있는 노래 ' + id);
+  const rows = b.map((r) => fix(fix(r, YEAR_FIX, 3, '해'), NAME_FIX, 1, '이름'));
+  writeFileSync(O + 'guess/songs.js', head + 'export const SONGS = [\n' + rows.map((r) => '  ' + S(r)).join(',\n') + '\n];\n'); console.log('노래', rows.length, '바로잡은 것', YEAR_FIX.length + NAME_FIX.length);
 }
 
 // ---- 이 말, 누가 했을까? ----

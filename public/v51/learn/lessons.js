@@ -364,7 +364,7 @@ export const LESSONS = {
    {q:'#seat.on #tMap',say:'멤버 지도예요. 어느 자리에 누가 있는지 봐요'},
    {q:'#seat.on #stick',say:'응원봉을 켜고 꺼요'},
    {q:'#seat.on #dance9',wait:1,say:'보던 이 춤을 내 캐릭터가 바로 따라 추게 해요'},
-   {q:'#seat.on #invite9',wait:1,say:'옆자리 초대예요. 친구는 가입하지 않아도 내 옆에 앉아요'},
+   {q:'#seat.on #invite9',wait:1,say:'옆자리 초대예요. 받은 친구는 가입하지 않아도 같은 장면에서 봐요'},
    {q:'#seat.on #share',say:'공유예요. 친구도 이 자리로 바로 와요'},
    {q:'#seat.on #tOff',say:'소리가 안 맞는 자리는 한 번 눌러 알려 주세요. 러브트리가 고칠게요'},
    {q:'#seat.on #src',say:'원본 영상으로 가요'},

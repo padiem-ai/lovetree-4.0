@@ -78,6 +78,9 @@ export const ROWS={
  "stop-h03":[
   {"id":"js1CtxSY38I","start":118.9,"hit":128.9,"end":143.9,"note":"Attention"}
  ],
+ "first-h03":[
+  {"id":"ZncbtRo7RXs","start":48,"hit":60,"end":74,"note":"Supernatural"}
+ ],
  "stop-g04":[
   {"id":"MjCZfZfucEc","start":42.6,"hit":53.6,"end":65.6,"note":"LOCO"}
  ],
@@ -308,6 +311,9 @@ export const ROWS={
  ],
  "stop-g39":[
   {"id":"8L001YT4k6k","start":125.6,"hit":139.6,"end":151.6,"note":"BBUU!"}
+ ],
+ "first-g39":[
+  {"id":"FxB6_qaqHlY","start":217.3,"hit":229.3,"end":245.3,"note":"WAY 4 LUV"}
  ],
  "stop-g24":[
   {"id":"KqE0P1qMtQg","start":36.4,"hit":45.4,"end":59.4,"note":"Back to Life"}
@@ -1725,6 +1731,7 @@ export const ROWS={
  "v-h16":[
   {"id":"2NlNEj2mCIg","start":56,"hit":60,"end":70,"note":"약속해요","pause":63.5,"tell":"‘약속해요’","q":["‘약속해요’ 뮤비가 나온 해는?"],"opts":[["2015년","2016년","2017년","2018년"]],"answer":3},
   {"id":"FD2mik4V5EE","start":56,"hit":60,"end":70,"note":"봄바람","pause":63.5,"tell":"‘봄바람’","q":["‘봄바람’ 뮤비가 나온 해는?"],"opts":[["2015년","2016년","2017년","2018년"]],"answer":3},
+  {"id":"mSnz7g0J-eA","start":56,"hit":60,"end":70,"note":"Beautiful (Part.3)","pause":63.5,"tell":"‘Beautiful (Part.3)’","q":["‘Beautiful (Part.3)’ 뮤비가 나온 해는?"],"opts":[["2022년","2023년","2024년","2025년"]],"answer":0},
   {"id":"pmMjkMtpnTc","start":27.1,"hit":31.1,"end":41.1,"note":"BOOMERANG","pause":34.6,"tell":"‘BOOMERANG’","q":["‘BOOMERANG’ 뮤비가 나온 해는?"],"opts":[["2018년","2019년","2020년","2021년"]],"answer":0},
   {"id":"EVaV7AwqBWg","start":55.3,"hit":59.3,"end":69.3,"note":"에너제틱","pause":62.8,"tell":"‘에너제틱’","q":["‘에너제틱’ 뮤비가 나온 해는?"],"opts":[["2014년","2015년","2016년","2017년"]],"answer":3},
   {"id":"XwGqz8BhHho","start":56,"hit":60,"end":70,"note":"활활","pause":63.5,"tell":"‘활활’","q":["‘활활’ 뮤비가 나온 해는?"],"opts":[["2017년","2018년","2019년","2020년"]],"answer":0}

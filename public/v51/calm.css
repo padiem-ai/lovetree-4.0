@@ -54,8 +54,8 @@ html:has(#door:not([hidden])) #homeTop #aiGo:not(:hover,[aria-expanded=true]){ba
  #menu{z-index:5;height:var(--foot);background:var(--bg);border-top:1px solid var(--rule)}
  #menu [data-do=trees]{display:none}
  #menu [data-do=top]{order:0}#menu [data-do=browse]{order:1}#menu [data-do=near]{order:2}#menu [data-do=games]{order:3}#menu .add{order:4}#menu [data-do=space]{order:5}
- #menu button,#menu .add{font-size:12px;letter-spacing:-.04em;background:none;box-shadow:none}#menu .add{color:inherit}#menu button:not([aria-current=page]):not(.add){color:color-mix(in srgb,var(--ink) 62%,transparent)}
- #menu button.now{background:none}
+ #menu button,#menu .add{font-size:12px;letter-spacing:-.04em;background:none;box-shadow:none}#menu .add{color:inherit}#menu button:not([aria-current=page]):not(.add){color:color-mix(in srgb,var(--ink) 65%,transparent)}
+ #menu button.now,#menu button[aria-current=page]{background:var(--hush)}
  #menu span{max-width:100%;white-space:normal;text-align:center;overflow-wrap:anywhere}html:not(:lang(ko)) #menu span{line-height:1.12}
  #menu .add:hover{background:none;color:var(--ink)}
  #menu [aria-current=page]{color:var(--ink);font-weight:800}#menu [aria-current=page] i{color:var(--ink)}
