@@ -272,6 +272,7 @@
 | `lt72.door.pull`, `lt72.door.tap` | 대문의 사진을 끌어 본 적, 친구를 눌러 본 적이 있는지(같은 안내를 다시 하지 않으려고) |
 | `lt72.openAsked` | 트리를 모두에게 공개하기 전에 한 번 물었다는 표시 |
 | `lt72.how.…`, `lt72.tip.…`, `lt72.walk.…`, `lt72.brandHintSeen`, `lt72.rlHint`, `lt.wallTold`, `lt72.aiSay` | 안내를 이미 보았다는 표시와 다음에 보일 한마디의 차례 |
+| `lt72.feelAsk.…` | 트리에서 느낌 안내를 이미 보았을 때, 같은 회원이 다시 안내받지 않도록 이 기기에만 둠. 나가면 지움 |
 | `lt72.learn.did`, `lt72.learn.hi`, `lt72.learn.auto`, `lt72.learn.chain`, `lt72.learn.speed`, `lt72.learn.turn` | 처음 배우기(즐기는 법): 다 본 단원, "처음이죠?"를 보인 메뉴, 안내가 저절로 나온 체험 화면, 이어 보던 단원, 손가락 빠르기, 다음에 보여 줄 공연의 차례. 서버로 보내지 않음 |
 | `vip1633.ahead`, `vip1633.loop`, `vip1633.sort`, `vip1633.ticketMat`, `vip1633.autoTold`, `vip1633.stickTold`, `vip1633.howTold`, `vip1633.eyeTap`, `vip1633.turned` | 다가가기의 보기 설정(영상이 뜨는 데 걸린 시간, 반복, 공연 차례, 티켓 종이)과 안내를 보았다는 표시 |
 | `lt5.preview.settings`, `lt5.sample.db`, `lt5.sample.session` | 서버 없이 도는 미리 보기 층의 값(7절) |

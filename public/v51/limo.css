@@ -11,7 +11,7 @@
 #limoBall.new::after{content:"";position:absolute;right:4px;top:6px;width:14px;height:14px;border-radius:50%;background:#ff5d7e;border:3px solid var(--bg)}
 #aiGo{position:relative}#aiGo.new::after{content:"";position:absolute;right:3px;top:3px;width:9px;height:9px;border-radius:50%;background:#ff5d7e}
 /* 화면마다의 자리와 크기. 가리면 안 되는 때(담기 · 심기 · 넘겨 보기 · 창)에는 숨는다. */
-@media(min-width:761px){html:has(#treePage:not([hidden])) #limoBall{width:56px;height:56px;right:10px;display:none!important}html:has(#treePage.bigStage:not([hidden])) #limoBall,html:has(#mapAll:not([hidden])) #limoBall{bottom:128px}}
+@media(min-width:761px){html:has(#treePage:not([hidden])) #limoBall{width:56px;height:56px;right:10px}html:has(#treePage.bigStage:not([hidden])) #limoBall,html:has(#mapAll:not([hidden])) #limoBall{bottom:128px}}
 @media(max-width:760px){#limoBall{width:60px;height:60px;right:10px;bottom:calc(74px + env(safe-area-inset-bottom,0px))}html:has(#treePage:not([hidden])) #limoBall{width:52px;height:52px}html:has(#treePage:is(.bigStage,.held,.scened,.wide):not([hidden])) #limoBall,html:has(#mapAll:not([hidden])) #limoBall{display:none}}
 html:has(#composer:not([hidden]),#planting:not([hidden]),#reel:not([hidden]),#askBox:not([hidden]),dialog[open],#treePage.lpFull:not([hidden])) #limoBall,html.popOn #limoBall{display:none}
 #limo.probe,#limo.probe *{pointer-events:none!important}
