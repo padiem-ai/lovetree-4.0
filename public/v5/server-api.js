@@ -1046,6 +1046,8 @@ async function http(path,{method='GET',body,retry=true,first=true,headers={},sil
   return got?.comment||null;
  }
  async function like(p){
+  // 친구 · 추천 트리(s0 · s1000 …)의 순간은 서버에 없다. 5.1 은 내 체험 기록에 남긴다
+  if(FIVE_ONE()&&/^s(\d{1,2}|\d{4,})$/.test(p.treeKey))return (await import('/v51/hearts51.js')).flip(p.treeKey,p.momentKey,p.on===true);
   await ready();
   const on=p.on===true,mineTree=()=>FIVE_ONE()&&(doc?.trees||[]).some(t=>t.id===p.treeKey);
   let shareId=await shareFor(p.treeKey);

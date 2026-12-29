@@ -160,6 +160,7 @@ const TreePage=(()=>{
  const now=()=>tree.moments[at];
  const shelf=()=>/^s\d{1,2}$|^s\d{4,}$/.test(tree?.given||'')?tree.given:'';      // #3185: 추천 트리 번호(s1…) — words 화면 자료가 이 번호에 붙는다
  const spot=(m=now())=>m.home?.key||tree.key||shelf();            // 댓글 · 마음 · 메모가 붙는 트리 번호
+ const onShelf=m=>/^s(\d{1,2}|\d{4,})$/.test(spot(m));
  const index=key=>tree.moments.findIndex(m=>m.momentKey===key);
  // 소리 단추: 좁은 화면은 소리 없이 나올 때만 [소리 켜기], 넓은 화면은 튼 뒤에 [소리 끄기] · [소리 켜기]
  const soundKey=()=>{const b=$('seeSound');b.classList.toggle('given',theirs(tree)||still());b.hidden=wide()?!screen.on:!still()||!screen.on;b.textContent=T(wide()&&!still()?'mute':'soundOn')};
@@ -1011,6 +1012,7 @@ const TreePage=(()=>{
    else $('seePrev').disabled=$('seeNext').disabled=n<2;
    if(!atBox.hidden)atBox.querySelectorAll('button').forEach((b,i)=>b.setAttribute('aria-pressed',String(i===at)));
    Newly.paint(tree,at,i=>choose(i));      // 오늘 담은 것: 내 트리에만(newly.js)
+   if(Store.nick&&m.liked===undefined&&onShelf(m))void import('/v51/hearts51.js').then(h=>h.fill(spot(m),m,()=>{if(tree)paint()}),()=>{});
    if(wide()&&TreeWide.old)$('seeLike').replaceChildren(T('heart2'),LT.el('b','n',m.likes?String(m.likes):''));else if(wide()){const h=LT.el('span');h.innerHTML=icon('heart');$('seeLike').replaceChildren(h.firstElementChild,LT.el('span','',Lang.now==='ko'?'공감':T('heart2')),LT.el('b','n',m.likes?String(m.likes):''))}else $('seeLike').textContent=T('heart2')+(m.likes?' '+m.likes:'');$('seeLike').setAttribute('aria-pressed',!!m.liked);
    $('seeTalk').textContent=T('comment')+(said?' '+said:'');$('seeTalk').ariaLabel=T('talkSeeMoment')+(said?' '+said:'');$('seeTalk').setAttribute('aria-pressed',side==='talk');
    $('seeLoop').setAttribute('aria-pressed',String(auto));$('seeMix').setAttribute('aria-pressed',String(shuffled));paintOrder(m,n);$('treePage').classList.toggle('folded',noteFolded()&&strip==='memo');
@@ -1677,7 +1679,7 @@ function commentHeadFor(r){
    if(likeBusy)return;
    const m=now(),wasLiked=!!m.liked,wasLikes=Number(m.likes)||0,on=!wasLiked;
    likeBusy=true;
-   m.liked=on;m.likes=Math.max(0,wasLikes+(on?1:-1));
+   m.liked=on;m.likes=onShelf(m)?0:Math.max(0,wasLikes+(on?1:-1));      // 친구 · 추천 트리는 수를 셀 수 없어 적지 않는다
    if(tree)paint();
    $('seeLike').setAttribute('aria-busy','true');
    try{
