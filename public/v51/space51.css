@@ -84,8 +84,8 @@ html:not([data-more]) #space header :is(#spMore,#spGather),html:not([data-more])
 .spList{display:grid;gap:2px;width:100%;margin-top:8px}.spList .spRow{display:flex;align-items:center;gap:12px;min-height:56px;padding:4px 8px;border-radius:16px;text-align:left;font-size:17px;font-weight:700;overflow-wrap:anywhere}.spList .spRow:hover{background:var(--hush)}.spList .spRow .avatar{width:44px;height:44px;font-size:19px}
 .spSay{margin:14px 0;color:var(--soft);font-size:16px}.spSay button{min-height:44px;color:var(--ink)}
 /* ---------- 담기: 느낌과 한 줄 ---------- */
-#capSay{margin:0;font-size:20px;font-weight:780;letter-spacing:-.045em;line-height:1.35;word-break:var(--wrap,keep-all)}
-#capSay[hidden],#capInto[hidden],#scene #undo[hidden]{display:none}
+
+#capInto[hidden],#scene #undo[hidden]{display:none}
 #composer #memo{min-height:44px}#scene #save{min-height:44px}#scene #buttons #undo{min-width:44px;min-height:44px}
 #capInto{width:100%;min-width:0}#capInto>b{display:block;margin-bottom:8px;color:var(--soft);font-size:15px;font-weight:680}
 /* ---------- 오늘 담은 것 ---------- */
@@ -106,7 +106,6 @@ html:not([data-more]) #space header :is(#spMore,#spGather),html:not([data-more])
  .typing #loveePage{bottom:0}
 }
 @media(orientation:portrait) and (max-height:700px){#composer #detail{gap:8px}#composer #sentence{height:48px;min-height:0}}
-@media(max-height:550px) and (orientation:landscape){#capSay{font-size:17px}}
 
 @media(max-width:350px){#loveePage .loveeTop{gap:6px}#loveePage .loveeTop>.avatar{width:48px;height:48px;font-size:21px}}
 @media(max-width:359px){#space:lang(ko) .spSide{flex-wrap:wrap}}
