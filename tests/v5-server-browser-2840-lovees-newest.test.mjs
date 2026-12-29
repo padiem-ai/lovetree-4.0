@@ -22,7 +22,7 @@ test('#3376 러비 목록 [새로]: 이름이 늘 [새로]이고, 나라를 고�
   // 누르기 전부터 이름이 [새로]다
   assert.deepEqual(await p.locator('#lvSort button').allTextContents(), ['인기 순위', '새로', '팔로우 중']);
   await p.locator('#lvSort [data-k="new"]').click();
-  await p.waitForFunction(() => document.querySelectorAll('#lvBody .lvOne').length > 0 && [...document.querySelectorAll('#lvSort button')].some((b) => b.textContent === '새로'), null, { timeout: 10000 });
+  await p.waitForFunction(() => document.querySelector('#lvBody .lvOne .lvName')?.textContent === 'lovee_08', null, { timeout: 10000 });      // 서버의 답이 와서 차례가 바뀔 때까지 기다린다
   assert.deepEqual(await p.locator('#loveesPage .siftSay').textContent(), '최근에 첫 트리를 공개한 러비부터. 러비는 러브트리를 쓰는 사람이에요');
   assert.equal((await p.locator('#lvBody .lvOne .lvName').allTextContents())[0], 'lovee_08', '서버가 준 새 차례를 그대로 쓴다');
   assert.ok(asked.includes('newest'), '서버에 sort=newest 를 묻는다: ' + asked.join(','));
