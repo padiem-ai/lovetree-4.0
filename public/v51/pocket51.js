@@ -368,7 +368,7 @@ export function setup(a) {
   const tornFace = () => { const n = own() ? (tree().loose || []).length : 0; trayB.hidden = !n; trayB.textContent = T('looseNotes') + ' ' + n; tearB.hidden = !own() || !pad.value.trim(); if (sheet?.n.classList.contains('tray') && !n) sheetOff(); };
   // 속마음의 모양과 종류(look12.js): 넓은 화면의 notewide.js 와 같은 한 벌을 쓴다. 종류를 고르면 쓰는 칸의 색과 무늬가 바뀐다
   const shapeUi = { open: false }, shape9 = el('span', 'mkShapes'), kind9 = el('div', 'mkIn'), padBig = button('pkWide', '', () => openBig());
-  shape9.setAttribute('role', 'group'); shape9.ariaLabel = T('r12_shapes'); padBig.type = 'button'; padBig.title = padBig.ariaLabel = '크게 쓰기';
+  shape9.setAttribute('role', 'group'); shape9.ariaLabel = T('r12_shapes'); padBig.type = 'button'; padBig.title = padBig.ariaLabel = T('writeBig');
   padBig.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/></svg>';
   async function openBig() { if (!can() || !(await put())) return; try { await ensureLook(); } catch { /* 큰 메모장은 모양 파일 없이도 연다 */ } NoteWide.openPad(now()?.momentKey); }
   function drawLook() {
