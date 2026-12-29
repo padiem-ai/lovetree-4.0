@@ -510,6 +510,8 @@ const TreePage=(()=>{
    loading=mark;let ready=false;
    try{
    if(typeof Safe==='object')void Safe.ready();
+   // 댓글 머리줄과 번역은 트리에서만 쓴다. 트리를 읽는 동안 함께 준비한다.
+   void loadCommentHead();
    const seat11=pocket();
    flushTrim();
    if(trims.size){
@@ -1791,4 +1793,3 @@ function commentHeadFor(r){
    spot:key=>{const m=tree?.moments.find(x=>x.momentKey===key);return m?spot(m):''},seek:t=>{if(screen.on)screen.seek(Math.max(0,t))},hear,setAnniversary,get time(){return screen.time},get on(){return screen.on},
    get tree(){return tree},get at(){return at},get now(){return tree?now():null},get playing(){return screen.playing()}}
 })();
-void loadCommentHead();

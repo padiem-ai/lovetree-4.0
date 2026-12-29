@@ -3,7 +3,6 @@
 import {esc} from '/v5/limone/views/kit.js';
 import {landOptions} from './world.js';
 import {keeper,mood} from './pals51.js';
-import {DISCOVER_MIN_MOMENTS as ENOUGH} from '/v41/first-tree-guide.mjs';
 const clock=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');
 const mixed=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
 // 고른 나라. '내 나라 보이기' 동의를 켠 사람의 것만 계정에 남기고(sent), 그 밖에는 이 창을 닫을 때까지 이 화면에만 둔다.
@@ -109,7 +108,18 @@ export function rounds(k){
   const rest=(say,...list)=>show(r,null,{say},list),setting=[T('kn_trees'),()=>{k.shut();LT.me({focus:'match'})}],again=[T('kn_again'),()=>kin(r),true];
   if(!Store.nick)return rest(T('kn_ask'),[T('logIn'),()=>LT.login(),true]);
   rest(T('kn_wait'));const live=alive();
-  let got;try{got=await account.kin()}catch{if(live())rest(T('listLoadFailed'),[T('loadFailedRetry'),()=>kin(r),true]);return}
+  let got,minimum;
+  try{
+   got=await account.kin();
+   // 트리를 골라야 할 때만 4.1 안내의 공개 기준을 읽는다.
+   if(live()&&got.on&&!got.trees){
+    const guide=await import('/v41/first-tree-guide.mjs');
+    minimum=guide.DISCOVER_MIN_MOMENTS;
+   }
+  }catch{
+   if(live())rest(T('listLoadFailed'),[T('loadFailedRetry'),()=>kin(r),true]);
+   return
+  }
   if(!live())return;
   const mine=Store.trees.filter(t=>!t.play&&t.moments.some(m=>!m.out));
   // 처음은 꺼짐이다. 켜면 전에 고른 트리를 쓰고, 고른 것이 없으면 공개한 내 트리로 시작한다(서버가 나만 보기를 뺀다. 트리 고르기에서 바꾼다).
@@ -119,7 +129,7 @@ export function rounds(k){
    catch(e){if(here()&&!k.sanctionErr(e)){b.disabled=false;LT.toast(T('pleaseTryAgain'))}return}
    if(here())kin(r)},true]);
   if(!got.trees){
-   const full=mine.filter(t=>t.moments.length>=ENOUGH);let ready;
+   const full=mine.filter(t=>t.moments.length>=minimum);let ready;
    if(!full.length)return rest(T('youNeedAPublicTree'),[T('saveMyMoment'),()=>{k.shut();setTimeout(()=>Composer.open(),160)},true]);
    // 공개했지만 아직 고르지 않은 트리가 있으면 고르게 하고, 없으면 하나를 골라 공개한다.
    try{const [old,list]=await Promise.all([account.matchPrefs(),account.matchTrees()]);ready=list.some(t=>t.open&&!old.treeIds.includes(t.id)&&full.some(x=>x.key===t.id))}catch{ready=false}

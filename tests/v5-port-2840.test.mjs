@@ -409,6 +409,27 @@ test('#3000 대체 순서: 고른 말에 없는 열쇠는 en → ko 순으로 �
   assert.ok(run(en.context, "T('ltFakeOnlyKo')").startsWith('한국어에만 있는 새 문구'), 'en 에 없으면 ko 값');
 });
 
+test('#3135 속도 표는 주소마다 조건을 나누고 빠지거나 겹친 회차를 거부한다', async () => {
+  const { routes, summarize } = await import('../tools/v51-speed.mjs');
+  const paths = routes(fileURLToPath(root));
+  assert.equal(new Set(paths).size, paths.length);
+  for (const path of ['/v51/', '/v51/door', '/v51/tree', '/v51/p/*', '/v51/reel', '/v51/vip/onair/', '/v51/agent/tree/']) {
+    assert.ok(paths.includes(path), path);
+  }
+  const rows = [90, 20, 10, 40, 30].map((fcp, i) => ({
+    build: 'sample', path: '/v51/', role: 'guest', width: 390, net: 'fast', round: i + 1,
+    fcp, load: 150 - fcp, ready: 200 - fcp, bytes: fcp * 100, requests: 2, status: 200, errors: 0
+  }));
+  const both = rows.concat(rows.map(row => ({ ...row, role: 'member', load: 600 })));
+  const table = summarize(both);
+  assert.equal(table.length, 2);
+  assert.deepEqual(table.map(t => [t.fcp, t.load, t.ready, t.bytes, t.requests]), [[30, 120, 170, 3000, 2], [30, 600, 170, 3000, 2]]);
+  assert.throws(() => summarize(rows.slice(1)));
+  assert.throws(() => summarize([...rows.slice(1), rows[1]]));
+  assert.throws(() => summarize([{ ...rows[0], ready: null }, ...rows.slice(1)]));
+  assert.throws(() => summarize([{ ...rows[0], status: 404 }, ...rows.slice(1)]));
+});
+
 test('#3115 5.1 앱 설치 자료: 매니페스트는 /v51/을 열고 서비스 워커는 /v51/ 범위이며 4.1 설치 자료는 그대로다', async () => {
   const root = new URL('../public/', import.meta.url);
   const read = (rel) => readFile(new URL(rel, root), 'utf8');
