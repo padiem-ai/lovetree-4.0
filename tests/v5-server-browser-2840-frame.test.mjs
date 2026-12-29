@@ -43,7 +43,7 @@ test('#3213 01·02 머리줄과 아래 메뉴: 390·768·1366 에서 단추의 �
   assert.deepEqual(fails, [], '누름 칸 걸림·작음·겹침·넘침 0');
 
   // 휴대폰: 담기 50×36, 지금 화면의 밑줄 없음, 큰 글씨 탭 22px, 알림말은 아래에서 92px
-  // 고르지 않은 탭(pale)은 디자인의 30% 가 아니라 65%: 디자인 물음의 답 19 '글자는 잘 읽히게, 대비 4.5 이상으로'. 아래 메뉴(rest)는 디자인 값 그대로
+  // 고르지 않은 탭(pale)은 디자인의 30% 가 아니라 65%: 디자인 물음의 답 19 '글자는 잘 읽히게, 대비 4.5 이상으로'. 아래 메뉴(rest)도 62% 에서 65% 로: 옅은 글자 네 곳을 4.5 이상으로 올려 달라는 디자인 담당의 답(12-29)
   const { p } = me; await p.setViewportSize({ width: 390, height: 844 }); await p.waitForTimeout(150);
   const low = await p.evaluate(() => {
     const box = (q) => { const r = document.querySelector(q).getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; }, css = (q, k) => getComputedStyle(document.querySelector(q))[k], alpha = (c) => +(/\/ ([\d.]+)\)/.exec(c)?.[1] || 1);
@@ -51,7 +51,7 @@ test('#3213 01·02 머리줄과 아래 메뉴: 390·768·1366 에서 단추의 �
     return { add: box('#menu .add i'), now: css('#menu [aria-current=page] span', 'boxShadow'), tab: css('#lookTabs [aria-current=page]', 'boxShadow'), size: css('#lookTabs button', 'fontSize'), tabs: box('#lookTabs')[1],
       pale: alpha(css('#lookTabs button:not([aria-current])', 'color')), rest: alpha(css('#menu [data-do=space]', 'color')), addInk: css('#menu .add', 'color') === css('body', 'color'), toast: Math.round(innerHeight - t.bottom) };
   });
-  assert.deepEqual(low, { add: [50, 36], now: 'none', tab: 'none', size: '22px', tabs: 54, pale: 0.65, rest: 0.62, addInk: true, toast: 92 });
+  assert.deepEqual(low, { add: [50, 36], now: 'none', tab: 'none', size: '22px', tabs: 54, pale: 0.65, rest: 0.65, addInk: true, toast: 92 });
   assert.deepEqual([guest.errors, me.errors], [[], []], '화면 오류 0');
 });
 
