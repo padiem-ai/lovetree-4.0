@@ -47,7 +47,7 @@ textarea#memo,textarea#memo.tall{width:100%;height:calc(2.7em + 30px);min-height
 .examples{scrollbar-width:none}
 @media(max-width:760px){
  #composerTop{gap:8px;padding-inline:12px}#composerTop #person,#composerTop #existingName{flex:1 1 0;min-width:0}
- #composerTop #person{height:45px;border-width:5px 0;font-size:16px;padding-inline:13px;border-radius:13px/18px}#composerTop #close{flex:none;width:34px;height:34px}#composerTop #close::after{inset:-5px}
+ #composerTop #person{height:44px!important;min-height:44px;box-sizing:border-box;border:0;font-size:16px;padding-inline:13px;border-radius:13px/18px;background-color:transparent;background-image:linear-gradient(color-mix(in srgb,var(--ink) 6%,transparent),color-mix(in srgb,var(--ink) 6%,transparent));background-size:100% 35px;background-position:center;background-repeat:no-repeat}#composerTop #person:focus{background-image:linear-gradient(color-mix(in srgb,var(--ink) 6%,transparent),color-mix(in srgb,var(--ink) 6%,transparent))}#composerTop #close{flex:none;width:34px;height:34px}#composerTop #close::after{inset:-5px}
  #composer #inputs,#composer #detail{min-height:290px}#cutText:before{width:32px;height:32px}
  textarea#memo,textarea#memo.tall{font-size:17px;height:calc(2.7em + 24px);padding-top:11px;background-position:14px 13px}
  #screen[data-tall="1"]~#writer #inputs{padding:8px 12px;gap:8px;border:0;background:none}#screen[data-tall="1"]~#writer #two{gap:10px}#screen[data-tall="1"]~#writer :is(#tap,#whole){height:52px}#screen[data-tall="1"]~#writer #urlBox{height:42px}#screen[data-tall="1"]~#writer #stackRow{margin-top:6px}

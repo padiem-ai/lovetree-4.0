@@ -291,6 +291,6 @@ test('11판 휴대폰 이야기: 속마음 모양은 속마음 단추 하나로 
   assert.equal(await p.locator('#pkCine .pcMemo').getAttribute('data-view'), 'sub', '고른 모양이 속마음 단추에 반영된다');
   await p.locator('#pkMemo .mkTop button').last().click();
   await reloadTree37(dev, key); await pocketPlay(p); await p.locator('#pkCine .pcMemo').waitFor();
-  assert.equal(await p.locator('#pkCine .pcMemo').getAttribute('data-view'), 'sub', '새로고침 뒤에도 남는다');
+  await p.locator('#pkCine .pcMemo[data-view=sub]').waitFor({ timeout: 10000 });      // 새로고침 뒤에도 남는다. 모양 파일(look12.js)은 이야기를 연 뒤에 받는다
   assert.deepEqual(dev.errors, []);
 });

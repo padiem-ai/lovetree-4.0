@@ -7,8 +7,8 @@ const News=(()=>{
  let list=[],last=0,had=0,tab='all',loading=false,failed=false;
  // 서버는 목록을 줄 때 읽음으로 적는다. 종을 열기 직전의 안 읽은 수만큼 맨 위 줄을 새것으로 두고, 창을 닫을 때 걷는다.
  const newly=new Set();let first=true;
- // #3063 묶음 3: 종을 열면 초점이 목록 안으로, Esc 로 닫으면 연 종으로(lang.js 의 Reach).
- const hide=()=>{if(!pop.hidden){newly.clear();first=true;list=list.map(n=>({...n,read:true}))}pop.hidden=true;Reach.gone(pop)};
+ // #3063 묶음 3: 종을 열면 초점이 목록 안으로, 닫으면 연 종으로 돌린다.
+ const hide=(restore=true)=>{if(!pop.hidden){newly.clear();first=true;list=list.map(n=>({...n,read:true}))}pop.hidden=true;Reach.gone(pop);if(restore)anchor?.focus({preventScroll:true});anchor=null};
  pop.setAttribute('role','dialog');pop.ariaLabel=T('alerts');
  for(const [k,x] of [['haspopup','dialog'],['controls','bellPop'],['expanded','false']])bell.setAttribute('aria-'+k,x);
  bell.insertAdjacentHTML('afterbegin',icon('bell'));
@@ -112,8 +112,9 @@ const News=(()=>{
  const draw=()=>Reach.hold(pop,fill);
  const TABS=[['all',()=>T('toMe')],['fol',()=>T('follow')],['notice',()=>T(Lang.now==='ko'?'door51_notices':'notices')]];
  function fill(){
-   const shown=list.filter(n=>!Mine.off(n.kind)),head=LT.el('header');head.append(LT.el('h3','',T('alerts')));
-   if(shown.some(n=>!n.read))head.append(LT.button('plain',T('readAll'),()=>read()));
+    const shown=list.filter(n=>!Mine.off(n.kind)),head=LT.el('header');head.append(LT.el('h3','',T('alerts')));
+    if(shown.some(n=>!n.read))head.append(LT.button('plain',T('readAll'),()=>read()));
+    head.append(LT.button('bellX','✕',()=>hide(true),T('close')));
    const tabs=LT.el('div','bellTabs');tabs.setAttribute('role','group');tabs.ariaLabel=T('alerts');
    for(const [k,name] of TABS){
      const b=LT.button('',name(),()=>{tab=k;if(k==='fol')void follows();draw();pop.querySelector('.bellTabs [aria-pressed=true]').focus()}),dot=k==='all'?shown.some(n=>!n.read):k==='notice'&&!!Notices.left();
@@ -129,9 +130,9 @@ const News=(()=>{
        b.append(t);
        return b
      }
-     const b=LT.button('news'+(fresh(n)?' new':''),'',()=>{hide();read(n.ids);if(n.kind==='follow'){LT.lovee(n.who);return}const opt={};if(n.momentKey)opt.at=n.momentKey;if((n.kind==='comment'||n.kind==='reply')&&n.commentId)opt.comment=n.commentId;LT.go('/tree?t='+n.treeKey,opt);if(n.momentKey)TreePage.twinkle()});
+     const b=LT.button('news'+(fresh(n)?' new':''),'',()=>{hide(false);read(n.ids);if(n.kind==='follow'){LT.lovee(n.who);return}const opt={};if(n.momentKey)opt.at=n.momentKey;if((n.kind==='comment'||n.kind==='reply')&&n.commentId)opt.comment=n.commentId;LT.go('/tree?t='+n.treeKey,opt);if(n.momentKey)TreePage.twinkle()});
      const t=LT.el('span');t.append(LT.el('b','',what[n.kind](n)),LT.el('small','',LT.ago(n.at)));
-     const img=n.kind==='follow'?Lovee.avatar(n.who):n.video?LT.pic(LT.el('img'),{id:n.video}):Object.assign(LT.el('img','face'),{src:LT.lemon(n.characterId)});img.alt='';b.append(img,t);return b
+      const img=n.kind==='follow'?Lovee.avatar(n.who):n.video?LT.pic(LT.el('img'),{id:n.video}):Object.assign(LT.el('img','face'),{src:LT.lemon(n.characterId)});if(img.tagName==='IMG')img.alt='';b.append(img,t);return b
    });
    const foot=LT.el('footer');
    for(const [v,text] of [['now',T('rightAway')],['daily',T('onceADay')]]){
@@ -153,7 +154,8 @@ const News=(()=>{
    look()
  };
  bell.onclick=()=>toggle(bell);
- document.addEventListener('pointerdown',e=>{if(!pop.contains(e.target)&&!(anchor&&e.composedPath().includes(anchor)))hide()});
+ pop.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();hide()}});
+ document.addEventListener('pointerdown',e=>{if(!pop.contains(e.target)&&!(anchor&&e.composedPath().includes(anchor))){hide(pop.contains(document.activeElement))}});
  setInterval(()=>{if(!document.hidden)look(false)},15000);
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)look(false)});
  return {look,read,toggle,list(){member();return list.slice()},watch(f){member();watchers.add(f);f(list);return ()=>watchers.delete(f)}}
