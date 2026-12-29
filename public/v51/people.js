@@ -168,9 +168,9 @@ const Places=(()=>{
   return out
  }
  function strip(x){
-  const box=LT.el('div','loveeCovers lvStrip'),rows=cuts([...x.ts,...(scenes.get(x.who)||[])]),spare=rows.splice(4);
+  const box=LT.el('div',x.crew?'lvStrip':'loveeCovers lvStrip'),rows=cuts([...x.ts,...(scenes.get(x.who)||[])]),spare=rows.splice(4);
   const shot=({t,m})=>{
-   const k=LT.button(m.vertical?'up':'','',()=>LT.go('/tree?t='+encodeURIComponent(t.key),{at:m.momentKey,play:true}),LT.list(LT.line(m)||t.name,x.who));k.dataset.f='scene '+m.momentKey;
+   const k=LT.button(m.vertical?'up':'','',()=>LT.go(x.crew?'/tree?g='+encodeURIComponent(t.key):'/tree?t='+encodeURIComponent(t.key),{at:m.momentKey,play:true}),LT.list(LT.line(m)||t.name,x.who));k.dataset.f='scene '+m.momentKey;
    const img=LT.el('img');img.alt='';img.addEventListener('error',()=>setTimeout(()=>{if(img.onerror||img.naturalWidth)return;const y=spare.shift();if(y)k.replaceWith(shot(y))},0));img.addEventListener('load',()=>setTimeout(()=>{if(!img.onload&&img.naturalWidth<=120&&spare.length&&k.isConnected)k.replaceWith(shot(spare.shift()))},0));k.append(LT.pic(img,m));return k
   };
   box.append(...rows.map(shot));box.dataset.n=rows.length;return box
@@ -187,19 +187,20 @@ const Places=(()=>{
  const taste=ts=>{const n=new Map();for(const t of ts)for(const m of t.moments)if(!m.out)for(const p of new Set(People.of(m)))n.set(p,(n.get(p)||0)+1);return [...n].sort((a,b)=>b[1]-a[1]).map(x=>x[0])};
  function loveeCard(x){
   const d=LT.el('article','lvOne loveeTop'),nums=LT.el('span'),info=LT.el('p');d.dataset.lovee=x.who;
-  const name=LT.button('lvName',x.who,()=>LT.go(x.who===Store.nick?'/space':'/lovee?n='+encodeURIComponent(x.who)));name.dataset.f='name '+x.who;
+  const name=LT.button('lvName',x.who,()=>LT.go(x.crew?'/tree?g='+encodeURIComponent(x.ts[0].key):x.who===Store.nick?'/space':'/lovee?n='+encodeURIComponent(x.who)));name.dataset.f='name '+x.who;
+  if(x.crew)name.append(LT.el('i','crewOn','러브트리 친구'));      // 러브트리가 만든 캐릭터다. 회원이 아니다
   const count=()=>{nums.textContent=LT.list(T('treesN',x.trees),x.fans?T('followersN',x.fans):'')};count();info.append(nums);
   x.likes.slice(0,2).forEach((p,i)=>{const b=LT.button('',People.name(p),()=>LT.go('/p/'+p));b.dataset.f='tag '+x.who+' '+p;info.append(i?', ':' · ',b)});
   const s=x.ready?strip(x):null;
   if(s?.children.length)d.append(s);
   d.append(name);
-  if(x.who!==Store.nick){
+  if(!x.crew&&x.who!==Store.nick){
    const f=followBtn(x.who,false,on=>{x.fans=Math.max(0,x.fans+(on?1:-1));count();following()});
    f.dataset.f='follow '+x.who;d.append(f)
   }
-  if(typeof Safe==='object')Safe.lovee(d,x);
+  if(!x.crew&&typeof Safe==='object')Safe.lovee(d,x);
   d.append(info);
-  if(x.ready&&(s?.children.length||0)<4&&!scenes.has(x.who)&&Pool.live()){d.lovee=x;nearby.observe(d)}
+  if(!x.crew&&x.ready&&(s?.children.length||0)<4&&!scenes.has(x.who)&&Pool.live()){d.lovee=x;nearby.observe(d)}
   return d
  }
  // 맨 위 [팔로우 중] 줄: 러비 목록(서버가 차단·숨김을 뺀 것)에 있는 사람만. 얼굴은 그 러비가 멈춘 첫 장면이고, 누르면 그 러비의 화면으로 간다.
@@ -220,7 +221,9 @@ const Places=(()=>{
   if(hadCards)body.querySelectorAll('.lvTrouble').forEach(x=>x.remove());
   else body.replaceChildren(wait());
   following();chips();
-  let rows=null,byWho=new Map(),subFailed=false,pubFailed=false,ready=false,order=null,own=0,moreFailed=false;scenes.clear();
+  let rows=null,byWho=new Map(),subFailed=false,pubFailed=false,ready=false,order=null,own=0,moreFailed=false,crewRows=[];scenes.clear();
+  // 러브트리 친구들(crew51.js): 회원이 아니라 러브트리가 만든 캐릭터다. 한국어 화면에서만 넣고, 서버에는 만들지 않는다
+  const crewList=list=>{const by=new Map();for(const t of list){t.moments=(t.moments||[]).filter(m=>!m.out);(by.get(t.crew)||by.set(t.crew,[]).get(t.crew)).push(t)}return [...by].map(([who,ts])=>({who,crew:true,fans:0,trees:ts.length,ts,likes:[],ready:true}))};
   // 새로 · 나라는 서버의 사람 목록 차례를 따른다. 못 읽으면 보이던 카드를 두고 다시 시도를 얹는다.
   lvTurn=async()=>{
    const n=++own,land=lvLand,sort=lvSort;moreFailed=false;chips();
@@ -230,9 +233,9 @@ const Places=(()=>{
   };
   lvDraw=()=>{
    chips();if(!rows)return;
-   const all=lvRows=rows.map(r=>{r.ts=byWho.get(r.who)||[];r.likes=taste(r.ts);r.ready=ready;return r}).filter(r=>!Safe.hidesWho(r.who));
+   const all=lvRows=[...rows.map(r=>{r.ts=byWho.get(r.who)||[];r.likes=taste(r.ts);r.ready=ready;return r}),...crewRows].filter(r=>!Safe.hidesWho(r.who));
    const score=x=>x.fans+x.ts.reduce((n,t)=>n+likesOf(t),0),w=lvWords.trim().toLowerCase(),people=People.find(w);
-   const list=all.filter(x=>(lvSort!=='mine'||follows.has(x.who))&&(!lvLand||moreFailed||!order||order.has(x.who))&&(!w||x.who.toLowerCase().includes(w)||x.likes.some(p=>people.includes(p)))).sort((a,b)=>score(b)-score(a)||b.fans-a.fans||b.trees-a.trees),place=x=>order?.get(x.who)??Infinity;
+   const list=all.filter(x=>(lvSort!=='mine'||follows.has(x.who))&&(!lvLand||moreFailed||!order||order.has(x.who))&&(!w||x.who.toLowerCase().includes(w)||x.likes.some(p=>people.includes(p)))).sort((a,b)=>score(b)-score(a)||b.fans-a.fans||(a.crew?(b.crew?0:1):(b.crew?-1:0))||b.trees-a.trees),place=x=>order?.get(x.who)??Infinity;      // 같은 점수면 회원인 러비를 먼저, 캐릭터인 러브트리 친구는 그다음(친구끼리는 트리 수 차례)
    if(lvSort==='new'&&order)list.sort((a,b)=>place(a)-place(b)||0);
    const n=lvSort==='followers'&&!w?Math.min(3,list.filter(x=>score(x)>0).length):0;
    // 다시 그려도 누르던 단추에 초점을 돌려준다
@@ -243,6 +246,7 @@ const Places=(()=>{
    if(held)[...body.querySelectorAll('[data-f]')].find(b=>b.dataset.f===held)?.focus({preventScroll:true});
    following()
   };
+  if(Lang.now==='ko')import('/v51/crew51.js').then(m=>m.load()).then(list=>{if(!here())return;crewRows=crewList(list);lvDraw()}).catch(()=>{});
   const fans=account.lovees(),mine=account.follows(),pub=catalog(false);
   mine.catch(()=>{if(!here())return;subFailed=true;lvDraw()});
   pub.then(()=>{if(!here())return;for(const t of trees)byWho.set(who2(t),[...(byWho.get(who2(t))||[]),t]);ready=true;lvDraw()}).catch(()=>{if(!here())return;pubFailed=true;lvDraw()});
