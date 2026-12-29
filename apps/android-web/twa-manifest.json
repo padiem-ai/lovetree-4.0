@@ -35,6 +35,15 @@
   "isMetaQuest": false,
   "fullScopeUrl": "https://lovetree.padiem.net/v51/",
   "minSdkVersion": 24,
+  "shareTarget": {
+    "action": "https://lovetree.padiem.net/v51/share/",
+    "method": "GET",
+    "params": {
+      "title": "title",
+      "text": "text",
+      "url": "url"
+    }
+  },
   "orientation": "default",
   "fingerprints": [],
   "additionalTrustedOrigins": [],

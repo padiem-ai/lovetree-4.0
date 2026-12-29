@@ -12,6 +12,7 @@
 
 - Bubblewrap 이 만든 평범한 안드로이드 프로젝트다(Android Gradle Plugin 8.9.1, compileSdk·targetSdk 36, minSdk 24).
 - TWA 는 크롬으로 웹앱을 여는 껍데기 앱이다. 화면은 5.1 그대로이고, 앱 아이콘 이름표·첫 화면·상태 줄 색만 안드로이드 쪽에서 정한다.
+- 웹 매니페스트에 `share_target`(`/v51/share/`)이 있으면 Bubblewrap 이 안드로이드 공유 받기(`android.intent.action.SEND`, `text/plain`)도 함께 넣는다. 그래서 휴대폰 유튜브 [공유] 목록에 러브트리가 뜬다(안드로이드 쪽 구현은 5.1 쪽 `/v51/share/` 착지 쪽이 받는다).
 - `apps/android-web/` 안의 다음 파일은 **저장소에 넣지 않는다**(`.gitignore` 로 막음): `*.keystore`, `*.jks`, `*.apk`, `*.aab`, `build/`, `app/build/`, `local.properties`, 비밀번호 메모.
 
 ## 2. 만드는 법

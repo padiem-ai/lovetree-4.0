@@ -22,11 +22,18 @@ test('#789 ③ TWA 프로젝트: 앱 번호·여는 주소·이름·색이 정�
   assert.equal(m.iconUrl, 'https://lovetree.padiem.net/v41/icons/icon-512.png');
   assert.equal(m.maskableIconUrl, 'https://lovetree.padiem.net/v51/icons/icon-512-maskable.png');
   assert.equal(m.signingKey.path, 'android-test.keystore', '시험용 서명 열쇠만 가리킨다');
+  // #789 ①: 매니페스트의 share_target 이 안드로이드 공유 받기에도 들어간다.
+  assert.deepEqual(m.shareTarget, { action: 'https://lovetree.padiem.net/v51/share/', method: 'GET', params: { title: 'title', text: 'text', url: 'url' } });
+  const androidManifest = await readFile(new URL('app/src/main/AndroidManifest.xml', web), 'utf8');
+  assert.ok(androidManifest.includes('android.intent.action.SEND'), '안드로이드 공유 받기(ACTION_SEND)');
+  assert.ok(androidManifest.includes('android:mimeType="text/plain"'), '공유 글(text/plain) 받기');
+  assert.ok(androidManifest.includes('android.support.customtabs.trusted.METADATA_SHARE_TARGET'), '공유 대상 주소 자리');
   const gradle = await readFile(new URL('app/build.gradle', web), 'utf8');
   assert.ok(gradle.includes('applicationId "net.padiem.lovetree"'));
   assert.ok(gradle.includes("hostName: 'lovetree.padiem.net'"));
   assert.ok(gradle.includes("launchUrl: '/v51/'"));
   assert.equal(gradle.includes('127.0.0.1'), false, '빌드 파일에 시험용 임시 주소가 남지 않는다');
+  assert.ok(gradle.includes('https://lovetree.padiem.net/v51/share/'), '안드로이드 공유 대상 주소가 운영 주소다');
   assert.ok(existsSync(new URL('app/src/main/AndroidManifest.xml', web)));
   assert.ok(existsSync(new URL('docs/app-android.md', root)), '만드는 법·올리는 법 문서');
 });
