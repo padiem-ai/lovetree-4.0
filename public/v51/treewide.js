@@ -144,7 +144,7 @@ const TreeWide=(()=>{
  function drawVisit(t){
   shutSay();const mine=!!t.mine,still=quiet(t),ghost=!mine&&!still,[,memo]=strips();
   role.hidden=still;role.className=mine?'mine':'look';role.innerHTML=mine?'':EYE;role.append(T(mine?'myTree':'tw_look'));role.title=mine?'':T('tw_lookSay');
-  ghosts.hidden=!ghost;if(ghost&&!ghosts.firstChild)ghosts.append(...SAY.map(([name,text])=>{const b=button('vLock','',e=>tell(text,e.currentTarget));b.type='button';b.innerHTML=LOCK;b.append(name);return b}));
+  ghosts.hidden=!ghost||!old;if(ghost&&!ghosts.firstChild)ghosts.append(...SAY.map(([name,text])=>{const b=button('vLock','',e=>tell(text,e.currentTarget));b.type='button';b.innerHTML=LOCK;b.append(name);return b}));
   if(!on())return;
   // 남의 트리의 [메모]: 주인이 공개한 메모가 있을 때만, 누구의 메모인지 적는다
   const who=typeof t.who==='string'&&!t.who.startsWith('lemon:')?t.who:'';memo.hidden=noMemo(t);memo.textContent=ko&&!old?'속마음':ghost&&who&&!memo.hidden?T('memoOf',who.length>7?who.slice(0,6)+'…':who):T('note')

@@ -13,7 +13,7 @@
 #safe .sfGo{min-height:44px;height:54px;border-radius:18px;font-size:17px;font-weight:800}.sfGo:disabled{opacity:.45}
 #safe .sfDetail{min-height:44px;width:100%;border-radius:18px;padding:0 14px;background:var(--card);color:var(--ink)}
 .sfDots{flex:none;width:44px;height:44px;min-width:44px;min-height:44px;padding:0;border-radius:50%;display:inline-grid;place-items:center;background:none;color:var(--soft)}.sfDots svg{width:20px;height:20px}.sfDots[hidden]{display:none}
-#safeTree{margin-left:4px}
+#safeTree{margin-left:0}
 /* 릴의 ⋯: 사람 이름 옆. 오른쪽 단추 줄에 더하면 짧은 화면에서 맨 위 단추가 가려진다. */
 #rlFoot:has(>#rl_safe) #rlWho{display:inline-flex;max-width:calc(100% - 50px);vertical-align:middle}#rl_safe{margin:-4px 0 -4px 6px;vertical-align:middle}
 /* 순간 카드의 ⋯: 글 오른쪽 아래. 글은 그 앞에서 줄인다. */
