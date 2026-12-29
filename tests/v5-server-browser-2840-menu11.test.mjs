@@ -106,9 +106,13 @@ test('#3376 순위 주소: 회원과 손님 모두 /v51/rank 로 들어오면 �
     assert.equal(await p.evaluate(() => location.search), '', '물음표가 붙어도 오류 없이 순간 화면');
     assert.equal(await p.evaluate(() => document.getElementById('moments').hidden), false);
     assert.deepEqual(dev.errors, [], width + ': 회원 오류 0'); await dev.ctx.close();
-    const guest = await page(browser, server.origin, { width });
+    // 손님: 주소를 열기 전부터 공개 목록 길을 세고, 가입 창의 안내가 순간 화면 까닭과 같은지 본다
+    const guest = await page(browser, server.origin, { width }), asked = { shares: 0, regions: 0, people: 0 };
+    guest.p.on('request', (r) => { const m = /\/api\/community\/(shares|regions|people)(?:\/|\?|$)/.exec(new URL(r.url()).pathname); if (m) asked[m[1]]++; });
     await guest.go('/v51/rank'); await guest.p.locator('#join[open]').waitFor({ timeout: 20000 });
     assert.equal(await guest.p.evaluate(() => location.pathname), '/v51/', '손님은 순간 화면 대신 대문에 선다');
+    assert.deepEqual([asked.shares, asked.regions, asked.people], [0, 0, 0], width + ': 손님은 공개 목록을 부르지 않는다 ' + JSON.stringify(asked));
+    assert.deepEqual([await guest.p.locator('#joinName').innerText(), await guest.p.locator('#joinSay').innerText()], ['러비들이 멈춘 순간', '들어오면 이어서 볼 수 있어요'], width + ': 손님 가입 창 안내');
     assert.deepEqual(guest.errors, [], width + ': 손님 오류 0'); await guest.ctx.close();
   }
 });
