@@ -57,7 +57,9 @@ async function scan(t) {
   if (n && globalThis.TreePage?.tree === t && !document.getElementById('treePage')?.hidden) globalThis.TreePage.repaint();
 }
 // 트리를 읽자마자: 남의 것은 빼고, 내 것은 표시만
-const fit = (t) => t ? (t.mine ? own(t) : prune(t)) : t;
+// 공유 주소로 연 내 트리는 mine 이 아직 없을 수 있다. 내 책장에 있는 트리면 순간을 빼지 않는다
+const ours = (t) => !!t.mine || (typeof Store === 'object' && !!t.key && !!Store.trees?.some?.((x) => x?.key === t.key));
+const fit = (t) => t ? (ours(t) ? own(t) : prune(t)) : t;
 // 그림까지 사라진 것(비공개 · 지워짐). 다른 사이트에서 못 틀게만 막은 것은 그림이 그대로 있다
 const gray = (id) => bad.has(id) && ![101, 150, 401].includes(bad.get(id));
 const ART = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180"><rect width="320" height="180" fill="#e9e4d8"/><g transform="translate(112 34)"><path d="M44 18Q36-6 80-3 73 21 44 18" fill="#8dbf74"/><ellipse cx="48" cy="56" rx="46" ry="39" fill="#f3e3a0"/><g fill="none" stroke="#5a4a3a" stroke-width="3.600" stroke-linecap="round"><path d="M22 54q7 6 14 0M54 54q7 6 14 0M41 67q4 3 8 0"/></g><text x="98" y="22" font-family="sans-serif" font-size="24" font-weight="700" fill="#a89a80">z</text><text x="114" y="6" font-family="sans-serif" font-size="17" font-weight="700" fill="#b9ac94">z</text></g><text x="160" y="160" text-anchor="middle" font-family="Pretendard,sans-serif" font-size="16" font-weight="700" fill="#6d6353">지금은 볼 수 없는 영상</text></svg>').replace(/[()']/g, (c) => '%' + c.charCodeAt(0).toString(16));

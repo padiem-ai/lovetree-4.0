@@ -19,6 +19,8 @@ test('#3376 볼 수 없는 영상: 내 트리는 자리와 속마음을 남기�
   await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && TreePage.tree.moments.some((m) => m.gone), null, { timeout: 9000 });
   await p.waitForFunction((id) => (localStorage.getItem('lt72.ytBad') || '').includes(id), GONE_ID, { timeout: 3000 });
   const got = await p.evaluate((GONE_ID) => { const ms = TreePage.tree.moments; return { n: ms.length, ids: ms.map((m) => m.id), memo: ms.find((m) => m.id === GONE_ID).memo, gone: ms.find((m) => m.id === GONE_ID).gone, keys: Object.keys(ms.find((m) => m.id === GONE_ID)), stored: JSON.parse(localStorage.getItem('lt72.ytBad') || '{}')[GONE_ID] }; }, GONE_ID);
+  const fit = await p.evaluate(({ k, bad, live }) => { const make = (key) => ({ key, mine: false, moments: [{ id: live }, { id: bad }] }); return { ours: Gone51.fit(make(k)).moments.length, other: Gone51.fit(make('other-tree-key')).moments.length }; }, { k: key, bad: GONE_ID, live: LIVE1 });
+  assert.deepEqual(fit, { ours: 2, other: 1 }, '내 책장에 있는 트리는 mine 이 없어도 순간을 빼지 않는다');
   assert.deepEqual([got.n, got.ids], [3, [LIVE1, GONE_ID, LIVE2]], '내 트리는 순간을 그대로 둔다'); assert.equal(got.memo, '사라진 영상 메모', '속마음은 그대로');
   assert.equal(got.gone, 404); assert.ok(!got.keys.includes('gone') && !got.keys.includes('out'), '표시는 서버로 가지 않는 눈에 안 띄는 값'); assert.equal(got.stored?.[0], 404, '기기에 번호와 확인한 날만 적는다');
   await p.evaluate(() => TreePage.show('v51-gone-00002')); await p.waitForTimeout(200);
