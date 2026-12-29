@@ -19,12 +19,12 @@ const Moments=(()=>{
    const got=Store.nick?await account.browse():{trees:[],follows:[]};
    follows=Array.isArray(got.follows)?got.follows:[];
    const pub=(Array.isArray(got.trees)?got.trees:[]).filter(t=>t&&Array.isArray(t.moments));
-   const real=pub.some(t=>t.moments.some(m=>!m.out));
+   const real=pub.some(t=>t.moments.some(m=>!m.out&&!globalThis.Gone51?.has?.(m.id)));
    if(!real&&typeof Data51==='object')await Data51.all();   // #3194: 예시 카드는 순간 전체로 — 미리보기면 트리마다 세 장뿐이다
    const site=typeof SITE==='object'&&SITE&&Array.isArray(SITE.trees)?SITE.trees:[];
    const examples=real?[]:site.map((t,i)=>({...t,key:'s'+i,shelf:true,name:t.title||t.name,who:'lemon:'+t.characterId}));
    const trees=[...pub,...examples];
-   all=trees.flatMap(t=>t.moments.filter(m=>!m.out).map(m=>({m,t,who:People.of(m),likes:m.likes||0})));
+   all=trees.flatMap(t=>t.moments.filter(m=>!m.out&&!globalThis.Gone51?.has?.(m.id)).map(m=>({m,t,who:People.of(m),likes:m.likes||0})));
    for(let i=all.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[all[i],all[j]]=[all[j],all[i]]}
    ranks=new Map();extra=[];loaded=performance.now();owner=Store.nick||''
  }

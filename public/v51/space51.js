@@ -11,7 +11,7 @@ const Space51=(()=>{
  const TONES=['#a84f5d','#4265a8','#906b5a','#6f8a76','#58728e','#8c6d83','#a06d59','#68748c'],BARE='#8fbf78';
  const pick=(k,list,d)=>list.includes(readLocal(k))?readLocal(k):d,own=()=>ServerApi.mode()==='server';
  let fold='',tab=pick('spaceTab',['recent','trees','moments',...(Lang.now==='ko'?['near']:[])],'trees'),msort=pick('spaceMoments',['day','recent','name'],'day'),rack=readLocal('plotSort')==='shelf',sort=pick('spaceSort',['recent','name','many'],'recent'),term='',notes=false,turn=0,heads=0,who='';
- const shown=t=>t.moments.filter(m=>!m.out),when=m=>m.at||m.put||0,latest=t=>Math.max(0,...t.moments.map(when)),go=(t,m)=>LT.go('/tree?t='+encodeURIComponent(t.key),m?{at:m.momentKey,play:true}:{play:true});
+ const shown=t=>t.moments.filter(m=>!m.out&&!globalThis.Gone51?.has?.(m.id)),when=m=>m.at||m.put||0,latest=t=>Math.max(0,...t.moments.map(when)),go=(t,m)=>LT.go('/tree?t='+encodeURIComponent(t.key),m?{at:m.momentKey,play:true}:{play:true});
  const pic=m=>{const i=LT.pic(el('img'),{...m,thumb:true});i.alt='';i.loading='lazy';return i};
  // ---------- 머리 ----------
  const me=el('div'),face=button('spFace','',()=>LT.me()),photo=el('img'),words=el('div'),name=el('b','spName'),counts=el('p'),fans=button('spCount','',()=>folk('fans')),mine=button('spCount','',()=>folk('mine')),grown=el('span'),fix=button('line small spEdit','',()=>LT.me());
@@ -127,7 +127,7 @@ const Space51=(()=>{
    }
  }
  // ---------- 내 트리: 서재 ----------
- const coverOf=t=>t.cover?.id&&t.moments.find(m=>m.momentKey===t.cover.id&&!m.out)||shown(t)[0];
+ const coverOf=t=>t.cover?.id&&t.moments.find(m=>m.momentKey===t.cover.id&&!m.out&&!globalThis.Gone51?.has?.(m.id))||shown(t)[0];
  const room=()=>{const wide=plots.clientWidth||innerWidth;return [wide<560?6:Math.max(4,Math.floor((wide-60)/150)),innerWidth>760].join()};
  let laid='',again=0;addEventListener('resize',()=>{clearTimeout(again);again=setTimeout(()=>{if(tab==='trees'&&rack&&!page.hidden&&plots.querySelector('.spShelf')&&room()!==laid)draw()},80)});      // 너비가 바뀌면 한 단에 꽂는 수를 다시 센다
  function shelf(ts){
@@ -207,7 +207,7 @@ const Space51=(()=>{
  // 성적표 창(report11.js). 글이 한국어뿐이라 다른 말의 화면은 전의 기록 창을 그대로 쓴다
  const record=(id='',tab='report')=>void (Lang.now==='ko'?import('/v51/report11.js'):import('/v51/journey.js')).then(async j=>{await j.ready;j.open(id,tab)},()=>LT.toast(T('listLoadFailed'),[T('loadFailedRetry'),()=>record(id,tab)]));
  const atOf=m=>when(m)||Date.now(),day0=t=>new Date(t).setHours(0,0,0,0);
- function kept(ts=Store.trees){const seen=new Set();return ts.flatMap(t=>t.moments.filter(m=>!m.out||m.memo).map(m=>({m,t,at:atOf(m),mine:true}))).filter(x=>{const k=x.m.id+' '+x.m.start;return !seen.has(k)&&seen.add(k)}).sort((a,b)=>a.at-b.at)}
+ function kept(ts=Store.trees){const seen=new Set();return ts.flatMap(t=>t.moments.filter(m=>(!m.out&&!globalThis.Gone51?.has?.(m.id))||m.memo).map(m=>({m,t,at:atOf(m),mine:true}))).filter(x=>{const k=x.m.id+' '+x.m.start;return !seen.has(k)&&seen.add(k)}).sort((a,b)=>a.at-b.at)}
  const span=l=>l.length?Math.round((day0(l.at(-1).at)-day0(l[0].at))/DAY)+1:0;
  const crowd=()=>{const by=new Map();for(const x of kept())for(const p of People.wide(x.m,x.t))by.set(p,(by.get(p)||0)+1);return [...by].sort((a,b)=>b[1]-a[1])};      // [[사람, 순간 수]] 많은 차례
  function fell(id){

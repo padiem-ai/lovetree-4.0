@@ -23,7 +23,7 @@ const Ranks=(()=>{
    if(mom()){
      const items=(await counted(k)).slice(0,60),trees=new Map(),out=[];
      await Pool.each([...new Set(items.map(r=>String(r.shareId||'')))],async id=>{const t=await Pool.whole(id).catch(()=>null);if(t)trees.set(id,t)});
-     for(const r of items){const t=trees.get(String(r.shareId||'')),m=t?.moments.find(x=>x.momentKey===String(r.momentId||''));if(m)out.push({m,t,likes:r.hearts,people:0})}
+     for(const r of items){const t=trees.get(String(r.shareId||'')),m=t?.moments.find(x=>x.momentKey===String(r.momentId||''));if(m&&!globalThis.Gone51?.has?.(m.id))out.push({m,t,likes:r.hearts,people:0})}
      return out.sort((x,y)=>y.likes-x.likes||x.m.momentKey.localeCompare(y.m.momentKey))
    }
    const where=tab==='lands'?land:'';if(tab==='lands'&&!where)return [];
@@ -49,13 +49,13 @@ const Ranks=(()=>{
  // 한 사람이 한 쪽을 다 채우지 않게: 한 쪽에 세 개까지, 넘치면 다음 쪽 앞으로
  const spread=l=>{const out=[],rest=l.slice();let size=FIRST;while(rest.length){const n=new Map(),now=[];for(let i=0;i<rest.length&&now.length<size;){const k=folk(rest[i])[0]||rest[i].m.id,c=n.get(k)||0;if(c<3){n.set(k,c+1);now.push(...rest.splice(i,1))}else i++}if(now.length<size)now.push(...rest.splice(0,size-now.length));out.push(...now);size=STEP}return out};
  function all(){
-   let l=(got[key()]||[]).filter(x=>x.play||Safe.shows(x.t,x.m));if(!mom())return l;
+   let l=(got[key()]||[]).filter(x=>x.play||(Safe.shows(x.t,x.m)&&!(x.m&&globalThis.Gone51?.has?.(x.m.id))));if(!mom())return l;
    if(tab==='gems')l=l.filter(x=>!x.m.whole).sort((a,b)=>a.likes-b.likes||(a.m.at||0)-(b.m.at||0));
    if(tab==='again')l=l.filter(x=>(x.m.at||0)>0&&x.m.at<Date.now()-WEEK);
    return once(l)
  }
  const list=()=>{const l=all();return !mom()?l:person?l.filter(x=>fit(x)):spread(l.filter(x=>fit(x)))};
- const given=()=>(typeof SITE==='object'&&Array.isArray(SITE?.trees)?SITE.trees:[]).flatMap((t,i)=>(t.moments||[]).filter(m=>!m.out&&!m.gone).map(m=>({m,t:{...t,key:'s'+i,shelf:true,name:t.title||t.name},likes:0,people:0,free:true})));
+ const given=()=>(typeof SITE==='object'&&Array.isArray(SITE?.trees)?SITE.trees:[]).flatMap((t,i)=>(t.moments||[]).filter(m=>!m.out&&!m.gone&&!globalThis.Gone51?.has?.(m.id)).map(m=>({m,t:{...t,key:'s'+i,shelf:true,name:t.title||t.name},likes:0,people:0,free:true})));
  // ---------- 그림 ----------
  const open=x=>x.play?Packs51.hello(x.play):LT.go(Card.way(x.t),x.tree?{play:true}:{at:x.m.momentKey,play:true});
  // 이름이 똑같은 순간이 여럿이면 영상 제목으로 가른다
