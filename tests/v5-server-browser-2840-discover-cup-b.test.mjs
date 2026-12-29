@@ -648,11 +648,17 @@ test('#3063 목록 오류: 연결 끊김·3초 지연·500 에서 불러오는 �
     if (modeW === '500') return r.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: { code: 'test_failure' } }) });
     return r.continue();
   });
-  const t0 = Date.now();
+  // 사람이 보는 것을 잰다: 계정을 읽는 동안에는 첫 문서의 부팅 화면이, 그 뒤에는 목록 자리가 '불러오는 중'이라고 한다. 둘 사이에 빈 화면이 없어야 한다
+  await w.addInitScript(() => {
+    const seen = window.__wait = { first: 0, blank: 0 }, says = (id) => { const e = document.getElementById(id); return !!e && e.checkVisibility() && /불러오는 중/.test(e.textContent); };
+    const look = () => { if (says('boot') || says('mmNone') || document.querySelector('#mmGrid .mCard')) seen.first ||= performance.now(); else if (seen.first) seen.blank += 1; requestAnimationFrame(look); };
+    requestAnimationFrame(look);
+  });
   const nav = wide.go('/v51/moments');
   await w.waitForFunction(() => { const n = document.getElementById('mmNone'); return n && !n.hidden && /불러오는 중/.test(n.textContent); }, null, { timeout: 2500, polling: 'raf' });
-  const seenLoading = Date.now() - t0;
-  assert.ok(seenLoading < 1400, '1366 순간 3초 지연: 빈 화면 대신 불러오는 중 — ' + seenLoading + 'ms');
+  const seen = await w.evaluate(() => window.__wait);
+  assert.ok(seen.first > 0 && seen.first < 1400, '1366 순간 3초 지연: 빈 화면 대신 불러오는 중 — ' + Math.round(seen.first) + 'ms');
+  assert.equal(seen.blank, 0, '1366 순간: 불러오는 중이 뜬 뒤 빈 화면이 끼지 않는다');
   assert.equal(await w.evaluate(() => /아직 순간이 없어요/.test(document.getElementById('mmNone').textContent)), false, '1366 순간: 지연 중 정말 없음이라고 하지 않는다');
   await nav;
   await w.waitForFunction(() => document.querySelectorAll('#mmGrid .mCard').length > 0, null, { timeout: 10000 });

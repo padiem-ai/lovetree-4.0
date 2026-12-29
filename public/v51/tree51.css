@@ -210,3 +210,6 @@ body>#shapeMenu{position:fixed!important;z-index:9800!important;overflow:auto;ov
 #momentMenu .menuScroll [hidden]{display:none!important}
 #momentMenu .menuFind,#momentMenu .menuName{width:100%;box-sizing:border-box;min-height:44px;padding:0 12px;border:1px solid var(--rule);border-radius:11px;background:var(--surface);color:var(--ink);font:inherit;font-size:15px}
 #momentMenu .menuNew{display:flex;flex-direction:column;gap:6px}
+/* 놀이 결과의 시각 핀: 누름 칸만 44px. 재생기와 재생 줄 사이가 28px 이라 핀이 있을 때 막대 칸을 44px 로 한다 */
+#treePage.ended #see>#seg:has(.hitPin){height:44px}
+#treePage.ended #segTrack .hitPin::after{inset:calc(50% - 22px)}

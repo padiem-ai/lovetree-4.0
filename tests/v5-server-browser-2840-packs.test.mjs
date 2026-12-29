@@ -164,3 +164,21 @@ test('#3213 끝난 퀴즈는 맞힌 개수를 몇 개 가운데 몇 개로 알�
   assert.equal(got.expect, got.outcome, '맞힌 개수를 몇 개 가운데 몇 개로'); assert.equal(got.cap, got.expect, '끝 그림에도 같은 말'); assert.match(got.stored, /^정답 \d+ \/ 8$/);
   assert.deepEqual(dev.errors, []);
 });
+
+test('#3376 편 결과 화면: 시각 핀의 누름 칸은 44px 이고 재생기 · 재생 줄과 겹치지 않으며, [원본 보기] 줄은 아래 칸에 덮이지 않는다', opts, async (t) => {
+  const { server, browser } = await start(t);
+  for (const [width, height] of [[1366, 900], [768, 1024]]) {
+    const dev = await device(browser, server.origin, { width }), { p } = dev; await seen(p); await p.setViewportSize({ width, height });
+    await dev.go('/v51/door'); await until(p, () => typeof Packs51 === 'object'); await p.evaluate(() => Packs51.start('stop-g21'));      // 유튜브 대역의 영상은 60초라, 핀이 막대 안에 놓이는 편을 쓴다
+    await box(p).locator('.sc-film iframe').waitFor(); await until(p, () => window.__yt.players.at(-1).getCurrentTime() > window.__yt.loads.at(-1).start + 0.3);
+    await box(p).locator('.answers .main').click(); await press(p, '결과 보기'); await ended(p); await p.locator('#segTrack .hitPin').first().waitFor(); await p.waitForTimeout(1200);
+    const pin = await p.evaluate(() => {
+      const b = document.querySelector('#segTrack .hitPin'), r = b.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2;
+      return [[-21, 0], [21, 0], [0, -21], [0, 21]].map(([dx, dy]) => { const e = document.elementFromPoint(x + dx, y + dy); return e === b || b.contains(e); });
+    });
+    assert.deepEqual(pin, [true, true, true, true], width + ': 핀 누름 칸 44');
+    const found = await p.evaluate(auditHitOwners, { within: '#treePage' }), mine = (name) => /부터 재생|원본 보기|이어 보기|소리|더 보기|5초|구간 반복/.test(name);
+    assert.deepEqual([found.small.filter(mine), found.misses.filter((m) => mine(m.name)).map((m) => m.name), found.overlaps.filter((o) => mine(o.a) || mine(o.b))], [[], [], []], width + ': 덮이거나 겹치는 누름 칸이 없다');
+    assert.deepEqual(dev.errors, []); await dev.ctx.close();
+  }
+});

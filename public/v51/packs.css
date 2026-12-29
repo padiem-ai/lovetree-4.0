@@ -1,5 +1,6 @@
 /* #3180 놀이의 편 — 끝 화면의 한마디 · 다른 사람들 · 다음 놀이(고르는 창은 limone/packs51.css) */
 #packEnd{flex:none;order:99;grid-column:1/-1;width:100%;min-width:0;box-sizing:border-box;padding:6px 0 26px}
+/* 윗줄 단추의 누름 칸을 덮지 않게 */#treePage.ended #packEnd{margin-top:4px}
 #packEnd .pkPal{display:flex;align-items:center;gap:10px;margin:0 0 14px;font-size:17px;letter-spacing:-.04em;word-break:keep-all}#packEnd .pkPal img{flex:none;width:38px;height:38px;object-fit:contain}#packEnd .pkPal b{flex:none;font-weight:800}
 #packEnd .pkTalk{display:grid;gap:8px;margin:0 0 18px;justify-items:start}#packEnd .pkTalk[hidden]{display:none}#packEnd .pkTalk p{display:flex;align-items:center;gap:9px;margin:0;padding:7px 15px 7px 8px;border-radius:22px;background:color-mix(in srgb,var(--ink) 8%,transparent);font-size:16px;letter-spacing:-.04em;word-break:keep-all}#packEnd .pkTalk img{width:28px;height:28px;object-fit:contain}#packEnd .pkTalk small{flex:none;color:var(--soft);font-size:13.5px}
 #packEnd .pkTold{margin:0 0 16px;font-size:19px;font-weight:780;letter-spacing:-.045em;word-break:keep-all}#packEnd .pkTold[hidden]{display:none}
