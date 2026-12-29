@@ -18,9 +18,12 @@ test('#3376 러비 목록의 러브트리 친구: 11판처럼 목록에 섞여 �
     await p.locator('#lvBody .lvOne .crewOn').waitFor({ timeout: 20000 });
     const card = await p.evaluate(() => {
       const c = document.querySelector('#lvBody .lvOne'), b = c.querySelector('.crewOn'), n = c.querySelector('.lvName'), s = getComputedStyle(b), strip = c.querySelector('.lvStrip');
-      return { cards: document.querySelectorAll('#lvBody .lvOne').length, name: n.childNodes[0].textContent, badge: b.textContent, bg: s.backgroundColor, color: s.color, follow: c.querySelectorAll('.cardFollow').length, dots: c.querySelectorAll('.lvDots').length, strip: !!strip && !c.querySelector('.loveeCovers'), shots: [...c.querySelectorAll('.lvStrip button')].length, info: c.querySelector('p')?.textContent || '', wide: document.documentElement.scrollWidth > innerWidth };
+      return { cards: document.querySelectorAll('#lvBody .lvOne').length, name: n.childNodes[0].textContent, badge: b.textContent, bg: s.backgroundColor, color: s.color, follow: c.querySelectorAll('.cardFollow').length, dots: c.querySelectorAll('.lvDots').length, cols: getComputedStyle(c).gridTemplateColumns.split(' ').length, nameW: Math.round(n.getBoundingClientRect().width), cardW: Math.round(c.getBoundingClientRect().width), strip: !!strip && !c.querySelector('.loveeCovers'), shots: [...c.querySelectorAll('.lvStrip button')].length, info: c.querySelector('p')?.textContent || '', wide: document.documentElement.scrollWidth > innerWidth };
     });
-    assert.deepEqual(card, { cards: 1, name: '모니의 라디오', badge: '러브트리 친구', bg: 'rgb(255, 224, 77)', color: 'rgb(58, 44, 0)', follow: 0, dots: 0, strip: true, shots: 4, info: '트리 320', wide: false }, tag + '친구 카드 모양');
+    const { cols, nameW, cardW, ...shape } = card;
+    assert.deepEqual(shape, { cards: 1, name: '모니의 라디오', badge: '러브트리 친구', bg: 'rgb(255, 224, 77)', color: 'rgb(58, 44, 0)', follow: 0, dots: 0, strip: true, shots: 4, info: '트리 320', wide: false }, tag + '친구 카드 모양');
+    assert.equal(cols, 2, tag + '점·팔로우 칸이 없는 카드는 두 칸(11판) ' + JSON.stringify(card));
+    assert.ok(cardW - nameW <= 14, tag + '점·팔로우 칸이 없으면 이름이 카드 너비를 다 쓴다(11판 2칸) ' + JSON.stringify(card));
     // 38명 모두 목록에 있다(쪽을 이어 펼친다)
     await p.locator('#lvWords').fill('');
     for (let i = 0; i < 12; i++) { const more = p.locator('#lvBody .brMore'); if (!(await more.count()) || await more.isHidden()) break; await more.click(); await p.waitForTimeout(60); }
@@ -44,4 +47,21 @@ test('#3376 러비 목록의 러브트리 친구: 11판처럼 목록에 섞여 �
   { const dev = await device(browser, server.origin, { width: 1366 }); await mockLists(dev.ctx, listData({ trees: 20 }));
     await dev.go('/v51/lovees?lang=en'); await dev.p.locator('#lvBody .lvOne').first().waitFor({ timeout: 20000 }); await dev.p.waitForTimeout(500);
     assert.equal(await dev.p.locator('#lvBody .crewOn').count(), 0, '다른 말 화면에는 러브트리 친구가 없다'); assert.deepEqual(dev.errors, []); await dev.ctx.close(); }
+});
+
+test('#3376 러비 인기 차례: 점수가 같으면 팔로워 · 트리 수 순이고, 러브트리 친구를 무조건 앞에 두지 않는다(11판)', { skip: REQUIRE ? false : skip, timeout: 90000 }, async (t) => {
+  const server = await startV5Server({ root: SITE }), browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  const dev = await device(browser, server.origin, { width: 1366 }), { p } = dev;
+  await mockLists(dev.ctx, listData({ trees: 20 }));
+  // 점수 0 · 팔로워 0 인 러비 하나(트리 999)만 둔다. 친구들도 점수 0 이라 이제 트리 수로 줄을 세운다
+  await dev.ctx.route('**/api/v5/lovees', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ lovees: [{ handle: 'zero_fan', followers: 0, trees: 999 }] }) }));
+  await dev.go('/v51/lovees'); await p.locator('#lvBody .lvOne .crewOn').first().waitFor({ timeout: 20000 });
+  const rows = await p.evaluate(() => [...document.querySelectorAll('#lvBody .lvOne')].map((c) => ({ crew: !!c.querySelector('.crewOn'), name: c.querySelector('.lvName')?.childNodes[0].textContent.trim() || '', trees: +((/트리 (\d+)/.exec(c.querySelector('p')?.textContent || '') || [])[1] || 0) })));
+  assert.equal(rows[0].crew, false, '점수가 같아도 트리 수가 많은 러비가 친구보다 앞: ' + JSON.stringify(rows.slice(0, 5)));
+  assert.equal(rows[0].name, 'zero_fan'); assert.equal(rows[0].trees, 999);
+  const crews = rows.filter((x) => x.crew).map((x) => x.trees);
+  assert.ok(crews.length >= 5, '친구 카드가 보인다 ' + crews.length);
+  assert.deepEqual(crews, [...crews].sort((a, b) => b - a), '점수가 같으면 트리 수 많은 순(11판 browse.js)' + JSON.stringify(crews));
+  assert.deepEqual(dev.errors, []);
 });

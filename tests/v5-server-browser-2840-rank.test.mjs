@@ -65,28 +65,19 @@ const open51 = async (t, { width = 1366, data, as, shares } = {}) => {
   return { ...dev, server, browser, state: await mockLists(dev.ctx, data || listData()) };
 };
 
-test('#3063 거르는 줄: 러비의 창 초점·나라·기준 한 줄·앞의 셋 1·2·3 이 맞고, 순간과 트리는 칩 한 줄이며 즐겨찾기와 실패가 맞다', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
+test('#3063 거르는 줄: 러비의 기준 한 줄·앞의 셋 1·2·3 이 맞고(11판처럼 나라로 거르는 줄은 없다), 순간과 트리는 칩 한 줄이며 즐겨찾기와 실패가 맞다', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
   const { p, go, errors, state } = await open51(t);
   for (const [path, page, sel] of [['/v51/lovees', '#loveesPage', '#lvBody .lvOne']]) {
     await go(path); await cards(p, sel, 4);
     assert.equal(await p.locator(page + ' .sift').count(), 1, path + ': 거르는 줄 하나');
-    assert.deepEqual((await p.locator(page + ' .siftSort button').allTextContents()), ['인기 순위', '새로', '팔로우 중'], path + ': 순서');
-    assert.deepEqual((await p.locator(page + ' .siftDrop:visible').allTextContents()), ['모든 나라'], path + ': 거르는 것');
+    assert.deepEqual((await p.locator(page + ' .siftSort button').allTextContents()), ['인기', '새로', '팔로우 중'], path + ': 순서');
+    // 11판 browse.js lovees() 는 drops 없이 Sift.bar 를 부른다. 러비 목록에는 나라로 거르는 줄이 없다
+    assert.equal(await p.locator(page + ' .siftLow').isHidden(), true, path + ': 거르는 줄 없음');
+    assert.equal(await p.locator(page + ' .siftDrop').count(), 0, path + ': 나라 단추 없음');
+    assert.equal(state.calls.some((c) => /region=/.test(c)), false, path + ': 나라로 거르지 않는다');
+    // 나라 고르기는 내 메뉴에 남아 있다(11판 mymenu.js: 설정 > 나라, 5.1 은 내 메뉴 > 나라 > 내 나라)
     assert.match(await p.locator(page + ' .siftSay').textContent(), /순서/, path + ': 기준 한 줄');
     assert.deepEqual(await p.locator(page + ' .rkN').allTextContents(), ['1', '2', '3'], path + ': 앞의 셋');
-    // 열면 초점이 안으로, Esc 로 닫으면 연 단추로
-    const drop = p.locator(page + ' .siftDrop').first();
-    await drop.focus(); await p.keyboard.press('Enter');
-    await p.locator('.siftMenu').waitFor();
-    assert.equal(await p.evaluate(() => document.querySelector('.siftMenu').contains(document.activeElement)), true, path + ': 초점이 안으로');
-    await p.keyboard.press('Escape');
-    await p.waitForFunction((s) => !document.querySelector('.siftMenu') && document.activeElement === document.querySelector(s), page + ' .siftDrop', { timeout: 5000 });
-    // 나라: 서버의 그 나라 목록을 묻고 그 나라 것만 남는다
-    await p.locator(page + ' .siftDrop.land').click();
-    await p.locator('.siftMenu .siftItem[data-k="JP"]').click();
-    const want = state.data.filter((x) => x.land === 'JP').length;
-    await p.waitForFunction(({ sel, n, page }) => document.querySelector(page + ' .siftDrop.land').classList.contains('on') && document.querySelectorAll(sel).length > 0 && document.querySelectorAll(sel).length <= n * 5, { sel, n: want, page }, { timeout: 10000 });
-    assert.ok(state.calls.some((c) => /region=jp/.test(c)), path + ': 나라는 서버가 거른다');
   }
   // 순간과 트리: 거르는 줄 대신 칩 한 줄(11판). 화살표가 아니라 누르는 단추이고, 고른 것만 눌린 상태다
   for (const [path, page, bar, sel] of [['/v51/moments', '#moments', '#mmChips', '#mmGrid .mmCell .mCard'], ['/v51/trees', '#treesPage', '#trTools', '#trBody div.cover']]) {
@@ -296,11 +287,11 @@ test('#3063 넓은 화면: 메뉴는 가운데, 카드는 화면 끝까지, 그�
       await go(path); await cards(p, sel, 3);
       const g = await p.evaluate(({ id, sel }) => {
         const box = document.getElementById(id), r = box.getBoundingClientRect(), main = box.closest('main'), c = box.querySelector(sel)?.getBoundingClientRect(), say = [...document.querySelectorAll('.siftSay')].find((e) => e.getClientRects().length);
-        return { left: r.left, right: main.getBoundingClientRect().left + main.clientWidth - r.right, colW: box.getBoundingClientRect().width, card: c ? c.width : 0, say: say ? say.getBoundingClientRect().width : 0, doc: document.documentElement.scrollWidth - innerWidth, over: box.scrollWidth - box.clientWidth };
+        return { left: r.left, right: main.getBoundingClientRect().left + main.clientWidth - r.right, colW: box.getBoundingClientRect().width, card: c ? c.width : 0, say: say ? say.getBoundingClientRect().width : 0, siftW: say ? say.parentElement.getBoundingClientRect().width : 0, doc: document.documentElement.scrollWidth - innerWidth, over: box.scrollWidth - box.clientWidth };
       }, { id, sel });
       assert.ok(g.left < 70 && g.right < 70, path + ' ' + w + ': 카드는 화면 끝까지 — ' + g.left + '/' + g.right);
       assert.ok(g.card >= 180 && g.card <= cap, path + ' ' + w + ': 카드 그림이 늘어나지 않는다 ' + g.card);
-      assert.ok(g.say <= 780, path + ' ' + w + ': 기준 한 줄이 길게 늘지 않는다 ' + g.say);
+      assert.ok(Math.abs(g.say - g.siftW) <= 1, path + ' ' + w + ': 기준 한 줄은 거르는 줄 너비 그대로다(11판 sift.css) ' + g.say + '/' + g.siftW);
       assert.equal(g.doc, 0, path + ' ' + w + ': 가로 넘침 0');
     }
     await go('/v51/rank'); await p.waitForFunction(() => !document.getElementById('rankPage').hidden && document.querySelectorAll('.rkLine').length >= 3, null, { timeout: 20000 });
