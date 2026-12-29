@@ -4,7 +4,7 @@ import { songSecond, videoStart } from './song.js';
 const DAY = 86_400_000;
 const MINUTE = 60_000;
 const CLOCK_FILE = '/v51/vip/index.html';
-const CLOCK_LATE = 1500, CLOCK_OVER = 2000, CLOCK_SEND = 200;
+const CLOCK_LATE = 1500, CLOCK_OVER = 2000;
 
 // 기기 시계가 서버 시계와 다르면 그 차이(ms)를 더해 읽는다. 초대 창을 열거나 초대로 들어왔을 때 한 번만 잰다.
 let clockShift = 0, clockAsked = null, clockSettled = false;
@@ -52,6 +52,13 @@ function clock(ms) {
   const date = new Date(ms), hour = date.getHours(), minute = date.getMinutes();
   const day = new Date(ms).setHours(0, 0, 0, 0) > new Date(now()).setHours(0, 0, 0, 0) ? VW('withTomorrow') : '';
   return VW('withClock', { day, half: VW(hour < 12 ? 'withMorning' : 'withAfternoon'), hour: hour % 12 || 12, minute: minute ? VW('withClockMinute', { minute }) : '' });
+}
+
+function directAt(hour, minute, base = now()) {
+  const date = new Date(base);
+  date.setHours(hour, minute, 0, 0);
+  if (+date <= base) date.setDate(date.getDate() + 1);
+  return +date;
 }
 
 function left(seconds) {
@@ -289,15 +296,17 @@ export function createWatchTogether({ seat, media, play, pause, seek, tip, openT
     finish(resume);
   }
 
-  async function send(at, song) {
+  async function send(at, song, kind = 'rel', hm = null) {
     const from = opened, current = seat();
     if (!from || from.sending || !current || current.mine || current.v !== from.v || current.stage !== from.stage) return;
     from.sending = true;
     const was = clockShift;
-    if (clockAsked && !clockSettled) await Promise.race([clockAsked, new Promise((resolve) => setTimeout(resolve, CLOCK_SEND))]);
+    // 시계를 아직 재고 있으면 결과를 기다린 뒤 보낸다. 내 화면과 보낸 주소의 at을 같은 기준으로 맞춘다.
+    if (clockAsked && !clockSettled) await clockAsked;
     if (!dialog.open || opened !== from) { from.sending = false; return; }
     if (at == null) at = now();
-    else if (clockShift !== was) at += clockShift - was;
+    else if (kind === 'direct' && hm) at = directAt(hm[0], hm[1]);
+    else if (kind === 'rel' && clockShift !== was) at += clockShift - was;
     song = Math.max(song, -current.offset);
     const url = new URL(location.pathname, location.origin);
     url.search = new URLSearchParams({ v: current.v, t: String(Math.round(videoStart(song, current.offset) * 10) / 10), at: String(at) });
@@ -326,7 +335,9 @@ export function createWatchTogether({ seat, media, play, pause, seek, tip, openT
     syncClock().then(() => {
       const delta = clockShift - clockBefore;
       if (!delta || !dialog?.open || opened !== current || !pickedAt) return;
-      pickedAt += delta;
+      // [10분 뒤] 같은 상대 시각은 지금에서 세므로 차이를 더하고, 직접 고른 시각은 그대로 둔다.
+      if (pickedKind === 'direct' && pickedHM) pickedAt = directAt(pickedHM[0], pickedHM[1]);
+      else pickedAt += delta;
       scheduled.disabled = !pickedAt || pickedAt - now() > DAY;
       scheduled.textContent = pickedAt ? VW('withCallAt', { clock: clock(pickedAt) }) : VW('withCallTime');
     });
@@ -352,10 +363,12 @@ export function createWatchTogether({ seat, media, play, pause, seek, tip, openT
     x.onclick = () => dialog.close();
     immediately.onclick = () => { void send(null, media().song || 0); };
     const row = el('div', 'wRow9'), pick = el('input'), scheduled = el('button', 'wBig9 two', VW('withCallTime'));
-    let pickedAt = 0;
+    let pickedAt = 0, pickedKind = '', pickedHM = null;
     scheduled.disabled = true;
-    function choose(ms, source) {
+    function choose(ms, source, kind = 'rel', hm = null) {
       pickedAt = ms;
+      pickedKind = kind;
+      pickedHM = hm;
       row.querySelectorAll('button').forEach((button) => button.setAttribute('aria-pressed', String(button === source)));
       scheduled.disabled = !pickedAt || pickedAt - now() > DAY;
       scheduled.textContent = pickedAt ? VW('withCallAt', { clock: clock(pickedAt) }) : VW('withCallTime');
@@ -373,13 +386,11 @@ export function createWatchTogether({ seat, media, play, pause, seek, tip, openT
     pick.setAttribute('aria-label', VW('withChooseTime'));
     pick.oninput = () => {
       if (!pick.value) { choose(0, null); return; }
-      const [hour, minute] = pick.value.split(':').map(Number), date = new Date(now());
-      date.setHours(hour, minute, 0, 0);
-      if (+date <= now()) date.setDate(date.getDate() + 1);
-      choose(+date, null);
+      const [hour, minute] = pick.value.split(':').map(Number);
+      choose(directAt(hour, minute), null, 'direct', [hour, minute]);
     };
     row.append(pick);
-    scheduled.onclick = () => { if (pickedAt > now()) void send(pickedAt, 0); };
+    scheduled.onclick = () => { if (pickedAt > now()) void send(pickedAt, 0, pickedKind, pickedHM); };
     dialog.append(x, heading, el('p', '', VW('withLead')), immediately, el('b', '', VW('withSchedule')), row, scheduled);
     opened = current;
     unveil = veil();
@@ -403,8 +414,7 @@ export function createWatchTogether({ seat, media, play, pause, seek, tip, openT
         session.first = true;
       }
     } else {
-      // 내가 연 화면은 보던 자리를 그대로 두고 기준 시각만 옮긴다.
-      session.at += delta;
+      // 내가 보낸 주소의 at은 바꾸지 않는다. 내 화면의 기준 시각과 보낸 주소의 시각을 같게 둔다.
       const left = session.at - now();
       if (left > 0) alarm = setTimeout(() => { if (!document.hidden) tick(); }, left);
     }
@@ -428,6 +438,7 @@ export function createWatchTogether({ seat, media, play, pause, seek, tip, openT
       return true;
     },
     get incoming() { return session?.incoming; },
+    get at() { return session?.at; },
     get active() { return Boolean(session); },
     get waiting() { return session?.phase === 'waiting'; },
   };
