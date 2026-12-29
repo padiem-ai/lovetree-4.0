@@ -182,3 +182,23 @@ test('#3376 편 결과 화면: 시각 핀의 누름 칸은 44px 이고 재생기
     assert.deepEqual(dev.errors, []); await dev.ctx.close();
   }
 });
+
+test('#3376 놀이 결과 화면의 [‹ 이전]은 넓은 화면에서 글자가 들어가는 65px 이고 제목·다른 단추와 겹치지 않는다', opts, async (t) => {
+  const { server, browser } = await start(t);
+  for (const [width, height] of [[1366, 900], [1024, 768], [768, 1024]]) {
+    const dev = await device(browser, server.origin, { width }), { p } = dev; await seen(p); await p.setViewportSize({ width, height });
+    await dev.go('/v51/door'); await until(p, () => typeof Packs51 === 'object'); await p.evaluate(() => Packs51.start('laugh-bts'));
+    await box(p).locator('.sc-film, .answers, .bar .count').first().waitFor({ timeout: 12000 }).catch(() => {});
+    for (let i = 0; i < 40 && !(await p.evaluate(() => location.pathname.endsWith('/result'))); i += 1) { await box(p).locator('.answers button').first().click({ timeout: 3000 }).catch(() => {}); await p.waitForTimeout(120); }
+    await ended(p); await p.waitForTimeout(300);
+    const got = await p.evaluate(() => {
+      const b = document.getElementById('treeBack'), bb = b.getBoundingClientRect(), range = document.createRange(); range.selectNodeContents(b); const tr = range.getBoundingClientRect();
+      const hits = (a, z) => a.left < z.right - 1 && z.left < a.right - 1 && a.top < z.bottom - 1 && z.top < a.bottom - 1;
+      const others = [...document.querySelectorAll('#treeTop > *')].filter((e) => e.getClientRects().length && e !== b).map((e) => [e.id || e.className, e.getBoundingClientRect()]);
+      return { text: b.textContent.trim(), w: bb.width, h: bb.height, inside: tr.left >= bb.left - 1 && tr.right <= bb.right + 1 && tr.top >= bb.top - 1 && tr.bottom <= bb.bottom + 1, overlap: others.filter(([, r]) => hits(bb, r)).map(([n]) => n) };
+    });
+    assert.equal(got.text, '‹ 이전', width + ' 글자'); assert.ok(got.w >= 64.5 && got.h >= 43.5, width + ' 폭 65 · 높이 44: ' + JSON.stringify([got.w, got.h]));
+    assert.equal(got.inside, true, width + ' 글자가 단추 안에'); assert.deepEqual(got.overlap, [], width + ' 다른 단추와 겹침 0');
+    assert.deepEqual(dev.errors, []); await dev.ctx.close();
+  }
+});
