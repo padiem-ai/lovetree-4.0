@@ -97,7 +97,7 @@ test('#3215 느낌 한꺼번에 고르기: 느낌을 하나 고르고 영상을 
   const g = await fGuest(browser, server.origin, 1366, server.origin + '/v51/tree?t=' + share('B')); await g.p.waitForFunction(() => typeof TreePage === 'object' && TreePage.tree?.name === 'B 공개', null, { timeout: 20000 }); assert.equal(await shut(g.p, {}), NO, '손님'); await g.ctx.close(); assert.deepEqual(dev.errors, []);
 });
 
-test('#3213 영상 바꾸기: 고른 영상으로 새 순간을 만들어 그 자리에 갈아 끼우고, 옛 순간의 것은 넘어가지 않으며, 되돌리면 옛 순간이 제자리로 온다', opts(200000), async (t) => {
+test('#3213 영상 바꾸기: 고른 영상으로 새 순간을 만들어 그 자리에 갈아 끼우고, 속마음 · 느낌 · 날짜 · 사람이 넘어가며, 되돌리면 옛 순간이 제자리로 온다', opts(200000), async (t) => {
   const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev, key = await save(p, '바꿀 트리', [['하나', '', 0, 0, '처음 영상'], ['둘', '둘째 메모 #입덕', 1, 1, '다음 영상'], ['셋', '', -1, 2, '끝 영상']]);
   // 옛 순간(가운데)에 날짜와 사람을 적고, 다른 러비가 댓글과 마음을 남긴다
   const DAY = Date.UTC(2026, 11, 13, 3), oldKey = await p.evaluate(([k, at]) => account.tree(k).then(async (x) => { const m = x.moments[1].momentKey; await account.change(k, m, { at, people: ['yeosang'] }); return m; }), [key, DAY]);
@@ -115,12 +115,11 @@ test('#3213 영상 바꾸기: 고른 영상으로 새 순간을 만들어 그 �
     if (note) { await p.locator('#tap:not([disabled])').click({ timeout: 15000 }); await p.locator('#memo').fill(note); await p.locator('#save').click(); } else await p.locator('#whole').click();
     await p.locator('#toast', { hasText: '영상을 바꿨어요' }).waitFor({ timeout: 20000 });
   };
-  // 바꾼다: 자리와 차례만 그대로이고, 옛 순간의 것은 하나도 넘어오지 않는다
-  const t0 = Date.now(); await swap(); const now = await snap(), made = now[1];
+  // 바꾼다: 자리와 함께 속마음 · 느낌 · 날짜 · 사람이 넘어가고, 한마디 · 댓글 · 마음은 넘어오지 않는다
+  await swap(); const now = await snap(), made = now[1];
   assert.deepEqual([now.length, now[0], now[2]], [3, was[0], was[2]], '자리와 차례는 그대로이고 다른 순간은 그대로다');
   assert.ok(made[0] !== oldKey && /^[\w-]{11}$/.test(made[0]), '순간 번호가 새것이다 ' + made[0]);
-  assert.deepEqual([made[1], made[2], made[3], made[4], made[6], made[7], made[8], made[9]], [IDS[3], '', '', '', '', true, 0, 0], '고른 영상만 있다: 한마디 · 메모 · 느낌 · 사람 · 댓글 · 마음은 넘어오지 않는다');
-  assert.ok(made[5] !== DAY && made[5] >= t0 - 120000 && made[5] <= Date.now() + 120000, '담은 날은 바꾼 때다 ' + made[5]);
+  assert.deepEqual([made[1], made[2], made[3], made[4], made[5], made[6], made[7], made[8], made[9]], [IDS[3], '', '둘째 메모 #입덕', '별', DAY, 'yeosang', true, 0, 0], '속마음 · 느낌 · 날짜 · 사람은 새 순간으로 오고, 한마디 · 댓글 · 마음은 넘어오지 않는다');
   assert.deepEqual(await ids(), [was[0][0], made[0], was[2][0]], '서버에도 그 자리에 새 순간이 있고 옛 순간은 없다');
   // 되돌린다: 옛 순간이 같은 번호로 제자리에 오고(댓글 · 마음도 그대로) 새 순간은 빠진다
   await p.locator('#toast button').click(); await p.waitForFunction((k) => TreePage.tree.moments.length === 3 && TreePage.tree.moments[1].momentKey === k, oldKey, { timeout: 20000 });
@@ -128,7 +127,7 @@ test('#3213 영상 바꾸기: 고른 영상으로 새 순간을 만들어 그 �
   // 다시 바꾸고 새로 열어도 그대로다. 옛 순간은 최근 삭제에 남고, 옛 순간의 댓글과 마음은 새 순간에 붙지 않는다
   // 이번에는 한 부분만 고르고 담기 창에서 글을 적는다: 그 글이 새 순간의 한마디가 된다
   await swap('새로 적은 한마디'); const again = (await snap())[1][0]; await up(dev, '/v51/tree?t=' + key); const kept = await snap();
-  assert.deepEqual([kept.length, kept[0], kept[2], kept[1][0], kept[1][1], kept[1].slice(2, 5), kept[1].slice(6)], [3, was[0], was[2], again, IDS[3], ['새로 적은 한마디', '', ''], ['', false, 0, 0]], '새로 열어도 같다');
+  assert.deepEqual([kept.length, kept[0], kept[2], kept[1][0], kept[1][1], kept[1].slice(2, 5), kept[1].slice(6)], [3, was[0], was[2], again, IDS[3], ['새로 적은 한마디', '둘째 메모 #입덕', '별'], [DAY, 'yeosang', true, 0, 0]], '새로 열어도 같다');
   assert.deepEqual(await p.evaluate(async ([k, one, old]) => { const trash = await ServerApi.trashList(), said = await account.comments(k, one).catch(() => null); return [trash.some((x) => x.kind === 'moment' && x.treeId === k && x.momentId === old), Array.isArray(said) ? said.length : said?.comments?.length ?? said]; }, [key, again, oldKey]), [true, 0], '옛 순간은 최근 삭제에 있고, 새 순간에는 댓글이 없다');
   assert.deepEqual(dev.errors, []);
 });
