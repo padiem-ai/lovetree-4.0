@@ -1,7 +1,7 @@
 /* 넓은 화면(761px 이상)의 트리 화면: 확정 디자인 v7.12 의 tree.css · limone76.css · film.css · detail.css · social.css · feel.css · calm.css · hub.css · pan5.css 에서 32 · 33 · 34 · 38 · 40 에 드는 규칙만 옮겼다(#3213 #3215).
    보이는 크기는 디자인 그대로 두고, 누름 칸만 보이지 않게(::after) 44px 로 넓힌다. 760px 이하에서는 여기서 만든 것이 하나도 보이지 않는다. */
 @media(min-width:761px) and (max-height:550px){:is(#treeRole,#treeMine){display:none!important}}
-@media(max-width:760px),(max-height:550px){:is(#treeLike,#segWhole,#segSay,#seeAuto,#dayStamp,#seeRow,#treePage .feelBar){display:none!important}}
+@media(max-width:760px),(max-height:550px){:is(#treeLike,#segWhole,#segSay,#seeAuto,#dayStamp,#seeRow,#treePage .feelBar,#ghostActs){display:none!important}}
 @media(min-width:761px) and (min-height:551px){
 /* ---------- 바탕 자리 ---------- */
 #treePage{padding-bottom:8px}
