@@ -65,3 +65,99 @@ test('#3376 찾기에서 친구에게 골라 달라고 하면 까닭과 함께 �
   await last(p).locator('.akActs button', { hasText: '이대로 트리 만들기' }).click(); await p.waitForFunction((k) => TreePage.tree && TreePage.tree.key !== k && location.pathname.endsWith('/tree'), key, { timeout: 15000 }); assert.equal(JSON.stringify((await server.workspace('subject-a')).doc.trees.at(-1)).includes('속마음하나'), false, '속마음은 옮기지 않는다');
   await up(dev, '/v51/find?lang=en'); await p.locator('#findWords').fill('여상'); await p.locator('.finds').first().waitFor(); assert.equal(await p.locator('.ask9').count(), 0); await openHub(p, 'big'); await home(p); assert.equal(await p.locator('.hbFoot button:visible').count(), 5); assert.deepEqual(dev.errors, []);
 });
+
+test('#3376 AI 창 첫 화면의 여섯 카드에서 글이 짧으면 양쪽 여백이 같다', opts(), async (t) => {
+  const { server, browser } = await start(t);
+  server.assist.enabled = false;
+  const checks = [];
+  for (const [width, lang] of [[390, 'ko'], [1366, 'ko'], [320, 'ko'], [320, 'en']]) {
+    const dev = await device(browser, server.origin, { width: width === 320 ? 390 : width });
+    const { p } = dev;
+    if (width === 320) await p.setViewportSize({ width, height: 640 });
+    await up(dev, '/v51/?lang=' + lang);
+    assert.equal(await p.evaluate(() => Lang.now), lang);
+    await p.locator('#aiGo').click();
+    await p.locator('#askLog .hub').waitFor();
+    await p.evaluate(() => document.fonts.ready);
+    const cards = await p.locator('#askLog .hbCards button').evaluateAll((buttons) => buttons.map((button) => {
+      const box = button.getBoundingClientRect();
+      const span = button.querySelector('span');
+      const area = span.getBoundingClientRect();
+      // 같은 글꼴로 제목과 설명 중 더 긴 쪽의 한 줄 너비를 잰다.
+      const ruler = span.cloneNode(true);
+      ruler.style.cssText = 'position:absolute;visibility:hidden;width:max-content;min-width:0;max-width:none';
+      button.append(ruler);
+      const text = ruler.getBoundingClientRect().width;
+      ruler.remove();
+      const expected = Math.max(box.width - 26, Math.min(text, box.width - 15));
+      const range = document.createRange();
+      const fits = [...span.children].every((line) => {
+        range.selectNodeContents(line);
+        return line.innerText.trim() && [...range.getClientRects()].every((r) => r.left >= box.left && r.right <= box.right);
+      });
+      return { left: area.left - box.left, width: area.width, expected, inside: area.right <= box.right - 2, fits };
+    }));
+    assert.equal(cards.length, 6, '기대값: 첫 화면에 카드 여섯 개');
+    await audit(p, '첫 화면 여섯 카드');
+    checks.push(...cards.map((c) => ({ viewport: width, lang, ...c })));
+    await dev.ctx.close();
+  }
+  const wrong = checks.filter((c) => c.left !== 13 || Math.abs(c.width - c.expected) > 0.02 || !c.inside || !c.fits);
+  assert.deepEqual(wrong, [], '기대값: 글 칸 양쪽 13px, 긴 글만 필요한 만큼 넓히고 오른쪽은 2px 이상 남긴다');
+});
+
+test('#3376 AI 창의 질문 대기와 답, 못 찾은 뒤에 나온 단추의 여백과 누름 칸', opts(), async (t) => {
+  const { server, browser } = await start(t);
+  Object.assign(server.assist, { enabled: true, mode: 'ok', chunks: ['비가 그친 골목에 작은 달이 떠 있어요.'] });
+  const dev = await device(browser, server.origin, { width: 390 });
+  const { p } = dev;
+  await up(dev, '/v51/');
+  await p.locator('#aiGo').click();
+  await p.locator('#askLog .hub').waitFor();
+  await p.waitForFunction(() => Ask51.engine);
+  const gate = Promise.withResolvers();
+  await p.route('**/api/ai-assist/ask', async (route) => {
+    await gate.promise;
+    await route.fallback();
+  });
+  const send = p.locator('#askSend');
+  try {
+    await p.locator('#askInput').fill('비 그친 밤을 짧은 글로 써 줘');
+    await send.click();
+    await p.locator('#askLog .crLine.on').waitFor();
+    assert.equal(await send.getAttribute('aria-label'), '멈추기', '기대값: 대답을 기다릴 때는 멈추기');
+  } finally {
+    gate.resolve();
+  }
+  await settled(p);
+  assert.equal(await last(p).innerText(), server.assist.chunks[0]);
+  assert.equal(await send.getAttribute('aria-label'), '보내기', '기대값: 답이 오면 다시 보내기');
+  const turn = await ask(p, '보랏빛고래 찾아 줘');
+  assert.match(await turn.innerText(), /아직 없어요/);
+  assert.equal(server.assist.asked.length, 1, '기대값: 찾을 때는 대역에 다시 묻지 않는다');
+  const buttons = await turn.locator('.akActs button').evaluateAll((list) => list.map((b) => {
+    const css = getComputedStyle(b);
+    return [css.padding, b.getBoundingClientRect().height, getComputedStyle(b, '::after').height];
+  }));
+  assert.deepEqual(buttons, Array(3).fill(['0px 17px', 42, '44px']), '기대값: 못 찾았을 때 단추 셋의 위아래 여백 0, 보이는 높이 42px, 누름 칸 44px');
+  await audit(p, '못 찾은 뒤');
+  const action = turn.locator('.akActs button').last();
+  const label = await action.innerText();
+  try {
+    // 긴 번역을 가정해 같은 단추에서 실제 글줄 끝과 누름 칸을 잰다.
+    await action.evaluate((el) => { el.textContent = '나중에 다시 찾을 수 있도록 지금까지 적어 둔 말을 모두 모아서 한 번에 보기'; });
+    const fit = await action.evaluate((el) => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const lines = [...range.getClientRects()];
+      const box = el.getBoundingClientRect();
+      const parent = el.parentElement.getBoundingClientRect();
+      return new Set(lines.map((r) => r.top)).size > 1 && box.left >= parent.left && box.right <= parent.right
+        && lines.every((r) => r.left >= box.left && r.right <= box.right && r.top >= box.top && r.bottom <= box.bottom)
+        && Math.max(box.height, parseFloat(getComputedStyle(el, '::after').height)) >= 44;
+    });
+    assert.ok(fit, '기대값: 긴 말은 단추 안에서 줄을 바꾸고 누름 칸은 44px 이상');
+  } finally {
+    await action.evaluate((el, text) => { el.textContent = text; }, label);
+  }
+});
