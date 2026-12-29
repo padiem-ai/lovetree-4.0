@@ -290,3 +290,28 @@ test('#3213 릴 댓글의 얼굴과 지난 시간: 시간은 서버가 준 때�
   assert.deepEqual(rows, [['첫 댓글', '2일 전', 1, 1, true], ['답글', '2시간 전', 1, 1, false], ['때를 모르는 댓글', '', 1, 1, true]]);
   assert.deepEqual((await p.evaluate(auditHitOwners, { within: '#rlPanel' })).small, []); assert.deepEqual(dev.errors, []);
 });
+
+test('#3376 27 러비 목록 폭 390 · 768 · 1366: 검색 칸은 390 에서 y≈108, 넓은 화면에서 y≈80 으로 11판 자리다', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  const dev = await device(browser, server.origin, { width: 1366 }), { p } = dev; await mockLists(dev.ctx, listData({ trees: 20 }));
+  await dev.ctx.route('**/api/community/me/follows*', (r) => r.request().method() === 'GET' ? r.fulfill({ json: { items: [{ handle: 'lovee_06' }] } }) : r.fallback());
+  for (const [width, height, top] of [[390, 844, 108], [768, 1024, 80], [1366, 900, 80]]) {
+    await p.setViewportSize({ width, height });
+    await dev.go('/v51/lovees');
+    await p.waitForFunction(() => document.querySelectorAll('#lvBody .lvStrip').length >= 4, null, { timeout: 20000 }); await p.waitForTimeout(400);
+    const box = await p.evaluate(() => {
+      const r = (e) => { const b = e.getBoundingClientRect(); return [Math.round(b.left), Math.round(b.top), Math.round(b.width), Math.round(b.height)]; };
+      const form = document.getElementById('lvFind'), input = form.querySelector('input'), sort = document.getElementById('lvSort'), page = document.getElementById('loveesPage');
+      return { form: r(form), input: r(input), sort: r(sort), doc: document.documentElement.scrollWidth - innerWidth, page: page.scrollWidth - page.clientWidth };
+    });
+    assert.ok(Math.abs(box.form[1] - top) <= 2, width + ' 러비 검색 칸 y ' + box.form[1] + ' (11판 ' + top + ') ' + JSON.stringify(box));
+    if (width === 390) {
+      assert.ok(Math.abs(box.input[1] - 106) <= 2, width + ' 검색 입력 y ' + box.input[1]);
+      assert.ok(box.sort[1] < box.form[1] && box.sort[1] + box.sort[3] <= box.form[1], width + ' 차례 줄과 검색 칸이 다른 줄 ' + JSON.stringify(box));
+    }
+    assert.deepEqual([box.doc, box.page], [0, 0], width + ' 가로 넘침');
+  }
+  assert.deepEqual(dev.errors, []);
+});

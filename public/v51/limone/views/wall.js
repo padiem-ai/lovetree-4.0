@@ -34,7 +34,7 @@ export function draw(host,tree,o){
  tune.addEventListener('pointerdown',e=>e.stopPropagation());tune.addEventListener('wheel',e=>e.stopPropagation());
  {const pal=palEl,say=t=>{pal.lastElementChild.textContent=t;if(typeof Pal!=='undefined')Pal.say(t)},told=()=>{try{return localStorage.getItem('lt.wallTold')==='1'}catch{return false}},flip=e=>{e.stopPropagation();boxEl.hidden=!boxEl.hidden;boxOpen=!boxEl.hidden;if(boxOpen){try{localStorage.setItem('lt.wallTold','1')}catch{}say(T('wallColor'))}tuneDirty=true;placeTune()};const lines=String(T('wallLines')).split('|');let k=0;pal.onclick=e=>{if(!told()&&boxEl.hidden){flip(e);return}e.stopPropagation();say(lines[k++%lines.length])};openBtn.onclick=pcw?e=>{tune.classList.remove('hint');flip(e)}:flip;
   if(pcw){
-   if(!told()){tune.classList.add('hint');setTimeout(()=>{if(area.isConnected&&!told()&&full&&typeof Pal!=='undefined')Pal.say(T('wallHint'))},1800)}
+   if(!told()){tune.classList.add('hint');setTimeout(()=>{if(area.isConnected&&!told()&&full&&typeof Pal!=='undefined'&&Pal.layer?.isConnected&&!Pal.layer.hidden){try{localStorage.setItem('lt.wallTold','1')}catch{}Pal.say(T('wallHint'))}},1800)}
    const b=tune.querySelector('.wtFlat'),mark=()=>{b.textContent=T(host.wallFlat?'wallRound':'seeItAll');b.setAttribute('aria-pressed',!!host.wallFlat)};b.onclick=e=>{e.stopPropagation();host.wallFlat=!host.wallFlat;mark()};mark();
    const f=tune.querySelector('.wtFill');if(f)f.onclick=e=>{e.stopPropagation();if(document.fullscreenElement)document.exitFullscreen();else area.requestFullscreen().catch(()=>{})}
   }
