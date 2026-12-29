@@ -8,6 +8,8 @@ const CLIP = fileURLToPath(new URL('./fixtures/dance-one.webm', import.meta.url)
 
 test('#3404 내 영상으로 배우기: 누를 때만 받고, 끊기면 다시 받고, 배우는 동안 밖으로 나가는 것이 없으며, 남는 것은 움직임뿐이다', opts(170000), async (t) => {
   const { browser, origin } = await start(t), { p, errors, out, got, open } = await visitor(browser, origin, { width: SLOW ? 390 : 1366, height: 844, before: SLOW ? () => { localStorage.setItem('lt72.dance.lv2', '0'); } : undefined });
+  // 그림 장치가 없는 컴퓨터(CI)에서는 캐릭터를 그리는 일이 배우는 일의 시간을 빼앗는다(160초 → 72초). 거기서는 1초에 다섯 번만 그린다(dance-f 와 같다): 보는 것은 같다
+  if (SLOW) await p.context().addInitScript(() => { const raf = window.requestAnimationFrame.bind(window); window.requestAnimationFrame = (f) => setTimeout(() => raf(f), 200); });
   const sent = []; p.on('request', (r) => { if (r.method() !== 'GET' || r.postData()) sent.push(r.method() + ' ' + r.url()); });
   await open(); await ready(p); assert.deepEqual(got.filter((u) => LEARN.test(u)), [], '열 때는 배우는 것을 받지 않는다');
   // 한 파일이 끊긴다: 까닭을 말하고, 닫으면 추던 춤으로 돌아간다
