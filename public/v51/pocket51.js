@@ -5,7 +5,7 @@
 //   눕힌 휴대폰: 왼쪽 영상, 오른쪽은 [트리로] · [댓글] · [속마음].
 // 재생기가 앉는 칸(#pkCard)은 하나뿐이고 다른 곳으로 옮겨 심지 않는다. 화면이 바뀌면 그 칸의 자리와 크기만 바꾸므로 보던 영상이 끊기지 않는다.
 // 그 칸은 이 화면에서 가장 위에 있고 200 × 200 보다 작아지지 않는다. 창이 그 자리에 걸치면 창이 떠 있는 동안 영상이 쉬고 칸이 비켜 준다(veil).
-import './pocket-words.js';
+import { GUIDE_WORDS } from './pocket-words.js';
 { const got = await fetch('/v51/pocket51.css'), text = got.ok ? await got.text() : ''; if (!text.trim() || text.trimStart().startsWith('<')) throw new Error('pocket51'); const s = new CSSStyleSheet(); s.replaceSync(text); document.adoptedStyleSheets = [...document.adoptedStyleSheets, s]; }
 const { el, button } = LT, { glyphs, tints, mood, feelName, feelWord, word, ETC } = Feel51;
 const page = $('treePage'), host = $('treeShape'), panel = $('seeTree'), slim = matchMedia('(max-width:760px)');
@@ -195,10 +195,42 @@ export function setup(a) {
   // 돌아다니던 자리에 단추나 글이 새로 나오면 덮지 않고 제자리로 돌아간다
   const covers = () => { const r = pal.getBoundingClientRect(); return [[0.5, 0.5], [0.15, 0.2], [0.85, 0.2], [0.15, 0.85], [0.85, 0.85]].some(([p, q]) => document.elementsFromPoint(r.left + r.width * p, r.top + r.height * q).some((n) => !pal.contains(n) && n.matches('button,a,input,textarea,iframe,.pcRow,.pcMemo,.pcSay'))); };
   let onFor = 0; const beat = () => { if (px !== null && covers()) palHome(); const s = LT.lemon(Brand.now); if (palI.getAttribute('src') !== s) palI.src = s; if (!mode || lie || page.hidden || mode === 'film' || mode === 'write' || !a.screen.playing()) { onFor = 0; return; } if (++onFor < 4 || !popB.hidden || sheet || document.querySelector('dialog[open],#shapeMenu:not([hidden]),.ltWalk')) return; const k = 'how.' + (HOW[kind()] ? kind() : 'cine'); if (readLocal(k) || readLocal('how.all') === '1') return; storeLocal(k, '1'); hint(how()); };
-  // 화면마다 처음 한 번 단추를 하나씩 짚어 준다(tips.js 의 Walk)
+  // 화면마다 처음 한 번 단추를 하나씩 짚어 준다(tips.js 의 Walk). 디자인 11판 pocket.js 의 G·Walk 부르는 곳을 따른다.
+  let held3 = 0;
+  const walkWhere = () => mode === 'write' ? 'talk' : mode === 'story' ? 'story' : mode === 'tree' ? 'tree' : '';
+  const hushWalk = () => { if (!slim.matches) return; void import('/v51/tips.js').then(({ Walk }) => { if (Walk.on) Walk.stop(); }, () => {}); };
+  const soon = (ms, k) => setTimeout(() => { if (slim.matches && walkWhere() === k && readLocal('walk.ph.' + k) !== '1') guide(); }, ms);
+  const nodePick = () => { for (const x of [host.lime?.el, host]) for (const n of x?.querySelectorAll('.node[data-pick],.sc-bud:not(.away),.roadOne,.cell[data-pick]') || []) { const q = n.getBoundingClientRect(); if (q.width > 24 && q.top > innerHeight * .18) return n; } return null; };
+  const walkSteps = (k) => {
+    const chips = () => document.querySelector('#sidePanel .chips');
+    if (k === 'tree') return [
+      [() => v.go.hidden ? null : v.go, 'pt_g1'], [nodePick, own() ? 'pt_g17' : 'pt_g18'], [() => order, 'pt_g2'], [() => v.shape, 'pt_g3'], [() => zoom.hidden ? root().querySelector('.zoom') || null : zoom, 'pt_g19'],
+      ...(own() ? [[() => v.memo, 'pt_g4'], [() => sort, 'pt_g5'], [() => plus, 'pt_g20'], [() => $('treeSend'), 'pt_g21']] : [[() => v.talk.hidden ? null : v.talk, 'pt_g22'], [() => take, 'pt_g6']]),
+      [() => $('treeBack'), 'pt_g23'], [() => pal, 'pt_g24']
+    ];
+    if (k === 'story') return [
+      [() => order, 'pt_g2'], [() => memo, own() ? 'pt_g25' : 'pt_g26'], [() => feed.hidden ? null : feed.firstChild, 'pt_g7'], [() => v.talk.hidden ? null : v.talk, 'pt_g27'], [() => v.sound, 'pt_g28'], [() => v.shape, 'pt_g29'], [() => v.full, 'pt_g30'], [() => back, 'pt_g31'], [() => v.shut, 'pt_g8'], [() => pal, 'pt_g32']
+    ];
+    if (k === 'talk') return own() ? [
+      [() => pad, 'pt_g9'], [chips, 'pt_g10'], [() => nav, 'pt_g11'], [() => done, 'pt_g12']
+    ] : [
+      [() => shutB, 'pt_g13'], [() => nav, 'pt_g11'], [chips, 'pt_g14'], [() => $('sayText'), 'pt_g15']
+    ];
+    return [];
+  };
   function guide(again = false) {
-    if (!mode || lie || mode === 'film' || mode === 'write') return false; const k = mode === 'story' ? 'story' : 'tree', G = k === 'tree' ? [[() => v.go.hidden ? null : v.go, 'pt_g1'], [() => order, 'pt_g2'], [() => v.shape, 'pt_g3'], ...(own() ? [[() => v.memo, 'pt_g4'], [() => sort, 'pt_g5']] : [[() => take, 'pt_g6']])] : [[() => order, 'pt_g2'], [() => feed.hidden ? null : feed.firstChild, 'pt_g7'], [() => v.shape, 'pt_g3'], [() => v.shut, 'pt_g8']];
-    if (again) storeLocal('walk.ph.' + k, ''); void import('/v51/tips.js').then(({ Walk }) => { if (mode && !Walk.on) Walk.run('ph.' + k, G.map(([f, t]) => [f, T(t)]), { films: () => (a.screen.on ? [card.getBoundingClientRect()] : []), asked: again }); }, () => {}); return true;
+    if (!mode || lie || mode === 'film' || globalThis.Learn51?.on || document.querySelector('#planting:not([hidden]),dialog[open],#pkFeelBox,#shapeMenu:not([hidden])')) return false;
+    const k = walkWhere(), G = walkSteps(k);
+    if (!k || !G.length) return false;
+    if (again) storeLocal('walk.ph.' + k, ''); const rows = []; for (const [f, t] of G) { const s = t in GUIDE_WORDS ? (Lang.now === 'ko' ? GUIDE_WORDS[t] : '') : T(t); if (s && s !== t) rows.push([f, s]); }
+    void import('/v51/tips.js').then(({ Walk }) => {
+      if (!mode || Walk.on) return;
+      const ok = Walk.run('ph.' + k, rows, { films: () => (a.screen.on ? [card.getBoundingClientRect()] : []), asked: again });
+      if (!ok || k !== 'story' && !page.classList.contains('pkCast')) return;
+      // 짚어 주는 동안 영상은 쉰다. 끝나면 보고 있던 화면일 때만 이어서 재생한다(11판 pocket.js 134~138줄).
+      const was = a.screen.playing(); a.screen.pause(); card.classList.remove('lit'); clearInterval(held3);
+      held3 = setInterval(() => { if (Walk.on) return; clearInterval(held3); if (was && walkWhere() === k && !page.hidden && a.screen.on) a.screen.resume(); }, 250);
+    }, () => {}); return true;
   }
 
   // ---------- 이야기: 트리로 다가가며 본다 ----------
@@ -235,7 +267,7 @@ export function setup(a) {
     if (n) { const r = n.getBoundingClientRect(), cx = (r.left + r.width / 2 - o.left - at.x) / at.z, cy = (r.top + r.height / 2 - o.top - at.y) / at.z, w = r.width / at.z, z = Math.max(1.7, Math.min(3.2, 132 / w)); to = bounds({ z, x: b.W / 2 - cx * z, y: by + b.h / 2 - cy * z }, b.W, b.H); { let low = 0; for (const e of [...root().querySelectorAll('.node[data-pick],[data-pick],.sc-bud:not(.away)'), ...host.querySelectorAll('.roadOne,.sc-bud:not(.away)')]) { const q = e.getBoundingClientRect(); if (q.width > 6) low = Math.max(low, (q.bottom - o.top - at.y) / at.z); } if (low) to.y = Math.min(0, Math.max(to.y, b.H - 22 - low * z)); } if (!first && at.z > 1.2) { const z2 = Math.max(1.12, Math.min(at.z, z) * 0.62), mx = ((b.W / 2 - at.x) / at.z + cx) / 2, my = ((b.H / 2 - at.y) / at.z + cy) / 2; mid = bounds({ z: z2, x: b.W / 2 - mx * z2, y: b.H / 2 - my * z2 }, b.W, b.H); }
       if (first && !reduced()) { const x = cx * to.z + to.x - (b.w / 2 + (b.W - b.w) / 2), y = cy * to.z + to.y - (by + b.h / 2), s = Math.min(1, Math.max(0.16, w * to.z / b.w)); shot.animate([{ translate: x + 'px ' + y + 'px', scale: s, opacity: 0 }, { translate: '0 0', scale: 1, opacity: 1 }], { duration: 520, delay: 200, fill: 'backwards', easing: 'cubic-bezier(.2,.9,.25,1.08)' }); } }
     const plain = !first && backNow() === 'hide', ms = reduced() ? 0 : plain ? 160 : first ? 900 : mid ? 1250 : 800; fly(to, ms, plain ? null : mid);
-    setTimeout(() => { if (mine !== step || mode !== 'story') return; flying = false; stand.classList.remove('fly'); if (!readLocal('backTip') && readLocal('how.all') !== '1' && backNow() === 'hide') { storeLocal('backTip', '1'); hint(T('pt_backTip'), 4200); } if (readLocal('walk.ph.story') !== '1' && first) setTimeout(() => { if (mine === step && mode === 'story') guide(); }, 2600); }, reduced() ? 0 : first ? 620 : 200);
+    setTimeout(() => { if (mine !== step || mode !== 'story') return; flying = false; stand.classList.remove('fly'); if (!readLocal('backTip') && readLocal('how.all') !== '1' && backNow() === 'hide') { storeLocal('backTip', '1'); hint(T('pt_backTip'), 4200); } if (readLocal('walk.ph.story') !== '1') setTimeout(() => { if (mine === step && mode === 'story') guide(); }, 2600); }, reduced() ? 0 : first ? 620 : 200);
   }
   function away(slow) { fold(); step++; flying = false; if (stand.hidden && !page.classList.contains('pkCine')) return; cineOn(false); stand.hidden = true; fly({ x: 0, y: 0, z: 1 }, slow ? 900 : 0); const mine = step; setTimeout(() => { if (mine === step) host.style.transform = ''; }, slow && !reduced() ? 910 : 0); seenAt = -1; }
 
@@ -318,7 +350,7 @@ export function setup(a) {
 
   // ---------- 눕힌 휴대폰의 오른쪽 칸 ----------
   const tabs = el('nav'), TB = [mk('tree', T('pt_toTree'), '', () => side('tree')), mk('talk', T('pt_talk'), T('comment'), () => side('talk')), mk('memo', T('pt_memo'), '', () => side('memo'))], feelB = button('', '', () => pickFeel(feelB)); const growL = mk('full', '', T('pt_fullSay'), () => { if (!a.screen.on) play(); go('film'); }), wideB = mk('wide', '', T('fullView'), () => { wideL = !wideL; if (wideL && a.screen.on) a.screen.pause(); a.repaint(); }); let wideL = false; growL.id = 'pkGrowL'; wideB.id = 'pkWide'; tabs.id = 'pkTabs'; tabs.append(...TB); feelB.id = 'pkFeel'; feelB.type = 'button';
-  function side(k) { if (tab === 'memo') void put(); tab = k; a.side = k === 'talk' ? 'talk' : ''; a.repaint(); }
+  function side(k) { hushWalk(); if (tab === 'memo') void put(); tab = k; a.side = k === 'talk' ? 'talk' : ''; a.repaint(); }
   function paintLie() {
     if (tab === 'talk' && !a.side) tab = 'tree'; if (tab !== 'tree') wideL = false; page.classList.toggle('pkWideL', wideL); wideB.setAttribute('aria-pressed', String(wideL)); $('treeOpen').title = $('treeOpen').textContent; $('seeShape').title = $('seeShape').textContent; const m = now(), k = mood(m), c = m.comments || 0; TB[1].hidden = $('say').hidden; TB[1].lastChild.textContent = few(c) || T('pt_talk'); TB[2].hidden = !can() && !txt(m); TB.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.k === tab))); page.dataset.tab = tab;
     feelB.hidden = !can() && k > 4; feelB.disabled = !can(); feelB.style.setProperty('--c', k < 5 ? tints[k] : 'var(--ink)'); feelB.classList.toggle('none', k > 4); if (k < 5) feelB.replaceChildren(el('i'), feelWord(m)); else { feelB.replaceChildren(el('i')); feelB.firstChild.innerHTML = svg(PIC.smile); } feelB.ariaLabel = T('feelPick') + (k < 5 ? '. ' + feelWord(m) : '');
@@ -352,20 +384,21 @@ export function setup(a) {
   // ⋯ 메뉴가 쓰던 칸이 맨 위에 남아 있으면(tree.js 가 곧 거둔다) 그 칸을 이어 쓴다: 거두는 뒤로 가기가 새로 연 화면을 되돌리지 않는다
   const step1 = (pk) => { const { momentMenu, ...st } = history.state || {}; history[momentMenu ? 'replaceState' : 'pushState']({ ...st, inside: true, pk }, '', location.href); };
   function go(to, { pen = false } = {}) {
-    popShut(); sheetOff(); fold(); if (!mode || !tree()) return; if (lie && to === 'write') { side(pen ? 'memo' : 'talk'); return; }
+    popShut(); sheetOff(); fold(); if (!mode || !tree()) return; hushWalk(); if (lie && to === 'write') { side(pen ? 'memo' : 'talk'); return; }
     if (to !== mode) { if (DEPTH[to] > DEPTH[mode]) step1(to); else history.replaceState({ ...history.state, inside: true, pk: to }, '', location.href); set(to); }
+    if (to === 'write') setTimeout(() => soon(900, walkWhere()), 0);
     if (to === 'write' && pen && can()) pad.focus({ preventScroll: true });
   }
   function up() { if (mode === 'write') void put(); if (history.state?.pk === mode) history.back(); else set('tree'); }
   function set(to) {
-    if (!mode || to === mode) return; const from = mode; mode = to; popShut(); sheetOff(); page.classList.remove('pkType'); was = null; if (from === 'write') { void put(); a.side = ''; fit(); } if (to === 'write') a.side = 'talk';
+    if (!mode || to === mode) return; hushWalk(); const from = mode; mode = to; popShut(); sheetOff(); page.classList.remove('pkType'); was = null; if (from === 'write') { void put(); a.side = ''; fit(); } if (to === 'write') a.side = 'talk';
     if (to === 'tree' && (lie ? wideL : cine() || !CAST.has(kind()))) { a.halt(); away(from === 'story'); }
     if (from === 'story' && to !== 'story') cineOn(false); if (to === 'story') { zoomOff(); if (from !== 'tree') seenAt = -1; } black.hidden = to !== 'film'; dress(); a.repaint(); if (to === 'film') v.shut.focus({ preventScroll: true }); else if (from === 'film' && document.activeElement === document.body) (v.full.hidden ? v.shut : v.full).focus({ preventScroll: true });
   }
   addEventListener('popstate', () => { if (mode && !page.hidden && tree()) { const k = history.state?.pk; set(DEPTH[k] >= 0 ? k : 'tree'); } });
   $('treeBack').addEventListener('click', (e) => { if (mode && mode !== 'tree') { e.stopImmediatePropagation(); e.preventDefault(); up(); } }, true);
   // 튼다고 정해진 때(tree.js 의 pick): 다가가거나, 모양 안이면 그 자리에서, 재생목록과 큰 지도에서는 크게
-  function start() { if (!mode || mode !== 'tree') return; if (lie) { if (wideL || Detail.open) go('film'); return; } popShut(); if (Detail.open || !cine() && !CAST.has(kind())) go('film'); else if (cine()) go('story'); }
+  function start() { if (!mode || mode !== 'tree') return; hushWalk(); if (lie) { if (wideL || Detail.open) go('film'); return; } popShut(); if (Detail.open || !cine() && !CAST.has(kind())) go('film'); else if (cine()) go('story'); }
   function dress() {
     const c = page.classList, w = mode === 'write' && !lie; c.toggle('pkInn', !!mode && !lie && !w); c.toggle('pocket', w); { const was = c.contains('pkLie'); c.toggle('pkLie', !!mode && lie); if (was !== c.contains('pkLie')) TreeWide.care(); } c.toggle('pkFull', mode === 'film'); c.toggle('pkOwn', !!mode && own()); c.toggle('pkPad', !!mode && can()); c.toggle('pkCast', !!mode && CAST.has(kind())); document.documentElement.classList.toggle('pkOnly', !!mode);
     if (mode && bar.parentNode !== (mode === 'film' ? black : panel)) (mode === 'film' ? black : panel).append(bar); if (popB.parentNode !== (mode === 'film' ? black : panel)) (mode === 'film' ? black : panel).append(popB); if (mode) page.dataset.pkkind = kind(); else { delete page.dataset.pkkind; delete page.dataset.tab; }

@@ -153,11 +153,11 @@ const Places=(()=>{
   if(!lvUi){
    const where=Sift.lands(()=>lvLand,k=>{lvLand=k;lvOpen.n=0;lvTurn()});where.id='lvLand';
    $id('lvSort').remove();
-   lvUi=Sift.bar({sorts:[['followers',Sift.say('sortRank','popular')],['new',Sift.say('sortMoved','sortNew')],['mine',T('following')]],now:()=>lvSort,set:k=>{lvSort=k;lvOpen.n=0;lvTurn()},id:'lvSort',form:$id('lvFind'),drops:[where]});
+   lvUi=Sift.bar({sorts:[['followers',Sift.say('sortRank','popular')],['new',T('sortNew')],['mine',T('following')]],now:()=>lvSort,set:k=>{lvSort=k;lvOpen.n=0;lvTurn()},id:'lvSort',form:$id('lvFind'),drops:[where]});
    $id('lvTop').after(lvUi.node);$id('loveesPage').classList.add('sifted')
   }
   lvUi.paint();lvUi.node.querySelectorAll('.siftDrop').forEach(b=>b.paint());
-  lvUi.tell(Sift.say(lvSort==='new'?'sayLvNew':lvSort==='mine'?'sayLvMine':'sayLvHot',lvSort==='followers'?'byFollowers':''))
+  lvUi.tell(Sift.say(lvSort==='new'?'sayLvNewest':lvSort==='mine'?'sayLvMine':'sayLvHot',lvSort==='followers'?'byFollowers':''))
  }
  // 그 러비가 멈춘 장면 네 컷: 트리마다 하나씩 돌아가며, 같은 영상은 한 번. 누르면 그 순간이 열린다.
  // 공개 순간 목록에 네 장이 없으면, 카드가 화면에 가까워질 때 그 러비의 공개 순간을 따로 묻는다.
@@ -225,7 +225,7 @@ const Places=(()=>{
   lvTurn=async()=>{
    const n=++own,land=lvLand,sort=lvSort;moreFailed=false;chips();
    if(!land&&sort!=='new'){order=null;lvDraw();return}
-   try{const got=await Pool.people({sort:sort==='new'?'latest':'popular',land});if(!here()||n!==own)return;order=new Map(got.map((w,i)=>[w,i]))}catch{if(!here()||n!==own)return;moreFailed=true}
+   try{const got=await Pool.people({sort:sort==='new'?'newest':'popular',land});if(!here()||n!==own)return;order=new Map(got.map((w,i)=>[w,i]))}catch{if(!here()||n!==own)return;moreFailed=true}
    lvDraw()
   };
   lvDraw=()=>{

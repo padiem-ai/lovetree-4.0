@@ -2483,8 +2483,8 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
  // 한마디(bio)는 C단계 전까지 항상 null이다. following은 로그인한 사람에게만 싣는다.
  service.people=async function people({cursor='',limit=PEOPLE_PAGE,viewerSubjectId=null,sort='latest',followOnly=false,view=null,viewBundle=false,region=''}={}){
   const size=Math.min(PEOPLE_PAGE_MAX,Math.max(1,Math.trunc(Number(limit))||PEOPLE_PAGE));
-  const popular=sort==='popular';
-  const mode=followOnly?'follow':popular?'popular':'latest';
+  const popular=sort==='popular',newest=sort==='newest';
+  const mode=followOnly?'follow':popular?'popular':newest?'newest':'latest';
   const empty=()=>({items:[],nextCursor:null,counts:{people:0}});
   if(followOnly&&!viewerSubjectId)return empty();
   // 보는 사람이 그만 보기로 가린 사람·트리(회원은 서버 목록) — 그 사람에게만 뺀다.

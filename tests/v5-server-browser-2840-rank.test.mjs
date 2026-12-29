@@ -70,7 +70,7 @@ test('#3063 거르는 줄: 러비의 창 초점·나라·기준 한 줄·앞의 
   for (const [path, page, sel] of [['/v51/lovees', '#loveesPage', '#lvBody .lvOne']]) {
     await go(path); await cards(p, sel, 4);
     assert.equal(await p.locator(page + ' .sift').count(), 1, path + ': 거르는 줄 하나');
-    assert.deepEqual((await p.locator(page + ' .siftSort button').allTextContents()), ['인기 순위', '최근에 움직인', '팔로우 중'], path + ': 순서');
+    assert.deepEqual((await p.locator(page + ' .siftSort button').allTextContents()), ['인기 순위', '새로', '팔로우 중'], path + ': 순서');
     assert.deepEqual((await p.locator(page + ' .siftDrop:visible').allTextContents()), ['모든 나라'], path + ': 거르는 것');
     assert.match(await p.locator(page + ' .siftSay').textContent(), /순서/, path + ': 기준 한 줄');
     assert.deepEqual(await p.locator(page + ' .rkN').allTextContents(), ['1', '2', '3'], path + ': 앞의 셋');
