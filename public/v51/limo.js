@@ -136,7 +136,7 @@ function settle() {
   askBox.toggleAttribute('data-away', !!globalThis.Arcade?.on || root.classList.contains('popOn') || shown($('planting')) || !!document.querySelector('#see.fs'));      // 놀이판 · 심기 · 영상만 크게 볼 때는 비켜 있다가 돌아온다
   if (Ask51.on) watchCover();
   if (drag) return;
-  ball.hidden = false; if (busy() || !seat()) ball.hidden = true;
+   ball.hidden = false; if (busy() || !seat()) ball.hidden = true;
   if (ball.hidden || !ball.getClientRects().length) unsay();
 }
 // 화면이 바뀌면 다시 본다. 재생기가 친구 밑으로 들어오면 그 순간에 먼저 숨는다.
@@ -158,7 +158,7 @@ const ours = (n) => host.contains(n) || askBox.contains(n);
 new MutationObserver((list) => { if (list.some((m) => !ours(m.target))) { glance(); soon(); } }).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'hidden', 'open'] });
 new MutationObserver(() => soon()).observe(root, { attributes: true, attributeFilter: ['class'] });
 new MutationObserver(() => { if (innerWidth <= 760) settle(); }).observe(root, { attributeFilter: ['data-pb-open'] });
-addEventListener('resize', () => { glance(); soon(0); }); addEventListener('popstate', () => soon(0)); document.addEventListener('click', () => soon(250), true); document.addEventListener('load', () => soon(), true);
+ addEventListener('resize', () => { glance(); soon(0); }); addEventListener('popstate', () => soon(0)); document.addEventListener('click', () => soon(250), true); document.addEventListener('load', () => soon(), true);
 document.addEventListener('scroll', () => {
   glance();      // 굴러온 재생기 위에 얹히지 않는다
   clearTimeout(timer); timer = setTimeout(settle, 160);

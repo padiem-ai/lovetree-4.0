@@ -67,7 +67,16 @@ const TreeWide=(()=>{
 
  // ---------- 느낌별로 보기: 누른 느낌의 순간만 밝아지고 그것만 이어서 본다 ----------
  // [느낌 고르기 n]: 느낌을 한꺼번에 고르는 창과 안 고른 순간의 수는 ease51.js 의 것이다. 넓은 화면에서 처음 그릴 때 받아 두고, 받기 전에는 단추가 없다
- let k=-1,mark='',sig='',ease=null,asked=false;
+  let k=-1,mark='',sig='',ease=null,asked=false,feelBox=null,feelTimer=0,feelAsked={id:'',n:0};
+  const shutFeel=()=>{feelBox?.remove();feelBox=null;clearTimeout(feelTimer)};
+  function pointFeel(t){
+   if(!on()||!ease||!own(t)||!t.key||t.play||document.querySelector('dialog[open],.feelMenu')||document.documentElement.classList.contains('popOn'))return;
+   const lack=ease.feelLeft(t),key='feelAsk.'+t.key,was=+(readLocal(key)||0);if(!lack||lack<=was||!bar.querySelector('.feelMany'))return;
+   storeLocal(key,String(lack));shutFeel();feelAsked={id:t.key,n:lack};
+   const anchor=bar.querySelector('.feelMany'),box=el('div');box.id='pointSay';box.setAttribute('role','status');const img=el('img'),words=el('div'),acts=el('div','vsActs');img.alt='';img.src=LT.lemon(Brand.now);
+   acts.append(button('yes','느낌 고르기',()=>{shutFeel();TreePage.rest();void ease.feelAll(t)}),button('psNo','나중에',shutFeel));words.append(el('p','','아직 느낌이 없는 순간이 '+lack+'개 있어. 여기를 누르면 영상을 콕콕 눌러 한꺼번에 고를 수 있어'),acts);box.append(img,words);document.body.append(box);
+   const r=anchor.getBoundingClientRect(),w=box.offsetWidth,h=box.offsetHeight,up=r.top-h-14>8;box.style.left=clamp(r.left+r.width/2-w*.4,10,innerWidth-w-10)+'px';box.style.top=(up?r.top-h-14:r.bottom+14)+'px';feelTimer=setTimeout(shutFeel,14000)
+  }
  // 느낌 모듈이 마지막 단추까지 만든 뒤에만 첫 자리를 잡는다. 다시 그릴 때는 직접 옮긴 자리를 보존한다.
  let openedBar=null;
  // [모두 n] [설렘 n] …: 트리 칸과 휴대폰의 큰 지도가 함께 쓴다
@@ -77,8 +86,9 @@ const TreeWide=(()=>{
  });
  function drawBar(t){
   if(!asked&&on()){asked=true;import('/v51/ease51.js').then(f=>{ease=f;sig='';if(TreePage.tree)TreePage.repaint()},()=>{asked=false})}
-  const id=t.key||t.given||t.name;if(id!==mark){
-   mark=id;
+   const id=t.key||t.given||t.name;if(id!==mark){
+    shutFeel();feelAsked={id:'',n:0};
+    mark=id;
    k=-1;
    openedBar=null;
   }
@@ -87,7 +97,8 @@ const TreeWide=(()=>{
   bar.hidden=!on()||t.moments.length<3;const lack=ease?ease.feelLeft(t):0,s=[n,n[Feel51.ETC],k,id,t.moments.length,lack,glyphs.map((_,f)=>feelName(f))].join('|');if(sig===s)return;sig=s;
   const some=Feel51.FEELS.filter(f=>n[f]).length;bar.querySelectorAll('.feelOne,.feelMany').forEach(b=>b.remove());
   if(some>1)bar.append(...chips(n,t.moments.length,k,f=>{k=f;api.only?.(f)}));
-  if(lack){const b=button('feelMany','',()=>{TreePage.rest();void ease.feelAll(t)});b.type='button';b.append(T('feelPick'),el('small','',String(lack)));bar.append(b)}
+   if(lack){const b=button('feelMany','',()=>{TreePage.rest();void ease.feelAll(t)});b.type='button';b.append(T('feelPick'),el('small','',String(lack)));bar.append(b)}
+   if(feelAsked.id!==id||lack>feelAsked.n)pointFeel(t);
   if(!bar.hidden&&ease&&openedBar!==id){
    openedBar=id;
    bar.scrollLeft=lack?bar.scrollWidth:0;      // 고를 것이 남은 내 트리만 끝의 [느낌 고르기]가 먼저 보인다
