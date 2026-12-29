@@ -725,6 +725,7 @@ globalThis.LANG={
  "keepIt":"담기",
  "videoChanged":"영상을 바꿨어요",
  "changeTheVideo":"영상 바꾸기",
+ "swap_noComments":"댓글은 새 영상으로 옮겨지지 않아요",
  "readMore":"더 보기",
  "repliesN":"답글 {n}",
  "bg84_night":"밤하늘",
