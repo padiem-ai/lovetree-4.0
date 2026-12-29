@@ -7,8 +7,8 @@ export const SLOW = !!process.env.GITHUB_ACTIONS;      // GitHub 의 컴퓨터�
 export const opts = (timeout) => ({ skip: REQUIRE ? false : skip, timeout });
 export const until = (p, fn, arg) => p.waitForFunction(fn, arg, { timeout: 40000 });
 export const start = async (t) => { const server = await startV5Server({ root: SITE }), browser = await launchBrowser(); t.after(async () => { await browser.close(); await server.close(); }); return { browser, origin: server.origin }; };
-export async function visitor(browser, origin, { width = 1366, height = 820, before, youtube = false } = {}) {
-  const ctx = await browser.newContext({ viewport: { width, height }, locale: 'ko-KR', isMobile: width < 700, hasTouch: width < 700 }), out = [], got = [];
+export async function visitor(browser, origin, { width = 1366, height = 820, before, youtube = false, mobile = width < 700 } = {}) {
+  const ctx = await browser.newContext({ viewport: { width, height }, locale: 'ko-KR', isMobile: mobile, hasTouch: mobile }), out = [], got = [];
   await ctx.addInitScript(() => { try { localStorage.setItem('lt72.lang', 'ko'); } catch { /* 시험 */ } }); if (before) await ctx.addInitScript(before);
   await ctx.route('**/*', (r) => { const u = new URL(r.request().url()); if (u.hostname === '127.0.0.1') { got.push(u.pathname); return r.continue(); } if (youtube && /(^|\.)(youtube(-nocookie)?|ytimg)\.com$/.test(u.hostname)) return r.fallback(); /* 유튜브 대역 */ out.push(u.href); return r.abort(); });
   const p = await ctx.newPage(), errors = []; p.on('pageerror', (e) => errors.push(String(e)));

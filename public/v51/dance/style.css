@@ -69,14 +69,14 @@ header:before{content:'';position:absolute;inset:0 0 -46px;z-index:-1;background
   #bottom{gap:0;padding:0 0 env(safe-area-inset-bottom);background:none;transition:translate .28s ease,opacity .28s ease}header{transition:opacity .28s ease}
   #tabs{order:9;display:grid;grid-template-columns:repeat(6,1fr);width:100%;background:rgba(14,14,18,.92);border-top:1px solid rgba(250,249,243,.12)}
   #tabs button{display:grid;justify-items:center;align-content:center;gap:3px;height:60px;padding:0;background:none;color:rgba(250,249,243,.74);font-size:14px;font-weight:620;letter-spacing:-.06em;white-space:nowrap}#tabs button[aria-expanded=true]{color:#ffe04d}
-  #bar{order:8;width:100%;gap:8px;padding:8px 14px;background:rgba(14,14,18,.92)}#bar #seek{flex:1 1 calc(100% - 60px);height:40px}#bar .rd{width:42px;height:42px}
+  #bar{order:8;width:100%;gap:8px;padding:8px 14px;background:rgba(14,14,18,.92);flex-wrap:wrap;justify-content:center}#bar #seek{flex:1 1 calc(100% - 60px);height:40px}#bar .rd{width:42px;height:42px}
   #bottom>:is(#whos,#crewP,#views,#stageW,#lampP,#acts),#bar .ch{display:none}
   body:not([data-sheet='']) #bar{border-top:0}
   #bottom>:is(#whos,#crewP,#views,#stageW,#lampP,#acts){order:5;width:100%;margin:0;padding:14px;background:rgba(14,14,18,.92);border-radius:0;border:0;box-sizing:border-box}
   body[data-sheet=view] #bottom>#views:not([hidden]){display:flex;flex-wrap:wrap;gap:8px;overflow:visible}
   body[data-sheet=dance] #bottom>:is(#whos,#crewP):not([hidden]){display:flex;flex-wrap:wrap;gap:8px}
   body[data-sheet=dance] #bar .ch:not([hidden]){display:inline-flex;align-items:center;justify-content:center;order:-1;flex:1 1 auto}body[data-sheet=dance] #bar::before{content:'';flex:0 0 100%;order:0;height:0}body[data-sheet=dance] #bar :is(#play,#seek){order:1}#lampNo:not([hidden]){display:block;order:5;margin:0;padding:18px 16px;background:rgba(14,14,18,.92);border-radius:20px 20px 0 0;text-align:center;font-size:16px}body[data-sheet=dance] #bar{padding-top:14px;border-radius:20px 20px 0 0}
-  body[data-sheet=stage] #bottom>#stageW:has(#stageP:not([hidden])){display:flex}#stageW #stageP{width:100%;padding:0;border:0;background:none;border-radius:0}#stageP button,#stageP i{width:112px}#stageP i{height:64px}
+  body[data-sheet=stage] #bottom>#stageW:has(#stageP:not([hidden])){display:flex}#stageW #stageP{width:100%;padding:0;border:0;background:none;border-radius:0}#stageL{left:2px}#stageR{right:2px}#stageP button,#stageP i{width:112px}#stageP i{height:64px}
   body[data-sheet=lamp] #bottom>#lampP:not([hidden]){display:grid;grid-template-columns:auto minmax(0,1fr);justify-content:stretch;justify-items:stretch;align-items:center;gap:8px 12px}#lampP div button{flex:1;padding:0 6px}#lampP .beat9{grid-column:1/-1;height:46px}
   body:is([data-sheet=who],[data-sheet=more]) #bottom>#acts{display:flex;flex-wrap:wrap;gap:8px;overflow:visible}#acts>*{flex:1 1 40%}
   body[data-sheet=who] #acts>:not(#castO,#decoO),body[data-sheet=more] #acts>:is(#castO,#decoO,#stageO){display:none}
