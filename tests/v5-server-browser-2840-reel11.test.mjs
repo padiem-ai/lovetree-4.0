@@ -230,6 +230,10 @@ test('#3213 11판 여섯 언어: 한국어가 새어 나오지 않고 단추와 
     await look('화면'); await p.locator('#rlMemo [data-pick="shape:stick"]').click(); await look('종류'); await p.locator('.rnPen:not(.rnBin)').click(); await look('쓰기'); await p.keyboard.press('Escape');
     for (const id of ['rl_talk', 'rlWho']) { await press(p, id); await p.waitForTimeout(150); await look(id); await shut(p); }
     await press(p, 'rlRange'); assert.doesNotMatch(await p.locator('#rlPanel .rows').innerText(), /[가-힣]|r12_/, lang + ' 범위'); await shut(p);
+    await p.evaluate(() => Reel.draw({ kind: 'cat', keys: [], short: true, fromGrid: true }));
+    await p.locator('#rlDone strong').waitFor();
+    const all = await p.locator('#rlDone .yes').innerText();
+    assert.ok(all.trim() && !/[가-힣]|pk_seeAll|seeAll/.test(all), lang + ' 쇼츠가 없을 때');
   }
   assert.deepEqual(a.errors, []);
 });
@@ -264,4 +268,56 @@ test('#3376 순간에서 영상 전체 보기: 그 자리에서 처음부터 끝
   assert.equal(await p.evaluate(() => location.pathname), '/v51/reel'); await p.locator('#rlFull').click(); await p.waitForFunction(() => Reel.film.time >= 9.5); assert.deepEqual(await at(), ['영상 전체', 'false', 10]);
   const b = await w.device({ width: 390 }), q = b.p; await openReel(b, '/v51/reel?memo=1', T1); await q.locator('#rlRange').click(); assert.match(await q.locator('#rlPanel .rows button').first().innerText(), /이거 뭐야\? 누구야\?/); const row = q.locator('#rlPanel .rows button').nth(1); assert.match(await row.innerText(), /이 영상 처음부터 끝까지/); await row.click(); await q.waitForFunction(() => Reel.now.clip.start === 0);
   assert.deepEqual([a.errors, b.errors], [[], []]);
+});
+
+test('#3376 쇼츠의 아래 줄과 가수 고르기, 순간 정보와 댓글, 빈 화면', opts, async (t) => {
+  const { a } = await reelWorld(t, chromium, { width: 390 });
+  const { p } = a;
+  await p.setViewportSize({ width: 390, height: 844 });
+  await p.evaluate(() => localStorage.setItem('lt72.rlHint', '1'));
+  await openReel(a, '/v51/reel?shorts=1', T1);
+  const bounds = await p.evaluate(() => {
+    const box = id => document.getElementById(id).getBoundingClientRect();
+    return [box('rlFace').x, box('rlTreeGo').height, box('rl_like').width, box('rl_talk').left - box('rl_like').right];
+  });
+  assert.deepEqual(await bare(p), []);
+  const hits = await p.evaluate(auditHitOwners, { within: '#reel', skip: ASIS });
+  await p.locator('#rlRange').click();
+  const picker = p.locator('#rlPanel .rlArtists');
+  const closed = [await picker.isVisible(), await p.locator('#rlPanel .chips').isVisible()];
+  if (closed[0]) {
+    assert.equal(await picker.innerText(), '가수 고르기 ›');
+    assert.equal((await rect(p, '#rlPanel .rlArtists'))[3], 44);
+    await picker.click();
+    assert.equal(await p.locator('#rlPanel .rows').isVisible(), false);
+    assert.equal(await p.locator('#rlPanel .chips').isVisible(), true);
+    assert.equal(await picker.innerText(), '‹ 돌아가기');
+    await picker.click();
+    assert.equal(await p.locator('#rlPanel .rows').isVisible(), true);
+    assert.equal(await p.locator('#rlPanel .chips').isVisible(), false);
+  }
+  await shut(p);
+  await p.locator('#rlWho').click();
+  const rows = await p.locator('#rlPanel .row').allTextContents();
+  if (rows.includes('순간 정보')) {
+    await p.locator('#rlPanel .row').filter({ hasText: '순간 정보' }).click();
+    assert.equal(await p.locator('#rlPanel h3').innerText(), '순간 정보');
+    assert.ok(await p.locator('#rlPanel .facts').isVisible());
+  }
+  await shut(p);
+  await p.locator('#rl_talk').click();
+  const name = p.locator('#rlPanel .talkHead b').first();
+  const author = await name.evaluate(b => [getComputedStyle(b).fontWeight, b.getBoundingClientRect().height]);
+  assert.ok(await p.locator('#rlPanel .talkReplyOpen').first().isVisible());
+  await shut(p);
+  await p.evaluate(() => Reel.draw({ kind: 'cat', keys: [], short: true, fromGrid: true }));
+  await p.locator('#rlDone strong').waitFor();
+  const all = await p.locator('#rlDone .yes').innerText();
+  // 기대값: 재생기를 가리지 않고 정보와 질문, 신고와 답글도 남긴다.
+  assert.deepEqual({ bounds, closed, author, all, menu: rows.slice(5, 9) }, {
+    bounds: [42, 36, 41.25, 4], closed: [true, false], author: ['720', 28], all: '모두 보기',
+    menu: ['신고 · 차단', '보는 범위', '순간 정보', '끝나면: 다음'],
+  });
+  assert.ok(rows.some(text => text.includes('이거 뭐야')));
+  assert.deepEqual([hits.small, hits.misses, hits.overlaps, a.errors], [[], [], [], []]);
 });

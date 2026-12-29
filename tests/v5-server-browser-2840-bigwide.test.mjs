@@ -22,6 +22,20 @@ const save = (dev, moments, skin = 'cells') => dev.p.evaluate(async ({ moments, 
 const doc = async (server, key) => (await server.workspace('subject-a')).doc.trees.find((x) => x.id === key);
 const big = async (p) => { await press51(p, '#seeBig'); await until(p, () => document.getElementById('treePage').classList.contains('bigStage') && !document.getElementById('bigBar').hidden); };
 const booted = (p) => p.waitForFunction(() => typeof Store === 'object' && Store.nick === 'tester_a' && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
+// 41-7 · 60-3 전체 보기 친구: 처음 안내를 본 사람으로 맞추고, 보이는 말풍선과 그림자 뿌리 안 재생기까지 겹침을 잰다
+const fresh = (p) => p.evaluate(() => { for (const k of Object.keys(localStorage)) if (/^lt72\.(how|tip|pal2|walk)\./.test(k)) localStorage.removeItem(k); localStorage.setItem('lt72.how.all', '0'); localStorage.setItem('lt72.brandHintSeen', '1'); });
+const look = (p, key, skin) => p.evaluate(async ([key, skin]) => { await account.look(key, skin); await Store.load?.(); }, [key, skin]);
+const palUp = (p) => p.waitForFunction(() => !!globalThis.Pal51?.layer?.isConnected && !Pal51.layer.hidden && getComputedStyle(Pal51.layer.querySelector('.palMe')).opacity === '1', null, { timeout: 15000 });
+const palBubble = (p) => p.evaluate(() => { const b = document.querySelector('.palTalk'), l = document.querySelector('.palLayer'); if (!b || b.hidden || !b.getClientRects().length || !l || !l.isConnected || l.hidden || getComputedStyle(l).visibility === 'hidden') return ''; return b.innerText.replace(/\s+/g, ' ').trim(); });
+const waitPalBubble = (p, part, timeout) => p.waitForFunction((part) => { const b = document.querySelector('.palTalk'), l = document.querySelector('.palLayer'); return !!b && !b.hidden && b.getClientRects().length > 0 && !!l && l.isConnected && !l.hidden && getComputedStyle(l).visibility !== 'hidden' && b.innerText.includes(part); }, part, { timeout });
+const palOverFrame = (p) => p.evaluate(() => {
+  const frames = [];
+  const walk = (root) => { root.querySelectorAll('iframe').forEach((e) => { const b = e.getBoundingClientRect(); if (e.getClientRects().length && b.width > 40 && b.height > 40 && getComputedStyle(e).visibility !== 'hidden') frames.push(b); }); root.querySelectorAll('*').forEach((e) => { if (e.shadowRoot) walk(e.shadowRoot); }); };
+  walk(document);
+  const l = document.querySelector('.palLayer'); if (!l || l.hidden) return [];
+  const hit = (a, b) => a.left < b.right - 1 && a.right > b.left + 1 && a.top < b.bottom - 1 && a.bottom > b.top + 1;
+  return [...l.querySelectorAll('.palMe,.palTalk')].filter((e) => !e.hidden && e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden').filter((e) => frames.some((f) => hit(e.getBoundingClientRect(), f))).map((e) => e.className);
+});
 
 test('#3213 41: 전체 보기 — 아래 한 줄에서 느낌과 메모를 바로 고친다', SKIP(150000), async (t) => {
   const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev; await dev.go('/v51/');
@@ -362,4 +376,71 @@ test('#3376 11판 내 트리의 마음: 받은 수가 있을 때만 나오고 �
   const priv = await save(dev, make(4), 'mind'); await open51(dev, priv); await p.waitForTimeout(400);
   assert.equal(await isLike(), false, '나만 보기 트리에는 마음 단추가 없다');
   assert.deepEqual([...dev.errors, ...b.errors], []);
+});
+
+test('#3376 41-7 전체 보기 시범 캐릭터: 넓은 화면의 회전 카드 · 기억조각상 · 영상 벽 전체 보기에서 "날 눌러 봐!"가 나타났다 사라지고, 재생기 위에 없으며, LP 전체 보기에는 없다', SKIP(180000), async (t) => {
+  const { server, browser } = await start(t), seed = await device(browser, server.origin, { width: 1366 }); await seed.go('/v51/');
+  const key = await save(seed, make(3), 'mind'); await seed.ctx.close();
+  for (const [width, height] of [[768, 1024], [1366, 900]]) {
+    const dev = await device(browser, server.origin, { width }), { p } = dev; await dev.go('/v51/'); await p.setViewportSize({ width, height });
+    for (const shape of ['blossom', 'index', 'wall']) {
+      await look(p, key, shape); await fresh(p); await p.evaluate(() => { try { localStorage.removeItem('lt.wallTold'); } catch {} });
+      await open51(dev, key);
+      await p.waitForFunction((s) => document.getElementById('treeShape').dataset.shape === s, shape, { timeout: 10000 });
+      await palUp(p); await press51(p, '#seeBig');
+      await waitPalBubble(p, '날 눌러 봐!', 4500);
+      assert.equal(await palBubble(p), '날 눌러 봐!', width + ' ' + shape + ' 시범 캐릭터 말');
+      await p.waitForFunction((s) => { const c = document.getElementById('treePage').classList; return s === 'blossom' ? c.contains('bigStage') : c.contains('held'); }, shape, { timeout: 8000 });
+      assert.equal(await p.evaluate(() => { const l = Pal51.layer; return !!l?.isConnected && !l.hidden && getComputedStyle(l).visibility !== 'hidden' && getComputedStyle(l.querySelector('.palMe')).opacity === '1'; }), true, width + ' ' + shape + ' 전체 보기 캐릭터');
+      assert.deepEqual(await palOverFrame(p), [], width + ' ' + shape + ' 재생기 위에 없음');
+      if (shape === 'wall') {
+        await waitPalBubble(p, '왼쪽 위 [배경 · 모양]', 4500);
+        assert.equal(await palBubble(p), '왼쪽 위 [배경 · 모양]에서 바탕색과 카드 크기를 바꿀 수 있어', width + ' 영상 벽 안내 말');
+        assert.equal(await p.evaluate(() => localStorage.getItem('lt.wallTold')), '1', width + ' 안내 본 기록');
+      } else {
+        await p.waitForFunction(() => { const b = document.querySelector('.palTalk'); return !b || b.hidden || !b.getClientRects().length; }, null, { timeout: 7000 });
+      }
+      assert.deepEqual(dev.errors, [], width + ' ' + shape + ' 오류 0');
+    }
+    await look(p, key, 'lp'); await open51(dev, key);
+    await p.waitForFunction(() => document.getElementById('treeShape').dataset.shape === 'lp', null, { timeout: 10000 });
+    await press51(p, '#seeBig');
+    await p.waitForFunction(() => document.getElementById('treePage').classList.contains('bigStage'), null, { timeout: 8000 }); await p.waitForTimeout(800);
+    assert.deepEqual(await p.evaluate(() => ({ layer: !!document.querySelector('.palLayer'), connected: !!Pal51.layer?.isConnected })), { layer: false, connected: false }, width + ' LP 전체 보기 캐릭터 없음');
+    assert.deepEqual(dev.errors, [], width + ' LP 오류 0'); await dev.ctx.close();
+  }
+});
+
+test('#3376 60-3 영상 벽 첫 안내: 넓은 화면 벽 전체 보기에 왼쪽 위 [배경 · 모양] 안내가 알맞은 글·자리로 나오고, 새로고침 뒤 다시 나오지 않으며, 저장이 막혀도 오류가 없다', SKIP(180000), async (t) => {
+  const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev; await dev.go('/v51/');
+  const key = await save(dev, make(3), 'wall'); await fresh(p);
+  const hint = '왼쪽 위 [배경 · 모양]에서 바탕색과 카드 크기를 바꿀 수 있어';
+  for (const [width, height] of [[768, 1024], [1366, 900]]) {
+    await p.setViewportSize({ width, height });
+    await p.evaluate(() => { try { localStorage.removeItem('lt.wallTold'); } catch {} }); await fresh(p);
+    await open51(dev, key);
+    await p.waitForFunction(() => document.getElementById('treeShape').dataset.shape === 'wall', null, { timeout: 10000 });
+    await palUp(p); await press51(p, '#seeBig');
+    await waitPalBubble(p, '왼쪽 위 [배경 · 모양]', 6000);
+    assert.equal(await palBubble(p), hint, width + ' 안내 글');
+    const place = await p.evaluate(() => { const b = document.querySelector('.palTalk').getBoundingClientRect(), h = document.getElementById('treeShape').getBoundingClientRect(); return { left: Math.round(b.left - h.left), gap: Math.round(h.bottom - b.bottom), w: Math.round(b.width), h: Math.round(b.height) }; });
+    assert.ok(place.left >= 0 && place.left <= 12, width + ' 왼쪽 자리 ' + JSON.stringify(place));
+    assert.ok(place.gap >= 120 && place.gap <= 160, width + ' 아래 자리 ' + JSON.stringify(place));
+    assert.ok(place.w >= 250 && place.h >= 60, width + ' 말풍선 크기 ' + JSON.stringify(place));
+    assert.equal(await p.evaluate(() => localStorage.getItem('lt.wallTold')), '1', width + ' 한 번 본 기록');
+    assert.deepEqual(await palOverFrame(p), [], width + ' 재생기 위에 없음');
+    await p.waitForFunction(() => { const b = document.querySelector('.palTalk'); return !b || b.hidden || !b.getClientRects().length; }, null, { timeout: 6500 });
+    await open51(dev, key); await palUp(p); await press51(p, '#seeBig');
+    await p.waitForFunction(() => document.getElementById('treePage').classList.contains('held'), null, { timeout: 8000 }); await p.waitForTimeout(2600);
+    assert.ok(!(await palBubble(p)).includes('왼쪽 위'), width + ' 새로고침 뒤에는 안내가 다시 나오지 않는다');
+  }
+  // 저장이 막힌 브라우저: 안내는 나오고 오류는 없다
+  await p.evaluate(() => { try { localStorage.removeItem('lt.wallTold'); } catch {} }); await fresh(p);
+  await open51(dev, key);
+  await p.evaluate(() => { const orig = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (String(k) === 'lt.wallTold') throw new DOMException('blocked', 'QuotaExceededError'); return orig.call(this, k, v); }; });
+  await p.waitForFunction(() => document.getElementById('treeShape').dataset.shape === 'wall', null, { timeout: 10000 });
+  await palUp(p); await press51(p, '#seeBig');
+  await waitPalBubble(p, '왼쪽 위 [배경 · 모양]', 6000);
+  assert.equal(await p.evaluate(() => localStorage.getItem('lt.wallTold')), null);
+  assert.deepEqual(dev.errors, [], '저장이 막혀도 오류 0'); await dev.ctx.close();
 });

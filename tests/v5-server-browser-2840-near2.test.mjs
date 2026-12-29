@@ -6,6 +6,30 @@ import { opts, until, start, visitor, list, sit, trees } from './helpers/v51-vip
 const chips = (p) => p.locator('#doors button').evaluateAll((l) => l.map((b) => b.querySelector('b').textContent + (b.getAttribute('aria-pressed') === 'true' ? '*' : '')));
 const card = (p, n) => p.locator('#tkList .tk:visible').nth(n);
 
+test('#3376 첫눈에 반하기는 티켓에서 답을 알 수 없는 공연만 남기고 콘서트로 돌아가면 다시 보인다', opts(120000), async (t) => {
+  const { browser, origin } = await start(t);
+  const { p, errors } = await visitor(browser, origin);
+  const tickets = () => p.evaluate(() => {
+    const shows = VIPL9.shows();
+    return [...document.querySelectorAll('#tkList .tk')].flatMap((e, i) => {
+      if (!e.offsetWidth) return [];
+      const { pack, who, list } = shows[i];
+      return [{ pack, named: list.some(({ 자리 }) => 자리.length > 1 && who.includes(자리)) }];
+    });
+  });
+  const all = await tickets();
+  await p.locator('#doors [data-k=love]').click();
+  const hidden = await tickets();
+  // 기대값: 여러 멤버와 연습 무대는 남고 한 사람의 무대나 제목에 이름이 드러난 자리는 없다.
+  assert.deepEqual([...new Set(hidden.map((s) => s.pack))].sort(), ['멤버', '연습']);
+  assert.equal(hidden.some((s) => s.named), false);
+  assert.ok(all.length > hidden.length);
+  await p.locator('#doors [data-k=seat]').click();
+  assert.deepEqual(await tickets(), all);
+  assert.deepEqual(errors, []);
+  await p.context().close();
+});
+
 test('#3376 다가가기의 목록: 문 셋, 가수 펼침 메뉴, 해외 공연, 찾기와 정렬 한 줄, 서버가 없는 것은 보이지 않는다', opts(120000), async (t) => {
   const { browser, origin } = await start(t, { noTables: true });
   for (const width of [1366, 390]) {
@@ -81,7 +105,7 @@ test('#3376 나란히 보기: 한 칸은 200px 이상이고 소리는 하나이�
 test('#3376 자리에서: [꽂힌 4초]는 방금 그 4초를 다른 카메라에서 다시 보여 주고, 크게 보기는 위의 ‹ 와 ✕ 로 닫히며 고르기 줄이 영상 밖에 있다', opts(150000), async (t) => {
   const { browser, origin } = await start(t);
   for (const width of [1366, 390]) {
-    const { ctx, p, errors } = await visitor(browser, origin, { width, height: 844 }); await sit(p); assert.equal(await p.getByText('옆자리 초대').count(), 0, '아직 없는 기능');
+    const { ctx, p, errors } = await visitor(browser, origin, { width, height: 844 }); await sit(p); assert.equal(await p.locator('#invite9').isVisible(), false, '도구를 열기 전에는 옆자리 초대가 보이지 않는다');
     await p.evaluate(() => vip.p.seekTo(60)); const was = await p.evaluate(() => vip.s.at), song = await p.evaluate(() => vip.s.song); await p.locator('#more').click(); await p.locator('#tSpot').click(); await until(p, (s) => Math.abs(vip.s.song - (s - 3)) < 1.2, song);
     await p.waitForTimeout(2700); await p.evaluate(() => vip.p.seekTo(vip.p.getCurrentTime() + 4.5)); await until(p, (w) => vip.s.at !== w && !vip.s.busy, was); assert.ok(Math.abs(await p.evaluate(() => vip.s.song) - (song - 3)) < 2.5, '같은 4초로 돌아간다');
     await p.locator('#more').click(); assert.equal(await p.locator('#tSpot').getAttribute('aria-pressed'), 'true'); assert.equal(await p.locator('#tSpot').innerText(), '그만 돌리기'); await p.locator('#tSpot').click(); assert.equal(await p.locator('#tSpot').getAttribute('aria-pressed'), null);

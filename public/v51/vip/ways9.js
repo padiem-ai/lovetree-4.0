@@ -6,7 +6,7 @@
   var tools = $('tools'), seat = $('seat'), L = window.VIPL9; if (!tools || !L) return;
   // ── 보는 방법 넷 ──
   var WAY = [['tHand', VW('near10'), VW('near62')], ['auto9', VW('near63'), VW('near64')], ['tOrd', VW('near16'), VW('near65')], ['tSplit', VW('near66'), VW('near67')]];
-  var MORE = ['tWho', 'tSpot', 'tPick', 'tMap', 'stick', 'dance9', 'share'], done = false;
+  var MORE = ['tWho', 'tSpot', 'tPick', 'tMap', 'stick', 'dance9', 'invite9', 'share'], done = false;
   function group(name, cls){ var s = el('section', 'wg9 ' + cls), h = el('b', '', name), b = el('div', ''); s.append(h, b); s.body = b; return s; }
   var gA = group(VW('appn42'), 'wayA'), gB = group(VW('near68'), 'wayB'), gC = group(VW('near69'), 'wayC');
   function hand(){ var a = $('auto9'), t = $('tHand'); if (t) t.setAttribute('aria-pressed', String(!a || a.getAttribute('aria-pressed') !== 'true')); }

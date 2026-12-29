@@ -258,18 +258,30 @@ test('#3376 받은 링크를 끝까지 본 손님에게만 대문을 한 번 이
 test('#3213 11 손님도 약관과 처리방침 · 공지사항에 닿고, 이미 나눈 추천 트리 주소는 같은 트리를 열며, 처음 열 때의 요청은 늘지 않는다', DOOR, async (t) => {
   const { server, browser } = await start(t);
   for (const width of [390, 1366]) {
-    const g = await page(browser, server.origin, { width }), { p } = g, asked = []; p.on('request', (r) => { const u = new URL(r.url()); if (/^http/.test(u.protocol)) asked.push(u); });
+    const g = await page(browser, server.origin, { width }), { p } = g, asked = [];
+    let boards = 0;
+    p.on('request', (r) => {
+      const u = new URL(r.url());
+      if (/^http/.test(u.protocol)) asked.push(u);
+      if (/\/(?:_\w+\.)?boards51\.js$/.test(u.pathname) && r.frame() === p.mainFrame()) boards++;
+    });
     await watchFirst(p);
     await g.go('/v51/'); await front(p); await p.waitForTimeout(1500);
     const api = asked.filter((u) => u.pathname.startsWith('/api/')).map((u) => u.pathname), pics = new Set(asked.filter((u) => /ytimg/.test(u.host)).map((u) => u.pathname.split('/')[2])).size;
     assert.ok(api.length <= 4 && !api.includes('/api/v5/play-counts'), width + ': 서버 요청 ' + api.join(' ')); assert.ok(pics <= 47, width + ': 그림 요청 ' + pics); const first = await p.evaluate(() => performance.getEntriesByType('resource').filter(r => r.startTime <= window.firstDoor.time).map(r => new URL(r.name).pathname));
     assert.equal(first.some(path => /playcard|boards51/.test(path)), false, width + ': 아래 칸의 자료는 나중에');
     assert.equal(asked.some(u => /playcard/.test(u.pathname)), false, '기대값: 놀이 목록을 미리 받지 않는다');
-    assert.equal(asked.filter(u => /boards51/.test(u.pathname)).length, 1, '기대값: 첫 시연의 트리 자료는 상단이 보인 뒤 한 번만 받는다');
+    assert.equal(asked.filter(u => /boards51/.test(u.pathname)).length, 0, width + ': 첫 시연은 트리 상세 자료를 미리 받지 않는다');
     await walk(p); await p.evaluate(() => { document.getElementById('door').scrollTop = 1e6; }); await p.waitForTimeout(300);
     const foot = p.locator('#myDataFoot'); for (const name of ['개인정보 처리방침', '이용약관', '의견 보내기']) assert.equal(await foot.getByText(name, { exact: true }).isVisible(), true, width + ': ' + name);
     assert.deepEqual(await p.evaluate(() => [...document.getElementById('door').shadowRoot.querySelectorAll('#styles footer > *')].map((e) => e.textContent.trim())), ['LoveTree by Limone', '사용법사용 설명서공지사항러브트리 4.1', '맨 위로']);
     for (const [name, key] of [['이용약관', 'terms'], ['개인정보 처리방침', 'privacy']]) { const href = await foot.getByText(name, { exact: true }).getAttribute('href'); assert.equal(href, await p.evaluate((k) => MyData.links[k], key)); assert.match(href, /^(https:\/\/|\/)/); await foot.getByText(name, { exact: true }).click({ trial: true }); }
+    // 시연 iframe과 구분해, 대문에서 실제로 선택한 트리의 요청을 센다.
+    assert.equal(boards, 0, width + ': 모양 그림을 모두 본 뒤에도 상세 자료 요청은 없다');
+    assert.ok(await p.evaluate(() => !Data51.loaded() && SITE.trees.filter(t => t.boardId).every(t => !t.full && t.moments.length === 3)), width + ': 목록에는 미리보기 세 순간만 있다');
+    await inDoor(p, '#shapeGrid [data-view=blossom].ready > button').click();
+    await p.waitForFunction(() => location.pathname === '/v51/tree' && TreePage.tree?.full === true, null, { timeout: 15000 });
+    assert.equal(boards, 1, width + ': 실제 트리를 열 때만 상세 자료를 한 번 받는다');
     await g.go('/v51/'); await front(p); await p.evaluate(() => { document.getElementById('door').shadowRoot.querySelector('[data-notice]').click(); }); await p.waitForFunction(() => !!document.querySelector('dialog[open]'), null, { timeout: 6000 }); assert.equal(await p.evaluate(() => document.getElementById('join').open), false, width + ': 공지사항은 로그인 없이');
     assert.deepEqual(g.errors, []); await g.ctx.close();
   }

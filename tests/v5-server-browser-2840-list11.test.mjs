@@ -33,6 +33,14 @@ test('#3376 트리: 친구들의 트리가 앞에 서고, 이름 아래의 말�
     return { trees: l.length, names: new Set(l.map((x) => x.crew)).size, keys: new Set(l.map((x) => x.key)).size, dup: cards.length - new Set(cards.map((c) => c.dataset.k)).size, tag: tag.height, text: document.getElementById('trBody').innerText, over: document.documentElement.scrollWidth - innerWidth };
   });
   assert.equal(got.names, 38, '트리를 심은 친구 서른여덟'); assert.equal(got.trees, 1349); assert.equal(got.keys, 1349); assert.equal(got.dup, 0); assert.ok(got.tag >= 44); assert.ok(!/undefined|null|NaN/.test(got.text)); assert.ok(got.over <= 0);
+  const look = await p.evaluate(() => {
+    const feel = document.querySelector('#trBody .coverInfo .feel'), more = document.querySelector('#trBody .brMore'), probe = document.createElement('span');
+    probe.style.color = 'var(--soft)'; document.body.append(probe); const soft = getComputedStyle(probe).color; probe.remove();
+    const alpha = (c) => { const m = /\/\s*([\d.]+)\)/.exec(c); return m ? Number(m[1]) : 1; };
+    return { feel: feel ? getComputedStyle(feel).color : null, soft, moreA: more ? alpha(getComputedStyle(more).backgroundColor) : null, more: more ? getComputedStyle(more).backgroundColor : null };
+  });
+  assert.equal(look.feel, look.soft, '느낌표 글자색은 --soft (11판 calm.css)');
+  assert.ok(look.moreA !== null && Math.abs(look.moreA - 0.06) < 0.005, '더 보기 배경 6% (11판 feel.css) ' + look.more);
   const word = await p.locator('.tagRow button').first().textContent();
   await p.locator('.tagRow button').first().click(); await until(p, () => !document.getElementById('browse').hidden && document.querySelectorAll('#browse .findPic').length > 1);
   assert.equal(await p.locator('#findWords').inputValue(), word); assert.equal(await path(p), '/v51/find', '찾는 말은 주소에 남지 않는다');
