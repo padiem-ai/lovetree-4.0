@@ -74,12 +74,7 @@ const Space51=(()=>{
  $('spGather').onclick=()=>void Ask51.gather();$('mixGo').onclick=()=>ko&&!TreeWide.old?void import('/v51/playtrees11.js').then(async m=>{await m.ready;m.open()},()=>LT.toast(T('listLoadFailed'))):LT.go('/mix',{at:0,play:true});if(ko&&!TreeWide.old){$('mixGo').removeAttribute('data-t');$('mixGo').textContent='▶ 트리 골라서 재생'}
  // ---------- 빈 화면과 불러오는 동안(디자인 card.js 의 Loader) ----------
  const first=()=>{const box=el('div','ltEmpty'),im=el('img');im.src='/v5/lemon/wave.png';im.alt='';im.draggable=false;box.append(im,button('yes',T('save2'),()=>Composer.open({fresh:true})));return box};
- function loading(){
-   const box=el('div','ltLoad'),host=el('span','llFace'),dots=el('span','llDots'),ids=['heart','sleep','laugh','glasses','rewind','phones','wave'];box.setAttribute('role','status');box.ariaLabel=T('loadingNow');
-   const imgs=ids.map((n,i)=>{const im=el('img');im.src='/v5/lemon/'+n+'.png';im.alt='';im.draggable=false;im.hidden=i>0;return im}),ds=ids.map((_,i)=>el('i',i?'':'on'));host.append(...imgs);dots.append(...ds);box.append(host,dots);
-   if(!reduced()){let k=0,live=false;const t=setInterval(()=>{if(box.isConnected)live=true;else if(live){clearInterval(t);return}imgs[k].hidden=true;ds[k].className='';k=(k+1)%7;imgs[k].hidden=false;ds[k].className='on'},1000)}
-   return box
- }
+ const loading=()=>LT.loader();
  // ---------- 내 트리: 나무 ----------
  const LOCK='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
  const lock=()=>{const i=el('i','lockMark');i.setAttribute('role','img');i.ariaLabel=i.title=T('onlyMe');i.innerHTML=LOCK;return i};

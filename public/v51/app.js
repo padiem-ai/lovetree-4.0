@@ -85,12 +85,27 @@ const LT=(()=>{
    return m<1?T('justNow'):m<60?T('minutesAgo',m):m<1440?T('hoursAgo',Math.floor(m/60)):m<1440*31?T('daysAgo',Math.floor(m/1440)):m<1440*365?T('monthsAgo',Math.floor(m/1440/30)):T('yearsAgo',Math.floor(m/1440/365))
  }
 
+ // 기다리는 동안(디자인 card.js 의 Loader): 리모네 일곱이 1초마다 번갈아 서고 아래 점 일곱 가운데 지금 것만 노랗다.
+ function loader(extra=''){
+   const box=el('div',('ltLoad '+extra).trim()),host=el('span','llFace'),dots=el('span','llDots'),ids=['heart','sleep','laugh','glasses','rewind','phones','wave'];box.setAttribute('role','status');box.ariaLabel=T('loadingNow');
+   const imgs=ids.map((n,i)=>{const im=el('img');im.src=lemon(n);im.alt='';im.draggable=false;im.hidden=i>0;return im}),ds=ids.map((_,i)=>el('i',i?'':'on'));host.append(...imgs);dots.append(...ds);box.append(host,dots);
+   if(!(typeof reduced==='function'&&reduced())){let k=0,live=false;const timer=setInterval(()=>{if(box.isConnected)live=true;else if(live){clearInterval(timer);return}imgs[k].hidden=true;ds[k].className='';k=(k+1)%7;imgs[k].hidden=false;ds[k].className='on'},1000)}
+   return box
+ }
  let toastTimer=0;
  // act: [글, 할 일] 이 있으면 단추 하나를 붙인다(되돌리기).
- function toast(text,act=null){
+ // 알림은 재생기를 덮지 않는다: 늘 뜨는 자리가 재생기에 걸치면 맨 위, 거기도 걸치면 재생기 바로 아래(디자인 11판 app.js).
+ function clearToast(t){
+   const slot=typeof makePlayer==='function'&&makePlayer.last?.on&&makePlayer.last.slot?makePlayer.last.slot.getBoundingClientRect():null;
+   const films=[...document.querySelectorAll('iframe')].map(f=>f.getBoundingClientRect()).concat([slot]).filter(r=>r&&r.width>60&&r.height>60);
+   const free=()=>{const a=t.getBoundingClientRect();return a.top>=0&&a.bottom<=innerHeight&&films.every(r=>a.right<=r.left||a.left>=r.right||a.bottom<=r.top||a.top>=r.bottom)};
+   if(free())return;t.className='slim';t.style.inset='5px auto auto 50%';if(free())return;
+   for(const r of films){t.style.inset=Math.ceil(r.bottom+8)+'px auto auto 50%';if(free())return}t.style.inset='5px auto auto 50%'
+ }
+ function toast(text,act=null,ms=act?6000:2300){
    const t=$('toast');t.textContent=text;if(act)t.append(button('',act[0],()=>{try{t.hidePopover()}catch{}act[1]()}));
-   try{if(t.matches(':popover-open'))t.hidePopover();t.showPopover()}catch{}
-   clearTimeout(toastTimer);toastTimer=setTimeout(()=>{try{t.hidePopover()}catch{}},act?6000:2300)
+   try{if(t.matches(':popover-open'))t.hidePopover();t.className='';t.style.inset='';t.showPopover();clearToast(t)}catch{}
+   clearTimeout(toastTimer);toastTimer=setTimeout(()=>{try{t.hidePopover()}catch{}},ms)
  }
  const isLight=()=>document.documentElement.dataset.theme==='light';
  function paintLight(){const m=document.querySelector('meta[name=theme-color]');if(m)m.content=isLight()?'#faf9f3':'#0d0e10';document.querySelectorAll('[data-do=light]').forEach(b=>{b.innerHTML=icon(isLight()?'moon':'sun');b.ariaLabel=b.title=isLight()?T('dark'):T('light');b.removeAttribute('aria-pressed')})}
@@ -394,7 +409,7 @@ const LT=(()=>{
  let late='';window.addEventListener('popstate',()=>{late=''});
  const opened=run=>{document.documentElement.classList.add('up');const k=late;late='';if(run&&k)acts[k]()};
  // 심지 못한 순간을 다시 심어 보고, 심겼으면 알린다.
- const again=async()=>{const s=await Store.replant();if(!s)return;toast(T('gotSaved'),[T('viewIt'),()=>go(s.path,{at:s.at})]);if(['/','/space'].includes(route())&&!document.querySelector('dialog[open]'))show()};
+ const again=async()=>{const s=await Store.replant();if(!s)return;toast(T('gotSaved'),[T('viewIt'),()=>go(s.path,{at:s.at})],2000);if(['/','/space'].includes(route())&&!document.querySelector('dialog[open]'))show()};
  for(const k of ['online','lt:agreed'])window.addEventListener(k,()=>void again());
  // 로그인을 취소했거나 끝내지 못하고 돌아왔다(functions/auth).
  function loginNotice(){
@@ -437,5 +452,5 @@ const LT=(()=>{
  window.addEventListener('hashchange',()=>{if(location.hash)location.reload()});
  // 4.1 로 가는 글(내 메뉴 · 대문 맨 끝 줄 · 화면 안의 단추)을 누르면 보던 트리를 이어 열고 고른 판을 기억하게 듣는다. 머리줄에는 4.1 글이 없어 판 고르기는 붙지 않는다.
  if(typeof Ver==='object'&&Ver&&document.getElementById('homeTop'))Ver.mount(document.getElementById('homeTop'));
- return {el,button,pic,stack,lemon,line,time,count,talks,list:join2,days,ago,toast,light,join,login,plant,take,show,go,swap,leave,quiet,copy,send,treeLink,to41,begin,here,me,ask,get lit(){return lit}}
+ return {el,button,pic,stack,lemon,line,time,count,talks,list:join2,days,ago,loader,toast,light,join,login,plant,take,show,go,swap,leave,quiet,copy,send,treeLink,to41,begin,here,me,ask,get lit(){return lit}}
 })();

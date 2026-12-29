@@ -51,6 +51,49 @@ test('구석 친구는 단추 · 입력 칸 · 링크를 덮지 않고, 화면�
   assert.ok(seen.some((v) => !v), '빈자리가 있으면 나온다'); assert.deepEqual(x.errors, []);
 });
 
+test('#3376 알림말: 되돌리기 단추 하나와 6초, 보통은 2.3초, 직접 정한 시간만큼 뜬다', opt, async (t) => {
+  const x = await start(t), { p } = x; await x.login(p);
+  const got = await p.evaluate(() => {
+    const t = document.getElementById('toast'), orig = window.setTimeout.bind(window), seen = [], out = {};
+    window.setTimeout = (fn, ms, ...a) => { seen.push(ms); return orig(fn, ms, ...a); };
+    try {
+      let hit = 0; LT.toast('지웠어요', ['되돌리기', () => { hit += 1; }]);
+      out.actMs = seen.at(-1); out.actText = t.firstChild.nodeValue; out.actButton = t.querySelector('button')?.textContent; out.actButtons = t.querySelectorAll('button').length;
+      t.querySelector('button').click(); out.action = hit ? 'hit' : 'miss'; out.closed = !t.matches(':popover-open');
+      LT.toast('저장했어요'); out.plainMs = seen.at(-1); out.plainButtons = t.querySelectorAll('button').length;
+      LT.toast('기다려 주세요', null, 3000); out.customMs = seen.at(-1);
+    } finally { window.setTimeout = orig; }
+    return out;
+  });
+  assert.deepEqual(got, { actMs: 6000, actText: '지웠어요', actButton: '되돌리기', actButtons: 1, action: 'hit', closed: true, plainMs: 2300, plainButtons: 0, customMs: 3000 });
+  assert.deepEqual(x.errors, []);
+});
+
+test('#3376 기다리는 화면: 트리와 러비는 11판 로더(레몬 얼굴 일곱·점 일곱)를 보여 주고, 러비 [팔로우 중]이 비면 찾은 것이 없다고 알린다', opt, async (t) => {
+  const x = await start(t), { p } = x; await x.login(p);
+  const shape = (sel) => p.evaluate((sel) => { const b = document.querySelector(sel), imgs = [...b.querySelectorAll('img')], dots = [...b.querySelectorAll('.llDots i')]; return { role: b.getAttribute('role'), label: b.getAttribute('aria-label'), faces: imgs.length, lemons: imgs.every((i) => /^\/v5\/lemon\/[a-z]+\.png$/.test(i.getAttribute('src'))), shown: imgs.filter((i) => !i.hidden).length, shownLoaded: imgs.filter((i) => !i.hidden && i.naturalWidth > 0).length, dots: dots.length, on: dots.filter((i) => i.classList.contains('on')).length }; }, sel);
+  let releaseTree; const treeGate = new Promise((ok) => { releaseTree = ok; });
+  const hold = async (r) => { await treeGate; return r.continue(); };
+  await p.route('**/api/**', hold);
+  await p.evaluate(() => LT.go('/trees'));
+  await p.locator('#trBody .ltLoad').waitFor({ timeout: 5000 });
+  assert.deepEqual(await shape('#trBody .ltLoad'), { role: 'status', label: '불러오는 중', faces: 7, lemons: true, shown: 1, shownLoaded: 1, dots: 7, on: 1 });
+  releaseTree(); await p.locator('#trBody .ltLoad').waitFor({ state: 'detached', timeout: 10000 }); await p.unroute('**/api/**', hold);
+  let releaseLove; const loveGate = new Promise((ok) => { releaseLove = ok; });
+  const holdLove = async (r) => { await loveGate; return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ lovees: [{ handle: 'tester_b', followers: 2, trees: 1 }] }) }); };
+  await p.route('**/api/v5/lovees', holdLove);
+  await p.evaluate(() => LT.go('/lovees'));
+  await p.locator('#lvBody .ltLoad').waitFor({ timeout: 5000 });
+  assert.deepEqual(await shape('#lvBody .ltLoad'), { role: 'status', label: '불러오는 중', faces: 7, lemons: true, shown: 1, shownLoaded: 1, dots: 7, on: 1 });
+  assert.equal(await p.locator('#loveesPage > .sift').count(), 0, '기다리는 동안 거르는 줄을 보이지 않는다');
+  releaseLove();
+  await p.locator('#lvBody .lvOne').first().waitFor({ timeout: 10000 });
+  await p.locator('#lvSort [data-k="mine"]').click();
+  await p.locator('#lvBody .brNone strong').waitFor({ timeout: 5000 });
+  assert.deepEqual(await p.evaluate(() => { const none = document.querySelector('#lvBody .brNone'); return [none.querySelector('strong').textContent, none.querySelector('img').getAttribute('src'), none.querySelectorAll('button').length]; }), ['찾은 것이 없어요', '/v5/lemon/wave.png', 0]);
+  assert.deepEqual(x.errors, []);
+});
+
 test('글자를 200%로 키워도 아래 메뉴 이름이 잘리지 않고, 보통 크기는 그대로다', opt, async (t) => {
   const x = await start(t), { p } = x; await x.login(p);
   const row = () => p.evaluate(() => [...document.querySelectorAll('#menu button')].filter((b) => b.checkVisibility()).map((b) => { const s = b.querySelector('span'), r = s.getBoundingClientRect(), c = b.getBoundingClientRect(), i = b.querySelector('i').getBoundingClientRect(); return { font: getComputedStyle(s).fontSize, inline: s.getAttribute('style') || '', fits: r.bottom <= innerHeight && i.top >= c.top - 1 && r.left >= c.left - 1 && r.right <= c.right + 1 }; }));

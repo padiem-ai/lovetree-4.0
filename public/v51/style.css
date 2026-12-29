@@ -247,7 +247,7 @@ dialog>strong{font-size:25px;font-weight:820;letter-spacing:-.055em;line-height:
 .meTreeRow input:checked::after{content:"✓";position:absolute;inset:0;display:grid;place-items:center;color:var(--on);font-size:20px;font-weight:900;line-height:1}
 .meTreeName{min-width:0;overflow-wrap:anywhere}
 @media(max-width:600px){.meCheck input{width:46px}}
-#toast button{display:inline-flex;align-items:center;min-height:44px;margin:-11px 0 -11px 14px;padding:0 4px;vertical-align:middle;font-weight:800;color:inherit;text-decoration:underline;text-underline-offset:3px}
+#toast button{position:relative;display:inline-flex;align-items:center;height:22px;min-height:0;margin:0 0 0 14px;padding:0;font-weight:800;color:inherit;text-decoration:underline;text-underline-offset:3px}#toast button::after{content:"";position:absolute;inset:-11px -6px}[data-theme=light] #toast button{color:var(--lemon,#ffe04d);text-decoration:none}
 #toast.slim{padding:7px 18px;font-size:15px}#toast{position:fixed;inset:auto auto 92px 50%;translate:-50%;margin:0;border:0;border-radius:30px;padding:13px 23px;background:var(--ink);color:var(--bg);font-weight:680;font-size:16px;white-space:nowrap}
 
 /* ---------- 큰 화면 ---------- */

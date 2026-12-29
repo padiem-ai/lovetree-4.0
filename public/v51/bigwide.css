@@ -7,7 +7,6 @@
 #treePage #seeActs :is(#seeSwap,#seeScissor,#seeJot,#seeCut){position:relative;height:40px;min-width:0;min-height:0}#treePage #seeActs #seeSwap{width:40px;padding:0}#treePage #seeActs :is(#seeSwap,#seeScissor,#seeJot,#seeCut)::after{content:"";position:absolute;inset:-3px}
 #treePage #seeScissor{gap:0}#seeScissor .icon{width:20px;height:20px;margin-inline:-3px;flex:none}#seeSwap .icon{width:20px;height:20px}#seeJot .icon{width:18px;height:18px;flex:none}#treePage #seeCut{margin-left:16px;color:var(--soft)}#treePage #seeCut:hover{color:#ff5d73}#seeCut .icon{width:18px;height:18px;flex:none}
 #treePage:is(.held,.bigStage,.scened) :is(#seeSwap,#seeScissor,#seeJot,#seeCut){display:none!important}
-[data-theme=light] #toast button{color:var(--lemon,#ffe04d);text-decoration:none}      /* 어두운 화면은 알림 바탕이 밝아 노란 글자가 읽히지 않는다. 전의 글자색을 둔다 */
 /* ---------- 전체 보기: 아래 한 줄 ---------- */
 #treePage.bigStage:not(.held) #treeShape:not([data-shape=board]){margin-bottom:0}
 #treePage.bigStage:has(#treeShape[data-shape=lp]) #bigBar{display:none!important}
