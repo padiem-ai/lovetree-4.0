@@ -91,20 +91,24 @@ test('#3376 내 메뉴: [대문 보기]는 없고 홈이 대문이며, 설정의
 });
 
 
-test('#3376 순위 주소: 회원과 손님 모두 /v51/rank 로 들어오면 순간 화면으로 보내고, 기록을 새로 쌓지 않으며 뒤로 가기가 막히지 않는다', OPT, async (t) => {
+test('#3376 순위 주소: 회원과 손님 모두 /v51/rank 로 들어오면 빈 화면 없이 순간 화면으로 가고, 기록을 새로 쌓지 않으며 뒤로 가기가 막히지 않는다(1366·390)', OPT, async (t) => {
   const { server, browser } = await start(t);
-  const dev = await device(browser, server.origin, { width: 1366 }), { p } = dev;
-  await dev.go('/v51/trees'); await up(p);
-  await p.evaluate(() => LT.go('/rank'));
-  await until(p, () => location.pathname === '/v51/moments');
-  await until(p, () => typeof Moments === 'object' && !document.getElementById('moments').hidden);
-  await p.goBack(); await until(p, () => location.pathname === '/v51/trees');
-  await dev.go('/v51/rank?x=1'); await up(p); await until(p, () => location.pathname === '/v51/moments');
-  assert.equal(await p.evaluate(() => location.search), '', '물음표가 붙어도 오류 없이 순간 화면');
-  assert.equal(await p.evaluate(() => document.getElementById('moments').hidden), false);
-  assert.deepEqual(dev.errors, [], '회원 오류 0'); await dev.ctx.close();
-  const guest = await page(browser, server.origin, { width: 1366 });
-  await guest.go('/v51/rank'); await guest.p.locator('#join[open]').waitFor({ timeout: 20000 });
-  assert.equal(await guest.p.evaluate(() => location.pathname), '/v51/', '손님은 순간 화면 대신 대문에 선다');
-  assert.deepEqual(guest.errors, [], '손님 오류 0'); await guest.ctx.close();
+  for (const width of [1366, 390]) {
+    const dev = await device(browser, server.origin, { width }), { p } = dev;
+    await dev.go('/v51/trees'); await up(p);
+    await p.evaluate(() => LT.go('/rank'));
+    await until(p, () => location.pathname === '/v51/moments');
+    await until(p, () => typeof Moments === 'object' && !document.getElementById('moments').hidden);
+    const got = await p.evaluate(() => { const m = document.getElementById('moments'), r = m.getBoundingClientRect(), bar = document.getElementById('mmChips')?.getBoundingClientRect(); return { shown: !m.hidden && r.height > 100 && m.getClientRects().length > 0, bar: !!bar && bar.width > 60, text: m.innerText.trim().length, doc: document.documentElement.scrollWidth - innerWidth }; });
+    assert.deepEqual([got.shown, got.bar, got.text > 0, got.doc <= 0], [true, true, true, true], width + ': 순간 화면이 빈 화면 없이 선다');
+    await p.goBack(); await until(p, () => location.pathname === '/v51/trees');
+    await dev.go('/v51/rank?x=1'); await up(p); await until(p, () => location.pathname === '/v51/moments');
+    assert.equal(await p.evaluate(() => location.search), '', '물음표가 붙어도 오류 없이 순간 화면');
+    assert.equal(await p.evaluate(() => document.getElementById('moments').hidden), false);
+    assert.deepEqual(dev.errors, [], width + ': 회원 오류 0'); await dev.ctx.close();
+    const guest = await page(browser, server.origin, { width });
+    await guest.go('/v51/rank'); await guest.p.locator('#join[open]').waitFor({ timeout: 20000 });
+    assert.equal(await guest.p.evaluate(() => location.pathname), '/v51/', '손님은 순간 화면 대신 대문에 선다');
+    assert.deepEqual(guest.errors, [], width + ': 손님 오류 0'); await guest.ctx.close();
+  }
 });

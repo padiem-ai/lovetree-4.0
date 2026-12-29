@@ -73,7 +73,7 @@ test('#3180 한 장면 퀴즈: 답하기 전에는 그 장면의 그림만 있�
   await box(p).locator('.answers button').first().click(); await box(p).locator('.sc-film iframe').waitFor(); assert.equal(await box(p).locator('.sc-film img').count(), 0); const at = await p.evaluate(() => { const l = window.__yt.players.filter((x) => !x.destroyed).at(-1); return [l.video, l.opts?.playerVars?.start]; }); assert.ok(ROWS['scene-atz'].some((m) => m.id === at[0]), String(at)); assert.deepEqual(dev.errors, []);
 });
 
-test('#3180 다른 사람들의 결과: 진짜 다섯 명부터 끝 화면과 [놀이] 칸에 나오고, 넷이면 없다', opts, async (t) => {
+test('#3180 다른 사람들의 결과: 진짜 다섯 명부터 끝 화면에 나오고, 넷이면 없다', opts, async (t) => {
   const { server, browser } = await start(t, { roles: { 'subject-t': 'tester' } }), post = async (id, big) => { for (const [path, body] of [['/api/v5/plays', { clientKey: 'pk-' + id, game: 'laugh-bts', result: '결과', big, data: { rows: [0, 1, 2, 3, 4, 5, 6, 7] } }], ['/api/v5/play-counts', { game: 'laugh-bts' }]]) { const r = await fetch(server.origin + path, { method: 'POST', headers: { cookie: 'lt5test=' + id, origin: server.origin, 'content-type': 'application/json' }, body: JSON.stringify(body) }); assert.ok(r.status < 300, path + ' ' + r.status + ' ' + await r.text()); } };
   for (const id of ['subject-t', 'subject-c', 'subject-d', 'subject-e']) await post(id, 3);
   const get = async (q) => (await fetch(server.origin + '/api/v5/play-counts?' + q)).json(); assert.deepEqual([await get('packs=1'), await get('pack=laugh-bts')], [{ packs: [] }, { pack: 'laugh-bts', result: null }]);

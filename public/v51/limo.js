@@ -56,7 +56,7 @@ function under(x, y) {
   return e && getComputedStyle(e).cursor === 'pointer' ? e : null;
 }
 // 목록 화면과 좁은 화면의 나의 공간은 누름 칸이 조금도 없는 곳에만 앉는다(안내 친구와 아래에서 쉬는 친구).
-const inList = () => ['/trees', '/moments', '/lovees', '/rank'].includes(LT.here().split('?')[0]);
+const inList = () => ['/trees', '/moments', '/lovees'].includes(LT.here().split('?')[0]);
 const tight = () => inList() || innerWidth <= 760 && LT.here().split('?')[0] === '/space';
 // 다른 화면의 큰 카드는 귀퉁이만 덮을 수 있다. 가운데와 네 변의 한가운데는 늘 눌린다. 작은 단추 · 글 쓰는 칸 · 재생기는 조금도 덮지 않는다.
 // h: 아래에서 쉴 때의 높이. 그때는 바닥에 붙어 있으므로 제 칸 아래는 보지 않는다.
