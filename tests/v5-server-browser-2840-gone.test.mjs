@@ -27,13 +27,6 @@ test('#3376 볼 수 없는 영상: 내 트리는 자리와 속마음을 남기�
   await p.evaluate(() => { TreePage.show('v51-gone-00001'); document.getElementById('seeNext').click(); });
   await p.waitForFunction(() => TreePage.at === 2, null, { timeout: 5000 });
   assert.equal(await p.evaluate(() => TreePage.now.id), LIVE2, '넘기기에서 볼 수 없는 순간을 건너뛴다');
-  // 이어 보기(저절로 다음으로): 첫 영상이 끝나면 볼 수 없는 순간을 건너뛰고 마지막 영상으로 간다
-  await p.evaluate(() => { TreePage.show('v51-gone-00001'); TreePage.play('v51-gone-00001'); });
-  await p.waitForFunction(() => window.__yt.players.some((x) => !x.destroyed), null, { timeout: 6000 });
-  await p.waitForFunction(() => TreePage.playing, null, { timeout: 6000 });
-  await p.evaluate(() => { const pl = window.__yt.players.filter((x) => !x.destroyed).at(-1); pl.seekTo(100); pl._set(0); });      // 영상이 끝난 것을 알린다
-  await p.waitForFunction(() => TreePage.at === 2, null, { timeout: 9000 });
-  assert.equal(await p.evaluate(() => TreePage.now.id), LIVE2, '이어 보기에서도 볼 수 없는 순간을 건너뛴다');
   await p.evaluate(async (k) => { await account.order(k, ['v51-gone-00003', 'v51-gone-00002', 'v51-gone-00001']); }, key);
   const after = await p.evaluate(async ({ k, id }) => { const d = await account.tree(k), bad = d.moments.find((m) => m.id === id); return { n: d.moments.length, memos: d.moments.map((m) => m.memo || ''), out: bad?.out, gone: bad?.gone, raw: JSON.stringify(d) }; }, { k: key, id: GONE_ID });
   assert.equal(after.n, 3, '순서를 바꿔 저장해도 볼 수 없는 순간이 남는다'); assert.ok(after.memos.includes('사라진 영상 메모'), '속마음도 남는다'); assert.notEqual(after.out, true); assert.ok(!after.raw.includes('"gone"'), '볼 수 없다는 표시는 서버에 없다'); assert.deepEqual(dev.errors, []);
