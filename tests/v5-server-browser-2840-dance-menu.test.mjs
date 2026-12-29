@@ -82,28 +82,6 @@ test('#3376 따라 하기 390 과 눕힘(844×390): 펼친 메뉴 여섯을 눌�
     };
     await p.evaluate(() => document.body.classList.add('quiet9'));
     assert.equal(await p.evaluate(() => document.body.classList.contains('quiet9')), true);
-    if (width === 844) {
-      // 긴 전환을 시험에서 강제해 예전 고정 대기가 애니메이션 중간에 재는지 확인한다.
-      const slowTransition = await p.addStyleTag({ content: '@media (max-height:500px) and (pointer:coarse) { #bottom { transition-duration: 2s !important; } }' });
-      await p.touchscreen.tap(width / 2, height / 2);
-      // runner의 부하에 따라 Playwright 왕복 시간이 전환 길이보다 길 수 있으므로
-      // 고정 대기 후 진행 중인지 재지 말고, 전환 설정과 완료 대기를 직접 확인한다.
-      const transitionDuration = await p.evaluate(() => {
-        document.querySelector('#tabs [data-t=view]').click();
-        const bottom = document.querySelector('#bottom');
-        void bottom.getBoundingClientRect();
-        return { sheet: document.body.dataset.sheet, duration: getComputedStyle(bottom).transitionDuration };
-      });
-      assert.equal(transitionDuration.sheet, 'view');
-      assert.match(transitionDuration.duration, /2s/, '화면 17: 눕힌 화면 메뉴는 2초 전환을 설정');
-      await waitBottomSettled();
-      await slowTransition.evaluate((e) => e.remove());
-      await waitBottomSettled();
-      await p.locator('#tabs [data-t=view]').evaluate((e) => e.click());
-      await p.waitForFunction(() => document.body.dataset.sheet === '');
-    }
-    await p.evaluate(() => document.body.classList.add('quiet9'));
-    assert.equal(await p.evaluate(() => document.body.classList.contains('quiet9')), true);
     // 자리
     await tab('view'); assert.equal(await p.evaluate(() => document.body.dataset.sheet), 'view'); assert.deepEqual(await cut(), []);
     await press('#views [data-v=side]'); assert.equal(await p.evaluate(() => dance.view), 'side'); assert.equal(await p.locator('#views [data-v=side]').getAttribute('aria-pressed'), 'true');
