@@ -231,7 +231,10 @@ test('#3376 11판 넓은 트리: 영상 바로 아래 한 줄에서 공감 · �
   // 지우고 되돌린다
   await p.locator('#tdBin').click(); await until(p, () => TreePage.tree.moments.length === 3); await p.locator('#toast button').click(); await until(p, () => TreePage.tree.moments.length === 4);
   await p.locator('#nameBin').click(); await p.locator('#care[open] .careBad').waitFor(); await p.locator('#care .line').first().click(); await until(p, () => !document.getElementById('care').open); assert.equal((await doc(server, key)).moments.length, 4, '묻는 창에서 그만두면 그대로다');
-  for (const [w, h] of [[1366, 900], [1024, 768], [768, 1024], [1920, 1080]]) { await p.setViewportSize({ width: w, height: h }); await settleRects(p, ['#seeFoot', '#treeShape'], { label: w + ' 단추 줄' }); await clean51(dev, w + ' 단추 줄', '#seeFoot'); await clean51(dev, w + ' 머리줄', '#treeTop'); }
+  for (const [w, h] of [[1366, 900], [1024, 768], [768, 1024], [1920, 1080]]) { await p.setViewportSize({ width: w, height: h }); await settleRects(p, ['#seeFoot', '#treeShape'], { label: w + ' 단추 줄' }); await clean51(dev, w + ' 단추 줄', '#seeFoot'); await clean51(dev, w + ' 머리줄', '#treeTop');
+    // 이름 바꾸기와 지우기의 누름 칸은 저마다 44 이상이고 서로 겹치지 않는다
+    const [go, bin] = await p.evaluate(() => ['nameGo', 'nameBin'].map((id) => { const e = document.getElementById(id), r = e.getBoundingClientRect(), s = getComputedStyle(e, '::after'); return [r.left + parseFloat(s.left), r.left + parseFloat(s.left) + parseFloat(s.width), parseFloat(s.height)]; }));
+    assert.ok(go[1] <= bin[0] && go[1] - go[0] >= 43.9 && bin[1] - bin[0] >= 43.9 && go[2] >= 43.9 && bin[2] >= 43.9, w + ' ' + JSON.stringify([go, bin])); }
   assert.deepEqual(dev.errors, []);
 });
 
