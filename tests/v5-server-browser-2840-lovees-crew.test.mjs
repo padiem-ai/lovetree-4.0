@@ -49,19 +49,19 @@ test('#3376 러비 목록의 러브트리 친구: 11판처럼 목록에 섞여 �
     assert.equal(await dev.p.locator('#lvBody .crewOn').count(), 0, '다른 말 화면에는 러브트리 친구가 없다'); assert.deepEqual(dev.errors, []); await dev.ctx.close(); }
 });
 
-test('#3376 러비 인기 차례: 점수가 같으면 팔로워 · 트리 수 순이고, 러브트리 친구를 무조건 앞에 두지 않는다(11판)', { skip: REQUIRE ? false : skip, timeout: 90000 }, async (t) => {
+test('#3376 러비 인기 차례: 점수가 같으면 팔로워 · 트리 수 순이고, 러브트리 친구는 회원 뒤에 둔다(5.1 친구 규칙)', { skip: REQUIRE ? false : skip, timeout: 90000 }, async (t) => {
   const server = await startV5Server({ root: SITE }), browser = await launchBrowser();
   t.after(async () => { await browser.close(); await server.close(); });
   const dev = await device(browser, server.origin, { width: 1366 }), { p } = dev;
   await mockLists(dev.ctx, listData({ trees: 20 }));
-  // 점수 0 · 팔로워 0 인 러비 하나(트리 999)만 둔다. 친구들도 점수 0 이라 이제 트리 수로 줄을 세운다
-  await dev.ctx.route('**/api/v5/lovees', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ lovees: [{ handle: 'zero_fan', followers: 0, trees: 999 }] }) }));
+  // 점수 0 · 팔로워 0 인 러비 하나(트리 1)만 둔다. 친구들도 점수 0 이고 트리가 더 많아도 회원이 먼저다
+  await dev.ctx.route('**/api/v5/lovees', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ lovees: [{ handle: 'zero_fan', followers: 0, trees: 1 }] }) }));
   await dev.go('/v51/lovees'); await p.locator('#lvBody .lvOne .crewOn').first().waitFor({ timeout: 20000 });
   const rows = await p.evaluate(() => [...document.querySelectorAll('#lvBody .lvOne')].map((c) => ({ crew: !!c.querySelector('.crewOn'), name: c.querySelector('.lvName')?.childNodes[0].textContent.trim() || '', trees: +((/트리 (\d+)/.exec(c.querySelector('p')?.textContent || '') || [])[1] || 0) })));
-  assert.equal(rows[0].crew, false, '점수가 같아도 트리 수가 많은 러비가 친구보다 앞: ' + JSON.stringify(rows.slice(0, 5)));
-  assert.equal(rows[0].name, 'zero_fan'); assert.equal(rows[0].trees, 999);
+  assert.equal(rows[0].crew, false, '점수가 같으면 트리가 적어도 회원이 친구보다 앞: ' + JSON.stringify(rows.slice(0, 5)));
+  assert.equal(rows[0].name, 'zero_fan'); assert.equal(rows[0].trees, 1);
   const crews = rows.filter((x) => x.crew).map((x) => x.trees);
   assert.ok(crews.length >= 5, '친구 카드가 보인다 ' + crews.length);
-  assert.deepEqual(crews, [...crews].sort((a, b) => b - a), '점수가 같으면 트리 수 많은 순(11판 browse.js)' + JSON.stringify(crews));
+  assert.deepEqual(crews, [...crews].sort((a, b) => b - a), '친구끼리는 트리 수 많은 순 ' + JSON.stringify(crews));
   assert.deepEqual(dev.errors, []);
 });
