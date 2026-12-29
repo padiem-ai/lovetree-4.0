@@ -441,7 +441,6 @@ test('#3376 사람 목록 sort=newest: 처음 공개한 때 순, 다음 쪽, 숨
  const res=await data.get('/api/community/people','sort=newest');
  assert.equal(res.status,200);
  assert.deepEqual(handlesIn(res),['fan_c','fan_d','fan_b','fan_a'],'처음 공개한 트리 때가 최근인 사람부터');
- assert.equal(res.headers['x-lt-people-sort'],'newest','새 차례를 아는 서버 표시');
  assert.deepEqual(Object.keys(res.body).sort(),['counts','items','nextCursor'],'응답 칸은 그대로');
  assert.equal(INTERNAL.test(JSON.stringify(res.body)),false,'정확한 시각·내부 계정 번호가 응답에 없다');
  // 다음 쪽: 사람이 많아도 겹치거나 빠지지 않는다
@@ -470,5 +469,4 @@ test('#3376 사람 목록 sort=newest: 처음 공개한 때 순, 다음 쪽, 숨
  const unknown=await data.get('/api/community/people','sort=bogus');
  const latest=await data.get('/api/community/people','');
  assert.deepEqual(handlesIn(unknown),handlesIn(latest),'모르는 sort 는 지금처럼 latest 로 답한다');
- assert.equal(unknown.headers['x-lt-people-sort'],undefined,'모르는 sort 에는 새 차례 표시가 없다');
 });

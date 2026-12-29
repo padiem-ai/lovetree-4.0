@@ -5,12 +5,10 @@ const Pool=(()=>{
  const VIDEO=/^[\w-]{11}$/,SHARE=/^[A-Za-z0-9_-]{20,64}$/,KEEP=60000;
  const cut=(v,n)=>String(v||'').trim().slice(0,n),count=v=>Number.isFinite(v)&&v>0?v:0;
  const vid=url=>/(?:[?&]v=|shorts\/|embed\/|live\/|youtu\.be\/)([\w-]{11})(?![\w-])/.exec(String(url||''))?.[1]||'';
- let held=new Map(),owner='',peopleNewest=false;
+ let held=new Map(),owner='';
  async function send(path,method='GET'){
    const ask=()=>fetch(path,{method,credentials:'same-origin',headers:{accept:'application/json'}}),res=await(method==='GET'?ServerApi.patient(ask):ask()),data=await res.json().catch(()=>null);
    if(!res.ok){const e=new Error('pool');e.status=res.status;e.code=data?.error?.code||'';if(method!=='GET')ServerApi.notifySanction(e.code,res.status);throw e}
-   // 새 차례(newest)를 아는 서버인지 머리글로 본다. 옛 서버면 이 머리글이 없다.
-   if(String(path).includes('/api/community/people'))peopleNewest=res.headers.get('x-lt-people-sort')==='newest';
    ServerApi.learnFaces(data);      // #3213 별명과 함께 온 캐릭터
    return data
  }
@@ -110,5 +108,5 @@ const Pool=(()=>{
  let stars=new Set();
  async function favorites(){if(!live()||!Store.nick)return stars=new Set();const got=await send('/api/community/me/favorites');return stars=new Set((Array.isArray(got?.shareIds)?got.shareIds:[]).filter(x=>SHARE.test(x)))}
  async function star(key,on){await send('/api/community/shares/'+encodeURIComponent(key)+'/favorite',on?'PUT':'DELETE');on?stars.add(key):stars.delete(key);held.clear()}
- return {shares,lands,hearts,each,whole,inLand,byOwner,loved,ranks,fans,people,favorites,star,starred:key=>stars.has(key),get stars(){return [...stars]},live,newest:()=>peopleNewest}
+ return {shares,lands,hearts,each,whole,inLand,byOwner,loved,ranks,fans,people,favorites,star,starred:key=>stars.has(key),get stars(){return [...stars]},live}
 })();
