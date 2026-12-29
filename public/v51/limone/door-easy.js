@@ -2,7 +2,6 @@
 //   반한 영상 → 링크 하나 → 한마디 → 여덟 모양으로 촤르륵. 재생기도 소리도 없이 그림만 움직인다. 보일 때만 돈다.
 import {kit} from './door-kit.js';
 import {photo,esc} from '/v5/limone/views/kit.js';
-import {pictures} from './gallery.js';
 import {DW} from './door-words.js';
 const KINDS=['blossom','book','lp','calendar','vine','mind:ring','index','wall'],LINES=[1,2,3].map(n=>[DW('ez'+n),DW('ez'+n+'s')]);
 const CSS=`.ezStage{position:relative;width:min(100%,1180px);height:clamp(390px,calc(100svh - 400px),620px);margin:0 auto;border-radius:28px;overflow:hidden;background:color-mix(in srgb,var(--ink) 6%,transparent)}
@@ -16,7 +15,9 @@ const CSS=`.ezStage{position:relative;width:min(100%,1180px);height:clamp(390px,
 @media(max-width:760px){.ezStage{height:min(50svh,400px);border-radius:22px}.ezCard{width:74%;top:36%}.ezWow{left:auto;right:7%;top:5%;font-size:22px}.ezBar{width:88%;height:50px;font-size:16px;padding:0 6px 0 16px}.ezBar b{height:38px;padding:0 16px}.p1 .ezCard{left:50%;top:26%;width:56%}.ezNote{left:50%;top:68%;width:78%;translate:-50% -50%;padding:15px 18px;border-radius:18px}.ezNote p{font-size:19px}.ezNote small{margin-top:9px;font-size:18px}.ezNote small u{width:34px;height:34px}.ezFan{inset:12px}.ezSteps{grid-template-columns:1fr;gap:9px;width:max-content;margin-top:16px}.ezSteps li{justify-content:flex-start}.ezSteps i{width:32px;height:32px;font-size:16px}.ezSteps b{font-size:17px}.ezSteps small{font-size:14px}}`;
 export async function easy(host,free){
  // 추천 트리는 처음에 미리보기 세 순간뿐이다. 여기서 보일 트리만 순간 전체를 받는다
+ if(Composer.on)await Composer.ready().catch(()=>{});
  await Data51.full('s'+SITE.trees.findIndex(t=>t.boardId==='p2_animal')).catch(()=>{});
+ const {pictures}=await import('./gallery.js');
  const calm=matchMedia('(prefers-reduced-motion:reduce)').matches,DAY=864e5,now=Date.now();
  // 한 바퀴마다 다른 것을 담는다: 아이돌 → 동물 → 드라마. 모두 이미 있는 보기 트리의 순간이다
  const pet=k=>(SITE.trees.find(t=>t.boardId===k)?.moments||[]);

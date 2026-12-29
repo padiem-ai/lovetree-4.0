@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { startV5Server, SITE, REQUIRE, page, device, launchV5BrowserWithYouTubeFake } from './helpers/v5-server-2840.mjs';
 import { settle } from './helpers/v5-steady-2840.mjs';
-import { front, more, walk } from './helpers/v51-door.mjs';
+import { front, more, walk, watchFirst } from './helpers/v51-door.mjs';
 
 let chromium, skip = false;
 try {
@@ -259,9 +259,13 @@ test('#3213 11 손님도 약관과 처리방침 · 공지사항에 닿고, 이�
   const { server, browser } = await start(t);
   for (const width of [390, 1366]) {
     const g = await page(browser, server.origin, { width }), { p } = g, asked = []; p.on('request', (r) => { const u = new URL(r.url()); if (/^http/.test(u.protocol)) asked.push(u); });
+    await watchFirst(p);
     await g.go('/v51/'); await front(p); await p.waitForTimeout(1500);
     const api = asked.filter((u) => u.pathname.startsWith('/api/')).map((u) => u.pathname), pics = new Set(asked.filter((u) => /ytimg/.test(u.host)).map((u) => u.pathname.split('/')[2])).size;
-    assert.ok(api.length <= 4 && !api.includes('/api/v5/play-counts'), width + ': 서버 요청 ' + api.join(' ')); assert.ok(pics <= 47, width + ': 그림 요청 ' + pics); assert.equal(asked.some((u) => /playcard|boards51/.test(u.pathname)), false, width + ': 아래 칸의 자료는 나중에');
+    assert.ok(api.length <= 4 && !api.includes('/api/v5/play-counts'), width + ': 서버 요청 ' + api.join(' ')); assert.ok(pics <= 47, width + ': 그림 요청 ' + pics); const first = await p.evaluate(() => performance.getEntriesByType('resource').filter(r => r.startTime <= window.firstDoor.time).map(r => new URL(r.name).pathname));
+    assert.equal(first.some(path => /playcard|boards51/.test(path)), false, width + ': 아래 칸의 자료는 나중에');
+    assert.equal(asked.some(u => /playcard/.test(u.pathname)), false, '기대값: 놀이 목록을 미리 받지 않는다');
+    assert.equal(asked.filter(u => /boards51/.test(u.pathname)).length, 1, '기대값: 첫 시연의 트리 자료는 상단이 보인 뒤 한 번만 받는다');
     await walk(p); await p.evaluate(() => { document.getElementById('door').scrollTop = 1e6; }); await p.waitForTimeout(300);
     const foot = p.locator('#myDataFoot'); for (const name of ['개인정보 처리방침', '이용약관', '의견 보내기']) assert.equal(await foot.getByText(name, { exact: true }).isVisible(), true, width + ': ' + name);
     assert.deepEqual(await p.evaluate(() => [...document.getElementById('door').shadowRoot.querySelectorAll('#styles footer > *')].map((e) => e.textContent.trim())), ['LoveTree by Limone', '사용법사용 설명서공지사항러브트리 4.1', '맨 위로']);

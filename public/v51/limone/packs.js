@@ -3,21 +3,20 @@
 //   해 본 수와 다른 사람 결과는 서버가 센 것만 쓴다. 다섯 사람이 안 되면 서버가 주지 않고, 화면도 적지 않는다.
 //   문구가 한국어 사전에만 있어 한국어 화면에서만 나온다. 다른 말에서는 전처럼 그 놀이가 바로 열린다.
 import {PACKS,WHO,MORE} from './packs-index.mjs';
-import {PW,DARE} from './play-words.js';
+import {PW,DARE,packGames as GAMES,hasPack as has,packPicture as src} from './play-words.js';
 import {hooks} from './arcade.js';
 import {esc} from '/v5/limone/views/kit.js';
 import {lemon,keeper} from './pals51.js';
 import {sheet} from '/v5/limone/shapes.js';
-const css=await sheet('/v51/limone/packs51.css'),GAMES=['laugh','cup','v','yeo','stop','first','past','binge'],by=new Map(PACKS.map(p=>[p.p,p]));
+const css=await sheet('/v51/limone/packs51.css'),by=new Map(PACKS.map(p=>[p.p,p]));
 document.getElementById('arcade').shadowRoot.adoptedStyleSheets.push(css);
 // 놀이마다의 레몬 친구: 그림 이름과 이름(사전 열쇠)
 const PAL={laugh:[3,'laugh','pangi'],cup:[1,'heart','rosie'],v:[4,'glasses','lime'],yeo:[2,'sleep','luna'],stop:[0,'wave','remi'],first:[1,'heart','rosie'],past:[6,'rewind','tori'],binge:[2,'sleep','luna']};
-const ko=()=>Lang.now==='ko',has=g=>ko()&&GAMES.includes(g),who=p=>WHO[p.by],gameName=g=>Arcade.name(g);
+const ko=()=>Lang.now==='ko',who=p=>WHO[p.by],gameName=g=>Arcade.name(g);
 const titleOf=p=>p.t||who(p)?.n||'',full=p=>(titleOf(p)+' · '+gameName(p.g)).slice(0,40),kindOf=p=>p.k||(who(p)?.of?'one':who(p)?.s||'mix');
 const extra=new Set(MORE),rule=p=>/^scene-/.test(p.p)?T('pk_rule.scene'):extra.has(p)&&(p.g==='cup'||p.g==='binge')?PW(p.g):T(`pk_rule.${p.g}`),round8=n=>2**Math.floor(Math.log2(n));
 const size=p=>extra.has(p)&&p.g==='cup'?T('pk_scenes',Math.min(16,p.n)):extra.has(p)&&p.g==='binge'?PW('videos',{n:p.n}):p.g==='laugh'?T('pk_scenes',p.n):p.g==='cup'?T('pk_stages',p.n):p.g==='v'?T('pk_questions',Math.min(p.pool||99,p.n)):p.g==='past'?p.y[0]+' → '+p.y[1]:p.g==='binge'?T('pk_songs',p.n):p.g==='yeo'?T('pk_scenesFew',T('fewN').split('|')[p.n]||p.n):T('pk_oneVideo');
 const mixed=a=>{const l=a.slice();for(let i=l.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[l[i],l[j]]=[l[j],l[i]]}return l};
-const src=(m,big)=>'https://i.ytimg.com/vi/'+String(m.id).replace(/[^\w-]/g,'')+'/'+(m.still?(big?'hq':'mq')+m.still:big?'hqdefault':'mqdefault')+'.jpg';
 const pic=(m,big=false)=>'<span class="frame'+(big?'':' flat')+'"><img src="'+src(m,big)+'" loading="lazy" draggable="false" alt=""></span>';
 hooks.still=m=>pic(m,true);
 
@@ -109,7 +108,11 @@ hooks.talkScenes=async w=>ko()&&WHO[w]&&!WHO[w].of?(await talk()).scenes(w):[];
 hooks.talkTip=(v,active)=>ko()?PW(active?v.rev?'tipReply':'tipFirst':v.paired?'tipWait':'tipInvite'):'';
 hooks.open=(id,{incoming,own})=>{
  if(!ko())return false;
- if(id==='talk'&&!incoming&&!own){talk().then(m=>m.lobby(hooks.kit),()=>LT.toast(T('listLoadFailed'),[T('loadFailedRetry'),()=>Arcade.open('talk')]));return true}
+ if(id==='talk'&&!incoming&&!own){
+  talk().then(Plays51.guard(m=>m.lobby(hooks.kit)),
+   Plays51.guard(()=>LT.toast(T('listLoadFailed'),[T('loadFailedRetry'),()=>Arcade.open('talk')])));
+  return true
+ }
  const k=incoming?.play?.pack;
  if(incoming&&!incoming.mine&&has(id)&&(k&&by.has(k)||incoming.play.byHand)&&!got(id,incoming))return true;
  if((incoming||own)?.play?.byHand&&has(id)){playMade(incoming||own,incoming);return true}
@@ -189,7 +192,7 @@ function end(tree){
  const w=who(p),same=PACKS.filter(x=>x.p!==p.p&&(x.by===p.by||who(x)?.of===p.by||w?.of&&(x.by===w.of||who(x)?.of===w.of&&x.g===p.g))),list=[...same.slice(0,3),...PACKS.filter(x=>x.p!==p.p&&x.g===p.g&&!same.includes(x)&&kindOf(x)===kindOf(p)).sort((x,y)=>(PACKS.indexOf(x)<no)-(PACKS.indexOf(y)<no))].slice(0,8);
  const h=el('header'),rail=el('div','pkRail');h.append(el('h3','',T('pk_next')),button('',T('pk_seeAll')+' ›',()=>lobby(p.g)));
  rail.append(...list.map(x=>{const b=button('pkNext','',()=>hello(x.p)),s=el('span','pkPic'),im=el('img');im.src=src(x.pic);im.alt='';im.loading='lazy';s.append(im);b.dataset.p=x.p;b.append(s,el('b','',titleOf(x)),el('small','',gameName(x.g)));return b}));
- box.append(pal,dr,talks,say,h,rail);void import('./plays.js').then(m=>{if(box.isConnected)m.rail(rail)}).catch(()=>{});
+ box.append(pal,dr,talks,say,h,rail);void Plays51.listPage().then(m=>{if(box.isConnected)m.rail(rail)}).catch(()=>{});
  told(p).then(t=>{if(mark===turn&&t){say.textContent=t;say.hidden=false}}).catch(()=>{})      // 못 읽으면 적지 않는다
 }
 // ---------- 순위의 [놀이] 칸 ----------

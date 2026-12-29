@@ -1,14 +1,14 @@
 // #3063: 러브트리 5.1 의 놀이 — 메뉴와 같은 이름, 첫 판의 규칙 한 줄, 분류 그림 상자, '뭐야, 이 사람?'의 목록.
 // 5.1 만의 것은 놀이판(arcade.js)의 hooks 에 끼운다.
 import {hooks,MENU,MENU_NAME,stamp} from './arcade.js';
-import {PW} from './play-words.js';
+import {PW,nameKey} from './play-words.js';
 import {esc} from '/v5/limone/views/kit.js';
 import {keeper,mood,lemon} from './pals51.js';
 import {sheet} from '/v5/limone/shapes.js';
 const css=await sheet('/v51/limone/plays51.css'),ko=Lang.now==='ko';
 const shown=new Set(MENU.flatMap(([, ,ids])=>ids));
 // 한국어 사전에만 있는 말은 한국어 화면에서만 쓴다(다른 말에서는 전에 있던 이름 그대로).
-hooks.name=id=>MENU_NAME[id]?T(MENU_NAME[id]):ko&&id==='cup'?T('menuPlay.cup'):'';
+hooks.name=id=>{const key=nameKey(id,MENU_NAME,ko);return key?T(key):''};
 hooks.shown=id=>shown.has(id);
 // 규칙 한 줄: 한 판의 첫 장면에만. 장면이 넘어가면(before 가 바뀌면) 나오지 않는다.
 const RULED=['first','cup','kin','binge','yeo','laugh','v','past','stop','relay','talk'];
@@ -127,6 +127,11 @@ hooks.whothis=(k,r)=>{
  const save=x=>{k.shut();Composer.open({url:'https://www.youtube.com/watch?v='+x.m.id+'&t='+Math.floor(x.m.start)+'s'})};
  if(!pick)return ask();
  const go=()=>{lobby();void load()};if(!ko)return go();
- k.hold(r);const mark=k.mark;import('./faces51.mjs').then(m=>{crowd=m.FACES;deal()},()=>{}).then(()=>{if(k.mark===mark)go()})
+ const mark=k.mark;
+ import('./faces51.mjs').catch(()=>null).then(Plays51.guard(m=>{
+  if(k.mark!==mark)return;
+  if(m){crowd=m.FACES;deal()}
+  go()
+ }))
 };
 document.getElementById('arcade').shadowRoot.adoptedStyleSheets.push(css);

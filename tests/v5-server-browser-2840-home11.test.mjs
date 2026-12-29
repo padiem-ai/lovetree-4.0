@@ -16,8 +16,8 @@ const seed = (p, n = 6, memo = true) => p.evaluate(async ([n, memo]) => { await 
 // 홈은 대문이다(11판). 아래 셋은 화면에서 부르지 않는 전의 회원 홈을 직접 그려, 남겨 둔 코드가 그대로 도는지 본다.
 test('#3376 전의 회원 홈: 막 가입한 회원과 이어 볼 것이 있는 회원의 차례, 나를 위한 순간 여덟, 컴퓨터의 화살표, 누름 칸과 넘침', OPT, async (t) => {
   const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev;
-  await home(dev); await p.locator('.keepShorts').waitFor(); assert.deepEqual(await lanes(p), ['startCard', 'laneKeep', 'heroSlot', 'likesBar', 'laneForYou'], '막 가입한 회원');
-  await p.setViewportSize({ width: 390, height: 844 }); await home(dev); await p.locator('#goShorts').waitFor(); assert.deepEqual(await lanes(p), ['startCard', 'heroSlot', 'goShorts', 'likesBar', 'laneForYou'], '휴대폰: 볼 것이 없으면 이어 보기 줄이 없다');
+  await home(dev); await p.locator('.keepShorts').waitFor(); await p.locator('#heroSlot').waitFor(); assert.deepEqual(await lanes(p), ['startCard', 'laneKeep', 'heroSlot', 'likesBar', 'laneForYou'], '막 가입한 회원');
+  await p.setViewportSize({ width: 390, height: 844 }); await home(dev); await p.locator('#goShorts').waitFor(); await p.locator('#heroSlot').waitFor(); assert.deepEqual(await lanes(p), ['startCard', 'heroSlot', 'goShorts', 'likesBar', 'laneForYou'], '휴대폰: 볼 것이 없으면 이어 보기 줄이 없다');
   await p.setViewportSize({ width: 1366, height: 900 }); await seed(p); for (const [i, g] of ['s1', 's2', 's3', 's4', 's5', 's6'].entries()) { await dev.go('/v51/tree?g=' + g); await until(p, ([g, n]) => TreePage.tree?.given === g && Recent.list().length > n, [g, i]); }
   await home(dev); await p.locator('.keepShorts').waitFor(); const wide = await lanes(p); assert.deepEqual(wide.slice(0, 3), ['laneKeep', 'likesBar', 'laneLike']); assert.equal(wide.at(-1), 'laneForYou'); assert.ok(!wide.includes('heroSlot') && !wide.includes('startCard') && !wide.includes('laneTrees'));
   assert.deepEqual([await p.locator('#laneForYou .vCard').count(), await p.locator('#laneForYou .fyMore').innerText()], [8, '순간에서 더 보기 ›']);

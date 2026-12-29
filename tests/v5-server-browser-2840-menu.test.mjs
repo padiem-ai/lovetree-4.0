@@ -267,3 +267,66 @@ test('#3376 설정: 새로 쓸 때의 속마음 모양을 고르고, [지금 있
   await p.locator('#mine .mnX').click();
   assert.deepEqual(dev.errors, []);
 });
+
+for (const [label, to, file, leave] of [
+  ['놀이', 'usePlay', /\/v51\/limone\/(?:_\w+\.)?door\.js$/, '뒤로 가기'],
+  ['모양', 'useShape', /\/v5\/limone\/(?:_\w+\.)?shapes\.js$/, '닫기'],
+]) {
+  test(`#3135 회원 대문 사용법 · ${label}: 등록을 기다렸다가 채우고 ${leave} 뒤에는 돌아오지 않는다`, OPT, async t => {
+    const { browser, server } = await start(t);
+    for (const action of ['기다리기', leave]) {
+      const { p, ctx, errors } = await device(browser, server.origin, { width: 390 });
+      const gate = Promise.withResolvers(), mine = p.locator('#mine');
+      const counts = () => mine.locator('[data-to=usePlay] em, [data-to=useShape] em').allTextContents();
+      try {
+        await p.route(file, async route => {
+          await gate.promise;
+          await route.continue();
+        });
+        await Promise.all([p.waitForRequest(file), p.goto(server.origin + '/v51/', { waitUntil: 'commit' })]);
+        await up(p);
+        await p.locator('#meGo').click();
+        await (await turnTo(p, '[data-to=help]')).click();
+        await (await turnTo(p, '[data-to=use]')).click();
+        const row = await turnTo(p, `[data-to=${to}]`);
+        const before = await counts();
+        await row.click();
+        const waiting = await mine.locator('.mnNone:visible').allTextContents();
+        if (action === '뒤로 가기') await mine.locator('.mnBack').click();
+        if (action === '닫기') await mine.locator('.mnX').click();
+        gate.resolve();
+        await until(p, () => !!document.getElementById('door').shadowRoot.querySelector('#shapeGrid')?.shadowRoot);
+        assert.deepEqual(errors, [], '등록 전에도 사용법을 누를 수 있다');
+        const items = mine.locator(to === 'usePlay' ? '[data-play]' : '[data-shape]');
+        if (action === '기다리기') {
+          assert.deepEqual([before, waiting, await items.count()], [['불러오는 중…', '불러오는 중…'], ['불러오는 중…'], to === 'usePlay' ? 12 : 15], '등록 전에는 수와 목록 대신 준비 표시, 등록 뒤에는 전체 목록');
+          assert.equal(await mine.locator('h2').innerText(), label);
+          assert.equal(await mine.locator('.mnNone').count(), 0);
+          if (to === 'usePlay') {
+            assert.equal(await (await turnTo(p, '[data-play=laugh] b')).innerText(), '어디까지 버텨?');
+          } else {
+            const blossom = await turnTo(p, '[data-shape=blossom]');
+            assert.equal(await blossom.innerText(), '벚꽃 나무');
+            await blossom.click();
+            assert.equal(await mine.locator('.mnHows ol:visible li').first().innerText(), '꽃 칸을 누르면 그 순간이 재생돼요');
+          }
+          await mine.locator('.mnBack').click();
+        } else {
+          assert.deepEqual(waiting, ['불러오는 중…']);
+          assert.equal(await items.count(), 0, '떠난 목록은 뒤늦게 채우지 않는다');
+        }
+        if (action === '닫기') {
+          assert.equal(await mine.isVisible(), false, '닫은 창을 다시 열지 않는다');
+        } else {
+          assert.equal(await mine.locator('h2').innerText(), '사용법');
+          assert.equal(await p.evaluate(() => document.activeElement.dataset.to), to, '돌아온 줄에 초점을 둔다');
+          assert.deepEqual(await counts(), ['12가지', '15가지']);
+        }
+        assert.deepEqual(errors, []);
+      } finally {
+        gate.resolve();
+        await ctx.close();
+      }
+    }
+  });
+}

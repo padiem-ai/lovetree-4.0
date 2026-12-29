@@ -210,6 +210,8 @@ function guide(i){
 }
 // plain: 편을 고르지 않고 그 놀이를 바로 연다(전부터 있던 놀이 주소 · 다시 하기).
 function open(id,{incoming=null,own=null,plain=false}={}){
+ // 첫 대문에서는 놀이판이 먼저 도착해도 편과 새 놀이의 등록까지 기다린다.
+ if(globalThis.Door?.defer?.(()=>open(id,{incoming,own,plain})))return;
  const g=catalog.get(id);if(!g)return LT.toast(T('playNotFound'));
  if(!plain&&hooks.open?.(id,{incoming,own}))return;
  if(pairs.includes(id))return two(g,'',own?.moments||[],own?.play?.who||'');

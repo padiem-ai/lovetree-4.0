@@ -2,13 +2,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { startV5Server, SITE, REQUIRE, page, auditHitOwners } from './helpers/v5-server-2840.mjs';
+import { watchFirst } from './helpers/v51-door.mjs';
 import { skip, launchBrowser } from './helpers/v5-server-2840-browser.mjs';
 
 const OPT = { skip: REQUIRE ? false : skip, timeout: 170000 };
 const start = async (t) => { const server = await startV5Server({ root: SITE }), browser = await launchBrowser(); t.after(async () => { await browser.close(); await server.close(); }); return { server, browser }; };
 const until = (p, fn, arg, timeout = 20000) => p.waitForFunction(fn, arg, { timeout });
-const open = async (browser, server, opt = {}, keep = {}) => {
+const open = async (browser, server, opt = {}, keep = {}, watch = false) => {
   const g = await page(browser, server.origin, opt); await g.p.emulateMedia({ reducedMotion: 'no-preference' }); await g.ctx.addInitScript((keep) => { for (const k in keep) if (localStorage.getItem('lt72.' + k) === null) localStorage.setItem('lt72.' + k, keep[k]); }, keep);
+  if (watch) {
+    await watchFirst(g.p);
+    await ears(g.ctx); // 자동화 도구의 화면 조회와 실제 누름을 구분한다.
+  }
   await g.go('/v51/'); await until(g.p, () => document.documentElement.classList.contains('up') && !!document.getElementById('door').shadowRoot?.querySelector('#shapeGrid')?.shadowRoot); return g;
 };
 const calmKeep = { 'door.pull': '1', 'door.tap': '1' };
@@ -22,8 +27,15 @@ const ears = (ctx) => ctx.addInitScript(() => { let hit = false; addEventListene
 test('#3376 대문: 영상의 출처를 세 곳에 적고, 붙여넣기의 첫 판은 정국이며, [사용법]이 열리고, 첫 화면은 음악과 시연 자료를 받지 않는다', OPT, async (t) => {
   const { server, browser } = await start(t);
   for (const width of [1366, 390]) {
-    const g = await open(browser, server, { width }, calmKeep), { p } = g; await p.waitForTimeout(600);
-    assert.deepEqual(await p.evaluate(() => performance.getEntriesByType('resource').map((r) => new URL(r.name).pathname).filter((x) => /music\/|door-data|door-eyes|door-tour|door-plays|limone\/fall/.test(x))), [], '첫 화면이 받지 않는 것');
+    const g = await open(browser, server, { width }, calmKeep, true), { p } = g; await p.waitForTimeout(600);
+    // evaluate 자체가 사용자 동작으로 인정될 수 있어 누르기 전의 요청을 한 번에 뜬다.
+    const { first, late } = await p.evaluate(() => {
+      const rows = performance.getEntriesByType('resource');
+      const names = list => list.map(r => new URL(r.name).pathname);
+      return { first: names(rows.filter(r => r.startTime <= window.firstDoor.time)), late: names(rows) };
+    });
+    assert.deepEqual(first.filter(x => /music\/|door-data|door-eyes|door-tour|door-plays|limone\/fall/.test(x)), [], '첫 화면이 받지 않는 것');
+    assert.deepEqual(late.filter(x => /music\/|door-eyes|limone\/fall/.test(x)), [], '기대값: 아홉 칸을 준비해도 음악과 영상은 받지 않는다');
     const card = inDoor(p, '.credit9'); assert.match(await card.innerText(), /영상은 유튜브에 있는 그대로 틀어요\s+조회수와 광고 수익은 영상을 올린 유튜브 채널로 가요/); await card.click(); assert.equal(await card.getAttribute('aria-expanded'), 'true'); assert.match(await card.innerText(), /주인이 유튜브에서 영상을 내리면 여기서도 안 나와요/); await card.click(); assert.equal(await card.locator('p').count(), 0);
     await at(p, 'easy'); await until(p, () => document.getElementById('door').shadowRoot.querySelector('.ezCard')); assert.match(await inDoor(p, '.ezCard .frame').first().evaluate((e) => (e.style.backgroundImage || '') + (e.querySelector('img')?.src || '') + e.outerHTML), /w5XxXWJrARU/, '첫 판은 정국');
     assert.deepEqual((await inDoor(p, '.credit11 li').allInnerTexts()).map((x) => x.replace(/\s+/g, ' ')), ['영상 유튜브에 있는 그대로. 내려받지도, 다시 올리지도 않아요', '조회수 영상을 올린 유튜브 채널에 쌓여요', '광고 수익 영상을 올린 유튜브 채널로 가요']);
@@ -148,6 +160,152 @@ test('#3135 대문에서 트리 댓글과 매칭 안내를 미리 받지 않고 
     await until(p, () => document.documentElement.classList.contains('up') && document.getElementById('door').shadowRoot?.querySelector('#shapeGrid'));
     const { first, together } = await p.evaluate(() => window.__firstSheets);
     assert.deepEqual({ first, together, unexpected: [...unexpected].sort() }, { first: true, together: true, unexpected: [] });
+    assert.deepEqual(errors, []);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test('#3135 언어만 지정한 대문은 등록 전에 열되 초대·방·로그인 복귀·다른 쿼리는 등록을 기다린다', OPT, async t => {
+  const { browser, server } = await start(t);
+  for (const [path, early, next] of [
+    ['/v51/?lang=en', true], ['/v51/door?lang=ko', true],
+    ['/v51/door?lang=ko&p=laugh-bts', false], ['/v51/room?lang=ko&k=missing', false],
+    ['/v51/?lang=en&other=1', false], ['/v51/?lang=en', false, '/v51/space'],
+  ]) await t.test(path + (next ? ' 로그인 복귀' : ''), async () => {
+    const { ctx, p, errors } = await page(browser, server.origin, { width: 1366 });
+    const gate = Promise.withResolvers(), engine = /\/limone\/(?:_\w+\.)?door\.js/;
+    try {
+      if (next) await p.addInitScript(path => sessionStorage.setItem('lt5.next', path), next);
+      await p.route(engine, async r => { await gate.promise; await r.continue(); });
+      const requested = p.waitForRequest(engine);
+      await p.goto(server.origin + path, { waitUntil: 'commit' });
+      await requested;
+      assert.equal(await p.evaluate(() => document.documentElement.classList.contains('up')), early, '등록 요청 시점의 대문');
+      if (early) {
+        assert.ok(await inDoor(p, '#first button').isVisible());
+        await p.locator('#menu [data-do=games]').click();
+        await p.locator('#plBody [data-game=talk]').waitFor();
+      }
+      gate.resolve();
+      await until(p, () => document.documentElement.classList.contains('up') && !!globalThis.Packs51);
+      assert.equal(await p.evaluate(() => Lang.now), new URL(path, server.origin).searchParams.get('lang'));
+      if (path.includes('&p=')) await p.locator('#arcade .pkHello').waitFor();
+      assert.deepEqual(errors, []);
+    } finally {
+      gate.resolve();
+      await ctx.close();
+    }
+  });
+});
+
+test('#3135 담기는 놀이보다 먼저 눌리고 늦은 담기 창이 한 번만 열린다', OPT, async t => {
+  const { browser, server } = await start(t);
+  for (const width of [390, 1366]) {
+    const { ctx, p, errors } = await page(browser, server.origin, { width });
+    const game = Promise.withResolvers(), loading = Promise.withResolvers();
+    const compose = Promise.withResolvers(), requested = Promise.withResolvers();
+    const styles = [];
+    p.on('request', req => {
+      const path = new URL(req.url()).pathname;
+      if (/\/v51\/(?:_\w+\.)?compose\.css$/.test(path)) styles.push(path);
+    });
+    try {
+      await p.route(/\/games\/laugh\/(?:_\w+\.)?index\.js/, async route => {
+        loading.resolve();
+        await game.promise;
+        await route.continue();
+      });
+      await p.route(/\/(?:_\w+\.)?compose-view\.js/, async route => {
+        requested.resolve();
+        await compose.promise;
+        await route.continue();
+      });
+      await p.goto(server.origin + '/v51/', { waitUntil: 'commit' });
+      await loading.promise;
+      const title = inDoor(p, '#hello h1'), save = inDoor(p, '#first button');
+      assert.ok(await title.isVisible() && await save.isVisible(), '기대값: 놀이 파일을 요청하기 전에 제목과 담기가 보인다 ' + width);
+      await p.evaluate(() => {
+        const el = document.getElementById('composer');
+        window.openCount = 0;
+        new MutationObserver(changes => {
+          for (const change of changes) if (change.oldValue !== null) window.openCount++;
+        }).observe(el, { attributeFilter: ['hidden'], attributeOldValue: true });
+      });
+      await inDoor(p, '#first input').fill('보관할 메모');
+      if (width === 390) { await save.tap(); await save.tap(); }
+      else await save.dblclick();
+      await requested.promise;
+      assert.equal(styles.length, 1, '기대값: 담기 본문을 기다리지 않고 누를 때 꾸밈도 한 번 요청한다');
+      compose.resolve();
+      await p.locator('#composer:not([hidden]) #close').waitFor();
+      assert.equal(await p.locator('#composer #address').inputValue(), '보관할 메모', '기대값: 두 번째 누름이 첫 입력을 비우지 않는다');
+      game.resolve();
+      await until(p, () => !!document.getElementById('door').shadowRoot.querySelector('#shapeGrid')?.shadowRoot);
+      assert.equal(await p.evaluate(() => window.openCount), 1, '기대값: 담기 창은 한 번만 열린다');
+      assert.deepEqual(errors, []);
+    } finally {
+      game.resolve();
+      compose.resolve();
+      await ctx.close();
+    }
+  }
+});
+test('#3135 내리지 않아도 시연 아홉 칸을 준비하고, 늦은 놀이 이동은 한 번만 한다', OPT, async t => {
+  const { browser, server } = await start(t);
+  for (const width of [390, 1366]) {
+    const { ctx, p, errors } = await page(browser, server.origin, { width });
+    const gate = Promise.withResolvers(), requested = Promise.withResolvers();
+    try {
+      await p.route(/\/limone\/(?:_\w+\.)?door\.js/, async route => {
+        requested.resolve();
+        await gate.promise;
+        await route.continue();
+      });
+      await p.goto(server.origin + '/v51/', { waitUntil: 'commit' });
+      await requested.promise;
+      const before = await p.evaluate(() => history.length);
+      if (width === 1366) {
+        await p.locator('#menu [data-do=games]').dblclick();
+        assert.equal(new URL(p.url()).pathname, '/v51/play', '기대값: 등록이 끝나기 전 이미 목록 화면이다');
+        await p.locator('#plBody button:visible').first().waitFor();
+      }
+      gate.resolve();
+      if (width === 390) {
+        await until(p, () => {
+          const root = document.getElementById('door').shadowRoot;
+          return ['easyShow', 'chanShow', 'vipShow', 'eyeShow', 'followShow', 'cardShow', 'moveShow', 'tour', 'playGrid', 'shapeGrid'].every(id => {
+            const box = root.getElementById(id);
+            return box && !box.classList.contains('wait') && (box.childElementCount || box.shadowRoot?.childElementCount);
+          });
+        });
+        assert.equal(await p.locator('#door').evaluate(el => el.scrollTop), 0, '기대값: 내리지 않아도 아래 칸이 준비된다');
+        assert.equal(p.frames().length, 1, '기대값: 화면 밖 시연 재생기는 켜지지 않는다');
+      } else {
+        await p.waitForURL('**/v51/play');
+        await p.locator('#plBody button:visible').first().waitFor();
+        assert.equal(new URL(p.url()).pathname, '/v51/play');
+        assert.equal(await p.evaluate(() => history.length), before + 1, '기대값: 놀이로 한 번만 이동한다');
+      }
+      assert.deepEqual(errors, []);
+    } finally {
+      gate.resolve();
+      await ctx.close();
+    }
+  }
+});
+
+test('#3135 미뤄 둔 파일을 받지 못해도 대문을 쓰거나 다시 열 수 있다', OPT, async t => {
+  const { browser, server } = await start(t);
+  const { ctx, p, errors } = await page(browser, server.origin, { width: 390 });
+  try {
+    await p.route(/\/limone\/(?:_\w+\.)?door\.js/, route => route.abort(), { times: 1 });
+    await p.goto(server.origin + '/v51/');
+    const retry = p.locator('#toast button');
+    await retry.waitFor();
+    assert.ok(await inDoor(p, '#first button').isVisible(), '기대값: 아래에서 실패해도 담기는 보인다');
+    await Promise.all([p.waitForEvent('framenavigated', frame => frame === p.mainFrame()), retry.tap()]);
+    await until(p, () => !!document.getElementById('door')?.shadowRoot?.querySelector('#shapeGrid')?.shadowRoot);
     assert.deepEqual(errors, []);
   } finally {
     await ctx.close();
