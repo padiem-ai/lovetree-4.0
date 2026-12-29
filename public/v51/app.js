@@ -97,12 +97,24 @@ const LT=(()=>{
  // 알림은 재생기를 덮지 않는다: 늘 뜨는 자리가 재생기에 걸치면 맨 위, 거기도 걸치면 재생기 바로 아래(디자인 11판 app.js).
  function clearToast(t){
    if(!$('composer')?.hidden||document.querySelector('dialog[open]'))return;      // 담기·고치기 창 안에서는 늘 뜨는 자리 그대로 둔다(창의 칸을 덮지 않게)
+   const reel=$('reel');if(reel){reel.classList.remove('toastGap');reel.style.removeProperty('--toastGap')}
    const slot=typeof makePlayer==='function'&&makePlayer.last?.on&&makePlayer.last.slot?makePlayer.last.slot.getBoundingClientRect():null;
-   const films=[...document.querySelectorAll('iframe')].map(f=>f.getBoundingClientRect()).concat([slot]).filter(r=>r&&r.width>60&&r.height>60);
+   const rlSlot=reel&&!reel.hidden?$('rlSlot')?.getBoundingClientRect():null;
+   let films=[...document.querySelectorAll('iframe')].map(f=>f.getBoundingClientRect()).concat([slot,rlSlot]).filter(r=>r&&r.width>60&&r.height>60);
    const free=()=>{const a=t.getBoundingClientRect();return a.top>=0&&a.bottom<=innerHeight&&films.every(r=>a.right<=r.left||a.left>=r.right||a.bottom<=r.top||a.top>=r.bottom)};
    const overControl=()=>{const a=t.getBoundingClientRect();return [...document.querySelectorAll('button,a[href],input,select,textarea')].some(e=>{if(t.contains(e))return false;const b=e.getBoundingClientRect();return b.width>0&&b.height>0&&a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top})};      // 재생기 바로 아래 자리가 단추·입력 칸을 덮으면 그 자리를 고르지 않는다
-   if(free())return;t.className='slim';t.style.inset='5px auto auto 50%';if(free())return;
-   for(const r of films){t.style.inset=Math.ceil(r.bottom+8)+'px auto auto 50%';if(free()&&!overControl())return}t.style.inset='5px auto auto 50%'
+   const top=()=>{t.className='slim';t.style.inset='5px auto auto 50%'};
+   if(free())return;top();if(free())return;
+   for(const r of films){t.style.inset=Math.ceil(r.bottom+8)+'px auto auto 50%';if(free()&&!overControl())return}
+   // 휴대폰의 순간 화면은 재생기가 화면을 다 채워 비켜 설 자리가 없다. 알림말이 재생기와 단추를 덮지 않도록, 알림말이 뜬 동안만 재생기 칸 위에 알림말 높이만큼 띠를 내어 준다(알림말이 닫히면 저절로 돌아온다).
+   if(reel&&!reel.hidden&&rlSlot&&rlSlot.width>=innerWidth-2&&rlSlot.height>innerHeight*.5){
+     top();const gap=Math.ceil(t.getBoundingClientRect().height)+16;
+     reel.style.setProperty('--toastGap',gap+'px');reel.classList.add('toastGap');
+     films=[...document.querySelectorAll('iframe')].map(f=>f.getBoundingClientRect()).concat([slot,$('rlSlot').getBoundingClientRect()]).filter(r=>r&&r.width>60&&r.height>60);
+     if(free()&&!overControl())return;
+     for(const r of films){t.style.inset=Math.ceil(r.bottom+8)+'px auto auto 50%';if(free()&&!overControl())return}
+   }
+   t.style.inset='5px auto auto 50%'
  }
  function toast(text,act=null,ms=act?6000:2300){
    const t=$('toast');t.textContent=text;if(act)t.append(button('',act[0],()=>{try{t.hidePopover()}catch{}act[1]()}));

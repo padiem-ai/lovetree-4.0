@@ -127,24 +127,115 @@ test('#3376 기다리는 화면: 트리와 러비는 11판 로더(레몬 얼굴 
   await p.unroute('**/api/v5/lovees');
   await p.locator('#lvBody .lvTrouble button').click();
   await p.waitForFunction(() => !document.querySelector('#lvBody .lvTrouble') && !document.getElementById('loveesPage').classList.contains('lvWait'), null, { timeout: 10000 });
-  // 다른 화면으로 옮겨 가 화면이 숨겨지면, 숨은 화면에 남은 로더도 1초마다 얼굴을 바꾸는 반복을 멈춘다
+  await p.locator('#lvSort [data-k="mine"]').click();
+  await p.locator('#lvBody .brNone').waitFor({ timeout: 5000 });      // 카드가 없을 때 다시 들어오면 로더가 먼저 선다
+  // 실제 목록 응답을 늦춘 채 화면을 옮겼다 돌아온다: 트리 · 러비 각각 이전 로더 반복이 멈추고, 돌아와 응답이 오면 정상으로 보인다
   await p.emulateMedia({ reducedMotion: 'no-preference' });
-  const navTimer = await p.evaluate(() => {
+  await p.evaluate(() => {
     const set = window.setInterval, clr = window.clearInterval, made = [], cleared = [];
     window.__ltTimer = { set, clr, made, cleared };
-    window.setInterval = (fn, ms, ...a) => { const id = set(fn, ms, ...a); made.push(id); return id; };
+    window.setInterval = (fn, ms, ...a) => { const id = set(fn, ms, ...a); if (ms === 1000) made.push(id); return id; };
     window.clearInterval = (id) => { cleared.push(id); return clr(id); };
-    document.getElementById('lvBody').replaceChildren(LT.loader());
-    return made.at(-1);
   });
+  // 트리: 목록 응답을 잡아 둔 채 들어갔다가 다른 화면으로 가고, 다시 돌아와 응답을 풀어 준다
+  let releaseTreeBack; const treeGateBack = new Promise((ok) => { releaseTreeBack = ok; }), holdTreeBack = async (r) => { await treeGateBack; return r.continue().catch(() => { }); };
+  await p.route('**/api/**', holdTreeBack);
+  await p.evaluate(() => LT.go('/trees'));
+  await p.locator('#trBody .ltLoad').waitFor({ timeout: 5000 });
+  const treeTimer = await p.evaluate(() => window.__ltTimer.made.at(-1));
+  assert.ok(treeTimer, '트리 로더가 반복 작업을 시작한다');
+  await p.evaluate(() => LT.go('/'));
+  await p.waitForFunction(() => document.getElementById('treesPage').hidden, null, { timeout: 3000 });
+  await p.waitForTimeout(1300);
+  assert.equal(await p.evaluate((id) => window.__ltTimer.cleared.includes(id), treeTimer), true, '다른 화면으로 옮기면 트리 로더의 반복이 멈춘다');
+  const beforeTreeBack = await p.evaluate(() => window.__ltTimer.made.length);
+  await p.evaluate(() => LT.go('/trees'));
+  await p.locator('#trBody .ltLoad').waitFor({ timeout: 5000 });
+  await p.waitForFunction((n) => window.__ltTimer.made.length > n, beforeTreeBack, { timeout: 5000 });
+  const treeBack = await p.evaluate(() => window.__ltTimer.made.at(-1));
+  assert.notEqual(treeBack, treeTimer, '트리로 돌아오면 로더가 새 반복을 시작한다');
+  releaseTreeBack();
+  await p.locator('#trBody .ltLoad').waitFor({ state: 'detached', timeout: 10000 });
+  await p.waitForFunction(() => !document.getElementById('treesPage').hidden && (document.getElementById('trBody').children.length > 0 || !document.getElementById('trNone').hidden), null, { timeout: 10000 });
+  await p.waitForTimeout(1200);
+  assert.equal(await p.evaluate((id) => window.__ltTimer.cleared.includes(id), treeBack), true, '트리 목록이 그려지면 새 로더의 반복도 멈춘다');
+  await p.unroute('**/api/**', holdTreeBack);
+  // 러비: 러비 목록 응답을 잡아 둔 채 들어갔다가 다른 화면으로 가고, 다시 돌아와 응답을 풀어 준다
+  let releaseLoveBack; const loveGateBack = new Promise((ok) => { releaseLoveBack = ok; }), holdLoveBack = async (r) => { await loveGateBack; return r.continue().catch(() => { }); };
+  await p.route('**/api/v5/lovees', holdLoveBack);
+  await p.evaluate(() => LT.go('/lovees'));
+  await p.locator('#lvBody .ltLoad').waitFor({ timeout: 5000 });
+  const loveTimer = await p.evaluate(() => window.__ltTimer.made.at(-1));
+  assert.ok(loveTimer && loveTimer !== treeBack, '러비 로더가 반복 작업을 시작한다');
   await p.evaluate(() => LT.go('/'));
   await p.waitForFunction(() => document.getElementById('loveesPage').hidden, null, { timeout: 3000 });
   await p.waitForTimeout(1300);
-  const stopped = await p.evaluate((id) => { const t = window.__ltTimer, out = { cleared: t.cleared.includes(id) }; window.setInterval = t.set; window.clearInterval = t.clr; return out; }, navTimer);
-  assert.ok(navTimer, '로더가 반복 작업을 시작한다');
-  assert.equal(stopped.cleared, true, '다른 화면으로 옮기면 로더의 반복이 멈춘다');
+  assert.equal(await p.evaluate((id) => window.__ltTimer.cleared.includes(id), loveTimer), true, '다른 화면으로 옮기면 러비 로더의 반복이 멈춘다');
+  const beforeLoveBack = await p.evaluate(() => window.__ltTimer.made.length);
+  await p.evaluate(() => LT.go('/lovees'));
+  await p.locator('#lvBody .ltLoad').waitFor({ timeout: 5000 });
+  await p.waitForFunction((n) => window.__ltTimer.made.length > n, beforeLoveBack, { timeout: 5000 });
+  const loveBack = await p.evaluate(() => window.__ltTimer.made.at(-1));
+  assert.notEqual(loveBack, loveTimer, '러비로 돌아오면 로더가 새 반복을 시작한다');
+  releaseLoveBack();
+  await p.locator('#lvBody .ltLoad').waitFor({ state: 'detached', timeout: 10000 });
+  await p.waitForFunction(() => !document.getElementById('loveesPage').classList.contains('lvWait') && (document.querySelectorAll('#lvBody .lvOne').length > 0 || !!document.querySelector('#lvBody .brNone')), null, { timeout: 10000 });
+  await p.waitForTimeout(1200);
+  assert.equal(await p.evaluate((id) => window.__ltTimer.cleared.includes(id), loveBack), true, '러비 목록이 그려지면 새 로더의 반복도 멈춘다');
+  await p.unroute('**/api/v5/lovees', holdLoveBack);
+  await p.evaluate(() => { const t = window.__ltTimer; window.setInterval = t.set; window.clearInterval = t.clr; delete window.__ltTimer; });
   await p.emulateMedia({ reducedMotion: 'reduce' });
   assert.deepEqual(x.errors, []);
+});
+
+test('#3376 알림말은 실제 릴 화면에서 영상과 사람 단추를 덮지 않는다(1366·390·390×640)', { ...opt, timeout: 120000 }, async (t) => {
+  const share = 'share' + 'B'.repeat(20), stamp = '2026-12-20T00:00:00.000Z', id = 'treeb', mk = 'treeb-m1', film = 'safeClip0b1';
+  const server = await startV5Server({ root: SITE, handles: { 'subject-a': 'tester_a', 'subject-b': 'tester_b' }, moments: [{ id: mk, videoId: film, shareId: share, treeTitle: 'tree b', title: 'clip b1', note: 'note b1', startSeconds: 4, endSeconds: 12, owner: { handle: 'tester_b' } }] });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  const moment = { id: mk, url: 'https://www.youtube.com/watch?v=' + film, title: 'clip b1', note: 'note b1', emotion: '', date: '2026-12-20', relation: '', links: [], createdAt: stamp, parentId: null };
+  assert.equal((await server.repo.commit({ productId: 'lovetree', subjectId: 'subject-b', doc: { version: 1, prefs: {}, trees: [{ id, subject: 'x', title: 'tree b', createdAt: stamp, updatedAt: stamp, coverMomentId: mk, moments: [moment] }] }, expectedRevision: 0, clientKey: 's2-' + id, requestHash: 'h2-' + id })).status, 'saved');
+  await server.publish({ subjectId: 'subject-b', treeId: id, shareId: share });
+  for (const [w, h] of [[1366, 900], [390, 844], [390, 640]]) {
+    const tag = w + '×' + h;
+    const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width: w, height: h }, isMobile: w === 390, hasTouch: w === 390, reducedMotion: 'reduce', deviceScaleFactor: 1 });
+    await ctx.addInitScript(() => { try { localStorage.setItem('lt72.lang', 'ko'); localStorage.setItem('lt72.taste51', JSON.stringify({ tester_a: { asked: true } })); localStorage.setItem('lt72.how.all', '1'); } catch { } });
+    const p = await ctx.newPage(); p.setDefaultTimeout(12000);
+    const errors = []; p.on('pageerror', (e) => errors.push(String(e)));
+    await p.goto(server.origin + '/auth/login?next=%2Fv51%2F');
+    await p.waitForFunction(() => typeof Store === 'object' && Store.nick === 'tester_a');
+    await p.goto(server.origin + '/v51/moments');
+    await p.waitForFunction(() => !document.getElementById('moments').hidden && document.querySelectorAll('#mmGrid .mCard').length > 0);
+    await p.locator('#mmGrid .mCard').first().click();
+    await p.waitForFunction(() => !document.getElementById('reel').hidden && typeof Reel !== 'undefined' && !!Reel.now);
+    await p.waitForFunction(() => { const f = document.querySelector('#rlSlot iframe'); if (!f) return false; const r = f.getBoundingClientRect(); return r.width > 200 && r.height > 200; }, null, { timeout: 15000 });
+    await p.waitForTimeout(500);
+    const baseSlot = await p.locator('#rlSlot').boundingBox();
+    for (const [name, label, text, ms] of [
+      ['되돌리기', '되돌리기', '순간을 지웠어요', 6000],
+      ['차단', '다시 보기', '‘tester_b’ 차단했어요. 차단을 풀어도 팔로우는 돌아오지 않아요.', 6000],
+      ['보통', '', '저장했어요', 2300],
+    ]) {
+      await p.evaluate(({ label, text, ms }) => { LT.toast(text, label ? [label, () => { }] : null, ms); }, { label, text, ms });
+      await p.waitForTimeout(120);
+      const r = await p.evaluate(() => {
+        const t = document.getElementById('toast'), a = t.getBoundingClientRect(), s = document.getElementById('rlSlot').getBoundingClientRect(), who = document.getElementById('rlWho').getBoundingClientRect();
+        const cross = (x, y) => x.left < y.right && x.right > y.left && x.top < y.bottom && x.bottom > y.top;
+        return { open: (() => { try { return t.matches(':popover-open'); } catch { return false; } })(), inView: a.top >= 0 && a.bottom <= innerHeight && a.left >= 0 && a.right <= innerWidth, overSlot: cross(a, s), overWho: cross(a, who), slot: [s.width, s.height], box: [Math.round(a.left), Math.round(a.top), Math.round(a.width), Math.round(a.height)], who: [Math.round(who.left), Math.round(who.top), Math.round(who.width), Math.round(who.height)] };
+      });
+      assert.equal(r.open, true, tag + ' ' + name + ': 알림말이 떠 있다');
+      assert.equal(r.inView, true, tag + ' ' + name + ' 화면 안 ' + JSON.stringify(r));
+      assert.equal(r.overSlot, false, tag + ' ' + name + ': 알림말이 영상을 덮지 않는다 ' + JSON.stringify(r));
+      assert.equal(r.overWho, false, tag + ' ' + name + ': 알림말이 사람 단추를 덮지 않는다 ' + JSON.stringify(r));
+      assert.ok(r.slot[0] >= 200 && r.slot[1] >= 200, tag + ' ' + name + ' 재생기 크기 ' + JSON.stringify(r.slot));
+      await p.evaluate(() => { try { document.getElementById('toast').hidePopover(); } catch { } });
+      await p.waitForTimeout(80);
+      const back = await p.locator('#rlSlot').boundingBox();
+      assert.ok(Math.abs(back.height - baseSlot.height) <= 1 && Math.abs(back.width - baseSlot.width) <= 1, tag + ' ' + name + ': 알림말이 닫히면 재생기 칸이 돌아온다 ' + JSON.stringify([back, baseSlot]));
+    }
+    assert.deepEqual(errors, [], tag + ' 화면 오류 0');
+    await ctx.close();
+  }
 });
 
 test('글자를 200%로 키워도 아래 메뉴 이름이 잘리지 않고, 보통 크기는 그대로다', opt, async (t) => {
