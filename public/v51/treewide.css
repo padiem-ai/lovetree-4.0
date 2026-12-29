@@ -75,7 +75,6 @@
 /* 구경할 때 줄 끝의 더보기는 자물쇠 단추와 같은 높이로 두고 누름 칸은 44px로 둔다. */
 #treePage #seeActs #ghostActs:not([hidden])+#seeMenu{height:36px}
 #treePage #seeActs #ghostActs:not([hidden])+#seeMenu::after{inset:-5px -3px}
-#treePage#treePage #seeActs #ghostActs{display:none!important}
 #ghostActs{display:contents}#ghostActs[hidden]{display:none}
 #treePage #seeActs .vLock{position:relative;flex:none;display:inline-flex;align-items:center;gap:5px;height:36px;min-width:0;min-height:0;padding:0 12px;border:1.5px dashed color-mix(in srgb,var(--ink) 30%,transparent);border-radius:18px;background:none;color:color-mix(in srgb,var(--ink) 62%,transparent);font-size:13.5px;font-weight:700;letter-spacing:-.04em;white-space:nowrap}#seeActs .vLock svg{width:14px;height:14px}#treePage #seeActs .vLock::after{content:"";position:absolute;inset:-5.5px -1.5px}
 #visitSay{position:fixed;z-index:120;display:flex;align-items:center;gap:12px;width:min(390px,92vw);box-sizing:border-box;padding:14px 18px 14px 12px;border-radius:22px;background:#23211c;color:#fffdf8;box-shadow:0 14px 40px #0006;letter-spacing:-.04em}#visitSay img{width:64px;height:64px;object-fit:contain;flex:none}#visitSay p{margin:0;font-size:15.5px;font-weight:680;line-height:1.42;word-break:var(--wrap,keep-all)}#visitSay .vsActs{margin-top:10px}#visitSay .yes{position:relative;height:40px;padding:0 18px;border-radius:20px;font-size:15px;font-weight:800;color:#24211c}#visitSay .yes::after{content:"";position:absolute;inset:-2px}

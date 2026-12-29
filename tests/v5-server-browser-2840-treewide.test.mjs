@@ -75,7 +75,7 @@ test('#3213 33: 남의 트리와 손님 — 구경 중 · 내 걸로 만들기 �
   assert.equal(await p.locator('#ghostActs').isVisible(), false, '넓은 화면의 남의 트리에서는 자물쇠 단추 줄이 보이지 않는다');
   await press51(p, '#seeBig'); await until(p, () => document.getElementById('treePage').classList.contains('bigStage'));
   assert.equal(await p.locator('#ghostActs').isVisible(), false, '전체 보기에서도 자물쇠 단추 줄이 보이지 않는다');
-  await press51(p, '#seeBig'); await until(p, () => !document.getElementById('treePage').classList.contains('bigStage'));
+  await press51(p, '#mapAll .mapShut'); await until(p, () => !document.getElementById('treePage').classList.contains('bigStage') && !Detail.open);
   // 구간은 화면에서만 바뀐다
   await tapPlay(p); await until(p, () => TreePage.playing && document.querySelector('#segTrack .grab.end')); wrote.length = 0;
   const b = await p.locator('#segTrack .grab.end').boundingBox(); await p.mouse.move(b.x + 2, b.y + 8); await p.mouse.down(); await p.mouse.move(b.x + 62, b.y + 8, { steps: 6 }); await p.mouse.up(); await until(p, () => TreePage.now.end > 23); await p.waitForTimeout(600);

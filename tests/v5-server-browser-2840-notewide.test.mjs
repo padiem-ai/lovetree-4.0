@@ -246,7 +246,7 @@ test('#3213 32-1: 넓은 트리의 메모 밑 여백과 단추 줄, 모양 칸�
         await p.locator('#say').waitFor();
         await check('댓글', width === 1366 ? 671 : 506);
       } else {
-        await p.locator('#ghostActs .vLock').first().waitFor();
+        await p.locator('#treeMine').waitFor({ state: 'visible' });
         if (await p.locator('#letter').isVisible()) {
           await p.locator('#letter [data-strip=flow]').click();
           await p.locator('#say').waitFor();
