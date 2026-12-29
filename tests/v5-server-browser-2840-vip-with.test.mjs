@@ -137,6 +137,7 @@ test('#3376 옆자리 초대: 손님 두 명이 같은 노래 초, 다른 카메
   await a.p.locator('#up').evaluate((button) => button.click());
   await until(a.p, () => vip.s.state === 'hall' && !vip.s.busy);
   await a.p.locator('#toTk').evaluate((button) => button.click());
+  await until(a.p, () => vip.s.state === 'tickets' && !vip.s.busy);
   await list(a.p);
   await a.p.locator('#tkList .tk:visible', { hasText: '첫 노래' }).click();
   const tear = a.p.locator('.hFoot .btn.big');
@@ -198,18 +199,33 @@ test('#3376 옆자리 초대: 예약, 잠든 탭에서 돌아오기, 지난 예�
 test('#3376 옆자리 초대: 나쁜 주소와 복사를 허용하지 않는 브라우저', opts(65000), async (t) => {
   const { browser, origin } = await start(t);
   const { p, errors } = await setup(browser, origin, 1366, 900, 'copy-no');
-  for (const [at, second] of [['문자', 18], ['-1', 18], [NOW - DAY - 1, 18], [NOW + DAY + 1, 18], [NOW, -3], [NOW, 'NaN'], [NOW, 400]]) {
+  for (const [at, second] of [['문자', 18], ['-1', 18], [NOW - DAY - 1, 18], [NOW + DAY + 1, 18], [NOW, -3], [NOW, 'NaN'], [NOW, 400], ['9'.repeat(40), 18], [NOW, '8'.repeat(40)]]) {
     await enter(p, urlOf(origin, { at, t: second, with: 'constructor' }));
     assert.equal(await bar(p).isVisible(), false);
     assert.equal(await song(p), 0);
+    await until(p, () => document.querySelector('#under .tipB')?.textContent.includes('초대 주소가 잘못돼'));
   }
   await enter(p, urlOf(origin, { at: NOW, t: 43, with: '<b>다른 이름</b>' }));
   await text(p, '친구와 같은 장면이에요');
   assert.equal(await p.locator('#pitP b').textContent(), '같이 볼 친구를 골라 줘');
+  assert.equal(await p.evaluate(() => document.body.textContent.includes('<b>')), false, '주소에서 온 글은 글자로만 다룬다');
+  for (const bad of ['없는 공연|어디|2026-01-01', 'x'.repeat(3000), '<img src=x onerror="window.__pwn=1">', '<b>공연</b>']) {
+    await p.goto(urlOf(origin, { at: NOW, t: 8, stage: bad, v: bad.startsWith('<') ? 'testCam0001' : 'notfound000' }));
+    await list(p);
+    await until(p, () => document.querySelector('#upSay')?.textContent.includes('초대한 공연을 찾을 수 없어요'));
+    assert.equal(await bar(p).isVisible(), false);
+    assert.equal(await p.locator('#screen iframe').count(), 0);
+    assert.equal(await p.evaluate(() => window.__pwn), undefined);
+    assert.equal(await p.locator('img[src="x"]').count(), 0);
+  }
   await p.goto(urlOf(origin, { at: NOW, t: 8, v: 'notfound000' }));
   await list(p);
+  await until(p, () => document.querySelector('#upSay')?.textContent.includes('초대한 공연을 찾을 수 없어요'));
   assert.equal(await bar(p).isVisible(), false);
   assert.equal(await p.locator('#screen iframe').count(), 0);
+  await p.goto(urlOf(origin, { at: NOW, t: 8, stage: 'x'.repeat(3000) }));
+  await list(p);
+  await until(p, () => document.querySelector('#upSay')?.textContent.includes('초대한 공연을 찾을 수 없어요'));
 
   await enter(p, urlOf(origin, { at: NOW, t: 8 }));
   await (await open(p)).getByRole('button', { name: '지금부터 같이 보기' }).click();

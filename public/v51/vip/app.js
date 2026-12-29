@@ -612,20 +612,22 @@
     SHOWS = DATA.무대.map(function(m, i){ return {i: i, ask: m.물음 || '', askS: m.곡물음 || '', ang: !!m['각도'], key: m.이름 + '|' + m.곳 + '|' + m.날 + (m.팀 ? '|' + m.누구 : ''), team: m.팀 || TEAM9[m.누구] || m.누구, pack: m.묶음 || (m['각도'] ? '카메라' : '멤버'), who: m.누구, song: m.이름, where: m.곳, day: m.날.replace(/-/g, '.'), tv: m['방송 화면'] || '', list: m.자리들, sport: !!m.종류, mix: !!m.모음 || !!m.종류 && !m.한순간, same: !!m.한순간, kind: m.종류 || '', look: {col: (m.빛 || {}).색, col2: (m.빛 || {}).색2, shape: (m.빛 || {}).모양, sport: !!m.종류, per: m.박자 > 30 ? 120 / m.박자 : 0}}; });
     talk = B.댓글받기(function(list){ var had = {}; talk.forEach(function(c){ had[c.k] = 1; }); list.forEach(function(c){ if (!had[c.k] && others[c.who.id]) { others[c.who.id].say = c.text; others[c.who.id].sayAt = Date.now(); } }); talk = list; paintSays(); paintOthers(); nearKey = '-'; }); V.start(); wire(); mySeats(); setOpen(''); B.알리기({t: 'who'});
     var qv = QS.get('v'), qt = +QS.get('t') || 0, hit = null, invitation = watchTogether && QS.has('at'), stage = invitation && QS.get('stage');
-    if (qv) SHOWS.some(function(sh, i){ if (stage && stage !== sh.key) return false; var s = seatsOf(sh).find(function(x){ return x.v === qv && (!invitation || !x.mine); }); if (!s) return false; hit = [i, s.id]; return true; });
+    if (qv && (!stage || stage.length <= 200)) SHOWS.some(function(sh, i){ if (stage && stage !== sh.key) return false; var s = seatsOf(sh).find(function(x){ return x.v === qv && (!invitation || !x.mine); }); if (!s) return false; hit = [i, s.id]; return true; });
     if (!TOUR && !invitation && (QS.get('try') || QS.get('cut')) && gift()) return; if (QS.get('blind') && !invitation) BL = true; if (hit && !invitation && QS.get('hall')) { solo = true; var hs = SHOWS[hit[0]]; if (hs.sport || TOUR || VTicket.has(hs.key)) { directHall(hit[0]); return; } room(false); VTicket.hold(held(hs), function(){ enter(hit[0], null); }); return; }
     if (hit && TOUR) { tourSport(hit[0], hit[1]); return; }
     if (hit) {
       solo = true; pick(hit[0]); var s1 = seatBy(hit[1]);
       var invite = invitation && !show.sport && VipWatchTogether.read(QS, off(s1.v), s1.len);
       if (invite) { direct(hit[0], s1, 0, {cue: true, invite: true}); watchTogether.join(invite, s1.v); }
-      else { direct(hit[0], s1, invitation || !Number.isFinite(qt) ? 0 : Math.max(0, qt - off(s1.v)), {}); loudTry(); }
+      else { direct(hit[0], s1, invitation || !Number.isFinite(qt) ? 0 : Math.max(0, qt - off(s1.v)), {}); if (invitation) tellUp(VW('withBadInvite'), 6000); loudTry(); }
       return;
     }
+    var missedInvite = invitation;
     var v = TOUR || QS.get('list') || invitation || qv ? null : store(sessionStorage, 'view', null), si = v && v.show ? SHOWS.map(function(s){ return s.key; }).indexOf(v.show) : -1;
     if (si >= 0 && v.state === 'seat') { pick(si); var s2 = seatBy(v.seat); if (s2 && s2.v) { direct(si, s2, v.song || 0, {cue: true}); return; } }
     if (si >= 0 && (v.state === 'hall' || v.state === 'seat')) { directHall(si); return; }
     try { history.replaceState({s: 'tickets'}, ''); } catch (e) {}
+    if (missedInvite) tellUp(VW('withLostInvite'), 6000);
     // 대문의 시연(159번): 표를 뜯고 들어가 자리에 앉고, 한 번 옮겨 앉는다. 소리 없이, 아무것도 저장하지 않는다
     if (TOUR) (async function(){ var held = false, mine = false; addEventListener('pointerdown', function(){ mine = true; parent.postMessage({tour: 'touch'}, location.origin); }, true); var nap = async function(ms){ await wait(ms); while (held) await wait(120); };
       addEventListener('message', function(e){ if (e.origin !== location.origin || !e.data || e.data.tour !== 'hold') { if (e.origin === location.origin && e.data && e.data.tour === 'sound') { SND = !!e.data.on; if (e.data.vol != null) TV9 = +e.data.vol; if (want) want.quiet = !SND; try { if (player && ready) { if (SND) { player.unMute(); player.setVolume(TV9); } else player.mute(); } } catch (x) {} } return; } held = !!e.data.on; if (held && !window.keep9) window.keep9 = setInterval(function(){ try { if (held && player && ready) { var s9 = player.getPlayerState(); if (s9 === 1 || s9 === 3) { player.mute(); player.pauseVideo(); } } } catch (x) {} }, 150); try { if (player && ready) held ? player.pauseVideo() : player.playVideo(); } catch (x) {} });
@@ -647,6 +649,6 @@
   });
   // 창이 떠 있는 동안: 영상을 쉬고 재생기 칸을 비킨다. 돌려준 함수를 부르면 보던 데서 이어진다
   var veils = 0; function veil(){ var on = pstate() === 1, done = false; veils++; hold = true; try { if (player && ready) player.pauseVideo(); } catch (e) {} document.body.classList.add('veil9'); return function(resume){ if (done) return; done = true; veils--; if (veils) return; document.body.classList.remove('veil9'); hold = false; if (resume !== false && on && state === 'seat') try { player.playVideo(); } catch (e) {} }; }
-  function tellUp(t){ if (state === 'seat') tip(t, 3600); else if (state === 'exit') $('exNote').textContent = t; else { var o = $('upSay') || el('p', ''); o.id = 'upSay'; o.setAttribute('role', 'status'); o.textContent = t; document.body.append(o); clearTimeout(o.t9); o.t9 = setTimeout(function(){ o.remove(); }, 3600); } }
+  function tellUp(t, ms){ ms = ms || 3600; if (state === 'seat') tip(t, ms); else if (state === 'exit') $('exNote').textContent = t; else { var o = $('upSay') || el('p', ''); o.id = 'upSay'; o.setAttribute('role', 'status'); o.textContent = t; document.body.append(o); clearTimeout(o.t9); o.t9 = setTimeout(function(){ o.remove(); }, ms); } }
   window.vip = {veil: veil, tell: tellUp, stop: kill, get s(){ return {state: state, busy: busy, K: V.K, at: at && at.id, name: at && at.name, ready: ready, n: document.querySelectorAll('iframe').length, song: at ? r1(songNow()) : null, ps: pstate(), q: V.q, open: $('seat').dataset.open, lining: !$('lineRow').hidden, sx: V.sx, vr: V.VR, others: Object.keys(others).length}; }, get p(){ return player; }, off: off, seats: function(){ return SE; }, get rec(){ return REC; }, get show(){ return show; }, stays: function(){ return JSON.parse(JSON.stringify(whole)); }, go: function(id, auto){ var s = SE.filter(function(x){ return x.id === id; })[0]; if (auto) autoSet(true); return sit(s, null, {auto: !!auto}); } };
 })();

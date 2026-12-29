@@ -682,6 +682,8 @@ export default {
   withShareLater: '{clock}에 같이 보자. 그때 저절로 시작해',
   withCopied: '초대 주소를 복사했어. 친구에게 보내 줘',
   withCopyFailed: '주소를 복사하지 못했어. 한 번 더 눌러 줘',
+  withBadInvite: '초대 주소가 잘못돼 이 공연의 처음부터 볼게요',
+  withLostInvite: '초대한 공연을 찾을 수 없어요. 공연 목록을 보여 줄게요',
   withTitle: '친구와 같이 보기',
   withLead: '주소를 보내면 친구도 같은 장면을 봐요. 가입하지 않아도 돼요',
   withNow: '지금부터 같이 보기',

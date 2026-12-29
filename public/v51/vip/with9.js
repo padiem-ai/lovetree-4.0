@@ -312,8 +312,8 @@ export function createWatchTogether({ seat, media, play, pause, seek, tip, openT
       ok.disabled = !at || at - Date.now() > DAY;
       ok.textContent = at ? VW('withCallAt', { clock: clock(at) }) : VW('withCallTime');
     }
-    for (const [minutes, key] of [[10, 'withTen'], [30, 'withThirty'], [60, 'withHour']]) {
-      const button = el('button', 'wC9', VW(key));
+    for (const [minutes, label] of [[10, VW('withTen')], [30, VW('withThirty')], [60, VW('withHour')]]) {
+      const button = el('button', 'wC9', label);
       button.setAttribute('aria-pressed', 'false');
       button.onclick = () => {
         pick.value = '';
