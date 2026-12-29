@@ -24,7 +24,7 @@ export const BALL=new Set(['릴라드','카이리','르브론','카와이','커�
 export const SAME='한순간',EACH='여러 순간',JOB='알바',REAL='진짜 1인칭',FOOT='축구',BASKET='농구';
 // '누가 되어 볼까' 다섯 칸: 0 선수 · 1 일하는 사람 · 2 게이머 · 3 관중석과 중계석 · 4 그 자리. /v51/vip/ 의 목록과 같은 갈래
 const CROWD=/관중|중계|해설|같이 보|함성/;
-const eyeOf=x=>{const t=x[0]+' '+x[1],k=x[4];return k.includes(JOB)?1:k.includes('게임')?2:!k.includes(REAL)?0:/주방|소방|불 끄기|피트/.test(t)?1:/게임/.test(t)?2:/축구|격투|야구|골프|농구|배드민턴/.test(t)?0:4};
+const eyeOf=x=>{const t=x[0]+' '+x[1],k=x[4];return k.includes(JOB)?1:k.includes('게임')?2:!k.includes(REAL)?0:/주방|소방|불 끄기|피트/.test(t)?1:/게임/.test(t)?2:/축구|격투|야구|골프|농구|배드민턴|심판|골키퍼|테니스|배구|럭비|크리켓|하키|당구|쇼트트랙/.test(t)?0:4};
 export const inTag=(x,i)=>i<0||(i===3?x[2].some(p=>CROWD.test(p[0])):eyeOf(x)===i);
 // 관중석과 중계석 칸에서는 밖에서 본 자리를 앞에 둔다
 export const outer=l=>l.slice().sort((a,b)=>CROWD.test(b[0])-CROWD.test(a[0]));
