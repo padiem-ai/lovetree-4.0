@@ -14,7 +14,8 @@ const Share=(()=>{
   function open(url,code){
    const h=LT.el('header'),h2=LT.el('h2','',T('blogPaste'));h2.id='blogTitle';
    h.append(h2,LT.button('mnX','✕',()=>d.close(),T('close')));
-   d.replaceChildren(h,part(T('blog_inTitle'),T('blog_inWhere'),T('blog_inHow'),T('blog_code'),code),part(T('blog_cardTitle'),T('blog_cardWhere'),T('blog_cardHow'),T('blog_link'),url));
+   // 이야기책과 저장하지 않은 놀이는 글 안에 넣을 트리가 없다. 빈 코드를 복사하지 않게 주소만 보인다
+   d.replaceChildren(h,...(code?[part(T('blog_inTitle'),T('blog_inWhere'),T('blog_inHow'),T('blog_code'),code)]:[]),part(T('blog_cardTitle'),T('blog_cardWhere'),T('blog_cardHow'),T('blog_link'),url));
    if(!d.open)d.showModal()
   }
   return {open}

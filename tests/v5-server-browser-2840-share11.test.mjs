@@ -141,6 +141,14 @@ test('#3376 11판 나만 보기 트리는 [블로그에 붙이기] 가 먼저 �
   assert.equal(open, false, '저절로 공개하지 않는다');
   await p.keyboard.press('Escape'); await until(p, () => !document.getElementById('share').open);
 
+  // 이야기책처럼 트리 번호가 없는 것: 넣을 코드가 없으니 [주소 복사] 만 보인다(빈 코드를 복사하지 않는다)
+  await p.evaluate(() => void Share.link({ url: location.origin + '/v51/book?b=share11', name: '이야기책', draw: () => document.createElement('canvas') }));
+  await p.locator('#share[open]').waitFor({ timeout: 10000 }); await until(p, () => !document.getElementById('share').classList.contains('busy'));
+  await p.locator('#shareMore [data-share=html]').click(); await p.locator('#blogBox[open]').waitFor({ timeout: 10000 });
+  assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('#blogBox .bbGo')].map((b) => b.textContent)), ['주소 복사'], '트리 번호가 없으면 주소만 있다');
+  await p.locator('#blogBox .mnX').click(); await until(p, () => !document.getElementById('blogBox').open);
+  await p.keyboard.press('Escape'); await until(p, () => !document.getElementById('share').open);
+
   // 손님: 담기를 누르면 로그인을 먼저 묻는다
   await server.publish({ subjectId: 'subject-a', treeId: key, shareId: SHARE });
   const guest = await page(browser, server.origin, { width: 1366 }), q = guest.p;
