@@ -21,11 +21,24 @@ test('#3135 회원의 5.1 첫 화면은 내 놀이 기록을 한 번만 묻고, 
   const dev = await device(browser, server.origin, { width: 1366 }), { p } = dev, asked = [];
   p.on('request', (r) => { if (/\/api\/v5\/plays\?limit=50$/.test(r.url()) && r.method() === 'GET') asked.push(r.url()); });
   await p.waitForLoadState('networkidle'); asked.length = 0;
-  await dev.go('/v51/');
-  await until(p, () => typeof Store === 'object' && Store.nick === 'tester_a' && document.documentElement.classList.contains('up'), null, 20000);
-  await p.waitForTimeout(800);
-  assert.equal(asked.length, 1, '회원의 5.1 첫 화면이 내 놀이 기록을 묻는 횟수');
+  // 대문을 먼저 보고 나의 공간으로 옮긴 회원도 등록이 끝나면 같은 기록을 바로 봐야 한다.
+  const gate = Promise.withResolvers();
+  await p.route(/\/limone\/(?:_\w+\.)?door\.js/, async (route) => {
+    await gate.promise;
+    await route.continue();
+  });
+  try {
+    await dev.go('/v51/');
+    await until(p, () => typeof Store === 'object' && Store.nick === 'tester_a' && document.documentElement.classList.contains('up'), null, 20000);
+    assert.equal(asked.length, 1, '회원의 5.1 첫 화면이 내 놀이 기록을 묻는 횟수');
+    await p.locator('#menu [data-do=space]').click();
+    await p.locator('#space #plots .plot').first().waitFor();
+    assert.equal(await p.evaluate(() => Door.registering), true, '기대값: 등록을 기다리지 않고 나의 공간이 열린다');
+  } finally { gate.resolve(); }
+  await until(p, () => !Door.registering && typeof globalThis.Arcade?.restore === 'function');
   assert.deepEqual(await p.evaluate(() => Store.unplanted().map((x) => x.result)), ['먼저 끝낸 놀이']);
+  assert.deepEqual(await p.locator('#spWait .unplantedCard .sub:visible').allTextContents(), ['먼저 끝낸 놀이'], '기대값: 다시 들어가지 않아도 안 심은 결과가 한 장 보인다');
+  assert.equal(asked.length, 1, '등록이 끝나도 기록을 다시 묻지 않는다');
   // 놀이를 끝내 저장한 뒤에는 새로 묻는다
   await p.evaluate(() => account.savePlayFull({ clientKey: 'fresh-a', game: 'laugh', version: 1, mode: '', result: '방금 끝낸 놀이', score: 2, big: null, custom: false, turns: [] }));
   await p.evaluate(() => Store.load());

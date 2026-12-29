@@ -25,7 +25,8 @@ function load(){
   if(built){examples();align()}
   const pending=queued;
   queued=null;
-  pending?.run()
+  pending?.run();
+  if(firstVisit)window.dispatchEvent(new Event('lt:plays-ready'))
  }).catch(()=>{
   job=null;
   finish('failed');
