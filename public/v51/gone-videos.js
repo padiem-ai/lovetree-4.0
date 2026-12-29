@@ -1,6 +1,5 @@
-// 볼 수 없는 영상(비공개 · 지워짐 · 다른 사이트에서 막음) 미리 알기. 디자인 11판 dead.js 를 그대로 옮기고 장면 고르기(#3224)가 쓰던 것을 넓혔다.
-//   유튜브의 공개된 길(oembed)에 번호만 물어본다. 열쇠도 할당량도 쓰지 않는다. 답은 이 기기에 적어 두고 7일 뒤에 다시 묻는다.
-//   남의 트리에서는 빼고 보여 주고, 내 트리에서는 메모가 있으니 자리를 남기되 회색 그림 대신 "지금은 볼 수 없는 영상" 이라고 알려 준다.
+'use strict';
+(() => {
 const DAY = 864e5, today = () => Math.floor(Date.now() / DAY), YT = /^[\w-]{11}$/;
 const box = (k) => { try { const v = JSON.parse(globalThis.localStorage?.getItem('lt72.' + k) || '{}'); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; } catch { return {} } };
 const keep = (k, v) => { try { globalThis.localStorage?.setItem('lt72.' + k, JSON.stringify(v)); } catch {} };
@@ -65,6 +64,6 @@ const ART = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w
 // 나가면 이 기기의 기록을 지운다
 const clear = () => { clearTimeout(timer); bad.clear(); good.clear(); try { globalThis.localStorage?.removeItem('lt72.ytBad'); globalThis.localStorage?.removeItem('lt72.ytOk'); } catch {} };
 const api = { has, gray, fit, mark, failed, check, prune, own, scan, tag, clear, ART, youtube, get size() { return bad.size; } };
-if (typeof globalThis === 'object') globalThis.Gone51 = api;
-export { has, gray, fit, mark, failed, check, prune, own, scan, tag, clear, ART, youtube };
-export const size = () => bad.size;
+globalThis.Gone51 = api;
+
+})();

@@ -131,9 +131,7 @@ const TreePage=(()=>{
  if(flowBtn){flowBtn.dataset.t='flowComments';flowBtn.textContent=T('flowComments')}
  let src='',tree=null,at=0,rows=[],rowsAt='',others=new Map(),moreRun=0,moreBusy=false,moreBad=false,turn=0,busy=false,wants=false,side='',big=false,trial='',jump=0,jumped=0,hush=false,talkLoading=false,talkFailed=false;
  // 볼 수 없는 영상(디자인 11판 dead.js). 트리를 여는 것은 막지 않고, 연 뒤에 조금씩 확인한다.
- let Gone=null;
- const goneReady=import('/v51/gone-videos.js').then((m)=>{Gone=m;if(tree)applyGoneNow();return m},()=>null);
- function applyGoneNow(){if(!tree||!Gone)return;const before=tree.moments.length,was=tree.moments.map(m=>!!m.gone).join();const t=Gone.fit(tree);if(t.moments.length!==before){at=clamp(at,0,t.moments.length-1);paint()}else if(t.moments.map(m=>!!m.gone).join()!==was)paint()}
+ const Gone=globalThis.Gone51||null;
  let loading=0,waiting=[];      // 트리를 읽는 동안 누른 단추는 잃지 않고 준비되면 그대로 한다
  let talkFocus='',talkFocused='',talkFocusScrolled=false;const replyOpen=new Set();
  let strip=readLocal('strip')==='memo'?'memo':'flow',stripWas=null,auto=readLocal('auto')!=='0',shuffled=readLocal('shuffle')==='1',deal=null,filmOn=false;

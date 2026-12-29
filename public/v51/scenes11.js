@@ -1,7 +1,7 @@
 // 장면 뽑기와 장면 고르기(디자인 11판 scenes.js, #3376). 뮤비 · 이야기책 · 발표회가 함께 쓴다. 쓸 때 받는다.
 //   처음에는 무작위로 뽑아 주고(볼 수 없는 영상은 미리 뺀다), 내가 갯수를 정해 빈칸을 채울 수도 있다. 가위로 자른 것은 여기서만 쓰이고 원래 트리는 그대로다.
 import { data, own } from './report-core.js';
-import * as Gone from './gone-videos.js';
+const Gone=globalThis.Gone51;
 const css = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: import.meta.resolve('/v51/scenes11.css') });
 export const ready9 = new Promise((ok) => { css.onload = css.onerror = ok; document.head.append(css); });
 const { el, button } = LT, { mood, tints } = Feel51, KEY = 'scenes11';
