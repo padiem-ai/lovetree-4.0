@@ -1,7 +1,7 @@
 // 순간 화면의 본문. 순간 화면을 처음 열 때 받는다(reel.js 가 부른다). 확정 디자인 11판의 reel.js 를 가져와 우리 서버와 저장에 이었다(#3213).
 // 예시·공개 자료 규칙(#2840·#3021)과 신고 · 차단 · 그만 보기, 담기 · 댓글(답글 · 고치기 · 되돌리기) · 마음은 전과 같다.
 // 움직임은 4.1 사이트의 쇼츠를 따랐다: 끝나면 저절로 다음, 막힌 영상은 건너뜀, 끝 값이 없으면 30초, 위아래로 밀거나 글쇠로 다음. 재생기 위에는 아무것도 얹지 않는다.
-import {FULL,WHAT} from '/v51/reel-words.js';
+import {ARTISTS,FULL,WHAT} from '/v51/reel-words.js';
 import {ownTree,textOf,flush} from '/v51/look12.js';
 import {ReelSide,secondChip,saidOf,Unsent,wide} from '/v51/reel12.js';
 import {films} from '/v51/reel-film.js';
@@ -107,6 +107,7 @@ export function view({names,lent}){
  }
  let dots=null;
  function paint(){
+   card.classList.toggle('shorts', !!range.short);
    const x=now();$('rlEnd').textContent=T('afterX',{x:again?T('repeat'):T('next2')});$('rlRange').textContent=labels();$('rlRange').title=$('rlRange').ariaLabel=T('whatToWatch')+' · '+labels();$('rlDone').hidden=!!x;card.classList.toggle('empty',!x);
    if(!x){film.drop();side.paint(null);done();return}
    const {m,t}=x;
@@ -176,7 +177,7 @@ export function view({names,lent}){
  }
  function done(){
    const box=$('rlDone'),follow=range.kind==='follow',img=el('img');img.src=LT.lemon('wave');img.alt='';
-   box.replaceChildren(img,el('strong','',!list.length&&(range.wide||range.short)?T(range.wide?'r12_noWide':'r12_noTall'):!list.length&&range.kind==='memo'?T('r12_noMemo'):follow&&!follows.length?T('youDontFollowAnyLovees'):follow?T('youveSeenAllTheirMoments'):T('youveSeenItAll')),LT.button('yes',T('seeAll'),()=>range.kind==='memo'?LT.swap('/reel',{range:{kind:'all'}}):wear({kind:'all'})));
+   box.replaceChildren(img,el('strong','',!list.length&&(range.wide||range.short)?T(range.wide?'r12_noWide':'r12_noTall'):!list.length&&range.kind==='memo'?T('r12_noMemo'):follow&&!follows.length?T('youDontFollowAnyLovees'):follow?T('youveSeenAllTheirMoments'):T('youveSeenItAll')),LT.button('yes',T(range.short&&Lang.now==='ko'?'pk_seeAll':'seeAll'),()=>range.kind==='memo'?LT.swap('/reel',{range:{kind:'all'}}):wear({kind:'all'})));
    if(list.length)box.append(LT.button('plain',T('fromTheStart2'),()=>show(0)));
    if(range.fromGrid)box.append(LT.button('line',T('r12_toList'),()=>$('rlGrid').click()))
  }
@@ -393,7 +394,9 @@ export function view({names,lent}){
    // #3021: 예시 트리의 레몬 친구는 실제 회원이 아니므로 팔로우 단추를 두지 않는다.
    if(!mine&&!t.shelf&&t.who)rows.append(row(on?T('following'):T('followThisPerson'),()=>follow(t.owner,!on),'',on?'on':''));
    if(dots){const b=row(T('sfReportBlock'),()=>{const go=dots;shut();go.click()});b.id='rl_safe';rows.append(b)}
-   rows.append(row(T('whatToWatch'),ranges),askOf(x)?row(WHAT.name,()=>void what(),WHAT.rowSay):row(T('info'),info),row(T('afterX',{x:again?T('repeat'):T('next2')}),()=>{again=!again;shut();paint();queue()}));
+   const question=askOf(x)?row(WHAT.name,()=>void what(),WHAT.rowSay):null;
+   rows.append(row(T('whatToWatch'),ranges),!range.short&&question?question:row(T('info'),info),row(T('afterX',{x:again?T('repeat'):T('next2')}),()=>{again=!again;shut();paint();queue()}));
+   if(range.short&&question)rows.append(question);
    slide('who',t.shelf?T('lovetreePick'):t.person||t.name,rows)
  }
  const fansCache=new Map();let fanSeq=0;
@@ -444,7 +447,18 @@ export function view({names,lent}){
    if(x)box.append(mark(row(T('thisTreeOnly'),()=>wear({kind:'tree',key:x.t.key},x),x.t.name),range.kind==='tree'));
    const artists=[...new Set(trees.map(t=>t.artist).filter(Boolean))];
    chips.append(el('small','',T('addArtists')),...artists.map(a=>{const b=LT.button('chip',a,()=>{picked.has(a)?picked.delete(a):picked.add(a);wear(picked.size?{kind:'artist',key:[...picked]}:{kind:'all'},picked.has(x?.t.artist)?x:null)});b.setAttribute('aria-pressed',picked.has(a));return b}));
-   slide('range',T('whatToWatch'),box,chips)
+   if(!range.short||innerWidth>760)return slide('range',T('whatToWatch'),box,chips);
+   const pick=Lang.now==='ko'?ARTISTS.pick:T('addArtists')+' ›';
+   const back=Lang.now==='ko'?ARTISTS.back:'‹ '+T('r12_back');
+   const more=LT.button('rlArtists',pick,()=>{
+     box.hidden=!box.hidden;
+     chips.hidden=!box.hidden;
+     more.textContent=box.hidden?back:pick;
+     more.setAttribute('aria-expanded',String(box.hidden))
+   });
+   chips.hidden=true;
+   more.setAttribute('aria-expanded','false');
+   slide('range',T('whatToWatch'),box,more,chips)
  }
  const clearReelFail=()=>{const b=$('rlFail');if(b)b.hidden=true};
  function reelFail(to){

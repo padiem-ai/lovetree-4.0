@@ -330,6 +330,24 @@
  #reel#reel #rlPanel{position:absolute;inset:auto 0 0;border-radius:20px 20px 0 0}
  #reel#reel #rlDone{background:#000;z-index:3}#reel#reel .empty #rlTop #rlGrid{z-index:4}#reel #rlSteps{display:none}
 }
+/* 쇼츠: 아래 글이 위로 커져도 영상 칸에는 닿지 않는다. */
+#reel .shorts #rlPanel .talkHead b{display:flex;align-items:center;min-height:28px;font-weight:720}
+#rlPanel .rlArtists{flex:none;display:grid;place-items:center;height:44px;margin-top:8px;border-radius:14px;background:color-mix(in srgb,currentColor 8%,transparent);font-size:16px;font-weight:700}
+#rlPanel:has(.rlArtists) :is(.rows,.chips)[hidden]{display:none}
+#rlPanel .rlArtists + .chips{flex:1;min-height:0;max-height:none;align-content:flex-start;overflow:auto}
+@media(max-width:760px) and (orientation:portrait),(max-width:760px) and (min-height:601px),(max-width:559px){
+ #reel#reel .shorts #rlFace{position:relative;left:-2px}
+ #reel#reel .shorts #rlTreeGo{min-height:36px}
+ #reel#reel .shorts #rlFoot{clip-path:inset(2px 0 0)}
+ #reel#reel .shorts #rlTop #rlGrid{border-radius:16px;font-weight:730;letter-spacing:normal}
+}
+/* 그림 사이는 4px로 두되 빈틈도 양쪽에서 나눠 누를 수 있다. */
+@media(min-width:384px) and (max-width:760px) and (min-height:601px){
+ #reel#reel .shorts #rlActs{gap:4px}
+ #reel#reel .shorts #rlActs button{position:relative;flex:1 1 0;max-width:48px;padding:0}
+ #reel#reel .shorts #rlActs button:not(#rlAsk)::before{content:"";position:absolute;inset:0 -2px}
+ #reel#reel .shorts #rlActs #rlAsk{padding:0 2px;margin:0 -2px;max-width:52px}
+}
 /* 높이 640 아래의 넓은 화면: 아홉 단추가 머리줄과 아래 끝 사이에 들도록 사이를 없앤다 */
 @media(min-width:761px) and (min-height:601px) and (max-height:640px){#reel#reel #rlActs#rlActs:has(#rlAsk:not([hidden])){gap:0;--ask:64px}}
 /* 폭 384 아래의 휴대폰과 낮은 가로 화면: 단추가 여덟이면 44 보다 좁아지거나 카드 밖으로 나간다. 이거 뭐야는 보는 범위의 맨 위에 그대로 있다 */
