@@ -49,6 +49,8 @@ test('#3213 11판 자리: 재생기는 200×200 이상이고 위에 아무것도
         assert.ok(n[0] >= 0 && n[0] + n[2] <= W && n[1] + n[3] <= H + 1 && n[3] >= 180, tag + ' ' + id + ' 판 ' + n); await shut(p);
       }
       assert.deepEqual(await rect(p, '#rlSlot'), slot, tag + ': 닫으면 제자리');
+      // 눕힌 화면의 트리 줄은 글 아래 20px 까지 눌린다(누름 높이 44)
+      if (H < 500 && await p.locator('#rlTreeGo').isVisible()) assert.equal(await p.evaluate(() => { const r = document.getElementById('rlTreeGo').getBoundingClientRect(); return !!document.elementFromPoint(r.x + 10, r.y + 43)?.closest('#rlTreeGo'); }), true, tag + ': 트리 줄 누름 높이');
     }
   }
   // 넓은 화면: 접고 펴도 영상과 단추가 움직이지 않는다

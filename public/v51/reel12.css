@@ -344,7 +344,7 @@
  #reel #rlStage{position:relative}
  #reel#reel>#rlCard.tall>#rlStage #rlSlot{width:auto;height:calc(100dvh - 90px);min-width:200px;min-height:200px;max-width:none;aspect-ratio:9/16}#reel#reel>#rlCard:not(.tall)>#rlStage #rlSlot{width:100%;height:auto;min-height:200px;max-height:calc(100dvh - 90px);max-width:none;margin:0}
  .talking :is(#rlFoot,#rlActs){visibility:hidden}
- #reel #rlTreeGo{margin-top:2px;min-height:24px;font-size:13.5px}#reel #rlLine{margin-top:4px;font-size:17px;-webkit-line-clamp:1}
+ #reel #rlTreeGo{margin-top:2px;min-height:24px;font-size:13.5px;position:relative}#reel #rlTreeGo::after{content:"";position:absolute;inset:0 0 -20px}#reel #rlLine{margin-top:4px;font-size:17px;-webkit-line-clamp:1}
 }
 #rlPanel .swap button{position:relative;border-radius:14px}#rlPanel .swap [aria-pressed=true]{background:color-mix(in srgb,var(--ink) 9%,transparent)}#rlPanel .swap button::after{content:"";position:absolute;inset:-3px 0}
 /* ---------- 보이는 크기는 디자인 그대로 두고 누르는 자리만 44px 로 넓힌다 ---------- */

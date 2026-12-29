@@ -84,9 +84,9 @@ export function setup(a) {
   // tree.js 가 재생기를 앉히는 자리. when: 모양이 넘어가는 동안 기다렸다가 자리가 멈추면 튼다
   const cast = {
     pocket: true, get slot() { return slot; }, get on() { return lit; }, grown: false, inPlace: true,
-    when(f) {
+    when(f, live = () => true) {
       if (mode !== 'tree' || lie || cine()) { f(); return; }
-      const inner = host.lime?.el.cast, wait = () => { let last = null, same = 0, n = 0; const t = () => { const b = box(); same = b && sameBox(b, last) ? same + 1 : 0; last = b; if (same >= 2) f(); else if (++n > 40) { go('film'); f(); } else setTimeout(t, 45); }; t(); };
+      const inner = host.lime?.el.cast, wait = () => { let last = null, same = 0, n = 0; const t = () => { if (!live()) return; const b = box(); same = b && sameBox(b, last) ? same + 1 : 0; last = b; if (same >= 2) f(); else if (++n > 40) { go('film'); f(); } else setTimeout(t, 45); }; t(); };
       if (inner?.when) inner.when(wait); else wait();      // 끝내 자리가 없으면 화면 가득 튼다
     },
     lit(v) { lit = v; host.lime?.el.cast?.lit?.(v); place(); }, grow() {}
