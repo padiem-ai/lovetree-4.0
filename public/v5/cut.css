@@ -234,6 +234,7 @@ svg.f{width:calc(1.3*var(--rem));height:calc(1.3*var(--rem));fill:currentColor}
 .root[data-v=tall] .eps a{flex:none;padding:calc(.4*var(--rem)) calc(.95*var(--rem))}
 .root[data-v=tall] .sb{flex:1 1 0;min-width:0;justify-content:center;gap:calc(.3*var(--rem));padding:calc(.42*var(--rem)) calc(.2*var(--rem))}
 .root[data-v=tall] .sb .t{display:none}
+@media(max-width:760px){.root[data-v=tall] .sl{display:grid;grid-auto-flow:column;grid-template-rows:auto auto;grid-auto-columns:max-content;justify-content:start;align-items:center;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;padding-bottom:4px}.root[data-v=tall] .sl :is(.nmrow,.eps){grid-row:1;grid-column:1;position:sticky;left:0;width:0;overflow:visible;white-space:nowrap}.root[data-v=tall] .sb{grid-row:2;flex:none;min-width:max-content;padding:5px 10px 5px 5px}.root[data-v=tall] .sb .t{display:block;width:58px}}
 *{scrollbar-width:thin;scrollbar-color:#3d463b transparent}
 .root[data-v=tall] .cmid,.root[data-v=tall] .cside{flex:none;overflow:visible}
 .root[data-v=tall] .cpw{width:100%}
@@ -243,10 +244,12 @@ svg.f{width:calc(1.3*var(--rem));height:calc(1.3*var(--rem));fill:currentColor}
 .root[data-v=tall] .tb{display:grid;grid-template-columns:calc(2.5*var(--rem)) minmax(0,1fr) calc(2.5*var(--rem))}
 .root[data-v=tall] .tb .minus{grid-area:1/1/3/2;width:auto}
 .root[data-v=tall] .tb .plus{grid-area:1/3/3/4;width:auto}
-.root[data-v=tall] .tb .main{grid-area:1/2/2/3;padding:calc(.5*var(--rem)) calc(.3*var(--rem));font-size:calc(1.05*var(--rem))}
+.root[data-v=tall] .tb .main{grid-area:1/2/2/3;margin:calc(.4*var(--rem)) 0 0;border-radius:calc(.65*var(--rem));padding:calc(.5*var(--rem)) calc(.3*var(--rem));font-size:calc(1.05*var(--rem))}
 .root[data-v=tall] .tb .tv,.root[data-v=tall] .tb .tin{grid-area:2/2/3/3;width:auto;height:calc(2.3*var(--rem));font-size:calc(1.1*var(--rem))}
 .root[data-v=tall] .cd .t{width:calc(6*var(--rem))}
 
+/* 시작 · 끝 단추 모서리(12/28) */
+.tb .main{border-radius:calc(.6*var(--rem));margin-block:calc(.3*var(--rem))}
 /* ── 3판에 붙이며 더한 것 ── */
 .root{--rem:16px;width:100%;height:100%;overflow:hidden}
 .ttl{min-width:0;padding-left:calc(.3*var(--rem));font-size:calc(1.1*var(--rem));font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

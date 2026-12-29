@@ -6,14 +6,19 @@ export const opts = (timeout) => ({ skip: REQUIRE ? false : skip, timeout });
 export const until = (p, fn, arg) => p.waitForFunction(fn, arg, { timeout: 20000 });
 export const start = async (t, more = {}) => { const server = await startV5Server({ root: SITE, ...more }), browser = await launchBrowser(); t.after(async () => { await browser.close(); await server.close(); }); return { server, browser, origin: server.origin }; };
 // 가짜 재생기: 시각은 멈춰 있고 시험이 정한다(p.t)
-export const fakePlayer = () => {
+export const fakePlayer = ({ respectCue = false } = {}) => {
   window.__yt = [];
   class Player {
     constructor(el, opts) {
       this.opts = opts; this.t = opts.playerVars?.start || 0; this.id = opts.videoId || ''; this.state = -1; this.calls = [];
       const frame = document.createElement('iframe'); frame.title = 'player'; frame.style.cssText = 'width:100%;height:100%;border:0;display:block'; el.replaceWith(frame); this.frame = frame;
       window.__yt.push(this);
-      queueMicrotask(() => { this.state = this.id ? 1 : 5; opts.events?.onReady?.({ target: this }); if (this.id) opts.events?.onStateChange?.({ target: this, data: 1 }); });
+      queueMicrotask(() => {
+        const playing = this.id && (!respectCue || opts.playerVars?.autoplay !== 0);
+        this.state = playing ? 1 : 5;
+        opts.events?.onReady?.({ target: this });
+        if (playing) opts.events?.onStateChange?.({ target: this, data: 1 });
+      });
     }
     set(s) { this.state = s; this.opts.events?.onStateChange?.({ target: this, data: s }); }
     getCurrentTime() { return this.t; } getPlayerState() { return this.state; } getVideoData() { return { video_id: this.id }; } getDuration() { return 240; }
@@ -26,9 +31,9 @@ export const fakePlayer = () => {
   try { if (!localStorage.getItem('lt72.lang')) localStorage.setItem('lt72.lang', 'ko'); } catch { /* 시험 */ }
 };
 // 한 사람의 브라우저. as 가 없으면 손님
-export async function visitor(browser, origin, { as = '', width = 1366, height = 900 } = {}) {
+export async function visitor(browser, origin, { as = '', width = 1366, height = 900, respectCue = false } = {}) {
   const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', locale: 'ko-KR', isMobile: width < 700, hasTouch: width < 700 });
-  await ctx.addInitScript(fakePlayer);
+  await ctx.addInitScript(fakePlayer, { respectCue });
   await ctx.route('**/*', (route) => (new URL(route.request().url()).hostname === '127.0.0.1' ? route.continue() : route.abort()));
   const p = await ctx.newPage(), errors = []; p.on('pageerror', (e) => errors.push(String(e)));
   const login = (who, q = p) => q.goto(origin + '/auth/login?next=%2Fv51%2Fvip%2F%3Flist%3D1' + (who === 'subject-b' ? '&as=subject-b' : ''), { waitUntil: 'load' });

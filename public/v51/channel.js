@@ -1,9 +1,11 @@
 // #3213 내 채널. 순간을 열 때 이 파일을 받는다. 첫 화면 목록에는 넣지 않는다.
 import { CHANNEL_PACE } from './channel-pace.js';
+import { isChan, channelSearch } from './channel-url.js';
+export { isChan };
 const PAGE = 24;
 const empty = () => ({ chans: [], videos: [], alert: false, fresh: 0, added: '' });
 const { el, button } = LT;
-let box = null, P = null, input = null, go = null, data = null, pick = '', adding = false, busy = false, saving = false;
+let box = null, P = null, input = null, go = null, data = null, pick = '', adding = false, busy = false, saving = false, pendingSearch = null;
 let turn = 0, seq = 0, yt = null, now = null, drawn = 0, chipB = null, asked = 0, owner = '';
 let cards = new Map(), gen = 0, railSeq = 0, old = null, api = null, guard = 0;
 const known = new Map(), titles = new Map();
@@ -229,23 +231,25 @@ async function past(c) {
   };
   more();
 }
-export function isChan(s) {
-  return /^(https?:\/\/)?(www\.|m\.)?youtube\.com\/(@[^/\s?]+|channel\/UC[\w-]{22}|c\/[^/\s?]+|user\/[^/\s?]+)/i.test(String(s || '').trim());
-}
-export function open(url) {
+const cutQuery = (q) => { const a = [...String(q || '')]; return a.length > 20 ? a.slice(0, 20).join('') + '…' : a.join(''); };
+const searchLine = (q) => Lang.now === 'ko' ? `'${cutQuery(q)}'로 찾은 영상만 담으려면 유튜브 재생목록에 모은 뒤 가져와 주세요` : T('ch_askDoing');
+const wholeWord = () => Lang.now === 'ko' ? '채널 통째로 따라가기' : T('ch_whole');
+const openImport = () => { void import('/v51/playlist-import.js').then((m) => m.PlaylistImport.ask()).catch(() => {}); };
+export function open(url, whole = false) {
   css();
   if (typeof Composer === 'object' && Composer.on) Composer.shut();
   LT.go('/moments');
   if (typeof Moments === 'object' && Moments.pick) Moments.pick('channel');
-  if (url) setTimeout(() => follow(url), 60);
+  if (url) setTimeout(() => follow(url, whole), 60);
   else setTimeout(() => { adding = true; draw(); input?.focus(); }, 60);
 }
-async function follow(text) {
+async function follow(text, whole = false) {
   text = String(text || '').trim();
   if (!box) make();
   if (!text || busy) return;
   if (!Store.nick) { LT.login(T('ch_loginFollow')); return; }
-  busy = true; go.disabled = true; go.textContent = T('ch_finding');
+  if (!whole) { const info = channelSearch(text); if (info) { pendingSearch = info; draw(); return; } }
+  pendingSearch = null; busy = true; go.disabled = true; go.textContent = T('ch_finding');
   try {
     await ask({ url: text });
     input.value = ''; adding = false; pick = ''; draw();
@@ -268,17 +272,17 @@ function make() {
   css();
   box = el('section', ''); box.id = 'fvBox'; box.hidden = true;
   P = {
-    add: el('form', 'fvAdd'), tip: el('p', 'fvTip'), rail: el('nav', 'fvRail'), picked: el('div', 'fvPicked'),
+    add: el('form', 'fvAdd'), search: el('div'), tip: el('p', 'fvTip'), rail: el('nav', 'fvRail'), picked: el('div', 'fvPicked'),
     stage: el('div', 'fvStageHost'), top: el('div', 'fvHead'), news: el('div', 'fvGrid'), again: el('div', 'fvHead'),
     grid: el('div', 'fvGrid'), note: el('p', 'fvNote'), more: el('div', 'fvMore'), old: el('div', 'fvOld')
   };
   input = el('input'); input.type = 'text'; input.inputMode = 'url'; input.autocomplete = 'off'; input.spellcheck = false; input.maxLength = 300;
   input.placeholder = input.ariaLabel = T('ch_ph');
   go = button('', T('ch_follow')); go.type = 'submit'; go.hidden = true;
-  input.oninput = () => { go.hidden = !input.value.trim(); };
+  input.oninput = () => { go.hidden = !input.value.trim(); if (pendingSearch && input.value.trim() !== pendingSearch.url) { pendingSearch = null; draw(); } };
   input.addEventListener('paste', () => setTimeout(() => { if (/youtu\.?be|^@|^UC[\w-]{22}$/i.test(input.value.trim())) follow(input.value); }, 0));
   P.add.onsubmit = (e) => { e.preventDefault(); follow(input.value); };
-  P.add.append(input, go);
+  P.search.id = 'fvSearch'; P.search.hidden = true; P.add.append(input, go);
   P.tip.append(T('ch_tipBefore'), el('b', '', T('ch_tipEm')), T('ch_tipAfter'));
   P.rail.setAttribute('aria-label', T('ch_rail'));
   box.append(...Object.values(P));
@@ -320,6 +324,12 @@ function draw() {
   if (pick && !d.chans.some((c) => c.id === pick)) pick = '';
   box.classList.toggle('fvNone', none);
   P.add.hidden = P.tip.hidden = !(none || adding);
+  P.search.hidden = !pendingSearch;
+  if (pendingSearch) {
+    const v = pendingSearch.url, acts = el('div', 'fvMore');
+    acts.append(button('line', T('al_list'), () => openImport()), button('line', wholeWord(), () => void follow(v, true)));
+    P.search.replaceChildren(el('p', 'fvTip', searchLine(pendingSearch.query)), acts);
+  } else P.search.replaceChildren();
   rail();
   const c = d.chans.find((row) => row.id === pick);
   P.picked.hidden = !c;
@@ -376,13 +386,39 @@ export async function composer(shut) {
   const address = document.getElementById('address');
   if (!address || address.dataset.chan) return;
   address.dataset.chan = '1';
-  const take = () => { const v = address.value.trim(); if (!isChan(v)) return; address.value = ''; shut(); open(v); };
+  const err = document.getElementById('videoError'), why = document.getElementById('videoWhy'), orig = document.getElementById('original');
+  let composeActs = [], composeShown = false;
+  const clearCompose = () => {
+    if (!composeShown) return; composeShown = false; composeActs.forEach((b) => b.remove()); composeActs = [];
+    if (err) err.hidden = true; if (orig) orig.hidden = false; if (why) why.textContent = '';
+  };
+  const showCompose = (info) => {
+    if (!err || !why) return; clearCompose(); composeShown = true; why.textContent = searchLine(info.query); if (orig) orig.hidden = true; err.hidden = false;
+    const list = button('line', T('al_list'), () => { clearCompose(); openImport(); });
+    const whole = button('line', wholeWord(), () => { clearCompose(); address.value = ''; shut(); open(info.url, true); });
+    composeActs = [list, whole]; err.append(list, whole);
+  };
+  const take = () => {
+    const v = address.value.trim(), info = channelSearch(v);
+    if (info) { if (!Store.nick) { LT.login(T('ch_loginFollow')); return; } showCompose(info); return; }
+    if (!isChan(v)) return; clearCompose(); address.value = ''; shut(); open(v);
+  };
+  address.addEventListener('input', clearCompose);
   address.addEventListener('paste', () => setTimeout(take, 0));
   address.addEventListener('keydown', (e) => { if (e.key === 'Enter' && isChan(address.value.trim())) { e.preventDefault(); e.stopPropagation(); take(); } }, true);
 }
 // 한국어 화면은 디자인 11판의 글과 묻는 말을 따른다
 const HELP = '**내 채널**\n좋아하는 유튜브 채널의 영상이 통째로 와요.\n1. [순간] 의 [내 채널] 을 눌러요.\n2. 채널 주소를 붙여요. 여기에 붙여도 돼요.\n새 영상이 올라오면 저절로 들어와요. 그만 보고 싶으면 채널 사진 위의 ✕ 를 눌러요.';
 export function fromAsk(q, tools) {
+  const search = channelSearch(q);
+  if (search) {
+    if (!Store.nick) { if (innerWidth < 761) tools.close(); open(q); tools.put(q, T('ch_askDoing')); return true; }
+    tools.put(q, searchLine(search.query), [], [
+      [T('al_list'), () => { if (innerWidth < 761) tools.close(); openImport(); }],
+      [wholeWord(), () => { if (innerWidth < 761) tools.close(); open(search.url, true); }]
+    ]);
+    return true;
+  }
   if (isChan(q)) { if (innerWidth < 761) tools.close(); open(q); tools.put(q, T('ch_askDoing')); return true; }
   const ko = Lang.now === 'ko';
   if (ko ? /채널/.test(q) && /(어떻게|어떡|방법|추가|넣|따라|구독|새 ?영상|가져|옮|통째|저절로|자동|지우|빼|\?$)/.test(q) : /(내 ?채널|채널 주소|my channel|channel url)/i.test(q) && /(어떻게|방법|넣|따라|추가|how|add|follow)/i.test(q)) {

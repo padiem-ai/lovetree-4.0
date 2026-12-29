@@ -2,6 +2,7 @@
 import { videoStart, songSecond, countsInRecord } from './song.js';
 import { VW, dress, lang, ready } from './words.js';
 import { first, owned, script } from './member.js';
+import { createWatchTogether, readInvite } from './with9.js';
 import './post9.js';
 
 window.VW = VW;
@@ -12,6 +13,7 @@ dress();
 
 // 대문의 시연에서는 골라 담기 · 누구야 · 객석을 받지 않는다
 const tour = document.documentElement.classList.contains('tour');
+if (!tour) window.VipWatchTogether = { create: createWatchTogether, read: readInvite };
 if (owned) await first;
 for (const path of ['/v51/vip/bridge.js', '/v51/vip/scene.js', '/v51/vip/record.js', '/v51/vip/check.js', '/v51/vip/ticket.js', '/v51/vip/switch.js', '/v51/goback11.js', '/v51/vip/app.js', '/v51/vip/calm9.js', ...(tour ? [] : ['/v51/vip/gather.js', '/v51/know.js', '/v51/vip/who.js', '/v51/vip/crowd.js', '/v51/vip/ways9.js'])]) await script(path);
 if (!owned && await first) dispatchEvent(new Event('vip:fresh'));

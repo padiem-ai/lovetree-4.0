@@ -11,6 +11,7 @@ import { createAccountRepo } from '../server/db/account-postgres.js';
 import { subjectHash } from '../server/account-service.js';
 import { assertIsolatedTestDatabase } from '../server/testing/isolated-test-database.js';
 import { CHANNEL_PACE } from '../public/v51/channel-pace.js';
+import { isChan, channelSearch } from '../public/v51/channel-url.js';
 
 const CID = 'UC' + 'a'.repeat(22);
 const feed = (id, title, videos) => `<?xml version="1.0"?><feed><title>${title}</title>${videos.map((v) => `<entry><yt:videoId>${v.id}</yt:videoId><title>${v.title}</title><published>${v.up}</published><link rel="alternate" href="${v.shorts ? 'https://www.youtube.com/shorts/' + v.id : 'https://www.youtube.com/watch?v=' + v.id}"/></entry>`).join('')}</feed>`;
@@ -29,6 +30,29 @@ function world(handlers, now = () => Date.parse('2026-12-26T00:00:00Z')) {
   });
   return { service, calls };
 }
+
+
+test('채널 안의 검색 주소를 가려내고 검색어를 안전하게 읽는다', () => {
+  const CID = 'UC' + 'a'.repeat(22);
+  const ok = (u) => channelSearch(u)?.query;
+  for (const u of [
+    'youtube.com/@sample/search?query=live',
+    'https://www.youtube.com/@sample/search?query=live',
+    'm.youtube.com/@sample/search?query=live&persist=1',
+    'https://youtube.com/channel/' + CID + '/search?query=live',
+    'https://www.youtube.com/c/sample/search/?query=live',
+    'http://youtube.com/user/sample/search?query=live#top'
+  ]) assert.equal(ok(u), 'live', u);
+  assert.equal(ok('https://www.youtube.com/@sample/search?query=%ED%95%9C%EA%B8%80'), '한글');
+  assert.equal(ok('https://www.youtube.com/@sample/search?query=%E0%A4%A'), '%E0%A4%A', '깨진 %값도 멈추지 않는다');
+  assert.equal(channelSearch('https://www.youtube.com/@sample/search?query='), null, '빈 검색어는 채널 주소다');
+  assert.equal(channelSearch('https://www.youtube.com/@sample/search'), null);
+  assert.equal(channelSearch('https://www.youtube.com/@sample'), null);
+  assert.equal(channelSearch('https://www.youtube.com/watch?v=abcdefghijk'), null);
+  assert.equal(channelSearch('https://www.youtube.com/playlist?list=PLabcdefghijklmnop'), null);
+  assert.equal(isChan('https://www.youtube.com/@sample/search?query=live'), true);
+  assert.equal(isChan('https://www.youtube.com/watch?v=abcdefghijk'), false);
+});
 
 test('채널 주소의 여러 모양을 가른다', () => {
   assert.equal(findTarget(CID).value, CID);

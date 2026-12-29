@@ -5,7 +5,7 @@
 //   눕힌 휴대폰: 왼쪽 영상, 오른쪽은 [트리로] · [댓글] · [속마음].
 // 재생기가 앉는 칸(#pkCard)은 하나뿐이고 다른 곳으로 옮겨 심지 않는다. 화면이 바뀌면 그 칸의 자리와 크기만 바꾸므로 보던 영상이 끊기지 않는다.
 // 그 칸은 이 화면에서 가장 위에 있고 200 × 200 보다 작아지지 않는다. 창이 그 자리에 걸치면 창이 떠 있는 동안 영상이 쉬고 칸이 비켜 준다(veil).
-import './pocket-words.js';
+import { GUIDE_WORDS } from './pocket-words.js';
 { const got = await fetch('/v51/pocket51.css'), text = got.ok ? await got.text() : ''; if (!text.trim() || text.trimStart().startsWith('<')) throw new Error('pocket51'); const s = new CSSStyleSheet(); s.replaceSync(text); document.adoptedStyleSheets = [...document.adoptedStyleSheets, s]; }
 const { el, button } = LT, { glyphs, tints, mood, feelName, feelWord, word, ETC } = Feel51;
 const page = $('treePage'), host = $('treeShape'), panel = $('seeTree'), slim = matchMedia('(max-width:760px)');
@@ -33,6 +33,8 @@ const sameBox = (a, b) => !!a && !!b && ['x', 'y', 'w', 'h', 'r'].every((k) => M
 
 export function setup(a) {
   let mode = '', lie = false, key = '', lines = [], real = 0, demo = '', lit = false, veiled = 0, was = null, step = 0, flying = false, seenAt = -1, seenKind = '', camera = null, touched = false, raf = 0, tab = 'tree', wasOn = null;
+  let MemoLook = null, lookJob = null;
+  const ensureLook = () => lookJob ??= import('/v51/look12.js').then(async (m) => { await m.ready; MemoLook = m; return m; }, (e) => { lookJob = null; throw e; });
   const tree = () => a.tree, now = () => a.now, kind = () => a.skin(), cine = () => CINE.has(kind()), own = () => !!tree()?.mine && !tree().mix, can = () => own() || !tree()?.key && !tree()?.mix && !tree()?.shelf;
   const idOf = (t = tree()) => t?.key || t?.given || t?.name || '';
   // 심기 전의 트리와 놀이의 결과는 그 화면에만 있는 단추(심기 · 다시 하기 · 도전)가 있어 전의 배치를 쓴다. 깔끔하게 보기도 디자인처럼 제 배치다.
@@ -195,10 +197,42 @@ export function setup(a) {
   // 돌아다니던 자리에 단추나 글이 새로 나오면 덮지 않고 제자리로 돌아간다
   const covers = () => { const r = pal.getBoundingClientRect(); return [[0.5, 0.5], [0.15, 0.2], [0.85, 0.2], [0.15, 0.85], [0.85, 0.85]].some(([p, q]) => document.elementsFromPoint(r.left + r.width * p, r.top + r.height * q).some((n) => !pal.contains(n) && n.matches('button,a,input,textarea,iframe,.pcRow,.pcMemo,.pcSay'))); };
   let onFor = 0; const beat = () => { if (px !== null && covers()) palHome(); const s = LT.lemon(Brand.now); if (palI.getAttribute('src') !== s) palI.src = s; if (!mode || lie || page.hidden || mode === 'film' || mode === 'write' || !a.screen.playing()) { onFor = 0; return; } if (++onFor < 4 || !popB.hidden || sheet || document.querySelector('dialog[open],#shapeMenu:not([hidden]),.ltWalk')) return; const k = 'how.' + (HOW[kind()] ? kind() : 'cine'); if (readLocal(k) || readLocal('how.all') === '1') return; storeLocal(k, '1'); hint(how()); };
-  // 화면마다 처음 한 번 단추를 하나씩 짚어 준다(tips.js 의 Walk)
+  // 화면마다 처음 한 번 단추를 하나씩 짚어 준다(tips.js 의 Walk). 디자인 11판 pocket.js 의 G·Walk 부르는 곳을 따른다.
+  let held3 = 0;
+  const walkWhere = () => mode === 'write' ? 'talk' : mode === 'story' ? 'story' : mode === 'tree' ? 'tree' : '';
+  const hushWalk = () => { if (!slim.matches) return; void import('/v51/tips.js').then(({ Walk }) => { if (Walk.on) Walk.stop(); }, () => {}); };
+  const soon = (ms, k) => setTimeout(() => { if (slim.matches && walkWhere() === k && readLocal('walk.ph.' + k) !== '1') guide(); }, ms);
+  const nodePick = () => { for (const x of [host.lime?.el, host]) for (const n of x?.querySelectorAll('.node[data-pick],.sc-bud:not(.away),.roadOne,.cell[data-pick]') || []) { const q = n.getBoundingClientRect(); if (q.width > 24 && q.top > innerHeight * .18) return n; } return null; };
+  const walkSteps = (k) => {
+    const chips = () => document.querySelector('#sidePanel .chips');
+    if (k === 'tree') return [
+      [() => v.go.hidden ? null : v.go, 'pt_g1'], [nodePick, own() ? 'pt_g17' : 'pt_g18'], [() => order, 'pt_g2'], [() => v.shape, 'pt_g3'], [() => zoom.hidden ? root().querySelector('.zoom') || null : zoom, 'pt_g19'],
+      ...(own() ? [[() => v.memo, 'pt_g4'], [() => sort, 'pt_g5'], [() => plus, 'pt_g20'], [() => $('treeSend'), 'pt_g21']] : [[() => v.talk.hidden ? null : v.talk, 'pt_g22'], [() => take, 'pt_g6']]),
+      [() => $('treeBack'), 'pt_g23'], [() => pal, 'pt_g24']
+    ];
+    if (k === 'story') return [
+      [() => order, 'pt_g2'], [() => memo, own() ? 'pt_g25' : 'pt_g26'], [() => feed.hidden ? null : feed.firstChild, 'pt_g7'], [() => v.talk.hidden ? null : v.talk, 'pt_g27'], [() => v.sound, 'pt_g28'], [() => v.shape, 'pt_g29'], [() => v.full, 'pt_g30'], [() => back, 'pt_g31'], [() => v.shut, 'pt_g8'], [() => pal, 'pt_g32']
+    ];
+    if (k === 'talk') return own() ? [
+      [() => pad, 'pt_g9'], [chips, 'pt_g10'], [() => nav, 'pt_g11'], [() => done, 'pt_g12']
+    ] : [
+      [() => shutB, 'pt_g13'], [() => nav, 'pt_g11'], [chips, 'pt_g14'], [() => $('sayText'), 'pt_g15']
+    ];
+    return [];
+  };
   function guide(again = false) {
-    if (!mode || lie || mode === 'film' || mode === 'write') return false; const k = mode === 'story' ? 'story' : 'tree', G = k === 'tree' ? [[() => v.go.hidden ? null : v.go, 'pt_g1'], [() => order, 'pt_g2'], [() => v.shape, 'pt_g3'], ...(own() ? [[() => v.memo, 'pt_g4'], [() => sort, 'pt_g5']] : [[() => take, 'pt_g6']])] : [[() => order, 'pt_g2'], [() => feed.hidden ? null : feed.firstChild, 'pt_g7'], [() => v.shape, 'pt_g3'], [() => v.shut, 'pt_g8']];
-    if (again) storeLocal('walk.ph.' + k, ''); void import('/v51/tips.js').then(({ Walk }) => { if (mode && !Walk.on) Walk.run('ph.' + k, G.map(([f, t]) => [f, T(t)]), { films: () => (a.screen.on ? [card.getBoundingClientRect()] : []), asked: again }); }, () => {}); return true;
+    if (!mode || lie || mode === 'film' || globalThis.Learn51?.on || document.querySelector('#planting:not([hidden]),dialog[open],#pkFeelBox,#shapeMenu:not([hidden])')) return false;
+    const k = walkWhere(), G = walkSteps(k);
+    if (!k || !G.length) return false;
+    if (again) storeLocal('walk.ph.' + k, ''); const rows = []; for (const [f, t] of G) { const s = t in GUIDE_WORDS ? (Lang.now === 'ko' ? GUIDE_WORDS[t] : '') : T(t); if (s && s !== t) rows.push([f, s]); }
+    void import('/v51/tips.js').then(({ Walk }) => {
+      if (!mode || Walk.on) return;
+      const ok = Walk.run('ph.' + k, rows, { films: () => (a.screen.on ? [card.getBoundingClientRect()] : []), asked: again });
+      if (!ok || k !== 'story' && !page.classList.contains('pkCast')) return;
+      // 짚어 주는 동안 영상은 쉰다. 끝나면 보고 있던 화면일 때만 이어서 재생한다(11판 pocket.js 134~138줄).
+      const was = a.screen.playing(); a.screen.pause(); card.classList.remove('lit'); clearInterval(held3);
+      held3 = setInterval(() => { if (Walk.on) return; clearInterval(held3); if (was && walkWhere() === k && !page.hidden && a.screen.on) a.screen.resume(); }, 250);
+    }, () => {}); return true;
   }
 
   // ---------- 이야기: 트리로 다가가며 본다 ----------
@@ -206,19 +240,67 @@ export function setup(a) {
   const stand = el('div'), memo = button('pcMemo', '', () => { const m = now(); if (txt(m)) unfold(); else go('write', { pen: true }); }), feel = button('pcFeel', '', () => pickFeel(feel)), back = button('pcBack', '', () => { const n = BACK[(BACK.findIndex((b) => b[0] === backNow()) + 1) % 3]; storeLocal('backPick', n[0]); storeLocal('backTip', '1'); face(); hint(T(n[2]), 2400); }), open = el('section');
   stand.id = 'pkCine'; stand.hidden = true; open.id = 'pkMemo'; open.hidden = true; for (const b of [memo, feel, back]) b.type = 'button'; stand.append(memo, feel, back, open); stand.onclick = (e) => { if (e.target === stand) close(); };
   function fold(back = false) { if (open.hidden) return; open.hidden = true; stand.classList.remove('opened'); if (back) memo.focus({ preventScroll: true }); }
-  // 접힌 속마음을 그 자리에서 편다. 내 것이면 고치고 삭제한다
+  // 접힌 속마음을 그 자리에서 편다. 내 것이면 모양과 종류를 고르고, 고치고 삭제한다(look12.js)
+  const storyUi = { open: true };
+  function captionFor(m) { return MemoLook && m ? MemoLook.rowAt(MemoLook.rowsOf(m.memo || '', m.ticks || []), a.screen.time || 0, m.start || 0) : ''; }
+  function paintShapeMemo() {
+    if (!MemoLook || !tree() || !now()) return;
+    const m = now(), t = txt(m), [v, k] = MemoLook.lookOf({ t: tree(), m }, t);
+    MemoLook.wear(memo, v, k);
+    const under = MemoLook.under(v);
+    memo.classList.toggle('sub', under); memo.classList.toggle('mkSub', under); memo.classList.toggle('stick', v === 'stick');
+    if (under) { const cap = captionFor(m); if (memo.dataset.cap !== cap) { memo.dataset.cap = cap; MemoLook.say(memo, cap); } }
+    else { delete memo.dataset.cap; memo.textContent = t || T(can() ? 'pt_write' : 'pt_firstTalk'); }
+  }
   function unfold() {
-    const m = now(), head = el('div', 'mkTop'), p = el('p', '', txt(m)); open.dataset.key = m.momentKey; p.dir = 'auto'; const ic = (k, t, f) => { const b = button('', '', f, t); b.type = 'button'; b.title = t; b.innerHTML = svg(PIC[k]); return b; };
-    head.append(el('b', '', T('pt_memo')), ...(can() ? [ic('memo', T('pt_memoFix'), () => { fold(); go('write', { pen: true }); }), ic('bin', T('pt_memoCut'), () => { fold(); void eraseMemo(m); })] : []), ic('shut', T('close'), () => fold(true)));
-    open.replaceChildren(head, p); open.hidden = false; stand.classList.add('opened'); open.lastChild.tabIndex = 0; if (document.documentElement.dataset.keys) head.lastChild.focus(); if (!reduced()) open.animate([{ opacity: 0.4, translate: '0 -8px' }, { opacity: 1, translate: '0 0' }], { duration: 220, easing: 'cubic-bezier(.2,.8,.2,1)' });
+    const m = now(), editable = can(), head = el('div', 'mkTop'), mkIc = (k, t, f) => { const b = button('', '', f, t); b.type = 'button'; b.title = t; b.innerHTML = MemoLook ? MemoLook.svg(k) : svg(PIC[k] || ''); return b; };
+    open.dataset.key = m.momentKey;
+    const drawHead = () => {
+      head.replaceChildren();
+      if (!MemoLook || !editable) {
+        head.append(el('b', '', T('pt_memo')), ...(editable ? [mkIc('memo', T('pt_memoFix'), () => { fold(); go('write', { pen: true }); }), mkIc('bin', T('pt_memoCut'), () => { fold(); void eraseMemo(m); })] : []), mkIc('shut', T('close'), () => fold(true)));
+        return;
+      }
+      const row = el('div', 'mkShapes'), p = el('div', 'mkPaper'), text = el('p', '', txt(m)); text.dir = 'auto';
+      const fill = () => {
+        const x = { t: tree(), m }, [v, k] = MemoLook.lookOf(x, txt(m));
+        MemoLook.wear(open, v, k); MemoLook.wear(p, v, k);
+        if (MemoLook.under(v)) { p.className = 'mkPaper mkSub'; MemoLook.say(p, captionFor(m)); }
+        else { p.className = 'mkPaper'; p.replaceChildren(text); }
+        const st = MemoLook.of(x, storyUi, txt(m)); row.replaceChildren(...MemoLook.shapes(st, fill));
+        let kb = open.querySelector('.mkKin'); if (!kb) { kb = el('div', 'mkIn mkKin'); open.append(kb); }
+        kb.replaceChildren(MemoLook.kinds(st, fill)); paintShapeMemo();
+      };
+      head.append(row, mkIc('memo', T('pt_memoFix'), () => { fold(); go('write', { pen: true }); }), mkIc('bin', T('pt_memoCut'), () => { fold(); void eraseMemo(m); }), mkIc('shut', T('close'), () => fold(true)));
+      open.replaceChildren(head, el('div', 'mkIn mkKin'), p); fill();
+    };
+    if (!MemoLook) {
+      const p = el('p', '', txt(m)); p.dir = 'auto';
+      head.append(el('b', '', T('pt_memo')), ...(editable ? [mkIc('memo', T('pt_memoFix'), () => { fold(); go('write', { pen: true }); }), mkIc('bin', T('pt_memoCut'), () => { fold(); void eraseMemo(m); })] : []), mkIc('shut', T('close'), () => fold(true)));
+      open.replaceChildren(head, p); open.hidden = false; stand.classList.add('opened');
+      if (document.documentElement.dataset.keys) head.lastChild.focus();
+      void ensureLook().then(() => { if (mode === 'story' && open.dataset.key === m.momentKey) unfold(); }, () => {});
+      return;
+    }
+    drawHead();
+    open.hidden = false; stand.classList.add('opened'); if (document.documentElement.dataset.keys) head.lastChild?.focus();
+    if (!reduced()) open.animate([{ opacity: 0.4, translate: '0 -8px' }, { opacity: 1, translate: '0 0' }], { duration: 220, easing: 'cubic-bezier(.2,.8,.2,1)' });
   }
   async function eraseMemo(m) { const t = tree(), was = { memo: m.memo, ticks: m.ticks || [] }; if (!await Memo.put(t, m, '', [])) return; if (tree() === t) a.repaint(); LT.toast(T('pt_memoGone'), [T('undo'), async () => { await Memo.put(t, t.moments.find((x) => x.momentKey === m.momentKey) || m, was.memo, was.ticks); if (tree()?.key === t.key) a.repaint(); }]); }
   function face() {
     const m = now(), k = mood(m), t = txt(m), i = BACK.findIndex((b) => b[0] === backNow()); document.documentElement.dataset.back = backNow(); LT.pic(pic, m, true); shot.hidden = !!m.out; card.classList.toggle('tall', !!m.vertical); card.style.setProperty('--c', k < 5 ? tints[k] : '#fffdf6'); stand.style.setProperty('--c', k < 5 ? tints[k] : '#fffdf6'); stand.classList.toggle('up', !!m.vertical);
     feel.hidden = !can() && k > 4; feel.disabled = !can(); feel.classList.toggle('none', k > 4); feel.replaceChildren(...(k < 5 ? [feelWord(m)] : (() => { const x = el('i'); x.innerHTML = svg(PIC.smile); return [x]; })())); feel.ariaLabel = T('feelPick') + (k < 5 ? '. ' + feelWord(m) : '');
-    memo.hidden = !t && !can() && (both(m) || m.comments > 0 || lines.length > 0 || $('say').hidden); memo.classList.toggle('none', !t); memo.classList.toggle('both', both(m)); memo.textContent = t || T(can() ? 'pt_write' : 'pt_firstTalk'); if (open.dataset.key !== m.momentKey) fold();
+    memo.hidden = !t && !can() && (both(m) || m.comments > 0 || lines.length > 0 || $('say').hidden); memo.classList.toggle('none', !t); memo.classList.toggle('both', both(m)); if (open.dataset.key !== m.momentKey) fold();
+    if (mode === 'story' || mode === 'write' || lie) {
+      if (MemoLook) paintShapeMemo(); else { memo.textContent = t || T(can() ? 'pt_write' : 'pt_firstTalk'); void ensureLook().then(() => { if (mode && tree()) { paintShapeMemo(); if (!open.hidden) unfold(); drawLook(); } }, () => {}); }
+    } else memo.textContent = t || T(can() ? 'pt_write' : 'pt_firstTalk');
     back.replaceChildren(T('pt_back'), ...[0, 1, 2].map((n) => el('i', i > n ? 'on' : ''))); back.ariaLabel = T('pt_backNow', { x: T(BACK[i][1]) });
   }
+  setInterval(() => {
+    if (mode !== 'story' || page.hidden || !MemoLook || memo.hidden || !memo.classList.contains('sub')) return;
+    const m = now(); if (!m) return; const cap = captionFor(m);
+    if (memo.dataset.cap !== cap) { memo.dataset.cap = cap; MemoLook.say(memo, cap); }
+  }, 250);
   const mat = () => { const t = getComputedStyle(host).transform, m = t && t !== 'none' ? new DOMMatrix(t) : new DOMMatrix(); return { x: m.e, y: m.f, z: m.a }; }, css = (c) => 'translate(' + c.x.toFixed(1) + 'px,' + c.y.toFixed(1) + 'px) scale(' + c.z.toFixed(4) + ')';
   const bounds = (c, W, H) => { c.x = Math.min(0, Math.max(W - W * c.z, c.x)); c.y = Math.min(0, Math.max(H - H * c.z, c.y)); return c; };
   function fly(to, ms, mid) { const from = mat(); camera?.cancel(); host.style.transform = css(to); if (reduced() || !ms) return; camera = host.animate(mid ? [{ transform: css(from), easing: 'cubic-bezier(.45,0,.6,1)' }, { transform: css(mid), easing: 'cubic-bezier(.3,0,.25,1)' }, { transform: css(to) }] : [{ transform: css(from) }, { transform: css(to) }], { duration: ms, easing: mid ? 'linear' : 'cubic-bezier(.35,0,.2,1)' }); }
@@ -235,7 +317,7 @@ export function setup(a) {
     if (n) { const r = n.getBoundingClientRect(), cx = (r.left + r.width / 2 - o.left - at.x) / at.z, cy = (r.top + r.height / 2 - o.top - at.y) / at.z, w = r.width / at.z, z = Math.max(1.7, Math.min(3.2, 132 / w)); to = bounds({ z, x: b.W / 2 - cx * z, y: by + b.h / 2 - cy * z }, b.W, b.H); { let low = 0; for (const e of [...root().querySelectorAll('.node[data-pick],[data-pick],.sc-bud:not(.away)'), ...host.querySelectorAll('.roadOne,.sc-bud:not(.away)')]) { const q = e.getBoundingClientRect(); if (q.width > 6) low = Math.max(low, (q.bottom - o.top - at.y) / at.z); } if (low) to.y = Math.min(0, Math.max(to.y, b.H - 22 - low * z)); } if (!first && at.z > 1.2) { const z2 = Math.max(1.12, Math.min(at.z, z) * 0.62), mx = ((b.W / 2 - at.x) / at.z + cx) / 2, my = ((b.H / 2 - at.y) / at.z + cy) / 2; mid = bounds({ z: z2, x: b.W / 2 - mx * z2, y: b.H / 2 - my * z2 }, b.W, b.H); }
       if (first && !reduced()) { const x = cx * to.z + to.x - (b.w / 2 + (b.W - b.w) / 2), y = cy * to.z + to.y - (by + b.h / 2), s = Math.min(1, Math.max(0.16, w * to.z / b.w)); shot.animate([{ translate: x + 'px ' + y + 'px', scale: s, opacity: 0 }, { translate: '0 0', scale: 1, opacity: 1 }], { duration: 520, delay: 200, fill: 'backwards', easing: 'cubic-bezier(.2,.9,.25,1.08)' }); } }
     const plain = !first && backNow() === 'hide', ms = reduced() ? 0 : plain ? 160 : first ? 900 : mid ? 1250 : 800; fly(to, ms, plain ? null : mid);
-    setTimeout(() => { if (mine !== step || mode !== 'story') return; flying = false; stand.classList.remove('fly'); if (!readLocal('backTip') && readLocal('how.all') !== '1' && backNow() === 'hide') { storeLocal('backTip', '1'); hint(T('pt_backTip'), 4200); } if (readLocal('walk.ph.story') !== '1' && first) setTimeout(() => { if (mine === step && mode === 'story') guide(); }, 2600); }, reduced() ? 0 : first ? 620 : 200);
+    setTimeout(() => { if (mine !== step || mode !== 'story') return; flying = false; stand.classList.remove('fly'); if (!readLocal('backTip') && readLocal('how.all') !== '1' && backNow() === 'hide') { storeLocal('backTip', '1'); hint(T('pt_backTip'), 4200); } if (readLocal('walk.ph.story') !== '1') setTimeout(() => { if (mine === step && mode === 'story') guide(); }, 2600); }, reduced() ? 0 : first ? 620 : 200);
   }
   function away(slow) { fold(); step++; flying = false; if (stand.hidden && !page.classList.contains('pkCine')) return; cineOn(false); stand.hidden = true; fly({ x: 0, y: 0, z: 1 }, slow ? 900 : 0); const mine = step; setTimeout(() => { if (mine === step) host.style.transform = ''; }, slow && !reduced() ? 910 : 0); seenAt = -1; }
 
@@ -284,7 +366,22 @@ export function setup(a) {
   const tearB = button('pkTear', T('tearOff'), async () => { const m = now(), at = pad.value.slice(0, pad.selectionStart ?? 0).split('\n').length - 1; if (!await put()) return; const l = String(m.memo || '').split('\n'); let i = Math.min(at, l.length - 1); if (!l[i]?.trim()) i = l.findIndex((x) => x.trim()); if (i >= 0 && await Memo.tearLine(m.momentKey, i, note.getBoundingClientRect())) { note.dataset.key = ''; if (mode && tree()) lower(); } });
   const trayB = button('pkTray', '', () => { sheetOn('tray', T('looseNotes'), '', [$('trayList')], trayB); }); tearB.type = trayB.type = 'button';
   const tornFace = () => { const n = own() ? (tree().loose || []).length : 0; trayB.hidden = !n; trayB.textContent = T('looseNotes') + ' ' + n; tearB.hidden = !own() || !pad.value.trim(); if (sheet?.n.classList.contains('tray') && !n) sheetOff(); };
-  foot.append(stampB, tearB, trayB, done); note.append(times, pad, said, foot);
+  // 속마음의 모양과 종류(look12.js): 넓은 화면의 notewide.js 와 같은 한 벌을 쓴다. 종류를 고르면 쓰는 칸의 색과 무늬가 바뀐다
+  const shapeUi = { open: false }, shape9 = el('span', 'mkShapes'), kind9 = el('div', 'mkIn'), padBig = button('pkWide', '', () => openBig());
+  shape9.setAttribute('role', 'group'); shape9.ariaLabel = T('r12_shapes'); padBig.type = 'button'; padBig.title = padBig.ariaLabel = T('writeBig');
+  padBig.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/></svg>';
+  async function openBig() { if (!can() || !(await put())) return; try { await ensureLook(); } catch { /* 큰 메모장은 모양 파일 없이도 연다 */ } NoteWide.openPad(now()?.momentKey); }
+  function drawLook() {
+    const x = tree(), m = now(), editable = can() && !!x && !!m && (mode === 'write' || mode === 'tree' && lie && tab === 'memo');
+    shape9.hidden = padBig.hidden = !editable; kind9.hidden = true;
+    if (!editable) return;
+    if (!MemoLook) { void ensureLook().then(() => { if (mode && tree()) drawLook(); }, () => {}); return; }
+    const st = MemoLook.of({ t: x, m }, shapeUi, pad.value.trim());
+    shape9.replaceChildren(...MemoLook.shapes(st, () => { drawLook(); paintShapeMemo(); }));
+    kind9.hidden = !shapeUi.open; kind9.replaceChildren(...(shapeUi.open ? [MemoLook.kinds(st, () => { drawLook(); paintShapeMemo(); })] : []));
+    MemoLook.wear(note, st.now[0], st.now[1]);
+  }
+  foot.append(stampB, shape9, padBig, tearB, trayB, done); note.append(times, pad, said, kind9, foot);
   let owed = '', late = 0, ticks = [], base = ''; const clock = (t) => cutTime(Math.max(0, Math.floor(t))), secNow = () => (a.screen.on ? a.screen.time : now()?.start || 0);
   // loan: 넓은 화면에서 쓰다 만 글. 폭이 바뀌어 넘어오면 끝줄에 얹어 보이고, 이어 쓰기 전에는 저장하지 않는다
   let loan = null; const lent = (m) => (loan && loan.k === m?.momentKey ? loan.text : ''), whole = (m) => [String(m.memo || ''), lent(m)].filter(Boolean).join('\n');
@@ -299,7 +396,7 @@ export function setup(a) {
     const ok = await Memo.put(t, m, text, l); if (!ok) { if (tree() !== t) return false; if (note.dataset.key === k) owed = k; LT.toast(T('pt_kept')); return false; } if (fresh) void import('/v51/look12.js').then((L) => L.first({ t, m }), () => {});      // 처음 쓴 속마음은 마지막에 고른 모양으로 남는다(넓은 트리 · 담기와 같은 값)
     if (tree() === t && mode !== 'write') a.repaint(); return true;
   }
-  pad.oninput = () => { loan = null; owed = note.dataset.key; sync(); clearTimeout(late); late = setTimeout(put, 1200); tearB.hidden = !own() || !pad.value.trim(); }; pad.onblur = () => void put(); pad.onkeydown = (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.isComposing) { e.preventDefault(); done.click(); } }; addEventListener('pagehide', () => void put()); document.addEventListener('visibilitychange', () => { if (document.hidden) void put(); });
+  pad.oninput = () => { loan = null; owed = note.dataset.key; sync(); clearTimeout(late); late = setTimeout(put, 1200); tearB.hidden = !own() || !pad.value.trim(); drawLook(); }; pad.onblur = () => void put(); pad.onkeydown = (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.isComposing) { e.preventDefault(); done.click(); } }; addEventListener('pagehide', () => void put()); document.addEventListener('visibilitychange', () => { if (document.hidden) void put(); });
   // 댓글에 다는 초: 쓰기 시작한 때. ✕ 로 뺀다
   const sec = el('span'), secT = el('b'), secX = button('', '✕', () => { sec.dataset.off = '1'; secFace(); }, T('pt_noSec')); sec.id = 'pkSec'; secX.type = 'button'; sec.append(secT, secX); $('say').querySelector('.sayRow').prepend(sec); let secAt = -1;
   const secFace = () => { sec.hidden = !mode || mode !== 'write' && !lie || !!sec.dataset.off || TalkWide.aim === 'tree' || !a.screen.on && secAt < 0; secT.textContent = clock(secAt >= 0 ? secAt : secNow()); };
@@ -307,7 +404,7 @@ export function setup(a) {
   const saySec = () => !sec.hidden && secAt >= 0 && Number.isFinite(secAt) ? Math.round(Math.max(0, secAt) * 10) / 10 : null, saidIt = (sent = false) => { secAt = -1; delete sec.dataset.off; secFace(); if (sent && page.classList.contains('pkType')) $('sayText').blur(); };
   function lower() {
     const m = now(), n = own() ? Store.total(tree()) : m.comments || 0; name.textContent = T(own() ? 'pt_both' : 'comment') + (n ? ' ' + few(n) : ''); navN.textContent = (a.at + 1) + ' / ' + tree().moments.length; nP.disabled = a.beside(-1) < 0; nN.disabled = a.beside(1) < 0; pad.hidden = foot.hidden = !can(); said.hidden = can(); said.textContent = txt(m) || T('pt_noNote'); times.classList.toggle('gone', !can());
-    if (note.dataset.key !== m.momentKey || note.dataset.tree !== idOf()) { void put(); note.dataset.key = m.momentKey; note.dataset.tree = idOf(); fill(m); secAt = -1; } else if (!owed && (document.activeElement === pad ? pad.value.trim() !== whole(m).trim() : pad.value !== whole(m))) fill(m); drawStamp(); secFace(); tornFace();
+    if (note.dataset.key !== m.momentKey || note.dataset.tree !== idOf()) { void put(); note.dataset.key = m.momentKey; note.dataset.tree = idOf(); fill(m); secAt = -1; } else if (!owed && (document.activeElement === pad ? pad.value.trim() !== whole(m).trim() : pad.value !== whole(m))) fill(m); drawStamp(); secFace(); tornFace(); drawLook();
   }
   // 쓰는 동안 화면은 자판 위에 보이는 만큼만: 영상이 늘 위에 보인다
   const fit = () => { const vv = visualViewport, on = !!mode && !lie && page.classList.contains('pkType') && vv; if (on) { page.style.setProperty('inset', Math.round(vv.offsetTop) + 'px 0 auto 0', 'important'); page.style.setProperty('height', Math.round(vv.height) + 'px', 'important'); } else if (page.style.height) { page.style.removeProperty('inset'); page.style.removeProperty('height'); } place(); };
@@ -318,7 +415,7 @@ export function setup(a) {
 
   // ---------- 눕힌 휴대폰의 오른쪽 칸 ----------
   const tabs = el('nav'), TB = [mk('tree', T('pt_toTree'), '', () => side('tree')), mk('talk', T('pt_talk'), T('comment'), () => side('talk')), mk('memo', T('pt_memo'), '', () => side('memo'))], feelB = button('', '', () => pickFeel(feelB)); const growL = mk('full', '', T('pt_fullSay'), () => { if (!a.screen.on) play(); go('film'); }), wideB = mk('wide', '', T('fullView'), () => { wideL = !wideL; if (wideL && a.screen.on) a.screen.pause(); a.repaint(); }); let wideL = false; growL.id = 'pkGrowL'; wideB.id = 'pkWide'; tabs.id = 'pkTabs'; tabs.append(...TB); feelB.id = 'pkFeel'; feelB.type = 'button';
-  function side(k) { if (tab === 'memo') void put(); tab = k; a.side = k === 'talk' ? 'talk' : ''; a.repaint(); }
+  function side(k) { hushWalk(); if (tab === 'memo') void put(); tab = k; a.side = k === 'talk' ? 'talk' : ''; a.repaint(); }
   function paintLie() {
     if (tab === 'talk' && !a.side) tab = 'tree'; if (tab !== 'tree') wideL = false; page.classList.toggle('pkWideL', wideL); wideB.setAttribute('aria-pressed', String(wideL)); $('treeOpen').title = $('treeOpen').textContent; $('seeShape').title = $('seeShape').textContent; const m = now(), k = mood(m), c = m.comments || 0; TB[1].hidden = $('say').hidden; TB[1].lastChild.textContent = few(c) || T('pt_talk'); TB[2].hidden = !can() && !txt(m); TB.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.k === tab))); page.dataset.tab = tab;
     feelB.hidden = !can() && k > 4; feelB.disabled = !can(); feelB.style.setProperty('--c', k < 5 ? tints[k] : 'var(--ink)'); feelB.classList.toggle('none', k > 4); if (k < 5) feelB.replaceChildren(el('i'), feelWord(m)); else { feelB.replaceChildren(el('i')); feelB.firstChild.innerHTML = svg(PIC.smile); } feelB.ariaLabel = T('feelPick') + (k < 5 ? '. ' + feelWord(m) : '');
@@ -352,20 +449,21 @@ export function setup(a) {
   // ⋯ 메뉴가 쓰던 칸이 맨 위에 남아 있으면(tree.js 가 곧 거둔다) 그 칸을 이어 쓴다: 거두는 뒤로 가기가 새로 연 화면을 되돌리지 않는다
   const step1 = (pk) => { const { momentMenu, ...st } = history.state || {}; history[momentMenu ? 'replaceState' : 'pushState']({ ...st, inside: true, pk }, '', location.href); };
   function go(to, { pen = false } = {}) {
-    popShut(); sheetOff(); fold(); if (!mode || !tree()) return; if (lie && to === 'write') { side(pen ? 'memo' : 'talk'); return; }
+    popShut(); sheetOff(); fold(); if (!mode || !tree()) return; hushWalk(); if (lie && to === 'write') { side(pen ? 'memo' : 'talk'); return; }
     if (to !== mode) { if (DEPTH[to] > DEPTH[mode]) step1(to); else history.replaceState({ ...history.state, inside: true, pk: to }, '', location.href); set(to); }
+    if (to === 'write') { void ensureLook().then(() => { if (mode === 'write') drawLook(); }, () => {}); setTimeout(() => soon(900, walkWhere()), 0); }
     if (to === 'write' && pen && can()) pad.focus({ preventScroll: true });
   }
   function up() { if (mode === 'write') void put(); if (history.state?.pk === mode) history.back(); else set('tree'); }
   function set(to) {
-    if (!mode || to === mode) return; const from = mode; mode = to; popShut(); sheetOff(); page.classList.remove('pkType'); was = null; if (from === 'write') { void put(); a.side = ''; fit(); } if (to === 'write') a.side = 'talk';
+    if (!mode || to === mode) return; hushWalk(); const from = mode; mode = to; popShut(); sheetOff(); page.classList.remove('pkType'); was = null; if (from === 'write') { void put(); a.side = ''; fit(); } if (to === 'write') a.side = 'talk';
     if (to === 'tree' && (lie ? wideL : cine() || !CAST.has(kind()))) { a.halt(); away(from === 'story'); }
     if (from === 'story' && to !== 'story') cineOn(false); if (to === 'story') { zoomOff(); if (from !== 'tree') seenAt = -1; } black.hidden = to !== 'film'; dress(); a.repaint(); if (to === 'film') v.shut.focus({ preventScroll: true }); else if (from === 'film' && document.activeElement === document.body) (v.full.hidden ? v.shut : v.full).focus({ preventScroll: true });
   }
   addEventListener('popstate', () => { if (mode && !page.hidden && tree()) { const k = history.state?.pk; set(DEPTH[k] >= 0 ? k : 'tree'); } });
   $('treeBack').addEventListener('click', (e) => { if (mode && mode !== 'tree') { e.stopImmediatePropagation(); e.preventDefault(); up(); } }, true);
   // 튼다고 정해진 때(tree.js 의 pick): 다가가거나, 모양 안이면 그 자리에서, 재생목록과 큰 지도에서는 크게
-  function start() { if (!mode || mode !== 'tree') return; if (lie) { if (wideL || Detail.open) go('film'); return; } popShut(); if (Detail.open || !cine() && !CAST.has(kind())) go('film'); else if (cine()) go('story'); }
+  function start() { if (!mode || mode !== 'tree') return; hushWalk(); if (lie) { if (wideL || Detail.open) go('film'); return; } popShut(); if (Detail.open || !cine() && !CAST.has(kind())) go('film'); else if (cine()) go('story'); }
   function dress() {
     const c = page.classList, w = mode === 'write' && !lie; c.toggle('pkInn', !!mode && !lie && !w); c.toggle('pocket', w); { const was = c.contains('pkLie'); c.toggle('pkLie', !!mode && lie); if (was !== c.contains('pkLie')) TreeWide.care(); } c.toggle('pkFull', mode === 'film'); c.toggle('pkOwn', !!mode && own()); c.toggle('pkPad', !!mode && can()); c.toggle('pkCast', !!mode && CAST.has(kind())); document.documentElement.classList.toggle('pkOnly', !!mode);
     if (mode && bar.parentNode !== (mode === 'film' ? black : panel)) (mode === 'film' ? black : panel).append(bar); if (popB.parentNode !== (mode === 'film' ? black : panel)) (mode === 'film' ? black : panel).append(popB); if (mode) page.dataset.pkkind = kind(); else { delete page.dataset.pkkind; delete page.dataset.tab; }

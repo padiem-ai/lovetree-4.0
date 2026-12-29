@@ -18,12 +18,12 @@
  #loveePage{padding:0 16px 18px}
  .lvBanner{height:118px;border-radius:18px}.lvTop{gap:11px;flex-wrap:wrap}.lvTop>.avatar.avatar{width:76px;height:76px;margin-top:-38px;font-size:32px;box-shadow:0 0 0 6px var(--bg)}
  #loveePage .lvTop .loFollow>button{height:42px;padding:0 18px;font-size:15px}#loveePage .lvTop .loFollow>button::after{content:"";position:absolute;inset:-1px 0}
- .lvTabs button{flex:1;padding:0}.lvBody{grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 10px}#loveePage .vCard small{font-size:13px}
+ .lvTabs button{flex:1;padding:0}.lvBody{grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 10px}
 }
 /* ---------- 사람 화면 ---------- */
 /* 테두리가 있는 밝은 단추(디자인의 .line · .round). calm.css 의 회색 채움을 여기서만 되돌린다 */
 #personPage#personPage :is(#pnPlay .line,.pnSave,#pnBack):not([aria-pressed=true]){background:var(--surface);border:1px solid var(--line)}#personPage#personPage :is(#pnPlay .line,.pnSave,#pnBack):not([aria-pressed=true]):hover{background:var(--line)}
-#personPage#personPage #pnBack{font-size:16px}#personPage#personPage .pnSave{position:relative;height:34px;min-height:0;font-size:14.5px}#personPage .pnSave::after{content:"";position:absolute;inset:-6px 0}
+#personPage#personPage #pnBack{font-size:16px;line-height:1.35}#personPage#personPage .pnSave{position:relative;height:34px;min-height:0;font-size:14.5px;border-radius:18px}#personPage .pnSave::after{content:"";position:absolute;inset:-6px 0}
 #personPage #pnSort{background:none}
 #personPage #pnTop{min-height:62px;padding-top:4px;flex-wrap:nowrap}#personPage #pnBack{position:relative;width:40px;height:40px}#personPage #pnBack::after{content:"";position:absolute;inset:-3px}
 #personPage #pnHero{margin-top:0}#personPage #pnLine{font-size:28px}#personPage #pnFrom{font-size:17px}#personPage #pnPlay{margin-top:20px}#personPage #pnPlay button{height:46px;padding:0 22px;border-radius:24px;font-size:17px}
@@ -44,4 +44,22 @@
  #personPage #pnStage{width:auto;margin:0 -16px;border-radius:0}
  #personPage .pnCard{width:152px}#personPage .rail>.vCard{width:44vw}
  #personPage .railGo{width:36px;height:36px;margin-top:-18px;font-size:22px}#personPage .railGo.next{right:-10px}#personPage .railGo.prev{left:-10px}#personPage .railGo::after{content:"";position:absolute;inset:-4px}
+}
+
+/* 두 사람 화면의 카드: 세로로 쌓을 때 원본 그림의 높이가 칸을 늘리지 않게 한다. */
+:is(#loveePage,#personPage) .vCard .vPic img{position:absolute;inset:0;background:none}
+:is(#loveePage,#personPage) .vCard strong{font-size:17px;letter-spacing:-.045em}
+:is(#loveePage,#personPage) .vCard small{font-size:15px;font-weight:540;letter-spacing:-.04em}
+#personPage .lane{margin-top:26px}
+#personPage .pnFace{display:grid;justify-items:center;align-content:start;gap:8px;width:104px}
+#personPage .pnFace img{width:84px;height:84px;aspect-ratio:auto;border-radius:50%}
+#personPage .pnFace span{margin:0;max-width:100%;font-size:14.5px;font-weight:700;line-height:1.25;white-space:normal;overflow-wrap:anywhere}
+#personPage #pnSort button{border-radius:14px}
+#personPage #pnSort [aria-pressed=true]{background:color-mix(in srgb,var(--ink) 9%,transparent)}
+@media(max-width:760px){
+ :is(#loveePage,#personPage) .vCard strong{font-size:16px}
+ :is(#loveePage,#personPage) .vCard small{font-size:14.5px}
+ #personPage .lane{margin-top:20px}
+ #personPage .pnFace{width:88px}
+ #personPage .pnFace img{width:72px;height:72px}
 }

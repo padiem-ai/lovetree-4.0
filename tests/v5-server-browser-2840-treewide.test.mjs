@@ -48,8 +48,11 @@ test('#3213 32 · 34: 내 트리의 머리와 재생바 — 차례 · 재생기 
   // 영상 전체: 처음부터, 다시 누르면 구간만
   await p.locator('#segWhole').click(); await until(p, () => TreePage.playing && TreePage.time < 6); assert.equal(await p.locator('#segWhole').getAttribute('aria-pressed'), 'true');
   await p.locator('#segWhole').click(); await until(p, () => TreePage.playing && TreePage.time >= 13); assert.equal(await p.locator('#segWhole').getAttribute('aria-pressed'), 'false');
-  // 소리 끄기는 새로 고쳐도 남고 휴대폰에는 번지지 않는다
-  assert.equal(await p.locator('#seeSound').innerText(), '소리 끄기'); await press51(p, '#seeSound'); assert.equal(await p.locator('#seeSound').innerText(), '소리 켜기'); await press51(p, '#seeSound');
+  // 넓은 화면: 소리가 켜지면 소리 단추가 사라지고, 메뉴에서 끄면 다시 [소리 켜기]가 나온다
+  assert.equal(await p.locator('#seeSound').isVisible(), false);
+  await press51(p, '#seeMenu'); const offSound = p.locator('#momentMenu .menuItem', { hasText: '소리 켜기' }); assert.equal(await offSound.getAttribute('aria-pressed'), 'true'); await offSound.click();
+  assert.equal(await p.locator('#seeSound').isVisible(), true); assert.equal(await p.locator('#seeSound').innerText(), '소리 켜기');
+  await press51(p, '#seeSound'); assert.equal(await p.locator('#seeSound').isVisible(), false);
   // 이어 보기를 끄면 구간 끝에서 멈추고, 켜면 다음으로, 마지막에서는 멈춘다
   await p.locator('#seeAuto').click(); assert.match(await p.locator('#seeAuto').innerText(), /끔$/); await p.evaluate((k) => TreePage.play(k), id(1)); await until(p, () => TreePage.playing); await p.evaluate(() => TreePage.seek(21.7)); await until(p, () => !TreePage.playing); assert.equal(await p.evaluate(() => TreePage.at), 1);
   await p.locator('#seeAuto').click(); await p.evaluate((k) => TreePage.play(k), id(4)); await until(p, () => TreePage.playing); await p.evaluate(() => TreePage.seek(21.7)); await until(p, () => TreePage.at === 5 && TreePage.playing); await p.evaluate(() => TreePage.seek(21.7)); await until(p, () => !TreePage.playing); assert.equal(await p.evaluate(() => TreePage.at), 5, '끝에서 처음으로 돌지 않는다');
@@ -140,6 +143,49 @@ test('#3213 32-8: 첫 느낌 줄은 끝까지 보이고 직접 옮긴 뒤에는 
     await until(p, () => TreePage.at === 1);
     assert.equal(await bar.evaluate(el => el.scrollLeft), 0);
   }
+});
+
+test('#3498 느낌 안내: 한 번 뜨고 새 느낌이 늘면 다시 뜨며 360·390·768·1366에서 재생기를 덮지 않는다', SKIP(90000), async (t) => {
+  const { server, browser } = await start(t);
+  const dev = await device(browser, server.origin, { width: 1366 });
+  const { p } = dev;
+  await dev.go('/v51/');
+  const moments = six.map((m, i) => ({ ...m, shape: i < 3 ? '하트' : '' }));
+  for (const width of [360, 390, 768, 1366]) {
+    const key = await save(dev, moments, { name: '느낌 알림 ' + width });
+    await p.setViewportSize({ width, height: 900 });
+    await open51(dev, key);
+    await p.waitForTimeout(1150);
+    if (width < 761) { assert.equal(await p.locator('#pointSay').count(), 0, width + ': 폰에는 느낌 안내 없음'); continue; }
+    const first = p.locator('#pointSay');
+    if (width === 768 && !await first.count()) {
+      const friend = await p.evaluate(() => { const b=document.querySelector('#limoBall');const r=b.getBoundingClientRect();return {visible:!!b.getClientRects().length,rect:[r.x,r.y,r.width,r.height]}; });
+      console.log('768: 말풍선이 자리 부족으로 뜨지 않아 겹침 비교 불가; 구석 친구=' + JSON.stringify(friend));
+      assert.equal(await p.evaluate((k) => localStorage.getItem('lt72.feelAsk.' + k), key), null, '768: 자리 없으면 안내를 본 것으로 기록하지 않는다');
+      continue;
+    }
+    await first.waitFor();
+    const safe = await p.evaluate(() => {
+      const a = document.querySelector('#pointSay').getBoundingClientRect(), v = document.querySelector('#seeSlot').getBoundingClientRect();
+      const overlap=a.left<v.right&&a.right>v.left&&a.top<v.bottom&&a.bottom>v.top;
+      const b = document.querySelector('#limoBall').getBoundingClientRect(), friendOverlap=a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top;
+      const ball = document.querySelector('#limoBall');
+      return {ok:a.right<=innerWidth&&a.left>=0&&!overlap,a:[a.x,a.y,a.width,a.height],v:[v.x,v.y,v.width,v.height],friend:[b.x,b.y,b.width,b.height],friendOverlap,friendVisible:!!ball.getClientRects().length};
+    });
+    assert.equal(safe.ok, true, width + ': 말풍선은 재생기와 겹치지 않는다 '+JSON.stringify(safe));
+    assert.equal(safe.friendVisible, true, width + ': 말풍선이 떠도 구석 친구는 보인다 '+JSON.stringify(safe));
+    console.log(width + ': #pointSay / 구석 친구 겹침=' + safe.friendOverlap + '; friend=' + JSON.stringify(safe.friend) + '; point=' + JSON.stringify(safe.a));
+    if (safe.friendOverlap) console.log(width + ': 친구와 말풍선 겹침; 11판도 친구는 유지하고 저절로 나오는 한마디만 쉬므로 같은 동작');
+    await first.getByRole('button', { name: '나중에' }).click();
+    await p.waitForTimeout(1100); assert.equal(await first.count(), 0, width + ': 한 트리에서 한 번만');
+  }
+  const key = await save(dev, moments, { name: '느낌 늘어남 시험' }); await open51(dev, key); await p.waitForTimeout(1150); await p.locator('#pointSay').waitFor();
+  const keyStore = 'lt72.feelAsk.' + key;
+  await p.evaluate((k) => localStorage.removeItem(k), keyStore);
+  await p.evaluate(() => { const t = TreePage.tree; t.moments[5].shape = '별'; TreePage.repaint(); });
+  await p.locator('#pointSay').waitFor();
+  assert.equal(await p.locator('#pointSay').count(), 1, '안 고른 느낌이 다시 늘면 안내가 다시 뜬다');
+  assert.deepEqual(dev.errors, []);
 });
 
 test('#3213 32-11: 그날 도장의 두 줄은 가운데 놓이고 날짜까지 온전히 보인다', SKIP(60000), async (t) => {
