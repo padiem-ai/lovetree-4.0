@@ -72,7 +72,10 @@ test('#3213 33: 남의 트리와 손님 — 구경 중 · 내 걸로 만들기 �
   assert.equal(got.some((x) => x.includes('나만 보는 메모')), false, '나만 보기 메모는 어떤 답에도 실리지 않는다');
   assert.deepEqual([await p.locator('#treeRole').innerText(), await p.locator('#treeMine').innerText(), await p.locator('#ghostActs .vLock').allInnerTexts(), await p.locator('#say [data-strip=memo]').isVisible(), await p.locator('#dayStamp').isVisible(), await p.locator('#seeAdd').isVisible()], ['구경 중', '내 걸로 만들기', ['느낌 고르기', '메모 쓰기', '가위 편집', '언제 · 누구'], false, false, false]);
   for (const q of ['#treeTop', '#see', '#seeTop']) await clean51(seen, '1366 남의 트리 ' + q, q);
-  await p.locator('#ghostActs .vLock').nth(1).click(); assert.match(await p.locator('#visitSay').innerText(), /메모는 내 트리에만 쓸 수 있어/); assert.equal(await p.locator('#visitSay .yes').innerText(), '내 걸로 만들기'); await p.keyboard.press('Escape'); assert.equal(await p.locator('#visitSay').count(), 0);
+  assert.equal(await p.locator('#ghostActs').isVisible(), false, '넓은 화면의 남의 트리에서는 자물쇠 단추 줄이 보이지 않는다');
+  await press51(p, '#seeBig'); await until(p, () => document.getElementById('treePage').classList.contains('bigStage'));
+  assert.equal(await p.locator('#ghostActs').isVisible(), false, '전체 보기에서도 자물쇠 단추 줄이 보이지 않는다');
+  await press51(p, '#seeBig'); await until(p, () => !document.getElementById('treePage').classList.contains('bigStage'));
   // 구간은 화면에서만 바뀐다
   await tapPlay(p); await until(p, () => TreePage.playing && document.querySelector('#segTrack .grab.end')); wrote.length = 0;
   const b = await p.locator('#segTrack .grab.end').boundingBox(); await p.mouse.move(b.x + 2, b.y + 8); await p.mouse.down(); await p.mouse.move(b.x + 62, b.y + 8, { steps: 6 }); await p.mouse.up(); await until(p, () => TreePage.now.end > 23); await p.waitForTimeout(600);
