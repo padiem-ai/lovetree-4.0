@@ -121,3 +121,35 @@ test('#3376 대문의 템플릿 시연: 다음 장면의 영상을 미리 걸어
   assert.deepEqual([await p.evaluate(() => localStorage.getItem('lt72.tourSound')), await inDoor(p, '#tour .tourEar').getAttribute('aria-pressed')], [null, 'true'], '사람이 끄지 않았으면 소리는 켜진 채다');
   await at(p, 'vip'); await inDoor(p, '#vipShow').getByRole('button', { name: '앞의 것 보기' }).click(); await until(p, () => /투어스\|연애의 조건/.test(decodeURIComponent(document.getElementById('door').shadowRoot.getElementById('vipShow').shadowRoot?.querySelector('iframe.ext:not(.soon)')?.src || '')), null, 30000); assert.deepEqual(g.errors, []);
 });
+
+test('#3135 대문에서 트리 댓글과 매칭 안내를 미리 받지 않고 놀이판 모양을 함께 요청한다', OPT, async t => {
+  const { server, browser } = await start(t);
+  const { ctx, p, go, errors } = await page(browser, server.origin, { width: 390 });
+  const unexpected = new Set();
+  p.on('request', request => {
+    const path = new URL(request.url()).pathname.replace(/\/_[0-9a-f]{8}\./g, '/');
+    if (/^\/v41\/(?:community-comment-head|text-translation|first-tree-guide)\.mjs$/.test(path)) unexpected.add(path);
+  });
+  try {
+    await ctx.addInitScript(() => {
+      const get = window.fetch;
+      const state = window.__firstSheets = { first: false, pending: false, together: false };
+      window.fetch = function (url, ...args) {
+        const path = String(url).replace(/\/_[0-9a-f]{8}\./g, '/');
+        if (path.endsWith('/arcade-land.css')) {
+          state.first = state.pending = true;
+          return get.call(this, url, ...args).finally(() => { state.pending = false; });
+        }
+        if (path.endsWith('/arcade51.css')) state.together = state.pending;
+        return get.call(this, url, ...args);
+      };
+    });
+    await go('/v51/');
+    await until(p, () => document.documentElement.classList.contains('up') && document.getElementById('door').shadowRoot?.querySelector('#shapeGrid'));
+    const { first, together } = await p.evaluate(() => window.__firstSheets);
+    assert.deepEqual({ first, together, unexpected: [...unexpected].sort() }, { first: true, together: true, unexpected: [] });
+    assert.deepEqual(errors, []);
+  } finally {
+    await ctx.close();
+  }
+});
