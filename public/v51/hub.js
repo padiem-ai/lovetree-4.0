@@ -14,8 +14,8 @@ let api = null; export const bind = (a) => { api = a; };
 // 한국어 화면의 말과 더 할 수 있는 것(누구야 · 공연 티켓 · 골라 주기)은 hub11.js 에 있다
 const K = Lang.now === 'ko' ? await import('/v51/hub11.js') : null;
 export const word = (k, x) => (K && Object.hasOwn(K.W, k) ? K.W[k].replace(/\{(\w+)\}/g, (_, n) => x?.[n] ?? '') : T(k, x));
-export const own = () => Limo51.own().filter((r) => VIDEO.test(r.m.id));
-export const shelf = async () => { await Limo51.shelfReady(); return Limo51.shelf().filter((r) => VIDEO.test(r.m.id) && !r.m.gone); };
+export const own = () => Limo51.own().filter((r) => VIDEO.test(r.m.id) && !globalThis.Gone51?.has?.(r.m.id));
+export const shelf = async () => { await Limo51.shelfReady(); return Limo51.shelf().filter((r) => VIDEO.test(r.m.id) && !r.m.gone && !globalThis.Gone51?.has?.(r.m.id)); };
 export const known = (rows) => rows.filter((r) => !Store.nick || !Taste.forgets(r.m, r.t));      // '이건 잊어 줘' 한 것은 고르지 않는다
 export const row = (r, reason = '') => ({ tree: r.t.name, moment: r.m, src: r, reason });
 const mix = (a) => { const l = a.slice(); for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; } return l; };

@@ -19,7 +19,7 @@
 /* ---------- 휴대폰의 작은 판: 높이와 칸의 여백은 디자인(tree.css · feel.css · calm.css) 그대로다 ---------- */
 @media(max-width:760px){
  html:not([data-look=clean]) #treePage:not(.bigStage):not(.held):not(.scened):not(.wide) :is(#treeShape,#sidePanel){height:clamp(310px,calc(100dvh - 486px),460px)}
- html:not([data-look=clean]) #treePage:not(.bigStage):not(.held):not(.scened):not(.wide) #treeShape[data-shape=book],html:not([data-look=clean]) #treePage.upright:not(.bigStage):not(.held):not(.scened):not(.wide) #treeShape[data-shape=index]{height:440px}
+ html:not([data-look=clean]) #treePage:not(.bigStage):not(.held):not(.scened):not(.wide) #treeShape[data-shape=book]{height:440px}
  html:not([data-look=clean]) #treePage:not(.bigStage):not(.held):not(.scened):not(.wide) #treeShape[data-shape=path]{height:460px;min-height:0}
  html:not([data-look=clean]) #treePage:not(.bigStage):not(.held):not(.scened):not(.wide) #seeTree{padding:14px}
  /* 벚꽃 나무 · 별밤: 작은 판에는 이름과 번호가 없고, 칸은 디자인의 크기로 보이며 보이지 않는 누름 칸만 44px 다. */
