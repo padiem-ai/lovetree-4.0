@@ -66,6 +66,15 @@ test('#3376 알림말: 되돌리기 단추 하나와 6초, 보통은 2.3초, 직
     return out;
   });
   assert.deepEqual(got, { actMs: 6000, actText: '지웠어요', actButton: '되돌리기', actButtons: 1, action: 'hit', closed: true, plainMs: 2300, plainButtons: 0, customMs: 3000 });
+  // 44px 누름 영역의 위 · 아래 가장자리도 실제로 눌린다(보이는 22px 밖)
+  const edge = async (which) => {
+    await p.evaluate(() => { window.__hit = 0; LT.toast('지웠어요', ['되돌리기', () => { window.__hit += 1; }]); });
+    return p.locator('#toast button').evaluate((b, which) => { const r = b.getBoundingClientRect(), a = getComputedStyle(b, '::after'); return { x: r.left + r.width / 2, y: which === 'top' ? r.top + (parseFloat(a.top) || 0) + 1 : r.bottom - (parseFloat(a.bottom) || 0) - 1, top: r.top, bottom: r.bottom }; }, which);
+  };
+  const topEdge = await edge('top'); assert.ok(topEdge.y < topEdge.top, '누를 자리가 보이는 단추 위 바깥이다');
+  await p.mouse.click(topEdge.x, topEdge.y); assert.equal(await p.evaluate(() => window.__hit), 1, '누름 영역 위 가장자리를 눌러도 실행된다');
+  const bottomEdge = await edge('bottom'); assert.ok(bottomEdge.y > bottomEdge.bottom, '누를 자리가 보이는 단추 아래 바깥이다');
+  await p.touchscreen.tap(bottomEdge.x, bottomEdge.y); assert.equal(await p.evaluate(() => window.__hit), 1, '누름 영역 아래 가장자리를 눌러도 실행된다');
   assert.deepEqual(x.errors, []);
 });
 
@@ -77,6 +86,7 @@ test('#3376 기다리는 화면: 트리와 러비는 11판 로더(레몬 얼굴 
   await p.route('**/api/**', hold);
   await p.evaluate(() => LT.go('/trees'));
   await p.locator('#trBody .ltLoad').waitFor({ timeout: 5000 });
+  await p.waitForFunction(() => { const i = document.querySelector('#trBody .ltLoad .llFace img:not([hidden])'); return !!i && i.complete && i.naturalWidth > 0; }, null, { timeout: 5000 });
   assert.deepEqual(await shape('#trBody .ltLoad'), { role: 'status', label: '불러오는 중', faces: 7, lemons: true, shown: 1, shownLoaded: 1, dots: 7, on: 1 });
   releaseTree(); await p.locator('#trBody .ltLoad').waitFor({ state: 'detached', timeout: 10000 }); await p.unroute('**/api/**', hold);
   let releaseLove; const loveGate = new Promise((ok) => { releaseLove = ok; });
@@ -84,6 +94,7 @@ test('#3376 기다리는 화면: 트리와 러비는 11판 로더(레몬 얼굴 
   await p.route('**/api/v5/lovees', holdLove);
   await p.evaluate(() => LT.go('/lovees'));
   await p.locator('#lvBody .ltLoad').waitFor({ timeout: 5000 });
+  await p.waitForFunction(() => { const i = document.querySelector('#lvBody .ltLoad .llFace img:not([hidden])'); return !!i && i.complete && i.naturalWidth > 0; }, null, { timeout: 5000 });
   assert.deepEqual(await shape('#lvBody .ltLoad'), { role: 'status', label: '불러오는 중', faces: 7, lemons: true, shown: 1, shownLoaded: 1, dots: 7, on: 1 });
   const siftBox = await p.locator('#loveesPage > .sift').evaluate((s) => ({ width: s.getBoundingClientRect().width, clip: getComputedStyle(s).clipPath })); assert.ok(siftBox.width <= 1 && siftBox.clip.includes('50%'), '기다리는 동안 거르는 줄을 보이지 않는다 — ' + JSON.stringify(siftBox));
   releaseLove();
@@ -91,6 +102,31 @@ test('#3376 기다리는 화면: 트리와 러비는 11판 로더(레몬 얼굴 
   await p.locator('#lvSort [data-k="mine"]').click();
   await p.locator('#lvBody .brNone strong').waitFor({ timeout: 5000 });
   assert.deepEqual(await p.evaluate(() => { const none = document.querySelector('#lvBody .brNone'); return [none.querySelector('strong').textContent, none.querySelector('img').getAttribute('src'), none.querySelectorAll('button').length]; }), ['찾은 것이 없어요', '/v5/lemon/wave.png', 0]);
+  // 1초가 지나기 전에 사라진 로더는 1초마다 얼굴을 바꾸는 반복 작업을 멈춘다
+  await p.emulateMedia({ reducedMotion: 'no-preference' });
+  const timer = await p.evaluate(() => new Promise((ok) => {
+    const set = window.setInterval, clr = window.clearInterval, made = [], cleared = [];
+    window.setInterval = (fn, ms, ...a) => { const id = set(fn, ms, ...a); made.push(id); return id; };
+    window.clearInterval = (id) => { cleared.push(id); return clr(id); };
+    const box = LT.loader(); document.body.append(box); const id = made.at(-1); box.remove();
+    setTimeout(() => { window.setInterval = set; window.clearInterval = clr; ok({ id, cleared: cleared.includes(id) }); }, 1300);
+  }));
+  assert.ok(timer.id, '로더가 반복 작업을 시작한다');
+  assert.equal(timer.cleared, true, '로더가 사라지면 반복 작업이 멈춘다');
+  await p.emulateMedia({ reducedMotion: 'reduce' });
+  // 러비 목록을 처음 불러오다 실패하면 대기 표시를 거두고 다시 시도를 얹는다
+  await p.unroute('**/api/v5/lovees');
+  await p.route('**/api/v5/lovees', (r) => r.fulfill({ status: 503, contentType: 'application/json', body: '{}' }));
+  await x.go(p, '/v51/lovees');
+  await p.locator('#lvBody .lvTrouble button').waitFor({ timeout: 10000 });
+  const failed = await p.evaluate(() => { const page = document.getElementById('loveesPage'), sift = page.querySelector(':scope > .sift'), body = document.getElementById('lvBody'); return { wait: page.classList.contains('lvWait'), loaders: body.querySelectorAll('.ltLoad').length, siftW: sift.getBoundingClientRect().width, siftClip: getComputedStyle(sift).clipPath, retry: body.querySelector('.lvTrouble button')?.textContent || '' }; });
+  assert.equal(failed.wait, false, '처음 실패하면 대기 표시를 거둔다 — ' + JSON.stringify(failed));
+  assert.equal(failed.loaders, 0, '대기 그림이 남지 않는다');
+  assert.ok(failed.siftW > 1 && !failed.siftClip.includes('50%'), '실패 뒤 거르는 줄이 보인다 — ' + JSON.stringify(failed));
+  assert.equal(failed.retry, '다시 시도');
+  await p.unroute('**/api/v5/lovees');
+  await p.locator('#lvBody .lvTrouble button').click();
+  await p.waitForFunction(() => !document.querySelector('#lvBody .lvTrouble') && !document.getElementById('loveesPage').classList.contains('lvWait'), null, { timeout: 10000 });
   assert.deepEqual(x.errors, []);
 });
 

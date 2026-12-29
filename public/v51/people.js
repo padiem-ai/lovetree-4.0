@@ -260,7 +260,7 @@ const Places=(()=>{
    body.classList.remove('lvAsk');lvDraw()      // 팔로우 상태를 알기 전에는 단추를 보이지 않는다(잘못된 '팔로우'를 누르지 않게)
   }catch{if(here()){
    if(hadCards&&body.querySelector('.lvOne')){body.querySelectorAll('.lvTrouble').forEach(x=>x.remove());body.append(trouble(loveesPage,true))}
-   else{rows=null;lvRows=[];following();body.replaceChildren(trouble(loveesPage))}
+   else{rows=null;lvRows=[];page.classList.remove('lvWait');following();body.replaceChildren(trouble(loveesPage))}
   }}
  }
  // 사람 화면
