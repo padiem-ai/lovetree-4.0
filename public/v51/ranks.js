@@ -49,7 +49,7 @@ const Ranks=(()=>{
  // 한 사람이 한 쪽을 다 채우지 않게: 한 쪽에 세 개까지, 넘치면 다음 쪽 앞으로
  const spread=l=>{const out=[],rest=l.slice();let size=FIRST;while(rest.length){const n=new Map(),now=[];for(let i=0;i<rest.length&&now.length<size;){const k=folk(rest[i])[0]||rest[i].m.id,c=n.get(k)||0;if(c<3){n.set(k,c+1);now.push(...rest.splice(i,1))}else i++}if(now.length<size)now.push(...rest.splice(0,size-now.length));out.push(...now);size=STEP}return out};
  function all(){
-   let l=(got[key()]||[]).filter(x=>x.play||(Safe.shows(x.t,x.m)&&!globalThis.Gone51?.has?.(x.m.id)));if(!mom())return l;
+   let l=(got[key()]||[]).filter(x=>x.play||(Safe.shows(x.t,x.m)&&!(x.m&&globalThis.Gone51?.has?.(x.m.id))));if(!mom())return l;
    if(tab==='gems')l=l.filter(x=>!x.m.whole).sort((a,b)=>a.likes-b.likes||(a.m.at||0)-(b.m.at||0));
    if(tab==='again')l=l.filter(x=>(x.m.at||0)>0&&x.m.at<Date.now()-WEEK);
    return once(l)
