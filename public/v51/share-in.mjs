@@ -7,7 +7,7 @@ export const SHARE_MAX_VALUE_LENGTH = 4096;
 // 잠깐 두는 주소라 오래 남기지 않는다. 담기 창을 열거나 그만두면 바로 지운다.
 export const SHARE_SLOT_TTL_MS = 10 * 60 * 1000;
 
-const URL_PATTERN = /https?:\/\/[^\s<>"'`]+/;
+const URL_PATTERN = /https?:\/\/[^\s<>"'`]+/g;
 const SCRIPT_PATTERN = /[<>\u0000-\u001f]|javascript:|vbscript:|data:/i;
 
 // share_target params 가 싣고 오는 쿼리 이름(매니페스트와 한 벌).
@@ -19,27 +19,45 @@ export function readShareParams(search) {
   return { title: read(SHARE_PARAM.title), text: read(SHARE_PARAM.text), url: read(SHARE_PARAM.url) };
 }
 
-// #788 이 가린 규칙과 같은 한도: 너무 긴 값, 스크립트·꺾쇠·제어 문자가 섞인 값은 주소도 꺼내지 않는다.
+// 제목과 글은 길이만 본다(제목에 "aespa <Drama>" 같은 꺾쇠나 줄바꿈이 흔하다).
 export function shareValueProblem(...values) {
   for (const value of values) {
     if (typeof value !== 'string') continue;
     if (value.length > SHARE_MAX_VALUE_LENGTH) return 'long';
-    if (SCRIPT_PATTERN.test(value)) return 'script';
   }
   return '';
 }
 
-// url → text → title 순으로 첫 http(s) 주소만 고른다(앞뒤 문구·문장부호 제거, 상한 초과 주소는 건너뛴다).
-export function pickShareUrl({ url = '', text = '', title = '' } = {}) {
+// 꺼낸 주소 하나의 검사: 길이와 스크립트·꺾쇠·제어 문자. 글자 검사는 꺼낸 주소에만 한다.
+export function shareUrlProblem(url) {
+  const text = String(url ?? '');
+  if (text.length > SHARE_MAX_URL_LENGTH) return 'long';
+  if (SCRIPT_PATTERN.test(text)) return 'script';
+  return '';
+}
+
+// url → text → title 순으로 글 안의 모든 http(s) 주소를 꺼낸다(앞뒤 문구·문장부호 제거).
+export function candidateShareUrls({ url = '', text = '', title = '' } = {}) {
+  const out = [];
   for (const value of [url, text, title]) {
     if (typeof value !== 'string' || !value) continue;
     for (const raw of value.match(URL_PATTERN) ?? []) {
       const candidate = raw.replace(/[.,;:!?…]+$/, '');
-      if (!candidate || candidate.length > SHARE_MAX_URL_LENGTH) continue;
-      try { if (['http:', 'https:'].includes(new URL(candidate).protocol)) return candidate; } catch { /* 다음 후보 */ }
+      if (!candidate) continue;
+      try { if (['http:', 'https:'].includes(new URL(candidate).protocol)) out.push(candidate); } catch { /* 다음 후보 */ }
     }
   }
-  return '';
+  return out;
+}
+
+// 꺼낸 주소를 차례로 보며 담을 수 있는 영상이 처음 나올 때까지 찾는다.
+export function findShareVideo(params = {}) {
+  for (const candidate of candidateShareUrls(params)) {
+    if (shareUrlProblem(candidate)) continue;
+    const video = videoOf(candidate);
+    if (video) return video;
+  }
+  return null;
 }
 
 const YT_HOSTS = new Set(['youtube.com', 'www.youtube.com', 'm.youtube.com', 'music.youtube.com', 'youtu.be', 'www.youtu.be', 'youtube-nocookie.com', 'www.youtube-nocookie.com']);

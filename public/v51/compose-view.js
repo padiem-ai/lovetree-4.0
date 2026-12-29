@@ -152,10 +152,15 @@ export function view(){
  $('memo').addEventListener('blur',()=>{typeLate=setTimeout(()=>typing(false),160)});
  const wipe=()=>{stamp.set('');capK=noFeel;capW='';recWho=null;capDraw()};
  // #789 ①: 공유로 화면이 새로 열려도 담던 글을 잃지 않게 이 탭에만 잠깐 적어 둔다. 담기 창을 열거나 닫으면 지운다.
+ // 어느 회원의 것인지 함께 적고, 다른 회원이나 손님이면 지운다. 나갈 때(lt:left)도 지운다.
  const KEPT='lt51.composeKept';
- const keepWrite=()=>{try{if(!on)return;const v=stamp.get(),memo=String(v.memo||$('memo').value||'');if(!memo.trim())return;sessionStorage.setItem(KEPT,JSON.stringify({memo,ticks:v.ticks||[],feel:capK,word:capW,at:recAt,who:recWho}))}catch{}};
- const restoreKept=()=>{try{const raw=sessionStorage.getItem(KEPT);if(!raw)return;sessionStorage.removeItem(KEPT);const k=JSON.parse(raw);if(!k||typeof k.memo!=='string'||!k.memo.trim())return;stamp.set(k.memo,Array.isArray(k.ticks)?k.ticks:[]);capK=Number.isInteger(k.feel)?k.feel:noFeel;capW=typeof k.word==='string'?k.word:'';recAt=Number.isFinite(k.at)?k.at:0;recWho=Array.isArray(k.who)?k.who:null;capDraw()}catch{}};
- addEventListener('pagehide',keepWrite);
+ const memberKey=()=>{try{return typeof Store==='object'&&Store.nick?String((typeof ServerApi==='object'&&ServerApi.subject?.())||Store.nick):''}catch{return ''}};
+ const filmKey=f=>!f?'':isTik(f)?'t:'+(Tik51()?.idOf(f)||f.url||''):'y:'+(f.id||'');
+ const keepWrite=()=>{try{if(!on)return;const owner=memberKey();if(!owner)return;const v=stamp.get(),memo=String(v.memo||$('memo').value||'');if(!memo.trim())return;sessionStorage.setItem(KEPT,JSON.stringify({owner,v:filmKey(film),memo,ticks:v.ticks||[],feel:capK,word:capW,at:recAt,who:recWho}))}catch{}};
+ const restoreKept=()=>{try{const raw=sessionStorage.getItem(KEPT);if(!raw)return;sessionStorage.removeItem(KEPT);const k=JSON.parse(raw);if(!k||typeof k.memo!=='string'||!k.memo.trim())return;if(!k.owner||k.owner!==memberKey())return;      // 다른 회원이나 손님이면 지운다
+   if(k.v===filmKey(film)){stamp.set(k.memo,Array.isArray(k.ticks)?k.ticks:[]);capK=Number.isInteger(k.feel)?k.feel:noFeel;capW=typeof k.word==='string'?k.word:'';recAt=Number.isFinite(k.at)?k.at:0;recWho=Array.isArray(k.who)?k.who:null;capDraw()}      // 같은 영상이면 그대로 둔다
+   else stamp.set(k.memo,[])}catch{}};      // 다른 영상에 이어 붙일 때는 글만 남긴다(찍은 초·담은 시각·느낌·사람은 버림)
+ addEventListener('pagehide',keepWrite);addEventListener('lt:left',()=>{try{sessionStorage.removeItem(KEPT)}catch{}});
  // 쌓인 것을 고치는 동안 쓰던 글은 옆에 두었다가 돌려준다.
  let aside=null;
  const unedit=()=>{editing=-1;after=false;wipe();if(aside){stamp.set(aside.memo,aside.ticks);capK=aside.feel;capW=aside.word;recAt=aside.at;recWho=aside.who;aside=null;capDraw()}};

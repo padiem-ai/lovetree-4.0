@@ -15,12 +15,11 @@
 <script type="module">
 // #789 ①: [공유]로 받은 글에서 영상 주소만 골라 이 탭에 잠깐 두고 5.1 로 넘긴다.
 // 새 화면을 만들지 않는다 — 받은 글을 글자로만 다루고, 담기 창은 5.1 의 ?do=share 가 연다.
-import { readShareParams, shareValueProblem, pickShareUrl, videoOf, createShareSlot } from '/v51/share-in.mjs';
+import { readShareParams, shareValueProblem, findShareVideo, createShareSlot } from '/v51/share-in.mjs';
 const got = readShareParams(location.search);
 let keep = '';
 if (!shareValueProblem(got.title, got.text, got.url)) {
-  const picked = pickShareUrl(got);
-  const video = picked ? videoOf(picked) : null;
+  const video = findShareVideo(got);
   if (video) keep = video.url;
 }
 createShareSlot(sessionStorage).write(keep);

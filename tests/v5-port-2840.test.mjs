@@ -455,21 +455,30 @@ test('#789 ① 5.1 공유 받기: share_target 이 /v51/share/ 로 제목·글·
   await access(new URL('v51/share-in.mjs', root));
 });
 
-test('#789 ① 공유 글에서 주소 찾기: url → text → title 순, 문장부호 제거, 상한·스크립트 글자 막기', async () => {
+test('#789 ① 공유 글에서 주소 찾기: 제목·글은 길이만 보고, 꺼낸 주소에만 글자 검사를 하며, 담을 수 있는 영상이 나올 때까지 차례로 본다', async () => {
   const m = await import('../public/v51/share-in.mjs');
   assert.deepEqual(m.readShareParams('?title=%EC%A0%9C%EB%AA%A9&text=t+https%3A%2F%2Fa.test%2F1&url='), { title: '제목', text: 't https://a.test/1', url: '' });
-  assert.equal(m.pickShareUrl({ url: 'https://a.test/1', text: 'https://b.test/2', title: 'https://c.test/3' }), 'https://a.test/1');
-  assert.equal(m.pickShareUrl({ url: '', text: '제목입니다! https://youtu.be/dQw4w9WgXcQ.', title: '제목' }), 'https://youtu.be/dQw4w9WgXcQ');
-  assert.equal(m.pickShareUrl({ url: '', text: '', title: '… https://a.test/1!' }), 'https://a.test/1');
-  assert.equal(m.pickShareUrl({ url: 'ftp://a.test/x', text: 'https://b.test/2', title: '' }), 'https://b.test/2');
-  assert.equal(m.pickShareUrl({ url: '주소없음', text: '', title: '' }), '');
-  const long = 'https://a.test/' + 'a'.repeat(m.SHARE_MAX_URL_LENGTH);
-  assert.equal(m.pickShareUrl({ url: long, text: 'https://b.test/ok', title: '' }), 'https://b.test/ok', '상한 넘는 주소는 건너뛴다');
-  assert.equal(m.shareValueProblem('https://a.test/1', '좋은 글', '제목'), '');
+  // 제목·글에 꺾쇠나 줄바꿈이 있어도 길이만 넘지 않으면 막지 않는다.
+  assert.equal(m.shareValueProblem('aespa <Drama>', '제목\n둘째 줄 https://youtu.be/dQw4w9WgXcQ', 'url'), '');
   assert.equal(m.shareValueProblem('x'.repeat(m.SHARE_MAX_VALUE_LENGTH + 1)), 'long');
-  assert.equal(m.shareValueProblem('', 'javascript:alert(1)', ''), 'script');
-  assert.equal(m.shareValueProblem('https://a.test/<script>', '', ''), 'script');
-  assert.equal(m.shareValueProblem('https://a.test/\u0007', '', ''), 'script');
+  const got = m.findShareVideo({ title: 'aespa <Drama>', text: '이거 봐\nhttps://youtu.be/dQw4w9WgXcQ' });
+  assert.equal(got && got.url, 'https://youtu.be/dQw4w9WgXcQ', '제목의 꺾쇠·글의 줄바꿈이 공유를 막지 않는다');
+  assert.equal(m.candidateShareUrls({ url: '', text: '제목입니다! https://youtu.be/dQw4w9WgXcQ.', title: '제목' })[0], 'https://youtu.be/dQw4w9WgXcQ', '끝 문장부호 제거');
+  assert.equal(m.findShareVideo({ url: 'ftp://a.test/x', text: 'https://youtu.be/dQw4w9WgXcQ', title: '' }).url, 'https://youtu.be/dQw4w9WgXcQ');
+  assert.equal(m.findShareVideo({ url: '주소없음', text: '', title: '' }), null);
+  // 주소가 여럿이면 담을 수 있는 영상이 나올 때까지 차례로 본다.
+  const multi = m.findShareVideo({ text: 'https://example.com/a https://www.youtube.com/playlist?list=PL1 https://youtu.be/dQw4w9WgXcQ https://youtu.be/aaaaaaaaaaa' });
+  assert.equal(multi && multi.url, 'https://youtu.be/dQw4w9WgXcQ', '앞의 비영상 주소는 건너뛰고 첫 영상 주소');
+  const multi2 = m.findShareVideo({ url: 'https://example.com/none', text: 'https://youtu.be/aaaaaaaaaaa and https://youtu.be/dQw4w9WgXcQ' });
+  assert.equal(multi2 && multi2.url, 'https://youtu.be/aaaaaaaaaaa', 'url 칸 → 글 차례');
+  // 글자 검사는 꺼낸 주소에만: 꺾쇠·제어 문자가 섞인 주소는 거르고 다음 주소를 본다.
+  assert.equal(m.shareUrlProblem('https://a.test/<script>'), 'script');
+  assert.equal(m.shareUrlProblem('https://a.test/\u0007'), 'script');
+  assert.equal(m.shareUrlProblem('https://a.test/' + 'a'.repeat(m.SHARE_MAX_URL_LENGTH)), 'long');
+  const mixed = m.findShareVideo({ text: 'https://youtu.be/dQw4w9WgXcQ\u0007 그다음 https://youtu.be/aaaaaaaaaaa' });
+  assert.equal(mixed && mixed.url, 'https://youtu.be/aaaaaaaaaaa', '글자 검사에 걸린 주소는 건너뛴다');
+  // 긴 값(4,096자 넘음)은 주소가 있어도 받지 않는다.
+  assert.equal(m.shareValueProblem('https://youtu.be/dQw4w9WgXcQ', 'x'.repeat(m.SHARE_MAX_VALUE_LENGTH + 1), ''), 'long');
 });
 
 test('#789 ① 담을 수 있는 영상 주소: 유튜브 보통·쇼츠·짧은 주소·시작 초, 틱톡, 다른 사이트는 거른다', async () => {
