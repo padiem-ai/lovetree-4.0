@@ -73,6 +73,9 @@ test('#3376 알림: ✕·Esc·바깥 누르기로 닫고 종에 초점을 돌린
     await p.waitForFunction(() => document.getElementById('bellPop').hidden);
     assert.equal(await p.evaluate(() => document.activeElement?.id), 'bell', close + ': 종으로 초점 복귀');
   }
+  // 11판의 값: 머리줄 44, 닫기 44, 모서리 28. 창 밖의 칸을 누르면 초점은 그 칸으로 간다
+  await bell.click(); await p.waitForFunction(() => !document.getElementById('bellPop').hidden);
+  assert.deepEqual(await pop.evaluate((n) => { const x = n.querySelector('.bellX').getBoundingClientRect(); return [n.querySelector('header').offsetHeight, x.width, x.height, getComputedStyle(n).borderTopLeftRadius]; }), [44, 44, 44, '28px'], '알림 창의 크기');
   assert.deepEqual(dev.errors, []);
 });
 
