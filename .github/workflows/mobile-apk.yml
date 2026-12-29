@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   pull_request:
     branches: [main]
-    types: [opened, synchronize, reopened, ready_for_review]
+    types: [opened, synchronize, reopened, ready_for_review, closed]
     paths:
       - 'apps/mobile/**'
       - '.github/workflows/mobile-apk.yml'
@@ -15,11 +15,12 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: mobile-apk-${{ github.run_id }}
-  cancel-in-progress: false
+  group: mobile-apk-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   apk:
+    if: github.event_name != 'pull_request' || github.event.action != 'closed'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     defaults:
