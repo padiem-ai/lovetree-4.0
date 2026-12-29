@@ -17,7 +17,7 @@ const text = (p, needle) => until(p, (value) => document.querySelector('#with9:n
 const song = (p) => p.evaluate(() => vip.s.song);
 const advance = (p, step) => p.evaluate((ms) => { window.__now += ms; dispatchEvent(new Event('focus')); }, step);
 
-async function setup(browser, origin, width, height, mode = '') {
+async function setup(browser, origin, width, height, mode = '', { offset = 0, serverDate = true, delay = 0, time = NOW, serverTime = NOW } = {}) {
   const dev = await visitor(browser, origin, { width, height, respectCue: true });
   const { ctx, p } = dev;
   await ctx.addInitScript(({ time, mode }) => {
@@ -35,8 +35,13 @@ async function setup(browser, origin, width, height, mode = '') {
       window.__copied = document.activeElement.value;
       return Boolean(window.__copied);
     };
-  }, { time: NOW, mode });
+  }, { time: time + offset, mode });
   await p.route('**/vip/data.json', (route) => route.fulfill({ json: DATA }));
+  await p.route('**/v51/vip/index.html', async (route) => {
+    if (route.request().method() !== 'HEAD') return route.continue();
+    if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
+    await route.fulfill({ status: 200, headers: serverDate ? { Date: new Date(serverTime).toUTCString() } : {}, body: '' }).catch(() => {});
+  });
   if (mode === 'autoplay' || mode === 'late' || mode === 'missing') {
     // 가짜 재생기의 재생 응답만 늦추거나 막는다.
     await ctx.addInitScript((mode) => document.addEventListener('DOMContentLoaded', () => {
@@ -237,4 +242,110 @@ test('#3376 옆자리 초대: 나쁜 주소와 복사를 허용하지 않는 브
   await list(missing.p);
   assert.equal(await missing.p.locator('#screen iframe').count(), 0, '공연 자료에 있지만 유튜브가 삭제된 영상');
   assert.deepEqual([...errors, ...missing.errors], []);
+});
+
+test('#3376 옆자리 초대: 기기 시계가 30초·5분 달라도 서버 Date로 맞춘다', opts(90000), async (t) => {
+  const { browser, origin } = await start(t);
+  const url = urlOf(origin, { at: String(NOW), t: '20' });
+  for (const offset of [30_000, 300_000]) {
+    const a = await setup(browser, origin, 1366, 900);
+    const b = await setup(browser, origin, 390, 844, '', { offset });
+    let heads = 0;
+    b.p.on('request', (request) => { if (request.method() === 'HEAD' && request.url().endsWith('/v51/vip/index.html')) heads += 1; });
+    await enter(a.p, url);
+    await enter(b.p, url);
+    await until(b.p, () => Math.abs(vip.s.song - 12) <= 1.5);
+    await text(a.p, '친구와 같은 장면이에요');
+    await text(b.p, '친구와 같은 장면이에요');
+    const sa = await song(a.p), sb = await song(b.p);
+    assert.ok(Math.abs(sa - sb) <= 1.5, offset + 'ms 차이 뒤 어긋남 ' + (sb - sa));
+    assert.equal(heads, 1, '초대로 들어왔을 때 한 번만 잰다');
+    await a.ctx.close(); await b.ctx.close();
+  }
+  const late = await setup(browser, origin, 1366, 900, '', { offset: 300_000 });
+  await enter(late.p, urlOf(origin, { t: '20', at: '잘못된 시각' }));
+  await late.p.evaluate(() => vip.p.seekTo(20));
+  const headDone = new Promise((resolve) => late.p.once('response', (response) => {
+    if (response.request().method() === 'HEAD' && response.url().endsWith('/v51/vip/index.html')) resolve();
+  }));
+  const dialog = await open(late.p);
+  await headDone;
+  await late.p.waitForTimeout(80);
+  const expected = await late.p.evaluate((ms) => {
+    const d = new Date(ms), h = d.getHours(), m = d.getMinutes();
+    return { clock: (h < 12 ? '오전 ' : '오후 ') + (h % 12 || 12) + '시' + (m ? ' ' + m + '분' : '') };
+  }, NOW + 600_000);
+  await dialog.getByRole('button', { name: '10분 뒤', exact: true }).click();
+  assert.equal(await dialog.locator('.two').textContent(), expected.clock + '에 부르기');
+  await dialog.locator('.two').click();
+  const link = new URL(await late.p.evaluate(() => window.__copied));
+  assert.equal(Number(link.searchParams.get('at')), NOW + 600_000);
+  await until(late.p, (clock) => document.querySelector('#with9:not([hidden]) [role=status]').textContent.startsWith(clock + '에 같이 시작해요 · 10분 0초 남았어요'), expected.clock);
+  await late.ctx.close();
+});
+
+test('#3376 옆자리 초대: Date가 없거나 응답이 3초 늦으면 기기 시계를 쓴다', opts(90000), async (t) => {
+  const { browser, origin } = await start(t);
+  const url = urlOf(origin, { at: String(NOW), t: '20' });
+  const a = await setup(browser, origin, 1366, 900);
+  const b = await setup(browser, origin, 390, 844, '', { offset: 30_000, serverDate: false });
+  await enter(a.p, url);
+  await enter(b.p, url);
+  await until(b.p, () => Math.abs(vip.s.song - 42) <= 1.5);
+  assert.ok(Math.abs((await song(b.p)) - (await song(a.p))) > 25, 'Date가 없으면 기기 시계 그대로');
+  await a.ctx.close(); await b.ctx.close();
+
+  const slow = await setup(browser, origin, 390, 844, '', { offset: 30_000, delay: 3000 });
+  const began = Date.now();
+  await enter(slow.p, url);
+  const took = Date.now() - began;
+  await until(slow.p, () => Math.abs(vip.s.song - 42) <= 1.5);
+  assert.ok(took < 2800, '응답 3초를 기다리지 않는다: ' + took + 'ms');
+  await slow.p.waitForTimeout(3200);
+  assert.ok(Math.abs((await song(slow.p)) - 42) <= 1.5, '늦게 온 Date는 쓰지 않는다');
+  await slow.ctx.close();
+});
+
+test('#3376 옆자리 초대: 직접 고른 21:00은 그대로, [10분 뒤]만 지금에서 센다', opts(90000), async (t) => {
+  const { browser, origin } = await start(t);
+  const BASE = Date.UTC(2026, 11, 29, 10, 0);
+  const direct = (p) => p.evaluate((base) => {
+    const d = new Date(base);
+    d.setHours(21, 0, 0, 0);
+    if (+d <= base) d.setDate(d.getDate() + 1);
+    return +d;
+  }, BASE);
+  for (const [offset, delay, kind] of [[300_000, 0, 'direct'], [300_000, 1000, 'rel'], [-300_000, 1000, 'direct'], [-300_000, 0, 'rel']]) {
+    const b = await setup(browser, origin, 1366, 900, '', { offset, delay, time: BASE, serverTime: BASE });
+    await enter(b.p, urlOf(origin, { t: '20', at: '잘못된 시각' }));
+    await b.p.evaluate(() => vip.p.seekTo(20));
+    const dialog = await open(b.p);
+    if (kind === 'rel') await dialog.getByRole('button', { name: '10분 뒤', exact: true }).click();
+    else await dialog.getByLabel('시간 직접 고르기').fill('21:00');
+    const wanted = kind === 'rel' ? BASE + 600_000 : await direct(b.p);
+    // 시계 응답을 기다리지 않고 바로 보낸다. 보내는 쪽이 결과를 기다렸다가 같은 기준으로 주소를 만든다.
+    await dialog.locator('.two').click();
+    await until(b.p, () => Boolean(window.__copied));
+    const link = new URL(await b.p.evaluate(() => window.__copied));
+    assert.equal(Number(link.searchParams.get('at')), wanted, offset + 'ms ' + kind + ' at');
+    assert.equal(await b.p.evaluate(() => window.With9.at), wanted, offset + 'ms ' + kind + ' 내 화면 기준');
+    await b.ctx.close();
+  }
+});
+
+test('#3376 옆자리 초대: 시계가 늦게 정해져도 보낸 주소와 내 기준 시각이 어긋나지 않는다', opts(90000), async (t) => {
+  const { browser, origin } = await start(t);
+  const BASE = Date.UTC(2026, 11, 29, 10, 0);
+  const b = await setup(browser, origin, 1366, 900, '', { offset: 300_000, delay: 3000, time: BASE, serverTime: BASE });
+  await enter(b.p, urlOf(origin, { t: '20', at: '잘못된 시각' }));
+  await b.p.evaluate(() => vip.p.seekTo(20));
+  const dialog = await open(b.p);
+  await dialog.getByRole('button', { name: '10분 뒤', exact: true }).click();
+  await dialog.locator('.two').click();
+  await until(b.p, () => Boolean(window.__copied));
+  const link = new URL(await b.p.evaluate(() => window.__copied));
+  const at = Number(link.searchParams.get('at'));
+  await b.p.waitForTimeout(3200);
+  assert.equal(await b.p.evaluate(() => window.With9.at), at, '늦게 온 Date가 보낸 기준을 바꾸지 않는다');
+  await b.ctx.close();
 });
