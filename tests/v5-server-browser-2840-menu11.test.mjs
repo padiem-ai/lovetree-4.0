@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { startV5Server, SITE, REQUIRE, page, device, saveTree, auditHitOwners } from './helpers/v5-server-2840.mjs';
 import { skip, launchBrowser } from './helpers/v5-server-2840-browser.mjs';
 import { setAt, turnTo } from './helpers/v51-mine.mjs';
+import { front } from './helpers/v51-door.mjs';
 
 
 const OPT = { skip: REQUIRE ? false : skip, timeout: 150000 };
@@ -106,13 +107,25 @@ test('#3376 순위 주소: 회원과 손님 모두 /v51/rank 로 들어오면 �
     assert.equal(await p.evaluate(() => location.search), '', '물음표가 붙어도 오류 없이 순간 화면');
     assert.equal(await p.evaluate(() => document.getElementById('moments').hidden), false);
     assert.deepEqual(dev.errors, [], width + ': 회원 오류 0'); await dev.ctx.close();
-    // 손님: 주소를 열기 전부터 공개 목록 길을 세고, 가입 창의 안내가 순간 화면 까닭과 같은지 본다
+    // 손님: 주소를 열기 전부터 공개 목록 길을 세고, 대문이 다 선 뒤 로그인 직전까지 0건인지, 가입 창의 안내가 순간 화면 까닭과 같은지 본다
     const guest = await page(browser, server.origin, { width }), asked = { shares: 0, regions: 0, people: 0 };
     guest.p.on('request', (r) => { const m = /\/api\/community\/(shares|regions|people)(?:\/|\?|$)/.exec(new URL(r.url()).pathname); if (m) asked[m[1]]++; });
     await guest.go('/v51/rank'); await guest.p.locator('#join[open]').waitFor({ timeout: 20000 });
     assert.equal(await guest.p.evaluate(() => location.pathname), '/v51/', '손님은 순간 화면 대신 대문에 선다');
-    assert.deepEqual([asked.shares, asked.regions, asked.people], [0, 0, 0], width + ': 손님은 공개 목록을 부르지 않는다 ' + JSON.stringify(asked));
+    await front(guest.p);      // 대문이 완전히 준비될 때까지(대문 시험과 같은 기준)
+    assert.deepEqual(await guest.p.evaluate(() => [document.getElementById('join').open, document.getElementById('door').hidden, document.getElementById('moments').hidden]), [true, false, true], width + ': 대문이 준비되고 순간 목록은 숨겨진 채 가입 창이 열려 있다');
+    assert.deepEqual([asked.shares, asked.regions, asked.people], [0, 0, 0], width + ': 대문이 준비된 뒤에도 손님은 공개 목록을 부르지 않는다 ' + JSON.stringify(asked));
     assert.deepEqual([await guest.p.locator('#joinName').innerText(), await guest.p.locator('#joinSay').innerText()], ['러비들이 멈춘 순간', '들어오면 이어서 볼 수 있어요'], width + ': 손님 가입 창 안내');
+    await guest.p.waitForTimeout(500);      // 로그인 직전까지 대문에 머무는 동안에도 공개 목록 요청은 0건이다
+    assert.deepEqual([asked.shares, asked.regions, asked.people], [0, 0, 0], width + ': 로그인 직전까지 공개 목록 요청 0 ' + JSON.stringify(asked));
+    // 같은 손님이 시험용 로그인 단추를 누르면(시험 서버의 가짜 로그인, 실제 계정 아님) 순간 화면으로 이어진다
+    await guest.p.evaluate(() => localStorage.setItem('lt72.taste51', JSON.stringify({ tester_a: { asked: true } })));
+    await guest.p.locator('#join [data-who]').first().click();
+    await guest.p.waitForFunction(() => document.documentElement.classList.contains('up') && typeof Store === 'object' && !!Store.nick, null, { timeout: 20000 });
+    await until(guest.p, () => location.pathname === '/v51/moments');
+    await until(guest.p, () => typeof Moments === 'object' && !document.getElementById('moments').hidden);
+    const landed = await guest.p.evaluate(() => { const m = document.getElementById('moments'), r = m.getBoundingClientRect(), bar = document.getElementById('mmChips')?.getBoundingClientRect(); return { shown: !m.hidden && r.height > 100 && m.getClientRects().length > 0, bar: !!bar && bar.width > 60, text: m.innerText.trim().length, doc: document.documentElement.scrollWidth - innerWidth, nick: Store.nick }; });
+    assert.deepEqual([landed.shown, landed.bar, landed.text > 0, landed.doc <= 0, landed.nick], [true, true, true, true, 'tester_a'], width + ': 손님이 시험용 로그인을 마치면 /v51/moments 의 순간 화면이 선다');
     assert.deepEqual(guest.errors, [], width + ': 손님 오류 0'); await guest.ctx.close();
   }
 });
