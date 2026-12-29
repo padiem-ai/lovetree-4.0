@@ -409,3 +409,66 @@ test('#2824 팔로우 상한: 하루 200명·모두 5000명 — 넘으면 429로
  assert.equal(total.status,429);
  assert.equal(total.body.error.code,'follow_limit_reached');
 });
+
+// #3376 디자인 답 33: 러비 목록의 [새로] 차례 — 첫 트리를 공개한 때가 이른 사람부터.
+test('#3376 새 차례(newest): 처음 공개한 트리 때 순, 새 사람 자리 없음, 쪽 넘김에 겹침·빠짐 없음', ()=>{
+ const rows=[
+  row('a',{at:NOW-10*DAY,createdAt:NOW-10*DAY}),
+  row('a',{at:NOW-1*DAY,createdAt:NOW-1*DAY}),
+  row('b',{at:NOW-5*DAY,createdAt:NOW-5*DAY}),
+  row('c',{at:NOW-2*DAY,createdAt:NOW-2*DAY}),
+  row('d',{at:NOW-3*DAY,createdAt:NOW-3*DAY,first:NOW-1*DAY})
+ ];
+ const people=groupPeople(rows);
+ assert.equal(people.find(p=>p.subjectId==='a').firstSharedAt,NOW-10*DAY,'보이는 트리 가운데 가장 먼저 공개한 때');
+ const page=mixPeople(people,{now:NOW,mode:'newest',limit:2});
+ assert.deepEqual(names(page.people),['c','d'],'처음 공개한 때가 최근인 사람부터');
+ assert.equal(page.people.some(p=>p.fresh),false,'새 사람 자리를 따로 두지 않는다');
+ const second=mixPeople(people,{now:NOW,mode:'newest',limit:2,cursor:page.nextCursor});
+ assert.deepEqual(names(second.people),['b','a']);
+ assert.equal(second.nextCursor,null);
+ assert.equal(new Set([...names(page.people),...names(second.people)]).size,4,'겹치거나 빠지는 사람이 없다');
+});
+
+test('#3376 사람 목록 sort=newest: 처음 공개한 때 순, 다음 쪽, 숨김·차단·정지, 모르는 sort', async()=>{
+ const people=[
+  {id:'a',trees:[{key:'a-old',at:NOW-10*DAY},{key:'a-new',at:NOW-1*DAY}]},
+  {id:'b',trees:[{key:'b-one',at:NOW-5*DAY}]},
+  {id:'c',trees:[{key:'c-one',at:NOW-2*DAY}]},
+  {id:'d',trees:[{key:'d-one',at:NOW-3*DAY}]}
+ ];
+ const data=await world({people});
+ const res=await data.get('/api/community/people','sort=newest');
+ assert.equal(res.status,200);
+ assert.deepEqual(handlesIn(res),['fan_c','fan_d','fan_b','fan_a'],'처음 공개한 트리 때가 최근인 사람부터');
+ assert.equal(res.headers['x-lt-people-sort'],'newest','새 차례를 아는 서버 표시');
+ assert.deepEqual(Object.keys(res.body).sort(),['counts','items','nextCursor'],'응답 칸은 그대로');
+ assert.equal(INTERNAL.test(JSON.stringify(res.body)),false,'정확한 시각·내부 계정 번호가 응답에 없다');
+ // 다음 쪽: 사람이 많아도 겹치거나 빠지지 않는다
+ const many=[];for(let i=1;i<=15;i++)many.push(one('n'+pad(i),NOW-i*HOUR));
+ const paging=await world({people:many});
+ const first=await paging.get('/api/community/people','sort=newest&limit=5');
+ const second=await paging.get('/api/community/people','sort=newest&limit=5&cursor='+encodeURIComponent(first.body.nextCursor));
+ const third=await paging.get('/api/community/people','sort=newest&limit=5&cursor='+encodeURIComponent(second.body.nextCursor));
+ const seen=[...handlesIn(first),...handlesIn(second),...handlesIn(third)];
+ assert.equal(seen.length,15); assert.equal(new Set(seen).size,15,'다음 쪽에 같은 사람이 다시 나오지 않는다');
+ assert.deepEqual(seen,Array.from({length:15},(_,i)=>'fan_n'+pad(i+1)),'처음 공개한 때가 최근인 순서');
+ // 숨김: 가장 먼저 공개한 트리를 숨기면 그다음 보이는 트리의 때로 옮겨 가고, 되살리면 돌아온다
+ const hidden=await data.get('/api/community/people','sort=newest');
+ await data.communityRepo.setShareHidden({productId:PRODUCT,shareId:data.shareOf['a-old'],hidden:true,actorSubjectId:'admin',reason:'시험'});
+ const afterHide=await data.get('/api/community/people','sort=newest');
+ assert.deepEqual(handlesIn(afterHide),['fan_a','fan_c','fan_d','fan_b'],'숨긴 트리의 때는 쓰지 않고 남은 트리의 때로 선다');
+ await data.communityRepo.setShareHidden({productId:PRODUCT,shareId:data.shareOf['a-old'],hidden:false,actorSubjectId:'admin',reason:null});
+ assert.deepEqual(handlesIn(await data.get('/api/community/people','sort=newest')),handlesIn(hidden),'되살리면 처음 공개한 때로 돌아온다');
+ // 차단·정지: 지금 규칙 그대로 뺀다
+ const blockData=await world({people:[one('ok',NOW-1*HOUR),one('blocked',NOW-2*HOUR),one('susp',NOW-3*HOUR)]});
+ await blockData.communityRepo.blockOwner({productId:PRODUCT,blockerSubjectId:READER,blockedSubjectId:subjectOf('blocked')});
+ await blockData.communityRepo.applySanction({productId:PRODUCT,subjectId:subjectOf('susp'),kind:'suspend',reason:'시험',endsAt:iso(NOW+DAY),actorSubjectId:'admin'});
+ const blockedRes=await blockData.get('/api/community/people','sort=newest',READER);
+ assert.deepEqual(handlesIn(blockedRes),['fan_ok'],'차단한 사람과 정지된 사람은 빠진다');
+ // 모르는 sort: latest 로 돌아가고 새 차례 표시를 보내지 않는다
+ const unknown=await data.get('/api/community/people','sort=bogus');
+ const latest=await data.get('/api/community/people','');
+ assert.deepEqual(handlesIn(unknown),handlesIn(latest),'모르는 sort 는 지금처럼 latest 로 답한다');
+ assert.equal(unknown.headers['x-lt-people-sort'],undefined,'모르는 sort 에는 새 차례 표시가 없다');
+});
