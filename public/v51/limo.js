@@ -194,7 +194,7 @@ let said = null, saidTimer = 0;
 function unsay() { clearTimeout(saidTimer); said?.remove(); said = null; }
 document.addEventListener('pointerdown', unsay, true);
 function tell() {
-  if (said || read('tip.ball') === '1' || ball.hidden || resting() || !$('treePage').hidden || !ball.getClientRects().length) return;
+  if (said || shown($('pointSay')) || read('tip.ball') === '1' || ball.hidden || resting() || !$('treePage').hidden || !ball.getClientRects().length) return;
   const r = ball.getBoundingClientRect(); if (r.top < 0 || r.bottom > innerHeight) return;
   const i = el('img'), t = el('div', 'tipOnce'); i.alt = ''; i.src = LT.lemon(Brand.now); t.append(i, el('span', '', T('tip_ball'))); t.setAttribute('role', 'status'); document.body.append(t);
   const w = t.offsetWidth, h = t.offsetHeight, up = r.bottom + h + 16 > innerHeight, mid = r.left + r.width / 2, x = Math.max(10, Math.min(innerWidth - w - 10, mid - w / 2)), y = up ? r.top - h - 11 : r.bottom + 11;

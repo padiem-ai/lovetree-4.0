@@ -5,6 +5,28 @@
 const Share=(()=>{
  const box=$('share'),dead=$('shareDead'),lost=$('shareFail');
  const revokeBtn=box.querySelector('[data-share=revoke]');
+ // #3376 블로그에 붙이기: 코드 붙여 넣기(글 안에서) · 주소 붙여 넣기(그림 카드). 값은 디자인 11판 point.js 그대로다.
+ const Blog=(()=>{
+  const d=$('blogBox');
+  d.addEventListener('click',e=>{if(e.target===d)d.close()});
+  const copy=async(b,text)=>{try{await navigator.clipboard.writeText(text);d.querySelectorAll('.bbGo').forEach(x=>{x.textContent=x.dataset.t});b.textContent=T('blogCopied')}catch{LT.toast(T('couldntCopyTheLink'))}};
+  const part=(name,where,how,label,text)=>{const s=LT.el('section'),b=LT.button('yes bbGo',label,()=>void copy(b,text));b.type='button';b.dataset.t=label;s.append(LT.el('h3','',name),LT.el('p','bbWhere',where),LT.el('p','bbHow',how),b);return s};
+  function open(url,code){
+   const h=LT.el('header'),h2=LT.el('h2','',T('blogPaste'));h2.id='blogTitle';
+   h.append(h2,LT.button('mnX','✕',()=>d.close(),T('close')));
+   // 이야기책과 저장하지 않은 놀이는 글 안에 넣을 트리가 없다. 빈 코드를 복사하지 않게 주소만 보인다
+   d.replaceChildren(h,...(code?[part(T('blog_inTitle'),T('blog_inWhere'),T('blog_inHow'),T('blog_code'),code)]:[]),part(T('blog_cardTitle'),T('blog_cardWhere'),T('blog_cardHow'),T('blog_link'),url));
+   if(!d.open)d.showModal()
+  }
+  return {open}
+ })();
+ // 블로그에 붙이는 화면(/v51/tree?t=번호&embed=1): 영상과 트리만. 누르면 러브트리에서 이어 본다. 디자인 11판 ease.js 그대로다.
+ if(/^\/v51\/tree/.test(location.pathname)&&new URLSearchParams(location.search).has('embed')){
+  document.documentElement.dataset.embed='1';
+  const t=new URLSearchParams(location.search).get('t')||'',go=document.createElement('a');
+  go.id='embedGo';go.textContent=T('embedGo');go.href='/v51/tree'+(t?'?t='+encodeURIComponent(t):'');go.target='_blank';go.rel='noopener';
+  document.body.append(go)
+ }
  let now=null,wait=0;
  const current=w=>w===now&&box.open;
  const validId=id=>typeof id==='string'&&/^[A-Za-z0-9_-]{20,64}$/.test(id);
@@ -30,6 +52,9 @@ const Share=(()=>{
   if(!tree?.moments?.length||!tree.moments.some(m=>!m.out)){LT.toast(T('noPlayableMoments'));return}
   clearTimeout(wait);
   const play=tree.play&&typeof Arcade!=='undefined'?Arcade.idOf(tree.play)||'':'';
+  // #3376 남의 트리에서만 [이 순간만] · [트리 통째로] 를 보인다. 내 트리 · 놀이 · 조합 트리에는 없다.
+  const takeBox=$('shareTake');
+  if(takeBox)takeBox.hidden=!(tree.key&&!tree.mine&&!tree.mix&&!tree.draft&&!play&&!$('treePage').hidden&&typeof TreePage==='object'&&TreePage.tree===tree);
   if(!tree.key&&!play)return;
   const items=tree.moments.filter(m=>!m.out),canShape=Cheer.sends(tree)||!!form;
   const f=form&&Cheer.marks(tree).at(-1)?form:'';
@@ -136,7 +161,7 @@ const Share=(()=>{
  // #3376: 이미 만든 주소 하나(이야기책)를 이 창으로 보낸다. 서버에 새로 남기는 것은 없다. 그림은 보여 주기만 하고 저장하는 단추는 두지 않는다.
  async function link({url,name,draw,say=[],note=''}){
   clearTimeout(wait);hideFail();hideLink();sayRange(null);Invite.fill({story:say});if(typeof Storybook==='object')Storybook.shared(null);
-  for(const id of ['shareMemo','shareForms','formPick','shareSave'])$(id).hidden=true;
+  for(const id of ['shareMemo','shareForms','formPick','shareSave','shareTake'])$(id).hidden=true;
   const w=now={tree:{moments:[]},name,url,pic:null,sid:'',told:'',ready:true,loading:false,sending:0};paintRevoke();
   $('shareName').textContent=name;$('sharePic').removeAttribute('src');if(note)showFail(note);
   box.classList.add('busy');if(!box.open)box.showModal();
@@ -640,8 +665,17 @@ const Share=(()=>{
    hideFail();
    hideLink();
    location.href='mailto:?subject='+enc(p.name)+'&body='+enc(p.text)
-  }
+  },
+  // #3376 블로그에 붙이기: 글 안에 넣는 코드는 영상과 트리만 보이는 화면(embed=1)을 연다.
+  // 나만 보기 트리는 send() 가 먼저 "공유를 켜야 한다"고 알리고 저절로 공개하지 않는다.
+  html(p){Blog.open(p.url,iframeCode(now))}
  };
+ // 붙일 곳의 번호: 내 트리는 방금 만든 공유 번호, 남의 트리는 그 트리의 공유 번호다.
+ function embedId(w){const k=w?.sid||(!w?.tree?.mine&&validId(w?.tree?.key)?w.tree.key:'');return validId(k)?k:''}
+ function iframeCode(w){
+  const id=embedId(w);if(!id)return '';
+  return '<iframe src="'+location.origin+'/v51/tree?t='+id+'&embed=1" title="'+String(w.name||'').replace(/[<>&"]/g,'')+'" width="100%" height="640" style="max-width:760px;border:0;border-radius:18px" allow="autoplay; fullscreen; encrypted-media; picture-in-picture" allowfullscreen loading="lazy"></iframe>'
+ }
  async function image(b){
   const w=now;
   if(!w?.pic||!current(w))return;
@@ -661,12 +695,46 @@ const Share=(()=>{
   }catch{if(current(w))LT.toast(T('couldntMakeTheImage'))}
   finally{b.disabled=false}
  }
+ // #3376 남의 트리에서 내 트리로 담기. 담는 길은 5.1 에 이미 있는 것을 그대로 쓴다:
+ //   이 순간만 = 방문 저장의 순간 하나(account.take · [이 트리에 담기] 와 같은 길), 통째로 = [내 걸로 만들기](LT.take).
+ //   손님이면 로그인을 먼저 묻고, 같은 순간을 두 번 눌러도(잠금) 한 번만 담긴다(서버의 한 번 표).
+ async function takeOne(t){
+  if(!Store.nick){box.close();LT.login(T('loginToKeep'));return}
+  const m=typeof TreePage==='object'?TreePage.now:null;
+  if(!m?.momentKey||busy.has(t.key))return;
+  setBusy(t,true);
+  try{
+   const got=await account.take(t.key,{momentKey:m.momentKey});
+   await Store.load().catch(()=>{});
+   if(box.open)box.close();
+   LT.toast(T('saved'),[T('viewIt'),()=>LT.go('/tree?t='+encodeURIComponent(got.key))])
+  }catch(e){if(!sanctionErr(e))LT.toast(T('pleaseTryAgain'))}
+  finally{setBusy(t,false)}
+ }
+ const takeTree=()=>{const t=now?.tree;return t?.key&&!t.mine&&!t.mix&&!t.draft&&!t.play?t:null};
+ $('takeNow')?.addEventListener('click',()=>{const t=takeTree();if(t)void takeOne(t)});
+ $('takeAll')?.addEventListener('click',()=>{const t=takeTree();box.close();if(!t)return;if(Store.nick)LT.take(t);else LT.login(T('loginToKeep'))});
+ // #3376 블로그에 붙이기: 모두에게 공개했거나 링크로 공유한 트리에서만 된다.
+ // 나만 보는 트리면 먼저 공유를 켜야 한다고 알리고, 링크도 공개도 저절로 만들지 않는다.
+ async function blog(){
+  const w=now;
+  if(!w||!current(w)||w.loading)return;
+  const t=w.tree;
+  if(t.key&&t.mine){
+   await w.opening;
+   if(!current(w))return;
+   const state=treeRange(t);
+   if(state!=='public'&&state!=='link'){sayRange(state);showFail(T('blogNeedShare'));return}
+  }
+  await send('html',acts.html)
+ }
  box.querySelectorAll('[data-share]').forEach(b=>{
   const kind=b.dataset.share;
   if(kind==='revoke'){
    b.hidden=true;
    b.onclick=()=>void revoke()
   }else if(kind==='image')b.onclick=()=>void image(b);
+  else if(kind==='html')b.onclick=()=>void blog();
   else if(acts[kind])b.onclick=()=>void send(kind,acts[kind])
  });
  async function view(tree,shareKey,pick){

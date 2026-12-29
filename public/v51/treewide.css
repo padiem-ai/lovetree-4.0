@@ -3,7 +3,8 @@
 @media(min-width:761px) and (max-height:550px){:is(#treeRole,#treeMine){display:none!important}}
 @media(max-width:760px),(max-height:550px){:is(#treeLike,#segWhole,#segSay,#seeAuto,#dayStamp,#seeRow,#treePage .feelBar,#ghostActs){display:none!important}}
 @media(min-width:761px) and (min-height:551px){
-/* ---------- 바탕 자리 ---------- */
+ /* ---------- 바탕 자리 ---------- */
+ #pointSay{position:fixed;z-index:120;display:flex;align-items:center;gap:12px;width:min(400px,92vw);box-sizing:border-box;padding:14px 18px 14px 12px;border-radius:22px;background:#23211c;color:#fffdf8;box-shadow:0 14px 40px #0006;letter-spacing:-.04em;pointer-events:none;animation:psIn .32s cubic-bezier(.3,1.6,.5,1)}@keyframes psIn{from{opacity:0;scale:.86}}#pointSay img{width:64px;height:64px;object-fit:contain;flex:none}#pointSay p{margin:0;font-size:15.5px;font-weight:680;line-height:1.42;word-break:keep-all}#pointSay .vsActs{display:flex;gap:8px;margin-top:10px;pointer-events:auto}#pointSay button{height:40px;padding:0 18px;border:0;border-radius:20px;font:inherit;font-size:15px;font-weight:780;cursor:pointer}#pointSay .yes{color:#24211c!important}#pointSay .psNo{background:#ffffff1f;color:#fffdf8}.feelMany.pointAt{outline:3px solid #ffd21f;outline-offset:3px;animation:pointPulse .8s ease-in-out 3}@keyframes pointPulse{50%{outline-color:#ffd21f55}}
 #treePage{padding-bottom:8px}
 #see{--under:calc(clamp(46px,calc(100dvh - 734px),126px) + 258px)}
 #treePage:not(.wide,.solo,.folded,.held,.bigStage) #see{width:min(63vw,calc((100dvh - var(--under))*16/9))}
@@ -119,6 +120,8 @@
 #see.fs>:is(#seeStage,#seg,#strip,#say,#seeFoot){width:max(356px,min(100%,calc((100dvh - 330px)*16/9)))!important}#treePage #see.fs{justify-content:safe center;width:100vw}#treePage #see.fs #seeStage{max-height:none;min-height:200px}
 body>#shapeMenu,#myhome #shapeMenu{overflow-y:auto;grid-template-columns:repeat(auto-fit,minmax(76px,1fr))}
 }
+@media(prefers-reduced-motion:reduce){#pointSay{animation:none}}
+html:has(#mapAll:not([hidden])) #pointSay,html:has(#doorway) #pointSay{display:none!important}
 @media(min-width:761px) and (min-height:551px) and (max-width:1500px){#seeAuto .long{display:none}#seeAuto .brief{display:inline}}
 @media(min-width:761px) and (min-height:551px) and (max-width:1130px){#treePage:not(.held,.bigStage,.scened) #seeTop{gap:8px 4px}#treePage:not(.held,.bigStage,.scened) #seeTop .line{padding-inline:9px}#treePage:not(.held,.bigStage,.scened) #treeTop{gap:7px}}
 @media(min-width:761px) and (min-height:551px) and (max-width:830px){#treePage:not(.held,.bigStage,.scened) #seeTop:has(#seeOrder:not([hidden])) .line{padding-inline:5px}}

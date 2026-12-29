@@ -67,7 +67,29 @@ const TreeWide=(()=>{
 
  // ---------- 느낌별로 보기: 누른 느낌의 순간만 밝아지고 그것만 이어서 본다 ----------
  // [느낌 고르기 n]: 느낌을 한꺼번에 고르는 창과 안 고른 순간의 수는 ease51.js 의 것이다. 넓은 화면에서 처음 그릴 때 받아 두고, 받기 전에는 단추가 없다
- let k=-1,mark='',sig='',ease=null,asked=false;
+  let k=-1,mark='',sig='',ease=null,asked=false,feelBox=null,feelTimer=0,feelMove=0,feelAsked={id:'',n:0};
+  let feelSpot=null;const shutFeel=()=>{feelBox?.remove();feelBox=null;feelSpot?.classList.remove('pointAt');feelSpot=null;clearTimeout(feelTimer);clearInterval(feelMove)};
+  function pointFeel(t){
+   if(!on()||!ko||!ease||!own(t)||!t.key||t.play||document.querySelector('dialog[open],.feelMenu')||document.documentElement.classList.contains('popOn'))return;
+   const lack=ease.feelLeft(t),key='lt72.feelAsk.'+t.key,was=+(readLocal(key)||0);if(!lack||lack<=was||!bar.querySelector('.feelMany'))return;
+   const anchor=bar.querySelector('.feelMany');
+   if(!anchor.getClientRects().length||!document.querySelector('#seeStage')?.getClientRects().length)return;
+   shutFeel();feelAsked={id:t.key,n:lack};
+   const box=el('div');box.id='pointSay';box.setAttribute('role','status');const img=el('img'),words=el('div'),acts=el('div','vsActs');img.alt='';img.src=LT.lemon(Brand.now);
+   acts.append(button('yes','느낌 고르기',()=>{shutFeel();TreePage.rest();void ease.feelAll(t)}),button('psNo','나중에',shutFeel));words.append(el('p','','아직 느낌이 없는 순간이 '+lack+'개 있어. 여기를 누르면 영상을 콕콕 눌러 한꺼번에 고를 수 있어'),acts);box.append(img,words);
+   const place=()=>{
+    if(!feelBox?.isConnected||!anchor.isConnected||!anchor.getClientRects().length||TreePage.tree!==t){shutFeel();return}
+    const r=anchor.getBoundingClientRect(),w=feelBox.offsetWidth,h=feelBox.offsetHeight,video=document.querySelector('#seeSlot')?.getBoundingClientRect();
+    const left=clamp(r.left+r.width/2-w*.4,10,innerWidth-w-10),upTop=r.top-h-14,downTop=r.bottom+14,overlap=top=>!!video&&left+w>video.left&&left<video.right&&top+h>video.top&&top<video.bottom;
+    let top;if(upTop>8&&!overlap(upTop))top=upTop;else if(downTop+h<innerHeight-8&&!overlap(downTop))top=downTop;else if(!video)top=clamp(r.top-h-14,8,innerHeight-h-8);else{shutFeel();return}
+    feelBox.style.left=left+'px';feelBox.style.top=top+'px'
+   };
+   feelTimer=setTimeout(()=>{
+    if(!anchor.isConnected||TreePage.tree!==t||!bar.querySelector('.feelMany'))return;
+    document.body.append(box);feelBox=box;feelSpot=anchor;anchor.classList.add('pointAt');place();if(!feelBox)return;
+    feelMove=setInterval(place,300);storeLocal(key,String(lack));feelTimer=setTimeout(shutFeel,14000)
+   },900)
+  }
  // 느낌 모듈이 마지막 단추까지 만든 뒤에만 첫 자리를 잡는다. 다시 그릴 때는 직접 옮긴 자리를 보존한다.
  let openedBar=null;
  // [모두 n] [설렘 n] …: 트리 칸과 휴대폰의 큰 지도가 함께 쓴다
@@ -75,10 +97,12 @@ const TreeWide=(()=>{
   const b=button('feelOne','',()=>pick(f));b.type='button';if(f!==-1){b.style.setProperty('--c',tints[f]);b.append(el('i'))}
   b.append(f===-1?T('tw_all'):feelName(f),el('small','',String(f===-1?all:n[f])));b.setAttribute('aria-pressed',String(f===at));return b
  });
- function drawBar(t){
+  function drawBar(t){
+   if(feelBox&&TreePage.tree!==t)shutFeel();
   if(!asked&&on()){asked=true;import('/v51/ease51.js').then(f=>{ease=f;sig='';if(TreePage.tree)TreePage.repaint()},()=>{asked=false})}
-  const id=t.key||t.given||t.name;if(id!==mark){
-   mark=id;
+   const id=t.key||t.given||t.name;if(id!==mark){
+    shutFeel();feelAsked={id:'',n:0};
+    mark=id;
    k=-1;
    openedBar=null;
   }
@@ -87,12 +111,15 @@ const TreeWide=(()=>{
   bar.hidden=!on()||t.moments.length<3;const lack=ease?ease.feelLeft(t):0,s=[n,n[Feel51.ETC],k,id,t.moments.length,lack,glyphs.map((_,f)=>feelName(f))].join('|');if(sig===s)return;sig=s;
   const some=Feel51.FEELS.filter(f=>n[f]).length;bar.querySelectorAll('.feelOne,.feelMany').forEach(b=>b.remove());
   if(some>1)bar.append(...chips(n,t.moments.length,k,f=>{k=f;api.only?.(f)}));
-  if(lack){const b=button('feelMany','',()=>{TreePage.rest();void ease.feelAll(t)});b.type='button';b.append(T('feelPick'),el('small','',String(lack)));bar.append(b)}
+   if(lack){const b=button('feelMany','',()=>{TreePage.rest();void ease.feelAll(t)});b.type='button';b.append(T('feelPick'),el('small','',String(lack)));bar.append(b)}
+    if(feelAsked.id!==id||lack>feelAsked.n)pointFeel(t);
   if(!bar.hidden&&ease&&openedBar!==id){
    openedBar=id;
    bar.scrollLeft=lack?bar.scrollWidth:0;      // 고를 것이 남은 내 트리만 끝의 [느낌 고르기]가 먼저 보인다
   }
- }
+  }
+  addEventListener('resize',shutFeel);addEventListener('popstate',shutFeel);addEventListener('scroll',shutFeel,{passive:true});document.addEventListener('click',e=>{if(e.target.closest?.('.feelMany'))shutFeel()},true);
+  addEventListener('lt:left',()=>{shutFeel();try{for(const key of Object.keys(localStorage))if(key.startsWith('lt72.feelAsk.'))localStorage.removeItem(key)}catch{}});
 
  // ---------- 그날 도장: 담은 날. 막 담은 순간이면 한 번 쿵 ----------
  const done=new Set(),two=n=>String(n).padStart(2,'0'),short=ms=>{const d=new Date(ms);return String(d.getFullYear()).slice(2)+'.'+two(d.getMonth()+1)+'.'+two(d.getDate())};
@@ -117,7 +144,7 @@ const TreeWide=(()=>{
  function drawVisit(t){
   shutSay();const mine=!!t.mine,still=quiet(t),ghost=!mine&&!still,[,memo]=strips();
   role.hidden=still;role.className=mine?'mine':'look';role.innerHTML=mine?'':EYE;role.append(T(mine?'myTree':'tw_look'));role.title=mine?'':T('tw_lookSay');
-  ghosts.hidden=!ghost;if(ghost&&!ghosts.firstChild)ghosts.append(...SAY.map(([name,text])=>{const b=button('vLock','',e=>tell(text,e.currentTarget));b.type='button';b.innerHTML=LOCK;b.append(name);return b}));
+  ghosts.hidden=!ghost||!old;if(ghost&&!ghosts.firstChild)ghosts.append(...SAY.map(([name,text])=>{const b=button('vLock','',e=>tell(text,e.currentTarget));b.type='button';b.innerHTML=LOCK;b.append(name);return b}));
   if(!on())return;
   // 남의 트리의 [메모]: 주인이 공개한 메모가 있을 때만, 누구의 메모인지 적는다
   const who=typeof t.who==='string'&&!t.who.startsWith('lemon:')?t.who:'';memo.hidden=noMemo(t);memo.textContent=ko&&!old?'속마음':ghost&&who&&!memo.hidden?T('memoOf',who.length>7?who.slice(0,6)+'…':who):T('note')

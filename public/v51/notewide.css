@@ -77,3 +77,30 @@ dialog#noteAsk{width:min(420px,92vw);padding:24px;border:0;border-radius:24px;ba
 @media(max-width:900px){#treePage #sidePanel .wideTalks>li:is(.talkTop,.talkReply){padding-right:44px}#treePage #sidePanel .wideTalks>.talkReply{padding-left:14px}.wideTalks .dotFace{display:none}.padFoot{flex-wrap:wrap;gap:8px}.padFoot .padTick{flex:1 0 100%;justify-content:center}.padSaved{margin-left:0;margin-right:auto}#seeMore:has(#memoTray:not([hidden])){flex-wrap:wrap}#seeMore:has(#memoTray:not([hidden])) #seeAdd{flex:1 0 100%}#seeMore #memoTray:not([hidden]){margin-inline:auto}}
 @media(prefers-reduced-motion:reduce){#letter .stNote.peel{animation:none}}
 }
+
+/* 휴대폰(세로 · 눕힘)의 큰 메모장: 11판 memobig.js(390)처럼 영상은 위에 두고 그 아래부터 보이는 화면 끝까지를 쓴다. 재생기를 덮지 않는다. */
+@media(max-width:760px),(orientation:landscape) and (max-height:500px) and (min-width:560px){
+ html.memoBig :is(#homeTop,#treeTop,#pkHead,#pkNote,#pkFilm,#pkBar,#pkFeed,#sidePanel,#seeFoot,#treeLow){display:none!important}
+ html.memoBig body>#memoPad{display:flex!important;flex-direction:column;position:fixed;left:0;right:0;z-index:35;border-radius:18px 18px 0 0;box-shadow:0 -8px 26px #0006;background:var(--paper,#fff3b0);color:var(--inkp,#2b2718);overflow:hidden;box-sizing:border-box;font-family:inherit;letter-spacing:-.04em}
+ body>#memoPad button{position:relative;min-width:0;min-height:0;margin:0;padding:0;border:0;background:none;color:inherit;font-family:inherit;letter-spacing:-.04em}
+ body>#memoPad .padGrip{display:block;position:absolute;left:50%;top:6px;width:38px;height:4px;margin-left:-19px;border-radius:2px;background:#0000002b}
+ body>#memoPad .padHead{flex:none;display:flex;align-items:center;gap:10px;min-height:44px;padding:16px 16px 2px;box-sizing:border-box}
+ body>#memoPad .padOpen{position:relative;display:inline-grid;align-items:center;height:32px;padding:0 13px;border-radius:16px;background:#0000000f;color:inherit;font-size:13.5px;font-weight:740;white-space:nowrap}
+ body>#memoPad .padOpen[hidden]{display:none}body>#memoPad .padOpen span{grid-area:1/1;text-align:center}body>#memoPad .padOpen .unseen{visibility:hidden}
+ body>#memoPad .padOpen::after{content:"";position:absolute;inset:-6px 0}
+ body>#memoPad .padCount{margin-left:auto;font-size:13px;opacity:.6;font-variant-numeric:tabular-nums}
+ body>#memoPad .padBody{position:relative;flex:1 1 0;min-height:0}
+ body>#memoPad .padBody textarea,body>#memoPad .padMirror{box-sizing:border-box;margin:0;padding:4px 16px 12px 38px;border:0;font-family:inherit;font-size:16.5px;line-height:27px;font-weight:560;letter-spacing:inherit;white-space:pre-wrap;overflow-wrap:anywhere;word-break:normal}
+ body>#memoPad .padBody textarea{position:absolute;inset:0;width:100%;height:100%;outline:0;resize:none;border-radius:0;background:none;color:inherit;overflow-y:auto;scrollbar-width:thin}
+ body>#memoPad .padBody textarea::placeholder{color:#8d7c3f;opacity:1}
+ body>#memoPad .padMirror{position:absolute;left:0;top:0;visibility:hidden;pointer-events:none}
+ body>#memoPad .padMirror i{display:inline-block;width:0;height:27px;vertical-align:top}
+ body>#memoPad .padGutter{position:absolute;left:0;top:0;bottom:0;width:40px;overflow:hidden;pointer-events:none}body>#memoPad .padGutter>div{position:absolute;inset:0 0 auto}
+ body>#memoPad .padGutter .tDot{position:absolute;left:6px;display:grid;place-items:center;width:28px;height:27px;padding:0;border-radius:50%;background:none;pointer-events:auto}
+ body>#memoPad .tDot::after{content:"";position:absolute;inset:-8px}body>#memoPad .tDot::before{content:"";width:9px;height:9px;border-radius:50%;background:#a87f00;box-shadow:0 0 0 2px #a87f0030}
+ body>#memoPad .padFoot{flex:none;display:flex;align-items:center;gap:8px;padding:8px 12px calc(10px + env(safe-area-inset-bottom,0px));border-top:1px solid #0000001c;box-sizing:border-box}
+ body>#memoPad .padTick{display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 13px;border-radius:20px;background:#0000000f;font-size:14px;font-weight:740;white-space:nowrap}
+ body>#memoPad .padTick::before{content:"";width:9px;height:9px;border-radius:50%;background:#a87f00}body>#memoPad .padTick.on::before{background:none;box-shadow:inset 0 0 0 2px #a87f00}
+ body>#memoPad .padSaved{margin-left:auto;font-size:13.5px;opacity:.62;white-space:nowrap}
+ body>#memoPad .padDone{flex:none;height:42px;padding:0 17px;border-radius:21px;background:#1d1d1f;color:#fff;font-size:15.5px;font-weight:780;white-space:nowrap}
+}

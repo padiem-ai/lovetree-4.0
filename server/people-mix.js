@@ -34,13 +34,15 @@ export function groupPeople(rows, { popular = false } = {}) {
   for (const row of rows || []) {
     let person = people.get(row.subjectId);
     if (!person) {
-      person = { subjectId: row.subjectId, handle: row.handle || '', ai: false, treeCount: 0, lastActivityAt: row.activityAt, top: row, first: row };
+      person = { subjectId: row.subjectId, handle: row.handle || '', ai: false, treeCount: 0, lastActivityAt: row.activityAt, firstSharedAt: row.createdAt, top: row, first: row };
       people.set(row.subjectId, person);
     }
     person.treeCount += 1;
     if (row.ai) person.ai = true;
     if (!person.handle && row.handle) person.handle = row.handle;
     if (row.activityAt > person.lastActivityAt) person.lastActivityAt = row.activityAt;
+    // 가장 먼저 공개한 트리의 때(지금 보이는 트리들 가운데 가장 이른 공유 생성 때).
+    if (Number.isFinite(row.createdAt) && row.createdAt < person.firstSharedAt) person.firstSharedAt = row.createdAt;
     const rank = entry => (popular ? [entry.votes || 0, ...treeKey(entry)] : treeKey(entry));
     if (compareKeys(rank(row), rank(person.top)) > 0) person.top = row;
     // 처음 나온 시각 = 보이는 트리 가운데 소개를 켠 때가 가장 이른 것.
@@ -94,7 +96,8 @@ export function mixPeople(people, { limit = PEOPLE_PAGE, now = Date.now(), curso
     const fresh = freshSlots && person.firstAt >= t - FRESH_DAYS * DAY_MS;
     const key = fresh ? [person.firstAt, person.firstShareId]
       : mode === 'popular' ? [person.votes || 0, person.activityAt, person.shareId]
-        : [person.activityAt, person.shareId];
+        : mode === 'newest' ? [person.firstSharedAt || 0, person.shareId]
+          : [person.activityAt, person.shareId];
     const name = (fresh ? 'f' : 'r') + (person.ai ? 'a' : 'h');
     if (anchors[name] && compareKeys(key, anchors[name]) >= 0) continue;
     streams[name].push({ ...person, fresh, key });

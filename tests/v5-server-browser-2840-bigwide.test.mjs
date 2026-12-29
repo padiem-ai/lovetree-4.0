@@ -146,7 +146,7 @@ test('#3213 39: 순간 단추 줄 — 언제 누구 · 삭제와 되돌리기 ·
   await swap('swapVideo01', '바꾼 영상 한마디');
   const made = await snap(), madeKey = made[2];
   assert.ok(madeKey !== id(0) && /^[\w-]{11}$/.test(madeKey), '순간 번호가 새것이다 ' + madeKey);
-  assert.deepEqual([made[0], made[1], ...made.slice(3)], [3, 0, 'swapVideo01', '바꾼 영상 한마디', '', '', 0], '새 순간: 한마디는 담기 창에서 적은 글, 메모 · 느낌 · 초 표시는 비고 자리와 차례는 그대로다');
+  assert.deepEqual([made[0], made[1], ...made.slice(3)], [3, 0, 'swapVideo01', '바꾼 영상 한마디', '그대로 남을 메모', '하트', 0], '새 순간: 한마디는 담기 창에서 적은 글, 속마음과 느낌은 옛 순간에서 오고, 초 표시는 옛 영상의 것이라 오지 않는다. 자리와 차례는 그대로다');
   assert.deepEqual(await p.evaluate(() => TreePage.tree.moments.map((m) => m.momentKey)), [madeKey, beforeKeys[1], beforeKeys[2]], '다른 순간의 자리와 번호는 그대로다');
   assert.deepEqual((await stored())[0], ['swapVideo01', '바꾼 영상 한마디'], '서버에도 새 순간이 그 자리에 있다'); assert.equal((await doc(server, key)).moments.length, 3);
   // [되돌리기]: 옛 순간이 같은 번호로 제자리에 오고 한마디 · 메모 · 느낌 · 초 표시가 모두 돌아온다
@@ -156,7 +156,7 @@ test('#3213 39: 순간 단추 줄 — 언제 누구 · 삭제와 되돌리기 ·
   // 다시 바꾸고 새로 고쳐도 화면과 서버에 같은 값이 남는다
   await swap('swapVideo01', '바꾼 영상 한마디'); const again = await snap(); await open51(dev, key);
   assert.deepEqual(await snap(), again, '새로 고쳐도 바꾼 값이 남는다');
-  assert.deepEqual([again[1], again[3], again[4], again[5], again[6], again[7]], [0, 'swapVideo01', '바꾼 영상 한마디', '', '', 0]);
+  assert.deepEqual([again[1], again[3], again[4], again[5], again[6], again[7]], [0, 'swapVideo01', '바꾼 영상 한마디', '그대로 남을 메모', '하트', 0]);
   assert.deepEqual((await stored())[0], ['swapVideo01', '바꾼 영상 한마디'], '서버에 저장된 값도 같다');
   // 남의 트리: 못 하는 일은 자물쇠로만
   const b = await device(browser, server.origin, { as: 'subject-b', width: 1366 }); await b.go('/v51/'); await open51(b, SHARE); assert.deepEqual(await b.p.evaluate(() => ['seeSwap', 'seeScissor', 'seeJot', 'seeCut'].filter((i) => document.getElementById(i).getClientRects().length)), []); assert.deepEqual([...dev.errors, ...b.errors], []);
@@ -224,7 +224,7 @@ test('#3376 11판 넓은 트리: 영상 바로 아래 한 줄에서 공감 · �
   // 공감: 색과 수
   await p.locator('#seeLike').click(); await until(p, () => document.getElementById('seeLike').getAttribute('aria-pressed') === 'true'); assert.equal((await p.locator('#seeLike').innerText()).replace(/\s+/g, ' ').trim(), '공감 1');
   // ⋯: 디자인의 일과, 디자인에 더하기로 한 [다른 트리로 옮기기]
-  await p.locator('#tdMore').click(); assert.deepEqual(await rowsIn(p), ['가위로 자르기', '언제 · 누구', '순간 고치기', '트리 고치기', '이거 뭐야? 누구야?', '유튜브에서 보기', '속마음도 공개하기', '다른 트리로 옮기기', '이 영상 지우기', '트리 전체 지우기']);
+  await p.locator('#tdMore').click(); assert.deepEqual(await rowsIn(p), ['가위로 자르기', '언제 · 누구', '순간 고치기', '트리 고치기', '영상 바꾸기', '이거 뭐야? 누구야?', '유튜브에서 보기', '속마음도 공개하기', '다른 트리로 옮기기', '이 영상 지우기', '트리 전체 지우기']);
   const fit = await p.evaluate(() => { const r = document.getElementById('tdMenu').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight; }); assert.equal(fit, true, '메뉴가 화면 안에 있다');
   await p.keyboard.press('ArrowDown'); assert.equal(await p.evaluate(() => document.activeElement.innerText.trim()), '언제 · 누구'); await p.keyboard.press('Escape'); assert.deepEqual(await p.evaluate(() => [!!document.getElementById('tdMenu'), document.activeElement.id, document.getElementById('tdMore').getAttribute('aria-expanded')]), [false, 'tdMore', 'false']);
   await p.locator('#tdMore').click(); await p.locator('#tdMenu button', { hasText: '다른 트리로 옮기기' }).click(); await p.locator('#momentMenu .menuHead', { hasText: '옮길' }).waitFor(); await p.keyboard.press('Escape'); await until(p, () => document.getElementById('momentMenu').hidden);
@@ -314,6 +314,7 @@ test('#3376 11판 남의 트리와 추천 트리: ⋯ 에 신고가 있고 고�
   assert.deepEqual([await q.locator('#tdFeels').isVisible(), await q.locator('#tdBin').isVisible(), await q.locator('#nameBin').isVisible(), await q.locator('#ghostActs .vLock').count() ? await q.locator('#ghostActs .vLock').first().isVisible() : false], [false, false, false, false]);
   await q.locator('#tdMore').click(); assert.deepEqual(await rowsIn(q), ['이거 뭐야? 누구야?', '유튜브에서 보기', '이 순간 신고하기', '이 트리 신고하기']); await q.keyboard.press('Escape');
   await q.locator('#treeLike').waitFor(); assert.match(await q.locator('#treeLike').innerText(), /트리 공감/);
+  assert.deepEqual(await q.evaluate(() => ['held', 'wide', 'solo', 'bigStage', 'scened'].filter((c) => { const page = document.getElementById('treePage'), had = page.classList.contains(c); page.classList.add(c); const on = [...document.querySelectorAll('#ghostActs .vLock')].some((e) => e.getClientRects().length); if (!had) page.classList.remove(c); return on; })), [], '자물쇠 단추는 어느 화면에서도 보이지 않는다(디자인 11판)');
   // 휴대폰: 남의 트리의 ⋯ 와 내 트리의 ⋯
   const c = await device(browser, server.origin, { as: 'subject-b', width: 390 }), m = c.p; await c.go('/v51/'); await open51(c, SHARE); assert.deepEqual(await m.evaluate(() => { const b = document.getElementById('treeBack'), r = b.getBoundingClientRect(), n = document.getElementById('treeName').getBoundingClientRect(); return [b.textContent, b.scrollWidth <= b.clientWidth + 1, r.right <= n.left + 1]; }), ['‹', true, true], '휴대폰의 이전 단추는 화살표만 있고 제목을 덮지 않는다'); await m.locator('#pkMore').click(); { const l = await rowsIn(m); assert.deepEqual([l.slice(0, 2), l.slice(-2), l.some((x) => /지우기|자르기|옮기기/.test(x))], [['이거 뭐야? 누구야?', '유튜브에서 보기'], ['이 순간 신고하기', '이 트리 신고하기'], false]); } await m.keyboard.press('Escape');
   // 추천 트리: 신고할 사람이 없어 ⋯ 가 없고, 숫자가 아닌 글이 없고, [공유]는 누구에게나 같은 주소를 복사한다

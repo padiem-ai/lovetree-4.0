@@ -74,7 +74,7 @@ test('#3213 감정길과 축하 화면: 컴퓨터 화면은 확정 디자인대�
   await t.test('축하 화면: 여섯 순간에도 열리고, 소리는 처음에 꺼져 있으며 켜면 기억한다', async () => {
     const d = await device(browser, server.origin, { width: 1366 }), { p } = d;
     // 서른이 안 된 트리는 게이지의 목록에 축하 단추가 없다. 마인드맵의 [전체 보기] 가운데를 눌러 연다
-    const key = await d.save('축하 여섯', make(6, 'cheer6'), 'mind'), cheer = async () => { await d.open(key, '#treeShape .limeBox'); await p.waitForTimeout(400); if (!await p.locator('#mapAll').isVisible()) await press51(p, '#seeBig'); await p.locator('#mapAll .mapHeart').click(); };
+    const key = await d.save('축하 여섯', make(6, 'cheer6'), 'mind'), cheer = async () => { await d.open(key, '#treeShape .limeBox'); await p.waitForTimeout(400); if (await p.locator('#pointSay').isVisible().catch(() => false)) await p.locator('#pointSay').getByRole('button', { name: '나중에' }).click(); if (!await p.locator('#mapAll').isVisible()) await press51(p, '#seeBig'); await p.locator('#mapAll .mapHeart').click(); };
     await cheer();
     await p.waitForFunction(() => document.getElementById('cheer').open); await p.waitForFunction(() => document.getElementById('cheer').classList.contains('ready'), null, { timeout: 8000 });
     const look = () => p.evaluate(() => ({ steps: [...document.querySelectorAll('#cheerSteps button')].map((b) => b.disabled), tip: document.getElementById('cheerTip').textContent, tipOn: document.getElementById('cheerTip').offsetHeight > 0, fx: document.getElementById('cheerFx').title, box: document.getElementById('cheerFx').offsetWidth, balls: Cheer.balls }));
