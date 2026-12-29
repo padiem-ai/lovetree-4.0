@@ -151,7 +151,7 @@ test('#3213 05-1 · 20-4 종: 팔로우 칸에 심은 때가 있고, 끈 종류�
   await go(a); await until(p, () => document.getElementById('bellCount').textContent === '3'); assert.deepEqual((await api(p, 'my-news/unread-count'))[2], { unreadCount: 3 }); assert.deepEqual((await api(p, 'my-news/unread-count?kinds=1'))[2], { unreadCount: 3, kinds: { heart: 1, comment: 1, follow: 1 } });
   await off('like'); assert.equal(await badge(), '2'); await off('like', 'comment'); assert.equal(await badge(), '1'); await off('like', 'comment', 'follow'); assert.equal(await badge(), '', '모두 끄면 숫자가 없다'); await off(); assert.equal(await badge(), '3', '켜면 돌아온다');
   // 설정에서 끄면 바로
-  await setAt(p, 'news'); await p.locator('#mine .mnSw', { hasText: '마음' }).click(); await until(p, () => document.getElementById('bellCount').textContent === '2'); await p.locator('#mine .mnX').click();
+  await setAt(p, 'news'); await p.locator('#mine .mnSw', { hasText: '공감' }).click(); await until(p, () => document.getElementById('bellCount').textContent === '2'); await p.locator('#mine .mnX').click();
   await p.route('**/api/community/my-news/unread-count**', (r) => r.fulfill({ status: 500, json: {} })); await p.evaluate(() => News.look()); assert.equal(await badge(), '2', '못 읽으면 보이던 수'); await p.unroute('**/api/community/my-news/unread-count**');
   // 5 의 종: 끈 것과 상관없이 전체 수이고, 물음도 전과 같다
   const asked = []; p.on('request', (r) => { if (r.url().includes('unread-count')) asked.push(new URL(r.url()).search); });
