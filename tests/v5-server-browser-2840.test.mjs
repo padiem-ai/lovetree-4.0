@@ -96,11 +96,11 @@ test('#2840 반응 연결 화면: 마음·댓글이 4.1 과 오가고 팔로우 
   const stats = async (cookie) => (await fetch(`${server.origin}/api/community/shares/${shareId}/moments/react-moment-0001`, { headers: cookie ? { cookie } : {} })).json();
 
   await go('/v5/tree?t=' + saved.key);
-  await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.getElementById('seeLike').textContent === '마음' && !document.getElementById('seeLike').hidden, null, { timeout: 20000 });
+  await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.getElementById('seeLike').textContent === '공감' && !document.getElementById('seeLike').hidden, null, { timeout: 20000 });
 
   // 마음 켜기 → 화면과 4.1 저장소가 함께 바뀐다.
   await p.locator('#seeLike').click();
-  await p.waitForFunction(() => document.getElementById('seeLike').textContent === '마음 1' && document.getElementById('seeLike').getAttribute('aria-pressed') === 'true', null, { timeout: 20000 });
+  await p.waitForFunction(() => document.getElementById('seeLike').textContent === '공감 1' && document.getElementById('seeLike').getAttribute('aria-pressed') === 'true', null, { timeout: 20000 });
   let stat = await stats('lt5test=subject-a');
   assert.deepEqual([stat.hearts, stat.hearted], [1, true]);
 
@@ -119,17 +119,17 @@ test('#2840 반응 연결 화면: 마음·댓글이 4.1 과 오가고 팔로우 
 
   // 새로고침: 4.1 댓글·마음이 화면에 그대로 보인다.
   await p.reload({ waitUntil: 'load' });
-  await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.getElementById('seeLike').textContent === '마음 2' && document.getElementById('seeTalk').textContent === '댓글 2', null, { timeout: 20000 });
+  await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.getElementById('seeLike').textContent === '공감 2' && document.getElementById('seeTalk').textContent === '댓글 2', null, { timeout: 20000 });
   assert.equal(await p.locator('#seeLike').getAttribute('aria-pressed'), 'true');
   await p.locator('#seeTalk').click();
   await p.waitForFunction(() => { const panel = document.getElementById('sidePanel'); return !panel.hidden && panel.textContent.includes('화면에서 단 댓글') && panel.textContent.includes('4.1 에서 단 댓글'); }, null, { timeout: 20000 });
 
   // 마음 끄기 → 화면과 4.1 숫자가 줄고, 새로고침 뒤에도 꺼진 상태다.
   await p.locator('#seeLike').click();
-  await p.waitForFunction(() => document.getElementById('seeLike').textContent === '마음 1' && document.getElementById('seeLike').getAttribute('aria-pressed') === 'false', null, { timeout: 20000 });
+  await p.waitForFunction(() => document.getElementById('seeLike').textContent === '공감 1' && document.getElementById('seeLike').getAttribute('aria-pressed') === 'false', null, { timeout: 20000 });
   assert.equal((await stats('lt5test=subject-a')).hearts, 1);
   await p.reload({ waitUntil: 'load' });
-  await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.getElementById('seeLike').textContent === '마음 1' && document.getElementById('seeLike').getAttribute('aria-pressed') === 'false', null, { timeout: 20000 });
+  await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.getElementById('seeLike').textContent === '공감 1' && document.getElementById('seeLike').getAttribute('aria-pressed') === 'false', null, { timeout: 20000 });
 
   // 팔로우: 4.1 팔로우 규칙(둘러보기 공개 트리)을 갖춘 B 를 팔로우하면 나의 공간에 보이고, 새로고침 뒤에도 남고, 끊으면 사라진다.
   const bCookie = { cookie: 'lt5test=subject-b', 'content-type': 'application/json' };
@@ -189,7 +189,7 @@ test('#2840 새 소식·가져가기 화면: 종의 안 읽은 수가 4.1 소식
   await p.reload({ waitUntil: 'load' });
   await p.waitForFunction(() => { const bell = document.querySelector('#homeTop #bell'), b = document.getElementById('bellCount'); return !bell.hidden && !b.hidden && b.textContent === '2'; }, null, { timeout: 20000 });
   await p.locator('#homeTop #bell').click();
-  await p.waitForFunction(() => { const pop = document.getElementById('bellPop'); return !pop.hidden && pop.textContent.includes('tester_b님이') && pop.textContent.includes('댓글을 남겼어요') && pop.textContent.includes('마음을 남겼어요') && document.getElementById('bellCount').hidden; }, null, { timeout: 20000 });
+  await p.waitForFunction(() => { const pop = document.getElementById('bellPop'); return !pop.hidden && pop.textContent.includes('tester_b님이') && pop.textContent.includes('댓글을 남겼어요') && pop.textContent.includes('공감을 남겼어요') && document.getElementById('bellCount').hidden; }, null, { timeout: 20000 });
   assert.equal((await (await fetch(server.origin + '/api/community/my-news/unread-count', { headers: { cookie: 'lt5test=subject-a' } })).json()).unreadCount, 0);
   // 새로고침: 읽음이 유지되어 종에 숫자가 없다.
   await p.reload({ waitUntil: 'load' });

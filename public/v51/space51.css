@@ -11,12 +11,13 @@ html:not([data-more]) #space header #mixGo{margin-left:auto}#space #mixGo{backgr
 #spMe p{display:flex;flex-wrap:wrap;gap:2px 16px;margin:3px 0 0;font-size:16px;font-weight:640;letter-spacing:-.04em;color:var(--soft)}#spMe p button{padding:4px 0;background:none;color:inherit;font:inherit;letter-spacing:inherit}#spMe p button:hover{color:var(--ink);text-decoration:underline;text-underline-offset:4px}#spMe p span{padding:4px 0}
 #spMe .spEdit{flex:none;margin-left:6px}
 /* [⋯]: 디자인에 없는 기능을 모아 둔 임시 자리. 모양은 트리 화면의 [⋯]와 같다. */
-#spMenu{position:fixed;z-index:60;display:grid;gap:4px;min-width:186px;max-width:min(280px,92vw);max-height:calc(100dvh - 16px);overflow:auto;padding:8px;border-radius:16px;border:1px solid var(--rule);background:var(--sheet);box-shadow:0 14px 34px #0000004d}
-#space #spMenu>.menuItem{display:flex;align-items:center;width:100%;height:auto;min-height:44px;padding:0 12px;border:0;border-radius:11px;background:var(--surface);color:var(--ink);font-size:15px;font-weight:660;text-align:left;text-decoration:none;transform:none}#space #spMenu>.menuItem::after{content:none}#space #spMenu>.menuItem:hover{background:var(--line)}
+#spMenu,#spTreeMenu,#spRecentMenu{position:fixed;z-index:60;display:grid;gap:4px;min-width:186px;max-width:min(280px,92vw);max-height:calc(100dvh - 16px);overflow:auto;padding:8px;border-radius:16px;border:1px solid var(--rule);background:var(--sheet);box-shadow:0 14px 34px #0000004d}
+#space :is(#spMenu,#spTreeMenu,#spRecentMenu)>.menuItem{display:flex;align-items:center;width:100%;height:auto;min-height:44px;padding:0 12px;border:0;border-radius:11px;background:var(--surface);color:var(--ink);font-size:15px;font-weight:660;text-align:left;text-decoration:none;transform:none}#space :is(#spMenu,#spTreeMenu,#spRecentMenu)>.menuItem::after{content:none}#space :is(#spMenu,#spTreeMenu,#spRecentMenu)>.menuItem:hover{background:var(--line)}
+#spaceBar #spTreeMore,#spaceBar #spRecentMore{position:relative;font-size:19px;line-height:1;background:color-mix(in srgb,var(--ink) 6%,transparent)}#spaceBar :is(#spTreeMore,#spRecentMore)::after{content:"";position:absolute;inset:-3px -2px -3px -4px}
 #mates{margin:0 10px 22px}#mates[hidden],#byDays[hidden],#plots[hidden],#spaceBar[hidden]{display:none}
 /* 칸 셋 */
 #spaceBar{display:grid;gap:12px;margin:0 0 26px}
-#spaceBar .spRow{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 16px}.spSide{display:flex;flex-wrap:wrap;gap:8px;margin-left:auto}
+#spaceBar .spRow{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 16px}.spSide{display:flex;flex-wrap:wrap;gap:8px;margin-left:auto;min-width:0;max-width:100%}
 #spaceBar .swap{background:none;max-width:100%;flex-wrap:wrap}#spaceBar .swap button{height:38px;padding:0 14px;border-radius:14px;font-size:15px;font-weight:680}#spaceBar .swap [aria-pressed=true]{background:color-mix(in srgb,var(--ink) 9%,transparent)}
 .spFindRow{display:flex;gap:9px;align-items:center;margin-top:12px}.spFindRow .reviewSearch{flex:1;max-width:520px}.spFindRow .line[aria-pressed=true]{background:var(--ink);color:var(--bg)}.spNone{grid-column:1/-1;padding:40px 0;text-align:center;color:var(--soft)}
 .reviewSearch{display:flex;align-items:center;gap:2px;flex:1;min-width:0;height:44px;padding:0 16px;border:1px solid var(--line);border-radius:23px}.reviewSearch:focus-within{border-color:var(--brand)}.reviewSearch input{width:100%;height:44px;margin:-1px 0;font-size:16px;letter-spacing:-.02em;outline:0}
@@ -108,4 +109,4 @@ html:not([data-more]) #space header :is(#spMore,#spGather),html:not([data-more])
 @media(orientation:portrait) and (max-height:700px){#composer #detail{gap:8px}#composer #sentence{height:48px;min-height:0}}
 
 @media(max-width:350px){#loveePage .loveeTop{gap:6px}#loveePage .loveeTop>.avatar{width:48px;height:48px;font-size:21px}}
-@media(max-width:359px){#space:lang(ko) .spSide{flex-wrap:wrap}}
+@media(max-width:480px){#space:lang(ko) .spSide{flex-wrap:wrap}}

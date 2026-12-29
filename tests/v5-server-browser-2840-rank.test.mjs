@@ -339,7 +339,7 @@ test('#3213 순위는 서버가 센 수만 쓴다: 기간 · 숨겨진 보석 ·
   // 길이 없는 옛 서버(404): 기간 단추를 보이지 않고, 다른 기간의 수로 채우지 않는다
   state.noRanks = true;
   await go('/v51/rank'); await p.locator('.rkNone').waitFor({ timeout: 15000 });
-  assert.match(await p.locator('.rkNone').innerText(), /아직 순위가 없어요[\s\S]*마음에 드는 순간에 하트를 누르면 여기에 올라와요/);
+  assert.match(await p.locator('.rkNone').innerText(), /아직 순위가 없어요[\s\S]*마음에 드는 순간에 공감을 누르면 여기에 올라와요/);
   assert.equal(await p.locator('.rkTopOne,.rkRows,.rkHeart').count(), 0, '다른 기간의 수로 채우지 않는다');
   assert.equal(await p.locator('.rkSpan button').count(), 0, '길이 없는 옛 서버에서는 기간 단추를 보이지 않는다');
   state.noRanks = false;
