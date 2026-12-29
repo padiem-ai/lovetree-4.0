@@ -20,7 +20,7 @@ const MEDIA_ICON={video:'<path d="M9 7l8 5-8 5Z"/>',photo:'<rect x="3" y="5" wid
 export const mediaPlaceholder=kind=>'data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180" viewBox="0 0 320 180"><rect width="320" height="180" fill="#f4efe6"/><g transform="translate(136 66)" fill="none" stroke="#8a7566" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">'+(MEDIA_ICON[kind]||MEDIA_ICON.text)+'</g></svg>');
 export const mediaSrc=(m,big=false)=>{
  const kind=mediaKind(m);
- if(kind==='youtube')return 'https://i.ytimg.com/vi/'+String(m?.id||'').replace(/[^\w-]/g,'')+'/'+(big?'hq720':'mqdefault')+'.jpg';
+ if(kind==='youtube'){const gid=globalThis.Gone51?.gray?.(m?.id);if(gid)return globalThis.Gone51.ART;return 'https://i.ytimg.com/vi/'+String(m?.id||'').replace(/[^\w-]/g,'')+'/'+(big?'hq720':'mqdefault')+'.jpg'}
  if(kind==='photo'){const src=safeMedia(m?.url);if(src)return src}
  const poster=safeMedia(m?.poster)||safeMedia(m?.mediaMetadata?.thumbnail);if(poster)return poster;
  return mediaPlaceholder(kind);
@@ -31,6 +31,7 @@ export function photo(m,big=false){
  const kind=mediaKind(m);
  if(kind==='youtube'){
   const id=String(m?.id||'').replace(/[^\w-]/g,'');
+  if(globalThis.Gone51?.gray?.(m?.id))return '<span class="frame"><img src="'+esc(globalThis.Gone51.ART)+'" draggable="false" alt=""></span>'
   return '<span class="frame"><img src="https://i.ytimg.com/vi/'+id+'/'+(big?'hq720':'mqdefault')+'.jpg"'+(big?' onerror="smallPic(this)" onload="this.naturalWidth<=120&&smallPic(this)"':'')+' draggable="false" alt=""></span>'
  }
  const src=mediaSrc(m,big),fb=mediaPlaceholder(kind);

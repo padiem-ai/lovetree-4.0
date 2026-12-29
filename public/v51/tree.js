@@ -130,6 +130,10 @@ const TreePage=(()=>{
  const flowBtn=$('say').querySelector('[data-strip=flow]');
  if(flowBtn){flowBtn.dataset.t='flowComments';flowBtn.textContent=T('flowComments')}
  let src='',tree=null,at=0,rows=[],rowsAt='',others=new Map(),moreRun=0,moreBusy=false,moreBad=false,turn=0,busy=false,wants=false,side='',big=false,trial='',jump=0,jumped=0,hush=false,talkLoading=false,talkFailed=false;
+ // 볼 수 없는 영상(디자인 11판 dead.js). 트리를 여는 것은 막지 않고, 연 뒤에 조금씩 확인한다.
+ let Gone=null;
+ const goneReady=import('/v51/gone-videos.js').then((m)=>{Gone=m;if(tree)applyGoneNow();return m},()=>null);
+ function applyGoneNow(){if(!tree||!Gone)return;const before=tree.moments.length,was=tree.moments.map(m=>!!m.gone).join();const t=Gone.fit(tree);if(t.moments.length!==before){at=clamp(at,0,t.moments.length-1);paint()}else if(t.moments.map(m=>!!m.gone).join()!==was)paint()}
  let loading=0,waiting=[];      // 트리를 읽는 동안 누른 단추는 잃지 않고 준비되면 그대로 한다
  let talkFocus='',talkFocused='',talkFocusScrolled=false;const replyOpen=new Set();
  let strip=readLocal('strip')==='memo'?'memo':'flow',stripWas=null,auto=readLocal('auto')!=='0',shuffled=readLocal('shuffle')==='1',deal=null,filmOn=false;
@@ -178,8 +182,9 @@ const TreePage=(()=>{
    end(){ended()},      // #3063 M4a-2: 지도의 [차례로] 는 넘길 때 재생기가 다음 카드로 옮겨 앉으므로, 공용 재생기의 시계가 이번 차례를 끝낸 뒤에 넘긴다
    fail(code){
      if(code==='video'||code==='photo'||code==='link'||code==='text'){screen.drop();LT.toast(T('mediaFailed'));return}
-     if(TikTok51.is(now())){screen.drop();const m=now();m.out=true;m.gone=code||1;paint();pass();return}      // #791 디자인 v7.12: 검은 오류 대신 남아 있는 것(담은 날 · 구간 · 한마디)을 보여 준다
-     screen.drop();now().out=true;paint();
+     const hide=(m,g)=>{for(const [k,v] of [['gone',g||1],['out',true]])try{Object.defineProperty(m,k,{value:v,enumerable:false,writable:true,configurable:true})}catch{}};
+     if(TikTok51.is(now())){screen.drop();const m=now();hide(m,code);paint();pass();return}      // #791 디자인 v7.12: 검은 오류 대신 남아 있는 것(담은 날 · 구간 · 한마디)을 보여 준다
+     screen.drop();{const m=now();Gone?.failed(m.id,code);hide(m,code)}paint();
      LT.toast(code===101||code===150?T('thisVideoCantPlayHere'):T('thisVideoIsntAvailable'));pass()
    }
  });
@@ -204,17 +209,19 @@ const TreePage=(()=>{
    // #2952-4: 섞어 보기(셔플) — 다음 순간을 무작위로 고른다(지금 것만 피한다).
    if(shuffled&&n>1&&both()){const l=seen().filter(i=>i!==at);if(l.length){pick(l[Math.floor(Math.random()*l.length)],true,true);return}}
    // 넓은 화면: 다음 순간이 없으면 멈춘다. ⋯ 의 [반복]을 켜면 처음으로 돈다
-   if(both()){const i=beside(1);if(i>=0)pick(i,true,true);else if(tree.mix&&n>1)pick(seen()[0],true,true);else{screen.pause();if(!(pk()&&Pk.end()))paint();document.dispatchEvent(new Event('lt-treedone'))}return}
-   if(shuffled&&n>1){let i=at;for(let k=0;k<8&&i===at;k++)i=Math.floor(Math.random()*n);return pick(i,true,true)}
+   if(both()){const i=beside(1);if(i>=0)pick(alive(i),true,true);else if(tree.mix&&n>1)pick(alive(seen()[0]),true,true);else{screen.pause();if(!(pk()&&Pk.end()))paint();document.dispatchEvent(new Event('lt-treedone'))}return}
+   if(shuffled&&n>1){let i=at;for(let k=0;k<8&&i===at;k++)i=Math.floor(Math.random()*n);return pick(alive(i),true,true)}
    // #3063 M4a-2: 마인드맵에서 이은 선이 있으면 이은 차례로 넘어간다(디자인 v6.17 shape.js 의 routeOf). 끝에서는 처음으로(#2951).
     const r=Order51.sort(tree,route()),q=r.indexOf(at);
-    if(q+1<n)pick(r[q+1],true,true);else if(n>1)pick(r[0],true,true);else screen.pause()
+    if(q+1<n)pick(alive(r[q+1]),true,true);else if(n>1)pick(alive(r[0]),true,true);else screen.pause()
  }
  // 앞 · 뒤: 고른 보는 순서대로 한 순간. 끝에서는 처음으로(#2951). 넘기기만 하고 영상은 눌러야 나온다.
  // 보이는 차례(느낌 하나만 보는 중이면 그 느낌의 순간들). 넓은 화면의 beside 는 갈 곳이 없으면 -1 이다.
  const seen=()=>{const k=TreeWide.only,r=Order51.sort(tree,route());return k===-1?r:r.filter(i=>Feel51.mood(tree.moments[i])===k)};
  const beside=(d,i=at)=>{const n=tree.moments.length;if(both()){const s=seen(),p=s.indexOf(i),q=p+d,m=s.length;if(p<0)return s[d>0?0:m-1]??-1;return s[q]??(m>1&&(loop||TreeWide.only!==-1)?s[(q+m)%m]:-1)}if(Order51.way(tree)==='put')return (i+d+n)%n;const r=Order51.sort(tree,route());return r[(r.indexOf(i)+d+n)%n]};
- const turnBy=d=>{const i=tree.moments.length>1?beside(d):-1;if(i>=0){pick(i,false);rest()}};
+ // 막힌 영상은 차례에서 건너뛴다(디자인 11판 tree.js 의 alive)
+ const alive=(i,d=1)=>{const r=seen(),n=r.length;let p=r.indexOf(i);if(p<0)return i;for(let k=0;k<n;k++){if(!tree.moments[r[p]].out)return r[p];p=(p+d+n)%n}return i};
+ const turnBy=d=>{const i=tree.moments.length>1?beside(d):-1;if(i>=0){pick(alive(i,d),false);rest()}};
  // 모양 안에서 넘길 때는 늘 돈다
  const around=(d,i)=>{if(!both())return beside(d,i);const s=seen(),p=s.indexOf(i);return s.length?s[((p<0?0:p+d)%s.length+s.length)%s.length]:i};
  function route(){
@@ -518,7 +525,7 @@ const TreePage=(()=>{
      await line;
      if(mark!==turn)return;
    }
-   let same=next===src&&!!tree,found=same&&tried?tree:await read(next,same);await seat11;
+   let same=next===src&&!!tree,found=same&&tried?tree:await read(next,same);if(Gone)found=Gone.fit(found);await seat11;
    if(mark!==turn)return;
    if(found&&found.key&&!found.mix&&Store.trees.some(x=>x&&x.key===found.key))found={...found,mine:true};      // 내 트리를 남의 트리로 잘못 알지 않는다
    if(theirs(found)&&found.moments.length){
@@ -577,7 +584,7 @@ const TreePage=(()=>{
     if(kept&&play&&!m.out&&TikTok51.is(m)&&screen.waiting)screen.press()
    }
    if(wants&&Store.nick)say.focus({preventScroll:true});
-   wants=false;if(!same)Limone.dared(tree)
+   wants=false;if(!same){Limone.dared(tree);const t=tree;setTimeout(()=>{if(tree===t&&Gone)Gone.scan(t)},1600)}
    // #3000 묶음 F: 내 트리는 감정의 길 표시(30·100·300)를 살피고, 남의 공유 주소로 열었으면 공유 상태(축하 모양)를 읽는다.
    if(!same){
     if(typeof Cheer!=='undefined')Cheer.check(tree);
@@ -603,7 +610,7 @@ const TreePage=(()=>{
    await flush();
    const found=unhid(await read(src,true));
    if(mark!==turn||!found?.moments.length)return;
-   tried=false;tree=found;at=Math.max(0,index(stay));frame();paint()
+   tried=false;tree=Gone?Gone.fit(found):found;at=Math.max(0,index(stay));frame();paint()
  }
  const canAdd=()=>!!tree&&tree.mine===true&&!tree.mix;
  const add=()=>Composer.open({tree});
@@ -985,15 +992,15 @@ const TreePage=(()=>{
  function tikStage(m){
    const stage=$('seeStage'),ms=tree.moments,tik=ms.some(x=>TikTok51.is(x)),tall=ms.filter(x=>x.vertical).length;
    stage.classList.toggle('tik',TikTok51.is(m));stage.classList.toggle('tikAll',tik&&tall===ms.length);stage.classList.toggle('tikMix',tik&&tall<ms.length);
-   const gone=TikTok51.is(m)&&!!m.gone;let g=$('seeGone');if(g)g.hidden=!gone;
+   const gone=!!m.gone;let g=$('seeGone');if(g)g.hidden=!gone;
    if(gone){
      if(!g){g=LT.el('div');g.id='seeGone';g.innerHTML='<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 58V30M32 40c-14 0-19-9-19-21 12 0 19 7 19 21ZM32 31c0-13 7-19 19-19 0 13-7 20-19 20M22 58h20"/></svg><b></b><small></small><p></p>';stage.append(g)}
-     g.querySelector('b').textContent=T('videoGoneMomentStays');g.querySelector('small').textContent=LT.list(m.at?new Date(m.at).toLocaleDateString(document.documentElement.lang||undefined,{year:'numeric',month:'long',day:'numeric'}):'',LT.time(m));g.querySelector('p').textContent=m.note||''
+     g.querySelector('b').textContent=T([101,150,153].includes(m.gone)?'thisVideoCantPlayHere':'videoGoneMomentStays');g.querySelector('small').textContent=LT.list(m.at?new Date(m.at).toLocaleDateString(document.documentElement.lang||undefined,{year:'numeric',month:'long',day:'numeric'}):'',LT.time(m));g.querySelector('p').textContent=m.note||''
    }
    if(!popBox)return;let b=popBox.querySelector('.bpGone');if(b)b.hidden=!gone;
    if(gone){
      if(!b){b=LT.el('div','bpGone');popBox.querySelector('.bpBox').append(b)}
-     const i=LT.el('img'),a=LT.el('a','yes',T('seeOnSite'));i.alt='';i.src=LT.lemon('sleep');a.href=m.openUrl||m.url;a.target='_blank';a.rel='noopener noreferrer';b.replaceChildren(i,LT.el('b','',T('videoGoneMomentStays')),LT.el('p','',m.note||m.videoTitle||''),a);b.hidden=false
+     const i=LT.el('img'),a=LT.el('a','yes',T('seeOnSite'));i.alt='';i.src=LT.lemon('sleep');a.href=m.openUrl||m.url;a.target='_blank';a.rel='noopener noreferrer';b.replaceChildren(i,LT.el('b','',T([101,150,153].includes(m.gone)?'thisVideoCantPlayHere':'videoGoneMomentStays')),LT.el('p','',m.note||m.videoTitle||''),a);b.hidden=false
    }
  }
  {const still=$('seeStill').firstElementChild;still.addEventListener('load',()=>{if($('seeStage').classList.contains('tik')||wide())$('seeStage').style.setProperty('--glow','url("'+still.src.replace(/"/g,'%22')+'")')})}
