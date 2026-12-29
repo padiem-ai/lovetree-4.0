@@ -138,6 +138,7 @@ const TreeWide=(()=>{
   if(old)w.append(el('span','long'+(love.n?' unseen':''),T('heart2')));
   else if(love.n)w.append(el('b','',String(love.n)));
   else w.append(el('span',ko?'txt':'long',ko?'트리 공감':T('heart2')));
+  if(old&&love.n)w.append(el('b','',String(love.n)));
   like.append(w);like.title=like.ariaLabel=T('loveThisTree')+(love.n?' '+love.n:'');like.setAttribute('aria-pressed',String(!!love.mine))
  }
  async function readLike(t){
