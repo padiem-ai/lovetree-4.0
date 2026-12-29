@@ -1,15 +1,16 @@
 // 따라 하기의 안무 담기(#3404): 내 영상과 유튜브 링크로 배우기. 영상은 이 화면의 캐릭터가 춤추는 것을 찍은 짧은 것이다(tests/fixtures/dance-one.webm).
-import test from 'node:test';
+import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { SLOW, opts, until, start, visitor, ready, moves } from './helpers/v51-dance.mjs';
 
 const CLIP = fileURLToPath(new URL('./fixtures/dance-one.webm', import.meta.url)), LEARN = /\/(_pose1|(_\w+\.)?(learn|eyes|people|find|solve|frames|many)\.js)/;
 
+// 배우기는 CI 에서 한 번에 1분이 넘는다. 두 번 배우는 것을 한 시험에 두면 170초를 넘겨서, 첫 시험이 배워 둔 화면을 다음 시험이 이어받는다
+const closers = []; let kept = null; after(async () => { for (const close of closers) await close(); });
+
 test('#3404 내 영상으로 배우기: 누를 때만 받고, 끊기면 다시 받고, 배우는 동안 밖으로 나가는 것이 없으며, 남는 것은 움직임뿐이다', opts(170000), async (t) => {
-  const { browser, origin } = await start(t), { p, errors, out, got, open } = await visitor(browser, origin, { width: SLOW ? 390 : 1366, height: 844, before: SLOW ? () => { localStorage.setItem('lt72.dance.lv2', '0'); } : undefined });
-  // 그림 장치가 없는 컴퓨터(CI)에서는 캐릭터를 그리는 일이 배우는 일의 시간을 빼앗는다(160초 → 72초). 거기서는 1초에 다섯 번만 그린다(dance-f 와 같다): 보는 것은 같다
-  if (SLOW) await p.context().addInitScript(() => { const raf = window.requestAnimationFrame.bind(window); window.requestAnimationFrame = (f) => setTimeout(() => raf(f), 200); });
+  const { browser, origin } = await start({ after: (close) => closers.push(close) }), { ctx, p, errors, out, got, open } = await visitor(browser, origin, { width: SLOW ? 390 : 1366, height: 844, before: SLOW ? () => { localStorage.setItem('lt72.dance.lv2', '0'); } : undefined });
   const sent = []; p.on('request', (r) => { if (r.method() !== 'GET' || r.postData()) sent.push(r.method() + ' ' + r.url()); });
   await open(); await ready(p); assert.deepEqual(got.filter((u) => LEARN.test(u)), [], '열 때는 배우는 것을 받지 않는다');
   // 한 파일이 끊긴다: 까닭을 말하고, 닫으면 추던 춤으로 돌아간다
@@ -27,11 +28,16 @@ test('#3404 내 영상으로 배우기: 누를 때만 받고, 끊기면 다시 �
   const left = await p.evaluate(async () => { const all = await new Promise((ok) => { const r = indexedDB.open('lt-dance'); r.onsuccess = () => { const q = r.result.transaction('d').objectStore('d').getAll(); q.onsuccess = () => { r.result.close(); ok(q.result); }; }; }); const [one] = all; return { n: all.length, keys: Object.keys(one).sort(), name: one.name, numbers: one.q instanceof Int16Array, media: Object.values(one).some((v) => v instanceof Blob || v instanceof ImageData || v instanceof HTMLElement), ls: Object.entries(localStorage).filter(([k, v]) => /dance-one/.test(k + v)).map(([k]) => k), peek: document.getElementById('workC').width }; });
   assert.deepEqual(left, { n: 1, keys: ['all', 'at', 'box', 'dur', 'fps', 'h', 'hand', 'J', 'name', 'q', 't0', 'T', 'yt'].sort(), name: 'dance-one', numbers: true, media: false, ls: [], peek: 1 });
   await until(p, () => document.getElementById('mine').textContent === '내 춤 1');
+  assert.deepEqual(errors, []); kept = { ctx, p, errors };
+});
+
+test('#3404 내 영상으로 배우기 이어서: 다시 열면 마지막에 보던 내 춤으로 열고, 다시 배우면 원본과 나란히 본다', opts(170000), async () => {
+  assert.ok(kept, '앞 시험이 배운 것이 있어야 한다'); const { ctx, p, errors } = kept;
   // 다시 열면 마지막에 보던 내 춤으로 연다
   await p.reload(); await ready(p); await until(p, () => document.getElementById('sub').textContent === 'dance-one'); await p.locator('#file').setInputFiles(CLIP); await p.waitForFunction(() => !document.getElementById('side').hidden, null, { timeout: 140000 });
   // 원본과 나란히
   const seen = () => p.locator('#side').isVisible(); assert.equal(await seen(), true); assert.equal(await p.locator('#pair').getAttribute('aria-pressed'), 'true'); await p.locator('#sideX').click(); assert.equal(await seen(), false); await p.locator('#pair').evaluate((b) => b.click()); assert.equal(await seen(), true); await moves(p);
-  assert.deepEqual(errors, []);
+  assert.deepEqual(errors, []); await ctx.close();      // 열어 둔 채로 두면 다음 시험이 느려진다
 });
 
 test('#3404 링크로 배우기: 공식 재생기로 틀고, 사용자가 화면을 공유해야 시작하며, 재생기 위에는 아무것도 없다. 휴대폰에서는 까닭을 말한다', opts(170000), async (t) => {
