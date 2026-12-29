@@ -77,7 +77,7 @@ function free(x, y, s, players, h = 0, strict = tight()) {
 }
 const FULL = '#composer:not([hidden]),#planting:not([hidden]),#mapAll:not([hidden]),#treePage.bigStage,#treePage.lpFull,#see.fs';
 const full = () => !!globalThis.Arcade?.on || root.classList.contains('popOn') || [...document.querySelectorAll(FULL)].some(shown);      // 안내 친구가 나오지 않는 때
-const busy = () => !root.classList.contains('up') || Ask51.on || !!document.querySelector('dialog[open]') || (shown($('reel')) && (innerWidth < 1001 || innerHeight < 601)) || shown($('loadFail'));
+const busy = () => !root.classList.contains('up') || Ask51.on || !!document.querySelector('dialog[open],#pointSay') || (shown($('reel')) && (innerWidth < 1001 || innerHeight < 601)) || shown($('loadFail'));
 // #3288: 휴대폰 그림책의 책등 위로만 비킨다. 한 면씩 넘길 때는 책등과 › 사이가 친구보다 좁을 수 있다.
 function liftBook() {
   // 끌었거나 쉬는 자리는 top으로 정하며, 그 자리는 건드리지 않는다.
@@ -136,7 +136,7 @@ function settle() {
   askBox.toggleAttribute('data-away', !!globalThis.Arcade?.on || root.classList.contains('popOn') || shown($('planting')) || !!document.querySelector('#see.fs'));      // 놀이판 · 심기 · 영상만 크게 볼 때는 비켜 있다가 돌아온다
   if (Ask51.on) watchCover();
   if (drag) return;
-   ball.hidden = false; if (busy() || !seat()) ball.hidden = true;
+  ball.hidden = false; if (busy() || !seat()) ball.hidden = true;
   if (ball.hidden || !ball.getClientRects().length) unsay();
 }
 // 화면이 바뀌면 다시 본다. 재생기가 친구 밑으로 들어오면 그 순간에 먼저 숨는다.
@@ -158,7 +158,7 @@ const ours = (n) => host.contains(n) || askBox.contains(n);
 new MutationObserver((list) => { if (list.some((m) => !ours(m.target))) { glance(); soon(); } }).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'hidden', 'open'] });
 new MutationObserver(() => soon()).observe(root, { attributes: true, attributeFilter: ['class'] });
 new MutationObserver(() => { if (innerWidth <= 760) settle(); }).observe(root, { attributeFilter: ['data-pb-open'] });
- addEventListener('resize', () => { glance(); soon(0); }); addEventListener('popstate', () => soon(0)); document.addEventListener('click', () => soon(250), true); document.addEventListener('load', () => soon(), true);
+addEventListener('resize', () => { glance(); soon(0); }); addEventListener('popstate', () => soon(0)); document.addEventListener('click', () => soon(250), true); document.addEventListener('load', () => soon(), true);
 document.addEventListener('scroll', () => {
   glance();      // 굴러온 재생기 위에 얹히지 않는다
   clearTimeout(timer); timer = setTimeout(settle, 160);
