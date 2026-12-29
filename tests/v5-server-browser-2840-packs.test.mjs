@@ -183,7 +183,7 @@ test('#3376 편 결과 화면: 시각 핀의 누름 칸은 44px 이고 재생기
   }
 });
 
-test('#1366 놀이 결과 화면의 [‹ 이전]은 넓은 화면에서 글자가 들어가는 65px 이고 제목·다른 단추와 겹치지 않는다', opts, async (t) => {
+test('#3376 놀이 결과 화면의 [‹ 이전]은 넓은 화면에서 글자가 들어가는 65px 이고 제목·다른 단추와 겹치지 않는다', opts, async (t) => {
   const { server, browser } = await start(t);
   for (const [width, height] of [[1366, 900], [1024, 768], [768, 1024]]) {
     const dev = await device(browser, server.origin, { width }), { p } = dev; await seen(p); await p.setViewportSize({ width, height });
