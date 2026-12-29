@@ -160,3 +160,51 @@ html.pkOnly #momentMenu a.menuItem{color:inherit;text-decoration:none}html.pkOnl
 #pkBar button{letter-spacing:-.04em}#pkFilm button,#pkZoom :is(button,span){letter-spacing:-.56px}#pkFilm>button b{letter-spacing:-.04em}#pkBar button{border-radius:22px}#pkBar button b{line-height:1}#pkFilm>button b{line-height:1.35}
 html body #treePage#treePage:is(.pkInn,.pocket) #treeTop#treeTop #treeName:not([hidden]){font-weight:815;letter-spacing:-.057em}
 #treePage.pkInn :is(#pkMore,#pkTake):has(+#treeSend:not([hidden])),#treePage.pkInn #pkTake:has(+#pkMore[hidden]+#treeSend:not([hidden])){margin-right:8px}
+
+/* #3376 휴대폰 속마음의 모양과 종류(11판 reel12.css 의 폰 규칙). 넓은 화면의 look12.css 와 같은 값이다. */
+.mkIn{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin:6px 0 2px;color:var(--ink)}
+.mkIn .rmKinds{margin:0;gap:9px}.mkIn .rmSw{width:30px!important;height:30px!important}.mkIn .rmSw:is([data-view=sub],[data-view=tv]){width:38px!important}
+:is(#pkNote,#pkMemo,.mkPaper,.pcMemo)[data-paper=pink]{--pp:#ffe0ea;--pi:#3b1f2a;--pl:#f3b9cb;--ps:#8a5568}
+:is(#pkNote,#pkMemo,.mkPaper,.pcMemo)[data-paper=sky]{--pp:#dcefff;--pi:#1b2c3b;--pl:#b3d5f0;--ps:#4d6b84}
+:is(#pkNote,#pkMemo,.mkPaper,.pcMemo)[data-paper=mint]{--pp:#dcf5e6;--pi:#1c3327;--pl:#b2dfc5;--ps:#4b735c}
+:is(#pkNote,#pkMemo,.mkPaper,.pcMemo)[data-paper=lilac]{--pp:#ebe2ff;--pi:#2c2142;--pl:#cdbcf3;--ps:#69598c}
+:is(#pkNote,#pkMemo,.mkPaper,.pcMemo)[data-paper=white]{--pp:#fff;--pi:#24211b;--pl:#e2ddd2;--ps:#6d675a}
+:is(#pkNote,#pkMemo,.mkPaper,.pcMemo)[data-paper=line]{--pp:#fffdf5;--pi:#2a2a33;--pl:#cfd9ea;--ps:#6a7185;--pg:repeating-linear-gradient(#0000 0 calc(var(--lh,1.7em) - 1px),#c3d2ea calc(var(--lh,1.7em) - 1px) var(--lh,1.7em))}
+:is(#pkNote,#pkMemo,.mkPaper,.pcMemo)[data-paper=grid]{--pp:#fbfdf8;--pi:#24302a;--pl:#d3e2d6;--ps:#62756a;--pg:linear-gradient(#cfe0d380 1px,#0000 1px),linear-gradient(90deg,#cfe0d380 1px,#0000 1px);--pz:18px 18px}
+:is(#pkNote,#pkMemo,.mkPaper,.pcMemo)[data-paper=flower]{--pp:#fdf7ec;--pi:#3a2a26;--pl:#ecd8c4;--ps:#806a5e;--pg:linear-gradient(#fdf7ecc7,#fdf7ec8f),url(/v51/limone/paper-flowers.webp);--pz:auto,cover}
+:is(#pkNote,#pkMemo,.mkPaper,.pcMemo)[data-paper=night]{--pp:#141736;--pi:#f4f2ff;--pl:#3a3f72;--ps:#b9b9de;--pg:radial-gradient(1.5px 1.5px at 18% 30%,#fff,#0000),radial-gradient(1.5px 1.5px at 62% 18%,#fff,#0000),radial-gradient(2px 2px at 82% 66%,#ffe9a8,#0000),radial-gradient(1.5px 1.5px at 36% 78%,#fff,#0000);--pz:170px 130px}
+#pkNote[data-view],#pkMemo[data-view],.mkPaper[data-view],.pcMemo[data-view]{background-color:var(--pp,#fff3b0);background-image:var(--pg,none);background-size:var(--pz,auto);color:var(--pi,#2b2718)}
+#pkNote[data-view=letter],#pkMemo[data-view=letter],.mkPaper[data-view=letter]{--pp:#fffdf5;--pi:#2a2a33;--pl:#cfd9ea;--ps:#6a7185}
+#pkNote[data-view=sub],#pkMemo[data-view=sub],.mkPaper[data-view=sub],.pcMemo[data-view=sub]{background-color:#0b0912;color:#e6dff5}
+#pkNote[data-view=tv],#pkMemo[data-view=tv],.mkPaper[data-view=tv]{--pp:#fff8dc;--pi:#1c1a10;--pl:#e5d8bb}
+#pkNote[data-view=sub] textarea,#pkNote[data-view=sub] .tmRow button{color:#e6dff5;background-color:#ffffff1a}
+#pkNote[data-view=sub] footer button:not(.pkDone){background-color:#ffffff1a;color:#e6dff5}
+#pkNote[data-view=sub] footer .pkDone{background:#ffb84d;color:#17141d}
+#pkNote .mkIn{padding:0 12px;margin:2px 0 4px}
+#pkNote .rmKinds{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0;padding:6px 14px;gap:9px}
+#pkNote .rmSw{width:30px!important;height:30px!important}#pkNote .rmSw:is([data-view=sub],[data-view=tv]){width:38px!important}
+#pkNote footer{align-items:center;flex-wrap:wrap;row-gap:6px}
+#pkNote footer .mkShapes{gap:0}
+#pkNote footer .mkShapes button{width:33px!important;padding:0!important;background:none!important}
+#pkNote footer .mkShapes button[aria-pressed=true]{background:color-mix(in srgb,var(--pi) 16%,#0000)!important}
+#pkNote footer .pkWide{width:38px;padding:0;display:grid;place-items:center}
+#pkNote .pkWide svg{width:18px;height:18px}
+#pkMemo .mkTop{flex-wrap:nowrap;gap:3px}
+#pkMemo .mkShapes{gap:3px}
+#pkMemo .mkShapes button{display:flex!important;justify-content:center;align-items:center;gap:5px;width:40px!important;height:36px!important;border-radius:18px!important}
+#pkMemo .mkShapes svg{flex:none;width:20px;height:20px}
+#pkMemo .mkShapes button[aria-pressed=true]{width:auto!important;padding:0 12px 0 10px!important;background:var(--lemon)!important;color:var(--on)!important}
+#pkMemo .mkShapes button[aria-pressed=true] span{display:block;font-size:14px;font-weight:740;letter-spacing:-.05em;white-space:nowrap}
+#pkMemo .mkTop>button{display:grid;place-items:center;width:38px;height:38px;margin:0;padding:0;border:0;border-radius:50%;background:none;color:inherit;font-size:17px;font-weight:700}#pkMemo .mkTop>button:first-of-type{margin-left:auto}
+#pkMemo .mkTop svg{width:20px;height:20px}
+#pkMemo .mkIn{padding:0;margin:0}
+#pkMemo .rmKinds{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;gap:8px;margin:0;padding:8px 12px 8px}
+#pkMemo .rmSw{width:30px!important;height:30px!important}#pkMemo .rmSw:is([data-view=sub],[data-view=tv]){width:36px!important}
+#pkMemo .rmAll{flex:none;height:30px;padding:0 11px!important}
+#pkMemo .mkPaper:not(.mkSub){margin:0 12px;border-radius:3px 3px 14px 3px;overflow:hidden;background-color:var(--pp,#ffe98f);background-image:var(--pg,none);background-size:var(--pz,auto);color:var(--pi,#2b2613)}
+#pkMemo[data-view=letter] .mkPaper{border-radius:3px;background-color:var(--pp,#fffdf5)}
+#pkMemo .mkPaper p{max-height:66px;min-height:0!important;padding:8px 14px 9px!important;font-size:16.5px!important;line-height:25px!important}
+#pkMemo .mkSub{width:auto;margin:2px 12px 0}
+.pcMemo.mkSub:not([hidden]){display:grid;width:calc(100% - 28px);min-height:46px;margin:0;-webkit-text-stroke:0;text-shadow:none}
+.pcMemo.mkSub[data-view=sub]:not([hidden]){background:#0b0912!important;padding:0 10px;border-radius:12px;box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--g2) 85%,#0000),0 5px 18px color-mix(in srgb,var(--g2) 30%,#0000)}
+#pkCine.opened #playbar{display:none!important}
