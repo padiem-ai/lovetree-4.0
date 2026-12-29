@@ -128,6 +128,7 @@ div.wheel img{display:block;width:100%;height:100%;object-fit:cover;border-radiu
 .lvStrip.lvStrip:is([data-n="2"],[data-n="1"]) .up img{scale:1}
 .lvName{position:relative;min-width:0;padding:0;text-align:left;font-size:19px;font-weight:800;letter-spacing:-.045em;line-height:1.3;overflow-x:clip;text-overflow:ellipsis;white-space:nowrap;background:none;color:var(--ink);border-radius:0}.lvName:hover{text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:1.5px}
 .lvName::after{content:"";position:absolute;inset:-13px 0 -7px}
+.crewOn{display:inline-block;margin-left:8px;padding:3px 9px;border-radius:12px;background:#ffe04d;color:#3a2c00;font-size:13px;font-style:normal;font-weight:720;letter-spacing:-.03em;line-height:1.3;vertical-align:middle;white-space:nowrap}
 :is(#lvBody,#browse) .lvOne .cardFollow{position:relative;padding:0;min-width:0;height:26px;font-size:15.5px;font-weight:780;background:none;color:var(--ink);white-space:nowrap;border:0;border-radius:0;box-shadow:inset 0 -7px color-mix(in srgb,var(--brand,#ffe04d) 75%,transparent)}:is(#lvBody,#browse) .lvOne .cardFollow[aria-pressed=true]{box-shadow:none;font-weight:620;color:var(--soft)}
 :is(#lvBody,#browse) .lvOne .cardFollow::after{inset:-13px 0 -5px -6px}
 :is(#loveesPage,#browse) .lvOne>.lvDots{position:relative;margin:-13px -10px -5px -12px}:is(#loveesPage,#browse) .lvOne>.lvDots svg{translate:0 4px}

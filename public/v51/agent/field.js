@@ -115,6 +115,25 @@ async function same(q){ if (!F) try { await ready(); } catch (e) { hint('상자�
   start(name + ' 모음', 0, {ids, near: [], part: false, say: (when ? when + '의 ' : '') + r.who + ' ' + ids.length + '개를 찾았어.'}); }
 $('f').onsubmit = e => { e.preventDefault(); hear($('i').value); };
 $('i').onfocus = () => { if (!PH) return; hint(''); };
+// 마이크: 누를 때만 듣는다. 브라우저가 받아 적어 준 글만 칸에 넣고, 소리는 우리 서버로 보내거나 남기지 않는다
+{ const SR = window.SpeechRecognition || window.webkitSpeechRecognition, m = $('mic');
+  if (m && SR && isSecureContext) { m.hidden = false; let r = null, cancel = false, quiet = false;
+    const off = () => { m.setAttribute('aria-pressed', 'false'); r = null; cancel = false; quiet = false; };
+    const lang = () => { const k = String((typeof Lang === 'object' && Lang.now) || document.documentElement.lang || 'ko').slice(0, 2).toLowerCase(); return ({ko:'ko-KR',en:'en-US',ja:'ja-JP',es:'es-ES',pt:'pt-BR',th:'th-TH'})[k] || k + '-' + k.toUpperCase(); };
+    const shut = () => { if (cancel || !r) return; cancel = true; const x = r; try { (x.abort || x.stop).call(x); } catch (e) { if (r === x) off(); } };
+    m.onclick = () => {
+      if (r) { quiet = true; const x = r; try { x.stop(); } catch (e) { if (r === x) off(); } return; }
+      let rec; try { rec = r = new SR(); } catch (e) { return; }
+      cancel = false; quiet = false; rec.lang = lang(); rec.interimResults = true; rec.maxAlternatives = 1; m.setAttribute('aria-pressed', 'true'); let t = '';
+      rec.onresult = e => { if (r !== rec) return; let s = ''; try { s = Array.from(e.results).map(x => x[0] && x[0].transcript || '').join(''); } catch (x) {} if (s) { t = s; $('i').value = t; } };
+      rec.onerror = e => { if (r !== rec || cancel || quiet) return; const c = e && e.error; hint(c === 'not-allowed' ? '마이크를 쓸 수 있게 허락해 주세요. 글로 적어도 돼요' : c === 'no-speech' ? '못 들었어요. 한 번 더 말해 주세요' : '지금은 말을 받아 적지 못해요. 글을 적어 주세요'); };
+      rec.onend = () => { if (r !== rec) return; const was = cancel; off(); if (was) return; if (t) { hint(''); hear(t); } else L.forEach(l => { if (!l.busy) face(l, 'hi'); }); };
+      try { rec.start(); } catch (e) { if (r === rec) off(); return; }
+      if (r === rec) { hint('듣고 있어요'); stopPlay(); L.forEach(l => { if (!l.busy) face(l, 'wow'); }); }
+    };
+    addEventListener('pagehide', shut); document.addEventListener('visibilitychange', () => { if (document.hidden) shut(); });
+  } else if (m) m.hidden = true;
+}
 
 // ── 처음 ─────────────────────────────────────
 const TIPS = ['영상 주소 붙이고 “이때 여상이 다 골라 줘”', '오타니 홈런, 관중석에서 본 것만', '손흥민 골 여러 눈으로', '에이티즈 산 직캠', '알바하는 사람의 하루', '페이커 마지막 한타', '여상이가 웃는 순간', '옛날 2세대 무대', '르세라핌 안무', '노리스 무전', '고양이', '스키즈 필릭스 직캠 열 개', '메시 말고 축구 관중석'];

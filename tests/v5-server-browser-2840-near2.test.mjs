@@ -81,7 +81,7 @@ test('#3376 나란히 보기: 한 칸은 200px 이상이고 소리는 하나이�
 test('#3376 자리에서: [꽂힌 4초]는 방금 그 4초를 다른 카메라에서 다시 보여 주고, 크게 보기는 위의 ‹ 와 ✕ 로 닫히며 고르기 줄이 영상 밖에 있다', opts(150000), async (t) => {
   const { browser, origin } = await start(t);
   for (const width of [1366, 390]) {
-    const { ctx, p, errors } = await visitor(browser, origin, { width, height: 844 }); await sit(p); assert.equal(await p.getByText('옆자리 초대').count(), 0, '아직 없는 기능');
+    const { ctx, p, errors } = await visitor(browser, origin, { width, height: 844 }); await sit(p); assert.equal(await p.locator('#invite9').isVisible(), false, '도구를 열기 전에는 옆자리 초대가 보이지 않는다');
     await p.evaluate(() => vip.p.seekTo(60)); const was = await p.evaluate(() => vip.s.at), song = await p.evaluate(() => vip.s.song); await p.locator('#more').click(); await p.locator('#tSpot').click(); await until(p, (s) => Math.abs(vip.s.song - (s - 3)) < 1.2, song);
     await p.waitForTimeout(2700); await p.evaluate(() => vip.p.seekTo(vip.p.getCurrentTime() + 4.5)); await until(p, (w) => vip.s.at !== w && !vip.s.busy, was); assert.ok(Math.abs(await p.evaluate(() => vip.s.song) - (song - 3)) < 2.5, '같은 4초로 돌아간다');
     await p.locator('#more').click(); assert.equal(await p.locator('#tSpot').getAttribute('aria-pressed'), 'true'); assert.equal(await p.locator('#tSpot').innerText(), '그만 돌리기'); await p.locator('#tSpot').click(); assert.equal(await p.locator('#tSpot').getAttribute('aria-pressed'), null);
