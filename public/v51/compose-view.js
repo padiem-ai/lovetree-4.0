@@ -85,7 +85,14 @@ export function view(){
    b.innerHTML=icon(playing?'pause':'play');
    const label=playing?T('pause'):T('play2');b.setAttribute('aria-label',label);b.title=label;b.removeAttribute('aria-pressed');
  }
- const choices=makeNode('div','examples');$('two').before(choices);
+ const choices=makeNode('div','examples');
+ const hint=makeNode('p');
+ hint.id='tapSay';
+ const line=T('cp_tapHint',{x:T('thisPartOnly')});
+ for(const part of line.split(/(\[[^\]]+\])/)){
+   hint.append(part.startsWith('[')?makeNode('b','',part):part)
+ }
+ $('two').before(hint,choices);
 
 // [담기] 를 누르는 그때마다 저장된다. tree 를 주면 그 트리에, 주지 않으면 내 트리(들어오지 않았으면 초안)에 남는다.
  // one 을 주면 순간 하나만 담아 one(순간) 으로 돌려주고 닫는다(놀이).
@@ -176,7 +183,9 @@ export function view(){
    const m=stack.at(-1),f=film;
    setTimeout(()=>{
      if(!on||saving||editing>=0||film!==f||stack.at(-1)!==m||!$('detail').hidden)return;
-     edit(stack.length-1);after=true;if(!Reach.quiet())Reach.put($('memo'))
+     edit(stack.length-1);
+     after=true;
+     if(innerWidth>innerHeight&&!Reach.quiet())Reach.put($('memo'))
    },reduced()?0:760)
  }
  // 고르는 단계로 돌아간다.
