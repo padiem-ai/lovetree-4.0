@@ -182,6 +182,7 @@ test('#3063 앞·뒤 단추: 모든 모양에서 넘기기만 하고 눌러야 �
     if (width <= 760) {      // 휴대폰은 창을 띄우지 않고 그 자리로 다가가 튼다
       await p.evaluate(() => document.getElementById('treeShape').lime.el.querySelector('[data-pick="1"]').click()); await playing(true); await press51(p, '#seeNext'); await until(p, () => TreePage.at === 2 && TreePage.playing); assert.equal(await p.locator('.bpSlot').count(), 0); await p.locator('#pkBar [data-k=shut]').click(); await playing(false); continue;
     }
+    if (await p.locator('#pointSay').isVisible().catch(() => false)) await p.locator('#pointSay').getByRole('button', { name: '나중에' }).click();
     await press51(p, '#seeBig'); await until(p, () => document.getElementById('treePage').classList.contains('bigStage'));
     await p.evaluate(() => document.getElementById('treeShape').lime.el.querySelector('[data-pick="1"]').click()); await playing(true);
     await p.locator('.bpNext').click(); await playing(false); assert.equal(await p.evaluate(() => TreePage.at), 2); await p.locator('.bpSlot .bpStill').waitFor();
