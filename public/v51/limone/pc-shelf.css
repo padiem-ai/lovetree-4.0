@@ -185,7 +185,7 @@
 .obPic{display:block;width:100%;aspect-ratio:16/9;max-height:100%;border-radius:6px;overflow:hidden;box-shadow:0 8px 20px #5a3c2a40;background:#e9dcc4}
 .obL.tall .obPic{width:auto;height:100%;aspect-ratio:9/16}
 .obPic img{width:100%;height:100%;object-fit:cover;display:block}
-.obNo{position:absolute;left:0;top:0;font:800 13px/1 inherit;color:var(--cover)}
+
 .obPlay>i{position:absolute;left:50%;top:50%;translate:-50% -50%;width:52px;height:52px;border-radius:50%;display:grid;place-items:center;background:#fff9;color:var(--cover);font-style:normal;font-size:20px;box-shadow:0 6px 18px #5a3c2a40;pointer-events:none}
 .obR{position:absolute;inset:9% 9%;display:flex;flex-direction:column;gap:10px;overflow:auto}
 .obR small{font:700 12px/1.2 inherit;color:#96735a;letter-spacing:.04em}
@@ -238,7 +238,7 @@
 .obBook::after{top:0;bottom:0}.obPage.left{border-radius:10px 0 0 10px}.obPage.right{border-radius:0 10px 10px 0}
 .obSheet{top:0;bottom:0;width:50%}.obSheet.turn-prev{left:0}.obGo.prev{left:4px}.obGo.next{right:4px}
 .shape.shelf.small .obR p{display:block;font-size:15px;line-height:1.55;margin:0}.shape.shelf.small .obR{inset:8% 9% 22%}.shape.shelf.small .obR h3{font-size:17px}
-.obPen{align-self:flex-start;height:32px;padding:0 13px;border:0;border-radius:12px;background:#4a3a3314;color:#4a3a33;font:700 14px/1 inherit;font-family:inherit;cursor:pointer}
+
 .ob .obBack{left:14px;top:14px;z-index:10}
 @media(max-width:560px){.obBook::after{left:0;right:0}.obPage.left{border-radius:10px 10px 0 0}.obPage.right{border-radius:0 0 10px 10px}.obSheet{left:0!important;right:0;width:auto;height:50%;bottom:auto}.obSheet.turn-prev{top:0}}
 /* 30차(130번): 표지 사진을 금박 안쪽 한가운데에 · 펼친 책은 책 비율로 · 왼쪽 영상, 오른쪽 내 메모, 영상 제목은 맨 아래 작게 */

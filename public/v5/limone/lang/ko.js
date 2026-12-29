@@ -524,6 +524,7 @@ globalThis.LANG={
  "shareSaveFail":"공유를 준비하지 못했어요. 잠시 뒤 다시 시도해 주세요.",
  "shareHalfDone":"트리는 공개됐고 링크도 생겼어요. 보던 모양은 아직 저장하지 못했어요",
  "shareLookSaved":"보던 모양도 저장했어요",
+ "shareNotVideo":"담을 수 있는 영상 주소가 아니에요",
  "revertUnsureAsk":"공유는 취소했어요. 남은 링크를 확인하지 못해 다른 링크가 있을 수 있어요. 트리를 어떻게 둘까요?",
  "shareLinkFieldLabel":"공유 링크 주소",
  "imageSavedOnly":"이미지를 저장했어요",
