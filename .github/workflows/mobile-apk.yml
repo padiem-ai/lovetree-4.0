@@ -1,10 +1,17 @@
 name: 러브트리 시험 APK
 on:
   workflow_dispatch:
-  push:
-    branches: ['**']
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - 'apps/mobile/**'
+      - '.github/workflows/mobile-apk.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'apps/mobile/**'
+      - '.github/workflows/mobile-apk.yml'
 permissions:
   contents: read
 concurrency:
@@ -39,11 +46,29 @@ jobs:
           npm ci --ignore-scripts --no-audit --no-fund
           npm run typecheck
           npm test
+      - name: NDK 판을 미리 받기(깨진 내려받기는 한 번만 다시)
+        run: |
+          npm run prebuild:android
+          ndk=$(grep -oE 'ndkVersion *= *"[0-9.]+"' android/build.gradle | grep -oE '[0-9]+(\.[0-9]+)+' | head -1)
+          if [ -z "$ndk" ]; then echo "android/build.gradle 에서 ndkVersion 을 찾지 못했습니다"; exit 1; fi
+          echo "NDK 판: $ndk"
+          sdkmanager_path=$(command -v sdkmanager 2>/dev/null) || true
+          if [ -z "$sdkmanager_path" ]; then sdkmanager_path=$(ls "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | head -1 || true); fi
+          if [ -z "$sdkmanager_path" ]; then sdkmanager_path="$ANDROID_HOME/tools/bin/sdkmanager"; fi
+          if [ ! -x "$sdkmanager_path" ]; then echo "sdkmanager 를 찾지 못했습니다: $sdkmanager_path"; exit 1; fi
+          install_ndk() {
+            "$sdkmanager_path" --sdk_root="$ANDROID_HOME" "ndk;$ndk" > "$RUNNER_TEMP/ndk-install.log" 2>&1 || true
+            test -f "$ANDROID_HOME/ndk/$ndk/source.properties" && grep -q "Pkg.Revision *= *$ndk" "$ANDROID_HOME/ndk/$ndk/source.properties"
+          }
+          if ! install_ndk; then
+            echo "NDK 내려받기가 실패했습니다. 깨진 파일을 지우고 한 번만 다시 받습니다."
+            rm -rf "$ANDROID_HOME/ndk/$ndk" "$ANDROID_HOME/.temp" "$ANDROID_HOME/.downloadIntermediates"
+            if ! install_ndk; then cat "$RUNNER_TEMP/ndk-install.log"; exit 1; fi
+          fi
       - name: 시험 서명으로 독립 실행 APK 만들기
         env:
           NODE_ENV: production
         run: |
-          npm run prebuild:android
           cd android
           # 개발 서버 없이 실행할 수 있도록 앱에 코드를 묶되 서명은 시험용만 허용한다.
           ./gradlew --no-daemon :app:assembleRelease
