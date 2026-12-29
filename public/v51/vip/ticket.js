@@ -27,7 +27,7 @@ window.VTicket = (function(){
   // ── 손에 든 티켓 ──
   function hold(s, done, back){
     if (on) return; closeWallet();
-    var o = el('div', 'tkHold'), t = el('div', 'hT'), M = el('div', 'hM'), S = el('div', 'hS'), P = el('i', 'hP'), mat = Math.min(4, Math.max(1, +read(MAT, 1) || 1)), up = innerWidth < 700 && innerHeight > innerWidth, W, H, seam, pts = [], p = 0, busy = false;
+    var stay, o = el('div', 'tkHold'), t = el('div', 'hT'), M = el('div', 'hM'), S = el('div', 'hS'), P = el('i', 'hP'), mat = Math.min(4, Math.max(1, +read(MAT, 1) || 1)), up = innerWidth < 700 && innerHeight > innerWidth, W, H, seam, pts = [], p = 0, busy = false;
     o.setAttribute('role', 'dialog'); o.setAttribute('aria-modal', 'true'); o.setAttribute('aria-label', VW('ticket5', {who: s.who, song: s.song})); o.style.setProperty('--c', s.look.col || '#fff');
     var ph = el('span', 'hPic'), tx = el('span', 'hTx'), im = el('img'); im.alt = ''; im.src = 'https://i.ytimg.com/vi/' + s.pic + '/hqdefault.jpg'; im.draggable = false; ph.append(im);
     tx.append(el('small', '', s.where), el('b', '', s.who), el('span', '', s.song), el('small', 'hDay', s.day)); M.append(ph, tx, el('i', 'hG'));
@@ -40,7 +40,7 @@ window.VTicket = (function(){
     var show9 = [], hint9 = function(){ if (RM || !S.animate) return; var n = first ? Infinity : 1, d = {duration: 2600, iterations: n, delay: 700, easing: 'ease-in-out'}, mv = up ? 'translate(0,40px)' : 'translate(84px,14px)', rr = up ? 5 : 7; hand.hidden = false; show9 = [hand.animate([{opacity: 0, transform: 'translate(0,0) scale(1.15)'}, {opacity: 1, transform: 'translate(0,0) scale(1)', offset: .22}, {opacity: 1, transform: 'translate(0,0) scale(.88)', offset: .32}, {opacity: 1, transform: mv + ' scale(.88)', offset: .72}, {opacity: 0, transform: mv + ' scale(1.05)', offset: .86}, {opacity: 0, transform: 'translate(0,0) scale(1.15)'}], d), S.animate([{rotate: '0deg'}, {rotate: '0deg', offset: .32}, {rotate: rr + 'deg', offset: .72}, {rotate: '0deg', offset: .92}, {rotate: '0deg'}], d)]; show9[0].onfinish = function(){ hand.hidden = true; }; }, unhint = function(){ show9.forEach(function(a){ a.cancel(); }); show9 = []; hand.hidden = true; }; hand.hidden = true;
     NAMES.forEach(function(n, i){ var b = btn('', '', function(){ mat = i + 1; write(MAT, mat); dress(); }, n); b.title = n; b.style.backgroundImage = 'url(' + PIC + (i + 1) + '.webp)'; mats.append(b); });
     foot.append(mats, btn('btn big', VW('tear'), auto));
-    o.append(btn('btn ghost hBack', VW('app53'), function(){ shut(); if (back) back(); }), t, say, foot); document.body.append(o); on = {el: o, shut: shut};
+    o.append(btn('btn ghost hBack', VW('app53'), function(){ shut(); if (back) back(); }), t, say, foot); document.body.append(o); on = {el: o, shut: shut}; stay = VStay(o, function(){ return o.isConnected; });
     function dress(){ t.dataset.m = mat; mats.querySelectorAll('button').forEach(function(b, i){ b.setAttribute('aria-pressed', i + 1 === mat); }); M.style.backgroundImage = 'url(' + PIC + mat + '.webp)'; S.style.backgroundImage = 'url(' + PIC + (mat === 1 ? 2 : mat) + '.webp)'; S.classList.toggle('lite', mat === 1); }
     // 크기와 찢어진 자리. 두 조각의 가장자리는 같은 점을 써서 붙어 있을 때 틈이 없다
     function size(){
@@ -65,12 +65,12 @@ window.VTicket = (function(){
     // 다 끊겼다: 반쪽은 지갑으로, 남은 표는 어두워지고 공연장이 열린다
     function off(){
       if (busy) return; busy = true; rip(.6, true); note(s.key, mat); o.classList.add('done'); var g = document.querySelector('.walGo'), r = S.getBoundingClientRect(), q = g && !g.hidden ? g.getBoundingClientRect() : {left: innerWidth - 90, top: 20, width: 70, height: 40}, x = q.left + q.width / 2 - r.left - r.width / 2, y = q.top + q.height / 2 - r.top - r.height / 2, rot = up ? 9 : 13;
-      var fin = function(){ if (g) { g.classList.add('got'); setTimeout(function(){ g.classList.remove('got'); }, 700); } if (on && on.el === o) { on = null; o.remove(); } done(); }; if (RM || !S.animate) { fin(); return; }
+      var fin = function(){ if (g) { g.classList.add('got'); setTimeout(function(){ g.classList.remove('got'); }, 700); } if (on && on.el === o) { on = null; o.remove(); stay(); } done(); }; if (RM || !S.animate) { fin(); return; }
       S.style.transformOrigin = '50% 50%'; S.animate([{transform: 'rotate(' + rot + 'deg)', opacity: 1}, {transform: 'translate(' + (up ? 0 : 46) + 'px,' + (up ? 46 : 10) + 'px) rotate(' + (rot + 5) + 'deg)', opacity: 1, offset: .32}, {transform: 'translate(' + x + 'px,' + y + 'px) rotate(-8deg) scale(.14)', opacity: .85}], {duration: 760, easing: 'cubic-bezier(.45,.05,.25,1)', fill: 'forwards'}); setTimeout(fin, 740);
     }
     // 기울이면 빛이 흐른다
     o.addEventListener('pointermove', function(e){ if (RM || dr || busy || e.pointerType === 'touch') return; var x = e.clientX / innerWidth - .5, y = e.clientY / innerHeight - .5; t.style.transform = 'rotateX(' + (-y * 9).toFixed(2) + 'deg) rotateY(' + (x * 11).toFixed(2) + 'deg)'; o.style.setProperty('--gx', (50 + x * 90).toFixed(1) + '%'); });
-    function shut(){ if (on && on.el === o) on = null; removeEventListener('resize', size); o.remove(); }
+    function shut(){ if (on && on.el === o) on = null; removeEventListener('resize', size); o.remove(); stay(true); }
     addEventListener('resize', size); dress(); size(); requestAnimationFrame(function(){ o.classList.add('in'); }); S.focus({preventScroll: true}); hint9();
   }
 
