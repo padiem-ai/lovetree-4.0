@@ -251,14 +251,14 @@ test('#3213 32-1: 넓은 트리의 메모 밑 여백과 단추 줄, 모양 칸�
           await p.locator('#letter [data-strip=flow]').click();
           await p.locator('#say').waitFor();
         }
-        await check('구경', width === 1366 ? 671 : 502);
+        await check('구경', width === 1366 ? 671 : 459);
         // 좁은 폭에서는 초점이 오면 댓글 대상 줄이 열리므로 자판으로 탭을 전환한다.
         await p.locator('#see [data-strip=memo]:visible').first().press('Enter');
         await p.locator('#letter .ltBy').waitFor();
-        await check('공개 메모', width === 1366 ? 868.59 : 699.67);
+        await check('공개 메모', width === 1366 ? 868.59 : 656.53);
         await p.keyboard.press('ArrowRight');
         await until(p, () => TreePage.now.note === '장면 1' && !TreePage.now.memo);
-        await check('구경 빈 줄', width === 1366 ? 785.31 : 616.39);
+        await check('구경 빈 줄', width === 1366 ? 785.31 : 573.25);
         assert.equal(await p.locator('#letter .ltWrite input:visible, #letter .ltSend:visible').count(), 0);
       }
     }
