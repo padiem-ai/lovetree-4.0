@@ -60,6 +60,9 @@ textarea#memo,textarea#memo.tall{width:100%;height:calc(2.7em + 30px);min-height
 @media(orientation:landscape) and (max-height:550px){#urlBox{height:42px;padding-inline:10px}#scene #tap,#scene #whole{height:40px;font-size:16px}#composer #inputs,#composer #detail{min-height:0}#scene #tap:before,#scene #whole:before{content:"";position:absolute;inset:-2px 0}}
 /* 링크를 넣기 전: 친구는 작게, 링크 칸을 크게(빈 화면 가운데) */
 #composer.empty #screen.blank:after{display:none}#composer.empty #writer{justify-content:safe center}#composer.empty #inputs{margin-block:-82px}@media(max-width:760px){#composer.empty #inputs{margin-block:-72px}}/* 다 들어가면 디자인의 자리 그대로. 화면이 낮거나 글자가 커서 넘치면 주소 칸 위의 빈 자리만 잘리고 주소 칸은 남는다 */
+#swapHint{display:none;text-wrap:balance;margin:0 0 12px;font-size:15px;line-height:1.5;color:var(--soft);text-align:center;word-break:keep-all}
+#inputs[data-swap="1"] #swapHint:not([hidden]){display:block}
+#screen[data-tall="1"]~#writer #swapHint{margin:0 0 4px;font-size:14px}
 #composer.empty #inputs{width:min(94%,720px);gap:22px;padding:28px clamp(18px,3vw,40px)}#composer.empty #inputs[data-has=""]:before{width:40px;margin-bottom:-6px}
 #composer.empty #urlBox{height:72px;border-radius:22px;padding-inline:22px;gap:14px;border-width:2px}#composer.empty #urlBox i{transform:scale(1.25)}#composer.empty #urlBox input{font-size:20px}
 @media(max-width:760px){#composer.empty #urlBox{height:60px;padding-inline:16px}#composer.empty #urlBox input{font-size:17px}#composer.empty #inputs{padding:20px 14px}}

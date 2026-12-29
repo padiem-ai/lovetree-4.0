@@ -153,7 +153,7 @@ export async function first(text) {
 export function dig(label, list, id = '') {
   const l = H.once(H.known(list.filter((x) => /^[\w-]{11}$/.test(x.m?.id || '') && !x.m.out && !x.m.gone && !globalThis.Gone51?.has?.(x.m.id) && x.t?.key).map((x) => ({ m: x.m, t: x.t, mine: !!x.t.mine })))), rnd = H.mix(l), out = [], push = (x, why) => { if (x && out.length < 4 && !out.some((r) => r.src === x)) out.push(H.row(x, why)); }, q = label + ' 순간 골라 줘', put = H.api().put;
   if (!l.length) { put(q, '아직 맞는 순간이 없어. 조금 다르게 말해 줄래?'); return; }
-  push(rnd.find((x) => x.mine && x.m.memo), '네가 속마음을 적은 순간'); push(rnd.find((x) => x.mine), '네가 담은 순간'); push(l.filter((x) => !x.mine && x.m.likes > 0).sort((a, b) => b.m.likes - a.m.likes)[0], '러비들이 마음을 많이 누른 순간');
+  push(rnd.find((x) => x.mine && x.m.memo), '네가 속마음을 적은 순간'); push(rnd.find((x) => x.mine), '네가 담은 순간'); push(l.filter((x) => !x.mine && x.m.likes > 0).sort((a, b) => b.m.likes - a.m.likes)[0], '러비들이 공감을 많이 누른 순간');
   for (const x of rnd) push(x, Feel51.feelWord(x.m) || x.t.name);
   const feels = [0, 1, 2, 3, 4].map((k) => [k, l.filter((x) => Feel51.mood(x.m) === k)]).filter((x) => x[1].length > 1 && x[1].length < l.length).sort((a, b) => b[1].length - a[1].length).slice(0, 3), mate = new Map();
   if (id) for (const x of l) { const w = H.of(x); if (w.length < 4) for (const p of w) if (p !== id && !Folks.isGroup(p)) mate.set(p, (mate.get(p) || 0) + 1); }

@@ -136,7 +136,7 @@ test('#3213 39: 순간 단추 줄 — 언제 누구 · 삭제와 되돌리기 ·
   const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev; await dev.go('/v51/'); const key = await save(dev, make(3, (i) => i ? {} : { memo: '그대로 남을 메모', ticks: [{ line: 0, t: 12 }] }), 'mind'); await server.publish({ subjectId: 'subject-a', treeId: key, shareId: SHARE }); await open51(dev, key);
   const row = () => p.evaluate(() => [...document.querySelectorAll('#seeActs > *')].flatMap((e) => e.id === 'ghostActs' ? [...e.children] : [e]).filter((e) => e.getClientRects().length).map((e) => e.innerText.replace(/\s+/g, ' ').trim() || e.ariaLabel));
   await until(p, () => !document.getElementById('seeSwap').hidden);      // 영상 바꾸기는 ease51.js 를 받은 뒤에 나온다
-  assert.deepEqual(await row(), ['원본 보기', '마음', '이어 보기 켬', '영상 바꾸기', '가위 편집', '언제 · 누구', '지우기', '⋯']);
+  assert.deepEqual(await row(), ['원본 보기', '공감', '이어 보기 켬', '영상 바꾸기', '가위 편집', '언제 · 누구', '지우기', '⋯']);
   for (const w of [1366, 768]) { await p.setViewportSize({ width: w, height: w === 768 ? 1024 : 900 }); await p.waitForTimeout(200); await clean51(dev, w + ' 순간 단추 줄', '#seeActs'); } await p.setViewportSize({ width: 1366, height: 900 });
   await press51(p, '#seeMenu'); assert.deepEqual((await p.locator('#momentMenu button').allInnerTexts()).slice(0, 3), ['순간 고치기', '다른 트리로 옮기기', '목록에 담기'], '단추 줄에 나온 것은 ⋯ 에 두 번 두지 않는다'); await p.keyboard.press('Escape');
   // 놀이 그림으로 보는 트리(.scened)에서는 단추 줄의 넷이 숨는다. 그때는 [언제 · 누구]와 [지우기]가 ⋯ 안에 있다

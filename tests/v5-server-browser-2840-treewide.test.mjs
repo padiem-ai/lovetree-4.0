@@ -48,8 +48,11 @@ test('#3213 32 · 34: 내 트리의 머리와 재생바 — 차례 · 재생기 
   // 영상 전체: 처음부터, 다시 누르면 구간만
   await p.locator('#segWhole').click(); await until(p, () => TreePage.playing && TreePage.time < 6); assert.equal(await p.locator('#segWhole').getAttribute('aria-pressed'), 'true');
   await p.locator('#segWhole').click(); await until(p, () => TreePage.playing && TreePage.time >= 13); assert.equal(await p.locator('#segWhole').getAttribute('aria-pressed'), 'false');
-  // 소리 끄기는 새로 고쳐도 남고 휴대폰에는 번지지 않는다
-  assert.equal(await p.locator('#seeSound').innerText(), '소리 끄기'); await press51(p, '#seeSound'); assert.equal(await p.locator('#seeSound').innerText(), '소리 켜기'); await press51(p, '#seeSound');
+  // 넓은 화면: 소리가 켜지면 소리 단추가 사라지고, 메뉴에서 끄면 다시 [소리 켜기]가 나온다
+  assert.equal(await p.locator('#seeSound').isVisible(), false);
+  await press51(p, '#seeMenu'); const offSound = p.locator('#momentMenu .menuItem', { hasText: '소리 켜기' }); assert.equal(await offSound.getAttribute('aria-pressed'), 'true'); await offSound.click();
+  assert.equal(await p.locator('#seeSound').isVisible(), true); assert.equal(await p.locator('#seeSound').innerText(), '소리 켜기');
+  await press51(p, '#seeSound'); assert.equal(await p.locator('#seeSound').isVisible(), false);
   // 이어 보기를 끄면 구간 끝에서 멈추고, 켜면 다음으로, 마지막에서는 멈춘다
   await p.locator('#seeAuto').click(); assert.match(await p.locator('#seeAuto').innerText(), /끔$/); await p.evaluate((k) => TreePage.play(k), id(1)); await until(p, () => TreePage.playing); await p.evaluate(() => TreePage.seek(21.7)); await until(p, () => !TreePage.playing); assert.equal(await p.evaluate(() => TreePage.at), 1);
   await p.locator('#seeAuto').click(); await p.evaluate((k) => TreePage.play(k), id(4)); await until(p, () => TreePage.playing); await p.evaluate(() => TreePage.seek(21.7)); await until(p, () => TreePage.at === 5 && TreePage.playing); await p.evaluate(() => TreePage.seek(21.7)); await until(p, () => !TreePage.playing); assert.equal(await p.evaluate(() => TreePage.at), 5, '끝에서 처음으로 돌지 않는다');

@@ -19,7 +19,7 @@ const up = (p) => until(p, () => typeof Store === 'object' && document.documentE
 const go = async (dev, path = '/v51/') => { await dev.go(path); await up(dev.p); };
 const open = async (p, ...to) => { await p.evaluate(() => Mine.open()); for (const k of to) await (await turnTo(p, '[data-to=' + k + ']')).click(); };
 // 스위치가 있는 갈래로 가서 그 장까지 넘긴다
-const IN = { '이어 보기': 'play', '흐르는 댓글': 'play', '만지는 소리': 'play', '영상 소리': 'play', '안내 리모네가 돌아다니게': 'pal', '구석에 덕질친구 두기': 'pal', 댓글: 'news', 마음: 'news', 퍼감: 'news', 팔로우: 'news' };
+const IN = { '이어 보기': 'play', '흐르는 댓글': 'play', '만지는 소리': 'play', '영상 소리': 'play', '안내 리모네가 돌아다니게': 'pal', '구석에 덕질친구 두기': 'pal', 댓글: 'news', 공감: 'news', 퍼감: 'news', 팔로우: 'news' };
 const sw = async (p, name) => { await setAt(p, IN[name]); return turnTo(p, p.locator('#mine .mnSw', { hasText: name })); };
 const isOn = async (p, name) => (await (await sw(p, name)).getAttribute('aria-pressed')) === 'true';
 const DOTS = '.mnDots button';      // 장을 나타내는 점은 디자인 크기 그대로 둔다. 같은 일을 하는 44px 단추(‹ 앞으로 · 다음 ›)가 양옆에 있다
@@ -28,7 +28,7 @@ test('#3213 19 · 20 내 메뉴와 설정: 디자인의 차례, 화면 친구는
   const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 390 }), { p } = dev;
   await go(dev); await open(p);
   assert.deepEqual(await p.locator('#mine .mnLi span').allTextContents(), ['내 성적표', '내 체험', '내 친구와 취향', '전체 화면으로 보기', '설정', '도움말', '나가기']);
-  assert.deepEqual(await p.locator('#mine .mnTile span').allTextContents(), ['나를 팔로우', '내가 팔로우', '마음 누른 순간', '내가 쓴 댓글'], '네 칸');
+  assert.deepEqual(await p.locator('#mine .mnTile span').allTextContents(), ['나를 팔로우', '내가 팔로우', '공감 누른 순간', '내가 쓴 댓글'], '네 칸');
   assert.equal(await p.locator('#mine', { hasText: /포인트|출석/ }).count(), 0, '포인트는 숨긴 채로 둔다');
   await setAt(p, 'screen'); await p.locator('#mine .mnPals [data-id=laugh]').click();
   assert.deepEqual(await p.evaluate(() => [Brand.pin, Brand.now, localStorage.getItem('lt72.brandPin'), document.querySelector('#brandChoices [data-friend=laugh]').getAttribute('aria-pressed')]), ['laugh', 'laugh', 'laugh', 'true'], '로고 옆 고르기와 같은 값');
@@ -36,9 +36,9 @@ test('#3213 19 · 20 내 메뉴와 설정: 디자인의 차례, 화면 친구는
   await p.locator('#mine .mnBack').click();
   assert.deepEqual(await p.locator('#mine .mnLi span').allTextContents(), ['화면', '공개 범위', '재생', 'AI 와 친구', '속마음', '취향과 기록', '체험', '나라', '알림', '안전', '언어와 안내'], '갈래 열하나');
   const all = []; for (const k of ['play', 'pal', 'news']) { await setAt(p, k); all.push(...await p.locator('#mine .mnSw span').allTextContents()); }
-  assert.deepEqual(all, ['이어 보기', '만지는 소리', '영상 소리', '안내 리모네가 돌아다니게', '구석에 덕질친구 두기', '댓글', '마음', '퍼감', '팔로우'], '기능이 없는 스위치는 두지 않는다');
+  assert.deepEqual(all, ['이어 보기', '만지는 소리', '영상 소리', '안내 리모네가 돌아다니게', '구석에 덕질친구 두기', '댓글', '공감', '퍼감', '팔로우'], '기능이 없는 스위치는 두지 않는다');
   await setAt(p, 'open'); assert.equal(await p.locator('#mine .mnPick', { hasText: '새 트리' }).locator('[aria-pressed=true]').textContent(), '나만 보기', '처음 값');
-  const flips = ['이어 보기', '영상 소리', '안내 리모네가 돌아다니게', '마음'], was = {};
+  const flips = ['이어 보기', '영상 소리', '안내 리모네가 돌아다니게', '공감'], was = {};
   for (const n of flips) { was[n] = await isOn(p, n); await (await sw(p, n)).click(); assert.equal(await isOn(p, n), !was[n], n); }
   assert.deepEqual(await p.evaluate(() => [Volume.now, Limo51.resting(), localStorage.getItem('lt72.pal2.rest')]), [0, true, '1'], '바로 바뀐다');
   await go(dev); for (const n of flips) assert.equal(await isOn(p, n), !was[n], n + ': 새로 고쳐도 남는다');
@@ -102,7 +102,7 @@ test('#3213 05 · 06 종: 나에게 · 팔로우 · 공지사항, 팔로우 소�
   await p.route('**/api/community/my-news?v51=1', (r) => r.fulfill({ json: { lines: [['l1', '2026-12-24'], ['l2', '2026-12-23']].map(([id, d]) => ({ id, kind: 'heart', treeId: key, momentId: first, count: 2, actorHandles: ['tester_b'], lastAt: d + 'T03:00:00Z' })), lastReadAt: null } }));
   await bell.click(); await until(p, () => /4명이/.test(document.querySelector('#bellPop .news b')?.textContent)); assert.equal(await pop.locator('.news').count(), 1); await p.keyboard.press('Escape');
   await p.unroute('**/api/community/my-news?v51=1');
-  await (await sw(p, '마음')).click(); await p.locator('#mine .mnX').click(); await bell.click(); await until(p, () => document.querySelectorAll('#bellPop .news').length === 1); assert.match(await pop.locator('.news b').textContent(), /팔로우해요/, '끈 종류는 나오지 않는다'); await p.keyboard.press('Escape');
+  await (await sw(p, '공감')).click(); await p.locator('#mine .mnX').click(); await bell.click(); await until(p, () => document.querySelectorAll('#bellPop .news').length === 1); assert.match(await pop.locator('.news b').textContent(), /팔로우해요/, '끈 종류는 나오지 않는다'); await p.keyboard.press('Escape');
   // 5 의 종은 전과 같다: 팔로우 소식이 없다
   await a.go('/v5/'); await up(p); assert.deepEqual((await p.evaluate(() => account.news())).map((n) => [n.kind, 'nth' in n, 'many' in n]), [['like', false, false]], '/v5/ 의 소식 모양은 그대로');
   assert.deepEqual([a.errors, b.errors], [[], []]);

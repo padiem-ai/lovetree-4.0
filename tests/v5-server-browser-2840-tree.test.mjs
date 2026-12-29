@@ -153,7 +153,7 @@ test('#2898 화면: v5 댓글 입력이 1000자까지 허용하고 60자를 넘�
 
   // 트리 댓글: 1000자까지 열리고 60자를 넘는 글이 그대로 저장된다.
   await a.go('/v5/tree?t=' + keyA);
-  await a.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.getElementById('seeLike').textContent === '마음' && !document.getElementById('seeLike').hidden, null, { timeout: 20000 });
+  await a.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.getElementById('seeLike').textContent === '공감' && !document.getElementById('seeLike').hidden, null, { timeout: 20000 });
   assert.equal(await a.p.evaluate(() => document.getElementById('sayText').maxLength), 1000, '트리 댓글 입력 1000자');
   const longTree = 'This is a much longer English comment that easily goes past the old sixty character limit, so I can finish my whole thought on LoveTree 5 without being cut off.';
   assert.ok(longTree.length > 60 && longTree.length <= 1000);
@@ -196,18 +196,18 @@ test('#2950 화면: 나만 보기 트리에서 누른 마음이 저장되고 새
   const likeState = () => a.p.evaluate(() => ({ text: document.getElementById('seeLike').textContent, pressed: document.getElementById('seeLike').getAttribute('aria-pressed'), toast: document.getElementById('toast').textContent }));
 
   await a.go('/v5/tree?t=' + key);
-  await a.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.getElementById('seeLike').textContent === '마음' && !document.getElementById('seeLike').hidden, null, { timeout: 20000 });
+  await a.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.getElementById('seeLike').textContent === '공감' && !document.getElementById('seeLike').hidden, null, { timeout: 20000 });
   assert.equal(await a.p.evaluate(() => TreePage.tree.open), false, '나만 보기 트리');
   await press51(a.p, '#seeLike');
-  await a.p.waitForFunction(() => document.getElementById('seeLike').textContent === '마음 1' && document.getElementById('seeLike').getAttribute('aria-pressed') === 'true', null, { timeout: 20000 });
+  await a.p.waitForFunction(() => document.getElementById('seeLike').textContent === '공감 1' && document.getElementById('seeLike').getAttribute('aria-pressed') === 'true', null, { timeout: 20000 });
   assert.ok(!(await likeState()).toast.includes('다시 시도'), '실패 안내가 뜨지 않는다');
   await a.p.reload({ waitUntil: 'load' });
-  await a.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.getElementById('seeLike').textContent === '마음 1' && document.getElementById('seeLike').getAttribute('aria-pressed') === 'true', null, { timeout: 20000 });
+  await a.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.getElementById('seeLike').textContent === '공감 1' && document.getElementById('seeLike').getAttribute('aria-pressed') === 'true', null, { timeout: 20000 });
   await press51(a.p, '#seeLike');
-  await a.p.waitForFunction(() => document.getElementById('seeLike').textContent === '마음' && document.getElementById('seeLike').getAttribute('aria-pressed') === 'false', null, { timeout: 20000 });
+  await a.p.waitForFunction(() => document.getElementById('seeLike').textContent === '공감' && document.getElementById('seeLike').getAttribute('aria-pressed') === 'false', null, { timeout: 20000 });
   await a.p.reload({ waitUntil: 'load' });
-  await a.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.getElementById('seeLike').textContent === '마음' && document.getElementById('seeLike').getAttribute('aria-pressed') === 'false', null, { timeout: 20000 });
-  assert.deepEqual(await likeState().then((s) => [s.text, s.pressed]), ['마음', 'false'], '다시 누르면 꺼지고 새로고침에도 꺼져 있다');
+  await a.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.getElementById('seeLike').textContent === '공감' && document.getElementById('seeLike').getAttribute('aria-pressed') === 'false', null, { timeout: 20000 });
+  assert.deepEqual(await likeState().then((s) => [s.text, s.pressed]), ['공감', 'false'], '다시 누르면 꺼지고 새로고침에도 꺼져 있다');
   assert.deepEqual(a.errors, []);
 });
 
@@ -1140,10 +1140,10 @@ test('#3075 공개 트리 마음: AI 회원·사람 회원 트리·순간 여럿
   };
   for (const [share, name] of [[SHARE_AI, 'AI 트리'], [SHARE_H, '사람 트리']]) {
     await openShare(share, name);
-    assert.deepEqual(await readLike().then((s) => [s.text, s.pressed]), ['마음', 'false'], name + ': 처음에는 마음 0');
+    assert.deepEqual(await readLike().then((s) => [s.text, s.pressed]), ['공감', 'false'], name + ': 처음에는 마음 0');
     await press51(p, '#seeLike');
     await p.waitForFunction(() => document.getElementById('seeLike').getAttribute('aria-pressed') === 'true', null, { timeout: 8000 });
-    assert.deepEqual(await readLike().then((s) => [s.text, s.pressed]), ['마음 1', 'true'], name + ': 누르면 마음 1');
+    assert.deepEqual(await readLike().then((s) => [s.text, s.pressed]), ['공감 1', 'true'], name + ': 누르면 마음 1');
     // 순간 여럿: 다음 순간에서도 따로 눌리고, 돌아오면 처음 순간의 마음이 남아 있다.
     await press51(p, '#seeNext');
     await p.waitForFunction(() => TreePage.at === 1, null, { timeout: 5000 });
@@ -1162,12 +1162,12 @@ test('#3075 공개 트리 마음: AI 회원·사람 회원 트리·순간 여럿
   await press51(p, '#seeLike');
   await p.waitForFunction(() => document.getElementById('seeLike').getAttribute('aria-pressed') === 'true' && !document.getElementById('seeLike').hasAttribute('aria-busy'), null, { timeout: 8000 });
   assert.equal(reactionHits.length - beforeHits, 1, '연속 누름: 서버 요청은 한 번만');
-  assert.deepEqual(await readLike().then((s) => [s.text, s.pressed]), ['마음 1', 'true'], '연속 누름: 결과는 한 번 켜짐');
+  assert.deepEqual(await readLike().then((s) => [s.text, s.pressed]), ['공감 1', 'true'], '연속 누름: 결과는 한 번 켜짐');
   delayMs = 0;
   // 서버 거절: 이유를 알리고 누르기 전 상태로 되돌린다.
   const cases = [
     [401, '다시 로그인해 주세요', 'true'],
-    [403, '지금은 이 순간에 마음을 누를 수 없어요', 'true'],
+    [403, '지금은 이 순간에 공감을 누를 수 없어요', 'true'],
     [404, '이 순간을 찾을 수 없어요. 새로고침한 뒤 다시 눌러 주세요', 'true'],
     [429, '잠시 뒤에 다시 눌러 주세요', 'true']
   ];
@@ -1178,7 +1178,7 @@ test('#3075 공개 트리 마음: AI 회원·사람 회원 트리·순간 여럿
     await p.waitForFunction((want) => (document.getElementById('toast')?.textContent || '').includes(want), text, { timeout: 8000 });
     const st = await readLike();
     assert.equal(st.pressed, before, code + ': 거절되면 원래 상태로 되돌린다');
-    assert.equal(st.text, '마음 1', code + ': 거절되면 숫자도 되돌린다');
+    assert.equal(st.text, '공감 1', code + ': 거절되면 숫자도 되돌린다');
     assert.ok(st.toast.includes(text), code + ': 이유 안내 — ' + st.toast);
     reject = 0;
   }

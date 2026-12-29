@@ -1006,8 +1006,11 @@ test('#3215 최근 본: 이 기기에 회원마다 따로 남고, 회원이 바�
   assert.deepEqual(await p.evaluate(() => [Store.nick !== 'tester_a', Recent.list(), !!document.querySelector('.ltEmpty')]), [true, [], true]);
   await dev.ctx.clearCookies(); await dev.go('/v51/'); await p.waitForFunction(() => document.documentElement.classList.contains('up')); assert.deepEqual(await p.evaluate(() => [Store.nick, Recent.list()]), ['', []], '나가면 없다');
   await dev.ctx.addCookies([{ name: 'lt5test', value: 'subject-a', url: server.origin }]); await spaceOpen(dev); assert.equal(await p.evaluate(() => Recent.list().length), 2);
-  await p.locator('#spMore').click(); await p.locator('#spForget').click(); assert.equal(await p.evaluate(() => Recent.list().length), 0); assert.match(await p.locator('#toast').innerText(), /최근 본 기록을 삭제했어요/);
-  await p.locator('#toast button').click(); assert.equal(await p.evaluate(() => Recent.list().length), 2, '되돌리기'); await p.locator('#spMore').click(); await p.locator('#spForget').click();
+  await tabTo(p, '최근 본'); await p.locator('#spRecentMore').waitFor();
+  await p.locator('#spRecentMore').click(); await p.locator('#spForget').click(); await p.locator('#ask[open]').waitFor(); assert.equal(await p.evaluate(() => Recent.list().length), 2, '묻는 동안에는 지우지 않는다');
+  await p.locator('#askNo').click(); assert.equal(await p.evaluate(() => Recent.list().length), 2, '그만두면 그대로 남는다');
+  await p.locator('#spRecentMore').click(); await p.locator('#spForget').click(); await p.locator('#askYes').click(); assert.equal(await p.evaluate(() => Recent.list().length), 0); assert.match(await p.locator('#toast').innerText(), /최근 본 기록을 삭제했어요/);
+  await p.locator('#toast button').click(); assert.equal(await p.evaluate(() => Recent.list().length), 2, '되돌리기'); await p.locator('#spRecentMore').click(); await p.locator('#spForget').click(); await p.locator('#askYes').click();
   assert.equal(await p.evaluate(() => Object.keys(localStorage).some((k) => k.startsWith('lt72.recent.'))), false, '남은 것이 없다'); assert.deepEqual(dev.errors, []);
 });
 
@@ -1018,7 +1021,7 @@ test('#3215 [⋯]: 디자인에 없는 기능에 모두 닿고, 닫으면 [⋯]�
   const more = p.locator('#spMore'), focus = () => p.evaluate(() => document.activeElement?.id);
   for (const [width, height] of SIZES) {
     await p.setViewportSize({ width, height }); await more.click(); await p.locator('#spMenu').waitFor();
-    assert.deepEqual(await p.locator('#spMenu > :visible').allTextContents(), ['새 폴더', '한꺼번에 정리', '내 재생목록', '보낸 이야기책', '최근 삭제', '북마크 가져오기', '러브트리 4.1'], width + ' 모아 둔 기능');
+    assert.deepEqual(await p.locator('#spMenu > :visible').allTextContents(), ['한꺼번에 정리', '내 재생목록', '보낸 이야기책', '최근 삭제', '북마크 가져오기', '러브트리 4.1'], width + ' 모아 둔 기능');
     assert.deepEqual(await layout(p, '#spMenu'), [], width + 'x' + height); await p.keyboard.press('Escape'); assert.equal(await p.locator('#spMenu').isVisible(), false); assert.equal(await focus(), 'spMore');
   }
   await p.setViewportSize({ width: 390, height: 844 });
@@ -1107,7 +1110,7 @@ test('#3215 폴더: 이 기기에 회원마다 따로, 트리는 그대로 두�
   await p.evaluate(async (V) => { for (const name of ['가', '나', '다']) await account.save({ name, skin: 'mind', moments: [{ momentKey: newKey(), id: V, start: 1, hit: 2, end: 5, whole: false, out: false, note: name, memo: '', shape: '', vertical: false, videoTitle: '영상' }] }); await Store.load(); Space.draw(); }, VIDEO);
   p.on('request', (r) => sent.push(decodeURIComponent(r.url()) + ' ' + (r.postData() || '')));
   assert.equal(await p.locator('.spFolders').count(), 0, '폴더가 없으면 줄도 없다');
-  await p.locator('#spMore').click(); await p.locator('#spFolder').click(); await p.locator('.spAsk input').fill('비밀 폴더'); await p.keyboard.press('Enter');
+  await p.locator('#spTreeMore').click(); await p.locator('#spFolder').click(); await p.locator('.spAsk input').fill('비밀 폴더'); await p.keyboard.press('Enter');
   await p.locator('.spActs').waitFor(); assert.equal(await p.locator('#plots .ltEmpty').count(), 1, '빈 폴더'); await everySize(p, '#space', '빈 폴더');
   await p.locator('.spActs .line').first().click(); for (const name of ['가', '다']) await p.locator('.spPick .mineRow', { has: p.locator('b', { hasText: name }) }).click(); assert.deepEqual(await layout(p, '.spAsk'), []); await p.locator('.spAsk .yes').click(); await p.locator('#plots .plot[data-key]').nth(1).waitFor();
   const names = () => p.locator('#plots .plot[data-key] > strong').allTextContents().then((x) => x.sort()); assert.deepEqual(await names(), ['가', '다']); await everySize(p, '#space', '폴더'); await p.setViewportSize({ width: 390, height: 844 });
@@ -1159,7 +1162,7 @@ test('#3213 기록 창의 러비들 사이에서 나는: 공개한 순간으로 
   await p.route('**/api/community/person-fans*', (r) => r.fulfill({ json: { others: 3, rows: { days: [9, 5, 1], grow: [], n: [5, 2, 1], notes: [0, 0, 0], likes: [4, 0, 0], fans: [2, 0, 0] }, me: { likes: 0, fans: 1 }, top: [{ handle: 'tester_b', n: 5 }, { handle: 'tester_c', n: 2 }] } }));
   await p.reload(); await spaceOpen(dev); await open(0); await box.waitFor();
   assert.equal(await box.locator('.rvSay').innerText(), '4명 가운데 글을 가장 많이 남긴 러비야!');
-  assert.deepEqual((await box.locator('.rvRow').allInnerTexts()).map((x) => x.replace(/\s+/g, ' ')), ['빠진 지 3일째 3등', '30개를 모으기까지 아직 27개 남았어', '담은 순간 3개 2등', '남긴 글 1개 1등', '받은 마음 0개 아직', '팔로워 1명 2등']);
+  assert.deepEqual((await box.locator('.rvRow').allInnerTexts()).map((x) => x.replace(/\s+/g, ' ')), ['빠진 지 3일째 3등', '30개를 모으기까지 아직 27개 남았어', '담은 순간 3개 2등', '남긴 글 1개 1등', '받은 공감 0개 아직', '팔로워 1명 2등']);
   assert.equal(await box.locator('.rvAim').innerText(), '순간 3개만 더 담으면 한 계단 올라가'); assert.deepEqual(await box.locator('.rvTop button').evaluateAll((l) => l.map((b) => [...b.querySelectorAll('span,small')].map((x) => x.textContent).join(' '))), ['tester_b 5개', 'tester_c 2개']);
   for (const [width, height] of SIZES) { await p.setViewportSize({ width, height }); await box.scrollIntoViewIfNeeded(); assert.deepEqual(await layout(p, '#journey'), [], '순위 ' + width); } await p.setViewportSize({ width: 1366, height: 900 }); await shut();
   const before = sent.filter((x) => x.includes('person-fans')).length; await open(0); await box.waitFor(); await shut(); assert.equal(sent.filter((x) => x.includes('person-fans')).length, before, '1분 안에 다시 열면 묻지 않는다');
