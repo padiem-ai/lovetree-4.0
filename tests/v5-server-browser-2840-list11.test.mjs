@@ -192,3 +192,31 @@ test('#3376 순간 첫 쪽: 다른 러비들의 목록이 답하지 않아도 �
   await until(a.p, (open) => [...document.querySelectorAll('#mmGrid .mmCell .vCard')].slice(0, 10).some((c) => open.includes(c.dataset.k.split(' ')[0])), open);
   assert.deepEqual(await seats(a.p, open), [3, 6, 9]); assert.deepEqual(a.errors, []);
 });
+
+test('#3376 친구 트리와 추천 트리의 [공감]: 회원의 계정에 남아 다른 기기에서도 보이고, 다시 누르면 거두며, 수는 적지 않는다. 손님은 로그인 창', opts, async (t) => {
+  const server = await startV5Server({ root: SITE }), browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  const member = async (width) => { const d = await device(browser, server.origin, { width }); await d.p.addInitScript(() => { localStorage.setItem('lt72.tasteAsked', '1'); }); d.sent = []; d.p.on('request', (r) => { if (r.method() !== 'GET') d.sent.push(new URL(r.url()).pathname); }); return d; };
+  const like = (p) => p.locator('#seeLike'), pressed = (p) => like(p).getAttribute('aria-pressed');
+  const open = async (d, g) => { await d.go('/v51/tree?g=' + g); await until(d.p, () => !!TreePage.tree && !document.getElementById('seeLike').hidden); await d.p.waitForTimeout(700); };
+  const hearts = async (d) => Object.keys(await d.p.evaluate(async () => (await (await fetch('/api/v5/keep')).json()).data.hearts || {}));
+  const kept = async (d, n) => { for (let i = 0; i < 50 && (await hearts(d)).length !== n; i += 1) await d.p.waitForTimeout(100); return hearts(d); };
+  const a = await member(1366);
+  for (const g of ['s3', 's1000']) {
+    await open(a, g); assert.equal(await pressed(a.p), 'false', g);
+    await like(a.p).click(); await kept(a, 1);
+    const b = await member(1366); await open(b, g); await until(b.p, () => document.getElementById('seeLike').getAttribute('aria-pressed') === 'true');
+    assert.ok(!/\d/.test(await like(b.p).innerText()), g + ' 수는 적지 않는다');
+    await like(b.p).click(); assert.deepEqual(await kept(b, 0), [], g + ' 거둔다');
+    await open(a, g); assert.equal(await pressed(a.p), 'false', g + ' 거둔 것이 다른 기기에도'); assert.deepEqual(b.errors, []); await b.ctx.close();
+  }
+  // 순간 하나 보기(친구의 순간)
+  await a.go('/v51/moments'); await until(a.p, () => document.querySelectorAll('#mmGrid .mmCell').length > 3); await a.p.locator('#mmGrid .mmCell .vCard').first().click();
+  await until(a.p, () => !!Reel.now && !!Reel.now.t.shelf); await a.p.locator('#rl_like').click(); const [one] = await kept(a, 1); assert.match(one, /^(c|g)-[^|]+\|.+/);
+  await until(a.p, () => document.getElementById('rl_like').getAttribute('aria-pressed') === 'true'); assert.ok(!/\d/.test(await a.p.locator('#rl_like').innerText()));
+  assert.ok(!a.sent.some((x) => x.includes('/reaction')), '회원의 공감 수와 순위에는 들어가지 않는다'); assert.equal(await a.p.locator('#toast').getByText('다시 시도').count(), 0);
+  assert.deepEqual(a.errors, []);
+  const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width: 1366, height: 900 }, reducedMotion: 'reduce' }), p = await ctx.newPage(), wrote = []; p.on('request', (r) => { if (r.url().includes('/api/v5/keep')) wrote.push(r.method()); });
+  await p.goto(server.origin + '/v51/tree?g=s3'); await until(p, () => typeof TreePage === 'object' && !!TreePage.tree && !document.getElementById('seeLike').hidden); await like(p).click();
+  await until(p, () => document.getElementById('join').open); assert.deepEqual(wrote, []);
+});

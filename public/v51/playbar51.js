@@ -16,7 +16,8 @@ export function setup(a){
  if(typeof Lang!=='object'||Lang.now!=='ko')return;
  const css=el('link');css.rel='stylesheet';css.href=new URL('./playbar51.css',import.meta.url).href;document.head.append(css);
  const narrow=matchMedia('(max-width:760px)'),wide=matchMedia('(min-width:761px) and (min-height:551px)'),page=$('treePage');
- let folded=read()==='0',open='',loop=false,key='',length=0,clip=null,fitted='',aim=null,aimAt=0;
+ // 고른 적이 없으면: 휴대폰은 접힌 채, 컴퓨터는 펴진 채. 누른 뒤부터 기억한다
+ let chose=read()!=null,folded=chose?read()==='0':!wide.matches,open='',loop=false,key='',length=0,clip=null,fitted='',aim=null,aimAt=0,calm=false;
  const bar=el('div');bar.id='playbar';bar.setAttribute('role','group');bar.setAttribute('aria-label','재생 조절');bar.hidden=true;
  const row=el('div','pbRow'),more=el('div','pbMore');more.id='pbMore';more.hidden=true;
  const btn=(k,cls,say,run)=>{const b=el('button',cls);b.type='button';b.dataset.k=k;if(say){b.setAttribute('aria-label',say);b.title=say}b.onclick=e=>{e.stopPropagation();run(b)};return b};
@@ -39,7 +40,7 @@ export function setup(a){
  const show=k=>{open=open===k?'':k;draw()};
  const rate=btn('rate','line','배속',()=>show('rate')),view=btn('view','line','영상 보기',()=>show('view')),dots=btn('more','round','배속과 영상 보기',()=>show(open?'':'all'));
  view.textContent='영상 보기';dots.textContent='⋯';
- const fold=btn('fold','round','조절 줄 접기',()=>{folded=!folded;open='';keep(folded?'0':'1');draw();fold.focus({preventScroll:true})});
+ const fold=btn('fold','round','조절 줄 접기',()=>{folded=!folded;chose=true;open='';keep(folded?'0':'1');draw();fold.focus({preventScroll:true})});
  for(const b of [rate,view,dots])b.setAttribute('aria-controls','pbMore');
  row.append(time,back,play,next,again,rate,view,dots,fold);bar.append(row,more);
  // 펼침 창: 바깥을 누르거나 Esc 로 닫는다
@@ -53,7 +54,7 @@ export function setup(a){
   const views=[['all','트리 반복',readLocal('loop')==='1'],...(small()?[]:[...(narrow.matches?[]:[['wide','넓게',pressed('seeViewWide')]]),['solo','영상만',pressed('seeViewSolo')]]),['full','전체 화면',pressed('seeFs')]];
   const now=speed(),want=open==='rate'?['rate']:open==='view'?['view']:['rate','view'],sig=JSON.stringify([open,rates,now,views]);
   if(sig===drawn)return;drawn=sig;const had=more.contains(document.activeElement)?document.activeElement.dataset.k:'';more.replaceChildren();
-  if(want.includes('rate')&&rates.length>1)for(const r of rates){const b=btn('r'+r,'line','배속 '+r+'배',()=>{a.screen.yt?.setPlaybackRate(r);open='';draw();(dots.hidden?rate:dots).focus({preventScroll:true})});b.textContent=r+'×';b.setAttribute('aria-pressed',String(r===now));more.append(b)}
+  if(want.includes('rate')&&rates.length>1)for(const r of rates){const b=btn('r'+r,'line','배속 '+r+'배',()=>{calm=false;a.screen.yt?.setPlaybackRate(r);open='';draw();(dots.hidden?rate:dots).focus({preventScroll:true})});b.textContent=r+'×';b.setAttribute('aria-pressed',String(r===now));more.append(b)}
   if(want.includes('view'))for(const [k,name,on] of views){const b=btn(k,'line',name,()=>{open='';if(k==='all')a.wrap();else if(k==='full'){if(upright())document.querySelector('#pkBar [data-k=full]')?.click();else $('seeFs').click()}else $(k==='wide'?'seeViewWide':'seeViewSolo').click();draw()});b.textContent=name;if(k!=='full'||!upright())b.setAttribute('aria-pressed',String(on));more.append(b)}
   if(had)more.querySelector('[data-k="'+had+'"]')?.focus({preventScroll:true});
  }
@@ -71,18 +72,23 @@ export function setup(a){
  }
  // 넓은 화면: 줄 높이만큼 재생기 칸을 던다
  function fit(card){
-  const st=$('seeStage'),see=$('see'),on=wide.matches&&!card&&!bar.hidden&&!see.classList.contains('fs')&&!page.classList.contains('bigStage');
-  const sig=on?[st.offsetWidth,innerWidth,innerHeight,bar.offsetHeight,folded,page.className,see.className].join():'';
-  if(sig===fitted)return;fitted=sig;st.style.height='';if(!on)return;
+  const st=$('seeStage'),see=$('see'),flat=!!clip&&!clip.vertical&&playerKindOf(clip)==='youtube',on=wide.matches&&!card&&!bar.hidden&&!see.classList.contains('fs')&&!page.classList.contains('bigStage');
+  const sig=on?[flat,st.parentElement.clientWidth,innerWidth,innerHeight,bar.offsetHeight,folded,page.className,see.className].join():'';
+  if(sig===fitted)return;fitted=sig;st.style.height=st.style.width=st.style.marginInline='';if(!on)return;
   // 폈을 때는 줄의 높이, 접었을 때는 재생바 줄이 높아진 만큼(28 → 44)
-  const h=st.offsetHeight,to=Math.max(200,h-(folded?$('seg').offsetHeight-28:bar.offsetHeight));if(h&&to<h)st.style.height=to+'px';
+  const h=st.offsetHeight,to=Math.max(200,h-(folded?$('seg').offsetHeight-28:bar.offsetHeight));if(!h||to>=h)return;st.style.height=to+'px';
+  // 덜어 낸 높이만큼 너비도 16:9 로 줄여 가운데에 둔다(검은 띠가 없게). 칸보다 넓히지 않고 200px 아래로 안 줄인다. 세로 영상은 그대로
+  const wideAs=Math.max(200,Math.round(to*16/9));if(flat&&wideAs<st.offsetWidth){st.style.width=wideAs+'px';st.style.marginInline='auto'}
  }
  function draw(){
   if(!page.getClientRects().length)return;
   const m=a.tree&&a.now,kind=m&&!m.out?playerKindOf(m):'',can=['youtube','tiktok','video'].includes(kind);
-  if(m&&m.momentKey!==key){key=m.momentKey;loop=false;open='';drawn='';aim=null}
+  if(!chose&&folded===wide.matches){folded=!wide.matches;open=''}
+  // 순간을 바꾸면 배속은 1배로(재생기를 이어 쓰는 화면에서도)
+  if(m&&m.momentKey!==key){calm=!!key;key=m.momentKey;loop=false;open='';drawn='';aim=null}
   clip=m;bar.hidden=!can;if(!can){seat();return}
   const s=a.screen,d=s.on?s.length()||0:0,on=d>0,playing=s.on&&s.playing(),rates=on&&s.yt?.getAvailablePlaybackRates?.()||[];length=d;
+  if(calm&&on){if(speed()!==1)s.yt.setPlaybackRate(1);else if(playing)calm=false}
   const text=clock(on?s.time:m.start||0),total=' / '+(on?clock(d):'-:--');if(now9.textContent!==text)now9.textContent=text;if(all9.textContent!==total)all9.textContent=total;
   if(play.dataset.on!==String(playing)){play.dataset.on=String(playing);play.textContent=playing?'❚❚':'▶';play.setAttribute('aria-label',playing?'멈춤':'재생');play.title=playing?'멈춤':'재생'}
   back.disabled=next.disabled=!on;again.disabled=!on;again.setAttribute('aria-pressed',String(loop));

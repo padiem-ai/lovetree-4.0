@@ -1321,13 +1321,22 @@ test('970 실행: 관리자 화면 — 비관리자 차단(가짜 응답)·관�
       title: document.querySelector('.admin-card-head strong')?.textContent || '',
       note: document.querySelector('.admin-card .admin-note')?.textContent || '',
       posts: document.querySelectorAll('.lt-post').length,
-      back: !!document.querySelector('.admin-actions a[href="/v41/"]'),
+      back: !!document.querySelector('.admin-actions a[href="/v51/"]'),
     }));
     assert.equal(gate.title, '운영센터는 관리자 계정만 볼 수 있어요', '비관리자 안내 제목');
     assert.match(gate.note, /관리자 역할이 없습니다/, '비관리자 안내 설명');
     assert.equal(gate.posts, 0, '비관리자는 목록을 보지 못한다');
     assert.equal(gate.back, true, '러브트리로 돌아가는 길이 있다');
     assert.equal(feedbackCalls, 0, '비관리자에게는 고객 글 읽기를 하지 않는다');
+    // 로고와 [러브트리로 돌아가기]는 5.1 첫 화면으로 간다. 권한 안내와 로그인 안내, 1366과 390에서 같다
+    for (const [authenticated, title] of [[true, '운영센터는 관리자 계정만 볼 수 있어요'], [false, '로그인이 필요해요']]) for (const width of [1366, 390]) for (const way of ['.brand', '.admin-actions a:last-child']) {
+      const c = await browser.newContext({ locale: 'ko-KR', viewport: { width, height: 844 } });
+      await c.route('**/api/**', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, authenticated, admin: false }) }));
+      await c.route('**/v51/', r => r.fulfill({ contentType: 'text/html', body: '<h1>5.1</h1>' }));
+      const q = await c.newPage(); await q.goto(`${base}/admin.html`, { waitUntil: 'domcontentloaded' }); await q.locator('.admin-card-head strong', { hasText: title }).waitFor();
+      assert.equal(await q.locator('.brand').innerText().then(x => x.replace(/\s/g, '')), 'LoveTree5.1');
+      await q.locator(way).click(); await q.waitForURL(url => url.pathname === '/v51/', { timeout: 10000 }); await c.close();
+    }
     await ctx1.close();
     // ② 관리자 — 목록이 보인다(가짜 데이터 2건).
     const ctx2 = await browser.newContext({ locale: 'ko-KR', viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });

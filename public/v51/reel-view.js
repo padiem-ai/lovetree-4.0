@@ -114,6 +114,7 @@ export function view({names,lent}){
    // 추천 트리는 회원의 것이 아니라 사람 이름 없이 트리 이름만 적는다. 친구들이 심은 트리는 그 친구의 방 이름(디자인 11판)
    const pick=!!t.shelf;card.classList.toggle('example',pick);card.dataset.example=pick?'1':'';
    paintFace(t,pick);$('rlPerson').textContent=t.person||t.name;$('rlTree').textContent=t.person?t.name:'';$('rlWho').ariaLabel=[$('rlPerson').textContent,$('rlTree').textContent].filter(Boolean).join(' · ');
+   if(t.shelf&&Store.nick&&m.liked===undefined)void import('/v51/hearts51.js').then(h=>h.fill(t.key,m,()=>{if(now()?.m===m)act('like','',T('heart2'),m.liked)}),()=>{});
    act('like',m.likes||'',T('heart2'),m.liked);act('talk',m.comments||'',T('comment'),open==='talk');act('add','',T('save'),open==='add');act('tree','',T('trees'));act('share','',T('share'));act('sound','',loud?T('mute'):T('soundOn'));
    const href=originOf(m),yt=!m.kind||m.kind==='youtube';outGo.hidden=!href;if(href)outGo.href=href;outGo.title=outGo.ariaLabel=T(yt?'r12_outYt':'r12_outSite');
    // 신고 · 차단은 올린 사람의 판에 있다(디자인). 여는 일은 safe.js 의 ⋯ 하나가 한다.

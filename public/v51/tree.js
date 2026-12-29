@@ -160,6 +160,7 @@ const TreePage=(()=>{
  const now=()=>tree.moments[at];
  const shelf=()=>/^s\d{1,2}$|^s\d{4,}$/.test(tree?.given||'')?tree.given:'';      // #3185: 추천 트리 번호(s1…) — words 화면 자료가 이 번호에 붙는다
  const spot=(m=now())=>m.home?.key||tree.key||shelf();            // 댓글 · 마음 · 메모가 붙는 트리 번호
+ const onShelf=m=>/^s(\d{1,2}|\d{4,})$/.test(spot(m));
  const index=key=>tree.moments.findIndex(m=>m.momentKey===key);
  // 소리 단추: 좁은 화면은 소리 없이 나올 때만 [소리 켜기], 넓은 화면은 튼 뒤에 [소리 끄기] · [소리 켜기]
  const soundKey=()=>{const b=$('seeSound');b.classList.toggle('given',theirs(tree)||still());b.hidden=wide()?!screen.on:!still()||!screen.on;b.textContent=T(wide()&&!still()?'mute':'soundOn')};
@@ -231,12 +232,13 @@ const TreePage=(()=>{
 
  // ---------- #3063 M4a(v6.17): 정면 재생 · 전체 보기 · 가운데 작은 창 ----------
  // 지금 순간을 튼다. 회전 카드처럼 모양 안에서 트는 보기는 넘어가는 동안 멈추고, 정면에 선 뒤에 소리 없이 시작한다.
- let atFrom=null;      // 57-2: 큰 메모장이 덮기 전에 보던 초. 다음 한 번의 roll 만 이 초에서 시작한다
+ let atFrom=null,rolls=0;      // 57-2: 큰 메모장이 덮기 전에 보던 초. 다음 한 번의 roll 만 이 초에서 시작한다
  function roll(keep=null){
    const m=now(),c=cast(),back=atFrom;atFrom=null;
    const clip=back!=null&&back>m.start&&!(m.end>0&&back>=m.end)?{...m,start:back,end:0}:keep&&keep.id===m.id?(longer||span==='whole')?{...m,start:keep.t,end:0}:keep.t>m.start+.5&&!(m.end>0&&keep.t>m.end-.5)?{...m,start:keep.t}:m:m;      // 카드 ↔ 왼쪽 칸으로 옮겨도 보던 자리에서 이어 튼다
    if(!c||popped){screen.play(clip);return}
-   screen.pause();c.lit(false);c.when(()=>{if(tree&&now()===m&&cast()===c)screen.play(clip)})
+   const turn=++rolls,live=()=>turn===rolls&&!!tree&&now()===m&&cast()===c;      // 그 사이에 닫거나 넘기면 틀지 않는다
+   screen.pause();c.lit(false);c.when(()=>{if(live())screen.play(clip)},live)
  }
  // [전체 보기] 에서 순간을 누르면 화면 가운데 작은 창에서 튼다. 바깥이나 ✕ 를 누르면 닫히고 멈춘다.
  function popUp(v,user=false){
@@ -1011,6 +1013,7 @@ const TreePage=(()=>{
    else $('seePrev').disabled=$('seeNext').disabled=n<2;
    if(!atBox.hidden)atBox.querySelectorAll('button').forEach((b,i)=>b.setAttribute('aria-pressed',String(i===at)));
    Newly.paint(tree,at,i=>choose(i));      // 오늘 담은 것: 내 트리에만(newly.js)
+   if(Store.nick&&m.liked===undefined&&onShelf(m))void import('/v51/hearts51.js').then(h=>h.fill(spot(m),m,()=>{if(tree)paint()}),()=>{});
    if(wide()&&TreeWide.old)$('seeLike').replaceChildren(T('heart2'),LT.el('b','n',m.likes?String(m.likes):''));else if(wide()){const h=LT.el('span');h.innerHTML=icon('heart');$('seeLike').replaceChildren(h.firstElementChild,LT.el('span','',Lang.now==='ko'?'공감':T('heart2')),LT.el('b','n',m.likes?String(m.likes):''))}else $('seeLike').textContent=T('heart2')+(m.likes?' '+m.likes:'');$('seeLike').setAttribute('aria-pressed',!!m.liked);
    $('seeTalk').textContent=T('comment')+(said?' '+said:'');$('seeTalk').ariaLabel=T('talkSeeMoment')+(said?' '+said:'');$('seeTalk').setAttribute('aria-pressed',side==='talk');
    $('seeLoop').setAttribute('aria-pressed',String(auto));$('seeMix').setAttribute('aria-pressed',String(shuffled));paintOrder(m,n);$('treePage').classList.toggle('folded',noteFolded()&&strip==='memo');
@@ -1432,7 +1435,7 @@ function commentHeadFor(r){
  }
  function pick(i,play=true,chain=false){
    flushTrim();
-   clearTimeout(jump);if(!chain)jumped=0;longer=false;span='cut';bound=0;$('segGo').hidden=true;
+   rolls++;clearTimeout(jump);if(!chain)jumped=0;longer=false;span='cut';bound=0;$('segGo').hidden=true;
    if(!talkFocus){talkFocused='';talkFocusScrolled=false;replyOpen.clear()}
   if(play&&!chain&&popWanted())popUp(true);
    closeMore();
@@ -1677,7 +1680,7 @@ function commentHeadFor(r){
    if(likeBusy)return;
    const m=now(),wasLiked=!!m.liked,wasLikes=Number(m.likes)||0,on=!wasLiked;
    likeBusy=true;
-   m.liked=on;m.likes=Math.max(0,wasLikes+(on?1:-1));
+   m.liked=on;m.likes=onShelf(m)?0:Math.max(0,wasLikes+(on?1:-1));      // 친구 · 추천 트리는 수를 셀 수 없어 적지 않는다
    if(tree)paint();
    $('seeLike').setAttribute('aria-busy','true');
    try{
@@ -1773,7 +1776,7 @@ function commentHeadFor(r){
    card?.animate([{filter:'brightness(1)',scale:1},{filter:'brightness(1.7)',scale:1.12},{filter:'brightness(1)',scale:1}],{duration:620,iterations:3,easing:'ease-in-out'})
  },700);
  // 휴대폰의 트리 화면(pocket51.js)이 쓰는 손잡이
- const hand={get tree(){return tree},get at(){return at},get now(){return tree?now():null},screen,skin,beside,pick,choose,feel,still,autoOff,glide,label:whoLabel,get side(){return side},set side(v){side=v},order:keys=>orderWay()?.(keys),repaint(){if(tree)paint()},sound:toggleSound,halt(){screen.drop();hush=false;loud=false},
+ const hand={get tree(){return tree},get at(){return at},get now(){return tree?now():null},screen,skin,beside,pick,choose,feel,still,autoOff,glide,label:whoLabel,get side(){return side},set side(v){side=v},order:keys=>orderWay()?.(keys),repaint(){if(tree)paint()},sound:toggleSound,halt(){rolls++;screen.drop();hush=false;loud=false},
    shapes:()=>menu(),menu:()=>momentMenu(),add:()=>more(),cut(){screen.pause();void Cut51.scissors(tree,at)},rows:()=>shownTalk(),wrap(){loop=!loop;storeLocal('loop',loop?'1':'0');paint()},talked:()=>!talkLoading&&!talkFailed&&!!rowsAt};
  import('/v51/playbar51.js').then(f=>f.setup(hand),()=>{});
  // 열린 트리를 화면과 기억에서 비운다.

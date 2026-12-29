@@ -131,7 +131,7 @@ function head() {
   const tabs = MENU_TABS.map(tab => tabBtn(tab)).join('');
   // #2542 후속: 휴대폰 머리줄은 셸과 같은 순서 — ☰가 맨 왼쪽, 그 옆에 로고, 오른쪽 끝에 테마 단추.
   const moreBtn = `<button type="button" class="lt-more" data-admin-more aria-expanded="${moreOpen}" aria-controls="admin-overflow" aria-label="메뉴 더보기">☰</button>`;
-  headerHost.innerHTML = moreBtn + `<a class="brand" href="/v41/" title="러브트리로" aria-label="러브트리로"><span>LoveTree</span><small>4.1</small></a>`
+  headerHost.innerHTML = moreBtn + `<a class="brand" href="/v51/" title="러브트리로" aria-label="러브트리로"><span>LoveTree</span><small>5.1</small></a>`
     + `<nav aria-label="관리자 메뉴">${tabs}</nav>`
     + `<div class="header-actions">${themeBtn}</div>`
     + `<div id="admin-overflow" class="lt-overflow${moreOpen ? ' is-open' : ''}" role="menu" aria-label="관리자 메뉴"${moreOpen ? '' : ' hidden'}>${tabs}</div>`;
@@ -141,7 +141,7 @@ function head() {
 function renderLogin() {
   const authenticated = session?.ok && session.authenticated;
   if (authenticated) return false;
-  host.innerHTML = `${head()}<div class="admin-shell"><section class="admin-card"><div class="admin-card-head"><strong>${session ? '로그인이 필요해요' : '관리자 상태를 확인하지 못했어요'}</strong><span class="admin-note">${session ? 'PADIEM 계정으로 로그인한 뒤 다시 열어 주세요. 관리자 여부는 서버가 확인한 신원으로만 정해집니다.' : '서버에 닿지 못했습니다.'}</span></div><div class="admin-actions"><a class="button primary" href="/auth/login?next=/admin.html">로그인</a><a class="button" href="/v41/">러브트리로 돌아가기</a></div></section></div>`;
+  host.innerHTML = `${head()}<div class="admin-shell"><section class="admin-card"><div class="admin-card-head"><strong>${session ? '로그인이 필요해요' : '관리자 상태를 확인하지 못했어요'}</strong><span class="admin-note">${session ? 'PADIEM 계정으로 로그인한 뒤 다시 열어 주세요. 관리자 여부는 서버가 확인한 신원으로만 정해집니다.' : '서버에 닿지 못했습니다.'}</span></div><div class="admin-actions"><a class="button primary" href="/auth/login?next=/admin.html">로그인</a><a class="button" href="/v51/">러브트리로 돌아가기</a></div></section></div>`;
   return true;
 }
 
@@ -161,7 +161,7 @@ async function render() {
   const admin = authenticated && session.admin;
   if (!admin) {
     // #540 마무리: 권한 없음 화면도 러브트리 안내 모양으로 — 4.0의 연베이지 상자·초록 글씨(storage-notice·notice)를 쓰지 않는다.
-    host.innerHTML = `${head()}<div class="admin-shell"><section class="admin-card"><div class="admin-card-head"><strong>운영센터는 관리자 계정만 볼 수 있어요</strong><span class="admin-note">이 계정에는 러브트리 관리자 역할이 없습니다. 관리자 여부는 서버가 확인한 신원으로만 정해집니다.</span></div><div class="admin-actions"><a class="button primary" href="/v41/">러브트리로 돌아가기</a></div></section></div>`;
+    host.innerHTML = `${head()}<div class="admin-shell"><section class="admin-card"><div class="admin-card-head"><strong>운영센터는 관리자 계정만 볼 수 있어요</strong><span class="admin-note">이 계정에는 러브트리 관리자 역할이 없습니다. 관리자 여부는 서버가 확인한 신원으로만 정해집니다.</span></div><div class="admin-actions"><a class="button primary" href="/v51/">러브트리로 돌아가기</a></div></section></div>`;
     return;
   }
   if (route.view === 'overview') { await renderOverview(); return; }
