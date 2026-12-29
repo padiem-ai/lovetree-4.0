@@ -6,6 +6,30 @@ import { opts, until, start, visitor, list, sit, trees } from './helpers/v51-vip
 const chips = (p) => p.locator('#doors button').evaluateAll((l) => l.map((b) => b.querySelector('b').textContent + (b.getAttribute('aria-pressed') === 'true' ? '*' : '')));
 const card = (p, n) => p.locator('#tkList .tk:visible').nth(n);
 
+test('#3376 첫눈에 반하기는 티켓에서 답을 알 수 없는 공연만 남기고 콘서트로 돌아가면 다시 보인다', opts(120000), async (t) => {
+  const { browser, origin } = await start(t);
+  const { p, errors } = await visitor(browser, origin);
+  const tickets = () => p.evaluate(() => {
+    const shows = VIPL9.shows();
+    return [...document.querySelectorAll('#tkList .tk')].flatMap((e, i) => {
+      if (!e.offsetWidth) return [];
+      const { pack, who, list } = shows[i];
+      return [{ pack, named: list.some(({ 자리 }) => 자리.length > 1 && who.includes(자리)) }];
+    });
+  });
+  const all = await tickets();
+  await p.locator('#doors [data-k=love]').click();
+  const hidden = await tickets();
+  // 기대값: 여러 멤버와 연습 무대는 남고 한 사람의 무대나 제목에 이름이 드러난 자리는 없다.
+  assert.deepEqual([...new Set(hidden.map((s) => s.pack))].sort(), ['멤버', '연습']);
+  assert.equal(hidden.some((s) => s.named), false);
+  assert.ok(all.length > hidden.length);
+  await p.locator('#doors [data-k=seat]').click();
+  assert.deepEqual(await tickets(), all);
+  assert.deepEqual(errors, []);
+  await p.context().close();
+});
+
 test('#3376 다가가기의 목록: 문 셋, 가수 펼침 메뉴, 해외 공연, 찾기와 정렬 한 줄, 서버가 없는 것은 보이지 않는다', opts(120000), async (t) => {
   const { browser, origin } = await start(t, { noTables: true });
   for (const width of [1366, 390]) {
