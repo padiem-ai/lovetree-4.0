@@ -28,6 +28,37 @@ test('#3376 담기 창의 첫 화면: 처음 열 때 받고, 링크 칸 · 찾�
   }
 });
 
+test('#3376 공연 타일의 안내 글과 1366·390 첫 상태 배치가 디자인 11판과 같다', OPT, async t => {
+  const { server, browser } = await start(t);
+  for (const [width, expected] of [
+    [1366, [[364,368.8,314,172.8],[688,368.8,314,172.8],[364,551.5,314,172.8],[688,551.5,314,172.8]]],
+    [390, [[37.7,297.2,152.3,214.8],[200,297.2,152.3,214.8],[37.7,522,152.3,193.8],[200,522,152.3,193.8]]]
+  ]) {
+    const dev = await device(browser, server.origin, { width }), { p } = dev;
+    await home(dev); await openAdd(p);
+    assert.equal(await p.locator('#showGo small').innerText(), '공연을 고르면 직캠까지 트리 한 그루로');
+    const tiles = await p.locator('#two11>button').evaluateAll((l) => l.map((e) => { const r=e.getBoundingClientRect(); return [+r.x.toFixed(1),+r.y.toFixed(1),+r.width.toFixed(1),+r.height.toFixed(1)]; }));
+    assert.deepEqual(tiles, expected);
+    assert.deepEqual(dev.errors, []); await dev.ctx.close();
+  }
+});
+
+test('#3376 낮은 화면이나 큰 글자에서 담기 첫 화면이 넘쳐도 주소 칸이 위로 잘리지 않고, 끝까지 굴리면 마지막 타일이 보인다', OPT, async t => {
+  const { server, browser } = await start(t);
+  for (const [width, height] of [[390, 640], [1366, 768]]) {
+    const dev = await device(browser, server.origin, { width }), { p } = dev; await p.setViewportSize({ width, height });
+    await home(dev); await openAdd(p);
+    for (const pad of [0, 60, 160]) {
+      const got = await p.evaluate((pad) => {
+        document.querySelector('#showGo small').style.paddingBottom = pad + 'px'; const w = document.getElementById('writer'), a = document.getElementById('address'); w.scrollTop = 0;
+        const r = a.getBoundingClientRect(), top = Math.round(r.top - w.getBoundingClientRect().top), h = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); w.scrollTop = 9999;
+        return { on: h === a, inside: top >= 0, end: Math.max(...[...document.querySelectorAll('#two11>button')].map((e) => e.getBoundingClientRect().bottom)) <= w.getBoundingClientRect().bottom + 1 };
+      }, pad);
+      assert.deepEqual(got, { on: true, inside: true, end: true }, width + 'x' + height + ' 더 긴 글 ' + pad);
+    }
+    assert.deepEqual(dev.errors, []); await dev.ctx.close();
+  }
+});
 test('#3376 시작과 끝: [여기부터] · [여기까지]로 옮기고, 쓴 줄마다 그 초가 남으며, 담은 뒤에도 고친 것이 그대로다', OPT, async (t) => {
   const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev; await home(dev); await openAdd(p); await film(p);
   await p.evaluate(() => { const d = decks[0]; d.player.seekTo(30, true); }); await until(p, () => decks[0].time >= 30); await p.locator('#tap').click(); await p.locator('#detail').waitFor();
@@ -93,6 +124,65 @@ test('#3376 영상 주소를 넣은 뒤에만 두 선택 단추 앞에 구간 �
   }
 });
 
+test('#3376 구간 안내의 본문과 강조는 밝은 화면에서 보조색과 글자색이고 어두운 화면에서는 원래 색이다', OPT, async t => {
+  const { server, browser } = await start(t);
+  for (const theme of ['light', 'dark']) {
+    const dev = await device(browser, server.origin, { width: 390 }), { p } = dev;
+    await dev.ctx.addInitScript(value => localStorage.setItem('lt72.theme', value), theme);
+    await home(dev);
+    await openAdd(p);
+    await film(p);
+    const hint = p.locator('#tapSay');
+    assert.ok(await hint.isVisible(), '기대값: 영상이 있는 두 테마에서 구간 안내가 보인다');
+    const colors = await hint.evaluate(el => {
+      const ref = document.createElement('span');
+      el.parentNode.append(ref);
+      const resolve = value => {
+        ref.style.color = value;
+        return getComputedStyle(ref).color;
+      };
+      const light = [resolve('var(--soft)'), resolve('var(--ink)')];
+      ref.remove();
+      return {
+        theme: document.documentElement.dataset.theme, light,
+        shown: [getComputedStyle(el).color, getComputedStyle(el.querySelector('b')).color]
+      };
+    });
+    assert.equal(colors.theme, theme);
+    if (theme === 'light') {
+      assert.deepEqual(colors.shown, ['rgb(112, 110, 119)', 'rgb(37, 36, 43)'],
+        '기대값: 밝은 화면 안내의 본문과 강조가 각각 #706e77, #25242b로 보인다');
+    }
+    assert.deepEqual(colors.shown, theme === 'light' ? colors.light : ['rgb(201, 201, 212)', 'rgb(255, 255, 255)'],
+      '기대값: 구간 안내 두 부분의 실제 글자색이 테마에 맞는다');
+    assert.deepEqual(dev.errors, []);
+    await dev.ctx.close();
+  }
+});
+
+test('#3376 구간 안내는 영어 단추 이름을 넣은 영어 문장으로 보이고 나머지 네 언어에서는 숨긴다', OPT, async t => {
+  const { server, browser } = await start(t);
+  const dev = await device(browser, server.origin, { width: 390 }), { p } = dev;
+  for (const lang of ['en', 'ja', 'es', 'pt', 'th']) {
+    await dev.go('/v51/?lang=' + lang);
+    await up(p);
+    await until(p, code => Lang.now === code, lang);
+    assert.equal(await p.locator('html').getAttribute('lang'), lang === 'pt' ? 'pt-BR' : lang);
+    await openAdd(p);
+    await film(p);
+    const hint = p.locator('#tapSay');
+    assert.equal(await hint.isVisible(), lang === 'en', '기대값: 영어에서만 안내가 보인다: ' + lang);
+    if (lang === 'en') {
+      assert.equal(await p.locator('#tap').innerText(), 'This part');
+      assert.equal(await hint.locator('b').innerText(), '[This part]');
+      assert.equal(await hint.innerText(), 'Tap [This part] to save a few seconds before and after this moment.',
+        '기대값: 단추 이름을 포함한 전체 안내가 한국어 대체 없이 영어로 나온다');
+    }
+  }
+  assert.deepEqual(dev.errors, []);
+  await dev.ctx.close();
+});
+
 test('#3376 휴대폰에서 다른 마음은 두 칸이고 쇼츠 옆에서는 한 줄에 한 단추다', OPT, async (t) => {
   const { server, browser } = await start(t);
   for (const kind of ['part', 'whole', 'short']) {
@@ -110,6 +200,7 @@ test('#3376 휴대폰에서 다른 마음은 두 칸이고 쇼츠 옆에서는 �
     assert.equal(cells.length, 6);
     const [a, b, , , , more] = cells;
     if (kind === 'short') {
+      assert.ok(cells.every(v => v.height >= 44), '기대값: 쇼츠 옆 여섯 단추의 높이가 각각 44px 이상이다');
       assert.ok(cells.every((v, i) => v.width >= 44 && v.x === a.x && (!i || v.y >= cells[i - 1].y + cells[i - 1].height)), '기대값: 세로 영상 옆의 여섯 단추는 겹치지 않는다');
     } else {
       assert.ok(more.y > a.y && more.x === a.x && Math.abs(more.width - (b.x + b.width - a.x)) < 1, '기대값: 다른 마음이 첫 두 단추의 너비를 채운다');
