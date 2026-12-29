@@ -111,3 +111,14 @@ test('#3376 찾아 달라는 말이 아니면 알아듣고 볼 것을 권한다.
   }
   const T = await visitor(browser, origin); await T.p.goto(origin + '/v51/agent/tree/', { waitUntil: 'load' }); await heard(T.p, '말만 해'); await order(T.p, '배고파'); await heard(T.p, '먹는 건 나도 못 가져와'); assert.deepEqual(T.errors, []);
 });
+
+test('#3376 에이전트 들판: 좁게 선 폭에서도 친구의 가운데를 누르면 그 친구다(768 · 1366 · 390)', opts(150000), async (t) => {
+  const { browser, origin } = await start(t);
+  for (const width of [768, 1366, 390]) {
+    const { ctx, p, errors } = await visitor(browser, origin, { as: 'subject-a', width });
+    await p.goto(origin + '/v51/agent/', { waitUntil: 'load' }); await until(p, () => document.querySelectorAll('button.lm').length >= 7); await p.waitForTimeout(2500);
+    const lost = () => p.evaluate(() => [...document.querySelectorAll('button.lm')].filter((b) => { const r = b.getBoundingClientRect(), at = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return at !== b && !b.contains(at); }).map((b) => b.getAttribute('aria-label')));
+    assert.deepEqual(await lost(), [], width + ': 가운데가 옆 친구에게 덮이지 않는다');
+    assert.deepEqual(errors, [], width + ': 화면 오류 0'); await ctx.close();
+  }
+});

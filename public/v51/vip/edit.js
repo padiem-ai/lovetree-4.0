@@ -3,7 +3,7 @@
 //   주소: /v51/vip/edit/?cut=공연&c=초*10~영상…끝&e=번호  ·  주소에 아무것도 없으면 내 방송 모두
 import { VW, dress, lang, ready } from './words.js';
 import { first } from './member.js';
-import { call, named, open, why } from './post9.js';
+import { call, gone, named, open, why } from './post9.js';
 import { $, code, el, guide, hue, json, longest, nameOf, parse, pic, seg, shows, stageOf } from './cut9.js';
 import { demo, steps } from './how9.js';
 
@@ -188,7 +188,7 @@ async function list() {
     w.append(b, del); box.append(w);
   }
   $('sub').textContent = n ? n + VW('appn52') : '';
-  if (n) return; if (bad) { box.append(el('p', 'none', VW('ed42'))); return; }
+  if (bad) { box.append(el('p', 'none', VW('ed42'))); return; } if (n) return;
   const o = el('div', 'none none9'), a = el('a', '', VW('air15')), t = el('div'); a.href = LIST + '&door=pd'; t.append(el('h2', '', VW('ed43')), el('p', '', VW('ed44')), a); o.append(t, demo(), steps()); box.append(o);
 }
 
@@ -197,15 +197,16 @@ guide($('guide'));
 addEventListener('beforeunload', (e) => { if (dirty && !$('all').dataset.sure) e.preventDefault(); });
 addEventListener('resize', () => { if (SHOW) bar(); });
 const [has] = await Promise.all([open('casts'), first]);
-if (!has) location.replace(LIST);
+if (!has && await gone('casts')) location.replace(LIST);
 else {
   const [all, sync] = await Promise.all([shows(), json('/v51/vip/sync.json')]); L = all; SYNC = sync?.자리 || {}; document.body.hidden = false;
   if (member()) void window.VipMember.me().then((x) => { me = x; }).catch(() => {});
-  const S = stageOf(L, Q.get('cut')), p = S && parse(Q.get('c'), S);
-  if (!p) await list();
+  const S = stageOf(L, Q.get('cut')), p = S && parse(Q.get('c'), S), got = p && member() ? await call('GET', '/api/v5/edits').catch(() => null) : { edits: [] };
+  // 고치려는 내 방송을 못 받았으면 열지 않는다: 이름과 [방송하기]가 비어, 저장하면 방송이 내려가거나 둘이 된다
+  if (!p || (!got && Q.get('e')?.startsWith('ed.'))) await list();
   else {
     SHOW = S; cut = p.l; end = p.end; T0 = cut[0][0]; $('work').hidden = false; $('ttl').textContent = song(); $('sub').textContent = SHOW.곳 + (SHOW.날 ? ' · ' + SHOW.날.replace(/-/g, '.') : ''); $('back').href = '/v51/vip/?v=' + cut[0][1]; face(cut[0][1]); $('screen').style.backgroundImage = pic(cut[0][1], 'hqdefault');
-    const mine = [...read(), ...(member() ? (await call('GET', '/api/v5/edits').catch(() => null))?.edits || [] : [])], was = mine.find((x) => x.id === Q.get('e'));
+    const mine = [...read(), ...(got?.edits || [])], was = mine.find((x) => x.id === Q.get('e'));
     if (was) { id = was.id; $('title').value = was.title; $('open').checked = !!was.open; }
     else { $('title').value = VW('ed45', { song: SHOW.이름 }).slice(0, 30); if (Q.get('air') === '1') { $('open').checked = true; $('title').select(); say(VW('ed46')); } }
     button(); $('all').hidden = !mine.length; $('stop').textContent = VW('ed2'); one(); bar(); favs(); void others(); void yt(); setInterval(tick, 60);

@@ -251,6 +251,7 @@
 화면 설정과 안내
 | 이름 | 뜻 |
 | --- | --- |
+| `lt72.dancefiles` | 따라 하기의 안무 담기에서 받아 본 동작 읽기 파일의 이름(안내 글을 정하는 데에만 쓴다) |
 | `lt72.playbar` | 재생바 아래의 조절 줄을 접었는지 |
 | `lt72.theme`, `lt72.lang`, `lt41.lang`, `lt72.ver`, `lt72.look`, `lt72.cleanLooks` | 밝기, 언어, 고른 판, 화면 모양 |
 | `lt72.auto`, `lt72.shuffle`, `lt72.strip`, `lt72.treeView`, `lt72.treesLook`, `lt72.flow`, `lt72.mapMove`, `lt72.lpLight`, `lt72.plotSort`, `lt72.spaceSort`, `lt72.storyCover`, `lt72.storyPace`, `lt72.storyLook`, `lt72.reelMemo`, `lt72.memoLast`, `lt.wallSet` | 보기와 재생 설정 |

@@ -160,6 +160,7 @@ const TreePage=(()=>{
  const now=()=>tree.moments[at];
  const shelf=()=>/^s\d{1,2}$|^s\d{4,}$/.test(tree?.given||'')?tree.given:'';      // #3185: 추천 트리 번호(s1…) — words 화면 자료가 이 번호에 붙는다
  const spot=(m=now())=>m.home?.key||tree.key||shelf();            // 댓글 · 마음 · 메모가 붙는 트리 번호
+ const onShelf=m=>/^s(\d{1,2}|\d{4,})$/.test(spot(m));
  const index=key=>tree.moments.findIndex(m=>m.momentKey===key);
  // 소리 단추: 좁은 화면은 소리 없이 나올 때만 [소리 켜기], 넓은 화면은 튼 뒤에 [소리 끄기] · [소리 켜기]
  const soundKey=()=>{const b=$('seeSound');b.classList.toggle('given',theirs(tree)||still());b.hidden=wide()?!screen.on:!still()||!screen.on;b.textContent=T(wide()&&!still()?'mute':'soundOn')};
@@ -838,11 +839,12 @@ const TreePage=(()=>{
  let chooserRun=0, moveBusy=false, moveNameDraft='';
  // #3379: 메뉴를 열면 기록에 한 칸을 둔다 — 휴대폰의 뒤로 가기로 메뉴만 닫는다. 닫을 때는 그 칸을 거둔다.
  let menuHistory=false, ignorePop=0;
- const pushMenuHistory=()=>{if(menuHistory)return;try{history.pushState({...(history.state||{}),inside:true,momentMenu:true},'',location.href);menuHistory=true}catch{}};
+ // 거두는 뒤로 가기가 아직 가는 중이면 칸을 지금 더하지 않는다(그 뒤로 가기가 새 칸을 지나쳐 버린다). 돌아온 뒤 menuBack 이 더한다
+ const pushMenuHistory=()=>{if(menuHistory||ignorePop)return;try{history.state?.momentMenu||history.pushState({...(history.state||{}),inside:true,momentMenu:true},'',location.href);menuHistory=true}catch{}};
  // 메뉴의 일이 바로 다른 화면이나 창으로 옮겼으면(기록의 맨 위가 메뉴가 아니면) 거두지 않는다 — 늦게 온 뒤로 가기가 새 화면을 되돌리지 않는다.
  const dropMenuHistory=()=>{if(!menuHistory)return;menuHistory=false;setTimeout(()=>{if(menuHistory||!history.state?.momentMenu)return;ignorePop++;try{history.back()}catch{ignorePop--}},0)};
  function menuBack(){
-  if(ignorePop>0){ignorePop--;return true}
+  if(ignorePop>0){if(!--ignorePop&&!$('momentMenu').hidden)pushMenuHistory();return true}
   const box=$('momentMenu');
   if(!box.hidden&&menuHistory){menuHistory=false;closeMore(true);return true}
   menuHistory=false;return false
@@ -1010,6 +1012,7 @@ const TreePage=(()=>{
    else $('seePrev').disabled=$('seeNext').disabled=n<2;
    if(!atBox.hidden)atBox.querySelectorAll('button').forEach((b,i)=>b.setAttribute('aria-pressed',String(i===at)));
    Newly.paint(tree,at,i=>choose(i));      // 오늘 담은 것: 내 트리에만(newly.js)
+   if(Store.nick&&m.liked===undefined&&onShelf(m))void import('/v51/hearts51.js').then(h=>h.fill(spot(m),m,()=>{if(tree)paint()}),()=>{});
    if(wide()&&TreeWide.old)$('seeLike').replaceChildren(T('heart2'),LT.el('b','n',m.likes?String(m.likes):''));else if(wide()){const h=LT.el('span');h.innerHTML=icon('heart');$('seeLike').replaceChildren(h.firstElementChild,LT.el('span','',Lang.now==='ko'?'공감':T('heart2')),LT.el('b','n',m.likes?String(m.likes):''))}else $('seeLike').textContent=T('heart2')+(m.likes?' '+m.likes:'');$('seeLike').setAttribute('aria-pressed',!!m.liked);
    $('seeTalk').textContent=T('comment')+(said?' '+said:'');$('seeTalk').ariaLabel=T('talkSeeMoment')+(said?' '+said:'');$('seeTalk').setAttribute('aria-pressed',side==='talk');
    $('seeLoop').setAttribute('aria-pressed',String(auto));$('seeMix').setAttribute('aria-pressed',String(shuffled));paintOrder(m,n);$('treePage').classList.toggle('folded',noteFolded()&&strip==='memo');
@@ -1676,7 +1679,7 @@ function commentHeadFor(r){
    if(likeBusy)return;
    const m=now(),wasLiked=!!m.liked,wasLikes=Number(m.likes)||0,on=!wasLiked;
    likeBusy=true;
-   m.liked=on;m.likes=Math.max(0,wasLikes+(on?1:-1));
+   m.liked=on;m.likes=onShelf(m)?0:Math.max(0,wasLikes+(on?1:-1));      // 친구 · 추천 트리는 수를 셀 수 없어 적지 않는다
    if(tree)paint();
    $('seeLike').setAttribute('aria-busy','true');
    try{
@@ -1774,7 +1777,7 @@ function commentHeadFor(r){
  // 휴대폰의 트리 화면(pocket51.js)이 쓰는 손잡이
  const hand={get tree(){return tree},get at(){return at},get now(){return tree?now():null},screen,skin,beside,pick,choose,feel,still,autoOff,glide,label:whoLabel,get side(){return side},set side(v){side=v},order:keys=>orderWay()?.(keys),repaint(){if(tree)paint()},sound:toggleSound,halt(){screen.drop();hush=false;loud=false},
    shapes:()=>menu(),menu:()=>momentMenu(),add:()=>more(),cut(){screen.pause();void Cut51.scissors(tree,at)},rows:()=>shownTalk(),wrap(){loop=!loop;storeLocal('loop',loop?'1':'0');paint()},talked:()=>!talkLoading&&!talkFailed&&!!rowsAt};
- import('/v51/playbar51.js').then(f=>f.setup(hand),()=>{});      // #3378 재생바 아래의 조절 줄
+ import('/v51/playbar51.js').then(f=>f.setup(hand),()=>{});
  // 열린 트리를 화면과 기억에서 비운다.
  function wipe(){
    mountSaySec(false);flushTrim();Pk?.off();

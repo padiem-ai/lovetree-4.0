@@ -188,6 +188,19 @@ test('#3376 대문의 체험 셋: 저마다 한 칸이고, 따라 하기는 원�
   }
 });
 
+test('#3376 대문의 시연 칸: 다른 창이 떠 있어서 시작하지 못했으면 그 창이 닫힌 뒤에 시작한다', { ...DOOR, timeout: 180000 }, async (t) => {
+  const { server, browser } = await start(t), b = await lively(browser, server, { width: 390 }), { p } = b;
+  await p.goto(server.origin + '/v51/'); await front(p);
+  await toShow(p, 'vipShow'); await p.waitForFunction(() => !!document.getElementById('door').shadowRoot.getElementById('vipShow').shadowRoot, null, { timeout: 20000 });
+  // 다른 창이 떠 있는 동안 다음 칸에 닿는다: 그 칸의 파일은 창 아래에서 받고, 시작은 거절된다
+  await p.evaluate(() => { const d = document.createElement('dialog'); d.id = 'other9'; document.body.append(d); d.showModal(); });
+  await toShow(p, 'eyeShow'); await p.waitForFunction(() => !!document.getElementById('door').shadowRoot.getElementById('eyeShow').shadowRoot, null, { timeout: 20000 }); await p.waitForTimeout(1200);
+  const eye = () => !!document.getElementById('door').shadowRoot.getElementById('eyeShow').shadowRoot.querySelector('.eyeReel');
+  assert.equal(await p.evaluate(eye), false, '창이 떠 있는 동안에는 시작하지 않는다');
+  await p.evaluate(() => document.getElementById('other9').close()); await p.waitForFunction(eye, null, { timeout: 15000 });
+  assert.deepEqual(b.errors, []);
+});
+
 test('#3376 대문의 단추는 이미 있는 기능으로 간다: 담기 · 내 채널 · 체험 · 북마크 · 재생목록 · 놀이 · 트리, 갈 곳이 없는 단추는 없다', { ...DOOR, timeout: 180000 }, async (t) => {
   const { server, browser } = await start(t), g = await page(browser, server.origin, { width: 1366 }), { p } = g;
   const home = async () => { await g.go('/v51/'); await front(p); await walk(p); };

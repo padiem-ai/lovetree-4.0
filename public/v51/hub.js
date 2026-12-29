@@ -92,12 +92,20 @@ const longs = (q) => { const l = q.words.filter((w) => w.who || w.alt[0].length 
 async function find(all, { loose = false, heart = false, skip = '', sent = null, friends = true, own1st = false } = {}) {
   const q = longs(all);
   const words = sent || [...new Set(q.words.map((w) => String(w.alt[0] || '').trim()).filter(Boolean))].slice(0, 8); let far = [], failed = false;
-  const near = [...own(), ...(await shelf())], pals = K && friends ? (await K.friends()).filter((r) => VIDEO.test(r.m.id)) : [];      // 러브트리 친구들의 트리는 똑같이 맞으면 러비의 순간 뒤에 온다
+  const near = [...own(), ...(await shelf())], crew9 = K && friends ? await K.friends() : [];      // 러브트리 친구들의 트리는 똑같이 맞으면 러비의 순간 뒤에 온다
   if (words.length) { try { far = (await Limo51.openRows(words)) || []; } catch { failed = true; } }
-  const pool = known([...near, ...far.map((r) => ({ ...r, fields: { note: r.m.note, title: r.m.videoTitle, tree: r.t.name } })), ...pals]).filter((r) => r.m.momentKey !== skip);
+  const need = loose || q.words.length < 2 ? 1 : 2, good = (r) => (r.hit >= need || r.n >= 12) && (!heart || r.why === 'memo' || r.why === 'note'), spot = (r) => r.m.id + ' ' + Math.round(r.m.start || 0);
+  const open = far.map((r) => ({ ...r, fields: { note: r.m.note, title: r.m.videoTitle, tree: r.t.name } }));
+  // 친구들의 트리는 찾는 글만 먼저 받았다. 차례대로 채우되, 답에 들 수 있는 서로 다른 자리가 스물넷이 되면 그만 받는다
+  const pals = [], taken = new Set([...near, ...open].map(spot));
+  for (let left = crew9, more = 0; more < 24 && left.length;) {
+    const top = Limo51.rank(q, left).filter(good); if (!top.length) break;
+    for (const r of known(await K.fill(top))) if (VIDEO.test(r.m.id) && r.m.momentKey !== skip) { pals.push(r); if (!taken.has(spot(r))) { taken.add(spot(r)); more++; } }
+    const done = new Set(top.map((r) => r.m)); left = left.filter((r) => !done.has(r.m));
+  }
+  const pool = [...known([...near, ...open]).filter((r) => r.m.momentKey !== skip), ...pals];
   // 답에는 스물넷까지만 나온다. 친구들의 트리에 흔한 말이 많아도 내가 담은 순간이 밀려나지 않게 내 것을 먼저 채운다
-  const need = loose || q.words.length < 2 ? 1 : 2, good = (r) => (r.hit >= need || r.n >= 12) && (!heart || r.why === 'memo' || r.why === 'note');
-  const mine = own1st ? Limo51.rank(q, pool.filter((r) => r.mine)).filter(good) : [], spot = (r) => r.m.id + ' ' + Math.round(r.m.start || 0), had = new Set(mine.map(spot));
+  const mine = own1st ? Limo51.rank(q, pool.filter((r) => r.mine)).filter(good) : [], had = new Set(mine.map(spot));
   const got = [...mine, ...Limo51.rank(q, own1st ? pool.filter((r) => !r.mine && !had.has(spot(r))) : pool).filter(good)].slice(0, 24);
   return { rows: got, failed };
 }

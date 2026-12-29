@@ -2,7 +2,7 @@
 //   영상이 아니라 "노래 몇 초에 어느 카메라"만 오간다. 다음 공연 투표와 요청, 내가 신청한 직캠도 여기에 있다.
 import { VW, dress, lang, ready } from './words.js';
 import { first } from './member.js';
-import { call, named, open, why } from './post9.js';
+import { call, gone, named, open, why } from './post9.js';
 import { $, code, el, guide, json, longest, nameOf, parse, pic, seg, shows, stageOf } from './cut9.js';
 import { demo, steps } from './how9.js';
 
@@ -12,7 +12,7 @@ dress();
 const LIST = '/v51/vip/?list=1', FACE = /^(wave|heart|sleep|laugh|glasses|phones|rewind)$/, Q = new URLSearchParams(location.search);
 const NAME = { wave: VW('says1'), heart: VW('says2'), sleep: VW('says3'), laugh: VW('says4'), glasses: VW('says5'), phones: VW('says6'), rewind: VW('says7') };
 const face = (who) => { const i = el('img'); i.src = '/v51/agent/pal/' + who + '-pd.webp'; i.alt = ''; return i; };
-let L = [], rows = [], how = 'new', team = '', shown = 12, timer = 0;
+let L = [], bad = false, rows = [], how = 'new', team = '', shown = 12, timer = 0;
 const say = (x) => { $('msg').textContent = x; $('msg').className = 'on'; clearTimeout(timer); timer = setTimeout(() => { $('msg').className = ''; }, 3200); };
 const fail = (e) => say(e.code === 'too_many_picks' ? VW('air2') : why(e, VW('air3'), VW('air4')));
 
@@ -47,7 +47,8 @@ function paint() {
   const list = all.filter(({ S }) => !team || S.누구 === team).sort((a, c) => (how === 'heart' && c.x.hearts - a.x.hearts) || when(c.x) - when(a.x));
   b.replaceChildren(...list.slice(0, shown).map(({ x, S, p }) => card(x, S, p, FACE.test(x.characterId) ? x.characterId : 'wave')));
   if (list.length > shown) { const m = el('button', 'more9', VW('air14', { n: list.length - shown })); m.onclick = () => { shown += 12; paint(); }; b.append(m); }
-  if (!list.length) { const n = el('div', 'none'), a = el('a', 'yes', VW('air15')); a.href = LIST + '&door=pd'; n.append(face('wave'), el('p', '', VW('air16')), a); b.append(n); }
+  if (!list.length && bad) { const n = el('div', 'none'); n.append(el('p', '', VW('ed42'))); b.append(n); }      // 못 받은 것을 '아직 없다'고 하지 않는다
+  else if (!list.length) { const n = el('div', 'none'), a = el('a', 'yes', VW('air15')); a.href = LIST + '&door=pd'; n.append(face('wave'), el('p', '', VW('air16')), a); b.append(n); }
 }
 
 // ---------- 레몬 친구들 방송 ---------- 저마다 버릇대로 찍는다. 캐릭터라고 밝히고, 공감 수는 붙이지 않는다
@@ -123,11 +124,11 @@ const load = () => (window.VipMember.id ? Promise.all([call('GET', '/api/v5/show
 $('sort').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; how = b.dataset.k; for (const z of $('sort').querySelectorAll('button')) z.setAttribute('aria-pressed', z === b); paint(); };
 guide($('guide'));
 const [on, small] = await Promise.all([open('casts'), open('seats'), first]);
-if (!on) location.replace(LIST);
+if (!on && await gone('casts')) location.replace(LIST);
 else {
   document.body.hidden = false; $('how9').append(demo()); $('how9l').append(steps()); $('askS').hidden = !small;
   const next = await json('/v51/vip/next.json') || [], [list, casts, friends, vote] = await Promise.all([shows(), call('GET', '/api/v5/casts').catch(() => null), json('/v51/vip/pals9.json'), small ? call('GET', '/api/v5/next-votes?what=' + next.map((x) => x.id).join()).catch(() => null) : null]);
-  L = list; rows = (casts?.casts || []).map((x) => ({ ...x, who: x.handle, name: named(x) })); paint(); pals(friends || []);
+  L = list; bad = !casts; rows = (casts?.casts || []).map((x) => ({ ...x, who: x.handle, name: named(x) })); paint(); pals(friends || []);
   if (vote?.on) votes(next, vote.mine); if (small) void load();
   let y = null; try { y = sessionStorage.getItem('vip1633.onairY'); sessionStorage.removeItem('vip1633.onairY'); } catch { /* 저장할 수 없는 브라우저 */ }
   const id = Q.get('id'), mine = id && [...document.querySelectorAll('#cast [data-id]')].find((x) => x.dataset.id === id);

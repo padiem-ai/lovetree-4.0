@@ -44,7 +44,7 @@ root.innerHTML=`<div class="land">
  <section id="moment" class="dark"><div class="mHead"><h2 class="ttl">${ttl(say('door51_feel','saveTheMomentsThatMoved'),6,'sky','moment')}</h2><p>${esc(say('door51_link','andTheyConnectInto'))} <em>${esc(T('aStoryOfYourOwn'))}</em>${['ko','ja'].includes(Lang.now)?esc(say('door51_sign','sign')):''}</p></div><div id="tour"></div><div class="tools tourMake"><button type="button" class="pill primary" data-go="hello">${icon('plant')} ${esc(T('iWantToMakeOne'))}</button></div></section>
  <section id="plays" class="dark"><h2 class="ttl">${ttl(T('door51_plays'),5,'mint','plays')}</h2><div id="playGrid"></div></section>
  <section id="styles" class="paper"><div class="oneTree"><h2 class="ttl">${ttl(T('oneTreeManyLooks'),2,'lilac','styles')}</h2><div id="shapeGrid"></div></div>
-  ${ko?'<p class="credit10">'+esc(DW('crEnd'))+'</p>':''}<footer><span>LoveTree <small>by Limone</small></span><nav class="foot9">${ko?'<button type="button" data-how>'+esc(DW('how'))+'</button><button type="button" data-docs>'+esc(DW('docs'))+'</button>':''}<button type="button" data-notice>${esc(say('door51_notices','notices'))}</button><a class="old41" data-to41 href="/v41/" aria-label="${esc(T('to41goLabel'))}">${esc(T('to41go'))}</a></nav><button type="button" data-go="hello">${esc(T('backToTop'))} ${icon('up')}</button></footer><slot name="foot"></slot></section>
+  ${ko?'<p class="credit10">'+DW('crEnd').split('|').map(esc).join('<br>')+'</p>':''}<footer><span>LoveTree <small>by Limone</small></span><nav class="foot9">${ko?'<button type="button" data-how>'+esc(DW('how'))+'</button><button type="button" data-docs>'+esc(DW('docs'))+'</button>':''}<button type="button" data-notice>${esc(say('door51_notices','notices'))}</button><a class="old41" data-to41 href="/v41/" aria-label="${esc(T('to41goLabel'))}">${esc(T('to41go'))}</a></nav><button type="button" data-go="hello">${esc(T('backToTop'))} ${icon('up')}</button></footer><slot name="foot"></slot></section>
 </main></div>`;
 const $=s=>root.querySelector(s),$$=s=>[...root.querySelectorAll(s)];
 const world=root.firstElementChild,sections=$$('section'),trees=PICKS.map(i=>SITE.trees[i]);      // trees: 대문에 서는 차례. 여는 번호는 PICKS 에 있다
@@ -142,6 +142,7 @@ const shows=[];let awake=false;
 function wake(){if(!free())return;awake=true;for(const s of shows)s.play?.()}
 function rest(){awake=false;for(const s of shows)s.rest?.()}
 document.addEventListener('visibilitychange',()=>document.hidden?rest():wake());
+document.addEventListener('close',()=>setTimeout(wake,60),true);      // 다른 창 때문에 못 시작한 칸은 그 창이 닫힌 뒤에
 function near(box,make,room='900px'){
  box.classList.add('wait');      // 받기 전에도 다 선 뒤의 높이를 지킨다(door.css). 아래 칸이 밀리지 않는다
  const eye=new IntersectionObserver(l=>{if(!l.some(e=>e.isIntersecting))return;eye.disconnect();Promise.resolve(make()).then(s=>{box.classList.remove('wait');shows.push(s);if(awake)s.play?.()},()=>eye.observe(box))},{root:host,rootMargin:room});
