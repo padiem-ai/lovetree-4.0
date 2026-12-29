@@ -84,7 +84,7 @@
 }
 @media (orientation:landscape) and (max-height:500px){#pit{display:none}}
 #seat.chat #feelRow{display:none!important}
-#swapTip{margin:0;font-size:16px;font-weight:700;line-height:22px;color:#fff2be;white-space:nowrap;text-align:center;text-shadow:0 1px 3px #000}
+
 #seatRow .feelGo.gold{display:block;position:sticky;left:0;z-index:1;background:#ffdf4a;color:#14121b;border-color:transparent;font-weight:800;box-shadow:8px 0 10px -2px #0b0916}
 /* 내 말풍선이 뜨는 동안에는 [자리로 가기]와 "폰을 눕히면" 안내를 숨긴다 */
 #seat.talking #under :is(.tipB,#sitNear),#seat.talking #walkTip{visibility:hidden}
