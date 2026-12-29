@@ -14,12 +14,12 @@ const seen = (p, sel) => p.evaluate((sel) => [...document.querySelectorAll(sel)]
 // 움직임을 줄이지 않은 창(영상이 저절로 도는 화면을 본다)
 const lively = async (browser, server, width) => { const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height: width < 761 ? 844 : 900 }, reducedMotion: 'no-preference', isMobile: width < 761, hasTouch: width < 761 }), p = await ctx.newPage(), errors = []; p.on('pageerror', (e) => errors.push(String(e))); await p.addInitScript(() => { localStorage.setItem('lt72.lang', 'ko'); localStorage.setItem('lt72.brandPin', 'wave'); }); return { ctx, p, errors }; };
 
-test('#3376 메뉴: 컴퓨터는 여덟, 휴대폰은 여섯이고 [순간] 안에 순간 · 트리 둘뿐이다. 러비와 순위는 메뉴에 없고 주소로는 열린다', OPT, async (t) => {
+test('#3376 메뉴: 컴퓨터는 여덟, 휴대폰은 여섯이고 [순간] 안에 순간 · 트리 둘뿐이다. 러비는 메뉴에 없고 주소로는 열린다', OPT, async (t) => {
   const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev; await dev.go('/v51/'); await up(p);
   assert.deepEqual(await seen(p, '#menu button'), ['홈', '순간', '트리', '놀이', '체험', '에이전트', '담기', '나의 공간']);
   const lit = () => p.evaluate(() => document.querySelector('#menu [aria-current]')?.dataset.do || '');
   for (const [k, path] of [['browse', '/v51/moments'], ['trees', '/v51/trees'], ['games', '/v51/play'], ['near', '/v51/play?c=cam'], ['space', '/v51/space'], ['top', '/v51/']]) { await p.locator('#menu [data-do=' + k + ']').click(); await until(p, (x) => location.pathname + location.search === x, path); await until(p, (x) => document.querySelector('#menu [aria-current]')?.dataset.do === x, k); assert.equal(await lit(), k); }
-  for (const [path, id] of [['/v51/lovees', 'loveesPage'], ['/v51/rank', 'rankPage']]) { await dev.go(path); await up(p); await until(p, (id) => !document.getElementById(id).hidden, id); assert.equal(await lit(), '', path + ': 켜지는 칸이 없다'); }
+  for (const [path, id] of [['/v51/lovees', 'loveesPage']]) { await dev.go(path); await up(p); await until(p, (id) => !document.getElementById(id).hidden, id); assert.equal(await lit(), '', path + ': 켜지는 칸이 없다'); }
   await p.setViewportSize({ width: 390, height: 844 }); await dev.go('/v51/trees'); await up(p);
   assert.deepEqual([await seen(p, '#menu button'), await seen(p, '#lookTabs>button'), await lit()], [['홈', '순간', '체험', '놀이', '담기', '나의 공간'], ['순간', '트리'], 'browse']);
   await dev.go('/v51/lovees'); await up(p); assert.deepEqual(await seen(p, '#lookTabs button'), []);
@@ -87,4 +87,23 @@ test('#3376 내 메뉴: [대문 보기]는 없고 홈이 대문이며, 설정의
     assert.deepEqual(await p.evaluate(() => { const box = document.getElementById('bellPop').getBoundingClientRect(); return [...document.querySelectorAll('#bellPop .mnRow')].filter((r) => { const g = document.createRange(); g.selectNodeContents(r); const q = g.getBoundingClientRect(); return q.right > box.right + .5 || q.left < box.left - .5 || r.scrollWidth > r.clientWidth + 1; }).map((r) => r.innerText.slice(0, 20)); }), [], width + ': 공지 글'); await p.keyboard.press('Escape');
   }
   assert.deepEqual(dev.errors, []);
+});
+
+
+test('#3376 순위 주소: 회원과 손님 모두 /v51/rank 로 들어오면 순간 화면으로 보내고, 기록을 새로 쌓지 않으며 뒤로 가기가 막히지 않는다', OPT, async (t) => {
+  const { server, browser } = await start(t);
+  const dev = await device(browser, server.origin, { width: 1366 }), { p } = dev;
+  await dev.go('/v51/trees'); await up(p);
+  await p.evaluate(() => LT.go('/rank'));
+  await until(p, () => location.pathname === '/v51/moments');
+  await until(p, () => typeof Moments === 'object' && !document.getElementById('moments').hidden);
+  await p.goBack(); await until(p, () => location.pathname === '/v51/trees');
+  await dev.go('/v51/rank?x=1'); await up(p); await until(p, () => location.pathname === '/v51/moments');
+  assert.equal(await p.evaluate(() => location.search), '', '물음표가 붙어도 오류 없이 순간 화면');
+  assert.equal(await p.evaluate(() => document.getElementById('moments').hidden), false);
+  assert.deepEqual(dev.errors, [], '회원 오류 0'); await dev.ctx.close();
+  const guest = await page(browser, server.origin, { width: 1366 });
+  await guest.go('/v51/rank'); await guest.p.locator('#join[open]').waitFor({ timeout: 20000 });
+  assert.equal(await guest.p.evaluate(() => location.pathname), '/v51/', '손님은 순간 화면 대신 대문에 선다');
+  assert.deepEqual(guest.errors, [], '손님 오류 0'); await guest.ctx.close();
 });

@@ -69,7 +69,7 @@ test('#3376 찾기: 다른 이름으로 불러도 같은 것을 찾는다', opts
 test('#3376 뒤로 가기: 창이 떠 있으면 창만 닫고, 어느 화면에서든 한 번에 하나씩 거슬러 처음 자리까지 간다', opts, async (t) => {
   const dev = await start(t, 390), { p } = dev;
   await dev.go('/v51/'); await until(p, () => document.documentElement.classList.contains('up'));
-  const road = ['/trees', '/moments', '/find', '/lovees', '/rank', '/space', '/play', '/tree?g=s1000'];
+  const road = ['/trees', '/moments', '/find', '/lovees', '/space', '/play', '/tree?g=s1000'];
   for (const r of road) { await p.evaluate((r) => LT.go(r), r); await p.waitForTimeout(500); }
   // 창을 열고 뒤로: 창만 닫히고 자리는 그대로
   const dlg = () => p.evaluate(() => document.querySelectorAll('dialog[open]').length);
