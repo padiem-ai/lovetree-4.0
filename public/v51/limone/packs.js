@@ -45,7 +45,12 @@ async function start(id,{many=0,incoming=null}={}){
  try{await data()}catch{LT.toast(T('listLoadFailed'),[T('loadFailedRetry'),()=>void start(id,{many,incoming})]);return}
  // 친구가 보낸 판이면 그 장면 그대로
  const same=incoming?incoming.moments.map(m=>rowsOf(id).find(x=>x.id===m.id&&Math.abs(x.start-m.start)<1)).filter(Boolean):[];
- const list=p.g==='stop'?choose(p,many):same.length&&(p.g!=='cup'||same.length===round8(same.length))?p.g==='cup'?same.sort((a,b)=>a.k-b.k):same:choose(p,many);
+ if(p.g==='cup'&&incoming){
+  const n=incoming.moments.length;
+  if(![4,8,16].includes(n)||new Set(same.map(m=>m.k)).size!==n)return lobby(p.g);
+  same.sort((a,b)=>a.k-b.k)
+ }
+ const list=p.g==='stop'||!same.length?choose(p,many):same;
  hooks.kit.play(p.g,{rows:list,pack:{p:p.p,by:titleOf(p),name:full(p)},incoming})
 }
 // 막힌 편에서 넘어갈 다음 편. 잇달아 막히면 고르는 창으로 돌아간다.

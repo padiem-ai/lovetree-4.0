@@ -77,12 +77,21 @@ export function rounds(k){
   draw.four=wins.find(list=>list.length===Math.min(4,n/2)).map(i=>at[i]);
   return draw
  }
- function cup(r){
+ // 예전에는 세 장을 담아도 앞 두 장으로 결승을 치렀다. 그때의 대진과 승자가 남은 판만 다시 연다.
+ function savedFinal(src,count){
+  if(count<2||count>3||src?.play?.id!=='cup'||!src.play.custom||src.moments.length!==count)return null;
+  const {order,wins}=src.play.data||{};
+  if(!Array.isArray(order)||order.length!==2||!order.includes(0)||!order.includes(1))return null;
+  if(!Array.isArray(wins)||wins.length!==1||!Array.isArray(wins[0])||wins[0].length!==1||!order.includes(wins[0][0]))return null;
+  return {order:order.slice()}
+ }
+ function cup(r,src){
   if(!r.rows?.length)return LT.toast(T('noSavedMoments'));
-  if(r.rows.length<4)return LT.toast(Lang.now==='ko'?PW('cupNeed'):T('rm_cupSize',r.rows.length));
+  const final=savedFinal(src,r.rows.length);
+  if(r.rows.length<4&&!final)return LT.toast(Lang.now==='ko'?PW('cupNeed'):T('rm_cupSize',r.rows.length));
   const n=2**Math.floor(Math.log2(Math.min(16,r.rows.length)));
   r.rows=r.rows.slice(0,n);
-  const given=cupDraw(r,n),indices=Array.from(r.rows.keys());
+  const given=r.incoming?(final||cupDraw(r,n)):null,indices=Array.from(r.rows.keys());
   const order=given?.order||(r.pack?indices:mixed(indices));
   const name=i=>r.rows[i].note||r.rows[i].videoTitle||clock(r.rows[i].hit);
   r.data={order,wins:[]};r.skip=()=>k.allMissed(r)?k.next?.(r):match(playing?0:1,true);let lv=0,pair=0,round=order.slice(),playing=0;

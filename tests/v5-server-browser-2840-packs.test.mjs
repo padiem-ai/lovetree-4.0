@@ -461,3 +461,71 @@ test('#3376 세로 영상으로 겨룰 때 대진표와 두 누름 칸이 재생
   }
   assert.deepEqual(dev.errors, []);
 });
+
+test('#3376 두 자리로 끝난 예전 월드컵만 결승을 다시 열고, 새 판이나 잘못된 기록은 열지 않는다', opts, async (t) => {
+  const { server, browser } = await start(t), dev = await guest(browser, server.origin), { p } = dev;
+  await seen(p);
+  await dev.go('/v51/play');
+  await p.locator('#plays .pkWho').first().waitFor();
+  const moments = ROWS['cup-bts'].slice(0, 3).map((m, i) => ({ ...m, note: '장면 ' + i }));
+  const play = { id: 'cup', version: 1, custom: true, made: true, result: '내 이상형 · 장면 0' };
+  const data = { order: [1, 0], wins: [[0]] };
+  const tree = { name: '예전 결승', kind: 'play', skin: 'play', moments, play: { ...play, data } };
+  for (const own of [
+    { ...tree, moments: moments.slice(0, 2), play },
+    { ...tree, play: { ...play, data: { ...data, order: [1, 1] } } },
+    { ...tree, play: { ...play, data: { ...data, wins: [[2]] } } },
+    { ...tree, moments: [{ ...moments[0], out: true }, ...moments.slice(1)] },
+  ]) {
+    const state = await p.evaluate((own) => {
+      Arcade.open('cup', { own });
+      return [Arcade.on, document.getElementById('toast').textContent];
+    }, own);
+    assert.deepEqual(state, [false, '순간이 넷은 있어야 해요'], '기대값: 불완전한 기록을 결승으로 바꾸지 않는다');
+  }
+  await p.evaluate((tree) => Arcade.again(tree), tree);
+  const choices = box(p).locator('.rival');
+  assert.equal(await p.evaluate(() => Arcade.on), true, '기대값: 예전 두 자리 결승은 다시 할 수 있다');
+  assert.equal(await box(p).locator('.count').innerText(), '결승');
+  assert.deepEqual((await choices.allInnerTexts()).sort(), ['장면 0', '장면 1']);
+  await p.evaluate(() => Arcade.shut());
+  await p.evaluate((tree) => Arcade.dare(tree), { ...tree, moments: moments.slice(0, 2), mine: false });
+  assert.deepEqual(await choices.allInnerTexts(), ['장면 1', '장면 0'], '기대값: 받은 결승은 두 자리의 차례를 지킨다');
+  await choices.first().click();
+  await until(p, () => location.pathname.endsWith('/result') && !Arcade.on && !!TreePage.tree?.play);
+  const result = await p.evaluate(() => TreePage.tree.play);
+  assert.equal(result.result, '내 이상형 · 장면 1');
+  assert.deepEqual(result.data.wins, [[0]]);
+  assert.deepEqual(dev.errors, []);
+});
+
+test('#3376 받은 편의 일부 장면을 찾지 못하면 월드컵을 시작하지 않고 다른 편을 고르거나 닫을 수 있다', opts, async (t) => {
+  const { server, browser } = await start(t), dev = await guest(browser, server.origin), { p } = dev;
+  await seen(p);
+  await dev.go('/v51/play');
+  await p.locator('#plays .pkWho').first().waitFor();
+  const rows = ROWS['cup-bts'].slice(0, 8), order = [5, 1, 4, 0, 6, 2, 7, 3];
+  const other = box(p).locator('[data-p=cup-skz]'), close = box(p).getByRole('button', { name: '닫기', exact: true });
+  for (const found of [2, 4, 0, 8]) {
+    const moments = rows.map((m, i) => i < found ? m : { ...m, id: 'oldScene00' + i });
+    await p.evaluate((incoming) => Arcade.open('cup', { incoming }), {
+      key: 'cup-' + found, name: '방탄소년단 · 취향 월드컵', moments, kind: 'play', skin: 'play', mine: false,
+      play: { id: 'cup', pack: 'cup-bts', result: '내 우승 · ' + rows[0].note, data: { order, wins: [[1, 0, 2, 3], [0, 2], [0]] } },
+    });
+    await press(p, '시작');
+    await box(p).locator('#gotGo').waitFor({ state: 'detached', timeout: 5000 });
+    const pair = await box(p).locator('.rival:visible').allInnerTexts();
+    if (found === 8) {
+      assert.deepEqual(pair, [rows[5].note, rows[1].note], '기대값: 여덟 장면을 모두 찾으면 받은 첫 대진을 연다');
+    } else {
+      assert.deepEqual({ 닫기: await close.isVisible(), 다른편: await other.isVisible(), 대진: pair },
+        { 닫기: true, 다른편: true, 대진: [] }, `기대값: 여덟 장 중 ${found}장만 찾으면 편 고르기로 돌아간다`);
+      if (found === 4) {
+        await other.click();
+        assert.deepEqual(await box(p).locator('.answers button:visible').allInnerTexts(), ['8강', '16강'], '기대값: 다른 편의 대진 크기를 고를 수 있다');
+      }
+    }
+    await close.click();
+    await p.locator('#arcade dialog').waitFor({ state: 'hidden', timeout: 5000 });
+  }
+});

@@ -406,7 +406,7 @@ function newRound(id,{g,incoming,own}){
  if(!rows.length&&!['faces','kin'].includes(id))return LT.toast(T('noSavedMoments'));
  if(id==='whothis')return hooks.whothis(kit,r);
  if(id==='first')return kinds.first(r);
- if(id==='cup')return kinds.cup(r);
+ if(id==='cup')return kinds.cup(r,src);
  if(id==='past')return kinds.past(r);
  if(id==='person'){if(rows.length<2)return LT.toast(T('noSavedMoments'));r.rows=rows.slice(0,rows.length-rows.length%2);return renderRound(r)}
  if(id==='faces')return facesPlay(r);
