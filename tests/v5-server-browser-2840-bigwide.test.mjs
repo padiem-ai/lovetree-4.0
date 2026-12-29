@@ -224,7 +224,7 @@ test('#3376 11판 넓은 트리: 영상 바로 아래 한 줄에서 공감 · �
   // 공감: 색과 수
   await p.locator('#seeLike').click(); await until(p, () => document.getElementById('seeLike').getAttribute('aria-pressed') === 'true'); assert.equal((await p.locator('#seeLike').innerText()).replace(/\s+/g, ' ').trim(), '공감 1');
   // ⋯: 디자인의 일과, 디자인에 더하기로 한 [다른 트리로 옮기기]
-  await p.locator('#tdMore').click(); assert.deepEqual(await rowsIn(p), ['가위로 자르기', '언제 · 누구', '순간 고치기', '트리 고치기', '이거 뭐야? 누구야?', '유튜브에서 보기', '속마음도 공개하기', '다른 트리로 옮기기', '이 영상 지우기', '트리 전체 지우기']);
+  await p.locator('#tdMore').click(); assert.deepEqual(await rowsIn(p), ['가위로 자르기', '언제 · 누구', '순간 고치기', '트리 고치기', '영상 바꾸기', '이거 뭐야? 누구야?', '유튜브에서 보기', '속마음도 공개하기', '다른 트리로 옮기기', '이 영상 지우기', '트리 전체 지우기']);
   const fit = await p.evaluate(() => { const r = document.getElementById('tdMenu').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight; }); assert.equal(fit, true, '메뉴가 화면 안에 있다');
   await p.keyboard.press('ArrowDown'); assert.equal(await p.evaluate(() => document.activeElement.innerText.trim()), '언제 · 누구'); await p.keyboard.press('Escape'); assert.deepEqual(await p.evaluate(() => [!!document.getElementById('tdMenu'), document.activeElement.id, document.getElementById('tdMore').getAttribute('aria-expanded')]), [false, 'tdMore', 'false']);
   await p.locator('#tdMore').click(); await p.locator('#tdMenu button', { hasText: '다른 트리로 옮기기' }).click(); await p.locator('#momentMenu .menuHead', { hasText: '옮길' }).waitFor(); await p.keyboard.press('Escape'); await until(p, () => document.getElementById('momentMenu').hidden);
@@ -305,6 +305,43 @@ test('#3376 11판 ⋯ 목록의 트리 고치기: 내 트리에서 주제와 표
   const guest = await page(browser, server.origin, { width: 1366 }); await guest.go('/v51/tree?t=' + SHARE); await guest.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree, null, { timeout: 20000 });
   assert.equal(await guest.p.getByText('트리 고치기', { exact: true }).count(), 0, '손님 화면에 트리 고치기가 없다');
   assert.deepEqual([...dev.errors, ...b.errors, ...c.errors, ...guest.errors], []);
+});
+
+test('#3376 11판 ⋯ 목록의 영상 바꾸기: 내 트리에서 담기 창으로 바꾸고, 담을 수 없는 주소는 미리 알린다', SKIP(150000), async (t) => {
+  plain(t); const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev; await dev.go('/v51/');
+  const key = await save(dev, make(4, (i) => i ? {} : { memo: '바꾸기 전 메모', shape: '하트', ticks: [{ line: 0, t: 12 }], people: ['가온'] }), 'mind');
+  await server.publish({ subjectId: 'subject-a', treeId: key, shareId: SHARE });
+  await open51(dev, key); await p.locator('#tdMore').waitFor();
+  await p.locator('#tdMore').click(); await p.locator('#tdMenu [role=menuitem]', { hasText: '영상 바꾸기' }).waitFor();
+  assert.equal(await p.locator('#tdMenu [role=menuitem]', { hasText: '영상 바꾸기' }).count(), 1, '넓은 화면 ⋯ 목록에 영상 바꾸기가 있다');
+  await p.locator('#tdMenu [role=menuitem]', { hasText: '영상 바꾸기' }).click();
+  await p.locator('#composer:not([hidden]) #address').waitFor();
+  // 담을 수 없는 주소: 바꾸기 전에 알린다
+  await p.locator('#address').fill('https://example.com/not-a-video'); await p.locator('#address').press('Enter');
+  await p.locator('#videoError').waitFor();
+  assert.match(await p.locator('#videoWhy').innerText(), /유튜브/);
+  assert.equal(await p.evaluate(() => TreePage.tree.moments[0].id), 'bigvideo000', '바꾸지 않는다');
+  // 실제로 바꾼다: 담기 창에서 고른 영상으로 새 순간이 그 자리에 온다
+  const before = await p.evaluate(() => TreePage.tree.moments.map((m) => m.momentKey));
+  await p.locator('#address').fill('https://youtu.be/swapVideo01?t=5'); await until(p, () => !document.getElementById('whole').disabled);
+  await p.locator('#whole').click();
+  await until(p, () => document.getElementById('composer').hidden && TreePage.now?.id === 'swapVideo01');
+  const after = await p.evaluate(() => { const t = TreePage.tree, m = TreePage.now; return { keys: t.moments.map((x) => x.momentKey), i: t.moments.indexOf(m), m: { key: m.momentKey, id: m.id, start: m.start, hit: m.hit, end: m.end, whole: m.whole, memo: m.memo || '', shape: m.shape || '', ticks: m.ticks?.length || 0 } }; });
+  assert.equal(after.i, 0, '자리(차례)는 그대로다');
+  assert.deepEqual(after.keys.slice(1), before.slice(1), '다른 순간의 번호와 자리는 그대로다');
+  assert.equal(after.m.whole, true); assert.ok(after.m.start <= after.m.hit && after.m.hit <= after.m.end, '새 영상 기준의 시작 초 · 끝 초');
+  assert.ok(after.m.end <= 360000);
+  // 지금 코드가 남기지 않는 것(속마음 · 느낌 · 찍은 초) — 바뀐 영상에는 새 값만 있다
+  assert.deepEqual([after.m.memo, after.m.shape, after.m.ticks], ['', '', 0], '옛 순간의 메모 · 느낌 · 초 표시는 넘어오지 않는다');
+  // 공유한 트리에서도 바뀐 영상이 보인다
+  const b = await device(browser, server.origin, { as: 'subject-b', width: 1366 }), r = b.p; await b.go('/v51/'); await open51(b, SHARE);
+  await until(r, () => TreePage.tree?.moments?.[0]?.id === 'swapVideo01');
+  // 남의 트리에는 없다
+  await r.locator('#tdMore').click(); assert.equal(await r.locator('#tdMenu [role=menuitem]', { hasText: '영상 바꾸기' }).count(), 0, '남의 트리 ⋯ 에는 없다'); await r.keyboard.press('Escape');
+  // 손님에게는 없다
+  const guest = await page(browser, server.origin, { width: 1366 }); await guest.go('/v51/tree?t=' + SHARE); await guest.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree, null, { timeout: 20000 });
+  assert.equal(await guest.p.getByText('영상 바꾸기', { exact: true }).count(), 0, '손님 화면에 영상 바꾸기가 없다');
+  assert.deepEqual([...dev.errors, ...b.errors, ...guest.errors], []);
 });
 
 test('#3376 11판 남의 트리와 추천 트리: ⋯ 에 신고가 있고 고치는 일은 없으며, 추천 트리는 그 주소를 보낸다', SKIP(120000), async (t) => {

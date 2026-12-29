@@ -15,6 +15,7 @@ export function on(by,{api,own,phone,ko,CUT1,CUTALL,cutOne,cutTree}){
  if(kept&&!phone()&&Cut51.can(t))add('cut',ko?'가위로 자르기':T('scissors'),()=>api.scissors?.());if(kept)add('when',T('rc_menu'),()=>api.jot?.(),'',ko?'성적표 · 1년 전 오늘에 나와요':'');
  if(kept&&Care51.on())add('pen',T('cr_editMoment'),()=>void Care51.moment(t.key,m.momentKey));
  if(kept&&Care51.on())add('pen',T('cr_editTree'),()=>void Care51.tree(t));
+ if(kept&&ServerApi.mode()==='server'&&m&&!m.kind)add('cut',T('changeTheVideo'),()=>void import('/v51/ease51.js').then(x=>x.swapFilm(t,m)));
  if(ko&&!m.out)add('ask','이거 뭐야? 누구야?',()=>void Ask51.about({id:m.id,t:m.start,name:m.videoTitle||m.note||'',hold:()=>TreePage.rest?.()}));
  if(!$('seeOut').hidden)add('out',!m.kind||m.kind==='youtube'?T('watchOnYoutube'):T('openOriginalSite'),()=>{TreePage.rest?.();window.open($('seeOut').href,'_blank','noopener,noreferrer')});
  if(kept&&ServerApi.mode()==='server'&&t.moments.some(x=>x.memo))add('eye',ko?(t.memoOpen?'속마음 나만 보기로':'속마음도 공개하기'):T('note')+' · '+T(t.memoOpen?'onlyMe':'public'),()=>NoteWide.open(t));
