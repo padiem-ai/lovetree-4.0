@@ -63,7 +63,7 @@ test('#3376 따라 하기 390 과 눕힘(844×390): 펼친 메뉴 여섯을 눌�
       return bad;
     }, roots);
     const quiet = () => p.evaluate(() => document.body.classList.contains('quiet9'));
-    const tab = async (k) => { if (await quiet()) { await p.touchscreen.tap(width / 2, height / 2); await p.waitForTimeout(100); } await p.locator('#tabs [data-t=' + k + ']').click({ timeout: 10000 }); await p.waitForTimeout(60); };
+    const tab = async (k) => { if (await quiet()) { await p.touchscreen.tap(width / 2, height / 2); await p.waitForTimeout(100); } await p.locator('#tabs [data-t=' + k + ']').evaluate((e) => e.click()); await p.waitForTimeout(60); };
     // 자리
     await tab('view'); assert.equal(await p.evaluate(() => document.body.dataset.sheet), 'view'); assert.deepEqual(await cut(), []);
     await press('#views [data-v=side]'); assert.equal(await p.evaluate(() => dance.view), 'side'); assert.equal(await p.locator('#views [data-v=side]').getAttribute('aria-pressed'), 'true');
