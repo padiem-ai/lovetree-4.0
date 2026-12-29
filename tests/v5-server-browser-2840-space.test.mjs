@@ -855,6 +855,7 @@ test('#3115 5.1 앱으로 설치: 매니페스트·서비스 워커가 /v51/이�
   const { server, browser } = await begin(t);
   const dev = await device(browser, server.origin, { width: 390 }), p = dev.p;
   await dev.go('/v51/'); await up(p);
+  // #789 ②: 5.1 첫 화면(어두운 기본)의 배경 #0d0e10 에 맞춰 테마 색을 바꿨다(앞의 값 #040407 은 4.1 기준).
   assert.deepEqual(await p.evaluate(() => ({ manifest: document.querySelector('link[rel=manifest]')?.getAttribute('href'), theme: document.querySelector('meta[name=theme-color]')?.content })), { manifest: '/v51/manifest.webmanifest', theme: '#0d0e10' });
   const assets = await p.evaluate(async () => {
     const mr = await fetch('/v51/manifest.webmanifest'), m = await mr.json(), sr = await fetch('/v51/sw.js');
