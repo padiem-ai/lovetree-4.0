@@ -29,6 +29,14 @@ test('#3376 볼 수 없는 영상: 내 트리는 자리와 속마음을 남기�
   await p.evaluate(() => { TreePage.show('v51-gone-00001'); document.getElementById('seeNext').click(); });
   await p.waitForFunction(() => TreePage.at === 2, null, { timeout: 5000 });
   assert.equal(await p.evaluate(() => TreePage.now.id), LIVE2, '넘기기에서 볼 수 없는 순간을 건너뛴다');
+  // 이어 보기(저절로 다음으로): 끝났다는 신호가 오기 전에 재생기가 시각을 한 번 읽어야(player.js 의 last) 끝을 알아본다
+  await p.evaluate(() => { TreePage.show('v51-gone-00001'); TreePage.play('v51-gone-00001'); });
+  await p.waitForFunction(() => window.__yt.players.some((x) => !x.destroyed), null, { timeout: 6000 });
+  await p.waitForFunction(() => TreePage.playing && TreePage.time > TreePage.now.start + 0.3, null, { timeout: 6000 });
+  await p.waitForTimeout(400);      // 재생기의 250ms 시계가 시각을 한 번 읽고 last 를 남길 때까지
+  await p.evaluate(() => { const pl = window.__yt.players.filter((x) => !x.destroyed).at(-1); pl.seekTo(100); pl._set(0); });      // 영상이 끝난 것을 알린다
+  await p.waitForFunction(() => TreePage.at === 2, null, { timeout: 6000 });
+  assert.equal(await p.evaluate(() => TreePage.now.id), LIVE2, '이어 보기에서도 볼 수 없는 순간을 건너뛴다');
   await p.evaluate(async (k) => { await account.order(k, ['v51-gone-00003', 'v51-gone-00002', 'v51-gone-00001']); }, key);
   const after = await p.evaluate(async ({ k, id }) => { const d = await account.tree(k), bad = d.moments.find((m) => m.id === id); return { n: d.moments.length, memos: d.moments.map((m) => m.memo || ''), out: bad?.out, gone: bad?.gone, raw: JSON.stringify(d) }; }, { k: key, id: GONE_ID });
   assert.equal(after.n, 3, '순서를 바꿔 저장해도 볼 수 없는 순간이 남는다'); assert.ok(after.memos.includes('사라진 영상 메모'), '속마음도 남는다'); assert.notEqual(after.out, true); assert.ok(!after.raw.includes('"gone"'), '볼 수 없다는 표시는 서버에 없다'); assert.deepEqual(dev.errors, []);
@@ -114,4 +122,17 @@ test('#3376 볼 수 없는 영상: 찾기와 순간 목록은 볼 수 없는 순
   await p.waitForTimeout(1200);
   assert.equal(await p.evaluate(() => document.getElementById('mmGrid').innerText.includes('없어진말')), false, '순간 목록에서 볼 수 없는 순간을 뺀다');
   assert.deepEqual(dev.errors, []); await dev.ctx.close();
+});
+
+test('#3376 볼 수 없는 영상: 1분에 다섯 개 넘게 막히면 영상 탓이 아니라 유튜브가 쉬게 한 것으로 보고 되돌린다', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
+  const server = await startV5Server({ root: SITE }), browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  // 숫자 주소(127.0.0.1)에서는 규칙이 일부러 안 적는다. 이름 주소로 열어 그 규칙을 잰다
+  const origin = server.origin.replace('127.0.0.1', 'lovetree.localhost');
+  const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width: 1366, height: 900 } }), p = await ctx.newPage(), errors = []; p.on('pageerror', (e) => errors.push(String(e)));
+  await p.goto(origin + '/v51/', { waitUntil: 'load' });
+  assert.equal(await p.evaluate(() => location.hostname), 'lovetree.localhost');
+  const got = await p.evaluate(() => { const G = window.Gone51, ids = ['aaaaaaaaaa1', 'aaaaaaaaaa2', 'aaaaaaaaaa3', 'aaaaaaaaaa4', 'aaaaaaaaaa5'], out = []; for (const id of ids) { G.failed(id, 101); out.push(G.has(id)); } return out; });
+  assert.deepEqual(got, [true, true, true, true, false], '넷까지는 적고, 다섯째에 그 1분 것은 되돌린다');
+  assert.deepEqual(errors, []); await ctx.close();
 });
