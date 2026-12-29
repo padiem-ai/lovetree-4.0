@@ -66,9 +66,24 @@ function place() {
 }
 const tap = () => { for (const n of [hand, spot]) { n.classList.remove('hit'); void n.offsetWidth; n.classList.add('hit'); } };
 // 손가락이 먼저 콕 누르고, 화면이 바뀌는 바로 그때 빨간 표시도 함께 사라진다
-function press() {
-  const s = rows[now.at]; if (!s?.tap || pressed || !node) return; pressed = true; tap(); const my = mine, n = node;
-  setTimeout(() => { if (my !== mine || !box) return; gone(); self = true; try { s.act ? s.act(n) : n.click(); } catch (e) { console.warn(e); } self = false; }, 220);
+let opening = null;
+function press(after) {
+  const s = rows[now.at], my = mine, n = node;
+  const current = () => my === mine && !!box;
+  const advance = () => { tick = setTimeout(() => current() && void step(now.at + 1), after); };
+  // 등록을 기다리는 걸음만 실제로 창을 연 뒤부터 시간을 센다.
+  let opened;
+  if (s.waitOpen && n) {
+    opening = { paused: false };
+    opened = () => {
+      if (!current() || !opening) return;
+      if (!opening.paused) advance();
+      opening = null;
+    };
+  } else advance();
+  if (!n) return;
+  pressed = true; tap();
+  setTimeout(() => { if (!current()) return; gone(); self = true; try { s.act ? s.act(n, current, opened) : n.click(); } catch (e) { console.warn(e); } self = false; }, 220);
 }
 // 짚은 단추를 화면이 그려질 때마다 따라간다. 사라지면 그 순간 같이 사라지고, 밀리면 같이 밀린다
 let seen = '', loop = 0, calm = 0; const there = (n) => show(n) && (!n.checkVisibility || n.checkVisibility({ opacityProperty: true, visibilityProperty: true }));
@@ -96,7 +111,7 @@ function leave(to, at, card) {
 }
 const away = (to) => !app() || outside(to);
 async function step(i, prev = false, miss = false) {
-  const my = ++mine; clearTimeout(tick); if (!box) return; if (i < 0) i = 0; if (i >= rows.length) { end(); return; }
+  const my = ++mine; opening = null; clearTimeout(tick); if (!box) return; if (i < 0) i = 0; if (i >= rows.length) { end(); return; }
   let s = rows[i]; if (s.pre && !s.card && !(s.go && here() !== s.go)) try { s.pre(); } catch (e) { console.warn(e); }
   now.at = i; pressed = false; lost = 0; nums.textContent = (i + 1) + ' / ' + rows.length;
   if (s.card) { if (prev && i > 0) void step(i - 1, true); else void chapter(i, my); return; }
@@ -124,11 +139,11 @@ async function opened(i, my, t0) {
   for (;;) { await nap(90); if (my !== mine || !box) return; const t = performance.now(); if (n.pre && t - ready > 900 && !find(n) && (!n.go || here() === n.go)) { ready = t; try { n.pre(); } catch { /* 아직 다 안 열렸다 */ } } if (!run && !skip) held += t - last; last = t; if ((find(n) || t > till) && (skip || t - t0 - held >= read)) break; }
   if (!find(n)) { const j = rows.findIndex((x, k) => k > i && x.card); void step(j < 0 ? rows.length : j); return; } void step(i + 1);      // 못 연 화면은 그 대목을 통째로 넘긴다
 }
-function auto(my, s) { tick = setTimeout(() => { if (my !== mine) return; if (s.tap && !pressed) { press(); tick = setTimeout(() => my === mine && void step(now.at + 1), T9(Math.max(1500, s.after || 0))); } else void step(now.at + 1); }, T9(900 + (s.say.length + (s.why || '').length) * 52)); }
+function auto(my, s) { tick = setTimeout(() => { if (my !== mine) return; if (s.tap && !pressed) press(T9(Math.max(1500, s.after || 0))); else void step(now.at + 1); }, T9(900 + (s.say.length + (s.why || '').length) * 52)); }
 // 내가 직접 눌러도 넘어간다
 addEventListener('click', (e) => { if (!box || self || pressed || !node || !rows[now.at]?.tap || !e.isTrusted || !e.composedPath().includes(node)) return; pressed = true; clearTimeout(tick); gone(); const my = mine; tick = setTimeout(() => my === mine && void step(now.at + 1), Math.max(900, rows[now.at].after || 0)); }, true);
 function face() { go.innerHTML = ic(run ? 'stop' : 'play'); go.ariaLabel = go.title = run ? '잠깐 멈추기' : '이어서 보기'; }
-function next() { clearTimeout(tick); const s = rows[now.at]; if (s?.card) { skip = true; return; } if (s?.tap && !pressed) { press(); const my = mine; tick = setTimeout(() => my === mine && void step(now.at + 1), Math.max(900, s.after || 0)); } else void step(now.at + 1); }
+function next() { clearTimeout(tick); const s = rows[now.at]; if (s?.card) { skip = true; return; } if (s?.tap && !pressed) press(Math.max(900, s.after || 0)); else void step(now.at + 1); }
 function speed(k) { sp = (k + 3) % 3; put('speed', sp); if (box) { box.style.setProperty('--mv', T9(300) / 1000 + 's'); spB.textContent = SPEED[sp][0]; } }
 // 창 한 장: 소개 · 다음 메뉴 · 끝. 떠 있는 동안 영상은 쉰다
 function sheetOf(c, shut) { const w = el('div', 'lnEnd'); w.append(c); w.onclick = (e) => { if (e.target === w) shut(); }; node = null; look(); rest(films); return w; }
@@ -152,7 +167,7 @@ export function start(k, from = 0, again = false) {
   box = el('div'); box.id = 'learn'; box.popover = 'manual'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', LESSONS[k].name);
   dim = el('i', 'lnDim out'); spot = el('i', 'lnSpot out'); spot.style.cssText = 'left:50%;top:50%;width:0;height:0'; hand = el('i', 'lnHand'); hand.innerHTML = FG; hand.style.transform = 'translate(' + innerWidth / 2 + 'px,' + innerHeight * 0.6 + 'px)'; say = el('p', 'lnSay'); say.setAttribute('role', 'status'); say.style.cssText = 'left:50%;top:-200px';
   bar = el('div', 'lnBar'); bar.setAttribute('role', 'toolbar'); bar.setAttribute('aria-label', LESSONS[k].name); nums = el('b');
-  go = btn('lnGo', '', () => { run = !run; face(); if (rows[now.at]?.card) return; if (run && rows[now.at]) auto(mine, rows[now.at]); else clearTimeout(tick); }); spB = btn('lnSp', '', () => speed(sp + 1), '손가락 빠르기');
+  go = btn('lnGo', '', () => { run = !run; face(); if (rows[now.at]?.card) return; if (opening) { opening.paused = !run; return; } if (run && rows[now.at]) auto(mine, rows[now.at]); else clearTimeout(tick); }); spB = btn('lnSp', '', () => speed(sp + 1), '손가락 빠르기');
   const redo = btn('lnAgain', '', () => { LESSONS[now.id].end?.(); start(now.id, 0, true); }, '처음부터'); redo.innerHTML = ic('again');
   bar.append(btn('lnAll', ph() ? '목록' : '다른 메뉴', () => { close(); pick(); }), btn('', '‹', () => void step(now.at - 1, true), '앞으로'), go, btn('', '›', next, '다음'), nums, spB, redo, btn('', '✕', () => close(), '닫기'));
   box.append(dim, spot, hand, say, bar); for (const e of ['click', 'pointerdown', 'mousedown', 'touchstart', 'pointerup']) box.addEventListener(e, (v) => v.stopPropagation());
@@ -177,7 +192,7 @@ function end() {
   box.replaceChildren(w); setTimeout(() => box && host(true), 400);
 }
 export function close(keep = false) {
-  cancelAnimationFrame(loop); if (keep !== true) cover(null); delete document.documentElement.dataset.learning; if (!box) return;
+  cancelAnimationFrame(loop); opening = null; if (keep !== true) cover(null); delete document.documentElement.dataset.learning; if (!box) return;
   const live = now.at >= 0 && !box.querySelector('.lnEnd'), had = box.contains(document.activeElement), to = home; mine++; clearTimeout(tick); clearInterval(watch); removeEventListener('resize', place); document.removeEventListener('scroll', place, true); chain.on = false; box.remove(); box = null; node = null; home = null; rest([]);
   if (live) LESSONS[now.id]?.end?.(); if ((had || document.activeElement === document.body) && to) Reach.back(to); const on = resume; resume = null; on?.();      // 보던 영상이 그 자리에 그대로 있으면 잇는다
 }

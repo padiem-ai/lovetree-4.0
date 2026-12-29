@@ -37,7 +37,8 @@ let selection=0;
 const cancel=()=>{queued=null;++selection};
 function defer(run,path){
  cancel();
- if(full||!firstVisit||['/','/door','/play'].includes(path?.split('?')[0]))return false;
+ // 목록끼리 옮길 때는 놀이판이 필요 없다. 고른 놀이 한 건과 달리 방문은 매번 기록한다.
+ if(full||!firstVisit||['/','/door','/play','/trees','/moments','/find','/lovees','/space'].includes(path?.split('?')[0]))return false;
  queued=run;
  if(!job)void load();
  return true
@@ -62,7 +63,7 @@ function listPage(){
  return listing
 }
 globalThis.Plays51={
- listPage,
+ listPage,cancel,
  // 등록 대기열에서 꺼낸 뒤에도 자료를 받는 동안 화면이나 선택이 바뀔 수 있다.
  guard(run){
   const mark=selection;
@@ -267,6 +268,7 @@ async function mount(id,make){
   LT.toast(T('listLoadFailed'),[T('loadFailedRetry'),()=>location.reload()])
  }
 }
+let preview=null;
 async function demos(){
  // 아래 첫 두 칸을 먼저 요청한다. 그 사이 담기를 눌렀으면 그 요청을 앞세운다.
  const easy=import('./door-easy.js');
@@ -278,6 +280,9 @@ async function demos(){
  });
  await easy.catch(()=>{});
  if(Composer.on)await Composer.ready().catch(()=>{});
+ // 벌써 맨 아래를 보고 있으면 지금 필요한 그림과 뒤의 놀이 등록이 통신을 다투지 않게 한다.
+ // 직접 놀이나 트리를 고른 경우에는 defer가 여기와 별개로 곧바로 load를 시작한다.
+ if(preview&&!job)await preview;
  if(!full)void load();
  for(const [i,id] of ['vip','eye','follow'].entries()){
   void mount(id+'Show',async box=>{
@@ -309,11 +314,15 @@ if(ko)(globalThis.requestIdleCallback||setTimeout)(()=>void import('./door-music
 // 처음 열릴 때 한 번 짓는다. 다른 화면으로 바로 들어온 사람은 대문의 그림을 받지 않는다.
 let built=false;
 // 그림을 기다리는 예시는 자리만 잡혀 있다. 원래의 등장 시점에 맞춰 자판에도 연다.
-function examples(){
+function examples(source=full){
  const grid=$('.shapeSpace');
- grid.classList.remove('shapeSpace');
+ if(!grid)return;
+ // 첫 너비를 재는 사이 예약 높이를 없애면 맨 아래로 내렸던 위치가 잘린다.
+ const end=host.scrollTop>0&&host.scrollHeight-host.clientHeight-host.scrollTop<=1;
  grid.id='shapeGrid';
- full.gallery(grid,host,DW('moreLooks'));
+ source.gallery(grid,host,DW('moreLooks'));
+ grid.classList.remove('shapeSpace');
+ if(end)host.scrollTo({top:host.scrollHeight,behavior:'instant'});
  const pending=new Set(grid.shadowRoot.querySelectorAll('.view:not(.ready)'));
  const observe=new MutationObserver(changes=>{
   for(const {target} of changes){
@@ -335,6 +344,16 @@ function examples(){
 // 준비 중에도 보이는 칸의 위치를 지킨다. 높이가 바뀐 칸보다 위를 보는 동안은 움직이지 않는다.
 let align=()=>{};
 function keepPlace(){
+ // 끝까지 먼저 내리면 첫 시연과 같은 그림 모듈로 채운다. 놀이 등록은 따로 끝난다.
+ const near=new IntersectionObserver(entries=>{
+  if(!entries.some(e=>e.isIntersecting))return;
+  near.disconnect();
+  if(!full)preview=import('./gallery.js').then(m=>{
+   examples(m);
+   align()
+  }).catch(()=>{ /* 아래의 전체 등록에서 다시 시도하고 실패를 알린다. */ });
+ },{root:host,rootMargin:'100% 0px'});
+ near.observe($('.shapeSpace'));
  const tops=()=>sections.map(s=>s.getBoundingClientRect().top-host.getBoundingClientRect().top+host.scrollTop);
  let before=tops(),width=host.clientWidth;
  align=()=>{
@@ -347,6 +366,7 @@ function keepPlace(){
   before=after;
   width=host.clientWidth;
   if(full&&!$('.wait')){
+   near.disconnect();
    observer.disconnect();
    host.classList.remove('filling');
    align=()=>{}
@@ -418,15 +438,16 @@ globalThis.Door={go,rest,wake,dress,defer,
  }
 }
 async function start(){
+ let appearance;
  if(firstVisit){
-  root.adoptedStyleSheets=await Promise.all([
+  appearance=Promise.all([
    css('/v5/limone/shape.css'),css('/v5/limone/land.css'),
    css('/v5/limone/land-play.css'),css('/v51/limone/door.css')
-  ]);
+  ]).then(sheets=>{root.adoptedStyleSheets=sheets});
  }else{
   await load();
   if(!full)return
  }
- await LT.begin()
+ await LT.begin(appearance)
 }
 void start().catch(()=>LT.toast(T('listLoadFailed'),[T('loadFailedRetry'),()=>location.reload()]));

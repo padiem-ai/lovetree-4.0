@@ -295,6 +295,37 @@ test('#3135 내리지 않아도 시연 아홉 칸을 준비하고, 늦은 놀이
   }
 });
 
+test('#3135 360에서 대문 맨 아래까지 내린 뒤 모양 칸이 붙어도 아래 줄이 남는다', OPT, async t => {
+  const { browser, server } = await start(t);
+  const { ctx, p, errors } = await page(browser, server.origin, { width: 360 });
+  const gate = Promise.withResolvers();
+  try {
+    await p.setViewportSize({ width: 360, height: 900 });
+    await p.route(/\/limone\/(?:_\w+\.)?door\.js/, async route => { await gate.promise; await route.continue(); });
+    await p.goto(server.origin + '/v51/', { waitUntil: 'commit' });
+    await inDoor(p, '#piles .pile').first().waitFor();
+    const bottom = () => p.locator('#myDataFoot').evaluate(f => Math.round(f.getBoundingClientRect().bottom));
+    await p.locator('#door').evaluate(d => { d.scrollTop = d.scrollHeight; });
+    const before = await bottom();
+    assert.ok(before > 0 && before <= 900);
+    // 놀이 파일이 느려도 지금 내려온 칸에서 실제 그림을 볼 수 있어야 한다.
+    await until(p, () => {
+      const r = document.getElementById('door').shadowRoot.getElementById('shapeGrid')?.shadowRoot;
+      return [...r?.querySelectorAll('.view.ready') || []].some(el => {
+        const rect = el.getBoundingClientRect();
+        return rect.top < innerHeight && rect.bottom > 0 && el.checkVisibility({ opacityProperty: true });
+      });
+    });
+    assert.ok(Math.abs(await bottom() - before) <= 1, '기대값: 놀이 등록 전에도 맨 아래 줄이 보인다');
+    gate.resolve();
+    await until(p, () => !document.getElementById('door').classList.contains('filling'));
+    await inDoor(p, '#shapeGrid .view.ready').first().waitFor();
+    const after = await bottom();
+    assert.ok(Math.abs(after - before) <= 1, '기대값: 아래 줄 끝이 같은 위치에 남는다 ' + before + ' → ' + after);
+    assert.deepEqual(errors, []);
+  } finally { gate.resolve(); await ctx.close(); }
+});
+
 test('#3135 미뤄 둔 파일을 받지 못해도 대문을 쓰거나 다시 열 수 있다', OPT, async t => {
   const { browser, server } = await start(t);
   const { ctx, p, errors } = await page(browser, server.origin, { width: 390 });

@@ -2,6 +2,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parse } from 'acorn';
+import { doorPictures } from './v51-door-pictures.mjs';
 import { nameKey } from '../public/v51/limone/play-words.js';
 
 const body = file => parse(readFileSync(file, 'utf8'), { ecmaVersion: 'latest', sourceType: 'module' }).body;
@@ -46,6 +47,10 @@ export function playIndex51() {
     name: 'v51-play-index', apply: 'build',
     configResolved(c) { source = c.publicDir; target = resolve(c.root, c.build.outDir); },
     // public 복사 뒤, 주소에 해시를 붙이기 전이다.
-    writeBundle() { writeFileSync(join(target, 'v51/limone/play-index.mjs'), makePlayIndex(source)); }
+    writeBundle() {
+      const dir = join(target, 'v51/limone');
+      writeFileSync(join(dir, 'play-index.mjs'), makePlayIndex(source));
+      for (const [file, text] of Object.entries(doorPictures(source))) writeFileSync(join(dir, file), text);
+    }
   };
 }

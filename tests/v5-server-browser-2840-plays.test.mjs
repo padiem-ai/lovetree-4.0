@@ -434,6 +434,120 @@ test('#3135 대문에서 놀이판이 보이기 시작해도 직접 열기는 �
   }
 });
 
+test('#3135 배우기에서 예약한 월드컵은 등록 뒤에도 같은 걸음에 있을 때만 열린다', OPT, async t => {
+  const { server, browser } = await start(t);
+  for (const [lesson, action] of [['all', '닫기'], ['plays', '처음부터'], ['plays', '다음'], ['plays', '계속']]) await t.test(action, async () => {
+    const { ctx, p, errors } = await page(browser, server.origin, { width: 1366 });
+    const engine = Promise.withResolvers();
+    try {
+      await p.route(/\/limone\/(?:_\w+\.)?arcade\.js/, async r => { await engine.promise; await r.continue(); });
+      await p.goto(server.origin + '/v51/', { waitUntil: 'commit' });
+      await up(p);
+      await p.locator('#menu [data-do=games]').click();
+      await onPlay(p);
+      const before = await p.evaluate(async id => {
+        const { start } = await import('/v51/learn/learn.js');
+        const at = Learn51.LESSONS[id].steps().findIndex(s => s.q === '#plBody [data-game=cup]');
+        start(id, at);
+        return history.length;
+      }, lesson);
+      const bar = p.locator('#learn .lnBar');
+      await p.locator('#learn .lnSpot:not(.out)').waitFor();
+      await bar.getByRole('button', { name: '다음' }).click();
+      await until(p, () => document.querySelector('#toast:popover-open')?.textContent === T('loadingDots'));
+      assert.equal(await p.evaluate(() => !!globalThis.Arcade), false);
+      if (action !== '계속') await bar.getByRole('button', { name: action }).click();
+      if (action === '닫기') await until(p, () => !Learn51.on);
+      if (action === '처음부터') await until(p, () => Learn51.on && Learn51.at === 0);
+      await onPlay(p);
+      engine.resolve();
+      await until(p, () => !!globalThis.Packs51 && !!document.getElementById('door').shadowRoot.querySelector('#shapeGrid')?.shadowRoot);
+      const open = action === '계속';
+      if (open) await box(p).locator('.pk[data-p]').first().waitFor();
+      assert.deepEqual(await p.evaluate(() => [Arcade.on, !!history.state?.arcade, history.length]), [open, open, before + Number(open)]);
+      assert.deepEqual(errors, []);
+    } finally {
+      engine.resolve();
+      await ctx.close();
+    }
+  });
+});
+
+test('#3135 배우기 월드컵은 등록이 늦어도 열린 다음에만 다음 걸음으로 간다', OPT, async t => {
+  const { server, browser } = await start(t);
+  for (const [lesson, mode] of [['plays', '수동'], ['all', '자동'], ['plays', '일시정지']]) await t.test(mode, async () => {
+    const { ctx, p, errors } = await page(browser, server.origin, { width: 1366 });
+    const engine = Promise.withResolvers();
+    try {
+      await p.clock.install();
+      await p.route(/\/limone\/(?:_\w+\.)?door\.js/, async r => { await engine.promise; await r.continue(); });
+      await p.goto(server.origin + '/v51/', { waitUntil: 'commit' });
+      await up(p);
+      await p.locator('#menu [data-do=games]').click();
+      await onPlay(p);
+      await until(p, () => !!globalThis.Arcade);
+      const { at, after } = await p.evaluate(async id => {
+        const { start } = await import('/v51/learn/learn.js');
+        const open = Arcade.open;
+        window.cupSteps = [];
+        Arcade.open = (...args) => { if (args[0] === 'cup') window.cupSteps.push(Learn51.at); return open(...args); };
+        const at = Learn51.LESSONS[id].steps().findIndex(s => s.q === '#plBody [data-game=cup]');
+        start(id, at);
+        return { at, after: Learn51.rows[at].after };
+      }, lesson);
+      const button = name => p.locator('#learn .lnBar').getByRole('button', { name });
+      await p.locator('#learn .lnSpot:not(.out)').waitFor();
+      await button(mode === '수동' ? '다음' : '이어서 보기').click();
+      await until(p, () => document.querySelector('#toast:popover-open')?.textContent === T('loadingDots'));
+      if (mode === '일시정지') await button('잠깐 멈추기').click();
+      // 누른 뒤의 원래 전환 시각을 넘겨도 등록 전이면 월드컵에서 기다린다.
+      await p.clock.fastForward(after + 1);
+      assert.deepEqual(await p.evaluate(() => [Learn51.at, !!globalThis.Packs51, Arcade.on, window.cupSteps]), [at, false, false, []]);
+      engine.resolve();
+      await until(p, () => Arcade.on);
+      assert.deepEqual(await p.evaluate(() => [Learn51.at, window.cupSteps]), [at, [at]]);
+      if (mode === '일시정지') {
+        await p.clock.fastForward(after + 1);
+        assert.equal(await p.evaluate(() => Learn51.at), at);
+        await button('이어서 보기').click();
+      }
+      await until(p, i => Learn51.at === i && document.getElementById('arcade').shadowRoot.querySelector('#learn .lnSpot:not(.out)'), at + 1);
+      assert.ok(await box(p).locator(lesson === 'all' ? '.rival' : '.pk[data-p]').first().isVisible());
+      assert.deepEqual(await p.evaluate(() => window.cupSteps), [at]);
+      assert.deepEqual(errors, []);
+    } finally { engine.resolve(); await ctx.close(); }
+  });
+});
+
+test('#3135 놀이 배우기도 등록 전에 고른 월드컵을 한 번만 연다', OPT, async t => {
+  const { server, browser } = await start(t);
+  const { ctx, p, errors } = await page(browser, server.origin, { width: 390 });
+  const engine = Promise.withResolvers();
+  try {
+    await p.route(/\/limone\/(?:_\w+\.)?arcade\.js/, async r => { await engine.promise; await r.continue(); });
+    await p.goto(server.origin + '/v51/', { waitUntil: 'commit' });
+    await up(p);
+    await p.locator('#menu [data-do=games]').tap();
+    await p.locator('#plBody [data-game=cup]').first().waitFor();
+    assert.equal(await p.evaluate(() => !!globalThis.Arcade), false, '기대값: 등록 전의 목록이다');
+    await p.evaluate(async () => {
+      const { LESSONS } = await import('/v51/learn/lessons.js');
+      const cup = LESSONS.plays.steps().find(s => s.q === '#plBody [data-game=cup]');
+      cup.act();
+      cup.act();
+    });
+    engine.resolve();
+    await until(p, () => !!globalThis.Arcade?.on);
+    await p.goBack();
+    await until(p, () => !Arcade.on);
+    assert.equal(new URL(p.url()).pathname, '/v51/play', '기대값: 한 번만 돌아가면 목록이다');
+    assert.deepEqual(errors, []);
+  } finally {
+    engine.resolve();
+    await ctx.close();
+  }
+});
+
 test('#3135 빌드한 목록의 분류·이름·그림과 실행 중인 원래 놀이 자료가 일치한다', OPT, async t => {
   const { server, browser } = await start(t);
   for (const lang of ['ko', 'en']) {

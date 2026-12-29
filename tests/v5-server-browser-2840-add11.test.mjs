@@ -68,3 +68,97 @@ test('#3376 다른 마음: 낱말 스무 개와 직접 적기가 담기 · 트�
     assert.deepEqual(dev.errors, []); await dev.go('/v5/tree?t=' + key); await p.waitForFunction(() => typeof TreePage === 'object' && TreePage.tree?.moments.length === 1, null, { timeout: 15000 }); assert.deepEqual(dev.errors, [], '5 의 트리 화면'); await dev.ctx.close();
   }
 });
+
+// 문서 읽기 완료와 로그인 확인은 다르다. 두 경로가 같은 확인 결과를 쓰는지 본다.
+test('#3135 회원 확인 중 첫 저장도 확인이 끝나면 한 번만 보낸다', OPT, async (t) => {
+  const { server, browser } = await start(t), dev = await device(browser, server.origin), { p } = dev;
+  const check = Promise.withResolvers(), asked = Promise.withResolvers();
+  const sent = [], denied = [];
+  p.on('response', r => { if (r.status() === 401) denied.push(r.status()); });
+  p.on('request', r => { if (r.method() === 'PATCH' && new URL(r.url()).pathname === '/api/workspace') sent.push(true); });
+  await p.route('**/api/account/handle', async r => { asked.resolve(); await check.promise; await r.continue(); });
+  try {
+    await dev.go('/v51/');
+    await asked.promise;
+    await p.evaluate(id => {
+      window.firstSave = account.save({ name: '처음 담기', skin: 'mind', moments: [{ id, start: 0, hit: 2, end: 5, memo: '쓰던 글' }] })
+        .then(() => 'saved', e => String(e.message));
+    }, VIDEO);
+    assert.equal(await p.evaluate(() => document.documentElement.classList.contains('up')), false);
+    assert.equal(sent.length, 0, '기대값: 로그인 확인이 끝나기 전에는 보내지 않는다');
+    check.resolve();
+    assert.equal(await p.evaluate(() => window.firstSave), 'saved', '기대값: 확인을 기다렸다가 저장하며 401로 끝내지 않는다');
+    await up(p);
+    assert.deepEqual([sent.length, denied, dev.errors], [1, [], []]);
+    const trees = (await server.workspace('subject-a')).doc.trees;
+    assert.deepEqual(trees.map(x => x.moments.length), [1]);
+  } finally { check.resolve(); await dev.ctx.close(); }
+});
+
+test('#3135 대문 꾸밈을 받는 동안 회원 확인을 한 번만 시작하고 둘 다 끝나야 담기를 보인다', OPT, async t => {
+  const { server, browser } = await start(t), dev = await device(browser, server.origin), { p } = dev;
+  const sheet = Promise.withResolvers(), held = Promise.withResolvers();
+  const checks = [];
+  try {
+    await p.route(/\/limone\/(?:_\w+\.)?door\.css$/, async r => {
+      held.resolve();
+      await sheet.promise;
+      await r.continue();
+    });
+    p.on('response', r => { if (new URL(r.url()).pathname === '/api/account/handle') checks.push(r.status()); });
+    await dev.go('/v51/');
+    await held.promise;
+    await until(p, () => !!Store.nick);
+    const add = p.locator('#door #first button');
+    assert.equal(await add.isVisible(), false, '기대값: 꾸밈을 기다릴 때는 아직 열지 않는다');
+    sheet.resolve();
+    await up(p);
+    await add.waitFor();
+    assert.deepEqual(checks, [200], '기대값: 회원 확인은 한 번이다');
+    assert.deepEqual(dev.errors, []);
+  } finally { sheet.resolve(); await dev.ctx.close(); }
+});
+
+test('#3135 회원이 대문이 보이자마자 담기와 저장을 눌러도 글이 남고 한 번만 저장한다', OPT, async (t) => {
+  const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 390 }), { p } = dev;
+  const login = Promise.withResolvers(), asked = Promise.withResolvers();
+  const write = Promise.withResolvers(), saving = Promise.withResolvers();
+  const sent = [], denied = [];
+  let confirmed = false;
+  p.on('response', r => {
+    if (r.status() === 401) denied.push(r.status());
+    if (new URL(r.url()).pathname === '/api/account/handle' && r.ok()) confirmed = true;
+  });
+  await p.route('**/api/account/handle', async r => { asked.resolve(); await login.promise; await r.continue(); });
+  await p.route('**/api/workspace', async r => {
+    if (r.request().method() === 'PATCH') { sent.push(confirmed); saving.resolve(); await write.promise; }
+    await r.continue();
+  });
+  try {
+    await dev.go('/v51/');
+    await asked.promise;
+    const add = p.locator('#door #first button');
+    assert.equal(await add.isVisible(), false, '기대값: 확인 전에는 회원 대문을 잘못 열지 않는다');
+    login.resolve();
+    await add.tap();
+    await p.locator('#composer:not([hidden]) #address').waitFor();
+    assert.ok(confirmed && await p.evaluate(() => !!Store.nick));
+    await film(p);
+    await p.locator('#tap').tap();
+    const memo = p.locator('#memo'), save = p.locator('#save');
+    await memo.fill('첫 순간의 글');
+    await save.tap();
+    await saving.promise;
+    assert.ok(await save.isDisabled());
+    const box = await save.boundingBox();
+    await p.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+    assert.equal(await memo.inputValue(), '첫 순간의 글', '기대값: 저장 중 다시 눌러도 입력은 지워지지 않는다');
+    write.resolve();
+    await p.locator('#detail').waitFor({ state: 'hidden' });
+    await p.reload();
+    await up(p);
+    assert.deepEqual(await p.evaluate(() => Store.trees.map(t => t.moments.map(m => m.memo))), [['첫 순간의 글']]);
+    assert.deepEqual((await server.workspace('subject-a')).doc.trees.map(x => x.moments.length), [1]);
+    assert.deepEqual([sent, denied, dev.errors], [[true], [], []], '기대값: 회원 확인 뒤 한 번만 저장하고 401이 없다');
+  } finally { login.resolve(); write.resolve(); await dev.ctx.close(); }
+});

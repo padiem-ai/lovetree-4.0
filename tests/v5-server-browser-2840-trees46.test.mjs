@@ -98,6 +98,70 @@ test('#3194 화면: 첫 화면은 data51 만 받고 boards51 은 트리를 열 �
   await g.ctx.close();
 });
 
+test('#3135 대문 시연과 맨 아래 모양 그림은 실제 트리를 채우지 않는다', { skip: REQUIRE ? false : skip, timeout: 60000 }, async t => {
+  const g = await fresh(t), { p } = g;
+  const details = [];
+  p.on('request', r => {
+    if (/\/(?:_\w+\.)?boards51\.js$/.test(r.url()) && r.frame() === p.mainFrame()) details.push(true);
+  });
+  try {
+    await g.go('/v51/');
+    await p.locator('#door .ezCard').waitFor();
+    await p.locator('#door #shapeGrid').scrollIntoViewIfNeeded();
+    await p.locator('#door #shapeGrid .view.ready').first().waitFor();
+    assert.deepEqual(details, [], '기대값: 그림을 보려고 상세 자료를 받지 않는다');
+    assert.ok(await p.evaluate(() => !Data51.loaded() && SITE.trees.filter(t => t.boardId).every(t => !t.full && t.moments.length === 3)),
+      '기대값: 등록과 그림 그리기 뒤에도 목록에는 원래 세 순간만 있다');
+    await p.locator('#door #shapeGrid [data-view=blossom].ready button').first().tap();
+    await p.waitForFunction(() => !!TreePage.tree?.full);
+    assert.deepEqual(details, [true], '기대값: 트리를 열 때에만 상세 자료를 한 번 받는다');
+    assert.deepEqual(g.errors, []);
+  } finally { await g.ctx.close(); }
+});
+
+test('#3135 모양의 축하 그림은 상세 자료가 온 뒤에도 마지막 선택만 열거나 실패를 알린다', { skip: REQUIRE ? false : skip, timeout: 60000 }, async t => {
+  const g = await fresh(t), { p } = g;
+  const boards = /\/limone\/(?:_\w+\.)?boards51\.js$/;
+  const tile = n => p.locator(`#shapeGrid [data-view="love:${n}"]`);
+  try {
+    for (const action of ['이동', '교체', '열기', '이동 후 실패', '실패']) await t.test(action, async () => {
+      const gate = Promise.withResolvers(), fail = action.endsWith('실패'), leave = action.startsWith('이동');
+      await p.route(boards, async r => {
+        if (r.request().frame() !== p.mainFrame()) return r.continue();
+        await gate.promise;
+        if (fail) await r.abort(); else await r.continue();
+      });
+      try {
+        await g.go('/v51/');
+        await p.locator('#shapeGrid .galMore').tap();
+        await tile(1).scrollIntoViewIfNeeded();
+        await p.evaluate(() => {
+          const open = Cheer.open;
+          window.openedTrees = [];
+          Cheer.open = (tree, ...args) => { window.openedTrees.push(tree.boardId); return open(tree, ...args); };
+        });
+        const requested = p.waitForRequest(r => boards.test(r.url()) && r.frame() === p.mainFrame());
+        await tile(1).locator('button').tap();
+        const detail = await requested;
+        assert.equal(await p.locator('#cheer').isVisible(), false);
+        if (leave) { await p.locator('#menu [data-do=games]').tap(); await p.waitForURL('**/v51/play'); }
+        if (action === '교체') await tile(2).locator('button').tap();
+        gate.resolve();
+        const result = await p.evaluate(async url => {
+          const failed = await import(url).then(() => false, () => true);
+          await new Promise(requestAnimationFrame);
+          const toast = document.querySelector('#toast:popover-open');
+          return { failed, opened: window.openedTrees, open: document.getElementById('cheer').open,
+            hidden: document.getElementById('cheerSend').hidden, notice: !!toast?.textContent.includes(T('listLoadFailed')) };
+        }, detail.url());
+        const open = !leave && !fail;
+        assert.deepEqual(result, { failed: fail, opened: open ? [action === '교체' ? 'sc_flw' : 'sc_sun'] : [], open, hidden: open, notice: fail && !leave });
+        assert.deepEqual(g.errors, []);
+      } finally { gate.resolve(); await p.unroute(boards); }
+    });
+  } finally { await g.ctx.close(); }
+});
+
 // ⑤ 추천 트리 46 을 차례로 열고 튼다: 살아 있는 재생기는 언제나 하나까지이고, 나가면 하나도 남지 않는다(#3181 미리 준비와 함께).
 test('#3194·#3181 화면: 추천 트리 55 를 모두 열고 틀어도 재생기는 하나, 나가면 0. 틱톡은 눌러야 튼다', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
   const g = await fresh(t), { p } = g;

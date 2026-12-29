@@ -4,7 +4,7 @@ import {esc,photo} from '/v5/limone/views/kit.js';
 import {sheet} from '/v5/limone/shapes.js';
 import {views,look,motion,pcOn,viewOf,sheetsOf,cell,pcChange} from './shapes.js';
 import {wide} from './views/common.js';
-import './data51.js';
+import {pictured} from './data51.js';
 const at=id=>SITE.trees.findIndex(t=>t.boardId===id),BINGE=3;
 // 한 그루, 여러 모습의 칸마다 여는 예시
 const EXAMPLE={blossom:at('p2_rsc0'),starry:BINGE,'love:0':at('sc_lime'),'love:1':at('sc_sun'),'love:2':at('sc_flw'),bloom:at('sc_blm'),vine:at('sc_vin'),'mind:ring':at('sc_mnA'),'mind:line':at('sc_mnB'),index:at('sc_shA'),statue:at('sc_shB'),board:at('sc_brd'),calendar:at('sc_cal'),lp:at('sc_lp'),book:at('sc_book'),shelf:at('sc_book'),wall:at('sc_wall'),'love:8':at('sc_shB'),'love:9':at('tt_girl'),list:at('tt_all')};
@@ -20,11 +20,15 @@ const WORD={'love:0':'door51_lime','love:8':'door51_sun','love:9':'door51_flower
 const nameOf=k=>WORD[k]&&(ko||!ONLY_KO.includes(k))?T(WORD[k]):SHAPES[k.split(':')[0]].name,cheers=k=>k==='love:1'||k==='love:2';
 const lookOf=k=>{const [s,v]=k.split(':');return s==='love'?{variety:({8:1,9:2})[v]??+v}:s==='mind'?{way:v}:s==='board'?{board:{ties:TIES}}:{}};
 const pick=k=>({t:trees[EXAMPLE[k]],i:EXAMPLE[k]});
-const full=i=>Data51.full('s'+i);      // 추천 트리는 처음에 미리보기 세 순간뿐이라, 그리거나 열기 전에 순간 전체를 받는다
-async function cheer(k){
- const p=pick(k),send=document.getElementById('cheerSend'),page=document.getElementById('cheer');await full(p.i);
- Cheer.open(p.t,T('n30ThisTreeIsFull'),m=>LT.go('/tree?g=s'+p.i,{at:p.t.moments.indexOf(m),play:true}));send.hidden=true;      // 예시라 보낼 것이 없다
- page.addEventListener('close',()=>{send.hidden=false},{once:true})
+const full=i=>Data51.full('s'+i);      // 실제로 축하 화면을 열 때만 모든 순간을 채운다
+function cheer(k){
+ Plays51.cancel();
+ const p=pick(k);
+ full(p.i).then(Plays51.guard(()=>{
+  const send=document.getElementById('cheerSend'),page=document.getElementById('cheer');
+  Cheer.open(p.t,T('n30ThisTreeIsFull'),m=>LT.go('/tree?g=s'+p.i,{at:p.t.moments.indexOf(m),play:true}));send.hidden=true;      // 예시라 보낼 것이 없다
+  page.addEventListener('close',()=>{send.hidden=false},{once:true})
+ }),Plays51.guard(()=>LT.toast(T('listLoadFailed'),[T('loadFailedRetry'),()=>location.reload()])))
 }
 // 칸에서 입힌 갈래(마인드맵 가운데 · 감정별)는 그때만 쓴다.
 export function plain(){for(const t of trees)delete t.looks}
@@ -35,7 +39,8 @@ function open(k){
 // 컴퓨터 화면의 칸에는 느낌 값도 넘긴다(마인드맵의 가지 · 조각상의 점 색)
 export const felt=t=>{const a=asTree(t);if(wide())a.items.forEach((m,i)=>{m.shape=t.moments[i]?.shape||''});return a};
 async function paint(k,room){
- const p=pick(k),s=k.split(':')[0];await full(p.i);
+ const p=pick(k),s=k.split(':')[0];
+ if(p.t.boardId&&!p.t.full)p.t=pictured(p.t,(await import('./shape-pictures.mjs')).default);
  if(!room.isConnected)return;
  if(cheers(k)){
   const canvas=await Cheer.picture(p.t,k==='love:1'?'heart':'star',Math.min(30,p.t.moments.length),T('n30ThisTreeIsFull'),W,H);

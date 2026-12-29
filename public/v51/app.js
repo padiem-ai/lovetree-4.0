@@ -407,10 +407,15 @@ const LT=(()=>{
    u.searchParams.delete('loginNotice');history.replaceState(history.state,'',u.pathname+u.search+u.hash);
    if(!Store.nick)toast(T(why==='cancel'?'loginCancelled':'loginFailed'),[T('logIn'),()=>login()])
  }
- async function begin(){
+ async function begin(appearance){
    Places.mount();paintLight();   if(history.state?.compose||history.state?.big||history.state?.arcade)history.replaceState({inside:!!history.state.inside&&!history.state.root},'',location.href);
    let pending=false;
-   try{await Store.load()}catch(e){pending=e?.code==='account_delete_pending'&&typeof MyData==='object';if(!pending)toast(T('cantOpenYourSpace'))}
+   // 대문 꾸밈과 회원 확인은 함께 시작하되, 둘 다 끝나기 전에는 화면을 열지 않는다.
+   const loaded=Store.load().catch(e=>{
+     pending=e?.code==='account_delete_pending'&&typeof MyData==='object';
+     if(!pending)toast(T('cantOpenYourSpace'))
+   });
+   await Promise.all([appearance,loaded]);
    if(typeof ServerApi!=='undefined'&&ServerApi.trouble&&ServerApi.trouble()){showLoadFail();return}
    // 2 연결: 4.x 로그인에서 돌아왔다. 떠나기 전 자리로 가고, 담아 둔 초안이 있으면 함께 심는다.
    const back=account.back();
