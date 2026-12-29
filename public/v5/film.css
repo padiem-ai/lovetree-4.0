@@ -30,7 +30,7 @@
  #seeStage{min-height:0;border-radius:0}.allTall #seeStage{aspect-ratio:auto;height:clamp(358px,calc(100dvh - 400px),70.5dvh)}.mixed #seeStage{aspect-ratio:auto;height:clamp(358px,42.5dvh,430px)}
  /* 정면에 온 것이 재생되는 모양: 카드가 맨 위, 보기 바꾸기는 그 아래 */
  #treePage.held{inset:0 0 calc(64px + env(safe-area-inset-bottom,0px))}.held #seeTree{margin:0 -16px;padding:0;background:none;box-shadow:none;border-radius:0}#myhome #treePage.held #seeTop{order:3!important;margin:8px 16px 0}#myhome #treePage.held #seeMore{order:4!important;padding:8px 16px 0!important}.held #shapeMenu{top:auto;bottom:calc(100% + 4px)}
- #myhome #treePage.held:not(.big) #treeShape{height:auto;flex:1 0 330px;border-radius:0}#myhome #treePage.held.upright:not(.big) #treeShape{flex-basis:calc(70.5dvh + 70px)}
+ #myhome #treePage.held:not(.big) #treeShape{height:auto;flex:1 0 330px;border-radius:0}
  /* 놀이로 만든 트리: 재생기 → 한마디와 단추 → 놀이의 장면 → 댓글 */
  #treePage.scened{display:flex;flex-direction:column}.scened #see{display:contents}.scened #seeStage{order:1;flex:none;margin:0 -16px;width:auto}.scened #seg{order:2;margin:0;flex:none}.scened #seeFoot{order:3;margin:4px 0 0;flex:none}.scened #treeLow{order:4;flex:none}.scened #treeLow #treeOutcome{display:none}.scened #seeTree{order:5;flex:none;margin:4px 0 0;padding:0}.scened #strip{order:6;margin:8px 0 0;flex:none}.scened #say{order:7;margin:7px 0 0;flex:none}
  #myhome #treePage.scened:not(.big) #treeShape{height:max(330px,calc(100dvh - 462px));min-height:0!important;flex:none!important}
