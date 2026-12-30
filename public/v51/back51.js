@@ -7,8 +7,12 @@
  if(window!==top)return;
  const open=()=>[...document.querySelectorAll('dialog[open]')],raw=HTMLDialogElement.prototype.showModal,dlg=()=>!!history.state?.dlg;let on=dlg();
  for(const k of ['pushState','replaceState']){const go=history[k];history[k]=function(...a){go.apply(this,a);on=dlg()}}
+ const order=new WeakMap();
+ let serial=0;
  HTMLDialogElement.prototype.showModal=function(){
+  const shown=this.open;
   raw.call(this);if(this.getRootNode()!==document)return;
+  if(!shown)order.set(this,++serial);
   // ⋯ 메뉴가 쓰던 칸이 맨 위에 있으면(tree.js 가 곧 거둔다) 그 칸을 이어 쓴다
   const {momentMenu,...st}=history.state||{};if(!st.dlg)history[momentMenu?'replaceState':'pushState']({...st,dlg:1},'',location.href)
  };
@@ -17,7 +21,12 @@
   if(typeof TreePage==='object'&&TreePage.menuDue)return;      // 메뉴가 제 칸을 거두는 소식이다
   if(l.length){if(on)return;
    // 화면은 그대로 두게 app.js 에 알린다(shut51). 창마다 제 뒤처리(낭독 멈춤 · 재생기 거두기)는 이 소식을 듣고 한다
-   e.shut51=true;l.reverse().forEach(d=>d.close());return}
+   e.shut51=true;
+   l.sort((a,b)=>(order.get(a)||0)-(order.get(b)||0)).at(-1).close();
+   // 여러 창이 한 칸을 같이 쓴다. 남은 창에도 같은 주소에서 한 칸을 돌려준다.
+   if(open().length&&!dlg())history.pushState({...history.state,dlg:1},'',location.href);
+   return
+  }
   // 위에서 빈 칸으로 내려왔으면 그 바탕까지, 빈 칸에서 떠났으면(바탕은 같은 화면이다) 그 앞까지 한 걸음 더
   if(on||was){on=false;e.stopImmediatePropagation();history.back()}
  });

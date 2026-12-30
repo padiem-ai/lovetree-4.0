@@ -5,7 +5,10 @@ import {sheet} from '/v5/limone/shapes.js';
 import {DW} from './door-words.js';
 import {pop,tick as tap9,chime} from './door-kit.js';
 const eyesOn=()=>import('./door-eyes.js');
-const css=await sheet('/v51/limone/door-tour.css');document.adoptedStyleSheets=[...document.adoptedStyleSheets,await sheet('/v51/limone/door-show.css')];
+const css=await sheet('/v51/limone/door-tour.css');
+// 기다리는 동안 놀이 목록이 붙였을 수도 있다. 응답이 온 뒤의 목록에 더한다.
+const showStyle=await sheet('/v51/limone/door-show.css');
+document.adoptedStyleSheets.push(showStyle);
 // [장면, 이름, 한 줄, 보이는 시간, 따로 여는 화면]
 const ALL=[['book',9000],['lp',9500],['calendar',6500],['vine',12500],['play',10500],['report',7600],['pitch',14000],['index',9000],['mind',16000],['path',11000],['wall',14000],['grow',10500]].map(([k,ms])=>[k,DW('tr_'+k),DW('tr_'+k+'_say'),ms]);
 const DANCE1=12.8,DANCE2=16.4,PRE=2.6,SIDE='/v51/limone/show/side.mp4';

@@ -90,7 +90,18 @@ const Mine=(()=>{
  // 11판의 새 줄(mine11.js): 설정을 열 때 받는다. 자리는 미리 잡아 두고, 못 받으면 그 줄이 없다
  const more=make=>{const x=el('div','mnLate');x.hidden=true;import('/v51/mine11.js').then(async m=>{await m.ready;const got=make(m);x.replaceWith(...(Array.isArray(got)?got:[got]))},()=>x.remove());return x};
  const how=id=>{const k='pal_'+id,s=String(T(k)||'');return s===k?'':s},shapes=()=>{const all=Object.keys(SHAPES).filter(id=>how(id)&&!HIDE.includes(id)),put=Object.values(GROUPS).flat();return [...Object.entries(GROUPS),['new',all.filter(id=>!put.includes(id))]].map(([k,ids])=>({k,ids:ids.filter(id=>all.includes(id))})).filter(g=>g.ids.length)};
- let plays=()=>[];      // 놀이 목록은 놀이판이 실린 뒤 limone/main.js 가 넘긴다
+ // 대문이 먼저 열려도 limone/door.js 가 모양과 놀이 등록을 마칠 때까지 기다린다.
+ let plays=null;
+ const useCount=rows=>plays?T('useCount',{n:rows().flatMap(g=>g.ids).length}):T('loadingDots');
+ function registerPlays(f){
+  plays=f;
+  if(!d.open)return;
+  if(name==='use'){
+   // 펼친 글과 돌아온 줄의 초점을 그대로 두고 수만 바꾼다.
+   d.querySelector('[data-to=usePlay] em').textContent=useCount(plays);
+   d.querySelector('[data-to=useShape] em').textContent=useCount(shapes)
+  }else if(name==='usePlay'||name==='useShape')draw(name)
+ }
  // #3115: 앱으로 설치 — 5.1 매니페스트·서비스 워커로 홈 화면에 더한다. 4.1 설치 안내와 따로 산다.
  let installEvent=null, installDone=false;
  const installStandalone=()=>{try{return matchMedia('(display-mode: standalone)').matches||navigator.standalone===true}catch{return false}};
@@ -179,14 +190,16 @@ const Mine=(()=>{
   notice(){const c=card(...Notices.rows());Notices.seen();return [c]},
   // 처음에는 모두 접혀 있고 하나를 펼치면 앞의 것이 접힌다. 디자인의 열두 줄 가운데 5.1 에 아직 없는 느낌 한꺼번에 고르기 · 블로그에 붙이기는 뺐다.
   use(){
-   const count=rows=>T('useCount',{n:rows.flatMap(g=>g.ids).length});
    const item=([k,old])=>{const ko=Lang.now==='ko'||!old,x=el('details','mnUse'),s=el('summary'),ol=el('ol');s.append(el('b','',T(ko?k+'T':old+'T')));ol.append(...T(k==='use51_see'&&matchMedia('(max-width:760px)').matches?'use51_seeP':ko?k:old).split('|').map(t=>el('li','',t)));x.name='mnUse';x.append(s,ol);return x};
-   return [card(finger()),el('h3','mnG',T('useBasic')),card(...USES.map(item)),el('h3','mnG',T('useMore')),card(li(T('plays'),count(plays()),'usePlay'),li(T('useShapeT'),count(shapes()),'useShape'))]
+   return [card(finger()),el('h3','mnG',T('useBasic')),card(...USES.map(item)),el('h3','mnG',T('useMore')),card(li(T('plays'),useCount(plays),'usePlay'),li(T('useShapeT'),useCount(shapes),'useShape'))]
   },
   // 놀이는 읽는 것보다 해 보는 것이 빠르다: 이름과 한 줄, 누르면 바로 열린다.
-  usePlay(){return [card(el('p','mnHow',T('usePlay'))),...plays().flatMap(g=>[el('h3','mnG',g.name),card(...g.ids.map(x=>{const b=press('mnLi mnPlay','',()=>{shut();Arcade.open(x.id)}),t=el('span');b.dataset.play=x.id;t.append(el('b','',x.name));if(x.said&&x.id!=='whothis')t.append(el('small','',x.said));b.append(t,el('em','',T('tryIt')));return b}))])]},
+  usePlay(){
+   if(!plays)return [card(none(T('loadingDots')))];
+   return [card(el('p','mnHow',T('usePlay'))),...plays().flatMap(g=>[el('h3','mnG',g.name),card(...g.ids.map(x=>{const b=press('mnLi mnPlay','',()=>{shut();Arcade.open(x.id)}),t=el('span');b.dataset.play=x.id;t.append(el('b','',x.name));if(x.said&&x.id!=='whothis')t.append(el('small','',x.said));b.append(t,el('em','',T('tryIt')));return b}))])]},
   // 모양: 이름을 누르면 그 묶음 아래에 쓰는 법이 열린다. 한 번에 하나만 열린다.
   useShape(){
+   if(!plays)return [card(none(T('loadingDots')))];
    const all=[];return shapes().flatMap(g=>{
     const c=card(),w=el('div','mnChips'),o=el('ol');c.classList.add('mnHows');o.id='mnHow_'+g.k;o.hidden=true;all.push([w,o]);
     w.append(...g.ids.map(id=>{const b=press('',SHAPES[id].name,()=>{const on=b.getAttribute('aria-expanded')==='true';for(const [x,y] of all){y.hidden=true;x.querySelectorAll('button').forEach(z=>z.setAttribute('aria-expanded','false'))}
@@ -300,5 +313,5 @@ const Mine=(()=>{
    if(!key||tree?.play||tree?.keepMine||readLocal('newOpen')!=='1')return;
    try{await account.open(key,true)}catch(e){if(!['member_write_restricted','account_suspended'].includes(String(e?.code||'')))LT.toast(T('mine51_openFail'))}
  };
- return {open,shut,off:k=>offs().includes(k==='reply'?'comment':k),plays(f){plays=f},go(k,from=''){draw(k,from)},get on(){return d.open}}
+ return {open,shut,off:k=>offs().includes(k==='reply'?'comment':k),plays:registerPlays,go(k,from=''){draw(k,from)},get on(){return d.open}}
 })();

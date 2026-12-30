@@ -38,7 +38,13 @@ const start = async (t, more = {}) => {
 };
 const setValues = (server, treeId, extras) => ask(server, '/api/v5/tree-extras', { method: 'PUT', body: JSON.stringify({ treeId, extras }) });
 const until = (p, fn, arg) => p.waitForFunction(fn, arg, { timeout: 10000 });
-const open = async (dev) => { await dev.go('/v51/space'); await dev.p.locator('#spMore').click({ timeout: 20000 }); await dev.p.locator('#spTidy').click(); await dev.p.locator('.tdTree').first().waitFor(); };
+const open = async (dev) => {
+  await dev.go('/v51/space');
+  // 머리줄은 먼저 보인다. 메뉴가 숨겨져 있는 동안이 아니라 나의 공간 배치가 끝난 뒤 연다.
+  await dev.p.locator('#space:not(.settling) #spMore').click({ timeout: 20000 });
+  await dev.p.locator('#spMenu #spTidy').click();
+  await dev.p.locator('.tdTree').first().waitFor();
+};
 const said = async (p, re) => { await until(p, (s) => new RegExp(s).test(document.querySelector('.tdSaid')?.textContent || ''), re.source).catch(async () => assert.fail(re + ' ← ' + await p.locator('#tdBox').innerText())); return p.locator('.tdSaid').innerText(); };
 const pick = async (p, title, words) => {
   const d = p.locator('.tdTree', { has: p.locator('summary b', { hasText: title }) }); if (!await d.evaluate((e) => e.open)) await d.locator('summary').click();

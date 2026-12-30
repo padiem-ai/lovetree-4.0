@@ -55,7 +55,14 @@ test('저장이 끊기면 기기에 남고, 연결이 돌아오면 한 번만 �
   // 서버에는 저장됐지만 답을 받지 못한 뒤에도 또 심지 않고, 못 간 메모는 채운다.
   await x.p.evaluate((d) => Store.setDraft(d), draft(cell(3, '다')));
   let lost = true; await p.route('**/api/workspace', async (r) => { if (r.request().method() !== 'PATCH' || !lost) return r.continue(); lost = false; await r.fetch(); return r.abort(); });
-  await x.go(p); await p.waitForTimeout(600); await x.go(p);
+  // 대문 표시와 이전 초안 전송은 별개다. 첫 저장의 응답을 잃은 뒤에만 다시 열어 복구를 검증한다.
+  const failed = p.waitForEvent('requestfailed', (r) => r.method() === 'PATCH' && new URL(r.url()).pathname === '/api/workspace');
+  await x.go(p);
+  await failed;
+  assert.equal(lost, false, '기대값: 첫 저장의 응답이 끊겼다');
+  assert.deepEqual(await x.memos(A), [key(1), key(2), key(3)], '기대값: 다시 열기 전에 서버에 저장됐다');
+  assert.ok(await p.evaluate(() => !!localStorage.getItem('lt72.drafts')), '기대값: 응답을 받지 못한 초안은 기기에 남는다');
+  await x.go(p);
   await p.waitForFunction(() => !localStorage.getItem('lt72.drafts')); assert.deepEqual(await x.memos(A), [key(1), key(2), key(3)]);
   assert.deepEqual(await p.evaluate(() => Store.trees.flatMap((t) => t.moments.map((m) => m.memo)).sort()), ['가', '나', '다']); assert.deepEqual(x.errors, []);
 });

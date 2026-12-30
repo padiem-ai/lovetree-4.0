@@ -1,4 +1,5 @@
 import { defineConfig } from 'vite';
+import { playIndex51 } from './tools/v51-play-index.mjs';
 import { firstLoad51 } from './tools/v51-first-load.mjs';
 import { v51AssetHash } from './tools/v51-asset-hash.mjs';
 import { resolveBuildRevision } from './tools/postdeploy/build-revision.mjs';
@@ -98,7 +99,7 @@ function v41DirectoryIndex() {
 }
 
 export default defineConfig({
-  plugins: [shellEntry(), v41DirectoryIndex(), productionRevision(), firstLoad51(), v51AssetHash()],
+  plugins: [shellEntry(), v41DirectoryIndex(), productionRevision(), firstLoad51(), playIndex51(), v51AssetHash()],
   build: {
     // All entry points share one module graph.
     manifest: true,

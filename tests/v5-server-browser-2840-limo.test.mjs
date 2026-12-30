@@ -233,10 +233,39 @@ test('#3063 리모네 찾기는 앞 찾기가 늦게 와도 섞이지 않고, �
   t.after(async () => { await browser.close(); await server.close(); });
   await seedSearch(browser, server);
   const dev = await device(browser, server.origin, { width: 1366 }), { p } = dev; await openBall(dev);
-  const seen = []; let slow = 0; await p.route('**/api/public/moment-search', async (route) => { const r = route.request(); seen.push([r.method(), new URL(r.url()).pathname + new URL(r.url()).search, r.postData()]); if (r.postData().includes('우주선')) { slow++; await new Promise((ok) => setTimeout(ok, 900)); } try { await route.continue(); } catch {} });
+  const seen = [], gate = Promise.withResolvers();
+  let slow = 0;
+  await p.route('**/api/public/moment-search', async (route) => {
+    const r = route.request(), url = new URL(r.url());
+    seen.push([r.method(), url.pathname + url.search]);
+    if (r.postData()?.includes('우주선')) {
+      slow++;
+      await gate.promise;
+    }
+    await route.continue();
+  });
   const before = await p.evaluate(() => [location.href, history.length]);
-  await p.locator('#askInput').fill('우주선 잠수함'); await p.locator('#askInput').press('Enter'); await p.waitForTimeout(300); assert.equal(slow, 1); await p.locator('#askNew').click(); await p.locator('.hub').waitFor();
-  const got = await find(p, '파도 소리'); await p.waitForTimeout(1000); assert.equal(got.length, 5); assert.equal(await p.locator('#askLog .akTurn.assistant').count(), 1, '늦게 온 앞 답은 붙지 않는다'); assert.equal((await p.locator('#askLog').innerText()).includes('우주선'), false);
+  // 회원 확인에 걸린 시간이 아니라 첫 요청 자체를 기다린다. 새 답이 보일 때까지 앞 요청은 놓지 않는다.
+  let first;
+  try {
+    await p.locator('#askInput').fill('우주선 잠수함');
+    [first] = await Promise.all([
+      p.waitForRequest((r) => r.url().endsWith('/api/public/moment-search') && r.postData()?.includes('우주선')),
+      p.locator('#askInput').press('Enter'),
+    ]);
+    await p.locator('#askNew').click();
+    await p.locator('.hub').waitFor();
+    const got = await find(p, '파도 소리');
+    assert.equal(got.length, 5);
+    assert.equal(slow, 1);
+  } finally { gate.resolve(); }
+  const late = await first.response();
+  assert.equal(late?.status(), 200, '기대값: 앞 찾기도 실제로 답을 받는다');
+  await late.finished();
+  await p.waitForTimeout(1000);
+  assert.equal(slow, 1);
+  assert.equal(await p.locator('#askLog .akTurn.assistant').count(), 1, '늦게 온 앞 답은 붙지 않는다');
+  assert.equal((await p.locator('#askLog').innerText()).includes('우주선'), false);
   assert.ok(seen.length >= 2 && seen.every(([m, u]) => m === 'POST' && u === '/api/public/moment-search'), '찾기는 POST 본문으로만 보낸다');
   assert.deepEqual(await p.evaluate(() => [location.href, history.length]), before); assert.equal(await p.locator('#askInput').inputValue(), '', '보낸 뒤 입력 칸을 비운다'); assert.deepEqual(dev.errors, []);
 });
