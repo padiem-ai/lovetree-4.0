@@ -505,7 +505,7 @@ export const LESSONS = {
    {q:()=>all('#journey button').find(n=>show(n)&&text(n)==='취향 지도'),tap:1,after:1800,say:'취향 지도예요. 처음엔 어디서 멈췄고 요즘은 어디서 멈추는지 보여요'},
    {q:()=>all('#journey button').find(n=>show(n)&&text(n)==='성적표'),tap:1,after:1600,say:'다시 성적표로 갈게요'},
    {q:'#journey .yes',say:'자랑하기예요. 성적표를 그림 한 장으로 보내요'},
-   {q:'#journey .mnNext',tap:1,after:1600,say:'다음 장도 있어요. 마음이 자란 길이 그래프로 나와요'},
+   {q:'#journey .mnNext',tap:1,after:1600,say:'이 단추를 누르면 성적표의 다음 장으로 넘어가요'},
    {q:()=>all('#journey button').find(n=>show(n)&&text(n)==='기록'),tap:1,after:1700,say:'기록이에요. 언제 무엇을 담았는지 날짜로 나와요'},
    {q:()=>all('#journey button').find(n=>show(n)&&text(n)==='최애 비교'),tap:1,after:1700,say:'최애 비교. 요즘 누구에게 더 마음이 가는지 견줘요'},
    {q:'#journey .rpFaces button',say:'얼굴을 누르면 그 사람 것만 봐요'},
