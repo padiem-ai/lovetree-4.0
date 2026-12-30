@@ -10,8 +10,9 @@ const HUE = ['#ffcf4a', '#ff9dbb', '#9ad6ff', '#c9b6ff', '#baf0a0', '#ffb98a', '
 export const hue = (S, v) => HUE[Math.max(0, S.자리들.findIndex((x) => x.id === v)) % HUE.length];
 export const nameOf = (S, v) => S.자리들.find((x) => x.id === v)?.자리 || '';
 /** 공연만 읽는다(이해하기의 장면은 방송으로 찍지 않는다). 확인이 끝난 직캠도 자리다. */
-export async function shows() {
+export async function shows(onFail) {
   const [data, seats] = await Promise.all([json('/v51/vip/data.json'), open('seats')]), list = (data?.무대 || []).filter((m) => !m.종류);
+  if (!data) onFail?.();
   seat(list, seats?.seats); return list;
 }
 export const stageOf = (list, v) => list.find((m) => m.자리들[0].id === v);
