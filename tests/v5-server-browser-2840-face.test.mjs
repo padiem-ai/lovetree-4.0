@@ -110,7 +110,10 @@ test('#3213 러비의 얼굴이 나오는 자리: 고른 러비는 그 얼굴, �
   await up(dev, '/v51/space'); await p.locator('#jnRow .jnFace').first().waitFor(); await p.evaluate(() => import('/v51/journey.js').then(async (j) => { await j.ready; j.open(Space51.crowd()[0][0]); })); assert.deepEqual(await faces('#journey .rvTop .avatar', 4), { ...BCD, tester_e: 'T' }, '기록 창의 넷');
   await up(dev, '/v51/trees'); assert.deepEqual(await faces('#treesPage .coverFoot .avatar', 5), { tester_a: 'T', ...BCD, tester_e: 'T' }, '트리 카드의 주인');
   await up(dev, '/v51/p/yeosang'); assert.deepEqual(await faces('.pnLovee .avatar', 3), BCD, '사람을 모으는 러비');
-  await up(dev); await p.evaluate(() => Arcade.open('kin', { plain: true })); assert.deepEqual(await faces('.lovees .avatar', 4), { ...BCD, tester_e: 'T' }, '닮은 러비');
+  await up(dev);
+  // 대문이 보여도 놀이판은 아직 등록 중일 수 있다. 여기서는 목록을 거치지 않고 직접 부른다.
+  await p.waitForFunction(() => typeof globalThis.Arcade?.open === 'function');
+  await p.evaluate(() => Arcade.open('kin', { plain: true })); assert.deepEqual(await faces('.lovees .avatar', 4), { ...BCD, tester_e: 'T' }, '닮은 러비');
   // 넘겨 보기: 트리마다의 주인과 댓글
   await up(dev, '/v51/reel'); const met = {};
   for (const x of 'abcde') { await p.evaluate((who) => LT.go('/reel', { range: { kind: 'who', key: who, label: who } }), 'tester_' + x); await p.waitForFunction((who) => document.getElementById('rlPerson').textContent === who, 'tester_' + x); Object.assign(met, await faces('#rlFace', 1)); }

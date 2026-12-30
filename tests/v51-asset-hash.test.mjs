@@ -194,3 +194,28 @@ test('#3135 빌드한 dist 의 모든 해시 파일이 _headers 오래 저장 �
     assert.ok(!cached.some(rule => matches(rule.pattern, url)), '해시가 아닌 놀이 파일은 매번 확인한다: ' + url);
   }
 });
+test('#3135 대문의 그림 조각은 원본에서 뽑고 목록의 세 순간을 중복하지 않는다', async () => {
+  const { doorPictures } = await import('../tools/v51-door-pictures.mjs');
+  const { B51 } = await import('../public/v51/limone/boards51.js');
+  for (const [file, text] of Object.entries(doorPictures(join(repo, 'public')))) {
+    const path = 'v51/limone/' + file;
+    const snapshot = await readFile(join(repo, 'public', path), 'utf8');
+    assert.equal(snapshot.replaceAll('\r\n', '\n'), text, '기대값: 개발용 그림은 원본과 같다');
+    const { default: art } = await import('../public/' + path);
+    for (const [key, rows] of Object.entries(art)) {
+      assert.deepEqual(rows.map(r => r.slice(0, 3)), B51[key].slice(3).map(r => [r[0], r[4], r[5]]));
+    }
+    const output = join(repo, 'dist', path);
+    if (existsSync(output)) assert.equal(await readFile(output, 'utf8'), text, '기대값: 배포 그림도 같다');
+  }
+});
+
+test('#3135 놀이 목록은 빌드 때 원본에서 뽑으며 원본과 다르면 실패한다', async () => {
+  const file = 'v51/limone/play-index.mjs';
+  const snapshot = await readFile(join(repo, 'public', file), 'utf8');
+  const { makePlayIndex } = await import('../tools/v51-play-index.mjs');
+  const expected = makePlayIndex(join(repo, 'public'));
+  assert.equal(snapshot.replaceAll('\r\n', '\n'), expected, '기대값: 개발용 목록도 현재 놀이 이름·분류·그림과 같다');
+  const output = join(repo, 'dist', file);
+  if (existsSync(output)) assert.equal(await readFile(output, 'utf8'), expected, '기대값: 배포 목록도 같다');
+});

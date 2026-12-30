@@ -186,3 +186,11 @@ const Data51 = {
   loaded: () => !!bp
 };
 globalThis.Data51 = Data51;
+// 대문 그림에만 쓸 사본. 트리의 실제 순간·전체 읽음 표시는 건드리지 않는다.
+export function pictured(tree, art) {
+  const key = tree.boardId;
+  if (!key || tree.full) return tree;
+  const rest = art[key].map(([id, note, shape, vertical, at, start, end, hit], i) =>
+    mk51(key, [id, start, end, hit, note, shape, vertical, at], i + 3, {}));
+  return { ...tree, moments: tree.moments.concat(rest) };
+}
