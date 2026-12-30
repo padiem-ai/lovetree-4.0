@@ -11,8 +11,8 @@ const CUT = [0, 120, 300].map((t, i) => t + '~' + SHOW.자리들[i].id).join('.'
 const P = 'lovetree';
 const wide = (p) => p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), shown = (p, sel) => p.locator(sel).filter({ visible: true }).count();
 const cards = (p) => p.locator('#cast .card h3').allTextContents(), onair = async (p, origin) => { await p.goto(origin + ONAIR); await p.locator('#pals .card').first().waitFor(); };
+const save = async (p, title, open) => { await p.locator('#title').waitFor(); await p.locator('#title').fill(title); await p.locator('#open').setChecked(open); await p.locator('#save').click(); };
 const clear = (p, sel) => p.evaluate((sel) => { const e = document.querySelector(sel), see = document.getElementById('see'); if (!e) return; e.scrollIntoView({ block: 'center' }); if (!see) return; const r = e.getBoundingClientRect(), s = see.getBoundingClientRect(), cs = getComputedStyle(see); if ((cs.position === 'sticky' || cs.position === 'fixed') && r.top < s.bottom + 8) window.scrollBy(0, r.top - (s.bottom + 12)); }, sel);
-const save = async (p, title, open) => { await p.locator('#title').waitFor(); await p.locator('#title').fill(title); await clear(p, '#name label'); await p.locator('#open').setChecked(open); await clear(p, '#save'); await p.locator('#save').click(); };
 const hall = async (p, origin) => { await p.goto(origin + '/v51/vip/?v=' + SHOW.자리들[1].id); await until(p, () => window.vip?.s.state === 'seat' && vip.s.ready && !vip.s.busy); await p.locator('#seat .vx').click(); await until(p, () => vip.s.state === 'hall' && !vip.s.busy); };
 
 test('#3376 표가 아직 없으면: 단추도 자리도 보이지 않고, 주소로 와도 공연 목록으로 돌아간다', opts(150000), async (t) => {
@@ -58,8 +58,22 @@ test('#3376 서버가 잠깐 답하지 못하면: 방송국과 내 방송은 말
   await A.ctx.close();
 });
 
-test('#3376 내 방송: 손님 것은 이 기기에만 있고, 들어오면 나만 보기로 계정에 옮겨지며, 고치고 거둘 수 있고, 누름 영역은 44px 이상이며 카드와 겹치지 않는다', opts(240000), async (t) => {
+test('#3376 내 방송: 손님 것은 이 기기에만 있고, 들어오면 나만 보기로 계정에 옮겨지며, 고치고 거둘 수 있다', opts(150000), async (t) => {
   const { server, browser, origin } = await start(t);
+  for (const width of [1366, 390]) {
+    const { ctx, p, errors, login } = await visitor(browser, origin, { width, height: 844 }), title = '손님 방송 ' + width, sent = []; p.on('request', (r) => { if (r.method() !== 'GET') sent.push(r.url()); });
+    await p.goto(origin + EDIT); await save(p, title, true); await until(p, () => /vip1633/.test(Object.keys(localStorage).join()) && !!localStorage.getItem('vip1633.edits')); assert.ok((await local(p, 'vip1633.edits')).includes(title)); assert.deepEqual(sent.filter((u) => u.includes('/edits')), []); assert.ok(await wide(p));
+    await login('subject-a'); await list(p); await p.goto(origin + '/v51/vip/edit/'); await p.locator('.edB', { hasText: title }).waitFor(); await until(p, () => localStorage.getItem('vip1633.edits') === '[]');
+    const row = (await server.editsRepo.mine({ productId: P, subjectId: 'subject-a', limit: 50 })).rows.find((x) => x.title === title); assert.equal(row.open, false, '남에게 보이는 일은 다시 누를 때만 한다');
+    await p.locator('.edB', { hasText: title }).locator('.ed').click(); await p.waitForURL('**&e=ed.*'); await p.locator('#bar button').nth(1).click(); await p.locator('#one .row button').last().click(); await p.locator('#save').click(); await p.locator('#msg', { hasText: '나만 보게 저장했어요' }).waitFor();
+    const now = (await server.editsRepo.mine({ productId: P, subjectId: 'subject-a', limit: 50 })).rows.filter((x) => x.title === title); assert.equal(now.length, 1, '고치면 새로 늘지 않는다'); assert.equal(now[0].cut.split('.').length, 3, '칸 하나를 뺐다');
+    await p.goto(origin + '/v51/vip/edit/'); const x = p.locator('.edB', { hasText: title }).locator('.x'); await x.click(); await x.click(); await until(p, (title) => !document.getElementById('list').textContent.includes(title), title); assert.deepEqual(errors, []); await ctx.close();
+  }
+});
+
+test('#3376 내 방송 누름 영역: 방송 보기·공개 설정·지우기 단추는 44px 이상이고 긴 제목 카드와 겹치지 않는다', opts(150000), async (t) => {
+  const { server, browser, origin } = await start(t);
+  const saveAt = async (p, title, open) => { await p.locator('#title').waitFor(); await p.locator('#title').fill(title); await clear(p, '#name label'); await p.locator('#open').setChecked(open); await clear(p, '#save'); await p.locator('#save').click(); };
   const geom = (row) => row.evaluate((wrap) => {
     const ed = wrap.querySelector('.ed'), x = wrap.querySelector('.x'), b = wrap.querySelector('b'), small = wrap.querySelector('small');
     const box = (e) => { const r = e.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height }; };
@@ -91,11 +105,11 @@ test('#3376 내 방송: 손님 것은 이 기기에만 있고, 들어오면 나�
     const lb = await p.locator('#name label').boundingBox(), was = await p.locator('#open').isChecked();
     await p.mouse.click(lb.x + lb.width - 4, lb.y + lb.height / 2); await until(p, (was) => document.getElementById('open').checked !== was, was);
     await p.mouse.click(lb.x + lb.width - 4, lb.y + lb.height / 2); await until(p, (was) => document.getElementById('open').checked === was, was);
-    await save(p, title, true); await until(p, () => /vip1633/.test(Object.keys(localStorage).join()) && !!localStorage.getItem('vip1633.edits')); assert.ok((await local(p, 'vip1633.edits')).includes(title)); assert.deepEqual(sent.filter((u) => u.includes('/edits')), []); assert.ok(await wide(p));
+    await saveAt(p, title, true); await until(p, () => /vip1633/.test(Object.keys(localStorage).join()) && !!localStorage.getItem('vip1633.edits')); assert.ok((await local(p, 'vip1633.edits')).includes(title)); assert.deepEqual(sent.filter((u) => u.includes('/edits')), []); assert.ok(await wide(p));
     await login('subject-a'); await list(p); await p.goto(origin + '/v51/vip/edit/'); await p.locator('.edB', { hasText: title }).waitFor(); await until(p, () => localStorage.getItem('vip1633.edits') === '[]');
     const row = (await server.editsRepo.mine({ productId: P, subjectId: 'subject-a', limit: 50 })).rows.find((x) => x.title === title); assert.equal(row.open, false, '남에게 보이는 일은 다시 누를 때만 한다');
     const g = await geom(p.locator('.edB', { hasText: title })); assert.ok(g.xw >= 44 && g.xh >= 44 && g.hits && g.card && g.doc, '지우기는 44px 이상이고 카드와 누름 대상이 다르다'); assert.deepEqual([g.xTitle, g.xSmall], [0, 0], '긴 제목과 보조 문구를 가리지 않는다'); assert.ok(g.inside && g.noClip, '지우기와 긴 제목은 잘리지 않는다');
-    await p.locator('.edB', { hasText: title }).locator('.ed').click(); await p.waitForURL('**&e=ed.*'); await p.locator('#bar button').nth(1).click(); await p.locator('#one .row button').last().click(); await save(p, title, false); await p.locator('#msg', { hasText: '나만 보게 저장했어요' }).waitFor();
+    await p.locator('.edB', { hasText: title }).locator('.ed').click(); await p.waitForURL('**&e=ed.*'); await p.locator('#bar button').nth(1).click(); await p.locator('#one .row button').last().click(); await saveAt(p, title, false); await p.locator('#msg', { hasText: '나만 보게 저장했어요' }).waitFor();
     const now = (await server.editsRepo.mine({ productId: P, subjectId: 'subject-a', limit: 50 })).rows.filter((x) => x.title === title); assert.equal(now.length, 1, '고치면 새로 늘지 않는다'); assert.equal(now[0].cut.split('.').length, 3, '칸 하나를 뺐다');
     await p.goto(origin + '/v51/vip/edit/'); const x = p.locator('.edB', { hasText: title }).locator('.x');
     const n = await geom(p.locator('.edB', { hasText: title })); assert.ok(n.xw >= 44 && n.xh >= 44 && n.hits && n.card && n.doc && n.inside && n.noClip && n.xTitle === 0 && n.xSmall === 0, '긴 제목 카드의 지우기');
