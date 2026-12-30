@@ -11,7 +11,8 @@ const CUT = [0, 120, 300].map((t, i) => t + '~' + SHOW.자리들[i].id).join('.'
 const P = 'lovetree';
 const wide = (p) => p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), shown = (p, sel) => p.locator(sel).filter({ visible: true }).count();
 const cards = (p) => p.locator('#cast .card h3').allTextContents(), onair = async (p, origin) => { await p.goto(origin + ONAIR); await p.locator('#pals .card').first().waitFor(); };
-const save = async (p, title, open) => { await p.locator('#title').waitFor(); await p.locator('#title').fill(title); await p.locator('#open').setChecked(open); await p.locator('#save').click(); };
+const clear = (p, sel) => p.evaluate((sel) => { const e = document.querySelector(sel), see = document.getElementById('see'); if (!e) return; e.scrollIntoView({ block: 'center' }); if (!see) return; const r = e.getBoundingClientRect(), s = see.getBoundingClientRect(), cs = getComputedStyle(see); if ((cs.position === 'sticky' || cs.position === 'fixed') && r.top < s.bottom + 8) window.scrollBy(0, r.top - (s.bottom + 12)); }, sel);
+const save = async (p, title, open) => { await p.locator('#title').waitFor(); await p.locator('#title').fill(title); await clear(p, '#name label'); await p.locator('#open').setChecked(open); await clear(p, '#save'); await p.locator('#save').click(); };
 const hall = async (p, origin) => { await p.goto(origin + '/v51/vip/?v=' + SHOW.자리들[1].id); await until(p, () => window.vip?.s.state === 'seat' && vip.s.ready && !vip.s.busy); await p.locator('#seat .vx').click(); await until(p, () => vip.s.state === 'hall' && !vip.s.busy); };
 
 test('#3376 표가 아직 없으면: 단추도 자리도 보이지 않고, 주소로 와도 공연 목록으로 돌아간다', opts(150000), async (t) => {
@@ -57,16 +58,50 @@ test('#3376 서버가 잠깐 답하지 못하면: 방송국과 내 방송은 말
   await A.ctx.close();
 });
 
-test('#3376 내 방송: 손님 것은 이 기기에만 있고, 들어오면 나만 보기로 계정에 옮겨지며, 고치고 거둘 수 있다', opts(150000), async (t) => {
+test('#3376 내 방송: 손님 것은 이 기기에만 있고, 들어오면 나만 보기로 계정에 옮겨지며, 고치고 거둘 수 있고, 누름 영역은 44px 이상이며 카드와 겹치지 않는다', opts(240000), async (t) => {
   const { server, browser, origin } = await start(t);
-  for (const width of [1366, 390]) {
-    const { ctx, p, errors, login } = await visitor(browser, origin, { width, height: 844 }), title = '손님 방송 ' + width, sent = []; p.on('request', (r) => { if (r.method() !== 'GET') sent.push(r.url()); });
-    await p.goto(origin + EDIT); await save(p, title, true); await until(p, () => /vip1633/.test(Object.keys(localStorage).join()) && !!localStorage.getItem('vip1633.edits')); assert.ok((await local(p, 'vip1633.edits')).includes(title)); assert.deepEqual(sent.filter((u) => u.includes('/edits')), []); assert.ok(await wide(p));
+  const geom = (row) => row.evaluate((wrap) => {
+    const ed = wrap.querySelector('.ed'), x = wrap.querySelector('.x'), b = wrap.querySelector('b'), small = wrap.querySelector('small');
+    const box = (e) => { const r = e.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height }; };
+    const er = box(ed), xr = box(x), br = box(b), sr = box(small), ov = (a, c) => Math.max(0, Math.min(a.right, c.right) - Math.max(a.left, c.left)) * Math.max(0, Math.min(a.bottom, c.bottom) - Math.max(a.top, c.top));
+    const pts = [[xr.left + xr.width / 2, xr.top + xr.height / 2], [xr.left + 1, xr.top + xr.height / 2], [xr.right - 1, xr.top + xr.height / 2], [xr.left + xr.width / 2, xr.top + 1], [xr.left + xr.width / 2, xr.bottom - 1]];
+    const card = document.elementFromPoint(er.left + 20, er.bottom - 20);
+    return {
+      xw: xr.width, xh: xr.height, text: x.textContent, xTitle: ov(xr, br), xSmall: ov(xr, sr), doc: document.documentElement.scrollWidth <= innerWidth,
+      hits: pts.every(([px, py]) => { const hit = document.elementFromPoint(px, py); return !!hit && (hit === x || x.contains(hit)); }),
+      card: !!card && (card === ed || ed.contains(card)) && !x.contains(card),
+      inside: xr.left >= er.left - 1 && xr.right <= er.right + 1 && xr.top >= er.top - 1 && xr.bottom <= er.bottom + 1 && br.left >= er.left - 1 && br.right <= er.right + 1 && sr.left >= er.left - 1 && sr.right <= er.right + 1 && xr.left >= 0 && xr.right <= innerWidth,
+      noClip: x.scrollWidth <= x.clientWidth + 1 && x.scrollHeight <= x.clientHeight + 1 && b.scrollWidth <= b.clientWidth + 1 && small.scrollWidth <= small.clientWidth + 1
+    };
+  });
+  for (const [width, height] of [[1366, 900], [390, 844], [390, 640], [360, 640]]) {
+    const { ctx, p, errors, login } = await visitor(browser, origin, { width, height }), title = ('손님 ' + width + ' 방송 가나다라마바사 아자차카타파하 가나다라마바사 아자차카타파').slice(0, 30), sent = []; p.on('request', (r) => { if (r.method() !== 'GET') sent.push(r.url()); });
+    assert.equal(title.length, 30, '긴 제목은 최대 30자');
+    await p.goto(origin + EDIT); await p.locator('#play').waitFor();
+    const play = await p.evaluate(() => { const el = document.getElementById('play'), r = el.getBoundingClientRect(), s = document.getElementById('screen').getBoundingClientRect(), pts = [[r.left + r.width / 2, r.top + r.height / 2], [r.left + 1, r.top + r.height / 2], [r.right - 1, r.top + r.height / 2], [r.left + r.width / 2, r.top + 1], [r.left + r.width / 2, r.bottom - 1]]; return { w: r.width, h: r.height, inside: r.left >= s.left - 1 && r.right <= s.right + 1 && r.top >= s.top - 1 && r.bottom <= s.bottom + 1, hits: pts.every(([x, y]) => { const t = document.elementFromPoint(x, y); return !!t && (t === el || el.contains(t)); }) }; });
+    assert.ok(play.w >= 44 && play.h >= 44 && play.inside && play.hits, '방송 보기는 44px 이상이고 잘리지 않는다');
+    await clear(p, '#name label');
+    const label = await p.evaluate(() => {
+      const l = document.querySelector('#name label'), input = document.getElementById('open'), lr = l.getBoundingClientRect(), ir = input.getBoundingClientRect();
+      const pts = [[lr.left + lr.width / 2, lr.top + lr.height / 2], [lr.left + 1, lr.top + lr.height / 2], [lr.right - 1, lr.top + lr.height / 2], [lr.left + lr.width / 2, lr.top + 1], [lr.left + lr.width / 2, lr.bottom - 1]];
+      return { w: lr.width, h: lr.height, iw: ir.width, ih: ir.height, control: l.control === input, hits: pts.every(([x, y]) => { const t = document.elementFromPoint(x, y); return !!t && (t === l || l.contains(t)) && t.closest('label') === l; }) };
+    });
+    assert.ok(label.w >= 44 && label.h >= 44 && label.control && label.hits, '공개 설정 label은 44px 이상이고 같은 체크 상자를 누른다');
+    assert.deepEqual([label.iw, label.ih], [21, 21], '체크 상자 그림 크기는 그대로다');
+    const lb = await p.locator('#name label').boundingBox(), was = await p.locator('#open').isChecked();
+    await p.mouse.click(lb.x + lb.width - 4, lb.y + lb.height / 2); await until(p, (was) => document.getElementById('open').checked !== was, was);
+    await p.mouse.click(lb.x + lb.width - 4, lb.y + lb.height / 2); await until(p, (was) => document.getElementById('open').checked === was, was);
+    await save(p, title, true); await until(p, () => /vip1633/.test(Object.keys(localStorage).join()) && !!localStorage.getItem('vip1633.edits')); assert.ok((await local(p, 'vip1633.edits')).includes(title)); assert.deepEqual(sent.filter((u) => u.includes('/edits')), []); assert.ok(await wide(p));
     await login('subject-a'); await list(p); await p.goto(origin + '/v51/vip/edit/'); await p.locator('.edB', { hasText: title }).waitFor(); await until(p, () => localStorage.getItem('vip1633.edits') === '[]');
     const row = (await server.editsRepo.mine({ productId: P, subjectId: 'subject-a', limit: 50 })).rows.find((x) => x.title === title); assert.equal(row.open, false, '남에게 보이는 일은 다시 누를 때만 한다');
-    await p.locator('.edB', { hasText: title }).locator('.ed').click(); await p.waitForURL('**&e=ed.*'); await p.locator('#bar button').nth(1).click(); await p.locator('#one .row button').last().click(); await p.locator('#save').click(); await p.locator('#msg', { hasText: '나만 보게 저장했어요' }).waitFor();
+    const g = await geom(p.locator('.edB', { hasText: title })); assert.ok(g.xw >= 44 && g.xh >= 44 && g.hits && g.card && g.doc, '지우기는 44px 이상이고 카드와 누름 대상이 다르다'); assert.deepEqual([g.xTitle, g.xSmall], [0, 0], '긴 제목과 보조 문구를 가리지 않는다'); assert.ok(g.inside && g.noClip, '지우기와 긴 제목은 잘리지 않는다');
+    await p.locator('.edB', { hasText: title }).locator('.ed').click(); await p.waitForURL('**&e=ed.*'); await p.locator('#bar button').nth(1).click(); await p.locator('#one .row button').last().click(); await save(p, title, false); await p.locator('#msg', { hasText: '나만 보게 저장했어요' }).waitFor();
     const now = (await server.editsRepo.mine({ productId: P, subjectId: 'subject-a', limit: 50 })).rows.filter((x) => x.title === title); assert.equal(now.length, 1, '고치면 새로 늘지 않는다'); assert.equal(now[0].cut.split('.').length, 3, '칸 하나를 뺐다');
-    await p.goto(origin + '/v51/vip/edit/'); const x = p.locator('.edB', { hasText: title }).locator('.x'); await x.click(); await x.click(); await until(p, (title) => !document.getElementById('list').textContent.includes(title), title); assert.deepEqual(errors, []); await ctx.close();
+    await p.goto(origin + '/v51/vip/edit/'); const x = p.locator('.edB', { hasText: title }).locator('.x');
+    const n = await geom(p.locator('.edB', { hasText: title })); assert.ok(n.xw >= 44 && n.xh >= 44 && n.hits && n.card && n.doc && n.inside && n.noClip && n.xTitle === 0 && n.xSmall === 0, '긴 제목 카드의 지우기');
+    await x.click(); await p.locator('.edB', { hasText: title }).locator('.x', { hasText: '정말 지울까요?' }).waitFor();
+    const c = await geom(p.locator('.edB', { hasText: title })); assert.ok(c.text === '정말 지울까요?' && c.xw >= 44 && c.xh >= 44 && c.hits && c.card && c.doc, '확인 상태에서도 44px 이상이고 카드와 구분된다'); assert.deepEqual([c.xTitle, c.xSmall], [0, 0], '확인 문구가 제목과 보조 문구를 가리지 않는다'); assert.ok(c.inside && c.noClip, '확인 상태에서도 잘리지 않는다');
+    await x.click(); await until(p, (title) => !document.getElementById('list').textContent.includes(title), title); assert.deepEqual(errors, []); await ctx.close();
   }
 });
 
