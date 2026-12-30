@@ -677,13 +677,13 @@ const TreePage=(()=>{
    const stay=now().momentKey,by=new Map(tree.moments.map(m=>[m.momentKey,m]));
    tree.moments=keys.map(k=>by.get(k));at=index(stay);paint();
    change(key=>account.order(key,keys),d=>{const was=new Map(d.moments.map(m=>[m.momentKey,m]));d.moments=keys.map(k=>was.get(k))});
-   if(!back)LT.toast(T('orderChanged'),[T('undo'),()=>{if(tree&&src===from&&tree.moments.length===was.length&&was.every(k=>index(k)>=0))order(was,true)}])
+   if(!back)LT.toast(T('orderChanged'),[T('undo'),()=>{if(tree&&src===from&&tree.moments.length===was.length&&was.every(k=>index(k)>=0))order(was,true)}],3000)
  }
  // #3063: 남의 트리에서 바꾼 순서는 저장하지 않는다. 내 화면에서만 바뀐다고 알린다.
  function orderHere(keys,back=false){
    const was=tree.moments.map(m=>m.momentKey),from=src,stay=now().momentKey,by=new Map(tree.moments.map(m=>[m.momentKey,m]));
    tried=true;tree={...tree,moments:keys.map(k=>by.get(k))};at=index(stay);paint();
-   if(!back)LT.toast(T('shpOnlyMine'),[T('undo'),()=>{if(tree&&src===from&&tree.moments.length===was.length&&was.every(k=>index(k)>=0))orderHere(was,true)}])
+   if(!back)LT.toast(T('shpOnlyMine'),[T('undo'),()=>{if(tree&&src===from&&tree.moments.length===was.length&&was.every(k=>index(k)>=0))orderHere(was,true)}],3000)
  }
  // 남의 트리의 꾸밈은 저장 길(look · flush)을 거치지 않고 화면의 값에만 얹는다.
  function lookHere(part){const first=!tried;tried=true;tree.looks={...tree.looks,...part};Order51.paint(tree,now(),tried);if(first)LT.toast(T('triedNote'))}
@@ -735,7 +735,7 @@ const TreePage=(()=>{
      const {home,comments,likes,liked,...plain}=m;
      if(!await change(key=>account.restore(key,plain,spot),d=>{d.moments.splice(spot,0,m)}))return;
      t.moments.splice(spot,0,m);frame();pick(spot,false)
-   }])
+   }],5000)
  }
  const ownTree=()=>!!(tree&&tree.mine&&!tree.mix);
  // 순간 단추 줄에 나와 있는 단추인가. 나와 있지 않을 때(좁은 화면, 넓게 · 전체 보기 · 놀이 그림)는 같은 일을 [⋯] 안에 둔다
