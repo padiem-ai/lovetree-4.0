@@ -135,7 +135,7 @@ async function swap(t, old, m, next, i) {
     if (care()) Care51.gone(old.momentKey);
   }
   await fresh(t); if (seen(t)) TreePage.play(next.momentKey);
-  LT.toast(T('videoChanged'), [T('undo'), () => void undo(t, old, next, i)]); return true;
+  LT.toast(T('videoChanged'), [T('undo'), () => void undo(t, old, next, i)], 5000); return true;
 }
 async function undo(t, old, next, i) {
   if (!seen(t)) return;

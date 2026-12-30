@@ -110,7 +110,7 @@ const Places=(()=>{
   };
   return b
  }
- const wait=()=>{const p=LT.el('p','brNone lvLoading',T('loadingDots'));p.setAttribute('role','status');return p};
+ const wait=()=>LT.loader('lvLoading');
  // 못 불러왔을 때: 빈 목록이라고 하지 않고 다시 시도하게 한다
  const trouble=(again,inline=false)=>{const d=LT.el('div','brNone lvTrouble');if(inline)d.style.cssText='grid-column:1/-1;min-height:0;padding:14px 0';d.setAttribute('role','status');d.append(LT.el('span','',T('listLoadFailed')),LT.button('line small',T('loadFailedRetry'),again));return d};
  // withFollows: 러비 화면은 팔로우 상태를 따로 읽으므로 여기 것으로 덮지 않는다.
@@ -156,6 +156,7 @@ const Places=(()=>{
    lvUi=Sift.bar({sorts:[['followers',T('popular')],['new',T('sortNew')],['mine',T('following')]],now:()=>lvSort,set:k=>{lvSort=k;lvOpen.n=0;lvTurn()},id:'lvSort',form:$id('lvFind')});
    $id('lvTop').after(lvUi.node);$id('loveesPage').classList.add('sifted')
   }
+  if(!lvUi.node.isConnected)$id('lvTop').after(lvUi.node);
   lvUi.paint();
   lvUi.tell(Sift.say(lvSort==='new'?'sayLvNewest':lvSort==='mine'?'sayLvMine':'sayLvHot',lvSort==='followers'?'byFollowers':''))
  }
@@ -214,25 +215,25 @@ const Places=(()=>{
   }))
  }
  async function loveesPage(){
-  if(typeof Safe==='object')await Safe.ready();
-  const mark=++turn,body=$id('lvBody'),here=()=>mark===turn,hadCards=!!body.querySelector('.lvOne');
+  const mark=++turn,body=$id('lvBody'),page=$id('loveesPage'),here=()=>mark===turn,hadCards=!!body.querySelector('.lvOne');
   document.title=T('lovees')+' · LoveTree';
   lvRows=[];lvKnown=false;body.classList.add('lvAsk');
-  if(hadCards)body.querySelectorAll('.lvTrouble').forEach(x=>x.remove());
-  else body.replaceChildren(wait());
-  following();chips();
+  if(hadCards){page.classList.remove('lvWait');body.querySelectorAll('.lvTrouble').forEach(x=>x.remove());following();chips()}
+  else{body.replaceChildren(wait());page.classList.add('sifted','lvWait');following();chips();$id('lvFollowing').hidden=true}      // 찾기 칸에 초점을 둘 수 있게 거르는 줄은 붙여 두고 기다리는 동안만 가린다
+  if(typeof Safe==='object')await Safe.ready();
+  if(!here())return;
   let rows=null,byWho=new Map(),subFailed=false,pubFailed=false,ready=false,order=null,own=0,moreFailed=false,crewRows=[];scenes.clear();
   // 러브트리 친구들(crew51.js): 회원이 아니라 러브트리가 만든 캐릭터다. 한국어 화면에서만 넣고, 서버에는 만들지 않는다
   const crewList=list=>{const by=new Map();for(const t of list){t.moments=(t.moments||[]).filter(m=>!m.out);(by.get(t.crew)||by.set(t.crew,[]).get(t.crew)).push(t)}return [...by].map(([who,ts])=>({who,crew:true,fans:0,trees:ts.length,ts,likes:[],ready:true}))};
   // 새로는 서버의 사람 목록 차례를 따른다. 못 읽으면 보이던 카드를 두고 다시 시도를 얹는다.
   lvTurn=async()=>{
-   const n=++own;moreFailed=false;chips();
+   const n=++own;moreFailed=false;if(rows)chips();
    if(lvSort!=='new'){order=null;lvDraw();return}
    try{const got=await Pool.people({sort:'newest'});if(!here()||n!==own)return;order=new Map(got.map((w,i)=>[w,i]))}catch{if(!here()||n!==own)return;moreFailed=true}
    lvDraw()
   };
   lvDraw=()=>{
-   chips();if(!rows)return;
+   if(!rows)return;page.classList.remove('lvWait');chips();
    const all=lvRows=[...rows.map(r=>{r.ts=byWho.get(r.who)||[];r.likes=taste(r.ts);r.ready=ready;return r}),...crewRows].filter(r=>!Safe.hidesWho(r.who));
    const score=x=>x.fans+x.ts.reduce((n,t)=>n+likesOf(t),0),w=lvWords.trim().toLowerCase(),people=People.find(w);
    const list=all.filter(x=>(lvSort!=='mine'||follows.has(x.who))&&(!w||x.who.toLowerCase().includes(w)||x.likes.some(p=>people.includes(p)))).sort((a,b)=>score(b)-score(a)||b.fans-a.fans||(a.crew?(b.crew?0:1):(b.crew?-1:0))||b.trees-a.trees),place=x=>order?.get(x.who)??Infinity;      // 11판 browse.js 와 같은 차례: 점수 · 팔로워 · 트리 수. 5.1이 더한 러브트리 친구는 회원 뒤에 둔다(친구끼리는 트리 수 차례)
@@ -240,7 +241,7 @@ const Places=(()=>{
    const n=lvSort==='followers'&&!w?Math.min(3,list.filter(x=>score(x)>0).length):0;
    // 다시 그려도 누르던 단추에 초점을 돌려준다
    const held=body.contains(document.activeElement)?document.activeElement.dataset.f:'';
-   const cols=Math.max(1,getComputedStyle(body).gridTemplateColumns.split(' ').length),none=()=>{const d=LT.el('div','brNone'),i=LT.el('img','face');i.src=LT.lemon('wave');i.alt='';d.setAttribute('role','status');d.append(i,LT.el('strong','',all.length?lvSort==='mine'&&!follows.size?T('youDontFollowAnyLovees'):T('nothingFound'):T('noTrees')));return d};
+   const cols=Math.max(1,getComputedStyle(body).gridTemplateColumns.split(' ').length),none=()=>{const d=LT.el('div','brNone'),i=LT.el('img','face');i.src=LT.lemon('wave');i.alt='';d.setAttribute('role','status');d.append(i,LT.el('strong','',all.length?T('nothingFound'):T('noTrees')));return d};
    body.replaceChildren(list.length?Sift.pages(list,(x,i)=>Sift.pin(loveeCard(x),i,n),cols*Math.max(3,Math.ceil(12/cols)),lvOpen):none());
    if(pubFailed||subFailed||moreFailed)body.append(trouble(loveesPage,true));      // 이미 보이던 카드는 그대로 두고 다시 시도만 얹는다
    if(held)[...body.querySelectorAll('[data-f]')].find(b=>b.dataset.f===held)?.focus({preventScroll:true});
@@ -259,7 +260,7 @@ const Places=(()=>{
    body.classList.remove('lvAsk');lvDraw()      // 팔로우 상태를 알기 전에는 단추를 보이지 않는다(잘못된 '팔로우'를 누르지 않게)
   }catch{if(here()){
    if(hadCards&&body.querySelector('.lvOne')){body.querySelectorAll('.lvTrouble').forEach(x=>x.remove());body.append(trouble(loveesPage,true))}
-   else{rows=null;lvRows=[];following();body.replaceChildren(trouble(loveesPage))}
+   else{rows=null;lvRows=[];page.classList.remove('lvWait');following();body.replaceChildren(trouble(loveesPage))}
   }}
  }
  // 사람 화면

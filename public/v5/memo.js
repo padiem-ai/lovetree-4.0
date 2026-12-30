@@ -279,7 +279,7 @@ const Memo=(()=>{
     apply();synced();repaint()
    }catch(e){failToast(e);return false}
   }
-  LT.toast(T('noteOff'),[T('undo'),()=>{if(TreePage.tree===t)void restoreTear(id,key,memo,ticks,loose0)}]);
+  LT.toast(T('noteOff'),[T('undo'),()=>{if(TreePage.tree===t)void restoreTear(id,key,memo,ticks,loose0)}],5000);
   return true
  }
  // 서랍의 메모를 지금 보는 순간의 지금 초에 붙인다. 있던 메모는 그대로 두고 그 아래에 이어진다.
@@ -321,7 +321,7 @@ const Memo=(()=>{
    try{await account.loose(t.key,x.memoKey,'');t.loose=newLoose;synced();repaint()}
    catch(e){failToast(e);return false}
   }
-  LT.toast(T('noteGone'),[T('undo'),()=>{if(TreePage.tree===t)void restoreLoose(loose0)}]);
+  LT.toast(T('noteGone'),[T('undo'),()=>{if(TreePage.tree===t)void restoreLoose(loose0)}],5000);
   return true
  }
  return {paper,tray,grab,write,put,panel,noteRows,tearLine,stickHere,shut:()=>show(false),get carrying(){return carrying},get busy(){return carrying||!!writer}}

@@ -17,6 +17,7 @@ hooks.rule=(r,before)=>{
  r.opening??=before;
  if(r.opening!==before)return '';
  if(r.pack&&!r.pack.byHand)return globalThis.Packs51?.rule(r.pack.p)||'';      // #3180 편은 규칙이 다르다
+ if(r.id==='cup')return PW('cupRule');
  return T(`playRule.${r.id}`,T('fewN').split('|')[(r.rows||[]).length]||(r.rows||[]).length)
 };
 
@@ -32,6 +33,12 @@ const PICKS=[
  {"id":"nFrDcFg4m7M","start":154.4,"end":162.4,"hit":156.4,"note":"","videoTitle":"[#도깨비] \"전생에 나라를 구하셔서요\" 환생해서 만난 전생의 부하에게 보답하는 도깨비"}
 ];
 const nameIn=m=>{const id=People.of(m)[0];return id?People.name(id):''};
+// 좋아요로 고른 그룹만 찾았을 때는 개인 화면 대신 그룹을 열지 않는다.
+const faceId=videoTitle=>{
+ const ids=People.wide({videoTitle}),first=ids[0]||'';
+ if(!Folks.isGroup(first))return first;
+ return ids.find(id=>Folks.group(id)===first)||''
+};
 hooks.whothis=(k,r)=>{
  const {$,$$}=k,says=[...T('findSays').split('|'),...(ko?PW('faceSays').split('|'):[])],pal=keeper(r.id),pick=!r.incoming&&!r.custom;
  // 받은 발견과 내 순간으로 하는 판은 목록 없이 그 순간들만 본다.
@@ -40,7 +47,7 @@ hooks.whothis=(k,r)=>{
   :r.rows.map(k.brief).map(m=>({m,kind:'person',name:told||(r.custom?'':m.note)||'',person:'',disc:null}));
  let found=[],state='',kind='',at=null;r.bare=true;
  const deal=()=>{const l=crowd.slice();for(let a=l.length-1;a>0;a--){const b=Math.floor(Math.random()*(a+1));[l[a],l[b]]=[l[b],l[a]]}
-  picks=l.slice(0,8).map(([id,hit,name,team,text])=>{const start=Math.max(0,hit-4);return {m:{...k.brief({id,start,hit,end:hit+8,note:name,videoTitle:team+' '+name,shape:'하트',memo:'',whole:false,out:false,vertical:false,momentKey:'face-'+id+'-'+start}),still:2},kind:'person',name,person:People.of({note:name,videoTitle:team+' '+name})[0]||'',disc:null,face:[name,team,text]}})};
+  picks=l.slice(0,8).map(([id,hit,name,team,text])=>{const start=Math.max(0,hit-4);return {m:{...k.brief({id,start,hit,end:hit+8,note:name,videoTitle:team+' '+name,shape:'하트',memo:'',whole:false,out:false,vertical:false,momentKey:'face-'+id+'-'+start}),still:2},kind:'person',name,person:faceId(team+' '+name),disc:null,face:[name,team,text]}})};
  const items=()=>[...found,...picks].map((x,i)=>({...x,say:x.title||says[i%says.length]}));
  const list=()=>items().filter(x=>!kind||x.kind===kind);
  const same=(a,b)=>!!a&&!!b&&a.m.momentKey===b.m.momentKey;
@@ -53,7 +60,14 @@ hooks.whothis=(k,r)=>{
     const start=Math.max(0,Number(d.start)||0),m=k.brief({id:d.videoId,momentKey:'d-'+d.discoveryId,start,hit:start,end:Math.max(start,Number(d.end)||0),whole:false,note:'',memo:'',vertical:false,videoTitle:''});
     // 제목에 이름이 들어 있으면 목록에서는 가린다.
     const title=String(d.title||''),tells=d.subjectName&&title.includes(d.subjectName)||People.of({note:title}).length;
-    return {m,kind:d.subjectType==='person'?'person':'etc',name:d.subjectName||title,person:People.of({note:d.subjectName||title})[0]||'',title:tells||title===T('whoIsThis')?'':title,disc:d}
+    const name=d.subjectName||title;
+    let person=People.of({note:name})[0]||'';
+    // 공개 발견은 대상 이름이 이름 책의 그룹과 멤버 이름에 꼭 맞을 때만 연결을 보탠다.
+    if(!person&&d.subjectType==='person'&&d.subjectName){
+     const id=faceId(name);
+     if(Folks.group(id)&&People.name(id)===name)person=id
+    }
+    return {m,kind:d.subjectType==='person'?'person':'etc',name,person,title:tells||title===T('whoIsThis')?'':title,disc:d}
    });
    state=''
   }catch{state='fail'}
@@ -110,7 +124,11 @@ hooks.whothis=(k,r)=>{
   k.hold(r);const d=x.disc,n=step(x,1),c=d?.counts,f=x.face;
   const facts=d?[d.reason,[d.owner?.handle?T('discoverOwner')+' @'+d.owner.handle:'',d.aiTester===true?T('discoverTypeAi'):'',c?T('discoverCountsN',{a:Number(c.fell||0),b:Number(c.saved||0)}):''].filter(Boolean).join(' · ')].filter(Boolean):[];
   const sc=show(x,f?f[0]:LT.list(x.name||T('findNoName'),from(x),line),facts.length?'<div class="findFacts">'+facts.map(t=>'<p>'+esc(t)+'</p>').join('')+'</div>':'',
-   [back(x),x.person&&Store.nick&&['more',T('findMore'),()=>{k.shut();LT.swap('/p/'+x.person)}],['fell',T('discoverFell'),el=>void fell(x,el),true],['save',T('findSave'),()=>save(x)],['share',T('share'),()=>send(x)],!pick&&['post',T('findPost'),post],n&&['next',T('discoverNext')+' ›',()=>watch(n)]]);
+   [back(x),x.person&&['more',T('findMore'),()=>{
+    k.shut();
+    if(!Store.nick&&!People.opens(x.person))return LT.login();
+    LT.swap('/p/'+x.person)
+   }],['fell',T('discoverFell'),el=>void fell(x,el),true],['save',T('findSave'),()=>save(x)],['share',T('share'),()=>send(x)],!pick&&['post',T('findPost'),post],n&&['next',T('discoverNext')+' ›',()=>watch(n)]]);
   delete sc.el.dataset.veil;if(f)sc.set({say:'<div class="face9"><b>'+esc(f[0])+'</b><i>'+esc(f[1])+'</i><p>'+esc(f[2])+'</p></div>'})
  }
  // 나도 빠졌어: 러비의 발견이면 서버에 남기고(로그인한 사람), 이 순간을 결과로 남긴다. 화면은 그대로다.

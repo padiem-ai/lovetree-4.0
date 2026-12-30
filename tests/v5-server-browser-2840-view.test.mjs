@@ -102,7 +102,7 @@ test('#3029 고침: 390 쪽지 접기·결과 쪽지 줄·댓글 자리 셋 이�
     await dev.ctx.close();
   }
 
-  // (3) 놀이 결과 화면(/v5/result) 쪽지 줄: 글자로 [object …] 가 보이지 않고, 메모가 없으면 '아직 메모가 없어요'.
+  // (3) 놀이 결과 화면(/v5/result) 쪽지 줄: 글자로 [object …] 가 보이지 않고, 속마음이 없으면 '아직 속마음이 없어요'.
   const r = await device(browser, server.origin, { width: 390 });
   await r.p.evaluate(async () => {
     const m = { momentKey: 'plMom30290001', id: 'dQw4w9WgXcQ', start: 3, hit: 4.5, end: 9, whole: false, out: false, note: '빠졌어', memo: '', shape: '하트', vertical: false, videoTitle: '영상', home: { key: 'resultHome0001' } };
@@ -116,7 +116,7 @@ test('#3029 고침: 390 쪽지 접기·결과 쪽지 줄·댓글 자리 셋 이�
   await r.p.waitForTimeout(350);
   const res = await r.p.evaluate(() => ({ row: document.querySelector('#paperSlot .notes li.none-row')?.textContent || '', obj: document.getElementById('paperSlot').textContent.includes('[object') || document.getElementById('paperSlot').innerHTML.includes('[object') }));
   assert.equal(res.obj, false, '결과 화면 쪽지 줄에 [object …] 글자 0');
-  assert.equal(res.row, '아직 메모가 없어요', '메모가 없으면 그 자리에 안내가 보인다 — ' + res.row);
+  assert.equal(res.row, '아직 속마음이 없어요', '속마음이 없으면 그 자리에 안내가 보인다 — ' + res.row);
   assert.deepEqual(r.errors, [], '결과 화면 오류 0');
   await r.ctx.close();
 

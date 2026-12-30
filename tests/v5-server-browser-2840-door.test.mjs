@@ -203,20 +203,49 @@ test('#3376 대문의 시연 칸: 다른 창이 떠 있어서 시작하지 못�
 
 test('#3376 대문의 단추는 이미 있는 기능으로 간다: 담기 · 내 채널 · 체험 · 북마크 · 재생목록 · 놀이 · 트리, 갈 곳이 없는 단추는 없다', { ...DOOR, timeout: 180000 }, async (t) => {
   const { server, browser } = await start(t), g = await page(browser, server.origin, { width: 1366 }), { p } = g;
-  const home = async () => { await g.go('/v51/'); await front(p); await walk(p); };
+  // 처음에는 모양을 모두 펼쳐 대문 전체의 단추를 확인한다. 다시 열 때는 누를 칸으로 가서 그 단추가 뜰 때까지 기다린다.
+  const home = async (target) => {
+    await g.go('/v51/');
+    await front(p);
+    if (target) await toShow(p, target);
+  };
   const dialog = () => p.waitForFunction(() => !!document.querySelector('dialog[open]') || Composer.on, null, { timeout: 8000 });
   await home();
+  await walk(p);
   const said = await p.evaluate(() => { const all = [], go = (r) => { for (const e of r.querySelectorAll('*')) { if (e.shadowRoot) go(e.shadowRoot); if (e.matches('button,a') && e.checkVisibility()) all.push(e.textContent.trim() || e.getAttribute('aria-label')); } }; go(document.getElementById('door').shadowRoot); return all; });
   for (const gone of ['맡겨 보기', '나도 시켜 보기']) assert.equal(said.some((x) => x?.includes(gone)), false, '아직 없는 기능의 단추: ' + gone);
-  assert.ok(said.includes('내 성적표 보기')); await p.locator('#door #cardShow').getByRole('button', { name: '내 성적표 보기' }).click(); await p.waitForFunction(() => document.getElementById('join').open, null, { timeout: 8000 }); await home();      // 손님은 들어온 뒤에
-  await p.locator('#door #chanShow').getByRole('button', { name: '내 채널 담기' }).click(); await dialog(); await home();
-  await p.locator('#door #shelf button').first().click(); await dialog(); await home();
-  await p.locator('#door #shelf button').nth(1).click(); await dialog(); await home();
-  await inDoor(p, '#come').click(); await p.waitForFunction(() => document.getElementById('join').open || location.pathname === '/v51/trees', null, { timeout: 5000 }); await home();
-  const names = await p.locator('#door #playGrid').getByRole('button').allTextContents(); for (const n of ['뭐야, 이 사람?', '취향 월드컵', '러비톡']) assert.ok(names.some((x) => x.includes(n)), n + ' ' + names.join());
-  await p.locator('#door #playGrid').getByRole('button', { name: /해 보기/ }).first().click(); await p.waitForFunction(() => Arcade.on, null, { timeout: 8000 }); await p.evaluate(() => Arcade.shut()); await home();
-  await inDoor(p, '#piles .pile').nth(1).click(); await p.waitForFunction(() => location.pathname === '/v51/tree' && TreePage.tree?.given, null, { timeout: 8000 }); await home();
-  for (const [id, to] of [['vip', '/v51/vip/?list=1'], ['eye', '/v51/vip/?list=sport'], ['follow', '/v51/dance/']]) { await p.locator('#door #' + id).locator('[data-near]').click(); await p.waitForFunction((to) => location.pathname + location.search === to, to, { timeout: 15000 }); await home(); }
+  assert.ok(said.includes('내 성적표 보기'));
+  await p.locator('#door #cardShow').getByRole('button', { name: '내 성적표 보기' }).click();
+  await p.waitForFunction(() => document.getElementById('join').open, null, { timeout: 8000 });
+  await home('chanShow');
+  await p.locator('#door #chanShow').getByRole('button', { name: '내 채널 담기' }).click();
+  await dialog();
+  await home('moveShow');
+  await p.locator('#door #shelf button').first().click();
+  await dialog();
+  await home('moveShow');
+  await p.locator('#door #shelf button').nth(1).click();
+  await dialog();
+  await home('come');
+  await inDoor(p, '#come').click();
+  await p.waitForFunction(() => document.getElementById('join').open || location.pathname === '/v51/trees', null, { timeout: 5000 });
+  await home('playGrid');
+  await inDoor(p, '#playGrid').getByRole('button', { name: /해 보기/ }).first().waitFor();
+  const names = await p.locator('#door #playGrid').getByRole('button').allTextContents();
+  for (const n of ['뭐야, 이 사람?', '취향 월드컵', '러비톡']) assert.ok(names.some((x) => x.includes(n)), n + ' ' + names.join());
+  await p.locator('#door #playGrid').getByRole('button', { name: /해 보기/ }).first().click();
+  await p.waitForFunction(() => Arcade.on, null, { timeout: 8000 });
+  await p.evaluate(() => Arcade.shut());
+  await home('piles');
+  await inDoor(p, '#piles .pile').nth(1).click();
+  await p.waitForFunction(() => location.pathname === '/v51/tree' && TreePage.tree?.given, null, { timeout: 8000 });
+  await home();
+  for (const [id, to] of [['vip', '/v51/vip/?list=1'], ['eye', '/v51/vip/?list=sport'], ['follow', '/v51/dance/']]) {
+    await toShow(p, id);
+    await p.locator('#door #' + id).locator('[data-near]').click();
+    await p.waitForFunction((to) => location.pathname + location.search === to, to, { timeout: 15000 });
+    await home();
+  }
   assert.deepEqual(g.errors, []);
 });
 

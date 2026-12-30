@@ -231,7 +231,7 @@ test('#3135 5.1 의 읽기는 알려 준 만큼 기다렸다가 한 번만 다�
   const server = await startV5Server({ root: ROOT + 'public' }); t.after(() => server.close());
   const b = await boot(server.origin), waits = []; await b.login(); await b.call('current');
   let answers = [], asked = [], leave = false, writing = false;
-  b.context.setTimeout = (done, ms) => { waits.push(ms); if (leave) b.context.location.pathname = '/v51/rank'; queueMicrotask(done); };
+  b.context.setTimeout = (done, ms) => { waits.push(ms); if (leave) b.context.location.pathname = '/v51/moments'; queueMicrotask(done); };
   b.context.fetch = async (path, init) => {
     if (writing && init.method === 'GET') return { ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => ({ state: { trees: [] } }) };
     asked.push(init.method);
