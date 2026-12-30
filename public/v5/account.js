@@ -11,9 +11,13 @@ const account=(()=>{
    return previewHost?SampleApi:ServerApi
  }
 
+ // 서버가 있다고 알아도 회원 확인은 진행 중일 수 있다. 첫 조회와 저장은 같은 확인을 기다린다.
+ let checking=null;
  async function engine(){
-   if(!api)api=await layer();
-   return api
+   if(api)return api;
+   checking??=layer();
+   try{api=await checking;return api}
+   finally{checking=null}
  }
  // 배우기의 연습 트리는 보내지 않는다
  const practice=(method,data)=>data?.treeKey==='ex'||data?.treeId==='ex'?method==='comments'?{rows:[],part:false}:method==='near'?[]:{}:null;

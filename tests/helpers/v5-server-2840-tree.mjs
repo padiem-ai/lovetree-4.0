@@ -93,7 +93,8 @@ export const reach = (b) => { const r = b.getBoundingClientRect(), a = getComput
 export const draftTree51 = async (p, { name = '심기 전', skin = 'mind', moments, looks = {}, guest = true }) => {
   // 회원이 심기 전에 둔 것은 다시 불러올 때 저절로 심긴다. 심기 전 화면에 머무는 것은 손님이라 손님으로 연다
   const origin = new URL(p.url()).origin; if (guest) await p.context().clearCookies(); await p.goto(origin + '/v51/', { waitUntil: 'load' });
-  await p.waitForFunction((guest) => document.documentElement.classList.contains('up') && typeof Store === 'object' && !Store.nick === guest && typeof Door !== 'undefined', guest, { timeout: 20000 });
+  // 회원은 새로 열 때 앞 초안을 자동으로 심는다. 그 초안이 남아 있을 때 다음 시험 자료로 덮으면 대신 심겨 버린다.
+  await p.waitForFunction((guest) => document.documentElement.classList.contains('up') && typeof Store === 'object' && !Store.nick === guest && typeof Door !== 'undefined' && (guest || !Store.draft()), guest, { timeout: 20000 });
   await p.evaluate((d) => { Store.setDraft(d); LT.go('/new'); }, { name, skin, moments: moments.map((m, i) => ({ ...m, momentKey: 'draft-' + String(i + 1).padStart(5, '0') })), looks, loose: [] });      // 심기 전 순간의 번호는 열한 글자다
   await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree?.draft && !!document.getElementById('treeShape').childElementCount && document.documentElement.classList.contains('up'), null, { timeout: 20000 }); await p.waitForTimeout(280);
 };

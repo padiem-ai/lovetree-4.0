@@ -9,6 +9,11 @@ let chats = null, room9 = -1, way9 = null;
 const tab = (k) => () => { const b = ph() && document.querySelector('#tabs [data-t=' + k + ']'); if (b && b.getAttribute('aria-expanded') !== 'true') b.click(); };
 // 월드컵은 누구로 놀지부터 묻는다. 한 바퀴에서는 맨 앞의 것을 골라 바로 대결을 보여 준다
 const straight = () => { const t = performance.now(), f = () => { if (vis('.rival') || performance.now() - t > 7000) return; (vis('#panel .main[data-n]') || vis('#panel .pk,.pkGrid .pk'))?.click(); setTimeout(f, 500); }; setTimeout(f, 500); };
+const cup = (quick = false) => (_, current = () => true) => {
+  const task = Plays51.play('cup');
+  if (quick) task.then(result => { if (result === 'opened' && current()) straight(); });
+  return task;
+};
 const carry = () => flag('learnOn', JSON.stringify({ id: now.id, at: now.at + 1, t: Date.now() }));
 export const LESSONS = {
 
@@ -250,7 +255,7 @@ export const LESSONS = {
    {q:'#plBody [data-game=kin]',say:'나와 취향이 닮은 러비를 찾아 줘요'},
    {q:'#plBody [data-game=talk]',say:'러비톡이에요. 친구와 번갈아 순간을 주고받아요'},
    {q:'#plBody [data-game=relay]',say:'함께 키우는 트리예요. 친구와 한 그루를 같이 채워요'},
-   {q:'#plBody [data-game=cup]',tap:1,after:2400,act(){Arcade.open('cup',{demo:false})},say:'취향 월드컵을 직접 해 볼게요. 누르면 바로 시작돼요'},
+   {q:'#plBody [data-game=cup]',tap:1,after:2400,waitOpen:true,act:cup(),say:'취향 월드컵을 직접 해 볼게요. 누르면 바로 시작돼요'},
    {q:'#panel .pk,.pkGrid .pk',tap:1,wait:6000,after:1600,say:'누구로 놀지 골라요. 그룹도, 드라마도, 옛날 노래도 있어요'},
    {q:'#panel .main[data-n]',tap:1,wait:6000,after:2200,say:'몇 강부터 할지 고르면 시작돼요'},
    {q:()=>all('.rival').filter(show)[1],tap:1,wait:9000,after:2400,say:'둘 중 더 끌리는 쪽을 눌러요',why:'오래 고민하지 마세요. 먼저 간 마음이 진짜예요'},
@@ -701,7 +706,7 @@ export const LESSONS = {
    {q:'#treeSend',say:'다 자란 나무는 친구에게 보내요. 가입하지 않아도 볼 수 있어요'},
    {card:['넷. 놀다','다 좋은데, 하나만 고르라면?','놀다 보면 내가 진짜 좋아하는 게 뭔지 알게 돼요.']},
    {go:'/play',q:'#plBody .plBlind',wait:8000,say:'놀이예요. 이름을 가리고, 첫눈에 반한 사람을 찾아요'},
-   {q:'#plBody [data-game=cup]',tap:1,after:2200,act(){Arcade.open('cup',{demo:false});straight()},say:'취향 월드컵도 바로 시작돼요'},
+   {q:'#plBody [data-game=cup]',tap:1,after:2200,waitOpen:true,act:cup(true),say:'취향 월드컵도 바로 시작돼요'},
    {q:()=>all('.rival').filter(show)[1],tap:1,wait:8000,after:2000,say:'먼저 간 마음이 진짜예요'},
    {card:['다섯. 다가가다','오늘은 내가 PD','방송이 고른 얼굴 말고, 내가 보고 싶은 얼굴을 봐요.'],pre(){LESSONS.plays.end()}},
    {go:'/v51/vip/?list=1',q:concert,tap:1,wait:12000,after:1800,act(n){turn();n.click()},say:'체험의 첫걸음, 다가가기예요. 보고 싶은 공연을 골라요'},

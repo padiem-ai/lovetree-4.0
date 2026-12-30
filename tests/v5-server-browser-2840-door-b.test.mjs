@@ -5,7 +5,7 @@ import { existsSync } from 'node:fs';
 import { startV5Server, SITE, VIDEO, REQUIRE, page, device, launchV5BrowserWithYouTubeFake } from './helpers/v5-server-2840.mjs';
 import { settle, settleRects } from './helpers/v5-steady-2840.mjs';
 import { setAt, oldHome } from './helpers/v51-mine.mjs';
-import { front, more, walk } from './helpers/v51-door.mjs';
+import { front, more, walk, watchFirst } from './helpers/v51-door.mjs';
 
 let chromium, skip = false;
 try {
@@ -61,11 +61,15 @@ test('#3063 5.1 손님 첫 화면은 대문이다: 11판의 열두 칸 · 스무
   for (const theme of ['dark', 'light']) {
     const g = await page(browser, server.origin, { width: 390, theme });
     const pics = []; g.p.on('request', (r) => { if (/ytimg\.com\/vi/.test(r.url())) pics.push(r.url()); });
+    await watchFirst(g.p);
     await g.go('/v51/'); await front(g.p); await g.p.waitForTimeout(700);
     if (theme === 'dark') {
       const near = pics.length;
-      const far = await g.p.evaluate(() => { const r = document.getElementById('door').shadowRoot; return { drawn: r.querySelector('#shapeGrid').shadowRoot.querySelectorAll('.shrink > *').length, demos: ['easyShow', 'chanShow', 'vipShow', 'eyeShow', 'followShow', 'cardShow', 'moveShow', 'tour', 'playGrid'].filter((k) => r.getElementById(k).shadowRoot || r.getElementById(k).childElementCount).length, frames: r.querySelectorAll('iframe').length, eager: [...r.querySelectorAll('#piles img')].filter((i) => i.loading !== 'lazy').length}; });
+      const far = await g.p.evaluate(() => window.firstDoor.far);
       assert.deepEqual(far, { drawn: 0, demos: 0, frames: 0, eager: 0 }, '첫 화면에서는 모양 칸과 시연을 그리지 않고, 줄의 그림은 나중에 부른다');
+      await g.p.waitForFunction(() => !document.getElementById('door').shadowRoot.querySelector('.wait'));
+      const ready = await g.p.evaluate(() => { const r = document.getElementById('door').shadowRoot; return { drawn: r.querySelector('#shapeGrid').shadowRoot.querySelectorAll('.shrink > *').length, demos: ['easyShow', 'chanShow', 'vipShow', 'eyeShow', 'followShow', 'cardShow', 'moveShow', 'tour', 'playGrid'].filter((k) => r.getElementById(k).shadowRoot || r.getElementById(k).childElementCount).length, frames: r.querySelectorAll('iframe').length, eager: [...r.querySelectorAll('#piles img')].filter((i) => i.loading !== 'lazy').length}; });
+      assert.deepEqual(ready, { drawn: 0, demos: 9, frames: 0, eager: 0 }, '기대값: 내리지 않아도 아홉 칸을 준비하되 화면 밖 재생기와 모양 그림은 기다린다');
       await walk(g.p); assert.ok(pics.length > near, '내려가면 그때 그림을 부른다: ' + near + ' → ' + pics.length);
     }
     const said = await g.p.evaluate(() => { const r = document.getElementById('door').shadowRoot, s = r.querySelector('#shapeGrid').shadowRoot; return {
