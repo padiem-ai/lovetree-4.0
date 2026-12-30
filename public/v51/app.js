@@ -85,12 +85,41 @@ const LT=(()=>{
    return m<1?T('justNow'):m<60?T('minutesAgo',m):m<1440?T('hoursAgo',Math.floor(m/60)):m<1440*31?T('daysAgo',Math.floor(m/1440)):m<1440*365?T('monthsAgo',Math.floor(m/1440/30)):T('yearsAgo',Math.floor(m/1440/365))
  }
 
+ // 기다리는 동안(디자인 card.js 의 Loader): 리모네 일곱이 1초마다 번갈아 서고 아래 점 일곱 가운데 지금 것만 노랗다.
+ function loader(extra=''){
+   const box=el('div',('ltLoad '+extra).trim()),host=el('span','llFace'),dots=el('span','llDots'),ids=['heart','sleep','laugh','glasses','rewind','phones','wave'];box.setAttribute('role','status');box.ariaLabel=T('loadingNow');
+   const imgs=ids.map((n,i)=>{const im=el('img');im.src=lemon(n);im.alt='';im.draggable=false;im.hidden=i>0;return im}),ds=ids.map((_,i)=>el('i',i?'':'on'));host.append(...imgs);dots.append(...ds);box.append(host,dots,el('span','ltSay',T('loadingNow')));
+   if(!(typeof reduced==='function'&&reduced())){let k=0;const timer=setInterval(()=>{if(!box.isConnected||!box.getClientRects().length){clearInterval(timer);return}imgs[k].hidden=true;ds[k].className='';k=(k+1)%7;imgs[k].hidden=false;ds[k].className='on'},1000)}
+   return box
+ }
  let toastTimer=0;
  // act: [글, 할 일] 이 있으면 단추 하나를 붙인다(되돌리기).
- function toast(text,act=null){
+ // 알림은 재생기를 덮지 않는다: 늘 뜨는 자리가 재생기에 걸치면 맨 위, 거기도 걸치면 재생기 바로 아래(디자인 11판 app.js).
+ function clearToast(t){
+   if(!$('composer')?.hidden||document.querySelector('dialog[open]'))return;      // 담기·고치기 창 안에서는 늘 뜨는 자리 그대로 둔다(창의 칸을 덮지 않게)
+   const reel=$('reel');if(reel){reel.classList.remove('toastGap');reel.style.removeProperty('--toastGap')}
+   const slot=typeof makePlayer==='function'&&makePlayer.last?.on&&makePlayer.last.slot?makePlayer.last.slot.getBoundingClientRect():null;
+   const rlSlot=reel&&!reel.hidden?$('rlSlot')?.getBoundingClientRect():null;
+   let films=[...document.querySelectorAll('iframe')].map(f=>f.getBoundingClientRect()).concat([slot,rlSlot]).filter(r=>r&&r.width>60&&r.height>60);
+   const free=()=>{const a=t.getBoundingClientRect();return a.top>=0&&a.bottom<=innerHeight&&films.every(r=>a.right<=r.left||a.left>=r.right||a.bottom<=r.top||a.top>=r.bottom)};
+   const overControl=()=>{const a=t.getBoundingClientRect();return [...document.querySelectorAll('button,a[href],input,select,textarea')].some(e=>{if(t.contains(e))return false;const b=e.getBoundingClientRect();return b.width>0&&b.height>0&&a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top})};      // 재생기 바로 아래 자리가 단추·입력 칸을 덮으면 그 자리를 고르지 않는다
+   const top=()=>{t.className='slim';t.style.inset='5px auto auto 50%'};
+   if(free())return;top();if(free())return;
+   for(const r of films){t.style.inset=Math.ceil(r.bottom+8)+'px auto auto 50%';if(free()&&!overControl())return}
+   // 휴대폰의 순간 화면은 재생기가 화면을 다 채워 비켜 설 자리가 없다. 알림말이 재생기와 단추를 덮지 않도록, 알림말이 뜬 동안만 재생기 칸 위에 알림말 높이만큼 띠를 내어 준다(알림말이 닫히면 저절로 돌아온다).
+   if(reel&&!reel.hidden&&rlSlot&&rlSlot.width>=innerWidth-2&&rlSlot.height>innerHeight*.5){
+     top();const gap=Math.ceil(t.getBoundingClientRect().height)+16;
+     reel.style.setProperty('--toastGap',gap+'px');reel.classList.add('toastGap');
+     films=[...document.querySelectorAll('iframe')].map(f=>f.getBoundingClientRect()).concat([slot,$('rlSlot').getBoundingClientRect()]).filter(r=>r&&r.width>60&&r.height>60);
+     if(free()&&!overControl())return;
+     for(const r of films){t.style.inset=Math.ceil(r.bottom+8)+'px auto auto 50%';if(free()&&!overControl())return}
+   }
+   t.style.inset='5px auto auto 50%'
+ }
+ function toast(text,act=null,ms=act?6000:2300){
    const t=$('toast');t.textContent=text;if(act)t.append(button('',act[0],()=>{try{t.hidePopover()}catch{}act[1]()}));
-   try{if(t.matches(':popover-open'))t.hidePopover();t.showPopover()}catch{}
-   clearTimeout(toastTimer);toastTimer=setTimeout(()=>{try{t.hidePopover()}catch{}},act?6000:2300)
+   try{if(t.matches(':popover-open'))t.hidePopover();t.className='';t.style.inset='';t.showPopover();clearToast(t)}catch{}
+   clearTimeout(toastTimer);toastTimer=setTimeout(()=>{try{t.hidePopover()}catch{}},ms)
  }
  const isLight=()=>document.documentElement.dataset.theme==='light';
  function paintLight(){const m=document.querySelector('meta[name=theme-color]');if(m)m.content=isLight()?'#faf9f3':'#0d0e10';document.querySelectorAll('[data-do=light]').forEach(b=>{b.innerHTML=icon(isLight()?'moon':'sun');b.ariaLabel=b.title=isLight()?T('dark'):T('light');b.removeAttribute('aria-pressed')})}
@@ -106,17 +135,17 @@ const LT=(()=>{
  const base=()=>location.pathname==='/v51'||location.pathname.startsWith('/v51/')?'/v51':'/v5';
  const route=()=>location.pathname.replace(/^\/(?:v5|v51)(?=\/|$)/,'')||'/',at=p=>p.startsWith('/')?base()+p:p;
  const place=()=>{const r=route();if(r.startsWith('/p/'))return 'person';
-   return {'/door':'door','/room':'door','/space':'space','/tree':'tree','/new':'tree','/result':'tree','/mix':'tree','/moments':'moments','/reel':'reel','/trees':'trees','/lovees':'lovees','/rank':'rank','/lovee':'lovee','/find':'find','/story':'story','/play':'plays'}[r]||'home'};
+   return {'/door':'door','/room':'door','/space':'space','/tree':'tree','/new':'tree','/result':'tree','/mix':'tree','/moments':'moments','/reel':'reel','/trees':'trees','/lovees':'lovees','/lovee':'lovee','/find':'find','/story':'story','/play':'plays'}[r]||'home'};
  const here=()=>route()+location.search;
- const open=()=>['/door','/room','/tree','/new','/result','/moments','/reel','/trees','/lovees','/rank','/story','/play'].includes(route())||route().startsWith('/p/');      // 가입하지 않고 보는 곳
+ const open=()=>['/door','/room','/tree','/new','/result','/moments','/reel','/trees','/lovees','/story','/play'].includes(route())||route().startsWith('/p/');      // 가입하지 않고 보는 곳
  // #3060 A-1: 손님이 못 여는 곳 — 누르면 대문(첫 화면)에 그대로 두고 로그인 창을 띄운다.
  // 대문 · 놀이 해 보기 · 예시 트리(러브트리 추천) · 받은 공유 링크(/tree)는 손님도 열린다.
- // #3063 M2: 5.1 은 /moments(검색 포함) · /reel · /trees 도 같은 잠금을 탄다. 검색(/find)·순위·쇼츠도 미리 적어 둔다.
- const LOCK=['/moments','/reel','/shorts','/rank','/trees','/lovees','/find','/lovee','/space'];
+ // #3063 M2: 5.1 은 /moments(검색 포함) · /reel · /trees 도 같은 잠금을 탄다. 검색(/find)·쇼츠도 미리 적어 둔다.
+ const LOCK=['/moments','/reel','/shorts','/trees','/lovees','/find','/lovee','/space'];
  const locked=()=>!Store.nick&&LOCK.includes(route());      // 사람 화면(/p/이름)은 디자인대로 손님도 본다(#3213)
  // #3063: 손님이 나의 공간이나 러비 한 명을 누르면 가입 창을 띄우고, 들어온 뒤 그 화면을 연다.
  //   왜 들어와야 하는지 한 줄(디자인 11판). 글이 한국어뿐이라 다른 말에서는 [로그인]만 보인다
- const WHY={'/space':['나의 공간','담은 순간과 트리가 여기에 모여요'],'/trees':['누군가의 트리','들어오면 다른 러비들의 트리를 볼 수 있어요'],'/moments':['러비들이 멈춘 순간','들어오면 이어서 볼 수 있어요'],'/lovees':['러비들','들어오면 나와 닮은 러비를 만날 수 있어요'],'/rank':['순위','들어오면 지금 뜨는 순간을 볼 수 있어요']};
+ const WHY={'/space':['나의 공간','담은 순간과 트리가 여기에 모여요'],'/trees':['누군가의 트리','들어오면 다른 러비들의 트리를 볼 수 있어요'],'/moments':['러비들이 멈춘 순간','들어오면 이어서 볼 수 있어요'],'/lovees':['러비들','들어오면 나와 닮은 러비를 만날 수 있어요']};
  const joinTo=path=>{join({next:path,run:async()=>({path})});const w=Lang.now==='ko'&&WHY[path];if(w){$('joinName').textContent=w[0];$('joinSay').textContent=w[1]}};
  function go(path,opt){
    if(globalThis.Door?.defer?.(()=>go(path,opt),path))return;
@@ -136,6 +165,7 @@ const LT=(()=>{
  }
  let part='',lit='',entered=false;
  function show(opt={}){
+   if(location.pathname==='/v51/rank')history.replaceState(history.state,'','/v51/moments');      // 11판: 순위 화면은 없다. 순간 화면으로 보내고 기록을 새로 쌓지 않는다
    shutQuick();
    if(typeof Ver==='object'&&Ver&&Ver.sync)Ver.sync();   // #3063 M0: 주소가 바뀐 뒤 현재 판 표시를 맞춘다
    // 설정 [쇼츠 · 들어오면 바로]: 들어온 뒤 한 번만. 홈을 누르면 홈이 나온다
@@ -154,11 +184,11 @@ const LT=(()=>{
    $('flow').hidden=now!=='home'||front;$('space').hidden=now!=='space';$('treePage').hidden=now!=='tree';$('reel').hidden=now!=='reel';$('moments').hidden=now!=='moments';
    // 머리줄의 표시: 사람 · 러비 한 사람 · 트리는 들어온 칸이 켜진 채로 남고, 주소로 바로 열면 어느 칸도 켜지 않는다(디자인 app.js 의 mark)
    if(!['person','lovee','tree'].includes(now))part=now;const spot=lit=['person','lovee','tree'].includes(now)?part:now;
-   $('treesPage').hidden=now!=='trees';$('loveesPage').hidden=now!=='lovees';$('personPage').hidden=now!=='person';Lovee.show(now==='lovee');$('rankPage').hidden=now!=='rank';$('browse').hidden=now!=='find';$('plays').hidden=now!=='plays';$('findGo').classList.toggle('now',spot==='find');
+   $('treesPage').hidden=now!=='trees';$('loveesPage').hidden=now!=='lovees';$('personPage').hidden=now!=='person';Lovee.show(now==='lovee');$('browse').hidden=now!=='find';$('plays').hidden=now!=='plays';$('findGo').classList.toggle('now',spot==='find');
    $('menu').querySelector('[data-do=top]').classList.toggle('now',spot==='home');
    $('menu').querySelector('[data-do=space]').classList.toggle('now',spot==='space');$('menu').querySelector('[data-do=browse]').classList.toggle('now',spot==='reel'||spot==='moments');
    $('menu').querySelector('[data-do=trees]').classList.toggle('now',spot==='trees');
-   if(now!=='reel')Reel.drop();if(now!=='moments')Moments.drop();if(now!=='trees')Browse.drop();if(now!=='rank')Ranks.drop();if(now!=='find')Find.drop();
+   if(now!=='reel')Reel.drop();if(now!=='moments')Moments.drop();if(now!=='trees')Browse.drop();if(now!=='find')Find.drop();
    if(now!=='tree')TreePage.drop();
    if(now!=='person')Places.drop();
    if(now!=='story')Storybook.drop();
@@ -167,7 +197,7 @@ const LT=(()=>{
    if(door){Door.draw();if(opt.part)Door.show(opt.part,opt.tab);if(route()==='/room'&&!Arcade.on)Arcade.room(new URLSearchParams(location.search).get('k')||'');return}
    Door.drop();
    if(now==='space')Space.draw(opt.land);else if(now==='reel')Reel.draw(opt.range);else if(now==='moments')Moments.draw();
-   else if(now==='trees')Browse.draw();else if(now==='lovees')Places.lovees();else if(now==='rank')Ranks.draw();else if(now==='find')Find.draw();else if(now==='plays')Plays51.draw();else if(now==='lovee')Lovee.draw();else if(now==='person')Places.person(decodeURIComponent(route().slice(3)));else if(now==='story')Storybook.receive();   // #3063 받은 이야기책 /v51/story?b=번호
+   else if(now==='trees')Browse.draw();else if(now==='lovees')Places.lovees();else if(now==='find')Find.draw();else if(now==='plays')Plays51.draw();else if(now==='lovee')Lovee.draw();else if(now==='person')Places.person(decodeURIComponent(route().slice(3)));else if(now==='story')Storybook.receive();   // #3063 받은 이야기책 /v51/story?b=번호
    else TreePage.open(here(),opt)
  }
  // 담기 창은 기록 한 칸을 차지한다. 닫으면 그 칸을 거두고, 다른 화면으로 가면 그 칸을 바꾼다.
@@ -398,7 +428,7 @@ const LT=(()=>{
  let late='';window.addEventListener('popstate',()=>{late=''});
  const opened=run=>{document.documentElement.classList.add('up');const k=late;late='';if(run&&k)acts[k]()};
  // 심지 못한 순간을 다시 심어 보고, 심겼으면 알린다.
- const again=async()=>{const s=await Store.replant();if(!s)return;toast(T('gotSaved'),[T('viewIt'),()=>go(s.path,{at:s.at})]);if(['/','/space'].includes(route())&&!document.querySelector('dialog[open]'))show()};
+ const again=async()=>{const s=await Store.replant();if(!s)return;toast(T('gotSaved'),[T('viewIt'),()=>go(s.path,{at:s.at})],2000);if(['/','/space'].includes(route())&&!document.querySelector('dialog[open]'))show()};
  for(const k of ['online','lt:agreed'])window.addEventListener(k,()=>void again());
  // 로그인을 취소했거나 끝내지 못하고 돌아왔다(functions/auth).
  function loginNotice(){
@@ -446,5 +476,5 @@ const LT=(()=>{
  window.addEventListener('hashchange',()=>{if(location.hash)location.reload()});
  // 4.1 로 가는 글(내 메뉴 · 대문 맨 끝 줄 · 화면 안의 단추)을 누르면 보던 트리를 이어 열고 고른 판을 기억하게 듣는다. 머리줄에는 4.1 글이 없어 판 고르기는 붙지 않는다.
  if(typeof Ver==='object'&&Ver&&document.getElementById('homeTop'))Ver.mount(document.getElementById('homeTop'));
- return {el,button,pic,stack,lemon,line,time,count,talks,list:join2,days,ago,toast,light,join,login,plant,take,show,go,swap,leave,quiet,copy,send,treeLink,to41,begin,here,me,ask,get lit(){return lit}}
+ return {el,button,pic,stack,lemon,line,time,count,talks,list:join2,days,ago,loader,toast,light,join,login,plant,take,show,go,swap,leave,quiet,copy,send,treeLink,to41,begin,here,me,ask,get lit(){return lit}}
 })();

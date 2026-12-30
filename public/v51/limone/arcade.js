@@ -92,7 +92,7 @@ const home=id=>MENU.find(([, ,ids])=>ids.includes(id));
 const nameOf=r=>r.pack?.name||titleOf(r.g);
 // 편의 이름은 '누구 · 놀이' 다. 좁은 화면에서는 누구를 접는다.
 const titleHtml=r=>{const n=esc(nameOf(r)),at=r.pack&&!r.pack.byHand?n.lastIndexOf(' · '):-1;return at>0?'<span class=pkBy>'+n.slice(0,at+3)+'</span>'+n.slice(at+3):n};
-const canMake=r=>!r.custom&&!r.bare&&(r.pack?!!hooks.canRemake?.(r):!pairs.includes(r.id)||r.room);
+const canMake=r=>(!r.custom||r.id==='cup'&&Lang.now==='ko')&&!r.bare&&(r.pack?!!hooks.canRemake?.(r):!pairs.includes(r.id)||r.room);
 function stage(r,{m=null,at=r.at,label='',say,tail='',answers='',extra='',fixed=false,pause=true}){
  const {g}=r,b=keeper(g.id);now=r;clearInterval(poll);++scene;hook=null;raise('round staged');
  if(!r.sc||!panel.contains(r.sc.el)){
@@ -104,7 +104,7 @@ function stage(r,{m=null,at=r.at,label='',say,tail='',answers='',extra='',fixed=
  const sc=r.sc,n=(r.deck||r.rows).length;$('.span')?.remove();sc.notes.forEach(e=>{if(e.dataset.hand){delete e.dataset.hand;e.dataset.t='';e.replaceChildren()}});
  const shade=()=>{world.classList.toggle('night',sc.dark);world.classList.toggle('light',!sc.dark)};shade();
  // 머리줄은 하나뿐: 작은 친구 얼굴(누르면 입버릇 한 줄), 이름, 몇 번째인지. 나머지 단추는 옆(폰은 맨 아래)에.
- const from=r.incoming?null:home(g.id);
+ const from=r.incoming&&!(r.pack&&g.id==='cup')?null:home(g.id);
  $('.bar').innerHTML=(from?'<button class="backTo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.300" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>'+esc(r.pack?T('otherPack'):history.state?.root?T(from[1]):PW('back'))+'</span></button>':'')+'<button class="guide" aria-label="'+esc(b.name)+'">'+lemon(b.idx)+'</button><h2 id="dialogTitle" data-board="'+g.id+'">'+titleHtml(r)+'</h2><small class="count">'+esc(label)+'</small>'+(n>1&&!r.deck&&!fixed?'<div class="steps">'+r.rows.map((_,i)=>'<i class="'+(i===at?'now':i<at?'passed':'')+'"></i>').join('')+'</div>':'');
  $('.stTools').innerHTML=(canMake(r)?'<button class="chip yes makeMine" id="alter">+ '+esc(r.pack?T('rm_go'):T('makeWithMyVideo'))+'</button>':'')+extra
   +(m?(pause?'<button class="chip" id="filmPlay"></button>':'')+'<button class="chip" id="sound"></button><label class="stVol" title="'+esc(T('volume'))+'"><input type="range" id="vol" min="0" max="100" step="5" aria-label="'+esc(T('volume'))+'"></label>'+(['stop','first'].includes(g.id)?'':'<button class="chip" id="goOn">'+esc(T('segGo'))+'</button>')+origin(m):'')
@@ -262,7 +262,7 @@ function record(r,result,at=r.big??r.at,stay=false){
  const {g,rows,log,mode,score,big,incoming,pack=null}=r,named=pack?.name||g.title;
  // #3000 묶음 E: 도전으로 온 판이면 남의 공개 공유 번호를 함께 남긴다(source_kind=dare · source_share_id).
  const sourceShareId=incoming&&!incoming.mine&&/^[A-Za-z0-9_-]{20,64}$/.test(String(incoming.key||''))?String(incoming.key):'';
- const versus=pack?.byHand?'':String(incoming?.play?.result||r.versus||'').slice(0,60);      // 직접 만든 놀이에는 겨룰 결과가 없다
+ const versus=pack?.byHand||r.compared?'':String(incoming?.play?.result||r.versus||'').slice(0,60);      // 직접 만든 놀이에는 겨룰 결과가 없다
  if(pack)r.data={...(r.data||{}),...(pack.p?{rows:rows.map(m=>m.k).filter(Number.isInteger)}:{}),...(pack.quiz?{quiz:pack.quiz}:{})};      // #3180: 편의 몇 번째 장면이었는지
  // 그림판이 쓰던 값은 빼고 서버가 받는 것만 남긴다.
  const kept=Object.fromEntries(Object.entries(r.data||{}).filter(([k])=>KEPT.includes(k))),data=Object.keys(kept).length?kept:null;
@@ -290,7 +290,7 @@ const AUTO=['meet','then','relay','jk','san','person'];
 function renderRound(r){
  const {id,g,rows,at,log,score}=r,n=rows.length,m=rows[at],last=at===n-1,cus=r.custom||!!r.pack;now=r;r.choose=null;
  let say=m.note||(at?'':r.word)||(cus?'':descOf(g)),options=[last?T('results2'):T('nextMoment')],tail='',label=at+1+' / '+n,spot=at,main=-1;
- const range=(v,min=0,max=100,step=1)=>'<div class="slide"><input type="range" aria-label="'+T('heart2')+'" min="'+min+'" max="'+max+'" value="'+v+'" step="'+step+'"><output></output></div>';
+ const range=(v,min=0,max=100,step=1)=>'<div class="slide"><input type="range" aria-label="'+T('heartMeter')+'" min="'+min+'" max="'+max+'" value="'+v+'" step="'+step+'"><output></output></div>';
  const msg='<input type="text" maxlength="44" placeholder="'+esc(noteWord())+'" aria-label="'+esc(noteWord())+'">',me=r.who||(cus?T('me'):T('suga'));
  if(id==='laugh'){say=r.pack&&m.note||T('didYouLaugh');options=[T('heldIt'),T('iLaughed')]}
  else if(id==='woni'){options=[T('notYet'),T('iFell')];tail=range(r.score)}
@@ -409,6 +409,7 @@ function bindGuide(id){const how=$('.howTo');if(how)how.onclick=()=>openGuide(id
 function newRound(id,{g,incoming,own}){
  const src=own||(incoming?.play?.custom?incoming:null);
  const chosen=src&&src.moments?src.moments.filter(canPlay):[];
+ if(id==='cup'&&src&&!chosen.length)return LT.toast(T('noSavedMoments'));
  let rows;
  if(id==='faces'||id==='kin')rows=chosen.slice(0,6).map(m=>({...m,note:openNote(m)}));
  else{const cap=CAP[id]||8;rows=chosen.length?chosen.slice(0,cap).map(m=>({...m,note:openNote(m),hit:m.hit??m.start,end:m.whole?Math.max(m.end,1):m.end,momentKey:newKey(),memo:''})):moments(boards[g.board]||[]);}
@@ -417,7 +418,7 @@ function newRound(id,{g,incoming,own}){
  if(!rows.length&&!['faces','kin'].includes(id))return LT.toast(T('noSavedMoments'));
  if(id==='whothis')return hooks.whothis(kit,r);
  if(id==='first')return kinds.first(r);
- if(id==='cup')return kinds.cup(r);
+ if(id==='cup')return kinds.cup(r,src);
  if(id==='past')return kinds.past(r);
  if(id==='person'){if(rows.length<2)return LT.toast(T('noSavedMoments'));r.rows=rows.slice(0,rows.length-rows.length%2);return renderRound(r)}
  if(id==='faces')return facesPlay(r);

@@ -120,7 +120,7 @@ test('#3213 09-1·12-2 --ring 은 디자인의 옅은 테두리이고, 자판으
 // 4.1 로 가는 줄은 회원에게는 내 메뉴의 설정에만 둔다. 화면 머리줄에는 보이지 않는다(손님의 트리 [⋯] 와 내 메뉴 안의 줄은 그대로).
 // 한 시험이 화면 66곳과 메뉴 여섯 크기를 다 돌아 CI 에서 시간 제한에 걸려, 손님 · 회원 · 손님의 [⋯] 로 나눈다.
 const SHARE41 = 'share' + 'F'.repeat(20);
-const screens = (key) => ['/v51/', '/v51/play', '/v51/moments', '/v51/reel', '/v51/trees', '/v51/lovees', '/v51/rank', '/v51/space', '/v51/tree?t=' + encodeURIComponent(key), '/v51/tree?t=' + SHARE41, '/v51/mix'];
+const screens = (key) => ['/v51/', '/v51/play', '/v51/moments', '/v51/reel', '/v51/trees', '/v51/lovees', '/v51/space', '/v51/tree?t=' + encodeURIComponent(key), '/v51/tree?t=' + SHARE41, '/v51/mix'];
 const shown41 = (p) => p.evaluate(() => [...document.querySelectorAll('header .to41, header [data-to41], header a[href^="/v41"]')].filter((e) => e.getClientRects().length > 0).map((e) => (e.closest('header').id || '') + ' ' + (e.textContent || '').slice(0, 20)));
 // 공개 트리 하나와 회원의 트리 하나, 4.1 화면의 대역
 async function world41(t) {

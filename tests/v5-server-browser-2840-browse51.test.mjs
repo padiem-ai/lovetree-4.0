@@ -101,7 +101,7 @@ test('#3213 26 · 27 트리와 러비: 카드 모양 · 차례 셋 · 더 보기
   assert.deepEqual(dev.errors, []);
 });
 
-test('#3213 30 순위의 모든 기간 · 이번 주 · 오늘 1 · 2 · 3 은 서버가 센 차례이고, 순간의 [지금 뜨는 순간]도 그 차례이며, 순위를 못 읽으면 그 줄을 만들지 않는다', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
+test('#3213 순간의 [지금 뜨는 순간]은 서버가 센 차례이고, 순위를 못 읽으면 그 줄을 만들지 않는다', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
   const server = await startV5Server({ root: SITE });
   const browser = await launchBrowser();
   t.after(async () => { await browser.close(); await server.close(); });
@@ -109,16 +109,8 @@ test('#3213 30 순위의 모든 기간 · 이번 주 · 오늘 1 · 2 · 3 은 �
   const data = listData({ trees: 12 }), far = data[4]; data.forEach((x) => { x.moments.forEach((m, j) => { m.hearts = j ? 0 : m.hearts; }); });
   Object.assign(far.moments[4], { hearts: 100 }); Object.assign(data[7].moments[2], { hearts: 90 });
   Object.assign(data[8].moments[2], { hearts: 90, videoId: data[7].moments[2].videoId }); Object.assign(data[9].moments[3], { hearts: 80 }); Object.assign(data[10].moments[3], { hearts: 80 });
-  const dev = await device(browser, server.origin, { width: 1366 }), { p } = dev, state = await mockLists(dev.ctx, data);
-  const pics = (sel) => p.locator(sel).evaluateAll((l) => l.slice(0, 3).map((e) => /vi(?:_webp)?\/([^/]+)/.exec(e.querySelector('img').src)?.[1]));
-  for (const k of ['all', 'week', 'today']) {
-    await dev.go('/v51/rank'); await p.locator('.rkSpan [data-f="s ' + k + '"]').click();
-    await p.waitForFunction((k) => document.querySelector('.rkSpan [data-f="s ' + k + '"]').getAttribute('aria-pressed') === 'true' && document.querySelectorAll('.rkTopOne').length === 3, k, { timeout: 20000 });
-    const want = await pics('.rkTopOne');
-    assert.equal(want[0], far.moments[4].videoId); assert.equal(new Set(want).size, 3);
-    assert.ok(state.calls.some((c) => c.includes('kind=moments&span=' + k)));
-  }
-  // 지금 뜨는 순간: 순위의 차례 그대로다. 둘러보기가 받아 온 트리에 있는 순간만 나온다
+  const dev = await device(browser, server.origin, { width: 1366 }), { p } = dev; await mockLists(dev.ctx, data);
+  // 지금 뜨는 순간: 서버가 센 이번 주 차례다. 둘러보기가 받아 온 트리에 있는 순간만 나온다
   const hot = p.locator('#mmGrid .row9h', { hasText: '지금 뜨는 순간' }); await dev.go('/v51/moments'); await hot.waitFor({ timeout: 20000 });
   const week = new Map(data.flatMap((x) => x.moments.map((m) => [m.videoId, Math.floor(m.hearts / 2)])));
   const row = (await hot.locator('.vPic img').evaluateAll((l) => l.map((i) => /vi(?:_webp)?\/([^/]+)/.exec(i.src)?.[1]))).map((v) => week.get(v)); assert.ok(row.length > 4 && row.every((n) => n > 0), '줄에 ' + row); assert.deepEqual(row, row.slice().sort((a, b) => b - a), '이번 주에 많이 받은 차례'); assert.equal(await p.locator('#mmGrid .rkN').count(), 0, '번호는 붙이지 않는다');

@@ -60,7 +60,7 @@ export function view(){
  const deck=decks[0],spots=new Map();       // spots: 영상마다 마지막으로 본 자리
  // 속마음의 모양 넷과 종류(look12.js): 담기 창을 열 때에만 받는다. 모양 줄은 look12.js 가 #memo 아래에 붙인다.
  let Look=null,lookJob=null;const lookNow=()=>lookJob??=import('/v51/look12.js').then(async m=>{await m.ready;Look=m;return m},e=>{lookJob=null;throw e});
- let on=false,base=null,target={},stack=[],film=null,editing=-1,saving=false,give=null;
+ let on=false,base=null,target={},stack=[],film=null,editing=-1,saving=false,give=null,swap=false;
  // #3379: 주소를 넣으면 바로 재생할지. 처음은 켜짐이고 고른 것은 이 기기에 남긴다(lt72.composePlay).
  let playNow=!$('autoPlay51')||readLocal('composePlay')!=='0';      // 켜고 끄는 단추는 디자인 11판에 없어 화면에서 뺐다. 단추가 없으면 늘 바로 재생한다
  const paintPlayNow=()=>{const b=document.getElementById('autoPlay51');if(b)b.setAttribute('aria-checked',String(playNow))};
@@ -85,12 +85,20 @@ export function view(){
    b.innerHTML=icon(playing?'pause':'play');
    const label=playing?T('pause'):T('play2');b.setAttribute('aria-label',label);b.title=label;b.removeAttribute('aria-pressed');
  }
- const choices=makeNode('div','examples');$('two').before(choices);
+ const choices=makeNode('div','examples');
+ const hint=makeNode('p');
+ hint.id='tapSay';
+ const line=T('cp_tapHint',{x:T('thisPartOnly')});
+ for(const part of line.split(/(\[[^\]]+\])/)){
+   hint.append(part.startsWith('[')?makeNode('b','',part):part)
+ }
+ $('two').before(hint,choices);
 
 // [담기] 를 누르는 그때마다 저장된다. tree 를 주면 그 트리에, 주지 않으면 내 트리(들어오지 않았으면 초안)에 남는다.
  // one 을 주면 순간 하나만 담아 one(순간) 으로 돌려주고 닫는다(놀이).
- function open({url='',tree=null,fresh=false,one=null}={}){
+ function open({url='',tree=null,fresh=false,one=null,swap:forSwap=false}={}){
    void lookNow().catch(()=>{});
+   swap=!!forSwap;
    if(on&&give&&url&&!tree&&!one){$('address').value=url;load();wrongLink();return}      // 놀이에 넣을 순간을 받는 창이 떠 있으면 그 창이 받는다
    const home=Reach.mark(()=>document.querySelector('#menu [data-do=add]'));      // #3063 묶음 3: 닫으면 돌아갈 자리
    visit++;pressing=false;holdDetail(false);
@@ -100,6 +108,7 @@ export function view(){
    stack=kept?kept.moments.slice():[];
    history.pushState({inside:true,compose:true},'',location.href);
    $('composer').hidden=false;$('composer').setAttribute('aria-modal','true');setMode('write');deck.remove();updateComposePlay();
+   $('inputs').dataset.swap=swap?'1':'';$('swapHint').textContent=T('swapHint');$('swapHint').hidden=!swap;
    $('person').value=target.name||'';$('person').placeholder=fresh?Store.freeName():T('nameless');
    $('tap').textContent=T('thisPartOnly');
    $('treeNames').replaceChildren(...(fresh?[]:Store.trees.filter(t=>t.kind==='basic')).map(t=>Object.assign(makeNode('option'),{value:t.name})));
@@ -115,7 +124,7 @@ export function view(){
    if(!on)return;
    try{sessionStorage.removeItem(KEPT)}catch{}
    globalThis.PlaylistImport?.shut?.()      // #3193
-   on=false;recAt=0;document.documentElement.classList.remove('capType');resetCut();stopAll();setMode('idle');film=draft=null;updateComposePlay();if(editing>=0)unedit();if(give||base)wipe();
+   on=false;recAt=0;swap=false;$('inputs').dataset.swap='';$('swapHint').hidden=true;document.documentElement.classList.remove('capType');resetCut();stopAll();setMode('idle');film=draft=null;updateComposePlay();if(editing>=0)unedit();if(give||base)wipe();
    give=null;
    $('composer').hidden=true;Reach.uncover($('composer'))
  }
@@ -174,7 +183,9 @@ export function view(){
    const m=stack.at(-1),f=film;
    setTimeout(()=>{
      if(!on||saving||editing>=0||film!==f||stack.at(-1)!==m||!$('detail').hidden)return;
-     edit(stack.length-1);after=true;if(!Reach.quiet())Reach.put($('memo'))
+     edit(stack.length-1);
+     after=true;
+     if(innerWidth>innerHeight&&!Reach.quiet())Reach.put($('memo'))
    },reduced()?0:760)
  }
  // 고르는 단계로 돌아간다.

@@ -313,7 +313,7 @@ export const ROWS={
   {"id":"8L001YT4k6k","start":125.6,"hit":139.6,"end":151.6,"note":"BBUU!"}
  ],
  "first-g39":[
-  {"id":"FxB6_qaqHlY","start":217.3,"hit":229.3,"end":245.3,"note":"WAY 4 LUV"}
+  {"id":"FxB6_qaqHlY","start":52,"hit":64,"end":80,"note":"WAY 4 LUV"}
  ],
  "stop-g24":[
   {"id":"KqE0P1qMtQg","start":36.4,"hit":45.4,"end":59.4,"note":"Back to Life"}
@@ -2312,14 +2312,14 @@ export const ROWS={
  "v-g39":[
   {"id":"b3GoZMfHJT4","start":56,"hit":60,"end":70,"note":"Dash","pause":63.5,"tell":"‘Dash’","q":["‘Dash’ 뮤비가 나온 해는?"],"opts":[["2023년","2024년","2025년","2026년"]],"answer":2},
   {"id":"TBmE7m0yEwY","start":56,"hit":60,"end":70,"note":"Star Trace","pause":63.5,"tell":"‘Star Trace’","q":["‘Star Trace’ 뮤비가 나온 해는?"],"opts":[["2023년","2024년","2025년","2026년"]],"answer":3},
-  {"id":"FxB6_qaqHlY","start":225.3,"hit":229.3,"end":239.3,"note":"WAY 4 LUV","pause":232.8,"tell":"‘WAY 4 LUV’","q":["‘WAY 4 LUV’ 뮤비가 나온 해는?"],"opts":[["2022년","2023년","2024년","2025년"]],"answer":2},
+  {"id":"FxB6_qaqHlY","start":60,"hit":64,"end":74,"note":"WAY 4 LUV","pause":67.5,"tell":"‘WAY 4 LUV’","q":["‘WAY 4 LUV’ 뮤비가 나온 해는?"],"opts":[["2022년","2023년","2024년","2025년"]],"answer":2},
   {"id":"c_yCRwh97M8","start":56,"hit":60,"end":70,"note":"여섯 번째 여름","pause":63.5,"tell":"‘여섯 번째 여름’","q":["‘여섯 번째 여름’ 뮤비가 나온 해는?"],"opts":[["2021년","2022년","2023년","2024년"]],"answer":2},
   {"id":"8L001YT4k6k","start":135.6,"hit":139.6,"end":149.6,"note":"BBUU!","pause":143.1,"tell":"‘BBUU!’","q":["‘BBUU!’ 뮤비가 나온 해는?"],"opts":[["2023년","2024년","2025년","2026년"]],"answer":2}
  ],
  "past-g39":[
   {"id":"TBmE7m0yEwY","start":56,"hit":60,"end":66,"note":"2026 · Star Trace","year":2026},
   {"id":"8L001YT4k6k","start":135.6,"hit":139.6,"end":145.6,"note":"2025 · BBUU!","year":2025},
-  {"id":"FxB6_qaqHlY","start":225.3,"hit":229.3,"end":235.3,"note":"2024 · WAY 4 LUV","year":2024},
+  {"id":"FxB6_qaqHlY","start":60,"hit":64,"end":70,"note":"2024 · WAY 4 LUV","year":2024},
   {"id":"c_yCRwh97M8","start":56,"hit":60,"end":66,"note":"2023 · 여섯 번째 여름","year":2023}
  ],
  "laugh-g39":[
@@ -2335,7 +2335,7 @@ export const ROWS={
  "yeo-g39":[
   {"id":"8L001YT4k6k","start":135.6,"hit":139.6,"end":143.6,"note":"우연히 눌렀는데"},
   {"id":"s7BT8gxLM9k","start":1313,"hit":1317,"end":1324,"note":"어? 이런 사람이야?","shape":"귀여움","videoTitle":"[SUB] 인간(?)보다 더 인간 같은 플레이브의 하루🛸🌠 | 아이돌 인간극장"},
-  {"id":"FxB6_qaqHlY","start":225.3,"hit":229.3,"end":233.3,"note":"이름을 찾아봤다"},
+  {"id":"FxB6_qaqHlY","start":60,"hit":64,"end":68,"note":"이름을 찾아봤다"},
   {"id":"8L001YT4k6k","start":135.6,"hit":139.6,"end":143.6,"note":"한 번만 더","shape":"하트"},
   {"id":"b3GoZMfHJT4","start":56,"hit":60,"end":64,"note":"오늘 하루 다 갔다"}
  ],

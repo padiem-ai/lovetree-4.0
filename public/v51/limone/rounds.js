@@ -2,6 +2,7 @@
 // 장면은 scene.js, 창과 재생기는 arcade.js(k) 의 것을 쓴다. 나라와 수는 서버에 진짜로 있는 것만 쓴다.
 import {esc} from '/v5/limone/views/kit.js';
 import {landOptions} from './world.js';
+import {PW} from './play-words.js';
 import {keeper,mood} from './pals51.js';
 const clock=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');
 const mixed=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
@@ -56,27 +57,67 @@ export function rounds(k){
  }
 
  // ---------- 취향 월드컵: 둘씩 붙여 고른다 ----------
- function cup(r){
-  if((r.rows||[]).filter(Boolean).length<2)return LT.toast(T('noSavedMoments'));
-  const n=2**Math.floor(Math.log2(Math.min(r.rows.length,r.pack?16:8)));r.rows=r.rows.slice(0,n);
-  // 편은 packs.js 가 최근 무대부터 놓아 준 차례 그대로 붙인다.
-  const order=r.pack?[...Array(n).keys()]:mixed([...Array(n).keys()]),name=i=>r.rows[i].note||r.rows[i].videoTitle||clock(r.rows[i].hit);
+ // 보낸 트리의 번호는 순위순이다. 편 자료를 다시 받은 뒤에도 같은 장면끼리 붙여야 한다.
+ function cupDraw(r,n){
+  const {moments,play}=r.incoming||{}, {order,wins}=play?.data||{};
+  if(!Array.isArray(moments)||moments.length!==n||!Array.isArray(order)||order.length!==n)return null;
+  if(new Set(order).size!==n||order.some(i=>!Number.isInteger(i)||i<0||i>=n))return null;
+  // 직접 고른 장면은 순위순 그대로라 같은 영상의 시작 시각이 겹쳐도 자리가 다르다.
+  const copied=r.custom||r.pack?.byHand;
+  const at=moments.map((m,i)=>r.rows.findIndex((row,j)=>(!copied||i===j)&&m&&row.id===m.id&&Math.abs(row.start-m.start)<1));
+  if(at.includes(-1)||new Set(at).size!==n)return null;
+  // 옛 링크에 대진만 있으면 차례만 복원한다. 실제로 겨룬 둘 중 하나씩 올라갔을 때만 견준다.
+  const draw={order:order.map(i=>at[i])};
+  if(!Array.isArray(wins)||wins.length!==Math.log2(n))return draw;
+  let prev=order;
+  for(const list of wins){
+   if(!Array.isArray(list)||list.length!==prev.length/2||list.some((x,j)=>x!==prev[2*j]&&x!==prev[2*j+1]))return draw;
+   prev=list;
+  }
+  draw.four=wins.find(list=>list.length===Math.min(4,n/2)).map(i=>at[i]);
+  return draw
+ }
+ // 예전에는 세 장을 담아도 앞 두 장으로 결승을 치렀다. 그때의 대진과 승자가 남은 판만 다시 연다.
+ function savedFinal(src,count){
+  if(count<2||count>3||src?.play?.id!=='cup'||!src.play.custom||src.moments.length!==count)return null;
+  const {order,wins}=src.play.data||{};
+  if(!Array.isArray(order)||order.length!==2||!order.includes(0)||!order.includes(1))return null;
+  if(!Array.isArray(wins)||wins.length!==1||!Array.isArray(wins[0])||wins[0].length!==1||!order.includes(wins[0][0]))return null;
+  return {order:order.slice()}
+ }
+ function cup(r,src){
+  if(!r.rows?.length)return LT.toast(T('noSavedMoments'));
+  const final=savedFinal(src,r.rows.length);
+  if(r.rows.length<4&&!final)return LT.toast(Lang.now==='ko'?PW('cupNeed'):T('rm_cupSize',r.rows.length));
+  const n=2**Math.floor(Math.log2(Math.min(16,r.rows.length)));
+  r.rows=r.rows.slice(0,n);
+  const given=r.incoming?(final||cupDraw(r,n)):null,indices=Array.from(r.rows.keys());
+  const order=given?.order||(r.pack?indices:mixed(indices));
+  const name=i=>r.rows[i].note||r.rows[i].videoTitle||clock(r.rows[i].hit);
   r.data={order,wins:[]};r.skip=()=>k.allMissed(r)?k.next?.(r):match(playing?0:1,true);let lv=0,pair=0,round=order.slice(),playing=0;
   function match(play,again=false){
    if(pair*2+1>=round.length)return;      // 우승이 정해진 뒤에 늦게 누른 [다시 비교]
-   playing=play;const two=[round[pair*2],round[pair*2+1]],i=two[play],year=r.rows[i].y||r.rows[i].year;
+   playing=play;const two=[round[pair*2],round[pair*2+1]],i=two[play];
+   const year=given?null:r.rows[i].y||r.rows[i].year;
    if(again)r.rows[i]={...r.rows[i],momentKey:newKey()};
    stage(r,{m:r.rows[i],at:i,fixed:true,label:round.length===2?T('final'):T('roundOf',round.length)+' '+(pair+1)+' / '+round.length/2+(year?' · '+T('yearN',year):''),say:name(i),answers:two.map((x,j)=>'<button class="rival'+(j===play?' on':'')+'" data-pick="'+j+'">'+k.photo(r.rows[x])+'<b>'+esc(name(x))+'</b></button>').join('<em>VS</em>')});
-   k.autoGuide(r.id,r);
+   if(!r.pack)k.autoGuide(r.id,r);
    const live=alive();k.hook={end(){if(live()&&!play)match(1)}};
    // 대진표의 두 얼굴을 눌러도 같은 뜻이다. 지금 겨루지 않는 얼굴은 흐리다.
-   r.sc.set({live:two});
    r.choose=i=>{const j=two.indexOf(i);if(j>=0)win(j)};
    $$('.answers [data-pick]').forEach((b,j)=>b.onclick=()=>win(j));
    // [다시 비교]: 지금 두 장면을 같은 재생기로 처음부터 다시(왼쪽 → 오른쪽)
    const ag=document.createElement('button');ag.className='chip cupAgain';ag.type='button';ag.textContent=T('compareAgain');ag.onclick=()=>match(0,true);$('.answers')?.after(ag);
    // #3021: 사람들이 만든 월드컵으로 가는 길은 편이 아닌 판에만 있다.
-   if(!r.pack&&typeof CupUi!=='undefined')for(const [id,key,go] of [['cupOpenList','cupBrowseTitle',()=>CupUi.openList()],['cupOpenMake','cupCreate',()=>CupUi.openCreate()]]){const b=document.createElement('button');b.type='button';b.id=id;b.className='chip cupAgain';b.textContent=T(key);b.onclick=go;$('.after').append(b)}
+   if(!r.pack&&(!r.custom||Lang.now!=='ko'||readLocal('more')==='1')&&typeof CupUi!=='undefined'){
+    for(const [id,key,go] of [['cupOpenList','cupBrowseTitle',()=>CupUi.openList()],['cupOpenMake','cupCreate',()=>CupUi.openCreate()]]){
+     const b=document.createElement('button');
+     b.type='button';b.id=id;b.className='chip cupAgain';b.textContent=T(key);b.onclick=go;
+     $('.after').append(b)
+    }
+   }
+   // [다시 비교]까지 놓은 뒤의 높이로 대진표를 그린다. 같은 높이로 돌아오면 크기 관찰만으로는 잡히지 않는다.
+   r.sc.set({live:two});
    const win=j=>{
     (r.data.wins[lv]??=[]).push(two[j]);k.blip(j?700:560);feel(r,'joy');
     if(++pair*2>=round.length){round=r.data.wins[lv++];pair=0;if(round.length<2)return done()}
@@ -87,7 +128,14 @@ export function rounds(k){
   function done(){
    const {wins}=r.data,rank=[];for(const list of [...[...wins].reverse(),order])for(const i of list)if(!rank.includes(i))rank.push(i);
    const to=i=>rank.indexOf(i);
-   k.finish({...r,rows:rank.map(i=>r.rows[i]),data:{order:order.map(to),wins:wins.map(a=>a.map(to))}},T(r.pack?'pk_myWin':'myType',{x:name(rank[0])}).slice(0,60),0)
+   const other=given?.four;
+   const four=other&&wins.find(list=>list.length===other.length);
+   const nSame=four?.filter(i=>other.includes(i)).length;
+   const result=nSame!=null&&Lang.now==='ko'
+    ?PW(r.pack?'cupSame':'cupTypes',{n:nSame})
+    :T(r.pack?'pk_myWin':'myType',{x:name(rank[0])});
+   k.finish({...r,compared:nSame!=null&&Lang.now==='ko',rows:rank.map(i=>r.rows[i]),
+    data:{order:order.map(to),wins:wins.map(a=>a.map(to))}},result.slice(0,60),0)
   }
   match(0)
  }

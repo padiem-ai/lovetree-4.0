@@ -70,7 +70,7 @@ const Detail=(()=>{
    LT.toast(T('noteOff'),[T('undo'),async()=>{
      if(TreePage.tree?.key!==t.key||!await TreePage.change(k=>account.attach(k,id,key),d=>{d.loose=d.loose.filter(x=>x.memoKey!==id);const x=find(d);x.memo=memo;x.ticks=ticks}))return;
      await TreePage.refresh();const back=find(TreePage.tree);if(ticks.length&&back)await Memo.put(TreePage.tree,back,memo,ticks);TreePage.repaint()
-   }])
+   }],5000)
  }
  function draw(fresh=false){
    if(!open||!now)return;const {t,at}=now,from=grove(at),ms=t.moments.slice(from,from+30),keys=new Set(ms.map(m=>m.momentKey)),W=stage.clientWidth,H=stage.clientHeight,phone=W<760;if(W<60)return;

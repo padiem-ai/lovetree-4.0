@@ -44,7 +44,12 @@ async function start(id,{many=0,incoming=null}={}){
  try{await data()}catch{LT.toast(T('listLoadFailed'),[T('loadFailedRetry'),()=>void start(id,{many,incoming})]);return}
  // 친구가 보낸 판이면 그 장면 그대로
  const same=incoming?incoming.moments.map(m=>rowsOf(id).find(x=>x.id===m.id&&Math.abs(x.start-m.start)<1)).filter(Boolean):[];
- const list=p.g==='stop'?choose(p,many):same.length&&(p.g!=='cup'||same.length===round8(same.length))?p.g==='cup'?same.sort((a,b)=>a.k-b.k):same:choose(p,many);
+ if(p.g==='cup'&&incoming){
+  const n=incoming.moments.length;
+  if(![4,8,16].includes(n)||new Set(same.map(m=>m.k)).size!==n)return lobby(p.g);
+  same.sort((a,b)=>a.k-b.k)
+ }
+ const list=p.g==='stop'||!same.length?choose(p,many):same;
  hooks.kit.play(p.g,{rows:list,pack:{p:p.p,by:titleOf(p),name:full(p)},incoming})
 }
 // 막힌 편에서 넘어갈 다음 편. 잇달아 막히면 고르는 창으로 돌아간다.
@@ -93,7 +98,12 @@ function got(id,tree){
 }
 // 끝난 뒤: 누가 이겼는지
 function versus(p,play,tree){
- const f=String(tree.versus||play.versus||''),r=String(play.result||'');if(!f)return '';
+ const f=String(tree.versus||play.versus||''),r=String(play.result||'');
+ if(p.g==='cup'){
+  const n=[0,1,2,3,4].find(n=>r===PW('cupSame',{n}));
+  if(n!=null)return PW(n?'cupCommon':'cupNone',{n})
+ }
+ if(!f)return '';
  const no=s=>+(s.match(/\d+/)||[99])[0],a=no(f),b=no(r),who=s=>s.split(' · ').slice(1).join(' · ');
  if(p.g==='laugh'||p.g==='v')return T(`pk_vs.${p.g}${a===b?'Same':b>a?'Win':'Lose'}`);
  if(p.g==='stop'){const x=apart(f),y=apart(r);return x>=0&&y>=0?PW(x===y?'stopSame':y<x?'stopWin':'stopLose'):''}
@@ -125,7 +135,8 @@ hooks.again=tree=>{if(ko()&&tree.play.byHand&&has(tree.play.id)){playMade(tree);
 function playMade(tree,incoming=null){
  const g=tree.play.id,raw=tree.play.data?.quiz??tree.play.quiz,quiz=Array.isArray(raw)?raw:[],text=(v,n)=>String(v||'').slice(0,n);
  const list=tree.moments.map((m,i)=>{const q=quiz[i]||{};return {...m,...(g==='past'&&Number(q.y)?{year:Number(q.y)}:{}),...(g==='v'&&q.q&&q.right&&q.wrong?{q:[text(q.q,60)],opts:[i%2?[text(q.wrong,24),text(q.right,24)]:[text(q.right,24),text(q.wrong,24)]],answer:i%2,tell:m.note||' '}:{})}}).filter(m=>!m.out&&(g!=='v'||m.q));
- if(!list.length||g==='cup'&&list.length<2){LT.toast(T('noSavedMoments'));return}
+ if(!list.length){LT.toast(T('noSavedMoments'));return}
+ if(g==='cup'&&list.length<4)return LT.toast(PW('cupNeed'));
  hooks.kit.play(g,{rows:list,pack:{p:'',by:T('rm_made'),name:text(tree.name,40),byHand:true,from:by.has(tree.play.from)?tree.play.from:'',quiz:quiz.length?quiz:null},incoming})
 }
 async function remake(from){

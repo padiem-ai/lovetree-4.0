@@ -99,12 +99,30 @@ const Band=(()=>{
 })();
 
 // #2953: 댓글 역할 표시 — 4.1 댓글 머리줄 모듈(community-comment-head.mjs)을 그대로 다시 쓴다.
-// 그 모듈은 4.1 사전(기본 ko)을 보므로, v5 화면(한국어)에서는 사전 언어를 ko 로 맞춰 둔다(저장 언어는 바꾸지 않는다).
-let commentHead=null,offersTranslation=null,commentHeadLoad=null;
+// #3499: 이 모듈에서 머리줄을 그리는 부분만 떼어 4.1과 공유하고 화면 언어의 사전 한 벌만 읽는다.
+let commentHead=null,commentHeadLoad=null,offersTranslation=null;
+// 브라우저가 실패한 주소도 기억하므로, 실패한 파일만 다음 누름에 새 주소로 다시 받는다.
+function commentModule(path){
+  let task,attempt=0;
+  return ()=>task??=import(path+(attempt?'?retry='+attempt:'')).catch(error=>{
+    task=null;
+    attempt++;
+    throw error
+  })
+}
+const commentLang=['ko','en','ja','es','pt','th'].includes(Lang.now)?Lang.now:'en';
+const commentWords=commentModule('/v41/i18n/'+commentLang+'.mjs');
+const commentView=commentModule('/v41/comment-head-view.mjs');
 function loadCommentHead(){
-  if(commentHead)return Promise.resolve(commentHead);
-  commentHeadLoad??=import('/v41/i18n/index.mjs').then(()=>{try{const i=globalThis.LT41_I18N,want=['ko','en','ja'].includes(Lang.now)?Lang.now:'en';if(i&&i.getLang&&i.getLang()!==want)i.setLang(want,false)}catch{};return Promise.all([import('/v41/community-comment-head.mjs'),import('/v41/text-translation.mjs')])})
-    .then(([a,b])=>{commentHead=a.commentHead;offersTranslation=b.offersTranslation;return commentHead}).catch(()=>null);
+  if(commentHeadLoad)return commentHeadLoad;
+  commentHeadLoad=Promise.all([commentWords(),commentView()]).then(([{default:words},{renderCommentHead}])=>{
+    const text=key=>words[key]||T('comment');
+    commentHead=(row,options)=>renderCommentHead(text,row,options);
+    return commentHead
+  }).catch(()=>{
+    commentHeadLoad=null;
+    return null
+  });
   return commentHeadLoad
 }
 // 흐르는 댓글의 이름표 — 4.1 과 같은 규칙: AI 명예회원(aiTester) · 나(내 댓글) · @공개아이디
@@ -119,7 +137,12 @@ async function translationOn(){
   if(xlateOn!==null)return xlateOn;
   if(xlatePending)return false;
   xlatePending=true;xlateOn=false;
-  try{xlateOn=!!(await account.translateStatus())}catch{xlateOn=false}
+  try{
+    if(await account.translateStatus()){
+      ({offersTranslation}=await import('/v41/text-translation.mjs'));
+      xlateOn=true
+    }
+  }catch{xlateOn=false}
   return xlateOn
 }
 // 트리 페이지: 왼쪽은 영상과 댓글, 오른쪽은 트리 모양(shape.js). 심기 전 초안 · 놀이 결과 · 받은 링크 · 랜덤도 이 화면이다.
@@ -165,7 +188,7 @@ const TreePage=(()=>{
  const onShelf=m=>/^s(\d{1,2}|\d{4,})$/.test(spot(m));
  const index=key=>tree.moments.findIndex(m=>m.momentKey===key);
  // 소리 단추: 좁은 화면은 소리 없이 나올 때만 [소리 켜기], 넓은 화면은 튼 뒤에 [소리 끄기] · [소리 켜기]
- const soundKey=()=>{const b=$('seeSound');b.classList.toggle('given',theirs(tree)||still());b.hidden=wide()?!screen.on:!still()||!screen.on;b.textContent=T(wide()&&!still()?'mute':'soundOn')};
+ const soundKey=()=>{const b=$('seeSound');b.classList.toggle('given',theirs(tree)||still());b.hidden=!still()||!screen.on;b.textContent=T('soundOn')};
  const writing=()=>document.activeElement===say||!!say.value.trim()||Memo.busy||wide()&&NoteWide.typing||!!Pk?.writing;
  // #3075: 재생기는 Tab 순서에서 빼고, 마우스로 눌러 초점이 들어가도 우리 단추(#seePlay)로 돌아온다.
  const screen=makeSeatPlayer($('seeSlot'),{
@@ -512,13 +535,39 @@ const TreePage=(()=>{
    if(mark!==turn)return false;if(Safe.known)return true;
    hold('fail',again);return false
  }
+ // 휴대폰의 모양 속 그림과 넓은 화면의 재생 전 그림은 다른 파일이다.
+ function afterFirstPicture(mark){
+   if(commentHeadLoad)return;
+   // 자료를 읽기 전에 이미 보였던 쓰기 칸도 처음부터 다시 살핀다.
+   watchSay.disconnect();
+   watchSay.observe(say);
+   const m=now();
+   // 글과 링크에도 내부 번호가 붙으므로 번호만으로 영상 그림을 기다리지 않는다.
+   const noPicture=['link','text'].includes(m.kind)&&!m.poster&&!m.mediaMetadata?.thumbnail;
+   if(!m.id||m.out||m.gone||noPicture||screen.on){void loadCommentHead();return}
+   requestAnimationFrame(()=>{
+     if(mark!==turn||commentHeadLoad)return;
+     const image=pk()&&!Pk.lie?$('treeShape').querySelector('.sc-bud.now img'):$('seeStill').firstElementChild;
+     const start=()=>{if(mark===turn)void loadCommentHead()};
+     if(!image?.src){start();return}
+     image.decode().then(()=>requestAnimationFrame(start),start)
+   })
+ }
+ // 목록을 열기 전, 댓글 메뉴를 처음 누른 때부터 준비한다. 키보드로 쓰는 칸에 온 때도 같다.
+ $('treePage').addEventListener('click',e=>{
+   if(e.target.closest('#seeTalk,#twGo,#pkBar [data-k=talk],[data-strip=flow],button.wTalk'))void loadCommentHead()
+ },true);
+ say.addEventListener('focus',loadCommentHead);
+ // 넓은 화면에서는 목록을 열지 않아도 쓰는 칸이 먼저 보일 수 있다.
+ const watchSay=new IntersectionObserver(entries=>{
+   if(tree&&entries.some(e=>e.isIntersecting)&&say.getClientRects().length)void loadCommentHead()
+ });
  async function open(next,opt={}){
+   watchSay.disconnect();
    const {at:to,play=false,mute=false,wear:look='',comment:focus='',kept=false}=opt,mark=++turn;
    loading=mark;let ready=false;
    try{
    if(typeof Safe==='object')void Safe.ready();
-   // 댓글 머리줄과 번역은 트리에서만 쓴다. 트리를 읽는 동안 함께 준비한다.
-   void loadCommentHead();
    const seat11=pocket();
    flushTrim();
    if(trims.size){
@@ -541,6 +590,7 @@ const TreePage=(()=>{
    }
    hold('');
    if(!found?.moments.length){
+    if(found)void loadCommentHead();
     // #3000 묶음 F: 공유가 취소(410)·비공개(403)·없음(404)이면 일반 안내 대신 '취소된 공유' 안내를 보여 준다.
     // #3135: 차단한 사이는 '볼 수 없는 트리예요' 하나로, 차단 여부를 못 읽으면 열지 않고 [다시 시도]를 보인다.
     // 5.1: 서버가 바쁘거나 연결이 안 된 것(5xx)도 볼 수 없는 트리가 아니므로 같은 창에 [다시 시도]를 보인다.
@@ -593,6 +643,7 @@ const TreePage=(()=>{
      void Share.view(tree,k1,i=>{const j=index(tree.moments[i].momentKey);if(j>=0)choose(j)}).catch(()=>null)
     }
    }
+   afterFirstPicture(mark);
    ready=true;
    }finally{
      if(loading===mark){
@@ -611,6 +662,7 @@ const TreePage=(()=>{
    const found=unhid(await read(src,true));
    if(mark!==turn||!found?.moments.length)return;
    tried=false;tree=Gone?Gone.fit(found):found;at=Math.max(0,index(stay));frame();paint()
+   afterFirstPicture(mark)
  }
  const canAdd=()=>!!tree&&tree.mine===true&&!tree.mix;
  const add=()=>Composer.open({tree});
@@ -677,13 +729,13 @@ const TreePage=(()=>{
    const stay=now().momentKey,by=new Map(tree.moments.map(m=>[m.momentKey,m]));
    tree.moments=keys.map(k=>by.get(k));at=index(stay);paint();
    change(key=>account.order(key,keys),d=>{const was=new Map(d.moments.map(m=>[m.momentKey,m]));d.moments=keys.map(k=>was.get(k))});
-   if(!back)LT.toast(T('orderChanged'),[T('undo'),()=>{if(tree&&src===from&&tree.moments.length===was.length&&was.every(k=>index(k)>=0))order(was,true)}])
+   if(!back)LT.toast(T('orderChanged'),[T('undo'),()=>{if(tree&&src===from&&tree.moments.length===was.length&&was.every(k=>index(k)>=0))order(was,true)}],3000)
  }
  // #3063: 남의 트리에서 바꾼 순서는 저장하지 않는다. 내 화면에서만 바뀐다고 알린다.
  function orderHere(keys,back=false){
    const was=tree.moments.map(m=>m.momentKey),from=src,stay=now().momentKey,by=new Map(tree.moments.map(m=>[m.momentKey,m]));
    tried=true;tree={...tree,moments:keys.map(k=>by.get(k))};at=index(stay);paint();
-   if(!back)LT.toast(T('shpOnlyMine'),[T('undo'),()=>{if(tree&&src===from&&tree.moments.length===was.length&&was.every(k=>index(k)>=0))orderHere(was,true)}])
+   if(!back)LT.toast(T('shpOnlyMine'),[T('undo'),()=>{if(tree&&src===from&&tree.moments.length===was.length&&was.every(k=>index(k)>=0))orderHere(was,true)}],3000)
  }
  // 남의 트리의 꾸밈은 저장 길(look · flush)을 거치지 않고 화면의 값에만 얹는다.
  function lookHere(part){const first=!tried;tried=true;tree.looks={...tree.looks,...part};Order51.paint(tree,now(),tried);if(first)LT.toast(T('triedNote'))}
@@ -735,7 +787,7 @@ const TreePage=(()=>{
      const {home,comments,likes,liked,...plain}=m;
      if(!await change(key=>account.restore(key,plain,spot),d=>{d.moments.splice(spot,0,m)}))return;
      t.moments.splice(spot,0,m);frame();pick(spot,false)
-   }])
+   }],5000)
  }
  const ownTree=()=>!!(tree&&tree.mine&&!tree.mix);
  // 순간 단추 줄에 나와 있는 단추인가. 나와 있지 않을 때(좁은 화면, 넓게 · 전체 보기 · 놀이 그림)는 같은 일을 [⋯] 안에 둔다
@@ -814,6 +866,7 @@ const TreePage=(()=>{
        for(const c of typeof Playlist==='object'?Playlist.chips:[])if(!c.hidden)box.append(LT.button('menuItem',c.textContent,()=>{closeMore();$('seeMenu').focus({preventScroll:true});c.click()}));
        if(!tree.key&&!$('treeOwn').hidden)box.append(LT.button('menuItem',$('treeOwn').textContent,()=>{closeMore();$('treeOwn').click()}));
        row(T('repeat'),loop,()=>{loop=!loop;storeLocal('loop',loop?'1':'0');paint()});row(T('shuffle'),shuffled,toggleMix);
+       if(screen.on&&!pk())row(T('soundOn'),!still(),toggleSound);
        row(T('viewWide'),view==='wide',()=>setView(view==='wide'?'normal':'wide'));row(T('viewSolo'),view==='solo',()=>setView(view==='solo'?beforeSolo:'solo'));row(T('fullscreen'),fs,toggleFs)
      }else{
        if(pk()){for(const c of typeof Playlist==='object'?Playlist.chips:[])if(!c.hidden)box.append(LT.button('menuItem',{plPut:T('pl_put'),plCut:T('pl_cut')}[c.id]||c.textContent,()=>{closeMore();c.click()}));row(T('repeat'),loop,()=>{loop=!loop;storeLocal('loop',loop?'1':'0');paint()})}else row(T('repeat'),auto,toggleLoop);
@@ -1130,14 +1183,20 @@ const TreePage=(()=>{
  }
  // #2953: 댓글 머리줄 — 4.1 commentHead(역할 표시·공개 아이디·주인 칩)를 그대로 쓴다. v5 에는 4.1 사람 페이지가 없어 링크는 글자만 남긴다.
 function commentHeadFor(r){
-   if(!commentHead)return LT.el('b','',(r.who||'')+(r.edited?T('commentEdited'):''));
+   // 사전을 기다리느라 본문을 가리지 않는다. 답글·수정 칸은 그대로 두고 이름만 바꾼다.
+   const fallback=()=>LT.el('small','',(whoLabel(r)||T('comment'))+(r.edited?T('commentEdited'):''));
+   if(!commentHead){
+     const name=fallback();
+     commentHeadLoad?.then(head=>{if(head&&name.isConnected)name.replaceWith(commentHeadFor(r))});
+     return name
+   }
    try{
      const when=Date.parse(r.createdAt||'')||0;
      const tail=(when?' · '+LT.ago(when):'')+(r.edited?T('commentEdited'):'');
      const h=commentHead(r,{tail,ownerHandle:''});
      h.querySelectorAll('a').forEach(a=>{const sp=document.createElement('span');sp.className=a.className;sp.textContent=a.textContent;a.replaceWith(sp)});
      return h
-   }catch{return LT.el('b','',(r.who||'')+(r.edited?T('commentEdited'):''))}
+   }catch{return fallback()}
  }
  // #1846: 댓글 한 단계 답글 묶음 — 4.1 commentThreads 와 같은 규칙(부모 순서, 답글은 오래된 순, 숨긴 부모의 답글은 함께 숨김).
  // 넓은 화면의 [댓글] 칸에는 이 트리의 댓글 수를 붙인다
@@ -1289,6 +1348,7 @@ function commentHeadFor(r){
    $('treeShape').hidden=!!side;$('sidePanel').hidden=!side;$('seeMore').hidden=!!side;
    if(!side)return;
    if(side==='days'){TreeWide.daysPanel($('sidePanel'),tree,at,{pick:choose,shut(){side='';paint();$('seeGauge').focus({preventScroll:true})},calendar:tree.mix?null:()=>{side='';void wear('calendar')}});return}
+   void loadCommentHead();
    if(both()){drawTalkWide();return}
    const threads=talkThreads(rows),flat=talkVisible(rows),visibleCount=flat.filter(r=>!r.deleted).length;
    const head=LT.el('header'),shut=LT.button('plain',T('close'),()=>{side='';paint()});
@@ -1355,7 +1415,7 @@ function commentHeadFor(r){
  async function moreTalks(){
    if(!both()||!tree||tree.mix||!spot())return;const t=tree,run=++moreRun,need=[null,...t.moments.filter(m=>m!==now()&&m.comments)].filter(m=>!others.has(m?m.momentKey:''));
    if(!need.length){moreBusy=false;return}
-   moreBusy=true;moreBad=false;await loadCommentHead();let next=0;
+   moreBusy=true;moreBad=false;let next=0;
    const worker=async()=>{while(next<need.length){const m=need[next++];try{
      const got=m?await Talk.rows(spot(m),m.momentKey):await TalkWide.read(t);if(run!==moreRun)return;const list=(Array.isArray(got)?got:[]).filter(r=>r&&r.id);
      if(m!==now()){others.set(m?m.momentKey:'',list);const n=talkVisible(list).filter(r=>!r.deleted).length;if(m){if(list.length<100)m.comments=n}else TalkWide.said(t,n)}
@@ -1429,8 +1489,6 @@ function commentHeadFor(r){
    talkLoading=true;talkFailed=false;if(side==='talk')drawSide();
    try{
      const got=await Talk.rows(key,moment);
-     if(!tree||now().momentKey!==moment)return;
-     await loadCommentHead();
      if(!tree||now().momentKey!==moment)return;
      const m=now();talkLoading=false;talkFailed=false;
      rows=(Array.isArray(got)?got:[]).filter(r=>r&&r.id);rowsAt=moment;
@@ -1541,7 +1599,6 @@ function commentHeadFor(r){
    closeShape();
    if(side==='talk')return;
    side='talk';paint();
-   void loadCommentHead().then(()=>{if(side==='talk'&&tree)drawSide()});
    if(innerWidth<innerHeight)$('sidePanel').scrollIntoView({block:'nearest'})
  }
  function placeShapeMenu(){
@@ -1613,7 +1670,7 @@ function commentHeadFor(r){
  // 폭이 760 을 넘나들면 ⋯ 만 맞춘다 — 다시 그리지 않으므로 재생과 쓰던 글이 그대로 남는다.
  // 넓은 화면과 좁은 화면은 자리가 달라 그것만 다시 놓는다. 쓰던 한마디가 있으면 메모 칸은 그대로 둔다.
  TalkWide.use(()=>{if(tree)paint();say.focus({preventScroll:true})});
- TreeWide.use({said(t){if(tree?.key===t.key)paintTalkCount()},make:()=>more(),whole:wholeFilm,auto:toggleLoop,days(){if(!tree)return;side=side==='days'?'':'days';paint()},
+ TreeWide.use({said(t){if(tree?.key===t.key)paintTalkCount()},make:()=>more(),whole:wholeFilm,auto:toggleLoop,sound:toggleSound,quiet:still,screenOn:()=>screen.on,days(){if(!tree)return;side=side==='days'?'':'days';paint()},
    jot:()=>jotNow(),feel,cut:()=>void cutMoment(),scissors:()=>{screen.pause();void Cut51.scissors(tree,at)},sorter:()=>Pk?.sorter(),move(){if($('momentMenu').hidden){momentMenu();$('momentMenu').dataset.mode='';void treeChooser()}},
    only(k){if(!tree)return;if(k!==-1&&Feel51.mood(now())!==k)turnBy(1);else paint()}});
  // 순간 단추 줄(39)과 전체 보기의 아래 줄: 누르면 하는 일은 지금까지의 길 그대로다. 영상 바꾸기는 ease51.js 의 swapFilm 이다(유튜브 영상인 내 순간만)
@@ -1704,7 +1761,7 @@ function commentHeadFor(r){
      if(tree)paint();
    }
  };
- $('seeTalk').onclick=()=>{if(loading||!tree){waiting.push(()=>$('seeTalk').click());return}side=side==='talk'?'':'talk';paint();if(side){void loadCommentHead().then(()=>{if(side==='talk'&&tree)drawSide()});if(innerWidth<innerHeight)$('sidePanel').scrollIntoView({block:'nearest'})}};
+ $('seeTalk').onclick=()=>{if(loading||!tree){waiting.push(()=>$('seeTalk').click());return}side=side==='talk'?'':'talk';paint();if(side&&innerWidth<innerHeight)$('sidePanel').scrollIntoView({block:'nearest'})};
  function toggleLoop(){auto=!auto;storeLocal('auto',auto?'1':'0');if(!auto)clearTimeout(jump);paint()}
  function toggleMix(){shuffled=!shuffled;storeLocal('shuffle',shuffled?'1':'0');deal=null;paint()}
  function toggleSound(){const on=still();if(wide())storeLocal('voice',on?'1':'0');hush=!on&&!wide();loud=on;screen.sound(on);paint()}
@@ -1788,6 +1845,7 @@ function commentHeadFor(r){
  import('/v51/playbar51.js').then(f=>f.setup(hand),()=>{});
  // 열린 트리를 화면과 기억에서 비운다.
  function wipe(){
+   watchSay.disconnect();
    mountSaySec(false);flushTrim();Pk?.off();
    BigWide.drop();NoteWide.drop();TalkWide.drop();others.clear();rowsAt='';moreRun++;moreBusy=moreBad=false;tried=false;span='cut';bound=0;TreeWide.drop();Order51.shut();stillGo?.remove();Detail.drop();endScene();flush();Memo.shut();src='';tree=null;rows=[];wants=false;side='';talkFocus='';talkFocused='';talkFocusScrolled=false;replyOpen.clear();if(popped){popped=false;popBox.hidden=true;document.documentElement.classList.remove('popOn')}loud=false;$('treePage').classList.remove('held','bigStage','wTalk','wMemo');setBig(false);toggleAt(false);exitFs();clearTimeout(jump);clearTimeout(heat);makePlayer.cool();screen.drop();Band.clear();$('momentMenu').hidden=true;$('shapeMenu').hidden=true;filmOn=false;$('film').hidden=true}
  // 댓글 보기(talkwide.js 의 TalkWay)에서 고른 대로 오른쪽 댓글 칸을 펴고 접는다

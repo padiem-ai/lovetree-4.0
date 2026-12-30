@@ -8,17 +8,33 @@ Back51.keep('순간 칩',()=>chip,v=>{chip=held=String(v)});Back51.keep('순간 
 const channel=()=>import('/v51/channel.js');let onAir=false;
 const air=on=>{if(!on&&!onAir)return;onAir=on;void channel().then(m=>m.show(on))};
 const soon=()=>new Promise(ok=>setTimeout(ok,WAIT)),cards=t=>F.shown(t).filter(m=>!Taste.forgets(m,t)).map(m=>({m,t,tall:!!m.vertical||TikTok51.is(m),likes:m.likes||0}));
-async function load(){
- await Safe.ready();rev=Safe.rev;
+const current=(mark,nick)=>mark===turn&&!page.hidden&&(Store.nick||'')===nick;
+async function load(mark,nick){
+ await Safe.ready();
+ if(!current(mark,nick))return false;
+ const rv=Safe.rev;
  // 다른 러비들의 것이 늦으면 친구들 것으로 먼저 편다. 늦게 온 것은 보던 카드를 밀지 않고 다음에 다시 담을 때 쓴다
- const job=F.pool(),mark=turn,shelved=F.shelf(),first=await Promise.race([job,shelved.then(l=>l.length?soon():job)]),given=await shelved,got=first||{trees:[],follows:[]},pub=got.trees,others=pub.filter(t=>t.who!==Store.nick),every=[...Store.trees,...Store.got(),...given,...pub];
- follows=new Set(got.follows);
- all=[...given,...pub].flatMap(cards);
+ const job=F.pool();void job.catch(()=>{});
+ const shelved=F.shelf(),first=await Promise.race([job,shelved.then(l=>l.length?soon():job)]);
+ if(!current(mark,nick))return false;
+ const given=await shelved;
+ if(!current(mark,nick))return false;
+ const got=first||{trees:[],follows:[]},pub=got.trees,others=pub.filter(t=>t.who!==nick),every=[...Store.trees,...Store.got(),...given,...pub];
+ const nextFollows=new Set(got.follows),nextAll=[...given,...pub].flatMap(cards);
  let r9=seed;const rnd=()=>{r9=r9+0x6D2B79F5|0;let v=Math.imul(r9^r9>>>15,1|r9);v=v+Math.imul(v^v>>>7,61|v)^v;return((v^v>>>14)>>>0)/4294967296};      // 거슬러 돌아오면 같은 차례로
- for(let i=all.length-1;i>0;i--){const j=Math.floor(rnd()*(i+1));[all[i],all[j]]=[all[j],all[i]]}
- const want=Store.nick?Taste.keys():[];const rank=x=>x.s=Math.log2(1+x.likes)*.6+Math.min(3,want.filter(k=>F.fits(k,x.m,x.t)).length)*1.6;all.forEach(rank);
- if(!first)void job.then(l=>{if(mark!==turn)return;follows=new Set(l.follows);const more=l.trees.flatMap(cards);more.forEach(rank);all.push(...more)}).catch(()=>{});
- rows={near:F.nearRow(every,[...given,...others]),hot:Store.nick&&first?await Promise.race([F.hotRow([...Store.trees,...pub]),soon()]):null};loaded=performance.now();owner=Store.nick||''
+ for(let i=nextAll.length-1;i>0;i--){const j=Math.floor(rnd()*(i+1));[nextAll[i],nextAll[j]]=[nextAll[j],nextAll[i]]}
+ const want=Store.nick?Taste.keys():[];const rank=x=>x.s=Math.log2(1+x.likes)*.6+Math.min(3,want.filter(k=>F.fits(k,x.m,x.t)).length)*1.6;nextAll.forEach(rank);
+ const hot=Store.nick&&first?await Promise.race([F.hotRow([...Store.trees,...pub]),soon()]):null;
+ if(!current(mark,nick))return false;
+ follows=nextFollows;all=nextAll;rows={near:F.nearRow(every,[...given,...others]),hot};rev=rv;loaded=first?performance.now():-1e9;owner=nick;failed=false;
+ if(!first)void job.then(l=>{
+  if(!current(mark,nick)||Safe.rev!==rv)return;
+  follows=new Set(l.follows);const more=l.trees.flatMap(cards);more.forEach(rank);all.push(...more)
+ },()=>{
+  if(!current(mark,nick)||Safe.rev!==rv)return;
+  failed=true;failView()
+ }).catch(()=>{});
+ return true
 }
 const liveChips=()=>{const seen=Recent.clips(),n=k=>all.reduce((a,x)=>a+(F.fits(k,x.m,x.t)?1:0),0),a=[['',FW('all')],...(Store.nick?[['channel',FW('channel')]]:[]),...(follows.size?[['follow',FW('follow')]]:[]),...(all.some(x=>seen.has(x.m.id))?[['seen',FW('seen')]]:[])];return [...a,...F.tasteChips(n,11-a.length),['new',FW('fresh')]]};
 function build(){
@@ -59,6 +75,7 @@ function skim(){
  const cut=list.slice(0,drawn).filter(out).length;list=list.filter(x=>!out(x));tall=tall.filter(x=>!out(x));drawn-=cut;for(const c of [...grid.querySelectorAll('.mmCell')])if(gone.has(c.firstChild.dataset.k))c.remove();if(!list.length)return pour();more()
 }
 const say=(...n)=>{none.style.cssText=n.length>1?'display:flex;flex-direction:column;align-items:center;gap:12px;padding:36px 0':'';none.hidden=!n.length;none.replaceChildren(...n)};
+const failView=()=>say(el('span','',T('listLoadFailed')),button('line small',T('loadFailedRetry'),()=>void draw(true)));
 function pour(){
  const ch=chip==='channel';air(ch);drawn=0;grid.replaceChildren();page.scrollTop=0;if(ch){list=[];tall=[];say();return}
  const seen=Recent.clips(),line=['new','seen'].includes(chip),l=(chip==='seen'?all.filter(x=>seen.has(x.m.id)):all.filter(fitsNow)).filter(x=>Safe.shows(x.t,x.m)).sort(chip==='seen'?(a,b)=>seen.get(b.m.id)-seen.get(a.m.id):chip==='new'?(a,b)=>(b.m.at||0)-(a.m.at||0):(a,b)=>b.s-a.s);
@@ -72,10 +89,10 @@ page.addEventListener('scroll',more,{passive:true});addEventListener('resize',()
 export async function draw(force=false){
  const mark=++turn,nick=Store.nick||'';
  if(!force&&!failed&&all.length&&owner===nick&&rev===Safe.rev&&performance.now()-loaded<180000){if(liveChips().join()!==cs.join())build();if(chip==='channel')air(true);else if(!grid.firstChild)pour();else more();Taste.ask();return}      // 보고 돌아오면 칩만 새로
- if(owner!==nick){chip=held;held='';all=[];list=[];tall=[];rows={};grid.replaceChildren()}
+ if(owner!==nick){chip=held;held='';all=[];list=[];tall=[];rows={};follows=new Set();grid.replaceChildren()}
  if(!grid.firstChild&&chip!=='channel')say(el('span','',T('loadingDots')));
- try{await F.ready;await load();failed=false}catch{if(mark!==turn||page.hidden)return;failed=true;say(el('span','',T('listLoadFailed')),button('line small',T('loadFailedRetry'),()=>void draw(true)));return}
- if(mark!==turn||page.hidden)return;build();pour();Taste.ask()
+ try{await F.ready;if(!(await load(mark,nick)))return}catch{if(!current(mark,nick))return;failed=true;failView();return}
+ if(!current(mark,nick)||failed)return;build();pour();Taste.ask()
 }
 export const again=()=>{loaded=-1e9;if(!page.hidden)void draw()};
 export function drop(){++turn;globalThis.Channel51?.stop()}

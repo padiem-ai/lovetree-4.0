@@ -22,7 +22,7 @@ input{height:44px;border:1.5px solid var(--ink);border-radius:12px;background:#f
 #tickets.go{opacity:0}
 .th{text-align:center}
 .th h1{font-size:30px;font-weight:800;letter-spacing:-.02em}
-.th p{font-size:16px;color:#d9cfbd;margin-top:4px}
+.th p{font-size:16px;word-break:keep-all;text-wrap:balance;color:#d9cfbd;margin-top:4px}
 #tkList{display:flex;flex-direction:column;gap:10px;width:min(600px,100%)}
 .tk{display:flex;align-items:stretch;width:100%;min-height:76px;border:0;padding:0;background:none;text-align:left;border-radius:16px;filter:drop-shadow(0 6px 16px rgba(0,0,0,.5));transition:transform .2s}
 .tk:hover{transform:translateY(-3px)}

@@ -103,7 +103,7 @@ const tags = (key, id, words) => ServerApi.editRecord(key, (tree) => { const m =
 export function swapFilm(t = TreePage.tree, old = TreePage.now) {
   if (!canSwap(t, old)) return false;
   if (Number(old.comments) > 0) LT.toast(T('swap_noComments'));      // 댓글은 새 영상으로 옮겨지지 않는다: 바꾸기 전에 한 번 알린다
-  TreePage.rest(); Composer.open({ one: (m) => setTimeout(() => void put(t, old, m), 360) }); return true;
+  TreePage.rest(); Composer.open({ one: (m) => setTimeout(() => void put(t, old, m), 360), swap: true }); return true;
 }
 const busy = new Set();      // 같은 순간을 두 번 빠르게 눌러도 한 번만 저장한다
 // next 를 넘기면 그 순간 번호를 그대로 다시 쓴다(재시도). 고른 영상을 다시 고르지 않아도 된다.
@@ -135,7 +135,7 @@ async function swap(t, old, m, next, i) {
     if (care()) Care51.gone(old.momentKey);
   }
   await fresh(t); if (seen(t)) TreePage.play(next.momentKey);
-  LT.toast(T('videoChanged'), [T('undo'), () => void undo(t, old, next, i)]); return true;
+  LT.toast(T('videoChanged'), [T('undo'), () => void undo(t, old, next, i)], 5000); return true;
 }
 async function undo(t, old, next, i) {
   if (!seen(t)) return;

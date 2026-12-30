@@ -9,10 +9,17 @@
 #composerTop #composePlay{position:absolute;right:max(66px,calc(2.4vw + 48px));margin:0;z-index:1;border-radius:50%;background:var(--card)}#composerTop #composePlay:not(:focus-visible){opacity:0;pointer-events:none}#composerTop:has(#composePlay:not([hidden])) #close{margin-left:auto}
 /* 판과 링크 칸 */
 #screen.blank{border:0}#composer #inputs{border-color:transparent;background:var(--card)}
-#urlBox{border-color:transparent;background:color-mix(in srgb,var(--ink) 6%,transparent)}#urlBox .icon{color:var(--soft)}#urlBox:focus-within,[data-theme=light] #urlBox:focus-within{border-color:var(--brand,#ffe04d)}#urlBox:has(input[aria-invalid=true]){border-color:var(--warn)}
+#urlBox{border-color:transparent;background:color-mix(in srgb,var(--ink) 6%,transparent)}#urlBox .icon{color:var(--soft)}#composer #urlBox:focus-within{border-color:var(--brand,#ffe04d)}#urlBox:has(input[aria-invalid=true]){border-color:var(--warn)}
 /* 찾는 단추 넷 */
 #findRow{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:10px}#findRow>*{position:relative;margin:0;min-height:0;height:44px;display:inline-flex;align-items:center;gap:8px;padding:0 15px;border-radius:15px;border:0;background:color-mix(in srgb,var(--ink) 6%,transparent);color:var(--ink);font-size:15px;font-weight:700;letter-spacing:-.04em;text-decoration:none;white-space:nowrap}
 #findRow>[hidden],#inputs:not([data-has=""]) #findRow>#findVideo{display:none}
+/* 영상 주소를 받았을 때만 두 단추 위에 구간 안내를 놓는다. */
+#tapSay{display:none;margin:0 0 12px;text-align:center;text-wrap:balance;word-break:keep-all;font-size:15px;line-height:1.5;color:#c9c9d4}
+#tapSay b{color:#fff;font-weight:700}
+[data-theme=light] #tapSay{color:var(--soft)}
+[data-theme=light] #tapSay b{color:var(--ink)}
+html:is([lang=ko],[lang=en]) #inputs[data-has=video] #tapSay{display:block}
+#screen[data-tall="1"]~#writer #tapSay{margin-bottom:4px;font-size:14px}
 /* [이 부분만] [영상 전체]: 같은 줄, 같은 크기 */
 #two{flex-direction:row;align-items:stretch;gap:12px;width:100%}
 #scene #tap,#scene #whole{position:relative;flex:1 1 0;width:auto;min-width:0;aspect-ratio:auto;height:58px;margin:0;padding:0 10px;border-radius:30px;font-size:18px;font-weight:780!important;white-space:nowrap}
@@ -30,6 +37,7 @@ textarea#memo,textarea#memo.tall{width:100%;height:calc(2.7em + 30px);min-height
 /* 오늘 · 누구인지 적기 */
 #scene .recLine{position:relative;display:flex;align-items:center;justify-content:center;gap:9px;flex-wrap:wrap;width:100%;min-height:38px;padding:4px 10px;border:0;border-radius:12px;background:none;color:var(--ink);font:inherit;font-size:14.5px;font-weight:740;letter-spacing:-.04em;cursor:pointer;opacity:.86}.recLine:after{content:"";position:absolute;inset:-3px 0}
 #scene .recLine:hover{opacity:1;background:color-mix(in srgb,var(--ink) 6%,transparent)}#scene .recLine[hidden]{display:none}.recLine span{display:inline-flex;align-items:center;gap:6px}.recLine svg{width:18px;height:18px;flex:none}
+#scene #save:before{background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22M12%205v14M5%2012h14%22%20stroke-width%3D%222%22%20stroke%3D%22%23191912%22%20fill%3D%22none%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fsvg%3E")}
 #scene #save:after{content:"";position:absolute;inset:-3px 0}#scene #save{position:relative;min-height:0}
 @media(max-height:730px){#scene #buttons #undo{width:44px;height:44px;margin:-1px;border:1px solid transparent;background-clip:padding-box;box-shadow:inset 0 0 0 1px var(--line)}}@media(orientation:landscape) and (max-height:550px){#scene #buttons #undo{margin:-3px;border-width:3px}}
 /* 담은 것과 [트리 보기 n] */
@@ -59,7 +67,10 @@ textarea#memo,textarea#memo.tall{width:100%;height:calc(2.7em + 30px);min-height
 @media(max-height:730px){textarea#memo,textarea#memo.tall{height:calc(1.35em + 24px)}}
 @media(orientation:landscape) and (max-height:550px){#urlBox{height:42px;padding-inline:10px}#scene #tap,#scene #whole{height:40px;font-size:16px}#composer #inputs,#composer #detail{min-height:0}#scene #tap:before,#scene #whole:before{content:"";position:absolute;inset:-2px 0}}
 /* 링크를 넣기 전: 친구는 작게, 링크 칸을 크게(빈 화면 가운데) */
-#composer.empty #screen.blank:after{display:none}#composer.empty #writer{justify-content:center}
+#composer.empty #screen.blank:after{display:none}#composer.empty #writer{justify-content:safe center}#composer.empty #inputs{margin-block:-82px}@media(max-width:760px){#composer.empty #inputs{margin-block:-72px}}/* 다 들어가면 디자인의 자리 그대로. 화면이 낮거나 글자가 커서 넘치면 주소 칸 위의 빈 자리만 잘리고 주소 칸은 남는다 */
+#swapHint{display:none;text-wrap:balance;margin:0 0 12px;font-size:15px;line-height:1.5;color:var(--soft);text-align:center;word-break:keep-all}
+#inputs[data-swap="1"] #swapHint:not([hidden]){display:block}
+#screen[data-tall="1"]~#writer #swapHint{margin:0 0 4px;font-size:14px}
 #composer.empty #inputs{width:min(94%,720px);gap:22px;padding:28px clamp(18px,3vw,40px)}#composer.empty #inputs[data-has=""]:before{width:40px;margin-bottom:-6px}
 #composer.empty #urlBox{height:72px;border-radius:22px;padding-inline:22px;gap:14px;border-width:2px}#composer.empty #urlBox i{transform:scale(1.25)}#composer.empty #urlBox input{font-size:20px}
 @media(max-width:760px){#composer.empty #urlBox{height:60px;padding-inline:16px}#composer.empty #urlBox input{font-size:17px}#composer.empty #inputs{padding:20px 14px}}
@@ -94,6 +105,8 @@ textarea#memo,textarea#memo.tall{width:100%;height:calc(2.7em + 30px);min-height
 #capSide .recLine{flex-direction:column;align-items:flex-start;gap:5px;padding:6px 4px;font-size:14px;text-align:left}
 #capSide .recLine span{align-items:flex-start;word-break:keep-all}
 @media(max-width:760px){
+ /* 쇼츠 옆 한 열은 그대로 두고, 본문에서만 [다른 마음]을 두 칸에 걸친다. */
+ #detail #capFeel button:nth-child(6){grid-column:span 2}
  #detail:not([hidden])~#stackRow{display:none!important}
  #writer:has(#detail:not([hidden])){justify-content:flex-start}
  #detail#detail{gap:9px;padding:9px 12px 10px}
@@ -172,6 +185,6 @@ html:has(#inputs[data-has="video"],#inputs[data-has="out"]) #two11{display:none!
 /* 넷째 타일: 공연에서 담기 */
 #two11:has(#showGo){grid-template-columns:repeat(4,minmax(0,1fr))!important;width:min(900px,100%)!important}.art11 .tk11{position:relative;display:block;width:74px;height:28px;border-radius:7px;background:linear-gradient(90deg,#23212b 64%,#ffd86b 64%)}.art11 .tk11:nth-child(2){background:linear-gradient(90deg,#23212b 64%,#ff9db8 64%)}.art11 .tk11:nth-child(3){background:linear-gradient(90deg,#23212b 64%,#7fe0c8 64%)}[data-theme=dark] .art11 .tk11{outline:1px solid #ffffff2e}@media(max-width:760px){#two11:has(#showGo){grid-template-columns:repeat(2,minmax(0,1fr))!important}#two11:has(#showGo) #chanGo{grid-column:auto}.art11 .tk11{width:46px;height:20px}}
 #two11:has(#showGo){grid-template-columns:repeat(4,minmax(0,1fr))!important;width:100%!important;gap:10px!important}#two11:has(#showGo) .tile11{overflow:hidden;padding:12px 12px 16px!important}#two11:has(#showGo) .art11{zoom:.6!important;height:120px!important;gap:3px}#two11:has(#showGo) .tile11 b{font-size:18px}#two11:has(#showGo) .tile11 small{font-size:15px;word-break:keep-all}
-@media(max-width:1500px){#two11:has(#showGo){grid-template-columns:repeat(2,minmax(0,1fr))!important}#two11:has(#showGo) .art11{zoom:.82!important;height:104px!important}#two11 .chan11{flex:none}}
+@media(max-width:1500px){#two11:has(#showGo){grid-template-columns:repeat(2,minmax(0,1fr))!important;width:min(660px,100%)!important;gap:10px!important}#two11:has(#showGo) .art11{zoom:.82!important;height:104px!important}#two11 .chan11{flex:none}}
 /* 380px 보다 좁은 화면: 디자인은 390 부터 맞춰져 있어 타일의 그림과 구간 글이 넘친다. 그만큼만 줄인다 */
 @media(max-width:380px){#two11 .art11{zoom:.74;height:124px}#two11:has(#showGo) .art11{zoom:.62!important;height:136px!important}#two11:has(#showGo) .tile11{padding-inline:10px!important}#cut:not([hidden]){gap:4px}#scene #startNow,#scene #endNow{padding:0 9px;font-size:14px}#cutText#cutText{font-size:11.5px!important}#scene #capFeel{grid-template-columns:repeat(3,1fr)}}

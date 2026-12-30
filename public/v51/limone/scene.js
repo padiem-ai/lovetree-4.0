@@ -238,9 +238,27 @@ const kinds={
    if(!d.order)return {ink:'',buds};
    // 좁은 자리의 첫 판: 둘씩 짝지은 칸. 이기면 금빛, 지면 흐리게
    if(slim&&first.length<N/2){const t=tiles(N,w,h,16/10,9);d.order.forEach((m,i)=>{const won=first.includes(m),lost=!won&&first.length>i>>1,[x,y,a,b]=t[i];buds[m]=[x,y,a,b,lost?'#8886':won?'#ffc93c':FEEL[m%5],lost?'lose':'']});return {ink:'',buds}}
-   const skip=slim?1:0,half=N/2/(skip+1),levels=Math.log2(N)-skip,H=slim?h*.86:h,col=w/(levels*2),final=lv=>lv===levels-1,spot=(lv,i)=>{const per=half/2**lv,side=i<per?0:1,k=side?i-per:i,x=(lv+.5)*col;return final(lv)?[w/2+(side?1:-1)*Math.max(w*.068,cw(lv)*.56),H*.82]:[side?w-x:x,H*(k+.5)/per]},cw=lv=>final(lv)?Math.min(w*(w<640?.15:.12),H*.28*1.6):Math.min(col*.94,H/(half/2**lv)*1.5*.86,230);
+   const skip=slim?1:0,half=N/2/(skip+1),levels=Math.log2(N)-skip,col=w/(levels*2),final=lv=>lv===levels-1;
+   // 16강에서 남은 여덟 장의 높이와 아래 여백을 빼야 결승의 두 장과 겹치지 않는다.
+   const retired=Math.min(w/(N/2)-6,92);
+   const height=slim?h*.86:h;
+   const H=slim&&!end&&s.live?Math.min(height,Math.max(1,h-retired*.6-6)):height;
+   // 양쪽 네 칸: 위·아래 두 쌍의 가운데에 각각 44px씩, 경계 반올림 여유 1px을 남긴다.
+   const playing=!end&&c.R.film&&c.tall;
+   const short=playing&&half===4&&c.y0+H*.75+45>c.H;
+   // 4강부터 열면 한쪽에 두 장뿐이다. 마지막 누름 칸이 판 밑에 닿으면 두 장을 함께 올린다.
+   const lift=playing&&half===2?Math.max(0,c.y0+H/2+45-c.H):0;
+   const room=short?c.H-c.R.film[1]-c.R.film[3]:0;
+   const column=short?Math.min(H,Math.max(44,2*(room-90))):H;
+   const spot=(lv,i)=>{
+    const per=half/2**lv,side=i<per?0:1,k=side?i-per:i,x=(lv+.5)*col;
+    if(final(lv))return [w/2+(side?1:-1)*Math.max(w*.068,cw(lv)*.56),H*.82];
+    const y=short&&lv===0?c.H-c.y0-45+column*((k+.5)/per-.75):H*(k+.5)/per-lift;
+    return [side?w-x:x,y]
+   };
+   const cw=lv=>final(lv)?Math.min(w*(w<640?.15:.12),H*.28*1.6):Math.min(col*.94,(lv?H:column)/(half/2**lv)*1.5*.86,230);
    let round=skip?first.slice():d.order.slice();
-   if(skip)d.order.filter(m=>!first.includes(m)).forEach((m,i,a)=>{const z=Math.min(w/a.length-6,92);buds[m]=[w*(i+.5)/a.length,h-z*.3-4,z,z*.6,'#8886','lose']});
+   if(skip)d.order.filter(m=>!first.includes(m)).forEach((m,i,a)=>{const z=retired;buds[m]=[w*(i+.5)/a.length,h-z*.3-4,z,z*.6,'#8886','lose']});
    for(let lv=0;lv<levels;lv++){const next=d.wins?.[lv+skip]||[];round.forEach((m,i)=>{const [x,y]=spot(lv,i),z=cw(lv),won=next.includes(m),lost=!won&&next.length>i>>1;buds[m]=[x,y,z,z*.6,lost?'#8886':won?'#ffc93c':FEEL[m%5],lost?'lose':''];
     // 이기고 올라간 자리에도 얼굴이 남는다.
     if(won)o.push(face(m,x,y,z));
@@ -294,7 +312,9 @@ function place(W,H,K,tall,end,m,foot,solo,id){
  if(tall){
   // 러비톡은 세로 화면에서 영상을 위에, 대화를 아래에 둔다(11판). 아래 대화가 보이도록 영상 높이에서 대화 자리를 남긴다.
   const talk=id==='talk',keep=talk?Math.min(260,Math.max(150,H*.34)):0;
-  const fh=Math.max(200,talk?(m.vertical?Math.min(H-keep-20,innerHeight*.705):Math.min(W/r,H-keep-20)):(m.vertical?Math.min(H-44,innerHeight*.705):Math.min(H*.62,W/r))),fw=Math.min(W,Math.max(200,fh*r)),rest=H-fh,lh=K.quiet&&!end&&!u&&fit!=='under'?0:Math.min(rest*.5,u?96:clamp(H*.115,K.when?64:40,92));
+  // 월드컵 세로 영상 아래에 장면 이름과 대진표를 남긴다. 넓은 판은 첫 16강도 좌우로 벌어진다.
+  const below=id==='cup'&&!end?clamp(H*.115,40,92)+12+(W<640?90:180):44;
+  const fh=Math.max(200,talk?(m.vertical?Math.min(H-keep-20,innerHeight*.705):Math.min(W/r,H-keep-20)):(m.vertical?Math.min(H-below,innerHeight*.705):Math.min(H*.62,W/r))),fw=Math.min(W,Math.max(200,fh*r)),rest=H-fh,lh=K.quiet&&!end&&!u&&fit!=='under'?0:Math.min(rest*.5,u?96:clamp(H*.115,K.when?64:40,92));
   return turn({film:[(W-fw)/2,0,fw,fh],line:[p,fh+4,W-2*p,lh],under:u?[p,fh+4,W-2*p,lh]:null,notes:fit==='under'?[[p,fh+6,W-2*p,lh],[p,fh+6,W-2*p,lh]]:null,art:[fit==='under'?0:p,fh+lh+8,fit==='under'?W:W-2*p,rest-lh-12]})
  }
  if(m.vertical){
@@ -325,6 +345,21 @@ export function scene(spec){
   const now=s.rows.map(m=>m.momentKey+m.id).join();if(now===sign)return;sign=now;const keep=new Map(buds.map(b=>[b.dataset.k,b]));
   buds=s.rows.map((m,i)=>{const k=String(m.momentKey),b=keep.get(k)||document.createElement('button');if(!b.dataset.k){b.dataset.k=k;b.className='sc-bud away';b.innerHTML=pic(m,true)+'<b></b>'}b.dataset.bud=i;b.setAttribute('aria-label',m.note||clock(m.hit||m.start));b.lastChild.textContent=m.note||clock(m.hit||m.start);return b});q('buds').replaceChildren(...buds)
  }
+ // 월드컵의 작은 두 얼굴은 그림을 옮기지 않고 누르는 자리만 벌린다.
+ function cupTargets({s,x0,y0,W,H},spots){
+  const [a,b]=s.live.map(i=>spots[i]);
+  if(!a||!b)return;
+  const vertical=Math.abs(a[1]-b[1])>Math.abs(a[0]-b[0]);
+  const axis=vertical?1:0,delta=b[axis]-a[axis];
+  const gap=Math.max(0,45-Math.abs(delta))/2*Math.sign(delta);
+  s.live.forEach((index,j)=>{
+   const [x,y]=spots[index],shift=j?gap:-gap;
+   const dx=clamp(x0+x+(vertical?0:shift),22,W-22)-x0-x;
+   const dy=clamp(y0+y+(vertical?shift:0),22,H-22)-y0-y;
+   buds[index].style.setProperty('--cup-x',dx+'px');
+   buds[index].style.setProperty('--cup-y',dy+'px');
+  });
+ }
  function draw(fresh=false){
   const W=el.clientWidth,H=el.clientHeight;if(!W||!H)return;fill();
   const n=s.rows.length,idx=n?clamp(end?n-1:at,0,n-1):-1,wideTalk=s.id==='talk'&&innerWidth>=601&&innerWidth<=1000&&innerHeight>innerWidth,tall=W<600||W<H*1.04||wideTalk,R=place(W,H,K,tall,end,s.rows[idx],s.foot,s.solo,s.id);
@@ -342,6 +377,7 @@ export function scene(spec){
   el.style.setProperty('--dawn',K.dawn?K.dawn(c):0);s.sky?.style.setProperty('--dawn',K.dawn?K.dawn(c):0);
   buds.forEach((b,i)=>{const t=out.buds[i],was=b.classList.contains('away');b.hidden=!t;b.classList.toggle('away',!t);if(!t)return;const [x,y,bw,bh,col,cls]=t;b.className='sc-bud '+(cls||'')+((end?i===s.on:i===idx)?' now':'')+(s.live&&!end&&!s.live.includes(i)?' rest':'');b.style.cssText='left:'+f(x0+x-bw/2)+'px;top:'+f(y0+y-bh/2)+'px;width:'+f(bw)+'px;height:'+f(bh)+'px;--c:'+(col==='both'?A:col);b.classList.toggle('both',col==='both');
    if(was&&fresh&&!still())b.animate([{scale:0,opacity:0},{scale:1.2,opacity:1,offset:.55},{scale:1,opacity:1}],{duration:430,delay:end?120+i*70:420,fill:'backwards',easing:'ease-out'})});
+  if(s.id==='cup'&&!end&&s.live?.length===2)cupTargets(c,out.buds);
   // 얼굴 · 문
   const P=q('prop');P.hidden=!c.prop;if(c.prop){P.style.cssText='left:'+f(x0+c.prop.x)+'px;top:'+f(y0+c.prop.y)+'px;width:'+f(c.prop.w)+'px;height:'+f(c.prop.h)+'px';prop??=K.prop==='face'?LT.faceArt(P):LT.dragArt(P,{route:s.id==='men'?n:0});if(fresh||!P.dataset.on){P.dataset.on=1;c.prop.run(prop)}}
   // 한마디

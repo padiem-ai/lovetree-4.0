@@ -90,7 +90,7 @@ test('#3135 내 공개 주소를 다시 읽어도 못 읽으면 마음을 저장
   const { dev, p, key, state } = await heartSetup(t, { failLeft: 1000 });
   const before = state.calls;
   await p.locator('#seeLike').click();
-  await until(p, () => /마음을 남기지 못했어요/.test(document.getElementById('toast').textContent), null, 12000);
+  await until(p, () => /공감을 남기지 못했어요/.test(document.getElementById('toast').textContent), null, 12000);
   assert.equal(state.calls - before, 2, '마음을 누를 때도 한 번 다시 읽어 본다');
   assert.equal(state.reactions.length, 0, '저장하지 못했으면 서버에 보내지 않는다');
   assert.equal(await p.evaluate(() => document.getElementById('seeLike').getAttribute('aria-pressed')), 'false', '누르기 전으로 되돌린다');

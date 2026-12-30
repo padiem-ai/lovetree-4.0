@@ -262,6 +262,164 @@ test('#3376 최애 이름으로 찾기: 누구랑 놀까요와 편 고르기, �
   await box(p).getByRole('button', { name: '결과 보기', exact: true }).click(); await p.waitForURL('**/result'); assert.match(await p.locator('#treeOutcome').innerText(), /^[\d.]+초 차이$/); assert.deepEqual(g.errors, []);
 });
 
+async function guestFace(browser, origin, width) {
+  const g = await page(browser, origin, { width, height: width === 390 ? 844 : 900 });
+  const { p } = g;
+  await p.addInitScript(() => localStorage.setItem('lt72.how.tpl.whothis', '1'));
+  await g.go('/v51/play');
+  await onPlay(p);
+  await revealRose(p);
+  return g;
+}
+
+async function revealRose(p) {
+  await revealFace(p, 237);
+  assert.equal(await box(p).locator('.face9 b').innerText(), '로제');
+}
+
+async function revealFace(p, order) {
+  await p.evaluate(() => Arcade.open('whothis'));
+  const board = box(p);
+  await board.locator('.fbMore').waitFor();
+  // 같은 소개를 견주도록 이번 한 번만 정해진 차례로 섞는다.
+  await board.locator('.fbMore').evaluate((button, seed) => {
+    const random = Math.random;
+    try {
+      Math.random = () => ((seed = seed * 16807 % 2147483647) - 1) / 2147483646;
+      button.click();
+    } finally { Math.random = random; }
+  }, order);
+  await board.locator('[data-find="0"]').click();
+  await board.getByRole('button', { name: '누군지 보기' }).click();
+}
+
+async function checkRosePage(p) {
+  const more = box(p).getByRole('button', { name: '이 사람 더 보기' });
+  // 기대값: 단추가 하나 있고, 누르면 그룹이 아닌 로제의 주소와 이름이 나온다.
+  assert.equal(await more.count(), 1);
+  await more.click();
+  await until(p, () => location.pathname.startsWith('/v51/p/') && !document.getElementById('personPage').hidden);
+  assert.equal(decodeURIComponent(new URL(p.url()).pathname), '/v51/p/u:블랙핑크 로제');
+  assert.equal(await p.locator('#pnName').innerText(), '블랙핑크 로제');
+}
+
+test('#3376 발견 결과에서 블랙핑크를 좋아하는 회원이 로제를 고르면 로제 화면을 연다', OPT, async (t) => {
+  const { server, browser } = await start(t), me = await device(browser, server.origin, { width: 1366 }), { p } = me;
+  await p.addInitScript(() => localStorage.setItem('lt72.how.tpl.whothis', '1'));
+  await me.go('/v51/play'); await onPlay(p);
+  await p.evaluate(async () => { await Store.ready(); await Taste.put((v) => ({ ...v, on: ['p:u:블랙핑크'] })); });
+  // 기대값: 멤버가 아니라 그룹만 좋아요로 등록한 회원이다.
+  assert.deepEqual(await p.evaluate(() => [!!Store.nick, Taste.saved().on]), [true, ['p:u:블랙핑크']]);
+  await revealRose(p);
+  await checkRosePage(p);
+  assert.deepEqual(me.errors, []);
+});
+
+test('#3376 발견 결과에서 캣츠아이를 좋아해도 라라의 인물 단추를 그룹에 연결하지 않는다', OPT, async (t) => {
+  const { server, browser } = await start(t);
+  const me = await device(browser, server.origin, { width: 390, height: 844 });
+  const { p } = me;
+  await p.addInitScript(() => localStorage.setItem('lt72.how.tpl.whothis', '1'));
+  await me.go('/v51/play');
+  await onPlay(p);
+  await p.evaluate(async () => {
+    await Store.ready();
+    await Taste.put((v) => ({ ...v, on: ['p:u:캣츠아이'] }));
+  });
+  await revealFace(p, 17);
+  // 기대값: 그룹을 좋아하는 회원이더라도 개인 화면이 없으면 인물 단추를 보이지 않는다.
+  assert.deepEqual(await p.evaluate(() => [!!Store.nick, Taste.saved().on]), [true, ['p:u:캣츠아이']]);
+  assert.equal(await box(p).locator('.face9 b').innerText(), '라라');
+  assert.equal(await box(p).getByRole('button', { name: '이 사람 더 보기' }).count(), 0);
+  assert.deepEqual(me.errors, []);
+});
+
+test('#3376 공개 발견에서 회원이 블랙핑크 로제를 더 보고 손님에게는 목록을 주지 않는다', OPT, async (t) => {
+  const { server, browser } = await start(t);
+  const add = (videoId, subjectType, subjectName, title) => server.discoveryService.create({ subjectId: 'subject-b', body: {
+    source: 'link', videoId, start: 3, end: 9, title, subjectName, subjectType, visibility: 'public'
+  } });
+  const { discovery } = await add('padiem00001', 'person', '블랙핑크 로제', '눈길이 머문 무대');
+  await add('padiem00002', 'etc', '블랙핑크 로제', '블랙핑크 로제의 소품');
+  await add('padiem00003', 'person', '트레저 준규', '두 번째 무대');
+  // 기대값: 손님은 공개 발견 목록 대신 고정된 얼굴만 본다.
+  const guest = await page(browser, server.origin, { width: 390 });
+  await guest.p.addInitScript(() => localStorage.setItem('lt72.how.tpl.whothis', '1'));
+  await guest.go('/v51/play'); await onPlay(guest.p);
+  const empty = guest.p.waitForResponse(server.origin + '/api/v5/discoveries');
+  await guest.p.evaluate(() => Arcade.open('whothis'));
+  assert.deepEqual(await (await empty).json(), { discoveries: [] });
+  assert.equal(await guest.p.evaluate(() => !!Store.nick), false);
+  assert.deepEqual(guest.errors, []);
+  await guest.ctx.close();
+  const g = await device(browser, server.origin, { width: 390 }), { p } = g;
+  await p.addInitScript(() => localStorage.setItem('lt72.how.tpl.whothis', '1'));
+  await g.go('/v51/play'); await onPlay(p);
+  const response = p.waitForResponse(server.origin + '/api/v5/discoveries');
+  await p.evaluate(() => Arcade.open('whothis'));
+  const { discoveries } = await (await response).json();
+  // 기대값: 공개 목록의 대상 이름과 종류가 그대로 오고, 목록과 재생 중에는 이름이 보이지 않는다.
+  const row = discoveries.find((d) => d.discoveryId === discovery.discoveryId);
+  assert.ok(row, '회원에게 실제 공개 발견이 온다');
+  assert.deepEqual([row.subjectName, row.subjectType], ['블랙핑크 로제', 'person']);
+  const board = box(p), card = (id) => board.locator('[data-find]:has(img[src*="/' + id + '/"])');
+  await card(row.videoId).waitFor();
+  assert.doesNotMatch(await board.locator('.fbList').innerText(), /블랙핑크|로제/);
+  // 기대값: 기타 주제나 이름 책에 멤버가 없는 그룹으로는 새 인물 단추가 생기지 않는다.
+  for (const id of ['padiem00002', 'padiem00003']) {
+    await card(id).click(); await board.locator('[data-do=who]').click();
+    assert.equal(await board.locator('[data-do=more]').count(), 0);
+    await board.locator('[data-do=list]').click();
+  }
+  await card(row.videoId).click();
+  assert.doesNotMatch(await board.innerText(), /블랙핑크|로제/);
+  await board.locator('[data-do=who]').click();
+  // 기대값: 이름은 누군지 보기에서 처음 나오고, 그 사람의 화면으로 간다.
+  assert.match(await board.innerText(), /블랙핑크 로제/);
+  await checkRosePage(p);
+  assert.equal(await p.evaluate(() => !!Store.nick), true);
+  assert.deepEqual(g.errors, []);
+});
+
+test('#3376 발견 결과에서 손님이 로그인 없이 그 사람을 더 본다', OPT, async (t) => {
+  const { server, browser } = await start(t);
+  for (const width of [1366, 390]) {
+    const { p, ctx, errors } = await guestFace(browser, server.origin, width);
+    const board = box(p);
+    const more = board.getByRole('button', { name: '이 사람 더 보기' });
+    // 기대값: 공개 인물로 가는 단추는 목록과 나도 빠졌어 사이에 있다.
+    assert.deepEqual(await board.locator('.answers button').evaluateAll((bs) => bs.slice(0, 3).map((b) => b.dataset.do)), ['list', 'more', 'fell']);
+    await more.click();
+    await until(p, () => location.pathname.startsWith('/v51/p/') && !document.getElementById('personPage').hidden);
+    assert.match(await p.locator('#pnName').innerText(), /로제/);
+    assert.equal(await p.evaluate(() => !!Store.nick), false);
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  }
+});
+
+test('#3376 발견 결과의 공유 창에서 블로그와 이미지 저장을 한 줄에 놓는다', OPT, async (t) => {
+  const { server, browser } = await start(t);
+  for (const width of [1366, 390]) {
+    const { p, ctx, errors } = await guestFace(browser, server.origin, width);
+    const board = box(p);
+    if (width === 1366) {
+      assert.equal(await board.locator('#vol').evaluate((e) => e.getBoundingClientRect().height), 44, '소리 조절의 누르는 높이');
+    }
+    await board.locator('[data-do=share]').click();
+    await p.locator('#share[open]:not(.busy)').waitFor();
+    const look = await p.locator('#shareMore').evaluate((e) => {
+      const [a, b] = [...e.querySelectorAll('button:not([hidden])')].map((q) => q.getBoundingClientRect());
+      return [e.offsetHeight, a.height, b.height, b.top - a.top, b.left - a.right, e.querySelector('i').offsetWidth];
+    });
+    // 기대값: 두 단추가 48픽셀 한 줄, 사이 8픽셀, 그림 22픽셀이다.
+    assert.deepEqual(look, [48, 48, 48, 0, 8, 22]);
+    assert.equal(await p.locator('#share').evaluate((e) => Math.round(e.getBoundingClientRect().x * 2 + e.offsetWidth)), width);
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  }
+});
+
 test('#3376 뭐야, 이 사람?: 얼굴 여덟을 볼 때마다 다르게 놓고, 이름과 소개는 [누군지 보기]에서만 나온다', OPT, async (t) => {
   const { FACES } = await import('../public/v51/limone/faces51.mjs'), { server, browser } = await start(t);
   for (const width of [390, 1366]) {

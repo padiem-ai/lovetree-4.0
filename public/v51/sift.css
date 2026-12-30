@@ -45,6 +45,7 @@ html:not([data-theme=light]) .siftMenu{background:#24252c}
 .sifted>:is(#trTop,#lvTop){position:absolute;width:1px;height:1px;min-height:0;overflow:hidden;clip-path:inset(50%)}
 .sifted>#trTools{display:block;margin:0;padding:16px 0 18px}
 #loveesPage>.sift{padding:16px 0 18px}
+#loveesPage.lvWait>.sift{position:absolute;width:1px;height:1px;min-height:0;overflow:hidden;clip-path:inset(50%)}
 .listTrouble{grid-column:1/-1;flex-direction:column;gap:12px;min-height:0;padding:18px 0}
 :is(#moments,#treesPage,#loveesPage) .brMore{position:relative;grid-column:1/-1;justify-self:center;margin:14px auto 4px;flex:none}:is(#moments,#treesPage,#loveesPage) .brMore.line{background:color-mix(in srgb,var(--ink) 6%,transparent)}
 :is(#treesPage,#loveesPage) .brNone:has(>.face){display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;min-height:0;padding:44px 0;text-align:center;color:var(--ink)}
@@ -119,6 +120,8 @@ div.wheel img{display:block;width:100%;height:100%;object-fit:cover;border-radiu
 .ringGo{position:absolute;z-index:60;top:42%;width:54px;height:54px;border-radius:50%;background:var(--card);border:1px solid var(--line);font-size:30px;line-height:1}.ringGo.prev{left:0}.ringGo.next{right:0}
 /* ---------- 러비: 그 러비가 멈춘 장면 네 컷. 상자도 꼬리표도 없다 ---------- */
 #loveesPage #lvBody{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,400px),1fr));gap:40px 32px;padding:0}
+/* 11판 #brTop 의 min-height:58px 처럼 기다리는 동안 머리줄 자리를 비워 둔다 */
+#loveesPage #lvBody:has(>.ltLoad){padding-top:58px}
 :is(#loveesPage,#browse) .lvOne{min-width:0;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:3px 12px;align-content:start}:is(#loveesPage,#browse) .lvOne:has(>.lvDots){grid-template-columns:minmax(0,1fr) auto auto}
 :is(#loveesPage,#browse) .lvStrip{grid-column:1/-1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px;margin-bottom:10px;border-radius:6px;overflow:hidden}
 .lvStrip button{position:relative;padding:0;min-width:0;min-height:44px;aspect-ratio:3/4;overflow:hidden;border-radius:0;background:#1d1d22;outline-offset:-4px}
