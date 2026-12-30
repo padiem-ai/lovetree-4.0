@@ -560,10 +560,10 @@ export const LESSONS = {
    mean:['이름이 생각 안 나도 괜찮아요','“그 웃는 거” 처럼 기억나는 만큼만 적어요. 사람도, 장면도, 내가 적어 둔 속마음까지 한 번에 찾아요.'],steps:()=>[
    {go:'/find',q:'.feels9',wait:1500,say:'적기 어려우면 느낌부터 눌러요. 설렘, 웃음, 뭉클'},
    {q:'.brFind input',type:'에이티즈',wait:7000,say:'사람, 장면, 느낌. 무엇이든 적어요'},
-   {q:()=>vis('.findFolk .pnFace')||vis('#brBody .pnFace'),wait:7000,say:'적는 대로 바로 나와요. 먼저 사람이 나와요. 누르면 그 사람의 순간이 다 모여요'},
-   {q:'.finds .findPic',wait:4000,say:'순간과 트리, 놀이까지 같이 나와요'},
-   {q:'.ask9',say:'못 찾겠으면 친구에게 골라 달라고 할 수도 있어요'},
-   {q:'.findFolk .pnFace,#brBody .pnFace',say:'얼굴을 눌러 찾아도 돼요'}]},
+   {q:()=>document.querySelector('.brFind.on9')&&vis('.findFolk .pnFace'),wait:7000,say:'적는 대로 바로 나와요. 먼저 사람이 나와요. 누르면 그 사람의 순간이 다 모여요'},
+   {q:'.finds .findPic',wait:4000,say:'순간과 트리까지 같이 나와요'},
+   {q:'.ask9',say:'찾은 것에서 몇 개만 골라 달라고 친구에게 부탁할 수도 있어요'},
+   {q:'.findFolk .pnFace',say:'얼굴을 눌러 찾아도 돼요'}]},
   mine:{name:'내 메뉴와 설정',line:'프로필, 화면, 알림',face:'phones',
    mean:['러브트리를 나에게 맞추는 곳','밝은 게 좋은 사람, 소리가 싫은 사람, 나만 보고 싶은 사람. 한 번 맞춰 두면 그대로예요. 지금은 보여 주기만 하고 바꾸지 않아요.'],end(){vis('#mine .mnX')?.click()},steps:()=>who()?[
    {go:'/',q:'#meGo',tap:1,wait:6000,after:1400,act(){Mine.open('main')},say:'내 얼굴을 누르면 내 메뉴가 나와요'},
