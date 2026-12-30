@@ -28,16 +28,18 @@ const Bring=(()=>{
 
  // ---------- 1 파일 고르기 ----------
  function start(why=''){
-   const inp=el('input',''),drop=el('label','brDrop'),guide=el('div','brGuide'),tabs=el('div','brTabs'),how=el('ol','brHow'),pick=el('span','brPick',T('br_file'));
+   const inp=el('input',''),drop=el('label','brDrop'),guide=el('div','brGuide'),tabs=el('div','brTabs'),hows=el('div','brHows'),pick=el('span','brPick',T('br_file'));
    inp.type='file';inp.accept='.html,.htm,text/html';inp.ariaLabel=T('br_file');inp.onchange=()=>take(inp.files[0]);
    drop.innerHTML='<svg viewBox="0 0 48 48" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M14 6h20v34l-10-8-10 8Z"/><path d="M24 13v11M19 19.5l5 5 5-5"/></svg>';
    drop.append(el('b','',T('br_drop')),pick,el('small','',T('br_safe')),inp);
    const WAYS=[['br_chrome',['br_how1','br_how2','br_how3']],['br_edge',['br_edge1','br_edge2','br_how3']],['br_firefox',['br_ff1','br_ff2','br_how3']],['br_safari',['br_safari1','br_safari2','br_safari3']]];
    const ua=navigator.userAgent,mine=/Edg\//.test(ua)?1:/Firefox\//.test(ua)?2:/Safari\//.test(ua)&&!/Chrom|CriOS|Android/.test(ua)?3:0;
-   const turn=n=>{tabs.querySelectorAll('button').forEach((b,k)=>b.setAttribute('aria-pressed',String(k===n)));how.replaceChildren(...WAYS[n][1].map(k=>el('li','',T(k))))};
+   // 넷을 한 칸에 겹쳐 두고 고른 것만 보인다(11판). 글 길이가 달라도 높이가 같고, 안 보이는 안내는 화면 읽기 도구에서도 지운다.
+   const turn=n=>{tabs.querySelectorAll('button').forEach((b,k)=>b.setAttribute('aria-pressed',String(k===n)));hows.querySelectorAll('.brHow').forEach((o,k)=>{o.classList.toggle('on',k===n);o.setAttribute('aria-hidden',String(k!==n))})};
+   hows.append(...WAYS.map(([,keys])=>{const o=el('ol','brHow');o.append(...keys.map(k=>el('li','',T(k))));return o}));
    tabs.append(...WAYS.map(([k],n)=>{const b=button('',T(k),()=>turn(n));b.setAttribute('aria-pressed','false');return b}));turn(mine);
    const note=el('p','brPhone',T('br_phone'));note.hidden=!phone();
-   guide.append(tabs,note,how,button('brMany',T('br_many'),()=>paste()));
+   guide.append(tabs,note,hows,button('brMany',T('br_many'),()=>paste()));
    const say=el('p','brWhy',why);say.setAttribute('role','alert');say.hidden=!why;
    page(T('br_title'),null,drop,say,guide)
  }
