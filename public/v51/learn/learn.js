@@ -142,7 +142,11 @@ async function write(s, my) {
 }
 // 짚을 것이 화면 밖이면 끌어온다. 끌어왔으면 true
 function bring(n) {
-  const r = n.getBoundingClientRect(); let stuck = false; for (let q = n; q && q.nodeType === 1; q = q.parentElement || q.getRootNode()?.host) if (getComputedStyle(q).position === 'fixed' || ph() && q.id === 'treePage') { stuck = true; break; }
+  const r = n.getBoundingClientRect(), stuck = (() => {
+    // 화면에 붙은 칸이라도 그 안에 굴러가는 칸이 있으면 끌어올 수 있다(11판)
+    for (let q = n; q && q.nodeType === 1; q = q.parentElement || q.getRootNode()?.host) { const c = getComputedStyle(q); if (q !== n && /auto|scroll/.test(c.overflowY) && q.scrollHeight > q.clientHeight + 8) return false; if (c.position === 'fixed' || ph() && q.id === 'treePage') return true; }
+    return false;
+  })();
   if ((!stuck && (r.top < 70 || r.bottom > innerHeight - 100)) || r.left < 0 || r.right > innerWidth) { n.scrollIntoView({ block: r.height > innerHeight * 0.6 ? 'start' : 'center', inline: 'nearest', behavior: 'instant' }); return true; } return false;
 }
 // 체험 화면은 다른 문서다. 거기서 이 걸음부터 이어진다

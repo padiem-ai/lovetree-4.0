@@ -164,7 +164,7 @@ function one(x, dry) {
 export async function open(show, mine, after, dry) {
   if (document.getElementById('says9')) return;
   let turn = 0; const paint = async () => { const k = ++turn, l = await all(show.key, dry); if (k !== turn) return; list.replaceChildren(el('h3', '', VW('says8', { n: l.length })), ...l.map((x) => one(x, dry))); if (!l.length) list.append(el('p', 'syE', VW('says39'))); };
-  const w = el('section'), c = el('div', 'syC'), x = el('button', 'syX', '✕'), list = el('div'), from = document.activeElement, own = mine(paint);
+  const w = el('section'), c = el('div', 'syC'), x = el('button', 'syX', '✕'), list = el('div', 'syL9'), from = document.activeElement, own = mine(paint);
   const shut = () => { if (w.contains(document.activeElement)) document.activeElement.blur(); w.remove(); removeEventListener('keydown', key, true); removeEventListener('popstate', shut); after?.(); from?.focus?.({ preventScroll: true }); };
   const key = (e) => {
     if (e.key === 'Escape') { e.stopImmediatePropagation(); e.preventDefault(); shut(); return; }
