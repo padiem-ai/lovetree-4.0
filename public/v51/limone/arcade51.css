@@ -14,6 +14,14 @@
 @media(prefers-reduced-motion:reduce){.gtour .gcap.in>*{animation:none}}
 /* 누름 칸 44: 보이는 크기는 그대로 두고 칸만 넓힌다 */
 .stTools .chip,.moods .chip,.bar .backTo,.cupAgain{position:relative}.stTools .chip:after,.moods .chip:after,.bar .backTo:after{content:"";position:absolute;inset:-5px 0}.cupAgain:after{content:"";position:absolute;inset:-6px 0}
+/* 월드컵에서는 지금 겨루는 두 얼굴만 누른다. 그림과 대진선의 크기는 그대로 둔다. */
+.staged .k-cup .sc-bud:not(.rest){overflow:visible}
+.staged .k-cup .sc-bud:not(.rest) img{border-radius:calc(clamp(7px,1.5cqw,13px) - 3px)}
+.staged .k-cup .sc-bud:not(.rest)::after{content:"";position:absolute;width:44px;height:44px;left:calc(50% - 22px + var(--cup-x,0px));top:calc(50% - 22px + var(--cup-y,0px))}
+/* 첫 장면을 못 불러온 동안에는 한 줄짜리 실패 안내가 규칙을 대신한다. */
+@media(max-width:760px) and (max-height:700px){
+ .staged:has(.k-cup) .after:has(.pkMissed)>.stRule:not(.pkMissed){display:none}
+}
 .stVol input{height:44px;margin-block:-6px}.exit:after{content:"";position:absolute;inset:-4px}
 /* 뭐야, 이 사람?: 러비가 올린 발견의 까닭과 수, 목록을 못 불러왔을 때 */
 .findFacts{flex:1 0 100%;text-align:center}.findFacts p{margin:2px 0;font-size:15px;line-height:1.4;overflow-wrap:anywhere}

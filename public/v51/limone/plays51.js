@@ -17,6 +17,7 @@ hooks.rule=(r,before)=>{
  r.opening??=before;
  if(r.opening!==before)return '';
  if(r.pack&&!r.pack.byHand)return globalThis.Packs51?.rule(r.pack.p)||'';      // #3180 편은 규칙이 다르다
+ if(r.id==='cup')return PW('cupRule');
  return T(`playRule.${r.id}`,T('fewN').split('|')[(r.rows||[]).length]||(r.rows||[]).length)
 };
 
