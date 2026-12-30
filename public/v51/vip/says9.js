@@ -33,15 +33,66 @@ function talk(key) {
 }
 // 티켓이 많아도 보이는 것만 묻는다
 const near = (e) => new Promise((ok) => { const o = new IntersectionObserver((l) => { if (l.some((x) => x.isIntersecting)) { o.disconnect(); ok(); } }, { rootMargin: '500px' }); o.observe(e); });
-/** 회원의 것(내 것 먼저, 공감 많은 것, 새것)과 친구들의 것. */
-async function all(key) {
-  const [pals, got] = await Promise.all([load(key), talk(key)]), me = got?.mine;
+// ---------- 따라 하기의 연습 ---------- dry 는 ticket.js 가 메모리에만 두는 자료다. 읽기만 묻고, 보류한 글을 대신 보내지 않으며, 실제로 공개한 내 글은 받아도 버린다
+function peek(key, dry) {
+  dry.asked[key] ||= off ? Promise.resolve(null) : call('GET', at(key)).then((v) => (v.on === true ? { says: v.says || [] } : null)).catch(() => null);
+  return dry.asked[key];
+}
+// 연습에서 모두에게 보이기를 골랐을 때만 목록 맨 위에 연습 글이 보인다
+function tryMine(key, dry) {
+  const text = dry.메모읽기('say|' + key);
+  return dry.메모읽기('open|' + key) && text ? { text, feel: dry.메모읽기('feel|' + key) } : null;
+}
+// 모양과 고르기만 같다. 고른 것은 연습 자료에만 적고 서버에는 아무것도 보내지 않는다
+async function tryShare(show, ui, dry) {
+  const key = show.key;
+  await near(ui.row);
+  if (!await peek(key, dry)) return null;
+  const lb = el('div', 'syOpen'), b0 = el('button', '', VW('says20')), b1 = el('button', '', VW('says21'));
+  const is = () => !!dry.메모읽기('open|' + key);
+  const set = (v) => {
+    dry.메모쓰기('open|' + key, v ? '1' : '');
+    b0.setAttribute('aria-pressed', !v);
+    b1.setAttribute('aria-pressed', v);
+  };
+  b0.onclick = () => {
+    if (!is()) return;
+    set(false);
+    ui.done?.();
+  };
+  b1.onclick = () => {
+    if (is()) return;
+    if (!ui.text.value.trim()) {
+      ui.st.textContent = VW('says23');
+      ui.text.focus();
+      return;
+    }
+    ui.save();
+    set(true);
+    ui.st.textContent = '';
+    ui.done?.();
+  };
+  lb.setAttribute('role', 'group');
+  lb.setAttribute('aria-label', VW('says24'));
+  lb.append(b0, b1);
+  set(is());
+  ui.row.prepend(lb);
+  return (text) => {
+    if (!is()) return;
+    if (!text) set(false);
+    ui.done?.();
+  };
+}
+/** 회원의 것(내 것 먼저, 공감 많은 것, 새것)과 친구들의 것. dry 가 있으면 내 것은 연습 글이다. */
+async function all(key, dry) {
+  const [pals, got] = await Promise.all([load(key), dry ? peek(key, dry) : talk(key)]), me = dry ? tryMine(key, dry) : got?.mine;
   return [...(me && !me.hidden ? [{ ...me, mine: true }] : []), ...(got?.says || []).sort((a, b) => b.hearts - a.hearts || Date.parse(b.at) - Date.parse(a.at)), ...pals.map(([who, feel, text]) => ({ pal: who, feel, text }))];
 }
 const whose = (x) => (x.pal ? NAME[x.pal] : x.mine ? VW('says27') : named(x));
 
-/** 내 속마음 칸에 [나만 보기 | 모두에게 보이기]를 붙인다. 켜지지 않았으면 붙이지 않는다. ui: { row, st, text, feel(q), save(), done() }. 저장할 때 부를 것을 돌려준다. */
-export async function share(show, ui) {
+/** 내 속마음 칸에 [나만 보기 | 모두에게 보이기]를 붙인다. 켜지지 않았으면 붙이지 않는다. ui: { row, st, text, feel(q), save(), done() }. 저장할 때 부를 것을 돌려준다. dry 는 따라 하기의 연습 자료. */
+export async function share(show, ui, dry) {
+  if (dry) return tryShare(show, ui, dry);
   const key = show.key; await near(ui.row); const got = await talk(key); if (!got) return null;
   const is = () => !!memo('open|' + key), set = (v) => { memo('open|' + key, v ? '1' : ''); if (!v) memo('wait|' + key, ''); two(); }, touch = () => memo('at|' + key, String(Math.max(Date.now(), seen + 1))), say = (x) => { ui.st.textContent = x; };
   const lb = el('div', 'syOpen'), b0 = el('button', '', VW('says20')), b1 = el('button', '', VW('says21')), two = () => { b0.setAttribute('aria-pressed', !is()); b1.setAttribute('aria-pressed', is()); };
@@ -79,8 +130,8 @@ export async function share(show, ui) {
 }
 
 // 티켓북 안에 두 줄만 먼저, 나머지는 누르면
-export async function few(show, more, host) {
-  await near(host); const o = el('div', 'syFew'), l = await all(show.key);
+export async function few(show, more, host, dry) {
+  await near(host); const o = el('div', 'syFew'), l = await all(show.key, dry);
   if (l.length) {
     o.append(el('b', '', VW('says8', { n: l.length })));
     for (const x of l.slice(0, 2)) { const p = el('p'); p.append(face(x.pal || x.characterId), el('b', '', whose(x)), el('span', '', x.text)); o.append(p); }
@@ -90,23 +141,29 @@ export async function few(show, more, host) {
 }
 
 const WHY = [['rude', VW('says32')], ['adult', VW('says33')], ['private', VW('says34')], ['spam', VW('says35')], ['etc', VW('says36')]];
-function one(x) {
+// dry: 연습 목록이다. 공감은 받아 둔 연습 목록에서만 바뀌고, 신고는 까닭을 고르면 닫히기만 한다. 어느 것도 서버로 보내지 않는다
+function one(x, dry) {
   const o = el('article', 'syOne'), b = el('div'), h = el('p', 'syH'); h.append(el('b', '', whose(x))); if (x.pal) h.append(el('small', '', VW('says11')));
   if (COLOR[x.feel]) { const f = el('i', 'syF', x.feel); f.style.setProperty('--c', COLOR[x.feel]); h.append(f); } b.append(h, el('p', 'syT', x.text)); o.append(face(x.pal || x.characterId), b); if (x.pal || x.mine) return o;
   const r = el('div', 'syA'), z = el('button', 'syL'), rp = el('button', 'syR', VW('says31')), paint = () => { z.setAttribute('aria-pressed', x.hearted); z.textContent = (x.hearted ? '♥ ' : '♡ ') + VW('air12') + (x.hearts ? ' ' + x.hearts : ''); }; paint();
-  z.onclick = () => { z.disabled = true; call('PUT', API + '/' + x.id + '/heart', { on: !x.hearted }).then((v) => { x.hearted = v.on; x.hearts = v.hearts; paint(); }).catch((e) => { z.textContent = why(e, VW('says29'), VW('says30')); }).then(() => { z.disabled = false; }); };
+  const tryHeart = () => {
+    x.hearted = !x.hearted;
+    x.hearts += x.hearted ? 1 : -1;
+    paint();
+  };
+  z.onclick = dry ? tryHeart : () => { z.disabled = true; call('PUT', API + '/' + x.id + '/heart', { on: !x.hearted }).then((v) => { x.hearted = v.on; x.hearts = v.hearts; paint(); }).catch((e) => { z.textContent = why(e, VW('says29'), VW('says30')); }).then(() => { z.disabled = false; }); };
   rp.onclick = () => {
     const had = r.querySelector('.syW'); if (had) { had.remove(); return; } const w = el('div', 'syW');
-    for (const [k, name] of WHY) { const c = el('button', '', name); c.onclick = () => { call('POST', API + '/' + x.id + '/reports', { why: k }).then(() => { talks.clear(); o.replaceChildren(el('p', 'syT', VW('says37'))); }).catch((e) => { w.textContent = why(e, VW('says38'), VW('says30')); }); }; w.append(c); }
+    for (const [k, name] of WHY) { const c = el('button', '', name); c.onclick = dry ? () => w.remove() : () => { call('POST', API + '/' + x.id + '/reports', { why: k }).then(() => { talks.clear(); o.replaceChildren(el('p', 'syT', VW('says37'))); }).catch((e) => { w.textContent = why(e, VW('says38'), VW('says30')); }); }; w.append(c); }
     r.append(w);
   };
   r.append(z, rp); b.append(r); return o;
 }
 
 // 창: 위에 내 것, 아래에 모두의 말. 티켓북 · 공연장 · 공연이 끝난 화면이 함께 쓴다. mine 은 내 것을 쓰는 칸을 만들고(바뀌면 부를 것을 받는다), after 는 닫은 뒤에 부른다
-export async function open(show, mine, after) {
+export async function open(show, mine, after, dry) {
   if (document.getElementById('says9')) return;
-  let turn = 0; const paint = async () => { const k = ++turn, l = await all(show.key); if (k !== turn) return; list.replaceChildren(el('h3', '', VW('says8', { n: l.length })), ...l.map(one)); if (!l.length) list.append(el('p', 'syE', VW('says39'))); };
+  let turn = 0; const paint = async () => { const k = ++turn, l = await all(show.key, dry); if (k !== turn) return; list.replaceChildren(el('h3', '', VW('says8', { n: l.length })), ...l.map((x) => one(x, dry))); if (!l.length) list.append(el('p', 'syE', VW('says39'))); };
   const w = el('section'), c = el('div', 'syC'), x = el('button', 'syX', '✕'), list = el('div'), from = document.activeElement, own = mine(paint);
   const shut = () => { if (w.contains(document.activeElement)) document.activeElement.blur(); w.remove(); removeEventListener('keydown', key, true); removeEventListener('popstate', shut); after?.(); from?.focus?.({ preventScroll: true }); };
   const key = (e) => {

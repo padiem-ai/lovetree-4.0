@@ -399,22 +399,30 @@ export const LESSONS = {
    {q:'#sheet .x',tap:1,wait:500,after:700,say:'닫을게요. 이전을 누르면 보던 자리로 돌아가요'}]},
   ticket:{name:'티켓북',line:'티켓 끊기, 감상, 티켓 저장과 공유',face:'heart',
    mean:['보고 나면 남기고 싶으니까','공연이 끝나고 티켓을 버리지 못한 적 있죠? 여기서는 끊은 티켓이 책에 꽂히고, 그날의 한 줄이 티켓에 같이 찍혀요.'],
-   end(){try{const k='vip1633.stubs',o=JSON.parse(localStorage.getItem(k)||'{}');for(const q in o)if(o[q].say==='앙코르까지 울었다'){delete o[q].say;delete o[q].feel}localStorage.setItem(k,JSON.stringify(o))}catch{}for(const q of ['#says9 .syX','.tkSh .syX','.tkWal header button'])vis(q)?.click()},steps:()=>[
-   {go:'/v51/vip/?list=1',q:concert,tap:1,wait:9000,after:1800,act(n){turn();n.click()},say:'티켓 한 장을 끊어 볼게요'},
+   // 글과 느낌은 연습 자료(vip/ticket.js)에만 적는다. 끝나거나 닫으면 자료를 버리고 열린 창도 닫는다
+   end(){globalThis.VTicket?.rehearse?.(false)},steps:()=>[
+   // 연습은 공연이 보인 뒤에 부르는 say 에서 켠다. 다른 화면에서 막 넘어왔으면 그 전에는 티켓 코드가 아직 없을 수 있다.
+   //   티켓북에서는 연습하는 공연의 줄(.wTry)만 짚는다. 연습을 켜지 못했으면 그 걸음들은 건너뛴다
+   {go:'/v51/vip/?list=1',q:concert,tap:1,wait:9000,after:1800,
+    act(n){turn();n.click()},
+    say(){
+     globalThis.VTicket?.rehearse?.(true, '지금은 연습이라 저장하거나 보내지 않아요');
+     return '티켓 한 장을 끊어 볼게요';
+    }},
    {q:()=>all('.tkHold .hMats button').filter(show)[2],tap:1,wait:2500,after:900,say:'종이는 네 가지예요. 이번에는 아크릴로 할게요'},
    {q:'.tkHold .hFoot .big',tap:1,after:4200,wait:2500,say:'쭉 당겨서 끊어요. 반쪽이 티켓북에 꽂혀요'},
    {q:'#hall.on #hallSay',wait:9000,say:'공연장에서도 속마음을 읽고 남길 수 있어요'},
    {q:()=>vis('#hall.on .vx'),tap:1,act:again(()=>document.body.dataset.scr==='tickets'),after:1800,say:'티켓북을 보러 나가 볼게요'},
    {q:'#tickets.on .walGo',tap:1,wait:12000,after:1800,say:'티켓북이에요. 숫자는 지금까지 모은 티켓 장수예요'},
-   {q:'.tkWal .wStub',wait:3000,say:'끊은 티켓을 누르면 그 공연으로 다시 들어가요'},
-   {q:'.tkWal .syMe textarea',type:'앙코르까지 울었다',wait:3000,say:'보고 나서 든 마음을 한 줄 적어요. 저절로 저장돼요'},
-   {q:()=>all('.tkWal .syFs button').filter(show)[2],tap:1,after:900,say:'그날의 느낌도 하나 골라요'},
-   {q:'.tkWal .syOpen',say:'처음에는 나만 봐요. 모두에게 보이기를 누르면 다른 러비도 읽어요'},
-   {q:'.tkWal .syFew',wait:3000,say:'같은 공연을 본 다른 사람들의 감상이에요'},
-   {q:'.tkWal .syFew .sayB',tap:1,after:1800,say:'모두 읽기를 눌러 볼게요'},
+   {q:'.tkWal .wTry .wStub',wait:3000,say:'끊은 티켓을 누르면 그 공연으로 다시 들어가요'},
+   {q:'.tkWal .wTry .syTry textarea',type:'앙코르까지 울었다',wait:3000,say:'보고 나서 든 마음을 한 줄 적어요. 평소에는 저절로 저장돼요. 지금은 연습이라 남지 않아요.'},
+   {q:()=>all('.tkWal .wTry .syTry .syFs button').filter(show)[2],tap:1,after:900,say:'그날의 느낌도 하나 골라요'},
+   {q:'.tkWal .wTry .syTry .syOpen',say:'처음에는 나만 봐요. 모두에게 보이기를 누르면 다른 러비도 읽어요. 지금은 연습이라 공개되지 않아요.'},
+   {q:'.tkWal .wTry .syFew',wait:3000,say:'같은 공연을 본 다른 사람들의 감상이에요'},
+   {q:'.tkWal .wTry .syFew .sayB',tap:1,after:1800,say:'모두 읽기를 눌러 볼게요'},
    {q:'#says9 .syL9',wait:2500,say:'감상이 주르륵 나와요. 마음에 드는 말에는 공감을 눌러요'},
    {q:'#says9 .syX',tap:1,after:900,say:'닫고, 이번에는 티켓을 간직해 볼게요'},
-   {q:'.tkWal .wSave',tap:1,after:2400,say:'티켓 저장과 공유예요'},
+   {q:'.tkWal .wTry .wSave',tap:1,after:2400,say:'티켓 저장과 공유예요'},
    {q:'.tkSh img',wait:3000,say:'내가 앉은 자리, 날짜, 적은 한 줄까지 티켓 한 장이 됐어요'},
    {q:'.tkSh .tkSw',wait:500,say:'속마음을 넣을지 뺄지 골라요'},
    {q:'.tkSh .main9',say:'공유를 누르면 이 티켓 그림이 친구에게 가요'},
