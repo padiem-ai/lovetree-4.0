@@ -1,7 +1,8 @@
 // #3213 19 · 20 · 05 · 06 · 21 · 23: 내 메뉴 · 설정 · 종 · 공지사항 · 사용법 · 약관과 정책은 확정 디자인(v7.12)의 차례이고, 설정은 새로 고쳐도 남으며, 있던 기능은 전처럼 된다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { startV5Server, SITE, REQUIRE, page, device, saveTree, auditHitOwners, LANGS5, noThaiFont, Down } from './helpers/v5-server-2840.mjs';
+import { readFileSync } from 'node:fs';
+import { startV5Server, SITE, ROOT, REQUIRE, page, device, saveTree, auditHitOwners, LANGS5, noThaiFont, Down } from './helpers/v5-server-2840.mjs';
 import { skip, launchBrowser } from './helpers/v5-server-2840-browser.mjs';
 import { press51 } from './helpers/v5-server-2840-tree.mjs';
 import { turnTo, setAt, mineRow } from './helpers/v51-mine.mjs';
@@ -23,6 +24,57 @@ const IN = { '이어 보기': 'play', '흐르는 댓글': 'play', '만지는 소
 const sw = async (p, name) => { await setAt(p, IN[name]); return turnTo(p, p.locator('#mine .mnSw', { hasText: name })); };
 const isOn = async (p, name) => (await (await sw(p, name)).getAttribute('aria-pressed')) === 'true';
 const DOTS = '.mnDots button';      // 장을 나타내는 점은 디자인 크기 그대로 둔다. 같은 일을 하는 44px 단추(‹ 앞으로 · 다음 ›)가 양옆에 있다
+// 공지 목록(29개)은 제품 코드의 LIST 에서 읽는다(문구·제품 코드는 바꾸지 않는다)
+const NOTICE_IDS = (() => {
+  const src = readFileSync(ROOT + 'public/v51/mymenu.js', 'utf8').split('LIST=[')[1].split('].map(')[0];
+  return [...src.matchAll(/\['(\d{8}[a-z])'/g)].map((m) => m[1]);
+})();
+// 고정 대기 대신 실제로 선택된 장이 바뀌기를 기다린다(이동 실패·반복·건너뛰기를 그대로 잡는다)
+const waitPage = (p, i) => p.waitForFunction((n) => {
+  const b = document.querySelector('#mine .mnDots [aria-pressed=true]');
+  return !!b && [...b.parentNode.children].indexOf(b) === n;
+}, i, { timeout: 15000 });
+const pageAt = (p) => p.locator('#mine .mnDots [aria-pressed=true]').evaluate((b) => [...b.parentNode.children].indexOf(b));
+const noticeOpen = async (p) => {
+  await p.evaluate(() => Mine.open('notice'));
+  await p.waitForFunction(() => {
+    const d = document.getElementById('mine');
+    return d.open && d.dataset.page === 'notice' && d.querySelectorAll('.mnDots button').length > 1;
+  });
+};
+// 장 점 전부와 양옆 단추의 실제 누름 칸(::after 확장 포함)을 세고, 단추 가장자리의 눌림 주인·겹침·넘침을 본다
+const noticeFoot = async (p) => {
+  const audit = await p.evaluate(auditHitOwners, { within: '#mine', only: '.mnFoot button' });
+  const info = await p.evaluate((rows) => {
+    const d = document.getElementById('mine'), box = d.getBoundingClientRect();
+    const dots = [...d.querySelectorAll('.mnDots button')];
+    const edge = (sel, hit, x) => {
+      const el = d.querySelector(sel), top = document.elementFromPoint(x, hit[1] + hit[3] / 2);
+      return { ok: !!top && (top === el || el.contains(top)), top: top ? top.tagName.toLowerCase() + (typeof top.className === 'string' && top.className ? '.' + top.className.trim().split(/\s+/).join('.') : '') + ' "' + (top.getAttribute('aria-label') || top.textContent || '').trim().slice(0, 20) + '"' : '(없음)' };
+    };
+    const prev = rows[0], next = rows.at(-1), near = 1.5;
+    return {
+      dots: dots.length, shown: dots.filter((b) => b.getClientRects().length).length,
+      prevEdge: prev ? edge('.mnPrev', prev.hit, prev.hit[0] + prev.hit[2] - near) : { ok: false, top: '(없음)' },
+      nextEdge: next ? edge('.mnNext', next.hit, next.hit[0] + near) : { ok: false, top: '(없음)' },
+      overX: document.documentElement.scrollWidth - innerWidth,
+      boxX: d.scrollWidth - d.clientWidth,
+      boxY: d.scrollHeight - d.clientHeight,
+      cut: [...d.querySelectorAll('button,summary,li,p,b,small,span')].filter((e) => e.getClientRects().length && e.clientWidth && (e.scrollWidth > e.clientWidth + 1 || e.getBoundingClientRect().bottom > box.bottom + 0.5 || e.getBoundingClientRect().top < box.top - 0.5)).map((e) => e.textContent.slice(0, 20))
+    };
+  }, audit.rows);
+  return { ...info, checked: audit.rows.length, misses: audit.misses, overlaps: audit.overlaps };
+};
+const assertFoot = async (p, tag) => {
+  const f = await noticeFoot(p);
+  assert.ok(f.shown > 0, tag + ': 장 점 검사 대상이 0개가 아니다');
+  assert.equal(f.dots, f.shown, tag + ': 모든 장 점이 보인다');
+  assert.equal(f.checked, f.shown + 2, tag + ': 표시된 장 점 ' + f.shown + '개 전부와 양옆 단추가 검사 대상이다');
+  assert.deepEqual([f.misses, f.overlaps], [[], []], tag + ': 장 점과 양옆 단추의 실제 누름 칸·겹침');
+  assert.deepEqual([f.prevEdge.ok, f.nextEdge.ok], [true, true], tag + ': 앞으로 오른쪽 ' + f.prevEdge.top + ' / 다음 왼쪽 ' + f.nextEdge.top);
+  assert.deepEqual([f.overX, f.boxX, f.boxY, f.cut], [0, 0, 0, []], tag + ': 가로 넘침과 세로 잘림');
+  return f;
+};
 
 test('#3213 19 · 20 내 메뉴와 설정: 디자인의 차례, 화면 친구는 로고와 같은 값, 고른 것은 새로 고쳐도 남고 실제로 바뀐다', OPT, async (t) => {
   const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 390 }), { p } = dev;
@@ -156,15 +208,17 @@ test('#3213 21 · 23 손님도 도움말 · 공지사항 · 사용법 · 약관�
     rows.push(...rowsHere); if (ytPage < 0 && rowsHere.some(([, t]) => t.includes('유튜브 재생목록이'))) ytPage = turned;
     const next = p.locator('#mine .mnFoot .mnNext');
     if (!await next.count() || !await next.isVisible() || await next.evaluate((b) => b.style.visibility === 'hidden')) break;
-    await next.click(); turned += 1; await p.waitForTimeout(140); assert.ok(turned < 40, '장 넘김이 끝난다');
+    await next.click(); turned += 1; await waitPage(p, turned); assert.ok(turned < 40, '장 넘김이 끝난다');
   }
   assert.ok(turned > 0, '공지사항은 여러 장이고 실제로 넘긴다');
   assert.equal(rows.length, 29, '공지 29개가 모든 장에 있다'); assert.equal(new Set(rows.map(([id]) => id)).size, 29, '같은 공지가 두 장에 나오지 않는다');
+  assert.deepEqual(rows.map(([id]) => id).sort(), [...NOTICE_IDS].sort(), '공지 29개가 누락·중복 없이 모두 있다');
   const told = rows.map(([, t]) => t).join('\n');
   assert.ok(told.indexOf('내 순간이 뮤비가 돼요') > 0 && told.indexOf('내 통계를 그림 한 장으로 자랑해요') > told.indexOf('내 순간이 뮤비가 돼요'), '뮤비와 통계 자랑의 소식이 디자인의 차례로 있다');
   assert.doesNotMatch(told, /초안|4\.1\.\d/, '초안 글과 4.1 의 소식은 없다');
   // [유튜브 재생목록이] 소식이 있는 장으로 되돌아가 그 줄을 실제로 누른다
-  while (turned > ytPage) { await p.locator('#mine .mnFoot .mnPrev').click(); turned -= 1; await p.waitForTimeout(120); }
+  assert.ok(ytPage >= 0, '유튜브 재생목록이 소식을 찾았다');
+  while (turned > ytPage) { await p.locator('#mine .mnFoot .mnPrev').click(); turned -= 1; await waitPage(p, turned); }
   const yt = p.locator('#mine button.mnRow', { hasText: '유튜브 재생목록이' }); await yt.waitFor({ state: 'visible' }); await yt.click(); assert.equal(await p.locator('#mine h2').textContent(), '사용법', '소식을 누르면 그 사용법으로');
   await p.locator('#mine .mnBack').click(); await p.locator('#mine [data-to=policy]').click();
   assert.deepEqual(await p.locator('#mine .mnLi span').allTextContents(), ['이용약관', '개인정보 처리방침', '문의']); assert.doesNotMatch(await p.locator('#mine').innerText(), /초안|14세|저작권/);
@@ -297,5 +351,53 @@ test('#3376 설정: 새로 쓸 때의 속마음 모양을 고르고, [지금 있
   await box.locator('button', { hasText: /^되돌리기$/ }).click();
   await p.waitForFunction(async (key) => { const ex = await ServerApi.extrasNow(key); return (ex?.looks?.memoView || '') === '' && JSON.stringify(ex?.looks?.mv || {}) === JSON.stringify({ setMoment001: ['tv', 'heart'] }); }, key, { timeout: 10000 });
   await p.locator('#mine .mnX').click();
+  assert.deepEqual(dev.errors, []);
+});
+
+test('#3376 공지사항: 네 화면에서 장 점 전부와 양옆 단추 누름 칸, 첫 장·가운데 장·마지막 장 이동, 공지 29개, 설정·사용법 연결', OPT, async (t) => {
+  const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 390 }), { p } = dev;
+  assert.equal(NOTICE_IDS.length, 29, '내 메뉴의 공지 목록은 29개');
+  for (const [lang, width, height] of [['ko', 360, 640], ['ko', 390, 844], ['es', 390, 844], ['ko', 1366, 768]]) {
+    const tag = lang + ' ' + width + '×' + height;
+    await p.setViewportSize({ width, height }); await go(dev, '/v51/?lang=' + lang);
+    await noticeOpen(p);
+    const total = await p.locator('#mine .mnDots button').count();
+    assert.ok(total > 1, tag + ': 장이 여러 개다');
+    assert.equal(await pageAt(p), 0, tag + ': 첫 장');
+    const rows = [];
+    for (let i = 0; i < total; i++) {
+      if (i > 0) { await p.locator('#mine .mnFoot .mnNext').click(); await waitPage(p, i); }
+      assert.equal(await pageAt(p), i, tag + ': ' + (i + 1) + ' 장으로 이동');
+      rows.push(...await p.locator('#mine .mnPg:not([hidden]) .mnRow').evaluateAll((l) => l.map((r) => [r.dataset.notice, r.querySelector('b').textContent.trim()])));
+      const f = await assertFoot(p, tag + ' ' + (i + 1) + ' 장');
+      console.log('# ' + tag + ' ' + (i + 1) + '/' + total + ' 장: 표시 장 점 ' + f.shown + '개, 검사 대상 ' + f.checked + '개, 겹침 ' + f.overlaps.length + ', 누름 어긋남 ' + f.misses.length);
+    }
+    assert.equal(await p.locator('#mine .mnFoot .mnNext').evaluate((b) => b.style.visibility), 'hidden', tag + ': 마지막 장에서는 다음이 감춰진다');
+    assert.equal(rows.length, 29, tag + ': 공지 29개');
+    assert.equal(new Set(rows.map(([id]) => id)).size, 29, tag + ': 중복 없음');
+    assert.deepEqual(rows.map(([id]) => id).sort(), [...NOTICE_IDS].sort(), tag + ': 29개 누락·중복 없음');
+    // 가운데 장 → 다음 → 앞으로 → 첫 장: 장 점과 양옆 단추로 오간다
+    const mid = Math.floor(total / 2);
+    await p.locator('#mine .mnDots button').nth(mid).click(); await waitPage(p, mid);
+    assert.equal(await pageAt(p), mid, tag + ': 가운데 장'); await assertFoot(p, tag + ' 가운데 장');
+    await p.locator('#mine .mnFoot .mnNext').click(); await waitPage(p, mid + 1);
+    assert.equal(await pageAt(p), mid + 1, tag + ': 가운데에서 다음 장');
+    await p.locator('#mine .mnFoot .mnPrev').click(); await waitPage(p, mid);
+    assert.equal(await pageAt(p), mid, tag + ': 앞으로 단추로 복귀');
+    await p.locator('#mine .mnDots button').first().click(); await waitPage(p, 0);
+    assert.equal(await pageAt(p), 0, tag + ': 첫 장 복귀');
+    // 설정 · 사용법 연결: 그 공지가 있는 장까지 실제로 넘어가 누른다
+    for (const [id, to] of [['20261226b', 'set'], ['20261224b', 'use']]) {
+      await noticeOpen(p);
+      let found = false;
+      for (let i = 0; i < total; i++) {
+        const row = p.locator('#mine .mnRow[data-notice="' + id + '"]');
+        if (await row.isVisible()) { await row.click(); found = true; break; }
+        if (i < total - 1) { await p.locator('#mine .mnFoot .mnNext').click(); await waitPage(p, i + 1); }
+      }
+      assert.ok(found, tag + ': ' + id + ' 공지를 찾았다');
+      assert.equal(await p.evaluate(() => document.getElementById('mine').dataset.page), to, tag + ': ' + id + ' → ' + to);
+    }
+  }
   assert.deepEqual(dev.errors, []);
 });
