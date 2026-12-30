@@ -381,7 +381,7 @@ export function setup(a) {
     kind9.hidden = !shapeUi.open; kind9.replaceChildren(...(shapeUi.open ? [MemoLook.kinds(st, () => { drawLook(); paintShapeMemo(); })] : []));
     MemoLook.wear(note, st.now[0], st.now[1]);
   }
-  foot.append(stampB, shape9, padBig, tearB, trayB, done); note.append(times, pad, said, kind9, foot);
+  const tools = el('span', 'pkNoteTools'); tools.append(stampB, shape9, padBig, tearB, trayB); foot.append(tools, done); note.append(times, pad, said, kind9, foot);
   let owed = '', late = 0, ticks = [], base = ''; const clock = (t) => cutTime(Math.max(0, Math.floor(t))), secNow = () => (a.screen.on ? a.screen.time : now()?.start || 0);
   // loan: 넓은 화면에서 쓰다 만 글. 폭이 바뀌어 넘어오면 끝줄에 얹어 보이고, 이어 쓰기 전에는 저장하지 않는다
   let loan = null; const lent = (m) => (loan && loan.k === m?.momentKey ? loan.text : ''), whole = (m) => [String(m.memo || ''), lent(m)].filter(Boolean).join('\n');

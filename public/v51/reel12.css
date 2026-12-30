@@ -394,3 +394,14 @@
 @media(min-width:761px) and (min-height:601px){#reel #rlCard #rlTop#rlTop{min-width:0}}
 @media(min-width:761px) and (min-height:601px) and (max-width:1000px){#reel:has(#rlPanel:not([hidden])) #rlCard.tall #rlLine{display:none}}
 #rlPanel .talkBody p.cut{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden}
+
+/* #3376 가로 순간: 11판은 보이는 단추 수만큼 열을 내린다. 짧은 화면에서는 마지막 단추가 화면 밖으로 나가지 않는 만큼만 내린다. */
+@media(min-width:761px) and (min-height:701px){
+ #reel #rlCard#rlCard:not(.tall){--rlDeskPad:calc(max(17px,((100dvh - 64px - var(--w9)*.5625 - 122px)/2)) + var(--rlDeskExtra,0px));padding-top:var(--rlDeskPad)}
+ #reel #rlCard:has(#rlAsk:not([hidden])),#reel #rlCard:has(#rlFull:not([hidden])){--n9:8}
+ #reel #rlCard:has(#rlAsk:not([hidden])):has(#rlFull:not([hidden])){--n9:9}
+ #reel #rlCard:not(.tall) #rlActs#rlActs,#reel #rlCard:not(.tall) #rlActs#rlActs:has(#rlAsk:not([hidden])){transform:translateY(min(max(0px,calc(var(--n9,7)*(clamp(34px,5.2vh,50px) + 22px + clamp(0px,.7vh,10px)) - var(--w9)*.5625)),max(0px,calc(100cqh - var(--rlDeskPad) - var(--w9)*.5625 - 8px))))}
+}
+
+/* 넓은 머리줄(1600px부터 76px, 평소 64px)의 절반만큼 가운데 자리를 보정한다. */
+@media(min-width:1600px) and (min-height:701px){#reel #rlCard#rlCard:not(.tall){--rlDeskExtra:6px}}
