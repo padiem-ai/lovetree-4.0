@@ -56,6 +56,8 @@ const Share=(()=>{
   const takeBox=$('shareTake');
   if(takeBox)takeBox.hidden=!(tree.key&&!tree.mine&&!tree.mix&&!tree.draft&&!play&&!$('treePage').hidden&&typeof TreePage==='object'&&TreePage.tree===tree);
   if(!tree.key&&!play)return;
+  if(play&&Lang.now==='ko')box.classList.add('playShare');
+  else box.classList.remove('playShare');
   const items=tree.moments.filter(m=>!m.out),canShape=Cheer.sends(tree)||!!form;
   const f=form&&Cheer.marks(tree).at(-1)?form:'';
   const done=f?Cheer.marks(tree).at(-1):null,line=done?done.days?T('inNDays2',{n:done.k,d:done.days}):T('momentCount',done.k):'',name=line||(play&&Arcade.displayName(tree.play))||tree.name;
@@ -160,6 +162,7 @@ const Share=(()=>{
  }
  // #3376: 이미 만든 주소 하나(이야기책)를 이 창으로 보낸다. 서버에 새로 남기는 것은 없다. 그림은 보여 주기만 하고 저장하는 단추는 두지 않는다.
  async function link({url,name,draw,say=[],note=''}){
+  box.classList.remove('playShare');
   clearTimeout(wait);hideFail();hideLink();sayRange(null);Invite.fill({story:say});if(typeof Storybook==='object')Storybook.shared(null);
   for(const id of ['shareMemo','shareForms','formPick','shareSave','shareTake'])$(id).hidden=true;
   const w=now={tree:{moments:[]},name,url,pic:null,sid:'',told:'',ready:true,loading:false,sending:0};paintRevoke();

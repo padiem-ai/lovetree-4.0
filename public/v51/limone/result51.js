@@ -65,9 +65,30 @@ const make=button('yes small','',()=>{const t=TreePage.tree;if(!t?.play)return;T
 make.id='treeMake';make.hidden=true;$('treeSend').before(make);
 const small=matchMedia('(max-width:760px)'),tight=matchMedia('(max-width:1000px)');
 const plant=$('treePlant'),home=plant.nextSibling,top=plant.parentNode;      // 좁은 폭에서는 그림판 아래로 내려 단추 줄이 한 줄이 된다
+// 휴대폰 끝 화면에서는 영상 자체를 옮기지 않는다. 이름과 보기 단추는 영상 위, 다시 하기 줄은 영상 아래다.
+const heading=el('header'),outcome=$('treeOutcome'),view=$('seeView');
+heading.id='endHeading';
+function seatEnd(low){
+ if(low===!!heading.parentNode)return;
+ if(low){
+  // 전체 화면과 대체 보기 모두 #see 안에 있는 같은 단추로 닫는다.
+  $('see').prepend(heading);
+  heading.append($('treeBack'),$('treeName'),view);
+  $('see').after(top);
+  stage.after(outcome)
+ }else{
+  $('see').before(top);
+  $('seeStage').append(view);
+  // 넓게 시작하면 휴대폰 모듈이 이름 뒤에 묶음 단추를 뒤늦게 붙일 수 있다.
+  top.prepend(...heading.children);
+  $('treeWho').after(outcome);
+  heading.remove()
+ }
+}
 function frame(tree){
  offer(!!(tree?.play&&Arcade.idOf(tree.play)));
  const over=!!(tree?.made&&tree.draft&&tree.play),can=over&&!!globalThis.Packs51?.can(tree);page.classList.toggle('ended',over);make.hidden=!over;
+ seatEnd(!!(over&&small.matches&&!document.documentElement.hasAttribute('data-embed')));
  if(over&&tight.matches){if(plant.parentNode===top)$('seeTree').append(plant)}else if(plant.parentNode!==top)top.insertBefore(plant,home?.parentNode===top?home:null);      // 휴대폰에서는 뒤 단추가 댓글 아래로 옮겨 가 있다
  if(!over)return;if(ko())$('treeAgain').textContent=T('re_again');make.textContent=can?T(small.matches?'rm_go':'rm_go2'):'+ '+T('makeWithMyVideo')
 }
