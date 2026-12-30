@@ -149,9 +149,23 @@ test('#3213 21 · 23 손님도 도움말 · 공지사항 · 사용법 · 약관�
   await go(g); await p.evaluate(() => Mine.open('help'));
   assert.deepEqual(await p.locator('#mine .mnLi span').allTextContents(), ['눌러서 배우기', '사용법', '사용 설명서 한곳에서 보기', '공지사항', '문의', '약관과 정책']);
   await p.locator('#mine [data-to=notice]').click(); assert.equal(await p.locator('#mine h2').textContent(), '공지사항');
-  const told = await p.locator('#mine').innerText(); assert.ok(told.indexOf('내 순간이 뮤비가 돼요') > 0 && told.indexOf('내 통계를 그림 한 장으로 자랑해요') > told.indexOf('내 순간이 뮤비가 돼요'), '뮤비와 통계 자랑의 소식이 디자인의 차례로 있다');
+  // 공지사항은 장으로 나뉜다. 보이는 장의 글만 읽으면 순서를 알 수 없으므로, 실제 [다음]으로 끝까지 넘기며 모든 장의 줄을 모은다
+  const rows = []; let turned = 0, ytPage = -1;
+  for (;;) {
+    const rowsHere = await p.locator('#mine .mnPg:not([hidden]) .mnRow').evaluateAll((l) => l.map((r) => [r.dataset.notice, r.querySelector('b').textContent.trim()]));
+    rows.push(...rowsHere); if (ytPage < 0 && rowsHere.some(([, t]) => t.includes('유튜브 재생목록이'))) ytPage = turned;
+    const next = p.locator('#mine .mnFoot .mnNext');
+    if (!await next.count() || !await next.isVisible() || await next.evaluate((b) => b.style.visibility === 'hidden')) break;
+    await next.click(); turned += 1; await p.waitForTimeout(140); assert.ok(turned < 40, '장 넘김이 끝난다');
+  }
+  assert.ok(turned > 0, '공지사항은 여러 장이고 실제로 넘긴다');
+  assert.equal(rows.length, 29, '공지 29개가 모든 장에 있다'); assert.equal(new Set(rows.map(([id]) => id)).size, 29, '같은 공지가 두 장에 나오지 않는다');
+  const told = rows.map(([, t]) => t).join('\n');
+  assert.ok(told.indexOf('내 순간이 뮤비가 돼요') > 0 && told.indexOf('내 통계를 그림 한 장으로 자랑해요') > told.indexOf('내 순간이 뮤비가 돼요'), '뮤비와 통계 자랑의 소식이 디자인의 차례로 있다');
   assert.doesNotMatch(told, /초안|4\.1\.\d/, '초안 글과 4.1 의 소식은 없다');
-  await p.locator('#mine button.mnRow', { hasText: '유튜브 재생목록이' }).click(); assert.equal(await p.locator('#mine h2').textContent(), '사용법', '소식을 누르면 그 사용법으로');
+  // [유튜브 재생목록이] 소식이 있는 장으로 되돌아가 그 줄을 실제로 누른다
+  while (turned > ytPage) { await p.locator('#mine .mnFoot .mnPrev').click(); turned -= 1; await p.waitForTimeout(120); }
+  const yt = p.locator('#mine button.mnRow', { hasText: '유튜브 재생목록이' }); await yt.waitFor({ state: 'visible' }); await yt.click(); assert.equal(await p.locator('#mine h2').textContent(), '사용법', '소식을 누르면 그 사용법으로');
   await p.locator('#mine .mnBack').click(); await p.locator('#mine [data-to=policy]').click();
   assert.deepEqual(await p.locator('#mine .mnLi span').allTextContents(), ['이용약관', '개인정보 처리방침', '문의']); assert.doesNotMatch(await p.locator('#mine').innerText(), /초안|14세|저작권/);
   await p.locator('#mine [data-ask]').click(); await p.locator('#myFeedback[open]').waitFor(); assert.equal(await p.evaluate(() => Mine.on), false);
