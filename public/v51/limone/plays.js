@@ -3,9 +3,7 @@
 //   예전 주소 /v51/door?p= · ?g= · ?who= · ?play= 와 새 주소의 같은 물음은 편(packs.js)과 놀이판이 그대로 연다.
 import {PACKS,WHO} from './packs-index.mjs';
 import {cards,cats,catName} from './playcard.js';
-import {PW} from './play-words.js';
-import {sheet} from '/v5/limone/shapes.js';
-document.adoptedStyleSheets=[...document.adoptedStyleSheets,await sheet('/v51/limone/playcard51.css','/v51/plays.css')];
+import {PW,hasPack,packPicture} from './play-words.js';
 const {el,button}=LT,page=document.getElementById('plays'),chipRow=document.getElementById('plChips'),body=document.getElementById('plBody'),ENOUGH=5;
 let built='',turn=0;
 const cur=()=>cats.find(c=>c.id===new URLSearchParams(location.search).get('c'))||null;
@@ -53,7 +51,7 @@ function groups(){
   for(const b of labels.children)b.setAttribute('aria-pressed',String(b.dataset.label===label));
   const all=Object.entries(WHO).filter(([k,w])=>!w.of&&mine(k).length&&(!word||w.n.toLowerCase().replace(/\s/g,'').includes(word))&&(!label||(w.a||'rest')===label)).map(([k,w],i)=>({k,w,i,n:mine(k).reduce((a,p)=>a+(people.get(p.p)||0),0)})).sort((a,b)=>b.n-a.n||a.i-b.i);
   r.replaceChildren(...all.map((x,i)=>{
-   const b=button('pkWho','',()=>Packs51.lobby('',x.k)),im=el('img'),f=el('span'),box=el('u');b.dataset.who=x.k;im.alt='';im.draggable=false;im.src=Packs51.src({id:x.w.face});
+   const b=button('pkWho','',()=>Plays51.play(x.k,'who')),im=el('img'),f=el('span'),box=el('u');b.dataset.who=x.k;im.alt='';im.draggable=false;im.src=packPicture({id:x.w.face});
    f.append(im);box.append(f);if(x.n>=ENOUGH&&i<3)box.append(el('i','',String(i+1)));b.append(box,el('b','',x.w.n),el('small','',T('pk_games',mine(x.k).length)));return b}))
  };
  fill();s.querySelector('header').append(seek);rail(r);
@@ -93,7 +91,7 @@ export function draw(){
   if(c){const g=el('div','rail');body.replaceChildren(lane('',catName(c),g));g.append(...cards(c.ids));rail(g)}
   else{
    const all=el('div','plCards');all.append(...(Lang.now==='ko'?tops():[]),...cards(cats.flatMap(x=>x.ids)));
-   body.replaceChildren(...(Packs51.has('laugh')?[groups()]:[]),lane('plEvery',T('plays'),all))
+   body.replaceChildren(...(hasPack('laugh')?[groups()]:[]),lane('plEvery',T('plays'),all))
   }
   page.scrollTop=0
  }

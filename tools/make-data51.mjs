@@ -83,6 +83,14 @@ const Data51 = {
   loaded: () => !!bp
 };
 globalThis.Data51 = Data51;
+// 대문 그림에만 쓸 사본. 트리의 실제 순간·전체 읽음 표시는 건드리지 않는다.
+export function pictured(tree, art) {
+  const key = tree.boardId;
+  if (!key || tree.full) return tree;
+  const rest = art[key].map(([id, note, shape, vertical, at, start, end, hit], i) =>
+    mk51(key, [id, start, end, hit, note, shape, vertical, at], i + 3, {}));
+  return { ...tree, moments: tree.moments.concat(rest) };
+}
 `;
 
 const boards51 = `// #3194: 트리 열 때 자료 — 새 35 트리의 순간 전체 · 영상 제목. 디자인 v7.9(3ae52a9b) boards2·titles2 에서 뽑았다.

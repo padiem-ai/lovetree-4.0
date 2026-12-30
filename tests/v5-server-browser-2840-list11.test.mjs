@@ -74,6 +74,46 @@ test('#3376 찾기: 다른 이름으로 불러도 같은 것을 찾는다', opts
   assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); assert.deepEqual(dev.errors, []);
 });
 
+test('#3135 등록이 늦어도 메뉴로 간 트리와 순간을 한 칸씩 돌아온다', opts, async t => {
+  const dev = await start(t, 1366), { p } = dev;
+  const engine = Promise.withResolvers();
+  try {
+    await p.route(/\/limone\/(?:_\w+\.)?door\.js/, async route => { await engine.promise; await route.continue(); });
+    await dev.go('/v51/');
+    await until(p, () => document.documentElement.classList.contains('up'));
+    await p.locator('#menu [data-do=trees]').click({ timeout: 3500 });
+    const trees = await path(p);
+    await p.locator('#menu [data-do=browse]').click({ timeout: 3500 });
+    engine.resolve();
+    await until(p, () => location.pathname === '/v51/moments' && !document.getElementById('moments').hidden);
+    await p.goBack();
+    assert.deepEqual([trees, await path(p)], ['/v51/trees', '/v51/trees'], '기대값: 첫 방문을 다음 누름으로 덮지 않는다');
+    assert.ok(await p.locator('#treesPage').isVisible());
+    await p.goBack();
+    assert.equal(await path(p), '/v51/');
+    assert.deepEqual(dev.errors, []);
+  } finally { engine.resolve(); await dev.ctx.close(); }
+});
+
+test('#3135 창 두 겹은 뒤로 한 번에 맨 위 하나만 닫는다', opts, async t => {
+  const dev = await start(t, 390), { p } = dev;
+  await dev.go('/v51/trees');
+  await until(p, () => document.documentElement.classList.contains('up'));
+  await p.evaluate(() => {
+    const top = document.createElement('dialog'), under = document.createElement('dialog');
+    top.id = 'topProbe'; under.id = 'underProbe';
+    document.body.append(top, under);
+    under.showModal(); top.showModal();
+  });
+  await p.goBack();
+  assert.deepEqual(await p.locator('dialog[open]').evaluateAll(nodes => nodes.map(n => n.id)), ['underProbe'], '기대값: 문서 차례가 아니라 나중에 연 창만 닫는다');
+  assert.equal(await path(p), '/v51/trees');
+  await p.goBack();
+  assert.equal(await p.locator('dialog[open]').count(), 0);
+  assert.equal(await path(p), '/v51/trees');
+  assert.deepEqual(dev.errors, []);
+});
+
 test('#3376 뒤로 가기: 창이 떠 있으면 창만 닫고, 어느 화면에서든 한 번에 하나씩 거슬러 처음 자리까지 간다', opts, async (t) => {
   const dev = await start(t, 390), { p } = dev;
   await dev.go('/v51/'); await until(p, () => document.documentElement.classList.contains('up'));

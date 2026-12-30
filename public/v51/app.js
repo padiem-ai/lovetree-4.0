@@ -147,8 +147,12 @@ const LT=(()=>{
  //   왜 들어와야 하는지 한 줄(디자인 11판). 글이 한국어뿐이라 다른 말에서는 [로그인]만 보인다
  const WHY={'/space':['나의 공간','담은 순간과 트리가 여기에 모여요'],'/trees':['누군가의 트리','들어오면 다른 러비들의 트리를 볼 수 있어요'],'/moments':['러비들이 멈춘 순간','들어오면 이어서 볼 수 있어요'],'/lovees':['러비들','들어오면 나와 닮은 러비를 만날 수 있어요']};
  const joinTo=path=>{join({next:path,run:async()=>({path})});const w=Lang.now==='ko'&&WHY[path];if(w){$('joinName').textContent=w[0];$('joinSay').textContent=w[1]}};
- function go(path,opt){history.pushState({inside:true,...(opt?.from?{from:opt.from}:{})},'',at(path));show(opt)}
- function swap(path,opt){history.replaceState({inside:true,...(opt?.from?{from:opt.from}:{})},'',at(path));show(opt)}
+ function go(path,opt){
+   if(globalThis.Door?.defer?.(()=>go(path,opt),path))return;
+   history.pushState({inside:true,...(opt?.from?{from:opt.from}:{})},'',at(path));show(opt)}
+ function swap(path,opt){
+   if(globalThis.Door?.defer?.(()=>swap(path,opt),path))return;
+   history.replaceState({inside:true,...(opt?.from?{from:opt.from}:{})},'',at(path));show(opt)}
  // 머리줄의 회원 단추는 사람 모양 선 그림이다(디자인 v7.12). 로그인했을 때만 보인다
  function meFace(){
    const b=$('meGo');if(b&&!b.firstElementChild)b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4.1"/><path d="M4.3 20.5a7.7 7.7 0 0 1 15.4 0"/></svg>'
@@ -209,8 +213,8 @@ const LT=(()=>{
    if(Composer.on&&Composer.step()){history.pushState({inside:true,compose:true},'',location.href);return}
    document.querySelectorAll('dialog[open]').forEach(d=>d.close());
    Composer.shut();Planting.shut();
-   if(history.state?.arcade&&Arcade.back()){after=null;return}
-   Arcade.shut();
+   if(history.state?.arcade&&globalThis.Arcade?.back()){after=null;return}
+   globalThis.Arcade?.shut();
    const opt=after||{};after=null;show(opt)
  });
  async function copy(url){
@@ -433,10 +437,15 @@ const LT=(()=>{
    u.searchParams.delete('loginNotice');history.replaceState(history.state,'',u.pathname+u.search+u.hash);
    if(!Store.nick)toast(T(why==='cancel'?'loginCancelled':'loginFailed'),[T('logIn'),()=>login()])
  }
- async function begin(){
+ async function begin(appearance){
    Places.mount();paintLight();   if(history.state?.compose||history.state?.big||history.state?.arcade)history.replaceState({inside:!!history.state.inside&&!history.state.root},'',location.href);
    let pending=false;
-   try{await Store.load()}catch(e){pending=e?.code==='account_delete_pending'&&typeof MyData==='object';if(!pending)toast(T('cantOpenYourSpace'))}
+   // 대문 꾸밈과 회원 확인은 함께 시작하되, 둘 다 끝나기 전에는 화면을 열지 않는다.
+   const loaded=Store.load().catch(e=>{
+     pending=e?.code==='account_delete_pending'&&typeof MyData==='object';
+     if(!pending)toast(T('cantOpenYourSpace'))
+   });
+   await Promise.all([appearance,loaded]);
    if(typeof ServerApi!=='undefined'&&ServerApi.trouble&&ServerApi.trouble()){showLoadFail();return}
    // 2 연결: 4.x 로그인에서 돌아왔다. 떠나기 전 자리로 가고, 담아 둔 초안이 있으면 함께 심는다.
    const back=account.back();

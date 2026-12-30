@@ -3,15 +3,21 @@
 //   그림 안의 빈칸에는 내가 담은 순간과 내가 고른 사람의 순간만 사진으로 넣고, 모자란 칸은 친구가 채운다.
 import {HOW} from './play-words.js';
 import {boards,moments} from '/v5/limone/data.js';
-import {MENU,catalog} from '/v5/limone/arcade.js';
+import {menu,games} from './play-index.mjs';
+const gameName=id=>{
+ const game=games[id];
+ if(!game)return '';
+ const key=Lang.now==='ko'?game.ko:game.key;
+ return key?T(key):game.title
+};
 const {el,button}=LT,PALS=Brand.ids;
-export const cats=MENU.map(([id,key,ids])=>({id,key,ids:ids.filter(x=>catalog.has(x))}));
+export const cats=menu.map(([id,key,ids])=>({id,key,ids}));
 export const catName=c=>T(c.key);
 // ---------- 놀이 상자 일곱 ----------
 const TINT={crush:'#ff9dbb',scene:'#a9b8ff',laugh:'#ffc861',quiz:'#8fdcc0',back:'#d3b3ff',talk:'#8fd0ff',together:'#ffb08f'};
-const cat=id=>()=>LT.go('/play?c='+id),play=id=>()=>Arcade.open(id);
+const cat=id=>()=>LT.go('/play?c='+id),play=id=>()=>Plays51.play(id);
 // [열쇠, 친구]. 이름과 가는 곳은 분류의 것 그대로다(위의 칩과 같은 이름). 러비톡만 그 놀이를 바로 연다.
-const BOX=[['crush','heart'],['scene','sleep'],['laugh','laugh'],['quiz','glasses'],['back','rewind'],['talk','phones',()=>Arcade.name('talk'),play('talk')],['together','wave']].map(([k,pal,name,act])=>[k,pal,name||(()=>catName(cats.find(c=>c.id===k))),act||cat(k)]);
+const BOX=[['crush','heart'],['scene','sleep'],['laugh','laugh'],['quiz','glasses'],['back','rewind'],['talk','phones',()=>gameName('talk'),play('talk')],['together','wave']].map(([k,pal,name,act])=>[k,pal,name||(()=>catName(cats.find(c=>c.id===k))),act||cat(k)]);
 export function boxes(){
  const n=el('nav','pboxes');n.setAttribute('aria-label',T('plays'));
  for(const [k,pal,name,act] of BOX){const b=button('','',act),s=el('span','pal'),i=el('img','bxPal');b.dataset.box=k;i.alt='';i.src='/v5/lemon/'+pal+'.png';s.style.setProperty('--c',TINT[k]);s.append(i);b.append(s,name());n.append(b)}
@@ -70,16 +76,15 @@ async function art(b,p,id){
 const HUE=['#ff9dbb','#a9b8ff','#ffc861','#8fdcc0','#d3b3ff','#8fd0ff','#ffb08f'];
 function pal(p,n){const i=el('img');p.style.setProperty('--c',HUE[n%7]);i.src='/v5/lemon/'+PALS[n*3%PALS.length]+'.png';i.alt='';p.replaceChildren(i)}
 // 11판: 놀이 열두 가지는 그 놀이가 어떤 모양인지 보이는 그림 한 장(/v51/limone/play/)을 쓴다.
-const SHOTS=new Set(['whothis','first','cup','kin','binge','yeo','laugh','v','past','talk','stop','relay']);
-function shot(p,id){const i=el('img');i.src='/v51/limone/play/'+id+'.webp';i.alt='';i.decoding='async';p.append(i)}
+function shot(p,id){const i=el('img');i.src=games[id].shot;i.alt='';i.decoding='async';p.append(i)}
 // 놀이 카드 여러 장: 그림이 따로 없는 놀이는 차례대로 다른 친구가 선다.
 export function cards(ids){
  let turn=0;
- return ids.filter(id=>Arcade.name(id)).map(id=>{
-  const w=el('div','playWrap'),b=button('vCard pile gameCard','',()=>Arcade.open(id)),p=el('span',SHOTS.has(id)?'vPic shot':ART[id]?'vPic art':'vPic pal');b.dataset.game=id;b.append(p);
-  if(SHOTS.has(id)){shot(p,id);b.classList.add('in')}
+ return ids.filter(gameName).map(id=>{
+  const w=el('div','playWrap'),b=button('vCard pile gameCard','',play(id)),p=el('span',games[id].shot?'vPic shot':ART[id]?'vPic art':'vPic pal');b.dataset.game=id;b.append(p);
+  if(games[id].shot){shot(p,id);b.classList.add('in')}
   else if(ART[id]){p.dataset.art=ART[id];void art(b,p,id)}else{pal(p,turn++);b.classList.add('in')}
-  b.append(el('strong','',Arcade.name(id)),el('small','',Lang.now==='ko'&&HOW[id]||leaves(id)));
-  const plus=button('makePlus','+',e=>{e.stopPropagation();Arcade.make(id)},T('makeWithMyVideo'));plus.dataset.make=id;w.append(b,plus);return w
+  b.append(el('strong','',gameName(id)),el('small','',Lang.now==='ko'&&HOW[id]||leaves(id)));
+  const plus=button('makePlus','+',e=>{e.stopPropagation();Plays51.play(id,'make')},T('makeWithMyVideo'));plus.dataset.make=id;w.append(b,plus);return w
  })
 }

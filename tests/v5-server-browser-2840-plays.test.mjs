@@ -445,3 +445,452 @@ test('#3376 러비톡의 첫 화면: 시연이 돌고, 이름으로 찾아 고�
     assert.ok(await box(p).locator('#invite').evaluate((e) => e.classList.contains('yes'))); assert.deepEqual(g.errors, []); await g.ctx.close();
   }
 });
+// #3135: 목록 파일과 실행 등록을 각각 붙잡는다. 등록보다 먼저 뜬 카드도 실제 단추여야 한다.
+test('#3135 놀이를 누른 즉시 준비 표시, 등록 전 목록과 한 번만 열기, 뒤로 가기와 메뉴 이동 취소', OPT, async t => {
+  const { server, browser } = await start(t);
+  for (const action of ['open', 'back', 'menu']) {
+    const width = action === 'menu' ? 1366 : 390;
+    const { ctx, p, errors } = await page(browser, server.origin, { width });
+    const engine = Promise.withResolvers(), list = Promise.withResolvers();
+    const style = Promise.withResolvers(), started = Promise.withResolvers();
+    try {
+      await p.route(/\/limone\/(?:_\w+\.)?door\.js/, async route => {
+        await engine.promise;
+        await route.continue();
+      });
+      await p.route(/\/limone\/(?:_\w+\.)?plays\.js/, async route => {
+        await list.promise;
+        await route.continue();
+      });
+      await p.route(/\/limone\/(?:_\w+\.)?door-show\.css/, async route => {
+        started.resolve();
+        await style.promise;
+        await route.continue();
+      });
+      await p.goto(server.origin + '/v51/', { waitUntil: 'commit' });
+      await up(p);
+      await started.promise;
+      const n = await p.evaluate(() => history.length);
+      await p.locator('#menu [data-do=games]').dblclick();
+      assert.equal(new URL(p.url()).pathname, '/v51/play', '기대값: 실행 등록을 기다리지 않고 바로 놀이 화면으로 바뀐다');
+      assert.equal(await p.evaluate(() => history.length), n + 1, '기대값: 두 번 눌러도 이동은 한 번');
+      const status = p.locator('#plBody > .brNone[role=status]');
+      assert.ok(await status.isVisible() && (await status.innerText()).trim(), '기대값: 목록을 받기 전부터 불러오는 중 표시가 보인다');
+      list.resolve();
+      await onPlay(p);
+      assert.equal(await status.isVisible(), false);
+      assert.deepEqual(await texts(p, '#plBody .gameCard strong'), NAMES, '기대값: 등록 전에 원래 이름과 차례 그대로');
+      style.resolve();
+      await until(p, () => !document.getElementById('door').shadowRoot.getElementById('vipShow').classList.contains('wait'));
+      assert.equal(await p.locator('main#plays').evaluate(e => getComputedStyle(e).position), 'absolute', '기대값: 대문 꾸밈이 늦게 와도 목록의 스크롤 자리가 남는다');
+      await until(p, () => !!globalThis.Arcade);
+      await p.evaluate(() => {
+        const start = Arcade.open;
+        window.openedGames = [];
+        Arcade.open = (...args) => { window.openedGames.push(args[0]); return start(...args); };
+      });
+      const card = p.locator('#plBody [data-game=laugh]');
+      if (width === 390) { await card.tap(); await card.tap(); } else await card.dblclick();
+      assert.deepEqual(await p.evaluate(() => window.openedGames), [], '기대값: 편과 놀이의 등록을 기다린다');
+      if (action === 'back') await p.goBack();
+      if (action === 'menu') await p.locator('#menu [data-do=top]').click();
+      if (action !== 'open') await p.waitForURL('**/v51/');
+      engine.resolve();
+      await until(p, () => !!document.getElementById('door').shadowRoot.querySelector('#shapeGrid')?.shadowRoot);
+      if (action === 'open') {
+        await box(p).locator('.pk[data-p]').first().waitFor();
+        assert.equal(await box(p).locator('#dialogTitle').innerText(), '어디까지 버텨?');
+        await p.goBack();
+        await until(p, () => !Arcade.on);
+        await onPlay(p);
+      }
+      assert.deepEqual(await p.evaluate(() => window.openedGames), action === 'open' ? ['laugh'] : [], '기대값: 같은 놀이 한 번, 다른 화면으로 떠났으면 열지 않는다');
+      assert.equal(await p.evaluate(() => Arcade.on), false);
+      assert.deepEqual(errors, []);
+    } finally {
+      style.resolve();
+      list.resolve();
+      engine.resolve();
+      await ctx.close();
+    }
+  }
+});
+
+test('#3135 등록 뒤에도 놀이 자료를 받는 동안은 마지막으로 고른 창만 열고, 떠나면 이력과 오류도 남기지 않는다', OPT, async t => {
+  const { server, browser } = await start(t);
+  for (const [game, file, action] of [
+    ['talk', 'talk51.js', 'back'], ['talk', 'packs-data.mjs', 'home'],
+    ['whothis', 'faces51.mjs', 'return'], ['talk', 'talk51.js', 'switch'],
+    ['talk', 'talk51.js', 'error'], ['talk', 'talk51.js', 'repeat'],
+  ]) await t.test(`${game} ${file} ${action}`, async () => {
+    const { ctx, p, errors } = await page(browser, server.origin, { width: 1366 });
+    const engine = Promise.withResolvers(), gate = Promise.withResolvers();
+    try {
+      await p.route(/\/limone\/(?:_\w+\.)?door\.js/, async r => { await engine.promise; await r.continue(); });
+      await p.route(url => url.pathname.endsWith(file), async r => {
+        await gate.promise;
+        if (action === 'error') await r.abort(); else await r.continue();
+      });
+      await p.goto(server.origin + '/v51/', { waitUntil: 'commit' });
+      await up(p);
+      const games = p.locator('#menu [data-do=games]'), card = p.locator(`#plBody [data-game=${game}]`);
+      await games.click();
+      await onPlay(p);
+      const requested = p.waitForRequest(r => new URL(r.url()).pathname.endsWith(file));
+      await card.click();
+      assert.equal(await p.evaluate(() => !!globalThis.Packs51), false, '등록 전에 선택');
+      engine.resolve();
+      await requested;
+      assert.equal(await p.evaluate(() => Arcade.on), false, '자료가 오기 전에는 창이 없다');
+      await box(p).evaluate(panel => {
+        window.lobbies = 0;
+        new MutationObserver(changes => {
+          for (const c of changes) for (const el of c.addedNodes) if (el.matches?.('.findBox')) window.lobbies++;
+        }).observe(panel, { childList: true });
+      });
+      if (action === 'back' || action === 'return') await p.goBack();
+      if (action === 'home' || action === 'error') await p.locator('#menu [data-do=top]').click();
+      if (action === 'return') { await p.waitForURL('**/v51/'); await games.click(); await onPlay(p); }
+      if (action === 'switch') {
+        await p.locator('#plBody [data-game=laugh]').click();
+        await box(p).locator('.pk[data-p]').first().waitFor();
+      }
+      if (action === 'repeat') await card.click();
+      const path = ['back', 'home', 'error'].includes(action) ? '/v51/' : '/v51/play';
+      await p.waitForURL('**' + path);
+      const before = await p.evaluate(() => history.length);
+      gate.resolve();
+      // 같은 모듈의 평가와 그 뒤에 이어지는 창 열기까지 기다린다. 전송 완료만으로는 이르다.
+      const result = await p.evaluate(async game => {
+        const files = game === 'talk' ? ['talk51.js', 'packs-data.mjs', 'packs-more.mjs', 'packs-fan.mjs'] : ['faces51.mjs'];
+        const loaded = await Promise.allSettled(files.map(f => import('/v51/limone/' + f)));
+        await new Promise(requestAnimationFrame);
+        return { failed: loaded.filter(r => r.status === 'rejected').length, lobbies: window.lobbies,
+          open: Arcade.on, arcade: !!history.state?.arcade, length: history.length, retry: !!document.querySelector('#toast button') };
+      }, game);
+      const open = action === 'switch' || action === 'repeat';
+      assert.deepEqual(result, { failed: Number(action === 'error'), lobbies: Number(open), open, arcade: open,
+        length: before + Number(action === 'repeat'), retry: false });
+      if (open) {
+        assert.ok(await box(p).locator(action === 'switch' ? '.pk[data-p]' : '.tkBox .pk[data-k]').first().isVisible());
+        await p.goBack();
+        await until(p, () => !Arcade.on);
+        await onPlay(p);
+      }
+      assert.deepEqual(errors, []);
+    } finally {
+      engine.resolve();
+      gate.resolve();
+      await ctx.close();
+    }
+  });
+});
+
+test('#3135 대문에서 놀이판이 보이기 시작해도 직접 열기는 등록 완료까지 기다린다', OPT, async t => {
+  const { server, browser } = await start(t);
+  const { ctx, p, errors } = await page(browser, server.origin, { width: 390 });
+  const engine = Promise.withResolvers();
+  try {
+    await p.route(/\/limone\/(?:_\w+\.)?door\.js/, async route => {
+      await engine.promise;
+      await route.continue();
+    });
+    await p.goto(server.origin + '/v51/door', { waitUntil: 'commit' });
+    await up(p);
+    await until(p, () => !!globalThis.Arcade);
+    const same = await p.evaluate(() => {
+      const plain = Arcade.open('laugh', { plain: true });
+      const joined = plain === Arcade.open('laugh', { plain: true });
+      window.replaced = plain;
+      const make = Arcade.make('laugh');
+      window.makeResult = make;
+      const sameMake = make === Arcade.make('laugh');
+      const first = Arcade.open('whothis');
+      window.selected = first;
+      return [joined, sameMake, first === Arcade.open('whothis')];
+    });
+    assert.deepEqual(same, [true, true, true], '기대값: 직접 연 놀이·만들기도 같은 요청이면 같은 약속을 쓴다');
+    assert.deepEqual(await p.evaluate(() => Promise.all([window.replaced, window.makeResult])), ['cancelled', 'cancelled']);
+    assert.equal(await p.evaluate(() => Arcade.on), false, '기대값: 등록 전에는 판을 열지 않는다');
+    engine.resolve();
+    await box(p).locator('[data-find="0"]').waitFor();
+    assert.equal(await p.evaluate(() => Arcade.on), true, '기대값: 등록된 놀이의 첫 장면이 보인다');
+    assert.equal(await p.evaluate(() => window.selected), 'opened');
+    await p.goBack();
+    await until(p, () => !Arcade.on);
+    assert.equal(new URL(p.url()).pathname, '/v51/door', '기대값: 한 번만 돌아가면 대문이다');
+    assert.deepEqual(errors, []);
+  } finally {
+    engine.resolve();
+    await ctx.close();
+  }
+});
+
+test('#3135 배우기에서 예약한 월드컵은 등록 뒤에도 같은 걸음에 있을 때만 열린다', OPT, async t => {
+  const { server, browser } = await start(t);
+  for (const [lesson, action] of [['all', '닫기'], ['plays', '처음부터'], ['plays', '다음'], ['plays', '계속']]) await t.test(action, async () => {
+    const { ctx, p, errors } = await page(browser, server.origin, { width: 1366 });
+    const engine = Promise.withResolvers();
+    try {
+      await p.route(/\/limone\/(?:_\w+\.)?arcade\.js/, async r => { await engine.promise; await r.continue(); });
+      await p.goto(server.origin + '/v51/', { waitUntil: 'commit' });
+      await up(p);
+      await p.locator('#menu [data-do=games]').click();
+      await onPlay(p);
+      const before = await p.evaluate(async id => {
+        const { start } = await import('/v51/learn/learn.js');
+        const at = Learn51.LESSONS[id].steps().findIndex(s => s.q === '#plBody [data-game=cup]');
+        start(id, at);
+        return history.length;
+      }, lesson);
+      const bar = p.locator('#learn .lnBar');
+      await p.locator('#learn .lnSpot:not(.out)').waitFor();
+      await bar.getByRole('button', { name: '다음' }).click();
+      await until(p, () => document.querySelector('#toast:popover-open')?.textContent === T('loadingDots'));
+      assert.equal(await p.evaluate(() => !!globalThis.Arcade), false);
+      if (action !== '계속') await bar.getByRole('button', { name: action }).click();
+      if (action === '닫기') await until(p, () => !Learn51.on);
+      if (action === '처음부터') await until(p, () => Learn51.on && Learn51.at === 0);
+      await onPlay(p);
+      engine.resolve();
+      await until(p, () => !!globalThis.Packs51 && !!document.getElementById('door').shadowRoot.querySelector('#shapeGrid')?.shadowRoot);
+      const open = action === '계속';
+      if (open) await box(p).locator('.pk[data-p]').first().waitFor();
+      assert.deepEqual(await p.evaluate(() => [Arcade.on, !!history.state?.arcade, history.length]), [open, open, before + Number(open)]);
+      assert.deepEqual(errors, []);
+    } finally {
+      engine.resolve();
+      await ctx.close();
+    }
+  });
+});
+
+test('#3135 배우기 월드컵은 등록이 늦어도 열린 다음에만 다음 걸음으로 간다', OPT, async t => {
+  const { server, browser } = await start(t);
+  for (const [lesson, mode] of [['plays', '수동'], ['all', '자동'], ['plays', '일시정지'],
+    ['plays', '그대로 기다림'], ['plays', '같은 카드 다시 누름'], ['plays', '다시 눌러 이어서 보기']]) await t.test(mode, async () => {
+    const { ctx, p, errors } = await page(browser, server.origin, { width: 1366 });
+    const engine = Promise.withResolvers();
+    try {
+      await p.clock.install();
+      await p.route(/\/limone\/(?:_\w+\.)?door\.js/, async r => { await engine.promise; await r.continue(); });
+      await p.goto(server.origin + '/v51/', { waitUntil: 'commit' });
+      await up(p);
+      await p.locator('#menu [data-do=games]').click();
+      await onPlay(p);
+      await until(p, () => !!globalThis.Arcade);
+      const { at, after } = await p.evaluate(async id => {
+        const { start } = await import('/v51/learn/learn.js');
+        const open = Arcade.open;
+        window.cupSteps = [];
+        Arcade.open = (...args) => { if (args[0] === 'cup') window.cupSteps.push(Learn51.at); return open(...args); };
+        const at = Learn51.LESSONS[id].steps().findIndex(s => s.q === '#plBody [data-game=cup]');
+        start(id, at);
+        return { at, after: Learn51.rows[at].after };
+      }, lesson);
+      const button = name => p.locator('#learn .lnBar').getByRole('button', { name });
+      await p.locator('#learn .lnSpot:not(.out)').waitFor();
+      await button(mode === '수동' ? '다음' : '이어서 보기').click();
+      await until(p, () => document.querySelector('#toast:popover-open')?.textContent === T('loadingDots'));
+      const repeat = mode === '같은 카드 다시 누름' || mode === '다시 눌러 이어서 보기';
+      if (repeat) {
+        await p.evaluate(() => {
+          window.repeats = 0;
+          document.querySelector('#plBody [data-game=cup]').addEventListener('click', e => { if (e.isTrusted) window.repeats++; });
+        });
+        await p.locator('#plBody [data-game=cup]').first().click();
+        assert.equal(await p.evaluate(() => window.repeats), 1, '기대값: 다음이 아니라 월드컵 카드를 직접 한 번 더 누른다');
+      }
+      const pause = mode === '일시정지' || mode === '다시 눌러 이어서 보기';
+      if (pause) await button('잠깐 멈추기').click();
+      // 누른 뒤의 원래 전환 시각을 넘겨도 등록 전이면 월드컵에서 기다린다.
+      await p.clock.fastForward(after + 1);
+      assert.deepEqual(await p.evaluate(() => [Learn51.at, !!globalThis.Packs51, Arcade.on, window.cupSteps]), [at, false, false, []]);
+      engine.resolve();
+      await until(p, () => Arcade.on);
+      assert.deepEqual(await p.evaluate(() => [Learn51.at, window.cupSteps]), [at, [at]]);
+      if (pause) {
+        await p.clock.fastForward(after + 1);
+        assert.equal(await p.evaluate(() => Learn51.at), at);
+        await button('이어서 보기').click();
+      }
+      if (repeat || mode === '그대로 기다림') {
+        await p.clock.fastForward(pause ? 6000 : after + 100);
+        await p.clock.runFor(350);
+        assert.equal(await p.evaluate(() => Learn51.at), at + 1, '기대값: 한 번 연 뒤 같은 카드를 다시 눌러도 다음 안내로 진행한다');
+      }
+      await until(p, i => Learn51.at === i && document.getElementById('arcade').shadowRoot.querySelector('#learn .lnSpot:not(.out)'), at + 1);
+      assert.ok(await box(p).locator(lesson === 'all' ? '.rival' : '.pk[data-p]').first().isVisible());
+      assert.deepEqual(await p.evaluate(() => window.cupSteps), [at]);
+      assert.deepEqual(errors, []);
+    } finally { engine.resolve(); await ctx.close(); }
+  });
+});
+
+test('#3135 등록 전 선택은 한 번만 열고, 합류한 모두에게 열림·취소·실패를 알린다', OPT, async t => {
+  const { server, browser } = await start(t);
+  for (const action of ['교체', '뒤로', '체험으로 뒤로', '취소 직후 뒤로', '닫기', '놀이판 닫기', '끊김', '실패', '연결 끊김']) await t.test(action, async () => {
+    const { ctx, p, errors } = await page(browser, server.origin, { width: 1366 });
+    const gate = Promise.withResolvers(), fail = action === '끊김' || action === '실패';
+    const backTo = action === '체험으로 뒤로' ? '/play?c=cam' : action.endsWith('뒤로') ? '/' : null;
+    try {
+      if (backTo) await p.clock.install();
+      await p.route(/\/limone\/(?:_\w+\.)?door\.js/, async r => {
+        await gate.promise;
+        if (action === '끊김') return r.abort();
+        if (action === '실패') return r.fulfill({ status: 503, body: '' });
+        await r.continue();
+      });
+      await p.goto(server.origin + '/v51/', { waitUntil: 'commit' });
+      await up(p);
+      if (action === '체험으로 뒤로') {
+        await p.locator('#menu [data-do=near]').click();
+        await p.locator('.nrTabs').waitFor();
+      }
+      await p.locator('#menu [data-do=games]').click();
+      await onPlay(p);
+      await until(p, () => !!globalThis.Arcade);
+      const at = await p.evaluate(async () => {
+        const { start } = await import('/v51/learn/learn.js');
+        const open = Arcade.open;
+        window.openedGames = [];
+        Arcade.open = (...args) => { window.openedGames.push(args[0]); return open(...args); };
+        const at = Learn51.LESSONS.plays.steps().findIndex(s => s.q === '#plBody [data-game=cup]');
+        start('plays', at);
+        return at;
+      });
+      const button = name => p.locator('#learn .lnBar').getByRole('button', { name });
+      await p.locator('#learn .lnSpot:not(.out)').waitFor();
+      await button('다음').click();
+      await until(p, () => document.querySelector('#toast:popover-open')?.textContent === T('loadingDots'));
+      const join = id => p.evaluate(id => {
+        const a = Plays51.play(id), b = Plays51.play(id);
+        window.notices ??= [];
+        a.then(result => window.notices.push([id, 1, result]));
+        b.then(result => window.notices.push([id, 2, result]));
+        return a === b;
+      }, id);
+      assert.ok(await join('cup'), '기대값: 같은 놀이에는 같은 약속이 돌아온다');
+      if (action === '교체') {
+        await p.locator('#plBody [data-game=laugh]').click();
+        assert.ok(await join('laugh'), '기대값: 다른 놀이에도 같은 규칙을 쓴다');
+      } else if (backTo) {
+        // 취소 소식이 화면 전환보다 먼저 와서 이전 카드를 다시 짚은 경우도 확인한다.
+        if (action === '취소 직후 뒤로') {
+          await p.evaluate(() => Arcade.shut());
+          await p.locator('#learn .lnSpot:not(.out)').waitFor();
+        }
+        await p.goBack();
+      } else if (action === '닫기') await button('닫기').click();
+      else if (action === '놀이판 닫기') await p.evaluate(() => Arcade.shut());
+      else if (action === '연결 끊김') await p.evaluate(() => dispatchEvent(new Event('offline')));
+      if (!fail) assert.equal(await p.evaluate(() => window.notices.length), 2, '기대값: 등록 전에도 취소를 바로 알린다');
+      gate.resolve();
+      if (fail) await p.locator('#toast button').waitFor();
+      else await until(p, () => !!document.getElementById('door').shadowRoot.querySelector('#shapeGrid')?.shadowRoot);
+      const result = fail || action === '연결 끊김' ? 'failed' : 'cancelled';
+      const wanted = [['cup', 1, result], ['cup', 2, result]];
+      if (action === '교체') {
+        await box(p).locator('.pk[data-p]').first().waitFor();
+        wanted.push(['laugh', 1, 'opened'], ['laugh', 2, 'opened']);
+      }
+      assert.deepEqual(await p.evaluate(() => window.notices), wanted);
+      assert.deepEqual(await p.evaluate(() => window.openedGames), action === '교체' ? ['laugh'] : []);
+      if (action === '닫기') assert.equal(await p.evaluate(() => Learn51.on), false);
+      else if (!fail) {
+        if (action === '교체') {
+          await p.goBack();
+          await until(p, () => !Arcade.on);
+        }
+        if (backTo) {
+          await p.waitForURL(server.origin + '/v51' + backTo);
+          await p.locator(backTo === '/' ? '#door' : '.nrTabs').waitFor();
+          // fastForward와 달리 runFor는 카드가 사라진 뒤 250ms마다 하는 확인을 모두 거친다.
+          await p.clock.runFor(2500);
+          assert.deepEqual(await p.evaluate(() => [LT.here(), Learn51.at, window.openedGames]), [backTo, at, []], '기대값: 입력 전에는 그 화면과 걸음에 머문다');
+          await button('다음').click();
+          await p.clock.runFor(3000);
+          assert.deepEqual(await p.evaluate(() => [LT.here(), Learn51.at, window.openedGames]), ['/play', at, []], '기대값: 다음은 먼저 놀이 목록의 같은 카드로 돌아간다');
+          await onPlay(p);
+        }
+        await p.locator('#learn .lnSpot:not(.out)').waitFor();
+        assert.equal(await p.evaluate(() => Learn51.at), at, '기대값: 취소한 걸음을 건너뛰지 않는다');
+        await button('다음').click();
+        await box(p).locator('.pk[data-p]').first().waitFor();
+        assert.deepEqual(await p.evaluate(() => window.openedGames), action === '교체' ? ['laugh', 'cup'] : ['cup']);
+        assert.deepEqual(await p.evaluate(() => window.notices), wanted, '기대값: 재시도는 앞의 약속을 다시 깨우지 않는다');
+      } else {
+        await p.locator('#learn .lnSpot:not(.out)').waitFor();
+        assert.equal(await p.evaluate(() => Learn51.at), at, '기대값: 같은 단계에서 다시 누를 수 있다');
+        await p.evaluate(() => {
+          const play = Plays51.play;
+          window.retryNotices = [];
+          Plays51.play = id => {
+            const task = play(id);
+            task.then(result => window.retryNotices.push([id, result]));
+            return task;
+          };
+        });
+        await button('다음').click();
+        await until(p, () => window.retryNotices.length > 0);
+        assert.deepEqual(await p.evaluate(() => window.retryNotices), [['cup', 'failed']]);
+        await p.locator('#learn .lnSpot:not(.out)').waitFor();
+        assert.equal(await p.evaluate(() => Learn51.at), at);
+      }
+      assert.deepEqual(errors, []);
+    } finally { gate.resolve(); await ctx.close(); }
+  });
+});
+
+test('#3135 놀이 배우기도 등록 전에 고른 월드컵을 한 번만 연다', OPT, async t => {
+  const { server, browser } = await start(t);
+  const { ctx, p, errors } = await page(browser, server.origin, { width: 390 });
+  const engine = Promise.withResolvers();
+  try {
+    await p.route(/\/limone\/(?:_\w+\.)?arcade\.js/, async r => { await engine.promise; await r.continue(); });
+    await p.goto(server.origin + '/v51/', { waitUntil: 'commit' });
+    await up(p);
+    await p.locator('#menu [data-do=games]').tap();
+    await p.locator('#plBody [data-game=cup]').first().waitFor();
+    assert.equal(await p.evaluate(() => !!globalThis.Arcade), false, '기대값: 등록 전의 목록이다');
+    await p.evaluate(async () => {
+      const { LESSONS } = await import('/v51/learn/lessons.js');
+      const cup = LESSONS.plays.steps().find(s => s.q === '#plBody [data-game=cup]');
+      cup.act();
+      cup.act();
+    });
+    engine.resolve();
+    await until(p, () => !!globalThis.Arcade?.on);
+    await p.goBack();
+    await until(p, () => !Arcade.on);
+    assert.equal(new URL(p.url()).pathname, '/v51/play', '기대값: 한 번만 돌아가면 목록이다');
+    assert.deepEqual(errors, []);
+  } finally {
+    engine.resolve();
+    await ctx.close();
+  }
+});
+
+test('#3135 빌드한 목록의 분류·이름·그림과 실행 중인 원래 놀이 자료가 일치한다', OPT, async t => {
+  const { server, browser } = await start(t);
+  for (const lang of ['ko', 'en']) {
+    const g = await page(browser, server.origin, { width: 1366, lang });
+    try {
+      await g.go('/v51/play');
+      await onPlay(g.p);
+      const actual = await g.p.evaluate(async () => {
+        const { MENU, catalog } = await import('/v5/limone/arcade.js');
+        const { cats } = await import('/v51/limone/playcard.js');
+        const menu = MENU.map(([id, key, ids]) => ({ id, key, ids: ids.filter(k => catalog.has(k)) }));
+        const expected = menu.flatMap(c => c.ids.map(id => [id, Arcade.name(id), '/v51/limone/play/' + id + '.webp']));
+        const cards = [...document.querySelectorAll('#plBody .gameCard')];
+        await Promise.all(cards.map(b => b.querySelector('img').decode()));
+        return { menu, cats, lang: Lang.now, expected, rows: cards.map(b => [b.dataset.game, b.querySelector('strong').innerText, new URL(b.querySelector('img').src).pathname]) };
+      });
+      assert.equal(actual.lang, lang);
+      assert.deepEqual(actual.cats, actual.menu, '기대값: 놀이판에 등록한 분류와 순서');
+      assert.deepEqual(actual.rows, actual.expected, '기대값: 원래 놀이 이름과 실제로 읽은 그림 주소');
+      assert.deepEqual(g.errors, []);
+    } finally { await g.ctx.close(); }
+  }
+});

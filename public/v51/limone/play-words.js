@@ -83,3 +83,9 @@ export const HOW = {
 const MORE = {};
 export const keys = Object.keys(KO);
 export const PW = (k, v = {}) => (MORE[globalThis.Lang?.now]?.[k] ?? KO[k] ?? k).replace(/\{(\w+)\}/g, (_, x) => v[x] ?? '');
+
+// 목록과 놀이판에서 같은 이름·편·그림을 쓴다. 이름은 빌드에서도 읽으므로 언어를 인자로 받는다.
+export const nameKey=(id,names,ko)=>names[id]||(ko&&id==='cup'?'menuPlay.cup':'');
+export const packGames=['laugh','cup','v','yeo','stop','first','past','binge'];
+export const hasPack=g=>Lang.now==='ko'&&packGames.includes(g);
+export const packPicture=(m,big)=>'https://i.ytimg.com/vi/'+String(m.id).replace(/[^\w-]/g,'')+'/'+(m.still?(big?'hq':'mq')+m.still:big?'hqdefault':'mqdefault')+'.jpg';
