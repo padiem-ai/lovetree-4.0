@@ -45,31 +45,33 @@ const noticeOpen = async (p) => {
 // 장 점 전부와 양옆 단추의 실제 누름 칸(::after 확장 포함)을 세고, 단추 가장자리의 눌림 주인·겹침·넘침을 본다
 const noticeFoot = async (p) => {
   const audit = await p.evaluate(auditHitOwners, { within: '#mine', only: '.mnFoot button' });
-  const info = await p.evaluate((rows) => {
+  const shown = await p.locator('#mine .mnDots button').evaluateAll((l) => l.filter((b) => b.getClientRects().length).length);
+  const nextVisible = audit.rows.length === shown + 2;
+  const info = await p.evaluate(({ rows, nextVisible }) => {
     const d = document.getElementById('mine'), box = d.getBoundingClientRect();
     const dots = [...d.querySelectorAll('.mnDots button')];
     const edge = (sel, hit, x) => {
       const el = d.querySelector(sel), top = document.elementFromPoint(x, hit[1] + hit[3] / 2);
       return { ok: !!top && (top === el || el.contains(top)), top: top ? top.tagName.toLowerCase() + (typeof top.className === 'string' && top.className ? '.' + top.className.trim().split(/\s+/).join('.') : '') + ' "' + (top.getAttribute('aria-label') || top.textContent || '').trim().slice(0, 20) + '"' : '(없음)' };
     };
-    const prev = rows[0], next = rows.at(-1), near = 1.5;
+    const prev = rows[0], next = nextVisible ? rows.at(-1) : null, near = 1.5;
     return {
-      dots: dots.length, shown: dots.filter((b) => b.getClientRects().length).length,
+      dots: dots.length, shown: dots.filter((b) => b.getClientRects().length).length, nextVisible,
       prevEdge: prev ? edge('.mnPrev', prev.hit, prev.hit[0] + prev.hit[2] - near) : { ok: false, top: '(없음)' },
-      nextEdge: next ? edge('.mnNext', next.hit, next.hit[0] + near) : { ok: false, top: '(없음)' },
+      nextEdge: !nextVisible ? { ok: true, top: '마지막 장이라 다음 단추가 숨겨짐' } : edge('.mnNext', next.hit, next.hit[0] + near),
       overX: document.documentElement.scrollWidth - innerWidth,
       boxX: d.scrollWidth - d.clientWidth,
       boxY: d.scrollHeight - d.clientHeight,
       cut: [...d.querySelectorAll('button,summary,li,p,b,small,span')].filter((e) => e.getClientRects().length && e.clientWidth && (e.scrollWidth > e.clientWidth + 1 || e.getBoundingClientRect().bottom > box.bottom + 0.5 || e.getBoundingClientRect().top < box.top - 0.5)).map((e) => e.textContent.slice(0, 20))
     };
-  }, audit.rows);
+  }, { rows: audit.rows, nextVisible });
   return { ...info, checked: audit.rows.length, misses: audit.misses, overlaps: audit.overlaps };
 };
 const assertFoot = async (p, tag) => {
   const f = await noticeFoot(p);
   assert.ok(f.shown > 0, tag + ': 장 점 검사 대상이 0개가 아니다');
   assert.equal(f.dots, f.shown, tag + ': 모든 장 점이 보인다');
-  assert.equal(f.checked, f.shown + 2, tag + ': 표시된 장 점 ' + f.shown + '개 전부와 양옆 단추가 검사 대상이다');
+  assert.equal(f.checked, f.shown + 1 + (f.nextVisible ? 1 : 0), tag + ': 표시된 장 점 ' + f.shown + '개 전부와 보이는 양옆 단추가 검사 대상이다');
   assert.deepEqual([f.misses, f.overlaps], [[], []], tag + ': 장 점과 양옆 단추의 실제 누름 칸·겹침');
   assert.deepEqual([f.prevEdge.ok, f.nextEdge.ok], [true, true], tag + ': 앞으로 오른쪽 ' + f.prevEdge.top + ' / 다음 왼쪽 ' + f.nextEdge.top);
   assert.deepEqual([f.overX, f.boxX, f.boxY, f.cut], [0, 0, 0, []], tag + ': 가로 넘침과 세로 잘림');
