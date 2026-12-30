@@ -15,7 +15,8 @@
 :is(.mkPop,.mkIn,.mnMemo) .rmSw[data-view=letter]{border-radius:7px!important}
 :is(.mkPop,.mkIn,.mnMemo) .rmSw[aria-pressed=true]{box-shadow:0 0 0 2px #fff,0 0 0 4px #2b2410}
 :is(.mkPop,.mkIn,.mnMemo) .rmSw:not([data-paper]){--pp:#ffe98f;--pg:none;--pz:auto}
-:is(.mkPop,.mkIn,.mnMemo) .rmSw:is([data-view=sub],[data-view=tv]){height:34px!important;border-radius:9px!important}
+:is(.mkPop,.mkIn,.mnMemo) .rmSw:is([data-view=sub],[data-view=tv]){border-radius:9px!important}
+:is(.mkPop,.mkIn) .rmSw:is([data-view=sub],[data-view=tv]){height:34px!important}
 :is(.mkPop,.mkIn,.mnMemo) .rmSw[data-view=sub]{width:34px!important}
 :is(.mkPop,.mkIn,.mnMemo) .rmSw[data-view=tv]{width:38px!important}
 :is(.mkPop,.mkIn,.mnMemo) .rmSw b{font-size:16px;font-weight:880;line-height:1}
@@ -132,13 +133,14 @@
 .mnMemo{display:grid;gap:12px;padding:14px 16px 16px}
 .mnMemo>b{font-weight:600}
 .mnMemo .mkShapes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;width:100%}
-.mnMemo .mkShapes button{width:100%!important;min-width:0!important;height:58px!important;align-content:center;gap:4px;padding:0 4px!important;border-radius:14px!important;background:color-mix(in srgb,var(--ink) 6%,#0000)!important;opacity:.8}
+.mnMemo .mkShapes button{width:100%!important;min-width:0!important;height:58px!important;align-content:center;gap:4px;padding:0!important;border-radius:14px!important;background:color-mix(in srgb,var(--ink) 6%,#0000)!important;opacity:.8}
 .mnMemo .mkShapes button::after{inset:-2px 0}
 .mnMemo .mkShapes span{display:block;font-size:13px;font-weight:640;letter-spacing:-.05em;white-space:normal;line-height:1.345;text-align:center;overflow-wrap:anywhere}
 .mnMemo .mkShapes button[aria-pressed=true]{background:var(--lemon)!important;color:var(--on)!important}
-.mnMemo .rmKinds{margin:0;gap:14px;padding:4px}
-.mnMemo .rmSw{width:36px!important;height:36px!important}
-.mnMemo .rmSw[data-view=tv]{width:44px!important}
+.mnMemo .rmKinds{margin:0}
+.mnMemo .rmSw{width:32px!important;height:32px!important}
+.mnMemo .rmSw:is([data-view=sub],[data-view=tv]){width:42px!important}
+.mnMemo .rmSw::after{inset:-6px}
 .mnMemo .rmSw b{font-size:17px}
 .mkSee{display:grid;place-items:center;min-height:62px;color:var(--ink)}
 .mkSee p{max-width:100%;box-sizing:border-box;overflow-wrap:anywhere;margin:0;padding:13px 22px 14px;border-radius:3px 3px 15px 3px;background-color:var(--pp,#ffe98f);background-image:var(--pg,none);background-size:var(--pz,auto);color:var(--pi,#2b2410);font-size:17px;font-weight:680;letter-spacing:-.04em;box-shadow:0 5px 14px #0002;rotate:-1deg}
@@ -154,7 +156,7 @@
 .mkSee[data-paper=flower]{--pp:#fdf7ec;--pi:#3a2a26;--pl:#ecd8c4;--ps:#806a5e;--pg:linear-gradient(#fdf7ecc7,#fdf7ec8f),url(/v51/limone/paper-flowers.webp);--pz:auto,cover}
 .mkSee[data-paper=night]{--pp:#141736;--pi:#f4f2ff;--pl:#3a3f72;--ps:#b9b9de;--pg:radial-gradient(1.5px 1.5px at 18% 30%,#fff,#0000),radial-gradient(1.5px 1.5px at 62% 18%,#fff,#0000),radial-gradient(2px 2px at 82% 66%,#ffe9a8,#0000),radial-gradient(1.5px 1.5px at 36% 78%,#fff,#0000);--pz:170px 130px}
 .mnMemo .mkTip{margin:0;color:color-mix(in srgb,var(--ink) 62%,var(--bg));font-size:14px;line-height:1.45;letter-spacing:-.035em;word-break:normal;overflow-wrap:anywhere}
-.mnMemo>.line{position:relative;justify-self:start;max-width:100%;box-sizing:border-box;height:auto;min-height:36px;padding:6px 14px;white-space:normal;line-height:1.3;text-align:left;overflow-wrap:anywhere}
+.mnMemo>.line{position:relative;justify-self:start}
 .mnMemo>.line::after{content:"";position:absolute;inset:-5px 0}
 .mnMemo :is(.mkTip,.line)[hidden]{display:none}
 

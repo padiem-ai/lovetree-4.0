@@ -42,6 +42,7 @@ const Mine=(()=>{
  // 팔로워: 공개한 트리가 있을 때만 서버가 이름을 준다. 없으면 null — 수를 지어내지 않는다.
  // 안내 리모네: 트리 안의 친구(pal.js, 트리를 처음 열 때 받는다)와 구석의 친구가 같은 값을 쓴다. 아직 받지 않았으면 적어만 둔다.
  const walk=v=>{if(globalThis.Pal51)Pal51.rest(!v);storeLocal('pal2.rest',v?'0':'1');globalThis.Limo51?.sit(!v)};
+  const palResting=()=>globalThis.Pal51?.resting??(readLocal('pal2.rest')===null?innerWidth<761:readLocal('pal2.rest')==='1');
  const fansOf=async()=>{const r=await fetch('/api/community/me/public-trees',{credentials:'same-origin',headers:{accept:'application/json'}});if(!r.ok)throw Error('fans '+r.status);return (await r.json())?.trees?.length?fansIn():null},fansIn=()=>Lovee.person(Store.nick).then(p=>p?.person&&Array.isArray(p.person.followers)?{n:p.person.followerCount,names:p.person.followers}:null);
  // 마음 누른 순간 · 내가 쓴 댓글(server/my-acts-service.js): 지금 볼 수 있는 것만 온다. 한도를 넘은 수는 '이상'으로 적는다.
  const acts=async(path='')=>{const r=await fetch('/api/community/me/acts'+path,{credentials:'same-origin',headers:{accept:'application/json'}});if(!r.ok)throw Object.assign(Error('acts'),{status:r.status});return r.json()};
@@ -207,7 +208,7 @@ const Mine=(()=>{
   },
   open:()=>[card(pick(T('setNewTree'),seg(T('setNewTree'),[['0',T('onlyMe')],['1',T('setAll')]],readLocal('newOpen')==='1'?'1':'0',k=>storeLocal('newOpen',k))))],
   play:()=>[card(more(m=>m.shortsRow(seg)),sw(T('setAuto'),readLocal('auto')!=='0',auto),talk(),sw(T('setTouch'),Sound.on,v=>Sound.set(v)),more(m=>m.sayRow()),more(m=>m.backRow()),sw(T('mine51_sound'),Volume.now>0,loud))],
-  pal:()=>[card(sw(T('mine51_walk'),readLocal('pal2.rest')!=='1'&&readLocal('limoRest')!=='1',walk),sw(T('setPal'),readLocal('limoOut')!=='0',v=>{storeLocal('limoOut',v?'1':'0');globalThis.Limo51?.out()}))],
+  pal:()=>[card(sw(T('mine51_walk'),!palResting()&&readLocal('limoRest')!=='1',walk),sw(T('setPal'),readLocal('limoOut')!=='0',v=>{storeLocal('limoOut',v?'1':'0');globalThis.Limo51?.out()}))],
   memo:()=>[memoSettings()],
   record:()=>[card(more(m=>m.record(li,away).slice(1)))],
   near:()=>[card(more(m=>m.cam().slice(1)))],
