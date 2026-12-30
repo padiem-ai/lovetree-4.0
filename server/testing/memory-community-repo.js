@@ -34,9 +34,11 @@ const hiddenNewsEvent = (hideAi, event) => {
   return event.kind === 'heart' ? hide.reactions : event.kind === 'favorite' ? hide.favorites : hide.comments;
 };
 // #2840: 팔로우 줄은 사람마다 한 줄(하루 묶음이 아니다) — 끊었다 다시 팔로우해도 한 줄이다.
-const newsLineId = (event) => event.kind === 'follow'
+const newsLineId = (event, v51 = false) => event.kind === 'follow'
   ? followNewsLineId(event.actor)
-  : [seoulDay(event.createdAt), event.kind, event.targetKind, event.shareId, event.momentId || '-'].join('|');
+  : v51 && event.kind === 'discovery'
+    ? 'discovery|' + event.discoveryId
+    : [seoulDay(event.createdAt), event.kind, event.targetKind, event.shareId, event.momentId || '-'].join('|');
 
 const isReportNews = (row, productId, subjectId) => row.productId === productId && row.reporterSubjectId === subjectId
   && (row.status === 'resolved' || row.status === 'dismissed') && row.resolvedAt != null;
@@ -726,8 +728,8 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
  // #2840: 팔로우 표(lovetree_community_follows)의 메모리 사본 — 팔로우 저장소가 쓰고 소식이 읽는다.
  noteFollowNews({productId,followerSubjectId,followeeSubjectId,createdAt}){followNews.set(key(productId,followerSubjectId,followeeSubjectId),createdAt);},
  // #3021: 발견 게시물 반응('fell') 소식 — 메모리 사본. PostgreSQL 은 표에서 바로 읽는다.
- noteDiscoveryNews({productId,actor,owner,discoveryId,kind,createdAt}){if(kind==='fell'&&actor!==owner)discoveryNews.set(key(productId,discoveryId,actor),{productId,actor,owner,discoveryId,createdAt});},
- removeDiscoveryNews({productId,actor,discoveryId}){discoveryNews.delete(key(productId,discoveryId,actor));},
+ noteDiscoveryNews({productId,actor,owner,discoveryId,kind,createdAt,title='',videoId=''}){if(kind==='fell'&&actor!==owner)discoveryNews.set(key(productId,discoveryId,actor),{productId,actor,owner,discoveryId,kind,createdAt,title,videoId});},
+ removeDiscoveryNews({productId,actor,discoveryId}){if(actor===undefined){for(const k of [...discoveryNews.keys()]){const row=discoveryNews.get(k);if(row.productId===productId&&row.discoveryId===discoveryId)discoveryNews.delete(k)}}else discoveryNews.delete(key(productId,discoveryId,actor));},
  removeFollowNews({productId,followerSubjectId,followeeSubjectId}){followNews.delete(key(productId,followerSubjectId,followeeSubjectId));},
  async listNewsEvents({productId,subjectId,targets}){
   const role=async actor=>roleFor?await roleFor({productId,subjectId:actor}):null;
@@ -779,7 +781,7 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
    if(isBlockedPair(productId,subjectId,row.actor)||isPublicSuspendedOwner(productId,row.actor)||pendingDeletions.has(key(productId,row.actor)))continue;
    const actorRole=await role(row.actor);
    if(actorRole===ROLE_TESTER)continue;
-   events.push({shareId:'',actor:row.actor,kind:'discovery',targetKind:'discovery',momentId:'',body:null,createdAt:row.createdAt,treeId:'',ownerId:subjectId,isAi:actorRole===ROLE_AI_CUSTOMER});
+   events.push({shareId:'',actor:row.actor,kind:'discovery',targetKind:'discovery',momentId:'',body:null,createdAt:row.createdAt,treeId:'',ownerId:subjectId,isAi:actorRole===ROLE_AI_CUSTOMER,discoveryId:row.discoveryId,discoveryTitle:row.title||'',discoveryVideo:row.videoId||''});
   }
   return events;
  },
@@ -795,13 +797,14 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
   }
   return count;
  },
- async listMyNewsLines({productId,subjectId,limit=50,targets,hideAi=false}){
+ async listMyNewsLines({productId,subjectId,limit=50,targets,hideAi=false,v51=false}){
   let events=await this.listNewsEvents({productId,subjectId,targets});
   events=events.filter(e=>!hiddenNewsEvent(hideAi,e)).sort((a,b)=>compareTime(b.createdAt,a.createdAt)||compareText(a.actor,b.actor));
   const lines=new Map();
   for(const event of events){
-   const id=newsLineId(event);
-   const line=lines.get(id)??{id,day:seoulDay(event.createdAt),kind:event.kind,targetKind:event.targetKind,shareId:event.shareId,treeId:event.treeId,momentId:event.momentId||'',count:0,aiCount:0,lastAt:event.createdAt,lastBody:null,commentId:'',actorSubjectIds:new Set()};
+   const id=newsLineId(event,v51);
+   const discovery=v51&&event.kind==='discovery';
+   const line=lines.get(id)??{id,day:discovery?'':seoulDay(event.createdAt),kind:event.kind,targetKind:event.targetKind,shareId:event.shareId,treeId:event.treeId,momentId:event.momentId||'',count:0,aiCount:0,lastAt:event.createdAt,lastBody:null,commentId:'',actorSubjectIds:new Set(),...(discovery?{discoveryId:event.discoveryId,title:event.discoveryTitle||'',video:event.discoveryVideo||''}:{})};
    line.actorSubjectIds.add(event.actor);
    line.count+=1;
    if(event.isAi)line.aiCount+=1;
@@ -813,14 +816,14 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
    .slice(0,limit).map(line=>copy({...line,actorSubjectIds:[...line.actorSubjectIds]}));
  },
  async unreadNewsCount(input){return Object.values(await this.unreadNewsByKind(input)).reduce((sum,n)=>sum+n,0);},
- async unreadNewsByKind({productId,subjectId,after=null,targets,hideAi=false}){
+ async unreadNewsByKind({productId,subjectId,after=null,targets,hideAi=false,v51=false}){
   let events=await this.listNewsEvents({productId,subjectId,targets});
   events=events.filter(e=>!hiddenNewsEvent(hideAi,e));
   const cutoff=after?Date.parse(after):null;
   const ids=new Map();
   for(const event of events){
    if(cutoff!==null&&!(Date.parse(event.createdAt)>cutoff))continue;
-   ids.set(newsLineId(event),event.kind);
+   ids.set(newsLineId(event,v51),event.kind);
   }
   const byKind={};for(const kind of ids.values())byKind[kind]=(byKind[kind]||0)+1;
   return byKind;

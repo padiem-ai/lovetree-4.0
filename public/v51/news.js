@@ -19,6 +19,7 @@ const News=(()=>{
    more:n=>T('newsMore',{who:n.who,x:n.title}),
    follow:n=>T('newsFollow',{who:n.who}),
    reply:n=>T('newsReply',{who:n.who}),
+   discovery:n=>T('newsFell',{n:n.n,x:n.title}),
    dare:n=>n.who?T('newsDare',{who:n.who,x:n.title}):T('newsDareFriend',{x:n.title})
  };
  // 하루 한 번: 오늘 온 소식은 목록에서 '새 소식' 굵게 표시하지 않는다.
@@ -130,7 +131,7 @@ const News=(()=>{
        b.append(t);
        return b
      }
-     const b=LT.button('news'+(fresh(n)?' new':''),'',()=>{hide(false);read(n.ids);if(n.kind==='follow'){LT.lovee(n.who);return}const opt={};if(n.momentKey)opt.at=n.momentKey;if((n.kind==='comment'||n.kind==='reply')&&n.commentId)opt.comment=n.commentId;LT.go('/tree?t='+n.treeKey,opt);if(n.momentKey)TreePage.twinkle()});
+     const b=LT.button('news'+(fresh(n)?' new':''),'',()=>{hide(false);read(n.ids);if(n.kind==='discovery')return;if(n.kind==='follow'){LT.lovee(n.who);return}const opt={};if(n.momentKey)opt.at=n.momentKey;if((n.kind==='comment'||n.kind==='reply')&&n.commentId)opt.comment=n.commentId;LT.go('/tree?t='+n.treeKey,opt);if(n.momentKey)TreePage.twinkle()});
      const t=LT.el('span');t.append(LT.el('b','',what[n.kind](n)),LT.el('small','',LT.ago(n.at)));
       const img=n.kind==='follow'?Lovee.avatar(n.who):n.video?LT.pic(LT.el('img'),{id:n.video}):Object.assign(LT.el('img','face'),{src:LT.lemon(n.characterId)});if(img.tagName==='IMG')img.alt='';b.append(img,t);return b
    });

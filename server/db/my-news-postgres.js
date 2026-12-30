@@ -28,13 +28,15 @@ const MY_SHARES = '(SELECT mine.share_id FROM lovetree_shares mine WHERE mine.pr
 const NEWS_SOURCES = `
   SELECT r.share_id, r.subject_id AS actor, 'heart'::text AS kind, r.target_kind, r.moment_id,
          NULL::text AS body, r.created_at, ${AI_ROLE_EXISTS('r')} AS is_ai, NULL::text AS reply_to,
-         NULL::text AS followee_id, NULL::text AS comment_id
+         NULL::text AS followee_id, NULL::text AS comment_id,
+         NULL::text AS discovery_id, NULL::text AS discovery_title, NULL::text AS discovery_video
     FROM lovetree_community_reactions r
    WHERE r.product_id = $1 AND r.kind = 'heart' AND r.share_id IN ${MY_SHARES}
   UNION ALL
   SELECT c.share_id, c.subject_id AS actor, 'comment'::text AS kind, c.target_kind, c.moment_id,
          c.body, c.created_at, ${AI_ROLE_EXISTS('c')} AS is_ai, parent.subject_id AS reply_to,
-         NULL::text AS followee_id, c.comment_id
+         NULL::text AS followee_id, c.comment_id,
+         NULL::text AS discovery_id, NULL::text AS discovery_title, NULL::text AS discovery_video
     FROM lovetree_community_comments c
     LEFT JOIN lovetree_community_comments parent
       ON parent.product_id=c.product_id AND parent.comment_id=c.parent_id
@@ -43,13 +45,15 @@ const NEWS_SOURCES = `
   UNION ALL
   SELECT f.share_id, f.subject_id AS actor, 'favorite'::text AS kind, 'tree'::text AS target_kind,
          ''::text AS moment_id, NULL::text AS body, f.created_at, ${AI_ROLE_EXISTS('f')} AS is_ai,
-         NULL::text AS reply_to, NULL::text AS followee_id, NULL::text AS comment_id
+         NULL::text AS reply_to, NULL::text AS followee_id, NULL::text AS comment_id,
+         NULL::text AS discovery_id, NULL::text AS discovery_title, NULL::text AS discovery_video
     FROM lovetree_community_favorites f
    WHERE f.product_id = $1 AND f.share_id IN ${MY_SHARES}
   UNION ALL
   SELECT c.share_id, c.subject_id AS actor, 'reply'::text AS kind, c.target_kind, c.moment_id,
          c.body, c.created_at, ${AI_ROLE_EXISTS('c')} AS is_ai, parent.subject_id AS reply_to,
-         NULL::text AS followee_id, c.comment_id
+         NULL::text AS followee_id, c.comment_id,
+         NULL::text AS discovery_id, NULL::text AS discovery_title, NULL::text AS discovery_video
     FROM lovetree_community_comments c
     JOIN lovetree_community_comments parent
       ON parent.product_id=c.product_id AND parent.comment_id=c.parent_id
@@ -58,13 +62,15 @@ const NEWS_SOURCES = `
   UNION ALL
   SELECT ''::text AS share_id, f.follower_subject_id AS actor, 'follow'::text AS kind, 'member'::text AS target_kind,
          ''::text AS moment_id, NULL::text AS body, f.created_at, ${AI_ROLE_EXISTS('f', 'follower_subject_id')} AS is_ai,
-         NULL::text AS reply_to, f.followee_subject_id AS followee_id, NULL::text AS comment_id
+         NULL::text AS reply_to, f.followee_subject_id AS followee_id, NULL::text AS comment_id,
+         NULL::text AS discovery_id, NULL::text AS discovery_title, NULL::text AS discovery_video
     FROM lovetree_community_follows f
    WHERE f.product_id = $1 AND f.followee_subject_id = $2
   UNION ALL
   SELECT ''::text AS share_id, r.subject_id AS actor, 'discovery'::text AS kind, 'discovery'::text AS target_kind,
          ''::text AS moment_id, NULL::text AS body, r.created_at, ${AI_ROLE_EXISTS('r')} AS is_ai,
-         NULL::text AS reply_to, d.subject_id AS followee_id, NULL::text AS comment_id
+         NULL::text AS reply_to, d.subject_id AS followee_id, NULL::text AS comment_id,
+         d.discovery_id AS discovery_id, d.title AS discovery_title, d.video_id AS discovery_video
     FROM lovetree_v5_discovery_reactions r
     JOIN lovetree_v5_discoveries d ON d.product_id = r.product_id AND d.discovery_id = r.discovery_id
    WHERE r.product_id = $1 AND r.kind = 'fell' AND d.subject_id = $2`;
@@ -111,11 +117,19 @@ function newsFilterAi(hideAi) {
   return `
    AND NOT (n.is_ai AND n.kind IN (${kinds.map((kind) => `'${kind}'`).join(', ')}))`;
 }
-function lineSql(hideAi) {
+function lineSql(hideAi, v51 = false) {
+  const day = v51
+    ? `CASE WHEN n.kind = 'discovery' THEN '' ELSE (n.created_at AT TIME ZONE 'Asia/Seoul')::date::text END`
+    : `(n.created_at AT TIME ZONE 'Asia/Seoul')::date::text`;
+  const discoveryCols = v51 ? `,
+       CASE WHEN n.kind = 'discovery' THEN n.discovery_id ELSE '' END AS discovery_id,
+       max(n.discovery_title) AS discovery_title,
+       max(n.discovery_video) AS discovery_video` : '';
+  const discoveryGroup = v51 ? `, CASE WHEN n.kind = 'discovery' THEN n.discovery_id ELSE '' END` : '';
   return `
 WITH news AS (${NEWS_SOURCES})
-SELECT (n.created_at AT TIME ZONE 'Asia/Seoul')::date::text AS day,
-       n.kind, n.target_kind, n.share_id, s.tree_id, n.moment_id,
+SELECT ${day} AS day,
+       n.kind, n.target_kind, n.share_id, s.tree_id, n.moment_id${discoveryCols},
        count(*)::int AS event_count,
        count(*) FILTER (WHERE n.is_ai)::int AS ai_count,
        max(n.created_at) AS last_at,
@@ -127,7 +141,7 @@ SELECT (n.created_at AT TIME ZONE 'Asia/Seoul')::date::text AS day,
        CASE WHEN n.kind = 'follow' THEN n.actor ELSE '' END AS follow_actor
   FROM news n
   ${NEWS_FILTER_BASE}${newsFilterAi(hideAi)}
- GROUP BY 1, 2, 3, 4, 5, 6, CASE WHEN n.kind = 'follow' THEN n.actor ELSE '' END
+ GROUP BY 1, 2, 3, 4, 5, 6, CASE WHEN n.kind = 'follow' THEN n.actor ELSE '' END${discoveryGroup}
  ORDER BY last_at DESC, day DESC, n.kind, n.target_kind, n.share_id, n.moment_id, follow_actor
  LIMIT $3`;
 }
@@ -143,7 +157,12 @@ SELECT s.tree_id, CASE WHEN n.kind IN ('comment','reply') THEN 'comment' ELSE n.
    AND ($3::jsonb IS NULL OR ($3::jsonb ->> s.tree_id) IS NULL OR n.created_at > (($3::jsonb ->> s.tree_id)::timestamptz))
   GROUP BY 1, 2`;
 }
-function unreadSql(hideAi, byKind = false) {
+function unreadSql(hideAi, byKind = false, v51 = false) {
+  const dayGroup = v51
+    ? `CASE WHEN n.kind = 'discovery' THEN '' ELSE (n.created_at AT TIME ZONE 'Asia/Seoul')::date::text END`
+    : `(n.created_at AT TIME ZONE 'Asia/Seoul')::date`;
+  const discoveryGroup = v51 ? `,
+                  CASE WHEN n.kind = 'discovery' THEN n.discovery_id ELSE '' END` : '';
   return `
 WITH news AS (${NEWS_SOURCES})
 SELECT ${byKind ? 'lines.kind, ' : ''}count(*)::int AS unread_count
@@ -152,8 +171,8 @@ SELECT ${byKind ? 'lines.kind, ' : ''}count(*)::int AS unread_count
           ${NEWS_FILTER_BASE}${newsFilterAi(hideAi)}
            AND ($3::timestamptz IS NULL OR n.created_at > $3::timestamptz)
          -- #2840: 팔로우는 사람마다 한 줄이므로 안 읽은 수에서도 팔로워별로 센다.
-         GROUP BY (n.created_at AT TIME ZONE 'Asia/Seoul')::date, n.kind, n.target_kind, n.share_id, n.moment_id,
-                  CASE WHEN n.kind = 'follow' THEN n.actor ELSE '' END) lines${byKind ? ' GROUP BY lines.kind' : ''}`;
+         GROUP BY ${dayGroup}, n.kind, n.target_kind, n.share_id, n.moment_id,
+                  CASE WHEN n.kind = 'follow' THEN n.actor ELSE '' END${discoveryGroup}) lines${byKind ? ' GROUP BY lines.kind' : ''}`;
 }
 
 const REPORT_NEWS_FILTER = `WHERE product_id=$1 AND reporter_subject_id=$2
@@ -183,13 +202,15 @@ export function createMyNewsRepo(base, pool) {
     },
     // 내 소식 줄 목록 — 하루(KST)·종류·대상 묶음(팔로우는 사람마다 한 줄). 줄마다 count(사람+명예회원, 시험 계정 제외)와
     // aiCount(그중 명예회원 몫), 댓글 줄에는 가장 최근 본문(lastBody)을 함께 내려준다.
-    async listMyNewsLines({productId, subjectId, limit = 50, targets, hideAi = false}) {
-      const {rows} = await pool.query(lineSql(hideAi), [productId, subjectId, limit, JSON.stringify(targets)]);
+    async listMyNewsLines({productId, subjectId, limit = 50, targets, hideAi = false, v51 = false}) {
+      const {rows} = await pool.query(lineSql(hideAi, v51), [productId, subjectId, limit, JSON.stringify(targets)]);
       return rows.map((row) => {
         const actors = [...new Set(row.actors || [])];
         const follow = row.kind === 'follow';
         return {
-        id: follow ? followNewsLineId(row.follow_actor || actors[0] || '') : `${row.day}|${row.kind}|${row.target_kind}|${row.share_id}|${row.moment_id || '-'}`,
+        id: follow ? followNewsLineId(row.follow_actor || actors[0] || '')
+          : v51 && row.kind === 'discovery' ? `discovery|${row.discovery_id || ''}`
+          : `${row.day}|${row.kind}|${row.target_kind}|${row.share_id}|${row.moment_id || '-'}`,
         day: row.day,
         kind: row.kind,
         targetKind: row.target_kind,
@@ -201,18 +222,19 @@ export function createMyNewsRepo(base, pool) {
         lastAt: iso(row.last_at),
         actorSubjectIds: actors,
         lastBody: (row.kind === 'comment' || row.kind === 'reply') ? (row.last_body ?? null) : null,
-        commentId: (row.kind === 'comment' || row.kind === 'reply') ? (row.last_comment_id || '') : ''
+        commentId: (row.kind === 'comment' || row.kind === 'reply') ? (row.last_comment_id || '') : '',
+        ...(v51 && row.kind === 'discovery' ? {discoveryId: row.discovery_id || '', title: row.discovery_title || '', video: row.discovery_video || ''} : {})
         };
       });
     },
     // 안 읽은 줄 수 — 마지막 읽은 시각 이후에 새로 생긴 일이 있는 줄의 수(after 가 없으면 전부).
-    async unreadNewsCount({productId, subjectId, after = null, targets, hideAi = false}) {
-      const {rows} = await pool.query(unreadSql(hideAi), [productId, subjectId, after, JSON.stringify(targets)]);
+    async unreadNewsCount({productId, subjectId, after = null, targets, hideAi = false, v51 = false}) {
+      const {rows} = await pool.query(unreadSql(hideAi, false, v51), [productId, subjectId, after, JSON.stringify(targets)]);
       return Number(rows[0]?.unread_count || 0);
     },
     // #3213: 같은 줄을 종류별로 센다 — {heart:2, comment:1}. 더하면 unreadNewsCount 와 같다.
-    async unreadNewsByKind({productId, subjectId, after = null, targets, hideAi = false}) {
-      const {rows} = await pool.query(unreadSql(hideAi, true), [productId, subjectId, after, JSON.stringify(targets)]);
+    async unreadNewsByKind({productId, subjectId, after = null, targets, hideAi = false, v51 = false}) {
+      const {rows} = await pool.query(unreadSql(hideAi, true, v51), [productId, subjectId, after, JSON.stringify(targets)]);
       return Object.fromEntries(rows.map(row => [row.kind, Number(row.unread_count || 0)]));
     },
     // #2711: 트리별 새 반응 사건 수 — {treeId:{heart,comment,favorite}}. 남의 트리에서 내 댓글에 달린 답글(reply)은 내 책이 아니므로 빼고, 내 책의 답글은 댓글로 센다.

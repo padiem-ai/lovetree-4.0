@@ -68,6 +68,7 @@ globalThis.LANG={
  "newsTake":"{who}님이 내 트리 ‘{x}’{x#을|를} 심었어요",
  "newsMore":"{who}님이 내 트리 ‘{x}’{x#을|를} 받고 하나 더 담았어요",
  "newsFollow":"{who}님이 나를 팔로우해요",
+ "newsFell":"‘{x}’에 {n}명이 빠졌어요",
  "newsDare":"{who}님이 ‘{x}’ 도전을 끝냈어요",
  "newsDareFriend":"친구가 ‘{x}’ 도전을 끝냈어요",
  "menuBrowse":"순간",

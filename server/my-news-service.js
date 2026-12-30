@@ -40,6 +40,7 @@ function publicLine(line, owner, handles, ownerId = null) {
     lastAt: line.lastAt,
     ...((line.kind === 'comment' || line.kind === 'reply' || line.kind === 'sanction') ? {lastBody: line.lastBody} : {}),
     ...((line.kind === 'comment' || line.kind === 'reply') ? {commentId: line.commentId || ''} : {}),
+    ...(line.kind === 'discovery' && line.discoveryId ? {discoveryId: line.discoveryId, title: line.title || '', video: line.video || ''} : {}),
     // #2351 3단계 보완: 제재 줄은 화면 사전이 문구를 만들 재료를 함께 준다(lastBody는 옛 화면용 한국어 한 줄).
     ...(line.kind === 'sanction' && line.sanction ? {sanction: line.sanction} : {}),
     ...(owner ? {owner: {handle: owner, ...publicFace(handles, ownerId)}} : {}),
@@ -48,7 +49,7 @@ function publicLine(line, owner, handles, ownerId = null) {
   };
 }
 
-export function createMyNewsService({communityRepo, workspaceRepo, productId, now = () => Date.now(), shareRepo = null, handleRepo = null}) {
+export function createMyNewsService({communityRepo, workspaceRepo, productId, now = () => Date.now(), shareRepo = null, handleRepo = null, discoveryRepo = null}) {
   // #2249: 내 소식 목록을 여는 사람이 곧 주인이다 — 그 사람의 설정에서 숨길 종류를 정한다(설정을 못 읽으면 숨기지 않는다).
   async function aiHideFor(subjectId) {
     if (typeof communityRepo.getAiReactionSettings !== 'function') return normalizeHideAi(false);
@@ -128,11 +129,30 @@ export function createMyNewsService({communityRepo, workspaceRepo, productId, no
       // #2246·#2249: 막은 종류의 AI 소식 줄을 숨긴다(안 받음=전부, 댓글은 빼기=댓글·답글만; 지우지 않는다 — 다시 켜면 돌아온다).
       const hideAi = await aiHideFor(subjectId);
       const [existingLines, sanctionRows, reportRows] = await Promise.all([
-        communityRepo.listMyNewsLines({productId, subjectId, limit: NEWS_LINE_LIMIT, targets: await visibleTargets(subjectId), hideAi}),
+        communityRepo.listMyNewsLines({productId, subjectId, limit: NEWS_LINE_LIMIT, targets: await visibleTargets(subjectId), hideAi, v51}),
         sanctionLines(subjectId),
         reportLines(subjectId, v51)
       ]);
-      const lines = [...existingLines, ...sanctionRows, ...reportRows]
+      // 5.1 발견 소식은 지금 있는 발견만 보여 주고, 제목·영상 번호는 발견 표에서 바로 읽는다.
+      let sourceLines = existingLines;
+      if (v51) {
+        sourceLines = [];
+        for (const line of existingLines) {
+          if (line.kind !== 'discovery') { sourceLines.push(line); continue; }
+          let found = null;
+          if (typeof discoveryRepo?.find === 'function') {
+            try { found = await discoveryRepo.find({productId, discoveryId: line.discoveryId}); } catch { found = null; }
+            if (!found || (found.subjectId && found.subjectId !== subjectId)) continue;
+          }
+          sourceLines.push({
+            ...line,
+            discoveryId: found?.discoveryId ?? line.discoveryId ?? '',
+            title: found?.title ?? line.title ?? '',
+            video: found?.videoId ?? line.video ?? ''
+          });
+        }
+      }
+      const lines = [...sourceLines, ...sanctionRows, ...reportRows]
         .sort((a, b) => String(b.lastAt).localeCompare(String(a.lastAt)))
         .slice(0, NEWS_LINE_LIMIT);
       const owners = await replyOwnerIds(subjectId, lines);
@@ -165,7 +185,7 @@ export function createMyNewsService({communityRepo, workspaceRepo, productId, no
     async unread(subjectId, {kinds = false, v51 = false} = {}) {
       const after = await communityRepo.lastNewsReadAt({productId, subjectId});
       const hideAi = await aiHideFor(subjectId);
-      const input = {productId, subjectId, after, targets: await visibleTargets(subjectId), hideAi};
+      const input = {productId, subjectId, after, targets: await visibleTargets(subjectId), hideAi, v51};
       const byKind = kinds ? await communityRepo.unreadNewsByKind(input) : null;
       const base = byKind ? Object.values(byKind).reduce((sum, n) => sum + n, 0) : await communityRepo.unreadNewsCount(input);
       const [sanctions, report] = await Promise.all([
