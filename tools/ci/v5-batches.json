@@ -98,6 +98,7 @@
     "tests/v5-server-browser-2840-vip-gone.test.mjs": { "batch": 17, "seconds": 18 },
     "tests/v5-server-browser-2840-vip-keep.test.mjs": { "batch": 21, "seconds": 76 },
     "tests/v5-server-browser-2840-vip.test.mjs": { "batch": 17, "seconds": 13 },
+    "tests/v5-server-browser-2840-walkthrough.test.mjs": { "batch": 13, "seconds": 230 },
     "tests/v5-server-browser-2840-wallcover.test.mjs": { "batch": 12, "seconds": 132 },
     "tests/v5-server-browser-2840-welcome.test.mjs": { "batch": 11, "seconds": 49 },
     "tests/v5-server-browser-2840-what11.test.mjs": { "batch": 11, "seconds": 25 },

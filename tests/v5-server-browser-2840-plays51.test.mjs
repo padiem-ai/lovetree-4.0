@@ -159,7 +159,10 @@ test('#3213 끝 화면: 놀이의 끝 그림과 바탕이 이어지고, 단추�
   for (let i = 0; i < 12 && await p.evaluate(() => Result51.walking); i += 1) { await p.evaluate(() => { const m = TreePage.now; TreePage.seek(m.end - 0.2); }); await p.waitForTimeout(700); }
   await until(p, () => !Result51.walking && document.querySelector('#treeShape .endBox').shadowRoot.querySelector('.sc').classList.contains('ended'));
   await p.locator('#seeGenre').click(); await p.locator('#endMoods button').nth(4).click(); await until(p, () => document.querySelector('#treeShape .endBox').shadowRoot.querySelector('.sc').classList.contains('g-comedy')); assert.equal(await p.evaluate(() => Store.result().play.genre), 'comedy');
-  const before = await p.evaluate(() => TreePage.tree.moments.map((m) => m.shape)); await p.locator('#treePlant').click(); await p.waitForSelector('#plantActs button'); const key = (await rows(server))[0].treeId; assert.ok(key); await dev.go('/v51/tree?t=' + key); await until(p, () => TreePage.tree?.play?.pack === 'binge-bts' && !!document.querySelector('#treeShape .endBox'));
+  const before = await p.evaluate(() => TreePage.tree.moments.map((m) => m.shape)); await p.locator('#treePlant').click(); await p.waitForSelector('#plantActs button');
+  // 심기 단추는 저장이 끝나기 전에도 보인다. 서버가 트리 번호를 적을 때까지 기다린다
+  let key = ''; for (const end = Date.now() + 15000; !key && Date.now() < end; await p.waitForTimeout(100)) key = (await rows(server))[0].treeId;
+  assert.ok(key, '심은 트리의 번호가 놀이 기록에 남는다'); await dev.go('/v51/tree?t=' + key); await until(p, () => TreePage.tree?.play?.pack === 'binge-bts' && !!document.querySelector('#treeShape .endBox'));
   assert.deepEqual(await p.evaluate(() => [TreePage.tree.moments.map((m) => m.shape), document.getElementById('treePage').classList.contains('ended')]), [before, false], '느낌이 빈 채로 심긴다');
   await p.evaluate(() => LT.go('/space')); await until(p, () => document.getElementById('treePage').hidden); assert.equal(await p.evaluate(() => Result51.on), false, '나가면 그림도 멈춘다');
   assert.deepEqual(dev.errors, []);
