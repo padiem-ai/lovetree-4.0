@@ -54,7 +54,7 @@ const HINTS = [
   ['book', () => tree() && $('treeShape').dataset.shape === 'book' && shapeIn('.jacket'), 'hintOpen'], ['path', () => tree() && $('treeShape').dataset.shape === 'path' && shapeIn('.roadOne'), 'hintPress'],
   ['again', () => on('space') && q('#againRow:not([hidden]) .yaCard'), 'thatDay'], ['space', () => on('space') && q('#spaceBar:not([hidden]) button'), 'hintHere'],
   ['moments', () => on('moments') && q('#mmGrid .vCard'), 'hintPress'], ['play', () => on('plays') && q('#plBody button'), 'hintPress'],
-  ['rank', () => on('browse') && q('#browse :is(.rkTopOne,.rkLine)'), 'hintPress'], ['browse', () => on('treesPage') && q('#trBody .vCard'), 'hintPress']
+ ['browse', () => on('treesPage') && q('#trBody .vCard'), 'hintPress']
 ];
 let hint = null, finger, word, cur = null, treeAt = 0, treeWas = '', tipped = '';
 const hintOff = () => { cur = null; if (hint) { hint.classList.remove('on'); try { hint.hidePopover(); } catch { /* 이미 닫혔다 */ } } };

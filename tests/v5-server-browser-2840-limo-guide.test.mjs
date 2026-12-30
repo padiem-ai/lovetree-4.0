@@ -95,7 +95,7 @@ test('#3215 안내: 열일곱 모양의 친구와 모든 화면에서 있는 단
     const small = [...box.querySelectorAll('button')].filter((b) => { const r = b.getBoundingClientRect(), a = getComputedStyle(b, '::after'); return Math.max(r.width, parseFloat(a.width) || 0) < 43.5 || Math.max(r.height, parseFloat(a.height) || 0) < 43.5; }).map((b) => b.textContent || b.title);
     document.removeEventListener('click', count, true); Guide51.close(); return { out, clicks, small, same: was === LT.here() + ' ' + (TreePage.tree ? TreePage.at : '') };
   });
-  for (const [path, k] of [['', 'home'], ['moments', 'moments'], ['trees', 'trees'], ['lovees', 'lovees'], ['rank', 'rank'], ['space', 'space'], ['tree?t=' + key, 'tree']]) {
+  for (const [path, k] of [['', 'home'], ['moments', 'moments'], ['trees', 'trees'], ['lovees', 'lovees'], ['space', 'space'], ['tree?t=' + key, 'tree']]) {
     await up(dev, '/v51/' + path); await p.waitForTimeout(1100);
     const [all, got] = [await p.evaluate((s) => T('tt_' + s).split('|'), k), await tour()];
     assert.equal(all.length, await p.evaluate((s) => Guide51.SCREEN[s].length, k), k + ': 말과 짚을 곳의 수가 같다'); assert.deepEqual(got.out.map((x) => x[0]), all.filter((w) => got.out.some((x) => x[0] === w)), k); assert.ok(got.out.length >= all.length - 1, k + ': 지금 화면에 없는 단추만 건너뛴다'); assert.deepEqual([got.out.filter((x) => x.includes(false)), got.clicks, got.small, got.same], [[], 0, [], true], k);

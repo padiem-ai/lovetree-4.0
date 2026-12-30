@@ -10,12 +10,11 @@ const SCREEN = {
   tree: ['#seeNext', '#tdFeels:not([hidden]),#feelNow:not(:disabled)', '#say [data-strip=memo]', '#seeShape', '#seeBig', '#treeSend', '#seeLike'],
   plays: ['#plChips', '#plBody button'],
   space: ['#spaceBar .swap', '#plots :is(.plot[data-key],.vCard,.spBook),#byDays .dayShot', '#menu .add'],
-  rank: ['.rkTabs', '.rkChip', '.rkTopOne,.rkLine'],
   result: ['#treePlant', '#treeSend', '#treeAgain', '#seeShape'],
   menu: ['#menu [data-do=top]', '#menu [data-do=browse],#lookTabs [data-k=browse]', '#menu [data-do=trees],#lookTabs [data-k=trees]', '#menu [data-do=games]', Lang.now === 'ko' ? '#menu [data-do=near]' : '', '#menu .add', '#menu [data-do=space]', '#aiGo']
 };
 let turn = 0, tour = null, asked = 0;
-const page = () => ({ '/': 'home', '/moments': 'moments', '/trees': 'trees', '/lovees': 'lovees', '/rank': 'rank', '/space': 'space', '/tree': 'tree', '/mix': 'tree', '/result': 'result', '/play': 'plays' }[LT.here().split('?')[0]] || 'menu');
+const page = () => ({ '/': 'home', '/moments': 'moments', '/trees': 'trees', '/lovees': 'lovees', '/space': 'space', '/tree': 'tree', '/mix': 'tree', '/result': 'result', '/play': 'plays' }[LT.here().split('?')[0]] || 'menu');
 const show = (n) => !!n && n.getClientRects().length > 0 && getComputedStyle(n).visibility !== 'hidden' && n.getBoundingClientRect().width > 4;
 const find = (q) => q && [...document.querySelectorAll(q)].find(show) || null;
 const word = (k) => T(k);      // 이어 붙인 열쇠
