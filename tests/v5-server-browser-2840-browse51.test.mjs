@@ -82,7 +82,18 @@ test('#3213 26 · 27 트리와 러비: 카드 모양 · 차례 셋 · 더 보기
     const more = p.locator('#trBody .brMore'), was = await p.locator('#trBody div.cover').count();
     assert.equal(was % cols, 0, w + ': 첫 쪽은 줄이 꽉 찬다'); assert.ok(was < 20); await more.click(); assert.ok(await p.locator('#trBody div.cover').count() > was, w + ': 더 보기');
     await dev.go('/v51/lovees'); await p.locator('#lvBody .lvStrip').nth(3).waitFor({ timeout: 20000 }); assert.deepEqual(await over('loveesPage'), [0, 0], w + ' 러비');
-    assert.deepEqual(await p.locator('#lvSort button').allTextContents(), ['인기 순위', '새로', '팔로우 중']);
+    assert.deepEqual(await p.locator('#lvSort button').allTextContents(), ['인기', '새로', '팔로우 중']);
+    const sift = await p.evaluate(() => {
+      const btn = document.querySelector('#lvSort [data-k="new"]'), say = document.querySelector('#loveesPage .siftSay'), low = document.querySelector('#loveesPage .siftLow'), one = document.querySelector('#lvBody .lvOne');
+      const alpha = (c) => { const m = /\/\s*([\d.]+)\)/.exec(c); return m ? Number(m[1]) : 1; };
+      const cards = [...document.querySelectorAll('#lvBody .lvOne')];
+      return { color: alpha(getComputedStyle(btn).color), sayColor: alpha(getComputedStyle(say).color), sayW: Math.round(say.getBoundingClientRect().width), siftW: Math.round(say.parentElement.getBoundingClientRect().width), low: low ? low.hidden : null, drops: document.querySelectorAll('#loveesPage .siftDrop').length, cols: one ? getComputedStyle(one).gridTemplateColumns.split(' ').length : 0, dots: one ? !!one.querySelector(':scope > .lvDots') : false, badCols: cards.filter((c) => getComputedStyle(c).gridTemplateColumns.split(' ').length !== (c.querySelector(':scope > .lvDots') ? 3 : 2)).length };
+    });
+    assert.equal(sift.color, 0.45, w + ': 안 고른 차례 색 45% (11판)');
+    assert.equal(sift.sayColor, 0.62, w + ': 기준 한 줄 색 62% (11판)');
+    assert.ok(Math.abs(sift.sayW - sift.siftW) <= 1, w + ': 기준 한 줄 너비가 거르는 줄과 같다 ' + JSON.stringify(sift));
+    assert.deepEqual([sift.low, sift.drops], [true, 0], w + ': 러비 목록에는 나라로 거르는 줄이 없다(11판)');
+    assert.equal(sift.cols, sift.dots ? 3 : 2, w + ': 러비 카드 칸 수(점 있음 3, 없음 2)'); assert.equal(sift.badCols, 0, w + ': 모든 러비 카드 칸 수가 점 유무와 맞다');
     assert.equal(await p.locator('#lvBody .avatar').count(), 0, w + ': 카드에 얼굴이 없다'); assert.equal(await p.locator('#lvFollowing .lfDot').count(), 1);
     await p.locator('#lvSort [data-k="mine"]').click(); await p.waitForFunction(() => document.querySelectorAll('#lvBody .lvOne').length === 1 && document.getElementById('lvFollowing').hidden, null, { timeout: 5000 });
     assert.equal(await p.locator('#loveesPage .siftSay').textContent(), '내가 팔로우한 러비. 러비는 러브트리를 쓰는 사람이에요');
@@ -372,5 +383,18 @@ test('#3376 27 러비 목록 폭 390 · 768 · 1366: 검색 칸은 390 에서 y�
     }
     assert.deepEqual([box.doc, box.page], [0, 0], width + ' 가로 넘침');
   }
+  assert.deepEqual(dev.errors, []);
+});
+
+test('#3376 순간 목록 한 줄 알림: 11판 문구 그대로라 768에서 두 줄로 서고, 아래 안내 줄이 밀린다', { skip: REQUIRE ? false : skip, timeout: 60000 }, async (t) => {
+  const server = await startV5Server({ root: SITE }), browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  const dev = await device(browser, server.origin, { width: 768 }), { p } = dev;
+  await dev.go('/v51/moments');
+  const words = p.locator('#moments .nudge9 p'); await words.waitFor({ timeout: 20000 });
+  assert.equal(await words.textContent(), '좋아하는 유튜브 채널 주소 하나만 붙여 봐. 영상이 통째로 오고, 새 영상도 저절로 올라와');
+  const got = await p.evaluate(() => { const p = document.querySelector('#moments .nudge9 p'), row = document.querySelector('#moments .nudge9'), tip = document.querySelector('#moments .chipTip'); return { h: Math.round(p.getBoundingClientRect().height), rowH: Math.round(row.getBoundingClientRect().height), below: tip ? tip.getBoundingClientRect().top >= row.getBoundingClientRect().bottom - 1 : null }; });
+  assert.ok(got.h >= 40 && got.h <= 52, '768에서 두 줄(11판 46) ' + JSON.stringify(got));
+  assert.equal(got.below, true, '안내 줄이 알림 아래에 선다 ' + JSON.stringify(got));
   assert.deepEqual(dev.errors, []);
 });

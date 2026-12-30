@@ -41,10 +41,11 @@ test('#3376 체험: 다가가기는 한 공연의 자리들을 이어 틀고, �
     const was = await p.locator('.nrName').innerText(); await p.locator('.nrArrow').nth(1).click(); await until(p, (w) => document.querySelector('.nrName').innerText !== w, was);
     // 갈래 줄과 찾기는 세 화면이 같은 자리에 있다. 휴대폰은 한 줄 소개가 두 줄이 되는 화면이 있어 높이만 본다
     const bar = () => p.evaluate((wide) => { const r = document.querySelector('.nrBar').getBoundingClientRect(); return [wide ? Math.round(r.top) : 0, Math.round(r.height), document.querySelector('.nrFind input').placeholder]; }, width > 760), one = await bar(); assert.equal(one[2], '그룹, 멤버, 노래 찾기');
-    await p.locator('.nrCat button', { hasText: '여자 팀' }).click(); assert.equal(await p.locator('.nrCat [aria-pressed=true]').innerText(), '여자 팀'); assert.equal(await p.getByText('요청하기').count(), 0);
+    await p.locator('.nrCat button', { hasText: '여자 팀' }).click(); assert.equal(await p.locator('.nrCat [aria-pressed=true]').innerText(), '여자 팀'); assert.equal(await p.getByText('요청하기').count(), 1);
     // 이해하기: 누가 되어 볼까 다섯 칸과 한순간 이름표, 자료를 마저 받으면 수가 는다
-    await p.locator('.nrTabs button').nth(1).click(); await p.locator('.nrCat button').first().waitFor(); await until(p, () => +document.querySelector('.nrNum').textContent.split('/')[1] > 90); assert.deepEqual(await p.locator('.nrCat button').allTextContents(), ['모두', '선수가 되어', '일하는 사람이 되어', '게이머가 되어', '관중석 · 중계석에서', '그 자리에 가서']); const two = await bar(); assert.deepEqual([two[0], two[1], two[2]], [one[0], one[1], '선수, 장면 찾기'], width + ': 같은 자리'); assert.equal(await p.locator('.nrSame').innerText(), '한순간');
+    await p.locator('.nrTabs button').nth(1).click(); await p.locator('.nrCat button').first().waitFor(); await until(p, () => +document.querySelector('.nrNum').textContent.split('/')[1] > 90); assert.deepEqual(await p.locator('.nrCat button').allTextContents(), ['모두', '선수가 되어', '일하는 사람이 되어', '게이머가 되어', '관중석 · 중계석에서', '그 자리에 가서', '요청하기']); const two = await bar(); assert.deepEqual([two[0], two[1], two[2]], [one[0], one[1], '선수, 장면 찾기'], width + ': 같은 자리'); assert.equal(await p.locator('.nrSame').innerText(), '한순간');
     await p.locator('.nrCat button', { hasText: '일하는 사람이 되어' }).click(); await until(p, () => document.querySelector('.nrSame').textContent === '여러 순간'); assert.equal(await p.locator('.nrWho').innerText(), '이거 뭐야?'); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), width + ': 이해하기 넘침 0');
+    assert.equal(await p.locator('.nrAsk').innerText(), '요청하기');
     await p.locator('.nrTabs button').nth(2).click(); await until(p, () => !!document.querySelector('.nrStage iframe')?.contentWindow?.dance?.M); assert.equal(await p.locator('.nrLive').count(), 0, '앞의 재생기는 없다'); assert.deepEqual(await bar(), [one[0], one[1], '안무 영상 찾기'], width + ': 따라 하기도 같은 자리'); assert.deepEqual(await p.locator('.nrCat button').allTextContents(), ['연습실에서', '음악방송에서', '콘서트장에서', '클럽에서', '춤선 고르기']);
     await p.locator('#menu [data-do=browse]').click().catch(() => {}); await until(p, () => document.getElementById('join').open || document.getElementById('plays').hidden); await p.evaluate(() => { document.getElementById('join').close(); LT.go('/'); }); await until(p, () => document.getElementById('plays').hidden); assert.equal(await p.evaluate(() => document.documentElement.dataset.theme), 'light', '나가면 고른 밝기로 돌아온다');
     assert.deepEqual(a.errors, [], width + ''); await a.ctx.close();
@@ -111,7 +112,7 @@ test('#3376 설정 11판: 갈래 열하나의 색·속마음 칸·안내 친구 
     await memo.locator('[data-pick="shape:tv"]').click(); assert.deepEqual(await memo.locator('.rmSw[data-view=tv]').first().evaluate((e) => [e.getBoundingClientRect().width, e.getBoundingClientRect().height]), [42, 32], width + ': 예능 자막 종류 크기');
     await setAt(p, 'pal'); assert.equal(await p.locator('#mine .mnSw', { hasText: '안내 리모네가 돌아다니게' }).getAttribute('aria-pressed'), String(width === 1366), width + ': 안내 친구 처음 값');
     await setAt(p, 'near'); assert.deepEqual(await p.locator('#mine .mnLand').evaluateAll((rows) => rows.map((row) => [getComputedStyle(row).padding, row.querySelector('select').getBoundingClientRect().height])), [['6px 0px', 44], ['6px 0px', 44]], width + ': 체험 고르개');
-    await setAt(p, 'news'); assert.deepEqual(await p.locator('#mine .mnSw span').allTextContents(), ['댓글', '마음', '퍼감', '팔로우'], width + ': 없는 알림 스위치를 만들지 않는다');
+    await setAt(p, 'news'); assert.deepEqual(await p.locator('#mine .mnSw span').allTextContents(), ['댓글', '공감', '퍼감', '팔로우'], width + ': 없는 알림 스위치를 만들지 않는다');
     assert.deepEqual(dev.errors, []); await dev.ctx.close();
   }
 });

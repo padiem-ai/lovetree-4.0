@@ -28,6 +28,37 @@ test('#3376 담기 창의 첫 화면: 처음 열 때 받고, 링크 칸 · 찾�
   }
 });
 
+test('#3376 공연 타일의 안내 글과 1366·390 첫 상태 배치가 디자인 11판과 같다', OPT, async t => {
+  const { server, browser } = await start(t);
+  for (const [width, expected] of [
+    [1366, [[364,368.8,314,172.8],[688,368.8,314,172.8],[364,551.5,314,172.8],[688,551.5,314,172.8]]],
+    [390, [[37.7,297.2,152.3,214.8],[200,297.2,152.3,214.8],[37.7,522,152.3,193.8],[200,522,152.3,193.8]]]
+  ]) {
+    const dev = await device(browser, server.origin, { width }), { p } = dev;
+    await home(dev); await openAdd(p);
+    assert.equal(await p.locator('#showGo small').innerText(), '공연을 고르면 직캠까지 트리 한 그루로');
+    const tiles = await p.locator('#two11>button').evaluateAll((l) => l.map((e) => { const r=e.getBoundingClientRect(); return [+r.x.toFixed(1),+r.y.toFixed(1),+r.width.toFixed(1),+r.height.toFixed(1)]; }));
+    assert.deepEqual(tiles, expected);
+    assert.deepEqual(dev.errors, []); await dev.ctx.close();
+  }
+});
+
+test('#3376 낮은 화면이나 큰 글자에서 담기 첫 화면이 넘쳐도 주소 칸이 위로 잘리지 않고, 끝까지 굴리면 마지막 타일이 보인다', OPT, async t => {
+  const { server, browser } = await start(t);
+  for (const [width, height] of [[390, 640], [1366, 768]]) {
+    const dev = await device(browser, server.origin, { width }), { p } = dev; await p.setViewportSize({ width, height });
+    await home(dev); await openAdd(p);
+    for (const pad of [0, 60, 160]) {
+      const got = await p.evaluate((pad) => {
+        document.querySelector('#showGo small').style.paddingBottom = pad + 'px'; const w = document.getElementById('writer'), a = document.getElementById('address'); w.scrollTop = 0;
+        const r = a.getBoundingClientRect(), top = Math.round(r.top - w.getBoundingClientRect().top), h = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); w.scrollTop = 9999;
+        return { on: h === a, inside: top >= 0, end: Math.max(...[...document.querySelectorAll('#two11>button')].map((e) => e.getBoundingClientRect().bottom)) <= w.getBoundingClientRect().bottom + 1 };
+      }, pad);
+      assert.deepEqual(got, { on: true, inside: true, end: true }, width + 'x' + height + ' 더 긴 글 ' + pad);
+    }
+    assert.deepEqual(dev.errors, []); await dev.ctx.close();
+  }
+});
 test('#3376 시작과 끝: [여기부터] · [여기까지]로 옮기고, 쓴 줄마다 그 초가 남으며, 담은 뒤에도 고친 것이 그대로다', OPT, async (t) => {
   const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev; await home(dev); await openAdd(p); await film(p);
   await p.evaluate(() => { const d = decks[0]; d.player.seekTo(30, true); }); await until(p, () => decks[0].time >= 30); await p.locator('#tap').click(); await p.locator('#detail').waitFor();

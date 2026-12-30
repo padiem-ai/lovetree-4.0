@@ -2,5 +2,5 @@
 for (const [k, s] of Object.entries({
  cp_from: '여기부터', cp_stamp: '{x} 찍기', cp_stampSay: '{x} 찍기. 이 순간에 속마음 쓰기', cp_toSec: '{x} 로 가기',
  cp_list: '재생목록 통째로', cp_listSay: '유튜브 재생목록 주소 하나면 트리 한 그루', cp_bring: '북마크 이사', cp_bringSay: '즐겨찾기를 폴더째 옮겨요',
- cp_show: '공연에서 담기', cp_showSay: '다가가기 공연을 골라 한 번에'
+ cp_show: '공연에서 담기', cp_showSay: '공연을 고르면 직캠까지 트리 한 그루로'
 })) (globalThis.LT_LANG_FALLBACK?.ko || LANG)[k] ??= s;

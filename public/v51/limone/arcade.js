@@ -278,7 +278,7 @@ const AUTO=['meet','then','relay','jk','san','person'];
 function renderRound(r){
  const {id,g,rows,at,log,score}=r,n=rows.length,m=rows[at],last=at===n-1,cus=r.custom||!!r.pack;now=r;r.choose=null;
  let say=m.note||(at?'':r.word)||(cus?'':descOf(g)),options=[last?T('results2'):T('nextMoment')],tail='',label=at+1+' / '+n,spot=at,main=-1;
- const range=(v,min=0,max=100,step=1)=>'<div class="slide"><input type="range" aria-label="'+T('heart2')+'" min="'+min+'" max="'+max+'" value="'+v+'" step="'+step+'"><output></output></div>';
+ const range=(v,min=0,max=100,step=1)=>'<div class="slide"><input type="range" aria-label="'+T('heartMeter')+'" min="'+min+'" max="'+max+'" value="'+v+'" step="'+step+'"><output></output></div>';
  const msg='<input type="text" maxlength="44" placeholder="'+esc(noteWord())+'" aria-label="'+esc(noteWord())+'">',me=r.who||(cus?T('me'):T('suga'));
  if(id==='laugh'){say=r.pack&&m.note||T('didYouLaugh');options=[T('heldIt'),T('iLaughed')]}
  else if(id==='woni'){options=[T('notYet'),T('iFell')];tail=range(r.score)}

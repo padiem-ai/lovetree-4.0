@@ -50,16 +50,41 @@ const Space51=(()=>{
    };
    if(!d.open)d.showModal();void load()
  }
- // ---------- [⋯]: 디자인에 자리가 없는 기능을 모아 둔다 ----------
- const books=button('','',()=>Storybook.sent()),lists=button('','',()=>void Playlist.open()),forget=button('','',()=>{const was=Recent.list();Recent.keep([]);draw();LT.toast(T('sp_recentGone'),[T('undo'),()=>{Recent.keep(was);draw()}])});
- const folder=button('','',()=>newFolder());      // 디자인은 폴더를 만드는 창만 있고 여는 단추가 없다
- books.id='spStory';lists.id='spLists';forget.id='spForget';folder.id='spFolder';menu.prepend(folder,Tidy.go,lists,books);menu.append(forget);
- const shut=()=>{if(menu.hidden)return;menu.hidden=true;Reach.gone(menu)};
+ // ---------- [⋯]: 자리마다의 [⋯] 메뉴 ----------
+ const books=button('','',()=>Storybook.sent()),lists=button('','',()=>void Playlist.open());
+ const forget=button('','',()=>void clearRecent()),folder=button('','',()=>newFolder());      // 디자인은 폴더를 만드는 창만 있고 여는 단추가 없다
+ books.id='spStory';lists.id='spLists';forget.id='spForget';folder.id='spFolder';menu.prepend(Tidy.go,lists,books);
+ const clearRecent=async()=>{const was=Recent.list();if(!was.length)return;if(!await LT.ask(T('sp_recentAsk'),{title:T('sp_recentCut'),okLabel:T('delete'),cancelLabel:T('cancel')}))return;Recent.keep([]);draw();LT.toast(T('sp_recentGone'),[T('undo'),()=>{Recent.keep(was);draw()}])};
+ const popBtn=id=>{const b=button('round','⋯',()=>{});b.id=id;b.type='button';b.setAttribute('aria-haspopup','true');b.setAttribute('aria-expanded','false');b.ariaLabel=b.title=T('showMore');return b};
+ const treeMore=popBtn('spTreeMore'),recentMore=popBtn('spRecentMore');
+ const treeMenu=el('div','spPop'),recentMenu=el('div','spPop');treeMenu.id='spTreeMenu';recentMenu.id='spRecentMenu';
+ treeMenu.setAttribute('role','group');treeMenu.ariaLabel=T('newFolder');recentMenu.setAttribute('role','group');recentMenu.ariaLabel=T('sp_recentCut');
+ treeMenu.append(folder);recentMenu.append(forget);treeMenu.hidden=recentMenu.hidden=true;page.append(treeMenu,recentMenu);
+ const shut=()=>{if(menu.hidden)return;menu.hidden=true;more.setAttribute('aria-expanded','false');Reach.gone(menu)};
+ const pops=[];
+ function morePop(btn,box){
+   const closeOne=()=>{if(box.hidden)return;box.hidden=true;Reach.gone(box);btn.setAttribute('aria-expanded','false')};
+   pops.push(closeOne);
+   btn.onclick=e=>{
+     e.stopPropagation();if(!box.hidden){closeOne();return}
+     shut();for(const f of pops)if(f!==closeOne)f();
+     for(const b of box.children){b.classList.remove('line','small');b.classList.add('menuItem')}
+     box.hidden=false;btn.setAttribute('aria-expanded','true');
+     const r=btn.getBoundingClientRect(),w=box.offsetWidth,h=box.offsetHeight;box.style.left=Math.max(8,Math.min(innerWidth-w-8,r.right-w))+'px';box.style.top=Math.max(8,Math.min(innerHeight-h-8,r.bottom+6))+'px';Reach.small(box,btn,closeOne)
+   };
+   box.addEventListener('click',e=>{if(e.target.closest('.menuItem')){closeOne();Reach.put(btn)}},true);
+   box.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();closeOne();Reach.put(btn)}});
+   document.addEventListener('pointerdown',e=>{if(!box.contains(e.target)&&!btn.contains(e.target))closeOne()});
+   addEventListener('resize',closeOne);addEventListener('popstate',closeOne);
+   return closeOne
+ }
+ const shutTree=morePop(treeMore,treeMenu),shutRecent=morePop(recentMore,recentMenu);
  let menuScroll=0;
  more.onclick=e=>{
    e.stopPropagation();if(!menu.hidden){shut();return}
+   for(const f of pops)f();
    for(const b of menu.children){b.classList.remove('line','small');b.classList.add('menuItem')}
-   forget.hidden=!Recent.list().length;menu.hidden=false;
+   menu.hidden=false;more.setAttribute('aria-expanded','true');
    menuScroll=page.scrollTop;
    const r=more.getBoundingClientRect(),w=menu.offsetWidth,h=menu.offsetHeight;menu.style.left=Math.max(8,Math.min(innerWidth-w-8,r.right-w))+'px';menu.style.top=Math.max(8,Math.min(innerHeight-h-8,r.bottom+6))+'px';Reach.small(menu,more,shut)
  };
@@ -69,6 +94,7 @@ const Space51=(()=>{
  document.addEventListener('pointerdown',e=>{if(!menu.contains(e.target)&&!more.contains(e.target))shut()});addEventListener('resize',shut);addEventListener('popstate',shut);
  // 공개 표시가 붙으면서 생긴 앞선 스크롤 알림이 메뉴를 연 뒤에 올 수 있다.
  page.addEventListener('scroll',()=>{
+   if(!treeMenu.hidden)shutTree();if(!recentMenu.hidden)shutRecent();
    if(!menu.hidden&&Math.abs(page.scrollTop-menuScroll)>40)shut()      // 머리줄의 글이 늦게 와서 조금 밀린 것은 굴린 것이 아니다
  },{passive:true});
  $('spGather').onclick=()=>void Ask51.gather();$('mixGo').onclick=()=>ko&&!TreeWide.old?void import('/v51/playtrees11.js').then(async m=>{await m.ready;m.open()},()=>LT.toast(T('listLoadFailed'))):LT.go('/mix',{at:0,play:true});if(ko&&!TreeWide.old){$('mixGo').removeAttribute('data-t');$('mixGo').textContent='▶ 트리 골라서 재생'}
@@ -270,8 +296,10 @@ const Space51=(()=>{
    const what=ko?[el('p','spWhat',{trees:'순간을 엮어 만든 것',moments:'내 트리에 든 순간을 모두 펼친 것. 누르면 그 트리에서 나와요',recent:'담지 않아도 내가 본 것. 이 기기에만 남아요',near:'티켓, 배운 춤, 내 캐릭터가 모이는 곳'}[tab])]:[];
    const row=el('div','spRow'),rows=[row,...what],set=(k,f)=>v=>{f(v);if(k)storeLocal(k,v);draw()};
    row.append(swap([['trees',T('myTree')],['moments',T('savedMoments')],['recent',T('recentlyViewed')],...(Lang.now==='ko'?[['near','체험']]:[])],tab,set('spaceTab',v=>{tab=v}),T('spView')));
+   if(tab==='recent'&&Recent.list().length){recentMore.hidden=false;row.append(recentMore)}else recentMore.hidden=true;
    if(tab==='trees'){
-     const side=el('span','spSide');side.append(swap([['recent',T('sortRecent')],['name',T('name')],['many',T('sortMany')],...(own()&&rack&&spare()||sort==='mine'?[['mine',T('spMine')]]:[])],sort,k=>{pickSort(k);draw()},T('order')),swap([['tree',T('trees')],['shelf',T('studyRoom')]],rack?'shelf':'tree',set('plotSort',k=>{rack=k==='shelf'}),T('spView')));row.append(side)
+     const side=el('span','spSide');side.append(swap([['recent',T('sortRecent')],['name',T('name')],['many',T('sortMany')],...(own()&&rack&&spare()||sort==='mine'?[['mine',T('spMine')]]:[])],sort,k=>{pickSort(k);draw()},T('order')),swap([['tree',T('trees')],['shelf',T('studyRoom')]],rack?'shelf':'tree',set('plotSort',k=>{rack=k==='shelf'}),T('spView')));
+     if(Store.trees.length){treeMore.hidden=false;side.append(treeMore)}else treeMore.hidden=true;row.append(side)
    }
    if(tab==='moments')row.append(swap([['day',T('byDay')],['recent',T('sortRecent')],['name',T('name')]],msort,set('spaceMoments',k=>{msort=k}),T('order')));
    if(tab==='moments'&&Store.trees.length){
@@ -296,7 +324,7 @@ const Space51=(()=>{
    paint(land);waiting()
  }
  function paint(land){
-   ++turn;const ts=Store.trees;$('mixGo').hidden=$('spGather').hidden=!ts.length;Tidy.go.textContent=T('td_title');Tidy.go.hidden=!Tidy.on()||!ts.length;books.textContent=T('sb_sentGo');lists.textContent=T('pl_title');forget.textContent=T('sp_recentCut');folder.textContent=T('newFolder');folder.hidden=!ts.length;sameDay(ts);people();
+   ++turn;const ts=Store.trees;$('mixGo').hidden=$('spGather').hidden=!ts.length;Tidy.go.textContent=T('td_title');Tidy.go.hidden=!Tidy.on()||!ts.length;books.textContent=T('sb_sentGo');lists.textContent=T('pl_title');forget.textContent=T('sp_recentCut');forget.hidden=!Recent.list().length;folder.textContent=T('newFolder');folder.hidden=!ts.length;treeMore.hidden=!ts.length;recentMore.hidden=!Recent.list().length;sameDay(ts);people();
    const f=folders().find(f=>f.id===fold);if(!f||land)fold='';
    if(land){tab='trees';rack=false}
    plots.hidden=false;days.hidden=true;days.replaceChildren();
