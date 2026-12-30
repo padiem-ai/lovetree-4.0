@@ -591,8 +591,8 @@ test('#3063 v51 배치 머리줄: 글꼴이 늦게 넓어져도 761~1024 에서 
 });
 
 // #3063: 목록이 실패를 '정말 없음'으로 속이지 않는다 — 연결 끊김·3초 지연·500·다시 시도, 보이던 목록은 유지.
-test('#3063 목록 오류: 연결 끊김·3초 지연·500 에서 불러오는 중·다시 시도가 보이고, 다시 시도하면 그 자리에서 되살아난다(390·1366)', { skip: REQUIRE ? false : skip, timeout: 240000 }, async (t) => {
-  const SHARE = 'share' + 'L'.repeat(20);
+test('#3063 목록 오류: 연결 끊김·3초 지연·500·4초 뒤 늦은 응답/실패에서 불러오는 중·다시 시도가 보이고, 다시 시도하면 그 자리에서 되살아난다(390·1366)', { skip: REQUIRE ? false : skip, timeout: 240000 }, async (t) => {
+  const SHARE = 'share' + 'L'.repeat(20), STALE = 'share' + 'O'.repeat(20);
   const server = await startV5Server({
     root: SITE,
     handles: { 'subject-a': 'tester_a', 'subject-b': 'tester_b' },
@@ -642,10 +642,15 @@ test('#3063 목록 오류: 연결 끊김·3초 지연·500 에서 불러오는 �
   const wide = await device(browser, server.origin, { width: 1366 });
   const w = wide.p;
   w.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) wide.errors.push('console ' + m.text()); });
-  let modeW = 'ok', delayW = 3000;
+  let modeW = 'ok', delayW = 3000, gatesW = [];
+  const feedW = (u) => u.pathname === '/api/public/moments' && !u.searchParams.has('shareId') && !u.searchParams.has('shareIds');
+  const gateW = (mode = 'ok') => { let open; const p = new Promise((res) => { open = res; }); return { p, mode, open }; };
   await w.route('**/api/public/moments**', async (r) => {
+    const u = new URL(r.request().url()), g = feedW(u) ? gatesW.shift() : null, m = g?.mode || modeW;
+    if (g) await g.p;
     if (delayW) await new Promise((res) => setTimeout(res, delayW));
-    if (modeW === '500') return r.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: { code: 'test_failure' } }) });
+    if (m === '500') return r.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: { code: 'test_failure' } }) });
+    if (m === 'stale') return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items: [{ id: 'stale-m1', videoId: VIDEO, shareId: STALE, treeTitle: '오래된 트리', title: '오래된 영상', note: '오래된 응답', startSeconds: 4, endSeconds: 12, owner: { handle: 'tester_b' } }] }) });
     return r.continue();
   });
   // 사람이 보는 것을 잰다: 계정을 읽는 동안에는 첫 문서의 부팅 화면이, 그 뒤에는 목록 자리가 '불러오는 중'이라고 한다. 둘 사이에 빈 화면이 없어야 한다
@@ -661,15 +666,60 @@ test('#3063 목록 오류: 연결 끊김·3초 지연·500 에서 불러오는 �
   assert.equal(seen.blank, 0, '1366 순간: 불러오는 중이 뜬 뒤 빈 화면이 끼지 않는다');
   assert.equal(await w.evaluate(() => /아직 순간이 없어요/.test(document.getElementById('mmNone').textContent)), false, '1366 순간: 지연 중 정말 없음이라고 하지 않는다');
   await nav;
+  const serverCardW = '#mmGrid .mmCell [data-k="' + SHARE + ' lf-m1"]';
   await w.waitForFunction(() => document.querySelectorAll('#mmGrid .mCard').length > 0, null, { timeout: 10000 });
+  assert.equal(await w.locator(serverCardW).count(), 1, '1366 순간 3초 지연 성공: 실제 서버 자료가 보인다');
   assert.equal(await w.evaluate(() => document.getElementById('mmNone').hidden), true, '1366 순간: 도착하면 카드');
   delayW = 0; modeW = '500';
   await w.evaluate(() => Moments.draw(true));
   await w.waitForFunction(() => { const n = document.getElementById('mmNone'); return n && !n.hidden && /목록을 불러오지 못했어요/.test(n.textContent) && !!n.querySelector('button'); }, null, { timeout: 10000 });
+  assert.equal(await w.evaluate(() => /아직 순간이 없어요/.test(document.getElementById('mmNone').textContent)), false, '1366 순간 500: 빈 목록으로 속이지 않는다');
   assert.ok(await w.locator('#mmGrid .mCard').count() > 0, '1366 순간 500: 보이던 카드 유지');
   modeW = 'ok';
   await w.locator('#mmNone button').click();
   await w.waitForFunction(() => document.querySelectorAll('#mmGrid .mCard').length > 0 && document.getElementById('mmNone').hidden, null, { timeout: 10000 });
+  assert.equal(await w.locator(serverCardW).count(), 1, '1366 순간 500 다시 시도: 실제 서버 자료가 돌아온다');
+  // 2b) 1366: /v51/moments — 추천 목록이 먼저 뜬 뒤(4초) 실제 요청이 늦게 실패/성공하는 경우와, 이전 요청이 새 화면을 덮지 않는 경우
+  const cellsW = () => w.evaluate(() => [...document.querySelectorAll('#mmGrid .mmCell .mCard')].map((b) => b.dataset.k));
+  const waitShelf = () => w.waitForFunction((s) => { const c = [...document.querySelectorAll('#mmGrid .mmCell .mCard')]; return c.length > 0 && c.every((b) => !b.dataset.k.startsWith(s + ' ')); }, SHARE, { timeout: 12000 });
+  const waitServer = () => w.waitForFunction((k) => !!document.querySelector('#mmGrid .mmCell [data-k="' + k + '"]'), SHARE + ' lf-m1', { timeout: 15000 });
+  const failShown = () => w.waitForFunction(() => { const n = document.getElementById('mmNone'); return n && !n.hidden && /목록을 불러오지 못했어요/.test(n.textContent) && !!n.querySelector('button'); }, null, { timeout: 10000 });
+  let g = gateW('500'); gatesW.push(g);
+  await wide.go('/v51/moments'); await waitShelf();
+  const shelf = await cellsW();
+  g.open(); await failShown();
+  assert.deepEqual(await cellsW(), shelf, '4초 뒤 늦은 실패: 보던 추천 카드 유지');
+  assert.equal(await w.evaluate(() => /아직 순간이 없어요/.test(document.getElementById('mmNone').textContent)), false, '4초 뒤 늦은 실패: 정상 빈 목록으로 표시하지 않는다');
+  await w.locator('#mmNone button').click(); await waitServer();
+  assert.equal(await w.evaluate(() => document.getElementById('mmNone').hidden), true, '늦은 실패 뒤 다시 시도 성공: 실패 안내 제거');
+  assert.equal(await w.locator(serverCardW).count(), 1, '늦은 실패 뒤 다시 시도 성공: 실제 서버 자료 복원');
+  g = gateW('ok'); gatesW.push(g); await wide.go('/v51/moments'); await waitShelf();
+  await w.evaluate(() => { const e = document.getElementById('moments'); e.scrollTop = Math.min(320, e.scrollHeight - e.clientHeight); }); await w.waitForTimeout(350);
+  const orderW = await cellsW(), posW = await w.evaluate(() => document.getElementById('moments').scrollTop); assert.ok(posW > 0, '추천 카드가 스크롤될 만큼 있다');
+  const lateW = w.waitForResponse((r) => { try { return feedW(new URL(r.url())) && r.status() === 200; } catch { return false; } });
+  g.open(); await lateW; await w.waitForTimeout(250);
+  assert.deepEqual(await cellsW(), orderW, '늦은 정상 응답: 기존 카드 순서 유지');
+  assert.equal(await w.evaluate(() => document.getElementById('moments').scrollTop), posW, '늦은 정상 응답: 스크롤 유지');
+  assert.equal(await w.locator(serverCardW).count(), 0, '늦은 정상 응답: 화면을 다시 그리지 않는다');
+  await w.locator('#mmChips [data-k="new"]').click(); await w.locator('#mmChips [data-k=""]').click(); await waitServer();
+  for (const staleMode of ['stale', '500']) {
+    delayW = 0; modeW = 'ok'; gatesW.length = 0;
+    const g0 = gateW(staleMode); gatesW.push(g0);
+    const req = w.waitForRequest((r) => { try { return feedW(new URL(r.url())); } catch { return false; } });
+    await wide.go('/v51/moments'); await req;
+    await w.evaluate(() => LT.go('/')); await w.waitForFunction(() => document.getElementById('moments').hidden);
+    await w.evaluate(() => LT.go('/moments')); await waitServer();
+    await w.waitForTimeout(4300);
+    assert.equal(await w.locator(serverCardW).count(), 1, staleMode + ': 이전 요청 시간 초과 뒤에도 새 화면 유지');
+    const oldW = w.waitForResponse((r) => { try { const u = new URL(r.url()); return feedW(u) && r.status() === (staleMode === '500' ? 500 : 200); } catch { return false; } });
+    g0.open(); await oldW; await w.waitForTimeout(250);
+    assert.equal(await w.locator(serverCardW).count(), 1, staleMode + ': 이전 요청 늦은 응답 뒤 새 화면 유지');
+    assert.equal(await w.locator('#mmGrid .mmCell [data-k^="' + STALE + ' "]').count(), 0, staleMode + ': 이전 요청 자료가 새 화면에 섞이지 않는다');
+    assert.equal(await w.evaluate(() => document.getElementById('mmNone').innerText.includes(T('listLoadFailed'))), false, staleMode + ': 이전 요청 실패가 새 화면에 실패 안내를 띄우지 않는다');
+    await w.locator('#mmChips [data-k="new"]').click(); await w.locator('#mmChips [data-k=""]').click(); await waitServer();
+    assert.equal(await w.locator('#mmGrid .mmCell [data-k^="' + STALE + ' "]').count(), 0, staleMode + ': 목록을 다시 구성해도 이전 요청 자료가 없다');
+  }
+  delayW = 0; modeW = 'ok'; gatesW.length = 0;
   // 3) 릴: 첫 불러오기 실패는 빈 화면이 아니라 다시 시도, 다시 시도하면 순간이 나온다.
   modeW = '500';
   await wide.go('/v51/reel');
