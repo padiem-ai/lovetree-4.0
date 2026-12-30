@@ -608,7 +608,6 @@ export const LESSONS = {
    {q:'#mine .mnBack',tap:1,after:800,say:'앞으로'},
    {q:textish('#mine .mnLi','취향과 기록'),tap:1,wait:2500,after:1100,say:'취향과 기록이에요'},
    {q:()=>all('#mine button,#mine label').find(n=>show(n)&&/내 취향/.test(text(n))),wait:900,say:'좋아하는 사람을 고르거나 빼요'},
-   {q:()=>all('#mine button,#mine label').find(n=>show(n)&&/본 것에/.test(text(n))),wait:900,say:'본 것에 맞춰 화면이 바뀌는 게 싫으면 꺼요'},
    {q:()=>all('#mine button,#mine label').find(n=>show(n)&&/^지우기/.test(text(n))),wait:900,say:'본 기록을 지워요'},
    {q:'#mine .mnBack',tap:1,after:800,say:'앞으로'},
    {q:textish('#mine .mnLi','체험'),tap:1,wait:2500,after:1100,say:'체험이에요'},
