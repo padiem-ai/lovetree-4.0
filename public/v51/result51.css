@@ -21,14 +21,66 @@
 @media(min-width:761px){#treePage.ended :is(#treeMake,#treeSend){height:44px;padding:0 26px;font-size:16px;font-weight:800}}
 /* #3376: 넓은 화면의 [‹ 이전]은 디자인 11판 know.css 처럼 글자가 들어갈 만큼(65px 이상) 넓힌다 */
 @media(min-width:761px){#treePage.ended #treeTop #treeBack#treeBack{display:grid;place-items:center;width:auto;min-width:65px;height:44px;margin-left:0;padding:0 16px 0 13px;border-radius:12px;background:var(--surface,var(--card));color:var(--soft);font-size:16px;line-height:1;font-weight:700;letter-spacing:-.045em;white-space:nowrap}}
-/* 휴대폰: 트리 화면의 뼈대는 그대로 두고 단추 줄 · 결과 한 줄 · 그림판의 높이만 디자인 값으로 */
+/* 끝 화면은 넓을 때 머리 한 줄, 휴대폰에서는 이름 · 영상 · 다시 하기 줄 · 그림 순서다. */
+#treePage.ended #treeTop #treeAgain{height:36px;min-height:36px}
+#treePage.ended #treeTop #treeSend{background:var(--surface);border:1px solid var(--line)}
+#treePage.ended.scened #seeTop :is(#seeGenre,#seeShape){position:relative;flex:none;min-height:0;min-width:0;border:1px solid var(--line);background:var(--surface);border-radius:22px}
+#treePage.ended.scened #seeTop #seeCount{position:relative}
+#treePage.ended.scened #seeTop :is(#seeGenre,#seeShape,#seeCount)::after{content:"";position:absolute;inset:calc(50% - 22px) 0}
+@media(min-width:761px) and (min-height:551px){
+ #treePage.ended.scened:not(.big) #treeTop{min-height:50px;padding-block:3px}
+ #treePage.ended.scened #treeName{margin-left:5px}
+ #treePage.ended.scened #seeTop :is(#seeGenre,#seeShape){height:36px;padding-inline:13px;font-size:14px}
+ #treePage.ended.scened #seeTop{min-height:46px}
+ #treePage.ended.scened #seeTop #seeCount{height:38px;min-height:0;font-size:17px;padding-inline:3px}
+ #treePage.ended.scened #see>#seeFoot{min-height:52px}
+ #treePage.ended.scened #seeFoot #seeActs{flex:0 1 auto}
+}
+@media(min-width:761px) and (max-width:1000px) and (min-height:551px){
+ /* 중간 폭은 빈칸 대신 이름이 남은 자리를 써서 공유가 혼자 내려가지 않는다. */
+ #treePage.ended.scened:not(.big) #treeTop{gap:6px}
+ #treePage.ended.scened:not(.big) #treeTop #treeName{flex:1 1 0;margin-left:0}
+ #treePage.ended.scened:not(.big) #treeTop .grow{display:none}
+}
 @media(max-width:760px){
- #treePage>#endSky{inset:56px 0 0}
- #myhome #treePage.scened #treeShape{height:max(330px,calc(100dvh - 462px));min-height:0!important;flex:none!important}
- #treePage.ended #treeTop{flex-wrap:wrap}#treePage.ended #treeTop #treeName{flex:1 1 0;max-width:none}
- #treePage.ended #treeTop #treeOutcome:not(:empty){flex:1 0 100%;order:1;padding:2px 0 0;background:none;font-size:24px;font-weight:850;letter-spacing:-.05em;text-align:center}
- #treePage.ended #treeTop:before{content:"";order:1;flex:1 0 100%;height:0}
+ body:has(#myhome:not([hidden]) #treePage:not([hidden])>#see>#endHeading) #homeTop{height:0;padding:0;box-shadow:none}
+ body:has(#myhome:not([hidden]) #treePage:not([hidden])>#see>#endHeading) #homeTop>:not(#menu){display:none}
+ #myhome #treePage.ended:has(>#see>#endHeading),#treePage.ended>#endSky{top:0}
+ #endHeading{display:flex;align-items:center;gap:7px;height:48px;align-self:stretch}
+ #see:not(.fs)>#endHeading{margin-inline:16px}
+ #treePage.ended>#see.fs{position:fixed;z-index:70;justify-content:safe center}
+ #treePage.ended>#see.fs>:is(#seeStage,#seg,#seeFoot){width:100%}
+ #treePage.ended>#see.fs>#seeStage{min-height:200px}
+ #endHeading #treeBack{width:44px;height:44px;margin-left:-12px}
+ #endHeading #treeName{flex:1;min-width:0;max-width:none;margin:0;font-size:17px}
+ #endHeading #seeView{position:static;flex:none}
+ /* 이어서 보기는 펼치기와 같은 줄에서 자리를 차지하고 아래 조절 줄은 폭을 다 쓴다. */
+ #treePage.ended.scened #see>#seg:has(>#segGo:not([hidden])){min-height:44px}
+ #treePage.ended.scened #seg>#segGo{position:static;flex:none}
+ #treePage.ended.scened #seg:has(>#segGo:not([hidden]))>#segText{display:none}
+ #treePage.ended.scened #seg:has(>#segGo:not([hidden]))+#playbar{width:100%}
+ #treePage.ended #treeTop{height:auto;min-height:44px;gap:8px;padding:0;flex-wrap:nowrap}
+ #treePage.ended #treeTop .grow{display:none}
  #treePage.ended #treeTop :is(#treeMake,#treeSend){flex:1 1 0!important;min-width:0;height:44px;padding:0 10px;font-size:15.5px;font-weight:800}
+ #treePage.ended #seeTree #treeOutcome:not(:empty){flex:none;align-self:center;max-width:100%;margin-top:6px}
+ #myhome #treePage.ended.scened #seeTree{margin-top:4px;padding:0;border:none}
+ #myhome #treePage.scened #treeShape{height:max(330px,calc(100dvh - 462px));min-height:0!important;flex:none!important}
+ #treePage.ended.scened #seeTop{min-height:38px;gap:6px;padding:0}
+ #treePage.ended.scened #seeTop #seeCount{height:38px;min-height:0;padding:0 3px;font-size:16px}
+ #treePage.ended.scened #seeTop :is(#seeGenre,#seeShape){height:32px;padding-inline:10px;font-size:13px}
+ #treePage.ended.scened #see>#seg{margin-top:0}
+ #treePage.ended.scened #see>#seeFoot{margin-top:0;gap:0 6px;justify-content:space-between}
+ #treePage.ended.scened #seeFoot #seeWords{flex:1 1 72px;min-width:0}
+ #treePage.ended.scened #seeFoot #orderRow{flex:0 1 auto;max-width:100%}
+ #treePage.ended.scened #seeFoot #seeActs{margin-left:auto}
+}
+@media(min-width:360px) and (max-width:760px){
+ /* 44 높이의 펼치기는 오른쪽에 두고 아래의 느낌과 차례가 그 자리를 침범하지 않게 한다. */
+ #treePage.ended.scened #see>#seg:has(>#playbar.folded):not(:has(.hitPin)){height:32px}
+ #treePage.ended.scened #seg>#playbar.folded{align-self:flex-start}
+ #treePage.ended.scened #seg:has(>#playbar.folded)~#seeFoot #orderRow{margin-right:48px}
+ #treePage.ended.scened #seeFoot #seeTurn{margin-right:0}
+ #treePage.ended.scened #seeFoot:has(#orderRow[hidden]) #seeWords{flex-basis:100%;min-height:44px;display:flex;align-items:center}
 }
 @media(max-width:1000px){
  #treePage.ended #seeTree>#treePlant{order:9;align-self:center;justify-self:center;margin:6px auto 0}#treePage.ended #seeMore{display:none}

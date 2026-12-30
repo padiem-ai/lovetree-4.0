@@ -140,7 +140,7 @@ function intro(k) {
   c.append(shutX(), img(pic(k)), el('em', '', LESSONS[k].name), el('h2', '', h), el('p', '', p), btn('yes', '눌러 보며 배우기', begin), btn('', '다른 메뉴 고르기', () => { close(); pick(); })); box.append(w); bar.style.visibility = 'hidden'; host(true); c.querySelector('.yes').focus({ preventScroll: true });
 }
 // 손님에게 닫힌 화면은 억지로 열지 않는다. 열린 걸음만 하고, 남는 것이 없으면 무엇이 있는지와 들어오는 곳을 알려 준다
-const SHUT = ['/space', '/moments', '/reel', '/shorts', '/rank', '/trees', '/lovees', '/find', '/lovee'];
+const SHUT = ['/space', '/moments', '/reel', '/shorts', '/trees', '/lovees', '/find', '/lovee'];
 function stepsOf(k) {
   const L = LESSONS[k], list = L.steps(); if (!guest()) return list; let shut = false; const open = list.filter((s) => { if (s.go) shut = SHUT.includes(s.go.split('?')[0]); return !shut; }); if (open.length) return open;
   const [h, p] = L.mean || [L.name, L.line]; return [{ go: '/', q: { moments: '#menu [data-do=browse]', space: '#menu [data-do=space]' }[k] || '#menu', wait: 6000, say: h, why: p }, { go: '/', q: '#homeLogin', wait: 4000, say: '여기로 들어와요. 들어오면 이 안내도 끝까지 이어서 볼 수 있어요' }];

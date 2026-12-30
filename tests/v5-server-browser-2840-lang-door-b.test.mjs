@@ -664,8 +664,9 @@ test('#3063 묶음 2: 누름 칸 44px와 글자 대비 4.5:1 — 담기 트리 �
           document.documentElement.dataset.theme = theme;
           document.documentElement.style.setProperty('--brand', hex);
           LT.toast('안내', ['다시 보기', () => { }], 5000);
-          const b = document.getElementById('toast').querySelector('button');
-          return { h: b.getBoundingClientRect().height, ratio: window.__ratio(b) };
+          const b = document.getElementById('toast').querySelector('button'), after = getComputedStyle(b, '::after');
+          const pad = after.content && after.content !== 'none' ? Math.max(0, -(parseFloat(after.top) || 0)) + Math.max(0, -(parseFloat(after.bottom) || 0)) : 0;      // 보이는 높이 22 + 투명 누름 영역(::after) 높이
+          return { h: b.getBoundingClientRect().height + pad, ratio: window.__ratio(b) };
         }, [hex, theme]);
         assert.ok(m.h >= 43.5, base + ' ' + theme + ' ' + hex + ' 토스트 단추 높이 44px: ' + m.h.toFixed(1));
         assert.ok(m.ratio >= 4.5, base + ' ' + theme + ' ' + hex + ' 토스트 단추 대비 4.5: ' + m.ratio);

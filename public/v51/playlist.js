@@ -31,7 +31,7 @@ const Playlist=(()=>{
  async function reorder(id,was,keys,back=false){
   try{await save(lib.reorder(id,keys))}catch(e){if(!sanction(e))LT.toast(why(e));if(viewing()===id)await TreePage.refresh();return}
   if(viewing()===id)await TreePage.refresh();
-  if(!back)LT.toast(T('orderChanged'),[T('undo'),()=>void reorder(id,keys,was,true)])
+  if(!back)LT.toast(T('orderChanged'),[T('undo'),()=>void reorder(id,keys,was,true)],3000)
  }
 
  // ---------- 창 ----------

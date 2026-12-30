@@ -4,10 +4,11 @@
 const Notices=(()=>{
  // 소식은 디자인 v7.12 의 글이다. 새 글은 맨 위에 한 줄 더한다(글은 ko.js 의 nt51_번호). 5.1 에 아직 없는 기능의 소식은 넣지 않는다.
  const {el,button}=LT,LIST=[
-  ['20261226c','new','laugh',''],['20261226b','new','phones','set'],['20261224j','new','glasses',''],['20261224e','new','phones',''],['20261224c','new','wave',''],['20261224d','new','heart',''],
-  ['20261224b','new','glasses','use'],['20261223c','new','heart','use'],['20261223e','new','phones','use'],['20261223a','new','laugh','use'],
-  ['20261222i','new','wave','use'],['20261222h','new','glasses','use'],['20261222g','new','heart','use'],['20261222e','new','laugh','use'],
-  ['20261222d','new','glasses','use'],['20261222c','new','wave',''],['20261222b','new','heart','']
+  ['20261226c','new','laugh',''],['20261226b','new','phones','set'],['20261226a','new','heart',''],['20261225d','new','phones','set'],['20261225c','new','glasses',''],['20261225b','new','rewind',''],['20261225a','new','laugh',''],
+  ['20261224j','new','glasses',''],['20261224i','new','phones',''],['20261224h','new','glasses',''],['20261224g','new','laugh',''],['20261224f','new','heart',''],['20261224e','new','phones',''],['20261224c','new','wave',''],['20261224d','new','heart',''],
+  ['20261224b','new','glasses','use'],['20261223c','new','heart','use'],['20261223b','new','wave','use'],['20261223e','new','phones','use'],['20261223a','new','laugh','use'],
+  ['20261222i','new','wave','use'],['20261222h','new','glasses','use'],['20261222g','new','heart','use'],['20261222f','new','glasses',''],['20261222e','new','laugh','use'],
+  ['20261222d','new','glasses','use'],['20261222c','new','wave',''],['20261222b','new','heart',''],['20261222a','new','phones','']
  ].map(([id,kind,face,page])=>({id,kind,face,page,key:'nt51_'+id,at:id.slice(0,4)+'-'+id.slice(4,6)+'-'+id.slice(6,8)}));
  const read=()=>{const v=readJson('noticeRead',[]);return Array.isArray(v)?v:[]},left=()=>LIST.filter(n=>!read().includes(n.id)).length;
  const day=at=>new Date(at+'T12:00:00').toLocaleDateString(document.documentElement.lang||undefined,{month:'long',day:'numeric'});
