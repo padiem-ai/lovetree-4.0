@@ -433,19 +433,19 @@ test('#3063 5.1 북마크: 네 브라우저 방법·휴대폰 안내·여러 줄
   for (let i = 0; i < 4; i += 1) {
     await p.locator('#bring .brTabs button').nth(i).click();
     assert.equal(await p.locator('#bring .brTabs button[aria-pressed=true]').count(), 1);
-    assert.equal(await p.locator('#bring .brHow li').count(), 3, '브라우저마다 세 단계');
+    assert.equal(await p.locator('#bring .brHows>.brHow.on li').count(), 3, '브라우저마다 세 단계');
   }
   await p.locator('#bring .brTabs button').nth(1).click();
-  assert.match(await p.locator('#bring .brHow').innerText(), /즐겨찾기 내보내기/, '엣지 방법');
+  assert.match(await p.locator('#bring .brHows>.brHow.on').innerText(), /즐겨찾기 내보내기/, '엣지 방법');
   await p.locator('#bring .brTabs button').nth(2).click();
-  assert.match(await p.locator('#bring .brHow').innerText(), /북마크를 HTML로 내보내기/, '파이어폭스 방법');
+  assert.match(await p.locator('#bring .brHows>.brHow.on').innerText(), /북마크를 HTML로 내보내기/, '파이어폭스 방법');
   await p.locator('#bring .brTabs button').nth(3).click();
-  assert.match(await p.locator('#bring .brHow').innerText(), /압축을 풀고/, '사파리 방법');
+  assert.match(await p.locator('#bring .brHows>.brHow.on').innerText(), /압축을 풀고/, '사파리 방법');
   assert.equal(await p.locator('#bring .brPhone').isVisible(), true, '390 휴대폰에서는 파일로 내보낼 수 없다는 안내가 보인다');
   assert.match(await p.locator('#bring .brPhone').textContent(), /휴대폰.*파일로 내보낼 수 없/, '사실대로 알린다');
   assert.match(await p.locator('#bring .brMany').textContent(), /유튜브 주소 여러 줄 붙여넣기/);
   assert.deepEqual(await bringAudit(p), [], '390 파일 고르기: 44px·넘침 0');
-  for (const [sel, ratio] of await contrast(['#bring .brTabs button[aria-pressed=true]', '#bring .brTabs button:not([aria-pressed=true])', '#bring .brPhone', '#bring .brMany', '#bring .brHow li'])) assert.ok(ratio >= 4.5, sel + ' 대비 ' + ratio);
+  for (const [sel, ratio] of await contrast(['#bring .brTabs button[aria-pressed=true]', '#bring .brTabs button:not([aria-pressed=true])', '#bring .brPhone', '#bring .brMany', '#bring .brHows>.brHow.on li'])) assert.ok(ratio >= 4.5, sel + ' 대비 ' + ratio);
   // 키보드 Tab 은 창 안에 머물고, Escape 로 닫으면 연 단추로 돌아간다.
   for (let i = 0; i < 6; i += 1) { await p.keyboard.press('Tab'); assert.equal(await p.evaluate(() => !!document.activeElement?.closest('#bring')), true, 'Tab ' + i + ' 은 창 안'); }
   await p.keyboard.press('Escape');
