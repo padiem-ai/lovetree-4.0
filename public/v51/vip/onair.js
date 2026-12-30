@@ -12,7 +12,7 @@ dress();
 const LIST = '/v51/vip/?list=1', FACE = /^(wave|heart|sleep|laugh|glasses|phones|rewind)$/, Q = new URLSearchParams(location.search);
 const NAME = { wave: VW('says1'), heart: VW('says2'), sleep: VW('says3'), laugh: VW('says4'), glasses: VW('says5'), phones: VW('says6'), rewind: VW('says7') };
 const face = (who) => { const i = el('img'); i.src = '/v51/agent/pal/' + who + '-pd.webp'; i.alt = ''; return i; };
-let L = [], bad = false, rows = [], how = 'new', team = '', shown = 12, timer = 0;
+let L = [], bad = false, loaded = false, rows = [], how = 'new', team = '', shown = 12, timer = 0;
 const say = (x) => { $('msg').textContent = x; $('msg').className = 'on'; clearTimeout(timer); timer = setTimeout(() => { $('msg').className = ''; }, 3200); };
 const fail = (e) => say(e.code === 'too_many_picks' ? VW('air2') : why(e, VW('air3'), VW('air4')));
 
@@ -47,6 +47,7 @@ function paint() {
   const list = all.filter(({ S }) => !team || S.누구 === team).sort((a, c) => (how === 'heart' && c.x.hearts - a.x.hearts) || when(c.x) - when(a.x));
   b.replaceChildren(...list.slice(0, shown).map(({ x, S, p }) => card(x, S, p, FACE.test(x.characterId) ? x.characterId : 'wave')));
   if (list.length > shown) { const m = el('button', 'more9', VW('air14', { n: list.length - shown })); m.onclick = () => { shown += 12; paint(); }; b.append(m); }
+  if (!loaded) return;      // 답을 기다리는 중에는 빈 목록도 못 받음도 보여 주지 않는다
   if (!list.length && bad) { const n = el('div', 'none'); n.append(el('p', '', VW('ed42'))); b.append(n); }      // 못 받은 것을 '아직 없다'고 하지 않는다
   else if (!list.length) { const n = el('div', 'none'), a = el('a', 'yes', VW('air15')); a.href = LIST + '&door=pd'; n.append(face('wave'), el('p', '', VW('air16')), a); b.append(n); }
 }
@@ -127,11 +128,15 @@ const [on, small] = await Promise.all([open('casts'), open('seats'), first]);
 if (!on && await gone('casts')) location.replace(LIST);
 else {
   document.body.hidden = false; $('how9').append(demo()); $('how9l').append(steps()); $('askS').hidden = !small;
-  const next = await json('/v51/vip/next.json') || [], [list, casts, friends, vote] = await Promise.all([shows(), call('GET', '/api/v5/casts').catch(() => null), json('/v51/vip/pals9.json'), small ? call('GET', '/api/v5/next-votes?what=' + next.map((x) => x.id).join()).catch(() => null) : null]);
-  L = list; bad = !casts; rows = (casts?.casts || []).map((x) => ({ ...x, who: x.handle, name: named(x) })); paint(); pals(friends || []);
-  if (vote?.on) votes(next, vote.mine); if (small) void load();
-  let y = null; try { y = sessionStorage.getItem('vip1633.onairY'); sessionStorage.removeItem('vip1633.onairY'); } catch { /* 저장할 수 없는 브라우저 */ }
-  const id = Q.get('id'), mine = id && [...document.querySelectorAll('#cast [data-id]')].find((x) => x.dataset.id === id);
-  if (mine) { mine.classList.add('new9'); mine.scrollIntoView({ block: 'center' }); say(VW('air37')); } else if (y) requestAnimationFrame(() => scrollTo(0, +y));
-  addEventListener('click', (e) => { if (e.target.closest?.('.card a')) try { sessionStorage.setItem('vip1633.onairY', scrollY); } catch { /* 저장할 수 없는 브라우저 */ } });
+  let dataBad = false;
+  const next = await json('/v51/vip/next.json') || [], [list, casts, friends, vote] = await Promise.all([shows(() => { dataBad = true; }), call('GET', '/api/v5/casts').catch(() => null), json('/v51/vip/pals9.json'), small ? call('GET', '/api/v5/next-votes?what=' + next.map((x) => x.id).join()).catch(() => null) : null]);
+  if (casts?.on === false) location.replace(LIST);
+  else {
+    L = list; bad = !casts || dataBad; rows = (casts?.casts || []).map((x) => ({ ...x, who: x.handle, name: named(x) })); loaded = true; paint(); pals(friends || []);
+    if (vote?.on) votes(next, vote.mine); if (small) void load();
+    let y = null; try { y = sessionStorage.getItem('vip1633.onairY'); sessionStorage.removeItem('vip1633.onairY'); } catch { /* 저장할 수 없는 브라우저 */ }
+    const id = Q.get('id'), mine = id && [...document.querySelectorAll('#cast [data-id]')].find((x) => x.dataset.id === id);
+    if (mine) { mine.classList.add('new9'); mine.scrollIntoView({ block: 'center' }); say(VW('air37')); } else if (y) requestAnimationFrame(() => scrollTo(0, +y));
+    addEventListener('click', (e) => { if (e.target.closest?.('.card a')) try { sessionStorage.setItem('vip1633.onairY', scrollY); } catch { /* 저장할 수 없는 브라우저 */ } });
+  }
 }
