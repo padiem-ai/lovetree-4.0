@@ -108,8 +108,12 @@ test('#3376 설정 11판: 갈래 열하나의 색·속마음 칸·안내 친구 
     assert.deepEqual(await memo.evaluate((box) => {
       const shapes = [...box.querySelectorAll('.mkShapes button')], sw = [...box.querySelectorAll('.rmSw')], all = box.querySelector(':scope > .line');
       return { shapes: shapes.length, shapePadding: [...new Set(shapes.map((b) => getComputedStyle(b).padding))], sw: sw.length, sizes: [...new Set(sw.map((b) => [b.getBoundingClientRect().width, b.getBoundingClientRect().height].join('x')))], gap: getComputedStyle(box.querySelector('.rmKinds')).gap, allHeight: all.getBoundingClientRect().height, allPadding: getComputedStyle(all).padding };
-    }), { shapes: 4, shapePadding: ['0px'], sw: 10, sizes: ['32x32'], gap: '9px', allHeight: 42, allPadding: '0px 20px' }, width + ': 속마음 칸');
+    }), { shapes: 4, shapePadding: ['0px'], sw: 10, sizes: ['32x32'], gap: '12px', allHeight: 42, allPadding: '0px 20px' }, width + ': 속마음 칸');
+    // 속마음 단추는 보이는 크기(11판)와 누름 칸(44px 규칙)이 다르다 — 가운데·가장자리가 실제로 눌리는지, 이웃과 겹치지 않는지까지 잰다
+    const swHits = async () => { const a = await p.evaluate(auditHitOwners, { within: '#mine .mnMemo' }); return { bad: [a.misses, a.small, a.overlaps], sizes: [...new Set(a.rows.filter((r) => r.tag === 'button' && r.visH === 32 && (r.visW === 32 || r.visW === 42)).map((r) => r.visW + 'x' + r.visH + '→' + r.hitW + 'x' + r.hitH))].sort() }; };
+    assert.deepEqual(await swHits(), { bad: [[], [], []], sizes: ['32x32→44x44'] }, width + ': 속마음 단추 누름 칸');
     await memo.locator('[data-pick="shape:tv"]').click(); assert.deepEqual(await memo.locator('.rmSw[data-view=tv]').first().evaluate((e) => [e.getBoundingClientRect().width, e.getBoundingClientRect().height]), [42, 32], width + ': 예능 자막 종류 크기');
+    assert.deepEqual(await swHits(), { bad: [[], [], []], sizes: ['32x32→44x44', '42x32→54x44'] }, width + ': 자막 속마음 단추 누름 칸');
     await setAt(p, 'pal'); assert.equal(await p.locator('#mine .mnSw', { hasText: '안내 리모네가 돌아다니게' }).getAttribute('aria-pressed'), String(width === 1366), width + ': 안내 친구 처음 값');
     await setAt(p, 'near'); assert.deepEqual(await p.locator('#mine .mnLand').evaluateAll((rows) => rows.map((row) => [getComputedStyle(row).padding, row.querySelector('select').getBoundingClientRect().height])), [['6px 0px', 44], ['6px 0px', 44]], width + ': 체험 고르개');
     await setAt(p, 'news'); assert.deepEqual(await p.locator('#mine .mnSw span').allTextContents(), ['댓글', '공감', '퍼감', '팔로우'], width + ': 없는 알림 스위치를 만들지 않는다');

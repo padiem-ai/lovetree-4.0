@@ -137,9 +137,10 @@
 .mnMemo .mkShapes button::after{inset:-2px 0}
 .mnMemo .mkShapes span{display:block;font-size:13px;font-weight:640;letter-spacing:-.05em;white-space:normal;line-height:1.345;text-align:center;overflow-wrap:anywhere}
 .mnMemo .mkShapes button[aria-pressed=true]{background:var(--lemon)!important;color:var(--on)!important}
-.mnMemo .rmKinds{margin:0;gap:9px}
+.mnMemo .rmKinds{margin:0}
 .mnMemo .rmSw{width:32px!important;height:32px!important}
 .mnMemo .rmSw:is([data-view=sub],[data-view=tv]){width:42px!important}
+.mnMemo .rmSw::after{inset:-6px}
 .mnMemo .rmSw b{font-size:17px}
 .mkSee{display:grid;place-items:center;min-height:62px;color:var(--ink)}
 .mkSee p{max-width:100%;box-sizing:border-box;overflow-wrap:anywhere;margin:0;padding:13px 22px 14px;border-radius:3px 3px 15px 3px;background-color:var(--pp,#ffe98f);background-image:var(--pg,none);background-size:var(--pz,auto);color:var(--pi,#2b2410);font-size:17px;font-weight:680;letter-spacing:-.04em;box-shadow:0 5px 14px #0002;rotate:-1deg}
