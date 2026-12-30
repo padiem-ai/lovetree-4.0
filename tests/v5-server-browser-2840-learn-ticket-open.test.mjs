@@ -80,6 +80,11 @@ test('티켓북 따라 하기는 모두에게 보인 글 · 공감 · 신고를 
   // 보통 목록: 연습에서 누른 것은 이어지지 않고, 공감과 신고는 서버로 간다
   await one.locator('.syFew .sayB').click();
   await their.waitFor();
+  const listStep = await p.evaluate(async () => { const { LESSONS } = await import('/v51/learn/lessons.js'); return LESSONS.ticket.steps().findIndex((x) => x.q === '#says9 .syL9'); });
+  await p.evaluate((i) => import('/v51/learn/learn.js').then(() => Learn51.start('ticket', i, false)), listStep);
+  await until(p, () => document.querySelector('#learn .lnSpot')?.classList.contains('out') === false);
+  const surrounds = await p.evaluate(() => { const target = document.querySelector('#says9 .syL9'), spot = document.querySelector('#learn .lnSpot'); if (!target || !spot) return null; const a = target.getBoundingClientRect(), b = spot.getBoundingClientRect(), left = Math.max(0, a.left), top = Math.max(0, a.top), right = Math.min(innerWidth - 6, a.right), bottom = Math.min(innerHeight - 6, a.bottom); return { ok: b.left <= left && b.top <= top && b.right >= right && b.bottom >= bottom, a: [left, top, right, bottom], b: [b.left, b.top, b.right, b.bottom] }; });
+  assert.equal(surrounds?.ok, true, '따라 하기 목록 걸음의 표시가 감상 목록 전체를 두른다 ' + JSON.stringify(surrounds));
   assert.equal(await their.locator('.syL').getAttribute('aria-pressed'), 'false');
   const heart = answer(p, 'PUT', '/heart');
   await their.locator('.syL').click();
