@@ -24,11 +24,15 @@ const IN = { '이어 보기': 'play', '흐르는 댓글': 'play', '만지는 소
 const sw = async (p, name) => { await setAt(p, IN[name]); return turnTo(p, p.locator('#mine .mnSw', { hasText: name })); };
 const isOn = async (p, name) => (await (await sw(p, name)).getAttribute('aria-pressed')) === 'true';
 const DOTS = '.mnDots button';      // 장을 나타내는 점은 디자인 크기 그대로 둔다. 같은 일을 하는 44px 단추(‹ 앞으로 · 다음 ›)가 양옆에 있다
-// 공지 목록(29개)은 제품 코드의 LIST 에서 읽는다(문구·제품 코드는 바꾸지 않는다)
-const NOTICE_IDS = (() => {
+// 공지 목록(29개)과 연결 대상은 제품 코드의 LIST 에서 읽는다(문구·제품 코드는 바꾸지 않는다)
+const NOTICE_ROWS = (() => {
   const src = readFileSync(ROOT + 'public/v51/mymenu.js', 'utf8').split('LIST=[')[1].split('].map(')[0];
-  return [...src.matchAll(/\['(\d{8}[a-z])'/g)].map((m) => m[1]);
+  return [...src.matchAll(/\['(\d{8}[a-z])','[^']+','[^']+','([^']*)'\]/g)].map((m) => ({ id: m[1], page: m[2] }));
 })();
+const NOTICE_IDS = NOTICE_ROWS.map((r) => r.id);
+// 기준 main 6302207f 의 17개 ID 와의 차집합으로 신규 12개를 정한다(날짜로 판단하지 않는다)
+const BASE_IDS = ['20261226c', '20261226b', '20261224j', '20261224e', '20261224c', '20261224d', '20261224b', '20261223c', '20261223e', '20261223a', '20261222i', '20261222h', '20261222g', '20261222e', '20261222d', '20261222c', '20261222b'];
+const ADDED_IDS = NOTICE_IDS.filter((id) => !BASE_IDS.includes(id));
 // 고정 대기 대신 실제로 선택된 장이 바뀌기를 기다린다(이동 실패·반복·건너뛰기를 그대로 잡는다)
 const waitPage = (p, i) => p.waitForFunction((n) => {
   const b = document.querySelector('#mine .mnDots [aria-pressed=true]');
@@ -42,36 +46,52 @@ const noticeOpen = async (p) => {
     return d.open && d.dataset.page === 'notice' && d.querySelectorAll('.mnDots button').length > 1;
   });
 };
-// 장 점 전부와 양옆 단추의 실제 누름 칸(::after 확장 포함)을 세고, 단추 가장자리의 눌림 주인·겹침·넘침을 본다
+// 장 점 전부와 양옆 단추의 실제 누름 칸(::after 확장 포함)을 세고, 단추 가장자리의 눌림 주인·겹침·넘침을 본다.
+// 다음 단추의 표시 여부는 DOM 에서 독립적으로 읽으며, 검사 결과(audit.rows.length)로 역산하지 않는다
 const noticeFoot = async (p) => {
   const audit = await p.evaluate(auditHitOwners, { within: '#mine', only: '.mnFoot button' });
-  const shown = await p.locator('#mine .mnDots button').evaluateAll((l) => l.filter((b) => b.getClientRects().length).length);
-  const nextVisible = audit.rows.length === shown + 2;
-  const info = await p.evaluate(({ rows, nextVisible }) => {
+  const info = await p.evaluate((rows) => {
     const d = document.getElementById('mine'), box = d.getBoundingClientRect();
     const dots = [...d.querySelectorAll('.mnDots button')];
+    const prevEl = d.querySelector('.mnPrev'), nextEl = d.querySelector('.mnNext');
+    const visible = (el) => !!el && !el.closest('[hidden], [inert]') && getComputedStyle(el).display !== 'none' && getComputedStyle(el).visibility === 'visible' && el.getClientRects().length > 0;
+    const rectOf = (el) => { const r = el.getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; };
+    const eq = (a, b) => a.every((v, i) => Math.abs(v - b[i]) <= 0.2);
+    const matches = (el) => rows.filter((r) => eq(r.rect, rectOf(el))).length;
+    const rowOf = (el) => rows.find((r) => eq(r.rect, rectOf(el)));
     const edge = (sel, hit, x) => {
       const el = d.querySelector(sel), top = document.elementFromPoint(x, hit[1] + hit[3] / 2);
       return { ok: !!top && (top === el || el.contains(top)), top: top ? top.tagName.toLowerCase() + (typeof top.className === 'string' && top.className ? '.' + top.className.trim().split(/\s+/).join('.') : '') + ' "' + (top.getAttribute('aria-label') || top.textContent || '').trim().slice(0, 20) + '"' : '(없음)' };
     };
-    const prev = rows[0], next = nextVisible ? rows.at(-1) : null, near = 1.5;
+    const near = 1.5, prev = rowOf(prevEl), next = visible(nextEl) ? rowOf(nextEl) : null;
+    const atDot = d.querySelector('.mnDots [aria-pressed=true]');
     return {
-      dots: dots.length, shown: dots.filter((b) => b.getClientRects().length).length, nextVisible,
+      dots: dots.length, shown: dots.filter(visible).length,
+      at: atDot ? [...atDot.parentNode.children].indexOf(atDot) : -1,
+      prevVisible: visible(prevEl), nextVisible: visible(nextEl),
+      dotMatches: dots.map((b) => matches(b)), prevMatches: matches(prevEl), nextMatches: visible(nextEl) ? matches(nextEl) : 0,
       prevEdge: prev ? edge('.mnPrev', prev.hit, prev.hit[0] + prev.hit[2] - near) : { ok: false, top: '(없음)' },
-      nextEdge: !nextVisible ? { ok: true, top: '마지막 장이라 다음 단추가 숨겨짐' } : edge('.mnNext', next.hit, next.hit[0] + near),
+      nextEdge: !visible(nextEl) ? { ok: true, top: '마지막 장이라 다음 단추가 숨겨짐' } : (next ? edge('.mnNext', next.hit, next.hit[0] + near) : { ok: false, top: '(없음)' }),
       overX: document.documentElement.scrollWidth - innerWidth,
       boxX: d.scrollWidth - d.clientWidth,
       boxY: d.scrollHeight - d.clientHeight,
       cut: [...d.querySelectorAll('button,summary,li,p,b,small,span')].filter((e) => e.getClientRects().length && e.clientWidth && (e.scrollWidth > e.clientWidth + 1 || e.getBoundingClientRect().bottom > box.bottom + 0.5 || e.getBoundingClientRect().top < box.top - 0.5)).map((e) => e.textContent.slice(0, 20))
     };
-  }, { rows: audit.rows, nextVisible });
+  }, audit.rows);
   return { ...info, checked: audit.rows.length, misses: audit.misses, overlaps: audit.overlaps };
 };
-const assertFoot = async (p, tag) => {
-  const f = await noticeFoot(p);
+const assertFoot = async (p, tag, at, total) => {
+  const f = await noticeFoot(p), nextShouldShow = at < total - 1;
   assert.ok(f.shown > 0, tag + ': 장 점 검사 대상이 0개가 아니다');
-  assert.equal(f.dots, f.shown, tag + ': 모든 장 점이 보인다');
-  assert.equal(f.checked, f.shown + 1 + (f.nextVisible ? 1 : 0), tag + ': 표시된 장 점 ' + f.shown + '개 전부와 보이는 양옆 단추가 검사 대상이다');
+  assert.equal(f.dots, total, tag + ': 장 점 개수가 전체 장수와 같다');
+  assert.equal(f.shown, total, tag + ': 모든 장 점이 보인다');
+  assert.equal(f.at, at, tag + ': 현재 장이 기대 장과 같다');
+  assert.equal(f.prevVisible, true, tag + ': 이전 단추가 실제로 보인다');
+  assert.equal(f.nextVisible, nextShouldShow, tag + ': 현재 장 ' + (at + 1) + '/' + total + ' 에서 다음 단추의 정상 표시 여부');
+  assert.equal(f.dotMatches.length === total && f.dotMatches.every((n) => n === 1), true, tag + ': 장 점 ' + total + '개가 각각 한 번씩 검사됐다');
+  assert.equal(f.prevMatches, 1, tag + ': 이전 단추가 검사 대상에 한 번 있다');
+  assert.equal(f.nextMatches, nextShouldShow ? 1 : 0, tag + ': 다음 단추가 검사 대상에 정확히 있다');
+  assert.equal(f.checked, f.shown + 1 + (nextShouldShow ? 1 : 0), tag + ': 표시된 장 점과 양옆 단추만 검사 대상이다(누락·중복 없음)');
   assert.deepEqual([f.misses, f.overlaps], [[], []], tag + ': 장 점과 양옆 단추의 실제 누름 칸·겹침');
   assert.deepEqual([f.prevEdge.ok, f.nextEdge.ok], [true, true], tag + ': 앞으로 오른쪽 ' + f.prevEdge.top + ' / 다음 왼쪽 ' + f.nextEdge.top);
   assert.deepEqual([f.overX, f.boxX, f.boxY, f.cut], [0, 0, 0, []], tag + ': 가로 넘침과 세로 잘림');
@@ -358,7 +378,14 @@ test('#3376 설정: 새로 쓸 때의 속마음 모양을 고르고, [지금 있
 
 test('#3376 공지사항: 네 화면에서 장 점 전부와 양옆 단추 누름 칸, 첫 장·가운데 장·마지막 장 이동, 공지 29개, 설정·사용법 연결', OPT, async (t) => {
   const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 390 }), { p } = dev;
+  assert.equal(BASE_IDS.length, 17, '기준 브랜치의 공지는 17개');
+  assert.equal(ADDED_IDS.length, 12, '기준 브랜치와의 차집합으로 찾은 신규 공지는 12개');
   assert.equal(NOTICE_IDS.length, 29, '내 메뉴의 공지 목록은 29개');
+  assert.deepEqual([...BASE_IDS, ...ADDED_IDS].sort(), [...NOTICE_IDS].sort(), '기존 17개와 신규 12개가 29개를 중복·누락 없이 이룬다');
+  const linked = NOTICE_ROWS.filter((r) => r.page);
+  assert.equal(linked.length, 12, '전체 29개 중 연결 대상이 있는 공지는 12개');
+  assert.equal(linked.filter((r) => ADDED_IDS.includes(r.id)).length, 2, '신규 12개 중 연결 대상이 있는 공지는 2개');
+  assert.equal(linked.filter((r) => BASE_IDS.includes(r.id)).length, 10, '기존 17개 중 연결 대상이 있는 공지는 10개');
   for (const [lang, width, height] of [['ko', 360, 640], ['ko', 390, 844], ['es', 390, 844], ['ko', 1366, 768]]) {
     const tag = lang + ' ' + width + '×' + height;
     await p.setViewportSize({ width, height }); await go(dev, '/v51/?lang=' + lang);
@@ -371,7 +398,7 @@ test('#3376 공지사항: 네 화면에서 장 점 전부와 양옆 단추 누�
       if (i > 0) { await p.locator('#mine .mnFoot .mnNext').click(); await waitPage(p, i); }
       assert.equal(await pageAt(p), i, tag + ': ' + (i + 1) + ' 장으로 이동');
       rows.push(...await p.locator('#mine .mnPg:not([hidden]) .mnRow').evaluateAll((l) => l.map((r) => [r.dataset.notice, r.querySelector('b').textContent.trim()])));
-      const f = await assertFoot(p, tag + ' ' + (i + 1) + ' 장');
+      const f = await assertFoot(p, tag + ' ' + (i + 1) + ' 장', i, total);
       console.log('# ' + tag + ' ' + (i + 1) + '/' + total + ' 장: 표시 장 점 ' + f.shown + '개, 검사 대상 ' + f.checked + '개, 겹침 ' + f.overlaps.length + ', 누름 어긋남 ' + f.misses.length);
     }
     assert.equal(await p.locator('#mine .mnFoot .mnNext').evaluate((b) => b.style.visibility), 'hidden', tag + ': 마지막 장에서는 다음이 감춰진다');
@@ -381,15 +408,17 @@ test('#3376 공지사항: 네 화면에서 장 점 전부와 양옆 단추 누�
     // 가운데 장 → 다음 → 앞으로 → 첫 장: 장 점과 양옆 단추로 오간다
     const mid = Math.floor(total / 2);
     await p.locator('#mine .mnDots button').nth(mid).click(); await waitPage(p, mid);
-    assert.equal(await pageAt(p), mid, tag + ': 가운데 장'); await assertFoot(p, tag + ' 가운데 장');
+    assert.equal(await pageAt(p), mid, tag + ': 가운데 장'); await assertFoot(p, tag + ' 가운데 장', mid, total);
     await p.locator('#mine .mnFoot .mnNext').click(); await waitPage(p, mid + 1);
     assert.equal(await pageAt(p), mid + 1, tag + ': 가운데에서 다음 장');
     await p.locator('#mine .mnFoot .mnPrev').click(); await waitPage(p, mid);
     assert.equal(await pageAt(p), mid, tag + ': 앞으로 단추로 복귀');
     await p.locator('#mine .mnDots button').first().click(); await waitPage(p, 0);
     assert.equal(await pageAt(p), 0, tag + ': 첫 장 복귀');
-    // 설정 · 사용법 연결: 그 공지가 있는 장까지 실제로 넘어가 누른다
-    for (const [id, to] of [['20261226b', 'set'], ['20261224b', 'use']]) {
+    // 설정 · 사용법 연결: 기존 공지 두 개를 유지하고 신규 공지 두 개를 더해 그 공지가 있는 장까지 넘어가 누른다
+    for (const [id, to, kind] of [['20261226b', 'set', '기존'], ['20261224b', 'use', '기존'], ['20261225d', 'set', '신규'], ['20261223b', 'use', '신규']]) {
+      assert.equal(BASE_IDS.includes(id), kind === '기존', tag + ': ' + id + ' 의 신규·기존 구분');
+      assert.equal(NOTICE_ROWS.find((r) => r.id === id)?.page, to, tag + ': ' + id + ' 의 연결 대상');
       await noticeOpen(p);
       let found = false;
       for (let i = 0; i < total; i++) {
@@ -397,8 +426,8 @@ test('#3376 공지사항: 네 화면에서 장 점 전부와 양옆 단추 누�
         if (await row.isVisible()) { await row.click(); found = true; break; }
         if (i < total - 1) { await p.locator('#mine .mnFoot .mnNext').click(); await waitPage(p, i + 1); }
       }
-      assert.ok(found, tag + ': ' + id + ' 공지를 찾았다');
-      assert.equal(await p.evaluate(() => document.getElementById('mine').dataset.page), to, tag + ': ' + id + ' → ' + to);
+      assert.ok(found, tag + ': ' + kind + ' 공지 ' + id + ' 를 찾았다');
+      assert.equal(await p.evaluate(() => document.getElementById('mine').dataset.page), to, tag + ': ' + kind + ' 공지 ' + id + ' → ' + to);
     }
   }
   assert.deepEqual(dev.errors, []);
