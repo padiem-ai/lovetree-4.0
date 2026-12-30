@@ -238,6 +238,7 @@ test('#3213 32-1: 넓은 트리의 메모 밑 여백과 단추 줄, 모양 칸�
       };
       if (who === dev) {
         await p.locator('#letter').waitFor();
+        await p.locator('#letter .stWait').waitFor({ state: 'attached' });
         await check('속마음', width === 1366 ? 846.06 : 681.14);      // 11판: 짧은 속마음은 포스트잇이 기본이고, 줄 목록을 포스트잇 글씨로 보여 준다
         await p.keyboard.press('ArrowRight');
         await until(p, () => TreePage.now.note === '장면 1' && !TreePage.now.memo);
@@ -255,6 +256,7 @@ test('#3213 32-1: 넓은 트리의 메모 밑 여백과 단추 줄, 모양 칸�
         // 좁은 폭에서는 초점이 오면 댓글 대상 줄이 열리므로 자판으로 탭을 전환한다.
         await p.locator('#see [data-strip=memo]:visible').first().press('Enter');
         await p.locator('#letter .ltBy').waitFor();
+        await p.locator('#letter .stWait').waitFor({ state: 'attached' });
         await check('공개 메모', width === 1366 ? 868.59 : 699.67);
         await p.keyboard.press('ArrowRight');
         await until(p, () => TreePage.now.note === '장면 1' && !TreePage.now.memo);
