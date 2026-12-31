@@ -747,14 +747,16 @@ const TreePage=(()=>{
    change(k=>account.change(k,key,{shape,feel:shape?word:''}),d=>{const x=d.moments.find(y=>y.momentKey===key);if(x)put(x)})
  }
  // 모양에 남기는 것(보드의 자리와 글, 나무의 빛깔 …). 잇달아 고치면 마지막 것만 보낸다.
- let later=0,owed=null;
+ let later=0,owed=null,picked={};
  function look(part){
-   const t=tree;t.looks={...t.looks,...part};if(owed&&owed!==t)flush();owed=t;clearTimeout(later);later=setTimeout(flush,350)
+   const t=tree;t.looks={...t.looks,...part};if(owed&&owed!==t)flush();owed=t;Object.assign(picked,part);clearTimeout(later);later=setTimeout(flush,350)
  }
  async function flush(){
    const t=owed;if(!t)return;
-   owed=null;clearTimeout(later);
-   if(t.mine&&t.key)try{const looks=t.looks&&typeof t.looks==='object'&&'dayNotes' in t.looks?(()=>{const {dayNotes,...rest}=t.looks;return rest})():t.looks;await account.looks(t.key,looks);Store.load().catch(()=>{})}catch{LT.toast(T('pleaseTryAgain'))}
+   const {mv,...part}=picked;owed=null;picked={};clearTimeout(later);
+   // 서버에는 이번에 바꾼 칸만 얹는다. 이 화면이 아는 꾸미기를 통째로 보내면 다른 기기가 바꾼 것이 사라진다(#3376).
+   if(t.mine&&t.key&&t.key!=='ex'&&ServerApi.mode()==='server')try{await ServerApi.sendPicks(t.key,ServerApi.pickLooks(t.key,{part,mv}));Store.load().catch(()=>{})}catch{LT.toast(T('pleaseTryAgain'))}
+   else if(t.mine&&t.key)try{const looks=t.looks&&typeof t.looks==='object'&&'dayNotes' in t.looks?(()=>{const {dayNotes,...rest}=t.looks;return rest})():t.looks;await account.looks(t.key,looks);Store.load().catch(()=>{})}catch{LT.toast(T('pleaseTryAgain'))}
    else if(!t.key)Store.edit(t,d=>{d.looks=t.looks}
    )
  }

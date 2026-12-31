@@ -304,14 +304,16 @@ async function http(path,{method='GET',body,retry=true,first=true,headers={},sil
    }
    bare.delete(id);
    if(moved)continue;        // 기다리는 동안(이 탭·다른 탭) 바뀌었다 — 옛 답일 수 있어 버리고 다시 묻는다
-   const next=patchExtras(fromServerExtras(got,mine),all.unsent?.[id]?.body);
+   const p=all.picks?.[id];if(p)keepPicks(all,id,settle(p,got.looks));
+   const next=patchExtras(fromServerExtras(over(all,id,got),mine),all.unsent?.[id]?.body);
    // 기기에만 있고 서버 줄에는 없는 순간 값(예: 옮겨 온 순간)은 서버에도 올린다.
    const here=new Set((doc?.trees.find(t=>t.id===id)?.moments||[]).map(m=>m.id)),only={};
    for(const [k,m] of Object.entries(mine?.moments||{}))if(here.has(k)&&!got.moments?.[k])only[k]=m;
    const extra=serverExtrasOf({moments:only}),before=JSON.stringify(mine);
    all.trees[id]=next;markUnsent(all,id,extra);
-   if(extra||JSON.stringify(next)!==before)setExtras(all,key);
+   if(extra||p||JSON.stringify(next)!==before)setExtras(all,key);
    pulled.add(id);
+   if(owes(all.picks?.[id]))void sendPicks(id).catch(()=>{});
    if(extra)void sendExtras(id,null,{silent:true}).catch(()=>{});
    return;
   }
@@ -330,17 +332,21 @@ async function http(path,{method='GET',body,retry=true,first=true,headers={},sil
   return locks.request(name,signal?{signal}:{},()=>{got=true;return work()}).catch(e=>{if(got)throw e;return work()})
  }
  const lanes=new Map();
- // 아직 안 보낸 칸을 서버에 보낸다. 서버가 거절하면 오류를 올린다. 429·503·연결 실패는 표시가 남아 다음에 다시 보낸다.
- function sendExtras(id,direct=null,opt={}){
-  const key=extraKey(),lane=key+' '+id,silent=opt?.silent===true;
-  const run=(lanes.get(lane)||Promise.resolve()).then(()=>oneAtATime(lane,()=>sendNow(key,id,direct,silent)));
+ function inLane(lane,work){
+  const run=(lanes.get(lane)||Promise.resolve()).then(()=>oneAtATime(lane,work));
   const rest=run.then(()=>{},()=>{}).then(()=>{if(lanes.get(lane)===rest)lanes.delete(lane)});
   lanes.set(lane,rest);
   return run
  }
+ // 아직 안 보낸 칸을 서버에 보낸다. 서버가 거절하면 오류를 올린다. 429·503·연결 실패는 표시가 남아 다음에 다시 보낸다.
+ function sendExtras(id,direct=null,opt={}){
+  const key=extraKey(),silent=opt?.silent===true;
+  return inLane(key+' '+id,()=>sendNow(key,id,direct,silent))
+ }
  async function sendNow(key,id,direct,silent=false){
   const row=extras(key).unsent?.[id],body=row?row.body:direct;
   if(!body||!me)return;
+  seen.delete(id);
   const put=x=>http('/api/v5/tree-extras',{method:'PUT',body:{treeId:String(id),extras:x},...(silent?{silent:true}:{})});
   const done=()=>{
    const all=extras(key);
@@ -366,13 +372,116 @@ async function http(path,{method='GET',body,retry=true,first=true,headers={},sil
    throw e
   }
  }
+ // ---------- 고른 꾸미기(looks) ----------
+ // 서버는 looks 를 통째로 바꾼다. 이 기기가 아는 looks 를 그대로 보내면 다른 기기가 바꾼 다른 칸(다른 순간의 모양)이 사라진다(#3376).
+ // 그래서 이번에 고른 칸만 picks[트리]={n,cells,all,sent} 에 적고, 막 읽은 서버 값 위에 얹어 보낸다. 서버를 못 읽으면 옛 값으로 덮지 않고 적어 둔 채 다음에 보낸다.
+ //  · cells : 아직 안 보낸 칸. 순간의 모양은 'mv 순간', 그 밖은 칸 이름. null 은 뺀 것. all 은 순간의 모양을 통째로 바꾼 것
+ //  · sent  : 보낸 칸 [보내기 전 서버 값, 보낸 값, 때]. 같은 때에 먼저 읽은 다른 기기가 옛 값으로 되돌렸으면 한 번 더 얹는다. 때가 0 이면 떠나며 보내 답을 못 본 것이다
+ const MV='mv ',SENT_MS=10000,same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+ const owes=p=>!!p&&(!!p.all||Object.keys(p.cells).length>0);
+ const cellOf=(looks,c)=>(c.startsWith(MV)?looks?.mv?.[c.slice(MV.length)]:looks?.[c])??null;
+ function laid(looks,p){
+  const out={...looks};if(p.all)out.mv={...p.all};
+  for(const [c,v] of Object.entries(p.cells)){
+   const mv=c.startsWith(MV),box=mv?{...out.mv}:out,k=mv?c.slice(MV.length):c;
+   if(v===null)delete box[k];else box[k]=v;
+   if(mv)out.mv=box;
+  }
+  return out
+ }
+ const over=(all,id,row)=>row&&owes(all.picks?.[id])?{...row,looks:laid(row.looks,all.picks[id])}:row;
+ function keepPicks(all,id,p){
+  const {[id]:_,...rest}=all.picks||{};
+  if(owes(p)||Object.keys(p.sent||{}).length)rest[id]=p;
+  if(Object.keys(rest).length)all.picks=rest;else delete all.picks
+ }
+ // 서버의 지금 값과 견준다: 옛 값으로 되돌아간 칸은 다시 보낼 칸으로 옮기고, 닿은 것과 오래된 것은 잊는다.
+ function settle(p,looks){
+  const cells={...p.cells},sent={};
+  for(const [c,[was,now,at]] of Object.entries(p.sent||{})){
+   const live=!at||Date.now()-at<SENT_MS;
+   if(!live||c in cells||p.all&&c.startsWith(MV))continue;
+   if(same(cellOf(looks,c),was))cells[c]=now;else if(at)sent[c]=[was,now,at];
+  }
+  return {...p,cells,sent}
+ }
+ function sentCells(was,now,at,skip){
+  const out={},names=x=>[...Object.keys(x||{}).filter(k=>k!=='mv'&&k!=='dayNotes'),...Object.keys(x?.mv||{}).map(k=>MV+k)];
+  for(const c of new Set([...names(was),...names(now)]))if(!skip.has(c)&&!same(cellOf(was,c),cellOf(now,c)))out[c]=[cellOf(was,c),cellOf(now,c),at];
+  return out
+ }
+ const seen=new Map(),reading=new Map(),checks=new Map();   // seen: 막 읽은 서버의 줄 {at,row}
+ const recent=(id,ms)=>{const s=seen.get(id);return s&&Date.now()-s.at<ms?s:null};
+ function saw(id,at,row){if(!(seen.get(id)?.at>at))seen.set(id,{at,row});return {at,row}}
+ function readRow(id){
+  const on=reading.get(id);if(on&&Date.now()-on.at<1000)return on.job;
+  const at=Date.now(),job=http('/api/v5/tree-extras?treeId='+encodeURIComponent(id)).then(got=>saw(id,at,got?.extras||null)).finally(()=>{if(reading.get(id)?.job===job)reading.delete(id)});
+  reading.set(id,{at,job});return job
+ }
+ // 고른 칸을 적는다. 다시 열면 이 기기에서는 바로 보인다. 적을 자리가 없으면 보낼 것을 돌려준다.
+ function pickLooks(treeId,{part={},mv={},all=null}={}){
+  const id=String(treeId??''),key=extraKey(),box=extras(key),old=box.picks?.[id],cells={};
+  for(const [c,v] of Object.entries(old?.cells||{}))if(!all||!c.startsWith(MV))cells[c]=v;
+  for(const [k,v] of Object.entries(part))cells[k]=v??null;
+  for(const [k,v] of Object.entries(mv))cells[MV+k]=v??null;
+  const p={n:stamp(),cells,...(all||old?.all?{all:all||old.all}:{}),sent:old?.sent||{}};
+  if(!recent(id,1000))void readRow(id).catch(()=>{});
+  if(!doc)return p;
+  keepPicks(box,id,p);if(box.trees[id])box.trees[id]={...box.trees[id],looks:laid(box.trees[id].looks,p)};
+  box.rev={...(box.rev||{}),[id]:p.n};
+  return setExtras(box,key)?null:p
+ }
+ // 못 보냈으면 화면이 열려 있는 동안 뜸을 늘려 가며 다시 보낸다. 부른 쪽에는 오류를 알린다.
+ function sendPicks(treeId,direct=null){const id=String(treeId??''),key=extraKey();return inLane(key+' '+id,()=>layNow(key,id,direct,false)).catch(e=>{layLater(key,id,5000,false);throw e})}
+ function layLater(key,id,ms,check){
+  if(check&&checks.size>10)return;      // 여러 트리를 한꺼번에 바꾼 때: 되묻는 읽기가 몰리지 않게 한다
+  clearTimeout(checks.get(id));
+  checks.set(id,setTimeout(()=>{checks.delete(id);void inLane(key+' '+id,()=>layNow(key,id,null,check)).catch(()=>{if(!check)layLater(key,id,Math.min(ms*2,60000),false)})},ms))
+ }
+ async function layNow(key,id,direct,check){
+  if(!me||key!==extraKey())return;
+  if(extras(key).unsent?.[id])await sendNow(key,id,null,true).catch(()=>{});
+  const first=extras(key).picks?.[id]||direct;
+  if(!first||!check&&!owes(first))return;
+  const {row}=!check&&recent(id,1000)||await readRow(id);
+  const now=extras(key),p=now.picks?.[id]||direct;if(!p)return;
+  const base=(row?row.looks:now.trees[id]?.looks)||{},next=settle(p,base),again=new Set(Object.keys(next.cells).filter(c=>!(c in p.cells)));
+  if(!owes(next)){keepPicks(now,id,next);setExtras(now,key);return}
+  const looks=laid(base,next),{dayNotes,...rest}=looks,at=Date.now();
+  let got;
+  // 서버에 아직 줄이 없는 트리는 기기 값을 함께 보낸다(keepExtras 와 같다). 날짜 메모지는 자기 칸으로만 보낸다.
+  try{got=(await http('/api/v5/tree-extras',{method:'PUT',body:{treeId:id,extras:row?{looks:rest}:serverExtrasOf({...now.trees[id],looks})},keepalive:true}))?.extras||null}
+  catch(e){
+   if([400,403,404,413].includes(e.status)){const all=extras(key);if(all.picks?.[id]?.n===p.n){keepPicks(all,id,{...p,cells:{},all:null,sent:{}});setExtras(all,key)}}
+   throw e
+  }
+  saw(id,at,got);bare.delete(id);
+  const all=extras(key),mine=all.picks?.[id],sent={...next.sent,...sentCells(base,looks,Date.now(),again)};
+  keepPicks(all,id,mine&&mine.n!==p.n?{...mine,sent}:{n:p.n,cells:{},sent});
+  if(got&&all.trees[id])all.trees[id]={...all.trees[id],looks:over(all,id,got).looks||{}};
+  all.rev={...(all.rev||{}),[id]:stamp()};setExtras(all,key);
+  if(!check)layLater(key,id,1500,true)
+ }
+ // 화면을 떠날 때: 막 읽은 서버 값이 있으면 그 위에 얹어 바로 보낸다. 없으면 적어 둔 것을 다음에 열 때 보낸다 — 옛 값으로 덮지 않는다.
+ function leavePicks(){
+  if(!me||!doc)return;
+  const key=extraKey(),all=extras(key);
+  for(const [id,p] of Object.entries(all.picks||{})){
+   const row=owes(p)&&recent(id,3000)?.row;if(!row)continue;
+   const looks=laid(row.looks,p),{dayNotes,...rest}=looks;
+   void http('/api/v5/tree-extras',{method:'PUT',body:{treeId:id,extras:{looks:rest}},keepalive:true,silent:true}).catch(()=>{});
+   keepPicks(all,id,{n:stamp(),cells:{},sent:{...p.sent,...sentCells(row.looks,looks,0,new Set())}})
+  }
+  setExtras(all,key)
+ }
+
  // 워크스페이스를 읽을 때마다: 처음 로그인 때 기기 값을 한 번 올리고(import), 아직 안 읽은 트리의 서버 값을 캐시로 채운다.
  let importingFor='';
  async function syncExtras(){
   if(!doc||!me)return;
   if(importingFor!==doc.subject){importingFor=doc.subject;try{await importLocalExtras()}catch{}}
-  const ids=(doc.trees||[]).map(t=>t.id),waiting=extras().unsent||{};
-  for(const id of ids)if(waiting[id])void sendExtras(id,null,{silent:true}).catch(()=>{});   // 지난번에 못 보낸 칸
+  const ids=(doc.trees||[]).map(t=>t.id),{unsent:waiting={},picks={}}=extras();
+  for(const id of ids){if(waiting[id])void sendExtras(id,null,{silent:true}).catch(()=>{});if(owes(picks[id]))void sendPicks(id).catch(()=>{})}   // 지난번에 못 보낸 칸
   await pullExtras(ids)
  }
 
@@ -971,7 +1080,7 @@ async function http(path,{method='GET',body,retry=true,first=true,headers={},sil
   // #3050: 4.1 로그아웃과 같은 서버 길(POST /auth/logout)로 나가고, 로그인 표시·캐시를 비운다.
   const subject=doc?.subject||'';
   await fetch('/auth/logout',{method:'POST',credentials:'same-origin',headers:{accept:'application/json'}}).catch(()=>{});
-  me=null;doc=null;shares=null;pulled.clear();bare.clear();
+  me=null;doc=null;shares=null;pulled.clear();bare.clear();seen.clear();reading.clear();
   try{
    localStorage.removeItem('lovetree.v41.login-subject');
    for(let i=localStorage.length-1;i>=0;i--){const k=localStorage.key(i);if(k&&k.startsWith('lovetree.v41.workspace-cache:'))localStorage.removeItem(k)}
@@ -1824,7 +1933,7 @@ async function http(path,{method='GET',body,retry=true,first=true,headers={},sil
    if(moved){
     const mine=lastTouched(id,extra,turn);here.trees[id]=patchExtras(local,mine);
     if(left0)here.unsent={...here.unsent,[id]:{...left0,body:patchExtras(left0.body,mine)}};
-   }else here.trees[id]=fromServerExtras(row,local);
+   }else here.trees[id]=fromServerExtras(over(here,id,row),local);
    if(!moved&&here.unsent&&here.unsent[id]){const left={...here.unsent};delete left[id];if(Object.keys(left).length)here.unsent=left;else delete here.unsent}
    here.rev={...(here.rev||{}),[id]:stamp()};setExtras(here,key);pulled.add(id);bare.delete(id)
   }
@@ -2031,7 +2140,7 @@ async function http(path,{method='GET',body,retry=true,first=true,headers={},sil
   await ready();
   if(extras().unsent?.[treeId])await sendExtras(treeId,null,{silent:true}).catch(()=>{});
   const got=await readTreeExtras({treeId}),wait=extras().unsent?.[treeId]?.body;
-  return got?patchExtras(got,wait):cachedExtras(treeId)
+  return got?patchExtras(over(extras(),treeId,got),wait):cachedExtras(treeId)
  }
  // 이 기기가 알던 값. 평소에는 보내지 않는 더 담은 때(put)도 되살릴 때는 함께 넣는다.
  function cachedExtras(treeId){
@@ -2039,9 +2148,9 @@ async function http(path,{method='GET',body,retry=true,first=true,headers={},sil
   for(const [k,m] of Object.entries(e?.moments||{}))if(out&&Number.isFinite(m?.put)){out.moments??={};out.moments[k]={...out.moments[k],put:m.put}}
   return out
  }
- function resetSession(){mode='';trouble='';me=null;doc=null;shares=null;shareVideo=null;playsHeld=null;pulled.clear();bare.clear()}
+ function resetSession(){mode='';trouble='';me=null;doc=null;shares=null;shareVideo=null;playsHeld=null;pulled.clear();bare.clear();seen.clear();reading.clear()}
  function setBlocked(on){writesBlocked=!!on}
- return Object.freeze({call,probe,patient,momentStats,treeMoments,agreement,agree,tasteNow,changeTaste,shelfOrder,saveShelfOrder,back,mode:()=>mode,subject:()=>doc?.subject||'',resetSession,setBlocked,record,editRecord,removeRecord,trashList,trashAction,sweepTrash,treeTies,extrasNow,cachedExtras,trouble:()=>trouble,notifySanction,readTreeExtras,saveTreeExtras,importLocalExtras,readExtras,saveExtras,saveExtrasStrict,
+ return Object.freeze({call,probe,patient,momentStats,treeMoments,agreement,agree,tasteNow,changeTaste,shelfOrder,saveShelfOrder,back,mode:()=>mode,subject:()=>doc?.subject||'',resetSession,setBlocked,record,editRecord,removeRecord,trashList,trashAction,sweepTrash,treeTies,extrasNow,cachedExtras,pickLooks,sendPicks,leavePicks,trouble:()=>trouble,notifySanction,readTreeExtras,saveTreeExtras,importLocalExtras,readExtras,saveExtras,saveExtrasStrict,
   savePlayFull,playCounts,countPlay,taps,room,roomPeek,shareState,saveShareState,shareStamp,shareTree,shareOf,savePlayVisibility,revokeShare,listMyShares,treeVisibilityAll,getTreeVisibility,treeAccess,setTreeVisibility,setTreeDiscover,
 discoverList,discoverRead,discoverCreate,discoverUpdate,discoverRemove,discoverReact,handleInfo,setHandle,
   discoveries,discovery,saveDiscovery,removeDiscovery,reactDiscovery,discoveryCountries,

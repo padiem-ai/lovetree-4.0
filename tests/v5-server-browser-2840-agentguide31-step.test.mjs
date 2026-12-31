@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { opts, start, visitor, until } from './helpers/v51-vip.mjs';
 
-const SAMPLE = '손흥민 관중석에서 본 골', MINE = '내가 쓰던 말', PRESS = '직접 눌러도 넘어가요';
+const SAMPLE = '손흥민 관중석에서 본 골', MINE = '내가 쓰던 말', PRESS = '직접 눌러야 넘어가요';
 const rows = [1, 2, 3].map(i => ['fixture000' + i, '손흥민', '손흥민 골 ' + i, '관중석', 0, 6, 30, '2026-12-26', '경기', 0, 1]);
 async function fixtures(ctx, slow = false) {
   await ctx.addInitScript(({ slow }) => {
