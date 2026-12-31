@@ -170,7 +170,7 @@ export function setup(a) {
   function popShut(back = false) { if (popB.hidden) return; popB.hidden = true; popOf = ''; popOpen?.(); popOpen = null; popBy?.setAttribute('aria-expanded', 'false'); if (back) popBy?.focus({ preventScroll: true }); popBy = null; }
   function pop(k, by, ...nodes) { const same = !popB.hidden && popOf === k; popShut(); if (same) return; popOf = k; popBy = by; popB.dataset.k = k; popB.replaceChildren(...nodes); popB.hidden = false; hintB.hidden = true; by.setAttribute('aria-expanded', 'true'); popOpen = veil(popB); if (document.documentElement.dataset.keys) popB.querySelector('button,input')?.focus({ preventScroll: true }); if (!reduced()) popB.animate([{ opacity: 0, translate: '0 14px' }, { opacity: 1, translate: '0 0' }], { duration: 200, easing: 'cubic-bezier(.2,.8,.2,1)' }); }
   addEventListener('pointerdown', (e) => { if (!popB.hidden && !popB.contains(e.target) && !popBy?.contains(e.target)) popShut(); if (sheet && !sheet.n.firstChild.contains(e.target)) { const s = sheet; e.preventDefault(); sheetOff(); hushTap(document.body); void s; } }, true);
-  const flowing = () => TalkWay.way !== 'off'; TalkWay.on(() => { feedNew(); if (mode) paint(); });
+  const flowing = () => TalkWay.way !== 'off'; TalkWay.on(() => { feedNew(); host.lime?.el?.front?.redo?.(); if (mode) paint(); });
   const talkPop = () => pop('talk', v.talk, TalkWay.menu(() => popShut(true)), ...[['open', TalkWay.WRITE, () => go('write')], ...(own() && !real ? [['demo', T('pt_demo'), () => { if (!flowing()) TalkWay.set('chat'); setDemo(!demo); }]] : [])].map(([k, t, f]) => { const b = mk('talk', t, '', () => { popShut(); f(); }); b.dataset.k = k; b.classList.add('twOpen'); if (k === 'demo') b.setAttribute('aria-pressed', String(!!demo)); return b; }));
   const vol = el('input'), volN = el('b'), volB = mk('sound', '', T('soundOn'), () => { a.sound(); if (!a.still() && !Volume.now) Volume.set(60); volFace(); paintBar(); }); vol.type = 'range'; vol.min = '0'; vol.max = '100'; vol.step = '5'; vol.ariaLabel = T('volume');
   const volFace = () => { const n = a.still() ? 0 : Volume.now; vol.value = String(n); vol.setAttribute('aria-valuetext', n + '%'); vol.style.setProperty('--v', n + '%'); volN.textContent = String(n); face0(volB, n ? 'sound' : 'quiet'); volB.ariaLabel = volB.title = T(n ? 'mute' : 'soundOn'); };
@@ -501,6 +501,8 @@ export function setup(a) {
   addEventListener('resize', () => { was = null; if (mode) { place(); if (mode === 'story') face(); } });
   for (const q of [slim, flat]) q.addEventListener('change', () => { if (tree()) a.repaint(); });
   document.addEventListener('ltvolume', () => { if (mode && tree()) paintBar(); });
+  // 모양 안의 띠(회전 카드의 속마음 · 첫 댓글)가 누르는 길: 디자인 11판의 Pocket.say · Paper.read 자리
+  globalThis.Pocket51 = { say: () => { if (mode) go('write'); }, memo: () => { if (mode) go('write', { pen: !txt(now()) }); } };
   return {
     fits, cast, paint, start, end, talk, veil, off, saySec, saidIt, more, shape: v.shape, go, sorter, learn: () => guide(true), word(v) { if (v === undefined) return lent(now()); loan = v ? { k: now()?.momentKey, text: v } : null; if (now() && !owed) fill(now()); return v; }, get mode() { return mode; }, get on() { return !!mode; }, get lie() { return lie; }, get writing() { return !!mode && (!!owed || document.activeElement === pad && !!pad.value.trim()); },
     escape() { if (sheet) sheetOff(true); else if (!popB.hidden) popShut(true); else if (!open.hidden) fold(true); else if (mode && mode !== 'tree') up(); else return false; return true; }

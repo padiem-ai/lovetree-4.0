@@ -1,0 +1,14 @@
+/* 휴대폰의 트리 화면(폭 760px 이하, pocket51.js)에서 네 모양(회전 카드 · 달력 · 그림책 · 서재)을 확정 디자인 11판과 맞춘다(#3376).
+   디자인 11판 limone/shape.css 의 휴대폰 규칙을 옮겼다. 보기의 그림자 뿌리 안에서만 읽고, 휴대폰의 트리 화면일 때만 걸리게 보기 쪽이 다는 표시(.roll)로 묶는다. */
+/* ---------- 회전 카드: 발치가 느낌 · 속마음 · 댓글 띠이고, 카드는 위아래로 굴린다 ---------- */
+@media(max-width:760px){
+.index.full .roll .page{transform-origin:50% 50%!important}
+.index.full .roll .page>.slip{display:none!important}
+.index.full .roll :is(.turns,.line){display:none!important}
+.index.full .roll .words{padding-right:16px!important}
+.index.full .roll .ixBand{position:absolute;left:0;right:0;bottom:0;height:var(--foot);box-sizing:border-box;display:flex;flex-direction:column;gap:8px;padding:10px 12px;background:var(--c);color:#2b2613}.index.full .roll .deep .ixBand{color:#fff}
+.ixMemo{all:unset;cursor:pointer;box-sizing:border-box;flex:0 1 auto;display:flex;align-items:flex-start;gap:8px;min-height:44px;overflow:hidden;padding:9px 12px;border-radius:12px;background:#ffffffb8;color:#2b2613;font-size:17px;font-weight:740;letter-spacing:-.045em;line-height:26px}.ixMemo span{flex:1;text-align:left;min-width:0;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden;white-space:pre-line;word-break:keep-all;overflow-wrap:anywhere}.ixMemo.none span{opacity:.62;font-weight:660}.ixBand.up .ixMemo{padding:6px 10px;min-height:0;font-size:15px;line-height:21px}.ixBand.up .ixMemo span{-webkit-line-clamp:2}.ixBand.mute .ixMemo{flex:1 1 0}
+.ixFeel{flex:none;font-style:normal;padding:0 10px;height:26px;line-height:26px;border-radius:13px;background:var(--f);font-size:14px;font-weight:800}.ixBand.up .ixFeel{height:22px;line-height:22px;font-size:13px}.ixFeed{display:block;flex:1 1 0;min-height:44px}.ixSay{all:unset;cursor:pointer;flex:1;text-align:center;font-size:16px;font-weight:720;letter-spacing:-.045em;opacity:.72}
+.index.full .canvas.roll:not(.grown) .live.on{pointer-events:auto}
+.index.full .canvas.roll{touch-action:none}
+}

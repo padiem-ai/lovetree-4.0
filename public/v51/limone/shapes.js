@@ -23,7 +23,7 @@ export const STAGES=['index','statue','wall'];
 // 넘기기와 틀기가 따로인 보기. 순간을 서른씩 나누지 않고 모두 보이고, 남의 트리에서도 내 화면에서만 순서를 바꿔 볼 수 있다.
 const LEAFS=['book','shelf','lp'];
 // 보기 겉모양은 /v5/ 것에 회전 카드(정면 재생) 규칙을 한 장 더 얹는다.
-export const look=await sheet('/v5/limone/shape.css','/v5/limone/mind.css','/v5/limone/clean-shape.css','/v5/limone/shelf.css','/v51/limone/views51.css'),motion=await sheet('/v5/limone/motion.css','/v51/limone/index51.css','/v51/limone/board51.css','/v51/limone/calendar51.css','/v51/limone/books51.css','/v51/limone/lp51.css','/v51/limone/daynotes51.css','/v51/limone/statue51.css','/v51/limone/wall51.css','/v51/limone/astratree51.css');
+export const look=await sheet('/v5/limone/shape.css','/v5/limone/mind.css','/v5/limone/clean-shape.css','/v5/limone/shelf.css','/v51/limone/views51.css'),motion=await sheet('/v5/limone/motion.css','/v51/limone/index51.css','/v51/limone/board51.css','/v51/limone/calendar51.css','/v51/limone/books51.css','/v51/limone/lp51.css','/v51/limone/daynotes51.css','/v51/limone/statue51.css','/v51/limone/wall51.css','/v51/limone/astratree51.css','/v51/limone/phone11.css');
 // 넓은 화면의 보기와 겉모양은 모두 준비된 뒤에만 함께 바꾼다.
 const PC=new Set(['love','bloom','vine','statue','calendar','lp','index','book','shelf','board','list','wall']);
 let pc=null,lpBig=null,room=null,pcViews={},getting=null;
