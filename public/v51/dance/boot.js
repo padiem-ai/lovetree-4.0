@@ -1,16 +1,25 @@
 // 따라 하기를 여는 순서: 글 → 누구인가(필요할 때만 기다린다) → 입체 그림을 그릴 수 있는가 → 화면. 화면 코드는 묶지 않은 스크립트라 차례로 받는다.
 import { VW, dress } from './words.js';
 import { first, owned, script, urlOf } from './member.js';
+import { came, read, toSeat } from './came.js';
 import '../goback11.js';
 
 const $ = (id) => document.getElementById(id), body = document.body;
 window.VW = VW;
 dress(); $('decoN').placeholder = VW('decoN'); $('addL').placeholder = VW('addLp');
 
-// 나가기: 다가가기에서 왔으면 다가가기로, 5.1 의 다른 자리에서 왔으면 그 자리로
+// 주소에 실린 영상: 우리 공연 목록에 있는 것만 연다. 답이 오면 known 에 적어 돌아갈 때도 쓴다
+let known = null;
+window.DanceCame = came().then((c) => (known = c));
+// 영상을 들고 왔으면 춤보다 먼저 여는 중이라고 말한다. 그사이 [닫기]를 누르면 열지 않는다
+const hold = window.top === window && read(location.search).asked && !!navigator.mediaDevices?.getDisplayMedia;
+window.DanceCame.off = () => { if (hold) { body.classList.remove('linking'); $('lkBar').hidden = true; } };
+if (hold) { body.classList.add('linking'); $('lkT').textContent = VW('lkOpen'); $('lkGo').hidden = true; $('lkBar').hidden = false; $('lkX').onclick = () => { window.DanceCame.shut = true; window.DanceCame.off(); }; }
+
+// 나가기: 다가가기에서 왔으면 보던 그 자리로, 5.1 의 다른 자리에서 왔으면 그 자리로
 window.DanceOut = () => {
   let from = ''; try { from = sessionStorage.getItem('lt72.vipFrom') || ''; } catch { /* 저장할 수 없는 브라우저 */ }
-  if (new URLSearchParams(location.search).get('from') === 'vip') location.href = '/v51/vip/'; else window.GoBack11(/^\/v51\/[a-z?]/i.test(from) ? from : '/v51/');
+  if (new URLSearchParams(location.search).get('from') === 'vip') toSeat(known); else window.GoBack11(/^\/v51\/[a-z?]/i.test(from) ? from : '/v51/');
 };
 $('out').onclick = window.DanceOut;
 
@@ -21,7 +30,7 @@ const FILES = ['/v51/dance/three-min.js', '/v51/dance/calm.js', '/v51/dance/turn
 // 못 여는 까닭을 말한다. g3 입체 그림을 그릴 수 없다 · lost 그리던 것이 끊겼다 · net 파일을 받지 못했다 · '' 다시 된다
 window.DanceStop = (why) => {
   if (demo && why) { demo.skip(); return; }
-  $('stop').hidden = !why; body.classList.toggle('stopped', !!why); if (!why) return;
+  $('stop').hidden = !why; body.classList.toggle('stopped', !!why); if (!why) return; window.DanceCame.off();
   $('stop').querySelector('img').src = '/v5/lemon/sleep.png';
   $('stopB').textContent = VW('stop_' + why); $('stopP').textContent = VW('stop_' + why + '_say');
   $('stopGo').textContent = VW(why === 'g3' ? 'stop_back' : 'stop_again'); $('stopGo').onclick = why === 'g3' ? window.DanceOut : () => location.reload();
