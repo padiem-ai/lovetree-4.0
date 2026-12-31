@@ -7,6 +7,7 @@ export const PRODUCT = 'lovetree', TREE = 'treeCells3376', OTHER = 'treeOther337
 const CLOCK = '2026-12-30T00:00:00.000Z';
 const moment = (id, parentId = null) => ({ id, parentId, links: [], createdAt: CLOCK, title: id, note: '한마디', emotion: '설렘', date: '2026-12-30', relation: parentId ? '이어' : '', url: '' });
 const tree = (id, moments) => ({ id, subject: '가', title: id, openView: 'tree', coverMomentId: '', coverDesign: '', inbox: false, createdAt: CLOCK, updatedAt: CLOCK, moments });
+export const cellsState = () => ({ version: 1, trees: [tree(TREE, [moment(A), moment(B, A), moment(C, A)]), tree(OTHER, [moment('momentOther1')])], prefs: {} });
 export const SKY = ['letter', 'sky'], HEART = ['tv', 'heart'], NEWS = ['tv', 'news'], BLACK = ['letter', 'black'];
 export const NOTES = { '2026-12-31': [{ t: '날짜 메모지', c: 1 }] };
 
@@ -14,7 +15,7 @@ export const NOTES = { '2026-12-31': [{ t: '날짜 메모지', c: 1 }] };
 export async function cellsWorld({ workspaceRepo, extrasRepo, subjectId }) {
   const workspace = createWorkspaceService({ repo: workspaceRepo, productId: PRODUCT, treeExtras: extrasRepo });
   await workspace.write({ productId: PRODUCT, subjectId }, {
-    state: { version: 1, trees: [tree(TREE, [moment(A), moment(B, A), moment(C, A)]), tree(OTHER, [moment('momentOther1')])], prefs: {} }, expectedRevision: 0, clientKey: 'cells-' + subjectId
+    state: cellsState(), expectedRevision: 0, clientKey: 'cells-' + subjectId
   });
   const service = createV5TreeExtrasService({ repo: extrasRepo, workspaceRepo, productId: PRODUCT });
   const put = (extras, treeId = TREE, who = subjectId) => service.write({ subjectId: who, body: { treeId, extras } });

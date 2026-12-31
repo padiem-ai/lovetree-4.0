@@ -5,7 +5,9 @@ import assert from 'node:assert/strict';
 import { createMemoryWorkspaceRepo } from '../server/testing/memory-workspace-repo.js';
 import { createMemoryV5TreeExtrasRepo } from '../server/testing/memory-v5-tree-extras-repo.js';
 import { V5_TREE_EXTRAS_LIMITS } from '../server/v5-tree-extras-service.js';
-import { A, B, HEART, NOTES, PRODUCT, SKY, TREE, cellsScenario, cellsTogether, cellsWorld, checkCells } from './helpers/look-cells-scenario.mjs';
+import { fileURLToPath } from 'node:url';
+import { startV5Server } from './helpers/v5-server-2840.mjs';
+import { A, B, HEART, NOTES, PRODUCT, SKY, TREE, cellsScenario, cellsState, cellsTogether, cellsWorld, checkCells } from './helpers/look-cells-scenario.mjs';
 
 const boot = () => { const extrasRepo = createMemoryV5TreeExtrasRepo(); return cellsWorld({ workspaceRepo: createMemoryWorkspaceRepo(), extrasRepo, subjectId: 'owner-cells' }).then((world) => ({ ...world, extrasRepo })); };
 const refused = (status, code) => (error) => error.status === status && (!code || error.code === code);
@@ -53,4 +55,31 @@ test('#3376 칸만 바꾸기: 통째 저장과 같은 검사를 거치고, 남�
   const seen = await cells({ paper: 'b', inherited: { constructor: 1 }, 'mv constructor': SKY, 'mv toString': null }, { 'mv constructor': null });
   assert.deepEqual(seen, { paper: 'b', inherited: { constructor: 1 }, mv: { constructor: SKY }, dayNotes: NOTES });
   const row = await raw(); assert.deepEqual([row.looks.keptOrder, row.skin, row.moments[A].memo], [{ ids: [A, B], from: [A] }, 'mind', '메모'], '다른 칸과 다른 값은 그대로다');
+});
+
+test('#3376 칸만 바꾸기: 저장 주소에서도 주인만 쓰고(비로그인 401 · 남 403 · 다른 출처 403), 두 기기의 칸이 모두 남는다', async (t) => {
+  const server = await startV5Server({ root: fileURLToPath(new URL('../public', import.meta.url)) });
+  t.after(() => server.close());
+  const as = (who, origin = server.origin) => ({ 'content-type': 'application/json', ...(who ? { cookie: 'lt5test=' + who } : {}), ...(origin ? { origin } : {}) });
+  const made = await fetch(server.origin + '/api/workspace', { method: 'PUT', headers: as('subject-a'), body: JSON.stringify({ state: cellsState(), expectedRevision: 0, clientKey: 'cells-http', expectedSubject: 'subject-a' }) });
+  assert.equal(made.status, 200);
+  const put = (headers, lookCells, more = {}) => fetch(server.origin + '/api/v5/tree-extras', { method: 'PUT', headers, body: JSON.stringify({ treeId: TREE, extras: { ...more, lookCells } }) });
+  const cell = { set: { [`mv ${A}`]: SKY } };
+  assert.equal((await put(as(''), cell)).status, 401);
+  assert.equal((await put(as('subject-b'), cell)).status, 403);
+  assert.equal((await put(as('subject-a', 'https://evil.test'), cell)).status, 403);
+  assert.equal((await put(as('subject-a', ''), cell)).status, 403);
+  assert.equal((await put(as('subject-a'), cell, { looks: { paper: 'a' } })).status, 400);
+  assert.equal((await put(as('subject-a'), { set: { dayNotes: NOTES } })).status, 400);
+  assert.equal(await server.extrasRepo.get({ productId: PRODUCT, subjectId: 'subject-a', treeId: TREE }), null);
+  // 두 기기: 서로의 것을 모르는 채 다른 칸을 보낸다. 늦게 닿은 쪽이 먼저 닿은 칸을 없애지 않는다
+  const first = await put(as('subject-a'), cell), second = await put(as('subject-a'), { set: { [`mv ${B}`]: HEART, seeOrder: 'day' } });
+  assert.deepEqual([first.status, second.status], [200, 200]);
+  assert.deepEqual((await second.json()).extras.looks, { mv: { [A]: SKY, [B]: HEART }, seeOrder: 'day' });
+  // 옛 값: 그사이 바뀐 칸은 그대로 두고 200 으로 지금 값을 알려 준다
+  const stale = await put(as('subject-a'), { set: { [`mv ${B}`]: SKY, paper: 'pink' }, was: { [`mv ${B}`]: null } });
+  assert.equal(stale.status, 200);
+  assert.deepEqual((await stale.json()).extras.looks, { mv: { [A]: SKY, [B]: HEART }, seeOrder: 'day', paper: 'pink' });
+  const read = await (await fetch(server.origin + '/api/v5/tree-extras?treeId=' + TREE, { headers: as('subject-a') })).json();
+  assert.deepEqual(read.extras.looks, { mv: { [A]: SKY, [B]: HEART }, seeOrder: 'day', paper: 'pink' });
 });
