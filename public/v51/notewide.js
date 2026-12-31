@@ -313,6 +313,9 @@ const NoteWide=(()=>{
  document.addEventListener('pointerdown',e=>{if(on()&&tray.classList.contains('open')&&!tray.contains(e.target))$('trayTab').click()});
 
  return {draw,open:toggleOpen,out,live,fit,tray:drawTray,commit,openPad,moved:(a,b,ticks)=>Array.isArray(ticks)&&ticks.length?toLine(b,shift(a,b,toAt(a,ticks))):[],near:t=>{if(view==='letter'&&rows.length&&box.isConnected){let best=0;rows.forEach((r,i)=>{if(Math.abs(tOf(r)-t)<Math.abs(tOf(rows[best])-t))best=i});mark(best,true)}},
+  // 재생바의 메모 표시 색(붙이기일 때만 형광) 과 누르면 그 줄/테이프로: 디자인 11판 notes.js 의 tint · focus
+  tint(t){if(!box.isConnected||view!=='stick')return '';const i=rows.findIndex(r=>Math.abs(tOf(r)-t)<.06);return i<0?'':tint(i)},
+  focus(t){if(!box.isConnected)return;const i=rows.findIndex(r=>Math.abs(tOf(r)-t)<.06);if(i<0)return;if(view==='letter')mark(i,true);else if(view==='stick'){const g=peeled();if(g.delete(keyOf(rows[i]))){setPeeled(g);sig=''}live()}},
   get typing(){return box.isConnected&&!!input.value.trim()||!!pad||!!editing},
   // 쓰던 글: 폭이 넘나들 때 좁은 화면의 칸과 주고받는다. 화면이 먼저 좁아져 종이가 거둬졌어도 input 에 남은 글을 건넨다
   word(v){if(v==null)return input.value;input.value=v;froze=v.trim()?time():null},get padKey(){return pad?.key||''},drop(){input.value='';froze=null;editing='';editText='';ui.open=false;if(pad)void closePad(true);if(ask.open)ask.close();out();tree=m=null}}
