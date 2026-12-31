@@ -395,7 +395,7 @@ test('v5 화면 시험 묶음 스물여덟: 워크플로는 묶음 번호만 넘
   }
   // 묶음 안의 차례는 이름순이다 — node --test 가 넘긴 차례와 상관없이 이름순으로 시작하므로, 어림 초도 그 차례로 셈한다.
   for (const list of plan.batches) assert.deepEqual(list, list.slice().sort());
-  // 표에 적은 파일만으로는 어느 묶음도 4분을 넘지 않는다(파일 둘을 동시에 돌릴 때의 어림 초). 새 파일이 들어와 넘으면 검사 요약이 알린다.
+  // 표에 적은 파일만으로는 어느 묶음도 4분 반을 넘지 않는다(파일 둘을 동시에 돌릴 때의 어림 초). 새 파일이 들어와 넘으면 검사 요약이 알린다.
   for (let index = 0; index < table.batches; index += 1) {
     const guess = pairSeconds(listed.filter(file => table.files[file].batch === index + 1).map(file => table.files[file].seconds));
     assert.ok(guess <= WARN_SECONDS, '묶음 ' + (index + 1) + ': 어림 ' + guess + '초');
@@ -445,13 +445,13 @@ test('v5 화면 시험 묶음: 표에 없는 새 시험 파일은 아무것도 �
   assert.throws(() => planBatches({ batches: 3, files: { 'tests/a.test.mjs': { batch: 1 } } }, listed), /표의 줄/);
 });
 
-test('v5 화면 시험 묶음: 4분을 넘으면 검사 요약에 알리고, 넘지 않으면 걸린 시간만 적는다. 묶음이 비면 시험 명령 전에 멈춘다', () => {
+test('v5 화면 시험 묶음: 4분 반을 넘으면 검사 요약에 알리고, 넘지 않으면 걸린 시간만 적는다. 묶음이 비면 시험 명령 전에 멈춘다', () => {
   const two = ['tests/v5-server-browser-2840-a.test.mjs', 'tests/v5-server-browser-2840-b.test.mjs'];
-  assert.equal(WARN_SECONDS, 240);
-  assert.deepEqual(tookReport(9, 240, two), { line: '러브트리 5 서버 연결 화면 시험 묶음 9: 240초(시험 파일 2개)', warning: '' });
-  const over = tookReport(9, 241, two);
-  assert.equal(over.line, '러브트리 5 서버 연결 화면 시험 묶음 9: 241초(시험 파일 2개)');
-  assert.match(over.warning, /묶음 9: 241초로 4분\(240초\)을 넘었다/);
+  assert.equal(WARN_SECONDS, 270);
+  assert.deepEqual(tookReport(9, 270, two), { line: '러브트리 5 서버 연결 화면 시험 묶음 9: 270초(시험 파일 2개)', warning: '' });
+  const over = tookReport(9, 271, two);
+  assert.equal(over.line, '러브트리 5 서버 연결 화면 시험 묶음 9: 271초(시험 파일 2개)');
+  assert.match(over.warning, /묶음 9: 271초로 4분 반\(270초\)을 넘었다/);
   assert.ok(over.warning.includes(TABLE_PATH) && over.warning.includes('v5-server-browser-2840-a.test.mjs'), '어디를 고칠지와 지금 든 파일을 알린다');
   // 명령으로: 요약 파일에 적고, 넘으면 알림 줄을 함께 낸다. 시간 적기는 잡을 실패시키지 않는다.
   const tool = fileURLToPath(new URL('../tools/ci/v5-batches.mjs', import.meta.url));
@@ -459,8 +459,8 @@ test('v5 화면 시험 묶음: 4분을 넘으면 검사 요약에 알리고, 넘
   const run = (args, summary) => spawnSync(process.execPath, [tool, ...args], { encoding: 'utf8', env: { ...process.env, GITHUB_STEP_SUMMARY: summary ? join(dir, summary) : '' } });
   const slow = run(['took', '1', '300'], 'slow.md');
   assert.equal(slow.status, 0);
-  assert.match(slow.stdout, /^::warning title=[^\n]*::묶음 1: 300초로 4분/m);
-  assert.match(readFileSync(join(dir, 'slow.md'), 'utf8'), /묶음 1: 300초\(시험 파일 \d+개\)\n\n> 묶음 1: 300초로 4분\(240초\)을 넘었다/);
+  assert.match(slow.stdout, /^::warning title=[^\n]*::묶음 1: 300초로 4분 반/m);
+  assert.match(readFileSync(join(dir, 'slow.md'), 'utf8'), /묶음 1: 300초\(시험 파일 \d+개\)\n\n> 묶음 1: 300초로 4분 반\(270초\)을 넘었다/);
   const fine = run(['took', '1', '100'], 'fine.md');
   assert.equal(fine.status, 0);
   assert.doesNotMatch(fine.stdout, /::warning/);
