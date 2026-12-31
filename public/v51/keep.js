@@ -57,7 +57,7 @@ export function forget(s) {
   eachStore((box, name, keys) => { putAway(box, keys); box.removeItem(name); }); for (const k of [...CHOICES, ...danceKeys()]) dropKey(k);
   // #3213: 체험 기록(/v51/keep11.js)도 나가면 이 기기에서 비운다. 체험 화면을 거치지 않고 나가도 지워지게 여기서 함께 지운다.
   try {
-    for (const key of [...Object.keys(localStorage)]) if (key.startsWith('lt72.keep11.') || key.startsWith('lt72.seen.') || key.startsWith('lt72.recent.') || key.startsWith('lt72.finds.') || key.startsWith('lt72.feelAsk.')) localStorage.removeItem(key);
+    for (const key of [...Object.keys(localStorage)]) if (key.startsWith('lt72.keep11.') || key.startsWith('lt72.seen.') || key.startsWith('lt72.recent.') || key.startsWith('lt72.finds.') || key.startsWith('lt72.feelAsk.') || key.startsWith('lt72.seenTaste.')) localStorage.removeItem(key);
     for (const key of ['lt72.dance.chars', 'lt72.dance.list', 'lt72.me.taste']) localStorage.removeItem(key);
     indexedDB.deleteDatabase('lt-dance');      // 따라 하기의 내 춤(움직임 숫자)
     try { localStorage.removeItem('lt72.ytBad'); localStorage.removeItem('lt72.ytOk'); globalThis.Gone51?.clear?.() } catch {}      // #3376: 볼 수 없는 영상 확인 기록

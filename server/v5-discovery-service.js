@@ -314,6 +314,7 @@ export function createV5DiscoveryService({
       const saved = await repo.update({ productId, discoveryId, patch: { ...wholeSecondsRange(source), ...fields } });
       if (saved.missing) throw unavailable();
       if (!saved.discovery) throw notFound();
+      try { communityRepo?.updateDiscoveryNews?.({ productId, discoveryId, title: saved.discovery.title || '', videoId: saved.discovery.videoId || '', source: saved.discovery.source || 'link', treeId: saved.discovery.treeId || '', momentId: saved.discovery.momentId || '' }); } catch {}
       const counts = await repo.reactionCounts({ productId, discoveryIds: [discoveryId] });
       const reacted = await repo.reactionState({ productId, discoveryIds: [discoveryId], subjectId });
       return { discovery: ownItem(saved.discovery, { counts: counts.get(discoveryId), reacted: reacted.get(discoveryId) }) };
@@ -323,6 +324,7 @@ export function createV5DiscoveryService({
       const row = await repo.find({ productId, discoveryId });
       await assertOwner(row, subjectId);
       await repo.remove({ productId, discoveryId });
+      try { communityRepo?.removeDiscoveryNews?.({ productId, discoveryId }); } catch {}
       return { removed: true };
     },
     // 반응 넣기·빼기: 한 사람 한 번. 볼 수 있는 게시물에만. 자기 글에도 남길 수 있지만 알림은 없다(서비스 밖 소식 규칙이 actor=owner 를 뺀다).
@@ -349,7 +351,7 @@ export function createV5DiscoveryService({
       if (result.missing) throw unavailable();
       // #3021: 반응하면 올린 사람에게 소식 한 줄 — 기존 4.x 내 소식(NEWS_SOURCES·메모리 대응)이 이 기록을 읽는다. 자기 글·같은 사람 한 번은 소식 규칙이 뺀다.
       try {
-        if (on && kind === 'fell' && communityRepo?.noteDiscoveryNews) communityRepo.noteDiscoveryNews({ productId, actor: subjectId, owner: row.subjectId, discoveryId, kind, createdAt: new Date(now()).toISOString() });
+        if (on && kind === 'fell' && communityRepo?.noteDiscoveryNews) communityRepo.noteDiscoveryNews({ productId, actor: subjectId, owner: row.subjectId, discoveryId, kind, createdAt: new Date(now()).toISOString(), title: row.title || '', videoId: row.videoId || '', source: row.source || 'link', treeId: row.treeId || '', momentId: row.momentId || '' });
         if (!on && communityRepo?.removeDiscoveryNews) communityRepo.removeDiscoveryNews({ productId, actor: subjectId, discoveryId });
       } catch {}
       const ids = [discoveryId];
