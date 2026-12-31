@@ -174,16 +174,16 @@ const Mine=(()=>{
    Promise.all([fansOf(),account.follows()]).then(([x,mine])=>{
     if(!x){c.replaceChildren(none(T('mine51_fansNone')));return}
     const on=new Set(mine.map(f=>f.who.toLowerCase()));
-    c.replaceChildren(...(x.names.length?x.names.map(who=>{
+    const names=x.names.filter(who=>!Safe.hidesWho(who));c.replaceChildren(...(names.length?names.map(who=>{
      let yes=on.has(who.toLowerCase());const line=el('div','sfLine'),t=press('mnWho','',away(()=>LT.lovee(who))),b=press('','',async()=>{b.disabled=true;try{await account.follow(who,!yes);yes=!yes;paint()}catch{LT.toast(T('pleaseTryAgain'))}b.disabled=false}),paint=()=>{b.className='small '+(yes?'line':'yes');b.textContent=T(yes?'following':'follow');b.setAttribute('aria-pressed',String(yes))};
      paint();t.append(Lovee.avatar(who),el('b','',who));line.append(t,b);return line}):[none(T('mnNothing'))]))
    }).catch(()=>c.replaceChildren(failed(()=>draw('fans'))));
-   return [el('p','mnHow',T('mine51_fansSay')),c]
+   return [el('p','mnHow',ko('fansSay','mine51_fansSay')),c]
   },
   follow(){
    const c=card(none(T('loadingDots')));
-   account.follows().then(r=>c.replaceChildren(...(r.length?r.map(f=>{const b=press('mnRow','',away(()=>LT.lovee(f.who))),t=el('span');t.append(el('b','',f.who));b.append(Lovee.avatar(f.who),t);return b}):[none(T('mnNothing'))]))).catch(()=>c.replaceChildren(failed(()=>draw('follow'))));
-   return [el('p','mnHow',T('mine51_followSay')),c]
+   account.follows().then(all=>all.filter(f=>!Safe.hidesWho(f.who))).then(r=>c.replaceChildren(...(r.length?r.map(f=>{const b=press('mnRow','',away(()=>LT.lovee(f.who))),t=el('span');t.append(el('b','',f.who));b.append(Lovee.avatar(f.who),t);return b}):[none(T('mnNothing'))]))).catch(()=>c.replaceChildren(failed(()=>draw('follow'))));
+   return [el('p','mnHow',ko('followSay','mine51_followSay')),c]
   },
   liked:()=>actPage('liked',x=>actRow(x,x.title||x.treeTitle||T('lovetree'),x.treeTitle||T('lovetree'))),
   said:()=>actPage('said',x=>actRow(x,x.text,x.treeTitle||T('lovetree'),{comment:x.commentId})),
@@ -209,7 +209,7 @@ const Mine=(()=>{
     c.append(w,o);return [el('h3','mnG',GROUP_NAME[g.k]),c]})}
  };
  // 갈래마다의 줄. 차례는 SETS 와 같다. 한국어 밖의 말은 이미 옮겨 둔 가까운 이름을 쓴다
- const KO={screen:'화면',memo:'속마음',light:'밝기',pal:'AI 와 친구',record:'취향과 기록',near:'체험',land:'나라',lang:'언어와 안내',landSay:'내 나라',fans:'나를 팔로우',follow:'내가 팔로우',liked:'공감 누른 순간',said:'내가 쓴 댓글'},ko=(k,old)=>Lang.now==='ko'&&KO[k]||T(old);
+ const KO={screen:'화면',memo:'속마음',light:'밝기',pal:'AI 와 친구',record:'취향과 기록',near:'체험',land:'나라',lang:'언어와 안내',landSay:'내 나라',fans:'나를 팔로우',follow:'내가 팔로우',liked:'공감 누른 순간',said:'내가 쓴 댓글',fansSay:'나를 팔로우하는 러비예요. 내가 새 트리를 심으면 그 러비의 트리 화면에 떠요',followSay:'내가 팔로우하는 러비예요. 새 트리를 심으면 트리 화면 맨 위에 떠요'},ko=(k,old)=>Lang.now==='ko'&&KO[k]||T(old);
  const SETS=[['screen','settings'],['open','setOpen'],['play','setPlay'],['pal','setPal'],['memo','note'],['record','taste_title'],['near','menuNear'],['land','country'],['news','alerts'],['safe','sf_title'],['lang','language']];
  const pick=(text,s)=>{const c=el('div','mnPick');c.append(el('span','',text),s);return c};
  const tuned=(b,k)=>{b.dataset[k]='';return b};

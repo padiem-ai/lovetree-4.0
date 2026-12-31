@@ -249,6 +249,7 @@ test('#3281 [메모만 읽기]: 한 줄씩 앞뒤로 넘기고, 열린 채 뒤�
     await openFull(p);
     await until(p, () => !!document.querySelector('#treeShape .limeBox')?.shadowRoot.querySelector('.book.full .bkPhoto .node'));
     await until(p, () => !!document.querySelector('#treeShape .limeBox')?.shadowRoot.querySelector('[data-read="flow"]'));
+    assert.equal(await p.locator('#treeShape [data-read="flow"]').textContent(), '속마음만 읽기', tag + ' 디자인 11판의 이름');
     await p.evaluate(() => {
       const start = window.setInterval.bind(window), stop = window.clearInterval.bind(window), active = new Set();
       window.__readTimers = active;

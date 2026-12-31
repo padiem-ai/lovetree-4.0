@@ -14,7 +14,7 @@ const Space51=(()=>{
  const shown=t=>t.moments.filter(m=>!m.out&&!globalThis.Gone51?.has?.(m.id)),when=m=>m.at||m.put||0,latest=t=>Math.max(0,...t.moments.map(when)),go=(t,m)=>LT.go('/tree?t='+encodeURIComponent(t.key),m?{at:m.momentKey,play:true}:{play:true});
  const pic=m=>{const i=LT.pic(el('img'),{...m,thumb:true});i.alt='';i.loading='lazy';return i};
  // ---------- 머리 ----------
- const me=el('div'),face=button('spFace','',()=>LT.me()),photo=el('img'),words=el('div'),name=el('b','spName'),counts=el('p'),fans=button('spCount','',()=>folk('fans')),mine=button('spCount','',()=>folk('mine')),grown=el('span'),fix=button('line small spEdit','',()=>LT.me());
+ const me=el('div'),face=button('spFace','',()=>LT.me()),photo=el('img'),words=el('div'),name=el('b','spName'),counts=el('p'),fans=button('spCount','',()=>Mine.open('fans')),mine=button('spCount','',()=>Mine.open('follow')),grown=el('span'),fix=button('line small spEdit','',()=>LT.me());
  me.id='spMe';photo.alt='';face.append(photo);counts.append(fans,mine,grown);words.append(name,counts);me.append(face,words,fix);page.querySelector('header').prepend(me);
  // 별명이 있어야 남이 팔로우할 수 있다. 별명이 없거나 서버가 수를 주지 않으면 팔로워 칸을 두지 않는다. 읽지 못한 수는 – 로 둔다.
  const named=()=>own()&&!!Store.nick&&Store.nick!==T('me');
@@ -31,24 +31,6 @@ const Space51=(()=>{
  function lost(){
    const fail=el('div','brNone lvTrouble matesFail');fail.style.cssText='flex-direction:row;flex-wrap:wrap;gap:10px;min-height:0;padding:8px 0';fail.setAttribute('role','status');
    fail.append(el('span','',T('listLoadFailed')),button('line small',T('loadFailedRetry'),()=>Space.draw()));mates.hidden=false;mates.replaceChildren(fail)
- }
- // ---------- 팔로워 · 팔로우 목록 창 ----------
- const d=el('dialog');d.id='spFolk';document.body.append(d);d.addEventListener('click',e=>{if(e.target===d)d.close()});
- function folk(kind){
-   const title=el('strong','',T(kind==='fans'?'spFollowers':'spFollowing')),x=button('x','',()=>d.close(),T('close')),list=el('div','spList');x.innerHTML=icon('close');title.id='spFolkTitle';
-   d.setAttribute('aria-labelledby','spFolkTitle');d.replaceChildren(x,title,list);
-   const load=async()=>{
-     list.replaceChildren(el('p','spSay',T('loadingDots')));
-     try{
-       let all,total;
-       if(kind==='fans'){const p=(await Lovee.person(Store.nick))?.person;all=p?.followers||[];total=p?.followerCount??all.length}
-       else{all=(await account.follows()).map(f=>f.who);total=all.length}
-       const rows=all.filter(w=>!Safe.hidesWho(w));
-       list.replaceChildren(...rows.length?rows.map(w=>{const b=button('spRow','',()=>{d.close();Lovee.go(w)});b.append(Lovee.avatar(w),el('span','',w));return b}):[el('p','spSay',T(kind==='fans'?'spNoFans':'spNoFollow'))]);
-       if(total>all.length)list.append(el('p','spSay',T('spSome',all.length)))
-     }catch{const f=el('div','spSay');f.setAttribute('role','status');f.append(el('p','',T('listLoadFailed')),button('line small',T('loadFailedRetry'),load));list.replaceChildren(f)}
-   };
-   if(!d.open)d.showModal();void load()
  }
  // ---------- [⋯]: 자리마다의 [⋯] 메뉴 ----------
  const books=button('','',()=>Storybook.sent()),lists=button('','',()=>void Playlist.open());

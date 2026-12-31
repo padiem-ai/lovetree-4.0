@@ -80,10 +80,6 @@ html:not([data-more]) #space header :is(#spMore,#spGather),html:not([data-more])
 @media(min-width:761px) and (max-width:900px){#space:lang(ko) header:has(#mixGo:not([hidden])) #spMore{position:absolute;top:calc(100% + 28px);left:280px;margin:0}#space:lang(ko):has(>.nudge9) header:has(#mixGo:not([hidden])) #spMore{top:calc(100% + 110px)}html[data-more] #spaceBar{margin-top:96px}html[data-more] #space:has(>.nudge9) #spaceBar{margin-top:172px}}
 @media(max-width:560px){.spShelfRow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;padding:14px 10px 10px}.spBook{width:auto;height:146px}.spCover{gap:5px;padding:12px 7px 8px}.spCover img{width:46px;height:46px}.spCover b{font-size:12px;line-height:1.25;flex:none}}
 @media(min-width:1600px){#spaceBar .swap button{height:44px;font-size:18px;padding:0 18px}}
-/* ---------- 팔로워 · 팔로우 목록 ---------- */
-#spFolk{width:min(400px,92vw)}#spFolk .x{width:44px;height:44px}
-.spList{display:grid;gap:2px;width:100%;margin-top:8px}.spList .spRow{display:flex;align-items:center;gap:12px;min-height:56px;padding:4px 8px;border-radius:16px;text-align:left;font-size:17px;font-weight:700;overflow-wrap:anywhere}.spList .spRow:hover{background:var(--hush)}.spList .spRow .avatar{width:44px;height:44px;font-size:19px}
-.spSay{margin:14px 0;color:var(--soft);font-size:16px}.spSay button{min-height:44px;color:var(--ink)}
 /* ---------- 담기: 느낌과 한 줄 ---------- */
 
 #capInto[hidden],#scene #undo[hidden]{display:none}

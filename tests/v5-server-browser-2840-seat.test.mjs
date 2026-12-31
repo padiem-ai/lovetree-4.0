@@ -390,7 +390,8 @@ test('#3213 57-1 · 59-2 저절로 시작하는 재생은 소리 없이 시작�
     await press51(p, '#seeBig'); await until(p, still); let s = await player(p); assert.deepEqual([s.n, s.quiet, s.big, s.left], [1, true, true, false], '기억조각상: 들어오면 가운데 그림에서 소리 없이 돈다');
     await p.evaluate(() => document.getElementById('seeSound').click()); await until(p, loud); assert.equal((await player(p)).quiet, false, '기억조각상: 소리를 켠다');
     await p.evaluate(() => document.getElementById('seeBig').click()); await until(p, () => !document.getElementById('treePage').classList.contains('held'));
-    await p.evaluate(() => document.getElementById('seeNext').click()); await until(p, () => TreePage.at === 1 && !TreePage.playing);
+    await p.evaluate(() => document.getElementById('seeNext').click()); await until(p, () => TreePage.at === 1 && TreePage.playing); await p.evaluate(() => TreePage.show(TreePage.tree.moments[1].momentKey));      // 넘기면 이어서 나온다(디자인 11판). 멈춘 상태에서 다시 들어간다
+    await until(p, () => !TreePage.playing);
     await p.evaluate(() => document.getElementById('seeBig').click()); await until(p, still); s = await player(p);
     assert.deepEqual([s.n, s.quiet, s.big, s.left], [1, true, true, false], '기억조각상: 앞서 소리를 켰어도 저절로 시작할 때는 소리 없이');
     assert.deepEqual(dev.errors, [], '기억조각상 화면 오류 0'); await dev.ctx.close();

@@ -67,6 +67,7 @@ const Share=(()=>{
   // 트리의 메모 공개(memoOpen)는 여기서 켜지 않는다. 전에 켜 둔 트리는 [메모 공개 끄기]로 끌 수 있다.
   const video=has&&!pub&&!!bare,withMemo=has&&!pub&&!bare,memoSay=$('shareMemoSay');
   if(memoSay){memoSay.hidden=!has||pub;memoSay.textContent=T(withMemo?'shareMemoLinkSay':'shareMemoLeftSay')}
+  if(typeof Lang==='object'&&Lang.now==='ko')for(const e of document.querySelectorAll('#shareMemo :is(p,button)'))e.textContent=e.textContent.replace('메모와','속마음과').replace('메모는','속마음은').replace('메모','속마음');      // 디자인 11판의 낱말
   const memo=$('shareMemo'),bareBox=$('shareBare'),openNote=$('shareMemoOpen'),offBtn=$('shareMemoOff');
   if(memo)memo.hidden=!has;
   if(bareBox)bareBox.hidden=!has||pub;
