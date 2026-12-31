@@ -54,19 +54,19 @@ function place() {
   if (!show(node)) { gone(); const n = rows[now.at] && find(rows[now.at]); if (n) { node = n; lost = 0; bring(n); back(); } else { if (++lost > 6) { lost = 0; void step(now.at + 1); } return; } } lost = 0;
   const r = node.getBoundingClientRect(), x = Math.max(6, r.left - 6), y = Math.max(6, r.top - 6), w = Math.max(20, Math.min(innerWidth - 6, r.right + 6) - x), h = Math.max(20, Math.min(innerHeight - 6, r.bottom + 6) - y), tall = 54;
   spot.style.left = x + 'px'; spot.style.top = y + 'px'; spot.style.width = w + 'px'; spot.style.height = h + 'px';
-  const P = films.map(rect), hit = (a) => P.filter((p) => cross(a, p)).length;
+  const P = films.map(rect), hit = (a) => P.filter((p) => cross(a, p)).length, spotAt = { l: x, t: y, r: x + w, b: y + h }, barBad = (b) => hit(b) || cross(b, spotAt);
   dim.style.clipPath = 'path(evenodd,"M0 0H' + innerWidth + 'V' + innerHeight + 'H0Z' + hole({ l: x, t: y, r: x + w, b: y + h }) + P.map((p) => hole(p, 0.1)).join('') + '")';
   const cx = Math.max(20, Math.min(innerWidth - 40, r.left + Math.min(r.width / 2, 170))), mid = Math.max(8, r.top + Math.min(r.height / 2, 90)), at = (up) => ({ l: cx - 16, r: cx + 28, t: up ? mid - tall : mid, b: up ? mid : mid + tall });
   let up = mid + tall + 4 > innerHeight - 8; if (hit(at(up)) && !hit(at(!up)) && at(!up).t > 4 && at(!up).b < innerHeight) up = !up;
   hand.classList.toggle('flip', up); hand.style.transform = 'translate(' + (cx - 16) + 'px,' + at(up).t + 'px)';
-  bar.style.top = bar.style.bottom = ''; bar.classList.toggle('top', y + h > innerHeight - (ph() ? 140 : 84) && y > 190); let f = rect(bar); if (hit(f)) { bar.classList.toggle('top'); const g = rect(bar); if (hit(g) || cross(g, { l: x, t: y, r: x + w, b: y + h })) bar.classList.toggle('top'); else f = g;
+  bar.style.top = bar.style.bottom = ''; bar.classList.toggle('top', y + h > innerHeight - (ph() ? 140 : 84) && y > 190); let f = rect(bar); if (barBad(f)) { bar.classList.toggle('top'); const g = rect(bar); if (barBad(g)) bar.classList.toggle('top'); else f = g;
     // 위아래 두 자리가 다 막히면 재생기 바로 밑이나 짚은 곳 바로 위
-    if (hit(f)) { const tall9 = f.b - f.t, t = [...P.map((p) => p.b + 8), y - tall9 - 10, y + h + 10].find((v) => { const b = { ...f, t: v, b: v + tall9 }; return v > 8 && b.b < innerHeight - 8 && !hit(b) && !cross(b, { l: x, t: y, r: x + w, b: y + h }); }); if (t !== undefined) { bar.style.top = t + 'px'; bar.style.bottom = 'auto'; f = rect(bar); } } }
+    if (barBad(f)) { const tall9 = f.b - f.t, t = [...P.map((p) => p.b + 8), y - tall9 - 10, y + h + 10].find((v) => { const b = { ...f, t: v, b: v + tall9 }; return v > 8 && b.b < innerHeight - 8 && !hit(b) && !cross(b, { l: x, t: y, r: x + w, b: y + h }); }); if (t !== undefined) { bar.style.top = t + 'px'; bar.style.bottom = 'auto'; f = rect(bar); } } }
   // 말풍선: 짚은 곳 아래, 자리가 없으면 위. 재생기에 걸리면 비는 자리를 찾는다
   const sw = say.offsetWidth, sh = say.offsetHeight, side = ph() ? 70 : 92, L = Math.max(side, Math.min(innerWidth - sw - 12, cx - sw / 2)), below = Math.max(y + h, mid + tall) + 12, above = (up ? Math.min(y, mid - tall) : y) - sh - 12, by = f.t > innerHeight / 2 ? f.t - sh - 10 : f.b + 10;
   const box9 = ([l, t]) => ({ l: l - side, t, r: l + sw, b: t + sh }), fits = (p) => { const b = box9(p); return b.t >= 8 && b.b <= innerHeight - 8 && b.l >= 0 && b.r <= innerWidth && !cross(b, { l: f.l, r: f.r, t: f.t - 6, b: f.b + 6 }); };
   const near = [[L, below], [L, above], [L, by]], free = [[x - sw - 14, y], [x + w + 14 + side, y], ...P.flatMap((p) => [[Math.max(side, Math.min(innerWidth - sw - 12, p.l + side)), p.b + 10], [Math.max(side, p.l + side), p.t - sh - 10], [p.r + 10 + side, Math.max(y, 8)], [p.l - sw - 10, Math.max(y, 8)]]), [side, 12], [innerWidth - sw - 12, 12], [side, innerHeight - sh - 12], [innerWidth - sw - 12, innerHeight - sh - 12]];
-  const spotAt = { l: x, t: y, r: x + w, b: y + h }, to = near.find((p) => fits(p) && !hit(box9(p))) || free.find((p) => fits(p) && !hit(box9(p)) && !cross(box9(p), spotAt)) || near.find(fits) || near[2];
+  const to = [...near, ...free].find((p) => fits(p) && !hit(box9(p)) && !cross(box9(p), spotAt)) || near.find((p) => fits(p) && !hit(box9(p))) || near.find(fits) || near[2];
   say.style.left = to[0] + 'px'; say.style.top = to[1] + 'px';
   const over = [rect(bar), at(up), box9(to)]; rest(films.filter((n, i) => over.some((b) => cross(b, P[i]))));
 }
