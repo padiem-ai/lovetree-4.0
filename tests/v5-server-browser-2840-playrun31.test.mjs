@@ -144,3 +144,22 @@ test('#3376 함께 키우는 트리: 재생 실패 직후 직접 다음 장면�
  await p.locator('#arcade .exit').click();await wait(p,()=>!Arcade.on);
  assert.equal(await p.evaluate(()=>window.__yt.players.filter(x=>!x.destroyed).length),0);assert.deepEqual(d.errors,[]);
 });
+test('#3376 휴대폰에서 심은 놀이를 더보기로 다시 하고 도전을 보낼 수 있다',opts,async t=>{
+ const {d,p}=await setup(t,390);await d.go('/v51/play');await wait(p,()=>!!Store.nick&&!!document.querySelector('#plBody [data-game=relay]'));
+ await p.locator('#plBody [data-game=relay]').first().click();await board(p).locator('.sc-film iframe').waitFor();
+ await relayToEnd(p,6);const note='휴대폰에서 이어 담은 순간';await addMoment(p,'relayA00001',note);
+ const key=await plant(p,note);await d.go('/v51/tree?t='+key);
+ await wait(p,key=>TreePage.tree?.mine&&TreePage.tree.key===key,key);
+ assert.equal(await p.locator('#treeAgain').isVisible(),false);
+ await p.locator('#pkMore').click();
+ const menu=p.locator('#tdMenu[role=menu]');await menu.waitFor();
+ const again=menu.getByRole('menuitem',{name:'이 놀이 다시 하기',exact:true}),dare=menu.getByRole('menuitem',{name:'도전 보내기',exact:true});
+ assert.equal(await again.count(),1,'숨은 기존 다시 하기 기능이 모바일 더보기에서 보여야 한다');
+ assert.equal(await dare.count(),1,'숨은 기존 도전 보내기 기능이 모바일 더보기에서 보여야 한다');
+ await again.click();await board(p).locator('.sc-film iframe').waitFor();
+ await p.locator('#arcade .exit').click();await wait(p,()=>!Arcade.on);
+ await d.go('/v51/tree?t='+key);await wait(p,key=>TreePage.tree?.mine&&TreePage.tree.key===key,key);
+ await p.locator('#pkMore').click();await dare.click();await p.locator('#ask[open] #askYes').click();
+ await wait(p,()=>window.__clip?.includes('play=1'));
+ assert.deepEqual(d.errors,[]);
+});
