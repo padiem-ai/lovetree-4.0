@@ -105,6 +105,7 @@ test('rest31 담기 주소 칸: 다른 사이트 주소를 치면 11판의 안�
     await dev.go('/v51/'); await up(p);
     await p.evaluate(() => Composer.open()); await p.waitForSelector('#composer:not([hidden])');
     const state = () => p.evaluate(() => { const e = document.getElementById('videoError'), a = document.getElementById('address'); return { vis: e.checkVisibility(), why: document.getElementById('videoWhy').textContent, color: getComputedStyle(e).color, invalid: a.getAttribute('aria-invalid') }; });
+    await p.locator('#address').fill('https://youtu.be/' + VIDEO); await p.locator('#address').press('Enter'); await p.waitForFunction(() => !!Composer.saving === false && !document.getElementById('videoError').checkVisibility(), null, { timeout: 12000 });
     await p.locator('#address').fill('https://www.instagram.com/p/xyz/'); await p.waitForTimeout(600);
     let s = await state();
     assert.deepEqual([s.vis, s.why], [true, '유튜브와 틱톡 영상을 담을 수 있어요. 인스타그램과 엑스는 준비하고 있어요'], at + '다른 사이트 안내(11판 site)');
