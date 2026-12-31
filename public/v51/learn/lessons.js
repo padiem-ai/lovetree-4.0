@@ -600,6 +600,7 @@ export const LESSONS = {
    {q:()=>all('#mine button,#mine label').find(n=>show(n)&&/^움직임/.test(text(n))),wait:900,say:'움직임과 하트 효과도 줄일 수 있어요'},
    {q:()=>all('#mine button,#mine label,#mine .mnPick,#mine .mnBubble').find(n=>show(n)&&/흐르는 댓글 모양/.test(said(n))),wait:900,say:'폰에서 흐르는 댓글의 모양이에요. 하얗게, 까맣게, 비치게 가운데 골라요'},
    {q:()=>all('#mine button,#mine label,#mine .mnPick,#mine .mnBubble').find(n=>show(n)&&/^다음 ›/.test(said(n))),tap:1,wait:600,after:700,say:'아래에 점이 있으면 다음 장이 더 있어요'},
+   {q:()=>all('#mine button,#mine label,#mine .mnPick,#mine .mnBubble').find(n=>show(n)&&/흐르는 댓글 모양/.test(said(n))),wait:900,say:'폰에서 흐르는 댓글의 모양이에요. 하얗게, 까맣게, 비치게 가운데 골라요'},
    {q:()=>all('#mine button,#mine label,#mine .mnPick,#mine .mnBubble').find(n=>show(n)&&/영상 뒤의 트리/.test(said(n))),wait:300,say:'폰에서 영상 뒤에 트리가 비치게 할지 골라요'},
    {q:()=>all('#mine button,#mine label,#mine .mnPick,#mine .mnBubble').find(n=>show(n)&&/^영상 소리/.test(said(n))),wait:300,say:'영상 소리를 처음부터 켤지 정해요'},
    {q:()=>all('#mine button,#mine label,#mine .mnPick,#mine .mnBubble').find(n=>show(n)&&/^사진이 움직/.test(said(n))),wait:300,say:'사진이 살짝 움직이게 하거나 멈춰요'},

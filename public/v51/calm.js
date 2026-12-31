@@ -1,25 +1,4 @@
 'use strict';
-// #3376 디자인 11판 [설정] → [재생]의 두 스위치: 움직임과 하트 효과 · 사진이 움직이게.
-// 기기에서 움직임 줄이기를 켜 둔 사람에게는 스위치와 상관없이 움직임이 늘어나지 않는다. 값은 이 기기에만 둔다.
-const Motion=(()=>{
- const R=document.documentElement,real=window.matchMedia.bind(window),sys=real('(prefers-reduced-motion: reduce)');
- let want=readLocal('calm')==='1';
- const calm=()=>!!(sys.matches||want);
- const paint=()=>{
-  R.style.setProperty('--calm',calm()?'1':'0');
-  document.querySelectorAll('.mnSw[data-motion]').forEach(b=>b.setAttribute('aria-pressed',String(!calm())));
-  dispatchEvent(new Event('lt-motion'))
- };
- // CSS 는 --calm 으로, JS 의 reduced() 는 matchMedia 로 함께 묻는다(11판 motion.js와 같은 갈래).
- window.matchMedia=q=>{
-  if(!/prefers-reduced-motion/.test(q))return real(q);
-  const no=/no-preference/.test(q),off=()=>{};
-  return {media:q,get matches(){return no?!calm():calm()},onchange:null,addEventListener:off,removeEventListener:off,addListener:off,removeListener:off,dispatchEvent:()=>false}
- };
- addEventListener('storage',e=>{if(e.key==='lt72.calm'){want=e.newValue==='1';paint()}});
- paint();
- return {get calm(){return calm()},get asks(){return sys.matches},set(v){want=!!v;storeLocal('calm',want?'1':'0');paint()}}
-})();
 // 트리 모양 안의 멈춘 사진을 영상 장면처럼 살짝 움직인다(11판 live.js). 세로·양옆 검은 띠 영상은 첫 그림에 둔다.
 const Live=(()=>{
  const ID=/\/vi(?:_webp)?\/([\w-]{11})\//,on=()=>!Motion.calm&&readLocal('live')!=='0',state=new WeakMap();let turn=0;
@@ -65,14 +44,15 @@ const Live=(()=>{
    const id=ID.exec(im.currentSrc||im.src)?.[1];if(!id||im.closest('.palLayer,.mesh,.strip'))continue;
    const b=im.getBoundingClientRect();if(b.width<34||b.bottom<0||b.top>innerHeight||b.right<0||b.left>innerWidth)continue;
    if(++k>44)break;
-   let s=state.get(im);if(!s||s.id!==id){s={id,base:im.src,at:0,tall:im.naturalHeight>im.naturalWidth};state.set(im,s);drift(im,k)}
+   let s=state.get(im);if(!s||s.id!==id){s={id,base:im.src,at:0,tall:im.naturalHeight>im.naturalWidth};state.set(im,s)}
+   drift(im,k);
    if(s.off||s.tall||s.busy||moved>=9||(turn+k*2)%3)continue;moved++;next(im,s)
   }
  }
  setInterval(tick,520);
  addEventListener('lt-motion',()=>{if(!on())stop()});
  addEventListener('storage',e=>{
-  if(e.key==='lt72.live'){document.querySelectorAll('.mnSw[data-live]').forEach(b=>b.setAttribute('aria-pressed',String(e.newValue!=='0'&&!Motion.calm)));if(e.newValue==='0'||Motion.calm)stop()}
+  if(e.key==='lt72.live'){document.querySelectorAll('.mnSw[data-live]').forEach(b=>b.setAttribute('aria-pressed',String(e.newValue!=='0')));if(e.newValue==='0'||Motion.calm)stop()}
  });
  return {get on(){return on()},barred,set(v){storeLocal('live',v?'1':'0');if(!v||Motion.calm)stop()},stop}
 })();
