@@ -14,11 +14,10 @@ const VIDEO_A = 'dQw4w9WgXcQ', VIDEO_B = 'abcdef12345';
 
 test('#3376 PostgreSQL: 5.1 발견 소식은 발견 하나에 한 줄, 4.1·5 쿼리는 예전 묶음 그대로다', { skip }, async () => {
   assertIsolatedTestDatabase(DATABASE_URL);
-  const pool = await createPool(DATABASE_URL, { max: 3 });
+  const pool = await createPool(DATABASE_URL, { max: 3 }), tag = suffix(), productId = 'lt-' + tag;
   try {
     await applySchema(pool);
     const community = createCommunityRepo(pool), moments = createMomentCommunityRepo(community, pool), news = createMyNewsRepo(moments, pool);
-    const tag = suffix(), productId = 'lt-' + tag;
     const owner = 'owner-' + tag, actorA = 'actor-a-' + tag, actorB = 'actor-b-' + tag, actorC = 'actor-c-' + tag, follower = 'follower-' + tag;
     for (const subjectId of [owner, actorA, actorB, actorC, follower]) {
       await pool.query(`INSERT INTO lovetree_workspaces(product_id,subject_id,doc) VALUES($1,$2,'{"version":1,"trees":[]}'::jsonb)`, [productId, subjectId]);
@@ -120,5 +119,8 @@ test('#3376 PostgreSQL: 5.1 발견 소식은 발견 하나에 한 줄, 4.1·5 �
       assert.equal(await unread(v51Mode), 1);
       assert.deepEqual(await unreadKinds(v51Mode), { follow: 1 });
     }
-  } finally { await pool.end(); }
+  } finally {
+    // 정지 기록이 남으면 뒤에 오는 시험의 표 준비가 막힌다. 이 시험이 남긴 줄만 지운다
+    try { await pool.query('DELETE FROM lovetree_community_moderation_audit WHERE product_id=$1', [productId]); } finally { await pool.end(); }
+  }
 });
