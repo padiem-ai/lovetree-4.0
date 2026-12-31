@@ -275,7 +275,7 @@ test('#3193 서로 다른 안내: 비공개·믹스·빈 목록·하루 한도 �
   });
   await s.openComposer();
   const seen = [];
-  for (const [id, want] of [['PLprivate00000000001', /비공개 목록이야\. 유튜브에서 ‘일부 공개’로 바꾸면 돼/], ['RDmix000000000000001', /믹스 목록은 담을 수 없어요\. 유튜브 재생목록 주소를 붙여 주세요\./], ['PLequota000000000001', /오늘은 유튜브 재생목록을 더 불러올 수 없어요/], ['PLEmpty0000000000001', /유튜브 재생목록에는 담을 영상이 없어요/], ['PLnone00000000000001', /유튜브 재생목록에 영상 2개가 있지만 지금은 읽을 수 없어요/]]) {
+  for (const [id, want] of [['PLprivate00000000001', /비공개 목록이라 못 가져왔어\. 유튜브에서 ‘일부 공개’로 바꾸고 다시 붙여 줘/], ['RDmix000000000000001', /믹스 목록은 담을 수 없어요\. 유튜브 재생목록 주소를 붙여 주세요\./], ['PLequota000000000001', /오늘은 유튜브 재생목록을 더 불러올 수 없어요/], ['PLEmpty0000000000001', /유튜브 재생목록에는 담을 영상이 없어요/], ['PLnone00000000000001', /유튜브 재생목록에 영상 2개가 있지만 지금은 읽을 수 없어요/]]) {
     await p.locator('#address').fill(plUrl(id));
     await p.waitForFunction(() => ['fail', 'preview'].includes(PlaylistImport.state().view), null, { timeout: 10000 });
     const text = await dialog.innerText();
