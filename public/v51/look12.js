@@ -53,8 +53,8 @@ export function lookOf(x, t = textOf(x), fresh = false) {
 }
 
 // ---------- 저장 ----------
-// 고른 모양은 화면에 바로 입히고, 잠깐 모았다가 한 번에 보낸다. 서버에는 이번에 고른 칸만 적어 둔다(server-api.js 의 pickLooks):
-// 막 읽은 서버 값 위에 그 칸만 얹어 보내, 다른 기기가 고른 다른 순간의 모양을 옛 값으로 덮지 않는다. 못 보낸 것은 다음에 열 때 보낸다.
+// 고른 모양은 화면에 바로 입히고 이 기기에 적어 둔 뒤(server-api.js 의 pickLooks), 잠깐 모았다가 한 번에 보낸다. 서버에는 고른 칸만 보내
+// 다른 기기가 고른 다른 순간의 모양을 옛 값으로 덮지 않는다. 곧바로 떠나면 떠나는 길에 보내고, 못 보낸 것은 다음에 열 때 보낸다.
 const owed = new Map(), known = new Map(), served = (key) => key !== 'ex' && ServerApi.mode() === 'server';
 // mv: 순간 몇 개의 모양. all: 이 트리의 순간 모양을 통째로(모두 바꾸기와 되돌리기). 그 밖은 트리의 칸.
 function look(x, { mv = {}, all = null, ...part }) {
@@ -74,17 +74,17 @@ function look(x, { mv = {}, all = null, ...part }) {
   own.looks = { ...src, ...part, mv: { ...(all || src?.mv), ...mv } };
   known.set(own.key, own.looks);
   if (live) live.looks = own.looks;
-  if (served(own.key)) due.direct = ServerApi.pickLooks(own.key, due);
+  if (served(own.key)) ServerApi.pickLooks(own.key, due);
   clearTimeout(due.timer); due.timer = setTimeout(() => void flush(own.key), 350); owed.set(own.key, due);
 }
 export async function flush(only = '') {
   await Promise.all([...owed].filter(([key]) => !only || key === only).map(async ([key, due]) => {
     owed.delete(key); clearTimeout(due.timer);
     const { dayNotes, ...rest } = Store.trees.find((t) => t.key === key)?.looks || known.get(key) || {};
-    try { if (served(key)) await ServerApi.sendPicks(key, due.direct); else await account.looks(key, { ...rest, ...due.part, mv: { ...(due.all || rest.mv), ...due.mv } }); } catch { LT.toast(T('pleaseTryAgain')); }
+    try { if (served(key)) await ServerApi.sendPicks(key); else await account.looks(key, { ...rest, ...due.part, mv: { ...(due.all || rest.mv), ...due.mv } }); } catch { LT.toast(T('pleaseTryAgain')); }
   }));
 }
-addEventListener('pagehide', () => ServerApi.leavePicks()); document.addEventListener('visibilitychange', () => { if (document.hidden) void flush(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) void flush(); });
 export const choose = (x, v, k = '') => { setLast(v, k); look(x, { mv: { [x.m.momentKey]: [v, k] } }); };
 function whole(x, v, k, then) {
   const L = treeOf(x).looks || {}, old = { memoView: L.memoView || '', [DEF[v]]: L[DEF[v]] || '', all: { ...L.mv } };
