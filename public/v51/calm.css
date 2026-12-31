@@ -133,3 +133,5 @@ html body #homeTop :is(#aiGo,.round,#homeLogin){height:40px;min-height:40px}html
 @media(max-width:760px){#myhome:not(.guest) #homeTop:has(#agentGo) #brandHint{left:12px;top:calc(100% + 4px);max-width:none;white-space:nowrap}#myhome:not(.guest) #homeTop:has(#agentGo) #brandHint::before{top:-5px;left:12px}body:not(:has(#flow[hidden])):not(:has(#resume:not([hidden]))) #myhome:not(.guest) #homeTop:has(#brandHint):has(#agentGo) .logo>a{visibility:visible}}
 /* 위 메뉴 오른쪽: AI 와 돋보기 사이를 다른 그림들 사이와 같게(디자인 11판 calm.css) */
 @media(min-width:1081px){#homeTop #aiGo{margin-right:-3px}}      /* 디자인은 -5.5px. 두 단추의 누름 칸 44 가 겹치지 않게 2.5px 을 남긴다 */
+/* 폰: 눈에 안 띄는 무거운 것은 뺀다(디자인 11판 phone10.css). 휴대폰인지는 lite.js 가 정한다 */
+html[data-lite="1"] *{backdrop-filter:none!important}

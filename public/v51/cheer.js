@@ -27,7 +27,8 @@ const Cheer=(()=>{
   for(;list.length<n&&gap>.01;gap*=.94){list.length=0;for(let y=-1,r=0;y<=1;y+=gap*.87,r++)for(let x=-1+(r%2)*gap/2;x<=1;x+=gap)if(pen.isPointInPath(path,x,y,'nonzero'))list.push([x,y])}
   pen.restore();for(let k=0;list.length>n&&list.length>1;k++)list.splice(Math.floor(((k*.618)%1)*list.length),1);list.gap=gap;return list
  }
- const spread=()=>{w=canvas.clientWidth;h=canvas.clientHeight;const z=Math.min(2,devicePixelRatio||1);canvas.width=Math.max(1,w*z);canvas.height=Math.max(1,h*z);pen.setTransform(z,0,0,z,0,0)};
+ const spread=()=>{w=canvas.clientWidth;h=canvas.clientHeight;const z=Math.min(window.Motion?.phone?1.5:2,devicePixelRatio||1);      // 폰은 점을 덜 촘촘히(디자인 11판 cheer.js)
+  canvas.width=Math.max(1,w*z);canvas.height=Math.max(1,h*z);pen.setTransform(z,0,0,z,0,0)};
  function draw(){
   if(!page.open||!w||!h)return;frame=requestAnimationFrame(draw);if(pc){tick(performance.now());return}pen.clearRect(0,0,w,h);
   const t=performance.now()-clock,still=reduced();
@@ -72,7 +73,7 @@ const Cheer=(()=>{
  }
  const fxPaint=()=>{const b=$('cheerFx'),on=loud();b.hidden=$('cheerTip').hidden=!pc;if(!pc)return;b.innerHTML='<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500Z"/>'+(on?'<path d="M15.500 9a4.500 4.500 0 0 1 0 6M18.200 6.500a8 8 0 0 1 0 11"/>':'<path d="m16 9.500 5 5M21 9.500l-5 5"/>')+'</svg>';b.ariaLabel=b.title=T(on?'cheerFxOn':'cheerFxOff');b.onclick=()=>{const to=!loud();storeLocal('cheerFx',to?'1':'0');if(to&&fx()){fx().wake();setTimeout(()=>{if(loud())fx().pop(4)},40)}fxPaint()}};
  const dotOf=(m,i)=>pc?{m,color:Feel51.mood(m)<5?Feel51.theme(m):Feel51.tints[i%5],x:w/2,y:h/2,img:i<60?face(m):null}:{m,color:colorOf(m,i),x:w/2,y:h/2,wait:(i%17)*22};
- const fill=()=>{const n=dots.length;if(!n)return;for(let i=n;i<170;i++)dots.push({color:dots[i%n].color,x:w/2,y:h/2})};
+ const fill=()=>{const n=dots.length;if(!n)return;for(let i=n;i<(window.Motion?.phone?90:170);i++)dots.push({color:dots[i%n].color,x:w/2,y:h/2})};
  function form(i){
   step=i;clock=performance.now();
   [...$('cheerSteps').children].forEach((b,k)=>{b.classList.toggle('on',k<=i);b.setAttribute('aria-current',k===i?'step':'false')});
@@ -82,7 +83,7 @@ const Cheer=(()=>{
   dots.forEach((d,k)=>{const p=places[k]||[0,0];d.fx=d.x;d.fy=d.y;d.tx=cx+p[0]*size;d.ty=cy+p[1]*size;d.wait=(k%17)*22});
   $('cheerLine').textContent=i===top&&party?party:i===0?(LT.line(tree.moments[0])||STEPS[0]):i===3?T('momentCount',tree.moments.length):STEPS[i];
   if(!pc)return;
-  if(i===top){dots.filter(d=>d.m).slice(0,30).forEach((d,k)=>setTimeout(()=>{if(page.open&&step===i&&loud())fx().pop(Math.floor(k/3),d.tx)},260+k*(reduced()?0:62)))}else if(loud())fx().pop(i*2,w/2);
+  if(i===top){dots.filter(d=>d.m).filter((d,k)=>k<30&&(!window.Motion?.phone||k%3===0)).forEach((d,k)=>setTimeout(()=>{if(page.open&&step===i&&loud())fx().pop(Math.floor(k/3),d.tx)},260+k*(reduced()?0:62)))}else if(loud())fx().pop(i*2,w/2);
   if(i===top&&party&&!balls.length&&!got)setTimeout(()=>{if(page.open&&pc&&!balls.length&&!got)rain()},reduced()?0:1500)
  }
  function walk(i){clearTimeout(timer);form(i);if(i<top)timer=setTimeout(()=>walk(i+1),pc?reduced()?1200:2100:reduced()?900:1700)}
