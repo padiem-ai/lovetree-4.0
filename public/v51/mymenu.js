@@ -27,7 +27,8 @@ const Mine=(()=>{
  const none=text=>el('p','mnNone',text);
  const card=(...kids)=>{const c=el('div','mnCard');c.append(...kids.filter(Boolean));return c};
  const seg=(label,rows,now,set)=>{const s=el('div','mnSeg');s.setAttribute('role','group');s.ariaLabel=label;s.append(...rows.map(([k,t])=>{const b=press('',t,()=>{set(k);s.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)))});b.setAttribute('aria-pressed',String(k===now));return b}));return s};
- const sw=(text,on,act)=>{const b=press('mnLi mnSw','',()=>{on=!on;b.setAttribute('aria-pressed',String(on));act(on)});b.append(el('span','',text),el('i','mnKnob'));b.setAttribute('aria-pressed',String(on));return b};
+ const sw=(text,on,act,key,read)=>{const b=press('mnLi mnSw','',()=>{on=!on;b.setAttribute('aria-pressed',String(on));act(on)});b.append(el('span','',text),el('i','mnKnob'));b.setAttribute('aria-pressed',String(on));if(key){b.dataset.sync=key;b._sync=raw=>{on=read?read(raw):raw==='true';b.setAttribute('aria-pressed',String(on))}}return b};
+ addEventListener('storage',e=>{if(!e||!e.key)return;document.querySelectorAll('.mnSw[data-sync]').forEach(b=>{if(b.dataset.sync===e.key&&typeof b._sync==='function')b._sync(e.newValue)})});
  // 사용법(#3063 v6.27): 모양은 비슷한 것끼리 묶는다. 묶음에 없는 새 모양은 쓰는 법 글(pal_<모양>)이 있으면 맨 끝 묶음에 들어간다.
  const GROUPS={tree:['blossom','starry','love','bloom','vine'],flip:['index','book','shelf','lp','calendar'],wide:['mind','board','wall','statue','path']},HIDE=['list','cells'],GROUP_NAME={tree:T('useG_tree'),flip:T('useG_flip'),wide:T('useG_wide'),new:T('useG_new')},PARENT={notice:'help',use:'help',policy:'help',lang:'set10',blocks:'set9',sent:'set9',usePlay:'use',useShape:'use',opNotice:'set10',opMyPosts:'set10',opHandle:'set10',opProfile:'set10',near:'main',...Object.fromEntries([...Array(11)].map((_,i)=>['set'+i,'set']))};
  const LANGS=['ko','en','es','pt','ja','th'],KINDS=[['comment','comment'],['like','heart2'],['take','setTake'],['follow','follow']],offs=()=>{const v=readJson('newsOff',[]);return Array.isArray(v)?v:[]};
@@ -223,8 +224,8 @@ const Mine=(()=>{
   play:()=>[card(more(m=>m.shortsRow(seg)),sw(T('setAuto'),readLocal('auto')!=='0',auto),talk(),sw(T('setTouch'),Sound.on,v=>Sound.set(v)),more(m=>m.sayRow()),more(m=>m.backRow()),sw(T('mine51_sound'),Volume.now>0,loud))],
   pal:()=>[card(sw(T('mine51_walk'),!palResting()&&readLocal('limoRest')!=='1',walk),sw(T('setPal'),readLocal('limoOut')!=='0',v=>{storeLocal('limoOut',v?'1':'0');globalThis.Limo51?.out()}))],
   memo:()=>[memoSettings()],
-  record:()=>[card(more(m=>m.record(li,away).slice(1)))],
-  near:()=>[card(more(m=>m.cam().slice(1)))],
+  record:()=>[card(more(m=>m.record(li,away,sw).slice(1)))],
+  near:()=>[card(more(m=>m.cam(sw).slice(1)))],
   land:()=>[card(li(ko('landSay','country'),'',away(()=>LT.me())))],
   news(){
    const now=readLocal('news')==='daily'?'daily':'now';

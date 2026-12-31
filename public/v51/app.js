@@ -165,6 +165,7 @@ const LT=(()=>{
  }
  let part='',lit='',entered=false;
  function show(opt={}){
+   dispatchEvent(new Event('lt:screen'));
    if(location.pathname==='/v51/rank')history.replaceState(history.state,'','/v51/moments');      // 11판: 순위 화면은 없다. 순간 화면으로 보내고 기록을 새로 쌓지 않는다
    shutQuick();
    if(typeof Ver==='object'&&Ver&&Ver.sync)Ver.sync();   // #3063 M0: 주소가 바뀐 뒤 현재 판 표시를 맞춘다
