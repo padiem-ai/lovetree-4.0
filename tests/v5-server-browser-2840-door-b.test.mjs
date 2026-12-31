@@ -54,7 +54,7 @@ const audit = (p) => p.evaluate(() => {
   return { wide: [...new Set(wide)], small: [...new Set(small)], faint: [...new Set(faint)], over: Math.max(door.scrollWidth - door.clientWidth, document.documentElement.scrollWidth - W) };
 });
 
-test('#3063 5.1 손님 첫 화면은 대문이다: 11판의 열두 칸 · 스무 모양 · 추천, 일곱 너비에서 넘침 0 · 44px · 대비 4.5, 화면 밖 그림은 나중에', { skip: REQUIRE ? false : skip, timeout: 240000 }, async (t) => {
+test('#3063 5.1 손님 첫 화면은 대문이다: 11판의 열세 칸 · 스무 모양 · 추천, 일곱 너비에서 넘침 0 · 44px · 대비 4.5, 화면 밖 그림은 나중에', { skip: REQUIRE ? false : skip, timeout: 240000 }, async (t) => {
   const server = await startV5Server({ root: SITE });
   const browser = await launchBrowser();
   t.after(async () => { await browser.close(); await server.close(); });
@@ -77,7 +77,7 @@ test('#3063 5.1 손님 첫 화면은 대문이다: 11판의 열두 칸 · 스무
       tiles: [...s.querySelectorAll('.view')].map((x) => x.dataset.view), names: [...s.querySelectorAll('.view > b')].map((b) => b.textContent),
       marks: [r.querySelectorAll('#piles .pile').length, r.querySelectorAll('#piles .rec').length], first: r.querySelector('#piles .pile > b').textContent }; });
     assert.equal(said.header, true, '머리줄은 사이트의 것 하나다');
-    assert.deepEqual(said.parts, ['hello', 'easy', 'chan', 'vip', 'eye', 'follow', 'card', 'move', 'trees', 'moment', 'plays', 'styles'], '대문의 칸 차례');
+    assert.deepEqual(said.parts, ['hello', 'easy', 'chan', 'vip', 'eye', 'follow', 'card', 'move', 'friend', 'trees', 'moment', 'plays', 'styles'], '대문의 칸 차례');
     assert.deepEqual(said.tiles, ['blossom', 'starry', 'love:0', 'love:8', 'love:9', 'bloom', 'vine', 'mind:ring', 'mind:line', 'index', 'board', 'calendar', 'lp', 'book', 'shelf', 'statue', 'wall', 'list', 'love:1', 'love:2'], '한 그루, 여러 모습 스무 칸의 차례');
     assert.deepEqual(said.names.filter((n) => / · /.test(n)), ['나무 · 라임', '나무 · 해', '나무 · 꽃', '마인드맵 · 가운데', '마인드맵 · 감정별', '나무 · 서른 순간 축하', '나무 · 서른 순간 별']);
     assert.deepEqual([said.marks, said.first], [[46, 46], '산, 무대 위 다른 사람'], '추천 트리 마흔여섯에 모두 추천 표: ' + JSON.stringify(said));

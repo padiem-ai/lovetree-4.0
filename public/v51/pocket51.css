@@ -208,3 +208,11 @@ html body #treePage#treePage:is(.pkInn,.pocket) #treeTop#treeTop #treeName:not([
 .pcMemo.mkSub:not([hidden]){display:grid;width:calc(100% - 28px);min-height:46px;margin:0;-webkit-text-stroke:0;text-shadow:none}
 .pcMemo.mkSub[data-view=sub]:not([hidden]){background:#0b0912!important;padding:0 10px;border-radius:12px;box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--g2) 85%,#0000),0 5px 18px color-mix(in srgb,var(--g2) 30%,#0000)}
 #pkCine.opened #playbar{display:none!important}
+
+/* #3376 11판의 한 줄 높이. 있던 떼기/서랍은 옆으로 굴려 쓰고 [다 썼어요]는 화면 안에 둔다. 키보드·낮은 화면·눕힌 화면은 전 배치 그대로. */
+#pkNote .pkNoteTools{display:contents}
+@media(min-height:600px){
+ #treePage.pocket.pkPad:not(.pkType) #pkNote footer{flex-wrap:nowrap;gap:4px}
+ #treePage.pocket.pkPad:not(.pkType) #pkNote .pkNoteTools{display:flex;flex:1 1 0;min-width:0;align-items:center;gap:4px;overflow-x:auto;scrollbar-width:none;margin-block:-3px;padding-block:3px}
+ #treePage.pocket.pkPad:not(.pkType) #pkNote .pkNoteTools>.mkShapes{flex:none}
+}
