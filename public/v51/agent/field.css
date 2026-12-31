@@ -60,3 +60,6 @@ body #yard,body>header,body>footer{transition:opacity .4s}body.leave>header,body
 /* 재생기 위에는 아무것도 오지 않는다: 들판의 것은 모두 한 겹 아래에 두고, 낮은 화면에서 재생기를 여는 동안에는 아래 단추 줄을 접는다 */
 #yard{isolation:isolate}
 @media(max-height:560px){#play{top:8px;max-height:calc(100dvh - 100px);overflow:auto}#hello{top:4%}body:has(#play:not([hidden])) :is(#done,#hint,#cnt){display:none!important}}
+
+/* 안내의 실제 단추는 별도 이식 대상이다. 가져온 수는 11판의 머리줄 자리에 둔다. */
+header:not(:has(.ask9))::after{content:"";flex:0 0 59px;margin-left:auto}
