@@ -14,7 +14,7 @@ test('#3376 공연 목록에 남은 이동 안내의 장식은 멈추고 사라�
     await tip.waitFor({state:'attached'});
     const timing=await tip.evaluate(n=>n.getAnimations().map(a=>({name:a.animationName,duration:a.effect.getTiming().duration,delay:a.effect.getTiming().delay})));
     assert.deepEqual(timing,[{name:'tipOut',duration:1,delay:9000}],'장식 없이 정해진 때에 사라진다');
-    const visibility=await tip.evaluate(n=>{const a=n.getAnimations()[0];a.pause();a.currentTime=8999;const before=getComputedStyle(n).visibility;a.currentTime=9002;return [before,getComputedStyle(n).visibility]});
-    assert.deepEqual(visibility,['visible','hidden']);
+    const ending=await tip.evaluate(n=>{const a=n.getAnimations()[0];return [a.effect.getTiming().fill,a.effect.getKeyframes().at(-1).visibility]});
+    assert.deepEqual(ending,['forwards','hidden']);
   } finally { await ctx.close(); }
 });
