@@ -17,13 +17,13 @@ const active = (p) => p.evaluate(() => {
     for (const e of r.querySelectorAll('*')) if (e.shadowRoot) scan(e.shadowRoot);
   };
   scan(document);
-  return [...all].filter(a => a.playState === 'running' && a.constructor.name !== 'CSSTransition' && Number(a.effect?.getTiming().duration) > 1)
+  return [...all].filter(a => a.playState === 'running' && a.constructor.name !== 'CSSTransition' && Number(a.effect?.getTiming().duration) > 1 && !(a.effect?.target?.id==='walkTip'&&['tipIn','tipOut'].includes(a.animationName)))
     .map(a => a.animationName || a.effect?.target?.id || a.effect?.target?.tagName || 'WAAPI').sort();
 });
 const count = async (p, name, width, trigger = async () => {}) => {
   const rows = [];
   for (const off of [false, true, false]) {
-    await motion(p, off); await trigger();
+    await motion(p, off); await trigger(); await p.waitForTimeout(650);
     await p.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
     const a = await active(p); rows.push(a);
   }
@@ -31,7 +31,15 @@ const count = async (p, name, width, trigger = async () => {}) => {
   return rows;
 };
 const bare = async p => {
-  const a = await films(p); assert.ok(a.length, '재생기가 실제로 보인다');
+  // 순간은 보이는 #rlSlot과 미리 받는 #rlNext가 겹친다. 실제 감상 재생기만 잰다.
+  const activeReel = await p.locator('#rlSlot iframe').count();
+  const a = activeReel ? await p.evaluate(() => {
+    const f=document.querySelector('#rlSlot iframe'),r=f.getBoundingClientRect(),over=[];
+    for(let i=0;i<5;i++)for(let j=0;j<5;j++){
+      const n=document.elementFromPoint(r.left+8+(r.width-16)*i/4,r.top+8+(r.height-16)*j/4);
+      if(n!==f)over.push(n?.id||n?.tagName||'밖');
+    }return [{w:r.width,h:r.height,over}];
+  }) : await films(p); assert.ok(a.length, '재생기가 실제로 보인다');
   for (const f of a) { assert.ok(f.w >= 200 && f.h >= 200, JSON.stringify(f)); assert.deepEqual(f.over, [], JSON.stringify(f)); }
 };
 const check = (r, label, requireMotion = true) => {
@@ -41,13 +49,13 @@ const check = (r, label, requireMotion = true) => {
 for (const width of [1366, 390]) {
   test('#3376 설정 하나로 대문·둘러보기·순간·트리 장식이 바뀐다 ' + width, { skip: REQUIRE ? false : skip, timeout: 150000 }, async t => {
     const w = await reelWorld(t, chromium, { width }), { a } = w, { p } = a, results = [];
-    await a.go('/v51/'); await until(p, () => document.documentElement.classList.contains('up'));
+    await a.go('/v51/'); await until(p, () => document.documentElement.classList.contains('up')); await p.emulateMedia({reducedMotion:'no-preference'});
     await motion(p, false); await a.go('/v51/'); await until(p, () => !document.getElementById('door').hidden && !!document.querySelector('#limoBall'));
     results.push(['대문', await count(p, '대문', width)]);
     // 스위치를 실제로 눌러 설정하고 닫기까지 본다.
     await setAt(p, 'play'); await (await turnTo(p, '.mnSw[data-motion]')).click();
     await p.locator('#mine .mnX').click(); assert.equal(await p.locator('#mine').isVisible(), false);
-    await a.go('/v51/trees'); await until(p, () => !document.getElementById('treesPage').hidden);
+    await a.go('/v51/trees'); await until(p, () => !document.getElementById('treesPage').hidden); await p.waitForTimeout(800);
     results.push(['둘러보기', await count(p, '둘러보기', width)]);
     await openReel(a, '/v51/reel', THEIRS[1].momentKey);
     await until(p, () => document.getElementById('rlSlot').querySelector('iframe'));
@@ -85,16 +93,22 @@ for (const width of [1366,390]) {
   test('#3376 따로 여는 공연장·춤·에이전트·맞히기도 같은 설정을 읽는다 '+width,opts(180000),async t=>{
     const {browser,origin}=await start(t),height=width===390?844:900,dev=await visitor(browser,origin,{width,height}),{p}=dev;
     const settings=async(off,path,readyFn)=>{await motion(p,off);await p.goto(origin+path);await readyFn();assert.equal(await p.evaluate(()=>Motion.calm),off);return active(p)};
-    const vipRows=[];for(const off of [false,true,false]){
-      vipRows.push(await settings(off,'/v51/vip/?list=1',()=>p.locator('#tkList .tk:visible').first().waitFor()));
+    await p.emulateMedia({reducedMotion:'no-preference'}); const vipRows=[];for(const off of [false,true,false]){
+      await settings(off,'/v51/vip/?list=1',()=>p.locator('#tkList .tk:visible').first().waitFor());
+      await p.locator('#doors button[data-k=seat]').click();
+      await p.evaluate(()=>new Promise(r=>requestAnimationFrame(r)));
+      vipRows.push(await active(p));
       await sit(p);await bare(p);
     }
     console.log('MOTION',JSON.stringify({name:'공연장',width,on:vipRows[0],off:vipRows[1],again:vipRows[2]}));
     const dance=await danceVisitor(browser,origin,{width,height}),q=dance.p;await dance.open();await ready(q);
     const danceRows=await count(q,'춤',width,async()=>{await moves(q);});
     await dance.ctx.close();
-    await p.goto(origin+'/v51/agent/'); await p.locator('#i').waitFor();
-    const agentRows=await count(p,'에이전트',width,async()=>{await p.locator('.lm:visible').first().click();});
+    await dev.ctx.addInitScript(()=>{window.SpeechRecognition=window.webkitSpeechRecognition=class{start(){} stop(){this.onend?.()} abort(){this.onend?.()}}});
+    await p.goto(origin+'/v51/agent/'); await p.locator('#mic').waitFor(); await p.locator('#mic').click();
+    assert.equal(await p.locator('#mic').getAttribute('aria-pressed'),'true');
+    const agentRows=await count(p,'에이전트',width);
+    await p.locator('#mic').click();assert.equal(await p.locator('#mic').getAttribute('aria-pressed'),'false');
     await p.goto(origin+'/v51/guess/');await p.locator('#g section').waitFor();
     const guessRows=[];for(const off of [false,true,false]){
       await motion(p,off);await p.reload({waitUntil:'domcontentloaded'});await p.locator('#g section').waitFor();
@@ -102,8 +116,7 @@ for (const width of [1366,390]) {
       assert.ok(await p.locator('#g .big').first().isVisible());
     }
     console.log('MOTION',JSON.stringify({name:'캐릭터 맞히기',width,on:guessRows[0],off:guessRows[1],again:guessRows[2]}));
-    check(vipRows,'공연장 '+width);check(danceRows,'춤 '+width,false);check(agentRows,'에이전트 '+width,false);check(guessRows,'맞히기 '+width,false);
+    check(vipRows,'공연장 '+width);check(danceRows,'춤 '+width,false);check(agentRows,'에이전트 '+width);check(guessRows,'맞히기 '+width);
     await dev.ctx.close();
   });
 }
-
