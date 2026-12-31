@@ -47,7 +47,7 @@ test('#3213 41-1 · 51-4: 큰 지도 아래줄에 느낌 줄이 서고, 고른 �
     assert.deepEqual(got.canvas, w === 1366 ? [0, 120, 1366, 724] : [0, 120, 768, 804], w + ' 지도 높이');
     assert.equal(got.feelHidden, false, w + ' 느낌 줄이 보인다');
     // 자료의 느낌: 하트 둘(설렘) · 별(웃음) · 물방울(뭉클) · 빈칸(느낌 없음) · 귀여움 → 다섯 느낌 중 넷이 산다
-    assert.deepEqual(got.btns, ['담은 차례', '모두 6', '설렘 2', '웃음 1', '뭉클 1', '귀여움 1', '느낌 고르기 1'], w + ' 느낌 줄 단추');
+    assert.deepEqual(got.btns, ['놓은 순서', '모두 6', '설렘 2', '웃음 1', '뭉클 1', '귀여움 1', '느낌 고르기 1'], w + ' 느낌 줄 단추');
     // 모양 고르기 세 단추는 42px(보이는 크기), 누름 칸은 44px 이상이다
     assert.equal(got.kinds[3], 42, w + ' 모양 단추 높이 42');
     await p.locator('#mapAll .mapShut').click();

@@ -40,7 +40,8 @@ test('#3181 바로 나오기: 누르기 전에는 소리도 재생도 없이 하
   const room = await p.evaluate(() => { const r = document.getElementById('ltWarm').shadowRoot.querySelector('iframe').getBoundingClientRect(); return { w: r.width, h: r.height, out: r.right < 0, wide: document.documentElement.scrollWidth }; });
   assert.ok(room.w >= 200 && room.h >= 200 && room.out && room.wide <= 1366, JSON.stringify(room));
   // 넘기면 앞의 것을 거두고 새 순간 하나만 준비한다.
-  await p.click('#seeNext'); await until(p, () => TreePage.at === 1 && makePlayer.hot.ready); await p.waitForTimeout(500); s = await now(p); assert.deepEqual([s.live, s.warm, s.on], [1, 1, false]);
+  await p.click('#seeNext'); await until(p, () => TreePage.at === 1 && TreePage.playing); s = await now(p); assert.deepEqual(s.calls.filter((x) => /play|load/i.test(x)), ['playVideo'], '넘겨도 한 번만 부른다'); await p.evaluate(() => { TreePage.show(TreePage.tree.moments[1].momentKey); window.__calls.length = 0; }); await until(p, () => makePlayer.hot.ready); await p.waitForTimeout(500);      // 넘기면 이어서 나온다(디자인 11판). 거두면 다시 하나만 준비한다
+  s = await now(p); assert.deepEqual([s.live, s.warm, s.on], [1, 1, false]);
   const made = s.made; await p.evaluate(() => { window.__frame = document.getElementById('ltWarm').shadowRoot.querySelector('iframe'); });
   await tapPlay(p); await until(p, () => TreePage.playing); s = await now(p);
   assert.deepEqual([s.made, s.live, s.warm, s.slot], [made, 1, 0, 1], '새로 만들지 않고 옮겨 쓴다');
@@ -105,7 +106,7 @@ test('#3181 이어서 보기: 누르면 정한 초에서 멈추거나 넘어가�
     await go.waitFor({ timeout: 6000 }); const hit = await p.evaluate(() => { const g = document.getElementById('segGo'), r = g.getBoundingClientRect(), f = document.getElementById('seeStage').getBoundingClientRect(), over = [...document.querySelectorAll('#seeFoot button,#seeFoot input')].filter((e) => { const q = e.getBoundingClientRect(); return q.width && q.left < r.right && q.right > r.left && q.top < r.bottom - 0.5; }).map((e) => e.id || e.className || e.type); return { h: r.height + Math.max(0, -parseFloat(getComputedStyle(g, '::after').bottom) || 0), w: r.width, film: f.bottom - r.top, over }; });
     assert.ok(hit.h >= 44 && hit.w >= 44 && hit.film <= 0.5 && !hit.over.length, '누름 칸 44 · 재생기를 덮지 않는다 ' + JSON.stringify(hit));
     await go.click(); await until(p, () => TreePage.time > 9); assert.deepEqual([(await now(p)).at, (await now(p)).on, await go.isVisible()], [0, true, false], width + ': 끝을 지나 같은 영상을 이어 본다');
-    await p.click('#seeNext'); await tapPlay(p); await until(p, () => TreePage.playing && TreePage.at === 1); await until(p, () => TreePage.at === 2); assert.deepEqual(dev.errors, []); await dev.ctx.close();
+    await p.click('#seeNext'); await until(p, () => TreePage.playing && TreePage.at === 1); await until(p, () => TreePage.at === 2); assert.deepEqual(dev.errors, []); await dev.ctx.close();
   }
 });
 

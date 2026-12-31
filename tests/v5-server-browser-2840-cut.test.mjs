@@ -33,7 +33,7 @@ test('#3213 44 가위 편집: 구간과 한마디를 고쳐 저장하고, 되돌
   const was = await doc(server), wasSpans = await spans(p, key);
   assert.equal(await p.evaluate(() => Cut51.scissors()), true); await ready(p);
   assert.equal(await cut(p, '.sb').count(), 3); assert.deepEqual(await times(p), ['0:01', '0:09']);
-  assert.match(await cut(p, '.memoSay').innerText(), /내 메모 나만 보는 메모/);
+  assert.match(await cut(p, '.memoSay').innerText(), /내 속마음 나만 보는 메모/);
   assert.equal(await cut(p, '.save').isDisabled(), true, '고친 것이 없으면 저장할 수 없다');
   // 틀린 값과 Esc 는 받지 않는다
   await type(p, 0, '30'); assert.deepEqual(await times(p), ['0:01', '0:09']);

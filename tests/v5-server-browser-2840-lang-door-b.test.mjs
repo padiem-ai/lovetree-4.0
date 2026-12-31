@@ -84,7 +84,7 @@ test('#3094 공유창: 여덟 곳·영상만 기본·비공개 메모는 응답�
   assert.equal(leaked.extrasHas, false, '비공개 메모는 트리 응답에 없다');
   assert.equal(leaked.bare, true, '공유 상태는 영상만');
   assert.equal(leaked.stateHas, false, '공유 상태 응답에 메모가 없다');
-  assert.equal(await dev.p.locator('#shareMemoSay').innerText(), '메모는 빼고 보내요');
+  assert.equal(await dev.p.locator('#shareMemoSay').innerText(), '속마음은 빼고 보내요'); assert.equal(await dev.p.locator('#shareBare button[value=memo]').innerText(), '속마음도 함께');
   // #3192: 메모도 함께는 그 링크에만 담는다. 트리의 메모 공개를 묻거나 켜지 않고, 주소를 아는 사람은 볼 수 있다고 보내기 전에 알린다.
   await dev.p.locator('#shareBare button[value=memo]').click();
   await dev.p.waitForFunction(() => !document.getElementById('share').classList.contains('busy') && document.querySelector('#shareBare button[value=memo]').getAttribute('aria-pressed') === 'true', null, { timeout: 20000 });

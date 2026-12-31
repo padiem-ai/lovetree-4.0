@@ -105,7 +105,7 @@ export function setup(a) {
     full: mk('full', T('pt_full'), T('pt_fullSay'), () => { if (!a.screen.on) play(); go('film'); }), shut: mk('shut', T('pt_shut'), T('pt_shutSay'), () => close()), go: mk('go', T('pt_go'), T('pt_goSay'), () => play())
   };
   bar.append(...Object.values(v)); bar.removeAttribute('aria-label'); v.shape.setAttribute('aria-expanded', 'false'); v.shape.setAttribute('aria-controls', 'shapeMenu');
-  const turn = (d) => { const i = a.beside(d); if (i >= 0) a.pick(i, a.screen.on); };
+  const turn = (d) => { const i = a.beside(d); if (i >= 0) a.pick(i, kind() !== 'shelf' || a.screen.on); };      // 넘기면 이어서 나온다. 서재만 책을 꺼내 펼친 뒤에 튼다
   // 서재는 책을 꺼내 펼친 다음에 튼다
   function play() {
     const m = now(); if (!m || m.out) return;

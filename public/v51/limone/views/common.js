@@ -54,7 +54,7 @@ export function pan({host,tree,mode,selected,start},free=false){
   const under=spots.filter(q=>q.l<u&&q.r>l&&q.t<v),need=under.length?Math.max(...under.map(q=>v-q.t)):0,top=Math.min(...spots.map(q=>q.t)),low=Math.max(...spots.map(q=>q.b)),slack=Math.max(0,H-4-low);
   cache.k=need>slack?Math.max(.7,1-(need-slack)/(low-top)):1;cache.down=need?Math.max(0,top+need-H/2-(top-H/2)*cache.k):0
  }
- place(cache.k||1,cache.down||0);surface.style.setProperty('--z',z);if(pk){const pc=area.querySelector('[data-z="0"]');if(pc)pc.textContent=Math.round(cache.z*100)+'%';area.style.touchAction=cache.z>1.02?'none':'pan-y'}
+ place(cache.k||1,cache.down||0);surface.style.setProperty('--z',z);const pc=area.querySelector('[data-z="0"]');if(pc)pc.textContent=Math.round(cache.z*100)+'%';if(pk)area.style.touchAction=cache.z>1.02?'none':'pan-y'
  }
  paint();const lit=surface.querySelector("[aria-pressed=true]");if(free&&lit&&cache.lit!==selected){cache.lit=selected;const r=lit.getBoundingClientRect(),a=area.getBoundingClientRect();cache.x+=a.left+a.width/2-r.left-r.width/2;cache.y+=a.top+a.height/2-r.top-r.height/2;paint()}host._ro?.disconnect();host._ro=new ResizeObserver(paint);host._ro.observe(area);
  let point,drag=false;

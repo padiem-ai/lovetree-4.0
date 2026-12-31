@@ -39,7 +39,7 @@ const wear = async (p, shape) => {
   await until(p, (name) => document.getElementById('treeShape').dataset.shape === name, shape);
 };
 // 넓은 화면(761px 이상)은 이름이 '놓은 순서'이고, 느낌끼리를 고르면 느낌의 차례를 고르는 창이 이어서 나온다
-const wide = (p) => p.evaluate(() => innerWidth > 760), putWord = async (p) => (await wide(p) ? '놓은 순서대로' : '담은 차례대로');
+const wide = (p) => p.evaluate(() => innerWidth > 760), putWord = async () => '놓은 순서대로';
 const choose = async (p, word) => { await press51(p, '#orderGo'); await p.locator('.odMenu button', { hasText: word }).click(); if (/느낌끼리/.test(word) && await wide(p)) { await p.locator('.feelOrd').waitFor(); await p.keyboard.press('Escape'); } };
 const walk = async (p, n) => { const out = [await p.evaluate(() => TreePage.at)]; for (let i = 1; i < n; i += 1) { await press51(p, '#seeNext'); out.push(await p.evaluate(() => TreePage.at)); } return out; };
 const saved = async (server) => (await serverTrees(server)).at(-1).moments.map((m) => m.id);
@@ -161,7 +161,7 @@ test('#3063 고르지 않은 모양: 15개까지 벚꽃, 16개부터 나무, 고
   assert.deepEqual(dev.errors, []);
 });
 
-test('#3063 앞·뒤 단추: 모든 모양에서 넘기기만 하고 눌러야 틀며, 이어 보기는 끝나면 이어진다(360·390·768·1366)', opts, async (t) => {
+test('#3063 앞·뒤 단추: 모든 모양에서 넘기면 이어서 나오고, 이어 보기는 끝나면 이어진다(360·390·768·1366)', opts, async (t) => {
   const { server, browser } = await start(t);
   const dev = await device(browser, server.origin, { width: 1366 }), { p } = dev, playing = (on) => until(p, (on) => TreePage.playing === on, on);
   await dev.go('/v51/'); const key = await save(dev, five, { skin: 'love' });
@@ -170,14 +170,18 @@ test('#3063 앞·뒤 단추: 모든 모양에서 넘기기만 하고 눌러야 �
     for (const shape of await p.evaluate(() => Object.keys(SHAPES))) {
       await wear(p, shape); await p.evaluate((k) => TreePage.show(k), id(0)); await tapPlay(p); await playing(true); const was = await p.evaluate(() => TreePage.at);
       await press51(p, '#seeNext'); assert.equal(await p.evaluate(() => TreePage.at), (was + 1) % 5, width + ' ' + shape);
-      if (width <= 760) { await playing(true); await press51(p, '#seePrev'); await until(p, (was) => TreePage.at === was && TreePage.playing, was); await p.locator('#pkBar [data-k=shut]').click(); await playing(false); await press51(p, '#seeNext'); await p.waitForTimeout(80); }      // 휴대폰(디자인 11판)은 보는 중에 넘기면 이어서 틀고, 끄고 넘기면 틀지 않는다
-      await playing(false); await p.waitForTimeout(80); assert.equal(await p.evaluate(() => TreePage.playing), false, width + ' ' + shape + ' 넘겨도 틀지 않는다');
-      await press51(p, '#seePrev'); assert.deepEqual(await p.evaluate(() => [TreePage.at, TreePage.playing]), [was, false], width + ' ' + shape);
+      // 디자인 11판: 보던 중에도, 멈추거나 끈 뒤에도 넘기면 새 순간이 이어서 나온다. 휴대폰의 서재만 책을 꺼내 펼친 뒤에 튼다
+      await playing(true); await press51(p, '#seePrev'); await until(p, (was) => TreePage.at === was && TreePage.playing, was);
+      if (width <= 760) await p.locator('#pkBar [data-k=shut]').click(); else await p.evaluate(() => TreePage.rest()); await playing(false);
+      const goes = width > 760 || shape !== 'shelf'; await press51(p, '#seeNext'); if (goes) await playing(true); else await p.waitForTimeout(400);
+      assert.deepEqual(await p.evaluate(() => [TreePage.at, TreePage.playing]), [(was + 1) % 5, goes], width + ' ' + shape + ' 멈췄다가 넘기기');
+      await press51(p, '#seePrev'); await until(p, ([was, goes]) => TreePage.at === was && TreePage.playing === goes, [was, goes]);
+      if (goes) { if (width <= 760) await p.locator('#pkBar [data-k=shut]').click(); else await p.evaluate(() => TreePage.rest()); await playing(false); }
     }
     // 회전 카드 안의 넘기기 단추
     await wear(p, 'index'); await p.evaluate((k) => TreePage.show(k), id(0)); const from = await p.evaluate(() => TreePage.at);
     await p.evaluate(() => document.getElementById('treeShape').lime.el.querySelector('.turns [data-go="1"]').click()); assert.deepEqual(await p.evaluate(() => [TreePage.at, TreePage.playing]), [from + 1, false]);
-    // 전체 보기의 가운데 창: 넘기면 그림과 ▶, 누르면 튼다
+    // 전체 보기의 가운데 창: 넘기면 그 창에서 이어서 나온다
     await wear(p, 'love');
     if (width <= 760) {      // 휴대폰은 창을 띄우지 않고 그 자리로 다가가 튼다
       await p.evaluate(() => document.getElementById('treeShape').lime.el.querySelector('[data-pick="1"]').click()); await playing(true); await press51(p, '#seeNext'); await until(p, () => TreePage.at === 2 && TreePage.playing); assert.equal(await p.locator('.bpSlot').count(), 0); await p.locator('#pkBar [data-k=shut]').click(); await playing(false); continue;
@@ -185,9 +189,8 @@ test('#3063 앞·뒤 단추: 모든 모양에서 넘기기만 하고 눌러야 �
     if (await p.locator('#pointSay').isVisible().catch(() => false)) await p.locator('#pointSay').getByRole('button', { name: '나중에' }).click();
     await press51(p, '#seeBig'); await until(p, () => document.getElementById('treePage').classList.contains('bigStage'));
     await p.evaluate(() => document.getElementById('treeShape').lime.el.querySelector('[data-pick="1"]').click()); await playing(true);
-    await p.locator('.bpNext').click(); await playing(false); assert.equal(await p.evaluate(() => TreePage.at), 2); await p.locator('.bpSlot .bpStill').waitFor();
+    await p.locator('.bpNext').click(); await until(p, () => TreePage.at === 2 && TreePage.playing); assert.equal(await p.locator('.bpStill').count(), 0);
     if (SHOTS) await p.screenshot({ path: SHOTS + '/pop-' + width + '.png' });
-    await p.locator('.bpStill').click(); await playing(true); assert.equal(await p.locator('.bpStill').count(), 0);
     await p.locator('.bpX').click(); await press51(p, '#seeBig'); await until(p, () => !document.getElementById('treePage').classList.contains('bigStage'));
   }
   // 이어 보기: 끝나면 고른 보는 순서로 다음 순간을 튼다. 끄면 멈춘다

@@ -242,7 +242,7 @@ const TreePage=(()=>{
  const beside=(d,i=at)=>{const n=tree.moments.length;if(both()){const s=seen(),p=s.indexOf(i),q=p+d,m=s.length;if(p<0)return s[d>0?0:m-1]??-1;return s[q]??(m>1&&(loop||TreeWide.only!==-1)?s[(q+m)%m]:-1)}if(Order51.way(tree)==='put')return (i+d+n)%n;const r=Order51.sort(tree,route());return r[(r.indexOf(i)+d+n)%n]};
  // 막힌 영상은 차례에서 건너뛴다(디자인 11판 tree.js 의 alive)
  const alive=(i,d=1)=>{const r=seen(),n=r.length;let p=r.indexOf(i);if(p<0)return i;for(let k=0;k<n;k++){if(!tree.moments[r[p]].out)return r[p];p=(p+d+n)%n}return i};
- const turnBy=d=>{const i=tree.moments.length>1?beside(d):-1;if(i>=0){pick(alive(i,d),false);rest()}};
+ const turnBy=d=>{const i=tree.moments.length>1?beside(d):-1;if(i>=0)pick(alive(i,d))};
  // 모양 안에서 넘길 때는 늘 돈다
  const around=(d,i)=>{if(!both())return beside(d,i);const s=seen(),p=s.indexOf(i);return s.length?s[((p<0?0:p+d)%s.length+s.length)%s.length]:i};
  function route(){
@@ -510,7 +510,7 @@ const TreePage=(()=>{
    if(next==='/new')return Store.draft();
    if(next==='/result'||next.startsWith('/result?')){const playId=q.get('play');return playId?await Store.playResult(playId):Store.result()}
    if(next.startsWith('/mix?'))return Playlist.view(next);      // #3105 내 재생목록 · 느낌 하나만
-   if(!same)return Store.mix();
+   if(!same){const m=Store.mix();if(m&&Lang.now==='ko')m.name=T('sp_mix');return m}
    const fresh=new Map(Store.trees.flatMap(t=>t.moments.map(m=>[m.momentKey,m])));
    return {...tree,moments:tree.moments.filter(m=>fresh.has(m.momentKey)).map(m=>({...m,...fresh.get(m.momentKey)}))}
  }

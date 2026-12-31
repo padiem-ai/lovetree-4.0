@@ -1378,7 +1378,7 @@ test('#3063 M4a-1 /v51/ 트리 화면: 우리 고침이 /v51/ 에서도 지켜�
   await p.waitForFunction(() => TreePage.at === 1, null, { timeout: 5000 });
   const want = await p.evaluate(() => TreePage.tree.moments.map((m) => m.momentKey));
   await press51(p, '#seeMenu');
-  assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('#momentMenu button')].map((b) => b.textContent)), ['순간 고치기', '다른 트리로 옮기기', '목록에 담기', '반복', '섞기', '넓게', '영상만', '전체 화면'], '#2954: ⋯ 메뉴(언제 누구 · 지우기는 단추 줄에)');
+  assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('#momentMenu button')].map((b) => b.textContent)), ['순간 고치기', '다른 트리로 옮기기', '목록에 담기', '반복', '섞기', '소리 켜기', '넓게', '영상만', '전체 화면'], '#2954: ⋯ 메뉴(언제 누구 · 지우기는 단추 줄에). 넘기면 이어서 나오므로 소리 줄이 있다');
   await p.locator('#momentMenu button', { hasText: '다른 트리로 옮기기' }).click();
   await p.locator('#momentMenu button', { hasText: '받는 트리' }).click();
   await p.waitForFunction(() => TreePage.tree.moments.length === 2, null, { timeout: 8000 });

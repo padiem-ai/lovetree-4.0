@@ -183,8 +183,8 @@ test('#3063 5.1 나의 공간: 머리 · 책장 · 이어 담기 · 오늘 담�
   await p.locator('.spSide .swap').first().locator('button').nth(2).click();
   assert.deepEqual(await p.locator('.spBook[data-key] .spCover small').allTextContents(), ['3', '2', '1'], '순간 많은 순');
   await everySize(p, '#space', '서재'); await p.setViewportSize({ width: 1366, height: 900 });
-  await p.locator('.spCount').nth(1).click(); await p.locator('#spFolk .spRow').waitFor();
-  assert.equal(await p.evaluate(() => document.getElementById('spFolk').contains(document.activeElement)), true, '초점이 창 안으로');
+  await p.locator('.spCount').nth(1).click(); await p.locator('dialog#mine[open] .mnRow').waitFor();
+  assert.equal(await p.evaluate(() => document.getElementById('mine').contains(document.activeElement)), true, '초점이 창 안으로');
   await p.keyboard.press('Escape');
   assert.equal(await p.evaluate(() => document.activeElement === document.querySelectorAll('.spCount')[1]), true, '연 단추로');
   // 이어 담기: 고른 트리에 담기고 새 트리가 생기지 않는다. 처음 담은 것과 더 담은 것을 서버의 때로 가른다.
