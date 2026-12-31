@@ -1279,6 +1279,28 @@ export async function launchV5BrowserWithYouTubeFake(openBrowser) {
   browser.newContext = async (options) => {
     const context = await nativeNewContext(options);
     await installYouTubeFake(context);
+    // 5.1은 OS 대신 같은 의도의 앱 설정을 사용한다. 5와 4.1의 native media는 유지한다.
+    if (options?.reducedMotion === 'reduce') await context.addInitScript(() => {
+      try { if (localStorage.getItem('lt72.calm') === null) localStorage.setItem('lt72.calm', '1'); } catch {}
+    });
+    context.on('page', (page) => {
+      const emulate = page.emulateMedia.bind(page); let sequence = 0;
+      page.emulateMedia = async (media) => {
+        await emulate(media);
+        if (!['reduce', 'no-preference'].includes(media?.reducedMotion)) return;
+        const value = media.reducedMotion === 'reduce' ? '1' : '0', serial = ++sequence;
+        // about:blank에서도 다음 문서가 설정을 먼저 읽도록 한다. 이후의 직접 설정 변경은 보존한다.
+        const seed = ({ value, serial }) => {
+          try {
+            if (Number(sessionStorage.getItem('lt.test.motion.seq') || 0) >= serial) return;
+            localStorage.setItem('lt72.calm', value); sessionStorage.setItem('lt.test.motion.seq', String(serial));
+            globalThis.Motion?.set(value === '1');
+          } catch {}
+        };
+        await page.addInitScript(seed, { value, serial });
+        await page.evaluate(seed, { value, serial });
+      };
+    });
     if (Down.show) await context.addInitScript(() => { try { localStorage.setItem('lt72.more', '1'); } catch {} });
     // #3063 처음 안내: 5.1 은 처음 한 번 말풍선과 시범을 저절로 보인다. 다른 시험은 모두 본 사람으로 둔다(limo · sound 파일의 시험이 '0' 으로 바꿔 따로 본다).
     await context.addInitScript(() => { try { if (localStorage.getItem('lt72.how.all') === null) localStorage.setItem('lt72.how.all', '1'); } catch {} });

@@ -248,6 +248,7 @@
 #segGo[hidden],#segSay[hidden]{display:none}
 #segSay{position:absolute;z-index:4;top:calc(100% + 3px);max-width:min(420px,92%);margin:0;padding:8px 14px;border-radius:4px 14px 14px;background:#fff3b8;color:#25242b;font-size:15px;font-weight:680;line-height:1.35;pointer-events:none;box-shadow:0 8px 20px #0004}
 @media(prefers-reduced-motion:reduce){#segTrack.inside .sel,#segTrack.inside .mate,#segSay{animation:none}}
+@container style(--calm:1){#segTrack.inside .sel,#segTrack.inside .mate,#segSay{animation:none}}
 /* 그루 점과 앞 그루의 작은 나무 */
 #seeGroves{display:flex;align-items:center;gap:1px;flex:none}
 #seeGroves[hidden]{display:none}

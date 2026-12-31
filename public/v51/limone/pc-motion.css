@@ -97,9 +97,9 @@
 .no{width:36px;flex:none;text-align:center;font-size:15px;font-weight:700;opacity:.6;font-variant-numeric:tabular-nums}.more .no{font-size:24px}.thumb{width:clamp(104px,24cqw,176px);aspect-ratio:16/9;border-radius:9px;overflow:hidden;flex:none}.what{min-width:0;flex:1}.what b{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:clamp(16px,2.1cqw,21px);font-weight:760;line-height:1.25;overflow-wrap:anywhere}.what small{display:block;margin-top:3px;font-size:13.5px;opacity:.62;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-variant-numeric:tabular-nums}
 .eq{display:inline-flex;gap:3px;height:16px;align-items:flex-end}.eq u{width:4px;height:35%;border-radius:2px;background:#f2b705;animation:eq .9s ease-in-out infinite alternate;animation-play-state:var(--spin,paused)}.eq u:nth-child(2){animation-delay:-.4s;height:70%}.eq u:nth-child(3){animation-delay:-.7s}@keyframes eq{to{height:100%}}.list .slip{position:static;display:inline-block;margin:0 0 8px 56px;rotate:none;max-width:70%}
 #samples .index .book{margin-left:-14%}
-@media(prefers-reduced-motion:reduce){.eq u{animation:none}}
+@container style(--calm:1){.eq u{animation:none}}
 /* 4판 보충: 움직임 줄이기를 켠 휴대폰에서도 LP 판만은 아주 느리게 돈다(영상이 재생 중일 때만) */
-@media(prefers-reduced-motion:reduce){.plate>i,.disc{animation-duration:18s!important;animation-iteration-count:infinite!important}}
+@container style(--calm:1){.plate>i,.disc{animation-duration:18s!important;animation-iteration-count:infinite!important}}
 /* 카드에 붙여 쓴 글이 곧 쪽지이므로 보드에서는 쪽지를 겹쳐 보이지 않는다 */
 .pinboard .card.wrote .slip{display:none}
 .pinboard .word.paper{max-width:calc(var(--w,200px)*1.05);font-size:clamp(11px,calc(var(--w,200px)*.105),21px);padding:.7em .85em .95em}
@@ -154,7 +154,7 @@
 .buddyBit{position:absolute;z-index:60;pointer-events:none;font-style:normal;font-size:15px;line-height:1;color:#ff6f96;translate:-50% 0;animation:buddyBit 1s ease-out both}
 .buddyBit:nth-of-type(2n){color:#ffc94a}
 @keyframes buddyBit{0%{opacity:0;transform:translate(0,0) scale(.6)}20%{opacity:1}100%{opacity:0;transform:translate(var(--dx),-46px) scale(1.15)}}
-@media(prefers-reduced-motion:reduce){.lemon,.lemon.hop,.buddyBit{animation:none}}
+@container style(--calm:1){.lemon,.lemon.hop,.buddyBit{animation:none}}
 /* 40차(144번): 조각상 — 작은 화면은 동그란 액자, 전체 화면은 옆의 순간이 동그랗게 줄었다가 가운데에서 펴진다 */
 .statue .round .film{border-radius:50%;box-shadow:0 0 0 6px #fff,0 0 0 7.5px #16161622,0 20px 34px #0003}.statue .round .plinth{width:calc(var(--w)*.56);top:calc(var(--b) + 5px);height:22px}.statue .round .note{left:50%;translate:-50% 0;top:calc(var(--b) + 32px);width:max-content;max-width:88%;justify-content:center}.statue .round .note i{width:14px;height:14px}.statue .round .note b{font-size:17px}
 .statue.full .scene:not(.grown) .film{clip-path:inset(0 calc(var(--r,0)*21.875%) round calc(4px + var(--r,0)*600px))}.statue.full .scene:not(.active) .plinth{opacity:0}.statue.full .film{border-radius:6px}.statue.full .scene{transform-origin:50% 46%}

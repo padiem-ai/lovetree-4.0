@@ -35,10 +35,12 @@ dialog{scrollbar-width:thin;scrollbar-color:#8886 transparent}.exit:focus-visibl
 .art70{height:clamp(150px,24vh,232px)!important}.land.night .art70{background:color-mix(in srgb,var(--tone) 60%,#fff)!important}
 @media(max-width:899px){.art70{height:132px!important}.show{max-height:196px;aspect-ratio:auto;height:196px}.answers.here button{width:112px;height:112px;font-size:28px}.hush{min-height:64px}}
 @media(prefers-reduced-motion:reduce){.answers.here button{animation:none}}
+@container style(--calm:1){.answers.here button{animation:none}}
 /* 순간 게임의 카드 */
 .hand{display:flex;justify-content:center;gap:12px;margin:12px 0 18px;perspective:800px}.hand .card{position:relative;width:31%;aspect-ratio:.8;border-radius:16px;border:3.5px solid #17171a;background:#fffdf6;color:#1c1c19;box-shadow:0 8px 0 #17171a;padding:6px;display:flex;flex-direction:column;gap:6px;transform-origin:50% 50%}.land.night .hand .card{border-color:#000;box-shadow:0 8px 0 #000}
 .hand .frame{flex:1;min-height:0;border-radius:9px}.hand b{font-size:14.5px;font-weight:800;letter-spacing:-.05em;line-height:1.15;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}.hand .back{background:#17171a;place-content:center;align-items:center}.hand em{font-style:normal;font-size:46px;font-weight:900;color:#ffe143}.hand .new{animation:flip .34s cubic-bezier(.4,1.7,.5,1)}@keyframes flip{from{transform:rotateX(180deg)}to{transform:none}}
 @media(prefers-reduced-motion:reduce){.hand .new{animation:none}}
+@container style(--calm:1){.hand .new{animation:none}}
 dialog.round{overflow-x:clip}
 .picker{display:flex!important;flex-wrap:nowrap!important;overflow-x:auto;justify-content:safe center;gap:7px;scrollbar-width:none}.picker button{flex:0 0 auto;width:min(24%,104px);font-size:13px;line-height:1.2}
 @media(max-width:899px){.hand{margin:6px 0 14px}.hand .card{width:24%}}
@@ -106,6 +108,7 @@ dialog.round{overflow-x:clip}
 .faceSay{color:var(--muted);font-size:15px;font-weight:650;margin:8px 0}
 @media(max-width:600px){.gtour .gcap{font-size:14px;max-width:calc(100% - 118px)}.answers.cupAns em{display:none}}
 @media(prefers-reduced-motion:reduce){.gtour .gfg{transition:none}.gtour .gcap.in>*{animation:none}}
+@container style(--calm:1){.gtour .gfg{transition:none}.gtour .gcap.in>*{animation:none}}
 
 /* #3000 묶음 E: 놀이 창의 닫기·? 단추도 누름 칸 44px */
 .land #panel>.exit{width:44px;height:44px;min-width:44px;min-height:44px}

@@ -27,4 +27,4 @@
 .community-comment-undo span{min-width:0;flex:1 1 120px;overflow-wrap:anywhere}
 .community-comment-undo button{flex:none;min-height:44px;padding:0 16px;border-radius:22px;background:var(--ink);color:var(--bg);font-weight:750;font-size:15px}
 .community-comment-undo button:disabled{opacity:.5}
-@media(prefers-reduced-motion:reduce){#safe[open]{animation:none}}
+@container style(--calm:1){#safe[open]{animation:none}}

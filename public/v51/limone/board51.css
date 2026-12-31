@@ -16,7 +16,7 @@
 .pin.connecting{outline:3px solid #ff8cbd;outline-offset:-6px;border-radius:50%;animation:pinWait 1s ease-in-out infinite}@keyframes pinWait{50%{outline-offset:-2px}}
 .pinboard.pinHint .pin{animation:pinHint .45s ease-in-out 4 alternate}
 @keyframes pinHint{from{transform:scale(1);filter:none}to{transform:scale(1.45);filter:drop-shadow(0 0 6px #ff6f96)}}
-@media(prefers-reduced-motion:reduce){.pinboard.pinHint .pin{animation:none;outline:2px solid #ff6f96;outline-offset:-6px;border-radius:50%}.pin.connecting{animation:none}}
+@container style(--calm:1){.pinboard.pinHint .pin{animation:none;outline:2px solid #ff6f96;outline-offset:-6px;border-radius:50%}.pin.connecting{animation:none}}
 /* 작은 창(바탕 · 핀 · 실 · 감정) */
 .fit{max-width:calc(100% - 16px);box-sizing:border-box}.fit>div{flex-wrap:wrap}
 .fit button{width:44px;height:44px}

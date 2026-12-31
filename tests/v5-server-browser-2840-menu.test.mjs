@@ -110,7 +110,7 @@ test('#3213 19 · 20 내 메뉴와 설정: 디자인의 차례, 화면 친구는
   await p.locator('#mine .mnBack').click();
   assert.deepEqual(await p.locator('#mine .mnLi span').allTextContents(), ['화면', '공개 범위', '재생', 'AI 와 친구', '속마음', '취향과 기록', '체험', '나라', '알림', '안전', '언어와 안내'], '갈래 열하나');
   const all = []; for (const k of ['play', 'pal', 'news']) { await setAt(p, k); all.push(...await p.locator('#mine .mnSw span').allTextContents()); }
-  assert.deepEqual(all, ['이어 보기', '만지는 소리', '영상 소리', '안내 리모네가 돌아다니게', '구석에 덕질친구 두기', '댓글', '공감', '퍼감', '팔로우'], '기능이 없는 스위치는 두지 않는다');
+  assert.deepEqual(all, ['이어 보기', '만지는 소리', '움직임과 하트 효과', '영상 소리', '사진이 움직이게', '안내 리모네가 돌아다니게', '구석에 덕질친구 두기', '댓글', '공감', '퍼감', '팔로우'], '11판의 두 스위치를 더하고 없는 기능의 스위치는 두지 않는다');
   await setAt(p, 'open'); assert.equal(await p.locator('#mine .mnPick', { hasText: '새 트리' }).locator('[aria-pressed=true]').textContent(), '나만 보기', '처음 값');
   await setAt(p, 'pal'); assert.equal(await isOn(p, '안내 리모네가 돌아다니게'), false, '휴대폰에서는 안내 친구가 처음부터 쉰다');
   const flips = ['이어 보기', '영상 소리', '안내 리모네가 돌아다니게', '공감'], was = {};

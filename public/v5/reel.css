@@ -26,6 +26,7 @@
 #mates{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:0 10px 22px}#mates[hidden]{display:none}#mates b{font-size:16px;font-weight:720;color:var(--soft);margin-right:4px}.mate{display:flex;align-items:center;border-radius:26px;background:var(--card);padding:4px 4px 4px 6px}.mate .go{display:flex;align-items:center;gap:7px;font-size:16px;font-weight:680;padding-right:6px}.mate img{width:36px;height:36px;object-fit:contain}.mate .off{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;color:var(--soft)}.mate .off:hover{background:var(--line)}.mate .off .icon{width:15px;height:15px}
 .news .face{object-fit:contain;background:none}
 @media(prefers-reduced-motion:reduce){#rlDone img{animation:none}}
+@container style(--calm:1){#rlDone img{animation:none}}
 @media(max-width:760px){
  #reel{inset:56px 0 calc(64px + env(safe-area-inset-bottom,0px))}.guest #reel{bottom:0}#reel:before{display:none}
  #rlCard,#rlCard.tall{width:100%;max-width:none;height:100%;border-radius:0;box-shadow:none}#rlCard{--acts:60px;grid-template-rows:auto minmax(4px,.4fr) auto minmax(300px,1fr)}

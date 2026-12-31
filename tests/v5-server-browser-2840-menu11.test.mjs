@@ -102,7 +102,7 @@ test('#3376 설정 11판: 갈래 열하나의 색·속마음 칸·안내 친구 
       await setAt(p, k);
       assert.equal(await p.locator('#mine .mnSeg [aria-pressed=false]').first().evaluate((e) => getComputedStyle(e).color), 'rgb(112, 110, 119)', width + ': 선택하지 않은 갈래 칸 색 ' + k);
     }
-    await setAt(p, 'play'); const bubble = p.locator('#mine .mnBubble').first(); await bubble.waitFor();
+    await setAt(p, 'play'); const bubble = await turnTo(p, '.mnBubble'); await bubble.waitFor();
     assert.equal(await bubble.evaluate((e) => getComputedStyle(e).padding), '12px 16px', width + ': 재생 고르개 안쪽 여백');
     assert.equal(await bubble.locator('nav').evaluate((e) => e.getBoundingClientRect().width), width === 1366 ? 318 : 294, width + ': 재생 고르개 너비');
     await setAt(p, 'memo'); const memo = p.locator('#mine .mnMemo'); await memo.waitFor({ timeout: 10000 });

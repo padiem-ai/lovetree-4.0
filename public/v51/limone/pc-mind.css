@@ -25,6 +25,6 @@
 .mmap:not(.still,.calm) .stem{stroke-dasharray:1;animation:reach .5s .1s cubic-bezier(.4,0,.3,1) both}@keyframes reach{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
 .mmap:not(.still,.calm) .leafy{animation:open .38s var(--at) cubic-bezier(.3,1.6,.5,1) both}@keyframes open{from{scale:.2;opacity:0}40%{opacity:1}}.mmap:not(.still,.calm) .flow{animation:seen .4s .9s both}@keyframes seen{from{opacity:0}}
 @media(max-width:760px){.mapLine{gap:4px}.ways button{padding:0 9px;font-size:13px}.feels{gap:0}.feels button{padding:0 5px;gap:3px;font-size:12.5px;letter-spacing:-.05em}.feels button:before{width:8px;height:8px}}
-@media(prefers-reduced-motion:reduce){.mmap :is(.stem,.leafy,.flow,.run){animation:none!important}}
+@container style(--calm:1){.mmap :is(.stem,.leafy,.flow,.run){animation:none!important}}
 :host(.clean) .feels,:host(.clean) .mark,:host(.clean) .hub:not(.wide){display:none}
 .hintDot{position:absolute;right:-3px;top:-3px;width:11px;height:11px;border-radius:50%;background:#ff5d8f;z-index:5;cursor:pointer}.hintDot:before{content:"";position:absolute;inset:0;border-radius:50%;background:#ff5d8f;animation:hintPing 1.5s ease-out infinite}.hintDot:after{content:"";position:absolute;inset:-8px}@keyframes hintPing{from{scale:1;opacity:.7}to{scale:2.8;opacity:0}}

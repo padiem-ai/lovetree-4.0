@@ -22,11 +22,11 @@ dialog{scrollbar-width:thin;scrollbar-color:#8886 transparent}.exit:focus-visibl
 /* 얼굴과 문은 크게 */
 .art70{height:clamp(150px,24vh,232px)!important}.land.night .art70{background:color-mix(in srgb,var(--tone) 60%,#fff)!important}
 @media(max-width:899px){.art70{height:132px!important}.show{max-height:196px;aspect-ratio:auto;height:196px}.answers.here button{width:112px;height:112px;font-size:28px}.hush{min-height:64px}}
-@media(prefers-reduced-motion:reduce){.answers.here button{animation:none}}
+@container style(--calm:1){.answers.here button{animation:none}}
 /* 순간 게임의 카드 */
 .hand{display:flex;justify-content:center;gap:12px;margin:12px 0 18px;perspective:800px}.hand .card{position:relative;width:31%;aspect-ratio:.8;border-radius:16px;border:3.5px solid #17171a;background:#fffdf6;color:#1c1c19;box-shadow:0 8px 0 #17171a;padding:6px;display:flex;flex-direction:column;gap:6px;transform-origin:50% 50%}.land.night .hand .card{border-color:#000;box-shadow:0 8px 0 #000}
 .hand .frame{flex:1;min-height:0;border-radius:9px}.hand b{font-size:14.5px;font-weight:800;letter-spacing:-.05em;line-height:1.15;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}.hand .back{background:#17171a;place-content:center;align-items:center}.hand em{font-style:normal;font-size:46px;font-weight:900;color:var(--lemon)}.hand .new{animation:flip .34s cubic-bezier(.4,1.7,.5,1)}@keyframes flip{from{transform:rotateX(180deg)}to{transform:none}}
-@media(prefers-reduced-motion:reduce){.hand .new{animation:none}}
+@container style(--calm:1){.hand .new{animation:none}}
 dialog.round{overflow-x:clip}
 .picker{display:flex!important;flex-wrap:nowrap!important;overflow-x:auto;justify-content:safe center;gap:7px;scrollbar-width:none}.picker button{flex:0 0 auto;width:min(24%,104px);font-size:13px;line-height:1.2}
 @media(max-width:899px){.hand{margin:6px 0 14px}.hand .card{width:24%}}
@@ -110,7 +110,7 @@ div.staged{position:relative;height:100%;display:flex;flex-direction:column;isol
 #paired{white-space:nowrap}#invite.told{background:var(--lemon);color:#191a11;border-color:transparent}#invite i{display:inline-block;vertical-align:-2px}#invite svg{width:15px;height:15px;display:block}
 .picks{display:flex;justify-content:center;gap:8px;max-width:100%;overflow-x:auto;scrollbar-width:none;padding:4px}.picks span{position:relative;flex:none;width:clamp(74px,9vw,132px);aspect-ratio:16/9;border-radius:12px;overflow:hidden;animation:pickIn .42s cubic-bezier(.2,.8,.3,1.25) calc(var(--i)*70ms) backwards}.picks .frame{position:absolute;inset:0;margin:0;border-radius:0}.picks .frame img{width:100%;height:100%;object-fit:cover}.picks span>i{display:none}@keyframes pickIn{from{transform:translateY(26px) scale(.7);opacity:0}}
 .picker.open{overflow-x:auto}.staged .picker.open button{width:132px;font-size:15px;border-radius:14px}.picker.open b{display:block;padding:6px 2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px}
-@media(prefers-reduced-motion:reduce){.picks span{animation:none}}
+@container style(--calm:1){.picks span{animation:none}}
 /* 내 걸로 만들기: 원래 영상은 흐리게, 바꾼 칸만 진하게 */
 .makeSlot.was button{border:0}.makeSlot.was .frame{opacity:.34;filter:saturate(.6)}.makeSlot.was button:hover .frame{opacity:.6}.makeSlot.was span{opacity:.6}
 .makeOwn .pasteLink{display:grid;place-items:center;align-content:center;gap:1px;aspect-ratio:16/9;border:2px dashed color-mix(in srgb,var(--ink) 34%,transparent);font-size:13.5px;font-weight:720;color:var(--ink);background:none}.pasteLink i{font-style:normal;font-size:22px;font-weight:600;line-height:1}.pasteLink:hover{border-color:var(--lemon)}.pasteLink:disabled{opacity:.35}
