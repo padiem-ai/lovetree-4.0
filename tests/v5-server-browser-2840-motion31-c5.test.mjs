@@ -51,16 +51,23 @@ test('#3376 설정 [재생]: 움직임과 하트 효과 · 사진이 움직이�
   }
 });
 
-test('#3376 기기에서 움직임 줄이기를 켜 두면 스위치와 상관없이 움직임이 늘어나지 않는다', OPT, async (t) => {
+test('#3376 기기 설정과 별개로 러브트리 설정이 움직임을 정한다', OPT, async (t) => {
   const { server, browser } = await start(t);
   for (const width of [1366, 390]) {
     const dev = await member(browser, server.origin, { width, reducedMotion: 'reduce' }), { p } = dev;
-    await dev.ctx.addInitScript(() => { try { localStorage.setItem('lt72.calm', '0'); localStorage.setItem('lt72.live', '1'); } catch {} });
+    await p.evaluate(() => { localStorage.setItem('lt72.calm', '0'); localStorage.setItem('lt72.live', '1'); });
     await dev.go('/v51/'); await up(p); await setAt(p, 'play');
-    const state = () => p.evaluate(() => [Motion.calm, Motion.asks, Live.on, document.documentElement.style.getPropertyValue('--calm'), matchMedia('(prefers-reduced-motion: reduce)').matches, document.querySelector('.mnSw[data-motion]').getAttribute('aria-pressed')]);
-    assert.deepEqual(await state(), [true, true, false, '1', true, 'false'], width + ': 기기 설정을 지킨다');
+    const state = () => p.evaluate(() => [Motion.calm, Live.on, document.documentElement.style.getPropertyValue('--calm'), matchMedia('(prefers-reduced-motion: reduce)').matches, document.querySelector('.mnSw[data-motion]').getAttribute('aria-pressed')]);
+    assert.deepEqual(await state(), [false, true, '0', false, 'true'], width + ': OS가 줄여도 앱은 처음에 움직인다');
     const motion = await turnTo(p, '.mnSw[data-motion]'); await motion.click();
-    assert.deepEqual(await state(), [true, true, false, '1', true, 'false'], width + ': 스위치를 눌러도 늘어나지 않는다');
+    assert.deepEqual(await state(), [true, false, '1', true, 'false'], width + ': 앱 스위치로 줄인다');
+    const q = await dev.ctx.newPage(); await q.goto(server.origin + '/v51/'); await up(q); await setAt(q, 'play');
+    await (await turnTo(q, '.mnSw[data-motion]')).click();
+    await until(p, () => !Motion.calm && document.querySelector('.mnSw[data-motion]').getAttribute('aria-pressed') === 'true');
+    await (await turnTo(p, '.mnSw[data-motion]')).click();
+    await until(q, () => Motion.calm && document.querySelector('.mnSw[data-motion]').getAttribute('aria-pressed') === 'false');
+    await q.close();
+
     await dev.ctx.close();
   }
 });
@@ -73,16 +80,21 @@ test('#3376 사진이 움직이게: 트리 사진의 살짝 움직임과 장면 
   const key = await saveTree(dev);
   await dev.go('/v51/tree?t=' + encodeURIComponent(key));
   await until(p, () => typeof TreePage === 'object' && !!TreePage.tree && !document.getElementById('treePage').hidden);
-  const photos = () => p.evaluate(() => {
+  const photoState = () => {
     const h = document.getElementById('treeShape');
     return [h, h.lime?.el].filter(Boolean).flatMap(r => [...r.querySelectorAll('img')])
       .filter(im => /\/vi(?:_webp)?\/[\w-]{11}\//.test(im.currentSrc || im.src) && im.getBoundingClientRect().width >= 34)
       .map(im => ({ src: im.src, moving: im.getAnimations().some(a => a.playState === 'running'), frames: im.getAnimations().map(a => a.effect.getKeyframes().map(k => k.objectViewBox || k.transform)) }));
-  });
-  await until(p, () => [...[document.getElementById('treeShape'), document.getElementById('treeShape').lime?.el].filter(Boolean).flatMap(r => [...r.querySelectorAll('img')])].some(im => /\/vi(?:_webp)?\/[\w-]{11}\//.test(im.currentSrc || im.src) && im.getAnimations().length > 0));
-  const live = await photos();
+  };
+  const photos = () => p.evaluate(photoState);
+  // 화면이 다시 그려질 수 있으므로 같은 샘플에서 실제 움직임과 두 프레임을 검사한다.
+  const movingPhotos = async () => {
+    const handle = await p.waitForFunction(new Function('const photos = (' + photoState.toString() + ')(); return photos.some(x => x.moving && x.frames.some(f => f.length > 1 && f[0] !== f[1])) ? photos : false'), null, { timeout: 15000 });
+    return handle.jsonValue();
+  };
+  const live = await movingPhotos();
   assert.ok(live.length && live.some(x => x.moving && x.frames.some(f => f.length > 1 && f[0] !== f[1])), '켜면 사진이 실제로 움직인다');
-  await p.waitForFunction(() => [...[document.getElementById('treeShape'), document.getElementById('treeShape').lime?.el].filter(Boolean).flatMap(r => [...r.querySelectorAll('img')])].some(im => /hq[1-3]\.jpg/.test(im.src) || /mq[1-3]\.jpg/.test(im.src)), null, { timeout: 12000 }).catch(() => {});
+  await p.waitForFunction(() => [...[document.getElementById('treeShape'), document.getElementById('treeShape').lime?.el].filter(Boolean).flatMap(r => [...r.querySelectorAll('img')])].some(im => /hq[1-3]\.jpg/.test(im.src) || /mq[1-3]\.jpg/.test(im.src)), null, { timeout: 12000 });
 
   await setAt(p, 'play');
   await (await turnTo(p, '.mnSw[data-live]')).click();
@@ -90,6 +102,11 @@ test('#3376 사진이 움직이게: 트리 사진의 살짝 움직임과 장면 
   await p.waitForTimeout(650);
   const stopped = await photos();
   assert.ok(stopped.length && stopped.every(x => !x.moving && !/[hm]q[1-3]\.jpg/.test(x.src)), '끄면 움직임이 멈추고 첫 그림으로 돌아온다');
+
+  await setAt(p, 'play');
+  await (await turnTo(p, '.mnSw[data-live]')).click();
+  await p.locator('#mine .mnX').click();
+  assert.ok((await movingPhotos()).some(x => x.moving && x.frames.some(f => f.length > 1 && f[0] !== f[1])), '같은 화면에서 다시 켜면 실제 움직임이 돌아온다');
 
   await setAt(p, 'play');
   await (await turnTo(p, '.mnSw[data-motion]')).click();
