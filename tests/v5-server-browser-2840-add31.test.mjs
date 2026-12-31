@@ -1,5 +1,5 @@
 // 창4 담기 보충(11판 맞춤): 재생목록 창의 방법 세 줄과 비공개 안내(핑크 아님·11판 글로),
-// 담기 주소 칸의 여러 주소·잘못된 글 처리(분홍 안내 글 없이 테두리만), 그리고 유튜브·틱톡 담기 → 트리 → 새로 고침 유지.
+// 담기 주소 칸의 여러 주소·잘못된 글 처리(까닭을 말한다), 그리고 유튜브·틱톡 담기 → 트리 → 새로 고침 유지.
 // 진짜 유튜브·틱톡은 부르지 않는다: 재생기와 영상 정보는 가짜가 답한다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -86,21 +86,21 @@ test('add31 비공개 재생목록을 넣으면 11판 안내가 핑크가 아닌
   }
 });
 
-test('add31 담기 주소 칸: 여러 주소와 잘못된 글은 안내 글 없이 테두리만, 다른 사이트 주소만 까닭을 말한다', OPT, async (t) => {
+test('add31 담기 주소 칸: 여러 주소, 잘못된 글, 다른 사이트 주소는 모두 까닭을 말하고 칸에 표시한다', OPT, async (t) => {
   const { server, browser } = await start(t);
   const dev = await device(browser, server.origin, { width: 1366 }), { p } = dev;
   await dev.go('/v51/'); await up(p); await openAdd(p);
   const state = () => p.evaluate(() => {
     const err = document.getElementById('videoError'), a = document.getElementById('address');
-    return { why: err.checkVisibility() ? document.getElementById('videoWhy').textContent : '', invalid: a.hasAttribute('aria-invalid') };
+    return { why: err.checkVisibility() ? document.getElementById('videoWhy').textContent : '', invalid: a.getAttribute('aria-invalid') === 'true' };
   });
-  // 여러 주소를 한 번에: 11판처럼 까닭 글을 띄우지 않고 주소 칸 테두리만 분홍으로
+  // 11판은 아무 말도 하지 않아 눌러도 반응이 없는 것처럼 보인다. 우리는 까닭을 말한다
   await p.locator('#address').fill('https://youtu.be/' + VIDEO + '\nhttps://youtu.be/abcdefghijk'); await p.locator('#address').press('Enter');
-  assert.deepEqual(await state(), { why: '', invalid: true }, '여러 주소: 안내 글 없음·잘못된 칸 표시');
+  { const s = await state(); assert.match(s.why, /유튜브나 틱톡 영상 주소가 아니에요/, '여러 주소: 까닭을 말한다'); assert.equal(s.invalid, true); }
   // 주소가 아닌 글: 같다
   await p.locator('#address').fill('not a valid video URL'); await p.locator('#address').press('Enter');
-  assert.deepEqual(await state(), { why: '', invalid: true }, '잘못된 글: 안내 글 없음·잘못된 칸 표시');
-  // 다른 사이트 주소 하나: Enter 로 넘기면 우리 화면의 까닭 안내(기존 동작 유지)
+  { const s = await state(); assert.match(s.why, /유튜브나 틱톡 영상 주소가 아니에요/, '잘못된 글: 까닭을 말한다'); assert.equal(s.invalid, true); }
+  // 다른 사이트 주소 하나: 같다
   await p.locator('#address').fill('https://example.com/abc'); await p.locator('#address').press('Enter');
   const s = await state();
   assert.match(s.why, /유튜브나 틱톡 영상 주소가 아니에요/, '다른 사이트 주소는 까닭을 말한다');

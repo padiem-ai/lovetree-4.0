@@ -237,7 +237,7 @@ export function view(){
  // 놀이에 넣을 순간(give)은 유튜브만 받는다.
  const read=raw=>parseVideo(raw)||(give?undefined:Tik51()?.parse(raw));
  let wrongSaid=false;
- function wrongLink(){const raw=$('address').value.trim();if(!raw||read(raw))return;const a=$('address');if(/\s/.test(raw)||!/^(https?:\/\/|www\.)|\.(com|kr|net|tv)\//i.test(raw)){wrongSaid=false;tell('');a.toggleAttribute('aria-invalid',true);return}wrongSaid=true;tell('link')}
+ function wrongLink(){const raw=$('address').value.trim();if(!raw||read(raw))return;wrongSaid=true;tell('link')}
  // 영상 제목은 자르지 않고 저장한다(#3209). 줄여 보이는 것은 보이는 곳이 한다.
  const clean=raw=>String(raw||'').replace(/\s+/g,' ').trim();
  const title=()=>clean(isTik(film)?film.media?.title:deck.player?.getVideoData?.()?.title);
