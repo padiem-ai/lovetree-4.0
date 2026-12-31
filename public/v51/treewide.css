@@ -38,6 +38,7 @@
 /* ---------- 재생바 ---------- */
 #treePage :is(#segText,#seeSays){display:none!important}
 #treePage #see>#seg{height:28px;margin-top:0}
+#segTrack .memoDot{position:absolute;z-index:2;top:-5px;width:14px;height:10px;padding:0;margin-left:-7px;border:0;background:none}#segTrack .memoDot:before{content:"";display:block;margin:0 auto;width:7px;height:10px;border-radius:1px;background:var(--tc,#fbf5e2);box-shadow:none;clip-path:polygon(0 0,60% 0,100% 34%,100% 100%,0 100%)}
 #segTrack .grab{position:absolute;z-index:3;top:3px;width:4px;height:16px;margin-left:-2px;border-radius:3px;background:var(--ink);cursor:ew-resize;touch-action:none;opacity:.55}#segTrack .grab:after{content:"";position:absolute;inset:0 -2px -12px -20px}#segTrack .grab.end:after{inset:0 -20px -12px -2px}#segTrack:hover .grab,#segTrack .grab.on{opacity:1}#segTrack .grab.on{height:22px;top:0}
 #segTrack .hitPin{position:absolute;top:50%;width:26px;height:26px;min-height:0;translate:-50% -50%;padding:0;z-index:2;background:none}#segTrack:has(.lead) .hitPin{width:19px;height:19px}#treePage #segTrack .hitPin{min-height:0}#segTrack .hitPin:after{content:"";position:absolute;inset:0 -9px -9px}#segTrack .hitPin svg{width:100%;height:100%;display:block}
 .hitPin.strike svg{animation:twStrike .47s both}@keyframes twStrike{0%{transform:scale(1)}35%{transform:scale(1.7)}100%{transform:scale(1)}}

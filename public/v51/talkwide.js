@@ -14,7 +14,7 @@ const TalkWide=(()=>{
  }
  // 내 트리는 공개된 주소를 물어 온다. 남의 트리는 열쇠가 곧 공개 주소다.
  async function base(t){const id=t.mine?await account.treeShare(t.key):t.key;if(!id)throw Object.assign(Error('404'),{status:404});return ['/api/community/shares/'+encodeURIComponent(id)+'/comments',id]}
- const row=(c,shareId)=>{const gone=c?.deleted===true,mine=!gone&&c?.mine===true;return {id:c?.id||'',parentId:String(c?.parentId||''),deleted:gone,who:gone?'':c?.authorHandle||(mine?Store.nick||T('me'):String(c?.authorLabel||'').replace(/^@/,'')),text:typeof c?.body==='string'?c.body:'',mine,edited:!gone&&c?.edited===true,canEdit:!gone&&c?.canEdit===true,canDelete:!gone&&c?.canDelete===true,canRestore:c?.canRestore===true,authorHandle:c?.authorHandle||'',authorLabel:c?.authorLabel||'',aiTester:c?.aiTester===true,isOwner:c?.isOwner===true,createdAt:c?.createdAt||'',updatedAt:c?.updatedAt||'',shareId,momentId:''}};
+ const row=(c,shareId)=>{const gone=c?.deleted===true,mine=!gone&&c?.mine===true;return {id:c?.id||'',parentId:String(c?.parentId||''),deleted:gone,who:gone?'':c?.authorHandle||(mine?Store.nick||T('me'):String(c?.authorLabel||'').replace(/^@/,'')),text:typeof c?.body==='string'?c.body:'',mine,edited:!gone&&c?.edited===true,canEdit:!gone&&c?.canEdit===true,canDelete:!gone&&c?.canDelete===true,canRestore:c?.canRestore===true,authorHandle:c?.authorHandle||'',authorLabel:c?.authorLabel||'',characterId:gone?'':c?.authorCharacterId||'',aiTester:c?.aiTester===true,isOwner:c?.isOwner===true,createdAt:c?.createdAt||'',updatedAt:c?.updatedAt||'',shareId,momentId:''}};
  const byTime=(a,b)=>String(a.createdAt||'').localeCompare(String(b.createdAt||''))||String(a.id).localeCompare(String(b.id));
  async function read(t){
   const [path,id]=await base(t),all=new Map();let before='';
@@ -27,7 +27,7 @@ const TalkWide=(()=>{
  }
  async function edit(id,text){const got=await TreeWide.ask('/api/community/comments/'+encodeURIComponent(id),{method:'PATCH',body:JSON.stringify({body:text})});return got?.comment?{text:got.comment.body||text,updatedAt:got.comment.updatedAt||''}:null}
  const hue=s=>{let n=0;for(const c of String(s||''))n=(n*31+c.codePointAt(0))>>>0;return TINT[n%7]};
- const face=r=>{const d=el('i','face dotFace');d.setAttribute('aria-hidden','true');d.style.background=hue(r.who);return d};
+ const face=r=>{const id=r.characterId||(r.mine&&Store.me?.characterId)||(typeof ServerApi==='object'&&ServerApi.face?ServerApi.face(r.authorHandle||r.who):'');if(id){const i=el('img','face');i.src=LT.lemon(id);i.alt='';return i}const d=el('i','face dotFace');d.setAttribute('aria-hidden','true');d.style.background=hue(r.who);return d};
  return {draw,said,read,post,edit,face,byTime,use(f){hear=f},get aim(){return aim},set aim(v){aim=v},get only(){return only},set only(v){only=v},drop(){aim='now';only=''}}
 })();
 
