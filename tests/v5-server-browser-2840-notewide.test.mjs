@@ -457,6 +457,15 @@ test('#3213 35-2: 이름 바꾸기는 느낌 단추에 붙고 어느 폭에서�
 const [RT1] = MINE.map((m) => m.momentKey);
 const showShape = async (p, pick) => { await p.locator('#letter [data-pick="' + pick + '"]').click(); };
 const openKinds = async (p) => { if (!await p.locator('#letter .mkPop .rmKinds').isVisible().catch(() => false)) await p.locator('#letter .mkShapes button[aria-pressed=true]').click(); await p.locator('#letter .mkPop .rmKinds').waitFor({ timeout: 5000 }); };
+// 서버에 정말 남았는지 되물으며 기다린다. waitForFunction 은 async 함수가 돌려준 약속(Promise)을 참으로 보고 첫 번에 지나가므로 여기에 쓰지 않는다.
+const TREE = () => TreePage.tree.key, is = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const stored = async (p, tree, ok) => {
+  const treeId = await p.evaluate(tree), end = Date.now() + 10000;
+  for (;;) {
+    const got = (await p.evaluate(async (treeId) => (await ServerApi.readTreeExtras({ treeId }))?.looks, treeId)) || {}, looks = { ...got, mv: got.mv || {} };
+    if (ok(looks)) return; assert.ok(Date.now() < end, '서버에 남지 않았다: ' + JSON.stringify(looks)); await p.waitForTimeout(200);
+  }
+};
 
 test('#3376 넓은 트리: 순간 화면에서 고른 모양이 트리에 그대로 보이고, 트리에서 고른 모양이 순간 화면에 그대로 보인다', SKIP(180000), async (t) => {
   const w = await reelWorld(t, chromium), { a } = w, { p } = a;
@@ -464,7 +473,7 @@ test('#3376 넓은 트리: 순간 화면에서 고른 모양이 트리에 그대
   await openReel(a, '/v51/reel?memo=1', RT1); await p.locator('#rlFold').click();
   await p.locator('#rlMemo [data-pick="shape:letter"]').click(); await p.locator('#rlMemo [data-pick="shape:letter"]').click();
   await p.locator('#rlMemo [data-pick="kind:sky"]').click();
-  await p.waitForFunction(async (k) => JSON.stringify((await ServerApi.extrasNow(Reel.now.t.key))?.looks?.mv?.[k]) === '["letter","sky"]', RT1, { timeout: 10000 });
+  await stored(p, () => Reel.now.t.key, ({ mv }) => is(mv[RT1], ['letter', 'sky']));
   // 트리(넓은 화면): 순간 화면에서 고른 모양과 종류가 그대로다
   await a.go('/v51/tree?t=' + encodeURIComponent(w.mine)); await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree, null, { timeout: 20000 });
   await p.evaluate((k) => TreePage.show(k), RT1);
@@ -472,7 +481,7 @@ test('#3376 넓은 트리: 순간 화면에서 고른 모양이 트리에 그대
   assert.equal(await p.locator('#letter [data-pick="shape:letter"]').getAttribute('aria-pressed'), 'true');
   // 트리에서 예능 자막 하트로 바꾸면 그 순간에만 남는다. 전광판 · 예능 자막은 영상 바로 아래다
   await showShape(p, 'shape:tv'); await openKinds(p); await p.locator('#letter .mkPop [data-pick="kind:heart"]').click();
-  await p.waitForFunction(async (k) => JSON.stringify((await ServerApi.extrasNow(TreePage.tree.key))?.looks?.mv?.[k]) === '["tv","heart"]', RT1, { timeout: 10000 });
+  await stored(p, TREE, ({ mv }) => is(mv[RT1], ['tv', 'heart']));
   await p.waitForFunction(() => { const s = document.getElementById('subLine'); return s && !s.hidden && s.dataset.view === 'tv' && s.dataset.tv === 'heart'; }, null, { timeout: 5000 });
   const place = await p.evaluate(() => {
     const s = document.getElementById('subLine').getBoundingClientRect(), v = document.getElementById('seeStage').getBoundingClientRect(), slot = document.getElementById('seeSlot').getBoundingClientRect();
@@ -493,11 +502,11 @@ test('#3376 두 기기: 서로 다른 순간의 모양을 바꿔도 둘 다 남�
   const b = await device(browser, server.origin, { width: 1366 }); await open51(b, key);
   const puts = []; for (const d of [a, b]) d.p.on('request', (r) => { if (r.method() === 'PUT' && r.url().includes('/api/v5/tree-extras')) puts.push([d === a ? 'a' : 'b', r.postData()]); });
   await showShape(a.p, 'shape:letter'); await openKinds(a.p); await a.p.locator('#letter .mkPop [data-pick="kind:sky"]').click();
-  await a.p.waitForFunction(async (k) => JSON.stringify((await ServerApi.extrasNow(TreePage.tree.key))?.looks?.mv?.[k]) === '["letter","sky"]', id(0), { timeout: 10000 });
+  await stored(a.p, TREE, ({ mv }) => is(mv[id(0)], ['letter', 'sky']));
   await b.p.locator('#seeNext').click(); await until(b.p, () => TreePage.at === 1);
   await showShape(b.p, 'shape:tv'); await openKinds(b.p); await b.p.locator('#letter .mkPop [data-pick="kind:heart"]').click();
-  await b.p.waitForFunction(async (k) => JSON.stringify((await ServerApi.extrasNow(TreePage.tree.key))?.looks?.mv?.[k]) === '["tv","heart"]', id(1), { timeout: 10000 });
-  await a.p.waitForFunction(async ({ x, y }) => { const mv = (await ServerApi.extrasNow(TreePage.tree.key))?.looks?.mv || {}; return JSON.stringify(mv[x]) === '["letter","sky"]' && JSON.stringify(mv[y]) === '["tv","heart"]'; }, { x: id(0), y: id(1) }, { timeout: 10000 });
+  await stored(b.p, TREE, ({ mv }) => is(mv[id(1)], ['tv', 'heart']));
+  await stored(a.p, TREE, ({ mv }) => is(mv[id(0)], ['letter', 'sky']) && is(mv[id(1)], ['tv', 'heart']));
   await open51(a, key); await a.p.waitForFunction(() => { const n = document.getElementById('letter'); return n?.dataset.view === 'letter' && n?.dataset.paper === 'sky'; }, null, { timeout: 10000 });
   await open51(b, key); await b.p.locator('#seeNext').click(); await until(b.p, () => TreePage.at === 1);
   await b.p.waitForFunction(() => { const n = document.getElementById('letter'); return n?.dataset.view === 'tv' && n?.dataset.tv === 'heart'; }, null, { timeout: 10000 }).catch(async (e) => { const info = await b.p.evaluate(async () => ({ server: (await ServerApi.readTreeExtras({ treeId: TreePage.tree?.key }))?.looks, ls: localStorage.getItem('lt5.extra.' + (globalThis.ServerApi?.subject?.() || 'guest')), at: TreePage.at, now: TreePage.now?.momentKey, looks: TreePage.tree?.looks, store: Store.trees.find((t) => t.key === TreePage.tree?.key)?.looks, letter: !!document.getElementById('letter'), ds: document.getElementById('letter')?.dataset, strip: document.querySelector('#say .swap [aria-pressed=true]')?.dataset.strip, memo: TreePage.now?.memo, hidden: document.getElementById('paperSlot')?.hidden })); throw new Error('DEBUG ' + JSON.stringify({ ...info, puts })); });
@@ -508,17 +517,17 @@ test('#3376 [이 트리 모두]와 되돌리기: 트리 전체의 모양을 바�
   const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev; await dev.go('/v51/');
   const key = await save(dev, make(3, (i) => ({ memo: '모두 메모 ' + i }))); await open51(dev, key);
   await showShape(p, 'shape:letter'); await openKinds(p); await p.locator('#letter .mkPop [data-pick="kind:sky"]').click();
-  await p.waitForFunction(async (k) => JSON.stringify((await ServerApi.extrasNow(TreePage.tree.key))?.looks?.mv?.[k]) === '["letter","sky"]', id(0), { timeout: 10000 });
+  await stored(p, TREE, ({ mv }) => is(mv[id(0)], ['letter', 'sky']));
   await showShape(p, 'shape:sub'); await openKinds(p);
   const before = await p.evaluate(async () => { const ex = await ServerApi.extrasNow(TreePage.tree.key); return { memoView: ex.looks?.memoView || '', paper: ex.looks?.paper || '', mv: ex.looks?.mv || {} }; });
   await p.locator('#letter .mkPop [data-pick="all"]').click();
-  await p.waitForFunction(async () => { const ex = await ServerApi.extrasNow(TreePage.tree.key); return ex?.looks?.memoView === 'sub' && Object.keys(ex?.looks?.mv || {}).length === 0; }, null, { timeout: 10000 });
+  await stored(p, TREE, (looks) => looks.memoView === 'sub' && Object.keys(looks.mv).length === 0);
   // 다른 순간도 트리 전체의 모양으로 보인다
   await p.locator('#seeNext').click(); await until(p, () => TreePage.at === 1);
   await p.waitForFunction(() => document.getElementById('letter')?.dataset.view === 'sub', null, { timeout: 5000 });
   // 되돌리기: 전 모양과 순간마다 고른 것이 함께 돌아온다
   await p.locator('#toast button', { hasText: '되돌리기' }).click();
-  await p.waitForFunction(async (want) => { const ex = await ServerApi.extrasNow(TreePage.tree.key); return (ex?.looks?.memoView || '') === want.memoView && JSON.stringify(ex?.looks?.mv || {}) === JSON.stringify(want.mv); }, before, { timeout: 10000 });
+  await stored(p, TREE, (looks) => (looks.memoView || '') === before.memoView && is(looks.mv, before.mv));
   await p.waitForFunction(() => document.getElementById('letter')?.dataset.view === 'stick', null, { timeout: 5000 });
   assert.deepEqual(dev.errors, []);
 });
@@ -546,7 +555,7 @@ test('#3376 남의 트리 · 공유 링크: 주인이 고른 그대로 보이고
   const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev; await dev.go('/v51/');
   const key = await save(dev, make(3, (i) => ({ memo: '메모 ' + i }))); await open51(dev, key);
   await showShape(p, 'shape:tv'); await openKinds(p); await p.locator('#letter .mkPop [data-pick="kind:heart"]').click();
-  await p.waitForFunction(async (k) => JSON.stringify((await ServerApi.extrasNow(TreePage.tree.key))?.looks?.mv?.[k]) === '["tv","heart"]', id(0), { timeout: 10000 });
+  await stored(p, TREE, ({ mv }) => is(mv[id(0)], ['tv', 'heart']));
   await publish(server, dev, key);
   // 다른 사람: 속마음을 켜지 않았으면 자료와 화면 어디에도 mv 가 없다. 바꾸는 줄도 없다
   const b = await device(browser, server.origin, { as: 'subject-b', width: 1366 }), q = b.p; let all = '';

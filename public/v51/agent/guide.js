@@ -11,7 +11,7 @@ let passing = false;
 const next = () => { passing = true; try { document.querySelector('#learn .lnBar button[aria-label="다음"]')?.click(); } finally { passing = false; } };
 
 // ── 5 · 7걸음의 문지기: 대신 눌러 주지 않으므로, 직접 누르기 전에 넘기면 뒤의 걸음이 보여 줄 것이 없다 ──
-const PRESS = '직접 눌러도 넘어가요';      // 배우기 목록(learn.js)에 있는 말 그대로
+const PRESS = '직접 눌러야 넘어가요';
 // 이미 시킨 것이 있으면(제목이나 물어 온 영상) 5걸음은 넘어가도 보여 줄 것이 있다.
 const ordered = () => !!document.getElementById('job')?.textContent || !!document.querySelector('#act .vd');
 const gated = () => yard() && visible() && (Learn51.at === 4 ? !ordered() : Learn51.at === 6 && !!vis('#done .big'));

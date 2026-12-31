@@ -53,9 +53,9 @@ export function lookOf(x, t = textOf(x), fresh = false) {
 }
 
 // ---------- 저장 ----------
-// 고른 모양은 화면에 바로 입히고, 잠깐 모았다가 한 번에 보낸다. 보내기 전에 서버의 꾸미기를 새로 읽어 그 위에 이번에 고른 칸만 얹는다:
-// 다른 기기가 고른 다른 순간의 모양을 옛 값으로 덮지 않는다. 못 읽으면 이 기기가 아는 값 위에 얹고, 못 보낸 것은 다음에 다시 보낸다(server-api.js).
-const owed = new Map(), known = new Map();
+// 고른 모양은 화면에 바로 입히고 이 기기에 적어 둔 뒤(server-api.js 의 pickLooks), 잠깐 모았다가 한 번에 보낸다. 서버에는 고른 칸만 보내
+// 다른 기기가 고른 다른 순간의 모양을 옛 값으로 덮지 않는다. 곧바로 떠나면 떠나는 길에 보내고, 못 보낸 것은 다음에 열 때 보낸다.
+const owed = new Map(), known = new Map(), served = (key) => key !== 'ex' && ServerApi.mode() === 'server';
 // mv: 순간 몇 개의 모양. all: 이 트리의 순간 모양을 통째로(모두 바꾸기와 되돌리기). 그 밖은 트리의 칸.
 function look(x, { mv = {}, all = null, ...part }) {
   const own = targetOf(x); if (!own) return;
@@ -74,19 +74,17 @@ function look(x, { mv = {}, all = null, ...part }) {
   own.looks = { ...src, ...part, mv: { ...(all || src?.mv), ...mv } };
   known.set(own.key, own.looks);
   if (live) live.looks = own.looks;
+  if (served(own.key)) ServerApi.pickLooks(own.key, due);
   clearTimeout(due.timer); due.timer = setTimeout(() => void flush(own.key), 350); owed.set(own.key, due);
 }
-// hurry: 화면을 떠날 때. 새로 읽지 않고 바로 이 기기에 적어 두면, 못 보낸 것은 다음에 열 때 이어 보낸다.
-export async function flush(only = '', hurry = false) {
+export async function flush(only = '') {
   await Promise.all([...owed].filter(([key]) => !only || key === only).map(async ([key, due]) => {
     owed.delete(key); clearTimeout(due.timer);
-    const now = hurry ? null : await ServerApi.extrasNow(key).catch(() => null), { dayNotes, ...rest } = now?.looks || Store.trees.find((t) => t.key === key)?.looks || known.get(key) || {};      // 날짜 메모지는 자기 칸으로만 보낸다
-    const looks = { ...rest, ...due.part, mv: { ...(due.all || rest.mv), ...due.mv } };
-    // 서버가 있으면 부분 저장 길로 바로 보낸다: 다른 기기에서 바꾼 다른 순간의 모양 위에 이번에 고른 칸만 얹는다.
-    try { if (ServerApi.mode() === 'server' && typeof account.saveTreeExtrasStrict === 'function') await account.saveTreeExtrasStrict(key, { looks }); else await account.looks(key, looks); } catch { LT.toast(T('pleaseTryAgain')); }
+    const { dayNotes, ...rest } = Store.trees.find((t) => t.key === key)?.looks || known.get(key) || {};
+    try { if (served(key)) await ServerApi.sendPicks(key); else await account.looks(key, { ...rest, ...due.part, mv: { ...(due.all || rest.mv), ...due.mv } }); } catch { LT.toast(T('pleaseTryAgain')); }
   }));
 }
-addEventListener('pagehide', () => void flush('', true)); document.addEventListener('visibilitychange', () => { if (document.hidden) void flush('', true); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) void flush(); });
 export const choose = (x, v, k = '') => { setLast(v, k); look(x, { mv: { [x.m.momentKey]: [v, k] } }); };
 function whole(x, v, k, then) {
   const L = treeOf(x).looks || {}, old = { memoView: L.memoView || '', [DEF[v]]: L[DEF[v]] || '', all: { ...L.mv } };
