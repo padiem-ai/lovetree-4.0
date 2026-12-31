@@ -607,7 +607,6 @@ export const LESSONS = {
    {q:textish('#mine .mnLi','AI 와 친구'),tap:1,wait:2500,after:1100,say:'AI와 친구예요'},
    {q:()=>all('#mine button,#mine label').find(n=>show(n)&&/돌아다니게/.test(text(n))),wait:900,say:'돌아다니는 친구를 쉬게 할 수 있어요'},
    {q:()=>all('#mine button,#mine label,#mine .mnPick,#mine .mnBubble').find(n=>show(n)&&/구석에 덕질친구/.test(said(n))),wait:900,say:'화면 구석에 있는 덕질친구를 두거나 치워요'},
-   {q:()=>all('#mine button,#mine label').find(n=>show(n)&&/속마음도/.test(text(n))),wait:900,say:'AI에게 내 속마음도 보여 줄지 정해요. 처음에는 꺼져 있어요'},
    {q:'#mine .mnBack',tap:1,after:800,say:'앞으로'},
    {q:textish('#mine .mnLi','속마음'),tap:1,wait:2500,after:1100,say:'속마음이에요'},
    {q:()=>all('#mine button,#mine label').find(n=>show(n)&&/^전광판/.test(text(n))),wait:900,say:'새로 쓸 때의 모양을 미리 골라요'},
