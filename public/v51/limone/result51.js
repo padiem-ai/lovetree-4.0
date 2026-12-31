@@ -89,6 +89,10 @@ function frame(tree){
  offer(!!(tree?.play&&Arcade.idOf(tree.play)));
  const over=!!(tree?.made&&tree.draft&&tree.play),can=over&&!!globalThis.Packs51?.can(tree);page.classList.toggle('ended',over);make.hidden=!over;
  seatEnd(!!(over&&small.matches&&!document.documentElement.hasAttribute('data-embed')));
+ // 11판과 나란히 본 열매·밤샘의 결과 문구는 다시 하기 바로 위에 있다. 첫눈 등 기존 놀이의 자리와 시험은 그대로 둔다.
+ if(heading.parentNode){const above=['yeo','binge'].includes(tree?.play?.id);if(above&&outcome.parentNode!==top)top.prepend(outcome);else if(!above&&outcome.parentNode===top)stage.after(outcome)}
+ const shapeKey=over||TreeWide.on()?'changeView':'shapeSwitch',shapeButton=$('seeShape');
+ if(shapeButton.dataset.t!==shapeKey){shapeButton.dataset.t=shapeKey;shapeButton.textContent=T(shapeKey)}
  if(over&&tight.matches){if(plant.parentNode===top)$('seeTree').append(plant)}else if(plant.parentNode!==top)top.insertBefore(plant,home?.parentNode===top?home:null);      // 휴대폰에서는 뒤 단추가 댓글 아래로 옮겨 가 있다
  if(!over)return;if(ko())$('treeAgain').textContent=T('re_again');make.textContent=can?T(small.matches?'rm_go':'rm_go2'):'+ '+T('makeWithMyVideo')
 }
