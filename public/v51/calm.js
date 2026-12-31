@@ -16,7 +16,6 @@ const Motion=(()=>{
   const no=/no-preference/.test(q),off=()=>{};
   return {media:q,get matches(){return no?!calm():calm()},onchange:null,addEventListener:off,removeEventListener:off,addListener:off,removeListener:off,dispatchEvent:()=>false}
  };
- sys.addEventListener?.('change',paint);
  addEventListener('storage',e=>{if(e.key==='lt72.calm'){want=e.newValue==='1';paint()}});
  paint();
  return {get calm(){return calm()},get asks(){return sys.matches},set(v){want=!!v;storeLocal('calm',want?'1':'0');paint()}}
