@@ -9,15 +9,21 @@ const Seen=(()=>{
  const HALF=10*864e5,owner=()=>Store.nick?(ServerApi.subject()||Store.nick):'',place=()=>{const o=owner();return o?'seenTaste.'+o:''};
  const read=()=>{const k=place(),v=k?readJson(k,null):null;return {n:v?.n&&typeof v.n==='object'?v.n:{},m:Array.isArray(v?.m)?v.m:[]}},now=(x,at=Date.now())=>x[0]*Math.pow(.5,(at-x[1])/HALF);
  let timer=0,wait='';
+ const cancel=()=>{clearTimeout(timer);timer=0;wait=''};
  const put=(d,k)=>{const at=Date.now(),x=d.n[k];d.n[k]=[Math.round(((x?now(x,at):0)+1)*100)/100,at]};
  const off=()=>readLocal('seenOff')==='1';
  function keep(d){const k=place();if(!k)return;for(const key of Object.keys(d.n))if(now(d.n[key])<.3)delete d.n[key];storeLocal(k,JSON.stringify({n:d.n,m:d.m.slice(0,80)}))}
- function clear(){const k=place();if(k)storeLocal(k,null)}
+ function clear(){cancel();const k=place();if(k)storeLocal(k,null)}
  function add(m,t){if(off()||!place()||!m||m.out||!m.id)return;const d=read(),old=d.m.find(x=>x[0]===m.id);if(old&&Date.now()-old[1]<18e5)return;d.m=[[m.id,Date.now()],...d.m.filter(x=>x[0]!==m.id)];const tt=t||{};for(const p of new Set([...People.of(m),...People.wide(m,tt)]))put(d,'p:'+p);for(const f of TASTE_DATA.fields)if(Taste.fits('f:'+f,m,tt))put(d,'f:'+f);keep(d)}
- function look(m,t){const who=owner();if(!who||!m||m.out||!m.id||m.id===wait)return;clearTimeout(timer);wait=m.id;timer=setTimeout(()=>{wait='';if(document.hidden||off()||owner()!==who)return;add(m,t||{})},6000)}
+ function look(m,t){const who=owner();if(!who||!m||m.out||!m.id){cancel();return}if(m.id===wait)return;cancel();wait=m.id;timer=setTimeout(()=>{timer=0;if(wait!==m.id)return;wait='';if(document.hidden||off()||owner()!==who)return;add(m,t||{})},6000)}
+ addEventListener('visibilitychange',()=>{if(document.hidden)cancel()});
+ addEventListener('pagehide',cancel);
+ addEventListener('lt:screen',cancel);      // 다른 화면으로 가기(app.js show)
+ addEventListener('lt:left',cancel);        // 로그아웃(keep.js forget)
+ addEventListener('storage',e=>{if(!e)return;if(e.key==='lt72.seenOff'&&e.newValue==='1')cancel();if(e.key&&e.key.startsWith('lt72.seenTaste.')&&e.newValue===null)cancel()});
  const has=()=>!!place()&&read().m.length>0;
  const top=(kind,most,min)=>{if(off())return [];const d=read();return Object.entries(d.n).filter(([k])=>k[0]===kind).map(([k,x])=>[k,now(x)]).filter(x=>x[1]>=min).sort((a,b)=>b[1]-a[1]).slice(0,most).map(x=>x[0])};
- return {look,top,clear,has,off,at:m=>read().m.find(x=>x[0]===m.id)?.[1]||0,all:()=>new Map(read().m)};
+ return {look,cancel,top,clear,has,off,at:m=>read().m.find(x=>x[0]===m.id)?.[1]||0,all:()=>new Map(read().m)};
 })();
 const Taste=(()=>{
  const {el,button}=LT,PLACE='taste51',DATA=TASTE_DATA,{clean,fit,edit:turn}=TasteModel;

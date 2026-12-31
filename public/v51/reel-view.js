@@ -14,7 +14,7 @@ export function view({names,lent}){
  const flat=()=>!wide.matches,rolls=()=>getComputedStyle(roll).display==='block',home=()=>{if(!rolls())return;fitPeeks();roll.style.setProperty('--at',$('rlSlot').offsetTop+'px');roll.scrollTop=$('rlSlot').offsetTop};
  const fitPeeks=()=>{const W=roll.clientWidth,H=roll.clientHeight;if(!W||!H)return;for(const p of peeks){const k=p.classList.contains('up')?9/16:16/9,w=Math.min(W,H*k),h=w/k;p.style.setProperty('--px',((W-w)/2).toFixed(1)+'px');p.style.setProperty('--py',((H-h)/2).toFixed(1)+'px')}};
  let trees=[],follows=[],all=[],list=[],real=false,at=0,range={kind:'all'},again=false,loud=true,bad=0,turn=0,open='',opener=null,locked=0;
- $('rlGrid').textContent=T('r12_back');$('rlGrid').onclick=()=>{if(range.fromGrid&&history.state?.inside)history.back();else LT.swap('/moments')};
+ $('rlGrid').textContent=T('r12_back');$('rlGrid').onclick=()=>{Seen.cancel();if(range.fromGrid&&history.state?.inside)history.back();else LT.swap('/moments')};
  const now=()=>list[at],lemonKey=t=>'lemon:'+t.characterId;
  function updatePlay(){const b=$('rl_play'),playing=film.playing();b.innerHTML=icon(playing?'pause':'play');const label=playing?T('pause'):T('play2');b.dataset.w=b.ariaLabel=b.title=label;b.removeAttribute('aria-pressed')}
  // #3075: 재생기는 Tab 순서에서 빼고, 재생·멈춤은 자판이 닿을 때만 보이는 우리 단추(#rl_play)로 다룬다. 디자인의 화면에는 이 단추가 없다.
@@ -109,7 +109,7 @@ export function view({names,lent}){
  function paint(){
    card.classList.toggle('shorts', !!range.short);
    const x=now();$('rlEnd').textContent=T('afterX',{x:again?T('repeat'):T('next2')});$('rlRange').textContent=labels();$('rlRange').title=$('rlRange').ariaLabel=T('whatToWatch')+' · '+labels();$('rlDone').hidden=!!x;card.classList.toggle('empty',!x);
-   if(!x){film.drop();side.paint(null);done();return}
+   if(!x){Seen.cancel();film.drop();side.paint(null);done();return}
    const {m,t}=x;
    card.classList.toggle('tall',!!m.vertical);
    // 추천 트리는 회원의 것이 아니라 사람 이름 없이 트리 이름만 적는다. 친구들이 심은 트리는 그 친구의 방 이름(디자인 11판)
@@ -139,7 +139,7 @@ export function view({names,lent}){
  // 다시 보기: 가렸던 것을 제자리에 돌려놓고 그 순간으로 간다.
  const back=x=>()=>{if(page.hidden)return;pour();const i=list.indexOf(x);show(i<0?at:i)};
  function show(i,way=0){
-   const live=film.set;at=i;shut();paint();const x=now();if(!x)return;Recent.look(x.m);Seen.look(x.m,x.t);if(x.m.vertical&&readLocal('shortsSeen')!=='1')storeLocal('shortsSeen','1');      // 홈의 [쇼츠 보기]가 [쇼츠 이어 보기]로 바뀐다
+   Seen.cancel();const live=film.set;at=i;shut();paint();const x=now();if(!x)return;Recent.look(x.m);Seen.look(x.m,x.t);if(x.m.vertical&&readLocal('shortsSeen')!=='1')storeLocal('shortsSeen','1');      // 홈의 [쇼츠 보기]가 [쇼츠 이어 보기]로 바뀐다
    // 다음 영상이 준비돼 있으면 까맣게 사라졌다 나타나지 않는다
    if(way&&!flat()&&!reduced())for(const n of [$('rlStage'),$('rlFoot')])n.animate(live&&n.id==='rlStage'?[{transform:'translateY('+way*7+'%)'},{transform:'none'}]:[{transform:'translateY('+way*46+'%)',opacity:0},{transform:'none',opacity:1}],{duration:340,easing:'cubic-bezier(.2,.8,.2,1)'});
    film.play(x.clip);queue();const near=list[at+1];if(near){LT.pic(new Image(),near.m);void hear(near)}
@@ -506,7 +506,7 @@ export function view({names,lent}){
    if(e.key==='Escape'&&open){shut();return}
    const d={ArrowDown:1,ArrowRight:1,PageDown:1,ArrowUp:-1,ArrowLeft:-1,PageUp:-1}[e.key];if(!d||e.target.closest?.('#rlPanel,#rlMemo'))return;e.preventDefault();step(d)
  });
- document.addEventListener('visibilitychange',()=>{if(page.hidden)return;if(document.hidden)film.pause();else if(!Planting.on)film.resume()});
+ document.addEventListener('visibilitychange',()=>{if(page.hidden)return;if(document.hidden){Seen.cancel();film.pause()}else if(!Planting.on)film.resume()});
  return {
    async draw(to=null){
      const mark=++turn,keep=list.length&&!to?now():null;loud=loud&&!!navigator.userActivation?.hasBeenActive;
@@ -524,5 +524,5 @@ export function view({names,lent}){
      const find=pend&&(pend.kind==='moment'||pend.kind==='comment')&&pend.shareId&&pend.momentId?list.findIndex(x=>x.t.key===pend.shareId&&x.m.momentKey===pend.momentId):-1;
      show(find>=0?find:at)
    },
-   drop(){++turn;side.leave();void flush();open='';panel.hidden=true;card.classList.remove('talking');film.drop()},rest(){film.pause()},get now(){return now()},get list(){return list},get film(){return film}}
+   drop(){++turn;Seen.cancel();side.leave();void flush();open='';panel.hidden=true;card.classList.remove('talking');film.drop()},rest(){film.pause()},get now(){return now()},get list(){return list},get film(){return film}}
 }
