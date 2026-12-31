@@ -105,7 +105,7 @@ test('#3213 10-4 대문 링크 칸은 안내를 짧게 보여 줄 때도 같은 
   assert.deepEqual(phone.errors, []);
 });
 
-test('#3376 대문 첫 줄: 일곱 친구의 차례와 한마디, 누르면 그 친구가 말하고 화면은 그대로, 점 열둘, 휴대폰의 두 단추 자리', DOOR, async (t) => {
+test('#3376 대문 첫 줄: 일곱 친구의 차례와 한마디, 누르면 그 친구가 말하고 화면은 그대로, 점 열셋, 휴대폰의 두 단추 자리', DOOR, async (t) => {
   const { server, browser } = await start(t);
   const g = await page(browser, server.origin, { width: 390 }), { p } = g; await g.go('/v51/'); await front(p);
   const look = await p.evaluate(() => { const r = document.getElementById('door').shadowRoot; return { title: r.querySelector('h1').textContent, lead: r.querySelector('.lead').textContent, names: [...r.querySelectorAll('#family .buddy em b')].map((b) => b.textContent), says: [...r.querySelectorAll('#family .buddy em')].map((e) => e.textContent.slice(2)), floats: [...r.querySelectorAll('.sky figure button')].map((b) => b.ariaLabel.split(' · ')[1]).slice(0, 3), n: r.querySelectorAll('.sky figure').length, foot: innerHeight - document.getElementById('menu').getBoundingClientRect().top, low: ['#motion', '#hello .down'].map((s) => Math.round(Math.min(document.getElementById('door').getBoundingClientRect().bottom, document.getElementById('menu').getBoundingClientRect().top) - (s === '#motion' ? r.querySelector(s).getBoundingClientRect().bottom : r.querySelector('#hello').getBoundingClientRect().bottom - parseFloat(getComputedStyle(r.querySelector(s)).bottom)))) }; });
@@ -119,7 +119,7 @@ test('#3376 대문 첫 줄: 일곱 친구의 차례와 한마디, 누르면 그 
   assert.equal(await p.evaluate(() => location.pathname), '/v51/', '친구를 눌러도 다른 화면으로 가지 않는다');
   const w = await page(browser, server.origin, { width: 1366 }); await w.go('/v51/'); await front(w.p);
   const dots = () => w.p.evaluate(() => [...document.getElementById('door').shadowRoot.querySelectorAll('#progress button')].map((b) => [b.getAttribute('aria-current') === 'true', Math.round(b.getBoundingClientRect().height)]));
-  assert.deepEqual((await dots()).map((x) => x[0]), [true, ...Array(11).fill(false)], '점은 열둘이고 첫 칸부터 켜진다'); assert.deepEqual(new Set((await dots()).map((x) => x[1])), new Set([44]), '누름 칸은 세로 44');
+  assert.deepEqual((await dots()).map((x) => x[0]), [true, ...Array(12).fill(false)], '점은 열셋이고 첫 칸부터 켜진다'); assert.deepEqual(new Set((await dots()).map((x) => x[1])), new Set([44]), '누름 칸은 세로 44');
   assert.ok(await w.p.evaluate(() => parseFloat(getComputedStyle(document.getElementById('door').shadowRoot.querySelector('#progress button'), '::after').width) >= 44), '누름 칸은 가로 44');
   await inDoor(w.p, '#progress button').nth(6).click(); await w.p.waitForFunction(() => document.getElementById('door').shadowRoot.querySelectorAll('#progress button')[6].getAttribute('aria-current') === 'true', null, { timeout: 8000 });
   assert.deepEqual([g.errors, w.errors], [[], []]);
@@ -213,8 +213,9 @@ test('#3376 대문의 단추는 이미 있는 기능으로 간다: 담기 · 내
   await home();
   await walk(p);
   const said = await p.evaluate(() => { const all = [], go = (r) => { for (const e of r.querySelectorAll('*')) { if (e.shadowRoot) go(e.shadowRoot); if (e.matches('button,a') && e.checkVisibility()) all.push(e.textContent.trim() || e.getAttribute('aria-label')); } }; go(document.getElementById('door').shadowRoot); return all; });
-  for (const gone of ['맡겨 보기', '나도 시켜 보기']) assert.equal(said.some((x) => x?.includes(gone)), false, '아직 없는 기능의 단추: ' + gone);
+  for (const gone of ['맡겨 보기']) assert.equal(said.some((x) => x?.includes(gone)), false, '아직 없는 기능의 단추: ' + gone);
   assert.ok(said.includes('내 성적표 보기'));
+  assert.ok(said.includes('나도 시켜 보기'), '실제 에이전트로 옮기는 단추');
   await p.locator('#door #cardShow').getByRole('button', { name: '내 성적표 보기' }).click();
   await p.waitForFunction(() => document.getElementById('join').open, null, { timeout: 8000 });
   await home('chanShow');
@@ -252,7 +253,7 @@ test('#3376 대문의 단추는 이미 있는 기능으로 간다: 담기 · 내
 test('#3376 로그인한 뒤에도 홈은 대문이고, /door 와 같으며, 약관과 의견은 맨 아래에 있고, 전의 회원 홈은 나오지 않는다', DOOR, async (t) => {
   const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev;
   await dev.go('/v51/door'); await front(p); await p.waitForFunction(() => Store.nick === 'tester_a');
-  assert.deepEqual(await p.evaluate(() => [document.getElementById('door').shadowRoot.querySelectorAll('section').length, document.getElementById('flow').hidden, document.getElementById('homeTop').getClientRects().length > 0]), [12, true, true]);
+  assert.deepEqual(await p.evaluate(() => [document.getElementById('door').shadowRoot.querySelectorAll('section').length, document.getElementById('flow').hidden, document.getElementById('homeTop').getClientRects().length > 0]), [13, true, true]);
   await dev.go('/v51/'); await p.waitForFunction(() => document.documentElement.classList.contains('up') && Store.nick === 'tester_a'); await front(p);
   assert.deepEqual(await p.evaluate(() => [document.getElementById('flow').hidden, document.querySelector('#menu .now')?.dataset.do, [...document.querySelectorAll('#door>#myDataFoot :is(a,button)')].map((e) => e.textContent), document.getElementById('door').shadowRoot.querySelector('#come b').textContent.length > 0]), [true, 'top', ['의견 보내기', '개인정보 처리방침', '이용약관'], true]);
   // 다른 화면에 갔다가 [홈]을 누르면 대문이고, 한 번 더 누르면 첫 칸으로 올라간다
