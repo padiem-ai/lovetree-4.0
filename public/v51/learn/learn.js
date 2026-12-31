@@ -14,6 +14,9 @@ const btn = (c, x, f, say) => { const b = el('button', c, x); b.type = 'button';
 const img = (src) => { const i = el('img'); i.src = src; i.alt = ''; return i; };
 const nap = (ms) => new Promise((r) => setTimeout(r, ms)), still = () => matchMedia('(prefers-reduced-motion:reduce)').matches;
 const find = (s) => (typeof s.q === 'function' ? s.q() : vis(s.q)) || null;
+// 창을 여는 동작은 찾기와 분리한다. 늦게 온 창을 다시 누르며 닫지 않는다.
+let lastTry = -Infinity, lostAt = 0;
+function recover(s) { if (!s?.ensure || performance.now() - lastTry < 700) return; lastTry = performance.now(); try { s.ensure(); } catch (e) { console.warn(e); } }
 const SPEED = [['느리게', 1.55], ['보통', 1], ['빠르게', 0.62]]; let sp = Math.min(2, Math.max(0, get('speed', 1))); const T9 = (ms) => ms * SPEED[sp][1];
 const FG = '<svg viewBox="0 0 44 54" aria-hidden="true"><path d="M10 26V9a6 6 0 0 1 12 0v13l10 2a7 7 0 0 1 6 7v9a10 10 0 0 1-10 10h-8a10 10 0 0 1-8-4L4 37a4.500 4.500 0 0 1 6-6z"/></svg>';
 const IC = { play: 'M7 4.500v15l12-7.500Z', stop: 'M7 5v14M17 5v14', again: 'M4.500 12a7.500 7.500 0 1 0 2.400-5.500M4.500 4v4.500H9' }, ic = (k) => '<svg viewBox="0 0 24 24" aria-hidden="true" fill="' + (k === 'play' ? 'currentColor' : 'none') + '" stroke="currentColor" stroke-width="2.400" stroke-linecap="round" stroke-linejoin="round"><path d="' + IC[k] + '"/></svg>';
@@ -51,7 +54,12 @@ function place() {
     bring(node); back();
   }
   if (!node) { if (box.querySelector('.lnEnd')) rest(films); return; } host(); if (pressed) { const b = [rect(bar), ...(spot.classList.contains('out') ? [] : [rect(say)])]; rest(films.filter((n) => b.some((r) => cross(r, rect(n))))); return; }
-  if (!show(node)) { gone(); const n = rows[now.at] && find(rows[now.at]); if (n) { node = n; lost = 0; bring(n); back(); } else { if (++lost > 6) { lost = 0; void step(now.at + 1); } return; } } lost = 0;
+  if (!show(node)) {
+    gone(); const s = rows[now.at], n = s && find(s);
+    if (n) { node = n; bring(n); back(); if (lostAt && run) auto(mine, s); }
+    else { if (s?.ensure) { if (!lostAt) { lostAt = performance.now(); clearTimeout(tick); } recover(s); if (performance.now() - lostAt >= (s.wait || 2600)) void step(now.at + 1); }
+      else if (++lost > 6) { lost = 0; void step(now.at + 1); } return; }
+  } lost = 0; lostAt = 0;
   const r = node.getBoundingClientRect(), x = Math.max(6, r.left - 6), y = Math.max(6, r.top - 6), w = Math.max(20, Math.min(innerWidth - 6, r.right + 6) - x), h = Math.max(20, Math.min(innerHeight - 6, r.bottom + 6) - y), tall = 54;
   spot.style.left = x + 'px'; spot.style.top = y + 'px'; spot.style.width = w + 'px'; spot.style.height = h + 'px';
   const P = films.map(rect), hit = (a) => P.filter((p) => cross(a, p)).length, spotAt = { l: x, t: y, r: x + w, b: y + h }, barBad = (b) => hit(b) || cross(b, spotAt);
@@ -121,10 +129,16 @@ function press(after, direct = false) {
     else setTimeout(launch, 220);
     return;
   }
-  advance();
   if (!n) return;
+  if (!s.ensure) advance();
   pressed = true; tap();
-  setTimeout(() => { if (!current()) return; gone(); self = true; try { s.act ? s.act(n, current) : n.click(); } catch (e) { console.warn(e); } self = false; }, 220);
+  setTimeout(() => {
+    if (!current()) return;
+    // 손가락이 움직이는 사이 목록이나 속마음 머리줄이 다시 그려질 수 있다.
+    const target = show(n) ? n : find(s);
+    if (!target) { if (s.ensure) void step(now.at); return; }
+    gone(); self = true; try { s.act ? s.act(target, current) : target.click(); } catch (e) { console.warn(e); } self = false; if (s.ensure) advance();
+  }, 220);
 }
 // 짚은 단추를 화면이 그려질 때마다 따라간다. 사라지면 그 순간 같이 사라지고, 밀리면 같이 밀린다
 let seen = '', loop = 0, calm = 0; const there = (n) => show(n) && (!n.checkVisibility || n.checkVisibility({ opacityProperty: true, visibilityProperty: true }));
@@ -157,16 +171,25 @@ function leave(to, at, card) {
 const away = (to) => !app() || outside(to);
 async function step(i, prev = false, miss = false) {
   const my = ++mine; cancelOpening(); clearTimeout(tick); if (!box) return; if (i < 0) i = 0; if (i >= rows.length) { end(); return; }
+  // 새 걸음 번호와 앞 걸음의 테두리가 동시에 보이지 않게 한다.
+  node = null; gone(); seen = ''; lostAt = 0; lastTry = -Infinity;
   let s = rows[i]; if (s.pre && !s.card && !(s.go && here() !== s.go)) try { s.pre(); } catch (e) { console.warn(e); }
   now.at = i; pressed = false; lost = 0; nums.textContent = (i + 1) + ' / ' + rows.length;
   if (s.card) { if (prev && i > 0) void step(i - 1, true); else void chapter(i, my); return; }
-  if (s.go && here() !== s.go || !find(s)) { node = null; gone(); }      // 다음 자리를 찾는 동안 앞의 표시를 남겨 두지 않는다
+  // 먼저 받는 화면 파일의 준비와 실제 단추를 기다리는 시간은 서로 다르다.
+  if (s.prepare) { await Promise.race([Promise.resolve(s.prepare()).catch(() => {}), nap(9000)]); if (my !== mine || !box) return; }
   if (s.go && here() !== s.go) { if (away(s.go)) { leave(s.go, i); return; } LT.go(s.go); await nap(350); if (my !== mine) return; if (s.pre) try { s.pre(); } catch (e) { console.warn(e); } }
-  let n = null; const till = performance.now() + (prev ? 300 : s.wait || (miss ? 350 : 2600)); while (!(n = find(s)) && performance.now() < till) { await nap(120); if (my !== mine || !box) return; }
+  let n = null; const till = performance.now() + (prev && !s.ensure ? 300 : s.wait || (miss && !s.ensure ? 350 : 2600)); while (!(n = find(s)) && performance.now() < till) { recover(s); await nap(120); if (my !== mine || !box) return; }
   if (!n) { void step(prev ? i - 1 : i + 1, prev && i > 0, !s.go); return; }
   for (const d of document.querySelectorAll('dialog[open]')) if (d.id !== 'learnPick' && !d.contains(n)) { if (d.contains(box)) document.body.append(box); d.close(); }      // 다른 창이 앞을 막고 있으면 닫는다
   if (typeof s.say === 'function') s = rows[i] = { ...s, say: s.say() };
-  node = n; if (bring(n)) { await nap(90); if (my !== mine) return; }
+  while (bring(n)) {
+    await nap(90); if (my !== mine) return;
+    if (show(n)) break;
+    while (!(n = find(s)) && performance.now() < till) { recover(s); await nap(120); if (my !== mine || !box) return; }
+    if (!n || performance.now() >= till) { void step(prev ? i - 1 : i + 1, prev && i > 0, !s.go); return; }
+  }
+  node = n;
   const face = LESSONS[now.id].face || 'wave', mood = i === 0 ? 'hi' : s.type ? 'smile' : s.tap && i % 3 === 1 ? 'wow' : i % 4 === 3 ? 'smile' : '';
   say.replaceChildren(img(mood ? '/v51/agent/pal/' + face + '-' + mood + '.webp' : '/v5/lemon/' + face + '.png'), el('b', '', s.say), ...(s.why ? [el('small', '', s.why)] : [])); say.classList.add('go9'); setTimeout(() => say?.classList.remove('go9'), 620);
   seen = ''; host(true); if (spot.classList.contains('out')) { jump(true); place(); void spot.offsetWidth; back(); requestAnimationFrame(() => jump(false)); } else place(); seen = spotOf(n);
