@@ -31,5 +31,5 @@ dialog.memoPages>header .round{width:44px;height:44px;flex:none}
 .mpRead :is(.mpPrev,.mpNext):disabled{opacity:.25}
 .mpRead .mpCount{position:absolute;left:50%;bottom:100px;translate:-50% 0;font:600 13px/1 inherit;color:#ffffff8c;font-variant-numeric:tabular-nums}
 .memoPages .swap button{color:#ffffffb8!important;font-size:16px}.memoPages .swap button[aria-pressed=true]{background:#ffffff24!important;color:#fff!important}
-@media(prefers-reduced-motion:reduce){.mpRead p.in{animation:none}}
+@container style(--calm:1){.mpRead p.in{animation:none}}
 dialog.memoPages>header .swap{background:none}dialog.memoPages>header .swap button{position:relative;border:0;border-radius:18px;background:none}dialog.memoPages>header .swap button::after{content:"";position:absolute;inset:-4px 0}

@@ -16,7 +16,7 @@
 @media(max-width:760px){
  #tutor .ttBar{bottom:calc(76px + env(safe-area-inset-bottom,0px));width:max-content;max-width:calc(100vw - 12px)}#tutor .ttBar button{min-width:37px}#tutor .ttTabs button{padding:0 8px;font-size:14px}#tutor .ttBar b{min-width:38px}
 }
-@media(prefers-reduced-motion:reduce){#tutor *{transition:none!important;animation:none!important}}
+@container style(--calm:1){#tutor *{transition:none!important;animation:none!important}}
 html:has(#tutor) :is(#brandHint,.tipOnce,.hwTip){display:none!important}
 /* 처음 한 번 짚어 주기(how.css): 화면을 막지 않는 손가락과 한 낱말 */
 .hwfg{left:0;top:0;width:var(--fs);height:calc(var(--fs)*54/44);opacity:0;transition:transform .55s cubic-bezier(.3,.7,.3,1),opacity .2s}.hwfg.on{opacity:1}
@@ -33,4 +33,4 @@ html:has(#tutor) :is(#brandHint,.tipOnce,.hwTip){display:none!important}
 .hwTip .hwfg{transition:transform .45s cubic-bezier(.3,.7,.3,1),opacity .2s}
 .hwTip{--red:#ff3b30}.hwfg{position:absolute}
 @media(max-width:760px){.hwTip{--fs:44px}}
-@media(prefers-reduced-motion:reduce){.hwTip .hwfg{display:none}}
+@container style(--calm:1){.hwTip .hwfg{display:none}}

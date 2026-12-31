@@ -76,7 +76,7 @@
 #todayHero .heroDots button.run i{animation:heroBar var(--wait,3000ms) linear forwards}
 #todayHero .heroDots button::after{inset:-12px -2px}
 @keyframes heroBar{from{transform:scaleX(0)}to{transform:scaleX(1)}}
-@media(prefers-reduced-motion:reduce){#todayHero .heroDots button[aria-selected=true] i{transform:scaleX(1);animation:none}}
+@container style(--calm:1){#todayHero .heroDots button[aria-selected=true] i{transform:scaleX(1);animation:none}}
 @media(max-width:620px){#todayHero .heroDots{left:20px;bottom:12px;width:calc(100% - 40px)}}
 #todayHero .heroDots button.run.pause i{animation-play-state:paused}
 /* ?font=b — 영상 위에서 한 구절만 친구 색으로 강조 */

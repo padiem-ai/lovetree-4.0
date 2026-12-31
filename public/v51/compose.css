@@ -75,7 +75,7 @@ textarea#memo,textarea#memo.tall{width:100%;height:calc(2.7em + 30px);min-height
 #composer.empty #urlBox{height:72px;border-radius:22px;padding-inline:22px;gap:14px;border-width:2px}#composer.empty #urlBox i{transform:scale(1.25)}#composer.empty #urlBox input{font-size:20px}
 @media(max-width:760px){#composer.empty #urlBox{height:60px;padding-inline:16px}#composer.empty #urlBox input{font-size:17px}#composer.empty #inputs{padding:20px 14px}}
 /* 대문의 안내(steps.js). 말풍선의 모양은 guide.css 의 .hwTip · .hwSay 를 함께 쓴다 */
-@media(prefers-reduced-motion:reduce){#tap.wait:after,#done.got #doneTree,#done.got .newLeaf{animation:none}}
+@container style(--calm:1){#tap.wait:after,#done.got #doneTree,#done.got .newLeaf{animation:none}}
 
 /* 찾아서 담기 단추는 디자인에 없어 화면에서 뺐다. 판은 AI 창에서 부른다. */
 #scene #findAdd{display:none}

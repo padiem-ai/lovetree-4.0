@@ -201,7 +201,7 @@
 #rlSub.dim b{display:none}
 .rlMemoBig[data-view=sub]{padding:22px 16px}
 #rlPanel .rlMemoBig[data-view=sub] p{white-space:pre-wrap!important;text-align:center;line-height:1.55!important}
-@media(prefers-reduced-motion:reduce){
+@container style(--calm:1){
  #rlSub b,.rlMemoBig[data-view=sub] p{animation:none!important}
 }
 @container style(--calm:1){

@@ -27,6 +27,6 @@ html:not([data-more]) #tdFeels button::after{content:attr(data-n);position:absol
 html:not([data-more]) #tapeRail#tapeRail:empty{display:none}html:not([data-more]) #treePage#treePage:not(.held,.bigStage,.scened,.wide,.solo) #see>#strip{margin-top:8px}html:not([data-more]) #treePage#treePage:not(.held,.bigStage,.scened) :is(#say,#letter) .swap button{font-weight:680}
 html:not([data-more]) #treePage.noted2 #letter .ltHead{display:contents}html:not([data-more]) #treePage.noted2 #letter .ltWrite>.swap{order:-3}html:not([data-more]) #treePage.noted2 #letter .mkShapes{order:-2}
 }
-@media(prefers-reduced-motion:reduce){#tdFeels button::before,#tdFeels button::after{transition:none}}
+@container style(--calm:1){#tdFeels button::before,#tdFeels button::after{transition:none}}
 /* 줄에 다 들어가지 않는 폭(태블릿)에서는 이름과 앞뒤 단추가 다음 줄로 내려간다 */
 @media(min-width:761px) and (min-height:551px) and (max-width:1180px){html:not([data-more]) #treePage#treePage#treePage:not(.held,.bigStage,.scened,.wide,.solo) #see>#seeFoot{flex-wrap:wrap;row-gap:6px;padding-block:4px}html:not([data-more]) #treePage#treePage#treePage:not(.held,.bigStage,.scened,.wide,.solo) #seeWords{flex:1 1 150px}}

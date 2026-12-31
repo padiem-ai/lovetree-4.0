@@ -52,6 +52,7 @@
 .books{position:absolute;bottom:3%;display:flex;gap:5px;max-width:92%;padding:12px 12px 0;overflow:auto;border-bottom:7px solid #765d40;scrollbar-width:thin}.books button{background:hsl(var(--h) 59% 78%);min-width:30px;height:57px;border-radius:4px 4px 0 0;font-weight:bold;box-shadow:inset -4px 0 #0001}.books button:hover,.books [aria-pressed=true]{translate:0 -10px}
 @container(max-width:540px){.bar{gap:6px}.bar .more{padding:10px;font-size:13px}.volume{font-size:13px}.turn{padding:8px 10px;font-size:12px}.volume .node{aspect-ratio:.96}.leafday{padding:7%}.bar .circle{width:34px;height:34px}.canvas{height:345px}.full .canvas{height:60dvh}}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+@container style(--calm:1){*,*:before,*:after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
 
 /* ---------- 이 사이트에 끼우면서 더한 것 ---------- */
 :host{display:block;position:absolute;inset:0;--lemon:var(--brand,#ffe04d);font:520 16px/1.35 'Pretendard Variable',Pretendard,sans-serif;letter-spacing:-.035em;word-break:var(--wrap,keep-all)}
