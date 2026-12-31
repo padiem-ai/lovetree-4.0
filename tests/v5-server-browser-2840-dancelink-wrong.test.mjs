@@ -12,4 +12,6 @@ both('#3376 공연 · 자리 · 영상이 서로 맞지 않는 주소는 목록�
   for (const u of [set('stage', other), set('stage', null)]) { await q.goto(u.href); await opened(q); await leave(q); await cards(u.search); }
   // 다가가기 주소를 바로 바꾼 것
   for (const u of [set('stage', other), set('stage', '없는 공연'), set('seat', 'f0'), set('seat', 'f99'), set('seat', '<b>'), set('seat', null)]) { await q.goto(origin + '/v51/vip/?v=' + TWO + '&t=61&stage=' + encodeURIComponent(u.searchParams.get('stage')) + '&seat=' + encodeURIComponent(u.searchParams.get('seat') || '')); await cards(u.search); }
+  // 공연이나 자리 가운데 하나만 남은 것
+  for (const one of ['seat', 'stage']) { const u = set('stage' === one ? 'seat' : 'stage', null); await q.goto(origin + '/v51/vip/?v=' + TWO + '&t=61&' + one + '=' + encodeURIComponent(u.searchParams.get(one))); await cards(one + '만 남음'); }
 });
