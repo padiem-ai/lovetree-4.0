@@ -12,6 +12,8 @@ for(const n of ['resize','popstate'])addEventListener(n,()=>off());
 export function on(by,{api,own,phone,ko,CUT1,CUTALL,cutOne,cutTree}){
  if(list){off();return}const t=TreePage.tree,m=TreePage.now;if(!t||!m)return;const mine=own(t),kept=mine&&!!t.key,rows=[],add=(k,name,f,cls='',why='')=>{const b=button(cls,'',()=>{off(true);f()}),s=el('span','',name);b.type='button';b.innerHTML=I(PIC[k]);if(why)s.append(el('small','tdWhy',why));b.append(s);b.setAttribute('role','menuitem');rows.push(b)};
  if(phone()&&mine){if(!$('nameGo').hidden)add('pen',T('rename'),()=>$('nameGo').click());if(!$('treeOpen').hidden)add('eye',$('treeOpen').textContent,()=>$('treeOpen').click())}
+ // 작은 화면에서 머리줄이 숨긴 놀이 단추도 원래 권한과 동작을 그대로 쓴다.
+ if(phone())for(const [id,icon] of [['treeAgain','swap'],['treeDare','out']]){const b=$(id);if(b&&!b.hidden&&!b.getClientRects().length)add(icon,b.textContent,()=>b.click())}
  if(kept&&!phone()&&Cut51.can(t))add('cut',ko?'가위로 자르기':T('scissors'),()=>api.scissors?.());if(kept)add('when',T('rc_menu'),()=>api.jot?.(),'',ko?'성적표 · 1년 전 오늘에 나와요':'');
  if(kept&&Care51.on())add('pen',T('cr_editMoment'),()=>void Care51.moment(t.key,m.momentKey));
  if(kept&&Care51.on())add('pen',T('cr_editTree'),()=>void Care51.tree(t));
