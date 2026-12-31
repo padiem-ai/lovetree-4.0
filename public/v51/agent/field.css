@@ -30,14 +30,14 @@ button,input{font:inherit;color:inherit;letter-spacing:inherit}button{cursor:poi
 .vd{position:absolute;left:0;top:0;width:var(--cw);aspect-ratio:16/9;margin:calc(var(--cw)*-.28) 0 0 calc(var(--cw)/-2);padding:0;border:4px solid #fffefa;border-radius:14px;background:#d9d3c2;overflow:hidden;box-shadow:0 6px 16px #2d431845;will-change:transform}
 .vd img{display:block;width:100%;height:100%;object-fit:cover}.vd.now{border-color:#ff5a5f}.vd:focus-visible{outline:3px solid #1d1a16}
 .vd.off{pointer-events:none}
-header{position:fixed;left:0;right:0;top:0;display:flex;align-items:center;gap:12px;padding:max(12px,env(safe-area-inset-top)) 16px 0;pointer-events:none;z-index:1000}
+body>header{position:fixed;left:0;right:0;top:0;display:flex;align-items:center;gap:12px;padding:max(12px,env(safe-area-inset-top)) 16px 0;pointer-events:none;z-index:1000}
 #back{pointer-events:auto;flex:none;width:46px;height:46px;border-radius:50%;background:#fffefa;display:grid;place-items:center;font-size:24px;text-decoration:none;color:inherit;box-shadow:0 3px 12px #0001}
 #job{margin:0;font-size:clamp(17px,2vw,24px);font-weight:820;letter-spacing:-.05em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#cnt{margin:0 0 0 auto;flex:none;font-size:17px;font-weight:760}
 #hello{position:fixed;left:0;right:0;top:11%;text-align:center;z-index:950;padding:0 18px;transition:opacity .35s,translate .35s}
 #hello h2{margin:0;font-size:clamp(38px,6vw,72px);font-weight:880;letter-spacing:-.07em;line-height:1.1}#hello p{margin:8px 0 18px;font-size:clamp(17px,1.6vw,21px);font-weight:560}
 body.on #hello{opacity:0;translate:0 -20px;pointer-events:none;visibility:hidden}
 #tips{display:flex;flex-wrap:wrap;justify-content:center;gap:9px;max-width:860px;margin:0 auto}#tips button{min-height:46px;padding:0 18px;border:0;border-radius:23px;background:#fffefae8;font-size:16px;font-weight:680;box-shadow:0 3px 10px #0000000f}#tips button:hover{background:#fff}
-footer{position:fixed;left:0;right:0;bottom:0;z-index:1000;display:grid;grid-template-columns:minmax(0,1fr);justify-items:center;gap:10px;padding:0 14px max(18px,env(safe-area-inset-bottom));pointer-events:none}footer>*{pointer-events:auto}
+body>footer{position:fixed;left:0;right:0;bottom:0;z-index:1000;display:grid;grid-template-columns:minmax(0,1fr);justify-items:center;gap:10px;padding:0 14px max(18px,env(safe-area-inset-bottom));pointer-events:none}body>footer>*{pointer-events:auto}
 #f{display:flex;align-items:center;gap:8px;width:min(680px,100%);padding:7px;border-radius:34px;background:#fffefa;box-shadow:0 10px 34px #2d431838}
 #f input{flex:1;min-width:0;height:52px;border:0;background:none;font-size:18px;font-weight:600;outline:none;padding:0 6px}#f input::placeholder{color:#857f70;opacity:1}#f:focus-within{outline:2.5px solid #1d1a16}
 #mic{flex:none;width:52px;height:52px;border:0;border-radius:50%;background:#ffe04d;display:grid;place-items:center}#mic[aria-pressed=true]{background:#ff5a5f;color:#fff;animation:mic 1.2s ease-in-out infinite}@keyframes mic{50%{box-shadow:0 0 0 12px #ff5a5f38}}
@@ -52,14 +52,11 @@ body.fin .nm{opacity:0}#done{max-width:100%}
 @media(prefers-reduced-motion:reduce){.crate.dig,#mic[aria-pressed=true],.say{animation:none}}
 .lm .nm{transition:opacity .18s}.lm.nn .nm{opacity:0}.lm:is(:hover,:focus-visible) .nm{opacity:1}
 
-header{left:0;right:0}#back,.ask9{pointer-events:auto;flex:none;display:grid;place-items:center;width:auto;height:44px;padding:0 16px 0 13px;border:0;border-radius:12px;background:#fffefa;color:inherit;font:inherit;font-size:16px;font-weight:700;letter-spacing:-.045em;text-decoration:none;box-shadow:0 3px 12px #0001;cursor:pointer}.ask9{margin-left:auto;padding:0 16px}
-header{padding:max(14px,env(safe-area-inset-top)) 14px 0}@media(min-width:761px){header{padding:14px 24px 0}}
+body>header{left:0;right:0}#back,.ask9{pointer-events:auto;flex:none;display:grid;place-items:center;width:auto;height:44px;padding:0 16px 0 13px;border:0;border-radius:12px;background:#fffefa;color:inherit;font:inherit;font-size:16px;font-weight:700;letter-spacing:-.045em;text-decoration:none;box-shadow:0 3px 12px #0001;cursor:pointer}.ask9{margin-left:auto;padding:0 16px}
+body>header{padding:max(14px,env(safe-area-inset-top)) 14px 0}@media(min-width:761px){body>header{padding:14px 24px 0}}
 
 body #yard,body>header,body>footer{transition:opacity .4s}body.leave>header,body.leave>footer{opacity:0}body.leave #act .vd{transition:opacity .35s;opacity:.0}
 
 /* 재생기 위에는 아무것도 오지 않는다: 들판의 것은 모두 한 겹 아래에 두고, 낮은 화면에서 재생기를 여는 동안에는 아래 단추 줄을 접는다 */
 #yard{isolation:isolate}
 @media(max-height:560px){#play{top:8px;max-height:calc(100dvh - 100px);overflow:auto}#hello{top:4%}body:has(#play:not([hidden])) :is(#done,#hint,#cnt){display:none!important}}
-
-/* 안내의 실제 단추는 별도 이식 대상이다. 가져온 수는 11판의 머리줄 자리에 둔다. */
-header:not(:has(.ask9))::after{content:"";flex:0 0 59px;margin-left:auto}

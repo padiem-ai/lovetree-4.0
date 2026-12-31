@@ -3,6 +3,7 @@
 import { fresh, hands } from './hands.js';
 import { work, 받은가방, 보기말 } from './mind.js';
 import { ready, BAG } from './boot.js';
+import { holdGuide, afterVideo } from './guide.js';
 
 const COLOR = {"설렘":"#ff98be","웃음":"#ffb454","뭉클":"#8aceff","멋짐":"#c3a3ff","귀여움":"#7fd69a"};
 await ready;
@@ -138,7 +139,7 @@ function onYT(e){
 }
 async function openMoment(id, o){
   o = o || {}; const it = itemOf(id); if (!it) return; P.cur = it; 기억.보는중 = id;
-  dock.hidden = false; app.classList.add('docked'); dock.classList.toggle('tall', !!it.세로); screen.className = it.세로 ? 'tall' : 'wide';
+  if (dock.hidden) holdGuide(); dock.hidden = false; app.classList.add('docked'); dock.classList.toggle('tall', !!it.세로); screen.className = it.세로 ? 'tall' : 'wide';
   $('#dt').textContent = it.제목; const f = $('#dfeel'); f.hidden = !it.느낌; if (it.느낌) { f.textContent = it.느낌; f.style.setProperty('--c', 색[it.느낌]); }
   $('#dnote').textContent = o.note || '';
   $('#dyt').href = 'https://www.youtube.com/watch?v=' + id + (it.시작 ? '&t=' + it.시작 + 's' : '');
@@ -153,7 +154,7 @@ async function openMoment(id, o){
   clearInterval(P.timer);
   P.timer = setInterval(() => { const c = P.cur; if (!P.yt || !c || !c.끝 || !P.yt.getCurrentTime) return; try { if (P.yt.getPlayerState() === 1 && P.yt.getCurrentTime() >= c.끝) { P.segEnd = true; P.yt.pauseVideo(); } } catch (e) {} }, 250);
 }
-function closeDock(){ killPlayer(); screen.textContent = ''; dock.hidden = true; app.classList.remove('docked'); P.cur = null; 기억.보는중 = ''; relayout(); }
+function closeDock(resume){ killPlayer(); screen.textContent = ''; dock.hidden = true; app.classList.remove('docked'); P.cur = null; 기억.보는중 = ''; relayout(); afterVideo(resume); }
 async function side(o){ // 영상에서 생긴 일(멈춤 · 막힘)을 머리에 알리고, 돌아온 걸음만 그린다
   const gen = work(o, 기억, 손);
   for (;;) { const r = await gen.next(); if (r.done) break; const st = r.value; if (st.t === 'note') $('#dnote').textContent = st.text; else if (st.t === 'play') openMoment(st.id, {note: st.note, quiet: P.quiet}); else if (st.t === 'still') openMoment(st.id, {still: true, note: st.note}); else if (st.t === 'say') bubble('ro', st.text, true); }
@@ -274,8 +275,8 @@ $('#f').addEventListener('submit', e => { e.preventDefault(); submit(inp.value);
   } else if (m) m.hidden = true;
 }
 world.addEventListener('click', e => { const b = e.target.closest('.mo'); if (!b) return; if (S.whole && PH.matches) return; openMoment(b.dataset.id); });
-$('#dx').addEventListener('click', closeDock);
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && !dock.hidden) closeDock(); });
+$('#dx').addEventListener('click', () => closeDock(true));
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !dock.hidden) closeDock(true); });
 $('#fit').addEventListener('click', e => { e.stopPropagation(); setWhole(!S.whole); if (!S.whole) drawTree(); });
 $('#grip').addEventListener('click', () => { const down = app.classList.toggle('down'); $('#grip').setAttribute('aria-expanded', down ? 'false' : 'true'); $('#grip').setAttribute('aria-label', down ? '말 올리기' : '말 내리기'); relayout(); scrollLog(); });
 let pressT = 0, longP = false;
