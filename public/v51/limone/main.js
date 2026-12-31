@@ -168,6 +168,7 @@ root.innerHTML=`<div class="land">
  ${one('follow','dark',DW('followT'),3,'orange',esc(DW('followS1'))+' <em>'+esc(DW('followS2'))+'</em>','followShow','seatShow')}<div class="tools tourMake"><button type="button" class="pill primary" data-near="/v51/dance/">${esc(DW('followGo'))}</button></div></section>
  ${one('card','paper',DW('cardT'),1,'pink',esc(DW('cardS1'))+' <em>'+esc(DW('cardS2'))+'</em>','cardShow')}</section>
  <section id="move" class="dark"><div class="choose"><h2 class="ttl">${ttl(DW('moveT'),0,'lemon','move')}</h2><p>${esc(DW('moveS'))}</p></div><div class="moveBox"><div id="moveShow"></div><div id="shelf"></div></div></section>
+ ${ko?'<section id="friend" class="dark one"><h2 class="ttl">'+peek(0,'friend')+'<b class="tx">'+esc(DW('friendT'))+'</b><span id="friendDot">'+ldot('lemon')+'</span></h2><p class="oneSay">'+esc(DW('friendLead'))+'</p><div class="crew" role="group" aria-label="'+esc(DW('friendPick'))+'"></div><div id="friendShow"></div><div class="tools tourMake"><button type="button" class="pill primary" id="agentTry">'+esc(DW('friendGo'))+'</button></div></section>':''}
  <section id="trees" class="paper"><div class="poster"><h2 lang="en">EVERY<br>MOMENT<br>MOVES${ldot('lemon')}</h2><div class="rosie">${peek(1,'trees')}<button type="button" class="come" id="come"></button></div></div>
   <div class="shelf"><div class="shelfTop"><h3 class="ttl mid"><b class="tx">${bare(T('someonesTree'))}</b><small class="way">${esc(DW('treesWay'))}</small></h3><div class="arrows"><button class="circle" aria-label="${esc(T('previousTree'))}" data-slide="-1">${icon('left')}</button><button class="circle" aria-label="${esc(T('nextTree'))}" data-slide="1">${icon('right')}</button></div></div><div id="piles"></div></div></section>
  <section id="moment" class="dark"><div class="mHead"><h2 class="ttl">${ttl(say('door51_feel','saveTheMomentsThatMoved'),6,'sky','moment')}</h2><p>${esc(say('door51_link','andTheyConnectInto'))} <em>${esc(T('aStoryOfYourOwn'))}</em>${['ko','ja'].includes(Lang.now)?esc(say('door51_sign','sign')):''}</p></div><div id="tour"></div><div class="tools tourMake"><button type="button" class="pill primary" data-go="hello">${icon('plant')} ${esc(T('iWantToMakeOne'))}</button></div></section>
@@ -180,8 +181,8 @@ const world=root.firstElementChild,sections=$$('section'),trees=PICKS.map(i=>SIT
 
 // ---------- 화면 옮기기 · 밝기 ----------
 const go=id=>$('#'+id).scrollIntoView({behavior:reduced()?'instant':'smooth',block:'start'});
-const SPOT={hello:()=>T('start'),easy:()=>DW('easyT'),chan:()=>DW('chanT'),vip:()=>DW('vipT'),eye:()=>DW('eyeT'),follow:()=>DW('followT'),card:()=>DW('cardT'),move:()=>DW('moveT'),trees:()=>T('someonesTree'),moment:()=>say('door51_feel','saveTheMomentsThatMoved'),plays:()=>T('door51_plays'),styles:()=>T('treeLooks')};
-$('#progress').innerHTML=sections.map(({id})=>'<button type="button" data-go="'+id+'" aria-label="'+esc(SPOT[id]())+'"></button>').join('');
+const SPOT={hello:()=>T('start'),easy:()=>DW('easyT'),chan:()=>DW('chanT'),vip:()=>DW('vipT'),eye:()=>DW('eyeT'),follow:()=>DW('followT'),card:()=>DW('cardT'),move:()=>DW('moveT'),friend:()=>DW('friendT'),trees:()=>T('someonesTree'),moment:()=>say('door51_feel','saveTheMomentsThatMoved'),plays:()=>T('door51_plays'),styles:()=>T('treeLooks')};
+$('#progress').style.setProperty('--spots',sections.length);$('#progress').innerHTML=sections.map(({id})=>'<button type="button" data-go="'+id+'" aria-label="'+esc(SPOT[id]())+'"></button>').join('');
 const pref=()=>({light:'light',dark:'night'})[readLocal('theme')]||'';
 // 고르지 않았으면 장마다 어둡고 밝은 그대로 둔다.
 const lightAt=y=>pref()?pref()==='light':sections.some(s=>{const r=s.getBoundingClientRect();return s.classList.contains('paper')&&r.top<=y&&r.bottom>y});
@@ -282,6 +283,8 @@ $$('[data-slide]').forEach(b=>b.onclick=()=>$('#piles').scrollBy({left:+b.datase
 // ---------- 시연: 보일 때만 돈다 ----------
 const free=()=>!host.hidden&&!Composer.on&&!globalThis.Arcade?.on&&!document.hidden&&!document.querySelector('dialog[open]');
 const shows=[];let awake=false;
+// 대문 첫 그림과 무관한 친구 시연은 가까운 칸에 왔을 때만 요청한다.
+if(ko){const f=$('#friend'),near=new IntersectionObserver((entries,obs)=>{if(!entries.some(e=>e.isIntersecting)||host.hidden)return;obs.disconnect();void import('./door-friend.js').then(async m=>{const show=await m.friendDemo(f,free,{lem,ldot,gap9});shows.push(show);align();if(awake)show.play()}).catch(()=>LT.toast(T('listLoadFailed')))}, {root:host,rootMargin:'360px 0px'});near.observe(f);$('#agentTry').onclick=()=>document.querySelector('[data-do=agent]')?.click()}
 function wake(){if(!free())return;awake=true;for(const s of shows)s.play?.()}
 function rest(){awake=false;for(const s of shows)s.rest?.()}
 document.addEventListener('visibilitychange',()=>document.hidden?rest():wake());
