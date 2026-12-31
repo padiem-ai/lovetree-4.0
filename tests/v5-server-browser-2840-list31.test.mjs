@@ -71,11 +71,11 @@ test('list31 비공개 안내 상자: 1366x900·390x844·360x640 에서 11판 �
     assert.notEqual(m.lockStyle.background, 'rgba(0, 0, 0, 0)', at + '상자 바탕색이 비어 있지 않다');
     assert.equal(m.lockStyle.display, 'flex', at + '자물쇠와 글을 옆으로 놓는다');
     assert.equal(m.lockStyle.radius, '18px', at + '11판 모서리 둥글기');
-    // 같은 말이 두 번 나오지 않는다: 비공개 설명은 상자에만, 방법 목록은 우리 기능 안내 3줄
-    assert.deepEqual(m.howItems, want.how, at + '방법 목록 3줄(우리 여러 주소 안내 포함)');
+    // 같은 말이 두 번 나오지 않는다: 비공개 설명은 상자에만, 방법 목록은 11판 기능 안내 3줄
+    assert.deepEqual(m.howItems, want.how, at + '방법 목록 3줄(11판 안내 그대로)');
     assert.equal((m.text.match(/일부 공개/g) || []).length, 1, at + '비공개 안내는 한 번만');
     assert.equal(m.howItems.some((x) => /비공개|일부 공개/.test(x)), false, at + '방법 목록에 같은 말이 없다');
-    assert.match(m.howItems[2], /여러 개/, at + '우리 여러 주소 기능 안내를 그대로 둔다');
+    assert.match(m.howItems[2], /한 번에 하나씩 가져와/, at + '11판과 같은 한 번에 하나씩 안내');
     // 넘침·잘림 없음
     assert.equal(m.docOverX <= 0, true, at + '문서 가로 넘침 ' + m.docOverX);
     assert.ok(m.boxOver.x <= 0, at + '창 가로 넘침 ' + JSON.stringify(m.boxOver));
@@ -131,5 +131,5 @@ test('list31 한국어 사전에는 새 상자 글이 있고 중복되던 예전
   const ko = readFileSync(new URL('../public/v5/limone/lang/ko.js', import.meta.url), 'utf8');
   for (const k of ['pl_lockTitle', 'pl_lock1', 'pl_lock2']) assert.match(ko, new RegExp('"' + k + '"\\s*:\\s*"[^"]+"'), k);
   assert.doesNotMatch(ko, /"pl_how3"\s*:/, '상자와 겹치던 예전 셋째 방법 줄은 뺀다');
-  assert.match(ko, /"pl_how4"\s*:/, '우리 여러 주소 안내는 남긴다');
+  assert.match(ko, /"pl_how4"\s*:/, '11판 셋째 방법 줄은 남긴다');
 });
