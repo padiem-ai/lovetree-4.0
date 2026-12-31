@@ -92,8 +92,9 @@ test('#3376 공유 창: [블로그에 붙이기]와 [이미지로 저장]은 한
   const { server, browser } = await start(t), SHARE = 'share' + 'F'.repeat(20), owner = await device(browser, server.origin, { width: 1366 }); await owner.go('/v51/'); const key = await save(owner.p, 'mind'); await server.publish({ subjectId: 'subject-a', treeId: key, shareId: SHARE });
   for (const [width, as, at] of [[1366, 'subject-a', key], [1366, 'subject-b', SHARE], [390, 'subject-b', SHARE], [360, 'subject-b', SHARE]]) {
     const dev = await device(browser, server.origin, { width, as }), { p, errors } = dev; await dev.go('/v51/'); await open51(dev, at); await p.locator('#treeSend').click(); await p.locator('#share[open]:not(.busy)').waitFor();
-    const a = await rect(p, '#shareMore [data-share=html]'), b = await rect(p, '#shareMore [data-share=image]'); assert.deepEqual([b.y - a.y, a.h, b.h, b.x - a.x - a.w, Math.abs(a.w - b.w) <= 1], [0, 48, 48, 8, true], width + ' ' + as);
-    if (as === 'subject-b') { await p.locator('#shareTake:not([hidden])').waitFor(); const [one, all] = await p.evaluate(() => ['takeNow', 'takeAll'].map((id) => { const s = getComputedStyle(document.getElementById(id)); return [s.backgroundColor, s.color, s.borderTopWidth]; })); assert.deepEqual(one, all, width + ': 두 단추는 같은 색'); }
+    if (as === 'subject-b') await p.locator('#shareTake:not([hidden])').waitFor();      // 아래 칸이 늦게 서면 창이 움직인다: 다 선 뒤에 두 단추를 한 번에 잰다
+    const [a, b] = await p.evaluate(() => ['html', 'image'].map((k) => { const r = document.querySelector('#shareMore [data-share=' + k + ']').getBoundingClientRect(); return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) }; })); assert.deepEqual([b.y - a.y, a.h, b.h, b.x - a.x - a.w, Math.abs(a.w - b.w) <= 1], [0, 48, 48, 8, true], width + ' ' + as);
+    if (as === 'subject-b') { const [one, all] = await p.evaluate(() => ['takeNow', 'takeAll'].map((id) => { const s = getComputedStyle(document.getElementById(id)); return [s.backgroundColor, s.color, s.borderTopWidth]; })); assert.deepEqual(one, all, width + ': 두 단추는 같은 색'); }
     assert.deepEqual(errors, []); await dev.ctx.close();
   }
 });
