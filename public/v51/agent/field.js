@@ -117,7 +117,7 @@ $('f').onsubmit = e => { e.preventDefault(); hear($('i').value); };
 $('i').onfocus = () => { if (!PH) return; hint(''); };
 // 마이크: 누를 때만 듣는다. 브라우저가 받아 적어 준 글만 칸에 넣고, 소리는 우리 서버로 보내거나 남기지 않는다
 { const SR = window.SpeechRecognition || window.webkitSpeechRecognition, m = $('mic');
-  if (m && SR && isSecureContext) { m.hidden = false; let r = null, cancel = false, quiet = false;
+  if (m && SR && isSecureContext) { m.hidden = false; $('i').placeholder = '말하거나 적어 줘'; let r = null, cancel = false, quiet = false;
     const off = () => { m.setAttribute('aria-pressed', 'false'); r = null; cancel = false; quiet = false; };
     const lang = () => { const k = String((typeof Lang === 'object' && Lang.now) || document.documentElement.lang || 'ko').slice(0, 2).toLowerCase(); return ({ko:'ko-KR',en:'en-US',ja:'ja-JP',es:'es-ES',pt:'pt-BR',th:'th-TH'})[k] || k + '-' + k.toUpperCase(); };
     const shut = () => { if (cancel || !r) return; cancel = true; const x = r; try { (x.abort || x.stop).call(x); } catch (e) { if (r === x) off(); } };
