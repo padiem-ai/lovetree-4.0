@@ -229,7 +229,7 @@ export function view(){
  }
  function tell(kind){
    $('videoError').hidden=!kind;
-   $('videoWhy').textContent=kind==='tiktok-blocked'?T('tt_blocked').replace('\n',' '):kind==='link'?Tik51()&&!give?Tik51().say('tt_notLink','notYoutubeLink'):T('notYoutubeLink'):kind==='tt_short'||kind==='tt_finding'?T(kind):kind==='out'?T('thisVideoCantPlayHere'):T(kind==='late'?'pleaseTryAgain':'thisVideoIsntAvailable');
+   $('videoWhy').textContent=kind==='tiktok-blocked'?T('tt_blocked').replace('\n',' '):kind==='link'?Tik51()&&!give?Tik51().say('tt_notLink','notYoutubeLink'):T('notYoutubeLink'):kind==='site'?T('siteSoon'):kind==='tt_short'||kind==='tt_finding'?T(kind):kind==='out'?T('thisVideoCantPlayHere'):T(kind==='late'?'pleaseTryAgain':'thisVideoIsntAvailable');
    $('original').hidden=kind!=='out'&&kind!=='tiktok-blocked';if(film)$('original').href=isTik(film)?film.url:'https://www.youtube.com/watch?v='+film.id;
    if(kind&&kind!=='tt_finding')$('address').setAttribute('aria-invalid','true');else $('address').removeAttribute('aria-invalid')
  }
@@ -237,7 +237,8 @@ export function view(){
  // 놀이에 넣을 순간(give)은 유튜브만 받는다.
  const read=raw=>parseVideo(raw)||(give?undefined:Tik51()?.parse(raw));
  let wrongSaid=false;
- function wrongLink(){const raw=$('address').value.trim();if(!raw||read(raw))return;wrongSaid=true;tell('link')}
+ const otherSite=raw=>{try{const host=new URL(/^https?:\/\//i.test(raw)?raw:'https://'+raw).hostname.toLowerCase();return /(^|\.)instagram\.com$|(^|\.)x\.com$|(^|\.)twitter\.com$/.test(host)}catch{return false}};
+ function wrongLink(){const raw=$('address').value.trim();if(!raw||read(raw))return;if(otherSite(raw)&&!give){wrongSaid=true;tell('site');return}wrongSaid=true;tell('link')}
  // 영상 제목은 자르지 않고 저장한다(#3209). 줄여 보이는 것은 보이는 곳이 한다.
  const clean=raw=>String(raw||'').replace(/\s+/g,' ').trim();
  const title=()=>clean(isTik(film)?film.media?.title:deck.player?.getVideoData?.()?.title);
@@ -247,7 +248,7 @@ export function view(){
  async function load(saved=null){
    const v=saved||read($('address').value);
    // 주소를 고치는 중에는 보던 영상을 그대로 둔다.
-   if(!v){if(!film){$('address').toggleAttribute('aria-invalid',!!$('address').value.trim())}return}
+   if(!v){const raw=$('address').value.trim();if(otherSite(raw)&&!give){wrongSaid=true;tell('site')}else if(!film){tell('');$('address').toggleAttribute('aria-invalid',!!raw)}return}
    tell('');
    if(!saved&&editing>=0&&!$('detail').hidden&&draft&&touched()){if(!await save())return}      // 다른 링크를 넣어도 적던 것은 남긴다
    if(!saved&&editing>=0)unedit();
