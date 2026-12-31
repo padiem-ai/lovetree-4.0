@@ -30,6 +30,6 @@ html:has(#composer:not([hidden]),#planting:not([hidden]),#reel:not([hidden]),#as
 [data-limo-side] #homeTop #menu::before{width:0;flex-basis:0}
 [data-limo-side] #treePage:not(.wide,.held,.solo,.folded) #see{width:min(calc((100vw - 380px)*.54),calc((100dvh - 326px)*16/9));min-width:0}
 [data-limo-side] :is(#seeFoot,#seeActs){flex-wrap:wrap}[data-limo-side] #seeWords{flex:1 1 180px}
-@media(prefers-reduced-motion:reduce){#limoBall,.tipOnce{animation:none!important}.popBit{display:none}}
+@container style(--calm:1){#limoBall,.tipOnce{animation:none!important}.popBit{display:none}}
 /* #3181 아래에서 쉬는 친구: 바닥(단추가 늘어섰으면 그 위 턱)에 머리만 내민다. 누름 칸은 56×44 그대로다. */
 #limoBall.rest{animation:none;overflow:hidden;filter:none;border-bottom:3px solid var(--brand,#ffe04d);border-radius:0 0 6px 6px;box-sizing:border-box}#limoBall.rest :is(b,span){display:none}#limoBall.rest img{height:auto;aspect-ratio:1;translate:0 11px;transition:translate .25s}#limoBall.rest:is(:hover,:focus-visible) img{translate:0 3px;scale:1}

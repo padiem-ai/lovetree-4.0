@@ -8,6 +8,8 @@ import { ApiError } from './errors.js';
 export const HANDLE_MIN = 3;
 export const HANDLE_MAX = 20;
 export const HANDLE_CHANGE_DAYS = 30;
+// 정식으로 열기 전에는 별명을 기다리지 않고 바꾼다(2027-01-01 대표 결정). 열 때 HANDLE_CHANGE_DAYS 로 되돌린다(#3135).
+export const HANDLE_CHANGE_DAYS_NOW = 0;
 export const HANDLE_PATTERN = /^[a-z0-9][a-z0-9_]{2,19}$/;
 export const RESERVED_HANDLES = Object.freeze(new Set([
   'admin', 'administrator', 'api', 'auth', 'help', 'lovetree', 'moderator',
@@ -72,6 +74,7 @@ export function createHandleService({
   productId,
   now = () => Date.now(),
   random = Math.random,
+  changeDays = HANDLE_CHANGE_DAYS,
   ensureAttempts = 8
 }) {
   if (!repo || typeof repo.get !== 'function' || typeof repo.create !== 'function' || typeof repo.change !== 'function') {
@@ -106,9 +109,9 @@ export function createHandleService({
     const handle = validateHandle(value);
     const at = now();
     if (existing && existing.source === 'chosen' && existing.changedAt) {
-      const next = new Date(existing.changedAt).getTime() + HANDLE_CHANGE_DAYS * 86400000;
+      const next = new Date(existing.changedAt).getTime() + changeDays * 86400000;
       if (Number.isFinite(next) && at < next) {
-        throw new ApiError(429, 'handle_change_too_soon', `공개 아이디는 ${HANDLE_CHANGE_DAYS}일에 한 번 바꿀 수 있어요.`, {
+        throw new ApiError(429, 'handle_change_too_soon', `공개 아이디는 ${changeDays}일에 한 번 바꿀 수 있어요.`, {
           nextChangeAt: new Date(next).toISOString()
         });
       }

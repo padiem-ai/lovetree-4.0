@@ -120,7 +120,7 @@
 #see.fs>:is(#seeStage,#seg,#strip,#say,#seeFoot){width:max(356px,min(100%,calc((100dvh - 330px)*16/9)))!important}#treePage #see.fs{justify-content:safe center;width:100vw}#treePage #see.fs #seeStage{max-height:none;min-height:200px}
 body>#shapeMenu,#myhome #shapeMenu{overflow-y:auto;grid-template-columns:repeat(auto-fit,minmax(76px,1fr))}
 }
-@media(prefers-reduced-motion:reduce){#pointSay{animation:none}}
+@container style(--calm:1){#pointSay{animation:none}}
 html:has(#mapAll:not([hidden])) #pointSay,html:has(#doorway) #pointSay{display:none!important}
 @media(min-width:761px) and (min-height:551px) and (max-width:1500px){#seeAuto .long{display:none}#seeAuto .brief{display:inline}}
 @media(min-width:761px) and (min-height:551px) and (max-width:1130px){#treePage:not(.held,.bigStage,.scened) #seeTop{gap:8px 4px}#treePage:not(.held,.bigStage,.scened) #seeTop .line{padding-inline:9px}#treePage:not(.held,.bigStage,.scened) #treeTop{gap:7px}}
@@ -128,7 +128,7 @@ html:has(#mapAll:not([hidden])) #pointSay,html:has(#doorway) #pointSay{display:n
 /* 768 쯤: 달력과 영상 벽은 디자인의 트리 칸(194px)에 단추가 다 들어가지 않아, 이 둘에서만 영상을 전처럼 조금 좁혀 자리를 준다 */
 @media(min-width:761px) and (min-height:551px) and (max-width:900px){#treePage:not(.wide,.solo,.folded,.held,.bigStage):has(#treeShape:is([data-shape=calendar],[data-shape=wall],[data-shape=cells])) #see{width:min(57vw,calc((100dvh - var(--under))*16/9))}#treePage:not(.held,.bigStage,.scened) #treeShape[data-shape=wall]{min-height:440px}}
 @media(min-width:1600px) and (min-height:551px){#treePage:not(.wide,.solo,.folded,.held,.bigStage) #see{width:min(62vw,calc((100dvh - 424px)*16/9))}}
-@media(prefers-reduced-motion:reduce){#segTrack.inside :is(.sel,.mate),.hitPin.strike svg,#dayStamp.thud{animation:none}}
+@container style(--calm:1){#segTrack.inside :is(.sel,.mate),.hitPin.strike svg,#dayStamp.thud{animation:none}}
 /* 한 줄(treerow11.js)이 오기 전에는 전의 단추를 보이지 않고 자리만 잡아 둔다 */
 @media(min-width:761px) and (min-height:551px){html:not([data-more],.row11) #treePage :is(#seeFoot,#treeRole,#treeCare,#treeLike){visibility:hidden}}
 [data-more]{--mapFeels:flex}

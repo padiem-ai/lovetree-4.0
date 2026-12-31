@@ -20,7 +20,7 @@
 .mnBell .mnRow{padding-inline:4px}
 html[data-flow=off] #band{display:none!important}
 @media(max-width:760px){#mine{inset:0;margin:0;width:100vw;height:100dvh;max-height:none;border:0;border-radius:0;padding:14px 16px calc(14px + env(safe-area-inset-bottom,0px))}}
-@media(prefers-reduced-motion:reduce){#mine[open]{animation:none}}
+@container style(--calm:1){#mine[open]{animation:none}}
 /* 사용법 */
 .mnUse+.mnUse{border-top:1px solid color-mix(in srgb,var(--ink) 8%,transparent)}.mnUse summary{display:flex;align-items:center;gap:12px;min-height:54px;cursor:pointer;list-style:none;font-size:17px}.mnUse summary::-webkit-details-marker{display:none}.mnUse summary b{font-weight:740;margin-right:auto}.mnUse summary img{width:36px;height:36px;object-fit:contain}.mnUse summary:after{content:"";width:8px;height:8px;border:solid var(--soft);border-width:0 2px 2px 0;rotate:45deg;margin:-4px 5px 0 0;transition:rotate .2s}.mnUse[open] summary:after{rotate:225deg;margin-top:4px}
 .mnUse ol{margin:0 0 14px;padding:0 0 0 48px;display:grid;gap:9px;list-style:none;counter-reset:u}.mnUse li{position:relative;font-size:15.500px;line-height:1.5;color:var(--ink);word-break:var(--wrap,keep-all);counter-increment:u}.mnUse li:before{content:counter(u);position:absolute;left:-28px;top:2px;width:20px;height:20px;border-radius:50%;background:color-mix(in srgb,var(--brand,#ffe04d) 55%,var(--bg));font-size:12px;font-weight:800;line-height:20px;text-align:center}

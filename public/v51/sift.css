@@ -179,7 +179,7 @@ div.wheel img{display:block;width:100%;height:100%;object-fit:cover;border-radiu
  #loveesPage #lvBody{gap:30px}#loveesPage #lvFollowing{margin-bottom:30px}
 }
 @media(max-width:360px){#treesPage .coverFoot .by .face:has(+span){display:none}}
-@media(prefers-reduced-motion:reduce){.lvStrip.lvStrip button img,div.wheel button,.spine,.spine .front,#treesPage div.cover>button:first-child>img{transition:none}}
+@container style(--calm:1){.lvStrip.lvStrip button img,div.wheel button,.spine,.spine .front,#treesPage div.cover>button:first-child>img{transition:none}}
 /* ---------- 휴대폰: 순위는 [트리] 안의 큰 글씨 탭에 있다 ---------- */
 @media(max-width:760px){#lookTabs{overflow-x:auto;scrollbar-width:none}}
 /* 내 채널 칩: 본문(channel.js)을 받기 전에도 제 모양으로 서 있는다 */

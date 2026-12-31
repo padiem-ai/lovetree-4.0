@@ -32,6 +32,7 @@ test('#3213 36: 메모 종이 — 메모가 있으면 먼저 보이고, 적은 �
   // 메모가 있는 내 트리는 종이가 먼저. [댓글 · 메모]는 쓰는 줄 안에 있다
   assert.deepEqual(await p.evaluate(() => [document.querySelector('#letter .swap [aria-pressed=true]').dataset.strip, document.getElementById('band').hidden, document.getElementById('say').getClientRects().length]), ['memo', true, 0]);
   assert.deepEqual(await lines(p), ['첫 줄', '둘째 줄']); assert.deepEqual(await p.locator('#letter .ltTime').allInnerTexts(), ['0:12'], '초를 찍은 줄에만 초가 있다');
+  await p.locator('#letter .mkShapes button').first().waitFor({state:'attached'});
   assert.deepEqual(await p.locator('#letter .mkShapes button').evaluateAll((l) => l.map((b) => b.dataset.pick)), ['shape:stick', 'shape:letter', 'shape:sub', 'shape:tv']); assert.equal(await p.locator('#letter .mkShapes [aria-pressed=true]').getAttribute('data-pick'), 'shape:stick', '짧은 글의 기본은 포스트잇'); assert.equal(await p.locator('#letter .ltOpen').innerText(), '메모 · 나만 보기');
   for (const w of [1366, 768]) { await p.setViewportSize({ width: w, height: w === 768 ? 1024 : 900 }); await p.waitForTimeout(200); await clean51(dev, w + ' 메모 종이', '#letter'); }
   await p.setViewportSize({ width: 1366, height: 900 });

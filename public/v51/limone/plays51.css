@@ -49,4 +49,4 @@
 }
 @media(max-width:900px){.pboxes b{font-size:14px}}
 #filters{scroll-margin-top:90px}
-@media(prefers-reduced-motion:reduce){.pboxes img{transition:none}.pboxes button:hover img{scale:none;rotate:none}}
+@container style(--calm:1){.pboxes img{transition:none}.pboxes button:hover img{scale:none;rotate:none}}

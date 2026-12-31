@@ -10,6 +10,7 @@
 .mind:not(.calm) .flow{animation:seen .2s 1.3s both,stream 1.15s linear infinite!important}.mind:not(.calm) .comet{animation-delay:1.3s!important}@keyframes seen{from{opacity:0}}
 .mind .twig>.node{animation:breathe calc(5.4s + var(--k)*.1s) calc(1.4s + var(--k)*-.7s) ease-in-out infinite alternate}@keyframes breathe{from{translate:0 -2px}to{translate:0 2px}}
 @media(prefers-reduced-motion:reduce){.mind .flow,.mind .twig>.node{animation:none!important}.mind .comet{display:none}}
+@container style(--calm:1){.mind .flow,.mind .twig>.node{animation:none!important}.mind .comet{display:none}}
 /* ---------- 기억보드 ---------- */
 .ties{position:absolute;inset:0;width:100%;height:100%;z-index:8000;overflow:visible;fill:none;pointer-events:none;stroke-linecap:round}
 .ties .shade{stroke:#2a180c;opacity:.16;stroke-width:3.6;transform:translate(1px,5px)}.ties .yarn{stroke-width:2.5;opacity:.92}.ties .core{stroke:#fff;stroke-width:.7;opacity:.75}.ties .hit{stroke:transparent;stroke-width:13;pointer-events:stroke;cursor:pointer}
@@ -100,6 +101,7 @@ button.pin.p6::after{background:radial-gradient(circle,#fff 0 18%,var(--pin) 20%
 .eq{display:inline-flex;gap:3px;height:16px;align-items:flex-end}.eq u{width:4px;height:35%;border-radius:2px;background:#f2b705;animation:eq .9s ease-in-out infinite alternate;animation-play-state:var(--spin,paused)}.eq u:nth-child(2){animation-delay:-.4s;height:70%}.eq u:nth-child(3){animation-delay:-.7s}@keyframes eq{to{height:100%}}.list .slip{position:static;display:inline-block;margin:0 0 8px 56px;rotate:none;max-width:70%}
 #samples .index .book{margin-left:-14%}
 @media(prefers-reduced-motion:reduce){.eq u{animation:none}}
+@container style(--calm:1){.eq u{animation:none}}
 /* ---------- 5판(95-13) 기억조각상: 같은 글은 한 번만, 흐린 큰 글자는 [전체 보기]에서만, ② 흑백 아치 액자 ---------- */
 .statue.small .ghost{display:none}.statue .stop.active span{visibility:hidden}.statue .scene:not(.active) .note{visibility:hidden}
 .statue .film .frame,.statue .film .frame img{display:block;width:100%;height:100%;object-fit:cover}

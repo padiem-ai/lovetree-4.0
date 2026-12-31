@@ -67,7 +67,7 @@ html:not([data-more]) #space header :is(#spMore,#spGather),html:not([data-more])
 #pals{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:0 10px 22px}#pals b{font-size:16px;font-weight:720;color:var(--soft);margin-right:4px}.pal{display:flex;align-items:center;gap:8px;min-height:44px;border-radius:26px;background:var(--card);padding:4px 14px 4px 4px;font-size:16px;font-weight:680}.pal img{width:36px;height:36px;border-radius:50%;object-fit:cover}
 /* 보이는 크기는 디자인 그대로 두고 누름 칸만 44px 로 넓힌다 */
 #space :is(.spCount,.spEdit,#spMore,.yes,.line),#spaceBar .swap button{position:relative}#space .spCount::after,#space :is(.spEdit,.line)::after,#spaceBar .swap button::after{content:"";position:absolute;inset:min(0px,calc(50% - 22px))}#space #spMe .spCount::after{inset:min(0px,calc(50% - 22.6px))}#space #spMore::after{content:"";position:absolute;inset:-3px -2px -3px -4px}
-@media(prefers-reduced-motion:reduce){.spBook,.spFrame{transition:none}}
+@container style(--calm:1){.spBook,.spFrame{transition:none}}
 @media(max-width:760px){
  #space>header{margin-top:14px}#space header{flex-wrap:wrap;row-gap:10px}#spMe{gap:12px;width:100%}#space header #spMore{order:2}#spMe .spFace{width:62px;height:62px}#spMe .spName{font-size:22px}#spMe p{gap:0 12px;font-size:15px}#spMe .spEdit{margin-left:auto}
  #spaceBar .swap button{height:34px;padding:0 10px;font-size:14px}.ltEmpty img{height:120px}.llFace{width:110px;height:110px}

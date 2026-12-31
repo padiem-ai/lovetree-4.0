@@ -16,5 +16,5 @@
 .g11 details p{margin:0 0 16px;color:rgba(250,249,243,.66);font-size:16px}
 .g11 .go{margin:0 0 18px;background:#faf9f3;color:#121216}
 @media(max-width:700px){.g11{align-items:flex-end}.g11>div{height:86dvh;border-radius:20px 20px 0 0;padding:0 20px 40px;translate:0 40px}}
-@media(prefers-reduced-motion:reduce){.g11,.g11>div{transition:none}}
+@container style(--calm:1){.g11,.g11>div{transition:none}}
 .g11 header{max-width:none;margin:0}

@@ -27,4 +27,4 @@
 @media(max-width:600px){.rmGrid{grid-template-columns:1fr 1fr;gap:10px}.rmTop h2{font-size:22px}.rmTop .lemon{width:36px}.plEcho .pkEcho{width:284px}.land .rmGo button{font-size:15px;padding:0 8px}}
 @media(max-height:480px){.rmBox{gap:8px;max-height:92svh}.rmTop{display:none}.rmBox .rmSay{margin-right:58px;padding:7px 14px;font-size:15px}.land .rmGo button{min-height:44px}}
 @media(max-width:600px){.pkWho{width:88px}.pkWho span{width:80px;height:80px}.pkWho b{font-size:14.5px}.plWho .pkRail{gap:11px}.plWho{margin:18px auto 14px}.plWho h2{font-size:20px}}
-@media(prefers-reduced-motion:reduce){.pkWho img{transition:none}.pkWho:hover img{scale:none}}
+@container style(--calm:1){.pkWho img{transition:none}.pkWho:hover img{scale:none}}

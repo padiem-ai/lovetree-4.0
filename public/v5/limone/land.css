@@ -183,6 +183,11 @@ footer span{font-weight:900;letter-spacing:-.06em;font-size:21px}footer small{fo
  *{transition:none!important}
  .land:not(.play) *{animation:none!important}
 }
+@container style(--calm:1){
+ :host{scroll-behavior:auto}
+ *{transition:none!important}
+ .land:not(.play) *{animation:none!important}
+}
 .frame.hero>img{height:100%;width:100%;inset:0;object-position:46% center;transform:scale(1.04)}
 .cover .frame.hero>img{transform:scale(1.13);object-position:47% 45%}
 .cover:after{background:linear-gradient(transparent 36%,#04060750 62%,#030507e6)}
@@ -196,4 +201,5 @@ footer span{font-weight:900;letter-spacing:-.06em;font-size:21px}footer small{fo
   .paused .stack{animation:none}
  }
 }
+@container style(--calm:1){.pile .stack{animation:none}}
 

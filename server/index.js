@@ -125,7 +125,7 @@ import { createAutoModerator, readAiModerationSettings } from './ai-auto-moderat
 import { createSharedAccessAuth } from './padiem-access-auth.mjs';
 import { createAccountRepo } from './db/account-postgres.js';
 import { createHandleRepo } from './db/handles-postgres.js';
-import { createHandleService } from './handles.js';
+import { createHandleService, HANDLE_CHANGE_DAYS_NOW } from './handles.js';
 import { createAccountDeleteRpcRepo } from './db/account-delete-rpc-postgres.js';
 import { createAccountService } from './account-service.js';
 import { createAccountEmailStore } from './account-email-store.js';
@@ -193,7 +193,7 @@ keepRoomForOwners(pool);
 const admit = createCrowd();
 // 2026-11-30 공개 아이디(핸들) — 공유·커뮤니티 서비스가 공개 응답에 owner.handle 로 쓴다.
 const handleRepo = createHandleRepo(pool);
-const handleService = createHandleService({ repo: handleRepo, productId: LOVETREE_PRODUCT_ID });
+const handleService = createHandleService({ repo: handleRepo, productId: LOVETREE_PRODUCT_ID, changeDays: HANDLE_CHANGE_DAYS_NOW });
 const repo = createWorkspaceRepo(pool);
 // #3192: 메모의 첫머리가 옮겨 간 한마디·제목을 비운 읽기 저장소. 남에게 가거나 도우미에 넘기는 길은 모두 이것으로 읽는다.
 // 주인이 자기 기록을 읽고 저장하는 길과 이야기책(주인이 메모를 하나씩 고른다)만 repo 를 그대로 쓴다.

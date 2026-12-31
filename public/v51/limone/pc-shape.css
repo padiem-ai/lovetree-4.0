@@ -44,7 +44,7 @@
 .volume .node{width:95%}.volume .lemon{width:min(47%,12vh)}.volume strong{max-height:40%;overflow:auto;overflow-wrap:anywhere}
 .books{position:absolute;bottom:3%;display:flex;gap:5px;max-width:92%;padding:12px 12px 0;overflow:auto;border-bottom:7px solid #765d40;scrollbar-width:thin}.books button{background:hsl(var(--h) 59% 78%);min-width:30px;height:57px;border-radius:4px 4px 0 0;font-weight:bold;box-shadow:inset -4px 0 #0001}.books button:hover,.books [aria-pressed=true]{translate:0 -10px}
 @container(max-width:540px){.bar{gap:6px}.bar .more{padding:10px;font-size:13px}.volume{font-size:13px}.turn{padding:8px 10px;font-size:12px}.volume .node{aspect-ratio:.96}.leafday{padding:7%}.bar .circle{width:34px;height:34px}.canvas{height:345px}.full .canvas{height:60dvh}}
-@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+@container style(--calm:1){*,*:before,*:after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
 /* ---------- 이 사이트에 끼우면서 더한 것 ---------- */
 :host{display:block;position:absolute;inset:0;--lemon:var(--brand,#ffe04d);font:520 16px/1.35 'Pretendard Variable',Pretendard,sans-serif;letter-spacing:-.035em;word-break:var(--wrap,keep-all)}
 *{box-sizing:border-box}button,input,textarea{border:0;padding:0;font:inherit;letter-spacing:inherit;color:inherit;background:none}button{cursor:pointer;-webkit-tap-highlight-color:transparent}
@@ -228,7 +228,7 @@
 .wordBar .wordInk i{width:14px;height:14px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px #0003}
 .pinboard.pinHint .pin{animation:pinHint .45s ease-in-out 4 alternate}
 @keyframes pinHint{from{transform:scale(1);filter:none}to{transform:scale(1.45);filter:drop-shadow(0 0 6px #ff6f96)}}
-@media(prefers-reduced-motion:reduce){.pinboard.pinHint .pin{animation:none;outline:2px solid #ff6f96}}
+@container style(--calm:1){.pinboard.pinHint .pin{animation:none;outline:2px solid #ff6f96}}
 .pinboard .filteredOut{opacity:.14!important;filter:saturate(.45);pointer-events:none!important}.ties .threadFiltered{opacity:.2}
 /* 10차(103번 4-1): 책등 끌기가 보이게 — 길게 누르면 책등이 들려(위로 · 기울고 · 그림자) 손을 따라오고, 놓일 자리는 책등 사이가 벌어지며 점선 자리 표시 */
 .spines [data-pick].lifted{opacity:1!important;transform:translateY(-18px) rotate(-4deg);box-shadow:0 14px 24px #0006;z-index:9}
@@ -264,7 +264,7 @@
 .wtPal .lemon{flex:none;width:54px;height:54px;filter:drop-shadow(0 6px 6px #0003);animation:wtHop 2.600s ease-in-out infinite}
 .wtPal b{padding:9px 14px;border-radius:18px 18px 18px 5px;background:#fffdf8;box-shadow:0 6px 18px #0002;font:750 14px/1.300 inherit;letter-spacing:-.03em;white-space:nowrap}
 @keyframes wtHop{0%,55%,100%{translate:0 0}75%{translate:0 -6px}}
-@media(prefers-reduced-motion:reduce){.wtPal .lemon{animation:none}}
+@container style(--calm:1){.wtPal .lemon{animation:none}}
 /* 128번: 메모가 있는 쪽의 연필은 작게 구석에 */
 .book .left .pad p~.pen{position:absolute;left:auto;right:14px;top:14px;width:32px;height:32px;margin:0;background:none;color:#27241c;opacity:.6}.book .left .pad p~.pen svg{width:19px;height:19px}
 /* 129번: 폰 그림책 표지가 책장을 덮지 않게 */
@@ -373,4 +373,4 @@ button.dday{background:none;border:0;padding:0;font-family:inherit;cursor:pointe
 @container(min-width:761px) and (max-width:1060px){.book.full .volume:not([data-single]){height:min(calc(100% - 156px),66cqw)}.bkTall{grid-template-columns:1fr;justify-items:center;gap:0}.bkPhoto.tall .node{height:clamp(200px,calc(100vh - 560px),356px)!important}.bkTall .bkCap{width:100%;margin-top:14px;gap:8px}.bkTall .bkCap b{font-size:18px;-webkit-line-clamp:1}.bkTall .bkCap em{display:none}.bkTall .bkCap span{flex-direction:row}}
 /* 47차(156번): 영상 벽의 큰 단추 */
 .wtRow{display:flex;gap:7px;flex-wrap:wrap}.wtRow button,.wallLight .wtRow button{width:auto;height:44px;padding:0 17px;border:0;border-radius:22px;background:#fffdf8;color:#24211b;box-shadow:0 4px 16px #0003;font:780 15.5px/1 inherit;font-family:inherit;letter-spacing:-.04em;cursor:pointer;white-space:nowrap}.wtRow .wtOpen::before{content:'';display:inline-block;width:18px;height:18px;margin:-4px 8px -4px 0;border-radius:50%;background:conic-gradient(#ff98be,#ffb454,#ffe04d,#7fd69a,#8aceff,#c3a3ff,#ff98be)}.wtRow [aria-pressed=true]{background:#24211b!important;color:#fffdf8!important}.wallTune.hint .wtOpen{box-shadow:0 0 0 4px #ffd21f;animation:wtRing 1.3s ease-in-out infinite}@keyframes wtRing{50%{box-shadow:0 0 0 10px #ffd21f55}}.shape.wall.small .wtRow button{height:36px;padding:0 12px;font-size:13.5px}.wtBox{padding:14px 16px!important;min-width:250px!important;gap:11px!important}.wtBox label{font-size:14px!important;grid-template-columns:76px 1fr!important}.wtBgs{max-width:280px!important;gap:9px!important}.wtBgs button{width:38px!important;height:38px!important}.wtShapes button{height:38px!important;font-size:14px!important}
-@media(prefers-reduced-motion:reduce){.wallTune.hint .wtOpen{animation:none}}@media(max-width:760px){.wtRow button,.wallLight .wtRow button{height:42px;padding:0 13px;font-size:14px}}
+@container style(--calm:1){.wallTune.hint .wtOpen{animation:none}}@media(max-width:760px){.wtRow button,.wallLight .wtRow button{height:42px;padding:0 13px;font-size:14px}}
