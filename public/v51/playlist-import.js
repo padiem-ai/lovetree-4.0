@@ -158,7 +158,7 @@ export const PlaylistImport=(()=>{
    const body=el('div','pliBody'),out=el('div','pliSteps');body.append(askForm());
    if(v==='loading'){const l=crew('laugh',T('pl_open'));out.append(l);Reach.say(l.textContent)}
    if(v==='fail'){const l=crew('laugh',T('pl_open'));l.done(state.error,false);l.setAttribute('role','alert');l.classList.add('pliMsg');l.dataset.key='fail';out.append(l)}
-   if(v!=='loading')body.append(howList());if(out.children.length)body.append(out);
+   if(v!=='loading')body.append(...helpNodes());if(out.children.length)body.append(out);
    dialog.replaceChildren(head(T('pli_bring')),body);
    if(v==='ask'&&innerWidth>760)body.querySelector('#pliUrl').focus({preventScroll:true});else focusHead();return;
   }
@@ -178,7 +178,18 @@ export const PlaylistImport=(()=>{
   inp.addEventListener('paste',()=>setTimeout(()=>{const info=parseInput(inp.value);if(info&&(info.kind==='multi'||info.parsed.list))run()},30));
   form.append(inp,go);return form;
  }
- const howList=()=>{const how=el('ol','mkHow');how.append(...['pl_how1','pl_how2','pl_how3','pl_how4'].map(k=>el('li','',T(k))));return how};
+ // 11판의 자물쇠 안내 상자(제목 한 줄, 설명 두 줄). 새 글이 고른 말에 없으면(한국어에만 있는 글) 상자를 숨긴다.
+ const lockKeys=['pl_lockTitle','pl_lock1','pl_lock2'];
+ function lockBox(){
+  const lang=globalThis.LANG;
+  if(!lang||!lockKeys.every(k=>typeof lang[k]==='string'&&lang[k]))return null;
+  const lock=el('div','mkLock');
+  lock.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 11h14v10H5zM8 11V8a4 4 0 0 1 8 0v3"/></svg>';
+  const w=el('div','');w.append(el('b','',T('pl_lockTitle')),el('span','',T('pl_lock1')),el('span','',T('pl_lock2')));
+  lock.append(w);return lock;
+ }
+ const howList=()=>{const how=el('ol','mkHow');how.append(...['pl_how1','pl_how2','pl_how4'].map(k=>el('li','',T(k))));return how};
+ const helpNodes=()=>{const lock=lockBox();return lock?[lock,howList()]:[howList()]};
  function crew(id,text){
   const name=T(Brand.nameKey(id)),c=name.charCodeAt(name.length-1)-44032,p=el('p','crLine on'),i=el('img'),s=el('span','',name+(c>=0&&c<11172&&c%28?'이':'가')+' '+text);i.src=LT.lemon(id);i.alt='';
   p.append(i,s,el('i','crDots'));p.done=(x,ok=true)=>{p.classList.remove('on');p.classList.toggle('no',!ok);s.textContent=x};return p;
