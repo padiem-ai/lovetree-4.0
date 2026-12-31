@@ -1,4 +1,4 @@
-// #3376 11판 motion.js 의 휴대폰 부분. 가장 먼저 부른다(index.html · vip · agent · dance · pal · guess).
+// #3376 11판 motion.js 의 휴대폰 부분. 스타일보다 먼저 부른다(vip · agent · dance · pal · guess). 첫 화면(index.html)은 부르는 파일 수를 늘리지 않게 같은 코드를 문서 안에 적는다.
 //   휴대폰이면 눈에 안 띄는 무거운 것(뒤 흐림 등)을 뺀다. 그래도 느리면(그림 한 장에 24ms 넘게) 이번 방문 동안 카메라가 나는 것까지 줄인다.
 //   CSS 는 html[data-lite="1"] · @container style(--lite:1), JS 는 Motion.phone · Motion.slow 로 묻는다.
 //   움직임 스위치(Motion.calm)는 다른 파일이 정한다. 어느 쪽이 먼저 불려도 Motion 하나에 함께 담긴다.

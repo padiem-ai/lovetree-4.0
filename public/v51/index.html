@@ -2,7 +2,22 @@
 <html lang="ko" data-theme="dark"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>LoveTree</title>
-<script src="/v51/lite.js"></script>
+<!-- #3376 휴대폰 부분. /v51/lite.js 와 같은 코드다(첫 문서가 부르는 파일 수를 늘리지 않게 여기에는 직접 적는다. 둘이 같은지는 시험이 본다) -->
+<script>(()=>{
+ 'use strict';
+ const R=document.documentElement,ask=q=>window.matchMedia(q).matches;
+ const phone=ask('(pointer:coarse)')&&Math.min(screen.width,screen.height)<=600||ask('(max-width:760px)'),mem={get:()=>{try{return sessionStorage.getItem('lt72.slow')==='1'}catch{return false}},set(){try{sessionStorage.setItem('lt72.slow','1')}catch{}}};
+ let slow=phone&&mem.get();const mark=()=>{R.dataset.lite=phone?'1':'';if(slow)R.dataset.slow='1';R.style.setProperty('--lite',phone?'1':'0')};mark();
+ const add=m=>Object.defineProperties(m,{phone:{value:phone,enumerable:true,configurable:true},slow:{get:()=>slow,enumerable:true,configurable:true}});
+ let M=add(window.Motion||{});Object.defineProperty(window,'Motion',{configurable:true,get:()=>M,set(v){if(v&&typeof v==='object')M=add(v)}});
+ if(!phone||window.top!==window)return;
+ let round=0;const sample=()=>{
+  if(document.hidden){setTimeout(sample,3000);return}
+  const gaps=[];let last=0;const step=t=>{if(last)gaps.push(t-last);last=t;if(gaps.length<70&&!document.hidden){requestAnimationFrame(step);return}
+   gaps.sort((a,b)=>a-b);const mid=gaps[gaps.length>>1]||0,bad=gaps[Math.floor(gaps.length*.9)]||0;if(mid>24||bad>60){slow=true;mem.set();mark()}
+   if(++round<4)setTimeout(sample,9000)};requestAnimationFrame(step)};
+ addEventListener('load',()=>setTimeout(sample,2500))
+})();</script>
 <link rel="icon" type="image/x-icon" href="/favicon.ico">
 <link rel="manifest" href="/v51/manifest.webmanifest">
 <link rel="apple-touch-icon" sizes="180x180" href="/v51/icons/apple-touch-icon.png">
