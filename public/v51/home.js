@@ -19,7 +19,7 @@ const Recent=(()=>{
  function see(){
    if(typeof TreePage!=='object'||$('treePage').hidden||!/\/tree\/?$/.test(location.pathname))return;
    const t=TreePage.tree,m=TreePage.now,q=new URLSearchParams(location.search),k=q.get('g')?'g='+q.get('g'):t?.key&&q.get('t')===t.key?'t='+t.key:'';
-   if(t&&m&&!t.mix&&!t.draft)note(k,m.momentKey);if(m)look(m)
+   if(t&&m&&!t.mix&&!t.draft)note(k,m.momentKey);if(m){look(m);if(t)Seen.look(m,t)}
  }
  const eye=new MutationObserver(see);for(const id of ['seeAt','seeLine','treeName'])eye.observe($(id),{childList:true,characterData:true,subtree:true});
  return {list,note,keep,clips,look}

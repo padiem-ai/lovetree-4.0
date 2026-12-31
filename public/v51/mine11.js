@@ -9,6 +9,7 @@ const KO = {
   sayLook: '폰에서 흐르는 댓글 모양', sayIt: '너무 좋아', solid: '하얗게', dark: '까맣게', clear: '비치게',
   back: '폰에서 영상 뒤의 트리', hide: '안 보이게', soft: '은은하게', show: '보이게',
   record: '취향과 기록', pickTaste: '내 취향 고르기', yet: '아직', recent: '최근 본 것과 찾은 말', drop: '지우기', sure: '정말 지울까요?', dropped: '지웠어요',
+  seen: '본 것에 맞춰 칩과 홈 바꾸기', quiet: '공연장에서 다른 러비의 말풍선 보기',
   cam: '체험', paper: '티켓 종이', paper1: '검은 종이', paper2: '홀로그램', paper3: '아크릴', paper4: '오래된 종이',
   room: '따라 하기 배경', slate: '잿빛 연습실', wood: '밝은 나무 연습실', grid: '격자 조명 연습실', white: '새하얀 연습실', amber: '노란 조명 연습실', ballet: '발레 연습실', pilates: '필라테스', fitness: '헬스장', court: '체육관', tv: '음악방송', arena: '콘서트장', club: '클럽'
 };
@@ -65,12 +66,12 @@ const pick = (cls, title, rows, now, set) => { const w = el('div', 'mnBubble' + 
 export const shortsRow = (seg) => { const c = el('div', 'mnPick mnThree'); c.append(el('span', '', ko('shorts')), seg(ko('shorts'), [['home', ko('atHome')], ['first', ko('atFirst')], ['hide', ko('atHide')]], readLocal('shortsAt') || 'home', (k) => { storeLocal('shortsAt', k); document.documentElement.dataset.shorts = k; Home.again(); })); return c; };
 export const sayRow = () => pick('', ko('sayLook'), ['solid', 'dark', 'clear'].map((k) => [k, ko('sayIt')]), readLocal('sayLook') || 'solid', (k) => { storeLocal('sayLook', k); document.documentElement.dataset.say = k; });
 export const backRow = () => pick(' back', ko('back'), ['hide', 'soft', 'show'].map((k) => [k, '']), readLocal('backPick') || 'soft', (k) => { storeLocal('backPick', k); document.documentElement.dataset.back = k; });
-export function record(li, away) {
-  const c = el('div', 'mnPick'), b = button('line small', ko('drop'), () => { if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = ko('sure'); return; } Recent.keep([]); try { for (const k of Object.keys(localStorage)) if (k.startsWith('lt72.finds.')) localStorage.removeItem(k); } catch {} b.textContent = ko('dropped'); b.disabled = true; Home.again(); });
-  b.disabled = !Recent.list().length && !Object.keys(localStorage).some((k) => k.startsWith('lt72.finds.')); c.append(el('span', '', ko('recent')), b);
-  return [ko('record'), li(ko('pickTaste'), Taste.keys().slice(0, 2).map((k) => Taste.name(k).split(' ').at(-1)).join(' · ') || ko('yet'), away(() => Taste.open())), c];
+export function record(li, away, sw) {
+  const c = el('div', 'mnPick'), b = button('line small', ko('drop'), () => { if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = ko('sure'); return; } Recent.keep([]); Seen.clear(); try { for (const k of Object.keys(localStorage)) if (k.startsWith('lt72.finds.')) localStorage.removeItem(k); } catch {} b.textContent = ko('dropped'); b.disabled = true; Home.again(); });
+  b.disabled = !Recent.list().length && !Seen.has() && !Object.keys(localStorage).some((k) => k.startsWith('lt72.finds.')); c.append(el('span', '', ko('recent')), b);
+  return [ko('record'), sw(ko('seen'), readLocal('seenOff') !== '1', (on) => { storeLocal('seenOff', on ? '0' : '1'); Home.again(); }), li(ko('pickTaste'), Taste.keys().slice(0, 2).map((k) => Taste.name(k).split(' ').at(-1)).join(' · ') || ko('yet'), away(() => Taste.open())), c];
 }
 const raw = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch { return d; } }, put = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* 저장할 수 없는 브라우저 */ } };
 const choose = (title, rows, now, set) => { const c = el('label', 'mnPick mnLand'), s = el('select'); s.ariaLabel = title; s.append(...rows.map(([v, k]) => Object.assign(el('option', '', ko(k)), { value: String(v) }))); s.value = String(now); s.onchange = () => set(s.value); c.append(el('span', '', title), s); return c; };
 export const PAPERS = [1, 2, 3, 4], ROOMS = ['slate', 'wood', 'grid', 'white', 'amber', 'ballet', 'pilates', 'fitness', 'court', 'tv', 'arena', 'club'];      // 티켓 종이 · 따라 하기 배경
-export const cam = () => [ko('cam'), choose(ko('paper'), PAPERS.map((n) => [n, 'paper' + n]), raw('vip1633.ticketMat', 1), (v) => put('vip1633.ticketMat', +v)), choose(ko('room'), ROOMS.map((k) => [k, k]), raw('lt72.dance.room', 'slate'), (v) => put('lt72.dance.room', v))];
+export const cam = (sw) => [ko('cam'), choose(ko('paper'), PAPERS.map((n) => [n, 'paper' + n]), raw('vip1633.ticketMat', 1), (v) => put('vip1633.ticketMat', +v)), choose(ko('room'), ROOMS.map((k) => [k, k]), raw('lt72.dance.room', 'slate'), (v) => put('lt72.dance.room', v)), sw(ko('quiet'), raw('vip1633.pit.quiet', false) !== true, (on) => put('vip1633.pit.quiet', !on))];

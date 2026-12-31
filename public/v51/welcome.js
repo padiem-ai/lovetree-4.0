@@ -17,7 +17,7 @@ const ASK = [
 const TONE = { chat: ['taste_t_chat', 'taste_t_chatSay'], sweet: ['taste_t_sweet', 'taste_t_sweetSay'], chic: ['taste_t_chic', 'taste_t_chicSay'] };
 const name = (id) => T(Brand.nameKey(id)), end = (w, a, b) => { const c = w.charCodeAt(w.length - 1) - 44032; return w + (c >= 0 && c < 11172 && c % 28 ? a : b); };
 let at = 0, pick = null, first = null, land = null, busy = false, after = null, resume = null, home = null;
-const now = () => { const k = Taste.keys(), of = (c) => k.filter((x) => x[0] === c).map((x) => x.slice(2)); return { friend: Brand.now, people: of('p'), fields: of('f'), feels: of('m').map(Number), land: '', tone: account.tasteNow()?.tone || 'sweet' }; };
+const now = () => { const k = Taste.keys(false), of = (c) => k.filter((x) => x[0] === c).map((x) => x.slice(2)); return { friend: Brand.now, people: of('p'), fields: of('f'), feels: of('m').map(Number), land: '', tone: account.tasteNow()?.tone || 'sweet' }; };
 const lands = (s) => { paintCountrySelect(s, pick.land); s.options[0].textContent = T('wc_land'); };
 const flip = (list, k) => { const i = list.indexOf(k); if (i < 0) list.push(k); else list.splice(i, 1); };
 function hear() {

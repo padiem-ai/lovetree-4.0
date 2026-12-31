@@ -263,6 +263,8 @@
   upB.addEventListener('keyup', function(e){ if (e.key === ' ' || e.key === 'Enter') setUp(false); }); upB.addEventListener('blur', function(){ setUp(false); });
   function setQuiet(v){ quiet = v; ls('quiet', v); qB.setAttribute('aria-pressed', v ? 'true' : 'false'); qB.textContent = v ? VW('crowdn45') : VW('crowdn14'); if (v) { tq = []; tk.classList.add('dim'); } }
   qB.addEventListener('click', function(){ setQuiet(!quiet); tell(quiet ? VW('crowdn46') : VW('crowdn47')); }); setQuiet(quiet);
+  // 설정의 [공연장에서 다른 러비의 말풍선 보기]와 같은 값(vip1633.pit.quiet)을 쓴다. 다른 창에서 바꾸면 여기에도 바로 반영
+  addEventListener('storage', function(e){ if(e.key!=='vip1633.pit.quiet') return; var v=false; try{ v=JSON.parse(e.newValue)===true }catch(x){} if(v!==quiet) setQuiet(v); });
   addEventListener('keydown', function(e){ if (!on) return; if (e.key === 'Escape') { closeSheet(); histClose(); actClose(); if (picked) pickEl.hidden = true; return; } if (!/^Arrow/.test(e.key)) return; var a = document.activeElement, typing = a && /^(INPUT|TEXTAREA)$/.test(a.tagName); if (typing && (a !== inp || inp.value)) return; if (a && a.closest && a.closest('#seatRow,#feelRow,#side,#map,#pitH')) return; keys[e.key] = true; e.preventDefault(); });
   addEventListener('keyup', function(e){ delete keys[e.key]; }); addEventListener('blur', function(){ keys = {}; setUp(false); });
 

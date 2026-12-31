@@ -3,6 +3,22 @@
 //   #3183: 고른 것은 계정의 작업 공간(prefs.taste, taste-model.js)에 남아 다른 기기에서도 같다. 이 기기에는 사본을 이름마다 따로 둔다.
 //   질문의 차례와 이름 목록은 taste-data.js 에 있다. 나라는 지금 있는 내 나라 칸(prefs.country)을 그대로 쓴다.
 //   열쇠: p:사람 · f:분야 · m:느낌. 저장하는 것은 손으로 켠 것(on)과 끈 것(off)뿐이라, 손대지 않고 닫거나 [다 골랐어요]를 눌러도 저절로 들어온 것은 빠지지 않는다.
+// ---------- 본 것(11판 sift.js 의 Seen): 6초 넘게 본 순간의 사람과 분야를 세어 이 기기에만 둔다 ----------
+//   회원마다 따로 적고(seenTaste.<subject or nick>), 서버로 보내지 않는다. 끄면(seenOff=1) 적지도 쓰지도 않는다.
+const Seen=(()=>{
+ const HALF=10*864e5,owner=()=>Store.nick?(ServerApi.subject()||Store.nick):'',place=()=>{const o=owner();return o?'seenTaste.'+o:''};
+ const read=()=>{const k=place(),v=k?readJson(k,null):null;return {n:v?.n&&typeof v.n==='object'?v.n:{},m:Array.isArray(v?.m)?v.m:[]}},now=(x,at=Date.now())=>x[0]*Math.pow(.5,(at-x[1])/HALF);
+ let timer=0,wait='';
+ const put=(d,k)=>{const at=Date.now(),x=d.n[k];d.n[k]=[Math.round(((x?now(x,at):0)+1)*100)/100,at]};
+ const off=()=>readLocal('seenOff')==='1';
+ function keep(d){const k=place();if(!k)return;for(const key of Object.keys(d.n))if(now(d.n[key])<.3)delete d.n[key];storeLocal(k,JSON.stringify({n:d.n,m:d.m.slice(0,80)}))}
+ function clear(){const k=place();if(k)storeLocal(k,null)}
+ function add(m,t){if(off()||!place()||!m||m.out||!m.id)return;const d=read(),old=d.m.find(x=>x[0]===m.id);if(old&&Date.now()-old[1]<18e5)return;d.m=[[m.id,Date.now()],...d.m.filter(x=>x[0]!==m.id)];const tt=t||{};for(const p of new Set([...People.of(m),...People.wide(m,tt)]))put(d,'p:'+p);for(const f of TASTE_DATA.fields)if(Taste.fits('f:'+f,m,tt))put(d,'f:'+f);keep(d)}
+ function look(m,t){const who=owner();if(!who||!m||m.out||!m.id||m.id===wait)return;clearTimeout(timer);wait=m.id;timer=setTimeout(()=>{wait='';if(document.hidden||off()||owner()!==who)return;add(m,t||{})},6000)}
+ const has=()=>!!place()&&read().m.length>0;
+ const top=(kind,most,min)=>{if(off())return [];const d=read();return Object.entries(d.n).filter(([k])=>k[0]===kind).map(([k,x])=>[k,now(x)]).filter(x=>x[1]>=min).sort((a,b)=>b[1]-a[1]).slice(0,most).map(x=>x[0])};
+ return {look,top,clear,has,off,at:m=>read().m.find(x=>x[0]===m.id)?.[1]||0,all:()=>new Map(read().m)};
+})();
 const Taste=(()=>{
  const {el,button}=LT,PLACE='taste51',DATA=TASTE_DATA,{clean,fit,edit:turn}=TasteModel;
  const KPOP=/방탄|\bBTS\b|에이티즈|ATEEZ|에스파|aespa|아이브|\bIVE\b|아일릿|ILLIT|라이즈|RIIZE|리센느|RESCENE|엔믹스|NMIXX|하츠투하츠|블랙핑크|BLACKPINK|스키즈|스트레이키즈|stray ?kids|\bTXT\b|코르티스|CORTIS|세븐틴|뉴진스|아이돌|직캠|k-?pop|fancam/i;
@@ -63,20 +79,21 @@ const Taste=(()=>{
   }
   return n
  }
- function auto(n=count()){
+ // 11판 sift.js 그대로: 직접 담은 것과 함께 본 것(Seen.top 사람 4 · 2.5, 분야 2 · 4)을 넣는다. eye=false 면 서버/AI 로 보내는 카드에는 본 것을 넣지 않는다
+ function auto(n=count(),eye=true){
   const top=(c,most,least)=>[...n].filter(([k,v])=>k[0]===c&&v>=least).sort((a,b)=>b[1]-a[1]).slice(0,most).map(x=>x[0]);
-  const gone=forgotten();return [...top('p',5,1),...top('f',2,3),...top('m',1,3)].filter(k=>!gone.includes(k))
+  const gone=forgotten();return [...new Set([...(eye?Seen.top('p',4,2.5).filter(name):[]),...top('p',5,1),...top('f',2,3),...(eye?Seen.top('f',2,4).filter(name):[]),...top('m',1,3)])].filter(k=>!gone.includes(k))
  }
  // '이건 잊어 줘' 한 것이 든 순간인가. 추천과 대화에서 뺀다.
  const forgets=(m,t)=>forgotten().some(k=>fits(k,m,t));
  // 지금의 취향: 손으로 고른 것이 먼저, 그다음 저절로 들어온 것(뺀 것은 빼고)
- function keys(n){const s=saved(),gone=forgotten();return [...new Set([...s.on,...auto(n).filter(k=>!s.off.includes(k))])].filter(k=>!gone.includes(k))}
+ function keys(eye=true,n){const s=saved(),gone=forgotten();return [...new Set([...s.on,...auto(n,eye).filter(k=>!s.off.includes(k))])].filter(k=>!gone.includes(k))}
  // ---------- 취향 고치기: 분야 · 느낌 · 사람(디자인 v7.12 의 Taste.open). 친구 · 나라 · 말투는 여섯 물음의 창(welcome.js)에 있다 ----------
  let pool=[],box=null;
  const things=()=>[...pool,...Store.trees.flatMap(t=>t.moments.filter(m=>!m.out).map(m=>({m,t}))),...SITE.trees.flatMap(t=>t.moments.filter(m=>!m.out).map(m=>({m,t:{...t,shelf:true}})))];
  function open(){
   if(box)return;
-  const n=count(),self=auto(n),s=saved(),on=new Set(keys(n)),touched=new Set(),home=Reach.mark(()=>edit),tally=new Map(),plus=k=>tally.set(k,(tally.get(k)||0)+1),has=k=>tally.get(k)||0;
+  const n=count(),self=auto(n),s=saved(),on=new Set(keys(true,n)),touched=new Set(),home=Reach.mark(()=>edit),tally=new Map(),plus=k=>tally.set(k,(tally.get(k)||0)+1),has=k=>tally.get(k)||0;
   for(const {m,t} of things()){for(const p of new Set(People.wide(m,t)))plus('p:'+p);const k=Feel51.mood(m),w=Feel51.word(m);if(k>=0&&k<5)plus('m:'+k);if(w)plus('m:'+w)}
   const d=box=el('dialog','tasteBox'),h=el('h2','',T('taste_title'));h.id='tasteTitle';d.setAttribute('aria-labelledby',h.id);
   const chip=k=>{
@@ -115,7 +132,7 @@ const Taste=(()=>{
    catch(e){keep(s);return wrong(e?.code==='taste_full'?'taste_full':'taste_failed')}
    d.close();Home.again()
   });
-  foot.append(fail,done);d.append(head,main,foot);
+  foot.append(fail,done);if(Seen.has())foot.append(button('line','본 기록 지우기',()=>{Seen.clear();d.close();Home.again();LT.toast('본 기록을 지웠어요')}));d.append(head,main,foot);
   d.onclick=e=>{if(e.target!==d)return;const r=d.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)d.close()};
   const away=()=>d.close();addEventListener('popstate',away);
   d.onclose=()=>{removeEventListener('popstate',away);box=null;d.remove();Reach.back(home,true)};
@@ -178,7 +195,7 @@ const Taste=(()=>{
   if(!Store.nick)return hide();
   const n=count(),s=saved(),mine=new Set(Store.trees.flatMap(t=>t.moments.map(m=>m.id))),list=[],open=(all||[]).flatMap(t=>t.moments.filter(m=>!m.out&&!forgets(m,t)).map(m=>({m,t})));
   pool=open.filter(x=>!x.t.shelf);
-  if(all)for(const k of keys(n)){
+  if(all)for(const k of keys(true,n)){
    const had=new Set(mine),per=new Map(),fit=open.filter(x=>fits(k,x.m,x.t)),trees=k[0]==='p'?[...new Set(fit.map(x=>x.t))]:[];
    const ms=fit.sort((a,b)=>(b.m.likes||0)-(a.m.likes||0)).filter(x=>{const w=x.t.who||x.t.key,c=per.get(w)||0;if(c>2||had.has(x.m.id))return false;had.add(x.m.id);per.set(w,c+1);return true});
    if(ms.length>2||k[0]==='p'&&ms.length||s.on.includes(k))list.push({k,ms,trees})
@@ -194,5 +211,5 @@ const Taste=(()=>{
   };
   chips.replaceChildren(...list.map(({k})=>{const b=button('',name(k),()=>show(k));b.dataset.k=k;return b}));show(now)
  }
- return {name,fits,forgets,count,auto,keys,saved,only,open,welcome,look,choose,ask,paint,hide,put,forget,get mine(){return mine()}}
+ return {name,fits,forgets,count,auto,keys,saved,only,open,welcome,look,seen:Seen,choose,ask,paint,hide,put,forget,get mine(){return mine()}}
 })();

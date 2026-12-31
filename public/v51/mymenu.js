@@ -223,8 +223,8 @@ const Mine=(()=>{
   play:()=>[card(more(m=>m.shortsRow(seg)),sw(T('setAuto'),readLocal('auto')!=='0',auto),talk(),sw(T('setTouch'),Sound.on,v=>Sound.set(v)),more(m=>m.sayRow()),more(m=>m.backRow()),sw(T('mine51_sound'),Volume.now>0,loud))],
   pal:()=>[card(sw(T('mine51_walk'),!palResting()&&readLocal('limoRest')!=='1',walk),sw(T('setPal'),readLocal('limoOut')!=='0',v=>{storeLocal('limoOut',v?'1':'0');globalThis.Limo51?.out()}))],
   memo:()=>[memoSettings()],
-  record:()=>[card(more(m=>m.record(li,away).slice(1)))],
-  near:()=>[card(more(m=>m.cam().slice(1)))],
+  record:()=>[card(more(m=>m.record(li,away,sw).slice(1)))],
+  near:()=>[card(more(m=>m.cam(sw).slice(1)))],
   land:()=>[card(li(ko('landSay','country'),'',away(()=>LT.me())))],
   news(){
    const now=readLocal('news')==='daily'?'daily':'now';
