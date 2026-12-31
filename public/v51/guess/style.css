@@ -19,7 +19,7 @@ select{height:52px;padding:0 16px;border:1px solid #ffffff33;border-radius:14px;
 .guess{display:grid;gap:12px;width:min(620px,100%);padding:20px 22px;border-radius:22px;background:#201c2a}.guess h2{font-size:22px;font-weight:800}.nums{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}@media(max-width:400px){.nums{gap:6px}.nums button{min-width:0!important;padding:0 11px!important;font-size:16px!important}}.nums button{min-width:64px;min-height:46px;padding:0 14px;border-radius:23px;background:#2c2740;font-size:17px;font-weight:700}.nums button[aria-pressed=true]{background:#ffd84a;color:#17131c}
 #msg{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);padding:11px 18px;border-radius:20px;background:#fff;color:#1b1b1f;font-size:16px;font-weight:700;white-space:nowrap}#msg:empty{display:none}
 .look{display:grid;gap:12px}@media(min-width:761px){#out{left:24px}.look{grid-template-columns:minmax(0,1fr) 196px;align-items:center}.look .three{grid-template-columns:1fr}.shot{max-height:none}.home,.end{padding-top:5dvh;gap:20px}}@media(max-width:760px){h1{font-size:34px}.shot{border-radius:16px}.score{font-size:68px}.win b{font-size:38px}.win strong{font-size:22px}.rows div{grid-template-columns:minmax(0,1fr) 74px 52px}.peek{gap:7px}section{gap:13px}}
-@media(prefers-reduced-motion:reduce){section,.no9{animation:none}}
+@container style(--calm:1){section,.no9{animation:none}}
 /* 한 화면에: 컴퓨터는 왼쪽에 보는 것, 오른쪽에 하는 것. 영상 크기는 화면 높이에 맞춘다 */
 .shot9{display:flex;gap:10px;width:100%}.shot9 .line{flex:1;min-height:50px}.side9{display:grid;gap:12px;width:min(620px,100%)}
 @media(min-width:900px){body{padding:66px 24px 18px}#g:has(.ans,.ask9,.end){width:min(1240px,100%)}

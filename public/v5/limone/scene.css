@@ -59,6 +59,7 @@
 .sc-shout{position:absolute;right:3%;top:38%;width:33%;text-align:center;font-size:clamp(24px,3.200cqw,56px);font-weight:900;line-height:1.1;letter-spacing:-.06em;color:#fff;animation:sc-bang .48s cubic-bezier(.2,.7,.3,1) backwards}.sc.tall .sc-shout{right:5%;left:5%;width:auto;top:66%;font-size:clamp(24px,7.500cqw,38px)}
 .sc-years{position:absolute;right:19.5%;translate:50%;top:66%;display:flex;font-size:clamp(34px,5cqw,84px);font-weight:900;line-height:1;color:var(--lemon)}.sc.tall .sc-years{right:50%;top:80%}.sc-years span{height:1em;overflow:hidden}.sc-years i{display:block;font-style:normal;animation:sc-roll 1.600s 1.200s cubic-bezier(.4,0,.2,1) forwards}@keyframes sc-roll{to{translate:0 calc(var(--n)*-1em)}}
 @media(prefers-reduced-motion:reduce){.sc *,.sc{animation:none!important;transition:none!important}}
+@container style(--calm:1){.sc *,.sc{animation:none!important;transition:none!important}}
 /* 장면 뒤로 넓게 까는 하늘 */
 .sc.bare{background:none}.sc.bare .sc-sky{display:none}.sc.sc-skybox{container-type:normal;z-index:0;pointer-events:none;background:var(--sc-bg)}.sc-skybox:after{content:"";position:absolute;inset:0;background:var(--sc-dawn);opacity:var(--dawn,0);transition:opacity 1.2s}
 /* 얼굴과 문의 선 */

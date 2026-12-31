@@ -166,7 +166,7 @@ footer span{font-weight:900;letter-spacing:-.06em;font-size:21px}footer small{fo
  .choice{padding:7% 2% 10%;gap:4px}.choice .lemon{width:53%}.choice b{font-size:17px;margin-top:4px}.choice small{font-size:13px}
  footer{padding-top:18px;bottom:20px}
 }
-@media(prefers-reduced-motion:reduce){
+@container style(--calm:1){
  :host{scroll-behavior:auto}
  *{transition:none!important}
  .land:not(.play) *{animation:none!important}
@@ -177,7 +177,7 @@ footer span{font-weight:900;letter-spacing:-.06em;font-size:21px}footer small{fo
 @media(min-width:1150px){.pile .stack{aspect-ratio:.91}}
 @media(max-width:600px){.stage{gap:36px}.cover .frame.hero>img{transform:scale(1.02)}}
 @media(min-width:601px) and (max-height:670px){#hello{padding-block:99px 76px}.intro .actions{margin-top:23px}.intro p{margin-top:12px}.intro h1{font-size:clamp(45px,10.9vh,77px)}.buddy{width:clamp(47px,10.6vh,70px)}}
-@media(prefers-reduced-motion:no-preference){
+@container not style(--calm:1){
  @supports(animation-timeline:view()){
   .pile .stack{animation:collect linear both;animation-timeline:view();animation-range:entry 0% entry 75%}
   @keyframes collect{from{translate:0 16%;opacity:.4;rotate:-3deg}to{translate:0;opacity:1;rotate:none}}
@@ -379,6 +379,6 @@ input[type=range]{width:94%;accent-color:#fa6d92}
 .volume .node{width:95%}.volume .lemon{width:min(47%,12vh)}.volume strong{max-height:40%;overflow:auto;overflow-wrap:anywhere}
 .books{position:absolute;bottom:3%;display:flex;gap:5px;max-width:92%;padding:12px 12px 0;overflow:auto;border-bottom:7px solid #765d40;scrollbar-width:thin}.books button{background:hsl(var(--h) 59% 78%);min-width:30px;height:57px;border-radius:4px 4px 0 0;font-weight:bold;box-shadow:inset -4px 0 #0001}.books button:hover,.books [aria-pressed=true]{translate:0 -10px}
 @container(max-width:540px){.bar{gap:6px}.bar .more{padding:10px;font-size:13px}.volume{font-size:13px}.turn{padding:8px 10px;font-size:12px}.volume .node{aspect-ratio:.96}.leafday{padding:7%}.bar .circle{width:34px;height:34px}.canvas{height:345px}.full .canvas{height:60dvh}}
-@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+@container style(--calm:1){*,*:before,*:after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
  /* 대문 뒤의 영상 카드는 멈추지 않는다: 아주 느리게 흐른다(4판 · 95-4 5번) */
  .sky figure{animation-duration:30s!important;animation-iteration-count:infinite!important}}

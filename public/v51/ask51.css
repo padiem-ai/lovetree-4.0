@@ -37,4 +37,4 @@ html:has(#composer:not([hidden])) #askBox,html:has(#reel:not([hidden])) #askBox{
   #askBox header{padding:6px 8px 0 20px}#askBox header :is(#askPast,#askSide,.akBig){display:none}
   [data-ask] #toast{top:10px;bottom:auto}
 }
-@media(prefers-reduced-motion:reduce){#askBox.ak-small,.akDots{animation:none}}
+@container style(--calm:1){#askBox.ak-small,.akDots{animation:none}}

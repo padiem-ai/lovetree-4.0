@@ -89,7 +89,7 @@
 /* 내 말풍선이 뜨는 동안에는 [자리로 가기]와 "폰을 눕히면" 안내를 숨긴다 */
 #seat.talking #under :is(.tipB,#sitNear),#seat.talking #walkTip{visibility:hidden}
 @media (max-width:900px){.pb,.pe{max-width:min(236px,60vw)}}
-@media (prefers-reduced-motion:reduce){#pitP .pr img{animation:none!important}#pitTk .ln{animation:none}.pb.pop{animation:none}.pb,.pe{transition:none}}
+@container style(--calm:1){#pitP .pr img{animation:none!important}#pitTk .ln{animation:none}.pb.pop{animation:none}.pb,.pe{transition:none}}
 
 #pitM .mx{min-width:40px;padding:0;font-size:16px}
 @media(min-width:760px){html:not(.tour) body:not([data-room=sport]) #pitM{gap:5px}}
