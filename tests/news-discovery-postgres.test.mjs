@@ -120,5 +120,8 @@ test('#3376 PostgreSQL: 5.1 발견 소식은 발견 하나에 한 줄, 4.1·5 �
       assert.equal(await unread(v51Mode), 1);
       assert.deepEqual(await unreadKinds(v51Mode), { follow: 1 });
     }
-  } finally { await pool.end(); }
+  } finally {
+    for (const table of ['lovetree_community_moderation_audit', 'lovetree_community_member_sanctions', 'lovetree_community_blocks', 'lovetree_community_follows', 'lovetree_v5_discoveries', 'lovetree_workspaces']) await pool.query('DELETE FROM ' + table + ' WHERE product_id=$1', [productId]).catch(() => {});
+    await pool.end();
+  }
 });
