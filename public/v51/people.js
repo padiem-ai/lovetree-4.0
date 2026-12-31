@@ -200,6 +200,7 @@ const Places=(()=>{
    f.dataset.f='follow '+x.who;d.append(f)
   }
   if(!x.crew&&typeof Safe==='object')Safe.lovee(d,x);
+  if(x.crew&&x.word)d.append(LT.el('span','lvWord',x.word));
   d.append(info);
   if(!x.crew&&x.ready&&(s?.children.length||0)<4&&!scenes.has(x.who)&&Pool.live()){d.lovee=x;nearby.observe(d)}
   return d
@@ -224,7 +225,7 @@ const Places=(()=>{
   if(!here())return;
   let rows=null,byWho=new Map(),subFailed=false,pubFailed=false,ready=false,order=null,own=0,moreFailed=false,crewRows=[];scenes.clear();
   // 러브트리 친구들(crew51.js): 회원이 아니라 러브트리가 만든 캐릭터다. 한국어 화면에서만 넣고, 서버에는 만들지 않는다
-  const crewList=list=>{const by=new Map();for(const t of list){t.moments=(t.moments||[]).filter(m=>!m.out);(by.get(t.crew)||by.set(t.crew,[]).get(t.crew)).push(t)}return [...by].map(([who,ts])=>({who,crew:true,fans:0,trees:ts.length,ts,likes:[],ready:true}))};
+  const crewList=(list,word)=>{const by=new Map();for(const t of list){t.moments=(t.moments||[]).filter(m=>!m.out);(by.get(t.crew)||by.set(t.crew,[]).get(t.crew)).push(t)}return [...by].map(([who,ts])=>({who,crew:true,fans:0,trees:ts.length,ts,likes:[],word:word(who),ready:true}))};
   // 새로는 서버의 사람 목록 차례를 따른다. 못 읽으면 보이던 카드를 두고 다시 시도를 얹는다.
   lvTurn=async()=>{
    const n=++own;moreFailed=false;if(rows)chips();
@@ -247,7 +248,7 @@ const Places=(()=>{
    if(held)[...body.querySelectorAll('[data-f]')].find(b=>b.dataset.f===held)?.focus({preventScroll:true});
    following()
   };
-  if(Lang.now==='ko')import('/v51/crew51.js').then(m=>m.load()).then(list=>{if(!here())return;crewRows=crewList(list);lvDraw()}).catch(()=>{});
+  if(Lang.now==='ko')import('/v51/crew51.js').then(async m=>{const list=await m.load();if(!here())return;crewRows=crewList(list,m.word);lvDraw()}).catch(()=>{});
   const fans=account.lovees(),mine=account.follows(),pub=catalog(false);
   mine.catch(()=>{if(!here())return;subFailed=true;lvDraw()});
   pub.then(()=>{if(!here())return;for(const t of trees)byWho.set(who2(t),[...(byWho.get(who2(t))||[]),t]);ready=true;lvDraw()}).catch(()=>{if(!here())return;pubFailed=true;lvDraw()});
