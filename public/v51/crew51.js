@@ -39,6 +39,8 @@ export async function fill(rows) {
   }));
 }
 export const trees = () => list || [];
+// 친구 자신의 소개 한 줄은 이미 담긴 고정 자료에서 읽는다. 회원 글이나 서버 자료가 아니다.
+export const word = (name) => crew.find(([who]) => who === name)?.[2] || '';
 export const one = (key) => by?.get(String(key)) || null;
 // 트리 화면이 여는 것: 추천 트리와 같은 모양(번호는 given 에만 있다)
 export async function open(key) { await load(); const t = one(key); return t && { ...t, key: '' }; }
