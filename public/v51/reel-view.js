@@ -198,7 +198,9 @@ export function view({names,lent}){
  function fit(){if(!panel.hidden)panel.style.height=low.matches||wide.matches?'':Math.max(0,card.getBoundingClientRect().bottom-$('rlStage').getBoundingClientRect().bottom-10)+'px'}      // 영상 칸 아래까지만 올라온다
  addEventListener('resize',()=>{fit();if(!page.hidden&&now()){paintLine(now());glimpse()}});new ResizeObserver(home).observe(roll);
  // 휴대폰에서 밀어 넘기기: 조금 밀리면 다음 영상을 먼저 움직이게 하고, 멈춘 자리가 그 순간이다
- let settle=0;roll.addEventListener('scroll',()=>{if(!rolls())return;if(!page.hidden&&film.set&&roll.scrollTop-$('rlSlot').offsetTop>roll.clientHeight*.03)film.warm();clearTimeout(settle);settle=setTimeout(()=>{const h=roll.clientHeight,d=h?Math.round((roll.scrollTop-$('rlSlot').offsetTop)/h):0;if(!d||page.hidden)return;if(at+d>=0&&at+d<list.length)show(at+d);else home()},90)},{passive:true});
+ // 칸과 칸 사이에 서 있으면 손가락이 아직 붙어 있는 것이다. 그때 넘기면 손을 뗀 뒤 남은 움직임이 하나를 더 넘긴다(#3376). 칸에 맞춰 선 다음에 넘기고, 끝내 맞춰 서지 않으면 2초 뒤에 넘긴다
+ let settle=0;const stop=late=>{const h=roll.clientHeight,far=h?(roll.scrollTop-$('rlSlot').offsetTop)/h:0,d=Math.round(far);if(!d||page.hidden)return;if(!late&&Math.abs(far-d)*h>2){settle=setTimeout(stop,2000,true);return}if(at+d>=0&&at+d<list.length)show(at+d);else home()};
+ roll.addEventListener('scroll',()=>{if(!rolls())return;if(!page.hidden&&film.set&&roll.scrollTop-$('rlSlot').offsetTop>roll.clientHeight*.03)film.warm();clearTimeout(settle);settle=setTimeout(stop,90)},{passive:true});
  const row=(text,f,small='',cls='')=>{const b=LT.button('row '+cls,'',f);b.append(el('b','',text));if(small)b.append(el('small','',small));return b};
  async function talk(){
    const x=now(),ul=LT.el('ul','talks'),form=LT.el('form','line2'),input=LT.el('input');
