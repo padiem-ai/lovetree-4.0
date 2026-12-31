@@ -1,6 +1,6 @@
 // 트리 모양 안의 안내 친구(15-1 · 바 공통 1). 확정 디자인 v7.12 의 palguide.js 를 그대로 옮겼다. 트리 화면을 처음 열 때 받는다(guide.js).
 //   모양마다 다른 친구가 서서 [날 눌러 봐!]를 말하고, 누르면 한 줄씩 말하며 그 단추를 반짝인다. 처음 한 번은 순서 바꾸기와 메모를 시범으로 보인다. 시범은 그림만 움직이고 진짜 차례와 메모는 바뀌지 않는다.
-//   디자인과 다른 것: 5.1 에 없는 기능(⤢ · 바늘 끌기 · 한눈에 보기 …)을 말하는 줄은 뺐다 · 재생기가 모양 안에 있으면 숨는다 · [아래에서 쉬기]를 누르면 구석의 친구도 함께 쉰다.
+//   디자인과 다른 것: 5.1 에 없는 기능(⤢ · 바늘 끌기 · 한눈에 보기 …)을 말하는 줄은 뺐다 · 재생기가 모양 안에 있으면 숨는다 · [아래에서 쉬기]를 누르면 구석의 친구도 함께 쉰다. 아직 없는 친구 둘(리모네 하나가 모든 모양에 섬).
 await new Promise((ok)=>{const l=document.createElement('link');l.rel='stylesheet';l.href='/v51/pal.css';l.onload=l.onerror=ok;document.head.append(l)});
 const { el } = LT;
 export const Pal=(()=>{
@@ -294,7 +294,7 @@ export const Pal=(()=>{
   if(ms&&far>20)img.animate(Array.from({length:7},(_,i)=>({translate:'0 '+(i%2?-S*.2:0)+'px',scale:i%2?'1 1':'1.06 .94'})),{duration:ms,easing:'linear'});return ms
  }
  function say(text,{long=Math.min(4600,1700+text.length*75),act=null,at=null,foot=false}={}){
-  bub.classList.remove('wink');bub.replaceChildren(el('span','',text));if(act)bub.append(LT.button('palYes',act[0],e=>{e?.stopPropagation?.();shut();act[1]()}));if(foot)bub.append(LT.button('palRest',T(rest||pin?'gd_roam':'gd_rest'),e=>{e?.stopPropagation?.();shut();if(rest||pin){setRest(false);pin=null;go(free(null))}else{setRest(true);go(home())}walk=performance.now()+9000}));bub.hidden=false;
+  bub.classList.remove('wink');bub.replaceChildren(el('span','',text));if(act)bub.append(LT.button('palYes',act[0],e=>{e?.stopPropagation?.();shut();act[1]()}));if(foot){const m=el('div','palMenu'),b=(label,run)=>m.append(LT.button('',label,e=>{e?.stopPropagation?.();shut();run()}));b('이 화면 배우기',()=>Learn.here());b('덕질친구에게 묻기',()=>Ask.open('small'));b('설정',()=>Mine.open('set'));b('사용법',()=>Mine.open('use'));bub.append(m,LT.button('palRest',T(rest||pin?'gd_roam':'gd_rest'),e=>{e?.stopPropagation?.();shut();if(rest||pin){setRest(false);pin=null;go(free(null))}else{setRest(true);go(home())}walk=performance.now()+9000}));}bub.hidden=false;
   const w=bub.offsetWidth,h=bub.offsetHeight,W0=layer.clientWidth,left=Math.max(6-x,Math.min(W0-w-6-x,S/2-w/2)),rs=rects(),aim=at?.isConnected&&at.getBoundingClientRect(),la=layer.getBoundingClientRect(),cost=top=>{let n=0;for(const [l,t,r,b] of rs){const a=Math.min(x+left+w,r)-Math.max(x+left,l),c=Math.min(top+h,b)-Math.max(top,t);if(a>0&&c>0)n+=a*c}if(aim){const a=Math.min(x+left+w,aim.right-la.left)-Math.max(x+left,aim.left-la.left),c=Math.min(top+h,aim.bottom-la.top)-Math.max(top,aim.top-la.top);if(a>0&&c>0)n+=a*c*20+9e4}return n},above=y-h-12>2,below=y+S+h+14<layer.clientHeight,up=above&&(!below||cost(y-h-9)<=cost(y+S+9)*1.15+40);{
    // 위아래에 자리가 없으면(휴대폰의 낮은 칸) 친구 옆에 세운다. 칸 밖으로는 나가지 않는다
    const side=!above&&!below,H0=layer.clientHeight,to=side?Math.max(2,Math.min(H0-h-2,y+S/2-h/2)):0,right=x+S+8+w<=W0-4,lx=right?S+8:x-8-w>=4?-w-8:left;

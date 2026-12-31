@@ -2,7 +2,6 @@
 .palLayer{position:absolute;inset:0;z-index:20;pointer-events:none;overflow:hidden;border-radius:inherit}
 .palMe{z-index:3;position:absolute;left:0;top:0;transition:opacity .3s;will-change:transform}
 .palBody{position:absolute;inset:0;padding:0;border:0;background:none;pointer-events:auto;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
-.palBody:after{content:'AI';position:absolute;right:2px;bottom:-2px;padding:2px 7px;border-radius:9px;background:#fffdf8;color:#23211c;box-shadow:0 2px 6px #0004;font:830 11.5px/1.25 'Pretendard Variable',Pretendard,sans-serif;letter-spacing:-.02em}
 html:has(#treePage:is(.bigStage,.held,.scened,.wide):not([hidden]) #treeShape>.palLayer) #limoBall{display:none!important}
 .palBody img{display:block;width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 7px 7px #0003);animation:palFloat 3.4s ease-in-out infinite;-webkit-user-select:none;user-select:none}
 .palBody:hover{scale:1.08}.palBody.left img{transform:scaleX(-1)}.palBody.hop{animation:palHop .6s cubic-bezier(.3,1.5,.5,1)}
@@ -19,6 +18,7 @@ html:has(#treePage:is(.bigStage,.held,.scened,.wide):not([hidden]) #treeShape>.p
 .palTalk{background:var(--say);box-shadow:0 0 0 3px #fff,0 9px 24px #0000003d}.palTalk:after{box-shadow:2.5px 2.5px 0 .5px #fff}.palTalk.under:after{box-shadow:-2.5px -2.5px 0 .5px #fff}
 .palTalk.wink{padding:7px 13px;border-radius:16px;font-size:14px}
 .palYes{background:#23211c;color:#fffdf8}
+.palMenu{display:grid;gap:2px;margin-top:8px}.palMenu button{display:block;width:100%;min-height:34px;padding:3px 8px;border:0;border-radius:9px;background:transparent;color:inherit;font:inherit;font-size:13px;font-weight:700;cursor:pointer}.palMenu button:hover{background:#00000012}
 /* 시범 */
 .palGhost{position:absolute;z-index:2;overflow:hidden;box-shadow:0 0 0 3px #fff,0 6px 16px #0005;pointer-events:none}.palGhost img{display:block;width:100%;height:100%;object-fit:cover}.palGhost.held{box-shadow:0 0 0 4px var(--say),0 16px 30px #0007;z-index:3}.palMe{z-index:5}
 .palNote{position:absolute;z-index:4;min-width:92px;min-height:44px;box-sizing:border-box;padding:12px 12px 10px;background:#fff3a6;color:#3a3024;font-size:14px;font-weight:700;letter-spacing:-.03em;rotate:-3deg;box-shadow:0 5px 12px #0004;pointer-events:none;animation:palIn .22s cubic-bezier(.3,1.6,.5,1)}
