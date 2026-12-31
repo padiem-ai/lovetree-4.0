@@ -50,7 +50,7 @@ const TREE_ID = /^[A-Za-z0-9_-]{1,80}$/;
 const DATE_SHAPE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const NO_STORE = { 'cache-control': 'no-store, max-age=0', pragma: 'no-cache', 'x-content-type-options': 'nosniff' };
 const UNPRINTABLE = /[\p{Cc}\p{Cf}\p{Co}\p{Cn}\p{Cs}\p{Zl}\p{Zp}]|(?! )\p{Zs}/u;
-const TOP_KEYS = ['skin', 'genre', 'memoOpen', 'memoTake', 'anniversaryDate', 'stayMomentKey', 'kind', 'play', 'looks', 'loose', 'moments'];
+const TOP_KEYS = ['skin', 'genre', 'memoOpen', 'memoTake', 'anniversaryDate', 'stayMomentKey', 'kind', 'play', 'looks', 'lookCells', 'loose', 'moments'];
 const MOMENT_KEYS = ['start', 'hit', 'end', 'whole', 'out', 'memo', 'ticks', 'shape', 'feel', 'vertical', 'people', 'year', 'at', 'put'];
 const PUT_OLDEST = 1500000000000;
 const PUT_NEWEST = 4102444800000;
@@ -154,6 +154,57 @@ function cleanLooks(value) {
   delete out.keptOrder;      // 서버만 적는 칸
   if (has(out, 'dayNotes')) out.dayNotes = cleanDayNotes(out.dayNotes);
   return out;
+}
+
+// ---------- 꾸미기의 칸만 바꾸기(#3376) ----------
+// 통째 저장(looks)은 한 기기가 알던 옛 꾸미기로 다른 기기가 그사이 바꾼 칸을 덮는다. lookCells 는 보낸 칸만 바꾼다.
+//   { set: { 칸: 값 | null }, was: { 칸: 값 | null } }
+//  · 칸 이름은 꾸미기의 칸 이름 그대로다. 순간의 모양은 'mv ' + 순간 번호이고, 'mv' 하나는 순간의 모양 전부다. null 은 그 칸을 지운다.
+//  · was 에 적은 칸은 서버의 그 칸이 아직 그 값일 때만 바꾼다(null 은 없던 칸). 지난번에 못 보낸 옛 값이, 그 뒤에 다른 기기가 고른 것을 덮지 않게 한다.
+//    was 에 적지 않은 칸은 언제나 바꾼다. 'mv' 를 was 와 함께 보내면 순간마다 견주어, 그사이 바뀐 순간의 모양은 그대로 둔다.
+//  · 날짜 메모지(dayNotes)는 자기 칸으로만 다니고 keptOrder 는 서버만 적으므로 여기서는 받지 않는다.
+const MV = 'mv ';
+const NOT_CELLS = ['dayNotes', 'keptOrder', '__proto__'];
+const own = (obj, key) => (has(obj, key) ? obj[key] : undefined);
+// 열쇠의 차례가 달라도 같은 값으로 본다(PostgreSQL jsonb 는 열쇠의 차례를 지키지 않는다).
+const sorted = (_, item) => (isPlainObject(item) ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) : item);
+const sameCell = (a, b) => JSON.stringify(a ?? null, sorted) === JSON.stringify(b ?? null, sorted);
+function cleanLookCells(value) {
+  if (!isPlainObject(value)) throw invalid();
+  checkKeys(value, ['set', 'was']);
+  const set = value.set, was = has(value, 'was') ? value.was : {};
+  if (!isPlainObject(set) || !isPlainObject(was)) throw invalid();
+  const names = Object.keys(set);
+  if (!names.length || names.length > V5_TREE_EXTRAS_LIMITS.momentEntries) throw invalid();
+  for (const name of names) {
+    const moment = name.startsWith(MV) ? name.slice(MV.length) : null;
+    if (!name || NOT_CELLS.includes(moment ?? name) || (moment !== null && !TREE_ID.test(moment))) throw invalid();
+  }
+  for (const name of Object.keys(was)) if (!has(set, name)) throw invalid();
+  for (const all of [own(set, 'mv'), own(was, 'mv')]) if (all != null && (!isPlainObject(all) || has(all, '__proto__'))) throw invalid();
+  if (JSON.stringify(value).length > V5_TREE_EXTRAS_LIMITS.looksChars * 2) throw tooLarge();
+  return { set: clone(set), was: clone(was) };
+}
+// 지금 서버의 꾸미기에 보낸 칸만 얹은 것. 날짜 메모지와 서버만 적는 칸은 빼고 돌려준다(mergeExtras 가 있던 것을 그대로 잇는다).
+function laidLooks(base, { set, was }) {
+  const { dayNotes, keptOrder, ...looks } = isPlainObject(base) ? base : {};
+  const had = isPlainObject(looks.mv) ? looks.mv : {};
+  const mv = { ...had };
+  if (has(set, 'mv')) {
+    const next = set.mv || {}, old = was.mv || {};
+    for (const key of new Set([...Object.keys(had), ...Object.keys(next)])) {
+      if (has(was, 'mv') && !sameCell(own(had, key), own(old, key))) continue;      // 그사이 바뀐 순간
+      if (has(next, key)) mv[key] = next[key]; else delete mv[key];
+    }
+  }
+  for (const [name, value] of Object.entries(set)) {
+    if (name === 'mv') continue;
+    const box = name.startsWith(MV) ? mv : looks, key = name.startsWith(MV) ? name.slice(MV.length) : name;
+    if (has(was, name) && !sameCell(own(box, key), was[name])) continue;      // 그사이 바뀐 칸
+    if (value === null) delete box[key]; else box[key] = value;
+  }
+  if (has(looks, 'mv') || Object.keys(mv).length) looks.mv = mv;
+  return cleanLooks(looks);
 }
 function cleanLoose(value, makeKey) {
   if (!Array.isArray(value) || value.length > V5_TREE_EXTRAS_LIMITS.looseItems) throw invalid();
@@ -325,6 +376,10 @@ function normalizeExtrasInput(raw, treeMomentIds, at, held = NONE) {
   if (has(raw, 'kind')) patch.kind = cleanKind(raw.kind);
   if (has(raw, 'play')) patch.play = cleanPlay(raw.play);
   if (has(raw, 'looks')) patch.looks = cleanLooks(raw.looks);
+  if (has(raw, 'lookCells')) {
+    if (has(raw, 'looks')) throw invalid();      // 통째와 칸만을 한 번에 보내지 않는다
+    patch.lookCells = cleanLookCells(raw.lookCells);
+  }
   if (has(raw, 'loose')) patch.loose = cleanLoose(raw.loose, () => randomBytes(8).toString('base64url'));
   if (has(raw, 'moments')) {
     if (!isPlainObject(raw.moments)) throw invalid();
@@ -362,8 +417,9 @@ function mergeExtras(existing, patch, treeMomentIds, at, createdAts, held = NONE
   const play = has(patch, 'play') ? patch.play : (base.play || null);
   const baseLooks = isPlainObject(base.looks) ? base.looks : {};
   let looks;
-  if (has(patch, 'looks')) {
-    const incoming = patch.looks;
+  if (has(patch, 'looks') || has(patch, 'lookCells')) {
+    // 칸만 바꾸기는 방금 읽은 줄 위에 얹는다. 읽은 뒤에 줄이 바뀌었으면 저장이 거절되어, 새로 읽은 것 위에 다시 얹는다(writeOnce).
+    const incoming = has(patch, 'lookCells') ? laidLooks(baseLooks, patch.lookCells) : patch.looks;
     const keys = Object.keys(incoming);
     if (keys.length === 1 && keys[0] === 'dayNotes') {
       // 날짜 메모지는 자기 칸만 보낸다 — 다른 기기가 바꾼 꾸미기(looks)를 덮지 않는다.
@@ -521,7 +577,7 @@ export function createV5TreeExtrasService({
     const willOpen = extras.memoOpen === true;
     if (!willOpen) return false;
     if (!wasOpen) return true;
-    return has(patch, 'memoOpen') || has(patch, 'moments') || has(patch, 'looks');
+    return has(patch, 'memoOpen') || has(patch, 'moments') || has(patch, 'looks') || has(patch, 'lookCells');
   }
 
   // 읽고 고쳐 저장하는 사이에 다른 화면이 같은 줄을 저장했거나 순간이 옮겨졌으면, 새로 읽은 것 위에 다시 한다.
@@ -532,7 +588,7 @@ export function createV5TreeExtrasService({
     const existing = await repo.get({ productId, subjectId, treeId });
     const extras = mergeExtras(existing, patch, momentIds, at, createdAts, held);
     if (await isPublicTree({ subjectId, treeId }) && (exposesPublicMemo(existing, patch, extras)
-      || ((has(patch, 'moments') || has(patch, 'looks')) && await hasMemoLink({ subjectId, treeId })))) {
+      || ((has(patch, 'moments') || has(patch, 'looks') || has(patch, 'lookCells')) && await hasMemoLink({ subjectId, treeId })))) {
       await assertCanWrite(communityRepo, { productId, subjectId, at: now() });
     }
     const saved = await repo.save({ productId, subjectId, treeId, extras, seen: existing ? existing.version : null });
@@ -550,7 +606,7 @@ export function createV5TreeExtrasService({
       return row ? viewOf(row, momentIds) : null;
     },
 
-    // 주인 쓰기: 부분 패치(보낸 칸만 바뀐다). 순간 값은 키별로 합치고 null 이면 지운다.
+    // 주인 쓰기: 부분 패치(보낸 칸만 바뀐다). 순간 값은 키별로 합치고 null 이면 지운다. 꾸미기는 looks 면 통째로, lookCells 면 보낸 칸만 바뀐다.
     async write({ subjectId, body }) {
       if (!isPlainObject(body)) throw new ApiError(400, 'invalid_request', '요청을 확인해 주세요.');
       checkKeys(body, ['treeId', 'extras']);
