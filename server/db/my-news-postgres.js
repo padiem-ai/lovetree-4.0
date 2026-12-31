@@ -29,14 +29,16 @@ const NEWS_SOURCES = `
   SELECT r.share_id, r.subject_id AS actor, 'heart'::text AS kind, r.target_kind, r.moment_id,
          NULL::text AS body, r.created_at, ${AI_ROLE_EXISTS('r')} AS is_ai, NULL::text AS reply_to,
          NULL::text AS followee_id, NULL::text AS comment_id,
-         NULL::text AS discovery_id, NULL::text AS discovery_title, NULL::text AS discovery_video
+         NULL::text AS discovery_id, NULL::text AS discovery_title, NULL::text AS discovery_video,
+         NULL::text AS discovery_tree_id, NULL::text AS discovery_moment_id, NULL::text AS discovery_source
     FROM lovetree_community_reactions r
    WHERE r.product_id = $1 AND r.kind = 'heart' AND r.share_id IN ${MY_SHARES}
   UNION ALL
   SELECT c.share_id, c.subject_id AS actor, 'comment'::text AS kind, c.target_kind, c.moment_id,
          c.body, c.created_at, ${AI_ROLE_EXISTS('c')} AS is_ai, parent.subject_id AS reply_to,
          NULL::text AS followee_id, c.comment_id,
-         NULL::text AS discovery_id, NULL::text AS discovery_title, NULL::text AS discovery_video
+         NULL::text AS discovery_id, NULL::text AS discovery_title, NULL::text AS discovery_video,
+         NULL::text AS discovery_tree_id, NULL::text AS discovery_moment_id, NULL::text AS discovery_source
     FROM lovetree_community_comments c
     LEFT JOIN lovetree_community_comments parent
       ON parent.product_id=c.product_id AND parent.comment_id=c.parent_id
@@ -46,14 +48,16 @@ const NEWS_SOURCES = `
   SELECT f.share_id, f.subject_id AS actor, 'favorite'::text AS kind, 'tree'::text AS target_kind,
          ''::text AS moment_id, NULL::text AS body, f.created_at, ${AI_ROLE_EXISTS('f')} AS is_ai,
          NULL::text AS reply_to, NULL::text AS followee_id, NULL::text AS comment_id,
-         NULL::text AS discovery_id, NULL::text AS discovery_title, NULL::text AS discovery_video
+         NULL::text AS discovery_id, NULL::text AS discovery_title, NULL::text AS discovery_video,
+         NULL::text AS discovery_tree_id, NULL::text AS discovery_moment_id, NULL::text AS discovery_source
     FROM lovetree_community_favorites f
    WHERE f.product_id = $1 AND f.share_id IN ${MY_SHARES}
   UNION ALL
   SELECT c.share_id, c.subject_id AS actor, 'reply'::text AS kind, c.target_kind, c.moment_id,
          c.body, c.created_at, ${AI_ROLE_EXISTS('c')} AS is_ai, parent.subject_id AS reply_to,
          NULL::text AS followee_id, c.comment_id,
-         NULL::text AS discovery_id, NULL::text AS discovery_title, NULL::text AS discovery_video
+         NULL::text AS discovery_id, NULL::text AS discovery_title, NULL::text AS discovery_video,
+         NULL::text AS discovery_tree_id, NULL::text AS discovery_moment_id, NULL::text AS discovery_source
     FROM lovetree_community_comments c
     JOIN lovetree_community_comments parent
       ON parent.product_id=c.product_id AND parent.comment_id=c.parent_id
@@ -63,14 +67,16 @@ const NEWS_SOURCES = `
   SELECT ''::text AS share_id, f.follower_subject_id AS actor, 'follow'::text AS kind, 'member'::text AS target_kind,
          ''::text AS moment_id, NULL::text AS body, f.created_at, ${AI_ROLE_EXISTS('f', 'follower_subject_id')} AS is_ai,
          NULL::text AS reply_to, f.followee_subject_id AS followee_id, NULL::text AS comment_id,
-         NULL::text AS discovery_id, NULL::text AS discovery_title, NULL::text AS discovery_video
+         NULL::text AS discovery_id, NULL::text AS discovery_title, NULL::text AS discovery_video,
+         NULL::text AS discovery_tree_id, NULL::text AS discovery_moment_id, NULL::text AS discovery_source
     FROM lovetree_community_follows f
    WHERE f.product_id = $1 AND f.followee_subject_id = $2
   UNION ALL
   SELECT ''::text AS share_id, r.subject_id AS actor, 'discovery'::text AS kind, 'discovery'::text AS target_kind,
          ''::text AS moment_id, NULL::text AS body, r.created_at, ${AI_ROLE_EXISTS('r')} AS is_ai,
          NULL::text AS reply_to, d.subject_id AS followee_id, NULL::text AS comment_id,
-         d.discovery_id AS discovery_id, d.title AS discovery_title, d.video_id AS discovery_video
+         d.discovery_id AS discovery_id, d.title AS discovery_title, d.video_id AS discovery_video,
+         d.tree_id AS discovery_tree_id, d.moment_id AS discovery_moment_id, d.source AS discovery_source
     FROM lovetree_v5_discovery_reactions r
     JOIN lovetree_v5_discoveries d ON d.product_id = r.product_id AND d.discovery_id = r.discovery_id
    WHERE r.product_id = $1 AND r.kind = 'fell' AND d.subject_id = $2`;
@@ -124,7 +130,10 @@ function lineSql(hideAi, v51 = false) {
   const discoveryCols = v51 ? `,
        CASE WHEN n.kind = 'discovery' THEN n.discovery_id ELSE '' END AS discovery_id,
        max(n.discovery_title) AS discovery_title,
-       max(n.discovery_video) AS discovery_video` : '';
+       max(n.discovery_video) AS discovery_video,
+       max(CASE WHEN n.kind = 'discovery' THEN n.discovery_tree_id ELSE '' END) AS discovery_tree_id,
+       max(CASE WHEN n.kind = 'discovery' THEN n.discovery_moment_id ELSE '' END) AS discovery_moment_id,
+       max(CASE WHEN n.kind = 'discovery' THEN n.discovery_source ELSE 'link' END) AS discovery_source` : '';
   const discoveryGroup = v51 ? `, CASE WHEN n.kind = 'discovery' THEN n.discovery_id ELSE '' END` : '';
   return `
 WITH news AS (${NEWS_SOURCES})
@@ -206,24 +215,24 @@ export function createMyNewsRepo(base, pool) {
       const {rows} = await pool.query(lineSql(hideAi, v51), [productId, subjectId, limit, JSON.stringify(targets)]);
       return rows.map((row) => {
         const actors = [...new Set(row.actors || [])];
-        const follow = row.kind === 'follow';
+        const follow = row.kind === 'follow', discovery = v51 && row.kind === 'discovery';
         return {
         id: follow ? followNewsLineId(row.follow_actor || actors[0] || '')
-          : v51 && row.kind === 'discovery' ? `discovery|${row.discovery_id || ''}`
+          : discovery ? `discovery|${row.discovery_id || ''}`
           : `${row.day}|${row.kind}|${row.target_kind}|${row.share_id}|${row.moment_id || '-'}`,
         day: row.day,
         kind: row.kind,
         targetKind: row.target_kind,
         shareId: row.share_id,
-        treeId: row.tree_id || '',
-        momentId: row.moment_id || '',
+        treeId: discovery ? (row.discovery_tree_id || '') : (row.tree_id || ''),
+        momentId: discovery ? (row.discovery_moment_id || '') : (row.moment_id || ''),
         count: Number(row.event_count || 0),
         aiCount: Number(row.ai_count || 0),
         lastAt: iso(row.last_at),
         actorSubjectIds: actors,
         lastBody: (row.kind === 'comment' || row.kind === 'reply') ? (row.last_body ?? null) : null,
         commentId: (row.kind === 'comment' || row.kind === 'reply') ? (row.last_comment_id || '') : '',
-        ...(v51 && row.kind === 'discovery' ? {discoveryId: row.discovery_id || '', title: row.discovery_title || '', video: row.discovery_video || ''} : {})
+        ...(discovery ? {discoveryId: row.discovery_id || '', title: row.discovery_title || '', video: row.discovery_video || '', source: row.discovery_source || 'link'} : {})
         };
       });
     },

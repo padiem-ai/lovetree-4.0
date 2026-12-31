@@ -15,10 +15,24 @@ async function call(origin, subject, method, path, body) {
   if (body !== undefined) headers['content-type'] = 'application/json';
   return fetch(new URL(path, origin), { method, headers, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
 }
-async function createDiscovery(origin, subject, { title, videoId, visibility = 'public' }) {
-  const res = await call(origin, subject, 'POST', '/api/v5/discoveries', { source: 'link', videoId, start: 0, end: 12, title, visibility });
+async function createDiscovery(origin, subject, { title, videoId, visibility = 'public', source = 'link', treeId = '', momentId = '' }) {
+  const body = source === 'moment'
+    ? { source: 'moment', treeId, momentId, title, visibility }
+    : { source: 'link', videoId, start: 0, end: 12, title, visibility };
+  const res = await call(origin, subject, 'POST', '/api/v5/discoveries', body);
   assert.equal(res.status, 201);
   return (await res.json()).discovery;
+}
+async function seedTree(origin, subject, treeId, momentId) {
+  const tree = { id: treeId, subject: '나', title: treeId + ' 트리', openView: 'book', coverMomentId: '', coverDesign: '', inbox: false, createdAt: '2026-12-20T00:00:00.000Z', updatedAt: '2026-12-20T00:00:00.000Z', moments: [{ id: momentId, url: 'https://www.youtube.com/watch?v=' + VIDEO_A, title: '영상 제목', startSeconds: 4, endSeconds: 12, note: '', emotion: '', date: '2026-12-20', relation: '', links: [], createdAt: '2026-12-20T00:00:00.000Z', parentId: null }] };
+  const was = await (await call(origin, subject, 'GET', '/api/workspace')).json();
+  const res = await call(origin, subject, 'PATCH', '/api/workspace', { expectedRevision: was.revision ?? 0, clientKey: 'seed-' + treeId + '-' + (was.revision ?? 0), expectedSubject: was.subject ?? subject, trees: { upsert: [tree], remove: [] } });
+  assert.equal(res.status, 200);
+}
+async function dropTree(origin, subject, treeId) {
+  const was = await (await call(origin, subject, 'GET', '/api/workspace')).json();
+  const res = await call(origin, subject, 'PATCH', '/api/workspace', { expectedRevision: was.revision, clientKey: 'drop-' + treeId + '-' + was.revision, expectedSubject: was.subject, trees: { upsert: [], remove: [treeId] } });
+  assert.equal(res.status, 200);
 }
 const react = (origin, subject, discoveryId, on = true) => call(origin, subject, 'POST', '/api/v5/discoveries/' + discoveryId + '/reactions', { kind: 'fell', on });
 const news = async (origin, subject, v51) => (await (await call(origin, subject, 'GET', '/api/community/my-news' + (v51 ? '?v51=1' : ''))).json());
@@ -29,12 +43,13 @@ test('#3376 PostgreSQL 내 소식 쿼리: 5.1 발견 줄은 발견 번호로 묶
   const repo = createMyNewsRepo({}, { query: async (sql) => {
     seen.push(sql);
     if (sql.includes('unread_count')) return { rows: [{ kind: 'discovery', unread_count: 1 }] };
-    return { rows: [{ day: '', kind: 'discovery', target_kind: 'discovery', share_id: '', tree_id: null, moment_id: '', discovery_id: 'disc000000000000000001', discovery_title: '발견 제목', discovery_video: VIDEO_A, event_count: 2, ai_count: 0, last_at: '2026-12-20T00:00:00.000Z', last_body: null, last_comment_id: null, actors: ['b', 'c'] }] };
+    return { rows: [{ day: '', kind: 'discovery', target_kind: 'discovery', share_id: '', tree_id: null, moment_id: '', discovery_id: 'disc000000000000000001', discovery_title: '발견 제목', discovery_video: VIDEO_A, discovery_source: 'moment', discovery_tree_id: 'tree-1', discovery_moment_id: 'mom-1', event_count: 2, ai_count: 0, last_at: '2026-12-20T00:00:00.000Z', last_body: null, last_comment_id: null, actors: ['b', 'c'] }] };
   } });
   const rows = await repo.listMyNewsLines({ productId: 'lovetree', subjectId: 'a', limit: 50, targets: {}, v51: true });
   assert.ok(seen[0].includes('d.discovery_id AS discovery_id') && seen[0].includes('d.title AS discovery_title') && seen[0].includes('d.video_id AS discovery_video'), '이미 있는 발견 표에서 제목·영상 번호·발견 번호를 읽는다');
+  assert.ok(seen[0].includes('d.source AS discovery_source') && seen[0].includes('d.tree_id AS discovery_tree_id') && seen[0].includes('d.moment_id AS discovery_moment_id'), '순간 발견의 트리·순간 번호도 이미 있는 발견 표에서 읽는다');
   assert.ok(seen[0].includes('max(n.discovery_title)') && seen[0].includes("CASE WHEN n.kind = 'discovery' THEN n.discovery_id ELSE '' END"), '발견 번호로 한 줄을 묶는다');
-  assert.deepEqual(rows.map((row) => [row.id, row.discoveryId, row.title, row.video, row.count]), [['discovery|disc000000000000000001', 'disc000000000000000001', '발견 제목', VIDEO_A, 2]]);
+  assert.deepEqual(rows.map((row) => [row.id, row.discoveryId, row.title, row.video, row.count, row.source, row.treeId, row.momentId]), [['discovery|disc000000000000000001', 'disc000000000000000001', '발견 제목', VIDEO_A, 2, 'moment', 'tree-1', 'mom-1']]);
   assert.deepEqual(await repo.unreadNewsByKind({ productId: 'lovetree', subjectId: 'a', after: null, targets: {}, v51: true }), { discovery: 1 });
   assert.ok(seen[1].includes("CASE WHEN n.kind = 'discovery' THEN n.discovery_id ELSE '' END) lines"), '안 읽은 수도 발견 번호로 한 줄을 센다');
   seen.length = 0;
@@ -91,6 +106,55 @@ test('#3376 5.1 발견 반응 소식: 발견 하나에 한 줄, 사람 수·제�
   assert.equal((await call(origin, 'subject-a', 'DELETE', '/api/v5/discoveries/' + A.discoveryId)).status, 200);
   assert.equal((await call(origin, 'subject-a', 'DELETE', '/api/v5/discoveries/' + B.discoveryId)).status, 200);
   assert.deepEqual((await news(origin, 'subject-a', true)).lines.filter((line) => line.kind === 'discovery'), [], '지운 발견의 소식은 없다');
+});
+
+test('#3376 5.1 발견 소식의 순간 주소: 순간에서 만든 발견만 올린 본인에게 트리·순간 번호가 가고, 누르면 그 순간으로 가며 지워졌거나 링크 발견은 종만 닫는다', opts, async (t) => {
+  const server = await startV5Server({ root: SITE, handles: { 'subject-a': 'tester_a', 'subject-b': 'tester_b' } });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  const origin = server.origin;
+  await seedTree(origin, 'subject-a', 'treeA', 'momA');
+  await seedTree(origin, 'subject-a', 'treeB', 'momB');
+  const made = await createDiscovery(origin, 'subject-a', { source: 'moment', treeId: 'treeA', momentId: 'momA', title: '처음 순간 발견' });
+  const gone = await createDiscovery(origin, 'subject-a', { source: 'moment', treeId: 'treeB', momentId: 'momB', title: '지워질 순간 발견' });
+  const link = await createDiscovery(origin, 'subject-a', { title: '링크로 만든 발견', videoId: VIDEO_B });
+  await dropTree(origin, 'subject-a', 'treeB');
+  assert.equal((await react(origin, 'subject-b', made.discoveryId)).status, 200);
+  assert.equal((await react(origin, 'subject-b', gone.discoveryId)).status, 200);
+  assert.equal((await react(origin, 'subject-b', link.discoveryId)).status, 200);
+  const renamed = await call(origin, 'subject-a', 'PUT', '/api/v5/discoveries/' + made.discoveryId, { title: '남아 있는 순간 발견' });
+  assert.equal(renamed.status, 200, '반응 뒤 발견 제목을 고치면 메모리 소식도 새 제목이다');
+
+  const a = await device(browser, origin, { width: 390 }), { p } = a;
+  await a.go('/v51/');
+  await until(p, () => typeof Store === 'object' && document.documentElement.classList.contains('up'));
+  await until(p, () => document.getElementById('bellCount').textContent === '3');
+  const open = async () => { await p.locator('#homeTop #bell').click(); await p.locator('#bellPop .news').first().waitFor(); };
+  // 링크 발견: 종만 닫는다.
+  await open(); await p.locator('#bellPop .news', { hasText: '링크로 만든 발견' }).click();
+  await p.locator('#bellPop').waitFor({ state: 'hidden' });
+  assert.equal(new URL(p.url()).pathname, '/v51/', '링크 발견은 갈 곳이 없어 종만 닫는다');
+  // 지워진 트리의 순간 발견: 종만 닫는다.
+  await open(); await p.locator('#bellPop .news', { hasText: '지워질 순간 발견' }).click();
+  await p.locator('#bellPop').waitFor({ state: 'hidden' });
+  assert.equal(new URL(p.url()).pathname, '/v51/', '지워진 트리의 발견은 종만 닫는다');
+  // 남아 있는 순간 발견: 내 그 트리의 그 순간으로 간다.
+  await open(); await p.locator('#bellPop .news', { hasText: '남아 있는 순간 발견' }).click();
+  await until(p, () => typeof TreePage === 'object' && TreePage.tree?.key === 'treeA' && TreePage.now?.momentKey === 'momA');
+  assert.match(new URL(p.url()).pathname, /\/v51\/tree$/);
+  assert.deepEqual(a.errors, []);
+  await a.ctx.close();
+
+  // 이 두 번호는 발견을 올린 본인(소식 받는 사람)에게만 내려간다.
+  const ownerLines = (await news(origin, 'subject-a', true)).lines.filter((line) => line.kind === 'discovery');
+  const mine = ownerLines.find((line) => line.discoveryId === made.discoveryId), stale = ownerLines.find((line) => line.discoveryId === gone.discoveryId), linked = ownerLines.find((line) => line.discoveryId === link.discoveryId);
+  assert.deepEqual([mine.source, mine.title, mine.treeId, mine.momentId], ['moment', '남아 있는 순간 발견', 'treeA', 'momA'], '순간 발견은 제목·트리·순간 번호를 싣는다');
+  assert.deepEqual([stale.source, stale.treeId, stale.momentId], ['moment', '', ''], '지워진 트리의 순간 발견은 갈 곳 번호가 없다');
+  assert.deepEqual([linked.source, linked.treeId, linked.momentId], ['link', '', ''], '링크 발견에는 갈 곳이 없다');
+  const otherNews = await news(origin, 'subject-b', true);
+  assert.equal(otherNews.lines.some((line) => line.kind === 'discovery'), false, '반응한 사람에게는 올린 사람의 발견 소식·번호가 가지 않는다');
+  const publicView = await (await call(origin, 'subject-b', 'GET', '/api/v5/discoveries/' + made.discoveryId)).json();
+  assert.equal('treeId' in publicView.discovery || 'momentId' in publicView.discovery, false, '공개 발견 응답에는 트리·순간 번호가 없다');
 });
 
 test('#3376 5.1 종: 내 발견에 다른 러비가 빠졌다고 하면 11판 newsFell 문구·영상 그림·한 줄로 보이고, 5의 종은 그대로다', opts, async (t) => {

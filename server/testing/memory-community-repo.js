@@ -728,7 +728,8 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
  // #2840: 팔로우 표(lovetree_community_follows)의 메모리 사본 — 팔로우 저장소가 쓰고 소식이 읽는다.
  noteFollowNews({productId,followerSubjectId,followeeSubjectId,createdAt}){followNews.set(key(productId,followerSubjectId,followeeSubjectId),createdAt);},
  // #3021: 발견 게시물 반응('fell') 소식 — 메모리 사본. PostgreSQL 은 표에서 바로 읽는다.
- noteDiscoveryNews({productId,actor,owner,discoveryId,kind,createdAt,title='',videoId=''}){if(kind==='fell'&&actor!==owner)discoveryNews.set(key(productId,discoveryId,actor),{productId,actor,owner,discoveryId,kind,createdAt,title,videoId});},
+ noteDiscoveryNews({productId,actor,owner,discoveryId,kind,createdAt,title='',videoId='',source='link',treeId='',momentId=''}){if(kind==='fell'&&actor!==owner)discoveryNews.set(key(productId,discoveryId,actor),{productId,actor,owner,discoveryId,kind,createdAt,title,videoId,source,treeId,momentId});},
+ updateDiscoveryNews({productId,discoveryId,title='',videoId='',source='link',treeId='',momentId=''}){for(const row of discoveryNews.values())if(row.productId===productId&&row.discoveryId===discoveryId){row.title=title;row.videoId=videoId;row.source=source;row.treeId=treeId;row.momentId=momentId;}},
  removeDiscoveryNews({productId,actor,discoveryId}){if(actor===undefined){for(const k of [...discoveryNews.keys()]){const row=discoveryNews.get(k);if(row.productId===productId&&row.discoveryId===discoveryId)discoveryNews.delete(k)}}else discoveryNews.delete(key(productId,discoveryId,actor));},
  removeFollowNews({productId,followerSubjectId,followeeSubjectId}){followNews.delete(key(productId,followerSubjectId,followeeSubjectId));},
  async listNewsEvents({productId,subjectId,targets}){
@@ -781,7 +782,7 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
    if(isBlockedPair(productId,subjectId,row.actor)||isPublicSuspendedOwner(productId,row.actor)||pendingDeletions.has(key(productId,row.actor)))continue;
    const actorRole=await role(row.actor);
    if(actorRole===ROLE_TESTER)continue;
-   events.push({shareId:'',actor:row.actor,kind:'discovery',targetKind:'discovery',momentId:'',body:null,createdAt:row.createdAt,treeId:'',ownerId:subjectId,isAi:actorRole===ROLE_AI_CUSTOMER,discoveryId:row.discoveryId,discoveryTitle:row.title||'',discoveryVideo:row.videoId||''});
+   events.push({shareId:'',actor:row.actor,kind:'discovery',targetKind:'discovery',momentId:'',body:null,createdAt:row.createdAt,treeId:'',ownerId:subjectId,isAi:actorRole===ROLE_AI_CUSTOMER,discoveryId:row.discoveryId,discoveryTitle:row.title||'',discoveryVideo:row.videoId||'',discoverySource:row.source||'link',discoveryTreeId:row.treeId||'',discoveryMomentId:row.momentId||''});
   }
   return events;
  },
@@ -804,7 +805,7 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
   for(const event of events){
    const id=newsLineId(event,v51);
    const discovery=v51&&event.kind==='discovery';
-   const line=lines.get(id)??{id,day:discovery?'':seoulDay(event.createdAt),kind:event.kind,targetKind:event.targetKind,shareId:event.shareId,treeId:event.treeId,momentId:event.momentId||'',count:0,aiCount:0,lastAt:event.createdAt,lastBody:null,commentId:'',actorSubjectIds:new Set(),...(discovery?{discoveryId:event.discoveryId,title:event.discoveryTitle||'',video:event.discoveryVideo||''}:{})};
+   const line=lines.get(id)??{id,day:discovery?'':seoulDay(event.createdAt),kind:event.kind,targetKind:event.targetKind,shareId:event.shareId,treeId:discovery?(event.discoveryTreeId||''):event.treeId,momentId:discovery?(event.discoveryMomentId||''):(event.momentId||''),count:0,aiCount:0,lastAt:event.createdAt,lastBody:null,commentId:'',actorSubjectIds:new Set(),...(discovery?{discoveryId:event.discoveryId,title:event.discoveryTitle||'',video:event.discoveryVideo||'',source:event.discoverySource||'link'}:{})};
    line.actorSubjectIds.add(event.actor);
    line.count+=1;
    if(event.isAi)line.aiCount+=1;

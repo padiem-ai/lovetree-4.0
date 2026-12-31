@@ -1354,7 +1354,8 @@ async function http(path,{method='GET',body,retry=true,first=true,headers={},sil
    // #3376 5.1 발견 반응 소식: 11판처럼 사람 수(n)·제목(title)·영상 번호(video)·발견 번호(discoveryId)를 싣는다.
    if(q.v51&&line?.kind==='discovery'){
     out.push({id:String(line.id),kind:'discovery',at:Date.parse(line.lastAt)||Date.now(),read:true,nth,
-     n:Number(line.count)||0,title:String(line.title||''),video:String(line.video||''),discoveryId:String(line.discoveryId||'')});
+     n:Number(line.count)||0,title:String(line.title||''),video:String(line.video||''),discoveryId:String(line.discoveryId||''),
+     source:String(line.source||''),treeId:String(line.treeId||''),momentId:String(line.momentId||'')});
     continue;
    }
    const kind={heart:'like',favorite:'take',comment:'comment',reply:'reply',...(q.v51?{follow:'follow'}:{})}[line?.kind];      // #3213 팔로우 소식은 5.1 만 받는다

@@ -131,7 +131,7 @@ const News=(()=>{
        b.append(t);
        return b
      }
-     const b=LT.button('news'+(fresh(n)?' new':''),'',()=>{hide(false);read(n.ids);if(n.kind==='discovery')return;if(n.kind==='follow'){LT.lovee(n.who);return}const opt={};if(n.momentKey)opt.at=n.momentKey;if((n.kind==='comment'||n.kind==='reply')&&n.commentId)opt.comment=n.commentId;LT.go('/tree?t='+n.treeKey,opt);if(n.momentKey)TreePage.twinkle()});
+     const b=LT.button('news'+(fresh(n)?' new':''),'',()=>{hide(false);read(n.ids);if(n.kind==='discovery'){if(n.source!=='moment')return;const t=n.treeId&&Store.trees.find(x=>x&&x.key===n.treeId);if(t&&n.momentId&&(t.moments||[]).some(m=>m.momentKey===n.momentId)){LT.go('/tree?t='+encodeURIComponent(n.treeId),{at:n.momentId});TreePage.twinkle()}return}if(n.kind==='follow'){LT.lovee(n.who);return}const opt={};if(n.momentKey)opt.at=n.momentKey;if((n.kind==='comment'||n.kind==='reply')&&n.commentId)opt.comment=n.commentId;LT.go('/tree?t='+n.treeKey,opt);if(n.momentKey)TreePage.twinkle()});
      const t=LT.el('span');t.append(LT.el('b','',what[n.kind](n)),LT.el('small','',LT.ago(n.at)));
       const img=n.kind==='follow'?Lovee.avatar(n.who):n.video?LT.pic(LT.el('img'),{id:n.video}):Object.assign(LT.el('img','face'),{src:LT.lemon(n.characterId)});if(img.tagName==='IMG')img.alt='';b.append(img,t);return b
    });
