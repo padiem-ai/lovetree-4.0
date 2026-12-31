@@ -14,11 +14,14 @@ const moving = async (browser, origin, width) => { const ctx = await browser.new
   const p = await ctx.newPage(), errors = []; p.on('pageerror', (e) => errors.push(String(e))); await p.goto(origin + '/auth/login?next=%2Fv51%2F', { waitUntil: 'load' }); await p.waitForFunction(() => typeof Store === 'object' && Store.nick === 'tester_a', null, { timeout: 20000 });
   return { ctx, p, errors, go: (path) => p.goto(origin + path, { waitUntil: 'load' }) }; };
 const world = async (t) => { const server = await startV5Server({ root: SITE }), browser = await launchV5BrowserWithYouTubeFake(() => chromium.launch({ headless: true, args: ['--mute-audio'] })); t.after(async () => { await browser.close(); await server.close(); }); return { server, browser }; };
+// 그림 한 장의 시각을 시험이 정한다: 평소에는 20ms 를 넘지 않고(시험 기계가 바빠도 빠른 기기), 켜면 40ms 씩 벌어진다(느린 기기)
+const frames = () => { const real = window.requestAnimationFrame.bind(window), slow = () => { try { return sessionStorage.getItem('test.slowFrames') === '1'; } catch { return false; } }; let at = 0; window.requestAnimationFrame = (f) => real((t) => f(at = slow() ? Math.max(at, t) + 40 : at ? Math.max(at + 1, Math.min(t, at + 20)) : t)); };
 // 화면이 아는 것: 표시 둘, CSS 값, Motion, 그리고 뒤 흐림을 준 칸에 실제로 걸린 값
 const seen = (p) => p.evaluate(() => { const R = document.documentElement, n = document.body.appendChild(document.createElement('div')); n.style.backdropFilter = 'blur(4px)'; const blur = getComputedStyle(n).backdropFilter; n.remove(); return { lite: R.dataset.lite, slow: R.dataset.slow || '', css: getComputedStyle(R).getPropertyValue('--lite').trim(), phone: window.Motion?.phone, isSlow: window.Motion?.slow, blur }; });
 
 test('#3376 휴대폰에서만 가볍게: 390 에서는 --lite 가 켜져 뒤 흐림이 빠지고, 1366 에서는 꺼져 있다', opts, async (t) => {
   const { server, browser } = await world(t), phone = await device(browser, server.origin, { width: 390 }), pc = await device(browser, server.origin, { width: 1366 });
+  for (const d of [phone, pc]) await d.ctx.addInitScript(frames);
   for (const path of ['/v51/', '/v51/vip/?list=1']) {
     await phone.go(path); await pc.go(path);
     const a = await seen(phone.p), b = await seen(pc.p);
@@ -33,8 +36,7 @@ test('#3376 휴대폰에서만 가볍게: 390 에서는 --lite 가 켜져 뒤 �
 
 test('#3376 느린 휴대폰: 그림 한 장이 24ms 보다 느리면 이번 방문 동안 뒤의 트리를 숨기고 카메라가 짧게 난다. 컴퓨터는 느려도 그대로다', opts, async (t) => {
   const { server, browser } = await world(t), phone = await moving(browser, server.origin, 390), pc = await moving(browser, server.origin, 1366);
-  // 켜면 그림 한 장의 시각이 40ms 씩 벌어진다(느린 기기)
-  for (const d of [phone, pc]) await d.ctx.addInitScript(() => { const real = window.requestAnimationFrame.bind(window), slow = () => { try { return sessionStorage.getItem('test.slowFrames') === '1'; } catch { return false; } }; let at = 0; window.requestAnimationFrame = (f) => real((t) => f(slow() ? (at = Math.max(at, t) + 40) : (at = Math.max(at + 1, t)))); });
+  for (const d of [phone, pc]) await d.ctx.addInitScript(frames);
   const key = await phone.p.evaluate(async (moments) => (await account.save({ name: '가벼운 트리', skin: 'mind', moments })).key, moments());
   // 카메라가 나는 시간: 영상을 틀고(처음) 다음 순간으로 넘길 때
   const flight = async () => {
