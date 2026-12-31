@@ -8,15 +8,16 @@
 const Seen=(()=>{
  const HALF=10*864e5,owner=()=>Store.nick?(ServerApi.subject()||Store.nick):'',place=()=>{const o=owner();return o?'seenTaste.'+o:''};
  const read=()=>{const k=place(),v=k?readJson(k,null):null;return {n:v?.n&&typeof v.n==='object'?v.n:{},m:Array.isArray(v?.m)?v.m:[]}},now=(x,at=Date.now())=>x[0]*Math.pow(.5,(at-x[1])/HALF);
- let timer=0,wait='';
- const cancel=()=>{clearTimeout(timer);timer=0;wait=''};
+ let timer=0,wait='',held=null;      // held: 지금 보고 있고 아직 적지 않은 순간
+ const cancel=()=>{clearTimeout(timer);timer=0;wait='';held=null};
  const put=(d,k)=>{const at=Date.now(),x=d.n[k];d.n[k]=[Math.round(((x?now(x,at):0)+1)*100)/100,at]};
  const off=()=>readLocal('seenOff')==='1';
  function keep(d){const k=place();if(!k)return;for(const key of Object.keys(d.n))if(now(d.n[key])<.3)delete d.n[key];storeLocal(k,JSON.stringify({n:d.n,m:d.m.slice(0,80)}))}
  function clear(){cancel();const k=place();if(k)storeLocal(k,null)}
  function add(m,t){if(off()||!place()||!m||m.out||!m.id)return;const d=read(),old=d.m.find(x=>x[0]===m.id);if(old&&Date.now()-old[1]<18e5)return;d.m=[[m.id,Date.now()],...d.m.filter(x=>x[0]!==m.id)];const tt=t||{};for(const p of new Set([...People.of(m),...People.wide(m,tt)]))put(d,'p:'+p);for(const f of TASTE_DATA.fields)if(Taste.fits('f:'+f,m,tt))put(d,'f:'+f);keep(d)}
- function look(m,t){const who=owner();if(!who||!m||m.out||!m.id){cancel();return}if(m.id===wait)return;cancel();wait=m.id;timer=setTimeout(()=>{timer=0;if(wait!==m.id)return;wait='';if(document.hidden||off()||owner()!==who)return;add(m,t||{})},6000)}
- addEventListener('visibilitychange',()=>{if(document.hidden)cancel()});
+ function look(m,t){const who=owner();if(!who||!m||m.out||!m.id){cancel();return}if(m.id===wait)return;cancel();held=[m,t,who];if(document.hidden)return;wait=m.id;timer=setTimeout(()=>{if(wait!==m.id)return;cancel();if(document.hidden||off()||owner()!==who)return;add(m,t||{})},6000)}
+ // 창을 가리면 세던 것을 멈추고, 돌아오면 그때 보고 있는 순간의 6초를 처음부터 다시 센다. 그 사이에 떠났거나 껐거나 나갔으면 held 가 비어 있다
+ document.addEventListener('visibilitychange',()=>{if(document.hidden){clearTimeout(timer);timer=0;wait='';return}if(!held)return;const [m,t,who]=held;if(off()||owner()!==who)cancel();else look(m,t)});
  addEventListener('pagehide',cancel);
  addEventListener('lt:screen',cancel);      // 다른 화면으로 가기(app.js show)
  addEventListener('lt:left',cancel);        // 로그아웃(keep.js forget)

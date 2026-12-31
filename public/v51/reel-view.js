@@ -506,7 +506,7 @@ export function view({names,lent}){
    if(e.key==='Escape'&&open){shut();return}
    const d={ArrowDown:1,ArrowRight:1,PageDown:1,ArrowUp:-1,ArrowLeft:-1,PageUp:-1}[e.key];if(!d||e.target.closest?.('#rlPanel,#rlMemo'))return;e.preventDefault();step(d)
  });
- document.addEventListener('visibilitychange',()=>{if(page.hidden)return;if(document.hidden){Seen.cancel();film.pause()}else if(!Planting.on)film.resume()});
+ document.addEventListener('visibilitychange',()=>{if(page.hidden)return;if(document.hidden)film.pause();else if(!Planting.on)film.resume()});
  return {
    async draw(to=null){
      const mark=++turn,keep=list.length&&!to?now():null;loud=loud&&!!navigator.userActivation?.hasBeenActive;
