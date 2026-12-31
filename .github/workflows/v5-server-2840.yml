@@ -71,7 +71,7 @@ permissions:
 # 묶음 스물여덟: 시험 파일을 겹치지 않게 나눠, 묶음마다 파일 둘을 동시에 돌린다(--test-concurrency=2). 이 파일에는 시험 파일 이름을 적지 않는다 — 묶음 번호만 넘기고,
 # 어느 파일이 어느 묶음에서 도는지는 tools/ci/v5-batches.mjs 가 표(tools/ci/v5-batches.json)로 정한다.
 # 표에 없는 새 시험 파일은 그 도구가 가장 가벼운 묶음에 넣는다. 그래서 새 시험 파일을 더하는 PR 은 이 파일을 고치지 않는다.
-# 묶음마다 7분 한도 안에 든다. 4분을 넘으면 검사 요약에 알린다(tests/ci-test-coverage.test.mjs 가 빠짐과 겹침, 묶음 번호를 잡는다).
+# 묶음마다 7분 한도 안에 든다. 4분 반을 넘으면 검사 요약에 알린다(tests/ci-test-coverage.test.mjs 가 빠짐과 겹침, 묶음 번호를 잡는다).
 jobs:
   v5-server-2840:
     name: 러브트리 5 서버 연결 화면
