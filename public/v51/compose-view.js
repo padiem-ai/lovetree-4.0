@@ -238,7 +238,7 @@ export function view(){
  const read=raw=>parseVideo(raw)||(give?undefined:Tik51()?.parse(raw));
  let wrongSaid=false;
  const otherSite=raw=>/^(https?:\/\/|www\.)|\.(com|kr|net|tv)\//i.test(raw)&&!/youtu|tiktok/i.test(raw);
- function wrongLink(){const raw=$('address').value.trim();if(!raw||read(raw))return;if(otherSite(raw)&&!give){wrongSaid=true;tell('site');return}wrongSaid=true;tell('link')}
+ function wrongLink(){const raw=$('address').value.trim();if(!raw||read(raw))return;if(otherSite(raw)&&film&&!give){wrongSaid=true;tell('site');return}wrongSaid=true;tell('link')}
  // 영상 제목은 자르지 않고 저장한다(#3209). 줄여 보이는 것은 보이는 곳이 한다.
  const clean=raw=>String(raw||'').replace(/\s+/g,' ').trim();
  const title=()=>clean(isTik(film)?film.media?.title:deck.player?.getVideoData?.()?.title);
@@ -248,7 +248,7 @@ export function view(){
  async function load(saved=null){
    const v=saved||read($('address').value);
    // 주소를 고치는 중에는 보던 영상을 그대로 둔다.
-   if(!v){const raw=$('address').value.trim();if(otherSite(raw)&&!give){wrongSaid=true;tell('site')}else if(!film){tell('');$('address').toggleAttribute('aria-invalid',!!raw)}return}
+   if(!v){const raw=$('address').value.trim();if(otherSite(raw)&&film&&!give){wrongSaid=true;tell('site')}else if(!film){tell('');$('address').toggleAttribute('aria-invalid',!!raw)}return}
    tell('');
    if(!saved&&editing>=0&&!$('detail').hidden&&draft&&touched()){if(!await save())return}      // 다른 링크를 넣어도 적던 것은 남긴다
    if(!saved&&editing>=0)unedit();
