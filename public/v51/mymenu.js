@@ -1,6 +1,7 @@
 'use strict';
 // 러브트리 5.1 내 메뉴 · 설정 · 도움말 · 공지사항 · 사용법: 확정 디자인 v7.12 의 mymenu.js 그대로이고 자료만 우리 서버에 잇는다(#3213).
-// 포인트 칸은 숨겨 둔다. 사진이 움직이게 · AI 에게 내 메모 보여 주기는 5.1 에 기능이 없어 스위치를 두지 않는다.
+// 포인트 칸은 숨겨 둔다. AI 에게 내 메모 보여 주기는 개인정보 때문에 넣지 않는다.
+// [재생]의 [움직임과 하트 효과] · [사진이 움직이게]는 calm.js 에서 이어 받는다.
 const Notices=(()=>{
  // 소식은 디자인 v7.12 의 글이다. 새 글은 맨 위에 한 줄 더한다(글은 ko.js 의 nt51_번호). 5.1 에 아직 없는 기능의 소식은 넣지 않는다.
  const {el,button}=LT,LIST=[
@@ -211,6 +212,7 @@ const Mine=(()=>{
  const KO={screen:'화면',memo:'속마음',light:'밝기',pal:'AI 와 친구',record:'취향과 기록',near:'체험',land:'나라',lang:'언어와 안내',landSay:'내 나라',fans:'나를 팔로우',follow:'내가 팔로우',liked:'공감 누른 순간',said:'내가 쓴 댓글'},ko=(k,old)=>Lang.now==='ko'&&KO[k]||T(old);
  const SETS=[['screen','settings'],['open','setOpen'],['play','setPlay'],['pal','setPal'],['memo','note'],['record','taste_title'],['near','menuNear'],['land','country'],['news','alerts'],['safe','sf_title'],['lang','language']];
  const pick=(text,s)=>{const c=el('div','mnPick');c.append(el('span','',text),s);return c};
+ const tuned=(b,k)=>{b.dataset[k]='';return b};
  // 댓글 보기: 트리 · 순간과 같은 네 가지, 같은 기억(talkwide.js)
  const talk=()=>{const c=el('div','mnPick mnTalk');c.append(el('span','',TalkWay.SEE),TalkWay.menu());return c};
  const SET={
@@ -221,7 +223,7 @@ const Mine=(()=>{
    return [card(w,pick(ko('light','light'),seg(ko('light','light'),[['light',say('mnLight','light')],['dark',say('mnDark','dark')]],document.documentElement.dataset.theme==='light'?'light':'dark',k=>LT.light(k))))]
   },
   open:()=>[card(pick(T('setNewTree'),seg(T('setNewTree'),[['0',T('onlyMe')],['1',T('setAll')]],readLocal('newOpen')==='1'?'1':'0',k=>storeLocal('newOpen',k))))],
-  play:()=>[card(more(m=>m.shortsRow(seg)),sw(T('setAuto'),readLocal('auto')!=='0',auto),talk(),sw(T('setTouch'),Sound.on,v=>Sound.set(v)),more(m=>m.sayRow()),more(m=>m.backRow()),sw(T('mine51_sound'),Volume.now>0,loud))],
+  play:()=>[card(more(m=>m.shortsRow(seg)),sw(T('setAuto'),readLocal('auto')!=='0',auto),talk(),sw(T('setTouch'),Sound.on,v=>Sound.set(v)),tuned(sw('움직임과 하트 효과',!Motion.calm,v=>Motion.set(!v)),'motion'),more(m=>m.sayRow()),more(m=>m.backRow()),sw(T('mine51_sound'),Volume.now>0,loud),tuned(sw('사진이 움직이게',Live.on,v=>Live.set(v)),'live'))],
   pal:()=>[card(sw(T('mine51_walk'),!palResting()&&readLocal('limoRest')!=='1',walk),sw(T('setPal'),readLocal('limoOut')!=='0',v=>{storeLocal('limoOut',v?'1':'0');globalThis.Limo51?.out()}))],
   memo:()=>[memoSettings()],
   record:()=>[card(more(m=>m.record(li,away,sw).slice(1)))],

@@ -257,6 +257,7 @@
 | `lt72.auto`, `lt72.shuffle`, `lt72.strip`, `lt72.treeView`, `lt72.treesLook`, `lt72.flow`, `lt72.mapMove`, `lt72.lpLight`, `lt72.plotSort`, `lt72.spaceSort`, `lt72.storyCover`, `lt72.storyPace`, `lt72.storyLook`, `lt72.reelMemo`, `lt72.memoLast`, `lt.wallSet` | 보기와 재생 설정 |
 | `lt72.newOpen`, `lt72.news`, `lt72.newsOff` | 새 트리 공개 기본값, 소식 설정 |
 | `lt72.composePlay` | 담기 창에서 주소를 넣으면 바로 재생할지(처음은 켜짐). 끄면 그 기기에만 0 으로 남긴다 |
+| `lt72.calm`, `lt72.live` | 설정의 [재생]에서 움직임과 하트 효과를 줄일지, 트리의 사진을 살짝 움직이게 할지 고른 것. 이 기기에만 남고 서버로 보내지 않음. 기기에서 움직임 줄이기를 켜 두면 두 스위치와 상관없이 움직임은 줄인 채로 둠 |
 | `lt72.fx`, `lt72.vol`, `lt72.volWas`, `lt72.cheerFx` | 소리 설정. 축하 화면의 소리는 처음 꺼져 있고, 켜면 이 브라우저만 기억합니다. 전체 소리와는 따로입니다 |
 | `lt72.askSide`, `lt72.limoSpot`, `lt72.limoOut`, `lt72.limoRest`, `lt72.pal2.…`, `lt72.brandPin`, `lt72.brandLast`, `lt72.brandBag` | 도우미 창과 친구 캐릭터의 자리와 설정 |
 | `lt72.seen.…` | [순간]의 이어 보기와 [최근 본]에 쓰는 것: 6초 넘게 본 영상의 번호와 본 때, 여든 개까지. 회원마다 따로 두고 서버로 보내지 않음. [최근 본 것 지우기]나 로그아웃하면 삭제 |
