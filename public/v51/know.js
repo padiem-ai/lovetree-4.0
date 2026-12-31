@@ -71,7 +71,7 @@ window.Know=(()=>{
   return null}
  const none=()=>({text:'이 물음의 답은 아직 없어요.',links:[]});
  let turn=0;function panel(host,o){
-  const w=el('div','know'),log=el('div','knLog'),form=el('form','knForm'),inp=el('input',''),go=el('button','','↑');w.append(log,form);form.append(inp,go);go.type='submit';go.ariaLabel='보내기';inp.type='text';inp.maxLength=60;inp.placeholder=inp.ariaLabel=T('ak_ph');inp.autocomplete='off';host.replaceChildren(w);log.setAttribute('aria-live','polite');
+  const w=el('div','know'),log=el('div','knLog'),form=el('form','knForm'),inp=el('input',''),go=el('button','','↑');w.append(log,form);form.append(inp,go);go.type='submit';go.ariaLabel='보내기';inp.type='text';inp.maxLength=60;inp.placeholder=inp.ariaLabel='무엇이든 물어보세요';inp.autocomplete='off';host.replaceChildren(w);log.setAttribute('aria-live','polite');
   const people=[...(o.who||[])],asked=new Set(),low=()=>{for(let p=w.parentElement,k=0;p&&k<5;p=p.parentElement,k++)if(p.scrollHeight>p.clientHeight+2&&/auto|scroll/.test(getComputedStyle(p).overflowY)){p.scrollTop=p.scrollHeight;break}window.dispatchEvent(new Event('resize'))};
   const fill=(node,t)=>{node.replaceChildren();for(const raw of t.split('\n')){const p=el('p','');for(const x of raw.split(/(\*\*[^*]+\*\*)/))p.append(/^\*\*/.test(x)&&x.length>4?el('b','',x.slice(2,-2)):x);node.append(p)}};
   async function say(q,job){const my=++turn;log.querySelectorAll('.knAsk').forEach(x=>x.remove());log.append(el('p','knMe',q));
