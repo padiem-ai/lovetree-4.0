@@ -17,4 +17,4 @@ test('#3376 공연 목록에 남은 이동 안내의 장식은 멈추고 사라�
     const visibility=await tip.evaluate(n=>{const a=n.getAnimations()[0];a.pause();a.currentTime=8999;const before=getComputedStyle(n).visibility;a.currentTime=9002;return [before,getComputedStyle(n).visibility]});
     assert.deepEqual(visibility,['visible','hidden']);
   } finally { await ctx.close(); }
-});\n
+});
