@@ -19,17 +19,16 @@ export const sitAt = async (p, i, seat, blind) => {
 };
 export const follow = async (p) => { await p.locator('#more').click(); await p.locator('#dance9').click(); await p.waitForURL(/\/v51\/dance\//); };
 export const opened = (p) => until(p, () => !document.getElementById('lkGo').hidden && !document.getElementById('lkBar').hidden || document.getElementById('say').textContent.startsWith('링크로 배우기는 컴퓨터에서'));
-// 휴대폰에서는 잠시 뒤 단추가 숨는다. 숨었으면 화면을 두드려 부르고 누른다
+// 휴대폰에서는 잠시 뒤 단추가 숨는다. 숨었으면 화면을 두드려 부르고, 그 자리에서 [이전]이 정말 눌리는 때에 누른다(느린 컴퓨터에서는 보고 누르는 사이에 다시 숨는다)
 export const leave = async (p) => {
   if (await p.locator('#lkX').isVisible()) await p.locator('#lkX').click();
-  const back = () => new URL(p.url()).pathname === '/v51/vip/';
-  for (let n = 1; !back(); n += 1) {
-    if (await p.evaluate(() => document.body?.classList.contains('quiet9')).catch(() => false)) await p.locator('#cv').click({ position: { x: 60, y: 200 }, timeout: 2500 }).catch(() => {});
-    try { await p.locator('header > #out.ch').click({ timeout: 2500 }); } catch (e) { if (n === 5 && !back()) throw e; }
-    await p.waitForURL(/\/v51\/vip\//, { timeout: 5000, waitUntil: 'commit' }).catch((e) => { if (n === 5) throw e; });
+  for (let n = 1; ; n += 1) {
+    if (await p.evaluate(() => document.body.classList.contains('quiet9'))) await p.locator('#cv').click({ position: { x: 60, y: 200 } });
+    const hit = await p.evaluate(() => { const b = document.querySelector('header > #out.ch'), r = b.getBoundingClientRect(); if (document.body.classList.contains('quiet9') || document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) !== b) return false; setTimeout(() => b.click()); return true; });
+    if (hit) break; if (n === 20) throw new Error('[이전]을 누를 수 없다'); await p.waitForTimeout(100);
   }
   await p.waitForURL(/\/v51\/vip\//);
 };
 export const UP = DATA.findIndex((m) => !m.종류 && members(m).some((s) => s.id === 'xzHpZNzoxl0')), UPS = 'f' + members(DATA[UP]).findIndex((s) => s.id === 'xzHpZNzoxl0');
-// 두 화면 크기를 함께
-export const both = (name, run) => test(name, opts(200000), async (t) => { const { browser, origin } = await start(t); await Promise.all(SIZES.map((size) => run(browser, origin, size))); });
+// 두 화면 크기에서 차례로
+export const both = (name, run) => { for (const size of SIZES) test(name + ' ' + size[0], opts(150000), async (t) => { const { browser, origin } = await start(t); await run(browser, origin, size); }); };
