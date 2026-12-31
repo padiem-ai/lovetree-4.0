@@ -439,7 +439,8 @@ const LT=(()=>{
    if(!Store.nick)toast(T(why==='cancel'?'loginCancelled':'loginFailed'),[T('logIn'),()=>login()])
  }
  async function begin(appearance){
-   Places.mount();paintLight();   if(history.state?.compose||history.state?.big||history.state?.arcade)history.replaceState({inside:!!history.state.inside&&!history.state.root},'',location.href);
+   Places.mount();paintLight();new MutationObserver(paintLight).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});      // 체험 화면이 불을 꺼도 해 · 달 단추가 지금 밝기를 따른다(디자인 11판 app.js)
+   if(history.state?.compose||history.state?.big||history.state?.arcade)history.replaceState({inside:!!history.state.inside&&!history.state.root},'',location.href);
    let pending=false;
    // 대문 꾸밈과 회원 확인은 함께 시작하되, 둘 다 끝나기 전에는 화면을 열지 않는다.
    const loaded=Store.load().catch(e=>{

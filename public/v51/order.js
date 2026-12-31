@@ -6,6 +6,7 @@ const Order51=(()=>{
  const {el,button}=LT,{glyphs,tints,mood,feelName,feelWord,first,word,more,FEELS,ETC}=Feel51,WAYS=['put','day','feel'],here=new Map(),NONE=5;
  // 문구 열쇠는 통째로 적는다(사전에 있는지 시험이 본다).
  const LONG={put:'ord_put',day:'ord_day',feel:'ord_feel'},SHORT={put:'ordNow_put',day:'ordNow_day',feel:'ordNow_feel'};
+ const kept=()=>wide()||Lang.now==='ko';      // 디자인 11판은 휴대폰에서도 [놓은 순서]라 적는다
  const idOf=t=>t?.key||t?.name||'',own=t=>!!t&&!!t.mine&&!t.mix,lang=()=>document.documentElement.lang||undefined;
  // 모양을 고르지 않은 트리(server-api 의 skinFree): 순간 15개까지 벚꽃, 16개부터 나무. 고른 모양은 그대로.
  const skin=t=>t?.skinFree?(Math.max(t.moments.length,t.shelf&&t.n||0)>15?'love':'blossom'):t?.skin||'mind';
@@ -34,7 +35,7 @@ const Order51=(()=>{
  let menu=null,from=null;
  // 넓은 화면의 큰 지도 아래줄에도 같은 순서 단추가 선다(디자인 v7.12 의 calm.js·feel.js). 한 벌의 창을 쓰므로 자리만 따로 받는다.
  const extra=[];
- function paintExtra(w){for(const e of extra){const k=wide()&&w==='put'?T('tw_put'):T(SHORT[w]);e.replaceChildren(k,el('b','odMore',wide()?'':'▾'));e.lastChild.setAttribute('aria-hidden','true');if(wide())e.lastChild.innerHTML=TreeWide.DOWN;e.ariaLabel=T('ordName')+' · '+(wide()&&w==='put'?T('tw_putLong'):T(LONG[w]));e.setAttribute('aria-expanded',String(from===e))}for(let i=extra.length-1;i>=0;i--)if(!extra[i].isConnected)extra.splice(i,1)}
+ function paintExtra(w){for(const e of extra){const k=kept()&&w==='put'?T('tw_put'):T(SHORT[w]);e.replaceChildren(k,el('b','odMore',wide()?'':'▾'));e.lastChild.setAttribute('aria-hidden','true');if(wide())e.lastChild.innerHTML=TreeWide.DOWN;e.ariaLabel=T('ordName')+' · '+(kept()&&w==='put'?T('tw_putLong'):T(LONG[w]));e.setAttribute('aria-expanded',String(from===e))}for(let i=extra.length-1;i>=0;i--)if(!extra[i].isConnected)extra.splice(i,1)}
  function shut(back=false){if(!menu)return;const a=from;menu.remove();menu=null;from=null;a.setAttribute('aria-expanded','false');for(const e of extra)e.setAttribute('aria-expanded','false');if(back)a.focus({preventScroll:true})}
  // 넓은 화면(treewide.js): 느낌은 이름 옆에, 보는 순서는 느낌 줄의 맨 앞에 선다. 좁은 화면에서는 이 한 줄로 돌아온다.
  function fit(v,bar){shut();if(v){$('seeLine').after(feel);bar.prepend(go);go.classList.add('ordGo')}else{when.after(feel,go);go.classList.remove('ordGo')}}
@@ -78,7 +79,7 @@ const Order51=(()=>{
  const choice=(text,on,act,k=NONE)=>{const b=button('',text,()=>{shut(true);act()});b.type='button';if(k<NONE)b.prepend(dot(k));b.setAttribute('aria-pressed',String(on));return b};
  function ways(at=go){
   const t=TreePage.tree;if(!t)return;const cur=way(t);
-  pop(at,T('ordName'),able(t).map(w=>choice(wide()&&w==='put'?T('tw_putLong'):T(LONG[w]),w===cur,()=>{
+  pop(at,T('ordName'),able(t).map(w=>choice(kept()&&w==='put'?T('tw_putLong'):T(LONG[w]),w===cur,()=>{
    if(TreePage.tree!==t)return;if(wide()&&w==='feel'){sequence(t,at);return}if(w===cur)return;here.set(idOf(t),w);if(own(t))TreePage.look({seeOrder:w});TreePage.repaint()
   })))
  }
@@ -132,8 +133,8 @@ const Order51=(()=>{
   feel.replaceChildren(...(k<NONE?[dot(k),feelWord(m)]:[T('feelPick')]));feel.ariaLabel=mine?LT.list(T('feelPick'),k<NONE?feelWord(m):''):feelWord(m);
   if(mine&&wide())feel.insertAdjacentHTML('beforeend',TreeWide.DOWN);
   if(mine)feel.setAttribute('aria-expanded',String(from===feel));else feel.removeAttribute('aria-expanded');
-  go.hidden=some.length<2||t.moments.length<2;go.replaceChildren(wide()&&w==='put'?T('tw_put'):T(SHORT[w]),el('b','odMore',wide()?'':'▾'));go.lastChild.setAttribute('aria-hidden','true');if(wide())go.lastChild.innerHTML=TreeWide.DOWN;      // 기호는 따로 둔다: 사전의 글이 한 덩어리로 남아야 번역을 기다리는 글로 센다
-  go.ariaLabel=T('ordName')+' · '+(wide()&&w==='put'?T('tw_putLong'):T(LONG[w]));go.setAttribute('aria-expanded',String(from===go));paintExtra(w);
+  go.hidden=some.length<2||t.moments.length<2;go.replaceChildren(kept()&&w==='put'?T('tw_put'):T(SHORT[w]),el('b','odMore',wide()?'':'▾'));go.lastChild.setAttribute('aria-hidden','true');if(wide())go.lastChild.innerHTML=TreeWide.DOWN;      // 기호는 따로 둔다: 사전의 글이 한 덩어리로 남아야 번역을 기다리는 글로 센다
+  go.ariaLabel=T('ordName')+' · '+(kept()&&w==='put'?T('tw_putLong'):T(LONG[w]));go.setAttribute('aria-expanded',String(from===go));paintExtra(w);
   const say=tried?T('triedNote'):'';if(note.textContent!==say)note.textContent=say;note.hidden=!tried;
   const lists=typeof Playlist==='object'&&Playlist.paint(t);if(lists&&!row.contains(Playlist.chips[0]))note.before(...Playlist.chips);      // #3105 목록에 담기 · 빼기(playlist.js)
   row.hidden=when.hidden&&feel.hidden&&go.hidden&&note.hidden&&!lists;marks()

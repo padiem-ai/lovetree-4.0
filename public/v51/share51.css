@@ -22,12 +22,13 @@
 #shareMore button[hidden]{display:none}
 #shareMore i{width:36px;height:36px}
 #share.busy #shareMore{opacity:.4;pointer-events:none}
-/* 놀이의 두 단추는 한 줄에 둔다. 취소 등 다른 조작이 보일 때는 기존 줄을 지킨다. */
+/* [블로그에 붙이기]와 [이미지로 저장]은 한 줄에 나란히(디자인 11판 pocket.css). [공유 취소]는 그 아래 한 줄을 쓴다 */
 @media(min-width:360px){
- #share.playShare #shareMore:not(:has([data-share=revoke]:not([hidden]))){grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
- #share.playShare #shareMore:not(:has([data-share=revoke]:not([hidden]))) button{width:100%;height:48px;gap:7px;padding:0 6px;border-radius:24px;background:var(--surface);font-size:14.5px;white-space:nowrap}
- #share.playShare #shareMore:not(:has([data-share=revoke]:not([hidden]))) i{width:22px;height:22px;background:none}
- #share.playShare #shareMore:not(:has([data-share=revoke]:not([hidden]))) svg{width:19px;height:19px}
+ #share #shareMore{grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+ #share #shareMore button:not([data-share=revoke]){width:100%;height:48px;gap:7px;padding:0 6px;border-radius:24px;background:var(--surface);font-size:14.5px;white-space:nowrap}
+ #share #shareMore button:not([data-share=revoke]) i{width:22px;height:22px;background:none}
+ #share #shareMore button:not([data-share=revoke]) svg{width:19px;height:19px}
+ #share #shareMore [data-share=revoke]{grid-column:1/-1}
 }
 @media(max-width:560px){#share.playShare{margin-inline:auto}}
 #share.playShare .x{right:11px;top:11px}
@@ -59,6 +60,7 @@
 #shareTake b{font-size:15px;font-weight:800;letter-spacing:-.04em;text-align:left}
 #shareTake span{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 #shareTake button{min-height:46px;border-radius:14px;font-size:15.5px;font-weight:760}
+#shareTake :is(#takeNow,#takeAll){background:var(--sheet,var(--bg));color:var(--ink);border:1px solid color-mix(in srgb,var(--ink) 12%,transparent);box-shadow:none}
 #share.busy #shareTake{opacity:.4;pointer-events:none}
 /* #3376 블로그에 붙이기: 코드 복사(글 안에서) · 주소 복사(그림 카드). 값은 디자인 11판 hub.css 그대로다 */
 dialog#blogBox{width:min(480px,94vw);max-width:none;max-height:92dvh;box-sizing:border-box;padding:0 24px 26px;border:0;border-radius:28px;background:var(--bg);color:var(--ink);letter-spacing:-.04em;text-align:left}

@@ -110,7 +110,7 @@ const Detail=(()=>{
   const lack=ease?ease.feelLeft(t):0,key=[n,n[Feel51.ETC],only,id,t.moments.length,lack,Feel51.glyphs.map((_,f)=>feelName(f))].join('|');
   if(sig===key){feelBar.hidden=t.moments.length<3;return}
   sig=key;feelBar.hidden=t.moments.length<3;feelBar.ariaLabel=T('ordName');
-  const some=Feel51.FEELS.filter(f=>n[f]).length,w=Order51.way(t),k={day:['ordNow_day','ord_day'],feel:['ordNow_feel','ord_feel'],put:['ordNow_put','ord_put']}[w],ord=LT.button('','',()=>now.api.ways?.(ord));
+  const some=Feel51.FEELS.filter(f=>n[f]).length,w=Order51.way(t),k={day:['ordNow_day','ord_day'],feel:['ordNow_feel','ord_feel'],put:Lang.now==='ko'?['tw_put','tw_putLong']:['ordNow_put','ord_put']}[w],ord=LT.button('','',()=>now.api.ways?.(ord));
   ord.type='button';ord.className='ordGo';ord.replaceChildren(T(k[0]),LT.el('b','odMore',''));ord.lastChild.setAttribute('aria-hidden','true');ord.lastChild.innerHTML=TreeWide.DOWN;
   ord.ariaLabel=T('ordName')+' '+T(k[1]);ord.setAttribute('aria-expanded','false');if(now.api.bind)Order51.bind(ord);
   feelBar.replaceChildren(ord,...(some<2?[]:[-1,...Feel51.FEELS]).filter(f=>f===-1||n[f]).map(f=>{

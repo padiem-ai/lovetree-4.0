@@ -15,7 +15,7 @@ const SET=(()=>{let v={};try{v=JSON.parse(localStorage.getItem('lt.wallSet')||'{
 const keepSet=()=>{try{localStorage.setItem('lt.wallSet',JSON.stringify(SET))}catch{}};
 export function draw(host,tree,o){
  const items=tree.items,n=items.length,sel=Math.max(0,Math.min(n-1,o.selected||0)),cast=!!o.cast&&!pocket(o.mode);      // 휴대폰의 트리 화면에서는 재생기가 벽 밖의 카드에 있다(pocket51.js)
- const start=n>MOST?Math.min(n-MOST,Math.floor(sel/MOST)*MOST):0,full=o.mode==='full',base=Math.min(MOST,n),count=full?Math.max(base,Math.min(MOST,SET.count)):base;
+ const start=n>MOST?Math.min(n-MOST,Math.floor(sel/MOST)*MOST):0,full=o.mode==='full',base=Math.min(MOST,n),LITE=!!window.Motion?.phone,count=full?Math.max(base,Math.min(MOST,SET.count)):base;      // LITE: 휴대폰은 가볍게 그린다(디자인 11판 wall.js). 카드 수는 ⚙ 설정대로 둔다
  const pcw=wide(),sign=[tree.key||tree.title,n,items.map(m=>m.momentKey).join(),o.mode,cast,start,count,pcw].join('|');      // pcw: 폭 761px 이상(디자인 v7.12) — [배경 · 모양] · [한눈에 보기] · [화면 가득]
  const live=host._wall;if(live&&live.sign===sign&&live.alive()){live.opt=o;live.pick(sel);return}
  live?.stop();
@@ -135,6 +135,7 @@ export function draw(host,tree,o){
   yaw+=(targetYaw+idle-yaw)*.075;pitch+=(targetPitch-pitch)*.075;keep.yaw=yaw;keep.pitch=pitch;
   if(settle&&performance.now()>settle&&Math.hypot(vX,vY)<.002){settle=0;const f=front();if(f&&f.i!==selected){if(autoOff())nav(f.i);else me.opt.onPick?.(f.i)}}
   const live=!!host.cast?.on,flatTo=pcw&&host.wallFlat?1:0;flatK+=(flatTo-flatK)*.12;if(Math.abs(flatTo-flatK)<.002)flatK=flatTo;
+  if(LITE&&frame%2&&!dragging)return;      // 휴대폰은 두 장에 한 번 그린다
   // 한눈에 보기: 가장 크게 들어가는 줄 수를 고른다
   let row=1,cw=0,rh=0;const all=Math.min(count,base);if(flatK>0){const iw=W-32,ih=(full&&!document.fullscreenElement?Math.min(H,innerHeight-235):H)-96;let best=0;      // 235: 디자인의 전체 보기에서 판 밖(머리줄 · 게이지 · 아래 줄)이 쓰는 높이. 아래 줄이 없어 판이 더 높아도 칸 수와 크기는 디자인과 같다
    for(let c=2;c<=Math.min(16,all);c++){const w=Math.min(iw/c,ih/Math.ceil(all/c)*1.55);if(w>best){best=w;row=c}}cw=best;rh=best/1.55}
@@ -146,11 +147,11 @@ export function draw(host,tree,o){
    const shape=full?SET.shape:0;let bw=(phone?112:156)*fit*[1,.82,.68][shape],bh=bw/[1.55,1,.68][shape];if(!full){bw*=1;bh*=1}if(big){if(tight){bh=Math.min(tall?356:200,H-76);bw=tall?bh*9/16:bh*16/9}else if(tall){bw=200;bh=356}else{bw=356;bh=200}}else if(!pcw&&!phoneSmall(me.opt.mode,H)){bw=Math.max(44,bw);bh=Math.max(44,bh)}
    let scale=big?1:Math.max(.3,per*(.76+depth*.24))*(on?1.16:1),minO=(100-DEPTH)/100,opacity=big?1:minO+depth*(1-minO),blur=big?0:Math.max(0,(1-depth)*1.45-.25),tilt=big?0:((k*29)%24-12)+Math.sin(frame*.004+k)*1.8;
    if(flatK>0){const r=Math.floor(k/row),c=k%row,last=r===rows-1?all-r*row:row,gx=W/2+(c-(last-1)/2)*cw,gy=64+(H-96-rows*rh)/2+(r+.5)*rh,s2=big?1:Math.min(cw*.92/bw,rh*.92/bh),q=flatK;if(k<all){if(!big){px+=(gx-px)*q;py+=(gy-py)*q;scale+=(s2-scale)*q;tilt*=1-q;opacity+=(1-opacity)*q}}else opacity*=1-q;if(q>.1)blur=0}
-   nd.depth=depth;const s=nd.el.style;s.width=bw+'px';s.height=bh+'px';s.transform='translate3d('+(px-bw/2).toFixed(1)+'px,'+(py-bh/2).toFixed(1)+'px,0) scale('+scale.toFixed(3)+') rotate('+tilt.toFixed(2)+'deg)';s.opacity=opacity.toFixed(3);s.filter=blur>.01?'blur('+blur.toFixed(2)+'px)':'none';s.zIndex=big?2000:String(Math.round(depth*1000));s.pointerEvents=(depth>.5||big||flatK>.5)&&opacity>.1?'auto':'none'
+   nd.depth=depth;const s=nd.el.style;s.width=bw+'px';s.height=bh+'px';s.transform='translate3d('+(px-bw/2).toFixed(1)+'px,'+(py-bh/2).toFixed(1)+'px,0) scale('+scale.toFixed(3)+') rotate('+tilt.toFixed(2)+'deg)';s.opacity=opacity.toFixed(3);s.filter=blur>.01&&!LITE?'blur('+blur.toFixed(2)+'px)':'none';s.zIndex=big?2000:String(LITE?Math.round(depth*8)*100:Math.round(depth*1000));s.pointerEvents=(depth>.5||big||flatK>.5)&&opacity>.1?'auto':'none'
   })
   // 재생기가 앉은 카드가 움직이는 동안은 장마다, 멈추면 여덟 장에 한 번(폭 761px 이상은 늘 여덟 장에 한 번)
   const at=cast&&!pcw?nodes[selected-start]?.el.style:null,spot=at?[at.transform,at.width,at.height].join():'',going=spot!==cardAt;cardAt=spot;
-  if(tuneDirty||going||frame%8===1){tuneDirty=false;placeTune()}
+  if(tuneDirty||going||frame%8===(LITE?2:1)){tuneDirty=false;placeTune()}
  }
  pick(sel);if(!tree.wallSphere.seen){tree.wallSphere.seen=1;yaw=targetYaw;pitch=targetPitch}
  raf=requestAnimationFrame(render);

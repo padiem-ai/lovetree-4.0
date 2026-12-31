@@ -172,7 +172,7 @@ function cutView(E, sid) {
       var syncChips = function () { Array.prototype.slice.call(chips.children).forEach(function (b) { b.setAttribute('aria-pressed', String(b.textContent === sc.note)); }); };
       ni.oninput = function () { sc.note = ni.value; syncChips(); touch(); };
       (sc.notes || []).forEach(function (t) { var b = el('button', 'chip', t); b.type = 'button'; b.onclick = function () { sc.note = t; ni.value = t; syncChips(); touch(); }; chips.appendChild(b); }); syncChips();
-      ctl.appendChild(ni); ctl.appendChild(chips); if (sc.src && sc.src.memo) { var mm = el('p', 'memoSay'); mm.appendChild(el('b', '', T('ct_memo'))); mm.appendChild(document.createTextNode(' ' + String(sc.src.memo).slice(0, 160))); ctl.appendChild(mm); }
+      ctl.appendChild(ni); ctl.appendChild(chips); if (sc.src && sc.src.memo) { var mm = el('p', 'memoSay'); mm.appendChild(el('b', '', Lang.now==='ko'?'내 속마음':T('ct_memo'))); mm.appendChild(document.createTextNode(' ' + String(sc.src.memo).slice(0, 160))); ctl.appendChild(mm); }
       (sc.cands || []).forEach(function (c) { var b = card(c, c.v === sc.v); b.onclick = function () { if (c.v !== sc.v) choose(c); }; side.appendChild(b); });
       var ur = el('div', 'urlrow'), ui = el('input', 'inp'), res = el('div'); ui.type = 'text'; ui.placeholder = T('ct_url'); ui.setAttribute('aria-label', T('ct_url')); ui.autocomplete = 'off'; ui.spellcheck = false; ur.appendChild(ui);
       ui.oninput = function () { clearTimeout(deb); res.textContent = ''; var id = parseId(ui.value); if (!id) return;

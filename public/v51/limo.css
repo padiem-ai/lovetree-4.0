@@ -11,8 +11,11 @@
 #limoBall.new::after{content:"";position:absolute;right:4px;top:6px;width:14px;height:14px;border-radius:50%;background:#ff5d7e;border:3px solid var(--bg)}
 #aiGo{position:relative}#aiGo.new::after{content:"";position:absolute;right:3px;top:3px;width:9px;height:9px;border-radius:50%;background:#ff5d7e}
 /* 화면마다의 자리와 크기. 가리면 안 되는 때(담기 · 심기 · 넘겨 보기 · 창)에는 숨는다. */
+/* 대문의 친구는 흰 동그라미 안에 서고 AI 표는 검다. 체험 화면에는 없다: 아래 오른쪽은 [입장하기] 자리다(디자인 11판 limo.css · near.css) */
+html:has(#door:not([hidden])) #limoBall:not(.rest){width:62px;height:62px;animation:none;filter:none}html:has(#door:not([hidden])) #limoBall:not(.rest)::before{content:'';position:absolute;inset:0;border-radius:50%;background:#fff;box-shadow:0 8px 24px #0003,0 0 0 1.5px #0000001a}html:has(#door:not([hidden])) #limoBall:not(.rest) img{position:absolute;left:3%;bottom:0;width:94%;height:122%;object-fit:cover;object-position:50% 0;border-radius:0 0 46% 46%/0 0 40% 40%}html:has(#door:not([hidden])) #limoBall b{background:#1b1b1f;color:#fff}
+html:has(#plays.camOn:not([hidden])) #limoBall{display:none}
 @media(min-width:761px){html:has(#treePage:not([hidden])) #limoBall{width:56px;height:56px;right:10px}html:has(#treePage.bigStage:not([hidden])) #limoBall,html:has(#mapAll:not([hidden])) #limoBall{bottom:128px}}
-@media(max-width:760px){#limoBall{width:60px;height:60px;right:10px;bottom:calc(74px + env(safe-area-inset-bottom,0px))}html:has(#treePage:not([hidden])) #limoBall{width:52px;height:52px}html:has(#treePage:is(.bigStage,.held,.scened,.wide):not([hidden])) #limoBall,html:has(#mapAll:not([hidden])) #limoBall{display:none}}
+@media(max-width:760px){#limoBall{width:60px;height:60px;right:10px;bottom:calc(74px + env(safe-area-inset-bottom,0px))}html:has(#door:not([hidden])) #limoBall:not(.rest){width:52px;height:52px}html:has(#treePage:not([hidden])) #limoBall{width:52px;height:52px}html:has(#treePage:is(.bigStage,.held,.scened,.wide):not([hidden])) #limoBall,html:has(#mapAll:not([hidden])) #limoBall{display:none}}
 html:has(#composer:not([hidden]),#planting:not([hidden]),#reel:not([hidden]),#askBox:not([hidden]),dialog[open],#treePage.lpFull:not([hidden])) #limoBall,html.popOn #limoBall{display:none}
 #limo.probe,#limo.probe *{pointer-events:none!important}
 .popBit{position:fixed;z-index:2147483001;pointer-events:none;font-style:normal;font-size:22px;line-height:1;animation:popBit .95s cubic-bezier(.2,.8,.3,1) both}

@@ -102,4 +102,6 @@ export function setup(a){
  // 구간 끝(또는 영상 끝)에 닿았을 때: 반복 중이면 처음으로 돌아가고 참
  a.again=()=>{if(!loop||!clip||bar.hidden||folded)return false;a.screen.seek(a.screen.clip?.end>0?clip.start:a.screen.clip?.start||0);return true};
  setInterval(draw,200);addEventListener('resize',draw);draw();
+ // 넓게 · 영상만 · 전체 화면은 칸의 크기를 바꾼다: 0.2초를 기다리지 않고 바로 다시 그려, 그 사이에 단추 자리가 움직이지 않게 한다
+ const moved=new MutationObserver(draw);for(const n of [page,$('see')])moved.observe(n,{attributes:true,attributeFilter:['class']});
 }
