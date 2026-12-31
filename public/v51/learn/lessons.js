@@ -372,7 +372,7 @@ export const LESSONS = {
    {q:'#seat.on #share',say:'공유예요. 친구도 이 자리로 바로 와요'},
    {q:'#seat.on #tOff',say:'소리가 안 맞는 자리는 한 번 눌러 알려 주세요. 러브트리가 고칠게요'},
    {q:'#seat.on #src',say:'원본 영상으로 가요'},
-   {q:'#seat.on .chip',wait:500,say:'노래는 그대로 두고 옆자리로 바로 옮겨 가요'},
+   {pre(){if(document.getElementById('seat')?.dataset.open)vis('#more')?.click()},q:'#seat.on #seatRow button.seatc.lit:not(.cur)',wait:500,say:'노래는 그대로 두고 옆자리로 바로 옮겨 가요'},
    {q:'#seat.on .vx',tap:1,act:again(()=>$('hall')?.classList.contains('on')),after:3000,say:'이전을 누르면 공연장으로 돌아가요. 다른 자리에 또 앉아도 돼요'},
    {q:'#hall.on #hallSay',wait:8000,say:'속마음이에요. 이 공연을 본 사람들의 감상을 읽고 나도 남겨요'},
    {q:'#hall.on #out',tap:1,act:again(()=>$('exit')?.classList.contains('on')),wait:6000,after:3400,say:'공연 끝내기를 누르면 오늘의 기록이 나와요'},

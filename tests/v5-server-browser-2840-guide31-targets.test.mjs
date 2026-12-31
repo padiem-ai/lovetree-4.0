@@ -1,7 +1,7 @@
 // #3376 바뀐 화면에서 실제로 누르거나 적을 칸을 안내한다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { opts, start, fakePlayer, until } from './helpers/v51-vip.mjs';
+import { opts, start, fakePlayer, until, visitor, sit } from './helpers/v51-vip.mjs';
 async function page(browser,origin,path){
   const ctx=await browser.newContext({viewport:{width:390,height:844},locale:'ko-KR',isMobile:true,hasTouch:true,reducedMotion:'reduce'});
   await ctx.addInitScript(fakePlayer); await ctx.addInitScript(()=>localStorage.setItem('lt72.calm','1'));
@@ -27,4 +27,21 @@ test('#3376 이어서 묻기는 실제 질문 입력 칸을 짚는다',opts(9000
     await p.locator('#pWho .knForm input').waitFor();
     await target(p,'eyes',7,'#pWho .knForm input');
   }finally{await ctx.close()}
+});
+
+
+test('#3376 다른 자리 안내는 담기 단추가 아닌 다른 자리 단추를 짚는다',opts(90000),async t=>{
+ const {browser,origin}=await start(t);
+ for(const width of [1366,390]){
+  const {ctx,p}=await visitor(browser,origin,{width,height:width===390?844:900});
+  try{
+   await ctx.addInitScript(()=>localStorage.setItem('lt72.calm','1'));
+   await p.goto(origin+'/v51/vip/?list=1');await sit(p);
+   await p.locator('#seat.on #more').click();
+   await p.evaluate(async()=>{const m=await import('/v51/learn/learn.js');m.start('vip',56,true)});
+   const result=await p.evaluate(async()=>{const r=await import('/v51/learn/reach.js'),q=Learn51.rows[56].q,n=typeof q==='function'?q():r.vis(q);return {seat:n?.matches('#seatRow button.seatc:not(.cur)')||false,text:n?.getAttribute('aria-label'),open:document.querySelector('#seat').dataset.open}});
+   assert.equal(result.seat,true,width+' '+JSON.stringify(result));assert.equal(result.open,'');
+   await until(p,()=>Learn51.at===56&&!!document.querySelector('#learn .lnSpot:not(.out)'));
+  }finally{await ctx.close()}
+ }
 });
