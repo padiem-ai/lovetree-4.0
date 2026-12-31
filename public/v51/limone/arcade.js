@@ -82,7 +82,7 @@ function blip(f=660){try{ear??=new AudioContext;ear.resume();const o=ear.createO
 // 한 장면: 놀이마다의 모양(scene.js)이 화면 전체를 쓴다. 위는 이름과 단추, 아래는 고르는 단추. 재생기는 장면 안의 제자리에 그대로 있다.
 // r.sc 는 판이 끝날 때까지 하나다. m 은 지금 트는 순간, at 은 장면에서의 순번.
 const acts=slot=>({quiet:()=>!sound,focusBack:()=>$('#filmPlay')||$('.exit'),state(){updateFilmPlay()},tick(t){updateFilmPlay();const c=film?.clip;if(!c||!c.end)return;const v=(t-c.start)/Math.max(.1,c.end-c.start);set?.tick(v,t);hook?.tick?.(v,t)},end(){film?.pause();hook?.end?.()},
- fail(){const m=film?.clip;if(!m)return;film.drop();film=null;slot.innerHTML=still(m);shown='';updateFilmPlay();if(blocked(m))return;if(hook?.end)setTimeout(()=>hook?.end?.(),2200)}});
+ fail(){const m=film?.clip;if(!m)return;film.drop();film=null;slot.innerHTML=still(m);shown='';updateFilmPlay();if(blocked(m))return;const mark=scene,end=hook?.end;if(end)setTimeout(()=>{if(modal.open&&scene===mark&&hook?.end===end)end()},2200)}});
 // 배경 고르기가 재생기를 덮는 폭(768 등)에서는 아래 단추 줄 위로 내려 연다. 재생기 위에는 아무것도 올리지 않는다.
 function clearFilm(box){
  box.classList.remove('low');const a=box.getBoundingClientRect(),b=set.film.getBoundingClientRect();if(set.el.classList.contains('nofilm')||a.right<=b.left||a.left>=b.right||a.bottom<=b.top||a.top>=b.bottom)return;
@@ -225,7 +225,8 @@ function open(id,{incoming=null,own=null,plain=false}={}){
  if(!plain&&hooks.open?.(id,{incoming,own}))return;
  if(pairs.includes(id))return two(g,'',own?.moments||[],own?.play?.who||'');
  if(NEW7.includes(id))return newRound(id,{g,incoming,own});
- const chosen=own||(incoming?.play.custom?incoming:null);
+ // 함께 키우는 트리는 앞 주자가 공유한 순간 뒤에 이어 붙인다. 정해 둔 판을 다시 고르지 않는다.
+ const chosen=own||(incoming&&(incoming.play?.custom||id==='relay')?incoming:null);
  const rows=chosen?chosen.moments.filter(canPlay).slice(0,30).map(m=>({...m,note:openNote(m),end:m.whole?Math.max(m.end,1):m.end,momentKey:newKey(),memo:''})):moments(boards[g.board]);
  if(!rows.length)return LT.toast(T('noSavedMoments'));
  renderRound({g,id,incoming,custom:!!chosen,rows,at:0,log:[],score:0,mode:incoming?.play.mode||'중계',big:null})
@@ -319,10 +320,12 @@ function renderRound(r){
  else if(id==='binge')options=[T('illStopHere'),last?T('allNighterDone'):T('oneMoreEpisode')];
  if(['laugh','woni','men','back'].includes(id)&&options.length>1)main=0;
   if(cus&&n>1&&id==='stop')tail='<div class="custom-rail">'+rows.map((m,i)=>'<button data-option="'+i+'" aria-pressed="'+(i===at)+'">'+(i+1)+'</button>').join('')+'</div>';
- r.skip=()=>allMissed(r)?hooks.next?.(r):last?id==='past'?$('.answers button:last-child')?.click():finish(r,ending()):(r.at++,renderRound(r));
+ // 막힌 장면에는 이용자의 선택을 지어내지 않는다. 마지막으로 실제 본 해까지 거슬러 간다.
+ const endPast=()=>{const old=Math.min(...rows.filter(m=>!m.missed).map(m=>m.year));return finish({...r,rows:rows.slice().reverse()},T('backYears',yearNow()-old),0)};
+ r.skip=()=>allMissed(r)?hooks.next?.(r):last?id==='past'?endPast():finish(r,ending()):(r.at++,renderRound(r));
  const sc=stage(r,{m,at:spot,label,say,tail,answers:options.map((s,i)=>'<button data-answer="'+i+'"'+(i===(main<0?options.length-1:main)?' class="main"':'')+'>'+esc(s)+'</button>').join('')}),art=sc.prop();autoGuide(id,r);
  // #3063: 정해 둔 판의 앞사람 글은 실제 러비가 남긴 것이 아니다 — 글 바로 아래에 작게 밝힌다.
- if(id==='relay'&&!r.custom&&!r.incoming)$('.sc-line p')?.insertAdjacentHTML('beforeend','<small class="byPick">'+esc(T('lovetreePick'))+'</small>');
+ if(id==='relay'&&(!r.custom&&!r.incoming||r.incoming&&boards[g.board].some(x=>x.id===m.id&&x.start===m.start&&x.note===m.note)))$('.sc-line p')?.insertAdjacentHTML('beforeend','<small class="byPick">'+esc(T('lovetreePick'))+'</small>');
  if(AUTO.includes(id)){
   const mark=scene,typing=()=>{const t=$('#panel input[type=text]');return t&&(t.value.trim()||root.activeElement===t)};
   hook={end(){if(scene!==mark)return;sc.tick(1,m.end);if(last)setTimeout(()=>{if(scene===mark)sc.over()},0);else if(!typing())setTimeout(()=>{if(scene===mark){guard.auto();$('.answers button:last-child').click()}},260)}}
@@ -391,7 +394,7 @@ function renderRound(r){
   if(id==='back'&&i)return finish(r,m.year?T('yearFell',m.year):T('fellRightHere'));
   if(id==='suga'&&!i||id==='jimin'&&i)r.score++;
   if(id==='six'&&i&&r.big==null)r.big=at;
-  if(id==='past'&&last){const old=Math.min(...rows.map(m=>m.year));return finish({...r,rows:rows.slice().reverse()},T('backYears',yearNow()-old),0)}
+  if(id==='past'&&last)return endPast();
   if(last)return finish(r,ending(choice));
   r.at++;renderRound(r)
  })
@@ -409,7 +412,7 @@ function bindGuide(id){const how=$('.howTo');if(how)how.onclick=()=>openGuide(id
 function newRound(id,{g,incoming,own}){
  const src=own||(incoming?.play?.custom?incoming:null);
  const chosen=src&&src.moments?src.moments.filter(canPlay):[];
- if(id==='cup'&&src&&!chosen.length)return LT.toast(T('noSavedMoments'));
+ if((id==='cup'||id==='past')&&src&&!chosen.length)return LT.toast(T('noSavedMoments'));
  let rows;
  if(id==='faces'||id==='kin')rows=chosen.slice(0,6).map(m=>({...m,note:openNote(m)}));
  else{const cap=CAP[id]||8;rows=chosen.length?chosen.slice(0,cap).map(m=>({...m,note:openNote(m),hit:m.hit??m.start,end:m.whole?Math.max(m.end,1):m.end,momentKey:newKey(),memo:''})):moments(boards[g.board]||[]);}

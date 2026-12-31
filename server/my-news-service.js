@@ -40,6 +40,7 @@ function publicLine(line, owner, handles, ownerId = null) {
     lastAt: line.lastAt,
     ...((line.kind === 'comment' || line.kind === 'reply' || line.kind === 'sanction') ? {lastBody: line.lastBody} : {}),
     ...((line.kind === 'comment' || line.kind === 'reply') ? {commentId: line.commentId || ''} : {}),
+    ...(line.kind === 'discovery' && line.discoveryId ? {discoveryId: line.discoveryId, title: line.title || '', video: line.video || '', source: line.source || 'link'} : {}),
     // #2351 3단계 보완: 제재 줄은 화면 사전이 문구를 만들 재료를 함께 준다(lastBody는 옛 화면용 한국어 한 줄).
     ...(line.kind === 'sanction' && line.sanction ? {sanction: line.sanction} : {}),
     ...(owner ? {owner: {handle: owner, ...publicFace(handles, ownerId)}} : {}),
@@ -127,12 +128,22 @@ export function createMyNewsService({communityRepo, workspaceRepo, productId, no
       const lastReadAt = await communityRepo.markNewsRead({productId, subjectId, at});
       // #2246·#2249: 막은 종류의 AI 소식 줄을 숨긴다(안 받음=전부, 댓글은 빼기=댓글·답글만; 지우지 않는다 — 다시 켜면 돌아온다).
       const hideAi = await aiHideFor(subjectId);
+      const targets = await visibleTargets(subjectId);
       const [existingLines, sanctionRows, reportRows] = await Promise.all([
-        communityRepo.listMyNewsLines({productId, subjectId, limit: NEWS_LINE_LIMIT, targets: await visibleTargets(subjectId), hideAi}),
+        communityRepo.listMyNewsLines({productId, subjectId, limit: NEWS_LINE_LIMIT, targets, hideAi, v51}),
         sanctionLines(subjectId),
         reportLines(subjectId, v51)
       ]);
-      const lines = [...existingLines, ...sanctionRows, ...reportRows]
+      // 5.1 발견 소식: 지금 내 트리·순간이 있을 때만 갈 곳(treeId·momentId)을 싣는다. 지워졌으면 종만 닫는다.
+      const sourceLines = v51
+        ? existingLines.map(line => {
+            if (line.kind !== 'discovery') return line;
+            const treeId = line.treeId || '', momentId = line.momentId || '';
+            const keep = treeId && momentId && Array.isArray(targets[treeId]) && targets[treeId].includes(momentId);
+            return keep ? line : {...line, treeId: '', momentId: ''};
+          })
+        : existingLines;
+      const lines = [...sourceLines, ...sanctionRows, ...reportRows]
         .sort((a, b) => String(b.lastAt).localeCompare(String(a.lastAt)))
         .slice(0, NEWS_LINE_LIMIT);
       const owners = await replyOwnerIds(subjectId, lines);
@@ -165,7 +176,7 @@ export function createMyNewsService({communityRepo, workspaceRepo, productId, no
     async unread(subjectId, {kinds = false, v51 = false} = {}) {
       const after = await communityRepo.lastNewsReadAt({productId, subjectId});
       const hideAi = await aiHideFor(subjectId);
-      const input = {productId, subjectId, after, targets: await visibleTargets(subjectId), hideAi};
+      const input = {productId, subjectId, after, targets: await visibleTargets(subjectId), hideAi, v51};
       const byKind = kinds ? await communityRepo.unreadNewsByKind(input) : null;
       const base = byKind ? Object.values(byKind).reduce((sum, n) => sum + n, 0) : await communityRepo.unreadNewsCount(input);
       const [sanctions, report] = await Promise.all([
