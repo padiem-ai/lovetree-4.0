@@ -1162,7 +1162,7 @@ test('#3094 5.1 내 메뉴 유지: 사용법을 다녀와도 보던 자리와 �
   await p.locator('#meGo').click(); await p.locator('#mine[open]').waitFor({ timeout: 5000 });
   // 사용법: 눌러도 창이 남고, 뒤로 오면 누른 줄이 보이고 초점도 그 줄로
   await p.evaluate(() => { document.getElementById('mine').scrollTop = 320; });
-  await p.locator('#mine [data-to=follow]').click(); await p.locator('#mine .mnHow').waitFor(); assert.match(await p.locator('#mine .mnHow').textContent(), /새 트리를 심으면 내 홈에 떠요/, '팔로우를 처음 보는 사람도 알게 풀어 쓴다'); await p.locator('#mine .mnBack').click();
+  await p.locator('#mine [data-to=follow]').click(); await p.locator('#mine .mnHow').waitFor(); assert.match(await p.locator('#mine .mnHow').textContent(), /새 트리를 심으면 트리 화면 맨 위에 떠요/, '팔로우를 처음 보는 사람도 알게 풀어 쓴다'); await p.locator('#mine .mnBack').click();
   await p.locator('#mine [data-to=help]').click(); await p.locator('#mine [data-to=use]').click();
   await p.waitForFunction(() => document.querySelector('#mine h2')?.textContent === '사용법');
   assert.equal(await p.evaluate(() => document.getElementById('mine').open), true, '사용법을 눌러도 창이 남는다');
