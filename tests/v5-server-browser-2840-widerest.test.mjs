@@ -60,6 +60,7 @@ test('#3213 41-1 · 51-4: 큰 지도 아래줄에 느낌 줄이 서고, 고른 �
   await p.waitForTimeout(300);
   await p.locator('#mapAll .feelBar button', { hasText: '웃음' }).click();
   await until(p, () => [...document.querySelectorAll('#mapAll .dc.away')].length === 5);
+  await p.locator('#bigPop .bpX').click(); await until(p, () => document.getElementById('bigPop').hidden);      // 디자인 11판: 고른 느낌의 순간으로 넘어가 가운데 창에서 나온다. 닫으면 지도로 돌아온다
   assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('#mapAll .dc.away')].every((e) => getComputedStyle(e).opacity === '0.16')), true, '고른 느낌이 아닌 카드가 흐려진다');
   await p.locator('#mapAll .feelBar button', { hasText: '모두' }).click();
   await until(p, () => [...document.querySelectorAll('#mapAll .dc.away')].length === 0);

@@ -32,6 +32,15 @@ test('#3376 앞 · 뒤 단추와 글쇠로 넘기면 멈춰 있던 때에도 새
   }
 });
 
+test('#3376 큰 지도: [차례로]의 ‹ › 는 창을 띄우지 않고 지도 안에서 이어서 나오고, 느낌을 고르면 그 느낌의 순간이 가운데 창에서 나온다(1366)', opts, async (t) => {
+  const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 1366 }), { p, errors } = dev; await dev.go('/v51/');
+  const key = await p.evaluate(async (moments) => (await account.save({ name: '큰 지도', skin: 'mind', moments })).key, [tube(1), tube(2), { ...tube(3), shape: '별' }, tube(4)]); await open51(dev, key);
+  await p.locator('#seeBig').click(); await p.waitForFunction(() => Detail.open && !document.getElementById('mapAll').hidden); await p.locator('#mapAll [data-kind=story]').click();
+  const popped = () => p.evaluate(() => { const b = document.getElementById('bigPop'); return !!b && !b.hidden; });
+  await p.locator('#mapAll .mapNext').click(); await plays(p, 1); assert.equal(await popped(), false, '다음'); await p.locator('#mapAll .mapPrev').click(); await plays(p, 0); assert.equal(await popped(), false, '이전');
+  await p.locator('#mapAll .feelBar button', { hasText: '웃음' }).click(); await plays(p, 2); assert.equal(await popped(), true, '느낌'); assert.deepEqual(errors, []);
+});
+
 test('#3376 영상만 · 넓게로 바꾸면 단추 자리가 바로 정해지고, 조금 뒤에 다시 움직이지 않는다', opts, async (t) => {
   const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 1366 }), { p, errors } = dev; await dev.go('/v51/'); await open51(dev, await save(p, 'mind')); await tapPlay(p);
   await p.waitForFunction(() => !document.querySelector('#playbar [data-k=back]').disabled); await p.waitForTimeout(500);

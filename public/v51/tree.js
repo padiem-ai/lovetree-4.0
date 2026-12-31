@@ -242,7 +242,7 @@ const TreePage=(()=>{
  const beside=(d,i=at)=>{const n=tree.moments.length;if(both()){const s=seen(),p=s.indexOf(i),q=p+d,m=s.length;if(p<0)return s[d>0?0:m-1]??-1;return s[q]??(m>1&&(loop||TreeWide.only!==-1)?s[(q+m)%m]:-1)}if(Order51.way(tree)==='put')return (i+d+n)%n;const r=Order51.sort(tree,route());return r[(r.indexOf(i)+d+n)%n]};
  // 막힌 영상은 차례에서 건너뛴다(디자인 11판 tree.js 의 alive)
  const alive=(i,d=1)=>{const r=seen(),n=r.length;let p=r.indexOf(i);if(p<0)return i;for(let k=0;k<n;k++){if(!tree.moments[r[p]].out)return r[p];p=(p+d+n)%n}return i};
- const turnBy=d=>{const i=tree.moments.length>1?beside(d):-1;if(i>=0)pick(alive(i,d))};
+ const turnBy=(d,chain=false)=>{const i=tree.moments.length>1?beside(d):-1;if(i>=0)pick(alive(i,d),true,chain)};      // chain: 큰 지도와 가운데 창의 ‹ › 는 보던 자리에서 이어서 나온다(창을 새로 띄우지 않는다)
  // 모양 안에서 넘길 때는 늘 돈다
  const around=(d,i)=>{if(!both())return beside(d,i);const s=seen(),p=s.indexOf(i);return s.length?s[((p<0?0:p+d)%s.length+s.length)%s.length]:i};
  function route(){
@@ -275,7 +275,7 @@ const TreePage=(()=>{
      const x=LT.button('round bpX','✕',()=>popUp(false,true),T('close'));popBox.querySelector('.bpBox').prepend(x);
      popBox.querySelector('.bpDim').onclick=()=>popUp(false,true);document.body.append(popBox);
      // 창 양옆 ‹ › (← → 키도 같다). 끝에서 넘기면 처음으로 돌아간다(#2951).
-     popBox.append(LT.button('round bpGo bpPrev','‹',()=>turnBy(-1),T('previousMoment2')),LT.button('round bpGo bpNext','›',()=>turnBy(1),T('nextMoment')));
+     popBox.append(LT.button('round bpGo bpPrev','‹',()=>turnBy(-1,true),T('previousMoment2')),LT.button('round bpGo bpNext','›',()=>turnBy(1,true),T('nextMoment')));
      const pp=LT.button('round bpPlay','⏯',()=>{if(screen.playing())screen.pause();else if(screen.press());else if(screen.on)screen.resume();else if(!now().out)pick(at)},T('pause'));popBox.querySelector('.bpWords').prepend(pp);popBox.querySelector('.bpWords').append(Volume.bar('',hear))
    }
    if(!popBox||popped===v&&popBox.hidden===!v)return;
@@ -1086,7 +1086,7 @@ const TreePage=(()=>{
    $('seeSays').textContent=live&&!tree.mix?LT.talks(Store.total(tree)):'';
    $('segTrack').dataset.k='';drawSeg(screen.on?screen.time:0,screen.on?screen.length():0);
    BigWide.buttons(tree);BigWide.draw(tree,m,$('treePage').classList.contains('bigStage'));TalkWide.draw(tree);drawStrip();drawSide();if(typeof Safe==='object'){Safe.tree(tree);Safe.moment(tree,m)}
-   if(!Memo.carrying)Detail.draw(tree,at,{pick:choose,order:orderWay(),...(Detail.wide&&ownTree()?{cut(i){pick(i,false);void cutMoment()},memo:true,feel}:{cut:null,memo:false}),route:()=>Order51.sort(tree,route()),seen,ways:at=>Order51.ways(at),whole:big&&mapped(),full,shape:()=>menu(),step:turnBy,seat(){if(popped||!tree)return;const k=screen.on?{t:screen.time,id:screen.clip?.id}:null;if(seat()&&k)roll(k)}});      // #3063 M4a-2: 전체 지도
+   if(!Memo.carrying)Detail.draw(tree,at,{pick:choose,order:orderWay(),...(Detail.wide&&ownTree()?{cut(i){pick(i,false);void cutMoment()},memo:true,feel}:{cut:null,memo:false}),route:()=>Order51.sort(tree,route()),seen,ways:at=>Order51.ways(at),whole:big&&mapped(),full,shape:()=>menu(),step:d=>turnBy(d,true),seat(){if(popped||!tree)return;const k=screen.on?{t:screen.time,id:screen.clip?.id}:null;if(seat()&&k)roll(k)}});      // #3063 M4a-2: 전체 지도
     scenes();
     const keepT=screen.on?{t:screen.time,id:screen.clip?.id}:null;painting=true;shape();painting=false;
    if(seat()&&on&&!rolls)roll(keepT);

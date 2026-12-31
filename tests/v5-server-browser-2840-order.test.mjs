@@ -176,7 +176,7 @@ test('#3063 앞·뒤 단추: 모든 모양에서 넘기면 이어서 나오고, 
       const goes = width > 760 || shape !== 'shelf'; await press51(p, '#seeNext'); if (goes) await playing(true); else await p.waitForTimeout(400);
       assert.deepEqual(await p.evaluate(() => [TreePage.at, TreePage.playing]), [(was + 1) % 5, goes], width + ' ' + shape + ' 멈췄다가 넘기기');
       await press51(p, '#seePrev'); await until(p, ([was, goes]) => TreePage.at === was && TreePage.playing === goes, [was, goes]);
-      if (goes) { if (width <= 760) await p.locator('#pkBar [data-k=shut]').click(); else await p.evaluate(() => TreePage.rest()); await playing(false); }
+      if (goes) { if (width <= 760) await p.locator('#pkBar [data-k=shut]').click(); else await p.evaluate(() => TreePage.rest()); await playing(false); await p.waitForTimeout(80); }      // 휴대폰의 ✕ 는 뒤로 가기로 화면을 다시 연다
     }
     // 회전 카드 안의 넘기기 단추
     await wear(p, 'index'); await p.evaluate((k) => TreePage.show(k), id(0)); const from = await p.evaluate(() => TreePage.at);
