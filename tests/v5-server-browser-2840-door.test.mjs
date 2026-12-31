@@ -147,7 +147,7 @@ test('#3376 순간의 여러 모습: 가까워질 때 받고, 진짜 트리 화�
     const first = await tourOf(p, 'tour');
     assert.deepEqual(first.tabs, ['그림책', 'LP', '달력', '밤 덩굴', '놀이', '내 점수표', '발표 자료', '회전 카드', '마인드맵', '감정길', '영상 벽', '서른 개'], width + ': 장면의 차례');
     assert.deepEqual([first.ctl.filter((x) => x && !/소리/.test(x)), first.frames], [['이 장면 다시 보기', '앞 장면', '멈춤', '다음 장면'], 1]);
-    const f = inTour(p); await f.waitForFunction(() => TreePage.tree?.skin === 'book' && (window.__yt?.players || []).some((x) => !x.destroyed && x.iframe?.isConnected), null, { timeout: 15000 });
+    const f = inTour(p); await f.waitForFunction(() => TreePage.tree?.skin === 'book' && (window.__yt?.players || []).some((x) => !x.destroyed && x.iframe?.isConnected && x.iframe.checkVisibility({ visibilityProperty: true })), null, { timeout: 15000 });
     const film = await f.evaluate(() => { const at = (r) => [...r.querySelectorAll('iframe')].concat(...[...r.querySelectorAll('*')].filter((n) => n.shadowRoot).map((n) => at(n.shadowRoot))), b = at(document).map((x) => x.getBoundingClientRect()); return { size: b.map((x) => [x.width, x.height]), mute: (window.__yt?.players || []).filter((x) => !x.destroyed).map((x) => x.opts?.playerVars?.mute ?? x.muted ?? x.isMuted?.()) }; });
     assert.ok(film.size.length === 1 && film.size.every(([w, h]) => w >= 200 && h >= 200), width + ': 재생기는 하나이고 200×200 아래로 줄지 않는다 ' + JSON.stringify(film)); assert.ok(film.mute.every((m) => m === true || +m === 1), width + ': 소리 없이 ' + JSON.stringify(film.mute));
     const knob = (name) => inDoor(p, '#tour .tourCtl button[aria-label="' + name + '"]');

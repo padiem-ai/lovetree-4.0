@@ -106,9 +106,15 @@ test('#3115 통로: 4.1 · 5 · 5.1 여섯 방향(손님·회원 × 390·1440)�
     // 비공개 트리: 없는 트리와 똑같이 보이고, 판을 바꿔도 이름이 나오지 않는다.
     if (width === 390) {
       const said = async (key) => {
-        await p.goto(server.origin + '/v51/tree?t=' + key + '&lang=ko'); await p.waitForTimeout(1200);
+        await p.goto(server.origin + '/v51/tree?t=' + key + '&lang=ko');
+        await p.waitForFunction(() => location.pathname === '/v51/' && document.documentElement.classList.contains('up') && document.getElementById('treePage').hidden, null, { timeout: 15000 });
+        const notice=p.locator('#toast'); await notice.waitFor({state:'visible'}); assert.equal((await notice.innerText()).trim(),await p.evaluate(()=>T('cantOpenThisTree')));
+        await notice.waitFor({state:'hidden'}); await p.evaluate(async()=>{await document.fonts.ready; await new Promise(requestAnimationFrame); Limo51.settle();});
         const out = [await p.evaluate(() => { document.querySelector('#laneForYou .cardGrid')?.replaceChildren(); return document.body.innerText; })];      // 나를 위한 순간은 열 때마다 차례를 섞는다
-        for (const ver of ['5', '41']) { await p.goto(server.origin + await p.evaluate((v) => Ver.href(v), ver)); await p.waitForTimeout(1500); out.push(await p.evaluate(() => document.body.innerText)); if (ver === '5') assert.ok(await p.evaluate(() => typeof Ver === 'object')); }
+        for (const ver of ['5', '41']) { await p.goto(server.origin + await p.evaluate((v) => Ver.href(v), ver)); if(ver==='5') await p.waitForFunction(()=>typeof Ver==='object'&&document.documentElement.classList.contains('up'),null,{timeout:15000});
+          else await p.waitForFunction(()=>document.querySelector('#version-open')&&document.documentElement.dataset.ltAuthPhase==='ready'&&['in','out'].includes(document.body.dataset.member),null,{timeout:15000});
+          await p.evaluate(async()=>{await document.fonts.ready; await new Promise(requestAnimationFrame);});
+          out.push(await p.evaluate(() => document.body.innerText)); if (ver === '5') assert.ok(await p.evaluate(() => typeof Ver === 'object')); }
         return out;
       };
       const mine = await said(hidden), none = await said('nosuchtree0');

@@ -169,7 +169,7 @@ button{cursor:pointer}
  #app.docked #dock{border-bottom:0}
  #app.docked #dock:not(.tall) #dmemo,#app.docked #dock:not(.tall) #dfeel{display:none}
 }
-@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+@container style(--calm:1){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 /* 진짜 에이전트(12/28 09:20): 이전 단추와 일곱 친구 가는 길, 마이크 */
 #back{flex:none;display:grid;place-items:center;height:44px;padding:0 16px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:inherit;font-size:16px;font-weight:700;letter-spacing:-.05em;text-decoration:none}#thead{justify-content:flex-start}#tname{flex:1}
 #fit{margin-left:0}
@@ -188,7 +188,7 @@ html.real #wood .gr{opacity:0}html.real #tview{background:radial-gradient(130% 5
 /* 들판은 늘 낮이다(crew.html 과 같게). 어두운 화면에서는 대화창만 어둡다 */
 html.real #stage{--bg:#f8f6ef;--ink:#1a1b1a;--soft:#4c4d48;--card:#fffefa;--pan:#f1eee4;--line:#1a1b1a1c;--wood:#a8683f;--leaf:#4f9a3c;color:var(--ink)}
 html.real .lab.ro{color:var(--ink)}
-.pals9{position:absolute;left:0;right:0;bottom:clamp(6px,2.4vh,26px);display:flex;justify-content:space-around;padding:0 3%;pointer-events:none;z-index:0}.pals9 i{flex:none;width:clamp(40px,5.4vw,78px);aspect-ratio:1;background:center/contain no-repeat;filter:drop-shadow(0 6px 4px #33501c40);animation:pal9 2.8s ease-in-out infinite;animation-delay:calc(var(--i)*-.43s)}.pals9 i:nth-child(3){margin-right:9%}@keyframes pal9{50%{translate:0 -7px}}@media(prefers-reduced-motion:reduce){.pals9 i{animation:none}}
+.pals9{position:absolute;left:0;right:0;bottom:clamp(6px,2.4vh,26px);display:flex;justify-content:space-around;padding:0 3%;pointer-events:none;z-index:0}.pals9 i{flex:none;width:clamp(40px,5.4vw,78px);aspect-ratio:1;background:center/contain no-repeat;filter:drop-shadow(0 6px 4px #33501c40);animation:pal9 2.8s ease-in-out infinite;animation-delay:calc(var(--i)*-.43s)}.pals9 i:nth-child(3){margin-right:9%}@keyframes pal9{50%{translate:0 -7px}}@container style(--calm:1){.pals9 i{animation:none}}
 html.real #tbox{isolation:isolate}html.real #tbox:before,html.real #tbox:after{z-index:-1}
 /* 재생기는 200x200 아래로 줄이지 않는다 */
 #screen.wide{min-height:200px}@media(max-width:900px){#dock #screen.wide{min-width:min(356px,100%)}}

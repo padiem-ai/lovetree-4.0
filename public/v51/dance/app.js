@@ -200,7 +200,7 @@
   var TEACH = null, LFILES = ['/v51/dance/solve.js', '/v51/dance/people.js', '/v51/dance/eyes.js', '/v51/dance/many.js', '/v51/dance/learn.js']; function teacher(){ return TEACH = TEACH || (async function(){ for (var i = 0; i < LFILES.length; i++) await DanceMember.script(LFILES[i]); return teacher.now = DanceLearn(X9); })().catch(function(e){ TEACH = null; throw e; }); }
   function noNet(){ if ($('add').hidden) say(VW('lnNet'), 4500); else $('addS').textContent = VW('lnNet'); }
   function learn(f){ return teacher().then(function(L){ return L.learn(f); }, noNet); }
-  function askLink(text, start){ $('addS').textContent = ''; return teacher().then(function(L){ if (!L.link(text, start)) $('addS').textContent = VW('lkPaste'); }, noNet); }
+  function askLink(text, start, still){ $('addS').textContent = ''; return teacher().then(function(L){ if (!L.link(text, start, still)) $('addS').textContent = VW('lkPaste'); }, noNet); }
   $('pick').onclick = function(){ /* 공식 재생기 위에는 아무것도 얹지 않는다: 창이 열린 동안 멈추고 가린다 */ if (hasVid && vid.isYT) run(false); $('add').hidden = false; $('addL').value = ''; $('addS').textContent = ''; $('addL').focus(); teacher().then(function(L){ L.warm(); }, noNet); /* 고르는 동안 미리 준비 */ }; $('addF').onclick = function(){ $('add').hidden = true; $('file').click(); }; $('addX').onclick = function(){ $('add').hidden = true; if (hasVid && vid.isYT) run(true); }; $('file').onchange = function(){ var f = this.files && this.files[0]; this.value = ''; if (f) learn(f); };
   addEventListener('dragover', function(e){ e.preventDefault(); }); addEventListener('drop', function(e){ e.preventDefault(); var f = e.dataTransfer.files[0]; if (f && /^video/.test(f.type)) { $('add').hidden = true; learn(f); } });
   $('addGo').onclick = function(){ askLink($('addL').value); }; $('addL').onkeydown = function(e){ if (e.key === 'Enter') askLink(this.value); }; $('addL').onpaste = function(){ setTimeout(function(){ if (/youtu\.?be/.test($('addL').value)) askLink($('addL').value); }, 60); };
@@ -270,7 +270,7 @@
   // 마지막에 보던 내 춤으로 연다
   if (!DEMO) showMine().then(function(l){ var r = l.filter(function(r){ return r.at === get('last', 0); })[0]; if (!r || M && SAMPLE && M !== SAMPLE.m || /[?&][vd]=/.test(location.search)) return; looks9(r.looks); wear(openRec(r), r.name); if (r.yt) { YTNOW = r.yt; $('pair').hidden = false; $('pair').setAttribute('aria-pressed', 'false'); } });
   if (DV) openSent(DV);
-  if (QV.get('v')) askLink(QV.get('v'), QV.get('t') ? +QV.get('t') : null);
+  if (!DEMO && QV.has('v')) DanceCame.then(function(c){ if (DanceCame.shut) return; if (!c.v) { DanceCame.off(); say(VW('lkBad'), 4500); return; } askLink(c.v, c.t, true).then(function(){ if (!teacher.now) DanceCame.off(); /* 배우는 코드를 못 받았다 */ }); });      // 다가가기의 [따라 하기]: 보던 그 영상, 그 초부터
   // 11판: [체험]에서 캐릭터를 눌러 들어오면 그 캐릭터가 1번 자리(혼자면 혼자)에서 춘다. ?add=1 은 링크 넣는 창
   if (QV.get('add')) $('pick').click();
   var WQ = QV.get('who'); if (WQ && Doll.FR[WQ]) { var w0 = 0, wT = setInterval(function(){ if (++w0 > 60) return clearInterval(wT); if (!M || !SAMPLE) return; clearInterval(wT); setTimeout(function(){ if (FULL && FULL.all) { if (!FULL.cast) { FULL.cast = {}; dolls.forEach(function(d){ var m = FULL.all[d.who]; if (m && FULL.cast[m.who] == null) FULL.cast[m.who] = d.kind; }); } FULL.cast[noOf(FULL.all[0], 0)] = WQ; keepCast( FULL.cast); } else { kind = WQ; put('friend4', WQ); } cast(); mixB(); friendMark(); friendList(); say(VW('dances', {who: Doll.FR[WQ][0]}), 2600); }, 700); }, 150); }

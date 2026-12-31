@@ -150,6 +150,15 @@ test('핸들 서비스: 없으면 랜덤을 만들고, 랜덤→직접 고른 �
   assert.equal(moved.changedAt, new Date(at).toISOString());
 });
 
+test('핸들 서비스: 정식으로 열기 전에는 기다리지 않고 바꾼다', async () => {
+  const repo = memoryHandleRepo();
+  const service = createHandleService({ repo, productId: PRODUCT, now: () => Date.parse('2027-01-01T00:00:00Z'), changeDays: 0 });
+  await service.ensureHandle('sub_a');
+  await service.chooseHandle('sub_a', 'first_name');
+  assert.equal((await service.chooseHandle('sub_a', 'second_name')).handle, 'second_name', '바로 이어서 바꿀 수 있다');
+  await assert.rejects(service.chooseHandle('sub_a', 'support'), error => error.code === 'handle_reserved', '예약어는 그대로 막는다');
+});
+
 test('핸들 서비스: 남이 쓰는 아이디는 409와 대체 후보, 예약어는 400', async () => {
   const repo = memoryHandleRepo({ sub_b: { handle: 'taken_name', source: 'chosen', changedAt: null } });
   const service = createHandleService({ repo, productId: PRODUCT, now: () => Date.parse('2026-11-30T00:00:00Z') });

@@ -19,7 +19,7 @@
 .sprout i img{display:block;width:100%;height:100%;object-fit:cover;border-radius:50%;border:3.5px solid var(--stem);background:var(--card)}.sprout i.new img{border-color:var(--brand,#d6f56b)}
 .sprout i:after{content:"";position:absolute;left:56%;bottom:92%;width:44%;height:28%;background:var(--stem);border-radius:100% 0 100% 0}
 .brWait .brBar{margin-top:14px}
-@media(prefers-reduced-motion:reduce){.sprout i{transition:none}}
+@container style(--calm:1){.sprout i{transition:none}}
 .brDrop{position:relative;flex:1;min-height:200px;margin:8px 24px 14px;padding:16px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;border-radius:26px;background:var(--card);cursor:pointer;text-align:center;transition:background .2s}.brDrop svg{width:58px;height:58px;color:var(--soft)}.brDrop b{font-size:21px;font-weight:800;letter-spacing:-.05em;word-break:var(--wrap,keep-all);overflow-wrap:anywhere}.brDrop small{font-size:14.5px;color:var(--soft);word-break:var(--wrap,keep-all);overflow-wrap:anywhere}#bring.over .brDrop,.brDrop:hover{background:color-mix(in srgb,var(--brand,#ffe04d) 20%,var(--card))}
 .brDrop input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}.brDrop:focus-within{outline:3px solid var(--brand,#ffe04d);outline-offset:2px}
 .brPick{display:inline-flex;align-items:center;min-height:46px;padding:0 22px;border-radius:15px;background:var(--brand,#ffe04d);color:#1c1a10;font-size:16.5px;font-weight:800;letter-spacing:-.04em}

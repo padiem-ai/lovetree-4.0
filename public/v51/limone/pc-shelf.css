@@ -45,14 +45,14 @@
 .sh-stage .hot-left{left:0}.sh-stage .hot-left::after{left:28px}.sh-stage .hot-left::before{left:47px;transform:translateY(-50%) rotate(-135deg)}
 .sh-stage .hot-right{right:0}.sh-stage .hot-right::after{right:28px}.sh-stage .hot-right::before{right:47px;transform:translateY(-50%) rotate(45deg)}
 .sh-stage.focus-mode .hot-zone{pointer-events:none;opacity:0}
-@media (prefers-reduced-motion:reduce){.sh-stage .book-slot,.sh-stage .shelf-world,.sh-stage .book-model,.sh-stage .ground-shadow{transition-duration:1ms!important}:is(.sh-stage,.svCover) .cover-gloss,.sh-stage .ambient-orb{display:none}}
+@container style(--calm:1){.sh-stage .book-slot,.sh-stage .shelf-world,.sh-stage .book-model,.sh-stage .ground-shadow{transition-duration:1ms!important}:is(.sh-stage,.svCover) .cover-gloss,.sh-stage .ambient-orb{display:none}}
 @media (max-width:760px),(pointer:coarse){.sh-stage .ambient-orb{filter:blur(9px);opacity:.08}.sh-stage .book-slot,.sh-stage .book-model,.sh-stage .front-cover-hinge{will-change:auto}.sh-stage .ground-shadow{filter:blur(3px)}}
 
 /* 6판: 표지를 열면 책장 위에 그 책만 펼친다(모양은 책장 그대로) */
 .shape.shelf>.shelfOpen{position:absolute;inset:0;z-index:30;background:#0b0b0ed9;animation:sbIn .35s ease both}
 .shelfOpen .sb-back{position:absolute;left:12px;top:10px;z-index:40;height:34px;padding:0 14px;border-radius:999px;border:1px solid #ffffff33;background:#1d1d22;color:#f3f3f5;font:650 13.5px/1 'Pretendard Variable',Pretendard,sans-serif;cursor:pointer}
 @keyframes sbIn{from{opacity:0}to{opacity:1}}
-@media(prefers-reduced-motion:reduce){.shape.shelf>.shelfOpen{animation:none}}
+@container style(--calm:1){.shape.shelf>.shelfOpen{animation:none}}
 @media(max-width:760px){.shelfOpen .sb-back{left:8px;top:4px;height:30px;padding:0 11px}}
 
 /* ---------- 6판(95-14 2): "서재" — 회색 · 모노톤 표지(VOLUME 01)를 고급스럽게. 알록달록한 "그림책"과 따로 고른다 ---------- */
@@ -215,7 +215,7 @@
 }
 @keyframes obUp{0%{transform:rotateX(0)}43%{transform:rotateX(92deg);box-shadow:0 -23px 27px #36251d42}100%{transform:rotateX(180deg)}}
 @keyframes obDown{0%{transform:rotateX(0)}43%{transform:rotateX(-92deg);box-shadow:0 23px 27px #36251d42}100%{transform:rotateX(-180deg)}}
-@media(prefers-reduced-motion:reduce){.obSheet{display:none!important}}
+@container style(--calm:1){.obSheet{display:none!important}}
 .shape.shelf>.canvas>.ob{width:100%;max-width:none;align-self:stretch;box-sizing:border-box}
 
 /* 12차(108번 7): 서재 표지 아래 모양 이름 · 펼친 책의 [서재] 단추 */

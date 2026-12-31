@@ -96,7 +96,7 @@ export const Walk = (() => {
   +'img{flex:none;width:64px;height:64px;object-fit:contain;animation:f 2.4s ease-in-out infinite;filter:drop-shadow(0 4px 8px #0004)}@keyframes f{50%{translate:0 -6px}}'
   +'.b{padding:13px 15px 11px;border-radius:20px 20px 20px 6px;background:#fffdf8;color:#23211c;box-shadow:0 10px 30px #0005}p{font-size:16.5px;font-weight:720;line-height:1.42;letter-spacing:-.04em;word-break:keep-all}.f{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-top:9px}'
   +'button{position:relative;height:36px;border:0;font:inherit;letter-spacing:-.04em;cursor:pointer;pointer-events:auto}.sk{background:none;color:#7b7668;font-size:14.5px;font-weight:700;padding:0 4px}.nx{padding:0 16px;border-radius:18px;background:#ffe04d;color:#1c1a10;font-size:15.5px;font-weight:830}'
-  +'button::after{content:"";position:absolute;inset:-4px 0}@media(prefers-reduced-motion:reduce){.ring,.say,img{animation:none;transition:none}}@media(max-width:600px){img{width:50px;height:50px}p{font-size:15.5px}}';
+  +'button::after{content:"";position:absolute;inset:-4px 0}@container style(--calm:1){.ring,.say,img{animation:none;transition:none}}@media(max-width:600px){img{width:50px;height:50px}p{font-size:15.5px}}';
   let host = null, ring, say, rows = [], at = 0, timer = 0, off = null, path = '', home = null, mine = null;
   function stop() { clearInterval(timer); off?.(); off = null; host?.remove(); host = null; }
   function put() {

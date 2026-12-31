@@ -49,6 +49,6 @@
   .faResult{min-height:52px}
   .faThumb{width:76px;height:43px}
 }
-@media(prefers-reduced-motion:reduce){
+@container style(--calm:1){
   .faGo,.faBtn,.faResult,.faScene{transition:none}
 }

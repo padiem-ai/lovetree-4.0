@@ -4,5 +4,5 @@
 #doorway b{display:block;font-size:22px;font-weight:800;letter-spacing:-.05em}#doorway p{margin:5px 0 0;color:#d5cfe2;font-size:16px;font-weight:540;letter-spacing:-.04em;line-height:1.4;word-break:keep-all}
 #doorway .dwActs{display:flex;justify-content:center;gap:8px;margin-top:16px}#doorway .dwActs button{height:46px;padding:0 22px;border-radius:23px;font-size:16.5px;font-weight:760;letter-spacing:-.04em;color:#fff;background:#ffffff1c}#doorway .dwActs .dwGo{background:var(--lemon,#ffe14d);color:var(--on,#221d08)}
 #doorway .dwX{position:absolute;right:4px;top:2px;width:44px;height:44px;border-radius:50%;background:none;color:#cfc8de;font-size:17px}
-@keyframes dwUp{from{opacity:0;transform:translate(-50%,40px)}}@keyframes dwHop{50%{transform:translateY(-6px)}}@media(prefers-reduced-motion:reduce){#doorway,#doorway .dwPals img{animation:none}}
+@keyframes dwUp{from{opacity:0;transform:translate(-50%,40px)}}@keyframes dwHop{50%{transform:translateY(-6px)}}@container style(--calm:1){#doorway,#doorway .dwPals img{animation:none}}
 @media(max-width:760px){#doorway .dwPals img{width:38px;height:38px}#doorway{bottom:calc(84px + env(safe-area-inset-bottom,0px))}}
