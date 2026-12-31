@@ -220,7 +220,7 @@ test('#3376 순간 첫 쪽: 회원이 공개한 순간이 3 · 6 · 9번째에 �
   assert.equal(put, 200); await gone('그만 보기 한 회원');
   // 트리 안의 단추 이름(#3380 첫째)
   await b.go('/v51/tree?t=' + encodeURIComponent(two.key)); await until(b.p, () => document.documentElement.classList.contains('up') && !!TreePage.tree && !document.getElementById('seeAdd').hidden);
-  assert.equal(await b.p.locator('#seeAdd').textContent(), '이 트리에 담기');
+  assert.equal(await b.p.locator('#seeAdd').textContent(), '+ 더 담기');
   assert.deepEqual(a.errors, []); assert.deepEqual(b.errors, []);
 });
 

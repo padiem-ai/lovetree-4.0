@@ -217,11 +217,13 @@ const TreeWide=(()=>{
  // now: {m, tree, t, d, seek(초), trim(순간, 바뀐 칸), whole(영상 전체로 보는 중)}
  function seg(track,{m,tree,t,d,seek,trim,free}){
   if(track.querySelector('.grab.on'))return;
-  const part=(a,b,cls)=>{const i=el('i',cls);i.style.left=a/d*100+'%';i.style.width=Math.max(.6,(b-a)/d*100)+'%';return i},end=m.end>0?Math.min(m.end,d):d,hit=Number.isFinite(m.hit)?m.hit:m.start,ahead=Math.min(m.start,Math.max(0,hit-4)),key=['w',m.momentKey,Math.round(d),m.start,m.end,m.shape||''].join(' ');
+  const part=(a,b,cls)=>{const i=el('i',cls);i.style.left=a/d*100+'%';i.style.width=Math.max(.6,(b-a)/d*100)+'%';return i},end=m.end>0?Math.min(m.end,d):d,hit=Number.isFinite(m.hit)?m.hit:m.start,ahead=Math.min(m.start,Math.max(0,hit-4)),key=['w',m.momentKey,Math.round(d),m.start,m.end,m.shape||'',(m.memo&&Array.isArray(m.ticks)?m.ticks:[]).map(x=>x.t).join(),document.getElementById('letter')?.dataset.view||''].join(' ');
   if(track.dataset.k!==key){
    track.dataset.k=key;const kids=[];
    if(d){
     const sel=part(m.start,end,'sel');kids.push(...tree.moments.filter(x=>x.id===m.id&&x!==m&&!x.whole).map(x=>part(x.start,Math.min(x.end,d),'mate')),sel);
+    // 재생바의 메모 표시: 테이프 모양, 붙이기 보기에서는 테이프와 같은 형광색(디자인 11판 tree.js drawSeg)
+    for(const x of (m.memo&&Array.isArray(m.ticks)?m.ticks:[]).filter(x=>Number.isFinite(x.t)&&x.t<d)){const b=button('memoDot','',e=>{e.stopPropagation();seek(x.t);NoteWide.focus(x.t)},T('note')+' '+cutTime(Math.floor(x.t)));b.type='button';b.style.left=x.t/d*100+'%';const c=NoteWide.tint(x.t);if(c)b.style.setProperty('--tc',c);kids.push(b)}
     if(!m.whole){
      if(hit-ahead>=1){const i=el('i','lead');i.style.right=(1-hit/d)*100+'%';i.style.width='max(22px,'+(hit-ahead)/d*100+'%)';kids.push(i)}
      const pin=button('hitPin','',e=>{e.stopPropagation();seek(hit)},T('playFrom',cutTime(Math.floor(hit))));pin.type='button';pin.innerHTML=glyph(mood(m));pin.style.left=hit/d*100+'%';kids.push(pin);
