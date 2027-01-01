@@ -28,12 +28,14 @@ test('#3376 칩을 눌러도 칩 줄이 손 아래 그대로 있다 — 결과�
     await p.waitForFunction(() => innerHeight === 480, null, { timeout: 8000 });
     await up(dev, '/v51/moments');
     await p.waitForFunction(() => document.querySelectorAll('#mmGrid .mmCell').length > 0, null, { timeout: 20000 });
-    const all = await p.locator('#mmChips button[data-k]').evaluateAll((l) => l.map((b) => b.dataset.k));
+    // 한국어 화면은 큰 갈래로 묶여 있다. 칩이 가장 많은 [취미] 줄에서 잰다
+    await p.locator('#mmChips [data-g=fun]').click({ timeout: 20000 }); await p.waitForTimeout(600);
+    const all = await p.locator('#mmChips .chips11 button[data-k]').evaluateAll((l) => l.map((b) => b.dataset.k));
     // 긴 칩: 누른 뒤 되돌릴 자리(room)가 park()으로 내린 값보다 20 이상 큰 칩
     const roomOf = () => p.evaluate(() => { const e = document.getElementById('moments'); return e.scrollHeight - e.clientHeight; });
     const big = [], rooms = [];
     const BY = width === 390 ? 8 : 24;
-    for (const k of all.filter((k) => k !== 'channel')) {
+    for (const k of all.filter((k) => k !== 'g:fun')) {
       await p.evaluate(() => { document.getElementById('moments').scrollTop = 0; });
       await pressChip(p, k); await p.waitForTimeout(600);
       const room = await roomOf(), scrolled = await p.evaluate(() => document.getElementById('moments').scrollTop);
@@ -42,7 +44,7 @@ test('#3376 칩을 눌러도 칩 줄이 손 아래 그대로 있다 — 결과�
     }
     assert.ok(big.length >= 2, width + ' 긴 칩이 둘 이상: ' + JSON.stringify(rooms));
     const long = big.slice(0, 3);
-    await p.locator('#mmChips [data-k=""]').click(); await p.waitForTimeout(400);      // 칩 훑기를 끝내고 전체로 되돌린다
+    await pressChip(p, 'g:fun'); await p.waitForTimeout(400);      // 칩 훑기를 끝내고 [모두]로 되돌린다
     for (const k of long) {
       const moved = await park(p, BY); await p.waitForTimeout(150);
       assert.equal(moved, BY, width + ' 목록을 정한 만큼 내렸다: ' + moved);
@@ -58,7 +60,7 @@ test('#3376 칩을 눌러도 칩 줄이 손 아래 그대로 있다 — 결과�
       assert.ok(Math.abs(after - before) <= 2, width + ' ' + k + ': 600ms 뒤 ' + before + ' → ' + after + ' (내린 값 ' + BY + ')');
     }
     // 결과가 적은 칩: 자리가 조금 움직여도 되지만 칩 줄이 화면 안에 보이고 오류가 없다
-    const small = all.find((k) => k !== 'channel' && !long.includes(k));
+    const small = all.find((k) => k !== 'g:fun' && !long.includes(k));
     if (small) {
       await park(p, BY); await p.waitForTimeout(150);
       await pressChip(p, small); await p.waitForTimeout(600);

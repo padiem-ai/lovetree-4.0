@@ -125,8 +125,8 @@ export const LESSONS = {
   moments:{name:'순간 즐기기',line:'쇼츠처럼 넘기고, 마음을 나누기',face:'heart',
    mean:['다른 사람의 심장이 멈춘 자리','여기 있는 건 그냥 짧은 영상이 아니에요. 누군가 “여기!” 하고 멈춘 몇 초예요. 같은 데서 멈춘 사람을 만나면 그 마음까지 반가워져요.'],end(){const x=vis('#rlPanel header .plain');if(x)x.click()},steps:()=>[
    {go:'/moments',q:'#mmChips',wait:6000,say:'순간이에요. 러비들이 “여기!” 하고 멈춘 장면만 모였어요. 위의 단추로 골라 봐요'},
-   {q:()=>[...document.querySelectorAll('#mmChips button')].filter(show)[2],tap:1,after:1500,say:'보고 싶은 사람이나 분야를 누르면 그것만 모여요',why:'내가 많이 멈춘 사람이 앞에 나와요'},
-   {q:textish('#mmChips button','내 채널'),tap:1,after:1300,say:'내 채널이에요. 좋아하는 유튜브 채널을 넣어 두면 새 영상이 여기로 와요'},
+   {q:()=>vis('#mmChips [data-g=who]')||[...document.querySelectorAll('#mmChips button')].filter(show)[2],tap:1,after:1500,say:'보고 싶은 사람이나 분야를 누르면 그것만 모여요',why:'내가 많이 멈춘 사람이 앞에 나와요'},
+   {pre(){document.querySelector('#mmChips [data-g=""]')?.click()},q:textish('#mmChips button','내 채널'),tap:1,after:1300,say:'내 채널이에요. 좋아하는 유튜브 채널을 넣어 두면 새 영상이 여기로 와요'},
    {q:'.fvAdd input',wait:1500,say:'채널 주소를 여기에 붙이면 끝이에요. 여러 개 넣어도 돼요'},
    {q:textish('#mmChips button','전체'),tap:1,after:1200,say:'전체를 누르면 다시 다 보여요'},
    {q:'#mmGrid .mCard',tap:1,say:'마음에 드는 장면을 눌러요. 딱 그 몇 초부터 나와요'},

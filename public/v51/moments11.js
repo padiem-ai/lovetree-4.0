@@ -36,12 +36,54 @@ async function load(mark,nick){
  }).catch(()=>{});
  return true
 }
-const liveChips=()=>{const seen=Recent.clips(),n=k=>all.reduce((a,x)=>a+(F.fits(k,x.m,x.t)?1:0),0),a=[['',FW('all')],...(Store.nick?[['channel',FW('channel')]]:[]),...(follows.size?[['follow',FW('follow')]]:[]),...(all.some(x=>seen.has(x.m.id))?[['seen',FW('seen')]]:[])];return [...a,...F.tasteChips(n,11-a.length),['new',FW('fresh')]]};
+// 한국어 화면의 큰 갈래 넷(디자인 13판): 전체 · 사람 · 작품 · 음악 · 취미. 칩은 [열쇠, 이름, 갈래]이고, 갈래를 누르면 아래 줄이 그 갈래의 칩으로 바뀐다.
+//   드라마 · 영화 · AI 드라마는 트리의 꼬리표가 있어야 가르는데 우리 자료에는 없고, 가수 무대 · 노래 순위 · 여러 가수는 화면이 아직 없다
+const KIN={'':'전체',who:'사람',work:'작품',song:'음악',fun:'취미'},FUN=['sport','beauty','food','travel','nature','game','hobby','study','tech','asmr','money'].map(k=>'f:'+k);
+const ko=()=>Lang.now==='ko',someone=x=>People.here(x.m,x.t).length>0,playful=x=>FUN.some(k=>F.fits(k,x.m,x.t));
+function kinChips(base,n){
+ const mine=F.tasteChips(n,12),keys=Store.nick?Taste.keys():[],fav=k=>{const i=keys.indexOf(k);return i<0?99:i},f=(k,g,name,min=3)=>n(k)>=min?[[k,name||FW(k.slice(2)),g]]:[];
+ const who=[...mine.filter(c=>c[0][0]==='p').slice(0,6).map(c=>[...c,'who']),...f('f:kpop','who','아이돌',1),...f('f:fun','who','예능',1),...f('f:react','who','리액션',1)];
+ return [...base.map(c=>[...c,'']),
+  ...(all.some(someone)?[['g:who','모두','who']]:[]),...who,
+  ...f('f:drama','work'),...f('f:anime','work'),
+  ...f('f:music','song','음악 영상'),
+  ...(all.some(playful)?[['g:fun','모두','fun']]:[]),...FUN.filter(k=>n(k)>=3).sort((a,b)=>fav(a)-fav(b)).map(k=>[k,k==='f:study'?'공부 · 언어 · AI':FW(k.slice(2)),'fun'])]
+}
+const liveChips=()=>{const seen=Recent.clips(),n=k=>all.reduce((a,x)=>a+(F.fits(k,x.m,x.t)?1:0),0),a=[['',FW('all')],...(Store.nick?[['channel',FW('channel')]]:[]),...(follows.size?[['follow',FW('follow')]]:[]),...(all.some(x=>seen.has(x.m.id))?[['seen',FW('seen')]]:[])];return ko()?kinChips([...a,['new',FW('fresh')]],n):[...a,...F.tasteChips(n,11-a.length),['new',FW('fresh')]]};
 function build(){
  cs=liveChips();if(!cs.some(c=>c[0]===chip))chip='';
- bar.className='bar11';bar.replaceChildren(F.chipRow(cs,()=>chip,k=>stay(k)));const ch=bar.querySelector('[data-k=channel]');if(ch)void channel().then(m=>m.watch(ch));F.tip(bar)
+ bar.className='bar11';
+ if(ko()){
+  const top=el('nav','kin9'),box=el('div','kinBox');top.ariaLabel='갈래';box.append(top,el('nav','chips11'));
+  top.append(...Object.entries(KIN).flatMap(([g,t])=>{const first=cs.find(c=>c[2]===g);if(!g||first){const b=button('',t,()=>stay(g?first[0]:''));b.dataset.g=g;if(!g)b.dataset.k='';return [b]}return []}));
+  box.addEventListener('keydown',arrows);bar.replaceChildren(box);kinShow();
+  if(document.documentElement.dataset.shorts!=='hide'){const b=button('short9',FW('shorts'),shortsNow);b.title='쇼츠만 위아래로 넘겨 보기';bar.append(b)}
+ }else{bar.replaceChildren(F.chipRow(cs,()=>chip,k=>stay(k)));watching()}
+ F.tip(bar)
 }
-const fitsNow=x=>!chip||(chip==='follow'?follows.has(x.t.who):chip==='new'?!!x.m.at:F.fits(chip,x.m,x.t));
+const watching=()=>{const ch=bar.querySelector('[data-k=channel]');if(ch)void channel().then(m=>m.watch(ch))};
+const group=()=>cs.find(c=>c[0]===chip)?.[2]||'';
+// 갈래 단추는 그대로 두고 아래 줄만 갈래가 달라질 때 바꾼다(누른 단추의 글쇠 자리가 남는다)
+function kinShow(){
+ const g=group(),box=bar.querySelector('.kinBox');if(!box)return;
+ box.firstChild.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.g===g)));
+ if(box.lastChild.dataset.g===g)return;
+ const row=F.chipRow(cs.filter(c=>c[2]===g&&c[0]),()=>chip,k=>stay(k));row.dataset.g=g;box.lastChild.replaceWith(row);watching()
+}
+function arrows(e){
+ const step={ArrowLeft:-1,ArrowRight:1}[e.key],b=e.target.closest('button');if(!step||!b||e.altKey||e.ctrlKey||e.metaKey)return;
+ const next=step<0?b.previousElementSibling:b.nextElementSibling;e.preventDefault();e.stopPropagation();next?.focus()
+}
+// 고른 칩의 이름. [모두]는 갈래 이름으로 부른다
+const chipName=()=>{const c=cs.find(c=>c[0]===chip);return c&&(c[0].startsWith('g:')?KIN[c[2]]:c[1])};
+const fitsNow=x=>!chip||(chip==='follow'?follows.has(x.t.who):chip==='new'?!!x.m.at:chip==='g:who'?someone(x):chip==='g:fun'?playful(x):F.fits(chip,x.m,x.t));
+// [쇼츠]: 고른 칩의 세로 영상만 위아래로 넘겨 본다. 아무 칩도 안 골랐으면 모든 쇼츠
+function shortsNow(){
+ if(!chip)return LT.go('/reel?shorts',{range:{kind:Taste.keys().length?'taste':'all',short:true,fromGrid:true}});
+ const seen=Recent.clips(),l=F.spread(once(all.filter(x=>x.tall&&(chip==='seen'?seen.has(x.m.id):chip!=='channel'&&fitsNow(x))&&Safe.shows(x.t,x.m)).sort((a,b)=>b.s-a.s)),x=>x.t.key);
+ if(!l.length)return LT.toast('여기에는 아직 쇼츠가 없어요');
+ open(l,l[0],LT.list(FW('shorts'),chipName()))
+}
 const once=l=>{const s=new Set;return l.filter(x=>!s.has(x.m.id)&&s.add(x.m.id))};
 function open(from,x,label){Reel.take(from);LT.go('/reel',{range:{kind:'cat',label,keys:from.map(keyOf),first:keyOf(x),fromGrid:true}})}
 // 첫 쪽의 열 개: 3 · 6 · 9번째는 회원이 공개한 순간, 나머지는 친구들의 것. 회원의 것이 셋이 안 되면 있는 만큼만, 하나도 없으면 그대로다.
@@ -52,7 +94,7 @@ function seat(l){
  const ids=new Set(picks.map(x=>x.m.id)),rest=l.filter(x=>!ids.has(x.m.id)),head=rest.filter(x=>x.t.shelf).slice(0,10-picks.length);
  picks.forEach((x,i)=>head.splice(Math.min(head.length,2+i*3),0,x));const used=new Set(head);return [...head,...rest.filter(x=>!used.has(x))]
 }
-function watch(x){const up=tall.includes(x),t=cs.find(c=>c[0]===chip)?.[1];open(up?tall:list,x,up?LT.list(FW('shorts'),chip&&t):chip&&t||T('moments'))}
+function watch(x){const up=tall.includes(x),t=chipName();open(up?tall:list,x,up?LT.list(FW('shorts'),chip&&t):chip&&t||T('moments'))}
 // 쇼츠 한 줄. 옆으로 넘기고, [모두 보기]는 위아래로 넘기는 화면
 function shorts(){
  const s=el('section','short11'),h=el('header'),r=el('div','rail');h.append(el('h2','',FW('shorts')),button('more11',FW('more'),()=>watch(tall[0])));
@@ -63,7 +105,7 @@ function keep(){const at=Recent.clips(),l=once(all.filter(x=>at.has(x.m.id)).sor
 const near=()=>$('mmMore').getBoundingClientRect().top<innerHeight+700;
 function more(){
  let guard=0;
- while(drawn<list.length&&near()&&guard++<8){
+ while(drawn<list.length&&(!drawn||near())&&guard++<8){      // 첫 묶음은 늘 편다(누른 칩 자리를 잡느라 목록 끝이 화면 밖에 있을 수 있다)
   const part=list.slice(drawn,drawn+PAGE),nodes=part.map(x=>{const b=Card.moment(x.m,x.t,()=>watch(x),{line:F.line(x)||x.t.name}),cell=el('div','mmCell'),dots=x.t.shelf?null:Safe.spot(x.t,x.m,skim,pour);b.title=LT.list(x.t.name,F.line(x));b.dataset.k=keyOf(x);cell.append(b);if(dots)cell.append(dots);return cell});
   if(!drawn){const cols=Math.max(1,getComputedStyle(grid).gridTemplateColumns.split(' ').length),k=cols*(innerWidth>760?2:3),put=(i,n)=>{if(n)nodes.splice(Math.min(nodes.length,i),0,n)};if(!chip){put(k*2,rows.near);put(k,rows.hot)}if(tall.length>3&&document.documentElement.dataset.shorts!=='hide')put(0,shorts());if(!chip&&Store.nick)put(0,keep())}
   drawn+=part.length;grid.append(...nodes);F.sharp()
@@ -82,7 +124,7 @@ function stay(k){
  const y=bar.getBoundingClientRect().top;let moved=false;const stop=()=>{moved=true};
  grid.style.minHeight='140dvh';
  page.addEventListener('wheel',stop,{passive:true,once:true});page.addEventListener('touchstart',stop,{passive:true,once:true});
- chip=k;pour();
+ chip=k;kinShow();pour();
  const fix=()=>{if(moved||mine!==stayNo)return;const d=bar.getBoundingClientRect().top-y;if(Math.abs(d)>1)page.scrollTop+=d};
  fix();requestAnimationFrame(fix);setTimeout(()=>{fix();if(mine===stayNo)grid.style.minHeight='';page.removeEventListener('wheel',stop);page.removeEventListener('touchstart',stop)},450)
 }
