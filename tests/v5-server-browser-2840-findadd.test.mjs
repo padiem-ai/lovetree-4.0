@@ -718,7 +718,7 @@ test('#3213 62-5 담을 수 없는 링크는 붙여넣기와 같은 안내를 �
   const why = p.locator('#videoWhy');
   await why.waitFor();
   const text = await why.innerText();
-  assert.match(text, /유튜브나 틱톡 영상 주소/);
+  assert.match(text, /유튜브와 틱톡 영상을 담을 수 있어요/);      // 다른 사이트 주소(12판)
   await p.locator('#close').click();
   await p.locator('#composer').waitFor({ state: 'hidden' });
   await drag('drop', { 'text/uri-list': url });
