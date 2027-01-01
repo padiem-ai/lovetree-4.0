@@ -111,7 +111,7 @@ export function attachDayNotes(host, tree, o, ctx, redraw, inline = false) {
   const head = document.createElement('header');
   head.className = 'dmHead';
   const title = document.createElement('b');
-  title.textContent = new Intl.DateTimeFormat(lang, { month: 'long', day: 'numeric', weekday: 'long' }).format(dateOf(chosen));
+  title.textContent = new Intl.DateTimeFormat(lang, inline ? { month: 'long', day: 'numeric' } : { month: 'long', day: 'numeric', weekday: 'long' }).format(dateOf(chosen));
   const only = document.createElement('span');
   only.className = 'dmOnly'; only.textContent = T('onlyYouCanSeeThis');
   const count = document.createElement('span');
