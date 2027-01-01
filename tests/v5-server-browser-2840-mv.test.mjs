@@ -17,7 +17,7 @@ const start = async (t) => { const server = await startV5Server({ root: SITE }),
 const DAY = 864e5, D0 = Date.UTC(2026, 9, 2, 3), GAPS = [0, 1, 1, 3, 40, 95];
 const plant = async (dev, more = () => ({})) => {
   await thumbs(dev);
-  const key = await dev.p.evaluate(async (moments) => (await account.save({ name: '뷔 모음', skin: 'mind', moments })).key, GAPS.map((n, i) => ({ momentKey: 'mv-moment-000' + i, id: VIDEO.slice(0, 10) + i, start: 4 * i, hit: 4 * i + 2, end: 4 * i + 40, whole: false, out: false, note: '', memo: i % 2 ? '' : '비밀 메모 ' + i, shape: ['하트', '별'][i] || '', vertical: i === 2, videoTitle: '뷔 무대 비밀제목 ' + i, at: D0 + n * DAY, ...more(i) })));
+  const key = await dev.p.evaluate(async (moments) => (await account.save({ name: '뷔 모음', skin: 'mind', moments })).key, GAPS.map((n, i) => ({ momentKey: 'mv-moment-000' + i, id: VIDEO.slice(0, 10) + i, start: 4 * i, hit: 4 * i + 2, end: 4 * i + 40, whole: false, out: false, note: '', memo: i % 2 ? '' : '비밀 속마음 ' + i, shape: ['하트', '별'][i] || '', vertical: i === 2, videoTitle: '뷔 무대 비밀제목 ' + i, at: D0 + n * DAY, ...more(i) })));
   await dev.go('/v51/space'); await dev.p.waitForFunction(() => typeof Space51 === 'object' && typeof People === 'object' && Store.nick && Store.trees.length, null, { timeout: 20000 }); return key;
 };
 const who = (p) => p.evaluate(() => People.wide(Store.trees[0].moments[0], Store.trees[0])[0]), text = async (p, s) => (await p.locator(s).innerText()).trim();
@@ -32,8 +32,8 @@ test('#3213 74 뮤비: 내 순간에서 골라 날짜 차례로 잇고, 재생�
   assert.match(await text(p, '#movie h1'), /^뷔에게\s*빠진\s*96일$/); assert.match(await text(p, '.mvOpen>p'), /^순간 6개에서 고른 6장면 · (\d+분( \d+초)?|\d+초)쯤$/); assert.equal(await p.locator('.mvPick button').count(), 4);
   assert.equal(await p.evaluate(() => document.activeElement.textContent), '▶ 틀기'); assert.equal(await text(p, '#movie .mvBy'), '배경 AI 그림');
   await p.keyboard.press('Enter'); await p.locator('.mvBridge').waitFor(); assert.match(await text(p, '.mvBridge'), /10월 2일\s+처음\s*멈춘\s*날/);
-  // 재생기: 하나 · 200 이상 · 다섯 자리 모두 재생기. 메모는 옆(아래)에만 있다
-  await p.locator('.mvShot iframe').waitFor({ state: 'attached', timeout: 8000 }); assert.equal(await text(p, '.mvSay blockquote'), '비밀 메모 0');
+  // 재생기: 하나 · 200 이상 · 다섯 자리 모두 재생기. 속마음은 옆(아래)에만 있다
+  await p.locator('.mvShot iframe').waitFor({ state: 'attached', timeout: 8000 }); assert.equal(await text(p, '.mvSay blockquote'), '비밀 속마음 0');
   const film = () => p.evaluate(() => { const f = document.querySelector('.mvShot iframe').getBoundingClientRect(), bad = []; if (f.width < 200 || f.height < 200) bad.push(f.width + 'x' + f.height); for (const [x, y] of [[0.02, 0.02], [0.98, 0.02], [0.5, 0.5], [0.02, 0.98], [0.98, 0.98]]) if (document.elementFromPoint(f.left + f.width * x, f.top + f.height * y)?.tagName !== 'IFRAME') bad.push('덮임 ' + x + ',' + y); return bad; });
   assert.deepEqual(await film(), []); assert.equal(await p.evaluate(() => window.__yt.players.filter((x) => !x.destroyed).length), 1); assert.equal(await p.evaluate(() => window.__yt.players.at(-1).opts.host), 'https://www.youtube-nocookie.com');
   // 정한 만큼 돌면 다음 사이로
@@ -60,23 +60,23 @@ test('#3213 74 뮤비: 날짜를 모르면 지어내지 않고, 셋이 안 되�
   assert.equal(await p.evaluate(() => { window.__mv.close(); return import('/v51/movie.mjs').then((m) => m.open('nobody-here')); }), false); assert.equal(await p.evaluate(() => document.getElementById('movie').open), false); assert.deepEqual(dev.errors, []);
 });
 
-test('#3213 75 자랑하기: 그림은 이 기기에서 그리고, 메모와 영상 사진과 제목이 들어가지 않으며, 모양 셋 · 크기 둘 · 저장이 된다', opts, async (t) => {
+test('#3213 75 자랑하기: 그림은 이 기기에서 그리고, 속마음와 영상 사진과 제목이 들어가지 않으며, 모양 셋 · 크기 둘 · 저장이 된다', opts, async (t) => {
   const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev; await plant(dev); const id = await who(p);
   const seen = await p.evaluate(async (id) => {
     const P = CanvasRenderingContext2D.prototype, said = [], drawn = [], t = P.fillText, d = P.drawImage; P.fillText = function (s, ...a) { said.push(String(s)); return t.call(this, s, ...a); }; P.drawImage = function (i, ...a) { drawn.push(new URL(i.src || '', location.href).href); return d.call(this, i, ...a); };
     const m = await import('/v51/brag.mjs'), g = m.facts(id), size = []; for (const [look] of m.LOOKS) for (const [, W, H] of m.SIZES) { const c = await m.draw(g, look, W, H); size.push(c.width + 'x' + c.height); c.toDataURL(); } P.fillText = t; P.drawImage = d; return { said, drawn: [...new Set(drawn)], size, facts: JSON.stringify([...g.by.values(), g.dated]) };
   }, id);
-  assert.deepEqual([...new Set(seen.size)], ['1080x1920', '1080x1350']); assert.doesNotMatch(seen.said.join('\n') + seen.facts, /비밀/, '메모와 제목이 없다'); assert.ok(seen.said.includes('뷔에게 빠진') && seen.said.includes('96일') && seen.said.includes('모두 6번 멈췄어') && seen.said.includes('배경은 AI 그림'));
+  assert.deepEqual([...new Set(seen.size)], ['1080x1920', '1080x1350']); assert.doesNotMatch(seen.said.join('\n') + seen.facts, /비밀/, '속마음와 제목이 없다'); assert.ok(seen.said.includes('뷔에게 빠진') && seen.said.includes('96일') && seen.said.includes('모두 6번 멈췄어') && seen.said.includes('배경은 AI 그림'));
   assert.ok(seen.drawn.length === 3 && seen.drawn.every((u) => u.startsWith(server.origin + '/v5')), '영상 사진이 없다: ' + seen.drawn);
   // 전의 자랑 창(brag.mjs): 한국어는 brag11.js 로 바뀌었고 다른 말의 화면이 그대로 쓴다
-  const calls = []; p.on('request', (r) => { if (r.method() !== 'GET') calls.push(r.url()); }); await p.evaluate((id) => import('/v51/brag.mjs').then(async (m) => { await m.ready; m.open(id); }), id); await p.locator('#brag canvas').waitFor(); assert.match(await text(p, '#brag'), /메모와 영상 사진은 들어가지 않아요/);
+  const calls = []; p.on('request', (r) => { if (r.method() !== 'GET') calls.push(r.url()); }); await p.evaluate((id) => import('/v51/brag.mjs').then(async (m) => { await m.ready; m.open(id); }), id); await p.locator('#brag canvas').waitFor(); assert.match(await text(p, '#brag'), /속마음와 영상 사진은 들어가지 않아요/);
   await p.locator('#brag button', { hasText: '봄꽃' }).click(); await p.locator('#brag button', { hasText: '게시물 크기' }).click(); await p.waitForFunction(() => document.querySelector('#brag canvas').height === 1350);
   const [file] = await Promise.all([p.waitForEvent('download'), p.locator('#brag button', { hasText: '그림 저장' }).click()]); assert.equal(file.suggestedFilename(), '뷔_96일_러브트리.png'); assert.deepEqual(calls, [], '서버에 아무것도 보내지 않는다');
   await p.keyboard.press('Escape'); await p.waitForFunction(() => !document.getElementById('brag').open); assert.deepEqual(dev.errors, []);
 });
 
 test('#3213 뮤비 · 자랑하기 화면: 360·390·768·1366 에서 누름 칸 · 넘침 0 · 네 분위기의 재생기 200 이상에 덮인 것 없음', opts, async (t) => {
-  const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev; await p.emulateMedia({ reducedMotion: 'reduce' }); await plant(dev, (i) => ({ memo: i === 2 ? '아주 길게 적은 메모 '.repeat(12) : i ? '' : '짧은 메모' })); const id = await who(p);
+  const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev; await p.emulateMedia({ reducedMotion: 'reduce' }); await plant(dev, (i) => ({ memo: i === 2 ? '아주 길게 적은 속마음 '.repeat(12) : i ? '' : '짧은 속마음' })); const id = await who(p);
   for (const width of [360, 390, 768, 1366]) {
     await p.setViewportSize({ width, height: width < 768 ? 700 : 900 }); await p.evaluate(() => { window.__mv?.close(); document.querySelector('#brag')?.close(); }); await movie(p, id);
     for (const skin of ['night', 'tape', 'film', 'spring']) {

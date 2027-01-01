@@ -140,14 +140,14 @@ test('#3135 만드는 사이 창을 닫거나 다른 트리의 공유를 열어�
   }
 });
 
-test('#3192 메모를 담은 링크: 담지 못하면 주소를 보이지 않고 저장만 다시, 내가 보낸 링크에서 알아보고 거두면 받은 사람도 바로 못 본다(390·1366)', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
+test('#3192 속마음은 담은 링크: 담지 못하면 주소를 보이지 않고 저장만 다시, 내가 보낸 링크에서 알아보고 거두면 받은 사람도 바로 못 본다(390·1366)', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
   const server = await startV5Server({ root: SITE });
   const browser = await launchBrowser();
   t.after(async () => { await browser.close(); await server.close(); });
   for (const width of [390, 1366]) {
     const dev = await device(browser, server.origin, { width });
     const { p } = dev, secret = '링크에만 담는 비밀 ' + width;
-    const key = await saveTree(dev, { name: '메모 링크 ' + width, memo: secret });
+    const key = await saveTree(dev, { name: '속마음 링크 ' + width, memo: secret });
     await dev.go('/v51/tree?t=' + encodeURIComponent(key));
     await treeUp(p);
     await installStubs(p);
@@ -162,12 +162,12 @@ test('#3192 메모를 담은 링크: 담지 못하면 주소를 보이지 않고
       return { size: parseFloat(s.fontSize), shown: r.width > 0 && r.height > 0, ratio: (Math.max(a, z) + 0.05) / (Math.min(a, z) + 0.05), under: r.top >= b.bottom, over: document.documentElement.scrollWidth - innerWidth };
     });
     assert.ok(look.shown && look.size >= 12 && look.ratio >= 4.5 && look.under && look.over <= 1 && !(await p.evaluate(auditHitOwners, { within: '#share' })).small.length, width + ': 안내 글과 누름 칸 ' + JSON.stringify(look));
-    // 링크는 생겼는데 메모를 못 담았다: 메모 없는 주소를 메모 링크처럼 보이지 않는다.
+    // 링크는 생겼는데 속마음은 못 담았다: 속마음 없는 주소를 속마음 링크처럼 보이지 않는다.
     const stateDown = failWrite('PUT');
     await p.route(isState, stateDown);
     await p.locator('#share [data-share=link]').click();
     await p.waitForFunction(() => !!document.querySelector('#shareFail button'), null, { timeout: 15000 });
-    assert.deepEqual(await p.evaluate(() => [/메모는 아직 담지 못했어요/.test(document.getElementById('shareFail').innerText), !!Share.shareId, Share.url, window.__copy, document.getElementById('shareLinkBox').hidden, document.querySelector('#share [data-share=revoke]').hidden]), [true, true, '', '', true, false], width + ': 사실대로');
+    assert.deepEqual(await p.evaluate(() => [/속마음은 아직 담지 못했어요/.test(document.getElementById('shareFail').innerText), !!Share.shareId, Share.url, window.__copy, document.getElementById('shareLinkBox').hidden, document.querySelector('#share [data-share=revoke]').hidden]), [true, true, '', '', true, false], width + ': 사실대로');
     await p.unroute(isState, stateDown);
     await p.locator('#shareFail button').click();
     await p.waitForFunction(() => /#m=[\w-]{43}$/.test(Share.url), null, { timeout: 10000 });
@@ -175,7 +175,7 @@ test('#3192 메모를 담은 링크: 담지 못하면 주소를 보이지 않고
     await p.waitForFunction(() => window.__copy.includes(Share.url), null, { timeout: 10000 });
     const sent = await p.evaluate(() => ({ id: Share.shareId, key: Share.url.split('#m=')[1] }));
     assert.deepEqual(await serverState(p, key), { visibility: 'public', active: 1 }, width + ': 링크는 하나');
-    // 창을 다시 열어 메모도 함께를 고르면 같은 링크다.
+    // 창을 다시 열어 속마음도 함께를 고르면 같은 링크다.
     await p.keyboard.press('Escape');
     await openShare(p);
     await p.locator('#shareBare button[value=memo]').click();
@@ -185,7 +185,7 @@ test('#3192 메모를 담은 링크: 담지 못하면 주소를 보이지 않고
     const got = await device(browser, server.origin, { width, as: 'subject-b' });
     await got.go('/v51/tree?t=' + sent.id + '#m=' + sent.key);
     await treeUp(got.p);
-    assert.equal(await got.p.evaluate((word) => TreePage.tree.moments.every((m) => m.memo === word), secret), true, width + ': 받은 사람은 메모를 본다');
+    assert.equal(await got.p.evaluate((word) => TreePage.tree.moments.every((m) => m.memo === word), secret), true, width + ': 받은 사람은 속마음은 본다');
     await got.p.reload({ waitUntil: 'load' }); await treeUp(got.p);
     assert.equal(await got.p.evaluate((word) => TreePage.tree.moments[0].memo === word, secret), true, width + ': 새로 고쳐도 이 탭에서는 보인다');
 
@@ -193,7 +193,7 @@ test('#3192 메모를 담은 링크: 담지 못하면 주소를 보이지 않고
     await p.evaluate(() => { Mine.open(); Mine.go('sent'); });
     const row = p.locator('#mnSent .mnSentLine[data-share="' + sent.id + '"]');
     await row.waitFor({ timeout: 10000 });
-    assert.equal(await row.getAttribute('data-memo'), 'true'); assert.match(await row.innerText(), /메모를 담은 링크/);
+    assert.equal(await row.getAttribute('data-memo'), 'true'); assert.match(await row.innerText(), /속마음은 담은 링크/);
     const hit = await row.locator('button.line').evaluate((b) => { const a = getComputedStyle(b, '::after'); return [parseFloat(a.width), parseFloat(a.height)]; });
     assert.ok(hit[0] >= 43.6 && hit[1] >= 43.6, width + ': 링크 없애기 44px'); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth - innerWidth) <= 1);
     await row.locator('button.line').click();
@@ -204,7 +204,7 @@ test('#3192 메모를 담은 링크: 담지 못하면 주소를 보이지 않고
     assert.deepEqual([dev.errors, got.errors], [[], []], width + ': 화면 오류 0');
     await got.ctx.close();
 
-    // 전에 메모 공개를 켜 둔 트리: 켜는 길은 없고 끄는 단추만 있다.
+    // 전에 속마음 공개를 켜 둔 트리: 켜는 길은 없고 끄는 단추만 있다.
     await p.evaluate(async (k) => { Mine.shut(); await account.saveTreeExtras(k, { memoOpen: true }); }, key);
     await dev.go('/v51/tree?t=' + encodeURIComponent(key));
     await treeUp(p); await installStubs(p); await openShare(p);
@@ -316,7 +316,7 @@ test('#3213 공유 중에 다른 창으로 옮겨도 나중 창의 한마디는 
 });
 
 test('#3213 이미 공유한 트리에서 두 번째 주소를 만드는 동안 잠그면 예전 주소도 열리지 않는다', raceOptions, async (t) => {
-  const { p, key, copy, rows, go, server } = await sharing(t, '내 메모');
+  const { p, key, copy, rows, go, server } = await sharing(t, '내 속마음');
   const id = await p.evaluate((k) => account.shareTree(k), key);
   await go();
   await openShare(p);
@@ -475,7 +475,7 @@ for (const phase of ['조회', '쓰기']) {
 }
 
 test('#3213 교차: 새 주소를 확인한 뒤 범위만 못 읽어도 취소할 번호와 같은 주소로 재시도할 길이 남는다', raceOptions, async (t) => {
-  const { p, copy, vis, rows } = await sharing(t, '따로 담을 메모');
+  const { p, copy, vis, rows } = await sharing(t, '따로 담을 속마음');
   await openShare(p);
   await p.locator('#shareBare button[value=memo]').click();
   await p.waitForFunction(() => !document.getElementById('share').classList.contains('busy') && !document.getElementById('shareOpenNote').hidden);
@@ -529,7 +529,7 @@ for (const old of [false, true]) {
 }
 
 test('#3213 교차: 다른 창이 먼저 만든 영상 주소는 재사용한 창의 조회가 실패해도 남는다', raceOptions, async (t) => {
-  const { p, key, server, go, rows, vis, copy } = await sharing(t, '메모');
+  const { p, key, server, go, rows, vis, copy } = await sharing(t, '속마음');
   await p.evaluate((k) => account.shareTree(k), key);
   await go();
   await openShare(p);
@@ -673,7 +673,7 @@ test('#3213 소개 복구가 문서 잠금을 기다리는 사이 나만 보기�
   const { shareRepo, visibilityRepo, discoverRepo } = server;
   const target = { productId: 'lovetree', subjectId: 'subject-a', treeId: key };
   const restore = () => p.request.put(server.origin + '/api/trees/' + key + '/discover', { data: { discover: true, shareId: id } });
-  // 메모리 저장소에서 문서 잠금을 얻기 직전에 다른 창의 비공개 전환을 끝낸다.
+  // 속마음리 저장소에서 문서 잠금을 얻기 직전에 다른 창의 비공개 전환을 끝낸다.
   let acquired = false;
   const change = shareRepo.changeTreeAccess;
   shareRepo.changeTreeAccess = async (input, deps) => {
@@ -726,7 +726,7 @@ test('#3213 두 창: 저장 뒤 다른 창에서 나만 보기를 선택하면 �
 });
 
 test('#3213 두 창: 뒤늦은 조회 실패가 다른 창에서 이미 받은 영상 주소를 지우지 않는다', raceOptions, async t => {
-  const { p, key, vis, go, server, rows } = await sharing(t, '메모');
+  const { p, key, vis, go, server, rows } = await sharing(t, '속마음');
   await p.evaluate(k => account.shareTree(k), key);
   await go();
   const tab = await p.context().newPage();

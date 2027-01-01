@@ -33,7 +33,7 @@ test('#3213 36: 메모 종이 — 메모가 있으면 먼저 보이고, 적은 �
   assert.deepEqual(await p.evaluate(() => [document.querySelector('#letter .swap [aria-pressed=true]').dataset.strip, document.getElementById('band').hidden, document.getElementById('say').getClientRects().length]), ['memo', true, 0]);
   assert.deepEqual(await lines(p), ['첫 줄', '둘째 줄']); assert.deepEqual(await p.locator('#letter .ltTime').allInnerTexts(), ['0:12'], '초를 찍은 줄에만 초가 있다');
   await p.locator('#letter .mkShapes button').first().waitFor({state:'attached'});
-  assert.deepEqual(await p.locator('#letter .mkShapes button').evaluateAll((l) => l.map((b) => b.dataset.pick)), ['shape:stick', 'shape:letter', 'shape:sub', 'shape:tv']); assert.equal(await p.locator('#letter .mkShapes [aria-pressed=true]').getAttribute('data-pick'), 'shape:stick', '짧은 글의 기본은 포스트잇'); assert.equal(await p.locator('#letter .ltOpen').innerText(), '메모 · 나만 보기');
+  assert.deepEqual(await p.locator('#letter .mkShapes button').evaluateAll((l) => l.map((b) => b.dataset.pick)), ['shape:stick', 'shape:letter', 'shape:sub', 'shape:tv']); assert.equal(await p.locator('#letter .mkShapes [aria-pressed=true]').getAttribute('data-pick'), 'shape:stick', '짧은 글의 기본은 포스트잇'); assert.equal(await p.locator('#letter .ltOpen').innerText(), '속마음 · 나만 보기');
   for (const w of [1366, 768]) { await p.setViewportSize({ width: w, height: w === 768 ? 1024 : 900 }); await p.waitForTimeout(200); await clean51(dev, w + ' 메모 종이', '#letter'); }
   await p.setViewportSize({ width: 1366, height: 900 });
   // 아직 틀지 않았어도 초를 누르면 그 순간이 나온다
@@ -58,7 +58,7 @@ test('#3213 36: 메모 종이 — 메모가 있으면 먼저 보이고, 적은 �
   assert.equal(await p.locator('#letter .ltShare').count(), 0, '아직 받는 화면이 없는 [자막 영상으로 공유]는 두지 않는다');
   await p.locator('#letter [data-pick="shape:letter"]').click();
   // 떼기 → 트리 아래의 노란 단추 → 되돌리기, 여기에 붙이기, 삭제
-  await p.locator('#letter .ltRows li', { hasText: '첫 줄' }).locator('.ltOff').click(); await until(p, () => document.querySelectorAll('#letter .ltRows li').length === 2); assert.match(await p.locator('#trayTab').innerText(), /떼어 둔 메모\s*1/);
+  await p.locator('#letter .ltRows li', { hasText: '첫 줄' }).locator('.ltOff').click(); await until(p, () => document.querySelectorAll('#letter .ltRows li').length === 2); assert.match(await p.locator('#trayTab').innerText(), /떼어 둔 속마음\s*1/);
   await p.locator('#toast button', { hasText: '되돌리기' }).click(); await until(p, () => document.querySelectorAll('#letter .ltRows li').length === 3 && document.getElementById('memoTray').hidden);
   await p.locator('#letter .ltRows li', { hasText: '첫 줄' }).locator('.ltOff').click(); await until(p, () => !document.getElementById('memoTray').hidden); await p.locator('#trayTab').click(); await p.locator('#trayList .tnote').waitFor();
   await clean51(dev, '떼어 둔 메모', '#trayList'); await press51(p, '#seeNext'); await until(p, () => TreePage.at === 1); if (!await p.locator('#trayList .stickHere').isVisible()) await p.locator('#trayTab').click(); await p.locator('#trayList .stickHere').click();
@@ -124,8 +124,8 @@ test('#3213 36-3: 나만 보기 메모는 어떤 응답에도 공유에도 섞�
   // 켜기 전에 한 번 묻는다. 그만두면 아무것도 보내지 않는다
   const puts = []; p.on('request', (r) => { if (/tree-extras/.test(r.url()) && r.method() === 'PUT') puts.push(r.postData() || ''); });
   await p.locator('#letter .ltOpen').click(); await p.locator('#noteAsk[open]').waitFor(); assert.match(await p.locator('#noteAsk').innerText(), /모두에게 보일까요/); await clean51(dev, '메모 공개 묻기', '#noteAsk'); await p.locator('#noteAsk .line').click(); await p.waitForTimeout(500);
-  assert.deepEqual([await p.locator('#letter .ltOpen').innerText(), puts.filter((x) => /memoOpen/.test(x)).length], ['메모 · 나만 보기', 0]);
-  await p.locator('#letter .ltOpen').click(); await p.locator('#noteAsk .yes').click(); await until(p, () => TreePage.tree.memoOpen === true); await open51(dev, key); assert.equal(await p.locator('#letter .ltOpen').innerText(), '메모 · 모두에게 공개', '새로 고쳐도 남는다');
+  assert.deepEqual([await p.locator('#letter .ltOpen').innerText(), puts.filter((x) => /memoOpen/.test(x)).length], ['속마음 · 나만 보기', 0]);
+  await p.locator('#letter .ltOpen').click(); await p.locator('#noteAsk .yes').click(); await until(p, () => TreePage.tree.memoOpen === true); await open51(dev, key); assert.equal(await p.locator('#letter .ltOpen').innerText(), '속마음 · 모두에게 공개', '새로 고쳐도 남는다');
   const open = await look('subject-b'); assert.deepEqual([open.memo, open.tab, open.form], [SECRET, false, 0], '공개한 메모만 보이고 쓰는 단추는 없다'); assert.ok(!(open.all + open.text).includes(LOOSE), '떼어 둔 메모는 공개해도 나가지 않는다');
   // 끄는 것은 묻지 않고 바로
   await p.locator('#letter .ltOpen').click(); await until(p, () => TreePage.tree.memoOpen === false); const shut = await look('subject-b'); assert.ok(!(shut.all + shut.text).includes(SECRET)); assert.deepEqual(dev.errors, []);
