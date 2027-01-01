@@ -67,8 +67,8 @@ test('#3213 21 · 23 손님도 도움말 · 공지사항 · 사용법 · 약관�
 test('#3213 친구 숨기고 다시 부르기: 전에 숨긴 사람은 그대로 숨겨져 있고, 설정의 스위치로 끄고 켜며, 처음의 말풍선은 한 번만 나온다', { skip: REQUIRE ? false : skip, timeout: 60000 }, async (t) => {
   const { server, browser } = await start(t);
   const dev = await device(browser, server.origin, { width: 390 }), { p } = dev, seen = () => p.evaluate(() => !!document.getElementById('limoBall').getClientRects().length), pal = '구석에 덕질친구 두기';
-  await go(dev, '/v51/'); await p.locator('.tipOnce').waitFor({ timeout: 9000 }); assert.equal(await p.locator('.tipOnce').innerText(), '꾹 잡고 끌면 자리를 옮길 수 있어요.');
-  await p.mouse.click(4, 400); assert.equal(await p.locator('.tipOnce').count(), 0, '누르면 사라진다');
+  await go(dev, '/v51/'); await p.evaluate(()=>{window.tipSaved=[...document.body.children].filter(e=>e.id!=='limo'&&!['SCRIPT','STYLE','LINK'].includes(e.tagName)).map(e=>[e,e.style.display]); for(const [e] of tipSaved)e.style.display='none'; const f=document.createElement('div');f.id='tipFree';f.style.cssText='position:fixed;inset:0;z-index:44;background:white';document.body.append(f);Limo51.settle()}); await p.locator('.tipOnce').waitFor({ timeout: 9000 }); assert.equal(await p.locator('.tipOnce').innerText(), '꾹 잡고 끌면 자리를 옮길 수 있어요.');
+  await p.mouse.click(4, 400); assert.equal(await p.locator('.tipOnce').count(), 0, '누르면 사라진다'); await p.evaluate(()=>{document.getElementById('tipFree').remove();for(const [e,v] of tipSaved)e.style.display=v;Limo51.settle()});
   // 설정의 [AI 와 친구] 갈래에 있는 스위치
   assert.equal(await isOn(p, pal), true); assert.equal(await (await sw(p, pal)).evaluate((e) => e.previousElementSibling.textContent), '안내 리모네가 돌아다니게'); await (await sw(p, pal)).click(); await p.evaluate(() => Mine.shut()); await p.waitForTimeout(500); assert.equal(await seen(), false, '끄면 바로 숨는다');
   await go(dev, '/v51/space'); await p.waitForTimeout(5600); assert.equal(await seen(), false, '새로 열어도 꺼져 있다'); assert.equal(await p.locator('.tipOnce').count(), 0, '말풍선은 한 번만');

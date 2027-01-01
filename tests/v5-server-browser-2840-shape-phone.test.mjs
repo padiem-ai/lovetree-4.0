@@ -106,7 +106,8 @@ test('#3063 5.1 그림책 390: 펼친 채 열리고, 한 면씩 넘겨도 영상
   assert.equal(await L('.jacket').count(), 0, '다시 들어와도 펼친 책이다');
   assert.deepEqual(await leafOrder(p), [2, 3, 1, 5, 4], '바꾼 순서가 저장돼 있다');
   assert.ok(await L('.pbCap').first().isVisible(), '전체 화면은 펼친 스케치북이다');
-  assert.deepEqual(await leafFace(p), [0, 'L', true], '전체 화면도 한 면씩 본다');
+  await p.evaluate(() => TreePage.show(TreePage.tree.moments[0].momentKey));      // 내 트리는 마지막에 본 순간부터 열리므로 첫 순간으로 간다
+  await leafFaceIs(p, 0, 'L'); assert.deepEqual(await leafFace(p), [0, 'L', true], '전체 화면도 한 면씩 본다');
   assert.deepEqual(dev.errors, []);
 });
 
@@ -238,7 +239,7 @@ test('#3063 날짜 메모지 390: 달력에서 붙이기·고치기·삭제, 실
 });
 
 // #3288: 모양 안의 친구(.palMe)와 구석의 AI 친구는 서로 다른 단추다.
-test('5.1 휴대폰 그림책: 기본 자리의 AI 친구만 책등 위로 비키고, 덮어도 단추와 트리의 친구를 덮지 않는다', opts(150000), async (t) => {
+test('5.1 휴대폰 그림책: 안내 친구가 있으면 구석 공을 숨기고 책등·재생기·단추를 덮지 않는다', opts(150000), async (t) => {
   const { server, browser } = await start(t);
   const overlaps = [];
   for (const width of [360, 390]) for (const n of [5, 8, 20]) {
@@ -257,7 +258,7 @@ test('5.1 휴대폰 그림책: 기본 자리의 AI 친구만 책등 위로 비�
       await L('.pbSpines').waitFor();
     };
     const check = async (stage) => {
-      await ball.waitFor({ timeout: 6000 });
+      await leafUntil(p,()=>!!globalThis.Pal51?.layer?.isConnected);
       const r = await ball.boundingBox(), row = await L('.pbSpines').boundingBox();
       const boxes = (locator) => locator.evaluateAll((list) => list.map((e) => e.getBoundingClientRect().toJSON()).filter((b) => b.width && b.height));
       const spines = await boxes(L('.pbSpines [data-pick]'));
@@ -266,13 +267,13 @@ test('5.1 휴대폰 그림책: 기본 자리의 AI 친구만 책등 위로 비�
       const pal = await p.locator('.palMe').boundingBox();
       assert.equal(spines.length, n);
       assert.equal(buttons.length, 2);
-      assert.ok(pal && pal.width && players.length);
+      assert.ok(players.length); if(pal&&pal.width){assert.equal(r,null,'모양 안의 안내 친구가 보이면 구석 공은 없다'); assert.equal([...spines,...buttons,...players].reduce((sum,b)=>sum+ovl(pal,b),0),0,'보이는 안내 친구도 책등·단추·재생기를 덮지 않는다'); return;} if(!r)return;
       assert.ok(r.width >= 44 && r.height >= 44 && r.y >= 0 && r.x >= 0 && r.x + r.width <= width);
-      const areas = [spines, buttons, players, [pal]].map((list) => list.reduce((sum, b) => sum + ovl(r, b), 0));
+      const areas = [spines, buttons, players, pal?[pal]:[]].map((list) => list.reduce((sum, b) => sum + ovl(r, b), 0));
       if (areas.some(Boolean) || r.y + r.height > row.y) overlaps.push({ width, n, stage, areas, ballBottom: r.y + r.height, rowTop: row.y });
     };
-    await ball.waitFor({ timeout: 6000 });
-    const normal = await ball.boundingBox();
+    await leafUntil(p,()=>!!globalThis.Pal51?.layer?.isConnected);
+    const normal = await ball.boundingBox(); assert.equal(normal,null,'표지의 안내 친구 때문에 구석 공은 숨는다');
     await openBook();
     await leafUntil(p, () => document.querySelector('.palMe')?.style.opacity === '1');
     await check('펼침');
@@ -286,22 +287,22 @@ test('5.1 휴대폰 그림책: 기본 자리의 AI 친구만 책등 위로 비�
     await leafUntil(p, () => Pal51.resting && Limo51.resting());
     const resting = await p.locator('.palMe').boundingBox();
     assert.ok(resting && resting.width && resting.height);
-    assert.equal(ovl(raised, resting), 0, '비킨 자리는 쉬는 친구의 자리와도 겹치지 않는다');
+    if(raised)assert.equal(ovl(raised, resting), 0, '비킨 자리는 쉬는 친구의 자리와도 겹치지 않는다');
     const restingBall = await ball.boundingBox();
     if (restingBall) assert.equal(ovl(restingBall, resting), 0, '두 친구가 함께 쉴 때도 겹치지 않는다');
     await p.evaluate(() => Pal51.rest(false));
     await cover();
-    // 트리의 친구는 돌아다닌다. 원래 자리에 와 있으면 덮지 않고 같은 쪽 빈자리에 남는다.
+    // 트리에는 안내 친구가 남고, 구석 공은 트리 밖에서 옮겨 둔 쪽을 기억한다.
     const clearOf = (stage) => p.waitForFunction(() => {      // 빈자리가 없으면 나오지 않는다
       const ball = document.getElementById('limoBall'); if (!ball.checkVisibility()) return true;
       const shape = document.getElementById('treeShape'), r = ball.getBoundingClientRect();
       return [...shape.lime.el.querySelectorAll('.pbSpines [data-pick], .pbSide, .pbTurn, .pbShut'), shape.querySelector('.palMe')].filter((e) => e?.checkVisibility({ visibilityProperty: true })).every((e) => { const b = e.getBoundingClientRect(); return b.left >= r.right || b.right <= r.left || b.top >= r.bottom || b.bottom <= r.top; });
     }, null, { timeout: 2000 }).catch(() => assert.fail(stage + ': 단추와 트리의 친구를 덮지 않는다'));
-    const back = await ball.boundingBox(); await clearOf('표지'); assert.ok(back && Math.abs(back.x - normal.x) < 1, '표지에서도 같은 쪽에 있다');
+    const back = await ball.boundingBox(); await clearOf('표지'); assert.equal(back,null,'표지로 돌아가도 안내 친구만 보인다');
     if (n === 5) {
       const drag = await finger(dev);
-      await drag({ x: back.x + back.width / 2, y: back.y + back.height / 2 }, { x: 45, y: normal.y - 100 });
-      await leafUntil(p, () => JSON.parse(localStorage.getItem('lt72.limoSpot') || 'null')?.left === true);
+      await dev.go('/v51/'); await ball.waitFor({timeout:6000}); const home=await ball.boundingBox(); await drag({x:home.x+home.width/2,y:home.y+home.height/2},{x:45,y:home.y-100});
+      await leafUntil(p, () => JSON.parse(localStorage.getItem('lt72.limoSpot') || 'null')?.left === true); await leafDraft(dev, LEAF_MOMENTS(n,'seat'+width+'x'+n), false); if(!await L('.jacket').isVisible())await cover(); await leafUntil(p,()=>!!globalThis.Pal51?.layer?.isConnected); assert.equal(await ball.isVisible(),false);
       for (const [stage, turn] of [['끌어 놓은 표지', null], ['끌어 놓은 뒤 펼침', openBook], ['다시 덮은 표지', cover]]) { await turn?.(); await p.waitForTimeout(700); await clearOf(stage); }
       assert.equal(await p.evaluate(() => JSON.parse(localStorage.getItem('lt72.limoSpot')).left), true, '끌어 놓은 쪽을 기억한다');
     }

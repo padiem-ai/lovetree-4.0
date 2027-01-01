@@ -7,9 +7,11 @@ export const ready=new Promise(ok=>{css.onload=css.onerror=ok;document.head.appe
 // 둘러보기의 트리: account.browse 는 한 러비의 트리를 하나만 받아 온다. 최근 공개 트리 가운데 빠진 것은 그 트리의 순간을 받아 잇는다
 export async function pool(){
  if(!Store.nick)return {trees:[],follows:[]};
- const [got,near]=await Promise.all([account.browse(),Pool.shares({sort:'latest'}).catch(()=>({rows:[]}))]),trees=(Array.isArray(got.trees)?got.trees:[]).filter(t=>t&&Array.isArray(t.moments)),have=new Set(trees.map(t=>t.key)),more=near.rows.filter(t=>!have.has(t.key)),full=new Map();
+ // 설정 [나라]에서 고른 나라의 공개 트리도 함께 받아 표시(land)를 붙인다. 화면은 그것에 웃점을 줘 먼저 보인다(디자인 11판). 못 받으면 차례만 그대로다
+ const land=await account.myCountry().catch(()=>''),home=land?Pool.shares({sort:'latest',land}).catch(()=>({rows:[]})):{rows:[]};
+ const [got,recent,ours]=await Promise.all([account.browse(),Pool.shares({sort:'latest'}).catch(()=>({rows:[]})),home]),lands=new Set(ours.rows.map(t=>t.key)),near={rows:[...recent.rows,...ours.rows.filter(t=>!recent.rows.some(x=>x.key===t.key))]},trees=(Array.isArray(got.trees)?got.trees:[]).filter(t=>t&&Array.isArray(t.moments)),have=new Set(trees.map(t=>t.key)),more=near.rows.filter(t=>!have.has(t.key)),full=new Map();
  await Pool.each(more,async t=>{const f=await Pool.whole(t.key).catch(()=>null);if(f){await Pool.hearts(f).catch(()=>f);full.set(t.key,{...f,name:t.name,subject:t.subject})}});
- return {trees:[...trees,...more.map(t=>full.get(t.key)).filter(Boolean)].filter(t=>shown(t).length&&Safe.shows(t)),follows:new Set((Array.isArray(got.follows)?got.follows:[]).map(f=>f.who).filter(Boolean))}
+ return {trees:[...trees,...more.map(t=>full.get(t.key)).filter(Boolean)].filter(t=>shown(t).length&&Safe.shows(t)).map(t=>lands.has(t.key)?{...t,land:true}:t),follows:new Set((Array.isArray(got.follows)?got.follows:[]).map(f=>f.who).filter(Boolean))}
 }
 export const shown=t=>(t.moments||[]).filter(m=>!m.out&&!globalThis.Gone51?.has?.(m.id)),latest=t=>Math.max(0,...(t.moments||[]).map(m=>Number(m.at)||0));
 // 러브트리 추천 트리. 이름과 한마디가 한국어뿐이라 다른 말에는 넣지 않는다. 틱톡 그림은 끊기면 서버에 다시 묻게 되어 넣지 않는다

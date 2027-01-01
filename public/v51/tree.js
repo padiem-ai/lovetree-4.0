@@ -178,7 +178,68 @@ const TreePage=(()=>{
  // #3063 M4a(v6.17): 정면에서 트는 보기(회전 카드)는 [전체 보기] 일 때 재생기를 카드 안에 앉힌다. popped = 가운데 작은 창이 열려 있다.
  let loud=false,painting=false,popped=false,popBox=null,wideBar=null,longer=false,heat=0;      // longer: [이어서 보기]를 눌러 정한 초를 지나 보는 중
  // #3063: 남의 트리에서 순서나 꾸밈을 바꿔 봤다 — 나만 보이고 저장되지 않는다. 다시 열면 원래대로다.
- let tried=false;
+ let tried=false,asWas=null,saving=false;
+ // 남의 트리를 바꿔 보기 시작할 때의 모습. 다시 되돌려 놓으면 바꾼 것이 없는 셈이고, 담을 때는 무엇이 달라졌는지를 여기서 안다
+ const trying=()=>{if(!tried)asWas={moments:tree.moments.map(m=>({...m})),looks:tree.looks||{}};tried=true};
+ const CUT=['start','hit','end'];
+ function changes(){
+   if(!tried||!asWas||!tree)return null;
+   const was=new Map(asWas.moments.map(m=>[m.momentKey,m])),keys=tree.moments.map(m=>m.momentKey),here=new Set(keys);
+   const order=asWas.moments.map(m=>m.momentKey).filter(k=>here.has(k)).join()===keys.join()?null:keys;
+   const cuts=tree.moments.flatMap(m=>{const o=was.get(m.momentKey),part=o&&Object.fromEntries(CUT.filter(k=>o[k]!==m[k]).map(k=>[k,m[k]]));return part&&Object.keys(part).length?[[m.momentKey,part]]:[]});
+   const looks=Object.fromEntries(Object.entries(tree.looks||{}).filter(([k,v])=>JSON.stringify(v)!==JSON.stringify(asWas.looks[k])));
+   return order||cuts.length||Object.keys(looks).length?{order,cuts,looks,was:asWas.moments}:null
+ }
+ // 담은 내 트리에 바꾼 것을 그대로 얹는다. 담으면 순간의 번호가 새로 붙으므로 같은 영상 · 같은 구간 · 같은 한마디로 짝을 찾는다
+ async function dress(key,w,copied){
+   const mine=await account.tree(key),left=mine.moments.slice(),to=new Map();
+   if(copied)w.keys.forEach((k,i)=>{if(left[i])to.set(k,left[i].momentKey)});
+   else{
+     const link=m=>m.kind&&m.kind!=='youtube'?m.openUrl||m.url||'':m.id,cut=m=>[m.start,m.end].map(Math.round).join();
+     for(const same of [(a,b)=>link(a)===link(b)&&cut(a)===cut(b)&&(a.note||'')===(b.note||''),(a,b)=>link(a)===link(b)&&cut(a)===cut(b),(a,b)=>link(a)===link(b)])
+       for(const o of w.was){if(to.has(o.momentKey))continue;const i=left.findIndex(m=>same(m,o));if(i>=0)to.set(o.momentKey,left.splice(i,1)[0].momentKey)}
+     for(const [k,part] of w.cuts)if(to.has(k))await account.change(key,to.get(k),part);
+     if(w.order){const keys=w.order.map(k=>to.get(k)).filter(Boolean),had=new Set(keys);await account.order(key,[...keys,...mine.moments.map(m=>m.momentKey).filter(k=>!had.has(k))])}
+   }
+   if(Object.keys(w.looks).length){let text=JSON.stringify(w.looks);for(const [a,b] of to)text=text.replaceAll('"'+a+'"','"'+b+'"');await account.looks(key,{...(mine.looks||{}),...JSON.parse(text)})}
+   await Store.load()
+ }
+ // 바꿔 본 남의 트리를 담을 때(app.js 의 take). 바꾼 것이 없으면 null
+ function carry(t){
+   const w=t===tree&&!t.mine&&changes();if(!w)return null;
+   let key='',h=5381;w.keys=t.moments.map(m=>m.momentKey);for(const c of JSON.stringify([w.order,w.cuts,w.looks]))h=(h*33^c.charCodeAt(0))>>>0;
+   return {sign:h.toString(36),async save(take){
+     saving=true;
+     try{key||=await take();await dress(key,w,!t.key);if(tree?.key===t.key&&src&&!tree.mine)tried=false;return key}
+     finally{saving=false}
+   }}
+ }
+ // 바꾼 것을 담지 않고 나가려 하면 한 번 묻는다(디자인 11판). 물었으면 true, then 은 [안 담고 나가기]를 눌렀을 때 할 일
+ function leaving(then,stay=null){
+   if(!tree||tree.mine||tree.mix||!Store.nick||saving||!changes())return false;
+   const d=$('keepAsk'),t=tree;stay?.();
+   const ko=Lang.now==='ko',say=d.querySelector('p');      // 새 글은 한국어 사전에만 있다. 다른 언어는 이미 있는 글을 쓴다
+   $('keepAskTitle').textContent=T(ko?'keepTitle':'pl_discard');say.hidden=!ko;say.textContent=ko?T('keepSay'):'';$('keepYes').textContent=T(ko?'keepYes':'bringToMine');$('keepNo').textContent=T(ko?'keepNo':'pl_discardYes');
+   $('keepYes').onclick=()=>{d.close();LT.take(t)};
+   $('keepNo').onclick=()=>{d.close();tried=false;then()};
+   if(!d.open)d.showModal();
+   return true
+ }
+ // 내 트리에서 마지막에 본 순간. 0.9초 머물면 회원의 자리에 적고, 다시 열면 거기부터다(디자인 11판의 stay). 못 적어도 알리지 않는다
+ let stayDue=null,staySent=-1e9;
+ function sendStay(){
+   const d=stayDue;if(!d)return;
+   stayDue=null;clearTimeout(d.timer);staySent=performance.now();
+   if(Store.nick&&ServerApi.mode()==='server'&&ServerApi.subject()===d.who)void ServerApi.saveExtras(d.key,{stayMomentKey:d.at},{silent:true}).catch(()=>{})
+ }
+ function markStay(){
+   const t=tree,k=now().momentKey;
+   if(stayDue&&stayDue.key!==t.key)sendStay();
+   if(!t.mine||t.mix||!t.key||t.key==='ex'||(t.stayMomentKey||t.moments[0].momentKey)===k)return;
+   t.stayMomentKey=k;clearTimeout(stayDue?.timer);
+   stayDue={key:t.key,at:k,who:ServerApi.subject(),timer:setTimeout(sendStay,Math.max(900,staySent+5000-performance.now()))}      // 느낌 · 속마음과 저장 횟수를 나눠 쓰므로 다섯 초에 한 번을 넘지 않는다
+ }
+ addEventListener('pagehide',sendStay);
  const skin=()=>shapeOf(displaySkin());
  const held=()=>!!tree&&big&&!!SHAPES[skin()]?.stage,cast=()=>pk()?Pk.cast:held()?$('treeShape').lime?.el.cast||null:null;
  const still=()=>{const c=cast();return voiceOff()||(c&&!c.pocket?!(loud||c.grown):hush)};      // 소리 없이 트는 중인가
@@ -434,7 +495,7 @@ const TreePage=(()=>{
    if(!tree||now()!==m)return;
    if(!ownTree()){
      if(!tried)LT.toast(T('tw_rangeHere'));
-     tried=true;
+     trying();
      showTrim(m,side,part[side]);
      paint();
      return;
@@ -621,7 +682,7 @@ const TreePage=(()=>{
    // 디자인 v7.12: 메모가 있는 내 트리는 메모 종이가 먼저 보인다. 좁은 화면이 쓰던 값은 stripWas 에 두었다가 폭이 줄면 돌려준다
    if(!same){if(!wide())stripWas=null;else{if(stripWas==null)stripWas=strip;strip=tree.mine&&!tree.mix&&tree.moments.some(m=>m.memo)||readLocal('strip')==='memo'&&(tree.mine||!tree.key||tree.moments.some(m=>m.memo))?'memo':'flow'}}
    naming(false);frame();setBig(!!history.state?.big&&!pk());Detail.show(!!history.state?.map&&mapped());applyView();suggestLandscape();
-   const mark2=same?'':new URLSearchParams(next.split('?')[1]).get('m'),goal=typeof to==='string'?index(to):typeof to==='number'?to:mark2?index(mark2):-1;
+   const mark2=same?'':new URLSearchParams(next.split('?')[1]).get('m'),goal=typeof to==='string'?index(to):typeof to==='number'?to:mark2?index(mark2):!same&&tree.mine&&!tree.mix&&tree.stayMomentKey?alive(index(tree.stayMomentKey)):-1;
    const goalAt=clamp(goal,0,tree.moments.length-1),pend=typeof Safe==='object'&&typeof Safe.pending==='function'?Safe.pending():null;
    if(!same&&pend&&pend.kind==='comment'&&pend.shareId===tree.key&&pend.momentId===tree.moments[goalAt]?.momentKey)side='talk';
    if(talkFocus)side='talk';
@@ -734,11 +795,11 @@ const TreePage=(()=>{
  // #3063: 남의 트리에서 바꾼 순서는 저장하지 않는다. 내 화면에서만 바뀐다고 알린다.
  function orderHere(keys,back=false){
    const was=tree.moments.map(m=>m.momentKey),from=src,stay=now().momentKey,by=new Map(tree.moments.map(m=>[m.momentKey,m]));
-   tried=true;tree={...tree,moments:keys.map(k=>by.get(k))};at=index(stay);paint();
+   trying();tree={...tree,moments:keys.map(k=>by.get(k))};at=index(stay);paint();
    if(!back)LT.toast(T('shpOnlyMine'),[T('undo'),()=>{if(tree&&src===from&&tree.moments.length===was.length&&was.every(k=>index(k)>=0))orderHere(was,true)}],3000)
  }
  // 남의 트리의 꾸밈은 저장 길(look · flush)을 거치지 않고 화면의 값에만 얹는다.
- function lookHere(part){const first=!tried;tried=true;tree.looks={...tree.looks,...part};Order51.paint(tree,now(),tried);if(first)LT.toast(T('triedNote'))}
+ function lookHere(part){const first=!tried;trying();tree.looks={...tree.looks,...part};Order51.paint(tree,now(),tried);if(first)LT.toast(T('triedNote'))}
  // #3063 M4b: 길 위에서 고르는 감정(하트 · 별 · 물방울 · 멋짐 · 귀여움, 빈 글자는 고르지 않음). 순간의 shape 칸에 남는다.
  //   word 는 [다른 마음]의 낱말이다. 다섯 가운데 하나면 비운다.
  function feel(key,shape,word=''){
@@ -1505,7 +1566,7 @@ function commentHeadFor(r){
   if(play&&!chain&&popWanted())popUp(true);
    closeMore();
    if(both()&&rowsAt&&rowsAt===now()?.momentKey)others.set(rowsAt,rows);rowsAt='';
-   if(i!==at)say.value='';at=i;others.delete(now().momentKey);rows=[];Band.clear();toggleAt(false);if(pk()&&Pk.on){Pk.saidIt();Pk.talk([]);if(play&&!now().out)Pk.start()}paint(true);if(play&&!popped&&!now().out&&tight()){popUp(true);if(!chain)loud=true}talks();
+   if(i!==at)say.value='';at=i;markStay();others.delete(now().momentKey);rows=[];Band.clear();toggleAt(false);if(pk()&&Pk.on){Pk.saidIt();Pk.talk([]);if(play&&!now().out)Pk.start()}paint(true);if(play&&!popped&&!now().out&&tight()){popUp(true);if(!chain)loud=true}talks();
    if(now().out){screen.drop();if(play)pass()}
    else if(play){jumped=chain?jumped:0;roll()}else if(popped&&TikTok51.is(now()))roll();else{screen.drop();warmSoon()}      // 틀던 중에 틀지 않고 옮겨도 새 순간을 미리 준비한다
    // 다음 순간은 그림과 댓글만 미리 받는다.
@@ -1847,11 +1908,12 @@ function commentHeadFor(r){
  function wipe(){
    watchSay.disconnect();
    mountSaySec(false);flushTrim();Pk?.off();
+   if(LT.here()===src){clearTimeout(stayDue?.timer);stayDue=null}else sendStay();      // 같은 주소에서 비우는 것은 로그아웃이다. 앞사람의 것을 더 적지 않는다
    BigWide.drop();NoteWide.drop();TalkWide.drop();others.clear();rowsAt='';moreRun++;moreBusy=moreBad=false;tried=false;span='cut';bound=0;TreeWide.drop();Order51.shut();stillGo?.remove();Detail.drop();endScene();flush();Memo.shut();src='';tree=null;rows=[];wants=false;side='';talkFocus='';talkFocused='';talkFocusScrolled=false;replyOpen.clear();if(popped){popped=false;popBox.hidden=true;document.documentElement.classList.remove('popOn')}loud=false;$('treePage').classList.remove('held','bigStage','wTalk','wMemo');setBig(false);toggleAt(false);exitFs();clearTimeout(jump);clearTimeout(heat);makePlayer.cool();screen.drop();Band.clear();$('momentMenu').hidden=true;$('shapeMenu').hidden=true;filmOn=false;$('film').hidden=true}
  // 댓글 보기(talkwide.js 의 TalkWay)에서 고른 대로 오른쪽 댓글 칸을 펴고 접는다
  const talkSide=v=>{if(!tree||!spot())return;if(v){strip='flow';if(side!=='talk'){$('seeTalk').click();return}}else if(side==='talk')side='';paint()};
  return {open,refresh,can,change,look,talkSide,feel,twinkle,play:(key,quiet=false)=>{const i=index(key);if(i<0)return;if(quiet){hush=true;loud=false;jumped=0}pick(i,true,quiet)},playAt:(key,t)=>{const i=index(key);if(i<0)return;atFrom=t;pick(i,true,false)},get quiet(){return !!tree&&screen.on&&still()},repaint:()=>{if(tree)paint()},      // play 의 quiet: 저절로 시작하는 재생 — 앞서 소리를 켰어도 소리 없이, 가운데 창을 띄우지 않고 그 자리에서 튼다. quiet: 지금 소리 없이 도는 중인가(모양 안의 소리 단추가 읽는다)
-   rest:()=>screen.pause(),resume(){if(screen.on)screen.resume();return screen.on},show:key=>{const i=index(key);if(i>=0){pick(i,false);rest()}},get tried(){return tried},
+   rest:()=>screen.pause(),resume(){if(screen.on)screen.resume();return screen.on},show:key=>{const i=index(key);if(i>=0){pick(i,false);rest()}},get tried(){return tried},get src(){return src},carry,leaving,
    drop(){++turn;loading=0;waiting=[];hold('');leaveTree()},
    menuBack,get menuDue(){return ignorePop>0},peek:id=>{if(tree?.key==='ex'&&SHAPES[id]){fold();side='';trial=id;paint()}},   escape(){if(popped)popUp(false,true);else if(!$('momentMenu').hidden)closeMore();else if(!$('shapeMenu').hidden)fold();else if(Detail.open&&Pk?.mode!=='film')full(false);else if(pk()&&Pk.escape());else if(!atBox.hidden)toggleAt(false);else if(fs)toggleFs();else if(cast()?.grown)cast().grow(false);else if($('treeShape').lime?.box.isConnected&&$('treeShape').lime.el.esc?.());else if(big)toggleBig()},
    learn:()=>pk()&&Pk.learn(),      // [이 화면 안내]: 휴대폰의 트리 화면은 제 단추를 짚어 준다
