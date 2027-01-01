@@ -103,7 +103,7 @@ const makePlayer=(slot,{end,state,tick,fail,quiet=()=>false,focusBack=null,press
  function level(){const v=makePlayer.level?.();if(!Number.isFinite(v))return;if(media){if(media.tagName==='VIDEO')media.volume=v/100}else if(ready)player?.setVolume?.(v)}
  function clearPlayer(){try{player?.destroy?.()}catch{}player=null;engine=null;ready=false;loaded=''}
  function load(){
-   last=0;over=false;since=performance.now();
+   last=0;over=false;since=performance.now();held=false;told=false;
    if(quiet())player.mute();
    if(loaded===clip.id&&[1,2,3].includes(now())){player.seekTo(clip.start,true);player.playVideo()}
    else{loaded=clip.id;player.loadVideoById({videoId:clip.id,startSeconds:clip.start})}
@@ -112,7 +112,7 @@ const makePlayer=(slot,{end,state,tick,fail,quiet=()=>false,focusBack=null,press
  function begin(m,mark){
    ready=true;loaded=m.id;level();
    if(clip.id!==m.id||Math.floor(clip.start)!==Math.floor(m.start)){load();return}
-   last=0;over=false;since=performance.now();if(quiet())player.mute();else player.unMute();player.playVideo();
+   last=0;over=false;since=performance.now();held=false;told=false;if(quiet())player.mute();else player.unMute();player.playVideo();
    setTimeout(()=>{if(mark===turn&&ready&&player&&clip===m&&last===0&&[-1,5].includes(now()))load()},1500)
  }
  function drop(){
@@ -121,7 +121,7 @@ const makePlayer=(slot,{end,state,tick,fail,quiet=()=>false,focusBack=null,press
  }
  // #791 꽂아 둔 다른 공식 재생기(makePlayer.engines)로 튼다. 앞의 재생기를 먼저 거두므로 언제나 하나다. 같은 순간을 다시 틀 때만 그 재생기에서 자리를 옮긴다.
  function engage(m,eng){
-   HotPlayer.cool();makePlayer.last=me;last=0;over=false;since=performance.now();
+   HotPlayer.cool();makePlayer.last=me;last=0;over=false;since=performance.now();held=false;told=false;
    if(engine===eng&&ready&&clip?.momentKey===m.momentKey&&player.holds(m)){clip=m;loaded=m.id;if(quiet())player.mute();else player.unMute();player.loadVideoById({startSeconds:m.start});state?.();return}
    const mark=++turn;clearPlayer();clearMedia();unguardFrames();slot.replaceChildren();
    clip=m;engine=eng;guardFrames();
@@ -134,7 +134,7 @@ const makePlayer=(slot,{end,state,tick,fail,quiet=()=>false,focusBack=null,press
    const kind=playerKindOf(m),eng=makePlayer.engines[kind];
    if(eng?.fits(slot,m)){engage(m,eng);return}
    if(kind!=='youtube'){
-    const mark=++turn;clip=m;over=false;last=0;since=performance.now();HotPlayer.cool();makePlayer.last=me;
+    const mark=++turn;clip=m;over=false;last=0;since=performance.now();held=false;told=false;HotPlayer.cool();makePlayer.last=me;
     clearPlayer();clearMedia();unguardFrames();slot.replaceChildren();
     if(kind==='video'){
      const v=document.createElement('video');v.className='ltMediaVideo';v.controls=true;v.playsInline=true;v.preload='metadata';v.muted=quiet();v.src=playerSafeSrc(m.url);

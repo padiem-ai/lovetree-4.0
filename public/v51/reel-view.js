@@ -21,6 +21,7 @@ export function view({names,lent}){
  const film=films($('rlSlot'),{quiet:()=>!loud,focusBack:()=>$('rl_play'),state(){updatePlay()},
    tick(t){bad=0;const x=now(),m=x?.clip;if(x?.entire){const d=film.length();if(d>0)m.end=d}if(m)$('rlBar').firstElementChild.style.width=clamp((t-m.start)/(m.end-m.start),0,1)*100+'%'},
    end(){if(open==='memo'||open==='talk'&&$('rlSay')?.value.trim()||side.writing||again){film.play(now().clip);queue()}else next()},
+   slow(){if(!page.hidden&&!open&&++bad<12)step(1,true)},      // 12판: 안 나오는 영상에서 멈춰 있지 않고 다음으로
    fail(){film.drop();const x=now();if(x)x.out=true;if(++bad<12)setTimeout(()=>{if(now()===x&&!page.hidden)step(1,true)},350)}});
 
  // ---------- 자료 ----------
