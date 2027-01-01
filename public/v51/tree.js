@@ -152,7 +152,7 @@ const TreePage=(()=>{
  // #3029: 띠 단추는 무엇을 하는지 이름으로 보이게 바꿔 단다(아래 띠 = 댓글을 흘려보내는 보기).
  const flowBtn=$('say').querySelector('[data-strip=flow]');
  if(flowBtn){flowBtn.dataset.t='flowComments';flowBtn.textContent=T('flowComments')}
- let src='',tree=null,at=0,rows=[],rowsAt='',others=new Map(),moreRun=0,moreBusy=false,moreBad=false,turn=0,busy=false,wants=false,side='',big=false,trial='',jump=0,jumped=0,hush=false,talkLoading=false,talkFailed=false;
+ let chained=false,src='',tree=null,at=0,rows=[],rowsAt='',others=new Map(),moreRun=0,moreBusy=false,moreBad=false,turn=0,busy=false,wants=false,side='',big=false,trial='',jump=0,jumped=0,hush=false,talkLoading=false,talkFailed=false;
  // 볼 수 없는 영상(디자인 11판 dead.js). 트리를 여는 것은 막지 않고, 연 뒤에 조금씩 확인한다.
  const Gone=globalThis.Gone51||null;
  let loading=0,waiting=[];      // 트리를 읽는 동안 누른 단추는 잃지 않고 준비되면 그대로 한다
@@ -255,11 +255,12 @@ const TreePage=(()=>{
  const screen=makeSeatPlayer($('seeSlot'),{
    quiet:still,
    focusBack:()=>pk()&&document.querySelector('#pkBar [data-k=shut]')||$('seePlay'),
+   slow(){if(chained&&auto&&tree&&!writing()&&!Composer.on&&++jumped<tree.moments.length)ahead()},      // 12판: 저절로 이어 보던 중에만, 한 바퀴 돌면 멈춘다
    blocked(){hush=true;loud=false},      // #3379: 소리 있는 저절로 재생이 막히면 소리 없이 이어 가고 소리 켜는 단추를 보인다
    // #791: 누르기를 기다리는 틱톡. 모양 안의 자리가 200×200 보다 작으면 가운데 작은 창으로 옮겨 튼다.
    press(){if(popped||!tight())return false;popUp(true);loud=true;screen.press();return true},
    state(){$('seeStill').hidden=screen.on;if(screen.waiting)cast()?.lit(true);$('treeShape').classList.toggle('playing',screen.on);$('treeShape').classList.toggle('spin',screen.playing());$('treeShape').lime?.el.lit?.(screen.on,screen.playing());soundKey();paintPlay();restill();if(!screen.on){bound=0;TreeWide.rest();$('segGo').hidden=true;drawSeg(0,0);cast()?.lit(false)}},
-   tick(t,d){const c=cast();if(c&&!c.on&&screen.playing()&&$('shapeMenu').hidden)c.lit(true);drawSeg(t,d);if(bound&&t>=bound&&screen.playing()){bound=0;screen.pause();ended();return}goOn(t,d);const m=now(),end=m.end>0?m.end:d;stripTick?.();$('treeShape').style.setProperty('--groove',clamp((t-m.start)/Math.max(1,end-m.start),0,1).toFixed(3))},
+   tick(t,d){if(screen.playing())jumped=0;const c=cast();if(c&&!c.on&&screen.playing()&&$('shapeMenu').hidden)c.lit(true);drawSeg(t,d);if(bound&&t>=bound&&screen.playing()){bound=0;screen.pause();ended();return}goOn(t,d);const m=now(),end=m.end>0?m.end:d;stripTick?.();$('treeShape').style.setProperty('--groove',clamp((t-m.start)/Math.max(1,end-m.start),0,1).toFixed(3))},
    // 댓글을 쓰는 동안에는 다음 순간으로 넘기지 않는다.
    end(){ended()},      // #3063 M4a-2: 지도의 [차례로] 는 넘길 때 재생기가 다음 카드로 옮겨 앉으므로, 공용 재생기의 시계가 이번 차례를 끝낸 뒤에 넘긴다
    fail(code){
@@ -316,7 +317,7 @@ const TreePage=(()=>{
   // 막힌 영상은 잠깐 보여 주고 지나간다. 모두 막혔으면 한 바퀴만 돈다.
  function pass(){
    clearTimeout(jump);
-   if(auto&&++jumped<tree.moments.length)jump=setTimeout(()=>{if(tree&&!writing()&&!Composer.on)ahead()},2500)
+   if(auto&&++jumped<tree.moments.length)jump=setTimeout(()=>{if(tree&&!writing()&&!Composer.on)ahead()},1200)      // 12판: 막힌 영상은 1.2초 뒤에 지나간다
  }
 
  // ---------- #3063 M4a(v6.17): 정면 재생 · 전체 보기 · 가운데 작은 창 ----------
@@ -1577,7 +1578,7 @@ function commentHeadFor(r){
  }
  function pick(i,play=true,chain=false){
    flushTrim();
-   rolls++;clearTimeout(jump);if(!chain)jumped=0;longer=false;span='cut';bound=0;$('segGo').hidden=true;
+   rolls++;clearTimeout(jump);if(!chain)jumped=0;chained=chain;longer=false;span='cut';bound=0;$('segGo').hidden=true;
    if(!talkFocus){talkFocused='';talkFocusScrolled=false;replyOpen.clear()}
   if(play&&!chain&&popWanted())popUp(true);
    closeMore();
