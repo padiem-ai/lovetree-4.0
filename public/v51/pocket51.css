@@ -223,3 +223,6 @@ html body #treePage#treePage:is(.pkInn,.pocket) #treeTop#treeTop #treeName:not([
  #treePage.pocket.pkPad:not(.pkType) #pkNote .pkNoteTools{display:flex;flex:1 1 0;min-width:0;align-items:center;gap:4px;overflow-x:auto;scrollbar-width:none;margin-block:-3px;padding-block:3px}
  #treePage.pocket.pkPad:not(.pkType) #pkNote .pkNoteTools>.mkShapes{flex:none}
 }
+
+/* 11판 속마음: 크게 쓰기는 가벼운 단추, 다 썼어요는 진한 단추. */
+@media(max-width:760px){#treePage.pocket #pkNote#pkNote footer .pkWide{background:color-mix(in srgb,var(--pi,#2b2718) 11%,transparent);color:inherit}}
