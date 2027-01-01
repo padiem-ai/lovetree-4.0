@@ -828,7 +828,19 @@ test('#3063 v6.26 덜 열렸을 때 누른 메뉴: 마지막 하나만 다 열�
     // 전체 보기의 그림책 책등과 LP 커버가 댓글·메모 단추에 가리지 않는다.
     for (const [skin, sel] of [['book', /^\d/], ['lp', /./]]) {
       await me.go('/v51/tree?t=' + await saveTree(me, { name: '책등 ' + skin, skin })); await me.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree);
-      await me.p.evaluate(() => document.getElementById('seeBig').click());
+      if (width <= 760 && skin === 'book') {
+        // 저장한 휴대폰 그림책은 11판의 한 장과 아래 순간 줄이다. 책등을 여는 [전체 보기]는 심기 전 트리에만 있다.
+        const book = me.p.locator('#treeShape'), row = me.p.locator('#pkFilm .pfOne');
+        await book.locator('.ph11 .scr').waitFor(); await row.first().waitFor();
+        assert.equal(await book.locator('.books.spines').isVisible(), false, tag + '저장한 그림책에는 옛 책등이 없다');
+        const moments = await me.p.evaluate(() => TreePage.tree.moments.map((m) => ({ ...m })));
+        assert.equal(await row.count(), moments.length, tag + '저장한 그림책의 순간 줄');
+        assert.ok(await row.count() >= 3, tag + '순간 줄에 세 순간 이상');
+        const hit = await row.evaluateAll((list) => { const bar = document.getElementById('pkBar').getBoundingClientRect(); return list.filter(e => { const r = e.getBoundingClientRect(); return r.width && r.height && r.left < bar.right - 1 && r.right > bar.left + 1 && r.top < bar.bottom - 1 && r.bottom > bar.top + 1; }).length; });
+        assert.equal(hit, 0, tag + '순간 줄을 아래 단추가 가리지 않는다');
+        await draftTree51(me.p, { name: '책등 ' + skin, skin, guest: false, moments });
+        await me.p.locator('#seeBig').click(); // 심기 전에는 보이는 [전체 보기]를 실제로 누른다.
+      } else await me.p.evaluate(() => document.getElementById('seeBig').click());
       await me.p.waitForFunction(() => document.getElementById('treePage').classList.contains('bigStage'));
       await settleRects(me.p, ['#treeShape', '#seeStage', '#bigBar'], { label: tag + skin + ' 전체 보기 자리' });
       // 그림책 쪽수·LP 커버처럼 모양 안쪽에서 재는 단추와 떠 있는 단추가 모두 멈춘 뒤에 잰다.
