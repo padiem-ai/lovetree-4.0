@@ -255,6 +255,7 @@ const TreePage=(()=>{
  const screen=makeSeatPlayer($('seeSlot'),{
    quiet:still,
    focusBack:()=>pk()&&document.querySelector('#pkBar [data-k=shut]')||$('seePlay'),
+   slow(){if(tree&&!writing()&&!Composer.on)ahead()},      // 12판: 이어 보는데 14초가 지나도 안 나오면 다음 순간으로
    blocked(){hush=true;loud=false},      // #3379: 소리 있는 저절로 재생이 막히면 소리 없이 이어 가고 소리 켜는 단추를 보인다
    // #791: 누르기를 기다리는 틱톡. 모양 안의 자리가 200×200 보다 작으면 가운데 작은 창으로 옮겨 튼다.
    press(){if(popped||!tight())return false;popUp(true);loud=true;screen.press();return true},
@@ -316,7 +317,7 @@ const TreePage=(()=>{
   // 막힌 영상은 잠깐 보여 주고 지나간다. 모두 막혔으면 한 바퀴만 돈다.
  function pass(){
    clearTimeout(jump);
-   if(auto&&++jumped<tree.moments.length)jump=setTimeout(()=>{if(tree&&!writing()&&!Composer.on)ahead()},2500)
+   if(auto&&++jumped<tree.moments.length)jump=setTimeout(()=>{if(tree&&!writing()&&!Composer.on)ahead()},1200)      // 12판: 막힌 영상은 1.2초 뒤에 지나간다
  }
 
  // ---------- #3063 M4a(v6.17): 정면 재생 · 전체 보기 · 가운데 작은 창 ----------
