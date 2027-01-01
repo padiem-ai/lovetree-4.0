@@ -302,7 +302,7 @@ const TreePage=(()=>{
  const seat=()=>{const to=(popped&&popBox?popBox.querySelector('.bpSlot'):null)||cast()?.slot||(Detail.open?Detail.slot():null)||nook()||$('seeSlot');if(screen.slot===to)return false;const own=[$('seeSlot'),Pk?.cast.slot];return !screen.move(to,own.includes(to)&&own.includes(screen.slot))};
  // [전체 보기] 에 들어가면 회전 카드 안에서 지금 순간이 소리 없이 돈다. 영상 벽은 움직임 줄이기 · 데이터 절약에서는 저절로 틀지 않는다. 기억조각상은 여기서 틀지 않는다: 폭 760px 이하에서는 누를 때만 틀고, 컴퓨터 화면에서는 제 보기(views/statue.js)가 TreePage.play(순간, true) 로 소리 없이 튼다(그림책의 전체 보기도 같다: views/pc/book.js).
  const autoOff=()=>{try{return (typeof reduced==='function'&&reduced())||!!navigator.connection?.saveData||matchMedia('(prefers-reduced-data: reduce)').matches}catch{return false}};
- function glide(){if(!tree||popped||now().out||tight())return;if(pk()){if(autoOff())return;hush=true;loud=false;pick(at,true,true);return}if(skin()==='statue'||(skin()==='wall'&&autoOff()))return;hush=true;loud=false;pick(at,true,true)}
+ function glide(){if(!tree||popped||now().out||tight())return;if(pk()){if(autoOff()||!Pk.lie&&['lp','statue','wall'].includes(skin()))return;hush=true;loud=false;pick(at,true,true);return}if(skin()==='statue'||(skin()==='wall'&&autoOff()))return;hush=true;loud=false;pick(at,true,true)}
   // #3063 M4a-2: 마인드맵의 가운데 하트를 누르면 화면 가득한 전체 지도(detail.js). 지금 순간이 지도 옆 작은 칸에서 소리 없이 돌고, 닫으면 왼쪽 칸에서 같은 자리부터 이어 돈다.
   const mapped=()=>!!tree&&skin()==='mind'&&!cleanOn();
   function full(v){

@@ -113,18 +113,19 @@ test('#3181 이어서 보기: 누르면 정한 초에서 멈추거나 넘어가�
 test('#3181 LP 바늘과 소리 단추: 끌어서 재생 · 멈춤, 자판으로도 되고, 보는 중에 LP 로 바꿔도 바늘이 내려와 있다', SKIP(120000), async (t) => {
   const { server, browser } = await open(t);
   for (const width of [1366, 390]) {
-    const dev = await device(browser, server.origin, { width }), { p } = dev, key = await save(p, 'lp', MS(3)); await up(dev, '/v51/tree?t=' + key); await lp(p, '.lpMain').waitFor();
+    const dev = await device(browser, server.origin, { width }), { p } = dev, key = await save(p, 'lp', MS(3)); await up(dev, '/v51/tree?t=' + key); const control = lp(p, width <= 760 ? '.lpNow' : '.lpMain'); await control.waitFor();
     const needle = lp(p, '.swing'), knob = lp(p, '.lpVol'), sizes = await p.evaluate(() => [...document.getElementById('treeShape').lime.el.querySelectorAll('.lpHit')].map((e) => { const r = e.getBoundingClientRect(), g = e.getScreenCTM().a; return Math.min(r.width, r.height) + 44 >= 44 && g > 0 && getComputedStyle(e).vectorEffect === 'non-scaling-stroke' && parseFloat(getComputedStyle(e).strokeWidth); }));
     assert.deepEqual(sizes, [44, 44]);
     // 화면 좌표: 받침 그림(142×100)의 한 점
     const at = (x, y) => p.evaluate(([x, y]) => { const s = document.getElementById('treeShape').lime.el.querySelector('svg.arm'), q = new DOMPoint(x, y).matrixTransform(s.getScreenCTM()); return [q.x, q.y]; }, [x, y]);
-    await lp(p, 'svg.arm').scrollIntoViewIfNeeded(); await lp(p, '.lpMain').scrollIntoViewIfNeeded();
+    await lp(p, 'svg.arm').scrollIntoViewIfNeeded(); await control.scrollIntoViewIfNeeded();
     const drag = async (from, to) => { const a = await at(...from), b = await at(...to); await p.mouse.move(...a); await p.mouse.down(); for (let i = 1; i <= 6; i++) await p.mouse.move(a[0] + (b[0] - a[0]) * i / 6, a[1] + (b[1] - a[1]) * i / 6); await p.mouse.up(); };
     assert.equal(await needle.getAttribute('aria-checked'), 'false');
     const tip = (deg, r = 50) => [118 - Math.sin(deg * Math.PI / 180) * r, 18 + Math.cos(deg * Math.PI / 180) * r];
     await drag(tip(9), tip(20)); await p.waitForTimeout(300); assert.equal(await p.evaluate(() => TreePage.playing), false, '판에 닿지 않으면 틀지 않는다');
     await drag(tip(9), tip(37)); await until(p, () => TreePage.playing); assert.equal(await needle.getAttribute('aria-checked'), 'true'); await until(p, () => !document.getElementById('treeShape').lime.el.querySelector('.arm.hand')); assert.equal((await now(p)).at, 0);
-    if (width <= 760) await p.locator('#pkBar [data-k=shut]').click(); else await drag(tip(37), tip(10)); await until(p, () => !TreePage.playing);      // 휴대폰은 판으로 다가가 있어 [끄기]로 바늘을 올린다 assert.equal(await needle.getAttribute('aria-checked'), 'false');
+    if (width <= 760) await p.locator('#pkBar [data-k=shut]').click(); else await drag(tip(37), tip(10)); await until(p, () => !TreePage.playing);      // 휴대폰은 판으로 다가가 있어 [끄기]로 바늘을 올린다
+    assert.equal(await needle.getAttribute('aria-checked'), 'false');
     await needle.focus(); await p.keyboard.press('Enter'); await until(p, () => TreePage.playing); await p.keyboard.press('ArrowUp'); await until(p, () => !TreePage.playing); await p.keyboard.press('ArrowDown'); await until(p, () => TreePage.playing); await p.keyboard.press('Space'); await until(p, () => !TreePage.playing);
     // 소리 단추
     if (width <= 760) { if (await p.locator('#pkBar [data-k=shut]').isVisible()) await p.locator('#pkBar [data-k=shut]').click(); await p.waitForTimeout(1100); }

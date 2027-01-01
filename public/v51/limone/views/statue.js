@@ -32,7 +32,7 @@ export function draw(host,tree,o){const made=front(host,tree,o,'statue',me=>'<di
  // 휴대폰의 트리 화면(디자인 11판): 유리 덮개와 나무 받침 안에 순간이 서고, 아래에 메모 종이가 붙는다. 재생기도 같은 자리에 앉는다
  const pk=()=>M.phone&&pocket(me.opt.mode),mineNow=()=>!!TreePage.tree?.mine&&!TreePage.tree.mix,under=m=>String(m.memo||'').trim()||mineNow();
  const paper=(m,i)=>{const t=String(m.memo||'').trim()||(mineNow()?T('pt_write'):TreePage.tree?.moments[i]?.comments?'':T('pt_firstTalk'));return t?'<button type="button" class="note memo'+(String(m.memo||'').trim()?'':' none')+'"><b>'+esc(t)+'</b></button>':''};
- function size(m){if(pk()){const {W,H}=M,up=!!m.vertical,top=up?98:146,room=H-top-(under(m)?146:112),h=up?Math.max(200,Math.min(room,(W-24)*16/9)):Math.max(200,(W-32)*9/16);return {h,w:up?Math.max(200,h*9/16):h*16/9,top}}
+ function size(m){if(pk()){const {W,H}=M,up=!!m.vertical,top=up?98:146,room=H-top-(under(m)?146:112),h=up?Math.max(200,Math.min(room,(W-24)*16/9)):Math.max(200,(W-32)*9/16);return {h,w:up?Math.max(200,h*9/16):Math.min(W,h*16/9),top}}
   const {W,H}=M,full=me.opt.mode==='full',small=full&&H<480,top=small?Math.max(46,H*.16):Math.max(M.phone?58:70,H*(M.phone?.14:.13)),room=H-top-(M.phone?150:48);
   // 5.1 전체 보기는 캔버스가 낮아도 장면과 이름표가 함께 들어오게 줄인다.
   if(small){const edge=phoneSize(H)?4:24,h=Math.max(80,Math.min(H-top-56,m.vertical?(W-24)*16/9:(W-edge)*9/16));      // 폭 360 에서도 재생기가 200px 아래로 줄지 않게 휴대폰은 가장자리를 4px 만 남긴다
@@ -46,7 +46,7 @@ export function draw(host,tree,o){const made=front(host,tree,o,'statue',me=>'<di
   area.classList.remove('arch');      // 7차(100번 3-6): [아치 액자] 를 뺐다      // 5판: ② 흑백 아치 액자
   const W=area.clientWidth,H=area.clientHeight,phone=W<=560,stationY=phone?24:30,R=phone?Math.max(286,W*.76):Math.max(690,W*.62),design=pc()||phoneSize(H),ground=phone?design?84:Math.min(84,Math.max(30,H*.2)):30;
   M={round:me.opt.mode!=='full',design,arch:area.classList.contains('arch'),W,H,phone,R,ground,cx:W/2,cy:stationY-R,step:phone?.30:.225,space:me.opt.mode!=='full'?W*.8:phone?W*.72:Math.min(W*.385,720)};area.classList.toggle('round',M.round);
-  area.style.setProperty('--ground',ground+'px');
+  area.style.setProperty('--ground',(pk()?44:ground)+'px');
   ring.style.cssText='width:'+R*2+'px;height:'+R*2+'px;left:'+(M.cx-R)+'px;top:'+(M.cy-R)+'px';station.style.cssText='left:'+M.cx+'px;top:'+stationY+'px'
  }
  const make=(m,i)=>{const el=document.createElement('div');el.className='scene';el.dataset.pick=i;el.style.setProperty('--a',accents[i%6]);
@@ -71,7 +71,7 @@ export function draw(host,tree,o){const made=front(host,tree,o,'statue',me=>'<di
   raf=0;const dt=Math.min(2.5,(now-last)/16.667||1);last=now;if(!area.isConnected)return;
   if(!drag){
    const delta=target-phase;
-   if(calm){velocity=0;phase+=delta*Math.min(1,.32*dt)}else{velocity+=delta*.075*dt;velocity*=.80**dt;velocity=clamp(velocity,-.16,.16);phase+=velocity*dt}
+   if(pk()&&window.Motion?.calm){velocity=0;phase=target}else if(calm){velocity=0;phase+=delta*Math.min(1,.32*dt)}else{velocity+=delta*.075*dt;velocity*=.80**dt;velocity=clamp(velocity,-.16,.16);phase+=velocity*dt}
    phase=clamp(phase,0,max);if(phase<=0&&velocity<0||phase>=max&&velocity>0)velocity*=.2;
    if(Math.abs(target-phase)<.0025&&Math.abs(velocity)<.002&&target===Math.round(target)){settle();return}
   }
@@ -111,5 +111,5 @@ export function draw(host,tree,o){const made=front(host,tree,o,'statue',me=>'<di
  }
 });
  // 디자인 v7.12: 전체 보기를 열면 가운데 그림에서 바로 소리 없이 돈다(앞서 소리를 켰어도 저절로 시작할 때는 소리 없이: play 의 둘째 값). 움직임 줄이기 · 데이터 절약에서는 누를 때까지 기다린다.
- if(made&&o.cast&&(pc()||phoneSize(made.area.clientHeight))&&TreePage.tree&&!matchMedia('(prefers-reduced-motion:reduce)').matches&&!navigator.connection?.saveData&&!matchMedia('(prefers-reduced-data: reduce)').matches)setTimeout(()=>{const m=TreePage.tree&&TreePage.now;if(m&&made.area.isConnected&&host.cast&&!TreePage.playing&&!m.out)TreePage.play(m.momentKey,true)},420)
+ if(made&&o.cast&&!pocket(o.mode)&&(pc()||phoneSize(made.area.clientHeight))&&TreePage.tree&&!matchMedia('(prefers-reduced-motion:reduce)').matches&&!navigator.connection?.saveData&&!matchMedia('(prefers-reduced-data: reduce)').matches)setTimeout(()=>{const m=TreePage.tree&&TreePage.now;if(m&&made.area.isConnected&&host.cast&&!TreePage.playing&&!m.out)TreePage.play(m.momentKey,true)},420)
 }
