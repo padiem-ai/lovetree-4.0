@@ -140,3 +140,5 @@ html[data-lite="1"] *{backdrop-filter:none!important}
 #homeTop .logo img.one13{height:35px;top:-7px}
 #homeTop:has(img.one13) #brandToggle{border-radius:0}#homeTop:has(img.one13) #brandToggle:not([aria-expanded=true])::before{display:none}
 @media(max-width:760px){#homeTop .logo img.one13{height:31px}}
+/* 첫 화면(대문)에서도 친구 고르기 판이 대문 위에 보이고 눌리게 한다 */
+#myhome:has(#brandChoices:not([hidden])){z-index:24}
