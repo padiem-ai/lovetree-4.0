@@ -425,7 +425,7 @@ test('#3213 48 768 폭 추억 역주행 끝 화면: 해 글자(연도 이름표)
   assert.ok(sorted.length >= 3, '해 이름표 셋 이상 ' + JSON.stringify(sorted));
   for (let i = 1; i < sorted.length; i += 1) assert.ok(sorted[i][1] >= sorted[i - 1][2] + 2, '해 글자가 서로 붙지 않는다 ' + JSON.stringify(sorted));
   for (const [t, l, r] of sorted) assert.ok(l >= labels.box[0] - 1 && r <= labels.box[2] + 1, t + ' 해 이름표가 그림 안에 있다');
-  assert.ok(sorted.some(([t]) => t === String(new Date().getFullYear())), '지금 해가 보인다');
+  assert.ok(sorted.some(([t]) => +t >= new Date().getFullYear() - 1), '지금 해나 바로 앞 해가 보인다');      // 보고 있는 해와 겹치면 지금 해의 글씨는 적지 않는다(scene.js)
   assert.deepEqual(dev.errors, []);
 });
 

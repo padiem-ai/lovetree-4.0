@@ -311,7 +311,8 @@ export const Pal=(()=>{
  const idOf=()=>{const t=TreePage.tree;return (t.key||t.given||t.name)+id};
  const wide=()=>matchMedia('(min-width:761px)').matches;
  function lines(){const own=mine(),full=mode==='full',ok=f=>!f||[...f].every(c=>c==='v'?!own:c==='m'?own:c==='s'?!full:full);
-  const rows=[...(own||invited===idOf()?[]:[[T('gp_yours'),'','',false,true]]),...wordsOf(kind()),...tails()];return rows.filter(([text,q,f])=>ok(f)&&(!q||spot(q))&&!(kind()==='path'&&/걷기를 누르면/.test(text)&&!root()?.querySelector('.roadWalk,.roadGo'))&&!(kind()==='lp'&&/끌어 다른 커버/.test(text)&&!wide()))}      // 휴대폰의 LP 는 커버를 끌면 넘어가고, 감정길은 걷기 단추가 있을 때만 말한다
+  const many=own&&[...document.querySelectorAll('#treePage .feelMany')].find(b=>b.getClientRects().length),lack=parseInt(many?.querySelector('small')?.textContent)||0;      // 느낌을 안 고른 순간이 있고 [느낌 고르기]가 보이면 그것부터 알린다(디자인 11판)
+  const rows=[...(lack?[[T('gp_lack',{n:lack}),'#treePage .feelMany','']]:[]),...(own||invited===idOf()?[]:[[T('gp_yours'),'','',false,true]]),...wordsOf(kind()),...tails()];return rows.filter(([text,q,f])=>ok(f)&&(!q||spot(q))&&!(kind()==='path'&&/걷기를 누르면/.test(text)&&!root()?.querySelector('.roadWalk,.roadGo'))&&!(kind()==='lp'&&/끌어 다른 커버/.test(text)&&!wide()))}      // 휴대폰의 LP 는 커버를 끌면 넘어가고, 감정길은 걷기 단추가 있을 때만 말한다
  const spot=q=>{if(q[0]==='#'){const n=document.querySelector(q);return n&&n.getClientRects().length?n:null}return [...(root()?.querySelectorAll(q)||[])].find(n=>{const r=n.getBoundingClientRect(),a=layer.getBoundingClientRect();return r.width>4&&r.right>a.left+10&&r.left<a.right-10&&r.bottom>a.top+10&&r.top<a.bottom-10})||null};
  const flash=n=>{const c=getComputedStyle(n).borderRadius;n.animate([{boxShadow:'0 0 0 0 #ffd21f00'},{boxShadow:'0 0 0 7px #ffd21fcc',borderRadius:c},{boxShadow:'0 0 0 0 #ffd21f00'}],{duration:760,iterations:3})};
  let turn=0;

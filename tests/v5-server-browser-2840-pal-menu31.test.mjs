@@ -43,7 +43,7 @@ test('#3376 안내 친구 말풍선은 11판 메뉴 순서로 열리고 이름�
     await dev.p.evaluate(()=>Pal51.poke());
     await dev.p.locator('.palMenu button').first().waitFor();
     await dev.p.locator('.palMenu button').nth(0).click();
-    await dev.p.waitForFunction(()=>!!Learn51?.on);
+    await dev.p.waitForFunction(()=>!!globalThis.Learn51?.on);
     await dev.p.evaluate(()=>Learn51.close());
     await dev.ctx.close();
   }
