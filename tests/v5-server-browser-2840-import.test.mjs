@@ -39,7 +39,7 @@ for (const width of [360, 390, 1366]) test('#3094 5.1 북마크 가져오기 ' +
     await p.locator('#bring .brGo').click();
     for (let i = 0; i < 3; i += 1) { await p.locator('#bring .brWays button').nth(i).click(); await step('방법 ' + i); }
     assert.equal(await p.locator('#bring .brPer button').count() > 1, true, lang + ' 나눠 담기 칸이 있다');
-    await p.locator('#bring .brWays button').first().click();
+    await p.locator('#bring .brWays button').nth(1).click();      // 묶음마다 트리: 트리가 둘이라 다 담았어요 화면이 남는다(트리 하나면 그 트리로 바로 간다)
     if (lang === 'th' || lang === 'ja') { cut = true; await p.locator('#bring .brGo').click(); await p.locator('#bring .brFacts').waitFor({ timeout: 30000 }); await step('멈춤'); cut = false; }
     await p.locator('#bring .brGo').click(); await p.locator('#bring .brDone').waitFor({ timeout: 30000 }); await step('다 담음');
   }

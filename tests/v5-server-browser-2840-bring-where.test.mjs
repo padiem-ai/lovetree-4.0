@@ -28,7 +28,7 @@ for (const width of [1366, 390]) test('북마크 가져오기 ' + width + ': 폴
   assert.equal((await serverTrees(server)).length, 0, '이름을 묻기 전에는 아무것도 담기지 않는다');
   await p.locator('#bring .brNames input').fill('내 웃음 모음');
   await p.locator('#bring .brGo').click();
-  await p.locator('#bring .brDone').waitFor({ timeout: 30000 });
+  await p.waitForURL(/\/tree\?t=/, { timeout: 30000 });      // 트리 하나에 다 담기면 그 트리로 바로 간다
   assert.deepEqual((await serverTrees(server)).map((x) => [x.title, x.moments.length]), [['내 웃음 모음', 8]]);
   assert.deepEqual(errors, []);
 });

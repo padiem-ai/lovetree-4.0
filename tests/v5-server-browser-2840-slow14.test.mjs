@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { startV5Server, SITE, REQUIRE, VIDEO, device, launchV5BrowserWithYouTubeFake, Down } from './helpers/v5-server-2840.mjs';
-import { tapPlay, press51 } from './helpers/v5-server-2840-tree.mjs';
+import { tapPlay, press51, finishYt } from './helpers/v5-server-2840-tree.mjs';
 import { TT, ttUrl, installTikTokFake } from './helpers/tiktok-fake-791.mjs';
 Down.show = true;
 
@@ -53,7 +53,7 @@ test('#3376 안 나오는 영상: 저절로 이어진 영상만 14초 뒤 다음
   // 첫 순간은 정상으로 튼다. 그다음 안 나오게 하고, 끝나게 해서 다음 순간으로 넘긴다
   const q = await watch(dev, key, { dead: false });
   await deadOn(q);
-  await q.evaluate(() => { const x = window.__yt.players.filter((v) => !v.destroyed)[0]; if (x) x._set(0); });
+  await finishYt(q);
   await q.waitForFunction(() => TreePage.at === 1, null, { timeout: 15000 });
   assert.deepEqual(await q.evaluate(() => window.__skew), 0, '아직 시계를 밀지 않았다');
   await q.waitForTimeout(1800);      // 다시 싣는 1.5초를 지나 보낸다
@@ -79,7 +79,7 @@ test('#3376 이어 보기를 끄면 다음 순간으로 저절로 가지 않는�
   const key = await save(p, MS(3)); await up(dev, '/v51/'); await autoOn(p, false);
   const q = await watch(dev, key, { dead: false });
   // 첫 영상이 끝나도 다음으로 가지 않는다
-  await q.evaluate(() => { const x = window.__yt.players.filter((v) => !v.destroyed)[0]; if (x) x._set(0); });
+  await finishYt(q);
   await q.waitForTimeout(2000);
   assert.equal(await at(q), 0, '이어 보기를 끄면 끝나도 다음으로 가지 않는다');
   // [다음]을 직접 눌러 안 나오는 영상으로 간 뒤 시계를 밀어도 그대로다
@@ -96,7 +96,7 @@ test('#3376 모두 안 나오는 트리는 한 바퀴 안에서 멈춘다', SKIP
   const q = await watch(dev, key, { dead: false });
   await deadOn(q);
   // 첫 순간이 끝나 다음으로 넘어가게 한다
-  await q.evaluate(() => { const x = window.__yt.players.filter((v) => !v.destroyed)[0]; if (x) x._set(0); });
+  await finishYt(q);
   const seen = [];
   for (let i = 0; i < 6; i += 1) {
     await q.waitForTimeout(1800); await ahead(q, 11000); await q.waitForTimeout(400); await ahead(q, 4000); await q.waitForTimeout(600);
@@ -112,7 +112,7 @@ test('#3376 사람이 멈춘 영상은 그대로 있고, 다시 이어 보면 14
   const { server, browser } = await open(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev;
   const key = await save(p, MS(3)); await up(dev, '/v51/'); await autoOn(p, true);
   const q = await watch(dev, key, { dead: false });
-  await deadOn(q); await q.evaluate(() => { const x = window.__yt.players.filter((v) => !v.destroyed)[0]; if (x) x._set(0); });
+  await deadOn(q); await finishYt(q);
   await q.waitForFunction(() => TreePage.at === 1, null, { timeout: 15000 });
   await q.waitForTimeout(1800);
   await q.evaluate(() => TreePage.rest());            // 재생 단추로 멈춘다
@@ -139,7 +139,7 @@ const gateText = (p) => p.evaluate(() => { let g = null; (function w(r) { for (c
 test('#3376 누르기를 기다리는 틱톡은 안 나와도 넘어가지 않는다', SKIP(150000), async (t) => {
   const server = await startV5Server({ root: SITE }), browser = await launchBrowser();
   t.after(async () => { await browser.close(); await server.close(); });
-  const put = await server.repo.commit({ productId: 'lovetree', subjectId: 'subject-a', doc: { version: 1, prefs: {}, trees: [tikTree('tik-slow-01', [tubeRow('yt-slow-0001'), tikRow('tk-slow-0001', 1), tubeRow('yt-slow-0002')])] }, expectedRevision: 0, clientKey: 'tik-slow', requestHash: 'tik-slow' });
+  const put = await server.repo.commit({ productId: 'lovetree', subjectId: 'subject-a', doc: { version: 1, prefs: {}, trees: [tikTree('tik-slow-01', [tubeRow('yt-slow-0001'), tikRow('tk-slow-0001', 1), tikRow('tk-slow-0002', 2)])] }, expectedRevision: 0, clientKey: 'tik-slow', requestHash: 'tik-slow' });
   assert.equal(put.status, 'saved');
   const dev = await device(browser, server.origin, { width: 1366 }), { p } = dev;
   await installTikTokFake(dev.ctx, PNG);
@@ -150,7 +150,7 @@ test('#3376 누르기를 기다리는 틱톡은 안 나와도 넘어가지 않�
   await tapPlay(p); await p.waitForFunction(() => TreePage.playing, null, { timeout: 8000 });
   await p.waitForTimeout(1800);
   // 첫 영상(유튜브)을 끝내 저절로 틱톡 순간으로 넘어간다
-  await p.evaluate(() => { const x = window.__yt.players.filter((v) => !v.destroyed)[0]; if (x) x._set(0); });
+  await finishYt(p);
   await p.waitForFunction(() => TreePage.at === 1, null, { timeout: 15000 });
   await p.waitForFunction(() => /누르면 틀어요/.test(document.body.innerText) || false, null, { timeout: 8000 }).catch(() => {});
   const g = await gateText(p);

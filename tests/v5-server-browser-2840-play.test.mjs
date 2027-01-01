@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { startV5Server, ROOT, SITE, VIDEO, REQUIRE, page, nick, device, LANGS5, hangulLeft, langPage, MOMENTS, saveTree, openTree, tightOn, PLAY7, arcade, playMe, skipTour, arcadeAudit, F_MOMENTS, fOpenTree, fGuest, heroGuest, heroHead, V4, shapeAudit, V15, shapeAudit15, cupAudit, launchV5BrowserWithYouTubeFake, auditHitOwners, bookmarkFile, bringId, span, bringAudit, bringPage, giveFile, bringText, serverTrees, Down } from './helpers/v5-server-2840.mjs';
+import { bringToSpace, startV5Server, ROOT, SITE, VIDEO, REQUIRE, page, nick, device, LANGS5, hangulLeft, langPage, MOMENTS, saveTree, openTree, tightOn, PLAY7, arcade, playMe, skipTour, arcadeAudit, F_MOMENTS, fOpenTree, fGuest, heroGuest, heroHead, V4, shapeAudit, V15, shapeAudit15, cupAudit, launchV5BrowserWithYouTubeFake, auditHitOwners, bookmarkFile, bringId, span, bringAudit, bringPage, giveFile, bringText, serverTrees, Down } from './helpers/v5-server-2840.mjs';
 import { validateState } from '../public/v41/domain.mjs';
 import { createTreePreview } from '../functions/_lib/tree-preview.mjs';
 import { chromium, skip, launchBrowser } from './helpers/v5-server-2840-browser.mjs';
@@ -1105,7 +1105,7 @@ for (const width of [1366, 390]) test('#3094 5.1 북마크 가져오기 ' + widt
   await p.locator('#bring .brGo').click();
   await p.locator('#bring .brNames input').waitFor();      // 새 묶음이 하나여도 담을 곳(트리 이름)을 한 번 묻는다(11판)
   await p.locator('#bring .brGo').click();
-  await p.locator('#bring .brDone').waitFor({ timeout: 30000 });
+  await bringToSpace(p);      // 트리 하나에 다 담기면 그 트리로 바로 간다(11판)
   trees = await serverTrees(server);
   assert.deepEqual(trees.map((x) => [x.title, x.moments.length]).sort(), [['무대', 10], ['웃음 2', 12], ['웃음', 10], ['하나뿐', 2]]);
   assert.deepEqual(errors, []);
@@ -1134,7 +1134,7 @@ test('#3094 5.1 북마크 가져오기: 담다가 끊기면 어디까지 담겼�
   await p.keyboard.press('Escape');
   await p.locator('#spMore').click(); await p.locator('#bringGo').click();
   await p.locator('#bring .brGo').click();   // 닫았다 열어도 이어서 담을 수 있다
-  await p.locator('#bring .brDone').waitFor({ timeout: 30000 });
+  await bringToSpace(p);
   const trees = await serverTrees(server);
   assert.deepEqual([trees.length, trees[0].moments.length, new Set(trees[0].moments.map((m) => m.url)).size], [1, 1000, 1000], '한 번에 1,000개까지');
   // 같은 파일을 다시 넣으면 남은 300개만 골라진다

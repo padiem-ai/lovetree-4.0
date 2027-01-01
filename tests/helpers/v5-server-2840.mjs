@@ -1411,3 +1411,5 @@ export const layWide = (p, where) => p.evaluate((where) => {
   s.textContent = id + ',' + id + ' *{font-family:monospace !important;letter-spacing:.2em}';
   (where === 'door' ? document.getElementById('door').shadowRoot : document.head).append(s);
 }, where);
+// 북마크로 트리 하나가 다 담기면 그 트리로 바로 간다(11판). 그 뒤 나의 공간으로 돌아와 다음 단계를 잇는다.
+export const bringToSpace = async (p) => { await p.waitForURL(/\/tree\?t=/, { timeout: 30000 }); await p.goto(new URL('/v51/space', p.url()).href); await p.waitForFunction(() => Store.nick && !document.getElementById('space').hidden); };
