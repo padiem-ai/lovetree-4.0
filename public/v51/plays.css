@@ -49,3 +49,22 @@
 @media(max-width:700px){#plays .plCards{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}#plays .plBlind{display:block;padding:20px;border-radius:22px}#plays .plBlindT b{font-size:23px}#plays .plBlindR{margin-top:15px;gap:7px}#plays .plBlindR i{width:48px;height:48px;font-size:16px}}
 @media(min-width:1600px){#plays{top:76px}}
 @container style(--calm:1){#plays .pkWho span{transition:none}#plays .pkWho:hover span{scale:none}}
+
+/* 친구 소개 창과 분야 화면 첫 칩(디자인 11판 pan3.css 의 값) */
+#friendInfo{width:min(870px,94vw);max-height:92dvh;padding:0;border:0;border-radius:26px;background:#fffdf6;color:#25242b;overflow:hidden auto}
+#friendInfo::backdrop{background:#0a0b0dcc}
+.fiTop{display:flex;align-items:center;gap:6px;height:58px;padding:0 12px 0 14px}.fiTop b{font-size:20px;font-weight:820;letter-spacing:-.05em;min-width:5.2em;text-align:center}
+.fiTop button{width:40px;height:40px;border-radius:50%;font-size:24px;line-height:1;color:inherit;background:#25242b12}.fiTop button:hover{background:#25242b22}.fiTop .fiShut{margin-left:auto}
+.fiLay{display:flex;min-height:0}
+.fiPortrait{flex:none;width:36%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:26px 18px;margin:0 0 18px 18px;border-radius:22px}
+.fiPortrait img{width:min(78%,230px);aspect-ratio:1;object-fit:contain}.fiPortrait b{font-size:22px;font-weight:850;letter-spacing:-.05em}
+.fiStory{flex:1;min-width:0;padding:14px 28px 26px 30px}
+.fiStory h2{margin:6px 0 12px;font-size:clamp(24px,2.4vw,36px);font-weight:820;letter-spacing:-.06em;line-height:1.2;word-break:keep-all}
+.fiStory p{margin:0 0 18px;font-size:17px;line-height:1.55;word-break:keep-all;color:#25242bcc}
+.fiGames{display:flex;flex-wrap:wrap;gap:8px}.fiGames button{height:36px;padding:0 14px;border-radius:18px;font-size:14px;font-weight:700;color:#25242b;background:#25242b12;white-space:nowrap}.fiGames button:hover{background:var(--lemon)}
+.fiGames .blank{font-style:normal;border:1.5px dashed currentColor;border-radius:.4em;padding:0 .22em;margin-right:.14em}
+@media(max-width:610px){.fiLay{flex-direction:column}.fiPortrait{width:auto;flex-direction:row;justify-content:flex-start;gap:14px;margin:0 14px;padding:12px 18px}.fiPortrait img{width:auto;height:140px}.fiStory{padding:16px 20px 22px}.fiStory p{font-size:16px}}
+.catHi{flex:none;width:clamp(168px,16.5vw,236px);aspect-ratio:16/9;display:flex;align-items:center;gap:10px;padding:0 14px;border-radius:13px;background:var(--c,#ffeb97);color:var(--i,#2b2613);text-align:left;white-space:normal;scroll-snap-align:start}
+.catHi img{flex:none;width:clamp(48px,4.4vw,64px);height:clamp(48px,4.4vw,64px);object-fit:contain}.catHi span{min-width:0}
+.catHi b{display:block;font-size:clamp(15px,1.25vw,18.5px);font-weight:820;letter-spacing:-.055em;line-height:1.24;word-break:keep-all}.catHi small{display:block;margin-top:4px;font-size:13px;font-weight:700;opacity:.72}
+@media(max-width:760px){#browse .rail.catTpl{gap:12px}.catTpl .tplCard2,.catHi{width:156px}.catHi{padding:0 10px;gap:8px}.catBar{margin:10px 0 12px}}
