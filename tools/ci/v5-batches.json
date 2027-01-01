@@ -156,7 +156,6 @@
     "tests/v5-server-browser-2840-sharesafe.test.mjs": { "batch": 19, "seconds": 107 },
     "tests/v5-server-browser-2840-shelf32.test.mjs": { "batch": 21, "seconds": 30 },
     "tests/v5-server-browser-2840-show11.test.mjs": { "batch": 5, "seconds": 29 },
-    "tests/v5-server-browser-2840-slow14.test.mjs": { "batch": 12, "seconds": 54 },
     "tests/v5-server-browser-2840-small3.test.mjs": { "batch": 6, "seconds": 25 },
     "tests/v5-server-browser-2840-sound.test.mjs": { "batch": 19, "seconds": 105 },
     "tests/v5-server-browser-2840-space.test.mjs": { "batch": 23, "seconds": 189 },
