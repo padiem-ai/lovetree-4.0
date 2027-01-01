@@ -10,6 +10,7 @@ const KO = {
   back: '폰에서 영상 뒤의 트리', hide: '안 보이게', soft: '은은하게', show: '보이게',
   record: '취향과 기록', pickTaste: '내 취향 고르기', yet: '아직', recent: '최근 본 것과 찾은 말', drop: '지우기', sure: '정말 지울까요?', dropped: '지웠어요',
   seen: '본 것에 맞춰 칩과 홈 바꾸기', quiet: '공연장에서 다른 러비의 말풍선 보기',
+  land: '나라', landSay: '이 나라의 순간과 트리를 먼저 보여 줘요', landAll: '모든 나라', landDone: '바꿨어요. 다음부터 먼저 나와요',
   cam: '체험', paper: '티켓 종이', paper1: '검은 종이', paper2: '홀로그램', paper3: '아크릴', paper4: '오래된 종이',
   room: '따라 하기 배경', slate: '잿빛 연습실', wood: '밝은 나무 연습실', grid: '격자 조명 연습실', white: '새하얀 연습실', amber: '노란 조명 연습실', ballet: '발레 연습실', pilates: '필라테스', fitness: '헬스장', court: '체육관', tv: '음악방송', arena: '콘서트장', club: '클럽'
 };
@@ -70,6 +71,19 @@ export function record(li, away, sw) {
   const c = el('div', 'mnPick'), b = button('line small', ko('drop'), () => { if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = ko('sure'); return; } Recent.keep([]); Seen.clear(); try { for (const k of Object.keys(localStorage)) if (k.startsWith('lt72.finds.')) localStorage.removeItem(k); } catch {} b.textContent = ko('dropped'); b.disabled = true; Home.again(); });
   b.disabled = !Recent.list().length && !Seen.has() && !Object.keys(localStorage).some((k) => k.startsWith('lt72.finds.')); c.append(el('span', '', ko('recent')), b);
   return [ko('record'), li(ko('pickTaste'), Taste.keys().slice(0, 2).map((k) => Taste.name(k).split(' ').at(-1)).join(' · ') || ko('yet'), away(() => Taste.open())), sw(ko('seen'), readLocal('seenOff') !== '1', (on) => { storeLocal('seenOff', on ? '0' : '1'); if (!on) Seen.cancel(); Home.again(); }, 'lt72.seenOff', (v) => v !== '1'), c];
+}
+// 나라: 프로필의 [내 나라]와 같은 값이다. 고르면 [순간] · [트리]가 그 나라의 것을 먼저 놓는다(flow11.js 의 pool). 새 글은 한국어뿐이라 다른 말에서는 있던 말로 적는다
+export function landRow() {
+  const kr = Lang.now === 'ko', c = el('label', 'mnPick mnLand'), s = el('select'); s.ariaLabel = kr ? ko('land') : T('myCountry'); s.disabled = true; c.append(el('span', '', kr ? ko('landSay') : T('myCountry')), s);
+  void Promise.all([import('/v5/limone/world.js'), account.myCountry()]).then(([w, now]) => {
+    let had = String(now || '').toLowerCase(), busy = false; w.paintCountrySelect(s, had); if (kr) s.options[0].textContent = ko('landAll'); s.disabled = false;
+    s.onchange = async () => {
+      if (busy) { s.value = had; return; } busy = true; const want = s.value;
+      try { had = String(await account.saveMyCountry(want) || '').toLowerCase(); Home.again(); LT.toast(kr ? ko('landDone') : T('countryChanged')); } catch { LT.toast(T('pleaseTryAgain')); }
+      s.value = had; busy = false;
+    };
+  }).catch(() => { c.replaceChildren(el('span', '', T('listLoadFailed')), button('line small', T('loadFailedRetry'), () => c.replaceWith(landRow()))); });
+  return c;
 }
 const raw = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch { return d; } }, put = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* 저장할 수 없는 브라우저 */ } };
 const choose = (title, rows, now, set) => { const c = el('label', 'mnPick mnLand'), s = el('select'); s.ariaLabel = title; s.append(...rows.map(([v, k]) => Object.assign(el('option', '', ko(k)), { value: String(v) }))); s.value = String(now); s.onchange = () => set(s.value); c.append(el('span', '', title), s); return c; };

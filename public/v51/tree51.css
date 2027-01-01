@@ -213,3 +213,8 @@ body>#shapeMenu{position:fixed!important;z-index:9800!important;overflow:auto;ov
 /* 놀이 결과의 시각 핀: 누름 칸만 44px. 재생기와 재생 줄 사이가 28px 이라 핀이 있을 때 막대 칸을 44px 로 한다 */
 #treePage.ended #see>#seg:has(.hitPin){height:44px}
 #treePage.ended #segTrack .hitPin::after{inset:calc(50% - 22px)}
+/* 남의 트리를 바꿔 보고 담지 않은 채 나갈 때 묻는 창(디자인 11판 값) */
+#keepAsk{border:1px solid var(--line);border-radius:26px;padding:22px;gap:10px}
+#keepAsk[open]{flex-direction:column;align-items:stretch;width:min(340px,calc(100vw - 40px))}
+#keepAsk b{font-size:20px;font-weight:830;letter-spacing:-.05em}
+#keepAsk p{margin:0 0 8px;font-size:15.5px;line-height:1.5;color:var(--soft)}

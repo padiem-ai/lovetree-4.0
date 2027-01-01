@@ -209,7 +209,7 @@ const Mine=(()=>{
     c.append(w,o);return [el('h3','mnG',GROUP_NAME[g.k]),c]})}
  };
  // 갈래마다의 줄. 차례는 SETS 와 같다. 한국어 밖의 말은 이미 옮겨 둔 가까운 이름을 쓴다
- const KO={screen:'화면',memo:'속마음',light:'밝기',pal:'AI 와 친구',record:'취향과 기록',near:'체험',land:'나라',lang:'언어와 안내',landSay:'내 나라',fans:'나를 팔로우',follow:'내가 팔로우',liked:'공감 누른 순간',said:'내가 쓴 댓글',fansSay:'나를 팔로우하는 러비예요. 내가 새 트리를 심으면 그 러비의 트리 화면에 떠요',followSay:'내가 팔로우하는 러비예요. 새 트리를 심으면 트리 화면 맨 위에 떠요'},ko=(k,old)=>Lang.now==='ko'&&KO[k]||T(old);
+ const KO={screen:'화면',memo:'속마음',light:'밝기',pal:'AI 와 친구',record:'취향과 기록',near:'체험',land:'나라',lang:'언어와 안내',fans:'나를 팔로우',follow:'내가 팔로우',liked:'공감 누른 순간',said:'내가 쓴 댓글',fansSay:'나를 팔로우하는 러비예요. 내가 새 트리를 심으면 그 러비의 트리 화면에 떠요',followSay:'내가 팔로우하는 러비예요. 새 트리를 심으면 트리 화면 맨 위에 떠요'},ko=(k,old)=>Lang.now==='ko'&&KO[k]||T(old);
  const SETS=[['screen','settings'],['open','setOpen'],['play','setPlay'],['pal','setPal'],['memo','note'],['record','taste_title'],['near','menuNear'],['land','country'],['news','alerts'],['safe','sf_title'],['lang','language']];
  const pick=(text,s)=>{const c=el('div','mnPick');c.append(el('span','',text),s);return c};
  const tuned=(b,k)=>{b.dataset[k]='';return b};
@@ -228,7 +228,7 @@ const Mine=(()=>{
   memo:()=>[memoSettings()],
   record:()=>[card(more(m=>m.record(li,away,sw).slice(1)))],
   near:()=>[card(more(m=>m.cam(sw).slice(1)))],
-  land:()=>[card(li(ko('landSay','country'),'',away(()=>LT.me())))],
+  land:()=>[card(more(m=>m.landRow()))],
   news(){
    const now=readLocal('news')==='daily'?'daily':'now';
    return [card(pick(T('setWhen'),seg(T('setWhen'),[['now',T('rightAway')],['daily',T('onceADay')]],now,k=>{storeLocal('news',k);News.look()})),...KINDS.map(([k,t])=>sw(T(t),!offs().includes(k),v=>{storeLocal('newsOff',JSON.stringify(v?offs().filter(x=>x!==k):[...offs(),k]));News.look()})))]

@@ -148,6 +148,7 @@ const LT=(()=>{
  const WHY={'/space':['나의 공간','담은 순간과 트리가 여기에 모여요'],'/trees':['누군가의 트리','들어오면 다른 러비들의 트리를 볼 수 있어요'],'/moments':['러비들이 멈춘 순간','들어오면 이어서 볼 수 있어요'],'/lovees':['러비들','들어오면 나와 닮은 러비를 만날 수 있어요']};
  const joinTo=path=>{join({next:path,run:async()=>({path})});const w=Lang.now==='ko'&&WHY[path];if(w){$('joinName').textContent=w[0];$('joinSay').textContent=w[1]}};
  function go(path,opt){
+   if(!opt?.sure&&path!==here()&&typeof TreePage==='object'&&TreePage.leaving(()=>go(path,opt)))return;      // 남의 트리에서 바꾼 것이 있으면 한 번 묻는다
    if(globalThis.Door?.defer?.(()=>go(path,opt),path))return;
    history.pushState({inside:true,...(opt?.from?{from:opt.from}:{})},'',at(path));show(opt)}
  function swap(path,opt){
@@ -212,6 +213,8 @@ const LT=(()=>{
    // 메뉴만 닫힌 것이라 화면은 그대로다: 메뉴에서 막 연 창(공개 범위 · 안내)이 이 소식에 닫히지 않게 여기서 멈춘다.
    if(typeof TreePage==='object'&&TreePage.menuBack?.()){after=null;e.stopImmediatePropagation();return}
    if(Composer.on&&Composer.step()){history.pushState({inside:true,compose:true},'',location.href);return}
+   // 뒤로 가기: 주소가 이미 바뀐 뒤라, 묻는 동안에는 보던 트리의 주소로 돌려놓는다. [안 담고 나가기]를 누르면 그때 뒤로 간다
+   if(typeof TreePage==='object'&&TreePage.src&&here()!==TreePage.src&&TreePage.leaving(()=>history.back(),()=>history.pushState({inside:true},'',at(TreePage.src)))){after=null;return}
    document.querySelectorAll('dialog[open]').forEach(d=>d.close());
    Composer.shut();Planting.shut();
    if(history.state?.arcade&&globalThis.Arcade?.back()){after=null;return}
@@ -268,8 +271,9 @@ const LT=(()=>{
  }
  // 남의 트리를 내 공간에 심는다.
  const take=(tree,from=$('treeShape'))=>{
-   if(!Store.nick)return join({tree,planted:true,run:()=>Store.take(tree)});
-   return Planting.start(tree,()=>Store.take(tree),from)
+   const worn=TreePage.carry(tree),put=()=>worn?worn.save(()=>Store.take(tree)):Store.take(tree);      // 바꿔 본 것이 있으면 그대로 담는다
+   if(!Store.nick)return join({tree,planted:true,run:put});
+   return Planting.start(worn?{...tree,worn:worn.sign}:tree,put,from)
  };
 
  // #3034: 확인 창 하나 — 확인이면 true, 취소·닫기면 false.
@@ -394,7 +398,7 @@ const LT=(()=>{
  const acts={light:()=>light(),login,me:quickMenu,add:()=>Composer.open(),top:()=>route()!=='/'?go('/'):Door.go('hello'),
    door:()=>here()==='/door'?Door.go('hello'):go('/door',{part:'hello'}),games:()=>{if(here()!=='/play')go('/play')},near:()=>{if(here()!=='/play?c=cam')go('/play?c=cam')},
    // 들판이 먼저, 시키면 나무로. 대문에서 왔으면 보던 칸을, 다른 화면이면 그 주소를 적어 두었다가 돌아온다
-   agent:()=>{try{sessionStorage.setItem('lt72.vipFrom',location.pathname+location.search);const s=['/','/door'].includes(route())?globalThis.Door?.at?.()||'':'';if(s&&s!=='hello')sessionStorage.setItem('lt72.doorAt',s)}catch{}location.assign('/v51/agent/?who='+(readLocal('brandPin')||'heart')+'&mode='+(document.documentElement.dataset.theme==='light'?'light':'dark'))},
+   agent:()=>{if(TreePage.leaving(acts.agent))return;try{sessionStorage.setItem('lt72.vipFrom',location.pathname+location.search);const s=['/','/door'].includes(route())?globalThis.Door?.at?.()||'':'';if(s&&s!=='hello')sessionStorage.setItem('lt72.doorAt',s)}catch{}location.assign('/v51/agent/?who='+(readLocal('brandPin')||'heart')+'&mode='+(document.documentElement.dataset.theme==='light'?'light':'dark'))},
    browse:()=>{if(!Store.nick)return joinTo('/moments');if(route()!=='/moments')go('/moments')},space:()=>{if(!Store.nick)return joinTo('/space');if(route()!=='/space')go('/space')},
    trees:()=>{if(!Store.nick)return joinTo('/trees');if(route()!=='/trees')go('/trees')},
    find:()=>{if(!Store.nick)return join();if(route()!=='/find')go('/find')}};

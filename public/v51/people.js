@@ -188,7 +188,7 @@ const Places=(()=>{
  const taste=ts=>{const n=new Map();for(const t of ts)for(const m of t.moments)if(!m.out)for(const p of new Set(People.of(m)))n.set(p,(n.get(p)||0)+1);return [...n].sort((a,b)=>b[1]-a[1]).map(x=>x[0])};
  function loveeCard(x){
   const d=LT.el('article','lvOne loveeTop'),nums=LT.el('span'),info=LT.el('p');d.dataset.lovee=x.who;
-  const name=LT.button('lvName',x.who,()=>LT.go(x.crew?'/tree?g='+encodeURIComponent(x.ts[0].key):x.who===Store.nick?'/space':'/lovee?n='+encodeURIComponent(x.who)));name.dataset.f='name '+x.who;
+  const name=LT.button('lvName',x.who,()=>LT.go(x.who===Store.nick?'/space':'/lovee?n='+encodeURIComponent(x.who)));name.dataset.f='name '+x.who;
   if(x.crew)name.append(LT.el('i','crewOn','러브트리 친구'));      // 러브트리가 만든 캐릭터다. 회원이 아니다
   const count=()=>{nums.textContent=LT.list(T('treesN',x.trees),x.fans?T('followersN',x.fans):'')};count();info.append(nums);
   x.likes.slice(0,2).forEach((p,i)=>{const b=LT.button('',People.name(p),()=>LT.go('/p/'+p));b.dataset.f='tag '+x.who+' '+p;info.append(i?', ':' · ',b)});

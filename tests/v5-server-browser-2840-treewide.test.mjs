@@ -138,6 +138,7 @@ test('#3213 32-8: 첫 느낌 줄은 끝까지 보이고 직접 옮긴 뒤에는 
     await p.evaluate(() => document.fonts.ready);
     const pos = await bar.evaluate(el => [el.scrollLeft, el.scrollWidth - el.clientWidth]);
     assert.ok(pos[1] > 0 && Math.abs(pos[1] - pos[0]) <= 1, JSON.stringify(pos));
+    await p.evaluate(() => TreePage.show(TreePage.tree.moments[0].momentKey));      // 내 트리는 마지막에 본 순간부터 열리므로 첫 순간으로 간다
     await bar.evaluate(el => { el.scrollLeft = 0; });
     await press51(p, '#seeNext');
     await until(p, () => TreePage.at === 1);
