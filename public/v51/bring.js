@@ -232,7 +232,9 @@ const Bring=(()=>{
        else if(box.open)stopPage();else LT.toast(T('br_stop'));
        return
      }
-     me.live=false;me.done=true;removeEventListener('beforeunload',guard);me.fresh=refresh();box.open?donePage():LT.toast(T('br_done'))
+     me.live=false;me.done=true;removeEventListener('beforeunload',guard);me.fresh=refresh();
+     if(box.open&&lone(me)){job=null;await me.fresh;if(box.open)toTree(me);return}      // 트리 하나에 다 담겼으면 그 트리로 바로 간다(11판)
+     box.open?donePage():LT.toast(T('br_done'))
    }
    catch{await refresh();stopped(me)}
  }
@@ -269,6 +271,13 @@ const Bring=(()=>{
  function stopPage(){
    const me=job,seen=me.a?button('line',T('br_seeSpace'),()=>{close();LT.go('/space')}):el('span','');
    page('',()=>{job=null;start()},top(T('br_stop'),me.a?T('br_stopSay',{a:num(me.a),b:num(me.b)}):T('br_stopNone')),el('p','brFacts',T('br_stopHow')),foot(seen,button('yes brGo',T('br_resume'),()=>run(me,true))))
+ }
+ // 트리 하나에 잃은 것 없이 담겼는지: 그렇지 않으면 다 담았어요 화면에서 알린다
+ const lone=me=>me.jobs.length===1&&!me.lost&&me.a>=me.b&&!me.saver.unnoted;
+ function toTree(me){
+   const j=me.jobs[0],key=me.sent?me.sent[0].treeId:j.key;
+   close();LT.go('/tree?t='+key);
+   if(j.more){const n=Store.trees.find(t=>t.key===key)?.moments.length||0;if(n)setTimeout(()=>LT.toast(T('br_added',{n:num(j.items.length),a:num(n-j.items.length+1),b:num(n)})),900)}
  }
  function donePage(){
    const me=job;job=null;
