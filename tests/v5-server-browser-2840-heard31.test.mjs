@@ -44,3 +44,61 @@ test('#3376 순간: 유튜브 단추로 끄면 다음 영상도 꺼진 채이고
   assert.equal((await top(p)).muted, true, '끈 소리가 다음 영상에도 이어진다');
   assert.deepEqual(a.errors, []);
 });
+
+
+const soundOn = async (p) => p.evaluate(() => { const b = document.getElementById('rl_sound'); return b.getAttribute('aria-label') === (typeof T === 'function' ? T('mute') : '소리 끄기'); });
+const ready = async (p) => { await p.waitForFunction(() => window.__yt?.players?.some((x) => !x.destroyed), null, { timeout: 15000 }); await spy(p); await p.waitForTimeout(1600); };
+
+test('#3376 순간: 켠 소리로 열 번 넘겨도 사람이 건드리지 않았으면 소리가 꺼지지 않는다', opts, async (t) => {
+  const { a } = await reelWorld(t, chromium, { width: 390 });
+  const { p } = a;
+  await p.evaluate(() => localStorage.setItem('lt72.rlHint', '1'));
+  await openReel(a, '/v51/reel', T1);
+  await ready(p);
+  // 소리를 켠다(사람이 우리 단추로)
+  if (!await soundOn(p)) { await p.locator('#rl_sound').click(); await p.waitForTimeout(300); }
+  const before = await p.evaluate(() => window.__lastMute?.mute || 0);
+  for (let i = 0; i < 10; i++) { await p.evaluate(() => document.getElementById('rlDown').click()); await p.waitForTimeout(1500); }
+  const after = await p.evaluate(() => window.__lastMute?.mute || 0);
+  assert.equal(after - before, 0, '우리가 소리를 끄는 mute 를 부르지 않는다');
+  assert.equal((await top(p)).muted, false, '끝에 소리가 켜진 채다');
+  assert.equal(await soundOn(p), true, '우리 소리 단추도 켜짐이다');
+  assert.deepEqual(a.errors, []);
+});
+
+test('#3376 순간: 유튜브 막대를 끌어 40으로 바꾸면 되돌리지 않고 기억하며 다음 영상도 40이다', opts, async (t) => {
+  const { a } = await reelWorld(t, chromium, { width: 390 });
+  const { p } = a;
+  await p.evaluate(() => localStorage.setItem('lt72.rlHint', '1'));
+  await openReel(a, '/v51/reel', T1);
+  await ready(p);
+  await human(p, { on: true }); await p.waitForTimeout(300);
+  for (const v of [100, 90, 70, 40]) { await human(p, { vol: v }); await p.waitForTimeout(150); }
+  await p.waitForTimeout(1000);
+  assert.equal((await top(p)).vol, 40, '재생기 크기가 40 그대로다(되돌리지 않는다)');
+  assert.equal(await p.evaluate(() => localStorage.getItem('lt72.vol')), '40', '저장된 크기가 40이다');
+  await toMoment(p, T2); await p.waitForTimeout(1200);
+  assert.equal((await top(p)).vol, 40, '다음 영상도 40이다');
+  assert.deepEqual(a.errors, []);
+});
+
+test('#3376 순간: 저절로 재생이 막혀 소리 없이 시작한 뒤 유튜브 단추로 켜면 다음 영상도 켜진 채다', opts, async (t) => {
+  const { a } = await reelWorld(t, chromium, { width: 390 });
+  const { p } = a;
+  await p.evaluate(() => localStorage.setItem('lt72.rlHint', '1'));
+  await openReel(a, '/v51/reel', T1);
+  await p.waitForFunction(() => window.__yt?.players?.some((x) => !x.destroyed), null, { timeout: 15000 });
+  await spy(p);
+  await p.evaluate(() => {
+    const P = window.YT.Player.prototype, play = P.playVideo;
+    window.__blocked = 0;
+    P.playVideo = function () { if (!this.__blockOnce) { this.__blockOnce = true; window.__blocked += 1; const ev = this.opts?.events; return ev?.onAutoplayBlocked?.({ target: this }); } return play.call(this); };
+  });
+  await toMoment(p, T2); await p.waitForTimeout(600);
+  await p.waitForFunction(() => window.__blocked > 0 || (window.__yt.players.at(-1)?.__muted === true), null, { timeout: 10000 }).catch(() => {});
+  await p.waitForTimeout(1600);
+  await human(p, { on: true }); await p.waitForTimeout(800);
+  await toMoment(p, T1); await p.waitForTimeout(1200);
+  assert.equal((await top(p)).muted, false, '사람이 켠 소리가 다음 영상에도 이어진다');
+  assert.deepEqual(a.errors, []);
+});

@@ -63,7 +63,7 @@ const HotPlayer=(()=>{
 const makePlayer=(slot,{end,state,tick,fail,quiet=()=>false,focusBack=null,press=null,blocked=null,slow=null,heard=null})=>{
  let engine=null,player=null,ready=false,turn=0,last=0,clip=null,loaded='',since=0,over=false,media=null,mediaKind='',soundBlockedOnce=false;
  // 사람이 유튜브 칸 안에서 소리를 바꾼 것을 알아챈다(heard 를 준 화면에서만). 우리가 만진 뒤 1.2초는 세지 않는다
- let mine=0,heardAt=null;const marked=()=>{mine=performance.now();heardAt=null};
+ let mine=0,heardAt=null,moveV=null,moveAt=0;const marked=()=>{mine=performance.now();heardAt=null;moveV=null};
  // 12판: 이어 보는데 14초가 지나도 안 나오면 넘어간다. 일부러 멈춘 것 · 화면 밖 · 이미 시작한 것은 세지 않는다
  let told=false,held=false;
  const inView=()=>{if(!slot.isConnected)return false;const r=slot.getBoundingClientRect();return r.width>0&&r.bottom>0&&r.top<innerHeight&&r.right>0&&r.left<innerWidth};
@@ -175,13 +175,14 @@ const makePlayer=(slot,{end,state,tick,fail,quiet=()=>false,focusBack=null,press
    if(!ready||!player)return;
    const t=player.getCurrentTime()||0,s=now(),wait=performance.now()-since;
    // 유튜브 칸 안의 소리 단추·막대를 사람이 바꾸면 그대로 따른다. 화면 밖·숨은 탭·막혀서 끈 것은 세지 않는다
-   if(heard&&!media&&!engine&&s===1&&last>0&&!document.hidden&&!soundBlockedOnce&&inView()&&player.isMuted){
+   if(heard&&!media&&!engine&&s===1&&last>0&&!document.hidden&&inView()&&player.isMuted){
     const nw=performance.now();
-    if(nw-mine<1200)heardAt=null;
+    if(nw-mine<1200){heardAt=null;moveV=null}
     else{const mu=player.isMuted(),v=player.getVolume?.();
      if(heardAt===null)heardAt={mu,v};
-     else if(mu!==heardAt.mu){heardAt={mu,v};heard({on:!mu})}
-     else if(Number.isFinite(v)&&v!==heardAt.v){heardAt={mu,v};if(v>0)heard({volume:v})}}
+     else if(mu!==heardAt.mu){const was=heardAt.v;heardAt={mu,v:was};if(!mu)soundBlockedOnce=false;heard({on:!mu})}      // 크기는 앞 값을 기준에 남겨 두고 아래에서 따로 잇는다
+     else if(Number.isFinite(v)&&v!==heardAt.v){if(v!==moveV){moveV=v;moveAt=nw}else if(nw-moveAt>=400&&v>0){moveV=null;heardAt={mu,v};heard({volume:v})}}      // 막대를 끄는 동안에는 부르지 않고, 400ms 그대로일 때 한 번만
+     else moveV=null}
    }
    if(slow&&!media&&!engine){      // 꽂아 쓰는 재생기(틱톡 등)에는 쓰지 않는다
      if(held||document.hidden||!inView()){if(last===0)since=performance.now()-Math.min(wait,2600)}
