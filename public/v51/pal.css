@@ -20,7 +20,7 @@ html:has(#treePage:is(.bigStage,.held,.scened,.wide):not([hidden]) #treeShape>.p
 .palYes{background:#23211c;color:#fffdf8}
 /* 메뉴 네 줄(디자인 11판 pocket.css 159 · 200 · 209 · 321). 보이는 높이는 36, 누르는 자리는 44 */
 .palTalk:not(.wink),.palTalk button{pointer-events:auto}.palTalk:has(.palMenu){max-width:min(288px,76vw)}.palTalk .palMenu{display:grid;grid-template-columns:auto auto;gap:5px;margin-top:9px}.palTalk .palMenu button{position:relative;height:36px;padding:0 11px;border:0;border-radius:18px;background:#f1ecdd;color:#23211c;font-family:inherit;font-size:13.5px;font-weight:760;letter-spacing:-.045em;white-space:nowrap;cursor:pointer}.palTalk .palMenu button:first-child{background:#23211c;color:#fff}
-.palMenu button::after{content:"";position:absolute;inset:-7px 0 -1px}.palMenu button:nth-child(n+3)::after{inset:-4px 0}
+#treePage .palTalk button{min-height:0}.palMenu button::after{content:"";position:absolute;inset:-7px 0 -1px}.palMenu button:nth-child(n+3)::after{inset:-4px 0}
 /* 시범 */
 .palGhost{position:absolute;z-index:2;overflow:hidden;box-shadow:0 0 0 3px #fff,0 6px 16px #0005;pointer-events:none}.palGhost img{display:block;width:100%;height:100%;object-fit:cover}.palGhost.held{box-shadow:0 0 0 4px var(--say),0 16px 30px #0007;z-index:3}.palMe{z-index:5}
 .palNote{position:absolute;z-index:4;min-width:92px;min-height:44px;box-sizing:border-box;padding:12px 12px 10px;background:#fff3a6;color:#3a3024;font-size:14px;font-weight:700;letter-spacing:-.03em;rotate:-3deg;box-shadow:0 5px 12px #0004;pointer-events:none;animation:palIn .22s cubic-bezier(.3,1.6,.5,1)}
