@@ -18,11 +18,21 @@ test('#3376 캐릭터 그림이 저절로 움직이고, 방 안에서도 움직�
   t.after(async () => { await browser.close(); await server.close(); });
   const dev = await device(browser, server.origin, { width: 1366 }), { p } = dev;
   await up(dev);
-  const anim = (sel) => p.evaluate((sel) => { const e = document.querySelector(sel); return e ? getComputedStyle(e).animationName : 'none'; }, sel);
+  // 그림자 뿌리 안까지 찾아 '보이는' 그림의 움직임 이름을 돌려준다. 못 찾으면 '없음'으로 알린다
+  const anim = (kind) => p.evaluate((kind) => {
+    const out = [];
+    const walk = (r) => { for (const e of r.querySelectorAll('*')) { if (e.tagName === 'IMG' && (e.getAttribute('src') || '').includes('/lemon/' + kind) && e.getClientRects().length) out.push(e); if (e.shadowRoot) walk(e.shadowRoot); } };
+    walk(document);
+    return out.length ? getComputedStyle(out[0]).animationName : '없음';
+  }, kind);
+  // 이 기기의 기본은 '움직임 줄이기'라 먼저 켜 둔다
+  await p.evaluate(() => window.Motion.set(false)); await p.waitForTimeout(200);
   // 1) 화면의 캐릭터 그림
-  console.log('진단', JSON.stringify(await p.evaluate(() => ({ alive: !!globalThis.ALIVE, sheets: (document.adoptedStyleSheets || []).length, imgs: [...document.querySelectorAll('img[src*="/lemon/"]')].slice(0, 6).map((e) => [e.getAttribute('src'), getComputedStyle(e).animationName, e.getClientRects().length]) }))));
-  const a1 = await anim('img[src*="/lemon/wave"]');
-  assert.notEqual(a1, 'none', '캐릭터 그림이 움직인다: ' + a1);
+  if (await anim('wave') === '없음') await p.evaluate(() => document.getElementById('aiGo')?.click());
+  await p.waitForTimeout(400);
+  const a1 = await anim('wave');
+  assert.notEqual(a1, '없음', '화면에 보이는 캐릭터 그림이 있어야 한다');
+  assert.notEqual(a1, 'none', '캐릭터 그림이 움직인다');
   assert.match(a1, /alv/, '움직임 이름: ' + a1);
   // 2) 방(그림자 뿌리) 안의 그림
   const a2 = await p.evaluate(() => {
@@ -35,11 +45,11 @@ test('#3376 캐릭터 그림이 저절로 움직이고, 방 안에서도 움직�
   // 3) 움직임 줄이기를 켜면 멈춘다
   await p.evaluate(() => window.Motion.set(true));
   await p.waitForTimeout(300);
-  const a3 = await anim('img[src*="/lemon/wave"]');
+  const a3 = await anim('wave');
   assert.equal(a3, 'none', '움직임 줄이기를 켜면 멈춘다: ' + a3);
   await p.evaluate(() => window.Motion.set(false));
   await p.waitForTimeout(200);
-  assert.match(String(await anim('img[src*="/lemon/wave"]')), /alv/, '다시 켜면 움직인다');
+  assert.match(String(await anim('wave')), /alv/, '다시 켜면 움직인다');
   // 4) 따로 정한 움직임은 그대로다: 캐릭터가 자기 움직임을 가진 그림 하나를 만들어 확인한다
   const a4 = await p.evaluate(() => {
     const st = document.createElement('style');
