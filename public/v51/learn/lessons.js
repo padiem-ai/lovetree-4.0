@@ -43,7 +43,7 @@ function shapeHome(){
 }
 const wearHome=k=>()=>{shapeHome();wear(k)()};
 // 가까이 보기에서 뒤로 가면 이전 주소로 돌아올 수도 있다. 마지막 걸음은 연습 트리를 다시 연다.
-const endShape=()=>{if(!app())return;if(LT.here()!==EX){LT.go(EX);return}if(TreePage.tree?.key!=='ex')return;shapeHome();if(treeShape?.dataset.shape!=='blossom')wear('blossom')()};
+const ensureShape=k=>()=>{if(!app())return;if(LT.here()!==EX){LT.go(EX);return}if(TreePage.tree?.key!=='ex')return;shapeHome();if($('treeShape')?.dataset.shape!==k)wear(k)()};
 // 휴대폰의 친구는 아래에서 머리를 내민다. 실제 보이는 머리만 짚는다.
 const palHead=n=>{
   const a=n.getBoundingClientRect(),b=$('treeShape').getBoundingClientRect();
@@ -59,6 +59,7 @@ const visibleControl=(n,clip=false)=>{
 };
 const shapeControl=q=>()=>all(q).find(n=>ph()?visibleControl(n):show(n));
 const boardStep=q=>ph()?{q:shapeControl(q),pre:practiceBoardReady,ensure:practiceBoardReady}:{q};
+const pathFeel=n=>{if(!practicePhone())return;n.click();all('#pkFeelBox nav button').filter(b=>show(b)&&b.getAttribute('aria-pressed')!=='true')[1]?.click()};
 export const LESSONS = {
 
   menu:{name:'러브트리 한 바퀴',line:'무엇을 하는 곳인지부터',face:'wave',
@@ -191,15 +192,15 @@ export const LESSONS = {
    {pre:wear('index'),q:()=>all('.turns button').filter(show).at(-1)||vis('#treeShape'),tap:1,wait:3000,after:1500,say:'여섯, 회전 카드. 옆으로 밀거나 눌러서 다음 장으로 가요'},
    {pre:wearHome('book'),q:()=>ph()?all('.turn.scCurl,.turn').find(n=>visibleControl(n)):vis('.jacket')||vis('.turn')||vis('#treeShape'),tap:1,wait:3500,after:2200,say:'일곱, 그림책. 표지를 누르면 펼쳐져요'},
    {q:'.turn',tap:1,wait:2500,after:2000,say:'종이를 넘기면 다음 순간이에요'},
-   {q:'.pen',wait:1500,say:'연필을 누르면 종이에 바로 속마음을 써요'},
+   {q:ph()?shapeControl('.scPad[data-mine]'):'.pen',wait:1500,say:ph()?'종이를 누르면 바로 속마음을 써요':'연필을 누르면 종이에 바로 속마음을 써요'},
    {q:'.reads button',wait:800,say:'속마음만 이어서 읽을 수도 있어요'},
    {pre:wear('shelf'),q:()=>vis('.book-slot')||vis('.hot-zone')||vis('#treeShape'),wait:3500,say:'여덟, 서재. 트리 하나가 책 한 권이에요. 누르면 펼쳐져요'},
-   {pre:wear('lp'),q:()=>vis('.lpGo')||vis('#treeShape'),tap:1,wait:3500,after:2600,say:'아홉, LP. 판을 틀면 바늘이 올라가요'},
-   {q:()=>all('.lpKeys button').filter(show).at(-1),tap:1,after:2200,say:'다음 판으로 넘기면 그 순간이 바로 나와요'},
+   {pre:wearHome('lp'),q:()=>ph()?shapeControl('.lpGo,#pkBar [data-k=go]')():vis('.lpGo')||vis('#treeShape'),ensure:ph()?ensureShape('lp'):undefined,tap:1,wait:3500,after:2600,say:'아홉, LP. 판을 틀면 바늘이 올라가요'},
+   {q:()=>ph()?shapeControl('.lpKeys .lpStep:last-child,#pkBar [data-k=next]')():all('.lpKeys button').filter(show).at(-1),tap:1,after:2200,say:'다음 판으로 넘기면 그 순간이 바로 나와요'},
    {pre:wear('calendar'),q:'.tear',tap:1,wait:3500,after:2000,say:'열, 달력. 한 장 뜯으면 다음 순간이 나와요'},
    {q:'.setLove',wait:1200,say:'처음 빠진 날을 정하면 며칠째인지 세어 줘요'},
    {q:'.calSwap',tap:1,wait:800,after:1500,say:'한 달을 펼쳐서 어느 날 담았는지도 봐요'},
-   {q:'.dmGo',wait:800,say:'날마다 메모지도 붙여요. 메모지는 나만 봐요'},
+   {q:ph()?shapeControl('.calendar .cd:not([data-day]):not([tabindex])'):'.dmGo',wait:800,say:'날마다 메모지도 붙여요. 메모지는 나만 봐요'},
    {pre:wearHome('mind'),q:'.hub',wait:3500,say:'열하나, 마인드맵. 느낌이 같은 순간끼리 가지가 생겨요'},
    {q:shapeControl('.ways button[data-way=line]'),ensure:ph()?shapeHome:undefined,tap:1,after:1700,say:'가운데로 모아 보거나 목록으로 봐요'},
    {q:'.core',wait:900,say:'가운데를 누르면 커다란 감정 지도가 펼쳐져요. 카드를 끌면 느낌이 바뀌어요'},
@@ -220,10 +221,10 @@ export const LESSONS = {
    {q:'.wtOpen',tap:1,after:600,say:'한 번 더 누르면 닫혀요'},
    {pre:wear('statue'),q:()=>{const hit=(x,y)=>{let z=document.elementFromPoint(x,y);for(let k=0;k<8&&z?.shadowRoot;k++){const n=z.shadowRoot.elementFromPoint(x,y);if(!n||n===z)break;z=n}return z};return all('.stop').filter(show).find(n=>{const r=n.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;if(x<8||x>innerWidth-8||y<8||y>innerHeight-8)return false;const t=hit(x,y);return t&&(t===n||n.contains(t))})||vis('#treeShape')},tap:1,wait:3500,after:1900,say:'열넷, 기억조각상. 전시장을 걷듯 한 작품씩 앞으로 와요'},
    {pre:wear('path'),q:()=>all('.roadOne').filter(show)[3],tap:1,wait:3500,after:1700,say:'열다섯, 감정길. 날짜를 따라 마음의 색이 이어져요'},
-   {q:()=>all('.roadFeel').filter(show)[1],tap:1,after:1200,say:'느낌을 누르면 길이 그 색으로 물들어요'},
+   {q:()=>ph()?shapeControl('.pcFeel')():all('.roadFeel').filter(show)[1],tap:1,actOnTap:ph(),act:ph()?pathFeel:undefined,after:1200,say:'느낌을 누르면 길이 그 색으로 물들어요'},
    {pre:wear('list'),q:'#treeShape',wait:3000,say:'열여섯, 재생목록. 제목을 보며 골라요. 몇 초부터 몇 초인지도 보여요'},
    {pre:wear('cells'),q:'#treeShape',wait:3000,say:'열일곱, 서른 칸. 한눈에 다 보여요. 서른을 채우면 다음 그루가 자라요'},
-   {go:ph()?EX:undefined,pre:wearHome('blossom'),q:()=>ph()?all('#treeShape .palBody').find(n=>visibleControl(n,true)):vis('#treeShape .palBody,.palBody'),rect:ph()?palHead:null,ensure:ph()?endShape:undefined,wait:2500,say:'기억이 안 나면 이 친구를 눌러요. 지금 모양에서 할 수 있는 걸 알려 줘요'}]},
+   {go:ph()?EX:undefined,pre:wearHome('blossom'),q:()=>ph()?all('#treeShape .palBody').find(n=>visibleControl(n,true)):vis('#treeShape .palBody,.palBody'),rect:ph()?palHead:null,ensure:ph()?ensureShape('blossom'):undefined,wait:2500,say:'기억이 안 나면 이 친구를 눌러요. 지금 모양에서 할 수 있는 걸 알려 줘요'}]},
   care:{name:'내 트리 가꾸기',line:'이름, 느낌, 순서, 공개, 보내기',face:'glasses',
    mean:['심은 다음이 더 재미있어요','담기만 하면 목록이고, 만지면 내 이야기가 돼요. 지금은 연습 트리라 마음껏 눌러도 남지 않아요.'],begin(){carePrep=ph()?Promise.all([import('/v51/treerow11.js').then(m=>m.ready),import('/v51/treemenu11.js').then(m=>m.ready)]).catch(()=>{}):null},end(){for(const q of ['#shareBox .x','#share .x'])vis(q)?.click();vis('.feelMenu')&&document.body.click()},steps:()=>[
    {go:EX,pre:wear('love'),q:()=>TreePage.tree?.key==='ex'?vis('#treeName,#treeTop'):null,wait:9000,say:'내 트리를 열었어요. 지금은 연습 트리예요'},

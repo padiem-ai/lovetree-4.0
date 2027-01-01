@@ -215,6 +215,8 @@ function auto(my, s) { tick = setTimeout(() => { if (my !== mine) return; if (s.
 // 내가 직접 눌러도 넘어간다
 addEventListener('click', (e) => {
   if (!box || self || !node || !rows[now.at]?.tap || !e.isTrusted || !e.composedPath().includes(node)) return;
+  // 연습 화면에서만 쓰는 시범은 실제 단추를 눌렀을 때도 같은 기존 동작을 보여 준다.
+  if (rows[now.at].actOnTap) { e.preventDefault(); e.stopImmediatePropagation(); if (!pressed) { clearTimeout(tick); press(Math.max(900, rows[now.at].after || 0), true); } return; }
   if (pressed) {
     if (opening && !opening.task) e.stopPropagation();
     return;
