@@ -218,7 +218,8 @@ const TreePage=(()=>{
  function leaving(then,stay=null){
    if(!tree||tree.mine||tree.mix||!Store.nick||saving||!changes())return false;
    const d=$('keepAsk'),t=tree;stay?.();
-   if(Lang.now!=='ko'){$('keepAskTitle').textContent=T('pl_discard');d.querySelector('p').hidden=true;$('keepYes').textContent=T('bringToMine');$('keepNo').textContent=T('pl_discardYes')}
+   const ko=Lang.now==='ko',say=d.querySelector('p');      // 새 글은 한국어 사전에만 있다. 다른 언어는 이미 있는 글을 쓴다
+   $('keepAskTitle').textContent=T(ko?'keepTitle':'pl_discard');say.hidden=!ko;say.textContent=ko?T('keepSay'):'';$('keepYes').textContent=T(ko?'keepYes':'bringToMine');$('keepNo').textContent=T(ko?'keepNo':'pl_discardYes');
    $('keepYes').onclick=()=>{d.close();LT.take(t)};
    $('keepNo').onclick=()=>{d.close();tried=false;then()};
    if(!d.open)d.showModal();

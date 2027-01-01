@@ -440,7 +440,7 @@ test('#3213 56-2: 판 전체 보기의 세 기호와 번호가 재생 상태를 
   const key = await save51(dev, 'lp', 6);
   for (const [width, height] of [[1366, 900], [768, 1024]]) {
     await p.setViewportSize({ width, height });
-    await open51(dev, key);
+    await open51(dev, key); await p.evaluate(() => TreePage.show(TreePage.tree.moments[0].momentKey));      // 내 트리는 마지막에 본 순간부터 열리므로 첫 순간으로 간다
     await press51(p, '#seeBig');
     const box = p.locator('#treeShape .lpWide');
     const main = box.locator('.lpKeys .lpMain');

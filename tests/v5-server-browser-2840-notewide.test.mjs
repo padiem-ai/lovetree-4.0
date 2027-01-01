@@ -239,6 +239,7 @@ test('#3213 32-1: 넓은 트리의 메모 밑 여백과 단추 줄, 모양 칸�
         }
       };
       if (who === dev) {
+        await p.evaluate(() => TreePage.show(TreePage.tree.moments[0].momentKey));      // 내 트리는 마지막에 본 순간부터 열리므로 첫 순간으로 간다
         await p.locator('#letter').waitFor();
         await p.locator('#letter .stWait').waitFor({ state: 'attached' });
         await check('속마음', width === 1366 ? 846.06 : 681.14);      // 11판: 짧은 속마음은 포스트잇이 기본이고, 줄 목록을 포스트잇 글씨로 보여 준다
@@ -499,8 +500,9 @@ test('#3376 두 기기: 서로 다른 순간의 모양을 바꿔도 둘 다 남�
   await showShape(b.p, 'shape:tv'); await openKinds(b.p); await b.p.locator('#letter .mkPop [data-pick="kind:heart"]').click();
   await b.p.waitForFunction(async (k) => JSON.stringify((await ServerApi.extrasNow(TreePage.tree.key))?.looks?.mv?.[k]) === '["tv","heart"]', id(1), { timeout: 10000 });
   await a.p.waitForFunction(async ({ x, y }) => { const mv = (await ServerApi.extrasNow(TreePage.tree.key))?.looks?.mv || {}; return JSON.stringify(mv[x]) === '["letter","sky"]' && JSON.stringify(mv[y]) === '["tv","heart"]'; }, { x: id(0), y: id(1) }, { timeout: 10000 });
-  await open51(a, key); await a.p.waitForFunction(() => { const n = document.getElementById('letter'); return n?.dataset.view === 'letter' && n?.dataset.paper === 'sky'; }, null, { timeout: 10000 });
-  await open51(b, key); await b.p.locator('#seeNext').click(); await until(b.p, () => TreePage.at === 1);
+  await open51(a, key); await a.p.evaluate(() => TreePage.show(TreePage.tree.moments[0].momentKey));      // 내 트리는 마지막에 본 순간부터 열리므로 첫 순간으로 간다
+  await a.p.waitForFunction(() => { const n = document.getElementById('letter'); return n?.dataset.view === 'letter' && n?.dataset.paper === 'sky'; }, null, { timeout: 10000 });
+  await open51(b, key); await b.p.evaluate(() => TreePage.show(TreePage.tree.moments[0].momentKey)); await b.p.locator('#seeNext').click(); await until(b.p, () => TreePage.at === 1);
   await b.p.waitForFunction(() => { const n = document.getElementById('letter'); return n?.dataset.view === 'tv' && n?.dataset.tv === 'heart'; }, null, { timeout: 10000 }).catch(async (e) => { const info = await b.p.evaluate(async () => ({ server: (await ServerApi.readTreeExtras({ treeId: TreePage.tree?.key }))?.looks, ls: localStorage.getItem('lt5.extra.' + (globalThis.ServerApi?.subject?.() || 'guest')), at: TreePage.at, now: TreePage.now?.momentKey, looks: TreePage.tree?.looks, store: Store.trees.find((t) => t.key === TreePage.tree?.key)?.looks, letter: !!document.getElementById('letter'), ds: document.getElementById('letter')?.dataset, strip: document.querySelector('#say .swap [aria-pressed=true]')?.dataset.strip, memo: TreePage.now?.memo, hidden: document.getElementById('paperSlot')?.hidden })); throw new Error('DEBUG ' + JSON.stringify({ ...info, puts })); });
   assert.deepEqual([...a.errors, ...b.errors], []);
 });
