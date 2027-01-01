@@ -69,6 +69,8 @@ export function view({names,lent}){
    if(range.kind==='tree')list.sort((a,b)=>a.t.moments.indexOf(a.m)-b.t.moments.indexOf(b.m));
    // 카드 목록에서 고른 차례(cat)·인기 차례대로. first: 누른 순간부터
    if(range.kind==='cat')list.sort((a,b)=>range.order.get(a.t.key+' '+a.m.momentKey)-range.order.get(b.t.key+' '+b.m.momentKey));
+   // #3376 12판: 틱톡은 눌러야 나온다. 내리며 볼 때 멈추지 않게 맨 뒤에 모으고, 틱톡을 눌러서 왔으면 그것이 맨 앞
+   if(list.some(x=>TikTok51.is(x.m))){const f=stay||(range.first&&list.find(x=>x.t.key+' '+x.m.momentKey===range.first)),t=x=>x!==f&&TikTok51.is(x.m),y=list.filter(x=>!t(x));list=[...(f&&TikTok51.is(f.m)?[f,...y.filter(x=>x!==f)]:y),...list.filter(t)]}
    at=Math.max(0,stay?list.indexOf(stay):range.kind==='cat'&&range.first?list.findIndex(x=>x.t.key+' '+x.m.momentKey===range.first):0)
  }
  function wear(r,stay=null){range=r;pour(stay);shut();if(stay&&list[at]===stay){paint();queue()}else show(0)}
