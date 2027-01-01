@@ -300,7 +300,7 @@ async function checkRosePage(p) {
   await more.click();
   await until(p, () => location.pathname.startsWith('/v51/p/') && !document.getElementById('personPage').hidden);
   assert.equal(decodeURIComponent(new URL(p.url()).pathname), '/v51/p/u:블랙핑크 로제');
-  assert.equal(await p.locator('#pnName').innerText(), '블랙핑크 로제');
+  assert.equal(await p.locator('#pnName').textContent(), '블랙핑크 로제');
 }
 
 test('#3376 발견 결과에서 블랙핑크를 좋아하는 회원이 로제를 고르면 로제 화면을 연다', OPT, async (t) => {
