@@ -274,7 +274,8 @@ export const Pal=(()=>{
   });
   state.frame=frame;
   if(same&&!state.dirty&&!moving&&!state.moving)return state.pos;
-  const base=[Math.max(6,Math.min(w-S-6,w*rx)),h-S*.62];
+  const minHit=low()&&SHAPES[id]?.stage?45:0;
+  const base=[Math.max(6,Math.min(w-S-6,w*rx)),h-Math.max(S*.62,minHit)];
   if(!same||moving||state.moving||!state.pads)state.pads=new WeakMap();
   const pos=avoid(re,a,w,h,base,same&&moving&&state.pos,state.pads);
   Object.assign(state,{rect:a,s:S,x:rx,mark,pos,moving,dirty:false});
@@ -401,7 +402,8 @@ export const Pal=(()=>{
   const full=m==='full',page=$('treePage'),deskHeld=innerWidth>=761&&!!page&&page.classList.contains('held');
   const phoneLP=low()&&!TreePage.on&&!page?.classList.contains('pkFull');
   // 넓은 화면 전체 보기의 회전 카드 · 기억조각상 · 영상 벽에도 친구가 선다(디자인 11판). 휴대폰의 별도 전체 보기와 LP의 재생 중에는 서지 않는다(재생기를 덮지 않는다). 휴대폰 LP의 처음 트리에는 11판처럼 친구가 선다.
-  if(!GUIDE[sid]||!TreePage.tree||sid==='lp'&&full&&!phoneLP||full&&SHAPES[sid]?.stage&&!deskHeld){h.lime?.box?.classList.remove('pals');if(host===h)drop();return}
+  const phoneStage=phoneLP&&page?.classList.contains('pkInn');
+  if(!GUIDE[sid]||!TreePage.tree||sid==='lp'&&full&&!phoneLP||full&&SHAPES[sid]?.stage&&!deskHeld&&!phoneStage){h.lime?.box?.classList.remove('pals');if(host===h)drop();return}
   if(undo&&!held[0].n.isConnected)stop();
   cache?.invalidate();
   if(!layer)make();strip(h.lime?.box);host=h;id=sid;mode=m;if(layer.parentNode!==h)h.append(layer);else if(h.lastElementChild!==layer)h.append(layer);

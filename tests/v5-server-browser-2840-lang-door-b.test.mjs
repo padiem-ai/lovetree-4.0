@@ -861,7 +861,7 @@ test('#3213 쉴 때 화면 친구가 단추를 가리지 않는다(390·844·768
         (all.find(b => b.textContent.trim() === name) || all.find(b => b.textContent.includes(name))).click();
       }, name);
       await p.waitForFunction(() => document.getElementById('shapeMenu').hidden);
-      if (width === 390 && ['회전 카드', '기억조각상', '영상 벽'].includes(name)) { await p.waitForFunction((s) => document.getElementById('treeShape').dataset.shape === s && !Pal.layer.isConnected, { '회전 카드': 'index', 기억조각상: 'statue', '영상 벽': 'wall' }[name]); seen.add(name); assert.equal(await p.locator('.palMe:visible,#limoBall:visible').count(), 0, tag + ' 모양 안에는 없다(보는 동안 아래 줄에 나온다)'); continue; }      // 화면 가득한 이 셋에는 친구가 들어가지 않는다(전체 보기와 같다)
+      if (width === 390 && ['회전 카드', '기억조각상', '영상 벽'].includes(name)) { await p.waitForFunction((s) => document.getElementById('treeShape').dataset.shape === s && !TreePage.on && Pal.layer.isConnected, { '회전 카드': 'index', 기억조각상: 'statue', '영상 벽': 'wall' }[name]); }
       await p.waitForFunction(() => Pal.layer.isConnected);
       await p.evaluate(() => {
         const h = document.getElementById('treeShape');
@@ -873,7 +873,8 @@ test('#3213 쉴 때 화면 친구가 단추를 가리지 않는다(390·844·768
         Pal.rest(true);
         const a = Pal.layer.getBoundingClientRect(), b = document.querySelector('.palBody').getBoundingClientRect();
         const w = Pal.layer.clientWidth, h = Pal.layer.clientHeight, [x, y, s] = Pal.at;
-        const base = [Math.max(6, Math.min(w - s - 6, w * .03)), h - s * .62];
+        const minHit = document.documentElement.classList.contains('pkOnly') && SHAPES[Pal.layer.parentElement.dataset.shape]?.stage ? 45 : 0;
+        const base = [Math.max(6, Math.min(w - s - 6, w * .03)), h - Math.max(s * .62, minHit)];
         const box = (l, t) => [a.left + l, a.top + t, a.left + l + s, Math.min(a.bottom, a.top + t + s)];
         // 아래에서 머리만 보일 때는 친구를 앉힌 판의 안쪽 높이까지만 보인다.
         const actual = [b.left, b.top, b.right, Math.min(a.top + h, b.bottom)];
