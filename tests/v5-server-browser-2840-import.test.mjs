@@ -34,12 +34,12 @@ for (const width of [360, 390, 1366]) test('#3094 5.1 북마크 가져오기 ' +
     await p.locator('#bring input[type=file]').setInputFiles(bookmarkFile('chrome', [[['가장 좋아하는 무대 모음 이름이 아주 긴 폴더'], ...far(0, 11)], [['나'], ...far(12, 56)]]));
     await p.locator('#bring .brYears').waitFor(); await step('좋아한 해');
     await p.locator('#bring .brGo').click(); await p.locator('#bring .brList').waitFor(); await step('고르기');
-    for (let i = 0; i < 2; i += 1) await p.locator('#bring .brChk[aria-pressed=false]').first().click();
+    for (let i = 0; i < 3; i += 1) await p.locator('#bring .brChk[aria-pressed=false]').first().click();      // 한 번에 하나: 누를 때마다 바뀌어, 45개 묶음이 남는다
     await p.locator('#bring .brOpen').first().click(); await step('펼침');
     await p.locator('#bring .brGo').click();
-    for (let i = 0; i < 3; i += 1) { await p.locator('#bring .brWays button').nth(i).click(); await step('방법 ' + i); }
+    for (let i = 0; i < 2; i += 1) { await p.locator('#bring .brWays button').nth(i).click(); await step('방법 ' + i); }
     assert.equal(await p.locator('#bring .brPer button').count() > 1, true, lang + ' 나눠 담기 칸이 있다');
-    await p.locator('#bring .brWays button').nth(1).click();      // 묶음마다 트리: 트리가 둘이라 다 담았어요 화면이 남는다(트리 하나면 그 트리로 바로 간다)
+    await p.locator('#bring .brPer button').first().click();      // 30개씩 나눠 담기: 트리가 둘이라 다 담았어요 화면이 남는다(트리 하나면 그 트리로 바로 간다)
     if (lang === 'th' || lang === 'ja') { cut = true; await p.locator('#bring .brGo').click(); await p.locator('#bring .brFacts').waitFor({ timeout: 30000 }); await step('멈춤'); cut = false; }
     await p.locator('#bring .brGo').click(); await p.locator('#bring .brDone').waitFor({ timeout: 30000 }); await step('다 담음');
   }

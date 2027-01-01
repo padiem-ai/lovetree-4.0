@@ -30,11 +30,12 @@ for (const width of [1366, 390]) test('북마크 가져오기 ' + width + ': 트
   await p.waitForURL(/\/v51\/tree\?t=/, { timeout: 30000 });
   await p.waitForFunction(() => /새 영상 3개를 담았어요/.test(document.body.innerText), null, { timeout: 10000 });
   assert.deepEqual((await serverTrees(server)).map((x) => x.moments.length), [11]);
-  // 새 폴더 둘: 다 담았어요 화면에서 고른다
+  // 나눠 담아 트리가 둘이면: 다 담았어요 화면에서 고른다(묶음은 한 번에 하나만 고른다)
   await bringToSpace(p);
-  await giveFile(p, bookmarkFile('chrome', [[['무대'], ...span(20, 25)], [['예능'], ...span(30, 33)]]));
-  for (let i = 0; i < 2; i += 1) await p.locator('#bring .brChk[aria-pressed=false]').first().click();
-  await p.locator('#bring .brGo').click(); await p.locator('#bring .brGo').click();
+  await giveFile(p, bookmarkFile('chrome', [[['무대'], ...span(20, 60)]]));
+  await p.locator('#bring .brGo').click(); await p.locator('#bring .brList').waitFor();      // 날짜가 두 해에 걸쳐 좋아한 해 화면을 먼저 지난다
+  await p.locator('#bring .brGo').click(); await p.locator('#bring .brWays button').nth(1).click(); await p.locator('#bring .brPer button').first().click();
+  await p.locator('#bring .brGo').click();
   await p.locator('#bring .brDone').waitFor({ timeout: 30000 });
   assert.equal(await p.locator('#bring .brCard').count(), 2);
   assert.deepEqual(errors, []);
