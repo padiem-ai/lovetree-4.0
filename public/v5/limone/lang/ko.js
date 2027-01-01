@@ -1331,6 +1331,7 @@ globalThis.LANG={
  "br_wayFolder":"묶음마다 하나",
  "br_wayCut":"몇 개씩 나눠서",
  "br_per":"{n}개씩",
+ "br_added":"새 영상 {n}개를 담았어요 · {a}~{b}번",
  "br_kinN":"‘{x}’에 {n}개 이어 담아요",
  "br_makeN":"트리 {n}개로 담기",
  "br_make1":"트리로 담기",
