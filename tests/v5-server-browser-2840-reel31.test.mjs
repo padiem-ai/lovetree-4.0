@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { reelWorld, openReel, MINE } from './helpers/v51-reel11.mjs';
 import { skip } from './helpers/v5-server-2840-browser.mjs';
-import { REQUIRE } from './helpers/v5-server-2840.mjs';
+import { REQUIRE, device } from './helpers/v5-server-2840.mjs';
 import { opts, start, phone, pocketSave, pocketOpen, POCKET_MOMENTS } from './helpers/v51-pocket.mjs';
 
 test('11판 컴퓨터 가로 순간: 오른쪽 아홉 단추의 위치와 화면 안 원본 보기', { skip: REQUIRE ? false : skip, timeout: 90000 }, async (t) => {
@@ -44,4 +44,35 @@ test('11판 휴대폰 속마음: 105px 쓰는 칸과 한 줄의 다 썼어요, �
     assert.deepEqual(dev.errors, []); await dev.ctx.close();
   }
   assert.ok(result.every(r => Math.abs(r.pad - 105) <= 1 && Math.abs(r.foot - 53) <= 1 && Math.abs(r.done.y - r.stamp.y) <= 1 && r.done.right <= r.width + 1 && r.done.bottom <= r.height + 1 && r.reachable && r.panel >= 60), JSON.stringify(result));
+});
+test('추천 순간의 공유는 공개 주소를 그대로 창에서 보내고 복사가 막혀도 주소를 다시 고를 수 있다', opts(120000), async (t) => {
+  const { server, browser } = await start(t);
+  for (const [width, height, theme] of [[1366, 900, 'light'], [390, 844, 'light'], [1366, 900, 'dark'], [390, 844, 'dark']]) {
+    const dev = await device(browser, server.origin, { width }), p = dev.p, writes = [];
+    await p.setViewportSize({ width, height });
+    await p.evaluate(theme => localStorage.setItem('lt72.theme', theme), theme);
+    await dev.go('/v51/moments');
+    await p.locator('#mmGrid .mCard[data-k^="s"]').first().click({ timeout: 20000 });
+    await p.waitForFunction(() => location.pathname === '/v51/reel' && Reel.now?.t.shelf && Reel.film.iframe && document.getElementById('rlDone').hidden, null, { timeout: 20000 });
+    const info = await p.evaluate(() => { const {m,t} = Reel.now; const f=Reel.film.iframe,r=f.getBoundingClientRect(); window.__shelfFilm=f; return { name:t.name, moment:m.momentKey, url:location.origin+'/v51/tree?g='+t.key+'&m='+m.momentKey, w:r.width, h:r.height }; });
+    assert.ok(info.w >= 199.5 && info.h >= 199.5, JSON.stringify(info));
+    p.on('request', r => { const u=new URL(r.url()); if(r.method()!=='GET' && /shares|visibility/.test(u.pathname))writes.push(u.pathname); });
+    await p.evaluate(() => { Object.defineProperty(navigator, 'clipboard', { configurable:true, value:{ writeText: async () => { throw new Error('blocked'); } } }); });
+    await p.locator('#rl_share').click();
+    await p.waitForFunction(() => document.getElementById('share').open && !document.getElementById('share').classList.contains('busy'), null, { timeout: 10000 });
+    assert.equal(await p.locator('#shareName').textContent(), info.name);
+    assert.equal(await p.evaluate(() => Share.url), info.url);
+    assert.equal(await p.evaluate(() => Reel.film.playing()), false);
+    assert.equal(await p.evaluate(() => Reel.film.iframe.checkVisibility({visibilityProperty:true})), false, '공유창이 공식 재생기 위에 놓이지 않는다');
+    assert.equal(await p.locator('#sharePic').getAttribute('src').then(Boolean), true, '공개 영상 미리 보기');
+    for (const sel of ['#shareSave','#shareMemo','#shareForms','#shareTake']) assert.equal(await p.locator(sel).isVisible(), false, sel);
+    for (const k of ['link','kakao','x','telegram']) assert.equal(await p.locator('#shareActs [data-share="'+k+'"]').isVisible(), true, k);
+    await p.locator('#shareActs [data-share=link]').click();
+    await p.locator('#shareLinkUrl').waitFor({state:'visible'});
+    assert.equal(await p.locator('#shareLinkUrl').inputValue(), info.url);
+    await p.locator('#share [data-shut]').click();
+    await p.waitForFunction(() => !document.getElementById('share').open && Reel.film.iframe === window.__shelfFilm && Reel.film.iframe.checkVisibility({visibilityProperty:true}));
+    assert.equal(await p.evaluate(() => Reel.now.m.momentKey), info.moment);
+    assert.deepEqual(writes, []); assert.deepEqual(dev.errors, []); await dev.ctx.close();
+  }
 });

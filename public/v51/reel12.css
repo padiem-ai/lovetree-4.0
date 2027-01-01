@@ -405,3 +405,5 @@
 
 /* 넓은 머리줄(1600px부터 76px, 평소 64px)의 절반만큼 가운데 자리를 보정한다. */
 @media(min-width:1600px) and (min-height:701px){#reel #rlCard#rlCard:not(.tall){--rlDeskExtra:6px}}
+/* 추천 순간의 공유 창에서는 공식 재생기를 먼저 쉬게 하고 숨긴다. */
+#reel.shelfShare :is(#rlSlot,#rlNext){visibility:hidden}
