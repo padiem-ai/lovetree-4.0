@@ -11,7 +11,7 @@ const host = el('div'), ball = button('', '', (e) => press(e)), face = el('img')
 host.id = 'limo'; ball.id = 'limoBall'; ball.hidden = true; ball.setAttribute('aria-haspopup', 'dialog'); face.alt = ''; face.draggable = false; ball.append(face);
 host.append(ball); document.body.append(host);
 
-const badge = el('b', '', 'AI'), tip = el('span', ''); badge.setAttribute('aria-hidden', 'true'); tip.setAttribute('aria-hidden', 'true'); ball.append(tip, badge);      // 디자인 v7.12: 친구를 누르면 AI 창이 열린다는 표시와, 올려 두면 나오는 한마디
+const badge = el('b', '', 'AI'), tip = el('span', ''), moves = el('i', 'lmMove'); badge.setAttribute('aria-hidden', 'true'); tip.setAttribute('aria-hidden', 'true'); ball.append(tip, badge, moves);      // 디자인 v7.12: 친구를 누르면 AI 창이 열린다는 표시와, 올려 두면 나오는 한마디
 const friend = () => T(Brand.nameKey(Brand.now));
 // 설정의 [구석에 AI 친구 두기]를 끈 사람에게는 보이지 않는다. 전에 숨겨 둔 사람(limoOut)도 그대로다.
 const out = () => root.toggleAttribute('data-limo-in', read('limoOut') === '0'); out();
@@ -19,7 +19,7 @@ const out = () => root.toggleAttribute('data-limo-in', read('limoOut') === '0');
 const resting = () => read('limoRest') === '1';
 function sit(v, x = null) { store('limoRest', v ? '1' : '0'); if (v && x !== null) store('limoRestX', String(Math.max(0, Math.min(1, x / innerWidth)))); dress(); settle(); }
 function dress() { face.src = LT.lemon(Brand.now); const talk = T('lm_talk', { x: friend() }); if (tip.textContent) tip.textContent = talk; ball.ariaLabel = resting() ? T('gd_wake', { x: friend() }) : talk; }
-for (const k of ['pointerenter', 'focus']) ball.addEventListener(k, () => { tip.textContent = T('lm_talk', { x: friend() }); });      // 한마디는 올려 두거나 초점이 왔을 때 채운다
+for (const k of ['pointerenter', 'focus']) ball.addEventListener(k, () => { tip.textContent = T('lm_talk', { x: friend() }); tip.hidden=false; tip.toggleAttribute('hidden', !bubbleSafe(tip)); });      // 한마디는 올려 두거나 초점이 왔을 때 채운다
 new MutationObserver(dress).observe(root, { attributes: true, attributeFilter: ['data-brand'] });
 
 // ---------- 통통: 친구마다 다른 것이 소리와 함께 오른다 ----------
@@ -31,7 +31,10 @@ function boing(r) {
   if (reduced()) return;
   [...(BITS[Brand.now] || BITS.laugh)].forEach((c, i) => {
     const b = el('i', 'popBit', c); b.setAttribute('aria-hidden', 'true');
-    b.style.cssText = 'left:' + x + 'px;top:' + y + 'px;color:' + TINT[c] + ';--dx:' + ((i - 2) * 26 + Math.random() * 12 - 6) + 'px;--dy:' + (-62 - Math.random() * 46 + Math.abs(i - 2) * 12) + 'px;--r:' + (i - 2) * 14 + 'deg;animation-delay:' + i * 45 + 'ms';
+    const dx = (i - 2) * 26 + Math.random() * 12 - 6, dy = -62 - Math.random() * 46 + Math.abs(i - 2) * 12;
+    const path = { left: x + Math.min(dx,0)-24, right: x + Math.max(dx,0)+24, top: y + Math.min(dy,0)-24, bottom: y + Math.max(dy,0)+24 };
+    if (films().some(f => cross(path,f))) return;
+    b.style.cssText = 'left:' + x + 'px;top:' + y + 'px;color:' + TINT[c] + ';--dx:' + dx + 'px;--dy:' + dy + 'px;--r:' + (i - 2) * 14 + 'deg;animation-delay:' + i * 45 + 'ms';
     host.append(b); setTimeout(() => b.remove(), 1300);
   });
 }
@@ -49,9 +52,13 @@ const roots = () => [document, ...['door', 'arcade'].map((id) => document.getEle
 const films = () => roots().flatMap((r) => [...r.querySelectorAll('iframe,#seeStage')]).filter(shown).map((e) => e.getBoundingClientRect()).filter((r) => r.width > 40 && r.height > 40);
 const cross = (a, b, gap = 0) => a.left < b.right + gap && a.right > b.left - gap && a.top < b.bottom + gap && a.bottom > b.top - gap;
 const rectAt = (x, y, s) => ({ left: x, top: y, right: x + s, bottom: y + s });
-function under(x, y) {
-  let e = document.elementFromPoint(x, y);
-  while (e?.shadowRoot) { const i = e.shadowRoot.elementFromPoint(x, y); if (!i || i === e) break; e = i; }
+function hitAt(x,y) {
+  let e=document.elementFromPoint(x,y);
+  while(e?.shadowRoot){const i=e.shadowRoot.elementFromPoint(x,y);if(!i||i===e)break;e=i}
+  return e;
+}
+function under(x,y) {
+  const e=hitAt(x,y);
   for (let p = e; p; p = p.getRootNode().host) { const b = p.closest(TOUCH); if (b) return b; }
   return e && getComputedStyle(e).cursor === 'pointer' ? e : null;
 }
@@ -102,23 +109,47 @@ const over = () => { const r = ball.getBoundingClientRect(); return r.width > 0 
 function seat() {
   if (resting()) {
     const go = seatRest(); if (!go) return false;
-    ball.classList.add('rest'); ball.classList.remove('left'); ball.style.cssText = 'left:' + go.x + 'px;top:' + go.y + 'px;right:auto;bottom:auto;width:' + go.s + 'px;height:' + go.h + 'px'; return true;
+    ball.classList.add('rest'); ball.classList.remove('left','peek9'); ball.style.cssText = 'left:' + go.x + 'px;top:' + go.y + 'px;right:auto;bottom:auto;width:' + go.s + 'px;height:' + go.h + 'px'; return true;
   }
-  ball.classList.remove('rest'); ball.style.cssText = '';
+  ball.classList.remove('rest','peek9'); ball.style.cssText = '';
   const p = readJson('limoSpot', null), ok = !!p && typeof p === 'object'; ball.classList.toggle('left', ok && !!p.left);
   if (ok) { const b = ball.offsetHeight || 70, low = innerWidth < 761 ? 74 : 16; ball.style.cssText = 'top:' + Math.max(70, Math.min(innerHeight - b - low, (Number(p.y) || 0) * innerHeight)) + 'px;bottom:auto;' + (p.left ? 'left:12px;right:auto' : 'right:12px;left:auto'); }
   else liftBook();
-  return innerWidth > 760 ? !over() : clearSeat();
+  if (innerWidth <= 760) return clearSeat();
+  return !over();
 }
 // 휴대폰의 자리는 limoseat.js 가 고른다. 받기 전에는 나오지 않는다.
-let phoneSeat = null, spot = null;
+let phoneSeat = null, phone = null, spot = null, moving = null, scroll9 = false, scrollEnd = 0, spot9 = 0;
 const viewBottom = () => { const v = window.visualViewport; return v ? Math.min(innerHeight, v.offsetTop + v.height) : innerHeight; };
 const vacant = (x, y, s, players) => y + s <= viewBottom() - 6 && free(x - 4, y - 9, s + 8, players, 0, true);
-function clearSeat() {
-  if (!phoneSeat) { phoneSeat = () => null; import('/v51/limoseat.js').then((m) => { phoneSeat = m.pick; settle(); }, () => { phoneSeat = null; }); }
-  host.classList.add('probe'); try { spot = phoneSeat({ ball, spot, players: films(), bottom: viewBottom(), vacant }); } finally { host.classList.remove('probe'); }
-  return !!spot;
+// 11판 limo.js 33행의 다섯 곳. 글이나 그림이 있는 데에는 온전히 앉지 않는다.
+const clear9 = (x,y,s) => [[.5,.5],[.2,.25],[.8,.25],[.2,.8],[.8,.8]].every(([a,b])=>{const n=hitAt(x+s*a,y+s*b);return !n?.closest?.('button,a,input,textarea,iframe,video,img,p,h1,h2,h3,h4,h5,li,label,article,figure,canvas,[role=button]')&&![...(n?.childNodes||[])].some(c=>c.nodeType===3&&c.textContent.trim())});
+const edgeFree=(x,y,s,players,left)=>y>=46&&y+s<=viewBottom()-6&&free(left?0:x,y-6,50,players,s+12,true);
+function clearSeat(force=false) {
+  if (!phoneSeat) { phoneSeat = () => null; import('/v51/limoseat.js').then((m) => { phoneSeat = m.pick; phone=m; settle(); }, () => { phoneSeat = null; }); }
+  host.classList.add('probe'); try { const next=phoneSeat({ ball, spot, players: films(), bottom: viewBottom(), vacant, clear9, edgeFree, force, saved: !!readJson('limoSpot',null) });if(next)spot=next;return !!next; } finally { host.classList.remove('probe'); }
 }
+const stopWalk=()=>{const a=moving;moving=null;if(a)a.cancel()};
+function stroll() {
+  if (!phone || innerWidth>760 || document.hidden || ball.hidden || !shown(ball) || resting() || readJson('limoSpot',null) || drag || scroll9 || moving || reduced() || root.dataset.slow || root.dataset.show || busy() || full()) return;
+  const s=spot?.base||ball.offsetWidth, q=ball.getBoundingClientRect(), players=films(), wide=root.clientWidth;
+  host.classList.add('probe');
+  try {
+    for(let k=0;k<phone.SPOTS.length;k++){
+      spot9=(spot9+1)%phone.SPOTS.length;const [r,h]=phone.SPOTS[spot9],x=r?wide-s-10:10,y=Math.min(viewBottom()-s-74,Math.max(70,innerHeight*h));
+      if(!vacant(x,y,s,players)||!clear9(x,y,s)||Math.hypot(q.left-x,q.top-y)<8)continue;
+      // 같은 1100ms·46px 궤적이라도 누름 칸과 재생기 위로 지나가는 길은 고르지 않는다.
+      const dx=q.left-x,dy=q.top-y,safe=Array.from({length:9},(_,i)=>i/8).every(t=>{const a=t<=.5?2*t:2*(1-t),px=x+dx*(1-t),py=y+dy*(1-t)-46*a;return free(px-9,py-9,s+18,players,0,true)});
+      if(!safe)continue;
+      spot=phone.walkTo(x,y,s);phone.paint(ball,spot);
+      const a=moving=ball.animate([{transform:'translate('+dx+'px,'+dy+'px)'},{transform:'translate('+dx*.5+'px,'+(dy*.5-46)+'px) rotate('+(r?9:-9)+'deg)',offset:.5},{transform:'none'}],{duration:1100,easing:'cubic-bezier(.45,.05,.3,1)'});
+      unsay(); hushMove(); a.onfinish=()=>{if(moving===a){moving=null;soon(0)}};
+      const guard=()=>{if(moving!==a)return;const z=ball.getBoundingClientRect();if(films().some(f=>cross(z,f,3))){stopWalk();ball.hidden=true;soon(0);return}requestAnimationFrame(guard)};requestAnimationFrame(guard);return;
+    }
+  }finally{host.classList.remove('probe')}
+}
+setInterval(stroll,9000);
+addEventListener('lt-motion',()=>{if(reduced())stopWalk();soon(0)});
 function seatRest() {
   const s = 56, h = 44, menu = document.getElementById('menu'), foot = menu.parentNode === document.body && shown(menu) ? menu.getBoundingClientRect().height : 0, y = innerHeight - foot - h, wide = root.clientWidth, players = films();
   const want = Math.max(6, Math.min(wide - s - 6, Number(read('limoRestX') ?? 0.03) * wide || 6)), xs = [want]; for (let x = 6; x <= wide - s - 6; x += 20) xs.push(x);
@@ -136,17 +167,22 @@ function settle() {
   askBox.toggleAttribute('data-away', !!globalThis.Arcade?.on || root.classList.contains('popOn') || shown($('planting')) || !!document.querySelector('#see.fs'));      // 놀이판 · 심기 · 영상만 크게 볼 때는 비켜 있다가 돌아온다
   if (Ask51.on) watchCover();
   if (drag) return;
-  ball.hidden = false; if (busy() || !seat()) ball.hidden = true;
-  if (ball.hidden || !ball.getClientRects().length) unsay();
+  if(tip.textContent && !tip.hidden && !bubbleSafe(tip))tip.hidden=true; if(ball.classList.contains('moves')&&!bubbleSafe(moves))hushMove(); if(said&&!bubbleSafe(said))unsay();
+  if(moving){clear();return}
+  ball.hidden = false; if (busy() || !(scroll9 && innerWidth<=760 && !resting()?clearSeat(true):seat())) ball.hidden = true;
+  if (ball.hidden || !ball.getClientRects().length) {unsay();hushMove()}
 }
 // 화면이 바뀌면 다시 본다. 재생기가 친구 밑으로 들어오면 그 순간에 먼저 숨는다.
 let peek = 0, more1 = false;
 function clear() {
   if (!resting()) {
     if (innerWidth > 760) { liftBook(); if (busy() || over()) ball.hidden = true; return; }
-    // 휴대폰: 미는 동안 옮기지 않고, 단추에 얹히면 숨었다가 멈춘 뒤 앉는다.
-    const { offsetLeft: x, offsetTop: y, offsetWidth: s } = ball; host.classList.add('probe');
-    try { if (busy() || !vacant(x, y, s, films())) ball.hidden = true; } finally { host.classList.remove('probe'); }
+    // 실제 움직인 자리로 본다. 가리는 순간에는 먼저 비켜선다.
+    const r=ball.getBoundingClientRect();host.classList.add('probe');
+    try {
+      const players=films(), safe=ball.classList.contains('peek9') ? edgeFree(ball.offsetLeft,ball.offsetTop,spot?.base||r.height,players,ball.classList.contains('left')) : vacant(r.left,r.top,Math.max(r.width,r.height),players);
+      if (busy() || !safe) {stopWalk();ball.hidden=true;unsay();hushMove()}
+    } finally {host.classList.remove('probe')}
     return;
   }
   const r = ball.getBoundingClientRect(); host.classList.add('probe');
@@ -160,9 +196,13 @@ new MutationObserver(() => soon()).observe(root, { attributes: true, attributeFi
 new MutationObserver(() => { if (innerWidth <= 760) settle(); }).observe(root, { attributeFilter: ['data-pb-open'] });
 addEventListener('resize', () => { glance(); soon(0); }); addEventListener('popstate', () => soon(0)); document.addEventListener('click', () => soon(250), true); document.addEventListener('load', () => soon(), true);
 document.addEventListener('scroll', () => {
-  glance();      // 굴러온 재생기 위에 얹히지 않는다
-  clearTimeout(timer); timer = setTimeout(settle, 160);
+  stopWalk(); glance();      // 굴러온 재생기 위에 얹히지 않는다
+  if(innerWidth<=760&&!drag&&!resting()){
+    if(!scroll9){scroll9=true;unsay();hushMove();if(!ball.hidden&&!clearSeat(true))ball.hidden=true}
+    clearTimeout(scrollEnd);scrollEnd=setTimeout(()=>{scroll9=false;settle()},900);
+  }else{clearTimeout(timer);timer=setTimeout(settle,160)}
 }, { capture: true, passive: true });
+setInterval(()=>{if(innerWidth<=760&&!document.hidden&&!scroll9&&!drag&&!moving&&!resting())soon(0)},2600);
 
 // 휴대폰: 걸어 다니는 트리의 친구가 오면 비켜 앉는다.
 setInterval(() => {
@@ -172,10 +212,10 @@ setInterval(() => {
 
 // 끌어서 옮긴다. 놓으면 가까운 쪽 가장자리에 붙고, 그 자리를 기억한다. 재생기 위로는 지나가지도 놓이지도 않는다.
 let moved = false;
-ball.addEventListener('pointerdown', (e) => { moved = false; if (e.button) return; const q = ball.getBoundingClientRect(); drag = { x: e.clientX - q.left, y: e.clientY - q.top, sx: e.clientX, sy: e.clientY, s: q.width, on: false }; ball.setPointerCapture(e.pointerId); });
+ball.addEventListener('pointerdown', (e) => { moved = false; if (e.button) return; const q = ball.getBoundingClientRect(); stopWalk();hushMove(); drag = { x: e.clientX - q.left, y: e.clientY - q.top, sx: e.clientX, sy: e.clientY, s: spot?.base || q.width, on: false }; ball.setPointerCapture(e.pointerId); });
 ball.addEventListener('pointermove', (e) => {
   if (!drag || !drag.on && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 7) return;
-  if (!drag.on) { drag.on = moved = true; unsay(); ball.classList.add('drag'); ball.classList.remove('rest'); }
+  if (!drag.on) { drag.on = moved = true; unsay(); ball.classList.add('drag'); ball.classList.remove('rest','peek9'); }
   const x = e.clientX - drag.x, y = e.clientY - drag.y; if (films().some((f) => cross(rectAt(x, y, drag.s), f, 4))) return;
   ball.style.cssText = 'left:' + x + 'px;top:' + y + 'px;right:auto;bottom:auto';
 });
@@ -191,15 +231,27 @@ ball.addEventListener('click', (e) => { if (moved) { e.preventDefault(); e.stopI
 
 // ---------- 처음 한 번의 말풍선(디자인 feel.js 의 Tip) ----------
 let said = null, saidTimer = 0;
+let moveTimer=0, moveN=0;
+function hushMove(){clearTimeout(moveTimer);ball.classList.remove('moves')}
+const bubbleSafe=(e)=>{const r=e.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=viewBottom()&&!films().some(f=>cross(r,f))&&!roots().some(root=>[...root.querySelectorAll(TOUCH)].some(n=>!host.contains(n)&&shown(n)&&cross(r,n.getBoundingClientRect(),2)))};
+function moveHint(word=(document.documentElement.lang==='ko'?'나 움직일 수 있어':T('tip_ball')),time=3600){
+  if(ball.hidden||!shown(ball)||ball.classList.contains('peek9')||resting()||drag||moving||busy()||shown(said)||document.querySelector('.ltWalk')||shown($('reel')))return false;
+  moves.textContent=word;ball.classList.add('moves');
+  if(!bubbleSafe(moves)){hushMove();return false}
+  clearTimeout(moveTimer);moveTimer=setTimeout(hushMove,time);return true
+}
+const tellMove=()=>{if(readJson('limoSpot',null))return;if(!document.hidden&&moveHint())moveN++;setTimeout(tellMove,moveN<3?15000:45000)};
+setTimeout(tellMove,6000);
+addEventListener('lt:hint',e=>{hushMove();if(e.detail)moveHint(String(e.detail),7000)});
 function unsay() { clearTimeout(saidTimer); said?.remove(); said = null; }
 document.addEventListener('pointerdown', unsay, true);
 function tell() {
-  if (said || shown($('pointSay')) || read('tip.ball') === '1' || ball.hidden || resting() || !$('treePage').hidden || !ball.getClientRects().length) return;
+  if (said || ball.classList.contains('peek9') || ball.classList.contains('moves') || shown($('pointSay')) || read('tip.ball') === '1' || ball.hidden || resting() || !$('treePage').hidden || !ball.getClientRects().length) return;
   const r = ball.getBoundingClientRect(); if (r.top < 0 || r.bottom > innerHeight) return;
   const i = el('img'), t = el('div', 'tipOnce'); i.alt = ''; i.src = LT.lemon(Brand.now); t.append(i, el('span', '', T('tip_ball'))); t.setAttribute('role', 'status'); document.body.append(t);
   const w = t.offsetWidth, h = t.offsetHeight, up = r.bottom + h + 16 > innerHeight, mid = r.left + r.width / 2, x = Math.max(10, Math.min(innerWidth - w - 10, mid - w / 2)), y = up ? r.top - h - 11 : r.bottom + 11;
   if (films().some((f) => cross({ left: x, top: y, right: x + w, bottom: y + h }, f))) { t.remove(); return; }
-  store('tip.ball', '1'); said = t; t.classList.toggle('up', up); t.style.left = x + 'px'; t.style.top = y + 'px'; t.style.setProperty('--at', Math.max(18, Math.min(w - 18, mid - x)) + 'px'); saidTimer = setTimeout(unsay, 8000);
+  t.classList.toggle('up', up); t.style.left = x + 'px'; t.style.top = y + 'px'; t.style.setProperty('--at', Math.max(18, Math.min(w - 18, mid - x)) + 'px'); if(!bubbleSafe(t)){t.remove();return} store('tip.ball', '1'); said = t; saidTimer = setTimeout(unsay, 8000);
 }
 setTimeout(tell, 5000);
 

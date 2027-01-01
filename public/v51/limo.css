@@ -33,3 +33,17 @@ html:has(#composer:not([hidden]),#planting:not([hidden]),#reel:not([hidden]),#as
 @container style(--calm:1){#limoBall,.tipOnce{animation:none!important}.popBit{display:none}}
 /* #3181 아래에서 쉬는 친구: 바닥(단추가 늘어섰으면 그 위 턱)에 머리만 내민다. 누름 칸은 56×44 그대로다. */
 #limoBall.rest{animation:none;overflow:hidden;filter:none;border-bottom:3px solid var(--brand,#ffe04d);border-radius:0 0 6px 6px;box-sizing:border-box}#limoBall.rest :is(b,span){display:none}#limoBall.rest img{height:auto;aspect-ratio:1;translate:0 11px;transition:translate .25s}#limoBall.rest:is(:hover,:focus-visible) img{translate:0 3px;scale:1}
+
+/* #3376 11판 limo.css 60행, phone10.css 213행. 그림만 바깥으로, 누름 칸은 44px을 남긴다. */
+#limoBall .lmMove{position:absolute;right:calc(100% + 6px);top:50%;translate:6px -50%;padding:8px 13px;border-radius:15px 15px 5px 15px;background:#fff;color:#1c1a10;font-size:15px;font-style:normal;font-weight:760;letter-spacing:-.04em;white-space:nowrap;box-shadow:0 6px 22px #0002;opacity:0;pointer-events:none;transition:opacity .25s,translate .25s}
+#limoBall.left .lmMove{right:auto;left:calc(100% + 6px);border-radius:15px 15px 15px 5px}#limoBall.moves .lmMove{opacity:1;translate:0 -50%}#limoBall.moves img{animation:lmMv .9s ease-in-out 3}#limoBall:is(:hover,.drag) .lmMove{opacity:0}
+@keyframes lmMv{0%,100%{transform:none}30%{transform:translateX(-5px) rotate(-7deg)}70%{transform:translateX(5px) rotate(7deg)}}
+@media(max-width:760px){
+ #limoBall.peek9{animation:none;opacity:.92;transition:opacity .25s;filter:none}
+ #limoBall.peek9 :is(b,span,.lmMove){opacity:0}
+ #limoBall.peek9 img{position:absolute;top:0;left:var(--peek-left);width:var(--peek-size);height:var(--peek-size);scale:1}
+ html:has(#door:not([hidden])) #limoBall.peek9:not(.rest)::before{inset:auto;top:0;left:var(--peek-left);width:var(--peek-size);height:var(--peek-size)}
+ html:has(#door:not([hidden])) #limoBall.peek9:not(.rest) img{top:auto;bottom:0;left:calc(var(--peek-left) + var(--peek-size)*.03);width:calc(var(--peek-size)*.94);height:calc(var(--peek-size)*1.22)}
+}
+html:has(.ltWalk) #limoBall .lmMove,html:has(#reel:not([hidden])) #limoBall .lmMove,#limoBall.rest .lmMove{display:none}
+@container style(--calm:1){#limoBall.moves img{animation:none}}
