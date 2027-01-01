@@ -697,9 +697,9 @@ const TreePage=(()=>{
    if(talkFocus)side='talk';
    if(same&&goal<0){at=Math.max(0,index(stay));paint();talks()}
    else{
-    // 받은 주소로 바로 들어온 남의 트리(디자인 v7.12): 처음부터 소리 없이 돌고 [소리 켜기]가 나온다. 자료 아끼기 · 움직임 줄이기에서는 멈춘 그림이다. 놀이 결과와 틱톡은 누를 때 튼다.
-    const m=tree.moments[goalAt],soft=!same&&!play&&!pk()&&theirs(tree)&&!tree.play&&!history.state?.inside&&!talkFocus&&!autoOff()&&!m.out&&(!m.kind||m.kind==='youtube');
-    if(soft)hush=true;pick(goalAt,play||soft,soft);
+    // 남의 트리를 처음 열면 누르기를 기다린다. 조각상과 영상 벽만 소리 없이 먼저 틀고, 직접 고른 순간과 이어 보기는 그대로 둔다.
+    const m=tree.moments[goalAt],first=!same&&theirs(tree)&&!tree.play&&to==null&&!kept&&(!m.kind||m.kind==='youtube'),soft=first&&!pk()&&['statue','wall'].includes(skin())&&!talkFocus&&!autoOff()&&!m.out;
+    if(soft)hush=true;pick(goalAt,first?soft:play,soft);
     // #3379: 담기 창에서 넘어와 바로 재생할 때(kept)는 틱톡도 누르기를 기다리지 않는다. 다른 길로 연 트리의 틱톡은 전처럼 누를 때 튼다.
     if(kept&&play&&!m.out&&TikTok51.is(m)&&screen.waiting)screen.press()
    }
