@@ -75,7 +75,7 @@ test('#3213 36-7: 속마음의 종이는 트리에 남고 보는 사람이 고�
   await dev.go('/v51/'); assert.equal(await p.evaluate(() => document.documentElement.dataset.paper || ''), '', '트리를 나가면 걷는다');
   const b = await device(browser, server.origin, { as: 'subject-b', width: 1366 }), q = b.p, writes = []; b.p.on('request', (r) => { if (!['GET', 'HEAD'].includes(r.method()) && new URL(r.url()).origin === server.origin) writes.push(r.method() + ' ' + new URL(r.url()).pathname); }); await b.go('/v51/'); await open51(b, SHARE); await big(q);
   // 남의 트리: 속마음은 없고 [종이] · [크게]는 보인다. 속마음 칸은 읽기만 되고 속마음이 없으면 숨는다
-  assert.deepEqual(await q.evaluate(() => [document.documentElement.dataset.paper || '', document.body.innerText.includes('크게 고친 속마음'), [...document.querySelectorAll('#bigBar :is(textarea,.ppTools button)')].filter((e) => e.getClientRects().length).map((e) => e.textContent)]), ['', false, ['댓글', '종이', '크게']], '남에게는 주인이 고른 순간 종이가 가지 않고(속마음 공개 전), 속마음와 고치는 단추는 없고 [종이] · [크게]는 보인다');
+  assert.deepEqual(await q.evaluate(() => [document.documentElement.dataset.paper || '', document.body.innerText.includes('크게 고친 속마음'), [...document.querySelectorAll('#bigBar :is(textarea,.ppTools button)')].filter((e) => e.getClientRects().length).map((e) => e.textContent)]), ['', false, ['댓글', '종이', '크게']], '남에게는 주인이 고른 순간 종이가 가지 않고(속마음 공개 전), 속마음과 고치는 단추는 없고 [종이] · [크게]는 보인다');
   assert.equal(await q.locator('#bigBar textarea').evaluate((e) => e.getClientRects().length), 0, '남의 트리에서 속마음이 없으면 속마음 칸은 숨는다');
   await clean51(b, '남의 아래 줄', '#bigBar');
   // [종이]를 누르면 열 가지가 열리고, 고르면 지금 화면에서만 바뀐다. 저장 요청은 0번이고 주인의 값은 그대로다

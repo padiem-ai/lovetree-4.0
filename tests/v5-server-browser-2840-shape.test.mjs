@@ -475,7 +475,7 @@ test('#3063 5.1 달력·메모 한 줄·서른 순간: 일째와 그날 첫 영�
   await p.evaluate((day) => { const root = document.getElementById('treeShape').querySelector('.limeBox').shadowRoot; [...root.querySelectorAll('.cd.has')].find((x) => x.dataset.day === day).click(); }, two.day);
   await p.waitForFunction(() => TreePage.at === 1, null, { timeout: 4000 });
 
-  // 메모 한 줄 떼기: 줄마다 [떼기]가 있고, [되돌리기]를 누르면 글·초 표시·떼어 둔 속마음가 모두 처음 그대로다.
+  // 메모 한 줄 떼기: 줄마다 [떼기]가 있고, [되돌리기]를 누르면 글·초 표시·떼어 둔 속마음이 모두 처음 그대로다.
   await p.waitForTimeout(150);
   if (await p.locator('#bigPop:not([hidden]) .bpX').count()) await p.locator('#bigPop .bpX').click();
   await leafSmall(p);
@@ -518,7 +518,7 @@ test('#3063 5.1 달력·메모 한 줄·서른 순간: 일째와 그날 첫 영�
   await p.locator('#trayList .tnActs .stickHere').click();
   await p.waitForFunction(() => TreePage.tree.loose.length === 0 && TreePage.tree.moments[1].memo === '첫 줄', null, { timeout: 5000 });
   const stuck = await extras(key);
-  assert.deepEqual([stuck.loose.length, stuck.moments['cal-m-2'].memo, stuck.moments['cal-m-1'].memo], [0, '첫 줄', '둘째 줄'], '붙이면 떼어 둔 속마음가 비고 그 순간 글이 된다');
+  assert.deepEqual([stuck.loose.length, stuck.moments['cal-m-2'].memo, stuck.moments['cal-m-1'].memo], [0, '첫 줄', '둘째 줄'], '붙이면 떼어 둔 속마음이 비고 그 순간 글이 된다');
 
   // 360·390·768·1366: 달력·메모 화면이 넘치지 않고 새로 만든 누름 칸이 44px 이상이다.
   const fails = [];
@@ -533,7 +533,7 @@ test('#3063 5.1 달력·메모 한 줄·서른 순간: 일째와 그날 첫 영�
     });
     if (calCheck.overflow > 1 || calCheck.canvas > 1 || !calCheck.inside || !/일째$/.test(calCheck.head)) fails.push([width + ' 달력', calCheck]);
     await p.evaluate(() => TreePage.show('cal-m-1'));
-    if (width <= 760) {      // 휴대폰은 속마음 칸에서 커서가 있는 줄을 떼고, 떼어 둔 속마음는 창으로 연다
+    if (width <= 760) {      // 휴대폰은 속마음 칸에서 커서가 있는 줄을 떼고, 떼어 둔 속마음은 창으로 연다
       await press51(p, '#pkBar [data-k=memo]'); await p.locator('#pkNote textarea').waitFor(); const tear = p.locator('#pkNote .pkTear'), box = await tear.evaluate(reach); assert.ok(box[2] >= 43.5 && box[3] >= 43.5 && box[1] <= width, width + ' [떼기] ' + JSON.stringify(box));
       const text = await p.locator('#pkNote textarea').inputValue(); await tear.click(); await p.waitForFunction(() => TreePage.tree.loose.length === 1 && document.querySelector('#pkNote textarea').value === '', null, { timeout: 5000 });
       await p.locator('#pkNote .pkTray').click(); await p.locator('#pkFeelBox.tray .tnote').waitFor(); const acts = await p.locator('#pkFeelBox.tray .tnActs button').evaluateAll((l) => l.map((b) => [b.textContent, b.offsetWidth >= 44 && b.offsetHeight >= 44])); assert.deepEqual(acts, [['여기에 붙이기', true], ['지우기', true]]);

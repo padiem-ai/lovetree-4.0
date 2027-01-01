@@ -60,16 +60,16 @@ test('#3213 74 뮤비: 날짜를 모르면 지어내지 않고, 셋이 안 되�
   assert.equal(await p.evaluate(() => { window.__mv.close(); return import('/v51/movie.mjs').then((m) => m.open('nobody-here')); }), false); assert.equal(await p.evaluate(() => document.getElementById('movie').open), false); assert.deepEqual(dev.errors, []);
 });
 
-test('#3213 75 자랑하기: 그림은 이 기기에서 그리고, 속마음와 영상 사진과 제목이 들어가지 않으며, 모양 셋 · 크기 둘 · 저장이 된다', opts, async (t) => {
+test('#3213 75 자랑하기: 그림은 이 기기에서 그리고, 속마음과 영상 사진과 제목이 들어가지 않으며, 모양 셋 · 크기 둘 · 저장이 된다', opts, async (t) => {
   const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev; await plant(dev); const id = await who(p);
   const seen = await p.evaluate(async (id) => {
     const P = CanvasRenderingContext2D.prototype, said = [], drawn = [], t = P.fillText, d = P.drawImage; P.fillText = function (s, ...a) { said.push(String(s)); return t.call(this, s, ...a); }; P.drawImage = function (i, ...a) { drawn.push(new URL(i.src || '', location.href).href); return d.call(this, i, ...a); };
     const m = await import('/v51/brag.mjs'), g = m.facts(id), size = []; for (const [look] of m.LOOKS) for (const [, W, H] of m.SIZES) { const c = await m.draw(g, look, W, H); size.push(c.width + 'x' + c.height); c.toDataURL(); } P.fillText = t; P.drawImage = d; return { said, drawn: [...new Set(drawn)], size, facts: JSON.stringify([...g.by.values(), g.dated]) };
   }, id);
-  assert.deepEqual([...new Set(seen.size)], ['1080x1920', '1080x1350']); assert.doesNotMatch(seen.said.join('\n') + seen.facts, /비밀/, '속마음와 제목이 없다'); assert.ok(seen.said.includes('뷔에게 빠진') && seen.said.includes('96일') && seen.said.includes('모두 6번 멈췄어') && seen.said.includes('배경은 AI 그림'));
+  assert.deepEqual([...new Set(seen.size)], ['1080x1920', '1080x1350']); assert.doesNotMatch(seen.said.join('\n') + seen.facts, /비밀/, '속마음과 제목이 없다'); assert.ok(seen.said.includes('뷔에게 빠진') && seen.said.includes('96일') && seen.said.includes('모두 6번 멈췄어') && seen.said.includes('배경은 AI 그림'));
   assert.ok(seen.drawn.length === 3 && seen.drawn.every((u) => u.startsWith(server.origin + '/v5')), '영상 사진이 없다: ' + seen.drawn);
   // 전의 자랑 창(brag.mjs): 한국어는 brag11.js 로 바뀌었고 다른 말의 화면이 그대로 쓴다
-  const calls = []; p.on('request', (r) => { if (r.method() !== 'GET') calls.push(r.url()); }); await p.evaluate((id) => import('/v51/brag.mjs').then(async (m) => { await m.ready; m.open(id); }), id); await p.locator('#brag canvas').waitFor(); assert.match(await text(p, '#brag'), /속마음와 영상 사진은 들어가지 않아요/);
+  const calls = []; p.on('request', (r) => { if (r.method() !== 'GET') calls.push(r.url()); }); await p.evaluate((id) => import('/v51/brag.mjs').then(async (m) => { await m.ready; m.open(id); }), id); await p.locator('#brag canvas').waitFor(); assert.match(await text(p, '#brag'), /속마음과 영상 사진은 들어가지 않아요/);
   await p.locator('#brag button', { hasText: '봄꽃' }).click(); await p.locator('#brag button', { hasText: '게시물 크기' }).click(); await p.waitForFunction(() => document.querySelector('#brag canvas').height === 1350);
   const [file] = await Promise.all([p.waitForEvent('download'), p.locator('#brag button', { hasText: '그림 저장' }).click()]); assert.equal(file.suggestedFilename(), '뷔_96일_러브트리.png'); assert.deepEqual(calls, [], '서버에 아무것도 보내지 않는다');
   await p.keyboard.press('Escape'); await p.waitForFunction(() => !document.getElementById('brag').open); assert.deepEqual(dev.errors, []);

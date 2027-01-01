@@ -178,7 +178,7 @@ test('#3213 72 이야기 엮기: 메모는 나에게만 보이고, 처음 값은
   for (let i = 0; i < 9; i += 1) { await p.keyboard.press(i % 5 === 4 ? 'Shift+Tab' : 'Tab'); assert.equal(await p.evaluate(() => document.getElementById('storyRead').contains(document.activeElement)), true, 'Tab ' + i); }
   await p.keyboard.press('Escape'); await p.waitForFunction(() => !document.getElementById('storyRead').open && document.activeElement?.id === 'treeCare', null, { timeout: 5000 });
 
-  // 책 안에서는 내 속마음가 쓴 그대로 보이고, 메모가 없으면 없다고 한다. 여러 번 적은 말은 이 화면에서만 센다
+  // 책 안에서는 내 속마음이 쓴 그대로 보이고, 메모가 없으면 없다고 한다. 여러 번 적은 말은 이 화면에서만 센다
   // 마우스로 열고 펼치면 초점은 옮겨 가도 검은 테두리는 그리지 않는다
   await weave(p); assert.equal((await ring(p))[1], 0, '마우스로 열면 테두리가 없다'); await read(p, '.srGo').click(); assert.deepEqual(await ring(p), ['srArrow', 0], '마우스로 펼쳐도 테두리가 없다');
   assert.equal(await p.locator('#storyRead .st-part').count(), 0, '날짜를 모르면 장을 나누지 않는다'); assert.equal(await text(p, '#storyRead .stSay blockquote'), '첫째 메모-비밀');

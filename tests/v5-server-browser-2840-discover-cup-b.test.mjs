@@ -261,7 +261,7 @@ test('#3063 M4b /v51/ 비공개: 메모를 공개하지 않은 트리를 남·�
   await owner.p.evaluate((k) => account.saveTreeExtras(k, { memoOpen: true }), key);
   const open = await visit('subject-b', ['board']);
   for (const s of ['SECRETWORD', 'SECRETNOTE', 'SECRETWHY', 'SECRETMEMO']) assert.ok(open.wire.includes(s) && open.seen.board.html.includes(s), '공개하면 보인다: ' + s);
-  assert.ok(!open.wire.includes('SECRETLOOSE'), '떼어 둔 속마음는 공개해도 나가지 않는다');
+  assert.ok(!open.wire.includes('SECRETLOOSE'), '떼어 둔 속마음은 공개해도 나가지 않는다');
   assert.deepEqual([...owner.errors, ...open.v.errors], [], '화면 오류 0');
 });
 

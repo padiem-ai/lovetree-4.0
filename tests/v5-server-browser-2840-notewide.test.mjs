@@ -1,5 +1,5 @@
 // 러브트리 5.1 트리 화면(넓은 화면): 확정 디자인 v7.12 의 35 · 36 · 37 · 43 — 느낌 이름 · 메모 종이 · 메모장 · 떼어 둔 속마음 · 댓글 · 느낌 한꺼번에 고르기(#3213 #3215).
-// 나만 보기 메모가 남에게 가는 응답과 공유에 섞이지 않는 것을 함께 본다. 760px 이하의 속마음와 댓글은 바뀌지 않는다.
+// 나만 보기 메모가 남에게 가는 응답과 공유에 섞이지 않는 것을 함께 본다. 760px 이하의 속마음과 댓글은 바뀌지 않는다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
@@ -126,7 +126,7 @@ test('#3213 36-3: 나만 보기 메모는 어떤 응답에도 공유에도 섞�
   await p.locator('#letter .ltOpen').click(); await p.locator('#noteAsk[open]').waitFor(); assert.match(await p.locator('#noteAsk').innerText(), /모두에게 보일까요/); await clean51(dev, '메모 공개 묻기', '#noteAsk'); await p.locator('#noteAsk .line').click(); await p.waitForTimeout(500);
   assert.deepEqual([await p.locator('#letter .ltOpen').innerText(), puts.filter((x) => /memoOpen/.test(x)).length], ['속마음 · 나만 보기', 0]);
   await p.locator('#letter .ltOpen').click(); await p.locator('#noteAsk .yes').click(); await until(p, () => TreePage.tree.memoOpen === true); await open51(dev, key); assert.equal(await p.locator('#letter .ltOpen').innerText(), '속마음 · 모두에게 공개', '새로 고쳐도 남는다');
-  const open = await look('subject-b'); assert.deepEqual([open.memo, open.tab, open.form], [SECRET, false, 0], '공개한 메모만 보이고 쓰는 단추는 없다'); assert.ok(!(open.all + open.text).includes(LOOSE), '떼어 둔 속마음는 공개해도 나가지 않는다');
+  const open = await look('subject-b'); assert.deepEqual([open.memo, open.tab, open.form], [SECRET, false, 0], '공개한 메모만 보이고 쓰는 단추는 없다'); assert.ok(!(open.all + open.text).includes(LOOSE), '떼어 둔 속마음은 공개해도 나가지 않는다');
   // 끄는 것은 묻지 않고 바로
   await p.locator('#letter .ltOpen').click(); await until(p, () => TreePage.tree.memoOpen === false); const shut = await look('subject-b'); assert.ok(!(shut.all + shut.text).includes(SECRET)); assert.deepEqual(dev.errors, []);
 });
@@ -168,7 +168,7 @@ test('#3213 35 · 43: 느낌 이름은 이 트리에서만 바뀌고, 느낌을 
   assert.deepEqual((await server.workspace('subject-a')).doc.trees.find((x) => x.id === key).moments.map((m) => m.emotion), ['설렘', '설렘', '즐거움', '즐거움', '즐거움']); await open51(dev, key); assert.deepEqual(await p.evaluate(() => [TreePage.tree.moments.map((m) => m.shape), document.querySelectorAll('.feelMany').length]), [['하트', '하트', '별', '별', '별'], 0]); assert.deepEqual(dev.errors, []);
 });
 
-test('#3213 폭: 760 이하의 속마음와 댓글은 전과 같고, 폭이 바뀌어도 쓰던 글이 남고 넓은 화면의 것은 보이지 않는다', SKIP(120000), async (t) => {
+test('#3213 폭: 760 이하의 속마음과 댓글은 전과 같고, 폭이 바뀌어도 쓰던 글이 남고 넓은 화면의 것은 보이지 않는다', SKIP(120000), async (t) => {
   const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev; await dev.go('/v51/'); const key = await save(dev, make(3, (i) => i ? {} : { memo: '남는 메모\n뗄 줄' })); await open51(dev, key);
   // 한 줄을 떼어 두면 넓은 화면은 트리 아래의 노란 단추에 담고, 목록의 자리를 트리 모양에 맞춘다
   await p.locator('#letter .ltRows li', { hasText: '뗄 줄' }).locator('.ltOff').click(); await until(p, () => !document.getElementById('memoTray').hidden && document.getElementById('trayList').style.top !== '');

@@ -586,7 +586,7 @@ test('#44 트리 안내 친구는 자리를 잡기 전에는 초점을 받지 �
   assert.deepEqual(early, [false, false]);
 });
 
-test('#44 속마음와 댓글을 저장하면 기존 상태 영역에서 한 번만 알린다', SKIP(90000), async (t) => {
+test('#44 속마음과 댓글을 저장하면 기존 상태 영역에서 한 번만 알린다', SKIP(90000), async (t) => {
   const server = await startV5Server({ root: SITE });
   const browser = await launchV5BrowserWithYouTubeFake(() => chromium.launch({ headless: true }));
   t.after(async () => { await browser.close(); await server.close(); });
