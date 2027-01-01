@@ -567,6 +567,8 @@ test('#3063 5.1 북마크 담는 나무: 실제 담긴 수만큼 자라고(가�
     if (await pg.locator('#bring .brYears').count()) await pg.locator('#bring .brGo').click();
     await pg.locator('#bring .brList').waitFor({ timeout: 15000 });
     await pg.locator('#bring .brGo').click();
+    await pg.locator('#bring .brNames input').waitFor({ timeout: 15000 });      // 새 폴더가 하나여도 담을 곳을 한 번 묻는다(11판)
+    await pg.locator('#bring .brGo').click();
   };
   const waitPatch = async (pg, n) => { for (let i = 0; i < 120; i += 1) { if (patches >= n) return; await pg.waitForTimeout(50); } assert.fail('저장 요청이 시작되지 않았다'); };
   let patches = 0, delays = {};
@@ -599,6 +601,8 @@ test('#3063 5.1 북마크 담는 나무: 실제 담긴 수만큼 자라고(가�
   await r.p.locator('#spMore').click(); await r.p.locator('#bringGo').click();
   await r.p.locator('#bring input[type=file]').setInputFiles(bookmarkFile('chrome', [[['작은 폴더'], 9001, 9002]]));
   await r.p.locator('#bring .brList').waitFor({ timeout: 15000 });
+  await r.p.locator('#bring .brGo').click();
+  await r.p.locator('#bring .brNames input').waitFor({ timeout: 15000 });
   await r.p.locator('#bring .brGo').click();
   await r.p.locator('#bring .brWait').waitFor({ timeout: 15000 });
   const still = await r.p.evaluate(() => ({ tree: document.querySelectorAll('#bring .sprout').length, bar: document.querySelectorAll('#bring .brWait progress').length, h3: document.querySelector('#bring .brWait h3')?.textContent, text: document.querySelector('#bring .brWait')?.innerText }));

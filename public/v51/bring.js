@@ -115,7 +115,7 @@ const Bring=(()=>{
    find.oninput=()=>{query=find.value;clearTimeout(wait);wait=setTimeout(fill,120)};find.onkeydown=e=>e.stopPropagation();info.setAttribute('role','status');
    const sum=()=>{
      const n=count(),on=picked(),news=on.filter(g=>!joinOf(g)).length;info.replaceChildren(el('b','',T('br_sel',{n:num(n)})),el('span','',T('br_cap',{n:num(CAP)})));go.disabled=!n;
-     go.textContent=!n?T('br_pickSome'):!news?T('br_more',{n:num(n)}):news===1?T('br_make1'):T('br_where',{n:num(n)});keep.setAttribute('aria-pressed',words)
+     go.textContent=!n?T('br_pickSome'):!news?T('br_more',{n:num(n)}):T('br_where',{n:num(n)});keep.setAttribute('aria-pressed',words)
    };
    const line=g=>{
      const w=el('section','brItem'),s=pickOf(g),same=kinOf(g),chk=button('brChk','',()=>{const pool=freshOf(g).length?freshOf(g):g.rows.filter(free);if(pool.every(r=>s.has(r.id)))s.clear();else put(s,pool);redo()},g.text),open=button('brOpen','',()=>{opened.has(g.key)?opened.delete(g.key):opened.add(g.key);redo();list.querySelector('[data-now] .brOpen')?.focus()});
@@ -167,22 +167,22 @@ const Bring=(()=>{
  const plan=(how=way)=>M.planJobs({picks:picks(),way:how,per,name:oneName,names,words,trees:Store.trees});
  function next(){
    const fresh=picked().filter(g=>!joinOf(g));
-   if(fresh.length<2){make(plan(fresh.length&&wrote&&way==='one'?'one':'folder'));return}   // 새 묶음이 하나거나 이어 담기뿐이면 바로 만든다. 트리 하나에 담으며 직접 적은 이름은 지킨다
+   if(!fresh.length){make(plan('folder'));return}   // 이어 담기뿐이면 바로 만든다. 새 묶음이 하나여도 담을 곳(트리 이름)을 한 번 묻는다(11판)
    // 뒤로 가서 다른 묶음을 골랐을 수 있다: 직접 적거나 고르지 않은 것은 지금 고른 묶음으로 다시 정한다.
-   if(!wrote)oneName=fresh[0].text.slice(0,40);if(!asked)way='folder';wherePage()
+   if(!wrote)oneName=fresh[0].text.slice(0,40);if(!asked)way='folder';if(fresh.length===1&&way==='folder')way='one';wherePage()
  }
  const TREE=n=>'<svg viewBox="0 0 120 84" aria-hidden="true">'+Array.from({length:n},(_,i)=>{const w=120/n,x=w*(i+.5),r=n>1?7:11,y=n>1?34:26;return '<g fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M'+x+' 78V'+(y+6)+'M'+x+' 62q-'+w*.2+' -4 -'+w*.27+' -18M'+x+' 62q'+w*.2+' -4 '+w*.27+' -18"/></g><g fill="var(--brand)" stroke="currentColor" stroke-width="2"><circle cx="'+x+'" cy="'+y+'" r="'+r+'"/><circle cx="'+(x-w*.27)+'" cy="'+(y+10)+'" r="'+r*.86+'"/><circle cx="'+(x+w*.27)+'" cy="'+(y+10)+'" r="'+r*.86+'"/></g>'}).join('')+'</svg>';
  function wherePage(){
    const body=el('div','brWhere'),go=button('yes brGo','',()=>make(plan()));
    const paint=()=>{
-     const all=plan('one').filter(j=>!j.more).reduce((n,j)=>n+j.items.length,0);if(way==='cut'&&all<=PER[0]){way='folder';asked=false}   // 나눠 담기는 30개를 넘을 때만
+     const many=picked().filter(g=>!joinOf(g)).length>1,all=plan('one').filter(j=>!j.more).reduce((n,j)=>n+j.items.length,0);if(way==='cut'&&all<=PER[0]){way=many?'folder':'one';asked=false}   // 나눠 담기는 30개를 넘을 때만
      const jobs=plan(),mine=jobs.filter(j=>!j.more),ws=el('div','brWays'),list=el('div','brNames');
-     ws.append(...[['one',1,'br_wayOne'],['folder',3,'br_wayFolder'],...(all>PER[0]?[['cut',2,'br_wayCut']]:[])].map(([k,n,t])=>{const b=button('','',()=>{way=k;asked=true;paint();body.querySelector('.brWays [aria-pressed=true]').focus()});b.innerHTML=TREE(n);b.append(el('b','',T(t)));b.setAttribute('aria-pressed',way===k);return b}));
+     ws.append(...[['one',1,'br_wayOne'],...(many?[['folder',3,'br_wayFolder']]:[]),...(all>PER[0]?[['cut',2,'br_wayCut']]:[])].map(([k,n,t])=>{const b=button('','',()=>{way=k;asked=true;paint();body.querySelector('.brWays [aria-pressed=true]').focus()});b.innerHTML=TREE(n);b.append(el('b','',T(t)));b.setAttribute('aria-pressed',way===k);return b}));
      if(way==='folder'){const gs=picked().filter(g=>!joinOf(g));list.append(...gs.map(g=>{const r=el('label','');r.append(field(names.get(g.key)||g.text.slice(0,40),T('treeName'),v=>names.set(g.key,v)),el('small','',T('br_n',{n:num(sel.get(g.key).size)})));return r}))}
      else list.append(field(oneName,T('treeName'),v=>{oneName=v;wrote=!!v}));
      if(way==='cut'){const seg=el('div','brPer');seg.append(...PER.map(n=>{const b=button('',T('br_per',{n}),()=>{per=n;paint();body.querySelector('.brPer [aria-pressed=true]').focus()});b.setAttribute('aria-pressed',per===n);return b}));list.append(seg)}
      go.textContent=mine.length>1?T('br_makeN',{n:num(mine.length)}):T('br_make1');
-     body.replaceChildren(ws,...jobs.filter(j=>j.more).map(j=>el('p','brKin',T('br_kinN',{x:j.name,n:num(j.items.length)}))),list)
+     body.replaceChildren(...(ws.children.length>1?[ws]:[]),...jobs.filter(j=>j.more).map(j=>el('p','brKin',T('br_kinN',{x:j.name,n:num(j.items.length)}))),list)
    };
    paint();page('',()=>pickPage(),top(T('br_how'),T('br_sel',{n:num(count())})),body,foot(el('span','',T('br_private')),go))
  }

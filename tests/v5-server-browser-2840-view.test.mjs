@@ -768,7 +768,7 @@ test('#3063 v6.25 북마크 트리 이름: 뒤로 가서 다른 묶음을 고르
     // 영상이 하나뿐이던 같은 이름의 트리는 이어 담기가 된다.
     const solo = '하나뿐' + width, only = (...ids) => bookmarkFile('chrome', [[[solo], ...ids.map((i) => i + width * 100)]]);
     for (const ids of [[50], [50, 51, 52]]) {
-      await giveFile(p, only(...ids)); await p.locator('#bring .brGo').click(); await p.locator('#bring .brDone').waitFor({ timeout: 20000 });
+      await giveFile(p, only(...ids)); await p.locator('#bring .brGo').click(); await p.locator('#bring :is(.brNames,.brDone)').first().waitFor({ timeout: 20000 }); if (await p.locator('#bring .brNames').count()) await p.locator('#bring .brGo').click(); await p.locator('#bring .brDone').waitFor({ timeout: 20000 });
       await p.waitForFunction(() => [...document.querySelectorAll('#bring .brCard')].every((b) => !b.disabled)); await p.locator('#bring header .round').last().click();
     }
     const mine = (await serverTrees(server)).filter((x) => (x.title || x.name || '').startsWith(solo));

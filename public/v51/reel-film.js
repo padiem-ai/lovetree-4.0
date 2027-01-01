@@ -2,7 +2,7 @@
 //   지금 영상이 나오기 시작하면 다음 영상을 뒤 칸에 소리 없이 틀어 그 초에서 멈춰 둔다. 넘길 때 먼저 움직이게 한 뒤 두 칸의 이름만 바꾼다 — 사이에 검은 화면이나 그림이 끼지 않는다.
 //   뒤 칸은 보이는 칸과 같은 크기로 그 뒤에 있다(200×200 보다 작지 않고, 보이는 재생기 위에는 아무것도 없다). 눌리지도 읽히지도 않는다.
 //   소리를 켠 채 저절로 트는 것이 막히는 기기와 데이터를 아끼는 기기에서는 준비하지 않고 예전처럼 바로 튼다.
-export function films(slot, { quiet, focusBack, state, tick, end, fail, slow }) {
+export function films(slot, { quiet, focusBack, state, tick, end, fail, slow, heard }) {
   const strict = /iP(hone|ad|od)/.test(navigator.userAgent) || /Mac/.test(navigator.platform) && navigator.maxTouchPoints > 1;
   const can = () => !strict && !navigator.connection?.saveData, clock = () => performance.now();
   const tube = (m) => !!m?.id && playerKindOf(m) === 'youtube', same = (a, b) => !!a && !!b && a.id === b.id && a.momentKey === b.momentKey && Math.abs(a.start - b.start) < .3;
@@ -11,6 +11,7 @@ export function films(slot, { quiet, focusBack, state, tick, end, fail, slow }) 
     const s = { node, m: null, set: false, going: 0 };
     s.p = makePlayer(node, {
       quiet: () => s !== front || quiet(), focusBack,
+      heard(v) { if (s === front) heard?.(v); },      // 앞 칸의 것만 밖으로 넘긴다
       state() {
         if (s === front) return state();
         // 뒤 칸: 움직이는 것을 보면 바로 그 자리에서 멈춰 둔다
