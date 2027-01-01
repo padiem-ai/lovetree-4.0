@@ -94,6 +94,8 @@ test('add31 담기 주소 칸: 여러 주소, 잘못된 글, 다른 사이트 �
     const err = document.getElementById('videoError'), a = document.getElementById('address');
     return { why: err.checkVisibility() ? document.getElementById('videoWhy').textContent : '', invalid: a.getAttribute('aria-invalid') === 'true' };
   });
+  await p.locator('#address').press('Enter');
+  { const s = await state(); assert.match(s.why, /유튜브와 틱톡 영상을 담을 수 있어요/, '빈 칸에서 Enter: 까닭을 말한다'); }
   // 12판과 같게: 유튜브 · 틱톡 주소가 아닌 것은 "담을 수 있어요 … 준비하고 있어요"라고 말한다
   await p.locator('#address').fill('https://youtu.be/' + VIDEO + '\nhttps://youtu.be/abcdefghijk'); await p.locator('#address').press('Enter');
   { const s = await state(); assert.match(s.why, /유튜브나 틱톡 영상 주소가 아니에요/, '여러 주소: 까닭을 말한다'); assert.equal(s.invalid, true); }
