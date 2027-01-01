@@ -60,3 +60,30 @@
  #treePage:not(.big,.held,.scened) #seeFoot{align-items:center;margin-top:14px}#treePage:not(.big,.held,.scened) #seeFoot #seeWords{order:0;flex:1 1 150px;min-width:0;padding-right:0}#treePage:not(.big,.held,.scened) #seeWords h2{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;line-height:1.25;overflow-wrap:anywhere}#treePage:not(.big,.held,.scened) #seeTurn{order:1;margin-left:auto}#treePage:not(.big,.held,.scened) #orderRow{order:2;flex:1 0 100%}#treePage:not(.big,.held,.scened) #seeActs{order:3;flex:1 0 100%;flex-wrap:wrap;align-items:center;justify-content:flex-start;margin:0}#treePage #seeActs>*{flex:none}
  #treePage #seeActs #seeOut:not([hidden]){order:9;position:relative;inset:auto;height:34px;min-width:0;min-height:0;padding:0 13px;border-radius:17px;font-size:13px}#treePage #seeActs #seeOut::after{content:"";position:absolute;inset:-6px -1px}
 }
+
+/* 디자인 11판: 컴퓨터의 크게 보기. 모양 아래의 일수와 속마음 줄은 재생기와 다른 칸이다. */
+@media(min-width:761px) and (min-height:551px){
+ #treePage.held #treeTop{top:7px}
+ #treePage.held #seeTree{margin-top:-46px}
+ #treePage.held #seeTop{height:42px;min-height:42px;margin-bottom:5px}
+ #treePage.held #seeMore{top:3px}
+ #treePage.held #seeRow:has(>:not([hidden])){display:flex;order:2;margin:0 0 3px}
+ #treePage.held #seeGauge{cursor:default;opacity:1}
+ #treePage.held #seeGauge #gaugeText{text-decoration:none}
+ #treePage.held #bigBar{order:3}
+ #treePage.bigStage #treeShape[data-shape=cells] .cells{max-width:1500px;margin:auto}
+ /* 그림책에는 두 쪽의 속마음과 큰 메모장이 있다. 아래 줄의 종이 단추도 그대로 둔다. */
+ #treePage.bigStage:has(#treeShape[data-shape=book] .limeBox) #bigBar textarea{display:none}
+ /* 서재의 펼친 책과 재생기는 기존 자리를 사용한다. 책장 바깥 판만 다른 정면 보기와 같이 놓는다. */
+ #treePage.bigStage:has(#treeShape[data-shape=shelf]) #seeTree{padding:2px calc(max(22px,2.4vw) + 10px) 8px!important;background:none;box-shadow:none}
+ #treePage.bigStage:has(#treeShape[data-shape=shelf]) #treeTop{left:calc(max(22px,2.4vw) + 14px);top:7px}
+ #treePage.bigStage:has(#treeShape[data-shape=shelf]) #seeTop{min-height:42px;height:42px;margin-bottom:5px}
+ #treePage.bigStage:has(#treeShape[data-shape=shelf]) #seeRow:has(>:not([hidden])){order:2;margin:0 0 3px}
+ #treePage.bigStage:has(#treeShape[data-shape=shelf]) #bigBar{order:3}
+}
+@media(min-width:1600px) and (min-height:551px){
+ #treePage.bigStage:not(:has(#treeShape[data-shape=lp])){inset-block-start:76px}
+ #mapAll{top:76px}
+ #treePage.held #seeTree{margin-top:-36px}
+ #treePage.bigStage:has(#treeShape[data-shape=shelf]) #seeTree{padding-top:12px!important}
+}

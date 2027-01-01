@@ -46,7 +46,7 @@ const TreeWide=(()=>{
  const days=(t,upto)=>Cheer.days(t,upto);      // 축하의 '며칠 만에'와 같은 셈. 날을 모르는 순간이 있으면 0 이고, 날수를 말하지 않는다
  const hasGauge=t=>on()&&!t.mix&&t.moments.some(m=>when(t,m));
  function drawGauge(t,open){
-  gauge.hidden=!hasGauge(t);if(gauge.hidden)return;gauge.disabled=$('treePage').classList.contains('bigStage');      // 전체 보기에서는 눌러도 아무것도 열리지 않는다(확정 디자인)
+  gauge.hidden=!hasGauge(t);if(gauge.hidden)return;gauge.disabled=$('treePage').matches('.bigStage,.held');      // 전체 보기에서는 눌러도 아무것도 열리지 않는다(확정 디자인)
   const n=t.moments.length;$('gaugeBar').firstChild.style.width=(n%30||30)/30*100+'%';$('gaugeText').textContent=days(t)?T('daysN',days(t)):'';gauge.ariaLabel=$('gaugeText').textContent||T('momentCount',n);gauge.setAttribute('aria-pressed',String(open))
  }
  const lang=()=>document.documentElement.lang||undefined;
