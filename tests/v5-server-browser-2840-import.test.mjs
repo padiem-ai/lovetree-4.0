@@ -96,6 +96,8 @@ test('#3135 처음 온 사람: 유튜브가 아닌 글 · 빈 내 영상 · 공�
     assert.deepEqual(await shareState(), { open: '링크로만 공유', pressed: 'true', visibility: 'public', shares: 1 }, width + ': [링크 복사]를 누르면 공개로 바뀌고 링크가 생긴다');
     // 날짜 메모지: 쓰는 동안 [메모지 붙이기]를 다시 눌러 쓰던 글을 잃지 않는다.
     await press51(p, '#seeBig');
+    // 휴대폰의 달력(디자인 11판)은 빈 날을 눌러야 그날의 메모지 칸이 열린다
+    if (width === 390) { await p.waitForFunction(() => document.getElementById('treeShape').lime?.el.classList.contains('ph11'), null, { timeout: 10000 }); await p.evaluate(() => document.getElementById('treeShape').lime.el.querySelector('.cmGrid button.cd:not(.has):not([tabindex])').click()); }
     await p.locator('#treeShape .dmAdd').click();
     if (width === 390) {
       await p.locator('#treeShape .dmInput').fill('처음 담은 날');

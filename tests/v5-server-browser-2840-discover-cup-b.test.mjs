@@ -213,7 +213,8 @@ test('#3063 M4b /v51/ 비공개: 메모를 공개하지 않은 트리를 남·�
     await open4b(v, shareId);
     const seen = {};
     for (const id of views) {
-      await wear4b(v, id); await v.p.evaluate(() => document.getElementById('treeShape').scrollIntoView({ block: 'center' })); await v.p.evaluate(() => TreePage.play(TreePage.tree.moments[1].momentKey)); await v.p.waitForTimeout(150);
+      await wear4b(v, id); if (id === 'calendar' && v.p.viewportSize().width <= 760) await v.p.waitForFunction(() => document.getElementById('treeShape').lime?.el.classList.contains('ph11'), null, { timeout: 10000 });      // 휴대폰의 달력은 디자인 11판의 보기를 받아 그린다
+      await v.p.evaluate(() => document.getElementById('treeShape').scrollIntoView({ block: 'center' })); await v.p.evaluate(() => TreePage.play(TreePage.tree.moments[1].momentKey)); await v.p.waitForTimeout(150);
       seen[id] = await v.p.evaluate(() => { const all = (r) => r.innerHTML + [...r.querySelectorAll('*')].map((e) => e.shadowRoot ? all(e.shadowRoot) : '').join(''); const el = document.getElementById('treeShape'), root = el.querySelector('.limeBox')?.shadowRoot || el; return { html: all(document.body), tools: root.querySelectorAll('[data-tool]').length, own: root.querySelectorAll('.setLove,button.dday,.loveIn,button.roadFeel,.slip.blank').length, dday: root.querySelector('.dday')?.textContent || '', walk: root.querySelector('.roadWalk')?.textContent || '', bg: root.querySelector('.pinboard') ? getComputedStyle(root.querySelector('.pinboard')).backgroundColor : '', ties: root.querySelectorAll('.tie').length }; });
       if (who === 'guest') { if (await v.p.locator('#pkCine').isVisible()) { await v.p.locator('#pkBar [data-k=shut]').click(); await v.p.waitForTimeout(400); } await clean4b(v, who + ' ' + id, '#treeShape'); }      // 휴대폰은 보기를 닫고 모양을 잰다
     }
@@ -231,7 +232,7 @@ test('#3063 M4b /v51/ 비공개: 메모를 공개하지 않은 트리를 남·�
     // #3063 남의 트리에서도 해 본다: 보드 도구는 보이지만, 날 정하기 · 느낌 고르기 · 메모 쓰기는 주인만이다.
     assert.deepEqual([seen.board.tools > 0, seen.board.own, seen.calendar.own, seen.path.own], [true, 0, 0, 0], who + ': 보드 도구는 있고 주인만의 칸은 없다');
     assert.deepEqual([seen.board.bg, seen.board.ties], ['rgb(216, 232, 246)', 1], who + ': 바탕과 실은 보인다(까닭만 없음)');
-    assert.match(seen.calendar.dday, v.p.viewportSize().width > 760 ? /사랑에 빠진 지 \d+일/ : /^D\+\d+$/); if (v.p.viewportSize().width > 760) {      // #3213 컴퓨터 화면: [감정길 걷기] 하나. 전체 보기로 커져 걷고, 어디까지 걸었는지 이 기기에만 남는다
+    assert.match(seen.calendar.dday, /사랑에 빠진 지 \d+일/); if (v.p.viewportSize().width > 760) {      // 휴대폰의 달력도 디자인 11판처럼 같은 글이다(전에는 D+n)      // #3213 컴퓨터 화면: [감정길 걷기] 하나. 전체 보기로 커져 걷고, 어디까지 걸었는지 이 기기에만 남는다
       await v.p.locator('.roadGo').click(); await v.p.waitForFunction(() => document.getElementById('treePage').classList.contains('bigStage') && !!document.querySelector('.roadPal'), null, { timeout: 6000 });
       assert.deepEqual(await v.p.evaluate(() => [TreePage.playing, Object.values(JSON.parse(localStorage.getItem('lt72.walks') || '{}'))]), [false, [1]], who + ': 감정길 걷기'); await v.p.locator('.roadGo').click(); await press51(v.p, '#seeBig'); await v.p.waitForTimeout(150);
     } else {
@@ -966,11 +967,12 @@ test('#3063 v51 배치 12: 회전 카드의 제목이 잘리지 않고 넘기는
   for (const [w, h] of [[360, 640], [390, 844], [768, 1024], [1366, 768]]) {
     await p.setViewportSize({ width: w, height: h });
     await layOpen(dev, key);
-    await p.waitForFunction(() => document.getElementById('treeShape').lime?.el.querySelector('.index .page.front b'), null, { timeout: 10000 });
+    // 휴대폰의 트리 화면은 디자인 11판처럼 카드에 제목과 넘기는 단추가 없고 발치가 띠다(phone31-card 시험이 본다). 제목과 단추가 있는 너비에서만 잰다
+    await p.waitForFunction(() => document.getElementById('treeShape').lime?.el.querySelector('.index .page.front b,.index .page.front .ixBand'), null, { timeout: 10000 });
     const bad = await p.evaluate(() => {
       const el = document.getElementById('treeShape').lime.el, bad = [], canvas = el.querySelector('.canvas').getBoundingClientRect();
       if (innerWidth <= 760) for (const b of el.querySelectorAll('.words b')) if (b.scrollHeight > b.clientHeight + 2) bad.push('제목 ' + b.scrollHeight + '>' + b.clientHeight);
-      const title = el.querySelector('.page.front b').getBoundingClientRect();
+      const title = el.querySelector('.page.front .words b')?.getBoundingClientRect(); if (!title) return el.querySelector('.page.front .ixBand') && innerWidth <= 760 ? bad : ['제목 없음'];
       for (const b of el.querySelectorAll('.turns button')) { const r = b.getBoundingClientRect(); if (r.bottom > canvas.bottom + 0.5 || r.right > canvas.right + 0.5) bad.push('단추 밖'); if (r.left < title.right && r.top < title.bottom && r.bottom > title.top) bad.push('단추가 제목을 덮음'); }
       return bad;
     });

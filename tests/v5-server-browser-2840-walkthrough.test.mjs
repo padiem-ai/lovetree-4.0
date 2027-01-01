@@ -137,7 +137,7 @@ test('#3063 v6.27 사용법: 모든 줄·놀이 열둘·모양 열다섯, 적힌
   await me.go('/v51/tree?t=' + key); await up();
   for (const id of shapes.filter((id) => marks(said[id]).length)) {
     await press51(p, '#seeShape'); await p.locator('#shapeMenu button', { hasText: await p.evaluate((id) => SHAPES[id].name, id) }).first().click(); await p.waitForFunction((id) => document.getElementById('treeShape').dataset.shape === id, id); await p.waitForTimeout(400);
-    let on = await labels(); if (id === 'calendar') { await p.locator('#treeShape button', { hasText: '한 장 뜯기' }).click(); await p.waitForTimeout(700); on.push(...await labels()); } if (id === 'book' && await p.locator('#treeShape button[aria-label="책 펼치기"]').count()) { await p.locator('#treeShape button[aria-label="책 펼치기"]').click(); await p.waitForTimeout(700); on.push(...await labels()); }
+    let on = await labels(); if (id === 'calendar') { await p.locator('#treeShape').getByRole('button', { name: /한 장 뜯기/ }).click(); await p.waitForTimeout(700); on.push(...await labels()); const month = p.locator('#treeShape').getByRole('button', { name: '날짜 달력' }); if (await month.isVisible()) { await month.click(); await p.waitForTimeout(500); on.push(...await labels()); } } if (id === 'book' && await p.locator('#treeShape button[aria-label="책 펼치기"]').count()) { await p.locator('#treeShape button[aria-label="책 펼치기"]').click(); await p.waitForTimeout(700); on.push(...await labels()); }
     for (const m of marks(said[id])) assert.ok(on.some((s) => s.includes(m)), id + ': [' + m + '] 단추가 화면에 있다');
   }
 
