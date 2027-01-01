@@ -65,7 +65,7 @@ test('#3094 공유창: 여덟 곳·영상만 기본·비공개 메모는 응답�
       labels, bare, sendH: send.height, sendW: send.width,
       overflow: document.documentElement.scrollWidth - innerWidth,
       texts: window.__texts, secretInText: window.__texts.some((t) => t.includes(secret)),
-      bodyHas: box.innerText.includes(secret),      // 주인의 화면에는 창 뒤로 내 메모 종이가 보인다. 창 안만 본다
+      bodyHas: box.innerText.includes(secret),      // 주인의 화면에는 창 뒤로 내 속마음 종이가 보인다. 창 안만 본다
       shareId: Share.shareId
     };
   }, secret);
@@ -85,12 +85,12 @@ test('#3094 공유창: 여덟 곳·영상만 기본·비공개 메모는 응답�
   assert.equal(leaked.bare, true, '공유 상태는 영상만');
   assert.equal(leaked.stateHas, false, '공유 상태 응답에 메모가 없다');
   assert.equal(await dev.p.locator('#shareMemoSay').innerText(), '속마음은 빼고 보내요'); assert.equal(await dev.p.locator('#shareBare button[value=memo]').innerText(), '속마음도 함께');
-  // #3192: 메모도 함께는 그 링크에만 담는다. 트리의 메모 공개를 묻거나 켜지 않고, 주소를 아는 사람은 볼 수 있다고 보내기 전에 알린다.
+  // #3192: 속마음도 함께는 그 링크에만 담는다. 트리의 메모 공개를 묻거나 켜지 않고, 주소를 아는 사람은 볼 수 있다고 보내기 전에 알린다.
   await dev.p.locator('#shareBare button[value=memo]').click();
   await dev.p.waitForFunction(() => !document.getElementById('share').classList.contains('busy') && document.querySelector('#shareBare button[value=memo]').getAttribute('aria-pressed') === 'true', null, { timeout: 20000 });
   assert.match(await dev.p.locator('#shareMemoSay').innerText(), /이 링크로 온 사람에게만[\s\S]*링크 주소를 아는 사람은 누구나 볼 수 있으니/);
   assert.deepEqual(await dev.p.evaluate(() => [document.getElementById('ask').open, TreePage.tree.memoOpen === true]), [false, false], '모두에게 공개를 묻지도 켜지도 않는다');
-  assert.equal(await dev.p.evaluate(() => Share.shareId), '', '메모도 함께로 바꾸는 것만으로는 새 링크를 만들지 않는다');
+  assert.equal(await dev.p.evaluate(() => Share.shareId), '', '속마음도 함께로 바꾸는 것만으로는 새 링크를 만들지 않는다');
   await dev.p.locator('#share [data-share=link]').click();
   await dev.p.waitForFunction(() => !!Share.shareId && !!Share.url && window.__copy?.includes(Share.shareId), null, { timeout: 10000 });
   const shown = await dev.p.evaluate(() => ({ id: Share.shareId, url: Share.pack()?.url || '', shownUrl: Share.url, pic: document.getElementById('sharePic').src }));
@@ -102,7 +102,7 @@ test('#3094 공유창: 여덟 곳·영상만 기본·비공개 메모는 응답�
   const videoAfter = await fetch(server.origin + '/api/v5/tree-extras?shareId=' + encodeURIComponent(wide.shareId)).then((r) => r.text());
   assert.equal(videoAfter.includes(secret), false, '처음의 영상만 링크에는 확인 뒤에도 메모가 없다');
   const nowState = await fetch(server.origin + '/api/v5/share-state?shareId=' + encodeURIComponent(nowShareId)).then((r) => r.json());
-  assert.equal(nowState.shareState && nowState.shareState.bare, false, '새 메모 링크의 공유 상태는 메모도 함께다');
+  assert.equal(nowState.shareState && nowState.shareState.bare, false, '새 메모 링크의 공유 상태는 속마음도 함께다');
   const memoKey = /#m=([\w-]{32,64})$/.exec(shown.url)?.[1] || '';
   assert.ok(memoKey, '주소의 # 뒤에 그 링크의 열쇠가 붙는다: ' + shown.url);
   const readMemo = (headers = {}) => fetch(server.origin + '/api/v5/tree-extras?shareId=' + encodeURIComponent(nowShareId), { headers }).then((r) => r.text());
@@ -629,7 +629,7 @@ test('#3063 묶음 2: 누름 칸 44px와 글자 대비 4.5:1 — 담기 트리 �
     assert.ok(b.pinW >= 43.5 && b.pinH >= 43.5 && b.pinHit, '보드 핀 누름 칸 44px·누를 수 있음 ' + JSON.stringify(b));
   }
 
-  // 놀이 결과의 쪽지 입력칸(한마디 남기기) — 360에서도 44px 이상. 끝 화면은 디자인대로 메모와 댓글 칸을 접으므로(#3213 92-7), 심은 뒤의 트리에서 잰다
+  // 놀이 결과의 쪽지 입력칸(한마디 남기기) — 360에서도 44px 이상. 끝 화면은 디자인대로 속마음와 댓글 칸을 접으므로(#3213 92-7), 심은 뒤의 트리에서 잰다
   await dev.go('/v51/');
   await p.waitForFunction(() => typeof Store === 'object' && Store.nick === 'tester_a', null, { timeout: 15000 });
   await p.evaluate(async (V) => {
@@ -639,7 +639,7 @@ test('#3063 묶음 2: 누름 칸 44px와 글자 대비 4.5:1 — 담기 트리 �
   }, VIDEO);
   await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree, null, { timeout: 20000 });
   await p.waitForTimeout(600);
-  assert.equal(await p.evaluate(() => ['strip', 'say'].filter((id) => document.getElementById(id).getClientRects().length).length), 0, '360 끝 화면은 메모와 댓글 칸을 접는다');
+  assert.equal(await p.evaluate(() => ['strip', 'say'].filter((id) => document.getElementById(id).getClientRects().length).length), 0, '360 끝 화면은 속마음와 댓글 칸을 접는다');
   await p.evaluate(async () => LT.swap((await Store.plantResult()).path));
   await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree?.key && !!document.querySelector('#pkBar [data-k=memo]')?.getClientRects().length, null, { timeout: 20000 });
   await p.locator('#pkBar [data-k=memo]').click();

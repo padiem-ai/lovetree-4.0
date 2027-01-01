@@ -103,7 +103,7 @@ test('#3115 가려 둔 메모는 메모를 공개한 트리로 새지 않고, �
   assert.ok((await outside()).includes('여는 메모'), '견줌: 공개한 메모는 보인다');
   await open(dev); await pick(p, '첫 트리', ['말 tidy-a2']); await press(p, '복사'); assert.match(await p.locator('.tdGoal', { hasText: '둘째 트리' }).innerText(), /남이 볼 수 있어요/); await goal(p, '둘째 트리'); await said(p, /메모 1개는 가려 둔 것이라, 메모를 공개한 트리로 복사하지 않았어요/);
   let there = await values(server, 'tidyTreeB'), id = (await trees(server))[1].moments.at(-1).id; assert.deepEqual([JSON.stringify(there).includes(SECRET), there.moments[id].shape], [false, '별']); assert.equal((await outside()).includes(SECRET), false); await undo(p);
-  await pick(p, '첫 트리', ['말 tidy-a2']); await press(p, '옮기기'); await goal(p, '둘째 트리'); await said(p, /원래 트리의 떼어 둔 메모에 남겼어요/); assert.equal((await outside()).includes(SECRET), false); assert.deepEqual((await values(server, 'tidyTreeA')).loose.map((x) => x.text), [SECRET]);
+  await pick(p, '첫 트리', ['말 tidy-a2']); await press(p, '옮기기'); await goal(p, '둘째 트리'); await said(p, /원래 트리의 떼어 둔 속마음에 남겼어요/); assert.equal((await outside()).includes(SECRET), false); assert.deepEqual((await values(server, 'tidyTreeA')).loose.map((x) => x.text), [SECRET]);
   await undo(p); const home = await values(server, 'tidyTreeA'); assert.deepEqual([home.moments['tidy-a2'].memo, home.moments['tidy-a2'].ticks, home.loose], [SECRET, [{ line: 0, t: 2 }], []]); assert.equal(JSON.stringify(await values(server, 'tidyTreeB')).includes(SECRET), false); assert.deepEqual(dev.errors, []);
 });
 

@@ -1,5 +1,5 @@
 // #3063 영상만 공유. 메모 링크는 개수 제한이 없다. 영상만은 살아 있는 것 하나고, 이미 있으면 그 링크를 돌려준다.
-// 메모도 함께(memo, 칸이 없으면 이 방식)와 영상만(video). 메모 주소와 동작은 지금과 같다.
+// 속마음도 함께(memo, 칸이 없으면 이 방식)와 영상만(video). 메모 주소와 동작은 지금과 같다.
 //
 // 4.1 · 5 · 5.1 이 읽는 길. 영상만 링크로 열면 트리가 memoOpen 이어도 주인 글이 없다.
 // 길의 reflection 과 relation 에 직접 적은 글은 뺀다. 이어·같은 무대 만 남긴다.
@@ -16,7 +16,7 @@
 // | 4.1 공유 카드 | 공개 읽기에서 제목·설명·그림 | 설명에 note 없음. 그림은 유튜브 hqdefault. 올린 사진 주소는 없음 |
 // | 4.1·5·5.1 담기 | POST /api/visits/:id/tree/save · .../moments/:momentId/save | 가져온 순간 note 없음 |
 // | 4.1 소셜 트리 | 공감·댓글이 읽는 공개 트리 | 순간 note 없음 |
-// | 5·5.1 한 트리 | GET /api/public/shares/:id 다음 GET /api/v5/tree-extras?shareId= | note·memo·ticks·at·떼어 둔 메모·보드 글·실 까닭 없음. memoOpen 은 그대로. 모양·구간은 있음 |
+// | 5·5.1 한 트리 | GET /api/public/shares/:id 다음 GET /api/v5/tree-extras?shareId= | note·memo·ticks·at·떼어 둔 속마음·보드 글·실 까닭 없음. memoOpen 은 그대로. 모양·구간은 있음 |
 // | 5·5.1 주인 트리 | GET /api/v5/tree-extras?treeId= | 메모를 그대로 줌 |
 // | 5·5.1 공유 상태 | GET·PUT /api/v5/share-state | 보드 글·실 까닭 없음. at 은 남음 |
 // | 5·5.1 내 공개 주소 | 트리마다 목록에 올리는 주소 | 메모 링크가 있으면 그 주소. 영상만 있으면 그 주소 |
@@ -78,8 +78,8 @@ function videoTree() {
 
 async function boot() {
   const tree = videoTree();
-  const mine = createTree({ subject: '내 기록', title: '담을 곳', note: '내 메모', emotion: '평온', date: '2026-11-01', url: 'https://example.com/mine-a' }, CLOCK);
-  const mine2 = createTree({ subject: '내 기록', title: '담을 곳 둘', note: '내 메모', emotion: '평온', date: '2026-11-01', url: 'https://example.com/mine-b' }, CLOCK);
+  const mine = createTree({ subject: '내 기록', title: '담을 곳', note: '내 속마음', emotion: '평온', date: '2026-11-01', url: 'https://example.com/mine-a' }, CLOCK);
+  const mine2 = createTree({ subject: '내 기록', title: '담을 곳 둘', note: '내 속마음', emotion: '평온', date: '2026-11-01', url: 'https://example.com/mine-b' }, CLOCK);
   const workspaceRepo = createMemoryWorkspaceRepo();
   const workspace = createWorkspaceService({ repo: workspaceRepo, productId: PRODUCT });
   await workspace.write(principal('alice'), { state: { version: 1, trees: [tree] }, expectedRevision: 0, clientKey: 'seed-alice' });

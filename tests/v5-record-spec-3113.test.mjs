@@ -107,7 +107,7 @@ function buildExtras() {
   return {
     skin: 'book', genre: 'music', memoOpen: true, memoTake: true, anniversaryDate: '2020-05-05', stayMomentKey: ROOT_ID,
     kind: 'basic', play: { name: '퀴즈', genre: 'music' }, looks: looksOf(),
-    loose: [{ memoKey: 'looseMemo01', text: '떼어 둔 메모', from: A }],
+    loose: [{ memoKey: 'looseMemo01', text: '떼어 둔 속마음', from: A }],
     moments: {
       [ROOT_ID]: { start: 12.25, hit: 12.5, end: 33.75, whole: false, out: false, memo, ticks: [tick], shape: '하트', vertical: false, people: ['친구'], year: 2024, at: 1700000000000 },
       [A]: { start: 5.2, hit: 6, end: 8.4, whole: false, out: false, memo, ticks: [{ ...tick }], shape: '별', vertical: true, people: ['친구'], year: 2024, at: 1700000000000 },
@@ -433,10 +433,10 @@ test('기록 기준표: 저장 길마다 고친 칸 말고는 그대로다', asy
   assert.ok(keptOrder.ids.includes(A), '최근 삭제에 있는 순간의 자리를 서버가 기억한다');
   assert.deepEqual(movedLooks, beforeDelete.rawExtras.looks, '보는 방식의 순간 번호는 원래 트리에 남는다');
   assert.equal(afterMomentMove.rawExtras.stayMomentKey, beforeDelete.rawExtras.stayMomentKey, '머무는 순간은 원래 트리에 남는다');
-  assert.deepEqual(afterMomentMove.rawExtras.loose, beforeDelete.rawExtras.loose, '떼어 둔 메모의 순간 번호는 원래 트리에 남는다');
+  assert.deepEqual(afterMomentMove.rawExtras.loose, beforeDelete.rawExtras.loose, '떼어 둔 속마음의 순간 번호는 원래 트리에 남는다');
   assert.deepEqual(afterMomentMove.other.extras.looks, {}, '받는 트리는 보는 방식을 받지 않는다');
   assert.equal(afterMomentMove.other.extras.stayMomentKey, '', '받는 트리는 머무는 순간을 받지 않는다');
-  assert.deepEqual(afterMomentMove.other.extras.loose, [], '받는 트리는 떼어 둔 메모를 받지 않는다');
+  assert.deepEqual(afterMomentMove.other.extras.loose, [], '받는 트리는 떼어 둔 속마음를 받지 않는다');
   assert.equal(afterMomentMove.other.extras.skin, 'mind', '받는 트리의 모양은 그대로다');
   assert.ok(afterMomentMove.other.extras.moments[OTHER_M], '받던 트리에 있던 순간 값은 그대로다');
   await editWorkspace(seeded.client, (doc) => ({ ...doc, trees: doc.trees.filter((tree) => tree.id !== OTHER) }));

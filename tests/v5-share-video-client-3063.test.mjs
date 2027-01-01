@@ -1,5 +1,5 @@
 // #3063 5.1 공유창의 영상만. 연결층이 mode 'video' 로 미리보기와 만들기를 보내고,
-// 받은 사람의 응답에는 메모·쪽지·소개 글이 없다. 메모도 함께는 방식 없이 지금 주소를 그대로 쓴다.
+// 받은 사람의 응답에는 메모·쪽지·소개 글이 없다. 속마음도 함께는 방식 없이 지금 주소를 그대로 쓴다.
 // 서버가 503 이면 메모 링크로 대신 만들지 않는다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -102,7 +102,7 @@ test('#3063 5.1 영상만: 연결층이 mode video 로 만들고, 받은 응답�
   const memoId = await a.api.shareTree(key);
   assert.match(memoId, /^[\w-]{20,64}$/);
   for (const row of [...posts(a.sent, memoFrom, '/api/shares/preview'), ...posts(a.sent, memoFrom, '/api/shares')]) {
-    assert.equal(Object.hasOwn(row.body, 'mode'), false, '메모도 함께는 방식을 보내지 않는다');
+    assert.equal(Object.hasOwn(row.body, 'mode'), false, '속마음도 함께는 방식을 보내지 않는다');
   }
   const againFrom = a.sent.length;
   assert.equal(await a.api.shareTree(key), memoId, '이미 있는 메모 링크를 그대로 쓴다');
@@ -150,7 +150,7 @@ function commentPaths(sent, from) {
   return sent.slice(from).filter((row) => row.path.includes('/comments')).map((row) => row.path);
 }
 
-test('#3063 영상만 링크만 있을 때 메모도 함께는 그 링크를 다시 쓰지 않고, 둘 다 있으면 각 방식을 다시 연다', async (t) => {
+test('#3063 영상만 링크만 있을 때 속마음도 함께는 그 링크를 다시 쓰지 않고, 둘 다 있으면 각 방식을 다시 연다', async (t) => {
   const server = await startV5Server({ root: ROOT + 'public' });
   t.after(() => server.close());
   const a = await boot(server.origin);
@@ -169,7 +169,7 @@ test('#3063 영상만 링크만 있을 때 메모도 함께는 그 링크를 다
 
   const memoFrom = a.sent.length;
   const memoId = await a.api.shareTree(key);
-  assert.notEqual(memoId, videoId, '메모도 함께는 영상만 링크를 돌려주지 않는다');
+  assert.notEqual(memoId, videoId, '속마음도 함께는 영상만 링크를 돌려주지 않는다');
   const memoPosts = [...posts(a.sent, memoFrom, '/api/shares/preview'), ...posts(a.sent, memoFrom, '/api/shares')];
   assert.equal(memoPosts.length >= 1, true);
   assert.equal(memoPosts.every((row) => !Object.hasOwn(row.body, 'mode')), true, '메모 링크는 방식을 보내지 않는다');
@@ -183,7 +183,7 @@ test('#3063 영상만 링크만 있을 때 메모도 함께는 그 링크를 다
   assert.equal(await a.api.shareTree(key), memoId, '살아 있는 메모 링크를 그대로 쓴다');
   assert.equal(posts(a.sent, againFrom, '/api/shares').length, 0);
   assert.equal(await a.api.shareTree(key, 'video'), videoId, '살아 있는 영상만 링크를 그대로 준다');
-  assert.equal(await a.api.shareTree(key), memoId, '둘 다 있을 때 메모도 함께를 다시 열면 메모 링크다');
+  assert.equal(await a.api.shareTree(key), memoId, '둘 다 있을 때 속마음도 함께를 다시 열면 메모 링크다');
 
   const listedBoth = await listedTrees(a);
   assert.equal(listedBoth.length, 1);
@@ -336,9 +336,9 @@ test('#3063 5.1 공유창: 여는 것만으로는 링크를 만들지 않고, [�
 
   const memo = await loadShare({});
   await memo.Share.open(treeOf({ memoOpen: true }));
-  assert.deepEqual(memo.calls, [], '메모도 함께도 여는 것만으로는 만들지 않는다');
+  assert.deepEqual(memo.calls, [], '속마음도 함께도 여는 것만으로는 만들지 않는다');
   await memo.click('link');
-  assert.deepEqual(memo.calls.at(-1), ['tree-1'], '메모도 함께는 지금처럼 방식 없이 만든다');
+  assert.deepEqual(memo.calls.at(-1), ['tree-1'], '속마음도 함께는 지금처럼 방식 없이 만든다');
 
   const plain = await loadShare({});
   await plain.Share.open({ key: 'tree-1', mine: true, name: '글 없는 트리', moments: [{ momentKey: 'aaaaaaaaaaa', out: false, memo: '' }] });
@@ -378,7 +378,7 @@ test('#3063 5.1 공유창: 여는 것만으로는 링크를 만들지 않고, [�
   await memoUi.click('link');
   assert.equal(memoUi.Share.shareId, memoId);
   await memoUi.click('revoke');
-  assert.deepEqual(memoUi.revoked, [memoId], '메모도 함께를 보고 있으면 그 링크만 취소한다');
+  assert.deepEqual(memoUi.revoked, [memoId], '속마음도 함께를 보고 있으면 그 링크만 취소한다');
 });
 
 test('#3213 나만 보기는 일반·영상 주소를 동시에 닫고 다시 공유하면 다른 주소를 준다', async (t) => {

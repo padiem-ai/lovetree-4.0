@@ -1,4 +1,4 @@
-// #3213 07·01-1 찾기: 머리줄의 돋보기와 /v51/find. 화면은 확정 디자인(v7.12)의 찾기 그대로이고, 찾는 말과 내 메모가 새지 않는지 본다.
+// #3213 07·01-1 찾기: 머리줄의 돋보기와 /v51/find. 화면은 확정 디자인(v7.12)의 찾기 그대로이고, 찾는 말과 내 속마음가 새지 않는지 본다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { startV5Server, SITE, VIDEO, REQUIRE, page, device, auditHitOwners } from './helpers/v5-server-2840.mjs';
@@ -23,7 +23,7 @@ async function start(t, opt = {}) {
   return { server, browser };
 }
 
-test('#3213 07 찾기: 돋보기를 누르면 바로 쓸 수 있고, 내 것은 바로·공개된 것은 뒤에 나오며, 찾는 말은 주소와 기록에 없고 내 메모는 어떤 요청에도 없다(390·768·1366)', OPT, async (t) => {
+test('#3213 07 찾기: 돋보기를 누르면 바로 쓸 수 있고, 내 것은 바로·공개된 것은 뒤에 나오며, 찾는 말은 주소와 기록에 없고 내 속마음는 어떤 요청에도 없다(390·768·1366)', OPT, async (t) => {
   const { server, browser } = await start(t);
   const me = await device(browser, server.origin, { width: 390 }), { p } = me;
   await save(p, '내 바다', [row('a-find-0001', '모래사장', SECRET), row('a-find-0002', '갈매기')]);
@@ -39,10 +39,10 @@ test('#3213 07 찾기: 돋보기를 누르면 바로 쓸 수 있고, 내 것은 
     sent.length = 0; await p.keyboard.type('등대');
     await p.waitForFunction(() => document.querySelector('#brBody .finds b')?.textContent === '모래사장', null, { timeout: 5000 });
     await p.waitForFunction(() => [...document.querySelectorAll('#brBody .findPic b')].some((b) => b.textContent === '등대 앞에서'), null, { timeout: 8000 });
-    assert.deepEqual((await seen(p))['순간'].slice(0, 2), ['모래사장', '등대 앞에서'], width + ': 내 메모에서 찾은 것이 먼저, 공개된 것은 뒤');
+    assert.deepEqual((await seen(p))['순간'].slice(0, 2), ['모래사장', '등대 앞에서'], width + ': 내 속마음에서 찾은 것이 먼저, 공개된 것은 뒤');
     await p.waitForTimeout(500);
     const ask = sent.filter((x) => x.url.includes('/api/public/moment-search')); assert.deepEqual(ask.map((x) => JSON.parse(x.body)), [{ words: ['등대'] }], width + ': 치는 동안에는 보내지 않고 본문으로 한 번');
-    for (const x of sent) { assert.equal((x.url + x.body).includes(SECRET), false, width + ': 내 메모가 요청에 없다 ' + x.url); assert.equal(x.url.includes('등대'), false, width + ': 찾는 말이 주소에 없다'); }
+    for (const x of sent) { assert.equal((x.url + x.body).includes(SECRET), false, width + ': 내 속마음가 요청에 없다 ' + x.url); assert.equal(x.url.includes('등대'), false, width + ': 찾는 말이 주소에 없다'); }
     assert.deepEqual(await p.evaluate((from) => [location.href.includes('%'), location.search, history.length - from, JSON.stringify(history.state).includes('등대'), Object.entries({ ...localStorage, ...sessionStorage }).some(([k, v]) => k !== 'lt72.finds.tester_a' && v.includes('"등대"'))], from), [false, '', 2, false, false], width + ': 주소와 기록에 찾는 말이 없고, 저장은 이 회원의 최근 찾은 말 하나뿐이다');
     await p.waitForFunction(() => localStorage.getItem('lt72.finds.tester_a') === '["등대"]', null, { timeout: 5000 });
     for (const within of ['#homeTop', '#browse']) { const a = await p.evaluate(auditHitOwners, { within }); assert.deepEqual([a.misses, a.small, a.overlaps, a.overflowX > 0], [[], [], [], false], width + ' ' + within + ': 누름 칸·넘침'); }

@@ -475,7 +475,7 @@ test('#3063 5.1 달력·메모 한 줄·서른 순간: 일째와 그날 첫 영�
   await p.evaluate((day) => { const root = document.getElementById('treeShape').querySelector('.limeBox').shadowRoot; [...root.querySelectorAll('.cd.has')].find((x) => x.dataset.day === day).click(); }, two.day);
   await p.waitForFunction(() => TreePage.at === 1, null, { timeout: 4000 });
 
-  // 메모 한 줄 떼기: 줄마다 [떼기]가 있고, [되돌리기]를 누르면 글·초 표시·떼어 둔 메모가 모두 처음 그대로다.
+  // 메모 한 줄 떼기: 줄마다 [떼기]가 있고, [되돌리기]를 누르면 글·초 표시·떼어 둔 속마음가 모두 처음 그대로다.
   await p.waitForTimeout(150);
   if (await p.locator('#bigPop:not([hidden]) .bpX').count()) await p.locator('#bigPop .bpX').click();
   await leafSmall(p);
@@ -494,7 +494,7 @@ test('#3063 5.1 달력·메모 한 줄·서른 순간: 일째와 그날 첫 영�
   const back = await extras(key);
   assert.deepEqual([back.moments['cal-m-1'].memo, back.moments['cal-m-1'].ticks.length, back.loose.length], ['첫 줄\n둘째 줄', 2, 0], '취소하면 서버 글도 처음 그대로다');
 
-  // 저장 실패: 원래 글이 남고 떼어 둔 메모도 생기지 않는다.
+  // 저장 실패: 원래 글이 남고 떼어 둔 속마음도 생기지 않는다.
   const failPut = (route) => route.request().method() === 'PUT' ? route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: { code: 'unavailable', message: 'no' } }) }) : route.continue();
   await dev.ctx.route('**/api/v5/tree-extras*', failPut);
   await p.locator('#paperSlot li :is(.off,.ltOff)').first().click();
@@ -506,19 +506,19 @@ test('#3063 5.1 달력·메모 한 줄·서른 순간: 일째와 그날 첫 영�
   const still = await extras(key);
   assert.deepEqual([still.moments['cal-m-1'].memo, still.loose.length], ['첫 줄\n둘째 줄', 0], '서버도 그대로다');
 
-  // 한 줄 떼어서 다른 순간에 붙이기: 노란 단추 [떼어 둔 메모] 안의 [여기에 붙이기]·[지우기]로 붙인다.
+  // 한 줄 떼어서 다른 순간에 붙이기: 노란 단추 [떼어 둔 속마음] 안의 [여기에 붙이기]·[지우기]로 붙인다.
   await p.locator('#paperSlot li :is(.off,.ltOff)').first().click();
   await p.waitForFunction(() => TreePage.tree.loose.length === 1, null, { timeout: 5000 });
   await p.evaluate(() => TreePage.show('cal-m-2'));
   await p.locator('#trayTab').click();
   await p.locator('#trayList .tnote').waitFor({ timeout: 4000 });
   const trayBtns = await p.locator('#trayList .tnActs button').evaluateAll((l, f) => { const reach = new Function('return ' + f)(); return l.map((b) => [b.textContent, ...reach(b).slice(2)]); }, String(reach));
-  assert.deepEqual(trayBtns.map((x) => x[0]), ['여기에 붙이기', '지우기'], '떼어 둔 메모에 [여기에 붙이기]·[지우기]가 있다');
-  assert.ok(trayBtns.every((x) => x[1] >= 43.5 && x[2] >= 43.5), '떼어 둔 메모 단추 44px: ' + JSON.stringify(trayBtns));
+  assert.deepEqual(trayBtns.map((x) => x[0]), ['여기에 붙이기', '지우기'], '떼어 둔 속마음에 [여기에 붙이기]·[지우기]가 있다');
+  assert.ok(trayBtns.every((x) => x[1] >= 43.5 && x[2] >= 43.5), '떼어 둔 속마음 단추 44px: ' + JSON.stringify(trayBtns));
   await p.locator('#trayList .tnActs .stickHere').click();
   await p.waitForFunction(() => TreePage.tree.loose.length === 0 && TreePage.tree.moments[1].memo === '첫 줄', null, { timeout: 5000 });
   const stuck = await extras(key);
-  assert.deepEqual([stuck.loose.length, stuck.moments['cal-m-2'].memo, stuck.moments['cal-m-1'].memo], [0, '첫 줄', '둘째 줄'], '붙이면 떼어 둔 메모가 비고 그 순간 글이 된다');
+  assert.deepEqual([stuck.loose.length, stuck.moments['cal-m-2'].memo, stuck.moments['cal-m-1'].memo], [0, '첫 줄', '둘째 줄'], '붙이면 떼어 둔 속마음가 비고 그 순간 글이 된다');
 
   // 360·390·768·1366: 달력·메모 화면이 넘치지 않고 새로 만든 누름 칸이 44px 이상이다.
   const fails = [];
@@ -533,7 +533,7 @@ test('#3063 5.1 달력·메모 한 줄·서른 순간: 일째와 그날 첫 영�
     });
     if (calCheck.overflow > 1 || calCheck.canvas > 1 || !calCheck.inside || !/일째$/.test(calCheck.head)) fails.push([width + ' 달력', calCheck]);
     await p.evaluate(() => TreePage.show('cal-m-1'));
-    if (width <= 760) {      // 휴대폰은 속마음 칸에서 커서가 있는 줄을 떼고, 떼어 둔 메모는 창으로 연다
+    if (width <= 760) {      // 휴대폰은 속마음 칸에서 커서가 있는 줄을 떼고, 떼어 둔 속마음는 창으로 연다
       await press51(p, '#pkBar [data-k=memo]'); await p.locator('#pkNote textarea').waitFor(); const tear = p.locator('#pkNote .pkTear'), box = await tear.evaluate(reach); assert.ok(box[2] >= 43.5 && box[3] >= 43.5 && box[1] <= width, width + ' [떼기] ' + JSON.stringify(box));
       const text = await p.locator('#pkNote textarea').inputValue(); await tear.click(); await p.waitForFunction(() => TreePage.tree.loose.length === 1 && document.querySelector('#pkNote textarea').value === '', null, { timeout: 5000 });
       await p.locator('#pkNote .pkTray').click(); await p.locator('#pkFeelBox.tray .tnote').waitFor(); const acts = await p.locator('#pkFeelBox.tray .tnActs button').evaluateAll((l) => l.map((b) => [b.textContent, b.offsetWidth >= 44 && b.offsetHeight >= 44])); assert.deepEqual(acts, [['여기에 붙이기', true], ['지우기', true]]);
@@ -550,7 +550,7 @@ test('#3063 5.1 달력·메모 한 줄·서른 순간: 일째와 그날 첫 영�
   }
   assert.deepEqual(fails, [], '네 너비 달력·메모: 넘침 0 · 떼기 단추 44px');
 
-  // 떼어 둔 메모의 [지우기]는 그 메모만 지운다.
+  // 떼어 둔 속마음의 [지우기]는 그 메모만 지운다.
   await p.setViewportSize({ width: 1366, height: 900 });
   await p.evaluate(() => TreePage.show('cal-m-2'));
   await showMemo();
@@ -559,7 +559,7 @@ test('#3063 5.1 달력·메모 한 줄·서른 순간: 일째와 그날 첫 영�
   await p.locator('#trayTab').click();
   await p.locator('#trayList .tnActs .del').click();
   await p.waitForFunction(() => TreePage.tree.loose.length === 0 && TreePage.tree.moments[1].memo === '', null, { timeout: 5000 });
-  assert.equal((await extras(key)).loose.length, 0, '지우면 서버의 떼어 둔 메모도 빈다');
+  assert.equal((await extras(key)).loose.length, 0, '지우면 서버의 떼어 둔 속마음도 빈다');
 
   // 서른 순간 축하: 모으는 동안에는 눌러도 열리지 않고, 30개를 채우면 열리며 점을 누르면 그 순간으로 간다.
   await p.setViewportSize({ width: 1366, height: 900 });

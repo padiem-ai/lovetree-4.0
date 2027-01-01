@@ -73,7 +73,7 @@ test('#3213 33: 남의 트리와 손님 — 구경 중 · 내 걸로 만들기 �
   p.on('response', async (r) => { if (/\/api\//.test(r.url())) got.push(await r.text().catch(() => '')); });
   await open51(seen, SHARE); await p.locator('#treeLike').waitFor();
   assert.equal(got.some((x) => x.includes('나만 보는 메모')), false, '나만 보기 메모는 어떤 답에도 실리지 않는다');
-  assert.deepEqual([await p.locator('#treeRole').innerText(), await p.locator('#treeMine').innerText(), await p.locator('#ghostActs .vLock').allInnerTexts(), await p.locator('#say [data-strip=memo]').isVisible(), await p.locator('#dayStamp').isVisible(), await p.locator('#seeAdd').isVisible()], ['구경 중', '내 걸로 만들기', ['느낌 고르기', '메모 쓰기', '가위 편집', '언제 · 누구'], false, false, false]);
+  assert.deepEqual([await p.locator('#treeRole').innerText(), await p.locator('#treeMine').innerText(), await p.locator('#ghostActs .vLock').allInnerTexts(), await p.locator('#say [data-strip=memo]').isVisible(), await p.locator('#dayStamp').isVisible(), await p.locator('#seeAdd').isVisible()], ['구경 중', '내 걸로 만들기', ['느낌 고르기', '속마음 쓰기', '가위 편집', '언제 · 누구'], false, false, false]);
   for (const q of ['#treeTop', '#see', '#seeTop']) await clean51(seen, '1366 남의 트리 ' + q, q);
   await p.locator('#ghostActs .vLock').nth(1).click(); assert.match(await p.locator('#visitSay').innerText(), /메모는 내 트리에만 쓸 수 있어/); assert.equal(await p.locator('#visitSay .yes').innerText(), '내 걸로 만들기'); await p.keyboard.press('Escape'); assert.equal(await p.locator('#visitSay').count(), 0);
   // 구간은 화면에서만 바뀐다
@@ -586,7 +586,7 @@ test('#44 트리 안내 친구는 자리를 잡기 전에는 초점을 받지 �
   assert.deepEqual(early, [false, false]);
 });
 
-test('#44 메모와 댓글을 저장하면 기존 상태 영역에서 한 번만 알린다', SKIP(90000), async (t) => {
+test('#44 속마음와 댓글을 저장하면 기존 상태 영역에서 한 번만 알린다', SKIP(90000), async (t) => {
   const server = await startV5Server({ root: SITE });
   const browser = await launchV5BrowserWithYouTubeFake(() => chromium.launch({ headless: true }));
   t.after(async () => { await browser.close(); await server.close(); });
