@@ -1008,6 +1008,8 @@ async function http(path,{method='GET',body,retry=true,first=true,headers={},sil
  }
  let commentSlip=null;
  async function comment(p){
+  // 보내기 전에 한 번 거른다(디자인 12판 manners9). 걸리면 까닭을 알리고 보내지 않는다. 못 불러오면 거르지 않는다
+  {try{const m=await import('/v51/manners9.js');if(!await m.gate('comment',{text:String(p.text??'')}))throw fail(422)}catch(e){if(e?.status===422)throw e}}
   await ready();
   const shareId=await shareFor(p.treeKey);
   if(!shareId)throw fail(404);
