@@ -1,5 +1,5 @@
 import {esc,photo} from '/v5/limone/views/kit.js';
-import {mount,wide as pc} from './common.js';
+import {mount,wide as pc,pocket,dragOrder} from './common.js';
 import {calm,nameOf,show,focused,put,busyKeys,PLAY,STOP,PREV,NEXT} from './leaf.js';
 // #3063: 5.1 의 LP(디자인 v7.3 lp.js · lpbig.js). 작은 화면은 판 받침, 전체 화면은 커버를 옆으로 넘겨 보는 것부터.
 //   앞 · 다음은 넘기기만 한다. ▶ 나 가운데 커버를 눌러야 판이 돌고 영상이 나온다. 도는 것과 바늘은 진짜 재생기를 따른다(tree.js 의 --spin · --arm).
@@ -70,13 +70,54 @@ function flow(host,row,covers,at,{pitch,place,pick,hold}){
  return {slide,paint}
 }
 export function draw(host,tree,o){
- const key=tree.key||tree.title,sign=JSON.stringify([key,tree.title,o.mode,!!o.onOrder,tree.items.map(m=>[m.momentKey,m.id,m.label])]);
+ const key=tree.key||tree.title,pk=pocket(o.mode),sign=JSON.stringify([key,tree.title,pk?'pk':o.mode,!!o.onOrder,tree.items.map(m=>[m.momentKey,m.id,m.label,pk?m.memo:0])]);
  host.leave=()=>{host.lpStop?.();host.lpSign='';host.lpSort=false};
+ if(pk){phone(host,tree,o,sign);return}
  if(host.lpSign===sign&&host.querySelector('.lpKeys')){host.lpGo(o.selected||0,o,!!tree.items[o.selected||0]?.out);return}
  host.lpStop?.();
  const had=focused(host);host.lpSign=sign;host.nook=host.esc=null;
  (o.mode==='full'?wide:small)(host,tree,o,had)
 }
+// ---------- 휴대폰의 트리 화면(디자인 11판 lp.js): 판 받침 → 제목과 몇 번째 → 커버 플로우(한 칸 · 31도) ----------
+function phone(host,tree,o,sign){
+ const at=o.selected||0,was=host.lpSign===sign&&host.querySelector('.lpNow')?host.lpAt:undefined;host.lpOpt=o;if(was===at)return;
+ const had=focused(host)&&!!host.getRootNode().activeElement.closest('.covers');host.lpStop?.();host.lpSign=sign;host.lpAt=at;host.lpSort=false;host.nook=host.esc=null;
+ mount(host,tree,o,'lp',({tile,selected,rows,start,n})=>'<div class="deck"><div class="plate"><i></i><div class="disc">'+wax+tile(selected)+'<b></b></div><div class="shine"></div></div>'+ARM+'</div><div class="lpNow"><b>'+esc(rows[selected-start]?.label||'')+'</b><small>'+(selected+1)+' / '+n+'</small></div><div class="covers">'+rows.map((_,i)=>'<div class="cover">'+tile(start+i)+'</div>').join('')+'</div>',
+ ({selected,start,rows,items,n})=>{
+  const opt=()=>host.lpOpt,go=i=>opt().onPick(i),flip=i=>{if(TreePage.tree&&!TreePage.playing)show(items[i]);else go(i)};      // 넘기기만 한다. 판이나 커버를 눌러야 영상이 나온다
+  const row=host.querySelector('.covers'),covers=[...row.children],r=rows.length,goal=selected-start,quick=calm(),disc=host.querySelector('.disc'),plate=host.querySelector('.plate');
+  host.querySelectorAll('[data-pick]').forEach(b=>b.onclick=()=>go(+b.dataset.pick));
+  // 다음 순간: 지금 LP 가 위로 날아가고 새 LP 가 아래에서 올라온다.
+  if(was!==undefined&&items[was]&&!quick){
+   const old=disc.cloneNode(true),pic=old.querySelector('.node');pic.innerHTML=photo(items[was]);pic.tabIndex=-1;pic.removeAttribute('data-pick');old.setAttribute('aria-hidden','true');old.classList.add('old');disc.before(old);
+   plate.classList.add('change');old.animate([{translate:'0 0',rotate:'0deg'},{translate:'0 -190%',rotate:'-16deg'}],{duration:510,easing:'cubic-bezier(.5,0,.8,.4)',fill:'forwards'}).onfinish=()=>old.remove();
+   disc.animate([{translate:'0 200%'},{translate:'0 0'}],{duration:790,delay:200,easing:'cubic-bezier(.18,.78,.18,1)',fill:'backwards'}).onfinish=()=>plate.classList.remove('change')
+  }
+  arm(host,()=>go(selected));
+  // 소리를 바꾸는 동안만 크기를 숫자로 보여 준다
+  {const vol=host.querySelector('.lpVol'),word=document.createElementNS('http://www.w3.org/2000/svg','text');word.setAttribute('x','130');word.setAttribute('y','97');vol.append(word);let hush=0;const heard=()=>{if(!vol.isConnected){document.removeEventListener('ltvolume',heard);return}word.textContent=Volume.now;clearTimeout(hush);hush=setTimeout(()=>{word.textContent=''},1200)};document.addEventListener('ltvolume',heard)}
+  host.lit=(_,playing)=>host.querySelector('.swing')?.setAttribute('aria-checked',String(!!playing));host.lit(false,TreePage.playing);
+  let pos=goal,raf=0,moved=false,lock=0;host.lpStop=()=>cancelAnimationFrame(raf);
+  const paint=()=>covers.forEach((el,i)=>{const d=i-pos,a=Math.abs(d),s=el.style;s.visibility=a>6.5?'hidden':'';s.transform='translateX('+(d*62+Math.sign(d)*Math.min(1,a)*14)+'%) translateZ('+-Math.min(6,a)*.4*el.offsetWidth+'px) rotateY('+-clamp(d,-2,2)*31+'deg) scale('+(1-Math.min(6,a)*.05)+')';s.zIndex=90-Math.round(a*9);s.opacity=a>4.5?Math.max(0,6-a):1});
+  const slide=(to,ms=420)=>{const from=pos,t0=performance.now();cancelAnimationFrame(raf);const step=now=>{if(!row.isConnected)return;const t=Math.min(1,(now-t0)/(quick?1:ms));pos=from+(to-from)*(1-(1-t)**4);paint();if(t<1)raf=requestAnimationFrame(step);else{opt().hold(false,true);if(to!==goal)flip(start+to)}};raf=requestAnimationFrame(step)};
+  if(was!==undefined&&was>=start&&was<start+r){pos=was-start;paint();slide(goal,600)}else paint();
+  host._ro?.disconnect();host._ro=new ResizeObserver(paint);host._ro.observe(row);
+  // 커버를 꾹 눌렀다 끌면 순서가 바뀌고, 그냥 밀면 넘어간다
+  dragOrder(row,'[data-pick]',{items,order:o.onOrder,hold:o.hold,press:true});
+  row.onpointerdown=e=>{
+   if(e.button||r<2||e.target.closest('.slip'))return;const x0=e.clientX,from=pos,one=covers[0].offsetWidth*.62;moved=false;
+   const end=()=>{row.onpointermove=row.onpointerup=row.onpointercancel=null;if(moved)slide(clamp(Math.round(pos),0,r-1))};
+   row.onpointermove=e=>{if(!e.buttons){end();return}const dx=e.clientX-x0;if(!moved){if(Math.abs(dx)<7)return;moved=true;cancelAnimationFrame(raf);opt().hold(true);try{row.setPointerCapture(e.pointerId)}catch{}}pos=clamp(from-dx/one,-.4,r-.6);paint()};
+   row.onpointerup=row.onpointercancel=end
+  };
+  row.addEventListener('click',e=>{if(moved){e.stopPropagation();moved=false}},true);
+  row.addEventListener('wheel',e=>{e.preventDefault();const now=performance.now();if(now<lock||Math.abs(e.deltaY+e.deltaX)<8)return;lock=now+850;const to=clamp(Math.round(pos)+Math.sign(e.deltaY+e.deltaX),0,r-1);if(to!==Math.round(pos)){opt().hold(true);slide(to)}},{passive:false});
+  // 판을 옆으로 밀면 앞뒤 순간
+  const near=d=>{const to=opt().nextOf?.(selected,d)??selected+d;if(to>=0&&to<n)flip(to)};
+  plate.style.touchAction='pan-y';let swiped=false;plate.addEventListener('click',e=>{if(swiped)e.stopPropagation()},true);
+  plate.onpointerdown=e=>{if(e.button)return;const x0=e.clientX,up=ev=>{removeEventListener('pointerup',up,true);removeEventListener('pointercancel',up,true);const dx=ev.clientX-x0;if(ev.type!=='pointerup'||Math.abs(dx)<48)return;swiped=true;setTimeout(()=>{swiped=false},80);near(dx<0?1:-1)};addEventListener('pointerup',up,true);addEventListener('pointercancel',up,true)};
+  host.onkeydown=e=>arrows(e,near);if(had)put(covers[goal]?.querySelector('.node'))
+ })}
 // ---------- 작은 화면: 판 받침 ----------
 function small(host,tree,o,had){
  host.lpSort=false;
