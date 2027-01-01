@@ -327,7 +327,7 @@ test('#3135 5.1 나의 공간: 내 트리마다 공개·나만 보기, 못 읽�
   server.visibilityRepo.set = baseSet;
 });
 
-test('#3213 공유 창과 받은 링크: 차례는 그림 · 글 · 메모 한 줄 · 앱이고, 그림은 영상 사진과 보드 글 없이 모양대로 그리며, 받은 트리는 소리 없이 돌고 누구의 메모인지 적는다(390·1366)', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
+test('#3213 공유 창과 받은 링크: 차례는 그림 · 글 · 메모 한 줄 · 앱이고, 그림은 영상 사진과 보드 글 없이 모양대로 그리며, 받은 트리는 누른 뒤 돌고 누구의 메모인지 적는다(390·1366)', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
   const server = await startV5Server({ root: SITE }), browser = await launchBrowser();
   t.after(async () => { await browser.close(); await server.close(); });
   for (const width of [390, 1366]) {
@@ -344,12 +344,12 @@ test('#3213 공유 창과 받은 링크: 차례는 그림 · 글 · 메모 한 �
     const plain = await copied(); await p.evaluate(() => { window.__copy = ''; });
     await p.locator('#shareBare button[value=memo]').click(); await p.waitForFunction(() => !document.getElementById('share').classList.contains('busy') && document.querySelector('#shareBare [value=memo]').getAttribute('aria-pressed') === 'true', null, { timeout: 15000 });
     const memo = await copied();
-    // 받은 사람: 처음부터 소리 없이 돌고 [소리 켜기]가 있다. 움직임 줄이기와 내 트리에서는 멈춘 그림이다
+    // 받은 사람: 처음에는 멈춘 그림이고 누르면 소리와 함께 돈다. 움직임 줄이기와 내 트리에서도 멈춘 그림이다
     const b = await device(browser, server.origin, { width, as: 'subject-b' }), q = b.p, up = () => q.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree, null, { timeout: 20000 }), tab = () => q.locator('#say [data-strip=memo]').innerText();
     await b.go(plain); await up(); await q.waitForTimeout(500); assert.equal(await q.evaluate(() => TreePage.playing), false, width + ' 움직임 줄이기'); assert.equal(await tab(), '속마음');
-    await q.emulateMedia({ reducedMotion: 'no-preference' }); await b.go('/v51/'); await b.go(memo); await up(); await q.waitForFunction(() => TreePage.playing, null, { timeout: 10000 });
-    assert.equal(await q.locator('#seeSound').innerText(), '소리 켜기'); assert.equal(await tab(), 'tester…의 속마음'); await press51(q, '#seeSound');
-    // 소리가 켜지면 [소리 켜기] 단추가 사라진다
+    await q.emulateMedia({ reducedMotion: 'no-preference' }); await b.go('/v51/'); await b.go(memo); await up(); await q.waitForTimeout(3200); assert.equal(await q.evaluate(() => TreePage.playing), false, width + ' 받은 트리도 누르기를 기다린다');
+    assert.equal(await tab(), 'tester…의 속마음'); await press51(q, '#seeStill'); await q.waitForFunction(() => TreePage.playing && !TreePage.quiet, null, { timeout: 10000 });
+    // 소리와 함께 시작하면 [소리 켜기] 단추는 없다
     assert.deepEqual([await q.locator('#seeSound').isVisible() && await q.locator('#seeSound').innerText(), await q.evaluate(() => TreePage.playing)], [false, true]);
     await q.addInitScript(() => Object.defineProperty(navigator, 'connection', { configurable: true, value: { saveData: true } })); await b.go('/v51/'); await b.go(plain); await up(); await q.waitForTimeout(500); assert.equal(await q.evaluate(() => TreePage.playing), false, width + ' 자료 아끼기');
     await p.emulateMedia({ reducedMotion: 'no-preference' }); await a.go('/v51/tree?t=' + encodeURIComponent(key)); await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree, null, { timeout: 20000 }); await p.waitForTimeout(500); assert.equal(await p.evaluate(() => TreePage.playing), false, width + ' 내 트리');
