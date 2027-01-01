@@ -17,6 +17,7 @@ html.pkOnly :is(#homeTop,#menu,#limoBall,#limoSay){display:none!important}
 #pkCard .pcShot{position:absolute;inset:0;width:100%;height:100%;border-radius:inherit;overflow:hidden}#pkCard .pcShot img{display:block;width:100%;height:100%;object-fit:cover}#pkCard .pcShot b{position:absolute;left:50%;top:50%;translate:-50% -50%;display:grid;place-items:center;width:58px;height:58px;padding-left:4px;box-sizing:border-box;border-radius:50%;background:#000a;color:#fff;font-size:22px}#pkCard .pcShot[hidden],#pkCard.lit .pcShot,#pkCard:not(.pen,.film) .pcShot b{display:none}
 .pcSlot{position:absolute;inset:0;border-radius:inherit;overflow:hidden;visibility:hidden}#pkCard:is(.lit,.film):not(.off) .pcSlot,.pkLie #pkCard:not(.off) .pcSlot{visibility:visible}#pkCard:not(.lit) .pcSlot:empty{visibility:hidden}.pcSlot :is(iframe,.ltMediaView,video){position:absolute;inset:0;width:100%!important;height:100%!important;border:0}
 .pkLie #pkCard{border-radius:14px;overflow:hidden}
+#treePage.pkLie:is([data-pkkind=lp],[data-pkkind=statue],[data-pkkind=wall]) #pkCard{border-radius:0}
 
 /* ---------- 트리 · 이야기 ---------- */
 html body #myhome #treePage#treePage.pkInn{position:fixed;inset:0;z-index:30;display:flex;flex-direction:column;gap:0;margin:0;padding:0 0 max(8px,env(safe-area-inset-bottom,0px));overflow:hidden;background:var(--bg);--safeTop:env(safe-area-inset-top,0px)}
