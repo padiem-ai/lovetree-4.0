@@ -254,7 +254,7 @@ function make(id,from=null){
  if(hooks.make?.(id,from))return;      // #3213 네 걸음 창(make51.js)
  const g=catalog.get(id);if(!g)return LT.toast(T('playNotFound'));
  if(!Store.nick)return LT.login();
- // 러비톡(둘이서 방)·영상 퀴즈(문제 만들기)는 5 에 내 순간으로 하는 판이 없다 — 그 놀이를 그대로 연다.
+ // 둘이서 방 놀이·영상 퀴즈(문제 만들기)는 5 에 내 순간으로 하는 판이 없다 — 그 놀이를 그대로 연다.
  if(pairs.includes(id)||id==='v')return open(id);
  const mine=Store.trees.filter(t=>t.moments&&t.moments.some(canPlay));
  if(!mine.length){shut();return Composer.open({fresh:true})}
