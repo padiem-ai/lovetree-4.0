@@ -67,7 +67,7 @@ function raise(style){
  else if(!history.state?.arcade)history.pushState({inside:true,arcade:true,...(history.state?.from?{from:history.state.from}:{})},'',location.pathname+location.search);
  LT.quiet();modal.className=style;if(!modal.open)modal.showModal()
 }
-function halt(){bye();clearInterval(poll);++scene;hook=null;film?.drop();film=null;shown='';set?.stop();set=null;makePlayer.cool?.();hooks.remakeStop?.()}
+function halt(){closeRoomHow(false);bye();clearInterval(poll);++scene;hook=null;film?.drop();film=null;shown='';set?.stop();set=null;makePlayer.cool?.();hooks.remakeStop?.()}
 const shutButton='<button class="circle exit" aria-label="'+T('close')+'">'+icon('close')+'</button>';
 function pop(content,style=''){
  const room=inRoom;inRoom='';halt();inRoom=room;panel.innerHTML=shutButton+content;$('.exit').onclick=leave;raise(style);modal.scrollTop=0
@@ -178,7 +178,24 @@ const brief=m=>{const hit=m.hit||m.start||0,long=(m.end||0)-(m.start||0);if(!m.w
 // ---------- #3000 묶음 E(수정목록 ④): 놀이별 안내 ----------
 // 놀이마다 처음 열 때 한 번, [?] 단추로 다시 본다(이 브라우저에 놀이별로 기억).
 const guideKey=id=>'tpl.'+id;
+let roomHow=null;
+function closeRoomHow(restore=true){
+ const w=roomHow;if(!w)return;roomHow=null;w.close?.();
+ if(w.slot)w.slot.style.visibility=w.visibility;
+ if(restore&&w.mark===scene&&w.game===now&&w.film===film&&modal.open&&w.playing){film?.resume();updateFilmPlay()}
+}
+async function openRoomHow(){
+ if(roomHow||!modal.open)return;Guide.close();
+ const slot=set?.film,w={mark:scene,game:now,film,slot,visibility:slot?.style.visibility||'',playing:!!film?.playing()};
+ roomHow=w;film?.pause();if(slot)slot.style.visibility='hidden';
+ try{
+  const {prepare}=await import('./howroom51.js'),show=await prepare();
+  if(roomHow!==w||!modal.open||scene!==w.mark){if(roomHow===w)closeRoomHow(false);return}
+  w.close=show({done:()=>closeRoomHow(true)});
+ }catch{if(roomHow===w){closeRoomHow(true);LT.toast(T('pleaseTryAgain'))}}
+}
 function openGuide(id){
+ if(id==='talk'&&Lang.now==='ko')return void openRoomHow();
  if(typeof Guide==='undefined'||!modal.open)return;
  Guide.play(guideKey(id),modal,{at:()=>{const list=$$('#panel .answers button:not(:disabled)');return list.length?list[Math.min(list.length-1,1)]:($('#panel .answers button')||null)}});seatGuide();
 }
@@ -638,7 +655,7 @@ async function two(g,key='',mine=[],of=''){
    if($('#alter'))$('#alter').onclick=()=>ownRoom(spec,v.key);
    const token=scene,typed=$('#panel input[type=text]');let busy=false;
    // 놀이별 안내: 둘이 하는 놀이도 처음 한 번만(방을 만든 사람에게).
-   if(!key&&typeof Guide!=='undefined'&&!Guide.seen(guideKey(spec.id))&&!Guide.on)setTimeout(()=>{if(modal.open&&now===r&&!Guide.on)openGuide(spec.id)},420);
+   if(!key&&(spec.id!=='talk'||Lang.now!=='ko')&&typeof Guide!=='undefined'&&!Guide.seen(guideKey(spec.id))&&!Guide.on)setTimeout(()=>{if(modal.open&&now===r&&!Guide.on)openGuide(spec.id)},420);
    $('#invite').onclick=async()=>{await LT.copy(location.origin+'/v51/room?k='+v.key);const b=$('#invite');if(!b)return;const was=b.innerHTML;b.innerHTML=icon('check')+' '+esc(T('copied2'));b.classList.add('told');setTimeout(()=>{b.innerHTML=was;b.classList.remove('told')},2200)};
    $$('#panel [data-option]').forEach(b=>b.onclick=()=>{const text=typed.value;refresh(v,+b.dataset.option);$('#panel input[type=text]').value=text});
    async function send(item,label,end=false){
@@ -653,11 +670,11 @@ async function two(g,key='',mine=[],of=''){
      if($('#done'))$('#done').onclick=async()=>{const label=$('#done').textContent;if(spec.id==='duel')await thud();send(null,label,true)}
    }
    poll=setInterval(async()=>{
-     if(busy||hush||document.hidden)return;
+     if(busy||hush||roomHow||document.hidden)return;
      let u=null,code='';
      let out=false;
      try{u=await call({key:v.key})}catch(e){code=String(e?.code||'');out=e?.status===401||String(e?.message||'')==='401'}
-     if(scene!==token||busy||hush)return;
+     if(scene!==token||busy||hush||roomHow)return;
      if(out)return loginGate();      // 방에 있는 동안 로그아웃됐다: 더 묻지 않고 로그인 안내에 멈춘다
      if(!u){
        // #3034 1): 상대가 나가 방이 닫히면 새로고침 없이 바로 안내한다.
