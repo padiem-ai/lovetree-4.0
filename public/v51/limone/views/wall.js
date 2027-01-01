@@ -15,11 +15,11 @@ const SET=(()=>{let v={};try{v=JSON.parse(localStorage.getItem('lt.wallSet')||'{
 const keepSet=()=>{try{localStorage.setItem('lt.wallSet',JSON.stringify(SET))}catch{}};
 export function draw(host,tree,o){
  const items=tree.items,n=items.length,sel=Math.max(0,Math.min(n-1,o.selected||0)),cast=!!o.cast&&!pocket(o.mode);      // 휴대폰의 트리 화면에서는 재생기가 벽 밖의 카드에 있다(pocket51.js)
- const start=n>MOST?Math.min(n-MOST,Math.floor(sel/MOST)*MOST):0,full=o.mode==='full',base=Math.min(MOST,n),LITE=!!window.Motion?.phone,count=full?Math.max(base,Math.min(MOST,SET.count)):base;      // LITE: 휴대폰은 가볍게 그린다(디자인 11판 wall.js). 카드 수는 ⚙ 설정대로 둔다
- const pcw=wide(),sign=[tree.key||tree.title,n,items.map(m=>m.momentKey).join(),o.mode,cast,start,count,pcw].join('|');      // pcw: 폭 761px 이상(디자인 v7.12) — [배경 · 모양] · [한눈에 보기] · [화면 가득]
+ const start=n>MOST?Math.min(n-MOST,Math.floor(sel/MOST)*MOST):0,full=o.mode==='full',base=Math.min(MOST,n),pk=pocket(o.mode),LITE=pk||!!window.Motion?.phone,count=pk?Math.min(base,n>MOST?30:Math.max(18,Math.min(24,base)))||base:full?Math.max(base,Math.min(MOST,SET.count)):base;      // LITE: 휴대폰은 가볍게 그린다(디자인 11판 wall.js). 휴대폰은 11판의 가벼운 배치를 쓴다. 같은 순간을 되풀이하지 않는다
+ const pcw=wide(),bar=pcw||pk,sign=[tree.key||tree.title,n,items.map(m=>m.momentKey).join(),o.mode,cast,start,count,pcw,pk].join('|');      // pcw: 폭 761px 이상(디자인 v7.12) — [배경 · 모양] · [한눈에 보기] · [화면 가득]. 휴대폰의 트리 화면(pk)에는 앞의 둘(디자인 11판)
  const live=host._wall;if(live&&live.sign===sign&&live.alive()){live.opt=o;live.pick(sel);return}
  live?.stop();
- host.className='shape wall sphereWall '+(o.mode||'small')+(cast?' cast':'')+(o.onLook?' can':'');
+ host.className='shape wall sphereWall '+(o.mode||'small')+(cast?' cast':'')+(o.onLook?' can':'')+(pk?' pocketWall':'');
  host.innerHTML='<div class="canvas"><div class="stage"><div class="sphere">'+Array.from({length:count},(_,k)=>{const i=start+k%base,m=items[i];return '<button class="node'+(m.vertical?' tall':'')+'" data-i="'+i+'" aria-label="'+esc(m.label||T('nthMoment',i+1))+'"><span class="media">'+photo(m)+'</span></button>'}).join('')+'</div></div><div class="stuck">'+lemon(tree.characterId||0)+'</div></div>';
  const area=host.querySelector('.canvas'),stage=host.querySelector('.stage'),nodes=[...host.querySelectorAll('.node')].map((el,k)=>({el,k,i:start+k%base,depth:0}));
  const vector=(i,c)=>{const golden=Math.PI*(3-Math.sqrt(5)),y=1-(i/Math.max(1,c-1))*2,ring=Math.sqrt(Math.max(0,1-y*y)),theta=golden*i+i*.031;return {x:Math.cos(theta)*ring,y,z:Math.sin(theta)*ring}};
@@ -27,14 +27,15 @@ export function draw(host,tree,o){
  let yaw=keep.yaw,pitch=keep.pitch,flatK=0,targetYaw=yaw,targetPitch=pitch,idle=0,selected=-1,hovered=false,dragging=false,moved=false,pid=null,sx0=0,sy0=0,lx=0,ly=0,vX=0,vY=0,down=-1,frame=0,raf=0,dead=false,settle=0,pausedByMe=false,boxOpen=false,fallback=false,shiftCx=null,tuneDirty=true,cardAt='';
  const slot=document.createElement('div');slot.className='slot';
  // 조절 칸(처음엔 닫힘): ⚙ 를 누르면 열린다
- const tune=document.createElement('div');tune.className='wallTune';tune.innerHTML=(pcw?'<span class="wtRow"><button type="button" class="wtOpen">'+T('wallLook')+'</button><button type="button" class="wtFlat"></button>'+(full&&document.fullscreenEnabled?'<button type="button" class="wtFill">'+T('wallFill')+'</button>':'')+'</span>':'<button type="button" class="wtOpen" aria-label="'+T('wallTune')+'">⚙</button>')+'<button type="button" class="wtPal">'+lemon(tree.characterId||0)+'<b>'+T('wallTry')+'</b></button><div class="wtBox" hidden><div class="wtBgs">'+BGS.map(([k,bg],i)=>'<button type="button" data-bg="'+i+'" aria-label="'+nameBg(k)+'" title="'+nameBg(k)+'" style="--sw:'+bg+'"></button>').join('')+'</div>'
+ const tune=document.createElement('div');tune.className='wallTune';tune.innerHTML=(bar?'<span class="wtRow"><button type="button" class="wtOpen">'+T('wallLook')+'</button><button type="button" class="wtFlat"></button>'+(pcw&&full&&document.fullscreenEnabled?'<button type="button" class="wtFill">'+T('wallFill')+'</button>':'')+'</span>':'<button type="button" class="wtOpen" aria-label="'+T('wallTune')+'">⚙</button>')+'<button type="button" class="wtPal">'+lemon(tree.characterId||0)+'<b>'+T('wallTry')+'</b></button><div class="wtBox" hidden><div class="wtBgs">'+BGS.map(([k,bg],i)=>'<button type="button" data-bg="'+i+'" aria-label="'+nameBg(k)+'" title="'+nameBg(k)+'" style="--sw:'+bg+'"></button>').join('')+'</div>'
   +[['size',T('wallGap'),60,140],['speed',T('wallSpeed'),0,100],['spread',T('wallSpread'),70,130]].map(([k,l,a,b])=>'<label><span>'+l+'</span><input type="range" data-k="'+k+'" min="'+a+'" max="'+b+'" value="'+SET[k]+'"></label>').join('').replace(/^/,'<div class="wtFull" style="display:'+(full?'grid':'none')+';gap:8px">')+[['count',T('wallCount'),Math.min(base,16),MOST],['corner',T('wallCorner'),0,60],['lit',T('wallLit'),60,130]].map(([k,l,a,b])=>'<label><span>'+l+'</span><input type="range" data-k="'+k+'" min="'+a+'" max="'+b+'" value="'+SET[k]+'"></label>').join('')+'<div class="wtShapes">'+[T('wallShapeLand'),T('wallShapeSquare'),T('wallShapeTall')].map((t,i)=>'<button type="button" data-shape="'+i+'">'+t+'</button>').join('')+'</div></div></div>';
  const openBtn=tune.querySelector('.wtOpen'),palEl=tune.querySelector('.wtPal'),boxEl=tune.querySelector('.wtBox');
  area.append(tune);const bgKey=full?'bg':'sbg';const paintBg=()=>{area.style.background=BGS[SET[bgKey]]?.[1]||'';area.classList.toggle('wallLight',!DARK.includes(SET[bgKey]));area.style.setProperty('--corner',(full?SET.corner:7)+'px');area.style.setProperty('--lit',full?SET.lit/100:1);tune.querySelectorAll('[data-shape]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.shape===SET.shape));tune.querySelectorAll('[data-bg]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.bg===SET[bgKey]))};paintBg();
  tune.addEventListener('pointerdown',e=>e.stopPropagation());tune.addEventListener('wheel',e=>e.stopPropagation());
- {const pal=palEl,say=t=>{pal.lastElementChild.textContent=t;if(typeof Pal!=='undefined')Pal.say(t)},told=()=>{try{return localStorage.getItem('lt.wallTold')==='1'}catch{return false}},flip=e=>{e.stopPropagation();boxEl.hidden=!boxEl.hidden;boxOpen=!boxEl.hidden;if(boxOpen){try{localStorage.setItem('lt.wallTold','1')}catch{}say(T('wallColor'))}tuneDirty=true;placeTune()};const lines=String(T('wallLines')).split('|');let k=0;pal.onclick=e=>{if(!told()&&boxEl.hidden){flip(e);return}e.stopPropagation();say(lines[k++%lines.length])};openBtn.onclick=pcw?e=>{tune.classList.remove('hint');flip(e)}:flip;
-  if(pcw){
-   if(!told()){tune.classList.add('hint');setTimeout(()=>{if(area.isConnected&&!told()&&full&&typeof Pal!=='undefined'&&Pal.layer?.isConnected&&!Pal.layer.hidden){try{localStorage.setItem('lt.wallTold','1')}catch{}Pal.say(T('wallHint'))}},1800)}
+ {const pal=palEl,say=t=>{pal.lastElementChild.textContent=t;if(typeof Pal!=='undefined')Pal.say(t)},told=()=>{try{return localStorage.getItem('lt.wallTold')==='1'}catch{return false}},flip=e=>{e.stopPropagation();boxEl.hidden=!boxEl.hidden;boxOpen=!boxEl.hidden;if(boxOpen){try{localStorage.setItem('lt.wallTold','1')}catch{}say(T('wallColor'))}tuneDirty=true;placeTune()};const lines=String(T('wallLines')).split('|');let k=0;pal.onclick=e=>{if(!told()&&boxEl.hidden){flip(e);return}e.stopPropagation();say(lines[k++%lines.length])};openBtn.onclick=bar?e=>{tune.classList.remove('hint');flip(e)}:flip;
+  if(pk)area.addEventListener('pointerdown',()=>{if(boxEl.hidden)return;boxEl.hidden=true;boxOpen=false;tuneDirty=true});
+  if(bar){
+   if(!told()){tune.classList.add('hint');setTimeout(()=>{if(pk&&area.isConnected&&!told()){pal.lastElementChild.textContent=T('wallHint');tuneDirty=true;return}if(area.isConnected&&!told()&&full&&typeof Pal!=='undefined'&&Pal.layer?.isConnected&&!Pal.layer.hidden){try{localStorage.setItem('lt.wallTold','1')}catch{}Pal.say(T('wallHint'))}},1800)}
    const b=tune.querySelector('.wtFlat'),mark=()=>{b.textContent=T(host.wallFlat?'wallRound':'seeItAll');b.setAttribute('aria-pressed',!!host.wallFlat)};b.onclick=e=>{e.stopPropagation();host.wallFlat=!host.wallFlat;mark()};mark();
    const f=tune.querySelector('.wtFill');if(f)f.onclick=e=>{e.stopPropagation();if(document.fullscreenElement)document.exitFullscreen();else area.requestFullscreen().catch(()=>{})}
   }
@@ -67,7 +68,7 @@ export function draw(host,tree,o){
   // 두 자리를 함께 비킬 데가 없으면 지금 자리만이라도 비킨다. 그럴 데도 없으면 카드가 지나갈 동안 단추를 감추고, 설정이 열려 있으면 재생기를 거둔다(거둔 동안은 처음 모서리)
   const phoneCast=cast&&!pcw;let gp=phoneCast&&fallback?null:free(sel)||free(now);if(!gp&&phoneCast&&boxOpen)fallback=true;
   openBtn.style.visibility=!gp&&phoneCast&&!fallback?'hidden':'';gp||=gc[0];
-  if(!pcw){openBtn.style.left=gp[0]+'px';openBtn.style.top=gp[1]+'px'}const gr=pcw?rel(tune.querySelector('.wtRow')):{l:gp[0],t:gp[1],r:gp[0]+gs,b:gp[1]+gs};
+  if(!bar){openBtn.style.left=gp[0]+'px';openBtn.style.top=gp[1]+'px'}const gr=bar?rel(tune.querySelector('.wtRow')):{l:gp[0],t:gp[1],r:gp[0]+gs,b:gp[1]+gs};
   // 안내 친구: 설정이 열려 있거나 낮은 전체 보기면 접고, 아니면 재생기를 피해 놓는다.
   if(boxOpen||isTight||selEl?.closest('.canvas')?.classList.contains('tight')){palEl.hidden=true}
   else{
@@ -75,7 +76,7 @@ export function draw(host,tree,o){
    for(const [x,y] of pc){if(x<0||y<0||x+pw>W+.5||y+ph>H+.5)continue;const r={l:x,t:y,r:x+pw,b:y+ph};if(hit(r,sel)||hit(r,gr))continue;pp=[x,y];break}
    if(pp){palEl.hidden=false;palEl.style.left=pp[0]+'px';palEl.style.top=pp[1]+'px'}else palEl.hidden=true
   }
-  if(pcw){      // 고르는 칸은 단추 줄 아래에 열리고, 재생기와 겹치는 크기에서만 비켜 앉는다
+  if(bar){      // 고르는 칸은 단추 줄 아래에 열리고, 재생기와 겹치는 크기에서만 비켜 앉는다
    if(boxOpen&&area.classList.contains('tuning'))return;      // 거두었으면 닫을 때까지 그대로
    boxEl.style.cssText='';area.classList.remove('tuning');if(!boxOpen||!cast||!sel)return;
    // 고른 카드는 가운데로 돌아오는 중일 수 있다: 지금 자리와 멈출 자리를 함께 비킨다
@@ -131,23 +132,29 @@ export function draw(host,tree,o){
   if(dead||!area.isConnected){dead=true;return}raf=requestAnimationFrame(render);frame++;
   if(frame%8===0)watch();
   const W=area.clientWidth,H=area.clientHeight;if(!W||!H)return;const tight=full&&cast&&H<480;area.classList.toggle('tight',tight);
-  if(!dragging){targetYaw+=vX;targetPitch-=vY;vX*=.94;vY*=.94;if(!hovered&&!(host.cast?.on)&&!(pcw&&host.wallFlat)&&!(boxOpen&&!pcw&&phoneSmall(me.opt.mode,H)))idle+=.00003*SET.speed}
+  const still=pk&&window.Motion?.calm;
+  if(still){vX=vY=idle=0;yaw=targetYaw;pitch=targetPitch}
+  else if(!dragging){targetYaw+=vX;targetPitch-=vY;vX*=.94;vY*=.94;if(!hovered&&!(host.cast?.on)&&!(bar&&host.wallFlat)&&!(boxOpen&&!pcw&&phoneSmall(me.opt.mode,H)))idle+=.00003*SET.speed}
   yaw+=(targetYaw+idle-yaw)*.075;pitch+=(targetPitch-pitch)*.075;keep.yaw=yaw;keep.pitch=pitch;
-  if(settle&&performance.now()>settle&&Math.hypot(vX,vY)<.002){settle=0;const f=front();if(f&&f.i!==selected){if(autoOff())nav(f.i);else me.opt.onPick?.(f.i)}}
-  const live=!!host.cast?.on,flatTo=pcw&&host.wallFlat?1:0;flatK+=(flatTo-flatK)*.12;if(Math.abs(flatTo-flatK)<.002)flatK=flatTo;
+  if(settle&&performance.now()>settle&&Math.hypot(vX,vY)<.002){settle=0;const f=front();if(f&&f.i!==selected){if((pk&&window.Motion?.calm)||autoOff())nav(f.i);else me.opt.onPick?.(f.i)}}
+  const live=!!host.cast?.on,flatTo=bar&&host.wallFlat?1:0;if(still)flatK=flatTo;else flatK+=(flatTo-flatK)*.12;if(Math.abs(flatTo-flatK)<.002)flatK=flatTo;
   if(LITE&&frame%2&&!dragging)return;      // 휴대폰은 두 장에 한 번 그린다
   // 한눈에 보기: 가장 크게 들어가는 줄 수를 고른다
-  let row=1,cw=0,rh=0;const all=Math.min(count,base);if(flatK>0){const iw=W-32,ih=(full&&!document.fullscreenElement?Math.min(H,innerHeight-235):H)-96;let best=0;      // 235: 디자인의 전체 보기에서 판 밖(머리줄 · 게이지 · 아래 줄)이 쓰는 높이. 아래 줄이 없어 판이 더 높아도 칸 수와 크기는 디자인과 같다
+  let row=1,cw=0,rh=0;const all=Math.min(count,base);if(flatK>0&&pk){const iw=W-32,ih=H-96,hs=[1.55,1,.68][SET.shape];let best=0;for(let c=1;c<=4;c++){const w=Math.min(iw/c,ih/Math.ceil(all/c)*hs);if(w>best){best=w;row=c}}cw=best;rh=best/hs}
+  else if(flatK>0){const iw=W-32,ih=(full&&!document.fullscreenElement?Math.min(H,innerHeight-235):H)-96;let best=0;      // 235: 디자인의 전체 보기에서 판 밖(머리줄 · 게이지 · 아래 줄)이 쓰는 높이. 아래 줄이 없어 판이 더 높아도 칸 수와 크기는 디자인과 같다
    for(let c=2;c<=Math.min(16,all);c++){const w=Math.min(iw/c,ih/Math.ceil(all/c)*1.55);if(w>best){best=w;row=c}}cw=best;rh=best/1.55}
-  const rows=Math.ceil(all/row),phone=W<760,radius=Math.min(W,H)*(phone?.7:.64)*.62*(full?SET.spread:100)/100,camera=radius*2.25,cx=shiftCx??W*.5,cy=tight?H*.6:H*.5,cyaw=Math.cos(yaw),syaw=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch),fit=Math.max(.42,Math.min(1,Math.min(W,H)/620))*(full?SET.size:100)/100;
+  const rows=Math.ceil(all/row),phone=W<760,radius=Math.min(W,H)*(phone?pk?.94:.7:.64)*.62*(full?SET.spread:100)/100,camera=radius*2.25,cx=shiftCx??W*.5,cy=tight?H*.6:H*.5,cyaw=Math.cos(yaw),syaw=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch),fit=Math.max(.42,Math.min(1,Math.min(W,H)/620))*(full?SET.size:100)/100;
   nodes.forEach((nd,k)=>{
    const v=vector(k,count),radial=radius*(.82+((k*17)%9)*.035),x=v.x*radial,y=v.y*radial,z=v.z*radial,x1=x*cyaw-z*syaw,z1=x*syaw+z*cyaw,y1=y*cp-z1*sp,z2=y*sp+z1*cp,per=camera/Math.max(80,camera-z2),depth=Math.max(0,Math.min(1,(z2/radius+1)*.5));
    let px=cx+x1*per*(full?Math.max(1,Math.min(1.75,W/H*.78)):1),py=cy+y1*per;
    const on=k===selected-start,big=on&&cast&&!(flatK>.5&&!live),tall=nd.el.classList.contains('tall');
-   const shape=full?SET.shape:0;let bw=(phone?112:156)*fit*[1,.82,.68][shape],bh=bw/[1.55,1,.68][shape];if(!full){bw*=1;bh*=1}if(big){if(tight){bh=Math.min(tall?356:200,H-76);bw=tall?bh*9/16:bh*16/9}else if(tall){bw=200;bh=356}else{bw=356;bh=200}}else if(!pcw&&!phoneSmall(me.opt.mode,H)){bw=Math.max(44,bw);bh=Math.max(44,bh)}
-   let scale=big?1:Math.max(.3,per*(.76+depth*.24))*(on?1.16:1),minO=(100-DEPTH)/100,opacity=big?1:minO+depth*(1-minO),blur=big?0:Math.max(0,(1-depth)*1.45-.25),tilt=big?0:((k*29)%24-12)+Math.sin(frame*.004+k)*1.8;
+   const shape=full?SET.shape:0;let bw=(phone?pk?150:112:156)*fit*[1,.82,.68][shape],bh=bw/[1.55,1,.68][shape];if(!full){bw*=1;bh*=1}if(big){if(tight){bh=Math.min(tall?356:200,H-76);bw=tall?bh*9/16:bh*16/9}else if(tall){bw=200;bh=356}else{bw=356;bh=200}}else if(!pk&&!pcw&&!phoneSmall(me.opt.mode,H)){bw=Math.max(44,bw);bh=Math.max(44,bh)}
+   let scale=big?1:Math.max(.3,per*(.76+depth*.24))*(on?1.16:1),minO=(100-DEPTH)/100,opacity=big?1:minO+depth*(1-minO),blur=big?0:Math.max(0,(1-depth)*1.45-.25),tilt=big?0:((k*29)%24-12)+Math.sin((still?0:frame*.004)+k)*1.8;
    if(flatK>0){const r=Math.floor(k/row),c=k%row,last=r===rows-1?all-r*row:row,gx=W/2+(c-(last-1)/2)*cw,gy=64+(H-96-rows*rh)/2+(r+.5)*rh,s2=big?1:Math.min(cw*.92/bw,rh*.92/bh),q=flatK;if(k<all){if(!big){px+=(gx-px)*q;py+=(gy-py)*q;scale+=(s2-scale)*q;tilt*=1-q;opacity+=(1-opacity)*q}}else opacity*=1-q;if(q>.1)blur=0}
-   nd.depth=depth;const s=nd.el.style;s.width=bw+'px';s.height=bh+'px';s.transform='translate3d('+(px-bw/2).toFixed(1)+'px,'+(py-bh/2).toFixed(1)+'px,0) scale('+scale.toFixed(3)+') rotate('+tilt.toFixed(2)+'deg)';s.opacity=opacity.toFixed(3);s.filter=blur>.01&&!LITE?'blur('+blur.toFixed(2)+'px)':'none';s.zIndex=big?2000:String(LITE?Math.round(depth*8)*100:Math.round(depth*1000));s.pointerEvents=(depth>.5||big||flatK>.5)&&opacity>.1?'auto':'none'
+   nd.depth=depth;const s=nd.el.style;s.width=(pk?bw.toFixed(1):bw)+'px';s.height=(pk?bh.toFixed(1):bh)+'px';
+   // 투영을 마친 뒤에도 누름 칸이 44 이상이도록 그림 바깥에서만 늘린다.
+   if(pk)s.setProperty('--hit',Math.ceil(44/Number(scale.toFixed(3)))+'px');
+   s.transform='translate3d('+(px-bw/2).toFixed(1)+'px,'+(py-bh/2).toFixed(1)+'px,0) scale('+scale.toFixed(3)+') rotate('+tilt.toFixed(2)+'deg)';s.opacity=opacity.toFixed(pk?2:3);s.filter=blur>.01&&!LITE?'blur('+blur.toFixed(2)+'px)':'none';s.zIndex=big?2000:String(LITE?Math.round(depth*8)*100:Math.round(depth*1000));s.pointerEvents=(depth>.5||big||flatK>.5)&&opacity>.1?'auto':'none'
   })
   // 재생기가 앉은 카드가 움직이는 동안은 장마다, 멈추면 여덟 장에 한 번(폭 761px 이상은 늘 여덟 장에 한 번)
   const at=cast&&!pcw?nodes[selected-start]?.el.style:null,spot=at?[at.transform,at.width,at.height].join():'',going=spot!==cardAt;cardAt=spot;

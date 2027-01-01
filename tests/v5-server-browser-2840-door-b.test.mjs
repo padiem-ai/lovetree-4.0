@@ -111,7 +111,10 @@ test('#3063 5.1 대문: 칸을 누르면 그 모양의 예시 트리가 열리�
       const got = await g.p.evaluate(() => ({ nick: Store.nick, given: new URLSearchParams(location.search).get('g'), name: TreePage.tree.name, known: SITE.trees.some((x) => x.name === TreePage.tree.name), skin: TreePage.tree.skin, way: TreePage.tree.looks?.way, join: document.getElementById('join').open }));
       assert.ok(got.known && /^s\d+$/.test(got.given) && !got.nick && !got.join, width + ' ' + n + ': 로그인 없이 추천 트리가 열린다 ' + JSON.stringify(got));
       const shown = await g.p.evaluate(() => { const b = document.getElementById('treeShape').querySelector('.limeBox'); return b?.shadowRoot?.querySelector('.shape')?.className || b?.className || ''; });
-      if (!['blossom'].includes(skin)) assert.match(shown, new RegExp('\\b' + ({ mind: 'mmap', lp: width > 760 ? 'lp' : 'lpd' }[skin] || skin) + '\\b'), width + ' ' + n + ': 누른 모양으로 열린다');
+      if (!['blossom'].includes(skin)) assert.match(shown, new RegExp('\\b' + ({ mind: 'mmap' }[skin] || skin) + '\\b'), width + ' ' + n + ': 누른 모양으로 열린다');
+      if (skin === 'lp') {
+        if (width <= 760) assert.equal(await g.p.evaluate(() => { const h = document.getElementById('treeShape').lime.el; return document.getElementById('treePage').dataset.pkkind === 'lp' && h.classList.contains('full') && !!h.querySelector('.lpNow b')?.textContent && !!h.querySelector('.cover .node[aria-pressed=true]'); }), true, '휴대폰은 11판의 제목과 커버가 있는 LP');
+      }
       if (way) assert.equal(got.way, way, '마인드맵의 갈래도 누른 대로');
     }
     // 서른 순간 축하: 예시라고 적고 보내기는 없다. 닫으면 연 칸으로 돌아온다.

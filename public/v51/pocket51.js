@@ -69,7 +69,7 @@ export function setup(a) {
     if (mode === 'write') { const r = hole.getBoundingClientRect(), w = up ? Math.max(MIN, r.height * 0.5625) : r.width; return { x: r.left + (r.width - w) / 2, y: r.top, w, h: r.height }; }
     if (mode === 'story') return story();
     const n = spotOf(); if (!n) return null;
-    const r = n.getBoundingClientRect(), w = Math.max(MIN, r.width), h = Math.max(MIN, r.height); return { x: Math.max(4, Math.min(W - w - 4, r.left + r.width / 2 - w / 2)), y: r.top + r.height / 2 - h / 2, w, h };
+    const r = n.getBoundingClientRect(), w = Math.max(MIN, r.width), h = Math.max(MIN, r.height); return { x: Math.max(Math.min(4, (W - w) / 2), Math.min(W - w - Math.min(4, (W - w) / 2), r.left + r.width / 2 - w / 2)), y: r.top + r.height / 2 - h / 2, w, h };
   }
   // 칸을 제자리에. 모양 안과 눕힌 화면에서는 그 자리를 따라다닌다
   function place() {
@@ -308,7 +308,7 @@ export function setup(a) {
   // 뒤를 가릴 때는 그 모양의 배경색을 그대로 쓴다
   function skinBg() { const e = host.lime?.el; for (const n of [e?.querySelector('.canvas'), e, host.querySelector(':scope>.roadView'), $('sceneSky').hidden ? null : $('sceneSky'), host]) { if (!n) continue; const c = getComputedStyle(n); if (c.backgroundImage !== 'none') return c.backgroundImage; const b = c.backgroundColor; if (b && b !== 'transparent' && !/, 0\)$/.test(b)) return 'linear-gradient(' + b + ',' + b + ')'; } return 'none'; }
   const hush1 = new CSSStyleSheet(); hush1.replaceSync('.cineOn :is(.zoom,.variant,.tools,.mapLine){visibility:hidden!important}:host(.pkMap) .mapLine .feels,:host(.pkShape) .resident{display:none!important}:host(.pkShape) .twig .node>.slip{font-size:0;width:44px;height:32px;padding:0;left:72%;top:calc(100% - 22px)}:host(.pkShape) .twig .node[aria-pressed=true]{scale:1.3;z-index:4}:host(.pkShape) .twig:has([aria-pressed=true]){z-index:4}:host(.pkShape) .love.full .variant{top:auto;bottom:10px;left:76px;right:auto}:host(.pkShape) .calendar.full:not(.ph11) .pad{width:min(88cqw,372px)}:host(.pkShape) .calendar.full:not(.ph11) .leafday{gap:6px;padding:8px 12px 10px;box-sizing:border-box}:host(.pkShape) .calendar.full:not(.ph11) .leafday .node{width:100%;aspect-ratio:auto;height:200px}:host(.pkShape) .calendar.full:not(.ph11) .leafday .node img{width:100%;height:100%;object-fit:cover}:host(.pkShape) .calendar.full:not(.ph11) .cmGrid>*{aspect-ratio:1.55}');
-  const inShape = () => { const b = host.lime?.box, e = host.lime?.el; if (!e) return; const r = b.shadowRoot; if (!r.adoptedStyleSheets.includes(hush1)) r.adoptedStyleSheets = [...r.adoptedStyleSheets, hush1]; b.classList.toggle('pkShape', !!mode && !lie); b.classList.toggle('pkMap', !!mode); e.classList.toggle('cineOn', mode === 'story'); };
+  const inShape = () => { const b = host.lime?.box, e = host.lime?.el; if (!e) return; const r = b.shadowRoot; if (!r.adoptedStyleSheets.includes(hush1)) r.adoptedStyleSheets = [...r.adoptedStyleSheets, hush1]; b.classList.toggle('pkShape', !!mode && !lie); b.classList.toggle('pkMap', !!mode); e.classList.toggle('cineOn', mode === 'story'); e.write = () => go('write', { pen: can() && !txt(now()) }); };
   function cineOn(on) { page.classList.toggle('pkCine', on); inShape(); }
   // 다가가기. 카드는 처음에만 피고, 넘길 때는 제자리에서 안의 영상만 바뀐다
   function follow() {
@@ -483,7 +483,7 @@ export function setup(a) {
   function greet(id) {
     setTimeout(() => { if (mode === 'tree' && idOf() === id && readLocal('walk.ph.tree') !== '1') guide(); }, 1200);
     const okay = () => idOf() === id && mode === 'tree' && !lie && !page.hidden && !document.hidden && !a.screen.on && !a.autoOff() && !now()?.out && !Detail.open && !sheet && !document.querySelector('dialog[open],#shapeMenu:not([hidden]),#momentMenu:not([hidden])');
-    if (CAST.has(kind())) { setTimeout(() => { if (okay() && spotOf()) a.glide(); }, 400); return; }
+    if (CAST.has(kind()) || kind() === 'wall') { setTimeout(() => { if (okay() && (kind() === 'wall' || spotOf())) a.glide(); }, 400); return; }
     if (own() || tree().mix || !cine() || kind() === 'wall' || tree().moments.length < 2) return; const go1 = () => { if (document.querySelector('.ltWalk')) { touched = false; setTimeout(go1, 500); return; } if (!touched && okay()) a.glide(); }; setTimeout(go1, 2300);
   }
   addEventListener('pointerdown', () => { touched = true; }, true);
