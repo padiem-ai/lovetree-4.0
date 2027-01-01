@@ -47,7 +47,7 @@ export function setup(a) {
   // 모양 안에서 재생기가 앉을 자리(그림책의 사진 · 서재의 펼친 책 · 달력의 사진 · 정면의 카드)
   function spotOf() {
     const e = host.lime?.el, n = e?.cast?.slot || e?.nook || null; if (n?.isConnected && n.getBoundingClientRect().width > 40) return n;
-    for (const q of ['.volume .scPhoto .node[aria-pressed=true]', '.volume .node[aria-pressed=true]', '.pbPic', '.obPhone .obPic', '.obPlay', '.obPic', '.ph11 .pad .top .node img', '.pad .top .node', '.pad .node[aria-pressed=true]']) for (const x of root().querySelectorAll(q)) if (x.getBoundingClientRect().width > 100) return x;
+    for (const q of ['.volume>.right .scPhoto .node', '.volume .node[aria-pressed=true]', '.pbPic', '.obPhone .obPic', '.obPlay', '.obPic', '.ph11 .pad .top .node img', '.pad .top .node', '.pad .node[aria-pressed=true]']) for (const x of root().querySelectorAll(q)) if (x.getBoundingClientRect().width > 100) return x;
     return null;
   }
   const both = (m) => (own() || !!txt(m)) && flowing() && (lines.length > 0 || m.comments > 0 || own());
