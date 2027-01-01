@@ -58,7 +58,10 @@ both.test('누르기 전에는 묻지 않고, 누르면 정한 초부터 · 넘�
   await p.click('#seeMenu'); const vol = p.locator('#momentMenu .volBar input'); assert.equal(await vol.getAttribute('step'), '5'); await vol.fill('0'); await until(p, () => window.__tt.at(-1).type === 'mute'); await vol.fill('40'); await until(p, () => window.__tt.at(-1).type === 'unMute'); assert.equal(await p.evaluate(() => localStorage.getItem('lt72.vol')), '40'); await p.click('#seeMenu');
   await tapPlay(p); await until(p, () => !TreePage.playing); await tapPlay(p); await until(p, () => TreePage.playing);
   // 정한 끝에서 다음으로: 다음도 틱톡이면 저절로 틀지 않는다. 앞의 재생기는 없다
-  await until(p, () => TreePage.at === 1); await p.waitForTimeout(1500); assert.deepEqual([asked.length, await live(p), await gate(p)], [1, '', '▶ 틱톡 · 0:20부터 · 누르면 틀어요']);
+  // 첫 틱톡이 끝나면 남은 유튜브(2번)가 먼저다. 그 뒤 ‹ 로 1번 틱톡에 온다
+  await until(p, () => TreePage.at === 2 && TreePage.playing); assert.equal(await live(p), 'y', '틱톡 뒤에도 남은 유튜브가 먼저다');
+  await p.click('#seePrev'); await until(p, () => TreePage.at === 1); await p.waitForTimeout(1500);
+  assert.deepEqual([asked.length, await live(p), await gate(p)], [1, '', '▶ 틱톡 · 0:20부터 · 누르면 틀어요']);
   await tapPlay(p); await until(p, () => TreePage.playing && TreePage.time >= 20 && TreePage.time < 22); assert.equal(asked.length, 2, '우리 재생 단추로도 튼다');
   await until(p, () => TreePage.at === 2 && TreePage.playing); assert.equal(await live(p), 'y'); await p.click('#seeMenu'); assert.equal(await vol.inputValue(), '40', '정해 둔 크기는 그대로다'); await p.click('#seeMenu');
   // 이어서 보기: 정한 끝을 지나 같은 영상을 본다
