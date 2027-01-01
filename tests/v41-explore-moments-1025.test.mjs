@@ -11,8 +11,7 @@ import { scanText, neededRatio } from './helpers/contrast-scan.mjs';
 import { createTree, addMoment } from '../public/v41/domain.mjs';
 import { shareCopyFailure } from '../public/v41/share-link.mjs';
 import './helpers/explore-moments-1441.mjs';
-// #1865 runs via the existing CI-covered moments browser entrypoint.
-import './helpers/same-moment-1865-screen.mjs';
+// #1865 같은 순간 줄 화면 시험은 이 파일이 길어져 v41-explore-moments-1865.test.mjs 로 나눴다.
 // #1443 개인 페이지 화면 시험도 같은 입구(CI 화면 잡)에서 돈다.
 import './helpers/person-page-1443.mjs';
 // #2351 2단계: 순간 신고 입구 + 운영센터 순간 신고 카드 화면 시험도 같은 입구에서 돈다.
