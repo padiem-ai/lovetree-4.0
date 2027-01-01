@@ -346,9 +346,9 @@ test('#3213 공유 창과 받은 링크: 차례는 그림 · 글 · 메모 한 �
     const memo = await copied();
     // 받은 사람: 처음부터 소리 없이 돌고 [소리 켜기]가 있다. 움직임 줄이기와 내 트리에서는 멈춘 그림이다
     const b = await device(browser, server.origin, { width, as: 'subject-b' }), q = b.p, up = () => q.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree, null, { timeout: 20000 }), tab = () => q.locator('#say [data-strip=memo]').innerText();
-    await b.go(plain); await up(); await q.waitForTimeout(500); assert.equal(await q.evaluate(() => TreePage.playing), false, width + ' 움직임 줄이기'); assert.equal(await tab(), '메모');
+    await b.go(plain); await up(); await q.waitForTimeout(500); assert.equal(await q.evaluate(() => TreePage.playing), false, width + ' 움직임 줄이기'); assert.equal(await tab(), '속마음');
     await q.emulateMedia({ reducedMotion: 'no-preference' }); await b.go('/v51/'); await b.go(memo); await up(); await q.waitForFunction(() => TreePage.playing, null, { timeout: 10000 });
-    assert.equal(await q.locator('#seeSound').innerText(), '소리 켜기'); assert.equal(await tab(), 'tester…의 메모'); await press51(q, '#seeSound');
+    assert.equal(await q.locator('#seeSound').innerText(), '소리 켜기'); assert.equal(await tab(), 'tester…의 속마음'); await press51(q, '#seeSound');
     // 소리가 켜지면 [소리 켜기] 단추가 사라진다
     assert.deepEqual([await q.locator('#seeSound').isVisible() && await q.locator('#seeSound').innerText(), await q.evaluate(() => TreePage.playing)], [false, true]);
     await q.addInitScript(() => Object.defineProperty(navigator, 'connection', { configurable: true, value: { saveData: true } })); await b.go('/v51/'); await b.go(plain); await up(); await q.waitForTimeout(500); assert.equal(await q.evaluate(() => TreePage.playing), false, width + ' 자료 아끼기');

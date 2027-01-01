@@ -73,9 +73,9 @@ test('#3213 33: 남의 트리와 손님 — 구경 중 · 내 걸로 만들기 �
   p.on('response', async (r) => { if (/\/api\//.test(r.url())) got.push(await r.text().catch(() => '')); });
   await open51(seen, SHARE); await p.locator('#treeLike').waitFor();
   assert.equal(got.some((x) => x.includes('나만 보는 메모')), false, '나만 보기 메모는 어떤 답에도 실리지 않는다');
-  assert.deepEqual([await p.locator('#treeRole').innerText(), await p.locator('#treeMine').innerText(), await p.locator('#ghostActs .vLock').allInnerTexts(), await p.locator('#say [data-strip=memo]').isVisible(), await p.locator('#dayStamp').isVisible(), await p.locator('#seeAdd').isVisible()], ['구경 중', '내 걸로 만들기', ['느낌 고르기', '메모 쓰기', '가위 편집', '언제 · 누구'], false, false, false]);
+  assert.deepEqual([await p.locator('#treeRole').innerText(), await p.locator('#treeMine').innerText(), await p.locator('#ghostActs .vLock').allInnerTexts(), await p.locator('#say [data-strip=memo]').isVisible(), await p.locator('#dayStamp').isVisible(), await p.locator('#seeAdd').isVisible()], ['구경 중', '내 걸로 만들기', ['느낌 고르기', '속마음 쓰기', '가위 편집', '언제 · 누구'], false, false, false]);
   for (const q of ['#treeTop', '#see', '#seeTop']) await clean51(seen, '1366 남의 트리 ' + q, q);
-  await p.locator('#ghostActs .vLock').nth(1).click(); assert.match(await p.locator('#visitSay').innerText(), /메모는 내 트리에만 쓸 수 있어/); assert.equal(await p.locator('#visitSay .yes').innerText(), '내 걸로 만들기'); await p.keyboard.press('Escape'); assert.equal(await p.locator('#visitSay').count(), 0);
+  await p.locator('#ghostActs .vLock').nth(1).click(); assert.match(await p.locator('#visitSay').innerText(), /속마음은 내 트리에만 쓸 수 있어/); assert.equal(await p.locator('#visitSay .yes').innerText(), '내 걸로 만들기'); await p.keyboard.press('Escape'); assert.equal(await p.locator('#visitSay').count(), 0);
   // 구간은 화면에서만 바뀐다
   await tapPlay(p); await until(p, () => TreePage.playing && document.querySelector('#segTrack .grab.end')); wrote.length = 0;
   const b = await p.locator('#segTrack .grab.end').boundingBox(); await p.mouse.move(b.x + 2, b.y + 8); await p.mouse.down(); await p.mouse.move(b.x + 62, b.y + 8, { steps: 6 }); await p.mouse.up(); await until(p, () => TreePage.now.end > 23); await p.waitForTimeout(600);
@@ -243,10 +243,10 @@ test('#3213 40 · 폭: 모양 고르기 창은 단추 아래 오른쪽에 붙고
   for (const [w, h] of [[390, 844], [760, 844], [844, 390], [932, 430], [1000, 550]]) {
     await p.setViewportSize({ width: w, height: h });
     await until(p, (w) => innerWidth === w && [...document.getElementById('see').children].map((e) => e.id).filter((x) => ['seeStage', 'seg', 'strip', 'say', 'seeFoot'].includes(x)).join() === 'seeStage,seg,seeFoot,strip,say' && !document.querySelector('#treeRole').getClientRects().length, w);
-    assert.deepEqual(await old(), { order: ['seeStage', 'seg', 'seeFoot', 'strip', 'say'], row: ['odDay', 'feelNow', 'orderGo'], tabs: ['메모', '댓글 흘려보내기'], shape: '보기 바꾸기', say: '이 순간에 댓글 남기기' }, w + ' 폭이 바뀌면 제자리로');
+    assert.deepEqual(await old(), { order: ['seeStage', 'seg', 'seeFoot', 'strip', 'say'], row: ['odDay', 'feelNow', 'orderGo'], tabs: ['속마음', '댓글 흘려보내기'], shape: '보기 바꾸기', say: '이 순간에 댓글 남기기' }, w + ' 폭이 바뀌면 제자리로');
     assert.deepEqual(await shown(p, ['#treeRole', '#treeLike', '#treeMine', '#segWhole', '#seeAuto', '#dayStamp', '#seeRow', '.feelBar', '#ghostActs']), [], w + ' 넓은 화면의 것이 보이지 않는다');
   }
-  await p.setViewportSize({ width: 1366, height: 900 }); await p.waitForTimeout(150); assert.deepEqual((await old()).tabs, ['댓글', '메모']);
+  await p.setViewportSize({ width: 1366, height: 900 }); await p.waitForTimeout(150); assert.deepEqual((await old()).tabs, ['댓글', '속마음']);
   // /v5/ 는 이 파일들을 부르지 않는다
   assert.equal(/treewide/.test(readFileSync(new URL('../public/v5/index.html', import.meta.url), 'utf8')), false); assert.deepEqual(dev.errors, []);
 });
@@ -586,7 +586,7 @@ test('#44 트리 안내 친구는 자리를 잡기 전에는 초점을 받지 �
   assert.deepEqual(early, [false, false]);
 });
 
-test('#44 메모와 댓글을 저장하면 기존 상태 영역에서 한 번만 알린다', SKIP(90000), async (t) => {
+test('#44 속마음과 댓글을 저장하면 기존 상태 영역에서 한 번만 알린다', SKIP(90000), async (t) => {
   const server = await startV5Server({ root: SITE });
   const browser = await launchV5BrowserWithYouTubeFake(() => chromium.launch({ headless: true }));
   t.after(async () => { await browser.close(); await server.close(); });

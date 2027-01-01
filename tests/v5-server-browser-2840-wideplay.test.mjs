@@ -2,7 +2,7 @@
 // 가) 달력 제자리 재생과 순간 이동·화면 이탈 정리(그림책 첫 누름 결함은 따로 보고)
 // 나) [크게] 메모 크게 읽기: 열기·앞뒤 넘기기·닫을 때 연 단추로 초점
 // 다) LP [영상 크게]: 같은 순간·같은 재생 위치, 200px 이상·덮이지 않음
-// 라) 그림책 [메모만 읽기]: 한 줄씩 넘기기, 열린 채 뒤로 가면 창·타이머 정리
+// 라) 그림책 [속마음만 읽기]: 한 줄씩 넘기기, 열린 채 뒤로 가면 창·타이머 정리
 // 마) 움직임을 줄이지 않은 기기: 전체 보기 저절로 재생(소리 없음), 종이 넘기는 동안 다시 눌러도 건너뛰거나 겹치지 않음
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -174,14 +174,14 @@ test('#3281 [크게]: 열고 앞뒤로 넘기며 메모를 읽고, 닫으면 연
     // 앞뒤로 넘기기
     await p.locator('#paperBig .ppGo').nth(1).click();
     await until(p, () => TreePage.at === 1 && document.querySelector('#paperBig footer small')?.textContent === '2 / 3');
-    assert.equal(await readText(p), '메모 2', tag + ' 다음 메모');
+    assert.equal(await readText(p), '메모 2', tag + ' 다음 속마음');
     await p.locator('#paperBig .ppGo').nth(1).click();
     await until(p, () => TreePage.at === 2 && document.querySelector('#paperBig footer small')?.textContent === '3 / 3');
     assert.equal(await readText(p), '메모 3', tag + ' 마지막 메모');
     assert.deepEqual(await p.locator('#paperBig .ppGo').evaluateAll((bs) => bs.map((b) => b.disabled)), [false, true], tag + ' 마지막 메모: 다음 단추 잠김');
     await p.locator('#paperBig .ppGo').nth(0).click();
     await until(p, () => TreePage.at === 1 && document.querySelector('#paperBig footer small')?.textContent === '2 / 3');
-    assert.equal(await readText(p), '메모 2', tag + ' 앞 메모');
+    assert.equal(await readText(p), '메모 2', tag + ' 앞 속마음');
     // 닫으면 연 단추로 초점이 돌아온다
     await p.locator('#paperBig .mnX').click();
     await until(p, () => !document.querySelector('#paperBig')?.open);
@@ -238,9 +238,9 @@ test('#3281 LP [영상 크게]: 커졌다 돌아와도 같은 순간·같은 재
   }
 });
 
-test('#3281 [메모만 읽기]: 한 줄씩 앞뒤로 넘기고, 열린 채 뒤로 가면 창과 넘기는 타이머가 남지 않는다', opts, async () => {
+test('#3281 [속마음만 읽기]: 한 줄씩 앞뒤로 넘기고, 열린 채 뒤로 가면 창과 넘기는 타이머가 남지 않는다', opts, async () => {
   const owner = await baseFor(1366, 'subject-a');
-  const key = await plant(owner, 'book', moments(4, (i) => ({ memo: '메모 ' + (i + 1) })), '메모만 읽기', { memoOpen: true });
+  const key = await plant(owner, 'book', moments(4, (i) => ({ memo: '메모 ' + (i + 1) })), '속마음만 읽기', { memoOpen: true });
   const share = await publish(key);
   for (const width of [1366, 768]) for (const as of ['subject-a', 'subject-b']) {
     const dev = await baseFor(width, as), { p } = dev, own = as === 'subject-a', tag = width + (own ? ' 내 트리' : ' 남의 트리');

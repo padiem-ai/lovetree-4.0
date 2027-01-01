@@ -547,7 +547,7 @@ const PUBLIC_URL = pathToFileURL(ROOT_DIR + 'public').href;
 register('data:text/javascript,' + encodeURIComponent(`export async function resolve(s,c,n){if(s.startsWith('/v41/'))return {url:${JSON.stringify(PUBLIC_URL)}+s,shortCircuit:true};return n(s,c)}`));
 const SECRET = '비밀메모3126';
 const BOARD = '보드글3126';
-const ASIDE = '메모는 나만 볼 수 있게 원래 트리에 떼어 두었어요';
+const ASIDE = '속마음은 나만 볼 수 있게 원래 트리에 떼어 두었어요';
 const VIDEO = 'dQw4w9WgXcQ';
 const clip = (key, start = 3, end = 9, extra = {}) => ({
   momentKey: key, id: VIDEO, start, hit: start + 1.5, end, whole: false, out: false,

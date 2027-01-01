@@ -189,7 +189,7 @@ test('#3213 20-5 · 20-7 · 19-4 보낸 링크는 트리와 책이 한 곳에 �
   const bookId = await p.evaluate(async (treeId) => { const r = await fetch('/api/v5/story-books', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ treeId }) }), x = await r.json(); return x.bookId || x.book?.bookId || JSON.stringify(x); }, key);
   await go(a); await (await mineRow(p, '[data-to=sent]')).click(); await p.locator('#mnSent .mnSentLine').nth(1).waitFor();
   assert.deepEqual((await p.locator('#mnSent small').allTextContents()).map((x) => /이야기책/.test(x)).sort(), [false, true], '트리와 이야기책');
-  assert.match(await p.locator('#mine .sfHint').textContent(), /링크를 없애면.*메모를 담은 링크는/);
+  assert.match(await p.locator('#mine .sfHint').textContent(), /링크를 없애면.*속마음을 담은 링크는/);
   for (const id of [bookId, shareId]) { const row = p.locator('#mnSent [data-share="' + id + '"]'); assert.equal(await row.locator('button.line').textContent(), '링크 없애기'); await row.locator('button.line').click(); await until(p, (id) => document.querySelector('#mnSent [data-share="' + id + '"] button.line').textContent === '없앴어요', id); }
   assert.deepEqual(await p.evaluate(async ([s, b]) => [(await fetch('/api/public/shares/' + s)).status, (await fetch('/api/v5/story-books').then((r) => r.json())).books.some((x) => x.bookId === b)], [shareId, bookId]), [410, false], '서버에서도 없다');
   await p.locator('#mine .mnBack').click(); await (await turnTo(p, '[data-to=sent]')).click(); await until(p, () => document.querySelector('#mnSent').textContent === '아직 없어요');

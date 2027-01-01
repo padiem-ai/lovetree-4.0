@@ -229,7 +229,7 @@ test('#3063 M4b /v51/ 비공개: 메모를 공개하지 않은 트리를 남·�
       assert.ok(!wire.includes(s), who + ': 서버 응답에 ' + s + ' 없음'); assert.ok(!memory.includes(s), who + ': 화면 자료에 ' + s + ' 없음');
       for (const [id, x] of Object.entries(seen)) assert.ok(!x.html.includes(s), who + ' ' + id + ': 화면에 ' + s + ' 없음');
     }
-    // #3063 남의 트리에서도 해 본다: 보드 도구는 보이지만, 날 정하기 · 느낌 고르기 · 메모 쓰기는 주인만이다.
+    // #3063 남의 트리에서도 해 본다: 보드 도구는 보이지만, 날 정하기 · 느낌 고르기 · 속마음 쓰기는 주인만이다.
     assert.deepEqual([seen.board.tools > 0, seen.board.own, seen.calendar.own, seen.path.own], [true, 0, 0, 0], who + ': 보드 도구는 있고 주인만의 칸은 없다');
     assert.deepEqual([seen.board.bg, seen.board.ties], ['rgb(216, 232, 246)', 1], who + ': 바탕과 실은 보인다(까닭만 없음)');
     assert.match(seen.calendar.dday, /사랑에 빠진 지 \d+일/); if (v.p.viewportSize().width > 760) {      // 휴대폰의 달력도 디자인 11판처럼 같은 글이다(전에는 D+n)      // #3213 컴퓨터 화면: [감정길 걷기] 하나. 전체 보기로 커져 걷고, 어디까지 걸었는지 이 기기에만 남는다
@@ -261,7 +261,7 @@ test('#3063 M4b /v51/ 비공개: 메모를 공개하지 않은 트리를 남·�
   await owner.p.evaluate((k) => account.saveTreeExtras(k, { memoOpen: true }), key);
   const open = await visit('subject-b', ['board']);
   for (const s of ['SECRETWORD', 'SECRETNOTE', 'SECRETWHY', 'SECRETMEMO']) assert.ok(open.wire.includes(s) && open.seen.board.html.includes(s), '공개하면 보인다: ' + s);
-  assert.ok(!open.wire.includes('SECRETLOOSE'), '떼어 둔 메모는 공개해도 나가지 않는다');
+  assert.ok(!open.wire.includes('SECRETLOOSE'), '떼어 둔 속마음은 공개해도 나가지 않는다');
   assert.deepEqual([...owner.errors, ...open.v.errors], [], '화면 오류 0');
 });
 
