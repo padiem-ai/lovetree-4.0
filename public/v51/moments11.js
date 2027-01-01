@@ -76,14 +76,15 @@ function skim(){
 }
 // 12판: 누른 칩이 손 아래 그대로 있게 — 칩 줄의 위 자리를 재고 목록의 최소 높이를 잡아 두고 세 번 맞춘다.
 // 사람이 그 사이 손으로 밀면 맞추지 않는다. 화면에 처음 들어올 때와 다른 까닭으로 새로 그릴 때는 맨 위에서 시작한다
+let stayNo=0;
 function stay(k){
- if(chip===k)return;
+ if(chip===k)return;const mine=++stayNo;
  const y=bar.getBoundingClientRect().top;let moved=false;const stop=()=>{moved=true};
  grid.style.minHeight='140dvh';
  page.addEventListener('wheel',stop,{passive:true,once:true});page.addEventListener('touchstart',stop,{passive:true,once:true});
  chip=k;pour();
- const fix=()=>{if(moved)return;const d=bar.getBoundingClientRect().top-y;if(Math.abs(d)>1)page.scrollTop+=d};
- fix();requestAnimationFrame(fix);setTimeout(()=>{fix();grid.style.minHeight='';page.removeEventListener('wheel',stop);page.removeEventListener('touchstart',stop)},450)
+ const fix=()=>{if(moved||mine!==stayNo)return;const d=bar.getBoundingClientRect().top-y;if(Math.abs(d)>1)page.scrollTop+=d};
+ fix();requestAnimationFrame(fix);setTimeout(()=>{fix();if(mine===stayNo)grid.style.minHeight='';page.removeEventListener('wheel',stop);page.removeEventListener('touchstart',stop)},450)
 }
 const say=(...n)=>{none.style.cssText=n.length>1?'display:flex;flex-direction:column;align-items:center;gap:12px;padding:36px 0':'';none.hidden=!n.length;none.replaceChildren(...n)};
 const failView=()=>say(el('span','',T('listLoadFailed')),button('line small',T('loadFailedRetry'),()=>void draw(true)));
