@@ -132,11 +132,15 @@ function press(after, direct = false) {
   if (!n) return;
   if (!s.ensure) advance();
   pressed = true; tap();
-  setTimeout(() => {
+  setTimeout(async () => {
     if (!current()) return;
-    // 손가락이 움직이는 사이 목록이나 속마음 머리줄이 다시 그려질 수 있다.
-    const target = show(n) ? n : find(s);
-    if (!target) { if (s.ensure) void step(now.at); return; }
+    // 손가락이 움직이는 사이에 사라진 단추도 이번 누름으로 다시 찾아 누른다.
+    let target = show(n) ? n : find(s);
+    if (!target && s.ensure) {
+      gone(); const till = performance.now() + (s.wait || 2600);
+      while (!target && performance.now() < till) { recover(s); await nap(120); if (!current()) return; target = find(s); }
+    }
+    if (!target) { if (s.ensure) void step(now.at + 1); return; }
     gone(); self = true; try { s.act ? s.act(target, current) : target.click(); } catch (e) { console.warn(e); } self = false; if (s.ensure) advance();
   }, 220);
 }

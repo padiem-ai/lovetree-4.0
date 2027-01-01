@@ -43,7 +43,9 @@ test('내 트리 가꾸기: 화면 회전 뒤 메뉴와 속마음의 연필을 �
   // 실제 속마음 펼침 칸을 닫았을 때 다시 열어야 한다.
   await p.locator('#pkMemo button[aria-label="닫기"]').evaluate(b => b.click());
   await p.waitForFunction(i => Learn51.at === i && [...document.querySelectorAll('#pkMemo button')].some(b => b.ariaLabel === '속마음 고치기' && b.getClientRects().length) && !document.querySelector('#learn .lnSpot')?.classList.contains('out'), edit, { timeout: 5000 });
-  await next(); await ready(edit + 1);
+  // [다음]을 누른 뒤 손가락이 움직이는 사이에도 창이 다시 닫힐 수 있다. 한 번 누른 동작으로 이어진다.
+  await p.evaluate(() => { document.querySelector('#learn .lnBar button[aria-label="다음"]').click(); document.querySelector('#pkMemo button[aria-label="닫기"]').click(); });
+  await ready(edit + 1);
   assert.ok(await p.locator('#pkShut').isVisible());
   assert.deepEqual(a.errors, []);
 });
