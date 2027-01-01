@@ -128,7 +128,7 @@ test('#3281 달력 제자리 재생: 누르면 그 순간이 돌고, 다른 순�
     const dev = await baseFor(width, as), { p } = dev, own = as === 'subject-a', tag = width + (own ? ' 내 트리' : ' 남의 트리');
     dev.errors.length = 0;
     // 달력: 사진을 누르면 그 자리에서 0번 순간이 돈다
-    await open51(dev, own ? calKey : calShare);
+    await open51(dev, own ? calKey : calShare); await p.evaluate(() => TreePage.show(TreePage.tree.moments[0].momentKey));      // 내 트리는 마지막에 본 순간부터 열리므로 첫 순간으로 간다
     await openFull(p);
     await until(p, () => !!document.querySelector('#treeShape .limeBox')?.shadowRoot.querySelector('.calendar.full.sized .top .node'));
     assert.equal(await p.evaluate(() => TreePage.playing), false, tag + ' 달력: 누르기 전에는 돌지 않는다');
@@ -162,7 +162,7 @@ test('#3281 [크게]: 열고 앞뒤로 넘기며 메모를 읽고, 닫으면 연
   for (const width of [1366, 768]) for (const as of ['subject-a', 'subject-b']) {
     const dev = await baseFor(width, as), { p } = dev, own = as === 'subject-a', tag = width + (own ? ' 내 트리' : ' 남의 트리');
     dev.errors.length = 0;
-    await open51(dev, own ? key : share);
+    await open51(dev, own ? key : share); await p.evaluate(() => TreePage.show(TreePage.tree.moments[0].momentKey));      // 내 트리는 마지막에 본 순간부터 열리므로 첫 순간으로 간다
     await openFull(p);
     await until(p, () => !document.getElementById('bigBar').hidden);
     const opener = p.locator('#bigBar .ppTools button', { hasText: '크게' });
@@ -292,7 +292,7 @@ test('#3281 움직임을 줄이지 않은 기기: 전체 보기 저절로 재생
   for (const width of [1366, 768]) for (const as of ['subject-a', 'subject-b']) {
     const dev = await livelyFor(width, as), { p } = dev, own = as === 'subject-a', tag = width + (own ? ' 내 트리' : ' 남의 트리');
     dev.errors.length = 0;
-    await open51(dev, own ? key : share);
+    await open51(dev, own ? key : share); await p.evaluate(() => TreePage.show(TreePage.tree.moments[0].momentKey));      // 내 트리는 마지막에 본 순간부터 열리므로 첫 순간으로 간다
     await openFull(p);
     await until(p, () => !!document.querySelector('#treeShape .limeBox')?.shadowRoot.querySelector('.book.full .bkPhoto .node'));
     // 전체 보기에 들어가면 저절로, 소리 없이, 사진 자리에서 돈다

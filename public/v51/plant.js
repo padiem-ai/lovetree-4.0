@@ -6,7 +6,7 @@
 const Planting=(()=>{
  const W=640,H=560,CX=320,CY=366,NS='http://www.w3.org/2000/svg',box=$('planting'),carrier=$('carrier'),acts=$('plantActs');
  // 이미 심은 것을 다시 누르면 하나 더 만들지 않고 그 트리로 간다(바꾼 것이 있으면 새 트리다).
- const mineKey=()=>'sown.'+(Store.nick||''),sign=t=>t.name+'|'+t.moments.map(m=>(m.videoId||m.id)+':'+m.hit+':'+(m.note||'')).join(),sown=t=>{const k=Store.nick&&readJson(mineKey(),{})[sign(t)];return k&&Store.trees.some(x=>x.key===k)?k:''},note=(t,key)=>{if(!key||!Store.nick)return;const rows=Object.entries(readJson(mineKey(),{})).slice(-40);storeLocal(mineKey(),JSON.stringify(Object.fromEntries([...rows,[sign(t),key]])))};
+ const mineKey=()=>'sown.'+(Store.nick||''),sign=t=>t.name+'|'+t.moments.map(m=>(m.videoId||m.id)+':'+m.hit+':'+(m.note||'')).join()+(t.worn?'|'+t.worn:''),sown=t=>{const k=Store.nick&&readJson(mineKey(),{})[sign(t)];return k&&Store.trees.some(x=>x.key===k)?k:''},note=(t,key)=>{if(!key||!Store.nick)return;const rows=Object.entries(readJson(mineKey(),{})).slice(-40);storeLocal(mineKey(),JSON.stringify(Object.fromEntries([...rows,[sign(t),key]])))};
  const theme=m=>Feel51.mood(m)<5?Feel51.tints[Feel51.mood(m)]:'#8fbf78';
  const svg=(tag,attr)=>{const n=document.createElementNS(NS,tag);for(const k in attr)n.setAttribute(k,attr[k]);return n};
  let current=null,work=null,timer=0,frame=0,flight=null;
@@ -83,7 +83,7 @@ const Planting=(()=>{
  const setActs=(...list)=>acts.replaceChildren(...list);
  // tree 를 심는다. save() 는 저장하고 트리 번호를 돌려준다. from: 나무가 있던 자리
  function start(tree,put,from=null){
-   const had=sown(tree);if(had){shut();LT.go('/tree?t='+had);LT.toast(T('planted2'));return}
+   const had=sown(tree);if(had){shut();LT.go('/tree?t='+had,{sure:true});LT.toast(T('planted2'));return}
    const save=async()=>{const key=await put();note(tree,key);return key};
    shut();LT.quiet();current=tree;work=null;
    const el=art(tree),quick=reduced();carrier.replaceChildren(el);box.hidden=false;box.className='';

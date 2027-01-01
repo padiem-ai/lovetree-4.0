@@ -1802,11 +1802,11 @@ async function http(path,{method='GET',body,retry=true,first=true,headers={},sil
   if(typeof q.shareId==='string'&&q.shareId)return readTreeExtras({shareId:q.shareId});
   await ready();await syncExtras();return (extras().trees[String(q.treeId??'')])||null
  }
- async function saveExtras(treeId,part){
+ async function saveExtras(treeId,part,opt={}){
   await ready();
   const id=String(treeId??''),direct=keepExtras(id,part&&typeof part==='object'&&!Array.isArray(part)?part:{});
   const next=extras().trees[id]||null;
-  await sendExtras(id,direct);   // 사용자가 직접 누른 저장: 서버가 거절하면 오류를 올린다(기기 값은 남는다)
+  await sendExtras(id,direct,opt);   // 사용자가 직접 누른 저장: 서버가 거절하면 오류를 올린다(기기 값은 남는다)
   return next
  }
  // 한 번에 성공/실패가 정해져야 하는 저장(메모 한 줄 떼기·붙이기): 서버에 먼저 보내고 성공한 뒤에만 기기 캐시를 바꾼다.

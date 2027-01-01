@@ -59,6 +59,7 @@ test('#3063 보는 순서: 날짜순 · 느낌끼리로 넘겨도 저장된 차�
   for (const width of WIDTHS) {
     await p.setViewportSize({ width, height: width < 768 ? 844 : 800 }); await open(dev, key);
     if (await p.evaluate(() => Order51.way(TreePage.tree) !== 'put')) await choose(p, await putWord(p));
+    await p.evaluate(() => TreePage.show(TreePage.tree.moments[0].momentKey));      // 내 트리는 마지막에 본 순간부터 열리므로 첫 순간으로 간다
     assert.deepEqual(await walk(p, 5), [0, 1, 2, 3, 4], width + ' 담은 차례');
     {
       // 끝에서 멈춘다(휴대폰도 디자인 11판부터 같다). ⋯ 의 [반복]을 켜면 처음으로 돈다
@@ -82,6 +83,7 @@ test('#3063 보는 순서: 날짜순 · 느낌끼리로 넘겨도 저장된 차�
   await p.keyboard.press('ArrowDown'); assert.equal(await p.evaluate(() => document.activeElement.textContent), '놓은 순서대로'); await p.keyboard.press('Escape');
   assert.deepEqual(await p.evaluate(() => [!document.querySelector('.odMenu'), document.activeElement.id, !!TreePage.tree]), [true, 'orderGo', true]);
   // 순서 바꾸기(띠에서 끌기)는 저장된 차례를 바꾼다
+  await p.evaluate(() => TreePage.show(TreePage.tree.moments[0].momentKey));      // 마지막에 본 순간에서 열려 띠가 옆으로 밀려 있다. 첫 칸부터 보이게 한다
   await p.locator('#seeOrder').click(); await p.locator('#film .shot').first().waitFor();
   const a = await p.locator('#film .shot').nth(0).boundingBox(), b = await p.locator('#film .shot').nth(2).boundingBox();
   await p.mouse.move(a.x + a.width / 2, a.y + a.height / 2); await p.mouse.down(); await p.mouse.move(b.x + b.width / 2 - 8, b.y + b.height / 2, { steps: 12 }); await p.waitForTimeout(120); await p.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await p.mouse.up();

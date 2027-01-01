@@ -93,7 +93,8 @@ test('#791 유튜브와 틱톡을 스무 번 넘겨도 재생기는 하나, 나�
   for (const width of [390, 768, 1366]) {
     const e = await dev(browser, server, width), q = e.p;
     for (const [skin, big] of width === 390 ? [['mind', false], ['wall', true], ['lp', true]] : width === 768 ? [['mind', false]] : [['mind', false], ['statue', true], ['wall', true]]) {
-      await up(e, '/v51/tree?t=tik-tree-01'); await q.evaluate((s) => { TreePage.tree.skin = s; delete TreePage.tree.skinFree; TreePage.repaint(); }, skin); await q.waitForTimeout(250);
+      await up(e, '/v51/tree?t=tik-tree-01&m=tk-a-000001');      // 내 트리는 마지막에 본 순간부터 열리므로 첫 순간의 주소로 연다
+      await q.evaluate((s) => { TreePage.tree.skin = s; delete TreePage.tree.skinFree; TreePage.repaint(); }, skin); await q.waitForTimeout(250);
       const before = e.asked.length; if (big && width !== 390) { await q.evaluate(() => document.getElementById('seeBig').click()); await q.waitForTimeout(700); } if (big) await q.evaluate(() => TreePage.play('tk-a-000001')); else { assert.equal(await q.locator('.ttGo:visible').count(), 0, width + ' 막 연 트리'); await press51(q, '#seeStill'); }
       await q.locator('.ttGo:visible').waitFor(); assert.equal(e.asked.length, before, skin + ': 누르기 전에는 묻지 않는다');
       assert.equal(await q.evaluate(() => !!document.getElementById('bigPop') && !document.getElementById('bigPop').hidden), false, width + ' ' + skin + ': 가운데 창은 뜨지 않는다(휴대폰은 그 자리로 다가가 튼다)');

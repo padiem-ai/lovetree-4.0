@@ -267,7 +267,7 @@ test('#3213 57-2: 메모장이 덮는 동안의 여러 경우에도 재생기는
 
   // 4) 저장 중에 닫기를 또 누른 경우: 한 번만 저장하고 한 번만 돌아온다
   await p.evaluate(() => TreePage.show(TreePage.tree.moments[0].momentKey)); await until(p, () => { const sh = document.querySelector('#treeShape .limeBox').shadowRoot.querySelector('.volume .sheet'); return !sh || sh.hidden; }); await p.waitForTimeout(200); await playNow2();
-  let patches = 0; p.on('request', (req) => { if (req.method() === 'PUT' && req.url().includes('/api/v5/tree-extras')) patches += 1; });
+  let patches = 0; p.on('request', (req) => { if (req.method() === 'PUT' && req.url().includes('/api/v5/tree-extras') && req.postData().includes('저장 중에 닫기')) patches += 1; });      // 이 속마음의 저장만 센다(마지막에 본 순간은 따로 적힌다)
   await pen(); await p.locator('#memoPad textarea').waitFor({ state: 'visible' });
   await p.locator('#memoPad textarea').fill('저장 중에 닫기');
   let release; const gate = new Promise((ok) => { release = ok; });

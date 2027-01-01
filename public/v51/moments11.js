@@ -23,7 +23,7 @@ async function load(mark,nick){
  const nextFollows=new Set(got.follows),nextAll=[...given,...pub].flatMap(cards);
  let r9=seed;const rnd=()=>{r9=r9+0x6D2B79F5|0;let v=Math.imul(r9^r9>>>15,1|r9);v=v+Math.imul(v^v>>>7,61|v)^v;return((v^v>>>14)>>>0)/4294967296};      // 거슬러 돌아오면 같은 차례로
  for(let i=nextAll.length-1;i>0;i--){const j=Math.floor(rnd()*(i+1));[nextAll[i],nextAll[j]]=[nextAll[j],nextAll[i]]}
- const want=Store.nick?Taste.keys():[];const rank=x=>x.s=Math.log2(1+x.likes)*.6+Math.min(3,want.filter(k=>F.fits(k,x.m,x.t)).length)*1.6;nextAll.forEach(rank);
+ const want=Store.nick?Taste.keys():[];const rank=x=>x.s=Math.log2(1+x.likes)*.6+Math.min(3,want.filter(k=>F.fits(k,x.m,x.t)).length)*1.6+(x.t.land?2.5:0);nextAll.forEach(rank);
  const hot=Store.nick&&first?await Promise.race([F.hotRow([...Store.trees,...pub]),soon()]):null;
  if(!current(mark,nick))return false;
  follows=nextFollows;all=nextAll;rows={near:F.nearRow(every,[...given,...others]),hot};rev=rv;loaded=first?performance.now():-1e9;owner=nick;failed=false;
