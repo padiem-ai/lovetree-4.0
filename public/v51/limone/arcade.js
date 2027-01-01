@@ -85,7 +85,7 @@ function comeBack(){
 // 만들기 창에서 다른 판으로 넘어가거나 놀이를 나가면 숨겨 둔 판과 재생기를 없앤다.
 function discard(){if(!under)return;const u=under;under=null;u.film?.drop();u.set?.stop();u.panel.remove()}
 function pop(content,style=''){
- const making=/(makery|remake)/.test(style);
+ const making=/\b(makery|remake)\b/.test(style);
  if(under&&!making)discard();else if(making&&!under&&!inRoom&&modal.open&&panel.childElementCount)aside();
  const room=inRoom;inRoom='';halt();inRoom=room;panel.innerHTML=shutButton+content;$('.exit').onclick=leave;raise(style);modal.scrollTop=0
 }
@@ -125,7 +125,7 @@ function stage(r,{m=null,at=r.at,label='',say,tail='',answers='',extra='',fixed=
  $('.bar').innerHTML=(from?'<button class="backTo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.300" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>'+esc(r.pack?T('otherPack'):history.state?.root?T(from[1]):PW('back'))+'</span></button>':'')+'<button class="guide" aria-label="'+esc(b.name)+'">'+lemon(b.idx)+'</button><h2 id="dialogTitle" data-board="'+g.id+'">'+titleHtml(r)+'</h2><small class="count">'+esc(label)+'</small>'+(n>1&&!r.deck&&!fixed?'<div class="steps">'+r.rows.map((_,i)=>'<i class="'+(i===at?'now':i<at?'passed':'')+'"></i>').join('')+'</div>':'');
  $('.stTools').innerHTML=(canMake(r)?'<button class="chip yes makeMine" id="alter">+ '+esc(r.pack?T('rm_go'):T('makeWithMyVideo'))+'</button>':'')+extra
   +(m?(pause?'<button class="chip" id="filmPlay"></button>':'')+'<button class="chip" id="sound"></button><label class="stVol" title="'+esc(T('volume'))+'"><input type="range" id="vol" min="0" max="100" step="5" aria-label="'+esc(T('volume'))+'"></label>'+(['stop','first'].includes(g.id)?'':'<button class="chip" id="goOn">'+esc(T('segGo'))+'</button>')+origin(m):'')
-  +(r.keep?keepChip:'')+(r.bare?'':'<button class="chip" id="mood" aria-expanded="false">'+esc(T('genre'))+'</button>')+(r.incoming||r.custom||r.pack?'':'<button class="chip howTo" aria-label="'+esc(T('howTo'))+'">?</button>')
+  +(r.keep&&r.rows.length?keepChip:'')+(r.bare?'':'<button class="chip" id="mood" aria-expanded="false">'+esc(T('genre'))+'</button>')+(r.incoming||r.custom||r.pack?'':'<button class="chip howTo" aria-label="'+esc(T('howTo'))+'">?</button>')
   +'<div class="moods" hidden>'+[['',T('asItWas')],...GENRES].map(([k,t])=>'<button class="chip" data-mood="'+k+'" aria-pressed="'+((r.genre||'')===k)+'">'+esc(t)+'</button>').join('')+'</div>';
  // 휴대폰: 아래 도구 줄은 [··] 안으로(디자인 11판). 자주 쓰는 소리와 만들기만 밖에 둔다
  if(innerWidth<761){const tools=$('.stTools');tools.classList.remove('open9');if([...tools.children].filter(x=>x.id!=='filmPlay').length>3){const m9=document.createElement('button');m9.type='button';m9.className='chip more9';m9.textContent='··';m9.setAttribute('aria-label',PW('more'));m9.setAttribute('aria-expanded','false');m9.onclick=()=>m9.setAttribute('aria-expanded',String(tools.classList.toggle('open9')));tools.append(m9)}}
@@ -135,7 +135,7 @@ function stage(r,{m=null,at=r.at,label='',say,tail='',answers='',extra='',fixed=
  const how=$('.howTo');if(how)how.onclick=()=>openGuide(r.id);
  if($('#mood'))$('#mood').onclick=()=>{const v=$('.moods').hidden;$('.moods').hidden=!v;$('#mood').setAttribute('aria-expanded',String(v));if(v)clearFilm($('.moods'))};
  const bindKeep=()=>{const b=$('.keepIt');if(b)b.onclick=()=>keep(r,b)};bindKeep();
- $$('[data-mood]').forEach(e=>e.onclick=()=>{r.genre=e.dataset.mood;if(!r.keep&&KEEP.includes(r.id)){r.keep=true;$('.stTools').insertAdjacentHTML('afterbegin',keepChip);bindKeep()}sc.set({genre:r.genre});shade();$$('[data-mood]').forEach(x=>x.setAttribute('aria-pressed',String(x===e)))});
+ $$('[data-mood]').forEach(e=>e.onclick=()=>{r.genre=e.dataset.mood;if(!r.keep&&KEEP.includes(r.id)&&r.rows.length){r.keep=true;$('.stTools').insertAdjacentHTML('afterbegin',keepChip);bindKeep()}sc.set({genre:r.genre});shade();$$('[data-mood]').forEach(x=>x.setAttribute('aria-pressed',String(x===e)))});
  $('.after').innerHTML=ruleLine(r,label+'|'+at)+tail+(answers?'<div class="answers">'+answers+'</div>':'');
  sc.set({rows:r.deck||r.rows,turns:r.log||[],say:say===undefined?undefined:say?'<p>'+esc(say)+'</p>':'',data:r.data||null});
  sc.el.classList.toggle('nofilm',!m);if(!fixed)sc.go(at);reseat();
@@ -286,6 +286,7 @@ function own(tree){
  $$('[data-own]').forEach(b=>b.onclick=()=>open(b.dataset.own,{own:tree}))
 }
 // 분위기를 고른 뒤의 [내 공간에 심기]: 지금의 장면과 고른 분위기를 트리 하나로 만든다. 끝까지 한 판이 아니라 놀이 수는 세지 않는다.
+// 취향 닮은 러비 찾기는 겹친 러비가 없으면 장면이 없다. 빈 트리는 저장할 수 없어 단추를 내지 않는다.
 const KEEP=['laugh','v','binge','yeo','past','stop','first','kin'],keepChip='<button class="chip keepIt">'+esc(T('plantInMySpace'))+'</button>';
 async function keep(r,b){
  const {g,rows,pack=null}=r,name=(pack?.name||g.title).slice(0,40),data={...(pack?.p?{rows:rows.map(m=>m.k).filter(Number.isInteger)}:{}),...(pack?.quiz?{quiz:pack.quiz}:{})};
