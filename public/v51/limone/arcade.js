@@ -125,7 +125,7 @@ function stage(r,{m=null,at=r.at,label='',say,tail='',answers='',extra='',fixed=
  $('.bar').innerHTML=(from?'<button class="backTo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.300" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>'+esc(r.pack?T('otherPack'):history.state?.root?T(from[1]):PW('back'))+'</span></button>':'')+'<button class="guide" aria-label="'+esc(b.name)+'">'+lemon(b.idx)+'</button><h2 id="dialogTitle" data-board="'+g.id+'">'+titleHtml(r)+'</h2><small class="count">'+esc(label)+'</small>'+(n>1&&!r.deck&&!fixed?'<div class="steps">'+r.rows.map((_,i)=>'<i class="'+(i===at?'now':i<at?'passed':'')+'"></i>').join('')+'</div>':'');
  $('.stTools').innerHTML=(canMake(r)?'<button class="chip yes makeMine" id="alter">+ '+esc(r.pack?T('rm_go'):T('makeWithMyVideo'))+'</button>':'')+extra
   +(m?(pause?'<button class="chip" id="filmPlay"></button>':'')+'<button class="chip" id="sound"></button><label class="stVol" title="'+esc(T('volume'))+'"><input type="range" id="vol" min="0" max="100" step="5" aria-label="'+esc(T('volume'))+'"></label>'+(['stop','first'].includes(g.id)?'':'<button class="chip" id="goOn">'+esc(T('segGo'))+'</button>')+origin(m):'')
-  +(r.bare?'':'<button class="chip" id="mood" aria-expanded="false">'+esc(T('genre'))+'</button>')+(r.incoming||r.custom||r.pack?'':'<button class="chip howTo" aria-label="'+esc(T('howTo'))+'">?</button>')
+  +(r.keep?keepChip:'')+(r.bare?'':'<button class="chip" id="mood" aria-expanded="false">'+esc(T('genre'))+'</button>')+(r.incoming||r.custom||r.pack?'':'<button class="chip howTo" aria-label="'+esc(T('howTo'))+'">?</button>')
   +'<div class="moods" hidden>'+[['',T('asItWas')],...GENRES].map(([k,t])=>'<button class="chip" data-mood="'+k+'" aria-pressed="'+((r.genre||'')===k)+'">'+esc(t)+'</button>').join('')+'</div>';
  // 휴대폰: 아래 도구 줄은 [··] 안으로(디자인 11판). 자주 쓰는 소리와 만들기만 밖에 둔다
  if(innerWidth<761){const tools=$('.stTools');tools.classList.remove('open9');if([...tools.children].filter(x=>x.id!=='filmPlay').length>3){const m9=document.createElement('button');m9.type='button';m9.className='chip more9';m9.textContent='··';m9.setAttribute('aria-label',PW('more'));m9.setAttribute('aria-expanded','false');m9.onclick=()=>m9.setAttribute('aria-expanded',String(tools.classList.toggle('open9')));tools.append(m9)}}
@@ -134,7 +134,8 @@ function stage(r,{m=null,at=r.at,label='',say,tail='',answers='',extra='',fixed=
  if($('#alter'))$('#alter').onclick=()=>{if(r.pack)hooks.remakeFrom(r);else make(g.id,r.rows)};
  const how=$('.howTo');if(how)how.onclick=()=>openGuide(r.id);
  if($('#mood'))$('#mood').onclick=()=>{const v=$('.moods').hidden;$('.moods').hidden=!v;$('#mood').setAttribute('aria-expanded',String(v));if(v)clearFilm($('.moods'))};
- $$('[data-mood]').forEach(e=>e.onclick=()=>{r.genre=e.dataset.mood;sc.set({genre:r.genre});shade();$$('[data-mood]').forEach(x=>x.setAttribute('aria-pressed',String(x===e)))});
+ const bindKeep=()=>{const b=$('.keepIt');if(b)b.onclick=()=>keep(r,b)};bindKeep();
+ $$('[data-mood]').forEach(e=>e.onclick=()=>{r.genre=e.dataset.mood;if(!r.keep&&KEEP.includes(r.id)){r.keep=true;$('.stTools').insertAdjacentHTML('afterbegin',keepChip);bindKeep()}sc.set({genre:r.genre});shade();$$('[data-mood]').forEach(x=>x.setAttribute('aria-pressed',String(x===e)))});
  $('.after').innerHTML=ruleLine(r,label+'|'+at)+tail+(answers?'<div class="answers">'+answers+'</div>':'');
  sc.set({rows:r.deck||r.rows,turns:r.log||[],say:say===undefined?undefined:say?'<p>'+esc(say)+'</p>':'',data:r.data||null});
  sc.el.classList.toggle('nofilm',!m);if(!fixed)sc.go(at);reseat();
@@ -283,6 +284,17 @@ function make(id,from=null){
 function own(tree){
  pop('<h2 id="dialogTitle">'+T('playOwnMoment')+'</h2><div class="notes">'+['laugh','deny','binge','one','plant','past','person','whothis','first','faces','cup','kin'].map(id=>{const g=catalog.get(id);return g?'<button data-own="'+id+'">'+lemon(g.characterId)+'<b>'+titleOf(g)+'</b></button>':''}).join('')+'</div>');
  $$('[data-own]').forEach(b=>b.onclick=()=>open(b.dataset.own,{own:tree}))
+}
+// 분위기를 고른 뒤의 [내 공간에 심기]: 지금의 장면과 고른 분위기를 트리 하나로 만든다. 끝까지 한 판이 아니라 놀이 수는 세지 않는다.
+const KEEP=['laugh','v','binge','yeo','past','stop','first','kin'],keepChip='<button class="chip keepIt">'+esc(T('plantInMySpace'))+'</button>';
+async function keep(r,b){
+ const {g,rows,pack=null}=r,name=(pack?.name||g.title).slice(0,40),data={...(pack?.p?{rows:rows.map(m=>m.k).filter(Number.isInteger)}:{}),...(pack?.quiz?{quiz:pack.quiz}:{})};
+ const tree={kind:'play',name,skin:'play',characterId:LEMONS[g.characterId],moments:rows.map(m=>({...m,momentKey:newKey(),memo:''})),
+  play:{id:g.id,name,...(pack?.p?{pack:pack.p}:{}),...(pack?.byHand?{byHand:true,...(pack.from?{from:pack.from}:{})}:{}),version:g.version,mode:'solo',turns:[],score:0,result:T('rm_made'),big:null,custom:true,made:true,genre:r.genre||'',who:r.who||'',say:r.word||'',...(Object.keys(data).length?{data}:{})}};
+ if(!Store.nick){Store.setResult(tree);shut();return LT.swap('/result',{at:0,play:true,mute:!sound})}
+ b.disabled=true;
+ try{const {key}=await account.save(tree);await Store.load();shut();LT.swap('/tree?t='+key);LT.toast(T('treeMade1'))}
+ catch(e){b.disabled=false;if(!sanctionErr(e))LT.toast(T('pleaseTryAgain'))}
 }
 // 끝까지 가면 친구가 먼저 기뻐하고 끝 화면으로 간다.
 function finish(r,result,at=r.big??r.at){
