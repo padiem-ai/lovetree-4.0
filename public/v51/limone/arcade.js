@@ -42,7 +42,8 @@ const $=s=>root.querySelector(s),$$=s=>[...root.querySelectorAll(s)];
 // 5.1 만의 이름 · 규칙 한 줄 · 발견 목록 · 편을 끼우는 자리(plays51.js · packs.js 가 채운다).
 export const hooks={};
 const ruleLine=(r,at)=>{const t=hooks.rule?.(r,at);return t?'<p class="stRule">'+esc(t)+'</p>':''};
-const world=root.firstElementChild,modal=$('#modal'),panel=$('#panel');
+const world=root.firstElementChild,modal=$('#modal');
+let panel=$('#panel'),under=null;
 let film=null,shown='',scene=0,poll=0,now=null,sound=false,hush=false,hook=null,set=null,inRoom='';
 // #3213 36: 둘의 방에서 먼저 나가면 친구에게 알린다(11판). 페이지를 떠날 때도 보내도록 keepalive 로 보낸다.
 const bye=()=>{if(!inRoom)return;const key=inRoom;inRoom='';try{fetch('/api/v5/rooms',{method:'POST',keepalive:true,credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'join',key,bye:true})}).catch(()=>{})}catch{}};
@@ -69,7 +70,23 @@ function raise(style){
 }
 function halt(){closeRoomHow(false);bye();clearInterval(poll);++scene;hook=null;film?.drop();film=null;shown='';set?.stop();set=null;makePlayer.cool?.();hooks.remakeStop?.()}
 const shutButton='<button class="circle exit" aria-label="'+T('close')+'">'+icon('close')+'</button>';
+// 놀이 도중에 연 만들기 창: 하던 판은 숨긴 채 그대로 두고 새 판을 위에 세운다. ✕ 를 누르면 점수와 차례까지 그대로 돌아온다.
+function aside(){
+ closeRoomHow(false);const playing=!!film?.playing();film?.pause();
+ under={panel,film,shown,set,hook,now,scene,playing,style:modal.className,top:modal.scrollTop,focus:root.activeElement};
+ film=null;shown='';set=null;
+ const next=document.createElement('div');next.id='panel';next.tabIndex=-1;panel.removeAttribute('id');panel.hidden=true;panel.before(next);panel=next
+}
+function comeBack(){
+ const u=under;under=null;halt();panel.remove();({panel,film,shown,set,hook,now,scene}=u);panel.id='panel';panel.hidden=false;raise(u.style);modal.scrollTop=u.top;
+ if(u.playing){film?.resume();updateFilmPlay()}
+ (u.focus?.isConnected?u.focus:$('.exit'))?.focus({preventScroll:true})
+}
+// 만들기 창에서 다른 판으로 넘어가거나 놀이를 나가면 숨겨 둔 판과 재생기를 없앤다.
+function discard(){if(!under)return;const u=under;under=null;u.film?.drop();u.set?.stop();u.panel.remove()}
 function pop(content,style=''){
+ const making=/(makery|remake)/.test(style);
+ if(under&&!making)discard();else if(making&&!under&&!inRoom&&modal.open&&panel.childElementCount)aside();
  const room=inRoom;inRoom='';halt();inRoom=room;panel.innerHTML=shutButton+content;$('.exit').onclick=leave;raise(style);modal.scrollTop=0
 }
 const still=m=>'<a href="https://www.youtube.com/watch?v='+m.id+'&amp;t='+Math.floor(m.start)+'s" target="_blank" rel="noopener noreferrer" aria-label="'+T('original')+'">'+photo(m,true)+'</a>';
@@ -94,7 +111,7 @@ const nameOf=r=>r.pack?.name||titleOf(r.g);
 const titleHtml=r=>{const n=esc(nameOf(r)),at=r.pack&&!r.pack.byHand?n.lastIndexOf(' · '):-1;return at>0?'<span class=pkBy>'+n.slice(0,at+3)+'</span>'+n.slice(at+3):n};
 const canMake=r=>(!r.custom||r.id==='cup'&&Lang.now==='ko')&&!r.bare&&(r.pack?!!hooks.canRemake?.(r):!pairs.includes(r.id)||r.room);
 function stage(r,{m=null,at=r.at,label='',say,tail='',answers='',extra='',fixed=false,pause=true}){
- const {g}=r,b=keeper(g.id);now=r;clearInterval(poll);++scene;hook=null;raise('round staged');
+ discard();const {g}=r,b=keeper(g.id);now=r;clearInterval(poll);++scene;hook=null;raise('round staged');
  if(!r.sc||!panel.contains(r.sc.el)){
    film?.drop();film=null;shown='';set?.stop();
    panel.innerHTML=shutButton+'<div class="staged"><div class="sky"></div><div class="stTop"><div class="bar"></div><div class="stTools"></div></div><div class="host"></div><div class="after"></div></div>';$('.exit').onclick=leave;
@@ -145,13 +162,13 @@ function blocked(m){
 const noteWord=()=>Lang.now==='ko'?PW('note'):T('note');
 const allMissed=r=>r.rows.every(m=>m.missed);
 // 창을 닫는다. 주소로 바로 들어온 방이면 대문으로 간다.
-function leave(){hooks.remakeStop?.();if(history.state?.root||!history.state?.arcade&&atRoom()){shut();LT.swap('/')}else history.back()}
+function leave(){hooks.remakeStop?.();if(under)return comeBack();if(history.state?.root||!history.state?.arcade&&atRoom()){shut();LT.swap('/')}else history.back()}
 function shut(){
  globalThis.Plays51?.cancelPlay();
  if(!modal.open&&!hush)return;
  hush=false;
  now=null;
- halt();
+ discard();halt();
  panel.replaceChildren();
  modal.close()
 }
