@@ -334,7 +334,9 @@ const Places=(()=>{
   if(!People.opens(next)){LT.toast(T('personNotFound'));LT.swap(Store.nick?'/lovees':'/');return}
   if(next!==personId||!list.length){personId=next;clearPerson()}      // 담기 창을 닫고 돌아온 때는 보던 것을 그대로 둔다
   $id('pnCollect').hidden=Folks.only(next);      // 직접 적은 이름은 이 기기에만 있어 모을 수 없다
-  $id('pnName').textContent=People.name(next);document.title=People.name(next)+' · LoveTree';
+  // 폰에서 긴 팀 이름과 긴 이름이 잘리지 않게: 팀은 작게 위로, 이름은 크게 아래로(12판 people.js)
+  {const full=People.name(next),w=full.split(' '),h=$id('pnName');h.textContent=full;if(w.length>1){const one=w.pop();h.textContent='';h.append(LT.el('small','',w.join(' ')),' ',LT.el('b','',one))}h.title=full}
+  document.title=People.name(next)+' · LoveTree';
   refreshPerson(next);
   const busy=v=>$id('personPage').setAttribute('aria-busy',String(v));busy(true);      // 추천 트리까지 다 이은 뒤에 거둔다
   const tr=$id('pnTrouble');if(tr)tr.hidden=true;
