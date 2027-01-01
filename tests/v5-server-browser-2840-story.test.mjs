@@ -422,12 +422,26 @@ test('#3063 5.1 북마크: 네 브라우저 방법·휴대폰 안내·여러 줄
     return sels.map((sel) => { const el = document.querySelector(sel); return [sel, el ? ratio(el) : 0]; });
   }, sels);
 
-  // 1) 키보드로 열고, 네 브라우저 단추로 방법을 차례로 본다. 휴대폰(390)은 파일로 내보낼 수 없다고 사실대로 알린다.
+  // 1) 휴대폰(390)은 폰에서 되는 길만 보여 준다(디자인 11판): 재생목록 통째로 → 주소 여러 개 붙여넣기 → 컴퓨터에서 하라는 안내 → 파일 고르기.
+  await p.evaluate(() => document.getElementById('spMore').focus());
+  await p.keyboard.press('Enter'); await p.evaluate(() => document.getElementById('bringGo').focus());
+  await p.keyboard.press('Enter');
+  await p.locator('#bring .brPhone').waitFor({ timeout: 10000 });
+  assert.equal(await p.locator('#bring').evaluate((d) => d.open), true, '키보드로 연다');
+  assert.equal(await p.locator('#bring .brTabs').count(), 0, '휴대폰에는 Ctrl 안내를 두지 않는다');
+  assert.deepEqual(await p.locator('#bring .brPhone>button').allTextContents(), ['유튜브 재생목록 통째로', '유튜브 주소 여러 개 붙여넣기'], '폰에서 되는 길 두 가지');
+  assert.match(await p.locator('#bring .brPhone p').textContent(), /컴퓨터에서 러브트리를 열면 폴더째 옮겨져요/, '컴퓨터에서 하라는 안내');
+  assert.equal(await p.locator('#bring .brPhoneFile').isVisible(), true, '북마크 파일이 폰에 있으면 고르는 길도 있다');
+  assert.equal(await p.locator('#bring .brPhoneFile input[type=file]').count(), 1, '고르면 그 파일을 읽는다');
+  assert.deepEqual(await bringAudit(p), [], '390 휴대폰 화면: 44px·넘침 0');
+  for (const [sel, ratio] of await contrast(['#bring .brPhone>button', '#bring .brPhone p'])) assert.ok(ratio >= 4.5, sel + ' 대비 ' + ratio);
+  // 컴퓨터 화면: 네 브라우저 단추로 방법을 차례로 보고, 붙여넣기 단추도 있다.
+  await p.keyboard.press('Escape'); await p.waitForTimeout(150);
+  await p.setViewportSize({ width: 1366, height: 900 }); await p.waitForTimeout(150);
   await p.evaluate(() => document.getElementById('spMore').focus());
   await p.keyboard.press('Enter'); await p.evaluate(() => document.getElementById('bringGo').focus());
   await p.keyboard.press('Enter');
   await p.locator('#bring .brTabs').waitFor({ timeout: 10000 });
-  assert.equal(await p.locator('#bring').evaluate((d) => d.open), true, '키보드로 연다');
   assert.deepEqual(await p.locator('#bring .brTabs button').allTextContents(), ['크롬', '엣지', '파이어폭스', '사파리']);
   assert.equal(await p.locator('#bring .brTabs button[aria-pressed=true]').textContent(), '크롬', '크롬 기기에서는 크롬을 먼저 보여준다');
   for (let i = 0; i < 4; i += 1) {
@@ -441,11 +455,9 @@ test('#3063 5.1 북마크: 네 브라우저 방법·휴대폰 안내·여러 줄
   assert.match(await p.locator('#bring .brHows>.brHow.on').innerText(), /북마크를 HTML로 내보내기/, '파이어폭스 방법');
   await p.locator('#bring .brTabs button').nth(3).click();
   assert.match(await p.locator('#bring .brHows>.brHow.on').innerText(), /압축을 풀고/, '사파리 방법');
-  assert.equal(await p.locator('#bring .brPhone').isVisible(), true, '390 휴대폰에서는 파일로 내보낼 수 없다는 안내가 보인다');
-  assert.match(await p.locator('#bring .brPhone').textContent(), /휴대폰.*파일로 내보낼 수 없/, '사실대로 알린다');
+  assert.equal(await p.locator('#bring .brPhone').count(), 0, '컴퓨터에는 휴대폰 안내가 없다');
   assert.match(await p.locator('#bring .brMany').textContent(), /유튜브 주소 여러 줄 붙여넣기/);
-  assert.deepEqual(await bringAudit(p), [], '390 파일 고르기: 44px·넘침 0');
-  for (const [sel, ratio] of await contrast(['#bring .brTabs button[aria-pressed=true]', '#bring .brTabs button:not([aria-pressed=true])', '#bring .brPhone', '#bring .brMany', '#bring .brHows>.brHow.on li'])) assert.ok(ratio >= 4.5, sel + ' 대비 ' + ratio);
+  for (const [sel, ratio] of await contrast(['#bring .brTabs button[aria-pressed=true]', '#bring .brTabs button:not([aria-pressed=true])', '#bring .brMany', '#bring .brHows>.brHow.on li'])) assert.ok(ratio >= 4.5, sel + ' 대비 ' + ratio);
   // 키보드 Tab 은 창 안에 머물고, Escape 로 닫으면 연 단추로 돌아간다.
   for (let i = 0; i < 6; i += 1) { await p.keyboard.press('Tab'); assert.equal(await p.evaluate(() => !!document.activeElement?.closest('#bring')), true, 'Tab ' + i + ' 은 창 안'); }
   await p.keyboard.press('Escape');
