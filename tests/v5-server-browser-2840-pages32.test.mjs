@@ -30,3 +30,18 @@ test('#3376 서른 칸의 차례를 바꾸고 마지막 묶음에서 한 순간�
 });
 
 test('#3376 오늘 더 담은 순간의 그루에만 분홍 점이 붙고 남의 트리에는 나오지 않는다',opts(90000),async t=>{const {server,browser}=await start(t),owner=await device(browser,server.origin,{width:1366}),p=owner.p;await owner.go('/v51/');const ms=POCKET_MOMENTS(31,{k:'pages-new'}).map(m=>({...m,shape:m.shape||'하트'})),k=await pocketSave(p,ms.slice(0,30),'mind');await open(owner,k);await p.waitForTimeout(1200);await p.evaluate(([k,m])=>account.add(k,[m]),[k,ms[30]]);await open(owner,k);await until(p,()=>TreePage.tree.moments.length===31);await shown(p,2);assert.deepEqual(await p.locator('#seeGroves .groveDot.hasNew').allInnerTexts(),['2']);const sid='sharepages32new123456789';await server.publish({subjectId:'subject-a',treeId:k,shareId:sid});const guest=await device(browser,server.origin,{width:1366,as:'subject-b'});await open(guest,sid);await shown(guest.p,2);assert.equal(await guest.p.locator('#seeGroves .groveDot.hasNew').count(),0);assert.deepEqual([...owner.errors,...guest.errors],[]);await guest.ctx.close();await owner.ctx.close();});
+
+test('#3376 그루를 바꾸면 친구가 새 카드의 누름 자리를 가리지 않는다',opts(90000),async t=>{
+ const {server,browser}=await start(t),dev=await device(browser,server.origin,{width:1366}),{p}=dev;
+ await dev.go('/v51/');const k=await pocketSave(p,POCKET_MOMENTS(31,{k:'pages-pal'}).map(m=>({...m,shape:m.shape||'하트'})),'cells');await open(dev,k);await shown(p,2);
+ await numbers(p).last().click();const last=p.locator('#treeShape .cell[data-pick="30"]');await last.waitFor({state:'visible'});
+ const target=await last.boundingBox();assert.ok(target);
+ await numbers(p).first().click();await until(p,()=>document.getElementById('treeShape').grove.g===0);
+ const friend=p.locator('.palBody');await friend.waitFor({state:'visible'});await p.waitForFunction(()=>Pal.layer.querySelector('.palMe').style.opacity==='1');
+ const from=await friend.boundingBox(),to={x:target.x+target.width/2,y:target.y+target.height/2};assert.ok(from);
+ await p.mouse.move(from.x+from.width/2,from.y+from.height/2);await p.mouse.down();await p.mouse.move(to.x,to.y,{steps:12});await p.mouse.up();
+ await until(p,()=>!Pal.resting);
+ const before=await friend.boundingBox();assert.ok(before.x<=to.x&&before.x+before.width>=to.x&&before.y<=to.y&&before.y+before.height>=to.y,'친구를 새 카드 자리로 실제 끌었다');
+ await numbers(p).last().click();await until(p,()=>document.getElementById('treeShape').grove.g===1);
+ await last.click();await until(p,()=>TreePage.at===30);assert.deepEqual(dev.errors,[]);await dev.ctx.close();
+});
