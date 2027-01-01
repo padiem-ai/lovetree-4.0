@@ -3280,5 +3280,19 @@ globalThis.LANG={
  "ch_askDoing":"그 채널을 내 채널에 넣고 있어요. 새 영상이 올라오면 저절로 와요.",
  "ch_askHelp":"순간의 내 채널에 주소를 붙이면 새 영상이 와요. 여기에도 붙여도 돼요.",
  "ch_askAct":"채널 넣기",
- "ch_defaultName":"새 영상"
+ "ch_defaultName":"새 영상",
+ "howroomCap1":"영상 붙이고 [여기]",
+ "howroomSend":"친구한테 보내기",
+ "howroomCap3":"링크는 한 번만",
+ "howroomCap4":"친구가 누르면 바로 나와",
+ "howroomCap5":"친구도 여기서 바로 붙여",
+ "howroomCap6":"내 화면에 저절로 떠",
+ "howroomCap7":"주고받으면 둘의 트리",
+ "howroomNote":"한마디 (안 써도 돼)",
+ "howroomVideo":"영상 주소 붙이기",
+ "howroomYoutube":"유튜브 주소 붙여넣기",
+ "howroomTree":"트리로 보기",
+ "howroomWaiting":"기다리는 중",
+ "howroomResend":"링크 다시 보내기",
+ "howroomMessage":"메시지"
 };

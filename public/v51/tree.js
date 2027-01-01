@@ -256,6 +256,7 @@ const TreePage=(()=>{
    quiet:still,
    focusBack:()=>pk()&&document.querySelector('#pkBar [data-k=shut]')||$('seePlay'),
    slow(){if(chained&&auto&&tree&&!writing()&&!Composer.on&&++jumped<tree.moments.length)ahead()},      // 12판: 저절로 이어 보던 중에만, 한 바퀴 돌면 멈춘다
+   heard(v){if(v.on!==undefined){if(wide())storeLocal('voice',v.on?'1':'0');hush=!v.on&&!wide();loud=v.on;paint()}else if(v.volume>0){sndGuard=true;Volume.set(v.volume);sndGuard=false}},      // 사람이 유튜브 칸 안에서 바꾼 소리를 따른다
    blocked(){hush=true;loud=false},      // #3379: 소리 있는 저절로 재생이 막히면 소리 없이 이어 가고 소리 켜는 단추를 보인다
    // #791: 누르기를 기다리는 틱톡. 모양 안의 자리가 200×200 보다 작으면 가운데 작은 창으로 옮겨 튼다.
    press(){if(popped||!tight())return false;popUp(true);loud=true;screen.press();return true},
@@ -1851,7 +1852,8 @@ function commentHeadFor(r){
  function toggleMix(){shuffled=!shuffled;storeLocal('shuffle',shuffled?'1':'0');deal=null;paint()}
  function toggleSound(){const on=still();if(wide())storeLocal('voice',on?'1':'0');hush=!on&&!wide();loud=on;screen.sound(on);paint()}
  // 설정의 [영상 소리]나 소리 크기를 올리면, 여기서 꺼 둔 소리도 함께 켠다
- document.addEventListener('ltvolume',()=>{if(!voiceOff()||!(Volume.now>0))return;storeLocal('voice','1');if(tree){screen.sound(true);paint()}});
+ let sndGuard=false;
+ document.addEventListener('ltvolume',()=>{if(sndGuard||!voiceOff()||!(Volume.now>0))return;storeLocal('voice','1');if(tree){screen.sound(true);paint()}});
  $('seeLoop').onclick=toggleLoop;
  $('seeMix').onclick=toggleMix;
  // #2972: 켜진 칸을 다시 누르면 끈다(흐르는 댓글 ↔ 메모). 고른 값은 이 기기에 기억한다.

@@ -18,7 +18,7 @@ export function view({names,lent}){
  const now=()=>list[at],lemonKey=t=>'lemon:'+t.characterId;
  function updatePlay(){const b=$('rl_play'),playing=film.playing();b.innerHTML=icon(playing?'pause':'play');const label=playing?T('pause'):T('play2');b.dataset.w=b.ariaLabel=b.title=label;b.removeAttribute('aria-pressed')}
  // #3075: 재생기는 Tab 순서에서 빼고, 재생·멈춤은 자판이 닿을 때만 보이는 우리 단추(#rl_play)로 다룬다. 디자인의 화면에는 이 단추가 없다.
- const film=films($('rlSlot'),{quiet:()=>!loud,focusBack:()=>$('rl_play'),state(){updatePlay()},
+ const film=films($('rlSlot'),{quiet:()=>!loud,focusBack:()=>$('rl_play'),heard(v){if(v.on!==undefined){loud=v.on;paint()}else if(v.volume>0)Volume.set(v.volume)},state(){updatePlay()},
    tick(t){bad=0;const x=now(),m=x?.clip;if(x?.entire){const d=film.length();if(d>0)m.end=d}if(m)$('rlBar').firstElementChild.style.width=clamp((t-m.start)/(m.end-m.start),0,1)*100+'%'},
    end(){if(open==='memo'||open==='talk'&&$('rlSay')?.value.trim()||side.writing||again){film.play(now().clip);queue()}else next()},
    slow(){if(!page.hidden&&!open&&!side.writing&&++bad<12)step(1,true)},      // 12판: 안 나오는 영상에서 멈춰 있지 않고 다음으로

@@ -16,6 +16,13 @@ const openProfile = async (p) => {
   await p.locator('#me[open]').waitFor(); await until(p, () => document.querySelector('#meLand')?.disabled === false && document.querySelector('#meLand')?.options.length > 10);
 };
 const closeProfile = async (p) => { await p.locator('#me .x').click(); await until(p, () => !document.querySelector('#me[open]')); };
+const PROFILE_DONE = '나라를 바꿨어요', SETTING_DONE = '바꿨어요. 다음부터 먼저 나와요', FAILED = '다시 시도해 주세요';
+const freshToast = (p, text, after = -1) => until(p, ([text, after]) => document.getElementById('toast').matches(':popover-open') && document.getElementById('toast').textContent === text && (window.__landToast || 0) > after, [text, after]);
+const traceToast = p => p.evaluate(() => { window.__landToast = 0; new MutationObserver(() => window.__landToast++).observe(document.getElementById('toast'), { childList: true, subtree: true }); });
+const toastMark = p => p.evaluate(() => window.__landToast || 0);
+const countryRequest = r => { const u = new URL(r.url()); if (r.method() !== 'PATCH' || u.pathname !== '/api/workspace') return null; try { return r.postDataJSON()?.prefs?.country ?? null; } catch { return null; } };
+const countryResponse = (p, code) => p.waitForResponse(r => countryRequest(r.request()) === code, { timeout: 15000 });
+const chooseCountry = async (p, row, code, text, status = 200) => { const after = await toastMark(p), reply = countryResponse(p, code); await row.selectOption(code); assert.equal((await reply).status(), status); await freshToast(p, text, after); };
 
 test('#3376 내 프로필 창: 11판의 [사진 바꾸기]와 [나라] 칸이 제자리에 있고, 고른 사진은 이 브라우저에만 남는다', opts(150000), async (t) => {
   const { server, browser } = await start(t), origin = server.origin;
@@ -45,14 +52,16 @@ test('#3376 나라: 프로필 창과 설정 메뉴가 같은 값을 쓰고, 한�
   for (const width of SIZES) {
     const dev = await device(browser, server.origin, { width }), { p } = dev, country = async () => (await server.workspace('subject-a'))?.doc?.prefs?.country || '';
     await dev.go('/v51/'); await openProfile(p);
-    await p.locator('#meLand').selectOption('jp'); await until(p, () => document.body.innerText.includes('나라를 바꿨어요'));
+    await traceToast(p); await chooseCountry(p, p.locator('#meLand'), 'jp', PROFILE_DONE);
     await until(p, () => document.getElementById('meLand').value === 'jp');
     for (let i = 0; i < 20 && await country() !== 'jp'; i++) await p.waitForTimeout(100);
     assert.equal(await country(), 'jp', width + ': 프로필에서 고른 나라가 저장된다');
     await closeProfile(p);
     await setAt(p, 'land'); const row = p.locator('#mine .mnLand select'); await until(p, () => document.querySelector('#mine .mnLand select')?.disabled === false);
     assert.equal(await row.inputValue(), 'jp', width + ': 설정 메뉴에도 같은 값');
-    await row.selectOption('kr'); await until(p, () => document.body.innerText.includes('나라를 바꿨어요'));
+    // 앞의 프로필 알림이 닫혀도 이번 설정 저장의 알림을 정확히 확인한다.
+    await until(p, () => !document.getElementById('toast').matches(':popover-open'));
+    await chooseCountry(p, row, 'kr', SETTING_DONE);
     for (let i = 0; i < 20 && await country() !== 'kr'; i++) await p.waitForTimeout(100);
     assert.equal(await country(), 'kr', width + ': 설정에서 고른 나라가 저장된다');
     await p.keyboard.press('Escape'); await until(p, () => !document.querySelector('#mine[open]'));
@@ -108,4 +117,63 @@ test('#3376 나라 목록을 받지 못하면 고르개와 제목과 안내 글�
   assert.equal((await p.locator('#me').innerText()).includes('우리나라 인기 순간에 쓰여요'), false, '안내 글도 없다');
   assert.deepEqual(dev.errors, []);
   await dev.ctx.close();
+});
+// 실제 첫 저장 응답을 보류하는 동안 마지막에 고른 나라가 남아야 한다. 두 곳 모두 같은 저장 값과 알림을 쓴다.
+const selectLand = async (p, where) => { if (where === 'profile') { await openProfile(p); return p.locator('#meLand'); } await setAt(p, 'land', 'click'); await until(p, () => document.querySelector('#mine .mnLand select')?.disabled === false); return p.locator('#mine .mnLand select'); };
+const closeLand = async (p, where) => { if (where === 'profile') await closeProfile(p); else { await p.keyboard.press('Escape'); await until(p, () => !document.querySelector('#mine[open]')); } };
+const heldCountry = async (ctx, gate) => { await ctx.route(/\/api\/workspace(?:\?.*)?$/, async r => { const code = countryRequest(r.request()); if (code === null) return r.continue(); const response = await r.fetch(); gate.sent.push([code, response.status()]); if (gate.wait && code === gate.first) { gate.wait = false; gate.arrived(); await gate.waiting; } await r.fulfill({ response }).catch(() => {}); }); };
+const holdCountry = (first = 'jp') => { let arrived, release; const firstReply = new Promise(ok => arrived = ok), waiting = new Promise(ok => release = ok); return { first, wait: true, sent: [], arrived, firstReply, waiting, release }; };
+const currentCountry = async (server, subject = 'subject-a') => (await server.workspace(subject))?.doc?.prefs?.country || '';
+
+test('#3376 나라 저장 도중 다시 고르면 마지막 선택이 남고 두 메뉴도 같은 값을 보여 준다', opts(150000), async t => {
+  const { server, browser } = await start(t);
+  for (const width of SIZES) {
+    const dev = await device(browser, server.origin, { width }), { p, ctx } = dev; await dev.go('/v51/'); await traceToast(p);
+    let row = await selectLand(p, 'profile');
+    for (const where of ['profile', 'setting']) {
+      const gate = holdCountry(); await heldCountry(ctx, gate);
+      const after = await toastMark(p); await row.selectOption('jp');
+      try { await Promise.race([gate.firstReply, new Promise((_, no) => setTimeout(() => no(Error('첫 저장 응답 없음')), 15000).unref())]); assert.equal(await currentCountry(server), 'jp'); await row.selectOption('us'); await row.selectOption('gb'); }
+      finally { gate.release(); }
+      await freshToast(p, where === 'profile' ? PROFILE_DONE : SETTING_DONE, after);
+      assert.equal(await currentCountry(server), 'gb', width + ' ' + where + ': 마지막에 고른 나라가 남는다');
+      assert.equal(await row.inputValue(), 'gb'); assert.deepEqual(gate.sent, [['jp', 200], ['gb', 200]]);
+      await ctx.unroute(/\/api\/workspace(?:\?.*)?$/); await closeLand(p, where);
+      const other = where === 'profile' ? 'setting' : 'profile'; row = await selectLand(p, other); assert.equal(await row.inputValue(), 'gb'); if (where === 'setting') await closeLand(p, other);
+    }
+    assert.deepEqual(dev.errors, []); await ctx.close();
+  }
+});
+
+test('#3376 나라 저장 성공과 목록 다시 그리기 실패를 가르고 실제 저장 실패 때만 전 값을 남긴다', opts(150000), async t => {
+  const { server, browser } = await start(t);
+  for (const width of SIZES) {
+    const dev = await device(browser, server.origin, { width }), { p, ctx } = dev; await dev.go('/v51/'); await traceToast(p);
+    for (const where of ['profile', 'setting']) {
+      const row = await selectLand(p, where), first = await row.inputValue() === 'jp' ? 'kr' : 'jp', text = where === 'profile' ? PROFILE_DONE : SETTING_DONE;
+      const warns = []; const warning = msg => { if (msg.type() === 'warning' && msg.text() === '나라를 바꾼 뒤 목록을 다시 그리지 못했어요') warns.push(msg.text()); }; p.on('console', warning);
+      await p.evaluate(() => { window.__landAgain = Home.again; Home.again = () => { throw Error('목록을 다시 그리지 못했습니다'); }; });
+      try { await chooseCountry(p, row, first, text); assert.equal(await currentCountry(server), first); assert.equal(await row.inputValue(), first); }
+      finally { await p.evaluate(() => { Home.again = window.__landAgain; }); }
+      assert.equal(warns.length, 1); p.off('console', warning);
+      await ctx.route(/\/api\/workspace(?:\?.*)?$/, r => countryRequest(r.request()) === 'gb' ? r.fulfill({ status: 500, json: { error: { code: 'test_failed' } } }) : r.continue());
+      await chooseCountry(p, row, 'gb', FAILED, 500); assert.equal(await currentCountry(server), first); assert.equal(await row.inputValue(), first);
+      await ctx.unroute(/\/api\/workspace(?:\?.*)?$/); await chooseCountry(p, row, 'us', text); assert.equal(await currentCountry(server), 'us'); await closeLand(p, where);
+    }
+    assert.deepEqual(dev.errors, []); await ctx.close();
+  }
+});
+
+test('#3376 나라 저장이 늦어도 로그아웃한 사람의 다음 선택은 새 사람에게 넘어가지 않는다', opts(120000), async t => {
+  const { server, browser } = await start(t);
+  for (const width of SIZES) {
+    const dev = await device(browser, server.origin, { width }), { p, ctx } = dev, where = width === 1366 ? 'profile' : 'setting';
+    await dev.go('/v51/'); const row = await selectLand(p, where), before = await currentCountry(server, 'subject-b'), first = await row.inputValue() === 'jp' ? 'kr' : 'jp', gate = holdCountry(first);
+    await heldCountry(ctx, gate); await row.selectOption(first);
+    try { await Promise.race([gate.firstReply, new Promise((_, no) => setTimeout(() => no(Error('첫 저장 응답 없음')), 15000).unref())]); await row.selectOption('gb'); await p.evaluate(() => account.leave()); }
+    finally { gate.release(); }
+    await p.goto(server.origin + '/auth/login?next=%2Fv51%2F&as=subject-b', { waitUntil: 'load' }); await until(p, () => Store.nick === 'tester_b');
+    await openProfile(p); assert.equal(await p.locator('#meLand').inputValue(), before); assert.equal(await currentCountry(server, 'subject-b'), before); assert.deepEqual(gate.sent, [[first, 200]]);
+    assert.deepEqual(dev.errors, []); await ctx.close();
+  }
 });
