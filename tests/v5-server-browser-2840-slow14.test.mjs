@@ -72,3 +72,37 @@ test('#3376 사람이 직접 고른 영상은 안 나와도 그대로 있다', S
   assert.equal(await at(q), 0, '직접 고른 영상은 넘어가지 않는다');
   assert.deepEqual(dev.errors, []);
 });
+
+test('#3376 이어 보기를 끄면 다음 순간으로 저절로 가지 않는다', SKIP(120000), async (t) => {
+  const { server, browser } = await open(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev;
+  const key = await save(p, MS(3)); await up(dev, '/v51/'); await autoOn(p, false);
+  const q = await watch(dev, key, { dead: false });
+  // 첫 영상이 끝나도 다음으로 가지 않는다
+  await q.evaluate(() => { const x = window.__yt.players.filter((v) => !v.destroyed)[0]; if (x) x._set(0); });
+  await q.waitForTimeout(2000);
+  assert.equal(await at(q), 0, '이어 보기를 끄면 끝나도 다음으로 가지 않는다');
+  // [다음]을 직접 눌러 안 나오는 영상으로 간 뒤 시계를 밀어도 그대로다
+  await deadOn(q);
+  await p.click('#seeNext'); await q.waitForFunction(() => TreePage.at === 1, null, { timeout: 8000 });
+  await q.waitForTimeout(1800); await push14(q);
+  assert.equal(await at(q), 1, '이어 보기를 끄면 안 나와도 그대로 있다');
+  assert.deepEqual(dev.errors, []);
+});
+
+test('#3376 모두 안 나오는 트리는 한 바퀴 안에서 멈춘다', SKIP(180000), async (t) => {
+  const { server, browser } = await open(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev;
+  const key = await save(p, MS(3)); await up(dev, '/v51/'); await autoOn(p, true);
+  const q = await watch(dev, key, { dead: false });
+  await deadOn(q);
+  // 첫 순간이 끝나 다음으로 넘어가게 한다
+  await q.evaluate(() => { const x = window.__yt.players.filter((v) => !v.destroyed)[0]; if (x) x._set(0); });
+  const seen = [];
+  for (let i = 0; i < 6; i += 1) {
+    await q.waitForTimeout(1800); await ahead(q, 11000); await q.waitForTimeout(400); await ahead(q, 4000); await q.waitForTimeout(600);
+    seen.push(await at(q));
+  }
+  const last = seen[seen.length - 1];
+  assert.deepEqual(seen.slice(-2), [last, last], '한 바퀴 안에서 멈추고 그 뒤로 바뀌지 않는다: ' + JSON.stringify(seen));
+  assert.ok(seen.every((x) => x >= 0 && x < 3), '순간 번호 안에 머문다');
+  assert.deepEqual(dev.errors, []);
+});
