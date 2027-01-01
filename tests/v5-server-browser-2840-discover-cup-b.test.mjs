@@ -169,11 +169,20 @@ test('#3063 M4b /v51/ 보드 · 달력 · 길(390): 꾹 눌러 끌기로 차례 
   await touch4b(cdp, await mid4b(road.nth(7)), await mid4b(road.nth(1)));
   await p.waitForTimeout(200);
   assert.equal(await order4b(dev), first.join(''), '그냥 밀면 차례는 그대로');
-  assert.ok(await p.evaluate(() => document.querySelector('.roadRoll').scrollTop) > 20, '그냥 밀면 길이 굴러간다');
+  // 11판의 맞춤 배치에서는 열여덟 순간이 한 화면에 들어간다. 굴릴 길이 없는 경우에도 끌어 바꾸지 않는다.
+  const fit=await p.evaluate(()=>{const r=document.querySelector('.roadRoll'),b=r.getBoundingClientRect();return {top:r.scrollTop,space:r.scrollHeight-r.clientHeight,all:[...r.querySelectorAll('.roadOne')].every(e=>{const a=e.getBoundingClientRect();return a.top>=b.top-1&&a.bottom<=b.bottom+1})}});
+  assert.deepEqual(fit,{top:0,space:0,all:true},'한 화면에 맞으면 밀어도 모든 순간과 차례가 그대로');
   await p.evaluate(() => { document.querySelector('.roadRoll').scrollTop = 0; });
   await touch4b(cdp, await mid4b(road.nth(1)), await mid4b(road.nth(3)), 520);
   assert.equal(await order4b(dev), swapped(1, 3), '꾹 눌러 끌면 2번과 4번이 바뀐다');
   await undo4b(dev); assert.equal(await order4b(dev), first.join(''), '되돌리기');
+  // 실제로 넘치는 길: 같은 390 너비의 낮은 화면과 서른 순간에서도 그냥 밀면 굴러가고 차례는 그대로다.
+  const long=await save4b(dev,'path',{n:30,pre:'m4bscroll',name:'M4b 긴 길'});await p.setViewportSize({width:390,height:520});await open4b(dev,long);
+  await p.waitForFunction(()=>{const r=document.querySelector('.roadRoll');return r&&r.scrollHeight-r.clientHeight>20});
+  const longOrder=await order4b(dev),points=await p.evaluate(()=>{const r=document.querySelector('.roadRoll'),b=r.getBoundingClientRect(),nodes=[...r.querySelectorAll('.roadOne')],first=nodes[0],mid=e=>{const z=e.getBoundingClientRect();return [z.x+z.width/2,z.y+z.height/2]},to=mid(first),last=nodes.filter(e=>e.style.left===first.style.left&&mid(e)[1]<b.bottom-24&&mid(e)[1]>to[1]+50).at(-1);return last?[mid(last),to]:null});
+  assert.ok(points,'위아래로 민 실제 길의 자리');await touch4b(cdp,...points);await p.waitForFunction(()=>document.querySelector('.roadRoll').scrollTop>20);
+  assert.equal(await order4b(dev),longOrder,'넘치는 길에서 그냥 밀면 차례는 그대로');
+  await p.setViewportSize({width:390,height:844});await open4b(dev,key);
   // 달력: 달 칸에서 꾹 눌러 끌기
   await wear4b(dev, 'calendar'); await clean4b(dev, '390 달력(전체 보기)');
   const cells = shape.locator('.cd.has'); await cells.nth(2).scrollIntoViewIfNeeded();
