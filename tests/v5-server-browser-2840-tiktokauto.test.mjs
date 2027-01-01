@@ -81,3 +81,44 @@ test('#3376 틱톡으로 넘어갈 때 한 번만 알린다', SKIP(120000), asyn
   assert.equal(await p.evaluate(() => window.__said), 1, '틱톡으로 처음 넘어갈 때 한 번만');
   assert.deepEqual(dev.errors, []);
 });
+
+test('#3376 [반복]을 켜면 마지막 틱톡 자리에서 유튜브로 돌고, 끄면 그 자리에 멈춘다', SKIP(150000), async (t) => {
+  const server = await startV5Server({ root: SITE }), browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  const put = await server.repo.commit({ productId: 'lovetree', subjectId: 'subject-a', doc: { version: 1, prefs: {}, trees: [treeOf('tik-loop-01', [tube('yt-loop-0001'), tube('yt-loop-0002'), tik('tk-loop-0001', 1)])] }, expectedRevision: 0, clientKey: 'tik-loop', requestHash: 'tik-loop' });
+  assert.equal(put.status, 'saved');
+  for (const on of [true, false]) {
+    const dev = await device(browser, server.origin, { width: 1366 }), { p } = dev;
+    await installTikTokFake(dev.ctx, PNG);
+    await dev.go('/v51/'); await p.evaluate((on) => { try { localStorage.setItem('lt72.loop', on ? '1' : '0'); localStorage.setItem('lt72.auto', '1'); } catch {} }, on);
+    await up(dev, '/v51/tree?t=tik-loop-01');
+    await p.evaluate(() => { TreePage.tree.moments[2].out = true; });      // 틱톡은 볼 수 없게 둔다
+    await p.waitForFunction(() => !!window.YT);
+    await tapPlay(p); await p.waitForFunction(() => TreePage.playing, null, { timeout: 8000 });
+    const end = async () => { await p.evaluate(() => { const x = (window.__yt.players || []).filter((v) => !v.destroyed).pop(); if (x) x._set(0); }); await p.waitForTimeout(1200); };
+    await end();
+    assert.equal(await at(p), 1, (on ? '[반복 켬]' : '[반복 끔]') + ' 첫 유튜브 다음은 1번');
+    await end();
+    assert.equal(await at(p), on ? 0 : 1, (on ? '[반복 켬] 끝에서 처음으로 돈다' : '[반복 끔] 끝에서 멈춘다'));
+    assert.deepEqual(dev.errors, []);
+    await dev.ctx.close();
+  }
+});
+
+test('#3376 유튜브만 있는 트리는 차례가 0, 1, 2 이고 틱톡 알림이 없다', SKIP(120000), async (t) => {
+  const server = await startV5Server({ root: SITE }), browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  const put = await server.repo.commit({ productId: 'lovetree', subjectId: 'subject-a', doc: { version: 1, prefs: {}, trees: [treeOf('yt-only-01', [tube('yt-only-0001'), tube('yt-only-0002'), tube('yt-only-0003')])] }, expectedRevision: 0, clientKey: 'yt-only', requestHash: 'yt-only' });
+  assert.equal(put.status, 'saved');
+  const dev = await device(browser, server.origin, { width: 1366 }), { p } = dev;
+  await dev.go('/v51/'); await p.evaluate(() => { try { localStorage.setItem('lt72.auto', '1'); } catch {} });
+  await up(dev, '/v51/tree?t=yt-only-01');
+  await p.evaluate(() => { window.__said = 0; const o = LT.toast; LT.toast = function (m, ...r) { if (/틱톡이에요/.test(String(m))) window.__said += 1; return o.call(this, m, ...r); }; });
+  await p.waitForFunction(() => !!window.YT);
+  await tapPlay(p); await p.waitForFunction(() => TreePage.playing, null, { timeout: 8000 });
+  const got = [await at(p)];
+  for (let i = 0; i < 2; i += 1) { await p.evaluate(() => { const x = (window.__yt.players || []).filter((v) => !v.destroyed).pop(); if (x) x._set(0); }); await p.waitForTimeout(1200); got.push(await at(p)); }
+  assert.deepEqual(got, [0, 1, 2], '유튜브만 있는 트리 차례: ' + JSON.stringify(got));
+  assert.equal(await p.evaluate(() => window.__said), 0, '틱톡 알림이 한 번도 없다');
+  assert.deepEqual(dev.errors, []);
+});
