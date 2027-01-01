@@ -123,6 +123,8 @@ function small(host,tree,o,had){
  host.lpSort=false;
  mount(host,tree,{...o,from:0},'lpd',({items,selected,mascot})=>'<div class="lpRoom"><div class="lpStand"><div class="deck"><div class="plate"><i></i><button type="button" class="disc">'+wax+'<span class="lpArt">'+photo(items[selected])+'</span><b></b></button></div>'+ARM+'<div class="stuck">'+mascot+'</div></div></div>'+keys+'<div class="lpRow"></div></div>',
  ({items,selected,n})=>{
+  // 트리의 눕힌 화면에만 받침 크기를 맞춘다. 대문이나 모양 모음의 작은 판은 그대로다.
+  host.classList.toggle('lpTree',host.getRootNode().host?.parentElement?.id==='treeShape');
   let at=selected,opt=o,fillRaf=0,stopped=false;const sign=host.lpSign,disc=host.querySelector('.disc'),plate=host.querySelector('.plate'),row=host.querySelector('.lpRow'),covers=new Array(n),start=()=>opt.onPick(at);
   host.lpStop=()=>{cancelAnimationFrame(fillRaf);fillRaf=0;stopped=true};
   const pick=(i,go)=>{if(i<0||i>=n)return;ensure(i);if(i!==at){if(TreePage.tree)show(items[i]);else opt.onPick(i)}else if(go)toggle(start)};      // 대문의 오늘의 트리에는 열린 트리가 없다
