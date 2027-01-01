@@ -6,7 +6,7 @@ import {pop,tick} from './door-kit.js';
 import {DW} from './door-words.js';
 // 브라우저는 한 번 누르기 전에는 소리를 막는다. 그래서 1.8초까지 기다렸다가 누르는 순간 바로 나오고, 끝내 안 누르면 소리 대신 글자가 튄다
 // 잠깐 다른 친구의 색을 입혀 보인다. 고른 것(Brand)은 건드리지 않는다
-const peek=id=>{const R=document.documentElement;R.style.setProperty('--brand',Brand.color(id));R.dataset.brand=id;document.querySelectorAll('.logo img').forEach(i=>{i.src=Brand.src(id)})};
+const peek=id=>{const R=document.documentElement;R.style.setProperty('--brand',Brand.color(id));R.dataset.brand=id;document.querySelectorAll('.logo img').forEach(i=>{i.src=!Brand.pin&&i.dataset.mark||Brand.src(id)})/* 로고 얼굴은 가만히 */};
 const able=()=>navigator.userActivation?.hasBeenActive??true;
 export function pull9({root,host,cards,place,free,lemon}){
  const K='door.pull',done=()=>readLocal(K)==='1',nap=ms=>new Promise(r=>setTimeout(r,ms)),hero=root.querySelector('#hello'),kids=[...root.querySelectorAll('#family .buddy')];

@@ -90,6 +90,9 @@ const LT=(()=>{
    const box=el('div',('ltLoad '+extra).trim()),host=el('span','llFace'),dots=el('span','llDots'),ids=['heart','sleep','laugh','glasses','rewind','phones','wave'];box.setAttribute('role','status');box.ariaLabel=T('loadingNow');
    const imgs=ids.map((n,i)=>{const im=el('img');im.src=lemon(n);im.alt='';im.draggable=false;im.hidden=i>0;return im}),ds=ids.map((_,i)=>el('i',i?'':'on'));host.append(...imgs);dots.append(...ds);box.append(host,dots,el('span','ltSay',T('loadingNow')));
    if(!(typeof reduced==='function'&&reduced())){let k=0;const timer=setInterval(()=>{if(!box.isConnected||!box.getClientRects().length){clearInterval(timer);return}imgs[k].hidden=true;ds[k].className='';k=(k+1)%7;imgs[k].hidden=false;ds[k].className='on'},1000)}
+   // 2초가 넘으면 얼굴 자리에 로고(좁은 카드 안에서는 친구들 그대로)
+   const seen=()=>box.isConnected&&!box.closest('.mnCard')&&box.clientWidth>300&&box.getClientRects().length>0;
+   setTimeout(()=>{if(seen())window.logo13?.().then(l=>l.wait(host,seen),()=>{})},2000);
    return box
  }
  let toastTimer=0;

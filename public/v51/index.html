@@ -103,6 +103,13 @@
 <!-- 불러오는 화면(디자인 v7.12): 스크립트를 받기 전부터 보이게 언어와 캐릭터 파일보다 앞에 둔다. 대문이나 홈이 열리면 calm.css 가 숨긴다 -->
 <div id="boot" role="status"><img src="/v5/lemon/wave.png" alt=""><b data-t="boot51_wait">불러오는 중이에요</b></div>
 <script src="/v51/motion.js"></script>
+<!-- 13판 로고: 첫 문서가 부르는 파일 수를 늘리지 않게 logo13.js 는 필요할 때만 받는다(홈을 그날 처음 열 때 · 불러오기가 2초를 넘을 때) -->
+<script>(()=>{
+ let job;window.logo13=()=>job||=new Promise((ok,no)=>{const s=document.createElement('script');s.src='/v51/logo13.js';s.onload=()=>ok(Logo13);s.onerror=()=>{job=null;s.remove();no()};document.head.append(s)});
+ const boot=document.getElementById('boot'),seen=()=>boot.getClientRects().length>0&&!document.getElementById('hello13');
+ setTimeout(()=>{if(seen())logo13().then(l=>l.wait(boot.querySelector('img'),seen),()=>{})},2000);
+ try{if(location.pathname==='/v51/'&&!Motion.calm&&localStorage.getItem('lt72.hello13')!==new Date().toLocaleDateString('sv'))logo13().catch(()=>{})}catch{}
+})()</script>
 <!-- #3000·#3031 언어: 주소 ?lang= → 이 탭 세션 → 고른 것(v5 저장 → 4.1 저장) → 브라우저(ko* 면 ko, 그 밖은 en).
   고른 언어에 아직 없는 문구는 en → ko 순으로 대신 쓴다(새 문구는 먼저 한국어에만 들어온다). 그 글은 LT_LANG_FALLBACK 에 남긴다. -->
 <script>(()=>{
@@ -123,7 +130,7 @@
 <!-- 로그인 홈 -->
 <div id="myhome" hidden>
   <!-- 머리줄: 어느 화면에서나 같은 자리. 로고 그림은 brand.js 가 일곱 친구 중 하나로 바꾼다 -->
-  <header id="homeTop"><div class="logo"><button id="brandToggle" type="button" aria-controls="brandChoices" aria-expanded="false"><img src="/v5/limone/assets/mark.svg" alt=""></button><a href="/v51/" data-do="top">LoveTree</a></div>
+  <header id="homeTop"><div class="logo"><button id="brandToggle" type="button" aria-controls="brandChoices" aria-expanded="false"><img src="/v51/icons/logo-mark.svg" data-mark="/v51/icons/logo-mark.svg" alt=""></button><a href="/v51/" data-do="top">LoveTree</a></div>
     <nav id="menu" data-tl="menu"><button data-do="top"><i></i><span data-t="home">홈</span></button><button data-do="browse"><i></i><span data-t="menuBrowse">순간</span></button><button data-do="trees"><i></i><span data-t="trees">트리</span></button><button data-do="games"><i></i><span data-t="plays">놀이</span></button><button data-do="near"><i></i><span data-t="menuNear">체험</span></button><button data-do="add" class="add"><i></i><span data-t="save">담기</span></button><button data-do="space"><i></i><span data-t="menuSpace">나의 공간</span></button></nav>
     <button id="findGo" class="round" data-do="find" data-tl="search2" data-tt="search2"></button><button id="bell" class="round" hidden><b id="bellCount" hidden></b></button><button id="langGo" class="round" data-tl="language" aria-haspopup="dialog" aria-expanded="false" aria-controls="langPop"></button><button class="round" data-do="light" data-tl="light"></button><button class="line small" id="homeLogin" data-do="login" data-t="logIn">로그인</button><button class="round" id="meGo" data-do="me" data-tl="menuMe" data-tt="menuMe" aria-haspopup="true" aria-expanded="false"></button></header>
   <main id="flow">
@@ -232,7 +239,7 @@
 
 <!-- 담기: 아래 이름들은 compose/ 의 코드가 찾는다 -->
 <div id="composer" role="dialog" aria-label="담기" data-tl="save" hidden>
-  <div id="composerTop"><span class="logo"><img src="/v5/limone/assets/mark.svg" alt="">LoveTree</span>
+  <div id="composerTop"><span class="logo"><img src="/v51/icons/logo-mark.svg" data-mark="/v51/icons/logo-mark.svg" alt="">LoveTree</span>
     <strong id="existingName" hidden></strong>
     <input id="person" maxlength="16" aria-label="트리 이름" data-tl="treeName" autocomplete="off" list="treeNames"><datalist id="treeNames"></datalist>
     <button id="composePlay" type="button" aria-label="재생" title="재생" data-icon="play" data-tl="play2" hidden></button>

@@ -1311,6 +1311,8 @@ export async function launchV5BrowserWithYouTubeFake(openBrowser) {
       };
     });
     if (Down.show) await context.addInitScript(() => { try { localStorage.setItem('lt72.more', '1'); } catch {} });
+    // 13판 로고: 5.1 홈은 그날 처음 한 번 첫 인사가 화면을 덮는다. 다른 시험은 오늘 이미 본 사람으로 둔다(logo13 파일의 시험이 '0' 으로 바꿔 따로 본다).
+    await context.addInitScript(() => { try { if (localStorage.getItem('lt72.hello13') === null) localStorage.setItem('lt72.hello13', new Date().toLocaleDateString('sv')); } catch {} });
     // #3063 처음 안내: 5.1 은 처음 한 번 말풍선과 시범을 저절로 보인다. 다른 시험은 모두 본 사람으로 둔다(limo · sound 파일의 시험이 '0' 으로 바꿔 따로 본다).
     await context.addInitScript(() => { try { if (localStorage.getItem('lt72.how.all') === null) localStorage.setItem('lt72.how.all', '1'); } catch {} });
     return context;
