@@ -60,7 +60,7 @@ function place() {
     else { if (s?.ensure) { if (!lostAt) { lostAt = performance.now(); clearTimeout(tick); } recover(s); if (performance.now() - lostAt >= (s.wait || 2600)) void step(now.at + 1); }
       else if (++lost > 6) { lost = 0; void step(now.at + 1); } return; }
   } lost = 0; lostAt = 0;
-  const r = node.getBoundingClientRect(), x = Math.max(6, r.left - 6), y = Math.max(6, r.top - 6), w = Math.max(20, Math.min(innerWidth - 6, r.right + 6) - x), h = Math.max(20, Math.min(innerHeight - 6, r.bottom + 6) - y), tall = 54;
+  const r = rows[now.at]?.rect?.(node) || node.getBoundingClientRect(), x = Math.max(6, r.left - 6), y = Math.max(6, r.top - 6), w = Math.max(20, Math.min(innerWidth - 6, r.right + 6) - x), h = Math.max(20, Math.min(innerHeight - 6, r.bottom + 6) - y), tall = 54;
   spot.style.left = x + 'px'; spot.style.top = y + 'px'; spot.style.width = w + 'px'; spot.style.height = h + 'px';
   const P = films.map(rect), hit = (a) => P.filter((p) => cross(a, p)).length, spotAt = { l: x, t: y, r: x + w, b: y + h }, barBad = (b) => hit(b) || cross(b, spotAt);
   dim.style.clipPath = 'path(evenodd,"M0 0H' + innerWidth + 'V' + innerHeight + 'H0Z' + hole({ l: x, t: y, r: x + w, b: y + h }) + P.map((p) => hole(p, 0.1)).join('') + '")';
@@ -146,7 +146,7 @@ function press(after, direct = false) {
 }
 // 짚은 단추를 화면이 그려질 때마다 따라간다. 사라지면 그 순간 같이 사라지고, 밀리면 같이 밀린다
 let seen = '', loop = 0, calm = 0; const there = (n) => show(n) && (!n.checkVisibility || n.checkVisibility({ opacityProperty: true, visibilityProperty: true }));
-const spotOf = (n) => { const r = n.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round).join(); };
+const spotOf = (n) => { const r = rows[now.at]?.rect?.(n) || n.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round).join(); };
 const jump = (v) => { spot?.classList.toggle('at9', v); dim?.classList.toggle('at9', v); };
 function follow() {
   loop = requestAnimationFrame(follow); if (!box || !node || pressed || spot.classList.contains('out') && seen === '') return;
