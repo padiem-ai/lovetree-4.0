@@ -171,7 +171,7 @@ const Places=(()=>{
  function strip(x){
   const box=LT.el('div',x.crew?'lvStrip':'loveeCovers lvStrip'),rows=cuts([...x.ts,...(scenes.get(x.who)||[])]),spare=rows.splice(4);
   const shot=({t,m})=>{
-   const k=LT.button(m.vertical?'up':'','',()=>LT.go(x.crew?'/tree?g='+encodeURIComponent(t.key):'/tree?t='+encodeURIComponent(t.key),{at:m.momentKey,play:true}),LT.list(LT.line(m)||t.name,x.who));k.dataset.f='scene '+m.momentKey;
+   const k=LT.button(m.vertical?'up':'','',()=>LT.go(x.crew?'/tree?g='+encodeURIComponent(t.key):'/tree?t='+encodeURIComponent(t.key),{at:m.momentKey,play:true}),LT.line(m)||t.name);k.dataset.f='scene '+m.momentKey;
    const img=LT.el('img');img.alt='';img.addEventListener('error',()=>setTimeout(()=>{if(img.onerror||img.naturalWidth)return;const y=spare.shift();if(y)k.replaceWith(shot(y))},0));img.addEventListener('load',()=>setTimeout(()=>{if(!img.onload&&img.naturalWidth<=120&&spare.length&&k.isConnected)k.replaceWith(shot(spare.shift()))},0));k.append(LT.pic(img,m));return k
   };
   box.append(...rows.map(shot));box.dataset.n=rows.length;return box
@@ -185,7 +185,8 @@ const Places=(()=>{
   try{const got=await Pool.byOwner(x.who);scenes.set(x.who,got);if(d.isConnected&&got.length){const now=d.querySelector('.lvStrip'),next=strip(x);if(next.children.length>(now?.children.length||0)&&!now?.contains(document.activeElement))now?now.replaceWith(next):d.prepend(next)}}catch{}
   asking2--;ask()
  }
- const taste=ts=>{const n=new Map();for(const t of ts)for(const m of t.moments)if(!m.out)for(const p of new Set(People.of(m)))n.set(p,(n.get(p)||0)+1);return [...n].sort((a,b)=>b[1]-a[1]).map(x=>x[0])};
+ // 좋아하는 사람: 공개한 트리에 많이 나온 사람부터. 이름 책 전체(folks.js)에서 찾는다(디자인 11판 browse.js 의 loved)
+ const taste=ts=>{const n=new Map();for(const t of ts)for(const m of t.moments)if(!m.out)for(const p of new Set(People.wide(m,t)))n.set(p,(n.get(p)||0)+1);return [...n].sort((a,b)=>b[1]-a[1]).map(x=>x[0])};
  function loveeCard(x){
   const d=LT.el('article','lvOne loveeTop'),nums=LT.el('span'),info=LT.el('p');d.dataset.lovee=x.who;
   const name=LT.button('lvName',x.who,()=>LT.go(x.who===Store.nick?'/space':'/lovee?n='+encodeURIComponent(x.who)));name.dataset.f='name '+x.who;
@@ -235,7 +236,7 @@ const Places=(()=>{
   };
   lvDraw=()=>{
    if(!rows)return;page.classList.remove('lvWait');chips();
-   const all=lvRows=[...rows.map(r=>{r.ts=byWho.get(r.who)||[];r.likes=taste(r.ts);r.ready=ready;return r}),...crewRows].filter(r=>!Safe.hidesWho(r.who));
+   const all=lvRows=[...rows.map(r=>{r.ts=byWho.get(r.who)||[];r.likes=taste(r.ts);r.ready=ready;return r}),...crewRows.map(r=>({...r,likes:r.likes?.length?r.likes:taste(r.ts)}))].filter(r=>!Safe.hidesWho(r.who));
    const score=x=>x.fans+x.ts.reduce((n,t)=>n+likesOf(t),0),w=lvWords.trim().toLowerCase(),people=People.find(w);
    const list=all.filter(x=>(lvSort!=='mine'||follows.has(x.who))&&(!w||x.who.toLowerCase().includes(w)||x.likes.some(p=>people.includes(p)))).sort((a,b)=>score(b)-score(a)||b.fans-a.fans||(a.crew?(b.crew?0:1):(b.crew?-1:0))||b.trees-a.trees),place=x=>order?.get(x.who)??Infinity;      // 11판 browse.js 와 같은 차례: 점수 · 팔로워 · 트리 수. 5.1이 더한 러브트리 친구는 회원 뒤에 둔다(친구끼리는 트리 수 차례)
    if(lvSort==='new'&&order)list.sort((a,b)=>place(a)-place(b)||0);
