@@ -38,7 +38,6 @@ test('#3376 이어 보기는 유튜브를 먼저 다 보여 주고 틱톡을 뒤
   await installTikTokFake(dev.ctx, PNG);
   await up(dev, '/v51/tree?t=tik-auto-01');
   await p.waitForFunction(() => !!window.YT);
-  await p.evaluate(() => { window.__log = []; let was = -1; setInterval(() => { const n = typeof TreePage === 'object' ? TreePage.at : -1; if (n !== was) { was = n; window.__log.push([n, Math.round(performance.now())]); } }, 50); });
   await tapPlay(p); await p.waitForFunction(() => TreePage.playing, null, { timeout: 8000 });
   const seen = [await at(p)];
   // 유튜브 두 개를 끝내 틱톡으로 넘어가는 것까지 본다(틱톡은 대역이 끝을 알려 주지 않아 그 다음은 못 본다)
@@ -48,8 +47,6 @@ test('#3376 이어 보기는 유튜브를 먼저 다 보여 주고 틱톡을 뒤
     await p.waitForTimeout(400);
     seen.push(await at(p));
   }
-  const mine = await p.evaluate(() => fetch('/v51/tree.js').then((r) => r.text()).then((s) => s.includes('tkFlow')));
-  console.log('진단 mine', mine, '번호기록', JSON.stringify(await p.evaluate(() => window.__log)));
   assert.deepEqual(seen, [0, 2, 1], '이어 보는 차례: 1번째 → 3번째(유튜브) → 2번째(틱톡): ' + JSON.stringify(seen));
   assert.deepEqual(dev.errors, []);
 });
