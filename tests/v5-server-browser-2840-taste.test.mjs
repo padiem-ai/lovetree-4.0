@@ -29,7 +29,7 @@ const audit = (p) => p.evaluate(() => {
   const over = (c, under) => { pen.fillStyle = under; pen.fillRect(0, 0, 1, 1); pen.fillStyle = c; pen.fillRect(0, 0, 1, 1); const [r, g, l] = pen.getImageData(0, 0, 1, 1).data; return 'rgb(' + r + ',' + g + ',' + l + ')'; };
   const lum = (c) => { const [r, g, l] = c.match(/\d+/g).map((v) => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }); return .2126 * r + .7152 * g + .0722 * l; };
   const back = (e) => { const list = []; for (let n = e; n; n = n.parentElement) list.unshift(getComputedStyle(n).backgroundColor); return list.reduce((u, c) => over(c, u), 'rgb(0,0,0)'); };
-  for (const e of d.querySelectorAll('button,input,select')) { const r = e.getBoundingClientRect(), wide = getComputedStyle(e, '::after'), tall = Math.max(r.height, wide.position === 'absolute' ? parseFloat(wide.height) || 0 : 0); if (r.width < 21.5 || tall < (e.matches('.tasteSeek') ? 41.5 : 43.5)) bad.push('작음 ' + (e.name || e.textContent) + ' ' + r.width.toFixed(0) + 'x' + r.height.toFixed(0)); }
+  for (const e of d.querySelectorAll('button,input,select')) { if (e.closest('[hidden]')) continue; const r = e.getBoundingClientRect(), wide = getComputedStyle(e, '::after'), tall = Math.max(r.height, wide.position === 'absolute' ? parseFloat(wide.height) || 0 : 0); if (r.width < 21.5 || tall < (e.matches('.tasteSeek') ? 41.5 : 43.5)) bad.push('작음 ' + (e.name || e.textContent) + ' ' + r.width.toFixed(0) + 'x' + r.height.toFixed(0)); }
   for (const e of d.querySelectorAll('h2,h3,small,b,span,p,button')) { if (!e.textContent.trim() || e.hidden) continue; const under = back(e), x = lum(over(getComputedStyle(e).color, under)), y = lum(under), ratio = (Math.max(x, y) + .05) / (Math.min(x, y) + .05); if (ratio < 4.5) bad.push('대비 ' + ratio.toFixed(2) + ' ' + e.textContent.slice(0, 20)); }
   if (b.left < 0 || b.right > innerWidth || b.top < 0 || b.bottom > innerHeight || m.scrollWidth > m.clientWidth) bad.push('넘침');
   if (/taste_|undefined|\{x\}/.test(d.innerText)) bad.push('글 ' + d.innerText);
@@ -49,6 +49,42 @@ for (const width of [390, 768, 1366]) {
     assert.deepEqual((await s.prefs()).taste, { on: ['f:sport'], off: ['p:karina'], asked: true }); assert.deepEqual(a.dev.errors, []);
   });
 }
+
+test('#3213 17개 분야 판별과 직접 입력 저장 범위', opt, async (t) => {
+  const s = await start(t), a = await s.open({ fresh: false }), { p, box } = a;
+  await a.up();
+  const cases = [
+    ['kpop','BTS 직캠','고양이 산책'], ['music','피아노 연주','오늘의 요리'],
+    ['drama','영화 명장면','야구 하이라이트'], ['fun','웃긴 브이로그','주식 투자'],
+    ['react','reaction to trailer','여행 브이로그'], ['sport','야구 선수','메이크업 룩북'],
+    ['beauty','오늘의 메이크업','게임 공략'], ['food','먹방 레시피','예능 웃참'],
+    ['nature','고양이와 강아지','게임 플레이'], ['asmr','빗소리 ASMR','영화 리뷰'],
+    ['anime','애니 명장면','게임 공략'], ['game','게임 플레이','애니 리뷰'],
+    ['travel','여행 브이로그','피아노 연주'], ['tech','아이폰 언박싱','요리 레시피'],
+    ['hobby','레고 만들기','주식 투자'], ['study','영어 공부','축구 경기'],
+    ['money','주식 투자','강아지 산책']
+  ];
+  assert.deepEqual(await p.evaluate((cases) => cases.map(([k, yes, no]) => [Taste.fits('f:'+k,{videoTitle:yes},{}), Taste.fits('f:'+k,{videoTitle:no},{})]), cases), cases.map(() => [true,false]));
+  await p.evaluate(() => localStorage.setItem('lt72.taste51', JSON.stringify({[Store.nick]:{on:['f:anime','f:nature'],off:[],asked:true}})));
+  await a.up(); await p.evaluate(() => Taste.open()); await box.waitFor();
+  await box.locator('[data-k="f:food"]').click();
+  await box.locator('section:has([data-k="f:kpop"]) .tastePlus').last().click();
+  assert.equal(await box.locator('.tasteOwn').isVisible(),true);
+  const input = box.locator('.tasteOwn input'); await input.fill('여행'); await input.press('Enter');
+  assert.equal(await box.locator('section:has([data-k="f:kpop"]) [data-k="f:travel"]').count(), 1, '이미 있는 분야는 하나 더 만들지 않는다');
+  assert.equal(await box.locator('[data-k="f:travel"]').getAttribute('aria-pressed'),'true');
+  await box.locator('section:has([data-k="f:kpop"]) .tastePlus').last().click(); await input.fill('뮤지컬'); await input.press('Enter');
+  await box.locator('footer .yes').click(); await box.waitFor({state:'detached'});
+  const saved = (await s.prefs()).taste;
+  assert.ok(saved.on.includes('f:food')); assert.ok(saved.on.includes('f:anime')); assert.ok(saved.on.includes('f:nature'));
+  assert.ok(saved.on.includes('f:travel')); assert.equal(saved.on.some((k) => k.startsWith('f:x:')), false, '직접 적은 분야는 계정으로 보내지 않는다');
+  assert.equal(await p.evaluate(() => JSON.parse(localStorage.getItem('lt72.taste51'))[Store.nick].on.includes('f:x:뮤지컬')),true);
+  await a.up(); await p.evaluate(() => Taste.open()); await box.waitFor();
+  assert.equal(await box.locator('[data-k="f:food"]').getAttribute('aria-pressed'),'true');
+  assert.equal(await box.locator('[data-k="f:anime"]').getAttribute('aria-pressed'),'true');
+  assert.equal(await box.locator('[data-k="f:nature"]').getAttribute('aria-pressed'),'true');
+  assert.equal(await box.locator('[data-k="f:travel"]').getAttribute('aria-pressed'),'true');
+});
 
 test('#3183 하던 일이 있으면 끼어들지 않고, 그 일이 끝난 뒤 홈에서 한 번 나온다', opt, async (t) => {
   const s = await start(t), a = await s.open(), { p } = a, box = p.locator('#welcome[open]');
