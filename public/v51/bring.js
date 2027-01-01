@@ -38,9 +38,14 @@ const Bring=(()=>{
    const turn=n=>{tabs.querySelectorAll('button').forEach((b,k)=>b.setAttribute('aria-pressed',String(k===n)));hows.querySelectorAll('.brHow').forEach((o,k)=>{o.classList.toggle('on',k===n);o.setAttribute('aria-hidden',String(k!==n))})};
    hows.append(...WAYS.map(([,keys])=>{const o=el('ol','brHow');o.append(...keys.map(k=>el('li','',T(k))));return o}));
    tabs.append(...WAYS.map(([k],n)=>{const b=button('',T(k),()=>turn(n));b.setAttribute('aria-pressed','false');return b}));turn(mine);
-   const note=el('p','brPhone',T('br_phone'));note.hidden=!phone();
-   guide.append(tabs,note,hows,button('brMany',T('br_many'),()=>paste()));
+   guide.append(tabs,hows,button('brMany',T('br_many'),()=>paste()));
    const say=el('p','brWhy',why);say.setAttribute('role','alert');say.hidden=!why;
+   // 폰: 폰의 브라우저는 북마크를 파일로 내보내지 못한다. 폰에서 되는 길을 먼저 보이고, Ctrl 안내는 뺀다(11판)
+   if(innerWidth<=760&&matchMedia('(pointer:coarse)').matches){
+     const ko=Lang.now==='ko',w=el('div','brPhone');
+     w.append(button('yes',T(ko?'br_phList':'wc_list'),()=>{close();setTimeout(()=>document.getElementById('listGo')?.click(),60)}),button('line',T(ko?'br_phPaste':'br_many'),()=>paste()),el('p','',T(ko?'br_phSay':'br_phone')),(()=>{const l=el('label','brPhoneFile');l.append(el('span','',T(ko?'br_phFile':'br_file')),inp);return l})());
+     page(T('br_title'),null,...(why?[say]:[]),w);return
+   }
    page(T('br_title'),null,drop,say,guide)
  }
  // 주소 여러 줄: 북마크 파일을 만들 수 없는 휴대폰에서도 된다. 찾기와 세기는 bring-model 이 한다.
