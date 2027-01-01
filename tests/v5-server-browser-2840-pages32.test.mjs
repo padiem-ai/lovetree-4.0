@@ -37,8 +37,9 @@ test('#3376 그루를 바꾸면 친구가 새 카드의 누름 자리를 가리�
  await dev.go('/v51/');const k=await pocketSave(p,POCKET_MOMENTS(31,{k:'pages-pal'}).map(m=>({...m,shape:m.shape||'하트'})),'cells');await open(dev,k);await shown(p,2);
  await numbers(p).last().click();const last=p.locator('#treeShape .cell[data-pick="30"]');await last.waitFor({state:'visible'});
  const target=await last.boundingBox();assert.ok(target);
- await numbers(p).first().click();await until(p,()=>document.getElementById('treeShape').grove.g===0);
- const friend=p.locator('.palBody');await friend.waitFor({state:'visible'});await p.waitForFunction(()=>Pal.layer.querySelector('.palMe').style.opacity==='1');
+ // 새 카드의 자리를 잰 뒤 트리를 다시 열어, 그루를 바꿀 때 남은 자리 찾기와 끌기가 겹치지 않게 한다.
+ await open(dev,k);await shown(p,2);await until(p,()=>document.getElementById('treeShape').grove.g===0);
+ const friend=p.locator('.palBody');await friend.waitFor({state:'visible'});await p.waitForFunction(()=>{const a=Pal.layer?.querySelector('.palMe'),b=a?.querySelector('.palBody'),r=b?.getBoundingClientRect();return !!r&&a.style.opacity==='1'&&!a.inert&&b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))});
  const from=await friend.boundingBox(),to={x:target.x+target.width/2,y:target.y+target.height/2};assert.ok(from);
  await p.mouse.move(from.x+from.width/2,from.y+from.height/2);await p.mouse.down();await p.mouse.move(to.x,to.y,{steps:12});await p.mouse.up();
  await until(p,()=>!Pal.resting);
