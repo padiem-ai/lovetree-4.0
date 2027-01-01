@@ -342,8 +342,11 @@ test('#3376 쇼츠 아래 줄: 속마음 표시가 잘리지 않고, 아래 단�
     // 아래 칸(46px)이 2px 짧아 속마음 줄의 위 2px 이 잘린다. 속마음 표시는 그 아래에서 시작해 잘리지 않는다
     assert.ok(m.has[0] >= m.foot[0] + 2 - .5, W + ': 속마음 표시가 잘리지 않는 자리에 있다 ' + (m.has[0] - m.foot[0]));
     assert.ok(m.film[2] >= 200 && m.film[3] >= 200, W + ': 재생기 200×200 이상');
-    // 아래 줄 단추 셋이 각각 눌린다
-    for (const id of ['rl_like', 'rl_talk', 'rl_add']) assert.equal(await p.locator('#' + id).isVisible(), true, W + ': ' + id + ' 보인다');
+    // 아래 줄 단추 셋이 각각 눌린다: 단추 위쪽 끝에서 2px 아래 가운데를 찍어 그 단추가 나오는지 본다
+    for (const id of ['rl_like', 'rl_talk', 'rl_add']) {
+      const hit = await p.evaluate((id) => { const e = document.getElementById(id), r = e.getBoundingClientRect(), el = document.elementFromPoint(r.left + r.width / 2, r.top + 2); return el ? (el.closest('#' + id) ? id : (el.id || el.className || el.tagName)) : 'none'; }, id);
+      assert.equal(hit, id, W + ': ' + id + ' 위쪽을 눌러도 그 단추가 잡힌다');
+    }
     assert.deepEqual(await bare(p), [], W + ': 재생기 위에 아무것도 없다');
     // 트리로 간다
     await p.locator('#rlTreeGo').click();
