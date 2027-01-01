@@ -1,6 +1,6 @@
 /* #3094 묶음 ㄱ: 공유창. 값은 디자인 v7.12(style.css · pan4.css), 누름 칸 44 는 보이지 않게만 넓힌다. 휴대폰 내 트리의 공유는 머리줄에 둔다. */
 /* 메모: 글과 [영상만 · 메모도 함께]가 한 줄. 긴 안내(메모도 함께)는 그 아래 줄로 간다 */
-#shareMemo{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 10px;margin-top:12px;font-size:15.5px;font-weight:660}
+#shareMemo{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-top:12px;font-size:15.5px;font-weight:660}
 #shareMemo[hidden]{display:none}
 #shareMemoOpen{flex:1 1 100%;margin:0;line-height:1.45}
 #shareMemoOpen[hidden],#shareMemoOff[hidden],#shareBare[hidden]{display:none}
@@ -9,7 +9,7 @@
 #shareMemoSay[hidden]{display:none}
 #shareMemo:has([value=memo][aria-pressed=true]) #shareMemoSay{flex:1 1 100%;order:1;font-size:14.5px;line-height:1.45}
 #shareBare{display:inline-flex;flex:none;width:auto;min-height:0;margin-left:auto;padding:3px;border-radius:999px;background:var(--surface)}
-#shareBare button{position:relative;flex:none;min-height:0;padding:7px 13px;border-radius:999px;font-size:14px;font-weight:720;line-height:19px;letter-spacing:-.04em;color:var(--ink);opacity:.6}
+#shareBare button{position:relative;flex:none;min-height:0;padding:7px 13px;border-radius:999px;font-size:14px;font-weight:720;line-height:1.35;letter-spacing:-.04em;color:var(--ink);opacity:.6}
 #shareBare button[aria-pressed=true]{background:var(--ink);color:var(--bg);opacity:1}
 #shareBare button:after{content:'';position:absolute;inset:-6px 0}
 #share.busy #shareBare{opacity:.35;pointer-events:none}
