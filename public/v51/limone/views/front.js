@@ -27,7 +27,7 @@ export function front(host,tree,o,kind,html,make){
    if(cast.grown===v)return;cast.grown=v;area.classList.toggle('grown',v);view.seat(live);me.opt.onGrow?.(v)
   }}:host.cast=null;
  const view=make(me);
- host.front={sign,kind,drop:view.drop,sync(o){
+ host.front={sign,kind,drop:view.drop,redo:()=>view.redo?.(),sync(o){
   me.opt=o;host.className='shape '+kind+' '+o.mode+(o.cast?' cast':'');
   if(o.selected!==me.at){me.at=o.selected;view.go(me.at)}else view.fit()
  }};

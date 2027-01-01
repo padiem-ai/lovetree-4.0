@@ -131,6 +131,9 @@ test('#3063 날짜 메모지 390: 달력에서 붙이기·고치기·삭제, 실
     await p.evaluate(() => { document.getElementById('seeShape').click(); [...document.querySelectorAll('#shapeMenu button')].find((b) => b.textContent === SHAPES.calendar.name).click(); });
     await p.waitForFunction(() => document.getElementById('treeShape').dataset.shape === 'calendar', null, { timeout: 5000 });
     await p.waitForTimeout(400);
+    // 디자인 11판의 휴대폰 달력은 뜯는 종이 아래에 작은 달을 두고, 빈 날을 눌러야 그날의 메모지 칸이 열린다
+    await p.waitForFunction(() => document.getElementById('treeShape').lime?.el.classList.contains('ph11'), null, { timeout: 10000 });
+    await p.evaluate(() => document.getElementById('treeShape').lime.el.querySelector('.cmGrid button.cd:not(.has):not([tabindex])').click());
     await shape.locator('.dayMemo').waitFor({ timeout: 5000 });
   };
   const says = (re) => p.waitForFunction((src) => new RegExp(src).test(document.querySelector('#treeShape').querySelector('.limeBox').shadowRoot.querySelector('.dmMsg')?.textContent || ''), re.source, { timeout: 5000 });

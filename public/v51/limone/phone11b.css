@@ -1,0 +1,24 @@
+/* 휴대폰의 트리 화면(폭 760px 이하, pocket51.js)에서 달력을 확정 디자인 11판과 맞춘다(#3376).
+   달력은 휴대폰에서도 넓은 화면의 보기(views/pc)와 겉모양(pc-*.css)을 쓰고, 그 위에 디자인 11판 limone/shape.css 의 휴대폰 규칙을 이 파일로 얹는다(shapes.js 가 그 모양을 휴대폰에서 처음 열 때 받는다). */
+/* ---------- 달력: 뜯는 종이 아래에 작은 달. 자리가 모자라면 하나씩 보고 단추로 바꾼다 ---------- */
+@media(max-width:760px){
+.calendar.nopaper .dayMemo{display:none}
+.calendar.sized .leafday .node{height:auto;min-height:200px;width:100%}
+.calendar.sized .leafday .node img{min-height:200px;height:100%;width:100%;object-fit:cover}
+.calendar.sized .leafday{gap:7px;padding:12px 14px 14px;width:100%;box-sizing:border-box}
+.calendar.nopaper .canvas{padding-top:20px!important;row-gap:18px!important}
+.calendar.nopaper .cmGrid>*{aspect-ratio:var(--ca,1)!important}
+.calendar.padonly .canvas{align-content:center}
+.calendar.padonly .calMonth{background:none!important;box-shadow:none!important;padding:0!important}
+.calendar.padonly .calMonth>:not(.calSwap){display:none!important}
+.calendar:is(.padonly,.monthonly) .calSwap{display:block;margin:0 auto 8px;height:38px;padding:0 18px;border:0;border-radius:19px;background:#3a3024;color:#fffdf5;font-size:15px;font-weight:750}
+.calendar.monthonly :is(.pad,.tear,.untear,.torn-pile){display:none!important}
+.calSay{display:block;background:none!important}
+.calSay:before,.calSay:after{display:none!important}
+.calFeed{position:absolute;left:14px;right:14px;bottom:5px;height:54px}
+.calFeed.pile{right:78px}
+.calendar.full .pad>:is(.tear,.untear){position:absolute;z-index:6;top:26px;bottom:auto;left:auto;right:10px;translate:none;height:34px;padding:0 13px;border-radius:17px;background:#4a3a2b14;color:#6a553d;box-shadow:none;font-size:14px;font-weight:760}
+.calendar.full .pad>.untear{right:auto;left:10px}
+.calendar.full .pad>:is(.tear,.untear):after{content:"";position:absolute;inset:-6px}
+.calendar.full button.calNone{border:0;font-family:inherit;font-size:15px;font-weight:700;letter-spacing:-.045em;color:#8a7a62;text-align:center;cursor:pointer}
+}
