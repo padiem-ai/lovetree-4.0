@@ -90,6 +90,7 @@ const LT=(()=>{
    const box=el('div',('ltLoad '+extra).trim()),host=el('span','llFace'),dots=el('span','llDots'),ids=['heart','sleep','laugh','glasses','rewind','phones','wave'];box.setAttribute('role','status');box.ariaLabel=T('loadingNow');
    const imgs=ids.map((n,i)=>{const im=el('img');im.src=lemon(n);im.alt='';im.draggable=false;im.hidden=i>0;return im}),ds=ids.map((_,i)=>el('i',i?'':'on'));host.append(...imgs);dots.append(...ds);box.append(host,dots,el('span','ltSay',T('loadingNow')));
    if(!(typeof reduced==='function'&&reduced())){let k=0;const timer=setInterval(()=>{if(!box.isConnected||!box.getClientRects().length){clearInterval(timer);return}imgs[k].hidden=true;ds[k].className='';k=(k+1)%7;imgs[k].hidden=false;ds[k].className='on'},1000)}
+   logoLate(box,host);
    return box
  }
  let toastTimer=0;
