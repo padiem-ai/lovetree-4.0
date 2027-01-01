@@ -124,8 +124,8 @@ export const WORDS = {
 const at = Math.max(0, CODES.indexOf(Lang.now));
 for (const [key, row] of Object.entries(WORDS)) if (LANG[key] === undefined && row[at]) LANG[key] = row[at];
 
-// 디자인 11판의 달력이 휴대폰에서 쓰는 짧은 단추 이름. 한국어만 먼저 들어온다(다른 말에서는 앞서 있던 이름을 그대로 쓴다).
-export const SHAPE_WORDS = { tear: '뜯기', untear: '붙이기' };
+// 디자인 11판의 달력과 서재에서 쓰는 짧은 이름. 한국어만 먼저 들어온다(다른 말에서는 앞서 있던 이름을 그대로 쓴다).
+export const SHAPE_WORDS = { tear: '뜯기', untear: '붙이기', shelfMemo: '이 순간의 속마음' };
 
 // 디자인 11판 pocket.js 의 걸음 안내 가운데 5.1 에 단추가 있는 것. 한국어만 먼저 들어온다(다른 말에서는 그 걸음을 뺀다).
 export const GUIDE_WORDS = {
