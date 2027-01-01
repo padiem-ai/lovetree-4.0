@@ -403,6 +403,8 @@ globalThis.LANG={
  "pickAYear":"연도를 골라 주세요",
  "year":"연도",
  "country":"나라",
+ "countryNote":"우리나라 인기 순간에 쓰여요. 안 골라도 돼요.",
+ "changePhoto":"사진 바꾸기",
  "iFell2":"반했어",
  "mySecond":"내 초",
  "noOneHasPinnedHere":"아직 아무도 걸지 않았어요",

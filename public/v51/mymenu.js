@@ -282,7 +282,7 @@ const Mine=(()=>{
   const ext=typeof Me51==='object'?Me51:null,make=PAGES[k]||(ext&&ext.pages?ext.pages[k]:null),main=k==='main'||!Store.nick&&!PARENT[k],mine=main&&!!Store.nick;name=k;
   const head=el('header'),h=el('h2','',mine?'':titleOf(k)),x=press('mnX','✕',shut,T('close'));h.id='mineTitle';
   const lead=mine?press('mnLead','',away(()=>LT.me()),say('meEdit','me')):main?el('span','mnLead'):press('mnBack','‹',toBack,T('goBack'));
-  if(main){const i=el('img');i.alt='';i.src=LT.lemon(Store.me?.characterId||Brand.now);lead.append(i)}
+  if(main){const i=el('img'),p9=LT.mePhoto();i.alt='';i.src=p9||LT.lemon(Store.me?.characterId||Brand.now);if(p9)i.className='photo';lead.append(i)}
   if(mine){const me=press('mnMe','',away(()=>LT.me()));me.append(el('b','',Store.nick),el('small','',say('meEdit','myMenu')+' ›'));h.append(me)}
   head.append(lead,h,x);
   const body=el('div','mnBody'),foot=el('footer','mnFoot'),dots=el('nav','mnDots'),next=press('mnNext','',()=>turn(at+1,1)),prev=press('mnPrev','',()=>at?turn(at-1,-1):main?shut():toBack());
