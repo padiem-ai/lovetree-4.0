@@ -19,7 +19,7 @@ export function draw(host,tree,o){
  const pcw=wide(),bar=pcw||pk,sign=[tree.key||tree.title,n,items.map(m=>m.momentKey).join(),o.mode,cast,start,count,pcw,pk].join('|');      // pcw: 폭 761px 이상(디자인 v7.12) — [배경 · 모양] · [한눈에 보기] · [화면 가득]. 휴대폰의 트리 화면(pk)에는 앞의 둘(디자인 11판)
  const live=host._wall;if(live&&live.sign===sign&&live.alive()){live.opt=o;live.pick(sel);return}
  live?.stop();
- host.className='shape wall sphereWall '+(o.mode||'small')+(cast?' cast':'')+(o.onLook?' can':'');
+ host.className='shape wall sphereWall '+(o.mode||'small')+(cast?' cast':'')+(o.onLook?' can':'')+(pk?' pocketWall':'');
  host.innerHTML='<div class="canvas"><div class="stage"><div class="sphere">'+Array.from({length:count},(_,k)=>{const i=start+k%base,m=items[i];return '<button class="node'+(m.vertical?' tall':'')+'" data-i="'+i+'" aria-label="'+esc(m.label||T('nthMoment',i+1))+'"><span class="media">'+photo(m)+'</span></button>'}).join('')+'</div></div><div class="stuck">'+lemon(tree.characterId||0)+'</div></div>';
  const area=host.querySelector('.canvas'),stage=host.querySelector('.stage'),nodes=[...host.querySelectorAll('.node')].map((el,k)=>({el,k,i:start+k%base,depth:0}));
  const vector=(i,c)=>{const golden=Math.PI*(3-Math.sqrt(5)),y=1-(i/Math.max(1,c-1))*2,ring=Math.sqrt(Math.max(0,1-y*y)),theta=golden*i+i*.031;return {x:Math.cos(theta)*ring,y,z:Math.sin(theta)*ring}};
