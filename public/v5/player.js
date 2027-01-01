@@ -172,7 +172,7 @@ const makePlayer=(slot,{end,state,tick,fail,quiet=()=>false,focusBack=null,press
    }
    if(!ready||!player)return;
    const t=player.getCurrentTime()||0,s=now(),wait=performance.now()-since;
-   if(slow&&!media&&!player.tt){
+   if(slow&&!media&&!engine){      // 꽂아 쓰는 재생기(틱톡 등)에는 쓰지 않는다
      if(held||document.hidden||!inView()){if(last===0)since=performance.now()-Math.min(wait,2600)}
      else if(told&&last===0&&wait>14000&&![1,2].includes(s)){since=performance.now();told=false;slow();return}
      else if(!told&&last===0&&wait>10000&&![1,2].includes(s))told=true
