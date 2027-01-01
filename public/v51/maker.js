@@ -81,8 +81,13 @@ export async function gather(first = []) {
   inp.placeholder = T('gt_wordSay'); inp.ariaLabel = T('gt_word'); inp.maxLength = 30; inp.autocomplete = 'off'; quietKeys(inp); inp.oninput = () => { o.words = inp.value; off.clear(); clearTimeout(timer); timer = setTimeout(change, o.wide ? 350 : 0); };
   const query = () => ({ who: o.who, both: o.both && o.who.length > 1, feels: o.feels, words: Limo51.split(o.words).words }), any = () => o.who.length || o.feels.length || o.words.trim();
   const pool = () => (o.wide ? [...own(), ...(rest || []), ...far] : own()), found = () => near(pool(), query()), kept = () => found().filter((r) => !off.has(r.m.momentKey)).slice(0, MOST);
+  // 바로 모으기(11판 gather.js): 아직 따로 모으지 않은 둘, 그리고 많이 고른 느낌
+  const fast = (() => { const l = once(own()), n = new Map(), names = Store.trees.map((t) => t.name); for (const r of l) { const w = of(r); if (w.length > 1 && w.length < 4) for (let i = 0; i < w.length; i += 1) for (let j = i + 1; j < w.length; j += 1) { const k = [w[i], w[j]].sort().join('|'); n.set(k, (n.get(k) || 0) + 1); } }
+    const two = [...n].filter(([k, c]) => c > 3 && !names.some((t) => k.split('|').every((p) => t.includes(call(p))))).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k]) => ({ who: k.split('|'), feels: [] })), feel = [0, 1, 2, 3, 4].map((k) => [k, l.filter((r) => mood(r.m) === k).length]).filter((x) => x[1] > 3).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k]) => ({ who: [], feels: [k] }));
+    return [...two, ...feel].map((q) => ({ ...q, n: near(own(), { who: q.who, both: true, feels: q.feels, words: [] }).length })); })(), fastBox = el('div', 'gtQuick');
   const swap = (host, rows, on, act) => Reach.hold(host, () => host.replaceChildren(...rows.map(([v, t]) => { const b = button('', t, () => act(v)); b.setAttribute('aria-pressed', String(on === v)); return b; })));
   function paint() {
+    fastBox.replaceChildren(...fast.map((q) => { const b = button('', q.who.length ? q.who.map(call).join(' × ') : T('gt_quickFeel', { x: feelName(q.feels[0]) }), () => { const on = b.getAttribute('aria-pressed') === 'true'; o.who = on ? [] : q.who.slice(); o.feels = on ? [] : q.feels.slice(); o.both = true; o.words = inp.value = ''; o.wide = false; off.clear(); change(); }); b.append(el('b', '', T('gt_quickN', { n: q.n }))); if (q.feels.length) b.style.setProperty('--c', tints[q.feels[0]]); b.setAttribute('aria-pressed', String(!o.wide && !o.words && o.who.slice().sort().join() === q.who.slice().sort().join() && o.feels.join() === q.feels.join())); return b; }));
     const n = new Map(o.who.map((p) => [p, 0])); for (const r of once(pool())) for (const p of of(r)) n.set(p, (n.get(p) || 0) + 1);
     const ps = [...n].sort((a, b) => o.who.includes(b[0]) - o.who.includes(a[0]) || b[1] - a[1]), few = all ? ps : ps.slice(0, 11);
     Reach.hold(who, () => { who.replaceChildren(...few.map(([p, c]) => { const b = button('fpTile', '', () => { const i = o.who.indexOf(p); if (i < 0) o.who.push(p); else o.who.splice(i, 1); off.clear(); change(); }); b.append(el('span', '', call(p)), el('small', '', String(c))); b.title = People.name(p); b.setAttribute('aria-pressed', String(o.who.includes(p))); return b; }), ...(ps.length > few.length ? [button('fpTile more', T('showMore'), () => { all = true; paint(); })] : [])); if (!ps.length) who.replaceChildren(el('p', 'gtNone', T('gt_noWho'))); });
@@ -104,7 +109,10 @@ export async function gather(first = []) {
   }
   async function make() { const l = kept(); if (!l.length) return; const name = nameOf(query()); if (await plant(l, name, { memo: true, wait: (v) => { go.disabled = v; } })) { back = null; d.close(); if (innerWidth < 1500) Ask51.close(); } }
   const part = (t, ...x) => { const s = el('section'); s.setAttribute('role', 'group'); s.ariaLabel = t; s.append(el('h3', '', t), ...x); return s; };
-  body.append(part(T('gt_who'), who, both), part(T('gt_feel'), feels), part(T('gt_word'), inp), part(T('gt_where'), where)); foot.append(tell, strip, go);
+  // 새 글은 한국어에만 둔다. 다른 말 화면은 이미 있던 글을 그대로 쓴다
+  const ko = Lang.now === 'ko', say = (a, b) => T(ko ? a : b);
+  body.append(el('p', 'jnLead', say('gt_lead', 'gt_say')), ...(fast.length ? [part(say('gt_quick', 'gt_title'), fastBox)] : []),
+    part(say(fast.length ? 'gt_pick' : 'gt_ask', 'gt_who'), who, both), part(say('gt_feelOnly', 'gt_feel'), feels), part(say('gt_wordOnly', 'gt_word'), inp), part(say('gt_whereAsk', 'gt_where'), where)); foot.append(tell, strip, go);
   home = Reach.mark(() => document.querySelector('.hbStory[data-k=gather]'), () => document.getElementById('spGather')); d.replaceChildren(head, body, foot); if (!d.open) { back = Limo51.hush(); d.showModal(); } h2.tabIndex = -1; h2.focus({ preventScroll: true }); void change();
 }
 
