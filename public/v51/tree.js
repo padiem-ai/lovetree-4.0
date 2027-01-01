@@ -1146,7 +1146,7 @@ const TreePage=(()=>{
    TreeWide.paint(tree,m,{side,auto,span,out:!m.kind||m.kind==='youtube'?'https://www.youtube.com/watch?v='+encodeURIComponent(m.id)+(m.whole||!(m.start>0)?'':'&t='+Math.floor(m.start)+'s'):outUrl});
    $('seeSays').textContent=live&&!tree.mix?LT.talks(Store.total(tree)):'';
    $('segTrack').dataset.k='';drawSeg(screen.on?screen.time:0,screen.on?screen.length():0);
-   BigWide.buttons(tree);BigWide.draw(tree,m,$('treePage').classList.contains('bigStage'));TalkWide.draw(tree);drawStrip();drawSide();if(typeof Safe==='object'){Safe.tree(tree);Safe.moment(tree,m)}
+   BigWide.buttons(tree);BigWide.draw(tree,m,$('treePage').matches('.bigStage,.held'));TalkWide.draw(tree);drawStrip();drawSide();if(typeof Safe==='object'){Safe.tree(tree);Safe.moment(tree,m)}
    if(!Memo.carrying)Detail.draw(tree,at,{pick:choose,order:orderWay(),...(Detail.wide&&ownTree()?{cut(i){pick(i,false);void cutMoment()},memo:true,feel}:{cut:null,memo:false}),route:()=>Order51.sort(tree,route()),seen,ways:at=>Order51.ways(at),whole:big&&mapped(),full,shape:()=>menu(),step:d=>turnBy(d,true),seat(){if(popped||!tree)return;const k=screen.on?{t:screen.time,id:screen.clip?.id}:null;if(seat()&&k)roll(k)}});      // #3063 M4a-2: 전체 지도
     scenes();
     const keepT=screen.on?{t:screen.time,id:screen.clip?.id}:null;painting=true;shape();painting=false;
@@ -1155,9 +1155,25 @@ const TreePage=(()=>{
  }
  // 공용 asTree 는 감정(shape)을 넘기지 않는다 — 컴퓨터 화면(폭 761px 이상이고 높이 551px 이상: views/common.js 의 wide 와 같다)에서는 모든 모양에 붙이고(디자인 v7.12), 그 밖(폭 760px 이하 · 눕힌 휴대폰)에서는 전처럼 보드와 길에만 붙인다.
  const withFeel=t=>{if(globalThis.Shape51?.wide()||pk()||['board','path'].includes(skin()))t.items.forEach((x,i)=>{x.shape=tree.moments[i]?.shape||''});return t};
+ // 11판 그루 번호: 서른 칸·나무·마인드맵·보드는 고른 순간을 바꾸지 않는다.
+ const groveBox=LT.el('div','groveNumbers');groveBox.id='seeGroves';groveBox.hidden=true;$('seeTop').after(groveBox);
+ const groveWhole=host=>['cells','love','mind','board'].includes(host.dataset.shape)&&!!host.grove;
+ function grovePicture(ms){const spot=i=>{const r=Math.sqrt((i+.5)/30)*15.5,a=i*2.39996;return [24+Math.cos(a)*r*1.08,19+Math.sin(a)*r*.92]};return '<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M22 46c1-6 1-10 0-16h4c-1 6-1 10 0 16Z" fill="#9a7350"/><ellipse cx="24" cy="19" rx="19.5" ry="17" fill="#7dbb6a"/>'+ms.map((m,i)=>{const [x,y]=spot(i),k=Feel51.mood(m);return '<circle cx="'+x.toFixed(1)+'" cy="'+y.toFixed(1)+'" r="2.3" fill="'+(k<5?Feel51.tints[k]:'#fff3cf')+'"/>'}).join('')+'</svg>'}
+ function groves(){
+   const host=$('treeShape'),n=tree?.moments.length||0,last=Math.ceil(n/30)-1,whole=groveWhole(host),g=clamp(whole?host.grove.g:Math.floor(at/30),0,Math.max(0,last));
+   groveBox.hidden=last<1||!!side||host.dataset.shape==='path';if(groveBox.hidden){groveBox.replaceChildren();return}
+   const go=k=>{if(k===g)return;if(whole){host.grove.g=k;host.again();groves()}else pick(Math.min(n-1,k*30),false)};
+   const focused=groveBox.contains(document.activeElement)?document.activeElement.dataset.g:null,scroll=groveBox.scrollLeft,keys=[];
+   const fresh=new Set(Newly.of(tree).map(i=>Math.floor(i/30)));
+   if(g>0){const b=LT.button('groveTree','',()=>go(g-1),T('groveN',g));b.innerHTML=grovePicture(tree.moments.slice((g-1)*30,g*30));keys.push(b)}
+   for(let k=0;k<=last;k++){const b=LT.button('groveDot','',()=>go(k),T('groveN',k+1));b.dataset.g=k;b.title=T('groveN',k+1);b.classList.toggle('hasNew',fresh.has(k));b.append(LT.el('span','',String(k+1)));b.setAttribute('aria-pressed',String(k===g));keys.push(b)}
+   groveBox.replaceChildren(...keys);groveBox.scrollLeft=scroll;if(focused!=null)groveBox.querySelector('[data-g="'+focused+'"]')?.focus({preventScroll:true})
+ }
+ // 공용 서른 칸의 끌어서 옮기기와 이전·다음 단추는 그대로 둔다.
+ $('treeShape').addEventListener('click',e=>{if(e.target.closest?.('.groves button'))queueMicrotask(()=>{if(tree)groves()})});
  function shape(){
    if(!Memo.carrying)drawShape($('treeShape'),withFeel(asTree({...tree,skin:displaySkin()})),{...ways(big||pk()&&!Pk.lie?'full':'small'),seat(){if(painting||!tree)return;const k=screen.on?{t:screen.time,id:screen.clip?.id}:null;if(seat())roll(k)}});
-   Memo.tray(tree);NoteWide.tray();paintOrder(now(),tree.moments.length)
+   groves();Memo.tray(tree);NoteWide.tray();paintOrder(now(),tree.moments.length)
  }
  // #3000: 2판 '순서' — 7차처럼 끌어서 바꾸는 모양(마인드맵 · 나무 · 서른 칸 · 보드 · 재생목록 · 그림책 · 서재)과 달력에는 두지 않는다(수정목록 ⑤).
  const SELF_ORDER=['mind','love','cells','board','list','book','shelf','calendar','path'];      // #3063 M4b: 길도 그 자리에서 끌어 바꾼다
