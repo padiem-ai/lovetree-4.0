@@ -27,5 +27,6 @@ html:has(#treePage:not([hidden]) #treeShape>.palLayer:not([hidden])) :is(#limoBa
 .palNote{position:absolute;z-index:4;min-width:92px;min-height:44px;box-sizing:border-box;padding:12px 12px 10px;background:#fff3a6;color:#3a3024;font-size:14px;font-weight:700;letter-spacing:-.03em;rotate:-3deg;box-shadow:0 5px 12px #0004;pointer-events:none;animation:palIn .22s cubic-bezier(.3,1.6,.5,1)}
 .palNote:before{content:"";position:absolute;left:50%;top:-6px;width:38px;height:12px;translate:-50% 0;rotate:-3deg;background:#fffd;box-shadow:0 1px 2px #0002}
 .palLayer[hidden]{display:none}
+#treePage.pkInn:is(.pkOn,:has(>#pkCard.lit:not([hidden]))) #treeShape:is([data-shape=index],[data-shape=statue],[data-shape=wall])>.palLayer{display:none!important}
 .palRest{position:relative;display:block;margin:7px auto -3px;padding:3px 8px;border:0;background:none;color:inherit;font:inherit;font-size:13.5px;font-weight:650;opacity:.72;text-decoration:underline;text-underline-offset:3px;pointer-events:auto;cursor:pointer}:is(.palRest,.palYes)::after{content:"";position:absolute;inset:-9px 0}.palMenu~.palRest::after{inset:-3px 0 -15px}
 .palTalk.side::after{display:none}

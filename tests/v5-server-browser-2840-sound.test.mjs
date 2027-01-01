@@ -141,10 +141,20 @@ test('#3181 LP 바늘과 소리 단추: 끌어서 재생 · 멈춤, 자판으로
 
 test('#3181 달력: 좁은 칸은 단추로 날짜 달력과 뜯는 달력을 바꿔 보고, 전체 보기에서 달력을 가리는 띠가 없다', SKIP(90000), async (t) => {
   const { server, browser } = await open(t);
+  // 여섯 줄인 달(2027년 1월): 390 은 자리가 모자라 하나씩 보이고, [날짜 달력] 단추로 오간다
+  { const d6 = await device(browser, server.origin, { width: 390 }), p6 = d6.p, k6 = await save(p6, 'calendar', MS(4, { at: Date.UTC(2027, 0, 15, 3) }));
+    await up(d6, '/v51/tree?t=' + k6); await lp(p6, '.calMonth').waitFor();
+    const seen = () => p6.evaluate(() => { const el = document.getElementById('treeShape').lime.el, on = (s) => { const e = el.querySelector(s); return !!e && e.getClientRects().length > 0; }; return [on('.pad'), on('.cmGrid'), on('.calSwap')]; });
+    assert.deepEqual(await seen(), [true, false, true], '여섯 줄인 달은 뜯는 달력만 보인다');
+    assert.equal(await lp(p6, '.calSwap').textContent(), '날짜 달력', '바꿔 보는 단추가 있다');
+    await lp(p6, '.calSwap').click(); assert.deepEqual(await seen(), [false, true, true], '누르면 날짜 달력만 보인다');
+    assert.equal(await lp(p6, '.calSwap').textContent(), '뜯는 달력');
+    await lp(p6, '.calSwap').click(); assert.deepEqual(await seen(), [true, false, true], '다시 누르면 뜯는 달력으로 돌아온다');
+    await d6.ctx.close(); }
   for (const width of [360, 390, 1366]) {
-    const dev = await device(browser, server.origin, { width }), { p } = dev, key = await save(p, 'calendar', MS(4, { at: Date.now() - 864e5 })); await up(dev, '/v51/tree?t=' + key); await lp(p, '.calMonth').waitFor();
+    const dev = await device(browser, server.origin, { width }), { p } = dev, key = await save(p, 'calendar', MS(4, { at: Date.UTC(2026, 11, 15, 3) })); await up(dev, '/v51/tree?t=' + key); await lp(p, '.calMonth').waitFor();
     const see = () => p.evaluate(() => { const el = document.getElementById('treeShape').lime.el, on = (s) => { const e = el.querySelector(s); return !!e && e.getClientRects().length > 0; }; return [on('.pad'), on('.cmGrid'), on('.calSwap')]; });
-    if (width <= 760) { assert.deepEqual((await see()).slice(0, 2), [true, true], width + ' 휴대폰은 뜯는 달력과 날짜 달력이 함께 보인다'); await draftTree51(p, { skin: 'calendar', moments: MS(4, { at: Date.now() - 864e5 }) }); await lp(p, '.calSwap').waitFor(); }      // 좁은 칸은 심기 전 트리에 그대로다
+    if (width <= 760) { assert.deepEqual((await see()).slice(0, 2), [true, true], width + ' 휴대폰은 뜯는 달력과 날짜 달력이 함께 보인다'); await draftTree51(p, { skin: 'calendar', moments: MS(4, { at: Date.UTC(2026, 11, 15, 3) }) }); await lp(p, '.calSwap').waitFor(); }      // 좁은 칸은 심기 전 트리에 그대로다
     if (width < 480) {
       assert.deepEqual(await see(), [true, false, true]); const b = lp(p, '.calSwap'); assert.equal(await b.textContent(), '날짜 달력'); const r = await b.boundingBox(); assert.ok(r.height >= 44 && r.width >= 44);
       await b.click(); assert.deepEqual(await see(), [false, true, true]); assert.equal(await lp(p, '.calSwap').textContent(), '뜯는 달력');
