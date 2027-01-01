@@ -52,8 +52,8 @@ test('대상 이름표 — 내 기록에서 트리·순간을 찾아 붙인다. 
 });
 
 test('날짜 줄 — 서버의 한국 날짜를 M월 D일로. 올해가 아니면 연도를 앞에 붙인다', () => {
-  assert.equal(newsDayLabel('2026-11-22'), '11월 22일');
-  assert.equal(newsDayLabel('2026-01-05'), '1월 5일');
+  assert.equal(newsDayLabel('2026-11-22', 2026), '11월 22일');
+  assert.equal(newsDayLabel('2026-01-05', 2026), '1월 5일');
   assert.equal(newsDayLabel('2025-12-03', 2026), '2025년 12월 3일');
   assert.equal(newsDayLabel(''), '');
   assert.equal(newsDayLabel('2026-13-40'), '');
@@ -61,10 +61,11 @@ test('날짜 줄 — 서버의 한국 날짜를 M월 D일로. 올해가 아니�
 });
 
 test('목록 그리기 — 서버 순서(최신순) 그대로, 하루가 바뀌는 자리에 날짜 줄이 하나씩', () => {
+  const year = new Date().getFullYear();      // 해가 바뀌어도 올해의 소식으로 본다
   const html = renderMyNews([
-    { day: '2026-11-22', kind: 'heart', count: 3, treeId: 't1' },
-    { day: '2026-11-22', kind: 'comment', count: 1, treeId: 't1', momentId: 'm1', lastBody: '소식이 될 댓글' },
-    { day: '2026-11-21', kind: 'favorite', count: 2, treeId: 't1' }
+    { day: `${year}-11-22`, kind: 'heart', count: 3, treeId: 't1' },
+    { day: `${year}-11-22`, kind: 'comment', count: 1, treeId: 't1', momentId: 'm1', lastBody: '소식이 될 댓글' },
+    { day: `${year}-11-21`, kind: 'favorite', count: 2, treeId: 't1' }
   ], { trees: TREES });
   const labels = [...html.matchAll(/class="my-news-label">([^<]+)</g)].map(match => match[1]);
   assert.deepEqual(labels, ['♡ 3', '댓글 1', '담기 2'], '서버가 준 최신순을 그대로 그린다');
