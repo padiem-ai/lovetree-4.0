@@ -5,7 +5,7 @@
 //   fields · feels · friends · tones  그 칸에 보일 것과 차례
 globalThis.TASTE_DATA={
  people:[],
- fields:['kpop','music','drama','fun','sport','anime','nature','study','money'],
+ fields:['kpop','music','drama','fun','react','sport','beauty','food','nature','asmr','anime','game','travel','tech','hobby','study','money'],
  feels:[0,1,2,3,4],
  friends:['wave','heart','sleep','laugh','glasses','phones','rewind'],
  tones:['chat','sweet','chic']

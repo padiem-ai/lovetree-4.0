@@ -32,22 +32,32 @@ const Taste=(()=>{
  // 트리 이름 · 주제 · 영상 제목 · 한마디에 든 말로 가른다. K팝에 든 것은 음악에 다시 넣지 않는다.
  const FIELDS=new Map([
   ['kpop',{say:()=>T('taste_f_kpop'),find:KPOP}],
-  ['music',{say:()=>T('taste_f_music'),find:/음악|노래|라이브|콘서트|연주|피아노|보컬|뮤직|\bmusic\b|\bsong\b|concert|\bM\/?V\b|official video/i}],
-  ['drama',{say:()=>T('taste_f_drama'),find:/드라마|영화|배우|명장면|drama|movie|film|actor|디카프리오/i}],
-  ['fun',{say:()=>T('taste_f_fun'),find:/예능|ㅋㅋ|웃긴|웃참|웃은|브이로그|vlog|먹방|요리|여행|funny|리액션|reaction/i}],
-  ['sport',{say:()=>T('taste_f_sport'),find:/선수|야구|축구|배구|농구|골프|올림픽|olympic|sport|ronaldo|messi/i}],
-  ['anime',{say:()=>T('taste_f_anime'),find:/애니|게임|지브리|\banime\b|\bgame(play)?\b|ghibli/i}],
-  ['nature',{say:()=>T('taste_f_nature'),find:/고양이|강아지|멍멍|야옹|판다|바다|자연|\bcats?\b|\bdogs?\b|puppy|kitten|nature/i}],
+  ['music',{say:()=>T('taste_f_music'),find:/음악|노래|라이브|콘서트|연주|피아노|보컬|뮤직|\bmusic\b|\bsong\b|concert|\bM\/?V\b|official video|j-?pop|\bplaylist\b/i}],
+  ['drama',{say:()=>T('taste_f_drama'),find:/드라마|영화|배우|명장면|넷플릭스|디즈니|티빙|웨이브|왓챠|\bnetflix\b|\bOTT\b|drama|movie|film|actor|디카프리오/i}],
+  ['fun',{say:()=>T('taste_f_fun'),find:/예능|ㅋㅋ|웃긴|웃참|웃은|브이로그|vlog|funny/i}],
+  ['react',{say:()=>T('taste_f_react'),find:/리액션|\breact(s|ion|ions|ing)?\b/i}],
+  ['sport',{say:()=>T('taste_f_sport'),find:/선수|야구|축구|배구|농구|골프|올림픽|olympic|sport|ronaldo|messi|\bNBA\b|\bF1\b/i}],
+  ['beauty',{say:()=>T('taste_f_beauty'),find:/패션|코디|스타일링|옷장|룩북|메이크업|화장품|화장법|피부|스킨케어|향수|네일|헤어 ?스타일|올리브영|뷰티|\bfashion\b|\boutfit|\bmakeup\b|skin ?care|\bbeauty\b|\blookbook\b/i}],
+  ['food',{say:()=>T('taste_f_food'),find:/먹방|요리|맛집|레시피|베이킹|디저트|mukbang|recipe|cooking/i}],
+  ['nature',{say:()=>T('taste_f_nature'),find:/고양이|강아지|멍멍|야옹|판다|반려|바다|자연|\bcats?\b|\bdogs?\b|puppy|kitten|nature/i}],
+  ['asmr',{say:()=>T('taste_f_asmr'),find:/\bASMR\b|팅글|빗소리|장작/i}],
+  ['anime',{say:()=>T('taste_f_anime'),find:/애니|웹툰|만화|지브리|\banime\b|\bmanga\b|ghibli/i}],
+  ['game',{say:()=>T('taste_f_game'),find:/게임|롤드컵|\bgame(play)?\b|esports|e스포츠|마인크래프트|닌텐도/i}],
+  ['travel',{say:()=>T('taste_f_travel'),find:/여행|호캉스|캠핑|세계일주|\btravel\b|\btrip\b/i}],
+  ['tech',{say:()=>T('taste_f_tech'),find:/아이폰|갤럭시|언박싱|노트북|신제품|로봇|우주|\btech\b|\biphone\b|unboxing|gadget/i}],
+  ['hobby',{say:()=>T('taste_f_hobby'),find:/뜨개|프라모델|레고|그림 ?그리기|인테리어|\bDIY\b|자동차|\bdiy\b|crafts?\b/i}],
   ['study',{say:()=>T('taste_f_study'),find:/공부|강의|수업|영어|인공지능|lecture|study|lesson|chatgpt|language model|\bLLM\b/i}],
   ['money',{say:()=>T('taste_f_money'),find:/투자|주식|경제|부동산|재테크|금리|환율|stock|invest|economy|finance/i}]
  ]);
+ // 기타: 위의 어느 분야에도 들지 않고 사람도 적히지 않은 것(디자인 11판)
+ FIELDS.set('etc',{say:()=>T('taste_f_etc'),find:{test:s=>![...FIELDS].some(([k,f])=>k!=='etc'&&f.find.test(s))}});
  const name=k=>{const v=k.slice(2);return k[0]==='p'?People.name(v):k[0]==='f'?FIELDS.get(v)?.say()||(/^x:./.test(v)?v.slice(2):''):k[0]==='m'?isNaN(+v)?Feel51.plain(v):Feel51.feelName(+v):''};
  function fits(k,m,t){
   const v=k.slice(2);
   if(k[0]==='p')return People.of(m).includes(v)||Folks.hit(v,People.wide(m,t));
   if(k[0]==='m')return isNaN(+v)?Feel51.word(m)===v:Feel51.mood(m)===+v;
   const say=[t.name,t.subject,m.videoTitle,m.note].filter(Boolean).join(' ');if(/^x:./.test(v))return say.toLowerCase().includes(v.slice(2).toLowerCase());
-  return !!FIELDS.get(v)?.find.test(say)&&!(v==='music'&&KPOP.test(say))
+  return !!FIELDS.get(v)?.find.test(say)&&!(v==='etc'&&People.of(m).length)&&!(v==='music'&&KPOP.test(say))
  }
  // ---------- 저장한 것: 계정의 것이 먼저, 아직 없으면 이 기기의 사본 ----------
  const good=k=>typeof k==='string'&&/^[pfm]:/.test(k)&&!!name(k),book=()=>new Map(Object.entries(readJson(PLACE,{})||{}));
@@ -119,6 +129,13 @@ const Taste=(()=>{
   const base=People.all(),front=k=>{const i=base.indexOf(k.slice(2));return i<0?base.length:i};
   const folks=[...new Set([...tally.keys(),...on].filter(k=>k[0]==='p'))].filter(live).sort((a,b)=>(n.get(b)||0)-(n.get(a)||0)||front(a)-front(b));
   const own=[...on].filter(k=>k.startsWith('f:x:'));
+  const ownField=g=>{
+   const b=button('tastePlus','＋ '+T('taste_own'),()=>{b.hidden=true;f.hidden=false;i.focus()}),f=el('form','tasteOwn'),i=el('input'),go=button('',T('taste_own_add'));
+   i.maxLength=20;i.placeholder=T('taste_own_example');i.ariaLabel=T('taste_own_example');i.autocomplete='off';go.type='submit';f.hidden=true;f.append(i,go);
+   // 이미 있는 분야의 이름을 적으면 새로 만들지 않고 그것을 켠다('게임', '여행', '먹방')
+   f.onsubmit=e=>{e.preventDefault();const v=Folks.clean(i.value),same=v&&DATA.fields.find(k=>FIELDS.get(k).say().split(' · ').includes(v)),k=same?'f:'+same:'f:x:'+v;if(v){on.add(k);touched.add(k);let c=[...g.querySelectorAll('[data-k]')].find(x=>x.dataset.k===k);if(!c){c=chip(k);g.insertBefore(c,b)}d.querySelectorAll('[data-k="'+CSS.escape(k)+'"]').forEach(x=>x.setAttribute('aria-pressed','true'))}i.value='';f.hidden=true;b.hidden=false;b.focus()};
+   g.append(b,f)
+  };
   // 잊은 것이 있을 때만: 누르면 다시 추천에 나온다
   const lost=()=>{
    if(!gone.size)return '';
@@ -127,7 +144,7 @@ const Taste=(()=>{
   };
   const head=el('header'),main=el('div','tasteMain'),foot=el('footer'),fail=el('p','tasteFail');fail.setAttribute('role','alert');fail.hidden=true;
   head.append(h,button('mnX','✕',()=>d.close(),T('close')));
-  main.append(el('p','tasteSay',T('taste_note')),part(T('taste_auto'),T('taste_autoSay'),self),part(T('taste_field'),'',[...DATA.fields.map(f=>'f:'+f),...own].filter(live)),part(T('taste_feel'),'',[...new Set([...DATA.feels.map(k=>'m:'+k),...[...n.keys(),...on].filter(k=>k[0]==='m'&&isNaN(+k.slice(2)))])].filter(live),false,other),part(T('taste_people'),'',folks,folks.length>8),lost());
+  main.append(el('p','tasteSay',T('taste_note')),part(T('taste_auto'),T('taste_autoSay'),self),part(T('taste_field'),'',[...DATA.fields.map(f=>'f:'+f),...own,'f:etc'].filter(live),false,ownField),part(T('taste_feel'),'',[...new Set([...DATA.feels.map(k=>'m:'+k),...[...n.keys(),...on].filter(k=>k[0]==='m'&&isNaN(+k.slice(2)))])].filter(live),false,other),part(T('taste_people'),'',folks,folks.length>8),lost());
   const wrong=key=>{fail.textContent=T(key);fail.hidden=false;done.textContent=T('loadFailedRetry');done.disabled=false};
   const done=button('yes',T('taste_done'),async()=>{
    const add={on:[],off:[]},drop={on:[],off:[]};
