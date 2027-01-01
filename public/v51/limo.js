@@ -188,7 +188,7 @@ function settle() {
   if(tip.textContent && !tip.hidden && !bubbleSafe(tip))tip.hidden=true; if(ball.classList.contains('moves')&&!bubbleSafe(moves))hushMove(); if(said&&!bubbleSafe(said))unsay();
   if(moving){clear();return}
   ball.hidden = false; if (busy() || !(scroll9 && innerWidth<=760 && !resting()?clearSeat(true):seat())) ball.hidden = true;
-  if (ball.hidden || !ball.getClientRects().length) {unsay();hushMove()}
+  if (ball.hidden || !ball.getClientRects().length) {unsay();hushMove()} else if(performance.now()>=nextTell)tell();
 }
 // 화면이 바뀌면 다시 본다. 재생기가 친구 밑으로 들어오면 그 순간에 먼저 숨는다.
 let peek = 0, more1 = false;
@@ -248,7 +248,7 @@ ball.addEventListener('pointerup', drop); ball.addEventListener('pointercancel',
 ball.addEventListener('click', (e) => { if (moved) { e.preventDefault(); e.stopImmediatePropagation(); moved = false; } }, true);
 
 // ---------- 처음 한 번의 말풍선(디자인 feel.js 의 Tip) ----------
-let said = null, saidTimer = 0;
+let said = null, saidTimer = 0, nextTell = Infinity;
 let moveTimer=0, moveN=0;
 function hushMove(){clearTimeout(moveTimer);ball.classList.remove('moves')}
 const bubbleSafe=(e)=>{const r=e.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=viewBottom()&&!films().some(f=>cross(r,f))&&!roots().some(root=>[...root.querySelectorAll(TOUCH)].some(n=>!host.contains(n)&&shown(n)&&cross(r,n.getBoundingClientRect(),2)))};
@@ -264,14 +264,15 @@ addEventListener('lt:hint',e=>{hushMove();if(e.detail)moveHint(String(e.detail),
 function unsay() { clearTimeout(saidTimer); said?.remove(); said = null; }
 document.addEventListener('pointerdown', unsay, true);
 function tell() {
+  nextTell=read('tip.ball')==='1'?Infinity:performance.now()+2600;
   if (said || ball.classList.contains('peek9') || ball.classList.contains('moves') || shown($('pointSay')) || read('tip.ball') === '1' || ball.hidden || resting() || !$('treePage').hidden || !ball.getClientRects().length) return;
   const r = ball.getBoundingClientRect(); if (r.top < 0 || r.bottom > innerHeight) return;
   const i = el('img'), t = el('div', 'tipOnce'); i.alt = ''; i.src = LT.lemon(Brand.now); t.append(i, el('span', '', T('tip_ball'))); t.setAttribute('role', 'status'); document.body.append(t);
   const w = t.offsetWidth, h = t.offsetHeight, up = r.bottom + h + 16 > innerHeight, mid = r.left + r.width / 2, x = Math.max(10, Math.min(innerWidth - w - 10, mid - w / 2)), y = up ? r.top - h - 11 : r.bottom + 11;
   if (films().some((f) => cross({ left: x, top: y, right: x + w, bottom: y + h }, f))) { t.remove(); return; }
-  t.classList.toggle('up', up); t.style.left = x + 'px'; t.style.top = y + 'px'; t.style.setProperty('--at', Math.max(18, Math.min(w - 18, mid - x)) + 'px'); if(!bubbleSafe(t)){t.remove();return} store('tip.ball', '1'); said = t; saidTimer = setTimeout(unsay, 8000);
+  t.classList.toggle('up', up); t.style.left = x + 'px'; t.style.top = y + 'px'; t.style.setProperty('--at', Math.max(18, Math.min(w - 18, mid - x)) + 'px'); if(!bubbleSafe(t)){t.remove();return} store('tip.ball', '1'); nextTell=Infinity; said = t; saidTimer = setTimeout(unsay, 8000);
 }
-setTimeout(tell, 5000);
+setTimeout(()=>{nextTell=0;tell()},5000);
 
 // ---------- 적어 둔 말이 생기면 친구 머리 위에 점 하나. 말은 걸지 않는다 ----------
 const mark = (v) => { ball.classList.toggle('new', v); document.getElementById('aiGo')?.classList.toggle('new', v); };

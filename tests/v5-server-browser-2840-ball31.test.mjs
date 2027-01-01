@@ -29,6 +29,8 @@ test('거닐 때 재생기와 누르는 단추를 피하고, 움직임을 끄면
   await a.ctx.addInitScript(()=>{localStorage.setItem('lt72.calm','0');localStorage.setItem('lt72.how.all','1');localStorage.setItem('lt72.brandHintSeen','1');localStorage.setItem('lt72.tip.ball','1')});
   const p=a.p;await a.go('/v51/');await until(p,()=>!!window.Limo51&&!!document.querySelector('#limoBall:not([hidden])')?.getClientRects().length);
   await p.evaluate(()=>{
+    // 정상 속도와 느린 기기 상태를 시험이 직접 나눈다. 실제 시험 기계의 순간 부하에 따라 거닐기 검사가 바뀌지 않게 한다.
+    const root=document.documentElement,normal=()=>{if(root.hasAttribute('data-slow'))root.removeAttribute('data-slow')};normal();window.ballNormal=new MutationObserver(normal);ballNormal.observe(root,{attributeFilter:['data-slow']});
     const l=document.createElement('div');l.id='ballFixture';l.style.cssText='position:fixed;inset:0;z-index:44;background:white;';document.body.append(l);
     const f=document.createElement('iframe');f.id='ballFilm';f.style.cssText='position:fixed;left:0;top:100px;width:180px;height:220px;border:0';l.append(f);
     const b=document.createElement('button');b.id='ballButton';b.textContent='단추';b.style.cssText='position:fixed;left:0;top:350px;width:80px;height:44px';l.append(b);
@@ -41,6 +43,10 @@ test('거닐 때 재생기와 누르는 단추를 피하고, 움직임을 끄면
   await p.waitForTimeout(9600);
   assert.deepEqual(await p.evaluate(()=>{clearInterval(ballSample);return ballHits}),[],'움직이는 동안 재생기와 단추가 겹치지 않음');
   assert.deepEqual(await p.evaluate(()=>{const b=document.querySelector('#limoBall');return [b.offsetLeft,b.offsetTop]}),spot,'설정에서 움직임을 끈 뒤 거닐지 않음');
+  await p.evaluate(()=>{ballNormal.disconnect();document.documentElement.dataset.slow='1';Motion.set(false);Limo51.settle()});
+  const slow=await p.evaluate(()=>{const b=document.querySelector('#limoBall');return [b.offsetLeft,b.offsetTop]});
+  await p.waitForTimeout(9600);
+  assert.deepEqual(await p.evaluate(()=>{const b=document.querySelector('#limoBall');return [b.offsetLeft,b.offsetTop]}),slow,'느린 기기는 움직임을 켜도 거닐지 않음');
   assert.deepEqual(a.errors,[]);
 });
 test('넓은 화면에서 작은 누름 칸이 친구의 자리에 들어오면 비키고 없어지면 돌아온다', opts(60000), async t=>{
