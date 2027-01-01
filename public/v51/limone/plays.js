@@ -30,6 +30,15 @@ export function rail(r){
  r.addEventListener('pointerup',up);r.addEventListener('pointercancel',up);
  r.addEventListener('click',e=>{if(moved){e.stopPropagation();e.preventDefault()}},true);r.addEventListener('dragstart',e=>e.preventDefault())
 }
+// 분야 화면 맨 위의 첫 칩: 그 분야 친구의 얼굴. 누르면 친구 소개 창을 연다(디자인 11판 browse.js 의 catHi)
+let friendBoxes=null;
+function friendChip(c){
+ const b=button('catHi','',async()=>{try{const m=await import('/v51/friendinfo.js');await m.open(CAT_FRIEND[c.id],b)}catch{LT.toast(T('listLoadFailed'))}});
+ const fill=()=>{const k=CAT_FRIEND[c.id],f=friendBoxes?.find(x=>x.key===k);if(!f||!b.isConnected||b.firstChild)return;b.textContent=T(f.name);b.style.setProperty('--c',f.hex);b.style.setProperty('--i',f.ink);b.ariaLabel=T(f.name);const i=el('img');i.alt='';i.src='/v5/limone/assets/'+FRIEND_FILE[f.key]+'_64.png';b.append(i)};
+ if(friendBoxes)fill();else import('./pals51.js').then(m=>{friendBoxes=m.boxes;fill()},()=>{});
+ return b
+}
+const FRIEND_FILE={wave:'remi',heart:'rosie',sleep:'luna',laugh:'pangi',glasses:'lime',phones:'moni',rewind:'tori'},CAT_FRIEND={crush:'heart',scene:'sleep',laugh:'laugh',quiz:'glasses',back:'rewind',together:'wave'};
 function lane(cls,title,...inside){const s=el('section','lane'+(cls?' '+cls:'')),h=el('header');h.append(el('h2','',title));s.append(h,...inside);return s}
 // 체험(?c=cam): 다가가기 · 따라 하기. 그 화면을 처음 열 때 받는다(near.js)
 let near=null;
@@ -88,7 +97,10 @@ export function draw(){
  chips(c);chipRow.hidden=!c;document.title=c?catName(c):T('plays');
  if(built!==sign){
   built=sign;
-  if(c){const g=el('div','rail');body.replaceChildren(lane('',catName(c),g));g.append(...cards(c.ids));rail(g)}
+  if(c){
+   const g=el('div','rail'),hi=friendChip(c);
+   body.replaceChildren(lane('',catName(c),g));g.append(hi,...cards(c.ids));rail(g)
+  }
   else{
    const all=el('div','plCards');all.append(...(Lang.now==='ko'?tops():[]),...cards(cats.flatMap(x=>x.ids)));
    body.replaceChildren(...(hasPack('laugh')?[groups()]:[]),lane('plEvery',T('plays'),all))
