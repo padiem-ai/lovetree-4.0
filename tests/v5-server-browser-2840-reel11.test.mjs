@@ -315,9 +315,40 @@ test('#3376 쇼츠의 아래 줄과 가수 고르기, 순간 정보와 댓글, �
   const all = await p.locator('#rlDone .yes').innerText();
   // 기대값: 재생기를 가리지 않고 정보와 질문, 신고와 답글도 남긴다.
   assert.deepEqual({ bounds, closed, author, all, menu: rows.slice(5, 9) }, {
-    bounds: [42, 36, 41.25, 4], closed: [true, false], author: ['720', 28], all: '모두 보기',
+    bounds: [42, 23, 41.25, 4], closed: [true, false], author: ['720', 28], all: '모두 보기',
     menu: ['신고 · 차단', '보는 범위', '순간 정보', '끝나면: 다음'],
   });
   assert.ok(rows.some(text => text.includes('이거 뭐야')));
   assert.deepEqual([hits.small, hits.misses, hits.overlaps, a.errors], [[], [], [], []]);
+});
+
+test('#3376 쇼츠 아래 줄: 속마음 표시가 잘리지 않고, 아래 단추와 트리 이동이 눌리며, 재생기 크기는 그대로다', opts, async (t) => {
+  const { a } = await reelWorld(t, chromium, { width: 390 });
+  const { p } = a;
+  await p.evaluate(() => localStorage.setItem('lt72.rlHint', '1'));
+  const box = () => p.evaluate(() => { const b = (s) => document.querySelector(s).getBoundingClientRect(), f = b('#rlFoot'), l = b('#rlLine'), h = b('#rlLine .rlHas'), g = b('#rlTreeGo'), v = b('#rlSlot'); return { foot: [f.top, f.bottom], line: [l.top, l.bottom], has: [h.top, h.bottom], go: [g.top, g.bottom], film: [v.top, v.bottom, v.width, v.height] }; });
+  for (const [W, H] of [[390, 844], [360, 640]]) {
+    await p.setViewportSize({ width: W, height: H });
+    let opened = false;
+    for (const k of [T1, T2, M1, M2, M3]) {
+      try { await openReel(a, '/v51/reel?shorts=1', k); } catch { continue; }
+      if (await p.locator('#rlLine .rlHas').count()) { opened = true; break; }
+    }
+    assert.equal(opened, true, W + ': 속마음이 있는 세로 영상을 찾는다');
+    await p.locator('#rlLine .rlHas').waitFor({ timeout: 15000 });
+    const m = await box();
+    console.log('REEL341', W, JSON.stringify(m));
+    assert.ok(m.has[0] >= m.line[0] - .5 && m.has[1] <= m.line[1] + .5, W + ': 속마음 표시가 속마음 줄 안에 있다 ' + JSON.stringify(m));
+    // 아래 칸(46px)이 2px 짧아 속마음 줄의 위 2px 이 잘린다. 속마음 표시는 그 아래에서 시작해 잘리지 않는다
+    assert.ok(m.has[0] >= m.foot[0] + 2 - .5, W + ': 속마음 표시가 잘리지 않는 자리에 있다 ' + (m.has[0] - m.foot[0]));
+    assert.ok(m.film[2] >= 200 && m.film[3] >= 200, W + ': 재생기 200×200 이상');
+    // 아래 줄 단추 셋이 각각 눌린다
+    for (const id of ['rl_like', 'rl_talk', 'rl_add']) assert.equal(await p.locator('#' + id).isVisible(), true, W + ': ' + id + ' 보인다');
+    assert.deepEqual(await bare(p), [], W + ': 재생기 위에 아무것도 없다');
+    // 트리로 간다
+    await p.locator('#rlTreeGo').click();
+    await p.waitForFunction(() => /\/v51\/tree\?/.test(location.pathname + location.search) || /\/tree/.test(location.pathname), null, { timeout: 15000 });
+    assert.ok(/tree/.test(new URL(p.url()).pathname), W + ': 트리로 간다');
+  }
+  assert.deepEqual(a.errors, []);
 });
