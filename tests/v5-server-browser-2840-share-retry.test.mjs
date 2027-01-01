@@ -140,7 +140,7 @@ test('#3135 만드는 사이 창을 닫거나 다른 트리의 공유를 열어�
   }
 });
 
-test('#3192 속마음은 담은 링크: 담지 못하면 주소를 보이지 않고 저장만 다시, 내가 보낸 링크에서 알아보고 거두면 받은 사람도 바로 못 본다(390·1366)', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
+test('#3192 속마음을 담은 링크: 담지 못하면 주소를 보이지 않고 저장만 다시, 내가 보낸 링크에서 알아보고 거두면 받은 사람도 바로 못 본다(390·1366)', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
   const server = await startV5Server({ root: SITE });
   const browser = await launchBrowser();
   t.after(async () => { await browser.close(); await server.close(); });
@@ -193,7 +193,7 @@ test('#3192 속마음은 담은 링크: 담지 못하면 주소를 보이지 않
     await p.evaluate(() => { Mine.open(); Mine.go('sent'); });
     const row = p.locator('#mnSent .mnSentLine[data-share="' + sent.id + '"]');
     await row.waitFor({ timeout: 10000 });
-    assert.equal(await row.getAttribute('data-memo'), 'true'); assert.match(await row.innerText(), /속마음은 담은 링크/);
+    assert.equal(await row.getAttribute('data-memo'), 'true'); assert.match(await row.innerText(), /속마음을 담은 링크/);
     const hit = await row.locator('button.line').evaluate((b) => { const a = getComputedStyle(b, '::after'); return [parseFloat(a.width), parseFloat(a.height)]; });
     assert.ok(hit[0] >= 43.6 && hit[1] >= 43.6, width + ': 링크 없애기 44px'); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth - innerWidth) <= 1);
     await row.locator('button.line').click();
