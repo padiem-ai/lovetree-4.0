@@ -37,7 +37,7 @@ test('#3376 휴대폰 그림책: 한 장에 속마음과 영상이 있고 글쇠
   await p.locator('#pkBar [data-k=go]').click();await filmOn(p);await inPhoto(p,'가로 사진 '+width);
   await p.locator('#pkBar [data-k=shut]').click();await until(p,()=>!TreePage.playing);
   await L(p,'.scPad[data-mine]').click();await until(p,()=>document.getElementById('treePage').classList.contains('pocket'));
-  await p.goBack();await view11(p);await p.setViewportSize({width:1366,height:900});await until(p,()=>document.getElementById('treeShape').lime.el.querySelector('.bkPhoto')?.checkVisibility());
+  await p.goBack();await until(p,()=>document.getElementById('treePage').classList.contains('pkInn'));await view11(p);await p.setViewportSize({width:1366,height:900});await until(p,()=>document.getElementById('treeShape').lime.el.querySelector('.books.spines')?.checkVisibility()&&!document.getElementById('treeShape').lime.el.classList.contains('ph11'));if(await L(p,'.jacket').isVisible())await L(p,'.jacket').click();await L(p,'.volume>.left').waitFor();await L(p,'.volume>.right').waitFor();
   assert.equal(await L(p,'.scr').count(),0,'넓은 화면의 두 쪽은 그대로다');
   assert.equal(await L(p,'.books.spines').isVisible(),true);
   assert.deepEqual(dev.errors,[]);await dev.ctx.close();
