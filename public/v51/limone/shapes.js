@@ -106,7 +106,7 @@ for(const [id,name] of Object.entries(NAMES))SHAPES[id]={name,stage:STAGES.inclu
  const was=[id,key,from,tree.items.length,o.mode].join(' ');
  if(id==='book'&&!at.was.startsWith([id,key].join(' ')+' '))bag.opened=false;      // 그림책에 들어올 때마다 표지부터
  at.el._ro?.disconnect();
- const pages=Grove.turn(host);if(LEAFS.includes(id))pages.hidden=true;at.pages.replaceWith(pages);at.pages=pages;host.classList.toggle('paged',!pages.hidden);
+ const pages=Grove.turn(host);if(LEAFS.includes(id)||host.id==='treeShape'&&tree.items.length>30)pages.hidden=true;at.pages.replaceWith(pages);at.pages=pages;host.classList.toggle('paged',!pages.hidden);
  (phOn(id,o.mode,at.el)?phViews[id]:viewOf(id))(at.el,bag,{...o,from,hold:at.hold});
  Pins.draw(host,id,tree);
  if(at.was===was)at.el.classList.add('calm');
