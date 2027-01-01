@@ -53,11 +53,11 @@ export function register(){
    // 제품이 넘긴 공개 범위를 지킨다. 남의 비공개 속마음을 이름의 대체 글로도 쓰지 않는다.
    if(phone&&!tight){const canMemo=!!TreePage.tree?.mine||tree.memoOpen,memo=canMemo?m.memo:'',caption=memo||(canMemo?m.label:m.note||m.videoTitle);
     if(caption){const t=el('span','roadName'+(memo?' memo':''),String(caption).replace(/\s+/g,' ').trim());t.style.cssText='left:'+n1(x)+'px;top:'+n1(y+size/2+extra+(k<5?18:8)+(i===selected?9:0))+'px;width:'+n1(cell-14)+'px';land.append(t)}
-    if((i+1)%10===0&&i+1<n){const t=el('small','roadMile',T('roadMile',from+i+1));t.style.cssText='left:'+n1(Math.min(W-42,x+size*.62))+'px;top:'+n1(y-size*.5)+'px';land.append(t)}}
+    if((i+1)%10===0&&i+1<n){const t=el('small','roadMile',(Lang.now==='ko'?T('roadMile',from+i+1):T('momentNo',from+i+1)));t.style.cssText='left:'+n1(Math.min(W-42,x+size*.62))+'px;top:'+n1(y-size*.5)+'px';land.append(t)}}
    if(dated&&d)b.append(el('small','roadDate',d.slice(5).replace('-','.')));if(m.memo)b.append(el('u','','✎'));
    b.setAttribute('aria-pressed',i===selected);land.append(b);
    if(d&&d!==prev&&!(dated&&i&&prev.slice(0,4)===d.slice(0,4))){
-    const day=(d===tree.anniversaryDate?'♥ ':'')+(prev&&prev.slice(0,4)===d.slice(0,4)?d.slice(5).replace('-','.'):short(d)),t=el('small','roadDay',phone&&!from&&!i?T('roadStart',day):day);t.style.cssText='left:'+n1(x)+'px;top:'+n1(y-size/2-5)+'px';land.append(t);
+    const day=(d===tree.anniversaryDate?'♥ ':'')+(prev&&prev.slice(0,4)===d.slice(0,4)?d.slice(5).replace('-','.'):short(d)),t=el('small','roadDay',phone&&!from&&!i?(Lang.now==='ko'?T('roadStart',day):T('segStart')+' · '+day):day);t.style.cssText='left:'+n1(x)+'px;top:'+n1(y-size/2-5)+'px';land.append(t);
     if(prev&&(Date.parse(d)-Date.parse(prev))/DAY>90){const [a,c]=pts[i-1],r=el('small','roadRest',rest(prev,d));r.style.cssText='left:'+n1((a+x)/2)+'px;top:'+n1((c+y)/2+(phone?0:a===x?0:size*.46))+'px';land.append(r)}
    }
    if(d)prev=d
