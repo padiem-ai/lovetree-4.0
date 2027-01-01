@@ -17,7 +17,16 @@ for (const width of [1366, 390]) {
     await setAt(p, 'play'); await (await turnTo(p, '.mnSw[data-motion]')).click();
     await p.locator('#mine .mnX').click(); assert.equal(await p.locator('#mine').isVisible(), false);
     await a.go('/v51/trees'); await until(p, () => !document.getElementById('treesPage').hidden); await p.waitForTimeout(800);
-    results.push(['둘러보기', await count(p, '둘러보기', width)]);
+    const browse=await count(p,'둘러보기',width);
+    assert.equal(browse[1].length,0,'둘러보기: 실제 목록에서 장식을 끄면 멈춘다');
+    if(width===390){
+      if(!browse[2].length)assert.ok(await p.evaluate(()=>{const b=document.getElementById('limoBall');return b.hidden||!b.getClientRects().length||b.classList.contains('peek9')}),'장식 0의 원인은 안전 자리에서 숨은 친구');
+      // 반쯤 숨거나 가려진 친구는 설정과 무관하게 뛰지 않는다. 같은 화면에서 빈자리를 만들어 실제 친구의 끄기·켜기를 계속 검사한다.
+      await p.evaluate(()=>{const f=document.createElement('div');f.id='motionFree';f.style.cssText='position:fixed;inset:0;z-index:44;background:white';document.body.append(f);Limo51.settle()});
+      await until(p,()=>!!document.querySelector('#limoBall:not(.peek9):not([hidden])')?.getClientRects().length);
+      results.push(['둘러보기(빈자리)',await count(p,'둘러보기(빈자리)',width)]);
+      await p.evaluate(()=>{document.getElementById('motionFree').remove();Limo51.settle()});
+    }else results.push(['둘러보기',browse]);
     await openReel(a, '/v51/reel', THEIRS[1].momentKey);
     await until(p, () => document.getElementById('rlSlot').querySelector('iframe'));
     const hearts = await p.evaluate(() => {

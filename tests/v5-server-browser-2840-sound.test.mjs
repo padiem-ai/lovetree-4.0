@@ -183,14 +183,14 @@ test('#3181 모양 안의 친구: 한 번 더 누르면 말이 사라지고, 끌
     const b = await body.boundingBox(); assert.ok(Math.abs(b.x + 20 - to[0]) < 4 && Math.abs(b.y + 20 - to[1]) < 4, JSON.stringify([b, to])); assert.equal(await say.isVisible(), false);
     // 아래에서 쉬기: 새로 열어도 쉬고 있고, 구석의 친구는 바닥에서 머리만 내민다.
     await body.click(); await say.waitFor(); if (!await p.locator('.palRest').isVisible()) { await body.click(); await body.click(); } assert.equal(await p.locator('.palRest').textContent(), '같이 돌아다니기', '끌어다 놓은 친구'); await p.locator('.palRest').click(); await p.locator('.palTalk').waitFor({ state: 'hidden' }); await body.click(); await say.waitFor(); assert.equal(await p.locator('.palRest').textContent(), '아래에서 쉬기'); await p.locator('.palRest').click();
-    assert.equal(await p.evaluate(() => Limo51.resting() && Pal51.resting), true); await ready(); if (width > 760) await p.locator('#limoBall.rest').waitFor({ timeout: 6000 }); assert.equal(await p.evaluate(() => { const l = Pal51.layer.getBoundingClientRect(), m = document.querySelector('.palMe').getBoundingClientRect(); return Pal51.resting && m.bottom > l.bottom; }), true);
+    assert.equal(await p.evaluate(() => Limo51.resting() && Pal51.resting), true); await ready(); assert.equal(await ball.isVisible(),false,'트리의 안내 친구만 보인다'); assert.equal(await p.evaluate(() => { const l = Pal51.layer.getBoundingClientRect(), m = document.querySelector('.palMe').getBoundingClientRect(); return Pal51.resting && m.bottom > l.bottom; }), true);
     const foot = () => p.evaluate(() => { const r = document.getElementById('limoBall').getBoundingClientRect(), m = document.getElementById('menu'), top = m.parentNode === document.body && m.getClientRects().length ? m.getBoundingClientRect().top : innerHeight; return [r.bottom <= top + 0.5 && r.top > innerHeight / 2, r.width, r.height, Limo51.films().some((f) => f.left < r.right && f.right > r.left && f.top < r.bottom && f.bottom > r.top)]; });
-    if (width <= 760) { await up(dev, '/v51/space'); await p.locator('#limoBall.rest').waitFor({ timeout: 6000 }); await p.waitForTimeout(900); }      // 휴대폰의 트리 화면에는 구석의 친구가 없다
+    await up(dev, '/v51/space'); await p.locator('#limoBall.rest').waitFor({ timeout: 6000 }); await p.waitForTimeout(900);      // 휴대폰의 트리 화면에는 구석의 친구가 없다
     assert.deepEqual(await foot(), [true, 56, 44, false]);
     // 쉬는 친구를 누르면 이 화면의 말을 한 줄만, 누를 때마다 다음 줄.
     await up(dev, '/v51/space'); await p.locator('#limoBall.rest').waitFor({ timeout: 6000 }); await ball.click(); const tip = p.locator('.tipOnce'); await tip.waitFor(); const one = await tip.innerText(); await ball.click(); await until(p, (one) => { const e = document.querySelector('.tipOnce'); return !!e && e.innerText !== one; }, one);
     // [같이 돌아다니기]: 둘 다 돌아온다.
-    await ready(); await body.click({ position: { x: 20, y: 8 } }); await say.waitFor(); await p.locator('.palRest').click(); assert.equal(await p.evaluate(() => Limo51.resting() || Pal51.resting), false); if (width <= 760) await up(dev, '/v51/space'); await p.locator('#limoBall:not(.rest):not([hidden])').waitFor({ timeout: 6000 });
+    await ready(); await body.click({ position: { x: 20, y: 8 } }); await say.waitFor(); await p.locator('.palRest').click(); assert.equal(await p.evaluate(() => Limo51.resting() || Pal51.resting), false); assert.equal(await ball.isVisible(),false,'트리의 안내 친구만 보인다'); await up(dev, '/v51/space'); await p.locator('#limoBall:not(.rest):not([hidden])').waitFor({ timeout: 6000 });
     assert.deepEqual(dev.errors, []); await dev.ctx.close();
   }
 });
