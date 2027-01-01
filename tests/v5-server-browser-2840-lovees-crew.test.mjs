@@ -21,7 +21,7 @@ test('#3376 러비 목록의 러브트리 친구: 11판처럼 목록에 섞여 �
       return { cards: document.querySelectorAll('#lvBody .lvOne').length, name: n.childNodes[0].textContent, badge: b.textContent, bg: s.backgroundColor, color: s.color, follow: c.querySelectorAll('.cardFollow').length, dots: c.querySelectorAll('.lvDots').length, cols: getComputedStyle(c).gridTemplateColumns.split(' ').length, nameW: Math.round(n.getBoundingClientRect().width), cardW: Math.round(c.getBoundingClientRect().width), strip: !!strip && !c.querySelector('.loveeCovers'), shots: [...c.querySelectorAll('.lvStrip button')].length, info: c.querySelector('p')?.textContent || '', wide: document.documentElement.scrollWidth > innerWidth };
     });
     const { cols, nameW, cardW, ...shape } = card;
-    assert.deepEqual(shape, { cards: 1, name: '모니의 라디오', badge: '러브트리 친구', bg: 'rgb(255, 224, 77)', color: 'rgb(58, 44, 0)', follow: 0, dots: 0, strip: true, shots: 4, info: '트리 320', wide: false }, tag + '친구 카드 모양');
+    assert.deepEqual(shape, { cards: 1, name: '모니의 라디오', badge: '러브트리 친구', bg: 'rgb(255, 224, 77)', color: 'rgb(58, 44, 0)', follow: 0, dots: 0, strip: true, shots: 4, info: '트리 320 · 영탁, 임영웅', wide: false }, tag + '친구 카드 모양');
     assert.equal(cols, 2, tag + '점·팔로우 칸이 없는 카드는 두 칸(11판) ' + JSON.stringify(card));
     assert.ok(cardW - nameW <= 14, tag + '점·팔로우 칸이 없으면 이름이 카드 너비를 다 쓴다(11판 2칸) ' + JSON.stringify(card));
     // 38명 모두 목록에 있다(쪽을 이어 펼친다)
@@ -31,7 +31,7 @@ test('#3376 러비 목록의 러브트리 친구: 11판처럼 목록에 섞여 �
     const crew = await p.evaluate(async () => { const list = await (await import('/v51/crew51.js')).load(); return [...new Set(list.map((t) => t.crew))]; });
     assert.equal(crew.length, 38, tag + 'crew51 친구 38명');
     assert.deepEqual([...all.crew].sort(), [...crew].sort(), tag + '러브트리 친구가 모두 러비 목록에 있다');
-    assert.deepEqual([all.badges, all.noFollow, all.like, all.wide], [38, true, true, false], tag + '모두 배지가 있고 팔로우·신고 단추가 없으며 넘침이 없다');
+    assert.deepEqual([all.badges, all.noFollow, all.like, all.wide], [38, true, false, false], tag + '모두 배지가 있고 팔로우·신고 단추가 없으며 넘침이 없다(좋아하는 사람 이름 단추는 11판처럼 있다)');
     // 친구 카드의 장면은 친구 트리(/tree?g=s번호)로 간다
     if (width === 1366) {
       await p.locator('#lvWords').fill('모니의 라디오'); await p.locator('#lvBody .lvOne .crewOn').waitFor();

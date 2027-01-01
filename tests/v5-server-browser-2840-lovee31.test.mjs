@@ -22,7 +22,7 @@ test('11판 러비 목록: 친구 소개 한 줄은 이름과 트리 수 사이�
       return { word:b.textContent, x:r.x-e.getBoundingClientRect().x, w:r.width, cardW:e.getBoundingClientRect().width, h:r.height, font:s.fontSize, line:s.lineHeight, below:r.top>a.getBoundingClientRect().bottom, above:r.bottom<c.getBoundingClientRect().top, count:c.textContent, follow:!!e.querySelector('.cardFollow') };
     });
     assert.ok(seen, width+': 디자인의 친구 소개 한 줄이 보인다');
-    assert.deepEqual([seen.word, seen.font, seen.line, seen.h, seen.below, seen.above, seen.count, seen.follow], ['늦은 밤, 신청곡 받아요','15px','22.5px',22.5,true,true,'트리 320',false]);
+    assert.deepEqual([seen.word, seen.font, seen.line, seen.h, seen.below, seen.above, seen.count, seen.follow], ['늦은 밤, 신청곡 받아요','15px','22.5px',22.5,true,true,'트리 320 · 영탁, 임영웅',false]);
     assert.ok(Math.abs(seen.w-seen.cardW)<1&&Math.abs(seen.x)<1);
     await p.locator('#lvWords').fill('');
     for(let i=0;i<12;i++){const more=p.locator('#lvBody .brMore');if(!(await more.count())||await more.isHidden())break;await more.click();}
