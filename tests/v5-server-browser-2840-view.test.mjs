@@ -469,7 +469,7 @@ test('#3115 5.1 내 자료와 도움: 약관 링크·의견 보내기(성공·�
   assert.ok(menu.withdraw && menu.withdraw.tag === 'BUTTON' && menu.withdraw.type === 'button' && menu.withdraw.text.includes('계정 탈퇴'), '탈퇴는 5.1 안에서 여는 단추');
   assert.equal(menu.text.includes('4.1 설정으로 가'), false, '4.1 설정으로 보내는 링크를 두지 않는다');
   assert.ok(menu.missing.includes('들어가지 않아요') && menu.missing.includes('기기 설정'), '파일에 들어가지 않는 기기 설정을 사실대로');
-  assert.ok(menu.missing.includes('메모') && menu.missing.includes('들어가요') && menu.missing.includes('비공개 메모'), '메모는 들어가고 비공개 메모가 있을 수 있다고 알린다');
+  assert.ok(menu.missing.includes('속마음') && menu.missing.includes('들어가요') && menu.missing.includes('비공개 속마음'), '속마음은 들어가고 비공개 속마음이 있을 수 있다고 알린다');
   assert.equal(menu.missing.includes('5.1에서만 쓰는 값'), false, '5 값이 파일에 빠진다는 옛 안내를 두지 않는다');
 
   // 2) 기록 내보내기: 4.1 백업과 같은 파일(이름·내용) · 줄이지 않은 원래 기록 전체 · 남의 글/이메일/토큰 0
