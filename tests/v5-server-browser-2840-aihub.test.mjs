@@ -1,4 +1,4 @@
-// #3184 #3213 러브트리 5.1 AI 창(/v51/ask.js · limo.js · hub.js): 첫 화면 여섯, 적은 말의 답, 내 메모가 나가지 않는 것, 켠 때만 보내는 것, 지난 대화, 찾던 말, 손님.
+// #3184 #3213 러브트리 5.1 AI 창(/v51/ask.js · limo.js · hub.js): 첫 화면 여섯, 적은 말의 답, 내 속마음이 나가지 않는 것, 켠 때만 보내는 것, 지난 대화, 찾던 말, 손님.
 // 진짜 AI 와 유튜브는 부르지 않는다. 도우미는 시험 서버의 대역이 답하고, 공개 순간 찾기는 실제 서버 코드가 답한다. 화면 크기와 재생은 aihub-b 에서 본다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -8,7 +8,7 @@ import { opts, start, save, up, publish, openHub, home, card, ask, last, settled
 const bootDone = (p) => p.waitForFunction(() => Object.keys(localStorage).some((k) => k.startsWith('lt5.extrasImported.')), null, { timeout: 9000 });      // 자기 메모를 자기 계정에 올리는 처음 한 번의 저장(전부터 있던 것)
 const chats = (p) => p.evaluate(() => Object.fromEntries(Object.entries(localStorage).filter(([k]) => k.startsWith('lt72.askChats.')).map(([k, v]) => [k.slice(14), JSON.parse(v).map((c) => c.title)])));
 
-test('#3213 AI 가 꺼져 있어도 여섯이 모두 되고, 내 메모는 어떤 요청에도 없고, 유튜브와 AI 는 부르지 않으며, 누르기 전 저장은 0', opts(150000), async (t) => {
+test('#3213 AI 가 꺼져 있어도 여섯이 모두 되고, 내 속마음은 어떤 요청에도 없고, 유튜브와 AI 는 부르지 않으며, 누르기 전 저장은 0', opts(150000), async (t) => {
   const { server, browser } = await start(t); server.assist.enabled = false;
   await publish(browser, server, 'subject-b', 'B 공개', [['은하수 아래 노래', '', 0, 1], ['다른 장면', '', 1, 2]], share('B'));
   const dev = await device(browser, server.origin, { width: 1366 }), { p } = dev; const key = await save(p, '내 바다', [['은하수 아래 웃음', '비밀조개메모 은하수비밀', 0, 0], ['강가 산책', '비밀둘째메모', 1, 3], ['꽁꽁머리말이야', '꽁꽁머리말이야\n꽁꽁뒷글', 2, 4]]), sent = spy(p);
@@ -16,7 +16,7 @@ test('#3213 AI 가 꺼져 있어도 여섯이 모두 되고, 내 메모는 어�
   await openHub(p); assert.equal(sent.filter((r) => /\/v51\/(?:_[0-9a-f]{8}\.)?hub\.js$/.test(r.path)).length, 1, '창을 처음 열 때 받는다'); assert.equal(await p.locator('#askNote').textContent(), '지어내지 않아요. 모아 둔 정보를 먼저 보고, 없으면 위키백과에서 찾아요');
   // 첫 화면의 차례: 인사 · 트리 만들어 줘 · 여섯 · 이야기와 모으기 · 아래 줄
   assert.deepEqual(await p.locator('#askLog .hub > :not([hidden])').evaluateAll((l) => l.map((e) => e.className)), ['hbTop', 'hbMake', 'hbCards', 'hbTwo', 'hbFoot', 'hbNote']); assert.deepEqual(await p.locator('.hbCards b').allTextContents(), ['기억나는 말로 찾기', '지금 기분으로 보기', '같은 마음으로 멈춘 순간', '오늘 볼 것 셋', '친구한테 최애 영업하기', '내 성적표 보기']);
-  assert.deepEqual([await p.locator('.hbTwo b').allTextContents(), await p.locator('.hbFoot button').allTextContents()], [['이야기책', '최애 조합'], ['지난 대화', '이 화면 배우기', '설정', '사용법', '새 소식', '약관과 정책', '문의']]);
+  assert.deepEqual([await p.locator('.hbTwo b').allTextContents(), await p.locator('.hbFoot button').allTextContents()], [['이야기책', '최애 조합'], ['이 화면 배우기', '지난 대화', '설정', '사용법', '새 소식', '약관과 정책', '문의']]);
   // 1) 보기로 내놓은 말은 모두 정말 찾아진다.
   let turn = await card(p, 'find'); const tries = await turn.locator('button').allTextContents(); assert.ok(tries.length > 0, tries.join()); await turn.locator('button').first().click(); await settled(p, 1); assert.ok((await rows(last(p))).length > 0, tries[0] + ' ' + await last(p).innerText());
   // 2) 기분: 고른 느낌의 순간만
@@ -35,7 +35,7 @@ test('#3213 AI 가 꺼져 있어도 여섯이 모두 되고, 내 메모는 어�
   assert.equal((await server.workspace('subject-a')).doc.trees.length, 1, '단추를 누르기 전에는 저장하지 않는다');
   for (const r of sent.slice(boot)) for (const secret of ['비밀조개메모', '은하수비밀', '비밀둘째메모', '꽁꽁']) assert.equal((r.url + r.body).includes(secret), false, secret + ' → ' + r.method + ' ' + r.path);
   assert.deepEqual(sent.filter((r) => /ai-assist\/ask|\/api\/youtube\//.test(r.path)), [], 'AI 와 유튜브는 부르지 않는다');
-  // 트리로 만들기: 내 메모는 옮기지 않고, 메모에서 옮겨 온 한마디도 비운다. 새 트리는 나만 보기다.
+  // 트리로 만들기: 내 속마음은 옮기지 않고, 메모에서 옮겨 온 한마디도 비운다. 새 트리는 나만 보기다.
   turn = await card(p, 'feel'); await turn.locator('.hbPick button').nth(2).click(); await settled(p, 1); await last(p).locator('.akActs button', { hasText: '이대로 트리 만들기' }).click(); await p.waitForFunction((k) => TreePage.tree && TreePage.tree.key !== k && location.pathname.endsWith('/tree'), key, { timeout: 15000 });
   const made = (await server.workspace('subject-a')).doc.trees.find((x) => x.id !== key), extras = await server.extrasRepo.get({ productId: 'lovetree', subjectId: 'subject-a', treeId: made.id }); assert.equal(made.title, '뭉클 모음'); assert.equal(/비밀|꽁꽁/.test(JSON.stringify([made, extras])), false);
   assert.notEqual((await server.visibilityRepo.get({ productId: 'lovetree', subjectId: 'subject-a', treeId: made.id }))?.visibility, 'public'); assert.deepEqual(dev.errors, []);

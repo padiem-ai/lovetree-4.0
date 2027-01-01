@@ -178,7 +178,7 @@ test('#3213 72 이야기 엮기: 메모는 나에게만 보이고, 처음 값은
   for (let i = 0; i < 9; i += 1) { await p.keyboard.press(i % 5 === 4 ? 'Shift+Tab' : 'Tab'); assert.equal(await p.evaluate(() => document.getElementById('storyRead').contains(document.activeElement)), true, 'Tab ' + i); }
   await p.keyboard.press('Escape'); await p.waitForFunction(() => !document.getElementById('storyRead').open && document.activeElement?.id === 'treeCare', null, { timeout: 5000 });
 
-  // 책 안에서는 내 메모가 쓴 그대로 보이고, 메모가 없으면 없다고 한다. 여러 번 적은 말은 이 화면에서만 센다
+  // 책 안에서는 내 속마음이 쓴 그대로 보이고, 메모가 없으면 없다고 한다. 여러 번 적은 말은 이 화면에서만 센다
   // 마우스로 열고 펼치면 초점은 옮겨 가도 검은 테두리는 그리지 않는다
   await weave(p); assert.equal((await ring(p))[1], 0, '마우스로 열면 테두리가 없다'); await read(p, '.srGo').click(); assert.deepEqual(await ring(p), ['srArrow', 0], '마우스로 펼쳐도 테두리가 없다');
   assert.equal(await p.locator('#storyRead .st-part').count(), 0, '날짜를 모르면 장을 나누지 않는다'); assert.equal(await text(p, '#storyRead .stSay blockquote'), '첫째 메모-비밀');
@@ -558,7 +558,7 @@ test('#3213 73 받은 책: 엮은 제목 · 기간 줄 · 쪽마다 느낌과 �
   assert.match(await text(g, '#storyRead .stEnd'), /6\s*멈춘 순간[\s\S]*웃음\s*가장 많이 느낀 마음 · 2번[\s\S]*나도 내 이야기 엮기[\s\S]*이 영상들 담기[\s\S]*처음부터/); assert.doesNotMatch(await text(g, '#storyRead'), /메모/);
   assert.equal(await g.locator('#storyRead .stBar i[data-cut]').count(), 4, '아래 막대도 장마다 갈라진다');
 
-  // 3) 메모도 함께 보낸 책: 받은 사람이 메모와 자주 쓴 말을 본다. 메모가 있는 쪽에는 메모만 나오고 그 순간의 한마디는 나오지 않는다.
+  // 3) 속마음도 함께 보낸 책: 받은 사람이 메모와 자주 쓴 말을 본다. 메모가 있는 쪽에는 메모만 나오고 그 순간의 한마디는 나오지 않는다.
   //    누구의 이야기인지(나)도 함께 가서, 그 말로 시작하는 낱말(나비야)은 보낸 사람의 책에서처럼 세지 않는다
   await p.keyboard.press('Escape'); await toSend(p); await ask(p, '속마음도 함께').click(); const withMemo = await sentLink(p);
   assert.deepEqual([sentBodies[1].moments.every((x) => x.memo === true), sentBodies[1].who, sentBodies[1].art], [true, '나', { cover: 2, photos: [] }]);

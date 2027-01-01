@@ -975,7 +975,7 @@ async function http(path,{method='GET',body,retry=true,first=true,headers={},sil
   try{
    localStorage.removeItem('lovetree.v41.login-subject');
    for(let i=localStorage.length-1;i>=0;i--){const k=localStorage.key(i);if(k&&k.startsWith('lovetree.v41.workspace-cache:'))localStorage.removeItem(k)}
-   if(subject){localStorage.removeItem('lt5.extra.'+subject);localStorage.removeItem('lt5.extrasImported.'+subject);localStorage.removeItem('lt5.keep.'+subject)}
+   if(subject){localStorage.removeItem('lt72.photo.'+subject);localStorage.removeItem('lt5.extra.'+subject);localStorage.removeItem('lt5.extrasImported.'+subject);localStorage.removeItem('lt5.keep.'+subject)}
    localStorage.removeItem('lt72.pendingPlay');
   }catch{}
   try{sessionStorage.removeItem(NEXT_KEY)}catch{}

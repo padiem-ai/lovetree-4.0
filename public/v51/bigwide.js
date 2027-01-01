@@ -25,7 +25,7 @@ const BigWide=(()=>{
   sync(t,m);const show=on()&&!!big&&!!t&&!!m;bar.hidden=!show;const pill=$('feelNow');
   if(!show){if(pill.parentNode===bar)$('seeLine').after(pill);key='';home=null;return}
   if(pill.parentNode!==bar)name.after(pill);name.textContent=TreePage.at+1+(LT.line(m)?' · '+LT.line(m):'');
-  talk.hidden=!TreePage.spot(m.momentKey);talk.setAttribute('aria-pressed',String(page.classList.contains('wTalk')));
+  talk.hidden=page.classList.contains('held')||!TreePage.spot(m.momentKey);talk.setAttribute('aria-pressed',String(page.classList.contains('wTalk')));
   if(home===t&&key===m.momentKey&&document.activeElement===memo)return;
   home=t;key=m.momentKey;memo.value=m.memo||'';memo.readOnly=!canWrite(t);memo.hidden=!canWrite(t)&&!m.memo
  }

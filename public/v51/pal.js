@@ -283,8 +283,13 @@ export const Pal=(()=>{
  // 사진을 가리지 않는 자리 가운데 가장 가까운 곳(aim) 또는 멀리 떨어진 아무 곳(산책)
  function free(aim){
   const w=layer.clientWidth,h=layer.clientHeight,rs=rects(),far=Math.hypot(w,h);let best=null,most=1e9;
-  for(let i=0;i<=15;i++)for(let j=0;j<=10;j++){
-   const px=6+(w-S-12)*i/15,py=6+(h-S-12)*j/10,d=aim?Math.hypot(px+S/2-aim[0],py+S/2-aim[1]):Math.random()*far*.5+(Math.hypot(px-x,py-y)<S*1.5?far*.4:0),s=over(px,py,rs)/(S*S)*far*1.4+d;
+  const xs=Array.from({length:16},(_,i)=>6+(w-S-12)*i/15),ys=Array.from({length:11},(_,j)=>6+(h-S-12)*j/10);
+  // 넓은 전체 보기의 실제 재생기는 작은 겹침도 허용하지 않고 가장자리의 빈 자리도 찾는다.
+  const frames=mode==='full'&&innerWidth>=761&&SHAPES[id]?.stage?[...(root()?.querySelectorAll('.live,iframe')||[])].filter(n=>n.checkVisibility()).map(n=>n.getBoundingClientRect()).filter(r=>r.width>40&&r.height>40).map(r=>{const a=layer.getBoundingClientRect();return [r.left-a.left,r.top-a.top,r.right-a.left,r.bottom-a.top]}):[];
+  for(const [l,t,r,b] of frames){xs.push(0,w-S,Math.floor(l-S-2),Math.ceil(r+2));ys.push(0,h-S,Math.floor(t-S-2),Math.ceil(b+2))}
+  for(const px of xs)for(const py of ys){
+   if(frames.length&&(px<0||py<0||px>w-S||py>h-S||over(Math.round(px),Math.round(py),frames)))continue;
+   const d=aim?Math.hypot(px+S/2-aim[0],py+S/2-aim[1]):Math.random()*far*.5+(Math.hypot(px-x,py-y)<S*1.5?far*.4:0),s=over(px,py,rs)/(S*S)*far*1.4+d;
    if(s<most){most=s;best=[px,py]}}
   return best||[8,8]
  }
@@ -400,8 +405,11 @@ export const Pal=(()=>{
   if(undo&&!held[0].n.isConnected)stop();
   cache?.invalidate();
   if(!layer)make();strip(h.lime?.box);host=h;id=sid;mode=m;if(layer.parentNode!==h)h.append(layer);else if(h.lastElementChild!==layer)h.append(layer);
-  const w=layer.clientWidth+'x'+layer.clientHeight,t=TreePage.tree,k=[sid,m,t.key||t.given||t.name,w].join('|');
-  if(k!==mark){const fresh=mark.split('|').slice(0,3).join()!==k.split('|').slice(0,3).join();mark=k;if(undo)stop();if(fresh){step=-1;pin=null;shut();me.inert=true;me.style.opacity=0;born=performance.now()+6500}size();clearTimeout(hiding);hiding=setTimeout(()=>{if(!layer.isConnected)return;dress();shut();go(bub.hidden&&home()||free(fresh?[layer.clientWidth*.12,layer.clientHeight*.9]:[x+S/2,y+S/2]),true);me.style.opacity=1;allowFocus();walk=performance.now()+9000;if(fresh&&m==='full')setTimeout(hi,700)},fresh?480:60)}
+  const w=layer.clientWidth+'x'+layer.clientHeight,t=TreePage.tree,g=h.grove?.g??'',k=[sid,m,t.key||t.given||t.name,w,g].join('|');
+  if(k!==mark){const old=mark.split('|'),fresh=old.slice(0,3).join()!==k.split('|').slice(0,3).join(),newGrove=!fresh&&g!==''&&old.at(-1)!==String(g);mark=k;if(undo)stop();if(fresh){step=-1;pin=null;shut();me.inert=true;me.style.opacity=0;born=performance.now()+6500}size();clearTimeout(hiding);hiding=setTimeout(()=>{if(!layer.isConnected)return;dress();shut();let pos=bub.hidden&&home()||free(fresh?[layer.clientWidth*.12,layer.clientHeight*.9]:[x+S/2,y+S/2]);
+    // 그루만 바뀌어도 새 카드의 누름 칸을 피한다. 비어 있는 기존 자리와 끌어 둔 자리는 그대로 둔다.
+    if(newGrove&&!rest&&!low()){pos=avoid(root(),layer.getBoundingClientRect(),layer.clientWidth,layer.clientHeight,pin||[x,y],null,new WeakMap());if(pin)pin=pos}
+    go(pos,true);me.style.opacity=1;allowFocus();walk=performance.now()+9000;if(fresh&&m==='full')setTimeout(hi,700)},fresh?480:60)}
  }
  // 화면을 밀었을 때 글자를 가리지 않는 가까운 빈 곳으로
  const dodge=()=>{if(layer?.isConnected&&!home()&&over(x,y,rects())>S*S*.1){shut();go(free([x+S/2,y+S/2]))}};

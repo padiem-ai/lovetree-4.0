@@ -49,10 +49,10 @@ test('#3376 서버가 잠깐 답하지 못하면: 방송국과 내 방송은 말
   await p.goto(origin + EDIT); await save(p, '내보낸 방송', true); await p.waitForURL('**/onair/?id=ed.*'); const id = new URL(p.url()).searchParams.get('id'), was = () => server.editsRepo.mine({ productId: P, subjectId: 'subject-a', limit: 9 });
   const before = JSON.stringify(await was()), busy = { status: 429, contentType: 'application/json', body: '{"error":{"code":"rate_limited","message":"잠시 뒤에 다시 해 주세요."}}' };
   for (const how of [(r) => r.fulfill(busy), (r) => r.abort()]) {
-    await p.route(/\/api\/v5\/(casts|fan-seats|edits)/, how);
+    A.setLocalRoute((r, u) => /\/api\/v5\/(casts|fan-seats|edits)/.test(u.pathname) ? how(r) : undefined);
     await onair(p, origin); assert.equal(new URL(p.url()).pathname, ONAIR); assert.match(await p.locator('#cast .none').innerText(), /불러오지 못했어요/);
     await p.goto(origin + EDIT + '&e=' + id); await p.locator('#list .none').waitFor(); assert.match(await p.locator('#list .none').innerText(), /불러오지 못했어요/); assert.equal(await shown(p, '#save'), 0, '이름과 [방송하기]를 모르는 채로 고치게 하지 않는다');
-    await p.unroute(/\/api\/v5\/(casts|fan-seats|edits)/);
+    A.setLocalRoute(null);
   }
   await p.goto(origin + EDIT + '&e=' + id); await p.locator('#title').waitFor(); assert.deepEqual([await p.locator('#title').inputValue(), await p.locator('#open').isChecked()], ['내보낸 방송', true]); assert.equal(JSON.stringify(await was()), before);
   await A.ctx.close();
@@ -186,7 +186,7 @@ test('#3376 속마음: [나만 보기]는 모두의 속마음 자리로 가지 �
 
 test('#3376 속마음을 못 보냈을 때: 보인다고 하지 않고 다음에 열 때 보내며, 표가 없으면 고르는 단추도 없다', opts(120000), async (t) => {
   const { browser, origin } = await start(t), A = await visitor(browser, origin, { as: 'subject-a' }), { p } = A, go = async (q, base) => { await hall(q, base); await q.locator('#hallSay').click(); await q.locator('#says9 h3').waitFor(); };
-  await go(p, origin); await p.locator('#says9 .syOpen').waitFor(); await p.route('**/api/v5/show-says', (r) => (r.request().method() === 'PUT' ? r.abort() : r.continue())); await p.locator('#says9 textarea').fill('늦게 가는 말'); await p.locator('#says9 .syOpen button').last().click(); await p.locator('#says9 .sySt', { hasText: '아직은 나만 보여' }).waitFor(); await p.unroute('**/api/v5/show-says');
+  await go(p, origin); await p.locator('#says9 .syOpen').waitFor(); let blocked = 0; A.setLocalRoute((r, u) => { if (u.pathname === '/api/v5/show-says' && r.request().method() === 'PUT') { blocked++; return r.abort(); } }); await p.locator('#says9 textarea').fill('늦게 가는 말'); await p.locator('#says9 .syOpen button').last().click(); await p.locator('#says9 .sySt', { hasText: '아직은 나만 보여' }).waitFor(); assert.ok(blocked > 0, '실제로 보내려던 요청을 막았다'); A.setLocalRoute(null);
   await go(p, origin); await p.locator('#says9 .syOne', { hasText: '늦게 가는 말' }).waitFor(); assert.deepEqual(A.errors, []); await A.ctx.close();
   const off = await start(t, { noTables: true }), C = await visitor(off.browser, off.origin, { as: 'subject-a' }); await go(C.p, off.origin); await C.p.waitForTimeout(500); assert.equal(await C.p.locator('.syOpen').count(), 0); assert.equal(await C.p.locator('.syA').count(), 0); await C.p.locator('#says9 textarea').fill('나만'); await C.p.locator('#says9 .sySt', { hasText: '저장했어' }).waitFor(); assert.deepEqual(C.errors, []); await C.ctx.close();
 });

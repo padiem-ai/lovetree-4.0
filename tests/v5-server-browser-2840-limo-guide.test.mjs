@@ -32,7 +32,7 @@ test('#3213 15-4 넓은 화면에서 내 트리의 메모 입력 칸을 한 번 
   await input.waitFor({ state: 'visible' });
   const word = p.locator('.hwTip.on .hwSay');
   assert.ok(await word.waitFor({ state: 'visible', timeout: 15000 }).then(() => true, () => false), '메모 안내가 보여야 한다');
-  assert.equal(await word.innerText(), '메모');
+  assert.equal(await word.innerText(), '속마음');
   const a = await input.boundingBox();
   const b = await word.boundingBox();
   assert.ok(Math.abs((a.x + a.width / 2) - (b.x + b.width / 2)) < 1, '입력 칸의 가운데를 가리킨다');

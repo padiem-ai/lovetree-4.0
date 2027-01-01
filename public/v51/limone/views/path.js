@@ -11,9 +11,9 @@ export function register(){
  const {mood,tints,glyphs,feelName,feelWord,word,more,FEELS,ETC,theme}=Feel51,n1=v=>v.toFixed(1);
  SHAPES.path={name:T(Lang.now==='ko'?'path51':'pathView'),draw(host,tree,o){
   if(host.lifting)return;      // 들고 있는 동안에는 다시 그리지 않는다
-  const items=tree.items,n=items.length,wide=o.mode==='full',W=host.clientWidth,sign=[tree.key,n].join(' ');
+  const all=tree.items,wide=o.mode==='full',from=wide&&innerWidth<=760&&host.id==='treeShape'&&all.length>30?Math.floor(o.selected/30)*30:0,items=wide&&innerWidth<=760&&host.id==='treeShape'?all.slice(from,from+30):all,n=items.length,selected=o.selected-from,W=host.clientWidth,sign=[tree.key,from,n].join(' ');
   if(host.pathSign!==sign){host.pathSign=sign;host.pathTop=null}
-  const was=host.querySelector('.roadRoll');if(was)host.pathTop=was.scrollTop;
+  const was=host.querySelector('.roadRoll');if(was&&host.pathTop!==null)host.pathTop=was.scrollTop;
   const own=!!o.onFeel,pk=pocket(o.mode),size=pk?clamp((W-24)*.213,58,84):wide?W<560?66:92:58,per=pk?4:clamp(Math.floor((W-24)/(size*(wide?1.62:1.5))),3,9),cell=(W-24)/per,rowH=size+(pk?71:wide?74:62),rows=Math.ceil(n/per),top=size/2+(wide?44:36),full=top+(rows-1)*rowH+size/2+44;
   const pts=items.map((_,i)=>{const r=Math.floor(i/per),c=i%per,x=r%2?per-1-c:c;return [12+cell*(x+.5),top+r*rowH+(c%2?1:-1)*(wide?11:7)]});
   const box=el('div','roadView'),roll=el('div','roadRoll'),land=el('div','roadLand'),id='rd'+(++drawn)+'-';land.style.height=full+'px';
@@ -28,13 +28,13 @@ export function register(){
   land.innerHTML='<svg width="'+W+'" height="'+full+'" aria-hidden="true"><defs>'+defs+'</defs><g class="roadEdge" stroke-width="'+(wide?40:26)+'">'+edge+'</g><g class="roadInk" stroke-width="'+(wide?32:20)+'">'+road+'</g><g class="roadMid">'+mid+'</g></svg>';
   let prev='';
   items.forEach((m,i)=>{
-   const [x,y]=pts[i],k=mood(m),d=dayOf(m.at),b=button('roadOne','',()=>o.onPick(i),LT.list(m.label||T('momentNo',i+1),k<5?feelWord(m):'',short(d))),pic=LT.pic(el('img'),{...m,thumb:true}),dot=el('i','');
+   const [x,y]=pts[i],k=mood(m),d=dayOf(m.at),b=button('roadOne','',()=>o.onPick(from+i),LT.list(m.label||T('momentNo',from+i+1),k<5?feelWord(m):'',short(d))),pic=LT.pic(el('img'),{...m,thumb:true}),dot=el('i','');
    pic.alt='';pic.draggable=false;pic.loading='lazy';
    // 없어진 영상(회색 기본 그림으로 온 것)은 흐리게
    pic.addEventListener('load',()=>{if(pic.naturalWidth<=120)GONE.add(m.id);b.classList.toggle('gone',GONE.has(m.id))});b.classList.toggle('gone',GONE.has(m.id)||!!m.out);
    dot.append(pic);b.append(dot);b.style.cssText='left:'+n1(x)+'px;top:'+n1(y)+'px;--z:'+size+'px;--c:'+theme(m);b.dataset.k=k;b.dataset.i=i;
    if(k<5)b.append(el('em','',feelWord(m)));if(m.memo)b.append(el('u','','✎'));
-   b.setAttribute('aria-pressed',i===o.selected);land.append(b);
+   b.setAttribute('aria-pressed',i===selected);land.append(b);
    if(d&&d!==prev){
     const t=el('small','roadDay',(d===tree.anniversaryDate?'♥ ':'')+(prev&&prev.slice(0,4)===d.slice(0,4)?d.slice(5).replace('-','.'):short(d)));t.style.cssText='left:'+n1(x)+'px;top:'+n1(y-size/2-5)+'px';land.append(t);
     if(prev&&(Date.parse(d)-Date.parse(prev))/DAY>90){const [a,c]=pts[i-1],r=el('small','roadRest',rest(prev,d));r.style.cssText='left:'+n1((a+x)/2)+'px;top:'+n1((c+y)/2+(a===x?0:size*.46))+'px';land.append(r)}
@@ -42,7 +42,7 @@ export function register(){
    if(d)prev=d
   });
   roll.append(land);box.append(roll);
-  const foot=el('div','roadFoot'),m=items[o.selected];
+  const foot=el('div','roadFoot'),m=items[selected];
   if(own&&m){
    const cur=mood(m),had=word(m),other=!!had||cur===ETC;
    foot.append(...[0,1,2,3,4].map(k=>{const b=button('roadFeel',feelName(k),()=>{host.pathTop=roll.scrollTop;o.onFeel(m.momentKey,k===cur&&!had?'':glyphs[k])});b.style.setProperty('--c',tints[k]);b.prepend(el('i',''));b.setAttribute('aria-pressed',k===cur&&!had);return b}),(()=>{const b=button('roadFeel',other?feelWord(m):T('feelMore'),()=>more(had,(s,w)=>{host.pathTop=roll.scrollTop;o.onFeel(m.momentKey,s,w)}));b.style.setProperty('--c',tints[other?cur:ETC]);b.prepend(el('i',''));b.setAttribute('aria-pressed',other);return b})())
@@ -52,17 +52,17 @@ export function register(){
    if(tree.key){
     const walks=readJson('walks',{}),at=+walks[tree.key]||0;
     if(tree.key in walks&&o.selected>at){walks[tree.key]=o.selected;storeLocal('walks',JSON.stringify(walks))}
-    foot.append(button('roadWalk',T(tree.key in walks?'keepWalking':'walkThisPath'),()=>{const w=readJson('walks',{}),from=clamp(+w[tree.key]||0,0,n-1);w[tree.key]=from;storeLocal('walks',JSON.stringify(w));o.onPick(from)}))
+    foot.append(button('roadWalk',T(tree.key in walks?'keepWalking':'walkThisPath'),()=>{const w=readJson('walks',{}),start=clamp(+w[tree.key]||0,0,all.length-1);w[tree.key]=start;storeLocal('walks',JSON.stringify(w));o.onPick(start)}))
    }
   }
   if(foot.children.length)box.append(foot);host.lime=null;host.replaceChildren(box);
-  const y=pts[o.selected]?.[1]||0;roll.scrollTop=host.pathTop??0;if(y-size<roll.scrollTop||y+size>roll.scrollTop+roll.clientHeight)roll.scrollTop=y-roll.clientHeight/2;
+  const y=pts[selected]?.[1]||0;roll.scrollTop=host.pathTop??0;if(y-size<roll.scrollTop||y+size>roll.scrollTop+roll.clientHeight)roll.scrollTop=y-roll.clientHeight/2;
   if(!o.onOrder||n<2)return;
   // 끌어서 차례 바꾸기: 마우스는 바로, 휴대폰은 0.4초 꾹 눌러서. 위아래 끝에 닿으면 길이 저절로 굴러간다.
   roll.classList.add('can');let edgeRun=0;
   const near=e=>{const r=roll.getBoundingClientRect(),d=e.clientY<r.top+36?-1:e.clientY>r.bottom-36?1:0;clearInterval(edgeRun);edgeRun=d?setInterval(()=>{if(roll.isConnected&&host.lifting)roll.scrollTop+=d*7;else clearInterval(edgeRun)},16):0};
   swappable(roll,{grip:'.roadOne',card:'.roadOne',
    hold(v){host.lifting=v;if(v)addEventListener('pointermove',near);else{removeEventListener('pointermove',near);clearInterval(edgeRun)}},
-   done(a,b){const keys=items.map(m=>m.momentKey),i=+a.dataset.i,j=+b.dataset.i;host.pathTop=roll.scrollTop;[keys[i],keys[j]]=[keys[j],keys[i]];o.onOrder(keys)}})
+   done(a,b){const keys=all.map(m=>m.momentKey),i=from+ +a.dataset.i,j=from+ +b.dataset.i;host.pathTop=roll.scrollTop;[keys[i],keys[j]]=[keys[j],keys[i]];o.onOrder(keys)}})
  }};
 }

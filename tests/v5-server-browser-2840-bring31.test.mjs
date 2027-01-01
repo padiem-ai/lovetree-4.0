@@ -24,7 +24,7 @@ const openBring = async (p) => {
   await p.keyboard.press('Enter');
   await p.locator('#bringGo').waitFor({ state: 'visible', timeout: 10000 });
   await p.locator('#bringGo').click();
-  await p.locator('#bring .brTabs').waitFor({ timeout: 10000 });
+  await p.locator('#bring :is(.brTabs,.brPhone)').first().waitFor({ timeout: 10000 });      // 휴대폰(손가락 기기)은 11판처럼 폰에서 되는 길만 보여 준다
   await p.evaluate(() => document.fonts.ready);
 };
 // 창 높이(#bring)와 아래 단추(.brMany) 자리, 안내 칸(.brGuide) 자리를 함께 잰다.
@@ -46,6 +46,12 @@ test('bring31 네 브라우저 안내 한 칸: 1366x900·390x844·360x640 에서
     await dev.go('/v51/space');
     await p.waitForFunction(() => Store.nick && !document.getElementById('space').hidden);
     await openBring(p);
+    if (await p.locator('#bring .brPhone').count()) {
+      assert.equal(await p.locator('#bring .brTabs').count(), 0, w + 'x' + h + ': 휴대폰에는 브라우저 안내 단추를 두지 않는다');
+      assert.deepEqual(await bringAudit(p), [], w + 'x' + h + ': 휴대폰 화면 44px·넘침 0');
+      assert.deepEqual(dev.errors, [], w + 'x' + h + ': 콘솔 오류 0');
+      await dev.ctx.close(); continue;
+    }
     const shots = [], lens = [];
     for (let i = 0; i < 4; i += 1) {
       await p.locator('#bring .brTabs button').nth(i).click();
@@ -97,8 +103,8 @@ test('bring31 네 브라우저 안내 한 칸: 1366x900·390x844·360x640 에서
 test('bring31 길: 네 안내를 겹친 뒤에도 파일 고르기·여러 줄 붙여넣기·키보드 이동이 그대로 된다', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
   const server = await startV5Server({ root: SITE }), browser = await launchBrowser();
   t.after(async () => { await browser.close(); await server.close(); });
-  const { p, errors } = await bringPage(browser, server, { width: 390 });
-  await p.setViewportSize({ width: 390, height: 844 });
+  const { p, errors } = await bringPage(browser, server, { width: 1366 });      // 브라우저 안내 네 단추는 컴퓨터 화면에만 있다(휴대폰은 11판처럼 다른 길을 보여 준다)
+  await p.setViewportSize({ width: 1366, height: 900 });
   await openBring(p);
   // 키보드: 단추 사이를 Tab 으로 옮기고 Enter·Space 로 안내를 바꾼다. Tab 은 창 안에 머문다.
   await p.locator('#bring .brTabs button').nth(2).focus();
@@ -141,4 +147,45 @@ test('bring31 길: 네 안내를 겹친 뒤에도 파일 고르기·여러 줄 �
   assert.equal(await p.locator('#bring .brLeft').textContent(), '읽지 못한 줄 1개', '못 읽은 줄 알림 그대로');
   assert.deepEqual(errors.filter((e) => !/Failed to load resource/.test(e)), [], '화면 오류 0');
   await p.context().close();
+});
+
+test('bring31 휴대폰 북마크 창: 재생목록 단추가 재생목록 창을 열고, 주소 여러 개 붙여넣기와 틀린 주소 안내가 되며, 1366 은 그대로다', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
+  const server = await startV5Server({ root: SITE }), browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  const { p, errors } = await bringPage(browser, server, { width: 390 });
+  await p.setViewportSize({ width: 390, height: 844 });
+  await openBring(p);
+  // 1) [유튜브 재생목록 통째로]는 우리 재생목록 가져오기 창을 연다(새로 만들지 않는다)
+  await p.locator('#bring .brPhone>button').first().click();
+  await p.locator('#playlistImport[open]').waitFor({ timeout: 10000 });
+  assert.equal(await p.locator('#bring').evaluate((d) => d.open), false, '북마크 창은 닫힌다');
+  await p.keyboard.press('Escape'); await p.waitForTimeout(200);
+  // 2) 주소 여러 개를 붙이면 같은 영상은 한 번만, 영상이 나온다
+  await p.locator('#spMore').click(); await p.locator('#bringGo').click();
+  await p.locator('#bring .brPhone>button').nth(1).click();
+  await p.locator('#bring .brPaste').waitFor();
+  await p.locator('#bring .brPaste').fill([0, 1, 2, 0].map((i) => 'https://www.youtube.com/watch?v=' + bringId(i)).join('\n') + '\n그냥 메모');
+  await p.locator('#bring .brGo').click();
+  await p.locator('#bring .brList').waitFor({ timeout: 15000 });
+  assert.equal((await p.locator('#bring .brInfo').textContent()).replace(/\s/g, ''), '3개선택한번에1,000개까지', '같은 영상은 한 번만');
+  // 3) 틀린 주소만 넣으면 안내 글을 보인다
+  await p.locator('#bring header .round').last().click();      // ✕ 로 닫고 다시 연다
+  await p.locator('#spMore').click(); await p.locator('#bringGo').click();
+  await p.locator('#bring .brPhone>button').nth(1).click();
+  await p.locator('#bring .brPaste').fill('그냥 메모\nhttps://example.com');
+  await p.locator('#bring .brGo').click();
+  await p.locator('#bring .brWhy:not([hidden])').waitFor({ timeout: 10000 });
+  assert.match(await p.locator('#bring .brWhy:not([hidden])').first().textContent(), /유튜브 주소를 찾지 못했어요/, '틀린 주소만 있으면 안내');
+  assert.deepEqual(await bringAudit(p), [], '390 붙여넣기: 44px·넘침 0');
+  assert.deepEqual(errors.filter((e) => !/Failed to load resource/.test(e)), [], '화면 오류 0');
+  await p.context().close();
+  // 4) 1366 은 바뀌지 않는다: 브라우저 안내 네 단추와 붙여넣기 단추, 휴대폰 칸은 없다
+  const wide = await bringPage(browser, server, { width: 1366 }); const q = wide.p;
+  await openBring(q);
+  assert.equal(await q.locator('#bring .brPhone').count(), 0, '1366 에는 휴대폰 칸이 없다');
+  assert.deepEqual(await q.locator('#bring .brTabs button').allTextContents(), ['크롬', '엣지', '파이어폭스', '사파리']);
+  assert.match(await q.locator('#bring .brMany').textContent(), /파일이 없으면 유튜브 주소 여러 줄 붙여넣기/);
+  assert.equal(await q.locator('#bring .brHows>.brHow.on li').count(), 3, '방법 네 가지의 세 단계');
+  assert.deepEqual(await bringAudit(q), [], '1366 파일 고르기: 44px·넘침 0');
+  await wide.ctx.close();
 });

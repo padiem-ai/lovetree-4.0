@@ -101,7 +101,7 @@ export const WORDS = {
   pt_g8: ['영상을 끄고 트리로 돌아갈 때', 'Close the video and go back to the tree', '動画を閉じてツリーに戻るとき', 'Para cerrar el video y volver al árbol', 'Para fechar o vídeo e voltar à árvore', 'ใช้ปิดวิดีโอแล้วกลับไปที่ทรี'],
   // 공용 사전에서 아직 번역을 기다리는 글 가운데 이 화면에 나오는 것. 번역이 사전에 들어오면 그것이 먼저다
   gd_friend: ['안내 리모네', 'Guide Limone', '案内のリモネ', 'Limone, tu guía', 'Limone, seu guia', 'ลิโมเน่ผู้นำทาง'],
-  tw_memo: ['메모 쓰기', 'Write a note', 'メモを書く', 'Escribir una nota', 'Escrever uma nota', 'เขียนโน้ต'],
+  tw_memo: ['속마음 쓰기', 'Write a note', 'メモを書く', 'Escribir una nota', 'Escrever uma nota', 'เขียนโน้ต'],
   rc_menu: ['언제 · 누구', 'When · who', 'いつ · 誰', 'Cuándo · quién', 'Quando · quem', 'เมื่อไร · ใคร'],
   cr_editMoment: ['순간 고치기', 'Edit moment', '瞬間を直す', 'Editar momento', 'Editar momento', 'แก้ไขโมเมนต์'],
   cr_treeMenu: ['트리 고치기 · 삭제', 'Edit · delete tree', 'ツリーを直す · 削除', 'Editar · eliminar árbol', 'Editar · excluir árvore', 'แก้ไข · ลบทรี'],
