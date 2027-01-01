@@ -1,7 +1,7 @@
 // 디자인 11판의 컴퓨터 전체 보기: 모양의 아래 줄과 큰 판의 너비(#3376).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {device} from './helpers/v5-server-2840.mjs';
+import {device,Down} from './helpers/v5-server-2840.mjs';
 import {settle} from './helpers/v5-steady-2840.mjs';
 import {opts,start,until} from './helpers/v51-pocket.mjs';
 import {MOMENTS31,memoOpen} from './helpers/v51-phone31.mjs';
@@ -82,4 +82,23 @@ test('#3376 컴퓨터 큰 지도: 1920 화면의 머리줄과 지도·아래 줄
  assert.deepEqual(r,[[76,56],[132,892],[1024,56]]);
  const key=await p.evaluate(()=>TreePage.now.momentKey);await p.locator('.mapShut').focus();await p.keyboard.press('Escape');await until(p,()=>!Detail.open);assert.equal(await p.evaluate(()=>TreePage.now.momentKey),key);
  assert.deepEqual(d.errors,[]);await d.ctx.close();
+});
+
+test('#3376 컴퓨터 전체 보기: 회전 카드 안내 친구와 말풍선은 실제 재생기 밖에 있다',opts(90000),async t=>{
+ const {server,browser}=await start(t);
+ const was=Down.show;Down.show=true;t.after(()=>{Down.show=was});
+ for(const w of [1366,1920]){
+  const d=await setup(browser,server,w),{p}=d;await d.go('/v51/');
+  const key=await p.evaluate(async()=>(await account.save({name:'회전 카드',skin:'index',moments:Array.from({length:3},(_,i)=>({momentKey:'big-moment-'+String(i).padStart(4,'0'),id:'bigvideo'+String(i).padStart(3,'0'),start:10,hit:14,end:22,note:'영상 '+i,whole:false,out:false,shape:'하트',vertical:false,videoTitle:'영상 '+i,at:new Date(2026,5,10+i,12).getTime()}))})).key);
+  await p.evaluate(()=>{for(const k of Object.keys(localStorage))if(/^lt72\.(how|tip|pal2|walk)\./.test(k))localStorage.removeItem(k);localStorage.setItem('lt72.how.all','0');localStorage.setItem('lt72.brandHintSeen','1')});
+  await open51(d,key);await until(p,()=>document.getElementById('treeShape').dataset.shape==='index');
+  await until(p,()=>Pal51.layer?.isConnected&&getComputedStyle(Pal51.layer.querySelector('.palMe')).opacity==='1');
+  await press51(p,'#seeBig');await until(p,()=>document.getElementById('treePage').classList.contains('held'));
+  await until(p,()=>{const b=document.querySelector('.palTalk');return b&&!b.hidden&&b.innerText.includes('날 눌러 봐!')});
+  const r=await p.evaluate(()=>{const box=e=>{const b=e.getBoundingClientRect();return [b.left,b.top,b.right,b.bottom]};const layer=Pal51.layer,f=document.querySelector('#treeShape').lime.el.querySelector('.live iframe');return {f:f&&box(f),p:box(layer.querySelector('.palMe')),b:box(layer.querySelector('.palTalk'))}});
+  assert.ok(r.f&&r.f[2]-r.f[0]>=200&&r.f[3]-r.f[1]>=200,'실제 재생기 '+JSON.stringify(r));
+  const overlap=a=>a[0]<r.f[2]-1&&a[2]>r.f[0]+1&&a[1]<r.f[3]-1&&a[3]>r.f[1]+1;
+  assert.ok(!overlap(r.p)&&!overlap(r.b),w+' 재생기를 가리지 않는다 '+JSON.stringify(r));
+  assert.deepEqual(d.errors,[]);await d.ctx.close();
+ }
 });

@@ -283,8 +283,13 @@ export const Pal=(()=>{
  // 사진을 가리지 않는 자리 가운데 가장 가까운 곳(aim) 또는 멀리 떨어진 아무 곳(산책)
  function free(aim){
   const w=layer.clientWidth,h=layer.clientHeight,rs=rects(),far=Math.hypot(w,h);let best=null,most=1e9;
-  for(let i=0;i<=15;i++)for(let j=0;j<=10;j++){
-   const px=6+(w-S-12)*i/15,py=6+(h-S-12)*j/10,d=aim?Math.hypot(px+S/2-aim[0],py+S/2-aim[1]):Math.random()*far*.5+(Math.hypot(px-x,py-y)<S*1.5?far*.4:0),s=over(px,py,rs)/(S*S)*far*1.4+d;
+  const xs=Array.from({length:16},(_,i)=>6+(w-S-12)*i/15),ys=Array.from({length:11},(_,j)=>6+(h-S-12)*j/10);
+  // 넓은 전체 보기의 실제 재생기는 작은 겹침도 허용하지 않고 가장자리의 빈 자리도 찾는다.
+  const frames=mode==='full'&&innerWidth>=761&&SHAPES[id]?.stage?[...(root()?.querySelectorAll('.live,iframe')||[])].filter(n=>n.checkVisibility()).map(n=>n.getBoundingClientRect()).filter(r=>r.width>40&&r.height>40).map(r=>{const a=layer.getBoundingClientRect();return [r.left-a.left,r.top-a.top,r.right-a.left,r.bottom-a.top]}):[];
+  for(const [l,t,r,b] of frames){xs.push(0,w-S,Math.floor(l-S-2),Math.ceil(r+2));ys.push(0,h-S,Math.floor(t-S-2),Math.ceil(b+2))}
+  for(const px of xs)for(const py of ys){
+   if(frames.length&&(px<0||py<0||px>w-S||py>h-S||over(Math.round(px),Math.round(py),frames)))continue;
+   const d=aim?Math.hypot(px+S/2-aim[0],py+S/2-aim[1]):Math.random()*far*.5+(Math.hypot(px-x,py-y)<S*1.5?far*.4:0),s=over(px,py,rs)/(S*S)*far*1.4+d;
    if(s<most){most=s;best=[px,py]}}
   return best||[8,8]
  }
