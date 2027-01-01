@@ -154,6 +154,9 @@ const openHome = async (browser, base, { width, height, member, reducedMotion = 
   const mobile = width <= 650;
   const context = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, isMobile: mobile, hasTouch: mobile, reducedMotion });
   const page = await context.newPage();
+  // 카드 고르기(오늘의 무작위 · 그날의 순간)가 오늘 날짜를 쓴다. 날짜가 바뀌면 다른 카드가 서서 재는 값이 달라지므로
+  // 시험 자료가 늘 같도록 브라우저 시계만 2026년 12월 31일로 둔다(컴퓨터 시계는 건드리지 않는다).
+  await page.addInitScript(() => { const D = Date, T = new D('2026-12-31T12:00:00+09:00').getTime(), off = T - D.now(); class Fixed extends D { constructor(...a) { if (a.length === 0) super(D.now() + off); else super(...a); } static now() { return D.now() + off; } } globalThis.Date = Fixed; });
   await addCiFont(page);
   if (theme) await page.addInitScript((t) => localStorage.setItem('lt41.theme', t), theme);
   await page.goto(`${base}${member === 'in' ? '/__lt535-host.html' : '/v41/'}`, { waitUntil: 'domcontentloaded' });

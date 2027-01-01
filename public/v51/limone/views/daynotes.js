@@ -34,7 +34,7 @@ export async function saveDayNotes(t, next) {
   try { Store.load().catch(() => {}); } catch {}
 }
 
-export function attachDayNotes(host, tree, o, ctx, redraw) {
+export function attachDayNotes(host, tree, o, ctx, redraw, inline = false) {
   if (!ctx || !ctx.can) return;
   const live = () => {
     try {
@@ -105,13 +105,13 @@ export function attachDayNotes(host, tree, o, ctx, redraw) {
   if (!month) return;
 
   const section = document.createElement('section');
-  section.className = 'dayMemo';
+  section.className = 'dayMemo' + (inline ? ' dmInline' : '');
   section.dataset.date = chosen;
   section.setAttribute('aria-label', T('dayNoteTitle'));
   const head = document.createElement('header');
   head.className = 'dmHead';
   const title = document.createElement('b');
-  title.textContent = new Intl.DateTimeFormat(lang, { month: 'long', day: 'numeric', weekday: 'long' }).format(dateOf(chosen));
+  title.textContent = new Intl.DateTimeFormat(lang, inline ? { month: 'long', day: 'numeric' } : { month: 'long', day: 'numeric', weekday: 'long' }).format(dateOf(chosen));
   const only = document.createElement('span');
   only.className = 'dmOnly'; only.textContent = T('onlyYouCanSeeThis');
   const count = document.createElement('span');
@@ -136,18 +136,20 @@ export function attachDayNotes(host, tree, o, ctx, redraw) {
     row.replaceChildren();
     if (!list.length) {
       const none = document.createElement('p');
-      none.className = 'dmNone'; none.textContent = T('dayNoteNone');
+      none.className = 'dmNone'; none.textContent = T(inline ? 'dayNoteHere' : 'dayNoteNone');
       row.append(none);
       return;
     }
     list.forEach((note, i) => {
       const card = document.createElement('article');
-      card.className = 'dnote c' + colorOf(note, i);
+      card.className = (inline ? 'stk c' : 'dnote c') + colorOf(note, i);
+      if (inline) { card.style.setProperty('--c', ['#fff3a6','#ffd0dc','#cfeccb','#cfe3ff'][colorOf(note,i)]); card.style.setProperty('--r', [-1.6,1.2,-.6,1.8][i%4]+'deg'); }
       card.dataset.i = String(i);
       const p = document.createElement('p'); p.textContent = note.t;
       const acts = document.createElement('span'); acts.className = 'dmActs';
-      acts.append(button('dmEdit', T('editWord'), () => openEditor(i)), button('dmDel', T('delete'), () => { void removeNote(i, card); }));
-      card.append(p, acts);
+      const edit = button('dmEdit', T('editWord'), () => openEditor(i)), off = button('dmDel', T('delete'), () => { void removeNote(i, card); });
+      if (inline) { edit.ariaLabel = T('editWord') + ': ' + note.t; edit.replaceChildren(p); off.ariaLabel = T('delete');off.textContent='×';card.append(edit,off); }
+      else { acts.append(edit,off);card.append(p, acts); }
       row.append(card);
     });
   }
