@@ -22,6 +22,7 @@ test('#3376 휴대폰의 LP: 턴테이블 아래에 제목과 몇 번째, 그 �
     const dev = await phone(browser, server, size, i ? 'subject-b' : undefined), { p } = dev, [W] = size; await dev.go('/v51/');
     const key = await pocketSave(p, POCKET_MOMENTS(31, { k: 'lp' + i }), 'lp'); await pocketOpen(dev, key); await ready(p, '.lpNow');
     const look = () => inside(p, (h) => { const q = (s) => h.querySelector(s), r = (e) => { const x = e.getBoundingClientRect(); return { l: x.left, t: x.top, w: x.width, h: x.height, b: x.bottom }; }, sel = q('.cover .node[aria-pressed=true]'); return { name: q('.lpNow b').textContent, no: q('.lpNow small').textContent, size: [getComputedStyle(q('.lpNow b')).fontSize, getComputedStyle(q('.lpNow small')).fontSize], deck: r(q('.deck')), now: r(q('.lpNow')), sel: r(sel), covers: h.querySelectorAll('.cover').length, box: r(q('.canvas')), slip: sel.querySelector('.slip')?.checkVisibility() ?? null, no2: !!h.querySelector('.cover .node[aria-pressed=false] u')?.checkVisibility(), keys: h.querySelectorAll('.lpKeys').length }; });
+    await until(p, () => globalThis.Pal?.layer?.isConnected);
     let v = await look();
     assert.deepEqual([v.name, v.no, v.size, v.covers, v.slip, v.no2, v.keys], ['순간 1', '1 / 31', ['19px', '14px'], 30, true, true, 0], String(W)); assert.deepEqual(await state(p), [0, false], '열기만 하면 나오지 않는다'); assert.deepEqual(await films(p), []);
     assert.ok(v.deck.w >= Math.min(W * .9, Math.min(v.box.h * .5, W * .66) * 1.4) && v.deck.b <= v.now.t && v.now.b <= v.sel.t && Math.abs(v.sel.l + v.sel.w / 2 - W / 2) < 1.5 && Math.abs(v.sel.w - Math.min(.78 * Math.min(.34 * v.box.h, .54 * W), .43 * W)) < 6, '턴테이블 → 제목 → 큰 커버 ' + JSON.stringify(v)); assert.ok(v.sel.b <= v.box.b, '커버가 칸 안에 있다');
@@ -38,7 +39,8 @@ test('#3376 휴대폰의 LP: 턴테이블 아래에 제목과 몇 번째, 그 �
     // 커버를 누르면 나온다. 재생기 위에 아무것도 없고, 판은 뒤에서만 보인다
     await p.waitForTimeout(800); v = await look(); await p.mouse.click(W / 2, v.sel.t + 30); await settled(p); const f = await one(p, W + ' LP'); assert.ok(f.w >= W - 17 && f.w <= W - 15, '재생기의 폭 ' + JSON.stringify(f));
     assert.ok(await p.evaluate(() => getComputedStyle(document.getElementById('pkCard'), '::before').animationName !== undefined && getComputedStyle(document.getElementById('pkCard'), '::before').borderRadius === '50%'), '도는 판이 있다');
-    assert.deepEqual(await behind(p), ['17,17,17'], W + ': 재생기 자리에 판이 비치지 않는다'); assert.equal(await inside(p, (h) => getComputedStyle(h.querySelector('.lpNow')).opacity), '0', '보는 동안 제목은 비킨다');
+    assert.deepEqual(await behind(p), ['17,17,17'], W + ': 재생기 자리에 판이 비치지 않는다'); await until(p, () => !globalThis.Pal?.layer?.checkVisibility({ visibilityProperty: true })); assert.equal(await inside(p, (h) => getComputedStyle(h.querySelector('.lpNow')).opacity), '0', '보는 동안 제목은 비킨다');
+    await p.locator('#pkPal').click(); await p.locator('#pkPop button', { hasText: '덕질친구에게 묻기' }).waitFor();
     assert.deepEqual(dev.errors, []); await dev.ctx.close();
   }
 });
