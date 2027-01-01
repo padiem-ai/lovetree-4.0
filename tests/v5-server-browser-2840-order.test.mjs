@@ -243,7 +243,7 @@ test('#3063 남의 트리: 순서 바꾸기와 꾸미기를 해 볼 수 있고, 
     // 보는 순서를 바꿔도, 전체 보기에 다녀와도 저장하지 않고 바꿔 본 것이 남는다
     await choose(p, '담은 날짜순'); const mine = await keys(); if (width > 760) { await press51(p, '#seeBig'); await until(p, () => document.getElementById('treePage').classList.contains('bigStage')); await press51(p, '#seeBig'); await until(p, () => !document.getElementById('treePage').classList.contains('bigStage')); } await p.waitForTimeout(500);
     assert.deepEqual(await keys(), mine); assert.deepEqual(await p.evaluate(() => [TreePage.tree.looks.variety, TreePage.tried]), [2, true]);
-    // 달력: 뜯기는 해 보지만 날 정하기와 메모 쓰기는 주인만
+    // 달력: 뜯기는 해 보지만 날 정하기와 속마음 쓰기는 주인만
     await wear(p, 'calendar'); assert.equal(await p.evaluate(() => document.getElementById('treeShape').lime.el.querySelectorAll('.setLove,.loveIn,.slip.blank').length), 0);
     assert.equal(await p.evaluate(() => (document.body.innerText + document.getElementById('treeShape').lime.el.innerHTML).includes('주인만 보는 메모지')), false, '날짜 메모지는 주인에게만');
     await wear(p, 'board'); await p.waitForTimeout(500);

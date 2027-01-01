@@ -22,7 +22,7 @@ const moment = (n, parent, extra = {}) => ({ id: ID(n), url: 'https://www.youtub
 const TREE = () => ({ id: KEY, subject: '좋아하는 가수', title: '바다 트리', openView: 'board', coverMomentId: ID(2), coverMode: 'moment', coverScene: 2, coverDesign: 'texture-3', inbox: false, intro: '들어가는 말', createdAt: DAY, updatedAt: DAY,
   moments: [moment(1, 0), moment(2, 1, { links: [ID(4)] }), moment(3, 1, { memoryNotes: [{ date: '2026-12-02', text: '다시 보니 좋다' }] }), moment(4, 3)],
   paths: [{ id: 'path-care-0001', title: '밤에 듣는 길', reflection: '', momentIds: [ID(1), ID(3), ID(4)], createdAt: DAY, updatedAt: DAY }] });
-const EXTRAS = { kind: 'basic', skin: 'board', genre: 'music', memoOpen: false, anniversaryDate: '2026-11-01', stayMomentKey: ID(3), loose: [{ memoKey: 'loose-1', text: '떼어 둔 메모', from: ID(2) }],
+const EXTRAS = { kind: 'basic', skin: 'board', genre: 'music', memoOpen: false, anniversaryDate: '2026-11-01', stayMomentKey: ID(3), loose: [{ memoKey: 'loose-1', text: '떼어 둔 속마음', from: ID(2) }],
   looks: { bg: 'paper', board: { x: 3 }, shown: [ID(1), ID(4), ID(3), ID(2)], shownFrom: [ID(1), ID(2), ID(3), ID(4)], dayNotes: { '2026-11-03': [{ t: '날짜 메모지', c: 2 }] } },
   moments: Object.fromEntries([1, 2, 3, 4].map((n) => [ID(n), { start: n * 10 + 0.5, hit: n * 10 + 2, end: n * 10 + 7.5, whole: false, memo: '나만의 메모 ' + n, shape: ['하트', '별', '물방울', '멋짐'][n - 1], ticks: [{ line: 0, t: n }], people: ['가온'], year: 2024, at: Date.UTC(2026, 10, n), put: Date.UTC(2026, 11, n) }])) };
 

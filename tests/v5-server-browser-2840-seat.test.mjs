@@ -398,7 +398,7 @@ test('#3213 57-1 · 59-2 저절로 시작하는 재생은 소리 없이 시작�
   }
 });
 
-test('#3281 그림책: 메모만 읽기에서 뒤로 가면 열린 창과 낭독 타이머가 함께 사라진다', opts, async (t) => {
+test('#3281 그림책: 속마음만 읽기에서 뒤로 가면 열린 창과 낭독 타이머가 함께 사라진다', opts, async (t) => {
   const { server, browser } = await start(t);
   const dev = await lively(browser, server.origin), { p } = dev;
   const key = await plant(dev, 'book', clips(6, i => ({ memo: '낭독 ' + i })));

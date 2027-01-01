@@ -179,7 +179,7 @@
         <div id="seeWords"><h2 id="seeLine"></h2><p id="seeSub"></p></div>
         <span id="seeActs"><a class="line" id="seeOut" target="_blank" rel="noopener noreferrer" hidden data-t="watchOnYoutube">유튜브에서 보기</a><button class="line" id="seeLike"></button><button class="line" id="seeTalk"></button><button class="round" id="seeLoop" aria-pressed="true" data-tl="repeat" data-tt="repeat"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 2l4 4-4 4M3 11v-1a4 4 0 0 1 4-4h14M7 22l-4-4 4-4M21 13v1a4 4 0 0 1-4 4H3"/></svg></button><button class="round" id="seeMix" aria-pressed="false" data-tl="shuffle" data-tt="shuffle"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg></button><button class="line" id="seeSound" hidden data-t="soundOn">소리 켜기</button><button class="round" id="seeMenu" aria-expanded="false" aria-controls="momentMenu" aria-label="더 보기" title="더 보기" data-tl="showMore" data-tt="showMore" hidden>⋯</button></span></div>
       <div id="strip"><div id="band" role="log" aria-label="흐르는 댓글" data-tl="liveComments"></div><div id="paperSlot" hidden></div></div>
-      <form id="say"><span class="swap"><button type="button" data-strip="memo" data-t="note">메모</button><button type="button" data-strip="flow" data-t="liveComments">흐르는 댓글</button></span><span class="sayRow"><span id="saySec"></span><input id="sayText" maxlength="1000" placeholder="댓글" aria-label="댓글" data-tp="comment" data-tl="comment" autocomplete="off"><button class="yes small" data-t="post2">달기</button></span></form>
+      <form id="say"><span class="swap"><button type="button" data-strip="memo" data-t="note">속마음</button><button type="button" data-strip="flow" data-t="liveComments">흐르는 댓글</button></span><span class="sayRow"><span id="saySec"></span><input id="sayText" maxlength="1000" placeholder="댓글" aria-label="댓글" data-tp="comment" data-tl="comment" autocomplete="off"><button class="yes small" data-t="post2">달기</button></span></form>
       <div id="atMenu" role="dialog" aria-label="순간 번호 고르기" data-tl="pickMomentNumber" hidden></div>
     </section>
     <aside id="seeTree">
@@ -190,7 +190,7 @@
       <div id="film" hidden></div>
       <footer id="seeMore"><button class="yes small" id="seeAdd"></button><button class="line" id="treeOwn" hidden data-t="playOwnMoment">내 순간으로 놀기</button></footer>
       <!-- 떼어 둔 메모: 오른쪽에서 나오는 서랍(폰은 아래에서 올라오는 판) -->
-      <div id="memoTray" hidden><button id="trayTab" aria-label="떼어 둔 메모" data-tl="looseNotes" aria-expanded="false"><i></i><b id="trayCount"></b></button><div id="trayList"></div></div>
+      <div id="memoTray" hidden><button id="trayTab" aria-label="떼어 둔 속마음" data-tl="looseNotes" aria-expanded="false"><i></i><b id="trayCount"></b></button><div id="trayList"></div></div>
     </aside>
   </main>
   <!-- #3063 M2: 트리 목록(browse.js): 주소 /trees — 정렬·검색·접근성 -->
@@ -256,7 +256,7 @@
             <button type="button" class="grip" id="endHandle" role="slider" aria-label="끝" data-tl="segEnd"></button></div>
             </div><button id="endNow" type="button" disabled data-t="endHere">여기까지</button></div>
         <div id="capFeel"></div><div id="capTimes" class="tmRow" hidden></div>
-        <textarea id="memo" class="text" maxlength="2000" placeholder="지금 든 마음을 한 줄로" aria-label="메모" data-tp="memoAsk" data-tl="note" rows="2" autocomplete="off"></textarea>
+        <textarea id="memo" class="text" maxlength="2000" placeholder="지금 든 마음을 한 줄로" aria-label="속마음" data-tp="memoAsk" data-tl="note" rows="2" autocomplete="off"></textarea>
         <div id="buttons"><button class="circle" id="undo" data-icon="replay" title="다시 고르기" aria-label="다시 고르기" data-tt="pickAgain" data-tl="pickAgain"></button><button id="capStamp" class="tmGo"></button><button id="save" class="bright pill" data-t="save">담기</button></div>
       </div>
       <div id="stackRow" hidden><div id="stacked"></div><button class="bright" id="done"><i id="doneTree"></i><span id="doneText"></span></button></div>
@@ -270,7 +270,7 @@
 <dialog id="share" aria-labelledby="shareName"><button class="x" data-shut aria-label="닫기" data-tl="close"></button><strong id="shareName"></strong>
   <div id="shareView"><img id="sharePic" alt=""></div>
   <div id="shareLine" hidden><textarea id="shareText" rows="2" maxlength="120" aria-label="함께 보낼 글" data-tl="shareWith"></textarea><button type="button" id="shareTurn" data-t="shareTurn">다른 말</button></div>
-  <div id="shareMemo" hidden><p id="shareMemoOpen" hidden data-t="memoAlreadyPublic">이 트리의 메모는 공개되어 있어요. 받는 사람도 볼 수 있어요</p><button type="button" id="shareMemoOff" hidden data-t="turnOffMemoPublic">메모 공개 끄기</button><span class="seg" id="shareBare" role="group"><button type="button" value="bare" data-t="videoOnly">영상만</button><button type="button" value="memo" data-t="withMemo">메모도 함께</button></span><p id="shareMemoSay" role="status" hidden></p></div>
+  <div id="shareMemo" hidden><p id="shareMemoOpen" hidden data-t="memoAlreadyPublic">이 트리의 속마음은 공개되어 있어요. 받는 사람도 볼 수 있어요</p><button type="button" id="shareMemoOff" hidden data-t="turnOffMemoPublic">속마음 공개 끄기</button><span class="seg" id="shareBare" role="group"><button type="button" value="bare" data-t="videoOnly">영상만</button><button type="button" value="memo" data-t="withMemo">속마음도 함께</button></span><p id="shareMemoSay" role="status" hidden></p></div>
   <div id="shareTake" hidden><b data-t="bringToMine">내 트리로 담기</b><span><button type="button" class="yes" id="takeNow" data-t="takeThisMoment">이 순간만</button><button type="button" class="line" id="takeAll" data-t="takeWholeTree">트리 통째로</button></span></div>
   <div id="shareForms"><span class="swap" id="formPick" role="group" aria-label="축하 모양" data-tl="formPickLabel" hidden><button type="button" value="heart"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 20.7s-7.7-4.7-9.4-9.6C1.4 7.6 3.5 4.3 7 4.3c2 0 3.6 1 5 2.9 1.4-1.9 3-2.9 5-2.9 3.5 0 5.6 3.3 4.4 6.8-1.7 4.9-9.4 9.6-9.4 9.6z"/></svg><span data-t="heartForm">하트</span></button><button type="button" value="star"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="m12 2.8 2.8 6 6.5.8-4.8 4.5 1.3 6.5L12 17.4l-5.8 3.2 1.3-6.5L2.7 9.6l6.5-.8z"/></svg><span data-t="starForm">별</span></button><button type="button" value="tree"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="7" r="5"/><circle cx="7" cy="11" r="4.3"/><circle cx="17" cy="11" r="4.3"/><path d="M11 13h2v8h-2z"/></svg><span data-t="treeForm">나무</span></button></span></div>
   <p id="shareFail" role="status" hidden></p><p id="shareRange" hidden></p><p id="shareOpenNote" hidden data-t="shareLinkNote"></p><p id="shareLinkBox" hidden><input id="shareLinkUrl" readonly aria-label="공유 링크 주소" data-tl="shareLinkFieldLabel"></p>

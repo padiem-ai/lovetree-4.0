@@ -17,7 +17,7 @@ const ids = (text, rows) => rank(split(text, opt), rows, opt).map((r) => r.t.key
 test('#3063 리모네 찾기 규칙: 조사와 흔한 말을 떼고, 띄어쓰기·대소문자가 달라도, 낱말 일부만 맞아도 보이며 많이 맞은 것이 위로 온다', () => {
   const rows = [row('a', { note: '윙크하는 원이' }), row('b', { note: '원이가 걷는다' }), row('c', { title: '바다에서 노래' }), row('d', { memo: '비 오는 날의 바다' }, { mine: true }), row('e', { title: 'harmony training' }), row('f', { title: '주간아 (RM)' })];
   assert.deepEqual(ids('원이가 윙크하는 장면 찾아줘', rows), ['a', 'b'], '둘 다 맞은 것이 먼저, 이름만 맞은 것도 함께');
-  assert.deepEqual(ids('바다를 보여줘', rows), ['d', 'c'], '내 메모에 적은 것이 제목보다 먼저');
+  assert.deepEqual(ids('바다를 보여줘', rows), ['d', 'c'], '내 속마음에 적은 것이 제목보다 먼저');
   assert.deepEqual(ids('원이 우주선', rows), ['a', 'b'], '하나만 맞아도 나온다');
   assert.deepEqual(ids('우주선 잠수함', rows), [], '아무것도 안 맞으면 없다');
   assert.deepEqual(ids('rm', rows), ['f'], 'rm 이 harmony 속 글자로 걸리지 않는다');
@@ -110,7 +110,7 @@ test('#3063 리모네와 묻기는 한 대화: 어디서 열어도 이어지고 
   Object.assign(server.assist, { enabled: true, mode: 'ok', chunks: ['<b>첫</b> 대답'], gap: 5 });
   const dev = await device(browser, server.origin, { width: 1366 }), { p } = dev;
   await mine(p, '내 바다', [['파도 소리 내 것', '나만의 조개 메모']]);
-  await openBall(dev); assert.deepEqual(await find(p, '조개 보여 줘'), ['파도 소리 내 것'], '내 메모에서도 찾는다');
+  await openBall(dev); assert.deepEqual(await find(p, '조개 보여 줘'), ['파도 소리 내 것'], '내 속마음에서도 찾는다');
   // 같은 칸에 적는다. 읽고 써야 하는 부탁만 AI 로 간다.
   await say(p, '첫 물음에 글 써 줘'); const talk = () => p.locator('#askLog .akTurn .akText').allTextContents();
   assert.equal((await talk()).at(-1), '<b>첫</b> 대답', '글자로만'); assert.equal(JSON.stringify(server.assist.asked.at(-1)).includes('나만의'), false, '메모는 AI 에게 가지 않는다');

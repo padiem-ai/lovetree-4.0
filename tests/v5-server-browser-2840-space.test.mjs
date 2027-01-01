@@ -972,7 +972,7 @@ test('#3215 담은 순간: 날짜별로 나오고 메모로 찾아지며, 찾는
   await p.locator('.spFind input').fill('사과나무'); assert.deepEqual(await p.locator('#plots .mCard strong').allTextContents(), ['이틀 전 하나'], '메모로 찾는다');
   await p.locator('.spFind input').fill('바다 트리'); assert.deepEqual(await p.locator('#plots .mCard strong').allTextContents(), ['가장 먼저', '한참 전'], '트리 이름으로 찾는다');
   await p.locator('.spFind input').fill('없는말없는말'); assert.equal(await p.locator('.spNone').textContent(), '찾은 것이 없어요');
-  await p.locator('.spFind input').fill(''); await p.locator('.spFindRow .line').click(); assert.deepEqual(await p.locator('#plots .mCard strong').allTextContents(), ['이틀 전 하나'], '[메모]는 메모가 있는 순간만');
+  await p.locator('.spFind input').fill(''); await p.locator('.spFindRow .line').click(); assert.deepEqual(await p.locator('#plots .mCard strong').allTextContents(), ['이틀 전 하나'], '[속마음]는 메모가 있는 순간만');
   await everySize(p, '#space', '메모만'); await p.setViewportSize({ width: 1366, height: 900 }); await p.locator('.spFindRow .line').click();
   const by = p.locator('#spaceBar .swap').nth(1).locator('button'); await by.nth(2).click(); assert.deepEqual(await p.locator('#plots .mCard strong').allTextContents(), ['가장 먼저', '오늘 담은 것', '이틀 전 둘', '이틀 전 하나', '한참 전'], '이름');
   await by.nth(1).click(); assert.equal((await p.locator('#plots .mCard strong').allTextContents())[0], '오늘 담은 것', '최근'); await by.nth(0).click();
@@ -1086,7 +1086,7 @@ test('#3215 나의 공간 아래: 그날 다시 · 내가 빠진 사람 · 모�
   assert.deepEqual(await p.locator('#jnRow .jnFace b').allTextContents(), ['여상', '아이유'], '많이 담은 사람부터'); assert.deepEqual(await p.locator('#jnRow .jnFace small').allTextContents(), ['순간 2', '순간 1']); assert.match(await p.locator('.jnHead').innerText(), /^내가 빠진 사람\s*누르면 성적표가 나와요$/);
   await everySize(p, '#space', '나의 공간 아래'); await p.setViewportSize({ width: 1366, height: 900 });
   const box = p.locator('#journey'), title = () => p.locator('#journeyTitle').textContent();
-  await oldRecord(p); await box.waitFor(); assert.match(await title(), /^여상이에게 빠진 36[67]일$/); assert.match(await p.locator('.jnTell').innerText(), /모두 2번 멈췄어\. 남긴 메모는 1개\./);
+  await oldRecord(p); await box.waitFor(); assert.match(await title(), /^여상이에게 빠진 36[67]일$/); assert.match(await p.locator('.jnTell').innerText(), /모두 2번 멈췄어\. 남긴 속마음은 1개\./);
   assert.deepEqual(await p.locator('.jnStrip i').evaluateAll((l) => l.map((e) => [e.parentNode.offsetHeight, getComputedStyle(e).fontStyle])), [[40, 'normal']], '느낌 띠'); assert.equal(await p.evaluate(() => [...document.querySelectorAll('.jnCol em')].reduce((n, e) => n + (+e.textContent || 0), 0)), 2, '달마다 막대의 합');
   assert.deepEqual(await p.locator('.jnActs button').allTextContents(), ['이야기로 보기', '자랑하기', '이 사람 순간 모으기', '내 최애끼리 비교'], '갈 곳이 없는 단추는 없다');
   await p.locator('.jnActs button', { hasText: '내 최애끼리' }).click(); await p.locator('.jnWho .jnFace').click(); assert.equal(await title(), '여상 · 아이유'); assert.equal(await p.locator('.jnTwo > section').count(), 2);
