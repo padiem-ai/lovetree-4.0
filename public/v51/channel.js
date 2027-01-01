@@ -236,12 +236,17 @@ const searchLine = (q) => Lang.now === 'ko' ? `'${cutQuery(q)}'로 찾은 영상
 const wholeWord = () => Lang.now === 'ko' ? '채널 통째로 따라가기' : T('ch_whole');
 const openImport = () => { void import('/v51/playlist-import.js').then((m) => m.PlaylistImport.ask()).catch(() => {}); };
 export function open(url, whole = false) {
+  if (!url && !Store.nick) { LT.login(T('ch_loginFollow')); return; }
   css();
   if (typeof Composer === 'object' && Composer.on) Composer.shut();
   LT.go('/moments');
   if (typeof Moments === 'object' && Moments.pick) Moments.pick('channel');
   if (url) setTimeout(() => follow(url, whole), 60);
-  else setTimeout(() => { adding = true; draw(); input?.focus(); }, 60);
+  else {
+    let left = 100;      // [순간]은 처음 열 때 화면 파일과 목록을 받는다. [내 채널] 칸이 다 열린 뒤에 주소 칸을 연다
+    const aim = () => { if (shown() && data) { adding = true; draw(); input.focus(); } else if (left--) setTimeout(aim, 80); };
+    setTimeout(aim, 60);
+  }
 }
 async function follow(text, whole = false) {
   text = String(text || '').trim();

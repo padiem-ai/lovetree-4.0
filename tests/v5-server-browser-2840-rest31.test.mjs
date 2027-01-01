@@ -116,7 +116,7 @@ test('rest31 담기 주소 칸: 다른 사이트 주소를 치면 11판의 안�
     await p.locator('#address').fill('https://youtu.be/' + VIDEO + '\nhttps://youtu.be/abcdefghijk'); await p.locator('#address').press('Enter'); await p.waitForTimeout(300);
     s = await state(); assert.match(s.why, /유튜브나 틱톡 영상 주소가 아니에요/, at + '여러 주소 안내는 지금 그대로');
     await p.locator('#address').fill('not a valid video URL'); await p.locator('#address').press('Enter'); await p.waitForTimeout(300);
-    s = await state(); assert.match(s.why, /유튜브나 틱톡 영상 주소가 아니에요/, at + '잘못된 글 안내는 지금 그대로');
+    s = await state(); assert.match(s.why, /유튜브와 틱톡 영상을 담을 수 있어요/, at + '잘못된 글도 같은 안내(12판)');
     assert.deepEqual(dev.errors, [], at + '오류 0');
     await dev.ctx.close();
   }
