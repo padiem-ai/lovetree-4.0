@@ -11,15 +11,17 @@ export function paint(ball, at) {
     ball.style.setProperty('--peek-size', at.base + 'px'); ball.style.setProperty('--peek-left', imgX - at.x + 'px');
   }
 }
-export function pick({ ball, spot, players, bottom, vacant, clear9, edgeFree, force = false, saved = false }) {
+export function pick({ ball, spot, players, bottom, vacant, clear9, edgeFree, near = false, force = false, saved = false }) {
   const root = document.documentElement, here = where(), same = spot?.here === here, s = force && same ? spot.base || spot.s : ball.offsetWidth;
   if (!s) return null;
   const left = ball.classList.contains('left'), wish = { x: ball.offsetLeft, y: ball.offsetTop };
   const anchor = same && (!saved || force) ? spot.anchor : { ...wish, s, left };
   const a = anchor || { ...wish, s, left }, size = a.s || s;
   const tuck = (p) => {
-    const x = p.left ? EDGE : root.clientWidth - SMALL - EDGE, y = Math.min(p.y, bottom - size - EDGE);
-    if (!edgeFree(x, y, size, players, p.left)) return null;
+    const x = p.left ? EDGE : root.clientWidth - SMALL - EDGE, y0 = Math.min(p.y, bottom - size - EDGE), ys=[y0];
+    if(near) for(let d=8;d<=96;d+=8)ys.push(y0-d,y0+d);
+    const y=ys.find(v=>edgeFree(x,v,size,players,p.left));
+    if(y===undefined)return null;
     return { here, x, y, s: SMALL, h: size, base: size, left: p.left, peek: true, anchor: p };
   };
   if (force) { const r = tuck(a); if (r) paint(ball, r); return r; }

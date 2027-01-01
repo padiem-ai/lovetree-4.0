@@ -53,9 +53,21 @@ test('넓은 화면에서 작은 누름 칸이 친구의 자리에 들어오면 
   const {browser,origin}=await start(t);const a=await page(browser,origin,{width:1366});t.after(()=>a.ctx.close());
   await a.ctx.addInitScript(()=>{localStorage.setItem('lt72.calm','1');localStorage.setItem('lt72.tip.ball','1')});
   const p=a.p;await a.go('/v51/');await until(p,()=>!!window.Limo51&&!!document.querySelector('#limoBall:not([hidden])')?.getClientRects().length);
+  const initial=await p.locator('#limoBall').boundingBox();
   await p.evaluate(()=>{const r=document.querySelector('#limoBall').getBoundingClientRect(),b=document.createElement('button');b.id='ballDesktopControl';b.textContent='누름';b.style.cssText='position:fixed;left:'+(r.left+10)+'px;top:'+(r.top+10)+'px;width:44px;height:44px;z-index:44';document.body.append(b);Limo51.settle()});
-  await until(p,()=>!document.querySelector('#limoBall').getClientRects().length);
+  const next=await p.locator('#limoBall').boundingBox(), ctl=await p.locator('#ballDesktopControl').boundingBox();
+  assert.ok(next,'작은 단추가 생겨도 공은 그대로 보인다'); assert.equal(next.x,initial.x);
+  assert.ok(next.y<initial.y&&initial.y-next.y<=96,'같은 가장자리 가까운 빈 높이');
+  assert.ok(next.y+next.height<=ctl.y||next.y>=ctl.y+ctl.height,'단추를 덮지 않는다');
   await p.evaluate(()=>{document.getElementById('ballDesktopControl').remove();Limo51.settle()});
-  await until(p,()=>!!document.querySelector('#limoBall:not([hidden])')?.getClientRects().length);
+  assert.deepEqual(await p.locator('#limoBall').boundingBox(),initial);
+  // 그 가장자리에 빈 높이가 전혀 없으면 11판의 원래 자리, 재생기 위에서는 숨는다.
+  await p.evaluate(()=>{const b=document.createElement('button');b.id='ballDesktopWall';b.style.cssText='position:fixed;right:0;top:0;width:80px;height:100vh;z-index:44';document.body.append(b);Limo51.settle()});
+  assert.deepEqual(await p.locator('#limoBall').boundingBox(),initial,'가까운 빈 높이가 없을 때 원래 자리');
+  await p.evaluate(()=>{const f=document.createElement('iframe');f.id='ballDesktopFilm';f.style.cssText='position:fixed;left:calc(100vw - 250px);top:calc(100vh - 250px);width:250px;height:250px;border:0;z-index:44';document.body.append(f);Limo51.settle()});
+  const film=await p.locator('#ballDesktopFilm').boundingBox();assert.ok(film.x<initial.x+initial.width&&film.x+film.width>initial.x&&film.y<initial.y+initial.height&&film.y+film.height>initial.y,'재생기가 원래 자리를 덮는다');
+  await until(p,()=>!document.querySelector('#limoBall').getClientRects().length);
+  await p.evaluate(()=>{document.getElementById('ballDesktopWall').remove();document.getElementById('ballDesktopFilm').remove();Limo51.settle()});
+  assert.deepEqual(await p.locator('#limoBall').boundingBox(),initial);
   assert.deepEqual(a.errors,[]);
 });

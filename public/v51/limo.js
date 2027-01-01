@@ -67,7 +67,7 @@ const inList = () => ['/trees', '/moments', '/lovees'].includes(LT.here().split(
 const tight = () => inList() || innerWidth <= 760 && LT.here().split('?')[0] === '/space';
 // 다른 화면의 큰 카드는 귀퉁이만 덮을 수 있다. 가운데와 네 변의 한가운데는 늘 눌린다. 작은 단추 · 글 쓰는 칸 · 재생기는 조금도 덮지 않는다.
 // h: 아래에서 쉴 때의 높이. 그때는 바닥에 붙어 있으므로 제 칸 아래는 보지 않는다.
-function free(x, y, s, players, h = 0, strict = tight()) {
+function free(x, y, s, players, h = 0, strict = tight(), edgeOnly = false) {
   const me = { ...rectAt(x, y, s), bottom: y + (h || s) };
   if (players.some((r) => cross(me, r, 6))) return false;
   const seen = new Set(), n = Math.ceil((s + 10) / 11);      // 작은 단추의 넓힌 누름 칸에도 걸치지 않게 사방 5px 을 더 본다
@@ -76,7 +76,9 @@ function free(x, y, s, players, h = 0, strict = tight()) {
     if (!b || seen.has(b)) continue;
     seen.add(b); if (strict) return false;
     const r = b.getBoundingClientRect(), a = Math.max(0, Math.min(me.right, r.right) - Math.max(x, r.left)) * Math.max(0, Math.min(me.bottom, r.bottom) - Math.max(y, r.top));
-    if (b.matches('iframe,video,input,textarea,select') || Math.min(r.width, r.height) < 88 || a > r.width * r.height * 0.28) return false;
+    if (b.matches('iframe,video,input,textarea,select') || Math.min(r.width, r.height) < 88) return false;
+    if(edgeOnly)continue;
+    if(a > r.width * r.height * 0.28) return false;
     const cx = (r.left + r.right) / 2, cy = (r.top + r.bottom) / 2;
     if ([[cx, cy], [r.left, cy], [r.right, cy], [cx, r.top], [cx, r.bottom]].some(([px, py]) => px > x - 6 && px < me.right + 6 && py > y - 6 && py < me.bottom + 6)) return false;
   }
@@ -106,7 +108,7 @@ function liftBook() {
   if (bottom < base) ball.style.bottom = innerHeight - bottom + 'px';
 }
 const over = () => { const r = ball.getBoundingClientRect(); return r.width > 0 && films().some((f) => cross(r, f, 8)); };
-// PC의 고정 자리도 작은 단추·입력 칸과 겹치면 나오지 않는다. 큰 카드의 귀퉁이와 직접 옮긴 자리는 기존 규칙을 보존한다.
+// PC의 고정 자리도 작은 단추·입력 칸을 피한다. 가까운 빈 높이가 없으면 11판의 원래 자리로 돌아온다.
 const deskClear = () => {
   const r=rectAt(ball.offsetLeft-5,ball.offsetTop-12,ball.offsetWidth+10); r.bottom+=12;
   return !over()&&!roots().some(root=>[...root.querySelectorAll(TOUCH)].some(n=>{
@@ -126,15 +128,16 @@ function seat() {
   else liftBook();
   if (innerWidth <= 760) return clearSeat();
   if(deskClear())return true;
-  // 끌어 놓은 가장자리는 유지하고 바로 근처의 빈 높이로만 비킨다. 재생기 위의 자리는 전과 같이 숨긴다.
-  if(ok&&!over()){
-    const y=ball.offsetTop,low=innerHeight-ball.offsetHeight-16;
+  // 같은 가장자리에서 가까운 빈 높이를 찾는다. 빈자리가 없으면 재생기 위에서만 숨긴다.
+  if(over())return false;
+  {
+    const top=ball.style.top,bottom=ball.style.bottom,y=ball.offsetTop,low=innerHeight-ball.offsetHeight-16; ball.style.bottom='auto';
     for(let d=8;d<=96;d+=8)for(const v of [y-d,y+d]){
       if(v<70||v>low)continue;ball.style.top=v+'px';if(deskClear())return true;
     }
-    ball.style.top=y+'px';
+    ball.style.top=top;ball.style.bottom=bottom;
   }
-  return false;
+  return !over();
 }
 // 휴대폰의 자리는 limoseat.js 가 고른다. 받기 전에는 나오지 않는다.
 let phoneSeat = null, phone = null, spot = null, moving = null, scroll9 = false, scrollEnd = 0, spot9 = 0;
@@ -142,10 +145,11 @@ const viewBottom = () => { const v = window.visualViewport; return v ? Math.min(
 const vacant = (x, y, s, players) => y + s <= viewBottom() - 6 && free(x - 4, y - 9, s + 8, players, 0, true);
 // 11판 limo.js 33행의 다섯 곳. 글이나 그림이 있는 데에는 온전히 앉지 않는다.
 const clear9 = (x,y,s) => [[.5,.5],[.2,.25],[.8,.25],[.2,.8],[.8,.8]].every(([a,b])=>{const n=hitAt(x+s*a,y+s*b);return !n?.closest?.('button,a,input,textarea,iframe,video,img,p,h1,h2,h3,h4,h5,li,label,article,figure,canvas,[role=button]')&&![...(n?.childNodes||[])].some(c=>c.nodeType===3&&c.textContent.trim())});
-const edgeFree=(x,y,s,players,left)=>y>=46&&y+s<=viewBottom()-6&&free(left?0:x,y-6,50,players,s+12,true);
+const edgeCards=()=>['/moments','/play'].includes(LT.here().split('?')[0]);
+const edgeFree=(x,y,s,players,left)=>y>=46&&y+s<=viewBottom()-6&&free(left?0:x,y-6,50,players,s+12,!edgeCards(),edgeCards());
 function clearSeat(force=false) {
   if (!phoneSeat) { phoneSeat = () => null; import('/v51/limoseat.js').then((m) => { phoneSeat = m.pick; phone=m; settle(); }, () => { phoneSeat = null; }); }
-  host.classList.add('probe'); try { const next=phoneSeat({ ball, spot, players: films(), bottom: viewBottom(), vacant, clear9, edgeFree, force, saved: !!readJson('limoSpot',null) });if(next)spot=next;return !!next; } finally { host.classList.remove('probe'); }
+  host.classList.add('probe'); try { const next=phoneSeat({ ball, spot, players: films(), bottom: viewBottom(), vacant, clear9, edgeFree, near:edgeCards(), force, saved: !!readJson('limoSpot',null) });if(next)spot=next;return !!next; } finally { host.classList.remove('probe'); }
 }
 const stopWalk=()=>{const a=moving;moving=null;if(a)a.cancel()};
 function stroll() {
@@ -194,7 +198,7 @@ function settle() {
 let peek = 0, more1 = false;
 function clear() {
   if (!resting()) {
-    if (innerWidth > 760) { liftBook(); if (busy() || !deskClear()) {ball.hidden=true;unsay();hushMove()} return; }
+    if (innerWidth > 760) { liftBook(); if (busy() || over()) {ball.hidden=true;unsay();hushMove()} else if(!deskClear()){unsay();hushMove();if(!seat())ball.hidden=true} return; }
     // 실제 움직인 자리로 본다. 가리는 순간에는 먼저 비켜선다.
     const r=ball.getBoundingClientRect();host.classList.add('probe');
     try {
