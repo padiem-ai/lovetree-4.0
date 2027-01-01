@@ -103,7 +103,7 @@ test('#3135 처음 온 사람: 유튜브가 아닌 글 · 빈 내 영상 · 공�
       await p.locator('#treeShape .dmInput').fill('처음 담은 날');
       assert.equal(await p.locator('#treeShape .dmAdd').isVisible(), false, width + ': 쓰는 동안 붙이기 단추는 없다');
       await p.locator('#treeShape .dmSave').click();
-      await p.locator('#treeShape .dnote p', { hasText: '처음 담은 날' }).waitFor({ timeout: 8000 });
+      await p.locator('#treeShape .dayMemo .stk p', { hasText: '처음 담은 날' }).waitFor({ timeout: 8000 });
     } else {      // 넓은 화면(확정 디자인): 메모지 위에 바로 쓴다. 단추는 그대로 있고, 다시 누르면 쓰던 글이 그대로 붙는다(쓰는 칸이 초점을 잃으며 저장된다)
       await p.keyboard.type('처음 담은 날');
       await p.locator('#treeShape .dmAdd').click();
