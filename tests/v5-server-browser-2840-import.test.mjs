@@ -59,12 +59,12 @@ test('#3135 처음 온 사람: 유튜브가 아닌 글 · 빈 내 영상 · 공�
     // 트리가 없는 홈: 맨 위의 칸에 바로 담는 단추가 있다.
     await oldHome(p); assert.deepEqual(await p.locator('#startCard button').allTextContents(), ['+ 담기'], width + ': 담기 칸');
     await p.locator('#startCard .yes').click();
-    // 유튜브가 아닌 글: 치는 동안에는 말하지 않고 Enter 로 넘기면 까닭을 말한다. 맞는 주소로 바꾸면 사라진다.
+    // 다른 사이트 주소: 치는 중에도 까닭을 말하고 Enter 뒤에도 같다(12판). 맞는 주소로 바꾸면 사라진다.
     const why = () => p.evaluate(() => (document.getElementById('videoError').checkVisibility() ? document.getElementById('videoWhy').textContent : ''));
     await p.locator('#address').fill('https://example.com/abc');
-    assert.equal(await why(), '', width + ': 치는 동안');
+    assert.match(await why(), /유튜브와 틱톡 영상을 담을 수 있어요/, width + ': 치는 동안');
     await p.locator('#address').press('Enter');
-    assert.match(await why(), /유튜브나 틱톡 영상 주소가 아니에요/, width + ': Enter 뒤에는 알린다');
+    assert.match(await why(), /유튜브와 틱톡 영상을 담을 수 있어요/, width + ': Enter 뒤에도 알린다');
     await p.locator('#address').fill('https://youtu.be/' + VIDEO);
     assert.equal(await why(), '', width + ': 맞는 주소');
     await p.locator('#tap:not([disabled])').waitFor({ timeout: 8000 });
