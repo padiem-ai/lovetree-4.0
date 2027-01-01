@@ -58,7 +58,7 @@ test('#3213 골라서 모으기: 함께/한 명이라도 · 느낌 · 낱말 · 
   const dev = await device(browser, server.origin, { width: 1366 }), { p } = dev; const key = await save(p, '내 바다', [['달빛계단 함께', '', 1, 0, '에이티즈 여상 최산'], ['달빛계단 여상', '', 1, 1, '에이티즈 여상'], ['달빛계단 산', '', 0, 2, '에이티즈 산']]); await up(dev, '/v51/space'); const sent = spy(p);
   const chip = (text) => p.locator('#gather button', { hasText: text }), found = () => p.locator('.gtStrip button').evaluateAll((l) => l.map((b) => [b.ariaLabel, b.getAttribute('aria-pressed') === 'true'])), count = (n) => p.waitForFunction((n) => document.querySelectorAll('.gtStrip button').length === n, n, { timeout: 9000 });
   await p.locator('#spGather').click(); await p.locator('#gather[open]').waitFor({ timeout: 9000 }); assert.equal(await p.locator('.gtSay').textContent(), '누구나 느낌을 고르면 맞는 순간을 모아 줄게'); await chip(/^여상/).click(); await count(2); await chip(/^산/).click(); await count(1); assert.deepEqual(await found(), [['달빛계단 함께', true]], '처음에는 함께 나온 순간만'); await chip('한 명이라도').click(); await count(3); await chip('웃음').click(); await count(2); assert.deepEqual(sent.filter((r) => /moment-search/.test(r.path)), [], '내가 담은 것만 고를 때는 묻지 않는다');
-  await p.route('**/api/public/moment-search', (r) => r.fulfill({ status: 503, body: '' })); await p.locator('#gather .wcSeek').fill('달빛계단'); await chip('다른 러비가 공개한 것도').click(); await p.locator('.gtAgain').waitFor(); await count(2); await p.unroute('**/api/public/moment-search');
+  await p.route('**/api/public/moment-search', (r) => r.fulfill({ status: 503, body: '' })); await p.locator('#gather .wcSeek').fill('달빛계단'); await chip('다른 러비 것').click(); await p.locator('.gtAgain').waitFor(); await count(2); await p.unroute('**/api/public/moment-search');
   let go = null; await p.route('**/api/public/moment-search', async (r) => { await new Promise((ok) => { go = ok; }); await r.continue(); }); await p.locator('.gtAgain').click(); await count(2); await p.locator('.gtStrip button').nth(1).click(); assert.equal(await p.locator('#gather footer .yes').textContent(), '1개로 트리 만들기'); for (let i = 0; i < 50 && !go; i++) await p.waitForTimeout(50); go(); await count(3);
   assert.deepEqual(await found(), [['달빛계단 함께', true], ['달빛계단 여상', false], ['달빛계단 웃는 거', true]]); assert.equal(await p.locator('.gtSay').textContent(), '순간 2개 · 빼고 싶은 것은 눌러 줘'); assert.equal((await treesOf(server)).length, 1);
   await p.locator('#gather footer .yes').click(); await p.waitForFunction((k) => TreePage.tree && TreePage.tree.key !== k && TreePage.tree.moments.length === 2, key, { timeout: 15000 }); assert.equal(await p.locator('#gather[open]').count(), 0); const tree = (await treesOf(server)).find((x) => x.id !== key); assert.equal(tree.title, '여상, 산 · 웃음 · 달빛계단'); assert.deepEqual(tree.moments.map((m) => m.note), ['달빛계단 함께', '달빛계단 웃는 거']); assert.equal(JSON.stringify([tree, await bare(server, tree.id)]).includes('남의비밀'), false); assert.notEqual(await open(server, tree.id), 'public');
@@ -81,4 +81,26 @@ test('#3213 만들기와 모으기 390·768·1366: 누름 칸 44px · 넘침 0 �
     await home(p); await p.locator('.hbStory[data-k=gather]').click(); await p.locator('#gather[open]').waitFor(); await p.locator('#gather button', { hasText: /^여상/ }).click(); await p.locator('#gather button', { hasText: /^산/ }).click(); await p.waitForFunction(() => document.querySelectorAll('.gtStrip button').length > 0); await audit(p, '모으기', '#gather'); assert.deepEqual(dev.errors, []); await dev.ctx.close();
   }
   assert.deepEqual([...thin].sort(), []);
+});
+
+test('#3376 최애 조합 창: 위쪽 소개 글 · 바로 모으기 칸 · 제목 차례가 디자인 11판과 같다', opts(120000), async (t) => {
+  const { server, browser } = await start(t); server.assist.enabled = false;
+  const LEAD = '좋아하는 둘이 함께 나온 순간만 쏙 골라 한 그루로 엮어 줄게. 사람에 느낌을 더해도 돼. 원래 트리는 그대로야';
+  // 바로 모을 것이 없으면 '누가 나온 순간을 모을까?' 하나뿐이다
+  const one = await device(browser, server.origin, { width: 1366 }), q = one.p; await save(q, '하나', [['하나뿐', '', -1, 0, '영상']]);
+  await up(one, '/v51/space'); await q.locator('#spGather').click(); await q.locator('#gather[open]').waitFor({ timeout: 9000 });
+  assert.equal(await q.locator('#gather .jnLead').textContent(), LEAD, '위쪽 소개 글');
+  assert.equal(await q.locator('#gather .gtQuick button').count(), 0, '바로 모으기가 없으면 빈 칸을 두지 않는다');
+  assert.equal(await q.locator('#gather h3').first().textContent(), '누가 나온 순간을 모을까?');
+  await one.ctx.close();
+  // 함께 나온 둘이 많으면 바로 모으기 칸이 생기고, 그때 첫 제목이 '직접 고르기'로 바뀐다
+  const dev = await device(browser, server.origin, { width: 1366 }), { p } = dev;
+  await save(p, '내 바다', [0, 1, 2, 3, 4].map((i) => ['같이 ' + i, '', 0, 0, '에이티즈 여상 최산']));
+  await up(dev, '/v51/space'); await p.locator('#spGather').click(); await p.locator('#gather[open]').waitFor({ timeout: 9000 });
+  assert.deepEqual(await p.locator('#gather h3').allTextContents(), ['바로 모으기', '직접 고르기', '이 느낌만 (안 골라도 돼요)', '이 말이 든 것만 (안 적어도 돼요)', '어디에서 찾을까?'], '칸 차례');
+  const quick = p.locator('#gather .gtQuick button'); assert.ok(await quick.count() >= 1, '바로 모으기 칸에 누를 것이 있다');
+  assert.match(await quick.first().textContent(), /개$/, '누르는 단추에 몇 개인지 적는다');
+  await quick.first().click(); await p.waitForFunction(() => document.querySelectorAll('.gtStrip button').length > 0, null, { timeout: 9000 });
+  assert.equal(await quick.first().getAttribute('aria-pressed'), 'true', '고른 바로 모으기는 눌린 모양');
+  assert.deepEqual(dev.errors, []);
 });
