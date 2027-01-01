@@ -58,6 +58,7 @@
     "tests/v5-server-browser-2840-find.test.mjs": { "batch": 15, "seconds": 49 },
     "tests/v5-server-browser-2840-findadd.test.mjs": { "batch": 2, "seconds": 261 },
     "tests/v5-server-browser-2840-folks.test.mjs": { "batch": 28, "seconds": 70 },
+    "tests/v5-server-browser-2840-friendinfo.test.mjs": { "batch": 23, "seconds": 36 },
     "tests/v5-server-browser-2840-frame.test.mjs": { "batch": 22, "seconds": 84 },
     "tests/v5-server-browser-2840-gone.test.mjs": { "batch": 24, "seconds": 32 },
     "tests/v5-server-browser-2840-guide31-dance.test.mjs": { "batch": 10, "seconds": 9 },
