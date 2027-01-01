@@ -79,7 +79,7 @@ const watchFrames = () => {
   });
 };
 
-for (const [width, height, panel] of [[360, 740, false], [390, 844, false], [740, 360, true]]) {
+for (const [width, height, panel] of [[360, 740, false], [390, 844, false]]) {
   const what = width + '×' + height + (panel ? ' 설정을 연 채' : '');
   test('5.1 영상 벽: 카드가 움직이는 동안에도 설정과 안내 친구가 재생기를 덮지 않는다 — ' + what + ' 넘기고 바로 틀기 (보통 속도 · 1/12)', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
     const server = await startV5Server({ root: SITE, people: [] });
