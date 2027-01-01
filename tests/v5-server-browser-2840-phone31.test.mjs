@@ -95,9 +95,9 @@ test('#3376 세 모양의 휴대폰 배치는 컴퓨터 화면에 나오지 않�
   assert.deepEqual(dev.errors, []); await dev.ctx.close();
 });
 
-test('#3376 휴대폰의 LP·기억조각상·영상 벽은 남의 트리에서도 누르기 전에는 멈춰 있고 비공개 메모를 남기지 않는다', opts(150000), async (t) => {
+test('#3376 휴대폰의 LP·기억조각상·영상 벽은 움직임을 꺼 두면 남의 트리에서도 누르기 전에는 멈춰 있고 비공개 메모를 남기지 않는다', opts(150000), async (t) => {
   const { server, browser } = await start(t), owner = await phone(browser, server), guest = await phone(browser, server, [390, 844], 'subject-b'), { p } = guest;
-  await p.emulateMedia({ reducedMotion: 'no-preference' });
+  await p.emulateMedia({ reducedMotion: 'no-preference' }); await guest.go('/v51/'); await p.evaluate(() => Motion.set(true));
   const problems = [];
   for (const [i, skin] of ['lp', 'statue', 'wall'].entries()) {
     const secret = '주인만 읽을 속마음 ' + i, moments = POCKET_MOMENTS(9, { k: 'only' + i });
@@ -151,4 +151,27 @@ test('#3376 영상 벽의 휴대폰은 11판의 가벼운 배치를 쓰고, 움�
   }));
   assert.ok(hits.every(([w, h]) => w >= 44 && h >= 44), JSON.stringify(hits));
   assert.deepEqual(await films(p), []); assert.deepEqual(dev.errors, []);
+});
+
+
+test('#3376 휴대폰에서 움직임을 켜면 내 LP는 누르기를 기다리고, 기억조각상과 영상 벽은 소리 없이 첫 순간을 틀며 남의 LP는 잠시 뒤 다가간다', opts(150000), async (t) => {
+  const { server, browser } = await start(t);
+  for (const [i, size] of SIZES.entries()) {
+    const owner = await phone(browser, server, size), { p } = owner;
+    await owner.go('/v51/'); await p.evaluate(() => { localStorage.setItem('lt72.walk.ph.tree', '1'); Motion.set(false); });
+    for (const [j, skin] of ['lp', 'statue', 'wall'].entries()) {
+      const key = await pocketSave(p, POCKET_MOMENTS(3, { k: 'greet' + i + j }), skin, '첫 순간 ' + i + j);
+      await pocketOpen(owner, key); await ready(p, ['.lpNow', '.scene.active .film', '.wtRow'][j]);
+      if (skin === 'lp') {
+        await p.waitForTimeout(2600); assert.deepEqual(await state(p), [0, false]); assert.deepEqual(await films(p), []);
+        const shareId = 'phonegreeting' + String(i).padStart(12, '0'); await server.publish({ subjectId: 'subject-a', treeId: key, shareId });
+        const guest = await phone(browser, server, size, 'subject-b'); await guest.go('/v51/'); await guest.p.evaluate(() => { localStorage.setItem('lt72.walk.ph.tree', '1'); Motion.set(false); });
+        await pocketOpen(guest, shareId); await settled(guest.p); assert.deepEqual(await state(guest.p), [0, true]); assert.equal(await guest.p.evaluate(() => TreePage.quiet), true); await one(guest.p, '남의 LP'); assert.deepEqual(guest.errors, []); await guest.ctx.close();
+      } else {
+        await until(p, () => TreePage.playing && document.getElementById('pkCard').classList.contains('lit'));
+        assert.deepEqual(await state(p), [0, true]); assert.equal(await p.evaluate(() => TreePage.quiet), true); await one(p, skin + ' ' + size[0]);
+      }
+    }
+    assert.deepEqual(owner.errors, []); await owner.ctx.close();
+  }
 });

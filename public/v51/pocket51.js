@@ -483,7 +483,7 @@ export function setup(a) {
   function greet(id) {
     setTimeout(() => { if (mode === 'tree' && idOf() === id && readLocal('walk.ph.tree') !== '1') guide(); }, 1200);
     const okay = () => idOf() === id && mode === 'tree' && !lie && !page.hidden && !document.hidden && !a.screen.on && !a.autoOff() && !now()?.out && !Detail.open && !sheet && !document.querySelector('dialog[open],#shapeMenu:not([hidden]),#momentMenu:not([hidden])');
-    if (CAST.has(kind())) { setTimeout(() => { if (okay() && spotOf()) a.glide(); }, 400); return; }
+    if (CAST.has(kind()) || kind() === 'wall') { setTimeout(() => { if (okay() && (kind() === 'wall' || spotOf())) a.glide(); }, 400); return; }
     if (own() || tree().mix || !cine() || kind() === 'wall' || tree().moments.length < 2) return; const go1 = () => { if (document.querySelector('.ltWalk')) { touched = false; setTimeout(go1, 500); return; } if (!touched && okay()) a.glide(); }; setTimeout(go1, 2300);
   }
   addEventListener('pointerdown', () => { touched = true; }, true);

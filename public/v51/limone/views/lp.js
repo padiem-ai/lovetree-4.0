@@ -85,10 +85,10 @@ function phone(host,tree,o,sign){
  mount(host,tree,o,'lp',({tile,selected,rows,start,n})=>'<div class="deck"><div class="plate"><i></i><div class="disc">'+wax+tile(selected)+'<b></b></div><div class="shine"></div></div>'+ARM+'</div><div class="lpNow"><b>'+esc(rows[selected-start]?.label||'')+'</b><small>'+(selected+1)+' / '+n+'</small></div><div class="covers">'+rows.map((_,i)=>'<div class="cover">'+tile(start+i)+'</div>').join('')+'</div>',
  ({selected,start,rows,items,n})=>{
   const opt=()=>host.lpOpt,go=i=>opt().onPick(i),flip=i=>{if(TreePage.tree&&!TreePage.playing)show(items[i]);else go(i)};      // 넘기기만 한다. 판이나 커버를 눌러야 영상이 나온다
-  const row=host.querySelector('.covers'),covers=[...row.children],r=rows.length,goal=selected-start,quick=calm(),disc=host.querySelector('.disc'),plate=host.querySelector('.plate');
+  const row=host.querySelector('.covers'),covers=[...row.children],r=rows.length,goal=selected-start,quick=calm,disc=host.querySelector('.disc'),plate=host.querySelector('.plate');
   host.querySelectorAll('[data-pick]').forEach(b=>b.onclick=()=>go(+b.dataset.pick));
   // 다음 순간: 지금 LP 가 위로 날아가고 새 LP 가 아래에서 올라온다.
-  if(was!==undefined&&items[was]&&!quick){
+  if(was!==undefined&&items[was]&&!quick()){
    const old=disc.cloneNode(true),pic=old.querySelector('.node');pic.innerHTML=photo(items[was]);pic.tabIndex=-1;pic.removeAttribute('data-pick');old.setAttribute('aria-hidden','true');old.classList.add('old');disc.before(old);
    plate.classList.add('change');old.animate([{translate:'0 0',rotate:'0deg'},{translate:'0 -190%',rotate:'-16deg'}],{duration:510,easing:'cubic-bezier(.5,0,.8,.4)',fill:'forwards'}).onfinish=()=>old.remove();
    disc.animate([{translate:'0 200%'},{translate:'0 0'}],{duration:790,delay:200,easing:'cubic-bezier(.18,.78,.18,1)',fill:'backwards'}).onfinish=()=>plate.classList.remove('change')
@@ -99,7 +99,7 @@ function phone(host,tree,o,sign){
   host.lit=(_,playing)=>host.querySelector('.swing')?.setAttribute('aria-checked',String(!!playing));host.lit(false,TreePage.playing);
   let pos=goal,raf=0,moved=false,lock=0;host.lpStop=()=>cancelAnimationFrame(raf);
   const paint=()=>covers.forEach((el,i)=>{const d=i-pos,a=Math.abs(d),s=el.style;s.visibility=a>6.5?'hidden':'';s.transform='translateX('+(d*62+Math.sign(d)*Math.min(1,a)*14)+'%) translateZ('+-Math.min(6,a)*.4*el.offsetWidth+'px) rotateY('+-clamp(d,-2,2)*31+'deg) scale('+(1-Math.min(6,a)*.05)+')';s.zIndex=90-Math.round(a*9);s.opacity=a>4.5?Math.max(0,6-a):1});
-  const slide=(to,ms=420)=>{const from=pos,t0=performance.now();cancelAnimationFrame(raf);const step=now=>{if(!row.isConnected)return;const t=Math.min(1,(now-t0)/(quick?1:ms));pos=from+(to-from)*(1-(1-t)**4);paint();if(t<1)raf=requestAnimationFrame(step);else{opt().hold(false,true);if(to!==goal)flip(start+to)}};raf=requestAnimationFrame(step)};
+  const slide=(to,ms=420)=>{const from=pos,t0=performance.now();cancelAnimationFrame(raf);const step=now=>{if(!row.isConnected)return;const t=Math.min(1,(now-t0)/(quick()?1:ms));pos=from+(to-from)*(1-(1-t)**4);paint();if(t<1)raf=requestAnimationFrame(step);else{opt().hold(false,true);if(to!==goal)flip(start+to)}};raf=requestAnimationFrame(step)};
   if(was!==undefined&&was>=start&&was<start+r){pos=was-start;paint();slide(goal,600)}else paint();
   host._ro?.disconnect();host._ro=new ResizeObserver(paint);host._ro.observe(row);
   // 커버를 꾹 눌렀다 끌면 순서가 바뀌고, 그냥 밀면 넘어간다

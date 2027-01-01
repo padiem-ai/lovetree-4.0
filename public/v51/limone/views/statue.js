@@ -25,7 +25,7 @@ function trim(img){
  im.src=key
 }
 export function draw(host,tree,o){const made=front(host,tree,o,'statue',me=>'<div class="ring"></div><i class="station"></i><div class="rail">'+me.items.map((m,i)=>'<button class="stop" data-i="'+i+'" aria-label="'+esc(short(m.label)||String(i+1))+'"><i style="--c:'+(typeof Feel51!=='undefined'?Feel51.theme(m):'#cfc6b4')+'"></i></button>').join('')+'</div><div class="world"></div>'+(o.cast?'<div class="live"><div class="slot"></div></div>'+head:'')+(pocket(me.opt.mode)?'<div class="stFeed" data-feed></div>':'')+'<div class="ground">'+[4,3,2,1].map(k=>'<i class="t'+k+'"></i>').join('')+'</div>',me=>{
- const {area,items,n,live}=me,max=n-1,world=area.querySelector('.world'),ring=area.querySelector('.ring'),station=area.querySelector('.station'),stops=[...area.querySelectorAll('.stop')],lands=[...area.querySelectorAll('.ground i')],scenes=new Map(),calm=matchMedia('(prefers-reduced-motion:reduce)').matches,cast=()=>host.cast;
+ const {area,items,n,live}=me,max=n-1,world=area.querySelector('.world'),ring=area.querySelector('.ring'),station=area.querySelector('.station'),stops=[...area.querySelectorAll('.stop')],lands=[...area.querySelectorAll('.ground i')],scenes=new Map(),calm=()=>matchMedia('(prefers-reduced-motion:reduce)').matches,cast=()=>host.cast;
  let phase=me.at,target=me.at,velocity=0,cur=me.at,drag=null,last=0,raf=0,snap=0,M={};
  // 넘기기만 한다: 순간만 옮기고 재생기는 틀지 않는다(장면을 누르면 재생).
  const nav=i=>{i=clamp(Math.round(i),0,max);if(i===cur)return;if(typeof TreePage==='object'&&TreePage&&TreePage.tree&&TreePage.show)TreePage.show(items[i].momentKey);else me.opt.onPick?.(i)};
@@ -71,14 +71,14 @@ export function draw(host,tree,o){const made=front(host,tree,o,'statue',me=>'<di
   raf=0;const dt=Math.min(2.5,(now-last)/16.667||1);last=now;if(!area.isConnected)return;
   if(!drag){
    const delta=target-phase;
-   if(pk()&&window.Motion?.calm){velocity=0;phase=target}else if(calm){velocity=0;phase+=delta*Math.min(1,.32*dt)}else{velocity+=delta*.075*dt;velocity*=.80**dt;velocity=clamp(velocity,-.16,.16);phase+=velocity*dt}
+   if(pk()&&window.Motion?.calm){velocity=0;phase=target}else if(calm()){velocity=0;phase+=delta*Math.min(1,.32*dt)}else{velocity+=delta*.075*dt;velocity*=.80**dt;velocity=clamp(velocity,-.16,.16);phase+=velocity*dt}
    phase=clamp(phase,0,max);if(phase<=0&&velocity<0||phase>=max&&velocity>0)velocity*=.2;
    if(Math.abs(target-phase)<.0025&&Math.abs(velocity)<.002&&target===Math.round(target)){settle();return}
   }
   render();run()
  }
  const run=()=>{if(!raf){raf=requestAnimationFrame(tick)}},wake=()=>{if(!raf){last=performance.now();run()}};
- const rest=ms=>{clearTimeout(snap);snap=setTimeout(()=>{target=clamp(Math.round(target),0,max);wake()},calm?70:ms)};
+ const rest=ms=>{clearTimeout(snap);snap=setTimeout(()=>{target=clamp(Math.round(target),0,max);wake()},calm()?70:ms)};
  area.addEventListener('wheel',e=>{
   if(n<2)return;e.preventDefault();if(cast()?.grown)return;
   const raw=Math.abs(e.deltaY)>=Math.abs(e.deltaX)?e.deltaY:e.deltaX,inc=clamp(raw*(M.phone?.0018:.0023),-.42,.42);
