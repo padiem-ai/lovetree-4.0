@@ -5,6 +5,7 @@ import {ARTISTS,FULL,WHAT} from '/v51/reel-words.js';
 import {ownTree,textOf,flush} from '/v51/look12.js';
 import {ReelSide,secondChip,saidOf,Unsent,wide} from '/v51/reel12.js';
 import {films} from '/v51/reel-film.js';
+import {filmBack} from '/v51/goback.js';
 let css=null;
 export const ready=()=>css??=new Promise((ok,no)=>{const l=document.createElement('link');l.rel='stylesheet';l.href='/v51/reel12.css';l.onload=ok;l.onerror=()=>{css=null;l.remove();no(new Error('css'))};document.head.append(l)});
 export function view({names,lent}){
@@ -14,7 +15,7 @@ export function view({names,lent}){
  const flat=()=>!wide.matches,rolls=()=>getComputedStyle(roll).display==='block',home=()=>{if(!rolls())return;fitPeeks();roll.style.setProperty('--at',$('rlSlot').offsetTop+'px');roll.scrollTop=$('rlSlot').offsetTop};
  const fitPeeks=()=>{const W=roll.clientWidth,H=roll.clientHeight;if(!W||!H)return;for(const p of peeks){const k=p.classList.contains('up')?9/16:16/9,w=Math.min(W,H*k),h=w/k;p.style.setProperty('--px',((W-w)/2).toFixed(1)+'px');p.style.setProperty('--py',((H-h)/2).toFixed(1)+'px')}};
  let trees=[],follows=[],all=[],list=[],real=false,at=0,range={kind:'all'},again=false,loud=true,bad=0,turn=0,open='',opener=null,locked=0;
- $('rlGrid').textContent=T('r12_back');$('rlGrid').onclick=()=>{Seen.cancel();if(range.fromGrid&&history.state?.inside)history.back();else LT.swap('/moments')};
+ $('rlGrid').textContent=T('r12_back');$('rlGrid').onclick=()=>{Seen.cancel();filmBack('/moments')};
  const now=()=>list[at],lemonKey=t=>'lemon:'+t.characterId;
  function updatePlay(){const b=$('rl_play'),playing=film.playing();b.innerHTML=icon(playing?'pause':'play');const label=playing?T('pause'):T('play2');b.dataset.w=b.ariaLabel=b.title=label;b.removeAttribute('aria-pressed')}
  // #3075: 재생기는 Tab 순서에서 빼고, 재생·멈춤은 자판이 닿을 때만 보이는 우리 단추(#rl_play)로 다룬다. 디자인의 화면에는 이 단추가 없다.
