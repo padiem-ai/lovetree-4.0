@@ -486,7 +486,14 @@ export function view({names,lent}){
  }
  $('rl_play').onclick=()=>{const x=now();if(!x)return;if(film.playing())film.pause();else if(film.press());else if(film.on)film.resume();else film.play(x.clip);updatePlay()};
  $('rl_like').onclick=like;$('rl_talk').onclick=talk;$('rl_add').onclick=add;$('rl_tree').onclick=visit;$('rlWho').onclick=who;$('rlInfo').onclick=info;$('rlRange').onclick=ranges;
- $('rl_share').onclick=()=>{const {m,t}=now();if(!t.shelf){film.pause();Share.open(t,{at:m.momentKey});return}LT.copy(location.origin+'/v51/tree?g='+t.key+'&m='+m.momentKey)};
+ $('rl_share').onclick=()=>{
+   const {m,t}=now();film.pause();if(!t.shelf){Share.open(t,{at:m.momentKey});return}
+   // 추천은 이미 있는 공개 주소만 보낸다. 그림은 공개 영상과 제목만 보고, 회원의 글은 담지 않는다.
+   const url=location.origin+'/v51/tree?g='+t.key+'&m='+m.momentKey,items=t.moments.filter(x=>!x.out).map(x=>({id:x.id,momentKey:x.momentKey,vertical:!!x.vertical,label:''}));
+   // 공유 창이 열린 동안 공식 재생기는 가린 것이 아니라 화면에서 쉰다. 닫으면 같은 재생기로 돌아온다.
+   const box=$('share');page.classList.add('shelfShare');box.addEventListener('close',()=>page.classList.remove('shelfShare'),{once:true});
+   void Share.link({url,name:t.name,say:T('shareSay.theirs').split('|'),draw:()=>ShareArt.draw({template:'shorts',title:t.name,items,who:LEMONS.indexOf(t.characterId),at:Math.max(0,items.findIndex(x=>x.momentKey===m.momentKey))},1200,630)});
+ };
  $('rl_sound').onclick=()=>{loud=!loud;film.sound(loud);paint()};
  $('rlEnd').onclick=()=>{again=!again;paint();queue()};
  for(const [id,k] of [['rlUp','up'],['rlDown','down']])$(id).innerHTML=icon(k);
