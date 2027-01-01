@@ -376,7 +376,7 @@ const LT=(()=>{
   if(opt&&opt.focus==='match'){mWrap.scrollIntoView({block:'nearest'});mInp.focus({preventScroll:true})}
  }
  function me(opt={}){
-   shutQuick();quiet();$('meName').textContent=Store.nick;$('mePic').src=lemon(Store.me.characterId);
+   shutQuick();quiet();$('meName').textContent=Store.nick;{const p9=readLocal('me.photo');$('mePic').src=p9||lemon(Store.me.characterId);$('mePic').classList.toggle('photo',!!p9)}
    meFace();
    $('meLemons').replaceChildren(...LEMONS.map(k=>{
      // #3311: 저장이 끝났을 때 아직 그 메뉴를 보고 있으면 새로 그리고, 닫았거나 다른 화면·다른 회원이면 다시 열지 않는다. 그때도 show 로 머리줄과 화면에 고른 얼굴을 반영한다.

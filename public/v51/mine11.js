@@ -19,6 +19,8 @@ const css = Object.assign(document.createElement('link'), { rel: 'stylesheet', h
 export const ready = new Promise((ok) => { css.onload = css.onerror = ok; document.head.append(css); });
 
 // ---------- 내 프로필 ----------
+// 11판 app.js 의 shrink: 고른 사진을 160짜리 정사각 그림으로 줄여 이 브라우저에만 둔다
+const shrinkPhoto = (file) => new Promise((ok, no) => { const img = new Image(), u = URL.createObjectURL(file); img.onload = () => { const c = document.createElement('canvas'), s = Math.min(img.width, img.height); c.width = c.height = 160; c.getContext('2d').drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, 0, 0, 160, 160); URL.revokeObjectURL(u); ok(c.toDataURL('image/jpeg', .82)); }; img.onerror = no; img.src = u; });
 const last = (id) => People.name(id).split(' ').at(-1), batchim = (s) => { const c = s.charCodeAt(s.length - 1) - 44032; return c >= 0 && c < 11172 && c % 28 > 0; };
 const toWho = (n) => n + (batchim(n) ? '이에게' : '에게');      // 여상이에게 · 뷔에게
 const day = (t) => { const d = new Date(t); return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5; };
@@ -36,8 +38,23 @@ export function profile() {
   if (!head) {
     head = el('div', 'meNick'); name.before(head); head.append(name); const pen = button('', '', null, ko('nick')); pen.id = 'meNickGo'; pen.title = ko('nick'); pen.innerHTML = icon('pen'); head.append(pen);
     const form = el('form', 'meNickForm'), input = el('input'), go = el('button', '', ko('nickGo')), why = el('p', 'meWhy'); form.id = 'meNickForm'; form.hidden = why.hidden = true; input.id = 'meNickIn'; input.maxLength = 20; input.autocomplete = 'off'; input.autocapitalize = 'off'; input.spellcheck = false; input.ariaLabel = ko('nickNew'); go.type = 'submit'; why.id = 'meNickWhy'; why.setAttribute('role', 'status'); form.append(input, go); head.after(form, why);
-    const sum = button('', '', null); sum.type = 'button'; sum.id = 'meSum'; why.after(sum); const cap = el('p', 'meCap', ko('face')); sum.after(cap);
-    const mine = el('p', 'meCap', ko('taste')), taste = button('meTaste', '', null), say = el('p', 'meWhy', ko('tasteSay')); taste.id = 'meTaste'; document.getElementById('meFaceSay').after(mine, taste, say);
+    const photo = el('label', 'plain'), photoIn = el('input'); photo.id = 'mePhoto'; photoIn.type = 'file'; photoIn.accept = 'image/*'; photoIn.hidden = true; photo.append(photoIn, el('span', '', T('changePhoto')));
+    // 사진은 11판과 같이 이 브라우저에만 둔다(서버로 올리지 않는다)
+    photoIn.onchange = async (e) => { const f = e.target.files[0]; if (!f) return; try { storeLocal('me.photo', await shrinkPhoto(f)); if (d.open) LT.me(); } catch { LT.toast(T('pleaseTryAgain')); } };
+    const sum = button('', '', null); sum.type = 'button'; sum.id = 'meSum'; why.after(photo, sum); const cap = el('p', 'meCap', ko('face')); sum.after(cap);
+    const faceSay = document.getElementById('meFaceSay');
+    const mine = el('p', 'meCap', ko('taste')), taste = button('meTaste', '', null), say = el('p', 'meWhy', ko('tasteSay')); taste.id = 'meTaste'; faceSay.after(mine, taste, say);
+    // 나라: 설정 메뉴의 나라 줄과 같은 값 · 같은 길을 쓴다(#3583). 한쪽에서 바꾸면 다른 쪽에도 그대로 보인다
+    let land = document.getElementById('meLand');
+    if (!land) {
+      const landCap = el('p', 'meCap', ko('land')), landWhy = el('p', 'meWhy', T('countryNote')); land = el('select'); land.id = 'meLand'; land.ariaLabel = ko('land'); land.disabled = true; faceSay.after(landCap, land, landWhy);
+      land.onchange = async () => {
+        if (land.dataset.busy) { land.value = land.dataset.had || ''; return; }
+        land.dataset.busy = '1'; const want = land.value;
+        try { land.dataset.had = String(await account.saveMyCountry(want) || '').toLowerCase(); Home.again(); LT.toast(T('countryChanged')); } catch { LT.toast(T('pleaseTryAgain')); }
+        land.value = land.dataset.had || ''; delete land.dataset.busy;
+      };
+    }
     pen.onclick = () => { why.hidden = false; why.textContent = T('me51_handle_rule'); form.hidden = false; input.value = Store.nick; input.focus(); input.select(); };
     // 별명은 공개 아이디다. 저장과 규칙(언제 바꿀 수 있는지 · 이미 있는지)은 있는 길이 답한다
     form.onsubmit = async (e) => {
@@ -51,6 +68,14 @@ export function profile() {
     taste.onclick = () => { d.close(); Taste.open(); };
   }
   document.getElementById('meNickForm').hidden = document.getElementById('meNickWhy').hidden = true;
+  const sel = document.getElementById('meLand'); if (sel) void loadLand(sel);
+  // 창을 열 때마다 지금 나라를 다시 읽는다: 설정 메뉴에서 바꿔 두어도 그대로 보인다
+  function loadLand(land) {
+    void Promise.all([import('/v5/limone/world.js'), account.myCountry()]).then(([w, now]) => {
+      const had = String(now || '').toLowerCase(); w.paintCountrySelect(land, had); if (Lang.now === 'ko' && land.options[0]) land.options[0].textContent = ko('landAll');
+      land.dataset.had = had; land.value = had; land.disabled = false;
+    }).catch(() => { const c = land.previousElementSibling; land.remove(); if (c && c.classList?.contains('meCap')) c.remove(); });
+  }
   const b = best(), sum = document.getElementById('meSum'); sum.hidden = !b;
   if (b) { const nums = el('span', 'meNums'); nums.append(...[['n', b.n], ['memos', b.memos], ['felt', b.felt]].map(([k, n]) => { const x = el('span', ''); x.append(el('strong', '', String(n)), el('small', '', ko(k))); return x; })); sum.replaceChildren(el('b', '', ko('sum', { who: toWho(last(b.id)), n: b.since })), nums); sum.disabled = Lang.now !== 'ko'; }
   // 누르면 성적표. 셈은 성적표와 같은 것(report-core.js)을 쓴다: 마지막 칸은 센 것이 있을 때만 그 분야의 말(끊은 티켓 …)이 된다
