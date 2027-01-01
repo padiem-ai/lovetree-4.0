@@ -1099,9 +1099,11 @@ for (const width of [1366, 390]) test('#3094 5.1 북마크 가져오기 ' + widt
   trees = await serverTrees(server);
   assert.deepEqual(trees.map((x) => [x.title, x.moments.length]).sort(), [['무대', 10], ['웃음', 10], ['하나뿐', 2]], '트리 수는 그대로');
   await p.locator('#bring .brGo').click();
-  // 새 트리로 따로: 이름이 겹치지 않는다. 새 묶음이 하나면 방법을 묻지 않고 바로 만든다(파이어폭스 모양)
+  // 새 트리로 따로: 이름이 겹치지 않는다. 새 묶음이 하나면 방법 줄 없이 이름만 묻는다(파이어폭스 모양)
   await giveFile(p, bookmarkFile('firefox', [[['251103 웃음'], ...span(1, 12)]]));
   await p.locator('#bring .brKin button').click();
+  await p.locator('#bring .brGo').click();
+  await p.locator('#bring .brNames input').waitFor();      // 새 묶음이 하나여도 담을 곳(트리 이름)을 한 번 묻는다(11판)
   await p.locator('#bring .brGo').click();
   await p.locator('#bring .brDone').waitFor({ timeout: 30000 });
   trees = await serverTrees(server);
@@ -1124,6 +1126,7 @@ test('#3094 5.1 북마크 가져오기: 담다가 끊기면 어디까지 담겼�
   await p.locator('#bring .brGo').click();
   await p.waitForFunction(() => /이 파일|골라|트리로 담기|선택/.test(document.getElementById('bring').innerText));
   if (await p.locator('#bring .brList').count()) await p.locator('#bring .brGo').click();
+  if (await p.locator('#bring .brNames').count()) await p.locator('#bring .brGo').click();
   await p.waitForFunction(() => /잠깐 쉬었다가/.test(document.getElementById('bring').innerText), null, { timeout: 20000 });
   await p.waitForFunction(() => /1,000개 중 500개까지 담겼어요/.test(document.getElementById('bring').innerText), null, { timeout: 40000 });
   assert.deepEqual(await bringAudit(p), []);
