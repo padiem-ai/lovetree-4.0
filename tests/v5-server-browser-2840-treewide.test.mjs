@@ -170,12 +170,11 @@ test('#3498 느낌 안내: 한 번 뜨고 새 느낌이 늘면 다시 뜨며 360
       const overlap=a.left<v.right&&a.right>v.left&&a.top<v.bottom&&a.bottom>v.top;
       const b = document.querySelector('#limoBall').getBoundingClientRect(), friendOverlap=a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top;
       const ball = document.querySelector('#limoBall');
-      return {ok:a.right<=innerWidth&&a.left>=0&&!overlap,a:[a.x,a.y,a.width,a.height],v:[v.x,v.y,v.width,v.height],friend:[b.x,b.y,b.width,b.height],friendOverlap,friendVisible:!!ball.getClientRects().length};
+      return {ok:a.right<=innerWidth&&a.left>=0&&!overlap,a:[a.x,a.y,a.width,a.height],v:[v.x,v.y,v.width,v.height],friend:[b.x,b.y,b.width,b.height],friendOverlap,friendVisible:!!ball.getClientRects().length,palVisible:!!document.querySelector('#treeShape>.palLayer:not([hidden]) .palBody')?.getClientRects().length};
     });
     assert.equal(safe.ok, true, width + ': 말풍선은 재생기와 겹치지 않는다 '+JSON.stringify(safe));
-    assert.equal(safe.friendVisible, true, width + ': 말풍선이 떠도 구석 친구는 보인다 '+JSON.stringify(safe));
+    assert.equal(safe.palVisible, true, width + ': 모양 안의 안내 친구가 있다 '+JSON.stringify(safe)); assert.equal(safe.friendVisible,false,width+': 안내 친구가 있을 때 구석 친구는 중복 표시하지 않는다'); assert.equal(safe.friendOverlap,false);
     console.log(width + ': #pointSay / 구석 친구 겹침=' + safe.friendOverlap + '; friend=' + JSON.stringify(safe.friend) + '; point=' + JSON.stringify(safe.a));
-    if (safe.friendOverlap) console.log(width + ': 친구와 말풍선 겹침; 11판도 친구는 유지하고 저절로 나오는 한마디만 쉬므로 같은 동작');
     await first.getByRole('button', { name: '나중에' }).click();
     await p.waitForTimeout(1100); assert.equal(await first.count(), 0, width + ': 한 트리에서 한 번만');
   }

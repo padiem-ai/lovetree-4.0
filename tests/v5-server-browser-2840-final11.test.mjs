@@ -79,7 +79,7 @@ test('#3376 대문의 친구는 흰 동그라미 안에 있고, 체험에는 없
   const { server, browser } = await start(t);
   for (const width of [390, 1366]) {
     const dev = await page(browser, server.origin, { width, theme: 'light' }), { p, errors } = dev; await up(dev, '/v51/'); await p.locator('#limoBall').waitFor();
-    const size = width === 390 ? 52 : 62, look = await p.locator('#limoBall').evaluate((e) => { const s = getComputedStyle(e, '::before'); return [e.offsetWidth, e.offsetHeight, s.backgroundColor, s.borderTopLeftRadius]; }); assert.deepEqual(look, [size, size, 'rgb(255, 255, 255)', '50%'], width + ': 대문');
+    const size = width === 390 ? 52 : 62, look = await p.locator('#limoBall').evaluate((e) => { const s = getComputedStyle(e, '::before'); return [parseFloat(s.width), parseFloat(s.height), s.backgroundColor, s.borderTopLeftRadius, e.offsetWidth, e.offsetHeight, e.classList.contains('peek9')]; }); assert.deepEqual(look.slice(0,4), [size, size, 'rgb(255, 255, 255)', '50%'], width + ': 대문 그림'); assert.ok(look[4]>=44&&look[5]>=44); assert.equal(look[4],look[6]?44:size);
     const light = () => p.evaluate(() => { const b = document.querySelector('[data-do=light]'); return [document.documentElement.dataset.theme, b.title]; }), day = await light();
     await p.evaluate(() => LT.go('/play?c=cam')); await p.locator('#plays.camOn').waitFor(); await p.waitForFunction(() => document.documentElement.dataset.theme === 'dark');
     assert.equal(await shown(p, '#limoBall'), false, width + ': 체험에는 친구가 없다'); assert.deepEqual([day[1], (await light())[1]], [await p.evaluate(() => T('dark')), await p.evaluate(() => T('light'))], width + ': 단추가 지금 밝기를 따른다');
