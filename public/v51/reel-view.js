@@ -260,7 +260,7 @@ export function view({names,lent}){
          const got=await account.comment(x.t.key,x.m.momentKey,text,parent.id);
          rows.push({...(got&&typeof got==='object'?got:{}),id:got?.id||'',parentId:parent.id,deleted:false,who:got?.who||Store.nick,text:got?.text||text,sec:typeof got?.sec==='number'?got.sec:null,mine:true,edited:false,canEdit:true,canDelete:true,canRestore:false,createdAt:got?.createdAt||'',authorHandle:got?.authorHandle||'',authorLabel:got?.authorLabel||'',aiTester:got?.aiTester===true,isOwner:got?.isOwner===true,shareId:x.t.key,momentId:x.m.momentKey});
          draw();
-       }catch(err0){submit.disabled=false;if(!['member_write_restricted','account_suspended'].includes(String(err0?.code||''))){const said=T(String(err0?.message)==='503'?'saveUnsure':'pleaseTryAgain');noteOf(box,said);LT.toast(said)}}
+       }catch(err0){submit.disabled=false;if(err0?.manners)return;if(!['member_write_restricted','account_suspended'].includes(String(err0?.code||''))){const said=T(String(err0?.message)==='503'?'saveUnsure':'pleaseTryAgain');noteOf(box,said);LT.toast(said)}}
      };
      slot.append(box);li.after(slot);li.querySelector('.talkReplyOpen')?.setAttribute('aria-expanded','true');inp.focus();
    };
@@ -340,7 +340,7 @@ export function view({names,lent}){
        if(input.value.trim()===plain){input.value='';Unsent.set(kept,'');sec.clear()}
        rows.push({...(got&&typeof got==='object'?got:{}),id:got?.id||'',parentId:'',deleted:false,who:got?.who||Store.nick,text:got?.text||text,sec:typeof got?.sec==='number'?got.sec:at,mine:true,edited:false,canEdit:true,canDelete:true,canRestore:false,createdAt:got?.createdAt||'',authorHandle:got?.authorHandle||'',authorLabel:got?.authorLabel||'',aiTester:got?.aiTester===true,isOwner:got?.isOwner===true,shareId:x.t.key,momentId:x.m.momentKey});
        draw();[...ul.children].find(li=>li.dataset.commentId===got?.id)?.scrollIntoView({block:'nearest'});if(now()===x)side.reload();
-     }catch(err){if(!['member_write_restricted','account_suspended'].includes(String(err?.code||'')))LT.toast(T(String(err?.message)==='503'?'saveUnsure':'pleaseTryAgain'))}
+     }catch(err){if(err?.manners)return;if(!['member_write_restricted','account_suspended'].includes(String(err?.code||'')))LT.toast(T(String(err?.message)==='503'?'saveUnsure':'pleaseTryAgain'))}
    };
    const loadComments=async()=>{
      ul.querySelectorAll('.reelTalkFail').forEach(x=>x.remove());

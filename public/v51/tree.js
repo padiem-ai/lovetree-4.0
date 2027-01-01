@@ -829,8 +829,11 @@ const TreePage=(()=>{
  }
  async function rename(){
    if(nameBox.hidden)return;
-   const name=nameBox.value.replace(/\s+/g,' ').trim();naming(false);
-   if(!name||name===tree.name)return;
+   const name=nameBox.value.replace(/\s+/g,' ').trim();
+   if(!name||name===tree.name)return naming(false);
+   // 사람이 직접 적은 트리 이름은 보내기 전에 거른다(디자인 12판 manners9). 걸리면 까닭을 알리고 칸에 그대로 둔다
+   if((await import('/v51/manners9.js').then(m=>m.gate('rename',{name})).catch(()=>true))===false)return naming(true);
+   naming(false);
    tree.name=name;frame();shape();await change(key=>account.rename(key,name),d=>{d.name=name})
  }
  $('nameGo').innerHTML=icon('pen');
@@ -1355,6 +1358,7 @@ function commentHeadFor(r){
        drawSide();
      }catch(err){
        submit.disabled=false;
+       if(err?.manners)return;      // 까닭은 이미 알렸다. 실패 알림을 겹쳐 띄우지 않는다
        if(!isSanctionError(err)){const said=T(String(err?.message)==='503'?'saveUnsure':'pleaseTryAgain');talkNote(form,said);LT.toast(said)}
      }
    };

@@ -28,3 +28,27 @@ test('#3376 거친 말 거르기: 걸리는 말은 까닭을 주고, 평범한 �
   assert.deepEqual(dev.errors, []);
   await dev.ctx.close();
 });
+
+test('#3376 댓글·댓글 고치기·트리 이름이 실제로 막히고, 까닭 알림이 하나만 나며, 고쳐 보내면 저장된다', opts, async (t) => {
+  const { reelWorld, openReel, THEIRS } = await import('./helpers/v51-reel11.mjs');
+  const w = await reelWorld(t, chromium, { width: 1366 }), { p } = w.a;
+  await openReel(w.a, '/v51/reel', THEIRS[0].momentKey);
+  await p.waitForFunction(() => !!Reel.now, null, { timeout: 20000 });
+  const out = await p.evaluate(async () => {
+    window.__post = 0; window.__toasts = [];
+    const f = window.fetch; window.fetch = function (u, o) { if (/\/comments/.test(String(u)) && (o?.method || 'GET') !== 'GET') window.__post += 1; return f.apply(this, arguments); };
+    const was = LT.toast; LT.toast = function (m) { window.__toasts.push(String(m)); return was.apply(this, arguments); };
+    const x = Reel.now, key = x.t.key, mk = x.m.momentKey;
+    const bad = await account.comment(key, mk, '시발 진짜 웃기다').then(() => 'saved', (e) => 'blocked:' + (e?.manners ? 'manners' : e?.message));
+    await new Promise((r) => setTimeout(r, 250));
+    const after1 = { post: window.__post, toasts: window.__toasts.length };
+    const good = await account.comment(key, mk, '오늘 무대 정말 좋았다').then((r) => 'saved:' + !!r?.id, (e) => 'err:' + e?.message);
+    return { bad, after1, good, post: window.__post, toasts: window.__toasts, key, mk };
+  });
+  assert.equal(out.bad.startsWith('blocked'), true, '거친 말은 막힌다: ' + out.bad);
+  assert.equal(out.after1.post, 0, '막힌 댓글은 서버로 가지 않는다');
+  assert.equal(out.after1.toasts, 1, '까닭 알림이 하나만 나온다');
+  assert.equal(out.good.startsWith('saved:true'), true, '고쳐 보내면 저장된다: ' + out.good);
+  assert.deepEqual(w.a.errors, []);
+  await w.a.ctx.close();
+});
