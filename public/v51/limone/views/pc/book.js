@@ -1,6 +1,6 @@
-// 확정 디자인 v7.12 의 그림책(limone/views/book.js) 그대로. 폭 761px 이상에서만 쓴다(shapes.js). 5.1 은 재생기의 자리 · 메모 저장 · 자판만 이었다.
+// 확정 디자인 v7.12 의 그림책(limone/views/book.js) 그대로. 폭 761px 이상과 휴대폰의 트리 화면에서 쓴다(shapes.js). 5.1 은 재생기의 자리 · 메모 저장 · 자판만 이었다.
 import {esc,mediaSrc} from '/v5/limone/views/kit.js';
-import {mount,dragOrder} from '../common.js';
+import {mount,dragOrder,pocket} from '../common.js';
 import {memoDraft,memoMember,tied} from './keep.js';
 import {busyKeys,put as focusOn} from '../leaf.js';
 const {mood,tints,feelName}=Feel51,warm=m=>{const src=m&&mediaSrc(m,true);if(src)new Image().src=src};
@@ -20,12 +20,12 @@ export function draw(host,tree,o){
  memoMember();
  {const next=o.nextOf,n=tree.items.length;o={...o,nextOf:(i,d)=>next?.(i,d)??(i+d+n)%n}}const own=!!o.onAnniversary;      // own: 메모는 주인만 고친다
  host.leave=()=>{if(host.bookPad)return;host.bookSign='';host.nook=null;host.bookTies?.drop();host.bookTies=null;const room=host.getRootNode().host?.parentNode;if(room)room.dataset.lp=''};
- const sample=!!host.closest('#samples'),closed=!tree.opened&&!sample&&o.mode!=='full',classic=!!o.classic;      // classic: 홈 "한 그루, 여러 모습." 칸(95-12) — 3판의 노랑 표지와 색 책등
+ const sample=!!host.closest('#samples'),ph=pocket(o.mode)&&!sample,closed=!tree.opened&&!sample&&o.mode!=='full',classic=!!o.classic;      // classic: 홈 "한 그루, 여러 모습." 칸(95-12) — 3판의 노랑 표지와 색 책등
  // 같은 책이면 다시 짓지 않는다. 다른 순간으로 갔으면 그 쪽으로 한 장 넘긴다.
- const sign=JSON.stringify([tree.key,tree.title,o.mode,o.from,!!o.onLook,classic,tree.items.map(m=>[m.momentKey,m.id,m.note,m.memo,m.label])]);
+ const sign=JSON.stringify([tree.key,tree.title,o.mode,o.from,!!o.onLook,classic,ph,tree.items.map(m=>[m.momentKey,m.id,m.note,m.memo,m.label,ph?TreePage.find(m.momentKey)?.comments:0])]);
  if(host.bookGo&&host.bookSign===sign&&host.querySelector('.volume')){host.bookGo(o.selected||0);host.bookTell?.();return}
  // 재생기가 사진 자리에 앉아 있던 책을 다시 짓는다(메모 저장 · 책등 차례 바꾸기): 새로 지은 책에도 자리를 둔다. 두지 않으면 재생기가 전체 보기에서 숨은 왼쪽 칸으로 옮겨 가 소리만 난다.
- const sat=o.mode==='full'&&!!host.nook&&host.bookIn===(tree.key||tree.title);
+ const sat=!ph&&o.mode==='full'&&!!host.nook&&host.bookIn===(tree.key||tree.title);
  host.bookSign=sign;host.bookGo=host.bookTell=null;host.nook=null;host.bookTies?.drop();host.bookTies=null;
  mount(host,tree,o,'book',({items,selected,tile,mascot,rows,start,n})=>{
  host.left=i=>{const m=items[i],lines=memoLines(m.memo),t0=(m.ticks||[]).find(k=>k.line===0)?.t??(m.whole?0:m.hit??m.start);
@@ -34,12 +34,16 @@ export function draw(host,tree,o){
  if(o.mode==='full'){const day=ms=>{if(!ms)return '';const d=new Date(ms);return d.getFullYear()+'.'+String(d.getMonth()+1).padStart(2,'0')+'.'+String(d.getDate()).padStart(2,'0')},memoOf=host.left;
   host.left=i=>{const m=items[i],k=mood(m);return (m.vertical?'<div class="bkTall">':'')+'<div class="bkPhoto k'+i%3+(m.vertical?' tall':'')+'">'+tile(i,'',true)+'</div><div class="bkCap"><b>'+esc(m.label||T('nthMoment',i+1))+'</b><em>'+[day(m.at),m.whole?'':stamp(m.start)+' ~ '+stamp(m.end)].filter(Boolean).join(' · ')+'</em><span>'+(k<5?'<i style="--c:'+tints[k]+'">'+esc(Feel51.feelWord(m))+'</i>':'')+'<button class="go" data-go="'+i+'">▶ '+T('thisMoment')+'</button></span></div>'+(m.vertical?'</div>':'')+'<small>'+(i*2+1)+'</small>'};
   host.right=i=>{const to=o.nextOf&&!sample?o.nextOf(i,1):(i+1)%n,nx=items[to];return '<div class="bkNote">'+memoOf(i).replace(/<i class="stick">[^]*$/,'')+'</div>'+(n>1&&to!==i?'<p class="bkNext">'+esc(T('shpNextUp',{t:nx.label||T('nthMoment',to+1)}))+'</p>':'')+'<small>'+(i*2+2)+'</small>'+(n>1?'<button class="turn">'+T('turnThePage')+'</button>':'')}}
+ // 휴대폰의 트리 화면은 디자인 11판처럼 스크랩북 한 장에 영상 · 속마음 · 댓글을 놓는다.
+ if(ph){host.left=()=>'';host.right=i=>{const m=items[i],k=mood(m),can=TreePage.tree?.mine&&!TreePage.tree.mix,d=m.at?new Date(m.at):null,memo=String(m.memo||'').trim(),said=TreePage.find(m.momentKey)?.comments||0,flow=said||can,pad=memo||can?'<div class="scPad'+(memo?'':' none')+'" role="button" tabindex="0" data-mine="'+esc(m.momentKey)+'"><b>'+esc(m.whole?T('fromTheStart2'):stamp(m.start))+'</b><p>'+esc(memo||T('pt_write'))+'</p></div>':said?'':'<div class="scPad none" role="button" tabindex="0" data-say><p>'+esc(T('pt_firstTalk'))+'</p></div>';
+  return '<div class="scr s'+i%3+(m.vertical?' up':'')+(pad?'':' bare')+(flow?'':' mute')+'"><div class="scTop"><div class="scPhoto"><i class="tp a"></i><i class="tp b"></i>'+tile(i,'',true).replace('aria-pressed="false"','aria-pressed="true"')+'</div><div class="scSide">'+(d?'<b class="scDay"><small>'+d.getFullYear()+'</small>'+(d.getMonth()+1)+'.'+d.getDate()+'</b>':'')+(k<5?'<i class="scFeel" style="--c:'+tints[k]+'">'+esc(Feel51.feelWord(m))+'</i>':'')+'<svg class="scDoo" viewBox="0 0 60 120" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M30 26C18 17 15 11 19 7c4-4 9-1 11 4 2-5 7-8 11-4 4 4 1 10-11 19Z"/><path d="M18 52l3 7 8 1-6 5 2 8-7-4-7 4 2-8-6-5 8-1Z"/><path d="M44 82c-6 0-6 8 0 8s6-8 0-8M44 90v14M44 98c4-5 8-5 9-3"/></svg></div></div>'+(pad||'<p class="scCap">'+esc(m.label||'')+'</p>')+'<i class="scFeed" data-feed></i>'+(n>1?'<button class="turn scCurl" aria-label="'+esc(T('turnThePage'))+'"></button>':'')+'<small class="scNo">'+(i+1)+'</small></div>'}}
  return '<div class="volume'+(closed?' closed':'')+'"><div class="left">'+host.left(selected)+'</div><div class="right">'+host.right(selected)+'</div><section class="sheet" hidden></section>'+(closed?'<button class="jacket classic" style="--cov:'+COVER[Number(tree.characterId)||0]+'" aria-label="'+T('openTheBook')+'">'+'<span class="outer">'+mascot+'<b>'+esc(tree.title)+'</b><small>'+T('momentsN',items.length)+'</small></span>'+'<span class="inner"></span></button>':'')+'</div>'+(classic?'<div class="books">'+rows.map((_,i)=>'<button data-pick="'+(start+i)+'" aria-pressed="'+(start+i===selected)+'" style="--h:'+(i*49%360)+'">'+(start+i+1)+'</button>').join('')+'</div>':'<div class="books spines">'+rows.map((m,i)=>'<button data-pick="'+(start+i)+'" aria-pressed="'+(start+i===selected)+'" aria-label="'+T('momentNo',start+i+1)+'" style="--h:'+(i*49%360)+';--tall:'+SPINE[i%10]+'px"><i style="background-image:url(&quot;'+esc(String(mediaSrc(m,false)||'').replace(/["\\()]/g,encodeURIComponent))+'&quot;)"></i><b>'+(start+i+1)+'</b></button>').join('')+'</div>')+(!classic&&!sample&&typeof MemoPages!=='undefined'&&items.some(m=>m.memo)?'<div class="reads"><button data-read="flow">'+esc((Lang.now==='ko'?'속마음만 읽기':T('memoOnly')))+'</button></div>':'')+'<i class="lens" hidden></i>'
 },({move,selected,n,items})=>{
  host.querySelectorAll('[data-read]').forEach(b=>b.onclick=e=>{e.stopPropagation();MemoPages.open(b.dataset.read)});
+ host.classList.toggle('ph11',ph);
  const flipTo=o.mode==='full'&&!sample&&typeof TreePage!=='undefined'?i=>{if(live){live=false;sit(true);o.onPick(i)}else TreePage.show(items[i].momentKey)}:i=>{if(TreePage.tree)TreePage.show(items[i].momentKey);else move(i)};if(o.mode==='full'&&!sample)host.querySelectorAll('.books [data-pick]').forEach(b=>b.onclick=()=>flipTo(+b.dataset.pick));
  const ties=host.bookTies=tied(),vol=host.querySelector('.volume'),L=vol.querySelector('.left'),R=vol.querySelector('.right'),sheet=vol.querySelector('.sheet'),quick=matchMedia('(prefers-reduced-motion:reduce)').matches;
- let live=false,at=selected,base=selected,dir=0,to=0,p=0,moved=false,next=0,fast=false,strips=[],wide=0,last=0;
+ if(ph)sheet.inert=true;let live=false,at=selected,base=selected,dir=0,to=0,p=0,moved=false,next=0,fast=false,strips=[],wide=0,last=0;
  const ahead=()=>{for(const d of [1,-1,2])if(n>1)warm(items[(at+d+n*2)%n])};ahead();
  const ease={soft:t=>1-(1-t)**4,even:t=>t*t*(3-2*t)};
  const run=(from,goal,ms,f,done,e=ease.even)=>{const t0=performance.now(),step=now=>{if(!vol.isConnected)return;const t=Math.min(1,(now-t0)/(quick?1:ms));f(from+(goal-from)*e(t));if(t<1)requestAnimationFrame(step);else done()};requestAnimationFrame(step)};
@@ -53,14 +57,14 @@ export function draw(host,tree,o){
   const up=im.offsetHeight>im.offsetWidth,w=Math.max(up?200:300,im.offsetWidth),h=up?Math.max(200,im.offsetHeight):Math.max(200,w*9/16);seat.style.cssText='left:'+Math.max(4,x-w/2).toFixed(1)+'px;top:'+Math.max(30,y-h/2).toFixed(1)+'px;width:'+w+'px;height:'+h+'px'};
  const large=v=>{const room=host.getRootNode().host?.parentNode;if(room)room.dataset.lp=v?'large':'';seat.classList.toggle('large',v);if(v){const h=Math.min(canvas.clientHeight-74,(canvas.clientWidth-60)*9/16);seat.style.setProperty('--big',Math.round(h)+'px')}dim.hidden=!v;grow.textContent=T(v?'close':'bookBig')};
  // 볼 수 없는 영상의 쪽에서는 자리만 숨긴다(자리는 남긴다): 다음 순간으로 넘어가 이어 틀 때 숨은 왼쪽 칸이 아니라 여기서 튼다.
- function sit(v){if(o.mode!=='full'||sample)return;const show=v&&!items[at]?.out;seat.hidden=!show;host.nook=v?slot:null;if(show)place();else large(false)}
+ function sit(v){if(ph||o.mode!=='full'||sample)return;const show=v&&!items[at]?.out;seat.hidden=!show;host.nook=v?slot:null;if(show)place();else large(false)}
  const leaveSeat=()=>{if(host.nook&&!seat.hidden){live=TreePage.playing;TreePage.rest();seat.hidden=true}};
  // 57-2: 큰 메모장이 이 자리를 덮는 동안에는 멈춰 두고, 닫으면 덮기 전의 순간과 위치에서 사진 자리로 돌아와 이어 튼다.
  const padCover=()=>{if(host.bookPad)return;host.bookPad=true;host.padWas=TreePage.playing;host.padAt=TreePage.time;host.padKey=TreePage.now?.momentKey||items[at]?.momentKey;if(host.padWas)TreePage.rest();seat.hidden=true;large(false)};
  const padRestore=()=>{if(!host.bookPad)return;host.bookPad=false;const was=host.padWas;host.padWas=false;const key=TreePage.now?.momentKey||items[at]?.momentKey,c=items.find(x=>x.momentKey===key)||items[at];if(!c||c.out||!seat.isConnected)return;seat.hidden=false;host.nook=slot;live=was;place();if(was)TreePage.playAt(key,key===host.padKey?host.padAt:null)};
- host.padCover=padCover;host.padRestore=padRestore;if(host.padWas===undefined)host.padWas=false;
+ host.padCover=ph?null:padCover;host.padRestore=ph?null:padRestore;if(host.padWas===undefined)host.padWas=false;
  const start=i=>{if(o.mode==='full')sit(!items[i]?.out);o.onPick(i)};      // 볼 수 없는 영상을 눌렀으면 전처럼 자리를 두지 않는다(가운데 창이 알려 준다)
- if(o.mode==='full'&&!sample)host.querySelectorAll('.bkPhoto .node').forEach(b=>b.onclick=null);
+ if(o.mode==='full'&&!sample)host.querySelectorAll('.bkPhoto .node,.scPhoto .node').forEach(b=>b.onclick=null);
  // 소리 단추: 소리 크기가 0 이거나 소리 없이 도는 중(저절로 시작한 재생)이면 [소리 켜기]
  const silent=()=>!Volume.now||!!TreePage.quiet,tell=()=>{if(!seat.isConnected){document.removeEventListener('ltvolume',tell);return}vox.textContent=T(silent()?'soundOn':'mute')};let loud=100;
  vox.onclick=()=>{if(silent()){if(!Volume.now)Volume.set(loud);TreePage.hear?.();tell()}else{loud=Volume.now;Volume.set(0)}};ties.on(document,'ltvolume',tell);tell();large(false);host.bookTell=tell;
@@ -76,7 +80,7 @@ export function draw(host,tree,o){
  });
  host.lit=()=>{queueMicrotask(tell);settle()};if(sat)sit(true);
  // 들어오면 그 자리에서 바로 돈다 — 저절로 시작하는 재생이라 소리 없이(앞서 소리를 켰어도). 움직임 줄이기 · 데이터 절약에서는 누를 때까지 기다린다.
- if(o.mode==='full'&&!sample&&TreePage.tree){const key=tree.key||tree.title;if(host.bookIn!==key){host.bookIn=key;const saver=quick||navigator.connection?.saveData||matchMedia('(prefers-reduced-data: reduce)').matches;if(!saver)setTimeout(()=>{if(vol.isConnected&&!host.bookPad&&sheet.hidden&&!host.nook&&!TreePage.playing&&!items[at]?.out){sit(true);TreePage.play(items[at].momentKey,true)}},420)}}else host.bookIn='';
+ if(!ph&&o.mode==='full'&&!sample&&TreePage.tree){const key=tree.key||tree.title;if(host.bookIn!==key){host.bookIn=key;const saver=quick||navigator.connection?.saveData||matchMedia('(prefers-reduced-data: reduce)').matches;if(!saver)setTimeout(()=>{if(vol.isConnected&&!host.bookPad&&sheet.hidden&&!host.nook&&!TreePage.playing&&!items[at]?.out){sit(true);TreePage.play(items[at].momentKey,true)}},420)}}else host.bookIn='';
  // 연필: 종이 위에서 바로 고친다. 바깥을 누르면 남고 Esc 는 그만둔다.
  function write(pad){
   const m=items[at];
@@ -103,7 +107,7 @@ export function draw(host,tree,o){
   t.onblur=()=>done(true);t.onkeydown=e=>{e.stopPropagation();if(e.key==='Escape'&&!e.isComposing){e.preventDefault();done(false)}};t.onpointerdown=e=>e.stopPropagation()
  }
  // 다시 쓴 면에 있던 초점은 [한 장 넘기기]로 옮겨 둔다.
- let kept=false;const inside=()=>{const a=host.getRootNode().activeElement;kept||=!!a&&(L.contains(a)||R.contains(a))},refocus=()=>{if(kept)focusOn(R.querySelector('.turn')||L.querySelector('[data-go]')||R.querySelector('[data-go]'));kept=false};
+ let kept=false;const inside=()=>{const a=host.getRootNode().activeElement;kept||=!!a&&(L.contains(a)||R.contains(a))},refocus=()=>{if(kept)focusOn(R.querySelector('.turn')||L.querySelector('[data-go]')||R.querySelector('[data-go]')||R.querySelector('.scPhoto .node'));kept=false};
  // 글줄만 바꿔 누른 단추와 초점을 그대로 둔다. 다른 순간이나 새로 지은 책에는 손대지 않는다.
  function paper(m,text){
   m.memo=text;
@@ -117,7 +121,7 @@ export function draw(host,tree,o){
    pen.before(p)
   }
  }
- host.onkeydown=e=>{const d={ArrowLeft:-1,ArrowRight:1}[e.key];if(!d||busyKeys(e)||e.altKey||e.ctrlKey||e.metaKey||vol.classList.contains('closed')&&!e.shiftKey)return;e.preventDefault();e.stopPropagation();
+ host.onkeydown=e=>{if(ph&&['Enter',' '].includes(e.key)&&e.target.closest('[data-mine],[data-say]')){e.preventDefault();e.stopPropagation();e.target.closest('[data-mine],[data-say]').click();return}const d={ArrowLeft:-1,ArrowRight:1}[e.key];if(!d||busyKeys(e)||e.altKey||e.ctrlKey||e.metaKey||vol.classList.contains('closed')&&!e.shiftKey)return;e.preventDefault();e.stopPropagation();
   const spine=e.target.closest?.('.books [data-pick]');      // 책등에서 Shift + ← → 는 차례를 옮긴다
   if(e.shiftKey&&spine&&o.onOrder){const i=+spine.dataset.pick,j=i+d;if(j<0||j>=n)return;const keys=items.map(m=>m.momentKey);[keys[i],keys[j]]=[keys[j],keys[i]];o.onOrder(keys);focusOn(host.querySelector('.books [data-pick="'+j+'"]'));return}
   if(!vol.classList.contains('closed'))turn(d)};
@@ -136,7 +140,7 @@ export function draw(host,tree,o){
  function begin(d,goal=hop(d)){
   inside();
   // 두 쪽의 폭과 여백을 잰 그대로 종이에 옮긴다.
-  dir=d;to=goal;if(o.mode==='full'&&!sample&&typeof TreePage!=='undefined')leaveSeat();o.hold(true);glass.hidden=true;const rs=getComputedStyle(R),ls=getComputedStyle(L),same=(s,left)=>'width:'+wide+'px;padding:'+[s.paddingTop,s.paddingRight,s.paddingBottom,s.paddingLeft].join(' ')+';left:'+left+'px';wide=parseFloat(rs.width);const sw=wide/N,face=d>0?host.right(at):host.right(to),back=d>0?host.left(to):host.left(at);
+  dir=d;to=goal;if(o.mode==='full'&&!sample&&typeof TreePage!=='undefined'){if(ph){live=live||TreePage.playing;TreePage.rest()}else leaveSeat()}o.hold(true);glass.hidden=true;const rs=getComputedStyle(R),ls=getComputedStyle(L),same=(s,left)=>'width:'+wide+'px;padding:'+[s.paddingTop,s.paddingRight,s.paddingBottom,s.paddingLeft].join(' ')+';left:'+left+'px';wide=parseFloat(rs.width);const sw=wide/N,face=d>0?host.right(at):host.right(to),back=d>0?host.left(to):host.left(at);
   strips=Array.from({length:N},(_,i)=>{
    const s=document.createElement('div');s.className='strip';s.style.width=sw+1.4+'px';
    s.innerHTML='<div class="side"><div class="page r" style="'+same(rs,-i*sw)+'">'+clean(face)+'</div></div><div class="side back"><div class="page l" style="'+same(ls,1.4-(wide-(i+1)*sw))+'">'+clean(back)+'</div></div>';return s
@@ -159,25 +163,25 @@ export function draw(host,tree,o){
  }
  // 폰: 한 면씩 본다. 왼쪽 면(메모) → 오른쪽 면(썸네일) → 다음 순간의 왼쪽 면. 밀거나 [넘기기] 로 넘긴다.
  const hop=d=>o.nextOf&&!sample?o.nextOf(at,d):(at+d+n)%n;
- const single=()=>!sample&&matchMedia('(max-width:760px)').matches;let face='L';
+ const single=()=>!ph&&!sample&&matchMedia('(max-width:760px)').matches;let face='L';
  const fill=()=>{inside();L.innerHTML=host.left(at);R.innerHTML=host.right(at);arm();ahead();lit();if(at!==base){base=at;flipTo(at)}};
- const show=(d=0)=>{vol.toggleAttribute('data-single',single());vol.dataset.face=face;if(d&&!quick)(face==='L'?L:R).animate([{transform:'translateX('+d*26+'%)',opacity:.25},{transform:'none',opacity:1}],{duration:220,easing:'ease-out'})};
+ const show=(d=0)=>{vol.toggleAttribute('data-single',single());if(ph)delete vol.dataset.face;else vol.dataset.face=face;if(d&&!quick)(face==='L'?L:R).animate([{transform:'translateX('+d*26+'%)',opacity:.25},{transform:'none',opacity:1}],{duration:220,easing:'ease-out'})};
  function step(d){
   if(d>0){if(face==='L')face='R';else{at=hop(1);face='L';fill()}}
   else if(face==='R')face='L';else{at=hop(-1);face='R';fill()}
   show(d)
  }
  show();ties.query('(max-width:760px)',()=>{if(vol.isConnected)show()});
- const turn=d=>{if(single()){step(d);return}if(!sheet.hidden){next=d;return}begin(d);end(true,600)};
+ const turn=d=>{if(ph&&n<2)return;if(single()){step(d);return}if(!sheet.hidden){next=d;return}begin(d);end(true,600)};
  const lit=()=>host.querySelectorAll('.books [data-pick]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.pick===at));
  // 밖에서 다른 순간으로 갔다(이어 보기 · 책장 · ‹ ›).
  host.bookGo=i=>{
   if(i===base)return;base=i;if(i===at)return;
-  if(vol.classList.contains('closed')||!sheet.hidden||quick||single()){inside();at=i;L.innerHTML=host.left(at);R.innerHTML=host.right(at);lit();arm();ahead();settle();return}
+  if(vol.classList.contains('closed')||!sheet.hidden||quick||single()||ph){inside();at=i;L.innerHTML=host.left(at);R.innerHTML=host.right(at);lit();arm();ahead();settle();return}
   begin(i>at?1:-1,i);end(true,600);host.querySelectorAll('.books [data-pick]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.pick===i));settle()
  };
  vol.onpointerdown=e=>{
-  if(e.button||n<2||!sheet.hidden||e.target.closest('.slip,.turn,.jacket,.pen,.bkWrite,[data-go]'))return;
+  if(e.button||n<2||!sheet.hidden||e.target.closest('.slip,.turn,.jacket,.pen,.bkWrite,[data-go],[data-mine],[data-say]'))return;
   const x0=e.clientX,y0=e.clientY,long=Math.min(260,R.offsetWidth*1.15);let last=x0,when=e.timeStamp,speed=0;moved=false;
   if(single()){vol.onpointerup=vol.onpointercancel=v=>{vol.onpointerup=vol.onpointercancel=null;const dx=v.clientX-x0;if(v.type==='pointerup'&&Math.abs(dx)>36&&Math.abs(dx)>Math.abs(v.clientY-y0)){moved=true;step(dx<0?1:-1);setTimeout(()=>{moved=false},60)}};return}
   // 사진을 길게 누르고 있는 동안만 돋보기. 떼면 바로 사라진다.
@@ -192,7 +196,7 @@ export function draw(host,tree,o){
  };
  vol.addEventListener('click',e=>{if(moved){e.stopPropagation();moved=false}},true);
  // [▶ 이 순간] · 연필(넘긴 뒤 새로 그린 면에서도 듣는다)
- vol.addEventListener('click',e=>{const g=e.target.closest('[data-go]'),p=e.target.closest('[data-pen]'),f=o.mode==='full'&&e.target.closest('.bkPhoto .node');if(f){e.stopPropagation();start(+f.dataset.pick)}else if(g){e.stopPropagation();start(+g.dataset.go)}else if(p){e.stopPropagation();if(typeof NoteWide==='object'&&typeof NoteWide.openPad==='function'&&TreeWide.on())NoteWide.openPad(items[at].momentKey);else write(p.closest('.pad'))}});
+ vol.addEventListener('click',e=>{const g=e.target.closest('[data-go]'),p=e.target.closest('[data-pen]'),f=o.mode==='full'&&e.target.closest('.bkPhoto .node,.scPhoto .node');if(ph&&e.target.closest('[data-mine],[data-say]')){e.stopPropagation();const b=e.target.closest('[data-mine]');if(b)globalThis.Pocket51?.memo();else globalThis.Pocket51?.say();return}if(f){e.stopPropagation();start(+f.dataset.pick)}else if(g){e.stopPropagation();start(+g.dataset.go)}else if(p){e.stopPropagation();if(typeof NoteWide==='object'&&typeof NoteWide.openPad==='function'&&TreeWide.on())NoteWide.openPad(items[at].momentKey);else write(p.closest('.pad'))}});
  function arm(){
   refocus();
   const b=R.querySelector('.turn');if(!b)return;

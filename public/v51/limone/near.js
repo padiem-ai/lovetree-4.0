@@ -9,7 +9,7 @@ import {sheet} from '/v5/limone/shapes.js';
 document.adoptedStyleSheets=[...document.adoptedStyleSheets,await sheet('/v51/limone/near.css')];
 const {el,button}=LT,saver=()=>!!navigator.connection?.saveData,still=()=>matchMedia('(prefers-reduced-motion:reduce)').matches||saver(),narrow=()=>innerWidth<=760;
 const from=()=>{try{sessionStorage.setItem('lt72.vipFrom','/v51/play?c=cam')}catch{}};
-const seat=(v,ball,inside)=>{from();location.assign('/v51/vip/'+(v?'?v='+v+(inside?'&hall=1':''):ball?'?list=sport':'?list=1'))},dance=()=>{from();location.assign('/v51/dance/')};
+const seat=(v,ball,inside)=>{from();location.assign('/v51/vip/'+(v?'?v='+v+(inside?'&hall=1':''):ball?'?list=sport':'?list=1'))},dance=()=>{from();location.assign('/v51/dance/')},danceAdd=()=>{from();location.assign('/v51/dance/?add=1')};
 // 큰 사진이 없는 영상은 위아래 검은 띠가 없는 중간 크기로
 const photo=(img,v)=>{const low='https://i.ytimg.com/vi/'+v+'/mqdefault.jpg';img.alt='';img.decoding='async';img.onload=()=>{if(img.naturalWidth<200&&img.src!==low)img.src=low;else img.classList.add('in')};img.onerror=()=>{if(img.src!==low)img.src=low};img.src='https://i.ytimg.com/vi/'+v+'/maxresdefault.jpg'};
 let ytP=null;const api=()=>ytP||(ytP=new Promise(ok=>{if(window.YT?.Player)return ok();const was=window.onYouTubeIframeAPIReady;window.onYouTubeIframeAPIReady=()=>{was?.();ok()};if(!document.querySelector('script[src*="iframe_api"]')){const s=document.createElement('script');s.src='https://www.youtube.com/iframe_api';document.head.append(s)}}));
@@ -91,7 +91,7 @@ function lines(){
   let on=true;const tell=v=>show.contentWindow?.postMessage({tour:'hold',on:v},location.origin);
   const eye=setInterval(()=>{if(!stage.isConnected){clearInterval(eye);return}const v=!document.hidden&&stage.getClientRects().length>0&&!document.querySelector('dialog[open]');if(v!==on){on=v;tell(!v)}},400);
   const again=e=>{if(!stage.isConnected){removeEventListener('message',again);return}if(e.source===show.contentWindow&&e.origin===location.origin&&e.data?.tour==='skip')show.remove()};addEventListener('message',again)}
- name.append(el('b','',NW('dance')),el('span','',NW('danceSay')));act.append(button('nrGo',NW('danceGo'),dance));foot.append(el('i','nrLine'),name,act);
+ name.append(el('b','',NW('dance')),el('span','',NW('danceSay')));act.append(button('nrMore',NW('danceGo'),dance),button('nrGo',NW('danceAdd'),danceAdd));foot.append(el('i','nrLine'),name,act);
  const room=k=>button('',NW(k),()=>{try{localStorage.setItem('lt72.dance.room',JSON.stringify(k))}catch{}dance()});
  s.append(bar9(NW('room'),[...['wood','tv','arena','club'].map(room),button('nrAsk',NW('line'),()=>{from();location.assign('/v51/vip/?list=1&who='+encodeURIComponent('@연습'))})],finder(NW('findDance'),q=>LT.go('/find?q='+encodeURIComponent(NW('danceQ',{q}))))),stage,foot);return s
 }

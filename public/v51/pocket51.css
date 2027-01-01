@@ -64,6 +64,14 @@ html[data-back=soft] #pkCine{background:color-mix(in srgb,var(--bg) 62%,transpar
 #treePage.pkInn:is([data-pkkind=lp],[data-pkkind=wall]) #pkCine .pcMemo:not(.stick,.sub){font-size:16.5px;line-height:1.32;max-height:64px}
 #treePage.pkInn:is([data-pkkind=lp],[data-pkkind=wall]) #pkCine.up .pcMemo:not(.stick,.sub){max-height:44px}
 #pkCine .pcMemo.both{font-size:15.5px;line-height:1.36}#pkCine .pcMemo.none{background:#fffdf4e8 border-box;color:#6b6350;font-weight:640}#pkCine .pcMemo:not(.none)::after{content:"";position:absolute;right:17px;top:50%;width:9px;height:9px;margin-top:-4px;border:solid currentColor;border-width:0 2.2px 2.2px 0;rotate:45deg;opacity:.65}#pkCine.up .pcMemo{-webkit-line-clamp:1;max-height:44px}#pkCine.opened .pcMemo{visibility:hidden}#pkCine.fly .pcMemo{translate:0 26px}
+/* 디자인 11판 이야기의 모양 단추와 붙여 둔 쪽지. 보이는 32px 단추는 위아래 6px도 눌린다. */
+#pkCine .pcView{left:134px;gap:6px;padding:0 13px 0 10px;max-width:calc(100% - 228px)}#pkCine .pcView[hidden]{display:none}#pkCine .pcView .pvIc{display:grid;width:19px;height:19px;margin:0 0 0 3px;border-radius:0;background:none;box-shadow:none}#pkCine .pcView .pvIc svg{width:19px;height:19px}#pkCine .pcView span{overflow:hidden;text-overflow:ellipsis}
+/* 제품의 재생 조절 줄은 그대로 둔다. 접힌 44px 단추 오른쪽의 빈자리로만 비킨다. */
+#pkCine:has(#playbar.folded:not([hidden])) .pcView{left:calc(50% + 24px);max-width:calc(50% - 91px)}#pkCine:has(#playbar:not(.folded):not([hidden])) .pcView{visibility:hidden}
+@media(max-width:370px){#pkCine:has(#playbar.folded:not([hidden])) .pcView{padding-inline:8px}}
+@media(max-width:340px){#pkCine:has(#playbar.folded:not([hidden])) .pcView{padding-inline:4px;gap:2px;font-size:12px}#pkCine .pcView .pvIc{width:16px;height:16px;margin:0}#pkCine .pcView .pvIc svg{width:16px;height:16px}#pkCine .pcView span{white-space:normal;overflow-wrap:anywhere;line-height:1.1;text-align:center;overflow:visible}}
+
+#pkCine .pcMemo.stick{left:20px;right:auto;width:auto;max-width:68%;min-width:132px;max-height:none;padding:14px 38px 11px 15px;border:0;border-radius:2px 2px 14px 2px;rotate:-1.6deg;font-size:15.5px;line-height:1.36;overflow:visible;display:block}#pkCine .pcMemo.stick::before{content:"";position:absolute;left:50%;top:-9px;width:58px;height:18px;translate:-50% 0;rotate:2deg;background:#ffffff9e;box-shadow:0 1px 3px #0002}#pkCine .pcMemo.stick:not(.none)::after{margin-top:-8px}
 #pkMemo{position:absolute;z-index:2;left:12px;right:12px;top:calc(var(--py) + 5px);max-height:calc(100% - var(--py) - 11px);display:flex;flex-direction:column;border-radius:16px;overflow:hidden;background:#ffe98f;color:#2b2613;box-shadow:0 8px 22px #0004}#pkMemo[hidden]{display:none}#pkMemo .mkTop{flex:none;display:flex;align-items:center;gap:2px;padding:4px 6px 0 16px}#pkMemo .mkTop b{flex:1;font-size:15px;font-weight:800;letter-spacing:-.045em}#pkMemo .mkTop button{display:grid;place-items:center;width:44px;height:44px}#pkMemo .mkTop svg{width:21px;height:21px}#pkMemo p{flex:0 1 auto;min-height:44px;margin:0;padding:4px 18px 14px;overflow-y:auto;font-size:17.5px;font-weight:680;line-height:29px;letter-spacing:-.045em;white-space:pre-wrap;overflow-wrap:anywhere;word-break:keep-all;touch-action:pan-y}
 /* LP: 카드 뒤에서 판이 돈다 */
 #treePage.pkInn[data-pkkind=lp]:not(.pkFull) #pkCard:not(.off)::before{content:"";position:absolute;z-index:-1;left:50%;top:-38px;height:min(calc(100% + 26px),330px);aspect-ratio:1;transform:translateX(-50%);border-radius:50%;background:radial-gradient(circle,#ff8fb4 0 13%,#0000 13.5%),repeating-radial-gradient(circle,#2b2529 0 2px,#3a3237 2px 4px);animation:pkSpin 5.6s linear infinite}#treePage.pkInn[data-pkkind=lp]:not(.pkFull) #pkCard:not(.off)::after{content:"";position:absolute;z-index:-1;inset:0;border-radius:inherit;background:#111;box-shadow:inherit}#treePage.pkCine{--lpNow:0}      /* 도는 판은 재생기 뒤에만 있다. 검은 바탕이 판과 재생기 사이에 선다 */
@@ -196,8 +204,11 @@ html body #treePage#treePage:is(.pkInn,.pocket) #treeTop#treeTop #treeName:not([
 #pkNote footer .mkShapes button[aria-pressed=true]{background:color-mix(in srgb,var(--pi) 16%,#0000)!important}
 #pkNote footer .pkWide{width:38px;padding:0;display:grid;place-items:center}
 #pkNote .pkWide svg{width:18px;height:18px}
-#pkMemo .mkTop{flex-wrap:nowrap;gap:3px}
-#pkMemo .mkShapes{gap:3px}
+#pkMemo#pkMemo:not([hidden]){z-index:5;top:calc(var(--py) + 5px);max-height:calc(100% - var(--py) - 10px);background:linear-gradient(var(--card),var(--card)),var(--bg);color:var(--ink);--lh:25px;overflow:auto;padding-bottom:10px;box-sizing:border-box;box-shadow:0 8px 26px #0006}
+#pkMemo .mkTop{flex-wrap:nowrap;gap:6px;padding:7px 8px 0 9px}
+#pkMemo .mkShapes{gap:4px;min-width:0;flex:1 1 auto;height:44px;padding:4px 2px;margin-block:-3px;box-sizing:border-box;overflow-x:auto;scrollbar-width:none;touch-action:pan-x}
+#pkMemo :is(.mkTop>button,.mkShapes button,.rmSw,.rmAll){position:relative;flex:none}#pkMemo :is(.mkTop>button,.mkShapes button,.rmSw,.rmAll)::after{content:"";position:absolute;inset:-3px}
+#pkMemo .mkShapes button::after{inset:-4px -2px}#pkMemo .rmSw::after{inset:-7px}#pkMemo .rmAll::after{inset:-7px 0}
 #pkMemo .mkShapes button{display:flex!important;justify-content:center;align-items:center;gap:5px;width:40px!important;height:36px!important;border-radius:18px!important}
 #pkMemo .mkShapes svg{flex:none;width:20px;height:20px}
 #pkMemo .mkShapes button[aria-pressed=true]{width:auto!important;padding:0 12px 0 10px!important;background:var(--lemon)!important;color:var(--on)!important}
@@ -205,7 +216,7 @@ html body #treePage#treePage:is(.pkInn,.pocket) #treeTop#treeTop #treeName:not([
 #pkMemo .mkTop>button{display:grid;place-items:center;width:38px;height:38px;margin:0;padding:0;border:0;border-radius:50%;background:none;color:inherit;font-size:17px;font-weight:700}#pkMemo .mkTop>button:first-of-type{margin-left:auto}
 #pkMemo .mkTop svg{width:20px;height:20px}
 #pkMemo .mkIn{padding:0;margin:0}
-#pkMemo .rmKinds{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;gap:8px;margin:0;padding:8px 12px 8px}
+#pkMemo .rmKinds{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;touch-action:pan-x;gap:14px;margin:0;padding:8px 12px 8px}#pkMemo .rmSw[aria-pressed=true]{box-shadow:0 0 0 2px var(--card),0 0 0 4px var(--ink)}
 #pkMemo .rmSw{width:30px!important;height:30px!important}#pkMemo .rmSw:is([data-view=sub],[data-view=tv]){width:36px!important}
 #pkMemo .rmAll{flex:none;height:30px;padding:0 11px!important}
 #pkMemo .mkPaper:not(.mkSub){margin:0 12px;border-radius:3px 3px 14px 3px;overflow:hidden;background-color:var(--pp,#ffe98f);background-image:var(--pg,none);background-size:var(--pz,auto);color:var(--pi,#2b2613)}
@@ -214,6 +225,7 @@ html body #treePage#treePage:is(.pkInn,.pocket) #treeTop#treeTop #treeName:not([
 #pkMemo .mkSub{width:auto;margin:2px 12px 0}
 .pcMemo.mkSub:not([hidden]){display:grid;width:calc(100% - 28px);min-height:46px;margin:0;-webkit-text-stroke:0;text-shadow:none}
 .pcMemo.mkSub[data-view=sub]:not([hidden]){background:#0b0912!important;padding:0 10px;border-radius:12px;box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--g2) 85%,#0000),0 5px 18px color-mix(in srgb,var(--g2) 30%,#0000)}
+#pkMemo .tTime{display:inline-grid;place-items:center;min-width:44px;height:44px;padding:0;margin:0 6px 0 0;border:0;background:none;vertical-align:middle;cursor:pointer;font-size:13.5px;font-weight:760;font-variant-numeric:tabular-nums}#pkMemo .tTime span{display:block;min-width:44px;height:26px;padding:0 9px;box-sizing:border-box;border-radius:13px;background:#2b2410;color:#fff6d2;line-height:26px}
 #pkCine.opened #playbar{display:none!important}
 
 /* #3376 11판의 한 줄 높이. 있던 떼기/서랍은 옆으로 굴려 쓰고 [다 썼어요]는 화면 안에 둔다. 키보드·낮은 화면·눕힌 화면은 전 배치 그대로. */
@@ -223,3 +235,6 @@ html body #treePage#treePage:is(.pkInn,.pocket) #treeTop#treeTop #treeName:not([
  #treePage.pocket.pkPad:not(.pkType) #pkNote .pkNoteTools{display:flex;flex:1 1 0;min-width:0;align-items:center;gap:4px;overflow-x:auto;scrollbar-width:none;margin-block:-3px;padding-block:3px}
  #treePage.pocket.pkPad:not(.pkType) #pkNote .pkNoteTools>.mkShapes{flex:none}
 }
+
+/* 11판 속마음: 크게 쓰기는 가벼운 단추, 다 썼어요는 진한 단추. */
+@media(max-width:760px){#treePage.pocket #pkNote#pkNote footer .pkWide{background:color-mix(in srgb,var(--pi,#2b2718) 11%,transparent);color:inherit}}

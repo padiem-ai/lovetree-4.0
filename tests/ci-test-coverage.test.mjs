@@ -347,11 +347,11 @@ test('작은 4.1 워크플로 둘은 5 화면 시험 묶음 파일이나 5 전�
   assert.equal(covered(['!server/v5-*.js'], 'server/a.js'), false);
 });
 
-test('v5 화면 시험 묶음 스물여덟: 워크플로는 묶음 번호만 넘기고, 있는 시험 파일이 모두 꼭 한 묶음에서 돈다', () => {
+test('v5 화면 시험 묶음 서른: 워크플로는 묶음 번호만 넘기고, 있는 시험 파일이 모두 꼭 한 묶음에서 돈다', () => {
   const read = rel => readFileSync(new URL('../' + rel, import.meta.url), 'utf8');
   const text = read('.github/workflows/v5-server-2840.yml').replace(/\r\n/g, '\n');
   const jobs = text.slice(text.indexOf('\njobs:\n')).split(/\n(?=  [\w-]+:\n)/).slice(1);
-  assert.equal(jobs.length, 28, '묶음 스물여덟');
+  assert.equal(jobs.length, 30, '묶음 서른');
   assert.deepEqual(jobs.map(job => job.match(/\n    name: (.+)\n/)[1]), jobs.map((_, i) => i ? ' ' + (i + 1) : '').map(n => '러브트리 5 서버 연결 화면' + n), '쓰던 검사 이름을 지킨다');
   const table = readTable(), files = testFiles(), plan = planBatches(table, files);
   assert.equal(table.batches, jobs.length, '표의 묶음 수와 워크플로의 잡 수가 같다');
@@ -375,6 +375,10 @@ test('v5 화면 시험 묶음 스물여덟: 워크플로는 묶음 번호만 넘
   // 묶음: 있는 시험 파일이 모두 꼭 한 번씩 돈다. 빈 묶음은 없다.
   assert.ok(files.length >= 6);
   assert.deepEqual(plan.batches.flat().sort(), files, '빠지거나 두 번 도는 파일 없음');
+  // 함께 돌리면 긴 트리 시험이 7분을 넘기므로 세 갈래는 서로 다른 묶음에서 돈다.
+  const longTrees = ['tree-b', 'tree-b-keys', 'treewide'].map(name => plan.batches.findIndex(list => list.includes('tests/v5-server-browser-2840-' + name + '.test.mjs')));
+  assert.ok(longTrees.every(index => index >= 0));
+  assert.equal(new Set(longTrees).size, longTrees.length, '긴 트리 시험은 서로 다른 묶음');
   for (let number = 1; number <= jobs.length; number += 1) {
     assert.deepEqual(batchFiles(number), plan.batches[number - 1]);
     assert.ok(batchFiles(number).length > 0, '묶음 ' + number + ' 에 돌릴 시험이 있다');

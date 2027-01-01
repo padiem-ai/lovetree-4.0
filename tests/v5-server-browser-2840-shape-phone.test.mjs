@@ -54,7 +54,7 @@ const leafSaved = async (server, name) => (await serverTrees(server)).find((t) =
 const leafFace = (p) => p.evaluate(() => { const v = document.getElementById('treeShape').lime.el.querySelector('.volume'); return [TreePage.at, v.dataset.face, v.hasAttribute('data-single')]; });
 const leafFaceIs = (p, at, face) => leafUntil(p, ([at, face]) => TreePage.at === at && document.getElementById('treeShape').lime.el.querySelector('.volume').dataset.face === face, [at, face]);
 
-test('#3063 5.1 그림책 390: 펼친 채 열리고, 한 면씩 넘겨도 영상이 나오지 않으며, 책등을 길게 눌러 순서를 바꾼다', opts(60000), async (t) => {
+test('#3063 5.1 그림책 390: 펼친 한 장을 넘겨도 영상이 나오지 않으며, 아래 순간 줄을 길게 눌러 순서를 바꾼다', opts(60000), async (t) => {
   const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: PHONE }), { p } = dev, L = (s) => leafIn(p, s), drag = await finger(dev);
   const key = await leafSave(p, '그림책 시험', LEAF_MOMENTS(5));
   // 4.x 에서 가지를 친 트리: 뒤의 셋이 첫 순간에서 갈라져 나온다.
@@ -66,48 +66,53 @@ test('#3063 5.1 그림책 390: 펼친 채 열리고, 한 면씩 넘겨도 영상
   }, key);
   await leafOpen(dev, key);
   assert.equal(await L('.jacket').count(), 0, '휴대폰(디자인 11판)은 화면 가득 펼친 책으로 연다');
-  // 휴대폰은 한 면씩 본다: 글 면 → 사진 면 → 다음 순간의 글 면. [한 장 넘기기]는 두 면일 때의 단추라 없고, 책 옆의 › 로 넘긴다.
-  await L('.pbSide.go').focus();
-  assert.deepEqual(await leafFace(p), [0, 'L', true], '펼치면 첫 순간의 글 면이고 한 면씩 본다');
-  assert.deepEqual([await L('.pbTurn').first().isVisible(), await L('.pbSide').count(), await L('.pbGo').first().isVisible()], [false, 2, true], '[한 장 넘기기]는 없고 책 옆에 ‹ › 가 있다. 화면 가득한 책에는 [이 순간]이 바로 보인다');
-  // 글쇠 ← →
-  await p.keyboard.press('ArrowRight'); await leafFaceIs(p, 0, 'R');
+  // 디자인 11판은 글과 사진을 한 장에 놓는다. 책등 대신 아래 순간 줄이 차례를 맡는다.
+  await leafIn(p, '.ph11 .scr').waitFor();
+  const page = async (i) => leafUntil(p, (i) => TreePage.at === i && document.getElementById('treeShape').lime.el.querySelector('.scNo')?.textContent === String(i + 1) && document.getElementById('treeShape').lime.el.querySelector('.sheet').hidden, i);
+  await L('.scCurl').focus();
+  assert.equal(await L('.volume>.left').isVisible(), false, '펼치면 한 장에 글과 사진이 함께 있다');
+  assert.deepEqual([await L('.books.spines').isVisible(), await L('.scPhoto .node').isVisible(), await L('.scCurl').isVisible()], [false, true, true], '책등은 아래 순간 줄로 대신하며 모퉁이로 넘긴다');
+  // 글쇠 ← → : 한 장씩 넘기되 사진을 누르기 전에는 영상이 나오지 않는다.
+  await p.keyboard.press('ArrowRight'); await page(1);
   let now = await leafNow(p);
   assert.deepEqual([now.on, now.frames], [false, 0], '넘기기만으로는 영상이 나오지 않는다');
   assert.ok(now.focus, '넘긴 뒤에도 초점이 책 안에 있다');
-  await p.keyboard.press('ArrowRight'); await leafFaceIs(p, 1, 'L');
-  await p.keyboard.press('ArrowLeft'); await leafFaceIs(p, 0, 'R');
-  // 손가락으로 밀어도 한 면씩 넘어간다.
-  const vol = await L('.volume').boundingBox(), mid = vol.y + vol.height / 2, near = vol.x + vol.width * .25, far = vol.x + vol.width * .75;
-  await drag({ x: far, y: mid }, { x: near, y: mid }); await leafFaceIs(p, 1, 'L');
-  await drag({ x: near, y: mid }, { x: far, y: mid }); await leafFaceIs(p, 0, 'R');
+  await p.keyboard.press('ArrowRight'); await page(2);
+  await p.keyboard.press('ArrowLeft'); await page(1);
+  // 실제로 손가락으로 밀어도 한 장씩 넘어간다.
+  const r = await L('.scPhoto .node').boundingBox(), mid = r.y + r.height / 2, near = r.x + r.width * .25, far = r.x + r.width * .75;
+  await drag({ x: far, y: mid }, { x: near, y: mid }); await page(2);
+  await drag({ x: near, y: mid }, { x: far, y: mid }); await page(1);
   now = await leafNow(p);
   assert.deepEqual([now.on, now.frames], [false, 0], '밀어 넘겨도 영상이 나오지 않는다');
-  await p.waitForTimeout(150);      // 민 뒤 80ms 안의 누름은 밀기의 끝으로 보고 받지 않는다
-  // [보기]나 글 면의 [이 순간]을 눌러야 재생기가 돈다. › 로 넘기면 멈춘다.
+  await p.waitForTimeout(150);
   await p.locator('#pkBar [data-k=go]').tap(); await leafPlaying(p, true);
   assert.equal((await leafNow(p)).frames, 1, '[보기]를 누르면 재생기 하나가 돈다');
-  assert.deepEqual(await leafFace(p), [0, 'L', true], '글 면에서 [보기]를 누르면 사진 면으로 넘겨 그 자리에서 튼다');
-  await L('.pbSide.go').tap(); await leafFaceIs(p, 0, 'R'); await leafPlaying(p, false);
-  await L('.pbSide').first().tap(); await leafFaceIs(p, 0, 'L');
-  // 책등: 손가락으로 길게 눌러 끌기, 그리고 글쇠
+  await L('.scCurl').tap(); await page(2); await leafPlaying(p, true);
+  await p.locator('#pkBar [data-k=shut]').tap(); await leafPlaying(p, false);
+  // 아래 순간 줄: 손가락으로 길게 눌러 끌기. 순서 창의 단추는 글쇠로 고른다.
   const before = await leafSaved(server, '그림책 시험');
-  const a = await L('.pbSpines [data-pick="0"]').boundingBox(), b = await L('.pbSpines [data-pick="2"]').boundingBox();
-  await drag({ x: a.x + 22, y: a.y + 24 }, { x: b.x + 24, y: b.y + 24 }, { hold: 550 });
+  await p.locator('#pkFilm .pfRow').evaluate(e=>{e.scrollLeft=0});
+  const row = p.locator('#pkFilm .pfOne'), a = await row.nth(0).boundingBox(), b = await row.nth(2).boundingBox();
+  await drag({ x: a.x + a.width / 2, y: a.y + a.height / 2 }, { x: b.x + b.width / 2, y: b.y + b.height / 2 }, { hold: 550 });
   await leafUntil(p, () => !TreePage.tree.moments[0].momentKey.endsWith('00001'));
   assert.deepEqual(await leafOrder(p), [2, 3, 1, 4, 5]);
-  await L('.pbSpines [data-pick="3"]').focus(); await p.keyboard.press('Shift+ArrowRight');
+  await p.locator('#pkSort').focus(); await p.keyboard.press('Enter');
+  const sort = p.locator('#pkSorter .psOne');
+  await sort.nth(3).focus(); await p.keyboard.press('Enter');
+  await sort.nth(4).focus(); await p.keyboard.press('Enter');
   await leafUntil(p, () => TreePage.tree.moments[4].momentKey.endsWith('00004'));
-  assert.equal((await leafNow(p)).focus, '4', '옮긴 책등에 초점이 따라간다');
+  await p.locator('#pkSorter header button').last().click();
+  assert.equal(await p.evaluate(() => document.activeElement?.id), 'pkSort', '차례 창을 닫으면 순서 단추에 초점이 돌아온다');
   await p.waitForTimeout(600);
   const after = await leafSaved(server, '그림책 시험'), by = (tree) => Object.fromEntries(tree.moments.map(({ updatedAt, ...m }) => [m.id, m]));
   assert.deepEqual(by(after), by(before), '순서를 바꿔도 순간의 가지와 다른 칸은 그대로다');
   await leafOpen(dev, key);
   assert.equal(await L('.jacket').count(), 0, '다시 들어와도 펼친 책이다');
   assert.deepEqual(await leafOrder(p), [2, 3, 1, 5, 4], '바꾼 순서가 저장돼 있다');
-  assert.ok(await L('.pbCap').first().isVisible(), '전체 화면은 펼친 스케치북이다');
+  await L('.ph11 .scr').waitFor(); assert.ok(await L('.ph11 .scr').isVisible(), '전체 화면은 펼친 스케치북이다');
   await p.evaluate(() => TreePage.show(TreePage.tree.moments[0].momentKey));      // 내 트리는 마지막에 본 순간부터 열리므로 첫 순간으로 간다
-  await leafFaceIs(p, 0, 'L'); assert.deepEqual(await leafFace(p), [0, 'L', true], '전체 화면도 한 면씩 본다');
+  await page(0); assert.equal(await L('.volume>.left').isVisible(), false, '전체 화면도 한 면씩 본다');
   assert.deepEqual(dev.errors, []);
 });
 

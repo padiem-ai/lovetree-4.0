@@ -71,11 +71,11 @@ WIDE.addEventListener('change',async()=>{
  if(active)TreePage.repaint()
 });
 export const pcOn=id=>wide()&&PC.has(id),viewOf=id=>pcOn(id)&&pcViews[id]||views[id],sheetsOf=id=>id==='shelf'?[look,motion,room]:[pc];
-// 휴대폰의 트리 화면(pocket51.js)에서 달력은 디자인 11판의 보기를 쓴다: 넓은 화면의 보기(views/pc)와 겉모양(pc-*.css)에 디자인 11판의 휴대폰 규칙(phone11b.css)을 얹는다. 그 모양을 휴대폰에서 처음 열 때만 받고, 받는 동안과 못 받았을 때는 앞서의 휴대폰 보기로 그린다.
-const PH=new Set(['calendar']);let ph=null,phViews={},phGet=null;
+// 휴대폰의 트리 화면(pocket51.js)에서 달력과 그림책은 디자인 11판의 보기를 쓴다: 넓은 화면의 보기(views/pc)와 겉모양(pc-*.css)에 디자인 11판의 휴대폰 규칙(phone11b.css)을 얹는다. 그 모양을 휴대폰에서 처음 열 때만 받고, 받는 동안과 못 받았을 때는 앞서의 휴대폰 보기로 그린다.
+const PH=new Set(['calendar','book']);let ph=null,phViews={},phGet=null;const phJobs={};
 // 달력에서 빈 날을 골라 날짜 메모지를 보는 동안(calPick)에는 5.1 의 휴대폰 달력(메모지 편집기가 있는 앞서의 보기)으로 그린다. 순간이 있는 날을 누르면 고른 날이 비워져 디자인 11판의 보기로 돌아온다.
-const phOn=(id,mode,el)=>!!ph&&PH.has(id)&&pocket(mode)&&!(id==='calendar'&&el?.calPick);
-function fetchPh(){return phGet??=Promise.all([pcSheet('pc-shape','pc-motion','pc-mind','pc-clean','pc-shelf','pc51','phone11b'),import('./views/pc/calendar.js')]).then(([sheet,cal])=>{ph=sheet;phViews={calendar:cal.draw};if(TreePage.tree)TreePage.repaint()},()=>{phGet=null})}
+const phOn=(id,mode,el)=>!!ph&&!!phViews[id]&&pocket(mode)&&!(id==='calendar'&&el?.calPick);
+function fetchPh(id){return phJobs[id]??=Promise.all([phGet??=pcSheet('pc-shape','pc-motion','pc-mind','pc-clean','pc-shelf','pc51','phone11b').catch(e=>{phGet=null;throw e}),id==='book'?import('./views/pc/book.js'):import('./views/pc/calendar.js')]).then(([sheet,view])=>{ph=sheet;phViews[id]=view.draw;if(TreePage.tree)TreePage.repaint()},()=>{delete phJobs[id]})}
 function wear(root,id,mode,el){const to=phOn(id,mode,el)?[ph]:!pcOn(id)?[look,motion]:id==='lp'&&mode==='full'?[look,motion,lpBig]:sheetsOf(id),mine=[look,motion,pc,lpBig,room,ph],on=root.adoptedStyleSheets,now=on.filter(s=>mine.includes(s));if(now.length===to.length&&to.every(s=>now.includes(s)))return;root.adoptedStyleSheets=[...to,...on.filter(s=>!mine.includes(s))]}
 const bags=new Map();       // 트리마다 하나: 확대한 자리, 나무의 빛깔처럼 보는 동안 남는 것
 function stage(host){
@@ -90,7 +90,7 @@ function stage(host){
  return host.lime=me
 }
 for(const [id,name] of Object.entries(NAMES))SHAPES[id]={name,stage:STAGES.includes(id),draw(host,tree,o){
- const at=stage(host);if(PH.has(id)&&!ph&&pocket(o.mode))fetchPh();
+ const at=stage(host);if(PH.has(id)&&!phViews[id]&&pocket(o.mode))fetchPh(id);
  // 달력의 고른 날: 비워지면 메모지 화면을 떠난다. 넓은 화면에서 날을 고른 채 좁아졌으면 그날의 메모지 화면을 그대로 잇는다.
  if(id==='calendar'){const e=at.el;if(e.calPick&&!e.calDay)e.calPick='';if(/ pc$/.test(at.kind||'')&&!pcOn(id)&&e.calDay)e.calPick=e.calDay}
  wear(at.box.shadowRoot,id,o.mode,at.el);at.box.classList.toggle('clean',typeof Clean!=='undefined'&&Clean.on());if(at.held){at.late=true;return}
@@ -106,7 +106,7 @@ for(const [id,name] of Object.entries(NAMES))SHAPES[id]={name,stage:STAGES.inclu
  const was=[id,key,from,tree.items.length,o.mode].join(' ');
  if(id==='book'&&!at.was.startsWith([id,key].join(' ')+' '))bag.opened=false;      // 그림책에 들어올 때마다 표지부터
  at.el._ro?.disconnect();
- const pages=Grove.turn(host);if(LEAFS.includes(id))pages.hidden=true;at.pages.replaceWith(pages);at.pages=pages;host.classList.toggle('paged',!pages.hidden);
+ const pages=Grove.turn(host);if(LEAFS.includes(id)||host.id==='treeShape'&&tree.items.length>30)pages.hidden=true;at.pages.replaceWith(pages);at.pages=pages;host.classList.toggle('paged',!pages.hidden);
  (phOn(id,o.mode,at.el)?phViews[id]:viewOf(id))(at.el,bag,{...o,from,hold:at.hold});
  Pins.draw(host,id,tree);
  if(at.was===was)at.el.classList.add('calm');

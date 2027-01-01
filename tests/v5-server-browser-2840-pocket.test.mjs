@@ -281,10 +281,11 @@ test('11판 휴대폰 속마음: 남의 트리와 손님에게는 모양 고르�
   assert.deepEqual([...own.errors, ...other.errors, ...errors], []);
 });
 
-test('11판 휴대폰 이야기: 속마음 모양은 속마음 단추 하나로 열고, 고른 모양이 영상 아래에 남는다', opts(150000), async (t) => {
+test('11판 휴대폰 이야기: 쪽지와 현재 모양 단추가 같은 판을 열고, 고른 모양이 영상 아래에 남는다', opts(150000), async (t) => {
   const { server, browser } = await start(t), dev = await phone(browser, server, [390, 844]), { p } = dev, key = await pocketSave(p, POCKET_MOMENTS(2));
   await pocketOpen(dev, key); await pocketPlay(p); await p.locator('#pkCine .pcMemo').waitFor();
-  assert.equal(await p.locator('#pkCine .pcView').count(), 0, '속마음 모양 단추를 따로 늘리지 않는다');
+  await p.locator('#pkCine .pcView:visible').waitFor();
+  assert.equal(await p.locator('#pkCine .pcView:visible').count(), 1, '11판처럼 지금 모양을 읽는다');
   await p.locator('#pkCine .pcMemo').click(); await p.locator('#pkMemo .mkShapes button').first().waitFor();
   assert.equal(await p.locator('#pkMemo .mkShapes button').count(), 4);
   await p.locator('#pkMemo .mkShapes [data-pick="shape:sub"]').click(); await p.waitForTimeout(450);
@@ -292,5 +293,6 @@ test('11판 휴대폰 이야기: 속마음 모양은 속마음 단추 하나로 
   await p.locator('#pkMemo .mkTop button').last().click();
   await reloadTree37(dev, key); await pocketPlay(p); await p.locator('#pkCine .pcMemo').waitFor();
   await p.locator('#pkCine .pcMemo[data-view=sub]').waitFor({ timeout: 10000 });      // 새로고침 뒤에도 남는다. 모양 파일(look12.js)은 이야기를 연 뒤에 받는다
+  assert.equal(await p.locator('#pkCine .pcView').innerText(), '전광판'); await p.locator('#pkCine .pcView').click(); await p.locator('#pkMemo .mkShapes button').first().waitFor(); assert.equal(await p.locator('#pkMemo .mkShapes button').count(), 4);
   assert.deepEqual(dev.errors, []);
 });
