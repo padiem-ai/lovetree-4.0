@@ -1,5 +1,5 @@
-// 확정 디자인 v7.12 의 달력(limone/views/calendar.js) 그대로. 폭 761px 이상에서만 쓴다(shapes.js). 5.1 은 저장 · 기념일 · 메모지 한도 · 나만 본다는 알림 · 차례 바꾸기만 이었다.
-import {mount,swap} from '../common.js';
+// 확정 디자인 v7.12 의 달력(limone/views/calendar.js) 그대로. 폭 761px 이상과 휴대폰의 트리 화면(디자인 11판의 휴대폰 갈래, ph)에서 쓴다(shapes.js). 5.1 은 저장 · 기념일 · 메모지 한도 · 나만 본다는 알림 · 차례 바꾸기만 이었다.
+import {mount,swap,pocket} from '../common.js';
 import {photo,esc} from '/v5/limone/views/kit.js';
 import {saveDayNotes,MAX_DAY,MAX_TREE,totalOf} from '../daynotes.js';
 import {memoDraft,memoMember} from './keep.js';
@@ -12,14 +12,17 @@ const ROWS=14,SHADE=['#fff3a6','#ffd0dc','#cfeccb','#cfe3ff'];      // SHADE: �
 const keyOf=v=>{const d=new Date(v);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 export function draw(host,tree,o){
  memoMember();
+ // 휴대폰의 트리 화면(디자인 11판 calendar.js 의 P0 · mine0 · talk0): 속마음이 없는 남의 순간은 줄 자리에 댓글이 흐르고, 댓글도 없으면 첫 댓글을 권한다.
+ const ph=pocket(o.mode),P0=ph&&typeof TreePage!=='undefined'&&!!TreePage.tree,mine0=P0&&TreePage.tree.mine&&!TreePage.tree.mix,talk0=m=>TreePage.tree.moments.find(x=>x.momentKey===m.momentKey)?.comments||0;
+ if(!host.sayOn)host.sayOn=!host.addEventListener('click',e=>{if(!e.target.closest?.('.calNone'))return;e.stopPropagation();globalThis.Pocket51?.say()},true);
  const own=!!o.onAnniversary;mount(host,tree,o,'calendar',({tile,selected,mascot,n,items,can})=>{      // own: 메모 · 메모지 · 날 정하기는 주인만
  const day=v=>{const d=new Date(v);return Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())},when=m=>m.at||0,first=Math.min(...items.map(when).filter(Boolean)),on=i=>when(items[i]);      // on: 달 칸에 놓을 날. 담은 날이 없는 순간은 놓지 않는다(지어내지 않음)
  const date=v=>new Intl.DateTimeFormat(document.documentElement.lang||'ko',{month:'long',day:'numeric',weekday:'long'}).format(v);
  // 7차(100번 3-4): 숫자는 오너가 정한 "처음 빠진 날"(tree.anniversaryDate, D+1 = 그날)부터 센다. 정하지 않았으면 세지 않는다(지어내지 않음).
  const love=/^\d{4}-\d{2}-\d{2}$/.test(tree.anniversaryDate||'')?Date.UTC(...tree.anniversaryDate.split('-').map((v,i)=>+v-(i===1))):0,from=love||(Number.isFinite(first)?day(first):0),dn=t=>{if(!from)return '';const k=Math.round((day(t)-from)/86400000);return k<0?T('calBefore',-k):T('calSince',k+1)};
- const leaf=(i,k)=>{const m=items[i],t=when(m);return '<div class="leafday '+k+'"><b class="calHead">'+esc(t?dn(t)||date(t):T('nthMoment',i+1))+'</b>'+(t&&dn(t)?'<small class="calDate">'+esc(date(t))+'</small>':'')+(m.uploaded?'<small class="up">'+esc(m.uploaded)+'</small>':'')+tile(i,'',o.mode==='full')+(m.memo||own?'<p class="lines'+(own?' can':'')+'" data-key="'+m.momentKey+'">'+esc(m.memo)+'</p>':'')+'</div>'};
+ const leaf=(i,k)=>{const m=items[i],t=when(m);return '<div class="leafday '+k+'"><b class="calHead">'+esc(t?dn(t)||date(t):T('nthMoment',i+1))+'</b>'+(t&&dn(t)?'<small class="calDate">'+esc(date(t))+'</small>':'')+(m.uploaded?'<small class="up">'+esc(m.uploaded)+'</small>':'')+tile(i,'',o.mode==='full')+(P0&&!m.memo&&!mine0?k==='top'&&talk0(m)?'<i class="lines calSay" data-feed></i>':k==='top'?'<button class="lines calSay calNone">'+esc(T('pt_firstTalk'))+'</button>':'<i class="lines calSay"></i>':m.memo||own?'<p class="lines'+(own?' can':'')+'" data-key="'+m.momentKey+'">'+esc(m.memo)+'</p>':'')+'</div>'};
  const torn=(tree.torn||[]).map(k=>items.find(m=>m.momentKey===k)).filter(Boolean);
- return '<div class="pad">'+(n>1?leaf((selected+1)%n,'under'):'')+leaf(selected,'top')+'<div class="mesh" hidden></div><div class="threads" hidden>'+'<i></i>'.repeat(11)+'</div><div class="rings"><i></i><i></i></div><div class="stuck">'+mascot+'</div></div><button class="torn-pile'+(torn.length?'':' none')+'" aria-label="'+T('tornPages',torn.length)+'">'+torn.slice(-3).map((m,i)=>'<i style="--k:'+i+'">'+photo(m)+'</i>').join('')+'<b>'+(torn.length||'')+'</b></button>'+(n>1?'<button class="tear">'+T('tearAPage')+'</button>':'')+(torn.length&&can?'<button class="untear">'+T('untear')+'</button>':'')+month()
+ return '<div class="pad">'+(n>1?leaf((selected+1)%n,'under'):'')+leaf(selected,'top')+'<div class="mesh" hidden></div><div class="threads" hidden>'+'<i></i>'.repeat(11)+'</div><div class="rings"><i></i><i></i></div><div class="stuck">'+mascot+'</div></div><button class="torn-pile'+(torn.length?'':' none')+'" aria-label="'+T('tornPages',torn.length)+'">'+torn.slice(-3).map((m,i)=>'<i style="--k:'+i+'">'+photo(m)+'</i>').join('')+'<b>'+(torn.length||'')+'</b></button>'+(n>1?'<button class="tear">'+T('tearAPage')+'</button>':'')+(torn.length&&can?'<button class="untear">'+T('untear')+'</button>':'')+(P0&&(items[selected].memo||mine0)&&talk0(items[selected])?'<i class="calFeed'+(torn.length?' pile':'')+'" data-feed></i>':'')+month()
  // 141번: 날마다 붙이는 메모지(looks.dayNotes = {'2026-12-22':[{t:글,c:색}]}). 전체 보기에서 쓰고, 다른 날로 끌면 옮겨 붙는다. 나만 본다.
  function papers(k,list){
   if(!own)return '';const [y,m,d]=k.split('-').map(Number),name=new Intl.DateTimeFormat(document.documentElement.lang||'ko',{month:'long',day:'numeric'}).format(new Date(y,m-1,d));
@@ -41,6 +44,9 @@ export function draw(host,tree,o){
  }
 },ctx=>{
  const {move,selected,n,items,can,onLook}=ctx;
+ // 휴대폰: [뜯기] · [붙이기] 는 짧은 이름으로 종이 위에 둔다(디자인 11판)
+ host.classList.toggle('ph11',ph);
+ if(ph)for(const [q,t] of [['.tear','tear'],['.untear','untear']]){const b=host.querySelector(q);if(b){b.ariaLabel=b.textContent;b.textContent=globalThis.Pocket51?.words?.[t]||b.textContent;host.querySelector('.pad').append(b)}}
  // 전체 보기: 사진 자리에서 바로 튼다(재생기 하나). 종이를 뜯으면 거둔다.
  const play=photoSeat(host,()=>host.querySelector('.top .node'),()=>host.classList.contains('tearing')),key=items[selected].momentKey;
  host.leave=()=>{play.off();play.drop?.()};host.esc=()=>{if(!play.seat.classList.contains('large'))return false;play.large(false);return true};
@@ -51,8 +57,8 @@ export function draw(host,tree,o){
   if(!play.key||!host.isConnected)return;const on=!!document.getElementById('treeShape')?.classList.contains('playing'),here=on&&!!play.slot.firstElementChild;      // here: 재생기가 이 자리에서 켜져 있다(가운데 창으로 옮겨 가 도는 것이 아니다)
   if(here){if(play.seat.hidden){play.seat.hidden=false;play.follow()}}else if(on||TreePage.now?.out)play.seat.hidden=true;else play.off()
  });if(play.key)host.lit();
- if(o.mode==='full'){const b=host.querySelector('.top .node');b.onclick=()=>{if(!items[selected].out)play.sit(key);o.onPick(selected)}}
- const inPlace=i=>{if(o.mode==='full'&&!play.key&&!items[i]?.out)play.sit(items[i].momentKey);return i};
+ if(o.mode==='full'&&!ph){const b=host.querySelector('.top .node');b.onclick=()=>{if(!items[selected].out)play.sit(key);o.onPick(selected)}}
+ const inPlace=i=>{if(o.mode==='full'&&!ph&&!play.key&&!items[i]?.out)play.sit(items[i].momentKey);return i};
  const top=host.querySelector('.top'),mesh=host.querySelector('.mesh'),threads=host.querySelector('.threads'),quick=matchMedia('(prefers-reduced-motion:reduce)').matches;let moved=false,busy=false,p=0;
  const note=()=>items[selected].memo;
  const keep=list=>{tree.torn=list;if(can)onLook({torn:list})};
@@ -178,7 +184,7 @@ export function draw(host,tree,o){
   host.classList.toggle('monthly',host.calView==='month');cm.querySelector('.calSwap').onclick=()=>{host.calView=host.calView==='month'?'':'month';draw(host,tree,o)};
   size();cm.onpointerdown=e=>e.stopPropagation();papers2();
   cm.querySelectorAll('[data-day]').forEach(b=>b.onclick=()=>{const list=b.dataset.day.split(',').map(Number),k=list.indexOf(selected),to=list[(k+1)%list.length];if(to===selected&&host.calDay){host.calDay='';draw(host,tree,o);return}host.calAt=null;host.calDay='';move(inPlace(to))});
-  cm.querySelectorAll('.cd:not([data-day]):not([tabindex])').forEach(b=>b.onclick=()=>{host.calAt=host.calBase;host.calDay=b.dataset.date;draw(host,tree,o)});
+  cm.querySelectorAll('.cd:not([data-day]):not([tabindex])').forEach(b=>b.onclick=()=>{host.calAt=host.calBase;host.calDay=b.dataset.date;if(ph){host.calPick=host.calDay;TreePage.repaint();return}draw(host,tree,o)});      // 휴대폰에서 빈 날을 누르면 5.1 의 날짜 메모지 화면(views/calendar.js · daynotes.js)이 그날을 연다(shapes.js)
   const shift=d=>{const b=new Date(host.calBase||Date.now());host.calAt=new Date(b.getFullYear(),b.getMonth()+d,1).getTime();draw(host,tree,o)};
   cm.querySelector('.cmPrev').onclick=()=>shift(-1);cm.querySelector('.cmNext').onclick=()=>shift(1);
   const set=cm.querySelector('.setLove'),inp=cm.querySelector('.loveIn');
@@ -189,10 +195,12 @@ export function draw(host,tree,o){
  // 칸의 크기에 맞춘다: 세로로 긴 화면은 종이 아래에 달, 가로로 긴 화면은 옆에 달(141번)
  function size(){
   const root=host.getRootNode(),b=root.host||host,W=b.clientWidth,H=b.clientHeight;if(!W||!H||o.mode!=='full')return;
-  const rows=Math.ceil((cm.querySelector('.cmGrid').children.length)/7),strip=own||cm.querySelector('.dayMemo')?148:0,tall=H>W*.98,foot=78,rest=66+strip+rows*4,paper=.83;let mw,pw;
+  const rows=Math.ceil((cm.querySelector('.cmGrid').children.length)/7),strip=ph&&W<=760&&!host.calDay?0:own||cm.querySelector('.dayMemo')?148:0,tall=H>W*.98,foot=78,rest=66+strip+rows*4,paper=.83;let mw,pw;
+  // 폰: 뜯는 종이의 키는 거의 정해져 있다. 남는 자리에 달을 넣고, 자리가 모자라면 하나씩 보고 단추로 바꾼다(올렸다 내렸다 하지 않는다)
+  if(ph&&tall&&W<=760&&!host.calDay){const lines=own||note(),pad=lines?338:324,c=(H-64-46-pad-62-rows*4)/rows,one=c<25,box=Math.min(W*.94,420);mw=box;pw=Math.min(W*.94,lines?344:374);host.classList.add('sized','nopaper');host.classList.toggle('tall',true);host.classList.toggle('padonly',one&&host.calView!=='month');host.classList.toggle('monthonly',one&&host.calView==='month');host.style.setProperty('--mw',Math.round(mw)+'px');host.style.setProperty('--pw',Math.round(pw)+'px');host.style.setProperty('--ca',one?'1':(((mw-28)/7)/Math.min((mw-28)/7,c)).toFixed(2));return}
   if(tall){mw=Math.min(W*.9,760);const room=H-foot-34;for(;mw>250;mw-=10){pw=Math.min(W*.86,620,(room-rest-(mw-28)/7*rows)/paper);if(pw>=Math.min(W*.6,mw*.62))break}if(pw<230){host.classList.add('low');mw=W*.92;pw=W*.8;let late=0;host.querySelector('.canvas').onscroll=()=>{clearTimeout(late);late=setTimeout(()=>typeof Pal!=='undefined'&&Pal.dodge(),220)}}}
   else{mw=Math.max(250,Math.min(W*.44,680,(H-104-rest)/rows*7+28));pw=Math.min(W*.48,600,(H-foot-40)/paper)}
-  host.classList.add('sized');host.classList.toggle('tall',tall);host.style.setProperty('--mw',Math.round(mw)+'px');host.style.setProperty('--pw',Math.round(pw)+'px')
+  host.classList.remove('nopaper','padonly','monthonly');host.classList.add('sized');host.classList.toggle('tall',tall);host.style.setProperty('--mw',Math.round(mw)+'px');host.style.setProperty('--pw',Math.round(pw)+'px')
  }
  function papers2(){
   const go=cm.querySelector('.dmGo');if(go)go.onclick=()=>document.getElementById('seeBig')?.click();

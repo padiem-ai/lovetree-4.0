@@ -12,10 +12,12 @@ export const finger = async (dev) => {
     await send('touchEnd', []);
   };
 };
-// 가로 둘(속마음 있음 · 없음)과 세로 하나
+// 가로 둘(속마음 있음 · 없음)과 세로 하나. 담은 날은 2026년 12월 1 · 2 · 3일이다
 export const MOMENTS31 = (k = 'ph31') => [['여기서 처음 빠졌다', '하트', false], ['', '별', false], ['', '', true]].map(([memo, shape, vertical], i) => ({
-  momentKey: k + '-' + String(i + 1).padStart(5, '0'), id: VIDEO, start: 2 + i, hit: 3 + i, end: 50, whole: false, out: false, note: '순간 ' + (i + 1), memo, shape, vertical, videoTitle: '영상 ' + (i + 1)
+  momentKey: k + '-' + String(i + 1).padStart(5, '0'), id: VIDEO, start: 2 + i, hit: 3 + i, end: 50, whole: false, out: false, note: '순간 ' + (i + 1), memo, shape, vertical, videoTitle: '영상 ' + (i + 1), at: Date.UTC(2026, 11, 1 + i, 9, 0, 0)
 }));
+// 모양의 그림자 뿌리(디자인 11판의 보기로 그렸으면 ph11 표시가 있다)
+export const view11 = (p) => until(p, () => document.getElementById('treeShape').lime?.el.classList.contains('ph11'));
 const ready = (p) => until(p, () => typeof TreePage === 'object' && !!TreePage.tree && document.documentElement.classList.contains('up') && !!document.querySelector('#pkBar')?.getClientRects().length && !!document.getElementById('treeShape').lime?.el.firstElementChild);
 // 남의 휴대폰으로 공개한 트리를 연다
 export const guestPhone = async (browser, server, shareId, as = 'subject-b') => {

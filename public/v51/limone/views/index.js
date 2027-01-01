@@ -42,7 +42,7 @@ export function draw(host,tree,o){front(host,tree,o,'index',me=>'<div class="boo
   const mm=el.querySelector('.ixMemo'),ss=el.querySelector('.ixSay');if(mm)mm.onclick=e=>{e.stopPropagation();TreePage.show(m.momentKey);globalThis.Pocket51?.memo()};if(ss)ss.onclick=e=>{e.stopPropagation();TreePage.show(m.momentKey);globalThis.Pocket51?.say()};
   return el
  };
- measure();
+ let pinned=pin();measure();
  // 보이는 장만 만들어 둔다: 앞으로 여섯, 지난 것 여섯.
  function sync(){
   for(let i=Math.max(0,cur-6);i<=Math.min(n-1,cur+7);i++)if(!pages.has(i)){const el=face(items[i],i),d=i-cur;pages.set(i,el);put(el,lay(i,d>0?Math.max(d,6):Math.min(d,-6)));book.append(el);el.offsetWidth}
@@ -89,7 +89,7 @@ export function draw(host,tree,o){front(host,tree,o,'index',me=>'<div class="boo
    if(live){live.classList.add('drag-preview');this.seat(live);live.style.transform=from.t+' translateZ(1px)';live.offsetWidth;live.classList.remove('drag-preview')}
    sync();if(live)live.style.transform='translateZ(1px)';timer=setTimeout(me.land,calm?20:820)
   },
-  fit(){if(measure()){book.classList.add('now');resize();book.offsetWidth;book.classList.remove('now');this.seat(live)}else if(cast()?.grown)this.seat(live)},
+  fit(){if(pinned!==pin()){pinned=pin();measure();this.redo();return}if(measure()){book.classList.add('now');resize();book.offsetWidth;book.classList.remove('now');this.seat(live)}else if(cast()?.grown)this.seat(live)},
   // 재생기는 정면 장의 영상 칸에 꼭 맞춘다. 크게 볼 때는 무대를 채운다.
   seat(el){
    const m=items[cur],s=m&&size(m);if(!el||!s)return;

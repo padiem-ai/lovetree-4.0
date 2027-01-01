@@ -5,7 +5,7 @@
 //   눕힌 휴대폰: 왼쪽 영상, 오른쪽은 [트리로] · [댓글] · [속마음].
 // 재생기가 앉는 칸(#pkCard)은 하나뿐이고 다른 곳으로 옮겨 심지 않는다. 화면이 바뀌면 그 칸의 자리와 크기만 바꾸므로 보던 영상이 끊기지 않는다.
 // 그 칸은 이 화면에서 가장 위에 있고 200 × 200 보다 작아지지 않는다. 창이 그 자리에 걸치면 창이 떠 있는 동안 영상이 쉬고 칸이 비켜 준다(veil).
-import { GUIDE_WORDS } from './pocket-words.js';
+import { GUIDE_WORDS, SHAPE_WORDS } from './pocket-words.js';
 { const got = await fetch('/v51/pocket51.css'), text = got.ok ? await got.text() : ''; if (!text.trim() || text.trimStart().startsWith('<')) throw new Error('pocket51'); const s = new CSSStyleSheet(); s.replaceSync(text); document.adoptedStyleSheets = [...document.adoptedStyleSheets, s]; }
 const { el, button } = LT, { glyphs, tints, mood, feelName, feelWord, word, ETC } = Feel51;
 const page = $('treePage'), host = $('treeShape'), panel = $('seeTree'), slim = matchMedia('(max-width:760px)');
@@ -47,7 +47,7 @@ export function setup(a) {
   // 모양 안에서 재생기가 앉을 자리(그림책의 사진 · 서재의 펼친 책 · 달력의 사진 · 정면의 카드)
   function spotOf() {
     const e = host.lime?.el, n = e?.cast?.slot || e?.nook || null; if (n?.isConnected && n.getBoundingClientRect().width > 40) return n;
-    for (const q of ['.volume .scPhoto .node[aria-pressed=true]', '.volume .node[aria-pressed=true]', '.pbPic', '.obPlay', '.obPic', '.pad .top .node', '.pad .node[aria-pressed=true]']) for (const x of root().querySelectorAll(q)) if (x.getBoundingClientRect().width > 100) return x;
+    for (const q of ['.volume .scPhoto .node[aria-pressed=true]', '.volume .node[aria-pressed=true]', '.pbPic', '.obPlay', '.obPic', '.ph11 .pad .top .node img', '.pad .top .node', '.pad .node[aria-pressed=true]']) for (const x of root().querySelectorAll(q)) if (x.getBoundingClientRect().width > 100) return x;
     return null;
   }
   const both = (m) => (own() || !!txt(m)) && flowing() && (lines.length > 0 || m.comments > 0 || own());
@@ -307,7 +307,7 @@ export function setup(a) {
   const lamp = () => { for (const q of ['.node[aria-pressed=true]', '.roadOne[aria-pressed=true]', '.sc-bud.now', '.cell[aria-pressed=true]', '[data-pick][aria-pressed=true]']) for (const x of [root(), host]) for (const n of x.querySelectorAll(q)) if (n.getBoundingClientRect().width > 8) return n; return null; };
   // 뒤를 가릴 때는 그 모양의 배경색을 그대로 쓴다
   function skinBg() { const e = host.lime?.el; for (const n of [e?.querySelector('.canvas'), e, host.querySelector(':scope>.roadView'), $('sceneSky').hidden ? null : $('sceneSky'), host]) { if (!n) continue; const c = getComputedStyle(n); if (c.backgroundImage !== 'none') return c.backgroundImage; const b = c.backgroundColor; if (b && b !== 'transparent' && !/, 0\)$/.test(b)) return 'linear-gradient(' + b + ',' + b + ')'; } return 'none'; }
-  const hush1 = new CSSStyleSheet(); hush1.replaceSync('.cineOn :is(.zoom,.variant,.tools,.mapLine){visibility:hidden!important}:host(.pkMap) .mapLine .feels,:host(.pkShape) .resident{display:none!important}:host(.pkShape) .twig .node>.slip{font-size:0;width:44px;height:32px;padding:0;left:72%;top:calc(100% - 22px)}:host(.pkShape) .twig .node[aria-pressed=true]{scale:1.3;z-index:4}:host(.pkShape) .twig:has([aria-pressed=true]){z-index:4}:host(.pkShape) .love.full .variant{top:auto;bottom:10px;left:76px;right:auto}:host(.pkShape) .calendar.full .pad{width:min(88cqw,372px)}:host(.pkShape) .calendar.full .leafday{gap:6px;padding:8px 12px 10px;box-sizing:border-box}:host(.pkShape) .calendar.full .leafday .node{width:100%;aspect-ratio:auto;height:200px}:host(.pkShape) .calendar.full .leafday .node img{width:100%;height:100%;object-fit:cover}:host(.pkShape) .calendar.full .cmGrid>*{aspect-ratio:1.55}');
+  const hush1 = new CSSStyleSheet(); hush1.replaceSync('.cineOn :is(.zoom,.variant,.tools,.mapLine){visibility:hidden!important}:host(.pkMap) .mapLine .feels,:host(.pkShape) .resident{display:none!important}:host(.pkShape) .twig .node>.slip{font-size:0;width:44px;height:32px;padding:0;left:72%;top:calc(100% - 22px)}:host(.pkShape) .twig .node[aria-pressed=true]{scale:1.3;z-index:4}:host(.pkShape) .twig:has([aria-pressed=true]){z-index:4}:host(.pkShape) .love.full .variant{top:auto;bottom:10px;left:76px;right:auto}:host(.pkShape) .calendar.full:not(.ph11) .pad{width:min(88cqw,372px)}:host(.pkShape) .calendar.full:not(.ph11) .leafday{gap:6px;padding:8px 12px 10px;box-sizing:border-box}:host(.pkShape) .calendar.full:not(.ph11) .leafday .node{width:100%;aspect-ratio:auto;height:200px}:host(.pkShape) .calendar.full:not(.ph11) .leafday .node img{width:100%;height:100%;object-fit:cover}:host(.pkShape) .calendar.full:not(.ph11) .cmGrid>*{aspect-ratio:1.55}');
   const inShape = () => { const b = host.lime?.box, e = host.lime?.el; if (!e) return; const r = b.shadowRoot; if (!r.adoptedStyleSheets.includes(hush1)) r.adoptedStyleSheets = [...r.adoptedStyleSheets, hush1]; b.classList.toggle('pkShape', !!mode && !lie); b.classList.toggle('pkMap', !!mode); e.classList.toggle('cineOn', mode === 'story'); };
   function cineOn(on) { page.classList.toggle('pkCine', on); inShape(); }
   // 다가가기. 카드는 처음에만 피고, 넘길 때는 제자리에서 안의 영상만 바뀐다
@@ -502,7 +502,7 @@ export function setup(a) {
   for (const q of [slim, flat]) q.addEventListener('change', () => { if (tree()) a.repaint(); });
   document.addEventListener('ltvolume', () => { if (mode && tree()) paintBar(); });
   // 모양 안의 띠(회전 카드의 속마음 · 첫 댓글)가 누르는 길: 디자인 11판의 Pocket.say · Paper.read 자리
-  globalThis.Pocket51 = { say: () => { if (mode) go('write'); }, memo: () => { if (mode) go('write', { pen: !txt(now()) }); } };
+  globalThis.Pocket51 = { say: () => { if (mode) go('write'); }, memo: () => { if (mode) go('write', { pen: !txt(now()) }); }, words: Lang.now === 'ko' ? SHAPE_WORDS : {} };
   return {
     fits, cast, paint, start, end, talk, veil, off, saySec, saidIt, more, shape: v.shape, go, sorter, learn: () => guide(true), word(v) { if (v === undefined) return lent(now()); loan = v ? { k: now()?.momentKey, text: v } : null; if (now() && !owed) fill(now()); return v; }, get mode() { return mode; }, get on() { return !!mode; }, get lie() { return lie; }, get writing() { return !!mode && (!!owed || document.activeElement === pad && !!pad.value.trim()); },
     escape() { if (sheet) sheetOff(true); else if (!popB.hidden) popShut(true); else if (!open.hidden) fold(true); else if (mode && mode !== 'tree') up(); else return false; return true; }
