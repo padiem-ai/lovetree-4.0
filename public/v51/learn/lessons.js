@@ -15,11 +15,16 @@ const cup = (quick = false) => (_, current = () => true) => {
   return task;
 };
 const carry = () => flag('learnOn', JSON.stringify({ id: now.id, at: now.at + 1, t: Date.now() }));
-const careMenu=pred=>{let asked=false;return ()=>{
-  const get=()=>all('#tdMenu button').find(n=>show(n)&&pred(n)),n=get();
-  if(n){asked=true;return n}if(!ph()||asked||vis('#tdMenu'))return null;
-  const b=vis('#pkMore');if(b){asked=true;if(b.getAttribute('aria-expanded')!=='true')b.click()}return get()||null
-}};
+// 메뉴가 늦게 열리거나 화면을 다시 그리며 닫혀도 같은 걸음에서 다시 연다.
+const moreCare=()=>ph()?vis('#pkMore'):(vis('#tdMore')||vis('#tdTop'));
+let carePrep=null;
+const careOpen=()=>{const b=moreCare();if(b&&!vis('#tdMenu')&&b.getAttribute('aria-expanded')!=='true')b.click()};
+const careMenu=pred=>({q:()=>all('#tdMenu button').find(n=>show(n)&&pred(n)),ensure:careOpen,wait:9000});
+const memoPen=()=>all('#pkMemo button').find(n=>show(n)&&(n.ariaLabel||text(n))==='속마음 고치기');
+const carePlay=()=>{if(ph()&&!vis('.pcMemo')&&TreePage.tree?.key==='ex'&&TreePage.now&&!TreePage.on)TreePage.play(TreePage.now.momentKey,true)};
+const memoOpen=()=>{if(!vis('#pkMemo')&&!vis('#pkShut')){const b=vis('.pcMemo');if(b)b.click();else carePlay()}};
+const memoEdit=()=>{if(!vis('#pkShut')){const b=memoPen();if(b)b.click();else memoOpen()}};
+const talkOpen=()=>{const b=vis('#pkBar [data-k=talk]');if(ph()&&!vis('.twMenu')&&b&&b.getAttribute('aria-expanded')!=='true')b.click()};
 export const LESSONS = {
 
   menu:{name:'러브트리 한 바퀴',line:'무엇을 하는 곳인지부터',face:'wave',
@@ -120,7 +125,7 @@ export const LESSONS = {
    {q:'#playbar .pbRow',wait:1,say:'재생 조절 줄이에요. 5초 앞뒤로 가고, 구간을 되풀이하고, 배속을 바꿔요'},
    {q:()=>vis('[data-strip=memo]')||vis('#pkBar [data-k=memo]'),tap:1,say:'속마음이에요. 내 트리에서는 포스트잇, 편지지, 전광판, 예능 자막 중에 골라 적어요',why:'같은 장면도 내가 적은 한 줄이 있으면 나만의 장면이 돼요'},
    {q:()=>vis('[data-strip=flow]')||vis('#pkBar [data-k=talk]')||vis('#sayText'),tap:1,say:'댓글이에요. 톡처럼 주고받아요'},
-   {q:()=>ph()?vis('.twMenu'):vis('#twGo'),say:'댓글 보는 방법이에요. 안 보기, 쌓이게, 흐르게, 전체 보기 가운데 골라요'},
+   {q:()=>ph()?vis('.twMenu'):vis('#twGo'),ensure:talkOpen,wait:9000,say:'댓글 보는 방법이에요. 안 보기, 쌓이게, 흐르게, 전체 보기 가운데 골라요'},
    {q:'#seeShape,#pkBar [data-k=shape]',tap:1,say:'모양 바꾸기예요. 같은 트리가 여러 모습이 돼요',why:'LP, 책, 달력, 밤하늘. 좋아하는 마음은 사람마다 모양이 다르니까요'},
    {q:textOf('#shapeMenu button','LP'),tap:1,say:'이번에는 LP판으로 바꿔 볼게요'},
    {q:'#treeShape',say:'LP가 됐어요. 담은 순간은 그대로고 모습만 바뀌어요',wait:5000,after:1200},
@@ -186,9 +191,9 @@ export const LESSONS = {
    {pre:wear('cells'),q:'#treeShape',wait:3000,say:'열일곱, 서른 칸. 한눈에 다 보여요. 서른을 채우면 다음 그루가 자라요'},
    {pre:wear('blossom'),q:'#treeShape .palBody,.palBody',wait:2500,say:'기억이 안 나면 이 친구를 눌러요. 지금 모양에서 할 수 있는 걸 알려 줘요'}]},
   care:{name:'내 트리 가꾸기',line:'이름, 느낌, 순서, 공개, 보내기',face:'glasses',
-   mean:['심은 다음이 더 재미있어요','담기만 하면 목록이고, 만지면 내 이야기가 돼요. 지금은 연습 트리라 마음껏 눌러도 남지 않아요.'],begin(){if(ph()){void import('/v51/treerow11.js').then(m=>m.ready).catch(()=>{});void import('/v51/treemenu11.js').then(m=>m.ready).catch(()=>{})}},end(){for(const q of ['#shareBox .x','#share .x'])vis(q)?.click();vis('.feelMenu')&&document.body.click()},steps:()=>[
-   {go:EX,pre:wear('love'),q:'#treeName,#treeTop',wait:9000,say:'내 트리를 열었어요. 지금은 연습 트리예요'},
-   ...(ph()?[{q:careMenu(n=>/이름 바꾸기/.test(text(n))),wait:1200,say:'연필을 누르면 이름을 바꿔요. 언제 바꿔도 돼요'},{pre(){if(vis('#tdMenu'))vis('#pkMore')?.click()},q:'#pkBar [data-k=go]',tap:1,after:2200,wait:1500,say:'영상을 틀면 이 순간의 것들이 나와요'},{q:'.pcFeel',tap:1,wait:2500,after:1200,say:'느낌이에요. 누르면 다섯 가지가 나와요'},{q:()=>all('dialog button,.feelSheet button,button').find(n=>show(n)&&text(n)==='다른 마음'),wait:900,say:'다섯 가지에 없으면 다른 마음. 내 말로 새 느낌을 만들어요'},{q:()=>all('dialog button,.feelSheet button,button').find(n=>show(n)&&text(n)==='멋짐'),tap:1,wait:900,after:1300,say:'하나 고르면 이 순간의 색이 바뀌어요'}]:[{q:'#nameGo',wait:2600,say:'연필을 누르면 이름을 바꿔요. 언제 바꿔도 돼요'}]),
+   mean:['심은 다음이 더 재미있어요','담기만 하면 목록이고, 만지면 내 이야기가 돼요. 지금은 연습 트리라 마음껏 눌러도 남지 않아요.'],begin(){carePrep=ph()?Promise.all([import('/v51/treerow11.js').then(m=>m.ready),import('/v51/treemenu11.js').then(m=>m.ready)]).catch(()=>{}):null},end(){for(const q of ['#shareBox .x','#share .x'])vis(q)?.click();vis('.feelMenu')&&document.body.click()},steps:()=>[
+   {go:EX,pre:wear('love'),q:()=>TreePage.tree?.key==='ex'?vis('#treeName,#treeTop'):null,wait:9000,say:'내 트리를 열었어요. 지금은 연습 트리예요'},
+   ...(ph()?[{...careMenu(n=>/이름 바꾸기/.test(text(n))),prepare:()=>carePrep,say:'연필을 누르면 이름을 바꿔요. 언제 바꿔도 돼요'},{pre(){if(vis('#tdMenu'))vis('#pkMore')?.click()},q:'#pkBar [data-k=go]',tap:1,after:2200,wait:1500,say:'영상을 틀면 이 순간의 것들이 나와요'},{q:'.pcFeel',tap:1,wait:2500,after:1200,say:'느낌이에요. 누르면 다섯 가지가 나와요'},{q:()=>all('dialog button,.feelSheet button,button').find(n=>show(n)&&text(n)==='다른 마음'),wait:900,say:'다섯 가지에 없으면 다른 마음. 내 말로 새 느낌을 만들어요'},{q:()=>all('dialog button,.feelSheet button,button').find(n=>show(n)&&text(n)==='멋짐'),tap:1,wait:900,after:1300,say:'하나 고르면 이 순간의 색이 바뀌어요'}]:[{q:'#nameGo',wait:2600,say:'연필을 누르면 이름을 바꿔요. 언제 바꿔도 돼요'}]),
    ...(ph()?[]:[{q:()=>all('#tdFeels button').filter(show)[3],tap:1,after:1300,say:'이 순간의 느낌을 골라요. 설렘, 웃음, 뭉클, 멋짐, 귀여움'},{q:'.feelPlus',wait:1,say:'다섯 가지에 없으면 다른 마음. 내 말로 새 느낌을 만들어요'}]),
    ...(ph()?[{q:'#pkSort',tap:1,after:1400,say:'순서를 누르면 사진이 한 줄로 나와요. 끌어서 차례를 바꿔요'},{q:()=>all('.psOne').filter(show)[1],wait:1500,say:'꾹 눌러서 옮기면 돼요'},{q:()=>{const n=all('.psOne').find(show),b=n&&n.closest('dialog,section,div[id]');return b&&[...b.querySelectorAll('button')].find(x=>x.ariaLabel==='닫기'||x.textContent.trim()==='✕')},tap:1,after:700,wait:600,say:'닫아요'}]:[]),
    {q:()=>ph()?null:vis('#orderGo'),wait:ph()?1:2600,tap:1,after:1100,say:'보는 순서를 바꿔요'},
@@ -199,12 +204,12 @@ export const LESSONS = {
    {q:'#seeAdd,#pkPlus',say:'이 트리에 순간을 더 담아요. 많을수록 나무가 자라요'},
    ...(ph()?[{q:'#pkBar [data-k=cut]',wait:1,say:'가위로 보여 줄 부분만 다시 잘라요. 원래 영상은 그대로예요'}]:[]),
    {q:()=>ph()?vis('#pkMore'):(vis('#tdMore')||vis('#tdTop')),tap:1,after:1200,act(n){if(!vis('#tdMenu'))n.click()},say:'더 보기를 열면'},
-   ...(ph()?[]:[{q:careMenu(n=>/가위/.test(text(n))),wait:900,say:'가위로 보여 줄 부분만 다시 잘라요. 원래 영상은 그대로예요'}]),
-   {q:careMenu(n=>/언제/.test(text(n))),say:'언제, 누구인지 적어요. 달력과 성적표가 정확해져요'},
-   {q:careMenu(n=>/공개|나만 보기/.test(text(n))),wait:ph()?1:900,say:'속마음도 함께 공개할지 정해요. 처음에는 나만 봐요'},
-   {q:careMenu(n=>/이 영상 지우기|지우기/.test(text(n))),say:'영상 하나만 지우거나, 트리를 통째로 지워요. 바로 되돌릴 수 있어요'},
+   ...(ph()?[]:[{...careMenu(n=>/가위/.test(text(n))),say:'가위로 보여 줄 부분만 다시 잘라요. 원래 영상은 그대로예요'}]),
+   {...careMenu(n=>/언제/.test(text(n))),say:'언제, 누구인지 적어요. 달력과 성적표가 정확해져요'},
+   {...careMenu(n=>/공개|나만 보기/.test(text(n))),say:'속마음도 함께 공개할지 정해요. 처음에는 나만 봐요'},
+   {...careMenu(n=>/이 영상 지우기|지우기/.test(text(n))),say:'영상 하나만 지우거나, 트리를 통째로 지워요. 바로 되돌릴 수 있어요'},
    {q:()=>ph()?vis('#pkMore'):(vis('#tdMore')||vis('#tdTop')),tap:1,after:700,act(n){if(vis('#tdMenu'))n.click()},say:'다시 누르면 닫혀요'},
-   ...(ph()?[{q:'.pcMemo',tap:1,after:1200,say:'속마음을 누르면 모양과 종류를 그 자리에서 바꿔요'},{pre(){if(ph()&&!all('button').some(n=>show(n)&&(n.ariaLabel||text(n))==='속마음 고치기'))vis('.pcMemo')?.click()},q:()=>all('button').find(n=>show(n)&&(n.ariaLabel||text(n))==='속마음 고치기'),tap:1,wait:1200,after:1500,act(n){n.click();setTimeout(()=>document.activeElement?.blur?.(),500)},say:'연필은 고치기예요. 열면 맨 위에 자물쇠도 있어요'},{q:'#pkShut',tap:1,after:1500,act(n){n.click();setTimeout(()=>{if(!vis('#tdMenu'))vis('#pkMore')?.click()},700)},say:'✕로 닫아요'},{q:careMenu(n=>/공개|나만|링크|비공개/.test(text(n))&&!/속마음/.test(text(n))),say:'나만 보기예요. 누르면 다른 러비에게도 보여 줘요'}]:[{q:'#treeOpen',wait:2600,say:'나만 보기예요. 누르면 다른 러비에게도 보여 줘요'}]),
+   ...(ph()?[{q:'.pcMemo',ensure:carePlay,wait:9000,tap:1,after:1200,say:'속마음을 누르면 모양과 종류를 그 자리에서 바꿔요'},{q:memoPen,ensure:memoOpen,tap:1,wait:9000,after:1500,act(n,current){n.click();setTimeout(()=>{if(current())document.activeElement?.blur?.()},500)},say:'연필은 고치기예요. 열면 맨 위에 자물쇠도 있어요'},{q:'#pkShut',ensure:memoEdit,wait:9000,tap:1,after:1500,say:'✕로 닫아요'},{...careMenu(n=>/공개|나만|링크|비공개/.test(text(n))&&!/속마음/.test(text(n))),say:'나만 보기예요. 누르면 다른 러비에게도 보여 줘요'}]:[{q:'#treeOpen',wait:2600,say:'나만 보기예요. 누르면 다른 러비에게도 보여 줘요'}]),
    {q:'#treeSend',tap:1,after:1500,act(n){if(ph()){vis('#pkMore')?.click();setTimeout(()=>n.click(),250)}else n.click()},say:'친구에게 보내 볼게요'},
    {q:'#shareText',wait:2500,say:'함께 보낼 글이에요. 다른 말을 누르면 새로 써 줘요'},
    {q:'#shareBare',wait:600,say:'영상만 보낼지, 속마음도 함께 보낼지 매번 골라요'},
@@ -372,7 +377,7 @@ export const LESSONS = {
    {q:'#seat.on #share',say:'공유예요. 친구도 이 자리로 바로 와요'},
    {q:'#seat.on #tOff',say:'소리가 안 맞는 자리는 한 번 눌러 알려 주세요. 러브트리가 고칠게요'},
    {q:'#seat.on #src',say:'원본 영상으로 가요'},
-   {q:'#seat.on .chip',wait:500,say:'노래는 그대로 두고 옆자리로 바로 옮겨 가요'},
+   {pre(){if(document.getElementById('seat')?.dataset.open)vis('#more')?.click()},q:'#seat.on #seatRow button.seatc.lit:not(.cur)',wait:500,say:'노래는 그대로 두고 옆자리로 바로 옮겨 가요'},
    {q:'#seat.on .vx',tap:1,act:again(()=>$('hall')?.classList.contains('on')),after:3000,say:'이전을 누르면 공연장으로 돌아가요. 다른 자리에 또 앉아도 돼요'},
    {q:'#hall.on #hallSay',wait:8000,say:'속마음이에요. 이 공연을 본 사람들의 감상을 읽고 나도 남겨요'},
    {q:'#hall.on #out',tap:1,act:again(()=>$('exit')?.classList.contains('on')),wait:6000,after:3400,say:'공연 끝내기를 누르면 오늘의 기록이 나와요'},
@@ -442,7 +447,7 @@ export const LESSONS = {
    {q:'#askB2',wait:1,say:'찾는 장면이 없으면 여기서 요청해요'},
    {q:()=>all('#tkList .tk').filter(show)[0],tap:1,wait:9000,after:3200,say:'되어 보고 싶은 순간을 골라요. 바로 들어가요',why:'그 사람에게는 준비할 시간이 없었으니까요'},
    {q:'#seat.on .ttl.who9',tap:1,wait:9000,after:2600,say:'이 질문을 누르면 무슨 장면인지, 누구인지 바로 알려 줘요'},
-   {q:'#pWho .knAsk',wait:3000,say:'이어서 물어볼 수 있어요. 궁금한 걸 적어도 돼요'},
+   {q:'#pWho .knForm input',wait:3000,say:'이어서 물어볼 수 있어요. 궁금한 걸 적어도 돼요'},
    {q:'#pWho .x9',tap:1,say:'✕를 누르면 닫혀요'},
    {q:'#seat.on #seatRow button.seatc:nth-of-type(3)',tap:1,wait:9000,after:3600,say:'같은 순간을 다른 눈으로 봐요. 막는 사람의 눈으로도 봐요',why:'같은 골도 넣는 사람과 막는 사람에게는 다른 이야기예요'},
    {q:()=>all('#seat.on #seatRow button.seatc').filter(n=>show(n)&&/중계|관중/.test(text(n))).at(-1),tap:1,after:3000,say:'중계 화면과 관중석에서도 견줘 봐요',why:'그 눈의 장면은 AI로 다시 그린 상상이에요. 진짜는 중계에서 확인해요'},
@@ -465,10 +470,10 @@ export const LESSONS = {
    {q:'#seek',say:'줄을 끌면 배우고 싶은 동작으로 바로 가요'},
    {pre:tab('dance'),q:'#slow',tap:1,after:1800,say:'어려운 동작은 느리게 봐요'},
    {q:'#flip',tap:1,say:'거울 모드를 켜면 나와 같은 쪽으로 움직여요. 따라 하기 쉬워요'},
-   {pre:tab('who'),q:'#crew',say:'혼자, 셋, 일곱. 함께 추는 사람 수를 바꿔요'},
+   {pre:tab('dance'),q:'#crew',say:'혼자, 셋, 일곱. 함께 추는 사람 수를 바꿔요'},
    {pre:tab('who'),q:'#castO',tap:1,say:'캐릭터 고르기예요. 누가 출지 정해요',why:'팀을 배웠다면 1번은 누구, 2번은 누구, 한 사람씩 다르게 입혀요'},
    {q:'#friends .kds [data-k=clear]',wait:3000,say:'유리처럼 비치는 투명이도 있어요. 빛길을 고르면 지나온 동작이 뒤로 흘러요'},
-   {q:'#friends .fh .rd',tap:1,say:'닫고 이번에는 꾸며 볼게요'},
+   {pre(){tab('who')();if(!vis('#friends .fh .rd'))vis('#castO')?.click()},q:'#friends .fh .rd',tap:1,say:'닫고 이번에는 꾸며 볼게요'},
    {pre:tab('who'),q:'#decoO',tap:1,after:1800,say:'꾸미기예요. 나만의 캐릭터를 만들어요'},
    {q:'#decoB .base:nth-of-type(2)',tap:1,wait:6000,after:1600,say:'옷을 고르면 바로 갈아입어요'},
    {q:'#decoB .style',say:'머리 모양을 골라요'},
@@ -657,7 +662,7 @@ export const LESSONS = {
    {q:'#cast .fix,#pals .fix',say:'내 최애로 바꿔 보기예요. 같은 방송을 내 최애가 제일 많이 나오게 바꿔요'},
    {q:'#cast .heart',say:'마음에 들면 공감을 눌러요'},
    {q:'#pals .see',say:'레몬 친구들도 성격대로 찍었어요'},
-   {q:'#next',say:'다음에 열 공연을 골라요. 뽑히면 다가가기에 열려요'},
+   {q:'#next button',say:'다음에 열 공연을 골라요. 뽑히면 다가가기에 열려요'},
    {q:'#askF',say:'찾는 공연이 없으면 여기에 적어요'},
    {q:'#mine',say:'내 방송이에요. 저장한 것, 내보낸 것이 다 여기 있어요'}]},
   edit:{name:'내가 찍은 무대 고치기',line:'칸 바꾸기, 저장, 방송하기',face:'glasses',

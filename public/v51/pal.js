@@ -43,16 +43,16 @@ export const Pal=(()=>{
   vine:['rewind',[['dust','#ffe6a3'],['spark','#a9bcff'],['leaf','#7f98ff'],['dust','#c9d4ff'],['star','#fff0b8']],[['','.node',''],['gp_move','.node',''],['','.variant','']]],
   list:['phones',[['note','#2fb6a3'],['note','#7bdccb'],['disc','#7bdccb'],['note','#ffc94a']],[['','.thumb',''],['gp_moveRow','.thumb','']]],
   mind:['wave',[['lemon','#ffd21f','#fff7cf'],['heart','#ffcf33'],['star','#ffe04d'],['lemon','#ffe04d','#fffbe0']],[['','.node',''],['gp_move','.node',''],['','','v'],['','.node','m']]],
-  index:['heart',[['candy','#ff8fb0','#ffd0de'],['gem','#ff9cc0','#ffd3e3'],['heart','#ff6f96'],['candy','#ffc0d3','#ff8fb0']],[['','.front',''],['','.turns','']]],
+  index:['heart',[['candy','#ff8fb0','#ffd0de'],['gem','#ff9cc0','#ffd3e3'],['heart','#ff6f96'],['candy','#ffc0d3','#ff8fb0']],[['','.front',''],['','.front',''],['','.turns','']]],
   cells:['glasses',[['clover','#7cc36a'],['clover','#a8d86a'],['bubble','#9fd67a'],['spark','#e3f28a']],[['','.cell',''],['gp_move','.cell',''],['','','']]],
   board:['laugh',[['plane','#ffb454','#ff8f3f'],['plane','#fff1cf','#ffcf7a'],['star','#ff9f43'],['heart','#ffb38a']],[['','.card[data-key]',''],['','[data-tool=memo]',''],['','[data-tool=text]',''],['','[data-tool=paper]',''],['','[data-tool=pin]',''],['','[data-tool=yarn]',''],['','[data-tool=order]',''],['','[data-tool=undo]','']]],
-  calendar:['sleep',[['snow','#b9a7f0'],['snow','#d9ccff'],['snow','#a9c8ff'],['dust','#efe6ff']],[['','.tear',''],['','.calMonth',''],['','.setLove,.dday','']]],
-  lp:['phones',[['disc','#ff8f7a'],['note','#35b8a6'],['disc','#7bdccb'],['note','#ff9f8a']],[['','.lpGo',''],['','.lpVol',''],['','.covers',''],['','.lpTone','f']]],
-  book:['wave',[['fly','#ffd54a','#ffb52e'],['fly','#ffe9a0','#ffd54a'],['leaf','#c5d97a'],['spark','#ffe04d']],[['','.jacket',''],['','.pbPic',''],['','.pbTurn',''],['','.pbSpines','']]],
-  shelf:['glasses',[['book','#8fae6a','#e6eed2'],['book','#c9a26a','#f3e6cf'],['leaf','#a8c96a'],['star','#dfe88a']],[['','.book-slot.is-selected',''],['','.book-slot.side-right',''],['','.obGo.next',''],['','.obBack','']]],
-  statue:['rewind',[['gem','#7fb2ff','#cfe2ff'],['shard','#a9d0ff','#e2f0ff'],['gem','#9d8bf0','#ddd4ff'],['spark','#cfe2ff']],[['','.stop',''],['','.stop','']]],
-  wall:['heart',[['bubble','#ff8fb0'],['bubble','#ffc0d3'],['bubble','#c9a7ff'],['heart','#ffb3c9']],[['','.wtOpen',''],['','.node.selected',''],['','.node.selected','']]],
-  path:['laugh',[['heart','#ff98be'],['star','#ffb454'],['dust','#8aceff'],['spark','#c3a3ff'],['leaf','#7fd69a']],[['','.roadOne',''],['','.roadOne',''],['','.roadFoot','m'],['','.roadFoot','v']]]
+  calendar:['sleep',[['snow','#b9a7f0'],['snow','#d9ccff'],['snow','#a9c8ff'],['dust','#efe6ff']],[['','.pad,.tear',''],['','.top .node','f'],['','.calMonth',''],['','.setLove,.dday','']]],
+  lp:['phones',[['disc','#ff8f7a'],['note','#35b8a6'],['disc','#7bdccb'],['note','#ff9f8a']],[['','.lpGo',''],['','.swing',''],['','.lpVol',''],['','.covers',''],['','[data-lp="1"],[data-go="1"]',''],['','.covers',''],['','.lpTone','f']]],
+  book:['wave',[['fly','#ffd54a','#ffb52e'],['fly','#ffe9a0','#ffd54a'],['leaf','#c5d97a'],['spark','#ffe04d']],[['','.jacket',''],['','.pbPic,.left .node',''],['','.pbTurn,.turn',''],['','.pbSpines,.books',''],['','.pbPic,.right .node','']]],
+  shelf:['glasses',[['book','#8fae6a','#e6eed2'],['book','#c9a26a','#f3e6cf'],['leaf','#a8c96a'],['star','#dfe88a']],[['','.book-slot.is-selected,.obBook',''],['','.book-slot.side-right',''],['','.obGo.next',''],['','.obBack','']]],
+  statue:['rewind',[['gem','#7fb2ff','#cfe2ff'],['shard','#a9d0ff','#e2f0ff'],['gem','#9d8bf0','#ddd4ff'],['spark','#cfe2ff']],[['','.scene.active .film',''],['','.scene.active .film',''],['','.stop.active','']]],
+  wall:['heart',[['bubble','#ff8fb0'],['bubble','#ffc0d3'],['bubble','#c9a7ff'],['heart','#ffb3c9']],[['','.wtOpen',''],['','.node.selected',''],['','.node.selected',''],['','.wtFlat','f']]],
+  path:['laugh',[['heart','#ff98be'],['star','#ffb454'],['dust','#8aceff'],['spark','#c3a3ff'],['leaf','#7fd69a']],[['','.roadOne',''],['','.roadOne',''],['','.roadOne',''],['','.roadFoot','m'],['','.roadFoot','v']]]
  };
  const TAIL=[['#treeSend',''],['#seeBig','s'],['#seeShape','']];
  const word=k=>T(k);      // 이어 붙인 열쇠
@@ -294,7 +294,7 @@ export const Pal=(()=>{
   if(ms&&far>20)img.animate(Array.from({length:7},(_,i)=>({translate:'0 '+(i%2?-S*.2:0)+'px',scale:i%2?'1 1':'1.06 .94'})),{duration:ms,easing:'linear'});return ms
  }
  function say(text,{long=Math.min(4600,1700+text.length*75),act=null,at=null,foot=false}={}){
-  bub.classList.remove('wink');bub.replaceChildren(el('span','',text));if(act)bub.append(LT.button('palYes',act[0],e=>{e?.stopPropagation?.();shut();act[1]()}));if(foot)bub.append(LT.button('palRest',T(rest||pin?'gd_roam':'gd_rest'),e=>{e?.stopPropagation?.();shut();if(rest||pin){setRest(false);pin=null;go(free(null))}else{setRest(true);go(home())}walk=performance.now()+9000}));bub.hidden=false;
+  bub.classList.remove('wink');bub.replaceChildren(el('span','',text));if(act)bub.append(LT.button('palYes',act[0],e=>{e?.stopPropagation?.();shut();act[1]()}));if(foot){const m=el('div','palMenu'),b=(label,run)=>m.append(LT.button('',label,e=>{e?.stopPropagation?.();shut();run()}));b('이 화면 배우기',()=>Guide51.open());b('덕질친구에게 묻기',()=>Ask51.open('small'));b(T('settings'),()=>Mine.open('set'));b(T('howTo'),()=>Mine.open('use'));bub.append(m,LT.button('palRest',T(rest||pin?'gd_roam':'gd_rest'),e=>{e?.stopPropagation?.();shut();if(rest||pin){setRest(false);pin=null;go(free(null))}else{setRest(true);go(home())}walk=performance.now()+9000}));}bub.hidden=false;
   const w=bub.offsetWidth,h=bub.offsetHeight,W0=layer.clientWidth,left=Math.max(6-x,Math.min(W0-w-6-x,S/2-w/2)),rs=rects(),aim=at?.isConnected&&at.getBoundingClientRect(),la=layer.getBoundingClientRect(),cost=top=>{let n=0;for(const [l,t,r,b] of rs){const a=Math.min(x+left+w,r)-Math.max(x+left,l),c=Math.min(top+h,b)-Math.max(top,t);if(a>0&&c>0)n+=a*c}if(aim){const a=Math.min(x+left+w,aim.right-la.left)-Math.max(x+left,aim.left-la.left),c=Math.min(top+h,aim.bottom-la.top)-Math.max(top,aim.top-la.top);if(a>0&&c>0)n+=a*c*20+9e4}return n},above=y-h-12>2,below=y+S+h+14<layer.clientHeight,up=above&&(!below||cost(y-h-9)<=cost(y+S+9)*1.15+40);{
    // 위아래에 자리가 없으면(휴대폰의 낮은 칸) 친구 옆에 세운다. 칸 밖으로는 나가지 않는다
    const side=!above&&!below,H0=layer.clientHeight,to=side?Math.max(2,Math.min(H0-h-2,y+S/2-h/2)):0,right=x+S+8+w<=W0-4,lx=right?S+8:x-8-w>=4?-w-8:left;
@@ -309,8 +309,10 @@ export const Pal=(()=>{
    b.animate([{transform:'translate(0,0) scale(.2)',opacity:0},{transform:'translate('+dx*.55+'px,'+dy*.85+'px) scale(1.12) rotate('+turn*.4+'deg)',opacity:1,offset:.26,easing:'cubic-bezier(.4,0,.7,.6)'},{transform:'translate('+dx+'px,'+(dy*.35+S*.5)+'px) scale(1) rotate('+turn*.8+'deg)',opacity:1,offset:.72},{transform:'translate('+dx*1.12+'px,'+(dy*.1+S*1.05)+'px) scale(.6) rotate('+turn+'deg)',opacity:0}],{duration:1300+Math.random()*800,delay:i*16,easing:'cubic-bezier(.15,.8,.35,1)',fill:'both'}).onfinish=()=>b.remove()}
  }
  const idOf=()=>{const t=TreePage.tree;return (t.key||t.given||t.name)+id};
+ const wide=()=>matchMedia('(min-width:761px)').matches;
  function lines(){const own=mine(),full=mode==='full',ok=f=>!f||[...f].every(c=>c==='v'?!own:c==='m'?own:c==='s'?!full:full);
-  return [...(own||invited===idOf()?[]:[[T('gp_yours'),'','',false,true]]),...wordsOf(kind()),...tails()].filter(([,q,f])=>ok(f)&&(!q||spot(q)))}
+  const many=own&&[...document.querySelectorAll('#treePage .feelMany')].find(b=>b.getClientRects().length),lack=parseInt(many?.querySelector('small')?.textContent)||0;      // 느낌을 안 고른 순간이 있고 [느낌 고르기]가 보이면 그것부터 알린다(디자인 11판)
+  const rows=[...(lack?[[T('gp_lack',{n:lack}),'#treePage .feelMany','']]:[]),...(own||invited===idOf()?[]:[[T('gp_yours'),'','',false,true]]),...wordsOf(kind()),...tails()];return rows.filter(([text,q,f])=>ok(f)&&(!q||spot(q))&&!(kind()==='path'&&/걷기를 누르면/.test(text)&&!root()?.querySelector('.roadWalk,.roadGo'))&&!(kind()==='lp'&&/끌어 다른 커버/.test(text)&&!wide()))}      // 휴대폰의 LP 는 커버를 끌면 넘어가고, 감정길은 걷기 단추가 있을 때만 말한다
  const spot=q=>{if(q[0]==='#'){const n=document.querySelector(q);return n&&n.getClientRects().length?n:null}return [...(root()?.querySelectorAll(q)||[])].find(n=>{const r=n.getBoundingClientRect(),a=layer.getBoundingClientRect();return r.width>4&&r.right>a.left+10&&r.left<a.right-10&&r.bottom>a.top+10&&r.top<a.bottom-10})||null};
  const flash=n=>{const c=getComputedStyle(n).borderRadius;n.animate([{boxShadow:'0 0 0 0 #ffd21f00'},{boxShadow:'0 0 0 7px #ffd21fcc',borderRadius:c},{boxShadow:'0 0 0 0 #ffd21f00'}],{duration:760,iterations:3})};
  let turn=0;
@@ -322,10 +324,10 @@ export const Pal=(()=>{
   {const r=btn.getBoundingClientRect();Sound.pop(step+2,r.left+r.width/2)}
   btn.classList.remove('hop');void btn.offsetWidth;btn.classList.add('hop');burst();
   const [text,q]=all[step],n=q&&spot(q);let ms=0;stop();
-  if(all[step][3]){const k=step;setTimeout(()=>{if(k===step)demo(false).then(ok=>{if(!ok)say(text)})},420);return}      // 순서 바꾸기는 말 대신 시범
+  if(all[step][3]){const k=step;setTimeout(()=>{if(k===step)demo(false).then(()=>say(text,{foot:true,long:9000}))},420);return}      // 순서 바꾸기는 말 대신 시범
   if(n){const a=layer.getBoundingClientRect(),r=n.getBoundingClientRect();if(q[0]!=='#')ms=go(free([Math.min(a.width-S,Math.max(S,r.left+r.width/2-a.left)),Math.min(a.height-S,Math.max(S,r.top+r.height/2-a.top))]));setTimeout(()=>n.isConnected&&flash(n),Math.max(260,ms*.8))}
   if(!ms&&(rest||low()&&!pin))ms=go([x,Math.max(6,layer.clientHeight-S-10)]);
-  setTimeout(()=>{if(mine0===turn&&layer.isConnected)say(text,{at:n,foot:true})},Math.max(120,ms*.75))
+  setTimeout(()=>{if(mine0===turn&&layer.isConnected)say(text,{at:n,foot:true,long:9000})},Math.max(120,ms*.75))
  }
  function dress(){const g=guide();if(!g)return;const s=LT.lemon(g[0]);if(img.getAttribute('src')!==s)img.src=s;layer.dataset.who=g[0]}
  function size(){const w=layer.clientWidth,h=layer.clientHeight;S=Math.round(Math.max(56,Math.min(mode==='full'?124:92,Math.min(w,h)*.19)));me.style.width=me.style.height=S+'px'}

@@ -1,4 +1,4 @@
-// #3376 ?????????????? ??? ?? ??.
+// #3376 설정 하나로 대문·둘러보기·순간·트리 장식을 끄고 켠다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { REQUIRE } from './helpers/v5-server-2840.mjs';
