@@ -34,12 +34,18 @@ export const fakePlayer = ({ respectCue = false } = {}) => {
 export async function visitor(browser, origin, { as = '', width = 1366, height = 900, respectCue = false } = {}) {
   const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', locale: 'ko-KR', isMobile: width < 700, hasTouch: width < 700 });
   await ctx.addInitScript(fakePlayer, { respectCue });
-  await ctx.route('**/*', (route) => (new URL(route.request().url()).hostname === '127.0.0.1' ? route.continue() : route.abort()));
+  // 시험 응답을 바꿀 때 요청 가로채기 자체를 떼었다 붙이지 않는다. 처리 중인 요청도 이 문맥의 한 처리기만 맡는다.
+  let localRoute = null;
+  await ctx.route('**/*', (route) => {
+    const url = new URL(route.request().url());
+    if (url.hostname !== '127.0.0.1') return route.abort();
+    return localRoute?.(route, url) ?? route.continue();
+  });
   const p = await ctx.newPage(), errors = []; p.on('pageerror', (e) => errors.push(String(e)));
   const login = (who, q = p) => q.goto(origin + '/auth/login?next=%2Fv51%2Fvip%2F%3Flist%3D1' + (who === 'subject-b' ? '&as=subject-b' : ''), { waitUntil: 'load' });
   const open = async (q = p) => { await q.goto(origin + '/v51/vip/?list=1', { waitUntil: 'load' }); await list(q); };
   if (as) { await login(as); await list(p); } else await open();
-  return { ctx, p, errors, login, open };
+  return { ctx, p, errors, login, open, setLocalRoute: (fn) => { localRoute = fn; } };
 }
 export const list = async (p) => { await p.locator('#tkList .tk:visible').first().waitFor({ timeout: 20000 }); await until(p, () => !!window.vip); };
 // 첫 공연의 티켓을 끊고 첫 자리에 앉는다

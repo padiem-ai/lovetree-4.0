@@ -405,8 +405,11 @@ export const Pal=(()=>{
   if(undo&&!held[0].n.isConnected)stop();
   cache?.invalidate();
   if(!layer)make();strip(h.lime?.box);host=h;id=sid;mode=m;if(layer.parentNode!==h)h.append(layer);else if(h.lastElementChild!==layer)h.append(layer);
-  const w=layer.clientWidth+'x'+layer.clientHeight,t=TreePage.tree,k=[sid,m,t.key||t.given||t.name,w].join('|');
-  if(k!==mark){const fresh=mark.split('|').slice(0,3).join()!==k.split('|').slice(0,3).join();mark=k;if(undo)stop();if(fresh){step=-1;pin=null;shut();me.inert=true;me.style.opacity=0;born=performance.now()+6500}size();clearTimeout(hiding);hiding=setTimeout(()=>{if(!layer.isConnected)return;dress();shut();go(bub.hidden&&home()||free(fresh?[layer.clientWidth*.12,layer.clientHeight*.9]:[x+S/2,y+S/2]),true);me.style.opacity=1;allowFocus();walk=performance.now()+9000;if(fresh&&m==='full')setTimeout(hi,700)},fresh?480:60)}
+  const w=layer.clientWidth+'x'+layer.clientHeight,t=TreePage.tree,g=h.grove?.g??'',k=[sid,m,t.key||t.given||t.name,w,g].join('|');
+  if(k!==mark){const old=mark.split('|'),fresh=old.slice(0,3).join()!==k.split('|').slice(0,3).join(),newGrove=!fresh&&g!==''&&old.at(-1)!==String(g);mark=k;if(undo)stop();if(fresh){step=-1;pin=null;shut();me.inert=true;me.style.opacity=0;born=performance.now()+6500}size();clearTimeout(hiding);hiding=setTimeout(()=>{if(!layer.isConnected)return;dress();shut();let pos=bub.hidden&&home()||free(fresh?[layer.clientWidth*.12,layer.clientHeight*.9]:[x+S/2,y+S/2]);
+    // 그루만 바뀌어도 새 카드의 누름 칸을 피한다. 비어 있는 기존 자리와 끌어 둔 자리는 그대로 둔다.
+    if(newGrove&&!rest&&!low()){pos=avoid(root(),layer.getBoundingClientRect(),layer.clientWidth,layer.clientHeight,pin||[x,y],null,new WeakMap());if(pin)pin=pos}
+    go(pos,true);me.style.opacity=1;allowFocus();walk=performance.now()+9000;if(fresh&&m==='full')setTimeout(hi,700)},fresh?480:60)}
  }
  // 화면을 밀었을 때 글자를 가리지 않는 가까운 빈 곳으로
  const dodge=()=>{if(layer?.isConnected&&!home()&&over(x,y,rects())>S*S*.1){shut();go(free([x+S/2,y+S/2]))}};
