@@ -7,7 +7,7 @@ import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { createServer, request as httpRequest } from 'node:http';
 import { onRequest, rootVersionScript, DEFAULT_EDITION } from '../functions/index.js';
-import { startV5Server, SITE, ROOT, REQUIRE, page, device, LANGS5, langPage, saveTree, launchV5BrowserWithYouTubeFake, bookmarkFile, bringAudit, bringId, bringPage, span, serverTrees, Down } from './helpers/v5-server-2840.mjs';
+import { bringToSpace, startV5Server, SITE, ROOT, REQUIRE, page, device, LANGS5, langPage, saveTree, launchV5BrowserWithYouTubeFake, bookmarkFile, bringAudit, bringId, bringPage, span, serverTrees, Down } from './helpers/v5-server-2840.mjs';
 import { audit } from './helpers/v5-aihub-3184.mjs';
 import { settle, settleRects } from './helpers/v5-steady-2840.mjs';
 import { mineRow } from './helpers/v51-mine.mjs';
@@ -588,7 +588,7 @@ test('#3063 5.1 북마크 담는 나무: 실제 담긴 수만큼 자라고(가�
   const mid = await a.p.evaluate(() => ({ h3: document.querySelector('#bring .brWait h3')?.textContent, on: document.querySelectorAll('#bring .sprout i.on').length, most: document.querySelector('#bring .sprout')?.most }));
   assert.deepEqual(mid, { h3: '담는 중 · 500 / 600', on: 6, most: 7 }, '실제로 담긴 500개만큼 6칸');
   assert.deepEqual(await bringAudit(a.p), [], '1366 담는 중: 44px·넘침 0');
-  await a.p.locator('#bring .brDone').waitFor({ timeout: 30000 });
+  await bringToSpace(a.p);      // 트리 하나에 다 담기면 그 트리로 바로 간다(11판)
   assert.ok((await serverTrees(server)).some((x) => x.moments?.length === 600), '600개를 모두 담았다');
 
   // 2) 움직임을 줄이는 설정: 나무 없이 숫자만 보인다.
@@ -610,11 +610,10 @@ test('#3063 5.1 북마크 담는 나무: 실제 담긴 수만큼 자라고(가�
   assert.equal(still.bar, 0, '줄이는 설정에서는 막대도 그리지 않는다');
   assert.equal(still.h3, '담는 중 · 0 / 2', '숫자만 보인다');
   assert.match(still.text, /0 \/ 2/);
-  await r.p.locator('#bring .brDone').waitFor({ timeout: 30000 });
+  await bringToSpace(r.p);
   assert.ok((await serverTrees(server)).some((x) => x.moments?.length === 2), '2개를 담았다');
 
   // 3) 그만두기: 첫 차례(500)는 남고 600개 중 500개까지라고 말하며, 이어서 담으면 남은 100개만 담는다.
-  await a.p.locator('#bring header .round').last().click();
   await a.p.waitForTimeout(100);
   delays = { 1: 2000 }; patches = 0;
   await goal(a.p, big(1000, 1599));
@@ -625,7 +624,7 @@ test('#3063 5.1 북마크 담는 나무: 실제 담긴 수만큼 자라고(가�
   assert.equal(await a.p.locator('#bring .brTop h3').textContent(), '담다가 멈췄어요');
   assert.ok((await serverTrees(server)).some((x) => x.moments?.length === 500), '그만두어도 이미 담은 500개는 남는다');
   await a.p.locator('#bring .brGo').click();
-  await a.p.locator('#bring .brDone').waitFor({ timeout: 30000 });
+  await bringToSpace(a.p);
   const final = await serverTrees(server);
   assert.deepEqual(final.map((x) => x.moments?.length).sort((x, y) => y - x), [600, 600, 2], '이어서 담으면 남은 것만 담아 600개가 된다');
   assert.deepEqual(a.errs, [], '보통 움직임 화면 오류 0');

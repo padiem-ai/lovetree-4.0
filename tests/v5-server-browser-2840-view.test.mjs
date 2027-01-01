@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { startV5Server, ROOT, SITE, VIDEO, REQUIRE, page, nick, device, hangulLeft, langPage, MOMENTS, saveTree, openTree, tightOn, PLAY7, arcade, playMe, skipTour, arcadeAudit, F_MOMENTS, fOpenTree, fGuest, heroGuest, heroHead, V4, shapeAudit, V15, shapeAudit15, cupAudit, launchV5BrowserWithYouTubeFake, bringPage, bringAudit, bookmarkFile, giveFile, serverTrees, span, Down } from './helpers/v5-server-2840.mjs';
+import { bringToSpace, startV5Server, ROOT, SITE, VIDEO, REQUIRE, page, nick, device, hangulLeft, langPage, MOMENTS, saveTree, openTree, tightOn, PLAY7, arcade, playMe, skipTour, arcadeAudit, F_MOMENTS, fOpenTree, fGuest, heroGuest, heroHead, V4, shapeAudit, V15, shapeAudit15, cupAudit, launchV5BrowserWithYouTubeFake, bringPage, bringAudit, bookmarkFile, giveFile, serverTrees, span, Down } from './helpers/v5-server-2840.mjs';
 import { validateState } from '../public/v41/domain.mjs';
 import { guardWorkspaceState } from '../public/v41/workspace-guard.mjs';
 import { settle, settleRects } from './helpers/v5-steady-2840.mjs';
@@ -768,8 +768,7 @@ test('#3063 v6.25 북마크 트리 이름: 뒤로 가서 다른 묶음을 고르
     // 영상이 하나뿐이던 같은 이름의 트리는 이어 담기가 된다.
     const solo = '하나뿐' + width, only = (...ids) => bookmarkFile('chrome', [[[solo], ...ids.map((i) => i + width * 100)]]);
     for (const ids of [[50], [50, 51, 52]]) {
-      await giveFile(p, only(...ids)); await p.locator('#bring .brGo').click(); await p.locator('#bring :is(.brNames,.brDone)').first().waitFor({ timeout: 20000 }); if (await p.locator('#bring .brNames').count()) await p.locator('#bring .brGo').click(); await p.locator('#bring .brDone').waitFor({ timeout: 20000 });
-      await p.waitForFunction(() => [...document.querySelectorAll('#bring .brCard')].every((b) => !b.disabled)); await p.locator('#bring header .round').last().click();
+      await giveFile(p, only(...ids)); await p.locator('#bring .brGo').click(); if (ids.length === 1) { await p.locator('#bring .brNames input').waitFor({ timeout: 20000 }); await p.locator('#bring .brGo').click(); } await bringToSpace(p);      // 새 폴더는 담을 곳을 묻고, 이어 담기는 묻지 않는다
     }
     const mine = (await serverTrees(server)).filter((x) => (x.title || x.name || '').startsWith(solo));
     assert.deepEqual(mine.map((x) => x.moments.length), [3], tag + '같은 이름의 트리 하나에 이어 담긴다');
