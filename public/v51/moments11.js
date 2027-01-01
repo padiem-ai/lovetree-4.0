@@ -39,7 +39,7 @@ async function load(mark,nick){
 const liveChips=()=>{const seen=Recent.clips(),n=k=>all.reduce((a,x)=>a+(F.fits(k,x.m,x.t)?1:0),0),a=[['',FW('all')],...(Store.nick?[['channel',FW('channel')]]:[]),...(follows.size?[['follow',FW('follow')]]:[]),...(all.some(x=>seen.has(x.m.id))?[['seen',FW('seen')]]:[])];return [...a,...F.tasteChips(n,11-a.length),['new',FW('fresh')]]};
 function build(){
  cs=liveChips();if(!cs.some(c=>c[0]===chip))chip='';
- bar.className='bar11';bar.replaceChildren(F.chipRow(cs,()=>chip,k=>{chip=k;pour()}));const ch=bar.querySelector('[data-k=channel]');if(ch)void channel().then(m=>m.watch(ch));F.tip(bar)
+ bar.className='bar11';bar.replaceChildren(F.chipRow(cs,()=>chip,k=>stay(k)));const ch=bar.querySelector('[data-k=channel]');if(ch)void channel().then(m=>m.watch(ch));F.tip(bar)
 }
 const fitsNow=x=>!chip||(chip==='follow'?follows.has(x.t.who):chip==='new'?!!x.m.at:F.fits(chip,x.m,x.t));
 const once=l=>{const s=new Set;return l.filter(x=>!s.has(x.m.id)&&s.add(x.m.id))};
@@ -73,6 +73,18 @@ function more(){
 function skim(){
  const out=x=>!Safe.shows(x.t,x.m),gone=new Set([...list,...tall].filter(out).map(keyOf));if(!gone.size)return;all=all.filter(x=>!gone.has(keyOf(x)));
  const cut=list.slice(0,drawn).filter(out).length;list=list.filter(x=>!out(x));tall=tall.filter(x=>!out(x));drawn-=cut;for(const c of [...grid.querySelectorAll('.mmCell')])if(gone.has(c.firstChild.dataset.k))c.remove();if(!list.length)return pour();more()
+}
+// 12판: 누른 칩이 손 아래 그대로 있게 — 칩 줄의 위 자리를 재고 목록의 최소 높이를 잡아 두고 세 번 맞춘다.
+// 사람이 그 사이 손으로 밀면 맞추지 않는다. 화면에 처음 들어올 때와 다른 까닭으로 새로 그릴 때는 맨 위에서 시작한다
+let stayNo=0;
+function stay(k){
+ if(chip===k)return;const mine=++stayNo;
+ const y=bar.getBoundingClientRect().top;let moved=false;const stop=()=>{moved=true};
+ grid.style.minHeight='140dvh';
+ page.addEventListener('wheel',stop,{passive:true,once:true});page.addEventListener('touchstart',stop,{passive:true,once:true});
+ chip=k;pour();
+ const fix=()=>{if(moved||mine!==stayNo)return;const d=bar.getBoundingClientRect().top-y;if(Math.abs(d)>1)page.scrollTop+=d};
+ fix();requestAnimationFrame(fix);setTimeout(()=>{fix();if(mine===stayNo)grid.style.minHeight='';page.removeEventListener('wheel',stop);page.removeEventListener('touchstart',stop)},450)
 }
 const say=(...n)=>{none.style.cssText=n.length>1?'display:flex;flex-direction:column;align-items:center;gap:12px;padding:36px 0':'';none.hidden=!n.length;none.replaceChildren(...n)};
 const failView=()=>say(el('span','',T('listLoadFailed')),button('line small',T('loadFailedRetry'),()=>void draw(true)));
