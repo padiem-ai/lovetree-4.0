@@ -106,6 +106,7 @@ for (const [width, height, panel] of [[360, 740, false], [390, 844, false], [740
     await p.evaluate(() => document.getElementById('seeBig').click());
     await wait(() => document.getElementById('treePage').classList.contains('held') && TreePage.playing, '전체 보기 재생');
     await rest('전체 보기');
+    assert.deepEqual(await p.evaluate(() => { const h = document.getElementById('treeShape').lime.el; const t = getComputedStyle(h.querySelector('.wallTune')); return [t.top, t.left]; }), ['0px', '0px'], '심기 전 전체 보기의 조절 칸 원점은 기존 위치와 같다');
     const cdp = await ctx.newCDPSession(p), runs = [];
     for (const slow of [1, 12]) {
       await cdp.send('Emulation.setCPUThrottlingRate', { rate: slow });

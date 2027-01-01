@@ -394,8 +394,9 @@ export const Pal=(()=>{
  function seat(h,sid,m){
   if(h.id!=='treeShape')return;
   const full=m==='full',page=$('treePage'),deskHeld=innerWidth>=761&&!!page&&page.classList.contains('held');
-  // 넓은 화면 전체 보기의 회전 카드 · 기억조각상 · 영상 벽에도 친구가 선다(디자인 11판). 휴대폰의 전체 보기와 LP 전체 보기에는 서지 않는다(재생기를 덮지 않는다).
-  if(!GUIDE[sid]||!TreePage.tree||sid==='lp'&&full||full&&SHAPES[sid]?.stage&&!deskHeld){h.lime?.box?.classList.remove('pals');if(host===h)drop();return}
+  const phoneLP=low()&&!TreePage.on&&!page?.classList.contains('pkFull');
+  // 넓은 화면 전체 보기의 회전 카드 · 기억조각상 · 영상 벽에도 친구가 선다(디자인 11판). 휴대폰의 별도 전체 보기와 LP의 재생 중에는 서지 않는다(재생기를 덮지 않는다). 휴대폰 LP의 처음 트리에는 11판처럼 친구가 선다.
+  if(!GUIDE[sid]||!TreePage.tree||sid==='lp'&&full&&!phoneLP||full&&SHAPES[sid]?.stage&&!deskHeld){h.lime?.box?.classList.remove('pals');if(host===h)drop();return}
   if(undo&&!held[0].n.isConnected)stop();
   cache?.invalidate();
   if(!layer)make();strip(h.lime?.box);host=h;id=sid;mode=m;if(layer.parentNode!==h)h.append(layer);else if(h.lastElementChild!==layer)h.append(layer);
