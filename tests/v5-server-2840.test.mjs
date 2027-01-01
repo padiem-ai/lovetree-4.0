@@ -605,7 +605,7 @@ test('#3000 트리 전용 값: 주인만 쓰고(비로그인 401·남 403·Origi
     skin: 'board', kind: 'play', genre: 'night', memoOpen: true, memoTake: true, anniversaryDate: '2026-11-21', stayMomentKey: 'aaaaaaaaaaa',
     play: { name: '놀이 이름', id: 'laugh', version: 1, mode: '중계' },
     looks: { gauge: 'heart', memoView: 'stick', board: { paper: 1, words: ['비밀 메모'], ties: [{ id: 't1', why: '실 까닭' }] } },
-    loose: [{ memoKey: 'loose0000001', text: '떼어 둔 속마음', from: 'aaaaaaaaaaa' }],
+    loose: [{ memoKey: 'loose0000001', text: '떼어 둔 메모', from: 'aaaaaaaaaaa' }],
     moments: {
       aaaaaaaaaaa: { start: 3, hit: 4.5, end: 9, whole: false, out: false, memo: '첫 줄\n둘째 줄', ticks: [{ line: 0, t: 3.5, who: '카리나' }], shape: '하트', vertical: false, people: ['카리나'], year: 2026, at: 1766000000000 },
       bbbbbbbbbbb: { start: 10, hit: 11, end: 20, whole: false, out: true, memo: '', shape: '별', vertical: true }
@@ -698,7 +698,7 @@ test('#3000 트리 전용 값 공개 읽기: 4.x 공개 규칙으로 막고 메�
     skin: 'board', genre: 'night', memoOpen: false, memoTake: true, anniversaryDate: '2026-11-21', stayMomentKey: 'aaaaaaaaaaa',
     play: { name: '공개 놀이', id: 'laugh' },
     looks: { gauge: 'heart', fold: { aaaaaaaaaaa: true }, pins: ['aaaaaaaaaaa'], whys: ['까닭'], mv: { aaaaaaaaaaa: ['letter', 'sky'] }, board: { words: ['보드 글'], ties: [{ id: 't1', why: '실 까닭' }] } },
-    loose: [{ memoKey: 'loose0000001', text: '떼어 둔 속마음', from: 'aaaaaaaaaaa' }],
+    loose: [{ memoKey: 'loose0000001', text: '떼어 둔 메모', from: 'aaaaaaaaaaa' }],
     moments: {
       aaaaaaaaaaa: { start: 3, hit: 4.5, end: 9, whole: false, out: false, memo: '비밀 메모', ticks: [{ line: 0, t: 3.5, who: '카리나' }], shape: '하트', vertical: false, people: ['카리나'], year: 2026 },
       bbbbbbbbbbb: { start: 10, hit: 11, end: 20, whole: false, out: true, memo: '둘째 메모', shape: '별' }
@@ -738,7 +738,7 @@ test('#3000 트리 전용 값 공개 읽기: 4.x 공개 규칙으로 막고 메�
   assert.deepEqual((await (await getShare(b)).json()).extras, pub, '로그인한 남도 같은 공개 투영');
   // 주인은 내 트리 번호로 전체 값을 읽는다.
   const own = (await (await getOwn()).json()).extras;
-  assert.equal(own.loose[0].text, '떼어 둔 속마음');
+  assert.equal(own.loose[0].text, '떼어 둔 메모');
   assert.equal(own.stayMomentKey, 'aaaaaaaaaaa');
   assert.equal(own.moments.aaaaaaaaaaa.memo, '비밀 메모');
   assert.equal(Number.isSafeInteger(own.moments.aaaaaaaaaaa.put), true);
@@ -863,7 +863,7 @@ test('#3000 트리 전용 값: 기기에만 있던 값을 처음 로그인 때 �
   assert.equal(savedOne.skin, 'book');
   a.context.localStorage.setItem('lt5.extra.subject-a', JSON.stringify({ trees: {
     [one.key]: { skin: 'board', kind: 'basic', memoOpen: true, open: true, loose: [{ memoKey: 'loose0000001', text: '로컬 메모' }], moments: { aaaaaaaaaaa: { start: 3, hit: 4.5, end: 9, whole: false, out: false, memo: '로컬 메모', shape: '별', liked: true } } },
-    [two.key]: { kind: 'play', skin: 'play', genre: 'music', stay: 'ccccccccccc', anniversaryDate: '2026-11-21', play: { name: '기기 놀이', id: 'laugh' }, looks: { gauge: 'book' }, loose: [{ memoKey: 'loose0000002', text: '기기에서 떼어 둔 속마음' }], moments: { ccccccccccc: { start: 10, hit: 11, end: 20, whole: false, out: false, memo: '둘째 기기 메모', shape: '별', liked: true } } },
+    [two.key]: { kind: 'play', skin: 'play', genre: 'music', stay: 'ccccccccccc', anniversaryDate: '2026-11-21', play: { name: '기기 놀이', id: 'laugh' }, looks: { gauge: 'book' }, loose: [{ memoKey: 'loose0000002', text: '기기에서 떼어 둔 메모' }], moments: { ccccccccccc: { start: 10, hit: 11, end: 20, whole: false, out: false, memo: '둘째 기기 메모', shape: '별', liked: true } } },
     unknownTreeId000000000000: { skin: 'board' }
   } }));
   const imported = JSON.parse(JSON.stringify(await a.api.importLocalExtras()));
@@ -884,7 +884,7 @@ test('#3000 트리 전용 값: 기기에만 있던 값을 처음 로그인 때 �
   assert.deepEqual([twoAfter.skin, twoAfter.kind, twoAfter.genre, twoAfter.stayMomentKey, twoAfter.anniversaryDate], ['play', 'play', 'music', 'ccccccccccc', '2026-11-21']);
   assert.equal(twoAfter.play.name, '기기 놀이');
   assert.equal(twoAfter.looks.gauge, 'book');
-  assert.deepEqual(twoAfter.loose.map((item) => item.text), ['기기에서 떼어 둔 속마음']);
+  assert.deepEqual(twoAfter.loose.map((item) => item.text), ['기기에서 떼어 둔 메모']);
   assert.equal(twoAfter.moments.ccccccccccc.memo, '둘째 기기 메모');
   assert.equal(twoAfter.moments.ccccccccccc.shape, '별');
   assert.equal('liked' in twoAfter.moments.ccccccccccc, false);

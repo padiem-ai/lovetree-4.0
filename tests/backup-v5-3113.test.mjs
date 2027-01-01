@@ -107,7 +107,7 @@ function buildExtras() {
   return {
     skin: 'book', genre: 'music', memoOpen: true, memoTake: true, anniversaryDate: '2020-05-05', stayMomentKey: ROOT_ID,
     kind: 'basic', play: { name: '퀴즈', genre: 'music' }, looks: looksOf(),
-    loose: [{ memoKey: 'looseMemo01', text: '떼어 둔 속마음', from: A }],
+    loose: [{ memoKey: 'looseMemo01', text: '떼어 둔 메모', from: A }],
     moments: {
       [ROOT_ID]: { start: 12.25, hit: 12.5, end: 33.75, whole: false, out: false, memo, ticks: [tick], shape: '하트', vertical: false, people: ['친구'], year: 2024, at: 1700000000000 },
       [A]: { start: 5.2, hit: 6, end: 8.4, whole: false, out: false, memo, ticks: [{ ...tick }], shape: '별', vertical: true, people: ['친구'], year: 2024, at: 1700000000000 },
@@ -429,7 +429,7 @@ test('트리 200개, 순간 5000개의 시간과 파일 크기', () => {
     extras[id] = {
       skin: 'book', stayMomentKey: moments[0].id, kind: 'basic',
       looks: { shown: [moments[0].id], board: { spots: { [moments[0].id]: [1, 2, 3] } } },
-      loose: [{ memoKey: `loose${String(i).padStart(3, '0')}`, text: '떼어 둔 속마음', from: moments[0].id }],
+      loose: [{ memoKey: `loose${String(i).padStart(3, '0')}`, text: '떼어 둔 메모', from: moments[0].id }],
       moments: { [moments[0].id]: { memo: '비공개 메모', shape: '하트', start: 1, hit: 2, end: 3 } }
     };
   }
