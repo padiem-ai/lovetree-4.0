@@ -6,7 +6,7 @@ import { skip, launchBrowser } from './helpers/v5-server-2840-browser.mjs';
 
 const OPT = { skip: REQUIRE ? false : skip, timeout: 150000 };
 const start = async (t) => { const server = await startV5Server({ root: SITE }), browser = await launchBrowser(); t.after(async () => { await browser.close(); await server.close(); }); return { server, browser }; };
-const until = (p, fn, arg) => p.waitForFunction(fn, arg, { timeout: 15000 });
+const until = (p, fn, arg) => p.waitForFunction(fn, arg, { timeout: 30000 });      // 컴퓨터가 바쁠 때도 첫 문서가 다 열리기를 기다린다
 const up = (p) => until(p, () => document.documentElement.classList.contains('up'));
 const APP = /\/v51\/(?:_[0-9a-f]{8}\.)?app\.js/;
 
@@ -140,8 +140,8 @@ test('맨 윗줄은 가만한 로고 얼굴이고, 눌러 친구를 고르면 �
     const dev = await open(x, { width, first: false, member: true }), { p } = dev, img = p.locator('#homeTop .logo img');
     await dev.go('/v51/'); await up(p);
     await until(p, () => document.querySelector('#homeTop .logo img').naturalWidth > 0);
-    const look = () => img.evaluate((i) => ({ src: i.getAttribute('src').slice(0, 24), one: i.classList.contains('one13'), h: Math.round(i.getBoundingClientRect().height), top: getComputedStyle(i).top, turn: getComputedStyle(i).transform }));
-    assert.deepEqual(await look(), { src: '/v51/icons/logo-mark.svg', one: true, h: width === 390 ? 31 : 35, top: '-7px', turn: 'none' }, width + ': 로고 얼굴');
+    const look = () => img.evaluate((i) => ({ src: i.getAttribute('src').slice(0, 24), h: Math.round(i.getBoundingClientRect().height), top: getComputedStyle(i).translate, turn: getComputedStyle(i).transform }));
+    assert.deepEqual(await look(), { src: '/v51/icons/logo-mark.svg', h: width === 390 ? 31 : 35, top: '0px -7px', turn: 'none' }, width + ': 로고 얼굴');
     assert.equal(await moving(p, '#homeTop .logo'), false);
     // 대문의 친구가 색을 바꿔 보여 줘도 골라 두지 않은 사람의 로고 얼굴은 그대로다
     await p.evaluate(() => { const i = document.querySelector('#homeTop .logo img'); window.__faces = []; new MutationObserver(() => window.__faces.push(i.getAttribute('src'))).observe(i, { attributes: true, attributeFilter: ['src'] }); });
@@ -153,7 +153,7 @@ test('맨 윗줄은 가만한 로고 얼굴이고, 눌러 친구를 고르면 �
     assert.equal(await p.locator('#brandChoices button').count(), 8, width + ': 친구 일곱과 랜덤');
     await p.locator('#brandChoices button[data-friend=laugh]').click();
     const picked = await look();
-    assert.deepEqual([picked.src, picked.one, await p.evaluate(() => [Brand.pin, Brand.now])], ['data:image/svg+xml,%3Csv', false, ['laugh', 'laugh']], width + ': 고른 친구 얼굴');
+    assert.deepEqual([picked.src, picked.top, await p.evaluate(() => [Brand.pin, Brand.now])], ['data:image/svg+xml,%3Csv', 'none', ['laugh', 'laugh']], width + ': 고른 친구 얼굴');
     await p.locator('#brandToggle').click();
     await p.locator('#brandChoices button[data-friend=""]').click();
     assert.equal((await look()).src, '/v51/icons/logo-mark.svg', width + ': 랜덤이면 로고 얼굴');

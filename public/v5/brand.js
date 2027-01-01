@@ -59,8 +59,7 @@ const Brand=(()=>{
  const hint=globalThis.LANG?.brandPickHint||'';
  function wear(id){
    now=id;root.style.setProperty('--brand',of(now)[2]);root.dataset.brand=now;
-   // 5.1(data-mark)은 친구를 골라 두지 않았으면 로고 얼굴 그대로 가만히, 골라 뒀으면 그 친구 얼굴
-   document.querySelectorAll('.logo img').forEach(i=>{const own=!pin&&i.dataset.mark;i.classList.toggle('one13',!!own);i.src=own||src(now)});
+   document.querySelectorAll('.logo img').forEach(i=>{i.src=!pin&&i.dataset.mark||src(now)});
    const toggle=document.getElementById('brandToggle');
    if(toggle){
      toggle.title=hint+' · '+label(now);

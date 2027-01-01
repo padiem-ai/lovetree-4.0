@@ -103,13 +103,6 @@
 <!-- 불러오는 화면(디자인 v7.12): 스크립트를 받기 전부터 보이게 언어와 캐릭터 파일보다 앞에 둔다. 대문이나 홈이 열리면 calm.css 가 숨긴다 -->
 <div id="boot" role="status"><img src="/v5/lemon/wave.png" alt=""><b data-t="boot51_wait">불러오는 중이에요</b></div>
 <script src="/v51/motion.js"></script>
-<!-- 13판 로고: 첫 문서가 부르는 파일 수를 늘리지 않게 logo13.js 는 필요할 때만 받는다(홈을 그날 처음 열 때 · 불러오기가 2초를 넘을 때) -->
-<script>(()=>{
- let job;window.logo13=()=>job||=new Promise((ok,no)=>{const s=document.createElement('script');s.src='/v51/logo13.js';s.onload=()=>ok(Logo13);s.onerror=()=>{job=null;s.remove();no()};document.head.append(s)});
- const boot=document.getElementById('boot'),seen=()=>boot.getClientRects().length>0&&!document.getElementById('hello13');
- setTimeout(()=>{if(seen())logo13().then(l=>l.wait(boot.querySelector('img'),seen),()=>{})},2000);
- try{if(location.pathname==='/v51/'&&!Motion.calm&&localStorage.getItem('lt72.hello13')!==new Date().toLocaleDateString('sv'))logo13().catch(()=>{})}catch{}
-})()</script>
 <!-- #3000·#3031 언어: 주소 ?lang= → 이 탭 세션 → 고른 것(v5 저장 → 4.1 저장) → 브라우저(ko* 면 ko, 그 밖은 en).
   고른 언어에 아직 없는 문구는 en → ko 순으로 대신 쓴다(새 문구는 먼저 한국어에만 들어온다). 그 글은 LT_LANG_FALLBACK 에 남긴다. -->
 <script>(()=>{
@@ -122,6 +115,10 @@
 })()</script>
 <!-- #3213: 5.1 에서는 놀이판을 v51 의 것으로 쓴다(대문 등 다른 파일의 import 는 그대로 둔다) -->
 <script type="importmap">{"imports":{"/v5/limone/arcade.js":"/v51/limone/arcade.js"}}</script>
+<script>
+logoLate=(box,face,seen=()=>box.getClientRects().length)=>setTimeout(()=>seen()&&import('/v51/logo13.js').then(m=>m.wait(face,seen),()=>{}),2000);
+logoLate(boot,boot.firstChild);
+if(location.pathname==='/v51/')import('/v51/logo13.js').catch(()=>{});</script>
 <script src="/v5/brand.js"></script>
 
 <!-- 놀이판(limone/arcade.js): 제 안에서만 쓰는 모양이 있어 따로 싸여 있다 -->
