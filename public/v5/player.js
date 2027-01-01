@@ -60,14 +60,16 @@ const HotPlayer=(()=>{
  }
  return {warm,cool,take,get id(){return hot?.id||''},get ready(){return !!hot?.ready}}
 })();
-const makePlayer=(slot,{end,state,tick,fail,quiet=()=>false,focusBack=null,press=null,blocked=null,slow=null})=>{
+const makePlayer=(slot,{end,state,tick,fail,quiet=()=>false,focusBack=null,press=null,blocked=null,slow=null,heard=null})=>{
  let engine=null,player=null,ready=false,turn=0,last=0,clip=null,loaded='',since=0,over=false,media=null,mediaKind='',soundBlockedOnce=false;
+ // 사람이 유튜브 칸 안에서 소리를 바꾼 것을 알아챈다(heard 를 준 화면에서만). 우리가 만진 뒤 1.2초는 세지 않는다
+ let mine=0,heardAt=null;const marked=()=>{mine=performance.now();heardAt=null};
  // 12판: 이어 보는데 14초가 지나도 안 나오면 넘어간다. 일부러 멈춘 것 · 화면 밖 · 이미 시작한 것은 세지 않는다
  let told=false,held=false;
  const inView=()=>{if(!slot.isConnected)return false;const r=slot.getBoundingClientRect();return r.width>0&&r.bottom>0&&r.top<innerHeight&&r.right>0&&r.left<innerWidth};
  // #3379: 브라우저가 소리 있는 저절로 재생을 막으면 소리 없이 다시 틀고, 화면이 소리 켜는 단추를 보이게 알린다.
  function soundBlocked(){
-  if(quiet()||soundBlockedOnce)return; soundBlockedOnce=true;
+  if(quiet()||soundBlockedOnce)return; soundBlockedOnce=true; marked();
   try{player?.mute?.()}catch{} try{player?.playVideo?.()}catch{}
   blocked?.(); state?.()
  }
@@ -100,17 +102,17 @@ const makePlayer=(slot,{end,state,tick,fail,quiet=()=>false,focusBack=null,press
  const now=()=>media?(media.tagName==='VIDEO'?(media.paused?2:1):-1):(ready&&player?player.getPlayerState():-1),playing=()=>media?(media.tagName==='VIDEO'&&!media.paused&&!media.ended):now()===1;
  function clearMedia(){if(media){try{media.onloadedmetadata=media.onended=media.onerror=null;media.pause?.()}catch{}media.remove?.();media=null;mediaKind=''}}
  // 소리 크기: 정해 둔 것이 있을 때만 맞춘다(5.1 의 volume.js 가 makePlayer.level 을 준다).
- function level(){const v=makePlayer.level?.();if(!Number.isFinite(v))return;if(media){if(media.tagName==='VIDEO')media.volume=v/100}else if(ready)player?.setVolume?.(v)}
+ function level(){marked();const v=makePlayer.level?.();if(!Number.isFinite(v))return;if(media){if(media.tagName==='VIDEO')media.volume=v/100}else if(ready)player?.setVolume?.(v)}
  function clearPlayer(){try{player?.destroy?.()}catch{}player=null;engine=null;ready=false;loaded=''}
  function load(){
-   last=0;over=false;since=performance.now();held=false;told=false;
+   marked();last=0;over=false;since=performance.now();held=false;told=false;
    if(quiet())player.mute();
    if(loaded===clip.id&&[1,2,3].includes(now())){player.seekTo(clip.start,true);player.playVideo()}
    else{loaded=clip.id;player.loadVideoById({videoId:clip.id,startSeconds:clip.start})}
  }
  // 만들면서 이미 건 영상은 다시 부르지 않고 그 자리에서 튼다. 1.5초가 지나도 움직이지 않으면 처음부터 다시 부른다.
  function begin(m,mark){
-   ready=true;loaded=m.id;level();
+   marked();ready=true;loaded=m.id;level();
    if(clip.id!==m.id||Math.floor(clip.start)!==Math.floor(m.start)){load();return}
    last=0;over=false;since=performance.now();held=false;told=false;if(quiet())player.mute();else player.unMute();player.playVideo();
    setTimeout(()=>{if(mark===turn&&ready&&player&&clip===m&&last===0&&[-1,5].includes(now()))load()},1500)
@@ -172,6 +174,15 @@ const makePlayer=(slot,{end,state,tick,fail,quiet=()=>false,focusBack=null,press
    }
    if(!ready||!player)return;
    const t=player.getCurrentTime()||0,s=now(),wait=performance.now()-since;
+   // 유튜브 칸 안의 소리 단추·막대를 사람이 바꾸면 그대로 따른다. 화면 밖·숨은 탭·막혀서 끈 것은 세지 않는다
+   if(heard&&!media&&!engine&&s===1&&last>0&&!document.hidden&&!soundBlockedOnce&&inView()&&player.isMuted){
+    const nw=performance.now();
+    if(nw-mine<1200)heardAt=null;
+    else{const mu=player.isMuted(),v=player.getVolume?.();
+     if(heardAt===null)heardAt={mu,v};
+     else if(mu!==heardAt.mu){heardAt={mu,v};heard({on:!mu})}
+     else if(Number.isFinite(v)&&v!==heardAt.v){heardAt={mu,v};if(v>0)heard({volume:v})}}
+   }
    if(slow&&!media&&!engine){      // 꽂아 쓰는 재생기(틱톡 등)에는 쓰지 않는다
      if(held||document.hidden||!inView()){if(last===0)since=performance.now()-Math.min(wait,2600)}
      else if(told&&last===0&&wait>14000&&![1,2].includes(s)){since=performance.now();told=false;slow();return}
@@ -196,7 +207,7 @@ const makePlayer=(slot,{end,state,tick,fail,quiet=()=>false,focusBack=null,press
    // 누르기를 기다리는 재생기(틱톡의 ▶)를 사람이 우리 단추로 눌렀을 때. 기다리는 중이 아니면 거짓이다.
    press(){return !!player?.press?.()},get waiting(){return !!player?.waiting},
    volume(){level()},
-   sound(v){if(v)soundBlockedOnce=false;if(media){if(media.tagName==='VIDEO')media.muted=!v;return}if(ready&&player){if(v)player.unMute();else player.mute()}},
+   sound(v){marked();if(v)soundBlockedOnce=false;if(media){if(media.tagName==='VIDEO')media.muted=!v;return}if(ready&&player){if(v)player.unMute();else player.mute()}},
    get clip(){return clip},get on(){return !!clip},get ready(){return ready},get iframe(){return slot.querySelector('iframe')},get yt(){return !media&&ready?player:null}};
  return me
 };
