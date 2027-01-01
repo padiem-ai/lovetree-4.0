@@ -60,8 +60,11 @@ const HotPlayer=(()=>{
  }
  return {warm,cool,take,get id(){return hot?.id||''},get ready(){return !!hot?.ready}}
 })();
-const makePlayer=(slot,{end,state,tick,fail,quiet=()=>false,focusBack=null,press=null,blocked=null})=>{
+const makePlayer=(slot,{end,state,tick,fail,quiet=()=>false,focusBack=null,press=null,blocked=null,slow=null})=>{
  let engine=null,player=null,ready=false,turn=0,last=0,clip=null,loaded='',since=0,over=false,media=null,mediaKind='',soundBlockedOnce=false;
+ // 12판: 이어 보는데 14초가 지나도 안 나오면 넘어간다. 일부러 멈춘 것 · 화면 밖 · 이미 시작한 것은 세지 않는다
+ let told=false,held=false;
+ const inView=()=>{if(!slot.isConnected)return false;const r=slot.getBoundingClientRect();return r.width>0&&r.bottom>0&&r.top<innerHeight&&r.right>0&&r.left<innerWidth};
  // #3379: 브라우저가 소리 있는 저절로 재생을 막으면 소리 없이 다시 틀고, 화면이 소리 켜는 단추를 보이게 알린다.
  function soundBlocked(){
   if(quiet()||soundBlockedOnce)return; soundBlockedOnce=true;
@@ -100,7 +103,7 @@ const makePlayer=(slot,{end,state,tick,fail,quiet=()=>false,focusBack=null,press
  function level(){const v=makePlayer.level?.();if(!Number.isFinite(v))return;if(media){if(media.tagName==='VIDEO')media.volume=v/100}else if(ready)player?.setVolume?.(v)}
  function clearPlayer(){try{player?.destroy?.()}catch{}player=null;engine=null;ready=false;loaded=''}
  function load(){
-   last=0;over=false;since=performance.now();
+   last=0;over=false;since=performance.now();held=false;told=false;
    if(quiet())player.mute();
    if(loaded===clip.id&&[1,2,3].includes(now())){player.seekTo(clip.start,true);player.playVideo()}
    else{loaded=clip.id;player.loadVideoById({videoId:clip.id,startSeconds:clip.start})}
@@ -109,7 +112,7 @@ const makePlayer=(slot,{end,state,tick,fail,quiet=()=>false,focusBack=null,press
  function begin(m,mark){
    ready=true;loaded=m.id;level();
    if(clip.id!==m.id||Math.floor(clip.start)!==Math.floor(m.start)){load();return}
-   last=0;over=false;since=performance.now();if(quiet())player.mute();else player.unMute();player.playVideo();
+   last=0;over=false;since=performance.now();held=false;told=false;if(quiet())player.mute();else player.unMute();player.playVideo();
    setTimeout(()=>{if(mark===turn&&ready&&player&&clip===m&&last===0&&[-1,5].includes(now()))load()},1500)
  }
  function drop(){
@@ -118,7 +121,7 @@ const makePlayer=(slot,{end,state,tick,fail,quiet=()=>false,focusBack=null,press
  }
  // #791 꽂아 둔 다른 공식 재생기(makePlayer.engines)로 튼다. 앞의 재생기를 먼저 거두므로 언제나 하나다. 같은 순간을 다시 틀 때만 그 재생기에서 자리를 옮긴다.
  function engage(m,eng){
-   HotPlayer.cool();makePlayer.last=me;last=0;over=false;since=performance.now();
+   HotPlayer.cool();makePlayer.last=me;last=0;over=false;since=performance.now();held=false;told=false;
    if(engine===eng&&ready&&clip?.momentKey===m.momentKey&&player.holds(m)){clip=m;loaded=m.id;if(quiet())player.mute();else player.unMute();player.loadVideoById({startSeconds:m.start});state?.();return}
    const mark=++turn;clearPlayer();clearMedia();unguardFrames();slot.replaceChildren();
    clip=m;engine=eng;guardFrames();
@@ -131,7 +134,7 @@ const makePlayer=(slot,{end,state,tick,fail,quiet=()=>false,focusBack=null,press
    const kind=playerKindOf(m),eng=makePlayer.engines[kind];
    if(eng?.fits(slot,m)){engage(m,eng);return}
    if(kind!=='youtube'){
-    const mark=++turn;clip=m;over=false;last=0;since=performance.now();HotPlayer.cool();makePlayer.last=me;
+    const mark=++turn;clip=m;over=false;last=0;since=performance.now();held=false;told=false;HotPlayer.cool();makePlayer.last=me;
     clearPlayer();clearMedia();unguardFrames();slot.replaceChildren();
     if(kind==='video'){
      const v=document.createElement('video');v.className='ltMediaVideo';v.controls=true;v.playsInline=true;v.preload='metadata';v.muted=quiet();v.src=playerSafeSrc(m.url);
@@ -168,7 +171,12 @@ const makePlayer=(slot,{end,state,tick,fail,quiet=()=>false,focusBack=null,press
     return
    }
    if(!ready||!player)return;
-   const t=player.getCurrentTime()||0,s=now();
+   const t=player.getCurrentTime()||0,s=now(),wait=performance.now()-since;
+   if(slow&&!media&&!engine){      // 꽂아 쓰는 재생기(틱톡 등)에는 쓰지 않는다
+     if(held||document.hidden||!inView()){if(last===0)since=performance.now()-Math.min(wait,2600)}
+     else if(told&&last===0&&wait>14000&&![1,2].includes(s)){since=performance.now();told=false;slow();return}
+     else if(!told&&last===0&&wait>10000&&![1,2].includes(s))told=true
+   }
    // 옮겨 가는 동안에는 앞 순간의 자리가 잠깐 나온다.
    if(s===1&&!over&&clip.end>0){
      const here=last>=clip.start-1&&last<clip.end;
@@ -181,8 +189,8 @@ const makePlayer=(slot,{end,state,tick,fail,quiet=()=>false,focusBack=null,press
    // 막대를 눌러 옮긴다. 구간 밖으로 가면 끝에서 멈추지 않고 자유롭게 본다.
    seek(t){if(media){if(media.tagName==='VIDEO'){try{media.currentTime=Number(t)||0}catch{};media.play?.().catch(()=>{})}return}if(ready&&player&&clip){last=t;over=false;player.seekTo(t,true);player.playVideo()}},
    // 아직 만드는 중이면 나중에 저절로 틀지 않게 거둔다.
-   pause(){if(media){if(media.tagName==='VIDEO')media.pause();return}if(ready&&player)player.pauseVideo();else if(clip)drop()},
-   resume(){if(media){if(media.tagName==='VIDEO')media.play?.().catch(()=>{});return}if(ready&&player){if(over&&clip){load();return}player.playVideo()}},
+   pause(){held=true;if(media){if(media.tagName==='VIDEO')media.pause();return}if(ready&&player)player.pauseVideo();else if(clip)drop()},
+   resume(){held=false;if(media){if(media.tagName==='VIDEO')media.play?.().catch(()=>{});return}if(ready&&player){if(over&&clip){load();return}player.playVideo()}},
    // 끝나는 자리를 풀어 그 영상을 끊지 않고 이어 본다. 이미 끝에서 멈췄으면 그 자리에서 다시 움직인다.
    loosen(){if(!clip)return;clip={...clip,end:0};if(!over)return;over=false;if(media){if(media.tagName==='VIDEO')media.play?.().catch(()=>{})}else if(ready&&player)player.playVideo()},
    // 누르기를 기다리는 재생기(틱톡의 ▶)를 사람이 우리 단추로 눌렀을 때. 기다리는 중이 아니면 거짓이다.

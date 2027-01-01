@@ -13,6 +13,7 @@ const gameName=id=>{
 const {el,button}=LT,PALS=Brand.ids;
 export const cats=menu.map(([id,key,ids])=>({id,key,ids}));
 export const catName=c=>T(c.key);
+export const gameNameOf=id=>gameName(id);
 // ---------- 놀이 상자 일곱 ----------
 const TINT={crush:'#ff9dbb',scene:'#a9b8ff',laugh:'#ffc861',quiz:'#8fdcc0',back:'#d3b3ff',talk:'#8fd0ff',together:'#ffb08f'};
 const cat=id=>()=>LT.go('/play?c='+id),play=id=>()=>Plays51.play(id);
