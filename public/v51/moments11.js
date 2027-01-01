@@ -96,5 +96,5 @@ export async function draw(force=false){
 }
 export const again=()=>{loaded=-1e9;if(!page.hidden)void draw()};
 export function drop(){++turn;globalThis.Channel51?.stop()}
-export function pick(k){chip=k;if(all.length&&!page.hidden){build();pour()}}
+export function pick(k){chip=k;if(owner!==(Store.nick||''))held=k;else if(all.length&&!page.hidden){build();pour()}}      // 처음 그리기 전에 고른 칸도 지킨다
 export const now=()=>list;
