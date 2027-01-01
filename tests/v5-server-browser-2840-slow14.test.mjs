@@ -106,3 +106,20 @@ test('#3376 모두 안 나오는 트리는 한 바퀴 안에서 멈춘다', SKIP
   assert.ok(seen.every((x) => x >= 0 && x < 3), '순간 번호 안에 머문다');
   assert.deepEqual(dev.errors, []);
 });
+
+test('#3376 사람이 멈춘 영상은 그대로 있고, 다시 이어 보면 14초 규칙이 돌아온다', SKIP(150000), async (t) => {
+  const { server, browser } = await open(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev;
+  const key = await save(p, MS(3)); await up(dev, '/v51/'); await autoOn(p, true);
+  const q = await watch(dev, key, { dead: false });
+  await deadOn(q); await q.evaluate(() => { const x = window.__yt.players.filter((v) => !v.destroyed)[0]; if (x) x._set(0); });
+  await q.waitForFunction(() => TreePage.at === 1, null, { timeout: 15000 });
+  await q.waitForTimeout(1800);
+  await q.evaluate(() => TreePage.rest());            // 재생 단추로 멈춘다
+  await push14(q);
+  assert.equal(await at(q), 1, '사람이 멈춘 영상은 넘어가지 않는다');
+  await q.evaluate(() => TreePage.resume());          // 다시 이어 본다
+  await q.waitForTimeout(1800); await push14(q);
+  await q.waitForFunction(() => TreePage.at === 2, null, { timeout: 8000 }).catch(() => {});
+  assert.equal(await at(q), 2, '다시 이어 보면 14초 뒤 다음으로 간다');
+  assert.deepEqual(dev.errors, []);
+});
