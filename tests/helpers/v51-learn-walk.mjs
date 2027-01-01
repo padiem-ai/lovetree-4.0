@@ -185,7 +185,12 @@ export async function walkLesson(p, id, { limit = 400000, origin = '' } = {}) {
       await sleep(50);
     }
     if (!moved) { out.push({ ...meta[i], status: 'stuck', waited: Date.now() - m0, lesson: id }); break; }
-    if (st && st.on && typeof st.at === 'number' && st.at > i) i = st.at;
+    // [다음]을 누른 뒤 안내가 두 걸음 넘게 뛰어넘으면(휴대폰의 '보는 순서'처럼 쉴 틈 없이 지나가는 걸음) 그 사이 걸음도 건너뛴 것으로 센다
+    if (st && st.on && typeof st.at === 'number' && st.at > i) {
+      const to = Math.min(st.at, meta.length);
+      for (let k = i + 1; k < to; k += 1) out.push({ ...meta[k], status: 'skipped', waited: 0, jumpedTo: st.at, lesson: id });
+      i = to;
+    }
     else if (st && st.on && typeof st.at === 'number' && st.at < i) i = st.at;
     else i += 1;
   }
