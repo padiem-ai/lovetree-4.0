@@ -26,7 +26,7 @@ function trim(img){
 }
 export function draw(host,tree,o){const made=front(host,tree,o,'statue',me=>'<div class="ring"></div><i class="station"></i><div class="rail">'+me.items.map((m,i)=>'<button class="stop" data-i="'+i+'" aria-label="'+esc(short(m.label)||String(i+1))+'"><i style="--c:'+(typeof Feel51!=='undefined'?Feel51.theme(m):'#cfc6b4')+'"></i></button>').join('')+'</div><div class="world"></div>'+(o.cast?'<div class="live"><div class="slot"></div></div>'+head:'')+(pocket(me.opt.mode)?'<div class="stFeed" data-feed></div>':'')+'<div class="ground">'+[4,3,2,1].map(k=>'<i class="t'+k+'"></i>').join('')+'</div>',me=>{
  const {area,items,n,live}=me,max=n-1,world=area.querySelector('.world'),ring=area.querySelector('.ring'),station=area.querySelector('.station'),stops=[...area.querySelectorAll('.stop')],lands=[...area.querySelectorAll('.ground i')],scenes=new Map(),calm=()=>matchMedia('(prefers-reduced-motion:reduce)').matches,cast=()=>host.cast;
- let phase=me.at,target=me.at,velocity=0,cur=me.at,drag=null,last=0,raf=0,snap=0,M={};
+ let phase=me.at,target=me.at,velocity=0,cur=me.at,drag=null,last=0,raf=0,snap=0,pausedHere=false,M={};
  // 넘기기만 한다: 순간만 옮기고 재생기는 틀지 않는다(장면을 누르면 재생).
  const nav=i=>{i=clamp(Math.round(i),0,max);if(i===cur)return;if(typeof TreePage==='object'&&TreePage&&TreePage.tree&&TreePage.show)TreePage.show(items[i].momentKey);else me.opt.onPick?.(i)};
  // 휴대폰의 트리 화면(디자인 11판): 유리 덮개와 나무 받침 안에 순간이 서고, 아래에 메모 종이가 붙는다. 재생기도 같은 자리에 앉는다
@@ -61,11 +61,12 @@ export function draw(host,tree,o){const made=front(host,tree,o,'statue',me=>'<di
   lands.forEach((t,i)=>t.style.transform='translate3d('+-(phase*W*speeds[i]%(W*1.2))+'px,0,0)')
  }
  function place(el,m){const s=size(m),f=el.querySelector('.film');f.style.cssText='width:'+s.w+'px;height:'+s.h+'px;top:'+s.top+'px';el.style.setProperty('--w',s.w+'px');el.style.setProperty('--h',s.h+'px');el.style.setProperty('--t',s.top+'px');el.style.setProperty('--b',s.top+s.h+'px')}
- const off=()=>{if(!me.moving){me.leave();me.opt.onMove?.(false)}};
+ // 손으로 잠깐 멈춘 것만 다시 튼다. 다른 순간으로 고르는 도중에는 앞 영상을 다시 틀지 않는다.
+ const off=()=>{if(!me.moving){pausedHere=true;me.leave();me.opt.onMove?.(false)}};
  function settle(){
   phase=target;velocity=0;render();const i=clamp(Math.round(target),0,max);
   if(i!==cur){nav(i);return}
-  if(me.moving){me.land();me.opt.onMove?.(true)}
+  if(me.moving){me.land();if(pausedHere){pausedHere=false;me.opt.onMove?.(true)}}
  }
  function tick(now){
   raf=0;const dt=Math.min(2.5,(now-last)/16.667||1);last=now;if(!area.isConnected)return;
@@ -100,7 +101,7 @@ export function draw(host,tree,o){const made=front(host,tree,o,'statue',me=>'<di
  stops.forEach((s,i)=>s.onclick=()=>nav(i));
  measure();
  return {
-  go(i,now){cur=i;me.leave();target=i;title(area,items[i]);this.seat(live);if(now||Math.abs(phase-i)<.003){phase=i;velocity=0;render();me.land();return}wake()},
+  go(i,now){cur=i;pausedHere=false;me.leave();target=i;title(area,items[i]);this.seat(live);if(now||Math.abs(phase-i)<.003){phase=i;velocity=0;render();me.land();return}wake()},
   fit(){measure();for(const [i,el] of scenes)place(el,items[i]);render();this.seat(live)},
   drop(){cancelAnimationFrame(raf);clearTimeout(snap)},
   seat(el){
