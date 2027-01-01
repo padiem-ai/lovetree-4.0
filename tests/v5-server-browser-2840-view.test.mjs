@@ -1051,6 +1051,8 @@ test('#3115 5.1 내 메뉴: 운영 공지·내 의견·공개 아이디·프로�
   assert.match(await p.locator('#opMyPostsBtn').getAttribute('aria-label'), /새 답변 2개/, '운영 답변 두 개를 안 읽음으로 알린다');
   await p.locator('#opMyPostsBtn').click();
   await p.waitForFunction(() => document.querySelectorAll('#mine .opPost').length === 3, null, { timeout: 8000 });
+  // 답을 열어 본 기록이 적히기를 기다린다(바로 읽으면 아직 비어 있다)
+  await p.waitForFunction(() => { try { return JSON.parse(localStorage.getItem('lt41.replySeen') || '[]').length === 3; } catch { return false; } }, null, { timeout: 8000 });
   const postUi = await p.evaluate(() => {
     const post = (id) => document.querySelector('#mine .opPost[data-post-id="' + id + '"]');
     return {
