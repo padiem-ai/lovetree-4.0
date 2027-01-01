@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { startV5Server, SITE, REQUIRE, VIDEO, device, launchV5BrowserWithYouTubeFake, Down } from './helpers/v5-server-2840.mjs';
 import { tapPlay, press51 } from './helpers/v5-server-2840-tree.mjs';
+import { TT, ttUrl, installTikTokFake } from './helpers/tiktok-fake-791.mjs';
 Down.show = true;
 
 let chromium, skip = false;
@@ -121,5 +122,40 @@ test('#3376 사람이 멈춘 영상은 그대로 있고, 다시 이어 보면 14
   await q.waitForTimeout(1800); await push14(q);
   await q.waitForFunction(() => TreePage.at === 2, null, { timeout: 8000 }).catch(() => {});
   assert.equal(await at(q), 2, '다시 이어 보면 14초 뒤 다음으로 간다');
+  assert.deepEqual(dev.errors, []);
+});
+
+
+// ---------- 틱톡: 누르기를 기다리는 영상은 안 나와도 넘기지 않는다 ----------
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+const STAMP = '2026-12-01T00:00:00.000Z';
+const brow = (id, url, more = {}) => ({ id, parentId: null, title: '영상 ' + id, note: '한마디 ' + id, emotion: '설렘', date: '2026-12-01', url, links: [], createdAt: STAMP, relation: '', ...more });
+const tikRow = (id, n, start = 10, end = 13) => brow(id, ttUrl(TT(n)), { platform: 'tiktok', videoId: TT(n), startSeconds: start, endSeconds: end, mediaMetadata: { title: '틱톡 ' + id } });
+const tubeRow = (id, start = 5, end = 25) => brow(id, 'https://www.youtube.com/watch?v=' + VIDEO, { startSeconds: start, endSeconds: end });
+const chainOf = (rows) => rows.map((m, i) => ({ ...m, parentId: i ? rows[i - 1].id : null }));
+const tikTree = (id, rows) => ({ id, subject: '틱톡', title: '틱톡 트리', openView: 'book', coverMomentId: '', coverDesign: '', inbox: false, createdAt: STAMP, updatedAt: STAMP, moments: chainOf(rows) });
+const gateText = (p) => p.evaluate(() => { let g = null; (function w(r) { for (const e of r.querySelectorAll('*')) { if (e.classList?.contains('ttBox') && e.querySelector('.ttGo')) g = e; if (e.shadowRoot) w(e.shadowRoot); } })(document); return g && g.innerText.replace(/\s+/g, ' ').trim(); });
+
+test('#3376 누르기를 기다리는 틱톡은 안 나와도 넘어가지 않는다', SKIP(150000), async (t) => {
+  const server = await startV5Server({ root: SITE }), browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  const put = await server.repo.commit({ productId: 'lovetree', subjectId: 'subject-a', doc: { version: 1, prefs: {}, trees: [tikTree('tik-slow-01', [tubeRow('yt-slow-0001'), tikRow('tk-slow-0001', 1), tubeRow('yt-slow-0002')])] }, expectedRevision: 0, clientKey: 'tik-slow', requestHash: 'tik-slow' });
+  assert.equal(put.status, 'saved');
+  const dev = await device(browser, server.origin, { width: 1366 }), { p } = dev;
+  await installTikTokFake(dev.ctx, PNG);
+  await up(dev, '/v51/'); await autoOn(p, true);
+  await up(dev, '/v51/tree?t=tik-slow-01');
+  await p.waitForFunction(() => !!window.YT && typeof makePlayer === 'function');
+  await skewOn(p);
+  await tapPlay(p); await p.waitForFunction(() => TreePage.playing, null, { timeout: 8000 });
+  await p.waitForTimeout(1800);
+  // 첫 영상(유튜브)을 끝내 저절로 틱톡 순간으로 넘어간다
+  await p.evaluate(() => { const x = window.__yt.players.filter((v) => !v.destroyed)[0]; if (x) x._set(0); });
+  await p.waitForFunction(() => TreePage.at === 1, null, { timeout: 15000 });
+  await p.waitForFunction(() => /누르면 틀어요/.test(document.body.innerText) || false, null, { timeout: 8000 }).catch(() => {});
+  const g = await gateText(p);
+  assert.match(String(g || ''), /틱톡.*누르면/, '틱톡은 누르기를 기다린다: ' + g);
+  await p.waitForTimeout(1800); await ahead(p, 11000); await p.waitForTimeout(400); await ahead(p, 4000); await p.waitForTimeout(600);
+  assert.equal(await at(p), 1, '누르기를 기다리는 틱톡은 15초를 밀어도 그대로');
   assert.deepEqual(dev.errors, []);
 });
