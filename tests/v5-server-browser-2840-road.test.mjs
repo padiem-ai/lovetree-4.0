@@ -164,7 +164,12 @@ test('#3213 감정길과 축하 화면: 컴퓨터 화면은 확정 디자인대�
     assert.deepEqual(await p.evaluate(() => { Cheer.open(TreePage.tree); return [document.querySelectorAll('.roadPc').length, document.getElementById('cheer').open, document.getElementById('cheerFx').hidden, document.getElementById('cheerTip').hidden]; }), [0, false, true, true]);
     assert.equal(await p.evaluate(() => Cheer.days({ ...TreePage.tree, firstSavedAt: Date.now() - 4 * 864e5, moments: TreePage.tree.moments.map((m) => ({ ...m, at: Date.now() - 40 * 864e5 })) })), 5, '좁은 화면은 처음 저장한 날부터 오늘까지');
     await press51(p, '#seeBig'); await p.waitForTimeout(500);
-    assert.equal(await p.locator('.roadPlus,.roadName,.roadGo,.roadSide').count(), 0, '새로 더한 것이 없다');
+    if(width===390){
+      assert.equal(await p.locator('.roadName').count(),6,'세로 휴대폰에도 짧은 글이 있다');
+      assert.equal(await p.locator('.roadPlus').count(),1,'기존 담기 길이 마지막에 있다');
+      assert.ok(await p.locator('.roadSide svg').count()>=3,'길가 꽃과 나무');
+      assert.equal(await p.locator('.roadGo').count(),0,'기존 걷기 경로는 그대로다');
+    }else assert.equal(await p.locator('.roadPlus,.roadName,.roadGo,.roadSide').count(), 0, '눕힌 휴대폰은 앞의 것 그대로다');
     assert.deepEqual(d.errors, []); await d.ctx.close();
   });
 });

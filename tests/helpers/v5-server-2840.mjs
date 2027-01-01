@@ -372,7 +372,16 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
       if (full !== baseDir && !full.startsWith(baseDir.endsWith(sep) ? baseDir : baseDir + sep)) return send(res, 403, {});
       const data = await readFile(full);
       res.writeHead(200, { 'content-type': TYPES[extname(full)] || 'application/octet-stream' }); res.end(data);
-    } catch { if (!res.headersSent) send(res, 404, { error: { code: 'not_found' } }); }
+    } catch {
+      if (res.headersSent) return;
+      // 화면 주소로 잘못 들어온 것이면 운영과 같이 404 쪽을 준다. 자료를 달라는 요청에는 짧게 번호만
+      const wantsHtml = /text\/html/.test(String(req.headers.accept || ''));
+      if (wantsHtml && !path.startsWith('/api/')) {
+        const lost = await readFile(join(root, '404.html')).catch(() => null);
+        if (lost) { res.writeHead(404, { 'content-type': 'text/html; charset=utf-8' }); res.end(lost); return; }
+      }
+      send(res, 404, { error: { code: 'not_found' } });
+    }
   });
   await listenSafe(server);
   origin = `http://127.0.0.1:${server.address().port}`;
