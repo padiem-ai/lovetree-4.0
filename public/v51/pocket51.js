@@ -47,7 +47,7 @@ export function setup(a) {
   // 모양 안에서 재생기가 앉을 자리(그림책의 사진 · 서재의 펼친 책 · 달력의 사진 · 정면의 카드)
   function spotOf() {
     const e = host.lime?.el, n = e?.cast?.slot || e?.nook || null; if (n?.isConnected && n.getBoundingClientRect().width > 40) return n;
-    for (const q of ['.volume>.right .scPhoto .node', '.volume .node[aria-pressed=true]', '.pbPic', '.obPlay', '.obPic', '.ph11 .pad .top .node img', '.pad .top .node', '.pad .node[aria-pressed=true]']) for (const x of root().querySelectorAll(q)) if (x.getBoundingClientRect().width > 100) return x;
+    for (const q of ['.volume>.right .scPhoto .node', '.volume .node[aria-pressed=true]', '.pbPic', '.obPhone .obPic', '.obPlay', '.obPic', '.ph11 .pad .top .node img', '.pad .top .node', '.pad .node[aria-pressed=true]']) for (const x of root().querySelectorAll(q)) if (x.getBoundingClientRect().width > 100) return x;
     return null;
   }
   const both = (m) => (own() || !!txt(m)) && flowing() && (lines.length > 0 || m.comments > 0 || own());
@@ -483,7 +483,7 @@ export function setup(a) {
   function greet(id) {
     setTimeout(() => { if (mode === 'tree' && idOf() === id && readLocal('walk.ph.tree') !== '1') guide(); }, 1200);
     const okay = () => idOf() === id && mode === 'tree' && !lie && !page.hidden && !document.hidden && !a.screen.on && !a.autoOff() && !now()?.out && !Detail.open && !sheet && !document.querySelector('dialog[open],#shapeMenu:not([hidden]),#momentMenu:not([hidden])');
-    if (CAST.has(kind()) || kind() === 'wall') { setTimeout(() => { if (okay() && (kind() === 'wall' || spotOf())) a.glide(); }, 400); return; }
+    if (CAST.has(kind()) || kind() === 'wall') { setTimeout(() => { if (okay() && (kind() === 'wall' || spotOf()) && (kind() !== 'shelf' || readLocal('auto') !== '0')) a.glide(); }, 400); return; }
     if (own() || tree().mix || !cine() || kind() === 'wall' || tree().moments.length < 2) return; const go1 = () => { if (document.querySelector('.ltWalk')) { touched = false; setTimeout(go1, 500); return; } if (!touched && okay()) a.glide(); }; setTimeout(go1, 2300);
   }
   addEventListener('pointerdown', () => { touched = true; }, true);
@@ -502,7 +502,7 @@ export function setup(a) {
   for (const q of [slim, flat]) q.addEventListener('change', () => { if (tree()) a.repaint(); });
   document.addEventListener('ltvolume', () => { if (mode && tree()) paintBar(); });
   // 모양 안의 띠(회전 카드의 속마음 · 첫 댓글)가 누르는 길: 디자인 11판의 Pocket.say · Paper.read 자리
-  globalThis.Pocket51 = { say: () => { if (mode) go('write'); }, memo: () => { if (mode) go('write', { pen: !txt(now()) }); }, words: Lang.now === 'ko' ? SHAPE_WORDS : {} };
+  globalThis.Pocket51 = { shelfOpened() { const id = idOf(), k = now()?.momentKey; setTimeout(() => { if (mode === 'tree' && !lie && kind() === 'shelf' && idOf() === id && now()?.momentKey === k && root().querySelector('.obPhone') && !a.screen.on && readLocal('auto') !== '0' && !a.autoOff() && !document.hidden && !page.hidden && !document.querySelector('dialog[open],.ltWalk')) a.glide(); }, 80); }, say: () => { if (mode) go('write'); }, memo: () => { if (mode) go('write', { pen: !txt(now()) }); }, words: Lang.now === 'ko' ? SHAPE_WORDS : {} };
   return {
     fits, cast, paint, start, end, talk, veil, off, saySec, saidIt, more, shape: v.shape, go, sorter, learn: () => guide(true), word(v) { if (v === undefined) return lent(now()); loan = v ? { k: now()?.momentKey, text: v } : null; if (now() && !owed) fill(now()); return v; }, get mode() { return mode; }, get on() { return !!mode; }, get lie() { return lie; }, get writing() { return !!mode && (!!owed || document.activeElement === pad && !!pad.value.trim()); },
     escape() { if (sheet) sheetOff(true); else if (!popB.hidden) popShut(true); else if (!open.hidden) fold(true); else if (mode && mode !== 'tree') up(); else return false; return true; }
