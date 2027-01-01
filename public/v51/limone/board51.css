@@ -50,3 +50,9 @@
  .board .variant.tools button span,.board .variant.tools [data-tool=order] span{position:static;width:auto;height:auto;overflow:visible;clip-path:none}.board .variant.tools button svg{width:14px;height:14px}.board .variant.tools [data-tool=order] svg{display:none}
  .board button.pin{top:calc(max(-9px,-9%) - (44px - var(--pinSize)) / 2 - var(--pinUp,16px))}.board button.pin::after{top:calc(50% + var(--pinUp,16px))}.board button.pin:is(.p2,.p3,.p4)::before{top:calc((44px - var(--pinSize) * 1.28) / 2 + var(--pinUp,16px))}
 }
+
+/* 11판 보드: 사진 안쪽에 속마음, 사진 아래에 순간 번호. 실제 영상은 휴대폰의 별도 재생 칸에 있다. */
+@media(max-width:760px){
+ :host(.pkShape) .pinboard .card .node .slip:not(.pinned){top:auto;bottom:20px;left:5%;max-width:84%;translate:none;font-size:14px;padding:5px 10px 6px}
+ :host(.pkShape) .pinboard .card:has(.slip) .node u{display:grid}
+}
