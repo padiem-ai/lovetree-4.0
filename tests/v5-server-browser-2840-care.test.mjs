@@ -231,7 +231,8 @@ test('#3115 4.1 에서 되살려도: 5.1 에서 삭제한 기기로 메모 · �
   const was = await seed(p); await up(dev, TREE_PATH + '&m=' + ID(3));
   const restore41 = async () => { const w = await doc(p); const r = await call(p, 'PATCH', '/api/workspace', { expectedRevision: w.revision, clientKey: 'care-back-' + w.revision, expectedSubject: w.subject, trashAction: { kind: 'restore', id: w.state.trash[0].id } }); assert.equal(r.status, 200); };
   await pickMore(p, '지우기'); await toast(p).getByRole('button', { name: '되돌리기' }).waitFor();
-  await restore41(); const plain = ({ looks: { shownFrom, ...looks }, ...x }) => ({ ...x, looks }); assert.deepEqual(plain(await extras(p)), plain(was.extras), '4.1 에서 되살려도 서버가 지킨 값과 보는 차례가 돌아온다');
+  await restore41(); const plain = ({ looks: { shownFrom, ...looks }, stayMomentKey, ...x }) => ({ ...x, looks });      // 마지막에 본 순간은 보는 대로 바뀐다
+  assert.deepEqual(plain(await extras(p)), plain(was.extras), '4.1 에서 되살려도 서버가 지킨 값과 보는 차례가 돌아온다');
   await up(dev, '/v51/space'); await p.waitForFunction(() => !Object.keys(Care51.kept().moments).length, null, { timeout: 15000 }); assert.deepEqual((await extras(p)).moments, was.extras.moments);
   await up(dev, TREE_PATH); await press51(p, '#treeCare'); await care(p).getByRole('button', { name: '이 트리 삭제' }).click(); await p.locator('.careBad').click(); await toast(p).getByText('최근 삭제로 옮겼어요').waitFor();
   await restore41(); assert.deepEqual(plain(await extras(p)), plain(was.extras));

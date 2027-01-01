@@ -45,7 +45,7 @@ const Pick=(()=>{
 })();
 function picks(){
  if(chip==='seen')return all.filter(t=>F.seenAt(t)<99).sort((a,b)=>F.seenAt(a)-F.seenAt(b));if(chip==='new')return all.slice().sort((a,b)=>born(b)-born(a));
- const want=Store.nick?Taste.keys():[],l=all.filter(t=>!chip||(chip==='follow'?follows.has(t.who):chip==='star'?starred(t):inTaste(chip,t))).map(t=>({t,s:Math.log2(1+likes(t))*.6+Math.min(3,want.filter(k=>inTaste(k,t)).length)*1.6})).sort((a,b)=>b.s-a.s||born(b.t)-born(a.t)).map(x=>x.t);
+ const want=Store.nick?Taste.keys():[],l=all.filter(t=>!chip||(chip==='follow'?follows.has(t.who):chip==='star'?starred(t):inTaste(chip,t))).map(t=>({t,s:Math.log2(1+likes(t))*.6+Math.min(3,want.filter(k=>inTaste(k,t)).length)*1.6+(t.land?2.5:0)})).sort((a,b)=>b.s-a.s||born(b.t)-born(a.t)).map(x=>x.t);
  // 같은 러비는 한 쪽에 셋까지. 넘치는 것은 다음 쪽으로
  const out=[],rest=l;let size=PAGE+3;while(rest.length){const n=new Map,now=[];for(let i=0;i<rest.length&&now.length<size;){const k=rest[i].who||rest[i].crew||rest[i].key,c=n.get(k)||0;if(c<3){n.set(k,c+1);now.push(...rest.splice(i,1))}else i++}if(now.length<size)now.push(...rest.splice(0,size-now.length));out.push(...now);size=PAGE}return out
 }

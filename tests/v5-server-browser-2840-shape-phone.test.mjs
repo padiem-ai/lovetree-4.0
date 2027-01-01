@@ -106,7 +106,8 @@ test('#3063 5.1 그림책 390: 펼친 채 열리고, 한 면씩 넘겨도 영상
   assert.equal(await L('.jacket').count(), 0, '다시 들어와도 펼친 책이다');
   assert.deepEqual(await leafOrder(p), [2, 3, 1, 5, 4], '바꾼 순서가 저장돼 있다');
   assert.ok(await L('.pbCap').first().isVisible(), '전체 화면은 펼친 스케치북이다');
-  assert.deepEqual(await leafFace(p), [0, 'L', true], '전체 화면도 한 면씩 본다');
+  await p.evaluate(() => TreePage.show(TreePage.tree.moments[0].momentKey));      // 내 트리는 마지막에 본 순간부터 열리므로 첫 순간으로 간다
+  await leafFaceIs(p, 0, 'L'); assert.deepEqual(await leafFace(p), [0, 'L', true], '전체 화면도 한 면씩 본다');
   assert.deepEqual(dev.errors, []);
 });
 
