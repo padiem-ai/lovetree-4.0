@@ -187,7 +187,7 @@ async function leafOpen(dev, key, shape) {
 }
 async function leafWear(p, shape) {
   await p.evaluate((id) => { document.getElementById('seeShape').click(); [...document.querySelectorAll('#shapeMenu button')].find((b) => b.textContent === SHAPES[id].name || id === 'path' && b.textContent === '감정길').click(); }, shape);
-  await leafIn(p, { book: '.volume', shelf: '.sh-stage', lp: '.lpMain' }[shape]).waitFor();
+  await leafIn(p, { book: '.volume', shelf: '.sh-stage', lp: p.viewportSize().width <= 760 ? '.lpNow' : '.lpMain' }[shape]).waitFor();
 }
 const leafNow = (p) => p.evaluate(() => {
   const el = document.getElementById('treeShape').lime.el, a = el.getRootNode().activeElement;
