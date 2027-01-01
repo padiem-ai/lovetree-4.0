@@ -18,7 +18,7 @@ export async function draw(play,title,vertical=false){
  const card=await ready;
  return play==='whothis'?card.ask(title,vertical):card({...box,scene:SCENE.includes(play)?play:''},vertical,title)
 }
-const limoneArt=async()=>{
+export const limoneArt=async()=>{
  const pic={}, bounds={wave:[41,3,301,315],heart:[46,13,293,329],sleep:[25,25,341,334],laugh:[10,8,294,325],glasses:[33,4,293,314],phones:[24,2,337,331],rewind:[64,18,296,332]};
  const png=async (src)=>{const im=new Image();im.src=src;await im.decode();return im};
  await Promise.all(Object.keys(bounds).filter(key=>key!=='rewind').map(async key=>pic[key]=await png('/v5/lemon/'+key+'.png')));

@@ -35,6 +35,33 @@ test('#3376 친구 소개 창: 분야 화면 첫 칩으로 열리고, 분야 칩
       await p.mouse.click(5, 5);
       await until(p, () => !document.querySelector('dialog#friendInfo[open]'));
     }
+    // 놀이 칩: 일곱 친구의 모든 칩을 하나씩 눌러 그 놀이가 실제로 열리는지 본다
+    {
+      await dev.go('/v51/play?c=crush');
+      await p.waitForFunction(() => !!globalThis.Plays51 && !!document.querySelector('#plBody .catHi'), null, { timeout: 20000 });
+      await p.evaluate(() => { window.__opened = []; const orig = globalThis.Plays51.play.bind(globalThis.Plays51); globalThis.Plays51.play = async (id, kind) => { const r = await orig(id, kind); window.__opened.push([id, r]); return r; }; });
+      await p.locator('#plBody .catHi').first().click();
+      const dlg = p.locator('dialog#friendInfo[open]'); await dlg.waitFor();
+      await p.evaluate(() => { window.__opened = []; });
+      const labels = [];
+      for (let k = 0; k < 7; k++) {
+        const n = await dlg.locator('.fiGames button').count();
+        for (let i = 0; i < n; i++) {
+          const b = dlg.locator('.fiGames button').nth(i); labels.push((await b.innerText()).trim());
+          await b.click();
+          await until(p, () => !document.querySelector('dialog#friendInfo[open]'));
+          await p.waitForTimeout(400);
+          await p.keyboard.press('Escape'); await p.waitForTimeout(400);
+          if (!await p.locator('dialog#friendInfo[open]').count()) { await p.locator('#plBody .catHi').first().click({ timeout: 15000 }); await dlg.waitFor(); }
+        }
+        await dlg.locator('.fiNav[data-d="1"]').click();
+      }
+      const opened = await p.evaluate(() => window.__opened);
+      assert.ok(opened.length > 0 && opened.length === labels.length, width + ': 누른 칩 수와 연 놀이 수가 같다 ' + opened.length + '/' + labels.length);
+      assert.deepEqual(opened.filter(([, r]) => r !== 'opened'), [], width + ': 모든 칩이 그 놀이를 연다');
+      assert.equal(labels.some((x) => !x), false, width + ': 빈 칩은 없다');
+      await p.keyboard.press('Escape'); await until(p, () => !document.querySelector('dialog#friendInfo[open]'));
+    }
     // › 로 이웃 친구를 넘겨 일곱 친구를 다 본다
     {
       await dev.go('/v51/play?c=crush');
@@ -45,16 +72,19 @@ test('#3376 친구 소개 창: 분야 화면 첫 칩으로 열리고, 분야 칩
       assert.equal(seen.size, 7, width + ': 친구 일곱이 다 나온다');
       await p.keyboard.press('Escape'); await until(p, () => !document.querySelector('dialog#friendInfo[open]'));
     }
-    // 분야 칩을 누르면 그 분야 화면으로 간다
+    // [공유 카드 →]: 한 번 누르면 그림이 나오고, 다시 누르거나 그림을 누르면 사라지며, 다른 친구로 넘기면 접힌다
     await dev.go('/v51/play?c=crush');
     await p.locator('#plBody .catHi').first().click();
     const dlg = p.locator('dialog#friendInfo[open]'); await dlg.waitFor();
-    const first = dlg.locator('.fiGames button').first(), label = (await first.innerText()).trim();
-    await first.click();
-    await until(p, () => !document.querySelector('dialog#friendInfo[open]'));
-    await p.waitForFunction(() => /\/v51\/play\?c=/.test(location.pathname + location.search), null, { timeout: 15000 });
-    assert.notEqual(new URL(p.url()).searchParams.get('c'), 'crush', width + ': 다른 분야로 간다');
-    assert.ok(label.length > 0, width + ': 칩 글 ' + label);
+    await dlg.locator('.fiCardGo').click();
+    await p.waitForFunction(() => { const i = document.querySelector('#friendInfo .fiCard'); return i && !i.hidden && /^data:image\/png/.test(i.src); }, null, { timeout: 20000 });
+    assert.equal(await dlg.locator('.fiTop b').innerText(), '로지');
+    await dlg.locator('.fiCard').click();
+    await until(p, () => document.querySelector('#friendInfo .fiCard').hidden);
+    await dlg.locator('.fiCardGo').click();
+    await p.waitForFunction(() => { const i = document.querySelector('#friendInfo .fiCard'); return i && !i.hidden; }, null, { timeout: 20000 });
+    await dlg.locator('.fiNav[data-d="1"]').click();
+    await until(p, () => document.querySelector('#friendInfo .fiCard').hidden);
     assert.deepEqual(dev.errors, []);
     await dev.ctx.close();
   }

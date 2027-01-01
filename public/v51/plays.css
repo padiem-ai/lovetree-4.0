@@ -68,3 +68,7 @@
 .catHi img{flex:none;width:clamp(48px,4.4vw,64px);height:clamp(48px,4.4vw,64px);object-fit:contain}.catHi span{min-width:0}
 .catHi b{display:block;font-size:clamp(15px,1.25vw,18.5px);font-weight:820;letter-spacing:-.055em;line-height:1.24;word-break:keep-all}.catHi small{display:block;margin-top:4px;font-size:13px;font-weight:700;opacity:.72}
 @media(max-width:760px){#browse .rail.catTpl{gap:12px}.catTpl .tplCard2,.catHi{width:156px}.catHi{padding:0 10px;gap:8px}.catBar{margin:10px 0 12px}}
+
+/* 친구 소개 창: 보이는 크기는 그대로 두고 누름 칸만 44px 로 넓힌다(옆 칩과 겹치지 않게) */
+.fiTop{gap:10px}.fiTop button{position:relative}.fiTop button::after{content:"";position:absolute;inset:-2px}
+.fiGames{gap:10px}.fiGames button{position:relative}.fiGames button::after{content:"";position:absolute;inset:-4px}
