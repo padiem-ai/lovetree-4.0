@@ -12,7 +12,9 @@ test('#3376 공연 기록 그림 안내에서 말풍선이 그림을 덮지 않�
   try{
     await ctx.addInitScript(()=>localStorage.setItem('lt72.calm','1'));
     await p.goto(origin+'/v51/vip/?list=1');
-    await sit(p); await p.locator('#seat.on .vx').click(); await p.locator('#hall.on #out').click();
+    await sit(p); await p.locator('#seat.on .vx').click();
+    await until(p,()=>vip.s.state==='hall'&&!vip.s.busy);      // 자리에서 돌아오는 동안 누른 [나가기]는 받지 않는다
+    await p.locator('#hall.on #out').click();
     await p.locator('#exit.on #rec').waitFor();
     await p.evaluate(async()=>{const m=await import('/v51/learn/learn.js');m.start('vip',60,true)});
     await until(p,()=>Learn51.at===60&&!!document.querySelector('#learn .lnSpot:not(.out)'));
