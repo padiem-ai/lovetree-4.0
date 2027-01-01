@@ -93,7 +93,11 @@ for(const [id,name] of Object.entries(NAMES))SHAPES[id]={name,stage:STAGES.inclu
  const at=stage(host);if(PH.has(id)&&!phViews[id]&&pocket(o.mode))fetchPh(id);
  wear(at.box.shadowRoot,id,o.mode,at.el);at.box.classList.toggle('clean',typeof Clean!=='undefined'&&Clean.on());if(at.held){at.late=true;return}
  // 다른 모양으로 가거나 화면을 떠나면 펼친 책 · 재생기 자리 · 글쇠를 거둔다.
- const el=at.el,kind=id+(pcOn(id)?' pc':phOn(id,o.mode,el)?' ph':''); if(at.kind!==kind){if(/ ph$/.test(kind)&&!(id==='calendar'&&at.kind==='calendar pc'))el.calDay='';at.kind=kind;el._wall?.stop?.();el._wall=null;el.front?.drop?.();el.front=null;el.cast=null;el.leave?.();el.leave=el.nook=el.esc=el.lit=el.onkeydown=null}
+ const el=at.el,kind=id+(pcOn(id)?' pc':phOn(id,o.mode,el)?' ph':'');
+ // 넓은 달력에서 고른 날을 휴대폰 모양을 받는 동안에도 기억한다.
+ if(id==='calendar'&&at.kind==='calendar pc'&&!pcOn(id)&&el.calDay)el.calResize={key:tree.key,day:el.calDay};
+ if(id!=='calendar')el.calResize=null;
+ if(at.kind!==kind){if(/ ph$/.test(kind)){el.calDay=id==='calendar'&&el.calResize?.key===tree.key?el.calResize.day:'';el.calResize=null}at.kind=kind;el._wall?.stop?.();el._wall=null;el.front?.drop?.();el.front=null;el.cast=null;el.leave?.();el.leave=el.nook=el.esc=el.lit=el.onkeydown=null}
  if(!at.gone){at.gone=new ResizeObserver(()=>{if(!el.clientWidth)el.leave?.()});at.gone.observe(el)}
  // 정면에서 트는 보기도 보통 때는 그림만 그린다. [전체 보기] 일 때만 재생기가 정면에 앉는다.
  if(STAGES.includes(id)){at.was=id;at.el.classList.remove('calm');viewOf(id)(at.el,{...tree,characterId:tree.who},{...o,cast:o.mode==='full'});o.onSeat?.();return}
