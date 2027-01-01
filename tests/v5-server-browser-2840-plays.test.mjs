@@ -241,7 +241,7 @@ test('#3376 이 말, 누가 했을까?: 갈래를 고르고, 고르면 그 자�
     }
     assert.equal(await p.locator('.end h1').innerText(), '7개 맞혔어'); assert.equal(await p.locator('iframe').count(), 0);
     if (width === 1366) { const [file] = await Promise.all([p.waitForEvent('download'), p.getByRole('button', { name: '그림으로 저장' }).click()]); assert.equal(file.suggestedFilename(), '이 말 누가 했을까.png'); await until(p, () => /저장했어요/.test(document.getElementById('msg9').textContent)); }
-    else { await p.getByRole('button', { name: '그림으로 저장' }).click(); await p.locator('dialog.savePic img').waitFor(); assert.deepEqual(await p.locator('dialog.savePic img').evaluate(async (i) => { await i.decode(); return [i.naturalWidth, i.naturalHeight]; }), [1080, 1350]); await p.keyboard.press('Escape'); assert.equal(await p.locator('dialog.savePic').count(), 0); }
+    else { await p.evaluate(() => Object.defineProperty(window, 'isSecureContext', { configurable: true, get: () => false })); await p.getByRole('button', { name: '그림으로 저장' }).click(); await p.locator('dialog.savePic img').waitFor(); assert.deepEqual(await p.locator('dialog.savePic img').evaluate(async (i) => { await i.decode(); return [i.naturalWidth, i.naturalHeight]; }), [1080, 1350]); await p.keyboard.press('Escape'); assert.equal(await p.locator('dialog.savePic').count(), 0); }
     await p.getByRole('button', { name: '공유하기' }).click(); await until(p, () => window.sent); const url = new URL((await p.evaluate(() => window.sent)).split('\n').at(-1));
     assert.equal(url.pathname + url.search, '/v51/pal/?m=who&k=drama&h=7&l=' + said.join('.'));
     // 받은 사람: 같은 문제, 갈래 고르기는 없다

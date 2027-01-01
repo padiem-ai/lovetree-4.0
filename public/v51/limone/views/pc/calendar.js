@@ -1,7 +1,7 @@
 // 확정 디자인 v7.12 의 달력(limone/views/calendar.js) 그대로. 폭 761px 이상과 휴대폰의 트리 화면(디자인 11판의 휴대폰 갈래, ph)에서 쓴다(shapes.js). 5.1 은 저장 · 기념일 · 메모지 한도 · 나만 본다는 알림 · 차례 바꾸기만 이었다.
 import {mount,swap,pocket} from '../common.js';
 import {photo,esc} from '/v5/limone/views/kit.js';
-import {saveDayNotes,MAX_DAY,MAX_TREE,totalOf} from '../daynotes.js';
+import {attachDayNotes,saveDayNotes,MAX_DAY,MAX_TREE,totalOf} from '../daynotes.js';
 import {memoDraft,memoMember} from './keep.js';
 import {photoSeat} from './seat.js';
 // 달력. 움직임의 원본: 37_기억달력_메모리패드 (updateMesh 272 · setBreaks 268 · resetMesh 289 · commitTear 312)
@@ -25,13 +25,13 @@ export function draw(host,tree,o){
  return '<div class="pad">'+(n>1?leaf((selected+1)%n,'under'):'')+leaf(selected,'top')+'<div class="mesh" hidden></div><div class="threads" hidden>'+'<i></i>'.repeat(11)+'</div><div class="rings"><i></i><i></i></div><div class="stuck">'+mascot+'</div></div><button class="torn-pile'+(torn.length?'':' none')+'" aria-label="'+T('tornPages',torn.length)+'">'+torn.slice(-3).map((m,i)=>'<i style="--k:'+i+'">'+photo(m)+'</i>').join('')+'<b>'+(torn.length||'')+'</b></button>'+(n>1?'<button class="tear">'+T('tearAPage')+'</button>':'')+(torn.length&&can?'<button class="untear">'+T('untear')+'</button>':'')+(P0&&(items[selected].memo||mine0)&&talk0(items[selected])?'<i class="calFeed'+(torn.length?' pile':'')+'" data-feed></i>':'')+month()
  // 141번: 날마다 붙이는 메모지(looks.dayNotes = {'2026-12-22':[{t:글,c:색}]}). 전체 보기에서 쓰고, 다른 날로 끌면 옮겨 붙는다. 나만 본다.
  function papers(k,list){
-  if(!own)return '';const [y,m,d]=k.split('-').map(Number),name=new Intl.DateTimeFormat(document.documentElement.lang||'ko',{month:'long',day:'numeric'}).format(new Date(y,m-1,d));
+  if(!own||ph)return '';const [y,m,d]=k.split('-').map(Number),name=new Intl.DateTimeFormat(document.documentElement.lang||'ko',{month:'long',day:'numeric'}).format(new Date(y,m-1,d));
   if(o.mode!=='full')return '<button class="dmGo">'+(list.length?esc(T('dayNoteStuck',list.length)+' · '+list[0].t):esc(T('dayNoteGo')))+'</button>';
   return '<section class="dayMemo" data-for="'+k+'" data-date="'+k+'" aria-label="'+esc(T('dayNoteTitle'))+'"><header class="dmHead"><b>'+name+'</b><span class="dmOnly">'+esc(T('onlyYouCanSeeThis'))+'</span><span class="dmCount">'+list.length+' / '+MAX_DAY+'</span>'+'<button class="dmAdd">'+esc(T('dayNoteAdd'))+'</button>'+'</header><div class="dmRow">'+list.map((x,i)=>'<div class="stk" tabindex="0" role="group" aria-label="'+esc(x.t)+'" data-k="'+i+'" style="--c:'+SHADE[x.c%4||0]+';--r:'+[-1.6,1.2,-.6,1.8][i%4]+'deg"><p>'+esc(x.t)+'</p>'+'<button data-tint aria-label="'+esc(T('dayNoteTint'))+'"></button><button data-off aria-label="'+esc(T('dayNoteOff'))+'">×</button>'+'</div>').join('')+(list.length?'':'<p class="dmNone">'+esc(T('dayNoteHere'))+'</p>')+'</div><p class="dmMsg" role="status"></p></section>'
  }
  // 달 칸: 순간을 담은 날에 그 순간 썸네일, 처음 빠진 날에 "그날" 도장. 위에 오늘의 D+n(날을 안 정했으면 내 트리에만 작은 [♥ 날 정하기]).
  function month(){
-  if(host.calSel!==selected){host.calSel=selected;host.calAt=null;host.calDay=''}
+  if(host.calSel!==selected||ph&&host.calKey!==tree.key){host.calSel=selected;host.calKey=tree.key;host.calAt=null;host.calDay=''}
   const base=new Date(host.calAt??(on(selected)||Date.now()));host.calBase=base.getTime();const y=base.getFullYear(),mo=base.getMonth(),days=new Date(y,mo+1,0).getDate(),lead=new Date(y,mo,1).getDay();
   const by=new Map();items.forEach((m,i)=>{const t=on(i);if(!t)return;const d=new Date(t);if(d.getFullYear()===y&&d.getMonth()===mo){const k=d.getDate();if(!by.has(k))by.set(k,[]);by.get(k).push(i)}});for(const list of by.values())list.sort((a,b)=>on(a)-on(b)||a-b);      // 그날 가장 처음 담은 순간이 앞
   const notes=own&&tree.dayNotes||{},chosen=host.calDay||(on(selected)?keyOf(on(selected)):keyOf(Date.now()));
@@ -182,9 +182,9 @@ export function draw(host,tree,o){
  const cm=host.querySelector('.calMonth');
  if(cm){
   host.classList.toggle('monthly',host.calView==='month');cm.querySelector('.calSwap').onclick=()=>{host.calView=host.calView==='month'?'':'month';draw(host,tree,o)};
-  size();cm.onpointerdown=e=>e.stopPropagation();papers2();
+  size();cm.onpointerdown=e=>e.stopPropagation();if(ph&&host.calDay&&own)attachDayNotes(host,tree,o,ctx,()=>draw(host,tree,o),true);else papers2();
   cm.querySelectorAll('[data-day]').forEach(b=>b.onclick=()=>{const list=b.dataset.day.split(',').map(Number),k=list.indexOf(selected),to=list[(k+1)%list.length];if(to===selected&&host.calDay){host.calDay='';draw(host,tree,o);return}host.calAt=null;host.calDay='';move(inPlace(to))});
-  cm.querySelectorAll('.cd:not([data-day]):not([tabindex])').forEach(b=>b.onclick=()=>{host.calAt=host.calBase;host.calDay=b.dataset.date;if(ph){host.calPick=host.calDay;TreePage.repaint();return}draw(host,tree,o)});      // 휴대폰에서 빈 날을 누르면 5.1 의 날짜 메모지 화면(views/calendar.js · daynotes.js)이 그날을 연다(shapes.js)
+  cm.querySelectorAll('.cd:not([data-day]):not([tabindex])').forEach(b=>b.onclick=()=>{host.calAt=host.calBase;host.calDay=b.dataset.date;draw(host,tree,o)});      // 휴대폰에서도 이 달력 안에 날짜 메모지를 펼친다
   const shift=d=>{const b=new Date(host.calBase||Date.now());host.calAt=new Date(b.getFullYear(),b.getMonth()+d,1).getTime();draw(host,tree,o)};
   cm.querySelector('.cmPrev').onclick=()=>shift(-1);cm.querySelector('.cmNext').onclick=()=>shift(1);
   const set=cm.querySelector('.setLove'),inp=cm.querySelector('.loveIn');

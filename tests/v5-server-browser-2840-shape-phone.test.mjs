@@ -161,21 +161,21 @@ test('#3063 날짜 메모지 390: 달력에서 붙이기·고치기·삭제, 실
   await shape.locator('.dmInput').fill(marker);
   await shape.locator('.dmSave').click();
   await until((v) => v?.looks?.dayNotes?.[date]?.[0]?.t === marker, '붙이기 저장');
-  await shape.locator('.dayMemo .dnote p').filter({ hasText: marker }).waitFor({ timeout: 5000 });
+  await shape.locator('.dayMemo .stk p').filter({ hasText: marker }).waitFor({ timeout: 5000 });
   assert.equal(await shape.locator('.dmCount').textContent(), '1 / 5');
   assert.equal(await shape.locator('.dmAdd').isVisible(), true, '저장하면 붙이기 단추가 다시 보인다');
 
   // 고치기
-  await shape.locator('.dnote .dmEdit').first().click();
+  await shape.locator('.stk .dmEdit').first().click();
   await shape.locator('.dmInput').fill('고친 ' + marker);
   await shape.locator('.dmSave').click();
   await until((v) => v?.looks?.dayNotes?.[date]?.[0]?.t === '고친 ' + marker, '고치기 저장');
-  assert.equal(await shape.locator('.dayMemo .dnote p').first().textContent(), '고친 ' + marker);
+  assert.equal(await shape.locator('.dayMemo .stk p').first().textContent(), '고친 ' + marker);
 
   // 저장 실패: 쓰던 글이 그대로 남고, 서버 값도 그대로다. 삭제가 실패하면 메모지가 그대로 남는다.
   const failPut = (route) => route.request().method() === 'PUT' ? route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: { code: 'unavailable', message: 'no' } }) }) : route.continue();
   await dev.ctx.route('**/api/v5/tree-extras*', failPut);
-  await shape.locator('.dnote .dmEdit').first().click();
+  await shape.locator('.stk .dmEdit').first().click();
   const draft = '실패해도 남는 글';
   await shape.locator('.dmInput').fill(draft);
   await shape.locator('.dmSave').click();
@@ -184,14 +184,14 @@ test('#3063 날짜 메모지 390: 달력에서 붙이기·고치기·삭제, 실
   assert.equal((await saved()).looks.dayNotes[date][0].t, '고친 ' + marker, '서버 값은 실패 전 그대로다');
   await shape.locator('.dmCancel').click();
   assert.equal(await shape.locator('.dmMsg').textContent(), '', '취소하면 알림도 걷힌다');
-  await shape.locator('.dnote .dmDel').first().click();
+  await shape.locator('.stk .dmDel').first().click();
   await says(/다시 시도해 주세요/);
-  assert.equal(await shape.locator('.dayMemo .dnote').count(), 1, '삭제에 실패하면 메모지가 그대로 남는다');
+  assert.equal(await shape.locator('.dayMemo .stk').count(), 1, '삭제에 실패하면 메모지가 그대로 남는다');
   assert.equal((await saved()).looks.dayNotes[date].length, 1, '서버에도 그대로 있다');
   await dev.ctx.unroute('**/api/v5/tree-extras*', failPut);
 
   // 한 장 200자를 넘기면 사실대로 알리고 저장하지 않는다. Esc 는 쓰던 칸을 닫는다.
-  await shape.locator('.dnote .dmEdit').first().click();
+  await shape.locator('.stk .dmEdit').first().click();
   await shape.locator('.dmInput').evaluate((el) => { el.value = '가'.repeat(201); el.dispatchEvent(new Event('input', { bubbles: true })); });
   await shape.locator('.dmSave').click();
   await says(/200자/);
@@ -210,13 +210,13 @@ test('#3063 날짜 메모지 390: 달력에서 붙이기·고치기·삭제, 실
   await shape.locator('.dmAdd').click();
   await says(/5장/);
   assert.equal(await shape.locator('.dmInput').count(), 0, '한도를 넘으면 편집기를 열지 않는다');
-  assert.equal(await shape.locator('.dayMemo .dnote').count(), 5, '다섯 장 그대로');
+  assert.equal(await shape.locator('.dayMemo .stk').count(), 5, '다섯 장 그대로');
 
   // 삭제
-  await shape.locator('.dnote .dmDel').first().click();
+  await shape.locator('.stk .dmDel').first().click();
   await until((v) => (v?.looks?.dayNotes?.[date] || []).length === 4, '삭제');
   await countIs('4 / 5');
-  assert.equal(await shape.locator('.dayMemo .dnote p').first().textContent(), '메모지 2', '첫 장이 삭제되고 다음 장이 앞에 온다');
+  assert.equal(await shape.locator('.dayMemo .stk p').first().textContent(), '메모지 2', '첫 장이 삭제되고 다음 장이 앞에 온다');
 
   // 390: 달력과 날짜 메모지가 넘치지 않고 단추가 44px 이상이다.
   const lay = await p.evaluate(() => {
@@ -224,8 +224,8 @@ test('#3063 날짜 메모지 390: 달력에서 붙이기·고치기·삭제, 실
     const sr = root.querySelector('.dayMemo')?.getBoundingClientRect(), mr = root.querySelector('.calMonth')?.getBoundingClientRect(), head = root.querySelector('.dmHead');
     return { overflow: document.documentElement.scrollWidth - innerWidth, headOverflow: head ? head.scrollWidth - head.clientWidth : 0, inside: !!(sr && mr && sr.left >= mr.left - 1 && sr.right <= mr.right + 1) };
   });
-  const acts = await boxes('.dmAdd,.dmEdit,.dmDel');
-  assert.ok(lay.overflow <= 1 && lay.headOverflow <= 1 && lay.inside && acts.length === 9 && fits(acts), '390 날짜 메모지: 넘침 0 · 단추 44px — ' + JSON.stringify([lay, acts]));
+  const acts = []; for (const b of await shape.locator('.dmAdd,.stk .dmEdit,.stk .dmDel').all()) { await b.scrollIntoViewIfNeeded();const r=await b.boundingBox();acts.push([r.x,r.x+r.width,r.width,r.height]); }
+  assert.ok(lay.overflow <= 1 && lay.headOverflow <= 1 && lay.inside && acts.length === 9 && fits(acts), '390 날짜 메모지: 넘침 0 · 가로로 넘겨 단추마다 44px — ' + JSON.stringify([lay, acts]));
 
   // 트리 전체 400장을 넘기면 사실대로 알리고 편집기를 열지 않는다.
   await p.evaluate(async (key) => {
