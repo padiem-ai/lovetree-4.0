@@ -43,3 +43,13 @@ test('거닐 때 재생기와 누르는 단추를 피하고, 움직임을 끄면
   assert.deepEqual(await p.evaluate(()=>{const b=document.querySelector('#limoBall');return [b.offsetLeft,b.offsetTop]}),spot,'설정에서 움직임을 끈 뒤 거닐지 않음');
   assert.deepEqual(a.errors,[]);
 });
+test('넓은 화면에서 작은 누름 칸이 친구의 자리에 들어오면 비키고 없어지면 돌아온다', opts(60000), async t=>{
+  const {browser,origin}=await start(t);const a=await page(browser,origin,{width:1366});t.after(()=>a.ctx.close());
+  await a.ctx.addInitScript(()=>{localStorage.setItem('lt72.calm','1');localStorage.setItem('lt72.tip.ball','1')});
+  const p=a.p;await a.go('/v51/');await until(p,()=>!!window.Limo51&&!!document.querySelector('#limoBall:not([hidden])')?.getClientRects().length);
+  await p.evaluate(()=>{const r=document.querySelector('#limoBall').getBoundingClientRect(),b=document.createElement('button');b.id='ballDesktopControl';b.textContent='누름';b.style.cssText='position:fixed;left:'+(r.left+10)+'px;top:'+(r.top+10)+'px;width:44px;height:44px;z-index:44';document.body.append(b);Limo51.settle()});
+  await until(p,()=>!document.querySelector('#limoBall').getClientRects().length);
+  await p.evaluate(()=>{document.getElementById('ballDesktopControl').remove();Limo51.settle()});
+  await until(p,()=>!!document.querySelector('#limoBall:not([hidden])')?.getClientRects().length);
+  assert.deepEqual(a.errors,[]);
+});

@@ -143,7 +143,7 @@ test('#3063 #3213 리모네 친구: 끌면 가장자리에 붙어 기억하고, 
   await up(dev, '/v51/space'); await ballUp(p);
   // 끌기: 왼쪽 가운데쯤에 놓으면 왼쪽 가장자리에 붙고, 새로 열어도 그 자리다.
   const a = await box(p, '#limoBall'); await p.mouse.move(a.x + 30, a.y + 30); await p.mouse.down(); await p.mouse.move(500, 500, { steps: 6 }); await p.mouse.move(200, 560, { steps: 4 }); await p.mouse.up();
-  const l = await box(p, '#limoBall'); assert.equal(Math.round(l.x), 12); assert.ok(Math.abs(l.y - 530) < 60, '놓은 높이 ' + l.y); assert.equal(await p.evaluate(() => Ask51.on), false, '끌고 놓은 것은 누른 것이 아니다');
+  const l = await box(p, '#limoBall'); assert.equal(Math.round(l.x), 12); assert.ok(Math.abs(l.y - 530) < 100, '놓은 가장자리의 가까운 안전한 높이 ' + l.y); assert.equal(await p.evaluate(()=>{const r=document.getElementById('limoBall').getBoundingClientRect();return [...document.querySelectorAll('button,a[href],input,textarea,select')].filter(e=>e.id!=='limoBall'&&e.getClientRects().length).some(e=>{const b=e.getBoundingClientRect();return Math.min(b.width,b.height)<88&&b.width&&b.height&&r.left<b.right&&r.right>b.left&&r.top<b.bottom&&r.bottom>b.top})}),false,'내 트리 등 작은 단추를 덮지 않는다'); assert.equal(await p.evaluate(() => Ask51.on), false, '끌고 놓은 것은 누른 것이 아니다');
   await up(dev, '/v51/space'); await ballUp(p); const again = await box(p, '#limoBall'); assert.ok(Math.abs(again.x - l.x) < 2 && Math.abs(again.y - l.y) < 20, '자리를 기억한다');
   // 자판: Enter 로 열고 Esc 로 닫으면 친구에게 돌아온다.
   await p.locator('#limoBall').focus(); await p.keyboard.press('Enter'); await p.locator('#askBox:not([hidden])').waitFor(); assert.equal(await p.evaluate(() => document.getElementById('askBox').contains(document.activeElement)), true);
