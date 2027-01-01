@@ -238,3 +238,14 @@ html body #treePage#treePage:is(.pkInn,.pocket) #treeTop#treeTop #treeName:not([
 
 /* 11판 속마음: 크게 쓰기는 가벼운 단추, 다 썼어요는 진한 단추. */
 @media(max-width:760px){#treePage.pocket #pkNote#pkNote footer .pkWide{background:color-mix(in srgb,var(--pi,#2b2718) 11%,transparent);color:inherit}}
+
+/* 디자인 11판: 휴대폰 감정길의 짧은 글, 길가 꽃과 나무, 끝의 기존 담기 자리 */
+#treePage.pkInn .roadPhone .roadName{position:absolute;translate:-50% 0;font-size:13.5px;font-weight:740;letter-spacing:-.04em;line-height:1.2;text-align:center;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:1;overflow:hidden;pointer-events:none;color:var(--ink);overflow-wrap:anywhere}
+#treePage.pkInn .roadPhone .roadName.memo::before{content:'✎ ';opacity:.6}
+#treePage.pkInn .roadPhone .roadSide{position:absolute;translate:-50% -50%;pointer-events:none}#treePage.pkInn .roadPhone .roadSide svg{display:block;width:100%;height:100%}
+#treePage.pkInn .roadPhone .roadMile{position:absolute;translate:-50% -50%;padding:7px 12px;border-radius:12px;background:var(--brand,#ffe04d);color:#1c1a10;font-size:14px;font-weight:800;letter-spacing:-.04em;white-space:nowrap;box-shadow:0 5px 14px #0003;z-index:5;pointer-events:none}
+#treePage.pkInn .roadPhone .roadMile::after{content:"";position:absolute;left:50%;top:100%;width:4px;height:16px;translate:-50% 0;background:#a97b45;border-radius:0 0 3px 3px}
+#treePage.pkInn .roadPhone .roadPlus{position:absolute;translate:-50% -50%;display:grid;place-items:center;padding:0;border:3px dashed color-mix(in srgb,var(--ink) 38%,transparent);border-radius:50%;background:var(--card,#fff);color:var(--ink);font-size:30px;font-weight:300;cursor:pointer}
+#treePage.pkInn .roadPhone .roadDate{position:absolute;left:50%;top:calc(100% + 19px);translate:-50% 0;font-size:12px;font-weight:740;font-style:normal;letter-spacing:-.03em;white-space:nowrap;color:#c2417a}[data-theme=dark] #treePage.pkInn .roadPhone .roadDate{color:#ff9cc4}
+#treePage.pkInn .roadPhone .roadOne:not([data-k="0"],[data-k="1"],[data-k="2"],[data-k="3"],[data-k="4"]) .roadDate{top:calc(100% + 1px)}
+#treePage.pkInn .roadTight :is(.roadMile,.roadPlus){display:none}#treePage.pkInn .roadTight .roadDay{font-size:11px;padding:2px 6px}
