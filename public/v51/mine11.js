@@ -18,6 +18,44 @@ export const keys = Object.keys(KO);
 const css = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: import.meta.resolve('/v51/mine11.css') });
 export const ready = new Promise((ok) => { css.onload = css.onerror = ok; document.head.append(css); });
 
+// 두 나라 고르개는 한 차례로 저장한다. 답이 늦어도 마지막 선택은 버리지 않는다.
+let landWork = null;
+const landCode = (v) => String(v || '').toLowerCase();
+function landPaint(work, value) {
+  for (const s of document.querySelectorAll('#meLand, #mine .mnLand select')) if (s.dataset.had !== undefined) { s.dataset.had = work.had; s.value = value; }
+}
+async function landRead(s, kr) {
+  const who = Store.nick, before = landWork, busy = before?.busy;
+  const [w, now] = await Promise.all([import('/v5/limone/world.js'), account.myCountry()]);
+  if (Store.nick !== who) return;
+  const work = landWork, fresh = work && work.who === who && (work.busy || work !== before || busy), had = fresh ? work.had : landCode(now);
+  w.paintCountrySelect(s, had); if (kr && s.options[0]) s.options[0].textContent = ko('landAll');
+  s.dataset.had = had; s.value = fresh && work.busy ? (work.next?.want ?? work.want) : had; s.disabled = false;
+}
+function landSave(s, done) {
+  const who = Store.nick, want = s.value; if (!who) return;
+  let work = landWork;
+  if (!work?.busy || work.who !== who) landWork = work = { who, had: s.dataset.had || '', next: null, want, busy: false };
+  work.next = { want, done }; landPaint(work, want);
+  if (work.busy) return;
+  work.busy = true; void landFlush(work);
+}
+async function landFlush(work) {
+  let changed = false;
+  while (work.next && landWork === work && Store.nick === work.who) {
+    const { want, done } = work.next; work.next = null; work.want = want;
+    let saved = false;
+    try { work.had = landCode(await account.saveMyCountry(want)); saved = changed = true; } catch { /* 서버에 남지 않았다 */ }
+    if (landWork !== work || Store.nick !== work.who) break;
+    if (work.next) continue;      // 다음 선택이 남아 있으면 앞의 답으로 고르개나 알림을 덮지 않는다
+    landPaint(work, work.had);
+    // 저장은 끝났다. 목록을 다시 그리지 못해도 저장 실패로 알리지 않는다.
+    if (changed) { const warn = () => console.warn('나라를 바꾼 뒤 목록을 다시 그리지 못했어요'); try { void Promise.resolve(Home.again()).catch(warn); } catch { warn(); } }
+    LT.toast(saved ? done : T('pleaseTryAgain'));
+  }
+  work.busy = false;
+}
+
 // ---------- 내 프로필 ----------
 // 11판 app.js 의 shrink: 고른 사진을 160짜리 정사각 그림으로 줄여 이 브라우저에만 둔다
 const shrinkPhoto = (file) => new Promise((ok, no) => { const img = new Image(), u = URL.createObjectURL(file); img.onload = () => { const c = document.createElement('canvas'), s = Math.min(img.width, img.height); c.width = c.height = 160; c.getContext('2d').drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, 0, 0, 160, 160); URL.revokeObjectURL(u); ok(c.toDataURL('image/jpeg', .82)); }; img.onerror = no; img.src = u; });
@@ -48,12 +86,7 @@ export function profile() {
     let land = document.getElementById('meLand');
     if (!land) {
       const landCap = el('p', 'meCap', ko('land')), landWhy = el('p', 'meWhy', T('countryNote')); land = el('select'); land.id = 'meLand'; land.ariaLabel = ko('land'); land.disabled = true; faceSay.after(landCap, land, landWhy);
-      land.onchange = async () => {
-        if (land.dataset.busy) { land.value = land.dataset.had || ''; return; }
-        land.dataset.busy = '1'; const want = land.value;
-        try { land.dataset.had = String(await account.saveMyCountry(want) || '').toLowerCase(); Home.again(); LT.toast(T('countryChanged')); } catch { LT.toast(T('pleaseTryAgain')); }
-        land.value = land.dataset.had || ''; delete land.dataset.busy;
-      };
+      land.onchange = () => landSave(land, T('countryChanged'));
     }
     pen.onclick = () => { why.hidden = false; why.textContent = T('me51_handle_rule'); form.hidden = false; input.value = Store.nick; input.focus(); input.select(); };
     // 별명은 공개 아이디다. 저장과 규칙(언제 바꿀 수 있는지 · 이미 있는지)은 있는 길이 답한다
@@ -71,10 +104,7 @@ export function profile() {
   const sel = document.getElementById('meLand'); if (sel) void loadLand(sel);
   // 창을 열 때마다 지금 나라를 다시 읽는다: 설정 메뉴에서 바꿔 두어도 그대로 보인다
   function loadLand(land) {
-    void Promise.all([import('/v5/limone/world.js'), account.myCountry()]).then(([w, now]) => {
-      const had = String(now || '').toLowerCase(); w.paintCountrySelect(land, had); if (Lang.now === 'ko' && land.options[0]) land.options[0].textContent = ko('landAll');
-      land.dataset.had = had; land.value = had; land.disabled = false;
-    }).catch(() => { const c = land.previousElementSibling, n = land.nextElementSibling; land.remove(); if (c && c.classList?.contains('meCap')) c.remove(); if (n && n.classList?.contains('meWhy')) n.remove(); });
+    void landRead(land, Lang.now === 'ko').catch(() => { const c = land.previousElementSibling, n = land.nextElementSibling; land.remove(); if (c && c.classList?.contains('meCap')) c.remove(); if (n && n.classList?.contains('meWhy')) n.remove(); });
   }
   const b = best(), sum = document.getElementById('meSum'); sum.hidden = !b;
   if (b) { const nums = el('span', 'meNums'); nums.append(...[['n', b.n], ['memos', b.memos], ['felt', b.felt]].map(([k, n]) => { const x = el('span', ''); x.append(el('strong', '', String(n)), el('small', '', ko(k))); return x; })); sum.replaceChildren(el('b', '', ko('sum', { who: toWho(last(b.id)), n: b.since })), nums); sum.disabled = Lang.now !== 'ko'; }
@@ -100,14 +130,8 @@ export function record(li, away, sw) {
 // 나라: 프로필의 [내 나라]와 같은 값이다. 고르면 [순간] · [트리]가 그 나라의 것을 먼저 놓는다(flow11.js 의 pool). 새 글은 한국어뿐이라 다른 말에서는 있던 말로 적는다
 export function landRow() {
   const kr = Lang.now === 'ko', c = el('label', 'mnPick mnLand'), s = el('select'); s.ariaLabel = kr ? ko('land') : T('myCountry'); s.disabled = true; c.append(el('span', '', kr ? ko('landSay') : T('myCountry')), s);
-  void Promise.all([import('/v5/limone/world.js'), account.myCountry()]).then(([w, now]) => {
-    let had = String(now || '').toLowerCase(), busy = false; w.paintCountrySelect(s, had); if (kr) s.options[0].textContent = ko('landAll'); s.disabled = false;
-    s.onchange = async () => {
-      if (busy) { s.value = had; return; } busy = true; const want = s.value;
-      try { had = String(await account.saveMyCountry(want) || '').toLowerCase(); Home.again(); LT.toast(kr ? ko('landDone') : T('countryChanged')); } catch { LT.toast(T('pleaseTryAgain')); }
-      s.value = had; busy = false;
-    };
-  }).catch(() => { c.replaceChildren(el('span', '', T('listLoadFailed')), button('line small', T('loadFailedRetry'), () => c.replaceWith(landRow()))); });
+  s.onchange = () => landSave(s, kr ? ko('landDone') : T('countryChanged'));
+  void landRead(s, kr).catch(() => { c.replaceChildren(el('span', '', T('listLoadFailed')), button('line small', T('loadFailedRetry'), () => c.replaceWith(landRow()))); });
   return c;
 }
 const raw = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch { return d; } }, put = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* 저장할 수 없는 브라우저 */ } };
