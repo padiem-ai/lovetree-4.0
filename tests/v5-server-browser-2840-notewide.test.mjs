@@ -47,7 +47,7 @@ test('#3213 36: 메모 종이 — 메모가 있으면 먼저 보이고, 적은 �
   await p.evaluate(() => document.getElementById('seeStage').scrollIntoView({ block: 'center' })); await p.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   const over = await p.evaluate(() => { const f = document.getElementById('seeSlot').getBoundingClientRect(), out = []; for (let i = 1; i < 12; i += 1) for (let j = 1; j < 12; j += 1) { const e = document.elementFromPoint(f.left + f.width * i / 12, f.top + f.height * j / 12); if (!e?.closest('#seeSlot')) out.push(e?.id || e?.className); } return [out, f.width >= 200 && f.height >= 200]; });
   assert.deepEqual(over, [[], true]);
-  await p.locator('#letter .stNote').click(); await p.locator('#tapeRail .tape').first().waitFor(); await p.waitForTimeout(600); await open51(dev, key); await p.waitForFunction(() => document.getElementById('letter')?.dataset.view === 'stick', null, { timeout: 5000 }); assert.equal(await p.locator('#tapeRail .tape').count(), 1, '뗀 테이프가 남는다');
+  await p.locator('#letter .stNote').click(); await p.locator('#tapeRail .tape').first().waitFor(); await p.waitForTimeout(600); await open51(dev, key); await p.waitForFunction(() => document.getElementById('letter')?.dataset.view === 'stick', null, { timeout: 5000 }); await p.locator('#tapeRail .tape').first().waitFor({ timeout: 5000 }); assert.equal(await p.locator('#tapeRail .tape').count(), 1, '뗀 테이프가 남는다');
   await p.locator('#letter [data-pick="shape:sub"]').click(); await tapPlay(p); await until(p, () => TreePage.playing);
   const tickTimes = await p.evaluate(() => TreePage.now.ticks.map((x) => x.t));
   await p.evaluate((t) => TreePage.seek(t), Math.max(10, Math.min(...tickTimes, 12) - 0.4));

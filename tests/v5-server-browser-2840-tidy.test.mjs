@@ -40,6 +40,10 @@ const setValues = (server, treeId, extras) => ask(server, '/api/v5/tree-extras',
 const until = (p, fn, arg) => p.waitForFunction(fn, arg, { timeout: 10000 });
 const open = async (dev) => {
   await dev.go('/v51/space');
+  // 창 크기를 바꾼 바로 뒤에는 크기 바뀜 알림이 늦게 와 열어 둔 메뉴가 스스로 닫힐 수 있다. 새 너비가 되고 두 번 그려질 때까지 기다린 뒤 연다
+  const vw = dev.p.viewportSize()?.width;
+  if (vw) await dev.p.waitForFunction((w) => innerWidth === w, vw, { timeout: 5000 }).catch(() => {});
+  await dev.p.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   // 머리줄은 먼저 보인다. 메뉴가 숨겨져 있는 동안이 아니라 나의 공간 배치가 끝난 뒤 연다.
   await dev.p.locator('#space:not(.settling) #spMore').click({ timeout: 20000 });
   await dev.p.locator('#spMenu #spTidy').click();
