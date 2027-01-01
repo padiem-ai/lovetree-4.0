@@ -40,7 +40,7 @@ export function profile() {
     const form = el('form', 'meNickForm'), input = el('input'), go = el('button', '', ko('nickGo')), why = el('p', 'meWhy'); form.id = 'meNickForm'; form.hidden = why.hidden = true; input.id = 'meNickIn'; input.maxLength = 20; input.autocomplete = 'off'; input.autocapitalize = 'off'; input.spellcheck = false; input.ariaLabel = ko('nickNew'); go.type = 'submit'; why.id = 'meNickWhy'; why.setAttribute('role', 'status'); form.append(input, go); head.after(form, why);
     const photo = el('label', 'plain'), photoIn = el('input'); photo.id = 'mePhoto'; photoIn.type = 'file'; photoIn.accept = 'image/*'; photoIn.hidden = true; photo.append(photoIn, el('span', '', T('changePhoto')));
     // 사진은 11판과 같이 이 브라우저에만 둔다(서버로 올리지 않는다)
-    photoIn.onchange = async (e) => { const f = e.target.files[0]; if (!f) return; try { storeLocal('me.photo', await shrinkPhoto(f)); if (d.open) LT.me(); } catch { LT.toast(T('pleaseTryAgain')); } };
+    photoIn.onchange = async (e) => { const f = e.target.files[0]; if (!f) return; try { LT.setMePhoto(await shrinkPhoto(f)); if (d.open) LT.me(); } catch { LT.toast(T('pleaseTryAgain')); } };
     const sum = button('', '', null); sum.type = 'button'; sum.id = 'meSum'; why.after(photo, sum); const cap = el('p', 'meCap', ko('face')); sum.after(cap);
     const faceSay = document.getElementById('meFaceSay');
     const mine = el('p', 'meCap', ko('taste')), taste = button('meTaste', '', null), say = el('p', 'meWhy', ko('tasteSay')); taste.id = 'meTaste'; faceSay.after(mine, taste, say);
@@ -74,7 +74,7 @@ export function profile() {
     void Promise.all([import('/v5/limone/world.js'), account.myCountry()]).then(([w, now]) => {
       const had = String(now || '').toLowerCase(); w.paintCountrySelect(land, had); if (Lang.now === 'ko' && land.options[0]) land.options[0].textContent = ko('landAll');
       land.dataset.had = had; land.value = had; land.disabled = false;
-    }).catch(() => { const c = land.previousElementSibling; land.remove(); if (c && c.classList?.contains('meCap')) c.remove(); });
+    }).catch(() => { const c = land.previousElementSibling, n = land.nextElementSibling; land.remove(); if (c && c.classList?.contains('meCap')) c.remove(); if (n && n.classList?.contains('meWhy')) n.remove(); });
   }
   const b = best(), sum = document.getElementById('meSum'); sum.hidden = !b;
   if (b) { const nums = el('span', 'meNums'); nums.append(...[['n', b.n], ['memos', b.memos], ['felt', b.felt]].map(([k, n]) => { const x = el('span', ''); x.append(el('strong', '', String(n)), el('small', '', ko(k))); return x; })); sum.replaceChildren(el('b', '', ko('sum', { who: toWho(last(b.id)), n: b.since })), nums); sum.disabled = Lang.now !== 'ko'; }

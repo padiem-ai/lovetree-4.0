@@ -20,7 +20,7 @@ const Space51=(()=>{
  const named=()=>own()&&!!Store.nick&&Store.nick!==T('me');
  function head(){
    const mark=++heads,live=()=>mark===heads;
-   photo.src=readLocal('me.photo')||LT.lemon(Store.me?.characterId);photo.classList.toggle('photo',!!readLocal('me.photo'));face.ariaLabel=fix.textContent=T('sp_edit');name.textContent=Store.nick||'';grown.textContent=T('treesN',Store.trees.length);
+   const p9=LT.mePhoto();photo.src=p9||LT.lemon(Store.me?.characterId);photo.classList.toggle('photo',!!p9);face.ariaLabel=fix.textContent=T('sp_edit');name.textContent=Store.nick||'';grown.textContent=T('treesN',Store.trees.length);
    if(who!==Store.nick){who=Store.nick;fans.textContent=T('followersN','·');mine.textContent=T('sp_follow','·');term='';notes=false}
    fans.hidden=!named();
    account.follows().then(rows=>{if(live()){mine.textContent=T('sp_follow',rows.length);mates.hidden=true;mates.replaceChildren()}}).catch(()=>{if(live()){mine.textContent=T('sp_follow','–');lost()}});

@@ -375,8 +375,12 @@ const LT=(()=>{
   box.append(mWrap);
   if(opt&&opt.focus==='match'){mWrap.scrollIntoView({block:'nearest'});mInp.focus({preventScroll:true})}
  }
+ // 고른 사진은 계정마다 따로 적어 둔다: 한 브라우저를 두 사람이 써도 앞사람 사진이 나오지 않는다
+ const photoWho=()=>((typeof ServerApi==='object'&&ServerApi&&typeof ServerApi.subject==='function')?ServerApi.subject():'')||'';
+ const mePhoto=()=>{const w=photoWho();return w?readLocal('photo.'+w)||'':''};
+ const setMePhoto=function(data){const w=photoWho();if(w&&data)storeLocal('photo.'+w,data)};
  function me(opt={}){
-   shutQuick();quiet();$('meName').textContent=Store.nick;{const p9=readLocal('me.photo');$('mePic').src=p9||lemon(Store.me.characterId);$('mePic').classList.toggle('photo',!!p9)}
+   shutQuick();quiet();$('meName').textContent=Store.nick;const p9=mePhoto();$('mePic').src=p9||lemon(Store.me.characterId);$('mePic').classList.toggle('photo',!!p9);
    meFace();
    $('meLemons').replaceChildren(...LEMONS.map(k=>{
      // #3311: 저장이 끝났을 때 아직 그 메뉴를 보고 있으면 새로 그리고, 닫았거나 다른 화면·다른 회원이면 다시 열지 않는다. 그때도 show 로 머리줄과 화면에 고른 얼굴을 반영한다.
@@ -482,5 +486,5 @@ const LT=(()=>{
  window.addEventListener('hashchange',()=>{if(location.hash)location.reload()});
  // 4.1 로 가는 글(내 메뉴 · 대문 맨 끝 줄 · 화면 안의 단추)을 누르면 보던 트리를 이어 열고 고른 판을 기억하게 듣는다. 머리줄에는 4.1 글이 없어 판 고르기는 붙지 않는다.
  if(typeof Ver==='object'&&Ver&&document.getElementById('homeTop'))Ver.mount(document.getElementById('homeTop'));
- return {el,button,pic,stack,lemon,line,time,count,talks,list:join2,days,ago,loader,toast,light,join,login,plant,take,show,go,swap,leave,quiet,copy,send,treeLink,to41,begin,here,me,ask,get lit(){return lit}}
+ return {el,button,pic,stack,lemon,line,time,count,talks,list:join2,days,ago,loader,toast,light,join,login,plant,take,show,go,swap,leave,quiet,copy,send,treeLink,to41,begin,here,me,ask,mePhoto,setMePhoto,get lit(){return lit}}
 })();
