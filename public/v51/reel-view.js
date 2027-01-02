@@ -5,6 +5,7 @@ import {ARTISTS,FULL,WHAT} from '/v51/reel-words.js';
 import {ownTree,textOf,flush} from '/v51/look12.js';
 import {ReelSide,secondChip,saidOf,Unsent,wide} from '/v51/reel12.js';
 import {films} from '/v51/reel-film.js';
+import {filmBack} from '/v51/goback.js';
 let css=null;
 export const ready=()=>css??=new Promise((ok,no)=>{const l=document.createElement('link');l.rel='stylesheet';l.href='/v51/reel12.css';l.onload=ok;l.onerror=()=>{css=null;l.remove();no(new Error('css'))};document.head.append(l)});
 export function view({names,lent}){
@@ -14,7 +15,7 @@ export function view({names,lent}){
  const flat=()=>!wide.matches,rolls=()=>getComputedStyle(roll).display==='block',home=()=>{if(!rolls())return;fitPeeks();roll.style.setProperty('--at',$('rlSlot').offsetTop+'px');roll.scrollTop=$('rlSlot').offsetTop};
  const fitPeeks=()=>{const W=roll.clientWidth,H=roll.clientHeight;if(!W||!H)return;for(const p of peeks){const k=p.classList.contains('up')?9/16:16/9,w=Math.min(W,H*k),h=w/k;p.style.setProperty('--px',((W-w)/2).toFixed(1)+'px');p.style.setProperty('--py',((H-h)/2).toFixed(1)+'px')}};
  let trees=[],follows=[],all=[],list=[],real=false,at=0,range={kind:'all'},again=false,loud=true,bad=0,turn=0,open='',opener=null,locked=0;
- $('rlGrid').textContent=T('r12_back');$('rlGrid').onclick=()=>{Seen.cancel();if(range.fromGrid&&history.state?.inside)history.back();else LT.swap('/moments')};
+ $('rlGrid').textContent=T('r12_back');$('rlGrid').onclick=()=>{Seen.cancel();if(range.fromGrid&&history.state?.inside)filmBack('/moments');else LT.swap('/moments')};
  const now=()=>list[at],lemonKey=t=>'lemon:'+t.characterId;
  function updatePlay(){const b=$('rl_play'),playing=film.playing();b.innerHTML=icon(playing?'pause':'play');const label=playing?T('pause'):T('play2');b.dataset.w=b.ariaLabel=b.title=label;b.removeAttribute('aria-pressed')}
  // #3075: 재생기는 Tab 순서에서 빼고, 재생·멈춤은 자판이 닿을 때만 보이는 우리 단추(#rl_play)로 다룬다. 디자인의 화면에는 이 단추가 없다.
@@ -69,6 +70,8 @@ export function view({names,lent}){
    if(range.kind==='tree')list.sort((a,b)=>a.t.moments.indexOf(a.m)-b.t.moments.indexOf(b.m));
    // 카드 목록에서 고른 차례(cat)·인기 차례대로. first: 누른 순간부터
    if(range.kind==='cat')list.sort((a,b)=>range.order.get(a.t.key+' '+a.m.momentKey)-range.order.get(b.t.key+' '+b.m.momentKey));
+   // #3376 12판: 틱톡은 눌러야 나온다. 내리며 볼 때 멈추지 않게 맨 뒤에 모으고, 틱톡을 눌러서 왔으면 그것이 맨 앞
+   if(list.some(x=>TikTok51.is(x.m))){const f=stay||(range.first&&list.find(x=>x.t.key+' '+x.m.momentKey===range.first)),t=x=>x!==f&&TikTok51.is(x.m),y=list.filter(x=>!t(x));list=[...(f&&TikTok51.is(f.m)?[f,...y.filter(x=>x!==f)]:y),...list.filter(t)]}
    at=Math.max(0,stay?list.indexOf(stay):range.kind==='cat'&&range.first?list.findIndex(x=>x.t.key+' '+x.m.momentKey===range.first):0)
  }
  function wear(r,stay=null){range=r;pour(stay);shut();if(stay&&list[at]===stay){paint();queue()}else show(0)}

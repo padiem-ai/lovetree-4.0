@@ -288,15 +288,22 @@ const TreePage=(()=>{
    if(t<-1||t>len+1)t=0;
    return {on:screen.playing(),t,len}
  });
+ // #3376 12판: 틱톡은 눌러야 나오므로 이어 볼 때는 유튜브가 다 나온 뒤에 모아서 본다. 트리에 놓인 자리와 ‹ › 는 그대로다
+ const tkTok=j=>TikTok51.is(tree.moments[j]),tkHas=()=>tree.moments.some(m=>TikTok51.is(m));
+ const tkFlow=()=>{const r=seen(),p=r.indexOf(at),rest=r.slice(p+1).filter(j=>!tree.moments[j].out),y=rest.find(j=>!tkTok(j));return y??(tkTok(at)?rest.find(tkTok):r.find(j=>tkTok(j)&&!tree.moments[j].out))??-1};
+ const tkFirstUp=()=>{const r=seen();return r.find(j=>!tkTok(j)&&!tree.moments[j].out)??r.find(j=>!tree.moments[j].out)??r[0]};      // 12판 firstUp: 유튜브가 없으면 볼 수 있는 첫 순간
  function ahead(){
    const n=tree.moments.length;
    // #2952-4: 섞어 보기(셔플) — 다음 순간을 무작위로 고른다(지금 것만 피한다).
    if(shuffled&&n>1&&both()){const l=seen().filter(i=>i!==at);if(l.length){pick(l[Math.floor(Math.random()*l.length)],true,true);return}}
    // 넓은 화면: 다음 순간이 없으면 멈춘다. ⋯ 의 [반복]을 켜면 처음으로 돈다
-   if(both()){const i=beside(1);if(i>=0)pick(alive(i),true,true);else if(tree.mix&&n>1)pick(alive(seen()[0]),true,true);else{screen.pause();if(!(pk()&&Pk.end()))paint();document.dispatchEvent(new Event('lt-treedone'))}return}
+   if(both()){
+     if(tkHas()){const j=tkFlow();if(j>=0){if(tkTok(j)&&!tkTok(at))LT.toast(T('tk_tokFirst'));pick(alive(j),true,true);return}const u=tkFirstUp();if((tree.mix||loop||TreeWide.only!==-1)&&u>=0)pick(alive(u),true,true);else{screen.pause();if(!(pk()&&Pk.end()))paint();document.dispatchEvent(new Event('lt-treedone'))}return}
+     const i=beside(1);if(i>=0)pick(alive(i),true,true);else if(tree.mix&&n>1)pick(alive(seen()[0]),true,true);else{screen.pause();if(!(pk()&&Pk.end()))paint();document.dispatchEvent(new Event('lt-treedone'))}return}
    if(shuffled&&n>1){let i=at;for(let k=0;k<8&&i===at;k++)i=Math.floor(Math.random()*n);return pick(alive(i),true,true)}
    // #3063 M4a-2: 마인드맵에서 이은 선이 있으면 이은 차례로 넘어간다(디자인 v6.17 shape.js 의 routeOf). 끝에서는 처음으로(#2951).
     const r=Order51.sort(tree,route()),q=r.indexOf(at);
+    if(tkHas()){const j=tkFlow();if(j>=0){if(tkTok(j)&&!tkTok(at))LT.toast(T('tk_tokFirst'));pick(alive(j),true,true);return}const u=tkFirstUp();if(u>=0)pick(alive(u),true,true);else screen.pause();return}
     if(q+1<n)pick(alive(r[q+1]),true,true);else if(n>1)pick(alive(r[0]),true,true);else screen.pause()
  }
  // 앞 · 뒤: 고른 보는 순서대로 한 순간. 끝에서는 처음으로(#2951). 넘기기만 하고 영상은 눌러야 나온다.
@@ -690,9 +697,9 @@ const TreePage=(()=>{
    if(talkFocus)side='talk';
    if(same&&goal<0){at=Math.max(0,index(stay));paint();talks()}
    else{
-    // 받은 주소로 바로 들어온 남의 트리(디자인 v7.12): 처음부터 소리 없이 돌고 [소리 켜기]가 나온다. 자료 아끼기 · 움직임 줄이기에서는 멈춘 그림이다. 놀이 결과와 틱톡은 누를 때 튼다.
-    const m=tree.moments[goalAt],soft=!same&&!play&&!pk()&&theirs(tree)&&!tree.play&&!history.state?.inside&&!talkFocus&&!autoOff()&&!m.out&&(!m.kind||m.kind==='youtube');
-    if(soft)hush=true;pick(goalAt,play||soft,soft);
+    // 남의 트리를 처음 열면 누르기를 기다린다. 조각상과 영상 벽만 소리 없이 먼저 틀고, 직접 고른 순간과 이어 보기는 그대로 둔다.
+    const m=tree.moments[goalAt],first=!same&&theirs(tree)&&!tree.play&&to==null&&!kept&&(!m.kind||m.kind==='youtube'),soft=first&&!pk()&&['statue','wall'].includes(skin())&&!talkFocus&&!autoOff()&&!m.out;
+    if(soft)hush=true;pick(goalAt,first?soft:play,soft);
     // #3379: 담기 창에서 넘어와 바로 재생할 때(kept)는 틱톡도 누르기를 기다리지 않는다. 다른 길로 연 트리의 틱톡은 전처럼 누를 때 튼다.
     if(kept&&play&&!m.out&&TikTok51.is(m)&&screen.waiting)screen.press()
    }
@@ -1903,7 +1910,9 @@ function commentHeadFor(r){
    if(from==='home')return LT.swap('/');
    if(from==='list')return LT.swap('/door',{part:'friends'});
   }
-  if(history.state?.inside)history.back();else LT.go(Store.nick?'/space':'/')
+  const back=()=>void import('/v51/goback.js').then(m=>m.filmBack(Store.nick?'/space':'/'));
+  if(!history.state?.inside&&leaving(back))return;
+  back()
  };
  // #3000 묶음 F: [보내기]는 공유 창(축하 모양 고르기·미리보기·주소 복사). 공유 창이 없으면 예전처럼 주소만 복사한다.
  $('treeSend').onclick=()=>{if(loading||!tree){waiting.push(()=>$('treeSend').click());return}if(tree.shelf&&!tree.key){void sendShelf(tree);return}if(typeof Share!=='undefined')Share.open(tree,{skin:displaySkin(),at:now().momentKey});else LT.send(tree.key)};

@@ -6,7 +6,7 @@ const Bring=(()=>{
  const box=el('dialog','');box.id='bring';document.body.append(box);
  let M=null,file=null,groups=[],index=new Map,job=null,turn=0;
  let few=false,way='folder',asked=false,per=50,oneName='',wrote=false,words=true,query='',split='folder';   // asked · wrote: 담는 법 · 트리 이름을 직접 골랐거나 적었다(#3063 v6.25)
- const sel=new Map,kin=new Map,apart=new Set,opened=new Set,names=new Map;
+ const sel=new Map,kin=new Map,apart=new Set,opened=new Set;
  const who=text=>People.of({videoTitle:text});
  const model=async()=>M??=await import('/v51/bring-model.mjs');
  const breathe=()=>new Promise(r=>setTimeout(r));
@@ -80,12 +80,13 @@ const Bring=(()=>{
  const count=()=>{const all=new Set;for(const s of sel.values())for(const id of s)all.add(id);return all.size};
  // 한 번에 1,000개까지 고른다. 넘으면 앞에서부터 담고, 나머지는 다음에 이어 담는다(이미 담은 것은 꺼진 채로 나온다).
  const put=(s,rows)=>{let n=count();for(const r of rows){if(s.has(r.id))continue;if(n>=CAP)break;s.add(r.id);n++}};
+ // 한 번에 하나(11판 · 12판): 다른 묶음을 고르면 먼저 고른 것은 풀린다.
+ const solo=g=>{let was=false;for(const [key,s] of sel)if(key!==g.key&&s.size){s.clear();was=true}if(was)LT.toast(T('br_swapped',{x:g.text.length>14?g.text.slice(0,13)+'…':g.text}));return was};
  const picked=()=>[...groups,...asks.values()].filter(g=>sel.get(g.key)?.size),asks=new Map;
- function reset(){for(const m of [sel,kin,apart,opened,names,asks])m.clear();way='folder';asked=false;oneName='';wrote=false;query='';split='folder';index=M.indexTrees(Store.trees)}
+ function reset(){for(const m of [sel,kin,apart,opened,asks])m.clear();way='folder';asked=false;oneName='';wrote=false;query='';split='folder';index=M.indexTrees(Store.trees)}
  function found(){
    reset();groups=file.groups;
-   // 이미 만든 트리에 이어지는 묶음은 새 영상이 골라진 채로 나온다. 묶음이 하나뿐이면 그것도.
-   for(const g of groups)if(kinOf(g)||groups.length===1)put(pickOf(g),freshOf(g));
+   if(groups.length===1)put(pickOf(groups[0]),freshOf(groups[0]));   // 묶음이 하나뿐이면 새 영상이 골라진 채로 나온다
    const by=new Map,all=file.rows;let first=Infinity;
    for(const r of all)if(r.at){const y=new Date(r.at).getFullYear();if(!by.has(y))by.set(y,[]);by.get(y).push(r);first=Math.min(first,r.at)}
    const ys=[...by].sort((a,b)=>a[0]-b[0]).slice(-5);
@@ -118,8 +119,10 @@ const Bring=(()=>{
      go.textContent=!n?T('br_pickSome'):!news?T('br_more',{n:num(n)}):T('br_where',{n:num(n)});keep.setAttribute('aria-pressed',words)
    };
    const line=g=>{
-     const w=el('section','brItem'),s=pickOf(g),same=kinOf(g),chk=button('brChk','',()=>{const pool=freshOf(g).length?freshOf(g):g.rows.filter(free);if(pool.every(r=>s.has(r.id)))s.clear();else put(s,pool);redo()},g.text),open=button('brOpen','',()=>{opened.has(g.key)?opened.delete(g.key):opened.add(g.key);redo();list.querySelector('[data-now] .brOpen')?.focus()});
+     const w=el('section','brItem'),s=pickOf(g),same=kinOf(g),chk=button('brChk','',()=>{const pool=freshOf(g).length?freshOf(g):g.rows.filter(free);if(pool.every(r=>s.has(r.id)))s.clear();else{const was=solo(g);put(s,pool);if(was){again('.brChk');return}}redo()},g.text),open=button('brOpen','',()=>{opened.has(g.key)?opened.delete(g.key):opened.add(g.key);redo();list.querySelector('[data-now] .brOpen')?.focus()});
      const free=r=>!joinOf(g)?.moments.some(m=>M.videoKey(m)===r.id),redo=()=>{const n=line(g);for(const x of list.querySelectorAll('[data-now]'))delete x.dataset.now;n.dataset.now='';w.replaceWith(n);sum()};
+     const again=at=>{fill();[...list.children].find(x=>x.dataset.key===g.key)?.querySelector(at)?.focus()};      // 먼저 고른 것이 풀리면 줄 전체를 다시 그린다
+     w.dataset.key=g.key;
      const hd=el('div','brHead'),pics=el('span','brStack'),txt=el('span','brTxt'),r=el('span','brRight'),k=el('p','brKin'),small=el('small','');
      const paint=()=>{
        const fresh=freshOf(g),some=s.size>0;chk.setAttribute('aria-pressed',!some?'false':s.size>=(fresh.length||g.rows.length)?'true':'mixed');
@@ -134,52 +137,51 @@ const Bring=(()=>{
      if(opened.has(g.key)){
        const parts=el('div','brParts');
        parts.append(...g.parts.map(c=>{
-         const x=el('section',''),row=el('div','brRow'),h=button('brPart','',()=>{const can=c.rows.filter(free),live=can.some(r=>s.has(r.id));if(live)for(const r of can)s.delete(r.id);else put(s,can);marks();paint();sum()}),tiles=[];
+         const x=el('section',''),row=el('div','brRow'),h=button('brPart','',()=>{const can=c.rows.filter(free),live=can.some(r=>s.has(r.id));if(live)for(const r of can)s.delete(r.id);else{const was=solo(g);put(s,can);if(was){again('.brOpen');return}}marks();paint();sum()}),tiles=[];
          const marks=()=>{h.setAttribute('aria-pressed',c.rows.some(r=>s.has(r.id)));for(const [b,r] of tiles)b.setAttribute('aria-pressed',s.has(r.id))};
          const more=()=>{
            row.querySelector('.brTiles')?.remove();
-           for(const r of c.rows.slice(tiles.length,tiles.length+THUMBS)){const b=button('','',()=>{s.has(r.id)?s.delete(r.id):put(s,[r]);marks();paint();sum()},r.title||T('video'));b.title=r.title;b.append(pic(r));if(had(r))b.append(el('u','',T('br_hadOne')));b.disabled=!free(r);tiles.push([b,r]);row.append(b)}
+           for(const r of c.rows.slice(tiles.length,tiles.length+THUMBS)){const b=button('','',()=>{if(s.has(r.id))s.delete(r.id);else{const was=solo(g);put(s,[r]);if(was){again('.brOpen');return}}marks();paint();sum()},r.title||T('video'));b.title=r.title;b.append(pic(r));if(had(r))b.append(el('u','',T('br_hadOne')));b.disabled=!free(r);tiles.push([b,r]);row.append(b)}
            if(tiles.length<c.rows.length)row.append(button('brTiles',T('showMore')+' '+num(c.rows.length-tiles.length),()=>{const at=tiles.length;more();marks();tiles[at]?.[0].focus()}));
          };
          h.append(el('i',''),el('b','',c.text),el('small','',LT.list(c.at||c.rows[0].at?day(c.at||c.rows[0].at):'',T('br_n',{n:num(c.rows.length)}))));more();marks();x.append(h,row);return x}));
        w.append(parts)}
      paint();return w};
    function fill(){
-     const q=query.trim(),rows=q?ask(q):[...groups].sort((a,b)=>!!sel.get(b.key)?.size-!!sel.get(a.key)?.size);let at=0;
+     const rank=g=>sel.get(g.key)?.size?2:kinOf(g)?1:0,q=query.trim(),rows=q?ask(q):[...groups].sort((a,b)=>rank(b)-rank(a));let at=0;
      const more=()=>{list.querySelector('.brMoreRows')?.remove();list.append(...rows.slice(at,at+SHOW).map(line));at+=SHOW;if(at<rows.length)list.append(button('line brMoreRows',T('showMore')+' '+num(rows.length-at),more))};
      list.replaceChildren();more();if(!rows.length)list.append(el('p','brWhy',T('br_noHit')));sum()
    }
-   page('',()=>start(),top(T('br_pick'),T('br_pickSay')),left(),by,find,info,list,foot(keep,go));fill()
+   page('',()=>start(),top(T('br_pick'),T('br_pickSay')),el('p','brOnly',T('br_only')),left(),by,find,info,list,foot(keep,go));fill()
  }
  // 나눠 보기: 폴더별 · 분야별 · 낱말별 · 해마다. 나누는 셈은 bring-model 에 있다.
  function regroup(k){
    if(k===split)return;
    split=k;query='';
-   for(const m of [sel,kin,apart,opened,names,asks])m.clear();
+   for(const m of [sel,kin,apart,opened,asks])m.clear();
    groups=k==='folder'?file.groups:M.splitGroups(file.rows,{by:k,rest:T('br_rest'),labels:fieldLabels(),year:y=>T('br_year',{y}),noName:T('br_noName'),noFolder:T('br_noFolder')});
-   for(const g of groups)if(kinOf(g)||groups.length===1)put(pickOf(g),freshOf(g));
+   if(groups.length===1)put(pickOf(groups[0]),freshOf(groups[0]));
    pickPage();
    box.querySelector('.brBy [aria-pressed=true]')?.focus()
  }
 
  // ---------- 4 어떻게 담을까 ----------
  const picks=()=>picked().map(g=>({group:g,ids:sel.get(g.key),more:joinOf(g)}));
- const plan=(how=way)=>M.planJobs({picks:picks(),way:how,per,name:oneName,names,words,trees:Store.trees});
+ const plan=(how=way)=>M.planJobs({picks:picks(),way:how,per,name:oneName,words,trees:Store.trees});
  function next(){
    const fresh=picked().filter(g=>!joinOf(g));
    if(!fresh.length){make(plan('folder'));return}   // 이어 담기뿐이면 바로 만든다. 새 묶음이 하나여도 담을 곳(트리 이름)을 한 번 묻는다(11판)
    // 뒤로 가서 다른 묶음을 골랐을 수 있다: 직접 적거나 고르지 않은 것은 지금 고른 묶음으로 다시 정한다.
-   if(!wrote)oneName=fresh[0].text.slice(0,40);if(!asked)way='folder';if(fresh.length===1&&way==='folder')way='one';wherePage()
+   if(!wrote)oneName=fresh[0].text.slice(0,40);if(!asked)way='one';wherePage()
  }
  const TREE=n=>'<svg viewBox="0 0 120 84" aria-hidden="true">'+Array.from({length:n},(_,i)=>{const w=120/n,x=w*(i+.5),r=n>1?7:11,y=n>1?34:26;return '<g fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M'+x+' 78V'+(y+6)+'M'+x+' 62q-'+w*.2+' -4 -'+w*.27+' -18M'+x+' 62q'+w*.2+' -4 '+w*.27+' -18"/></g><g fill="var(--brand)" stroke="currentColor" stroke-width="2"><circle cx="'+x+'" cy="'+y+'" r="'+r+'"/><circle cx="'+(x-w*.27)+'" cy="'+(y+10)+'" r="'+r*.86+'"/><circle cx="'+(x+w*.27)+'" cy="'+(y+10)+'" r="'+r*.86+'"/></g>'}).join('')+'</svg>';
  function wherePage(){
    const body=el('div','brWhere'),go=button('yes brGo','',()=>make(plan()));
    const paint=()=>{
-     const many=picked().filter(g=>!joinOf(g)).length>1,all=plan('one').filter(j=>!j.more).reduce((n,j)=>n+j.items.length,0);if(way==='cut'&&all<=PER[0]){way=many?'folder':'one';asked=false}   // 나눠 담기는 30개를 넘을 때만
+     const all=plan('one').filter(j=>!j.more).reduce((n,j)=>n+j.items.length,0);if(way==='cut'&&all<=PER[0]){way='one';asked=false}   // 나눠 담기는 30개를 넘을 때만
      const jobs=plan(),mine=jobs.filter(j=>!j.more),ws=el('div','brWays'),list=el('div','brNames');
-     ws.append(...[['one',1,'br_wayOne'],...(many?[['folder',3,'br_wayFolder']]:[]),...(all>PER[0]?[['cut',2,'br_wayCut']]:[])].map(([k,n,t])=>{const b=button('','',()=>{way=k;asked=true;paint();body.querySelector('.brWays [aria-pressed=true]').focus()});b.innerHTML=TREE(n);b.append(el('b','',T(t)));b.setAttribute('aria-pressed',way===k);return b}));
-     if(way==='folder'){const gs=picked().filter(g=>!joinOf(g));list.append(...gs.map(g=>{const r=el('label','');r.append(field(names.get(g.key)||g.text.slice(0,40),T('treeName'),v=>names.set(g.key,v)),el('small','',T('br_n',{n:num(sel.get(g.key).size)})));return r}))}
-     else list.append(field(oneName,T('treeName'),v=>{oneName=v;wrote=!!v}));
+     ws.append(...[['one',1,'br_wayOne'],...(all>PER[0]?[['cut',2,'br_wayCut']]:[])].map(([k,n,t])=>{const b=button('','',()=>{way=k;asked=true;paint();body.querySelector('.brWays [aria-pressed=true]').focus()});b.innerHTML=TREE(n);b.append(el('b','',T(t)));b.setAttribute('aria-pressed',way===k);return b}));
+     list.append(field(oneName,T('treeName'),v=>{oneName=v;wrote=!!v}));
      if(way==='cut'){const seg=el('div','brPer');seg.append(...PER.map(n=>{const b=button('',T('br_per',{n}),()=>{per=n;paint();body.querySelector('.brPer [aria-pressed=true]').focus()});b.setAttribute('aria-pressed',per===n);return b}));list.append(seg)}
      go.textContent=mine.length>1?T('br_makeN',{n:num(mine.length)}):T('br_make1');
      body.replaceChildren(...(ws.children.length>1?[ws]:[]),...jobs.filter(j=>j.more).map(j=>el('p','brKin',T('br_kinN',{x:j.name,n:num(j.items.length)}))),list)
@@ -232,7 +234,9 @@ const Bring=(()=>{
        else if(box.open)stopPage();else LT.toast(T('br_stop'));
        return
      }
-     me.live=false;me.done=true;removeEventListener('beforeunload',guard);me.fresh=refresh();box.open?donePage():LT.toast(T('br_done'))
+     me.live=false;me.done=true;removeEventListener('beforeunload',guard);me.fresh=refresh();
+     if(box.open&&lone(me)){job=null;await me.fresh;if(box.open)toTree(me);return}      // 트리 하나에 다 담겼으면 그 트리로 바로 간다(11판)
+     box.open?donePage():LT.toast(T('br_done'))
    }
    catch{await refresh();stopped(me)}
  }
@@ -270,6 +274,13 @@ const Bring=(()=>{
    const me=job,seen=me.a?button('line',T('br_seeSpace'),()=>{close();LT.go('/space')}):el('span','');
    page('',()=>{job=null;start()},top(T('br_stop'),me.a?T('br_stopSay',{a:num(me.a),b:num(me.b)}):T('br_stopNone')),el('p','brFacts',T('br_stopHow')),foot(seen,button('yes brGo',T('br_resume'),()=>run(me,true))))
  }
+ // 트리 하나에 잃은 것 없이 담겼는지: 그렇지 않으면 다 담았어요 화면에서 알린다
+ const lone=me=>me.jobs.length===1&&!me.lost&&me.a>=me.b&&!me.saver.unnoted;
+ function toTree(me){
+   const j=me.jobs[0],key=me.sent?me.sent[0].treeId:j.key;
+   close();LT.go('/tree?t='+key);
+   if(j.more){const n=Store.trees.find(t=>t.key===key)?.moments.length||0;if(n)setTimeout(()=>LT.toast(T('br_added',{n:num(j.items.length),a:num(n-j.items.length+1),b:num(n)})),900)}
+ }
  function donePage(){
    const me=job;job=null;
    const keys=me.sent?me.sent.map(p=>p.treeId):me.jobs.map(j=>j.key),cards=el('div','brDone'),lost=me.lost+(me.b-me.lost-me.a>0?me.b-me.lost-me.a:0);
@@ -283,7 +294,7 @@ const Bring=(()=>{
  function open(){if(!box.open)box.showModal();if(!job)start();else if(job.live)waitPage();else if(job.done)donePage();else stopPage()}
  function close(){if(box.open)box.close()}
  // 닫으면 읽은 파일의 내용을 남기지 않는다(담는 중이면 담기만 이어 간다).
- box.addEventListener('close',()=>{turn++;file=null;groups=[];split='folder';for(const m of [sel,kin,apart,opened,names,asks])m.clear();box.replaceChildren()});
+ box.addEventListener('close',()=>{turn++;file=null;groups=[];split='folder';for(const m of [sel,kin,apart,opened,asks])m.clear();box.replaceChildren()});
  const files=e=>[...(e.dataTransfer?.types||[])].includes('Files');
  // 키보드 Tab 은 창 안의 단추와 칸 사이만 돈다.
  box.addEventListener('keydown',e=>{

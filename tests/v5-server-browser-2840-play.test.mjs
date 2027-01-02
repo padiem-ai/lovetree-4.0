@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { startV5Server, ROOT, SITE, VIDEO, REQUIRE, page, nick, device, LANGS5, hangulLeft, langPage, MOMENTS, saveTree, openTree, tightOn, PLAY7, arcade, playMe, skipTour, arcadeAudit, F_MOMENTS, fOpenTree, fGuest, heroGuest, heroHead, V4, shapeAudit, V15, shapeAudit15, cupAudit, launchV5BrowserWithYouTubeFake, auditHitOwners, bookmarkFile, bringId, span, bringAudit, bringPage, giveFile, bringText, serverTrees, Down } from './helpers/v5-server-2840.mjs';
+import { bringToSpace, startV5Server, ROOT, SITE, VIDEO, REQUIRE, page, nick, device, LANGS5, hangulLeft, langPage, MOMENTS, saveTree, openTree, tightOn, PLAY7, arcade, playMe, skipTour, arcadeAudit, F_MOMENTS, fOpenTree, fGuest, heroGuest, heroHead, V4, shapeAudit, V15, shapeAudit15, cupAudit, launchV5BrowserWithYouTubeFake, auditHitOwners, bookmarkFile, bringId, span, bringAudit, bringPage, giveFile, bringText, serverTrees, Down } from './helpers/v5-server-2840.mjs';
 import { validateState } from '../public/v41/domain.mjs';
 import { createTreePreview } from '../functions/_lib/tree-preview.mjs';
 import { chromium, skip, launchBrowser } from './helpers/v5-server-2840-browser.mjs';
@@ -1064,48 +1064,55 @@ for (const width of [1366, 390]) test('#3094 5.1 북마크 가져오기 ' + widt
   await p.waitForFunction(() => document.querySelector('#bring .brTxt b')?.textContent.includes('앵콜'));
   await p.locator('#bring .brFind').fill('');
   await p.waitForFunction(() => document.querySelectorAll('#bring .brItem').length === 3);
-  for (let i = 0; i < 3; i += 1) await p.locator('#bring .brChk[aria-pressed=false]').first().click();
+  // 한 번에 한 묶음(11판 · 12판): 다른 것을 고르면 먼저 고른 것은 풀린다. 그래서 묶음마다 한 번씩 옮긴다.
+  const chk = (n) => p.locator('#bring .brItem', { has: p.locator('.brTxt b', { hasText: n }) }).locator('.brChk');
+  for (const n of ['웃음', '무대', '하나뿐']) { await chk(n).click(); assert.equal(await p.locator('#bring .brChk[aria-pressed=true]').count(), 1, n + '만 골라진다'); }
   await p.locator('#bring .brOpen', { hasText: '무대' }).click();
   await audit('순간 고르기');
   await p.waitForFunction(() => [...document.querySelectorAll('#bring .brStack img')].every((i) => i.complete && i.naturalWidth > 0));
   if (process.env.LT_BRING_SHOTS) await p.screenshot({ path: process.env.LT_BRING_SHOTS + '/pick-' + width + '.png' });
-  await p.locator('#bring .brGo').click();
-  await p.locator('#bring .brWays').waitFor();
-  await audit('방법');
-  assert.deepEqual(await p.locator('#bring .brNames input').evaluateAll((a) => a.map((i) => i.value)), ['웃음', '무대', '하나뿐']);
-  await p.locator('#bring .brGo').click();
-  await p.locator('#bring .brDone').waitFor({ timeout: 30000 });
-  await audit('다 담았어요');
-  if (process.env.LT_BRING_SHOTS) await p.screenshot({ path: process.env.LT_BRING_SHOTS + '/done-' + width + '.png' });
+  for (const [i, n] of ['웃음', '무대', '하나뿐'].entries()) {
+    if (i) await giveFile(p, first);
+    await chk(n).click();
+    await p.locator('#bring .brGo').click();
+    await p.locator('#bring .brNames input').waitFor();
+    await audit('방법');
+    assert.equal(await p.locator('#bring .brNames input').inputValue(), n);
+    await p.locator('#bring .brGo').click();
+    await bringToSpace(p);      // 트리 하나에 다 담기면 그 트리로 바로 간다(11판)
+  }
   let trees = await serverTrees(server);
   assert.deepEqual(trees.map((x) => [x.title, x.moments.length]).sort(), [['무대', 10], ['웃음', 8], ['하나뿐', 1]]);
   const laugh = trees.find((x) => x.title === '웃음');
   assert.ok(laugh.moments.every((m, i) => m.importedFrom === 'bookmark' && m.date.startsWith('2023-11') && m.url.endsWith(bringId(i + 1))), '북마크한 날과 차례');
   for (const x of trees) assert.equal((await (await fetch(server.origin + '/api/trees/' + x.id + '/visibility', { headers: { cookie: 'lt5test=subject-a' } })).json()).visibility, 'private', '나만 보기');
-  await p.locator('#bring .brCard:not([disabled])').first().waitFor();
   const memos = await p.evaluate(() => Store.trees.flatMap((x) => x.moments.map((m) => m.memo)).filter(Boolean).sort());
   assert.deepEqual(memos, ['무대', '앵콜', '웃음', '하나뿐']);
   assert.equal(/private\.example|tiktok|NETSCAPE|북마크바/.test(sent.join('')), false, '다른 주소와 파일 내용은 보내지 않는다');
-  await p.locator('#bring .brGo').click();
-  await p.waitForFunction(() => !document.getElementById('bring').open && location.pathname === '/v51/space');
   // 같은 북마크에 셋을 더해 다시 넣는다(엣지 모양): 새 것만 이어 담는다
   const again = [[['251103 웃음'], ...span(1, 10)], ...folders.slice(1, 3), [['하나뿐'], 40, 41]];
   await giveFile(p, bookmarkFile('edge', again));
-  assert.equal((await p.locator('#bring .brGo').textContent()).trim(), '새 영상 3개 이어 담기');
+  assert.equal(await p.locator('#bring .brChk[aria-pressed=true]').count(), 0, '묶음이 여럿이면 먼저 골라 두지 않는다');
+  await chk('웃음').click();
+  assert.equal((await p.locator('#bring .brGo').textContent()).trim(), '새 영상 2개 이어 담기');
   await audit('이어 담기');
   if (process.env.LT_BRING_SHOTS) await p.screenshot({ path: process.env.LT_BRING_SHOTS + '/more-' + width + '.png' });
   await p.locator('#bring .brGo').click();
-  await p.locator('#bring .brDone').waitFor({ timeout: 30000 });
+  await bringToSpace(p);
+  await giveFile(p, bookmarkFile('edge', again));
+  await chk('하나뿐').click();
+  assert.equal((await p.locator('#bring .brGo').textContent()).trim(), '새 영상 1개 이어 담기');
+  await p.locator('#bring .brGo').click();
+  await bringToSpace(p);
   trees = await serverTrees(server);
   assert.deepEqual(trees.map((x) => [x.title, x.moments.length]).sort(), [['무대', 10], ['웃음', 10], ['하나뿐', 2]], '트리 수는 그대로');
-  await p.locator('#bring .brGo').click();
   // 새 트리로 따로: 이름이 겹치지 않는다. 새 묶음이 하나면 방법 줄 없이 이름만 묻는다(파이어폭스 모양)
   await giveFile(p, bookmarkFile('firefox', [[['251103 웃음'], ...span(1, 12)]]));
   await p.locator('#bring .brKin button').click();
   await p.locator('#bring .brGo').click();
   await p.locator('#bring .brNames input').waitFor();      // 새 묶음이 하나여도 담을 곳(트리 이름)을 한 번 묻는다(11판)
   await p.locator('#bring .brGo').click();
-  await p.locator('#bring .brDone').waitFor({ timeout: 30000 });
+  await bringToSpace(p);      // 트리 하나에 다 담기면 그 트리로 바로 간다(11판)
   trees = await serverTrees(server);
   assert.deepEqual(trees.map((x) => [x.title, x.moments.length]).sort(), [['무대', 10], ['웃음 2', 12], ['웃음', 10], ['하나뿐', 2]]);
   assert.deepEqual(errors, []);
@@ -1134,7 +1141,7 @@ test('#3094 5.1 북마크 가져오기: 담다가 끊기면 어디까지 담겼�
   await p.keyboard.press('Escape');
   await p.locator('#spMore').click(); await p.locator('#bringGo').click();
   await p.locator('#bring .brGo').click();   // 닫았다 열어도 이어서 담을 수 있다
-  await p.locator('#bring .brDone').waitFor({ timeout: 30000 });
+  await bringToSpace(p);
   const trees = await serverTrees(server);
   assert.deepEqual([trees.length, trees[0].moments.length, new Set(trees[0].moments.map((m) => m.url)).size], [1, 1000, 1000], '한 번에 1,000개까지');
   // 같은 파일을 다시 넣으면 남은 300개만 골라진다

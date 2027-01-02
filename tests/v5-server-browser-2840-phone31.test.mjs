@@ -157,7 +157,7 @@ test('#3376 영상 벽의 휴대폰은 11판의 가벼운 배치를 쓰고, 움�
 });
 
 
-test('#3376 휴대폰에서 움직임을 켜면 내 LP는 누르기를 기다리고, 기억조각상과 영상 벽은 소리 없이 첫 순간을 틀며 남의 LP는 잠시 뒤 다가간다', opts(150000), async (t) => {
+test('#3376 휴대폰에서 움직임을 켜면 내 LP는 누르기를 기다리고, 기억조각상과 영상 벽은 소리 없이 첫 순간을 틀며 남의 LP도 누르기를 기다린다', opts(150000), async (t) => {
   const { server, browser } = await start(t);
   for (const [i, size] of SIZES.entries()) {
     const owner = await phone(browser, server, size), { p } = owner;
@@ -169,7 +169,7 @@ test('#3376 휴대폰에서 움직임을 켜면 내 LP는 누르기를 기다리
         await p.waitForTimeout(2600); assert.deepEqual(await state(p), [0, false]); assert.deepEqual(await films(p), []);
         const shareId = 'phonegreeting' + String(i).padStart(12, '0'); await server.publish({ subjectId: 'subject-a', treeId: key, shareId });
         const guest = await phone(browser, server, size, 'subject-b'); await guest.go('/v51/'); await guest.p.evaluate(() => { localStorage.setItem('lt72.walk.ph.tree', '1'); Motion.set(false); });
-        await pocketOpen(guest, shareId); await settled(guest.p); assert.deepEqual(await state(guest.p), [0, true]); assert.equal(await guest.p.evaluate(() => TreePage.quiet), true); await one(guest.p, '남의 LP'); assert.deepEqual(guest.errors, []); await guest.ctx.close();
+        await pocketOpen(guest, shareId); await guest.p.waitForTimeout(3200); assert.deepEqual(await state(guest.p), [0, false]); assert.deepEqual(await films(guest.p), []); await guest.p.locator('#pkBar [data-k=go]').click(); await settled(guest.p); assert.deepEqual(await state(guest.p), [0, true]); assert.equal(await guest.p.evaluate(() => TreePage.quiet), false); await one(guest.p, '남의 LP'); assert.deepEqual(guest.errors, []); await guest.ctx.close();
       } else {
         await until(p, () => TreePage.playing && document.getElementById('pkCard').classList.contains('lit'));
         assert.deepEqual(await state(p), [0, true]); assert.equal(await p.evaluate(() => TreePage.quiet), true); await one(p, skin + ' ' + size[0]);

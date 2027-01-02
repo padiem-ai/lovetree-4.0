@@ -90,6 +90,7 @@ const LT=(()=>{
    const box=el('div',('ltLoad '+extra).trim()),host=el('span','llFace'),dots=el('span','llDots'),ids=['heart','sleep','laugh','glasses','rewind','phones','wave'];box.setAttribute('role','status');box.ariaLabel=T('loadingNow');
    const imgs=ids.map((n,i)=>{const im=el('img');im.src=lemon(n);im.alt='';im.draggable=false;im.hidden=i>0;return im}),ds=ids.map((_,i)=>el('i',i?'':'on'));host.append(...imgs);dots.append(...ds);box.append(host,dots,el('span','ltSay',T('loadingNow')));
    if(!(typeof reduced==='function'&&reduced())){let k=0;const timer=setInterval(()=>{if(!box.isConnected||!box.getClientRects().length){clearInterval(timer);return}imgs[k].hidden=true;ds[k].className='';k=(k+1)%7;imgs[k].hidden=false;ds[k].className='on'},1000)}
+   logoLate(box,host);
    return box
  }
  let toastTimer=0;
@@ -150,7 +151,9 @@ const LT=(()=>{
  function go(path,opt){
    if(!opt?.sure&&path!==here()&&typeof TreePage==='object'&&TreePage.leaving(()=>go(path,opt)))return;      // 남의 트리에서 바꾼 것이 있으면 한 번 묻는다
    if(globalThis.Door?.defer?.(()=>go(path,opt),path))return;
-   history.pushState({inside:true,...(opt?.from?{from:opt.from}:{})},'',at(path));show(opt)}
+   // 영상에서 영상으로 옮겨도 들어온 칸은 그대로 둔다. 담기·창·크게 보기의 기록은 따로 유지한다.
+   const st=history.state,film=p=>/^\/(?:tree|reel|shorts)(?:[?#]|$)/.test(p),hop=film(here())&&film(path)&&!st?.dlg&&!st?.compose&&!st?.arcade&&!st?.big&&!st?.map&&!st?.film&&!st?.momentMenu;
+   history[hop?'replaceState':'pushState']({inside:hop?!!st?.inside:true,...(opt?.from?{from:opt.from}:{})},'',at(path));show(opt)}
  function swap(path,opt){
    if(globalThis.Door?.defer?.(()=>swap(path,opt),path))return;
    history.replaceState({inside:true,...(opt?.from?{from:opt.from}:{})},'',at(path));show(opt)}

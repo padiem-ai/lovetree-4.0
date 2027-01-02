@@ -233,12 +233,13 @@ export function view(){
    $('original').hidden=kind!=='out'&&kind!=='tiktok-blocked';if(film)$('original').href=isTik(film)?film.url:'https://www.youtube.com/watch?v='+film.id;
    if(kind&&kind!=='tt_finding')$('address').setAttribute('aria-invalid','true');else $('address').removeAttribute('aria-invalid')
  }
- // 유튜브 주소가 아닌 글을 붙이거나 Enter 로 넘기면 까닭을 말한다. 손으로 치는 동안에는 말하지 않는다.
+ // 영상 주소가 아닌 글을 Enter 로 넘기면 까닭을 말한다. 유튜브 · 틱톡 주소를 붙였는데 영상이 아닐 때도 말한다.
  // 놀이에 넣을 순간(give)은 유튜브만 받는다.
  const read=raw=>parseVideo(raw)||(give?undefined:Tik51()?.parse(raw));
  let wrongSaid=false;
- const otherSite=raw=>{try{const host=new URL(/^https?:\/\//i.test(raw)?raw:'https://'+raw).hostname.toLowerCase();return /(^|\.)instagram\.com$|(^|\.)x\.com$|(^|\.)twitter\.com$/.test(host)}catch{return false}};
- function wrongLink(){const raw=$('address').value.trim();if(!raw||read(raw))return;if(otherSite(raw)&&!give){wrongSaid=true;tell('site');return}wrongSaid=true;tell('link')}
+ // 12판: 유튜브 · 틱톡이 아닌 주소는 치는 중에도 "담을 수 있어요 … 준비하고 있어요"라고 하고, 주소가 아닌 글은 Enter 로 넘길 때 같은 말을 한다.
+ const tube=raw=>/youtu|tiktok/i.test(raw),otherSite=raw=>/^(https?:\/\/|www\.)|\.(com|kr|net|tv)\//i.test(raw)&&!tube(raw);
+ function wrongLink(){const raw=$('address').value.trim();if(!raw||read(raw))return;wrongSaid=true;tell(give||tube(raw)?'link':'site')}
  // 영상 제목은 자르지 않고 저장한다(#3209). 줄여 보이는 것은 보이는 곳이 한다.
  const clean=raw=>String(raw||'').replace(/\s+/g,' ').trim();
  const title=()=>clean(isTik(film)?film.media?.title:deck.player?.getVideoData?.()?.title);
@@ -491,8 +492,8 @@ export function view(){
    if(after&&touched()&&!await save())return;
    LT.leave()
  };
- $('address').oninput=e=>{if(wrongSaid){wrongSaid=false;tell('')}load();if(e?.inputType==='insertFromPaste')wrongLink()};
- $('address').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing&&e.keyCode!==229){e.preventDefault();load();wrongLink()}};
+ $('address').oninput=e=>{if(wrongSaid){wrongSaid=false;tell('')}load();if(e?.inputType==='insertFromPaste'&&(give||tube($('address').value)))wrongLink()};
+$('address').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing&&e.keyCode!==229){e.preventDefault();load();if(!$('address').value.trim()&&!give){wrongSaid=true;tell('site')}else wrongLink()}};      // 빈 칸에서 Enter 를 눌러도 같은 안내(12판)
  $('memo').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&!document.documentElement.classList.contains('capType')){e.preventDefault();save()}};
  $('person').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();aim()}};
  // 유튜브에서 찾다가 돌아오면 주소 칸이 기다린다.

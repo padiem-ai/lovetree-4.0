@@ -111,7 +111,7 @@ body.show9 :is(#bottom,#friendB,#say){opacity:0;pointer-events:none}
 
 .songs9{display:flex;gap:4px;padding:4px;border-radius:26px;background:rgba(20,18,24,.7)}.songs9 .ch{min-height:44px;padding:0 16px;border:0;background:none;border-radius:22px;font-size:15px;font-weight:720;color:#fffdf6;letter-spacing:-.04em}.songs9 .ch[aria-pressed=true]{background:#faf9f3;color:#121216}#lampP .songs9{width:max-content}
 /* 폰: 노래 셋과 음악 크기가 화면 밖으로 밀려나지 않게 하고, 가까이 멀리가 조명 칸의 단추를 덮지 않게 한다 */
-@media (max-width:759px),(max-height:500px) and (pointer:coarse){#lampP .songs9{width:auto}#lampP .mv9{grid-column:1/-1}#lampP .mv9 .cv9{flex:1;width:auto;height:44px}body[data-sheet=lamp] #zoom9{display:none}}
+@media (max-width:759px),(max-height:500px) and (pointer:coarse){#lampP .songs9{width:auto}#lampP .beat9:has(+.mv9){grid-column:auto}#lampP .mv9{grid-column:2/-1;white-space:nowrap}#lampP .mv9 .cv9{flex:1;min-width:0;width:auto;height:44px}body[data-sheet=lamp] #zoom9{display:none}}
 
 body:has(#friends:not([hidden])) #zoom9{display:none}
 

@@ -59,7 +59,7 @@ const Brand=(()=>{
  const hint=globalThis.LANG?.brandPickHint||'';
  function wear(id){
    now=id;root.style.setProperty('--brand',of(now)[2]);root.dataset.brand=now;
-   document.querySelectorAll('.logo img').forEach(i=>{i.src=src(now)});
+   document.querySelectorAll('.logo img').forEach(i=>{i.src=!pin&&i.dataset.mark||src(now)});
    const toggle=document.getElementById('brandToggle');
    if(toggle){
      toggle.title=hint+' · '+label(now);

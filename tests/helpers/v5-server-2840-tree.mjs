@@ -98,3 +98,11 @@ export const draftTree51 = async (p, { name = '심기 전', skin = 'mind', momen
   await p.evaluate((d) => { Store.setDraft(d); LT.go('/new'); }, { name, skin, moments: moments.map((m, i) => ({ ...m, momentKey: 'draft-' + String(i + 1).padStart(5, '0') })), looks, loose: [] });      // 심기 전 순간의 번호는 열한 글자다
   await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree?.draft && !!document.getElementById('treeShape').childElementCount && document.documentElement.classList.contains('up'), null, { timeout: 20000 }); await p.waitForTimeout(280);
 };
+
+// #3376 영상이 실제로 움직인 것을 한 번 본 뒤에 끝낸다(player.js 는 last>0 이어야 끝남을 받아들인다). 부르기 전의 순간 번호를 돌려준다
+export const finishYt = async (p) => {
+  const was = await p.evaluate(() => { document.getElementById('treeShape').style.removeProperty('--groove'); return TreePage.at; });
+  await p.waitForFunction(() => TreePage.playing && document.getElementById('treeShape').style.getPropertyValue('--groove') !== '', null, { timeout: 15000 });
+  await p.evaluate(() => { const x = (window.__yt.players || []).filter((v) => !v.destroyed && v.iframe?.closest('#seeSlot')).pop() || (window.__yt.players || []).filter((v) => !v.destroyed).pop(); if (x) x._set(0); });
+  return was;
+};

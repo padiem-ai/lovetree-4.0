@@ -1311,6 +1311,8 @@ export async function launchV5BrowserWithYouTubeFake(openBrowser) {
       };
     });
     if (Down.show) await context.addInitScript(() => { try { localStorage.setItem('lt72.more', '1'); } catch {} });
+    // 13판 로고: 5.1 홈은 그날 처음 한 번 첫 인사가 화면을 덮는다. 다른 시험은 오늘 이미 본 사람으로 둔다(logo13 파일의 시험이 '0' 으로 바꿔 따로 본다).
+    await context.addInitScript(() => { try { if (localStorage.getItem('lt72.hello13') === null) localStorage.setItem('lt72.hello13', new Date().toLocaleDateString('sv')); } catch {} });
     // #3063 처음 안내: 5.1 은 처음 한 번 말풍선과 시범을 저절로 보인다. 다른 시험은 모두 본 사람으로 둔다(limo · sound 파일의 시험이 '0' 으로 바꿔 따로 본다).
     await context.addInitScript(() => { try { if (localStorage.getItem('lt72.how.all') === null) localStorage.setItem('lt72.how.all', '1'); } catch {} });
     return context;
@@ -1411,3 +1413,5 @@ export const layWide = (p, where) => p.evaluate((where) => {
   s.textContent = id + ',' + id + ' *{font-family:monospace !important;letter-spacing:.2em}';
   (where === 'door' ? document.getElementById('door').shadowRoot : document.head).append(s);
 }, where);
+// 북마크로 트리 하나가 다 담기면 그 트리로 바로 간다(11판). 그 뒤 나의 공간으로 돌아와 다음 단계를 잇는다.
+export const bringToSpace = async (p) => { await p.waitForURL(/\/tree\?t=/, { timeout: 30000 }); await p.goto(new URL('/v51/space', p.url()).href); await p.waitForFunction(() => Store.nick && !document.getElementById('space').hidden); };

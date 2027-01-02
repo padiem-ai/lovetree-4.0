@@ -42,7 +42,8 @@ const $=s=>root.querySelector(s),$$=s=>[...root.querySelectorAll(s)];
 // 5.1 만의 이름 · 규칙 한 줄 · 발견 목록 · 편을 끼우는 자리(plays51.js · packs.js 가 채운다).
 export const hooks={};
 const ruleLine=(r,at)=>{const t=hooks.rule?.(r,at);return t?'<p class="stRule">'+esc(t)+'</p>':''};
-const world=root.firstElementChild,modal=$('#modal'),panel=$('#panel');
+const world=root.firstElementChild,modal=$('#modal');
+let panel=$('#panel'),under=null;
 let film=null,shown='',scene=0,poll=0,now=null,sound=false,hush=false,hook=null,set=null,inRoom='';
 // #3213 36: 둘의 방에서 먼저 나가면 친구에게 알린다(11판). 페이지를 떠날 때도 보내도록 keepalive 로 보낸다.
 const bye=()=>{if(!inRoom)return;const key=inRoom;inRoom='';try{fetch('/api/v5/rooms',{method:'POST',keepalive:true,credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'join',key,bye:true})}).catch(()=>{})}catch{}};
@@ -69,7 +70,24 @@ function raise(style){
 }
 function halt(){closeRoomHow(false);bye();clearInterval(poll);++scene;hook=null;film?.drop();film=null;shown='';set?.stop();set=null;makePlayer.cool?.();hooks.remakeStop?.()}
 const shutButton='<button class="circle exit" aria-label="'+T('close')+'">'+icon('close')+'</button>';
+// 놀이 도중에 연 만들기 창: 하던 판은 숨긴 채 그대로 두고 새 판을 위에 세운다. ✕ 를 누르면 점수와 차례까지 그대로 돌아온다.
+// 재생기는 남기지 않는다. 돌아올 때 하던 장면을 다시 만든다.
+function aside(){
+ closeRoomHow(false);const clip=film?.clip||null;film?.drop();
+ under={panel,clip,shown,set,hook,now,scene,style:modal.className,top:modal.scrollTop,focus:root.activeElement};
+ film=null;shown='';set=null;
+ const next=document.createElement('div');next.id='panel';next.tabIndex=-1;panel.removeAttribute('id');panel.hidden=true;panel.before(next);panel=next
+}
+function comeBack(){
+ const u=under;under=null;halt();panel.remove();({panel,shown,set,hook,now,scene}=u);panel.id='panel';panel.hidden=false;raise(u.style);modal.scrollTop=u.top;
+ if(u.clip&&set){film=makePlayer(set.film,acts(set.film));film.play(u.clip);updateFilmPlay()}
+ (u.focus?.isConnected?u.focus:$('.exit'))?.focus({preventScroll:true})
+}
+// 만들기 창에서 다른 판으로 넘어가거나 놀이를 나가면 숨겨 둔 판을 없앤다.
+function discard(){if(!under)return;const u=under;under=null;u.set?.stop();u.panel.remove()}
 function pop(content,style=''){
+ const make=/\b(makery|remake)\b/,making=make.test(style);
+ if(under&&!making)discard();else if(making&&!under&&!inRoom&&modal.open&&panel.childElementCount&&!make.test(modal.className))aside();
  const room=inRoom;inRoom='';halt();inRoom=room;panel.innerHTML=shutButton+content;$('.exit').onclick=leave;raise(style);modal.scrollTop=0
 }
 const still=m=>'<a href="https://www.youtube.com/watch?v='+m.id+'&amp;t='+Math.floor(m.start)+'s" target="_blank" rel="noopener noreferrer" aria-label="'+T('original')+'">'+photo(m,true)+'</a>';
@@ -84,6 +102,11 @@ function blip(f=660){try{ear??=new AudioContext;ear.resume();const o=ear.createO
 const acts=slot=>({quiet:()=>!sound,focusBack:()=>$('#filmPlay')||$('.exit'),state(){updateFilmPlay()},tick(t){updateFilmPlay();const c=film?.clip;if(!c||!c.end)return;const v=(t-c.start)/Math.max(.1,c.end-c.start);set?.tick(v,t);hook?.tick?.(v,t)},end(){film?.pause();hook?.end?.()},
  fail(){const m=film?.clip;if(!m)return;film.drop();film=null;slot.innerHTML=still(m);shown='';updateFilmPlay();if(blocked(m))return;const mark=scene,end=hook?.end;if(end)setTimeout(()=>{if(modal.open&&scene===mark&&hook?.end===end)end()},2200)}});
 // 배경 고르기가 재생기를 덮는 폭(768 등)에서는 아래 단추 줄 위로 내려 연다. 재생기 위에는 아무것도 올리지 않는다.
+// [내 공간에 심기]가 생겨 도구 줄이 두 줄이 되면 아래에 고정한 창이 [배경]을 덮는다. 그때는 단추 위로 올린다.
+function clearButton(box){
+ const a=box.getBoundingClientRect(),b=$('#mood').getBoundingClientRect();if(a.bottom<=b.top||a.top>=b.bottom)return;
+ box.classList.add('low');box.style.setProperty('--low',Math.round(innerHeight-b.top+6)+'px')
+}
 function clearFilm(box){
  box.classList.remove('low');const a=box.getBoundingClientRect(),b=set.film.getBoundingClientRect();if(set.el.classList.contains('nofilm')||a.right<=b.left||a.left>=b.right||a.bottom<=b.top||a.top>=b.bottom)return;
  box.classList.add('low');box.style.setProperty('--low',Math.round(innerHeight-$('.after').getBoundingClientRect().top+4)+'px')
@@ -94,7 +117,7 @@ const nameOf=r=>r.pack?.name||titleOf(r.g);
 const titleHtml=r=>{const n=esc(nameOf(r)),at=r.pack&&!r.pack.byHand?n.lastIndexOf(' · '):-1;return at>0?'<span class=pkBy>'+n.slice(0,at+3)+'</span>'+n.slice(at+3):n};
 const canMake=r=>(!r.custom||r.id==='cup'&&Lang.now==='ko')&&!r.bare&&(r.pack?!!hooks.canRemake?.(r):!pairs.includes(r.id)||r.room);
 function stage(r,{m=null,at=r.at,label='',say,tail='',answers='',extra='',fixed=false,pause=true}){
- const {g}=r,b=keeper(g.id);now=r;clearInterval(poll);++scene;hook=null;raise('round staged');
+ discard();const {g}=r,b=keeper(g.id);now=r;clearInterval(poll);++scene;hook=null;raise('round staged');
  if(!r.sc||!panel.contains(r.sc.el)){
    film?.drop();film=null;shown='';set?.stop();
    panel.innerHTML=shutButton+'<div class="staged"><div class="sky"></div><div class="stTop"><div class="bar"></div><div class="stTools"></div></div><div class="host"></div><div class="after"></div></div>';$('.exit').onclick=leave;
@@ -108,7 +131,7 @@ function stage(r,{m=null,at=r.at,label='',say,tail='',answers='',extra='',fixed=
  $('.bar').innerHTML=(from?'<button class="backTo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.300" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>'+esc(r.pack?T('otherPack'):history.state?.root?T(from[1]):PW('back'))+'</span></button>':'')+'<button class="guide" aria-label="'+esc(b.name)+'">'+lemon(b.idx)+'</button><h2 id="dialogTitle" data-board="'+g.id+'">'+titleHtml(r)+'</h2><small class="count">'+esc(label)+'</small>'+(n>1&&!r.deck&&!fixed?'<div class="steps">'+r.rows.map((_,i)=>'<i class="'+(i===at?'now':i<at?'passed':'')+'"></i>').join('')+'</div>':'');
  $('.stTools').innerHTML=(canMake(r)?'<button class="chip yes makeMine" id="alter">+ '+esc(r.pack?T('rm_go'):T('makeWithMyVideo'))+'</button>':'')+extra
   +(m?(pause?'<button class="chip" id="filmPlay"></button>':'')+'<button class="chip" id="sound"></button><label class="stVol" title="'+esc(T('volume'))+'"><input type="range" id="vol" min="0" max="100" step="5" aria-label="'+esc(T('volume'))+'"></label>'+(['stop','first'].includes(g.id)?'':'<button class="chip" id="goOn">'+esc(T('segGo'))+'</button>')+origin(m):'')
-  +(r.bare?'':'<button class="chip" id="mood" aria-expanded="false">'+esc(T('genre'))+'</button>')+(r.incoming||r.custom||r.pack?'':'<button class="chip howTo" aria-label="'+esc(T('howTo'))+'">?</button>')
+  +(r.keep&&r.rows.length?keepChip:'')+(r.bare?'':'<button class="chip" id="mood" aria-expanded="false">'+esc(T('genre'))+'</button>')+(r.incoming||r.custom||r.pack?'':'<button class="chip howTo" aria-label="'+esc(T('howTo'))+'">?</button>')
   +'<div class="moods" hidden>'+[['',T('asItWas')],...GENRES].map(([k,t])=>'<button class="chip" data-mood="'+k+'" aria-pressed="'+((r.genre||'')===k)+'">'+esc(t)+'</button>').join('')+'</div>';
  // 휴대폰: 아래 도구 줄은 [··] 안으로(디자인 11판). 자주 쓰는 소리와 만들기만 밖에 둔다
  if(innerWidth<761){const tools=$('.stTools');tools.classList.remove('open9');if([...tools.children].filter(x=>x.id!=='filmPlay').length>3){const m9=document.createElement('button');m9.type='button';m9.className='chip more9';m9.textContent='··';m9.setAttribute('aria-label',PW('more'));m9.setAttribute('aria-expanded','false');m9.onclick=()=>m9.setAttribute('aria-expanded',String(tools.classList.toggle('open9')));tools.append(m9)}}
@@ -116,8 +139,9 @@ function stage(r,{m=null,at=r.at,label='',say,tail='',answers='',extra='',fixed=
  Astra84.bindGuide($('.bar .guide'),b);
  if($('#alter'))$('#alter').onclick=()=>{if(r.pack)hooks.remakeFrom(r);else make(g.id,r.rows)};
  const how=$('.howTo');if(how)how.onclick=()=>openGuide(r.id);
- if($('#mood'))$('#mood').onclick=()=>{const v=$('.moods').hidden;$('.moods').hidden=!v;$('#mood').setAttribute('aria-expanded',String(v));if(v)clearFilm($('.moods'))};
- $$('[data-mood]').forEach(e=>e.onclick=()=>{r.genre=e.dataset.mood;sc.set({genre:r.genre});shade();$$('[data-mood]').forEach(x=>x.setAttribute('aria-pressed',String(x===e)))});
+ if($('#mood'))$('#mood').onclick=()=>{const v=$('.moods').hidden;$('.moods').hidden=!v;$('#mood').setAttribute('aria-expanded',String(v));if(v){clearFilm($('.moods'));clearButton($('.moods'))}};
+ const bindKeep=()=>{const b=$('.keepIt');if(b)b.onclick=()=>keep(r,b)};bindKeep();
+ $$('[data-mood]').forEach(e=>e.onclick=()=>{r.genre=e.dataset.mood;if(!r.keep&&KEEP.includes(r.id)&&r.rows.length){r.keep=true;$('.stTools').insertAdjacentHTML('afterbegin',keepChip);bindKeep()}sc.set({genre:r.genre});shade();if(!$('.moods').hidden){clearFilm($('.moods'));clearButton($('.moods'))}$$('[data-mood]').forEach(x=>x.setAttribute('aria-pressed',String(x===e)))});
  $('.after').innerHTML=ruleLine(r,label+'|'+at)+tail+(answers?'<div class="answers">'+answers+'</div>':'');
  sc.set({rows:r.deck||r.rows,turns:r.log||[],say:say===undefined?undefined:say?'<p>'+esc(say)+'</p>':'',data:r.data||null});
  sc.el.classList.toggle('nofilm',!m);if(!fixed)sc.go(at);reseat();
@@ -145,13 +169,13 @@ function blocked(m){
 const noteWord=()=>Lang.now==='ko'?PW('note'):T('note');
 const allMissed=r=>r.rows.every(m=>m.missed);
 // 창을 닫는다. 주소로 바로 들어온 방이면 대문으로 간다.
-function leave(){hooks.remakeStop?.();if(history.state?.root||!history.state?.arcade&&atRoom()){shut();LT.swap('/')}else history.back()}
+function leave(){hooks.remakeStop?.();if(under)return comeBack();if(history.state?.root||!history.state?.arcade&&atRoom()){shut();LT.swap('/')}else history.back()}
 function shut(){
  globalThis.Plays51?.cancelPlay();
  if(!modal.open&&!hush)return;
  hush=false;
  now=null;
- halt();
+ discard();halt();
  panel.replaceChildren();
  modal.close()
 }
@@ -254,7 +278,7 @@ function make(id,from=null){
  if(hooks.make?.(id,from))return;      // #3213 네 걸음 창(make51.js)
  const g=catalog.get(id);if(!g)return LT.toast(T('playNotFound'));
  if(!Store.nick)return LT.login();
- // 러비톡(둘이서 방)·영상 퀴즈(문제 만들기)는 5 에 내 순간으로 하는 판이 없다 — 그 놀이를 그대로 연다.
+ // 둘이서 방 놀이·영상 퀴즈(문제 만들기)는 5 에 내 순간으로 하는 판이 없다 — 그 놀이를 그대로 연다.
  if(pairs.includes(id)||id==='v')return open(id);
  const mine=Store.trees.filter(t=>t.moments&&t.moments.some(canPlay));
  if(!mine.length){shut();return Composer.open({fresh:true})}
@@ -266,6 +290,18 @@ function make(id,from=null){
 function own(tree){
  pop('<h2 id="dialogTitle">'+T('playOwnMoment')+'</h2><div class="notes">'+['laugh','deny','binge','one','plant','past','person','whothis','first','faces','cup','kin'].map(id=>{const g=catalog.get(id);return g?'<button data-own="'+id+'">'+lemon(g.characterId)+'<b>'+titleOf(g)+'</b></button>':''}).join('')+'</div>');
  $$('[data-own]').forEach(b=>b.onclick=()=>open(b.dataset.own,{own:tree}))
+}
+// 분위기를 고른 뒤의 [내 공간에 심기]: 지금의 장면과 고른 분위기를 트리 하나로 만든다. 끝까지 한 판이 아니라 놀이 수는 세지 않는다.
+// 취향 닮은 러비 찾기는 겹친 러비가 없으면 장면이 없다. 빈 트리는 저장할 수 없어 단추를 내지 않는다.
+const KEEP=['laugh','v','binge','yeo','past','stop','first','kin'],keepChip='<button class="chip keepIt">'+esc(T('plantInMySpace'))+'</button>';
+async function keep(r,b){
+ const {g,rows,pack=null}=r,name=(pack?.name||g.title).slice(0,40),data={...(pack?.p?{rows:rows.map(m=>m.k).filter(Number.isInteger)}:{}),...(pack?.quiz?{quiz:pack.quiz}:{})};
+ const tree={kind:'play',name,skin:'play',characterId:LEMONS[g.characterId],moments:rows.map(m=>({...m,momentKey:newKey(),memo:''})),
+  play:{id:g.id,name,...(pack?.p?{pack:pack.p}:{}),...(pack?.byHand?{byHand:true,...(pack.from?{from:pack.from}:{})}:{}),version:g.version,mode:'solo',turns:[],score:0,result:T('rm_made'),big:null,custom:true,made:true,genre:r.genre||'',who:r.who||'',say:r.word||'',...(Object.keys(data).length?{data}:{})}};
+ if(!Store.nick){Store.setResult(tree);shut();return LT.swap('/result',{at:0,play:true,mute:!sound})}
+ b.disabled=true;
+ try{const {key}=await account.save(tree);await Store.load();shut();LT.swap('/tree?t='+key);LT.toast(T('treeMade1'))}
+ catch(e){b.disabled=false;if(!sanctionErr(e))LT.toast(T('pleaseTryAgain'))}
 }
 // 끝까지 가면 친구가 먼저 기뻐하고 끝 화면으로 간다.
 function finish(r,result,at=r.big??r.at){

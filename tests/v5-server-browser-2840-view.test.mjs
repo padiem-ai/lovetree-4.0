@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { startV5Server, ROOT, SITE, VIDEO, REQUIRE, page, nick, device, hangulLeft, langPage, MOMENTS, saveTree, openTree, tightOn, PLAY7, arcade, playMe, skipTour, arcadeAudit, F_MOMENTS, fOpenTree, fGuest, heroGuest, heroHead, V4, shapeAudit, V15, shapeAudit15, cupAudit, launchV5BrowserWithYouTubeFake, bringPage, bringAudit, bookmarkFile, giveFile, serverTrees, span, Down } from './helpers/v5-server-2840.mjs';
+import { bringToSpace, startV5Server, ROOT, SITE, VIDEO, REQUIRE, page, nick, device, hangulLeft, langPage, MOMENTS, saveTree, openTree, tightOn, PLAY7, arcade, playMe, skipTour, arcadeAudit, F_MOMENTS, fOpenTree, fGuest, heroGuest, heroHead, V4, shapeAudit, V15, shapeAudit15, cupAudit, launchV5BrowserWithYouTubeFake, bringPage, bringAudit, bookmarkFile, giveFile, serverTrees, span, Down } from './helpers/v5-server-2840.mjs';
 import { validateState } from '../public/v41/domain.mjs';
 import { guardWorkspaceState } from '../public/v41/workspace-guard.mjs';
 import { settle, settleRects } from './helpers/v5-steady-2840.mjs';
@@ -731,45 +731,41 @@ test('#3063 v6.25 북마크 트리 이름: 뒤로 가서 다른 묶음을 고르
     const folders = [[['웃음'], 1, 2, 3], [['첫눈'], 4, 5, 6], [['무대'], ...span(7, 45)]].map(([[n], ...ids]) => [[n + width], ...ids.map((i) => i + width * 100)]);
     await giveFile(p, bookmarkFile('chrome', folders));
     if (await p.locator('#bring .brYears').count()) await p.locator('#bring .brGo').click();
-    const pick = async (...names) => {
-      for (const [[n]] of folders) {
-        const c = p.locator('#bring .brItem', { has: p.locator('.brTxt b', { hasText: n }) }).locator('.brChk');
-        if ((await c.getAttribute('aria-pressed') !== 'false') !== names.includes(n.replace(String(width), ''))) await c.click();
-      }
-      await p.locator('#bring .brGo').click(); await p.locator('#bring .brWays').waitFor();
-      assert.deepEqual(await bringAudit(p), [], tag + names.join('+'));
+    const pick = async (n) => {      // 한 번에 한 묶음: 다른 것을 누르면 먼저 고른 것은 풀린다
+      const c = p.locator('#bring .brItem', { has: p.locator('.brTxt b', { hasText: n + width }) }).locator('.brChk');
+      if (await c.getAttribute('aria-pressed') !== 'true') await c.click();
+      await p.locator('#bring .brGo').click(); await p.locator('#bring .brNames input').waitFor();
+      assert.deepEqual(await bringAudit(p), [], tag + n);
     };
     const back = () => p.locator('#bring header .round').first().click(), way = (i) => p.locator('#bring .brWays button').nth(i).click();
     const now = () => p.evaluate((w) => ({ way: [...document.querySelectorAll('#bring .brWays button')].findIndex((b) => b.getAttribute('aria-pressed') === 'true'), ways: document.querySelectorAll('#bring .brWays button').length, names: [...document.querySelectorAll('#bring .brNames input')].map((i) => i.value.replace(String(w), '')) }), width);
     const name = p.locator('#bring .brNames input');
-    await pick('웃음', '첫눈');
-    assert.deepEqual([...(await now()).names].sort(), ['웃음', '첫눈'], tag + '처음에는 묶음마다'); assert.equal((await now()).ways, 2, tag + '30개까지는 나눠 담기가 없다');
-    await way(0); const first = (await now()).names[0];
-    // 앞에서 정해진 이름은 고른 묶음이 바뀌면 남지 않는다. 직접 고른 담는 법은 남는다.
-    await back(); await pick('첫눈', '무대');
-    let s = await now(); assert.equal(s.way, 0, tag + '직접 고른 [트리 하나에]'); assert.ok(['첫눈', '무대'].includes(s.names[0]) && first === '웃음', tag + '이름은 지금 고른 묶음에서: ' + first + ' → ' + s.names[0]); assert.equal(s.ways, 3, tag + '42개라 나눠 담기가 있다');
+    await pick('웃음');
+    assert.deepEqual(await now(), { way: -1, ways: 0, names: ['웃음'] }, tag + '30개까지는 담는 법을 묻지 않는다');
+    // 앞에서 정해진 이름은 고른 묶음이 바뀌면 남지 않는다.
+    await back(); await pick('첫눈');
+    assert.deepEqual((await now()).names, ['첫눈'], tag + '이름은 지금 고른 묶음에서');
+    await back(); await pick('무대');
+    assert.deepEqual(await now(), { way: 0, ways: 2, names: ['무대'] }, tag + '39개라 나눠 담기가 있다');
+    // 나눠 담기를 골랐다가 30개 아래로 줄면 나눠 담기가 남지 않는다. 30개가 넘는 채로 돌아오면 고른 담는 법을 지킨다.
+    await way(1); assert.equal((await now()).way, 1); await back(); await pick('웃음'); assert.equal((await now()).ways, 0); await back(); await pick('무대');
+    assert.equal((await now()).way, 0, tag + '줄었다 돌아오면 트리 하나에');
+    await way(1); await back(); await pick('무대'); assert.equal((await now()).way, 1, tag + '직접 고른 담는 법');
     // 직접 적은 이름은 지킨다. 비우면 다시 저절로 정한다.
-    await name.fill('내가 적은 이름'); await back(); await pick('웃음', '첫눈');
-    assert.deepEqual(await now(), { way: 0, ways: 2, names: ['내가 적은 이름'] }, tag + '직접 적은 이름과 담는 법');
-    await name.fill(''); await back(); await pick('첫눈', '무대');
-    assert.notEqual((await now()).names[0], '', tag + '비운 이름은 새로 정한다');
-    // 나눠 담기를 골랐다가 30개 아래로 줄면 나눠 담기가 남지 않는다.
-    await way(2); assert.equal((await now()).way, 2); await back(); await pick('웃음', '첫눈');
-    s = await now(); assert.equal(s.way, 1, tag + '6개는 묶음마다'); assert.equal(s.ways, 2);
-    // 묶음마다의 이름은 그 묶음에만 붙는다.
-    await name.nth(s.names.indexOf('첫눈')).fill('첫눈 새 이름'); await back(); await pick('첫눈', '무대');
-    assert.deepEqual([...(await now()).names].sort(), ['무대', '첫눈 새 이름'], tag + '묶음마다의 이름');
+    await name.fill('내가 적은 이름'); await back(); await pick('웃음');
+    assert.deepEqual((await now()).names, ['내가 적은 이름'], tag + '직접 적은 이름');
+    await name.fill(''); await back(); await pick('첫눈');
+    assert.deepEqual((await now()).names, ['첫눈'], tag + '비운 이름은 새로 정한다');
     if (width === 390 && process.env.LT_SHOT) await p.screenshot({ path: process.env.LT_SHOT + '/390-bookmark.png' });
     // 파일을 다시 고르면 앞에서 적고 고른 것이 남지 않는다.
     await p.locator('#bring header .round').last().click(); await giveFile(p, bookmarkFile('chrome', folders));
     if (await p.locator('#bring .brYears').count()) await p.locator('#bring .brGo').click();
-    await pick('첫눈', '무대'); assert.deepEqual([(await now()).way, [...(await now()).names].sort()], [1, ['무대', '첫눈']], tag + '새 파일');
+    await pick('무대'); assert.deepEqual(await now(), { way: 0, ways: 2, names: ['무대'] }, tag + '새 파일');
     await p.locator('#bring header .round').last().click();
     // 영상이 하나뿐이던 같은 이름의 트리는 이어 담기가 된다.
     const solo = '하나뿐' + width, only = (...ids) => bookmarkFile('chrome', [[[solo], ...ids.map((i) => i + width * 100)]]);
     for (const ids of [[50], [50, 51, 52]]) {
-      await giveFile(p, only(...ids)); await p.locator('#bring .brGo').click(); await p.locator('#bring :is(.brNames,.brDone)').first().waitFor({ timeout: 20000 }); if (await p.locator('#bring .brNames').count()) await p.locator('#bring .brGo').click(); await p.locator('#bring .brDone').waitFor({ timeout: 20000 });
-      await p.waitForFunction(() => [...document.querySelectorAll('#bring .brCard')].every((b) => !b.disabled)); await p.locator('#bring header .round').last().click();
+      await giveFile(p, only(...ids)); await p.locator('#bring .brGo').click(); if (ids.length === 1) { await p.locator('#bring .brNames input').waitFor({ timeout: 20000 }); await p.locator('#bring .brGo').click(); } await bringToSpace(p);      // 새 폴더는 담을 곳을 묻고, 이어 담기는 묻지 않는다
     }
     const mine = (await serverTrees(server)).filter((x) => (x.title || x.name || '').startsWith(solo));
     assert.deepEqual(mine.map((x) => x.moments.length), [3], tag + '같은 이름의 트리 하나에 이어 담긴다');
@@ -1051,6 +1047,8 @@ test('#3115 5.1 내 메뉴: 운영 공지·내 의견·공개 아이디·프로�
   assert.match(await p.locator('#opMyPostsBtn').getAttribute('aria-label'), /새 답변 2개/, '운영 답변 두 개를 안 읽음으로 알린다');
   await p.locator('#opMyPostsBtn').click();
   await p.waitForFunction(() => document.querySelectorAll('#mine .opPost').length === 3, null, { timeout: 8000 });
+  // 답을 열어 본 기록이 적히기를 기다린다(바로 읽으면 아직 비어 있다)
+  await p.waitForFunction(() => { try { return JSON.parse(localStorage.getItem('lt41.replySeen') || '[]').length === 3; } catch { return false; } }, null, { timeout: 8000 });
   const postUi = await p.evaluate(() => {
     const post = (id) => document.querySelector('#mine .opPost[data-post-id="' + id + '"]');
     return {

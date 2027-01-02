@@ -94,16 +94,18 @@ test('add31 담기 주소 칸: 여러 주소, 잘못된 글, 다른 사이트 �
     const err = document.getElementById('videoError'), a = document.getElementById('address');
     return { why: err.checkVisibility() ? document.getElementById('videoWhy').textContent : '', invalid: a.getAttribute('aria-invalid') === 'true' };
   });
-  // 11판은 아무 말도 하지 않아 눌러도 반응이 없는 것처럼 보인다. 우리는 까닭을 말한다
+  await p.locator('#address').press('Enter');
+  { const s = await state(); assert.match(s.why, /유튜브와 틱톡 영상을 담을 수 있어요/, '빈 칸에서 Enter: 까닭을 말한다'); }
+  // 12판과 같게: 유튜브 · 틱톡 주소가 아닌 것은 "담을 수 있어요 … 준비하고 있어요"라고 말한다
   await p.locator('#address').fill('https://youtu.be/' + VIDEO + '\nhttps://youtu.be/abcdefghijk'); await p.locator('#address').press('Enter');
   { const s = await state(); assert.match(s.why, /유튜브나 틱톡 영상 주소가 아니에요/, '여러 주소: 까닭을 말한다'); assert.equal(s.invalid, true); }
   // 주소가 아닌 글: 같다
   await p.locator('#address').fill('not a valid video URL'); await p.locator('#address').press('Enter');
-  { const s = await state(); assert.match(s.why, /유튜브나 틱톡 영상 주소가 아니에요/, '잘못된 글: 까닭을 말한다'); assert.equal(s.invalid, true); }
+  { const s = await state(); assert.match(s.why, /유튜브와 틱톡 영상을 담을 수 있어요/, '잘못된 글: 까닭을 말한다'); assert.equal(s.invalid, true); }
   // 다른 사이트 주소 하나: 같다
   await p.locator('#address').fill('https://example.com/abc'); await p.locator('#address').press('Enter');
   const s = await state();
-  assert.match(s.why, /유튜브나 틱톡 영상 주소가 아니에요/, '다른 사이트 주소는 까닭을 말한다');
+  assert.match(s.why, /유튜브와 틱톡 영상을 담을 수 있어요/, '다른 사이트 주소는 까닭을 말한다');
   assert.equal(s.invalid, true);
   // 맞는 주소로 바꾸면 안내가 사라진다
   await p.locator('#address').fill('https://youtu.be/' + VIDEO);
