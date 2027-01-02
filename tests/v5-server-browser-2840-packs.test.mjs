@@ -28,7 +28,7 @@ const plays = async (server, id = 'subject-a') => (await server.playRepo.list({ 
 test('#3180 편 고르기: 놀이를 누르면 편부터, 갈래를 거르고, 장면 자료는 그때 받으며, 끝까지 하면 편 이름으로 기록되고 다음 놀이가 나온다', opts, async (t) => {
   const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev, asked = []; await seen(p);
   p.on('request', (r) => { if (/packs-data/.test(r.url())) asked.push(r.url()); });
-  await dev.go('/v51/'); await until(p, () => typeof Packs51 === 'object'); await dev.go('/v51/play'); await until(p, () => !!document.querySelector('#plays .plWho .pkWho')); assert.equal(await p.locator('#plays .pkWho').count(), 222); assert.deepEqual(asked, [], '메뉴까지는 장면 자료를 받지 않는다');
+  await dev.go('/v51/?lab=1'); await until(p, () => typeof Packs51 === 'object'); await dev.go('/v51/play?lab=1'); await until(p, () => !!document.querySelector('#plays .plWho .pkWho')); assert.equal(await p.locator('#plays .pkWho').count(), 222); assert.deepEqual(asked, [], '메뉴까지는 장면 자료를 받지 않는다');
   await p.evaluate(() => Arcade.open('laugh')); await box(p).locator('.pk').first().waitFor(); assert.equal(await box(p).locator('.pk[data-p]').count(), PACKS.filter((x) => x.g === 'laugh').length);
   await box(p).locator('[data-kind=one]').click(); assert.equal(await box(p).locator('.pk[data-p]').count(), 7); assert.equal(await box(p).locator('[data-kind=one]').getAttribute('aria-pressed'), 'true'); assert.equal(await p.evaluate(() => document.getElementById('arcade').shadowRoot?.activeElement?.dataset.kind), 'one');
   await box(p).locator('[data-p=laugh-jk]').click(); await until(p, () => /정국/.test(document.getElementById('arcade').shadowRoot?.querySelector('#dialogTitle')?.textContent) && /1 \/ 8/.test(document.getElementById('arcade').shadowRoot?.querySelector('.bar .count')?.textContent)); assert.equal(asked.length, 1); assert.equal(await box(p).locator('#sound').innerText(), '소리 끄기', '편을 누르면 첫 화면 없이 소리와 함께 바로 시작한다');
@@ -45,14 +45,14 @@ test('#3180 편 고르기: 놀이를 누르면 편부터, 갈래를 거르고, �
 
 test('#3180 주소: ?p= ?g= ?who= 를 손님도 열고, 월드컵을 끝까지 하며, 전부터 있던 ?play= 는 그 놀이를 바로 연다', opts, async (t) => {
   const { server, browser } = await start(t), dev = await guest(browser, server.origin), { p } = dev; await seen(p);
-  await dev.go('/v51/door?who=bts'); await box(p).locator('.pk').first().waitFor(); assert.match(await box(p).locator('h2').innerText(), /방탄소년단/); assert.ok(await box(p).locator('.pk[data-p]').count() > 9);
+  await dev.go('/v51/door?who=bts&lab=1'); await box(p).locator('.pk').first().waitFor(); assert.match(await box(p).locator('h2').innerText(), /방탄소년단/); assert.ok(await box(p).locator('.pk[data-p]').count() > 9);
   await dev.go('/v51/door?g=cup'); await box(p).locator('.pk').first().waitFor(); assert.equal(await box(p).locator('.pk[data-p]').count(), PACKS.filter((x) => x.g === 'cup').length);
   // 휴대폰에서 칩은 한 줄로 밀리고, 끝 칸은 만들기 하나이며, 8강과 16강을 고르는 월드컵만 첫 화면이 나온다
   assert.deepEqual(await box(p).evaluate((e) => { const l = [...e.querySelectorAll('.fbKinds button')], r = e.querySelector('.fbKinds'); return [l.length, new Set(l.map((b) => b.getBoundingClientRect().top)).size, r.scrollWidth > r.clientWidth, r.scrollHeight - r.clientHeight, [...e.querySelectorAll('.pk:not([data-p])')].map((b) => b.querySelector('b').textContent)]; }), [10, 1, true, 0, ['내 영상으로 만들기']]);
   await box(p).locator('[data-p=cup-bts]').click(); await box(p).locator('.pkHello').waitFor(); await until(p, () => document.getElementById('arcade').shadowRoot.querySelectorAll('.pkPile .frame').length === 5); assert.deepEqual(await box(p).locator('.answers button').allInnerTexts(), ['8강', '16강']); await box(p).locator('.pkOther').click(); await box(p).locator('.pkGrid').waitFor();
   await dev.go('/v51/door?play=laugh'); await until(p, () => /1 \/ /.test(document.getElementById('arcade').shadowRoot?.querySelector('.bar .count')?.textContent)); assert.equal(await box(p).locator('.pkBy').count(), 0);
   await dev.go('/v51/door?p=nope'); await until(p, () => /찾을 수 없|없어요/.test(document.getElementById('toast').textContent)); assert.equal(await p.evaluate(() => Arcade.on), false);
-  await dev.go('/v51/door?p=cup-bts'); await press(p, '8강'); for (let i = 0; i < 7; i += 1) await box(p).locator('[data-pick]').first().click(); await ended(p);
+  await dev.go('/v51/door?p=cup-bts&lab=1'); await press(p, '8강'); for (let i = 0; i < 7; i += 1) await box(p).locator('[data-pick]').first().click(); await ended(p);
   assert.match(await p.locator('#treeOutcome').innerText(), /^내 우승 · /); assert.equal(await p.evaluate(() => TreePage.tree.moments.length), 8); assert.deepEqual(await plays(server), [], '손님의 판은 서버에 남기지 않는다');
   const next = p.locator('#packEnd .pkNext').first(), id = await next.getAttribute('data-p'); await next.click(); await until(p, () => !!document.getElementById('arcade').shadowRoot?.querySelector('.pkHello')); assert.equal(id, 'laugh-bts', '같은 사람의 다른 놀이부터'); assert.deepEqual(dev.errors, []);
 });

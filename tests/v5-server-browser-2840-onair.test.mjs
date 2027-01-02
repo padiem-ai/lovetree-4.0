@@ -19,7 +19,7 @@ test('#3376 표가 아직 없으면: 단추도 자리도 보이지 않고, 주�
   const { browser, origin } = await start(t, { noTables: true });
   for (const as of ['', 'subject-a']) {
     const { ctx, p, errors } = await visitor(browser, origin, { as });
-    assert.equal(await p.locator('#doors button').count(), 3); for (const gone of ['#tkEdits', '#askB', '#askB2']) assert.equal(await shown(p, gone), 0, gone);
+    assert.equal(await p.locator('#doors button').count(), 4); for (const gone of ['#tkEdits', '#askB', '#askB2']) assert.equal(await shown(p, gone), 0, gone);
     for (const to of [ONAIR, EDIT, '/v51/vip/edit/']) { await p.goto(origin + to); await p.waitForURL('**/v51/vip/?list=1'); await list(p); }
     await sit(p); await p.locator('#more').click(); assert.equal(await shown(p, '#give'), 0);
     const units = await p.evaluate(async () => (await import('/v51/learn/learn.js'), Learn51.ORDER)); assert.ok(units.length > 20 && !units.includes('onair') && !units.includes('edit'), '배우기 목록에도 없다');

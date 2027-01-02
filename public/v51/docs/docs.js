@@ -1,6 +1,8 @@
 'use strict';
 // 사용 설명서(디자인 11판 docs.js, #3376). 글은 words.js 하나에만 있고, 여기서는 그리기 · 찾기 · 글로 복사하기만 한다. 앱의 것은 받지 않는다.
-(()=>{
+import('/v51/limone/resting.js').then(({named})=>{
+ // 쉬는 놀이를 부르는 표의 줄 · 목록의 항목 · 본보기 글은 빼고 그린다(찾기와 글로 복사하기도 같다)
+ for(const g of DOCS)for(const p of g.pages)p.body=p.body.filter(b=>!(b[0]==='paper'&&named(b[1]))).map(b=>b[0]==='ul'?b.filter((x,i)=>!i||!named(x)):b[0]==='table'?b.filter((r,i)=>i<2||!named(r[0])):b);
  const $=q=>document.querySelector(q),el=(t,c,x)=>{const n=document.createElement(t);if(c)n.className=c;if(x!==undefined)n.textContent=x;return n},nav=$('#dNav'),main=$('#dMain'),find=$('#dFind input'),menu=$('#dMenu'),KIN=['wave','laugh','heart','phones','glasses','rewind','sleep'],SEVEN={wave:'#ffe04d',heart:'#ff8fb1',sleep:'#b9a8ff',laugh:'#ffb35c',glasses:'#d6f77a',phones:'#7fe0c8',rewind:'#8fb8ff'},      // 묶음마다 친구 하나와 그 친구 색(brand.js 의 일곱 색과 같다)
   PIC9={vip:'tear',ticket:'ticket',split:'split',eyes:'photo',follow:'beat',memo:'book',find:'find',story:'album',play:'laugh',watch:'night',station:'stick',cut:'clock'},
   WHO=i=>KIN[i%7],all=DOCS.flatMap((g,i)=>g.pages.map(p=>({...p,group:g.name,soon:g.soon,face:WHO(i)})));
@@ -67,4 +69,4 @@
   main.replaceChildren(a)
  };
  addEventListener('hashchange',()=>{find.value='';shut();show()});show(true)
-})();
+});

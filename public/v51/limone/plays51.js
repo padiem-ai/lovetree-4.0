@@ -1,6 +1,7 @@
 // #3063: 러브트리 5.1 의 놀이 — 메뉴와 같은 이름, 첫 판의 규칙 한 줄, 분류 그림 상자, '뭐야, 이 사람?'의 목록.
 // 5.1 만의 것은 놀이판(arcade.js)의 hooks 에 끼운다.
 import {hooks,MENU,MENU_NAME,stamp} from './arcade.js';
+import {rests} from './resting.js';
 import {PW,nameKey} from './play-words.js';
 import {esc} from '/v5/limone/views/kit.js';
 import {keeper,mood,lemon} from './pals51.js';
@@ -9,7 +10,7 @@ const css=await sheet('/v51/limone/plays51.css'),ko=Lang.now==='ko';
 const shown=new Set(MENU.flatMap(([, ,ids])=>ids));
 // 한국어 사전에만 있는 말은 한국어 화면에서만 쓴다(다른 말에서는 전에 있던 이름 그대로).
 hooks.name=id=>{const key=nameKey(id,MENU_NAME,ko);return key?T(key):''};
-hooks.shown=id=>shown.has(id);
+hooks.shown=id=>shown.has(id)&&!rests(id);
 // 규칙 한 줄: 한 판의 첫 장면에만. 장면이 넘어가면(before 가 바뀌면) 나오지 않는다.
 const RULED=['first','cup','kin','binge','yeo','laugh','v','past','stop','relay','talk'];
 hooks.rule=(r,before)=>{

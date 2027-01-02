@@ -12,3 +12,12 @@ const MORE={
 };
 export const keys=Object.keys(KO);
 export const SW=(k,v={})=>(MORE[typeof Lang==='object'?Lang.now:'']?.[k]??KO[k]??k).replace(/\{(\w+)\}/g,(_,x)=>v[x]??'');
+
+// 작품 찾기 길은 검색 화면을 열 때만 준비한다. 검색한 사람이 직접 열면 자료를 받는다.
+import {WK} from './work51-words.js';
+export function workGem(w){
+ if(Lang.now!=='ko'||!/(?:^|\s)(?:ai\s*)?bl(?:$|\s|드라마)|비엘/i.test(w))return null;
+ const s=LT.el('section','finds');
+ s.append(LT.button('line',WK('workGem'),()=>import('/v51/moments11.js').then(m=>{if(LT.here().split('?')[0]==='/find'){m.pick('bl9');LT.go('/moments')}})));
+ return s
+}

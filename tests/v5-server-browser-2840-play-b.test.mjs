@@ -567,9 +567,9 @@ test('#3063 5.1 놀이: 메뉴와 안의 이름이 같고, 규칙은 첫 장면�
   t.after(async () => { await browser.close(); await server.close(); });
   const guest = await page(browser, server.origin, { width: 390 });
   const { p, errors } = guest;
-  await guest.go('/v51/play'); await p.locator('#plBody .plCards').waitFor({ timeout: 20000 });      // 11판부터 놀이 목록은 놀이 화면에만 있다
+  await guest.go('/v51/play?lab=1'); await p.locator('#plBody .plCards').waitFor({ timeout: 20000 });      // 11판부터 놀이 목록은 놀이 화면에만 있다
   await p.evaluate(() => document.querySelector('#plBody .plCards').scrollIntoView({ block: 'center' }));
-  await p.waitForFunction(() => [...document.querySelectorAll('#plBody .vPic img')].every((i) => i.naturalWidth > 0), null, { timeout: 10000 });
+  await p.waitForFunction(() => [...document.querySelectorAll('#plBody .plCards img')].every((i) => i.naturalWidth > 0), null, { timeout: 10000 });
   const menu = await p.evaluate(() => { const r = document.getElementById('plays'); return {
     chips: [...r.querySelectorAll('#plChips button')].map((b) => b.textContent),
     plays: [...r.querySelectorAll('.plCards .gameCard')].map((b) => [b.dataset.game, b.querySelector('strong').textContent]) }; });

@@ -60,6 +60,7 @@ export function createShareApi({fetchImpl=(...args)=>fetch(...args)}={}) {
           !Number.isSafeInteger(answer.closedLinks)||answer.closedLinks<0))return {...answer,ok:false,code:'close_links_unconfirmed'};
       return answer;
     },
-    getTreeVisibility:treeId=>call('/api/trees/'+encodeURIComponent(treeId)+'/visibility')
+    getTreeVisibility:treeId=>call('/api/trees/'+encodeURIComponent(treeId)+'/visibility'),
+    getTreeAccess:treeId=>call('/api/trees/'+encodeURIComponent(treeId)+'/visibility?active=1')
   };
 }

@@ -233,20 +233,23 @@ let cards=[];const float=()=>first.map(([x,y],i)=>{
  el.firstChild.onclick=e=>{if(!e.detail)openTree(c.t%trees.length)};
  return c
 });
-const place=c=>{const bob=still||c.hold?0:Math.sin(performance.now()/(slow?5200:2600)+c.phase)*(slow?3:9);c.el.style.transform='translate('+(c.x*innerWidth).toFixed(1)+'px,'+(c.y*host.clientHeight+bob).toFixed(1)+'px) rotate(var(--r))'};
+const place=(c,tall=host.clientHeight,wide=innerWidth)=>{const bob=still||c.hold?0:Math.sin(performance.now()/(slow?5200:2600)+c.phase)*(slow?3:9);c.el.style.transform='translate('+(c.x*wide).toFixed(1)+'px,'+(c.y*tall+bob).toFixed(1)+'px) rotate(var(--r))'};
 // 사진은 끌리고 누르면 열린다는 것을 친구가 뛰어가 보여 준다(글이 한국어뿐이라 한국어에서만)
 let pull=null;if(ko)(globalThis.requestIdleCallback||setTimeout)(()=>void import('./door-pull.js').then(m=>{pull=m.pull9({root,host,cards:()=>cards,place:c=>place(c),free:()=>free()&&awake&&!still,lemon:lem})},()=>{}));      // 첫 그림이 선 뒤에 받는다
 let tick=0;
 function drift(now){
  const dt=Math.min(.05,(now-tick)/1000);tick=now;
- if(!host.hidden&&!still&&host.scrollTop<innerHeight*2&&!globalThis.Arcade?.on&&!document.hidden)for(const c of cards){
+ if(!host.hidden&&!still&&host.scrollTop<innerHeight*2&&!globalThis.Arcade?.on&&!document.hidden){
+ // 크기를 모두 먼저 재고 나서 옮긴다. 옮기기와 재기를 번갈아 하면 카드마다 화면을 다시 셈한다.
+ const tall=host.clientHeight,wide=innerWidth,sizes=cards.map(c=>c.hold?null:[c.el.offsetWidth,c.el.offsetHeight]);
+ for(const [i,c] of cards.entries()){
    if(c.hold)continue;
-   if(c.front){const w=c.el.offsetWidth/innerWidth,h=c.el.offsetHeight/host.clientHeight,tx=clamp(c.x,.03,.97-w),ty=clamp(c.y,.13,.9-h);c.x+=(tx-c.x)*.085;c.y+=(ty-c.y)*.085;place(c);continue}
-   c.x+=(c.vx-c.speed*(slow?.6:1)*Math.max(1,1100/innerWidth))*dt;c.y+=c.vy*dt;c.vx*=.94**(dt*60);c.vy*=.94**(dt*60);
-   const w=c.el.offsetWidth/innerWidth,h=c.el.offsetHeight/host.clientHeight;
+   if(c.front){const w=sizes[i][0]/wide,h=sizes[i][1]/tall,tx=clamp(c.x,.03,.97-w),ty=clamp(c.y,.13,.9-h);c.x+=(tx-c.x)*.085;c.y+=(ty-c.y)*.085;place(c,tall,wide);continue}
+   c.x+=(c.vx-c.speed*(slow?.6:1)*Math.max(1,1100/wide))*dt;c.y+=c.vy*dt;c.vx*=.94**(dt*60);c.vy*=.94**(dt*60);
+   const w=sizes[i][0]/wide,h=sizes[i][1]/tall;
    if(c.x<-w*1.15)c.x=1+w*.1;if(c.x>1+w*.2)c.x=-w*1.1;
-   c.y=clamp(c.y,-h*.5,1-h*.35);place(c)
- }
+   c.y=clamp(c.y,-h*.5,1-h*.35);place(c,tall,wide)
+ }}
  requestAnimationFrame(drift)
 }
 const openTree=(i,at=0)=>{full?.plain();LT.go('/tree?g=s'+PICKS[i],{at,play:true})};      // i: 대문에 선 차례

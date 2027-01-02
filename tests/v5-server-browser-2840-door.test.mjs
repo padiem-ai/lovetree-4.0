@@ -205,7 +205,7 @@ test('#3376 대문의 단추는 이미 있는 기능으로 간다: 담기 · 내
   const { server, browser } = await start(t), g = await page(browser, server.origin, { width: 1366 }), { p } = g;
   // 처음에는 모양을 모두 펼쳐 대문 전체의 단추를 확인한다. 다시 열 때는 누를 칸으로 가서 그 단추가 뜰 때까지 기다린다.
   const home = async (target) => {
-    await g.go('/v51/');
+    await g.go('/v51/?lab=1');
     await front(p);
     if (target) await toShow(p, target);
   };

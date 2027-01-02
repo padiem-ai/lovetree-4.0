@@ -246,7 +246,7 @@ test('#44 자판: 세계 첫눈에서 결과 보기로 이어지고 다른 단�
       }
       assert.fail('Tab으로 갈 수 없음: ' + selector);
     };
-    await dev.go('/v51/play');
+    await dev.go('/v51/play?lab=1');
     await tabTo('[data-game=first]');
     await press('Space');
     await tabTo('#arcade .pk');

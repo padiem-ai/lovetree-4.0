@@ -1,9 +1,8 @@
 'use strict';
-// #3213 이름 책(Folks): 확정 디자인 v7.12 의 folks.js 에서 이름 자료와 찾는 규칙을 그대로 가져왔다. 고르기 쉬우라고 먼저 적어 둔 이름일 뿐이다(사진 · 순위 없음). 없는 이름은 누구든 그대로 적으면 된다.
-//   번호(id): 처음부터 있던 사람은 그대로(yeosang), 나머지는 'u:' + 이름('u:더보이즈 주연'). 언어가 바뀌어도 번호는 그대로다.
-//   고르기 · 찾기 · 내 취향에서만 쓴다. 순위와 사람 화면이 세는 사람(people.js 의 of)은 전과 같다.
+// #3213 이름 책(Folks): 디자인 v7.12 folks.js 의 이름 자료와 규칙. 고르기 · 찾기 · 내 취향에서만 쓴다(순위는 people.js 의 of).
+//   번호: 처음부터 있던 사람은 그대로, 나머지는 'u:'+이름(언어와 무관).
 const Folks=(()=>{
- // 이름|영상 제목에 나오는 다른 이름|멤버. 열여덟 살이 안 된 멤버가 있는 그룹은 멤버를 적지 않는다(그룹만 고른다).
+ // 이름|다른 이름|멤버. 18세 미만이 있는 그룹은 멤버를 안 적는다.
  const GROUPS=`방탄소년단|BTS|RM,진,슈가,제이홉,지민,뷔,정국
 세븐틴|SEVENTEEN|에스쿱스,정한,조슈아,준,호시,원우,우지,디에잇,민규,도겸,승관,버논,디노
 스트레이 키즈|Stray Kids,스키즈,스트레이키즈|방찬,리노,창빈,현진,한,필릭스,승민,아이엔
@@ -68,7 +67,7 @@ const Folks=(()=>{
 엑스디너리 히어로즈|Xdinary Heroes|
 앤팀|&TEAM|
 비투비|BTOB|`;
- // 영상 제목에 영어로만 적힌 멤버(그룹 이름이 함께 있을 때만 본다). 차례는 위의 멤버와 같다
+ // 영어 멤버 이름(그룹 이름과 함께일 때). 차례는 위와 같다
  const ENG=new Map(`방탄소년단:RM,Jin,SUGA,j-hope,Jimin,V,Jung ?Kook
 세븐틴:S.COUPS,JEONGHAN,JOSHUA,JUN,HOSHI,WONWOO,WOOZI,THE 8,MINGYU,DK,SEUNGKWAN,VERNON,DINO
 스트레이 키즈:Bang Chan,Lee Know,Changbin,Hyunjin,HAN,Felix,Seungmin,I.N
@@ -100,7 +99,7 @@ const Folks=(()=>{
 아이들:MIYEON,MINNIE,SOYEON,YUQI,SHUHUA
 리센느:WONI,LIV,MINAMI,MAY,ZENA
 큐더블유이알:CHODAN,MAGENTA,HINA,SIYEON`.split('\n').map(l=>{const [g,m]=l.split(':');return [g,m.split(',')]}));
- // 일본어 제목(ヨサン). 가타카나가 앞뒤로 이어지면 다른 말로 본다(ヨサン 속의 サン)
+ // 일본어 이름. 가타카나가 이어지면 다른 말(ヨサン 속 サン)
  const JPG={'방탄소년단':['防弾少年団','バンタン'],'세븐틴':['セブチ','セブンティーン'],'스트레이 키즈':['スキズ','ストレイキッズ'],'에이티즈':['アチズ','エイティーズ','エイティズ'],'투모로우바이투게더':['トゥバ'],'엔하이픈':['エナプ','エンハイプン'],'라이즈':['ライズ'],'더보이즈':['ドボイズ'],'제로베이스원':['ゼベワン'],'보이넥스트도어':['ボネクド'],'에스파':['エスパ'],'르세라핌':['ルセラフィム','ルセラ'],'뉴진스':['ニュジ'],'아일릿':['アイリット'],'블랙핑크':['ブルピン','ブラックピンク'],'트와이스':['トゥワイス']},JPN=new Map(`방탄소년단:,ジン,シュガ,ジェイホープ,ジミン,テテ,ジョングク
 세븐틴:エスクプス,ジョンハン,ジョシュア,ジュン,ホシ,ウォヌ,ウジ,ディエイト,ミンギュ,ドギョム,スングァン,バーノン,ディノ
 스트레이 키즈:バンチャン,リノ,チャンビン,ヒョンジン,ハン,フィリックス,スンミン,アイエン
@@ -117,9 +116,9 @@ const Folks=(()=>{
 뉴진스:ミンジ,ハニ,ダニエル,ヘリン,ヘイン
 아일릿:ユナ,ミンジュ,モカ,ウォンヒ,イロハ
 블랙핑크:ジス,ジェニ,ロゼ,リサ
-트와이스:ナヨン,ジョンヨン,モモ,サナ,ジヒョ,ミナ,ダヒョン,チェヨン,ツウィ`.split('\n').map(l=>{const [g,m]=l.split(':');return [g,m.split(',')]})),kana=n=>new RegExp('(?<![ァ-ヶー])(?:'+n+')(?![ァ-ヶー])');
+트와이스:ナヨン,ジョンヨン,モモ,サナ,ジヒョ,ミナ,ダヒョン,チェヨン,ツウィ`.split('\n').map(l=>{const [g,m]=l.split(':');return [g,m.split(',')]})),kana=n=>{const re=new RegExp('(?<![ァ-ヶー])(?:'+n+')(?![ァ-ヶー])');return {jp:JAPAN.test(n)&&!/[a-z]/i.test(n),test:s=>re.test(s)}};
  const LONE={'에이티즈':/(?<![ァ-ヶー])(?:ヨサン|ホンジュン|ウヨン|チェサン)(?![ァ-ヶー])|(^|[^a-z])(?:yeosang|wooyoung|hongjoong)/i,'방탄소년단':/ジョングク/,'스트레이 키즈':/フィリックス|ヒョンジン/,'라이즈':/ウォンビン/,'아이브':/ウォニョン/,'더보이즈':/ジュヨン/};
- // 나라마다 먼저 적어 둔 이름. 고른 나라의 것이 맨 앞에 온다
+ // 고른 나라의 이름이 앞
  const PLACES={
   KR:'아이유|IU,이영지|Lee Young ?ji,지코|ZICO,박재범|Jay Park,화사|HWASA,우즈|WOODZ,잔나비|JANNABI,한로로|HANRORO,실리카겔|Silica Gel,십센치|10CM,악뮤|AKMU,이무진|LEE MU ?JIN,로이킴|Roy Kim,헤이즈|Heize,크러쉬|\\bCrush\\b,영탁,이찬원,장민호,송가인,박서진,임영웅,성시경,박효신,태연|TAEYEON,!비비|\\bBIBI\\b,변우석,박보검,!공유|Gong Yoo;배우 공유,손석구,이정재,김태리,박은빈,유재석,문상훈|빠더너스,손흥민|Son Heung,이강인,김연아|Yuna Kim,안세영,김연경,이정후,페이커|Faker',
   JP:'요네즈 켄시|Kenshi Yonezu;米津玄師,아도|\\bAdo\\b,요아소비|YOASOBI,후지이 카제|Fujii Kaze;藤井風,미세스 그린 애플|Mrs. GREEN APPLE,스노우맨|Snow Man,킹누|King Gnu,메구로 렌|目黒蓮,오타니 쇼헤이|Ohtani;大谷翔平',
@@ -136,44 +135,53 @@ const Folks=(()=>{
   '':'테일러 스위프트|Taylor Swift,해리 스타일스|Harry Styles,배드 버니|Bad Bunny,리오넬 메시|Messi,크리스티아누 호날두|Ronaldo,티모시 샬라메|Chalamet,알랭 드롱,리버 피닉스'};
  const THINGS='푸바오|Fu Bao,짱구,도라에몽|Doraemon,피카츄|Pikachu,헬로키티|Hello Kitty,포켓몬|Pokemon;포켓몬스터,지브리|Ghibli';
  const esc=s=>/\\b|\[| \?/.test(s)?s:s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),flat=s=>String(s||'').normalize('NFC').replace(/[\u0000-\u001f<>|]/g,' ').replace(/\s+/g,' ').trim(),clean=s=>[...flat(s)].slice(0,20).join('').trim();
- // 이름 하나를 제목에서 찾는 꼴: 앞은 한글이 아니고, 뒤는 끝이거나 조사. 한 글자 이름은 뒤에 한글이 오면 안 된다
- const word=n=>new RegExp('(^|[^가-힣a-z0-9])'+esc(n)+(n.length<2?'(?![가-힣])':/[가-힣]$/.test(n)?'(?=$|[^가-힣]|(이|가|은|는|을|를|의|도|랑|과|와|이랑|한테|에게|님|씨)(?![가-힣]))':'(?![a-z0-9])'),'i');
- const OLD=new Map(),book=new Map(),groups=[];      // 화면 이름 → 처음부터 있던 번호 / 번호 → {name, test}
- // 처음부터 있던 스물한 사람의 한국어 이름(번호를 그대로 쓰려고)
+ // 앞은 한글이 아니고 뒤는 끝이나 조사. 한 글자 이름은 뒤에 한글 불가
+ const wordRe=n=>new RegExp('(^|[^가-힣a-z0-9])'+esc(n)+(n.length<2?'(?![가-힣])':/[가-힣]$/.test(n)?'(?=$|[^가-힣]|(이|가|은|는|을|를|의|도|랑|과|와|이랑|한테|에게|님|씨)(?![가-힣]))':'(?![a-z0-9])'),'i');
+ // 글을 한 번 훑어 들어 있는 글자의 이름만 견준다(답은 같다).
+ const lits=new Map();let seen=null,have=null;const code=l=>l.length<2?l.charCodeAt(0):l.charCodeAt(0)*65536+l.charCodeAt(1);
+ const register=l=>{const k=code(l);(lits.get(k)||lits.set(k,new Set()).get(k)).add(l);seen=null;return l};
+ const within=s=>{if(s===seen)return have;const l=String(seen=s).toLowerCase(),h=new Set();for(let i=0;i<l.length;i++){const c=l.charCodeAt(i),one=lits.get(c),two=lits.get(c*65536+l.charCodeAt(i+1));if(one)for(const x of one)h.add(x);if(two)for(const x of two)if(l.startsWith(x,i))h.add(x)}return have=h};
+ // 영문 · 한글 꼴만 거른다(특수 표기는 늘 견준다)
+ const word=n=>{const re=wordRe(n),l=n.toLowerCase();if(!l||/\\b|\[| \?|[^ -~가-힣]/.test(n))return re;register(l);return {source:re.source,lit:l,test:s=>within(s).has(l)&&re.test(s)}};
+ // 견줄 때: keys 가 글에 있거나 jp 이고 일본 글자. null 은 늘
+ const JAPAN=/[\u3040-\u30ff\u4e00-\u9fff]/,when=(tests,more=[])=>tests.every(r=>r.lit||r.jp)?{keys:[...tests.filter(r=>r.lit).map(r=>r.lit),...more.map(register)],jp:tests.some(r=>r.jp)}:null;
+ const OLD=new Map(),book=new Map(),groups=[];
+  // 번호를 그대로 쓸 사람
  const FIRST='karina:에스파 카리나,woni:리센느 원이,minami:리센느 미나미,wonyoung:아이브 장원영,wonhee:아일릿 원희,sullyoon:엔믹스 설윤,wonbin:라이즈 원빈,yeosang:에이티즈 여상,san:에이티즈 산,jungkook:방탄소년단 정국,v:방탄소년단 뷔,suga:방탄소년단 슈가,jimin:방탄소년단 지민,rm:방탄소년단 RM,iu:아이유,dicaprio:레오나르도 디카프리오,delon:알랭 드롱,phoenix:리버 피닉스,pitt:브래드 피트';
  const idOf=n=>OLD.get(n)||'u:'+n;
  function put(name,test,more={}){const id=idOf(name);if(!book.has(id))book.set(id,{id,name,test,...more});return id}
- function one(x){const [raw,al]=x.split('|'),n=raw.replace('!',''),t=[...(raw===n?[n]:[]),...(al?al.split(';'):[])].map(a=>/^[\u3040-\u30ff\u4e00-\u9fff]/.test(a)?new RegExp(a):word(a));return put(n,s=>t.some(r=>r.test(s)),{al:(al||'').replace(/\\b|\[.*?\]/g,'').toLowerCase()})}
+ function one(x){const [raw,al]=x.split('|'),n=raw.replace('!',''),t=[...(raw===n?[n]:[]),...(al?al.split(';'):[])].map(a=>/^[\u3040-\u30ff\u4e00-\u9fff]/.test(a)?(re=>({jp:!/[a-z|]/i.test(a),test:s=>re.test(s)}))(new RegExp(a)):word(a));return put(n,s=>t.some(r=>r.test(s)),{when:when(t),al:(al||'').replace(/\\b|\[.*?\]/g,'').toLowerCase()})}
  {
    for(const x of FIRST.split(',')){const [id,n]=x.split(':');OLD.set(n,id)}
    for(const row of GROUPS.split('\n')){const [g,al,ms]=row.split('|'),tests=[...[g,...al.split(',')].map(word),...(JPG[g]||[]).map(kana),...(LONE[g]?[LONE[g]]:[])],stuck=al.split(',').map(a=>a.replace(/[^a-z]/gi,'')).filter(a=>a.length>2).join('|'),hit=s=>tests.some(r=>r.test(s));
-     const id=put(g,hit,{group:true,al:al.toLowerCase()}),eng=ENG.get(g)||[],jp=JPN.get(g)||[],kids=(ms?ms.split(','):[]).map((n,i)=>{const r=word(n),x=!eng[i]?null:/^(WINTER|SAN|MAY|JOY|MARK|HAN|KEY|JUN|LAY|V|Q|LILY|BAE|JAY|RM|DK|KAI|REI)$/.test(eng[i])?new RegExp(word(eng[i]).source+'|#'+eng[i].toLowerCase()+'(?![a-z0-9])'+(eng[i]==='SAN'?"|(^|[^A-Za-z])San(?![a-z]| (?:Francisco|Diego|Jose|Antonio|Juan|Marino))":'')):word(eng[i]),y=jp[i]?kana(jp[i]):null,en=(eng[i]||'').replace(/\(.*?\)|\[.*?\]/g,'').replace(/[^a-z]/gi,''),w=stuck&&en.length>2?new RegExp('(?:'+stuck+')'+en+'(?![a-z])','i'):null;return put(g+' '+n,s=>hit(s)&&(r.test(s)||!!x&&x.test(s)||!!y&&y.test(s))||!!w&&w.test(s),{al:eng[i]?.toLowerCase()})});groups.push({id,name:g,kids,al:al.toLowerCase(),test:hit,stuck:stuck?new RegExp('(?:'+stuck+')[a-z]','i'):null})}
+     const id=put(g,hit,{group:true,al:al.toLowerCase()}),eng=ENG.get(g)||[],jp=JPN.get(g)||[],kids=(ms?ms.split(','):[]).map((n,i)=>{const r=word(n),x=!eng[i]?null:/^(WINTER|SAN|MAY|JOY|MARK|HAN|KEY|JUN|LAY|V|Q|LILY|BAE|JAY|RM|DK|KAI|REI)$/.test(eng[i])?new RegExp(word(eng[i]).source+'|#'+eng[i].toLowerCase()+'(?![a-z0-9])'+(eng[i]==='SAN'?"|(^|[^A-Za-z])San(?![a-z]| (?:Francisco|Diego|Jose|Antonio|Juan|Marino))":'')):word(eng[i]),y=jp[i]?kana(jp[i]):null,en=(eng[i]||'').replace(/\(.*?\)|\[.*?\]/g,'').replace(/[^a-z]/gi,''),w=stuck&&en.length>2?new RegExp('(?:'+stuck+')'+en+'(?![a-z])','i'):null;return put(g+' '+n,s=>hit(s)&&(r.test(s)||!!x&&x.test(s)||!!y&&y.test(s))||!!w&&w.test(s),{al:eng[i]?.toLowerCase()})});groups.push({id,name:g,kids,when:when(tests,stuck?stuck.toLowerCase().split('|'):[]),al:al.toLowerCase(),test:hit,stuck:stuck?new RegExp('(?:'+stuck+')[a-z]','i'):null})}
    for(const l of [...Object.values(PLACES),THINGS])for(const x of l.split(','))one(x)
  }
- // 내가 직접 적은 이름(이 기기) + 내 순간에 적힌 이름
- //   이 기기에만, 회원마다 따로 둔다(#3213). 계정에는 이름 책에 있는 번호만 남는다: only 가 참인 것은 어디에도 보내 저장하지 않는다.
+ // 내가 적은 이름(#3213): 이 기기에만, 회원마다. 계정에는 책의 번호만 남는다(only 는 저장하지 않는다).
  const MINE=()=>'folks.'+(Store.nick||'');let ownNow=null,liked=null;const later=()=>queueMicrotask(()=>{ownNow=liked=null});
  const own=()=>{if(!ownNow){const v=readJson(MINE(),[]);ownNow=Array.isArray(v)?v.filter(x=>typeof x==='string'&&x.startsWith('u:')):[];later()}return ownNow};
  const likes=()=>{if(!liked){liked=new Set(Store.nick?Taste.saved().on:[]);later()}return liked},only=id=>typeof id==='string'&&id.startsWith('u:')&&!book.has(id);
  function add(text){const n=clean(text);if(!n)return '';const same=[...OLD].find(([k])=>k.toLowerCase()===n.toLowerCase())?.[1]||[...book.values()].find(b=>b.name.toLowerCase()===n.toLowerCase())?.id;if(same)return same;const id='u:'+n;storeLocal(MINE(),JSON.stringify([...new Set([id,...own()])].slice(0,200)));ownNow=null;return id}
  const land=c=>(PLACES[c]||'').split(',').filter(Boolean).map(one);
- // 제목에서 찾기: 이름 책의 사람 + 내가 적은 이름. 그룹은 내가 고른 것만(멤버를 못 알아본 영상이 그룹으로 몰리지 않게)
+ // 그룹은 내가 고른 것만
  const tests=new Map();
  const kept=new Map();
- const alone=[];
- function look(s){const out=[];if(!alone.length){const kids=new Set(groups.flatMap(g=>[g.id,...g.kids]));alone.push(...[...book.values()].filter(b=>!kids.has(b.id)))}
-   for(const g of groups){const seen=g.test(s);if(seen)out.push(book.get(g.id));if(seen||g.stuck?.test(s))out.push(...g.kids.map(k=>book.get(k)).filter(b=>b.test(s)))}
-   out.push(...alone.filter(b=>b.test(s)));return out}
+ let shelf=null;
+ function stock(){const taken=new Set(groups.flatMap(g=>[g.id,...g.kids])),list=[...groups.map(g=>({g,when:g.when})),...[...book.values()].filter(b=>!taken.has(b.id)).map(b=>({b,when:b.when}))],by=new Map(),jp=[],always=[];
+   list.forEach(({when},i)=>{if(!when)return always.push(i);for(const k of when.keys)(by.get(k)||by.set(k,[]).get(k)).push(i);if(when.jp)jp.push(i)});return {list,by,jp,always}}
+ function look(s){const {list,by,jp,always}=shelf||=stock(),near=new Set(always),out=[],solo=[];for(const k of within(s))for(const i of by.get(k)||[])near.add(i);if(JAPAN.test(s))for(const i of jp)near.add(i);
+   for(const i of [...near].sort((a,b)=>a-b)){const {g,b}=list[i];if(b){if(b.test(s))solo.push(b);continue}const hit=g.test(s);if(hit)out.push(book.get(g.id));if(hit||g.stuck?.test(s))out.push(...g.kids.map(k=>book.get(k)).filter(x=>x.test(s)))}
+   return out.concat(solo)}
  function match(s){const mine=own(),out=[];let hits=kept.get(s);if(!hits){hits=look(s);if(kept.size>30000)kept.clear();kept.set(s,hits)}for(const b of hits)if(!b.group||likes().has('p:'+b.id))out.push(b.id);for(const id of mine)if(!book.has(id)){if(!tests.has(id))tests.set(id,word(id.slice(2)));if(id.length>3&&tests.get(id).test(s))out.push(id)}return out}
  const isGroup=id=>!!book.get(id)?.group,kidsOf=id=>groups.find(g=>g.id===id)?.kids||[];
- // 그 사람이 나오나. 그룹이면 멤버가 나와도 맞다
+ // 그룹은 멤버가 나와도 맞다
  const hit=(id,who)=>who.includes(id)||isGroup(id)&&kidsOf(id).some(k=>who.includes(k));
- // 부탁하는 말에서: 이름을 부른 그룹도 함께(제목에서 찾을 때는 고른 그룹만 본다). 그 그룹의 멤버를 불렀으면 멤버만.
+ // 부탁하는 말: 부른 그룹도. 멤버를 부르면 멤버만
  const called=s=>{const out=match(s);for(const g of groups)if(g.test(s)&&!out.includes(g.id)&&!g.kids.some(k=>out.includes(k)))out.push(g.id);return out.filter(id=>!isGroup(id)||!kidsOf(id).some(k=>out.includes(k)))};
- // 발표회의 영어 · 일본어 이름 [이름 모두, 부르는 이름](디자인 11판 folks.js)
+ // 발표회의 [전체 이름, 부르는 이름]
  const bareOf=s=>String(s||'').split('|')[0].replace(/\(.*?\)\??|\[.*?\]\??/g,'').replace(/ \?/g,' ').trim();
  function callOf(id,l){const row=g=>GROUPS.split('\n').find(r=>r.startsWith(g.name+'|'))?.split('|')[1].split(',')[0]||g.name,h=groups.find(g=>g.id===id);if(h)return [row(h),row(h)];const g=groups.find(g=>g.kids.includes(id)),n=book.get(id)?.name||clean(id.slice(2));if(!g)return [n,n];const s=bareOf((l==='ja'?JPN:ENG).get(g.name)?.[g.kids.indexOf(id)])||bareOf(ENG.get(g.name)?.[g.kids.indexOf(id)]);return s?[row(g)+' '+s,s]:[n,n.split(' ').at(-1)]}
  return {match,call:callOf,called,only,add,own,land,groups,isGroup,hit,clean,things:()=>THINGS.split(',').map(one),world:()=>land(''),
-   // 이름 찾기: 이름에 그 글이 들었거나, 다른 이름(영어 · 그룹 이름)이 맞는 것
+   // 이름 · 다른 이름
    find(q){const w=flat(q).toLowerCase();if(!w)return [];const g=groups.filter(g=>g.name.toLowerCase().includes(w)||w.length>1&&g.al.includes(w));return [...new Set([...g.flatMap(x=>[x.id,...x.kids]),...[...book.values()].filter(b=>b.name.toLowerCase().includes(w)||w.length>1&&!b.group&&b.al?.includes(w)).map(b=>b.id),...own().filter(id=>id.toLowerCase().slice(2).includes(w))])]},has:id=>typeof id==='string'&&id.startsWith('u:')&&id.length>2,name:id=>book.get(id)?.name||clean(id.slice(2)),group:id=>groups.find(g=>g.kids.includes(id))?.id||'',kidsOf}
 })();

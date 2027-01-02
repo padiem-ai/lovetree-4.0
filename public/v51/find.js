@@ -6,7 +6,7 @@
 const Find=(()=>{
  const {el,button,pic}=LT,body=$('brBody'),tools=$('brTools'),page=$('browse');
  const PAGE=12,pages=(list,draw)=>{let n=0;const more=button('line brMore',T('showMore'),()=>{const at=n;n+=PAGE;more.before(...list.slice(at,n).map(draw));more.hidden=n>=list.length});const box=document.createDocumentFragment();box.append(more);more.click();return box};
- let SW=()=>'',said9=0,stocked=false;const speak=()=>import('/v51/find11-words.js').then(m=>{SW=m.SW},()=>{});
+ let SW=()=>'',workGem=()=>null,said9=0,stocked=false;const speak=()=>import('/v51/find11-words.js').then(m=>{SW=m.SW;workGem=m.workGem},()=>{});
  let turn=0,words='',owner=null,open=[],loveePool=[],follows=new Set(),known=false,failed=false,far={words:'',rows:[],on:false,bad:false},timer=0,ctrl=null;
  // 회원이 바뀌면 찾던 말과 앞사람의 결과를 모두 비운다.
  function wipe(){++turn;clearTimeout(timer);clearTimeout(said9);stocked=false;ctrl?.abort();ctrl=null;words='';open=[];loveePool=[];follows=new Set();known=failed=false;far={words:'',rows:[],on:false,bad:false};owner=null;tools.replaceChildren();body.replaceChildren()}
@@ -100,7 +100,8 @@ const Find=(()=>{
    const folks=crowd(pool),there=new Set(folks.flatMap(x=>x.who)),ps=[...new Set([...People.find(words),...People.seek(words)])].filter(id=>there.has(id));
    const folk=()=>{const s=el('section','finds'),r=el('div','findFolk');r.append(...ps.map(id=>{const b=face(id,People.momentsOf(id,folks)[0].m,People.name(id));b.firstChild.className='';return b}));s.append(el('h2','',T('people')),r);return s};
    const ls=loveePool.filter(x=>!Safe.hidesWho(x.who)&&(has(x.who)||x.likes.some(p=>has(People.name(p)))));
-   const out=[...(Lang.now==='ko'&&(ms.length||ps.length)?[ask9(ps,ms,folks)]:[]),...(ps.length?[folk()]:[]),...(ts.length?[set(T('trees'),ts,book)]:[]),...(ms.length?[set(T('moments'),ms,tile)]:[]),...(ls.length?[set(T('lovees'),ls,x=>Places.card(x,follows),'finds lvFinds')]:[])];
+   const work=workGem(w);
+   const out=[...(work?[work]:[]),...(Lang.now==='ko'&&(ms.length||ps.length)?[ask9(ps,ms,folks)]:[]),...(ps.length?[folk()]:[]),...(ts.length?[set(T('trees'),ts,book)]:[]),...(ms.length?[set(T('moments'),ms,tile)]:[]),...(ls.length?[set(T('lovees'),ls,x=>Places.card(x,follows),'finds lvFinds')]:[])];
    // 없음과 실패를 가른다: 다 찾아 보고도 없을 때만 [찾은 것이 없어요], 못 읽었으면 다시 시도.
    const bad=failed||far.bad,wait=!known||far.on;
    if(bad&&!wait)out.push(trouble());

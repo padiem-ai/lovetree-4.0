@@ -96,14 +96,14 @@ test('#3063 v6.27 사용법: 모든 줄·놀이 열둘·모양 열다섯, 적힌
   const marks = (text) => [...text.matchAll(/\[([^\]]+)\]/g)].map((m) => m[1]);
 
   // 1) 글에 적은 단추가 실제 화면에 있다
-  await me.go('/v51/'); await up(); let seen = await labels();
+  await me.go('/v51/?lab=1'); await up(); let seen = await labels();
   await open(); seen.push(...await labels()); await press('[data-to=set]'); seen.push(...await labels()); for (const k of ['open', 'play', 'pal', 'memo', 'news', 'safe', 'lang']) { await setAt(p, k); seen.push(...await p.locator('#mine :is(button,a)').allTextContents()); } await mine.locator('.mnX').click();
   await me.go('/v51/moments'); await up(); await p.locator('#mmChips .chips11 button').first().waitFor(); seen.push(...await labels());
   await me.go('/v51/lovees'); await up(); await p.locator('#loveesPage button', { hasText: '팔로우' }).first().waitFor(); seen.push(...await labels());
   const key = await saveTree(me, { memo: '첫 메모' }); await me.go('/v51/tree?t=' + key); await up(); await p.locator('#pkBar [data-k=shape]').waitFor(); seen.push(...await labels()); await press51(p, '#seeMenu'); await p.locator('#momentMenu').waitFor(); seen.push(...await labels()); await p.keyboard.press('Escape');      // 휴대폰은 보는 순서와 트리의 일이 ⋯ 안에 있다
   await p.locator('#treePage button', { hasText: /^공유$/ }).first().click(); await p.locator('#share[open]').waitFor(); seen.push(...await labels()); await p.keyboard.press('Escape');
-  await me.go('/v51/'); await up(); await p.locator('#menu [data-do=add]').click(); await p.locator('#bringAdd').waitFor(); seen.push(...await labels());
-  await me.go('/v51/'); await up(); await p.locator('#aiGo').click(); await p.locator('#askLog .hub').waitFor(); seen.push(...await labels()); seen.push(await p.evaluate(() => T('mk_make', { n: 3 }))); await p.locator('.hbCards button').first().click(); await p.locator('#askBox.deep').waitFor(); seen.push(...await labels()); await p.locator('#askClose').click();
+  await me.go('/v51/?lab=1'); await up(); await p.locator('#menu [data-do=add]').click(); await p.locator('#bringAdd').waitFor(); seen.push(...await labels());
+  await me.go('/v51/?lab=1'); await up(); await p.locator('#aiGo').click(); await p.locator('#askLog .hub').waitFor(); seen.push(...await labels()); seen.push(await p.evaluate(() => T('mk_make', { n: 3 }))); await p.locator('.hbCards button').first().click(); await p.locator('#askBox.deep').waitFor(); seen.push(...await labels()); await p.locator('#askClose').click();
   await open('help', 'use');
   const rows = await mine.evaluate((d) => [...d.querySelectorAll('details')].map((x) => ({ name: x.querySelector('b').textContent, open: x.open, lines: [...x.querySelectorAll('li')].map((l) => l.textContent) })));
   assert.deepEqual(rows.map((r) => r.name), ['순간 담기', '북마크 옮기기', '느낌과 속마음', '보는 순서와 전체 보기', '공유하기', '이야기책', 'AI에게 묻기', '신고와 차단', '말로 부탁해서 트리 만들기', '유튜브 재생목록 가져오기'], '디자인의 줄에서 아직 없는 둘을 뺀 열 줄'); assert.ok(rows.every((r) => !r.open), '처음에는 모두 접혀 있다');
@@ -119,12 +119,12 @@ test('#3063 v6.27 사용법: 모든 줄·놀이 열둘·모양 열다섯, 적힌
   assert.deepEqual(await mine.locator('.mnG').allTextContents(), ['입덕 순간', '명장면', '웃참', '덕력 테스트', '다시 피어난 순간', '같이 하기'], '분류는 놀이 메뉴의 이름');
   await mine.locator('.mnBack').click(); assert.equal(await p.evaluate(() => document.activeElement.dataset.to), 'usePlay', '뒤로 가면 누른 줄로');
   for (const x of plays) {
-    await me.go('/v51/'); await up(); await open('help', 'use', 'usePlay'); await (await turnTo(p, '[data-play=' + x.id + ']')).focus(); await p.keyboard.press('Enter');
+    await me.go('/v51/?lab=1'); await up(); await open('help', 'use', 'usePlay'); await (await turnTo(p, '[data-play=' + x.id + ']')).focus(); await p.keyboard.press('Enter');
     await p.waitForFunction(() => !document.getElementById('mine').open && !!Arcade.on, null, { timeout: 10000 });
   }
 
   // 3) 모양: 디자인의 열다섯 가지가 한 번씩(재생목록 · 서른 칸은 모양 메뉴에만 있다), 하나만 열리고, 적힌 단추가 그 모양 화면에 있다
-  await me.go('/v51/'); await up(); await open('help', 'use', 'useShape');
+  await me.go('/v51/?lab=1'); await up(); await open('help', 'use', 'useShape');
   const shapes = await mine.evaluate((d) => [...d.querySelectorAll('[data-shape]')].map((b) => b.dataset.shape)), said = {};
   assert.deepEqual([...shapes].sort(), (await p.evaluate(() => Object.keys(SHAPES).filter((k) => k !== 'list' && k !== 'cells'))).sort(), '열다섯 모양이 한 번씩'); assert.equal(shapes.length, 15);
   for (const id of shapes) {
@@ -179,7 +179,7 @@ for (const [label, to, file, leave] of [
           await gate.promise;
           await route.continue();
         });
-        await Promise.all([p.waitForRequest(file), p.goto(server.origin + '/v51/', { waitUntil: 'commit' })]);
+        await Promise.all([p.waitForRequest(file), p.goto(server.origin + '/v51/?lab=1', { waitUntil: 'commit' })]);
         await up(p);
         await p.locator('#meGo').click();
         await (await turnTo(p, '[data-to=help]')).click();

@@ -1,3 +1,4 @@
+import {WK} from './work51-words.js';
 // [순간] 화면(디자인 11판 moments.js). 주소 /v51/moments. 낱개 영상만 있다: 칩 한 줄 → 이어 보기 → 쇼츠 → 영상 → 지금 뜨는 순간 → 영상 → 비슷한 순간 → 영상.
 //   처음 열 때 받는다. 차례는 공감과 내 취향으로 센다. 카드를 누르면 그 순간부터 이어서 튼다(/v51/reel). 전의 차례 · 나라 · 기간 · 찾기는 moments.js 에 남아 있다(화면에서는 부르지 않는다).
 import {FW} from './flow11-words.js';
@@ -37,7 +38,7 @@ async function load(mark,nick){
  return true
 }
 // 한국어 화면의 큰 갈래 넷(디자인 13판): 전체 · 사람 · 작품 · 음악 · 취미. 칩은 [열쇠, 이름, 갈래]이고, 갈래를 누르면 아래 줄이 그 갈래의 칩으로 바뀐다.
-//   드라마 · 영화 · AI 드라마는 트리의 꼬리표가 있어야 가르는데 우리 자료에는 없고, 가수 무대 · 노래 순위 · 여러 가수는 화면이 아직 없다
+// 작품은 별도 목록에서 읽어 엮으며 추천 트리의 꼬리표는 바꾸지 않는다.
 const KIN={'':'전체',who:'사람',work:'작품',song:'음악',fun:'취미'},FUN=['sport','beauty','food','travel','nature','game','hobby','study','tech','asmr','money'].map(k=>'f:'+k);
 const ko=()=>Lang.now==='ko',someone=x=>People.here(x.m,x.t).length>0,playful=x=>FUN.some(k=>F.fits(k,x.m,x.t));
 function kinChips(base,n){
@@ -45,7 +46,7 @@ function kinChips(base,n){
  const who=[...mine.filter(c=>c[0][0]==='p').slice(0,6).map(c=>[...c,'who']),...f('f:kpop','who','아이돌',1),...f('f:fun','who','예능',1),...f('f:react','who','리액션',1)];
  return [...base.map(c=>[...c,'']),
   ...(all.some(someone)?[['g:who','모두','who']]:[]),...who,
-  ...f('f:drama','work'),...f('f:anime','work'),
+  ['tv9',WK('workDrama'),'work'],['film9',WK('workFilm'),'work'],['ai9',WK('workAi'),'work'],...(chip==='bl9'?[['bl9','BL','work']]:[]),...f('f:anime','work'),
   ...f('f:music','song','음악 영상'),
   ...(all.some(playful)?[['g:fun','모두','fun']]:[]),...FUN.filter(k=>n(k)>=3).sort((a,b)=>fav(a)-fav(b)).map(k=>[k,k==='f:study'?'공부 · 언어 · AI':FW(k.slice(2)),'fun'])]
 }
@@ -79,6 +80,7 @@ const chipName=()=>{const c=cs.find(c=>c[0]===chip);return c&&(c[0].startsWith('
 const fitsNow=x=>!chip||(chip==='follow'?follows.has(x.t.who):chip==='new'?!!x.m.at:chip==='g:who'?someone(x):chip==='g:fun'?playful(x):F.fits(chip,x.m,x.t));
 // [쇼츠]: 고른 칩의 세로 영상만 위아래로 넘겨 본다. 아무 칩도 안 골랐으면 모든 쇼츠
 function shortsNow(){
+ if(HALL[chip])return LT.toast(T('noMomentsYet'));
  if(!chip)return LT.go('/reel?shorts',{range:{kind:Taste.keys().length?'taste':'all',short:true,fromGrid:true}});
  const seen=Recent.clips(),l=F.spread(once(all.filter(x=>x.tall&&(chip==='seen'?seen.has(x.m.id):chip!=='channel'&&fitsNow(x))&&Safe.shows(x.t,x.m)).sort((a,b)=>b.s-a.s)),x=>x.t.key);
  if(!l.length)return LT.toast('여기에는 아직 쇼츠가 없어요');
@@ -118,6 +120,7 @@ function skim(){
 }
 // 12판: 누른 칩이 손 아래 그대로 있게 — 칩 줄의 위 자리를 재고 목록의 최소 높이를 잡아 두고 세 번 맞춘다.
 // 사람이 그 사이 손으로 밀면 맞추지 않는다. 화면에 처음 들어올 때와 다른 까닭으로 새로 그릴 때는 맨 위에서 시작한다
+const HALL={tv9:'tv',film9:'film',ai9:'ai',bl9:'bl'};
 let stayNo=0;
 function stay(k){
  if(chip===k)return;const mine=++stayNo;
@@ -132,6 +135,11 @@ const say=(...n)=>{none.style.cssText=n.length>1?'display:flex;flex-direction:co
 const failView=()=>say(el('span','',T('listLoadFailed')),button('line small',T('loadFailedRetry'),()=>void draw(true)));
 function pour(){
  const ch=chip==='channel';air(ch);drawn=0;grid.replaceChildren();page.scrollTop=0;if(ch){list=[];tall=[];say();return}
+ if(HALL[chip]){
+  list=[];tall=[];say();const k=chip,s=el('section','hall12');s.append(el('p','',T('loadingDots')));grid.append(s);
+  const here=()=>chip===k&&grid.contains(s);
+  void import('/v51/hall51.js').then(m=>m.hall(HALL[k])).then(h=>{if(here())s.replaceWith(h)},()=>{if(here())s.replaceChildren(el('p','',T('listLoadFailed')),button('line',T('loadFailedRetry'),pour))});return
+ }
  const seen=Recent.clips(),line=['new','seen'].includes(chip),l=(chip==='seen'?all.filter(x=>seen.has(x.m.id)):all.filter(fitsNow)).filter(x=>Safe.shows(x.t,x.m)).sort(chip==='seen'?(a,b)=>seen.get(b.m.id)-seen.get(a.m.id):chip==='new'?(a,b)=>(b.m.at||0)-(a.m.at||0):(a,b)=>b.s-a.s);
  const mix=l=>{if(line)return l;const n=new Map;return l.map(x=>{const c=n.get(x.t.key)||0;n.set(x.t.key,c+1);return {x,s:x.s-c*.9}}).sort((a,b)=>b.s-a.s).map(o=>o.x)},wide=mix(l.filter(x=>!x.tall)),up=mix(l.filter(x=>x.tall)),by=x=>x.t.key;
  // 넓은 영상이 거의 없으면 세로 영상도 같이 편다(빈 화면이 되지 않게). 세로 영상이 쇼츠 한 줄을 만들지 못할 때도 같다
@@ -150,5 +158,5 @@ export async function draw(force=false){
 }
 export const again=()=>{loaded=-1e9;if(!page.hidden)void draw()};
 export function drop(){++turn;globalThis.Channel51?.stop()}
-export function pick(k){chip=k;if(owner!==(Store.nick||''))held=k;else if(all.length&&!page.hidden){build();pour()}}      // 처음 그리기 전에 고른 칸도 지킨다
+export function pick(k){const changed=chip!==k;chip=k;if(owner!==(Store.nick||''))held=k;else if(all.length&&!page.hidden){build();pour()}else if(changed&&HALL[k])grid.replaceChildren()}      // 처음 그리기 전에 고른 칸도 지킨다
 export const now=()=>list;
