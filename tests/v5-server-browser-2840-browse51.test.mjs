@@ -14,7 +14,7 @@ try {
 const launchBrowser = () => launchV5BrowserWithYouTubeFake(() => chromium.launch({ headless: true }));
 
 // 칩 한 줄(11판): 누르면 그 칩만 켜지고 목록이 바뀐다
-const chip = async (p, k, bar = '#mmChips') => { await p.locator(bar + ' [data-k="' + k + '"]').click({ timeout: 20000 }); await p.waitForFunction(([k, bar]) => document.querySelector(bar + ' [aria-pressed=true]')?.dataset.k === k, [k, bar]); };
+const chip = async (p, k, bar = '#mmChips') => { await p.locator(bar + ' [data-k="' + k + '"]').click({ timeout: 20000 }); await p.waitForFunction(([k, bar]) => document.querySelector(bar + ' [data-k="' + k + '"]')?.getAttribute('aria-pressed') === 'true', [k, bar]); };
 
 test('#3213 24-1 가로로 담은 순간도 5.1 목록과 릴에 나오고, 5 가 부르는 값과 받는 순간은 전과 같다', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
   const server = await startV5Server({ root: SITE, realFeed: true });

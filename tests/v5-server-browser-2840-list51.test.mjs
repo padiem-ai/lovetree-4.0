@@ -82,8 +82,8 @@ test('#3063 거르는 줄: 러비의 기준 한 줄·앞의 셋 1·2·3 이 맞�
   // 순간과 트리: 거르는 줄 대신 칩 한 줄(11판). 화살표가 아니라 누르는 단추이고, 고른 것만 눌린 상태다
   for (const [path, page, bar, sel] of [['/v51/moments', '#moments', '#mmChips', '#mmGrid .mmCell .mCard'], ['/v51/trees', '#treesPage', '#trTools', '#trBody div.cover']]) {
     await go(path); await cards(p, sel, 4);
-    assert.deepEqual([await p.locator(page + ' :is(.siftSort,.siftDrop,.siftLooks,.siftSay,.rkN)').count(), await p.locator(bar + ' .chips11 [aria-pressed=true]').count()], [0, 1], path + ': 칩 한 줄뿐');
-    const all = await p.locator(bar + ' .chips11 button').allTextContents(); assert.deepEqual([all[0], all.at(-1)], ['전체', '새로 올라온'], path); assert.ok(all.length <= 12, path + ': ' + all);
+    assert.deepEqual([await p.locator(page + ' :is(.siftSort,.siftDrop,.siftLooks,.siftSay,.rkN)').count(), await p.locator(bar + ' [data-k][aria-pressed=true]').count()], [0, 1], path + ': 칩 한 줄뿐');
+    const all = await p.locator(bar + ' [data-k]').allTextContents(); assert.deepEqual([all[0], all.at(-1)], ['전체', '새로 올라온'], path); assert.ok(all.length <= 12, path + ': ' + all);
   }
   await p.locator('#trTools [data-k=new]').click();
   const own = p.locator('#trBody>div.cover', { has: p.locator('.star') }).locator('strong');      // 별이 없는 것은 러브트리 추천 트리다
