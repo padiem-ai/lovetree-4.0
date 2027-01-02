@@ -100,7 +100,8 @@ const Find=(()=>{
    const folks=crowd(pool),there=new Set(folks.flatMap(x=>x.who)),ps=[...new Set([...People.find(words),...People.seek(words)])].filter(id=>there.has(id));
    const folk=()=>{const s=el('section','finds'),r=el('div','findFolk');r.append(...ps.map(id=>{const b=face(id,People.momentsOf(id,folks)[0].m,People.name(id));b.firstChild.className='';return b}));s.append(el('h2','',T('people')),r);return s};
    const ls=loveePool.filter(x=>!Safe.hidesWho(x.who)&&(has(x.who)||x.likes.some(p=>has(People.name(p)))));
-   const out=[...(Lang.now==='ko'&&(ms.length||ps.length)?[ask9(ps,ms,folks)]:[]),...(ps.length?[folk()]:[]),...(ts.length?[set(T('trees'),ts,book)]:[]),...(ms.length?[set(T('moments'),ms,tile)]:[]),...(ls.length?[set(T('lovees'),ls,x=>Places.card(x,follows),'finds lvFinds')]:[])];
+   const work=Lang.now==='ko'&&/(?:^|\s)(?:ai\s*)?bl(?:$|\s)|비엘/i.test(w)?el('section','finds'):null;if(work)work.append(button('line',T('workGem'),()=>import('/v51/moments11.js').then(m=>{m.pick('bl9');LT.go('/moments')})));
+   const out=[...(work?[work]:[]),...(Lang.now==='ko'&&(ms.length||ps.length)?[ask9(ps,ms,folks)]:[]),...(ps.length?[folk()]:[]),...(ts.length?[set(T('trees'),ts,book)]:[]),...(ms.length?[set(T('moments'),ms,tile)]:[]),...(ls.length?[set(T('lovees'),ls,x=>Places.card(x,follows),'finds lvFinds')]:[])];
    // 없음과 실패를 가른다: 다 찾아 보고도 없을 때만 [찾은 것이 없어요], 못 읽었으면 다시 시도.
    const bad=failed||far.bad,wait=!known||far.on;
    if(bad&&!wait)out.push(trouble());

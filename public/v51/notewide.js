@@ -30,7 +30,7 @@ const NoteWide=(()=>{
  // 저장하지 못했거나 쓰다 만 고친 글. 이 탭에만 두고, 저장하거나 그만두면 비운다.
  const Unsent=(()=>{const KEY='lt51.noteEdit',read=()=>{try{return JSON.parse(sessionStorage.getItem(KEY)||'{}')||{}}catch{return{}}};return{get:k=>{const v=read()[k];return typeof v==='string'?v:''},set(k,v){const all=read();if(v)all[k]=v;else delete all[k];try{if(Object.keys(all).length)sessionStorage.setItem(KEY,JSON.stringify(all));else sessionStorage.removeItem(KEY)}catch{}}}})();
  const eSlot=()=>(Store.nick||'')+'|'+(m?.momentKey||'');
- const own=()=>!!tree&&tree.mine&&!tree.mix,canWrite=()=>!!tree&&!tree.mix&&(tree.mine||!tree.key);
+ const own=()=>!!tree&&tree.mine&&!tree.mix,canWrite=()=>!!tree&&!tree.mix&&!tree.workKey&&(tree.mine||!tree.key);
  const rowsOf=x=>{const at=new Map((Array.isArray(x.ticks)?x.ticks:[]).map(k=>[k.line,k]));return String(x.memo||'').split('\n').map((text,i)=>({i,text:text.trim(),t:at.has(i)?at.get(i).t:null,who:at.get(i)?.who||''})).filter(r=>r.text)};
  // 시간 차례: 초를 찍지 않은 줄은 순간의 시작에 있는 것으로 본다.
  const tOf=r=>r.t??(m.whole?0:m.start||0),sorted=x=>rowsOf(x).map((r,n)=>({...r,n})).sort((a,b)=>(a.t??-1)-(b.t??-1)||a.n-b.n);
