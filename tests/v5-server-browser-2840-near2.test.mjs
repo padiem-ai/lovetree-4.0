@@ -125,3 +125,27 @@ test('#3376 자리에서: [꽂힌 4초]는 방금 그 4초를 다른 카메라�
     await p.locator('#bigX').click(); await until(p, () => !document.body.classList.contains('big9')); assert.deepEqual(errors, []); await ctx.close();
   }
 });
+
+test('#3376 티켓의 속은 화면 가까이 온 것만 그린다: 아직 안 그린 티켓도 찾기, 골라 담기, 문 바꾸기, 글쇠, 주소로 열기가 된다', opts(150000), async (t) => {
+  const { browser, origin } = await start(t);
+  for (const width of [1366, 390]) {
+    const { ctx, p, errors } = await visitor(browser, origin, { width, height: 844 });
+    // 맨 뒤(순서대로)의 아직 안 그린 티켓
+    const last = () => p.evaluate(() => { const l = [...document.querySelectorAll('#tkList .tk')], b = l.filter((e) => !e.hidden && !e.firstChild).sort((a, z) => z.style.order - a.style.order)[0]; return b ? l.indexOf(b) : -1; });
+    const words = (i) => p.evaluate((i) => document.querySelectorAll('#tkList .tk')[i].querySelector('.tkGo')?.textContent || '', i);
+    const i = await last(); assert.ok(i >= 0, '처음에는 속이 빈 티켓이 있다');
+    await p.locator('#doors [data-k=pd]').click();
+    await p.locator('#tkList .tk').nth(i).focus(); assert.equal(await words(i), '촬영 시작', '글쇠로 옮겨 가면 지금 문의 글로 그린다');
+    await p.locator('#doors [data-k=four]').click(); assert.equal(await words(i), '한 화면에 보기');
+    await p.locator('#tickets').evaluate((e) => { e.scrollTop = 0; });
+    const j = await last(), show = await p.evaluate((j) => { const s = VIPL9.shows()[j]; return { who: s.who, song: s.song }; }, j);
+    await p.locator('#tkFind input').fill(show.who + ' ' + show.song); await until(p, (j) => !!document.querySelectorAll('#tkList .tk')[j].querySelector('.tkGo'), j);
+    await p.locator('#tkFind input').fill(''); await p.locator('#tickets').evaluate((e) => { e.scrollTop = 0; });
+    await p.locator('#doors [data-k=seat]').click();
+    const k = await last(); await p.locator('#gatherB').click(); await p.locator('#gatherBar .all').click();
+    assert.equal(await p.locator('#tkList .tk').nth(k).getAttribute('aria-pressed'), 'true', '속이 빈 티켓도 모두 고르기에 들어간다');
+    await p.locator('#tkList .tk').nth(k).scrollIntoViewIfNeeded(); await until(p, (k) => !!document.querySelectorAll('#tkList .tk')[k].querySelector('.tkGo'), k);
+    const id = await p.evaluate((k) => VIPL9.shows()[k].list[0].id, k); await p.goto(origin + '/v51/vip/?v=' + id); await until(p, () => window.vip?.s.state === 'seat' && vip.s.ready);
+    assert.deepEqual(errors, []); await ctx.close();
+  }
+});
