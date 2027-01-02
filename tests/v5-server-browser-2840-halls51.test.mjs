@@ -18,6 +18,8 @@ test('#3376 작품 칩은 처음에는 받지 않고 작품을 누르면 같은 
   assert.deepEqual(await p.locator('#mmChips .chips11 button').evaluateAll(l=>l.slice(0,3).map(b=>b.textContent)),['드라마','영화','AI 드라마']);
   await p.locator('.hall12 .h12b button[title]').first().waitFor();
   assert.deepEqual(requests,['/v51/halls/tv.json']);
+  await until(p,()=>Math.abs(document.getElementById('mmChips').getBoundingClientRect().bottom-document.querySelector('.hall12').getBoundingClientRect().top)<=2);
+  assert.ok(await p.evaluate(()=>[...document.querySelectorAll('#moments>.nudge9,#moments>.chipTip')].every(e=>!e.getClientRects().length)),'다른 칸의 알림이 작품 머리줄을 밀지 않는다');
   const card=p.locator('.hall12 .h12b button[title]').first(),name=await card.getAttribute('title');
   const w=(await cat('tv')).find(w=>w[1]===name);assert.ok(w);
   await card.click();await until(p,key=>TreePage.tree?.workKey===key,w[0]);
