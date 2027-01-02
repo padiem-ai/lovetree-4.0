@@ -838,7 +838,6 @@ const TreePage=(()=>{
    if(nameBox.hidden)return;
    const name=nameBox.value.replace(/\s+/g,' ').trim();
    if(!name||name===tree.name)return naming(false);
-   // 사람이 적은 이름만 거른다
    if((await import('/v51/manners9.js').then(m=>m.gate('rename',{name})).catch(()=>true))===false)return naming(true);
    naming(false);
    tree.name=name;frame();shape();await change(key=>account.rename(key,name),d=>{d.name=name})
@@ -1365,7 +1364,7 @@ function commentHeadFor(r){
        drawSide();
      }catch(err){
        submit.disabled=false;
-       if(err?.manners)return;      // 까닭은 이미 알렸다
+       if(err?.manners)return;
        if(!isSanctionError(err)){const said=T(String(err?.message)==='503'?'saveUnsure':'pleaseTryAgain');talkNote(form,said);LT.toast(said)}
      }
    };
