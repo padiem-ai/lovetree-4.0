@@ -34,7 +34,7 @@ test('#3376 다가가기의 목록: 문 넷, 가수 펼침 메뉴, 해외 공연
   const { browser, origin } = await start(t, { noTables: true });
   for (const width of [1366, 390]) {
     const { ctx, p, errors } = await visitor(browser, origin, { width, height: 844 }); await p.locator('#doors').waitFor();
-    assert.deepEqual(await chips(p), ['콘서트 가기*', '여러 명 한 화면에', '내가 PD', '첫눈에 반하기']); assert.equal(await p.locator('#tkSort').evaluate((e) => !!e.closest('#tkTop')), true, '찾기와 정렬이 한 줄');
+    assert.deepEqual(await chips(p), ['콘서트 가기*', '여러 명 한 화면에', '꽂힌 4초', '내가 PD', '첫눈에 반하기']); assert.equal(await p.locator('#tkSort').evaluate((e) => !!e.closest('#tkTop')), true, '찾기와 정렬이 한 줄');
     for (const gone of ['내 방송', '러비 방송', '요청하기', '모두의 자리']) assert.equal(await p.getByText(gone).filter({ visible: true }).count(), 0, '아직 없는 기능: ' + gone);
     assert.deepEqual(await p.locator('#tkSort button').allTextContents(), ['최신순', '오래된순', '가나다순', '내가 간 공연']); await p.locator('#tkTop .ddB').first().click(); assert.equal(await p.locator('.ddL [role=option]').count(), 11, '모두와 앞의 열 이름'); await p.locator('.ddP input').fill('에이티'); assert.equal(await p.locator('.ddL [role=option]').count(), 1); await p.locator('.ddL button', { hasText: /^에이티즈/ }).click(); assert.equal(await p.locator('.ddP').count(), 0, '고르면 닫힌다'); await until(p, () => [...document.querySelectorAll('#tkList .tk')].filter((e) => e.offsetWidth).length > 1); assert.ok((await p.locator('#tkList .tk:visible .tkT').allTextContents()).every((x) => /에이티즈|여상|산|우영|성화|홍중|윤호|민기|종호/.test(x)));
     await p.locator('button', { hasText: /^해외 공연$/ }).first().click(); await until(p, () => [...document.querySelectorAll('#tkList .tk')].some((e) => e.offsetWidth));

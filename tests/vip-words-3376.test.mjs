@@ -26,13 +26,13 @@ test('다가가기의 코드에 박힌 한국어 글이 없고, 쓰는 열쇠는
     for (const [, key] of code.matchAll(/\bVW\('([^']+)'/g)) assert.ok(key in KO, name + ': 표에 없는 열쇠 ' + key);
   }
   assert.deepEqual(stray, []);
-  const html = (await Promise.all(['index.html', 'split/index.html', 'onair/index.html', 'edit/index.html'].map(text))).join(''); for (const [, key] of html.matchAll(/data-w[lp]?="([^"]+)"/g)) { assert.ok(key in KO, 'index.html: ' + key); used.add(key); }
+  const html = (await Promise.all(['index.html', 'split/index.html', 'hit/index.html', 'onair/index.html', 'edit/index.html'].map(text))).join(''); for (const [, key] of html.matchAll(/data-w[lp]?="([^"]+)"/g)) { assert.ok(key in KO, 'index.html: ' + key); used.add(key); }
   assert.deepEqual(Object.keys(KO).filter((k) => !used.has(k) && !k.startsWith('g_')), [], '안 쓰는 열쇠');
   for (const [key, value] of Object.entries(KO)) assert.equal((value.match(/[{}]/g) || []).length % 2, 0, key);
 });
 
 test('다가가기의 index.html 에 적힌 글은 표와 같다', async () => {
-  const html = (await Promise.all(['index.html', 'onair/index.html', 'edit/index.html'].map(text))).join('');
+  const html = (await Promise.all(['index.html', 'hit/index.html', 'onair/index.html', 'edit/index.html'].map(text))).join('');
   for (const [, key, said] of html.matchAll(/ data-w="([^"]+)">([^<]*)</g)) assert.equal(said, KO[key], key);
   for (const [tag] of html.matchAll(/<[a-z][^>]*data-w[lp]="[^>]*>/g)) for (const [at, attr] of [['aria-label', 'data-wl'], ['placeholder', 'data-wp']]) { const key = tag.match(new RegExp(' ' + attr + '="([^"]+)"'))?.[1]; if (key) assert.equal(tag.match(new RegExp(' ' + at + '="([^"]*)"'))?.[1], KO[key], key); }
 });
@@ -51,7 +51,7 @@ test('다가가기가 이 기기에 적는 이름은 모두 개인정보 목록�
   const box = (o) => { const b = Object.create({ getItem(k) { return k in this ? this[k] : null; }, setItem(k, v) { this[k] = String(v); }, removeItem(k) { delete this[k]; } }); return Object.assign(b, o); };
   const all = Object.fromEntries([...keys].filter((k) => k !== 'away').map((k) => ['vip1633.' + k, '1'])); globalThis.localStorage = box({ ...all, 'lt72.seenVip': '1', 'vip1633.away.me': '1', 'vip1633.away.other': '1', 'lt72.lang': 'ko' }); globalThis.sessionStorage = box({ ...all, 'lt72.vipFrom': '/v51/play' });
   const { dropVip } = await import('../public/v51/keep.js'); dropVip('me');
-  assert.deepEqual(Object.keys(localStorage).sort(), ['lt72.lang', 'vip1633.ahead', 'vip1633.autoTold', 'vip1633.away.other', 'vip1633.eyeTap', 'vip1633.loop', 'vip1633.sort', 'vip1633.stickTold', 'vip1633.ticketMat', 'vip1633.turned']); assert.equal(sessionStorage.getItem('lt72.vipFrom'), null);
+  assert.deepEqual(Object.keys(localStorage).sort(), ['lt72.lang', 'vip1633.ahead', 'vip1633.autoTold', 'vip1633.away.other', 'vip1633.eyeTap', 'vip1633.hitVol', 'vip1633.loop', 'vip1633.sort', 'vip1633.stickTold', 'vip1633.ticketMat', 'vip1633.turned']); assert.equal(sessionStorage.getItem('lt72.vipFrom'), null);
 });
 
 test('보내는 주소는 5.1 의 다가가기이고, 5.1 에 없는 주소로 가지 않는다', async () => {
