@@ -278,11 +278,14 @@ test('#3135 css 줄이기: 규칙의 수 · 차례 · 값은 두고 주석과 �
     '.c { width: calc( 100% - 20px ); --empty: ; color: blue ! important; content: "a, b; { }" }',
     '.d/*주석*/:hover { color: red }',
     '.e { margin: 0/*주석*/auto }',
+    '/* 끝 주석 */',
+    '/*! 끝 라이선스 (c) 2021 */',
+    '',
     '',
   ].join('\n');
   const out = slimCss(css);
   assert.equal(cssShape(out), cssShape(css), '규칙의 수 · 차례 · 값');
-  assert.equal(out, '.a,.b{color:red;margin :0 auto}@media screen and (min-width : 600px){.a:hover .b{background:url("x.png") no-repeat}} /*! 라이선스 (c) 2020 */ .c{width:calc(100% - 20px);--empty: ;color:blue!important;content:"a, b; { }"}.d:hover{color:red}.e{margin:0 auto}');
+  assert.equal(out, '.a,.b{color:red;margin :0 auto}@media screen and (min-width : 600px){.a:hover .b{background:url("x.png") no-repeat}} /*! 라이선스 (c) 2020 */ .c{width:calc(100% - 20px);--empty: ;color:blue!important;content:"a, b; { }"}.d:hover{color:red}.e{margin:0 auto} /*! 끝 라이선스 (c) 2021 */');
   // 어느 쪽으로 줄여도 원본과 다른 것은 던진다. 부르는 쪽이 원본 그대로 쓴다.
   assert.throws(() => slimCss('.a/*x*/b { color: red }'), /규칙 이름 안의 주석/);
   assert.throws(() => slimCss('.x { background: url(data:a b) }'), /url\(\)/);

@@ -267,9 +267,10 @@ export function cssShape(css) {
 // css 에서 주석과 빈칸만 뺀 글을 돌려준다. 구조가 달라지면 던진다(verify 가 거짓이면 견주지 않고 돌려준다).
 export function slimCss(css, { verify = true } = {}) {
   const tokens = cssTokens(css);
-  // i 뒤의 첫 토막(빈칸 · 주석은 건너뛴다)
-  const solid = new Int32Array(tokens.length + 1);
+  // i 뒤의 첫 토막(빈칸 · 주석은 건너뛴다). 뒤에 토막이 없으면 -1.
+  const solid = new Int32Array(tokens.length + 1).fill(-1);
   for (let i = tokens.length - 1; i >= 0; i--) solid[i] = tokens[i].kind === 'ws' || tokens[i].kind === 'comment' ? solid[i + 1] : i;
+  const nextOf = i => (solid[i] < 0 ? undefined : tokens[solid[i]]);
   const out = [];
   let last = '';
   const put = piece => { out.push(piece); if (piece) last = piece[piece.length - 1]; };
@@ -283,8 +284,9 @@ export function slimCss(css, { verify = true } = {}) {
   for (let i = 0; i < tokens.length; i++) {
     const t = tokens[i], kind = t.kind;
     if (kind === 'ws') {
-      const next = tokens[solid[i]];
-      if (!next) break;
+      const next = nextOf(i);
+      // 뒤에 토막이 없는 끝 빈칸은 두지 않는다. 끝의 남길 주석은 주석 가지에서 본다.
+      if (!next) continue;
       if (!out.length) continue;
       const opening = value && !started;
       // 여는 중괄호 · 괄호 · 대괄호, 세미콜론 · 쉼표, 값의 ! 뒤, 그리고 닫는 기호와 여는 중괄호 앞에는 빈칸이 없어도 된다.
@@ -298,7 +300,7 @@ export function slimCss(css, { verify = true } = {}) {
     }
     if (kind === 'comment') {
       if (keep(t.text.slice(2, -2))) { space(); put(t.text); continue; }
-      const next = tokens[solid[i]];
+      const next = nextOf(i);
       if (!next) continue;
       const word = isWord(last) && isWord(next.text[0]);
       // 규칙 이름에서 말 두 개가 주석으로 붙어 있으면 어느 쪽으로도 원본과 다르다. 그 파일은 원본 그대로 쓰게 한다.
