@@ -15,3 +15,6 @@ export async function gate(method, data) {
   for (const x of k) if (typeof data?.[x] === 'string') { const w = await why(data[x]); if (w) { say(w); return false; } }
   return true;
 }
+
+// 보내기 전에 거르고, 걸리면 표 붙은 오류를 던진다(부르는 곳은 짧게)
+export async function guard(method, data) { if (!await gate(method, data)) { const e = new Error('422'); e.manners = true; throw e; } }

@@ -1007,15 +1007,10 @@ async function http(path,{method='GET',body,retry=true,first=true,headers={},sil
   return rows.map(c=>commentRow(c,shareId,p.momentKey));
  }
  let commentSlip=null;
- // 보내기 전에 한 번 거른다(디자인 12판 manners9). 걸리면 까닭을 알리고 보내지 않는다. 못 불러오면 거르지 않는다. 5.1 에서만
- async function mannersOk(method,data){
-  if(!FIVE_ONE())return true;
-  try{const m=await import('/v51/manners9.js');return await m.gate(method,data)}catch{return true}
- }
- // 걸려서 멈춘 것에는 표를 붙여, 화면이 실패 알림을 겹쳐 띄우지 않게 한다
- const mannersStop=()=>{const e=fail(422);e.manners=true;return e};
+ // 거르기(디자인 12판 manners9): 5.1 에서만, 못 불러오면 거르지 않는다
+ const manners=async(m,d)=>{if(!FIVE_ONE())return;try{await (await import('/v51/manners9.js')).guard(m,d)}catch(e){if(e?.manners){const x=fail(422);x.manners=true;throw x}}};
  async function comment(p){
-  if(!await mannersOk('comment',{text:String(p.text??'')}))throw mannersStop();
+  await manners('comment',{text:String(p.text??'')});
   await ready();
   const shareId=await shareFor(p.treeKey);
   if(!shareId)throw fail(404);
@@ -1036,7 +1031,7 @@ async function http(path,{method='GET',body,retry=true,first=true,headers={},sil
   return commentRow({...row,mine:true,body:row.body??String(p.text??'')},shareId,p.momentKey);
  }
  async function editComment(p){
-  if(!await mannersOk('comment',{text:String(p.text??'')}))throw mannersStop();      // 고쳐서 보낼 때도 거른다
+  await manners('comment',{text:String(p.text??'')});
   await ready();
   const shareId=await shareFor(p.treeKey);
   if(!shareId)throw fail(404);
@@ -1975,7 +1970,7 @@ async function http(path,{method='GET',body,retry=true,first=true,headers={},sil
  async function discoverReact(id,kind,on){await ready();return await http('/api/v5/discoveries/'+encodeURIComponent(String(id??''))+'/reactions',{method:'POST',body:{kind:String(kind??''),on:on!==false}})}
  // 4.x 공개 아이디 — 공개 글이 처음 올라갈 때 없으면 같은 길(PUT /api/account/handle)로 만든다.
  async function handleInfo(){try{return await http('/api/account/handle')}catch{return null}}
- async function setHandle(value){if(!await mannersOk('nick',{name:String(value||'')}))throw mannersStop();await ready();return await http('/api/account/handle',{method:'PUT',body:{handle:String(value||'')}})}
+ async function setHandle(value){await manners('nick',{name:String(value||'')});await ready();return await http('/api/account/handle',{method:'PUT',body:{handle:String(value||'')}})}
  // ---------- #3115 기록을 지키는 화면(v51/care*.js): 4.1 문서를 그대로 읽고, 고친 칸만 바꾼다 ----------
  const inLine=work=>{const job=changing.then(work);changing=job.then(()=>{},()=>{});return job};
  const copyOf=v=>JSON.parse(JSON.stringify(v));
