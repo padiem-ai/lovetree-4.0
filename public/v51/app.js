@@ -281,8 +281,9 @@ const LT=(()=>{
 
  // #3034: 확인 창 하나 — 확인이면 true, 취소·닫기면 false.
  let askResolve=null;
- function ask(message,{title='',okLabel='',cancelLabel=''}={}){
+ function ask(message,{title='',okLabel='',cancelLabel='',more=null}={}){
    const d=$('ask');
+   d.querySelector('.askMore')?.remove();if(more)d.querySelector('.askActs').before(more);
    $('askTitle').textContent=title;$('askTitle').hidden=!title;$('askText').textContent=message;
    $('askYes').textContent=okLabel||T('ok2');$('askNo').textContent=cancelLabel||T('close');
    d.onclose=()=>{if(askResolve){const r=askResolve;askResolve=null;r(false)}};

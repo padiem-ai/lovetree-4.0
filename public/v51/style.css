@@ -336,6 +336,7 @@ html:not(.up) :is(button,.round,.yes,.line):empty{visibility:hidden}
 @media(min-width:761px) and (max-width:900px){#menu{gap:2px}#menu button{padding:0 11px}#menu .add{margin:0 2px}}
 @media(min-width:761px) and (max-width:840px){#homeTop .logo{font-size:0;gap:0}#homeTop .logo>a{display:none}}
 #ask p{max-width:90%;line-height:1.55;opacity:.86;word-break:var(--wrap,keep-all)}#ask .askActs{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin-top:10px}#ask .askActs button{min-height:44px}
+#ask .askMore{display:grid;gap:8px;justify-items:center;width:100%;font-size:15px;line-height:1.5}#ask .askMore p{margin:0}#ask .askMore label{display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer}#ask .askMore input{width:22px;height:22px;flex:none}#ask .askMore button{min-height:44px}
 
 /* #3067: 서버가 /api/account 에 답하지 못할 때 빈 화면 대신 다시 시도·로그인 안내를 보여 준다 */
 #loadFail{position:fixed;inset:0;z-index:90;display:grid;place-items:center;padding:24px;background:var(--bg);color:var(--ink);text-align:center}

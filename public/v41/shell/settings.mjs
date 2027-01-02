@@ -180,7 +180,8 @@ function paintTreeVisibilityList(){
  if(!trees.length){box.replaceChildren();const p=document.createElement('p');p.className='panel-note';p.textContent=t('settings.noTreesToChange');box.append(p);return;}
  box.replaceChildren();
  for(const tree of trees){
-  const visibility=visibilityByTreeId.get(tree.id)||'';
+  const linked=linkedTreeIds.has(tree.id);
+  const visibility=linked?'link':visibilityByTreeId.get(tree.id)||'';
   const failed=visibilityLookupFailed.has(tree.id);
   const moderationHidden=moderationHiddenByTreeId.get(tree.id)===true;
   const hiddenMomentCount=hiddenMomentCountByTreeId.get(tree.id)||0;
@@ -193,7 +194,7 @@ function paintTreeVisibilityList(){
   const hiddenNote=moderationHidden
     ? t('settings.hiddenByPolicyDot')
     : hiddenMomentCount>0 ? t('settings.hiddenMomentsDot',{count:hiddenMomentCount}) : '';
-  row.innerHTML='<span class="settings-label">'+escapeTreeName(tree.title||t('settings.untitledTree'))+' <small>'+escapeTreeName(t('settings.momentCount',{count}))+(failed?escapeTreeName(t('settings.visibilityLoadFailedDot')):'')+(hiddenNote?'<span class="lt-state-strip" role="status">'+escapeTreeName(hiddenNote)+'</span>':'')+'</small></span><div class="settings-choice">'+
+  row.innerHTML='<span class="settings-label">'+escapeTreeName(tree.title||t('settings.untitledTree'))+' <small>'+escapeTreeName(t('settings.momentCount',{count}))+(failed?escapeTreeName(t('settings.visibilityLoadFailedDot')):'')+(linked?escapeTreeName(t('settings.linkOnlyDot')):'')+(hiddenNote?'<span class="lt-state-strip" role="status">'+escapeTreeName(hiddenNote)+'</span>':'')+'</small></span><div class="settings-choice">'+
    '<button type="button" role="radio" data-tree-visibility-tree="'+escapeTreeName(tree.id)+'" data-tree-visibility-value="public" aria-checked="'+String(visibility==='public')+'">'+escapeTreeName(t('settings.publicBtn'))+'</button>'+
    '<button type="button" role="radio" data-tree-visibility-tree="'+escapeTreeName(tree.id)+'" data-tree-visibility-value="private" aria-checked="'+String(visibility==='private')+'">'+escapeTreeName(t('settings.privateBtn'))+'</button></div>';
   box.append(row);
@@ -203,6 +204,8 @@ function paintTreeVisibilityList(){
 // 트리 관리 창(#810): 같은 선택, 같은 값. 창이 열릴 때마다 서버에서 읽고, 바꾸면 이 표시도 함께 바뀐다(#1916 1번).
 // 이전 조회·저장 응답으로 다른 트리나 새 선택을 덮지 않는다.
 const visibilityReads=new Map(),visibilityWrites=new Map();
+// 나만 보기여도 열린 링크가 있으면 5.1 처럼 '링크로만 공유'로 보인다.
+const linkedTreeIds=new Set();
 function paintTreeManagerChoice(state,note=''){
  for(const b of document.querySelectorAll('[data-tree-manager-public]'))b.setAttribute('aria-checked',String(state==='public'));
  for(const b of document.querySelectorAll('[data-tree-manager-private]'))b.setAttribute('aria-checked',String(state==='private'));
@@ -220,11 +223,11 @@ async function setTreeVisibility(treeId,visibility){
  if(visibilityWrites.get(treeId)!==write)return;
  if(!answer?.ok){notify(t('settings.visibilityChangeFailed'));return;}
  if(closing){
-  if(visibilityByTreeId.get(treeId)==='private')notify(t('settings.nowPrivate'));
+  if(visibilityByTreeId.get(treeId)==='private'&&!linkedTreeIds.has(treeId))notify(t('settings.nowPrivate'));
   return;
  }
  visibilityReads.delete(treeId);
- visibilityByTreeId.set(treeId,visibility);visibilityLookupFailed.delete(treeId);
+ visibilityByTreeId.set(treeId,visibility);visibilityLookupFailed.delete(treeId);linkedTreeIds.delete(treeId);
  paintTreeVisibilityList();
  if(treeId===window.LT41?.tree?.id)paintTreeManagerChoice(visibility);
  notify(t('settings.nowPublic'));
@@ -241,6 +244,10 @@ async function readVisibility(treeId,{manager=false,afterClose=false}={}){
  }
  const [answer]=await Promise.all(pending);
  if(visibilityReads.get(treeId)!==visibilityRead)return;
+ const access=answer?.ok&&answer.visibility==='private'?await shareApi.getTreeAccess(treeId).catch(()=>null):null;
+ if(visibilityReads.get(treeId)!==visibilityRead)return;
+ const linked=!!(access?.ok&&access.visibility==='private'&&access.activeShares?.length);
+ if(linked)linkedTreeIds.add(treeId);else linkedTreeIds.delete(treeId);
  const visibility=answer?.ok?answer.visibility:null;
  if(visibility==='private'||visibility==='public'){
   visibilityByTreeId.set(treeId,visibility);visibilityLookupFailed.delete(treeId);
@@ -252,7 +259,7 @@ async function readVisibility(treeId,{manager=false,afterClose=false}={}){
     ? t('settings.hiddenByPolicy')
     : (Number.isFinite(answer?.hiddenMomentCount)&&answer.hiddenMomentCount>0 ? t('settings.hiddenMoments',{count:answer.hiddenMomentCount}) : '');
   if(visibilityLookupFailed.has(treeId))paintTreeManagerChoice('',t('settings.visibilityNowFailed'));
-  else paintTreeManagerChoice(visibility,hiddenNote);
+  else paintTreeManagerChoice(linked?'link':visibility,[linked?t('treeManager.linkOnly'):'',hiddenNote].filter(Boolean).join(' '));
  }
  if(manager||afterClose)paintTreeVisibilityList();
 }
