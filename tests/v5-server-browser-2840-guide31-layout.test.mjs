@@ -17,8 +17,8 @@ test('#3376 공연 기록 그림 안내에서 말풍선이 그림을 덮지 않�
     await p.locator('#hall.on #out').click();
     await p.locator('#exit.on #rec').waitFor();
     await until(p,()=>vip.s.state==='exit'&&!vip.s.busy&&document.querySelector('#exit')?.classList.contains('rec'));
-    await p.evaluate(async()=>{const m=await import('/v51/learn/learn.js');m.start('vip',60,true)});
-    await until(p,()=>Learn51.at===60&&!!document.querySelector('#learn .lnSpot:not(.out)'));
+    await p.evaluate(async()=>{const m=await import('/v51/learn/learn.js');m.start('vip',59,true)});
+    await until(p,()=>Learn51.at===59&&!!document.querySelector('#learn .lnSpot:not(.out)'));
     await p.waitForTimeout(400);
     const areas=await overlap(p,'#rec');console.log('안내 겹침',areas);
     assert.ok(areas.every(n=>n<2),JSON.stringify(areas));
