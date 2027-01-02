@@ -202,6 +202,10 @@ export const REQUEST_RATE_LIMITS = Object.freeze({
   v5SaySave: Object.freeze({
     account: Object.freeze([{limit:20,windowMs:10_000},{limit:120,windowMs:60*60_000}])
   }),
+  v5TipWrite: Object.freeze({
+    account: Object.freeze([{limit:6,windowMs:60_000}]),
+    ip: Object.freeze([{limit:6,windowMs:60_000}])
+  }),
   v5PostReport: Object.freeze({
     account: Object.freeze([{limit:6,windowMs:60_000}])
   }),

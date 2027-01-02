@@ -17,7 +17,10 @@ export function createV5ShowAsksRepo(pool) {
       const { rows } = await client.query(`SELECT count(*)::int AS n, count(*) FILTER (WHERE created_at>now()-interval '1 day')::int AS today FROM ${V5_SHOW_ASKS_TABLE} WHERE product_id=$1 AND subject_id=$2`, [productId, subjectId]);
       if (rows[0].n >= most || rows[0].today >= perDay) return { full: true };
       return { row: rowOf((await client.query(`INSERT INTO ${V5_SHOW_ASKS_TABLE}(product_id, ask_id, subject_id, kind, what) VALUES ($1, $2, $3, $4, $5) RETURNING *`, [productId, id, subjectId, kind, what])).rows[0]) };
-    })),
+    })).catch(error => {
+      if (error?.code === '23514' && error.constraint === 'lovetree_v5_show_asks_kind_check') return { missing: true };
+      throw error;
+    }),
     remove: ({ productId, subjectId, id }) => settled(async () => ({ removed: (await pool.query(`DELETE FROM ${V5_SHOW_ASKS_TABLE} WHERE product_id=$1 AND subject_id=$2 AND ask_id=$3`, [productId, subjectId, id])).rowCount > 0 })),
     all: ({ productId, state, limit }) => settled(async () => ({
       rows: (await pool.query(`SELECT * FROM ${V5_SHOW_ASKS_TABLE} WHERE product_id=$1 AND state=$2 ORDER BY created_at DESC, ask_id LIMIT $3`, [productId, state, limit])).rows.map(rowOf)

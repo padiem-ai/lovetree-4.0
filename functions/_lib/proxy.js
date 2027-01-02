@@ -204,6 +204,7 @@ const ALLOWED = new Map([
   ['/api/v5/next-votes', new Set(['GET', 'PUT'])],
   ['/api/v5/pals', new Set(['GET', 'PUT'])],
   ['/api/v5/stars', new Set(['GET', 'PUT'])],
+  ['/api/v5/tips', new Set(['POST'])],
   ['/api/v5/show-asks', new Set(['GET', 'POST'])],
   ['/api/v5/fan-seats', new Set(['GET', 'POST'])],
   ['/api/v5/stops', new Set(['GET'])],
