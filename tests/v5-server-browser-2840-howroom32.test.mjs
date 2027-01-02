@@ -16,8 +16,11 @@ async function setup(browser,origin,{width,theme,calm,member=false}){
  await dev.go('/v51/play');
  await until(p,()=>typeof Arcade==='object'&&typeof Packs51==='object');
  await p.locator('#plBody [data-game=talk]').click();
+ // 회원은 들어갈 때 방을 만드는 요청이 나간다. 느린 곳에서도 그 요청이 끝난 뒤에 넘어간다
+ const room=member?p.waitForResponse((r)=>r.request().method()==='POST'&&new URL(r.url()).pathname==='/api/v5/rooms',{timeout:20000}):null;
  await board(p).locator('.tkBox [data-k=bts]').click();
  await board(p).locator('.stTools').waitFor();
+ if(room)await room;
  await p.waitForTimeout(700);
  if(await p.locator('#arcade .gtour .gskip').isVisible())await p.locator('#arcade .gtour .gskip').click();
  if(width<761)await board(p).locator('.more9').click();
