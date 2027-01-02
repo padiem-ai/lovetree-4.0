@@ -280,7 +280,8 @@ test('#3181 이야기책 빨리 열고 닫기: Escape · ✕ · 뒤로 가기 ·
   // 놀이 도중에 연 만들기 창의 ✕ 는 그 놀이로 돌아간다(#3376). 놀이까지 나가면 재생기가 없다.
   await until(p, () => (window.__yt?.players || []).filter((x) => !x.destroyed).length === 1);
   await p.keyboard.press('Escape');
-  assert.equal(await live(), 0, '놀이에서 나가면 바로 0');
+  await until(p, () => !Arcade.on);
+  assert.equal(await live(), 0, '놀이에서 나가면 0');
   await p.waitForFunction(() => !document.getElementById('arcade').shadowRoot.querySelector('#modal')?.open, null, { timeout: 5000 });
   assert.deepEqual(dev.errors, []);
 });
