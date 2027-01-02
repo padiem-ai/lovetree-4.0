@@ -52,3 +52,34 @@ test('#3376 댓글·댓글 고치기·트리 이름이 실제로 막히고, 까�
   assert.deepEqual(w.a.errors, []);
   await w.a.ctx.close();
 });
+
+test('#3376 댓글 고치기·별명이 막히고, 고쳐 보내면 저장된다', opts, async (t) => {
+  const { reelWorld, openReel, THEIRS } = await import('./helpers/v51-reel11.mjs');
+  const w = await reelWorld(t, chromium, { width: 1366 }), { p } = w.a;
+  await openReel(w.a, '/v51/reel', THEIRS[0].momentKey);
+  await p.waitForFunction(() => !!Reel.now, null, { timeout: 20000 });
+  const out = await p.evaluate(async () => {
+    window.__post = 0; window.__toasts = [];
+    const f = window.fetch; window.fetch = function (u, o) { if (/(\/comments\/|account\/handle)/.test(String(u)) && (o?.method || 'GET') !== 'GET') window.__post += 1; return f.apply(this, arguments); };
+    const was = LT.toast; LT.toast = function (m) { window.__toasts.push(String(m)); return was.apply(this, arguments); };
+    const x = Reel.now, key = x.t.key, mk = x.m.momentKey;
+    const first = await account.comment(key, mk, '처음 글').then((r) => r, () => null);
+    window.__post = 0; window.__toasts = [];
+    const editBad = first?.id ? await account.editComment(key, mk, first.id, '시발 진짜').then(() => 'saved', (e) => 'blocked:' + !!e?.manners) : 'no-id';
+    await new Promise((r) => setTimeout(r, 250));
+    const afterBad = { post: window.__post, toasts: window.__toasts.length };
+    const editGood = first?.id ? await account.editComment(key, mk, first.id, '고쳐 쓴 글').then((r) => 'saved:' + (r?.text === '고쳐 쓴 글'), (e) => 'err:' + e?.message) : 'no-id';
+    window.__post = 0; window.__toasts = [];
+    const nickBad = await account.setHandle('시발별명').then(() => 'saved', (e) => 'blocked:' + !!e?.manners);
+    await new Promise((r) => setTimeout(r, 250));
+    const afterNick = { post: window.__post, toasts: window.__toasts.length };
+    return { editBad, afterBad, editGood, nickBad, afterNick };
+  });
+  assert.equal(out.editBad, 'blocked:true', '댓글 고치기도 막힌다');
+  assert.deepEqual(out.afterBad, { post: 0, toasts: 1 }, '고치기가 막히면 요청 0건, 알림 1개');
+  assert.equal(out.editGood, 'saved:true', '고쳐 보내면 저장된다');
+  assert.equal(out.nickBad, 'blocked:true', '별명도 막힌다');
+  assert.deepEqual(out.afterNick, { post: 0, toasts: 1 }, '별명이 막히면 요청 0건, 알림 1개');
+  assert.deepEqual(w.a.errors, []);
+  await w.a.ctx.close();
+});
