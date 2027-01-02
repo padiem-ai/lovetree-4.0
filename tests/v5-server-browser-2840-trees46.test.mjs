@@ -147,6 +147,10 @@ test('#3135 모양의 축하 그림은 상세 자료가 온 뒤에도 마지막 
         if (leave) { await p.locator('#menu [data-do=games]').tap(); await p.waitForURL('**/v51/play'); }
         if (action === '교체') await tile(2).locator('button').tap();
         gate.resolve();
+        // 자료가 온 뒤 무엇이 열리고 무엇이 알려지는지 실제로 나타날 때까지 기다린 뒤에 본다
+        if (!leave && !fail) await p.waitForFunction(() => document.getElementById('cheer').open === true, null, { timeout: 8000 });
+        else if (!leave) await p.waitForFunction(() => !!document.querySelector('#toast:popover-open')?.textContent.includes(T('listLoadFailed')), null, { timeout: 8000 });
+        else await p.waitForTimeout(500);      // 열리면 안 되는 경우: 늦게 열리는 것을 놓치지 않게 잠깐 둔다
         const result = await p.evaluate(async url => {
           const failed = await import(url).then(() => false, () => true);
           await new Promise(requestAnimationFrame);

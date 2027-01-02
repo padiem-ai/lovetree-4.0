@@ -116,11 +116,12 @@ test('#3376 answer39 넓은 화면 소리 단추: 소리 없이 시작할 때만
     await dev.go('/v51/');
     await dev.go('/v51/tree?t=' + encodeURIComponent(shareId));
     await until(p, (id) => typeof TreePage === 'object' && !!TreePage.tree && TreePage.tree.key === id, shareId, 20000);
-    if (width === 1366) await until(p, () => TreePage.playing && TreePage.quiet === true, null, 10000);
-    else { await press51(p, '#seePlay'); await until(p, () => TreePage.playing, null, 10000); }
+    await p.waitForTimeout(3200); assert.equal(await p.evaluate(() => TreePage.playing), false, width + ' 남의 트리는 누르기를 기다린다');
+    await press51(p, '#seeStill'); await until(p, () => TreePage.playing && TreePage.quiet === false, null, 10000);
     if (width === 1366) {
-      const sound = p.locator('#seeSound'); await sound.waitFor({ state: 'visible' });
-      assert.equal((await sound.innerText()).trim(), '소리 켜기', width + ' 소리 없이 시작하면 [소리 켜기]가 보인다');
+      const sound = p.locator('#seeSound'); assert.equal(await sound.isVisible(), false, width + ' 소리와 함께 시작하면 단추는 없다');
+      await p.locator('#tdMore').click(); await p.locator('#tdMenu [role=menuitem]', { hasText: '소리 끄기' }).click(); await until(p, () => TreePage.quiet === true); await sound.waitFor({ state: 'visible' });
+      assert.equal((await sound.innerText()).trim(), '소리 켜기', width + ' 소리를 끄면 [소리 켜기]가 보인다');
       await press51(p, '#seeSound'); await until(p, () => TreePage.quiet === false);
       assert.equal(await sound.isVisible(), false, width + ' 소리가 켜지면 소리 단추가 사라진다');
       await p.locator('#tdMore').click(); const off = p.locator('#tdMenu [role=menuitem]', { hasText: '소리 끄기' }); await off.waitFor(); await off.click();

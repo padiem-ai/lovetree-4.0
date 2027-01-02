@@ -145,11 +145,17 @@ test('#3181 달력: 좁은 칸은 단추로 날짜 달력과 뜯는 달력을 �
   { const d6 = await device(browser, server.origin, { width: 390 }), p6 = d6.p, k6 = await save(p6, 'calendar', MS(4, { at: Date.UTC(2027, 0, 15, 3) }));
     await up(d6, '/v51/tree?t=' + k6); await lp(p6, '.calMonth').waitFor();
     const seen = () => p6.evaluate(() => { const el = document.getElementById('treeShape').lime.el, on = (s) => { const e = el.querySelector(s); return !!e && e.getClientRects().length > 0; }; return [on('.pad'), on('.cmGrid'), on('.calSwap')]; });
+    // 자리를 재서 하나만 남기는 일이 .calMonth 가 보인 뒤에 일어난다. 단추가 날 때까지 기다린 다음에 본다
+    await lp(p6, '.calSwap').waitFor({ timeout: 8000 });
     assert.deepEqual(await seen(), [true, false, true], '여섯 줄인 달은 뜯는 달력만 보인다');
     assert.equal(await lp(p6, '.calSwap').textContent(), '날짜 달력', '바꿔 보는 단추가 있다');
-    await lp(p6, '.calSwap').click(); assert.deepEqual(await seen(), [false, true, true], '누르면 날짜 달력만 보인다');
+    await lp(p6, '.calSwap').click();
+    await p6.waitForFunction(() => { const el = document.getElementById('treeShape').lime.el, on = (s) => { const e = el.querySelector(s); return !!e && e.getClientRects().length > 0; }; return !on('.pad') && on('.cmGrid'); }, null, { timeout: 8000 });
+    assert.deepEqual(await seen(), [false, true, true], '누르면 날짜 달력만 보인다');
     assert.equal(await lp(p6, '.calSwap').textContent(), '뜯는 달력');
-    await lp(p6, '.calSwap').click(); assert.deepEqual(await seen(), [true, false, true], '다시 누르면 뜯는 달력으로 돌아온다');
+    await lp(p6, '.calSwap').click();
+    await p6.waitForFunction(() => { const el = document.getElementById('treeShape').lime.el, on = (s) => { const e = el.querySelector(s); return !!e && e.getClientRects().length > 0; }; return on('.pad') && !on('.cmGrid'); }, null, { timeout: 8000 });
+    assert.deepEqual(await seen(), [true, false, true], '다시 누르면 뜯는 달력으로 돌아온다');
     await d6.ctx.close(); }
   for (const width of [360, 390, 1366]) {
     const dev = await device(browser, server.origin, { width }), { p } = dev, key = await save(p, 'calendar', MS(4, { at: Date.UTC(2026, 11, 15, 3) })); await up(dev, '/v51/tree?t=' + key); await lp(p, '.calMonth').waitFor();
@@ -271,7 +277,11 @@ test('#3181 이야기책 빨리 열고 닫기: Escape · ✕ · 뒤로 가기 ·
   await p.evaluate(() => document.querySelector('#cutEdit .cutHost').shadowRoot.querySelector('.xb').click());
   assert.equal(await live(), 0, '가위를 닫으면 바로 0');
   await p.evaluate(() => document.getElementById('arcade').shadowRoot.querySelector('.exit').click());
-  assert.equal(await live(), 0, '직접 만들기에서 나가면 바로 0');
+  // 놀이 도중에 연 만들기 창의 ✕ 는 그 놀이로 돌아간다(#3376). 놀이까지 나가면 재생기가 없다.
+  await until(p, () => (window.__yt?.players || []).filter((x) => !x.destroyed).length === 1);
+  await p.keyboard.press('Escape');
+  await until(p, () => !Arcade.on);
+  assert.equal(await live(), 0, '놀이에서 나가면 0');
   await p.waitForFunction(() => !document.getElementById('arcade').shadowRoot.querySelector('#modal')?.open, null, { timeout: 5000 });
   assert.deepEqual(dev.errors, []);
 });

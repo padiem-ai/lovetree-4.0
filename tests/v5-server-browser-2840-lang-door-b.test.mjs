@@ -745,7 +745,7 @@ test('#3063 묶음 2: 누름 칸 44px와 글자 대비 4.5:1 — 담기 트리 �
         const m = await pw.evaluate(([hex, theme, path]) => {
           document.documentElement.dataset.theme = theme;
           document.documentElement.style.setProperty('--brand', hex);
-          const sel = path.includes('moments') ? '#mmChips .chips11 button' : '#trTools .chips11 button';
+          const sel = path.includes('moments') ? '#mmChips [data-k]' : '#trTools .chips11 button';
           const btns = [...document.querySelectorAll(sel)];
           const cs = (b) => getComputedStyle(b);
           const on = btns.find((b) => b.getAttribute('aria-pressed') === 'true'), off = btns.find((b) => b.getAttribute('aria-pressed') === 'false');

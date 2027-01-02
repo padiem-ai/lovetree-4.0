@@ -157,6 +157,7 @@ test('#3376(tag) 지우면 추천에서 빠진다: 취향 창 · 설정 지우�
   assert.ok((await p.evaluate(() => Taste.keys())).includes('p:karina'));
   // 칩에도 본 기록의 사람이 나온다
   await dev.go('/v51/moments');
+  await p.locator('#mmChips [data-g=who]').click({ timeout: 20000 });
   await p.locator('#mmChips [data-k="p:karina"]').waitFor({ state: 'visible', timeout: 20000 });
   // 1) 취향 창의 [본 기록 지우기]
   await p.evaluate(() => Taste.open());

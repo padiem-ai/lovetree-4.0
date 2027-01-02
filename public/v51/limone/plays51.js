@@ -101,11 +101,8 @@ hooks.whothis=(k,r)=>{
   k.hold(r);k.pop('<div class="askBox"><span class="friend">'+lemon(pal.idx)+'</span><h2 id="dialogTitle">'+esc(T('whoIsThis'))+'</h2><div class="answers here"><button class="main askPlay" aria-label="'+esc(T('play2'))+'"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.500v13l11-6.500Z" fill="currentColor"/></svg></button></div></div>','round asking plain712');
   $('.askPlay').onclick=()=>watch(list()[0])
  }
- // 내 발견 올리기: 담기 창에서 순간 하나를 받아 올리기 창으로 간다. 올리기는 계정이 있어야 한다.
- function post(){
-  if(!Store.nick){k.shut();return LT.login()}
-  k.write(m=>k.publish(m),()=>pick?lobby():reveal(at))
- }
+ // 내 발견 올리기: 만들기 창(make51.js)을 연다(디자인 11판).
+ function post(){Arcade.make('whothis')}
  const step=(x,d)=>{const on=list();return on[on.findIndex(y=>same(y,x))+d]||null};
  function show(x,say,tail,list_){
   const on=list_.filter(Boolean),sc=k.stage(r,{m:x.m,at:0,fixed:true,pause:false,say,tail,answers:on.map(([key,text,,main,name])=>'<button data-do="'+key+'"'+(main?' class="main"':'')+(name?' aria-label="'+esc(name)+'"':'')+'>'+esc(text)+'</button>').join('')});

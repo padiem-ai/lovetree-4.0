@@ -487,9 +487,10 @@ export function setup(a) {
     paintTop(); paintOrder(); paintBar(); face(); lower(); if (lie) paintLie(); zoom.hidden = !canZoom();
     requestAnimationFrame(inShape); if (mode === 'story') { if (seenAt !== a.at || stand.hidden) requestAnimationFrame(() => requestAnimationFrame(follow)); } place();
   }
-  // 남의 트리는 전체를 먼저 보여 준 뒤 저절로 첫 순간으로 다가간다. 그 전에 손을 대면 기다린다. 모양 안에서 트는 것은 열면 바로 소리 없이 돈다
+  // 남의 트리는 누를 때까지 기다린다. 기억조각상·영상 벽과 내 트리의 모양 안 재생은 전처럼 소리 없이 시작한다.
   function greet(id) {
     setTimeout(() => { if (mode === 'tree' && idOf() === id && readLocal('walk.ph.tree') !== '1') guide(); }, 1200);
+    if (!own() && tree().key && !tree().shelf && !tree().mix && !tree().play && (!now()?.kind || now().kind === 'youtube') && !['statue', 'wall'].includes(kind())) return;
     const okay = () => idOf() === id && mode === 'tree' && !lie && !page.hidden && !document.hidden && !a.screen.on && !a.autoOff() && !now()?.out && !Detail.open && !sheet && !document.querySelector('dialog[open],#shapeMenu:not([hidden]),#momentMenu:not([hidden])');
     if (CAST.has(kind()) || kind() === 'wall') { setTimeout(() => { if (okay() && (kind() === 'wall' || spotOf()) && (kind() !== 'shelf' || readLocal('auto') !== '0')) a.glide(); }, 400); return; }
     if (own() || tree().mix || !cine() || kind() === 'wall' || tree().moments.length < 2) return; const go1 = () => { if (document.querySelector('.ltWalk')) { touched = false; setTimeout(go1, 500); return; } if (!touched && okay()) a.glide(); }; setTimeout(go1, 2300);
