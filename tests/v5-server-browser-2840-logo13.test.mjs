@@ -77,7 +77,7 @@ test('다른 화면이나 공유 주소로 바로 들어오면, 또는 [들어�
   assert.deepEqual([await hello(p).count(), await p.locator('#boot').isVisible()], [0, false], '저장을 못 써도 홈이 열린다');
 });
 
-test('불러오기 로고는 2초를 넘을 때만 나오고, 다 불러오면 없어지며 움직임도 멈춘다. 모양 셋은 번갈아 나온다', OPT, async (t) => {
+test('불러오기 로고는 2초를 넘을 때만 나오고, 다 불러오면 없어지며 움직임도 멈춘다. 확정한 두 모양이 번갈아 나온다', OPT, async (t) => {
   const x = await start(t);
   for (const width of [1366, 390]) {
     // 첫 문서를 받는 동안
@@ -107,7 +107,8 @@ test('불러오기 로고는 2초를 넘을 때만 나오고, 다 불러오면 �
       assert.equal(await p.locator('#logoHold .llDots').isVisible(), false);
       shapes.push(await p.locator('#logoHold .llLogo').getAttribute('data-shape'));
     }
-    assert.deepEqual([...shapes].sort(), ['over', 'tall', 'wide'], width + ': 셋이 번갈아 ' + shapes);
+    assert.deepEqual([...new Set(shapes)].sort(), ['over', 'tall'], width + ': 확정한 둘만 ' + shapes);
+    assert.ok(shapes[0] !== shapes[1] && shapes[0] === shapes[2], width + ': 번갈아 ' + shapes);
     await p.evaluate(() => { window.__logo = document.querySelector('#logoHold .llLogo'); document.getElementById('logoHold').remove(); });
     await p.waitForTimeout(100);
     const b = await at(); await p.waitForTimeout(300);
