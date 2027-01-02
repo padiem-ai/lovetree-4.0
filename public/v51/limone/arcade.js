@@ -18,6 +18,7 @@ import {keeper,mood,lemon} from './pals51.js';
 import {rounds} from './rounds.js';
 import {PW} from './play-words.js';
 import {rests} from './resting.js';
+export {rests};
 export const catalog=new Map();
 // 파일 사이는 기다릴 필요가 없다. 적용 순서는 응답 순서가 아니라 아래 목록 순서다.
 const [games,land,playSheet,...NEW]=await Promise.all([
