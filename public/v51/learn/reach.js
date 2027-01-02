@@ -16,8 +16,8 @@ export const vis = (q) => all(q).find(show) || null;
 export const text = (n) => n.textContent.trim(), said = (n) => (n.ariaLabel || '') + text(n);
 export const textish = (q, t) => () => all(q).find((n) => show(n) && text(n).startsWith(t));
 export const textOf = (q, t) => () => all(q).find((n) => show(n) && text(n) === t);
-// 볼 때마다 다른 가수의 공연으로 보여 준다
-export const concert = () => { const l = all('#tkList .tk').filter((n) => show(n) && !/다시 입장/.test(text(n))), g = l.filter((n) => /\+\d/.test(text(n))), use = (g.length ? g : l).slice(0, 8); return use[get('turn', 0) % Math.max(1, use.length)] || vis('#tkList .tk'); };
+// 볼 때마다 다른 가수의 공연으로 보여 준다. 티켓의 속은 가까이 와야 그려지므로 글이 아니라 공연 자료로 고른다
+export const concert = () => { const S = window.VIPL9?.shows() || [], l = all('#tkList .tk').map((n, i) => [n, S[i]]).filter(([n, w]) => w && show(n) && !window.VTicket?.has(w.key)), g = l.filter(([, w]) => w.list.filter((x) => x.자리 !== '전체').length > 4), use = (g.length ? g : l).slice(0, 8).map(([n]) => n); return use[get('turn', 0) % Math.max(1, use.length)] || vis('#tkList .tk'); };
 export const turn = () => put('turn', (get('turn', 0) + 1) % 997);
 export const again = (ok, ms = 9000) => (n) => { const t = performance.now(), f = () => { if (ok() || performance.now() - t > ms) return; n.click(); setTimeout(f, 650); }; f(); };
 export const fill = (n, v) => { Object.getOwnPropertyDescriptor(n.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype, 'value').set.call(n, v); n.dispatchEvent(new Event('input', { bubbles: true })); };
