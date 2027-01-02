@@ -40,9 +40,10 @@ for (const width of [1366, 390]) {
       const before = await now(p);
       await press(board(p).locator('#alter'));
       await p.locator('#arcade #panel :is(.makeTop,.rmBox)').waitFor();
-      assert.equal((await now(p)).shown, 0, id + ' 만들기 창 아래에 보이는 재생기가 없다');
+      assert.deepEqual([(await now(p)).shown, await live(p)], [0, 0], id + ' 만들기 창 뒤에 재생기가 없다');
       await board(p).locator('.exit').click();
       await board(p).locator('.staged').waitFor();
+      if (before.shown) await until(p, () => !!document.getElementById('arcade').shadowRoot.querySelector('#panel .staged iframe'));
       assert.deepEqual(await now(p), before, id + ' 같은 판 · 같은 차례');
       await p.keyboard.press('Escape'); await until(p, () => !Arcade.on);
       assert.equal(await live(p), 0, id + ' 놀이를 나가면 재생기가 없다');

@@ -71,22 +71,23 @@ function raise(style){
 function halt(){closeRoomHow(false);bye();clearInterval(poll);++scene;hook=null;film?.drop();film=null;shown='';set?.stop();set=null;makePlayer.cool?.();hooks.remakeStop?.()}
 const shutButton='<button class="circle exit" aria-label="'+T('close')+'">'+icon('close')+'</button>';
 // 놀이 도중에 연 만들기 창: 하던 판은 숨긴 채 그대로 두고 새 판을 위에 세운다. ✕ 를 누르면 점수와 차례까지 그대로 돌아온다.
+// 재생기는 남기지 않는다. 돌아올 때 하던 장면을 다시 만든다.
 function aside(){
- closeRoomHow(false);const playing=!!film?.playing();film?.pause();
- under={panel,film,shown,set,hook,now,scene,playing,style:modal.className,top:modal.scrollTop,focus:root.activeElement};
+ closeRoomHow(false);const clip=film?.clip||null;film?.drop();
+ under={panel,clip,shown,set,hook,now,scene,style:modal.className,top:modal.scrollTop,focus:root.activeElement};
  film=null;shown='';set=null;
  const next=document.createElement('div');next.id='panel';next.tabIndex=-1;panel.removeAttribute('id');panel.hidden=true;panel.before(next);panel=next
 }
 function comeBack(){
- const u=under;under=null;halt();panel.remove();({panel,film,shown,set,hook,now,scene}=u);panel.id='panel';panel.hidden=false;raise(u.style);modal.scrollTop=u.top;
- if(u.playing){film?.resume();updateFilmPlay()}
+ const u=under;under=null;halt();panel.remove();({panel,shown,set,hook,now,scene}=u);panel.id='panel';panel.hidden=false;raise(u.style);modal.scrollTop=u.top;
+ if(u.clip&&set){film=makePlayer(set.film,acts(set.film));film.play(u.clip);updateFilmPlay()}
  (u.focus?.isConnected?u.focus:$('.exit'))?.focus({preventScroll:true})
 }
-// 만들기 창에서 다른 판으로 넘어가거나 놀이를 나가면 숨겨 둔 판과 재생기를 없앤다.
-function discard(){if(!under)return;const u=under;under=null;u.film?.drop();u.set?.stop();u.panel.remove()}
+// 만들기 창에서 다른 판으로 넘어가거나 놀이를 나가면 숨겨 둔 판을 없앤다.
+function discard(){if(!under)return;const u=under;under=null;u.set?.stop();u.panel.remove()}
 function pop(content,style=''){
- const making=/\b(makery|remake)\b/.test(style);
- if(under&&!making)discard();else if(making&&!under&&!inRoom&&modal.open&&panel.childElementCount)aside();
+ const make=/\b(makery|remake)\b/,making=make.test(style);
+ if(under&&!making)discard();else if(making&&!under&&!inRoom&&modal.open&&panel.childElementCount&&!make.test(modal.className))aside();
  const room=inRoom;inRoom='';halt();inRoom=room;panel.innerHTML=shutButton+content;$('.exit').onclick=leave;raise(style);modal.scrollTop=0
 }
 const still=m=>'<a href="https://www.youtube.com/watch?v='+m.id+'&amp;t='+Math.floor(m.start)+'s" target="_blank" rel="noopener noreferrer" aria-label="'+T('original')+'">'+photo(m,true)+'</a>';
@@ -101,6 +102,11 @@ function blip(f=660){try{ear??=new AudioContext;ear.resume();const o=ear.createO
 const acts=slot=>({quiet:()=>!sound,focusBack:()=>$('#filmPlay')||$('.exit'),state(){updateFilmPlay()},tick(t){updateFilmPlay();const c=film?.clip;if(!c||!c.end)return;const v=(t-c.start)/Math.max(.1,c.end-c.start);set?.tick(v,t);hook?.tick?.(v,t)},end(){film?.pause();hook?.end?.()},
  fail(){const m=film?.clip;if(!m)return;film.drop();film=null;slot.innerHTML=still(m);shown='';updateFilmPlay();if(blocked(m))return;const mark=scene,end=hook?.end;if(end)setTimeout(()=>{if(modal.open&&scene===mark&&hook?.end===end)end()},2200)}});
 // 배경 고르기가 재생기를 덮는 폭(768 등)에서는 아래 단추 줄 위로 내려 연다. 재생기 위에는 아무것도 올리지 않는다.
+// [내 공간에 심기]가 생겨 도구 줄이 두 줄이 되면 아래에 고정한 창이 [배경]을 덮는다. 그때는 단추 위로 올린다.
+function clearButton(box){
+ const a=box.getBoundingClientRect(),b=$('#mood').getBoundingClientRect();if(a.bottom<=b.top||a.top>=b.bottom)return;
+ box.classList.add('low');box.style.setProperty('--low',Math.round(innerHeight-b.top+6)+'px')
+}
 function clearFilm(box){
  box.classList.remove('low');const a=box.getBoundingClientRect(),b=set.film.getBoundingClientRect();if(set.el.classList.contains('nofilm')||a.right<=b.left||a.left>=b.right||a.bottom<=b.top||a.top>=b.bottom)return;
  box.classList.add('low');box.style.setProperty('--low',Math.round(innerHeight-$('.after').getBoundingClientRect().top+4)+'px')
@@ -133,9 +139,9 @@ function stage(r,{m=null,at=r.at,label='',say,tail='',answers='',extra='',fixed=
  Astra84.bindGuide($('.bar .guide'),b);
  if($('#alter'))$('#alter').onclick=()=>{if(r.pack)hooks.remakeFrom(r);else make(g.id,r.rows)};
  const how=$('.howTo');if(how)how.onclick=()=>openGuide(r.id);
- if($('#mood'))$('#mood').onclick=()=>{const v=$('.moods').hidden;$('.moods').hidden=!v;$('#mood').setAttribute('aria-expanded',String(v));if(v)clearFilm($('.moods'))};
+ if($('#mood'))$('#mood').onclick=()=>{const v=$('.moods').hidden;$('.moods').hidden=!v;$('#mood').setAttribute('aria-expanded',String(v));if(v){clearFilm($('.moods'));clearButton($('.moods'))}};
  const bindKeep=()=>{const b=$('.keepIt');if(b)b.onclick=()=>keep(r,b)};bindKeep();
- $$('[data-mood]').forEach(e=>e.onclick=()=>{r.genre=e.dataset.mood;if(!r.keep&&KEEP.includes(r.id)&&r.rows.length){r.keep=true;$('.stTools').insertAdjacentHTML('afterbegin',keepChip);bindKeep()}sc.set({genre:r.genre});shade();$$('[data-mood]').forEach(x=>x.setAttribute('aria-pressed',String(x===e)))});
+ $$('[data-mood]').forEach(e=>e.onclick=()=>{r.genre=e.dataset.mood;if(!r.keep&&KEEP.includes(r.id)&&r.rows.length){r.keep=true;$('.stTools').insertAdjacentHTML('afterbegin',keepChip);bindKeep()}sc.set({genre:r.genre});shade();if(!$('.moods').hidden){clearFilm($('.moods'));clearButton($('.moods'))}$$('[data-mood]').forEach(x=>x.setAttribute('aria-pressed',String(x===e)))});
  $('.after').innerHTML=ruleLine(r,label+'|'+at)+tail+(answers?'<div class="answers">'+answers+'</div>':'');
  sc.set({rows:r.deck||r.rows,turns:r.log||[],say:say===undefined?undefined:say?'<p>'+esc(say)+'</p>':'',data:r.data||null});
  sc.el.classList.toggle('nofilm',!m);if(!fixed)sc.go(at);reseat();
