@@ -2,7 +2,7 @@
 //   누구랑 놀까요?(기획사별로 고르기) → 놀이: 첫눈에 반한 사람은? · 말 놀이 둘 · 놀이 열두 장. 분야 화면은 칩 줄과 그 분야의 놀이만.
 //   예전 주소 /v51/door?p= · ?g= · ?who= · ?play= 와 새 주소의 같은 물음은 편(packs.js)과 놀이판이 그대로 연다.
 import {PACKS,WHO} from './packs-index.mjs';
-import {cards,cats,catName} from './playcard.js';
+import {cards,boxCards,cats,catName} from './playcard.js';
 import {PW,hasPack,packPicture} from './play-words.js';
 import {rests} from './resting.js';
 const {el,button}=LT,page=document.getElementById('plays'),chipRow=document.getElementById('plChips'),body=document.getElementById('plBody'),ENOUGH=5;
@@ -103,7 +103,7 @@ export function draw(){
    body.replaceChildren(lane('',catName(c),g));g.append(hi,...cards(c.ids));rail(g)
   }
   else{
-   const all=el('div','plCards');all.append(...(Lang.now==='ko'?tops():[]),...cards(cats.flatMap(x=>x.ids)));
+   const all=el('div','plCards');all.append(...(Lang.now==='ko'?tops():[]),...boxCards(cats.flatMap(x=>x.ids)));
    body.replaceChildren(...(hasPack('laugh')?[groups()]:[]),lane('plEvery',T('plays'),all))
   }
   page.scrollTop=0
