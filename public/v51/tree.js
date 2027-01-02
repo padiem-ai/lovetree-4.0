@@ -837,10 +837,16 @@ const TreePage=(()=>{
    nameBox.hidden=!v;$('treeName').hidden=v;$('nameGo').hidden=v||!tree?.mine||!!tree?.mix;
    if(v){nameBox.value=tree.name;nameBox.focus();nameBox.select()}
  }
+ let renaming=false;
  async function rename(){
-   if(nameBox.hidden)return;
-   const name=nameBox.value.replace(/\s+/g,' ').trim();naming(false);
-   if(!name||name===tree.name)return;
+   if(nameBox.hidden||renaming)return;
+   const name=nameBox.value.replace(/\s+/g,' ').trim();
+   if(!name||name===tree.name)return naming(false);
+   renaming=true;
+   const ok=await import('/v51/manners9.js').then(m=>m.gate('rename',{name})).catch(()=>true);
+   renaming=false;
+   if(!ok){naming(true);nameBox.value=name;return}
+   naming(false);
    tree.name=name;frame();shape();await change(key=>account.rename(key,name),d=>{d.name=name})
  }
  $('nameGo').innerHTML=icon('pen');
@@ -1359,6 +1365,7 @@ function commentHeadFor(r){
        drawSide();
      }catch(err){
        submit.disabled=false;
+       if(err?.manners)return;
        if(!isSanctionError(err)){const said=T(String(err?.message)==='503'?'saveUnsure':'pleaseTryAgain');talkNote(form,said);LT.toast(said)}
      }
    };

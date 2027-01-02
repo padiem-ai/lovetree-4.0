@@ -1007,7 +1007,9 @@ async function http(path,{method='GET',body,retry=true,first=true,headers={},sil
   return rows.map(c=>commentRow(c,shareId,p.momentKey));
  }
  let commentSlip=null;
+ const mn=async(m,d)=>{if(FIVE_ONE())await (await import('/v51/manners9.js')).guard(m,d)};
  async function comment(p){
+  await mn('comment',{text:String(p.text??'')});
   await ready();
   const shareId=await shareFor(p.treeKey);
   if(!shareId)throw fail(404);
@@ -1028,6 +1030,7 @@ async function http(path,{method='GET',body,retry=true,first=true,headers={},sil
   return commentRow({...row,mine:true,body:row.body??String(p.text??'')},shareId,p.momentKey);
  }
  async function editComment(p){
+  await mn('comment',{text:String(p.text??'')});
   await ready();
   const shareId=await shareFor(p.treeKey);
   if(!shareId)throw fail(404);
@@ -1966,7 +1969,7 @@ async function http(path,{method='GET',body,retry=true,first=true,headers={},sil
  async function discoverReact(id,kind,on){await ready();return await http('/api/v5/discoveries/'+encodeURIComponent(String(id??''))+'/reactions',{method:'POST',body:{kind:String(kind??''),on:on!==false}})}
  // 4.x 공개 아이디 — 공개 글이 처음 올라갈 때 없으면 같은 길(PUT /api/account/handle)로 만든다.
  async function handleInfo(){try{return await http('/api/account/handle')}catch{return null}}
- async function setHandle(value){await ready();return await http('/api/account/handle',{method:'PUT',body:{handle:String(value||'')}})}
+ async function setHandle(value){await mn('nick',{name:String(value||'')});await ready();return await http('/api/account/handle',{method:'PUT',body:{handle:String(value||'')}})}
  // ---------- #3115 기록을 지키는 화면(v51/care*.js): 4.1 문서를 그대로 읽고, 고친 칸만 바꾼다 ----------
  const inLine=work=>{const job=changing.then(work);changing=job.then(()=>{},()=>{});return job};
  const copyOf=v=>JSON.parse(JSON.stringify(v));
