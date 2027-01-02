@@ -50,6 +50,7 @@ export function handlerForPath(path) {
  if (p === '/api/v5/show-says' || p.startsWith('/api/v5/show-says/')) return 'v5Say';
  // #3376 작은 것들: 투표 · 단짝 · 즐겨찾기, 공연 요청, 직캠 추천(운영센터 확인 포함), 러비들이 멈춘 초.
  if (p === '/api/v5/next-votes' || p === '/api/v5/pals' || p === '/api/v5/stars') return 'v5Picks';
+ if (p === '/api/v5/tips') return 'v5Tip';
  if (p === '/api/v5/show-asks' || p.startsWith('/api/v5/show-asks/') || p === '/api/admin/show-asks') return 'v5Ask';
  if (p === '/api/v5/fan-seats' || p.startsWith('/api/v5/fan-seats/') || p === '/api/admin/fan-seats') return 'v5Seat';
  if (p === '/api/v5/stops') return 'v5Stops';

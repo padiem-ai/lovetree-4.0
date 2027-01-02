@@ -75,6 +75,8 @@ import { createV5ShowSaysRepo } from './db/v5-show-says-postgres.js';
 import { createV5ShowSayService, createV5ShowSayHandler } from './v5-show-say-service.js';
 import { createV5PicksRepo } from './db/v5-picks-postgres.js';
 import { createV5PicksService, createV5PicksHandler } from './v5-picks-service.js';
+import { createV5TipsRepo } from './db/v5-tips-postgres.js';
+import { createV5TipHandler, createV5TipService } from './v5-tip-service.js';
 import { createV5ShowAsksRepo } from './db/v5-show-asks-postgres.js';
 import { createV5ShowAskService, createV5ShowAskHandler } from './v5-show-ask-service.js';
 import { createV5FanSeatsRepo } from './db/v5-fan-seats-postgres.js';
@@ -610,6 +612,7 @@ const v5ShowSayHandler = createV5ShowSayHandler({
 // #3376 작은 것들. 멈춘 초는 새 표 없이 공개 순간 색인을 읽는다.
 const v5SmallOptions = { authenticate: guardedAuthenticate, productId: LOVETREE_PRODUCT_ID, rateLimiter, allowedOrigins: publicOrigins, clientIpTrusted: proxyProofTrusted };
 const v5PicksHandler = createV5PicksHandler({ ...v5SmallOptions, service: createV5PicksService({ repo: createV5PicksRepo(pool), gate: v5MemberGate, productId: LOVETREE_PRODUCT_ID }) });
+const v5TipHandler = createV5TipHandler({ ...v5SmallOptions, service: createV5TipService({ repo: createV5TipsRepo(pool), productId: LOVETREE_PRODUCT_ID, rateLimiter }) });
 const v5ShowAskHandler = createV5ShowAskHandler({ ...v5SmallOptions, service: createV5ShowAskService({ repo: createV5ShowAsksRepo(pool), handleRepo, admin, productId: LOVETREE_PRODUCT_ID }) });
 const v5FanSeatHandler = createV5FanSeatHandler({ ...v5SmallOptions, service: createV5FanSeatService({ repo: v5FanSeatsRepo, gate: v5MemberGate, report: v5PostReport, handleRepo, admin, productId: LOVETREE_PRODUCT_ID }) });
 // 내 편집과 방송국, 내 춤.
@@ -830,6 +833,7 @@ const handlers = {
   v5Story: (request) => v5StoryBookHandler(request),
   v5Say: (request) => v5ShowSayHandler(request),
   v5Picks: (request) => v5PicksHandler(request),
+  v5Tip: (request) => v5TipHandler(request),
   v5Ask: (request) => v5ShowAskHandler(request),
   v5Seat: (request) => v5FanSeatHandler(request),
   v5Stops: (request) => v5StopsHandler(request),

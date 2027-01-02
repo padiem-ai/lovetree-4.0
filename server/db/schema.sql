@@ -1924,7 +1924,7 @@ CREATE TABLE IF NOT EXISTS lovetree_v5_show_asks (
     FOREIGN KEY (product_id, subject_id)
     REFERENCES lovetree_workspaces (product_id, subject_id) ON DELETE CASCADE,
   CONSTRAINT lovetree_v5_show_asks_id_check CHECK (ask_id ~ '^ak\.[A-Za-z0-9_-]{24}$'),
-  CONSTRAINT lovetree_v5_show_asks_kind_check CHECK (kind IN ('open', 'sync')),
+  CONSTRAINT lovetree_v5_show_asks_kind_check CHECK (kind IN ('open', 'sync', 'cover', 'play')),
   CONSTRAINT lovetree_v5_show_asks_what_len CHECK (char_length(what) BETWEEN 2 AND 200),
   CONSTRAINT lovetree_v5_show_asks_state_check CHECK (state IN ('wait', 'ok'))
 );
@@ -1932,6 +1932,21 @@ CREATE INDEX IF NOT EXISTS lovetree_v5_show_asks_state_idx
   ON lovetree_v5_show_asks (product_id, state, created_at DESC);
 COMMENT ON TABLE lovetree_v5_show_asks IS
   'LoveTree 5.1 show requests to the operators (#3376). Seen by the sender and operators only. Deleted with the account.';
+
+CREATE TABLE IF NOT EXISTS lovetree_v5_tips (
+  product_id text NOT NULL,
+  tip_id text NOT NULL,
+  ref text NOT NULL,
+  kind text NOT NULL,
+  text text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (product_id, tip_id),
+  CHECK (tip_id ~ '^tp\.[A-Za-z0-9_-]{24}$'),
+  CHECK (kind IN ('who', 'word', 'dead', 'etc', 'want')),
+  CHECK (char_length(ref) <= 60 AND (kind = 'want' OR char_length(ref) > 0)),
+  CHECK (char_length(text) <= 200 AND (kind NOT IN ('etc','want') OR char_length(text) > 0))
+);
+COMMENT ON TABLE lovetree_v5_tips IS '놀이 제보: 보낸 사람과 기기를 연결하지 않는다';
 
 CREATE TABLE IF NOT EXISTS lovetree_v5_fan_seats (
   product_id text NOT NULL,

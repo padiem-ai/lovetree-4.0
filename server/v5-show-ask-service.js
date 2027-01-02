@@ -18,7 +18,7 @@ export function createV5ShowAskService({ repo, handleRepo = null, admin = null, 
     },
     async add({ subjectId, body }) {
       const { kind, what } = onlyKeys(body, ['kind', 'what'], 'invalid_ask'), text = cleanText(what, V5_ASK_LIMITS.text, { code: 'invalid_ask', what: '요청' });
-      if (!['open', 'sync'].includes(kind) || text.length < 2) throw new ApiError(400, 'invalid_ask', '요청을 확인해 주세요.');
+      if (!['open', 'sync', 'cover', 'play'].includes(kind) || text.length < 2) throw new ApiError(400, 'invalid_ask', '요청을 확인해 주세요.');
       const got = await repo.add({ productId, id: makeId(), subjectId, kind, what: text, perDay: V5_ASK_LIMITS.perDay, most: V5_ASK_LIMITS.perMember });
       if (got.missing) throw unavailable();
       if (got.noWorkspace) throw workspaceRequired();
