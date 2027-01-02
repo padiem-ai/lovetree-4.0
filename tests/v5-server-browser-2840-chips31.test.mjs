@@ -125,9 +125,9 @@ test('#3376 큰 갈래: 누르면 아래 줄이 그 갈래 칩으로 바뀌고, 
       assert.deepEqual(now.on, [now.row[0]], width + ' ' + g + ' 첫 칩이 골라진다');
       assert.equal(now.top, first.top, width + ' ' + g + ' 줄 위 자리');
       assert.equal(now.tall, first.tall, width + ' ' + g + ' 줄 높이');
-      if (g === 'work') await p.locator('.hall12 .h12b button[title]').first().waitFor(); else assert.ok((await cells(p)).length > 0, width + ' ' + g + ' 영상이 있다');
+      if (g === 'work') await p.locator('.hall12 .h12b button[title]').first().waitFor(); else if(g==='song'){await p.locator('.music12 .muGrid button[title]').first().waitFor();assert.deepEqual(now.row.slice(0,2),['stage9','song9']);} else assert.ok((await cells(p)).length > 0, width + ' ' + g + ' 영상이 있다');
       // 이번에 만들지 않은 칩(드라마 · 영화 · AI 드라마 · 가수 무대 · 노래 순위 · 여러 가수)은 보이지 않는다
-      assert.ok(!now.row.some((k) => /^(bl9|stage9|song9|many9)$/.test(k)), width + ' 안 되는 칩 없음: ' + now.row);
+      assert.ok(!now.row.some((k) => /^(bl9|many9)$/.test(k)), width + ' 안 되는 칩 없음: ' + now.row);
       seen[g] = now;
     }
     assert.equal(seen.who.row[0], 'g:who'); assert.equal(seen.fun.row[0], 'g:fun');
