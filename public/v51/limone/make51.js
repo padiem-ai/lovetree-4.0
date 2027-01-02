@@ -11,7 +11,7 @@ import Guide from '/v5/limone/guide.js';
 const css=await sheet('/v51/limone/make51.css'),root=document.getElementById('arcade').shadowRoot;
 // 놀이판은 창마다 옷을 갈아입는다. 지금 옷 위에 이 파일의 것을 한 번만 더한다. 하던 놀이의 안내가 떠 있으면 거둔다.
 export const dressed=()=>{Guide.close();if(!root.adoptedStyleSheets.includes(css))root.adoptedStyleSheets=[...root.adoptedStyleSheets,css]};
-const DRAFT='lt72.make51',LEAD={cup:2},CAP={whothis:3,cup:16,past:8,kin:8,first:1,relay:6,laugh:8,binge:10,v:10},ONE=['first','stop'],PAIR=['duo','duel','talk'];
+const DRAFT='lt72.make51',LEAD={cup:2},CAP={whothis:3,cup:16,past:8,kin:8,first:1,relay:6,laugh:8,binge:10,v:10},ONE=['first','stop'],PAIR=['duo','duel'];
 const HINT={yeo:['byChance','search','onceMore','saved2','rewatch','inTheEnd']};
 const official=id=>{const a=boards[catalog.get(id).board],k=LEAD[id]||0;return moments(k?[...a.slice(k),...a.slice(0,k)]:a)};
 const quizOf=m=>m.quiz||(m.q&&m.answer>=0?{q:m.q[0]||'',right:m.opts[0][m.answer],wrong:m.opts[0][1-m.answer]}:null);
@@ -121,7 +121,8 @@ function open(id,from=null){
   const try_=$('.try');b.disabled=try_.disabled=true;$('.makeWarn').textContent=T('mk_saving');
   try{
    const t=tree(),p=t.play;st.key||=(await account.save(t)).key;st.clientKey||='made-'+st.key.slice(0,50);hold();const key=st.key;
-   await account.savePlayFull({clientKey:st.clientKey,treeId:key,game:id,version:p.version,mode:'solo',result:p.result,custom:true,made:true,sourceKind:'made',visibility:'link',who:st.who,say:st.say,...(p.data?{data:p.data}:{})});
+   // 러비톡은 방에서 하는 놀이라 서버에 혼자 한 판의 기록 자리가 없다. 트리만 심는다.
+   if(id!=='talk')await account.savePlayFull({clientKey:st.clientKey,treeId:key,game:id,version:p.version,mode:'solo',result:p.result,custom:true,made:true,sourceKind:'made',visibility:'link',who:st.who,say:st.say,...(p.data?{data:p.data}:{})});
    await Store.load();drop();hooks.kit.shut();LT.swap('/tree?t='+key);LT.toast(T('treeMade1'));
    if(quiz||lone){for(let i=0;i<60&&TreePage.tree?.key!==key;i++)await new Promise(r=>setTimeout(r,100));if(TreePage.tree?.key===key)void Share.open(TreePage.tree)}
   }catch(e){if(b.isConnected){b.disabled=try_.disabled=false;$('.makeWarn').textContent=T('mk_saveFail')}hooks.kit.sanctionErr(e)}

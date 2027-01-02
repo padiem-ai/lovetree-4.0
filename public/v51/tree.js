@@ -1906,7 +1906,9 @@ function commentHeadFor(r){
    if(from==='home')return LT.swap('/');
    if(from==='list')return LT.swap('/door',{part:'friends'});
   }
-  if(history.state?.inside)history.back();else LT.go(Store.nick?'/space':'/')
+  const back=()=>void import('/v51/goback.js').then(m=>m.filmBack(Store.nick?'/space':'/'));
+  if(!history.state?.inside&&leaving(back))return;
+  back()
  };
  // #3000 묶음 F: [보내기]는 공유 창(축하 모양 고르기·미리보기·주소 복사). 공유 창이 없으면 예전처럼 주소만 복사한다.
  $('treeSend').onclick=()=>{if(loading||!tree){waiting.push(()=>$('treeSend').click());return}if(tree.shelf&&!tree.key){void sendShelf(tree);return}if(typeof Share!=='undefined')Share.open(tree,{skin:displaySkin(),at:now().momentKey});else LT.send(tree.key)};

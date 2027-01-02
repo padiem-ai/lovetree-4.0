@@ -68,7 +68,7 @@
    
     var act = el('div', 'act'); act.append(cp, sh, op); c.append(x, el('h2', '', VW('page18')), box, nt, act); w.append(c); document.body.append(w); document.body.classList.add('veil'); paint(); cp.focus(); }
   $('send').onclick = function(){ if (SHOW) sheet(); };
-  $('back').addEventListener('click', function(){ if (LIST) return; this.href = '/v51/vip/?v=' + (cols[ear] || {v: ids[0]}).v + '&t=' + Math.round(song() + off((cols[ear] || {v: ids[0]}).v)); }); addEventListener('resize', function(){ size(); room9(); });
+  $('back').addEventListener('click', function(e){ this.href = LIST || '/v51/vip/?v=' + (cols[ear] || {v: ids[0]}).v + '&t=' + Math.round(song() + off((cols[ear] || {v: ids[0]}).v)); if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey||e.button)return; e.preventDefault(); location.replace(this.href); }); addEventListener('resize', function(){ size(); room9(); });
   // 움직임은 러브트리 설정만 따른다
   var calm = function(){ document.documentElement.classList.toggle('calm', !!(window.Motion && Motion.calm)); }; calm(); addEventListener('lt-motion', calm); window.__split = function(){ return cols.map(function(c){ return [c.v, st(c), +now(c).toFixed(2)]; }); };
 })();

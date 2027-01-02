@@ -14,3 +14,14 @@ export function goBack(fallback = '/v51/play') {
 }
 // 왼쪽 위의 [‹ 이전]. 새 탭으로 여는 누르기는 그대로 둔다
 export const leaveBy = (a, fallback) => { a.addEventListener('click', (e) => { if (e.ctrlKey || e.metaKey || e.shiftKey || e.button) return; e.preventDefault(); goBack(fallback); }); };
+
+// 트리와 쇼츠의 이전: 들어온 칸으로 돌아간다. 직접 받은 주소라면 앞 화면을 새 기록으로 만들지 않는다.
+export function filmBack(fallback) {
+  if (history.state?.inside) { history.back(); return; }
+  // 다른 자체 화면에서 주소로 들어왔을 때만 그곳으로 돌아간다. 외부 주소는 따라가지 않는다.
+  try {
+    const from = new URL(document.referrer);
+    if (from.origin === location.origin && /^\/v51(?:\/|$)/.test(from.pathname) && history.length > 1) { history.back(); return; }
+  } catch { /* 바로 받은 주소 */ }
+  LT.swap(fallback);
+}

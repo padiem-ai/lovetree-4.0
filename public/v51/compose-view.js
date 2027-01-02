@@ -493,7 +493,7 @@ export function view(){
    LT.leave()
  };
  $('address').oninput=e=>{if(wrongSaid){wrongSaid=false;tell('')}load();if(e?.inputType==='insertFromPaste'&&(give||tube($('address').value)))wrongLink()};
- $('address').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing&&e.keyCode!==229){e.preventDefault();load();wrongLink()}};
+$('address').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing&&e.keyCode!==229){e.preventDefault();load();if(!$('address').value.trim()&&!give){wrongSaid=true;tell('site')}else wrongLink()}};      // 빈 칸에서 Enter 를 눌러도 같은 안내(12판)
  $('memo').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&!document.documentElement.classList.contains('capType')){e.preventDefault();save()}};
  $('person').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();aim()}};
  // 유튜브에서 찾다가 돌아오면 주소 칸이 기다린다.
