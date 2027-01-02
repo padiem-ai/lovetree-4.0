@@ -228,8 +228,8 @@ test('화면마다 이름 없는 단추가 없다', OPT, async (t) => {
   const openGuest = async (name, go) => { await go(); const tree = await ax(guest); assert.deepEqual(tree.unnamed, [], name + ' ' + tree.unnamed.join(',')); };
   const openMember = async (name, go) => { await go(); const tree = await ax(member); assert.deepEqual(tree.unnamed, [], name + ' ' + tree.unnamed.join(',')); };
   await openGuest('손님 첫 화면', async () => { await guest.goto(server.origin + '/v51/', { waitUntil: 'load' }); await up(guest); });
-  await openGuest('손님 놀이', async () => { await guest.locator('#menu [data-do=games]').click(); await guest.waitForFunction(() => document.querySelector('#plBody .gameCard'), null, { timeout: 15000 }); });
-  await openGuest('손님 놀이 하나', async () => { await guest.locator('#plBody .gameCard').first().click(); await guest.waitForFunction(() => !!document.getElementById('arcade').shadowRoot?.querySelector('dialog[open]'), null, { timeout: 15000 }); });
+  await openGuest('손님 놀이', async () => { await guest.locator('#menu [data-do=games]').click(); await guest.waitForFunction(() => document.querySelector('#plBody .gameCard:has(small)'), null, { timeout: 15000 }); });
+  await openGuest('손님 놀이 하나', async () => { await guest.locator('#plBody .gameCard:has(small)').first().click(); await guest.waitForFunction(() => !!document.getElementById('arcade').shadowRoot?.querySelector('dialog[open]'), null, { timeout: 15000 }); });
   await guest.keyboard.press('Escape');
   await openGuest('손님 러비톡', async () => { await guest.locator('#plBody [data-game=talk]').click(); await guest.waitForFunction(() => !!document.getElementById('arcade').shadowRoot?.querySelector('dialog[open]'), null, { timeout: 15000 }); });
   await guest.keyboard.press('Escape');

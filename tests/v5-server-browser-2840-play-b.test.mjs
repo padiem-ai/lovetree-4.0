@@ -572,7 +572,7 @@ test('#3063 5.1 놀이: 메뉴와 안의 이름이 같고, 규칙은 첫 장면�
   await p.waitForFunction(() => [...document.querySelectorAll('#plBody .plCards img')].every((i) => i.naturalWidth > 0), null, { timeout: 10000 });
   const menu = await p.evaluate(() => { const r = document.getElementById('plays'); return {
     chips: [...r.querySelectorAll('#plChips button')].map((b) => b.textContent),
-    plays: [...r.querySelectorAll('.plCards .gameCard')].map((b) => [b.dataset.game, b.querySelector('strong').textContent]) }; });
+    plays: [...r.querySelectorAll('.plCards .gameCard:has(small)')].map((b) => [b.dataset.game, b.querySelector('strong').textContent]) }; });
   assert.deepEqual(menu.chips, ['전체', '입덕 순간', '명장면', '웃참', '덕력 테스트', '다시 피어난 순간', '같이 하기'], '고르는 칩의 이름과 차례');
   assert.equal(menu.plays.length, 12, '메뉴의 놀이 열둘');
   // 메뉴에서 누른 이름이 놀이 안에서도 그대로이고, 규칙은 답 단추보다 위에 있다.

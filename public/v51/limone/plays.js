@@ -2,7 +2,7 @@
 //   누구랑 놀까요?(기획사별로 고르기) → 놀이: 첫눈에 반한 사람은? · 말 놀이 둘 · 놀이 열두 장. 분야 화면은 칩 줄과 그 분야의 놀이만.
 //   예전 주소 /v51/door?p= · ?g= · ?who= · ?play= 와 새 주소의 같은 물음은 편(packs.js)과 놀이판이 그대로 연다.
 import {PACKS,WHO} from './packs-index.mjs';
-import {cards,boxCards,cats,catName} from './playcard.js';
+import {cards,boxCards,awayCard,cats,catName} from './playcard.js';
 import {PW,hasPack,packPicture} from './play-words.js';
 import {rests} from './resting.js';
 const {el,button}=LT,page=document.getElementById('plays'),chipRow=document.getElementById('plChips'),body=document.getElementById('plBody'),ENOUGH=5;
@@ -80,7 +80,8 @@ async function echo(mark){
   const b=button('pkEcho','',()=>LT.go('/tree?t='+encodeURIComponent(t.key))),im=LT.pic(el('img'),{...t.moments[0],thumb:true}),w=el('span');im.alt='';w.append(el('b','',T('playedN',{n:x.people})),el('small','',t.name));if(said)w.append(el('em','',said));b.append(im,w);return b}));
  who.before(s);rail(r)
 }
-// ---------- 놀이 칸의 맨 위 넷: 이름 가리고 보기(다가가기) · 말 놀이 둘(/v51/pal/) · 뮤비 맞히기(/v51/guess/). 글이 한국어뿐이라 편처럼 한국어 화면에서만 나온다 ----------
+// ---------- 놀이의 맨 앞 넷(12판의 차례): 이름 가리고 보기(다가가기) · 영상으로 대사 맞히기(/v51/quiz/) · 취향 월드컵 · 러비톡. 그 뒤에 넓은 카드 둘(/v51/pal/ · /v51/guess/).
+//   '이 말, 누가 했을까?' 는 12판처럼 대사 맞히기 안에서 고른다. 따로 여는 화면은 글이 한국어뿐이라 한국어 화면에서만 나온다 ----------
 const away=to=>{try{sessionStorage.setItem('lt72.vipFrom','/v51/play')}catch{}location.assign(to)};
 const face=k=>{const i=el('i'),m=el('img');m.src='/v5/lemon/'+k+'.png';m.alt='';i.append(m);return i};
 function wide(cls,title,say,row,to){
@@ -88,10 +89,14 @@ function wide(cls,title,say,row,to){
  t.append(el('b','',title),el('small','',say));r.append(...row);r.setAttribute('aria-hidden','true');b.append(t,r);return b
 }
 const tops=()=>[
- wide('',PW('blindT'),PW('blindS'),[1,2,3,4,5].map(n=>el('i',n===3?'on':'',PW('no',{n}))),'/v51/vip/?list=1&blind=1'),
  wide('plPal',PW('palT'),PW('palS'),['wave','heart','sleep','laugh','glasses'].map(face),'/v51/pal/'),
- wide('plSay',PW('sayT'),PW('sayS'),['“','”'].map(k=>el('i','',k)),'/v51/pal/?m=who'),
  wide('plMv',PW('mvT'),PW('mvS'),[el('i','',PW('mvN'))],'/v51/guess/')];
+const FRONT=['cup','talk'];
+function every(){
+ const used=new Set(),ids=cats.flatMap(x=>x.ids),ko=Lang.now==='ko';
+ return [...(ko?[awayCard('blind',PW('blindT'),()=>away('/v51/vip/?list=1&blind=1'),used),awayCard('saymatch',PW('matchT'),()=>away('/v51/quiz/'),used,['iQiPDnlRQuE'])]:[]),
+  ...boxCards(FRONT.filter(x=>ids.includes(x)),used),...(ko?tops():[]),...boxCards(ids.filter(x=>!FRONT.includes(x)),used)]
+}
 export function draw(){
  const mark=++turn,inCam=new URLSearchParams(location.search).get('c')==='cam';page.classList.toggle('camOn',inCam);if(inCam)return void cam(mark);
  const c=cur(),sign=(c?.id||'all')+'|'+(Store.nick||'');
@@ -103,7 +108,7 @@ export function draw(){
    body.replaceChildren(lane('',catName(c),g));g.append(hi,...cards(c.ids));rail(g)
   }
   else{
-   const all=el('div','plCards');all.append(...(Lang.now==='ko'?tops():[]),...boxCards(cats.flatMap(x=>x.ids)));
+   const all=el('div','plCards');all.append(...every());
    body.replaceChildren(...(hasPack('laugh')?[groups()]:[]),lane('plEvery',T('plays'),all))
   }
   page.scrollTop=0

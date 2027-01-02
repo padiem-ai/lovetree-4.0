@@ -81,7 +81,7 @@ function pal(p,n){const i=el('img');p.style.setProperty('--c',HUE[n%7]);i.src='/
 function shot(p,id){const i=el('img');i.src=games[id].shot;i.alt='';i.decoding='async';p.append(i)}
 // ---------- 12판의 상자 카드: 이름 아래 판에 그 놀이를 어떻게 노는지가 보인다 ----------
 // [판의 모양, 상자 색]. 적지 않은 놀이는 장면 한 장이다.
-const BOARD={cup:['vs','#ffb3cf'],past:['then','#ffe79a'],talk:['chat','#a9dcff'],relay:['chat','#bfe57c'],v:['quiz','#ffe79a'],first:['time','#ffc4dc',Lang.now==='ko'?'04.7초':'04.7s'],laugh:['time','#ffb49a','00:08'],binge:['moon','#cfc4ff',Lang.now==='ko'?'밤 11시 → 3시':'23:00 → 03:00'],whothis:['plain','#c6b8ff'],kin:['plain','#bfe57c'],yeo:['plain','#ffbe9f'],stop:['plain','#b9e8d8']};
+const BOARD={cup:['vs','#ffb3cf'],past:['then','#ffe79a'],talk:['chat','#a9dcff'],relay:['chat','#bfe57c'],v:['quiz','#ffe79a'],first:['time','#ffc4dc',Lang.now==='ko'?'04.7초':'04.7s'],laugh:['time','#ffb49a','00:08'],binge:['moon','#cfc4ff',Lang.now==='ko'?'밤 11시 → 3시':'23:00 → 03:00'],whothis:['plain','#c6b8ff'],kin:['plain','#bfe57c'],yeo:['plain','#ffbe9f'],stop:['plain','#b9e8d8'],blind:['tags','#ffd84a'],saymatch:['quiz','#ffe79a']};
 // 판에 들어갈 장면: 내가 담았거나 고른 사람의 것을 먼저, 모자라면 그 놀이의 장면으로. 한 화면에서 같은 영상은 되도록 한 번만 쓴다.
 function stills(id,n,used){
  const pool=[...picksFor(id,n),...mix(moments(boards[id]||[])),...mix(moments(boards[ALIAS[id]]||[])),...mix(SITE.trees.flatMap(t=>t.moments))].filter(m=>m.id&&usable(m));
@@ -89,10 +89,12 @@ function stills(id,n,used){
  for(const again of [false,true])for(const m of pool)if(got.length<n&&!got.includes(m.id)&&(again||!used.has(m.id))){got.push(m.id);used.add(m.id)}
  return got
 }
-function board(id,used){
+function board(id,used,shown){
  const [kind,,say]=BOARD[id]||['plain'],box=el('span','gf12 g-'+kind),bit=(c,x='')=>el('i',c,x),some=(c,n,on=1)=>Array.from({length:n},(_,i)=>bit(c+(i===on?' on':'')));
- const pics=stills(id,kind==='vs'||kind==='then'?2:1,used).map(v=>{const s=bit('ph12'),i=el('img');i.alt='';i.decoding='async';i.src='https://i.ytimg.com/vi/'+v+'/mq2.jpg';s.append(i);return s});
- box.setAttribute('aria-hidden','true');box.append(...pics);
+ const pics=(shown||stills(id,kind==='tags'?3:kind==='vs'||kind==='then'?2:1,used)).map(v=>{const s=bit('ph12'),i=el('img');i.alt='';i.decoding='async';i.src='https://i.ytimg.com/vi/'+v+'/mq2.jpg';s.append(i);return s});
+ box.setAttribute('aria-hidden','true');
+ // 이름 가리고 보기: 장면마다 번호만 붙는다
+ box.append(...(kind==='tags'?pics.map((x,i)=>{const s=bit('tag12');s.append(x,bit('no12',String(i+1)));return s}):pics));
  if(kind==='vs')box.append(bit('vs12','VS'));
  else if(kind==='then')box.append(bit('vs12','→'));
  else if(kind==='quiz'){const r=bit('ans12');r.append(...some('a12',4));box.append(r)}
@@ -100,9 +102,13 @@ function board(id,used){
  else if(say)box.append(bit('time12',say));
  return box
 }
-export function boxCards(ids){
- const used=new Set();
+export function boxCards(ids,used=new Set()){
  return cards(ids,id=>board(id,used))
+}
+// 놀이판이 아니라 따로 여는 화면의 상자 카드. [+] 는 없다. shown 을 주면 판에 그 장면을 쓴다.
+export function awayCard(id,name,go,used,shown){
+ const w=el('div','playWrap box12'),b=button('vCard pile gameCard in','',go);b.dataset.game=id;w.style.setProperty('--c',BOARD[id][1]);
+ b.append(el('strong','',name),board(id,used,shown));w.append(b);return w
 }
 // 놀이 카드 여러 장: 그림이 따로 없는 놀이는 차례대로 다른 친구가 선다.
 export function cards(ids,face){

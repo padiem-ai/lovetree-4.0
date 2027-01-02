@@ -42,6 +42,8 @@
 .g-quiz{grid-template-columns:1.75fr 1fr}.ans12{display:grid;gap:7px}
 .a12{border:2.5px solid var(--ik);border-radius:11px;background:#fff}.a12.on{background:var(--ik)}
 .g-vs,.g-then{grid-template-columns:1fr 1fr;gap:10px}
+.g-tags{grid-template-columns:repeat(3,1fr)}.tag12{display:grid;grid-template-rows:minmax(0,1fr) auto;gap:7px;min-width:0;min-height:0}
+.no12{display:grid;place-items:center;height:34px;border:2.5px solid var(--ik);border-radius:11px;background:#fff;font-size:19px;font-weight:900}
 .vs12{position:absolute;z-index:1;left:50%;top:50%;transform:translate(-50%,-50%) rotate(-7deg);display:grid;place-items:center;box-sizing:border-box;min-width:54px;height:54px;padding:0 9px;border:3px solid var(--ik);border-radius:18px;background:#fff;color:var(--ik);font-size:22px;font-weight:900;letter-spacing:-.05em}
 .g-time,.g-moon{grid-template-rows:minmax(0,1fr) auto}
 .time12{justify-self:center;min-width:46%;padding:5px 18px;border-radius:14px;background:var(--ik);color:#fff;text-align:center;font-size:clamp(19px,1.5vw,26px);font-weight:880;letter-spacing:-.03em}
@@ -50,5 +52,5 @@
 .bub12.on{margin-left:18%;border-radius:16px 16px 4px 16px;background:var(--ik)}.bub12:last-child{margin-right:26%}
 #plays .playWrap.box12>.makePlus{right:14px;top:14px;border:2.5px solid var(--ik);background:#fff;color:#1d1a22;box-shadow:none}
 #plays .playWrap.box12>.makePlus::after{inset:-11px}
-@media(max-width:700px){#plays .playWrap.box12>.vCard{gap:9px;padding:11px 11px 13px;border-width:2.5px;border-radius:20px;box-shadow:0 5px 0 var(--ik)}#plays .playWrap.box12 strong{padding-right:32px;font-size:18px}#plays .playWrap.box12>.makePlus{right:9px;top:9px}.gf12{gap:5px}.gf12 .ph12,.a12,.bub12{border-width:2px}.ans12{gap:4px}.a12{border-radius:7px}.vs12{min-width:38px;height:38px;border-width:2.5px;border-radius:13px;font-size:16px}.bub12{height:21px;border-radius:11px 11px 11px 3px}.time12{padding:3px 12px;font-size:16px}}
+@media(max-width:700px){#plays .playWrap.box12>.vCard{gap:9px;padding:11px 11px 13px;border-width:2.5px;border-radius:20px;box-shadow:0 5px 0 var(--ik)}#plays .playWrap.box12 strong{padding-right:32px;font-size:18px}#plays .playWrap.box12>.makePlus{right:9px;top:9px}.gf12{gap:5px}.gf12 .ph12,.a12,.bub12,.no12{border-width:2px}.no12{height:25px;font-size:15px}.ans12{gap:4px}.a12{border-radius:7px}.vs12{min-width:38px;height:38px;border-width:2.5px;border-radius:13px;font-size:16px}.bub12{height:21px;border-radius:11px 11px 11px 3px}.time12{padding:3px 12px;font-size:16px}}
 @container style(--calm:1){#plays .playWrap.box12>.vCard{transition:none}#plays .playWrap.box12>.vCard:hover,#plays .playWrap.box12>.vCard:active{transform:none}}
