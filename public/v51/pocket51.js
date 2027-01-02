@@ -35,7 +35,7 @@ export function setup(a) {
   let mode = '', lie = false, key = '', lines = [], real = 0, demo = '', lit = false, veiled = 0, was = null, step = 0, flying = false, seenAt = -1, seenKind = '', camera = null, touched = false, raf = 0, tab = 'tree', wasOn = null;
   let MemoLook = null, lookJob = null;
   const ensureLook = () => lookJob ??= import('/v51/look12.js').then(async (m) => { await m.ready; MemoLook = m; return m; }, (e) => { lookJob = null; throw e; });
-  const tree = () => a.tree, now = () => a.now, kind = () => a.skin(), cine = () => CINE.has(kind()), own = () => !!tree()?.mine && !tree().mix, can = () => own() || !tree()?.key && !tree()?.mix && !tree()?.shelf;
+  const tree = () => a.tree, now = () => a.now, kind = () => a.skin(), cine = () => CINE.has(kind()), own = () => !!tree()?.mine && !tree().mix, can = () => own() || !tree()?.key && !tree()?.mix && !tree()?.shelf && !tree()?.workKey;
   const idOf = (t = tree()) => t?.key || t?.given || t?.name || '';
   // 심기 전의 트리와 놀이의 결과는 그 화면에만 있는 단추(심기 · 다시 하기 · 도전)가 있어 전의 배치를 쓴다. 깔끔하게 보기도 디자인처럼 제 배치다.
   const fits = (t) => !!t && (slim.matches || flat.matches) && (!t.play || !!t.key && t.mine) && !t.draft && !(typeof Clean !== 'undefined' && Clean.on());
