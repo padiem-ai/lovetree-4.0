@@ -142,6 +142,8 @@ const NOT_TREE_TEXT = [
   '/api/v5/show-says', 'V5_SAY_HEART', 'V5_SAY_REPORT',
   // 투표와 단짝은 수만, 즐겨찾기와 공연 요청은 내 것만, 직캠 추천은 그 길로 보낸 이름과 영상 번호만 준다. 트리를 읽지 않는다.
   '/api/v5/next-votes', '/api/v5/pals', '/api/v5/stars', '/api/v5/show-asks', 'V5_ASK_ITEM', '/api/v5/fan-seats', 'V5_SEAT_ITEM', 'V5_SEAT_REPORT',
+  // 놀이 제보는 받은 문제 번호와 글만 저장하고 읽는 길은 없다. 트리를 읽지 않는다.
+  '/api/v5/tips',
   // 러비들이 멈춘 초는 공개 트리에서 초와 사람 수만 준다. 한마디와 메모는 읽지도 주지도 않는다(v5-small-3376 시험이 답의 칸을 못 박는다).
   '/api/v5/stops',
   // 내 편집과 방송국은 카메라 차례와 그 길로 보낸 이름만, 내 춤은 움직임 숫자와 이름만 준다. 트리를 읽지 않는다.
