@@ -15,7 +15,7 @@ ${I('wave')}{animation:alvBob 2.9s ease-in-out infinite}${I('heart')}{animation:
 @container style(--calm:1){:where(img[src*="/lemon/"]){animation:none!important}}
 @media print{img{animation:none!important}}`;
  const s=new CSSStyleSheet();s.replaceSync(css);globalThis.ALIVE=s;
- const put=r=>{try{if(!r.adoptedStyleSheets.includes(s))r.adoptedStyleSheets=[...r.adoptedStyleSheets,s]}catch{}};
+ const put=r=>{try{if(!r.adoptedStyleSheets.includes(s))r.adoptedStyleSheets=[s,...r.adoptedStyleSheets]}catch{}};      // 맨 앞에 붙인다: 맨 뒤는 대문 스타일 자리다(main.js 23행)
  put(document);
  // 늦게 받으므로 이미 만들어져 있던 방에도 넣는다(방 안의 방까지)
  const seen=new WeakSet(),rooms=r=>{for(const e of r.querySelectorAll('*')){if(e.shadowRoot&&!seen.has(e.shadowRoot)){seen.add(e.shadowRoot);put(e.shadowRoot);rooms(e.shadowRoot)}}};
