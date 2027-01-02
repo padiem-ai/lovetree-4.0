@@ -4,6 +4,7 @@ import {kit} from './door-kit.js';
 import {DW} from './door-words.js';
 import {Arcade} from '/v5/limone/arcade.js';
 import {END} from './door-plays-end.js';
+import {rests} from './resting.js';
 const CUPS=[['3-8K9DZK8fg','TLpmBmeoEPc','zqTxxEmDK98','Rl_ds1NDIUw'],['VINDNiicjb4','5TdVfqYJ4Tg','FMqnZZ-_b1U','iF9di-AySFo']].map((l,i)=>l.map((v,k)=>[v,DW(i?'psW':'psM').split('|')[k]]));let cup9=0,end9=0;
 const pic=(v,q='hq720')=>'https://i.ytimg.com/vi/'+v+'/'+q+'.jpg';
 const SHOW=[
@@ -14,7 +15,7 @@ const SHOW=[
  ['past','rewind','#bcd5ff','#1c3a72',DW('ps_past')],
  ['talk','phones','#aee6dc','#0e4a43',DW('ps_talk')],
  // 대사 맞히기 · 뮤비 맞히기: 놀이판이 아니라 제 화면이 따로 있다. 글이 한국어뿐이라 다른 말에서는 나오지 않는다
- ...(Lang.now==='ko'?[['say','laugh','#f4e3ff','#4a2275',DW('ps_say')],['mv','glasses','#23212e','#ffdf57',DW('ps_mv')]]:[])];
+ ...(Lang.now==='ko'?[['say','laugh','#f4e3ff','#4a2275',DW('ps_say')],['mv','glasses','#23212e','#ffdf57',DW('ps_mv')]]:[])].filter(x=>!rests(x[0]));
 const OUT={say:[DW('psSay'),'/v51/pal/?m=who'],mv:[DW('psMv'),'/v51/guess/']},nameOf=id=>OUT[id]?.[0]||Arcade.name(id);
 // 제 화면으로 간다. [이전]을 누르면 대문의 이 칸으로 돌아온다
 const leave=to=>{try{sessionStorage.setItem('lt72.vipFrom',location.pathname+location.search);sessionStorage.setItem('lt72.doorAt','plays')}catch{}location.assign(to)};
@@ -36,7 +37,7 @@ export function playshow(host,free){
  const box=E('div','ps'),st=E('style',''),head=E('div','psHead'),name=E('b',''),say=E('span',''),stage=E('button','psStage'),tabs=E('div','psTabs'),go=E('div','psGo'),yes=E('button','pill primary',DW('psGo')),own=E('button','pill',DW('psOwn'));
  st.textContent=CSS;head.append(name,say);stage.type='button';go.append(yes,own);
  // 여기 있는 것은 맛보기. 나머지는 놀이 메뉴에
- const more9=E('div','psMore');if(Lang.now==='ko'){const i=E('img','');i.alt='';i.src=LT.lemon('laugh');const b=E('button','',DW('psMore'));b.type='button';b.onclick=()=>LT.go('/play');more9.append(i,E('b','',DW(Store.nick?'psTasteIn':'psTaste')),b)}
+ const more9=E('div','psMore');if(Lang.now==='ko'){const i=E('img','');i.alt='';i.width=333;i.height=360;i.src=LT.lemon('laugh');const b=E('button','',DW('psMore'));b.type='button';b.onclick=()=>LT.go('/play');more9.append(i,E('b','',DW(Store.nick?'psTasteIn':'psTaste')),b)}
  box.append(head,stage,tabs,go,more9);host.replaceChildren(st,box);tabs.setAttribute('role','group');tabs.setAttribute('aria-label',T('door51_plays'));
  let at=0,run=0,on=false,seen=false,rail=null,make9=false;const open=()=>OUT[SHOW[at][0]]?leave(OUT[SHOW[at][0]][1]):make9?Arcade.make(SHOW[at][0]):Arcade.open(SHOW[at][0]);stage.onclick=yes.onclick=open;own.onclick=()=>Arcade.make(SHOW[at][0]);
  const chips=SHOW.map(([id],i)=>{const b=E('button','',nameOf(id));b.type='button';b.append(E('i',''));b.onclick=()=>{at=i;if(on)loop();else face()};tabs.append(b);return b});

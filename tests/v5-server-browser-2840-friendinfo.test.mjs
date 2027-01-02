@@ -10,7 +10,7 @@ const HIDDEN_ALL = ['faces', 'men', 'woni', 'deny', 'jk', 'back', 'then', 'perso
 const one = (width) => test(`#3376 친구 소개 창 ${width}: 일곱 친구의 놀이 칩이 그 놀이를 열고, 공유 카드가 접힌다`, opts(240000), async (t) => {
   const { server, browser } = await start(t);
   const dev = await device(browser, server.origin, { width }), { p } = dev;
-  await dev.go('/v51/play?c=crush');
+  await dev.go('/v51/play?c=crush&lab=1');
   await p.waitForFunction(() => !!globalThis.Plays51 && !!document.querySelector('#plBody .catHi'), null, { timeout: 20000 });
   await p.evaluate(() => { window.__opened = []; const orig = globalThis.Plays51.play.bind(globalThis.Plays51); globalThis.Plays51.play = async (id, kind) => { const r = await orig(id, kind); window.__opened.push([id, r]); return r; }; });
   const openAt = async (name, byChip = false) => {

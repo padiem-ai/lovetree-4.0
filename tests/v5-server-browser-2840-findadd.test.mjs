@@ -824,7 +824,7 @@ test('#3213 62-5 트리에서 그림을 놓으면 기본 트리로, 더 담기 �
 });
 
 test('#3213 62-5 놀이 창은 가리지 않고 놀이의 순간을 받는 담기 창은 내 트리로 바뀌지 않는다', opts, async t => {
-  const { p, drag, address, writes } = await dropPage(t, '/v51/play');
+  const { p, drag, address, writes } = await dropPage(t, '/v51/play?lab=1');
   await p.locator('.makePlus[data-make=laugh]:visible').first().click();
   const panel = p.locator('#arcade #panel');
   await panel.locator('.makeWho').fill('무대');
@@ -894,7 +894,7 @@ test('#3213 62-5 브라우저가 놓을 때까지 숨기는 글 주소도 받되
 });
 
 test('#3213 62-5 놀이 취소 뒤 일반 화면에 그림과 틱톡 주소를 함께 놓으면 틱톡 영상을 연다', opts, async t => {
-  const { p, drag, address, writes } = await dropPage(t, '/v51/play');
+  const { p, drag, address, writes } = await dropPage(t, '/v51/play?lab=1');
   const url = ttUrl(TT(1));
   await installTikTokFake(p.context(), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'));
   await p.route('**/api/tiktok/oembed?**', r => r.fulfill({ json: {

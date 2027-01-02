@@ -6,6 +6,7 @@ import {PACKS,WHO,MORE} from './packs-index.mjs';
 import {PW,DARE,packGames as GAMES,hasPack as has,packPicture as src} from './play-words.js';
 import {hooks} from './arcade.js';
 import {esc} from '/v5/limone/views/kit.js';
+import {rests} from './resting.js';
 import {lemon,keeper} from './pals51.js';
 import {sheet} from '/v5/limone/shapes.js';
 const css=await sheet('/v51/limone/packs51.css'),by=new Map(PACKS.map(p=>[p.p,p]));
@@ -62,7 +63,7 @@ const sixteen=p=>p.g==='cup'&&p.n>=16;
 function hello(id,from=null){
  const p=by.get(id);if(!p)return;const k=hooks.kit,b=keeper(p.g),pile=l=>l.map((m,i)=>'<span style="--i:'+i+'">'+k.photo(m)+'</span>').join('');stuck=0;last='hello '+id;
  k.pop('<div class="pkHello" style="--pk:'+b.hex+';--pki:'+b.ink+'"><span class="friend">'+lemon(b.idx)+'</span><h2 id="dialogTitle"><small>'+esc(titleOf(p))+'</small>'+esc(gameName(p.g))+'</h2><p>'+esc(rule(p))+'</p><div class="pkPile">'+pile(rows?rowsOf(id).slice(0,5):[p.pic,p.pic2].filter(Boolean))+'</div><div class="answers">'+(sixteen(p)?'<button data-n="8">'+esc(T('roundOf',{n:8}))+'</button><button class="main" data-n="16">'+esc(T('roundOf',{n:16}))+'</button>':'<button class="main" data-n="0">'+esc(T('pk_start'))+'</button>')+'</div><button type="button" class="pkOther">'+esc(T('pk_other'))+'</button></div>','round finding pkIntro plain712');
- k.$$('[data-n]').forEach(b=>b.onclick=()=>void start(id,{many:+b.dataset.n}));k.$('.pkOther').onclick=()=>from?from():lobby(p.g);k.$('.answers .main').focus({preventScroll:true});
+ k.$$('[data-n]').forEach(b=>b.onclick=()=>void start(id,{many:+b.dataset.n}));k.$('.pkOther').onclick=()=>from?from():lobby(p.g);k.$('.pkOther').hidden=!from&&rests(p.g);k.$('.answers .main').focus({preventScroll:true});
  if(!rows)data().then(()=>{if(last==='hello '+id&&k.$('.pkIntro .pkPile'))k.$('.pkPile').innerHTML=pile(rowsOf(id).slice(0,5))}).catch(()=>{})
 }
 // ---------- 편 고르기: 놀이로(g) 또는 한 그룹으로(w) ----------
@@ -70,7 +71,7 @@ export const flat=x=>String(x||'').toLowerCase().replace(/\s/g,'');
 const KIND=[['','all'],['m','pk_men'],['f','pk_women'],['solo'],['old'],['show'],['pov'],['pet'],['one','pk_member'],['mix','pk_mix']];
 // [전체]: 처음의 편 둘에 11판에서 더한 편 하나씩 섞어 놓는다
 const blend=l=>{const a=l.filter(p=>!extra.has(p)),b=l.filter(p=>extra.has(p)),o=[];while(a.length||b.length)o.push(...a.splice(0,2),...b.splice(0,1));return o};
-const mine=w=>PACKS.filter(p=>p.by===w||WHO[p.by]?.of===w),line=p=>LT.list(size(p),did(p)?T('pk_did',{n:did(p)}):'');
+const mine=w=>PACKS.filter(p=>!rests(p.g)&&(p.by===w||WHO[p.by]?.of===w)),line=p=>LT.list(size(p),did(p)?T('pk_did',{n:did(p)}):'');
 let last='';
 function lobby(g='',w='',kind='',keep=null){
  const k=hooks.kit,all=g?blend(PACKS.filter(p=>p.g===g)):mine(w),kinds=KIND.filter(([x])=>!x||all.some(p=>kindOf(p)===x)),on=all.filter(p=>!kind||kindOf(p)===kind),mark=last=[g,w,kind].join();stuck=0;void data().catch(()=>{});
@@ -200,14 +201,14 @@ function end(tree){
   talks.replaceChildren(...said.map((m,i)=>{const row=el('p'),f=el('img');f.src=LT.lemon(['wave','phones','rewind','glasses','sleep'][(i+no)%5]);f.alt='';row.append(f,el('span','',m.talk),...(p.g==='yeo'?[]:[el('small','',m.note)]));return row}));talks.hidden=!said.length};
  speak();if(!rows)void data().then(()=>{if(mark===turn)speak()}).catch(()=>{});
  // 다음 놀이: 같은 사람과 그 멤버의 것 셋, 이어서 같은 놀이의 다음 편
- const w=who(p),same=PACKS.filter(x=>x.p!==p.p&&(x.by===p.by||who(x)?.of===p.by||w?.of&&(x.by===w.of||who(x)?.of===w.of&&x.g===p.g))),list=[...same.slice(0,3),...PACKS.filter(x=>x.p!==p.p&&x.g===p.g&&!same.includes(x)&&kindOf(x)===kindOf(p)).sort((x,y)=>(PACKS.indexOf(x)<no)-(PACKS.indexOf(y)<no))].slice(0,8);
- const h=el('header'),rail=el('div','pkRail');h.append(el('h3','',T('pk_next')),button('',T('pk_seeAll')+' ›',()=>lobby(p.g)));
+ const w=who(p),same=PACKS.filter(x=>x.p!==p.p&&(x.by===p.by||who(x)?.of===p.by||w?.of&&(x.by===w.of||who(x)?.of===w.of&&x.g===p.g))),list=[...same.filter(x=>!rests(x.g)).slice(0,3),...PACKS.filter(x=>x.p!==p.p&&x.g===p.g&&!rests(x.g)&&!same.includes(x)&&kindOf(x)===kindOf(p)).sort((x,y)=>(PACKS.indexOf(x)<no)-(PACKS.indexOf(y)<no))].slice(0,8);
+ const h=el('header'),rail=el('div','pkRail');h.append(el('h3','',T('pk_next')),...(rests(p.g)?[]:[button('',T('pk_seeAll')+' ›',()=>lobby(p.g))]));
  rail.append(...list.map(x=>{const b=button('pkNext','',()=>hello(x.p)),s=el('span','pkPic'),im=el('img');im.src=src(x.pic);im.alt='';im.loading='lazy';s.append(im);b.dataset.p=x.p;b.append(s,el('b','',titleOf(x)),el('small','',gameName(x.g)));return b}));
  box.append(pal,dr,talks,say,h,rail);void Plays51.listPage().then(m=>{if(box.isConnected)m.rail(rail)}).catch(()=>{});
  told(p).then(t=>{if(mark===turn&&t){say.textContent=t;say.hidden=false}}).catch(()=>{})      // 못 읽으면 적지 않는다
 }
 // ---------- 순위의 [놀이] 칸 ----------
-async function ranked(){await count(true);return PACKS.filter(did).sort((a,b)=>did(b)-did(a)||PACKS.indexOf(a)-PACKS.indexOf(b)).map(p=>({play:p.p,name:full(p),sub:size(p),score:did(p),pic:p.pic}))}
+async function ranked(){await count(true);return PACKS.filter(p=>!rests(p.g)&&did(p)).sort((a,b)=>did(b)-did(a)||PACKS.indexOf(a)-PACKS.indexOf(b)).map(p=>({play:p.p,name:full(p),sub:size(p),score:did(p),pic:p.pic}))}
 
 // 끝 화면의 [내가 직접 만들어 보기]: 편으로 한 판과 직접 만든 놀이에서
 const baseOf=t=>by.get(t?.play?.pack)||(t?.play?.byHand?by.get(t.play.from):null),can=t=>ko()&&!!baseOf(t);

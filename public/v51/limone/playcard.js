@@ -4,6 +4,7 @@
 import {HOW} from './play-words.js';
 import {boards,moments} from '/v5/limone/data.js';
 import {menu,games} from './play-index.mjs';
+import {rests} from './resting.js';
 const gameName=id=>{
  const game=games[id];
  if(!game)return '';
@@ -11,9 +12,9 @@ const gameName=id=>{
  return key?T(key):game.title
 };
 const {el,button}=LT,PALS=Brand.ids;
-export const cats=menu.map(([id,key,ids])=>({id,key,ids}));
+export const cats=menu.map(([id,key,ids])=>({id,key,ids:ids.filter(x=>!rests(x))})).filter(c=>c.ids.length);
 export const catName=c=>T(c.key);
-export const gameNameOf=id=>gameName(id);
+export const gameNameOf=id=>rests(id)?'':gameName(id);
 // ---------- 놀이 상자 일곱 ----------
 const TINT={crush:'#ff9dbb',scene:'#a9b8ff',laugh:'#ffc861',quiz:'#8fdcc0',back:'#d3b3ff',talk:'#8fd0ff',together:'#ffb08f'};
 const cat=id=>()=>LT.go('/play?c='+id),play=id=>()=>Plays51.play(id);

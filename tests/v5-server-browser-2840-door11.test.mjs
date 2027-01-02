@@ -14,7 +14,7 @@ const open = async (browser, server, opt = {}, keep = {}, watch = false) => {
     await watchFirst(g.p);
     await ears(g.ctx); // 자동화 도구의 화면 조회와 실제 누름을 구분한다.
   }
-  await g.go('/v51/'); await until(g.p, () => document.documentElement.classList.contains('up') && !!document.getElementById('door').shadowRoot?.querySelector('#shapeGrid')?.shadowRoot); return g;
+  await g.go(opt.path || '/v51/'); await until(g.p, () => document.documentElement.classList.contains('up') && !!document.getElementById('door').shadowRoot?.querySelector('#shapeGrid')?.shadowRoot); return g;
 };
 const calmKeep = { 'door.pull': '1', 'door.tap': '1' };
 // 그 칸을 화면에 맞춘다. 위의 칸이 늦게 차도 그 자리가 될 때까지
@@ -95,10 +95,10 @@ test('#3376 대문의 체험: 이해하기는 두 눈을 나란히 틀고 지나
 });
 
 test('#3376 대문의 놀이와 템플릿: 월드컵은 남녀를 이어 하고 끝마다 약을 올리며, 시연은 점수표와 발표 자료까지 열리고 이 기기의 기억을 바꾸지 않는다', OPT, async (t) => {
-  const { server, browser } = await start(t), g = await open(browser, server, { width: 1366 }, { ...calmKeep, bgm: '0' }), { p } = g;
+  const { server, browser } = await start(t), g = await open(browser, server, { width: 1366, path: '/v51/?lab=1' }, { ...calmKeep, bgm: '0' }), { p } = g;
   await at(p, 'plays'); const stage = inDoor(p, '#playGrid .psStage'); await stage.waitFor(); await inDoor(p, '#playGrid .psTabs button').nth(1).click();
   await until(p, () => document.getElementById('door').shadowRoot.querySelectorAll('.psTalk').length === 2, null, 30000); const first = await stage.innerText(); await until(p, () => /만들기 ›/.test(document.getElementById('door').shadowRoot.querySelector('.psMake')?.textContent || '')); assert.match(first, /원빈|연준|현진|성한빈|결과 인정/);
-  assert.match(await inDoor(p, '.psMore').innerText(), /맛보기야\. 로그인하면 결과가 내 트리에 남아/); await inDoor(p, '.psMore button').click(); await until(p, () => location.pathname === '/v51/play'); await g.go('/v51/'); await until(p, () => !!document.getElementById('door').shadowRoot?.querySelector('#shapeGrid')?.shadowRoot);
+  assert.match(await inDoor(p, '.psMore').innerText(), /맛보기야\. 로그인하면 결과가 내 트리에 남아/); await inDoor(p, '.psMore button').click(); await until(p, () => location.pathname === '/v51/play'); await g.go('/v51/?lab=1'); await until(p, () => !!document.getElementById('door').shadowRoot?.querySelector('#shapeGrid')?.shadowRoot);
   const before = await p.evaluate(() => JSON.stringify(Object.entries(localStorage).filter(([k]) => !/brand|vis|seen/i.test(k)).sort()));
   await at(p, 'moment'); const tabs = inDoor(p, '#tour .tourTabs button'); await tabs.first().waitFor(); assert.deepEqual(await tabs.allInnerTexts(), ['그림책', 'LP', '달력', '밤 덩굴', '놀이', '내 점수표', '발표 자료', '회전 카드', '마인드맵', '감정길', '영상 벽', '서른 개']);
   const inner = (fn, ms = 40000) => until(p, new Function('return (' + ((src) => { const f = document.getElementById('door').shadowRoot.getElementById('tour').shadowRoot?.querySelector('iframe'); try { return new f.contentWindow.Function('return (' + src + ')()')(); } catch { return false; } }).toString() + ')(' + JSON.stringify(fn.toString()) + ')'), null, ms);
@@ -110,7 +110,7 @@ test('#3376 대문의 놀이와 템플릿: 월드컵은 남녀를 이어 하고 
 test('#3376 대문의 놀이 여덟: 대사 맞히기와 뮤비 맞히기가 저마다의 화면으로 가고 돌아오면 그 칸이며, 다른 말에는 여섯이다. 칸이 넘치지 않는다', OPT, async (t) => {
   const { server, browser } = await start(t);
   for (const width of [1366, 390]) {
-    const g = await open(browser, server, { width }, { ...calmKeep, bgm: '0' }), { p } = g; await at(p, 'plays'); const tabs = inDoor(p, '#playGrid .psTabs button'); await tabs.nth(7).waitFor();
+    const g = await open(browser, server, { width, path: '/v51/?lab=1' }, { ...calmKeep, bgm: '0' }), { p } = g; await at(p, 'plays'); const tabs = inDoor(p, '#playGrid .psTabs button'); await tabs.nth(7).waitFor();
     assert.deepEqual(await tabs.allInnerTexts(), ['뭐야, 이 사람?', '취향 월드컵', '어디까지 버텨?', '영상 퀴즈', '추억 역주행', '러비톡', '이 말, 누가 했을까?', '뮤비 맞히기']);
     assert.deepEqual(await tabs.evaluateAll((l) => l.filter((b) => { const r = b.getBoundingClientRect(); return b.scrollWidth > b.clientWidth + 1 || r.left < 0 || r.right > innerWidth || r.height < 43.5; }).map((b) => b.textContent)), [], width + ' 단추');
     for (const [i, name, said, to] of [[6, '이 말, 누가 했을까?', /의 말이야/, '/v51/pal/'], [7, '뮤비 맞히기', /Supernova|봄날/, '/v51/guess/']]) {
@@ -119,7 +119,7 @@ test('#3376 대문의 놀이 여덟: 대사 맞히기와 뮤비 맞히기가 저
     }
     assert.deepEqual(g.errors, []); await g.ctx.close();
   }
-  const en = await page(browser, server.origin, { width: 1366, lang: 'en' }); await en.go('/v51/?lang=en'); await until(en.p, () => !!document.getElementById('door').shadowRoot?.querySelector('#shapeGrid')?.shadowRoot); await at(en.p, 'plays'); await inDoor(en.p, '#playGrid .psTabs button').first().waitFor(); assert.equal(await inDoor(en.p, '#playGrid .psTabs button').count(), 6); assert.deepEqual(en.errors, []);
+  const en = await page(browser, server.origin, { width: 1366, lang: 'en' }); await en.go('/v51/?lang=en&lab=1'); await until(en.p, () => !!document.getElementById('door').shadowRoot?.querySelector('#shapeGrid')?.shadowRoot); await at(en.p, 'plays'); await inDoor(en.p, '#playGrid .psTabs button').first().waitFor(); assert.equal(await inDoor(en.p, '#playGrid .psTabs button').count(), 6); assert.deepEqual(en.errors, []);
 });
 
 test('#3376 대문의 템플릿 시연: 다음 장면의 영상을 미리 걸어 두었다가 그 재생기를 그대로 쓰고, 소리는 장면이 바뀌어도 꺼지지 않으며, 다가가기 예시에 투어스가 있다', OPT, async (t) => {
