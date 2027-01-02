@@ -16,4 +16,5 @@
  addEventListener('storage',e=>{if(e.key===K||e.key===null){calm=localStorage.getItem(K)==='1';paint()}});
  window.Motion={get calm(){return calm},set(v){calm=!!v;try{localStorage.setItem(K,calm?'1':'0')}catch{}paint()}};
  paint()
+ setTimeout(()=>void import('/v51/alive.js').catch(()=>{}),1200)
 })();

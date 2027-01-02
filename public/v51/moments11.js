@@ -1,3 +1,4 @@
+import {MW} from './music12-words.js';
 import {WK} from './work51-words.js';
 // [순간] 화면(디자인 11판 moments.js). 주소 /v51/moments. 낱개 영상만 있다: 칩 한 줄 → 이어 보기 → 쇼츠 → 영상 → 지금 뜨는 순간 → 영상 → 비슷한 순간 → 영상.
 //   처음 열 때 받는다. 차례는 공감과 내 취향으로 센다. 카드를 누르면 그 순간부터 이어서 튼다(/v51/reel). 전의 차례 · 나라 · 기간 · 찾기는 moments.js 에 남아 있다(화면에서는 부르지 않는다).
@@ -47,7 +48,7 @@ function kinChips(base,n){
  return [...base.map(c=>[...c,'']),
   ...(all.some(someone)?[['g:who','모두','who']]:[]),...who,
   ['tv9',WK('workDrama'),'work'],['film9',WK('workFilm'),'work'],['ai9',WK('workAi'),'work'],...(chip==='bl9'?[['bl9','BL','work']]:[]),...f('f:anime','work'),
-  ...f('f:music','song','음악 영상'),
+  ['stage9',MW('stage'),'song'],['song9',MW('song'),'song'],...f('f:music','song','음악 영상'),
   ...(all.some(playful)?[['g:fun','모두','fun']]:[]),...FUN.filter(k=>n(k)>=3).sort((a,b)=>fav(a)-fav(b)).map(k=>[k,k==='f:study'?'공부 · 언어 · AI':FW(k.slice(2)),'fun'])]
 }
 const liveChips=()=>{const seen=Recent.clips(),counted=new Map,n=k=>counted.get(k)??counted.set(k,all.reduce((a,x)=>a+(F.fits(k,x.m,x.t)?1:0),0)).get(k),a=[['',FW('all')],...(Store.nick?[['channel',FW('channel')]]:[]),...(follows.size?[['follow',FW('follow')]]:[]),...(all.some(x=>seen.has(x.m.id))?[['seen',FW('seen')]]:[])];return ko()?kinChips([...a,['new',FW('fresh')]],n):[...a,...F.tasteChips(n,11-a.length),['new',FW('fresh')]]};
@@ -120,7 +121,7 @@ function skim(){
 }
 // 12판: 누른 칩이 손 아래 그대로 있게 — 칩 줄의 위 자리를 재고 목록의 최소 높이를 잡아 두고 세 번 맞춘다.
 // 사람이 그 사이 손으로 밀면 맞추지 않는다. 화면에 처음 들어올 때와 다른 까닭으로 새로 그릴 때는 맨 위에서 시작한다
-const HALL={tv9:'tv',film9:'film',ai9:'ai',bl9:'bl'};
+const HALL={tv9:'tv',film9:'film',ai9:'ai',bl9:'bl',stage9:'stage',song9:'song'};
 let stayNo=0;
 function stay(k){
  if(chip===k)return;const mine=++stayNo;
@@ -138,7 +139,7 @@ function pour(){
  if(HALL[chip]){
   list=[];tall=[];say();const k=chip,s=el('section','hall12');s.append(el('p','',T('loadingDots')));grid.append(s);
   const here=()=>chip===k&&grid.contains(s);
-  void import('/v51/hall51.js').then(m=>m.hall(HALL[k])).then(h=>{if(here())s.replaceWith(h)},()=>{if(here())s.replaceChildren(el('p','',T('listLoadFailed')),button('line',T('loadFailedRetry'),pour))});return
+  void (k==='stage9'||k==='song9'?import('/v51/music12-ui.js'):import('/v51/hall51.js')).then(m=>m.hall(HALL[k])).then(h=>{if(here())s.replaceWith(h)},()=>{if(here())s.replaceChildren(el('p','',T('listLoadFailed')),button('line',T('loadFailedRetry'),pour))});return
  }
  const seen=Recent.clips(),line=['new','seen'].includes(chip),l=(chip==='seen'?all.filter(x=>seen.has(x.m.id)):all.filter(fitsNow)).filter(x=>Safe.shows(x.t,x.m)).sort(chip==='seen'?(a,b)=>seen.get(b.m.id)-seen.get(a.m.id):chip==='new'?(a,b)=>(b.m.at||0)-(a.m.at||0):(a,b)=>b.s-a.s);
  const mix=l=>{if(line)return l;const n=new Map;return l.map(x=>{const c=n.get(x.t.key)||0;n.set(x.t.key,c+1);return {x,s:x.s-c*.9}}).sort((a,b)=>b.s-a.s).map(o=>o.x)},wide=mix(l.filter(x=>!x.tall)),up=mix(l.filter(x=>x.tall)),by=x=>x.t.key;
