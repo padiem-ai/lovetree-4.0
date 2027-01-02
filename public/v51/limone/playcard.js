@@ -78,14 +78,41 @@ const HUE=['#ff9dbb','#a9b8ff','#ffc861','#8fdcc0','#d3b3ff','#8fd0ff','#ffb08f'
 function pal(p,n){const i=el('img');p.style.setProperty('--c',HUE[n%7]);i.src='/v5/lemon/'+PALS[n*3%PALS.length]+'.png';i.alt='';p.replaceChildren(i)}
 // 11판: 놀이 열두 가지는 그 놀이가 어떤 모양인지 보이는 그림 한 장(/v51/limone/play/)을 쓴다.
 function shot(p,id){const i=el('img');i.src=games[id].shot;i.alt='';i.decoding='async';p.append(i)}
+// ---------- 12판의 상자 카드: 이름 아래 판에 그 놀이를 어떻게 노는지가 보인다 ----------
+// [판의 모양, 상자 색]. 적지 않은 놀이는 장면 한 장이다.
+const BOARD={cup:['vs','#ffb3cf'],past:['then','#ffe79a'],talk:['chat','#a9dcff'],relay:['chat','#bfe57c'],v:['quiz','#ffe79a'],first:['time','#ffc4dc',Lang.now==='ko'?'04.7초':'04.7s'],laugh:['time','#ffb49a','00:08'],binge:['moon','#cfc4ff',Lang.now==='ko'?'밤 11시 → 3시':'23:00 → 03:00'],whothis:['plain','#c6b8ff'],kin:['plain','#bfe57c'],yeo:['plain','#ffbe9f'],stop:['plain','#b9e8d8']};
+// 판에 들어갈 장면: 내가 담았거나 고른 사람의 것을 먼저, 모자라면 그 놀이의 장면으로. 한 화면에서 같은 영상은 되도록 한 번만 쓴다.
+function stills(id,n,used){
+ const pool=[...picksFor(id,n),...mix(moments(boards[id]||[])),...mix(moments(boards[ALIAS[id]]||[])),...mix(SITE.trees.flatMap(t=>t.moments))].filter(m=>m.id&&usable(m));
+ const got=[];
+ for(const again of [false,true])for(const m of pool)if(got.length<n&&!got.includes(m.id)&&(again||!used.has(m.id))){got.push(m.id);used.add(m.id)}
+ return got
+}
+function board(id,used){
+ const [kind,,say]=BOARD[id]||['plain'],box=el('span','gf12 g-'+kind),bit=(c,x='')=>el('i',c,x),some=(c,n,on=1)=>Array.from({length:n},(_,i)=>bit(c+(i===on?' on':'')));
+ const pics=stills(id,kind==='vs'||kind==='then'?2:1,used).map(v=>{const s=bit('ph12'),i=el('img');i.alt='';i.decoding='async';i.src='https://i.ytimg.com/vi/'+v+'/mq2.jpg';s.append(i);return s});
+ box.setAttribute('aria-hidden','true');box.append(...pics);
+ if(kind==='vs')box.append(bit('vs12','VS'));
+ else if(kind==='then')box.append(bit('vs12','→'));
+ else if(kind==='quiz'){const r=bit('ans12');r.append(...some('a12',4));box.append(r)}
+ else if(kind==='chat'){const r=bit('say12');r.append(...some('bub12',3));box.append(r)}
+ else if(say)box.append(bit('time12',say));
+ return box
+}
+export function boxCards(ids){
+ const used=new Set();
+ return cards(ids,id=>board(id,used))
+}
 // 놀이 카드 여러 장: 그림이 따로 없는 놀이는 차례대로 다른 친구가 선다.
-export function cards(ids){
+export function cards(ids,face){
  let turn=0;
  return ids.filter(gameName).map(id=>{
-  const w=el('div','playWrap'),b=button('vCard pile gameCard','',play(id)),p=el('span',games[id].shot?'vPic shot':ART[id]?'vPic art':'vPic pal');b.dataset.game=id;b.append(p);
-  if(games[id].shot){shot(p,id);b.classList.add('in')}
+  const w=el('div',face?'playWrap box12':'playWrap'),b=button('vCard pile gameCard','',play(id)),p=el('span',games[id].shot?'vPic shot':ART[id]?'vPic art':'vPic pal');b.dataset.game=id;b.append(p);
+  if(face){w.style.setProperty('--c',(BOARD[id]||[])[1]||HUE[turn++%7]);b.classList.add('in')}
+  else if(games[id].shot){shot(p,id);b.classList.add('in')}
   else if(ART[id]){p.dataset.art=ART[id];void art(b,p,id)}else{pal(p,turn++);b.classList.add('in')}
-  b.append(el('strong','',gameName(id)),el('small','',Lang.now==='ko'&&HOW[id]||leaves(id)));
+  const name=el('strong','',gameName(id)),how=el('small','',Lang.now==='ko'&&HOW[id]||leaves(id));
+  if(face)b.replaceChildren(name,face(id),how);else b.append(name,how);
   const plus=button('makePlus','+',e=>{e.stopPropagation();Plays51.play(id,'make')},T('makeWithMyVideo'));plus.dataset.make=id;w.append(b,plus);return w
  })
 }

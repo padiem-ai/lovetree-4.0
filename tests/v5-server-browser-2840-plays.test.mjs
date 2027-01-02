@@ -34,8 +34,10 @@ test('#3213 78 [놀이]를 누르면 머리줄이 있는 놀이 화면이 열린
       assert.deepEqual(await texts(p, '#plBody .plBlindT b'), ['첫눈에 반한 사람은?', '이 말, 누구한테 끌려?', '이 말, 누가 했을까?', '뮤비 한 장면, 몇 초 만에?'], tag + '놀이의 맨 위 넷');
       assert.deepEqual([await texts(p, '#plBody .plCards strong'), await texts(p, '#plBody .gameCard small')], [NAMES, SAYS], tag + '놀이 열두 장과 남는 것');
       await until(p, () => document.querySelectorAll('#plBody .plCards .gameCard.in').length === 12);
-      assert.deepEqual(await p.evaluate(() => { const c = [...document.querySelectorAll('#plBody .plCards .gameCard')], shown = (s) => getComputedStyle(s).display !== 'none'; return { art: c.filter((e) => e.querySelector('.vPic.shot img')?.src.endsWith('/v51/limone/play/' + e.dataset.game + '.webp')).length, one: c.every((e) => [...e.querySelectorAll('.vPic img')].filter(shown).length === 1), paper: c.every((e) => getComputedStyle(e.querySelector('.vPic'), '::before').content !== 'none'), photo: document.querySelectorAll('#plBody .plCards image[href*=ytimg]').length }; }),
-        { art: 12, one: true, paper: true, photo: 0 }, tag + '놀이마다 제 그림 한 장이고 유명인 사진이 없다');
+      // 12판의 상자 카드: 열두 장 모두 판에 장면 그림이 실제로 그려지고, 한 줄 소개는 보이지 않는다
+      await until(p, () => [...document.querySelectorAll('#plBody .gf12 img')].every((i) => i.naturalWidth > 0));
+      assert.deepEqual(await p.evaluate(() => { const c = [...document.querySelectorAll('#plBody .plCards .gameCard')]; return { box: c.filter((e) => e.querySelector('.gf12 .ph12 img')).length, said: c.filter((e) => e.querySelector('small').getClientRects().length).length, cut: c.filter((e) => { const n = e.querySelector('strong'); return n.scrollWidth > n.clientWidth; }).length }; }),
+        { box: 12, said: 0, cut: 0 }, tag + '상자 카드');
       const wide = await p.evaluate(() => { const e = document.getElementById('plays'); return [e.scrollWidth - e.clientWidth, document.documentElement.scrollWidth - innerWidth]; });
       assert.deepEqual(wide, [0, 0], tag + '넘침 없음');
       await p.evaluate(() => { document.getElementById('plays').scrollTop = document.querySelector('.plCards').offsetTop - 80; });
@@ -882,14 +884,14 @@ test('#3135 빌드한 목록의 분류·이름·그림과 실행 중인 원래 �
         const { MENU, catalog } = await import('/v5/limone/arcade.js');
         const { cats } = await import('/v51/limone/playcard.js');
         const menu = MENU.map(([id, key, ids]) => ({ id, key, ids: ids.filter(k => catalog.has(k)) }));
-        const expected = menu.flatMap(c => c.ids.map(id => [id, Arcade.name(id), '/v51/limone/play/' + id + '.webp']));
+        const expected = menu.flatMap(c => c.ids.map(id => [id, Arcade.name(id), true]));
         const cards = [...document.querySelectorAll('#plBody .gameCard')];
         await Promise.all(cards.map(b => b.querySelector('img').decode()));
-        return { menu, cats, lang: Lang.now, expected, rows: cards.map(b => [b.dataset.game, b.querySelector('strong').innerText, new URL(b.querySelector('img').src).pathname]) };
+        return { menu, cats, lang: Lang.now, expected, rows: cards.map(b => [b.dataset.game, b.querySelector('strong').innerText, new URL(b.querySelector('img').src).pathname.startsWith('/vi/') && b.querySelector('img').naturalWidth > 0]) };
       });
       assert.equal(actual.lang, lang);
       assert.deepEqual(actual.cats, actual.menu, '기대값: 놀이판에 등록한 분류와 순서');
-      assert.deepEqual(actual.rows, actual.expected, '기대값: 원래 놀이 이름과 실제로 읽은 그림 주소');
+      assert.deepEqual(actual.rows, actual.expected, '기대값: 원래 놀이 이름과 실제로 그려진 장면 그림');
       assert.deepEqual(g.errors, []);
     } finally { await g.ctx.close(); }
   }
