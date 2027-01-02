@@ -26,3 +26,8 @@ export async function work(key){
  const seen=new Set(),moments=rows.filter(v=>Array.isArray(v)&&/^[\w-]{11}$/.test(v[0])&&!seen.has(v[0])&&seen.add(v[0])).map(moment);
  return moments.length?{kind:'basic',name,skin:moments.length>24?'path':'blossom',key:'',workKey:key,given:'w-'+key,mine:false,who:'',characterId:'heart',open:true,looks:{},loose:[],moments}:null
 }
+
+export async function open(key){
+ const missing=bad=>({moments:[],workEnd:again=>{LT.toast(T(bad?'listLoadFailed':'cantOpenThisTree'),bad?[T('loadFailedRetry'),again]:undefined);LT.swap('/moments')}});
+ try{const t=await work(key);return t||missing(false)}catch{return missing(true)}
+}

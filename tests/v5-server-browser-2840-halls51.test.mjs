@@ -25,8 +25,19 @@ test('#3376 작품 칩은 처음에는 받지 않고 작품을 누르면 같은 
   await card.click();await until(p,key=>TreePage.tree?.workKey===key,w[0]);
   assert.equal(await p.evaluate(()=>TreePage.tree.key),'');
   assert.equal(await p.evaluate(()=>TreePage.tree.name),name);
-  await until(p,()=>TreePage.playing&&document.querySelector('#treePage iframe')?.getBoundingClientRect().width>=199.5);
+  console.log('작품 첫 재생 '+width+': '+JSON.stringify(await p.evaluate(()=>({playing:TreePage.playing,calm:Motion.calm}))));
+  if(width===390){
+   await until(p,()=>TreePage.playing||document.querySelector('#pkBar [data-k=go]')?.checkVisibility({visibilityProperty:true}));
+   if(!await p.evaluate(()=>TreePage.playing))await p.locator('#pkBar [data-k=go]').click();
+  }
+  try{await until(p,()=>TreePage.playing&&(window.__yt?.players||[]).some(x=>!x.destroyed&&x.state===1&&x.iframe.getBoundingClientRect().width>=199.5))}catch(e){
+   console.log('재생기 확인 '+width+': '+JSON.stringify(await p.evaluate(()=>({playing:TreePage.playing,on:TreePage.on,at:TreePage.at,skin:TreePage.tree?.skin,pk:history.state?.pk,page:document.getElementById('treePage').className,players:(window.__yt?.players||[]).map(x=>{const r=x.iframe.getBoundingClientRect();return{state:x.state,dead:x.destroyed,w:r.width,h:r.height,l:r.left,t:r.top,parent:x.iframe.parentElement?.id,seen:x.iframe.checkVisibility()}}),controls:[...document.querySelectorAll('#pkBar button')].filter(x=>x.getClientRects().length).map(x=>[x.dataset.k,x.textContent])}))));
+   throw e
+  }
   console.log('작품 재생기 '+width+': '+JSON.stringify(await one(p,'작품 임시 트리')));
+  if(width===390&&await p.evaluate(()=>history.state?.pk==='story')){
+   await p.goBack();await until(p,()=>!history.state?.pk&&!!TreePage.tree?.workKey&&!TreePage.playing)
+  }
   assert.deepEqual(requests,['/v51/halls/tv.json','/v51/halls/tv/'+w[0]+'.json']);
   assert.deepEqual(await p.evaluate(()=>['seeLike','seeTalk','nameGo'].map(k=>document.getElementById(k).hidden)),[true,true,true]);
   assert.equal(await p.evaluate(()=>document.getElementById('treeSend').hidden),false);
@@ -46,6 +57,14 @@ test('#3376 작품 칩은 처음에는 받지 않고 작품을 누르면 같은 
   await p.locator(width===390?'#pkTake':'#treeMine').click();await until(p,()=>Planting.on);
   let saved;for(let i=0;i<80&&!saved;i++){await p.waitForTimeout(100);saved=(await server.workspace('subject-a'))?.doc?.trees.find(x=>!before.some(b=>b.id===x.id))}
   assert.ok(saved,'직접 담기를 누른 뒤에만 내 트리가 생긴다');assert.equal(saved.moments.length,ids.length);assert.deepEqual(saved.moments.map(m=>new URL(m.url).searchParams.get("v")),ids);
+  for(const g of ['s0','s1000']){
+   await d.go('/v51/tree?g='+g);await until(p,g=>TreePage.tree?.shelf&&TreePage.tree.given===g,g);
+   await p.evaluate(()=>{navigator.clipboard.writeText=async x=>{window.copied=x};if(typeof navigator.share==='function')navigator.share=async x=>{window.copied=x.url}});
+   await p.locator('#treeSend').click();await until(p,()=>!!window.copied);assert.equal(await p.evaluate(()=>window.copied),server.origin+'/v51/tree?g='+g);
+  }
+  await d.go('/v51/moments');await until(p,()=>document.querySelectorAll('#mmGrid .mmCell').length>0);
+  await p.evaluate(()=>LT.go('/tree?g=s0'));await until(p,()=>TreePage.tree?.shelf);
+  await p.goBack();await until(p,()=>location.pathname==='/v51/moments'&&document.querySelectorAll('#mmGrid .mmCell').length>0);
   assert.deepEqual(d.errors,[]);await d.ctx.close()
  }
 });
@@ -63,7 +82,8 @@ test('#3376 빠른 칩 전환과 읽기 실패, 검색에서만 BL 작품을 연
  await p.locator('#mmChips [data-k=ai9]').click();await p.locator('#mmChips [data-k=film9]').click();await p.locator('.hall12 .h12b button[title]').first().waitFor();await p.waitForTimeout(550);
  assert.equal(await p.locator('.hall12 .h12r2 h2').textContent(),'요즘 많이 본 영화');
  assert.ok(!requests.some(x=>x.includes('/bl')));
- await d.go('/v51/find?q=BL');await p.getByRole('button',{name:'비밀 보석함 열기'}).click();await p.locator('.hall12 .h12b button[title]').first().waitFor();
+ await d.go('/v51/find');await p.locator('#findWords').waitFor();assert.equal(await p.getByRole('button',{name:'비밀 보석함 열기'}).count(),0);assert.ok(!requests.some(x=>x.includes('/bl')));
+ await p.locator('#findWords').fill('BL');await p.getByRole('button',{name:'비밀 보석함 열기'}).click();await p.locator('.hall12 .h12b button[title]').first().waitFor();
  assert.ok(requests.includes('/v51/halls/bl.json'));
  assert.equal(await p.locator('#mmChips [data-k=bl9]').getAttribute('aria-pressed'),'true');
  await d.go('/v51/tree?w=tv-no-such-work');await p.waitForURL('**/v51/moments');assert.ok(!requests.some(x=>x.includes('no-such-work')&&x.includes('/bl')));

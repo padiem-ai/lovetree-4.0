@@ -1,3 +1,4 @@
+import {WK} from './work51-words.js';
 // [순간] 화면(디자인 11판 moments.js). 주소 /v51/moments. 낱개 영상만 있다: 칩 한 줄 → 이어 보기 → 쇼츠 → 영상 → 지금 뜨는 순간 → 영상 → 비슷한 순간 → 영상.
 //   처음 열 때 받는다. 차례는 공감과 내 취향으로 센다. 카드를 누르면 그 순간부터 이어서 튼다(/v51/reel). 전의 차례 · 나라 · 기간 · 찾기는 moments.js 에 남아 있다(화면에서는 부르지 않는다).
 import {FW} from './flow11-words.js';
@@ -45,7 +46,7 @@ function kinChips(base,n){
  const who=[...mine.filter(c=>c[0][0]==='p').slice(0,6).map(c=>[...c,'who']),...f('f:kpop','who','아이돌',1),...f('f:fun','who','예능',1),...f('f:react','who','리액션',1)];
  return [...base.map(c=>[...c,'']),
   ...(all.some(someone)?[['g:who','모두','who']]:[]),...who,
-  ['tv9',T('workDrama'),'work'],['film9',T('workFilm'),'work'],['ai9',T('workAi'),'work'],...(chip==='bl9'?[['bl9','BL','work']]:[]),...f('f:anime','work'),
+  ['tv9',WK('workDrama'),'work'],['film9',WK('workFilm'),'work'],['ai9',WK('workAi'),'work'],...(chip==='bl9'?[['bl9','BL','work']]:[]),...f('f:anime','work'),
   ...f('f:music','song','음악 영상'),
   ...(all.some(playful)?[['g:fun','모두','fun']]:[]),...FUN.filter(k=>n(k)>=3).sort((a,b)=>fav(a)-fav(b)).map(k=>[k,k==='f:study'?'공부 · 언어 · AI':FW(k.slice(2)),'fun'])]
 }
