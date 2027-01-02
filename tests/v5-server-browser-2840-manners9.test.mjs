@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { REQUIRE, startV5Server, SITE, device, launchV5BrowserWithYouTubeFake } from './helpers/v5-server-2840.mjs';
+import { open51 } from './helpers/v5-server-2840-tree.mjs';
 
 let chromium, skip = false;
 try { ({ chromium } = await import('playwright')); if (!existsSync(chromium.executablePath())) skip = 'Chromium 없음'; } catch { skip = 'playwright 없음'; }
@@ -82,4 +83,34 @@ test('#3376 댓글 고치기·별명이 막히고, 고쳐 보내면 저장된다
   assert.deepEqual(out.afterNick, { post: 0, toasts: 1 }, '별명이 막히면 요청 0건, 알림 1개');
   assert.deepEqual(w.a.errors, []);
   await w.a.ctx.close();
+});
+
+
+test('#3376 트리 이름: 거친 말이면 저장하지 않고 적은 이름을 칸에 남기며, 고쳐 적으면 저장된다', opts, async (t) => {
+  const server = await startV5Server({ root: SITE }), browser = await launchV5BrowserWithYouTubeFake(() => chromium.launch({ headless: true }));
+  t.after(async () => { await browser.close(); await server.close(); });
+  const dev = await device(browser, server.origin, { width: 1366 }), { p } = dev;
+  const posts = [];
+  p.on('request', (r) => { if (r.method() !== 'GET' && /\/api\//.test(r.url())) posts.push(r.method() + ' ' + new URL(r.url()).pathname); });
+  await dev.go('/v51/');
+  const key = await p.evaluate(async () => (await account.save({ name: '이름 시험', skin: 'mind', moments: [{ momentKey: 'nm-0001', id: 'vid00000001', start: 2, hit: 3, end: 40, whole: false, out: false, note: '첫', memo: '', shape: '', vertical: false, videoTitle: '첫 영상' }] })).key);
+  await open51(dev, key);
+  await p.locator('#nameGo').click(); await p.locator('#nameEdit').waitFor({ state: 'visible' });
+  posts.length = 0;
+  await p.locator('#nameEdit').fill('시발 트리 이름');
+  await p.locator('#nameEdit').press('Enter'); await p.locator('#nameEdit').press('Enter');
+  await p.waitForTimeout(900);
+  const bad = await p.evaluate(() => ({ open: !document.getElementById('nameEdit').hidden, value: document.getElementById('nameEdit').value, name: document.getElementById('treeName').textContent.trim() }));
+  assert.deepEqual(posts, [], '걸리면 서버로 보내지 않는다');
+  assert.equal(bad.open, true, '이름 칸이 열려 있다');
+  assert.equal(bad.value, '시발 트리 이름', '적은 이름이 그대로 남는다');
+  assert.equal(bad.name, '이름 시험', '트리 이름은 그대로다');
+  // 평범한 이름으로 고쳐 적으면 저장된다
+  await p.locator('#nameEdit').fill('고친 트리 이름');
+  await p.locator('#nameEdit').press('Enter');
+  await p.waitForFunction(() => document.getElementById('nameEdit').hidden, null, { timeout: 15000 });
+  await p.waitForFunction(() => document.getElementById('treeName').textContent.trim() === '고친 트리 이름', null, { timeout: 15000 });
+  assert.ok(posts.some((x) => /workspace|tree/.test(x)) || posts.length > 0, '고쳐 적으면 서버로 보낸다: ' + posts.join(','));
+  assert.deepEqual(dev.errors, []);
+  await dev.ctx.close();
 });
