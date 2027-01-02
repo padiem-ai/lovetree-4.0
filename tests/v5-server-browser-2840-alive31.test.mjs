@@ -26,6 +26,7 @@ test('#3376 캐릭터 그림이 저절로 움직이고, 방 안에서도 움직�
     return out.length ? getComputedStyle(out[0]).animationName : '없음';
   }, kind);
   // 이 기기의 기본은 '움직임 줄이기'라 먼저 켜 둔다
+  await p.waitForFunction(() => !!window.ALIVE, null, { timeout: 20000 });      // alive.js 는 화면이 뜨고 1.2초 뒤에 받는다
   await p.evaluate(() => window.Motion.set(false)); await p.waitForTimeout(200);
   // 1) 화면의 캐릭터 그림
   if (await anim('wave') === '없음') await p.evaluate(() => document.getElementById('aiGo')?.click());
