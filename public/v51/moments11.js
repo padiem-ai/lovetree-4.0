@@ -49,7 +49,7 @@ function kinChips(base,n){
   ...f('f:music','song','음악 영상'),
   ...(all.some(playful)?[['g:fun','모두','fun']]:[]),...FUN.filter(k=>n(k)>=3).sort((a,b)=>fav(a)-fav(b)).map(k=>[k,k==='f:study'?'공부 · 언어 · AI':FW(k.slice(2)),'fun'])]
 }
-const liveChips=()=>{const seen=Recent.clips(),n=k=>all.reduce((a,x)=>a+(F.fits(k,x.m,x.t)?1:0),0),a=[['',FW('all')],...(Store.nick?[['channel',FW('channel')]]:[]),...(follows.size?[['follow',FW('follow')]]:[]),...(all.some(x=>seen.has(x.m.id))?[['seen',FW('seen')]]:[])];return ko()?kinChips([...a,['new',FW('fresh')]],n):[...a,...F.tasteChips(n,11-a.length),['new',FW('fresh')]]};
+const liveChips=()=>{const seen=Recent.clips(),counted=new Map,n=k=>counted.get(k)??counted.set(k,all.reduce((a,x)=>a+(F.fits(k,x.m,x.t)?1:0),0)).get(k),a=[['',FW('all')],...(Store.nick?[['channel',FW('channel')]]:[]),...(follows.size?[['follow',FW('follow')]]:[]),...(all.some(x=>seen.has(x.m.id))?[['seen',FW('seen')]]:[])];return ko()?kinChips([...a,['new',FW('fresh')]],n):[...a,...F.tasteChips(n,11-a.length),['new',FW('fresh')]]};
 function build(){
  cs=liveChips();if(!cs.some(c=>c[0]===chip))chip='';
  bar.className='bar11';

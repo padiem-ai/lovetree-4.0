@@ -1810,19 +1810,19 @@ test('#3063 M2 5.1 목록·릴·트리: 손님 잠금, 순간 카드 목록(검�
   assert.deepEqual((await p.evaluate(() => account.follow('tester_b', true))).map((f) => f.who), ['tester_b'], 'B 를 팔로우');
   await dev.go('/v51/moments');
   const mine = (k) => p.evaluate((k) => [...document.querySelectorAll('#mmGrid .mmCell .mCard')].filter((c) => !k || c.dataset.k.startsWith(k)).map((c) => c.querySelector('strong').textContent + ' | ' + c.querySelector('small').textContent), k || '');
-  const chip = async (k) => { await p.locator('#mmChips [data-k="' + k + '"]').click(); await p.waitForFunction((k) => document.querySelector('#mmChips [aria-pressed=true]')?.dataset.k === k, k); };
+  const chip = async (k) => { await p.locator('#mmChips [data-k="' + k + '"]').click(); await p.waitForFunction((k) => document.querySelector('#mmChips [data-k="' + k + '"]')?.getAttribute('aria-pressed') === 'true', k); };
   await p.waitForFunction(() => !document.getElementById('moments').hidden && document.querySelectorAll('#mmGrid .mmCell .mCard').length > 3, null, { timeout: 20000 });
   const mm = await p.evaluate(() => {
     const cards = [...document.querySelectorAll('#mmGrid .mmCell .mCard')], page = document.getElementById('moments');
     return {
-      path: location.pathname, chips: [...document.querySelectorAll('#mmChips .chips11 button')].map((b) => b.textContent), on: document.querySelector('#mmChips [aria-pressed=true]').dataset.k,
+      path: location.pathname, kin: [...document.querySelectorAll('#mmChips .kin9 button')].map((b) => b.textContent), chips: [...document.querySelectorAll('#mmChips [data-k]')].map((b) => b.textContent), on: document.querySelector('#mmChips [aria-pressed=true]').dataset.k,
       rows: [...document.getElementById('mmGrid').children].slice(0, 2).map((e) => e.className), short: document.querySelectorAll('.short11 .rail button').length, all: cards.every((c) => (c.querySelector('.vPic img')?.getAttribute('src') || '').includes('i.ytimg.com') && !!c.querySelector('.mBar')),
       gone: document.querySelectorAll('.siftSort,#mmFind,#mmRandom,#mmLand,#mmWho').length, overflow: document.documentElement.scrollWidth - innerWidth, pageOverflow: page.scrollWidth - page.clientWidth,
       cols: getComputedStyle(document.getElementById('mmGrid')).gridTemplateColumns.split(' ').filter(Boolean).length
     };
   });
   assert.equal(mm.path, '/v51/moments', '순간 주소');
-  assert.deepEqual([mm.chips.slice(0, 3), mm.chips.at(-1), mm.on], [['전체', '내 채널', '팔로우'], '새로 올라온', ''], '칩 한 줄'); assert.ok(mm.chips.length > 6 && mm.chips.length <= 12, '열둘까지: ' + mm.chips.join());
+  assert.deepEqual([mm.chips.slice(0, 3), mm.chips.at(-1), mm.on], [['전체', '내 채널', '팔로우'], '새로 올라온', ''], '[전체] 갈래의 칩'); assert.ok(mm.kin.includes('사람') && mm.kin.includes('취미'), '큰 갈래: ' + mm.kin.join());
   assert.deepEqual([mm.rows, mm.gone], [['short11', 'mmCell'], 0], '쇼츠 한 줄 아래로 영상. 차례 · 나라 · 기간 · 찾기는 화면에 없다'); assert.ok(mm.short > 3 && mm.all, '그림과 얇은 재생바');
   assert.equal(mm.cols, 5, '순간 카드 1366 다섯 칸');
   assert.ok(mm.overflow <= 1 && mm.pageOverflow <= 1, '순간 1366 넘침 0 — ' + JSON.stringify([mm.overflow, mm.pageOverflow]));
