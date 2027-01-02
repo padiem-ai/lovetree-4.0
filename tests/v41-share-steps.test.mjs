@@ -641,7 +641,7 @@ test('#3213 트리 관리·설정에서 닫기 응답이 끊기면 해당 트리
   assert.equal(h.pub.getAttribute('aria-checked'), 'true');
   await h.priv.onclick();
   await h.row.onclick();
-  assert.deepEqual(calls, [['tree1','GET'], ['tree1','PUT'], ['tree1','GET'], ['tree2','PUT'], ['tree2','GET']]);
+  assert.deepEqual(calls, [['tree1','GET'], ['tree1','PUT'], ['tree1','GET'], ['tree1','GET'], ['tree2','PUT'], ['tree2','GET'], ['tree2','GET']]);
   assert.equal(h.priv.getAttribute('aria-checked'), 'true');
   assert.match(h.notices.at(-1), /바꾸지 못했어요/);
 });
@@ -692,7 +692,8 @@ for (const outcome of ['closed', 'changed', 'offline', 'late']) {
     const pendingOf = (id) => ctx.pendingState.get(id);
     assert.equal(pendingOf('tree1'), outcome === 'offline' ? undefined : active);
     assert.equal(ctx.discoverOf('tree1'), outcome === 'offline' ? null : active);
-    assert.deepEqual(reads.sort(), ['/api/shares', '/api/trees/tree1/discover', '/api/trees/tree1/visibility']);
+    // 나만 보기로 확인되면 열린 링크가 남았는지 한 번 더 읽는다.
+    assert.deepEqual(reads.sort(), ['/api/shares', '/api/trees/tree1/discover', '/api/trees/tree1/visibility', ...(outcome === 'closed' ? ['/api/trees/tree1/visibility?active=1'] : [])]);
     if (outcome === 'late') assert.deepEqual(h.notices, ['이 트리를 공개로 바꿨어요.']);
     else assert.match(h.notices.at(-1), /바꾸지 못했어요/);
     if (outcome === 'offline') {
@@ -731,7 +732,7 @@ test('#3213 다른 트리의 설정 응답 유실은 그 트리의 소개만 갱
   assert.deepEqual(globalThis.LT41_DISCOVER_PENDING, {});
   assert.equal(h.share.els['share-current-copy'].dataset.url, location.origin + '/t/keep');
   assert.equal(h.share.els['share-disc-on'].getAttribute('aria-checked'), 'true');
-  assert.deepEqual(reads.sort(), ['/api/trees/tree2/discover', '/api/trees/tree2/visibility']);
+  assert.deepEqual(reads.sort(), ['/api/trees/tree2/discover', '/api/trees/tree2/visibility', '/api/trees/tree2/visibility?active=1']);
 });
 
 test('#3063 4.1 공유창은 영상만 링크를 지금 주소로 다시 쓰지 않는다', async () => {

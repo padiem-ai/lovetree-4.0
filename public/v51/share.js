@@ -281,16 +281,23 @@ const Share=(()=>{
    if(busy.has(key)||!tree.mine||!key)return;
    setBusy(tree,true);
    const before=await readRange(key),from=rangeOf(before);
-   let after=before,error;
+   let after=before,error,Books=null,closing=[];
    try{
      if(TreePage.tree!==tree)return;
      // 첫 조회에 실패하면 범위는 바꾸지 않고, 화면에 보일 값만 다시 읽는다.
      if(from==='unknown')after=await readRange(key);
      else if(from!==to){
        if(to==='public'&&Lang.now==='ko'&&readLocal('openAsked')!=='1'&&(!await (await import('/v51/openask.js')).ask(tree)||TreePage.tree!==tree))return;
-       if(to==='private'&&before.activeShares.length){
-         const ok=await LT.ask(T('treeCloseLinksAsk'),{okLabel:T('onlyMe'),cancelLabel:T('cancel')});
-         if(!ok||TreePage.tree!==tree){after=await readRange(key);return}
+       if(to==='private'){
+         // 책 때문에 나만 보기가 막히지 않는다: 못 받으면 전처럼 묻는다.
+         Books=await import('/v51/closebooks.mjs').catch(()=>null);
+         const tie=Books?await Books.ties(key):{books:[],posts:false};
+         if(TreePage.tree!==tree)return;
+         if(before.activeShares.length||tie.books?.length!==0){
+           const said=Books?await Books.ask(tie):await LT.ask(T('treeCloseLinksAsk'),{okLabel:T('onlyMe'),cancelLabel:T('cancel')})&&{books:[]};
+           if(!said||TreePage.tree!==tree){after=await readRange(key);return}
+           closing=said.books
+         }
        }
        await writeRange(key,before,to);
        after=await readRange(key)
@@ -302,6 +309,10 @@ const Share=(()=>{
    }finally{
      setBusy(tree,false);
      markOpen(tree,after)
+   }
+   if(closing.length&&rangeOf(after)==='private'){
+     const left=await Books.close(key,closing);
+     if(left){LT.toast(T('closeBooksLeft',left),[T('sb_sentGo'),()=>void Storybook.sent()]);return}
    }
    if(TreePage.tree?.key!==key)return;
    if(from!=='unknown'&&rangeOf(after)===to)LT.toast(T(to==='public'?tree.moments.length<2&&LANG.openOneYet?'openOneYet':'itShowsInExplore':to==='link'?'treeLinkHint':'onlyYouCanSeeThis'));
