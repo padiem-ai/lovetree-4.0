@@ -3,6 +3,7 @@
 //   진짜로 남는 일(담기 · 보내기 · 공감 · 팔로우 · 로그인)은 짚기만 하고 누르지 않는다. 지금 화면에 없는 걸음은 건너뛴다.
 //   방송국과 찍은 무대 고치기 단원은 서버가 켜졌다고 답할 때만 목록에 넣는다(station). 수는 적어 두지 않고 그 자리에서 센다.
 import { now, app, ph, who, $, all, vis, show, inView, inView2, text, said, textish, textOf, concert, turn, again, box, EX, wear, tapPin, sample, count, guest, flag } from '/v51/learn/reach.js';
+import { rests } from '/v51/limone/resting.js';
 let chats = null, room9 = -1, way9 = null;
 // 다른 문서로 넘어가는 단추를 눌러 보일 때: 다음 걸음부터 이어 본다
 // 휴대폰의 따라 하기는 단추가 아래 칸(phone.js 의 #tabs) 안에 있다. 그 칸을 먼저 연다
@@ -276,7 +277,7 @@ export const LESSONS = {
    {q:()=>vis('#band')||vis('#strip')||vis('#say')||vis('#pkBar [data-k=talk]'),wait:1500,say:ph()?'흐르는 댓글을 꾹 누르면 그 말만 멈춰요. 긴 말은 한 번 누르면 전체가 보여요':'마우스를 올리면 그 말만 멈춰요. 긴 말은 한 번 누르면 전체가 보여요'},
    {q:()=>vis('.twMenu [data-k=all]')||vis('#twGo')||vis('#pkBar [data-k=talk]'),tap:1,act(n){n.closest('.twMenu')?n.click():TalkWay.set('all')},wait:900,after:1800,say:'전체 보기. 목록으로 모두 읽어요. 한 번 고르면 어디서나 그대로예요'}]},
   plays:{name:'놀이 즐기기',line:'눌러서 바로 시작하기',face:'laugh',
-   mean:['좋아하는 마음으로 노는 곳','다 좋은데 하나만 고르라면? 웃으면 지는 영상, 끝까지 버틸 수 있을까? 놀다 보면 내가 진짜 좋아하는 게 뭔지 알게 돼요.'],end(){for(let i=0;i<2;i++){const x=vis('#panel .exit')||vis('.exit');if(x)x.click()}},steps:()=>[
+   mean:['좋아하는 마음으로 노는 곳','다 좋은데 하나만 고르라면? 이 말은 누가 했을까? 놀다 보면 내가 진짜 좋아하는 게 뭔지 알게 돼요.'],end(){for(let i=0;i<2;i++){const x=vis('#panel .exit')||vis('.exit');if(x)x.click()}},steps:()=>[
    {go:'/play',q:()=>all('#plBody .chips11,#plBody nav').find(show)||vis('#plBody .pkWho'),wait:8000,say:()=>'놀이예요. '+count(new Set(all('#plBody [data-game]').map(n=>n.dataset.game)).size)+' 가지를 하나씩 볼게요. 위에서 회사나 분야를 고르면 그 그룹들이 나와요'},
    {q:'#plBody .pkWho',say:'좋아하는 그룹을 누르면 그 그룹의 놀이가 다 나와요'},
    {q:'#plBody .plBlind',say:'첫눈에 반한 사람은? 이름을 가리고 골라요',why:'누구에게 눈길이 갔는지 끝에 알려 줘요. 다음 배우기에서 직접 해 볼게요'},
@@ -303,7 +304,7 @@ export const LESSONS = {
    {q:'#alter',say:'내가 좋아하는 영상으로 같은 놀이를 만들 수도 있어요',why:'내가 만든 놀이를 친구에게 보내면 친구 취향도 알 수 있어요'},
    {q:'.howTo',say:'놀이마다 하는 법은 여기 있어요'},
    {q:'.exit',tap:1,after:1800,say:'그만하고 싶으면 여기를 눌러요'},
-   {q:'#plBody .makePlus',wait:5000,say:'카드의 +도 내 영상으로 만드는 단추예요'}]},
+   {q:'#plBody .makePlus',wait:5000,say:'카드의 +도 내 영상으로 만드는 단추예요'}].filter((s) => !rests(/data-game=(\w+)/.exec(String(s.q))?.[1]))},
   say:{name:'이 말, 누가 했을까?',line:'스타가 방송에서 정말 한 말',face:'laugh',
    mean:['목소리가 들리면 찐팬','이름도 얼굴도 없이 말 한 줄만 나와요. 읽는 순간 목소리가 들렸다면, 이미 많이 좋아하는 거예요.'],steps:()=>[
    {go:'/v51/pal/?m=who',q:'h1',wait:9000,say:'스타가 방송에서 정말 한 말이에요. 누가 한 말일까요?'},

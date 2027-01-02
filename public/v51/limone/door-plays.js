@@ -4,6 +4,7 @@ import {kit} from './door-kit.js';
 import {DW} from './door-words.js';
 import {Arcade} from '/v5/limone/arcade.js';
 import {END} from './door-plays-end.js';
+import {rests} from './resting.js';
 const CUPS=[['3-8K9DZK8fg','TLpmBmeoEPc','zqTxxEmDK98','Rl_ds1NDIUw'],['VINDNiicjb4','5TdVfqYJ4Tg','FMqnZZ-_b1U','iF9di-AySFo']].map((l,i)=>l.map((v,k)=>[v,DW(i?'psW':'psM').split('|')[k]]));let cup9=0,end9=0;
 const pic=(v,q='hq720')=>'https://i.ytimg.com/vi/'+v+'/'+q+'.jpg';
 const SHOW=[
@@ -14,7 +15,7 @@ const SHOW=[
  ['past','rewind','#bcd5ff','#1c3a72',DW('ps_past')],
  ['talk','phones','#aee6dc','#0e4a43',DW('ps_talk')],
  // 대사 맞히기 · 뮤비 맞히기: 놀이판이 아니라 제 화면이 따로 있다. 글이 한국어뿐이라 다른 말에서는 나오지 않는다
- ...(Lang.now==='ko'?[['say','laugh','#f4e3ff','#4a2275',DW('ps_say')],['mv','glasses','#23212e','#ffdf57',DW('ps_mv')]]:[])];
+ ...(Lang.now==='ko'?[['say','laugh','#f4e3ff','#4a2275',DW('ps_say')],['mv','glasses','#23212e','#ffdf57',DW('ps_mv')]]:[])].filter(x=>!rests(x[0]));
 const OUT={say:[DW('psSay'),'/v51/pal/?m=who'],mv:[DW('psMv'),'/v51/guess/']},nameOf=id=>OUT[id]?.[0]||Arcade.name(id);
 // 제 화면으로 간다. [이전]을 누르면 대문의 이 칸으로 돌아온다
 const leave=to=>{try{sessionStorage.setItem('lt72.vipFrom',location.pathname+location.search);sessionStorage.setItem('lt72.doorAt','plays')}catch{}location.assign(to)};

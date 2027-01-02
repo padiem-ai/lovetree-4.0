@@ -14,8 +14,8 @@ const Hero=(()=>{
  function shuffle(list,seed){const a=list.slice();let s=seed>>>0;const r=()=>{s=(s*1664525+1013904223)>>>0;return s/4294967296};for(let i=a.length-1;i>0;i--){const j=Math.floor(r()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
  // 놀이 이름과 소개는 놀이 메뉴와 같은 자료(/v5/limone/arcade.js)에서 읽는다. main.js 가 이미 받은 것이라 새로 받지 않는다.
  async function pick(){
-  const {MENU,catalog,menuName,descOf}=await import('/v5/limone/arcade.js'),clips=new Map(Arcade.examples().map(x=>[x.id,x.clip])),names=new Set(),at=id=>TEN.indexOf(id)+1||99;
-  const all=MENU.flatMap(x=>x[2]).filter(id=>catalog.has(id)&&clips.has(id)).sort((a,b)=>at(a)-at(b)).filter(id=>{const n=menuName(catalog.get(id));return !names.has(n)&&names.add(n)});
+  const {MENU,catalog,menuName,descOf}=await import('/v5/limone/arcade.js'),{rests}=await import('/v51/limone/resting.js'),clips=new Map(Arcade.examples().map(x=>[x.id,x.clip])),names=new Set(),at=id=>TEN.indexOf(id)+1||99;
+  const all=MENU.flatMap(x=>x[2]).filter(id=>!rests(id)&&catalog.has(id)&&clips.has(id)).sort((a,b)=>at(a)-at(b)).filter(id=>{const n=menuName(catalog.get(id));return !names.has(n)&&names.add(n)});
   return shuffle(all.slice(0,10),today()).slice(0,5).map(id=>({id,name:menuName(catalog.get(id)),title:id==='whothis'?T('whoBannerTitle'):descOf(catalog.get(id)),clip:clips.get(id)}))
  }
  function build(){

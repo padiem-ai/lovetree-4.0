@@ -28,7 +28,7 @@ async function cards() {
   return [['tree', shapes, '트리 템플릿', '같은 순간도 나무, 달력, 그림책, LP판으로 바꿔 볼 수 있어', go('/play'), '#fff0ae', '가지'],
     ['say', looks, '속마음 꾸미기', '포스트잇, 편지지, 전광판, 예능 자막으로 내 마음을 적어', go('/moments'), '#ffd9e5', '가지'],
     ['talk', TalkWay.WAYS.length, '댓글 보기', '안 보기, 쌓이게, 흐르게, 전체 보기', go('/moments'), '#e6dcff', '가지'],
-    ['plays', play.cats.flatMap((c) => c.ids).length + TOPS, '놀이', '취향 월드컵, 영상 퀴즈, 대사 맞히기. 친구에게 보내서 같이 놀아', go('/play'), '#dff5d2', '가지'],
+    ['plays', play.cats.flatMap((c) => c.ids).length + TOPS, '놀이', '취향 월드컵, 대사 맞히기, 뮤비 맞히기. 친구에게 보내서 같이 놀아', go('/play'), '#dff5d2', '가지'],
     ['close', near?.다가가기 || '', '다가가기 공연', '노래는 그대로, 카메라만 바꿔. 고른 순서는 내 방송으로 남아', out('/v51/vip/?list=1'), '#d9ebff', '개'],
     ['eye', near?.이해하기 || '', '이해하기 장면', '한 골을 선수의 눈, 중계, 관중석에서 봐', out('/v51/vip/?list=sport'), '#dff5d2', '개'],
     ['dance', mine.ROOMS.length, '따라 하기 무대', '춤 영상 링크를 넣으면 캐릭터가 그대로 따라 춰. 연습실도 콘서트장도 있어', out('/v51/dance/'), '#ffe3cf', '곳'],

@@ -4,6 +4,7 @@
 import {PACKS,WHO} from './packs-index.mjs';
 import {cards,cats,catName} from './playcard.js';
 import {PW,hasPack,packPicture} from './play-words.js';
+import {rests} from './resting.js';
 const {el,button}=LT,page=document.getElementById('plays'),chipRow=document.getElementById('plChips'),body=document.getElementById('plBody'),ENOUGH=5;
 let built='',turn=0;
 const cur=()=>cats.find(c=>c.id===new URLSearchParams(location.search).get('c'))||null;
@@ -48,7 +49,7 @@ async function cam(mark){
  if(mark!==turn)return;built='cam';near.mount(body);page.scrollTop=0
 }
 // ---------- 누구랑 놀까요?: 많이 한 그룹부터. 수는 서버가 센 것만 더하고(다섯 사람이 안 되는 편은 서버가 주지 않는다), 없으면 자료의 차례이고 표도 없다 ----------
-const mine=w=>PACKS.filter(p=>p.by===w||WHO[p.by]?.of===w);
+const mine=w=>PACKS.filter(p=>!rests(p.g)&&(p.by===w||WHO[p.by]?.of===w));
 // 기획사별로 고르기: 누르면 그 묶음만 남는다. 묶음이 없는 것(드라마 · 스포츠 들)은 맨 끝 칩에 모인다.
 const LABELS=['신인','하이브','SM','JYP','YG','스타쉽','KQ','더블랙레이블','큐브','웨이크원','그 밖','솔로 · 밴드','트로트'];
 function groups(){

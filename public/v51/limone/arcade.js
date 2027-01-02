@@ -17,6 +17,7 @@ import {scene as draw,GENRES} from './scene.js';
 import {keeper,mood,lemon} from './pals51.js';
 import {rounds} from './rounds.js';
 import {PW} from './play-words.js';
+import {rests} from './resting.js';
 export const catalog=new Map();
 // 파일 사이는 기다릴 필요가 없다. 적용 순서는 응답 순서가 아니라 아래 목록 순서다.
 const [games,land,playSheet,...NEW]=await Promise.all([
@@ -135,7 +136,7 @@ function stage(r,{m=null,at=r.at,label='',say,tail='',answers='',extra='',fixed=
   +'<div class="moods" hidden>'+[['',T('asItWas')],...GENRES].map(([k,t])=>'<button class="chip" data-mood="'+k+'" aria-pressed="'+((r.genre||'')===k)+'">'+esc(t)+'</button>').join('')+'</div>';
  // 휴대폰: 아래 도구 줄은 [··] 안으로(디자인 11판). 자주 쓰는 소리와 만들기만 밖에 둔다
  if(innerWidth<761){const tools=$('.stTools');tools.classList.remove('open9');if([...tools.children].filter(x=>x.id!=='filmPlay').length>3){const m9=document.createElement('button');m9.type='button';m9.className='chip more9';m9.textContent='··';m9.setAttribute('aria-label',PW('more'));m9.setAttribute('aria-expanded','false');m9.onclick=()=>m9.setAttribute('aria-expanded',String(tools.classList.toggle('open9')));tools.append(m9)}}
- if($('.backTo'))$('.backTo').onclick=()=>{if(r.pack&&globalThis.Packs51){Packs51.lobby(g.id);return}leave()};
+ if($('.backTo'))$('.backTo').onclick=()=>{if(r.pack&&globalThis.Packs51&&!rests(g.id)){Packs51.lobby(g.id);return}leave()};
  Astra84.bindGuide($('.bar .guide'),b);
  if($('#alter'))$('#alter').onclick=()=>{if(r.pack)hooks.remakeFrom(r);else make(g.id,r.rows)};
  const how=$('.howTo');if(how)how.onclick=()=>openGuide(r.id);
@@ -288,7 +289,7 @@ function make(id,from=null){
 }
 // 내 순간으로 놀기
 function own(tree){
- pop('<h2 id="dialogTitle">'+T('playOwnMoment')+'</h2><div class="notes">'+['laugh','deny','binge','one','plant','past','person','whothis','first','faces','cup','kin'].map(id=>{const g=catalog.get(id);return g?'<button data-own="'+id+'">'+lemon(g.characterId)+'<b>'+titleOf(g)+'</b></button>':''}).join('')+'</div>');
+ pop('<h2 id="dialogTitle">'+T('playOwnMoment')+'</h2><div class="notes">'+['laugh','deny','binge','one','plant','past','person','whothis','first','faces','cup','kin'].map(id=>{const g=!rests(id)&&catalog.get(id);return g?'<button data-own="'+id+'">'+lemon(g.characterId)+'<b>'+titleOf(g)+'</b></button>':''}).join('')+'</div>');
  $$('[data-own]').forEach(b=>b.onclick=()=>open(b.dataset.own,{own:tree}))
 }
 // 분위기를 고른 뒤의 [내 공간에 심기]: 지금의 장면과 고른 분위기를 트리 하나로 만든다. 끝까지 한 판이 아니라 놀이 수는 세지 않는다.
