@@ -1038,7 +1038,7 @@ test('#3215 홈: 줄의 차례 · 이어 보기 · 뜨는 순간 · 비슷한 �
   const { server, browser } = await begin(t, { moments: FEED.map((m) => ({ ...m, title: '에이티즈 여상 직캠' })) }); await seedB(server);
   const dev = await device(browser, server.origin, { width: 1366 }), p = dev.p, sent = [];
   await dev.ctx.route('**/api/community/ranks**', (r) => (ranks ? r.fulfill({ json: { items: ranks } }) : r.fulfill({ status: 503, json: {} })));
-  const home = async () => { sent.length = 0; await dev.go('/v51/'); await up(p); await oldHome(p); await p.waitForFunction(() => !document.getElementById('likesBar').hidden, null, { timeout: 15000 }); await p.locator('.keepShorts').waitFor({ state: 'attached' }); await p.waitForTimeout(300); };
+  const home = async () => { sent.length = 0; await dev.go('/v51/?lab=1'); await up(p); await oldHome(p); await p.waitForFunction(() => !document.getElementById('likesBar').hidden, null, { timeout: 15000 }); await p.locator('.keepShorts').waitFor({ state: 'attached' }); await p.waitForTimeout(300); };
   const lanes = () => p.evaluate(() => [...document.getElementById('flow').children].filter((e) => e.getClientRects().length).map((e) => e.id));
   p.on('request', (r) => { const u = new URL(r.url()); if (u.pathname.startsWith('/api/')) sent.push(u.pathname + u.search); });
   // 트리가 없을 때: 담기 칸이 맨 위, 그다음 놀이 배너. 순위를 못 받으면 뜨는 순간 줄이 없다.

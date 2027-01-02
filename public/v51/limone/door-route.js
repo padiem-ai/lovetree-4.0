@@ -3,6 +3,7 @@ function direct(){
  try{
   const query=new URLSearchParams(location.search);
   query.delete('lang');
+  query.delete('lab');
   return window===top&&['/','/door'].includes(LT.here().split('?')[0])&&!query.size&&!location.hash&&
    !sessionStorage.getItem('lt5.next')&&readLocal('shortsAt')!=='first'
  }catch{return false}

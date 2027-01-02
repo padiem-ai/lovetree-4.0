@@ -37,7 +37,7 @@ export function playshow(host,free){
  const box=E('div','ps'),st=E('style',''),head=E('div','psHead'),name=E('b',''),say=E('span',''),stage=E('button','psStage'),tabs=E('div','psTabs'),go=E('div','psGo'),yes=E('button','pill primary',DW('psGo')),own=E('button','pill',DW('psOwn'));
  st.textContent=CSS;head.append(name,say);stage.type='button';go.append(yes,own);
  // 여기 있는 것은 맛보기. 나머지는 놀이 메뉴에
- const more9=E('div','psMore');if(Lang.now==='ko'){const i=E('img','');i.alt='';i.src=LT.lemon('laugh');const b=E('button','',DW('psMore'));b.type='button';b.onclick=()=>LT.go('/play');more9.append(i,E('b','',DW(Store.nick?'psTasteIn':'psTaste')),b)}
+ const more9=E('div','psMore');if(Lang.now==='ko'){const i=E('img','');i.alt='';i.width=333;i.height=360;i.src=LT.lemon('laugh');const b=E('button','',DW('psMore'));b.type='button';b.onclick=()=>LT.go('/play');more9.append(i,E('b','',DW(Store.nick?'psTasteIn':'psTaste')),b)}
  box.append(head,stage,tabs,go,more9);host.replaceChildren(st,box);tabs.setAttribute('role','group');tabs.setAttribute('aria-label',T('door51_plays'));
  let at=0,run=0,on=false,seen=false,rail=null,make9=false;const open=()=>OUT[SHOW[at][0]]?leave(OUT[SHOW[at][0]][1]):make9?Arcade.make(SHOW[at][0]):Arcade.open(SHOW[at][0]);stage.onclick=yes.onclick=open;own.onclick=()=>Arcade.make(SHOW[at][0]);
  const chips=SHOW.map(([id],i)=>{const b=E('button','',nameOf(id));b.type='button';b.append(E('i',''));b.onclick=()=>{at=i;if(on)loop();else face()};tabs.append(b);return b});

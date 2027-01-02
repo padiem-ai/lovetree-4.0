@@ -12,6 +12,7 @@ export const REST={
  v:['영상 퀴즈'],
  laugh:['어디까지 버텨','웃음 참기']
 };
-const lab=/[?&]lab=1/.test(location.search);
+// 안에서 화면을 옮기면 주소의 ?lab=1 이 없어지므로 처음 연 주소도 본다.
+const lab=[location.href,globalThis.performance?.getEntriesByType('navigation')[0]?.name].some(u=>/[?&]lab=1/.test(u||''));
 export const rests=id=>!lab&&Object.hasOwn(REST,id);
 export const named=text=>!lab&&Object.values(REST).flat().some(n=>String(text).replace(/\*/g,'').startsWith(n));
