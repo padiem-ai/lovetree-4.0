@@ -396,3 +396,20 @@ test('#1916 49번 옛 새 소식을 열어도 읽음 표시가 뒤로 가지 않
   assert.equal(readSeen(storage), '4.1.17', '입구에서 열면 최신까지 읽음');
   assert.equal(dots.at(-1), false);
 });
+
+test('트리 관리: 나만 보기인데 링크가 열려 있으면 링크로만 공유로 보인다', BROWSER, async () => {
+  await withBrowser(async (browser, origin) => {
+    const tree = makeTree('tree-a', '링크 트리', 3, '순간');
+    const { ctx, page, errors } = await openMember(browser, origin, SIZES[0], { trees: [tree], visibility: { 'tree-a': 'private' } });
+    try {
+      await ctx.route('**/api/trees/*/visibility?active=1', (route) => route.fulfill({ status: 200, ...JSON_HEAD, body: JSON.stringify({ treeId: 'tree-a', visibility: 'private', discover: false, activeShares: [{ id: 'share-a' }] }) }));
+      await shelfReady(page);
+      await page.frameLocator('#view').locator('[data-manage-id]').first().evaluate((button) => button.click());
+      await page.frameLocator('#view').locator('#bookManageMenu [data-manage-tree]').click();
+      await page.waitForFunction(() => document.getElementById('tree-manager-visibility-note')?.textContent.startsWith('링크로만 공유'), null, { timeout: 10000 });
+      assert.equal(await page.locator('[data-tree-manager-private]').first().getAttribute('aria-checked'), 'false');
+      assert.equal(await page.locator('[data-tree-manager-public]').first().getAttribute('aria-checked'), 'false');
+      assert.deepEqual(errors, []);
+    } finally { await ctx.close(); }
+  });
+});

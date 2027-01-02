@@ -27,3 +27,28 @@
 /* 하는 일 한 줄: 폰에서는 두 줄까지(디자인 11판 phone10.css) */
 #plays .plCards .playWrap small{white-space:normal;overflow:visible;text-overflow:clip;line-height:1.4;word-break:keep-all;text-wrap:balance}@media(max-width:700px){#plays .plCards .playWrap small{min-height:2.8em;font-size:14px}}
 @container style(--calm:1){.pboxes img{transition:none}.pboxes button:hover img{scale:none}}
+/* 12판의 상자 카드([놀이]의 전체 목록): 색 하나 · 굵은 테두리 · 큰 이름, 그 아래 판. 밝게 · 어둡게 모두 같은 색이다. */
+#plays .plCards .playWrap.box12{--ik:#1d1a22}
+#plays .plCards:has(.box12){padding-bottom:8px}
+#plays .playWrap.box12>.vCard{display:grid;grid-template-rows:auto minmax(0,1fr);gap:12px;height:100%;box-sizing:border-box;padding:16px 16px 18px;border:3px solid var(--ik);border-radius:26px;background:var(--c);color:var(--ik);box-shadow:0 7px 0 var(--ik);cursor:pointer;transition:opacity .2s,transform .13s,box-shadow .13s}
+@media(hover:hover){#plays .playWrap.box12>.vCard:hover{transform:translateY(4px);box-shadow:0 3px 0 var(--ik)}}
+#plays .playWrap.box12>.vCard:active{transform:translateY(7px);box-shadow:0 0 0 var(--ik)}
+#plays .playWrap.box12 strong{margin:0 2px;padding-right:44px;font-size:clamp(21px,1.55vw,27px);font-weight:880;letter-spacing:-.065em;line-height:1.25;white-space:normal;overflow:visible;word-break:keep-all}
+#plays .plCards .playWrap.box12 small{display:none}
+.gf12{position:relative;display:grid;gap:8px;aspect-ratio:16/9.4;min-width:0;align-self:end}
+.gf12 i{font-style:normal}
+.gf12 .ph12{position:relative;display:block;min-width:0;min-height:0;overflow:hidden;border:2.5px solid var(--ik);border-radius:16px;background:#fff}
+.gf12 .ph12 img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.g-quiz{grid-template-columns:1.75fr 1fr}.ans12{display:grid;gap:7px}
+.a12{border:2.5px solid var(--ik);border-radius:11px;background:#fff}.a12.on{background:var(--ik)}
+.g-vs,.g-then{grid-template-columns:1fr 1fr;gap:10px}
+.vs12{position:absolute;z-index:1;left:50%;top:50%;transform:translate(-50%,-50%) rotate(-7deg);display:grid;place-items:center;box-sizing:border-box;min-width:54px;height:54px;padding:0 9px;border:3px solid var(--ik);border-radius:18px;background:#fff;color:var(--ik);font-size:22px;font-weight:900;letter-spacing:-.05em}
+.g-time,.g-moon{grid-template-rows:minmax(0,1fr) auto}
+.time12{justify-self:center;min-width:46%;padding:5px 18px;border-radius:14px;background:var(--ik);color:#fff;text-align:center;font-size:clamp(19px,1.5vw,26px);font-weight:880;letter-spacing:-.03em}
+.g-chat{grid-template-columns:1.25fr 1fr}.say12{display:grid;gap:8px;align-content:center}
+.bub12{height:34px;box-sizing:border-box;border:2.5px solid var(--ik);border-radius:16px 16px 16px 4px;background:#fff}
+.bub12.on{margin-left:18%;border-radius:16px 16px 4px 16px;background:var(--ik)}.bub12:last-child{margin-right:26%}
+#plays .playWrap.box12>.makePlus{right:14px;top:14px;border:2.5px solid var(--ik);background:#fff;color:#1d1a22;box-shadow:none}
+#plays .playWrap.box12>.makePlus::after{inset:-11px}
+@media(max-width:700px){#plays .playWrap.box12>.vCard{gap:9px;padding:11px 11px 13px;border-width:2.5px;border-radius:20px;box-shadow:0 5px 0 var(--ik)}#plays .playWrap.box12 strong{padding-right:32px;font-size:18px}#plays .playWrap.box12>.makePlus{right:9px;top:9px}.gf12{gap:5px}.gf12 .ph12,.a12,.bub12{border-width:2px}.ans12{gap:4px}.a12{border-radius:7px}.vs12{min-width:38px;height:38px;border-width:2.5px;border-radius:13px;font-size:16px}.bub12{height:21px;border-radius:11px 11px 11px 3px}.time12{padding:3px 12px;font-size:16px}}
+@container style(--calm:1){#plays .playWrap.box12>.vCard{transition:none}#plays .playWrap.box12>.vCard:hover,#plays .playWrap.box12>.vCard:active{transform:none}}

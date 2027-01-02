@@ -37,10 +37,15 @@ test('5.1 첫 문서의 요청 수와 압축 크기, 스타일 차례와 원본 
   // #3281: 다른 탭 회원 바뀜 때 앞 회원의 것을 가리는 코드와 회원 확인 세 갈래(readWho)가 store.js 에 들어가 약 2000 바이트 늘었다.
   // #3281: 자료를 받는 동안 회원 확인 보호 · 모양 파일을 받기 전 메모 먼저 보이기 · 떠나며 남긴 메모 저장 · 모양 알림에 메뉴가 닫히지 않게 하며 약 1300 바이트 늘었다.
   // #3376: 댓글의 초 규칙과 초 칩을 트리 화면과 함께 쓰는 commentsec.js 와 넓은 화면 초 칩 CSS 가 첫 문서 묶음에 더해졌다(약 2600 바이트).
-  assert.ok(bytes <= 761000, `첫 문서와 직접 부르는 파일 ${bytes}바이트`);
+  // #3135: 해시 사본에서 주석과 빈칸을 빼어 761,000 에서 570,023 바이트로 줄었다. 한도는 재 값에 여유 5% 를 둔 것이다.
+  assert.ok(bytes <= 598500, `첫 문서와 직접 부르는 파일 ${bytes}바이트`);
   const before = styles(original), after = styles(built);
   const packed = after.filter(([url]) => !before.some(([old]) => old === url));
   assert.equal(packed.length, 1);
+  // 묶음은 연속한 일반 스타일을 한 파일로 모은 것이다. 원본 차례에서 그 묶음이 어디인지 정한다.
+  const members = before.filter(([url]) => !after.some(([url2]) => url2 === url));
+  const start = before.findIndex(([url]) => url === members[0][0]);
+  assert.ok(members.length >= 5 && JSON.stringify(before.slice(start, start + members.length)) === JSON.stringify(members), '묶인 스타일은 원본에서 연속한다');
   // 배포 직후 묶음이 없거나 빈 응답이면 같은 위치에 원본을 복원한다.
   const packedHref = [...html.matchAll(/<link rel="stylesheet" href="([^"]+)">/g)].map(m => m[1]).find(url => unhashed(url) === packed[0][0]);
   const at = html.indexOf(`<link rel="stylesheet" href="${packedHref}">`);
@@ -52,16 +57,19 @@ test('5.1 첫 문서의 요청 수와 압축 크기, 스타일 차례와 원본 
     if (sheet?.cssRules.length) assert.equal(written, '');
     else assert.deepEqual(styles(built.replace(/<link rel="stylesheet" href="\/v51\/first-[a-f0-9]+\.css">/, written)), before);
   }
-  const stitched = [];
-  for (const [url, media] of after) stitched.push([await readFile(join(out, url), 'utf8'), media]);
-  const expected = [];
-  for (const [url, media] of before) {
-    const source = await readFile(new URL(url.slice(1), root), 'utf8');
-    assert.equal(await readFile(join(out, url), 'utf8'), source, url);
-    expected.push([source, media]);
-  }
-  const css = rows => rows.map(([body, media]) => media + '\n' + body).join('\n');
-  assert.equal(css(stitched), css(expected), '원본과 같은 규칙, 조건, 차례');
+  // #3135 묶음은 주석과 빈칸을 뺀 글이다. 글자 그대로가 아니라 규칙의 수 · 차례 · 값이 원본과 같은지 견준다.
+  // 묶이지 않은 스타일(글꼴 등)은 원본 글자 그대로다.
+  const { cssShape } = await import('../tools/v51-slim.mjs');
+  const rules = body => JSON.parse(cssShape(body));
+  const source = await Promise.all(before.map(([url]) => readFile(new URL(url.slice(1), root), 'utf8')));
+  const stitched = await Promise.all(after.map(([url]) => readFile(join(out, url), 'utf8')));
+  const expected = [
+    ...before.slice(0, start).map(([url, media], i) => [rules(source[i]), media]),
+    [members.flatMap((_, i) => rules(source[start + i])), ''],
+    ...before.slice(start + members.length).map(([url, media], i) => [rules(source[start + members.length + i]), media])
+  ];
+  assert.deepEqual(after.map(([, media], i) => [rules(stitched[i]), media]), expected, '원본과 같은 규칙, 조건, 차례');
+  for (const [i, [url]] of before.entries()) if (i < start || i >= start + members.length) assert.equal(await readFile(join(out, url), 'utf8'), source[i], url);
 });
 
 test('배포 규칙: /v5/ 안의 화면 주소는 모두 /v5/ 한 쪽으로 다시 쓰고 검색에서 뺀다', async () => {

@@ -30,11 +30,11 @@ test('#3376 첫눈에 반하기는 티켓에서 답을 알 수 없는 공연만 
   await p.context().close();
 });
 
-test('#3376 다가가기의 목록: 문 셋, 가수 펼침 메뉴, 해외 공연, 찾기와 정렬 한 줄, 서버가 없는 것은 보이지 않는다', opts(120000), async (t) => {
+test('#3376 다가가기의 목록: 문 넷, 가수 펼침 메뉴, 해외 공연, 찾기와 정렬 한 줄, 서버가 없는 것은 보이지 않는다', opts(120000), async (t) => {
   const { browser, origin } = await start(t, { noTables: true });
   for (const width of [1366, 390]) {
     const { ctx, p, errors } = await visitor(browser, origin, { width, height: 844 }); await p.locator('#doors').waitFor();
-    assert.deepEqual(await chips(p), ['콘서트 가기*', '내가 PD', '첫눈에 반하기']); assert.equal(await p.locator('#tkSort').evaluate((e) => !!e.closest('#tkTop')), true, '찾기와 정렬이 한 줄');
+    assert.deepEqual(await chips(p), ['콘서트 가기*', '여러 명 한 화면에', '내가 PD', '첫눈에 반하기']); assert.equal(await p.locator('#tkSort').evaluate((e) => !!e.closest('#tkTop')), true, '찾기와 정렬이 한 줄');
     for (const gone of ['내 방송', '러비 방송', '요청하기', '모두의 자리']) assert.equal(await p.getByText(gone).filter({ visible: true }).count(), 0, '아직 없는 기능: ' + gone);
     assert.deepEqual(await p.locator('#tkSort button').allTextContents(), ['최신순', '오래된순', '가나다순', '내가 간 공연']); await p.locator('#tkTop .ddB').first().click(); assert.equal(await p.locator('.ddL [role=option]').count(), 11, '모두와 앞의 열 이름'); await p.locator('.ddP input').fill('에이티'); assert.equal(await p.locator('.ddL [role=option]').count(), 1); await p.locator('.ddL button', { hasText: /^에이티즈/ }).click(); assert.equal(await p.locator('.ddP').count(), 0, '고르면 닫힌다'); await until(p, () => [...document.querySelectorAll('#tkList .tk')].filter((e) => e.offsetWidth).length > 1); assert.ok((await p.locator('#tkList .tk:visible .tkT').allTextContents()).every((x) => /에이티즈|여상|산|우영|성화|홍중|윤호|민기|종호/.test(x)));
     await p.locator('button', { hasText: /^해외 공연$/ }).first().click(); await until(p, () => [...document.querySelectorAll('#tkList .tk')].some((e) => e.offsetWidth));
@@ -97,6 +97,17 @@ test('#3376 나란히 보기: 한 칸은 200px 이상이고 소리는 하나이�
     for (const n of [2, 3, 4]) { const b = p.locator('.many [data-n="' + n + '"]'); if (!(await b.isVisible()) || await b.isDisabled()) continue; await b.click(); await until(p, (n) => document.querySelectorAll('#row .v .pl.on').length === n, n); const s = await state(); assert.ok(s.box.every(([bw, bh, inside]) => bw >= 200 && bh >= 200 && inside), w + ' ' + n + ' ' + JSON.stringify(s)); await until(p, () => window.__yt.filter((x) => !x.dead && x.quiet === false).length === 1); }
   }
   await p.setViewportSize({ width: 800, height: 500 }); await p.goto(origin + url); await p.locator('#row .col').first().waitFor(); assert.equal(await p.locator('.many [data-n="4"]').isDisabled(), true, '넷은 200px 아래로 내려간다'); assert.ok((await state()).box.every(([bw, bh]) => bw >= 200 && bh >= 200));
+  // 5 · 6분할은 컴퓨터에서만. 이름을 빨리 여러 번 눌러도 소리는 마지막 한 사람이고, 들은 사람이 색으로 남는다
+  await p.setViewportSize({ width: 390, height: 844 }); await p.goto(origin + url); await p.locator('#row .col').first().waitFor(); assert.equal(await p.locator('.many [data-n="5"], .many [data-n="6"]').filter({ visible: true }).count(), 0, '폰에는 5 · 6분할이 없다');
+  await p.setViewportSize({ width: 1600, height: 900 }); await p.goto(origin + url + '&t=30'); await p.locator('#row .col').first().waitFor(); await p.locator('.many [data-n="6"]').click(); await p.locator('#row .nm9').nth(5).click();
+  await until(p, () => document.querySelectorAll('#row .v .pl.on').length === 6); assert.ok((await state()).box.every(([bw, bh, inside]) => bw >= 200 && bh >= 200 && inside), '여섯도 200 × 200 이상');
+  for (const i of [1, 4, 2, 0, 3]) await p.locator('#row .nm9').nth(i).click();
+  await until(p, () => window.__yt.filter((x) => !x.dead && x.quiet === false).length === 1); assert.equal(await p.locator('#row .nm9').nth(3).getAttribute('aria-pressed'), 'true'); await until(p, () => document.querySelectorAll('#line u').length > 0);
+  // 한 영상이 막혀도 나머지는 나온다
+  await p.evaluate(() => window.__yt.filter((x) => !x.dead)[1].opts.events.onError({})); await p.locator('#row .nm9').nth(0).click(); await until(p, () => window.__yt.filter((x) => !x.dead && x.state === 1).length >= 5 && window.__yt.filter((x) => !x.dead && x.quiet === false).length === 1);
+  // 목록의 [여러 명 한 화면에] 문으로 들어가고, [‹ 이전]은 그 문으로 돌아온다
+  await p.goto(origin + '/v51/vip/?list=1'); await p.locator('#doors [data-k=four]').click(); const go = p.locator('#tkList .tkGo:visible', { hasText: '한 화면에 보기' }).first(); await go.waitFor(); await go.click(); await p.waitForURL(/\/vip\/split\/\?.*from=four/); await p.locator('#row .col').first().waitFor();
+  const was = await p.evaluate(() => history.length); await p.locator('#back').click(); await p.waitForURL(/door=four/); await p.locator('#doors [data-k=four][aria-pressed=true]').waitFor(); assert.equal(await p.evaluate(() => history.length), was, '뒤로 기록이 늘지 않는다');
   // 보내는 창이 떠 있는 동안 재생기는 멈추고 비켜 준다
   await p.setViewportSize({ width: 1366, height: 860 }); await p.goto(origin + url); await p.locator('#go').click(); await until(p, () => !!document.querySelector('#row .v .pl.on')); await p.locator('#send').click(); await p.locator('#sheet').waitFor(); assert.equal(await p.locator('#row .v').first().evaluate((e) => getComputedStyle(e).visibility), 'hidden'); assert.match(await p.locator('#sheet .act a').getAttribute('href'), /\/v51\/vip\/split\/\?v=/);
   await p.route('**/vip/*switch.js', (r) => r.fulfill({ contentType: 'text/javascript', body: 'window.SPLIT_OFF = true;' })); await p.goto(origin + url); await p.waitForURL(/\/v51\/vip\/\?list=1/); assert.deepEqual(errors, []);
@@ -112,5 +123,29 @@ test('#3376 자리에서: [꽂힌 4초]는 방금 그 4초를 다른 카메라�
     await p.evaluate(() => vip.big ? vip.big(true) : document.getElementById('bigB').click()); await until(p, () => document.body.classList.contains('big9')); await p.locator('#bigX').waitFor(); await p.waitForTimeout(400);
     const at = await p.evaluate(() => { const r = (s) => document.querySelector(s).getBoundingClientRect(), f = r('#frame'), top = r('#bigTop'), row = r('#seatRow'); return [f.top >= top.bottom - 1, row.top >= f.bottom - 1, f.width >= 200 && f.height >= 200, document.getElementById('bigN').textContent.length > 2]; }); assert.deepEqual(at, [true, true, true, true], width + ': 재생기 위에 아무것도 없다');
     await p.locator('#bigX').click(); await until(p, () => !document.body.classList.contains('big9')); assert.deepEqual(errors, []); await ctx.close();
+  }
+});
+
+test('#3376 티켓의 속은 화면 가까이 온 것만 그린다: 아직 안 그린 티켓도 찾기, 골라 담기, 문 바꾸기, 글쇠, 주소로 열기가 된다', opts(150000), async (t) => {
+  const { browser, origin } = await start(t);
+  for (const width of [1366, 390]) {
+    const { ctx, p, errors } = await visitor(browser, origin, { width, height: 844 });
+    // 맨 뒤(순서대로)의 아직 안 그린 티켓
+    const last = () => p.evaluate(() => { const l = [...document.querySelectorAll('#tkList .tk')], b = l.filter((e) => !e.hidden && !e.firstChild).sort((a, z) => z.style.order - a.style.order)[0]; return b ? l.indexOf(b) : -1; });
+    const words = (i) => p.evaluate((i) => document.querySelectorAll('#tkList .tk')[i].querySelector('.tkGo')?.textContent || '', i);
+    const i = await last(); assert.ok(i >= 0, '처음에는 속이 빈 티켓이 있다');
+    await p.locator('#doors [data-k=pd]').click();
+    await p.locator('#tkList .tk').nth(i).focus(); assert.equal(await words(i), '촬영 시작', '글쇠로 옮겨 가면 지금 문의 글로 그린다');
+    await p.locator('#doors [data-k=four]').click(); assert.equal(await words(i), '한 화면에 보기');
+    await p.locator('#tickets').evaluate((e) => { e.scrollTop = 0; });
+    const j = await last(), show = await p.evaluate((j) => { const s = VIPL9.shows()[j]; return { who: s.who, song: s.song }; }, j);
+    await p.locator('#tkFind input').fill(show.who + ' ' + show.song); await until(p, (j) => !!document.querySelectorAll('#tkList .tk')[j].querySelector('.tkGo'), j);
+    await p.locator('#tkFind input').fill(''); await p.locator('#tickets').evaluate((e) => { e.scrollTop = 0; });
+    await p.locator('#doors [data-k=seat]').click();
+    const k = await last(); await p.locator('#gatherB').click(); await p.locator('#gatherBar .all').click();
+    assert.equal(await p.locator('#tkList .tk').nth(k).getAttribute('aria-pressed'), 'true', '속이 빈 티켓도 모두 고르기에 들어간다');
+    await p.locator('#tkList .tk').nth(k).scrollIntoViewIfNeeded(); await until(p, (k) => !!document.querySelectorAll('#tkList .tk')[k].querySelector('.tkGo'), k);
+    const id = await p.evaluate((k) => VIPL9.shows()[k].list[0].id, k); await p.goto(origin + '/v51/vip/?v=' + id); await until(p, () => window.vip?.s.state === 'seat' && vip.s.ready);
+    assert.deepEqual(errors, []); await ctx.close();
   }
 });

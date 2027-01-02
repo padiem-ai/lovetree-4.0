@@ -2,8 +2,9 @@
 //   누구랑 놀까요?(기획사별로 고르기) → 놀이: 첫눈에 반한 사람은? · 말 놀이 둘 · 놀이 열두 장. 분야 화면은 칩 줄과 그 분야의 놀이만.
 //   예전 주소 /v51/door?p= · ?g= · ?who= · ?play= 와 새 주소의 같은 물음은 편(packs.js)과 놀이판이 그대로 연다.
 import {PACKS,WHO} from './packs-index.mjs';
-import {cards,cats,catName} from './playcard.js';
+import {cards,boxCards,cats,catName} from './playcard.js';
 import {PW,hasPack,packPicture} from './play-words.js';
+import {rests} from './resting.js';
 const {el,button}=LT,page=document.getElementById('plays'),chipRow=document.getElementById('plChips'),body=document.getElementById('plBody'),ENOUGH=5;
 let built='',turn=0;
 const cur=()=>cats.find(c=>c.id===new URLSearchParams(location.search).get('c'))||null;
@@ -48,7 +49,7 @@ async function cam(mark){
  if(mark!==turn)return;built='cam';near.mount(body);page.scrollTop=0
 }
 // ---------- 누구랑 놀까요?: 많이 한 그룹부터. 수는 서버가 센 것만 더하고(다섯 사람이 안 되는 편은 서버가 주지 않는다), 없으면 자료의 차례이고 표도 없다 ----------
-const mine=w=>PACKS.filter(p=>p.by===w||WHO[p.by]?.of===w);
+const mine=w=>PACKS.filter(p=>!rests(p.g)&&(p.by===w||WHO[p.by]?.of===w));
 // 기획사별로 고르기: 누르면 그 묶음만 남는다. 묶음이 없는 것(드라마 · 스포츠 들)은 맨 끝 칩에 모인다.
 const LABELS=['신인','하이브','SM','JYP','YG','스타쉽','KQ','더블랙레이블','큐브','웨이크원','그 밖','솔로 · 밴드','트로트'];
 function groups(){
@@ -102,7 +103,7 @@ export function draw(){
    body.replaceChildren(lane('',catName(c),g));g.append(hi,...cards(c.ids));rail(g)
   }
   else{
-   const all=el('div','plCards');all.append(...(Lang.now==='ko'?tops():[]),...cards(cats.flatMap(x=>x.ids)));
+   const all=el('div','plCards');all.append(...(Lang.now==='ko'?tops():[]),...boxCards(cats.flatMap(x=>x.ids)));
    body.replaceChildren(...(hasPack('laugh')?[groups()]:[]),lane('plEvery',T('plays'),all))
   }
   page.scrollTop=0

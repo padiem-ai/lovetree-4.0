@@ -41,7 +41,7 @@ test('#3376 함께 키우는 트리: 공유 받은 앞 주자의 순간을 지�
   const a=await device(browser,server.origin,{width:1366}),b=await device(browser,server.origin,{width:390,as:'subject-b'}),guest=await page(browser,server.origin,{width:390,theme:'light'});
   await prep(a.p);await prep(b.p);
   const first='첫 주자의 합성 순간',second='다음 주자의 합성 순간';
-  await a.go('/v51/play');await wait(a.p,()=>!!Store.nick&&!!document.querySelector('#plBody [data-game=relay]'));
+  await a.go('/v51/play?lab=1');await wait(a.p,()=>!!Store.nick&&!!document.querySelector('#plBody [data-game=relay]'));
   await a.p.locator('#plBody [data-game=relay]').first().click();
   await board(a.p).locator('.sc-film iframe').waitFor();
   await relayToEnd(a.p,6);
@@ -81,7 +81,7 @@ async function setup(t,width=1366){
  return {server,d,p:d.p};
 }
 async function startPack(d,g){
- const p=d.p;await d.go('/v51/play');await wait(p,g=>!!Store.nick&&!!document.querySelector('#plBody [data-game="'+g+'"]'),g);
+ const p=d.p;await d.go('/v51/play?lab=1');await wait(p,g=>!!Store.nick&&!!document.querySelector('#plBody [data-game="'+g+'"]'),g);
  await p.locator('#plBody [data-game="'+g+'"]').first().click();
  await p.locator('#arcade .pk[data-p="'+g+'-bts"]').first().click();
  await board(p).locator('.sc-film iframe').waitFor();
@@ -104,7 +104,7 @@ test('#3376 추억 역주행: 마지막 영상이 막혀도 선택하지 않은 
  assert.deepEqual(d.errors,[]);
 });
 test('#3376 추억 역주행: 재생할 수 있는 내 영상이 없으면 공식 영상으로 바꾸지 않는다',opts,async t=>{
- const {d,p}=await setup(t,1366);await d.go('/v51/play');await wait(p,()=>!!Store.nick);
+ const {d,p}=await setup(t,1366);await d.go('/v51/play?lab=1');await wait(p,()=>!!Store.nick);
  const key=await p.evaluate(()=>account.save({name:'막힌 내 영상',kind:'play',skin:'love',moments:[{momentKey:'badplay001',id:'relayA00001',start:1,hit:2,end:6,whole:false,out:true,note:'막힌 영상',memo:'',shape:'',vertical:false,videoTitle:'2024 시험 영상'}],play:{id:'past',name:'추억 역주행',version:1,mode:'solo',turns:[],score:0,result:'시험 결과',big:null,custom:true,made:true}}).then(x=>x.key));
  await d.go('/v51/tree?t='+key);await wait(p,()=>TreePage.tree?.play?.id==='past');
  assert.equal(await p.evaluate(()=>TreePage.tree.moments.every(m=>m.out||m.kind&&m.kind!=='youtube')),true,'준비한 자료는 재생할 수 없다');
@@ -133,7 +133,7 @@ test('#3376 영상 퀴즈: 재생하지 못한 문제를 건너가며 중간에 
  assert.equal(await p.evaluate(()=>window.__yt.players.filter(x=>!x.destroyed).length),0);assert.deepEqual(d.errors,[]);
 });
 test('#3376 함께 키우는 트리: 재생 실패 직후 직접 다음 장면을 눌러도 앞 장면의 예약이 새 장면을 넘기지 않는다',opts,async t=>{
- const {d,p}=await setup(t,1366);await d.go('/v51/play');await wait(p,()=>!!Store.nick&&!!document.querySelector('#plBody [data-game=relay]'));
+ const {d,p}=await setup(t,1366);await d.go('/v51/play?lab=1');await wait(p,()=>!!Store.nick&&!!document.querySelector('#plBody [data-game=relay]'));
  await p.locator('#plBody [data-game=relay]').first().click();await board(p).locator('.sc-film iframe').waitFor();await sameCount(p,1,6);
  await p.evaluate(()=>{const x=window.__yt.players.at(-1);x.opts.events.onError({data:101,target:x})});
  await board(p).locator('.sc-film a').waitFor();
@@ -145,7 +145,7 @@ test('#3376 함께 키우는 트리: 재생 실패 직후 직접 다음 장면�
  assert.equal(await p.evaluate(()=>window.__yt.players.filter(x=>!x.destroyed).length),0);assert.deepEqual(d.errors,[]);
 });
 test('#3376 휴대폰에서 심은 놀이를 더보기로 다시 하고 도전을 보낼 수 있다',opts,async t=>{
- const {d,p}=await setup(t,390);await d.go('/v51/play');await wait(p,()=>!!Store.nick&&!!document.querySelector('#plBody [data-game=relay]'));
+ const {d,p}=await setup(t,390);await d.go('/v51/play?lab=1');await wait(p,()=>!!Store.nick&&!!document.querySelector('#plBody [data-game=relay]'));
  await p.locator('#plBody [data-game=relay]').first().click();await board(p).locator('.sc-film iframe').waitFor();
  await relayToEnd(p,6);const note='휴대폰에서 이어 담은 순간';await addMoment(p,'relayA00001',note);
  const key=await plant(p,note);await d.go('/v51/tree?t='+key);

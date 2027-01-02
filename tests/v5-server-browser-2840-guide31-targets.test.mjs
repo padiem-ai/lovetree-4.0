@@ -38,10 +38,10 @@ test('#3376 다른 자리 안내는 담기 단추가 아닌 다른 자리 단추
    await ctx.addInitScript(()=>localStorage.setItem('lt72.calm','1'));
    await p.goto(origin+'/v51/vip/?list=1');await sit(p);
    await p.locator('#seat.on #more').click();
-   await p.evaluate(async()=>{const m=await import('/v51/learn/learn.js');m.start('vip',56,true)});
-   const result=await p.evaluate(async()=>{const r=await import('/v51/learn/reach.js'),q=Learn51.rows[56].q,n=typeof q==='function'?q():r.vis(q);return {seat:n?.matches('#seatRow button.seatc:not(.cur)')||false,text:n?.getAttribute('aria-label'),open:document.querySelector('#seat').dataset.open}});
+   await p.evaluate(async()=>{const m=await import('/v51/learn/learn.js');m.start('vip',55,true)});
+   const result=await p.evaluate(async()=>{const r=await import('/v51/learn/reach.js'),q=Learn51.rows[55].q,n=typeof q==='function'?q():r.vis(q);return {seat:n?.matches('#seatRow button.seatc:not(.cur)')||false,text:n?.getAttribute('aria-label'),open:document.querySelector('#seat').dataset.open}});
    assert.equal(result.seat,true,width+' '+JSON.stringify(result));assert.equal(result.open,'');
-   await until(p,()=>Learn51.at===56&&!!document.querySelector('#learn .lnSpot:not(.out)'));
+   await until(p,()=>Learn51.at===55&&!!document.querySelector('#learn .lnSpot:not(.out)'));
   }finally{await ctx.close()}
  }
 });

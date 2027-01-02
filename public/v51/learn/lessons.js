@@ -3,6 +3,7 @@
 //   진짜로 남는 일(담기 · 보내기 · 공감 · 팔로우 · 로그인)은 짚기만 하고 누르지 않는다. 지금 화면에 없는 걸음은 건너뛴다.
 //   방송국과 찍은 무대 고치기 단원은 서버가 켜졌다고 답할 때만 목록에 넣는다(station). 수는 적어 두지 않고 그 자리에서 센다.
 import { now, app, ph, who, $, all, vis, show, inView, inView2, text, said, textish, textOf, concert, turn, again, box, EX, wear, tapPin, sample, count, guest, flag } from '/v51/learn/reach.js';
+import { rests } from '/v51/limone/resting.js';
 let chats = null, room9 = -1, way9 = null;
 // 다른 문서로 넘어가는 단추를 눌러 보일 때: 다음 걸음부터 이어 본다
 // 휴대폰의 따라 하기는 단추가 아래 칸(phone.js 의 #tabs) 안에 있다. 그 칸을 먼저 연다
@@ -276,7 +277,7 @@ export const LESSONS = {
    {q:()=>vis('#band')||vis('#strip')||vis('#say')||vis('#pkBar [data-k=talk]'),wait:1500,say:ph()?'흐르는 댓글을 꾹 누르면 그 말만 멈춰요. 긴 말은 한 번 누르면 전체가 보여요':'마우스를 올리면 그 말만 멈춰요. 긴 말은 한 번 누르면 전체가 보여요'},
    {q:()=>vis('.twMenu [data-k=all]')||vis('#twGo')||vis('#pkBar [data-k=talk]'),tap:1,act(n){n.closest('.twMenu')?n.click():TalkWay.set('all')},wait:900,after:1800,say:'전체 보기. 목록으로 모두 읽어요. 한 번 고르면 어디서나 그대로예요'}]},
   plays:{name:'놀이 즐기기',line:'눌러서 바로 시작하기',face:'laugh',
-   mean:['좋아하는 마음으로 노는 곳','다 좋은데 하나만 고르라면? 웃으면 지는 영상, 끝까지 버틸 수 있을까? 놀다 보면 내가 진짜 좋아하는 게 뭔지 알게 돼요.'],end(){for(let i=0;i<2;i++){const x=vis('#panel .exit')||vis('.exit');if(x)x.click()}},steps:()=>[
+   mean:['좋아하는 마음으로 노는 곳','다 좋은데 하나만 고르라면? 이 말은 누가 했을까? 놀다 보면 내가 진짜 좋아하는 게 뭔지 알게 돼요.'],end(){for(let i=0;i<2;i++){const x=vis('#panel .exit')||vis('.exit');if(x)x.click()}},steps:()=>[
    {go:'/play',q:()=>all('#plBody .chips11,#plBody nav').find(show)||vis('#plBody .pkWho'),wait:8000,say:()=>'놀이예요. '+count(new Set(all('#plBody [data-game]').map(n=>n.dataset.game)).size)+' 가지를 하나씩 볼게요. 위에서 회사나 분야를 고르면 그 그룹들이 나와요'},
    {q:'#plBody .pkWho',say:'좋아하는 그룹을 누르면 그 그룹의 놀이가 다 나와요'},
    {q:'#plBody .plBlind',say:'첫눈에 반한 사람은? 이름을 가리고 골라요',why:'누구에게 눈길이 갔는지 끝에 알려 줘요. 다음 배우기에서 직접 해 볼게요'},
@@ -303,7 +304,7 @@ export const LESSONS = {
    {q:'#alter',say:'내가 좋아하는 영상으로 같은 놀이를 만들 수도 있어요',why:'내가 만든 놀이를 친구에게 보내면 친구 취향도 알 수 있어요'},
    {q:'.howTo',say:'놀이마다 하는 법은 여기 있어요'},
    {q:'.exit',tap:1,after:1800,say:'그만하고 싶으면 여기를 눌러요'},
-   {q:'#plBody .makePlus',wait:5000,say:'카드의 +도 내 영상으로 만드는 단추예요'}]},
+   {q:'#plBody .makePlus',wait:5000,say:'카드의 +도 내 영상으로 만드는 단추예요'}].filter((s) => !rests(/data-game=(\w+)/.exec(String(s.q))?.[1]))},
   say:{name:'이 말, 누가 했을까?',line:'스타가 방송에서 정말 한 말',face:'laugh',
    mean:['목소리가 들리면 찐팬','이름도 얼굴도 없이 말 한 줄만 나와요. 읽는 순간 목소리가 들렸다면, 이미 많이 좋아하는 거예요.'],steps:()=>[
    {go:'/v51/pal/?m=who',q:'h1',wait:9000,say:'스타가 방송에서 정말 한 말이에요. 누가 한 말일까요?'},
@@ -326,7 +327,7 @@ export const LESSONS = {
    {q:'.ans .act',wait:900,say:'담거나, 이 노래의 무대로 바로 갈 수 있어요. 끝나면 친구가 몇 초 걸릴지 걸고 같은 문제를 보내요'}]},
   blind:{name:'첫눈에 반한 사람은?',line:'이름 가리고, 눈이 가는 대로',face:'heart',
    mean:['눈이 먼저 아는 사람','아직 누구의 팬이 아니어도, 자꾸 눈길이 가는 한 사람이 있어요. 이름을 가리고 보면 그 마음이 솔직하게 드러나요. 입덕은 대개 여기서 시작돼요.'],end(){for(const q of ['#exWaysX','#seat.on .vx'])vis(q)?.click()},steps:()=>[
-   {go:'/v51/vip/?list=1&door=love',q:'#doors button:nth-child(3)',wait:9000,say:'첫눈에 반하기예요. 멤버가 이름 대신 번호로 나와요',why:'이름을 알면 아는 사람만 보게 되니까요'},
+   {go:'/v51/vip/?list=1&door=love',q:'#doors [data-k=love]',wait:9000,say:'첫눈에 반하기예요. 멤버가 이름 대신 번호로 나와요',why:'이름을 알면 아는 사람만 보게 되니까요'},
    {q:()=>concert(),tap:1,act(n){turn();n.click()},after:3000,say:'티켓 없이 바로 시작해요. 아무 공연이나 골라요'},
    {q:'#seat.on #seatRow button.seatc:nth-of-type(4)',tap:1,wait:12000,after:4200,say:'마음 가는 대로 번호를 눌러요. 노래는 끊기지 않아요'},
    {q:'#seat.on #seatRow button.seatc:nth-of-type(6)',tap:1,wait:9000,after:4200,say:'다른 번호도 눌러요. 다시 돌아가도 돼요',why:'몇 번 돌아왔는지, 얼마나 머물렀는지가 답이에요'},
@@ -357,11 +358,11 @@ export const LESSONS = {
   vip:{name:'다가가기 즐기기',line:'티켓, 객석, 그리고 오늘은 내가 PD',face:'heart',
    mean:['오늘은 내가 PD','방송은 PD가 고른 얼굴만 보여 줘요. 여기서는 내가 골라요. 내 최애만 처음부터 끝까지 봐도 되고, 멤버를 넘나들며 나만의 무대를 찍어도 돼요.'],end(){document.querySelector('#gatherBar .gx9')?.click();const f=document.querySelector('#tkFind input');if(f?.value){f.value='';f.dispatchEvent(new Event('input',{bubbles:true}))}for(const q of ['#exWaysX','.tkSh .syX','.tkWal header button'])vis(q)?.click()},steps:()=>[
    {go:'/v51/vip/?list=1',q:'#doors',wait:9000,say:'안녕하세요, 안내봇이에요! 하나씩 눌러 보면서 알려 줄게요',why:'그만 보고 싶으면 ✕를 누르면 돼요'},
-   {q:'#doors button:nth-child(1)',say:'콘서트 가기는 티켓을 끊고 앞자리에 앉는 거예요'},
-   {q:'#doors button:nth-child(2)',tap:1,after:1800,say:'내가 PD는 멤버를 골라 누르면서 내 방송을 찍는 거예요',why:'같은 공연인데, 들어가면 바로 촬영이 시작돼요'},
-   {q:'#doors button:nth-child(3)',tap:1,after:1800,say:'첫눈에 반하기는 이름을 가리고 봐요. 누구에게 눈이 갔는지 끝에 알려 줘요'},
-   {q:'#doors button:nth-child(4)',wait:1,say:'러비 방송은 다른 사람이 찍은 무대를 보는 곳이에요'},
-   {q:'#doors button:nth-child(1)',tap:1,after:1200,say:'다시 콘서트 가기로 돌아올게요'},
+   {q:'#doors [data-k=seat]',say:'콘서트 가기는 티켓을 끊고 앞자리에 앉는 거예요'},
+   {q:'#doors [data-k=pd]',tap:1,after:1800,say:'내가 PD는 멤버를 골라 누르면서 내 방송을 찍는 거예요',why:'같은 공연인데, 들어가면 바로 촬영이 시작돼요'},
+   {q:'#doors [data-k=love]',tap:1,after:1800,say:'첫눈에 반하기는 이름을 가리고 봐요. 누구에게 눈이 갔는지 끝에 알려 줘요'},
+   {q:'#doors [data-k=air]',wait:1,say:'러비 방송은 다른 사람이 찍은 무대를 보는 곳이에요'},
+   {q:'#doors [data-k=seat]',tap:1,after:1200,say:'다시 콘서트 가기로 돌아올게요'},
    {q:'#tkFind input',type:'엔하이픈',after:1200,say:'그룹 이름을 적으면 그 그룹의 공연만 남아요'},
    {q:'#tkFind input',pre(){box('#tkFind input','')},type:'카즈하',say:'멤버 이름으로도 찾아요. 그 사람 앞자리가 있는 공연이 나와요'},
    {q:'#tkFind input',pre(){box('#tkFind input','')},type:'Whiplash',say:'노래 이름도 돼요'},
@@ -404,7 +405,6 @@ export const LESSONS = {
    {q:'#seat.on #tOrd',say:'순서예요. 누구부터 볼지 미리 정해 둬요'},
    {q:'#seat.on #tSplit',say:ph()?'나란히예요. 둘이나 셋을 한 화면에 놓고 봐요. 다음 배우기에서 직접 눌러 볼게요':'나란히예요. 2분할, 3분할, 4분할로 놓고 봐요. 다음 배우기에서 직접 눌러 볼게요'},
    {q:'#seat.on #tSpot',say:'방금 꽂힌 4초를 카메라마다 돌려 봐요'},
-   {q:'#seat.on #tPick',say:'둘 중에 더 끌리는 카메라를 골라요'},
    {q:'#seat.on #tMap',say:'멤버 지도예요. 어느 자리에 누가 있는지 봐요'},
    {q:'#seat.on #stick',say:'응원봉을 켜고 꺼요'},
    {q:'#seat.on #dance9',wait:1,say:'보던 이 춤을 내 캐릭터가 바로 따라 추게 해요'},
@@ -433,13 +433,12 @@ export const LESSONS = {
    {go:'/v51/vip/split/?v=wh5-sAwOX2s,LDWjHK9Ipko,cIgo0kujoO8&t=13',q:()=>all('.many button').filter(show)[0],tap:1,wait:12000,after:1500,say:'공연장의 자리에서 점 세 개, 나란히를 누르면 여기로 와요. 둘은 2분할이에요'},
    {q:()=>all('.many button').filter(show)[1],tap:1,after:1500,say:'셋을 누르면 3분할. 세 사람이 나란히 나와요'},
    {q:'#four',tap:1,after:1500,wait:500,say:'넷을 누르면 4분할이에요. 카메라가 넷 이상인 공연에서 나와요'},
-   {q:'.who select',wait:900,say:'칸마다 누구를 볼지 골라요'},
-   {q:()=>all('.who button').filter(show).at(-1),say:'소리는 한 칸에서만 나요. 듣고 싶은 칸을 눌러요'},
+   {q:'.who .ch9',wait:900,say:'▾를 누르면 그 칸에서 볼 사람을 바꿔요'},
+   {q:()=>all('.who .nm9').filter(show).at(-1),say:'소리는 한 사람만 나요. 듣고 싶은 사람의 이름을 눌러요'},
    {q:'#go',tap:1,after:3200,say:'같이 틀기를 누르면 노래의 같은 초에 맞춰서 함께 나와요'},
    {q:'#line',wait:500,say:'줄을 누르면 모든 칸이 같이 그 자리로 가요'},
-   {q:'#vs',tap:1,after:2200,wait:500,say:'고르기예요. 둘 가운데 더 끌리는 쪽을 골라 가며 봐요',why:'다 고르면 내가 고른 차례대로 한 편이 돼요'},
    {q:'#send',tap:1,after:1600,say:'보내기를 누르면'},
-   {q:'#sheet .opts',wait:1500,say:'나눠 본 화면 그대로 보내요. 고르기를 했다면 내가 고른 차례대로도 보내요'},
+   {q:'#sheet .opts',wait:1500,say:'나눠 본 화면 그대로 보내요. 이름을 바꿔 가며 들었다면 그 차례대로도 보내요'},
    {q:'#sheet .x',tap:1,wait:500,after:700,say:'닫을게요. 이전을 누르면 보던 자리로 돌아가요'}]},
   ticket:{name:'티켓북',line:'티켓 끊기, 감상, 티켓 저장과 공유',face:'heart',
    mean:['보고 나면 남기고 싶으니까','공연이 끝나고 티켓을 버리지 못한 적 있죠? 여기서는 끊은 티켓이 책에 꽂히고, 그날의 한 줄이 티켓에 같이 찍혀요.'],

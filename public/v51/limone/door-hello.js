@@ -1,7 +1,8 @@
 // 대문의 일곱 친구. 누를 때마다 그 친구다운 말을 하고, 저마다 다른 것이 쏟아진다. 다른 화면으로 가지 않는다.
 //   말은 door-words.js 의 pal0~pal6 이고 서버에 묻지 않는다. 한 바퀴를 다 말할 때까지 같은 말을 되풀이하지 않는다.
 import {DW} from './door-words.js';
-const SAY=[0,1,2,3,4,5,6].map(i=>DW('pal'+i).split('|'));
+import {named} from './resting.js';
+const SAY=[0,1,2,3,4,5,6].map(i=>DW('pal'+i).split('|').filter(t=>!named(t)));
 const S={heart:c=>'<path fill="'+c+'" d="M12 21C5 16 2 12.500 2 8.500A5 5 0 0 1 12 6a5 5 0 0 1 10 2.500C22 12.500 19 16 12 21Z"/>',star:c=>'<path fill="'+c+'" d="m12 1.500 3 7 7.500.6-5.700 4.900 1.800 7.400L12 17.400 5.400 21.400l1.800-7.400L1.500 9.100 9 8.500Z"/>',moon:c=>'<path fill="'+c+'" d="M20 15.500A9.500 9.500 0 1 1 10 2.500a7.500 7.500 0 0 0 10 13Z"/>',note:c=>'<path fill="'+c+'" d="M9 3.500 21 1v15.500a3.500 3.500 0 1 1-2.500-3.300V6.500L11.500 8v11a3.500 3.500 0 1 1-2.500-3.300Z"/>',leaf:c=>'<path fill="'+c+'" d="M3 21C2 9 9 2 22 2c0 13-7 19-15 17L4.500 22Z"/>',dot:c=>'<circle fill="'+c+'" cx="12" cy="12" r="8"/>',slice:c=>'<circle fill="'+c+'" cx="12" cy="12" r="11"/><circle fill="#fffbe0" cx="12" cy="12" r="8.600"/><path stroke="'+c+'" stroke-width="1.800" d="M12 4v16M5 8l14 8M19 8 5 16"/>',tape:c=>'<rect fill="'+c+'" x="1.500" y="5" width="21" height="14" rx="3"/><circle fill="#fff" cx="8" cy="12" r="2.600"/><circle fill="#fff" cx="16" cy="12" r="2.600"/>'};
 const DROP=[[['slice','#ffd93b'],['star','#ffb52e'],['leaf','#79c754']],[['heart','#ff5d8f'],['heart','#ff9dbb'],['heart','#ffc2d3']],[['moon','#ffd966'],['star','#b9a8ff'],['dot','#d9ceff']],[['star','#ff9b3d'],['dot','#ffd15c'],['slice','#ff9b3d']],[['star','#c6ec5a'],['leaf','#79c754'],['slice','#a8d748']],[['note','#4cc2a6'],['note','#7fe0c8'],['note','#ffd15c']],[['tape','#5d91f0'],['note','#8fb8ff'],['star','#ffd15c']]];
 const left=SAY.map(()=>[]),last=[];let n=0;

@@ -1,10 +1,12 @@
 // #3135 러브트리 5.1: 빌드가 끝나면 5.1 이 부르는 js·css 를 내용으로 만든 해시 이름으로 한 벌 더 만들고,
 // 문서의 importmap 과 링크를 해시 주소로 잇는다. 해시 주소만 오래 저장하고(max-age=31536000, immutable)
 // 문서와 표시 없는 옛 주소는 지금처럼 매번 확인한다. 원본 파일은 그대로 두어 옛 주소도 계속 쓸 수 있다.
+// 해시 사본은 주석과 빈칸만 뺀 글이다(tools/v51-slim.mjs). 해시는 줄인 내용으로 만들므로 이름 · 링크 · 모듈 주소 표가 맞는다.
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, posix } from 'node:path';
 import { parse } from 'acorn';
+import { slimFile, openSlimCache } from './v51-slim.mjs';
 
 // 해시 이름의 앞자리. _headers 의 오래 저장 규칙은 이 표시로 시작하는 파일에만 붙는다.
 export const HASH_PREFIX = '_';
@@ -103,9 +105,18 @@ export function rewritePage(distDir, html, pageUrl, map) {
 }
 
 // dist 에 해시 이름의 사본을 만들고, 바뀐 문서를 돌려준다. 같은 dist 에 두 번 돌려도 안전하다.
-export function hashAssets(distDir) {
+// slim 은 빌드 기록이다: 줄인 수 · 크기, 이미 줄여진 파일, 줄이지 못해 원본 그대로 낸 파일과 그 까닭.
+export function hashAssets(distDir, { cache } = {}) {
   const htmlPath = join(distDir, 'v51', 'index.html');
   const html = readFileSync(htmlPath, 'utf8');
+  const slim = { count: 0, before: 0, after: 0, kept: [], original: [], cached: 0 };
+  const slimmed = (url, text) => {
+    const { text: out, mode, reason } = slimFile(url, text, cache);
+    if (mode === 'slim') { slim.count++; slim.before += text.length; slim.after += out.length; }
+    else if (mode === 'original') slim.original.push({ url, reason });
+    else if (reason !== '대상 아님') slim.kept.push(url);
+    return out;
+  };
 
   // 1) 닿는 파일을 모두 모은다(닿은 파일이 부르는 파일도 따라간다).
   const queue = [...seeds(distDir, html)];
@@ -138,7 +149,7 @@ export function hashAssets(distDir) {
   for (const url of css) visit(url);
   const written = new Map();
   for (const url of order) {
-    const text = rewriteCss(readFileSync(toDisk(distDir, url), 'utf8'), url, abs => map.get(abs));
+    const text = slimmed(url, rewriteCss(readFileSync(toDisk(distDir, url), 'utf8'), url, abs => map.get(abs)));
     const name = `${HASH_PREFIX}${hashOf(text)}.${basename(url)}`;
     const target = posix.join(posix.dirname(url), name);
     map.set(url, target);
@@ -148,12 +159,14 @@ export function hashAssets(distDir) {
   for (const url of js) {
     let text = readFileSync(toDisk(distDir, url), 'utf8');
     for (const [from, to] of map) if (from.endsWith('.css') && text.includes(from)) text = replaceQuoted(text, from, to);
+    text = slimmed(url, text);
     const name = `${HASH_PREFIX}${hashOf(text)}.${basename(url)}`;
     const target = posix.join(posix.dirname(url), name);
     map.set(url, target);
     written.set(target, text);
   }
   for (const [url, text] of written) writeFileSync(toDisk(distDir, url), text);
+  if (cache) slim.cached = cache.hits;
 
   // 3) 문서의 링크와 모듈 주소 표를 해시 주소로 잇는다.
   //    다가가기와 따라 하기의 파일은 그 쪽에서만 부르므로 5.1 의 문서에는 적지 않는다(첫 화면이 받는 양이 늘지 않는다).
@@ -167,7 +180,7 @@ export function hashAssets(distDir) {
     const path = join(distDir, page);
     if (existsSync(path)) writeFileSync(path, rewritePage(distDir, readFileSync(path, 'utf8'), '/' + page, map));
   }
-  return { map, html: next, rev };
+  return { map, html: next, rev, slim };
 }
 
 function resolveRef(raw, fromUrl) {
@@ -255,12 +268,30 @@ function rewriteLang(html, lang) {
 }
 
 export function v51AssetHash() {
-  let distDir = '';
+  let distDir = '', cacheDir, logger;
   return {
     name: 'v51-asset-hash',
     apply: 'build',
     enforce: 'post',
-    configResolved(config) { distDir = config.build.outDir; if (!/^([A-Za-z]:)?[\\/]/.test(distDir)) distDir = join(config.root, distDir); },
-    closeBundle() { hashAssets(distDir); }
+    configResolved(config) {
+      distDir = config.build.outDir; if (!/^([A-Za-z]:)?[\\/]/.test(distDir)) distDir = join(config.root, distDir);
+      cacheDir = config.cacheDir;
+      logger = config.logger;
+    },
+    closeBundle() {
+      // 저장은 묶음(first-load)이 자기 몫을 닫은 뒤에 연다. 그래야 묶음의 결과도 같은 파일에 남는다.
+      const cache = openSlimCache(cacheDir);
+      const { slim } = hashAssets(distDir, { cache });
+      cache?.close();
+      // 빌드 기록: 줄인 정도와 원본 그대로 낸 파일. dist/.vite 에도 같은 내용을 남긴다.
+      const { count, before, after, kept, original, cached } = slim;
+      logger.info(`  5.1 줄이기: ${count}개 파일 ${before.toLocaleString('en-US')} → ${after.toLocaleString('en-US')} 바이트(저장 ${cached}개)`);
+      if (kept.length) logger.info(`  이미 줄여진 그대로: ${kept.length}개`);
+      for (const { url, reason } of original) logger.warn(`  줄이지 못해 원본 그대로 냄: ${url} — ${reason}`);
+      try {
+        mkdirSync(join(distDir, '.vite'), { recursive: true });
+        writeFileSync(join(distDir, '.vite', 'v51-slim.json'), JSON.stringify({ count, before, after, kept, original, cached }) + '\n');
+      } catch { /* 기록을 남기지 못해도 빌드는 끝난다 */ }
+    }
   };
 }

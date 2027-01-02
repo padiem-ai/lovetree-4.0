@@ -26,7 +26,7 @@ test('#3213 78 [놀이]를 누르면 머리줄이 있는 놀이 화면이 열린
     const { p } = dev;
     for (const [width, height] of [[390, 844], [768, 1024], [1366, 900]]) {
       const tag = who + ' ' + width + ': ';
-      await p.setViewportSize({ width, height }); await dev.go('/v51/'); await up(p);
+      await p.setViewportSize({ width, height }); await dev.go('/v51/?lab=1'); await up(p);
       await p.locator('#menu [data-do=games]').click(); await onPlay(p);
       assert.deepEqual(await p.evaluate(() => ({ door: document.getElementById('door').hidden, head: document.getElementById('homeTop').getClientRects().length > 0, now: document.querySelector('#menu [data-do=games]').getAttribute('aria-current'), chips: document.getElementById('plChips').hidden, title: document.title, join: document.getElementById('join').open })),
         { door: true, head: true, now: 'page', chips: true, title: '놀이', join: false }, tag + '대문이 아니라 머리줄이 있는 놀이 화면');
@@ -34,8 +34,10 @@ test('#3213 78 [놀이]를 누르면 머리줄이 있는 놀이 화면이 열린
       assert.deepEqual(await texts(p, '#plBody .plBlindT b'), ['첫눈에 반한 사람은?', '이 말, 누구한테 끌려?', '이 말, 누가 했을까?', '뮤비 한 장면, 몇 초 만에?'], tag + '놀이의 맨 위 넷');
       assert.deepEqual([await texts(p, '#plBody .plCards strong'), await texts(p, '#plBody .gameCard small')], [NAMES, SAYS], tag + '놀이 열두 장과 남는 것');
       await until(p, () => document.querySelectorAll('#plBody .plCards .gameCard.in').length === 12);
-      assert.deepEqual(await p.evaluate(() => { const c = [...document.querySelectorAll('#plBody .plCards .gameCard')], shown = (s) => getComputedStyle(s).display !== 'none'; return { art: c.filter((e) => e.querySelector('.vPic.shot img')?.src.endsWith('/v51/limone/play/' + e.dataset.game + '.webp')).length, one: c.every((e) => [...e.querySelectorAll('.vPic img')].filter(shown).length === 1), paper: c.every((e) => getComputedStyle(e.querySelector('.vPic'), '::before').content !== 'none'), photo: document.querySelectorAll('#plBody .plCards image[href*=ytimg]').length }; }),
-        { art: 12, one: true, paper: true, photo: 0 }, tag + '놀이마다 제 그림 한 장이고 유명인 사진이 없다');
+      // 12판의 상자 카드: 열두 장 모두 판에 장면 그림이 실제로 그려지고, 한 줄 소개는 보이지 않는다
+      await until(p, () => [...document.querySelectorAll('#plBody .gf12 img')].every((i) => i.naturalWidth > 0));
+      assert.deepEqual(await p.evaluate(() => { const c = [...document.querySelectorAll('#plBody .plCards .gameCard')]; return { box: c.filter((e) => e.querySelector('.gf12 .ph12 img')).length, said: c.filter((e) => e.querySelector('small').getClientRects().length).length, cut: c.filter((e) => { const n = e.querySelector('strong'); return n.scrollWidth > n.clientWidth; }).length }; }),
+        { box: 12, said: 0, cut: 0 }, tag + '상자 카드');
       const wide = await p.evaluate(() => { const e = document.getElementById('plays'); return [e.scrollWidth - e.clientWidth, document.documentElement.scrollWidth - innerWidth]; });
       assert.deepEqual(wide, [0, 0], tag + '넘침 없음');
       await p.evaluate(() => { document.getElementById('plays').scrollTop = document.querySelector('.plCards').offsetTop - 80; });
@@ -49,7 +51,7 @@ test('#3213 78 [놀이]를 누르면 머리줄이 있는 놀이 화면이 열린
 test('#3213 78-3 분야로 거른다: 칩, 주소, 뒤로 가기, 놀이가 여는 것과 [+]', OPT, async (t) => {
   const { server, browser } = await start(t);
   const g = await page(browser, server.origin, { width: 390 }), { p } = g;
-  await g.go('/v51/play'); await up(p); await onPlay(p);
+  await g.go('/v51/play?lab=1'); await up(p); await onPlay(p);
   await p.evaluate(() => LT.go('/play?c=crush')); await until(p, () => location.search === '?c=crush');
   const look = () => p.evaluate(() => ({ url: location.pathname + location.search, on: [...document.querySelectorAll('#plChips [aria-pressed=true]')].map((b) => b.textContent), head: document.querySelector('#plBody h2').textContent, games: [...document.querySelectorAll('#plBody .gameCard')].map((b) => b.dataset.game), title: document.title }));
   assert.deepEqual(await look(), { url: '/v51/play?c=crush', on: ['입덕 순간'], head: '입덕 순간', games: ['whothis', 'first', 'cup', 'kin'], title: '입덕 순간' });
@@ -61,7 +63,7 @@ test('#3213 78-3 분야로 거른다: 칩, 주소, 뒤로 가기, 놀이가 여�
   }
   await p.goBack(); await until(p, () => location.search === '?c=back'); assert.deepEqual((await look()).games, ['past'], '뒤로 가면 앞의 분야');
   await p.locator('#plChips [data-c=""]').click(); await until(p, () => location.search === '' && !!document.querySelector('.plCards')); assert.equal(await p.locator('#plChips').isVisible(), false);
-  await g.go('/v51/play?c=nope'); await up(p); await onPlay(p); assert.equal(await p.locator('#plays .plCards .gameCard').count(), 12, '모르는 분야면 전체');
+  await g.go('/v51/play?c=nope&lab=1'); await up(p); await onPlay(p); assert.equal(await p.locator('#plays .plCards .gameCard').count(), 12, '모르는 분야면 전체');
   // 놀이는 지금의 놀이판 그대로 열리고, [+] 는 네 걸음 창으로 간다(손님도 만들어 보고, 심을 때 로그인)
   await p.locator('#plays .plCards [data-game=laugh]').click(); await box(p).locator('.pk[data-p]').first().waitFor(); assert.equal(await box(p).locator('#dialogTitle').innerText(), '어디까지 버텨?');
   await shut(p); assert.equal(await p.evaluate(() => document.getElementById('plays').hidden), false, '닫으면 놀이 화면 그대로');
@@ -69,7 +71,7 @@ test('#3213 78-3 분야로 거른다: 칩, 주소, 뒤로 가기, 놀이가 여�
   await p.locator('#plays .plCards [data-make=cup]').click(); await box(p).locator('.makeWho').waitFor(); assert.equal(await p.evaluate(() => document.getElementById('join').open), false);
   const me = await device(browser, server.origin, { width: 1366 });
   await me.p.evaluate(async () => { await account.save({ name: '내 무대', skin: 'mind', moments: [{ momentKey: 'pl-moment-01', id: 'dQw4w9WgXcQ', start: 1, hit: 2, end: 6, whole: false, out: false, note: '앞', memo: '', shape: '하트', vertical: false, videoTitle: '' }] }); });
-  await me.go('/v51/play'); await up(me.p); await onPlay(me.p);
+  await me.go('/v51/play?lab=1'); await up(me.p); await onPlay(me.p);
   await me.p.locator('#plays .plCards [data-make=laugh]').click(); await box(me.p).locator('.makeWho').fill('카리나'); await box(me.p).locator('[data-go="1"]').click(); await box(me.p).locator('[data-own]').first().waitFor(); assert.equal(await box(me.p).locator('[data-own]').count(), 1, '내가 담은 순간');
   assert.deepEqual([g.errors, me.errors], [[], []]);
 });
@@ -95,26 +97,26 @@ test('#3213 78-5 누구랑 놀까요?: 서버가 센 수로만 차례와 1·2·3
   const rows = (p) => p.evaluate(() => [...document.querySelectorAll('.pkWho')].map((b) => [b.dataset.who, b.querySelector('i')?.textContent || '']));
   for (const id of ['subject-a', 'subject-b', 'subject-c', 'subject-d']) await post(few.server, id, 'laugh-aespa');
   const counted = (p) => p.waitForResponse((r) => r.url().includes('/api/v5/play-counts?packs=1'));
-  const f = await page(few.browser, few.server.origin, { width: 1366 }), none = counted(f.p); await f.go('/v51/play'); await none; await onPlay(f.p); await f.p.waitForTimeout(200);
+  const f = await page(few.browser, few.server.origin, { width: 1366 }), none = counted(f.p); await f.go('/v51/play?lab=1'); await none; await onPlay(f.p); await f.p.waitForTimeout(200);
   const plain = await rows(f.p); assert.equal(plain.length, 222); assert.deepEqual(plain.slice(0, 3), [['bts', ''], ['skz', ''], ['atz', '']], '넷이면 자료의 차례이고 표가 없다'); assert.equal(plain.some((x) => x[1]), false);
   for (const id of ['subject-a', 'subject-b', 'subject-c', 'subject-d', 'subject-e', 'subject-f']) { await post(server, id, 'laugh-aespa'); if (id !== 'subject-f') await post(server, id, 'laugh-ive'); }
-  const g = await page(browser, server.origin, { width: 1366 }), { p } = g, got = counted(p); await g.go('/v51/play'); await got; await until(p, () => !!document.querySelector('.pkWho i'));
+  const g = await page(browser, server.origin, { width: 1366 }), { p } = g, got = counted(p); await g.go('/v51/play?lab=1'); await got; await until(p, () => !!document.querySelector('.pkWho i'));
   assert.deepEqual((await rows(p)).slice(0, 4), [['aespa', '1'], ['ive', '2'], ['bts', ''], ['skz', '']], '많이 한 그룹부터, 수가 있는 그룹에만 표');
   // 다른 말: 한국어에만 있는 줄과 이름이 새지 않는다
-  const en = await page(browser, server.origin, { width: 390, lang: 'en' }); await en.go('/v51/play'); await up(en.p); await onPlay(en.p);
+  const en = await page(browser, server.origin, { width: 390, lang: 'en' }); await en.go('/v51/play?lab=1'); await up(en.p); await onPlay(en.p);
   assert.equal(await en.p.locator('#plays .plWho').count(), 0); assert.equal(/[가-힣]/.test(await en.p.locator('#plBody').innerText()), false, '영어 화면에 한글이 없다');
   assert.deepEqual([f.errors, g.errors, en.errors], [[], [], []]);
 });
 
 test('#3376 누구랑 놀까요?를 묶음으로 고르고, 맨 위 넷은 저마다의 화면으로 간다', OPT, async (t) => {
   const { server, browser } = await start(t), g = await page(browser, server.origin, { width: 390 }), { p } = g;
-  await g.go('/v51/play'); await up(p); await onPlay(p);
+  await g.go('/v51/play?lab=1'); await up(p); await onPlay(p);
   assert.deepEqual(await texts(p, '#plBody .plLabels button'), ['전체', '신인', '하이브', 'SM', 'JYP', 'YG', '스타쉽', 'KQ', '더블랙레이블', '큐브', '웨이크원', '그 밖', '솔로 · 밴드', '트로트', '드라마 · 스포츠']);
   await p.locator('.plLabels [data-label=신인]').click();
   assert.deepEqual(await p.evaluate(() => [[...document.querySelectorAll('.pkWho')].map((b) => b.dataset.who), document.querySelectorAll('.plLabels [aria-pressed=true]').length]), [['rkm1', 'rkm2', 'rkf1', 'rkf2', 'rkb'], 1]);
   await p.locator('.pkWho[data-who=rkm1]').click(); await box(p).locator('.pk[data-p]').first().waitFor(); assert.deepEqual(await box(p).locator('.pk[data-p]').evaluateAll((l) => l.map((b) => b.dataset.p)), ['cup-rkm1', 'binge-rkm1']); await shut(p);
   for (const [cls, path] of [['.plBlind:not(.plPal,.plSay,.plMv)', '/v51/vip/?list=1&blind=1'], ['.plPal', '/v51/pal/'], ['.plSay', '/v51/pal/?m=who'], ['.plMv', '/v51/guess/']]) {
-    await g.go('/v51/play'); await up(p); await onPlay(p); await p.locator(cls).click(); await p.waitForURL((u) => u.pathname + u.search === path);
+    await g.go('/v51/play?lab=1'); await up(p); await onPlay(p); await p.locator(cls).click(); await p.waitForURL((u) => u.pathname + u.search === path);
   }
   assert.deepEqual(g.errors, []);
 });
@@ -467,7 +469,7 @@ test('#3135 놀이를 누른 즉시 준비 표시, 등록 전 목록과 한 번�
         await style.promise;
         await route.continue();
       });
-      await p.goto(server.origin + '/v51/', { waitUntil: 'commit' });
+      await p.goto(server.origin + '/v51/?lab=1', { waitUntil: 'commit' });
       await up(p);
       await started.promise;
       const n = await p.evaluate(() => history.length);
@@ -494,7 +496,7 @@ test('#3135 놀이를 누른 즉시 준비 표시, 등록 전 목록과 한 번�
       assert.deepEqual(await p.evaluate(() => window.openedGames), [], '기대값: 편과 놀이의 등록을 기다린다');
       if (action === 'back') await p.goBack();
       if (action === 'menu') await p.locator('#menu [data-do=top]').click();
-      if (action !== 'open') await p.waitForURL('**/v51/');
+      if (action !== 'open') await p.waitForURL(u => u.pathname === '/v51/');
       engine.resolve();
       await until(p, () => !!document.getElementById('door').shadowRoot.querySelector('#shapeGrid')?.shadowRoot);
       if (action === 'open') {
@@ -531,7 +533,7 @@ test('#3135 등록 뒤에도 놀이 자료를 받는 동안은 마지막으로 �
         await gate.promise;
         if (action === 'error') await r.abort(); else await r.continue();
       });
-      await p.goto(server.origin + '/v51/', { waitUntil: 'commit' });
+      await p.goto(server.origin + '/v51/?lab=1', { waitUntil: 'commit' });
       await up(p);
       const games = p.locator('#menu [data-do=games]'), card = p.locator(`#plBody [data-game=${game}]`);
       await games.click();
@@ -550,14 +552,14 @@ test('#3135 등록 뒤에도 놀이 자료를 받는 동안은 마지막으로 �
       });
       if (action === 'back' || action === 'return') await p.goBack();
       if (action === 'home' || action === 'error') await p.locator('#menu [data-do=top]').click();
-      if (action === 'return') { await p.waitForURL('**/v51/'); await games.click(); await onPlay(p); }
+      if (action === 'return') { await p.waitForURL(u => u.pathname === '/v51/'); await games.click(); await onPlay(p); }
       if (action === 'switch') {
         await p.locator('#plBody [data-game=laugh]').click();
         await box(p).locator('.pk[data-p]').first().waitFor();
       }
       if (action === 'repeat') await card.click();
       const path = ['back', 'home', 'error'].includes(action) ? '/v51/' : '/v51/play';
-      await p.waitForURL('**' + path);
+      await p.waitForURL(u => u.pathname === path);
       const before = await p.evaluate(() => history.length);
       gate.resolve();
       // 같은 모듈의 평가와 그 뒤에 이어지는 창 열기까지 기다린다. 전송 완료만으로는 이르다.
@@ -741,7 +743,7 @@ test('#3135 등록 전 선택은 한 번만 열고, 합류한 모두에게 열�
         if (action === '실패') return r.fulfill({ status: 503, body: '' });
         await r.continue();
       });
-      await p.goto(server.origin + '/v51/', { waitUntil: 'commit' });
+      await p.goto(server.origin + (action === '교체' ? '/v51/?lab=1' : '/v51/'), { waitUntil: 'commit' });
       await up(p);
       if (action === '체험으로 뒤로') {
         await p.locator('#menu [data-do=near]').click();
@@ -876,20 +878,20 @@ test('#3135 빌드한 목록의 분류·이름·그림과 실행 중인 원래 �
   for (const lang of ['ko', 'en']) {
     const g = await page(browser, server.origin, { width: 1366, lang });
     try {
-      await g.go('/v51/play');
+      await g.go('/v51/play?lab=1');
       await onPlay(g.p);
       const actual = await g.p.evaluate(async () => {
         const { MENU, catalog } = await import('/v5/limone/arcade.js');
         const { cats } = await import('/v51/limone/playcard.js');
         const menu = MENU.map(([id, key, ids]) => ({ id, key, ids: ids.filter(k => catalog.has(k)) }));
-        const expected = menu.flatMap(c => c.ids.map(id => [id, Arcade.name(id), '/v51/limone/play/' + id + '.webp']));
+        const expected = menu.flatMap(c => c.ids.map(id => [id, Arcade.name(id), true]));
         const cards = [...document.querySelectorAll('#plBody .gameCard')];
         await Promise.all(cards.map(b => b.querySelector('img').decode()));
-        return { menu, cats, lang: Lang.now, expected, rows: cards.map(b => [b.dataset.game, b.querySelector('strong').innerText, new URL(b.querySelector('img').src).pathname]) };
+        return { menu, cats, lang: Lang.now, expected, rows: cards.map(b => [b.dataset.game, b.querySelector('strong').innerText, new URL(b.querySelector('img').src).pathname.startsWith('/vi/') && b.querySelector('img').naturalWidth > 0]) };
       });
       assert.equal(actual.lang, lang);
       assert.deepEqual(actual.cats, actual.menu, '기대값: 놀이판에 등록한 분류와 순서');
-      assert.deepEqual(actual.rows, actual.expected, '기대값: 원래 놀이 이름과 실제로 읽은 그림 주소');
+      assert.deepEqual(actual.rows, actual.expected, '기대값: 원래 놀이 이름과 실제로 그려진 장면 그림');
       assert.deepEqual(g.errors, []);
     } finally { await g.ctx.close(); }
   }
