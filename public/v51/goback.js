@@ -1,6 +1,6 @@
 // 체험 화면(다가가기 · 이해하기 · 따라 하기 · 말 놀이 · 뮤비 맞히기 · 에이전트)에서 나가면 들어오기 바로 전 자리로(디자인 11판 motion.js 의 goHome9).
 // 새로 여는 것이 아니라 지나온 길을 거슬러 간다: [뒤로]를 또 눌러도 체험 화면으로 되돌아오지 않는다.
-const INSIDE = /^\/v51\/(vip|dance|pal|guess|agent)\//;
+const INSIDE = /^\/v51\/(vip|dance|pal|guess|quiz|agent)\//;
 export function goBack(fallback = '/v51/play') {
   try {
     const list = navigation.entries();

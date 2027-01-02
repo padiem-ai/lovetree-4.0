@@ -17,7 +17,7 @@ const plays = async (dev, path) => { await dev.go(path); await dev.p.locator('#p
 for (const width of [1366, 390]) {
   test('#3376 쉬는 놀이는 목록에 없고 ?lab=1 에서는 보인다 · ' + width, opts, async (t) => {
     const { dev, p } = await start(t, width);
-    assert.deepEqual(await plays(dev, '/v51/play'), ['cup', 'past', 'talk']);
+    assert.deepEqual(await plays(dev, '/v51/play'), ['blind', 'saymatch', 'cup', 'talk', 'past']);
     const chips = () => p.locator('#plChips [data-c]').evaluateAll((l) => l.map((n) => n.dataset.c));
     assert.deepEqual(await chips(), ['', 'crush', 'back', 'together']);
     await p.locator('#plBody .pkWho[data-who=bts]').click();
@@ -25,7 +25,7 @@ for (const width of [1366, 390]) {
     const packs = await p.locator('#arcade .pkGrid [data-p]').evaluateAll((l) => l.map((n) => n.dataset.p.split('-')[0]));
     assert.deepEqual(packs.filter((g) => REST.includes(g)), [], '사람별 편 목록');
     // 빈 분야의 주소는 전체를 보인다
-    assert.deepEqual(await plays(dev, '/v51/play?c=scene'), ['cup', 'past', 'talk']);
+    assert.deepEqual(await plays(dev, '/v51/play?c=scene'), ['blind', 'saymatch', 'cup', 'talk', 'past']);
     const all = await plays(dev, '/v51/play?lab=1');
     assert.deepEqual(REST.filter((id) => !all.includes(id)), [], '?lab=1');
     assert.deepEqual(dev.errors, []);
