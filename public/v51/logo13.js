@@ -1,6 +1,6 @@
 'use strict';
 // 13판 로고(디자인 확정): 여섯 친구의 색이 밑에서부터 차오른 레미, 잎은 하트.
-//   홈을 그날 처음 열 때 = 세로 한 번 · 2초 넘게 걸릴 때 = 부를 때마다 다음 모양. 맨 윗줄의 가만한 얼굴은 icons/logo-mark.svg(brand.js).
+//   홈을 그날 처음 열 때 = 세로 한 번 · 2초 넘게 걸릴 때 = 세로와 가로를 번갈아. 맨 윗줄의 가만한 얼굴은 icons/logo-mark.svg(brand.js).
 //   첫 문서의 파일 수를 늘리지 않게 index.html 이 필요할 때만 받는다. 유튜브 화면 위에는 절대 올리지 않는다.
 export const {wait,hello}=(()=>{
 const A={WM:"M122.79 100H170.15V84.96H141.34V29.3H122.79ZM198.14 100.98C215.23 100.98 225.39 89.94 225.39 73.63C225.39 57.32 215.23 46.29 198.14 46.29C181.05 46.29 170.8 57.32 170.8 73.63C170.8 89.94 181.05 100.98 198.14 100.98ZM198.24 87.3C192.87 87.3 189.65 81.93 189.65 73.54C189.65 65.04 192.87 59.77 198.24 59.77C203.42 59.77 206.54 65.04 206.54 73.54C206.54 81.93 203.42 87.3 198.24 87.3ZM280.73 46.97H261.39L252.41 82.42H251.92L243.04 46.97H223.6L241.47 100H262.86ZM306.09 100.98C320.54 100.98 329.92 94.04 331.77 83.11H314.88C313.71 86.13 310.48 87.89 306.48 87.89C300.62 87.89 297.11 83.98 297.11 78.52V77.83H331.87V73.44C331.87 56.45 321.42 46.29 305.7 46.29C289.29 46.29 278.84 57.23 278.84 73.63C278.84 90.72 289.2 100.98 306.09 100.98ZM297.11 67.48C297.25 62.74 301.16 59.38 306.09 59.38C310.97 59.38 314.68 62.7 314.78 67.48ZM332.04 44.34H353.32V100H371.68V44.34H392.97V29.3H332.04ZM395.19 100H413.64V72.07C413.64 65.92 417.84 61.82 423.61 61.82C425.56 61.82 428.68 62.11 430.54 62.79V46.88C429.07 46.48 427.41 46.29 425.75 46.29C419.99 46.29 415.6 49.61 413.64 56.93H413.06V46.97H395.19ZM456.58 100.98C471.04 100.98 480.41 94.04 482.27 83.11H465.37C464.2 86.13 460.98 87.89 456.97 87.89C451.11 87.89 447.6 83.98 447.6 78.52V77.83H482.36V73.44C482.36 56.45 471.91 46.29 456.19 46.29C439.79 46.29 429.34 57.23 429.34 73.63C429.34 90.72 439.69 100.98 456.58 100.98ZM447.6 67.48C447.74 62.74 451.65 59.38 456.58 59.38C461.46 59.38 465.18 62.7 465.27 67.48ZM509.97 100.98C524.42 100.98 533.8 94.04 535.65 83.11H518.76C517.59 86.13 514.36 87.89 510.36 87.89C504.5 87.89 500.98 83.98 500.98 78.52V77.83H535.75V73.44C535.75 56.45 525.3 46.29 509.58 46.29C493.17 46.29 482.72 57.23 482.72 73.63C482.72 90.72 493.07 100.98 509.97 100.98ZM500.98 67.48C501.13 62.74 505.04 59.38 509.97 59.38C514.85 59.38 518.56 62.7 518.66 67.48Z"};
@@ -89,14 +89,14 @@ function living(host,ink,shape='tall',{fast=false,loop=false,small=false,end,ali
 return {svg:S}
 }
 
-const calm=()=>!!window.Motion?.calm,ink=()=>document.documentElement.dataset.theme==='light'?'#1d1a22':'#fff8e9',SHAPES=['tall','wide','over'];
+const calm=()=>!!window.Motion?.calm,ink=()=>document.documentElement.dataset.theme==='light'?'#1d1a22':'#fff8e9',SHAPES=['tall','over'];      // 확정한 둘만(디자인 1/2): 세로 · 가로 위로 날아가기. wide 는 쓰지 않는다
 // 첫 인사와 불러오기 로고의 모양. 첫 문서의 크기를 늘리지 않게 여기에 둔다(맨 윗줄의 모양은 calm.css)
 const sheet=new CSSStyleSheet();sheet.replaceSync('#hello13{position:fixed;inset:0;z-index:2147483000;display:grid;place-items:center;background:var(--bg);cursor:pointer;transition:opacity .34s}#hello13.off{opacity:0;pointer-events:none}#hello13 svg{display:block;width:min(72vw,760px);max-height:74vh;height:auto}.llLogo{display:grid;place-items:center;width:min(74vw,620px);max-width:100%;animation:ll13 .4s both}.llLogo.still{animation:none}.llLogo svg{display:block;width:100%;height:auto;max-height:46vh}.llLogo[data-shape=tall]{width:min(64vw,520px)}@keyframes ll13{from{opacity:0;transform:scale(.94)}}.ltLoad:has(>.llLogo)>.llDots{display:none}@media(max-width:760px){#hello13 svg{width:94vw}.llLogo,.llLogo[data-shape=tall]{width:88vw}}');document.adoptedStyleSheets=[...document.adoptedStyleSheets,sheet];
 const key='lt72.logoTurn';let turn=0;try{turn=+localStorage.getItem(key)||0}catch{}
 // 오래 걸릴 때: face 자리를 로고로 바꾼다. 부를 때마다 다음 모양. seen() 이 거짓이 되면 움직임을 멈춘다
 function wait(face,seen){
  if(!face?.isConnected||!seen()||face.closest('.mnCard')||face.parentElement.clientWidth<=300||document.getElementById('hello13')&&face.closest('#boot'))return;      // 좁은 카드 안에서는 친구들 그대로
- const w=document.createElement('span'),s=SHAPES[turn++%3];try{localStorage.setItem(key,turn%3)}catch{}w.className=calm()?'llLogo still':'llLogo';w.dataset.shape=s;face.replaceWith(w);living(w,ink(),s,{loop:true,small:innerWidth<761,alive:()=>w.isConnected&&seen()})
+ const w=document.createElement('span'),s=SHAPES[turn++%2];try{localStorage.setItem(key,turn%2)}catch{}w.className=calm()?'llLogo still':'llLogo';w.dataset.shape=s;face.replaceWith(w);living(w,ink(),s,{loop:true,small:innerWidth<761,alive:()=>w.isConnected&&seen()})
 }
 // 화면에 보이는 재생 화면(대문의 시연 트리 포함). 로고는 그 위에 올리지 않는다
 const film=()=>[...document.querySelectorAll('iframe'),...(document.getElementById('door')?.shadowRoot?.querySelectorAll('iframe')||[])].some(f=>{if(!/youtube|tiktok|[/]v51[/]tree/.test(f.src))return false;const r=f.getBoundingClientRect();return r.width>0&&r.height>0&&r.bottom>0&&r.top<innerHeight&&r.right>0&&r.left<innerWidth});
