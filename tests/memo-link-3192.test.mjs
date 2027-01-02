@@ -134,6 +134,8 @@ const NOT_TREE_TEXT = [
   '/api/ai-assist/ask', '/api/ai-assist/status', '/api/ai-assist/tree-tidy', '/api/ai-assist/tree-review', '/api/ai-assist/intro', '/api/ai-assist/import-sort', '/api/ai-assist/find', '/api/ai-assist/more-videos', '/api/text-translations', '/api/text-translations/status',
   // 체험 기록은 회원 본인의 것만 준다(남의 것은 읽지 못한다). 나무 글을 담지 않는 길이라 여기에 둔다.
   '/api/v5/keep',
+  // 나의 공간 배경은 본인 영상 번호와 높이만 주며 공개에는 검증된 순간만 쓰는 별도 칸이다.
+  '/api/v5/cover',
   // 내 채널: 그 회원이 따라가는 유튜브 목록이다. 트리에 적은 글은 없고, 다른 회원은 볼 수 없다.
   '/api/v5/channels',
   // 세계 첫눈 반한 초: 손님이 보낸 영상 초와 기기 번호만 받고, 돌려주는 것은 세계 최다 초와 나라별 수다. 회원의 글은 없다.
@@ -248,7 +250,7 @@ test('#3192 링크 미리보기 카드와 도우미가 읽는 문서에도 비�
   // 운영 조립도 도우미와 남이 읽는 길에 감싼 저장소를 넘긴다.
   const index = await readFile(ROOT + 'server/index.js', 'utf8');
   const raw = [...index.matchAll(/(\w+)\(\{(?:(?!\}\);)[\s\S])*?workspaceRepo: ?repo\b/g)].map((m) => m[1]);
-  assert.deepEqual([...new Set(raw)].sort(), ['createV5ConsentService', 'createV5PlayService', 'createV5ShareStateService', 'createV5StoryBookService', 'createV5TreeExtrasService'], '감싸지 않은 저장소를 읽는 서비스');
+  assert.deepEqual([...new Set(raw)].sort(), ['createV5ConsentService', 'createV5CoverService', 'createV5PlayService', 'createV5ShareStateService', 'createV5StoryBookService', 'createV5TreeExtrasService'], '감싸지 않은 저장소를 읽는 서비스');
   assert.equal(/loadTrees: [^\n]*await repo\.load/.test(index), false);
 });
 

@@ -44,7 +44,7 @@ const Lovee=(()=>{
    const moments=(page?.moments||[]).map(it=>fromPerson(it,who)).filter(Boolean);
    await fill(moments);
    const trees=(p.trees||[]).filter(t=>SHARE.test(t?.shareId||'')).map(t=>({key:t.shareId,name:t.title||t.subject||T('lovetree'),n:Number(t.momentCount)||0,poster:/^https:\/\/[^/]*tiktokcdn/.test(t.cover?.thumbnailUrl||'')?t.cover.thumbnailUrl:'',id:idOf(t.cover?.thumbnailUrl)||moments.find(x=>x.t.key===t.shareId)?.m.id||''}));
-   return {who:p.person.handle||who,fans:p.person.followerCount,count:p.person.treeCount,bio:p.person.bio||'',trees,moments,cursor:String(page?.nextCursor||''),total:Number(page?.momentCount)||moments.length,cut:!page}
+   return {who:p.person.handle||who,fans:p.person.followerCount,count:p.person.treeCount,bio:p.person.bio||'',cover:p.person.cover,trees,moments,cursor:String(page?.nextCursor||''),total:Number(page?.momentCount)||moments.length,cut:!page}
  }
  // 러브트리 친구(crew51.js): 러브트리가 만든 캐릭터라 회원 목록에도 서버에도 없다. 심어 둔 트리를 모아 같은 화면으로 보인다(디자인 11판).
  //   회원의 별명은 영문 · 숫자뿐이라 친구의 한글 이름과 겹치지 않는다. 팔로우 · 신고 · 차단은 회원에게만 있다
@@ -103,8 +103,9 @@ const Lovee=(()=>{
    if(mark!==turn)return;
    if(!x){page.replaceChildren(alone(T('loNone')));return}
    x.trees=x.trees.filter(t=>!hidden(t));x.moments=x.moments.filter(q=>!hidden(q.t,q.m));
-   const face=x.moments[0]?.m.id||x.trees.find(t=>t.id)?.id||'',banner=el('div','lvBanner'),head=el('div','lvTop'),names=el('div','lvId'),counts=el('p','loCounts');
-   if(face){const img=LT.pic(el('img'),{id:face},true);img.alt='';banner.append(img)}
+   const cover=VIDEO.test(x.cover?.id||'')&&Number.isInteger(x.cover.y)&&x.cover.y>=0&&x.cover.y<=100?x.cover:null;
+   const face=cover?.id||x.moments[0]?.m.id||x.trees.find(t=>t.id)?.id||'',banner=el('div','lvBanner'),head=el('div','lvTop'),names=el('div','lvId'),counts=el('p','loCounts');
+   if(face){const img=LT.pic(el('img'),{id:face},true);img.alt='';if(cover)img.style.objectPosition='50% '+cover.y+'%';banner.append(img)}
    const paintFans=()=>{counts.textContent=LT.list(pal?'러브트리 친구':'',Number.isFinite(x.fans)?T('followersN',x.fans):'',Number.isFinite(x.count)?T('treesN',x.count):'')};paintFans();
    names.append(el('h1','',x.who),counts);if(x.bio)names.append(el('p','loBio',x.bio));
    const who1=letter(x.who);if(pal){who1.classList.add('faced');who1.style.backgroundColor='var(--bg)';who1.style.backgroundImage='url('+LT.lemon(x.pal)+')'}else who1.textContent=[...x.who][0]||'?';      // 첫 글자는 적힌 그대로

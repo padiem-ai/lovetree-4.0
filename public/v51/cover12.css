@@ -1,0 +1,12 @@
+/* #3376 나의 공간 배경. 나의 공간과 배경 고르기만. */
+#space>.spCover{position:relative;margin:12px 0 0;height:clamp(118px,21vh,190px)}
+#space:has(>.spCover) #spMe .spFace{position:relative;z-index:1;background-color:var(--bg);margin-top:-46px;border:7px solid var(--bg);box-sizing:content-box}
+.cv12Go{position:absolute;right:16px;top:14px;min-height:44px;padding:0 16px;border-radius:12px;background:#17171ccc;color:#fff;font-size:16px;font-weight:720;letter-spacing:-.05em;backdrop-filter:blur(8px)}
+.cv12{margin:auto;box-sizing:border-box;width:min(900px,calc(100vw - 24px));max-height:calc(100dvh - 32px);padding:20px 22px;border:0;border-radius:24px;background:var(--bg);color:var(--ink);letter-spacing:-.05em}
+.cv12[open]{display:flex;flex-direction:column;align-items:stretch;gap:12px}.cv12Top{display:flex;align-items:center;justify-content:space-between}.cv12Top h2{font-size:24px;font-weight:820}
+.cv12View{flex:none;height:clamp(120px,22vh,190px);border-radius:20px;overflow:hidden;cursor:ns-resize;touch-action:none}.cv12View img{width:100%;height:100%;object-fit:cover;pointer-events:none}
+.cv12 p{font-size:16px;font-weight:620;color:var(--soft)}.cv12Grid{flex:1;min-height:120px;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(138px,1fr));grid-auto-rows:max-content;gap:8px;align-content:start;padding:3px}
+.cv12Grid button{display:block;min-height:44px;border-radius:12px;overflow:hidden;padding:0}.cv12Grid img{display:block;width:100%;height:auto;aspect-ratio:16/9;object-fit:cover}.cv12Grid [aria-pressed=true]{outline:3px solid var(--lemon);outline-offset:0}
+.cv12Foot{display:flex;justify-content:flex-end;gap:8px}.cv12Foot button{height:50px;padding:0 22px;border-radius:14px;font-size:17px;font-weight:760}
+.cv12View:focus-visible{outline:3px solid var(--lemon);outline-offset:2px}
+@media(max-width:760px){#space:has(>.spCover)>header{margin-top:0}#space>.spCover{height:112px;border-radius:18px}#space:has(>.spCover) #spMe .spFace{margin-top:-30px;border-width:5px}}

@@ -144,6 +144,7 @@ const MyData=(()=>{
   if(exporting)return;
   if(typeof Store!=='object'||!Store.nick){if(typeof LT.toast==='function')LT.toast(T('md_export_login'));return}
   exporting=true;const status=statusEl||document.getElementById('mdExportNote');
+  const member=()=>Store.nick&&(Store.nick+'\0'+ServerApi.subject()),who=member(),same=()=>{if(!who||who!==member())throw Error('session')};
   if(trigger)trigger.disabled=true;
   if(status)status.textContent=T('md_exporting');
   try{
@@ -174,12 +175,13 @@ const MyData=(()=>{
     return;
    }
    const agreed=await Agree.mine();if(agreed)file.agreement=agreed;      // #3182 내 동의 기록. 되가져올 때는 읽지 않는다
+   same();const cover=await (await import('/v51/cover-export.mjs')).ownCover(ServerApi.subject());same();if(cover)file.spaceCover=cover;
    const said=await (await import('/v51/own-says.mjs')).ownSays(file);
    if((said.length||fileContainsPrivateMemo(file))&&!window.confirm(T('md_export_private'))){
     if(status)status.textContent=T('md_export_note');
     return;
    }
-   const url=URL.createObjectURL(new Blob([JSON.stringify(file,null,2)],{type:'application/json'}));
+   same();const url=URL.createObjectURL(new Blob([JSON.stringify(file,null,2)],{type:'application/json'}));
    const a=document.createElement('a');a.href=url;a.download='lovetree-draft.json';a.click();
    setTimeout(()=>URL.revokeObjectURL(url),0);
    const skipped=(Number.isSafeInteger(answer.quarantined)&&answer.quarantined>0?answer.quarantined:0)||(read.skipped?.length||0);
