@@ -57,11 +57,15 @@ both('꽂힌 4초: 문 → 표 → 재생기 둘 → 끝 화면, 이전은 그 �
     await p.evaluate((id) => { const y = window.__yt.find((y) => y.id === id); y.opts.events.onError({ target: y, data: 150 }); }, blocked);
     await until(p, (n) => document.querySelectorAll('#strip button').length === n - 1, count);
 
+    // 보고 있던 영상이 막혀도 멈춰 서지 않는다
+    const seen = (await players(p)).find((y) => y.on).id;
+    await p.evaluate((id) => { const y = window.__yt.find((y) => y.id === id); y.opts.events.onError({ target: y, data: 150 }); }, seen);
+    await until(p, (id) => window.__yt.some((y) => y.id !== id && y.frame.parentElement.classList.contains('on')), seen);
     await p.locator('#strip button').last().click();
     await until(p, () => !!document.querySelector('.pl.on'));
     await p.evaluate(() => { for (const y of window.__yt) y.t += 30; });
     await p.locator('#end .gr button').first().waitFor();
-    assert.equal(await p.locator('#end .gr button').count(), count - 1);
+    assert.equal(await p.locator('#end .gr button').count(), count - 2);
     assert.equal(await p.locator('#end .ac button').count(), 3);
     now = await players(p);
     assert.ok(now.every((y) => y.state !== 1), '끝 화면에서는 재생기가 멈춘다');
