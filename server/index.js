@@ -36,6 +36,8 @@ import { createV5StoryBookService, createV5StoryBookHandler } from './v5-story-b
 import { createV5ConsentsRepo } from './db/v5-consents-postgres.js';
 import { createV5ConsentService, createV5ConsentHandler } from './v5-consent-service.js';
 import { createV5CharacterService, createV5CharacterHandler } from './v5-character-service.js';
+import { createV5CoverService,createV5CoverHandler } from './v5-cover-service.js';
+import { createV5CoversRepo } from './db/v5-covers-postgres.js';
 import { createV5KeepService, createV5KeepHandler } from './v5-keep-service.js';
 import { createV5KeepsRepo } from './db/v5-keeps-postgres.js';
 import { createChannelRepo } from './db/channel-postgres.js';
@@ -304,6 +306,7 @@ const v5ConsentService = createV5ConsentService({
 // #3213: 회원이 고른 캐릭터. 공개 아이디 줄의 칸 하나를 쓴다.
 const v5CharacterService = createV5CharacterService({ handleRepo, handleService, communityRepo, productId: LOVETREE_PRODUCT_ID });
 // #3213: 체험 기록(다가가기 · 이해하기 · 따라 하기)을 계정에 둔다.
+const v5CoverService=createV5CoverService({repo:createV5CoversRepo(pool),workspaceRepo:repo,extrasRepo:v5TreeExtrasRepo,communityRepo,productId:LOVETREE_PRODUCT_ID});
 const v5KeepService = createV5KeepService({ repo: createV5KeepsRepo(pool), productId: LOVETREE_PRODUCT_ID });
 // #3213: 닮은 러비 찾기. 새 표 없이 참여 동의와 공개 순간 색인을 읽는다.
 const v5KinService = createV5KinService({
@@ -523,7 +526,7 @@ const communityService = createCommunityService({
   rateLimiter, communityRepo, aiReactionSettings, discoverListing, stageVoteRepo: createStageVoteRepo(pool, rankingPolicy),
   sameMomentRepo: createSameMomentRepo(pool),
   shareRepo, workspaceRepo: openRepo, visibilityRepo, stageIndex,
-  productId: LOVETREE_PRODUCT_ID, admin, accountService, handleRepo, followRepo, profileRepo: peopleProfileRepo, opsNotify, autoModeration, videoAutoTagsRepo, unlimited, storyBooksRepo: v5StoryBooksRepo, shareStateRepo: v5ShareStateRepo, postStores,
+  productId: LOVETREE_PRODUCT_ID, admin, accountService, handleRepo, followRepo, profileRepo: peopleProfileRepo, opsNotify, autoModeration, videoAutoTagsRepo, unlimited, coverService:v5CoverService, storyBooksRepo: v5StoryBooksRepo, shareStateRepo: v5ShareStateRepo, postStores,
   hasRealCustomers: rankingPolicy.hasRealCustomers,
   // 방문 모드(#1443 2단계) — 기존 공개 방문 읽기를 재사용하되 이 서비스의 주인 공개·차단 규칙을 먼저 적용.
   readVisit: input => shareService.readVisit(input.shareId, input.visitor),
@@ -624,6 +627,7 @@ const v5CharacterHandler = createV5CharacterHandler({
   authenticate: guardedAuthenticate, service: v5CharacterService, productId: LOVETREE_PRODUCT_ID,
   rateLimiter, allowedOrigins: publicOrigins, clientIpTrusted: proxyProofTrusted
 });
+const v5CoverHandler=createV5CoverHandler({authenticate:guardedAuthenticate,service:v5CoverService,productId:LOVETREE_PRODUCT_ID,rateLimiter,allowedOrigins:publicOrigins,clientIpTrusted:proxyProofTrusted});
 const v5KeepHandler = createV5KeepHandler({
   authenticate: guardedAuthenticate, service: v5KeepService, productId: LOVETREE_PRODUCT_ID,
   rateLimiter, allowedOrigins: publicOrigins, clientIpTrusted: proxyProofTrusted
@@ -837,6 +841,7 @@ const handlers = {
   v5Dance: (request) => v5DanceHandler(request),
   v5Consent: (request) => v5ConsentHandler(request),
   v5Character: (request) => v5CharacterHandler(request),
+  v5Cover:request=>v5CoverHandler(request),
   v5Keep: (request) => v5KeepHandler(request),
   v5Channel: (request) => channelHandler(request),
   agreement: (request) => agreementHandler(request),

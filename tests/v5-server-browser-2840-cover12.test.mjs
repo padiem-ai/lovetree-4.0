@@ -1,0 +1,30 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {device,startV5Server,SITE,MOMENTS} from './helpers/v5-server-2840.mjs';
+import {opts,until} from './helpers/v51-pocket.mjs';
+import {launchBrowser} from './helpers/v5-server-2840-browser.mjs';
+test('#3376 나의 공간 배경은 다른 기기와 맞고 공개 범위를 지킨다',opts(180000),async t=>{
+ const server=await startV5Server({root:SITE,realFeed:true}),browser=await launchBrowser();t.after(async()=>{await browser.close();await server.close()});
+ const a=await device(browser,server.origin,{width:1366}),b=await device(browser,server.origin,{width:390}),other=await device(browser,server.origin,{width:390,as:'subject-b'}),id='abcde123456',id2='abcde123457';
+ const make=async (name,vid)=>a.p.evaluate(async({name,vid,MOMENTS})=>(await account.save({name,skin:'mind',moments:[...MOMENTS.map((m,i)=>({...m,id:vid,momentKey:m.momentKey+'-'+vid})),{...MOMENTS[0],id:'abcde123458',momentKey:'kept-'+vid}]})).key,{name,vid,MOMENTS});
+ const one=await make('첫 배경',id),two=await make('둘째 배경',id2);await server.publish({treeId:one});await server.publish({treeId:two});
+ await a.go('/v51/space');const p=a.p;await p.locator('.spCover .cv12Go').click();
+ await p.locator('.cv12Grid button[data-id='+id+']').click();const slider=p.getByRole('slider',{name:'배경 높이'});await slider.press('Home');for(let i=0;i<7;i++)await slider.press('PageUp');for(let i=0;i<8;i++)await slider.press('ArrowUp');assert.equal(await slider.getAttribute('aria-valuenow'),'78');await p.getByRole('button',{name:'이걸로 할래요',exact:true}).click();await until(p,()=>!document.querySelector('.cv12[open]')&&document.querySelector('.spCover img').style.objectPosition==='50% 78%');
+ await b.go('/v51/space');await until(b.p,()=>document.querySelector('.spCover img')?.style.objectPosition==='50% 78%');assert.ok(await b.p.locator('.spCover img').getAttribute('src').then(s=>s.includes(id)));
+ const view=()=>other.p.evaluate(async()=>{const r=await fetch('/api/public/people/tester_a');return {status:r.status,json:await r.json()}});
+ await other.go('/v51/lovee?n=tester_a');await until(other.p,()=>document.querySelector('#loveePage .lvBanner img')?.style.objectPosition==='50% 78%');assert.deepEqual((await view()).json.person.cover,{id,y:78});
+ await server.visibilityRepo.set({productId:'lovetree',subjectId:'subject-a',treeId:one,visibility:'private'});
+ const hidden=await view();assert.ok(!hidden.json.person?.cover,'비공개 배경 숨김');
+ await server.visibilityRepo.set({productId:'lovetree',subjectId:'subject-a',treeId:one,visibility:'public'});
+ const current=(await server.workspace('subject-a')).doc.trees.find(t=>t.id===one);
+ for(const m of current.moments.filter(m=>m.url?.includes(id)))await server.communityRepo.setMomentHidden({productId:'lovetree',subjectId:'subject-a',treeId:one,momentId:m.id,hidden:true,actorSubjectId:'admin'});
+ assert.ok(!(await view()).json.person?.cover,'숨긴 순간 배경 숨김');
+ for(const m of current.moments.filter(m=>m.url?.includes(id)))await server.communityRepo.setMomentHidden({productId:'lovetree',subjectId:'subject-a',treeId:one,momentId:m.id,hidden:false,actorSubjectId:'admin'});
+ assert.deepEqual((await view()).json.person?.cover,{id,y:78},'복원된 공개 순간');
+ for(const m of current.moments.filter(m=>m.url?.includes(id)))await a.p.evaluate(async([t,m])=>account.remove(t,m),[one,m.id]);
+ assert.ok(!(await view()).json.person?.cover,'삭제한 순간 배경 숨김');
+
+ await b.p.locator('.cv12Go').click();await b.p.getByRole('button',{name:'처음처럼',exact:true}).click();await until(b.p,()=>!document.querySelector('.cv12[open]'));
+ await a.go('/v51/space');await until(a.p,()=>document.querySelector('.spCover img')?.style.objectPosition==='50% 34%');
+ assert.deepEqual(a.errors,[]);assert.deepEqual(b.errors,[]);assert.deepEqual(other.errors,[]);
+});

@@ -20,6 +20,7 @@ const Space51=(()=>{
  const named=()=>own()&&!!Store.nick&&Store.nick!==T('me');
  function head(){
    const mark=++heads,live=()=>mark===heads;
+   if(ko){page.querySelector(':scope>.spCover')?.remove();if(Store.trees.length)void import('/v51/cover12.js').then(m=>{if(live())void m.show(page)},()=>{})}
    const p9=LT.mePhoto();photo.src=p9||LT.lemon(Store.me?.characterId);photo.classList.toggle('photo',!!p9);face.ariaLabel=fix.textContent=T('sp_edit');name.textContent=Store.nick||'';grown.textContent=T('treesN',Store.trees.length);
    if(who!==Store.nick){who=Store.nick;fans.textContent=T('followersN','·');mine.textContent=T('sp_follow','·');term='';notes=false}
    fans.hidden=!named();

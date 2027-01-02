@@ -171,6 +171,8 @@ export const REQUEST_RATE_LIMITS = Object.freeze({
     account: Object.freeze([{limit:10,windowMs:10_000},{limit:30,windowMs:60_000}])
   }),
   // #3213: 체험 기록 읽기·쓰기 — 화면을 열 때 읽고, 바꿀 때마다 보낸다(동의와 같은 한도).
+  v5CoverRead: Object.freeze({account:Object.freeze([{limit:120,windowMs:60_000}])}),
+  v5CoverWrite: Object.freeze({account:Object.freeze([{limit:20,windowMs:10_000},{limit:60,windowMs:60_000}])}),
   v5KeepRead: Object.freeze({
     account: Object.freeze([{limit:120,windowMs:60_000}])
   }),

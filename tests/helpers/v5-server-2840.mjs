@@ -61,6 +61,8 @@ import { createMemberGate, createPostReporter } from '../../server/v5-member-pos
 import { createMemoryV5ConsentsRepo } from '../../server/testing/memory-v5-consents-repo.js';
 import { createV5ConsentService, createV5ConsentHandler } from '../../server/v5-consent-service.js';
 import { createV5CharacterService, createV5CharacterHandler } from '../../server/v5-character-service.js';
+import {createV5CoverService,createV5CoverHandler} from '../../server/v5-cover-service.js';
+import {createMemoryV5CoversRepo} from '../../server/testing/memory-v5-covers-repo.js';
 import { createV5KeepService, createV5KeepHandler } from '../../server/v5-keep-service.js';
 import { createMemoryV5KeepsRepo } from '../../server/testing/memory-v5-keeps-repo.js';
 import { createMemoryChannelRepo } from '../../server/testing/memory-channel-repo.js';
@@ -190,6 +192,8 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
   const consentsRepo = createMemoryV5ConsentsRepo({ now });
   const consentService = createV5ConsentService({ repo: consentsRepo, workspaceRepo: repo, visibilityRepo, productId: PRODUCT });
   const characterHandler = createV5CharacterHandler({ authenticate, service: createV5CharacterService({ handleRepo, communityRepo, productId: PRODUCT }), productId: PRODUCT, rateLimiter, allowedOrigins });      // #3213
+  const coverService=createV5CoverService({repo:createMemoryV5CoversRepo({missing:noTables}),workspaceRepo:repo,extrasRepo,communityRepo,productId:PRODUCT});
+  const coverHandler=createV5CoverHandler({authenticate,service:coverService,productId:PRODUCT,rateLimiter,allowedOrigins});
   const keepHandler = createV5KeepHandler({ authenticate, service: createV5KeepService({ repo: bound(createMemoryV5KeepsRepo({ now }), 'lovetree_v5_keeps', ['save']), productId: PRODUCT }), productId: PRODUCT, rateLimiter, allowedOrigins });      // #3213
   const kinService = createV5KinService({ repo: createMemoryV5KinRepo({ consentsRepo, shareRepo, workspaceRepo: repo, extrasRepo, communityRepo }), consentsRepo, communityRepo, handleRepo, admin, productId: PRODUCT });      // #3213
   const consentHandler = createV5ConsentHandler({ authenticate, service: consentService, kinService, productId: PRODUCT, rateLimiter, allowedOrigins });
@@ -218,6 +222,7 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
   const stopsRepo = { stops: createMemoryV5KinRepo({ consentsRepo, shareRepo, workspaceRepo: repo, extrasRepo, communityRepo }).stops,
     candidates: async ({ trees }) => (communityRepo.shares || []).filter((share) => share.status === 'active').slice(0, trees).map((share) => ({ subjectId: share.subjectId, treeId: share.treeId, shareId: share.shareId, momentIds: null })) };
   const smallHandlers = {
+    v5Cover: coverHandler,
     v5Say: showSayHandler,
     v5Picks: createV5PicksHandler({ ...small, service: createV5PicksService({ repo: picksRepo, gate: memberGate, productId: PRODUCT }) }),
     v5Ask: createV5ShowAskHandler({ ...small, service: createV5ShowAskService({ repo: asksRepo, handleRepo, admin, productId: PRODUCT }) }),
@@ -227,7 +232,7 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
     v5Stops: createV5StopsHandler({ ...small, service: createV5StopsService({ repo: stopsRepo, communityRepo, productId: PRODUCT }) })
   };
   const shareService = createShareService({ shareStateRepo, shareRepo, workspaceRepo: openRepo, visibilityRepo, discoverRepo, communityRepo, productId: PRODUCT, admin, makeId, rateLimiter, handleRepo, playForShare: async (subjectId, treeId) => { try { const rows = await playRepo.list({ productId: PRODUCT, subjectId, treeId, limit: 1 }); return projectSharePlay(rows[0]); } catch { return null; } } });
-  const treeService = createCommunityService({ communityRepo, shareRepo, workspaceRepo: openRepo, visibilityRepo, productId: PRODUCT, admin, makeId, handleRepo, followRepo, rateLimiter, storyBooksRepo: storyRepo, shareStateRepo, postStores, ...(realFeed ? { readVisit: (input) => shareService.readVisit(input.shareId, input.visitor) } : {}) });
+  const treeService = createCommunityService({ communityRepo, shareRepo, workspaceRepo: openRepo, visibilityRepo, productId: PRODUCT, admin, makeId, handleRepo, followRepo, rateLimiter, coverService, storyBooksRepo: storyRepo, shareStateRepo, postStores, ...(realFeed ? { readVisit: (input) => shareService.readVisit(input.shareId, input.visitor) } : {}) });
   const momentService = createMomentCommunityService({ communityRepo, shareRepo, workspaceRepo: openRepo, visibilityRepo, productId: PRODUCT, admin, handleRepo, makeId, rateLimiter });
   // 내 소식 → 순간 → 트리 커뮤니티 순서의 처리기 사슬(운영 server/index.js 와 같은 차례).
   const channelService = createChannelService({ repo: createMemoryChannelRepo(), reader: createYouTubeReader({ fetch: channelFetch }), productId: PRODUCT, now: () => { const v = now(); return v instanceof Date ? v.getTime() : Number(v) || Date.now(); } });

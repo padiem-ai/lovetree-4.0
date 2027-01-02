@@ -228,7 +228,7 @@ async function attachStoryReports(repo,productId,rows){
  }
  return out;
 }
-export function createCommunityService({communityRepo,shareRepo,workspaceRepo,visibilityRepo=null,productId,admin=null,accountService=null,stageIndex=null,stageVoteRepo=null,sameMomentRepo=null,now=()=>Date.now(),makeId=()=>randomUUID(),signupAtFor=null,random=Math.random,validateDocument=readStoredDocument,rateLimiter=null,handleRepo=null,discoverListing=null,followRepo=null,profileRepo=null,readVisit=null,opsNotify=null,autoModeration=null,videoAutoTagsRepo=null,aiReactionSettings=null,unlimited=null,storyBooksRepo=null,shareStateRepo=null,hasRealCustomers=false,openTrees=null,postStores=null}){
+export function createCommunityService({communityRepo,shareRepo,workspaceRepo,visibilityRepo=null,productId,admin=null,accountService=null,stageIndex=null,stageVoteRepo=null,sameMomentRepo=null,now=()=>Date.now(),makeId=()=>randomUUID(),signupAtFor=null,random=Math.random,validateDocument=readStoredDocument,rateLimiter=null,handleRepo=null,discoverListing=null,followRepo=null,profileRepo=null,readVisit=null,opsNotify=null,autoModeration=null,videoAutoTagsRepo=null,aiReactionSettings=null,unlimited=null,storyBooksRepo=null,shareStateRepo=null,hasRealCustomers=false,openTrees=null,postStores=null,coverService=null}){
  // 속도 제한은 공용 한 벌(server/rate-limit.js)로 — 커뮤니티 창구는 1분 창을 쓴다(#1073 B-19).
  const limiter=rateLimiter||createRateLimiter({now});
  const rate=(subjectId,kind,limit=20)=>limiter.rate([productId,'community',kind,subjectId].join('\0'),limit);
@@ -2222,7 +2222,7 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
     const at=moment.createdAt||'';
     if(at>lastAt)lastAt=at;
     if(at>treeLastAt)treeLastAt=at;
-    candidates.push({at,date:moment.date||'',id:String(moment.id||''),item:personMoment(moment,tree,card.shareId)});
+    candidates.push({at,date:moment.date||'',videoId:youtubeIdFrom(moment.url||''),id:String(moment.id||''),item:personMoment(moment,tree,card.shareId)});
    }
    trees.push(personTree(card,tree,kstDate(treeLastAt||tree?.updatedAt)));
   });
@@ -2237,7 +2237,7 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
   person.bio=publicBio(profile);
   person.representativeShareId=await chosenShareId(ownerSubjectId,profile,new Set(cards.map(card=>card.shareId)));
   await attachPersonFollowers(person,ownerSubjectId,viewerSubjectId);
-  return {person,trees,candidates};
+  return {person,trees,candidates,ownerSubjectId};
  }
  // #3001: 팔로워 수·공개 아이디 목록 — 공개 규칙은 public-followers 한 벌이 정한다.
  async function attachPersonFollowers(person,ownerSubjectId,viewerSubjectId){
@@ -2367,7 +2367,8 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
   return {blocked:true};
  };
  service.person=async function person(options={}){
-  const {person,trees,candidates}=await loadPerson(options);
+  const {person,trees,candidates,ownerSubjectId}=await loadPerson(options);
+  if(coverService&&ownerSubjectId){try{let hides;const cover=await coverService.visible(ownerSubjectId,candidates,async(share,moment)=>{hides??=await readViewerHides(communityRepo,{productId,subjectId:options.viewerSubjectId});if(hides.trees.has(share)||hides.moments.has(moment))throw personNotFound();return publicMoment(share,moment,options.viewerSubjectId)});if(cover)person.cover=cover}catch{/* 기본 배경 */}}
   const page=personMomentPage(candidates,'',PERSON_MOMENT_LIMIT);
   return {person,trees,moments:page.moments,...(page.nextCursor?{momentsCursor:page.nextCursor}:{})};
  };
